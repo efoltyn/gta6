@@ -1195,6 +1195,9 @@
     return out;
   }
 
+  // (another store's mirror asks the same way: what is his, on or off)
+  CBZ.clothingMirrorVerbs = (pre) => mirrorVerbs().filter((v) => v.id === "clothes-change").map((v) => Object.assign({}, v, { id: pre + v.id }));
+
   function isHostDown(lot, b) {
     const bb = b || (lot && lot.building) || null;
     const g0 = bb && bb.group;

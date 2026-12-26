@@ -140,6 +140,7 @@
       temper: temper(rec),
     };
   }
+  const canLook = (rec) => { const n = KNOW.filter((k) => rec.seen[k]).length; return n < KNOW.length && (n < 3 || !!rec.seen.rode); };
   const KNOW = ["speed", "wind", "heart", "sound", "accel", "nerve"];
   /* A GOOD EYE. Every time you look one over you are sure of one more thing about it; the next look
      tells you no more until you have ridden it. Returns the line, or null. */
@@ -253,6 +254,8 @@
     Object.assign(a, { tamed: true, petName: h.name, stableId: h.id, stay: true, home: { x, z } });
     LIVE.set(h.id, a); syncActor(h); return a;
   }
+  // an animal already standing there becomes this horse
+  function adoptActor(h, a) { Object.assign(a, { stableId: h.id, tamed: true, petName: h.name, _careId: 0 }); LIVE.set(h.id, a); syncActor(h); return a; }
   function unbuild(h) {
     const a = LIVE.get(h.id); LIVE.delete(h.id); if (!a || a._despawned) return;
     if (a.ridden && CBZ.cityDismount) CBZ.cityDismount();
@@ -324,7 +327,7 @@
     const x = a.home ? a.home.x : a.pos.x, z = a.home ? a.home.z : a.pos.z, look = a.group.userData.beast || {};
     const h = add(roll({ breed: "mustang", seed: mix(Math.round(x * 8), Math.round(z * 8)), coat: look.coat, name: a.petName, wild: 1 }), "caught");
     h.wild = .3; h.state.bond = .2; h.where = "out"; h.at = { x: a.pos.x, z: a.pos.z };
-    a.stableId = h.id; a._careId = 0; LIVE.set(h.id, a); syncActor(h); return h;
+    adoptActor(h, a); return h;
   }
 
   /* RIDDEN: tired by running, closer for the miles. A horse that is not broken yet sits you down. */
@@ -362,7 +365,7 @@
   const NEAR = 190, FAR = 270; let slow = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(54.3, function (dt) {
     if (g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return;
-    slow -= dt; const now = slow <= 0; if (now) { slow = .5; for (const a of CBZ.cityWildlife || []) if (a.tamed && !a.stableId && !a.dead && a.species && a.species.id === "horse" && !a.remote) claim(a); }
+    slow -= dt; const now = slow <= 0; if (now) { slow = .5; for (const a of CBZ.cityWildlife || []) if (a.tamed && !a.stableId && !a._stableTrial && !a.dead && a.species && a.species.id === "horse" && !a.remote) claim(a); }
     if (!g.cityWorld || !g.cityWorld.stable || !g.cityWorld.stable.list.length) { if (LIVE.size) forget(); return; }
     riding(dt); if (!now) return; tick();
     const P = CBZ.player.pos;
@@ -391,7 +394,7 @@
 
   CBZ.stable = {
     owned, get, add, sell, equip, has, stow, room, saddleUp, feed, fed, status, orders, claim, nearestPlace, brush, vet, vetFee, pay, bringOut, putUp, whistle, send, HAUL, clear,
-    place, places, at, home, roll, worth, asking, real, form, temper, words, lookOver, WORD, FOOD, her,
+    place, places, at, home, roll, worth, asking, real, form, temper, words, lookOver, canLook, bodySpec, adoptActor, WORD, FOOD, her,
     actor: actorOf, book, tick, near, dice, mix, round, hours, breed: breedRow, isRunner, keep, forget,
   };
 })();
