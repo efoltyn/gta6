@@ -80,18 +80,12 @@
     let p = o;
     while (p !== null && p !== undefined && p._cbzSubtreeFrozen === true) {
       p._cbzSubtreeFrozen = false;
-      if (p._cbzLiveKids !== undefined) p._cbzLiveKids = undefined;
       p = p.parent;
-    }
-    if (p !== null && p !== undefined && p._cbzLiveKids !== undefined) {
-      p._cbzLiveKids = undefined;
     }
   }
   CBZ.rigWorld = function (o) {
     unfreezeUp(o);
     if (o.parent !== null && o.parent !== undefined && o.parent._cbzSubtreeFrozen === true) unfreezeUp(o.parent);
-    if (o._cbzLiveKids !== undefined) o._cbzLiveKids = undefined;
-    if (o.parent !== null && o.parent !== undefined && o.parent._cbzLiveKids !== undefined) o.parent._cbzLiveKids = undefined;
     const v = o.visible, own = o._cbzMatrixOwnedFrame;
     if (own !== undefined) o._cbzMatrixOwnedFrame = undefined;
     if (v === false) o.visible = true;
@@ -104,43 +98,9 @@
 
   const proto = THREE.Object3D.prototype;
   const orig = proto.updateMatrixWorld;
-  const LIVE_MIN = 16;
-  let liveFrame = 0;
   function walkChildren(node, children, force, stamp) {
-    let len = children.length;
+    const len = children.length;
     if (len === 0) return;
-    if (!force && len >= LIVE_MIN) {
-      const w = node._cbzWalk;
-      const src = (w !== undefined && w.real !== null) ? w.real : children;
-      let live = node._cbzLiveKids;
-      if (live === undefined || node._cbzLiveSrc !== src || (liveFrame !== node._cbzLiveFrame && ((liveFrame + (node.id | 0)) & 63) === 0)) {
-        const slen = src.length;
-        const limit = (slen * 3) >> 2;
-        const built = [];
-        let ok = true;
-        for (let i = 0; i < slen; i++) {
-          const c = src[i];
-          if (c.matrixAutoUpdate === false && c.matrixWorldNeedsUpdate === false && c._cbzStaleWorld !== true &&
-              !(c.userData && c.userData.dynamic) &&
-              (c._cbzSubtreeFrozen === true || (c.children.length === 0 && c.updateMatrixWorld === fastUMW))) {
-            continue;
-          }
-          built.push(c);
-          if (built.length > limit) { ok = false; break; }
-        }
-        live = ok ? built : false;
-        node._cbzLiveKids = live;
-        node._cbzLiveSrc = src;
-        node._cbzLiveFrame = liveFrame;
-      }
-      if (live !== false && live.length < len) {
-        if (live.length === 0) return;
-        children = live;
-        len = live.length;
-      }
-    } else if (force && node._cbzLiveKids !== undefined) {
-      node._cbzLiveKids = undefined;
-    }
     const pmw = node.matrixWorld;
     for (let i = 0; i < len; i++) {
       const child = children[i];
@@ -194,7 +154,6 @@
        mode switch stops the stamping — and in every one of those cases the
        equality fails and stock behaviour resumes on the next frame. */
     const stamp = CBZ._matrixOwnStamp;
-    if (this.parent === null) liveFrame++;
     if (this._cbzMatrixOwnedFrame !== undefined && this._cbzMatrixOwnedFrame === stamp) return;
     if (this.visible === false && this._cbzMatrixAlways !== true) {
       // Parent's world matrix changed while we're hidden: remember, so the
@@ -298,11 +257,7 @@
     let p = o;
     while (p !== null && p !== undefined && p._cbzSubtreeFrozen === true) {
       p._cbzSubtreeFrozen = false;
-      if (p._cbzLiveKids !== undefined) p._cbzLiveKids = undefined;
       p = p.parent;
-    }
-    if (p !== null && p !== undefined && p._cbzLiveKids !== undefined) {
-      p._cbzLiveKids = undefined;
     }
   }
   const stats = CBZ.walkStats = { parents: 0, swapped: 0, dropped: 0, kept: 0, scanMs: 0, renders: 0, reconciled: 0, guards: 0, staleMarks: 0, error: null };
@@ -358,7 +313,6 @@
   /* ---- restore -------------------------------------------------------- */
   function reconcile(p, real, cur) {
     stats.reconciled++;
-    if (p._cbzLiveKids !== undefined) p._cbzLiveKids = undefined;
     const had = new Set(real), keep = [];
     for (let i = 0; i < real.length; i++) if (real[i].parent === p) keep.push(real[i]);
     for (let i = 0; i < cur.length; i++) { const c = cur[i]; if (c.parent === p && !had.has(c)) keep.push(c); }
@@ -389,7 +343,6 @@
     w.mwInit = true;
     if (moved) {
       if (p._cbzSubtreeFrozen === true) unfreezeUp2(p);
-      if (p._cbzLiveKids !== undefined) p._cbzLiveKids = undefined;
       if (w.stamped) {
         const stamp = w.last;
         for (let i = 0; i < real.length; i++) {
@@ -627,16 +580,11 @@
   P.add = function (object) {
     if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
     else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
-    if (this._cbzLiveKids !== undefined) this._cbzLiveKids = undefined;
-    const wasEmpty = this.children.length === 0;
     if (swapping) unswap(this);
     const n = arguments.length;
     if (n === 1) {
       const was = object ? object.parent : null;
       const r = add0.apply(this, arguments);
-      if (wasEmpty && this.children.length !== 0 && this.parent !== null && this.parent !== undefined && this.parent._cbzLiveKids !== undefined) {
-        this.parent._cbzLiveKids = undefined;
-      }
       if (on() && object && object.parent === this) {
         const needReg = this._cbzWalk === undefined && this.children.length >= WIDE;
         const needDisc = was !== this && object.children && object.children.length !== 0;
@@ -654,9 +602,6 @@
       for (let i = 0; i < n; i++) { const o = arguments[i]; wasArr[i] = o ? o.parent : null; }
     }
     const r = add0.apply(this, arguments);
-    if (wasEmpty && this.children.length !== 0 && this.parent !== null && this.parent !== undefined && this.parent._cbzLiveKids !== undefined) {
-      this.parent._cbzLiveKids = undefined;
-    }
     if (track) {
       let us = -1;
       for (let i = 0; i < n; i++) {
@@ -674,30 +619,17 @@
   if (attach0) P.attach = function (object) {
     if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
     else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
-    if (this._cbzLiveKids !== undefined) this._cbzLiveKids = undefined;
-    const wasEmpty = this.children.length === 0;
     if (swapping) unswap(this);
     const was = object ? object.parent : null;
     const r = attach0.apply(this, arguments);
-    if (wasEmpty && this.children.length !== 0 && this.parent !== null && this.parent !== undefined && this.parent._cbzLiveKids !== undefined) {
-      this.parent._cbzLiveKids = undefined;
-    }
     if (on() && object && object.parent === this) {
       if (this._cbzWalk === undefined && this.children.length >= WIDE && underScene(this)) register(this);
       if (was !== this && object.children && object.children.length !== 0 && underScene(this)) discover(object);
     }
     return r;
   };
-  P.remove = function () {
-    if (this._cbzLiveKids !== undefined) this._cbzLiveKids = undefined;
-    if (swapping) unswap(this);
-    return remove0.apply(this, arguments);
-  };
-  if (clear0) P.clear = function () {
-    if (this._cbzLiveKids !== undefined) this._cbzLiveKids = undefined;
-    if (swapping) unswap(this);
-    return clear0.apply(this, arguments);
-  };
+  P.remove = function () { if (swapping) unswap(this); return remove0.apply(this, arguments); };
+  if (clear0) P.clear = function () { if (swapping) unswap(this); return clear0.apply(this, arguments); };
   P.copy = function (source) { if (swapping && source) unswap(source); return copy0.apply(this, arguments); };
   P.traverse = function (cb) { if (swapping && this._cbzWalk !== undefined) unswap(this); return trav0.call(this, cb); };
   if (gobp0) P.getObjectByProperty = function () { if (swapping && this._cbzWalk !== undefined) unswap(this); return gobp0.apply(this, arguments); };
