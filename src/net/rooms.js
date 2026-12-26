@@ -535,15 +535,75 @@
       two: function () { return heard; },
     };
   }
+  // World rows are mostly decimal numbers. Two common characters per byte,
+  // with 15 followed by two nibbles for other ASCII. Each packet stands alone.
+  const digits = "0123456789.,-[]";
+  const codes = new Uint8Array(128).fill(15);
+  for (let i = 0; i < digits.length; i++) codes[digits.charCodeAt(i)] = i;
+  function packWorld(s) {
+    if (s.length < 512 || s.length > 60000 || !s.startsWith('{"t":"world"')) return null;
+    const bytes = new Uint8Array(s.length);
+    bytes[0] = 1; bytes[1] = s.length >> 8; bytes[2] = s.length;
+    let j = 6;
+    function put(n) {
+      if (j & 1) bytes[j >> 1] |= n; else bytes[j >> 1] = n << 4;
+      j++;
+    }
+    for (let i = 0; i < s.length; i++) {
+      const c = s.charCodeAt(i);
+      if (c >= 128) return null;
+      put(codes[c]);
+      if (codes[c] === 15) {
+        if (j + 2 >= bytes.length * 2) return null;
+        put(c >> 4); put(c & 15);
+      }
+    }
+    return j < s.length * 2 - 2 ? bytes.subarray(0, (j + 1) >> 1) : null;
+  }
+  const worldDecoder = typeof TextDecoder === "function" && new TextDecoder();
+  function unpackWorld(bytes) {
+    if (!worldDecoder || bytes[0] !== 1 || bytes.length < 259 || bytes.length > 60000) return null;
+    const size = bytes[1] * 256 + bytes[2];
+    if (size > 60000 || size < 512 || size > (bytes.length - 3) * 2) return null;
+    let j = 6;
+    function get() {
+      const b = bytes[j >> 1];
+      return j++ & 1 ? b & 15 : b >> 4;
+    }
+    const chars = new Uint8Array(size);
+    for (let i = 0; i < size; i++) {
+      const k = get();
+      chars[i] = k < 15 ? digits.charCodeAt(k) : get() * 16 + get();
+      if (chars[i] > 127 || j > bytes.length * 2) return null;
+    }
+    if (((j + 1) >> 1) !== bytes.length) return null;
+    const s = worldDecoder.decode(chars);
+    return s.startsWith('{"t":"world"') ? s : null;
+  }
+
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
      number, so PeerJS, which takes every announced channel for a connection, never sees it. */
-  function twoLines(c, take) {
+  function twoLines(c, take, guest) {
+    const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
     const P = pair(function (s) { try { c.send(s); } catch (e) {} }, function (s) {
       if (!q || q.readyState !== "open" || q.bufferedAmount > 65536 || s.length > 60000) return false;
-      try { q.send(s); return true; } catch (e) { return false; }
+      try {
+        const data = binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s);
+        q.send(data || s);
+        return true;
+      } catch (e) { return false; }
     }, take);
-    if (q) q.onmessage = function (e) { if (typeof e.data === "string") P.quick(e.data); };
+    if (q) {
+      q.binaryType = "arraybuffer";
+      q.onmessage = function (e) {
+        if (typeof e.data === "string") P.quick(e.data);
+        else if (guest && e.data instanceof ArrayBuffer) {
+          const s = unpackWorld(new Uint8Array(e.data));
+          if (s) P.quick(s);
+        }
+      };
+    }
     P.buffered = function () { return connBytes(c); };
     P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
     return P;
@@ -826,11 +886,11 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0 } });
         let w = null;
         c.on("open", function () {
           done();
-          w = sock._lines = twoLines(c, function (s) { sock._in(s); });
+          w = sock._lines = twoLines(c, function (s) { sock._in(s); }, true);
           sock.send = w.send;
           if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
             const cfg = c.peerConnection.getConfiguration();
@@ -889,7 +949,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = API;
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ packWorld, unpackWorld, twoLines }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

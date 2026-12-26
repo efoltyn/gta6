@@ -75,3 +75,32 @@ now += 250;
 send();
 assert.equal(sent.length, 4);
 console.log("Movement bounds, stops, interpolation, clocks and idle heartbeat passed.");
+
+// The 250 ms heartbeat should not add 50 ms of delay on the next stride.
+// A genuinely slow sender and a driver still need their buffers.
+function heartbeat(still, driving) {
+  const clock = net.clock();
+  for (let i = 0; i < 40; i++) {
+    now += 250;
+    tick.get(0.02)();
+    clock.heard(now - 55, still);
+    clock.time(driving);
+  }
+  return clock.late();
+}
+assert.ok(heartbeat(true, false) < 10);
+assert.ok(heartbeat(false, false) > 40);
+assert.equal(heartbeat(false, true), heartbeat(true, true));
+CBZ.wallDt = 1 / 60;
+const frame = () => { now += 1000 / 60; tick.get(60)(CBZ.wallDt * 0.06); };
+frame(); frame(); frame(); frame();
+const before = sent.length;
+CBZ.player.pos.x = 2;
+frame();
+assert.equal(sent.length, before + 1);
+CBZ.player.pos.x = 3;
+frame();
+assert.equal(sent.length, before + 1);
+frame();
+assert.equal(sent.length, before + 2);
+console.log("Idle recovery, real-time cadence and rate limiting during hit-stop passed.");

@@ -160,9 +160,24 @@
     }
   }
   const due = [];                        // they are fired here with the same time between them
+  let immediate = 0;
+  function playShot(d) {
+    hearing++;
+    try { fire(d); } catch (e) { console.error("[net] shot", e); } finally { hearing--; }
+  }
   net.onEv("shots", function (m) {
     if (!live()) return; const now = performance.now();
-    if (Array.isArray(m.l)) for (const s of m.l.slice(0, 90)) if (Array.isArray(s) && s.length > 11 && due.length < 300) due.push({ t: now + Math.min(120, +s[11] || 0), s: s, by: m.id });
+    if (Array.isArray(m.l)) for (const s of m.l.slice(0, 90)) {
+      if (!Array.isArray(s) || s.length <= 11 || due.length >= 300) continue;
+      const d = { t: now + Math.min(120, +s[11] || 0), s, by: m.id };
+      // A live player round is already due. Limit work in message callbacks
+      // during a burst and preserve the spacing of recorded NPC volleys.
+      if (m.flash === 1 && m.l.length === 1 && s[0] === 0 && s[11] === 0 &&
+          immediate < 4 && !hearing && net.tune.receiveShots !== false) {
+        immediate++;
+        playShot(d);
+      } else due.push(d);
+    }
     if (Array.isArray(m.h)) for (const w of m.h.slice(0, 60)) if (Array.isArray(w) && w[9] !== net.id) wound(w, m.id);
   });
   const manOf = function (n, by) { return n > 0 ? CBZ.netPuppetByNid(n) || net.isHost() && (CBZ.cityPeds || []).concat(CBZ.cityCops || []).find(function (p) { return p.nid === n; }) || null : n === 0 ? CBZ.netRemoteActor(by) : null; };
@@ -198,8 +213,9 @@
     } finally { hearing--; }
   }
   if (CBZ.onAlways) CBZ.onAlways(46.36, function () {
+    immediate = 0;
     if (!due.length) return; const now = performance.now();
-    for (let i = 0; i < due.length; i++) if (due[i].t <= now) { const d = due[i]; due.splice(i--, 1); if (live()) { hearing++; try { fire(d); } catch (e) { console.error("[net] shot", e); } finally { hearing--; } } }
+    for (let i = 0; i < due.length; i++) if (due[i].t <= now) { const d = due[i]; due.splice(i--, 1); if (live()) playShot(d); }
   });
   net.isHearing = function () { return hearing > 0; };
   net.shotsHeard = function () { return due.length; };

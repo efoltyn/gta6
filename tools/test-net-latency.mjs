@@ -51,8 +51,22 @@ assert.equal(msg.e, "shots");
 assert.equal(msg.l.length, 1);
 assert.equal(msg.l[0][11], 0);
 for (const f of n._evHandlers.shots) f(msg);
-ticks.get(46.36)();
 assert.deepEqual(events, ["trace", "sound"]);
+assert.equal(n.shotsHeard(), 0);
+for (let i = 0; i < 4; i++) for (const f of n._evHandlers.shots) f(msg);
+assert.equal(events.length, 8);
+assert.equal(n.shotsHeard(), 1);
+const delayed = msg.l[0].slice();
+delayed[11] = 20;
+for (const f of n._evHandlers.shots) f({ ...msg, l: [delayed] });
+ticks.get(46.36)();
+assert.equal(events.length, 10);
+assert.equal(n.shotsHeard(), 1);
+now += 21;
+ticks.get(46.36)();
+assert.equal(events.length, 12);
+assert.equal(n.shotsHeard(), 0);
+assert.equal(n.isHearing(), false);
 now += 50;
 ticks.get(60.4)();
 assert.equal(firm.length, 2);
@@ -164,3 +178,52 @@ for (const rate of [60, 120]) {
   assert.ok(lastX > 49);
 }
 console.log("Steady strides under jitter passed.");
+
+// Each compressed world is self-contained, even if earlier messages are lost.
+for (const size of [24, 25, 128, 500, 1000]) {
+  const world = JSON.stringify({ t: "world", n: 2345, pd: Array.from({length: size},
+    (_, i) => [i, -12.5, i * 5.125, 1.1e-8, 0, 1]), sky: "cold \"north\"\n" });
+  const packet = rooms.packWorld(world);
+  assert.ok(packet.length < world.length * 0.65);
+  assert.equal(rooms.unpackWorld(packet), world);
+  assert.equal(rooms.unpackWorld(packet.slice(0, -1)), null);
+  packet[0] = 2;
+  assert.equal(rooms.unpackWorld(packet), null);
+}
+assert.equal(rooms.packWorld('{"t":"state","x":"' + "0".repeat(700) + '"}'), null);
+assert.equal(rooms.packWorld('{"t":"world","x":"' + "🐻".repeat(700) + '"}'), null);
+assert.equal(rooms.packWorld('{"t":"world","x":"' + "a".repeat(700) + '"}'), null);
+assert.equal(rooms.packWorld('{"t":"world","x":"' + "0".repeat(61000) + '"}'), null);
+console.log("Independent world packets, exact round trips and text fallback passed.");
+
+// Only send binary to an explicitly capable guest. A saturated quick
+// channel falls back to the original JSON, including with a new guest.
+const snapshot = JSON.stringify({ t: "world", n: 12, pd: Array(150).fill([1,-2.25,0]) });
+function peer(metadata, guest) {
+  const firm = [], quick = [], received = [];
+  const channel = { readyState: "open", bufferedAmount: 0, send: data => quick.push(data) };
+  const connection = { metadata, send: data => firm.push(data), peerConnection: { createDataChannel: () => channel } };
+  const link = rooms.twoLines(connection, s => received.push(s), guest);
+  channel.onmessage({ data: "ok" });
+  return { firm, quick, received, link, channel };
+}
+const legacy = peer({}, false), modern = peer({ worldBytes: 1 }, false), guest = peer({ worldBytes: 1 }, true);
+try {
+  legacy.link.send(snapshot);
+  modern.link.send(snapshot);
+  assert.equal(legacy.quick.at(-1), snapshot);
+  const blob = modern.quick.at(-1);
+  assert.ok(blob instanceof Uint8Array);
+  const buffer = blob.slice().buffer;
+  guest.channel.onmessage({ data: buffer });
+  modern.channel.onmessage({ data: buffer });
+  guest.channel.onmessage({ data: buffer.slice(0, -1) });
+  assert.deepEqual(guest.received, [snapshot]);
+  assert.deepEqual(modern.received, []);
+  modern.channel.bufferedAmount = 70000;
+  modern.link.send(snapshot);
+  assert.deepEqual(modern.firm, [snapshot]);
+} finally {
+  for (const p of [legacy, modern, guest]) p.link.stop();
+}
+console.log("Peer capability, direction, truncation and congestion fallback passed.");

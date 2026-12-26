@@ -320,14 +320,20 @@
   let frameAt = 0, frameMs = 20;
   if (CBZ.onAlways) CBZ.onAlways(0.02, function () { const n = performance.now(), d = n - frameAt; frameAt = n; if (d < 400) frameMs += (d - frameMs) * 0.05; });
   net.clock = function (behind) {      // (behind: how much of the sender's rhythm to stay back; the world's people come ten times a second and are kept further back)
-    let off = null, iv = 60, late = 15, was = null, lag = null, t0 = 0;
+    let off = null, iv = 60, stride = 60, late = 15, was = null, lag = null, t0 = 0;
     return {
-      heard: function (n) {
+      heard: function (n, stationary) {
         const now = performance.now(), d = now - n;
         if (off === null || d < off || Math.abs(d - off) > 5000) off = d; else off += (d - off) * 0.001;     // (two clocks drift)
         // (settles where six of seven are in time. What came while my own machine stood still was in time: the line is not to blame, and he would be kept behind for seconds)
         const l = d - off; if (net.tune.calm === false || now - frameAt < Math.max(70, frameMs * 2.2)) late = Math.max(4, late + (l > late ? 3.4 : -0.6));
-        if (was !== null && n - was < 400) iv += (n - was - iv) * 0.1;
+        if (was !== null && n - was < 400) {
+          const gap = n - was;
+          iv += (gap - iv) * 0.1;
+          // Idle heartbeats are 250 ms apart. They say nothing about
+          // how often a running player can send the next position.
+          if (!stationary || gap < 200) stride += (gap - stride) * 0.1;
+        }
         was = n;
       },
       time: function (driving) {
@@ -336,7 +342,7 @@
         const now = performance.now(), dt = Math.min(100, now - t0); t0 = now;
         const jitter = Math.min(late, 220);
         const want = behind || driving || !TUNE.predict ? iv * (behind || TUNE.behind) + jitter + TUNE.spare
-          : jitter - Math.min(24, jitter * 0.5) + Math.max(0, iv - 50) * TUNE.behind;
+          : jitter - Math.min(24, jitter * 0.5) + Math.max(0, stride - 50) * TUNE.behind;
         lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
         return now - (off || 0) - lag;
       },
@@ -450,9 +456,16 @@
   function weaponKey() { return CBZ.fpsArmed && CBZ.fpsArmed() && CBZ.currentWeaponId || 0; }
   if (CBZ.onAlways) CBZ.onAlways(60, function (dt) {
     if (!net.active || g.mode !== "city") return;
-    sendAcc += dt;
+    // Hit-stop and slow motion scale simulation dt, but peers still need
+    // timely updates. An idle player can resume on the first changed frame.
+    sendAcc += CBZ.wallDt == null ? dt : CBZ.wallDt;
     const loading = !!CBZ.cardUp, inNow = saidLoading && !loading;       // (the card is gone: everybody hears it with this frame)
-    if (sendAcc < 1 / rhythm() - 0.004 && !inNow) return;
+    const interval = 1 / rhythm() - 0.004;
+    if (sendAcc < interval && !inNow) {
+      const pos = CBZ.player && CBZ.player.pos;
+      if (!lastPos || !pos || (r100(pos.x) === lastPos[0] && r100(pos.z) === lastPos[2]) ||
+          performance.now() - saidAt < interval * 1000) return;
+    }
     sendAcc = 0;
     if (g.state !== "playing" && g.state !== "paused") return;
     const m = ownState(), k = JSON.stringify(m), now = performance.now();

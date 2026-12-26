@@ -162,7 +162,8 @@
     const R = getR(m.id);
     if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
     R.loading = !!m.ld;
-    R.clock.heard(m.n);
+    const last = R.way.last();
+    R.clock.heard(m.n, last && last.x === m.p[0] && last.z === m.p[2]);
     R.way.push(m.n, { x: m.p[0], y: m.p[1], z: m.p[2], h: m.h || 0, s: m.s || 0, stop: !!(m.dead || m.ld || m.car || m.fly) });
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
@@ -223,7 +224,9 @@
       const t = R.clock.time(R.driving);
       // --- on foot ---
       if (!R.driving) {
-        const s = R.way.at(t, dt);
+        // A local hit-stop must not stall the remote player's position.
+        // Keep the same 100 ms maximum step as the game loop.
+        const s = R.way.at(t, CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt));
         if (!s) continue;
         if (!R.group) buildRig(R);                          // (made while he still loads: it is ready when he is)
         attach(R.group);
