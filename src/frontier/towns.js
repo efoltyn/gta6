@@ -199,7 +199,7 @@
           left: [14, [home("House", 0xd8cdb4), 18, 20], [home("House", 0x9fb0b8), 18, 20], [home("House", 0xc7a58a), 18, 20], [home("House", 0xb9c0a8), 18, 20], [shop("ORCHARD STREET GROCERY", "food", 0x8a5a3a), 15, 15]],
           right: [16, [home("House", 0xc9c2b0, { storeys: 2, rent: 120 }), 18, 20], [home("House", 0xa88f7a), 18, 20], [home("House", 0xd2c8a0), 18, 20], [home("House", 0x93a59a), 18, 20]] },
       ],
-      auction: { x: -58, z: 206 }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
+      auction: { x: -58, z: 206 }, outfitter: { x: 45.4, z: -186, q: 1, name: "Westhaven Horse Exchange", sub: "TACK   BOOTS   HATS   HORSES EVERY DAY", sign: "#22405a", tone: { wall: 0x6f7a63, batten: 0x58624e, front: 0x8d9478, gate: 0x8a2f24 } }, mayor: { x: -140, z: 60 }, church: { x: 60, z: -128, nx: 0, nz: 1, style: "chapel" },
       view: { street: [-252, -13, -172, -30], end: [-54, 186, -60, 204], row: [96, 131, 180, 128], road: [250, 5, 150, 22], night: [-206, -8, -120, -34], scene: [-58, 194, -58.6, 212] },
       park: [[-110, 128, 0.9, "Bison Hauler"], [-88, 142, 1.1, "Bison Rampart"], [-110, 165.6, 0.86, "Bison Hauler"], [30, 122, 1.6, "Bison Hauler"], [-61, -96.6, 1.63, "Bison Vista"]],
       life: [["wreck", "Breakers Lane", 0.18, 1, 0.4], ["crushed", "Breakers Lane", 0.30, -1, 0, "stacks", 2.6], ["crushed", "Breakers Lane", 0.42, -1, 0.1, "", 2.6], ["wreck", "Breakers Lane", 0.36, 1, 1.3], ["tyres", "Breakers Lane", 0.5, 1, 0], ["crushed", "Breakers Lane", 0.62, -1, 0, "", 2.6], ["crushed", "Breakers Lane", 0.7, -1, 0.05, "", 2.6], ["wreck", "Breakers Lane", 0.78, 1, 2.2], ["crane", "Breakers Lane", 0.55, -1, 0.8, "magnet"], ["junk", "Breakers Lane", 0.86, 1, 0.4], ["fire", "Breakers Lane", 0.66, 1, 0, "breakfire"], ["crushed", "Breakers Lane", 0.94, -1, 0, "", 2.6], ["kennel", "Breakers Lane", 0.24, -1, 0], ["drums", "Breakers Lane", 0.9, 1, 0],
@@ -225,6 +225,7 @@
           left: [18, [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9], [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9], [home("Trailer", 0xa8b0ac, { rent: 35 }), 20, 9], [home("Trailer", 0xd2c8ae, { rent: 35 }), 20, 9]], right: [16, [home("Trailer", 0xbfb59c, { rent: 35 }), 20, 9], [home("Trailer", 0x9fa8a4, { rent: 35 }), 20, 9], [home("Trailer", 0xc4baa2, { rent: 35 }), 20, 9], [home("SHACK", 0x86694a, { rent: 25 }), 13, 13]] },
         { name: "Tank Road", half: 4.2, surf: "gravel", lamps: 56, pts: [[152, 13], [156, 46], [150, 78]] },
       ],
+      outfitter: { x: 60, z: 45, q: 0, name: "Mesa Verde Stock & Saddlery", sub: "SADDLES   ROPE   BOOTS   GOOD HORSES", sign: "#7a4a1c", tone: { wall: 0xb98a5c, batten: 0xa67a50, front: 0xa8835a, trim: 0x4b7f78, gate: 0x4b7f78 }, dirt: 0x5c4630, gravel: 0x6e5c46 }, yard: { x: -30, z: -90, q: 3, name: "Republic Range Office", dirt: 0x5c4630 },
       oil: { x: 153, z: 146 }, jacks: [[-46, -40, 0.6], [-20, 62, 2.1], [6, 54, 1.2], [66, 108, 0.2], [262, 62, 2.8], [250, 100, 1.6], [250, 150, 0.4], [242, 196, 2.2], [40, 164, 1.0], [62, 206, 2.6]], mayor: { x: 92, z: -72 }, church: { x: 178, z: -196, nx: 0, nz: 1, style: "mission" },
       view: { scene: [158, 26, 153, 140], street: [250, 3, 160, 60], end: [128, -58, 116, -130], row: [250, -100, 180, -92], road: [330, 5, 240, 20], night: [214, 14, 150, 130] },
       park: [[120, -67.6, 0.4, "Bison Rampart"], [152.4, -90.6, 1.32, "Bison Hauler"], [252, -84, 1.5, "Bison Rampart"], [217.8, -106.6, -1.54, "Bison Frontier"], [158.1, 30.5, -2.99, "Bison Hauler"], [226, -17, 1.57, "Bison Rampart"]],
@@ -247,7 +248,7 @@
           left: [14, [home("House", 0xe4d2b0), 17, 20], [home("House", 0xb7c4b2), 17, 20], [home("House", 0xd39a78), 17, 20], [home("House", 0xc9b48a), 17, 20]], right: [14, [home("House", 0xc98f6a), 17, 20], [home("House", 0x9fb9a6), 17, 20], [home("House", 0xe8dcc2), 17, 20]] },
         { name: "Bone Road", half: 3.4, surf: "dirt", lamps: 70, pts: [[152, 40], [176, 88], [236, 118], [300, 104]], left: [40, [home("Trailer", 0xb9b4a4, { rent: 35 }), 20, 9]], right: [26, [shop("BONEYARD SALVAGE", "chop", 0x6e4a34, 1, { opts: { showroom: true } }), 22, 20], [home("Trailer", 0xc9c0a8, { rent: 35 }), 20, 9], [home("SHACK", 0x86694a, { rent: 25 }), 13, 13]] },
       ],
-      strip: { x: 262, z0: -262, z1: 86, half: 9 }, pads: [[250, 274, -276, 96], [162, 240, -128, 40], [292, 438, -204, -4]], mayor: { x: 92, z: -46 }, church: { x: -50, z: -110, nx: 1, nz: 0, style: "mission" }, tower: { x: 168, z: 58 },
+      strip: { x: 262, z0: -262, z1: 86, half: 9 }, pads: [[250, 274, -276, 96], [162, 240, -128, 40], [292, 438, -204, -4]], mayor: { x: 92, z: -46 }, outfitter: { x: -45.4, z: 80, q: 3, name: "Marigold Saddle & Boot", sub: "BOOTS MADE HERE   HATS   HORSES", sign: "#b4571a", tone: { wall: 0xe0cfa6, batten: 0xcdb98a, front: 0xc98f4a, trim: 0x7a3a18, gate: 0xb4571a }, dirt: 0x65492b, gravel: 0x75603f }, church: { x: -50, z: -110, nx: 1, nz: 0, style: "mission" }, tower: { x: 168, z: 58 },
       view: { scene: [196, -130, 214, -40], street: [34, -80, 112, -68], end: [290, -30, 372, -120], row: [262, 70, 262, -80], road: [-3, -196, 20, -90], night: [262, 78, 262, -60] },
       park: [[158, -112, 1.6, "Bison Rampart"], [190, 24, 0.3, "Bison Hauler"], [96, -86, 1.4, "Bison Vista"], [130, -176, 0.4, "Bison Frontier"], [214, 96, 1.2, "Bison Hauler"]],
       life: [["board", "Flightline Road", 0.12, 1, 0, "board"], ["bench", "Flightline Road", 0.62, -1, 0, "bench"], ["drums", "Flightline Road", 0.9, 1, 0], ["fire", "Bone Road", 0.6, 1, 0, "bonefire"], ["junk", "Bone Road", 0.4, -1, 0.3], ["wreck", "Bone Road", 0.75, -1, 1.1], ["tyres", "by:boneyard", 0.4, 0, 0], ["mast", "Flightline Road", 0.5, 1, 0], ["mast", "Bone Road", 0.3, 1, 0], ["mast", "by:skyway", 0.2, 0, 0], ["washing", "Bone Road", 0.9, 1, 0.3], ["umbrella", "by:windsock", 0.25, 0, 0, "shade"], ["umbrella", "by:starlite", 0.2, 0, 0]],
@@ -491,9 +492,9 @@
   };
 
   // ground a town keeps for its own landmarks, and how much of it (metres from the middle)
-  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70, sawmill: 58, surplus: 25, plinth: 7, school: 18 };
+  const MARKS = F.MARKS = { mine: 17, tower: 8, stack: 8, church: 13, light: 9, barn: 17, mill: 5, stand: 6, gate: 27, auction: 25, oil: 70, sawmill: 58, surplus: 25, plinth: 7, school: 18, outfitter: 31, yard: 17 };
   // level ground a landmark needs past its town's own `level`, if more than the usual 14 m (the flare: 60 m all round it)
-  const FLAT = { oil: 34, sawmill: 44 };
+  const FLAT = { oil: 34, sawmill: 44, outfitter: 40, yard: 26 };
   // the points as a smooth line (Catmull-Rom), a point every couple of metres
   function smooth(P) {
     if (P.length < 3) { const out = [], n = Math.max(1, Math.round(Math.hypot(P[1][0] - P[0][0], P[1][1] - P[0][1]) / 3)); for (let i = 0; i <= n; i++) out.push([P[0][0] + (P[1][0] - P[0][0]) * i / n, P[0][1] + (P[1][1] - P[0][1]) * i / n]); return out; }

@@ -123,10 +123,29 @@
     F.bar("trailerDk", x - .75, .5, z - L / 2, x, .5, z - L / 2 - 1.35, .09); F.bar("trailerDk", x + .75, .5, z - L / 2, x, .5, z - L / 2 - 1.35, .09); F.cyl("iron", x + .16, .36, z - L / 2 - .95, .03, .03, .72, 8); F.solid(x - 1.1, x + 1.1, z - L / 2 - .3, z + L / 2, 0, 2.6);
   }
 
+  /* WOOD: grain drawn once, two metres to a sheet, laid the long way of every board and starting somewhere
+     else on each (frame()). A board is one colour with its lines in it; the next one is a little other. */
+  let grain = null; const WOODS = {};
+  function grainMap() {
+    if (grain) return grain; const n = 256, cv = document.createElement("canvas"); cv.width = cv.height = n; const x = cv.getContext("2d"); x.fillStyle = "#f2f2f2"; x.fillRect(0, 0, n, n);
+    for (let i = 0; i < 16; i++) { x.fillStyle = "rgba(0,0,0," + (.02 + .1 * hash(i, 2)) + ")"; x.fillRect(0, i * 16, n, 16); }
+    for (let i = 0; i < 420; i++) { const y = hash(i, 4) * n, w = 30 + 190 * hash(i, 5), X = hash(i, 6) * n; x.fillStyle = hash(i, 7) > .35 ? "rgba(30,15,0," + (.05 + .13 * hash(i, 8)) + ")" : "rgba(255,255,255,.12)"; for (const o of [0, -n]) x.fillRect(X + o, y, w, .6 + .9 * hash(i, 9)); }
+    for (let i = 0; i < 5; i++) { const X = 20 + hash(i, 11) * 216, y = 14 + hash(i, 12) * 228; x.strokeStyle = "rgba(40,20,5,.3)"; for (let k = 0; k < 3; k++) { x.beginPath(); x.ellipse(X, y, 3 + k * 3, 1.4 + k * 1.3, 0, 0, 7); x.stroke(); } x.fillStyle = "rgba(40,20,5,.45)"; x.beginPath(); x.ellipse(X, y, 2.6, 1.5, 0, 0, 7); x.fill(); }
+    grain = new THREE.CanvasTexture(cv); grain.wrapS = grain.wrapT = THREE.RepeatWrapping; grain.repeat.set(.5, .5); grain.anisotropy = 4; return grain;
+  }
+  const wood = (hex) => WOODS[hex] || (WOODS[hex] = new THREE.MeshLambertMaterial({ color: hex, map: grainMap() }));
+  function frame(o) {
+    const F = new CBZ.outskirts.Frame(o.root, o.x, o.y || 0, o.z, o.ry != null ? o.ry : (o.q || 0) * PI / 2), box = F.box; let n = 0;
+    F.box = function (key, x, y, z, w, h, d, ry, rx, rz) {
+      const G = box.call(F, key, x, y, z, w, h, d, ry, rx, rz), U = G.attributes.uv.array, a = hash(++n, 1) * 2, b = Math.floor(hash(n, 2) * 16) / 8; for (let f = 0; f < 6; f++) { const e = f < 2 ? [d, h] : f < 4 ? [w, d] : [w, h], turn = e[1] > e[0]; for (let i = f * 8; i < f * 8 + 8; i += 2) { const u = U[i], v = U[i + 1]; U[i] = (turn ? v : u) + a; U[i + 1] = (turn ? u : v) + b; } } return G;
+    }; return F;
+  }
+  const dim = (hex, k) => { const f = (v) => Math.min(255, Math.round((v & 255) * k)); return f(hex >> 16) << 16 | f(hex >> 8) << 8 | f(hex); };
+  // (out of doors the sun is strong: what stands in it is painted darker than what stands in the room)
   function mats(o) {
-    const L = CBZ.outskirts.mats(), K = CBZ.airfieldParts, T = o.tone || {};
-    return Object.assign({ wall: L.wood(T.wall || 0x8f4a30), batten: L.wood(T.batten || 0x74391f), front: L.wood(T.front || 0x9b7447), trim: L.paint(T.trim || 0xeae2cd), roof: L.corr(0x6d5c50), tin: L.corr(0x97948c), timber: L.wood(0x7b5f42), boards: L.wood(0x8a6e4e), fence: L.wood(T.fence || 0x9a8468), deck: L.wood(0x9b7f5c), floor: L.wood(0x8c6740), panel: L.wood(0xa77f52), shelf: L.wood(0x7a5232), dark: L.paint(0x2a1d14), floorLine: L.paint(0x4d3620), glass: L.glass(), iron: L.paint(0x26272a), steel: L.paint(T.gate || 0x3d5f4a), galv: L.steel(0x9ba3a6), water: L.paint(0x3f5a5c),
-      hay: L.paint(0xc9ab57), hayDk: L.paint(0xb0923f), twine: L.paint(0xd06a2c), signDk: L.paint(0x2c1a12), bootHide: L.paint(0x7a3f1e), neonA: L.glow(0xffd08a, 1.1), neonB: L.glow(0xff6a4a, 1), bulb: L.glow(0xffe2ae, 1.3), tyre: L.paint(0x17171a), trailer: L.paint(T.trailer || 0xb8bfc2), trailerDk: L.paint(0x7f878c), brass: L.paint(0xb08d46), rug: L.paint(0x7a2a22), rugB: L.paint(0x2b4a5a), rugC: L.paint(0xd9c49a), curtain: L.paint(0x6b2320), conc: L.conc(0x9a948a), rope: L.paint(0xc9b182), leather: L.paint(0x5a3820), slat: L.paint(0x59636a), mirror: K.once ? K.once("outf|mirror", () => new THREE.MeshStandardMaterial({ color: 0xc8d2d8, metalness: .9, roughness: .12 })) : L.paint(0xaab4ba), white: L.paint(0xf0ece2), straw: L.paint(0xcdb26a) }, o.mats || {});
+    const K = CBZ.airfieldParts, T = o.tone || {}, L0 = CBZ.outskirts.mats(), L = Object.assign({}, L0, { wood }), S = (h) => L0.paint(dim(h, .72)), D = (h) => wood(dim(h, .74));
+    return Object.assign({ wall: D(T.wall || 0x8f4a30), batten: D(T.batten || 0x74391f), front: D(T.front || 0x9b7447), trim: S(T.trim || 0xeae2cd), roof: L.corr(0x6d5c50), tin: L.corr(0x97948c), timber: D(0x86694a), boards: D(0x8a6e4e), fence: D(T.fence || 0x9a8468), deck: D(0x9b7f5c), floor: L.wood(0x8c6740), panel: L.wood(0xa77f52), shelf: L.wood(0x7a5232), dark: L.paint(0x2a1d14), floorLine: L.paint(0x4d3620), glass: L.glass(), iron: L.paint(0x26272a), steel: S(T.gate || 0x3d5f4a), galv: L.steel(0x9ba3a6), water: L.paint(0x3f5a5c),
+      hay: S(0xc4a24c), hayDk: S(0xa8893a), twine: L.paint(0xd06a2c), signDk: L.paint(0x2c1a12), bootHide: S(0x7a3f1e), neonA: L.glow(0xffd08a, 1.1), neonB: L.glow(0xff6a4a, 1), bulb: L.glow(0xffe2ae, 1.3), tyre: L.paint(0x17171a), trailer: S(T.trailer || 0xb8bfc2), trailerDk: S(0x7f878c), brass: L.paint(0xb08d46), rug: L.paint(0x7a2a22), rugB: L.paint(0x2b4a5a), rugC: L.paint(0xd9c49a), curtain: L.paint(0x6b2320), conc: L.conc(0x9a948a), rope: L.paint(0xc9b182), leather: L.paint(0x5a3820), slat: S(0x6b767d), mirror: K.once ? K.once("outf|mirror", () => new THREE.MeshStandardMaterial({ color: 0xc8d2d8, metalness: .9, roughness: .12 })) : L.paint(0xaab4ba), white: L.paint(0xf0ece2), straw: L.paint(0xcdb26a) }, o.mats || {});
   }
 
   /* ---- THE STORE ----------------------------------------------------------- */
@@ -213,7 +232,7 @@
   }
 
   function store(o) {
-    const O = kit(); if (!O || !CBZ.horseTrade) return null; const F = new O.Frame(o.root, o.x, o.y || 0, o.z, (o.q || 0) * PI / 2), M = mats(o), B = Boards(HAND ? 1024 : 2048, HAND ? 1024 : 2048), k = B.cv.width / 2048, x = B.x; x.scale(k, k);
+    const O = kit(); if (!O || !CBZ.horseTrade) return null; const F = frame(o), M = mats(o), B = Boards(HAND ? 1024 : 2048, HAND ? 1024 : 2048), k = B.cv.width / 2048, x = B.x; x.scale(k, k);
     const S = { id: o.id, name: o.name, o, F, root: o.root, kind: "outfitter", lot: null, cols: [], group: null, slots: [], held: null }, r = (a, b, c, d) => [a * k, b * k, c * k, d * k], R = {};
     // ---- the boards
     const bg = o.sign || "#6e2219", cream = "#f3e6c4", gold = "#e2b04a"; planks(x, 0, 0, 2048, 232, bg, 6); x.strokeStyle = gold; x.lineWidth = 7; x.strokeRect(16, 14, 2016, 204); star(x, 92, 116, 50, gold); star(x, 1956, 116, 50, gold); letter(x, o.name.toUpperCase(), 1024, 122, 1680, 168, cream, "#2a0f0a"); R.name = r(0, 0, 2048, 232);
@@ -224,7 +243,7 @@
     R.bills = [["RODEO", "SATURDAY", "BULLS  BRONCS  BARRELS", "#c23b22", "#f1e3bf"], ["ROPING", "NIGHTLY", "BRING YOUR OWN HORSE", "#1f4a5c", "#f1e3bf"], ["STOCK SALE", "THURSDAY", "NO CHECKS", "#d9a441", "#2a1a12"], ["LOST", "ONE GREY MARE", "ANSWERS TO NOTHING", "#ead9b0", "#2a1a12"]].map((q, i) => { const X = 1040 + (i % 4) * 250, Y = 904, W = 240, H = 346; x.fillStyle = q[3]; x.fillRect(X, Y, W, H); x.strokeStyle = q[4]; x.lineWidth = 4; x.strokeRect(X + 9, Y + 9, W - 18, H - 18); letter(x, q[0], X + W / 2, Y + 58, W - 44, 60, q[4]); if (i === 3) { x.strokeRect(X + 45, Y + 100, W - 90, 130); } else { star(x, X + W / 2, Y + 160, 58, q[4]); star(x, X + W / 2, Y + 160, 34, q[3]); } letter(x, q[1], X + W / 2, Y + 256, W - 40, 34, q[4]); letter(x, q[2], X + W / 2, Y + 300, W - 40, 19, q[4]); return r(X, Y, W, H); });
     house(F, B, o, R); fittings(F, B, R); const cells = pens(F, o); B.quad((AX0 + AX1) / 2, 3.66, -15.2 - .05, 4, .62, PI, R.yard); B.quad((AX0 + AX1) / 2, 3.66, -15.2 + .05, 4, .62, 0, R.yard); F.box("signDk", (AX0 + AX1) / 2, 3.66, -15.2, 4.1, .7, .06); B.quad(AX1 + 2.9, 1.2, -14.17, 1.9, .24, PI, R.ride);
     polesign(F, B, -21.3, -28.4, R.pole); trailer(F, 19.4, -21.5);
-    F.under = null; const land = ground(o.root, F, [{ x0: -23, x1: 23, z0: -30.6, z1: -13.8, hex: o.gravel || 0x9c8f7c }, { x0: -.2, x1: AX1 + 1, z0: -14.6, z1: 4.6, hex: 0x8d7a60, hard: 1, y: .03 }, { x0: AX0, x1: AX1, z0: 4.4, z1: 21, hex: 0x8d7a60, hard: 1, y: .03 }, { x0: AX1 - .8, x1: PX1 + .9, z0: -14.6, z1: 21, hex: o.dirt || 0x7d6448, y: .04 }, { x0: X0 - .9, x1: AX0 + .8, z0: 3.8, z1: 21, hex: o.dirt || 0x7d6448, y: .04 }]);
+    F.under = null; const land = ground(o.root, F, [{ x0: -23, x1: 23, z0: -30.6, z1: -13.8, hex: o.gravel || 0x5f574b }, { x0: -.2, x1: AX1 + 1, z0: -14.6, z1: 4.6, hex: 0x5a4d3c, hard: 1, y: .03 }, { x0: AX0, x1: AX1, z0: 4.4, z1: 21, hex: 0x5a4d3c, hard: 1, y: .03 }, { x0: AX1 - .8, x1: PX1 + .9, z0: -14.6, z1: 21, hex: o.dirt || 0x4f3e2c, y: .04 }, { x0: X0 - .9, x1: AX0 + .8, z0: 3.8, z1: 21, hex: o.dirt || 0x4f3e2c, y: .04 }]);
     const grp = F.finish(M, { glass: false, neonA: false, neonB: false, bulb: false, water: false }); grp.name = "outfitter " + o.id; grp.userData.dynamic = true; grp.add(land); const bm = B.mesh(.75); bm.userData.outskirts = "boards"; grp.add(bm); grp.updateMatrixWorld(true); S.shell = grp;
     // ---- who is there, and what the city knows of it
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }, yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.P = P; S.yaw = yaw;
@@ -239,7 +258,7 @@
 
   /* ---- THE COUNTY'S YARD: wild ones off the range, for a fee ------------------ */
   function yard(o) {
-    const O = kit(); if (!O || !CBZ.horseTrade) return null; const F = new O.Frame(o.root, o.x, o.y || 0, o.z, (o.q || 0) * PI / 2), M = mats(Object.assign({ tone: {} }, o)), B = Boards(1024, 512), x = B.x, S = { id: o.id, name: o.name, o, F, root: o.root, kind: "adopt", slots: [] };
+    const O = kit(); if (!O || !CBZ.horseTrade) return null; const F = frame(o), M = mats(Object.assign({ tone: {} }, o)), B = Boards(1024, 512), x = B.x, S = { id: o.id, name: o.name, o, F, root: o.root, kind: "adopt", slots: [] };
     planks(x, 0, 0, 1024, 250, "#2f4a35", 5); x.strokeStyle = "#e8dcb8"; x.lineWidth = 5; x.strokeRect(12, 12, 1000, 226); letter(x, o.name.toUpperCase(), 512, 74, 960, 74, "#f3ead0"); letter(x, "WILD HORSE ADOPTION", 512, 150, 940, 62, "#e2b04a"); letter(x, "FROM $25. BRING A TRAILER OR A LOT OF PATIENCE", 512, 208, 940, 34, "#f3ead0"); planks(x, 0, 260, 1024, 120, "#e8e0c8", 2); letter(x, "THEY KICK. HANDS OUT OF THE PANELS", 512, 322, 960, 54, "#7a2320");
     // two rows of three pens of tall steel panels, an aisle between them
     const cells = [], H6 = [.3, .6, .9, 1.2, 1.5, 1.8], pan = (a, b, c, d) => rails(F, a, b, c, d, { pipe: 1, key: "slat", hs: H6 }), W = 9.4;
@@ -247,7 +266,7 @@
     // the ranger's shelter by the way in: a roof on four posts, a table, water, papers
     for (const [a, b] of [[-14.6, -14.6], [-10.6, -14.6], [-14.6, -12], [-10.6, -12]]) { F.box("timber", a, 1.25, b, .11, 2.5, .11); F.solid(a - .07, a + .07, b - .07, b + .07, 0, 2.5); } F.box("tin", -12.6, 2.62, -13.3, 4.7, .04, 3.4, 0, .06); F.box("panel", -12.6, .76, -13.6, 1.9, .05, .75); for (const s of [-.8, .8]) F.box("iron", -12.6 + s, .38, -13.6, .05, .74, .6); F.solid(-13.55, -11.65, -14, -13.2, 0, .8); F.box("white", -12.9, .8, -13.6, .3, .04, .22, .2); F.box("white", -12.3, .795, -13.7, .3, .02, .22, -.1); F.box("steel", -13.3, .93, -13.5, .24, .3, .24);
     for (const s of [-3.3, 3.3]) { F.box("timber", 4 + s, 1.7, -14, .16, 3.4, .16); F.solid(3.9 + s, 4.1 + s, -14.1, -13.9, 0, 3.4); } F.box("signDk", 4, 2.5, -14, 6.4, 1.7, .08); B.quad(4, 2.5, -14.05, 6.2, 1.52, PI, [0, 0, 1024, 250]); B.quad(-5, 1.25, -11.06, 2.6, .3, PI, [0, 260, 1024, 120]); trailer(F, 13, -13.4); bales(F, -8.4, -13.4, 3, 2, 2, false);
-    const land = ground(o.root, F, [{ x0: -15.5, x1: 15.5, z0: -15, z1: 12, hex: o.dirt || 0x84694a }]), grp = F.finish(M, { water: false }); grp.name = "adoption yard " + o.id; grp.userData.dynamic = true; grp.add(land, B.mesh(0)); grp.updateMatrixWorld(true); S.shell = grp;
+    const land = ground(o.root, F, [{ x0: -15.5, x1: 15.5, z0: -15, z1: 12, hex: o.dirt || 0x544230 }]), grp = F.finish(M, { water: false }); grp.name = "adoption yard " + o.id; grp.userData.dynamic = true; grp.add(land, B.mesh(0)); grp.updateMatrixWorld(true); S.shell = grp;
     const P = (a, b) => { const w = F.w(a, b); return { x: w[0], z: w[1] }; }; S.P = P; S.yaw = (fx, fz) => { const d = F.dir(fx, fz); return Math.atan2(d[0], d[1]); }; S.cx = o.x; S.cz = o.z; crew(o, S, [["ranger", -12.6, -12.7, 0, -1, "park ranger", 0, "west_ranger"], ["hand", 8, 0, -.2, 1, "ranch hand", 0, "west_hand"], ["looker", -4.6, .7, .1, 1, "rancher", 0, "west_buyer"]]);
     const c = P(0, -14.6); if (o.city) (o.city.venues || (o.city.venues = [])).push(S.lot = { cx: c.x, cz: c.z, w: 20, d: 20, kind: "ranger", venue: true, town: o.town || null, building: { name: o.name, kind: "ranger", door: c, shop: { kind: "ranger", name: o.name } } });
     S.dealer = CBZ.horseTrade.open({ id: o.id, name: o.name, kind: "adopt", deals: o.deals || DEALS.adopt, cells, gate: P(-1, -14.4), desk: P(-12.6, -14.8), root: o.root, y: o.y || 0, man: () => S.crew.ranger && S.crew.ranger.ped }); ALL.push(S); return S;
@@ -268,6 +287,24 @@
   }
   function lamps(o, F, L) { const H = L.map(([x, z, y]) => { const w = F.w(x, z); return { im: null, i: 0, x: w[0], z: w[1], y: (o.y || 0) + y, h: Math.max(3.2, y), ang: 0 }; }); if (o.city) (o.city._townLampHeads || (o.city._townLampHeads = [])).push(...H); if (CBZ.lodLights && CBZ.lodLights.lights) CBZ.lodLights.lights("west-" + o.id, H.map((h) => ({ x: h.x, y: h.y, z: h.z, c: 0xffdca6, s: 1.3, g: 9 }))); }
 
+  /* ---- GANG CITY: Calloway's on the causeway a mile short of the racecourse, the county's yard on Brandt Road.
+     (The republic's are in its towns' own plans: src/frontier/towns.js, `outfitter` and `yard`.) ---- */
+  const SITES = [
+    { kind: "store", id: "calloway", name: "Calloway's", title: "Calloway's Western Outfitters", x: 426.4, z: -1990, q: 3 },
+    { kind: "yard", id: "mercycounty", name: "Mercy County", title: "Mercy County Wild Horse Yard", x: 1050, z: -2374, q: 2 },
+  ];
+  function rectOf(s) { const z = SIZE[s.kind], odd = s.q % 2, R = s.q === 0 ? [-z.x, z.x, z.z0, z.z1] : s.q === 2 ? [-z.x, z.x, -z.z1, -z.z0] : s.q === 1 ? [z.z0, z.z1, -z.x, z.x] : [-z.z1, -z.z0, -z.x, z.x]; return { minX: s.x + R[0], maxX: s.x + R[1], minZ: s.z + R[2], maxZ: s.z + R[3], odd }; }
+  if (CBZ.addLandmass && !CBZ.FRONTIER) CBZ.addLandmass((city) => {
+    clear(); for (const s of SITES) {
+      const r = rectOf(s), box = { name: s.title, minX: r.minX, maxX: r.maxX, minZ: r.minZ, maxZ: r.maxZ }; if (CBZ.terrainFlattenUnder) CBZ.terrainFlattenUnder(Object.assign({ pad: 6 }, box));
+      if (CBZ.registerCityRegion) CBZ.registerCityRegion(city, Object.assign({ subtitle: s.kind === "yard" ? "Adoption, every day" : "Boots, saddles, horses", biome: "store", kind: "rect", pad: 2, underlay: true, terrainGrade: true }, box)); if (CBZ.registerNoSpawnZone) CBZ.registerNoSpawnZone(city, Object.assign({ kind: "rect" }, box));
+      (s.kind === "yard" ? yard : store)(Object.assign({ root: city.root, city }, s));
+    }
+  }, 24);
+  else if (CBZ.addLandmass) CBZ.addLandmass(clear, 1);
+  // a town of the republic: `d` from its plan, `at` its middle
+  function inTown(A, town, d, kind) { return (kind === "yard" ? yard : store)(Object.assign({ root: A.root, city: A, town: town.id, id: "f" + town.id + kind }, d, { x: town.x + d.x, z: town.z + d.z })); }
+
   function clear() { for (const S of ALL.splice(0)) { if (S.clear) S.clear(); CBZ.horseTrade.close(S.id); if (S.shell && S.shell.parent) S.shell.parent.remove(S.shell); } }
-  CBZ.outfitter = { store, yard, clear, SIZE, DEALS, all: () => ALL, shops: () => ALL.filter((s) => s.kind === "outfitter"), kit: { Boards, letter, planks, star, ground, rails, gate, shed, hayrack, tank, bales, trailer, mats, hash }, FY, ROOM: { X0, X1, Z0, Z1, DX }, usd };
+  CBZ.outfitter = { store, yard, inTown, rectOf, clear, SIZE, DEALS, all: () => ALL, shops: () => ALL.filter((s) => s.kind === "outfitter"), kit: { Boards, letter, planks, star, ground, rails, gate, shed, hayrack, tank, bales, trailer, mats, frame, wood, dim, hash }, FY, ROOM: { X0, X1, Z0, Z1, DX }, usd };
 })();
