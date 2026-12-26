@@ -181,13 +181,15 @@ console.log("THE PHONE");
   check("the map opens full screen", D.audit().map.open);
   D._select(jor);
   const cardA = D.audit().map.card;
-  check("a tapped country gets its card and its orders", cardA.indexOf("Declare war") >= 0, cardA.join(", "));
+  check("a tapped country gets its card and its orders", ["Ally", "Trade", "Threaten"].every((w) => cardA.indexOf(w) >= 0), cardA.join(", "));
   let ok = false;
-  for (let k = 0; k < 8 && !ok; k++) { D._act(cardA.indexOf("Declare war")); ok = S.c[me].war.indexOf(jor) >= 0; }
+  // three words at most, each opening on the next: the button is pressed as a finger does
+  const press = (word) => { const L = D.audit().map.card, i = L.indexOf(word); if (i < 0) return false; D._pick(i); return true; };
+  for (let k = 0; k < 8 && !ok; k++) { D._select(jor); press("Threaten"); press("War"); press("Declare war"); ok = S.c[me].war.indexOf(jor) >= 0; }
   check("an order from the card goes through the game's own door", ok && sent.some((a) => a.type === "war" && a.t === jor), sent.length + " orders sent");
   D._select(jor);
   const cardB = D.audit().map.card;
-  check("at war, the card's orders are the war's", cardB.indexOf("Demand surrender") >= 0 && cardB.indexOf("Offer peace") >= 0, cardB.join(", "));
+  check("at war, the card's orders are the war's", ["Make peace", "Army", "Strike"].every((w) => cardB.indexOf(w) >= 0), cardB.join(", "));
   D.closeMap();
   check("and it closes", !D.audit().map.open);
 }
