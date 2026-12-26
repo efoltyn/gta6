@@ -928,6 +928,7 @@
       const blaze = r() < .35, s = r() < .3 ? ["HL", "HR"] : r() < .15 ? ["FL", "HL", "HR"] : null;
       return { key: c + blaze + (s || ""), make: function () { return horse(c, blaze, s); } };
     },
+    greyhound: function (r) { return BODIES.horse(r); },      // (until its own body stands)
     zebra: function () { return { key: "z", make: zebra }; },
     cow: function (r) { const k = pick(r, ["holstein", "holstein", "hereford", "angus", "brahman"]), f = r() < .85; return { key: k + f, make: function () { return cattle(k, f); } }; },
     bison: function (r) { const b = r() < .4; return { key: "b" + b, make: function () { return bison(b); } }; },
