@@ -4477,6 +4477,9 @@
         desX += -mz * moveSpeed * sw; desZ += mx * moveSpeed * sw;
       }
     }
+    // on a mount's back his body goes the way he can go (city/riding.js)
+    const ridden = mountedAnimal && CBZ.riding && !stunned ? CBZ.riding.step(dt, mountedAnimal, { mx: mx, mz: mz, len: len, run: !!keys["shift"], walk: sneakHeld }) : null;
+    if (ridden) { desX = ridden.x; desZ = ridden.z; }
     player.speed = Math.hypot(desX, desZ);
     // ...and the DIRECTION that speed is aimed in. `player.speed` has always
     // been the DESIRED speed — what the body is trying to do, before a wall
@@ -4512,7 +4515,7 @@
       const jumped = player._velPx != null && Math.hypot(player.pos.x - player._velPx, player.pos.z - player._velPz) > 1.5;
       if (!(Math.abs(nowMs - (player._velAt || 0)) < 250) || jumped) { player._velX = 0; player._velZ = 0; }
       player._velAt = nowMs;
-      if (sliding) { player._velX = desX; player._velZ = desZ; }
+      if (sliding || ridden) { player._velX = desX; player._velZ = desZ; }
       else {
         const vdt = (CBZ.feelDt != null ? CBZ.feelDt : dt);
         const want = Math.hypot(desX, desZ), have = Math.hypot(player._velX || 0, player._velZ || 0);
