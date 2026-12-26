@@ -284,12 +284,14 @@
   function B() { return CBZ.cityBerth || null; }
   function berthOf(rec) {
     const b = B(); if (!b || !rec) return null;
-    let berth = rec.berthId ? b.byId(rec.berthId) : null;
-    if (!berth) {
-      berth = b.free(rec.loa, rec.beam) || b.nearest(0, 0);
-      if (berth) { rec.berthId = berth.id; commit(); }
+    const spec = entryByKey(rec.key);
+    const berth = b.forHull({ ...spec, ...rec });
+    if (!berth || !b.claim(berth, rec.key)) return null;
+    if (rec.berthId !== berth.id) {
+      const old = rec.berthId && b.byId(rec.berthId);
+      if (old && old.claim === rec.key) b.release(old);
+      rec.berthId = berth.id; commit();
     }
-    if (berth) b.claim(berth, rec.key);
     return berth;
   }
   // consumed by marina.js's citySpawnOwnedCar wrapper: a boat you OWN goes
@@ -320,9 +322,10 @@
     const b = B();
     let car = null;
     if (berth && b && b.spawn) car = b.spawn(berth, rec.name, { key: rec.key });
-    else if (CBZ.citySpawnOwnedCar) car = CBZ.citySpawnOwnedCar(berth ? berth.x : 0, berth ? berth.z : 0, rec.name);
+    else if (!b && CBZ.citySpawnOwnedCar) car = CBZ.citySpawnOwnedCar(0, 0, rec.name);
     if (!car) return null;
     car._boatKey = rec.key;
+    if (berth?.kind === "private") car._anchor = { ...berthPoint(berth), heading: berth.heading };
     car._boatRec = rec;                 // reconcile() reads this back (see below)
     car.owned = true; car.stolen = false; car.ai = false;
     if (rec.color != null) car.color = rec.color;
@@ -375,6 +378,12 @@
     commit();
   }
 
+  function canDeliver(entry) {
+    if (B() && B().forHull(entry)) return true;
+    flash("No safe berth for that hull.", "bad");
+    return false;
+  }
+
   function buy(key) {
     if (C.BOAT_DEALER === false) return false;
     const entry = entryByKey(key);
@@ -388,7 +397,7 @@
       note("Need " + money(price) + " to close on the " + entry.label + ".", 2.4); sfx("empty");
       return false;
     }
-    if (!charge(price)) return false;
+    if (!canDeliver(entry) || !charge(price)) return false;
     finish(record(entry, modelName, price), entry, "Bought the " + entry.label);
     return true;
   }
@@ -418,7 +427,7 @@
       flash("Declined, " + why + ".", "bad"); note("Marine finance declined: " + why + ".", 2.4); sfx("empty");
       return false;
     }
-    if (!charge(down)) return false;
+    if (!canDeliver(entry) || !charge(down)) return false;
     const loanId = bl.take(offer);
     if (loanId == null) {
       // The engine took the down but could not book the note. Refund the down
@@ -447,7 +456,7 @@
       if (CBZ.cityCars) { const i = CBZ.cityCars.indexOf(live); if (i >= 0) CBZ.cityCars.splice(i, 1); }
       live._boatRec = null;                       // so reconcile() can't resurrect it
     }
-    const b = B(); if (b && rec.berthId) b.release(rec.berthId);
+    const b = B(); if (b && rec.berthId && b.byId(rec.berthId)?.claim === rec.key) b.release(rec.berthId);
     const gi = garage().indexOf(rec); if (gi >= 0) garage().splice(gi, 1);
     if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(back);
     big("Sold the " + rec.label + ": " + money(back));
@@ -523,14 +532,33 @@
   }
   function anchored(car) { return !!(car && car._anchor); }
 
+  function berthPoint(b) { return { x: b.x, z: b.z, tied: true }; }
+  function nearHome(car) {
+    if (!car?.owned || !car._boatRec || !CBZ.frontier?.homeSlip) return null;
+    return CBZ.frontier.homeSlip(car._boatRec, car);
+  }
   function anchorToggle(car) {
     if (C.BOAT_ANCHOR === false) return false;
     car = car || (CBZ.player && CBZ.player._vehicle);
     if (!isMarineCar(car)) return false;
     if (car._anchor) {
+      const tied = car._anchor.tied;
       car._anchor = null;
       if (car._anchorLight) { if (car._anchorLight.parent) car._anchorLight.parent.remove(car._anchorLight); car._anchorLight = null; }
-      note("Anchor up, you have way on.", 1.8);
+      note(tied ? "Lines clear." : "Anchor up, you have way on.", 1.8);
+      return true;
+    }
+    const slip = nearHome(car);
+    if (slip) {
+      const rec = car._boatRec, b = B();
+      if (!b.claim(slip, rec.key)) return false;
+      const old = rec.berthId && b.byId(rec.berthId);
+      if (old && old !== slip && old.claim === rec.key) b.release(old);
+      rec.berthId = car._berthId = slip.id;
+      slip.occupant = car;
+      car._anchor = { ...berthPoint(slip), heading: Math.cos(car.heading || 0) < 0 ? Math.PI : 0 };
+      car.v = car.vx = car.vz = 0;
+      commit(); note("Moored at " + slip.label + ".", 1.8);
       return true;
     }
     const x = car.pos.x, z = car.pos.z;
@@ -600,6 +628,17 @@
         car._anchorLight.userData.lensMat.emissiveIntensity = 0.15 + 1.05 * Math.max(0, Math.min(1, CBZ.nightAmount || 0));
       }
       if (car.dead) { car._anchor = null; continue; }
+      // Alongside, ease the lines tight and let buoyancy retain heave and
+      // roll. Free swinging here would carry the hull through the piles.
+      if (a.tied) {
+        const t = 1 - Math.exp(-dt * 4), e = a.heading - (car.heading || 0);
+        car.pos.x += (a.x - car.pos.x) * t;
+        car.pos.z += (a.z - car.pos.z) * t;
+        car.heading = (car.heading || 0) + Math.atan2(Math.sin(e), Math.cos(e)) * t;
+        car.v = car.vx = car.vz = 0;
+        if (car.group) { car.group.position.x = car.pos.x; car.group.position.z = car.pos.z; car.group.rotation.y = car.heading; }
+        continue;
+      }
       // the set: current (+ a slow synthetic wind that shares the same field)
       let cx = 0, cz = 0;
       if (CBZ.waterField && CBZ.waterField.currentAt) {
@@ -761,7 +800,7 @@
         if (C.BOAT_ANCHOR === false) return false;
         return !!(ctx && ctx.driving && ctx.vehicle === car && isMarineCar(car));
       },
-      label: function (car) { return anchored(car) ? "Cast off" : "Anchor"; },
+      label: function (car) { return anchored(car) ? "Cast off" : nearHome(car) ? "Moor at home" : "Anchor"; },
       onSelect: function (car) { anchorToggle(car); },
     });
   }

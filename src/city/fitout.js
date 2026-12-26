@@ -711,7 +711,8 @@
        time (finish.steps): the same corners in the same places, in as many steps as it takes. */
     const later = [];
     const looseCols = [];
-    const unitDoors = [];
+    const unitDoors = [], pendingDoors = [];
+    let floorWindows;
     const OWNER = "fitout:" + site.key + ":" + floor.k;
     const FH = b.FH || 3.2;
     const y0 = floor.y;                               // slab top
@@ -761,7 +762,9 @@
     // caller already kept clear of the core (a state plan cuts its own runs
     // round the stair and the shaft), so the core guard is not asked again.
     function box(x, y, z, w, h, d, color, o) {
-      if (!(w > 0.002 && h > 0.002 && d > 0.002)) return null;
+      // The artwork, directory lettering, washer displays and sink insets
+      // are deliberately only 1–2 mm thick. Reject degenerate faces only.
+      if (!(w >= 0.001 && h >= 0.001 && d >= 0.001)) return null;
       o = o || {};
       if (o.shape) return prim(x, y, z, w, h, d, color, o);
       const yaw = o.yaw || 0, cy = Math.cos(yaw), sy = Math.sin(yaw);
@@ -1273,9 +1276,11 @@
         const c = rec.col || null;
         if (c && cols.indexOf(c) < 0) cols.push(c);
         rec.root = rec.root || FG;
-        const r = D.add(rec);
-        if (r) unitDoors.push(r);
-        return r;
+        // A leaf uses its parent's world matrix to find the hinge. FG has
+        // no parent until finishSteps commits this floor. Registering now
+        // put cell and sauna doors a whole building origin out of place.
+        pendingDoors.push(rec);
+        return rec;
       },
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
@@ -1295,7 +1300,7 @@
       loot: function (x, z, kind, o) {
         return CBZ.interiorLootRegister ? CBZ.interiorLootRegister(ox + x, y0, oz + z, kind, o || null) : null;
       },
-      windows: function () { return windowsOn(b, y0, ceil); },
+      windows: function () { return floorWindows || (floorWindows = windowsOn(b, y0, ceil)); },
       // the open rects of this storey's FLOOR, or (B.holes("ceil")) of its
       // CEILING: the slab above, which a one-storey grand stair opens alone
       holes: function (which) { return which === "ceil" ? CEIL_HOLES : HOLES; },
@@ -1474,6 +1479,10 @@
       }
       g.updateMatrixWorld(true);
       if (parent) parent.add(g);
+      for (const rec of pendingDoors) {
+        const d = CBZ.cityUnitDoors.add(rec);
+        if (d) unitDoors.push(d);
+      }
       if (cols.length && CBZ.colliders) {
         for (let i = 0; i < cols.length; i++) cols[i].ref = g;
         // indexed in place (systems/physics.js): a dirty mark rebuilt the
@@ -1655,6 +1664,7 @@
     const fn = f.rect && (PLANS[f.prog] || (f.prog === "base" ? basePlan : null));
     if (!fn) { s.live[k] = { empty: true }; return false; }
     const t0 = performance.now(), B = makeBuilder(s, f), bedStart = (CBZ.propBeds || []).length;
+    const seatStart = (CBZ.propSeats || []).length;
     let done = false, worked = 0, from = t0;
     try {
       try {
@@ -1665,12 +1675,15 @@
         if (window.console) console.warn("[fitout] plan " + f.prog + " failed", e);
       }
       const beds = CBZ.propBeds ? CBZ.propBeds.slice(bedStart) : null;
-      s.half = { k: k, rec: function () { return Object.assign(B.drop(), { beds: beds }); } };
+      // Fixed waiting rows have no pushable owner. Release their
+      // interaction anchors with the floor, including aborted builds.
+      const seats = CBZ.propSeats && CBZ.propSeats.length > seatStart ? CBZ.propSeats.slice(seatStart) : null;
+      s.half = { k: k, rec: function () { return Object.assign(B.drop(), { beds: beds, seats: seats }); } };
       if (ms < 1e6) { worked += performance.now() - from; yield; from = performance.now(); }          // (the plan is one breath: one to six thousandths of a second)
       const it = B.finishSteps(s.b.group || (CBZ.city && CBZ.city.arena && CBZ.city.arena.root) || CBZ.scene, ms); let r;
       while (!(r = it.next()).done) { worked += performance.now() - from; yield; from = performance.now(); }
       s.half = null;
-      s.live[k] = r.value; if (beds) r.value.beds = beds;
+      s.live[k] = r.value; if (beds) r.value.beds = beds; if (seats) r.value.seats = seats;
       r.value.at = performance.now(); r.value.group.visible = true;
       done = true;
     } finally { if (!done && s.half) letGoHalf(s); }          // (nobody wants it any more, or it broke)
@@ -1735,6 +1748,7 @@
   }
   function freeRec(s, L) {
     if (L.beds && CBZ.propUnregister) CBZ.propUnregister(L.beds);
+    if (L.seats && CBZ.propUnregister) CBZ.propUnregister(L.seats);
     L.live = false;
     if (L.posted) PEOPLE.live = Math.max(0, PEOPLE.live - L.posted);
     if (L.group && L.group.parent) L.group.parent.remove(L.group);
@@ -2065,7 +2079,7 @@
       const c = CAT[it.item]; if (!c) continue;
       if (c.furn) {
         const res = B.furn(c.furn, it.x, it.z, it.yaw || 0, c.o || null);
-        if (res && c.glow) B.lamp(it.x, B.fy + c.glow, it.z, {});
+        if (res && c.glow) B.lamp(it.x, it.z, B.fy + c.glow, {});
       } else if (DRAW[c.draw]) {
         try { DRAW[c.draw](B, it.x, it.z, it.yaw || 0, it); } catch (e) {}
       }

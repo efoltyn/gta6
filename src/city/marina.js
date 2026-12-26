@@ -218,7 +218,80 @@
     if (!loa && !beam) return true;
     return (b.loa + 0.5) >= (loa || 0) && (b.beam + 0.5) >= (beam || 0);
   }
-  function isFree(b) { return !b.resident && !b.claim; }
+  // A claim may be restored before its hull, or a resident may be in the
+  // water before the owner's garage is restored. Both reserve the slip.
+  function available(b, key) {
+    if (!b || b.resident || (b.claim && b.claim !== key)) return false;
+    const c = b.occupant;
+    return !c || c.dead || (key && c._boatKey === key) || !(CBZ.cityCars || []).includes(c);
+  }
+  function isFree(b) { return b.kind !== "private" && available(b, null); }
+
+  // Check the footprint against the same shore field the keel touches.
+  // Only called while placing ships or buying a hull. Facing is measured
+  // clockwise from +Z. The navigator's bearing is measured from +X.
+  function deepEnough(p, loa, beam, draft) {
+    const sx = Math.sin(p.heading), sz = Math.cos(p.heading);
+    const depth = Math.max(1, (draft || .5) * 1.15 + .25);
+    const n = Math.max(2, Math.ceil(loa / 12));
+    for (let i = 0; i <= n; i++) for (const side of [-.5, 0, .5]) {
+      const t = loa * (i / n - .5), x = p.x + sx * t + sz * beam * side, z = p.z + sz * t - sx * beam * side;
+      if (!waterAt(x, z) || (CBZ.citySeaBedDepth && CBZ.citySeaBedDepth(x, z) < depth)) return false;
+    }
+    return true;
+  }
+
+  // Give each anchored hull its own circle, including room to swing with
+  // the tide. Never stack a failed offset back onto the centre ship.
+  function offshore(origin, spec, need) {
+    const { loa, beam } = spec, r = Math.hypot(loa, beam) / 2 + 4;
+    const water = CBZ.waterField;
+    if (!origin || !water || !water.shoreAt) return null;
+    const heading = origin.heading || 0, stride = Math.max(38, r * 1.25);
+    const occupied = berths.map(b => ({ x: b.x, z: b.z, r: Math.hypot(b.loa, b.beam) / 2 + r }));
+    for (const c of CBZ.cityCars || []) {
+      if (!c || c.dead || !c.pos || !(c._hullSpec || c.model && c.model.body === "boat")) continue;
+      const dims = c._hullSpec || hullDimsFor(c.model && c.model.name);
+      occupied.push({ x: c.pos.x, z: c.pos.z, r: r + Math.hypot(dims.loa || 6.2, dims.beam || 2.1) / 2 });
+    }
+    for (let i = 0; i <= 36; i++) for (let j = 0; j < (i ? 16 : 1); j++) {
+      const a = heading + j * (Math.PI * 3 / 8), x = origin.x + i * stride * Math.sin(a), z = origin.z + i * stride * Math.cos(a);
+      if (water.shoreAt(x, z) >= -need || occupied.some(b => (b.x - x) ** 2 + (b.z - z) ** 2 < b.r * b.r)) continue;
+      const at = { x, z, heading };
+      if (deepEnough(at, loa, beam, spec.draft)) return at;
+    }
+    return null;
+  }
+
+  function usable(b, hull) {
+    return available(b, hull.key) && fits(b, hull.loa, hull.beam) &&
+      deepEnough(b, hull.loa, hull.beam, hull.draft);
+  }
+  // Normal slips first. A full marina can offer a surveyed offshore
+  // anchorage, never somebody else's berth or the nearest patch of land.
+  function forHull(hull) {
+    ensureFallbackBerths();
+    if (hull.berthId && CBZ.frontier?.homeSlip) {
+      const slip = CBZ.frontier.homeSlip(hull);
+      if (slip && slip.id === hull.berthId && usable(slip, hull)) return slip;
+    }
+    const keep = hull.berthId && berthById(hull.berthId);
+    if (keep && keep.kind !== "private" && usable(keep, hull)) return keep;
+    let best = null, seed = null;
+    for (const b of berths) {
+      if (b.kind === "private") continue;
+      if (hull.key && b.claim === hull.key && usable(b, hull)) return b;
+      if (b.kind === "anchorage" && (!seed || b.loa > seed.loa)) seed = b;
+      if (best && best.loa * best.beam <= b.loa * b.beam) continue;
+      if (usable(b, hull)) best = b;
+    }
+    if (best) return best;
+    const start = seed || berths[0];
+    const at = offshore(start, hull, Math.max(12, hull.loa * .5));
+    if (!at) return null;
+    return registerBerth({ ...at, id: "offshore-" + berths.length,
+      loa: hull.loa, beam: hull.beam, kind: "anchorage", label: "Outer anchorage " + (berths.length + 1) });
+  }
 
   function berthList() { ensureFallbackBerths(); return berths.slice(); }
   function berthById(id) { ensureFallbackBerths(); for (const b of berths) if (b.id === id) return b; return null; }
@@ -246,7 +319,7 @@
 
   function claimBerth(b, key) {
     if (typeof b === "string") b = berthById(b);
-    if (!b || (b.claim && b.claim !== key)) return null;
+    if (!available(b, key)) return null;
     b.claim = key || "player";
     return b;
   }
@@ -281,7 +354,9 @@
   // owned-vehicle spawn path) — we only choose the water and the heading.
   function spawnAtBerth(b, modelName, opts) {
     if (typeof b === "string") b = berthById(b);
-    if (!b || !CBZ.citySpawnOwnedCar) return null;
+    if (!available(b, opts && opts.key) || !CBZ.citySpawnOwnedCar) return null;
+    if (opts && opts.key && b.occupant && !b.occupant.dead && b.occupant._boatKey === opts.key && (CBZ.cityCars || []).includes(b.occupant)) return b.occupant;
+    if (!waterAt(b.x, b.z)) return null;
     const raw = CBZ.citySpawnOwnedCar._berthOrig || CBZ.citySpawnOwnedCar;
     const car = raw(b.x, b.z, modelName);
     if (!car) return null;
@@ -289,6 +364,7 @@
     car.v = 0; car.vx = 0; car.vz = 0; car.baseV = 0; car.road = null; car.ai = false;
     if (car.group) { car.group.position.x = b.x; car.group.position.z = b.z; car.group.rotation.y = car.heading; }
     if (car.pos) { car.pos.x = b.x; car.pos.z = b.z; }
+    if (car.pos && !waterAt(car.pos.x, car.pos.z)) _beached++;
     car._berthId = b.id;
     b.occupant = car;
     if (opts && opts.key) { b.claim = opts.key; car._boatKey = opts.key; }
@@ -316,22 +392,23 @@
         }
         if (!b) {
           const hull = hullDimsFor(modelName);
-          b = freeBerth(hull.loa, hull.beam) || nearestBerth(x, z);
+          b = forHull(hull);
         }
         if (b) {
+          if (b.occupant && !b.occupant.dead && (CBZ.cityCars || []).includes(b.occupant)) return b.occupant;
           const car = orig(b.x, b.z, modelName);
           if (car) {
             car.heading = b.heading || 0;
             car.v = 0; car.vx = 0; car.vz = 0; car.baseV = 0; car.road = null;
             if (car.group) { car.group.rotation.y = car.heading; }
+            if (car.pos && !waterAt(car.pos.x, car.pos.z)) _beached++;
             car._berthId = b.id; b.occupant = car;
           }
           return car;
         }
-        // No water anywhere we can reach. Spawn it anyway (never swallow the
-        // player's vehicle) but COUNT it — this is the ratchet.
-        _beached++;
-        if (window.console) console.warn("[berth] no berth for marine hull '" + modelName + "', spawned on land at " + (x | 0) + "," + (z | 0));
+        // A streamed-out coast may have no valid water yet. Keep the
+        // ownership record intact so a subsequent delivery can retry.
+        return null;
       }
       return orig(x, z, modelName);
     };
@@ -362,7 +439,7 @@
   }
 
   CBZ.cityBerth = {
-    register: registerBerth, list: berthList, byId: berthById,
+    register: registerBerth, list: berthList, byId: berthById, forHull: forHull, offshore: offshore,
     nearest: nearestBerth, free: freeBerth, claim: claimBerth, release: releaseBerth,
     spawn: spawnAtBerth, isMarine: isMarineName, dimsFor: hullDimsFor,
     clear: clearBerths,
@@ -829,7 +906,12 @@
         try {
           for (const r of CBZ.marineHulls.list()) {
             const h = r && (r.hull || r.spec);
-            if (h && isFinite(h.loa) && isFinite(h.beam)) out.push({ loa: +h.loa, beam: +h.beam, label: r.label || r.key });
+            if (h && isFinite(h.loa) && isFinite(h.beam)) {
+              // The swim steps can extend several metres beyond the waterline.
+              let aft = h.loa / 2;
+              if (r.deck) for (const d of r.deck.decks) aft = Math.max(aft, -d.z + d.d / 2);
+              out.push({ loa: +h.loa, beam: +h.beam, aft: aft, label: r.label || r.key });
+            }
           }
         } catch (e) {}
       }
@@ -863,9 +945,24 @@
     // finger length ~ 1/3 - 1/2 of LOA (§G); finger width 0.6-1.0m
     function fingerLen(h) { return Math.max(2.0, h.loa * 0.42); }
     const FINGER_W = 0.8;
-    // A finger berth lies alongside its finger, bow toward the walkway: the
-    // bow points -x, i.e. heading atan2(-1, 0) = -PI/2 (forward = sin/cos h).
-    const HEAD_IN = -Math.PI / 2;
+    // Fingers run north/south. Moor stern-to so each swim platform
+    // faces the dock spine and the bow points along its own finger.
+    const HEAD_IN = -Math.PI / 2;   // fuel dock alongside
+    const occupied = [];
+    function slipAt(x, edge, side, h) {
+      const stern = (h.aft || h.loa / 2) + 0.29;
+      const bow = edge + side * (stern + h.loa / 2);
+      const z = edge + side * stern;
+      const a = { x0: x - h.beam / 2, x1: x + h.beam / 2,
+        z0: Math.min(edge, bow), z1: Math.max(edge, bow) };
+      // Both rows use the same fairway. A long boat in one row can
+      // exclude the opposing slip or force it down one size.
+      if (occupied.some(q => q.x0 < a.x1 && q.x1 > a.x0 && q.z0 < a.z1 + 0.8 && q.z1 > a.z0 - 0.8)) return null;
+      if (side > 0 && edge > L.fuelZ - 20 &&
+          (bow > L.medZ - 35.8 || (bow > L.fuelZ - 1.65 && a.x1 > MAIN_X1 - (L.head ? 13.4 : 10.4)))) return null;
+      if (!waterAt(QX + x, BZ + z) || !waterAt(QX + x, BZ + bow)) return null;
+      return { x, z, h, a };
+    }
 
     /* ---- ONE TROT ------------------------------------------------------
        A row of fingers hanging off one side of one dock spine, and the berths
@@ -875,15 +972,28 @@
     function trot(dz, side, pool, cap, fallback, idPrefix, labeller, residents) {
       let cursor = MAIN_X0 + (side < 0 ? 4 : 5), idx = 0;
       const row = [];
-      function pick(i) { return L.ramp ? sizeRamp(pool, i, cap, fallback) : sizeAt(pool, i, fallback); }
+      function pick(i) {
+        // The residents spawned below are 6.2 m runabouts, not the 3 m
+        // jet skis from the bottom of the size ladder.
+        if (i < residents) return SMALL_FB;
+        return L.ramp ? sizeRamp(pool, i, cap, fallback) : sizeAt(pool, i, fallback);
+      }
       while (cursor < MAIN_X1 - (side < 0 ? 5 : 8) && idx < cap) {
-        const h = pick(idx);
-        const w = berthWidth(h), fl = fingerLen(h);
+        let h = pick(idx), w = berthWidth(h);
+        let slip = slipAt(cursor + w / 2, dz + side * MAIN_W / 2, side, h);
+        for (let j = ladder.length - 1; !slip && idx >= residents && j >= 0; j--) {
+          if (ladder[j].loa >= h.loa) continue;
+          h = ladder[j]; w = berthWidth(h);
+          slip = slipAt(cursor + w / 2, dz + side * MAIN_W / 2, side, h);
+        }
+        if (!slip) { cursor += w; idx++; continue; }
+        const fl = fingerLen(h);
+        occupied.push(slip.a);
         // the finger on the LOW-x edge of this berth
         pontGeo.push(pgeo(cursor, PONTOON_TOP - 0.16, dz + side * (MAIN_W / 2 + fl / 2), FINGER_W, 0.32, fl));
         deck(cursor, dz + side * (MAIN_W / 2 + fl / 2), FINGER_W, fl);
         cleatGeo.push.apply(cleatGeo, cleatAt(cursor, PONTOON_TOP, dz + side * (MAIN_W / 2 + fl - 0.4), false));
-        row.push({ x: cursor + w / 2, h: h, fl: fl });
+        slip.index = idx; row.push(slip);
         cursor += w; idx++;
       }
       // the closing finger — a trot's last berth needs a finger on BOTH sides
@@ -892,10 +1002,11 @@
         pontGeo.push(pgeo(cursor, PONTOON_TOP - 0.16, dz + side * (MAIN_W / 2 + fl / 2), FINGER_W, 0.32, fl));
         deck(cursor, dz + side * (MAIN_W / 2 + fl / 2), FINGER_W, fl);
       }
-      row.forEach(function (b, i) {
+      row.forEach(function (b) {
+        const i = b.index;
         registerBerth({
-          id: idPrefix + i, x: QX + b.x, z: BZ + dz + side * (MAIN_W / 2 + b.fl * 0.55),
-          heading: HEAD_IN, loa: b.h.loa, beam: b.h.beam, kind: "finger",
+          id: idPrefix + i, x: QX + b.x, z: BZ + b.z,
+          heading: side > 0 ? 0 : Math.PI, loa: b.h.loa, beam: b.h.beam, kind: "finger",
           label: labeller(i), resident: i < residents,
         });
       });
@@ -1037,14 +1148,24 @@
     // boats do not move with the pontoon, the water carries them —
     // water_buoyancy.js owns their ride) --------------------------------
     registerBerth({ id: "marina-fuel", x: QX + FUEL_X, z: BZ + FUEL_Z + 3.4, heading: HEAD_IN, loa: 16, beam: 5, kind: "fuel", label: "Fuel Dock", resident: true });
+    // Size each demo slip to the actual boat selected by the dealer.
+    // The old row parked 14 m cruisers broadside at 7 m intervals.
+    const demoCatalog = CBZ.cityBoatyard && CBZ.cityBoatyard.catalog ? CBZ.cityBoatyard.catalog() : [];
+    const demos = demoCatalog.slice().reverse().filter(h => h.loa <= (L.arms ? 8 : 14) &&
+      h.model && CBZ.cityEcon && CBZ.cityEcon.carByName(h.model));
     for (let i = 0; i < L.dealBerths; i++) {
-      registerBerth({
-        // 16m of demo berth so the showroom can float a sport cruiser, not
-        // just the small stuff — a brokerage that only shows dinghies is not
-        // a brokerage.
-        id: "marina-demo" + i, x: QX + DEAL_X + 1 + i * 7, z: BZ + DEAL_Z - 4.6,
-        heading: HEAD_IN, loa: 16, beam: 5, kind: "dealer", label: "Demo Berth " + (i + 1), resident: true,
-      });
+      const h = demos[i % demos.length] || SMALL_FB;
+      const hull = ladder.find(q => Math.abs(q.loa - h.loa) < 0.01 && Math.abs(q.beam - h.beam) < 0.01) || h;
+      // Keep the showcase on the seaward part of the float. The west
+      // end abuts the travel lift and can dry out along a curving shore.
+      const spacing = Math.min(4.3, DEAL_W / L.dealBerths);
+      const x = DEAL_X - 3 + DEAL_W - (L.dealBerths - i - 0.5) * spacing;
+      const q = slipAt(x, DEAL_Z - 1.3, -1, hull);
+      if (!q) continue;
+      occupied.push(q.a);
+      const demo = registerBerth({ id: "marina-demo" + i, x: QX + x, z: BZ + q.z, heading: Math.PI,
+        loa: hull.loa, beam: hull.beam, kind: "dealer", label: "Demo Berth " + (i + 1), resident: true });
+      if (demo) demo.demoModel = h.model;
     }
     // The hulls that must actually FLOAT here: the liveaboards on the inner
     // trots and the brokerage's demo boats (research §H — a dealer is a
@@ -1850,7 +1971,8 @@
       for (let i = 0; i < L.pileN; i++) {
         const px = QX + 12 + i * 8;
         const pz = BZ + (i % 2 ? L.pileZN : L.pileZS);
-        if (!waterAt(px, pz)) continue;
+        if (!waterAt(px, pz) || occupied.some(a => px - QX > a.x0 - 0.5 && px - QX < a.x1 + 0.5 &&
+          pz - BZ > a.z0 - 0.5 && pz - BZ < a.z1 + 0.5)) continue;
         // a driven timber pile is ROUND, with a pale weathered cap
         if (K) {
           piles.push(K.put(K.uvScale(new THREE.CylinderGeometry(0.19, 0.22, 5.2, 10), 1.3, 5.2), px, SEA_Y + 1.4, pz, CBZ.hash01(px, pz, 831) * 0.3));
@@ -2318,7 +2440,8 @@
     let demoIdx = 0;
     for (const s of residentSpots) {
       let model = fallback;
-      if (s.berth && s.berth.kind === "dealer" && cat && cat.length) {
+      if (s.berth && s.berth.demoModel) model = CBZ.cityEcon.carByName(s.berth.demoModel) || fallback;
+      else if (s.berth && s.berth.kind === "dealer" && cat && cat.length) {
         // the range that fits this berth, the big money first, and each demo
         // berth the NEXT boat down it. (It walked the ladder from a start one
         // lower per berth but stopped at the first hull that fit, so when the

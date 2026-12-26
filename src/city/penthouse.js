@@ -262,12 +262,10 @@
     f(0, 0.14, 0.72, 0.3, 0.07, 0.1, BLACK);
     for (let i = -1; i <= 1; i++) f(i * 0.09, 0.09, 0.82, 0.04, 0.014, 0.12, BRASS);
     f.solid(0.78, 1.2, 1.02, -0.15);
-    // the bench: a buttoned pad on four legs
-    for (const sx of [-1, 1]) for (const sz of [-1, 1]) f.post(sx * 0.36, 0.22, 1.5 + sz * 0.13, 0.045, 0.44, BLACK);
-    f(0, 0.45, 1.5, 0.84, 0.03, 0.36, BLACK);
-    f(0, 0.5, 1.5, 0.8, 0.07, 0.33, 0x2a2420);
+    // Share the usable bench with the room. Its seat and the contact
+    // surface turn with the piano, including on diagonally aligned lots.
     const p = f.P(0, 1.5);
-    B.solid(p.x - 0.4, p.x + 0.4, p.z - 0.4, p.z + 0.4, f.fy, f.fy + 0.5);
+    B.furn("bench",p.x,p.z,yaw+PI,{ len:.86, back:false, loose:false, tone:{ wood:BLACK } });
   }
 
   /* A POOL TABLE (9 ft: 2.84 x 1.57, bed at 0.80), long axis along its x.
@@ -481,8 +479,11 @@
     f(0, 0.93, 0, len, 0.06, dp, MARBLE);                                                     // the top
     for (const sx of [-1, 1]) f(sx * (len / 2 - 0.03), 0.45, 0, 0.06, 0.9, dp, MARBLE);       // the waterfall ends
     // sink, tap, hob
-    f(-len * 0.24, 0.958, -0.2, 0.74, 0.008, 0.42, 0x9aa0a5, { faces: 4 });
-    f(-len * 0.24, 0.954, -0.2, 0.66, 0.012, 0.34, 0x4a5056, { faces: 4 });
+    // The sink interior was hidden underneath the steel surround.
+    const cx = -len*.24;
+    f(cx, .966, -.2, .74, .012, .42, 0x9aa0a5);
+    f(cx, .974, -.2, .65, .006, .33, 0x4a5056, { faces:4 });
+    f.post(cx,.978,-.2,.07,.004,0x23272c);
     f.post(-len * 0.24, 1.14, -0.46, 0.03, 0.36, BRASS); f(-len * 0.24, 1.32, -0.36, 0.024, 0.024, 0.22, BRASS);
     f.post(-len * 0.24, 1.28, -0.26, 0.022, 0.08, BRASS);
     f(len * 0.2, 0.962, -0.18, 0.86, 0.006, 0.5, 0x0d0e10, { faces: 4 });
@@ -524,8 +525,9 @@
       for (let i = 0; i < nb; i++) {
         if (B.h(i + r * 31, 2, 0xBA7) < 0.14) continue;
         const dx = -len / 2 + 0.2 + i * 0.13, c = BOT[(i * 5 + r * 3) % BOT.length], bh = 0.2 + B.h(i, r, 0xBA8) * 0.08;
-        f.post(dx, sy + 0.008 + bh / 2, 0.15, 0.07, bh, c);
-        f.post(dx, sy + 0.008 + bh + 0.045, 0.15, 0.026, 0.09, c);
+        // A 7 cm bottle needs no hidden bottom cap under the shelf.
+        f.post(dx, sy + 0.008 + bh / 2, 0.15, 0.07, bh, c, {seg:7,faces:55});
+        f.post(dx, sy + 0.008 + bh + 0.045, 0.15, 0.026, 0.09, c, {seg:6,faces:55});
       }
     }
     const p = f.P(0, 0.5); B.lamp(p.x, p.z, f.fy + 1.6, { r: 3.4, i: 0.4, color: 0xffe0b0 });

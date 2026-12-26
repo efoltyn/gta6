@@ -33,6 +33,9 @@
     if (P.slots) return P.slots;
     const D = (F.layoutOf(P.town) || {}).def || {}, X = F.places[P.town][1], Z = F.places[P.town][2], out = [], taken = [];
     for (const q of D.boats || []) taken.push({ x: X + q[1], z: Z + q[2], heading: q[3], l: q[0] === "trawler" ? 14 : 5, b: q[0] === "trawler" ? 5.2 : 2 });
+    // The launches placed by dress.js arrive after the broker's fleet. Reserve
+    // their water now, including clearance for fenders at either end.
+    for (const [x, z, heading] of D.moor || []) taken.push({ x: X + x, z: Z + z, heading, l: 7.2, b: 2.5 });
     // (his own berths, frontier/harbour.js: nobody lies there)
     for (const q of F.berths ? F.berths() : []) taken.push({ x: q.x, z: q.z, heading: q.heading, l: q.loa + 1, b: q.beam });
     for (const q of P.piers) taken.push({ x: q.x + q.dx * q.len / 2, z: q.z + q.dz * q.len / 2, heading: Math.atan2(q.dx, q.dz), l: q.len, b: q.w });

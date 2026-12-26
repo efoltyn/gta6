@@ -26,6 +26,7 @@
     glass:{x:16,z:31,w:15,d:7},                           // the glasshouse, inside the garden wall
     garden:[-4,14,37,46],                                 // x0,z0,x1,z1: walls against the wind
     boat:{x:30,z:-46,w:7.5,d:13},                         // the boathouse, in the lee, doors to the water
+    pier:{end:-94,launch:-88,half:1.34},
     tower:{x:-50,z:4,r:4.1,h:34},                          // (tall enough to be seen over the cliff, from Westhaven)
     knoll:{x:-50,z:4,r:34,h:6.2},
     graves:[-27,-22],
@@ -45,6 +46,22 @@
   const THREE=window.THREE,H=(x,z,q)=>C.hash01?C.hash01(x,z,q):.5;
   // a boulder: twenty faces, none of them where a ball would have it
   function rock3(x,z,w,h,i){const g=new THREE.IcosahedronGeometry(1,0),p=g.attributes.position;for(let k=0;k<p.count;k++){const a=p.getX(k),b=p.getY(k),c=p.getZ(k),e=.78+.44*H(Math.round(a*9)+i,Math.round(c*9)+Math.round(b*9)*.37,5);p.setXYZ(k,a*e*w,b*e*h,c*e*w*.8);}g.rotateY(i*1.7);g.translate(x,h*.12-.25,z);g.computeVertexNormals();return g;}
+  // The island's launch uses the east side. Tie a personal boat to the
+  // west side only by approaching it in person. An undelivered boat keeps
+  // its town berth until the owner chooses this one at the helm.
+  const SLIP="vane-house-west";
+  F.homeSlip=(rec,car)=>{
+    if(!rec||!(rec.loa>0&&rec.loa<=8&&rec.beam>0&&rec.beam<=2.7)||(!car&&rec.berthId!==SLIP))return null;
+    const x=P.x+P.boat.x-P.pier.half-1.78,z=P.z+P.pier.launch;
+    if(car&&(Math.abs(car.pos.x-x)>1.25||car.pos.x>x+.32||Math.abs(car.pos.z-z)>2.2||
+        Math.abs(Math.sin(car.heading||0))>.22||Math.hypot(car.v||0,car.vx||0,car.vz||0)>1.5))return null;
+    const lot=P.built?.shells?.house,registry=C.cityBerth;
+    if(!lot||!registry||!C.cityOwnsLot?.(lot))return null;
+    const slip=registry.byId(SLIP)||registry.register({id:SLIP,x,z,heading:Math.PI,loa:8,beam:2.7,kind:"private",label:"Vane House"});
+    if(!slip||slip.claim&&slip.claim!==rec.key)return null;
+    if(car&&(C.cityCars||[]).some(c=>c!==car&&!c.dead&&c.pos&&Math.abs(c.pos.x-x)<2.5&&Math.abs(c.pos.z-z)<6))return null;
+    return slip;
+  };
   F.westEstate=A=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint||!C.cityMakeBuilding)return;
     const X=P.x,Z=P.z,S=P.built={A,shells:{}},q=P.house;
@@ -85,10 +102,117 @@
     // ---- four graves with a view; one of them is empty
     {const [x,z]=P.graves,y=F.height?F.height(X+x+2.5,Z+z):0;for(const [d,h] of [[0,1.15],[1.7,1.0],[3.6,.7],[4.9,.62]]){box("stoneC",x+d,y+h/2,z,.72,h,.14);box("stoneB",x+d,y+.06,z+1.0,.8,.12,1.9);}for(let i=0;i<9;i++)K.cyl("iron",x-1+i*.95,y+.45,z+2.4,.025,.025,.9,5);box("iron",x+2.8,y+.85,z+2.4,7.7,.04,.04);}
     // ---- the boathouse: tarred boards on a stone slip that runs into the water, the launch before it
-    {const b=P.boat,h=3.1,z0=b.z-b.d/2,z1=b.z+b.d/2;box("stone",b.x,.1,b.z-1,b.w+1.6,.5,b.d+3);K.plat(b.x-b.w/2-.8,b.x+b.w/2+.8,z0-2.5,z1+.5,.35);for(const s of [-1,1]){for(let i=0;i<13;i++)box(i%2?"tar":"wood",b.x+s*b.w/2,.4+(i+.5)*h/13,b.z,.12,h/13-.02,b.d);K.solid(b.x+s*b.w/2-.1,b.x+s*b.w/2+.1,z0,z1,0,h+.3);}
-      for(const s of [-1,1]){const w=b.w/2-1.1;box("tar",b.x+s*(1.1+w/2),h/2+.35,z1,w,h,.12);K.solid(b.x+s*(1.1+w/2)-w/2,b.x+s*(1.1+w/2)+w/2,z1-.1,z1+.1,0,h);}box("tar",b.x,h-.05,z1,2.3,.8,.12);const a=.62,sl=(b.w/2+.5)/Math.cos(a);for(const s of [-1,1])box("slate",b.x+s*(b.w/4+.12),h+1.45,b.z,sl,.12,b.d+.9,0,0,-s*a);for(const z of [z0,z1])for(let i=0;i<4;i++)box("tar",b.x,h+.55+i*.55,z,(b.w-.2)*(1-(i+.3)/4.4),.54,.1);
-      for(const s of [-1,1])box("tar",b.x+s*(b.w/2+.8),1.75,z0-.9,.1,2.8,1.9,.35*s);for(const s of [-.7,.7])box("wood",b.x+s,.42,b.z-1.5,.16,.14,b.d+4);box("lamp",b.x,h+.1,z1+.16,.34,.22,.16);F.lightAt?.(A,X+b.x,3.1,Z+z1+1.4,0);
-      if(F.parked)F.parked.push({x:X+b.x,z:Z+z0-5.5,face:Math.PI,model:"Speedboat",color:0x5b3a22,A,car:null,wet:true,vane:1});}
+    {
+      const b=P.boat,h=3.1,z0=b.z-b.d/2,z1=b.z+b.d/2,halfW=b.w/2,rise=2.05;
+      const eave=.35+h,pitch=Math.atan2(rise,halfW),over=.4,beam=halfW+over;
+      box("stone",b.x,.1,b.z-1,b.w+1.6,.5,b.d+3);
+      K.plat(b.x-halfW-.8,b.x+halfW+.8,z0-2.5,z1+.5,.35);
+      for(const side of [-1,1]){
+        const x=b.x+side*halfW;
+        for(let i=0;i<15;i++)box(i%4?"tar":"wood",x,.35+(i+.5)*h/15,b.z,.12,h/15+.005,b.d);
+        K.solid(x-.1,x+.1,z0,z1,.35,eave);
+        for(const z of [z0,b.z-2.5,b.z+2.5,z1])box("wood",x,1.9,z,.2,h,.2);
+        const w=halfW-1.1,u=b.x+side*(1.1+w/2);
+        box("tar",u,1.9,z1,w,h,.12);
+        K.solid(u-w/2,u+w/2,z1-.1,z1+.1,.35,eave);
+        box("white",b.x+side*1.12,1.52,z1+.08,.12,2.34,.1);
+        const roofX=b.x+side*beam/2,roofY=eave+rise-beam*.5*Math.tan(pitch);
+        box("slate",roofX,roofY,b.z,beam/Math.cos(pitch),.14,b.d+.9,0,0,-side*pitch);
+        for(const z of [z0-.44,z1+.44])box("white",roofX,roofY-.055,z,beam/Math.cos(pitch),.21,.08,0,0,-side*pitch);
+        for(const z of [z0,b.z-2.5,b.z+2.5,z1])box("wood",roofX,roofY-.17,z,beam/Math.cos(pitch),.21,.15,0,0,-side*pitch);
+        // Outward opening leaves pivot about the jambs on the seaward end.
+        // The handles and straps are on the outside of each open leaf.
+        const hinge=b.x+side*2.08,a=side*.24;
+        const leaf=(key,u,v,y,w,ht,d)=>box(key,hinge+u*Math.cos(a)-v*Math.sin(a),y,z0-u*Math.sin(a)-v*Math.cos(a),w,ht,d,a);
+        box("tar",b.x+side*(halfW+2.08)/2,1.9,z0,halfW-2.08,h,.16);
+        box("white",hinge,1.9,z0,.17,h,.23);
+        K.solid(Math.min(hinge,x),Math.max(hinge,x),z0-.1,z0+.1,.35,eave);
+        leaf("green",0,1.04,1.9,.13,2.94,2.08);
+        for(const y of [.68,2.96])leaf("iron",side*.085,1.03,y,.06,.1,1.95);
+        for(const v of [.1,1.99])leaf("wood",-side*.085,v,1.9,.065,2.96,.11);
+        leaf("white",side*.105,1.88,1.61,.1,.32,.05);
+        K.solid(Math.min(hinge,hinge-2*Math.sin(a))-.07,Math.max(hinge,hinge-2*Math.sin(a))+.07,z0-2,z0,.35,3.34);
+      }
+      box("tar",b.x,3.065,z1,2.2,.77,.12);
+      box("iron",b.x,eave+rise+.055,b.z,.28,.16,b.d+1);
+      for(const z of [z0,z1]){
+        const low=eave-.06;
+        const g=new THREE.BufferGeometry(),l=[b.x-halfW,low,z],r=[b.x+halfW,low,z],tip=[b.x,eave+rise,z];
+        g.setAttribute("position",new THREE.Float32BufferAttribute([...l,...r,...tip,...r,...l,...tip],3));
+        g.setAttribute("uv",new THREE.Float32BufferAttribute(new Array(12).fill(0),2));
+        g.computeVertexNormals();K.put("tar",g);
+        box("wood",b.x,eave-.035,z,b.w+.16,.24,.24);
+        box("wood",b.x,eave+rise*.5,z,.18,rise,.16);
+        for(const side of [-1,1])box("wood",b.x+side*1.18,eave+.55,z,.13,1.68,.15,0,0,side*.8);
+      }
+      for(const z of [b.z-2.5,b.z+2.5]){
+        box("wood",b.x,3.32,z,b.w,.2,.16);
+        box("iron",b.x,3.03,z,.06,.44,.06);
+        K.cyl("green",b.x,2.83,z,.1,.34,.17,12);
+        K.cyl("lamp",b.x,2.73,z,.25,.25,.055,12);
+      }
+      for(const s of [-.7,.7])box("wood",b.x+s,.42,b.z-1.5,.16,.14,b.d+4);
+      box("white",b.x,2.7,z1+.08,2.36,.12,.1);
+      box("lamp",b.x,h+.1,z1+.16,.34,.22,.16);
+      F.lightAt?.(A,X+b.x,3.1,Z+z1+1.4,0);
+      // Roll the boat out along the skids. The old launch lay in the grass
+      // 9 m inland. The planks continue past both the coastline and the
+      // shallow shelf of the 20 m terrain grid, with room to turn at the end.
+      const x=b.x,{end,launch,half}=P.pier,start=z0-2.5,len=start-end,n=Math.ceil(len/.38);
+      const t=.35;
+      box("stoneB",x,.09,z1+.87,2.65,.18,.74);
+      K.plat(x-1.325,x+1.325,z1+.5,z1+1.24,.18);
+      K.plat(x-half,x+half,end,start,t);
+      for(let i=0;i<n;i++)box(H(i,1,32)<.32?"wood":"plank",x,t-.04,start-(i+.5)*len/n,2*half,.08,len/n-.012);
+      for(const side of [-1,1]){
+        const px=x+side*(half-.11);
+        box("wood",px,t-.2,(start+end)/2,.18,.25,len);
+        // Raised rails stop before the two open boarding runs.
+        for(const y of [.83,1.31])box("wood",px,y,start-12,.095,.095,24);
+        K.solid(px-.06,px+.06,start-24,start,t,1.36);
+        for(let i=0;i<=13;i++){
+          const z=start-3*i,top=i<=8?1.42:i===13?1.12:.32;
+          K.cyl("wood",px,(top-3.8)/2,z,.105,.14,top+3.8,8);
+          if(i<=8||i===13)K.cyl("white",px,top-.05,z,.12,.12,.13,8);
+          if(i>=9){
+            K.cyl("weed",px,-.6,z,.142,.156,.43,8);
+            if(i===10||i===12){
+              box("iron",px,.42,z,.075,.15,.1);
+              box("iron",px,.515,z,.08,.06,.37);
+              K.cyl("white",px+side*.19,-.04,z,.113,.113,.62,8);
+              K.cyl("iron",px+side*.19,.25,z,.116,.116,.09,8);
+            }
+          }
+          if(i===0||i===8||i===13){
+            box("lamp",px,top+.09,z,.18,.18,.18);
+            box("iron",px,top+.2,z,.26,.05,.26);
+          }
+        }
+        // Paired wall racks with oars and waist-high benches. Leave the
+        // full approach down the centre of the shed clear.
+        const u=x+side*(b.w/2-.46);
+        box("plank",u,1.18,b.z,.81,.12,5.8);
+        K.solid(u-.405,u+.405,b.z-2.9,b.z+2.9,.35,1.24);
+        for(const dz of [-2.6,0,2.6])for(const dx of [-.32,.32])box("wood",u+dx,.74,b.z+dz,.09,.78,.09);
+        for(const y of [1.8,2.23]){
+          box("white",u+.24*side,y,b.z-.51,.06,.06,3.8);
+          box("green",u+.24*side,y,b.z+1.78,.08,.24,.82);
+          for(const dz of [-1.7,.9])box("iron",u+.26*side,y-.08,b.z+dz,.4,.07,.075);
+        }
+        K.cyl("tar",u,1.44,b.z-2,.26,.23,.4,10);
+        K.cyl("white",u,1.58,b.z-2,.267,.267,.05,10);
+      }
+      // The end ladder lands on the same platform the swim haul-out probes.
+      for(const side of [-1,1]){
+        K.cyl("white",x+side*.34,-.45,end-.09,.037,.037,2.7,8);
+        box("white",x+side*.34,.88,end+.105,.074,.075,.46);
+        box("white",x+side*.34,.61,end+.3,.075,.55,.075);
+      }
+      for(let i=0;i<7;i++)box("iron",x,.19-i*.29,end-.09,.67,.055,.105);
+      F.lightAt?.(A,X+x,2.6,Z+end+1,0);
+      C.fishSpotRegister?.(X+x,Z+end+1.25,{name:P.name,face:Math.PI,y:t,water:{x:X+x,z:Z+end-7}});
+      if(F.parked)F.parked.push({x:X+x+half+1.6,z:Z+launch,face:Math.PI,model:"Speedboat",color:0x5b3a22,A,car:null,wet:true,vane:1});
+    }
     // ---- paths, lamps, the bench she sits on
     F.patch?.(A.root,[{path:[[X+78,Z],[X+52,Z],[X+36,Z-6],[X+22,Z-6]],half:2.3},{path:[[X+34,Z-8],[X+31,Z-22],[X+30,Z-37]],half:1.1},{path:[[X+4,Z+4],[X+2,Z+11],[X-6,Z+17],[X-6,Z+21]],half:1.1},{x:X+44,z:Z-1,w:15,d:17}],"marl");F.patch?.(A.root,[{x:X+1,z:Z-6,w:10,d:24}],"slabs");
     for(const [x,z] of [[56,-3.4],[38,-2],[31,-27],[4,9.6],[-3.4,-14]]){K.cyl("iron",x,1.25,z,.05,.08,2.5,8);box("lamp",x,2.62,z,.24,.28,.24);box("iron",x,2.8,z,.34,.06,.34);F.lightAt?.(A,X+x,3.1,Z+z,0);}

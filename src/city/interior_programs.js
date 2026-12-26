@@ -1182,7 +1182,7 @@
     } else {
       d.dressed = false;
       // a moving or open door keeps its leaf; a door with its own leaf has no slab to fall back to
-      if (d.open || d.pendingShut || SWINGING.indexOf(d) >= 0 || d.leaf) { d.dressed = true; return; }
+      if (d.open || d.pendingShut || SWINGING.indexOf(d) >= 0 || d.leaf || !d.mesh) { d.dressed = true; return; }
       if (d.pivot) d.pivot.visible = false;
       slabShow(d, true);
     }
@@ -1237,7 +1237,7 @@
   // it, systems/bodydoors.js), else the player's own [E]. who: the body
   // opening it (the player when by is "push" or E).
   function unitSetOpen(d, open, by, who) {
-    if (!d || !(d.mesh || d.leaf) || !!d.open === !!open || isDoorHostDown(d)) return false;
+    if (!d || !(d.mesh || d.leaf || d.kit) || !!d.open === !!open || isDoorHostDown(d)) return false;
     d.open = !!open;
     // a door a body opened on its route shuts behind it (bodydoors' rule);
     // one the PLAYER opened, by walking into it or with E, is his and stays
@@ -1541,6 +1541,7 @@
        { id, label, x, z, floorY, mesh, col (already in CBZ.colliders),
          runX, w, h, hex, hinge, side, free (true | fn(d)), noForce, root,
          pair }.
+       A streamed flat may pass kit:true without a placeholder mesh.
        A door that brings its OWN LEAF passes `leaf: function (L, H, hf)`
        (an Object3D in leafGeometry's frame) instead of `mesh`: x, z is then
        its hinge line's centre, the pivot sits on the jamb at x/z -+ w/2, and
@@ -1548,12 +1549,12 @@
        down for a slab). presidency.js's Situation Room pair is one.
        Returns the record. */
     add: function (rec) {
-      if (!rec || !(rec.mesh || rec.leaf) || !rec.col) return null;
+      if (!rec || !(rec.mesh || rec.leaf || rec.kit) || !rec.col) return null;
       if (rec.open == null) rec.open = false;
       if (rec.y == null) rec.y = rec.floorY + 0.2;
       if (rec.top == null) rec.top = rec.floorY + 3;
       unitFile(rec);
-      if (rec.leaf) dress(rec, true);
+      if (rec.leaf || !rec.mesh) dress(rec, true);
       return rec;
     },
     remove: unitDrop,
@@ -1584,6 +1585,7 @@
     if (a) { const j = a.indexOf(rec); if (j >= 0) a.splice(j, 1); }
     const k = SWINGING.indexOf(rec);
     if (k >= 0) SWINGING.splice(k, 1);
+    if (rec.pivot && CBZ.doorLeaf) CBZ.doorLeaf.set(rec, null, false);
     if (rec.pivot && rec.pivot.parent) rec.pivot.parent.remove(rec.pivot);
     rec.pivot = undefined;
     rec.dressed = false;
@@ -2009,7 +2011,10 @@
       // walk in. Worktop top stays 0.76, the pad top 0.48 (the anchor below).
       const L = h.b.lbox, lo = { cast: false };
       const pz = dz - 0.34;                                                         // the panel, on the top
-      L(dx, y + 0.745, dz, 1.6, 0.03, 0.85, P.worktop, lo);                        // worktop → 0.76
+      // Ordinary desks acquire their physics when the room streams in.
+      // A federal sub-room has no deskfarm fit-out of its own.
+      L(dx, y + 0.745, dz, 1.6, 0.03, 0.85, P.worktop, o && o.noShell
+        ? { cast: false, solid: true, noStep: true, y0: y, y1: y + 0.76 } : lo);
       for (const a of [-1, 1]) L(dx + a * 0.77, y + 0.365, dz, 0.03, 0.73, 0.76, P.desk, lo);   // panel legs
       L(dx, y + 0.53, dz - 0.39, 1.5, 0.34, 0.02, P.desk, lo);                     // modesty panel
       L(dx, y + 0.81, pz - 0.03, 0.05, 0.1, 0.03, P.bezel, lo);                    // monitor neck
@@ -2115,15 +2120,12 @@
       } else { mx2 = (room.x0 + room.x1) / 2; mz2 = (room.z0 + room.z1) / 2; }
     }
     if (!h.clear(mx2, mz2, 1.0)) return { anchors: anchors };     // core/shaft owns the centre — an empty room is still a room
-    const tb = function (across, hh, deep, ly, c) {
-      h.b.lbox(mx2, y + ly, mz2, alongX ? deep : across, hh, alongX ? across : deep, c, { cast: false });
-    };
     // a boardroom table: a 50 mm top on two slab pedestals with feet (it was a
     // 10 cm slab on a spine block, top at 0.53: below a knee)
     const tbAt = function (lat, across, hh, deep, ly, c) {
       h.b.lbox(alongX ? mx2 : mx2 + lat, y + ly, alongX ? mz2 + lat : mz2, alongX ? deep : across, hh, alongX ? across : deep, c, { cast: false });
     };
-    tb(TL, 0.05, 1.2, 0.715, P.table);                            // top → 0.74
+    h.b.lbox(mx2, y + 0.715, mz2, alongX ? 1.2 : TL, 0.05, alongX ? TL : 1.2, P.table, { cast: false, solid: true, noStep: true, y0: y, y1: y + 0.74 });
     for (const e of [-1, 1]) {
       tbAt(e * TL * 0.3, 0.08, 0.66, 0.8, 0.36, P.table);          // pedestal slab
       tbAt(e * TL * 0.3, 0.14, 0.03, 0.96, 0.015, P.bezel);        // its foot
@@ -2131,9 +2133,11 @@
     // INTERIOR_LOOT_V1: what somebody left on the boardroom table after the
     // meeting — one container per meeting room, hash-thinned like every desk.
     lootReg(h.ox + mx2, y, h.oz + mz2, "desk");
-    // chairs: three a side + one at each end, every one facing the table
-    for (let i = -1; i <= 1; i++) for (let s = -1; s <= 1; s += 2) {
-      const lat = i * (TL / 2 - 0.7), off = s * 1.05;
+    // A boardroom cut short by the core must lose a chair rather than
+    // pressing three 62 cm frames into a metre of usable table.
+    const seats = Math.min(3, Math.max(1, Math.floor((TL - 0.25) / 0.78)));
+    for (let i = 0; i < seats; i++) for (let s = -1; s <= 1; s += 2) {
+      const lat = TL * ((i + 0.5) / seats - 0.5), off = s * 1.05;
       const qx = alongX ? mx2 + off : mx2 + lat;
       const qz = alongX ? mz2 + lat : mz2 + off;
       if (!h.clear(qx, qz, 0.5)) continue;
@@ -2187,7 +2191,7 @@
         }
       }
     }
-    return { anchors: anchors, fit: board ? { table: { x: mx2, z: mz2, TL: TL }, board: board, lounge: lounge } : null };
+    return { anchors: anchors, fit: { table: { x: mx2, z: mz2, TL: TL, seats: seats }, board: board, lounge: lounge } };
   }
 
   // ========================================================================
@@ -2225,7 +2229,7 @@
         lootReg(h.ox + x, y, h.oz + zc2, "rack");
       }
     }
-    return { anchors: [] };
+    return { anchors: [], fit: { racksBuilt: true } };
   }
 
   // Collect all host-local reserved shaft/stair/keepout rects for a floor

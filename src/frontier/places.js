@@ -219,8 +219,9 @@
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);
       const style=({1:"manor",5:"terracevilla",7:"terracevilla",8:"romanvilla"})[i];
+      const backDoor=rich && C.cityHouse?.backDoor?.(w,d,st,side,x,z,null,{cx:x,cz:z,wealth:1});
       const b=C.cityMakeBuilding(A.root,x,z,w,d,st,rich?0xe9e3d6:0xb57650,side,
-        {facade:"office",house:true,stairs:false,dress:style?{style}:undefined});
+        {facade:"office",house:true,stairs:false,backDoor,dress:style?{style}:undefined});
       const nx=[0,0,1,-1][side],nz=[1,-1,0,0][side];
       const lot={cx:x,cz:z,i:500+i,j:0,w:w+10,d:d+10,wealth:rich?1:.4,building:b,kind:"home",outskirtsId:"frontier-house-"+i};
       b.name=title;b.side=side;b.door={x:x-nx*(w/2-1.6),z:z-nz*(d/2-1.6),nx,nz};

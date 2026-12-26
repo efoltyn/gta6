@@ -760,6 +760,7 @@
      the open office sat under the bare slab on the bare slab.
      ========================================================================== */
   if (CBZ.fitoutPlan) CBZ.fitoutPlan("bankupper", function (B) {
+    if (CBZ.fitoutWork && CBZ.fitoutWork.bankRooms) CBZ.fitoutWork.bankRooms(B);
     const b = B.b, wt = b.wt != null ? b.wt : 0.4;
     const x0 = -b.w / 2 + wt, x1 = b.w / 2 - wt, z0 = -b.d / 2 + wt, z1 = b.d / 2 - wt;
     B.plane(x0, z0, x1, z1, B.fy, "carpet", 0x8f9aa8, { cell: 1.0 });

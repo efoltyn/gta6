@@ -1316,6 +1316,10 @@
     V.touch(by, { point: _chP, normal: _chN, along: _chA, kind: "palm", sustain: true, key: "car-head", step: false });
   }
   function carSpec(veh, seat, actor, opts) {
+    // A fallback cabin record can include a door hinge even on a kayak.
+    // The road alighting animation would drag the player off the pontoon
+    // after boatStandUp had already put their feet safely on it.
+    if (actor === CBZ.player && CBZ.isMarineHull && CBZ.isMarineHull(veh)) return null;
     opts = opts || {};
     const MV = CBZ.moves;
     if (!seat || !seat.hinge || !MV || !MV.board || !actor) return null;

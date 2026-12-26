@@ -477,23 +477,62 @@
     }
     // ---- tables down the middle, clear of the door-to-till aisle ----
     const aisleLo = Math.min(0, K ? K.cLat : 0) - 1.3, aisleHi = Math.max(0, K ? K.cLat : 0) + 1.3;
-    // two columns a side at most, a 3.3 m row pitch: a dining room you can
+    // Three columns on a broad floor, a 3.3 m row pitch: a dining room you can
     // walk through, not a canteen
     const uMax = Ti - 1.9 - 1.0;
     for (const s of [-1, 1]) {
       let cols = 0;
-      for (let u = s * 3.0; Math.abs(u) <= uMax && cols < 2; u += s * 3.0) {
+      for (let u = s * 3.0; Math.abs(u) <= uMax && cols < 3; u += s * 3.0) {
         if (u + 0.75 > aisleLo && u - 0.75 < aisleHi) continue;
         cols++;
         for (let v = v0 + 1.4; v + 1.1 <= v1; v += 3.3) {
-          const R = F.rect(u - 0.75, v - 1.05, u + 0.75, v + 1.05);
+          const R = F.rect(u - 0.75, v - 1.15, u + 0.75, v + 1.15);
           if (!ctx.free(R)) continue;
           ctx.take(R);
           const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: 4, frameCol: 0xb9bec4, tone: { wood: LAM, cloth: RED } });
+          // The far side of a big diner had bare white slabs all the way
+          // to the wall. Give each table its own caddy, and set some for
+          // lunch with occupied places, a plate, sandwich and paper cup.
+          if (tbl) {
+            const P = Piece(B,F,u,v,0,1);
+            P.box(0,.74,0,.14,.12,.085,CHROME);
+            P.box(0,.86,0,.093,.023,.009,0xf4efe8);
+            P.cyl(.12,.74,0,.027,.104,0xb82924);
+            P.cyl(.12,.844,0,.014,.033,0xf0e4cc);
+            if (B.h(u,v,0xb007) < .52) {
+              P.cyl(-.28,.74,.14,.128,.018,0xf4f0d9);
+              P.cyl(-.28,.758,.14,.085,.042,0xb56938);
+              P.cyl(-.28,.8,.14,.088,.022,0x543322);
+              P.cyl(-.28,.822,.14,.089,.014,0x67834d);
+              P.cyl(-.28,.836,.14,.082,.048,0xe2a457);
+              P.cyl(.35,.74,.18,.044,.15,RED);
+              P.cyl(.35,.89,.18,.049,.012,0xfbf4ef);
+              P.cyl(.35,.902,.18,.006,.078,RED);
+            }
+          }
           const tSeats = furnSeats(B, tbl);
           if (tSeats.length) { tableGroups.push(tSeats); totalSeats += tSeats.length; }
           nb++;
         }
+      }
+    }
+    // Half-height dividers break up the broad uninterrupted tile, without
+    // blocking the view across the room. The 3 m table pitch leaves room
+    // for a metre's aisle on each side, even at the planter end.
+    if (Ti >= 9.3) for (const s of [-1,1]) {
+      const u = s*4.5;
+      for (let v=v0+2.9; v+1.6<v1; v+=6.6) {
+        const R = F.rect(u-.29,v-1.62,u+.29,v+1.62);
+        if (!ctx.free(R)) continue;
+        ctx.take(R);
+        const P = Piece(B,F,u,v,0,1);
+        P.box(0,0,0,.28,.12,3.12,DK);
+        P.box(0,.12,0,.22,.84,3.06,RED_D);
+        P.box(0,.96,0,.26,.042,3.12,CHROME);
+        P.box(0,1.002,0,.045,.38,2.96,0xd9edf3,{ glass:true });
+        for (const e of [-1,1]) P.box(0,1.002,e*1.5,.063,.4,.04,CHROME);
+        P.box(0,1.382,0,.06,.02,3.04,CHROME);
+        P.solid(-.14,.14,-1.56,1.56,1.4);
       }
     }
     // ---- stools at the counter (the till's end kept clear for whoever is paying) and along the front glass ----
@@ -639,6 +678,40 @@
         kit[k](Piece(B, F, u, v, 0, -1));
         k++; n++;
         v += fd + 1.5;
+      }
+    }
+    // Pair each free-weights station with a padded bench the player can
+    // actually sit on, and a rack with graduated pairs. Keep a full strip
+    // between bench and rack and a clear central lane to the counter.
+    const max = Ti > 8.8 ? 4 : 2;
+    let stations = 0;
+    for (let v = wt + 6.25; v <= ctx.Bi - 3.3 && stations < max; v += 4.7) {
+      for (const s of [-1,1]) {
+        const u = s * Math.min(4.8, Ti - 2.7);
+        if (Math.abs(u) < 3.65) continue;
+        const R = F.rect(u-1.95,v-2.15,u+1.95,v+2.15);
+        if (!ctx.free(R)) continue;
+        ctx.take(R);
+        const P = Piece(B,F,u,v,0,1);
+        P.box(0,0,0,3.06,.013,3.62,0x262d34);
+        P.box(0,.013,-.04,2.94,.004,3.4,0x353d46);
+        for (const a of [-1,1]) {
+          P.box(a*1.04,.017,-1.21,.08,.94,.08,IRON);
+          P.box(a*1.04,.017,-1.21,.105,.06,.58,IRON);
+        }
+        for (let row=0;row<2;row++) {
+          const z=-1.08-row*.24, y=.38+row*.42;
+          P.box(0,y,z,2.25,.06,.27,0x545b62);
+          for (let j=0;j<6;j++) {
+            const x=(j-2.5)*.36, radius=.06+Math.floor(j/2)*.013+row*.018;
+            P.rod(x,y+.06+radius,z,.29,.015,"x",CHROME,6);
+            for (const e of [-1,1]) P.rod(x+e*.112,y+.06+radius,z,.068,radius,"x",j<2?0x34383b:BLK,8);
+          }
+        }
+        P.solid(-1.125,1.125,-1.51,-.92,1);
+        B.furn("bench",F.x(u,v+.66),F.z(u,v+.66),F.yaw(0,-1),
+          {len:1.55,back:false,loose:false,tone:{cloth:stations%2?0x71383b:0x232830}});
+        n++; stations++;
       }
     }
     return n > 0;

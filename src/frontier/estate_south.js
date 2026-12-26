@@ -183,16 +183,129 @@
     {const q=P.court;K.cyl("stoneB",q.x,.26,q.z,4.1,4.2,.52,28);K.cyl("soil",q.x,.5,q.z,3.7,3.7,.08,28);K.solid(q.x-3.7,q.x+3.7,q.z-3.7,q.z+3.7,0,.52);for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;box("lamp",q.x+Math.cos(a)*3.2,.62,q.z+Math.sin(a)*3.2,.16,.16,.16);}F.lightAt?.(A,X+q.x,2.4,Z+q.z+3,0);}
     // ---- the loggia that joins the two arms of the L: five arches' worth of posts under one tile roof, open to the water
     {const x0=-42,x1=-12,z0=P.house.z+P.house.d/2,z1=P.salon.z-P.salon.d/2,zc=(z0+z1)/2,d=z1-z0;for(let i=0;i<=5;i++){const x=x0+(x1-x0)*i/5;for(const z of [z0+.5]){if(x<P.house.x+P.house.w/2+.3)continue;K.cyl("white",x,1.6,z,.19,.23,3.2,12);box("whiteB",x,.12,z,.62,.24,.62);box("whiteB",x,3.2,z,.6,.16,.6);K.solid(x-.24,x+.24,z-.24,z+.24,0,3.2);}}box("tile",-27,3.62,z0+(d-2.1)/2,x1-x0+1.6,.18,d-1.7);box("whiteB",-27,3.42,z0+(d-2.1)/2,x1-x0+1.2,.24,d-2.1);for(const x of [-36,-27,-18]){box("lamp",x,3.24,zc,.34,.1,.34);F.lightAt?.(A,X+x,3,Z+zc,0);}F.patch?.(A.root,[{x:X-27,z:Z+zc,w:32,d:d+1}],"terrace");}
-    // ---- the terrace on the water: stone, a pool along it, chairs nobody sits in before noon
+    // ---- the terrace on the water. Keep the party guests and the night
+    // watch on level ground, with a clear walk from the house to the boat.
+    const pots=[];
     {const [x0,x1,z0,z1]=P.terrace;F.patch?.(A.root,[{x:X+(x0+x1)/2,z:Z+(z0+z1)/2,w:x1-x0+1,d:z1-z0},{x:X-58,z:Z-42,w:28,d:26}],"terrace");
-      const q=P.pool;C.cityPools?.add?.(A.root,"renner",X+q.x,.07,Z+q.z,q.w,q.d,2.2);for(const s of [-1,1]){box("stone",q.x+s*(q.w/2+.25),.06,q.z,.5,.12,q.d+1);box("stone",q.x,.06,q.z+s*(q.d/2+.25),q.w,.12,.5);}
-      for(let i=0;i<5;i++){const z=q.z-8+i*4,x=q.x+q.w/2+2.4;box("wood",x,.3,z,1.9,.08,.7);box("canvas",x-.1,.37,z,1.7,.08,.66);box("canvas",x+.95,.62,z,.7,.07,.66,0,0,.8);for(const a of [-.8,.8])for(const b of [-.28,.28])box("wood",x+a,.14,z+b,.07,.28,.07);if(i%2===0){K.cyl("wood",x-.2,1.25,z+2,.035,.035,2.5,8);K.cyl("canvas",x-.2,2.5,z+2,.02,1.5,.5,10);}K.solid(x-1,x+1.3,z-.36,z+.36,0,.4);}
+      const q=P.pool,hw=q.w/2,hd=q.d/2;
+      C.cityPools?.add?.(A.root,"renner",X+q.x,.07,Z+q.z,q.w,q.d,2.2);
+      const slab=(x,z,w,d)=>box("stone",x,.035,z,w,.07,d);
+      for(const s of [-1,1]){
+        // Inlaid coping, an open basin and a dry strip on all four sides.
+        box("stone",q.x+s*(hw+.25),.06,q.z,.5,.12,q.d+1);
+        box("stone",q.x,.06,q.z+s*(hd+.25),q.w,.12,.5);
+        box("glass",q.x+s*(hw+.1),.124,q.z,.06,.008,q.d+.26);
+        box("glass",q.x,.124,q.z+s*(hd+.1),q.w+.14,.008,.06);
+        slab(q.x+s*(hw+1.5),q.z,2,q.d+1);
+        slab(q.x,q.z+s*(hd+1.5),q.w+5,2);
+      }
+      // Stainless returns flank the south climb-out, leaving the centre free.
+      for(const s of [-1,1]){
+        const x=q.x+s*.43,z=q.z+hd;
+        const arc=[[-.1,.07],[-.1,.9],[.05,1.02],[.43,1.02],[.59,.9],[.59,.07]];
+        for(let i=1;i<arc.length;i++){
+          const [a,h]=arc[i-1],[b,k]=arc[i];
+          K.rod("steel",x,h,z+a,x,k,z+b,.036,7);
+        }
+      }
+      // The timber shade and the parasols use the estate's existing batches.
+      // Face west with the garden deck chairs' seat height. Keep the table
+      // between the cushions so both stand-up spots stay open.
+      function pair(x,z,shade){
+        slab(x,z,4.8,5.6);
+        for(const s of [-1,1]){
+          const v=z+s*1.14;
+          for(const a of [-1,1]){
+            box("wood",x+.29*a,.22,v,.075,.3,.76);
+            box("plank",x,.37,v+a*.36,.86,.1,.075);
+          }
+          box("canvas",x,.406,v,.84,.088,.68);
+          box(shade?"green":"tile",x+.42,.75,v,.12,.72,.78,0,0,-.23);
+          box("canvas",x+.408,.97,v,.14,.19,.58,0,0,-.23);
+          K.solid(x+.28,x+.55,v-.38,v+.38,.07,1.08);
+          C.propRegisterSeat?.(X+x,.07,Z+v,-Math.PI/2,"deck",shells.house,{cushion:.38});
+        }
+        K.cyl("wood",x,.28,z,.15,.29,.42,8);
+        K.cyl("white",x,.52,z,.48,.48,.08,12);
+        K.solid(x-.39,x+.39,z-.39,z+.39,.07,.56);
+        K.cyl("tile",x-.16,.64,z+.16,.075,.06,.16,8);
+        K.cyl("glass",x+.16,.75,z-.16,.062,.075,.38,8);
+        if(!shade){
+          K.cyl("wood",x,1.71,z,.041,.05,2.3,8);
+          K.cyl("canvas",x,2.52,z,.11,2.14,.68,12);
+          K.cyl("green",x,2.14,z,2.14,2.14,.08,12);
+          K.cyl("tile",x,2.9,z,.07,.11,.09,8);
+        }else{
+          for(const a of [-1,1]){
+            for(const b of [-1,1]){
+              const u=x+a*1.94,v=z+b*2.28;
+              box("wood",u,1.42,v,.19,2.7,.19);
+              K.solid(u-.1,u+.1,v-.1,v+.1,.07,2.77);
+            }
+            box("plank",x+a*1.94,2.88,z,.19,.22,5.48);
+          }
+          for(let i=-6;i<=6;i++)box("wood",x,3.06,z+i*.42,4.8,.14,.25);
+          box("canvas",x,2.92,z,3.68,.05,4.6);
+        }
+      }
+      pair(q.x+hw+5,q.z-4.9,false);
+      pair(q.x+hw+5,q.z+4.9,false);
+      pair(-60,18,true);
+      // Broad limestone paths meet the first stone step without an exposed
+      // strip of dirt. The seaward corners stay open for the quay patrol.
+      const l=P.landing.z,walk=(l-1.4-20)/2,length=l-1.4+20;
+      slab(-47.2,walk,2.8,length);
+      const back=shells.house?.building?.backDoor;
+      if(back)slab(-44.15,P.house.z+back.z,3.3,2.6);
+      slab(-51.05,q.z,4.9,2.8);
+      slab(-53.1,18,9,2.8);
+      slab(-58.9,l,26.2,2.8);
+      for(const s of [-1,1]){
+        box("tile",-47.2+s*1.24,.074,walk,.08,.008,length);
+        box("tile",-58.9,.074,l+s*1.24,26.2,.008,.08);
+      }
+      for(const [x,z] of [[-66,-22],[-53,-22],[-66,2],[-53,2],[-64,14],[-64,22],[-51,14],[-51,22],[-51,34],[-65,36]]){
+        K.cyl("cap",x,.55,z,.82,.55,1.1,10);
+        K.cyl("tile",x,1.06,z,.87,.87,.18,10);
+        K.cyl("soil",x,1.155,z,.75,.75,.02,10);
+        K.solid(x-.69,x+.69,z-.69,z+.69,0,1.15);
+        pots.push({x:X+x,z:Z+z,y:1.15,h:4.1+H(x,z,37)*1.6,tint:.92});
+      }
       // the balustrade along the quay, open at the landing
       const rail=(a,b)=>{const l=b-a,n=Math.round(l/.62);box("stone",-72.6,.95,(a+b)/2,.34,.14,l);box("stone",-72.6,.14,(a+b)/2,.36,.2,l);for(let i=0;i<=n;i++)K.cyl("whiteB",-72.6,.55,a+l*i/n,.075,.1,.66,7);K.solid(-72.8,-72.4,a,b,0,1);};rail(-55,P.landing.z-1.8);rail(P.landing.z+1.8,55);
       for(let i=0;i<6;i++){const z=-46+i*18.4;if(Math.abs(z-P.landing.z)<3)continue;box("whiteB",-72.6,.62,z,.7,1.24,.7);K.cyl("iron",-72.6,2.1,z,.05,.07,1.9,8);box("lamp",-72.6,3.1,z,.3,.34,.3);F.lightAt?.(A,X-71,3,Z+z,0);}
       box("stoneB",-73.6,-1.5,0,.9,3.1,112);
       // the landing: planks out over the water, a ladder, two posts to tie up to
-      {const z=P.landing.z,n=Math.round(P.landing.len/.34),xe=-73.4-P.landing.len;for(let i=0;i<n;i++)box("plank",-73.6-(i+.5)*.34,.39,z,.31,.06,3);for(const s of [-1,1]){box("wood",(-73.4+xe)/2,.26,z+s*1.25,P.landing.len,.2,.18);for(let t=1;t<P.landing.len;t+=3.6)K.cyl("wood",-73.6-t,-1.5,z+s*1.35,.14,.16,4.4,9);K.cyl("wood",xe+.3,.5,z+s*1.35,.15,.15,1.4,9);}K.plat(xe,-73,z-1.5,z+1.5,.42);box("stone",-72.5,.1,z,.9,.2,3.2);K.plat(-73,-72,z-1.6,z+1.6,.2);box("lamp",xe+.3,1.3,z+1.35,.26,.26,.26);F.lightAt?.(A,X+xe+1,2.4,Z+z,0);}}
+      {
+        const {z,len}=P.landing,n=Math.ceil(len/.34),start=-73,xe=start-len;
+        // Carry the boards all the way to the last stone step.
+        for(let i=0;i<n;i++)box(i%5?"plank":"wood",start-(i+.5)*len/n,.39,z,len/n-.009,.06,3);
+        for(const s of [-1,1]){
+          box("wood",start-len/2,.26,z+s*1.25,len,.2,.18);
+          for(let t=1;t<len;t+=3.6)K.cyl("wood",start-t,-1.78,z+s*1.35,.14,.16,4.2,9);
+          K.cyl("wood",xe+.3,-1.4,z+s*1.35,.15,.16,5.2,9);
+          K.cyl("white",xe+.3,1.16,z+s*1.35,.16,.16,.14,9);
+          for(const a of [-1,1]){
+            const x=start-len*.55+a*2.4;
+            box("steel",x,.48,z+s*1.32,.1,.14,.1);
+            box("steel",x,.57,z+s*1.32,.4,.06,.08);
+            K.cyl("whiteB",x,-.06,z+s*1.59,.11,.11,.62,9);
+            K.cyl("iron",x,.21,z+s*1.59,.116,.116,.08,9);
+          }
+          // Stainless grab rails return to the planks behind the ladder.
+          K.cyl("steel",xe-.1,-.48,z+s*.33,.038,.038,2.88,9);
+          box("steel",xe+.11,.95,z+s*.33,.49,.076,.076);
+          box("steel",xe+.33,.68,z+s*.33,.076,.56,.076);
+        }
+        for(let i=0;i<7;i++)box("wood",xe-.1,.23-i*.29,z,.13,.058,.66);
+        K.plat(xe,start,z-1.5,z+1.5,.42);
+        box("stone",-72.5,.1,z,1,.2,3.2);
+        box("lamp",xe+.3,1.34,z+1.35,.26,.24,.26);
+        box("iron",xe+.3,1.49,z+1.35,.34,.06,.34);
+        F.lightAt?.(A,X+xe+1,2.4,Z+z,0);
+        C.fishSpotRegister?.(X+xe+1.2,Z+z,{name:P.name,face:-Math.PI/2,y:.42,water:{x:X+xe-7,z:Z+z}});
+      }
+    }
     // ---- the kennels: four runs of mesh, a hut in each, a roof over the back
     {const q=P.kennels,x0=q.x-q.w/2,z0=q.z-q.d/2,n=4,w=q.w/n;F.patch?.(A.root,[{x:X+q.x,z:Z+q.z,w:q.w+2,d:q.d+3}],"slabs");for(let i=0;i<=n;i++){const x=x0+i*w;for(const y of [.1,1.1,2.1])box("mesh",x,y,q.z,.05,.05,q.d);for(let j=0;j<=4;j++)box("mesh",x,1.05,z0+j*q.d/4,.05,2.1,.05);K.solid(x-.05,x+.05,z0,z0+q.d,0,2.1);}S.pens=[];
       for(let i=0;i<n;i++){const k=new O.Frame(new THREE.Group(),0,0,0,0),gw=w-.1;for(const y of [.1,1.1,2.1])k.box("mesh",gw/2,y,0,gw,.05,.05);for(let j=0;j<=11;j++)k.box("mesh",gw*j/11,1.1,0,.022,2,.022);k.box("steel",gw-.14,1.05,.04,.16,.1,.06);const g=F.finishPaint(k,{mesh:M.mesh,steel:M.steel},{});g.position.set(X+x0+i*w+.05,0,Z+z0+q.d);g.name="kennel gate";g.userData.dynamic=true;g.traverse(o=>{o.matrixAutoUpdate=true;});A.root.add(g);const col={minX:X+x0+i*w,maxX:X+x0+(i+1)*w,minZ:Z+z0+q.d-.05,maxZ:Z+z0+q.d+.05,y0:0,y1:2.1,ref:null};if(C.colliderAdd)C.colliderAdd(col);else C.colliders.push(col);S.pens.push({gate:g,col,live:true,x:X+x0+(i+.5)*w,z:Z+z0+5});}
@@ -205,7 +318,7 @@
     F.finishPaint(K,M,{lamp:false,pane:false});
     if(C.markCollidersDirty)C.markCollidersDirty();
     // ---- what grows: cypresses by the drive and the house, a fig in the court, pines and scrub on the hill
-    const way=F.rennerDrive(),cy=[],hill=[],scrub=[],near=(x,z)=>{let d=1e9;for(const p of way)d=Math.min(d,Math.hypot(p.x-x,p.z-z));return d;};
+    const way=F.rennerDrive(),cy=pots,hill=[],scrub=[],near=(x,z)=>{let d=1e9;for(const p of way)d=Math.min(d,Math.hypot(p.x-x,p.z-z));return d;};
     F.along?.(way.map(p=>[p.x,p.z]),13,6).forEach((p,i)=>{for(const s of [-1,1]){const x=p.x-p.uz*s*6.4,z=p.z+p.ux*s*6.4;if(F.rennerReach(x,z)<6||Math.abs(z-1900)<20||x-X<116&&z-Z>-90)continue;cy.push({x,z,y:F.height(x,z),h:7.5+3*H(x,z,61),tint:.9+.2*H(x,z,62)});}});
     for(const [x,z] of [[-20,-26],[-8.6,12],[30,-21],[22,20],[48,-8],[-47,48],[-8,40],[2,50],[-60,-50],[-40,-50]])cy.push({x:X+x,z:Z+z,y:0,h:8+3*H(x,z,63),tint:.95});
     const step=C.deviceClass==="phone"?15:10.5;for(let x=-90;x<=150;x+=step)for(let z=-150;z<=150;z+=step){const u=X+x+(H(x,z,64)-.5)*step*.8,v=Z+z+(H(z,x,65)-.5)*step*.8,d=F.rennerReach(u,v);if(d<11||d>95||F.coast(u,v)<4||near(u,v)<15||u-X>56&&u-X<128&&v-Z>-84&&v-Z<10)continue;                      // (from the last bend one sees the house whole)
@@ -216,7 +329,7 @@
     {const k=new O.Frame(A.root,0,0,0,0),a=way[3];for(const s of [-1,1]){const x=a.x+s*5,z=a.z+2,y=F.height(x,z);k.box("white",x,y+1.1,z,1,2.2,1);k.box("cap",x,y+2.28,z,1.25,.16,1.25);k.solid(x-.5,x+.5,z-.5,z+.5,y,y+2.3);}F.finishPaint(k,{white:M.white,cap:M.cap},{});F.board?.(A,"PRIVATE",.86,.3,a.x+5,F.height(a.x+5,a.z+2)+1.6,a.z+1.48,Math.PI,"#dcd6c8","#2a2c2e");F.lightAt?.(A,a.x+3,3,a.z,0);}
     // what stands in the bays, nose out; and the men's truck by their door
     if(F.parked){const q=P.garage;[["Vitesse Millenne",0x1c2a3a],["Falcone Tempesta",0x8f1f1c],["Adler Kanzler",0x14161a],["Falcone Lido",0xd8cfae],["Falcone Rondine",0x4e6a5a]].forEach((c,i)=>F.parked.push({x:X+q.x-q.w/2+.3+(i+.5)*(q.w-.6)/5,z:Z+q.z-.2,face:Math.PI,model:c[0],color:c[1],A,car:null,renner:i+1,when:i===2?()=>!P.now().away:null}));F.parked.push({x:X+30.5,z:Z-1,face:0,model:"Voltra Colossus",color:0x1d2022,A,car:null});}
-    if(F.parked)F.parked.push({x:X-73.4-P.landing.len*.55,z:Z+P.landing.z+3.1,face:Math.PI/2,model:"Speedboat",A,car:null,wet:true});
+    if(F.parked)F.parked.push({x:X-73-P.landing.len*.55,z:Z+P.landing.z+3.1,face:-Math.PI/2,model:"Speedboat",A,car:null,wet:true});
     lights(A,S,way);
     F.rennerLife?.(S);
     return S;

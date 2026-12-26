@@ -9,7 +9,9 @@
     const tower=kind==="tower",front=tower?26:23,depth=tower?23:17;
     const opts={facade:"office",dress:{style:tower?"terracetower":"terracevilla"},
       house:!tower,stairs:tower,glassKind:tower?"reflective":"clear"};
-    return {w:side<2?front:depth,d:side<2?depth:front,color:tower?0x648394:0xeee9df,opts};
+    const w=side<2?front:depth,d=side<2?depth:front;
+    if(!tower)opts.backDoor=C.cityHouse?.backDoor?.(w,d,2,side,x,z,null,{cx:x,cz:z,wealth:1});
+    return {w,d,color:tower?0x648394:0xeee9df,opts};
   }
 
   // Free-standing planters on the owner's approach. Keep the walk and the
@@ -75,12 +77,29 @@
           const holes=H.row(f,k,{per:wide?4.5:3.2,odd:front,w:wide?4:1.5,sill:.6,head:H.FH-.5,margin});
           if(front&&!k&&H.doorHole())holes.push(H.doorHole());
           H.skin(f,k?base:-.2,base+H.FH,holes,k&&!wide?wood:stone,.07);
+          if(wide) {
+            // Projecting stone jambs articulate the glass frontage. Keep the
+            // centre of each bay free and the door swing clear below.
+            for(const s of [-1,1]){
+              const t=s*(L-.58);
+              H.fb(f,t-.24,t+.24,base,base+H.FH-.18,.07,.3,wood);
+              H.fb(f,t-.09,t+.09,base+.08,base+H.FH-.25,.3,.34,metal);
+            }
+            if(!k)for(const h of holes)if(!h.door)
+              H.fb(f,h.t0-.03,h.t1+.03,h.y1+.03,h.y1+.11,.07,.24,metal);
+          }
           if(!wide||!k)continue;
           const dir=H.sign(0xaf11+f.s),a=-L+.25,b=L-.25,edge=dir*(L-.88);
           H.fb(f,a,b,base-.18,base+.02,.07,1.65,stone);
           H.platF(f,a,b,.07,1.65,base+.02);
           H.fb(f,a,b,base+.91,base+.98,1.52,1.6,metal);
           H.solidF(f,a,b,base,base+.98,1.52,1.6);
+          // Return each guard rail to the house, over the same solid edge.
+          for(const t of [a+.06,b-.06]){
+            H.fb(f,t-.035,t+.035,base+.91,base+.98,.07,1.52,metal);
+            H.fb(f,t-.025,t+.025,base+.02,base+.91,.38,.44,metal);
+            H.solidF(f,t-.035,t+.035,base,base+.98,.07,1.52);
+          }
           for(let i=0,n=Math.ceil((b-a)/1.65);i<=n;i++){
             const t=a+.06+(b-a-.12)*i/n;
             H.fb(f,t-.025,t+.025,base+.02,base+.91,1.53,1.59,metal);

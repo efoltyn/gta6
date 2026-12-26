@@ -118,7 +118,6 @@
     }
     // ---- KITCHEN: along the other party wall, from the door -----------------
     const kDepth = 0.62;
-    const hallClear = wK + HALL + (plan.bath ? HALL : 0) - kDepth;   // not used as a gate on its own
     if (!U.hotel && wK >= kDepth + 0.08 && D >= 3.4) {
       const kEnd = Math.min(D - (D >= 6 ? 2.6 : 1.4), Math.max(2.2, Math.min(3.4, D * 0.42)));
       if (kEnd > 1.6) plan.kitchen = { d0: 0.08, d1: kEnd, tFront: edgeK - sK * kDepth, tEdge: edgeK };
@@ -129,7 +128,9 @@
       if (k1 - k0 > 1.5) plan.kitchen = { d0: k0, d1: k1, tFront: edgeB - sB * kDepth, tEdge: edgeB, behindBath: true };
     }
     // ---- BEDROOM: behind a partition at the window --------------------------
-    const front = Math.max(bd, plan.kitchen && !plan.kitchen.behindBath ? plan.kitchen.d1 : 0);
+    // The fallback kitchen is on the BED side of the room. Its far end
+    // constrains the bed and sitting area just like the normal run.
+    const front = Math.max(bd, plan.kitchen ? plan.kitchen.d1 : 0);
     if (D - front >= 6.2 && W >= 3.0) {
       plan.kind = "onebed";
       // (3.16 m at the least: the bed is 2.23 off the partition, and a body is 0.77 wide. At 3.0 the way
@@ -152,7 +153,7 @@
       // bed in an alcove at the window, head to the bath-side party wall
       const len = 2.0, wide = Math.min(1.4, D - front - 1.4);
       const dC = D - 0.12 - wide / 2 - 0.35;
-      const tC = edgeB - sB * (len / 2 + 0.08);
+      const tC = edgeB - sB * (len / 2 + 0.145);
       const p = F.P(dC, tC);
       plan.bed = { x: p.x, z: p.z, yaw: F.yaw(0, sB), len: len, wide: Math.max(0.9, wide), d: dC, t: tC, tone: { linen: 0xe8e8ee, duvet: plan.linen } };
       plan.living = { d0: front + 0.1, d1: dC - wide / 2 - 0.2 };
@@ -160,11 +161,20 @@
       plan.kind = "sro";
       const len = 1.95, wide = 0.95;
       const dC = Math.max(front + wide / 2 + 0.3, D - 0.12 - wide / 2 - 0.2);
-      const tC = edgeB - sB * (len / 2 + 0.08);
+      const tC = edgeB - sB * (len / 2 + 0.145);
       const p = F.P(dC, tC);
       if (dC + wide / 2 < D - 0.05 && Math.abs(tC - (tLo + tHi) / 2) + len / 2 < W / 2 + 0.01)
         plan.bed = { x: p.x, z: p.z, yaw: F.yaw(0, sB), len: len, wide: wide, d: dC, t: tC, tone: { linen: 0xe8e8ee, duvet: plan.linen } };
-      plan.living = { d0: front + 0.1, d1: D - 0.2 };
+      plan.living = { d0: front + 0.1, d1: plan.bed ? dC - wide / 2 - 0.2 : D - 0.2 };
+    }
+    // Reserve the full bedside table before placing the sofa. Its top
+    // projects 48 cm past the bed. Keep its feet off the end of the kitchen.
+    if (plan.bed && !plan.bedroom) {
+      const edge = plan.bed.d - plan.bed.wide / 2;
+      if (edge - front > 0.72) {
+        plan.nightstand = edge - 0.26;
+        plan.living.d1 = edge - 0.55;
+      }
     }
     // a vacant unit is between tenants: the bed frame stays (the landlord's),
     // nothing else does.
@@ -356,7 +366,7 @@
     const y = B.fy;
     for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
       fbox(B, F, d + a * 0.17, y + 0.04, t + b * 0.15, 0.035, 0.08, 0.035, col);
-    fbox(B, F, d, y + 0.29, t, 0.4, 0.42, 0.36, col);                                // carcass 0.08..0.50
+    fbox(B, F, d, y + 0.29, t, 0.4, 0.42, 0.36, col, { solid:true });                                // carcass 0.08..0.50
     fbox(B, F, d, y + 0.51, t, 0.44, 0.02, 0.4, col);                                // top → 0.52
     const fd = d + dirD * 0.186, ft = t + dirT * 0.186;
     fbox(B, F, fd, y + 0.42, ft, dirD ? 0.012 : 0.36, 0.13, dirD ? 0.36 : 0.012, col);             // drawer
@@ -408,6 +418,21 @@
       fbox(B, F, d, y, t + faceSign * (bd + 0.003), w - 0.08, h - 0.08, 0.004, 0xf2eee6);
       fbox(B, F, d, y, t + faceSign * (bd + 0.006), w - 0.2, h - 0.2, 0.004, col);
     }
+    // A skyline in relief, with ochre sky and two banks of buildings.
+    // Reuse the wall bucket instead of painting a unique texture per flat.
+    const print = function (u,v,a,b,layer,color) {
+      const out = faceSign * (.039 + layer*.002);
+      if (onDepthFace) fbox(B,F,d+out,y+v,t+u,.002,b,a,color);
+      else fbox(B,F,d+u,y+v,t+out,a,b,.002,color);
+    };
+    const width = w-.2, high = h-.2;
+    print(0,-high*.31,width,high*.38,0,shadeC(col,.56));
+    for (let i=0; i<6; i++) {
+      const h1 = high*(.1+.43*H(i,d+t,0xa85));
+      print(width*(i-2.5)/6,-high*.23+h1/2,width*.14,h1,1,shadeC(col, .47+.08*(i%3)));
+    }
+    print(-width*.27,high*.28,width*.09,high*.14,2,0xf0d198);
+    print(0,-high*.35,width,high*.3,2,0x31444f);
   }
   const ART = [0x5a7a9a, 0xb87a4a, 0x3a5a4a, 0x9a4a4a, 0xc8a86a, 0x4a4a6a, 0x7a8a6a];
 
@@ -431,7 +456,7 @@
     const face = tC - s * 0.29;                          // the carcass front face
     // ---- fridge-freezer by the door end --------------------------------------
     const frD = d0 + 0.36;
-    fbox(B, F, frD, fy + 0.93, tC, 0.68, 1.86, 0.62, 0xdcdcda);
+    fbox(B, F, frD, fy + 0.93, tC, 0.68, 1.86, 0.62, 0xdcdcda, { solid:true });
     fbox(B, F, frD, fy + 1.24, face - s * 0.021, 0.66, 0.008, 0.004, 0x8a8a8a);          // freezer door split
     for (const hy of [0.98, 1.5]) fbox(B, F, frD + 0.27, fy + hy, face - s * 0.0325, 0.025, hy < 1 ? 0.32 : 0.22, 0.025, 0x9a9a9a);
     // ---- base units ------------------------------------------------------------
@@ -443,7 +468,7 @@
     if (hobI === sinkI && n > 1) hobI = sinkI === n - 1 ? n - 2 : n - 1;
     const hasHob = hobI !== sinkI;                      // a one-unit run is a sink and a worktop
     fbox(B, F, b0 + bL / 2, fy + 0.05, tC + s * 0.03, bL, 0.1, 0.52, 0x262626);           // plinth, 6 cm back
-    fbox(B, F, b0 + bL / 2, fy + 0.49, tC, bL, 0.78, 0.58, body);                         // carcasses 0.10..0.88
+    fbox(B, F, b0 + bL / 2, fy + 0.49, tC, bL, 0.78, 0.58, body, { solid:true });                         // carcasses 0.10..0.88
     fbox(B, F, b0 + bL / 2, fy + 0.9, tC - s * 0.01, bL + 0.02, 0.04, 0.62, top);         // worktop → 0.92
     for (let i = 0; i < n; i++) {
       const uc = unitC(i), oven = i === hobI && hasHob;
@@ -676,18 +701,33 @@
       // under a mirror with the minibar in it and a lamp on it, and a
       // luggage rack: two folding frames and their straps
       const kT = plan.edgeK, s2 = sK, d1 = Math.min(plan.bath.d1 - 0.15, 2.4);
-      if (d1 > 1.6) {
+      if (d1 > 1.6 && Math.abs(kT) >= 1.1) {
         const dc = 0.3 + 0.55, p = F.P(dc, kT - s2 * 0.25);
         B.furn("credenza", p.x, p.z, F.yaw(0, -s2), { len: 1.1, h: 0.78, deep: 0.46, n: 2, tone: { wood: plan.wood } });
         fbox(B, F, dc, fy + 1.5, kT - s2 * 0.02, 0.9, 0.85, 0.025, 0x3a3026);                 // the mirror's frame
         fbox(B, F, dc, fy + 1.5, kT - s2 * 0.035, 0.82, 0.77, 0.004, 0xaebbc2);               // its glass
         const lp = F.P(dc + 0.35, kT - s2 * 0.25);
         tableLamp(B, lp.x, lp.z, fy + 0.78, { r: 2.2, i: 0.34 });
-        const rc = Math.min(d1 - 0.35, dc + 1.0);
+        // Courtesy tray, water and tumblers on the guest-room dresser.
+        const trayT = kT - s2*.24;
+        fbox(B,F,dc-.18,fy+.79,trayT,.55,.02,.3,0x4b3930);
+        for (const e of [-1,1]) {
+          fbox(B,F,dc-.27,fy+.86,trayT+e*.074,.08,.12,.08,0xdadfdc,{shape:"cyl",seg:8});
+          fbox(B,F,dc-.08,fy+.93,trayT+e*.074,.072,.26,.072,0x91adb2,{shape:"cyl",seg:8});
+          fbox(B,F,dc-.08,fy+1.075,trayT+e*.074,.036,.03,.036,0x31566f,{shape:"cyl",seg:8});
+        }
+        const rc = Math.min(plan.bath.d1 - 0.34, dc + 1.0);
         if (rc - 0.32 > dc + 0.6) {
           for (const e of [-1, 1]) for (const q of [-1, 1]) fbox(B, F, rc + e * 0.26, fy + 0.25, kT - s2 * (0.3 + q * 0.18), 0.025, 0.5, 0.025, 0x6a5038);
           for (const q of [-1, 1]) fbox(B, F, rc, fy + 0.5, kT - s2 * (0.3 + q * 0.18), 0.56, 0.03, 0.03, 0x6a5038);
           for (const e of [-0.15, 0, 0.15]) fbox(B, F, rc + e, fy + 0.515, kT - s2 * 0.3, 0.05, 0.006, 0.38, 0x2a2a30);
+          if (B.h(rc,salt,0xc45) < .65) {
+            const t = kT - s2*.3;
+            fbox(B,F,rc,fy+.638,t,.56,.24,.36,0x354454,{solid:true});
+            fbox(B,F,rc,fy+.65,t,.565,.014,.365,0xb7ae95);
+            for(const e of [-1,1]) fbox(B,F,rc+e*.083,fy+.79,t,.02,.064,.023,0x25262b);
+            fbox(B,F,rc,fy+.83,t,.188,.022,.026,0x25262b);
+          }
         }
       }
     }
@@ -708,6 +748,9 @@
         for (const s2 of [-1, 1]) {
           const nt = bed.t + s2 * (bed.wide / 2 + 0.3);
           if (nt < tLo + 0.24 || nt > tHi - 0.24) continue;
+          // Keep the inside corner of the bedroom doorway clear. A stand
+          // here can trap a body in the short gap before the wardrobe.
+          if (s2 === sK && Math.abs(nt - plan.bedroom.gapT) < 1.02) continue;
           const ty = nightstand(B, F, headD, nt, plan.wood, 1, 0);
           const lp = F.P(headD - 0.04, nt);
           tableLamp(B, lp.x, lp.z, ty, { rect: lit(plan.bedroom.d, D, tLo, tHi) });
@@ -715,11 +758,13 @@
             fbox(B, F, headD + 0.1, ty + 0.016 + q * 0.032, nt + (q - 1) * 0.012, 0.2 - q * 0.02, 0.03, 0.15 - q * 0.01, [0x7a2e2e, 0x2e4a7a, 0xc8b88a][q]);
         }
         const rugD = bed.d + 0.4;
-        fbox(B, F, rugD, fy + 0.006, bed.t, 1.6, 0.012, Math.min(bed.wide + 1.0, tHi - tLo - 0.3), plan.rug, { faces: 4 });
+        const rugW = Math.min(bed.wide + 1.0, tHi - tLo - 0.3);
+        const rugT = Math.max(tLo + rugW/2 + .05, Math.min(tHi - rugW/2 - .05, bed.t));
+        fbox(B, F, rugD, fy + 0.006, rugT, 1.6, 0.012, rugW, plan.rug, { faces: 4 });
         // a timber wardrobe on the kitchen-side party wall, clear of the bed and the door
         const wT = plan.edgeK - sK * 0.31;
         const bedEdge = bed.t + sK * bed.wide / 2;
-        if ((wT - sK * 0.31 - bedEdge) * sK > 0.55) {
+        if ((wT - sK * 0.31 - bedEdge) * sK > 0.91) {
           const wd0 = plan.bedroom.d + 1.0, wd1 = Math.min(D - 0.3, wd0 + 1.4);
           const wp = F.P((wd0 + wd1) / 2, wT);
           if (wd1 - wd0 > 0.9 && B.furn("wardrobe", wp.x, wp.z, F.yaw(0, -sK), { len: wd1 - wd0, h: 2.1, deep: 0.6, tone: { wood: plan.wood } }))
@@ -729,8 +774,8 @@
         frameArt(B, F, U, plan.bedroom.d + 0.06, fy + 1.55, bed.t, Math.min(1.1, bed.wide), 0.7, true, 1, ART[(H(salt, 9, 0xA27) * ART.length) | 0]);
       } else {
         // alcove bed: one bedside table and a lamp at the window end
-        const nd = bed.d - (bed.wide / 2 + 0.26), ntT = plan.edgeB - sB * 0.25;
-        if (nd > (plan.living ? plan.living.d0 : 0) + 0.3) {
+        const nd = plan.nightstand, ntT = plan.edgeB - sB * 0.25;
+        if (nd != null) {
           const ty = nightstand(B, F, nd, ntT, plan.wood, 0, -sB);
           const lp = F.P(nd, ntT + sB * 0.04);
           tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36 });
@@ -750,11 +795,13 @@
 
     // ---- LIVING -------------------------------------------------------------------
     const L = plan.living;
-    if (L && !vacant && !cleared && L.d1 - L.d0 > 1.8) {
-      const len = Math.min(2.2, L.d1 - L.d0 - 0.4);
-      const sofaD = (L.d0 + L.d1) / 2 + (plan.kitchen && !plan.kitchen.behindBath ? Math.min(0.5, (L.d1 - L.d0) * 0.1) : 0);
+    if (L && !vacant && !cleared && L.d1 - L.d0 > 1.13) {
+      const run = L.d1 - L.d0;
+      const len = Math.min(2.2, run - 0.18);
+      // A little asymmetry only where there really is room for it.
+      const sofaD = (L.d0 + L.d1) / 2 + (plan.kitchen && !plan.kitchen.behindBath ? Math.min(0.5, (run - len) * 0.24) : 0);
       const W2 = tHi - tLo;
-      if (W2 >= 3.0 && len >= 1.5) {
+      if (W2 >= 3.18 && len >= 1.5) {
         // the room is arranged round the TV: sofa back to the bath-side party
         // wall, a coffee table 40 cm off its front, the TV on the opposite wall
         const sofaT = plan.edgeB - sB * 0.52;
@@ -766,7 +813,7 @@
         const ctT = sofaT - sB * 1.02;
         const cp = F.P(sofaD, ctT);
         B.furn("coffee", cp.x, cp.z, F.yaw(0, -sB), { len: Math.min(1.1, len - 0.4), deep: 0.55 });
-        fbox(B, F, sofaD, fy + 0.006, (sofaT + plan.edgeK) / 2, Math.min(len + 0.6, L.d1 - L.d0), 0.012, Math.min(2.4, Math.abs(plan.edgeK - sofaT) - 0.2), plan.rug, { faces: 4 });
+        fbox(B, F, sofaD, fy + 0.006, (sofaT + plan.edgeK) / 2, Math.min(len + 0.6, 2 * (L.d1 - sofaD)), 0.012, Math.min(2.4, Math.abs(plan.edgeK - sofaT) - 0.2), plan.rug, { faces: 4 });
         // coffee table life
         const topY = fy + 0.4;
         if (plan.tenant === "dealer") {
@@ -783,13 +830,7 @@
         }
         // TV on a low console against the kitchen-side wall (past the kitchen run)
         const tvT = plan.edgeK - sK * 0.22;
-        const kEndD = plan.kitchen && !plan.kitchen.behindBath ? plan.kitchen.d1 : 0;
-        if (sofaD - 0.8 > kEndD + 0.1) {
-          drawTV(B, F.P(sofaD, tvT).x, F.P(sofaD, tvT).z, F.yaw(0, sB), Math.min(1.8, len), salt);
-        } else {
-          // no wall for it: the console stands free facing the sofa, back to the kitchen
-          drawTV(B, F.P(sofaD, tvT - sK * 0.5).x, F.P(sofaD, tvT - sK * 0.5).z, F.yaw(0, sB), Math.min(1.5, len), salt);
-        }
+        drawTV(B, F.P(sofaD, tvT).x, F.P(sofaD, tvT).z, F.yaw(0, sB), Math.min(1.8, len), salt);
         B.light(F.P(sofaD, (sofaT + tvT) / 2).x, F.P(sofaD, (sofaT + tvT) / 2).z, { kind: "pendant", drop: 0.55, r: 4.5, i: 0.55, shade: plan.accent });
         // a floor lamp at the sofa's end, a plant in the corner
         const flD = sofaD + (len / 2 + 0.3);
@@ -798,13 +839,19 @@
           B.furn("lamp", fp.x, fp.z, 0, { h: 1.55 });
           B.lamp(fp.x, fp.z, fy + 1.4, { r: 3.0, i: 0.42 });
         }
-        const pl = F.P(L.d1 - 0.38, plan.edgeB - sB * 0.38);
-        plant(B, pl.x, pl.z, fy, true, salt);
+        // Do not grow a tree through the end cushion or lampshade.
+        if (L.d1 - flD > 0.94) {
+          const pl = F.P(L.d1 - 0.38, plan.edgeB - sB * 0.38);
+          plant(B, pl.x, pl.z, fy, true, salt);
+        } else if (sofaD - len / 2 - L.d0 > 0.84 && sofaD - len / 2 - L.d0 < 2.1) {
+          const pl = F.P(L.d0 + 0.4, plan.edgeB - sB * 0.38);
+          plant(B, pl.x, pl.z, fy, true, salt);
+        }
         // art over the sofa
         frameArt(B, F, U, sofaD, fy + 1.55, plan.edgeB - sB * 0.012, Math.min(1.2, len), 0.8, false, -sB, ART[(H(salt, 7, 0xA28) * ART.length) | 0]);
         // a small table + 2 chairs by the kitchen when there is floor for it
         const dnD = L.d0 + 0.8;
-        if (sofaD - len / 2 - dnD > 1.3) {
+        if (W2 >= 3.76 && sofaD - len / 2 - dnD > 1.3) {
           const tp = F.P(dnD, (tLo + tHi) / 2 + sK * 0.3);
           B.furn("table", tp.x, tp.z, F.yaw(0, 1), { len: 0.9, deep: 0.8, seats: 2, tone: { wood: plan.wood, cloth: plan.sofa } });
           if (plan.tenant === "student") drawLaptop(B, tp.x, tp.z, fy + 0.745);
@@ -812,11 +859,13 @@
         }
       } else {
         // narrow: an armchair and a TV on a console, facing each other
-        const ap = F.P(sofaD, (tLo + tHi) / 2);
-        B.furn("armchair", ap.x, ap.z, F.yaw(1, 0), { tone: { cloth: plan.sofa } });
-        const tp = F.P(Math.min(L.d1 - 0.25, sofaD + 1.6), (tLo + tHi) / 2);
-        drawTV(B, tp.x, tp.z, F.yaw(-1, 0), 1.0, salt);
-        B.light(ap.x, ap.z, { kind: "dome", r: 4, i: 0.5 });
+        // Face across the room, leaving the route to the bed down the middle.
+        const ap = F.P(sofaD, plan.edgeB - sB * 0.5);
+        const chair = B.furn("armchair", ap.x, ap.z, F.yaw(0, -sB), { tone: { cloth: plan.sofa } });
+        if (chair && chair.seats && chair.seats[0] && chair.seats[0].rec) U._sofaSeats = chair.seats.slice();
+        const tp = F.P(sofaD, plan.edgeK - sK * 0.22);
+        drawTV(B, tp.x, tp.z, F.yaw(0, sB), 1.0, salt);
+        B.light((ap.x + tp.x) / 2, (ap.z + tp.z) / 2, { kind: "dome", r: 4, i: 0.5 });
       }
     }
     if (isPlayerTenant && L && L.d1 - L.d0 > 1.2) {
@@ -824,7 +873,10 @@
       // mattress squat sits (no conflicting NPC sofa/TV/resident).
       B.light(F.P((L.d0 + L.d1) / 2, (tLo + tHi) / 2).x, F.P((L.d0 + L.d1) / 2, (tLo + tHi) / 2).z, { kind: "pendant", drop: 0.45, r: 5.5, i: 0.65, shade: plan.accent });
     }
-    if (plan.kind === "sro" && !vacant) B.light(F.P(D / 2, (tLo + tHi) / 2).x, F.P(D / 2, (tLo + tHi) / 2).z, { kind: "bulb", r: 4.2, i: 0.6 });
+    if (!vacant && !plan.bedroom && L && L.d1 - L.d0 <= 1.13) {
+      const p = F.P((L.d0 + L.d1) / 2, (tLo + tHi) / 2);
+      B.light(p.x, p.z, { kind: "dome", r: 4.2, i: 0.6 });
+    }
 
     // ---- THE ENTRY: shoes, hooks with coats on them, a mat -----------------------
     if (!vacant) {
@@ -871,30 +923,48 @@
     const win = B.windows();
     const facAxis = U.alongX ? "x" : "z", facSide = U.alongX ? Math.sign(U.inZ) : Math.sign(U.inX);
     const curtain = vacant ? null : [0xd8cfc0, 0x6a7a8a, 0x8a5a4a, 0xe8e4dc, 0x4a5a4a][(H(salt, 11, 0xC0C) * 5) | 0];
-    for (let i = 0; i < win.length; i++) {
-      const w = win[i];
+    // A window sits in the wall reveal, typically 24 cm OUTSIDE the
+    // finished interior rectangle. Clip along the wall only. Adjacent
+    // lights of one opening share a sill and a single curtain rail.
+    const panes = [];
+    for (const w of win) {
       if (w.axis !== facAxis || w.side !== facSide) continue;
-      if (w.x < U.x0 - 0.05 || w.x > U.x1 + 0.05 || w.z < U.z0 - 0.05 || w.z > U.z1 + 0.05) continue;
-      const tW = (U.alongX ? w.x : w.z) - (U.alongX ? U.door.x : U.door.z);
-      const top = Math.min(ceil - 0.08, w.y + w.hh + 0.18);
-      // sill
-      fbox(B, F, D - 0.08, w.y - w.hh - 0.02, tW, 0.16, 0.04, w.hw * 2 + 0.16, 0xf2efe8);
-      if (!curtain) continue;
-      fbox(B, F, D - 0.12, top, tW, 0.025, 0.025, w.hw * 2 + 0.8, 0x3a3a3a);         // pole
-      for (const e of [-1, 1]) fbox(B, F, D - 0.12, top, tW + e * (w.hw + 0.41), 0.045, 0.045, 0.03, 0x3a3a3a);   // finials
-      const ch = top - (fy + 0.04);
-      for (const s2 of [-1, 1]) {
-        const ct = tW + s2 * (w.hw + 0.2);
-        if (ct < tLo + 0.12 || ct > tHi - 0.12) continue;
-        // four pleats, alternately forward and back: drawn-back cloth folds
-        for (let q = 0; q < 4; q++) {
-          const pt = ct + (q - 1.5) * 0.09;
-          fbox(B, F, D - 0.14 - (q & 1) * 0.03, fy + 0.04 + ch / 2, pt, 0.03, ch, 0.095, curtain);
+      const dep = (w.x - U.door.x)*U.inX + (w.z - U.door.z)*U.inZ;
+      if (dep < D - .08 || dep > D + (B.b.wt || .4) + .08) continue;
+      const c = U.alongX ? w.x-U.door.x : w.z-U.door.z;
+      const lo = Math.max(tLo+.03, c-w.hw), hi = Math.min(tHi-.03, c+w.hw);
+      if (hi-lo < .2 || w.y-w.hh < fy+.05) continue;
+      panes.push({ lo, hi, sill:w.y-w.hh, head:w.y+w.hh });
+    }
+    panes.sort((a,b) => a.lo-b.lo);
+    for (let i=0; i<panes.length; i++) {
+      const p = panes[i];
+      while (i+1<panes.length && panes[i+1].lo-p.hi<.82 && Math.abs(panes[i+1].sill-p.sill)<.08) {
+        const next = panes[++i];
+        p.hi = Math.max(next.hi,p.hi);
+        p.head = Math.max(next.head,p.head);
+      }
+      const lo = Math.max(tLo+.025,p.lo-.08), hi = Math.min(tHi-.025,p.hi+.08);
+      const mid = (lo+hi)/2, top = Math.min(ceil-.08,p.head+.18);
+      fbox(B,F,D-.1,p.sill-.02,mid,.2,.04,hi-lo,0xf2efe8);
+      if (!curtain || hi-lo<.5) continue;
+      const l = Math.max(tLo+.065,lo-.32), r = Math.min(tHi-.065,hi+.32);
+      fbox(B,F,D-.13,top,(l+r)/2,.025,.025,r-l,0x3a3a3a);
+      for (const e of [-1,1]) {
+        const end = e<0 ? l : r, limit = e<0 ? lo : hi;
+        fbox(B,F,D-.13,top,end,.045,.045,.03,0x3a3a3a);
+        fbox(B,F,D-.065,top,end-e*.04,.13,.025,.025,0x3a3a3a);
+        // Hang only where there is wall to gather the cloth. Keep the
+        // middle pane, its view and the player's line of fire open.
+        const count = Math.min(4,Math.floor((Math.abs(limit-end)+.04)/.087));
+        for (let q=0; q<count; q++) {
+          const pt = end-e*(q+.5)*.087, ch = top-fy-.04;
+          fbox(B,F,D-.13-(q&1)*.024,top-ch/2,pt,.028,ch,.09,q&1 ? shadeC(curtain,.84) : curtain);
         }
       }
-      if (plan.tenant === "elder" || plan.tenant === "tidy") {
-        const sp = F.P(D - 0.15, tW + 0.25);
-        plant(B, sp.x, sp.z, w.y - w.hh, false, salt + i);
+      if ((plan.tenant==="elder" || plan.tenant==="tidy") && hi-lo>.76) {
+        const sp = F.P(D-.1,hi-.23);
+        plant(B,sp.x,sp.z,p.sill,false,salt+i);
       }
     }
     // ---- THE OWNER'S ROOM: the default pieces stand down, placements draw in fitout.js
@@ -1107,7 +1177,7 @@
       B.box(x + (along ? u : fx * v), y, z + (along ? fz * v : u), along ? su : sv, h, along ? sv : su, c, o);
     };
     for (const a of [-1, 1]) for (const b2 of [-1, 1]) bx(a * (w / 2 - 0.06), fy + 0.05, b2 * (dp / 2 - 0.05), 0.04, 0.1, 0.04, 0x1e1c1a);
-    bx(0, fy + 0.29, 0, w, 0.38, dp, 0x2e2a26);                                        // console 0.10..0.48
+    bx(0, fy + 0.29, 0, w, 0.38, dp, 0x2e2a26, { solid:true });                                        // console 0.10..0.48
     const nd = Math.max(2, Math.round(w / 0.5)), dw = w / nd;
     for (let i = 0; i < nd; i++) {
       bx(-w / 2 + dw * (i + 0.5), fy + 0.29, dp / 2 + 0.006, dw - 0.008, 0.34, 0.012, 0x36312c);

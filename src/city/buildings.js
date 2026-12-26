@@ -11040,8 +11040,10 @@
       else if (lot.bw && lot.bd) { w=lot.bw; d=lot.bd; }
       const door=doorInfo(x,z,w,d,side);
       const dress={style:price?style:style==="bank"?"stone":"artdeco"};
+      // Keep the kitchen or dining room connected to the garden, as in town.
+      const backDoor=price && CBZ.cityHouse?.backDoor?.(w,d,st,side,x,z,null,{cx:lot.cx,cz:lot.cz,wealth:1});
       const b=CBZ.cityMakeBuilding(city.root,x,z,w,d,st,price?color:0xd4cabc,side,
-        {facade:"office",dress,stairs:price?false:undefined,retail:!price});
+        {facade:"office",dress,stairs:price?false:undefined,retail:!price,house:!!price,backDoor});
       if (!b) return;
       lot.building=b;
       b.name=name; b.side=side; b.sign=color;
@@ -11861,11 +11863,13 @@
           const v2 = interiorsV2();
           const dressOfficeTower = CBZ.steps(function* () {
             const deskAnchors = [];
-            // ground-floor LOBBY (the arrival program: one desk facing the door,
-            // a waiting row, planters) for every archetype EXCEPT the empty
-            // shell — an intentionally empty tower gets nothing, that's the point.
+            // Vacant offices keep an open, unstaffed entrance. Finish its
+            // floor, lights and threshold only when the player approaches.
             let reception = null;
-            if (v2 && officeArchetype(b) !== "empty") {
+            if (v2 && officeArchetype(b) === "empty") {
+              if (CBZ.fitoutDeclare && CBZ.interiorFloorRoom)
+                CBZ.fitoutDeclare(b, groundTop(b), "empty", CBZ.interiorFloorRoom(b, 0), { shellEntry: true, door: b.localDoor });
+            } else if (v2) {
               const kg = roomKit(b, groundTop(b));
               const lr = CBZ.interiorProgram("lobby", { x0: kg.xLo, x1: kg.xHi, z0: kg.zLo, z1: kg.zHi, y: groundTop(b) },
                 { b: b, opts: { door: b.localDoor || { x: door.x - b.ox, z: door.z - b.oz, nx: door.nx, nz: door.nz } } });
@@ -11975,7 +11979,8 @@
             // place of the flat on every floor, a house's floor plan
             const houseK = hl && CBZ.cityHouse && stC <= 4 ? CBZ.cityHouse : null;
             const bb = makeBuilding(root, hl ? hl.x : lotRef.cx, hl ? hl.z : lotRef.cz, wC, dC, stC, colC, sideC,
-              hl ? { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, stairs: houseK ? false : undefined, houseNumber: lotRef.address ? lotRef.address.num : undefined }
+              hl ? { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, stairs: houseK ? false : undefined,
+                     backDoor: houseK?.backDoor?.(wC,dC,stC,sideC,hl.x,hl.z,null,lotRef), houseNumber: lotRef.address ? lotRef.address.num : undefined }
                  : { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined, party: partyC });
             const topY2 = (stC - 1) * FH;
             const pool2 = (!houseK && tierC.tier >= 4 && stC >= 3) ? Math.max(1, Math.min(stC - 2, stC - 2)) : -1;
@@ -11991,7 +11996,7 @@
             resFacade(bb, sideC, wC, dC, bb.wallColor != null ? bb.wallColor : colC, lotRef);
             if (hl) {
               const hw = houseK ? houseK.wealth(lotRef) : 0.5;
-              try { CBZ.houseLot.dress(root, Object.assign({}, hl, { y: city.street && city.street.yLot != null ? city.street.yLot : 0.03, verge: (lotRef.plan && lotRef.plan.drive) ? 0 : (city.street && city.street.footway ? city.street.footway : 2.0), storeys: stC, wealth: hw, tier: houseK ? houseK.tierOf(hw) : "mid", lot: lotRef })); } catch (e) {}
+              try { CBZ.houseLot.dress(root, Object.assign({}, hl, { y: city.street && city.street.yLot != null ? city.street.yLot : 0.03, verge: (lotRef.plan && lotRef.plan.drive) ? 0 : (city.street && city.street.footway ? city.street.footway : 2.0), storeys: stC, wealth: hw, tier: houseK ? houseK.tierOf(hw) : "mid", lot: lotRef, backDoor: bb.backDoor })); } catch (e) {}
             }
             // the record keeps what it said (door, home, owner...); the shell's fields join it
             // (the data keys are the ones it had before its first shell: a re-run

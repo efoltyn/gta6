@@ -649,7 +649,12 @@
   }
   const live = new Map();                    // garage record -> the car in the world
   function garage() { return g.cityGarage || (g.cityGarage = []); }
-  function carsOf(lot) { const k = lotKey(lot); return garage().filter(function (r) { return r && typeof r === "object" && !r.marine && r.lot === k; }); }
+  // On the waterfront a tied boat can be inside the driveway capture radius.
+  // Keep both the live hull and old garage entries out of road parking.
+  function marineRecord(r) {
+    return r.marine || r.berthId || (r.name && CBZ.cityBerth?.isMarine?.(r.name));
+  }
+  function carsOf(lot) { const k = lotKey(lot); return garage().filter(function (r) { return r && typeof r === "object" && r.lot === k && !marineRecord(r); }); }
   function recOfCar(car) { for (const [r, c] of live) if (c === car) return r; return null; }
   function carGone(car) { return !car || car.dead || !CBZ.cityCars || CBZ.cityCars.indexOf(car) < 0; }
   function driveTick() {
@@ -661,7 +666,7 @@
       for (let i = 0; i < gar.length; i++) {
         let r = gar[i];
         if (typeof r === "string") r = gar[i] = { name: r };
-        if (r && !r.marine && !r.lot && !r.key && !r.berthId && carsOf(g.cityHome.lot).length < carCap(g.cityHome.lot)) r.lot = hk;
+        if (r && !r.lot && !r.key && !marineRecord(r) && carsOf(g.cityHome.lot).length < carCap(g.cityHome.lot)) r.lot = hk;
       }
     }
     for (const h of ownedHomes()) {
@@ -686,6 +691,7 @@
           if (!c || c.dead || !(c.owned || c.stolen) || c.ai || !c.pos || c === P._vehicle || c.airClass || recOfCar(c)) continue;
           if (Math.abs(c.v || 0) > 0.4) continue;
           if (Math.hypot(c.pos.x - st.x, c.pos.z - st.z) > 7.5) continue;
+          if (c._boatKey || c._berthId || CBZ.isMarineHull?.(c)) continue;
           const rec = { name: c.model ? c.model.name : "Sedan", lot: lotKey(lot) };
           if (c.color != null) rec.color = c.color;
           if (c.mods) { try { rec.mods = JSON.parse(JSON.stringify(c.mods)); } catch (e) {} }
@@ -1132,7 +1138,7 @@
     },
     // a car that lives on this drive from now on (it is put out when you are near)
     keepOnDrive: function (lot, spec) {
-      if (!lot || !spec || !spec.name || carsOf(lot).length >= carCap(lot)) return false;
+      if (!lot || !spec || !spec.name || marineRecord(spec) || carsOf(lot).length >= carCap(lot)) return false;
       const rec = { name: spec.name, lot: lotKey(lot) };
       if (spec.color != null) rec.color = spec.color;
       if (spec.mods) rec.mods = spec.mods;

@@ -562,7 +562,7 @@
     if (!r) return out;
     const spanX = (r.x1 - r.x0) - 2.0, spanZ = (r.z1 - r.z0) - 2.8;
     if (spanX < 0.5 || spanZ < 0.5) return out;
-    const cap = gridCap(Math.max(1, 1 + Math.floor(spanX / PITCH_X)), Math.max(1, 1 + Math.floor(spanZ / PITCH_Z)), DESK_CAP);
+    const cap = gridCap(Math.max(1, 1 + Math.floor(spanX / PITCH_X)), Math.max(1, 1 + Math.floor(spanZ / PITCH_Z)), (B.info && B.info.opts && B.info.opts.cap) || DESK_CAP);
     const cols = cap[0], rows = cap[1];
     const gx0 = (r.x0 + r.x1) / 2 - ((cols - 1) * PITCH_X) / 2;
     const gz0 = (r.z0 + r.z1) / 2 - ((rows - 1) * PITCH_Z) / 2 - 0.3;
@@ -588,7 +588,10 @@
     // painted on here, at the spot the chair was built: the chair is the
     // kit's now, arms and all, and LOOSE, so arms drawn here hung in the air
     // the moment you shoved it.)
-    box(B, x + 0.52, eY + 0.03, z + 0.06, 0.42, 0.58, 0.52, 0x4a5260);
+    // Keep thousands of remote workstations out of the physics grid.
+    const desk = B.solid(x - 0.8, x + 0.8, z - 0.425, z + 0.425, eY, top);
+    if (desk) desk.noStep = true;
+    box(B, x + 0.52, eY, z + 0.06, 0.42, 0.61, 0.52, 0x4a5260);
     for (let i = 0; i < 3; i++) box(B, x + 0.52, eY + 0.1 + i * 0.19, z + 0.326, 0.38, 0.17, 0.012, 0x565e6c);
     for (let i = 0; i < 3; i++) box(B, x + 0.52, eY + 0.22 + i * 0.19, z + 0.337, 0.12, 0.015, 0.012, 0xb9bec4);
     box(B, x, top, z - 0.44, 1.6, 0.42, 0.03, hashPick(B, [0x5b6571, 0x6b6f63, 0x4f5b66], d.c | 0, 1, 0xd9));
@@ -616,7 +619,7 @@
       box(B, x + 0.6, top + 0.34, z - 0.22, 0.03, 0.03, 0.18, C.dark);
       box(B, x + 0.6, top + 0.3, z - 0.14, 0.14, 0.06, 0.1, C.dark);
       box(B, x + 0.6, top + 0.295, z - 0.14, 0.1, 0.006, 0.07, C.glowWarm, { glow: true });
-      B.lamp(x + 0.6, top + 0.28, z - 0.14, { r: 1.6, i: 0.3 });
+      B.lamp(x + 0.6, z - 0.14, top + 0.28, { r: 1.6, i: 0.3 });
     } else if (h1 > 0.85) {                                                        // a small succulent
       box(B, x + 0.62, top, z - 0.3, 0.1, 0.09, 0.1, 0xc9b8a0);
       box(B, x + 0.62, top + 0.09, z - 0.3, 0.12, 0.08, 0.12, C.leaf2);
@@ -644,6 +647,106 @@
     blinds(B, S, 0xcfd2d0);
   }
 
+  // Furnish the wide bays beside a reception desk, boardroom or staff
+  // kitchen. Each module includes the aisle all the way around it. Sample
+  // only the two flanks, leaving the centre and the approach to the lift
+  // alone. Furniture goes through the same seat and collider kit as a home.
+  function sideBays(B, occ, r, din, use) {
+    const nx = din.nx, nz = din.nz, along = Math.abs(nx) > 0.5;
+    const span = along ? r.z1 - r.z0 : r.x1 - r.x0;
+    const depth = along ? r.x1 - r.x0 : r.z1 - r.z0;
+    if (span < 12 || depth < 9) return;
+    const cx = (r.x0 + r.x1) / 2, cz = (r.z0 + r.z1) / 2;
+    const F = Frame(cx - nx * depth / 2, cz - nz * depth / 2, -nz, nx, nx, nz);
+    const y = B.fy, lunch = use === "breakroom", meeting = use === "meeting";
+    const limit = lunch ? Math.min(6, Math.floor(span * depth / 72)) : (meeting ? (span * depth >= 500 ? 5 : 3) : 2);
+    let n = 0;
+    const accent = hashPick(B, [0x325559, 0x465873, 0x894e3b, 0x4b6257], 1, 3, 0xa72);
+    for (const frac of (lunch ? [0.32, 0.65, 0.49, 0.8] : [0.58, 0.3, 0.75])) {
+      for (const side of [-1, 1]) {
+        if (n >= limit) return;
+        const u = side * (span / 2 - 3.65), v = depth * frac;
+        if (Math.abs(u) < 3.6 || v < 2.7 || v > depth - 2.7) continue;
+        const table = lunch || (meeting && n !== 0);
+        const R = F.rect(u - 2.5, v - 2.45, u + 2.5, v + 2.45);
+        if (!rectFree(B, occ, R, 0.14)) continue;
+        occ.add(R); n++;
+        if (table) {
+          // Real lunch tables or smaller working groups adjoining the boardroom.
+          const tone = { wood: lunch ? 0xbe976e : 0x755039, cloth: accent };
+          B.furn("table", F.x(u,v), F.z(u,v), F.yaw(0,1), { len: 1.8, deep: 0.9, seats: 4, tone });
+          if (lunch) {
+            F.box(B,u,v,y+.74,.22,.14,.11,0xa6a9a8);
+            F.box(B,u,v,y+.88,.16,.045,.025,0xf6f2e9);
+            F.box(B,u+.22,v,y+.74,.06,.16,.06,0xb23124,{ shape:"cyl" });
+            F.box(B,u+.22,v,y+.9,.032,.04,.032,0xd9d5ce,{ shape:"cyl" });
+            if ((n & 1) === 1) {
+              F.box(B,u-.45,v+.15,y+.74,.36,.022,.27,0x49332b);
+              F.box(B,u-.48,v+.15,y+.762,.18,.02,.18,0xf3f1ee,{ shape:"cyl" });
+              F.box(B,u-.48,v+.15,y+.782,.13,.056,.115,0xb27840);
+            }
+          } else {
+            CBZ.fitoutProps.drawLaptop(B, F.x(u,v), F.z(u,v), y+.74);
+            F.box(B,u-.52,v+.16,y+.74,.26,.018,.19,C.paper);
+            // One portable presentation board for the breakout tables.
+            // Keep it at the side, clear of the four pull-out chairs.
+            if (n === 2) {
+              const x = u + side * 1.68;
+              for (const a of [-1, 1]) {
+                F.box(B,x,v+a*.63,y,.5,.055,.08,C.charcoal);
+                F.box(B,x,v+a*.63,y+.055,.04,1.74,.04,C.steel);
+              }
+              F.box(B,x,v,y+.76,.055,1.05,1.4,C.charcoal);
+              F.box(B,x-side*.03,v,y+.8,.006,.97,1.32,C.white);
+              F.box(B,x-side*.075,v,y+.78,.1,.02,1.24,C.steel);
+              F.box(B,x-side*.08,v+.28,y+.8,.02,.02,.15,C.blue);
+              F.box(B,x-side*.08,v+.05,y+.8,.02,.02,.15,C.red);
+              const R = F.rect(x-.1,v-.7,x+.1,v+.7);
+              B.solid(R.x0,R.x1,R.z0,R.z1,y,y+1.81);
+            }
+          }
+        } else {
+          // Two seats face a settee across a low table. The timber screen
+          // stands behind the settee, with a sight line through its slats.
+          const tone = { cloth: accent, wood: C.walnut };
+          F.box(B,u,v,y,3.55,.012,3.1,0xcac0ab,{ mat:"carpet", faces:4 });
+          F.box(B,u,v,y+.012,3.4,.005,2.95,0x938776,{ mat:"carpet", faces:4 });
+          B.furn("sofa", F.x(u,v+1), F.z(u,v+1), F.yaw(0,-1), { len:2.25, tone });
+          B.furn("coffee", F.x(u,v), F.z(u,v), F.yaw(0,1), { len:1.16, deep:.55, tone });
+          for (const a of [-1,1]) B.furn("armchair",F.x(u+a*.65,v-1),F.z(u+a*.65,v-1),F.yaw(0,1),{tone});
+          F.box(B,u+.17,v,y+.4,.25,.018,.19,C.paper);
+          F.box(B,u+.15,v+.02,y+.418,.26,.006,.17,accent);
+          F.box(B,u,v+1.55,y,2.6,.17,.18,C.walnut);
+          const screen = F.rect(u-1.3,v+1.46,u+1.3,v+1.64);
+          B.solid(screen.x0,screen.x1,screen.z0,screen.z1,y,y+1.69);
+          F.box(B,u,v+1.55,y+1.64,2.6,.05,.12,C.walnut);
+          for (let i=-7; i<=7; i++) F.box(B,u+i*.18,v+1.55,y+.17,.055,1.47,.1,0x805d42);
+          plant(B,F.x(u+side*1.55,v+1.08),F.z(u+side*1.55,v+1.08),.83);
+        }
+      }
+    }
+  }
+
+  function meetingTable(B, t, din) {
+    const F = Frame(t.x, t.z, -din.nz, din.nx, din.nx, din.nz);
+    const y = eagerY(B) + .74, count = t.seats || 3;
+    // One conference speaker with a raised control ring and a live indicator.
+    F.box(B,0,0,y,.26,.045,.26,0x232a30,{shape:"cyl",seg:12});
+    F.box(B,0,0,y+.045,.19,.006,.19,0x505861,{shape:"cyl",seg:12});
+    F.box(B,0,0,y+.051,.04,.004,.04,0x9cffe4,{glow:true});
+    for (let i=0; i<count; i++) for (const side of [-1,1]) {
+      const u = t.TL * ((i+.5)/count-.5);
+      const v = side * .39;
+      F.box(B,u,v,y,.36,.012,.27,0x373231);
+      F.box(B,u-.03,v,y+.012,.24,.008,.21,C.paper);
+      F.box(B,u+.13,v,y+.012,.012,.012,.18,C.dark);
+      if (B.h(u,v,0x70)>0.32) {
+        F.box(B,u+.25,v,y,.072,.11,.072,0x96b6c9,{shape:"cyl",seg:8});
+        F.box(B,u+.25,v,y+.11,.057,.005,.057,0xbfdbe0,{shape:"cyl",seg:8});
+      }
+    }
+  }
+
   function planMeeting(B) {
     if (!B.rect) return;
     const r = B.rect, S = shellFull(B), occ = baseOcc(B, S);
@@ -666,6 +769,7 @@
     const BT = B.info && B.info.table;
     const BR = B.info && B.info.board;
     if (BT) {
+      meetingTable(B, BT, din);
       table = { x: BT.x, z: BT.z, TL: BT.TL };
       const ha = BT.TL / 2 + 0.75 + 0.35, hd = 1.05 + 0.4;
       occ.add(alongX ? { x0: BT.x - hd - 0.5, x1: BT.x + hd + 0.5, z0: BT.z - ha - 0.5, z1: BT.z + ha + 0.5 }
@@ -684,6 +788,7 @@
       }
     }
     const rooms = restroomPair(B, occ, S, restroomOrder(B, S)) || [];
+    if (BT) sideBays(B, occ, r, din, "meeting");
     const pend = [];
     if (table) {
       const drop = pendantDrop(B, 2.05);
@@ -868,11 +973,17 @@
           P.span(B, 0, u1 - u0, 0, 0.04, B.fy + 1.05, 1.3, 0x9aa0a6);
           P.span(B, 0.04, u1 - u0 - 0.04, 0.04, 0.05, B.fy + 1.09, 1.22, 0x14171c);
           P.span(B, 0.1, u1 - u0 - 0.1, 0.05, 0.055, B.fy + 2.2, 0.03, C.glowWhite, { glow: true });
+          for (let row=0; row<Math.min(7, B.b.storeys || 1); row++) {
+            const y = B.fy + 2.05 - row*.14;
+            P.span(B,.12,.18,.05,.055,y,.055,C.brass);
+            P.span(B,.26,.55+B.h(row,2,0x62)*.43,.05,.055,y+.012,.025,0xe6e1d6);
+          }
           break;
         }
       }
     }
     const rooms = isRes ? [] : (restroomPair(B, occ, S, restroomOrder(B, S)) || []);
+    if (!isRes && din) sideBays(B, occ, r, din, "lobby");
     if (!isRes) wallTV(B, occ, S, 1.2, 1.95, 11);            // the waiting area's TV
     officeShell(B, S, "terrazzo", isRes ? 0xf6f1e8 : 0xffffff, isRes ? {
       rooms: rooms, ceilMat: "plaster", ceilTint: 0xf5efe6, fixture: "can", module: 2.6, lightR: 4.8, lightI: 0.62, lightColor: 0xffe4b5,
@@ -972,12 +1083,74 @@
       }
     }
     const rooms = restroomPair(B, occ, S, restroomOrder(B, S)) || [];
+    sideBays(B, occ, r, din, "breakroom");
     wallTV(B, occ, S, 1.0, 1.75, 7);                        // the news over lunch
     officeShell(B, S, "vinyl", 0xf0ece4, { rooms: rooms, module: 3.0 });
     officeExtras(B, S, occ, { copier: false, cooler: false, plants: true, maxPlants: 2 });
     blinds(B, S, 0xd6d0c4);
   }
 
+  function stockRacks(B) {
+    const r = B.rect, spanX = r.x1 - r.x0 - 2;
+    const RACK_PITCH = 2.6, RACK_SEG = 2.2, RACK_GAP = .5, RACK_CAP = 80;
+    // STOCK THE RACKS (interior_programs.js draws them open: four uprights,
+    // five decks at 0.10 + 0.52 k). Archive cartons on the lower four decks,
+    // gaps where somebody pulled one, the same grid the eager pass walked.
+    if (spanX >= 0.5) {
+      const eY = eagerY(B);
+      const segs = Math.max(1, Math.floor(((r.z1 - 1.0) - (r.z0 + 1.2)) / (RACK_SEG + RACK_GAP)) + 1);
+      const runs = gridCap(Math.max(1, 1 + Math.floor(spanX / RACK_PITCH)), segs, RACK_CAP)[0];
+      const zEnd = r.z0 + 1.2 + Math.min(segs, Math.ceil(RACK_CAP / runs)) * (RACK_SEG + RACK_GAP);
+      const rx0 = (r.x0 + r.x1) / 2 - ((runs - 1) * RACK_PITCH) / 2;
+      const CART = [C.carton, C.carton2, 0xe6dcc4, 0xd8ccb0];
+      for (let i = 0; i < runs; i++) {
+        const x = rx0 + i * RACK_PITCH;
+        for (let z = r.z0 + 1.2; z + RACK_SEG <= Math.min(r.z1 - 1.0, zEnd); z += RACK_SEG + RACK_GAP) {
+          const zc = z + RACK_SEG / 2;
+          if (!B.clear(x, zc, 0.8)) continue;
+          // A streamed Frontier warehouse skips the eager room program.
+          // Build its supports here before any cartons can land on them.
+          const collider = B.solid(x-.305, x+.305, z, z+RACK_SEG, eY, eY+2.2);
+          if (!collider) continue;
+          if (!B.info.racksBuilt) {
+            for (const a of [-1,1]) for (const e of [-1,1])
+              box(B, x+a*.28, eY, zc+e*(RACK_SEG/2-.03), .05, 2.2, .05, C.charcoal);
+            for (let lv=0; lv<5; lv++) box(B, x, eY+.085+lv*.52, zc, .6, .03, RACK_SEG, C.grey);
+          }
+          for (let lv = 0; lv < 4; lv++) {
+            const yb = eY + 0.1 + lv * 0.52 + 0.015;
+            let u = -RACK_SEG / 2 + 0.08, q = 0;
+            while (u < RACK_SEG / 2 - 0.4 && q < 7) {
+              const hv = B.h(x + u * 3.1, zc + lv * 1.7, 0x5a1 + q);
+              const w = 0.3 + hv * 0.08;
+              if (hv > 0.18) {
+                const hh = 0.26 + (hv * 7.3 % 1) * 0.1;
+                box(B, x, yb, z + RACK_SEG / 2 + u + w / 2, 0.42, hh, w, CART[(hv * 13.7 | 0) % CART.length]);
+                box(B, x, yb + hh, z + RACK_SEG / 2 + u + w / 2, 0.43, 0.012, w + 0.006, 0xcfc2a6);   // the lid
+              }
+              u += w + 0.03; q++;
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // A bank storey contains several programs. Its final declaration owns
+  // the lighting and floor, but the desks and shelves still need the
+  // details and collision belonging to their individual rectangles.
+  function bankRooms(B) {
+    const lamps = {n: 4};
+    for (const room of B.floor.extra || []) {
+      if (!room.rect) continue;
+      const view = Object.assign({}, B, { rect: room.rect, info: room.info || {} });
+      if (room.prog === "deskfarm") {
+        for (const desk of deskGrid(view)) deskClutter(view, desk, eagerY(view)+.76, lamps);
+      } else if (room.prog === "storage") stockRacks(view);
+      else if (room.prog === "meeting" && view.info.table && view.info.opts && view.info.opts.door)
+        meetingTable(view, view.info.table, view.info.opts.door);
+    }
+  }
   function planStorage(B) {
     if (!B.rect) return;
     const r = B.rect, S = shellFull(B), occ = baseOcc(B, S);
@@ -998,38 +1171,7 @@
     const rooms = restroomPair(B, occ, S, restroomOrder(B, S)) || [];
     floorPlane(B, { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1 }, B.h(5, 5, 0x5a) < 0.5 ? "concrete" : "vinyl", 0xd4d2cc);
     floorPlane(B, { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1 }, "plaster", 0xd9d9d5, 0, true);   // painted slab soffit
-    // STOCK THE RACKS (interior_programs.js draws them open: four uprights,
-    // five decks at 0.10 + 0.52 k). Archive cartons on the lower four decks,
-    // gaps where somebody pulled one, the same grid the eager pass walked.
-    if (spanX >= 0.5) {
-      const eY = eagerY(B);
-      const segs = Math.max(1, Math.floor(((r.z1 - 1.0) - (r.z0 + 1.2)) / (RACK_SEG + RACK_GAP)) + 1);
-      const runs = gridCap(Math.max(1, 1 + Math.floor(spanX / RACK_PITCH)), segs, RACK_CAP)[0];
-      const zEnd = r.z0 + 1.2 + Math.min(segs, Math.ceil(RACK_CAP / runs)) * (RACK_SEG + RACK_GAP);
-      const rx0 = (r.x0 + r.x1) / 2 - ((runs - 1) * RACK_PITCH) / 2;
-      const CART = [C.carton, C.carton2, 0xe6dcc4, 0xd8ccb0];
-      for (let i = 0; i < runs; i++) {
-        const x = rx0 + i * RACK_PITCH;
-        for (let z = r.z0 + 1.2; z + RACK_SEG <= Math.min(r.z1 - 1.0, zEnd); z += RACK_SEG + RACK_GAP) {
-          const zc = z + RACK_SEG / 2;
-          if (!B.clear(x, zc, 0.8)) continue;
-          for (let lv = 0; lv < 4; lv++) {
-            const yb = eY + 0.1 + lv * 0.52 + 0.015;
-            let u = -RACK_SEG / 2 + 0.08, q = 0;
-            while (u < RACK_SEG / 2 - 0.4 && q < 7) {
-              const hv = B.h(x + u * 3.1, zc + lv * 1.7, 0x5a1 + q);
-              const w = 0.3 + hv * 0.08;
-              if (hv > 0.18) {
-                const hh = 0.26 + (hv * 7.3 % 1) * 0.1;
-                box(B, x, yb, z + RACK_SEG / 2 + u + w / 2, 0.42, hh, w, CART[(hv * 13.7 | 0) % CART.length]);
-                box(B, x, yb + hh, z + RACK_SEG / 2 + u + w / 2, 0.43, 0.012, w + 0.006, 0xcfc2a6);   // the lid
-              }
-              u += w + 0.03; q++;
-            }
-          }
-        }
-      }
-    }
+    stockRacks(B);
     // battens down the aisles (a store room is lit where you walk)
     let n = 0;
     for (let i = 0; i < aisles.length; i++) {
@@ -1073,9 +1215,48 @@
     const dark = kind !== "bare" && k > 0 && CBZ.hash01 && CBZ.hash01(ox + k * 13.7, oz - k * 7.1, 0x0E12) < 0.18;
     return { kind: kind, dark: !!dark };
   }
+  // A vacant office still has a finished common entrance. The brushed
+  // grille and inlaid stone border sit flat on the floor. Nothing consumes
+  // the area behind them or creates a fictional reception job.
+  function shellEntry(B, S) {
+    officeShell(B, S, "terrazzo", 0xe6e3dd, { ceilMat: "plaster", module: 3.6, fixture: "can" });
+    const d = B.info.door;
+    if (!d || !(Math.abs(d.nx) + Math.abs(d.nz))) return;
+    const F = Frame(d.x, d.z, -d.nz, d.nx, d.nx, d.nz);
+    const y = B.fy, start = S.wt + .07;
+    const footprint = F.rect(-1.55, start, 1.55, start + 2.6);
+    if (footprint.x0 < S.x0 || footprint.x1 > S.x1 || footprint.z0 < S.z0 || footprint.z1 > S.z1) return;
+    const face = { faces: 4 };
+    if (!F.box(B, 0, start+1.3, y, 3.1, .002, 2.6, 0x53595d, face)) return;
+    F.box(B, 0, start+1.3, y+.002, 2.95, .002, 2.45, C.stone, face);
+    F.box(B, 0, start+1, y+.004, 2.35, .002, 1.7, C.steel, face);
+    F.box(B, 0, start+1, y+.006, 2.29, .002, 1.64, C.rubber, face);
+    for (let i = -7; i <= 7; i++) F.box(B, 0, start+1+i*.105, y+.008, 2.29, .002, .016, C.grey, face);
+  }
+  // Supply points are fitted to solid wall, never over the glass or
+  // across the door. Reuse the occupancy map for the bathroom and core.
+  function shellServices(B, S, occ) {
+    const y = B.fy;
+    const P = wallSpot(B, occ, S, .64, .18, { hang: [.92, B.ceil-y], front: .5, salt: 52 });
+    if (P) {
+      P.box(B, .32, .05, y+.92, .62, .86, .1, C.grey);
+      P.box(B, .32, .105, y+.95, .56, .8, .012, C.steel);
+      P.box(B, .53, .12, y+1.27, .035, .14, .018, C.charcoal);
+      P.box(B, .32, .114, y+1.57, .12, .065, .006, C.yellow);
+      for (const x of [.18, .25, .32]) P.box(B, x, .04, y+1.78, .028, B.ceil-y-1.8, .028, C.grey);
+    }
+    for (const side of ["x0", "x1", "z0", "z1"]) {
+      const Q = wallSpot(B, occ, S, .25, .18, { sides: [side], hang: [.24, .38], front: .1, salt: 53 });
+      if (!Q) continue;
+      Q.box(B, .125, .012, y+.25, .21, .12, .024, C.white);
+      for (const x of [.074, .176]) for (const a of [-1,1])
+        Q.box(B, x+a*.013, .025, y+.304, .008, .026, .003, C.charcoal);
+    }
+  }
   function planEmpty(B) {
     if (!B.rect) return;
     const r = B.rect, S = shellFull(B), occ = baseOcc(B, S);
+    if (B.info && B.info.shellEntry) { shellEntry(B, S); return; }
     const E = emptyRead(B);
     // the eager variant's props sit round this point: keep clear of it
     if (E.kind !== "bare") {
@@ -1110,13 +1291,15 @@
     const a0 = lx ? S.x0 + 0.6 : S.z0 + 0.6, a1 = lx ? S.x1 - 0.6 : S.z1 - 0.6;
     if (a1 - a0 > 2) {
       const dy = B.ceil - 0.42;
-      if (lx) box(B, (a0 + a1) / 2, dy, dc, a1 - a0, 0.34, 0.5, 0xaeb3b6);
-      else box(B, dc, dy, (a0 + a1) / 2, 0.5, 0.34, a1 - a0, 0xaeb3b6);
-      for (let a = a0 + 0.8; a < a1; a += 3.0) {
+      const duct = lx ? box(B, (a0 + a1) / 2, dy, dc, a1 - a0, 0.34, 0.5, 0xaeb3b6)
+                      : box(B, dc, dy, (a0 + a1) / 2, 0.5, 0.34, a1 - a0, 0xaeb3b6);
+      // The core may have rejected the run. Never leave its hangers suspended alone.
+      for (let a = a0 + 0.8; duct && a < a1; a += 3.0) {
         if (lx) box(B, a, dy + 0.34, dc, 0.03, B.ceil - dy - 0.34, 0.54, 0x6a6f72);
         else box(B, dc, dy + 0.34, a, 0.54, B.ceil - dy - 0.34, 0.03, 0x6a6f72);
       }
     }
+    if (B.b.office) shellServices(B, S, occ);
     // the contractor's kit on an untouched floor: tile stack, stepladder,
     // paint, a drop cloth — the floor is being readied for a tenant
     if (E.kind === "bare") {
@@ -1180,7 +1363,8 @@
   };
 
   // The colour of the threshold binding carries into the upholstery.
-  function entranceRunner(B, F, accent) {
+  function entranceRunner(B, F, accent, centre) {
+    F = centre ? F.at(centre,0) : F;
     const y = B.fy, trim = 0x393635;
     F.box(B, 0, 1.32, y, 1.94, 0.012, 1.27, trim);
     F.box(B, 0, 1.32, y + 0.012, 1.82, 0.008, 1.15, 0x4a4847, { mat: "carpet" });
@@ -1205,6 +1389,116 @@
           B.furn("armchair", F.x(u,v), F.z(u,v), F.yaw(0,1), { len: 0.91, tone: { cloth: fabric } });
         }
         return;
+      }
+    }
+  }
+
+  // These groups live with the streamed shop floor, including their seat
+  // anchors and solids. Reserve the approach as well as the furniture.
+  function shopGroups(B,F,occ,kind,Ti,Bi) {
+    const y=B.fy, bar=kind==="bar", optics=kind==="eyewear";
+    const take=(u,v,w,d)=>{
+      if(Math.abs(u)+w/2>Ti-.5 || v-d/2<2.6 || v+d/2>Bi-3.6)return false;
+      const r=F.rect(u-w/2,v-d/2,u+w/2,v+d/2);
+      if(!rectFree(B,occ,r,.12))return false;
+      occ.add(r);return true;
+    };
+    const put=(name,u,v,facing,o)=>B.furn(name,F.x(u,v),F.z(u,v),F.yaw(0,facing),o);
+    const tone={cloth:bar?0x772639:optics?0x325865:0x335249,wood:bar?0x43282a:C.walnut};
+    let posted=0;
+    const guest=piece=>{
+      const st=piece?.seats?.[0];
+      if(!st?.rec || !B.person || posted>=(bar?2:1))return;
+      const when=()=>{const h=CBZ.cityHour?.()??12;return bar ? h>=20||h<3 : h>=10&&h<18;};
+      if(B.person({x:st.x-B.ox,z:st.z-B.oz,face:st.face,seat:st.rec,job:"patron",when,opts:{aggr:.08}}))posted++;
+    };
+    if(optics){
+      // A dispensing desk with a stand mirror and a tray of sample frames.
+      // Fit between the through aisle and the stock the shop already sells.
+      for(const side of [-1,1]){
+        const u=side*3.22, v=Bi*.44;
+        if(Ti<5.96||!take(u,v,2.48,3.5))continue;
+        const h=y+.74;
+        put("table",u,v,1,{len:1.74,deep:.72,seats:0,tone:{wood:C.oak}});
+        for(const a of [-1,1]){
+          const chair=put("chair",u,v+a*.9,-a,{tone,frameCol:C.walnut});
+          if(a<0)guest(chair);
+        }
+        F.box(B,u-.57,v,h,.32,.032,.23,C.brass);
+        F.box(B,u-.57,v,h+.032,.046,.19,.045,C.brass);
+        F.box(B,u-.57,v,h+.22,.39,.47,.035,C.charcoal);
+        for(const a of [-1,1])F.box(B,u-.57,v+a*.019,h+.24,.35,.43,.006,C.mirror);
+        F.box(B,u+.23,v,h,.92,.027,.46,C.dark);
+        for(let i=-1;i<=1;i++){
+          const x=u+.23+i*.285;
+          F.box(B,x,v-.075,h+.067,.208,.012,.013,i===1?C.chrome:C.brass);
+          for(const a of [-1,1]){
+            F.box(B,x+a*.055,v-.075,h+.028,.085,.052,.014,[0x282238,0x683c2e,0x194353][i+1]);
+            F.box(B,x+a*.098,v+.011,h+.054,.011,.012,.17,C.steel);
+          }
+        }
+      }
+      return;
+    }
+    // Keep the club's centre clear for dancers and the outside 3 m on
+    // both sides for the DJ, speakers and existing VIP booths. At the
+    // barber the same strips belong to the chairs, basin and product bays.
+    // Smaller shopfronts still fit one row at a time. Wash islands have
+    // no outboard planter, leaving the barber room to stand at the mirrors.
+    const u0=Math.min(Ti-(bar?5:4.8),Math.max(bar?6.2:4.2,Ti*.54));
+    if(u0<(bar?6:3.52))return;
+    const rows=bar?[.23,.5,.755]:[.28,.61];
+    for(const side of [-1,1])for(const ratio of rows){
+      const u=side*u0,v=Math.max(5.25,Bi*ratio);
+      if(!take(u,v,bar?4.7:4.14,4.9))continue;
+      const rug=bar?0x4d2532:0x384540;
+      F.box(B,u,v,y,4.1,.012,4.22,bar?0xc79c67:0xc7b697,{mat:"carpet",faces:4});
+      F.box(B,u,v,y+.012,3.94,.005,4.05,rug,{mat:"carpet",faces:4});
+      const a=ratio<.4?-1:1;
+      if(!bar && side<0){
+        // Backwash island. The basin meets the back of the armchair.
+        // Each pair has a double-sided mirror and dry towels.
+        put("credenza",u,v,1,{len:3.2,h:.75,deep:.86,tone});
+        for(const i of [-1,1]){
+          const x=u+i*.87;
+          put("armchair",x,v-1,-1,{tone:{cloth:0x67232c}});
+          F.box(B,x,v-.28,y+.75,.7,.19,.62,C.white);
+          F.box(B,x,v-.28,y+.94,.57,.01,.48,C.mirror);
+          F.box(B,x,v-.57,y+.94,.32,.06,.09,C.dark);
+          F.box(B,x,v+.04,y+.94,.04,.22,.04,C.chrome);
+          F.box(B,x,v-.04,y+1.16,.04,.04,.19,C.chrome);
+          for(let j=0;j<4;j++)F.box(B,x,v+.67,y+1.04+j*.07,.65,.069,.3,j%2?C.white:C.laminate);
+        }
+        put("credenza",u,v+.66,1,{len:3.16,h:1.04,deep:.45,tone});
+        F.box(B,u,v+.25,y+.75,2.9,1.46,.14,C.walnut);
+        for(const f of [-1,1])F.box(B,u,v+.25+f*.075,y+1.08,2.74,1.02,.012,C.mirror);
+        F.box(B,u,v+.25,y+2.21,3.1,.062,.36,C.glowWarm,{glow:true});
+        const r=F.rect(u-1.45,v+.18,u+1.45,v+.32);
+        B.solid(r.x0,r.x1,r.z0,r.z1,y+.75,y+2.27);
+        continue;
+      }
+      const couch=put("sofa",u,v+a*1.42,-a,{len:2.45,tone});
+      if(!bar || ratio===.5)guest(couch);
+      if(bar&&ratio!==.5)put("sofa",u,v-a*1.42,a,{len:2.45,tone});
+      else for(const s of [-1,1])put("armchair",u+s*.74,v-a*1.42,a,{tone});
+      put("coffee",u,v,1,{len:1.6,deep:.54,tone});
+      plant(B,F.x(u+side*1.72,v),F.z(u+side*1.72,v),.92);
+      if(bar){
+        F.box(B,u+.63,v,y+.4,.114,.238,.114,0x264439);
+        F.box(B,u+.63,v,y+.638,.056,.118,.056,0x244038);
+        F.box(B,u+.63,v,y+.48,.116,.084,.116,C.paper);
+        F.box(B,u-.62,v,y+.4,.098,.16,.098,0xd9aa6b);
+        B.light(F.x(u,v),F.z(u,v),{kind:"pendant",drop:pendantDrop(B,2.3),r:3.3,i:.34,color:0xffb16a,shade:0x4a2027});
+      }else{
+        // Hair magazines and a towel cabinet behind the waiting seats.
+        for(let i=0;i<3;i++)F.box(B,u+.57+i*.02,v,y+.4+i*.022,.28,.022,.21,[C.red,C.paper,C.blue][i]);
+        put("credenza",u,v+a*2.12,a,{len:2.38,h:.94,deep:.4,tone});
+        for(let i=0;i<4;i++)F.box(B,u-.68,v+a*2.12,y+.94+i*.078,.54,.075,.32,i%2?C.white:C.laminate);
+        for(let i=0;i<5;i++){
+          const x=u+.22+i*.15,h=i%2?.18:.25;
+          F.box(B,x,v+a*2.12,y+.94,.11,h,.11,i%2?C.chrome:0x335249);
+          F.box(B,x,v+a*2.12,y+.94+h,.063,.05,.063,C.dark);
+        }
       }
     }
   }
@@ -1365,7 +1659,7 @@
 
     // entrance mat (the eager one sits in the aisle its own gate refuses)
     const accent = (CLAD[kind] || [0, 0xb49863])[1];
-    entranceRunner(B, F, accent);
+    entranceRunner(B, F, accent, latOf(door.x,door.z));
 
     // ---- the counter, dressed (flagship trades keep theirs) ----
     if (K && !FLAG_COUNTER[kind]) {
@@ -1511,6 +1805,7 @@
       if (kind === "gym") TR.gymFloor(B, F, ctx);
       if (townBar) TR.barRoom(B, F, ctx);
     }
+    if(!planned && (kind==="barber" || kind==="eyewear" || (kind==="bar"&&!townBar))) shopGroups(B,F,occ,kind,Ti,Bi);
     // (the bar is the Velvet Club: its back bar and dance floor are club.js's)
     if (kind === "hardware") shopPegboard(B, F, S, Ti, wt, inSg);
     if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn);
@@ -1745,7 +2040,10 @@
     const s = -1;
     for (const dIn of ST) {
       if (!ept(dIn, s * (halfTan - 1.3), 0.6) || !ept(dIn, s * (halfTan - 2.3), 0.5)) continue;
-      if (inSg(dIn - 0.6, dIn + 0.6)) continue;
+      // Retail shelves are across the room on the waiting side.
+      // Only a fixture on this side can cover a station mirror.
+      if (inSg(dIn - 0.6, dIn + 0.6) && (CBZ.storeGoodsRects?.(B.b)||[]).some(r=>
+        r.wall && overlap(r,F.rect(-Ti,dIn-.6,-Ti+.5,dIn+.6)))) continue;
       const P = Frame(F.x(s * Ti, dIn - 0.55), F.z(s * Ti, dIn - 0.55), F.nx, F.nz, -s * F.ax, -s * F.az);
       if (winHit(B, P, 0, 1.1, B.fy + 0.95, B.fy + 2.2)) continue;
       const y = B.fy;
@@ -1847,7 +2145,7 @@
           box(B, sx, y + 0.6, sz, 0.42, 0.08, 0.42, 0x6a1622);
         }
       }
-      B.lamp(x, y + 1.9, z, { r: 2.4, i: 0.3 });
+      B.lamp(x, z, y + 1.9, { r: 2.4, i: 0.3 });
     });
     CBZ.fitoutDraw("pooltable", function (B, x, z, yaw) {
       const P = pieceFrame(x, z, yaw || 0), y = B.fy;
@@ -1904,5 +2202,5 @@
 
   // tools / audits
   CBZ.fitoutWork = { planners: ["deskfarm", "meeting", "lobby", "breakroom", "storage", "empty", "shop"],
-                     verbs: ["bar", "pooltable"], _deskGrid: deskGrid, _emptyRead: emptyRead };
+                     verbs: ["bar", "pooltable"], bankRooms: bankRooms, _deskGrid: deskGrid, _emptyRead: emptyRead };
 })();

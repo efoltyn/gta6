@@ -631,6 +631,27 @@
       }
     };
 
+    // A larger room needs a second use. Reserve each group as one piece
+    // and run the same door and walking checks used by the wall furniture.
+    // This runs only with the floor's own streamed fit-out.
+    const estate = plan.tier === "rich" && plan.kind !== "own" && !plan.flat && CBZ.homeProps && CBZ.cityPenthouse?.props;
+    const island = function (r, d, t, sd, st) {
+      const R = { d0: d - sd/2, d1: d + sd/2, t0: t - st/2, t1: t + st/2 };
+      if (R.d0 < r.d0+.92 || R.d1 > r.d1-.92 || R.t0 < r.t0+.92 || R.t1 > r.t1-.92 || !free(r,R) || splits(r,R)) return false;
+      r._keep.push(R);
+      return true;
+    };
+    const sittingPair = function (r, d, t, col) {
+      if (!island(r,d,t,1.32,3.45)) return;
+      rug(d,t,2.18,3.84,shade(col,.66));
+      rug(d,t,1.98,3.64,col);
+      const m = F.P(d,t);
+      B.furn("coffee",m.x,m.z,F.yaw(0,1),{ len:.86, deep:.5, tone });
+      for (const e of [-1,1]) {
+        const p = F.P(d,t+e*1.24);
+        B.furn("armchair",p.x,p.z,F.yaw(0,-e),{ tone:{ cloth:look.linen, wood:look.wood } });
+      }
+    };
     const R_living = function (r) {
       const outer = outerOf(r), inner = OPP[outer];
       const sofaLen = Math.min(T.sofa, r.d1 - r.d0 - (r.d1 - r.d0 < 3.4 ? 0.75 : 1.2));
@@ -639,13 +660,25 @@
       const tvD = r.doors.length ? clamp(r.doors[0].a + r.doors[0].w / 2 + 0.25 + T.tv * 0.5 + 0.2, r.d0 + 1.2, r.d1 - T.tv * 0.5 - 0.3) : (r.d0 + r.d1) / 2;
       const tv = put(r, inner, tvD, Math.max(1.2, T.tv), 0.42, 0.5);
       const sd = tv ? tv.a : (r.d0 + r.d1) / 2;
-      const sofa = sofaLen >= 1.5 ? put(r, outer, sd, sofaLen, 0.9, 0.9) : null;
+      // In a ten-metre salon, bring the sofa up to the screen and leave
+      // the garden windows and the walk behind its back open.
+      const width = r.t1 - r.t0;
+      let sofa = null, offset = 0;
+      if (tv && width >= 6.5 && sofaLen >= 1.5) {
+        const t = inFrom(r,inner,3.8);
+        if (island(r,sd,t,sofaLen,.9)) {
+          const q = F.P(sd,t);
+          sofa = { x:q.x, z:q.z, yaw:yawOf(outer), a:sd };
+          offset = width - 3.8 - .47;
+        }
+      }
+      if (!sofa && sofaLen >= 1.5) sofa = put(r, outer, sd, sofaLen, 0.9, 0.9);
       if (tv) FP.drawTV(B, tv.x, tv.z, tv.yaw, Math.max(1.2, T.tv));
       let seat = null, sofaSeats = [];
       if (sofa) {
         const S = kit("sofa", sofa, { len: sofaLen, tone: tone });
         if (S && S.seats && S.seats[0] && S.seats[0].rec) { seat = S.seats[0]; sofaSeats = S.seats.filter(function (q) { return q && q.rec; }); }
-        const ct = at(r, outer, sofa.a, 0.02 + 0.9 + 0.55), cp = F.P(ct.d, ct.t);
+        const ct = at(r, outer, sofa.a, offset + 0.02 + 0.9 + 0.55), cp = F.P(ct.d, ct.t);
         B.furn("coffee", cp.x, cp.z, sofa.yaw, { len: Math.min(1.2, sofaLen - 0.6), deep: 0.55, tone: tone });
         r._keep.push({ d0: ct.d - 0.7, d1: ct.d + 0.7, t0: ct.t - 0.4, t1: ct.t + 0.4 });
         rug(ct.d, ct.t, sofaLen + 0.5, 2.2, look.rug);
@@ -654,7 +687,7 @@
         if (plan.tier === "poor") { hb(ct.d + 0.2, ty + 0.025, ct.t, 0.36, 0.05, 0.36, 0xc8a070); for (let q = 0; q < 3; q++) hb(ct.d - 0.25 + q * 0.09, ty + 0.06, ct.t + (q - 1) * 0.08, 0.066, 0.12, 0.066, [0xc03030, 0x3060b0, 0xd0d0d0][q]); }
         else { hb(ct.d, ty + 0.01, ct.t + 0.05, 0.3, 0.02, 0.22, FP.ART[salt % FP.ART.length]); hb(ct.d + 0.26, ty + 0.05, ct.t - 0.06, 0.09, 0.1, 0.09, 0xf2f2f0); }
         // a floor lamp at the sofa's end
-        const le = at(r, outer, sofa.a + sofaLen / 2 + 0.32, 0.3);
+        const le = at(r, outer, sofa.a + sofaLen / 2 + 0.32, offset + 0.3);
         if (free(r, { d0: le.d - 0.2, d1: le.d + 0.2, t0: le.t - 0.2, t1: le.t + 0.2 })) {
           const lp = F.P(le.d, le.t);
           B.furn("lamp", lp.x, lp.z, 0, { h: 1.55 });
@@ -678,6 +711,7 @@
         const bc = put(r, "back", outer === "hi" ? r.t1 - 0.8 : r.t0 + 0.8, 1.0, 0.34, 0.5, { noWin: true });
         bookcase(r, bc, 1.0, plan.tier === "rich" ? 2.1 : 1.8);
       }
+      if (offset && estate && width >= 9.25) sittingPair(r, (r.d0+r.d1)/2, inFrom(r,outer,2.72), shade(look.rug,.82));
       // a plant in the front corner
       const pc = at(r, outer, r.d0 + 0.45, 0.45);
       if (free(r, { d0: pc.d - 0.3, d1: pc.d + 0.3, t0: pc.t - 0.3, t1: pc.t + 0.3 })) { const pp = F.P(pc.d, pc.t); FP.plant(B, pp.x, pp.z, fy, true, salt); }
@@ -776,7 +810,8 @@
       kitchenRun(r, inner, r.d0 + 0.08, end);
       const wd = r.t1 - r.t0;
       if (wd >= 3.1) {
-        const tt = outer === "hi" ? r.t1 - Math.min(1.45, (wd - 0.7) / 2) : r.t0 + Math.min(1.45, (wd - 0.7) / 2);
+        // Leave enough floor behind a pulled-out chair at the window.
+        const tt = inFrom(r,outer,Math.min(wd >= 5.6 ? 2.12 : 1.45, (wd - 0.7) / 2));
         const big = wd >= 4.2 && plan.tier !== "poor";
         const tb = tableSet(r, r.d0 + (r.d1 - r.d0) * 0.46, tt, big ? 1.5 : 1.0, 0.85, big ? 4 : 2, true);
         // a small child's chair at the head of the table, where there is floor for it (the run used
@@ -786,6 +821,20 @@
           if (free(r, Q) && !splits(r, Q)) { FP.highChair(B, F, q, v); r._keep.push(Q); break; }
         }
         if (tb) { atTable(tb); B.light(tb.x, tb.z, { kind: plan.tier === "poor" ? "bulb" : "pendant", drop: 0.75, r: 3.6, i: 0.55, rect: loc(r), shade: look.accent }); hb(tb.d, fy + 0.8, tb.t, 0.24, 0.1, 0.24, 0x8a9a6a); }
+      }
+      if (estate && wd >= 8 && r.d1-r.d0 >= 4.8) {
+        // A real work island across from the fitted run, with stools on
+        // its dry side. The end aisles stay open to the dining room.
+        const e = outer === "hi" ? 1 : -1, d = (r.d0+r.d1)/2;
+        const t = inFrom(r,inner,Math.min(3.35,wd*.38)), len = Math.min(3.1,r.d1-r.d0-2.25);
+        if (island(r,d,t+e*.33,len,1.9)) {
+          const q = F.P(d,t);
+          estate.kitchenIsland(B,q.x,q.z,F.yaw(0,e),len);
+          for (const s of [-1,1]) {
+            const p = F.P(d+s*len*.24,t+e*.99);
+            B.furn("stool",p.x,p.z,F.yaw(0,-e),{ tone });
+          }
+        }
       }
       // a bin by the back door, a tall cupboard where there is wall for it
       const cb = put(r, outer, r.d1 - 0.6, 0.9, 0.5, 0.6, { noWin: true });
@@ -805,6 +854,20 @@
         rug(tb.d, tb.t, tb.along ? tb.len + 1.3 : 2.5, tb.along ? 2.5 : tb.len + 1.3, look.rug);
         hb(tb.d, fy + 0.8, tb.t, 0.3, 0.12, 0.3, 0x7a8a9a);
       } else lightAt(r, dc, tc, { kind: "dome" });
+      if (estate && wd >= 7 && dp >= 6.4) {
+        // Serve drinks from the wall by the kitchen. No bottles across the
+        // windows, and no counter between the dining table and garden.
+        const w = "front", side = outerOf(r);
+        const bar = put(r,w,inFrom(r,side,2.15),2.26,2.76,.48,{ noWin:true });
+        if (bar) {
+          const m = F.P(r.d0+.02,bar.a);
+          estate.homeBar(B,m.x,m.z,bar.yaw,2.2);
+          for (const e of [-1,1]) {
+            const p = F.P(r.d0+2.47,bar.a+.52*e);
+            B.furn("stool",p.x,p.z,F.yaw(-1,0),{ tone });
+          }
+        }
+      }
       const sb = put(r, innerOf(r), dc, 1.5, 0.45, 0.6);
       if (sb) { kit("credenza", sb, { len: 1.5, h: 0.82, deep: 0.45, tone: tone }); art(r, sb.wall, sb.a, fy + 1.55, 1.1, 0.7, FP.ART[(H(salt, 4, 0xA32) * FP.ART.length) | 0]); }
     };
@@ -824,8 +887,23 @@
       bookcase(r, b1, 1.1, 2.0);
       const ac = put(r, "front", outer === "hi" ? r.t1 - 0.9 : r.t0 + 0.9, 0.95, 0.92, 0.5);
       if (ac) { kit("armchair", ac, { tone: tone }); const lp = at(r, "front", ac.a + (outer === "hi" ? -0.75 : 0.75), 0.3), lq = F.P(lp.d, lp.t); if (free(r, { d0: lp.d - 0.2, d1: lp.d + 0.2, t0: lp.t - 0.2, t1: lp.t + 0.2 })) { B.furn("lamp", lq.x, lq.z, 0, { h: 1.5 }); B.lamp(lq.x, lq.z, fy + 1.4, { r: 2.6, i: 0.4, rect: loc(r) }); } }
-      rug((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, Math.min(2.4, r.d1 - r.d0 - 1.2), Math.min(2.0, r.t1 - r.t0 - 1.2), shade(look.rug, 0.85));
-      lightAt(r, (r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2, { kind: "dome" });
+      const d = (r.d0+r.d1)/2, t = (r.t0+r.t1)/2;
+      if (estate && r.d1-r.d0 >= 6.4 && r.t1-r.t0 >= 6.4 && island(r,d,t,3.5,3.5)) {
+        const c = F.P(d,t);
+        rug(d,t,3.82,4.44,shade(look.rug,.68));
+        rug(d,t,3.62,4.24,look.rug);
+        if (H(plan.ox,plan.oz,0x570) < .48) {
+          estate.grandPiano(B,c.x,c.z,F.yaw(-1,0));
+        } else {
+          estate.poolTable(B,c.x,c.z,F.yaw(1,0),pick([0x246658,0x324c69,0x7a3c35],17));
+          const rack = put(r,innerOf(r),d,.9,.2,.55,{ noWin:true });
+          if (rack) {
+            const q = F.P(rack.a,inFrom(r,rack.wall,.025));
+            estate.cueRack(B,q.x,q.z,rack.yaw);
+          }
+        }
+      } else rug(d,t,Math.min(2.4, r.d1 - r.d0 - 1.2), Math.min(2.0, r.t1 - r.t0 - 1.2), shade(look.rug,.85));
+      lightAt(r,d,t,{ kind:"dome" });
     };
 
     const R_bed = function (r, idx) {
@@ -925,6 +1003,37 @@
         const dk = put(r, "back", null, 1.2, 0.66, 0.9, { chair: true }) || put(r, "front", null, 1.2, 0.66, 0.9, { chair: true });
         if (dk) { const p = F.P(dk.d, dk.t); B.furn("desk", p.x, p.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.62 }); FP.drawLaptop(B, p.x, p.z, fy + 0.745); }
       }
+      if (estate && wd >= 7 && dp >= 4.7) {
+        const dc = (r.d0+r.d1)/2, tc = (r.t0+r.t1)/2;
+        if (r.master) {
+          // Wardrobes are on an unbroken partition, leaving the owner's
+          // own interactive closet and stash anchors available.
+          const run = put(r,"back",tc,2.52,.65,.75,{ noWin:true }) || put(r,inner,dc,2.52,.65,.75,{ noWin:true });
+          if (run) {
+            const q = at(r,run.wall,run.a,.02), p = F.P(q.d,q.t);
+            estate.wardrobeBays(B,p.x,p.z,run.yaw,2.45);
+          }
+          if (island(r,dc,tc,2.06,.93)) {
+            const c = F.P(dc,tc);
+            estate.dressIsland(B,c.x,c.z,F.yaw(0,1),1.94);
+            rug(dc,tc,2.8,1.72,shade(look.rug,.75));
+          }
+        } else if ((idx+k)%2) {
+          // A reading nook, with both seats facing the table.
+          sittingPair(r,dc,inFrom(r,outer,4.88),pick(FP.RUG,idx+18));
+        } else {
+          // The guest room has its own little lounge facing the partition.
+          const t = inFrom(r,outer,wd*.54);
+          if (island(r,dc,t,2.08,2.22)) {
+            const e = outer === "hi" ? -1 : 1, p = F.P(dc,t-e*.55), q = F.P(dc,t+e*.55);
+            B.furn("sofa",p.x,p.z,F.yaw(0,e),{ len:1.97,tone });
+            B.furn("coffee",q.x,q.z,F.yaw(0,e),{ len:1.1,deep:.55,tone });
+            rug(dc,t,2.58,2.38,pick(FP.RUG,idx+21));
+          }
+        }
+        const pc = put(r,outer,r.d1-.58,.82,.75,.22);
+        if (pc) FP.plant(B,pc.x,pc.z,fy,true,salt+idx);
+      }
       if (plan.tier === "poor") {
         // a heap of clothes on the floor
         const hp = at(r, inner, (r.d0 + r.d1) / 2 - 0.9, 0.5);
@@ -1021,7 +1130,15 @@
       const wcX = clamp(room * 0.5, 0.8, room - 0.5);
       wcOn(r, otherW, inFrom(r, dw, wcX));
       const vX = clamp(dr.w + 0.75, 1.2, room - 0.45);
-      if (room >= 1.75) vanityOn(r, leafW, inFrom(r, dw, vX));
+      if (estate && room >= 5.2 && width >= 2.2 && !r.ext[leafW]) {
+        const a = inFrom(r,dw,2.43), c = at(r,leafW,a,.02), p = F.P(c.d,c.t);
+        estate.vanityRun(B,p.x,p.z,yawOf(leafW),2.16,2);
+        const q0 = at(r,leafW,a-1.1,0), q1 = at(r,leafW,a+1.1,.6);
+        r._keep.push({ d0:Math.min(q0.d,q1.d), d1:Math.max(q0.d,q1.d), t0:Math.min(q0.t,q1.t), t1:Math.max(q0.t,q1.t) });
+        B.loot(p.x,p.z,"medicine");
+        const runner = at(r,leafW,a,.93);
+        rug(runner.d,runner.t,W_isD(leafW) ? .52 : 1.9, W_isD(leafW) ? 1.9 : .52,look.accent);
+      } else if (room >= 1.75) vanityOn(r, leafW, inFrom(r, dw, vX));
       else vanityOn(r, otherW, inFrom(r, dw, clamp(wcX - 0.95, 0.4, room)));
       // a towel on a rail
       const tx = inFrom(r, dw, clamp(wcX + 0.95, 0.9, room - 0.3));
@@ -1056,6 +1173,16 @@
         }
         const lc = put(r, otherW, inFrom(r, dw, room - 0.4), 0.7, 0.42, 0.5, { noWin: true });
         if (lc) kit("wardrobe", lc, { len: 0.7, h: 1.9, deep: 0.42, tone: { wood: 0xe9e6de } });
+      }
+      if (estate && room >= 6.6 && width >= 2.25) {
+        const bench = put(r,leafW,inFrom(r,dw,room-2.0),1.25,.52,.54);
+        if (bench) {
+          kit("bench",bench,{ len:1.2, back:false, loose:false, tone });
+          for (const e of [-1,1]) {
+            rw(r,bench.wall,bench.a+.31*e,fy+1.56,.06,.54,.022,.022,CHROME);
+            rw(r,bench.wall,bench.a+.31*e,fy+1.27,.082,.48,.61,.045,e<0?WHITE:look.linen);
+          }
+        }
       }
       const c = at(r, dw, (Wd.lo + Wd.hi) / 2, depth * 0.45), cp = F.P(c.d, c.t);
       B.light(cp.x, cp.z, { kind: "dome", r: 3.6, i: 0.7, rect: loc(r) });

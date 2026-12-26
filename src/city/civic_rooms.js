@@ -561,7 +561,7 @@
     L.box(0, 0, 0, len, 0.1, D - 0.06, 0x2a2c30);                                 // kick
     L.box(0, D / 2 - 0.06, 0.1, len, 0.98, 0.08, body);                           // the front
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.03), -0.03, 0.1, 0.06, 0.64, D - 0.14, body);     // ends
-    L.box(0, D / 2 - 0.105, 0.62, len + 0.01, 0.07, 0.012, band);                 // the colour band
+    L.box(0, D / 2 - 0.014, 0.62, len, 0.07, 0.012, band);                 // the colour band
     L.box(0, -0.06, 0.72, len - 0.02, 0.035, D - 0.2, top);                       // the work surface
     L.box(0, D / 2 - 0.04, 1.08, len + 0.06, 0.04, 0.32, top);                    // the ledge
     L.box(0, D / 2 - 0.185, 0.755, len - 0.02, 0.33, 0.02, body);                 // its riser
@@ -814,7 +814,26 @@
     doubleDoors(P, erA, V1, 1.9, 1);
     P.box(erA, V1 - T / 2 - 0.03, 2.3, 1.5, 0.3, 0.05, C.red, { glow: true });                   // the lit sign over the emergency doors
     P.box(erA, V1 - T / 2 - 0.06, 2.4, 1.2, 0.09, 0.012, C.white, { glow: true });
-    serviceDesk(P.at(CT.a, CT.v, 0, -1), CT.len, { band: C.teal });
+    const reception = P.at(CT.a, CT.v, 0, -1);
+    serviceDesk(reception, CT.len, { band: C.teal });
+    // The open end of the public counter. Pump bottle, stacked intake
+    // forms, a holder for leaflets, and a second chair for the clerk.
+    reception.box(-1.61, .36, 1.12, .1, .17, .09, 0x84c6cb);
+    reception.box(-1.61, .36, 1.29, .026, .044, .026, C.white);
+    reception.box(-1.61, .38, 1.334, .028, .016, .085, C.white);
+    reception.box(-1.26, .36, 1.12, .29, .045, .2, C.paper);
+    reception.box(-.87, .36, 1.12, .2, .125, .1, C.grey);
+    for (let i = 0; i < 3; i++) reception.box(-.87, .39-i*.035, 1.245, .16, .09+i*.035, .02, [C.teal,C.white,0x4d76a1][i]);
+    P.furn("taskChair", CT.a + 1, CT.v + .94, 0, -1, {});
+    // Satellite waiting area adjoining the family seats. Leave the
+    // approach to the counter, staff door and emergency doors open.
+    if (Ti >= 11.2) {
+      const a = (Ti - 3.9 + 3.1) / 2;
+      seatRow(P.at(a, 2.05, 0, 1), 4, 0x477792);
+      seatRow(P.at(a, 4.95, 0, -1), 4, 0x477792);
+      P.furn("coffee", a, 3.5, 0, 1, {len: 1.04, deep: .5, tone: "clinic"});
+    }
+    wallClock(P.at(CT.a-1.65, V1-T/2, 0, -1), 0, 2.13);
     cross(P.at(CT.a, V1 - T / 2, 0, -1), 0, 2.2, 0.56, 0x2fa85f);
     // waiting: two rows of beam seating face to face on the stair side, a third on the wall, a table, the set
     const wa = Ti - 2.1;
@@ -927,11 +946,15 @@
     L.box(0, 0, 0.06, 0.42, 0.72, 0.42, 0xe4e0d6); L.box(0, 0.215, 0.44, 0.38, 0.3, 0.012, 0xd8d2c4); L.box(0, 0.215, 0.1, 0.38, 0.3, 0.012, 0xd8d2c4);
     L.box(0.1, 0.228, 0.56, 0.1, 0.02, 0.02, C.chrome); for (const sr of [-1, 1]) for (const sf of [-1, 1]) L.cyl(sr * 0.17, sf * 0.17, 0, 0.05, 0.06, C.rubber, { seg: 8 });
     L.cyl(0.08, 0, 0.78, 0.07, 0.12, 0xdfe9ee, { seg: 10 });
+    L.box(-.074, .026, .78, .17, .077, .113, 0x74acb2);
+    L.box(-.074, .026, .857, .088, .008, .018, C.grey);
+    L.box(-.074, .026, .865, .072, .05, .009, C.white);
+    L.solid(-.21,-.21,.21,.21,0,.78);
   }
   function wardBed(P, I, a, v, ha, hv, flip) {
     // ha/hv: the way the bed's HEAD points (at its wall)
     const Lb = P.at(a, v, -ha, -hv);
-    hospitalBed(Lb, { ivSide: flip ? -1 : 1 });
+    hospitalBed(Lb, { ivSide: flip ? -1 : 1, blanket: flip ? 0x8ebbc7 : 0xa6b6d2 });
     headwall(P.at(a + ha * 1.06, v + hv * 1.06, -ha, -hv), { side: flip ? -0.62 : 0.62 });
     overbedTable(Lb.at(0, 0.45, 0, 1));
     locker(Lb.at(flip ? 0.8 : -0.8, -0.8, 0, 1));
@@ -956,6 +979,16 @@
       const va = w0 + (c0 - w0) * 0.27, vb = w0 + (c0 - w0) * 0.73;
       wardBed(P, I, e * (Ti - 1.1), va, e, 0, e > 0); wardBed(P, I, e * (Ti - 1.1), vb, e, 0, e > 0);
       wardBed(P, I, e * 1.16, va, -e, 0, e < 0); wardBed(P, I, e * 1.16, vb, -e, 0, e < 0);
+      // Family seats and a wash station, inside each bay. Keep both
+      // the path from its door and the space at every bed's foot open.
+      if (Ti > 10.8 && c0 - w0 > 7) {
+        seatRow(P.at(e * Ti / 2, w0 + .39, 0, 1), 4, 0x517991);
+        const a = e * (Ti / 2 + 2.23);
+        casework(P.at(a, c0 - T/2 - .01, 0, -1), 1.62, { col: 0xcfe0d8, door: 0xe2eee8, sinkAt: -.38 });
+        const b = e * (Ti / 2 - 2.28);
+        P.tv(b, c0 - T/2 - .005, 0, -1, { w: 1.08, mount: "wall", atWall: true, y: P.fy + 1.93 });
+        P.furn("bench", b, c0 - .48, 0, -1, { len: 1.5 });
+      }
     }
     // ---- the far side: theatre, the nurses' base with the medicines room behind it, intensive care
     const sc1 = c1 + 2.6;                                                          // the scrub room's depth

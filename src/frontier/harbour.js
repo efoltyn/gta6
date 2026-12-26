@@ -15,7 +15,7 @@
   F.havens=()=>{
     if(PORTS)return PORTS;if(!F.layoutOf)return[];const L=[];
     F.places.forEach(([,X,Z],i)=>{const D=(F.layoutOf(i)||{}).def;if(!D||!D.piers&&!D.port)return;
-      const piers=(D.piers||[]).map(([x,z,dx,dz,len,w])=>({x:X+x,z:Z+z,dx,dz,len,w:w||3})),q=D.port&&F.portPlan?{x:X+D.port.x,z:Z+D.port.z+F.portPlan.quay,len:F.portPlan.w*2}:null,o=q||piers[0];
+      const piers=(D.piers||[]).map(([x,z,dx,dz,len,w])=>({x:X+x,z:Z+z,dx,dz,len,w:w||3.2})),q=D.port&&F.portPlan?{x:X+D.port.x,z:Z+D.port.z+F.portPlan.quay,len:F.portPlan.w*2}:null,o=q||piers[0];
       // out of the basin: the nearest water three hundred metres from any shore
       let sea=null;for(let r=100;r<2600&&!sea;r+=50)for(let k=0;k<24&&!sea;k++){const x=o.x+Math.sin(k*Math.PI/12)*r,z=o.z+Math.cos(k*Math.PI/12)*r;if(F.coast(x,z)<-300)sea={x,z};}
       L.push({town:i,name:F.name?F.name(i):F.places[i][0],x:o.x,z:o.z,piers,quay:q,sea});});
@@ -90,6 +90,53 @@
       K.box(h<.42?"stone":h<.8?"kerbA":"kerbB",x-x0,top/2-.05,z-z0,1.585,top+.1,KERB,Math.atan2(-p.uz,p.ux));
     }}
   }
+  // Share one plan between the planking, rail spans and collision. Include
+  // unoccupied owner slots so delivery never puts a boat behind a fence.
+  function boardingPlan(town,D){
+    const P=F.havens().find(p=>p.town===town.id);
+    const gaps=(D.piers||[]).map(()=>[[],[]]);
+    if(!P||!D.piers)return gaps;
+    const add=(x,z,beam)=>{
+      for(let i=0;i<P.piers.length;i++){
+        const q=P.piers[i],u=x-q.x,v=z-q.z,t=u*q.dx+v*q.dz,off=q.dx?v:u;
+        if(t<2||t>q.len-1||Math.abs(Math.abs(off)-(q.w+beam)/2)>.95)continue;
+        gaps[i][off>0?1:0].push(t);
+      }
+    };
+    for(const [x,z] of D.moor||[])add(town.x+x,town.z+z,2.1);
+    for(const b of F.marinaSlots?.(P)||[])add(b.x,b.z,b.beam);
+    for(const b of F.berths?.()||[])if(b.kind==="alongside")add(b.x,b.z,b.beam);
+    return gaps;
+  }
+  function pierRail(K,A,X,Z,q,s,cuts){
+    const [px,pz,dx,dz,len,w]=q,o=s*(w/2-.12);
+    const x=t=>px+dx*t+(dz?o:0),z=t=>pz+dz*t+(dx?o:0);
+    function post(t,light){
+      K.box("white",x(t),.95,z(t),.09,1.1,.09);
+      if(!light)return;
+      K.box("steel",x(t),2.4,z(t),.08,2.6,.08);
+      K.box("lampOn",x(t),3.78,z(t),.26,.26,.26);
+      F.lightAt?.(A,X+x(t),4.2,Z+z(t),0);
+    }
+    function rail(a,b){
+      if(b-a<.28)return;
+      const m=(a+b)/2,n=Math.ceil((b-a)/3);
+      for(let j=0;j<=n;j++)post(a+(b-a)*j/n,j===0&&cuts.length>0||j%5===3);
+      for(const y of [1,1.46])K.box("white",x(m),y,z(m),dx?b-a:.06,.06,dz?b-a:.06);
+      K.solid(Math.min(x(a),x(b))-.06,Math.max(x(a),x(b))+.06,Math.min(z(a),z(b))-.06,Math.max(z(a),z(b))+.06,.4,1.5);
+    }
+    let at=2;
+    for(const t of cuts.sort((a,b)=>a-b)){
+      rail(at,t-1.24);at=t+1.24;
+      // A contrasting timber sill and steel cleats flank each opening.
+      K.box("plankB",x(t),.407,z(t),dx?2.4:.23,.025,dz?2.4:.23);
+      for(const u of [t-1.04,t+1.04]){
+        K.box("steel",x(u),.475,z(u),.085,.14,.085);
+        K.box("steel",x(u),.55,z(u),dx?.28:.07,.05,dz?.28:.07);
+      }
+    }
+    rail(at,len-.2);
+  }
   F.harbour=function*(K,A,town,lay,tired){
     const P=C.airfieldParts,D=lay.def,x0=town.x,z0=town.z;
     const thing=(x,z,ry,y)=>{const set=(k,g)=>{g.rotateY(ry);g.translate(x,y,z);K.put(k,g);};return{
@@ -129,25 +176,25 @@
       }
     }
     // ---- the piers: planks on piles, straight out, square to the world so a foot finds them
-    for(const [px,pz,dx,dz,len,wide] of D.piers||[]){
+    const gaps=boardingPlan(town,D);
+    for(const [i,q] of (D.piers||[]).entries()){
+      const [px,pz,dx,dz,len,wide]=q;
+      const clear=(s,t)=>gaps[i][s>0?1:0].every(u=>Math.abs(u-t)>1.42);
       const w=wide||3.2,top=.4,n=Math.round(len/.34),y0=SEA();
       for(let i=0;i<n;i++){if(tired()){yield;tired(true);}const t=(i+.5)*.34,j=H(px+i,pz,0xb1);K.box(j<.7?"plank":"plankB",px+dx*t,top-.03,pz+dz*t,dx?.31:w,.055,dz?.31:w,(j-.5)*.02);}
       for(const s of [-1,1]){K.box("joist",px+dx*len/2+(dz?s*(w/2-.25):0),top-.17,pz+dz*len/2+(dx?s*(w/2-.25):0),dx?len:.2,.22,dz?len:.2);
-        for(let t=1.2;t<len;t+=4.4){if(tired()){yield;tired(true);}const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5;K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
+        for(let t=1.2;t<len;t+=4.4){if(tired()){yield;tired(true);}const x=px+dx*t+(dz?s*(w/2-.12):0),z=pz+dz*t+(dx?s*(w/2-.12):0),up=H(x,z,0xb2)<.5&&clear(s,t);K.cyl("pile",x,(up?1.15:.36)/2-2.6,z,.15,.17,(up?1.15:.36)+5.2,9);if(up)K.cyl("rope",x,1.0,z,.19,.19,.14,9);
           // what grows on it: weed to the tide's mark, mussels in lumps under it, a dark foot
           K.cyl("tideweed",x,-.5,z,.165,.2,.5,9);for(let j=0;j<4;j++){const h=H(x*7+j,z*5,0xc1),a=h*19;K.cyl("mussel",x+Math.sin(a)*.07,-.85-j*.32-h*.2,z+Math.cos(a)*.07,.15+.05*h,.17+.04*h,.3,7);}K.solid(x-.17,x+.17,z-.17,z+.17,top,up?1.2:top+.02);}}
       const xa=px+dx*-1,xb=px+dx*len,za=pz+dz*-1,zb=pz+dz*len;K.plat(Math.min(xa,xb)-(dx?0:w/2),Math.max(xa,xb)+(dx?0:w/2),Math.min(za,zb)-(dz?0:w/2),Math.max(za,zb)+(dz?0:w/2),top);
       K.box("joist",px+dx*-.7,.14,pz+dz*-.7,dx?1.1:w,.28,dz?1.1:w);
-      for(const t of [len*.35,len*.8]){K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
+      for(const t of [len*.35,len*.8]){if(!clear(1,t))continue;K.box("fishbox",px+dx*t+(dz?w/2-.5:0),top+.17,pz+dz*t+(dx?w/2-.5:0),.75,.34,.5);}
       F.lightAt?.(A,x0+px+dx*(len-2),4.2,z0+pz+dz*(len-2),0);K.cyl("pile",px+dx*(len-1.2)+(dz?1.3:0),2.4,pz+dz*(len-1.2)+(dx?1.3:0),.07,.08,4.2,8);K.box("lampOn",px+dx*(len-1.2)+(dz?1.3:0),4.4,pz+dz*(len-1.2)+(dx?1.3:0),.28,.26,.28);
     }
     // a pleasure pier: a rail and a string of lamps down both sides
-    for(const [px,pz,dx,dz,len,wide] of D.piers||[])if(wide&&wide<20)for(const s of [-1,1]){
+    for(const [i,q] of (D.piers||[]).entries())if(q[5]&&q[5]<20)for(const s of [-1,1]){
       if(tired()){yield;tired(true);}
-      const o=wide/2-.12;for(let t=3;t<len;t+=3){const x=px+dx*t+(dz?s*o:0),z=pz+dz*t+(dx?s*o:0);K.box("white",x,.95,z,.09,1.1,.09);if(Math.round(t)%12===0){K.box("steel",x,2.4,z,.08,2.6,.08);K.box("lampOn",x,3.78,z,.26,.26,.26);}}
-      for(const y of [1.0,1.46])K.box("white",px+dx*len/2+(dz?s*o:0),y,pz+dz*len/2+(dx?s*o:0),dx?len-4:.06,.06,dz?len-4:.06);
-      const a=[px+dx*2+(dz?s*o:0),pz+dz*2+(dx?s*o:0)],b=[px+dx*len+(dz?s*o:0),pz+dz*len+(dx?s*o:0)];K.solid(Math.min(a[0],b[0])-.06,Math.max(a[0],b[0])+.06,Math.min(a[1],b[1])-.06,Math.max(a[1],b[1])+.06,.4,1.5);
-      for(let t=12;t<len;t+=36)F.lightAt?.(A,x0+px+dx*t+(dz?s*o*.7:0),4.2,z0+pz+dz*t+(dx?s*o*.7:0),0);
+      pierRail(K,A,x0,z0,q,s,gaps[i][s>0?1:0]);
     }
     for(const [kind,x,z,ry,k] of D.boats||[]){
       if(tired()){yield;tired(true);}
@@ -180,16 +227,21 @@
      to the world's middle: a yacht on the highway south of Juniper, paid for. Now: alongside a pier of
      Cape Harbor or Lantern Key, where one steps in off the planks; what is too long for a pier lies at
      anchor off the end of it. Asked once by city/marina.js (its registry, its rules), {x, z, heading, loa, beam}. */
+  // Keep Cape Harbor and Lantern Key slot IDs stable across saves. Port
+  // Dawn has extra fingers for tenders and cruisers so a full collection
+  // does not put a paddleboard at a superyacht anchorage.
+  const DAWN=[[3.35,1],[4.2,1],[4.5,2],[5.5,1.9],[12,4],[13.5,4.3],[14,4.2]];
   const SIZES=[[9,3.4],[9,3.4],[21,6.4]],BIG=[[52,10],[95,16],[165,26]];
   F.berths=()=>{
     const out=[],deep=(x,z,h,loa,beam)=>{const s=Math.sin(h),c=Math.cos(h);for(const t of [-.5,0,.5])if(F.coast(x+s*loa*t,z+c*loa*t)>-(beam/2+2))return false;return true;};
-    for(const i of [4,5]){
+    for(const i of [4,5,16]){
       const L=F.layoutOf&&F.layoutOf(i),P=F.places[i];if(!L||!P)continue;const X=P[1],Z=P[2],D=L.def,piers=(D.piers||[]).filter(q=>!(q[5]>20)),name=()=>F.towns[i]&&F.towns[i].name||P[0],mine=[];
-      const clear=(x,z,r,h,beam)=>!(D.boats||[]).some(b=>Math.hypot(b[1]-x,b[2]-z)<r+(b[0]==="trawler"?8:3))&&!mine.some(b=>Math.hypot(b[0]-x,b[1]-z)<r+b[2])&&!(D.piers||[]).some(q=>[-1,-.5,0,.5,1].some(e=>{const px=x+Math.sin(h)*r*e,pz=z+Math.cos(h)*r*e,t=(px-q[0])*q[2]+(pz-q[1])*q[3],w=Math.abs((px-q[0])*q[3]-(pz-q[1])*q[2]);return t>-beam&&t<q[4]+beam/2+1&&w<(q[5]||3.2)/2+beam/2+.4;}));
+      const clear=(x,z,r,h,beam)=>!(D.moor||[]).some(b=>Math.hypot(b[0]-x,b[1]-z)<r+3.8)&&!(D.boats||[]).some(b=>Math.hypot(b[1]-x,b[2]-z)<r+(b[0]==="trawler"?8:3))&&!mine.some(b=>Math.hypot(b[0]-x,b[1]-z)<r+b[2])&&!(D.piers||[]).some(q=>[-1,-.5,0,.5,1].some(e=>{const px=x+Math.sin(h)*r*e,pz=z+Math.cos(h)*r*e,t=(px-q[0])*q[2]+(pz-q[1])*q[3],w=Math.abs((px-q[0])*q[3]-(pz-q[1])*q[2]);return t>-beam&&t<q[4]+beam/2+1&&w<(q[5]||3.2)/2+beam/2+.4;}));
       const put=(x,z,h,loa,beam,kind,label)=>{mine.push([x,z,loa/2]);out.push({id:"frontier-"+i+"-"+mine.length,x:X+x,z:Z+z,heading:h,loa,beam,kind,get label(){return label(name());}});};
-      for(const [loa,beam] of SIZES)find:for(const q of piers)for(let t=q[4]-loa/2-2;t>q[4]*.3;t-=3)for(const s of [1,-1]){
+      for(const [loa,beam] of (i===16?DAWN:SIZES))find:for(const q of piers)for(let t=q[4]-loa/2-2;t>q[4]*.3;t-=3)for(const s of [1,-1]){
         const o=(q[5]||3.2)/2+beam/2+.7,x=q[0]+q[2]*t+q[3]*s*o,z=q[1]+q[3]*t-q[2]*s*o,h=Math.atan2(q[2],q[3]);
         if(!deep(X+x,Z+z,h,loa,beam)||!clear(x,z,loa/2,h,beam))continue;put(x,z,h,loa,beam,"alongside",n=>"the pier of "+n);break find;}
+      if(i===16)continue;
       // (at anchor: out along the longest pier, bow to the sea)
       const q=piers.slice().sort((a,b)=>b[4]-a[4])[0];if(q)for(const [loa,beam] of BIG)find2:for(let r=20+loa/2;r<700;r+=15)for(const s of [0,1,-1,2,-2]){
         const x=q[0]+q[2]*(q[4]+r)+q[3]*s*(beam+24),z=q[1]+q[3]*(q[4]+r)-q[2]*s*(beam+24),h=Math.atan2(q[2],q[3]);if(!deep(X+x,Z+z,h,loa,beam)||F.coast(X+x,Z+z)>-(beam+14)||!clear(x,z,loa/2+4,h,beam))continue;put(x,z,h,loa,beam,"anchorage",n=>"anchor off "+n);break find2;}

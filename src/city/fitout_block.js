@@ -429,6 +429,63 @@
     if (P.landing && F) { try { landing(B, P, F); } catch (e) { if (window.console) console.warn("[landing]", e); } }
   });
 
+  // A mixed-use tower declares its extra floors without running the
+  // eager residential pass. Build the same floor plan when it is visited.
+  // The record lives on this declaration. Door IDs, leases, occupant
+  // identities and seat references consequently survive a floor rebuild.
+  const singleFlat = CBZ.fitoutPlanOf("flat");
+  CBZ.fitoutPlan("flat", function (B) {
+    const info = B.info;
+    if (!info || info.floor !== B.k || !info.floors || B.k === 0 ||
+        info.vacant || info.zones || !CBZ.resPlan || !CBZ.fitoutUnitPlan) return singleFlat(B);
+    if (!info.plan) {
+      // Four larger units limit per-visit work and leave the same layout
+      // on phones and desktops. Keep stair and lift access in resPlan.
+      const P = CBZ.resPlan(B.b, B.k, { cap: 4 });
+      if (!P || !P.units.length) return singleFlat(B);
+      const units = P.units;
+      for (let i = 0; i < units.length; i++) {
+        const U = units[i];
+        U.n = i; U.floor = B.k; U.y = B.y0;
+        U.id = "apt:" + Math.round(B.ox) + "_" + Math.round(B.oz) + ":" + B.k + ":" + i;
+        U.label = "Unit " + (B.k + 1) + String.fromCharCode(65 + i);
+        U.hotel = !!B.b.hotelRooms;
+        U.plan = CBZ.fitoutUnitPlan(U, i);
+      }
+      info.plan = P;
+      info.units = units;
+    }
+    // Physical walls with full-height lintels. The block pass below
+    // supplies the paint, casings, lights, furniture and resident posts.
+    for (const W of info.plan.walls) {
+      const gaps = hallGaps(info.units, W.axis, W.at).filter(g => g.c > W.a && g.c < W.b);
+      for (const g of gaps) { g.w = 1.12; g.h = 2.15; }
+      B.wall(W.axis, W.at, W.a - 0.08, W.b + 0.08, { t: 0.16, gaps, noCasing: true, noSkirt: true });
+    }
+    for (const U of info.units) {
+      const W = U.wall, ax = U.alongX;
+      const x = ax ? W.c : W.at, z = ax ? W.at : W.c;
+      const hw = ax ? 0.56 : 0.08, hd = ax ? 0.08 : 0.56;
+      const col = B.solid(x - hw, x + hw, z - hd, z + hd, B.y0, B.y0 + 2.15);
+      if (col) {
+        col.door = true;
+        B.unitDoor({ id: U.id, label: U.label, b: B.b, x: B.ox + x, z: B.oz + z,
+          floorY: B.y0, col, runX: ax, w: 1.12, h: 2.15, kit: true,
+          hex: 0x6a4834, hinge: -1, side: ax ? U.inZ : U.inX });
+      }
+      const bed = U.plan && U.plan.bed;
+      if (bed) {
+        const r = B.furn("bed", bed.x, bed.z, bed.yaw, { len: bed.len, wide: bed.wide,
+          tone: bed.tone, two: !U.hotel && U.plan.tenant !== "vacant" && CBZ.residents && CBZ.residents.unit(B.ox, B.oz, U).n > 1 });
+        U.bedRecs = r && r.beds || [];
+        U.bedRec = U.bedRecs[0];
+      }
+      const kitchen = U.plan && U.plan.kitchen;
+      if (kitchen) B.loot(kitchen.x, kitchen.z, "kitchen");
+    }
+    return CBZ.fitoutPlanOf("residential")(B);
+  });
+
   /* THE LOBBY. In (dep, lat): the street door at dep 0; the mailboxes on one
      side wall by the door, the notice board and a bench on the other; the
      way on is the hall in the middle of the back wall, a plant either side. */
