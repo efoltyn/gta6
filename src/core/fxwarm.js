@@ -1409,11 +1409,15 @@
     visit(sc);
     return out;
   }
-  function maskWarmStep(dt) {
-    if (!LAZY || CBZ.cardUp || playFrames < 180 || PUMP.cur || OPEN.length > 0 || dt >= 0.025) return;
+  function maskWarmStep(dt, pilot) {
+    if (!LAZY || CBZ.cardUp) return;
+    // A city pilot can open the first crater while ordinary warm sets
+    // are still running. Busy 30 fps rooms may never see a 25 ms frame.
+    // Keep just one extra link in flight and never wait on its uniforms.
+    if (!pilot && (playFrames < 180 || PUMP.cur || OPEN.length > 0 || dt >= 0.025)) return;
     if (typeof globalThis.__cbzIsCutSurface !== "function") return;
     if (MASK_WARM.inFlight) {
-      if (((++MASK_WARM.pollTick) & 3) !== 0) return;
+      if (((++MASK_WARM.pollTick) & (pilot ? 1 : 3)) !== 0) return;
       const p = MASK_WARM.inFlight;
       let ready = !p.program || p.cbzLinked === true;
       if (!ready) { try { ready = !p.isReady || p.isReady() === true; } catch (e) { ready = true; } }
@@ -1424,7 +1428,7 @@
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, g = CBZ.game;
     if (!r || !r.isWebGLRenderer || !sc || !sc.fog || !cam || !g || g.state !== "playing") return;
     const netActive = !!(CBZ.net && CBZ.net.active);
-    if (netActive && ++MASK_WARM.slowRun % 4) return;
+    if (!pilot && netActive && ++MASK_WARM.slowRun % 4) return;
     const mode = g.mode || "?";
     if (!cachedLights) {
       if (CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }
@@ -1503,6 +1507,9 @@
     // picture were five seconds in which the page answered nobody.
     if (r) { r.cbzFreshAll = !!CBZ.cardUp; r.cbzFreshMax = CBZ.cardUp ? 4 : 2; }
     if (cfg.SHADER_WARM === false || cfg.RENDER_FRAMES === false || !r || typeof r.compile !== "function" || !r.isWebGLRenderer) return;
+    const pilot = KHR && g.mode === "city" && CBZ.player?._aircraft &&
+      !CBZ.cardUp && playFrames > 2 && cfg.AIR_MASK_WARM !== false;
+    if (pilot) { try { maskWarmStep(dt, true); } catch (e) {} }
     if (warmed !== (g.mode || "?") && !carsFirst()) { PUMP.startAt = -1; return; }       // the world's own programs first
     if (CBZ.cardUp) return;                                              // (the card waits for the world and its people, not for what may happen)
     if (PUMP.startAt < 0) PUMP.startAt = frameNo + START_FRAMES;
@@ -1510,7 +1517,7 @@
     adoptSets();
     PUMP.cost.frames++;
     try { pumpStep(dt); } catch (e) { if (PUMP.cur) { PUMP.cur.error = String(e && e.message || e); PUMP.cur.state = "error"; PUMP.cur = null; } }
-    try { maskWarmStep(dt); } catch (e) {}
+    if (!pilot) { try { maskWarmStep(dt, false); } catch (e) {} }
   });
 
   /* A STAND-IN for a set whose real objects do not exist until the effect
@@ -1616,6 +1623,7 @@
     const out = {
       on: cfg.SHADER_WARM !== false, khr: KHR, frame: frameNo, playFrames: playFrames,
       defer: { on: cfg.SHADER_DEFER !== false, active: !!(r && r.cbzDeferUnlinked === true), drawsHeld: r ? r.cbzDeferred | 0 : 0 },
+      mask: { queued: MASK_WARM.i, total: MASK_WARM.list?.length || 0, linking: !!MASK_WARM.inFlight },
       programs: (r && r.info && r.info.programs && r.info.programs.length) || 0,
       boot: LEDGER.boot, warmed: LEDGER.warm, other: LEDGER.other,
       misses: [], sets: [], dupes: PUMP.dupes.slice(),
