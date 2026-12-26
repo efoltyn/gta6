@@ -166,6 +166,9 @@
     const out=[], M=F.motels||(F.motels=F.motelSites()), on=(x,z)=>F.routes.find(([a,b,u,v])=>max(min(a,u)-x,x-max(a,u),min(b,v)-z,z-max(b,v))<=0);
     F.places.forEach(([name,x,z],i)=>{
       if(!i)return;
+      // Port Dawn is an island. The crew yard faces Market Street across
+      // from the motor court. The town layout reserves both parcels.
+      if(i===16){out.push({town:i,name,x:x+61,z:z+26,nx:0,nz:-1});return;}
       for(const at of [84,102])for(const [dx,dz] of [[-1,0],[1,0],[0,-1],[0,1]])for(const s of [1,-1]){
         if(out.some(c=>c.town===i)||!on(x+dx*(at+20),z+dz*(at+20))||!on(x+dx*62,z+dz*62))continue;
         const cx=x+dx*at+(dz?s*29:0),cz=z+dz*at+(dx?s*29:0);

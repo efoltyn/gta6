@@ -2975,7 +2975,9 @@
     const kind = kindOf(name, row, opts);
     const b = BUILD[kind] || BUILD.parcel;
     const g = new THREE.Group();
-    try { b(g, kitFor(name, row), name, row, opts || null); } catch (e) { /* a half-built asset still draws */ }
+    const piece = row?.tag === "jewelry" && row.luxe && !opts?.kind && CBZ.cityJewelryLoose?.(row.visualId);
+    if (piece) g.add(piece);
+    else try { b(g, kitFor(name, row), name, row, opts || null); } catch (e) { /* a half-built asset still draws */ }
     if (!g.children.length) return null;
     g.userData.itemAsset = kind;
     g.userData.itemName = name || null;
@@ -3020,10 +3022,20 @@
       _bm.multiplyMatrices(_bi, o.matrixWorld);
       _bn.getNormalMatrix(_bm);
       const mirrored = _bm.determinant() < 0;
-      const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-      const c = (mat && mat.color) || { r: 1, g: 1, b: 1 };
+      const mats = Array.isArray(o.material) ? o.material : null;
       const n = P.count;
+      let c = !mats && o.material?.color, group = 0, until = 0, skip = false;
       for (let t = 0; t < n; t += 3) {
+        // Grouped watch meshes carry a different finish on each face set.
+        // Omit the transparent watch glass in a solid vertex-colour bake.
+        if (mats && t >= until) {
+          const range = src.groups[group++], mat = mats[range?.materialIndex || 0];
+          c = mat?.color;
+          until = range ? range.start + range.count : n;
+          skip = mat?.transparent && mat.opacity < .25;
+        }
+        if (skip) continue;
+        if (!c) c = {r:1, g:1, b:1};
         // a mirrored transform flips winding; swap two corners to keep faces out
         const order = mirrored ? [t, t + 2, t + 1] : [t, t + 1, t + 2];
         for (let k = 0; k < 3; k++) {

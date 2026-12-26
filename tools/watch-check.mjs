@@ -231,7 +231,10 @@ CBZ.playerChar = player;
 check(!!W.styleOf(player), "player always wears a watch (" + W.styleOf(player) + ")");
 W.wear(player, "gold");
 const mats = { fore: new T.MeshLambertMaterial(), upper: new T.MeshLambertMaterial() };
-const armL = H.makeArm(mats), armR = H.makeArm(mats);
+// These section and cuff checks exercise the separate, fallback forearm.
+// The mirrored full-body arm uses the wristwatch already on the character.
+const armL = H.makeArm(mats, -1), armR = H.makeArm(mats, 1);
+armL.userData.bodyOff = armR.userData.bodyOff = true;
 const K = 1.9;
 const cases = [];
 for (const roll of [-0.6, 0, 0.8]) for (const bend of [-0.4, 0, 0.5]) for (const sleeved of [false, true]) cases.push({ roll, bend, sleeved });
@@ -330,6 +333,7 @@ for (const C of cases) {
 }
 
 // ---- 4. the clock -----------------------------------------------------------
+CBZ.clock = { hour: () => 6 + CBZ.dayPhase() * 24 };
 CBZ.dayPhase = () => 0.25;             // 12:00
 check(Math.abs(X.gameHours() - 12) < 1e-9, "phase 0.25 reads 12:00");
 CBZ.dayPhase = () => (15.5 - 6) / 24;  // 15:30
@@ -339,6 +343,7 @@ X.tickInstance(ana, { h: 15.5, m: 30, real: 7 });
 const n = ana.userData.ww.near, TAU = Math.PI * 2;
 check(Math.abs(n.hour.rotation.z + (3.5 / 12) * TAU) < 1e-9, "hour hand at half past three");
 check(Math.abs(n.minute.rotation.z + 0.5 * TAU) < 1e-9, "minute hand at the half");
+delete CBZ.clock;
 const dig = X.buildInstance("clear", fitRef, false);
 X.setNear(dig, true);
 X.tickInstance(dig, { h: 22 + 41 / 60, m: 41, real: 4 });   // 10:41 pm, colon on

@@ -375,6 +375,7 @@
   function commit() {
     const w = ensure();
     walletOut(w);
+    CBZ.citySaveYachtGuests?.();
     // dialogue.js CONTACTS — people you met in person who may text/call later.
     // Records are plain JSON-safe data by that file's contract (live ped refs
     // stay in its module map, never in g.cityContacts).
@@ -413,6 +414,9 @@
       : null;
     w.cityMembership = g.cityMembership ? copy(g.cityMembership) : null;
     w.playerGangId = g.playerGangId || null;
+    // The organizations ledger holds country, rank and missions. w.factions
+    // is the city's political reputation table, separate from this character.
+    if (CBZ.factions?.serialize) w.organizations = CBZ.factions.serialize();
     if (CBZ.cityCampaignSnapshot) {
       try { w.campaign = copy(CBZ.cityCampaignSnapshot()); } catch (e) {}
     }
@@ -456,6 +460,10 @@
     g.playerGang = w.playerGang ? copy(w.playerGang) : null;
     g.cityMembership = w.cityMembership ? copy(w.cityMembership) : null;
     g.playerGangId = w.playerGangId || null;
+    if (CBZ.factions?.apply) {
+      CBZ.factions.reset();
+      if (w.organizations) CBZ.factions.apply(w.organizations);
+    }
     if (w.campaign && CBZ.cityCampaignRestore) {
       try { CBZ.cityCampaignRestore(copy(w.campaign)); } catch (e) {}
     } else if (w.campaign) {

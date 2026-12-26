@@ -709,8 +709,10 @@
     lastMemb[id] = !!memb(id);
     applyFork(id);
     if (f.onJoin) { try { f.onJoin(api, f); } catch (e) {} }
-    big("JOINED · " + String(f.name).toUpperCase());
-    fnote(f, "You're a " + rankName(id, playerRank(id)) + " in the " + f.name + ".", 3.2);
+    const name = id === "army" ? militaryName(militaryCountry()) + " Army" : f.name;
+    big("JOINED · " + String(name).toUpperCase());
+    fnote(f, "You're a " + rankName(id, playerRank(id)) + " in the " + name + ".", 3.2);
+    CBZ.cityWorldMarkDirty?.();
     if (CBZ.cityRankEvent) CBZ.cityRankEvent("faction-joined", { faction: id, how: how });
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
@@ -722,7 +724,9 @@
     if (f.bind && f.bind.leave) { try { f.bind.leave(why || "quit"); } catch (e) {} }
     else { const r = own(id, false); if (r) { r.member = false; r.rank = null; r.owner = false; } }
     if (f.onLeave) { try { f.onLeave(api, f, why || "quit"); } catch (e) {} }
-    fnote(f, "You walked away from the " + f.name + ".", 2.6);
+    if (id !== "army") fnote(f, "You walked away from the " + f.name + ".", 2.6);
+    lastMemb[id] = false;
+    CBZ.cityWorldMarkDirty?.();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
@@ -938,7 +942,41 @@
   //  4 reimplemented myGangId() helpers, and gives police the membership check
   //  they have never once made.
   // ============================================================
-  function isPlayer(a) { return !a || a === CBZ.player || a === g || a === "player"; }
+  function isPlayer(a) { return !a || a === CBZ.player || a === g || a === "player" || a === CBZ.city?.playerActor; }
+  // A single army ladder. The actual flag is recorded on the enlistment.
+  // Older saves predate the overseas postings and served at Fort Brandt.
+  function militaryCountry(a) {
+    if (isPlayer(a)) {
+      const m = memb("army");
+      if (!m) return null;
+      return m.org?.startsWith("army:") ? m.org.slice(5) : "republic";
+    }
+    if (a.armyUnit && a.force?.side?.nation) return a.force.side.nation;
+    const name = a.organization;
+    if (typeof name === "string" && name.startsWith("army:")) return name.slice(5);
+    if (name !== "military") return null;
+    return a._land != null && CBZ.frontier?.realm?.id ? CBZ.frontier.realm.id(a._land) : "republic";
+  }
+  function militaryName(country) {
+    const r = CBZ.polity?.get?.(country);
+    return r?.name || (country === "republic" ? "Republic" : country);
+  }
+  function outfitOf(p) {
+    if (!p || isPlayer(p)) return null;
+    if (p.pirateCrew) return "pirates";
+    if (p.organization === "cell") return "cell";
+    if (p.kind === "cop") return "police";
+    if (militaryCountry(p)) return "army";
+    return null;
+  }
+  function inOutfit(p) {
+    const id = outfitOf(p);
+    return !!id && (id === "army" ? militaryCountry(p) === militaryCountry() : !!memb(id));
+  }
+  function ownCasualty(p) {
+    if (inOutfit(p)) expel(outfitOf(p), "You killed one of your own.");
+    else if (p?.gang && p.gang === g.cityMembership?.gangId && !p._jumpIn) expel("gang", "You killed one of your own.");
+  }
 
   // every faction id `actor` belongs to
   function of(actor) {
@@ -952,6 +990,8 @@
       const f = DEFS[ORDER[i]];
       if (f.npcTag && actor[f.npcTag.field] === (f.npcTag.value != null ? f.npcTag.value : f.id)) out.push(f.id);
     }
+    if (militaryCountry(actor) && DEFS.army && !out.includes("army")) out.push("army");
+    if (actor.organization === "cell" && DEFS.cell && !out.includes("cell")) out.push("cell");
     if (actor.gang && out.indexOf("gang") < 0) out.push("gang");
     return out;
   }
@@ -972,6 +1012,14 @@
   // scalars: turf.js's org graph and social.js's per-individual bond.
   function reactionTo(a, b) {
     if (!a || !b) return 0;
+    if ((isPlayer(a) && inOutfit(b)) || (isPlayer(b) && inOutfit(a))) return 1;
+    const ca = militaryCountry(a), cb = militaryCountry(b);
+    if (ca && cb) {
+      if (ca === cb) return 1;
+      const w = CBZ.polwar?.activeWarFor?.(ca);
+      if (w && !w.ended && w.sides?.includes(cb)) return -1;
+      return 0;
+    }
     const fa = of(a), fb = of(b);
     if (!fa.length && !fb.length) return 0;
     let v = 0;
@@ -1247,6 +1295,7 @@
 
     // membership
     membership: memb,
+    militaryCountry, militaryName, outfitOf, inOutfit, ownCasualty,
     isMember: function (id) { return !!memb(id); },
     rank: playerRank,
     tier: playerTier,
@@ -1294,6 +1343,7 @@
     // ratchet + lifecycle
     audit: function () { return CBZ.factionAudit(); },
     reset: function () {
+      pendingJoin = null;
       g.cityOrgs = { orgs: Object.create(null) };
       g.cityFactionMissions = Object.create(null);
       for (const k in lastMemb) delete lastMemb[k];
@@ -1316,7 +1366,7 @@
             bodies: +(r.credits && r.credits.bodies) || 0, contrib: +(r.credits && r.credits.contrib) || 0,
             served: +(r.credits && r.credits.served) || 0, orders: +(r.credits && r.credits.orders) || 0,
           },
-          joinedDay: r.joinedDay, how: r.how,
+          joinedDay: r.joinedDay, paidDay: r.paidDay, how: r.how,
         };
       }
       const done = g.cityFactionMissions || {};
@@ -1327,7 +1377,10 @@
       if (!blob || !blob.orgs) return false;
       const s = store();
       s.orgs = Object.create(null);
-      for (const k in blob.orgs) s.orgs[k] = blob.orgs[k];
+      for (const k in blob.orgs) {
+        const r = blob.orgs[k];
+        if (r && typeof r.id === "string") s.orgs[k] = { ...r, credits: { ...r.credits } };
+      }
       g.cityFactionMissions = Object.create(null);
       for (const t in (blob.missions || {})) g.cityFactionMissions[t] = true;
       // a restored membership must not re-fire the allegiance fork (it already

@@ -61,7 +61,7 @@
   }
 
   // ---- THE PLACES ---------------------------------------------------------------------------------------------
-  const ZONES = {}, S = { level: 0, z: null, wait: 1, lx: 0, ly: 0, lz: 0, v: 0, turn: 0, h: null, near: 0, n: 0, bang: 0, craft: null };
+  const ZONES = {}, S = { level: 0, lx: 0, ly: 0, lz: 0, v: 0, turn: 0, h: null, near: 0, n: 0, bang: 0, craft: null };
   const ELSEWHERE = [], LATER = [];                                   // sounds on their way: { t, f }
   /* o.at: the guns; each gets a ring of bags, a cross of steel to stand on, boxes of
      rounds, and a mount of gunmount.js's on a body that never moves */
@@ -114,8 +114,39 @@
 
   // ---- WHO IS UNWELCOME -----------------------------------------------------------------------------------------
   function unwelcome(craft, nation, o) {
-    if (!craft || craft.destroyed) return false; const g = CBZ.game || {}, W = CBZ.warroom; let us = null, foe = null; try { us = W && W.nation ? W.nation() : null; foe = W && W.enemy ? W.enemy() : null; } catch (e) {}
-    if (foe && foe === nation || o && o.angry && o.angry()) return true; if (us && us === nation && CBZ.presGame && CBZ.presGame.on) return false; if ((g.wanted | 0) >= 4) return true; return !!(craft.hot && !craft.civilian && craft.sourceRec && (craft.sourceRec.nation || "republic") === nation);      // (whose machine it is, asks for it back)
+    if (!craft || craft.destroyed || !nation) return false;
+    const W = CBZ.warroom, us = W?.nation?.() || CBZ.factions?.militaryCountry?.() || CBZ.warVolunteer?.country?.();
+    if (o?.angry?.()) return true;
+    if (us && us !== nation && (W?.enemy?.() === nation || CBZ.polwar?.activeWarFor?.(us)?.sides?.includes(nation))) return true;
+    if (us === nation && CBZ.presGame?.on) return false;
+    const wanted = CBZ.jurisdiction?.wanted?.(nation) ?? CBZ.game?.wanted ?? 0;
+    if (wanted >= 4) return true;
+    return !!(craft.hot && !craft.civilian && craft.sourceRec && (craft.sourceRec.nation || "republic") === nation);
+  }
+
+  // Contact belongs to one battery and one aircraft. Its crew can stay
+  // mobilized after losing sight without passing a lock to the next town.
+  function track(q, c, dt) {
+    if (q.plane !== c) {
+      q.plane = c;
+      q.notice = q.level = 0;
+      q.wait = 1;
+    }
+    q.contact = q.engaged = false;
+    const height = c ? c.pos.y - q.y : 0;
+    const inRange = c && !c.onGround && height > 0 && height < q.top &&
+      Math.hypot(c.pos.x - q.x, c.pos.z - q.z) < q.r && live(q) &&
+      q.guns.some(gun => !gun.dead) && unwelcome(c, q.nation, q.o);
+    const delay = c?.flightProfile === "spirit" ? 4 : 1.4;
+    q.notice = clamp(q.notice + (inRange ? dt / delay : -dt / 2), 0, 1);
+    if (inRange && q.notice >= 0.45) {
+      q.hot = HOLD;
+      q.since += dt;
+      q.contact = true;
+      return q.notice >= 1;
+    }
+    if (q.hot > 0 && (q.hot -= dt) <= 0) q.since = 0;
+    return false;
   }
 
   // ---- WHAT ONE SEES AND HEARS ----------------------------------------------------------------------------------
@@ -154,21 +185,29 @@
     let Z = null; if (c) {
       const vx = (c.pos.x - S.lx) / dt, vy = (c.pos.y - S.ly) / dt, vz = (c.pos.z - S.lz) / dt, k = Math.min(1, dt * 3), h = Math.atan2(vx, vz); S.lx = c.pos.x; S.ly = c.pos.y; S.lz = c.pos.z; S.v += (Math.hypot(vx, vy, vz) - S.v) * k;
       if (S.h != null && S.v > 4) { let w = h - S.h; while (w > Math.PI) w -= 2 * Math.PI; while (w < -Math.PI) w += 2 * Math.PI; S.turn += (w / dt - S.turn) * k; } else S.turn = 0; S.h = h;
-      if (!c.onGround) for (const id in ZONES) { const q = ZONES[id]; if (Math.hypot(c.pos.x - q.x, c.pos.z - q.z) < q.r && c.pos.y - q.y < q.top && live(q) && unwelcome(c, q.nation, q.o)) { Z = q; break; } }
     }
-    for (const id in ZONES) { const q = ZONES[id]; if (q === Z) { q.hot = HOLD; q.since += dt; } else if (q.hot > 0 && (q.hot -= dt) <= 0) q.since = 0; }
-    const share = Z ? Z.share : 0, up = c ? c.pos.y - (CBZ.floorAt ? +CBZ.floorAt(c.pos.x, c.pos.z, c.pos.y) || 0 : 0) : 0;
-    S.level = clamp(S.level + fill({ inside: !!Z, share: share, up: up, v: S.v, turn: S.turn }) * dt, 0, 1);
-    if (!(share > 0) || S.level < 0.03 || up < 35) { S.wait = Math.max(S.wait, 0.6); return; } if ((S.wait -= dt) > 0) return;
-    const b = burst(S.level, share, rnd(), rnd()), a = rnd() * 6.283, u = rnd() * 1.5 - 0.75, w = Math.sqrt(1 - u * u), x = c.pos.x + Math.cos(a) * w * b.d, y = Math.max(c.pos.y - up + 25, c.pos.y + u * b.d), z = c.pos.z + Math.sin(a) * w * b.d; S.wait = b.wait; S.n++; puff(x, y, z);
+    const up = c ? c.pos.y - (CBZ.floorAt ? +CBZ.floorAt(c.pos.x, c.pos.z, c.pos.y) || 0 : 0) : 0;
+    S.level = 0;
+    for (const id in ZONES) {
+      const q = ZONES[id];
+      const inside = track(q, c, dt);
+      if (!inside && !q.level) continue;
+      q.level = clamp(q.level + fill({ inside, share: q.share, up, v: S.v, turn: S.turn }) * dt, 0, 1);
+      q.engaged = inside && q.share > 0 && q.level >= 0.03 && up >= 35;
+      if (!q.engaged) { q.wait = Math.max(q.wait, 0.6); continue; }
+      if (!Z || q.level > S.level) { Z = q; S.level = q.level; }
+    }
+    if (!Z || (Z.wait -= dt) > 0) return;
+    const share = Z.share;
+    const b = burst(S.level, share, rnd(), rnd()), a = rnd() * 6.283, u = rnd() * 1.5 - 0.75, w = Math.sqrt(1 - u * u), x = c.pos.x + Math.cos(a) * w * b.d, y = Math.max(c.pos.y - up + 25, c.pos.y + u * b.d), z = c.pos.z + Math.sin(a) * w * b.d; Z.wait = b.wait; S.n++; puff(x, y, z);
     if (b.hurt > 0 && CBZ.airCraftDamage) { S.near++; CBZ.airCraftDamage(c, b.hurt, x, z); } else if (b.d < 45 && CBZ.shake) { try { CBZ.shake(0.05); } catch (e) {} }
   }
   function guns(Z, dt) {
-    const c = S.craft; for (let i = 0; i < Z.guns.length; i++) {
+    const c = Z.engaged && S.craft; for (let i = 0; i < Z.guns.length; i++) {
       const q = Z.guns[i], m = q.m; if (!m || m.dead || m.you || !m.turret) continue; if (!q.on || !c) { if (Math.abs(m.pitch - 0.5) > 0.01) CBZ.gunMount.lay(m, m.yaw, 0.5, dt * 0.5); continue; }
       // about that way, never quite: it is only to be looked at
       const x = c.pos.x - q.car.pos.x, y = c.pos.y - q.car.pos.y - 1.2, z = c.pos.z - q.car.pos.z, t = q.wob + (Z.since + i) * 0.9; CBZ.gunMount.lay(m, Math.atan2(x, z) + 0.07 * Math.sin(t), Math.atan2(y, Math.hypot(x, z)) + 0.05 * Math.sin(t * 1.4), dt);
-      if ((q.t -= dt) > 0) continue; q.busy = q.busy > 0 ? q.busy - 1 : 5 + (rnd() * 5 | 0); q.t = q.busy > 0 ? 0.17 : 0.9 + rnd() * 1.3; if (S.level > 0.01) shoot(q);
+      if ((q.t -= dt) > 0) continue; q.busy = q.busy > 0 ? q.busy - 1 : 5 + (rnd() * 5 | 0); q.t = q.busy > 0 ? 0.17 : 0.9 + rnd() * 1.3; shoot(q);
     }
   }
   function tick(dt) {
@@ -179,8 +218,8 @@
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "flak-tracers", order: 74, upload: false, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city" && CBZ.scene && T()); }, make: function () { const R = streaks(); return R ? [new (T().InstancedMesh)(R.geometry, R.material, 1)] : []; } });
   CBZ.flak = { raise: raise, drop: drop, crew: crew, seat: seat, duty: duty, rules: rules, unwelcome: unwelcome, puff: puff,
     hot: function (id) { const Z = ZONES[id]; return !!(Z && Z.hot > 0); },
-    // the red rings on the map: where a gun still stands
-    zones: function () { const L = [], known = {}; for (const id in ZONES) { const Z = ZONES[id], n = Z.guns.filter(function (q) { return !q.dead; }).length; if (live(Z)) { if (n) L.push({ id: id, x: Z.x, z: Z.z, r: Z.r, share: n / Z.guns.length }); known[id] = true; } } ELSEWHERE.forEach(function (f) { let M = null; try { M = f(); } catch (e) {} (M || []).forEach(function (q) { if (!known[q.id] && q.share > 0) L.push(q); }); }); return L; },
+    // The chart distinguishes a known site from a live contact.
+    zones: function () { const L = [], known = {}; for (const id in ZONES) { const Z = ZONES[id], n = Z.guns.filter(function (q) { return !q.dead; }).length; if (live(Z)) { if (n) L.push({ id: id, x: Z.x, z: Z.z, r: Z.r, contact: !!Z.contact, engaged: !!Z.engaged, share: n / Z.guns.length }); known[id] = true; } } ELSEWHERE.forEach(function (f) { let M = null; try { M = f(); } catch (e) {} (M || []).forEach(function (q) { if (!known[q.id] && q.share > 0) L.push(q); }); }); return L; },
     // whoever has guns that are not standing yet says where they are: a function that gives [{ id, x, z, r, share }]
     elsewhere: ELSEWHERE, RADIUS: RADIUS,
     mend: function (id, i) { const Z = ZONES[id], q = Z && Z.guns[i]; if (q && q.dead) { if (Z.o.save) Z.o.save(i, false); down(q, false); } },

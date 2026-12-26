@@ -147,7 +147,7 @@
   const PIT_WALL_HALF = 0.3;
 
   // ---- construction --------------------------------------------------------
-  function makeWheel() { return { spin: 0, steer: 0, compress: 0, slip: 0, slipRatio: 0, load: 0, brakeHeat: 0, onGrass: false }; }
+  function makeWheel() { return { spin: 0, steer: 0, compress: 0, slip: 0, slipRatio: 0, load: 0, brakeHeat: 0, onGrass: false, temp: 65, wear: 0 }; }
 
   function createCar(opts) {
     opts = opts || {};
@@ -171,7 +171,7 @@
       assist: Object.assign({ abs: 1, tc: 1, stab: 0 }, opts.assist || {}),
       isPlayer: !!opts.isPlayer,
       // timing
-      t: 0, lapTimes: [], lastLap: 0, bestLap: 0, lapStartT: null, _lapHW: 0,
+      t: 0, trackCut: false, invalidLaps: 0, lapTimes: [], lastLap: 0, bestLap: 0, lapStartT: null, _lapHW: 0,
       // internals
       _aIn: 0, _aLong: 0, _aLat: 0, _shiftT: 0, _thrPrev: 0, _revT: 0,
       _dragMul: 1, _dfMul: 1,
@@ -290,7 +290,10 @@
       const vLong = wvx * sd + wvz * cd;
       const vLat = wvx * cd - wvz * sd;
       const fz = w.load;
-      const mu = sp.mu * grip * loadMu(sp, fz) * (front ? 1 - car._joltF : sp.muRear * (1 - car._joltR));
+      // Warm rubber grips, a locked tyre sheds tread, overheated rubber
+      // slides. Separate corners matter on an oval with sustained right load.
+      const thermal = 1 - Math.min(.14, Math.max(0,69-w.temp)*.001 + Math.max(0,w.temp-107)*.002);
+      const mu = thermal * (1 - .046*w.wear) * sp.mu * grip * loadMu(sp, fz) * (front ? 1 - car._joltF : sp.muRear * (1 - car._joltR));
       const fMax = mu * fz;
       const alpha = Math.atan2(vLat, Math.max(Math.abs(vLong), vReg * 0.999));
       let fy = -fMax * mf(sp, alpha);
@@ -336,6 +339,12 @@
       const comb = Math.hypot(Math.abs(alpha) / alphaPeak, Math.abs(ux) * 1.02);
       w.slip = sat ? 1 : clamp((comb - 0.85) / 0.6, 0, 1);
       w.slipRatio = sat ? (bApplied > 0 ? -1 : 0.4) : ux * 0.08;
+      // Scrub work at the contact patch, plus brake heat soak. Cooling
+      // continues under caution. Bounded, in game-time sprint-race units.
+      const scrub = Math.min(70000, Math.abs(fy*vLat) + Math.abs(fx*vLong*w.slipRatio));
+      const heating = scrub*.000052 + w.brakeHeat*.7;
+      w.temp = clamp(w.temp + h*(heating - (w.temp-30)*(.004 + speedAbs*.00049)), 30, 175);
+      w.wear = Math.min(1,w.wear + h*scrub*(1 + Math.max(0,w.temp-105)*.022)/19500000);
       const ang = sat && bApplied > 0 ? 0 : (vLong / sp.rWheel) * (1 + (sat ? 0.6 : 0));
       w.spin = (w.spin + ang * h) % TWO_PI;
       w.compress = clamp((fz - sp.mass * G / 4) / 210000, -0.05, 0.07);
@@ -391,17 +400,28 @@
     if (Math.abs(d) > 30 && d > 0) d -= L;
     car.lapS += d;
     car.t += h;
+    // The apron and pit lane are legal. A trip across the infield must
+    // not award a lap just because nearest() projected onto the far straight.
+    if (car.u < D.APRON_IN - 2 && (car.u < PIT.u - PIT.w/2 - 2 || Math.abs(core.ds(0,car.s)) > PIT.outS + 2)) car.trackCut = true;
     const fl = Math.floor(car.lapS / L);
     if (fl > car._lapHW) {
+      // Interpolate the actual crossing within this substep. Two cars
+      // often reach the line in one phone frame, in either array order.
+      const crossing = car.t - h * clamp((car.lapS - fl*L) / Math.max(1e-9,d),0,1);
+      if (car.trackCut && fl > 0) {
+        car.lapS -= L; car.invalidLaps++; car.trackCut=false;
+        car.lapStartT = crossing;
+        return;
+      }
       car._lapHW = fl;
       if (fl >= 1) {
         if (car.lapStartT != null) {
-          const lt = car.t - car.lapStartT;
+          const lt = crossing - car.lapStartT;
           car.lapTimes.push(lt); car.lastLap = lt;
           if (!car.bestLap || lt < car.bestLap) car.bestLap = lt;
         }
-        car.lapStartT = car.t;
-      } else if (fl === 0) car.lapStartT = car.t;   // the start: crossing from the grid
+        car.lapStartT = crossing;
+      } else if (fl === 0) car.lapStartT = crossing;   // the start: crossing from the grid
     }
     car.lap = Math.max(0, car._lapHW);
   }
@@ -573,13 +593,18 @@
         const B = cars[j];
         const gap = core.ds(A.s, B.s) - 4.9;               // B ahead of A by gap (bumper to bumper)
         if (gap < -0.5 || gap > DRAFT_LEN) continue;
+        // A spun or parked car creates no tow. Ramp in as the leading
+        // car gathers speed and the following car aligns with its wake.
+        if (B.speed < 8 || A.speed < 5) continue;
         const du = Math.abs(B.u - A.u);
         if (du > DRAFT_W + 1.2) continue;
         const lat = clamp(1 - Math.max(0, du - 0.4) / (DRAFT_W + 0.8), 0, 1);
         const close = 1 - clamp(gap, 0, DRAFT_LEN) / DRAFT_LEN;
-        const d = lat * (0.25 + 0.75 * close * close) * (B.speed > 15 ? 1 : 0);
+        const alignment = clamp((Math.cos(A.yaw - B.yaw) - .5) * 2, 0, 1);
+        const flow = alignment * clamp((B.speed-8)/19, 0, 1) * clamp((A.speed-5)/15, 0, 1);
+        const d = lat * close * (.56 + .44*close) * flow;
         if (d > A.draft) A.draft = d;
-        if (gap < 6) B._bump = Math.max(B._bump, lat * (1 - gap / 6));
+        if (gap < 6) B._bump = Math.max(B._bump, lat * flow * clamp(1 - gap / 6,0,1));
       }
     }
     for (let i = 0; i < n; i++) {

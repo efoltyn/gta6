@@ -525,10 +525,34 @@
     const e = econ(), it = e && e.ITEMS[name]; if (!it) return 0;
     let mul = it.tag === "valuable" ? SELL_HI : SELL_LO;
     if (it.tag === "weapon") mul = 0.35;                     // a used gun with no paper on it
-    if (it.luxe) mul = 0.62;                                  // a broker who moves seven figures takes a thinner cut
+    if (it.luxe) mul = it.tag === "jewelry" ? 0.72 : 0.62;                                  // a broker who moves seven figures takes a thinner cut
     const rep = (e.fenceBonus && e.fenceBonus()) || 0;        // your rep shaves the haircut (shared faucet)
-    mul = Math.min(it.luxe ? 0.7 : 0.6, mul + rep);           // capped UNDER the jeweller's clean-ish payout
-    return Math.max(1, Math.round(it.value * mul));
+    mul = Math.min(it.luxe ? (it.tag === "jewelry" ? .80 : .70) : .60, mul + rep);           // capped UNDER the jeweller's clean-ish payout
+    const retail = it.tag === "jewelry" ? e.buyPrice(name) : it.value;
+    return Math.max(1, Math.round(retail * mul));
+  }
+
+  // Sell spare clean pieces first, then the newest stolen unit. Both the
+  // counter quote and the handoff use the provenance of that exact piece.
+  function proceeds(name, n, where, each) {
+    const have = econ().count(name), hot = CBZ.cityHotCount?.(name) || 0;
+    const count = Math.min(n, Math.max(0, have - (isWorn(name) ? 1 : 0)));
+    const used = Math.max(0, count - (have - hot));
+    let total = (count - used) * each;
+    for (let i = 0; i < used; i++) {
+      const rec = g.cityHot[name][hot - 1 - i];
+      total += CBZ.cityHotKnown(rec, where) ? Math.max(1, Math.round(each * CBZ.cityHotCut)) : each;
+    }
+    return { total, used, count };
+  }
+  CBZ.cityResaleQuote = proceeds;
+  function sellUnits(name, n, where) {
+    const e = econ();
+    if (!e || !fenceable(e.ITEMS[name])) return 0;
+    const q = proceeds(name, n, where, fencePrice(name));
+    if (!q.count || !e.take(name, q.count)) return 0;
+    if (q.used) CBZ.cityHotDrop(name, q.used);
+    return q.total;
   }
 
   /* ---- ON HIS COUNTER ------------------------------------------------------
@@ -553,7 +577,7 @@
     if (!e || S.offer || !S.till || !S.till.open()) return;
     const it = e.ITEMS[name];
     const before = e.count(name);
-    if (before <= 0) return;
+    if (!fenceable(it) || before <= (isWorn(name) ? 1 : 0)) return;
     const hotN = CBZ.cityHotCount ? CBZ.cityHotCount(name) : 0;
     const hot = hotN >= before;                               // every one you carry is stolen: this one is
     const rec = hot && CBZ.cityHotTake ? CBZ.cityHotTake(name) : null;
@@ -580,17 +604,18 @@
     else said();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
-  function dropOfferModel(S) {
-    const o = S.offer;
+  function dropOfferModel(o) {
     if (o && o.model && o.model.parent) { o.model.parent.remove(o.model); if (SF()) SF().disposeTree(o.model); }
   }
   function acceptOffer(S) {
     const o = S.offer, e = econ();
     if (!o || !e || !CBZ.city || !S.till || !S.till.open()) return;
     S.offer = null;
-    dropOfferModel(S);
+    dropOfferModel(o);
     CBZ.city.addCash(o.price);
     if (e.bumpFenceRep) e.bumpFenceRep(1);
+    CBZ.cityBlingPlayerDirty?.();
+    CBZ.cityWorldCommit?.();
     if (CBZ.sfx) CBZ.sfx("coin");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
@@ -600,7 +625,9 @@
     if (!o) return;
     S.offer = null;
     const back = function () {
-      dropOfferModel(S);
+      if (o.returned) return;
+      o.returned = true;
+      dropOfferModel(o);
       if (e) e.add(o.name, 1);
       if (o.rec && CBZ.cityHotPut) CBZ.cityHotPut(o.name, o.rec);
       if (o.unarmed && CBZ.unlockWeapon) CBZ.unlockWeapon(o.unarmed, { select: false });
@@ -659,13 +686,15 @@
     if (Array.isArray(led.cityPawnTickets)) g.cityPawnTickets = led.cityPawnTickets.map((t) => Object.assign({}, t));
   }
   function itemValue(name) { const e = econ(), it = e && e.ITEMS[name]; return it ? (it.value || 0) : 0; }
-  function loanOffer(name) {
-    const v = itemValue(name);
-    const principal = Math.max(1, Math.round(v * LOAN_FRAC));
+  function loanOffer(name, where) {
+    const v = econ().ITEMS[name]?.tag === "jewelry" ? econ().buyPrice(name) : itemValue(name);
+    const hot = CBZ.cityHotCount?.(name) >= econ().count(name) && CBZ.cityHotNewest?.(name);
+    const rate = hot && CBZ.cityHotKnown(hot, where) ? CBZ.cityHotCut : 1;
+    const principal = Math.max(1, Math.round(v * LOAN_FRAC * rate));
     return { principal, fee: Math.round(principal * LOAN_FEE), redeem: principal + Math.round(principal * LOAN_FEE), term: LOAN_TERM };
   }
   // the canonical engine hook. Accepts a NAME ("Rolex") or a {name} record.
-  function pawnLoan(item) {
+  function pawnLoan(item, where) {
     const e = econ(); if (!e || !CBZ.city) return null;
     const name = (item && item.name) || item;
     if (!name || typeof name !== "string") return null;
@@ -673,12 +702,13 @@
     if (!it || (it.tag !== "valuable" && it.tag !== "wearable" && it.tag !== "jewelry")) return null;
     if ((e.count ? e.count(name) : 0) <= 0) return null;
     if (isWorn(name) && e.count(name) <= 1) return null;
-    const o = loanOffer(name);
+    const o = loanOffer(name, where || cityStore?.where || "city");
     if (!(o.principal > 0) || !isFinite(o.principal)) return null;
-    if (!e.take(name, 1)) return null;                         // collateral leaves your pockets, into the cage
+    const hot = (CBZ.cityHotCount?.(name) || 0) >= e.count(name) ? CBZ.cityHotTake(name) : null;
+    if (!e.take(name, 1)) { if (hot) CBZ.cityHotPut(name, hot); return null; }
     CBZ.city.addCash(o.principal);
     const id = "pawn-" + Math.floor(now() * 1000) + "-" + (tickets().length);
-    const t = { id, name, principal: o.principal, fee: o.fee, redeem: o.redeem, born: now(), expires: now() + o.term, forfeit: false };
+    const t = { id, name, hot, principal: o.principal, fee: o.fee, redeem: o.redeem, born: now(), expires: now() + o.term, forfeit: false };
     tickets().push(t);
     if (CBZ.sfx) CBZ.sfx("coin");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -695,6 +725,7 @@
     if (!CBZ.city.canAfford(t.redeem)) { note(fmt$(t.redeem), 1.4); return false; }
     if (!CBZ.city.spend(t.redeem)) return false;
     e.add(t.name, 1);                                          // your item, back in your pocket
+    if (t.hot) CBZ.cityHotPut?.(t.name, t.hot);
     t.forfeit = true; t.redeemed = true;                       // close the ticket
     pruneTickets();
     if (CBZ.sfx) CBZ.sfx("coin");
@@ -731,23 +762,18 @@
     return null;
   }
   function sellAll(S) {
-    const list = sellable(false).filter(function (s) { const it = s.it; return it.tag !== "weapon"; });
+    if (S.dead || S.offer || !S.till?.open()) return;
     let total = 0;
-    const e = econ();
-    for (const s of list) for (let i = 0; i < s.n; i++) {
-      if (isWorn(s.name) && (e.count(s.name) <= 1)) break;
-      const hotN = CBZ.cityHotCount ? CBZ.cityHotCount(s.name) : 0;
-      const rec = hotN >= e.count(s.name) && CBZ.cityHotTake ? CBZ.cityHotTake(s.name) : null;
-      const knows = !!(rec && CBZ.cityHotKnown(rec, S.where));
-      if (!e.take(s.name, 1)) break;
-      total += Math.max(1, Math.round(fencePrice(s.name) * (knows ? CBZ.cityHotCut : 1)));
+    for (const s of sellable3()) total += sellUnits(s.name, s.n, S.where);
+    if (total > 0 && CBZ.city) {
+      CBZ.city.addCash(total); econ().bumpFenceRep?.(1);
+      CBZ.cityBlingPlayerDirty?.(); CBZ.cityWorldCommit?.(); CBZ.sfx?.("coin");
     }
-    if (total > 0 && CBZ.city) { CBZ.city.addCash(total); if (e.bumpFenceRep) e.bumpFenceRep(1); if (CBZ.sfx) CBZ.sfx("coin"); }
   }
-  function sellAllTotal() {
-    let t = 0;
-    for (const s of sellable(false)) if (s.it.tag !== "weapon") t += fencePrice(s.name) * s.n;
-    return t;
+  function sellAllTotal(S) {
+    let total = 0;
+    for (const s of sellable3()) total += proceeds(s.name, s.n, S.where, fencePrice(s.name)).total;
+    return total;
   }
   /* ONE WORD LEADS TO THE NEXT (city/interactions.js `next`): at the sell end "Sell" leads to what (the two he would pay
      most for, and All), what is chosen sits on his counter and the offer is Accept / Reject, nothing else. At the loan end
@@ -762,7 +788,7 @@
   function sellSet(d) {
     const list = sellable(false), all = sellable3().length > 1, L = [];
     for (const s of list.slice(0, all ? 2 : 3)) L.push(word("pawn-offer-" + L.length, s.name, () => offerItem(d.store, s.name), () => offerSet(d)));
-    if (all) L.push(word("pawn-sell-all", "All " + fmt$(sellAllTotal()), () => sellAll(d.store)));
+    if (all) L.push(word("pawn-sell-all", "All " + fmt$(sellAllTotal(d.store)), () => sellAll(d.store)));
     return L;
   }
   function ticketSet() {
@@ -805,9 +831,9 @@
           canShow: (d) => d.mode === "sell" && !d.store.offer && open(d) && sellable(false).length > 0, onSelect: () => {}, next: (d) => sellSet(d) },
         // the loan end
         { id: "pawn-loan", slot: "e", prio: 6, forceYes: true, say: true,
-          label: kept(() => { const t = sellable(true)[0]; return t ? "Pawn " + t.name + " " + fmt$(loanOffer(t.name).principal) : "Pawn"; }),
+          label: kept((d) => { const t = sellable(true)[0]; return t ? "Pawn " + t.name + " " + fmt$(loanOffer(t.name, d.store.where).principal) : "Pawn"; }),
           canShow: (d) => d.mode === "loan" && open(d) && sellable(true).length > 0,
-          onSelect: () => { const t = sellable(true)[0]; if (t) pawnLoan(t.name); } },
+          onSelect: (d) => { const t = sellable(true)[0]; if (t && open(d)) pawnLoan(t.name, d.store.where); } },
         { id: "pawn-redeem", slot: "e", prio: 4, say: true,
           label: kept(() => { const L = liveTickets(); return L.length === 1 ? "Redeem " + L[0].name + " " + fmt$(L[0].redeem) : "Redeem"; }),
           canShow: (d) => d.mode === "loan" && !!d.store.till && d.store.till.open() && liveTickets().length > 0,
@@ -1089,9 +1115,12 @@
   CBZ.cityPawnLot = function () { return (cityStore && cityStore.lot) || null; };
   // harness handle: fence one unit straight (no counter scene)
   CBZ.cityPawnSell = function (name) {
-    const e = econ(); if (!e || (e.count ? e.count(name) : 0) <= 0 || !CBZ.city) return false;
-    if (!e.take(name, 1)) return false;
-    CBZ.city.addCash(fencePrice(name));
+    if (!CBZ.city) return false;
+    const paid = sellUnits(name, 1, cityStore?.where || "city");
+    if (!paid) return false;
+    CBZ.city.addCash(paid);
+    econ().bumpFenceRep?.(1);
+    CBZ.cityBlingPlayerDirty?.();
     return true;
   };
   CBZ.cityPawnRedeem = function (id) {

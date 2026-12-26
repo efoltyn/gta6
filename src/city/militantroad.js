@@ -260,6 +260,7 @@
   function tollStep(g, dt) {
     const P = you(), b = blockAt(g), d = dist(P, b), car = CBZ.player.driving && CBZ.player._vehicle, v = car ? Math.abs(car.v || 0) : 0, man = flagger(g);
     if (!man) return;
+    if (K.member?.()) { g.toll = null; return; }
     if (T0.t < (T0.pass || 0)) { if (d < 45 && !g.waved) { g.waved = true; say(man, pick(["Go on.", "He's paid. Let him through."])); } if (d > 90) g.waved = false; return; }
     if (d > 130) { g.toll = null; return; }
     const saw = K.sees(man, PA(), { range: 120, wide: true }) || g.trucks.some(function (t) { return t.mount && t.mount.gunner && K.sees(t.mount.gunner, PA(), { range: 110, wide: true }); });
@@ -537,7 +538,7 @@
     if ((g.wT = (g.wT || 0) - 0.2) > 0) return; g.wT = 1;
     const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && !a.dead && a.pos && Math.hypot(a.pos.x - g.x, a.pos.z - g.z) < 70) { hostile(g, a, "police"); return; } }
     for (let i = 0; i < GR.length; i++) { const o = GR[i]; if (o !== g && o.real && CBZ.militantDeeds && CBZ.militantDeeds.feud(g.id, o.id) && Math.hypot(o.x - g.x, o.z - g.z) < 95) { const t = o.trucks.find(function (q) { return q.car && q.crew.some(function (p) { return !p.dead; }); }), p = t && t.crew.find(function (q) { return !q.dead; }); if (p) { event("feud", { a: g.id, b: o.id }); hostile(g, p, "feud"); return; } } }
-    if (g.state === "patrol" && T0.t > (T0.pass || 0) && dist(P, g) < 34 && !CBZ.player.driving && CBZ.cityHasGun && CBZ.cityHasGun()) { const p = g.trucks[0].crew[0]; if (p && K.sees(p, PA(), { range: 60, wide: true })) hostile(g, PA(), "armed"); }
+    if (g.state === "patrol" && !K.member?.() && T0.t > (T0.pass || 0) && dist(P, g) < 34 && !CBZ.player.driving && CBZ.cityHasGun && CBZ.cityHasGun()) { const p = g.trucks[0].crew[0]; if (p && K.sees(p, PA(), { range: 60, wide: true })) hostile(g, PA(), "armed"); }
   }
   /* THE GRUDGE. After dark, a night or more after what you did, while you are
      in their desert: the group leaves its road and comes to you. */

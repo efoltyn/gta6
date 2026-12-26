@@ -7088,6 +7088,8 @@
   // ---- enter / exit ----
   CBZ.cityEnterVehicle = function (car, opts) {
     if (car?._navalMission || car?._landingBusy) return false;
+    if (!opts?.instant && car && CBZ.isMarineHull?.(car) &&
+        (CBZ.player?._swim || CBZ.boatHelmFree && !CBZ.boatHelmFree(car))) return false;
     wakeCar(car);
     if (!car || car.player) return false;
     // CUFFED (CBZ.arrest.playerCuffed): no hand for the handle, none for the

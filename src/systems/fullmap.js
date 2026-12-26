@@ -213,14 +213,33 @@
   }
   function pickSet(x, z) {
     const b = boundsFor("city");
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
+    PICK.review = null;
     PICK.x = Math.max(b.minX, Math.min(b.maxX, x));
     PICK.z = Math.max(b.minZ, Math.min(b.maxZ, z));
     PICK.label = pickLabel(PICK.x, PICK.z);
     if (map.active) draw();
   }
+  function clearSelection() {
+    if (!PICK) return clearWaypoint();
+    PICK.x = PICK.z = PICK.review = null;
+    PICK.label = "";
+    draw();
+  }
   function pickConfirm() {
     if (!PICK || PICK.x == null) return false;
     const P = PICK;
+    // A change of borders or diplomatic status invalidates the review.
+    if (P.reviewAt) {
+      const review = P.reviewAt(P.x, P.z);
+      if (!P.review || P.review !== review) {
+        P.review = review;
+        P.reviewTime = performance.now();
+        draw();
+        return false;
+      }
+      if (performance.now() - P.reviewTime < 400) return false;
+    }
     PICK = null;
     close();
     if (P.onPick) { try { P.onPick(P.x, P.z, P.label); } catch (e) {} }
@@ -234,7 +253,7 @@
     PICK = {
       title: o.title || "TARGET", confirm: o.confirm || "Launch", ask: o.ask || "", rings: (o.rings || []).slice(),
       tone: o.tone || "nuke", labelAt: o.labelAt || null, onPick: o.onPick || null, onCancel: o.onCancel || null,
-      x: null, z: null, label: "",
+      x: null, z: null, label: "", reviewAt: o.reviewAt, review: null,
     };
     if (atlasButton) atlasButton.hidden = true;
     if (o.at && isFinite(o.at.x) && isFinite(o.at.z)) pickSet(o.at.x, o.at.z);
@@ -479,8 +498,12 @@
       if (el.textContent !== want) el.textContent = want;
     };
     set(closeBtn, KEYCAPS.close);
-    set(clearBtn, KEYCAPS.clear);
-    set(placeHint, KEYCAPS.place);
+    // The navigation compass also refreshes these at 8 Hz. Leave the
+    // target board in sole control of its footer until that session ends.
+    if (!PICK) {
+      set(clearBtn, KEYCAPS.clear);
+      if (!map.active || !patriotContext()) set(placeHint, KEYCAPS.place);
+    }
     // The arrow's "[M] map" tail. #waypointGuide is pointer-events:none, so
     // there is no touch verb to swap in — a finger opens the map by tapping the
     // minimap (wired below), which the arrow is in no position to advertise.
@@ -694,7 +717,7 @@
     // Refresh the active GPS route on map open so street directions always
     // start from where the player is right now.
     const curWp = activeWaypoint();
-    if (curWp && !patriotContext()) rebuildRoute(curWp);
+    if (curWp && !PICK && !patriotContext()) rebuildRoute(curWp);
     if (!ready) draw();
     map.opening = false;
     updateGuide();
@@ -893,15 +916,30 @@
       mapLabel(isNuke ? "BOMBER · NUKE" : "BOMBER", bx, bz - 15, { size: 10, fill: col, haloC: "rgba(0,0,0,.85)", force: true });
     }
   }
-  /* In Frontier every town has guns, and sixteen red rings over a country are a table cloth: they are drawn for whoever flies, and of a
-     country whose guns he has seen (src/frontier/recon.js). */
-  function gunsUnseen(q) {
-    const F = CBZ.frontier, R = F && F.recon, m = /^town:(\d+)$/.exec(q.id || ""); if (!R || !m) return false; const P = CBZ.player;
-    return !(P && P._aircraft) && !R.seen(+m[1]).some(function (e) { return e.k === "guns"; });
-  }
-  // the sky the guns of a base reach (city/flak.js): a red ring, paler with every gun that is gone
+  // A scouted emplacement is charted quietly. A red ring means a live
+  // battery has a track on this flight, independent of police stars.
   function drawGunSky(p) {
-    if (mode() !== "city" || !CBZ.flak) return; const L = CBZ.flak.zones(); for (let i = 0; i < L.length; i++) { const q = L[i], x = p.x(q.x), z = p.z(q.z), r = q.r * p.sc; if (gunsUnseen(q)) continue; ctx.save(); ctx.beginPath(); ctx.arc(x, z, r, 0, Math.PI * 2); ctx.fillStyle = "rgba(226,58,44," + (0.09 * q.share).toFixed(3) + ")"; ctx.fill(); ctx.strokeStyle = "rgba(240,66,50," + (0.35 + 0.55 * q.share).toFixed(2) + ")"; ctx.lineWidth = 2.2; ctx.setLineDash([9, 6]); ctx.stroke(); ctx.restore(); }
+    if (mode() !== "city" || !CBZ.flak || atlas) return;
+    const recon = CBZ.frontier?.recon;
+    for (const q of CBZ.flak.zones()) {
+      const x = p.x(q.x), z = p.z(q.z), r = q.r * p.sc;
+      if (x+r < 0 || z+r < 0 || x-r > W || z-r > H) continue;
+      const town = /^town:(\d+)$/.exec(q.id);
+      if (!q.contact && (!town || !recon || !recon.seen(+town[1]).some(e => e.k === "guns"))) continue;
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(x, z, q.contact ? r : 3.5, 0, Math.PI * 2);
+      if (q.contact) {
+        ctx.strokeStyle = q.engaged ? "rgba(248,78,57,.9)" : "rgba(248,186,82,.78)";
+        ctx.lineWidth = q.engaged ? 2.2 : 1.6;
+        ctx.setLineDash([9, 6]);
+        ctx.stroke();
+      } else {
+        ctx.fillStyle = "rgba(222,188,132,.75)";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
   }
   function drawWaypoint(p) {
     if (PICK) { drawPick(p); return; }
@@ -4647,20 +4685,13 @@
         : (mapName || (FR ? "FRONTIER" : MODE_TITLE[which]) || "AREA MAP");
       if (titleEl.textContent !== t) titleEl.textContent = t;
     }
-    if (placeHint && fireControl) {
-      placeHint.textContent = "";
-    } else if (placeHint && PICK) {
-      placeHint.textContent = PICK.ask ? "" : PICK.x == null
-        ? (CBZ.touchMode ? "Tap anywhere on the map to pick strike target" : "Click anywhere on the map to pick strike target")
-        : (CBZ.touchMode ? "Tap to move target · tap Launch to confirm" : "Click to move target · Enter or Launch to confirm");
-    }
-    // targeting keeps its instructions on screen; the plain map's one line fades
+    if (placeHint && (PICK || fireControl) && placeHint.textContent) placeHint.textContent = "";
     root.classList.toggle("hint-keep", !!(PICK || fireControl));
     if (launchBtn) {
       launchBtn.hidden = !fireControl && !PICK;
       launchBtn.disabled = PICK ? PICK.x == null : !activeWaypoint("city");
-      launchBtn.textContent = PICK ? PICK.confirm
-        : "Fire";
+      const label = !PICK ? "Fire" : PICK.reviewAt && !PICK.review ? "Review" : PICK.confirm;
+      if (launchBtn.textContent !== label) launchBtn.textContent = label;
     }
     if (clearBtn) {
       if (PICK) { if (clearBtn.textContent !== "Cancel") clearBtn.textContent = "Cancel"; }
@@ -4723,7 +4754,12 @@
     if (PICK) {
       const pp = CBZ.player && CBZ.player.pos;
       const d = PICK.x != null && pp ? Math.hypot(PICK.x - pp.x, PICK.z - pp.z) : 0;
-      if (readout) { readout.hidden = false; readout.textContent = PICK.x == null ? PICK.ask || "Select a target on the map" : (PICK.label ? PICK.label + " - " : "") + (d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m"); }
+      if (readout) {
+        const distance = d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m";
+        const line = PICK.x == null ? PICK.ask || "Select a target" : PICK.review || [PICK.label, distance].filter(Boolean).join(" · ");
+        readout.hidden = false;
+        if (readout.textContent !== line) readout.textContent = line;
+      }
       if (legend && map._legendHTML !== "") { map._legendHTML = ""; legend.innerHTML = ""; }
       chromeCheck();
       return;
@@ -5182,8 +5218,13 @@
       // still runs, because the card only preventDefaults; input.js latched the
       // key before it either way.
       const cardUp = !!(CBZ.controls && CBZ.controls.open && CBZ.controls.open());
-      if (!e.repeat && !cardUp) { if (PICK) { PICK.x = null; PICK.z = null; PICK.label = ""; draw(); } else clearWaypoint(); }
+      if (!e.repeat && !cardUp) clearSelection();
       return;
+    }
+    if (map.active && e.key === "Enter" && (PICK || patriotContext())) {
+      if (e.repeat) { e.preventDefault(); return; }
+      // Enter on a focused Cancel or Close must activate that button.
+      if (e.target?.closest?.("button")) return;
     }
     if (e.repeat) return;
     // M ALWAYS toggles the full map (owner's order: the binding is M, layout-safe
@@ -5202,7 +5243,7 @@
       if (PICK) pickConfirm(); else fireControlLaunch();
       e.preventDefault();
     }
-    else if (map.active && (e.key === "Backspace" || e.key === "Delete")) { clearWaypoint(); e.preventDefault(); }
+    else if (map.active && (e.key === "Backspace" || e.key === "Delete")) { clearSelection(); e.preventDefault(); }
     else if (map.active && panMode() && k === "f") { setCityView(true); draw(); e.preventDefault(); }   // F = fit the whole world
     else if (map.active && panMode() && (k === "-" || k === "_")) { zoomStep(-1); e.preventDefault(); }
     else if (map.active && panMode() && (k === "=" || k === "+")) { zoomStep(1); e.preventDefault(); }

@@ -137,15 +137,6 @@
   const WADE_ABOVE = 1.08;
   const QUAY = 28;             // land extends this far past the road grid (world.js)
 
-  // ---- BOARDING A HULL FROM THE WATER -------------------------------------
-  // The boarding point on any boat is the TRANSOM / swim platform — the one
-  // place on a hull that sits at water level, and on a real motor yacht it is
-  // literally the embarkation point (the tender ties up there). So we offer the
-  // stern and land you a step FORWARD of it, in the cockpit, rather than on the
-  // platform lip where the next swell would wash you back off.
-  const BOARD_REACH = 3.2;     // m from the transom you can reach up and haul in
-  const BOARD_MAX_V = 3.0;     // m/s — you cannot board a hull that is under way
-  const BOARD_STEP_IN = 0.9;   // m forward of the transom the landing sits
   // ANY DECK IN ARM'S REACH (a pontoon, a pile jetty, a slipway, a gangway, a
   // boat's side deck, the steps at the root of a mole). The swimmer's centre
   // is held 0.55 m off a float by its side, so a 0.8 m marina finger spans
@@ -159,11 +150,6 @@
                                // superyacht's main deck is deliberately out of
                                // reach — you board it over the swim platform.
 
-  // "Is this vehicle a boat" is written out identically in city/vehicles.js
-  // (isMarineCar) and world/water_buoyancy.js (isMarine). world/water_hulls.js
-  // publishes the single shared predicate; we consume THAT and keep the same
-  // body inline as the degrade-safe fallback, so this file never adds a fourth
-  // independent copy of the test.
   // ---- STANDING ON SOMETHING THAT FLOATS ----------------------------------
   // The wade test claims you the moment your feet drop below the LIVE surface
   // plus WADE_ABOVE. That is correct over open water and wrong the instant you
@@ -196,14 +182,6 @@
     if (f > 0.05 && f > surf - 0.35 && P.pos.y >= f - 0.3) return true;
     if (!CBZ.builtTopAt) return false;
     return CBZ.builtTopAt(P.pos.x, P.pos.z, P.pos.y + 0.1) > surf - 0.35;
-  }
-
-  function marineHull(car) {
-    if (CBZ.isMarineHull) return !!CBZ.isMarineHull(car);
-    if (!car) return false;
-    const feel = car._playerCarFeel;
-    if (feel) return !!feel.marine;
-    return !!(car.model && car.model.body === "boat");
   }
 
   // Water column depth model near the coast. The rendered world has NO
@@ -786,71 +764,9 @@
     // decks together) and keeps an answer only where a platform or deck
     // raised it above the bare floor: out here the floor is the flat phantom
     // y=0 under the whole sea and is not a way out.
-    {
-      const d = deckSpot(x, z);
-      if (d && d.d < bd) { bd = d.d; best = d.spot; }
-    }
-    // OPEN HULLS (WATER_BOARD_BOATS): a boat with no walkable deck is not
-    // something you stand ON — climbing aboard a runabout or a RIB means taking
-    // the helm. Hulls that DO have a deck rig are already covered by the probe
-    // above, so they are skipped here.
-    // Scored on the same distance ladder as the land spots, so if you are two
-    // metres off a quay and twenty off a yacht you still get offered the quay.
-    if (CFG.WATER_BOARD_BOATS !== false && CBZ.cityCars) {
-      const cars = CBZ.cityCars;
-      for (let i = 0; i < cars.length; i++) {
-        const c = cars[i];
-        // c.player: you are already aboard. c.dead: a swamped wreck is not a
-        // refuge — it is the thing that just sank under you.
-        if (!c || c.dead || c.player || !c.pos || !c.group) continue;
-        // cheap reject first: this runs every frame you are in the water and
-        // CBZ.cityCars is the whole fleet. BOARD_REACH is ~3m and the longest
-        // hull is ~34m, so nothing beyond 40m of the origin can possibly reach.
-        const rx = c.pos.x - x, rz = c.pos.z - z;
-        if (rx * rx + rz * rz > 1600) continue;
-        if (!marineHull(c)) continue;
-        if (Math.abs(+c.v || 0) > BOARD_MAX_V) continue;   // no boarding a hull under way
-        const hs = c._hullSpec;
-        const dims = c._visualDims || c.dims;
-        const len = (hs && +hs.loa > 1) ? +hs.loa
-          : (dims && +dims.length > 1) ? +dims.length : 6.2;
-        const h = +c.heading || 0;
-        const fx = Math.sin(h), fz = Math.cos(h);        // vehicles.js forward convention
-        const aft = (hs && Number.isFinite(+hs.sternOffset)) ? +hs.sternOffset : len * 0.5;
-        // the transom itself — what you swim up to and grab
-        const ex = c.pos.x - fx * aft, ez2 = c.pos.z - fz * aft;
-        const d = Math.hypot(ex - x, ez2 - z);
-        if (d >= bd || d > BOARD_REACH) continue;
-        bd = d;
-        // TWO KINDS OF BOARDING, and the hull decides which.
-        //  • A hull with a WALKABLE DECK (world/water_hulls.js registers one
-        //    through CBZ.movingPlatform — a cruiser, a yacht) hauls you out ONTO
-        //    the deck: you stand up in the cockpit and can walk the boat.
-        //  • An open hull (a RIB, the runabout) has no deck to stand on, so
-        //    climbing aboard means taking the helm — the existing
-        //    CBZ.cityEnterVehicle path, unchanged.
-        // Without the deck branch we would haul you onto a hull that groundAt()
-        // knows nothing about and you would drop straight back into the sea, so
-        // the deck flag is REQUIRED, never assumed.
-        // land a step INBOARD of the transom so the next swell can't wash you
-        // straight back off the platform lip.
-        const lx = ex + fx * BOARD_STEP_IN, lz = ez2 + fz * BOARD_STEP_IN;
-        // Height comes from the RIG, never from a second guess: ask the same
-        // ground query physics.js asks, so the deck we stand you on is the deck
-        // you will actually be supported by next frame. A hull that claims a
-        // deck rig but has no surface at the transom (a mis-authored spec) falls
-        // through to the helm branch rather than dropping you in the sea.
-        let deckY = null;
-        if (c._deckRig && CBZ.mpGroundAt) {
-          const surfL = surfAt(lx, lz);
-          const t = CBZ.mpGroundAt(lx, lz, surfL + DECK_REACH_UP, -Infinity);
-          if (t > surfL - 0.2 && t < surfL + DECK_REACH_UP) deckY = t;
-        }
-        best = (deckY != null)
-          ? { x: lx, z: lz, y: deckY, boat: c, deck: true }
-          : { x: lx, z: lz, boat: c, helm: true };
-      }
-    }
+    const dock=deckSpot(x,z);
+    const d=CBZ.boatBoardSpot ? CBZ.boatBoardSpot(x,z,surfAt(x,z),dock) : dock;
+    if (d && (d.d<bd || d.spot.boat && best?.x===x && best?.z===z)) best=d.spot;
     return best;
   }
 
@@ -890,7 +806,7 @@
     addEventListener("keydown", function (e) {
       // Only while the haul-out prompt is actually up, so Space keeps meaning
       // "rise" underwater and "jump" everywhere else.
-      if (e && e.key === " " && _promptEl && _promptEl.style.display === "block") climbPress = true;
+      if (e?.key === " " && !e.repeat && swimming && climbVerb) climbPress = true;
     });
   }
   // Public one-liners so the touch layer (or a mission) can drive the swimmer
@@ -928,6 +844,7 @@
   // water actually owned; without it, walking off a beach popped you half a
   // metre into the air before buoyancy pulled you back down.
   function enterWater(P, fallSpeed, startY, hvx, hvz) {
+    grab=null;
     swimming = true;
     P._swim = true;
     if (CBZ.playerChar) CBZ.playerChar.swimming = true;
@@ -969,7 +886,82 @@
     if (!pool && !survOn() && CBZ.city && CBZ.city.note) CBZ.city.note("In the drink, swim to the seawall before you tire out", 2.6);
   }
 
+  // The grab latches a point on the moving boat, never a world-space goal
+  // or a seat. Keep swim ownership until the last foot reaches solid deck.
+  let grab=null;
+  const grip={}, step={}, hips={};
+  function board(P,spot) {
+    if (!spot.boat) return exitWater(P,spot);
+    const {rig,u,v,ladder}=spot;
+    const from=rig.localOf(P.pos.x,P.pos.y,P.pos.z,{});
+    const p=rig.pose();
+    from.y=(P.pos.y-p.y-p.mx*from.x-p.mz*from.z)/p.my;
+    grab={...spot,from,t:0,duration:ladder?5.9:.69+Math.max(0,spot.y-S.surf)*.18,
+      heading:Math.atan2(u-from.x,v-from.z)};
+    S.vx=S.vy=S.vz=0;
+    hidePrompt();
+    climbPress=false;
+  }
+  function climbBoat(P,dt) {
+    const a=grab,b=a.boat,r=a.rig;
+    if (!r.active || b._deckRig!==r || b.dead || !b.group?.parent || b._reap ||
+        b._stab?.capsized || b._stab?.flooded || b._sinking || verticalInput()<0) {
+      grab=null;
+      // Let go on the same side, clear of the hull. A submerged or
+      // destroyed platform must never leave an invisible floor behind.
+      const f=r.worldOf(a.from.x,a.from.y,a.from.z,hips);
+      px=P.pos.x=f.x; pz=P.pos.z=f.z;
+      S.y=P.pos.y=Math.min(f.y,surfAt(px,pz)-TREAD_DEPTH);
+      return;
+    }
+    a.t+=dt;
+    const t=Math.min(1,a.t/a.duration), lift=Math.min(1,t/.84);
+    const smooth=n=>n*n*(3-2*n);
+    r.worldOf(a.u,a.top,a.v,step);
+    r.worldOf(a.from.x,a.from.y,a.from.z,grip);
+    const shift=a.ladder ? .86 : .43;
+    const across=smooth(Math.max(0,(t-shift)/(1-shift)));
+    if (a.ladder) {
+      const hold=r.worldOf(Math.sign(a.u)*11.67,a.from.y,-45.3,hips);
+      const reach=smooth(Math.min(1,t*12));
+      grip.x+=(hold.x-grip.x)*reach; grip.z+=(hold.z-grip.z)*reach;
+    }
+    px=P.pos.x=grip.x+(step.x-grip.x)*across;
+    pz=P.pos.z=grip.z+(step.z-grip.z)*across;
+    S.y=P.pos.y=grip.y+(step.y-grip.y)*(a.ladder?lift:smooth(lift))+.12*Math.sin(Math.PI*t);
+    P.grounded=false; P.vy=0;
+    S.surf=surfAt(px,pz);
+    S.sub=submergenceAt(px,S.y,pz,S.surf);
+    S.headUnder=S.diving=false;
+    const ch=CBZ.playerChar;
+    if (ch?.group) {
+      // Alternate hands and knees on the pilot ladder. On a low gunwale
+      // plant both hands, bring one knee up, then extend into the step.
+      const wave=a.ladder?Math.sin(a.t*11):.75;
+      const brace=Math.sin(Math.PI*t), hold=1-across;
+      ch.group.position.copy(P.pos);
+      ch.group.rotation.set(0,a.heading+r.pose().yaw,0);
+      if (ch.body) ch.body.rotation.set(.35*brace,0,.07*wave*brace);
+      for(const s of [-1,1]){
+        const arm=s>0?"la":"ra",leg=s>0?"rl":"ll";
+        const pull=s*wave*brace;
+        ch.parts?.[arm]?.rotation.set(-1.95*hold+.52*pull,0,-s*.27*hold);
+        ch.low?.[arm]?.rotation.set(-.8*brace-.32*pull,0,0);
+        ch.parts?.[leg]?.rotation.set(-.86*brace+.57*pull,0,0);
+        ch.low?.[leg]?.rotation.set(1.04*brace-.43*pull,0,0);
+      }
+    }
+    climbPress=false;
+    if (t<1) return;
+    grab=null;
+    const y=CBZ.mpGroundAt(step.x,step.z,step.y,-Infinity);
+    if(!Number.isFinite(y) || Math.abs(y-step.y)>.16 || !r.contains(step.x,y,step.z))return;
+    step.y=y;
+    exitWater(P,step);
+  }
+
   function exitWater(P, spot) {
+    grab=null;
     swimming = false;
     P._swim = false;
     chumStop();                  // out of the water is out of the food chain
@@ -998,14 +990,6 @@
         P.pos.y = gy + 1.0; P.vy = 2.2; P.grounded = false;
       }
       if (CBZ.sfx) { try { CBZ.sfx("water", { volume: 0.55 }); CBZ.sfx("step"); } catch (e) {} }
-      // An open hull has no deck to stand on: climbing aboard IS taking the
-      // helm. Routed through the existing enter path (which owns the crime
-      // check, the visual promotion and the camera) — never a parallel one.
-      // Deliberately last, and after P._swim is already false, so the vehicle
-      // controller takes a body the water has finished with.
-      if (spot.helm && spot.boat && !spot.boat.dead && CBZ.cityEnterVehicle) {
-        try { CBZ.cityEnterVehicle(spot.boat); } catch (e) {}
-      }
     }
     px = P.pos.x; pz = P.pos.z;
   }
@@ -1059,12 +1043,14 @@
     // and poses it; the water column follows it there, so the swim picks up
     // from where the jaws let go instead of snapping back to where it was.
     if (CBZ.predatorSeized && swimming && CBZ.predatorSeized(P)) {
+      grab=null;
       S.y = P.pos.y; S.vx = 0; S.vz = 0; S.vy = 0;
       px = P.pos.x; pz = P.pos.z;                            // (let go, he is where he was let go, not where he was taken)
       const surf = pool ? pool.y : surfAt(px, pz); S.surf = surf; S.sub = submergenceAt(px, S.y, pz, surf); S.tilt = 0;
       breathStep(P, surf, dt); publish(P);                   // (held under is under: his air, the camera, the ear)
       return;
     }
+    if (grab) { climbBoat(P,dt); publish(P); return; }
     if (pool && pool.kind==="yacht" && swimming && Math.hypot(P.pos.x-px,P.pos.z-pz)<2) {
       const shift=CBZ.cityPools.carry(pool,px,pz);
       if (shift) {
@@ -1156,6 +1142,7 @@
   };
 
   function bail(P, dt) {
+    grab=null;
     pool=null; poolExit=null;
     if (swimming) {
       swimming = false;
@@ -1607,7 +1594,7 @@
       ? CBZ.touchActionPrompt("@citySwimClimbOut", verb, "[Space] " + verb.toLowerCase())
       : "[Space] " + verb.toLowerCase());
     climbVerb = verb;             // after hidePrompt(), which retires the offer
-    if (climbPress) { climbPress = false; exitWater(P, spot); }
+    if (climbPress) { climbPress = false; board(P, spot); }
   }
 
   // ============================================================
@@ -1641,7 +1628,7 @@
     if (spot) {
       legacyHintT -= dt;
       if (legacyHintT <= 0 && !survOn() && CBZ.city && CBZ.city.note) { legacyHintT = 1.6; CBZ.city.note("[Space] climb out", 1.4); }
-      if (CBZ.keys && CBZ.keys[" "]) exitWater(P, spot);
+      if (CBZ.keys && CBZ.keys[" "]) board(P, spot);
     }
     climbPress = false;
     publish(P);

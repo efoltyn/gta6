@@ -2698,28 +2698,27 @@
     let rows = "";
     for (const id of Object.keys(ORIGINS)) {
       // The parked pre-origin life is only a character if one was ever parked.
-      // Offering "Your Previous Life — NEW, their story begins" to somebody who
+      // Offering "Your Previous Life — New" to somebody who
       // has no previous life would be a row that lies.
       if (id === PREV_ID && !v.chars[id] && act !== id) continue;
       const m = ORIGINS[id].meta;
       let status, dim = "";
       if (id === act) { status = "<span style='color:#7ed957'>YOU · " + moneyFmt(g.cash) + "</span>"; dim = "opacity:.55;pointer-events:none;"; }
       else if (v.chars[id]) status = "<span style='color:#ffd451'>" + moneyFmt(v.chars[id].cash) + "</span>";
-      else status = "<span style='color:#7fd0ff'>NEW, their story begins</span>";
+      else status = "<span style='color:#7fd0ff'>New</span>";
       rows +=
         "<button data-char='" + id + "' style='" + dim + "display:flex;align-items:center;gap:10px;width:100%;margin:5px 0;" +
-        "padding:9px 11px;border:1px solid #333c4b;border-radius:10px;background:#171b22;color:inherit;" +
+        "min-height:46px;padding:9px 11px;border:1px solid #333c4b;border-radius:10px;background:#171b22;color:inherit;" +
         "font:inherit;text-align:left;cursor:pointer;'>" +
-        "<span style='font-size:20px'>" + m.icon + "</span>" +
-        "<span style='flex:1'><b>" + m.name + "</b><br><span style='font-weight:500;color:#8a93a3;font-size:12px'>" + m.blurb + "</span></span>" +
+        (m.icon ? "<span style='font-size:20px'>" + m.icon + "</span>" : "") +
+        "<span style='flex:1'><b>" + m.name + "</b></span>" +
         "<span style='font-size:12px'>" + status + "</span></button>";
     }
     wheelEl.innerHTML =
       "<div style='display:flex;justify-content:space-between;align-items:baseline;margin-bottom:8px'>" +
       "<b style='letter-spacing:.6px'>SWITCH CHARACTER</b>" +
       (CBZ.touchMode ? "<button type='button' data-shut='1' style='min-height:44px;padding:0 16px;margin:-6px -6px 0 0;border:1px solid #333c4b;border-radius:22px;background:#171b22;color:inherit;font:inherit;cursor:pointer'>Close</button></div>"
-        : "<span style='color:#8a93a3;font-size:12px'>[U] close</span></div>") + rows +
-      "<div style='margin-top:7px;color:#8a93a3;font-size:11px;font-weight:500'>Everyone keeps their own money, gear and record. The " + (CBZ.FRONTIER ? "country" : "city") + " is shared.</div>";
+        : "<span style='color:#8a93a3;font-size:12px'>[U] close</span></div>") + rows;
   }
 
   /* A PHONE HAS NO [U]. The way to another of your lives is on the pause card,
@@ -2748,7 +2747,7 @@
     if (w && w.originPlayed) cash[normOrigin(w.origin)] = w.cash;
     document.querySelectorAll("#originSelect .origin-btn").forEach(function (b) {
       const id = b.dataset.origin; if (id === "random") return;      // (its line says what was rolled)
-      let s = b.querySelector(CBZ.FRONTIER ? "span:not(.story-place)" : "span");
+      let s = b.querySelector("span");
       if (!s) { if (cash[id] == null) return; s = b.appendChild(document.createElement("span")); }
       s.textContent = cash[id] == null ? "" : moneyFmt(cash[id]);
     });

@@ -113,10 +113,10 @@ for (const r of R.listAll()){
     const P=C.player={driving:true,_vehicle:c,pos:new T.Vector3(10000,0,0)};
     ok(C.boatStandUp(c),r.key+' stand refused');
     const a=R.localOf(P.pos.x,P.pos.y,P.pos.z,{});
-    ok(R.contains(P.pos.x,P.pos.y,P.pos.z)&&Math.hypot(a.x-H.x,a.z-H.z)<2.4&&Math.abs(a.y-H.y+1.4)<1.25,[r.key,'stood outside',a,H]);
+    ok(R.contains(P.pos.x,P.pos.y,P.pos.z)&&Math.hypot(a.x-H.x,a.z-H.z)<2.4&&Math.abs(P.pos.y-R.worldOf(a.x,H.y-1.4,a.z,{}).y)<1.25,[r.key,'stood outside',a,H]);
     boots++;R.release();
   }
 }
-ok(out.length===22 && passages===96 && boots===39,"incomplete coverage");
+ok(out.length===22 && passages===96 && boots===66,"incomplete coverage");
 ok(!Object.keys(contacts).length,"geometry across head/body during deck walk");
 G.print(JSON.stringify({device,world:frontier?'Frontier':'Gang City',probes,boots,passages,bufferBytes,failures,contacts,out},null,2));process.exit(failures.length?1:0);

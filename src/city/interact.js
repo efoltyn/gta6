@@ -170,6 +170,22 @@
   // Can this ped's crew be PROSPECTED/JOINED by the player? You can court a crew
   // when you don't run your own gang, aren't already patched in, and the ped's
   // gang is a real living rival crew (has a boss) that you're NOT at war with.
+  // Use the same hand-to-hand conversation as the existing gang invitation.
+  // The job named on a disguise never confers authority to recruit.
+  function postOf(p) {
+    if (!p || p.dead || p.restraint || p._npcAttached || p.asleep || p.surrender || p.ko > 0 ||
+        p._campaignTarget || p._iOnly || p.rage === CBZ.city?.playerActor && p.rage) return null;
+    const f = CBZ.factions, id = f?.outfitOf?.(p);
+    if (id === "army" && CBZ.CONFIG?.ARMY_ENLIST !== false && CBZ.cityArmyPost) return id;
+    if (id === "cell" && p._kite != null && CBZ.militants?.enlist) return id;
+    if (id === "pirates" && p._pirCrew) return id;
+    return null;
+  }
+  function servicePost(p) {
+    const id = postOf(p);
+    return id && id !== "pirates" && CBZ.factions.inOutfit(p) ? id : null;
+  }
+
   function joinableGangOf(p) {
     if (!p || !p.gang) return null;
     if (!CBZ.cityProspectGang) return null;                     // system absent → no-op
@@ -299,6 +315,9 @@
     p.alarmed = 8; p.fear = Math.min(10, (p.fear || 0) + 2);
     CBZ.city.addCash(pay);
     CBZ.city.big("EXTORTED + " + money(pay));
+    // The payout can precede the next wardrobe tick on a newly boarded
+    // vessel. Remove only pieces that actually changed hands.
+    if (vals.length && p._bling) CBZ.cityBlingResyncPed?.(p);
     if (CBZ.citySayTopic) CBZ.citySayTopic(p, "mugged", { force: true });
     if (CBZ.cityRelShift) CBZ.cityRelShift(p, "extorted");
     CBZ.cityAlarm(p.pos.x, p.pos.z, 16, 1, CBZ.city.playerActor);
@@ -331,6 +350,9 @@
       if (!wasRobbed && vals.length) p.valuables = vals;  // restore: nothing was taken
       return;
     }
+    // The payout can precede the next wardrobe tick on a newly boarded
+    // vessel. Remove only pieces that actually changed hands.
+    if (vals.length && p._bling) CBZ.cityBlingResyncPed?.(p);
     if (CBZ.citySayTopic) CBZ.citySayTopic(p, "mugged", { force: true });
     const got = [];                       // legible haul fragments for the headline
     const cash = res.cash | 0;
@@ -795,6 +817,21 @@
       pushNear(CBZ.cityMedics, px, pz, (q) => !q.dead && !inClosedTrunk(q), push);
     },
   });
+  // Battle soldiers have a separate AI and inventory. Use their real
+  // standing bodies for enlistment, without exposing civilian actions.
+  I.registerSource({
+    id:"src-army", kind:"ped", layers:["ped:army"], prio:6, driving:false,
+    find(px,pz,ctx,push) {
+      if (CBZ.CONFIG?.ARMY_ENLIST === false || !CBZ.cityArmyPost) return;
+      pushNear(CBZ.cityArmy,px,pz,p=>p.armyUnit && p.force?.side?.nation && p.force.hostile !== "always" &&
+        !p.force.gone && !p.vehicle && !p.inVeh && p.group?.visible && !p.tgt, push);
+    }
+  });
+  I.register("ped:army", { id:"army-enlist", slot:"e", prio:43, forceYes:true,
+    canShow:p=>!!postOf(p), label:p=>servicePost(p) ? "Report in" : "Enlist",
+    onSelect:p=>{ if (postOf(p)) CBZ.cityArmyPost(p); } });
+  I.register("ped:army", { id:"army-discharge", slot:"l", prio:40, forceYes:true, bad:true,
+    canShow:p=>!!servicePost(p), label:"Quit", onSelect:p=>{ if (servicePost(p)) CBZ.factions.leave("army"); } });
   I.registerSource({
     id: "src-corpse", islands: true, kind: "corpse", layers: ["corpse"], prio: 4, driving: false,
     find: function (px, pz, ctx, push) {
@@ -805,7 +842,8 @@
   });
   I.registerSource({
     id: "src-car", thumb: "armed", rides: true, only: function (c) { return !(CBZ.carSeats && CBZ.carSeats.of(c)); }, kind: "vehicle", layers: ["vehicle"], prio: 3, driving: false,
-    find: function (px, pz, ctx, push) { if (!CBZ.cityNearestCar) return; const c = CBZ.cityNearestCar(px, pz, REACH); if (c) push(c, dist(c, px, pz)); },
+    find: function (px, pz, ctx, push) { if (!CBZ.cityNearestCar) return; const c = CBZ.cityNearestCar(px, pz, REACH);
+      if (c && !(CBZ.boatHelmFree && CBZ.CONFIG.BOAT_WALK!==false && CBZ.isMarineHull?.(c))) push(c, dist(c, px, pz)); },
   });
   // behind the wheel: the only target is the car you're IN (exit lives here now)
   I.registerSource({
@@ -1617,7 +1655,15 @@
 
   // ---- LIVING PED, slot J ----
   // (your gang member's Hold / Follow are city/orders.js's, one verb each)
-  I.register("ped:civ", { id: "ped-put-in-work", slot: "j", prio: 50, canShow: (p) => !isKo(p) && crewmate(p), label: "Ask for work", onSelect: (p) => prospectOrWork(p) });
+  I.register("ped:civ", { id:"ped-put-in-work", slot:"j", prio:50, anyone:true, forceYes:true,
+    canShow:p=>!isKo(p) && (crewmate(p) || !!servicePost(p)),
+    label:p=>servicePost(p)==="army" ? "Report in" : "Ask for work",
+    onSelect:p=>{
+      const post=servicePost(p);
+      if (post==="army") CBZ.cityArmyPost(p);
+      else if (post==="cell") CBZ.cityOrderBoard?.(post);
+      else if (crewmate(p)) prospectOrWork(p);
+    } });
   I.register("ped:civ", { id: "ped-swing", wheel: true, prio: 10, bad: true, label: "Punch", onSelect: (p) => attack(p) });
 
   // ---- LIVING PED, slot K: the crew ladder (claim-crew > prospect >
@@ -1636,16 +1682,27 @@
   const initReady = () => !!(CBZ.cityGangInitiateReady && CBZ.cityGangInitiateReady());
   const courtedBy = (p) => !!(p && p.gang && CBZ.cityProspectGangId && CBZ.cityProspectGangId() === p.gang);
   I.register("ped:civ", {
-    id: "ped-prospect", slot: "k", prio: 43, canShow: (p) => !isKo(p) && !!joinableGangOf(p) && !(initReady() && courtedBy(p)),
+    id: "ped-prospect", slot: "k", prio: 43, anyone:true, forceYes:true,
+    canShow(p) {
+      if (isKo(p)) return false;
+      const post = postOf(p);
+      if (post) return post !== "pirates" && !CBZ.factions.inOutfit(p);
+      return !!joinableGangOf(p) && !(initReady() && courtedBy(p));
+    },
     label: function (p) {
-      const courting = myProspectStanding() > 0 || (CBZ.cityProspectTask && CBZ.cityProspectTask());
+      const post = postOf(p);
+      if (post === "army") return "Enlist";
+      if (post === "cell") return "Join";
+      const courting = courtedBy(p);
       if (courting && CBZ.cityCanBefriend && CBZ.cityCanBefriend(p)) return "Help";
       return courting ? "Ask for task" : "Join gang";
     },
     onSelect: function (p) {
+      const post = postOf(p);
+      if (post === "army") return CBZ.cityArmyPost(p);
+      if (post === "cell") return CBZ.militants.enlist(p);
       const rec = joinableGangOf(p);
-      const courting = myProspectStanding() > 0 || (CBZ.cityProspectTask && CBZ.cityProspectTask());
-      if (courting && CBZ.cityCanBefriend && CBZ.cityCanBefriend(p)) { prospectOrWork(p); return; }
+      if (courtedBy(p) && CBZ.cityCanBefriend?.(p)) { prospectOrWork(p); return; }
       if (rec && CBZ.cityProspectGang) CBZ.cityProspectGang(rec);
     },
   });
@@ -1663,7 +1720,19 @@
     label: (p) => { const o = CBZ.cityDealPrice && CBZ.cityDealPrice(p), t = o ? "Sell $" + o.price : "Sell"; if (o && CBZ.cityVerbWord && CBZ.cityVerbWord.keep) CBZ.cityVerbWord.keep(t); return t; }, onSelect: (p) => CBZ.cityDealTo(p) });
 
   // ---- LIVING PED, slot L ----
-  I.register("ped:civ", { id: "ped-leave-crew", slot: "l", prio: 50, bad: true, canShow: (p) => !isKo(p) && crewmate(p), label: "Quit", onSelect: () => CBZ.cityLeaveGang && CBZ.cityLeaveGang() });
+  // Once you sign on, the raiders spare your boat. The broker back on
+  // the quay can take your resignation without needing another attack.
+  function leaveAtDock(p) {
+    return (p._marinaRole === "broker" || p.job === "yacht broker") && CBZ.factions?.isMember("pirates");
+  }
+  I.register("ped:civ", { id:"ped-leave-crew", slot:"l", prio:50, anyone:true, forceYes:true, bad:true,
+    canShow:p=>!isKo(p) && (crewmate(p) || !!postOf(p) && CBZ.factions.inOutfit(p) || leaveAtDock(p)),
+    label:"Quit", onSelect:p=>{
+      const post=postOf(p);
+      if (leaveAtDock(p)) CBZ.factions.leave("pirates");
+      else if (post && CBZ.factions.inOutfit(p)) CBZ.factions.leave(post);
+      else if (crewmate(p)) CBZ.cityLeaveGang?.();
+    } });
   I.register("ped:civ", { id: "ped-pickpocket", slot: "l", prio: 10, bad: true, canShow: (p) => !isKo(p), label: "Pickpocket", onSelect: (p) => pickpocket(p) });
 
   // ---- COPS: the menu is built from the SITUATION, not a fixed list ----

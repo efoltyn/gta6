@@ -61,7 +61,9 @@ const THREE = globalThis.THREE = require(path.join(ROOT, "src/vendor/three.r187.
 const updates = [], landmasses = [], providers = [];
 const cityCars = [], colliders = [], notes = [];
 let cash = 0;
+const ledger = {};
 const CBZ = globalThis.CBZ = {
+  cityWorldEnsure() { return ledger; },
   CONFIG: {}, game: { mode: "city" }, colliders, cityCars,
   onUpdate(order, fn) { updates.push({ order, fn }); updates.sort((a, b) => a.order - b.order); },
   addLandmass(fn, order) { landmasses.push({ fn, order: order == null ? 50 : order }); },
@@ -94,6 +96,7 @@ for (const f of ["race_core", "race_track", "race_venue", "race_physics", "race_
 vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/systems/solidground.js"), "utf8"), { filename: "solidground.js" });
 CBZ.registerGroundBase("city", (x, z) => { let b = 0; for (const f of providers) b = Math.max(b, f(x, z)); return b; });
 vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/city/island_speedway.js"), "utf8"), { filename: "island_speedway.js" });
+vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/city/race_season.js"), "utf8"), { filename: "race_season.js" });
 vm.runInThisContext(fs.readFileSync(path.join(ROOT, "src/city/speedway_race.js"), "utf8"), { filename: "speedway_race.js" });
 
 const city = { root: new THREE.Group(), roads: [], annex: null };
@@ -226,7 +229,8 @@ const gate = CBZ.speedwayGate();
 P.pos.set(gate.x, 0, gate.z);
 for (let i = 0; i < 3; i++) tick(1 / 60);                               // the stadium is built at 1300 m
 check("the stadium builds when you come near", SW.ready());
-for (let i = 0; i < 3; i++) tick(1 / 60);
+// City streaming builds one car per frame, after the session and before the crews.
+for (let i = 0; i < 20 && !CBZ.speedwayRaceAudit().built; i++) tick(1 / 60);
 const A0 = CBZ.speedwayRaceAudit();
 check("ten stock cars stand on the grid", A0.built && A0.cars.length === 10 && A0.onGrid, A0.cars.length + " cars, onGrid " + A0.onGrid);
 const recs = cityCars.filter((c) => c._raceCar);

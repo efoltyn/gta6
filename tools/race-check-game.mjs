@@ -52,7 +52,7 @@ globalThis.setTimeout = (f) => { f(); return 0; };
 const THREE_ = require(path.join(ROOT, "src/vendor/three.r187.js"));
 const THREE = globalThis.THREE = Object.assign({}, globalThis.THREE || THREE_);
 let draws = 0;
-THREE.WebGLRenderer = function () {
+THREE.createRenderer = THREE.WebGLRenderer = function () {
   return { domElement: el("canvas"), setPixelRatio() {}, setSize() {}, render() { draws++; }, capabilities: { getMaxAnisotropy: () => 1 } };
 };
 for (const f of ["race_core", "race_physics", "race_ai", "race_session", "race_car", "race_track", "race_venue", "race_audio", "race_game"]) {

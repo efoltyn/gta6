@@ -463,28 +463,8 @@
   function isMilitia(gid) { const S = state(); return !!(S.byGangId[gid] && !S.byGangId[gid].disbanded); }
 
   // ============================================================
-  //  THE ARMY — "join the military" (owner's ask, 2026-07-26).
-  //
-  //  Before this block the repo had NO enlist path of any kind: grepping
-  //  `join.*milit|enlist` across src/ returned zero hits, and militia.js
-  //  itself set ped.rank ONCE at formation (line ~285) with no promotion
-  //  function anywhere in the file. The census called this out as "has to be
-  //  built from scratch, most naturally by copying gangs.js's RANKS a SEVENTH
-  //  time unless a shared primitive exists first."
-  //
-  //  It does now. This is the whole thing — a declare() call and a zone:
-  //  no new ladder array, no new membership field, no new promotion function,
-  //  no new pay path, no new HUD. The ladder is factions.js's; the pay is
-  //  CBZ.city.addCash; the verb is interactions.js; the jobs come from
-  //  city/contracts.js. What is genuinely NEW here is a recruiting post at
-  //  a REAL world position and five rank names.
-  //
-  //  ANCHOR (no stat fictions): the enlist zone exists only if
-  //  CBZ._militaryBase does — the actual Fort Brandt build in
-  //  city/island_military.js, which publishes {center,minX,maxX,minZ,maxZ}
-  //  at :1256. No base in the loaded world → no recruiting post, rather than
-  //  a menu that claims one.
-  // ============================================================
+  //  A uniformed soldier is the recruiting contact. His country determines
+  //  the enlistment, while the faction ledger handles rank, pay and discharge.
   const ARMY_ID = "army";
   // ============================================================
   //  THE ARMY LADDER — ONE ladder, and every rung on it opens a verb.
@@ -598,7 +578,7 @@
       needScale: { served: 240, orders: 2, bodies: 0, contrib: 0 },
       wage: 220,                    // REAL cash, paid on CBZ.onNewDay
       heat: 0.7,                    // a uniform makes witnesses quieter
-      hostileTo: ["cell", "gang"],
+      hostileTo: ["cell", "gang", "pirates"],
       friendlyTo: ["agency"],
       // the REAL field the world already stamps on every garrison body:
       // island_military.js:1061 sets `p.organization = "military"` on each
@@ -610,145 +590,58 @@
         cleanRecord: true,          // they don't take you with stars up
         test: function (F) {
           if (F.isMember("cell")) return "Not with your file. Word travels.";
+          if (g.playerGang?.founded) return "Your crew still answers to you.";
           return true;
         },
       },
       lore: "A standing garrison. Enlist, take orders, get paid on the first of every day.",
       onJoin: function () {
-        // Say where the work comes from. "Orders come by phone" was a lie —
-        // there is no inbound channel; orders come off the ORDERS BOARD at
-        // this same desk (contracts.js's openBoard), and a recruit who does
-        // not know that never credits an order and never leaves Recruit.
-        // opts.from is mandatory: mode.js's phoneWorthy() deletes any note
-        // without a named sender or an "important" keyword (mode.js:101-115).
-        if (CBZ.city && CBZ.city.note) CBZ.city.note("Sworn in. Orders are posted at this desk, report in whenever you want work.", 3.4, { from: "GARRISON OPS", app: "missions" });
+        const own = g.cityOutfitsOwned || (g.cityOutfitsOwned = {});
+        own.soldier = true;
+        CBZ.cityWearOutfit?.("soldier", { silent: true });
       },
       onLeave: function () {
-        if (CBZ.city && CBZ.city.note) CBZ.city.note("Discharged. Hand the rifle back.", 2.4, { from: "GARRISON OPS", app: "missions" });
+        CBZ.warVolunteer?.discharge?.();
+        CBZ.city?.note?.("Discharged from active service.", 2.4, { from: "GARRISON OPS", app: "missions" });
       },
     });
   }
 
-  // The recruiting post: one interactions.js zone at the base's own centre.
-  // No keybinding, no menu, no HUD — the same registerZone every venue in the
-  // repo already uses (18 adopter files).
-  let armyZoneUp = false;
-  function wireArmyZone() {
-    if (armyZoneUp || !armyOn()) return;
-    if (!CBZ.interactions || !CBZ.interactions.registerZone) return;
-    const B = CBZ._militaryBase;
-    if (!B || !B.center) return;                 // no base built → no post
-    const F = function () { return CBZ.factions; };
-    // The fallback token IS the base centre (island_military.js publishes
-    // {center,minX..maxZ} and nothing finer). In practice you almost never
-    // meet it: find() prefers any live garrison body within R, and the base is
-    // staffed. It is the "the yard is empty" backstop, not the desk.
-    const tok = { x: B.center.x, z: B.center.z, kind: "recruiter" };
-    const R = 8.0;
-    CBZ.interactions.registerZone({
-      id: "army-recruiter", thumb: true, near: 3.4, kind: "recruiter", radius: R,
-      // prio feeds interactions.js's candidate score directly (`base: z.prio`,
-      // interactions.js:454). The recruiter returns the SAME ped object the
-      // street-verb source is already pushing, so without a prio above the ped
-      // layer the enlist card loses the coin-flip to "Talk" and the only door
-      // into the army in the game is invisible. 14 clears interact.js's own
-      // highest zone (zone-club, prio 11).
-      prio: 14,
-      // The recruiter is a REAL soldier when the base has one standing near
-      // you (island_military.js publishes its garrison as
-      // CBZ.cityMilitaryPersonnel) and the apron itself otherwise. Either way
-      // it is a place that exists in the world, never a menu entry — and you
-      // are talking to a body whenever the world supplies one.
-      find: function (px, pz) {
-        // ON THE BASE, or nowhere. Troops are not confined to Fort Brandt —
-        // island_military.js sorties a squad into the city at 5 stars, and
-        // without this rect test a soldier hunting you through a manhunt was a
-        // walking recruiting desk. Enlistment happens at the post.
-        const pad = 40;
-        if (px < B.minX - pad || px > B.maxX + pad || pz < B.minZ - pad || pz > B.maxZ + pad) return null;
-        // SWEARING SOMEBODY IN IS AN NCO'S JOB (ARMY_LADDER grants "enlist" at
-        // Sergeant). A private standing on the apron cannot enlist you — he can
-        // point you at the desk, which is exactly what the token fallback below
-        // is. So the desk still always works and nobody is ever locked out; what
-        // changed is that the BODY you talk to has to be somebody whose rank
-        // means something, which is the whole point of having ranks.
-        const troops = CBZ.cityMilitaryPersonnel || [];
-        let best = null, bestD = R * R;
-        for (let i = 0; i < troops.length; i++) {
-          const t = troops[i];
-          if (!t || t.dead || !t.pos) continue;
-          if (CBZ.rankKnows && CBZ.rankKnows(ARMY_ID, "enlist") &&
-              !CBZ.rankCan(t, ARMY_ID, "enlist")) continue;
-          const dx = t.pos.x - px, dz = t.pos.z - pz;
-          const d = dx * dx + dz * dz;
-          if (d < bestD) { bestD = d; best = t; }
-        }
-        if (best) return best;
-        const dx = tok.x - px, dz = tok.z - pz;
-        return (dx * dx + dz * dz) < R * R ? tok : null;
-      },
-      options: [
-        {
-          id: "army-enlist", slot: "e",
-          // forceYes BYPASSES THE SOCIAL STANDING GATE, and it has to.
-          // interactions.js:235 standingGates() applies to any HUMAN target
-          // whose id+label matches SOCIAL_ID — which includes /recruit/. Our
-          // find() prefers a live trooper over the apron token, `label` is a
-          // FUNCTION so String(label) stringifies its source (containing
-          // "Recruiting desk"), and the match fires. interactions.js:392 then
-          // refuses onSelect entirely unless canInfluence, i.e. score
-          // 50 + (playerLv - targetLv) * 2.25 >= 25. A trooper reads Lv.15
-          // (level.js:66-71) and a fresh unarmed player Lv.1 → 18.5. So a new
-          // player standing in front of a soldier was silently refused, while
-          // the same player standing on empty tarmac (token target, not human)
-          // enlisted fine. Enlisting is paperwork, not a charisma check.
-          forceYes: true,
-          label: function () {
-            const f = F();
-            return (f && f.isMember(ARMY_ID)) ? "Report in" : "Enlist";
-          },
-          canShow: function () { return !!F(); },
-          onSelect: function () {
-            const f = F(); if (!f) return;
-            if (f.isMember(ARMY_ID)) {
-              // Reporting in = asking for work. contracts.js answers with the
-              // ORDERS BOARD — every job this rank opens, plus the ones the
-              // next rung will, greyed with the rank that opens them. It used
-              // to call brief(), which took ONE job chosen by a per-day hash:
-              // a Sergeant asking for work got the same perimeter sweep all
-              // day and never saw the airstrike his rank had just unlocked.
-              if (CBZ.cityOrderBoard) CBZ.cityOrderBoard(ARMY_ID);
-              else if (CBZ.cityOrders && CBZ.cityOrders.brief) CBZ.cityOrders.brief(ARMY_ID);
-              else if (CBZ.city && CBZ.city.note) CBZ.city.note("Nothing on the board today.", 2, { from: "GARRISON OPS", app: "missions" });
-              return;
-            }
-            const c = f.canJoin(ARMY_ID);
-            if (!c.ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note(c.why, 2.6, { from: "GARRISON OPS", app: "missions" }); return; }
-            f.join(ARMY_ID, "enlisted");
-          },
-        },
-        // (No discharge option here. `slot:"j"` cannot be pressed:
-        //  interactions.js builds exactly one row and hard-codes its key to
-        //  "e" (interactions.js:300-306) — `slot` is a +18 tiebreak, not a
-        //  keybinding — and `bad:true` costs a further -240 on the choice
-        //  score. This verb was the ONLY caller of factions.leave("army") in
-        //  the repo, so enlistment was a one-way door that also permanently
-        //  locked you out of every gang via ARMY's hostileTo. Discharge is on
-        //  the orders board now, which has a working click handler.)
-      ],
-    });
-    armyZoneUp = true;
-  }
+  // A sentry can swear you in under the flag on his sleeve, including an
+  // occupying force. The recruiting desk at Fort Brandt represents only it.
+  CBZ.cityArmyPost = function (person) {
+    const f = CBZ.factions;
+    if (!f || !armyOn()) return false;
+    const id = person ? f.militaryCountry(person) : "republic";
+    if (!id) return false;
+    const message = text => {
+      if (person && CBZ.speech?.say) CBZ.speech.say(person, text, { force:true, secs:4 });
+      else CBZ.city?.note?.(text, 3, {from:"GARRISON OPS", app:"missions"});
+      return false;
+    };
+    const serving = f.militaryCountry();
+    if (serving && id !== serving) return message("Get your discharge from the " + f.militaryName(serving) + " Army first.");
+    const front = CBZ.warVolunteer;
+    if (front?.country?.() && front.country() !== id) return message("Finish your tour first.");
+    if (!serving) {
+      const can = f.canJoin(ARMY_ID);
+      if (!can.ok) return message(can.why);
+      if (!f.join(ARMY_ID, "enlisted", { org:"army:" + id })) return false;
+      message("You're with us. Report to any of our soldiers for orders.");
+      return true;
+    }
+    if (front?.war?.() && !front.country() && front.sign()) return true;
+    if (CBZ.cityOrderBoard) CBZ.cityOrderBoard(ARMY_ID);
+    else CBZ.cityOrders?.brief?.(ARMY_ID);
+    return true;
+  };
+
   declareArmy();
-  // the base is built during world generation, which may land after this file
-  // parses — retry on the cheap until it exists, then never again.
-  if (CBZ.onUpdate) {
-    CBZ.onUpdate(CBZ.PRIO ? CBZ.PRIO.after(CBZ.PRIO.INTERACT, 60) : 39.6, function () {
-      if (armyZoneUp) return;
-      declareArmy();
-      wireArmyZone();
-    });
-  }
+  // The enlistment belongs to a person, never to the coordinates of a
+  // vacant post. Recheck registration when a run builds its garrison.
+  if (CBZ.onUpdate) CBZ.onUpdate(39.6, function () {
+    if (armyOn() && !CBZ.factions?.exists?.(ARMY_ID)) declareArmy();
+  });
 
   CBZ.militia = {
     MILITIA_HEADCOUNT,

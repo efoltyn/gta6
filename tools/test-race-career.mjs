@@ -1,0 +1,76 @@
+import assert from 'node:assert/strict';
+import {loadGame} from './lib/city-node.mjs';
+const {CBZ:C,print} = loadGame({device:'phone'});
+const R=C.raceSeason;
+let w={},cash=0,day=0;
+C.cityWorldEnsure=()=>w;
+C.cityWorldCommit=()=>{};
+C.city.addCash=n=>cash+=n;
+C.city.addRespect=()=>{};
+C.phoneNotify=()=>{};
+C.dayCount=()=>day;
+const S=C.race.session.create({field:10,playerSlot:5,playerNumber:17});
+function run(place,seat=5) {
+  S.setPlayer(seat);
+  R.deal(S);
+  assert.equal(new Set(S.entries.map(e=>e.name)).size,10);
+  assert.equal(new Set(S.entries.map(e=>e.gridSlot)).size,10);
+  assert(S.entries.every(e=>Number.isFinite(e.preset.skill)));
+  R.go(R.may());
+  const start=cash;
+  const order=S.entries.filter(e=>!e.player);
+  order.splice(place-1,0,S.me);
+  for(let i=0;i<10;i++)order[i].finishT=55+i;
+  const pay=R.flag(place);
+  assert.equal(R.flag(place),0);
+  assert.equal(cash-start,pay);
+  R.results(order);
+  R.results(order);
+  assert.equal(R.flag(place),0);
+  return pay;
+}
+assert(R && R.state().table.length===10);
+assert.equal(R.state().table[5].number,17);
+const stakes=[];
+for (let season=1;season<=4;season++) {
+  const first=R.state().prize;
+  const start=cash;
+  for(let d=0;d<6;d++){
+    assert.equal(R.state().season,season);
+    assert.equal(R.may(),"race");
+    assert(run(1)>0);
+    if(!d)assert.equal(cash-start,first);
+    assert(run(1)>0);
+    const prize=R.state().prize;
+    assert(run(1)>=prize);
+    assert.equal(R.may(),"practice");
+    const total=cash;
+    assert.equal(run(1),0);
+    assert.equal(cash,total);
+    day++;
+  }
+  const result=R.state();
+  assert.equal(result.table[0].k,"me");
+  assert.equal(result.table[0].wins,6);
+  assert.equal(result.career.titles,season);
+  assert.equal(result.career.earned,cash);
+  assert.equal(result.career.starts,season*18);
+  stakes.push(cash-start);
+  print(result.series,"first heat",first,"season",cash-start);
+  day+=2;
+  w=JSON.parse(JSON.stringify(w));
+}
+assert(stakes.every((v,i)=>!i||v>stakes[i-1]));
+w={};
+run(3,2);
+assert.equal(R.state().table.length,10);
+assert.equal(R.state().table[2].number,11);
+assert.equal(R.state().table.find(e=>e.k==="Brandt").number,17);
+w.racing.hurt=0;
+run(2);
+assert.equal(R.state().table.find(e=>e.k==="Keane").starts,1);
+S.setPlayer(5); R.deal(S);
+assert.equal(S.entries[0].gridSlot,0);
+R.go("race"); R.results(S.entries);
+assert.equal(R.state().table.find(e=>e.k==="me").last,0);
+print("PASS sponsor-free series, saved career, seat swap, reserve, grid, DNF, repeat flag and practice");

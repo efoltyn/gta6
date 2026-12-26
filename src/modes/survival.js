@@ -668,8 +668,6 @@
     if (g.mode === "survival" && g.state === "playing" && !P.dead && liveBots() === 0) {
       surv.stats.placement = 1;
       if (CBZ.winGame) CBZ.winGame("survival");   // fills #survwin + CBZ.recordSurvWin
-      const sub = document.querySelector("#survwin .sub");
-      if (sub) sub.textContent = "Last one standing";
       return;
     }
 

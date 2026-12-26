@@ -736,10 +736,94 @@
   const NAME_INDEX = new Map();        // lowercased catalog/label name -> key
   const templates = new Map();
 
+  // The small craft have real soles too. The pilot and passengers keep
+  // their separate seat anchors. Only surfaces that can support a foot
+  // belong here, so leaving a narrow board's edge puts you back in water.
+  function openDeck(key) {
+    const decks=[], walls=[];
+    const floor=(x,w,from,to,top)=>decks.push({x,w,z:(from+to)/2,d:to-from,top});
+    const solid=(x,w,from,to,y0,y1)=>walls.push({x,w,z:(from+to)/2,d:to-from,y0,y1});
+    switch (key) {
+      case "sup":
+        floor(0,.67,-1.49,1.28,.105);
+        break;
+      case "kayak":
+        floor(0,.54,-1.64,-.48,.36);
+        floor(0,.63,-.48,.71,.255);
+        floor(0,.44,.71,1.45,.37);
+        break;
+      case "jetski":
+        floor(0,.92,-1.59,-1.27,.45);
+        for (const s of [-1,1]) floor(s*.376,.34,-1.31,.55,.38);
+        floor(0,.41,-1.31,.3,.855);
+        break;
+      case "dinghy":
+        floor(0,1.22,-1.74,.95,.15);
+        for (const s of [-1,1]) floor(s*.77,.39,-2.06,1.02,.56);
+        solid(0,.42,-.63,.42,.15,1.02);
+        break;
+      case "boat":
+        floor(0,1.85,-3.05,-2.22,.845);
+        floor(0,1.42,-2.22,-1.63,.76);
+        floor(0,1.72,-1.63,1.05,.27);
+        for(const s of [-1,1]) floor(s*.746,.29,-2.22,-1.47,.51);
+        floor(0,1.48,.43,.95,.705);
+        break;
+      case "console":
+        floor(0,2.08,-3.44,1.27,.29);
+        floor(0,1.8,1.19,1.55,.63);
+        floor(0,1.64,1.55,2.53,.96);
+        solid(0,.76,-.89,.51,.29,1.68);
+        break;
+      case "skiff":
+        floor(0,1.39,-2.31,1.75,.15);
+        for (const z of [-1.55,.18,1.53]) floor(0,1.46,z-.135,z+.135,.44);
+        break;
+      case "pirate_skiff":
+        floor(0,1.73,-3.36,2.34,.31);
+        for (const z of [-2.61,-.23,1.19]) floor(0,1.78,z-.15,z+.15,.63);
+        break;
+      case "freighter":
+        // The house and hatch covers leave an open afterdeck and two
+        // narrow side lanes. Climb the pilot ladder at either side of it.
+        floor(0,16.1,-66.4,-57.7,10.6);
+        floor(0,20.54,-57.7,-44.74,10.42);
+        floor(0,19.98,-44.74,24.1,10.28);
+        solid(0,15.4,-58.6,-46.5,10,26.18);
+        solid(0,16.4,-44.74,24.1,10,23);
+        floor(0,16.9,-51.2,-46,26.4);
+        solid(0,16.4,-51.2,-51,26.4,29.52);
+        solid(0,16.9,-46.5,-46,26.4,29.52);
+        for (const s of [-1,1]) floor(s*10,3.12,-49.6,-46.2,26.4);
+        freightStairs(null,decks);
+        break;
+      default: return null;
+    }
+    return {id:key+"-sole",decks,walls};
+  }
+
+  // Five return flights outside the deckhouse. The same flight layout
+  // generates the visible treads, rails, landings and collision surfaces.
+  function freightStairs(root,decks) {
+    for(let i=0;i<5;i++){
+      const direction=i%2?-1:1, z=direction===1?-52:-48.4;
+      const x=direction===1?-8.6:-9.91;
+      const y0=10.42+i*3.196,y1=y0+3.196, landing=z+direction*4.25;
+      if(root){
+        addStairs(root,x,1.21,z,direction,y0,y1,10,M.grey(),true);
+        addBox(root,2.94,.14,1.31,-9.08,y1-.07,landing,M.grey());
+      }else{
+        stairDecks(decks,x,1.21,z,direction,y0,y1,10);
+        decks.push({x:-9.08,w:2.94,z:landing,d:1.31,top:y1});
+      }
+    }
+  }
+
   function register(key, rec) {
     if (!key || !rec) return null;
     rec.key = key;
     rec.spec = deriveSpec(key, rec.hull);
+    if (!rec.deck) rec.deck = openDeck(key);
     // the _playerCarFeel record: marine:true is what every downstream branch
     // (vehicles.js isMarineCar, water_buoyancy, this file) reads.
     rec.feel = Object.assign(
@@ -3618,11 +3702,11 @@
         rail.rotation.y=Math.PI/2;rail.position.set(side*11.053,1.255,z);b.add(rail);
         addBox(b,.103,.074,1.572,side*11.061,1.256,z,white);
         for(const dz of [-.443,.443]){
-          addBox(b,.072,9.022,.072,cord,6.324,-45.3+dz,steel);
+          addBox(b,.072,10.52,.072,cord,5.52,-45.3+dz,steel);
           addBox(b,.897,.079,.077,side*10.784,10.795,-45.3+dz,steel);
         }
-        for(let j=0;j<20;j++)
-          addBox(b,.149,.076,j%6===3?1.48:.99,cord,1.901+j*.452,-45.3,crane);
+        for(let j=0;j<23;j++)
+          addBox(b,.149,.076,j%6===3?1.48:.99,cord,.545+j*.452,-45.3,crane);
         yield;
       }
     }
@@ -3804,6 +3888,7 @@
     }
     yield;
     // the bridge: floor 26.4, a raked wraparound window, wings to the side
+    freightStairs(b);
     const yB = 26.4, BW = 17.0, BZF = -46.0, BZA = -51.2;
     addBox(b, BW, 0.25, BZF - BZA, 0, yB - 0.125, (BZF + BZA) * 0.5, white);   // bridge deck
     declareRoom(b,"wheelhouse","Bridge");
@@ -3811,9 +3896,12 @@
     // The old block under the glass went through him up to the waist.
     const pane=cabinGlass();
     for(const side of [-1,1]){
-      addBox(b,.12,.96,BZF-BZA,side*(BW*.5-.06),yB+.48,(BZF+BZA)*.5,white);
-      addBox(b,.04,1.79,BZF-BZA-.24,side*(BW*.5-.06),yB+1.82,(BZF+BZA)*.5,pane);
-      for(const z of [-51.02,-49.38,-47.72,-46.13])
+      // Leave a door out to each bridge wing. The port ladder lands here.
+      for(const [a,z] of [[BZA,-48.52],[-47.02,BZF]]) {
+        addBox(b,.12,.96,z-a,side*(BW*.5-.06),yB+.48,(a+z)*.5,white);
+        addBox(b,.04,1.79,z-a-.08,side*(BW*.5-.06),yB+1.82,(a+z)*.5,pane);
+      }
+      for(const z of [-51.02,-49.38,-48.52,-47.02,-46.13])
         addBox(b,.155,1.84,.147,side*(BW*.5-.06),yB+1.82,z,steel);
       addSeat(b,side*3.65,yB,-48.083,0,hatchMat,steel);
       addCabinet(b,side*7.83,yB,-49.41,.73,.86,2.43,steel);
@@ -4685,59 +4773,59 @@
   // ============================================================
   //  6. WALKABLE DECKS — CBZ.movingPlatform, feature-detected
   // ============================================================
-  // WP-1 owns the primitive. If it is absent there is simply no deck rig and
-  // every hull still drives, floats and can be boarded at the helm — the
-  // degrade path is a full-featured boat, just not a walkable one.
-  //
-  // Runs at 9.4, ahead of the platform tick (9.5) and updatePlayer (10), and
-  // only re-scans when the car list changes or twice a second, so this costs
-  // nothing on a world with no boats in it.
-  let deckScanT = 0, deckSeen = -1;
+  // Use a shared registration path both during the normal scan and on the
+  // first interaction with a newly streamed boat. Only allocate open craft
+  // around the player. The platform pool is shared with every moving rig.
+  let deckScanT = 0, deckSeen = -1, deckScan = 0;
+  const managed = new Map();
+  function releaseDeck(car, entry) {
+    entry.rig.release();
+    if(car._deckRig===entry.rig) car._deckRig=null;
+    managed.delete(car);
+  }
+  function afloat(car) {
+    return car && !car.dead && !car._sinking && !car._reap && !car._hidden &&
+      !car._stab?.capsized && !car._stab?.flooded && car.group && car.pos;
+  }
+  function ensureDeck(car) {
+    if(!afloat(car) || CFG.WATER_HULLS===false || CFG.BOAT_DECKS===false || !CBZ.movingPlatform) return null;
+    const old=managed.get(car);
+    if(old && (old.group!==car.group || old.rig!==car._deckRig || !old.rig.active)) releaseDeck(car,old);
+    if(car._deckRig?.active) return car._deckRig;
+    const key=car._hullSpec?.key || (REG.has(car.detailStyle)?car.detailStyle:styleFor(null,car.model));
+    const deck=get(key)?.deck;
+    if(!deck) return null;
+    const rig=CBZ.movingPlatform(car.group,{...deck,marine:true});
+    if(!rig || rig.inert) return null;
+    managed.set(car,{rig,group:car.group,scan:deckScan,localOnly:car._seaCraft || get(key).spec.loa<10});
+    return car._deckRig=rig;
+  }
+  CBZ.marineHulls.ensureDeck=ensureDeck;
   CBZ.onUpdate(9.4, function (dt) {
-    if (CFG.WATER_HULLS === false || CFG.BOAT_DECKS === false) return;
-    if (!CBZ.movingPlatform) return;
-    const g = CBZ.game;
-    if (!g || !(CBZ.modeHas ? CBZ.modeHas("decks") : (g.mode === "city" || g.mode === "archipelago"))) return;
-    const cars = CBZ.cityCars;
-    if (!cars) return;
-    deckScanT += dt;
-    if (deckScanT < 0.5 && cars.length === deckSeen) return;
-    deckScanT = 0; deckSeen = cars.length;
-    for (let i = 0; i < cars.length; i++) {
-      const car = cars[i];
-      if (!car || !car.group) continue;
-      if (car._deckRig) {
-        // a dead/despawned hull releases its rig (never leave a phantom floor)
-        if (car.dead) { try { car._deckRig.release(); } catch (e) { /* ignore */ } car._deckRig = null; }
+    if(!CBZ.movingPlatform) return;
+    const g=CBZ.game;
+    const live=g && CFG.WATER_HULLS!==false && CFG.BOAT_DECKS!==false &&
+      (CBZ.modeHas ? CBZ.modeHas("decks") : g.mode==="city" || g.mode==="archipelago");
+    const cars=CBZ.cityCars, p=CBZ.player?.pos, others=CBZ.seaCraft?.list?.();
+    const count=(cars?.length||0)+(others?.length||0);
+    deckScanT+=dt;
+    if(deckScanT<.5 && deckSeen===count) return;
+    deckScanT=0;deckSeen=count;
+    ++deckScan;
+    // Mark in one pass. Avoid searching the entire traffic array per hull.
+    if(live) for(const list of [cars,others]) if(list) for(const b of list) {
+      if(!b || !afloat(b))continue;
+      const e=managed.get(b);
+      if(e && e.group===b.group && b._deckRig===e.rig && e.rig.active){
+        if (!e.localOnly || b.player || !p || (p.x-b.pos.x)**2+(p.z-b.pos.z)**2<=180**2) e.scan=deckScan;
         continue;
       }
-      if (car._deckTried || car.dead) continue;
-      if (!CBZ.isMarineHull(car)) continue;
-      const key = (car.detailStyle && REG.has(car.detailStyle)) ? car.detailStyle : styleFor(null, car.model);
-      const rec = get(key);
-      if (!rec) { car._deckTried = true; continue; }
-      car._deckTried = true;
-      if (!rec.deck) continue;                 // open hulls (RIB, runabout) have no walkable deck
-      try {
-        // THE contract with city/swim.js: `_deckRig` truthy means there IS a
-        // registered walkable surface, so it is safe to haul a swimmer out
-        // onto the deck. Never set it speculatively — an INERT handle (the rig
-        // cap was hit) is truthy, so test for it explicitly, otherwise swim.js
-        // would offer a walk-aboard onto a surface that does not exist.
-        //
-        // ORDERING, deliberately accepted: rigs tick at 9.5, ahead of
-        // updatePlayer at 10, so riders resolve against a pose the helm (11)
-        // and water_buoyancy (38.5) wrote LAST frame. At the yacht's 13-knot
-        // cruise that is ~11cm of deck lag per frame, and it reads as the deck
-        // trailing the hull by a hair. Moving the helm earlier is not an
-        // option — it needs carDynamics and the frame's input state — and only
-        // hulls slow enough for the lag to be invisible get a deck rig at all
-        // (the RIB and the runabout deliberately have none).
-        const deckSpec = Object.assign({}, rec.deck, { marine: true });
-        const rig = CBZ.movingPlatform(car.group, deckSpec);
-        if (rig && !rig.inert) car._deckRig = rig;
-      } catch (e) { /* a broken platform must never break a boat */ }
+      if(b._deckRig?.active || (!b._seaCraft && !CBZ.isMarineHull(b))) continue;
+      if(!b.player && p && (p.x-b.pos.x)**2+(p.z-b.pos.z)**2>125**2 &&
+         (b._seaCraft || (b._hullSpec || specFor(b))?.loa<10))continue;
+      ensureDeck(b);
     }
+    for(const [b,e] of managed) if(e.scan!==deckScan)releaseDeck(b,e);
   });
 
   // ============================================================

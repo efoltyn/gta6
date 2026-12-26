@@ -239,6 +239,7 @@ function moveTo(pos,tx,tz,step){
   if(d<0.02)return 0;
   var s=Math.min(step,d); pos.x+=dx/d*s; pos.z+=dz/d*s; return s;
 }
+CBZ.arenaReact = function(cheer, boo){ if(venue) venue.react?.(cheer, boo); };
 function board(a,b,c){ if(venue&&venue.board)venue.board(a,b,c); }
 
 // ======================================================= THE HOUSE (OCCUPANCY)
@@ -264,7 +265,7 @@ var FILL_ON=0.94, FILL_OFF=0.035;      // a packed house vs. staff and straggler
 var _as=0x5EA7; function arng(){_as=(_as*1103515245+12345)&0x7fffffff;return _as/0x7fffffff;}
 
 function attendingLine(){
-  return EVENT.kind==="box"?"the boxing":EVENT.kind==="mma"?"the cage":
+  return (EVENT.kind==="box"||EVENT.kind==="matinee")?"the boxing":EVENT.kind==="mma"?"the cage":
          EVENT.kind==="pit"?"the beast pit":"the fights";
 }
 
@@ -338,7 +339,8 @@ function eventNow(){
   if(CBZ.arenaRing&&CBZ.arenaRing.event)return CBZ.arenaRing.event;
   if(pitBout)return "pit";
   var night=(CBZ.nightAmount==null?0:CBZ.nightAmount);
-  return (night>0.34&&cardTonight())?"card":null;
+  if(night>0.34&&cardTonight())return "card";
+  return RING.undercard?"matinee":null;
 }
 
 // ================================================================ THE VENUE
@@ -526,34 +528,43 @@ CBZ.addLandmass(function(city){
   var ringRealityMark=realityMark();
   yield;
   yield* (function*(){
-    var deckTop=RY, deckBase=PY;
+    var deckTop=RY-0.09, deckBase=PY;
     concrete.push({x:RX,y:(deckBase+deckTop)/2,z:RZ,sx:RING_APRON*2,sy:deckTop-deckBase,sz:RING_APRON*2});
     dark.push({x:RX,y:deckBase+0.28,z:RZ,sx:RING_APRON*2+0.24,sy:0.56,sz:RING_APRON*2+0.24}); // skirt band
     // canvas: a branded mat, one textured mesh (batch.js skips textured mats)
     var canvasMat=null;
     if(ctex){
       var ct=ctex(512,512,function(c,w,h){
-        c.fillStyle="#d8d4c4"; c.fillRect(0,0,w,h);
-        c.strokeStyle="rgba(20,24,32,.35)"; c.lineWidth=8; c.strokeRect(16,16,w-32,h-32);
-        c.strokeStyle="rgba(160,32,44,.5)"; c.lineWidth=4; c.strokeRect(40,40,w-80,h-80);
+        c.fillStyle="#386395"; c.fillRect(0,0,w,h);
+        c.strokeStyle="rgba(12,23,41,.66)"; c.lineWidth=8; c.strokeRect(16,16,w-32,h-32);
+        c.strokeStyle="rgba(217,227,234,.62)"; c.lineWidth=4; c.strokeRect(40,40,w-80,h-80);
+        for(const v of [0,1]){
+          c.fillStyle=v?"#204078":"#9a2b3d";
+          c.beginPath();
+          const corner=v?w:0, sign=v?-1:1;
+          c.moveTo(corner,corner); c.lineTo(corner+sign*96,corner); c.lineTo(corner,corner+sign*96);
+          c.fill();
+        }
         c.save(); c.translate(w/2,h/2);
-        c.fillStyle="rgba(28,34,48,.55)"; c.font="bold 84px Arial";
+        c.strokeStyle="rgba(236,230,203,.54)"; c.lineWidth=2;
+        for(const r of [123,130]){ c.beginPath(); c.arc(0,0,r,0,Math.PI*2); c.stroke(); }
+        c.fillStyle="rgba(234,242,242,.88)"; c.font="bold 49px Arial";
         c.textAlign="center"; c.textBaseline="middle";
-        c.fillText("IRONJAW",0,-24);
-        c.fillStyle="rgba(200,145,42,.6)"; c.font="bold 40px Arial";
+        c.fillText("IRONJAW",0,-14);
+        c.fillStyle="rgba(224,182,85,.81)"; c.font="bold 40px Arial";
         c.fillText("ARENA",0,44);
         c.restore();
       });
       if(ct)canvasMat=new THREE.MeshLambertMaterial({map:ct});
     }
     var canvasTop=new THREE.Mesh(new THREE.BoxGeometry(RING_APRON*2-0.3,0.09,RING_APRON*2-0.3),
-      canvasMat||mat(0xd8d4c4));
-    canvasTop.position.set(RX,RY+0.03,RZ);
+      canvasMat||mat(0x386395));
+    canvasTop.position.set(RX,RY-0.045,RZ);
     canvasTop.receiveShadow=true;
     canvasTop.userData.arenaCanvas=true;
     root.add(canvasTop);
     realityExtra("ring-canvas",{
-      x:RX,y:RY+0.03,z:RZ,
+      x:RX,y:RY-0.045,z:RZ,
       sx:RING_APRON*2-0.3,sy:0.09,sz:RING_APRON*2-0.3
     });
     // solid apron (height-gated so you can climb the stair onto it) + deck
@@ -566,27 +577,36 @@ CBZ.addLandmass(function(city){
       gold.push({x:px,y:RY+0.85,z:pz,sx:0.24,sy:1.7,sz:0.24});                  // corner post
       dark.push({x:px,y:RY+1.76,z:pz,sx:0.32,sy:0.12,sz:0.32});                 // post cap
       var pad=(ci===0)?redP:(ci===2?blueP:white);
-      pad.push({x:px,y:RY+1.02,z:pz,sx:0.44,sy:1.5,sz:0.44});                   // corner pad
-      // turnbuckles at each rope height
-      for(var tb=0;tb<3;tb++)
-        gold.push({x:px,y:RY+0.58+tb*0.42,z:pz,sx:0.3,sy:0.14,sz:0.3});
-    }
-    // ropes: 3 rows x 4 sides, each split into 6 segments with a catenary dip
-    var SEG=6;
-    for(var rr=0;rr<3;rr++){
-      var ry2=RY+0.58+rr*0.42, sag=0.15-rr*0.03;
-      for(var side=0;side<4;side++){
-        for(var q=0;q<SEG;q++){
-          var t0=q/SEG, t1=(q+1)/SEG, tm=(t0+t1)/2;
-          var dip=Math.sin(tm*Math.PI)*sag;
-          var a=-RING_HALF+2*RING_HALF*tm, len=(2*RING_HALF)/SEG+0.02;
-          if(side===0)      white.push({x:RX+a,y:ry2-dip,z:RZ-RING_HALF,sx:len,sy:0.07,sz:0.07});
-          else if(side===1) white.push({x:RX+a,y:ry2-dip,z:RZ+RING_HALF,sx:len,sy:0.07,sz:0.07});
-          else if(side===2) white.push({x:RX-RING_HALF,y:ry2-dip,z:RZ+a,sx:0.07,sy:0.07,sz:len});
-          else              white.push({x:RX+RING_HALF,y:ry2-dip,z:RZ+a,sx:0.07,sy:0.07,sz:len});
-        }
+      const dx=Math.sign(cs[ci][0]), dz=Math.sign(cs[ci][1]);
+      for(var tb=0;tb<4;tb++){
+        const y=RY+0.44+tb*0.315;
+        pad.push({x:px-.185*dx,y,z:pz-.185*dz,sx:.46,sy:.305,sz:.22,ry:dx*dz*Math.PI/4});
+        steel.push({x:px-.19*dx,y,z:pz,sx:.38,sy:.072,sz:.07});
+        steel.push({x:px,y,z:pz-.19*dz,sx:.07,sy:.072,sz:.38});
       }
     }
+    // Continuous round cable segments meet at their ends. Two tapes per
+    // span hold the four ropes together with their own shallow sag.
+    const ropes=[[],[],[]], SEG=12;
+    for(let side=0;side<4;side++){
+      const alongX=side<2, sign=side%2?1:-1;
+      for(let rr=0;rr<4;rr++){
+        const level=RY+.44+rr*.315, sag=.073-.008*rr;
+        for(let j=0;j<SEG;j++){
+          const x0=(2*j/SEG-1)*RING_HALF, x1=(2*(j+1)/SEG-1)*RING_HALF;
+          const y0=level-sag*Math.sin(j*Math.PI/SEG), y1=level-sag*Math.sin((j+1)*Math.PI/SEG);
+          const mid=(x0+x1)/2, tilt=Math.atan2(x1-x0,y1-y0);
+          ropes[rr===0?0:rr===3?2:1].push({x:RX+(alongX?mid:sign*RING_HALF),y:(y0+y1)/2,z:RZ+(alongX?sign*RING_HALF:mid),
+            sx:.044,sy:Math.hypot(x1-x0,y1-y0)+.002,sz:.044,rx:alongX?0:tilt,rz:alongX?-tilt:0});
+        }
+      }
+      for(const i of [-1,1]){
+        const mid=i*RING_HALF/3;
+        dark.push({x:RX+(alongX?mid:sign*RING_HALF),y:RY+.864,z:RZ+(alongX?sign*RING_HALF:mid),sx:.052,sy:1.03,sz:.052});
+      }
+    }
+    const cable=new THREE.CylinderGeometry(.5,.5,1,8,1,true);
+    [0x194277,0xe5e3da,0xb21e2f].forEach((color,i)=>instBoxes(ropes[i],mat(color),cable));
     // The ropes are SOLID from the canvas up: you cannot stroll out through
     // them mid-bout. Height-gated at the canvas so nobody outside the apron is
     // affected, and split on the +z side to leave the walk-in gap at the stair.
@@ -597,15 +617,26 @@ CBZ.addLandmass(function(city){
     solid(RX-RING_HALF-ROPE_T,RZ+RING_HALF,RX-1.35,RZ+RING_HALF+ROPE_T,RY,ROPE_TOP);
     solid(RX+1.35,RZ+RING_HALF,RX+RING_HALF+ROPE_T,RZ+RING_HALF+ROPE_T,RY,ROPE_TOP);
 
-    redP.push({x:RX-RING_HALF-1.1,y:PY+0.3,z:RZ-RING_HALF-1.1,sx:0.7,sy:0.55,sz:0.7});   // corner stools
-    blueP.push({x:RX+RING_HALF+1.1,y:PY+0.3,z:RZ+RING_HALF+1.1,sx:0.7,sy:0.55,sz:0.7});
+    for(const sign of [-1,1]){
+      const x=RX+sign*(RING_HALF+1.1), z=RZ+sign*(RING_HALF+1.1);
+      (sign<0?redP:blueP).push({x,y:PY+.48,z,sx:.41,sy:.084,sz:.41});
+      for(const a of [-1,1])for(const b of [-1,1]){
+        steel.push({x:x+a*.16,y:PY+.22,z:z+b*.16,sx:.035,sy:.44,sz:.035});
+      }
+    }
     solid(RX-RING_HALF-1.5,RZ-RING_HALF-1.5,RX-RING_HALF-0.7,RZ-RING_HALF-0.7,PY,PY+0.6);
     solid(RX+RING_HALF+0.7,RZ+RING_HALF+0.7,RX+RING_HALF+1.5,RZ+RING_HALF+1.5,PY,PY+0.6);
-    // ---- the walk-up: two treads + a REAL ramp platform onto the canvas ----
-    steel.push({x:RX,y:PY+0.16,z:RZ+RING_APRON+1.55,sx:2.6,sy:0.32,sz:1.5});
-    steel.push({x:RX,y:PY+0.5,z:RZ+RING_APRON+0.65,sx:2.2,sy:0.36,sz:1.1});
-    steel.push({x:RX-1.25,y:PY+0.75,z:RZ+RING_APRON+1.1,sx:0.09,sy:1.5,sz:0.09});
-    steel.push({x:RX+1.25,y:PY+0.75,z:RZ+RING_APRON+1.1,sx:0.09,sy:1.5,sz:0.09});
+    // Raked steel access stair on the same 0.9 / 2.4 pitch as the walk ramp.
+    const stairZ=RZ+RING_APRON+1.1;
+    for(let i=0;i<6;i++){
+      steel.push({x:RX,y:PY+.15*(i+1)-.026,z:stairZ+1-i*.4,sx:2.48,sy:.052,sz:.403});
+      gold.push({x:RX,y:PY+.15*(i+1)-.018,z:stairZ+1.203-i*.4,sx:2.46,sy:.03,sz:.01});
+    }
+    for(const sign of [-1,1]){
+      const x=RX+1.24*sign;
+      for(const end of [-1,1])steel.push({x,y:PY+.47+.45-end*.375,z:stairZ+end, sx:.05,sy:.94,sz:.05});
+      for(const y of [.44,1.38])steel.push({x,y:PY+y,z:stairZ, sx:.065,sy:.065,sz:2.49,rx:Math.atan2(.9,2.4)});
+    }
     plat(RX-1.3,RZ+RING_APRON-0.1,RX+1.3,RZ+RING_APRON+2.3,RY,
          {z0:RZ+RING_APRON+2.3,z1:RZ+RING_APRON-0.1,y0:PY,y1:RY});
   })();
@@ -1765,6 +1796,115 @@ function rankLabel(f){
   return f<200?"club fighter":f<2000?"prospect":f<20000?"contender":
          f<200000?"headliner":f<5000000?"superstar":"living legend";
 }
+// The belt is slot zero. Moving a fighter moves one id, keeping opponents,
+// records and rematches stable across saves and arena rebuilds.
+const STABLE = [
+  // wins, losses, draws, stoppages, style, skill, following
+  [31,1,1,23,"Counter",.94,850000], [26,2,0,20,"Pressure",.90,385000],
+  [23,2,1,14,"Outside",.86,185000], [21,4,0,17,"Puncher",.82,82000],
+  [18,3,2,10,"Pressure",.76,42000], [16,3,0,9,"Counter",.73,21000],
+  [14,4,1,11,"Puncher",.68,11000], [12,4,0,7,"Outside",.63,5900],
+  [9,3,1,6,"Pressure",.58,3100], [7,2,0,3,"Counter",.53,1500],
+  [5,3,0,2,"Outside",.45,720], [3,2,0,2,"Puncher",.38,320]
+];
+function league(){
+  const c=careerState();
+  if(!c.boxing){
+    const order=STABLE.map((_,i)=>i);
+    order.splice(c.beltBox?0:order.length,0,-1);
+    c.boxing={order, serial:0, cards:0, history:[], defenses:c.beltBox?c.defenses||0:0,
+      you:{wins:0,losses:0,draws:0,kos:0,earnings:0,streak:0},
+      fighters:STABLE.map(([wins,losses,draws,kos])=>({wins,losses,draws,kos}))};
+  }
+  return c.boxing;
+}
+function standing(L,rank){
+  const id=L.order[rank], serial=L.serial;
+  if(id===-1)return {...L.you,id,rank,serial,name:"You"};
+  const f=STABLE[id];
+  return {...L.fighters[id],id,rank,serial,name:NAMES[id],style:f[4],skill:f[5],fame:f[6],box:true};
+}
+function ladder(){ const l=league(); return l.order.map((_,r)=>standing(l,r)); }
+function match(step){
+  const L=league(), rank=L.order.indexOf(-1);
+  if(rank===0){
+    // A defeated challenger has to wait behind the next contender.
+    return standing(L,1);
+  }
+  if(rank===1)return standing(L,0);
+  return standing(L,Math.max(1,rank-(step?3:rank>4?2:1)));
+}
+function contract(opp){
+  const L=league(), rank=L.order.indexOf(-1), title=rank<=1;
+  if(!opp || opp.serial!==L.serial || L.order[opp.rank]!==opp.id ||
+     (opp.id!==match(false).id && opp.id!==match(true).id))return null;
+  const c=careerState(), rounds=title?5:opp.rank<=3?4:3;
+  const following=title?Math.max(opp.fame,STABLE[0][6]):opp.fame;
+  const gate=Math.round((620+Math.min(c.fame,30000000)*1.65+following*.72)*(title?3:1));
+  const guarantee=Math.round(gate*(rank===0?.76:title?.6:.52));
+  return {opp,rank,title,rounds,purse:gate,guarantee,serial:L.serial};
+}
+function recordBox(offer,result,method,round,war){
+  const L=league(), c=careerState();
+  const deal=offer&&contract(offer.opp);
+  if(!deal||offer.serial!==deal.serial||!["win","loss","draw"].includes(result))return null;
+  const me=L.you, rival=L.fighters[deal.opp.id], ko=method==="TKO"||method==="KO";
+  let paid=deal.guarantee;
+  if(result==="win"){
+    paid=deal.purse;
+    if(war)paid+=Math.round(paid*.12);
+    me.wins++; me.streak++; rival.losses++; c.wins++;
+    if(ko){me.kos++; c.kos++;}
+    c.fame+=(60+deal.opp.fame*.28)*(ko?1.3:1)*(deal.title?1.35:1)*Math.max(.02,1-c.fame/AUDIENCE);
+    if(deal.rank===0){
+      L.defenses++;
+      L.order.splice(4,0,L.order.splice(1,1)[0]);
+    }else{
+      L.order.splice(deal.opp.rank,0,L.order.splice(deal.rank,1)[0]);
+      if(deal.title)L.defenses=0;
+    }
+    CBZ.city?.addRespect?.(deal.title?12:6);
+  }else if(result==="loss"){
+    if(method==="DQ"||method==="RTD")paid=0;
+    me.losses++; me.streak=0; rival.wins++; c.losses++;
+    if(ko)rival.kos++;
+    c.fame*=.88;
+    if(deal.rank===0){ L.order.splice(0,2,deal.opp.id,-1); L.defenses=0; }
+    else if(deal.rank>1&&deal.rank+1<L.order.length)L.order.splice(deal.rank+1,0,L.order.splice(deal.rank,1)[0]);
+  }else{
+    me.draws++; rival.draws++; paid+=Math.round((deal.purse-paid)*.5);
+  }
+  c.beltBox=L.order[0]===-1;
+  const receipt={id:deal.opp.id,method,round,result,paid,rank:L.order.indexOf(-1),title:deal.title};
+  L.serial++; me.earnings+=paid; L.history.unshift(receipt); if(L.history.length>12)L.history.pop();
+  if(paid)CBZ.city?.addCash?.(paid);
+  if(result!=="draw"&&g.cityWorld?.records?.fights) CBZ.cityEvent?.("fight-result",{fight:"boxing",win:result==="win",profit:paid},{silent:true});
+  commitCareer();
+  return receipt;
+}
+// Real undercards use the same fighters. Reserve both of the promoter's
+// possible bookings so that a card cannot silently change a standing offer.
+function undercard(){
+  const L=league(), a=match(false).id, b=match(true).id;
+  const entries=ladder().filter(f=>f.rank&&f.id>=0&&f.id!==a&&f.id!==b);
+  const i=(L.cards*5+3)%(entries.length-1);
+  return L.cards%2?[entries[i+1],entries[i]]:[entries[i],entries[i+1]];
+}
+function scoreCard(pair,winner,method){
+  const L=league(), [a,b]=pair;
+  if(!a||!b||a.id===b.id||a.serial!==L.serial||L.order[a.rank]!==a.id||L.order[b.rank]!==b.id)return;
+  const red=L.fighters[a.id], blue=L.fighters[b.id];
+  if(winner==="draw"){red.draws++;blue.draws++;}
+  else{
+    const w=winner==="red"?a:b, l=winner==="red"?b:a;
+    L.fighters[w.id].wins++; L.fighters[l.id].losses++;
+    if(method==="KO"||method==="TKO")L.fighters[w.id].kos++;
+    if(w.rank>l.rank&&w.rank===l.rank+1){ L.order[l.rank]=w.id; L.order[w.rank]=l.id; }
+  }
+  L.cards++;
+  CBZ.cityWorldMarkDirty?.();
+}
+
 function makeOpponent(box){
   var c=careerState();
   // the matchmaker books around YOUR level — sometimes a tune-up, sometimes a
@@ -1841,17 +1981,17 @@ function fighterActor(ch,name,hp){
 var RING=CBZ.arenaRing={
   x:RX, z:RZ, y:RY, deck:PY, half:RING_HALF, fight:RING_FIGHT, apron:RING_APRON,
   names:NAMES,
-  event:null,                                   // "box" while your boxing bout is on
+  event:null, card:null, undercard:false,                                   // "box" while your boxing bout is on
   board:function(a,b,c){ board(a,b,c); },
   houseIn:function(){ return !!EVENT.active; },
   career:{
     state:function(){ return careerState(); },
     rank:function(){ return rankLabel(careerState().fame); },
-    booked:function(){ return bookedOpp(true); },
-    title:function(){ return isTitle(careerState(),true); },
-    purse:function(opp){ return purseFor(careerState(),opp||bookedOpp(true),true); },
-    win:function(opp,ko,war,purse){ recordWin(opp,true,!!ko,!!war,purse); },
-    loss:function(){ recordLoss(true); }
+    ladder, booked:match, contract, settle:recordBox, undercard, scoreCard,
+    title:function(){ return league().order.indexOf(-1)<=1; },
+    purse:function(opp){ return contract(opp||match())?.purse||0; },
+    win:function(opp,ko,war){ return recordBox(contract(opp),"win",ko?"KO":"UD",0,war); },
+    loss:function(){ return recordBox(contract(match()),"loss","UD",0,false); }
   }
 };
 
@@ -2445,16 +2585,20 @@ CBZ.onUpdate(40,function(dt){
     // Re-cast ONLY on the dark<->live edge. Stepping into the cage during a
     // live card is not a reason to destroy and rebuild 28 bodies — the kind
     // changes, the house does not.
-    if(!EVENT.init||on!==EVENT.active){
+    const fight=kind==="box"&&RING.card;
+    const fill=fight ? (fight.title ? 1 : Math.min(.94,.44+.05*(12-fight.rank))) :
+      kind==="matinee" ? .36 : on ? FILL_ON : FILL_OFF;
+    if(!EVENT.init||on!==EVENT.active||EVENT.fill!==fill){
       // SNAP the very first time (you may have loaded in mid-card and a bowl
       // visibly filling from zero on arrival is its own fourth-wall break);
       // every later change RAMPS, so you watch the house come in.
       var snap=!EVENT.init;
       EVENT.init=true;
       EVENT.active=on; EVENT.kind=kind||"dark"; EVENT.t=0;
-      venue.crowdFill(on?FILL_ON:FILL_OFF,snap);
-      setAudience(on?LIVE_ON:LIVE_OFF,true);
-      board(on?"TONIGHT · FIGHT NIGHT":"IRONJAW ARENA",
+      venue.crowdFill(fill,snap);
+      EVENT.fill=fill;
+      setAudience(on?LIVE_ON:LIVE_OFF,snap);
+      if(!fight&&!RING.undercard)board(on?"TONIGHT · FIGHT NIGHT":"IRONJAW ARENA",
             on?"THE HOUSE IS IN":"DARK TONIGHT",
             on?"BOXING / MMA / BEAST PIT":"next card at dusk");
     }

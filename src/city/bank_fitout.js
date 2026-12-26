@@ -273,7 +273,16 @@
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) k.box(sx * (L / 2 - 0.05), 0.43, sz * 0.35, 0.045, 0.86, 0.045, 0x9aa0a6, "metal");
     k.box(0, 0.2, 0, L - 0.12, 0.02, 0.7, 0x9aa0a6, "metal");
     K.noteCounter(k, -L / 2 + 0.36, 0.9, -0.08);
-    // strapped $10,000 stacks in two rows, three to nine high, long side across
+    // A branch receives empty trays and the teller's bound reconciliation books.
+    if (opts && opts.packing) {
+      for (const side of [-1, 1]) {
+        const x = side * 0.15;
+        k.box(x, 0.922, 0.025, 0.25, 0.044, 0.32, 0xeee7d6, "solid");
+        k.box(x, 0.947, 0.025, 0.26, 0.006, 0.327, side > 0 ? 0x6e2422 : 0x273452, "solid");
+        k.box(x, 0.951, -0.03, 0.14, 0.002, 0.042, 0xd7bc83, "solid");
+      }
+      K.cashTray(k, 0, 0.21, 0, 0.76, 0x6383ae);
+    } else
     for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) {
       const x = -0.2 + i * 0.19, z = -0.16 + j * 0.2, n = 3 + ((i * 3 + j * 5) % 3) * 3;
       notes(k, n, x, 0.9, z, 0, Math.PI / 2 + ((i + j) % 3 - 1) * 0.06);
@@ -282,9 +291,23 @@
     for (let i = 0; i < 5; i++) k.cyl(L / 2 - 0.47 + i * 0.066, 0.94, 0.05, 0.026, 0.026, 0.06 + (i % 3) * 0.02, i % 2 ? 0xb87333 : 0xc9cdd2, "metal", 0, 0, 0, 10);
     k.box(L / 2 - 0.34, 0.92, -0.26, 0.24, 0.04, 0.2, 0x3a3e44, "solid");                // scale
     k.box(L / 2 - 0.34, 0.946, -0.26, 0.2, 0.01, 0.16, 0xb9bfc4, "metal");
-    if (!(opts && opts.liveBags)) {
+    if (!(opts && (opts.liveBags || opts.packing))) {
       for (let i = 0; i < 3; i++) K.moneyBag(k, -L / 2 + 0.45 + i * 0.42, 0.21, 0.02 * (i - 1), 0.95);
     }
+  };
+
+  // Removable steel currency pan with folded sides, recessed grip and a
+  // coloured routing tab. Its load is a separate, mutable instance buffer.
+  K.cashTray = function (k, x, y, z, w, tab) {
+    const steel = 0x555f6a;
+    k.box(x, y + 0.009, z, w, 0.018, 0.393, steel, "metal");
+    for (const side of [-1, 1]) {
+      k.box(x + side * (w / 2 - 0.008), y + 0.052, z, 0.016, 0.085, 0.393, steel, "metal");
+      k.box(x, y + 0.029, z + side * 0.19, w, 0.046, 0.013, 0x909aa2, "metal");
+    }
+    k.box(x, y + 0.033, z + 0.198, 0.155, 0.025, 0.008, 0x202632, "solid");
+    k.box(x, y + 0.047, z + 0.21, 0.163, 0.01, 0.032, steel, "metal");
+    k.box(x + w * 0.28, y + 0.037, z + 0.2, 0.088, 0.039, 0.007, tab, "solid");
   };
 
   // ---- THE CASH CART: a caged trolley on four castors ---------------------

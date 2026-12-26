@@ -1055,54 +1055,8 @@
         const L = Math.min(2.2, a1 - a0 - 1.2);
         const p = W(back - 1.5, (a0 + a1) / 2);
         k.frame(p.x, FY, p.z, yawFront);
-        const liveBags = !!(CBZ.cashBags && CBZ.cashBags.spawn && CBZ.CONFIG.CASH_BAGS_V1 !== false);
-        BK.countTable(k, L, liveBags ? { liveBags: true } : null);
+        BK.countTable(k, L, { packing: true });
         solid(p, 0.42, L / 2, 0.9);
-        // REAL PICKUPABLE BANK SACKS on the counting table's lower shelf —
-        // declared on the shared ledger so stealing them drains a real float
-        // and trips bank security when lifted.
-        if (liveBags) {
-          const TL = CBZ.cityTill;
-          const total = Math.max(75000, Math.min(180000, Math.round(tellerFloat(lot) * 18)));
-          const crRec = { _crBal: total, _crOf: total };
-          let moved = total;
-          if (TL && TL.declare && TL.take) {
-            TL.declare(crRec, {
-              name: (lot.building.name || "Bank") + " cash room", kind: "bank", point: "cashroom",
-              amount: function () { return crRec._crBal; },
-              drain: function (n) { crRec._crBal = Math.max(0, crRec._crBal - n); },
-            });
-            try { moved = TL.take(crRec, { by: "world" }).taken || total; } catch (e) { moved = total; }
-          }
-          const nSacks = 3, per = Math.floor(moved / nSacks);
-          let rem = moved;
-          const crSrc = "cashroom:" + Math.round(lot.cx) + "," + Math.round(lot.cz);
-          const onSackPick = function (bag) {
-            const list = CBZ.cityPeds;
-            if (list) for (let j = 0; j < list.length; j++) {
-              const ped = list[j];
-              if (!ped || ped.dead || ped.isPlayer || !ped.pos || ped._venueStaff !== "bank") continue;
-              const dx = ped.pos.x - bag.x, dz = ped.pos.z - bag.z;
-              if (dx * dx + dz * dz > 16 * 16) continue;
-              if (ped.job === "vault guard") { ped.mem = CBZ.player; ped.rage = CBZ.player; ped.state = "fight"; ped.alarmed = Math.max(ped.alarmed || 0, 5); }
-              else if (CBZ.cityScare) { try { CBZ.cityScare(ped, CBZ.player, { bias: 0.35 }); } catch (e) {} }
-            }
-            if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(bag.x, bag.z, 1.2);
-            if (CBZ.cityCrime) { try { CBZ.cityCrime(260, { x: bag.x, z: bag.z, type: "armed-robbery" }); } catch (e) {} }
-          };
-          for (let i = 0; i < nSacks; i++) {
-            const amt = (i === nSacks - 1) ? rem : per;
-            rem -= amt;
-            const wq = k.world(-L / 2 + 0.45 + i * 0.42, 0.02 * (i - 1));
-            CBZ.cashBags.spawn(wq.x, FY + 0.21, wq.z, amt, {
-              style: "sack",
-              src: crSrc,
-              srcName: (lot.building.name || "Bank") + " cash room",
-              rot: yawFront + (i - 1) * 0.32 + 0.14,
-              onPickup: onSackPick,
-            });
-          }
-        }
       }
       if (BK.cashCart && a1 - a0 > 2.6) {
         const p = W(WP.pD + 0.9, a1 - 0.6);
@@ -2281,6 +2235,7 @@
     // the things in the room that are built as things (fitRoom, below)
     const kitFit = !!(CBZ.bankKit && CBZ.storeFixtureKit);
     v.boxed = kitFit && v.kind === "bank";     // a bank's flanks are safe deposit boxes
+    if (v.boxed && CBZ.cashBags && CBZ.CONFIG.CASH_BAGS_V1 !== false) v.trays = [];
     v.wallH = WH;
     const dw2 = v.dw / 2;
     // helper: local coords from (deep along +n from the partition plane, lateral)
@@ -2394,7 +2349,7 @@
       // bricks are BUNDLES, so they are small and there are lots of them —
       // three across a bay reads as money, one big block reads as a crate.
       const per = Math.max(3, Math.min(14, Math.round((v.rw - 0.9) / 0.30)));
-      for (let i = 0; i < per; i++) {
+      if (!v.trays) for (let i = 0; i < per; i++) {
         if (hsh(si * 11 + i, "vshelf") < 0.16) continue;       // a gap here and there
         const lat = (i / Math.max(1, per - 1) - 0.5) * (v.rw - 1.0);
         const q = P(backD, lat);
@@ -2426,7 +2381,9 @@
     const tLat = (hsh(3, "vtroll") - 0.5) * Math.max(0, v.rw - 2.4), tDeep = v.rd * 0.45;
     const tp = P(tDeep, tLat);
     v.cart = { deep: tDeep, lat: tLat };
-    if (kitFit) {
+    if (v.trays) {
+      v.bays = nBays;
+    } else if (kitFit) {
       // the cart itself is city/bank_fitout.js's (fitRoom draws it): a deck and
       // a shelf, both loaded here, long side across the room
       const DECK = 0.1875, SHELF = 0.6825;
@@ -2484,6 +2441,24 @@
     // the cash cart, long side across the room
     k.frame(v.cart.lat, 0, -v.cart.deep, 0);
     BK.cashCart(k, 0.9, 0.6);
+    if (v.trays) {
+      const b = v.lot.building, span = (v.rw - 0.7) / v.bays;
+      k.frame(0, 0, 0, 0);
+      function tray(lat, deep, y, width, cart) {
+        const lx = v.plx + v.inx * deep - v.inz * lat, lz = v.plz + v.inz * deep + v.inx * lat;
+        const pos = b.frame ? b.frame.toWorld(lx, lz) : { x: v.x + lx - v.plx, z: v.z + lz - v.plz };
+        const id = v.trays.length;
+        v.trays.push({ v, id, lat, deep, y, x: pos.x, z: pos.z, ay: v.y + y + 0.06,
+          ar: width / 2, cart, cols: Math.floor((width - 0.045) / 0.073) });
+        BK.cashTray(k, lat, y, -deep, width, cart ? 0xc79238 : id % 2 ? 0x40768a : 0x952f32);
+      }
+      for (const row of (v.tier === "reserve" ? [1, 0, 2] : [1, 0])) {
+        if (row !== 2) tray(v.cart.lat, v.cart.deep, row ? 0.6825 : 0.1875, 0.78, true);
+        for (let i = 0; i < v.bays; i++) {
+          tray((i + 0.5 - v.bays / 2) * span, v.rd - 0.55, 0.4625 + row * 0.62, Math.min(0.78, span - 0.16), false);
+        }
+      }
+    }
     if (v.boxed) {
       // safe deposit boxes up both flanks, doors to the room
       const len = v.rd - 1.55, mid = (v.rd - 0.15) / 2, half = v.rw / 2 - 0.15;
@@ -3108,6 +3083,18 @@
 
     lot._vaultRoom = v;
     VAULTS.push(v);
+    if (v.trays && v.trays.length) {
+      wireSafeFixtures();
+      const old = vaultRecords(v)[v.id];
+      if (old && old.cash.length === v.trays.length && !pastClear(old)) {
+        v.stock = old;
+        v.open = true; v.breached = old.breached; v.hp = 0; v.swing = VSWING;
+        pivot.rotation.y = -v.hingeSign * VSWING;
+        for (const lug of v.lugs || []) lug.scale.x = 0.3;
+        releaseVaultDoor(v);
+        renderCash(v);
+      }
+    } else v.trays = null;
     VTALLY.built++;
 
     /* ---- THE DOOR STATES ITS PRICE IN POUNDS (systems/breach.js) ----------
@@ -3198,6 +3185,100 @@
     catch (e) { return { amount: 0, of: 0 }; }
   }
 
+  // Streamed buildings can be torn down and dressed again in the same arena.
+  // Preserve the seal and slot balances without retaining their old meshes.
+  const vaultBooks = new WeakMap();
+  function vaultRecords(v) {
+    const world = CBZ.city?.arena || v.lot;
+    let book = vaultBooks.get(world);
+    if (!book) vaultBooks.set(world, book = Object.create(null));
+    return book;
+  }
+  function pastClear(stock) {
+    return stock.until > 0 && CBZ.cityTill.now() >= stock.until;
+  }
+  function releaseVaultDoor(v) {
+    if (!v.col || !CBZ.colliders) return;
+    if (CBZ.colliderRemove) CBZ.colliderRemove(v.col);
+    else {
+      const i = CBZ.colliders.indexOf(v.col);
+      if (i >= 0) CBZ.colliders.splice(i, 1);
+      CBZ.markCollidersDirty?.();
+    }
+  }
+  function sealTrays(v) {
+    const TL = CBZ.cityTill, amount = vaultHolds(v).amount;
+    const cycle = TL.nextClear?.(v.till.src, "vault");
+    const n = Math.min(v.trays.length, Math.max(1, Math.min(v.bays + 1, Math.ceil(amount / 80000)),
+      Math.ceil(amount / CBZ.cashBags.BAG_FILL)));
+    const cash = v.trays.map((t, i) => i < n ? Math.floor(amount / n) + (i < amount % n ? 1 : 0) : 0);
+    v.stock = vaultRecords(v)[v.id] = { cash, breached: v.breached, until: cycle ? TL.now() + cycle : 0 };
+    renderCash(v);
+  }
+  function renderCash(v) {
+    // One draw for all the printed bands, even at the reserve. The shared
+    // atlas and baked geometry belong to itemassets, only instances are ours.
+    if (!v.cashMesh) {
+      const stack = CBZ.itemAssetBaked("vault-strap", null, null, { kind: "cashstack", n: 1 });
+      const mesh = v.cashMesh = new THREE.InstancedMesh(stack.geometry, stack.material, v.trays.length * 200);
+      mesh.name = "vault-currency";
+      mesh.userData.dynamic = true;
+      v.group.add(mesh);
+    }
+    const m = new THREE.Matrix4(), mesh = v.cashMesh;
+    let n = 0;
+    for (const t of v.trays) {
+      const amount = v.stock.cash[t.id];
+      const count = Math.min(t.cols * 20, Math.ceil(amount / (amount > 100000 ? 10000 : 1000)));
+      const height = Math.max(1, Math.ceil(count / (2 * t.cols)));
+      for (let j = 0; j < count; j++) {
+        const col = Math.floor(j / height);
+        const rowCols = Math.min(t.cols, count);
+        mesh.setMatrixAt(n++, m.makeTranslation(t.lat + (col % t.cols - (rowCols - 1) / 2) * 0.073,
+          t.y + 0.018 + (j % height) * 0.0126, -t.deep + (col < t.cols ? 0.087 : -0.087)));
+      }
+    }
+    v.bricks = mesh.count = n;
+    mesh.visible = n > 0;
+    mesh.instanceMatrix.needsUpdate = true;
+    mesh.boundingSphere = null;
+  }
+  function inVault(v) {
+    const P = CBZ.player;
+    if (!P || P.dead || P.driving || !v.open || v.swing < 1 || v.lot._vaultRoom !== v ||
+        v.lot.demolished || Math.abs(P.pos.y - v.y) > 1.1) return false;
+    const b = v.lot.building;
+    const f = b.frame && b.frame.toWorld(v.plx + v.inx, v.plz + v.inz);
+    const nx = f ? f.x - v.x : v.inx, nz = f ? f.z - v.z : v.inz;
+    const x = P.pos.x - v.x, z = P.pos.z - v.z, deep = nx * x + nz * z;
+    return deep > 0.2 && deep < v.rd - 0.1 && Math.abs(nz * x - nx * z) < v.rw / 2 - 0.1;
+  }
+  function available(t) {
+    const v = t.v;
+    if (!v.stock || !v.stock.cash[t.id] || v.trays[t.id] !== t) return false;
+    // Stacked trays share a footprint. Only offer the next one there.
+    return !v.trays.some(p => p.id < t.id && p.lat === t.lat && p.deep === t.deep && v.stock.cash[p.id]);
+  }
+  CBZ.cityVaultPack = function (t) {
+    const B = CBZ.cashBags, P = CBZ.player;
+    if (!t || !available(t) || !inVault(t.v) || B.full() || !B.canSpawn() ||
+        Math.hypot(P.pos.x - t.x, P.pos.z - t.z) > 1.65) return false;
+    const v = t.v, src = v.till.src, point = v.till.point || "vault";
+    // rob:true would clear the whole ledger even for a partial withdrawal.
+    const amount = CBZ.cityTill.take(src, { max: v.stock.cash[t.id], point, by: "player" }).taken;
+    v.stock.cash[t.id] = 0;
+    renderCash(v);
+    if (!amount) return false;
+    CBZ.cityStickup?.took(src, amount, point);
+    const bag = B.spawn(t.x, t.ay, t.z, amount, { src: v.id, srcName: v.name, flash: 0x5b8bff });
+    bag._vaultCash = true;
+    v.bags.push(bag); v.bagsOut = true;
+    VTALLY.bags++; VTALLY.bagged += amount;
+    B.pickup(bag);
+    CBZ.cityCrime?.(180, { type: "armed-robbery", x: t.x, z: t.z });
+    return true;
+  };
+
   /* THE MOMENT THE DOOR COMES OFF. Every consequence in here is a call to a
      system that already exists — the alarm, the panic field, the crime report,
      the building's own occupancy alarm — because a vault breach is not a new
@@ -3216,27 +3297,12 @@
     else VTALLY.blasted++;
     // the leaf is free — drop the collider on the very frame it starts to move,
     // so the swing can never trap the player inside its own arc.
-    if (v.col && CBZ.colliders) {
-      if (CBZ.colliderRemove) CBZ.colliderRemove(v.col);
-      else {
-        const i = CBZ.colliders.indexOf(v.col);
-        if (i >= 0) CBZ.colliders.splice(i, 1);
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-      }
-    }
-    // THE MONEY LEAVES THE LEDGER AND LANDS ON THE FLOOR. take() is the ONE
-    // transfer; cashBags.payout() is the ONE physicalisation. This file mints
-    // nothing and pays the player nothing.
-    /* UNLOCKING IS NOT WITHDRAWING. The take-and-scatter below is the shape of
-       a ROBBERY: the balance leaves the ledger and lands on the floor for
-       somebody to carry out. Turning your own key in your own strongroom is
-       not that — it is opening a door — and without this gate a player who
-       bought a vault, filled it and came back next session would find every
-       duffel he owned dumped across the floor the moment he walked in, because
-       the shelves are a declared till source like any other. A blast still
-       empties it, from either side: that IS the robbery. */
+    releaseVaultDoor(v);
+    // A bank's ledger leaves the building one pan at a time. Other vault
+    // types retain their existing property and casino payout rules.
+    if (v.trays) sealTrays(v);
     const TL = CBZ.cityTill;
-    const justOpening = (v.kind === "player" && how === "key");
+    const justOpening = !!v.trays || (v.kind === "player" && how === "key");
     let moved = 0;
     if (justOpening) {
       /* your own door swinging open is its own announcement */
@@ -3316,12 +3382,14 @@
        and the duffels on the floor are identical; only the police are not. */
     const mine = v.kind === "player";
     const loud = how !== "insider" && how !== "key";
-    if (!mine && (how !== "blast" || by)) {
+    if (!mine && (!v.trays || loud) && (how !== "blast" || by)) {
       // A forced door trips the sensor. A valid key does not. Tellers
       // who get a free moment can still hit their button (keepers.js).
       if (loud) {
         CBZ.cityAlarm?.(v.x,v.z,55,2.2,CBZ.city.playerActor);
-        CBZ.cityPoliceDispatch?.(v.x,v.z,{alarm:true,lot:v.lot});
+        // An identified robbery dispatches through wanted.report. The
+        // sensor can still call for a masked suspect with no identity.
+        if (g.cityMasked || !CBZ.cityCrime) CBZ.cityPoliceDispatch?.(v.x,v.z,{alarm:true,lot:v.lot});
       }
       if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(v.x, v.z, loud ? 1.8 : 1.0);
       if (CBZ.cityPanic && CBZ.city) CBZ.cityPanic(v.x, v.z, loud ? 2.2 : 1.2, CBZ.city.playerActor);
@@ -3447,7 +3515,7 @@
        insider route performs — one door, one animation, one set of duffels on
        the floor — and the only difference is that nobody in the hall knows yet. */
     if (L.keyed) {
-      note("Your key turns the boltwork. It swings.", 2.0);
+      if (!v.trays) note("Your key turns the boltwork. It swings.", 2.0);
       return vaultBreach(v, "key", CBZ.player);
     }
     return vaultBreach(v, "insider", CBZ.player);
@@ -3482,6 +3550,7 @@
         if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       }
     }
+    if (v.cashMesh) v.cashMesh.dispose?.();
     if (v.group && v.group.parent) v.group.parent.remove(v.group);
     if (v.lot && v.lot._vaultRoom === v) v.lot._vaultRoom = null;
     return true;
@@ -3752,6 +3821,19 @@
   function wireSafeFixtures() {
     if (safeWired || !CBZ.interactions || !CBZ.interactions.registerFixtures) return;
     safeWired = true;
+    CBZ.interactions.registerFixtures({
+      id: "vault-cash", kind: "vault-cash", prio: 12, islands: true, thumb: true,
+      list: function () {
+        if (!CBZ.cashBags || CBZ.cashBags.full()) return null;
+        for (const v of VAULTS) if (v.stock && inVault(v)) return v.trays.filter(available);
+        return null;
+      },
+      reach: () => 1.65, dot: () => 0.32,
+      name: t => t.cart ? "Cash cart" : "Currency tray",
+      verbs: [{ id: "vault-pack", slot: "e", prio: 12, bad: true,
+        label: t => "Bag " + fmt$(t.v.stock.cash[t.id]),
+        canShow: available, onSelect: t => CBZ.cityVaultPack(t) }],
+    });
     CBZ.interactions.registerFixtures({
       id: "safe", kind: "safe", prio: 8, islands: true, thumb: true,
       list: function (ctx, px, pz) {
@@ -4620,7 +4702,22 @@
       }
       const near = Math.abs(v.x - px) < 70 && Math.abs(v.z - pz) < 70;
       if (v.group && v.group.visible !== near) v.group.visible = near;
-      if (!near) continue;
+      if (!near) {
+        if (v.stock && pastClear(v.stock)) {
+          delete vaultRecords(v)[v.id];
+          v.stock = null; v.open = v.breached = v.bagsOut = false;
+          v.hp = v.hp0; v.swing = v.opening = 0;
+          v.bags.length = 0;
+          v.cashMesh.visible = false;
+          if (v.pivot) v.pivot.rotation.y = 0;
+          for (const lug of v.lugs || []) lug.scale.x = 1;
+          if (CBZ.colliders && !CBZ.colliders.includes(v.col)) {
+            CBZ.colliders.push(v.col);
+            CBZ.markCollidersDirty?.();
+          }
+        }
+        continue;
+      }
       // THE ARC: a real vault door is slow and it is heavy. Ease out over ~2.6 s
       // (the elevators.js grammar — phased, never a visibility flip), and spin
       // the handwheel as the boltwork withdraws so the mechanism reads.

@@ -524,7 +524,7 @@
   function drawRounds() {
     header("Rounds");
     const B = rounds(), cash = function (n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); };
-    if (!B.rows.length) { list("rounds", [emptyRow("Nobody pays you yet.")]); return; }
+    if (!B.rows.length) { list("rounds", [emptyRow("No payments")]); return; }
     const rows = [function (y) {
       font(46, "800"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top"; ctx.fillText(cash(B.owed), 32, y + 14);
       font(24, "500"); ctx.fillStyle = C.dim; ctx.fillText("waiting on your round  ·  " + cash(B.trib) + " a day", 32, y + 68);
@@ -704,7 +704,7 @@
       rows.forEach(r => r.col = 0);
     } else {
       const targets = Ap.jailTargets();
-      if (!targets.length) rows.push(emptyRow("No eligible contacts."));
+      if (!targets.length) rows.push(emptyRow("No contacts"));
       for (const p of targets) rows.push(directoryRow(p.name, [p.title || "Contact"], "Select", () => {
         ST.arrestTarget = { id:p.id, name:p.name, title:p.title, sid:p.sid };
         ST.scroll.arrests = 0; ST.toast = null; ST.dirty = true;
@@ -1648,7 +1648,7 @@
     if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
       rows.push(function (y) { return drawToastBanner(y + 4) + 4; });
     }
-    if (!items.length) rows.push(emptyRow(ST.zTab === "owned" ? "No owned properties yet." : "No listings in this view."));
+    if (!items.length) rows.push(emptyRow(ST.zTab === "owned" ? "No properties" : "No listings"));
     items.forEach(function (it) {
       rows.push(function (y) {
         const h = 124;
@@ -1728,16 +1728,7 @@
         font(36, "800"); ctx.fillStyle = "#6be6ff";
         ctx.fillText(fmt(item.price), 24, y + h); h += 52;
 
-        // Tip box
-        ctx.fillStyle = "rgba(0,168,198,.13)"; rr(24, y + h, CW - 48, 72, 14); ctx.fill();
-        font(19, "600"); ctx.fillStyle = "#b5ecfa"; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        const tip = item.kind === "boat"
-          ? "Berthed at Cassaline Marina. Always ready at your slip."
-          : item.kind === "air"
-          ? "Fly or park in ANY owned Hangar — it saves and stays permanently."
-          : "Driven to the street near you or to your drive. Park it in a Garage or on your drive to keep it.";
-        lines(tip, CW - 76, 2).forEach(function (l, i) { ctx.fillText(l, 38, y + h + 14 + i * 24); });
-        return h + 88;
+        return h;
       });
       rows.push(function (y) {
         let h = 0;
@@ -1787,7 +1778,7 @@
     if (ST.toast && (ST.clock || 0) < ST.toastUntil) {
       rows.push(function (y) { return drawToastBanner(y + 4) + 4; });
     }
-    if (!items.length) rows.push(emptyRow(ST.cTab === "mine" ? "Park a car, tank or plane in your garage/hangar!" : "No vehicles in this category."));
+    if (!items.length) rows.push(emptyRow(ST.cTab === "mine" ? "No stored vehicles" : "No vehicles"));
     items.forEach(function (it) {
       rows.push(function (y) {
         const h = 120;
@@ -1807,9 +1798,8 @@
         font(22, "800"); ctx.fillStyle = it.owned ? "#7fe0a5" : "#6be6ff"; ctx.textAlign = "right"; ctx.textBaseline = "middle";
         ctx.fillText(it.kind === "stored" ? (it.price > 0 ? fmt(it.price) : "STORED") : fmt(it.price), CW - 30, y + 29);
         font(23, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        ctx.fillText(lines(it.name, rw, 1)[0] || "", rx, y + 50);
-        font(18, "500"); ctx.fillStyle = C.dim;
-        ctx.fillText(lines(it.sub, rw, 1)[0] || "", rx, y + 80);
+        const name = lines(it.name, rw, 2);
+        name.forEach((l, i) => ctx.fillText(l, rx, y + (name.length === 1 ? 62 : 49) + i * 26));
         hit(18, y + 6, CW - 36, h - 12, function () {
           if (it.kind === "stored") {
             const r = Ap.carvanaSummon(it);

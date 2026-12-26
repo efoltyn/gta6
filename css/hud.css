@@ -979,3 +979,11 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
   #fullMap:has(#fullMapDiplomacy:not([hidden])) .fullmap-titlechip{padding:6px 7px}
   #fullMap:has(#fullMapDiplomacy:not([hidden])) #fullMapTitle{font-size:12px;letter-spacing:1px}
 }
+
+#fullMap.fullmap-picking :is(#fullMapPlaceHint, #fullMapKeyBtn, .fullmap-legend) { display:none; }
+@media(max-width:600px) {
+  #fullMap.fullmap-picking .fullmap-foot { flex-wrap:wrap; justify-content:center; }
+  #fullMap.fullmap-picking #fullMapReadout { flex-basis:100%; text-align:center; line-height:1.25; }
+  #fullMap.fullmap-picking .fullmap-actions { margin-inline:auto; }
+}
+#survlose .sub:empty { display:none; }

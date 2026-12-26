@@ -14,9 +14,7 @@
       the sea) onto the hull's own walkable deck, found by asking
       CBZ.mpGroundAt: the SAME ground query physics.js will support you with
       next frame, so the deck you are stood on is a deck that will actually
-      hold you. An open hull (RIB, runabout, skiff — no deck rig) keeps the
-      honest answer: getting up off a jockey seat IS hopping over the side,
-      and swim.js takes the body from there.
+      hold you. This includes footwells and soles on small boats.
 
    2. TAKE THE HELM — an interaction zone at every live hull's helm station
       (water_hulls.js spec.helm — the same point the first-person eye uses),
@@ -24,8 +22,7 @@
       on EVERY boat, including the ones whose wheelhouse sits five metres and
       two decks away from the hull's centre point, where the generic
       "vehicle" card (cityNearestCar, 3.8 m of the CENTRE) can never reach.
-      Entering stays CBZ.cityEnterVehicle — the crime check, the occupant
-      jack and the promotion are its, untouched.
+      Entering stays CBZ.cityEnterVehicle after checking for a free helm.
 
    FLAG: CBZ.CONFIG.BOAT_WALK (default true). false -> Space at the wheel
    degrades to the old astern thrust (water_helm checks the flag itself) and
@@ -48,25 +45,6 @@
     return null;
   }
 
-  // scratch — the zone find and the stand-up probe run per frame; no allocs
-  let _v = null;
-  function vec() {
-    if (_v) return _v;
-    if (!window.THREE) return null;
-    _v = new window.THREE.Vector3();
-    return _v;
-  }
-
-  // hull-local -> world through the group's LIVE matrix (position, heading,
-  // trim, heel, buoyancy seat — all of it), never a hand-rolled sin/cos: on a
-  // 156 m hull one degree of trim moves the bridge more than a metre.
-  function toWorld(car, x, y, z) {
-    const v = vec();
-    if (!v || !car.group) return null;
-    car.group.updateWorldMatrix(true, false);
-    return v.set(x, y, z).applyMatrix4(car.group.matrixWorld);
-  }
-
   // Stand in the aisle aft of the wheel instead of on the adjacent
   // captain's chair. Use the rig's own yaw/tilt convention: a point transformed
   // through the full visual matrix drifts sideways on a tall, heeled bridge.
@@ -75,13 +53,15 @@
     if (!CBZ.mpGroundAt || !car.group || !rig || !rig.active || !rig.worldOf || !rig.contains) return null;
     const H = S.helm || { x: 0, y: (S.deckY || 1) + 1.5, z: 0 };
     const cands = [
+      ...(S.key==="jetski" ? [[.38,-.68]] : []),
       [0, H.z - 1.20], [H.x, H.z - 1.35],
       [H.x + 0.82, H.z - 0.8], [H.x - 0.82, H.z - 0.8],
       [0, H.z - 0.64], [0, H.z - 1.90],
     ];
+    const floor = S.loa<5 ? S.deckY : H.y-1.35;
     const hit = {};
     for (let i = 0; i < cands.length; i++) {
-      const w = rig.worldOf(cands[i][0], H.y - 1.35, cands[i][1], hit);
+      const w = rig.worldOf(cands[i][0], floor, cands[i][1], hit);
       const top = CBZ.mpGroundAt(w.x, w.z, w.y, -Infinity);
       if (!Number.isFinite(top) || Math.abs(w.y - top) > 0.75 || !rig.contains(w.x, top, w.z)) continue;
       const spot = { x: w.x, y: top, z: w.z };
@@ -106,37 +86,94 @@
   function sternContact(c, S, P, leavingSeat) {
     if (!CBZ.builtTopAt || Math.abs(c.v || 0) > 0.55 || c._stab && (c._stab.capsized || c._stab.flooded)) return null;
     const rig = c._deckRig, h = c.heading || 0;
-    if (rig && (!rig.active || !rig.decks || !rig.worldOf || !rig.contains)) return null;
-    if (!rig && !c._berthId && !c._marinaResident) return null;
+    if (!rig?.active || !rig.decks || !rig.worldOf || !rig.contains) return null;
     const sx = Math.sin(h), sz = Math.cos(h);
     if (!leavingSeat) {
       const dx = P.pos.x - c.pos.x, dz = P.pos.z - c.pos.z;
       if (dx * sx + dz * sz > -S.loa / 2 + 2.6 || Math.abs(dx * sz - dz * sx) > 2.6) return null;
     }
     let aft = S.loa / 2, top = S.boardY || 0.32;
-    if (rig) {
-      for (const d of rig.decks()) {
-        if (d.off || Math.abs(d.x) > d.hw || d.top > 1.8 || d.z - d.hd >= -aft) continue;
-        aft = d.hd - d.z; top = d.top;
-      }
+    for (const d of rig.decks()) {
+      if (d.off || Math.abs(d.x) > d.hw || d.top > 1.8 || d.z - d.hd >= -aft) continue;
+      aft = d.hd - d.z; top = d.top;
     }
     const ex = c.pos.x - sx * aft, ez = c.pos.z - sz * aft;
     const dx = P.pos.x - ex, dz = P.pos.z - ez;
     if (!leavingSeat && (dx * dx + dz * dz > 2.6 * 2.6 || P.grounded === false)) return null;
     const aboard = !leavingSeat && dx * sx + dz * sz > 0.015;
-    if (aboard && !rig) return null;
-    const foot = rig ? rig.worldOf(0, top, -aft + 0.40, {}) :
-      { x: ex + sx * 0.4, y: (c.group.position.y || 0) + top, z: ez + sz * 0.4 };
+    const foot = rig.worldOf(0, top, -aft + 0.40, {});
     const dock = { x: ex - 0.85 * sx, z: ez - 0.85 * sz };
     dock.y = CBZ.builtTopAt(dock.x, dock.z, foot.y + 0.8);
     if (!Number.isFinite(dock.y) || Math.abs(dock.y - foot.y) > 1.1) return null;
-    if (rig && !rig.contains(foot.x, foot.y, foot.z)) return null;
+    if (!rig.contains(foot.x, foot.y, foot.z)) return null;
     if (leavingSeat) return dock;
     const here = aboard ? foot : dock, there = aboard ? dock : foot;
     if (Math.abs(P.pos.y - here.y) > 0.65 || (P.pos.x - there.x) ** 2 + (P.pos.z - there.z) ** 2 > 2.65 ** 2) return null;
     return { car: c, x: there.x, y: there.y, z: there.z, name: c.model && c.model.name,
-      transfer: aboard ? "Step ashore" : "Board", enter: !rig };
+      transfer: aboard ? "Step ashore" : "Board" };
   }
+
+  // Project the swimmer onto the actual moving floor. A single hull-length
+  // transom guess misses the projecting beaches on big yachts, the separate
+  // footwells on a ski, and the pilot ladders on a freighter.
+  const edgeLocal={},edgeWorld={},edgeHit={};
+  function boardable(c) {
+    return c && c.group?.parent && !c.dead && !c._hidden && !c._reap &&
+      !c._stab?.capsized && !c._stab?.flooded && !c._sinking;
+  }
+  CBZ.boatBoardSpot = function (x,z,surf,other) {
+    const hulls=CBZ.marineAllBoats?.() || CBZ.cityCars;
+    if (!hulls || !CBZ.mpGroundAt) return other;
+    let best=other, distance=3;
+    for (const c of hulls) {
+      if (!boardable(c) || !c.pos) continue;
+      const dx=c.pos.x-x, dz=c.pos.z-z;
+      if (dx*dx+dz*dz>10000 || !c._seaCraft && !CBZ.isMarineHull?.(c)) continue;
+      const s=specOf(c);
+      if (!s || dx*dx+dz*dz>(s.loa*.6+4)**2) continue;
+      const rig=c._deckRig || CBZ.marineHulls.ensureDeck?.(c);
+      if (!rig?.active) continue;
+      // A generic landing cached by the dock probe is stale on a turning
+      // boat. Resolve it from this frame's deck and identify it as a boat.
+      if (other && rig.contains(other.spot.x,other.spot.y,other.spot.z)) {
+        if (best===other) best=null;
+        other=null;
+      }
+      if (CFG.WATER_BOARD_BOATS===false) continue;
+      const q=rig.localOf(x,surf,z,edgeLocal);
+      const ladder=s.key==="freighter";
+      const side=q.x<0?-1:1;
+      if (ladder && Math.hypot(q.x-side*11.2,q.z+45.3)>2.25) continue;
+      for (const d of rig.decks()) {
+        if (d.off || (ladder && d.top!==10.42) || !ladder && d.top>2.5) continue;
+        const u=ladder?side*9.77:d.x+Math.max(-1,Math.min(1,(q.x-d.x)/d.hw))*Math.max(0,d.hw-Math.min(.43,d.hw*.85));
+        const v=ladder?-45.3:d.z+Math.max(-1,Math.min(1,(q.z-d.z)/d.hd))*Math.max(0,d.hd-Math.min(.46,d.hd*.83));
+        const r=Math.hypot(u-q.x,v-q.z);
+        if (r>distance || other && r>other.d+.62) continue;
+        const w=rig.worldOf(u,d.top,v,edgeWorld);
+        const y=CBZ.mpGroundAt(w.x,w.z,w.y,-Infinity);
+        if (!Number.isFinite(y) || Math.abs(y-w.y)>.12 || !rig.contains(w.x,y,w.z) ||
+            !ladder && (y<surf-.34 || y>surf+1.9)) continue;
+        edgeHit.x=w.x;edgeHit.z=w.z;
+        CBZ.collide?.(edgeHit,.34,y+.04,y+1.78);
+        if (Math.hypot(edgeHit.x-w.x,edgeHit.z-w.z)>.02) continue;
+        distance=r;
+        best={d:Math.max(.1,r-.43),spot:{x:w.x,y,z:w.z,deck:true,boat:c,rig,u,v,top:d.top,ladder}};
+      }
+    }
+    return best;
+  };
+
+  // A passenger can board a working vessel. Taking the helm additionally
+  // requires a free, accessible station. Rechecked when a cached card fires.
+  function freeHelm(c) {
+    return c && !c.dead && !c.player && !c._navalMission && !c._landingBusy &&
+      !c._stab?.capsized && !c._stab?.flooded && !c._sinking && !c.npcDriver &&
+      !CBZ.carSeats?.occupant(c,"driver") &&
+      !c._pirHands?.some(a=>a._pirPilot && !a.dead && a._npcAttached) &&
+      !(c._route?.men?.[0]?._npcAttached && !c._route.men[0].dead);
+  }
+  CBZ.boatHelmFree=freeHelm;
 
   /* ---- 1. GET UP --------------------------------------------------------
      Returns true when the exit ran (water_helm then owns nothing further this
@@ -170,27 +207,29 @@
     let transfer = null, best = null, bd = REACH * REACH, bx = 0, by = 0, bz = 0;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (!c || c.dead || c._navalMission || c._landingBusy || c.player || !c.pos || !c.group) continue;
+      if (!c || c.dead || !c.pos || !c.group) continue;
       const rx = c.pos.x - px, rz = c.pos.z - pz;
       const reject = Math.pow((c._hullSpec ? c._hullSpec.loa : 40) * 0.75 + REACH, 2);
       if (rx * rx + rz * rz > reject) continue;
       if (!CBZ.isMarineHull || !CBZ.isMarineHull(c)) continue;
       const S = specOf(c);
       if (!S || !S.helm) continue;
+      if (!c._deckRig) CBZ.marineHulls.ensureDeck?.(c);
       const step = sternContact(c, S, P, false);
       if (step) {
         const d = (step.x - px) ** 2 + (step.z - pz) ** 2;
         if (d < bd) { bd = d; transfer = step; }
         continue;
       }
-      const w = toWorld(c, S.helm.x, S.helm.y, S.helm.z);
+      if (!freeHelm(c) || P.grounded===false || !c._deckRig?.contains(P.pos.x,P.pos.y,P.pos.z)) continue;
+      const w = c._deckRig.worldOf(S.helm.x,S.helm.y,S.helm.z);
       if (!w) continue;
       const dx = w.x - px, dz = w.z - pz, d2 = dx * dx + dz * dz;
-      if (d2 >= bd) continue;
+      if (d2 >= bd || d2>2.4**2) continue;
       // helm.y is the EYE; your pos is your FEET — the ~1.2-1.7 m between
       // them is the same floor. Keep a raised helm off the lower saloon
       // card, even on a short flybridge only two metres above its sole.
-      if (P && P.pos && Math.abs((w.y - 1.45) - P.pos.y) > (c._deckRig ? 1.05 : 2.4)) continue;
+      if (Math.abs((w.y - 1.45) - P.pos.y) > 1.05) continue;
       transfer = null; bd = d2; best = c; bx = w.x; by = w.y; bz = w.z;
     }
     if (transfer) return transfer;
@@ -202,7 +241,7 @@
     if (wired || !CBZ.interactions || !CBZ.interactions.registerZone) return;
     wired = true;
     const I = CBZ.interactions;
-    I.registerZone({
+    CBZ.boatHelmZone={
       id: "boat-helm", kind: "boatHelm", radius: REACH, thumb: true,
       find: function (px, pz) {
         if (!on()) return null;
@@ -222,13 +261,15 @@
             // The menu can outlive its target. Recheck the two moving
             // surfaces at selection time, including direction of travel.
             const S = specOf(t.car), step = S && sternContact(t.car, S, P, false);
-            if (!step || step.transfer !== t.transfer || t.car.player) return;
-            if (!step.enter) { placeFeet(P, step); return; }
+            if (!step || step.transfer !== t.transfer) return;
+            placeFeet(P, step); return;
           }
-          if (CBZ.cityEnterVehicle) CBZ.cityEnterVehicle(t.car);
+          const now=nearestHelm(P.pos.x,P.pos.z);
+          if (now?.car===t.car && !now.transfer && freeHelm(t.car)) CBZ.cityEnterVehicle?.(t.car);
         },
       }],
-    });
+    };
+    I.registerZone(CBZ.boatHelmZone);
     if (I.describe) I.describe("boatHelm", function (t) {
       const c = t && t.car;
       const name = (c && c.model && c.model.name) || "the boat";

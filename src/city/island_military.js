@@ -359,7 +359,8 @@
     }
     if ((GATE.t -= dt) <= 0) {
       GATE.t = 0.25; let level = 0, stand = false; const S = CBZ.cityBaseStanding ? CBZ.cityBaseStanding() : null, ST = CBZ.cityBaseStandTo; if (S) level = S.level || 0; stand = !!(ST && ST.on && ST.on());
-      const trusted = !!(CBZ.cityDisguiseTrust && CBZ.cityDisguiseTrust("army")), D = {};
+      const posting = CBZ.factions?.militaryCountry?.();
+      const trusted = posting ? posting === "republic" : !!CBZ.cityDisguiseTrust?.("army"), D = {};
       for (let i = 0; i < G.length; i++) {
         const a = G[i], mx = a.x + a.dx * a.len * 0.5, mz = a.z + a.dz * a.len * 0.5, q = D[a.gate] || (D[a.gate] = { army: armyAt(mx, mz), lorry: 1e9 });
         if (q.lorry === 1e9) { q.lorry = 1e8; const L = CBZ.cityCars; for (let k = 0; L && k < L.length; k++) { const c = L[k]; if (c && c.pos && !c.dead && !c.player && (c._lorry ? c._papers : (c.ai || c.npcDriver) && Math.abs(c.v || 0) > 0.5)) q.lorry = Math.min(q.lorry, Math.hypot(c.pos.x - mx, c.pos.z - mz)); } }

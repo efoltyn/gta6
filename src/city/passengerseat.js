@@ -202,6 +202,15 @@
   // ============================================================
   //  STATE — the four questions everybody else asks
   // ============================================================
+  CBZ.cityPassengerAvailable = function (car) {
+    if (!on() || !car || car.dead || car._raceCar) return false;
+    const S=CBZ.carSeats, model=S && !marine(car) ? S.of(car) : null;
+    if (!model) return hasSecondSeat(car);
+    for (const seat of model.seats) {
+      if (!seat.isDriver && !S.occupant(car,seat.id)) return true;
+    }
+    return false;
+  };
   CBZ.cityPaxAboard = function (veh) {
     return !!(on() && ride && veh && ride.veh === veh);
   };

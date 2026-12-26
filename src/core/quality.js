@@ -171,12 +171,7 @@
     }
   }
 
-  // The title card says what the machine is running, even when nobody chose:
-  // under auto the nearest preset lights up and the label names the device,
-  // so an iPad shows "Graphics: auto for this iPad" over a lit Fast button
-  // instead of a Medium it never really ran.
-  const DEVICE_WORD = DEVICE === "phone" ? "phone"
-    : (DEVICE === "tablet" ? (/iPad|Macintosh/.test(navigator.userAgent || "") ? "iPad" : "tablet") : "machine");
+  // Keep automatic selection visible even when a preset is highlighted.
   function syncTitlePresetUI() {
     const nearest = qLevel <= 1 ? "fast" : (qLevel >= 4 ? "best" : "medium");
     const auto = CBZ.qualityLocked === false && !!CBZ.qualityAuto;
@@ -189,7 +184,7 @@
     }
     const labels = document.querySelectorAll("#qualityPreset .quality-preset-label");
     for (let i = 0; i < labels.length; i++) {
-      labels[i].textContent = auto ? (DEVICE_AUTO ? "Graphics: auto for this " + DEVICE_WORD : "Graphics: auto") : "Graphics";
+      labels[i].textContent = auto ? "Graphics (auto)" : "Graphics";
     }
   }
 

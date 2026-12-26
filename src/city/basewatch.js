@@ -127,6 +127,7 @@
     try { return !!(CBZ.fpsScoped && CBZ.fpsScoped()); } catch (e) { return false; }
   }
   function uniformTrusted() {
+    if (CBZ.factions?.militaryCountry?.()) return false;
     try { return !!(CBZ.cityDisguiseTrust && CBZ.cityDisguiseTrust("army")); } catch (e) { return false; }
   }
   function soldiers() {
@@ -278,6 +279,7 @@
     const noticed = now() - W.seenT < 4000;
     if (W.level >= 4) return { standing: "hostile", where: where, noticed: noticed, level: 4, why: W.armedAt4 ? "armed intruder" : "an intruder who would not stop" };
     if ((g.wanted | 0) >= 2 && where !== "outside") return { standing: "hostile", where: where, noticed: noticed, level: W.level, why: "a wanted man on the base" };
+    if (CBZ.factions?.militaryCountry?.() === "republic") return { standing:"allowed", where, noticed, level:0, why:"on duty" };
     if (uniformTrusted() && W.level === 0) return { standing: "allowed", where: where, noticed: noticed || W.doubt > 0.24, level: 0, why: "in uniform", doubt: +W.doubt.toFixed(2) };
     if (STAND.on && (where === "inside" || where === "restricted")) return { standing: "hostile", where: where, noticed: noticed, level: W.level, why: "a stranger inside the wire at stand-to" };
     if (W.level === 3) return { standing: "challenged", where: where, noticed: noticed, level: 3, why: "reported as an intruder" };
@@ -438,6 +440,11 @@
     const sdt = SCAN - W.scanT; W.scanT = SCAN;
     const seer = seerOf(P, PA());
     if (seer) { W.seer = seer; W.seenT = now(); W.unseen = 0; LAST.x = P.pos.x; LAST.z = P.pos.z; } else { W.unseen += sdt; if (W.seer && now() - W.seenT > 3000) W.seer = null; }
+    if (CBZ.factions?.militaryCountry?.() === "republic" && W.level < 4 && (g.wanted | 0) < 2) {
+      W.susp = W.level = W.doubt = 0;
+      gateNod(P, B, seer);
+      return;
+    }
     // IN UNIFORM: not trespassing on sight, but looked at
     if (uniformTrusted() && W.level === 0) {
       gateNod(P, B, seer);

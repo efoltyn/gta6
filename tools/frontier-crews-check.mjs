@@ -34,7 +34,7 @@ function world(opt = {}) {
   THREE_SRC.runInContext(sb);
   const ups = [], A = { root: new sb.THREE.Group(), lots: [], shopLots: [], abandonedLots: [], roads: [], regions: [], center: { x: 0, z: -700 } };
   const C = sb.CBZ = { FRONTIER: true, CONFIG: {}, CITY: { aggro: {}, gangPerTurf: [2, 4] }, game: { mode: "city", state: "playing", cityWorld: {} }, player: { pos: { x: 0, y: 0, z: -700 } }, colliders: [], city: { arena: A, note() {}, big() {} },
-    onUpdate: (k, f) => ups.push([k, f]), onUpdateSorted() {}, onAlways() {}, cityPeds: [], cityCars: [], cityDrops: [], cityMakeBuilding: () => null, cityWorldCommit() {}, cityWorldCollect: () => ({}) };
+    steps: f => (...a) => { for (const _ of f(...a)) {} }, onUpdate: (k, f) => ups.push([k, f]), onThird: (k, f) => ups.push([k, f]), onUpdateSorted() {}, onAlways() {}, cityPeds: [], cityCars: [], cityDrops: [], cityMakeBuilding: () => null, cityWorldCommit() {}, cityWorldCollect: () => ({}) };
   const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), sb, { filename: f });
   load("src/core/seed.js");
   const cfg = fs.readFileSync(path.join(ROOT, "src/config.js"), "utf8"), i = cfg.indexOf("    gangs: ["), j = cfg.indexOf("\n    ],", i);

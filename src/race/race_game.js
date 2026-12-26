@@ -325,7 +325,7 @@
     SES.begin();
     for (const e of entries) e.visual.reset();
     me.visual.setCockpit(CAMS[camMode] === "cockpit");
-    S.phase = "run";
+    S.phase = "run"; S.board=SES.board();
     hudLights(0, false);
     camInit = false;
   }
@@ -347,6 +347,7 @@
   function results() {
     S.phase = "results";
     const order = SES.standings();
+    S.board=SES.board(order);
     const lead = order[0];
     const bestLap = Math.min(...entries.map(bestOf));
     const rows = order.map((e, i) => {
@@ -409,12 +410,11 @@
         S.lastPylon = 0.5;
         const st = SES.standings();
         if (venue.setPylon) venue.setPylon(st.map((e) => e.number));
-        if (SES.leader && SES.leader !== st[0]) SES.excite = Math.min(1, SES.excite + 0.5);
-        SES.leader = st[0];
+        S.board=SES.board(st);
       }
       updateHud(dt);
     }
-    venue.update(dt, { excite: SES.excite, flag: SES.flag, leaderNumber: SES.leader ? SES.leader.number : 0, camera });
+    venue.update(dt, { board:S.board, trigger:SES.trigger, focusS:SES.focusS, excite: SES.excite, flag: SES.flag, leaderNumber: SES.leader ? SES.leader.number : 0, camera });
     if (track.update) track.update(dt, camera);
     if (R.audio && me.car) R.audio.update(me.car, entries, camera, dt);
     renderer.render(scene, camera);

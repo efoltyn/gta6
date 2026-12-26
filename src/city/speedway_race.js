@@ -258,7 +258,7 @@
     }
     if (F.fx) { F.fx.dispose(); F.fx = null; }
     dropStaff();
-    F.cars = []; F.ses = null; F.built = false; F.onGrid = false; F.live = false;
+    F.cars = []; F.board = null; F.ses = null; F.built = false; F.onGrid = false; F.live = false;
     hudShow(false);
   }
   const byRec = (rec) => { for (const fc of F.cars) if (fc.rec === rec) return fc; return null; };
@@ -273,7 +273,7 @@
     F.onGrid = false;
   }
   function atGridBox(e) {
-    const sl = RC.GRID.slot(e.i), f = RC.frame(sl.s);
+    const sl = RC.GRID.slot(e.startSlot ?? e.i), f = RC.frame(sl.s);
     return Math.hypot(e.car.pos.x - (f.x + f.nx * sl.u), e.car.pos.z - (f.z + f.nz * sl.u)) < 1.5;
   }
 
@@ -502,14 +502,13 @@
       }
     }
     // the stadium's own boards: the scoring pylon and the crowd
-    if (S.phase === "race") {
+    if (S.phase === "race" || S.phase === "grid" || F.board?.phase!==S.phase) {
       F.pylonT -= dt;
-      if (F.pylonT <= 0) {
+      if (F.pylonT <= 0 || F.board?.phase!==S.phase) {
         F.pylonT = 0.5;
         const st = S.standings(), ven = sw.stadium.venue;
         if (ven && ven.setPylon) ven.setPylon(st.map((e) => e.number));
-        if (S.leader && S.leader !== st[0]) S.excite = Math.min(1, S.excite + 0.5);
-        S.leader = st[0];
+        F.board=S.board(st);
       }
     }
     hudTick(dt, inRace);
@@ -519,7 +518,7 @@
   CBZ.speedwayRaceState = function () {
     const S = F.ses;
     if (!S) return null;
-    return { phase: S.phase, excite: Math.max(0.05, S.excite || 0), flag: S.flag, leader: S.leader ? S.leader.number : 0 };
+    return { active:S.phase==="race" || S.phase==="grid", phase: S.phase, excite: Math.max(0.05, S.excite || 0), flag: S.flag, leader: S.leader ? S.leader.number : 0, board:F.board, trigger:S.trigger, focusS:S.focusS };
   };
   /* for tools and tests: the field, the session and the helm */
   CBZ.speedwayRaceAudit = function () {
@@ -528,6 +527,7 @@
       built: F.built, onGrid: F.onGrid, live: F.live, phase: S ? S.phase : null, laps: LAPS,
       flag: S ? S.flag : null, caution: S ? !!S.caution : false, hazards: F.hz.length, staff: F.staff.length,
       me: S && S.me ? S.me.number : null, place: S && S.me ? S.me.place : null,
+      leaderChanges:S?.leadChanges, board:F.board,
       cars: F.cars.map((fc) => ({ number: fc.e.number, x: +fc.rec.pos.x.toFixed(2), z: +fc.rec.pos.z.toFixed(2), mph: CBZ.speedMph ? Math.round(CBZ.speedMph(fc.rec.v)) : null })),
     };
   };
@@ -542,21 +542,33 @@
     if (hud || typeof document === "undefined" || !document.body) return hud;
     const st = document.createElement("style");
     st.textContent =
-      "#swRace{position:fixed;left:50%;top:calc(10px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:21;pointer-events:none;display:none;text-align:center;font:700 20px/1 Fredoka,system-ui,sans-serif;color:#fff;letter-spacing:.06em}" +
+      "#swRace{position:fixed;left:50%;top:calc(9px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:21;pointer-events:none;display:none;text-align:center;color:#fff;font:700 13px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums}" +
       "#swRace.on{display:block}" +
-      "#swRace .chip{display:inline-flex;gap:14px;padding:7px 16px;border-radius:12px;background:rgba(10,14,22,.6);text-shadow:0 1px 3px rgba(0,0,0,.6)}" +
-      "#swRace .chip span{opacity:.78}" +
+      "#swRace .chip{margin:auto;width:222px;overflow:hidden;border-radius:5px;background:rgba(13,18,25,.9);box-shadow:0 3px 9px rgba(0,0,0,.2)}" +
+      "#swRace .split,#swRace .rival{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;white-space:nowrap}" +
+      "#swRace .split{font-size:14px;border-top:3px solid #5ad59f;background:#161d28}#swRace.yellow .split{border-color:#ffd555}" +
+      "#swRace .pos{font-size:17px;color:#fff}#swRace .lap{color:#d0dce5}#swRace .rival{font-size:12px;font-weight:600;color:#cddeeb;border-top:1px solid #39414d}" +
+      "#swRace .rival b{font-weight:700;color:white}#swRace .rival.off{display:none}#swRace .pace{font-size:11px;font-weight:750;color:#f9d27e;padding:5px;background:#212c39;letter-spacing:.05em}" +
+      "@media(max-width:600px){#swRace{left:max(54%,calc(144px + min(20vw,84px)))}#swRace .chip{width:min(40vw,168px)}#swRace .split,#swRace .rival{font-size:11px;padding:4px 6px}#swRace .pos{font-size:14px}#swRace .pace{font-size:10px;padding:4px 2px}}" +
       "#swRace .lamps{display:none;justify-content:center;gap:10px;margin-top:10px;padding:10px 14px;border-radius:14px;background:rgba(0,0,0,.55)}" +
       "#swRace .lamps.on{display:inline-flex}" +
       "#swRace .lamps i{width:28px;height:28px;border-radius:50%;background:#1b1d22;box-shadow:inset 0 0 0 3px #2a2d33}" +
       "#swRace .lamps i.r{background:#ff2a1f;box-shadow:0 0 18px #ff2a1f}" +
       "#swRace .lamps i.g{background:#27e06b;box-shadow:0 0 18px #27e06b}" +
       "#swRace .word{display:block;margin-top:14px;font-size:clamp(34px,7vw,64px);opacity:0;transition:opacity .25s;text-shadow:0 4px 24px rgba(0,0,0,.7)}" +
-      "#swRace .word.on{opacity:1}";
+      "#swRace .word.on{opacity:1}" +
+      "@media(max-width:600px){#swRace .lamps{box-sizing:border-box;width:min(40vw,168px);justify-content:space-between;gap:0;padding:7px 9px;margin-top:6px;border-radius:8px}#swRace .lamps i{width:min(5.2vw,22px);height:min(5.2vw,22px)}#swRace .word{font-size:22px}}";
     document.head.appendChild(st);
     hud = document.createElement("div");
     hud.id = "swRace";
-    hud.innerHTML = '<div class="chip"><b class="pos">P1/10</b><span class="lap">LAP 1/5</span></div><br><div class="lamps"><i></i><i></i><i></i><i></i><i></i></div><b class="word"></b>';
+    const row=dir=>'<div class="rival '+dir+'"><b></b><span></span></div>';
+    hud.innerHTML='<div class="chip"><div class="split"><b class="pos"></b><span class="lap"></span></div>'+
+      row("ahead")+row("behind")+'<div class="pace"></div></div><div class="lamps"><i></i><i></i><i></i><i></i><i></i></div><b class="word"></b>';
+    hud._pace=hud.querySelector(".pace");
+    for(const k of ["ahead","behind"]){
+      const row=hud.querySelector("."+k);
+      hud[k]={row,name:row.querySelector("b"),gap:row.querySelector("span")};
+    }
     document.body.appendChild(hud);
     hud._pos = hud.querySelector(".pos"); hud._lap = hud.querySelector(".lap");
     hud._lamps = hud.querySelector(".lamps"); hud._lampEls = Array.from(hud.querySelectorAll(".lamps i"));
@@ -586,7 +598,25 @@
     hudAcc += dt;
     if (hudAcc < 1 / 8) return;
     hudAcc = 0;
-    if (S.phase === "race") S.standings();
+    const order=S.standings(), me=S.me, car=me.car;
+    hud.classList.toggle("yellow",!!S.caution);
+    function rival(part,e,ahead) {
+      part.row.classList.toggle("off",!e);
+      if (!e) return;
+      const dt=S.interval(me,e), prefix=ahead?"−":"+";
+      const laps=Math.floor(Math.abs(e.car.lapS-car.lapS)/D.L);
+      part.name.textContent=e.place+"   #"+e.number+"  "+e.name;
+      part.gap.textContent=laps ? prefix+laps+" LAP" : dt!==null ? prefix+dt.toFixed(2) : ahead ? "AHEAD" : "BEHIND";
+    }
+    rival(hud.ahead,order[me.place-2],true);
+    rival(hud.behind,order[me.place],false);
+    const tire=car.wheels[1], lap=car.lastLap;
+    hud._pace.textContent=car.pit && !car.pit.done ? "TIRES   "+car.pit.seconds.toFixed(1)+" s" :
+      car.trackCut ? "INVALID LAP" : S.caution ? "CAUTION" :
+      S.phase==="grid" ? "GRID   #"+me.number : tire.temp>108 ? "RF   "+Math.round(tire.temp)+"°C" :
+      car.draft>.35 && car.speed>20 ? "DRAFT   "+Math.round(car.draft*100)+"%" :
+      lap ? "LAST   "+lap.toFixed(3)+" s" : "GEAR   "+(car.gear<0?"R":car.gear);
+
     hud._pos.textContent = "P" + S.me.place + "/" + FIELD;
     hud._lap.textContent = "LAP " + clamp(S.me.car.lap + 1, 1, LAPS) + "/" + LAPS;
   }

@@ -2477,10 +2477,21 @@
     // just gets the runabout, never an empty slot.
     let cat = null;
     if (CBZ.cityBoatyard && CBZ.cityBoatyard.catalog) { try { cat = CBZ.cityBoatyard.catalog(); } catch (e) {} }
+    // Put one actual yacht at the staffed quay. Leave room for purchases
+    // and stay within the resident vehicle budget by trading one runabout.
+    const free = berths.filter(b => b.kind === "med" && (!b.occupant || b.occupant.dead || !(CBZ.cityCars || []).includes(b.occupant)));
+    const spots = residentSpots.slice();
+    const slot = spots.findIndex(s => s.berth?.kind === "finger");
+    const yacht = CBZ.marineHulls?.get("yacht");
+    if (slot >= 0 && free.length > 1 && yacht && CBZ.CONFIG?.SEA_CREW_GUESTS !== false) {
+      const b = free[0];
+      spots[slot] = { x: b.x, z: b.z, heading: b.heading, berth: b, yacht };
+    }
     let demoIdx = 0;
-    for (const s of residentSpots) {
+    for (const s of spots) {
       let model = fallback;
-      if (s.berth && s.berth.demoModel) model = CBZ.cityEcon.carByName(s.berth.demoModel) || fallback;
+      if (s.yacht) model = CBZ.cityEcon.carByName(s.yacht.model);
+      else if (s.berth && s.berth.demoModel) model = CBZ.cityEcon.carByName(s.berth.demoModel) || fallback;
       else if (s.berth && s.berth.kind === "dealer" && cat && cat.length) {
         // the range that fits this berth, the big money first, and each demo
         // berth the NEXT boat down it. (It walked the ladder from a start one
@@ -2499,6 +2510,7 @@
       if (!c) continue;
       c.ai = false; c.v = 0; c.baseV = 0; c.road = null;   // moored — sits still until jacked
       c._marinaResident = true;
+      if (s.yacht) { c._marinaParty = true; c._berthId = s.berth.id; }
       if (s.berth) s.berth.occupant = c;
     }
   }

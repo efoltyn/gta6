@@ -78,7 +78,9 @@
 
   // ---- who stands on it ---------------------------------------------------------------------------------------------------
   // (local: where, looking where, how many, with what)
-  const POSTS=[{id:"gate",x:214,z:9,fx:260,fz:4,units:["technical*1","men*6"]},{id:"hq",x:-110,z:-74,fx:-60,fz:-30,units:["men*5"]},{id:"pool",x:112,z:-66,fx:200,fz:0,units:["men*5"]},{id:"line",x:-96,z:84,fx:0,fz:140,units:["men*4"]}];
+  // One of the gate soldiers watches the approach from outside the
+  // restricted wire. Visitors can speak to him before crossing it.
+  const POSTS=[{id:"sentry",x:249,z:7,fx:267,fz:4,units:["men*1"]},{id:"gate",x:214,z:9,fx:260,fz:4,units:["technical*1","men*5"]},{id:"hq",x:-110,z:-74,fx:-60,fz:-30,units:["men*5"]},{id:"pool",x:112,z:-66,fx:200,fz:0,units:["men*5"]},{id:"line",x:-96,z:84,fx:0,fz:140,units:["men*4"]}];
   const G={F:[],say:0,sayT:0,hot:0,in:0,emptyT:0,lost:0,day:-1};
   const today=()=>C.dayCount?C.dayCount()|0:0;
   function post(){
@@ -89,9 +91,9 @@
   const inside=p=>p.x>X-HX-6&&p.x<X+HX+4&&p.z>Z-HZ-6&&p.z<Z+HZ+6;
   function voice(s){if(C.speech&&C.speech.say)try{C.speech.say({x:gate.x-6,y:7,z:gate.z-10},s,{force:true,secs:Math.max(3,s.length*.07),ear:230,wall:true,headY:0});}catch(e){}}
   function watch(p,dt){
-    const d=Math.hypot(p.x-gate.x,p.z-gate.z),V=C.warVolunteer,war=C.polwar&&C.polwar.activeWarFor&&C.polwar.activeWarFor("kesh"),theirs=!!(war&&(V&&V.side&&V.side()||C.warroom&&C.warroom.nation&&C.warroom.nation())&&war.sides.indexOf("republic")>=0);
-    if(inside(p)&&(p.y||0)<40)G.in+=dt;else G.in=Math.max(0,G.in-dt*2);
-    G.sayT-=dt;if(G.sayT<=0&&!G.hot&&d<130&&!inside(p)){if(G.say===0){G.say=1;G.sayT=9;voice("This is the Kingdom of Kesh. Turn around.");}else if(G.say===1&&d<60){G.say=2;G.sayT=9;voice("Turn around now, or we shoot.");}}
+    const d=Math.hypot(p.x-gate.x,p.z-gate.z),V=C.warVolunteer,war=C.polwar&&C.polwar.activeWarFor&&C.polwar.activeWarFor("kesh"),side=C.warroom?.nation?.()||V?.side?.()||C.factions?.militaryCountry?.(),theirs=!!(war&&side&&side!=="kesh"&&war.sides.includes(side));
+    if(side==="kesh")G.in=0;else if(inside(p)&&(p.y||0)<40)G.in+=dt;else G.in=Math.max(0,G.in-dt*2);
+    G.sayT-=dt;if(side!=="kesh"&&G.sayT<=0&&!G.hot&&d<130&&!inside(p)){if(G.say===0){G.say=1;G.sayT=9;voice("This is the Kingdom of Kesh. Turn around.");}else if(G.say===1&&d<60){G.say=2;G.sayT=9;voice("Turn around now, or we shoot.");}}
     if(d>400&&!inside(p))G.say=0;
     const was=G.hot;if(G.in>2.5||theirs)G.hot=75;else if(G.hot>0&&far(p)>420)G.hot=Math.max(0,G.hot-dt);
     if((G.hot>0)!==(was>0)||G.hot>0&&!G.told){G.told=G.hot>0;for(const f of G.F)if(C.army.temper)C.army.temper(f,G.hot>0?"always":"never");}

@@ -1,0 +1,104 @@
+// node tools/test-jewelry-pawn.mjs [Frontier]
+import assert from "node:assert/strict";
+import { loadGame } from "./lib/city-node.mjs";
+const frontier=process.argv.includes("Frontier"),G=loadGame({device:"phone",frontier});
+const C=G.CBZ,T=G.THREE,g=C.game,E=C.cityEcon;
+g.mode="city";g.state="playing";g.wanted=0;g.cityInv={};g.cityHot={};g.cityOutfit={};
+C.now=11000;C.player.pos.set(0,.2,2);
+const root=new T.Group();C.scene.add(root);
+const cases=[0,1,2,3].map(i=>({x:(i-1.5)*2.5,z:1,tier:[0,0,1,2][i],vault:i===3}));
+const bounds={minX:-7,maxX:7,minZ:-6,maxZ:6};
+const jewelry={bounds,name:"Central",tx:1,tz:0,inx:0,inz:1,cases};
+const vendor={pos:new T.Vector3(0,.2,-3),group:new T.Group(),dead:false};
+const lot={kind:"jewelry",cx:0,cz:0,w:14,d:12,building:{jewelry,vendor,group:new T.Group(),w:14,d:12,ox:0,oz:0}};
+vendor.vendor=lot;root.add(lot.building.group);
+C.city.arena={root,jewelryLot:lot,lots:[lot],shopLots:[lot],roads:[]};
+let saved;
+C.cityWorldCommit=()=>saved={items:{...g.cityInv},cash:g.cash,bank:g.cityBank};
+const names=["Imperial Minute Repeater","Bluewater Tourbillon","Regent Diamond Collar","Monarch Signet Ring"];
+for(const name of names) {
+  const it=E.ITEMS[name];
+  assert.ok(it.luxe && it.value>=1e6 && it.tag==="jewelry");
+  assert.equal(it.slot,E.slotOf(name));
+  E.add(name);assert.ok(E.equip(name));assert.equal(C.cityPawnSell(name),false);
+  assert.equal(C.cityPawnLoan(name),null);
+  assert.ok(E.unequip(name));assert.ok(E.take(name));
+}
+g.cash=34;g.cityBank=0;
+assert.equal(C.cityJewelryBuy(names[0]),false);
+const state=C.cityJewelryState();
+const pieces=state.cases.flatMap(x=>x.pieces);
+for(const name of names)assert.equal(pieces.filter(x=>x.name===name&&x.buyable).length,1);
+const price=E.buyPrice(names[0]);
+g.cityBank=price;
+assert.ok(C.cityJewelryBuy(names[0]));
+assert.equal(saved.items[names[0]],1);
+assert.equal(saved.bank,34);assert.equal(g.cash,0);
+assert.equal(C.cityJewelryBuy(names[0]),false);
+const first=C.cityPawnFenceQuote(names[0]);
+assert.ok(first<price && first>=.7*price);
+assert.ok(C.cityPawnSell(names[0]));
+assert.equal(g.cash,first);
+assert.equal(C.cityPawnSell(names[0]),false);
+C.verbs.pickup=(actor,model,o)=>o.onTaken();
+C.player.pos.set(cases[2].x,.2,1.7);
+assert.ok(C.cityJewelrySmash(2));
+assert.ok(C.cityJewelryScoop(2));
+assert.equal(C.cityJewelryScoop(2),false);
+assert.equal(E.count(names[0]),0);
+const watch=names[1];
+assert.equal(C.cityHotCount(watch),1);
+const ticket=C.cityPawnLoan(watch);
+assert.ok(ticket);
+assert.equal(E.count(watch),0);assert.equal(C.cityHotCount(watch),0);
+assert.ok(C.cityPawnRedeem(ticket));assert.equal(C.cityPawnRedeem(ticket),false);
+assert.equal(C.cityHotCount(watch),1);
+const hot=Math.round(C.cityPawnFenceQuote(watch)*C.cityHotCut);
+const cash=g.cash;
+assert.ok(C.cityPawnSell(watch));assert.equal(g.cash,cash+hot);
+assert.equal(C.cityHotCount(watch),0);
+for(const name of names){
+  E.add(name,3);
+  C.cityMarkHot(name,1,"city");
+  const each=E.sellPrice(name,"pawn");
+  assert.equal(each,C.cityPawnFenceQuote(name));
+  const quote=C.cityResaleQuote(name,3,"city",each);
+  assert.equal(quote.total,2*each+Math.round(each*C.cityHotCut));
+  assert.equal(quote.used,1);
+  assert.ok(E.equip(name));
+  assert.equal(C.cityResaleQuote(name,3,"city",each).total,2*each);
+  E.unequip(name);
+}
+const audit=C.cityJewelryDressAudit();
+G.print({frontier,price,first,hot,panes:audit.theft.panes,cards:audit.cards,meshes:audit.meshes});
+// The broker's actual desk verbs must agree with the catalogue and ledger.
+for (const u of C.updaters) if (u.order===39 && String(u.fn).includes("ensurePawnSaveWraps")) u.fn(.05);
+const clerk=C.shopFloor.cityClerk(lot);
+const S=C.pawnShopBuildNow({FY:.2,C:{x:0,z:-1.2,w:3.6,d:.7,top:1.15,tx:1,tz:0},
+  wall:{x:0,z:3.2,yaw:Math.PI},runMax:6.2,root,bounds,clerk});
+const desk=S.sellDesk;
+C.player.pos.set(desk.x,.2,desk.z);
+const sellCand={t:desk,d:.3,layers:["pawn-desk"],kind:"pawn-desk"};
+const sell=()=>C.interactions.listOf(sellCand).find(r=>r.opt.id==="pawn-sell").opt.next(desk);
+C.verbs.putDown=(actor,model,target,o)=>o.onPlaced();
+for(const accept of [false,true]){
+  const row=sell()[0];
+  const initial=g.cash, count=E.count(names[0]);
+  row.fn();
+  const o=S.offer;assert.ok(o);assert.equal(o.name,names[0]);
+  assert.equal(E.count(o.name),count-1);
+  const finish=row.next().find(r=>r.id===(accept?"pawn-accept":"pawn-decline"));
+  finish.fn();finish.fn();
+  assert.equal(S.offer,null);
+  assert.equal(E.count(o.name),count-(accept?1:0));
+  assert.equal(g.cash,initial+(accept?o.price:0));
+  assert.ok(!o.model?.parent);
+}
+assert.ok(E.equip(names[3]));
+const all=sell().find(r=>r.id==="pawn-sell-all"), expected=Number(all.label().replace(/[^0-9]/g,""));
+const start=g.cash;
+all.fn();all.fn();
+assert.equal(g.cash-start,expected);
+assert.equal(E.count(names[3]),1);
+assert.equal(E.count(names[0]),0);
+G.print({quoted:expected,paid:g.cash-start,retained:E.count(names[3])});

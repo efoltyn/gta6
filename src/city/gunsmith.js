@@ -220,8 +220,8 @@
         q2.from ? "Move" : q2.part && !q2.blocked ? "Owned" : q2.action;
     }
     u.note.textContent = message || part?.blurb || (q.prev
-      ? "Return to the factory setup. Keep the removed part in your box."
-      : "Choose a part to preview it on your gun.");
+      ? "Removed parts stay in your parts box."
+      : "");
     u.action.disabled = !!q.blocked;
     u.action.textContent = q.action + (q.shelf ? "   " + money(q.price) : "");
     schedule(u, rec);

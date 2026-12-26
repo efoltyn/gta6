@@ -162,6 +162,8 @@
     twoTone:    { shape: "round", R: 0.0200, hc: 0.0085, hb: 0.0026, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "bracelet", strapW: 0.020, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["steel", "steel", "gold", "dialChamp", "gold", "gold"] },
     gold:       { shape: "round", R: 0.0200, hc: 0.0088, hb: 0.0026, bezel: "fluted", dialR: 0.80, marks: "baton", strap: "president", strapW: 0.020, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["gold", "gold", "gold", "dialChamp", "gold", "gold"] },
     goldDress:  { shape: "round", R: 0.0190, hc: 0.0058, hb: 0.0012, bezel: "thin", dialR: 0.88, marks: "baton", strap: "leather", strapW: 0.019, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["leatherBlack", "gold", "gold", "dialWhite", "gold", "gold"] },
+    repeater:   { shape: "round", R: 0.0200, hc: 0.0082, hb: 0.0025, bezel: "thin", dialR: 0.87, marks: "baton", strap: "leather", strapW: 0.020, lugs: "pair", crown: "crown", hand: "dialBlue", sec: "dialBlue", sweep: true, m: ["leatherBlack", "gold", "gold", "dialWhite", "gold", "dialBlue"] },
+    bluewater:  { shape: "round", R: 0.0215, hc: 0.0085, hb: 0.0030, bezel: "fluted", dialR: 0.79, marks: "baton", strap: "bracelet", strapW: 0.022, lugs: "pair", crown: "crown", hand: "iced", sec: "gold", sweep: true, m: ["steel", "steel", "steel", "dialBlue", "iced", "bezelDark"] },
     patek:      { shape: "round", R: 0.0195, hc: 0.0060, hb: 0.0012, bezel: "thin", dialR: 0.88, marks: "baton", strap: "leather", strapW: 0.019, lugs: "pair", crown: "crown", hand: "gold", sec: "gold", sweep: true, m: ["leatherBrown", "gold", "gold", "dialWhite", "gold", "gold"] },
     iced:       { shape: "round", R: 0.0210, hc: 0.0090, hb: 0.0030, bezel: "pave", dialR: 0.74, marks: "pave", strap: "bracelet", strapW: 0.021, lugs: "pair", crown: "crown", hand: "iced", sec: "iced", sweep: true, m: ["iced", "iced", "iced", "glint", "glint", "glint"] },
     ap:         { shape: "round", R: 0.0205, hc: 0.0080, hb: 0.0020, bezel: "octagon", dialR: 0.78, marks: "tapisserie", strap: "bracelet", strapW: 0.022, lugs: "block", crown: "crown", hand: "lume", sec: "steel", sweep: true, m: ["steel", "steel", "steel", "dialBlue", "steel", "steel"] },
@@ -170,6 +172,7 @@
   // bling.js look key -> style
   const LOOK_STYLE = {
     watchSteel: "steel", watchSilver: "steel", watchGold: "gold", watchIced: "iced",
+    watchRepeater: "repeater", watchBluewater: "bluewater",
     watchDiver: "diver", watchAP: "ap", watchPatek: "patek", watchRM: "rm",
   };
   function styleKey(k) { return STYLES[k] ? k : (LOOK_STYLE[k] || null); }
@@ -419,6 +422,24 @@
         k.box(SL.marks, c, a, b, EZ, 0.0014, 0.0014, 0.0008);
       }
     }
+    // Recessed seconds chapter at six. Its bridge and pointer share the
+    // existing animated seconds mesh, keeping the same draw count on wrists.
+    if (style === "bluewater" || style === "repeater") {
+      const x = -Rd * 0.38, r = Rd * 0.292;
+      k.cyl(SL.marks, [x, 0, zD + .00006], EZ, EX, EY, r, .000055, 32);
+      k.cyl(SL.accent, [x, 0, zD + .00014], EZ, EX, EY, r * .91, .000045, 32);
+      if (style === "repeater") {
+        k.cyl(SL.dial, [x, 0, zD + .00021], EZ, EX, EY, r * .84, .00002, 32);
+        // Minute repeater slide on the side opposite the winding crown.
+        k.box(SL.case, [0, R, hc * .48], EX, EY, EZ, .0061, .00065, .00125);
+        for (let i = -3; i <= 3; i++)
+          k.box(SL.bezel, [.0028 + i * .00068, R + .00079, hc * .48], EX, EY, EZ, .00016, .00029, .00133);
+      }
+      for (let i = 0; i < 12; i++) {
+        const a = i * TAU / 12, c = Math.cos(a), s = Math.sin(a);
+        k.box(SL.marks, [x + c * r * .77, s * r * .77, zD + .00028], [c,s,0], [-s,c,0], EZ, .00038, .00012, .00004);
+      }
+    }
     // LUGS at 12 and 6 (+X / -X). Pair: two horns each side of the strap;
     // block: one integrated end (resin digitals, the Royal Oak, the RM).
     const sw = S.strapW / 2;
@@ -558,6 +579,16 @@
         k.box(0, [Rd * 0.40, 0, zD + 0.0010], EX, EY, EZ, Rd * 0.46, 0.0007 * ks, 0.00015);
       }),
       second: mk(function (k) {
+        if (style === "bluewater" || style === "repeater") {
+          const r = Rd * .22, z = zD + .00038;
+          if (style === "bluewater") {
+            k.lathe(0, [[r, z - .000035], [r, z], [r * .88, z]], 24);
+            for (let i = 0; i < 3; i++) k.radialBox(0, i * TAU / 3, r * .5, z, r * .47, .00033, .000035);
+          }
+          k.cyl(0, [0, 0, z], EZ, EX, EY, .0007, .00005, 10);
+          k.box(0, [r * .4, 0, z], EX, EY, EZ, r * .69, .00016, .00005);
+          return;
+        }
         k.box(0, [Rd * 0.34, 0, zD + 0.0014], EX, EY, EZ, Rd * 0.58, 0.00025 * ks, 0.0001);
         k.cyl(0, [0, 0, zD + 0.0014], EZ, EX, EY, 0.0010 * ks, 0.00015, 10);
         if (S.bezel === "dive") k.cyl(0, [Rd * 0.66, 0, zD + 0.0014], EZ, EX, EY, 0.0010 * ks, 0.0001, 10);   // the lollipop
@@ -715,6 +746,7 @@
       n.hour = new THREE.Mesh(H.hour, Mt.hand);
       n.minute = new THREE.Mesh(H.minute, Mt.hand);
       n.second = new THREE.Mesh(H.second, Mt.sec);
+      if (W.style === "bluewater" || W.style === "repeater") n.second.position.x = -dialRad(S) * .38;
       grp.add(n.hour, n.minute, n.second);
     }
     const cr = new THREE.Mesh(handGeometries(W.style).crystal, Mt.crystal);

@@ -384,7 +384,7 @@
     if (c.up) {
       if (c.foe && c.foe !== you && c.foe.pos && !c.foe.dead && c.men.some(function (m) { return m.ped && !m.ped.dead && Math.hypot(m.ped.pos.x - c.foe.pos.x, m.ped.pos.z - c.foe.pos.z) < 90; })) c.seenT = S.t;
       if (c.foe && (c.foe.dead || c.foe.removed)) { c.foe = null; }
-      if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw && P && (Math.hypot(P.x - c.x, P.z - c.z) < FAR + 12 || CBZ.cityHasGun && CBZ.cityHasGun())) c.foe = you; }          // (somebody shot at them, and there you stand)
+      if (!c.foe) { const o = others(c); if (o) { c.foe = o; c.seenT = S.t; } else if (saw && !member() && P && (Math.hypot(P.x - c.x, P.z - c.z) < FAR + 12 || CBZ.cityHasGun && CBZ.cityHasGun())) c.foe = you; }          // (somebody shot at them, and there you stand)
       if (S.t - Math.max(c.seenT, c.upT) > 45) standDown(c);
       return;
     }
@@ -418,8 +418,36 @@
     }
     return best;
   }
+  function member() { return !!CBZ.factions?.isMember?.(ORG); }
+  // A visitor with empty hands can stop at a sentry to ask for work.
+  // A truck through the barrier or a weapon still gets the old response.
+  function recruit(p) {
+    const F = CBZ.factions, c = S.camps.find(c => c.id === p?._kite);
+    if (!p || p.dead || p.organization !== ORG || !c || c.dead || !F) return false;
+    const no = text => { say(p, text, {force:true}); return false; };
+    if (c.up || CBZ.cityHasGun?.()) return no("Put that away. Come back when it's quiet.");
+    if (["police","army","agency"].some(id=>F.isMember(id))) return no("We know who you work for. Leave them first.");
+    if (F.missionDone("cell:tryout")) return F.join(ORG,"recruited");
+    if (CBZ.mission?.byId?.("cell:tryout")) return no("Come back when the job is done.");
+    if (CBZ.mission?.busy?.()) return no("Finish what you're doing first.");
+    CBZ.cityOrders?.refresh?.();
+    const job = CBZ.mission?.take?.("cell:tryout");
+    if (job && !job.inert) {
+      c.pass = S.t + 90;
+      return say(p,"Do us this one favour. Then you're in.",{force:true});
+    }
+    // The desert's own road crews can vouch for someone they've already
+    // let through when this world has no eligible job on the board.
+    if (S.pass > S.t && (c.grudge || 0) < 1) {
+      if (F.join(ORG,"vouched for",{force:true})) {
+        say(p,"The road crew knows you. You're with us.",{force:true});
+        return true;
+      }
+    }
+    return no("Get a pass from our road crew. Then we'll talk.");
+  }
   function challenge(c, dt, saw, P, you) {
-    if (!P || S.t < c.pass) { c.warn = 0; return; }
+    if (!P || S.t < c.pass || member()) { c.warn = 0; return; }
     const d = Math.hypot(P.x - c.x, P.z - c.z), armed = !!(CBZ.cityHasGun && CBZ.cityHasGun());
     if (saw && d < 170 && !c.warn && (!c.spotT || S.t - c.spotT > 60)) {                       // he has been noticed, no more than that
       c.spotT = S.t; event("spotted", { camp: c.id, why: saw.why, d: Math.round(d), by: c.by.row[0] });
@@ -433,6 +461,13 @@
       return;
     }
     if (S.t - c.seenT > 6) { c.warnT = Math.max(0, c.warnT - dt); return; }                      // out of sight: the clock does not run
+    if (!armed && !CBZ.player.driving && !c.grudge) {
+      const guard = gateMan(c);
+      if (guard?.pos && Math.hypot(guard.pos.x - P.x, guard.pos.z - P.z) < 8) {
+        if (!c.offer || S.t - c.offer > 35) { say(guard,"Looking for work? Talk to me.",{force:true}); c.offer = S.t; }
+        c.warnT = 0; return;
+      }
+    }
     const going = d > c.warnD + 0.25; c.warnD += (d - c.warnD) * Math.min(1, dt * 1.5);
     c.warnT += dt * (going && d > IN ? 0.15 : 1) * (armed ? 2.2 : 1) * (d < IN ? 3 : 1);
     const grace = S.t < c.wary ? 3 : 9;
@@ -601,6 +636,7 @@
   if (CBZ.onUpdate) CBZ.onUpdate(41.95, tick);               // (after garrison.js moved the men)
 
   CBZ.militants = {
+    enlist:recruit, member,
     ORG: ORG, NAME: MC.NAME, camps: S.camps, log: S.log, sees: sees, hold: hold, hurry: hurry, raise: raise, standDown: standDown, roads: roads, signOf: signOf, onRoad: onRoad, roadPath: roadPath, oldTrack: oldTrack,
     campAt: function (x, z, r) { return S.camps.find(function (c) { return Math.hypot(c.x - x, c.z - z) < (r || 40); }) || null; },
     on: function (fn) { S.fns.push(fn); },

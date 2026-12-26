@@ -422,7 +422,11 @@
   function sided() { const V = CBZ.warVolunteer; return you() || (V && V.side ? V.side() : null); }
   function hostileTo(id) {
     const me = sided();
-    if (!me) return "never";
+    if (!me) {
+      const country = CBZ.factions?.militaryCountry?.();
+      const war = country && PW()?.activeWarFor?.(country);
+      return war && !war.ended && id !== country && war.sides?.includes(id) ? "always" : "never";
+    }
     return id === me ? "never" : "always";
   }
   function home() { const W = CBZ.warroom; return W && W.home ? W.home() : you(); }

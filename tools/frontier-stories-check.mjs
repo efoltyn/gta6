@@ -12,11 +12,11 @@ const expected = ["exec", "pilot", "president", "hustler", "debtor", "wick"];
 const city = ["contract", "exec", "pilot", "racer", "captain", "president", "hustler", "debtor", "wick", "barfly", "tenant", "random"];
 const cards = source => [...source.matchAll(/data-origin="(\w+)"><b>([^<]+)<\/b>/g)].map(m => ({ id: m[1], name: m[2] }));
 function checkMarkup(body, frontier) {
+  assert.doesNotMatch(body, /class="(?:story-place|hub-kicker|sub)"|class="controls-note"/);
   assert.deepEqual(cards(body).map(c => c.id), frontier ? expected : city);
   assert.equal((body.match(/id="originSelect"/g) || []).length, 1);
   if (frontier) {
     assert.doesNotMatch(body, /The Executive|GANG <span|Roll The Dice/);
-    assert.equal((body.match(/class="story-place"/g) || []).length, 6);
   }
 }
 function title(frontier) {
@@ -36,7 +36,9 @@ const frontierCards = title(true), cityCards = title(false);
 if (process.argv[2]) {
   for (const slug of ["frontier", "gang-city"]) {
     const body = readFileSync(join(process.argv[2], slug + ".html"), "utf8");
-    checkMarkup(body, slug === "frontier");
+    const top=body.indexOf('<div id="title"'), end=body.indexOf('<div id="pause"');
+    assert(top>=0 && end>top);
+    checkMarkup(body.slice(top,end), slug === "frontier");
     assert.doesNotMatch(body, /id="chooseIntro"|id="frontierIntro"|id="cityIntro"/);
   }
 }
@@ -47,7 +49,7 @@ function test(frontier, save, early) {
     appendChild(e) { this.children.push(e); return e; }, addEventListener(type, fn) { this[type] = fn; },
   });
   const buttons = rows.map(({ id }) => ({ ...element(), dataset: { origin: id }, querySelector(sel) {
-    if (frontier) assert.equal(sel, "span:not(.story-place)");
+    assert.equal(sel, "span");
     return this.children[0];
   } }));
   const document = {
@@ -72,6 +74,7 @@ function test(frontier, save, early) {
   }
   for (const h of handlers) h({ key: "u", preventDefault() {} });
   const wheel = children.originWheel.innerHTML;
+  assert.doesNotMatch(wheel, /their story begins|Everyone keeps their own|<br>/);
   const live = [...wheel.matchAll(/data-char='(\w+)'/g)].map(m => m[1]).sort();
   assert.deepEqual(live, rows.map(c => c.id).sort());
   if (frontier) {

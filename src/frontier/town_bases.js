@@ -206,11 +206,12 @@
       const t=up(q);return!!t&&t.ready&&hyp(t.x-a.x,t.z-a.z)<7;}
     const temper=h=>{for(const f of A.F)if(C.army.temper)C.army.temper(f,h?"always":"never");rouse(A.b,h);};
     function angry(b){if(A&&A.b===b&&!A.hot){A.hot=60;temper(true);}}
-    // whose man he is: the country he holds or lives in. His own army asks him what he wants before it shoots; it shoots all the same if he does not go
+    // Occupied garrisons follow their current flag. Service passes the wire but never cancels a live alarm.
     function watch(b,p,dt){
       if(!A||A.b!==b)return;const lx=(p.x-b.cx)*b.ux+(p.z-b.cz)*b.uz,lz=(p.x-b.cx)*b.vx+(p.z-b.cz)*b.vz,[w,d]=S.size[MOD[b.size-1]],inside=lx>.4&&lx<w-.4&&lz>.6&&lz<d-.4&&(p.y||0)<30,gd=hyp(p.x-b.gate.x,p.z-b.gate.z);
-      A.in=inside?A.in+dt:max(0,A.in-dt*2);A.sayT-=dt;const S0=C.speech,g=b.at(21,3),say=s=>{if(S0&&S0.say)safe(()=>S0.say({x:g.x,y:3,z:g.z},s,{force:true,secs:max(2.8,s.length*.07),ear:120,wall:true,headY:0}));};
-      if(!A.hot&&A.sayT<=0){if(A.say===0&&gd<26){A.say=1;A.sayT=7;say("Army ground. Not a step further.");}else if(A.say<2&&inside){A.say=2;A.sayT=8;say("Get out of there, or we shoot.");}}if(gd>160&&!inside)A.say=0;
+      const serving=C.factions?.militaryCountry?.()===idOf(over(b.i));
+      A.in=serving?0:inside?A.in+dt:max(0,A.in-dt*2);A.sayT-=dt;const S0=C.speech,g=b.at(21,3),say=s=>{if(S0&&S0.say)safe(()=>S0.say({x:g.x,y:3,z:g.z},s,{force:true,secs:max(2.8,s.length*.07),ear:120,wall:true,headY:0}));};
+      if(!serving&&!A.hot&&A.sayT<=0){if(A.say===0&&gd<26){A.say=1;A.sayT=7;say("Army ground. Not a step further.");}else if(A.say<2&&inside){A.say=2;A.sayT=8;say("Get out of there, or we shoot.");}}if(gd>160&&!inside)A.say=0;
       const was=A.hot;if(A.in>5)A.hot=60;else if(A.hot>0&&!inside&&hyp(p.x-b.x,p.z-b.z)>max(b.plot.hx,b.plot.hz)+120)A.hot=max(0,A.hot-dt);if((A.hot>0)!==(was>0))temper(A.hot>0);
       if(A.hot>0)rouse(b,true);
       if((A.dayT-=dt)<=0){A.dayT=1.1;hours(b);}

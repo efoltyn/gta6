@@ -1044,7 +1044,6 @@
       const box = document.getElementById("survwin");
       if (box) {
         const logo = box.querySelector(".logo"); if (logo) logo.textContent = "LADDER COMPLETE";
-        const sub = box.querySelector(".sub"); if (sub) sub.textContent = "Every rung climbed, finished with bare fists";
       }
       setText("swPlace", "#1"); setText("swTotal", "of " + rows.length);
       setText("swTime", time); setLabelAfter("swTime", "Match time");
@@ -1924,8 +1923,7 @@
       b.className = "gg-map-btn" + (g.gungameMap === id ? " active" : "");
       b.dataset.map = id;
       const s = document.createElement("span"); s.textContent = m.label;
-      const sm = document.createElement("small"); sm.textContent = m.small;
-      b.appendChild(s); b.appendChild(sm);
+      b.appendChild(s);
       b.addEventListener("click", () => setMap(id));
       holder.appendChild(b);
     });

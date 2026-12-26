@@ -49,6 +49,7 @@
   const NUMBERS = [3, 8, 11, 22, 31, 42, 48, 54, 88, 91, 6, 99];
   // the field is dealt onto the grid MIXED (a grid sorted fastest-first is a procession)
   const GRID_MIX = [3, 7, 0, 5, 8, 1, 6, 2, 4, 9, 10, 11];
+  const LOOP = core.DIMS.L / 64;  // 64 timing loops a lap, ~12 m spacing
   const HOLD = Object.freeze({ steer: 0, throttle: 0, brake: 1, hold: true });   // a foot on the brake that never reverses
   const CAUTION_PACE = 0.5;     // under yellow the field runs at half pace
   const CAUTION_CLEAR = 4;      // s of clear track before the green
@@ -78,7 +79,7 @@
       phase: "idle", t: 0, lit: 0, holdT: 0, raceT: 0, doneT: 0, flag: "green",
       finishOrder: [], leaderLap: -1, leader: null, excite: 0, laps: LAPS, field: FIELD,
       entries, me: null, on, ordinal,
-      hazards: [], caution: false, clearT: 0,
+      hazards: [], caution: false, clearT: 0, trigger:0, duels:0, leadChanges:0, focusS:0,
     };
 
     /* WHO IS THE PLAYER. The page seats you in slot 5 (row 3, outside: you start
@@ -102,18 +103,23 @@
     };
     function makeDriver(e) {
       if (e.player) return AUTO ? AI.create(e.car, { skill: 0.9, aggression: 0.4, seed: 4242 }) : null;
-      return AI.create(e.car, Object.assign({ seed: 1000 + e.i * 7919 }, e.preset));
+      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919 }, e.preset));
     }
 
     S.layGrid = function () {
       for (const e of entries) {
-        const slot = core.GRID.slot(e.i);
+        const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : e.i;
+        const slot = core.GRID.slot(index);
+        e.startSlot=index;
+        // Each car carries the last two laps of actual loop timestamps.
+        e.loops=e.loops||new Float64Array(128);
+        e.loops.fill(0); e.loop=-1;
         e.car = PH.createCar({ id: e.i, number: e.number, s: slot.s, u: slot.u, isPlayer: e.player, assist: e.player ? { stab: 0.5 } : undefined });
         e.driver = makeDriver(e);
-        e.finishT = 0; e.laps = 0; e.place = e.i + 1;
+        e.finishT = 0; e.laps = 0; e.place = index + 1;
       }
       S.phase = "idle"; S.finishOrder = []; S.leaderLap = -1; S.leader = null; S.flag = "green"; S.excite = 0;
-      S.caution = false; S.clearT = 0;
+      S.caution = false; S.clearT = 0; S.trigger=0; S.focusS=0; S.duels=0; S.leadChanges=0;
       S.lit = 0; on.lights(0, false);                     // the gantry goes dark over a fresh grid
     };
     /* a car that is not on the grid any more (the city: the player drove it
@@ -143,12 +149,52 @@
           if (a.finishT && b.finishT) return a.finishT - b.finishT;
           return a.finishT ? -1 : 1;
         }
-        return (b.car.lapS || 0) - (a.car.lapS || 0);
+        if (S.phase==="grid" || S.phase==="idle") return a.startSlot-b.startSlot;
+        return (b.car.lapS || 0) - (a.car.lapS || 0) || a.startSlot-b.startSlot;
       });
       for (let i = 0; i < live.length; i++) live[i].place = i + 1;
       return live;
     };
 
+    // Positive seconds from one entry to another, measured where both
+    // crossed the same loop. No invented gap before the first timing line.
+    S.interval = function (a,b) {
+      if(!a || !b) return null;
+      if(a.finishT && b.finishT && a.laps===b.laps) return Math.abs(a.finishT-b.finishT);
+      if(a.loop<0 || b.loop<0 || Math.abs(a.loop-b.loop)>=128) return null;
+      const k=Math.min(a.loop,b.loop)&127;
+      return Math.abs(a.loops[k]-b.loops[k]);
+    };
+    function timing(e) {
+      const c=e.car;
+      if (e.finishT || c.trackCut || c.lapS<=e.prevS) return;
+      const loop=Math.min(Math.floor(c.lapS/LOOP),LAPS*64);
+      if(loop<=e.loop)return;
+      // Reversing through a detector cannot beat a previously recorded split.
+      for(let i=Math.max(e.loop+1,Math.ceil(e.prevS/LOOP));i<=loop;i++){
+        e.loops[i&127]=S.raceT-(c.lapS-i*LOOP)/(c.lapS-e.prevS)*frameTime;
+      }
+      e.loop=loop;
+    }
+    // The same classifications feed the pylon, the grandstand video
+    // screen and the HUD. These rows are requested at display cadence.
+    S.board = function (order) {
+      const ranked=order || S.standings(), lead=ranked[0], lap=clamp(lead.car.lap+1,1,LAPS);
+      const rows=ranked.map((e,i)=>{
+        const delta=S.interval(lead,e);
+        const down=e.finishT ? lead.laps-e.laps : Math.floor((lead.car.lapS-e.car.lapS)/core.DIMS.L);
+        const gap=down>0 ? "−"+down+" LAP" : delta==null ? "" : "+"+delta.toFixed(e.finishT ? 3 : 2);
+        return {number:e.number,slot:e.i,name:e.name,place:i+1,driver:e.driverName||e.name,
+          gap:i===0 ? "LEADER" : gap, best:e.car.bestLap, laps:e.finishT ? e.laps : e.car.lap,
+          finish:e.finishT, style:e.driver?.tactic||""};
+      });
+      return {phase:S.phase,flag:S.flag,lap,laps:LAPS,rows};
+    };
+    function reaction(e,level) {
+      S.focusS=e.car.s;
+      S.excite=Math.min(1,S.excite+level);
+      ++S.trigger;
+    }
     function cool(e) {
       if (e.player && !COOL_PLAYER) return;
       if (!e.driver) e.driver = AI.create(e.car, { skill: 0.8, aggression: 0, seed: 99 });
@@ -164,19 +210,21 @@
       const lap = e.car.lap;
       if (lap > S.leaderLap) {
         S.leaderLap = lap;
-        if (lap === LAPS - 1) S.flag = "white";
+        if (lap === LAPS - 1 && !S.caution) S.flag = "white";
         if (lap >= LAPS) S.flag = "checker";
       }
       if (e === S.me && lap === LAPS - 1) on.flash("FINAL LAP", "white");
       if (!e.finishT && (lap >= LAPS || S.finishOrder.length)) {
-        e.finishT = S.raceT; e.laps = lap; e.car.finished = true;
+        e.finishT = e.crossing; e.laps = lap; e.car.finished = true;
         S.finishOrder.push(e);
+        if (S.finishOrder.length===1) reaction(e,1);
         cool(e);
         if (e === S.me) { const pl = S.standings().indexOf(S.me) + 1; on.flash(ordinal(pl), "chk"); on.finish(e, pl); S.excite = 1; }
       }
     }
 
-    const cars = [], inputs = [], laps0 = [], seen = [];
+    const cars = [], inputs = [], laps0 = [], seen = [], crossings=[];
+    let frameTime=0;
     /* what the drivers look at: the field plus every hazard as a stopped car */
     const HZ = [];
     function sightOf() {
@@ -195,17 +243,42 @@
        out and every driver backs off to the caution pace until the track has
        been clear for CAUTION_CLEAR seconds. */
     function caution(dt) {
-      const any = !!(S.hazards && S.hazards.length);
+      const any = !!(S.hazards && S.hazards.length) ||
+        entries.some(e=>e.driver?.state==="recover" && e.car.u>core.DIMS.INNER &&
+          (Math.abs(e.car.speed)<12 || Math.abs(e.car.yawRate)>1.2));
       if (any) S.clearT = 0; else S.clearT += dt;
       const want = any || (S.caution && S.clearT < CAUTION_CLEAR);
       if (want !== S.caution) {
         S.caution = want;
-        if (S.phase === "race" && !(S.flag === "white" || S.flag === "checker")) S.flag = want ? "yellow" : "green";
+        if (S.phase === "race" && S.flag !== "checker") S.flag = want ? "yellow" : S.leaderLap===LAPS-1 ? "white" : "green";
         else if (!want && S.flag === "yellow") S.flag = "green";
         on.caution(want);
         on.flash(want ? "CAUTION" : "GREEN FLAG", want ? "yellow" : "green");
       }
       for (const e of entries) if (e.driver) { e.driver.yellow = S.caution ? CAUTION_PACE : 0; e.driver.last = S.leaderLap >= LAPS - 1; }
+    }
+    // Stop between the two yellow lines in any marked stall. A rollout
+    // or throttle input cancels the job, and a stopped car can only get
+    // one set of tyres until it leaves the box.
+    const PIT=core.PIT;
+    function service(car,input,dt) {
+      const sd=core.ds(0,car.s);
+      const i=Math.round((sd-PIT.boxS(0))/PIT.boxLen);
+      const inStall=Math.abs(car.u-PIT.boxU)<2.6 && i>=0 && i<PIT.boxes &&
+        Math.abs(sd-PIT.boxS(i))<PIT.boxLen*.5-car.spec.halfLen;
+      if(!inStall) { car.pit=null; return input; }
+      if(car.pit?.done)return input;
+      if(Math.abs(car.speed)>.75 || Math.abs(car.latSpeed)>.45 || input.throttle>.05 ||
+            car.gear===-1 || car.finished) {car.pit=null;return input;}
+      if(!car.pit) car.pit={stall:i,seconds:4,done:false};
+      car.pit.seconds-=dt;
+      if(car.pit.seconds<=0) {
+        for(const w of car.wheels){w.temp=65;w.wear=0;}
+        car.pit.done=true;
+        car.pit.seconds=0;
+        if(car.isPlayer) on.flash("GO", "green");
+      }
+      return HOLD;
     }
     const pin = { steer: 0, throttle: 0, brake: 0, hold: false };
     function playerIn(e, input, dt) {
@@ -221,6 +294,7 @@
        itself (<= 1/120 s); dt is clamped to 0.1 there. */
     S.step = function (dt, input) {
       if (!(dt > 0)) return;
+      dt=Math.min(.1,dt);
       cars.length = inputs.length = 0;
       for (const e of entries) cars.push(e.car);
       if (S.phase === "grid") {
@@ -229,7 +303,7 @@
         const t = S.t - 1.2;
         const lit = t < 0 ? 0 : Math.min(5, 1 + Math.floor(t / 0.8));
         if (lit !== S.lit) { S.lit = lit; on.lights(lit, false); }
-        if (lit === 5 && t > 4 * 0.8 + S.holdT) { S.phase = "race"; S.raceT = 0; on.lights(0, true); }
+        if (lit === 5 && t > 4 * 0.8 + S.holdT) { S.phase = "race"; S.raceT = 0; reaction(entries.find(e=>e.startSlot===0)||entries[0],.7); on.lights(0, true); }
         for (const e of entries) inputs.push(HOLD);                // on the grid: feet on the brake
         PH.stepAll(cars, inputs, dt);
         return;
@@ -238,11 +312,38 @@
         S.raceT += dt;
         caution(dt);
         const sight = sightOf();
-        for (const e of entries) inputs.push(e.driver ? e.driver.drive(e.car, sight, dt) : playerIn(e, input, dt));
-        for (let i = 0; i < entries.length; i++) laps0[i] = entries[i].car.lap;
+        for (const e of entries) {
+          const demand=e.driver ? e.driver.drive(e.car,sight,dt) : playerIn(e,input,dt);
+          inputs.push(e.car.u<core.DIMS.APRON_IN || e.car.pit ? service(e.car,demand,dt) : demand);
+        }
+        frameTime=dt;
+        for (const e of entries) {laps0[e.i]=e.car.lap; e.prevS=e.car.lapS;}
         PH.stepAll(cars, inputs, dt);
-        for (let i = 0; i < entries.length; i++) if (entries[i].car.lap > laps0[i]) onLap(entries[i]);
-        for (const e of entries) if (e.car.fx && e.car.fx.impact && e.car.fx.impact.mag > 8) S.excite = Math.min(1, S.excite + 0.4);
+        crossings.length=0;
+        let first=null, second=null;
+        for (const e of entries) {
+          const c=e.car;
+          timing(e);
+          if (c.lap>laps0[e.i]) {
+            e.crossing=S.raceT-(c.t-c.lapStartT);
+            crossings.push(e);
+          }
+          if(c.fx.impact && c.fx.impact.mag>8) reaction(e,.4);
+          if(!first || c.lapS>first.car.lapS) {second=first; first=e;}
+          else if(!second || c.lapS>second.car.lapS)second=e;
+        }
+        // The winner owns the flag, regardless of array order or frame rate.
+        if(crossings.length>1) crossings.sort((a,b)=>a.crossing-b.crossing);
+        for(const e of crossings)onLap(e);
+        if (S.finishOrder.length) S.leader=S.finishOrder[0];
+        else if (first) {
+          if (S.leader && S.leader!==first && S.raceT>2.5) { S.leadChanges++; reaction(first,.55); }
+          S.leader=first;
+          if (second && S.raceT>4 && first.car.lapS-second.car.lapS<4.9 && !S.caution) {
+            S.excite=Math.max(S.excite,first.car.lap===LAPS-1 ? .92 : .5);
+            S.duels+=dt; S.focusS=first.car.s;
+          }
+        }
         // everyone home (or the player home and 25 s passed): the board
         const done = entries.every((e) => e.finishT);
         if (done || (S.me && S.me.finishT && S.raceT - S.me.finishT > 25) || (S.finishOrder.length && S.raceT - S.finishOrder[0].finishT > CALLED)) {

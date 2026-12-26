@@ -98,6 +98,7 @@
     black:        { color: 0x1a1b1e, rough: 0.30, env: 0.90 },   // PVD / ceramic
     ice:          { color: 0xe9edf2, rough: 0.10, env: 1.65, sparkle: "pave" },
     iceGold:      { color: 0xf6d18a, rough: 0.12, env: 1.55, sparkle: "pave" },
+    sapphire:     { color: 0x215bd0, rough: 0.06, env: 1.40, sparkle: "gem" },
     diamond:      { color: 0xf7faff, rough: 0.02, env: 2.20, sparkle: "gem" },
   };
   // the fire uniform reads the clock itself (WebGLUniforms re-reads .value on
@@ -519,6 +520,7 @@
     // fine 2 mm cable chain
     cable:   { kind: "links", Lo: 0.0036, Wo: 0.0024, r: 0.00042, fz: 1.0, tilt: 0,    pitchK: 2.0,  flat: false, finish: "white", half: 0.0006, drop: 0.110, pendant: "solitaire", seg: [8, 4] },
     // the rivière: graduated brilliants in collets, a drop stone at the front
+    regent:  { kind: "stones", dMin: 0.0040, dMax: 0.0080, gap: 0.00045, finish: "rose", half: 0.0024, drop: 0.060, pendant: "regent" },
     riviera: { kind: "stones", dMin: 0.0026, dMax: 0.0052, gap: 0.00035, finish: "white", half: 0.0017, drop: 0.030, pendant: "drop" },
   };
 
@@ -780,6 +782,18 @@
         addStone(gem, [Math.cos(a) * rr, cy + Math.sin(a) * rr, 0.0019], [0, 0, 1], 0.0014, a, true);
       }
       put(rim, "white"); put(face, "ice"); put(gem, "diamond");
+    } else if (kind === "regent") {
+      // Sapphire surrounded by fourteen brilliants in a rose-gold basket.
+      const rim = new Geo(), halo = new Geo(), blue = new Geo(), y = -.017;
+      torusInto(rim, [0, -.003, 0], [0,1,0], [0,0,1], .003, .00085, 12, 5);
+      for (const r of [.007, .011]) torusInto(rim, [0,y,0], [1,0,0], [0,1,0], r, .00115, 24, 5);
+      for (let i = 0; i < 14; i++) {
+        const a = TAU * i / 14, x = Math.cos(a), dy = Math.sin(a);
+        rod(rim, [x*.006, y+dy*.006, 0], [x*.011, y+dy*.011, 0], .00072, 4, false);
+        addStone(halo, [x*.009, y+dy*.009, .0017], [0,0,1], .00194, a, true);
+      }
+      addStone(blue, [0,y,.0026], [0,0,1], .0069, PI/8);
+      put(rim, "rose"); put(halo, "diamond"); put(blue, "sapphire");
     } else if (kind === "solitaire" || kind === "drop") {
       // a round brilliant in a four-claw basket under a small bail
       const big = kind === "drop";
@@ -923,7 +937,25 @@
     const met = new Geo(), gem = new Geo();
     const R = fr + 0.0011;                                         // the band's inner radius sits on the skin
     let metal = "platinum";
-    if (style === "pinky") {
+    let seal;
+    if (style === "monarch") {
+      // A broad shank and an octagonal black enamel tablet. Inlay, raised
+      // crown and diamond finials face out along the back of the finger.
+      metal = "gold";
+      seal = new Geo();
+      torusInto(met, [0,0,0], [1,0,0], [0,1,0], R+.0013, .0015, 24, 8, 2.4);
+      const y = R+.0044, frame = T([0,y,0], [1,0,0],[0,1,0],[0,0,1],1);
+      latheInto(met, frame, [[.0048,-.0045],[.0078,-.0021],[.0079,-.0004],[.0074,.0001],[.0064,.0001],[.0064,-.0005]], 8);
+      latheInto(seal, frame, [[.0065,-.00012],[0,-.00012]], 8);
+      const pt = (x,z)=>[x*.001, y+.00015, z*.001];
+      rod(met, pt(-2.8,2.4), pt(2.8,2.4), .00047, 6, true);
+      for (const s of [-1,0,1]) {
+        const a = pt(s*2.25,2.4), b = pt(s*3.7,s ? -1.65 : -3.35);
+        rod(met, a, b, .00041, 6, true);
+        if (s) rod(met, a, pt(0,-2.1), .00029, 5, true);
+        addStone(gem, [b[0],y+.0008,b[2]], [0,1,0], s ? .00088 : .00116, 0, true);
+      }
+    } else if (style === "pinky") {
       // a gold cluster pinky: a wide band, a domed head, seven stones
       metal = "gold";
       torusInto(met, [0, 0, 0], [1, 0, 0], [0, 1, 0], R + 0.0011, 0.0013, 22, 6, 1.9);
@@ -949,7 +981,7 @@
         addStone(gem, [Math.cos(a) * Ro, Math.sin(a) * Ro, 0], [Math.cos(a), Math.sin(a), 0], 0.0008, 0, true);
       }
     }
-    const out = { metal: met.build(), gem: gem.empty() ? null : gem.build(), finish: metal };
+    const out = { metal: met.build(), gem: gem.empty() ? null : gem.build(), finish: metal, seal: seal?.build() };
     _ringGeo.set(key, out);
     return out;
   }
@@ -966,6 +998,7 @@
     const m = tag(new THREE.Mesh(P.metal, mat(P.finish)));
     grp.add(m);
     if (P.gem) grp.add(tag(new THREE.Mesh(P.gem, mat("diamond"))));
+    if (P.seal) grp.add(tag(new THREE.Mesh(P.seal, mat("black"))));
     tag(grp);
     hand.add(grp);
     return grp;
@@ -1182,7 +1215,7 @@
     const st = CHAIN[style] || CHAIN.curb;
     // a form "rig": a cylinder neck on a sloped bust
     const D = (function () {
-      const pts = [], nrm = [], n = 64, drop = style === "riviera" ? 0.018 : 0.05;
+      const pts = [], nrm = [], n = 64, drop = st.kind === "stones" ? 0.018 : 0.05;
       for (let k = 0; k < n; k++) {
         const a = k / n * TAU;                                      // 0 = front
         const x = Math.sin(a) * (r + 0.002), zc = Math.cos(a);
@@ -1193,7 +1226,10 @@
         nrm.push(vnorm([Math.sin(a), 0.35 * front, zc]));
       }
       const bail = pts[0].slice();
-      return { pts, nrm, bail, down: vnorm([0, -1, 0.35]), U: 1, K: 1 };
+      // Like a worn collar, the fastening at the back is a cable. Without
+      // this cutoff both walks around the circumference meet at the bail,
+      // making two overlapping sets of stones over the entire display.
+      return { pts, nrm, bail, down: vnorm([0, -1, 0.35]), U: 1, K: 1, zFront: 0 };
     })();
     const grp = new THREE.Group();
     if (st.kind === "links") grp.add(tag(new THREE.Mesh(linksGeo(D, st), mat(st.finish))));
@@ -1209,6 +1245,7 @@
     inner.rotation.x = PI / 2;                                      // head +Y → the customer, band axis → vertical
     inner.add(tag(new THREE.Mesh(P.metal, mat(P.finish))));
     if (P.gem) inner.add(tag(new THREE.Mesh(P.gem, mat("diamond"))));
+    if (P.seal) inner.add(tag(new THREE.Mesh(P.seal, mat("black"))));
     grp.add(inner);
     return grp;
   }
@@ -1366,7 +1403,7 @@
           J.far = far;
           J.chain.geometry = far ? J.rec.far : J.rec.near;
           if (J.stones) J.stones.visible = !far;
-          if (far) J.chain.material = mat(J.rec.style === "riviera" ? "ice" : (CHAIN[J.rec.style] || CHAIN.curb).finish);
+          if (far) J.chain.material = mat(J.stones ? "ice" : (CHAIN[J.rec.style] || CHAIN.curb).finish);
           else J.chain.material = mat((CHAIN[J.rec.style] || CHAIN.curb).finish);
         }
       });

@@ -115,21 +115,12 @@ body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none
 #title .mode-select[hidden]{display:none !important;}
 
 /* ---- hero type ---- */
-#title .hub-kicker{
-  font:600 clamp(12px,1.05vw,14px)/1 var(--hub-display); letter-spacing:.3em; text-transform:uppercase;
-  color:var(--accent); margin-bottom:clamp(8px,1.2vh,14px);
-}
 #title .logo{
   font:700 clamp(46px, min(7.4vw, 12vh), 118px)/.9 var(--hub-display);
   letter-spacing:.01em; text-transform:uppercase; color:#fff;
   text-shadow:0 2px 0 rgba(0,0,0,.25), 0 10px 40px rgba(0,0,0,.55);
 }
 #title .logo .z{color:var(--accent); text-shadow:0 10px 40px rgba(0,0,0,.5);}
-#title .sub{
-  margin-top:clamp(10px,1.6vh,16px); max-width:34em;
-  font:500 clamp(15px,1.3vw,18px)/1.4 var(--hub-text); letter-spacing:0; text-transform:none;
-  color:var(--hub-mute);
-}
 #title .smallnote{margin-top:10px; font-size:13px; color:var(--hub-faint); font-weight:500;}
 #title .smallnote:empty{display:none;}
 
@@ -151,7 +142,6 @@ body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; width:100%; margin:0;
 }
 #title .frontier-stories{grid-template-columns:repeat(3,minmax(0,1fr));}
-#title .frontier-stories .story-place{color:#c9d4da;}
 #title .origin-plane-select{display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start;}
 #title .origin-plane-wrap{width:100%; margin:0;}
 #title .role-btn, #title .origin-btn, #title .gg-map-btn, #title .origin-plane-btn{
@@ -356,9 +346,7 @@ body.mode-archipelago #title .new-life-btn{
 /* a 667pt phone carries the twelve stories six rows deep; tighten the rhythm
    (not the 40px+ targets) so PLAY lands above the fold */
 @media (orientation:portrait) and (max-height:740px) and (max-width:759px){
-  #title .hub-kicker{margin-bottom:6px;}
   #title .logo{font-size:clamp(36px,10.5vw,52px);}
-  #title .sub{font-size:14px; margin-top:6px;}
   #title .origin-label, #title .gg-map-label{margin:12px 0 7px;}
   #title .origin-select{gap:6px;}
   #title .origin-btn{min-height:40px; padding:6px 12px;}
@@ -382,8 +370,6 @@ body.mode-archipelago #title .new-life-btn{
   #title .hub-hero{align-self:start; padding:0 0 8px;}
   #title .title-actions{align-self:start; gap:8px; padding:4px 0 0;}
   #title .logo{font-size:clamp(34px,10vh,52px);}
-  #title .sub{font-size:14px; margin-top:6px;}
-  #title .hub-kicker{margin-bottom:6px;}
   #title .origin-label, #title .gg-map-label{margin:10px 0 6px;}
   #title .origin-btn{min-height:40px; padding:6px 10px;}
   #title #playBtn{padding-block:12px; font-size:22px;}
@@ -479,7 +465,6 @@ body.touch #title .origin-plane-btn{min-height:44px;}
 }
 @media (orientation:portrait) and (max-width:560px) and (max-height:600px){      /* (iPhone SE with the browser's bars) */
   body.touch #title .card-box{padding-top:12px;}
-  body.touch #title .hub-kicker{display:none;}
 }
 /* the pause card on a phone's side: a fourth button (city/origins.js: another of your lives) stands beside Settings */
 @media (max-height:480px){

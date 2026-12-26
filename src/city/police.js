@@ -210,7 +210,7 @@
     CBZ.factions.declare({
       id: POLICE_ID, name: "Metro Police Department", short: "MPD",
       kind: "law", color: 0x2d6bff,
-      ranks: COP_LADDER,
+      ranks: COP_LADDER, wage: 200,
       // NO PARALLEL BOOKKEEPING: the rank stays on the cop record, in the field
       // level.js and outfits.js were already reading.
       rankField: "copRank",
@@ -218,7 +218,7 @@
       // carries, so CBZ.factions.of(officer) -> ["police"] with no tagging pass.
       npcTag: { field: "kind", value: "cop" },
       heat: 0.55,
-      hostileTo: ["gang", "cell"],
+      hostileTo: ["gang", "cell", "pirates"],
       friendlyTo: ["army", "agency"],
       // THE DOOR IN IS THE PRECINCT STEP (THE CAREER below): a clean record,
       // no colours, no file. Rank is seniority on the job (240 s a rung), the
@@ -1108,13 +1108,15 @@
     if (!F || !F.canJoin || !F.join) return;
     const can = F.canJoin(POLICE_ID);
     if (!can.ok) { copBark(c, [can.why || "No."]); return; }
-    F.join(POLICE_ID, "enlisted");
+    if (!F.join(POLICE_ID, "enlisted")) return;
+    // A resignation and immediate return cannot refill a duty belt.
+    const alreadyIssued = !!g.cityOutfitsOwned?.police;
     try {
       const own = g.cityOutfitsOwned || (g.cityOutfitsOwned = {});
       own.police = true;
       if (CBZ.cityWearOutfit) CBZ.cityWearOutfit("police", { silent: true });
-      if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Pistol");
-      if (CBZ.cityAddAmmo) CBZ.cityAddAmmo(36);
+      if (!alreadyIssued && CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Pistol");
+      if (!alreadyIssued && CBZ.cityAddAmmo) CBZ.cityAddAmmo(36);
       const inv = g.cityInv || (g.cityInv = {});
       if (!(inv.Handcuffs > 0)) inv.Handcuffs = 1;          // the duty belt's cuffs
     } catch (e) {}
@@ -1145,13 +1147,15 @@
     CAREER.t -= dt;
     if (CAREER.t > 0) return;
     CAREER.t = 1;
-    if (!copMember()) { CAREER.retireAt = null; if (vacancy.chief >= 1e8) vacancy.chief = 0; return; }
+    if (!copMember()) { if(CAREER.call) clearDutyCall(); CAREER.retireAt = null; if (vacancy.chief >= 1e8) vacancy.chief = 0; return; }
     const rk = copRankKey();
-    if (rk === "chief") {
-      // a Chief with a record is a Chief no more
-      if ((g.wanted | 0) >= 2) { const F = F_(); try { F.leave(POLICE_ID, "dismissed"); } catch (e) {} vacancy.chief = 60; }
+    if ((g.wanted | 0) >= 2) {
+      clearDutyCall();
+      F_().expel(POLICE_ID, "Hand in your badge.");
+      if (rk === "chief") vacancy.chief = 60;
       return;
     }
+    serviceCall();
     if (rk !== "captain") return;
     const chief = watchAlive("chief");
     if (!chief) { if (watchStood || commandPosted) appointChief("appointed to the empty chair"); return; }
@@ -1171,9 +1175,29 @@
     const I = CBZ.interactions;
     if (careerWired || !I || !I.register) return;
     careerWired = true;
-    I.register("ped:cop", { id: "cop-enlist", prio: 30, campaignSafe: true,
-      canShow: function (c) { return !!(c && c._watch && !c.dead && !copMember() && F_() && (g.wanted | 0) === 0); },
-      label: "Enlist", onSelect: function (c) { enlist(c); } });
+    // Officers on the precinct step and at the town sheriff's office can
+    // swear people in. A patrol can relay the same calls its radio receives.
+    const free = c => !!(c && !c.dead && !(c.ko > 0) && !c.restraint && !c.curTarget && !c.npcTarget &&
+      !c._marinePolice && !c.swat && F_() && (g.wanted | 0) === 0);
+    const station = c => c._watch || c._office != null;
+    I.register("ped:cop", { id:"cop-enlist", prio:30, campaignSafe:true, forceYes:true,
+      canShow:c=>free(c) && (copMember() || station(c)),
+      label:()=>copMember() ? "Ask for work" : "Enlist", onSelect(c) {
+        if (!free(c)) return;
+        if (!copMember()) { if (station(c)) enlist(c); return; }
+        const q = dispatchFor(c);
+        if (!q) { copBark(c,["Radio's quiet. Stay on patrol."]); return; }
+        const what = q.crash ? "Traffic collision" : q.alarm ? "Alarm" : q.body ? "Body reported" : "Police call";
+        if (CAREER.call !== q) {
+          clearDutyCall();
+          CAREER.call = q;
+        }
+        CAREER.route = CBZ.fullMap?.setWaypoint?.(q.x,q.z,what,{exact:true});
+        copBark(c,[what + ". I've marked the scene."]);
+      } });
+    I.register("ped:cop", { id:"cop-resign", prio:29, campaignSafe:true, forceYes:true,
+      canShow:c=>free(c) && station(c) && copMember(), label:"Quit",
+      onSelect(c) { if (free(c) && station(c) && copMember()) { clearDutyCall(); F_().leave(POLICE_ID); } } });
   }
   if (CBZ.onUpdate) CBZ.onUpdate(35.2, function (dt) {
     if (!econ() || g.state !== "playing") return;
@@ -2451,6 +2475,41 @@
      and look; he is on the radio, so whoever meets him knows him.
        CBZ.cityPoliceCall({ x, z, ped, lot, last: () => ({x, z}) }) -> the call | null */
   const CALLS = [];
+  function clearDutyCall() {
+    if (CAREER.route && CBZ.fullMap?.waypoint?.() === CAREER.route)
+      CBZ.fullMap.clearWaypoint?.();
+    CAREER.call = CAREER.route = null;
+    CAREER.onScene = 0;
+  }
+  function serviceCall() {
+    const q = CAREER.call;
+    if (!q) return;
+    if (!CALLS.includes(q) || q.serviced || CBZ.player.dead) { clearDutyCall(); return; }
+    // Only credit a response on foot to a live incident. Standing by
+    // one's own phone call, repeated requests and flyovers earn nothing.
+    const P=CBZ.player;
+    if (P.driving || P._aircraft || g.wanted || Math.hypot(P.pos.x-q.x,P.pos.z-q.z)>12) {
+      CAREER.onScene=0;
+      return;
+    }
+    if (++CAREER.onScene < 5) return;
+    q.serviced=true;
+    if (q.crash || q.body || q.alarm || q.suspectId!=null) {
+      F_().credit(POLICE_ID,"orders",1);
+      F_().credit(POLICE_ID,"served",30);
+    }
+    clearDutyCall();
+  }
+  function dispatchFor(c) {
+    const p = CBZ.player.pos, district = CBZ.landAt?.(c.pos.x,c.pos.z);
+    let best=null, d=Infinity;
+    for (const q of CALLS) {
+      if (q.serviced || q.actor?.isPlayer || q.actor === CBZ.player || (district && CBZ.landAt(q.x,q.z) !== district)) continue;
+      const x = q.x-p.x, z = q.z-p.z, r = x*x + z*z;
+      if (r < d) { best=q; d=r; }
+    }
+    return best;
+  }
   CBZ.cityPoliceCall = function (o) {
     if (!o || !econ() || !(o.x === o.x) || CBZ.net && CBZ.net.noSim && CBZ.net.noSim() || CBZ.regimes && CBZ.regimes.policeAllowed && !CBZ.regimes.policeAllowed()) return null;
     if (o.ped && LAW.radio) LAW.radio(o.ped);

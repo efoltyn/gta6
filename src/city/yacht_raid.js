@@ -500,6 +500,18 @@
     if(a._way>=path.length&&riding&&!q.hold&&!q.grab&&!q.released)grab(q,a);
     place(q,a);
   }
+  function standDown(q){
+    if(!q || q!==active || !q.h.canJoin())return false;
+    if(q.grab&&!q.grab.done)C.verbs?.release?.(q.grab,"set");
+    if(q.hold){
+      q.hold.ped._pirCaptured=false;
+      q.h.release(q.hold.ped,"released");
+      q.hold=q.guard=null;
+    }
+    q.state="leave";q.dial=0;q.caller=null;q.joined=true;
+    for(const a of q.members){a.rage=null;a.huntPlayer=0;}
+    return true;
+  }
   function finish(q,why){
     if(q!==active)return;
     active=null;run=0;cool=240+q.h.rnd()*150;
@@ -589,7 +601,7 @@
         if(mark&&q.state!=="leave")attack(a,mark,dt);
       }
     }
-    for(const a of q.aboard)if(fit(a)&&armed(a)&&q.hailed){
+    if(!q.joined)for(const a of q.aboard)if(fit(a)&&armed(a)&&q.hailed){
       const threat=closest(a,q.members,29,b=>b.armed&&!b._overboard);
       if(threat)attack(a,threat,dt);
     }
@@ -604,5 +616,5 @@
   C.onUpdate(38.86,()=>{
     if(active)for(const a of active.members)if(a._pirDeck)place(active,a);
   });
-  C.yachtRaids={watch,reserved,step,finish,reset,current:()=>active};
+  C.yachtRaids={watch,reserved,step,finish,standDown,reset,current:()=>active};
 })(window.CBZ,window.THREE);

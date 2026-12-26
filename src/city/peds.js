@@ -4653,6 +4653,7 @@
       if (att.kind !== "cop" && !lawfulSecurityAct(att, ped) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, 90, "murder");   // lawful responders are not criminals
     } else if (byPlayer) {
       ped._byYou = true;                         // (what he carried is taken in passing, interact.js; nobody else's dead are)
+      CBZ.factions?.ownCasualty?.(ped);
       CBZ.cityCrime && CBZ.cityCrime(250, { x: ped.pos.x, z: ped.pos.z, type: "murder" });
       g._cityKillDetail = {
         ped: ped,

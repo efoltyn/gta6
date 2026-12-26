@@ -297,7 +297,7 @@
     ITEMS[label] = { value: price, tag: "clothing", slot: slot, drip: drip, visualId: visualId, label: label, hex: hex };
   }
   function jewel(visualId, slot, drip, price, label, look) {
-    ITEMS[label] = { value: price, tag: "jewelry", slot: slot, drip: drip, visualId: visualId, label: label, blingLook: look };
+    ITEMS[label] = { value: price, tag: "jewelry", slot: slot, drip: drip, visualId: visualId, label: label, blingLook: look, luxe: price >= 90000 };
   }
 
   // ---- CLOTHING (composable, layered on the plain base) --------------------
@@ -403,6 +403,10 @@
   jewel("watch_diver", "watch", 9,  8000,  "Diver Watch",        "watchDiver");
   jewel("watch_gold",  "watch", 14, 18000, "Gold Watch",         "watchGold");
   jewel("watch_iced",  "watch", 26, 45000, "Iced-Out Watch",     "watchIced");
+  jewel("watch_repeater", "watch", 53, 3200000, "Imperial Minute Repeater", "watchRepeater");
+  jewel("watch_bluewater", "watch", 46, 1800000, "Bluewater Tourbillon", "watchBluewater");
+  jewel("chain_regent", "chain", 51, 2700000, "Regent Diamond Collar", "chainRegent");
+  jewel("ring_monarch", "ring", 41, 1250000, "Monarch Signet Ring", "ringMonarch");
   // chains (slot chain). bling.js chainGold / chainIced looks map 1:1.
   jewel("chain_gold",  "chain", 7,  600,   "Gold Curb Chain",  "chainGold");
   jewel("chain_iced",  "chain", 22, 8500,  "Iced Curb Chain",  "chainIced");
@@ -635,11 +639,11 @@
   const SLOTS = ["hat", "top", "outer", "bottom", "shoes", "glasses", "chain", "watch", "ring"];
   function outfit() { if (!g.cityOutfit) g.cityOutfit = {}; return g.cityOutfit; }
   function resetOutfit() { g.cityOutfit = {}; if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
-  function slotOf(name) { const it = ITEMS[name]; return it && it.tag === "wearable" ? (it.slot || null) : null; }
+  function slotOf(name) { const it = ITEMS[name]; return it && (it.tag === "wearable" || it.tag === "jewelry") ? (it.slot || null) : null; }
   // Equip a wearable into its slot (replaces whatever was there). Must own it.
   function equip(name) {
     const it = ITEMS[name];
-    if (!it || it.tag !== "wearable" || !it.slot) return false;
+    if (!it || (it.tag !== "wearable" && it.tag !== "jewelry") || !it.slot) return false;
     if (count(name) <= 0) return false;                 // you have to OWN it to wear it
     outfit()[it.slot] = name;                            // worn, not consumed
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -671,7 +675,8 @@
     for (const slot in o) {
       const name = o[slot];
       const it = ITEMS[name];
-      if (it && it.drip && count(name) > 0) s += it.drip;
+      // outfits.js already includes the best owned jewellery in every slot.
+      if (it && it.tag !== "jewelry" && it.drip && count(name) > 0) s += it.drip;
     }
     return Math.round(s);
   }
@@ -699,7 +704,8 @@
     const base = (it.tag !== "drug" && CBZ.market) ? CBZ.market.itemPrice(name) : it.value;
     let mul = 0.45;
     if (kind === "pawn") mul = it.tag === "valuable" ? 0.65 : 0.5;
-    if (kind === "jewelry" && it.tag === "wearable") mul = 0.6;
+    if (kind === "jewelry" && (it.tag === "wearable" || it.tag === "jewelry")) mul = 0.6;
+    if (kind === "pawn" && it.tag === "jewelry" && CBZ.cityPawnFenceQuote) return CBZ.cityPawnFenceQuote(name);
     if (kind === "electronics" && it.tag === "valuable") mul = 0.62;
     // LUXE valuables (Patek, Engagement Ring, Bearer Bonds, Art…) fence FAT at a
     // proper jeweller/pawn: a fence who can move a $350k watch takes a thinner
@@ -708,7 +714,7 @@
     // a fenced item is worth more when you've built a rep with the fences
     // (a real money sink to chase): higher Fence Rep = a smaller haircut.
     const fence = fenceBonus();
-    if (it.tag === "valuable" || it.tag === "wearable") {
+    if (it.tag === "valuable" || it.tag === "wearable" || it.tag === "jewelry") {
       // luxe goods earn the rep bonus on top of their already-fat base, capped
       // a touch higher so a maxed-rep fence on a Patek pays close to clean value.
       const cap = it.luxe ? 0.95 : 0.92;

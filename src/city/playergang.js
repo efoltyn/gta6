@@ -723,7 +723,14 @@
     if (!rec) return false;
     if (exists()) { crewSays(rec, "You got your own people. Go home to them.", 2.8); return false; }
     if (memb()) return false;
-    if (prospecting && prospecting.gangId === rec.id) return false;
+    if (prospecting && prospecting.gangId === rec.id) {
+      const t = curTask();
+      if (t?.mark && !t.mark.dead) trail(t.mark, t.mark.name || "The job", true);
+      else if (t?.id === "trust") crewSays(rec, "Stay on the block with us. Let them see you here.", 3);
+      else if (t && !t.done) activateTask(rec);
+      return false;
+    }
+    if (CBZ.factions?.isMember?.("police")) { crewSays(rec,"Hand your badge back first.",3); return false; }
     if (CBZ.cityAtWar && CBZ.cityAtWar("player", rec.id)) { crewSays(rec, "After what you did? Get off this block.", 2.8); return false; }
     prospecting = { gangId: rec.id, t: 0, tasks: makeTasks(), by: nearOf(rec, 30) };
     crewSays(rec, "You want in? Then be around. On our corners, where we see you. Then we'll see.", 4);
@@ -833,12 +840,14 @@
     prospecting = null; workContract = null; jumpedIn = null;
     g.playerGangId = rec.id;       // peds.js / turf can read which crew you ride with
     g.cityWasMember = true;        // having been patched in unlocks FOUNDing your own gang
+    CBZ.factions?.allegianceScan?.();
     // your standing with this crew flips friendly: make them stop seeing you as prey
     if (CBZ.cityGangSetPlayerFriendly) CBZ.cityGangSetPlayerFriendly(rec.id, true);
     g.career = g.career || "gangster";
     crewSays(rec, how === "jumped" ? "You took it. You're one of us now." : "That's work. You're one of us now.", 3.2);
     CBZ.city.addRespect(12);
     if (CBZ.cityRankEvent) CBZ.cityRankEvent("gang-joined", { gang: rec, how });
+    CBZ.cityWorldMarkDirty?.();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   }
   CBZ.cityJoinGang = function (rec, how) { patchIn(rec || prospectableGang(), how || "work"); };
@@ -850,6 +859,7 @@
     if (CBZ.cityGangSetPlayerFriendly && rec) CBZ.cityGangSetPlayerFriendly(rec.id, false);
     if (rec && CBZ.cityGangProvoke) CBZ.cityGangProvoke(rec.id, 0.7);   // leaving sours them
     g.cityMembership = null; g.playerGangId = null;
+    CBZ.cityWorldMarkDirty?.();
     if (rec && !crewSays(rec, "You walk, you keep walking. Don't let us see you down here.", 3.4) && CBZ.cityGangWord) CBZ.cityGangWord({ boss: rec, bossSays: "I heard you're out. Then stay out. Don't let us see you down here." });
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
   };
@@ -1057,7 +1067,7 @@
     if (CBZ.cityGangStrength) { try { return CBZ.cityGangStrength(rec); } catch (e) {} }
     let n = 0; for (const m of rec.members || []) if (m && !m.dead) n++; return n;
   }
-  function bossGone(rec) { return !!(rec.bossDead || rec.leaderless || !rec.boss || rec.boss.dead); }
+  function bossGone(rec) { return !!(rec.bossDead || rec.leaderless || (rec.boss ? rec.boss.dead : !rec.bench?.some(b => b.boss))); }
   function matesNear(p, r) {
     const rec = gangRecById(p.gang); if (!rec) return [];
     const out = [];
@@ -1911,7 +1921,7 @@
     // ---- PROSPECTING: work the ORDERED TASK SEQUENCE ----
     if (prospecting && !memb()) {
       const rec = gangRecById(prospecting.gangId);
-      if (!rec || rec.absorbed || !rec.boss || rec.boss.dead) { prospecting = null; }
+      if (!rec || rec.absorbed || bossGone(rec)) { prospecting = null; }
       else {
         prospecting.t += dt;
         const t = curTask();
@@ -1937,11 +1947,22 @@
         else if (t && t.id === "biz" && t.mark && !t.mark.dead && (t.mark.robbed || (t.mark.cash | 0) < DEBT / 4) && dist(t.mark.pos, P.pos) < 40) advanceTask(rec, "I heard. He gave it up. Good.");
         // T3 / T4 — if the beaconed mark despawned or got dropped by someone
         // ELSE, re-pick a fresh one so the objective is always reachable.
-        else if (t && t.id === "biz" && (!t.mark || t.mark.dead || t.mark.collected)) {
+        else if (t && t.id === "biz" && !w && !t.done && (!t.mark || t.mark.dead || t.mark.collected || t.mark._gone)) {
           if (t.mark) { t.mark = null; activateTask(rec); }              // (somebody else had him: another one, and he hears who)
           else if ((t.lookT = (t.lookT || 0) - dt) <= 0) { t.lookT = 6; const m = pickBizMark(rec); if (m) { m.cash = Math.max(0, m.cash | 0); t.mark = null; rec.treasury = (rec.treasury || 0) + DEBT; m.cash = Math.max(0, m.cash - DEBT); activateTask(rec); } }
-        } else if (t && t.id === "rival" && (!t.mark || t.mark.dead || t.mark.collected)) {
-          t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null; if (t.mark) trail(t.mark, bareName(gangRecById(t.markGang)), true);
+        } else if (t && t.id === "rival" && !w && !t.done && (!t.mark || t.mark.dead || t.mark.collected || t.mark._gone)) {
+          if (t.mark || (t.lookT = (t.lookT || 0) - dt) <= 0) {
+            t.lookT = 3;
+            t.mark = pickRivalMark(rec); t.markGang = t.mark ? t.mark.gang : null;
+            if (t.mark) trail(t.mark, bareName(gangRecById(t.markGang)), true);
+          }
+          // A remote town may have only one live crew. Work their corner
+          // instead of being ordered to find a rival who isn't in the world.
+          if (!t.mark && CBZ.cityGangOf?.(P.pos.x, P.pos.z) === rec && nearOf(rec, 14)) {
+            if (!t.watch) tells(rec, "Nobody else on this block. Watch the corner for us.", 3);
+            t.watch = (t.watch || 0) + dt;
+            if (t.watch >= 45) advanceTask(rec, null);
+          }
         } else if (t && t.mark && (prospecting.pinT = (prospecting.pinT || 0) - dt) <= 0) { prospecting.pinT = 3; trail(t.mark); }
       }
     }
@@ -1995,7 +2016,7 @@
         const PA = CBZ.city.playerActor;
         for (const m of rec.members) { if (m && (m.rage === PA || (m.rage && m.rage.isPlayer))) { m.rage = null; if (m.state === "fight") m.state = "walk"; } }
         // your boss died → you can step into the SUCCESSION if you're senior
-        if ((rec.bossDead || !rec.boss || rec.boss.dead) && (M.rank === "lt" || M.rank === "enforcer")) {
+        if (bossGone(rec) && (M.rank === "lt" || M.rank === "enforcer")) {
           if (!exists()) {
             // you take the throne: convert membership into OWNING the gang
             rec.bossDead = false;

@@ -163,13 +163,17 @@
   let hintS = null;
   const _nr = {}, _sec = {};
   /* the walking surface of the stands at (s, u), u past the SAFER wall face */
+  function treadY(s,u,y) {
+    const row=Math.floor(u/STAND.TREAD);
+    return y+row*STAND.RISER+(STAD.venue?.seats?.seatRise(s,u-row*STAND.TREAD)||0);
+  }
   function standY(s, u) {
     KIT.standSection(RC, s, _sec);
     if (u < STAND.U0 - 0.25) return _sec.wallTop;                    // wall top + the walkway behind the fence
     if (u < STAND.U0) return _sec.y0 + 0.95;                         // the parapet lip
-    if (u < STAND.uC0) return _sec.y0 + Math.min(STAND.T1 - 1, Math.floor((u - STAND.U0) / STAND.TREAD)) * STAND.RISER;
+    if (u < STAND.uC0) return treadY(s,u-STAND.U0,_sec.y0);
     if (u < STAND.uC1) return _sec.yX;                               // the cross-aisle
-    if (u < STAND.uTop) return _sec.y2 + Math.min(STAND.T2 - 1, Math.floor((u - STAND.uC1) / STAND.TREAD)) * STAND.RISER;
+    if (u < STAND.uTop) return treadY(s,u-STAND.uC1,_sec.y2);
     return _sec.yConc;                                               // the concourse
   }
   /* where the stands end: the outer wall (and in front of the main gate's
@@ -1061,7 +1065,7 @@
     if (!show) return;
     if (P._aircraft && d > 350) return;
     const rs = CBZ.speedwayRaceState ? CBZ.speedwayRaceState() : null;
-    STAD.venue.update(dt, { excite: rs ? rs.excite : 0.05, flag: rs ? rs.flag : "green", leaderNumber: rs ? rs.leader : 0, camera: CBZ.camera });
+    STAD.venue.update(dt, { excite: rs ? rs.excite : 0.05, flag: rs ? rs.flag : "green", leaderNumber: rs ? rs.leader : 0, board:rs?.board, trigger:rs?.trigger, focusS:rs?.focusS, camera: CBZ.camera });
     if (STAD.track.update) STAD.track.update(dt, CBZ.camera);
   });
 
@@ -1178,6 +1182,7 @@
   function fanRelease(rec, back) {
     const ST = CBZ.crowds, ped = rec.ped;
     FANS.bySeat.delete(rec.i);
+    reactFan(rec,false);
     if (ped && !ped.dead && CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(ped); } catch (e) {} }
     if (back && ST && rec.r >= 0 && ST.life(rec.r) === ST.ALIVE) {
       ST.S.hide[rec.r] = 0;
@@ -1223,7 +1228,22 @@
     return true;
   }
   /* trouble reaches him: out of the seat, and the brain decides */
+  function reactFan(rec,up) {
+    // The closest fans have full NPC rigs. Keep the chair solve on
+    // their lower body when their section raises its hands.
+    const ch=rec.ped.char;
+    if(!ch)return;
+    const key=rec.seated ? "sitPose" : "pose";
+    if(up && (!ch[key] || ch[key]===rec.signal)){
+      ch._pubPh=FANS.seats.phase[rec.i]*Math.PI*2;
+      ch[key]=rec.signal=ch._pubPh>4.4 ? "pubFist" : "pubCheer";
+    } else if(!up && rec.signal){
+      if(ch[key]===rec.signal)ch[key]=null;
+      rec.signal=null;
+    }
+  }
   function fanRouse(rec, threat) {
+    reactFan(rec,false);
     const ped = rec.ped;
     rec.loose = true;
     ped.staffPost = null;
@@ -1263,6 +1283,7 @@
         const hurt = ped.hp < rec.hp0 || ped.ko > 0 || !!ped.rage;
         const shaken = (ped.alarmed || 0) > 2.5 || (ped.fear || 0) > 3 || ped.state === "flee" || ped.state === "fight";
         if (hurt || shaken) fanRouse(rec, pa);
+        else reactFan(rec,seats.cheering[rec.i]);
       }
       // a seated fan goes back to his crowd row (a swap, nothing vanishes); a
       // LOOSE one (roused, out of his seat) has no row to go back to: he is
@@ -1280,7 +1301,7 @@
     for (let a = -R; a <= R; a++) for (let b = -R; b <= R; b++) {
       const bucket = G.get((cx + a) + "," + (cz + b)); if (!bucket) continue;
       for (const i of bucket) {
-        if (FANS.bySeat.has(i)) continue;
+        if (FANS.bySeat.has(i) || seats.row(i)<0) continue;
         const dx = VX - seats.x[i] - px, dz = VZ - seats.z[i] - pz, dy = seats.y[i] - py;
         const d2 = dx * dx + dz * dz;
         if (d2 > FAN_R * FAN_R || Math.abs(dy) > 9) continue;

@@ -918,8 +918,9 @@
       ? { steerL: q("tvLeft"), steerR: q("tvRight"), brake: q("tvCarBrake"), gas: q("tvGas"),
           tilt: q("tvTilt"), seat: q("tvSeat"), view: q("tvView"), lamps: q("tvLamps"), horn: q("tvHorn"), fire: q("tvFire"), boost: q("tvBoost"), dial: dial, cluster: cl }
       : { take: q("tvSeat"), view: q("tvView"), dial: dial, cluster: cl };
+    const seatOK = !!els.seat && (!CBZ.cityPassengerAvailable || CBZ.cityPassengerAvailable(CBZ.player?._vehicle));
     const present = car
-      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: !!els.seat, view: !!els.view && carViewOk(), lamps: !!els.lamps && lampsOk(!!els.seat), horn: !!(els.horn && CBZ.road && CBZ.road.horn),
+      ? { steerL: 1, steerR: 1, brake: 1, gas: 1, tilt: !!els.tilt, seat: seatOK, view: !!els.view && carViewOk(), lamps: !!els.lamps && lampsOk(seatOK), horn: !!(els.horn && CBZ.road && CBZ.road.horn),
           fire: carFireOk() || podsOk(), boost: boostOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl }
       : { take: !!els.take && (!CBZ.cityPaxWheelFree || CBZ.cityPaxWheelFree()), view: !!els.view && carViewOk(), dial: !!(dial && dial.style.display !== "none"), exit: 1, cluster: !!cl };
     if (car && present.lamps) paintLamps(els.lamps);

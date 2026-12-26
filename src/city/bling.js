@@ -77,16 +77,18 @@
   /* ---- LOOKS: a look is a short parts list. A jewelry part is `build` (the
      kit makes it for the rig it is going on); a shades part names an
      `eyewear` style (CBZ.eyewear fits it to the rig); a watch is one `watch` part. */
-  const WATCH_LOOKS = { watchSteel: 1, watchSilver: 1, watchGold: 1, watchIced: 1, watchDiver: 1, watchAP: 1, watchPatek: 1, watchRM: 1 };
+  const WATCH_LOOKS = { watchSteel: 1, watchSilver: 1, watchGold: 1, watchIced: 1, watchDiver: 1, watchAP: 1, watchPatek: 1, watchRM: 1, watchRepeater: 1, watchBluewater: 1 };
   let _looks = null;
   function looks() {
     if (_looks) return _looks;
     _looks = {
       chainGold: [{ build: "necklace", style: "curb" }],
       chainIced: [{ build: "necklace", style: "cuban" }],
+      chainRegent: [{ build: "necklace", style: "regent" }],
       chainDiamond: [{ build: "necklace", style: "riviera" }],
       bracelet: [{ build: "bracelet", style: "tennis" }],
       ring: [{ build: "ring", style: "solitaire" }],
+      ringMonarch: [{ build: "ring", style: "monarch" }],
       ringRock: [{ build: "ring", style: "rock" }],
       ringPinky: [{ build: "ring", style: "pinky" }],
       earrings: [{ build: "earrings", style: "hoop" }],
@@ -108,11 +110,11 @@
   const SLOTS = { neck: "body", wristL: "la", wristR: "ra", ring: "ra", ears: "neck", crown: "neck", mouth: "neck", eyes: "neck" };
   const SLOT_KEYS = ["neck", "wristL", "wristR", "ring", "ears", "crown", "mouth", "eyes"];
   const LOOK_SLOT = {
-    chainGold: "neck", chainIced: "neck", chainDiamond: "neck",
+    chainGold: "neck", chainIced: "neck", chainDiamond: "neck", chainRegent: "neck",
     watchSteel: "wristL", watchSilver: "wristL", watchGold: "wristL", watchIced: "wristL",
-    watchDiver: "wristL", watchAP: "wristL", watchPatek: "wristL", watchRM: "wristL",
+    watchDiver: "wristL", watchAP: "wristL", watchPatek: "wristL", watchRM: "wristL", watchRepeater: "wristL", watchBluewater: "wristL",
     bracelet: "wristR",
-    ring: "ring", ringRock: "ring", ringPinky: "ring",
+    ring: "ring", ringRock: "ring", ringPinky: "ring", ringMonarch: "ring",
     earrings: "ears", earringsIce: "ears",
     tiara: "crown", grill: "mouth",
     shades: "eyes", shadesDesigner: "eyes",
@@ -418,18 +420,19 @@
   }
 
   // The player's SHOULD-WEAR set + a cheap signature (best item names + gang +
-  // VIP flag). Best per slot = highest catalog value among what you still OWN —
+  // VIP flag). A deliberate choice outranks the most valuable piece you OWN —
   // sell or lose the piece and the next tick strips it off your body.
   function computePlayerWant() {
     const tab = flexTable();
     if (!tab) return null;
     const econ = CBZ.cityEcon;
-    const best = {};
+    const best = {}, outfit = econ.outfit?.() || {};
+    const chosen = e => outfit[econ.ITEMS[e.name]?.slot] === e.name;
     for (let i = 0; i < tab.length; i++) {
       const e = tab[i];
       if (econ.count(e.name) <= 0) continue;
       const b = best[e.slot];
-      if (!b || e.value > b.value) best[e.slot] = e;
+      if (!b || chosen(e) || (!chosen(b) && e.value > b.value)) best[e.slot] = e;
     }
     // a VIP-level fit (the bouncer's elite read) ices the off-wrist even
     // without a Tennis Bracelet — full luxury reads iced on BOTH wrists.
@@ -446,8 +449,7 @@
     }
     if (!want.wristR && vip) { want.wristR = lookParts("bracelet"); any = !!want.wristR || any; }
     sig += "|" + (vip ? 1 : 0);
-    const rl = best.ring && best.ring.look;
-    const ringStyle = rl === "ringRock" ? "rock" : (rl === "ringPinky" ? "pinky" : (rl ? "solitaire" : null));
+    const ringStyle = want.ring?.[0]?.style || null;
     return { want: any ? want : null, sig, ringStyle };
   }
 

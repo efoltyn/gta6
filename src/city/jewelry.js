@@ -62,9 +62,9 @@
   //   { loot } — a steal-ONLY jackpot (a $250k necklace / $5M rock isn't on the
   //              retail floor): smash-and-grab or pry only, fenced at the pawn.
   const STOCK = [
-    [{ id: "watch_steel" }, { id: "chain_gold" }, { id: "ring_diamond" }],   // front: entry retail
-    [{ id: "watch_diver" }, { id: "grill_diamond" }, { id: "chain_iced" }],  // front: sport + iced retail
-    [{ id: "watch_gold" }, { id: "watch_iced" }],                            // feature island: the headline watches
+    [{ id: "watch_steel" }, { id: "chain_gold" }, { id: "ring_diamond" }, { id: "ring_monarch" }],   // front: entry retail
+    [{ id: "watch_diver" }, { id: "grill_diamond" }, { id: "chain_iced" }, { id: "chain_regent" }],  // front: sport + iced retail
+    [{ id: "watch_gold" }, { id: "watch_iced" }, { id: "watch_bluewater" }, { id: "watch_repeater" }],                            // feature island: the headline watches
     [{ loot: "Diamond Necklace" }, { loot: "Diamond Tiara" }, { loot: "Engagement Ring" }],  // the VAULT (steal-only)
   ];
   const RING_RESTOCK_ODDS = 0.35;   // the $5M rock returns to the vault this often
@@ -107,13 +107,15 @@
   const DISPLAY = 1.2;
   const PI = Math.PI;
   const PR = 0.03;
-  const DISPLAY_STYLE = { watch_steel: "steel", watch_diver: "diver", watch_gold: "gold", watch_iced: "iced" };
+  const DISPLAY_STYLE = { watch_steel: "steel", watch_diver: "diver", watch_gold: "gold", watch_iced: "iced",
+                          watch_repeater: "repeater", watch_bluewater: "bluewater" };
   function buildWatch(visualId, grp) {
     const W = CBZ.wristwatch;
     if (W && W.display) grp.add(W.display(DISPLAY_STYLE[visualId] || "steel", PR, 35 * PI / 180));
     return grp;
   }
   const DISPLAY_KIT = {
+    chain_regent: ["necklace", "regent"], ring_monarch: ["ring", "monarch"],
     chain_gold: ["necklace", "curb"], chain_iced: ["necklace", "cuban"], "Diamond Necklace": ["necklace", "riviera"],
     ring_diamond: ["ring", "solitaire"], "Engagement Ring": ["ring", "rock"],
     grill_diamond: ["grill"], "Diamond Tiara": ["tiara"],
@@ -121,22 +123,50 @@
   function buildPiece(kind) {
     const grp = new THREE.Group();
     const D = CBZ.jewel && CBZ.jewel.display, how = DISPLAY_KIT[kind] || ["ring", "pinky"];
-    if (kind === "watch_steel" || kind === "watch_diver" || kind === "watch_gold" || kind === "watch_iced") buildWatch(kind, grp);
+    if (DISPLAY_STYLE[kind]) buildWatch(kind, grp);
     else if (D) {
       if (how[0] === "necklace") grp.add(D.necklace(how[1], 0.036 / DISPLAY));
       else if (how[0] === "ring") grp.add(D.ring(how[1]));
       else if (how[0] === "grill") grp.add(D.grill());
       else if (how[0] === "tiara") grp.add(D.tiara());
     }
+    grp.userData.jewelDisplay = kind;
     grp.scale.setScalar(DISPLAY);
     return grp;
   }
 
   /* ---- THE CASE: a counter-height showcase ------------------------------- */
   const DECK = 0.68, GLASS_H = 0.34, STEP_H = 0.05, STEP_D = 0.3, STEP_Z = -0.14;
-  const MOUNT = { chain_gold: "neck", chain_iced: "neck", "Diamond Necklace": "neck", ring_diamond: "finger",
+  const MOUNT = { chain_regent: "neck", ring_monarch: "finger", watch_repeater: "watch", watch_bluewater: "watch",
+                  chain_gold: "neck", chain_iced: "neck", "Diamond Necklace": "neck", ring_diamond: "finger",
                   "Engagement Ring": "finger", "Diamond Tiara": "pillow", grill_diamond: "pillow",
                   watch_steel: "watch", watch_diver: "watch", watch_gold: "watch", watch_iced: "watch" };
+  // Loose pieces at the pawn counter use the same dies and movements as
+  // the showcase. Share their immutable geometry across every subsequent
+  // offer, without retaining any animation handles or a wearer.
+  const looseModels = new Map();
+  CBZ.cityJewelryLoose = function (kind) {
+    if (!MOUNT[kind]) return null;
+    if (!looseModels.has(kind)) {
+      const src = buildPiece(kind);
+      if (!src.children.length) return null;
+      src.scale.setScalar(1);
+      if (MOUNT[kind] === "finger") src.rotation.x = -PI / 2;
+      src.updateMatrixWorld(true);
+      const prop = new THREE.Group(), base = new THREE.Box3().setFromObject(src, true).min.y;
+      src.traverse(o => {
+        if (!o.isMesh) return;
+        const piece = new THREE.Mesh(o.geometry, o.material);
+        piece.geometry._shared = true;
+        piece.applyMatrix4(o.matrixWorld);
+        piece.position.y -= base;
+        prop.add(piece);
+      });
+      prop.userData.jewelDisplay = kind;
+      looseModels.set(kind, prop);
+    }
+    return looseModels.get(kind).clone();
+  };
   function buildMount(k, kind, x, y, z, vault) {
     const mk = MOUNT[kind] || "pillow";
     const VEL = vault ? 0x141016 : 0x2a1016, IVORY = 0xe6e0d2;
@@ -425,18 +455,20 @@
     }
     return best;
   }
+  function askingPrice(p) {
+    return p.buyable ? econ()?.buyPrice?.(p.name) || p.value : p.value;
+  }
   function affordPrice() { return (CBZ.game.cash || 0) + (CBZ.game.cityBank || 0); }
   function chargeCashThenBank(price) {
     let owe = price;
     const fromCash = Math.min(CBZ.game.cash || 0, owe); CBZ.game.cash = (CBZ.game.cash || 0) - fromCash; owe -= fromCash;
     if (owe > 0) CBZ.game.cityBank = (CBZ.game.cityBank || 0) - owe;
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-    if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
   }
   function buyPiece(cs, p) {
-    if (!p || p.taken || !p.buyable) return false;
+    if (!p || p.taken || !p.buyable || cs.store.dead || cs.store.pry || cs._taking ||
+        cs.pane?.shattered || !clerkAlive(cs.store)) return false;
     const e = econ(); if (!e) return false;
-    const price = p.value | 0;
+    const price = askingPrice(p);
     if (affordPrice() < price) return false;
     chargeCashThenBank(price);
     // the REAL econ item: an owned, PAWNABLE asset bling.js renders by ownership
@@ -447,6 +479,8 @@
     if (piecesLeft(cs) === 0) caseEmptied(cs);
     if (CBZ.sfx) CBZ.sfx("coin");
     if (CBZ.city && CBZ.city.addRespect) CBZ.city.addRespect(p.drip >= 20 ? 3 : 1);
+    // Commit the purchase only once both halves of the transfer are live.
+    CBZ.cityWorldCommit?.();
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
   }
@@ -464,7 +498,7 @@
   }
   function scoopNow(cs) {
     const e = econ(), S = cs.store;
-    if (!e || piecesLeft(cs) === 0) return;
+    if (!e || S.dead || !cs.pane?.shattered || piecesLeft(cs) === 0) return;
     // grabbing from someone ELSE's broken case is still theft if you weren't
     // already charged for the smash (witnesses decide, as always)
     chargeCase(S, cs, 90, "theft");
@@ -533,11 +567,16 @@
       list: function (ctx, px, pz) { const S = storeAt(px, pz); return S && !S.pry ? S.cases : null; },
       reach: function () { return REACH; },
       dot: function () { return LOOK_DOT; },
+      name: cs => {
+        const p = buyTarget(cs);
+        return p ? p.label + (affordPrice() < askingPrice(p) ? " " + fmt$(askingPrice(p)) : "") :
+          cs.vault ? "Showcase" : "Display case";
+      },
       verbs: [
         { id: "jewel-grab", slot: "e", prio: 7, label: "Grab", forceYes: true, canShow: loose, onSelect: scoop },
         { id: "jewel-buy", slot: "e", prio: 6,
-          label: (cs) => { const p = buyTarget(cs); return p ? "Buy " + fmt$(p.value) : "Buy"; },
-          canShow: (cs) => { const p = buyTarget(cs); return !!p && affordPrice() >= (p.value | 0); },
+          label: (cs) => { const p = buyTarget(cs); return p ? "Buy " + fmt$(askingPrice(p)) : "Buy"; },
+          canShow: (cs) => { const p = buyTarget(cs); return !!p && affordPrice() >= askingPrice(p); },
           onSelect: (cs) => { if (!cs.store.pry) { const p = buyTarget(cs); if (p) buyPiece(cs, p); } } },
         { id: "jewel-pry", slot: "e", prio: 5, bad: true, label: "Pry", canShow: pryEligible, onSelect: (cs) => { if (!cs.store.pry) startPry(cs); } },
         // the bat's swing, for a thumb: the glass goes, the alarm follows
@@ -846,7 +885,7 @@
   // (and over the counter: city/shops.js)
   (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
     if (!lot || lot.kind !== "jewelry" || !CBZ.cityJewelryLive(lot)) return null; const S = TOWN.get(lot) || ensureCity(), L = []; if (!S || !S.cases || S.pry || !clerkAlive(S)) return null;
-    for (const cs of S.cases) if (!(cs.pane && cs.pane.shattered)) for (const p of cs.pieces) if (!p.taken && p.buyable) L.push({ name: p.name, price: p.value | 0, sell: function () { return buyPiece(cs, p); } });
+    for (const cs of S.cases) if (!(cs.pane && cs.pane.shattered)) for (const p of cs.pieces) if (!p.taken && p.buyable) L.push({ name: p.name, price: askingPrice(p), sell: function () { return buyPiece(cs, p); } });
     return L;
   });
   CBZ.cityJewelryLive = function (lot) {
@@ -885,7 +924,7 @@
       kind: S.kind, name: (S.jw && S.jw.name) || null, alarm: S.alarmT > 0, clerkAlive: clerkAlive(S),
       cases: S.cases.map((cs) => ({ tier: cs.tier, vault: !!cs.vault, x: cs.x, z: cs.z,
         smashed: !!(cs.pane && cs.pane.shattered), left: piecesLeft(cs), restockT: cs.restockT,
-        pieces: cs.pieces.map((p) => ({ name: p.name, label: p.label, value: p.value, drip: p.drip,
+        pieces: cs.pieces.map((p) => ({ name: p.name, label: p.label, value: askingPrice(p), drip: p.drip,
           visualId: p.visualId, buyable: !!p.buyable, taken: !!p.taken })) })),
     };
   }

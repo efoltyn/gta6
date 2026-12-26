@@ -61,6 +61,19 @@ for(let n=0;n<(has('hostage')?85:has('call')||has('crew')||has('resist')?100:180
  maxCrew=Math.max(maxCrew,q.members.length);maxBoats=Math.max(maxBoats,q.boats.length);
  if(has('turn')&&!turned&&q.boats[0]?._across){turned=t;}
  if(turned&&!q.boats[0]._across&&!q.count)broken=true;
+ if(q.count&&P.driving&&has('join')){
+  C.boatStandUp(b);assert(!P.driving);
+  C.cityGiveWeapon("Pistol");g.cityHolstered=true;
+  const man=q.members.find(a=>a._pirAboard&&a._pirDeck&&!a.dead);
+  assert(man && C.cityOwnsGun()&&!C.cityHasGun());
+  P.pos.copy(man.pos);P.pos.z+=.6;
+  const cand={kind:"ped",layers:["ped:civ","ped"],t:man,d:.6};
+  const L=C.interactions.listOf(cand),join=L.find(r=>r.opt.id==="pir-signon");
+  assert(join,"Missing sign-on at the rail: "+L.map(r=>r.label));
+  C.interactions.fireOn(cand,join.opt);
+  assert(C.factions.isMember("pirates")&&q.joined&&q.state==="leave");
+  assert(!C.pirateEmergency());
+ }
  if(q.count&&P.driving&&has('resist')){
   C.boatStandUp(b);assert(!P.driving);
   C.cityGiveWeapon("Pistol");g.cityHolstered=false;assert(C.cityHasGun());
@@ -115,6 +128,16 @@ if(has('interrupted'))assert(interrupted);
 if(has('hostage')){assert(seized);assert(!guest1.restraint);}
 if(has('turn'))assert(turned&&broken);
 if(has('resist'))assert(shots>0&&(P.hp<100||P.dead));
+if(has('join')){assert(C.factions.isMember('pirates'));assert(returning&&retreat);assert.equal(g.cash,1200);
+ const broker={name:"Lou",kind:"civilian",hp:100,_marinaRole:"broker",job:"yacht broker",pos:P.pos.clone()};
+ const cand={kind:"ped",layers:["ped:civ","ped"],t:broker,d:.5};
+ const rows=C.interactions.listOf(cand);
+ const get=o=>o.id==="ped-leave-crew"?o:o.next?.().map(get).find(Boolean);
+ const quit=rows.map(r=>get(r.opt)).find(Boolean);
+ assert(quit,"No way out at the broker");
+ if(rows.some(r=>r.opt===quit))C.interactions.fireOn(cand,quit);else quit.fn();
+ assert(!C.factions.isMember("pirates"));
+}
 if(has('solo')){assert(held&&g.cash===912);assert(returning&&retreat);}
 assert.equal(maxBoats,r.spec.loa>=80?4:3);
 assert.equal(maxCrew,maxBoats*3);

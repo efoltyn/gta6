@@ -48,7 +48,7 @@
   function PW() { return CBZ.polwar || null; }
   function FL() { return CBZ.frontline || null; }
   function office() { return !!(CBZ.warroom && CBZ.warroom.nation && CBZ.warroom.nation()); }
-  function home() { return V && V.home ? V.home : CBZ.warroom && CBZ.warroom.home ? CBZ.warroom.home() : "republic"; }
+  function home() { return V?.home || CBZ.factions?.militaryCountry?.() || CBZ.warroom?.home?.() || "republic"; }
   function war() { const w = !office() && PW() && PW().activeWarFor ? PW().activeWarFor(home()) : null; return w && !w.ended ? w : null; }
   function foeOf(w) { return w.sides[0] === home() ? w.sides[1] : w.sides[0]; }
   function nameOf(id) { const r = CBZ.polity && CBZ.polity.get ? CBZ.polity.get(id) : null; return String(r && r.name || id).replace(/^(?:the )?(?:\w+ )?(?:republic|kingdom|federation|emirate|state|union) of /i, ""); }
@@ -188,7 +188,13 @@
   function listen() {
     const A = CBZ.army; if (bus || !A || !A.on) return; bus = true;
     A.on(function (e) {
-      if (!V || V.stage !== "line" || !e || e.type !== "yours" || !e.data) return;
+      if (!e || e.type !== "yours" || !e.data) return;
+      const F = CBZ.factions;
+      if (e.data.dead && e.data.nation && F?.militaryCountry?.() === e.data.nation) {
+        F.expel("army", "You killed one of your own.");
+        return;
+      }
+      if (!V || V.stage !== "line") return;
       if (e.data.nation === V.foe) { if (e.data.dead) { V.k++; V.kb++; } return; }
       if (e.data.nation !== home()) return;
       if (e.data.dead) { tell(["That was one of ours. You're done here. Run."]); wrote("Your name is off the list. Do not come back here."); quit(true); }
@@ -232,6 +238,7 @@
 
   CBZ.warVolunteer = {
     step: step, sign: function () { return sign(null); },
+    discharge: function () { if (V) quit(); },
     // on the war's road: where the lorry sets him down, and where it goes on to (city/warlorry.js)
     stops: function (w) { const F = FL(); if (!w || !F || !F.placeOf) return null; const b = digs(w) ? F.HOLD_BACK : F.ATTACK_BACK; return safe(function () { return { stop: F.placeOf(w, home(), b + BEHIND), end: F.placeOf(w, home(), b + 50) }; }, null); },
     war: war,

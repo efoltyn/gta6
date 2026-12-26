@@ -162,7 +162,7 @@
      A real yacht's crew scales with GT, which scales roughly with L^2.5, and
      the industry rule of thumb is a crew per ~100 GT. So the complement is
      SOLVED from the length and adding a size does not mean adding a roster:
-     34 m -> 3 · 46 m -> 3 · 88 m -> 4 · 156 m -> 8, plus 0/0/2/3 guests.
+     34 m -> 3 · 46 m -> 3 · 88 m -> 4 · 156 m -> 8, plus 2/2/3/4 guests.
      ========================================================================== */
   const ROSTER = [
     { job: "yacht captain", rank: "captain", seat: true, arch: "professional", wealth: 0.75, outfit: 0x1b2a44 },
@@ -226,6 +226,7 @@
     n.name = "crew";
     n.userData.dynamic = true;                 // live rigs live here — never batch
     g.add(n);
+    n.updateWorldMatrix(true, false);
     g.userData._seaCrewNode = n;
     return n;
   }
@@ -296,6 +297,109 @@
     return out;
   }
 
+  // A guest owns the pieces on their body. The ordinary mug, corpse and
+  // pawn paths all use these same items. Keep their contents when a distant
+  // ship gives its character rigs back to the city.
+  function partySize(loa) { return loa >= 145 ? 4 : loa >= 75 ? 3 : 2; }
+  function possessions(id, loa, i) {
+    const w = CBZ.cityWorldEnsure?.() || CBZ.game.cityWorld || {};
+    const manifest = w.yachtGuests || (w.yachtGuests = {});
+    if (manifest[id]) return manifest[id];
+    const rng = CBZ.seedStream?.("case:" + id) || Math.random;
+    const host = i === 0;
+    const scale = loa >= 145 ? 4 : loa >= 75 ? 2 : 1;
+    const cash = Math.floor((host ? 850 + rng() * 2300 : 160 + rng() * 980) * scale);
+    const items = CBZ.cityEcon?.ITEMS || {};
+    const kept = [];
+    function pack(piece, fallback) {
+      if (items[piece]) kept.push(piece);
+      else if (items[fallback]) kept.push(fallback);
+    }
+    if (host && scale === 4) pack(rng() < 0.5 ? "Imperial Minute Repeater" : "Bluewater Tourbillon", "Iced-Out Watch");
+    else if (host) pack(scale === 2 ? "Iced-Out Watch" : "Gold Watch");
+    else if (scale === 4 && i === 1) pack("Regent Diamond Collar", "Iced Curb Chain");
+    else pack(rng() < 0.45 ? "Diver Watch" : "Rolex");
+    if (host || rng() < 0.4) pack(scale > 1 && rng() < 0.34 ? "Monarch Signet Ring" : "Solitaire Ring", "Solitaire Ring");
+    return manifest[id] = { cash, items: kept, robbed: false };
+  }
+  function rememberGuest(ped) {
+    const rec = ped._guestPocket;
+    if (!rec) return;
+    rec.dead = !!ped.dead;
+    rec.cash = Math.max(0, ped.cash | 0);
+    rec.items = (ped.valuables || []).slice();
+    rec.robbed = !!ped.robbed;
+  }
+  function party(ship, S, rec, berth) {
+    const car = ship.car, loa = rec.spec.loa;
+    const poolL = loa * 0.055;
+    const salon = !S && rec.deck?.decks?.find(d => d.z === 0.4);
+    if (!S && !salon) return;
+    for (let i = 0; i < partySize(loa); i++) {
+      const id = "guest:" + berth + ":" + i;
+      const pocket = possessions(id, loa, i);
+      if (pocket.dead) continue;
+      // Match the four sun pads on the upper end of the range and the
+      // starboard saloon settee on the Aurelia.
+      const side = i < 2 ? 1 : -1;
+      const seat = S ? {
+        x: side * (Math.min(S.halfBeam * 0.9, poolL) * 0.5 + 1.5),
+        y: S.freeboard + 0.43, z: S.supZ0[0] - poolL * 0.9 + (i % 2 ? 1.4 : -1.4),
+        yaw: -side * Math.PI / 2, cushionH: 0.36,
+      } : { x: 1.77, y: salon.top + 0.48, z: -4.4 + (i ? 0.92 : -0.92), yaw: -Math.PI / 2, cushionH: 0.48 };
+      const p = CBZ.cityStaffPost({
+        venue: "seacrew", id: "seacrew:" + id,
+        archetype: "resident", x: car.pos.x, z: car.pos.z, face: seat.yaw,
+        at: () => car.pos,
+        alive: () => !!car.group?.parent && !car.dead && !pocket.dead,
+        opts: { seed: "passenger:" + id, wealth: i ? 0.92 : 0.99, aggr: 0.03,
+          outfit: ["exec_navy", "sundress", "blouse", "exec_suit"][i],
+          gender: i === 1 || i === 2 ? "f" : "m" },
+        attach(ped) {
+          const node = crewNode(car);
+          if (!node || !CBZ.npcLife?.attach) return false;
+          node.updateWorldMatrix(true, false);
+          ped._seatHold = true;
+          return !!CBZ.npcLife.attach(ped, node, { ...seat, pose: "sit", state: "sit", floorBelow: 0 });
+        },
+        release(ped, why) {
+          rememberGuest(ped);
+          ped._guestPocket = null;
+          ped._seaGuest = false;
+          const j = ship.guests.indexOf(ped);
+          if (j >= 0) ship.guests.splice(j, 1);
+          if (why !== "gone" && why !== "dead") return false;
+          CBZ.cityUnseat?.(ped, { state: ped.dead ? "dead" : "walk" });
+          return true;
+        },
+        after(ped) {
+          // A short sleeve lets the same watch the guest is carrying
+          // sit on the wrist without clipping through a suit cuff.
+          if ((i===0 || i===3) && ped.char && CBZ.cityRecolorRig) {
+            const colors={cut:"polo",torso:i ? 0x276473 : 0x193043, collar:0xefebe2,
+              legs:i ? 0xb4aa8b : 0xe3ddd0,shoes:0x553b2a, arms:i ? 0x276473 : 0x193043,
+              forearms:ped.skin,mark:3};
+            CBZ.cityRecolorRig(ped.char,colors,{id:"trade",colors,footwear:"loafer"});
+            ped._castFit=null;
+          }
+          ped._seaGuest = true;
+          ped._guestPocket = pocket;
+          ped.cash = pocket.cash;
+          ped.robbed = pocket.robbed;
+          ped.valuables = pocket.items.slice();
+          ped.loot = null;
+          if (!ship.guests.includes(ped)) ship.guests.push(ped);
+          CBZ.citySetAttending?.(ped, "a party aboard", "seacrew");
+          CBZ.cityBlingResyncPed?.(ped);
+        }
+      });
+      if (p) ship.posts.push(p);
+    }
+  }
+  CBZ.citySaveYachtGuests = function () {
+    for (const ship of SHIPS) for (const ped of ship.guests) rememberGuest(ped);
+  };
+
   function crewVessel(car, key) {
     if (C.SEA_CREW === false || !car || !car.group) return null;
     if (!CBZ.cityStaffPost) return null;
@@ -303,10 +407,11 @@
     if (!rec) return null;
     const S = solveOf(car);
     const roster = S ? ROSTER.slice(0, complement(S.loa)) : (WORK_ROSTER[key] || null);
-    if (!roster || !roster.length) return null;
+    if (!roster?.length && key !== "yacht") return null;
 
     const ship = { car: car, key: key, posts: [], crew: [], guests: [], node: null, wasCaptained: false };
-    const st = stations(S, key, roster);
+    const st = roster ? stations(S, key, roster) : [];
+    const berth = car._berthId || key;
     for (let i = 0; i < st.length; i++) {
       const s = st[i];
       const p = CBZ.cityStaffPost({
@@ -317,7 +422,7 @@
         at: function () { return car.pos; },
         alive: function () { return !!(car.group && car.group.parent) && !car.dead; },
         opts: {
-          wealth: s.role.wealth, outfit: s.role.outfit, aggr: 0.10,
+          seed: "crew:" + berth + ":" + i, wealth: s.role.wealth, outfit: s.role.outfit, aggr: 0.10,
           // THE RANK LIVES IN THE FIELD THE WORLD WRITES. factions.js reads
           // `seaRank` through rankField and stores nothing of its own.
           seaRank: s.role.rank, seaCrew: true,
@@ -355,51 +460,7 @@
       if (p) ship.posts.push(p);
     }
 
-    // GUESTS on the big hulls. An activity is not an identity: a guest keeps
-    // whatever trade the caster dealt him and gets the ATTENDING line instead.
-    if (C.SEA_CREW_GUESTS !== false && S && S.loa >= 70) {
-      const n = Math.min(4, Math.round(S.loa / 45));
-      const poolL = S.loa * 0.055;
-      const poolZ = S.supZ0[0] - poolL * 0.9;
-      for (let i = 0; i < n; i++) {
-        const ii = i;
-        const p = CBZ.cityStaffPost({
-          venue: "seacrew", id: "seacrew:guest:" + key + ":" + (postSeq++),
-          archetype: "resident",
-          x: car.pos.x, z: car.pos.z, face: Math.PI * (ii % 2 ? 0.5 : -0.5),
-          at: function () { return car.pos; },
-          alive: function () { return !!(car.group && car.group.parent) && !car.dead; },
-          opts: { wealth: 0.94, aggr: 0.03 },
-          attach: function (ped) {
-            if (!CBZ.npcLife || !CBZ.npcLife.attach) return false;
-            const node = crewNode(car);
-            if (!node) return false;
-            ped._seatHold = true;
-            return !!CBZ.npcLife.attach(ped, node, {           // by the pool, aft main deck
-              x: (ii < 2 ? 1 : -1) * (Math.min(S.halfBeam * 0.9, poolL) * 0.5 + 1.5),
-              y: S.freeboard + 0.50, z: poolZ + (ii % 2 ? 1.4 : -1.4),
-              yaw: (ii < 2 ? -1 : 1) * Math.PI * 0.5, pose: "sit", state: "sit",
-              cushionH: 0.16, floorBelow: 0,
-            });
-          },
-          release: function (ped, why) {
-            const j = ship.guests.indexOf(ped);
-            if (j >= 0) ship.guests.splice(j, 1);
-            if (why !== "gone" && why !== "dead") return false;
-            if (CBZ.cityUnseat) { try { CBZ.cityUnseat(ped, { state: ped.dead ? "dead" : "walk" }); } catch (e) {} }
-            return true;
-          },
-          after: function (ped) {
-            // NOT a job. citySetAttending is the ONE place an activity lives.
-            if (CBZ.citySetAttending) { try { CBZ.citySetAttending(ped, "a party aboard", "seacrew"); } catch (e) {} }
-            ped._seaGuest = true;
-            if (ship.guests.indexOf(ped) < 0) ship.guests.push(ped);
-          },
-        });
-        if (p) ship.posts.push(p);
-      }
-    }
-
+    if (C.SEA_CREW_GUESTS !== false && !car.owned && (S || key === "yacht")) party(ship, S, rec, berth);
     SHIPS.push(ship);
     return ship;
   }
@@ -522,9 +583,10 @@
       const rec = (CBZ.marineHulls && CBZ.marineHulls.get) ? CBZ.marineHulls.get(f.key) : null;
       const loa = rec && rec.spec ? rec.spec.loa : 0;
       if (WORK_ROSTER[f.key]) want += WORK_ROSTER[f.key].length;
+      else if (f.key === "yacht" && C.SEA_CREW_GUESTS !== false) want += partySize(loa);
       else if (loa >= 40) {
         want += complement(loa);
-        if (C.SEA_CREW_GUESTS !== false && loa >= 70) want += Math.min(4, Math.round(loa / 45));
+        if (C.SEA_CREW_GUESTS !== false && !f.car?.owned) want += partySize(loa);
       }
     }
     return want;
@@ -549,15 +611,18 @@
     if (scanT < 1.5) return;
     scanT = 0;
     const fleet = CBZ.yachtFleet ? CBZ.yachtFleet() : null;
-    if (!fleet || !fleet.length) return;
+    if (!fleet) return;
+    for (const c of CBZ.cityCars || []) if (c._marinaParty && !c.dead) fleet.push({ car: c, key: "yacht" });
+    if (!fleet.length) return;
     if (!venueDeclared) declareVenue();
     implied = impliedComplement(fleet);
     let added = 0;
     for (let i = 0; i < fleet.length; i++) {
       const f = fleet[i];
       if (!f.car || f.car.dead || f.car._seaCrewed) continue;
-      f.car._seaCrewed = true;
-      try { if (crewVessel(f.car, f.key)) added++; } catch (e) { /* one bad hull must never cost the fleet */ }
+      if (!WORK_ROSTER[f.key] && !/^yacht/.test(f.key)) continue;
+      // A sleeping hull can still be a proxy on the first scan.
+      try { if (crewVessel(f.car, f.key)) { f.car._seaCrewed = true; added++; } } catch (e) { /* one bad hull must never cost the fleet */ }
     }
     if (added) syncStations();
   });

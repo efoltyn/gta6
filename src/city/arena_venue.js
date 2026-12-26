@@ -687,8 +687,9 @@ CBZ.arenaVenue = {
         (CBZ.platforms = CBZ.platforms || []).push(ring[i]); platforms.push(ring[i]);
       }
     })();
-    var floorDisc = new THREE.Mesh(new THREE.CylinderGeometry(A + D0 - 7, A + D0 - 7, 0.06, 40), mat(0x5c6068));
-    floorDisc.position.set(CX, PY + 0.04, CZ);
+    var floorDisc = new THREE.Mesh(new THREE.CylinderGeometry(A + D0 - 0.4, A + D0 - 0.4, 0.028, 48), mat(0x262d37));
+    floorDisc.position.set(CX, PY + 0.016, CZ);
+    floorDisc.scale.z = (B + D0 + 3.5) / (A + D0 - 0.4);
     floorDisc.userData.arenaFloor = true;
     floorDisc.receiveShadow = true;
     V.add(floorDisc);
@@ -755,11 +756,11 @@ CBZ.arenaVenue = {
     var SEAT_BACK_H = 0.44;                           // backrest above the cushion
     var SEAT_H = SEAT_CUSH;                           // legacy alias: anchor height
     // Seat-colour banding by TIER, so the owner can COUNT the tiers from inside
-    // — that is the whole point of the ask. Families walk ember -> stripe ->
-    // maroon as you climb, and every tier is one step along the family.
-    var LOWER = [0xc8912a, 0xb9821f, 0xd39b33];
-    var UPPER = [0x8c1f2c, 0x7a1a26, 0x9a2634];
-    var STRIPE = [0x1d3f6e, 0x24508a];
+    // — that is the whole point of the ask. Families walk burgundy -> champagne ->
+    // graphite as you climb, and every tier is one step along the family.
+    var LOWER = [0x702235, 0x792536, 0x83293b];
+    var UPPER = [0x222d3b, 0x27313f, 0x2e3744];
+    var STRIPE = [0xb09b77, 0xbba683];
     function seatColour(row, x, z) {
       var t = tierOf(row);
       // every CROSS_EVERY-th tier is the contrast band that marks a concourse
@@ -884,13 +885,18 @@ CBZ.arenaVenue = {
           // backrest — the seat's silhouette, rear of the pan, leaning back a touch
           put("seat", {
             x: s.x + s.nx * 0.19, y: dy + SEAT_CUSH + SEAT_BACK_H * 0.5, z: s.z + s.nz * 0.19,
-            sx: SEAT_W, sy: SEAT_BACK_H, sz: 0.08, ry: s.yaw, c: col
+            sx: SEAT_W, sy: SEAT_BACK_H, sz: 0.08, ry: s.yaw, rx: 0.105, c: col
           });
           if (panTier) {
             put("seat", {
               x: s.x, y: dy + SEAT_CUSH - 0.045, z: s.z,
               sx: SEAT_W, sy: 0.09, sz: SEAT_D, ry: s.yaw, c: col
             });
+          }
+          if (tI === 0) {
+            // Shared moulded arm between seats in the front bowl.
+            put("seatframe", { x:s.x + s.nz*0.232, y:dy+SEAT_CUSH+0.165,
+              z:s.z - s.nx*0.232, sx:0.046, sy:0.055, sz:0.42, ry:s.yaw });
           }
           seatRecords.push({ x: s.x, y: dy, z: s.z, yaw: s.yaw + Math.PI, row: r, tier: tI });
         });
@@ -1709,12 +1715,21 @@ CBZ.arenaVenue = {
       walkRing(CANOPY_IN, 6.0, function (s) {
         put("dark", { x: s.x, y: ROOF_Y - 0.75, z: s.z, sx: s.len + 0.1, sy: 1.2, sz: 0.5, ry: s.yaw });
       });
-      var BAN = [0xc22333, 0x2246c2, 0xd8a020, 0xe8e4da];
-      // +0.30 makes the banner's 0.12-deep top edge enter the 0.5-deep
-      // fascia by 0.01 m. +0.40 left a visible and structural 0.09 m air gap.
+      // Cloth standards, hanging from the fascia on battens. The trim,
+      // braid and stepped swallowtail are instances in the same pools.
       walkRing(CANOPY_IN + 0.30, 11.0, function (s) {
-        put("banner", { x: s.x, y: ROOF_Y - 3.6, z: s.z, sx: 2.4, sy: 4.4, sz: 0.12, ry: s.yaw,
-                        c: hpick(BAN, s.x, s.z, 0x71) });
+        var ink = (s.x < CX ? 0x862439 : 0x203e6a);
+        function band(u,v,w,h,c) {
+          put("banner",{x:s.x+s.nz*u,y:ROOF_Y-v,z:s.z-s.nx*u,sx:w,sy:h,sz:0.12,ry:s.yaw,c:c});
+        }
+        band(0,1.25,2.66,0.19,0x242831);
+        band(0,2.93,2.4,3.2,ink);
+        band(0,4.61,2.4,0.16,0xe8bb6c);
+        band(0,4.85,2.4,0.32,ink);
+        for (var i=0;i<6;i++) {
+          var h=0.14+i*0.12;
+          band(-1.0+i*0.4,5.01+h/2,0.4,h,ink);
+        }
       });
     })();
 
@@ -1776,21 +1791,37 @@ CBZ.arenaVenue = {
     // ============================================================= JUMBOTRON
     var boardTex = null, boardLines = ["IRONJAW ARENA", "FIGHT NIGHT", "BOXING / MMA / BEAST PIT"];
     function drawBoard(c, w, h, lines) {
-      c.fillStyle = "#07090d"; c.fillRect(0, 0, w, h);
-      var gd = c.createLinearGradient(0, 0, 0, h);
-      gd.addColorStop(0, "rgba(40,60,90,.55)"); gd.addColorStop(1, "rgba(8,10,16,.92)");
-      c.fillStyle = gd; c.fillRect(0, 0, w, h);
-      c.strokeStyle = "#e0a020"; c.lineWidth = 8; c.strokeRect(6, 6, w - 12, h - 12);
-      c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillStyle = "#ffd24a"; c.font = "bold 42px Arial";
-      c.fillText(String(lines[0] || ""), w / 2, 60);
-      c.fillStyle = "#e9f0fa"; c.font = "bold 32px Arial";
-      c.fillText(String(lines[1] || ""), w / 2, 130);
-      c.fillStyle = "#9fb0c6"; c.font = "24px Arial";
-      c.fillText(String(lines[2] || ""), w / 2, 192);
+      const faces=String(lines[1] || "").split(/\s+vs\.?\s+/i);
+      const clock=String(lines[0] || "").match(/(\d+:\d{2})$/);
+      const header=String(lines[0] || "").replace(/\s*\d+:\d{2}$/,"");
+      function type(t,x,y,size,colour,width,align) {
+        c.font="900 "+size+"px Arial, sans-serif";
+        c.textAlign=align || "center"; c.fillStyle=colour;
+        c.fillText(String(t),x,y,width);
+      }
+      c.textBaseline="middle";
+      c.fillStyle="#080e18"; c.fillRect(0,0,w,h);
+      c.fillStyle="#edae56"; c.fillRect(w*.035,h*.068,w*.013,h*.14);
+      type(header,w*.07,h*.146,h*.105,"#f4c982",w*.59,"left");
+      type(clock ? clock[1] : "IRONJAW",w*.962,h*.146,h*(clock ? .137 : .087),"#f5f6f8",w*.26,"right");
+      if(faces.length===2) {
+        for(let i=0;i<2;i++){
+          const x=i*w*.51;
+          const grad=c.createLinearGradient(x,0,x+w*.49,0);
+          grad.addColorStop(0,i?"#102949":"#a9223e");
+          grad.addColorStop(1,i?"#1a5f9e":"#400f21");
+          c.fillStyle=grad; c.fillRect(x,h*.28,w*.49,h*.415);
+          type(faces[i].toUpperCase(),x+w*.245,h*.50,h*.123,"#ffffff",w*.42);
+        }
+        c.fillStyle="#080e18"; c.beginPath(); c.arc(w*.5,h*.49,h*.09,0,Math.PI*2); c.fill();
+        type("VS",w*.5,h*.49,h*.06,"#f4cd84",w*.065);
+      } else {
+        type(faces[0].toUpperCase(),w*.5,h*.5,h*.18,"#f6f7f8",w*.91);
+      }
+      type(lines[2]||"",w*.5,h*.85,h*.098,"#dae8f3",w*.90);
     }
     if (CFG.ARENA_JUMBOTRON) {
-      boardTex = ctex(512, 256, function (c, w, h) { drawBoard(c, w, h, boardLines); });
+      boardTex = ctex(768, 320, function (c, w, h) { drawBoard(c, w, h, boardLines); });
       if (boardTex) {
         // THIS IS FOUR DISPLAYS ON A HOLLOW CAGE, NOT A TEXTURED BLACK CUBE.
         // The old board was literally two nested 12.6 x 6.4 x 12.6 solid boxes.
@@ -2105,11 +2136,20 @@ CBZ.arenaVenue = {
         var g0 = rings[i];
         for (var band = 0; band < (g0.rings || 3); band++) {
           var rad = g0.r0 + band * 1.5;
-          var n = Math.max(8, Math.round(2 * Math.PI * rad / 1.35));
+          // Straight blocks parallel to the apron, with centre aisles for
+          // both corners, medics and the walk to the stairs. The cage keeps
+          // its curve and the same clear route to its step-up ramp.
+          var square = i === 0;
+          var n = square ? 64 : 60;
           for (var k = 0; k < n; k++) {
             var a = k * Math.PI * 2 / n;
-            var px = g0.x + Math.cos(a) * rad, pz = g0.z + Math.sin(a) * rad;
-            var yaw = Math.atan2(g0.x - px, g0.z - pz);
+            var u = (k % 16) - 7.5;
+            if (square ? Math.abs(u)<1.5 : Math.min(Math.abs(Math.cos(a)),Math.abs(Math.sin(a)))<0.16) continue;
+            if (square) a = Math.floor(k/16)*Math.PI/2;
+            var lateral = square ? u*0.91 : 0;
+            var px = g0.x + Math.cos(a)*rad - Math.sin(a)*lateral;
+            var pz = g0.z + Math.sin(a)*rad + Math.cos(a)*lateral;
+            var yaw = Math.atan2(g0.x-px,g0.z-pz);
             // a REAL folding chair — pan at the declared cushion height, back
             // behind it — not the single 0.84 block that used to make a body
             // squat on top of its own furniture.
@@ -2128,6 +2168,10 @@ CBZ.arenaVenue = {
                 sx: 0.08, sy: legH, sz: 0.10, ry: yaw
               });
             }
+            // Piping on the chair back and a tie bar between the two feet.
+            put("banner", {x:px-Math.sin(yaw)*0.22, y:PY+SEAT_CUSH+0.425, z:pz-Math.cos(yaw)*0.22,
+              sx:0.52, sy:0.04, sz:0.082, ry:yaw, c:square ? (px<g0.x ? 0xb83641 : 0x356fb7) : 0xba984e});
+            put("chair", {x:px,y:PY+0.10,z:pz,sx:0.42,sy:0.036,sz:0.05,ry:yaw});
             floorSlots.push({ x: px, y: PY, z: pz, yaw: yaw, row: -1, tier: 0 });
           }
         }
@@ -2154,6 +2198,11 @@ CBZ.arenaVenue = {
       if (!seatRecords.length) return;
       var want = Math.min(spec.liveSeats == null ? 42 : spec.liveSeats, seatRecords.length);
       var cand = [], i;
+      // Reserve chairs by the ring for named, interactable people first.
+      for (i=1; i<floorSlots.length && seatSlots.length<Math.min(12,want); i+=4) {
+        floorSlots[i]._live=true;
+        seatSlots.push(seatAnchor(floorSlots[i]));
+      }
       // the tiers a player can actually WALK to and talk to (tier 0-1), not a
       // frozen row index — a 20-tier bowl and a 2-tier bowl both work.
       for (i = 0; i < seatRecords.length; i++) if (seatRecords[i].tier <= 1) cand.push(seatRecords[i]);
@@ -2192,12 +2241,13 @@ CBZ.arenaVenue = {
       // subset is the keenest N, so a low tier is a sparser crowd, never a
       // crowd with a hole in it.
       var q = (CBZ.qualityLevel == null ? 3 : CBZ.qualityLevel);
-      crowdCap = [0, 4000, 8000, 14000, 22000][Math.max(0, Math.min(4, q))];
+      crowdCap = [1750, 4000, 8000, 14000, 22000][Math.max(0, Math.min(4, q))];
       // every seated person is a row of the one crowd store: the bowl may
       // take a little over half of this device's rows (the rest are the street)
       if (CBZ.crowds) crowdCap = Math.min(crowdCap, Math.floor(CBZ.crowds.cap() * 0.55));
       if (crowdCap <= 0) return;
-      var SHIRTS = [0xb23a3a, 0x2f4f8a, 0x2f7a4f, 0xc9a227, 0x8a4fa0, 0xd8d3c8, 0x333a45, 0xa5562a];
+      var SHIRTS = [0x24394e,0x20342f,0x40424c,0xdcd2c2,0x614044,0x232733,0x252328,0xcacdd4,0x454338];
+      var CLUB = [0x181b24,0x2c3344,0x591d32,0xe4dcca,0x25272e];
       var SKINS = [0xe8c39a, 0xd9a97c, 0xb5794c, 0x8a5a34, 0x5f3a20, 0xf0d4b4];
       var order = [], i, s;
       for (i = 0; i < seatRecords.length; i++) {
@@ -2207,16 +2257,22 @@ CBZ.arenaVenue = {
         // KEENNESS: low tiers and seats near the fight surfaces fill first, with
         // a hash jitter so the boundary is a scatter, not a clean waterline.
         var dx = s.x - CX, dz = s.z - CZ;
+        // Parties buy adjacent seats. On smaller devices sell the lower
+        // blocks and ringside first, so the stands read as groups of fans.
+        const closeHouse = crowdCap < 4500;
+        const block = h01(Math.floor(dx/2.8),Math.floor(dz/2.8),0x5b);
         var k = s.tier / Math.max(1, TIERS) * 0.62
               + Math.min(1, Math.hypot(dx, dz) / (D_TOP + A + B)) * 0.20
-              + h01(s.x, s.z, 0x5c) * 0.40;
+              + block * (closeHouse ? 0.15 : 0.23)
+              + h01(s.x, s.z, 0x5c) * (closeHouse ? 0.047 : 0.17);
         order.push({ s: s, k: k, y: s.y + SEAT_CUSH,
                      lean: (h01(s.x, s.z, 0x5f) - 0.5) * 0.25 });
       }
       for (i = 0; i < floorSlots.length; i++) {
         s = floorSlots[i];
+        if (s._live) continue;
         // ringside floor seats are the most-wanted in the house
-        order.push({ s: s, k: h01(s.x, s.z, 0x60) * 0.22, y: s.y + SEAT_CUSH, lean: 0 });
+        order.push({ s: s, k: h01(s.x, s.z, 0x60) * 0.13, y: s.y + SEAT_CUSH, lean: 0 });
       }
       yield;
       order.sort(function (a, b) { return a.k - b.k || a.s.x - b.s.x || a.s.z - b.s.z; });
@@ -2233,13 +2289,22 @@ CBZ.arenaVenue = {
         if ((i & 255) === 255) yield;
         var o = order[i]; s = o.s;
         var skin = hpick(SKINS, s.x, s.z, 0x5e), shirt = hpick(SHIRTS, s.x, s.z, 0x5d);
+        var corner = s.x < CX ? 0xbb3340 : 0x325b96;
+        var supporter = h01(s.x,s.z,0x6e)<0.30;
+        var hat = s.row>=0 && h01(s.x,s.z,0x6f)<0.21;
+        if(s.row<0) shirt=hpick(CLUB,s.x,s.z,0x5d);
+        else if(supporter) shirt=corner;
         seated.push({
           x: s.x, y: o.y, z: s.z, yaw: s.yaw + o.lean * 0.5,
-          look: G ? G.look({ build: h01(s.x, s.z, 0x66) < 0.42 ? "f" : "m", skin: skin, shirt: shirt,
+          look: G ? G.look({ civilian:true, hatted:hat, build: h01(s.x, s.z, 0x66) < 0.42 ? "f" : "m", skin: skin, shirt: shirt,
             pants: hpick(PANTS, s.x, s.z, 0x67), hair: hpick(HAIRS, s.x, s.z, 0x68),
             shoes: h01(s.x, s.z, 0x69) < 0.3 ? 0xd8d8d8 : 0x2b2b2b,
             sleeve: h01(s.x, s.z, 0x6a) < 0.45 ? skin : shirt }) : -1,
-          cheer: h01(s.x, s.z, 0x6b) < 0.22 * (1 - s.tier / Math.max(1, TIERS)),
+          gear:hat && G && G.gearCode ? G.gearCode({hatKind:1,hat:supporter?corner:0x262832}):0,
+          girth:0.91+0.24*h01(s.x,s.z,0x6d),
+          threshold:h01(s.x,s.z,0x6b)*(supporter?0.80:1.08),
+          wave:Math.min(3, Math.floor(s.tier/Math.max(1,TIERS)*3+h01(s.x,s.z,0x58))),
+          active:false,
           phase: h01(s.x, s.z, 0x6c)
         });
       }
@@ -2267,7 +2332,7 @@ CBZ.arenaVenue = {
     // crowdgpu layer under the venue root, re-cut on camera moves; the GPU
     // animates everyone between). Filling the bowl adds rows best seat first;
     // emptying it sends the living home (the dead stay where they fell).
-    var crowdG = null, rowOf = null, seatOf = null, cheerFull = null, CHEER_RATE = 8 / (Math.PI * 2);
+    var crowdG = null, rowOf = null, seatOf = null, CHEER_RATE = 8 / (Math.PI * 2);
     function crowdGroup() {
       if (crowdG || !CBZ.crowds || !seated.length) return crowdG;
       seatOf = new Map();
@@ -2278,19 +2343,43 @@ CBZ.arenaVenue = {
       if (crowdG) rowOf = new Int32Array(seated.length).fill(-1);
       return crowdG;
     }
-    function seatClip(q, full) { var ch = full && q.cheer; return ch ? "sitCheer" : "sit"; }
+    // Each punch or count can start a wave. Only changes to a section
+    // update the crowd store, so a quiet stadium costs no animation walks.
+    const sections = [[], [], [], []], levels = [0,0,0,0];
+    let pulse = 0, since = 10;
+    for (let i=0;i<seated.length;i++) sections[seated[i].wave].push(i);
+    function react(cheer,boo) {
+      if (!proxyOn || !crowdG || crowdG.gone) return;
+      const strength = Math.max(cheer || 0,(boo || 0)*0.72);
+      if (since<0.45 && strength<=pulse) return;
+      pulse = Math.max(0,Math.min(1,strength));
+      since = 0;
+    }
+    function animateSection(i, level) {
+      levels[i] = level;
+      for(const idx of sections[i]) {
+        if(idx>=shownCount) break;
+        const q = seated[idx], r = rowOf[idx], up = q.threshold<level;
+        if (up===q.active || r<0 || CBZ.crowds.life(r)!==CBZ.crowds.ALIVE) continue;
+        q.active=up;
+        crowdG.anim(r,up?"sitCheer":"sit",q.phase,up?CHEER_RATE*(0.89+0.22*q.phase):0.25);
+      }
+      crowdG.markDirty();
+    }
     function applyFill() {
       var n = Math.round(fill * crowdTotal);
       if (n === shownCount) return;
       var prev = Math.max(0, shownCount);
       shownCount = n;
       var G = crowdGroup(); if (!G) return;
-      var full = fill > 0.5, i, q, r;
+      var i, q, r;
       if (n > prev) {
         for (i = prev; i < n; i++) {
           q = seated[i];
           if (rowOf[i] >= 0 || q.look < 0) continue;
-          r = G.add(q.x, q.y, q.z, q.yaw, q.look, seatClip(q, full), q.phase, full && q.cheer ? CHEER_RATE : 0.25, { aff: G.aff });
+          q.active=q.threshold<levels[q.wave];
+          r = G.add(q.x,q.y,q.z,q.yaw,q.look,q.active?"sitCheer":"sit",q.phase,q.active?CHEER_RATE:0.25,{aff:G.aff});
+          if(r>=0) { CBZ.crowds.S.gear[r]=q.gear; CBZ.crowds.S.girth[r]=q.girth; }
           if (r >= 0) { rowOf[i] = r; seatOf.set(r, i); }
         }
       } else {
@@ -2302,19 +2391,16 @@ CBZ.arenaVenue = {
         }
       }
     }
-    // the house on its feet when it is full: the keen seats cheer
-    function recut() {
-      if (!crowdG) return;
-      var full = fill > 0.5;
-      if (full === cheerFull) return;
-      cheerFull = full;
-      var n = Math.max(0, shownCount);
-      for (var i = 0; i < n; i++) {
-        var q = seated[i], r = rowOf[i];
-        if (r < 0 || !q.cheer || CBZ.crowds.life(r) !== CBZ.crowds.ALIVE) continue;
-        crowdG.anim(r, seatClip(q, full), q.phase, full ? CHEER_RATE : 0.25);
+    function recut(dt) {
+      since+=dt;
+      if (!crowdG || !pulse) return;
+      for (let i=0;i<4;i++) {
+        const t=since-i*0.11;
+        if(t<0) continue;
+        const level=t<0.6+1.25*pulse ? pulse : 0;
+        if (levels[i]!==level) animateSection(i,level);
       }
-      crowdG.markDirty();
+      if (since>2.3) pulse=0;
     }
     applyFill();                     // an unattended bowl starts EMPTY, not full
     var meshCount = 0;
@@ -2369,6 +2455,7 @@ CBZ.arenaVenue = {
     }
     return {
       root: V,
+      react: react,
       seatSlots: seatSlots,
       floorSlots: floorSlots,
       seatRecords: seatRecords,
@@ -2430,7 +2517,7 @@ CBZ.arenaVenue = {
         return fillWant;
       },
       crowdState: function () {
-        return { fill: fill, want: fillWant, shown: Math.max(0, shownCount), total: crowdTotal };
+        return { fill: fill, want: fillWant, shown: Math.max(0, shownCount), total: crowdTotal, reactions:levels.slice() };
       },
       // the live card on the centre-hung screen
       board: function (a, b, c) {
@@ -2459,7 +2546,8 @@ CBZ.arenaVenue = {
           proxyOn = wantProxy;
           if (crowdG) crowdG.show(wantProxy);
         }
-        if (proxyOn) recut();
+        if (proxyOn) recut(dt || 0.016);
+        else since=10;
         // walk the occupancy toward its target. A bowl fills/empties over ~45 s
         // of game time, so you SEE the house come in before the first bell.
         if (fill !== fillWant) {

@@ -36,12 +36,10 @@
        it, turn back to the race direction, wait for a gap in traffic,
        rejoin.
 
-   RUBBER BAND (fair, documented): only when the game marks a car
-   car.isPlayer. A driver behind the player gains up to +3% of its
-   pace, one ahead loses up to 3%, scaled by the gap (full at 200 m).
-   Pace is a fraction of the planner's limit speed; the band is clamped
-   at PACE_MAX + 0.01 (the measured top of the lap-time plateau), so no
-   car is ever asked to corner faster than its tyres allow.
+   Each driver brings a preferred groove, reaction time, patience in the
+   draft, willingness to defend and a choice of when to push. The car
+   ahead earns its gaps. Only established friends and rivals care who
+   the player is.
 
    FIELD: ai.field(n, seed) → [{skill, aggression, seed}] spreading 9
    cars over ~1.0-1.5 s a lap (measured in tools/race-check-physics.mjs).
@@ -190,13 +188,32 @@
   }
 
   // ---- a driver ------------------------------------------------------------
-  const _fr = {}, _tp = {};
+  const _fr = {}, _tp = {}, _other = {};
 
+  // Positive groove means round the outside. Patient drafters wait
+  // behind another car before pulling out. Closers conserve on early laps.
+  const style = (groove, patience, defend, closer, reaction) =>
+    Object.freeze({groove,patience,defend,closer,reaction});
+  const styles = {
+    Harlan:    style(-.50,.74,.78,.82,.215),
+    Okafor:    style( .70,.37,.50,.33,.134),
+    Brandt:    style(-.94,.15,.95,.05,.149),
+    Castillo:  style( .38,.90,.46,.88,.205),
+    Kessler:   style(-.28,.49,.65,.17,.160),
+    Lindqvist: style( .08,.45,.52,.40,.183),
+    Marchetti: style( .95,.29,.68,.14,.158),
+    Pryce:     style( .34,.85,.31,.92,.192),
+    Tanaka:    style(-.71,.66,.37,.69,.144),
+    Doyle:     style(-.22,.22,.87,.03,.185),
+    Keane:     style( .57,.72,.14,.57,.250),
+    Sorensen:  style( .47,.55,.48,.32,.177),
+  };
   function create(car, opts) {
     if (!PLAN) buildPlan();
     opts = opts || {};
     const skill = clamp(opts.skill == null ? 0.8 : opts.skill, 0, 1);
     const aggression = clamp(opts.aggression == null ? 0.5 : opts.aggression, 0, 1);
+    const profile=styles[opts.name];
     const drv = {
       car, skill, aggression, rand: rng(opts.seed == null ? car.id * 7919 + 17 : opts.seed),
       pace: opts.pace == null ? paceOf(skill) : opts.pace,   // fraction of the limit speed
@@ -205,11 +222,15 @@
       recover: 0, revT: 0, stuckT: 0, t: 0,
       grudge: opts.grudge | 0, friend: !!opts.friend, last: false, shoveT: 0, coolT: 3, shoves: 0,
       input: { steer: 0, throttle: 0, brake: 0 },
-      rb: 0, state: "race",
+      state: "race", profile, tactic:"line", towT:0, towId:null, launch:0,
+      attack:profile ? .40*aggression+.60*profile.defend : aggression,
+      groove:profile ? profile.groove : 0,
+      patience:profile ? profile.patience : .5,
       cruise: 1,            // the game sets ~0.7 after the flag: a cool-down lap that stays out of the way
       yellow: 0,            // the caution's pace cap (race_session), 0 = green
       drive(c, cars, dt) { return driveOne(this, c || this.car, cars || [], dt); },
     };
+    if (profile) drv.launch=profile.reaction+(1-skill)*.075+(drv.rand()-.5)*.055;
     return drv;
   }
 
@@ -223,6 +244,12 @@
   function driveOne(d, car, cars, dt) {
     const inp = d.input;
     d.t += dt;
+    if (d.t < d.launch && Math.abs(car.speed)<1) {
+      d.tactic="launch"; inp.hold=true; inp.throttle=0; inp.brake=1; inp.steer=0;
+      return inp;
+    }
+    inp.hold=false;
+    d.tactic=d.yellow ? "caution" : "line";
     const v = car.speed;
     const fr = core.frame(car.s, _fr);
     const fwdx = Math.sin(car.yaw), fwdz = Math.cos(car.yaw);
@@ -233,12 +260,12 @@
 
     // ---- recovery -------------------------------------------------------
     if (d.state === "race") {
-      if (Math.abs(headErr) > 1.25 || v < -1) { d.state = "recover"; d.recover = 0; }
+      if (Math.abs(headErr) > 1.25 || v < -1 || (v>12 && headErr>.52 && car.u<0 && car.yawRate>.62)) { d.state = "recover"; d.recover = 0; }
       // stuck = asking for power and not moving (so a car held on the grid never trips it)
       else if (v < 2 && d.input.throttle > 0.4) { d.stuckT += dt; if (d.stuckT > 1.2) { d.state = "recover"; d.recover = 0; } }
       else d.stuckT = 0;
     }
-    if (d.state === "recover") return recover(d, car, cars, dt, headErr);
+    if (d.state === "recover") {d.tactic="recover"; return recover(d, car, cars, dt, headErr);}
 
     // ---- mistakes ---------------------------------------------------------
     if (d.mistake) { d.mistakeT -= dt; if (d.mistakeT <= 0) d.mistake = null; }
@@ -249,12 +276,6 @@
       d.wigPhase = d.rand() * 6.28;
     }
 
-    // ---- rubber band -------------------------------------------------------
-    d.rb = 0;
-    for (let i = 0; i < cars.length; i++) {
-      const o = cars[i];
-      if (o.isPlayer && o !== car) { d.rb = clamp((o.lapS - car.lapS) / 200, -1, 1) * 0.03; break; }
-    }
     // ---- the player, for the two who have an opinion of him ------------------
     let him = null, himGap = 0, shove = null;
     if ((d.grudge || d.friend) && d.cruise >= 1 && !(d.yellow > 0)) for (let i = 0; i < cars.length; i++) if (cars[i].isPlayer && cars[i] !== car) { him = cars[i]; himGap = core.ds(car.s, him.s); break; }
@@ -265,7 +286,10 @@
       if (d.shoveT > 0 && him && Math.abs(himGap) < 9) shove = him;
     }
     // pace applies to the speed profile; the limit is 1.0
-    let pace = Math.min(PACE_MAX + 0.01, d.pace * (1 + d.rb)) * d.cruise;
+    const tyre = car.wheels[1];
+    const reserve = d.profile ? d.profile.closer * (d.last ? .014 : -.009) : 0;
+    const hot = Math.max(0,tyre.temp-105)*.001;
+    let pace = Math.min(PACE_MAX + .01, d.pace + reserve - hot - .014*tyre.wear) * d.cruise;
     if (d.grudge && him && d.shoves < 2) { if (himGap > 5 && himGap < 160) pace = PACE_MAX * d.cruise; else if (himGap < -8 && himGap > -160) pace *= d.grudge > 1 ? 0.88 : 0.965; }      // (he comes, or he waits; 2: today he has come for nothing else)
     if (d.friend && d.last && him && himGap < -4 && himGap > -40) pace *= 0.965;
     if (d.mistake === "late") pace = Math.min(1.04, pace * 1.045);   // overdriving: the one way past the limit
@@ -286,8 +310,8 @@
     const myUdot = car.vel.x * fr.nx + car.vel.z * fr.nz;
     // below the racing surface (apron, grass, behind the pit wall): climb back gently
     const behindPitWall = pitSide(car);
-    if (behindPitWall) { uMin = PIT.u - PIT.w / 2 + 1.2; uMax = PIT.wallU - 1.4; }
-    else if (car.u < D.INNER + 1.1) uMin = car.u - 1;
+    if (behindPitWall) { vCap=PIT.speed; uMin = PIT.u - PIT.w / 2 + 1.2; uMax = PIT.wallU - 1.4; }
+    else if (car.u < D.INNER + 1.1) { uMin = car.u - 1; if(car.u<D.APRON_IN)vCap=PIT.speed; }
     let ahead = null, aheadGap = 1e9;
     let threat = null, threatGap = -1e9;
     const plannedU = (s) => softClamp(lineU(s) * (1 - d.w) + d.laneU * d.w, uMin, uMax);
@@ -297,7 +321,12 @@
       const gap = core.ds(car.s, o.s);                  // + = o ahead
       // lateral gap now and 0.4 s from now (on corner exit the line climbs ~10 m/s: now is too late)
       const duNow = o.u - car.u;
-      const duSoon = duNow + (o.vel.x * fr.nx + o.vel.z * fr.nz - myUdot) * 0.4;
+      // Measure lateral velocity relative to each car's *own* tangent.
+      // On a 64 m turn the next car's forward speed points into our lane
+      // in our frame even if both are following perfectly parallel arcs.
+      if (gap < -20 || gap > 130) continue;
+      const ofr=core.frame(o.s,_other);
+      const duSoon = duNow + (o.vel.x*ofr.nx + o.vel.z*ofr.nz - myUdot) * .4;
       const du = Math.abs(duSoon) < Math.abs(duNow) && sgn(duSoon) === sgn(duNow) ? duSoon : duNow;
       // overlapping (or about to): give room (hard)
       if (Math.abs(gap) < 6.0 + Math.max(0, v - o.speed) * 0.4 && Math.abs(du) < 3.8) {
@@ -319,14 +348,26 @@
     if (car.lapS < 110 && car.lap === 0) { laneT = d.gridU; d.w = 1; }
     if (behindPitWall) laneT = PIT.fastU;
     else if (car.u < D.INNER - 0.5) laneT = car.u + 2.5;
+    if (d.towId!==ahead?.id || car.draft<.2) d.towT=0;
+    d.towId=ahead?.id;
     if (ahead) {
       const vMine = lineV(ahead.s) * pace;
       const closing = v - ahead.speed;
-      const wantsPass = vMine > ahead.speed + 0.4 || ahead.speed < 30 || closing > 1.5;
+      if (car.draft>.2 && Math.abs(car.u-ahead.u)<1.6) d.towT+=dt;
+      const obstacle=ahead.hazard || ahead.speed<12 || ahead.finished;
+      const release=d.towT>(d.last ? .22 : .36+1.02*d.patience);
+      const wantsPass = obstacle || (!d.yellow && (vMine > ahead.speed + .65-.6*d.attack ||
+        ahead.speed < 30 || closing > 1.5 || release));
       const tooClose = aheadGap - 5 < 5 + Math.max(0, closing) * 1.2;   // the draft has closed the gap: pull out now
-      if (wantsPass && (tooClose || d.passSide !== 0 || ahead.speed < 30)) {
+      if (wantsPass && (tooClose || d.passSide !== 0 || ahead.speed < 30 ||
+          (release && aheadGap<15) || (d.last && aheadGap<13 && closing>.3))) {
         const side = chooseSide(d, car, ahead, cars, uMin, uMax);
-        if (side !== 0) { d.passSide = side; d.passT = 2.5; laneT = ahead.u + side * passRoom(ahead); }
+        if (side !== 0) { d.passSide = side; d.passT = 1.8 + d.attack*.7; laneT = ahead.u + side * passRoom(ahead); }
+      }
+      if (laneT==null && !d.passSide && !d.yellow && !obstacle && v>32 && aheadGap>9 &&
+          aheadGap<25 && Math.abs(ahead.u-car.u)<1.8 && Math.abs(fr.k)<.005) {
+        // Catch a tow on the straight, then move out before corner entry.
+        laneT=clamp(ahead.u,car.u-1.3,car.u+1.3); d.tactic="draft";
       }
       // not passing and it sits just ahead, a little above or below: hold my side of it
       // instead of following the line into its door
@@ -335,7 +376,7 @@
       }
       if (Math.abs(ahead.u - car.u) < (ahead.speed < 25 ? 3.6 : 2.4)) {
         // still in its lane: never faster than I could stop to its speed a car length behind it
-        const room = Math.max(0, aheadGap - 4.9 - 2.5);
+        const room = Math.max(0, aheadGap - 4.9 - (obstacle ? 3.2 : 2.9 - d.attack*.8));
         vCap = Math.min(vCap, Math.sqrt(Math.max(0, ahead.speed) ** 2 + 2 * 9 * room) - 0.3);
       }
     }
@@ -344,13 +385,19 @@
     // defend: a car closing behind to the inside, not yet alongside → take the inside away
     // only while the attacker is still more than a car length back: once its nose is
     // near my bumper the move is over and I hold my lane (a late block is a wreck)
-    if (laneT == null && threat && !(d.friend && threat === him) && d.aggression > 0.25 && threat.u < car.u - 1.2) {
+    const lapped = threat && threat.lapS > car.lapS + D.L*.8;
+    if (laneT==null && lapped && !d.yellow && threatGap<-10 && threat.u<car.u+1) {
+      laneT=Math.min(uMax,car.u+1.5); d.tactic="yield";
+    }
+    if (laneT == null && threat && !lapped && !d.yellow && !(d.friend && threat === him) && d.attack > 0.25 && threat.u < car.u - 1.2) {
       // squeeze, never chop: cover the inside but leave the attacker its own lane below
-      laneT = threatGap < -9 ? Math.max(threat.u + ROOM + 0.3, car.u - 2.5 * d.aggression) : d.laneU;
+      laneT = threatGap < -9 ? Math.max(threat.u + ROOM + 0.3, car.u - 2.5 * d.attack) : d.laneU;
       if (threatGap >= -9 && d.w < 0.5) laneT = null;
+      if (laneT!=null) d.tactic="cover";
     }
     if (d.friend && d.last && him && himGap < -4 && himGap > -25) laneT = Math.max(laneT == null ? car.u : laneT, car.u + 2.5);     // up, out of his way
-    if (shove) { laneT = shove.u + (shove.u > car.u ? 1.6 : -1.6); d.w = 1; }
+    if (d.passSide) d.tactic=d.passSide<0?"inside":"outside";
+    if (shove) { d.tactic="bump"; laneT = shove.u + (shove.u > car.u ? 1.6 : -1.6); d.w = 1; }
     const rate = shove ? 7 : 2.2 + d.aggression * 1.3;                // m/s the lane may move
     // the blend weight moves no faster than the lane rate in metres: a lane 6 m off the
     // line fades in over ~2 s, never as a 5 m step that would snap the car sideways
@@ -434,8 +481,8 @@
 
   function chooseSide(d, car, ahead, cars, uMin, uMax) {
     const loBound = D.INNER + 1.1, hiBound = D.WALL_U - 2.0;
-    const cand = [];
-    for (const side of [1, -1]) {
+    let best=Infinity, winner=0;
+    for (let side=1; side>=-1; side-=2) {
       const u = ahead.u + side * passRoom(ahead);
       if (u < loBound || u > hiBound) continue;
       if (u < uMin - 0.2 || u > uMax + 0.2) continue;
@@ -444,7 +491,9 @@
         const o = cars[i];
         if (o === car || o === ahead) continue;
         const g = core.ds(car.s, o.s);
-        if (g > -6 && g < 18 && Math.abs(o.u - u) < ROOM - 0.3) { blocked = true; break; }
+        // A fast third car can fill a gap during the lane change.
+        const soon=g+clamp(o.speed-car.speed,-18,18)*.65;
+        if ((g > -6 && g < 18 || soon > -6 && soon < 10) && Math.abs(o.u - u) < ROOM - 0.3) { blocked = true; break; }
         // and nobody in the way while I cross to it
         const lo = Math.min(car.u, u) - ROOM * 0.75, hi = Math.max(car.u, u) + ROOM * 0.75;
         if (g > -5.5 && g < 14 && o.u > lo && o.u < hi) { blocked = true; break; }
@@ -453,11 +502,10 @@
       let cost = Math.abs(u - lineU(car.s));
       if (side === d.passSide) cost -= 4;                  // commitment
       if (side === -1) cost -= 0.8 * d.aggression;         // the bottom is the shorter way round
-      cand.push([cost, side]);
+      cost-=side*d.groove*1.95;
+      if(cost<best){best=cost;winner=side;}
     }
-    if (!cand.length) return 0;
-    cand.sort((a, b) => a[0] - b[0]);
-    return cand[0][1];
+    return winner;
   }
 
   function recover(d, car, cars, dt, headErr) {
@@ -466,6 +514,19 @@
     const v = car.speed;
     inp.throttle = 0; inp.brake = 0; inp.steer = 0;
     const pointedOut = headErr < -0.9 && car.u > D.WALL_U - 3;       // nose into the wall
+    // Slow a spin with the brake pedal held down. The car can travel
+    // sideways faster than its signed dash speed while crossing the apron.
+    const angle=Math.abs(headErr);
+    if (Math.abs(car.latSpeed)>5 || (angle>.52 && Math.abs(v)>8)) {
+      inp.hold=true; inp.brake=1;
+      inp.steer=clamp(-car.yawRate*.18,-.54,.54);
+      d.revT=0;
+      return inp;
+    }
+    // If facing infield beside the outside wall, backing up would drive
+    // the tail straight into the wall. Commit to a forward turn instead.
+    const tailBlocked=car.u>D.WALL_U-4 && headErr>0;
+    if(tailBlocked)d.revT=0;
     const backing = d.revT > 0;
     if (backing) {
       d.revT -= dt;
@@ -474,7 +535,7 @@
       if (Math.abs(headErr) < 0.5) d.revT = 0;
       return inp;
     }
-    if (Math.abs(headErr) > 1.9 || pointedOut || (Math.abs(v) < 1.5 && d.recover > 2.5 && Math.abs(headErr) > 0.6)) {
+    if (!tailBlocked && (angle > 1.9 || pointedOut)) {
       // stop first (in reverse gear the throttle pedal is the brake)
       if (v > 1.5) { inp.brake = 1; return inp; }
       if (v < -1.5) { inp.throttle = 0.6; return inp; }
@@ -496,8 +557,11 @@
     const lx = dx * Math.cos(car.yaw) - dz * Math.sin(car.yaw);
     const kappa = 2 * lx / Math.max(dx * dx + dz * dz, 1);
     inp.steer = clamp(Math.atan(car.spec.wb * kappa) / car.spec.maxSteer, -1, 1);
-    if (wait && v < 10) { inp.brake = 0.4; }
-    else inp.throttle = v < 25 ? 0.6 : 0.3;
+    if (wait && v < 10 && angle<1) { inp.brake = 0.4; inp.hold=true; }
+    else {
+      if (angle>1.15) inp.steer=-Math.sign(headErr);
+      inp.throttle = v<0 ? .85 : angle>.85 ? .42 : v < 25 ? .65 : .3;
+    }
     if (Math.abs(headErr) < 0.25 && (v > 25 || (v > 12 && car.u < D.INNER))) { d.state = "race"; d.stuckT = 0; d.laneU = car.u; d.w = 1; }
     if (d.recover > 12) { d.state = "race"; d.stuckT = 0; }
     return inp;

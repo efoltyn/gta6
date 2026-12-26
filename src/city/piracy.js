@@ -1802,6 +1802,7 @@
   function prizeValue(car) {
     if (!car || car.dead || !car.pos || !car.group) return 0;
     if (car._pirateBoat || car._marinePolice || car._navalMission || car.model?.naval) return 0;
+    if ((car.player || car.owned || car === player()?._vehicle) && playerCan("board")) return 0;
     if (!CBZ.isMarineHull || !CBZ.isMarineHull(car)) return 0;
     if (!waterAt(car.pos.x, car.pos.z)) return 0;
     const S = (CBZ.marineHulls && CBZ.marineHulls.specFor) ? CBZ.marineHulls.specFor(car) : car._hullSpec;
@@ -1880,6 +1881,7 @@
     // fight does not end because the hull sank — but the FSM's target-reading
     // states must not run against a dead reference.
     if (prizeGone && cr.state !== "withdraw" && cr.state !== "leave") cr.state = "leave";
+    if ((tgt?.player || tgt?.owned) && cr.state !== "leave" && playerCan("board")) cr.state = "leave";
 
     // Boats first — the crew rides them, so the hulls move whether or not
     // anybody aboard is doing anything.
@@ -2202,18 +2204,28 @@
 
     // SIGN ON. The join itself is factions.js's — this is only the door.
     I.register("ped:civ", {
-      id: "pir-signon", slot: "e", prio: 71,
+      id: "pir-signon", slot: "e", prio: 71, forceYes:true,
       canShow: function (p) {
         if (!on() || C.PIRACY_JOIN === false || !p || p.dead || !p.pirateCrew) return false;
         if (!CBZ.factions || !CBZ.factions.canJoin) return false;
         if (CBZ.factions.tier && CBZ.factions.tier(ORG) >= 0) return false;
-        return !!crewCan(p, "boarding");        // you talk to the man who says go
+        const cr = p._pirCrew;
+        if (!cr || cr.state === "leave" || p.restraint || p.ko > 0 || p._overboard || cr.raid && (!p._pirAboard || cr.hostile)) return false;
+        return crewCan(p, "boarding") || !!crewHolder(cr, "boarding");
       },
       label: function () { return "Sign on"; },
       onSelect: function (p) {
         const can = CBZ.factions.canJoin(ORG);
         if (!can.ok) { phone(can.why, (p._pirCrew ? p._pirCrew.name : "THE CREW").toUpperCase(), 4); return; }
-        CBZ.factions.join(ORG, "signed on");
+        const cr = p._pirCrew;
+        if (!cr || p.dead || cr.state === "leave" || cr.hostile || !crews.includes(cr)) return;
+        if (!CBZ.factions.join(ORG, "signed on")) return;
+        // The officer or a boarder carrying his word can accept a new hand.
+        // Send the boats home under power instead of deleting the encounter.
+        if (cr.raid) CBZ.yachtRaids?.standDown?.(cr);
+        else if (cr.target?.player || cr.target?.owned) {
+          if (!standDown(cr, "signed on")) cr.state = "leave";
+        }
         say(p, "Then you pull your weight.");
       },
     }); n++;

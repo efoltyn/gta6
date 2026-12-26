@@ -75,7 +75,7 @@
       // "food" (city/wildlife.js: they are things you EAT), so a hunter can
       // sell a boar's meat where venison goes. `wild` keeps it to what you
       // harvested; the counter does not buy back your half-eaten burger.
-      const ok = kind === "pawn" || (kind === "jewelry" && it.tag === "wearable") ||
+      const ok = kind === "pawn" || (kind === "jewelry" && (it.tag === "wearable" || it.tag === "jewelry")) ||
         // (valuables go to people who deal in them. EVERY counter bought every
         //  valuable: a motel desk with $278 in its drawer offered $48,603)
         (it.tag === "valuable" && ((kind === "jewelry" && JEWELS.test(k)) || (kind === "electronics" && GADGETS.test(k)))) ||
@@ -89,25 +89,34 @@
   // reason to carry it a town over, or to haggle at a pawnbroker's glass.)
   function pays(name, n, kind, lot) {
     const each = CBZ.cityEcon.sellPrice(name, kind);
+    if (CBZ.cityResaleQuote) return CBZ.cityResaleQuote(name, n, CBZ.cityPlaceKey(lot), each).total;
     const rec = CBZ.cityHotNewest && CBZ.cityHotKnown ? CBZ.cityHotNewest(name) : null;
     const hot = rec && CBZ.cityHotKnown(rec, CBZ.cityPlaceKey(lot)) ? Math.min(n, CBZ.cityHotCount(name)) : 0;
     return each * (n - hot) + Math.max(1, Math.round(each * (CBZ.cityHotCut || 1))) * hot;
   }
   function sellTotal(kind, lot) { let t = 0; for (const s of sellable(kind)) { const n = isWorn(s.name) ? Math.max(0, s.n - 1) : s.n; if (n > 0) t += pays(s.name, n, kind, lot); } return t; }
   function sellAll(kind, lot) {
-    const econ = CBZ.cityEcon; let got = 0, n = 0;
+    const econ = CBZ.cityEcon; let got = 0, n = 0, rep = 0;
     // the single fattest piece in the batch gets the headline when it is a score
     let jackpotItem = null, jackpotEach = 0;
     for (const s of sellable(kind)) {
       // never sell the last copy of something you're flexing
       let sellN = s.n; if (isWorn(s.name)) sellN = Math.max(0, s.n - 1);
       if (sellN <= 0) continue;
-      const p = econ.sellPrice(s.name, kind); got += pays(s.name, sellN, kind, lot); econ.take(s.name, sellN); n += sellN;
+      const each = econ.sellPrice(s.name, kind);
+      const q = CBZ.cityResaleQuote?.(s.name, sellN, CBZ.cityPlaceKey(lot), each);
+      const sum = q ? q.total : pays(s.name, sellN, kind, lot);
+      if (!econ.take(s.name, sellN)) continue;
+      if (q?.used) CBZ.cityHotDrop(s.name, q.used);
+      got += sum; n += sellN;
+      const p = Math.round(sum / sellN);
       if (p > jackpotEach) { jackpotEach = p; jackpotItem = s.name; }
-      if (econ.bumpFenceRep && (s.name && (econ.ITEMS[s.name].tag === "valuable" || econ.ITEMS[s.name].tag === "wearable"))) econ.bumpFenceRep(sellN);
+      if (["valuable","wearable","jewelry"].includes(econ.ITEMS[s.name].tag)) rep += sellN;
     }
     if (got > 0) {
+      if (rep) econ.bumpFenceRep?.(rep);
       CBZ.city.addCash(got); if (CBZ.sfx) CBZ.sfx("coin");
+      CBZ.cityBlingPlayerDirty?.(); CBZ.cityWorldCommit?.();
       if (jackpotItem && jackpotEach >= 50000 && CBZ.city.big) {
         CBZ.city.note(fmt$(jackpotEach) + " received, pawn sale: " + jackpotItem + ".", 2.4, { from: "Liberty Bank", app: "bank" });
         if (n > 1) CBZ.city.note("…plus the rest of the haul · " + fmt$(got) + " total.", 2);

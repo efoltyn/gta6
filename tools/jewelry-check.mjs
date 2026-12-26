@@ -28,7 +28,7 @@ const read = (f) => readFileSync(new URL(f, ROOT), "utf8");
 const ctx = vm.createContext({ console, Math, performance, Date });
 ctx.window = ctx; ctx.self = ctx;
 const always = [];
-ctx.CBZ = { CONFIG: {}, onAlways(o, f) { always.push(f); }, onUpdate() {}, on() {} };
+ctx.CBZ = { CONFIG: {}, onAlways(o, f) { always.push(f); }, onUpdate() {}, onThird() {}, on() {} };
 for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/watch.js", "src/entities/jewelry_kit.js", "src/entities/eyewear.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }
@@ -98,7 +98,7 @@ for (const B of bodies) {
   CBZ.scene.add(rig.group);
   rig.group.updateMatrixWorld(true);
   const S = rig.torsoShape;
-  for (const style of ["curb", "cuban", "riviera", "cable"]) {
+  for (const style of ["curb", "cuban", "riviera", "regent", "cable"]) {
     const st = J.CHAIN[style];
     const D = X.drape(rig, st);
     const tag = B.label + "/" + style;
@@ -131,7 +131,7 @@ for (const B of bodies) {
     if (style === "curb" && B.label === "man") console.log("  man/curb: loop " + (Lm * 100).toFixed(1) + " cm, drop " + ((notch - bail[1]) / D.U * 100).toFixed(1) + " cm, clearance min " + (worst / D.U * 1000).toFixed(1) + " mm");
   }
   // build + mount + release every piece
-  for (const style of ["curb", "cuban", "riviera"]) {
+  for (const style of ["curb", "cuban", "riviera", "regent"]) {
     const n = J.necklace(rig, style, true);
     check(n && n.parent === rig.body, B.label + "/" + style + ": necklace on the body");
     let meshes = 0, trisN = 0;
@@ -191,7 +191,7 @@ for (const B of bodies) {
 }
 
 // ---- the shop's pieces are the same pieces ---------------------------------
-for (const [k, a] of [["necklace", "curb"], ["necklace", "cuban"], ["necklace", "riviera"], ["ring", "solitaire"], ["ring", "rock"], ["grill"], ["tiara"]]) {
+for (const [k, a] of [["necklace", "curb"], ["necklace", "cuban"], ["necklace", "riviera"], ["necklace", "regent"], ["ring", "monarch"], ["ring", "solitaire"], ["ring", "rock"], ["grill"], ["tiara"]]) {
   const g = J.display[k](a, 0.03);
   let n = 0, ok = true;
   g.traverse((o) => { if (o.isMesh) { n++; ok = ok && finite(o.geometry); } });
@@ -203,7 +203,7 @@ for (const [k, a] of [["necklace", "curb"], ["necklace", "cuban"], ["necklace", 
   CBZ.game = { mode: "city" };
   CBZ.boxGeom = CBZ.boxGeom || ((w, h, d) => new T.BoxGeometry(w, h, d));
   vm.runInContext(read("src/city/bling.js"), ctx, { filename: "src/city/bling.js" });
-  const looks = ["chainGold", "chainDiamond", "chainIced", "bracelet", "ring", "ringRock", "ringPinky", "earrings", "earringsIce", "tiara", "grill", "shades", "shadesAviator"];
+  const looks = ["chainRegent", "ringMonarch", "chainGold", "chainDiamond", "chainIced", "bracelet", "ring", "ringRock", "ringPinky", "earrings", "earringsIce", "tiara", "grill", "shades", "shadesAviator"];
   for (const look of looks) {
     const rig = CBZ.makeCharacter({ build: "f" });
     const parts = CBZ.cityBlingLookParts(look);

@@ -1650,6 +1650,17 @@
     return [{ r: r * 2, kind: "mid" }, { r: r, kind: "core" }];
   }
   function labelAt(x, z) { return placeName(x, z) || nameOf(nationAt(x, z)) || "Open water"; }
+  function reviewStrike(us, x, z) {
+    const id = nationAt(x, z), R = CBZ.frontier?.realm;
+    const a = R?.index(us) ?? -1, b = R?.index(id) ?? -1;
+    const name = b >= 0 ? R.name(b) : nameOf(id);
+    const status = !id ? "Open water" : us === id ? "Home territory" :
+      PW()?.activeWarFor?.(us)?.sides?.includes(id) ? "At war" :
+      a >= 0 && b >= 0 && R.allied(a,b) ? "Ally" : "At peace";
+    const player = CBZ.player?.pos;
+    const danger = player && Math.hypot(player.x - x, player.z - z) <= payloadRings("nuke")[0].r;
+    return [name, status, danger && "You’re inside the blast area"].filter(Boolean).join(" · ");
+  }
   // OPEN THE TARGET BOARD for a payload. The means are checked FIRST (no
   // bomber or no warhead: the refusal comes back and no map opens). o.onPick
   // gets a war-room target; o.onCancel when the board is closed without one.
@@ -1661,14 +1672,16 @@
     if (!ready.ok) return ready;
     const FM = CBZ.fullMap;
     if (!FM || !FM.pick) return { ok: false, why: "There's no map in front of me, sir." };
-    const pre = target({ nation: us });
+    const pre = key === "nuke" ? null : target({ nation: us });
     const ok = FM.pick({
-      title: key === "nuke" ? "TARGET" : "STRIKE",
+      title: key === "nuke" ? "NUCLEAR STRIKE" : "STRIKE",
+      reviewAt: key === "nuke" ? (x,z) => reviewStrike(us,x,z) : null,
       confirm: key === "nuke" ? "Launch" : "Send",
       rings: payloadRings(key), tone: key === "nuke" ? "nuke" : "strike",
       at: pre ? { x: pre.x, z: pre.z } : null,
       labelAt: labelAt,
       onPick: function (x, z) {
+        if (nation() !== us || CBZ.player?.dead) { o.onCancel?.(); return; }
         const tg = { x: x, z: z, label: labelAt(x, z), nation: nationAt(x, z), src: "pick" };
         if (o.onPick) o.onPick(tg);
       },
@@ -1685,6 +1698,7 @@
   }
   function endOp() {
     const op = FB.op; FB.op = null;
+    if (op?.phase === "pick" && CBZ.fullMap?.picking?.()) CBZ.fullMap.close(false);
     if (op && op.ch && CBZ.handCarry) { try { CBZ.handCarry.present(op.ch, false); } catch (e) {} }
   }
   function footballNuke(p) {
@@ -1695,7 +1709,7 @@
     // the means, before the case comes up (the refusal is his, in one line)
     const ready = gate("nuke", { target: { x: 0, z: 0, label: "", nation: null } });
     if (!ready.ok) { aideSay(p, { ok: false, why: missingLine("nuke") || ready.why }); return; }
-    FB.op = { phase: "open", t: 0, ped: p, ch: ch };
+    FB.op = { phase: "open", t: 0, ped: p, ch: ch, us: us };
     if (ch && CBZ.handCarry && ch.handCarry && ch.handCarry.obj === FB.mesh) {
       CBZ.handCarry.present(ch, true);
       CBZ.handCarry.open(ch, 1);
@@ -1706,14 +1720,18 @@
   function tickOp(dt) {
     const op = FB.op;
     if (!op) return;
-    if (op.ped !== FB.ped || !op.ped || op.ped.dead) { endOp(); return; }
+    if (op.ped !== FB.ped || !op.ped || op.ped.dead || op.ped.ko > 0 || CBZ.player?.dead || op.us !== nation()) {
+      if (op.ch && CBZ.handCarry) CBZ.handCarry.open(op.ch, 0);
+      endOp();
+      return;
+    }
     op.t += dt;
     if (op.phase === "open" && op.t >= FB_OPEN_S) {
       op.phase = "pick";
       const r = pick("nuke", {
         onPick: function (tg) {
           if (FB.op !== op) return;
-          aideSay(op.ped, press("nuke", tg));
+          if (FB.ped === op.ped && !op.ped.dead && !(op.ped.ko > 0) && op.us === nation()) aideSay(op.ped, press("nuke", tg));
           closeCase(op);
         },
         onCancel: function () { if (FB.op === op) closeCase(op); },

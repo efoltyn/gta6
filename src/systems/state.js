@@ -324,7 +324,7 @@
     const againBtn = document.getElementById("loseAgainBtn");
     if (againBtn) againBtn.textContent = "Try Again";
     if (logo) logo.textContent = "ELIMINATED";
-    if (sub && !sub.textContent) sub.textContent = "The disasters claimed you";
+    if (sub && g.mode === "survival") sub.textContent = "";
     if (timeEl && timeEl.nextElementSibling) timeEl.nextElementSibling.textContent = "Survived";
     if (disEl && disEl.nextElementSibling) disEl.nextElementSibling.textContent = "Disasters";
   }
@@ -1109,7 +1109,7 @@
       lockHint = document.createElement("div");
       lockHint.id = "lockHint";
       lockHint.textContent = "Click to capture the mouse";
-      lockHint.style.cssText = "position:fixed;left:50%;top:14%;transform:translateX(-50%);z-index:40;padding:8px 14px;" +
+      lockHint.style.cssText = "position:fixed;left:18px;top:20px;z-index:40;padding:7px 10px;" +
         "border-radius:10px;background:rgba(9,14,24,.82);color:#e6ecf5;font:600 14px/1.3 Fredoka,system-ui,sans-serif;" +
         "pointer-events:none;box-shadow:0 6px 18px rgba(0,0,0,.4)";
       document.body.appendChild(lockHint);
@@ -1126,7 +1126,7 @@
   CBZ.onAlways(99.7, function () {
     if (!lockHintT) return;
     if (performance.now() < lockHintT) return;
-    const want = lockHintWanted();
+    const want = performance.now() < lockHintT + 3300 && lockHintWanted();
     showLockHint(want);
     if (!want) lockHintT = 0;
   });

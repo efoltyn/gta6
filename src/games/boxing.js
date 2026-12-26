@@ -128,20 +128,39 @@
   /* ---- the house: the arena's crowd, as sound, and the nearest of it as people ---- */
   const SHOUT_DOWN = ["Get up!", "Stay down!", "Ohhh!", "He's hurt!", "Finish him!"];
   const SHOUT_END = ["What a fight!", "Robbery!", "That's my man!", "He earned that."];
+  // The seat solve keeps hips and feet planted. Only take over free hands.
+  const reactions = [];
+  function settleCrowd(dt) {
+    for (let i = reactions.length - 1; i >= 0; i--) {
+      const r = reactions[i], ch = r.ch;
+      if ((r.left -= dt) > 0 && ch.sitting && !r.p.dead && ch === r.p.char) continue;
+      if (ch.sitPose === r.pose) ch.sitPose = null;
+      reactions.splice(i, 1);
+    }
+  }
   function crowd(cheer, boo, lines) {
     if (!V || !near) return;
+    CBZ.arenaReact?.(cheer, boo || 0);
     const R = RING(), o = V.origin;
     if (CBZ.crowdVoiceAt) {
       // (lines = a moment the whole house saw: it cuts in over the last roar)
       try { CBZ.crowdVoiceAt(o.x, o.z, { y: R ? R.y : 2, cheer: cheer, boo: boo || 0, size: R && R.houseIn() ? 700 : 40, force: !!lines }); } catch (e) {}
     }
-    if (!lines || !CBZ.cityPeds) return;
+    if (!CBZ.cityPeds) return;
     let said = 0;
-    for (let i = 0, peds = CBZ.cityPeds; lines.length && i < peds.length && said < 2; i++) {
-      const p = peds[i];
-      if (!p || p.dead || p._venueRole !== "arena-spectator" || Math.random() > 0.3) continue;
-      if (Math.hypot(p.pos.x - o.x, p.pos.z - o.z) > 16) continue;
-      say(p, lines[(Math.random() * lines.length) | 0], 1.8, 22); said++;
+    const intensity = Math.max(cheer, boo || 0);
+    for (const p of CBZ.cityPeds) {
+      if (!p || p.dead || p._venueRole !== "arena-spectator" || !p.char?.sitting || p.surrender) continue;
+      const distance = Math.hypot(p.pos.x - o.x, p.pos.z - o.z);
+      if (distance > 58 || Math.random() > intensity * (1 - .008 * distance)) continue;
+      if (!p.char.sitPose) {
+        const pose = boo > cheer || Math.random() < .26 ? "pubFist" : "pubCheer";
+        p.char.sitPose = pose;
+        reactions.push({p, ch:p.char, pose, left:.32 + intensity * (1 + Math.random())});
+      }
+      if (lines?.length && distance <= 20 && said < 2) {
+        say(p, lines[(Math.random() * lines.length) | 0], 1.8, 22); said++;
+      }
     }
   }
 
@@ -267,15 +286,33 @@
   // THE ENGINE'S FIGHTER, under boxing rules: fists only, he never follows a
   // man to the floor, and inside he works where it is open (a better man
   // finds the opening more often)
-  function boxer(ped, skill, aggr) {
+  const STYLES = {
+    Outside:  { aggr: .48, range: .14,  reserve: .07,  read: .00, reply: .17 },
+    Pressure: { aggr: .86, range: -.18, reserve: .10,  read: -.05, reply: .16 },
+    Counter:  { aggr: .43, range: .03,  reserve: .06,  read: .07, reply: .11 },
+    Puncher:  { aggr: .62, range: -.08, reserve: .035, read: -.03, reply: .20 }
+  };
+  const profile = s => STYLES[s.style] || STYLES.Outside;
+  function boxer(ped, skill, aggr, side) {
     const Vb = VB();
     if (!Vb || !Vb.fighter) return null;
     if (ped._vfS && ped._vfS.leave) ped._vfS.leave();
     ped._vfS = null;
-    const F = Vb.fighter(ped, { skill: skill, aggression: aggr, style: "boxer" });
+    const F = Vb.fighter(ped, { skill, aggression: aggr, style: "boxer", grapple: 0 });
+    const footwork = F.footwork;
+    F.footwork = function (dt, dist, ux, uz, want, o, target, ring, slot) {
+      return footwork.call(this, dt, dist, ux, uz, want + profile(side).range, o, target, ring, slot);
+    };
     const throwIt = F.strikeAct;
     F.strikeAct = function (kind, o, t) {
       let k = GLOVED[kind] || kind;
+      if (t) {
+        const d = gap(ped, t), r = this.rng();
+        if (side.style === "Outside" && d > 1 && r < .65) k = this.ci > 1 ? "cross" : "jab";
+        if (side.style === "Pressure" && d < 1.12 && r < .68) k = this.ci > 1 ? "hook" : "body";
+        if (side.style === "Counter" && r < .56) k = d > .97 ? "cross" : "upper";
+        if (side.style === "Puncher" && this.stam > .45 && r < .55) k = d > 1 ? "overhand" : "hook";
+      }
       if (t && this.rng() < 0.55 + 0.45 * skill) k = insideKind(k, ped, t);
       return throwIt.call(this, k, o, t);
     };
@@ -303,8 +340,16 @@
     w._boxWrap = true;
     M.pick = w;
   })();
-  function mkSide(corner, ped, name, skill, aggr) {
-    return { corner: corner, ped: ped || null, player: !ped, name: name, skill: skill, aggr: aggr,
+  function mkSide(corner, ped, name, skill, aggr, fighter) {
+    const style = fighter?.style;
+    if (fighter) {
+      aggr = STYLES[style].aggr;
+      ped._chinRoll = (fighter.id * .618 + .29) % 1;
+      const cold = corner === "blue";
+      trunks(ped, (cold ? [0x18359b,0x113e58,0x232552,0x267788] : [0xba3034,0x701928,0x862332,0xe45431])[fighter.id % 4],
+        fighter.id % 3 === 1 ? 0xeae7e1 : 0x181923);
+    }
+    return { style, corner: corner, ped: ped || null, player: !ped, name: name, skill: skill, aggr: aggr,
       pts: 0, kdRound: 0, kdBout: 0, foulRound: 0, fouls: 0, landed: 0, legs: 1, downT: 0, riseAt: 0,
       F: null, O: null, stepT: 0, cutLeft: 2 };
   }
@@ -322,7 +367,16 @@
     if (!b || b.phase !== "round" || (att !== b.red && att !== b.blue)) { res.reaction = "none"; return; }
     if (downOf(actorOf(def))) { res.reaction = "none"; return; }
     b.idleT = 0;                         // they are working: the referee lets them (breakClinch)
-    const pw = res.power != null ? res.power : 0.6, zm = res.dmgMul || 1;
+    const heavy = att.style === "Puncher" && /overhand|hook/.test(res.kind || "");
+    const pw = Math.min(1.3, (res.power ?? .6) * (heavy ? 1.14 : 1)), zm = res.dmgMul || 1;
+    // Accumulated clean body work slows combinations and costs recovery
+    // between rounds. Guarded shots don't earn this effect.
+    if (!res.blocked && /body|liver|gut|torso|rib/i.test((res.kind || "") + (res.zone || ""))) {
+      const tax = Math.min(.16, pw * .095);
+      def.body = Math.min(.36, (def.body || 0) + tax * .32);
+      if (def.F) def.F.stam = Math.max(0, def.F.stam - tax);
+      if (def.player) CBZ.player.stamina = Math.max(0, (CBZ.player.stamina ?? 100) - 100 * tax);
+    }
     const Vb = VB();
     // A HARD ONE UNDER THE RIBS drops a man to a knee: that is CBZ.verbs' own
     // answer to a liver shot, and to any body shot once his wind is gone, every
@@ -407,7 +461,9 @@
     // throws back into the hole you leave (systems/melee.js's counter beat).
     const opp = b.blue, VT = CBZ.vitals, daze = VT && VT.daze ? VT.daze(opp.ped) : 0;
     if (!res.blocked && opp.ped && !downOf(opp.ped)) {
-      const read = RULES.READ + 0.38 * opp.skill + (n >= RULES.ARM_PUNCH ? 0.22 : 0) + (st < 25 ? 0.12 : 0) - 0.6 * daze - (1 - opp.legs) * 0.25;
+      const repeats = opp.lastKind === res.kind && b.time - opp.lastAt < 2.4;
+      opp.lastKind = res.kind; opp.lastAt = b.time;
+      const read = RULES.READ + profile(opp).read + (repeats ? .12 : -.05) + 0.32 * opp.skill + (n >= RULES.ARM_PUNCH ? 0.22 : 0) + (st < 25 ? 0.12 : 0) - 0.6 * daze - (1 - opp.legs) * 0.25;
       if (Math.random() < read) {
         // on the gloves: the rig plays the block, not the hit it was going to
         res.blocked = true; res.landed = false; res.reaction = "block"; res.stagger = false;
@@ -415,7 +471,7 @@
         if (Vb && Vb.block) { try { Vb.block(opp.ped, 0.35); } catch (e) {} }
         if (opp.F) opp.F.counterT = 0.4;
         // and he answers it a beat later, into the arm you left out there
-        b.counterAt = b.time + 0.14;
+        b.counterAt = b.time + profile(opp).reply;
         b.caught = (b.caught || 0) + 1;
       }
     }
@@ -436,14 +492,14 @@
              walkout -> round <-> count -> rest -> round ... -> decision -> clear
      ========================================================== */
   function mkBout(kind, red, blue) {
-    const b = { id: ++boutSeq, kind: kind, red: red, blue: blue, round: 1, clock: RULES.ROUND_SEC,
+    const b = { id: ++boutSeq, kind: kind, red: red, blue: blue, rounds: RULES.ROUNDS, round: 1, clock: RULES.ROUND_SEC,
       phase: "walkout", t: 3.4, time: 0, cards: [[], [], []], count: null, over: false,
       winner: null, method: null, bet: null, oddsRed: 2, oddsBlue: 2, lines: null, outT: 0, called: 0,
       opp: null, purse: 0, title: false, refT: 0, restT: 0 };
     [[red, blue], [blue, red]].forEach(function (pr) {
       const s = pr[0], o = pr[1];
       if (s.player) return;
-      s.F = boxer(s.ped, s.skill, s.aggr);
+      s.F = boxer(s.ped, s.skill, s.aggr, s);
       s.O = { perform: true, groundAndPound: false, onLand: function (res) { landed(s, o, res); } };
     });
     return b;
@@ -459,18 +515,19 @@
   // ---- the house card: two of the stable, a favourite and his odds ----
   function startCard() {
     if (!castReady() || !VB()) return;
-    const R = RING(), names = R.names;
-    const i1 = (Math.random() * names.length) | 0; let i2 = (Math.random() * names.length) | 0;
-    if (i2 === i1) i2 = (i2 + 1) % names.length;
-    const p = 0.35 + Math.random() * 0.30;                 // red's true chance
+    const R = RING(), pair = R.career.undercard(), [a, c] = pair;
+    const form = f => .05 * ((f.wins - f.losses) / (f.wins + f.losses + 1));
+    const p = Math.min(.82, Math.max(.18, .5 + .8 * (a.skill - c.skill) + form(a) - form(c)));
     const ra = V.fA.ped, rb = V.fB.ped;
     freshen(ra, true); freshen(rb, true);
-    ra.name = names[i1]; rb.name = names[i2];
+    ra.name = a.name; rb.name = c.name;
     place(ra, CORNER.red[0], CORNER.red[1], R.y, Math.PI / 4);
     place(rb, CORNER.blue[0], CORNER.blue[1], R.y, -3 * Math.PI / 4);
     const b = BOUT = mkBout("card",
-      mkSide("red", ra, names[i1], 0.3 + 0.5 * p, 0.35 + 0.5 * p),
-      mkSide("blue", rb, names[i2], 0.3 + 0.5 * (1 - p), 0.35 + 0.5 * (1 - p)));
+      mkSide("red", ra, a.name, a.skill, 0, a),
+      mkSide("blue", rb, c.name, c.skill, 0, c));
+    b.pair = pair;
+    R.undercard = true;
     b.pRed = p; b.oddsRed = oddsFromProb(p); b.oddsBlue = oddsFromProb(1 - p);
     drawCards();
     arenaBoard("BOUT #" + b.id, b.red.name + "  vs  " + b.blue.name, "RED @" + b.oddsRed.toFixed(2) + "   ·   BLUE @" + b.oddsBlue.toFixed(2));
@@ -508,18 +565,21 @@
     voidCard("Card's changed.");
     const ra = V.fA.ped, rb = V.fB.ped, opp = offer.opp;
     freshen(ra, false); freshen(rb, true);
+    gloves(CBZ.playerChar,true);
     V.blueName = rb.name; rb.name = opp.name;
     place(ra, -6.4, 0.9, R.deck, Math.PI / 2);              // the house's red corner man watches from the floor
     place(rb, CORNER.blue[0], CORNER.blue[1], R.y, -3 * Math.PI / 4);
     const b = BOUT = mkBout("player",
       mkSide("red", null, "You", 0.5, 0.5),
-      mkSide("blue", rb, opp.name, opp.skill, 0.5 + 0.45 * opp.skill));
+      mkSide("blue", rb, opp.name, opp.skill, 0, opp));
+    R.card = b.deal = offer; b.rounds = offer.rounds;
     b.opp = opp; b.purse = offer.purse; b.title = offer.title;
     b.phase = "wait"; b.t = 90;
     rb.meleeHit = yourBlow;
     // (the registry's own flag for "a person who is his job": no Threaten / Mug /
     //  Pickpocket card over the man you are boxing)
     V.blueOnly = rb._iOnly; rb._iOnly = true; rb._iBout = true;
+    R.undercard = false;
     R.event = "box";                                         // the house comes in for it
     drawCards();
     arenaBoard("BOXING" + (b.title ? " TITLE BOUT" : " BOUT"), "YOU  vs  " + opp.name, "purse " + fmt(b.purse));
@@ -527,8 +587,9 @@
   function endPlayerBout() {
     const R = RING(), rb = V.fB && V.fB.ped, ra = V.fA && V.fA.ped;
     if (rb) { rb.meleeHit = null; rb._iOnly = !!V.blueOnly; rb._iBout = false; if (V.blueName) rb.name = V.blueName; }
+    gloves(ra?.char,true);
     V.blueName = null; V.blueOnly = false;
-    if (R) R.event = null;
+    if (R) { R.event = null; R.card = null; }
     if (ra && !ra.dead) { freshen(ra, false); place(ra, CORNER.red[0], CORNER.red[1], R.y, Math.PI / 4); }
     if (rb && !rb.dead) freshen(rb, false);
     cutmanDown();
@@ -595,6 +656,7 @@
     [b.red, b.blue].forEach(function (s) { if (!s.player && s.ped && Vb) { Vb.cancelStrike(s.ped); Vb.guard(s.ped, false); } });
 
     if (b.kind === "card") {
+      RING().career.scoreCard(b.pair, b.winner, method);
       if (b.bet) {
         const t = b.bet;
         if (!win) {
@@ -609,27 +671,17 @@
       }
       return;
     }
-    // yours: the arena's one career keeps the record, the fame and the belt
-    const K = RING().career, P = CBZ.player;
-    if (win && win.player) {
-      const ko = method === "KO" || method === "TKO";
-      const war = b.time > 120 && P.hp <= (P.maxHp || 200) * 0.3;
-      K.win(b.opp, ko, war, b.purse);
-      b.lines.push({ at: byCards ? 8.0 : 5.2, who: "promoter", text: "Your purse. " + fmt(b.purse) + ".", secs: 3 });
-      b.t = Math.max(b.t, byCards ? 10.5 : 8.5);
-    } else if (win) {
-      K.loss();
-      b.lines.push({ at: byCards ? 8.0 : 5.2, who: "promoter", text: method === "DQ" || method === "RTD" ? "No purse for that." : "No purse tonight. Come back when you're ready.", secs: 3 });
-      b.t = Math.max(b.t, byCards ? 10.5 : 8.5);
-    } else {
-      const half = Math.round(b.purse / 2);
-      if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(half);
-      b.lines.push({ at: 8.0, who: "promoter", text: "A draw splits it. " + fmt(half) + ".", secs: 3 });
-      b.t = Math.max(b.t, 10.5);
-    }
+    const P = CBZ.player;
+    const war = b.time > 120 && P.hp <= (P.maxHp || 200) * .3;
+    const receipt = RING().career.settle(b.deal, !win ? "draw" : win.player ? "win" : "loss", method, b.round, war);
+    if (!receipt) return;
+    const place = receipt.rank ? "Ranked #" + receipt.rank : "Champion";
+    const line = !receipt.paid ? "No cheque for a walkout or a foul." :
+      place + ". " + (win && !win.player ? "Your guarantee is " : "Your cheque is ") + fmt(receipt.paid) + ".";
+    b.lines.push({ at: byCards ? 8 : 5.2, who: "promoter", text: line, secs: 3 });
+    b.t = Math.max(b.t, byCards ? 10.5 : 8.5);
   }
 
-  // ---- the count ----
   function startCount(b, s) {
     s.kdBout++; s.kdRound++;
     const up = other(b, s);
@@ -721,7 +773,7 @@
     // A TRAINED MAN'S LUNGS. The street fighter's wind (systems/melee.js) is
     // built for a ten-second scuffle; a boxer paces three rounds. He gets his
     // breath back between his own combinations, a better man faster.
-    s.F.stam = Math.min(1, s.F.stam + dt * (0.05 + 0.08 * s.skill));
+    s.F.stam = Math.min(1, s.F.stam + dt * (profile(s).reserve + 0.06 * s.skill) * (1 - (s.body || 0)));
     const tp = posOf(o), d = Math.hypot(tp.x - ped.pos.x, tp.z - ped.pos.z);
     // THE COUNTER. A punch of yours he caught on the gloves leaves your arm
     // out there: he throws back into it, a beat later, if he is in range.
@@ -745,7 +797,7 @@
       const tot = cardTotals(b);
       let behind = 0;
       for (let j = 0; j < 3; j++) behind += (s === b.blue ? tot[j][0] - tot[j][1] : tot[j][1] - tot[j][0]);
-      if (behind > 0) u += b.round >= RULES.ROUNDS ? 0.3 : 0.15;
+      if (behind > 0) u += b.round >= b.rounds ? 0.3 : 0.15;
     }
     if (s.kdRound > 0) u += 0.15;
     const o = other(b, s);
@@ -817,7 +869,7 @@
     drawCards();
     const Vb = VB();
     [b.red, b.blue].forEach(function (s) { if (!s.player && s.ped && Vb) { Vb.cancelStrike(s.ped); Vb.guard(s.ped, false); } });
-    if (b.round >= RULES.ROUNDS) { refSay("That's the fight!", 2); decide(b); return; }
+    if (b.round >= b.rounds) { refSay("That's the fight!", 2); decide(b); return; }
     refSay("Break! Corners.", 2);
     crowd(0.55, 0, []);
     b.phase = "rest"; b.restT = 0; b.sat = false;
@@ -829,10 +881,10 @@
     clearHeads(b, RULES.REST_CLEAR);
     [b.red, b.blue].forEach(function (s) {
       s.legs = Math.min(1, s.legs + 0.3);
-      if (s.F) s.F.stam = Math.min(1, s.F.stam + 0.45);
+      if (s.F) s.F.stam = Math.min(1, s.F.stam + 0.45 - (s.body || 0));
       if (s.player) {
         const P = CBZ.player, mx = P.maxHp || 200;
-        P.stamina = Math.min(100, (P.stamina == null ? 100 : P.stamina) + 45);
+        P.stamina = Math.min(100, (P.stamina == null ? 100 : P.stamina) + 45 - 100 * (s.body || 0));
         P.hp = Math.min(mx, P.hp + mx * 0.12);
       }
       if (!s.player && s.ped) VB().guard(s.ped, true);
@@ -871,7 +923,7 @@
       if (b.t <= 0 || far || P.dead) { say(V.promoter, "Forget it, then.", 2.4); abandon(null); return; }
       if (inRing(P.pos)) {
         b.phase = "walkout"; b.t = 3.2;
-        refSay("Three rounds. Protect yourself at all times. Touch gloves.", 3);
+        refSay(b.rounds + " rounds. Protect yourself at all times. Touch gloves.", 3);
         crowd(0.8, 0, []);
       }
       return;
@@ -896,6 +948,14 @@
     }
     if (b.phase === "round") {
       b.clock -= dt;
+      const seconds = Math.max(0, Math.ceil(b.clock));
+      if (b.boardSecond !== seconds) {
+        b.boardSecond = seconds;
+        const time = Math.floor(seconds / 60) + ":" + String(seconds % 60).padStart(2, "0");
+        arenaBoard((b.title ? "TITLE   " : "") + "RD " + b.round + " / " + b.rounds + "     " + time,
+          (b.red.player ? "YOU" : b.red.name) + "  vs  " + b.blue.name,
+          "LANDED    " + b.red.landed + "    /    " + b.blue.landed);
+      }
       if (!b.red.player) fightAI(b, b.red, dt);
       if (BOUT === b && b.phase === "round" && !b.blue.player) fightAI(b, b.blue, dt);
       if (BOUT !== b || b.phase !== "round") return;
@@ -987,34 +1047,41 @@
      6. WHAT YOU ASK OF PEOPLE
      ========================================================== */
   // ---- the promoter: one bout, one purse, your answer ----
-  function askFight() {
-    const R = RING(), K = R.career, c = K.state(), opp = K.booked(), purse = K.purse(opp), title = K.title();
+  function askFight(step) {
+    const K = RING().career, opp = K.booked(step === true);
     if (!castReady()) { say(V.promoter, "Not tonight. I've got nobody to put in with you.", 3); return; }
-    OFFER = { opp: opp, purse: purse, title: title, t: CBZ.now || 0 };
-    say(V.promoter, (title ? (c.beltBox ? "You defend the belt. " : "It's for the belt. ") : "") + "Three rounds with " + opp.name + ", " +
-      opp.wins + " and " + opp.losses + ". The purse is " + fmt(purse) + ". You in?", 4.6);
+    OFFER = K.contract(opp);
+    OFFER.t = CBZ.now || 0;
+    const stakes = OFFER.title ? (OFFER.rank ? "Title shot. " : "Title defence. ") : "#" + opp.rank + " ";
+    say(V.promoter, stakes + opp.name + ", " + opp.wins + "-" + opp.losses + "-" + opp.draws +
+      ". " + opp.style + " fighter. " + OFFER.rounds + " rounds. " + fmt(OFFER.guarantee) +
+      " guaranteed, " + fmt(OFFER.purse) + " to win.", 6);
   }
   function takeFight() {
     const o = OFFER; OFFER = null;
-    if (!o) return;
+    if (!o || !RING().career.contract(o.opp) || mineNow()) return;
     if (!castReady() || !VB()) { say(V.promoter, "Not tonight. I've got nobody to put in with you.", 3); return; }
     startPlayerBout(o);
     say(V.promoter, "Up the steps, red corner. The blue corner's waiting on you.", 3.6);
   }
   function passFight() { OFFER = null; say(V.promoter, "Your loss. The offer stands when you want it.", 3); }
-  function callOff() { say(V.promoter, "Fine. He gets his walkover money from you next time.", 3.2); abandon(null); }
+  function callOff() { say(V.promoter, "Fine. I’ll pull the bout.", 3.2); abandon(null); }
   function tellRecord() {
-    const K = RING().career, c = K.state();
-    if (c.wins + c.losses === 0) { say(V.promoter, "You've never had a fight here. Everybody starts at the bottom of the card.", 3.8); return; }
-    say(V.promoter, "You're " + c.wins + " and " + c.losses + ", " + c.kos + " by knockout. The papers call you a " + K.rank() + (c.beltBox ? ", and that belt is yours." : "."), 4.2);
+    const K = RING().career, list = K.ladder(), me = list.find(f => f.id === -1);
+    const history = K.state().boxing.history;
+    const rows = [{ k: me.rank ? "YOUR RANK  #" + me.rank : "CHAMPION", v: me.wins + "-" + me.losses + "-" + me.draws +
+      "   " + me.kos + " KO   " + fmt(me.earnings) }];
+    for (const f of list) rows.push({cols:[f.rank ? "#" + f.rank : "C", f.name, f.wins + "-" + f.losses + "-" + f.draws],mark:f.id===-1});
+    const last = history[0];
+    const foot = last ? list.find(f => f.id === last.id).name + "  ·  " + last.result + "  " + last.method + "  " + fmt(last.paid) : "";
+    CBZ.cityPaper?.show({key:"boxing-rank",org:"IRONJAW ARENA",title:"Boxing rankings",ink:"#6e1524",colw:[.12,.61,.27],lines:rows,foot});
   }
-  // ---- the bookmaker: the card on the one bet slip ----
   function askBet() {
     const b = BOUT, who = V.bookie;
     if (!CBZ.betSlip) return;
     if (!b || b.kind !== "card" || b.over || b.phase === "clear") { say(who, b && b.kind === "player" ? "No book on that one. Go and fight." : "Nothing in the ring yet. Next bout's coming.", 3); return; }
     const red = b.red, blue = b.blue;
-    const lastRound = function () { return b.round >= RULES.ROUNDS; };
+    const lastRound = function () { return b.round >= b.rounds; };
     if (b.bet) { say(who, "You're down already: " + fmt(b.bet.stake) + " on " + b.bet.label + ".", 3); return; }
     if (lastRound()) { say(who, "Book's closed on this one. Money goes down before the last round.", 3.2); return; }
     say(who, red.name + " at " + b.oddsRed.toFixed(2) + ", " + blue.name + " at " + b.oddsBlue.toFixed(2) + ". Mark your slip.", 3.4);
@@ -1131,10 +1198,11 @@
     const mine = mineNow;
     give(V.promoter, "promoter", [
       { id: "take", label: function () { return "Accept " + fmt(OFFER ? OFFER.purse : 0); }, show: function () { return !!OFFER; }, run: takeFight },
+      { id: "step", label: "Tougher fight", show: () => !!OFFER && OFFER.opp.rank > 1 && OFFER.opp.id !== RING().career.booked(true).id, run: () => askFight(true) },
       { id: "pass", label: "Reject", show: function () { return !!OFFER; }, run: passFight },
       { id: "ask", label: "Ask for fight", show: function () { return !OFFER && !mine(); }, run: askFight },
       { id: "off", label: "Call it off", show: function () { return mine() && BOUT.phase === "wait"; }, run: callOff },
-      { id: "record", label: "Ask record", show: function () { return !OFFER && !mine(); }, run: tellRecord },
+      { id: "record", label: "Rankings", show: function () { return !OFFER && !mine(); }, run: tellRecord },
     ]);
     give(V.bookie, "bookie", [
       { id: "bet", label: "Bet", show: function () { return !(CBZ.betSlip && CBZ.betSlip.isOpen && CBZ.betSlip.isOpen()); }, run: askBet },
@@ -1157,7 +1225,7 @@
     const b = BOUT;
     // a picture of the facts NOW (the board is painted when it is next seen)
     V.cardData = b ? { red: b.red.player ? "YOU" : b.red.name, blue: b.blue.name, cards: b.cards.map(function (c) { return c.map(function (r) { return [r[0], r[1]]; }); }),
-      tot: cardTotals(b), over: b.over, winner: b.winner, method: b.method, round: b.round } : null;
+      tot: cardTotals(b), over: b.over, winner: b.winner, method: b.method, round: b.round, rounds: b.rounds } : null;
     const rec = V.card;
     if (rec.paintWith) rec.paintWith(paintCards); else { paintCards(); rec.paint(); }
   }
@@ -1174,47 +1242,48 @@
     cc.font = "bold 26px Arial";
     cc.textAlign = "left"; cc.fillStyle = "#ff8f8f"; cc.fillText(fit(d.red, 22), 30, 104);
     cc.textAlign = "right"; cc.fillStyle = "#8fc0ff"; cc.fillText(fit(d.blue, 22), w - 30, 104);
-    const X = [250, 370, 490], XT = w - 40;
+    const X = d.rounds === 5 ? [170, 261, 352, 443, 534] : d.rounds === 4 ? [193, 300, 407, 514] : [250, 370, 490], XT = w - 40;
     cc.font = "bold 20px Arial"; cc.fillStyle = "#8a929c"; cc.textAlign = "center";
-    for (let r = 0; r < RULES.ROUNDS && r < 3; r++) cc.fillText("R" + (r + 1), X[r], 140);
+    for (let r = 0; r < d.rounds; r++) cc.fillText("R" + (r + 1), X[r], 140);
     cc.textAlign = "right"; cc.fillText("TOTAL", XT, 140);
     for (let j = 0; j < 3; j++) {
       const y = 186 + j * 48;
       cc.textAlign = "left"; cc.fillStyle = "#8a929c"; cc.font = "bold 24px Arial"; cc.fillText("JUDGE " + (j + 1), 30, y);
       cc.textAlign = "center"; cc.fillStyle = "#fff6e2"; cc.font = "bold 30px Arial";
-      for (let r = 0; r < d.cards[j].length && r < 3; r++) cc.fillText(d.cards[j][r][0] + "-" + d.cards[j][r][1], X[r], y);
+      for (let r = 0; r < d.cards[j].length && r < d.rounds; r++) cc.fillText(d.cards[j][r][0] + "-" + d.cards[j][r][1], X[r], y);
       if (d.cards[j].length) { cc.textAlign = "right"; cc.fillStyle = "#e8b64c"; cc.font = "bold 34px Arial"; cc.fillText(d.tot[j][0] + "-" + d.tot[j][1], XT, y + 2); }
     }
     cc.textAlign = "center"; cc.font = "bold 30px Arial";
     if (d.over) {
       cc.fillStyle = d.winner === "red" ? "#ff8f8f" : d.winner === "blue" ? "#8fc0ff" : "#fff6e2";
       cc.fillText(d.winner === "draw" ? "DRAW" : "WINNER: " + fit(d.winner === "red" ? d.red : d.blue, 20) + "  (" + d.method + ")", w / 2, h - 28);
-    } else { cc.fillStyle = "#8a929c"; cc.fillText("ROUND " + d.round + " OF " + RULES.ROUNDS, w / 2, h - 28); }
+    } else { cc.fillStyle = "#8a929c"; cc.fillText("ROUND " + d.round + " OF " + d.rounds, w / 2, h - 28); }
   }
   // the plaque on the belt case, read as a card you hold (city/paper.js)
   function readPlaque() {
-    const K = RING().career, c = K.state(), opp = K.booked();
-    if (!CBZ.cityPaper) return;
-    CBZ.cityPaper.show({
+    const K = RING().career, list = K.ladder(), opp = K.booked(), me = list.find(f => f.id === -1);
+    const deal = K.contract(opp);
+    CBZ.cityPaper?.show({
       key: "boxbelt", org: "SOUTHPAW PALACE", title: "BOXING CHAMPIONSHIP", ink: "#6e1524",
       lines: [
-        { k: "HOLDER", v: c.beltBox ? "You" + (c.defenses ? ", " + c.defenses + " defended" : "") : "Vacant" },
-        { k: "YOUR RECORD", v: c.wins + " - " + c.losses + "  (" + c.kos + " KO)" },
-        { k: "RANKED", v: K.rank() },
+        { k: "HOLDER", v: list[0].name + (me.rank ? "" : "   " + K.state().boxing.defenses + " defences") },
+        { k: "YOUR RECORD", v: me.wins + "-" + me.losses + "-" + me.draws + "  (" + me.kos + " KO)" },
+        { k: "RANK", v: me.rank ? "#" + me.rank : "Champion" },
         { k: "NEXT ON THE CARD", v: opp.name },
+        { k: "GUARANTEE", v: fmt(deal.guarantee) },
+        { k: "WINNER'S PURSE", v: fmt(deal.purse) },
       ],
-      foot: (K.title() ? "Your next bout is for this belt." : "Five straight wins earns a title bout.") + " Ask the promoter at the ring steps.",
+      foot: deal.title ? "Championship bout  ·  Five rounds" : "The first contender faces the champion.",
     });
   }
 
-  /* ==========================================================
-     8. BUILD: what stands round the arena's ring (the ring is not ours)
-     ========================================================== */
   function build(ctx, venue) {
+    settleCrowd(Infinity);
     C = ctx;
     const R = RING(), g = venue.group;
+    for (const pair of [V?.redPair, V?.bluePair]) if (pair) for (const glove of pair.pair) glove.removeFromParent();
     BOUT = null; OFFER = null; gapT = 3;          // a new world: nobody from the old one is in this ring
-    R.event = null;
+    R.event = null; R.card = null; R.undercard = false;
     g.position.y = R.deck;                        // everything here stands on the arena floor
     V = { origin: venue.origin, fA: null, fB: null, ref: null, judges: [], bookie: null, cutman: null, promoter: null,
       card: null, cardData: null, belt: null, beltLid: null, beltOpen: 0, pending: [], _venue: venue,
@@ -1353,19 +1422,69 @@
     if (C.npc && !arenaLive()) return;
     const pend = V.pending; V.pending = null;        // null first: once only
     for (const item of pend) {
-      const h = C.npc(item.spec);
+      // The house card is visible as soon as the doors open. Suppressing
+      // curbside spawns until the viewer turns away can hide both boxers
+      // and the referee for the entire round while the clock runs.
+      const spec = item.spec;
+      if (typeof spec.outfit === "number") spec.outfit = {
+        outfit:spec.outfit, allowVisibleSpawn:true, skin:spec.skin,
+        age:item.tag==="fA" ? 29 : item.tag==="fB" ? 26 : 43,
+        gender:item.tag==="fA" || item.tag==="ref" ? "m" : item.tag==="fB" ? "f" : undefined
+      };
+      const h = C.npc(spec);
       if (item.tag === "judge") V.judges.push(h); else V[item.tag] = h;
       // ctx.npc stands a ped at y 0: the arena floor is a deck, the canvas is above it
       if (h && h.ped) { h.ped.pos.y = item.y; h.ped.group.position.y = item.y; }
     }
-    // a boxer boxes bare-chested in his corner's colour (the shared wardrobe paints it)
+    const ref=pedOf(V.ref);
+    if(ref?.char && CBZ.cityRecolorRig) {
+      const colors={cut:"shirt",torso:0xafcfdf,collar:0xeceef5,legs:0x171921,shoes:0x111315,arms:0xafcfdf,gloves:0x252c38,shorts:0,mark:1};
+      CBZ.cityRecolorRig(ref.char,colors,{id:"trade",colors,worn:"bow",wornHex:0x151b24,footwear:"loafer"});
+    }
     trunks(V.fA, 0xcc2233, 0xbb2222); trunks(V.fB, 0x2244cc, 0x2233bb);
+    gloves(V.fA?.ped?.char,true); gloves(V.fB?.ped?.char,false);
+  }
+  // The cuffs stay on the moving wrist bones, including during a count.
+  // Keep one pair for each corner and transfer red when the player signs.
+  function gloves(ch, red) {
+    if (!V) return;
+    const key = red ? "redPair" : "bluePair";
+    if (V[key] && V[key].owner === ch) return;
+    const sockets = ch?.sockets;
+    if (!sockets?.leftHand || !sockets.rightHand) return;
+    if (!V[key]) {
+      const leather=new THREE.MeshPhongMaterial({color:red?0xad1926:0x1943a8,shininess:24});
+      const band=new THREE.MeshLambertMaterial({color:0xece8db});
+      const ball=new THREE.SphereGeometry(1,12,8), wrap=new THREE.CylinderGeometry(1,1,1,12);
+      V[key]={pair:[-1,1].map(side=>{
+        const group=new THREE.Group();
+        group.name="ring-glove";
+        const add=(geo,material,x,y,z,w,h,d)=>{
+          const m=new THREE.Mesh(geo,material);
+          m.position.set(x,y,z); m.scale.set(w,h,d); group.add(m);
+          return m;
+        };
+        add(ball,leather,0,.062,0,.121,.147,.139);
+        add(ball,leather,.095*side,.12,.017,.055,.096,.071).rotation.z=side*.27;
+        add(wrap,leather,0,.204,-.026,.105,.134,.106);
+        add(wrap,band,0,.234,-.026,.108,.048,.109);
+        return group;
+      })};
+    }
+    const kit=V[key];
+    sockets.leftHand.add(kit.pair[0]);
+    sockets.rightHand.add(kit.pair[1]);
+    kit.owner=ch;
   }
   function trunks(h, col, boots) {
     const p = pedOf(h);
     if (!p || !p.char || !CBZ.cityRecolorRig) return;
-    const skin = p.skin != null ? p.skin : 0xc08a5a;
-    try { CBZ.cityRecolorRig(p.char, { legs: col, torso: skin, collar: skin, arms: skin, forearms: skin, shoes: boots }, null); p._castFit = null; } catch (e) { /* wardrobe absent */ }
+    const skin = p.skin ?? 0xc08a5a;
+    const colors = {cut:"tank", shorts:1, sheer:1, socks:0xf0e9df, torso:col,
+      collar:0xf4efe6, legs:col, arms:skin, forearms:skin, shoes:boots, gloves:col};
+    CBZ.cityRecolorRig(p.char, colors, {id:"trade", colors, leg:"loose",
+      footwear:"sneaker", worn:"boxers", wornHex:0xf2e9d9});
+    p._castFit=null;
   }
 
   /* ==========================================================
@@ -1374,6 +1493,7 @@
   function update(ctx, dt) {
     if (!V || (V._venue && ctx.venue !== V._venue)) return;
     if (V.pending && V.pending.length) drainCast();
+    if (reactions.length) settleCrowd(dt);
     if (!dt || dt > 0.4) dt = 0.05;
     const P = CBZ.player, R = RING(), o = V.origin;
     if (!R || !P || !P.pos) return;
@@ -1395,6 +1515,9 @@
     }
     const d = Math.hypot(P.pos.x - o.x, P.pos.z - o.z);
     near = d < 150;                                  // any seat in the bowl can see the ring
+    // Keep spectators through the short card changeover, but never keep
+    // the room staffed for a distant or abandoned undercard.
+    R.undercard = near && (BOUT ? BOUT.kind === "card" : R.undercard && gapT > 0 && castReady() && !inRing(P.pos));
     if (!near) {
       // across the map nothing boxes; a bout of yours you walked out on is lost in tickBout's own checks
       if (BOUT && BOUT.kind === "player") tickBout(dt);
@@ -1447,7 +1570,7 @@
     api: {
       rules: RULES, tenPointMust, oddsFromProb,
       near: () => near,
-      live: () => (BOUT ? { kind: BOUT.kind, phase: BOUT.phase, round: BOUT.round, clock: BOUT.clock, over: BOUT.over, winner: BOUT.winner, method: BOUT.method,
+      live: () => (BOUT ? { kind: BOUT.kind, phase: BOUT.phase, round: BOUT.round, rounds: BOUT.rounds, style: BOUT.blue.style, clock: BOUT.clock, over: BOUT.over, winner: BOUT.winner, method: BOUT.method,
         red: BOUT.red.name, blue: BOUT.blue.name, cards: BOUT.cards, count: BOUT.count ? BOUT.count.n : 0, bet: BOUT.bet,
         kd: [BOUT.red.kdBout, BOUT.blue.kdBout], pts: [BOUT.red.pts, BOUT.blue.pts], landed: [BOUT.red.landed, BOUT.blue.landed], legs: [BOUT.red.legs, BOUT.blue.legs], caught: BOUT.caught || 0, fouls: BOUT.red.fouls,
         oppF: BOUT.blue.F ? { thrown: BOUT.blue.F.thrown, landed: BOUT.blue.F.landed, blocked: BOUT.blue.F.blocked, whiffs: BOUT.blue.F.whiffs, aggr: +(BOUT.blue.F.aggr || 0).toFixed(2), stam: +(BOUT.blue.F.stam || 0).toFixed(2), skill: BOUT.blue.skill } : null,

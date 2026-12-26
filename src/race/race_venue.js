@@ -403,12 +403,19 @@
       prism([[-2.28, 0.28], [2.28, 0.28], [2.33, 0.6], [2.18, 0.82], [1.05, 0.93], [-1.55, 0.97], [-2.24, 0.92], [-2.33, 0.6]], 0.88, BODY);
       // glasshouse: windscreen, roof (paint), back glass; glass sides
       prism([[1.02, 0.93], [0.3, 1.4], [-0.95, 1.42], [-1.52, 0.97]], 0.76, (k) => (k === 1 ? BODY : GL), GL);
-      if (hi) for (const e of [-1, 1]) f.box(me, e * 0.765, -0.3, 0.95, 0.02, 0.12, 0.45, BODY);          // the B pillar
+      if (hi) for (const e of [-1, 1]) f.quad(me,[e*.763,-.36,.956],[e*.763,-.24,.956],[e*.763,-.24,1.4],[e*.763,-.36,1.4],BODY,[e,0,0]);          // the B pillar
       // wheels: a prism with only its outer face capped (the inner one is never seen)
       const ns = hi ? 8 : 6;
       for (const z of [-1.42, 1.38]) for (const e of [-1, 1]) {
         const A = [e, 0, 0], c0 = [e * 0.69, 0.32, z], c1 = [e * 0.91, 0.32, z];
-        me.beam(c0, c1, 0.32, TY, ns); cap(me, c1, A, 1, 0.32, TY, ns);
+        // Only the lower arc projects below the sill. The upper half of
+        // the barrel and the inside cap used to sit inside the body.
+        const point=(c,a)=>[c[0],c[1]-.32*Math.sin(a),c[2]+.32*Math.cos(a)];
+        for(let i=0;i<ns/2;i++){
+          const a=i*2*Math.PI/ns,b=(i+1)*2*Math.PI/ns,m=(a+b)/2;
+          me.quad(point(c0,a),point(c0,b),point(c1,b),point(c1,a),TY,[0,-Math.sin(m),Math.cos(m)]);
+        }
+        cap(me, c1, A, 1, 0.32, TY, ns);
         if (hi) cap(me, [c1[0] + e * 0.005, 0.32, z], A, 1, 0.18, [0.6, 0.62, 0.64], ns);
       }
       // head and tail lamps
@@ -550,6 +557,10 @@
     const inAisle = (s) => { for (const b of bands) if (s > b[0] && s < b[1]) return true; return false; };
     const sam = [];
     for (const p of pts) {
+      // The straight, level segments between consecutive aisles are
+      // coplanar. Only the banking transitions and turns need subdivisions.
+      if(p.a===0 && p.s>0 && core.frame(p.s,F).k===0 &&
+          core.frame(p.s-7,F).k===0 && core.frame(p.s+7,F).k===0) continue;
       if (p.a === 0) { if (inAisle(p.s)) continue; if (bands.some((b) => Math.abs(p.s - b[0]) < 0.6 || Math.abs(p.s - b[1]) < 0.6)) continue; }
       if (sam.length && p.s - sam[sam.length - 1] < 0.05) continue;
       sam.push(p.s);
@@ -561,7 +572,10 @@
     yield;
     // ---- the bowl ------------------------------------------------------------------------
     const T1 = STAND.T1, T2 = STAND.T2, TRD = STAND.TREAD, RS = STAND.RISER;
-    const crowd = { x: [], y: [], z: [], yaw: [], stand: [], ph: [], look: [] };
+    const crowd = { x: [], y: [], z: [], yaw: [], stand: [], ph: [], look: [], team:[], sector:[] };
+    const SECTORS=32;
+    const liveries=root?.CBZ?.race?.car?.liveries?.(10);
+    const sportLooks=new Map();
     const CG = root && root.CBZ && root.CBZ.crowdGPU;
     const SKINS = [0xf1c9a5, 0xe0a878, 0xc68642, 0x8d5524, 0xeec09a, 0xa66a3c, 0x6b4226];
     const HAIRS = [0x2a1d16, 0x3a2a1f, 0x6d4b2b, 0x1a1a1a, 0x9a7a4a, 0xb8b0a0];
@@ -587,39 +601,59 @@
         const n = tier ? T2 : T1;
         for (let r = 0; r < n; r++) {
           const ua = uStart + r * TRD, yf = (c) => yOf(c) + r * RS;
-          if (aisle) flat(ua, ua + TRD, yf, CONC);
-          else {
-            flat(ua, ua + 0.3, yf, CONC);
-            flat(ua + 0.3, ua + TRD, yf, seatCol(sm, tier));
-            if (hi) {
-              const sc = seatCol(sm, tier), dk = [sc[0] * 0.8, sc[1] * 0.8, sc[2] * 0.8];
-              me.quad(W3(s0, ua + TRD - 0.12, yf(secA)), W3(s1, ua + TRD - 0.12, yf(secB)), W3(s1, ua + TRD - 0.04, yf(secB) + 0.44), W3(s0, ua + TRD - 0.04, yf(secA) + 0.44), dk, iw);
-            }
+          if (aisle) {
+            flat(ua,ua+TRD,yf,CONC);
+            wall(ua+TRD,yf,c=>yf(c)+RS, r%4===3 ? [.94,.71,.17] : [.45,.44,.41],iw);
+          } else {
+            // A recessed heel bay under each bench. The seat top actually
+            // meets the seated rig at 45 cm, and a standing fan stands in
+            // front of the bench rather than inside it.
+            const sc=seatCol(sm,tier), dk=shade(sc,.55), uaSeat=ua+.315;
+            flat(ua,uaSeat,yf,[.44,.45,.44]);
+            wall(uaSeat,yf,c=>yf(c)+.45,dk,iw);
+            me.quad(W3(s0,uaSeat,yf(secA)+.45),W3(s1,uaSeat,yf(secB)+.45),
+              W3(s1,ua+TRD,yf(secB)+RS),W3(s0,ua+TRD,yf(secA)+RS),sc,up);
+            if(hi) me.quad(W3(s0,ua+TRD-.10,yf(secA)+.49),W3(s1,ua+TRD-.10,yf(secB)+.49),
+              W3(s1,ua+TRD-.04,yf(secB)+.84),W3(s0,ua+TRD-.04,yf(secA)+.84),shade(sc,.82),iw);
           }
-          wall(ua + TRD, yf, (c) => yf(c) + RS, CONC, iw);
           // the crowd on this row
           if (!aisle) {
             const us = ua + 0.55, len = arcAt(core, s1, us, F2) - arcAt(core, s0, us, F2);
             const n2 = Math.floor(len / 0.56);
             const f = core.wrapS(sm) / L, front = f < 0.13 || f > 0.87;
-            const occ = (hi ? 1 : 0.34) * (front ? 0.9 : 0.66) * (tier ? 0.92 : 1);
+            const occ = (hi ? 1 : .34) * (front ? .9 : .66) * (tier ? .92 : 1);
+            let party=0, full=0, fanClub=0;
             for (let k = 0; k < n2; k++) {
-              if (RC() > occ) continue;
+              if (party--<=0) {
+                party=(RC()*3)|0; full=RC()<occ;
+                fanClub=RC()<.72 ? (RC()*10)|0 : -1;
+              }
+              if (!full) continue;
               const ss = s0 + (k + 0.5) / n2 * (s1 - s0);
               core.frame(ss, F2);
               const ys = yOf(standSection(core, ss, SEC)) + r * RS;
               const stand = RC() < 0.22;
               // seated: the root on the cushion top (the baked chair is 0.45);
               // standing: on the tread in front of the seat
-              core.toWorld(ss, us + (RC() - 0.5) * 0.1, ys + (stand ? 0 : 0.45), F);
+              core.toWorld(ss, us - (stand ? .39 : .05) + (RC() - 0.5) * 0.08, ys + (stand ? 0 : 0.475), F);
               crowd.x.push(F.x); crowd.y.push(F.y); crowd.z.push(F.z); crowd.stand.push(stand ? 1 : 0);
               crowd.yaw.push(Math.atan2(-F2.nx, -F2.nz) + (RC() - 0.5) * 0.3);
-              const v = (RC() * 32) | 0; crowd.ph.push(RC()); const rr = RC(); RC();
-              // fans wear the teams' colours more often than not
-              const skin = SKINS[(rr * 977 | 0) % SKINS.length], shirt = v < 20 ? toHex(TEAM[v % TEAM.length]) : [0xe8e6e0, 0x23262b, 0x444a52, 0x2c3e5c][v & 3];
-              crowd.look.push(CG ? CG.look({ build: (v * 7 + (rr * 13 | 0)) % 5 < 2 ? "f" : "m", skin: skin, shirt: shirt,
-                pants: PANTS[(rr * 331 | 0) % PANTS.length], hair: HAIRS[(rr * 113 | 0) % HAIRS.length],
-                shoes: (rr * 57 | 0) % 3 ? 0x2b2b2b : 0xd8d8d8, sleeve: (rr * 29 | 0) % 2 ? skin : shirt }) : -1);
+              crowd.ph.push(RC()); crowd.team.push(fanClub);
+              crowd.sector.push(Math.floor(core.wrapS(ss)/L*SECTORS));
+              // Cache varied civilian builds, haircuts and shirts. A team
+              // section shares colours with the car on the track.
+              const alt=(RC()*32)|0, key=(fanClub+1)*32+alt;
+              if(!sportLooks.has(key)) {
+                const rr=((key*173+17)%379)/379;
+                const skin=SKINS[(rr*977|0)%SKINS.length];
+                const liv=liveries?.[fanClub];
+                const shirt=fanClub<0 ? [0xe8e6e0,0x23262b,0x444a52,0x2c3e5c][alt&3] :
+                  liv ? (alt%4===0?liv.helmHex:liv.suitHex) : toHex(TEAM[fanClub]);
+                sportLooks.set(key,CG ? CG.look({civilian:true,build:alt%5<2?"f":"m",skin,shirt,
+                  pants:PANTS[(rr*331|0)%PANTS.length],hair:HAIRS[(rr*113|0)%HAIRS.length],
+                  shoes:alt%3?0x2b2b2b:0xd8d8d8,sleeve:alt%2?skin:shirt}) : -1);
+              }
+              crowd.look.push(sportLooks.get(key));
             }
           }
         }
@@ -628,8 +662,10 @@
       flat(STAND.uC0, STAND.uC1, (c) => c.yX, CONC);                                   // cross-aisle
       wall(STAND.uC1, (c) => c.yX, (c) => c.y2, FASCIA, iw);                             // vom wall
       rows(1, STAND.uC1, (c) => c.y2);
-      if (hi && !aisle) {
+      if (!aisle) {
         me.beam(W3(s0, STAND.uC0 + 0.12, secA.yX + 1.0), W3(s1, STAND.uC0 + 0.12, secB.yX + 1.0), 0.03, [0.5, 0.52, 0.55], 3);
+        // Uprights key the long rail into the concrete at each join.
+        me.beam(W3(s0,STAND.uC0+.12,secA.yX),W3(s0,STAND.uC0+.12,secA.yX+1),.044,STEEL,4);
         // the runs it is drawn over, so Gang City can make it solid (stats.crossRail)
         const run = crossRail[crossRail.length - 1];
         if (run && Math.abs(run[1] - s0) < 1e-6) run[1] = s1; else crossRail.push([s0, s1]);
@@ -652,7 +688,17 @@
           const ya = (c) => yF(c) + y, yb = (c) => yF(c) + y + h, la = lean * y / SUITE_H, lb = lean * (y + h) / SUITE_H;
           const off = kind === "sign" ? 0.09 : 0;
           const a = W3(s0, uF - la - off, ya(secA)), b = W3(s1, uF - la - off, ya(secB)), c = W3(s1, uF - lb - off, yb(secB)), d = W3(s0, uF - lb - off, yb(secA));
-          if (kind === "glass") gl.quad(a, b, c, d, PAINT.suiteGlass[y < 3 ? 0 : 1], iw);
+          if (kind === "glass") {
+            // Separate warm lit boxes, cooler broadcast booths, dark suites.
+            const palette=[[.16,.21,.25],[.57,.47,.33],[.31,.39,.44],[.81,.68,.45],[.25,.27,.31]];
+            const tint=palette[(i*7+(y<3?1:3))%palette.length];
+            gl.quad(a,b,c,d,tint,iw);
+            const span=Math.abs(s1-s0), strips=Math.max(1,Math.ceil(span/2.7));
+            for(let j=0;j<strips;j++){
+              const u=j/strips, st=s0+(s1-s0)*u, sy=yF(secA)+(yF(secB)-yF(secA))*u+y;
+              me.beam(W3(st,uF-la-.04,sy),W3(st,uF-lb-.04,sy+h),.055,STEEL,4);
+            }
+          }
           else if (kind === "sign") { const r = signs.sponsorsWide[(Math.floor(core.wrapS(sm + 400) / 26)) % 4], f0 = ((core.wrapS(s0 + 400)) % 26) / 26, f1 = f0 + (s1 - s0) / 26; sg.quad(a, b, c, d, white, iw, signs.uvBL(r, 1 - f0, Math.max(0, 1 - f1))); }
           else me.quad(a, b, c, d, PAINT.suiteSlab, iw);
           y += h;
@@ -662,7 +708,7 @@
         me.quad(W3(s0, uF - lean, yR(secA)), W3(s1, uF - lean, yR(secB)), W3(s1, uB, yR(secB)), W3(s0, uB, yR(secA)), PAINT.suiteRoof, up);
         wall(uB, Math.abs(core.ds(0, sm)) < GATE.hw ? () => GATE.h : () => 0, yR, PAINT.outer, ow);
         // mullions at the segment edges
-        if (hi) me.beam(W3(s0, uF - 0.05, yF(secA) + 0.9), W3(s0, uF - lean - 0.05, yR(secA) - 0.8), 0.06, [0.2, 0.21, 0.23]);
+
       }
       if ((i & 7) === 7) yield;
     }
@@ -695,6 +741,10 @@
         const hw = 1.4 / (1 + STAND.uC1 * core.frame(m, F).k);
         standSection(core, m, SEC);
         const me = Sat(m, 30), u = STAND.uC1 - 0.03;
+        const portal=LFs(m,u), col=TEAM[(i>>1)%10];
+        portal.box(me,0,-.1,SEC.yX+2.04,3.18,.25,.22,col);
+        for(const side of [-1,1])portal.box(me,side*1.48,-.08,SEC.yX,.16,.2,2.04,STEEL);
+        portal.box(B.get("glow"),0,-.24,SEC.yX+2.02,1.7,.07,.06,[1,.86,.59]);
         me.quad(W3(m - hw, u, SEC.yX), W3(m + hw, u, SEC.yX), W3(m + hw, u, SEC.yX + 2.1), W3(m - hw, u, SEC.yX + 2.1), DARK, inw(m));
       }
     }
@@ -718,6 +768,13 @@
           if (j % 2 === 0) {
             me.beam(W3(sa, STAND.uBack - 0.5, secA.yConc + STAND.PARA), W3(sa, STAND.uBack - 0.5, bA), 0.18, [0.45, 0.47, 0.5]);
             me.beam(W3(sa, STAND.uBack - 0.5, bA - 0.05), W3(sa, uF + 0.3, fA - 0.05), 0.12, [0.42, 0.44, 0.47]);
+            me.beam(W3(sa,STAND.uBack-.5,bA-1.85),W3(sa,uF+2,fA-.35),.105,STEEL,4);
+            // Hanging three-box PA array facing the seats, safety tether
+            // and amber clearance stripe along each canopy's leading edge.
+            const post=LFs(sa,uF+1.8);
+            post.beam(me,0,0,fA-.65,0,0,fA+.13,.048,STEEL,4);
+            for(let h=0;h<3;h++) post.box(me,0,.07*h,fA-.88-.29*h,.78,.42,.265,DARK);
+            me.quad(W3(sa,uF-.02,fA+.19),W3(sb,uF-.02,fB+.19),W3(sb,uF-.02,fB+.31),W3(sa,uF-.02,fA+.31),[.96,.51,.08],inw(sa));
           }
         }
       }
@@ -915,7 +972,7 @@
         if (pass) { bays++; continue; }
         garageStall(bayMe, gl, LFs(s, uF), tc, b);
         // the war wagon behind the pit wall, level with its stall (none at the pass-through: that is the crew gap)
-        const wu = PIT.wallU + 2.25;
+        const wu = PIT.wallU + 1.96;
         warWagon(Sat(s, wu), gl, B.get("signs"), LFs(s, wu), tc, signs.sponsors[b % 8]);
         infield.push([s, wu, 1.75, 0.7]);
         bays++;
@@ -1196,41 +1253,91 @@
     // When the excitement crosses a step the cheering share changes clip.
     const crowdCount = crowd.x.length;
     const CS = root && root.CBZ && root.CBZ.crowds;
-    let crowdG = null, crowdRow = null, cutEx = -1, exNow = 0;
-    function recut() {
+    const activeSeats=[], cheering=new Uint8Array(crowdCount), retired=new Uint8Array(crowdCount);
+    const idleClips=["idle","waitEasy","talk","waitFolded","idle","waitHip"];
+    const levels=new Float32Array(SECTORS);
+    const resting=i=>crowd.stand[i] ? idleClips[(crowd.ph[i]*idleClips.length)|0] : "sit";
+    let crowdG=null, crowdRow=null, exNow=0, cutT=0, since=9;
+    let lastEvent=0, source=0, lastCode=-1;
+    function recut(dt,state) {
       if (!CS || !CG || !crowdCount) return;
       if (!crowdG) {
-        // the stands take their rows back from crowds far from here (a
-        // protest across the map), as the stands gave them when far away
-        if (CS.make) CS.make(crowdCount, null);
-        crowdRow = new Int32Array(crowdCount).fill(-1);
-        const seatOf = new Map();
-        crowdG = CS.group({ name: "race", kind: "race", place: "the speedway", who: "race fans", parent: group, mode: "city", cap: crowdCount, maxDraw: 700,
-          aff: { id: "fans:speedway", name: "race fans" },
-          onLife: (r) => { const i = seatOf.get(r); if (i != null) { crowdRow[i] = -1; seatOf.delete(r); } },
-          // far away and unseen: the stands empty (their rows go to the crowd
-          // near the player) and fill again the next time the venue is drawn
-          onYield: () => { const G = crowdG, n = G ? G.count() : 0; crowdG = null; crowdRow = null; cutEx = -1; if (G) G.dispose(); return n; } });
+        // Keep capacity for people on the street and at the next venue.
+        const max=Math.min(crowdCount,Math.floor((CS.cap?.() || crowdCount)*.92));
+        CS.make?.(max,null);
+        const budget=Math.min(max,CS.room?.() ?? max);
+        if(!budget)return;
+        crowdRow=new Int32Array(crowdCount).fill(-1);
+        const seatOf=new Map();
+        crowdG=CS.group({ name:"race",kind:"race",place:"the speedway",who:"race fans",
+          parent:group,mode:"city",cap:budget,maxDraw:700,
+          aff:{id:"fans:speedway",name:"race fans"},
+          onLife:r=>{
+            const i=seatOf.get(r);
+            if(i!=null){crowdRow[i]=-1; retired[i]=1; cheering[i]=0; seatOf.delete(r);}
+          },
+          onYield:()=>{
+            const g=crowdG,n=g?g.count():0;
+            crowdG=null; crowdRow=null; lastCode=-1; activeSeats.length=0;
+            cheering.fill(0); g?.dispose(); return n;
+          }
+        });
         if (!crowdG) return;
-        for (let i = 0; i < crowdCount; i++) {
-          if (crowd.look[i] < 0) continue;
-          const st = crowd.stand[i];
-          const r = crowdG.add(crowd.x[i], crowd.y[i], crowd.z[i], crowd.yaw[i], crowd.look[i], st ? "idle" : "sit", crowd.ph[i], 0.25);
-          if (r >= 0) { crowdRow[i] = r; seatOf.set(r, i); }
+        // A phone has fewer available people than seats. Walk groups of
+        // adjacent seats in a coprime order so a full store still covers
+        // every turn and straight, even when another event has most rows.
+        const blocks=Math.ceil(crowdCount/4);
+        const gcd=(a,b)=>b ? gcd(b,a%b) : a;
+        let stride=Math.max(1,Math.floor(blocks*.618));
+        while(gcd(stride,blocks)>1)stride++;
+        for(let k=0;k<blocks && activeSeats.length<budget;k++){
+          const base=((k*stride)%blocks)*4;
+          for(let i=base;i<base+4 && i<crowdCount && activeSeats.length<budget;i++){
+            if(crowd.look[i]<0 || retired[i])continue;
+            const ph=crowd.ph[i];
+            const r=crowdG.add(crowd.x[i],crowd.y[i],crowd.z[i],crowd.yaw[i],crowd.look[i],
+              resting(i),ph,.18+ph*.13,{scale:crowd.stand[i] ? .94+ph*.11 : 1});
+            if(r>=0){crowdRow[i]=r;seatOf.set(r,i);activeSeats.push(i);}
+          }
         }
       }
-      const exQ = Math.round(exNow * 8) / 8;
-      if (exQ === cutEx) return;
-      cutEx = exQ;
-      const thr = exQ * 0.9 + 0.03;
-      for (let i = 0; i < crowdCount; i++) {
-        const r = crowdRow[i];
-        if (r < 0 || CS.life(r) !== CS.ALIVE) continue;
-        const ch = ((crowd.ph[i] * 7.13 + 0.37) % 1) < thr;
-        const st = crowd.stand[i];
-        crowdG.anim(r, ch ? (st ? "cheer" : "sitCheer") : (st ? "idle" : "sit"), crowd.ph[i], ch ? 8 / (Math.PI * 2) : 0.25);
+      // A pass, wreck or start is first seen in its own section, then by
+      // the rest of the bowl. Follow a close duel around the bends.
+      since+=dt; cutT-=dt;
+      if(state.trigger!==lastEvent){
+        lastEvent=state.trigger; source=core.wrapS(state.focusS||0)/L*SECTORS;
+        since=state.trigger ? 0 : 9; cutT=0;
       }
-      crowdG.markDirty();
+      if(cutT>0)return;
+      cutT=hi ? .16 : .21;
+      const front=Math.floor(core.wrapS(state.focusS||0)/L*SECTORS);
+      const team=state.board?.phase==="race" || state.board?.phase==="done" ? state.board.rows[0]?.slot ?? -1 : -1;
+      const q=Math.round(exNow*8);
+      const code=(((team+1)*10+q)*32+(q ? front : 0))*22+Math.min(21,Math.floor(since*10));
+      if(code===lastCode)return;
+      lastCode=code;
+      const distance=(a,b)=>Math.min(Math.abs(a-b),SECTORS-Math.abs(a-b));
+      for(let i=0;i<SECTORS;i++){
+        const delay=distance(i,source)*.04, age=since-delay;
+        const swell=age<0 ? 0 : Math.max(0,1-age/1.35);
+        const near=Math.max(0,1-distance(i,front)/5);
+        levels[i]=.018+(q/8)*(.38+near*.38)+swell*.46;
+      }
+      let dirty=false;
+      for(let k=0;k<activeSeats.length;k++){
+        const i=activeSeats[k],r=crowdRow[i];
+        if(r<0 || CS.life(r)!==CS.ALIVE || CS.S.panicT[r]>0)continue;
+        const ph=crowd.ph[i];
+        const support=team>=0 && crowd.team[i]===team ? .18 : 0;
+        const rise=((ph*7.13+.37)%1)<levels[crowd.sector[i]]+support ? 1 : 0;
+        if(rise===cheering[i])continue;
+        cheering[i]=rise;
+        const fist=crowd.stand[i] && ph>.7;
+        const clip=rise ? (crowd.stand[i] ? (fist?"fist":"cheer") : "sitCheer") : resting(i);
+        const rate=rise ? (fist?5:8)/(Math.PI*2)*(.84+.32*ph) : .18+ph*.13;
+        crowdG.anim(r,clip,ph,rate); dirty=true;
+      }
+      if(dirty) crowdG.markDirty();
     }
 
     yield;
@@ -1294,7 +1401,38 @@
       }
       if (T.jumbo) T.jumbo.needsUpdate = true;
     }
-    function setJumbo(x) { jumboManual = x != null; jumboKey = x; drawJumbo(x); }
+    // One live 512x288 texture serves all four faces. The timing bus
+    // publishes at 2 Hz. Between updates only the flag and fans move.
+    let screenBoard=null, screenPage=-1;
+    function standingsScreen(board,page) {
+      if(!jumboCv)return;
+      const g=jumboCv.getContext("2d");
+      const flag=board.flag,grid=board.phase==="grid"||board.phase==="idle";
+      const color=flag==="yellow"?"#ffd044":flag==="checker"||flag==="white"?"#ffffff":"#67e2aa";
+      const text=(s,x,y,size,ink,align="left")=>{
+        g.fillStyle=ink;g.textAlign=align;g.font="800 "+size+"px system-ui, sans-serif";
+        g.fillText(s,x,y);
+      };
+      g.textBaseline="middle";g.fillStyle="#0a1019";g.fillRect(0,0,512,288);
+      g.fillStyle=color;g.fillRect(0,0,512,5);
+      text("BULLRING",16,30,26,"#ffffff");
+      const status=grid?"STARTING GRID":flag==="checker"?"FINISH":flag==="yellow"?"CAUTION":flag==="white"?"FINAL LAP":"LAP "+board.lap+" / "+board.laps;
+      text(status,494,30,24,color,"right");
+      const first=page*5;
+      for(let k=0;k<5;k++){
+        const row=board.rows[first+k];if(!row)break;
+        const y=54+k*46;
+        g.fillStyle=k%2?"#111c29":"#1a2939";g.fillRect(0,y,512,44);
+        text(row.place,25,y+22,21,"#b9c9d8","center");
+        g.fillStyle=liveries?.[row.slot]?.base||"#355275";g.fillRect(52,y+4,6,36);
+        text("#"+row.number,69,y+22,21,"#dae2ed");
+        text(row.name.toUpperCase(),142,y+22,23,"#ffffff");
+        const detail=grid?"ROW "+Math.ceil(row.place/2):row.gap;
+        text(detail,494,y+22,21,row.place===1?color:"#e7f1f7","right");
+      }
+      if(T.jumbo)T.jumbo.needsUpdate=true;
+    }
+    function setJumbo(x) { screenBoard=null; leaderKey=null; jumboManual = x != null; jumboKey = x; drawJumbo(x); }
     drawJumbo("");
 
     const FLAGS = { green: 0, yellow: 1, white: 2, checker: 3 };
@@ -1305,12 +1443,18 @@
       state = state || {};
       const ex = Math.max(0, Math.min(1, state.excite || 0));
       exNow += (ex - exNow) * Math.min(1, (dt || 0) * 4);
-      recut();
+      recut(dt||0,state);
       const fk = state.flag || "green";
       if (fk !== flagKey) { flagKey = fk; if (T.flag) T.flag.offset.x = (FLAGS[fk] || 0) * 0.25; flagMesh.visible = fk in FLAGS; }
       flagMesh.rotation.y = flagYaw + Math.sin(t * 5.5) * 0.55;
       flagMesh.rotation.x = Math.sin(t * 11) * 0.12;
-      if (!jumboManual && state.leaderNumber != null && state.leaderNumber !== leaderKey) { leaderKey = state.leaderNumber; drawJumbo(state.leaderNumber ? String(state.leaderNumber) : ""); }
+      if (!jumboManual && state.board?.rows?.length) {
+        const page=Math.floor(t/4)%Math.ceil(state.board.rows.length/5);
+        if(screenBoard!==state.board || screenPage!==page) {
+          screenBoard=state.board;screenPage=page;
+          standingsScreen(screenBoard,page);
+        }
+      } else if (!jumboManual && state.leaderNumber != null && state.leaderNumber !== leaderKey) { leaderKey = state.leaderNumber; drawJumbo(state.leaderNumber ? String(state.leaderNumber) : ""); }
     }
 
     yield;
@@ -1364,6 +1508,8 @@
       seats: {
         n: crowdCount, x: crowd.x, y: crowd.y, z: crowd.z, yaw: crowd.yaw, stand: crowd.stand, look: crowd.look,
         row: (i) => (crowdRow ? crowdRow[i] : -1),
+        phase:crowd.ph, team:crowd.team, sector:crowd.sector, cheering,
+        seatRise(s,u0){return !inAisle(core.wrapS(s)) && u0>=.315 ? .45+.06*(u0-.315)/(TRD-.315) : 0;},
         group: () => crowdG,
       },
       outerU: SP.outerU, mainEntrance: SP.mainEntrance, spec: SP,

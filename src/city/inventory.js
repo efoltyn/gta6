@@ -1211,12 +1211,18 @@
   /* SPAWN — put `amount` dollars on the ground/shelf at (x,y,z). The CALLER
      has already moved the money out of a real balance; this file never mints.
      opts: {src, srcName, tone, flash, rot, dyed, style, onPickup} */
+  function bagSpace(goods) {
+    if (!bagsOn()) return false;
+    let n = 0;
+    for (const b of BAGS) if (!!b.goods === !!goods) n++;
+    return n < (goods ? GOODS_CAP_WORLD : BAG_CAP_WORLD);
+  }
   function bagSpawn(x, y, z, amount, opts) {
     if (!bagsOn()) return null;
     amount = Math.max(0, Math.round(amount || 0));
     opts = opts || {};
     if (amount <= 0 && !opts.goods) return null;
-    { let n = 0; for (let i = 0; i < BAGS.length; i++) if (!BAGS[i].goods === !opts.goods) n++; if (n >= (opts.goods ? GOODS_CAP_WORLD : BAG_CAP_WORLD)) return null; }
+    if (!bagSpace(opts.goods)) return null;
     const bag = {
       goods: opts.goods || null,
       id: "bag" + (_bagId++), amount: amount, x: x, y: y, z: z,
@@ -1306,7 +1312,7 @@
     if (pk && bag && pk.obj === bag.mesh && pk.abort) pk.abort();
   }
   function bagPickup(bag) {
-    if (!bagsOn() || !bag || bag.carried) return false;
+    if (!bagsOn() || !bag || bag.dead || bag.carried || !BAGS.includes(bag)) return false;
     if (_carried) { note(_carried.goods ? "Your hands are full." : "You've already got a bag on your shoulder, put it down first.", 1.8); return false; }
     const P = CBZ.player; if (!P || P.dead) return false;
     // BOTH HANDS FOR THE BAG: instead of refusing pickup whenever a firearm is
@@ -1340,7 +1346,7 @@
         bag._pickedCb = true;
         try { bag.onPickup(bag); } catch (e) {}
       }
-      note("Hauling " + fmtB(bag.amount) + ". No sprinting, no gun. Load it in a car, keep it somewhere you own.", 2.6);
+      if (!bag._vaultCash) note("Hauling " + fmtB(bag.amount) + ". No sprinting, no gun. Load it in a car, keep it somewhere you own.", 2.6);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     };
     const shoulder = function () {
@@ -1949,6 +1955,7 @@
      one out of the world for a value, and put one back. */
   CBZ.cashBags = {
     spawn: bagSpawn,
+    canSpawn: bagSpace,
     payout: bagPayout,
     list: function () { return BAGS.filter(function (b) { return !b.goods; }); },
     count: function () { let n = 0; for (let i = 0; i < BAGS.length; i++) if (!BAGS[i].goods) n++; return n; },
