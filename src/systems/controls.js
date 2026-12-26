@@ -459,6 +459,7 @@
     title: "At the helm",
     rows: [
       ["W / S", "Throttle ahead / astern"],
+      ["LMB", "Hold to fire the deck gun on military boats"],
       ["A / D", "Steer"],
       ["Space", "Get up — walk your own deck, step back to the wheel to take her"],
       ["Ctrl", "Crash-stop / full astern"],
@@ -468,6 +469,7 @@
     touchRows: [
       ["STICK", "Throttle and steer"],
       ["ASTERN", "Crash-stop / reverse thrust"],
+      ["FIRE", "Hold to fire the deck gun on military boats"],
       ["GET UP", "Out of the seat, onto your deck"],
       ["EXIT", "Over the side"],
     ],

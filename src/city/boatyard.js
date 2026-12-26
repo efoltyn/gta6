@@ -153,7 +153,7 @@
           if (!h || !isFinite(h.loa)) continue;
           const loa = +h.loa || 6.2, beam = +h.beam || 2.1;
           out.push({
-            key: rec.key, label: rec.label || rec.key,
+            key: rec.key, label: rec.label || rec.key, military: !!rec.military,
             loa: loa, beam: beam, draft: +h.draft || 0.5,
             topKts: +h.topKts || 0, massT: +h.massT || 0,
             price: Math.round(+rec.price || priceForLoa(loa)),
@@ -325,6 +325,7 @@
     else if (!b && CBZ.citySpawnOwnedCar) car = CBZ.citySpawnOwnedCar(0, 0, rec.name);
     if (!car) return null;
     car._boatKey = rec.key;
+    if (car.model?.naval) { car._naval = car.model.naval; car._hullSpec = CBZ.marineHulls.spec(car._naval); }
     if (berth?.kind === "private") car._anchor = { ...berthPoint(berth), heading: berth.heading };
     car._boatRec = rec;                 // reconcile() reads this back (see below)
     car.owned = true; car.stolen = false; car.ai = false;
@@ -766,6 +767,47 @@
     if (dx * dx + dz * dz > 5.0 * 5.0) return null;
     return { x: d.x, z: d.z, name: "Cassaline Marine" };
   }
+  // The driver's own vehicle is reached through Q. Touch exposes the same
+  // orders above the exit button. Choosing a course never dispatches it.
+  function atNavalHelm(c) {
+    const p = CBZ.player;
+    return !!(c && !c.dead && p?.driving && p._vehicle === c && !p.dead &&
+      c.model?.naval && !c._navalMission && !CBZ.cityPaxAboard?.(c));
+  }
+  function navalOffer(c) {
+    return atNavalHelm(c) && CBZ.navalLanding?.offer?.(c);
+  }
+  function navalOrders(c) {
+    const offer = navalOffer(c), I = CBZ.interactions;
+    if (!offer) return;
+    const menu = (set, name) => {
+      // Re-select the helm before the next step. A stationary driver may
+      // still have eight cached interaction scans that predate this order.
+      if (!CBZ.touchMode) I.choose({ t: c, kind: "vehicle:inside", layers: ["vehicle:inside"], d: 0 });
+      I.then(c, set, { name, seat: true, armed: true, reach: 12, secs: 12 });
+    };
+    const cancel = { id: "naval-cancel", label: "Cancel" };
+    function course(label, defend) {
+      return { id: defend ? "naval-defense" : "naval-attack", label: asIs(label), head: true, fn: function () {
+        if (!navalOffer(c)) return;
+        menu([cancel, { id: "naval-confirm", label: "Confirm", harm: true, fn: function () {
+          const live = navalOffer(c);
+          if (live && (defend ? live.defenseLabel : live.attackLabel) === label) CBZ.navalLanding.begin(c, defend);
+        } }], label);
+      } };
+    }
+    menu([course(offer.attackLabel, false), course(offer.defenseLabel, true), cancel], "Naval orders");
+  }
+  function navalWords() {
+    const c = CBZ.player?._vehicle;
+    if (!atNavalHelm(c)) return null;
+    const set = CBZ.navalCargoWords?.(c) || [];
+    if (navalOffer(c)) set.push({ id: "naval-orders", label: asIs("Naval orders"), fn: () => navalOrders(c) });
+    return set.length ? { name: c.model.name, set } : null;
+  }
+  navalWords.seated = true;
+  (CBZ.dockWords = CBZ.dockWords || []).push(navalWords);
+
   function wireZone() {
     if (_zoneWired || !CBZ.interactions || !CBZ.interactions.registerZone) return;
     _zoneWired = true;
@@ -792,6 +834,10 @@
         note: manned ? "Brokerage & yard, hulls in the water, sea trials on request"
                      : "Desk unmanned, nobody left to sell you a boat",
       };
+    });
+    I.register("vehicle:inside", {
+      id: "naval-orders", slot: "i", thumb: true, prio: 48, head: true, label: () => asIs("Naval orders"),
+      canShow: c => !!navalOffer(c), onSelect: navalOrders,
     });
     // ANCHOR: the verb belongs to whoever is at the helm, jacked hull or not.
     I.register("vehicle:inside", {
@@ -888,6 +934,14 @@
     { id: "buy", key: "e", label: function () { const e = pitchLive(); return "Buy " + money(e ? priceOf(e) : 0); },
       show: function () { const e = pitchLive(); return !!e && !owned(e.key); }, run: function () { const e = pitchLive(); if (e && buy(e.key)) PITCH.i = -1; } },
     { id: "ask", key: "e", label: function () { return "Ask about boats"; }, show: function () { return !pitchLive(); }, run: pitchStart },
+    { id: "naval", key: "hold", label: () => "Military boats", show: () => !pitchLive() && catalog().some(e => e.military),
+      run: function () {
+        const list = catalog();
+        const rows = list.filter(e => e.military).map(e => ({ id: "broker-" + e.key, say: true, label: asIs(e.label), fn: () => {
+          PITCH.i = list.indexOf(e); PITCH.t = CBZ.now || 0; pitchSay(e);
+        } }));
+        CBZ.interactions.then(brokerBody() || deskPoint(), rows, { name: "Military boats", reach: 7 });
+      } },
     { id: "next", key: "hold", label: function () { return "Show bigger"; }, show: function () { return !!pitchLive(); }, run: function () { pitchNext(1); } },
     { id: "prev", key: "wheel", label: function () { return "Show smaller"; }, show: function () { return !!pitchLive() && PITCH.i > 0; }, run: function () { pitchNext(-1); } },
     { id: "finance", key: "wheel", label: function () { const e = pitchLive(); return "Finance " + money(e ? downOf(e) : 0); },

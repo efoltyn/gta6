@@ -170,7 +170,7 @@
     let transfer = null, best = null, bd = REACH * REACH, bx = 0, by = 0, bz = 0;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (!c || c.dead || c.player || !c.pos || !c.group) continue;
+      if (!c || c.dead || c._navalMission || c._landingBusy || c.player || !c.pos || !c.group) continue;
       const rx = c.pos.x - px, rz = c.pos.z - pz;
       const reject = Math.pow((c._hullSpec ? c._hullSpec.loa : 40) * 0.75 + REACH, 2);
       if (rx * rx + rz * rz > reject) continue;
@@ -239,3 +239,323 @@
   if (CBZ.onUpdate) CBZ.onUpdate(37.36, function () { wire(); });
   wire();
 })();
+
+/* A bow ramp is a moving floor. Reuse the hull's walking rig and the
+   vehicle hold's cargo locks, including drive-on and drive-off ownership. */
+(function (C,T) {
+  "use strict";
+  if (!C || !T || !C.onUpdate) return;
+  const F=.95, Z=11.8, LEN=4.4, active=new Map(), point=new T.Vector3();
+  const landing=b=>b && (b._naval==="landing" || b.detailStyle==="landing" || b._hullSpec?.key==="landing" || b.model?.detailStyle==="landing");
+  const stopped=b=>Math.abs(b.v||0)<1.6;
+  const clamp=t=>Math.max(0,Math.min(1,t));
+  const local=(s,p)=>s.group.worldToLocal(point.copy(p));
+  const world=(s,x,y,z)=>s.group.localToWorld(point.set(x,y,z));
+  function ground(x,z,y) {
+    const top=C.builtTopAt?.(x,z,y+1.2);
+    if(Number.isFinite(top) && Math.abs(y-top)<1.7) return top;
+    if(C.cityWaterAt?.(x,z)) return NaN;
+    return C.floorAt?.(x,z,y) || 0;
+  }
+  function shore(s,x,z) {
+    const p=world(s,x,F,z);
+    const y=ground(p.x,p.z,p.y);
+    return Math.abs(p.y-y)<1.7 ? y : NaN;
+  }
+  function onDeck(b,r) {
+    const s=active.get(b);
+    if(!s || !r.pos) return false;
+    const p=local(s,r.pos);
+    return Math.abs(p.x)<3 && p.z>-5.5 && p.z<(s.h.open?16.4:11.9) && Math.abs(p.y-F)<1.7;
+  }
+  function setup(b) {
+    if(!landing(b) || b.dead || b._stab?.capsized || b._stab?.flooded || !b.group?.parent) return null;
+    const existing=active.get(b);
+    if(existing?.group===b.group) return existing;
+    const group=b.group, pivot=group.getObjectByName("landing_ramp");
+    if(!pivot || !C.vehicleHold) return null;
+    if(!b._deckRig){
+      const spec=C.marineHulls?.get("landing")?.deck;
+      if(!spec) return null;
+      const rig=C.movingPlatform?.(group,{...spec,marine:true});
+      if(!rig || rig.inert) return null;
+      b._deckRig=rig;
+    }
+    const rig=b._deckRig, gate=rig.wall("landing_gate");
+    const s={b,group,rig,job:null};
+    const h=C.vehicleHold(b,{
+      id:"landing-"+group.id,label:"Landing craft",sharedRig:rig,manual:true,
+      floor:{x:0,z:3.15,w:5.8,d:17.3,top:F},roof:5.8,
+      ramp:{node:pivot,deckId:"landing_ramp",sillZ:Z,sillTop:F,dir:1,w:5.7,len:LEN,closedRx:-Math.PI/2,openRx:.21,seconds:2.2},
+      allowRamp(open) {
+        if(s.job || b.dead) return false;
+        if(open) return stopped(b);
+        const p=C.player;
+        if(p?.pos && !p.driving) {
+          const q=local(s,p.pos);
+          if(q.z>Z-.3 && q.z<Z+LEN+.2 && Math.abs(q.x)<3 && Math.abs(q.y-F)<1.5) return false;
+        }
+        const t=C.cityArmorRec?.();
+        return !t || !onDeck(b,t);
+      },
+      describe(occ) {
+        return {label:"Landing craft",note:(occ.vehicles?"Tank · ":"")+occ.actors+"/8 aboard"};
+      }
+    });
+    if(!h || h.inert) return null;
+    const H=h._hold;
+    s.h=h; s.H=H;
+    H.onRamp=t=>{
+      if(gate) gate.off=t>.98;
+      if(t<.85 && H.rampWant) {
+        const y=shore(s,0,16.1);
+        const dy=Number.isFinite(y)?world(s,0,F,16.1).y-y:F;
+        H.ramp.openRx=Math.asin(Math.max(-.38,Math.min(.38,dy/LEN)));
+      }
+    };
+    H.fitVehicle=(r,e)=>{
+      if(H.vehicles.length || r.kind!=="tank" || r.destroyed || r._aiActive || r.fuse>0) return false;
+      const p=e.local.p, q=e.local.q, c=Math.abs(1-2*(q.x*q.x+q.y*q.y)), a=Math.abs(2*(q.x*q.z+q.y*q.w));
+      const w=(r.footW||3.7)*.5,d=(r.footL||8)*.5,hw=w*c+d*a,hd=w*a+d*c;
+      if(Math.abs(p.x)+hw>2.3 || p.z-hd< -5.5 || p.z+hd>Z || Math.abs(p.y-F)>.45) return false;
+      p.y=F;
+      e.box={x:p.x,z:p.z,hw,hd,y0:F,y1:F+2.6};
+      e.unstrap=rig.interiorWall(e.box);
+      return true;
+    };
+    active.set(b,s);
+    return s;
+  }
+  function status(b) {
+    const s=setup(b);
+    if(!s) return null;
+    const soldiers=s.H.actors.filter(a=>!a.dead && a._npcAttached?.parent===s.group);
+    const tank=s.H.vehicles[0]?.rec||null;
+    return {open:s.h.open,busy:!!s.job,tank,soldiers,count:soldiers.length};
+  }
+  function ramp(b,open=true) {
+    const s=setup(b);
+    if(!s) return false;
+    return !!s.H.rampWant===!!open || (open?s.h.openRamp():s.h.closeRamp());
+  }
+  function load(b,tank,actors=[]) {
+    const info=status(b), s=active.get(b);
+    if(!info || s.job || (tank && info.tank) || !Array.isArray(actors) || new Set(actors).size!==actors.length ||
+       actors.length+s.H.actors.length>8 || (!tank && !actors.length)) return false;
+    if(actors.length && (!C.npcLife?.attach || actors.some(a=>!a?.group || a.dead || a.inCar || a._npcAttached))) return false;
+    if(tank) {
+      if(tank.kind!=="tank" || !tank.group?.parent || tank._heldBy || tank.destroyed || tank._aiActive || C.cityArmorRec?.()===tank) return false;
+      const g=tank.group, pos=g.position.clone(), q=g.quaternion.clone();
+      tank._detachForHold?.(tank);
+      g.position.copy(world(s,0,F,2.2));
+      s.group.getWorldQuaternion(g.quaternion);
+      if(!s.h.latchVehicle(tank)) {
+        g.position.copy(pos); g.quaternion.copy(q);tank._parkAfterHold?.(tank); return false;
+      }
+      tank.heading=b.heading||0;tank.v=0;
+      if(tank.pos!==g.position) tank.pos.copy(g.position);
+    }
+    for(const actor of actors) {
+      let n=0;
+      while(s.H.actors.some(a=>a._landingSeat===n)) n++;
+      const x=n%2?2.5:-2.5,z=-1+2*Math.floor(n/2);
+      actor._landingSeat=n;
+      s.h.attachActor(actor,{x,y:F,z,yaw:-Math.sign(x)*Math.PI/2,pose:"sit",cushionH:.45,floorBelow:0});
+    }
+    return true;
+  }
+  function clearPath(s,withTank) {
+    const lanes=withTank ? [-2,0,2] : [-2,2];
+    for(const x of lanes) for(const z of [16.15,18,21.5]){
+      if(!Number.isFinite(shore(s,x,z))) return false;
+    }
+    return true;
+  }
+  function unload(b,done) {
+    const info=status(b),s=active.get(b);
+    if(!info?.open || s.job || !stopped(b) || !(info.tank || info.count) || !clearPath(s,info.tank)) return false;
+    const ent=s.H.vehicles[0];
+    s.job={time:0,done,ent,tank:info.tank,soldiers:info.soldiers,from:ent?.local.p.clone(),rot:ent?.local.q.clone()};
+    b._landingBusy=true;
+    if(info.tank) info.tank._landingBusy=true;
+    for(const a of info.soldiers) {
+      const anchor=a._npcAttached.anchor;
+      anchor.pose="stand"; anchor.state="walk"; anchor.yaw=0;
+      if(a.char) {a.char.sitting=false;a.char.seatRef=null;}
+    }
+    return true;
+  }
+  function height(s,x,z) {
+    if(z<=Z) return F;
+    const r=s.H.ramp.openRx,d=LEN*Math.cos(r);
+    if(z<=Z+d) return F-(z-Z)*Math.tan(r);
+    const y=shore(s,x,z);
+    return Number.isFinite(y)?F+y-world(s,x,F,z).y:F-LEN*Math.sin(r);
+  }
+  function finish(s,lost) {
+    const j=s.job, tank=j?.tank || s.H.vehicles[0]?.rec;
+    const soldiers=s.H.actors;
+    s.job=null; s.b._landingBusy=false;
+    if(tank){
+      tank._landingBusy=false;
+      s.h.release(tank);
+      if(tank.group?.parent && !tank.destroyed) {
+        tank.group.rotation.set(0,s.b.heading||0,0);
+        tank.heading=s.b.heading||0;
+        if(!lost) tank.pos.y=shore(s,0,21.5);
+        if(!Number.isFinite(tank.pos.y)) tank.pos.y=0;
+        tank._parkAfterHold?.(tank);
+      }
+    }
+    for(const a of soldiers){
+      if(a._npcAttached?.parent!==s.group) continue;
+      a.group.updateWorldMatrix(true,false);
+      C.npcLife.detach(a,{state:a.dead?"dead":"walk"});
+      delete a._landingSeat;
+      if(!lost && !a.dead) {
+        const y=ground(a.pos.x,a.pos.z,a.pos.y);
+        if(Number.isFinite(y)) a.pos.y=y;
+        a.group.rotation.set(0,s.b.heading||0,0);
+      }
+    }
+    s.H.actors.length=0;
+    j?.done?.(lost?null:{tank:tank&&!tank.destroyed?tank:null,soldiers:j.soldiers.filter(a=>!a.dead)});
+  }
+  // The player may drive in and get out normally. From the helm a parked
+  // friendly tank aligned with the bow can also reverse up the ramp, along
+  // with nearby followers boarding through the two side lanes.
+  function waiting(s) {
+    let tank=null;
+    const soldiers=[];
+    if(!s.H.vehicles.length) for(const v of C.cityMilitaryVehicles||[]) {
+      if(v?.kind!=="tank" || !v.group?.parent || !v.pos || v._heldBy || v._navalMission || v._landingBusy ||
+          v.taken || v._aiActive || v.destroyed || v.fuse>0 || Math.abs(v.v||0)>.3 || !(v.owned || !v.hot || v._hatchOpen)) continue;
+      const p=local(s,v.pos);
+      if(Math.abs(p.x)<1 && p.z>16 && p.z<24 && Math.abs(p.y-F)<1.7 && Math.cos((v.heading||0)-(s.b.heading||0))>.94) { tank=v;break; }
+    }
+    if(s.H.actors.length<8) for(const a of C.cityPeds||[]) {
+      if(!a?.pos || !a.group?.parent || a.dead || a.inCar || a._npcAttached || a._navalMission || a.kind==="dog" ||
+         Math.abs(a.pos.x-s.b.pos.x)>25 || Math.abs(a.pos.z-s.b.pos.z)>25) continue;
+      const p=local(s,a.pos);
+      if(Math.abs(p.x)>4.5 || p.z<15.8 || p.z>23 || Math.abs(p.y-F)>1.7) continue;
+      if(a.companion || a.recruited || C.cityOrders2?.worksForYou(a)) soldiers.push(a);
+      if(soldiers.length+s.H.actors.length>=8) break;
+    }
+    return {tank,soldiers};
+  }
+  function board(s) {
+    if(!s.h.open || !stopped(s.b) || s.job || s.b._navalMission) return false;
+    const {tank,soldiers}=waiting(s);
+    const from=tank && local(s,tank.pos).clone();
+    const starts=soldiers.map(a=>local(s,a.pos).clone());
+    if(!load(s.b,tank,soldiers)) return false;
+    const ent=tank && s.H.vehicles[0];
+    s.job={boarding:true,time:0,tank,ent,from,soldiers,starts};
+    s.b._landingBusy=true;
+    if(tank) tank._landingBusy=true;
+    for(const a of soldiers){
+      const anchor=a._npcAttached.anchor;
+      anchor.pose="stand"; anchor.state="walk"; anchor.yaw=Math.PI;
+      if(a.char) {a.char.sitting=false;a.char.seatRef=null;}
+    }
+    moveAboard(s,0);
+    return true;
+  }
+  function moveAboard(s,dt) {
+    const j=s.job,t=j.time+=dt,u=clamp(t/5.1);
+    if(j.ent){
+      const p=j.ent.local.p;
+      p.lerpVectors(j.from,tankSeat,u); p.y=height(s,p.x,p.z);
+      j.ent.box.x=p.x;j.ent.box.z=p.z;
+      j.ent.local.q.setFromAxisAngle(X,-Math.atan2(height(s,p.x,p.z+2)-height(s,p.x,p.z-2),4));
+      if(u===1) { p.y=F;j.ent.local.q.identity();j.tank._landingBusy=false; }
+    }
+    j.soldiers.forEach((a,i)=>{
+      if(a.dead || a._npcAttached?.parent!==s.group) return;
+      const anchor=a._npcAttached.anchor,n=a._landingSeat,p=j.starts[i],x=n%2?2.5:-2.5;
+      anchor.x=p.x+(x-p.x)*clamp(t/.95);
+      anchor.z=p.z+(-1+2*Math.floor(n/2)-p.z)*u;
+      anchor.y=height(s,anchor.x,anchor.z);
+      a.group.position.set(anchor.x,anchor.y,anchor.z);
+      if(u===1) {
+        anchor.yaw=-Math.sign(x)*Math.PI/2;anchor.pose=anchor.state="sit";
+        if(a.char){a.char.sitting=true;a.char.seatRef={cushion:.45,floorBelow:0};}
+      }
+      a.group.rotation.y=anchor.yaw;
+      anchor.walkSpeed=u<1?Math.abs(-1+2*Math.floor(n/2)-p.z)/5.1:0;
+    });
+    if(u===1) { s.b._landingBusy=false;s.job=null; }
+  }
+  const tankSeat=new T.Vector3(0,F,2.2);
+  const straight=new T.Quaternion();
+  function rollOff(s,dt) {
+    const j=s.job, t=j.time+=dt;
+    if(j.ent && j.tank._heldBy===s.H) {
+      const e=j.ent,u=clamp(t/4.8),z=j.from.z+(21.5-j.from.z)*u;
+      const x=j.from.x*(1-u),dy=height(s,x,z+2)-height(s,x,z-2);
+      e.local.p.set(x,(height(s,x,z-2)+height(s,x,z+2))*.5,z);
+      e.local.q.copy(j.rot).slerp(straight,clamp(t/1.5));
+      e.local.q.multiply(pointQuat.setFromAxisAngle(X,-Math.atan2(dy,4)));
+      if(e.box){e.box.x=x;e.box.z=z;}
+    }
+    for(const a of j.soldiers) {
+      if(a.dead || a._npcAttached?.parent!==s.group) continue;
+      const n=a._landingSeat, row=Math.floor(n/2), sign=n%2?1:-1;
+      const anchor=a._npcAttached.anchor, start=-1+2*row;
+      const z=Math.min(17.5+1.2*row,start+t*4),x=sign*(2.5+clamp((z-15)/2)*.85);
+      anchor.x=x; anchor.z=z; anchor.y=height(s,x,z);
+      a.group.position.set(x,anchor.y,z);
+      a.group.rotation.y=0;
+      anchor.walkSpeed=z<17.5+1.2*row?4:0;
+    }
+    if(t>=5.1) finish(s,false);
+  }
+  const X=new T.Vector3(1,0,0),pointQuat=new T.Quaternion();
+  C.landingCraft={load,unload,ramp,status,onDeck};
+  function cargoAction(s) {
+    if(!s || !s.h.open || s.b._navalMission || s.job || !stopped(s.b)) return null;
+    if(s.H.vehicles.length || s.H.actors.length) {
+      if(!clearPath(s,!!s.H.vehicles.length)) return null;
+      return {id:"landing-unload",label:"Land cargo",fn:()=>unload(s.b)};
+    }
+    const q=waiting(s);
+    if(q.tank || q.soldiers.length) return {id:"landing-load",label:q.tank?"Load tank":"Board crew",fn:()=>board(s)};
+    return null;
+  }
+  C.navalCargoWords=b=>{
+    const s=setup(b);
+    if(!s || s.job || b._navalMission || !(s.h.open || s.h.closed)) return [];
+    const rows=[];
+    if(s.H.spec.allowRamp(!s.h.open)) rows.push({id:"landing-ramp",label:s.h.open?"Raise ramp":"Lower ramp",fn:()=>ramp(b,!s.h.open)});
+    const action=cargoAction(s); if(action) rows.push(action);
+    return rows;
+  };
+  C.interactions?.register("vehhold",{
+    id:"landing-cargo",slot:"i",thumb:true,
+    canShow:h=>!!cargoAction(active.get(h?._hold?.rec)),
+    label:h=>cargoAction(active.get(h?._hold?.rec))?.label,
+    onSelect:h=>cargoAction(active.get(h?._hold?.rec))?.fn()
+  });
+  // Buoyancy writes the hull tilt late in the frame, after the ordinary
+  // vehicle hold pass. Keep the tank planted on that final deck pose.
+  C.onUpdate(38.81,()=>{
+    for(const s of active.values()) if(s.H.vehicles.length) s.h.syncMounted();
+  });
+  let scan=0;
+  C.onUpdate(12.68,dt=>{
+    if((scan-=dt)<=0 && C.game.mode==="city") {
+      scan=.4;
+      for(const b of C.cityCars||[]) if(landing(b) && !active.has(b)) setup(b);
+    }
+    for(const [b,s] of active) {
+      if(b.dead || !s.group.parent || s.group!==b.group || C.game.mode!=="city" || b._stab?.capsized || b._stab?.flooded) {
+        finish(s,true);s.h.dispose();active.delete(b);
+        if(b.hold===s.h) b.hold=null;
+        continue;
+      }
+      if(s.job?.boarding) moveAboard(s,dt);
+      else if(s.job) rollOff(s,dt);
+      else if(!stopped(b) && s.H.rampWant) s.h.closeRamp();
+    }
+  });
+})(window.CBZ,window.THREE);

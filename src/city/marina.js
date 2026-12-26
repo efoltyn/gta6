@@ -905,6 +905,7 @@
       if (CBZ.marineHulls && CBZ.marineHulls.list) {
         try {
           for (const r of CBZ.marineHulls.list()) {
+            if (r.military) continue; // The military fleet uses its own outer roadstead.
             const h = r && (r.hull || r.spec);
             if (h && isFinite(h.loa) && isFinite(h.beam)) {
               // The swim steps can extend several metres beyond the waterline.
@@ -1151,7 +1152,7 @@
     // Size each demo slip to the actual boat selected by the dealer.
     // The old row parked 14 m cruisers broadside at 7 m intervals.
     const demoCatalog = CBZ.cityBoatyard && CBZ.cityBoatyard.catalog ? CBZ.cityBoatyard.catalog() : [];
-    const demos = demoCatalog.slice().reverse().filter(h => h.loa <= (L.arms ? 8 : 14) &&
+    const demos = demoCatalog.slice().reverse().filter(h => !h.military && h.loa <= (L.arms ? 8 : 14) &&
       h.model && CBZ.cityEcon && CBZ.cityEcon.carByName(h.model));
     for (let i = 0; i < L.dealBerths; i++) {
       const h = demos[i % demos.length] || SMALL_FB;
@@ -2427,6 +2428,45 @@
      off CBZ.spawnCityTraffic (which also clears cityCars on every run, so the
      marina must re-fire after each respawn or it goes empty).
      ============================================================ */
+  // A launched military vessel shares the streamed car body, moving deck,
+  // damage and helm paths with a purchased boat. The caller owns its route.
+  CBZ.citySpawnNaval = function (key, x, z, heading) {
+    const hull = CBZ.marineHulls?.get(key);
+    if (!hull?.military || !CBZ.city?.arena || !CBZ.cityMakeCar ||
+        !Number.isFinite(x) || !Number.isFinite(z) || !Number.isFinite(heading) || !waterAt(x,z)) return null;
+    const m = CBZ.cityEcon?.carByName(hull.model);
+    if (m?.naval !== key || m.detailStyle !== key) return null;
+    const c = CBZ.cityMakeCar(x, z, heading, false, m, 0, null);
+    if (!c) return null;
+    c.ai = false; c.road = null; c.v = c.baseV = c.vx = c.vz = 0;
+    c._naval = key; c._seaCrewed = true; c._hullSpec = hull.spec;
+    return c;
+  };
+
+  // Keep the large hulls clear of civilian traffic. Use the surveyed
+  // anchorages as a starting point but leave the owner's berths available.
+  function navalResidents() {
+    if (!CBZ.city?.arena || !CBZ.marineHulls?.get("patrol") || !CBZ.waterField?.shoreAt) return;
+    ensureFallbackBerths();
+    const port = berths.find(b => b.kind === "anchorage") || berths[0];
+    if (!port) return;
+    const origin = site ? { x: site.arms.x1 + 42, z: site.arms.n - 20, heading: Math.PI / 2 } : port;
+    for (const key of ["patrol", "landing", "cutter"]) {
+      const spec = CBZ.marineHulls.spec(key);
+      const id = "naval-" + key;
+      let b = berthById(id);
+      if (!b) {
+        const at = offshore(origin, spec, Math.max(12, spec.loa * .65));
+        if (!at) continue;
+        b = registerBerth({ ...at, id, loa: spec.loa, beam: spec.beam, resident: true,
+          kind: "naval", label: CBZ.marineHulls.label(key) });
+      }
+      if (!b || b.occupant && CBZ.cityCars.includes(b.occupant)) continue;
+      const c = CBZ.citySpawnNaval(key, b.x, b.z, b.heading);
+      if (!c) continue;
+      c._marinaResident = true; c._berthId = b.id; b.occupant = c;
+    }
+  }
   function spawnResidents() {
     if (!site || !CBZ.cityMakeCar || !CBZ.cityEcon || !CBZ.cityEcon.carByName || !CBZ.city || !CBZ.city.arena) return;
     const fallback = CBZ.cityEcon.carByName("Speedboat");
@@ -2466,7 +2506,7 @@
     function bind() {
       if (!CBZ.spawnCityTraffic || CBZ.spawnCityTraffic._marinaWrapped) return !!(CBZ.spawnCityTraffic && CBZ.spawnCityTraffic._marinaWrapped);
       const orig = CBZ.spawnCityTraffic;
-      const w = function (n) { const r = orig(n); try { spawnResidents(); } catch (e) {} return r; };
+      const w = function (n) { const r = orig(n); try { spawnResidents(); navalResidents(); } catch (e) { console.error("[marina resident]", e); } return r; };
       // carry EVERY existing wrap marker forward (the repo's wrapper doctrine)
       for (const k in orig) { try { w[k] = orig[k]; } catch (e) {} }
       w._marinaWrapped = true;

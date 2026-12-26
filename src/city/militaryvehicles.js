@@ -413,7 +413,7 @@
   // driver's glacis. The deck at the rear and the gun are not entrances.
   // Both the use key and physical contact go through the same lock.
   function parkedTank(v) {
-    return v?.kind === "tank" && !v.taken && !v._aiActive && !v.destroyed && !(v.fuse > 0) &&
+    return v?.kind === "tank" && !v._navalMission && !v._landingBusy && !v.taken && !v._aiActive && !v.destroyed && !(v.fuse > 0) &&
       v.group?.parent && v.group.visible !== false && inWorld(v);
   }
   function tankContact(kick, only) {
@@ -452,6 +452,7 @@
   }
   CBZ.tankHatchTry = kick => tankContact(kick);
   function boardVehicle(rec, hatch) {
+    if (rec?._navalMission || rec?._landingBusy) return false;
     if (rec?.kind === "tank" && !hatch && g.mode === "city") return tankContact(false, rec);
     if (rec && rec._line) return false; // scheduled flights go through their real cabin and cockpit
     if (!rec) return false;
@@ -1533,7 +1534,7 @@
     if (cars && cars.length) {
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
-        if (!c || c.player || !c.pos || c === rec.self) continue;
+        if (!c || c.player || !c.pos || c === rec.self || CBZ.landingCraft?.onDeck(c, rec)) continue;
         const cd = c.dims || {};
         const cw = (cd.width || 2.0) * 0.5, cl = (cd.length || 4.4) * 0.5;
         const reach = maxR + Math.max(cw, cl) + 0.5;

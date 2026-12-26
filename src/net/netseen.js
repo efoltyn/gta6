@@ -28,6 +28,41 @@
   const live = function () { return net.active && g.mode === "city" && g.state === "playing"; };
   let hearing = 0;                       // (inside somebody else's word: nothing of it is said again)
 
+  // Mine owners alone test motion and produce the normal boom event.
+  // Other players see the same idle/armed prop without a second trigger.
+  const mineViews = new Map();
+  function hideMine(key) {
+    const m=mineViews.get(key);
+    if (m) { m.removeFromParent(); mineViews.delete(key); }
+  }
+  function removeMines() { for(const k of mineViews.keys()) hideMine(k); }
+  net.on("_offline",removeMines);
+  net.on("welcome",removeMines);
+  net.on("leave",m=>{for(let i=0;i<3;i++)hideMine(m.id+":"+i);});
+  // A stationary mine has no pending movement update after a pause.
+  // Replay its current pose on join even while the owner has paused.
+  net.on("join",()=>{if(g.state==="playing" || g.state==="paused")CBZ.cityShareMines?.();});
+  CBZ.netMineUpdate=function(slot,p) {
+    if (!net.active || !net.players.size || g.mode!=="city") return;
+    net.sendEv({e:"mineView",s:slot,p:p&&p.map(x=>Math.round(x*1000)/1000)});
+  };
+  net.onEv("mineView",function(m){
+    if (!net.active || m.id===net.id || !net.players.has(m.id) || !Number.isInteger(m.s) || m.s<0 || m.s>=3) return;
+    const key=m.id+":"+m.s, p=m.p;
+    if (p==null) {hideMine(key);return;}
+    if (!Array.isArray(p)||p.length!==8||!p.every(Number.isFinite)||p.some(v=>Math.abs(v)>1e6)||!CBZ.cityMineMesh||!CBZ.scene) return;
+    let prop=mineViews.get(key);
+    if (!prop) {
+      prop=CBZ.cityMineMesh();
+      prop.traverse(o=>{o.userData.mover=true;});
+      mineViews.set(key,prop);
+    }
+    if (!prop.parent) CBZ.scene.add(prop);
+    prop.position.fromArray(p);
+    prop.quaternion.fromArray(p,3).normalize();
+    CBZ.setMineArmed(prop,p[7]===1);
+  });
+
   // ---- detonations -------------------------------------------------------------
   const SAID = [], KEEP = ["power", "radius", "scale", "charge", "dirx", "dirz", "mass", "speed", "energy", "frontal", "kind", "airburst", "cause", "lb", "contact", "door", "byPlayer"];
   // the same thing twice (a tank that both machines let go up): within a breath and a few steps it is one

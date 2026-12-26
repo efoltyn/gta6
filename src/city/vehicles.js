@@ -4162,7 +4162,7 @@
         mass: prof0.mass, armor: prof0.armor, repair: prof0.repair,
         _deferred: true,
       });
-      if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
+      if (model && model.body !== "boat" && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
       if (outOfSlice) {
         CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || lookReady(c.model)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
@@ -4188,7 +4188,7 @@
     // A tiny fraction of genuine halo cars leave the factory/tuner scene with
     // the same purchasable chop-shop booster already fitted. This is rarity,
     // not random clutter: only the top catalog tier can roll it.
-    if (model && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
+    if (model && model.body !== "boat" && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
     tagTailMeshes(c);                     // one traverse per car, at build time
     addOccupants(c);                      // visible driver (+ sometimes a passenger) through the real glass
     c._builtN = grp.children.length;
@@ -6512,6 +6512,7 @@
     // unchanged.
     if (!(COOKOFF() && makeHusk(car))) disposeCar(car);
   }
+  CBZ.cityRetireNaval = function (car) { if (car?._navalMission && !car.player && !car._reap) disposeCar(car); };
   function disposeCar(car) {
     // remove the wreck mesh now; DEFER the array splice to the reaper so we never
     // mutate cityCars mid-iteration (explodeCar fires from inside the AI loop).
@@ -7086,6 +7087,7 @@
 
   // ---- enter / exit ----
   CBZ.cityEnterVehicle = function (car, opts) {
+    if (car?._navalMission || car?._landingBusy) return false;
     wakeCar(car);
     if (!car || car.player) return false;
     // CUFFED (CBZ.arrest.playerCuffed): no hand for the handle, none for the
@@ -11212,7 +11214,7 @@
   }
   if (CBZ.onAlways) CBZ.onAlways(37.9, function () { if (CBZ.isMobileDevice) { if (freeing) lookFree(); lookSweep(performance.now()); } });
   function sleepable(c) {
-    return !c.player && !c.dead && !c.ai && !c._heldBy && !c._runaway && !c._raceCar && !(c.wreckT > 0) && !(c._crash && (c._crash.on || c._crash.a)) &&
+    return !c._navalMission && !c._landingBusy && !c.player && !c.dead && !c.ai && !c._heldBy && !c._runaway && !c._raceCar && !(c.wreckT > 0) && !(c._crash && (c._crash.on || c._crash.a)) &&
       !c._onFire && !c._smoking && !c._husk && !(c.occ && c.occ.jacked) && !c.npcDriver && !c._disaster && !c._routeDrive;
   }
   CBZ.cityCarSleepable = sleepable;     // carinstances.js re-checks it on every proxy, every frame

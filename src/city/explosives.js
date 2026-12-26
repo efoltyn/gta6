@@ -69,6 +69,8 @@
     throwSpeed: 13,     // m/s off the hand when you throw instead of plant
   };
 
+  const MINE = { item: "Proximity Mine", price: 850, maxPlanted: 3, arm: 2, range: 3.2 };
+
   // ONE ENGINE, EVERY GAME (systems/modecaps.js). C4 was written city-only —
   // three `mode !== "city"` gates — and every one of them guarded a shared
   // verb, not a city record: a brick that sticks to a wall and goes off means
@@ -84,11 +86,13 @@
     const e = CBZ.cityEcon;
     if (!e || !e.ITEMS) return false;
     if (!e.ITEMS[C4.item]) e.ITEMS[C4.item] = { value: C4.price, tag: "throwable", c4: true, blastPower: C4.power, blastRadius: C4.radius };
+    if (!e.ITEMS[MINE.item]) e.ITEMS[MINE.item] = { value: MINE.price, tag: "throwable", mine: true, blastPower: 1, blastRadius: 6 };
     const guns = e.SHOP_STOCK && e.SHOP_STOCK.guns;
     if (guns && guns.indexOf(C4.item) < 0) {
       const gi = guns.indexOf("Grenade");
       if (gi >= 0) guns.splice(gi + 1, 0, C4.item); else guns.push(C4.item);
     }
+    if (guns && !guns.includes(MINE.item)) guns.splice(guns.indexOf(C4.item) + 1, 0, MINE.item);
     return true;
   }
   ensureItem();
@@ -107,6 +111,12 @@
     return CBZ.cityEcon || null;
   }
   function count() { const e = econ(); return (e && e.count) ? e.count(C4.item) : ((g.cityInv && g.cityInv[C4.item]) || 0); }
+  function mineCount() { return econ()?.count?.(MINE.item) ?? g.cityInv?.[MINE.item] ?? 0; }
+  let liveMines = 0;
+  function remoteCount() { return planted.length - liveMines; }
+  function canUse(mine) {
+    return mine ? mineCount() > 0 && liveMines < MINE.maxPlanted : count() > 0 && remoteCount() < C4.maxPlanted;
+  }
   function syncHud() { g.cityC4 = count(); if (CBZ.cityHudDirty) CBZ.cityHudDirty(); }
   // one voice per mode (same routing finishPlant always used, now shared)
   function note(line, s) {
@@ -140,7 +150,13 @@
     if (ch.door) ch.door._charge = planted.some(other => other !== ch && other.door === ch.door);
     if (ch.mesh && ch.mesh.parent) ch.mesh.parent.remove(ch.mesh);
     const i = planted.indexOf(ch);
-    if (i >= 0) planted.splice(i, 1);
+    if (i >= 0) {
+      planted.splice(i, 1);
+      if (ch.mine) {
+        liveMines--;
+        CBZ.netMineUpdate?.(ch.slot, null);
+      }
+    }
   }
   function clearPlanted() { while (planted.length) removeCharge(planted[0]); }
   CBZ.cityClearC4 = clearPlanted;
@@ -154,9 +170,18 @@
   // placement without spending a second brick or moving the player's arm.
   function finishPlant(ch) {
     const e = econ();
-    if (!(e && e.take && e.take(C4.item, 1))) { removeCharge(ch); return; }   // count raced to zero — eat the press
+    if (!(e && e.take && e.take(ch.mine ? MINE.item : C4.item, 1))) { removeCharge(ch); return; }   // count raced to zero — eat the press
     ch.mesh.userData.c4Placed = true;
     ch.mesh.traverse(o => { o.userData.mover = true; });  // keep its meshes out of the static surface index
+    if (ch.mine) {
+      liveMines++;
+      ch.slot = 0;
+      while (planted.some(other => other.mine && other.slot === ch.slot)) ch.slot++;
+      ch.motion = new WeakMap();
+      ch.sample = 0;
+      ch.age = ch.waitScan = 0;
+      ch.armed = ch.ownerClear = false;
+    }
     planted.push(ch);
     syncHud();
     if (!ch.fly && CBZ.fpsPunchAnim) CBZ.fpsPunchAnim(true); // reach-and-press pose, not a punch sound
@@ -173,11 +198,11 @@
   // thin +Y axis along the normal) and, on a car or a person, handed to that
   // object's group so it rides it. Returns true when a charge went on.
   const _q = new THREE.Quaternion(), _nn = new THREE.Vector3();
-  function plantAt(pl) {
+  function plantAt(pl, mine = false) {
     const P = CBZ.player, e = econ();
     if (!pl || !P || !e || !c4Live()) return false;
-    if (count() <= 0 || planted.length >= C4.maxPlanted) return false;
-    const ch = { mesh: buildMesh(), car: null, body: null, wall: null, fly: null, x: 0, y: 0, z: 0, det: null, blink: rng() };
+    if (!canUse(mine)) return false;
+    const ch = { mine, mesh: mine ? CBZ.cityMineMesh() : buildMesh(), car: null, body: null, wall: null, fly: null, x: 0, y: 0, z: 0, det: null, blink: rng() };
     seat(ch, pl, true);
     finishPlant(ch);
     return planted.indexOf(ch) >= 0;
@@ -206,10 +231,10 @@
       // a wall or a door is a CONTACT charge (breach.js opens what it is stuck
       // to); a brick on the floor is not
       if (pl.stick === "wall") ch.wall = { x: _nn.x, y: _nn.y, z: _nn.z };
-      if (pl.stick === "wall") { ch.door = streetDoor(pl.ref, _v.x, _v.y, _v.z); if (ch.door) ch.door._charge = true; }
+      if (!ch.mine && pl.stick === "wall") { ch.door = streetDoor(pl.ref, _v.x, _v.y, _v.z); if (ch.door) ch.door._charge = true; }
       if (CBZ.scene && ch.mesh.parent !== CBZ.scene) CBZ.scene.add(ch.mesh);
     }
-    if (byHand && pl.stick !== "ground") tape(ch.mesh, pl.stick === "body" ? 0.10 : 0.19);
+    if (byHand && !ch.mine && pl.stick !== "ground") tape(ch.mesh, pl.stick === "body" ? 0.10 : 0.19);
   }
   /* TWO STRIPS OF TAPE over it, their ends pressed flat on whatever it hangs on. */
   let tapeMat = null; const tapes = {};
@@ -244,7 +269,8 @@
     });
     if (D && D.chips) for (const s of [-1, 1]) try { D.chips(d.wx - d.inz * s * (d.w || 1) * 0.5, p.y, d.wz + d.inx * s * (d.w || 1) * 0.5, { kind: "wood", count: 12, power: 1.3, dir: { x: d.inx, y: 0.15, z: d.inz }, dust: false }); } catch (e) {}
   }
-  CBZ.cityC4PlantAt = plantAt;
+  CBZ.cityC4PlantAt = pl => plantAt(pl);
+  CBZ.cityMinePlantAt = pl => plantAt(pl, true);
   CBZ.cityC4MaxPlanted = function () { return C4.maxPlanted; };
 
   // ---- THROW: the same brick, given to gravity. It arms on first contact and
@@ -253,10 +279,10 @@
   // A THROWN charge that lands loose is deliberately NOT a contact breach:
   // systems/breach.js only opens what a charge is STUCK to, which is the real
   // distinction between a satchel charge and a bomb lying on the floor.
-  function tryThrow() {
+  function tryThrow(mine = false) {
     const P = CBZ.player, e = econ();
     if (!P || !P.pos || P.dead || P.driving || !e || !c4Live()) return false;
-    if (count() <= 0 || planted.length >= C4.maxPlanted) return false;
+    if (!canUse(mine)) return false;
     const f = aimFwd();
     const pitch = CBZ.fps?.active ? -(CBZ.fps.fp || 0) : (CBZ.cam?.pitch || 0);
     const h = CBZ.playerChar?.stature || 1, strength = CBZ.careerBuild?.stats().strength || 1;
@@ -264,7 +290,7 @@
     const v = P.vel || P; // same running carry as the other thrown items
     const vx = f.x * horizontal + (Number.isFinite(v.vx) ? .6 * v.vx : 0);
     const vz = f.z * horizontal + (Number.isFinite(v.vz) ? .6 * v.vz : 0);
-    const ch = { mesh: buildMesh(), car: null, body: null, wall: null, det: null, blink: rng(),
+    const ch = { mine, mesh: mine ? CBZ.cityMineMesh() : buildMesh(), car: null, body: null, wall: null, det: null, blink: rng(),
       x: P.pos.x, y: (P.pos.y || 0) + 1.45 * h, z: P.pos.z,
       fly: { vx, vy: -Math.sin(pitch) * speed + 2.2 * strength, vz, t: 0 } };
     ch.mesh.position.set(ch.x, ch.y, ch.z);
@@ -276,7 +302,8 @@
     travel(ch, f.x * .55 * h, 0, f.z * .55 * h, 0, 0);
     return true;
   }
-  CBZ.cityC4Throw = tryThrow;
+  CBZ.cityC4Throw = () => tryThrow();
+  CBZ.cityMineThrow = () => tryThrow(true);
 
   function travel(ch, dx, dy, dz, dt, lag) {
     const len = Math.hypot(dx, dy, dz);
@@ -284,7 +311,7 @@
     _n.set(dx, dy, dz).multiplyScalar(1 / len);
     const hit = CBZ.heldItem?.surface?.(ch, _n, len, dt, lag);
     if (hit) {
-      seat(ch, CBZ.heldItemModel.placement(hit, len + .0001), false);
+      seat(ch, CBZ.heldItemModel.placement(hit, len + .0001, ch.mesh.userData.thick), false);
       return;
     }
     ch.x += dx; ch.y += dy; ch.z += dz;
@@ -313,7 +340,7 @@
   // ---- DETONATE: every planted charge, rippled 0.12s apart so a daisy-chain
   // reads as a rolling barrage instead of one merged flash ----
   function detonateAll() {
-    if (!planted.length) return false;
+    if (!remoteCount()) return false;
     /* DET CORD. FM 90-10-1 app.M is explicit: breaching charges are "primed
        with detonating cord or MDI to obtain SIMULTANEOUS detonation, which
        will blow a hole large enough for a man to fit through". Two bricks
@@ -331,12 +358,12 @@
     const claimed = new Array(planted.length).fill(false);
     let wave = 0;
     for (let i = 0; i < planted.length; i++) {
-      if (claimed[i] || planted[i].det != null) continue;
+      if (planted[i].mine || claimed[i] || planted[i].det != null) continue;
       claimed[i] = true;
       const lead = planted[i];
       let lb = C4.lb;
       for (let j = i + 1; j < planted.length; j++) {
-        if (claimed[j] || planted[j].det != null) continue;
+        if (planted[j].mine || claimed[j] || planted[j].det != null) continue;
         if (pos[i].distanceToSquared(pos[j]) > CR2) continue;
         claimed[j] = true;
         lb += C4.lb;
@@ -372,6 +399,17 @@
     // a satellite consumed by a det-cord cluster already went off inside the
     // lead charge's bang — it must not fire a second one.
     if (ch.silent) return;
+    if (ch.mine) {
+      // A sensor event uses the ordinary area effect. No remote grouping,
+      // automatic door destruction or special wall-breach logic.
+      const by = CBZ.city?.playerActor || CBZ.player;
+      if (CBZ.detonate) CBZ.detonate(p.x, p.y, p.z, "proximity", { by, byPlayer: true });
+      else CBZ.cityExplosion?.(p.x, p.z, { y: p.y, power: 1, radius: 6, byPlayer: true, kind: "proximity" });
+      CBZ.cityCrime?.(120, {x:p.x, z:p.z, type:"bombing"});
+      CBZ.cityAlarm?.(p.x, p.z, 40, 1.6, by);
+      CBZ.cityPostEvent?.({type:"explosion",pos:{x:p.x,y:p.y,z:p.z},radius:80,intensity:2});
+      return;
+    }
 
     /* THE CHARGE TABLE (systems/breach.js) OWNS WHAT A STUCK CHARGE OPENS.
        This is the owner's "real math, put into Gang City and then throughout
@@ -468,21 +506,83 @@
     if (!c4Live() || g.state !== "playing") return;
     if (CBZ.cityMenuOpen || CBZ.invOpen || !CBZ.player || CBZ.player.dead) return;
     if (CBZ.player._aircraft) return;
-    if (!(count() > 0 || planted.length)) return;
+    if (!(count() > 0 || remoteCount())) return;
     const H = CBZ.heldItem;
     if (!H) return;
     e.preventDefault();
     if (e.stopImmediatePropagation) e.stopImmediatePropagation();
     const cur = H.current();
-    H.select(cur === "c4" && planted.length ? "detonator" : (count() > 0 ? "c4" : "detonator"));
+    H.select(cur === "c4" && remoteCount() ? "detonator" : (count() > 0 ? "c4" : "detonator"));
   }, true);
 
   // headless / phone / harness handles
   CBZ.cityC4Count = count;
-  CBZ.cityC4Planted = function () { return planted.length; };
+  CBZ.cityC4Planted = remoteCount;
+  CBZ.cityMinePlanted = () => liveMines;
+  CBZ.cityMineCount = mineCount;
+  CBZ.cityMineMaxPlanted = () => MINE.maxPlanted;
 
   CBZ.cityC4Detonate = detonateAll;
 
+  // The owner simulates the sensor. Compare positions, not facing or
+  // idle animation. Cache just the nearby candidates and sweep between
+  // samples so a fast vehicle can cross the whole circle in a slow frame.
+  const movers = [], minePose = new THREE.Quaternion();
+  const range2 = MINE.range ** 2;
+  function moved(ch, a, p, vehicle, owner) {
+    if (!p || a.dead || a.destroyed || a.loading || a.escaped || a.hp === 0) return false;
+    const x = p.x, y = (p.y || 0) + (vehicle ? .65 : .85), z = p.z;
+    if (Math.abs(x-ch.x)>22 || Math.abs(z-ch.z)>22 || Math.abs(y-ch.y)>6) return false;
+    const dx = x-ch.x, dy = y-ch.y, dz = z-ch.z;
+    let last = ch.motion.get(a);
+    if (!last) {
+      last = {};
+      ch.motion.set(a,last);
+    }
+    const was = last.seq === ch.sample-1;
+    const vx = x-last.x, vy = y-last.y, vz = z-last.z;
+    last.seq = ch.sample; last.x=x; last.y=y; last.z=z;
+    if (!ch.armed || !was || (owner && !ch.ownerClear)) return false;
+    const dist2 = vx*vx + vy*vy + vz*vz;
+    if (!(dist2 > .0009) || dist2 > 400 || Math.abs(vy)>2.25) return false;
+    const t = Math.max(0, Math.min(1, (dx*vx + dy*vy + dz*vz)/dist2));
+    const u = dx-t*vx, v = dy-t*vy, w = dz-t*vz;
+    if (u*u+v*v+w*w > range2 || Math.abs(v)>2.25) return false;
+    if (ch.wall && ch.wall.x*u + ch.wall.y*v + ch.wall.z*w < -.04) return false;
+    return !CBZ.clearLineOfFire || CBZ.clearLineOfFire(ch.x,ch.y,ch.z,x-t*vx,y-t*vy,z-t*vz);
+  }
+  function scan(ch) {
+    ch.sample++;
+    const P=CBZ.player, ride=P?._vehicle || P?._aircraft, at=ride?.pos || P?.pos;
+    const wasClear=ch.ownerClear;
+    if (at && !ch.ownerClear && (at.x-ch.x)**2+(at.z-ch.z)**2+((at.y||0)-ch.y)**2 > (MINE.range+.4)**2) ch.ownerClear=true;
+    if (P && moved(ch,P,at,!!ride,true) && wasClear) return true;
+    const carrier = ch.machine || ch.body || ch.car;
+    if (carrier && carrier!==ride && moved(ch,carrier,carrier.pos || carrier.group?.position,!!(ch.machine||ch.car),false)) return true;
+    for (let i=0;i<movers.length;i++) {
+      const a=movers[i];
+      if (!a || a===P || a.isPlayer || a===carrier || a===ride || a.group && a.group===CBZ.playerChar?.group) continue;
+      const pos=a.driving && (a.carWay?.last?.() || a.carVis?.position) || a.way?.last?.() || a.pos || a.group?.position;
+      if (moved(ch,a,pos,!!a.driving,false)) return true;
+    }
+    for (const list of [CBZ.cityCars, CBZ.cityMilitaryVehicles, CBZ.netBombTargets?.(ch.x,ch.z)]) {
+      if (!list) continue;
+      for (let i=0;i<list.length;i++) {
+        const car=list[i];
+        if (!car || car===ride || car===carrier || car.player || car.group && !car.group.parent) continue;
+        if (moved(ch,car,car.pos || car.group?.position,true,false)) return true;
+      }
+    }
+    return false;
+  }
+  function share(ch,force) {
+    if (!CBZ.netMineUpdate || !CBZ.net?.active || ch.fly) return;
+    if (!force && ch.sentArm===ch.armed && (ch.x-ch.sx)**2+(ch.y-ch.sy)**2+(ch.z-ch.sz)**2 < .01) return;
+    const q=ch.mesh.getWorldQuaternion(minePose);
+    ch.sx=ch.x; ch.sy=ch.y; ch.sz=ch.z; ch.sentArm=ch.armed;
+    CBZ.netMineUpdate(ch.slot, [ch.x,ch.y,ch.z,q.x,q.y,q.z,q.w,ch.armed?1:0]);
+  }
+  CBZ.cityShareMines = function () { for(const ch of planted) if(ch.mine) share(ch,true); };
   // ---- per-frame: flight, LED blink, ripple countdown, and
   // the fresh-run reset (same g.elapsed-rewind trick the grenades use). ----
   let _lastElapsed = 0, _blink = 0;
@@ -495,8 +595,11 @@
     if (!planted.length) return;
     // blink every LED in lockstep (armed charges strobe fast — last warning)
     _blink += dt;
+    let rosterReady=false;
     for (let i = planted.length - 1; i >= 0; i--) {
       const ch = planted[i];
+      if (ch.mine && g.state !== "playing") continue;
+      const inFlight = !!ch.fly;
       // A delayed signal does not freeze a tumbling charge in midair.
       if (ch.fly) stepFlight(ch, ch.det != null ? Math.min(dt, ch.det) : dt);
       const host = ch.car || ch.machine || ch.body;
@@ -515,6 +618,39 @@
           ch.mesh.getWorldQuaternion(ch.lastRotation || (ch.lastRotation = new THREE.Quaternion()));
         }
       }
+      if (ch.mine) {
+        if (ch.fly) {
+          if (ch.sentArm !== undefined) CBZ.netMineUpdate?.(ch.slot,null);
+          if (ch.armed) CBZ.setMineArmed(ch.mesh,false);
+          ch.age=ch.waitScan=0; ch.armed=false; ch.sentArm=undefined;
+          continue;
+        }
+        if (!inFlight) ch.age+=dt;
+        const ready = ch.age+1e-7 >= MINE.arm && !ch.armed;
+        if (ready) {
+          ch.armed=true;
+          CBZ.setMineArmed(ch.mesh,true);
+        }
+        ch.waitScan-=dt;
+        if (ready || ch.waitScan<=0) {
+          ch.waitScan=.09;
+          share(ch,false);
+          if (ch.age >= MINE.arm-.25) {
+            if (!rosterReady) {
+              movers.length=0;
+              const people=CBZ.worldActors?.(movers);
+              if (people && people!==movers) for(const a of people) movers.push(a);
+              CBZ.netRemoteList?.(movers);
+              CBZ.netPuppetTargets?.(movers);
+              rosterReady=true;
+            }
+            if (scan(ch)) { boom(ch); continue; }
+          }
+        }
+        const lamp=ch.mesh.userData.led;
+        if (lamp) lamp.visible=ch.armed || (_blink * 3 % 1)<.5;
+        continue;
+      }
       if (ch.det != null) {
         ch.det -= dt;
         const armed = ch.mesh.userData.led;
@@ -525,5 +661,6 @@
       const led = ch.mesh.userData.led;
       if (led) led.visible = (_blink * 1.6 % 1) < 0.25;   // slow idle blink
     }
+    if (rosterReady) movers.length=0;
   });
 })();

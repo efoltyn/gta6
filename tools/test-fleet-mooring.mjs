@@ -41,6 +41,14 @@ for (const [i,b] of traffic.entries()) {
   assert(!B.claim(b, "test"));
   register(C.marineHulls.get(["yacht46","yacht88","yacht156"][i]).spec,b.occupant,b.id);
 }
+const naval = [];
+for (const key of ["patrol", "landing", "cutter"]) {
+  const b = B.byId("naval-" + key);
+  assert(b?.resident && b.occupant?._naval === key, "no station for " + key);
+  assert(!B.claim(b, "test") && !b.occupant.owned && !b.occupant.ai);
+  register(C.marineHulls.spec(key), b.occupant, b.id);
+  naval.push([key,Math.round(b.x),Math.round(b.z)]);
+}
 game.cash = 1e12;
 const catalog = yard.catalog();
 assert(catalog.length >= 17);
@@ -69,7 +77,7 @@ assert(yard.buy(sold.key));
 assert.equal(C.boatFleet().length, catalog.length);
 const restored = { ...C.boatOwned(sold.key), berthId: traffic[0].id };
 assert.equal(yard.berthOf(restored)?.id, C.boatOwned(sold.key).berthId);
-const report = { frontier, device, resident: traffic.length, bought: catalog.length, unique: new Set(joined).size, probes: fleet.length*15, pairs: fleet.length*(fleet.length-1)/2, failures };
+const report = { frontier, device, resident: traffic.length, naval, bought: catalog.length, unique: new Set(joined).size, probes: fleet.length*15, pairs: fleet.length*(fleet.length-1)/2, failures };
 process.stdout.write(JSON.stringify(report) + "\n");
 assert.deepEqual(failures, []);
 if (frontier) {

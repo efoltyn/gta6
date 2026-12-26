@@ -137,7 +137,7 @@
   function loadPhotos() {
     if (requested || typeof fetch !== "function") return;
     requested = true;
-    pendingIndex = fetch(bakeUrl("index.json?v=shops1226")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+    pendingIndex = fetch(bakeUrl("index.json?v=mines1226")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
       if (!m || !m.icons) return;
       BAKED = m.icons;
       if (typeof htmlCache === "object") for (const h in htmlCache) delete htmlCache[h];
@@ -466,6 +466,20 @@
       "OABAAAAAABBO",
       ".OABBBBBBBO.",
       "..OOOOOOOO..",
+      "............",
+    ],
+    mine: [
+      "............",
+      "............",
+      "...OOOOOO...",
+      ".OOBBCCAABO.",
+      "OABBBAABBBAO",
+      "OBBAACCAABBO",
+      "OABBBAABBBAO",
+      "OCCBBCBBCCCO",
+      ".OCBBBBBBCO.",
+      "..OOOOOOOO..",
+      "............",
       "............",
     ],
     bomb: [
@@ -1031,6 +1045,7 @@
     melee:     [0xbcc6d0, 0x35302a, 0x4a5058],
     ammo:      [0x8d6a3a, 0xc9a24a, 0x4c3820],
     grenade:   [0x4f5c3f, 0x2a2f22, 0x2a3024],
+    mine:      [0xdfedea, 0x27edff, 0x253542],
     bomb:      [0x3a4048, 0xc8b46a, 0x20242a],
     medkit:    [0xd8d3c8, 0xd23a34, 0x6f6b62],
     bandage:   [0xeeeae0, 0xd8d1c1, 0x8f8878],   // gauze / its shadowed turns / the core
@@ -1315,7 +1330,7 @@
   // drug is by name too: weed, crystal, a gram bag and a kilo brick are four
   // different objects of one tone, and keying them by tone photographed the
   // first one asked for and handed that picture to all four.
-  const BY_NAME = { gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1 };
+  const BY_NAME = { mine: 1, gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1 };
   function renderKey(kind, name, row) {
     // A suit's cloth colour alone cannot distinguish a double-breasted
     // jacket from a two-piece or a tux in the same navy.
@@ -1514,6 +1529,7 @@
   function kindOf(name, row) {
     const n = String(name == null ? "" : name).toLowerCase();
     row = row || null;
+    if (n === "proximity mine" || row?.mine) return "mine";
     // a named prison object outranks the row's generic facts (a city row may
     // call brass knuckles `melee`, which draws the shop knife); only a real
     // firearm row keeps its gun.

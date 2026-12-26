@@ -39,19 +39,25 @@
   if (!CBZ || !THREE || !CBZ.heldItemModel) return;
   const M = CBZ.heldItemModel;
 
-  let held = null;          // "c4" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | null
+  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | null
   let down = false, downT = 0;
   let pressedT = 0;         // the push-and-return after a brick goes on
   let squeezeT = -1, squeezeFired = false;
   let throwGone = 0;        // the frag has left the hand; a fresh one comes up after
   let ghostPl = null;       // this frame's placement under the look
-  let lastMode = "", hinted = false;
+  let lastMode = "";
+  const hinted = new Set();
 
   function game() { return CBZ.game || {}; }
   function mode() { return game().mode || ""; }
   function blastLive() { return CBZ.modeHas ? CBZ.modeHas("blast") : mode() === "city"; }
   function c4Count() { try { return CBZ.cityC4Count ? CBZ.cityC4Count() | 0 : 0; } catch (e) { return 0; } }
   function planted() { try { return CBZ.cityC4Planted ? CBZ.cityC4Planted() | 0 : 0; } catch (e) { return 0; } }
+  function placeable() { return held === "c4" || held === "mine"; }
+  function canPlace() {
+    if (held === "mine") return CBZ.cityMineCount?.() > 0 && CBZ.cityMinePlanted?.() < CBZ.cityMineMaxPlanted?.();
+    return c4Count() > 0 && planted() < (CBZ.cityC4MaxPlanted?.() ?? M.MAX_OUT);
+  }
   function econMode() { return CBZ.economyMode ? CBZ.economyMode() : mode() === "city"; }
   function grenades() { try { return econMode() && CBZ.cityGrenadeCount ? CBZ.cityGrenadeCount() | 0 : 0; } catch (e) { return 0; } }
   function smokes() { try { return econMode() && CBZ.citySmokeCount ? CBZ.citySmokeCount() | 0 : 0; } catch (e) { return 0; } }
@@ -59,7 +65,7 @@
   function wrapping() { try { return !!(CBZ.vitals && CBZ.player && CBZ.vitals.bandaging(CBZ.player) >= 0); } catch (e) { return false; } }
   function state() {
     const live = blastLive();
-    return { c4: live ? c4Count() : 0, planted: live ? planted() : 0, grenades: grenades(), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
+    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
   }
   function gunDrawn() { try { return !!(CBZ.fpsArmed && CBZ.fpsArmed()); } catch (e) { return false; } }
   function holsterGun() {
@@ -90,9 +96,10 @@
     if (k === held) { setHeld(null); sfx("equip", { volume: 0.25 }); return true; }   // picked again = put away
     holsterGun();
     setHeld(k);
-    if (k === "c4" && !hinted && CBZ.city && CBZ.city.note) {
-      hinted = true;
-      CBZ.city.note((CBZ.isMobileDevice ? "Tap" : "Click") + " to throw · Hold to stick", 2.4);
+    if (placeable() && !hinted.has(k) && CBZ.city?.note) {
+      hinted.add(k);
+      const action = CBZ.isMobileDevice || CBZ.touchMode ? "Tap" : "Click";
+      CBZ.city.note(action + " to throw · Hold to stick" + (k === "mine" ? " · Arms in 2s" : ""), k === "mine" ? 3 : 2.4);
     }
     sfx("equip", { volume: 0.4 });
     return true;
@@ -119,13 +126,13 @@
       return true;
     }
     if (P.driving) return false;           // the brick and the frag want both feet on the ground
-    if (held === "c4") {
+    if (placeable()) {
       if (throwGone > 0 || pressedT > 0) return true;
       if (isDown && !down) { down = true; downT = 0; }
       else if (!isDown && down) {
         // A completed press consumes down in tick(). Release cannot also throw it.
         down = false;
-        if (CBZ.cityC4Throw && planted() < M.MAX_OUT) {
+        if (canPlace()) {
           lastPl = ghostPl = null; throwGone = THROW; flown = pinned = false;
         }
       }
@@ -149,12 +156,12 @@
   let pinned = false, throwPow = 1, flown = false;
   const thrown = function () { return held === "grenade" || held === "smoke"; };
   function pin() { pinned = false; sfx("switch", { volume: 0.5, pitch: 1.6 }); }
-  const winding = () => thrown() || (held === "c4" && (throwGone > 0 || (down && !ghostPl)));
+  const winding = () => thrown() || (placeable() && (throwGone > 0 || (down && !ghostPl)));
   function throwTick(inMotion) {
-    if (held === "c4") {
+    if (placeable()) {
       if (inMotion && !flown && THROW - throwGone >= LEAVE) {
         flown = true;
-        if (CBZ.cityC4Throw && CBZ.cityC4Throw()) sfx("whoosh", { volume: 0.4 });
+        if (held === "mine" ? CBZ.cityMineThrow?.() : CBZ.cityC4Throw?.()) sfx("whoosh", { volume: 0.4 });
         else throwGone = 0;
       }
       return;
@@ -166,12 +173,12 @@
   // 0..1 up and back, 0..1 over and through, 0..1 back to rest
   const s01 = function (a, b, v) { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
   function throwPhase(o) {
-    const t = throwGone > 0 ? THROW - throwGone : 0; o.pin = down && held !== "c4" ? s01(0, PIN * 0.6, downT) * (1 - s01(PIN, PIN + 0.25, downT)) : 0; o.pull = down && held !== "c4" ? s01(PIN * 0.6, PIN, downT) : 0;
+    const t = throwGone > 0 ? THROW - throwGone : 0; o.pin = down && !placeable() ? s01(0, PIN * 0.6, downT) * (1 - s01(PIN, PIN + 0.25, downT)) : 0; o.pull = down && !placeable() ? s01(PIN * 0.6, PIN, downT) : 0;
     // A quick toss starts at the presented hand. Ease into a shorter
     // wind-up instead of snapping behind the shoulder for a single frame.
-    o.wind = held === "c4" ? s01(0, .10, Math.min(downT, .1) + t) :
+    o.wind = placeable() ? s01(0, .10, Math.min(downT, .1) + t) :
       down ? s01(PIN * 0.8, PIN + 0.32, downT) : throwGone > 0 ? 1 : 0;
-    o.go = throwGone > 0 ? s01(held === "c4" ? .04 : 0, .2, t) : 0;
+    o.go = throwGone > 0 ? s01(placeable() ? .04 : 0, .2, t) : 0;
     o.end = throwGone > 0 ? s01(.3, THROW, t) : 0;
     return o;
   }
@@ -202,6 +209,7 @@
   function buildProp(kind) {
     let m = null;
     if (kind === "c4" && CBZ.buildC4Brick) m = CBZ.buildC4Brick(THREE);
+    else if (kind === "mine") m = CBZ.buildProximityMine?.(THREE) || CBZ.cityMineMesh?.();
     else if (kind === "detonator" && CBZ.buildC4Detonator) m = CBZ.buildC4Detonator(THREE);
     else if (kind === "bandage") m = buildRoll();
     else if (kind === "phone" && CBZ.phoneBuildProp) m = CBZ.phoneBuildProp();   // city/phone.js's handset
@@ -246,6 +254,8 @@
   const GRIP = {
     // the brick lies across the palm, its face (+Y, the receiver) outward
     c4: { pose: "hold034", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0.02, 0.006, 0] },
+    // The disk is cupped by its rim, face outward.
+    mine: { pose: "hold034", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0.01, -0.008, -0.04] },
     // the detonator's body runs along the grip axis, its lever (-Z face) in the fingers
     detonator: { pose: "hold022", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
     grenade: { pose: "hold034", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
@@ -293,13 +303,13 @@
     if (!prop) return false;
     const FPH = CBZ.fpHands;
     if (prop.parent !== handR) { handR.add(prop); seatInHand(prop, held, FPH); }
-    prop.visible = !(throwGone > 0 && flown) && !(held === "c4" && !down && pressedT > 0 && lastPl);
+    prop.visible = !(throwGone > 0 && flown) && !(placeable() && !down && pressedT > 0 && lastPl);
     animProp(prop, held);
     const T = fistT[0];
     T.vis = true; T.hook = 0;
     T.curl = GRIP[held].pose;
     T.x = PRESENT.x; T.y = PRESENT.y; T.z = PRESENT.z; T.roll = PRESENT.roll; T.bend = PRESENT.bend;
-    if (held === "c4" && !winding()) {
+    if (placeable() && !winding()) {
       // the press: the hand drives the brick out toward the surface
       const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? Math.min(1, pressedT / 0.3) : 0);
       const e = k * k * (3 - 2 * k), at = pressAt();
@@ -387,13 +397,13 @@
       // at the body hand's scale (a body hand is drawn at ~1.1x)
       seatInHand(prop, held, CBZ.fpHands);
     }
-    prop.visible = !(throwGone > 0 && flown) && !(held === "c4" && !down && pressedT > 0 && lastPl); tpKind = mine;
+    prop.visible = !(throwGone > 0 && flown) && !(placeable() && !down && pressedT > 0 && lastPl); tpKind = mine;
     animProp(prop, held);
     const P = CBZ.player;
     if (!ch.group || !P || !P.pos || !CBZ.charArmTo) return;
     const yaw = ch.group.rotation.y, bx = Math.sin(yaw), bz = Math.cos(yaw);
     let reach = 0.36, up = 1.18;
-    if (held === "c4" && !winding()) {
+    if (placeable() && !winding()) {
       const k = down ? Math.min(1, downT / M.PLACE_HOLD) : (pressedT > 0 ? Math.min(1, pressedT / 0.3) : 0);
       reach += 0.3 * k; up += 0.12 * k; const at = pressAt();
       if (at && k > 0.02) {
@@ -417,12 +427,18 @@
   }
 
   // ---- the ghost: where the brick will go ---------------------------------
+  const previews = {};
   let ghost = null;
   const ghostMat = new THREE.MeshBasicMaterial({ color: 0xc8d6a6, transparent: true, opacity: 0.32, depthWrite: false });
   function ensureGhost() {
-    if (ghost || !CBZ.buildC4Brick) return ghost;
-    ghost = CBZ.buildC4Brick(THREE);
-    ghost.traverse(function (o) { if (o.material) o.material = ghostMat; o.renderOrder = 2; });
+    if (ghost && ghost.userData.heldKind === held) return ghost;
+    if (ghost) ghost.visible = false;
+    ghost = previews[held];
+    if (ghost) return ghost;
+    ghost = buildProp(held);
+    if (!ghost) return null;
+    previews[held] = ghost;
+    ghost.traverse(function (o) { o.userData.mover = true; if (o.material) o.material = ghostMat; o.renderOrder = 2; });
     if (ghost.userData.led) ghost.userData.led.visible = false;
     ghost.visible = false;
     return ghost;
@@ -471,7 +487,7 @@
   const carBounds = new THREE.Box3(), rayLocal = new THREE.Ray(), carInverse = new THREE.Matrix4();
   let panel = null;
   function carPanels(o, root) {
-    if ((!root && !o.visible) || o.userData?.heldKind || o.userData?.occupant || o.userData?.c4Placed || o.userData?.fx || o.userData?.noHit) return;
+    if ((!root && !o.visible) || o.userData?.heldKind || o.userData?.occupant || o.userData?.c4Placed || o.userData?.minePlaced || o.userData?.fx || o.userData?.noHit) return;
     if (o.isMesh && !o.isInstancedMesh && o.geometry?.attributes?.position && o.material?.visible !== false &&
         o.material?.colorWrite !== false && o.material?.blending !== THREE.AdditiveBlending) {
       carHits.length = 0;
@@ -553,8 +569,8 @@
   function pickTick() {
     ghostPl = null;
     const P = CBZ.player, cam = CBZ.camera;
-    if (held !== "c4" || throwGone > 0 || pressedT > 0 || !P || !P.pos || !cam || P.driving || P.dead) return;
-    if (c4Count() <= 0 || planted() >= (CBZ.cityC4MaxPlanted ? CBZ.cityC4MaxPlanted() : M.MAX_OUT)) return;
+    if (!placeable() || throwGone > 0 || pressedT > 0 || !P || !P.pos || !cam || P.driving || P.dead) return;
+    if (!canPlace()) return;
     cam.getWorldPosition(_eye); cam.getWorldDirection(_dir);
     const cx = P.pos.x, cy = (P.pos.y || 0) + 1.3, cz = P.pos.z;
     const back = Math.hypot(_eye.x - cx, _eye.y - cy, _eye.z - cz);
@@ -565,14 +581,13 @@
     if (Math.hypot(hit.point.x - cx, hit.point.y - cy, hit.point.z - cz) > M.REACH) return;
     // never onto yourself
     if (hit.kind === "person" && hit.ref === CBZ.player) return;
-    ghostPl = M.placement(hit, M.REACH + back);
+    ghostPl = M.placement(hit, M.REACH + back, ensureGhost()?.userData.thick);
   }
 
   function ghostTick() {
-    if (!ghostPl && !ghost) return;
+    if (!ghostPl) { if (ghost) ghost.visible = false; return; }
     const gh = ensureGhost();
     if (!gh) return;
-    if (!ghostPl) { gh.visible = false; return; }
     if (gh.parent !== CBZ.scene && CBZ.scene) CBZ.scene.add(gh);
     gh.position.set(ghostPl.pos.x, ghostPl.pos.y, ghostPl.pos.z);
     _n.set(ghostPl.normal.x, ghostPl.normal.y, ghostPl.normal.z);
@@ -592,7 +607,7 @@
       else if (gunDrawn()) setHeld(null);                 // a gun came up: the item went away
       else if (cuffed()) setHeld(null);                   // the cuffs went on: it went back in the pocket
       else {
-        const k = throwGone > 0 || (held === "c4" && pressedT > 0) ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
+        const k = throwGone > 0 || (placeable() && pressedT > 0) ? held : M.resolveHeld(held, state());        // (the last one gone: the arm still comes through)
         if (k !== held) setHeld(k);                       // last brick on: the detonator is in your hand
       }
     }
@@ -602,9 +617,9 @@
     if (down) downT += dt;
     throwTick(inMotion);
     pickTick();
-    if (held === "c4" && down && downT >= M.PLACE_HOLD && ghostPl) {
+    if (placeable() && down && downT >= M.PLACE_HOLD && ghostPl) {
       down = false;
-      const ok = CBZ.cityC4PlantAt ? CBZ.cityC4PlantAt(ghostPl) : false;
+      const ok = held === "mine" ? CBZ.cityMinePlantAt?.(ghostPl) : CBZ.cityC4PlantAt?.(ghostPl);
       if (ok) { pressedT = PRESS; lastPl = { pos: ghostPl.pos, normal: ghostPl.normal }; }
       ghostPl = null;
     }
@@ -666,6 +681,7 @@
   CBZ.heldItem = {
     keyHold: keyHold,
     surface: surface,
+    placeable: placeable,
     current: function () { return held; },
     select: select,
     clear: function () { setHeld(null); },

@@ -73,6 +73,18 @@ for (const r of R.listAll()){
     }
     ok(Math.abs(y-end)<.16,[r.key,where,'wrong level',y,end]);passages++;
   }
+  if(r.key==='patrol') walk(0,-6.56,.35,1.1,1.1,'interceptor aisle');
+  if(r.key==='landing'){
+    walk(0,-11.71,-6.11,.95,.95,'ready room');
+    walk(0,-5.09,11.21,.95,.95,'vehicle well');
+    for(const sign of [-1,1]) walk(2.94*sign,-4.27,-9.7,.95,3.7,'landing stair');
+    walk(0,-10.63,-7.52,3.7,3.7,'landing helm');
+  }
+  if(r.key==='cutter'){
+    walk(0,-23.21,6.72,1.1,2.0,'rescue platform to mess');
+    for(const sign of [-1,1]) walk(2.57*sign,-11.92,-6.57,2.0,4.65,'cutter stair');
+    walk(0,-6.47,4.67,4.65,4.65,'cutter helm');
+  }
   if(r.key==='diveboat') walk(0,-6.77,3.11,.28,1.24,'dive gate');
   if(r.key==='sloop') walk(z=>0.18*Math.max(0, Math.min(1, -1.42-z)), -8.22,1.5,.37,.52,'companionway');
   if(r.key==='trawler') walk(0,-11.3,3.15,.47,2.59,'wheelhouse');
@@ -105,6 +117,6 @@ for (const r of R.listAll()){
     boots++;R.release();
   }
 }
-ok(out.length===19 && passages===76 && boots===30,"incomplete coverage");
+ok(out.length===22 && passages===96 && boots===39,"incomplete coverage");
 ok(!Object.keys(contacts).length,"geometry across head/body during deck walk");
 G.print(JSON.stringify({device,world:frontier?'Frontier':'Gang City',probes,boots,passages,bufferBytes,failures,contacts,out},null,2));process.exit(failures.length?1:0);

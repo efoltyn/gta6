@@ -1691,7 +1691,7 @@
       Shoes: { "": ["Sneakers", "Jordans"], Smart: ["Loafers", "Dress Shoes"] },
       Extras: { Hats: ["Beanie", "Snapback", "Fedora"], Glasses: { Shades: ["Sunglasses", "Sport Wraps", "Aviators"], Frames: ["Retro Frames", "Designer Shades"] }, "": ["Earrings"] } },
     Arms: {
-      Guns: { Pistols: ["Pistol", "Kestrel", "Revolver", "Desert Eagle"], "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: ["Rifle", "Tempest", "AK-47", "Ranger", "Sniper"], "": ["Shotgun"] }, Explosives: { "": ["Grenade", "C4 Charge", "Car Bomb"], Smoke: ["Smoke Grenade", "Red Smoke", "Green Smoke", "Violet Smoke", "Yellow Smoke"], Launchers: ["Grenade Launcher", "Bazooka", "Rocket Launcher"] } },
+      Guns: { Pistols: ["Pistol", "Kestrel", "Revolver", "Desert Eagle"], "Big guns": { "Machine guns": ["SMG", "Uzi", "LMG"], Rifles: ["Rifle", "Tempest", "AK-47", "Ranger", "Sniper"], "": ["Shotgun"] }, Explosives: { Charges: ["C4 Charge", "Proximity Mine", "Car Bomb"], Grenades: { "": ["Grenade"], Smoke: { "": ["Smoke Grenade"], "Red or green": ["Red Smoke", "Green Smoke"], "Violet or yellow": ["Violet Smoke", "Yellow Smoke"] } }, Launchers: ["Grenade Launcher", "Bazooka", "Rocket Launcher"] } },
       Blades: { "": ["Knife", "Bat"], Swords: ["Machete", "Sword", "Katana"] },
       Armor: ["Ammo Box", "Body Armor", "Air-to-Ground Missile"] },
     Goods: {

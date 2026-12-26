@@ -171,6 +171,129 @@
     return g;
   };
 
+  // A low, four-lobed sci-fi disc. The back and face are equidistant
+  // from the hand anchor, so its own thickness also gives the exact
+  // offset from any supporting plane. Three shared draws per copy.
+  let disc = null;
+  const MINE = { radius: .095, thick: .05 };
+  function mineAssets(T) {
+    if (disc) return disc;
+    const graphite = 0x243342, edge = 0x546778, boot = 0x101820, ivory = 0xdce4df;
+    const copper = 0xe8863e, inset = 0x18232d, silver = 0x95afb9;
+    const body = [], light = [], tau = Math.PI * 2;
+    // A profile follows the outside of the shell from bottom to top.
+    // Adjacent bevels have their own normals. Cut sectors close at both
+    // ends to keep the profile visible in the hand as well as overhead.
+    function shell(parts, profile, n, start = 0, arc = tau) {
+      for (let i = 1; i < profile.length; i++) {
+        const [r, y, color] = profile[i-1], [r1, y1] = profile[i];
+        const positions=[], normals=[], indices=[];
+        const len = Math.hypot(y1-y,r1-r), axial=(r-r1)/len, outward=(y1-y)/len;
+        for (let j=0; j<=n; j++) {
+          const a=start+j*arc/n, x=Math.sin(a), z=Math.cos(a);
+          positions.push(x*r,y,z*r,x*r1,y1,z*r1);
+          normals.push(x*outward,axial,z*outward,x*outward,axial,z*outward);
+          if (j===n) break;
+          const k=j*2;
+          if(r)indices.push(k,k+2,k+1);
+          if(r1)indices.push(k+1,k+2,k+3);
+        }
+        const g = new T.BufferGeometry();
+        g.setAttribute("position",new T.Float32BufferAttribute(positions,3));
+        g.setAttribute("normal",new T.Float32BufferAttribute(normals,3));
+        g.setIndex(indices);
+        parts.push({g, color});
+      }
+      if (arc < tau) {
+        for (const a of [start, start + arc]) {
+          const p = [];
+          for (const [r,y] of profile) p.push(r*Math.sin(a), y, r*Math.cos(a));
+          const g = new T.BufferGeometry(), idx = [];
+          for (let j=1; j<profile.length-1; j++) {
+            if (a === start) idx.push(0,j,j+1); else idx.push(0,j+1,j);
+          }
+          g.setAttribute("position",new T.Float32BufferAttribute(p,3)); g.setIndex(idx); g.computeVertexNormals();
+          parts.push({g, color:edge});
+        }
+      }
+    }
+    function box(w,h,l,a,y,r,color) {
+      const g = new T.BoxGeometry(w,h,l);
+      g.translate(0,y,r); g.rotateY(a); body.push({g,color});
+    }
+    // Keep the light guides separate from the shell. Each disc toggles
+    // two shared material references without mutating its neighbours.
+    shell(body, [[0,-.025,boot],[.079,-.025,boot],[.092,-.019,graphite],
+      [.095,-.013,boot],[.095,-.008,edge],[.091,-.005,inset],[.091,.006,graphite],
+      [.085,.011,edge],[.058,.012,boot],[.052,.016,inset],[.032,.016,silver],
+      [.028,.019,graphite],[.022,.023,inset],[.014,.023,boot],[.011,.0215,inset],[0,.0215]],32);
+    shell(light, [[.057,.014],[.055,.018],[.043,.018],[.041,.0161]],32);
+    for(let i=0;i<4;i++) {
+      const a=i*tau/4;
+      // The grip panels wrap over the lip to the illuminated stripe.
+      shell(body, [[.093,-.0045,ivory],[.093,.005,silver],[.087,.012,ivory],
+        [.077,.017,ivory],[.062,.017,edge],[.058,.013]],7,a+.107,tau/4-.214);
+      shell(light,[[.095,-.0077],[.095,-.0042]],7,a+.109,tau/4-.218);
+      box(.013,.009,.025,a,.011,.074,boot);
+      box(.009,.003,.015,a,.016,.075,copper);
+      const centre=a+tau/8;
+      for (const side of [-1,1]) {
+        const socket = new T.CylinderGeometry(.0034,.0034,.0018,6);
+        const angle=centre+side*.43;
+        socket.translate(Math.sin(angle)*.069,.0174,Math.cos(angle)*.069);
+        body.push({g:socket,color:graphite});
+      }
+      for(let j=-1;j<=1;j++)box(.003,.0015,.008,centre+j*.085,.017,.070,graphite);
+    }
+    function batch(parts, colors) {
+      const positions = [], normals = [], rgb = [], indices = [], paint = new T.Color();
+      for (const {g,color} of parts) {
+        const p=g.attributes.position, normal=g.attributes.normal, start=positions.length/3;
+        positions.push(...p.array); normals.push(...normal.array);
+        if (colors) {
+          paint.setHex(color);
+          for(let k=0;k<p.count;k++)rgb.push(paint.r,paint.g,paint.b);
+        }
+        for(const i of g.index.array) indices.push(start+i);
+        g.dispose();
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.Float32BufferAttribute(positions,3));
+      g.setAttribute("normal", new T.Float32BufferAttribute(normals,3));
+      if(colors)g.setAttribute("color", new T.Float32BufferAttribute(rgb,3));
+      g.setIndex(indices); g.computeBoundingSphere();
+      return g;
+    }
+    disc = {
+      body: batch(body,true), ring: batch(light,false),
+      lens: new T.CylinderGeometry(.009,.011,.0035,16),
+      finish: new T.MeshPhongMaterial({vertexColors:true,shininess:36,specular:0x414955}),
+      idle: new T.MeshBasicMaterial({color:0x2aeeff,toneMapped:false}),
+      armed: new T.MeshBasicMaterial({color:0xff9726,toneMapped:false})
+    };
+    for (const o of Object.values(disc)) o._shared = true;
+    return disc;
+  }
+  CBZ.buildProximityMine = function (THREE) {
+    const T = THREE || window.THREE, a = mineAssets(T), g = new T.Group();
+    g.name = "proximity_mine";
+    const body = mesh(T,a.body,a.finish,g), ring = mesh(T,a.ring,a.idle,g);
+    const led = mesh(T,a.lens,a.idle,g,0,.02325,0);
+    body.name = "mine-shell"; ring.name = "mine-ring"; led.name = "mine-pulse";
+    body.castShadow = body.receiveShadow = true;
+    Object.assign(g.userData, MINE, {led,ring,armed:false});
+    stampAnchors(T,g,{grip:[0,0,0]});
+    return g;
+  };
+  CBZ.cityMineMesh = function () { return CBZ.buildProximityMine(window.THREE); };
+  CBZ.setMineArmed = function (group, armed) {
+    const ud = group && group.userData;
+    if (!disc || !ud || !ud.ring || !ud.led) return false;
+    ud.armed = !!armed;
+    ud.ring.material = ud.led.material = armed ? disc.armed : disc.idle;
+    return true;
+  };
+
   /* The detonator, held upright in a fist: local +Y up the body, the lever
      on its -Z face (the palm side), hinged at its top. */
   CBZ.buildC4Detonator = function (THREE) {

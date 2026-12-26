@@ -87,7 +87,7 @@
     if((scan-=dt)>0)return;
     scan=.09;
     const p=C.player;
-    if(!ready(p)||(p.moveX||0)**2+(p.moveZ||0)**2<.12||C.heldItem?.current?.()==="c4")return;
+    if(!ready(p)||(p.moveX||0)**2+(p.moveZ||0)**2<.12||C.heldItem?.placeable?.())return;
     special(false);
   });
 })(window.CBZ);

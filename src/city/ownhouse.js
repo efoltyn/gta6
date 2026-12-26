@@ -40,6 +40,7 @@
 
   function ownHouse(a, b) {
     if (!a || !b || a === b || a.isPlayer || b.isPlayer || a.animal || b.animal || out(a) || out(b)) return "";
+    if (a._navalSide && b._navalSide) return a._navalSide === b._navalSide ? "house" : "";
     const ra = a._powerOf, rb = b._powerOf;
     if ((ra && (ra === rb || ra.actor === b)) || (rb && rb.actor === a)) return "house";
     if (a.gang || b.gang) return a.gang && a.gang === b.gang ? "gang" : "";

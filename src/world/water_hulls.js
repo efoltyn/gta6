@@ -779,6 +779,7 @@
     // at the template — re-resolve against THIS instance (same contract
     // makeProcedural uses for the runabout's prop).
     if (t.userData.boatProp) clone.userData.boatProp = clone.getObjectByName("boat_prop");
+    if (key === "landing") Object.defineProperty(clone.userData, "ramp", { value:clone.getObjectByName("landing_ramp") });
     clone.userData.vehicleDims = t.userData.vehicleDims;
     return clone;
   });
@@ -3658,6 +3659,334 @@
     return yield* finish.steps(b, { width: W, length: L, height: FB + 25, wheelbase: L * 0.6 });
   });
 
+  // ---- NAVAL CRAFT ---------------------------------------------------------
+  // The registration records below own displacement, helm and seats. These
+  // lines also define the moving-platform floors and gates. +Z is the bow.
+  const naval = {
+    landing: { l:24, w:8, draft:1.2, deck:.95, bridge:3.70, roof:5.95, helm:-6.86,
+      house:[4.32,-9.12,-5.61], cabin:[4.26,-9.12,-5.61], stair:[2.94,1.25,-4.8,-1,12],
+      upper:[7.3,-11.4,-9.12], gun:[5.95,-7.5], mast:[-8.63,2.59] },
+    patrol: { l:14, w:3.6, draft:.8, deck:1.1, bridge:1.1, roof:3.44, helm:.95,
+      house:[1.71,-.93,2.26], gun:[1.3,4.3], mast:[-.41,1.84] },
+    cutter: { l:42, w:8.5, draft:2.2, deck:2.0, bridge:4.65, roof:7.24, helm:5.2,
+      house:[5.34,-1.64,6.92], cabin:[5.01,-6.57,7.47], stair:[2.57,1.32,-11.48,1,12],
+      upper:[6.78,-7.16,7.64], gun:[2.5,12], mast:[-.57,4.58] }
+  };
+  function navalBeam(t, landing) {
+    if(landing)return 1-.06*Math.pow(2*t-1,6);
+    return 1-.105*Math.pow(Math.max(0,1-t/.13),2)-Math.pow(Math.max(0,(t-.70)/.3),1.68);
+  }
+  function militaryDeck(key) {
+    const v=naval[key], y=v.deck, decks=[], walls=[];
+    const floor=(w,z0,z1,h)=>decks.push({x:0,z:(z1+z0)/2,w,d:z1-z0,top:h});
+    const wall=(x,z,w,d,y0,y1)=>walls.push({x,z,w,d,y0,y1});
+    function partition([w,z0,z1],h,top) {
+      const opening=Math.min(1.24,w*.48), side=(w-opening)/2;
+      for (const s of [-1,1]) {
+        wall(w*s/2,(z1+z0)/2,.12,z1-z0,h,top);
+        wall((opening+side)*s/2,z0,side,.105,h,top);
+      }
+      wall(0,z1,w,.105,h,top);
+    }
+    if (key==="landing") {
+      floor(7.28,-12,11.8,y);
+      for(const s of [-1,1]) wall(3.31*s,4.16,.74,15.28,y,2.43);
+      decks.push({id:"landing_ramp",off:true,x:0,z:14,w:5.7,d:4.4,top:y,ramp:{axis:"z",z0:11.8,y0:y,z1:16.2,y1:0}});
+      walls.push({id:"landing_gate",x:0,z:11.8,w:5.7,d:.12,y0:y,y1:5.35});
+    } else {
+      // Successively narrower bow surfaces stay inside the lofted skin.
+      const small=key==="patrol";
+      const cuts=small ? [-7,-5.25,2.8,3.9,4.8,5.45,6.37] :
+        [-21,-16,8.4,11.2,13.35,15.4,16.71,17.9,18.74,19.5];
+      const span=z=>v.w*navalBeam(.5+z/v.l,false);
+      for(let i=1;i<cuts.length;i++) {
+        const a=cuts[i-1], f=cuts[i];
+        floor(Math.min(span(a),span(f))-.105,a,f,y);
+      }
+      if(!small) {
+        for(const s of [-1,1]) wall(s*2.35,-4.29,.91,1.69,v.bridge,v.bridge+3.48);
+        floor(2.64,-23.5,-22.08,1.1);
+        stairDecks(decks,0,2.48,-22.08,1,1.1,y,3);
+      }
+      const r=small?.50:.825;
+      wall(0,v.gun[1],2*r,2*r,y,v.gun[0]+.68);
+    }
+    partition(v.house,v.bridge,v.roof);
+    if (v.upper) {
+      partition(v.cabin,y,v.bridge);
+      floor(...v.upper,v.bridge);
+      if(key==="landing") floor(v.house[0],v.house[1],v.house[2],v.bridge);
+      const [x,w,z,dir,n]=v.stair;
+      for(const s of [-1,1]){
+        stairDecks(decks,s*x,w,z,dir,y,v.bridge,n);
+        // Keep the gap open where the last tread touches the walkway.
+        const edge=s*(v.upper[0]/2-.08);
+        wall(edge,(v.upper[1]+v.upper[2])/2,.07,v.upper[2]-v.upper[1],v.bridge,v.bridge+.89);
+      }
+    }
+    return {decks,walls,riders:true,yaw:true,camYaw:false,bodyYaw:true,tilt:true,onLeave:"upward",id:key+"-decks"};
+  }
+
+  // The base stays with the deck, the upper mount slews, and pitch
+  // carries both the sight and the world-space muzzle. Look these up on
+  // the live clone so two players cannot aim one another's guns.
+  function navalGun(b,v,m,large) {
+    const [y,z]=v.gun, s=large?1.65:1;
+    const mount=new THREE.Group(), barrel=new THREE.Group(), tip=new THREE.Group();
+    mount.name="deck_gun"; barrel.name="deck_gun_elevation"; tip.name="deck_gun_muzzle";
+    mount.position.set(0,y,z); barrel.position.set(0,.58*s,.22*s);
+    tip.position.set(0,0,1.73*s);
+    b.add(mount); mount.add(barrel); barrel.add(tip);
+    if(y>v.deck&&v.gun[1]>0)addCyl(b,.50*s,y-v.deck,0,(y+v.deck)/2,z,m.steel,14);
+    addFixtureCyl(b,"deck-gun",.45*s,.13*s,0,y+.065*s,z,m.dark,16);
+    addCyl(mount,.354*s,.29*s,0,.246*s,0,m.grey,12);
+    for(const side of [-1,1]){
+      addBox(mount,.144*s,.38*s,.649*s,side*.288*s,.508*s,.037*s,m.skin).rotation.x=-.19;
+      addCyl(mount,.132*s,.071*s,side*.367*s,.58*s,.21*s,m.dark,10).rotation.z=Math.PI/2;
+    }
+    addBox(barrel,.418*s,.35*s,.789*s,0,0,-.226*s,m.steel);
+    addBox(barrel,.314*s,.172*s,.305*s,0,.254*s,-.126*s,m.dark);
+    addBox(barrel,.218*s,.102*s,.011*s,0,.255*s,.031*s,m.screen);
+    function tube(r,l,at,mat){ addCyl(barrel,r*s,l*s,0,0,at*s,mat,10).rotation.x=Math.PI/2; }
+    tube(.1,.52,.39,m.grey); tube(.052,1.17,1.113,m.dark); tube(.085,.178,1.642,m.steel);
+    tube(.047,.006,1.734,m.dark);
+    mergeByMaterial(barrel); mergeByMaterial(mount);
+  }
+
+  function landingGate(b,m) {
+    // The driving surface is local y=0. As the gate closes, the ribs
+    // turn towards the sea and the two tracks face the cargo well.
+    const gate=new THREE.Group();
+    gate.name="landing_ramp"; gate.position.set(0,.95,11.8);
+    gate.rotation.x=-Math.PI*.5;
+    b.add(gate);
+    addBox(gate,5.7,.154,3.29,0,-.077,1.645,m.grey);
+    for(const s of [-1,1]) {
+      addBox(gate,1.87,.154,1.11,s*1.915,-.077,3.845,m.grey);
+      addBox(gate,.127,.156,4.38,s*2.77,.045,2.19,m.yellow);
+      addBox(gate,.90,.014,4.35,s*1.61,.007,2.18,m.dark);
+      addBox(gate,.075,.016,4.32,s*2.172,.008,2.16,m.snow);
+      for(let j=0;j<16;j++) addBox(gate,.89,.02,.054,s*1.61,.018,.082+j*.272,m.steel);
+      for(let j=0;j<3;j++)addBox(gate,.128,.096,4.19,s*(1.22+j*.65),-.195,2.135,m.skin);
+      addCyl(gate,.131,.64,s*2.398,0,0,m.dark,10).rotation.z=Math.PI*.5;
+      addBox(gate,.168,.072,3.63,s*1.47,-.235,1.826,m.skin).rotation.y=s*.772;
+    }
+    // A grated centre at the toe keeps the helmsman's line of sight
+    // through the raised gate. Both wheel tracks remain continuous.
+    for(let i=-4;i<4;i++)addBox(gate,.052,.096,1.09,(i+.5)*.231,-.047,3.83,m.steel);
+    for(const z of [3.399,3.857,4.338])addBox(gate,1.96,.084,.068,0,-.048,z,m.dark);
+    addBox(gate,5.68,.126,.136,0,-.191,3.165,m.skin);
+    addBox(gate,5.68,.126,.136,0,-.191,.322,m.skin);
+    mergeByMaterial(gate);
+  }
+
+  function navalBridge(b,v,m,key) {
+    const [w,z0,z1]=v.house, y=v.bridge, helm=v.helm, roof=v.roof;
+    const small=key==="patrol", large=key==="cutter", mid=(z0+z1)/2;
+    declareRoom(b,"bridge","Wheelhouse");
+    addCabinShell(b,{width:w,z0,z1,y0:y,y1:roof,doorW:1.24,body:m.skin,liner:m.skin});
+    addBox(b,w+.35,.134,z1-z0+.40,0,roof-.044,mid,m.steel);
+    addFixtureBox(b,"task-light",w*.62,.051,.164,0,roof-.184,helm-.9,m.warm);
+    const consoleW=small?1.445:w*.786;
+    addFixtureBox(b,"helm-console",consoleW,.793,.612,0,y+.415,helm+.88,m.steel);
+    addBox(b,consoleW+.04,.053,.68,0,y+.819,helm+.88,m.dark);
+    addBox(b,consoleW,.29,.32,0,y+.948,helm+.909,m.grey);
+    for(const s of [-1,1]) {
+      addScreen(b,s*(small?.26:.46),y+.98,helm+.731,small?.384:.575,.235,0,m.screen);
+      for(let i=0;i<4;i++)addBox(b,.041,.042,.066,s*(.279+.062*i),y+.866,helm+.642,i===1?m.yellow:m.steel);
+      const gx=s*(w*.5-.24);
+      addBox(b,.132,.093,.215,gx,roof+.065,z1-.211,s>0?M.navPort():M.navStbd());
+      addTubeBetween(b,[gx,y+.806,z1+.126],[gx*.46,y+1.585,z1+.126],.016,m.dark,5);
+    }
+    addCyl(b,.04,.34,0,y+.928,helm+.575,m.steel,8).rotation.x=Math.PI/2;
+    addWheel(b,"helm-wheel",.188,0,y+.928,helm+.416,m.dark,3).rotation.x=1.47;
+    addBox(b,.38,.092,.38,0,y+.046,helm,m.steel);
+    addSeat(b,0,y+.081,helm,0,m.pad,m.steel);
+    if (large) {
+      for(const side of [-1,1]) {
+        for(const z of [2.50,4])addSeat(b,side*1.65,y,z,0,m.pad,m.steel);
+        addScreen(b,side*1.31,y+1.019,helm+.718,.721,.325,0,m.screen);
+        addCabinet(b,side*2.26,y,-.31,.62,.93,1.38,m.steel);
+        addBox(b,.54,.044,1.19,side*2.26,y+.956,-.31,m.snow);
+      }
+    }
+    // Paired braced mast legs and a radar scanner on a pedestal.
+    const [z,h]=v.mast, k=small?.63:1;
+    for(const s of [-1,1]) {
+      addTubeBetween(b,[s*.577*k,roof,z],[s*.12*k,roof+h*.76,z],.068*k,m.grey,7);
+      addTubeBetween(b,[s*.529*k,roof,z+.49],[s*.14*k,roof+h*.69,z],.042*k,m.grey,6);
+    }
+    addCyl(b,.085*k,h,0,roof+h*.5,z,m.dark,9);
+    addBox(b,1.55*k,.115,.14,0,roof+h*.49,z,m.steel);
+    addBox(b,.14,.115,.74,0,roof+h*.49,z+.357,m.steel);
+    addFixtureCyl(b,"radar",.142*k,.192,0,roof+h*.49+.14,z+.604,m.grey,12);
+    addBox(b,1.69*k,.18*k,.237*k,0,roof+h*.49+.29,z+.604,m.snow).rotation.y=.18;
+    for(const s of [-1,1]) {
+      addCyl(b,.022*k,h*.482,s*.706*k,roof+h*.728,z,m.steel,6);
+      addBox(b,.065,.109,.069,s*.706*k,roof+h*.965,z,m.snow);
+    }
+    addBox(b,.138,.18,.145,0,roof+h,z,M.navWhite());
+    addBox(b,.134,.092,.127,0,roof+.062,z0+.056,M.navWhite());
+  }
+
+  function navalQuarters(b,v,m,large) {
+    const [w,a,f]=v.cabin, [uw,ua,uf]=v.upper, y=v.deck;
+    declareRoom(b,"mess",large?"Crew mess":"Ready room");
+    addCabinShell(b,{width:w,z0:a,z1:f,y0:y,y1:v.bridge-(large?.14:0),doorW:1.24,body:m.skin});
+    addBox(b,uw,.14,uf-ua,0,v.bridge-.07,(ua+uf)/2,m.skin);
+    const [x,sw,z,dir,n]=v.stair;
+    for(const s of [-1,1]) {
+      addStairs(b,s*x,sw,z,dir,y,v.bridge,n,m.grey,true);
+      addRail(b,s*(uw*.5-.08),ua,uf,v.bridge,m.steel,1.58);
+      addCabinet(b,s*(w*.5-.444),y,f-1.09,.72,.796,1.77,m.grey);
+      addFixtureBox(b,"task-light",.831,.046,.14,s*(w*.5-.77),v.bridge-(large?.32:.18),f-1.06,m.warm);
+      if(large) {
+        for(const dz of [-3.7,.63]){
+          addTable(b,s*1.625,y,dz,1.24,1.021,m.snow,m.steel);
+          for(const d of [-1,1]) for(const i of [-1,1])
+            addSeat(b,s*(1.625+.323*i),y,dz+d*.98,d<0?0:Math.PI,m.pad,m.steel);
+        }
+        addScreen(b,s*2.41,y+1.586,4.32,1.83,.911,s*Math.PI/2,m.screen);
+        addCabinet(b,s*2.016,y,3.91,.78,.837,2.6,m.steel);
+        // Exhaust stacks stand outside the bridge, clear of the stairs.
+        addBox(b,.91,3.48,1.69,s*2.35,v.bridge+1.74,-4.29,m.skin);
+        addBox(b,.96,.65,1.77,s*2.35,v.bridge+3.29,-4.29,m.steel);
+        for(const k of [-1,1])addCyl(b,.296,.43,s*2.35,v.bridge+3.713,-4.29+k*.39,m.dark,10);
+        for(let i=0;i<6;i++)addBox(b,.056,.08,1.33,s*2.824,v.bridge+1.81+.157*i,-4.29,m.steel);
+      } else {
+        addSeat(b,s*1.487,y,a+.671,-s*Math.PI/2,m.pad,m.steel);
+      }
+    }
+  }
+
+  function troopDeck(b,v,m,landing) {
+    const y=v.deck;
+    for(const s of [-1,1]){
+      if (landing) {
+        addBox(b,.762,1.417,15.28,s*3.34,y+.7085,4.16,m.skin);
+        addBox(b,.816,.081,15.34,s*3.34,y+1.454,4.16,m.steel);
+        addBox(b,.021,.195,15.19,s*3.724,y+1.222,4.16,m.grey);
+        addBox(b,.974,.014,16.26,s*1.61,y+.007,3.64,m.steel);
+        addBox(b,.073,.014,16.26,s*2.172,y+.007,3.64,m.yellow);
+        for(let i=0;i<10;i++){
+          const z=-3.29+i*1.655;
+          addBox(b,.129,1.34,.129,s*2.9,y+.672,z,m.grey);
+          addBox(b,.117,1.384,.228,s*3.761,y+.693,z,m.steel);
+          addBox(b,.148,.035,.26,s*.823,y+.0175,z,m.steel);
+        }
+        for(let i=0;i<9;i++)addBox(b,.14,.018,.79,s*.29,y+.009,7.432+i*.48,m.snow).rotation.y=-s*.83;
+        addRail(b,s*3.644,-11.36,-5.41,y,m.steel);
+      } else {
+        addBox(b,.61,.454,1.26,s*1.121,y+.227,-5.46,m.steel);
+        addBox(b,.66,.064,1.34,s*1.121,y+.486,-5.46,m.grey);
+        for(const t of [-1,1])addBox(b,.666,.084,.074,s*1.121,y+.491,-5.46+t*.426,m.dark);
+        addRail(b,s*1.51,-5.74,-1.812,y,m.steel,1.36);
+      }
+      const x=landing?2.5:.82;
+      for(const z of (landing?[-1,1,3,5]:[-2.45,-3.60])){
+        addBox(b,.427,.341,.47,s*x,y+.17,z,m.steel);
+        addFixtureBox(b,"seat",.533,.13,.59,s*x,y+.385,z,m.pad);
+        addBox(b,.105,.636,.57,s*(x+.247),y+.704,z,m.pad).rotation.z=-s*.104;
+        addBox(b,.112,.183,.364,s*(x+.297),y+1.076,z,m.steel);
+      }
+    }
+    if(landing) landingGate(b,m);
+  }
+
+  function cutterDeck(b,v,m,st,out) {
+    // Transom stair lands on an over-water rescue platform. Its outer
+    // edge is low enough for a swimmer to get a hand onto it.
+    const y=v.deck;
+    addBox(b,2.64,.19,1.42,0,1.005,-22.79,m.grey);
+    addStairs(b,0,2.48,-22.08,1,1.1,y,3,m.steel,true);
+    addBox(b,2.612,.033,.09,0,1.107,-23.413,m.yellow);
+    const pad=-15.87;
+    addCyl(b,3.591,.019,0,y+.0095,pad,m.steel,40);
+    const ring=new THREE.Mesh(new THREE.RingGeometry(3.21,3.389,40),m.snow);
+    ring.rotation.x=-Math.PI/2;ring.position.set(0,y+.023,pad);b.add(ring);
+    addBox(b,1.462,.008,.366,0,y+.024,pad,m.snow);
+    const red=sharedMat("mh-livery",0xc13327);
+    for(const s of [-1,1]) {
+      addBox(b,.334,.008,3.153,s*.888,y+.024,pad,m.snow);
+      addTubeBetween(b,[s*1.208,.939,-23.284],[s*1.208,.014,-20.615],.086,m.steel,6);
+      if(!st)continue;
+      // Two rescue stripes lean forward, with the border wrapped onto
+      // the same topside normal as each porthole.
+      for(const [z,len,mat] of [[6.57,1.661,red],[5.17,.426,m.steel]])
+        hullPanel(b,st,s,z,1.07,len,1.361,mat,{thick:.091}).rotateX(.373);
+      for(let i=0;i<10;i++){
+        const z=-14.71+i*1.887;
+        hullDisc(b,st,s,z,1.304,.209,m.grey,{seg:10});
+        hullDisc(b,st,s,z,1.304,.155,m.dark,{seg:10,outset:.051,thick:.024});
+      }
+      let prev;
+      for(let i=0;i<22;i++){
+        const z=-20.69+i*1.923, x=s*(out.halfBeamAt(z)-.129);
+        addBox(b,.052,.91,.052,x,y+.455,z,m.grey);
+        if(prev)for(const h of [.51,.91])addTubeBetween(b,[prev.x,y+h,prev.z],[x,y+h,z],.024,m.grey,5);
+        prev={x,z};
+      }
+      const buoy=new THREE.Mesh(new THREE.TorusGeometry(.343,.089,6,18),red);
+      buoy.rotation.y=Math.PI/2;buoy.position.set(s*3.424,v.bridge+.606,-2.619);b.add(buoy);
+      for(const d of [-1,1]) {
+        addBox(b,.19,.181,.133,s*3.424,v.bridge+.606+d*.34,-2.619,m.snow);
+        addBox(b,.19,.133,.181,s*3.424,v.bridge+.606,-2.619+d*.34,m.snow);
+      }
+    }
+  }
+
+  function navalBuilder(key) {
+    const v=naval[key], landing=key==="landing", large=key==="cutter", small=key==="patrol";
+    return CBZ.steps(function* () {
+      const b=new THREE.Group(), HL=LOFT(), y=v.deck;
+      const m={
+        skin:sharedMat("mh-"+key,large?0xdddeda:landing?0x68776a:0x415160,{double:true}),
+        grey:M.grey(), dark:M.dark(), screen:M.screen(), snow:M.pad(), warm:M.warm(),
+        pad:M.tube(), steel:sharedMat("mh-steel",0x364249), yellow:sharedMat("mh-safety",0xe7b63c)
+      };
+      let st=null,out=null;
+      if(HL){
+        // Parallel sides on the tank well, a high-deadrise narrow entry
+        // on the interceptor, and a long displacement bow on the cutter.
+        st=HL.stationsFromLines({
+          loa:v.l, beam:v.w, draft:v.draft, freeboard:y, sheerBow:0,sheerStern:0,
+          deadrise:landing?4:small?18:9, deadriseBow:landing?7:small?44:22,
+          flareBow:landing?0:large?4:13, transomRake:0, midBody0:.12,midBody1:.70,n:large?23:17,
+          planHalfBeam:t=>navalBeam(t,landing),
+          keelProfile:t=>landing ? 1-.54*Math.pow(Math.max(0,1-t/.28),1.05)-.34*Math.pow(t,10) :
+            1-(large?.36:.085)*Math.max(0,1-t/.31)-.98*Math.pow(Math.max(0,(t-.41)/.59),3.3)
+        });
+        loftHull(b,st,m.skin,{rings:9,chine:"auto",transom:"flat",stemRound:landing?.001:0,
+          deck:true,deckCamber:0,deckCols:9,paint:large?YT_PAINT:CR_PAINT});
+        out=HL.outline(st);
+        yield;
+        const [x,z,r,shaft]=large?[1.64,-18,.55,4.5]:landing?[1.6,-10,.35,2.6]:[.67,-5.96,.19,1.4];
+        inboardGear(b,st,{props:[[x,z],[-x,z]],r,shaft});
+        for(const s of [-1,1]) {
+          const rub=HL.strip(skinRun(st,s,-v.l*.496,v.l*(landing?.484:.463),()=>y-(small?.189:.113),.018,large?1:.48),
+            small?.169:.064,m.pad,{segments:large?36:25,radial:small?7:5});
+          if(rub){rub.castShadow=false;b.add(rub);}
+          if(landing)for(let i=0;i<8;i++)
+            hullPanel(b,st,s,-10.45+2.899*i,.49,.343,.798,m.pad,{thick:.18});
+          if(small){
+            for(const at of [-4.39,-2.13,.122,2.37,4.63])
+              hullPanel(b,st,s,at,y-.211,.158,.34,m.grey,{outset:.107,thick:.182});
+            hullPanel(b,st,s,.24,.571,3.972,.081,m.yellow);
+          }
+        }
+      } else addBox(b,v.w,y+v.draft,v.l,0,(y-v.draft)/2,0,m.skin);
+      yield;
+      if(large)cutterDeck(b,v,m,st,out);
+      else troopDeck(b,v,m,landing);
+      yield;
+      if(v.cabin){navalQuarters(b,v,m,large);yield;}
+      navalBridge(b,v,m,key);yield;
+      navalGun(b,v,m,large);yield;
+      return yield* finish.steps(b,{width:v.w,length:v.l,height:v.roof+v.mast[1]+.11,wheelbase:v.l*.6});
+    });
+  }
+  const buildLanding=navalBuilder("landing"), buildPatrol=navalBuilder("patrol"), buildCutter=navalBuilder("cutter");
+
   // ============================================================
   //  4. REGISTRATION
   // ============================================================
@@ -4003,6 +4332,62 @@
   // priced, buyable and berth-sizable exactly like an authored one.
   drainPending();
 
+  // Shared deck plan and physics for the fleet. The seated eye drives the
+  // camera. Passengers and crew use seat height and the actual floor beneath it.
+  function navalSeats(helm, floor, side, rows, benchY, main, inward) {
+    const seats = [{ x: 0, y: helm.y - 0.80, z: helm.z, floor }];
+    for (const z of rows) for (const s of [-1, 1]) {
+      seats.push({ x: side * s, y: benchY, z, floor: main, yaw: inward ? -s * Math.PI / 2 : 0 });
+    }
+    return seats;
+  }
+  const patrolHelm = { x: 0, y: 2.52, z: 0.95 }, landingHelm = { x: 0, y: 5.12, z: -6.86 }, cutterHelm = { x: 0, y: 6.09, z: 5.2 };
+  register("patrol", {
+    label: "Kestrel 14 Interceptor", marque: "Kestrel", model: "Kestrel 14 Interceptor",
+    price: 1850000, military: true, armor: 0.42, build: buildPatrol, deck: militaryDeck("patrol"),
+    hull: {
+      loa: 14, beam: 3.6, draft: 0.8, massT: 12.5,
+      topKts: 52, cruiseKts: 36, planeKts: 15, canPlane: true,
+      accel0: 3.1, humpFrac: 0.46, steerKind: "thrust", steerLock: 0.49, steerRate: 5.6,
+      yawRate: 0.92, yawAccel: 1.68, yawDamp: 2.1, pivotAft: 3.5, reverseFrac: 0.23,
+      swayL: 1.65, swayQ: 0.29, trimRestDeg: 1.3, trimHumpDeg: 5.2, trimPlaneDeg: 2.1,
+      heelSign: -1, heelGain: 0.012, maxHeel: 0.22, rideAbove: 0.03, waveGain: 0.53, slamV: 4.6,
+      deckY: 1.1, boardY: 1.1, sternOffset: 7, helm: patrolHelm, wakeScale: 2.3, audio: "sports",
+      stab: { gm: 1.02, phiV: 1.45, swampT: 33, crew: 5, seats: navalSeats(patrolHelm, 1.1, 0.82, [-2.45, -3.6], 1.55, 1.1, true) },
+    },
+    feel: { accel: 0.94, top: 1.2, turn: 0.8, drift: 1.2, roll: 0.56 },
+  });
+  register("landing", {
+    label: "Bulwark 24 Landing Craft", marque: "Bulwark", model: "Bulwark 24 Landing Craft",
+    price: 3600000, military: true, armor: 0.65, build: buildLanding, deck: militaryDeck("landing"),
+    hull: {
+      loa: 24, beam: 8, draft: 1.2, massT: 83,
+      topKts: 16, cruiseKts: 12, planeKts: 0, canPlane: false,
+      accel0: 0.78, humpFrac: 0.37, steerKind: "rudder", steerLock: 0.42, steerRate: 2.8,
+      yawRate: 0.245, yawAccel: 0.19, yawDamp: 0.95, pivotAft: 5.1, thrusterYaw: 0.235, reverseFrac: 0.38,
+      swayL: 1.18, swayQ: 0.23, trimRestDeg: 0.25, trimHumpDeg: 1.4, trimPlaneDeg: 0.5,
+      heelSign: 1, heelGain: 0.016, maxHeel: 0.075, rideAbove: 0.02, waveGain: 0.31, slamV: 5.6,
+      deckY: 0.95, boardY: 0.95, sternOffset: 12, helm: landingHelm, wakeScale: 3.4, audio: "truck",
+      stab: { gm: 2.7, phiV: 1.17, swampT: 58, crew: 9, seats: navalSeats(landingHelm, 3.7, 2.5, [-1, 1, 3, 5], 1.4, 0.95, true) },
+    },
+    feel: { accel: 0.38, top: 0.4, turn: 0.31, drift: 0.74, roll: 0.3 },
+  });
+  register("cutter", {
+    label: "Sentinel 42 Cutter", marque: "Sentinel", model: "Sentinel 42 Cutter",
+    price: 27500000, military: true, armor: 0.78, build: buildCutter, deck: militaryDeck("cutter"),
+    hull: {
+      loa: 42, beam: 8.5, draft: 2.2, massT: 318,
+      topKts: 29, cruiseKts: 19, planeKts: 0, canPlane: false,
+      accel0: 0.72, humpFrac: 0.32, steerKind: "rudder", steerLock: 0.34, steerRate: 1.8,
+      yawRate: 0.16, yawAccel: 0.061, yawDamp: 0.63, pivotAft: 10, thrusterYaw: 0.095, reverseFrac: 0.22,
+      swayL: 0.63, swayQ: 0.12, trimRestDeg: 0.75, trimHumpDeg: 2.35, trimPlaneDeg: 1.2,
+      heelSign: 1, heelGain: 0.023, maxHeel: 0.09, rideAbove: 0.03, waveGain: 0.185, slamV: 6.5,
+      deckY: 2.0, boardY: 1.1, sternOffset: 23.5, helm: cutterHelm, wakeScale: 5.9, audio: "truck",
+      stab: { gm: 1.85, phiV: 1.55, swampT: 125, crew: 5, seats: navalSeats(cutterHelm, 4.65, 1.65, [2.5, 4.0], 5.19, 4.65, false) },
+    },
+    feel: { accel: 0.3, top: 0.71, turn: 0.2, drift: 0.65, roll: 0.31 },
+  });
+
   // ============================================================
   //  5. THE ECONOMY — push, never edit economy.js
   // ============================================================
@@ -4033,6 +4418,7 @@
         marine: true,
         loa: rec.spec.loa,
         beam: rec.spec.beam,
+        ...(rec.military ? { naval: key, armor: rec.armor } : {}),
       });
       n++;
     });

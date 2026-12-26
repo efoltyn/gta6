@@ -1075,6 +1075,11 @@
       bx(g, C.mD, 0.010, 0.058, 0.009, 0.041, 0.076, 0, 0, 0, -0.10);  // spoon
       to(g, C.mDL, 0.014, 0.0035, 0.050, 0.108, 0, 0, LZ, 0);          // pin ring
     },
+    mine: function (g) {
+      const unit = CBZ.buildProximityMine(THREE);
+      unit.position.y = unit.userData.thick / 2;
+      g.add(unit);
+    },
     bomb: function (g, C) {                                   // C4 / demolition charge
       bx(g, C.mA, 0.145, 0.055, 0.090, 0, 0.028, 0);
       bx(g, C.mS, 0.148, 0.014, 0.093, 0, 0.010, 0);

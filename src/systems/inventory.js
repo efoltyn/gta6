@@ -178,6 +178,7 @@
     if (!live) return [];
     return HM.cells({
       c4: CBZ.cityC4Count ? CBZ.cityC4Count() : 0,
+      mines: CBZ.cityMineCount?.() || 0,
       planted: CBZ.cityC4Planted ? CBZ.cityC4Planted() : 0,
       grenades: 0,
       held: held,
@@ -365,7 +366,7 @@
       const held = e.kind === "bandage" ? "bandage" : e.held;
       if (held) {
         if (city()) stowMelee();
-        return !!CBZ.heldItem.select(held, e.item);
+        return !!CBZ.heldItem.select(held, e.name);
       }
     }
     // a throwable with no held form still leaves on the pick (city)

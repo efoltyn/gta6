@@ -1,0 +1,66 @@
+// Exercise the real inventory, held item, camera surfaces and both hand rigs.
+// The callbacks record which item a release dispatched, independent of the fuse.
+// node tools/test-mine-input.mjs [--phone] [--frontier]
+import assert from 'node:assert/strict';
+import { loadGame } from './lib/city-node.mjs';
+const phone=process.argv.includes('--phone'),frontier=process.argv.includes('--frontier');
+const {CBZ:C, THREE:T}=loadGame({device:phone?'phone':'desktop',frontier});
+const {heldItem:H, inventory:I, heldItemModel:M, cityEcon:E}=C;
+const name='Proximity Mine', calls=[], notes=[], rightHand=new T.Group(), eyeHand=new T.Group();
+C.game.mode='city'; C.game.state='playing'; C.game.cityHolstered=true;
+C.game.cityInv={ [name]:2, 'C4 Charge':1 };
+C.player.pos=new T.Vector3(); C.player.driving=C.player.dead=false;
+C.camera.position.set(0,1.45,0); C.camera.rotation.set(0,0,0);
+C.playerChar={group:new T.Group(),sockets:{rightHand}};
+C.charArmTo=()=>{}; C.fps={active:false}; C.touchMode=phone;
+C.city.note=t=>notes.push(t); C.sfx=()=>{}; C.itemIcon=n=>'data:image/'+n;
+C.floorAt=()=>0; C.worldActors=()=>[];
+C.colliders.push({minX:-2,maxX:2,minZ:-1.02,maxZ:-1,y0:0,y1:3}); C.markCollidersDirty();
+let mines=0,remotes=0;
+const take=(what,pl)=>{calls.push([what,pl]); mines++; return E.take(name,1);};
+C.cityMineThrow=()=>take('throw');
+C.cityMinePlantAt=p=>take('press',p);
+C.cityMinePlanted=()=>mines;
+C.cityMineMaxPlanted=()=>3;
+C.cityC4Planted=()=>remotes;
+const step=C.always.find(a=>a.order===51.9).fn;
+const cell=kind=>I.entries().find(e=>e.held===kind);
+const select=kind=>{assert.ok(I.select(I.entries().findIndex(e=>e.held===kind))); assert.equal(H.current(),kind);};
+const ghost=k=>C.scene.children.find(o=>o.visible&&o.userData.heldKind===k);
+const tap=()=>{assert.ok(H.use(true)); assert.ok(H.use(false));};
+step(.01);
+assert.equal(M.MINE_ITEM,name);
+assert.equal(cell('mine').count,2);assert.equal(cell('c4').count,1);assert.ok(!cell('detonator'));
+assert.equal(M.cells({mines:2,held:'mine'})[0].item,name);
+select('mine');step(.01);
+assert.ok(cell('mine').active && !cell('c4').active && H.placeable());
+assert.equal(rightHand.children.find(o=>o.visible)?.userData.heldKind,'mine');
+assert.equal(ghost('mine').userData.thick,.05);
+assert.equal(H.ghost().pos.z,-.975);
+assert.match(notes[0],phone?/Tap.*Arms in 2s/:/Click.*Arms in 2s/);
+// Switching during windup cancels the pending release. The other preview
+// uses its own shape and thickness and leaves no stale visible disk.
+tap(); step(.07);select('c4'); step(.14);
+assert.equal(calls.length,0); assert.equal(H.ghost().pos.z,-.962);
+assert.ok(ghost('c4')&&!ghost('mine')); assert.equal(notes.length,2);
+select('mine'); step(.01);assert.equal(notes.length,2);
+assert.ok(ghost('mine')&&!ghost('c4'));
+H.use(true); step(.49);assert.equal(calls.length,0);
+step(.02);H.use(false);step(.9);
+assert.equal(calls.length,1);assert.equal(calls[0][0],'press');
+assert.equal(calls[0][1].pos.z,-.975);assert.equal(cell('mine').count,1);
+assert.ok(!cell('detonator') && cell('mine').active);
+mines=3; step(.01);assert.equal(H.ghost(),null);tap();step(.2);
+assert.equal(calls.length,1);
+mines=1;remotes=1;
+C.fps.active=true;
+const pose=[{}];
+const animate=dt=>{step(dt);assert.ok(H.fpHold(null,pose,eyeHand));};
+tap(); animate(.09);
+assert.equal(eyeHand.children[0].userData.heldKind,'mine');assert.ok(eyeHand.children[0].visible);
+animate(.05);assert.equal(eyeHand.children[0].visible,false); assert.equal(pose[0].curl,'relaxed');
+step(.6);step(.01);assert.equal(calls.length,2);assert.equal(calls[1][0],'throw');
+assert.equal(H.current(),null);assert.equal(cell('mine'),undefined);
+assert.equal(cell('c4').count,1);assert.equal(cell('detonator').count,1);
+assert.equal(H.select('mine'),false);
+process.stdout.write(JSON.stringify({frontier,phone,notes,calls:calls.map(x=>x[0]),after:H.current()})+'\n');

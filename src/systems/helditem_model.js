@@ -25,6 +25,7 @@
   "use strict";
 
   const C4_ITEM = "C4 Charge";
+  const MINE_ITEM = "Proximity Mine";
   const GRENADE_ITEM = "Grenade";
   // the brick as modelled (weapons/appearances/c4.js): thin axis is local +Y
   const BRICK = { len: 0.279, thick: 0.076, wide: 0.102 };   // four M112 blocks, two by two
@@ -34,6 +35,7 @@
 
   // ---- which held kind a hotbar item name means ----
   function heldKindOf(itemName, itemRow) {
+    if (itemName === MINE_ITEM || itemRow?.mine) return "mine";
     if (itemRow && itemRow.c4) return "c4";
     if (itemName === C4_ITEM) return "c4";
     if (itemName === GRENADE_ITEM) return "grenade";
@@ -42,8 +44,8 @@
   }
 
   /* The cells a carrier of these things gets on the bar, in order.
-     s = { c4: count, planted: count, grenades: count, bandages: count,
-           held: "c4"|"detonator"|"grenade"|"bandage"|null }
+     s = { c4: count, mines: count, planted: count, grenades: count, bandages: count,
+           held: "c4"|"mine"|"detonator"|"grenade"|"bandage"|null }
      A charge cell exists while you carry bricks; the Detonator cell exists
      while any charge is out (it outlives the last brick in the bag). */
   function cells(s) {
@@ -51,6 +53,7 @@
     const out = [];
     if ((s.grenades | 0) > 0) out.push({ kind: "throwable", item: GRENADE_ITEM, held: "grenade", count: s.grenades | 0, active: s.held === "grenade", selectable: true });
     if ((s.c4 | 0) > 0) out.push({ kind: "throwable", item: C4_ITEM, held: "c4", count: s.c4 | 0, active: s.held === "c4", selectable: true });
+    if ((s.mines | 0) > 0) out.push({ kind: "throwable", item: MINE_ITEM, held: "mine", count: s.mines | 0, active: s.held === "mine", selectable: true });
     if ((s.planted | 0) > 0) out.push({ kind: "detonator", item: "Detonator", held: "detonator", count: s.planted | 0, active: s.held === "detonator", selectable: true });
     return out;
   }
@@ -62,6 +65,7 @@
     // the gauze roll stays in your hand while you have one (or are mid-wrap)
     if (held === "bandage") return (s.bandages | 0) > 0 || s.wrapping ? "bandage" : null;
     if (held === "c4" && !((s.c4 | 0) > 0)) return (s.planted | 0) > 0 ? "detonator" : null;
+    if (held === "mine" && !((s.mines | 0) > 0)) return null;
     if (held === "detonator" && !((s.planted | 0) > 0)) return null;
     if (held === "grenade" && !((s.grenades | 0) > 0)) return null;
     if (held === "smoke" && !((s.smokes | 0) > 0)) return null;
@@ -158,14 +162,14 @@
      its centre sits half a thickness off the surface, so it is flush: not
      floating, not sunk. Beyond reach, or no hit: null. */
   const STICK = { wall: "wall", door: "wall", car: "car", machine: "machine", ground: "ground", person: "body" };
-  function placement(hit, reach) {
+  function placement(hit, reach, thickness = BRICK.thick) {
     reach = reach || REACH;
     if (!hit || !hit.point || !hit.normal) return null;
     if (hit.dist != null && hit.dist > reach) return null;
     const stick = STICK[hit.kind];
     if (!stick) return null;
     const n = norm(hit.normal);
-    const off = BRICK.thick / 2;
+    const off = thickness / 2;
     return {
       stick: stick,
       kind: hit.kind,
@@ -183,7 +187,7 @@
   }
 
   const api = {
-    C4_ITEM: C4_ITEM, GRENADE_ITEM: GRENADE_ITEM, BRICK: BRICK, REACH: REACH,
+    C4_ITEM: C4_ITEM, MINE_ITEM: MINE_ITEM, GRENADE_ITEM: GRENADE_ITEM, BRICK: BRICK, REACH: REACH,
     PLACE_HOLD: PLACE_HOLD, MAX_OUT: MAX_OUT,
     heldKindOf: heldKindOf, cells: cells, resolveHeld: resolveHeld,
     pickSurface: pickSurface, placement: placement, throwPower: throwPower,

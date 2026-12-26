@@ -5092,9 +5092,11 @@
      more (stateMan), an order is an order, and one who is after the President
      himself is nobody's colleague. */
   function colleagues(a, b) {
+    if (a._navalSide && b._navalSide) return a._navalSide === b._navalSide;
     return stateMan(a) && stateMan(b) && !a._order && !b._order && !(b.rage && (b.rage.isPlayer || b.rage === CBZ.player || (CBZ.city && b.rage === CBZ.city.playerActor)));
   }
   function sameSide(a, b) {
+    if (a._navalSide && b._navalSide) return a._navalSide === b._navalSide;
     if (a.gang || b.gang) return !!a.gang && a.gang === b.gang;
     if (a.faction && a.faction === b.faction) return true;
     return stateMan(a) && (stateMan(b) || !!b._presGuest);
@@ -9837,12 +9839,12 @@
       // ordinary wander must not fight it for the transform. We still pay for
       // rendering and animation, because a stalker you cannot SEE is not a
       // stalker. (The hunt loop clears _bumHunt the moment it disengages.)
-      if (p._bumHunt) {
+      if (p._bumHunt || (p._navalMission && !p.dead && !(p.ko > 0) && !p._npcAttached)) {
         const hx = p.pos.x - camx, hz = p.pos.z - camz, hd2 = hx * hx + hz * hz;
         if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
         else if (p.group.visible !== false) { if (hd2 >= hideD2) p.group.visible = false; }
         else if (hd2 < preVisD2) { if (g.state !== "playing") p.group.visible = true; else _pendingVisReveal.push(p); }
-        if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv ? p._mv.gs : (p.speed || 0), dt);
+        if (p.group.visible !== false && p.enterT <= 0) animChar(p.char, p._mv && !p._navalMission ? p._mv.gs : (p.speed || 0), dt);
         continue;
       }
       /* A BODY GOING THROUGH A DOOR IS OWNED BY THE DOOR (city/boarding.js).

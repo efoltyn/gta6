@@ -230,7 +230,7 @@
         });
       }
     }
-    H.rig = CBZ.movingPlatform ? CBZ.movingPlatform(grp, {
+    H.rig = spec.sharedRig || (CBZ.movingPlatform ? CBZ.movingPlatform(grp, {
       id: "hold:" + H.id,
       decks: decks,
       walls: walls.length ? walls : null,
@@ -246,8 +246,8 @@
       // (armour) or 12 (flight), so the default pass latches a pose that is
       // one whole frame stale. See THE THREE BEATS below.
       late: true,
-    }) : null;
-    H.rampDeck = H.rig && H.rig.deck ? H.rig.deck("ramp") : null;
+    }) : null);
+    H.rampDeck = H.rig && H.rig.deck ? H.rig.deck(R?.deckId || "ramp") : null;
 
     if (ramp && ramp.node) poseRampNode(H, 0);
     holds.push(H);
@@ -275,8 +275,8 @@
     const d = H.rampDeck, R = H.ramp;
     if (!d || !R) return;
     const rx = R.closedRx + (R.openRx - R.closedRx) * easeT(H.rampT);
-    const a = -rx;                                  // down-angle from horizontal
-    if (a < -0.04) { d.off = true; return; }
+    const a = R.dir * rx;                                  // down-angle from horizontal
+    if (a < -0.04 && !(R.dir === 1 && H.rampT > .98)) { d.off = true; return; }
     const ca = Math.cos(a), sa = Math.sin(a);
     const toeZ = R.sillZ + R.dir * R.len * ca;
     const toeY = R.sillTop - R.len * sa;
@@ -450,7 +450,7 @@
   function setRamp(H, wantOpen) {
     if (!H.ramp) return false;
     const want = wantOpen ? 1 : 0;
-    if (H.rampWant === want) return false;
+    if (H.rampWant === want || (H.spec.allowRamp && !H.spec.allowRamp(want))) return false;
     H.rampWant = want;
     H.phase = want ? "opening" : "closing";
     arcsRun++;
@@ -532,7 +532,7 @@
           hostsGone++;
           if (H.vehicles.length || H.cargo.length) orphaned++;
           releaseFrom(H, null);
-          if (H.rig && H.rig.release) H.rig.release();
+          if (!H.spec.sharedRig && H.rig && H.rig.release) H.rig.release();
         }
         holds.splice(i, 1);
         continue;
@@ -540,7 +540,7 @@
       if (!city) continue;
       tickRamp(H, dt);
       H.sweepT -= dt;
-      if (H.sweepT <= 0) { H.sweepT = 0.3; if (CF.VEHICLE_HOLD_AUTOLATCH !== false) sweep(H); }
+      if (H.sweepT <= 0) { H.sweepT = 0.3; if (!H.spec.manual && CF.VEHICLE_HOLD_AUTOLATCH !== false) sweep(H); }
     }
   });
 
@@ -694,6 +694,7 @@
       },
       deckTop() { return H.floor.top; },
       latchVehicle(rec) { return !!latchVehicle(H, rec); },
+      syncMounted() { for (const e of H.vehicles) if (e.rec?._heldBy === H) reassert(H, e); },
       latchCargo(obj) { return !!latchCargo(H, obj); },
       release(thing) { return releaseFrom(H, thing); },
       attachActor(actor, anchor) { return attachActor(H, actor, anchor); },
@@ -706,7 +707,7 @@
       dispose() {
         H.alive = false;
         releaseFrom(H, null);
-        if (H.rig && H.rig.release) H.rig.release();
+        if (!H.spec.sharedRig && H.rig && H.rig.release) H.rig.release();
         const i = holds.indexOf(H); if (i >= 0) holds.splice(i, 1);
       },
       _hold: H,
@@ -988,7 +989,7 @@
         let best = null, bd = Infinity, bx = 0, by = 0, bz = 0;
         for (let i = 0; i < holds.length; i++) {
           const H = holds[i];
-          if (!H.ramp || !H.rig || !H.grp || !H.grp.parent) continue;
+          if (H.rec?._navalMission || !H.ramp || !H.rig || !H.grp || !H.grp.parent) continue;
           // the control point is the ramp sill — where a loadmaster stands
           const w = H.rig.worldOf(H.ramp.x, H.floor.top, H.ramp.sillZ, _lo);
           const dx = w.x - px, dz = w.z - pz;
@@ -1009,6 +1010,7 @@
       I.describe("vehhold", function (h) {
         const H = h && h._hold; if (!H) return { label: "Hold" };
         const occ = h.occupants();
+        if (H.spec.describe) return H.spec.describe(occ);
         const load = occ.vehicles || occ.cargo
           ? (occ.vehicles ? occ.vehicles + " vehicle" + (occ.vehicles > 1 ? "s" : "") : "") +
             (occ.vehicles && occ.cargo ? " · " : "") +
@@ -1023,12 +1025,12 @@
     I.register("vehhold", {
       id: "vehhold-ramp", slot: "e",
       // a ramp in motion is a status, not a button
-      canShow: function (h) { const H = h && h._hold; return !!H && H.phase !== "opening" && H.phase !== "closing"; },
+      canShow: function (h) { const H = h && h._hold; return !!H && H.phase !== "opening" && H.phase !== "closing" && (!H.spec.allowRamp || H.spec.allowRamp(H.rampWant < .5)); },
       label: function (h) {
         const H = h && h._hold;
         return H && H.rampWant > 0.5 ? "Raise" : "Lower";
       },
-      enabled: function (h) { const H = h && h._hold; return !!H && H.phase !== "opening" && H.phase !== "closing"; },
+      enabled: function (h) { const H = h && h._hold; return !!H && H.phase !== "opening" && H.phase !== "closing" && (!H.spec.allowRamp || H.spec.allowRamp(H.rampWant < .5)); },
       onSelect: function (h) { if (h) h.toggleRamp(); },
     });
     wired = true;
@@ -1052,7 +1054,7 @@
     let best = null, bd = 4.2, bx = 0, by = 0, bz = 0;
     for (let i = 0; i < holds.length; i++) {
       const h = holds[i];
-      if (!h.ramp || !h.rig || !h.grp || !h.grp.parent) continue;
+      if (h.rec?._navalMission || !h.ramp || !h.rig || !h.grp || !h.grp.parent) continue;
       if (h.phase === "opening" || h.phase === "closing") continue;
       const w = h.rig.worldOf(h.ramp.x, h.floor.top, h.ramp.sillZ, _vhLo);
       if (Math.abs((w.y || 0) - py) > 3.2) continue;

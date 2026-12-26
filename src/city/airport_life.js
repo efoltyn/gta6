@@ -375,7 +375,7 @@
     for (const [id, count] of Object.entries(a.items)) {
       if (CBZ.cityEcon.take(id, count)) b.items[id] = (b.items[id] || 0) + count;
     }
-    if (/^(grenade|c4|smoke)/.test(CBZ.heldItem?.current())) CBZ.heldItem.clear();
+    if (/^(grenade|c4|mine|smoke)/.test(CBZ.heldItem?.current())) CBZ.heldItem.clear();
     g.cityHolstered = true;
     S.pass = !arms().n;
     S.alarm = !S.pass; S.push = 0; snd("pickup");

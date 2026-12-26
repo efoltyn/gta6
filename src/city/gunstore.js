@@ -131,11 +131,11 @@
         gg.setAttribute(names[j], new THREE.BufferAttribute(out, a.itemSize));
       }
     }
-    Kit.prototype.put = function (geo, matrix, color, kind, own) {
+    Kit.prototype.put = function (geo, matrix, color, kind, own, vertexColors) {
       const gg = geo.index ? geo.toNonIndexed() : geo.clone();   // non-indexed: ANY primitive merges with any other
       if (own) geo.dispose();
       const names = Object.keys(gg.attributes);
-      for (let i = 0; i < names.length; i++) if (!KEEP[names[i]]) gg.deleteAttribute(names[i]);
+      for (let i = 0; i < names.length; i++) if (!KEEP[names[i]] && !(vertexColors && names[i] === "color")) gg.deleteAttribute(names[i]);
       floatAttrs(gg);
       gg.applyMatrix4(matrix);
       const n = gg.attributes.position.count;
@@ -143,7 +143,13 @@
       if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
       _c.setHex(color == null ? 0xffffff : color);
       const col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
+      // An already batched item carries its paint in the vertices. Its
+      // white material is a tint, not the colour of the whole model.
+      const paint = gg.attributes.color;
+      if (paint) for (let i = 0; i < n; i++) {
+        col[i * 3] = paint.getX(i) * _c.r; col[i * 3 + 1] = paint.getY(i) * _c.g; col[i * 3 + 2] = paint.getZ(i) * _c.b;
+      }
+      else for (let i = 0; i < n; i++) { col[i * 3] = _c.r; col[i * 3 + 1] = _c.g; col[i * 3 + 2] = _c.b; }
       gg.setAttribute("color", new THREE.BufferAttribute(col, 3));
       gg.morphAttributes = {}; gg.morphTargetsRelative = false;      // (a face has them, and a merge refuses a mixture)
       const k = kind || "solid";
@@ -204,9 +210,9 @@
         const mt = Array.isArray(o.material) ? o.material[0] : o.material;
         const col = mt && mt.color ? mt.color.getHex() : 0x888888;
         const paper = !!(mt && mt.map && CBZ.moneyAtlas && mt.map === CBZ.moneyAtlas());
-        const kind = paper ? "paper" : mt && mt.transparent ? "glass" : (mt && mt.isMeshPhongMaterial ? "metal" : "solid");
+        const kind = paper ? "paper" : mt && mt.transparent ? "glass" : mt && mt.isMeshBasicMaterial ? "glow" : (mt && mt.isMeshPhongMaterial ? "metal" : "solid");
         _m.multiplyMatrices(_w, o.matrixWorld);
-        self.put(o.geometry, _m, col, kind, false);
+        self.put(o.geometry, _m, col, kind, false, mt && mt.vertexColors);
       });
       return this;
     };
@@ -1106,16 +1112,17 @@
     const ck = KIT.create().frame(C.x, 0, C.z, KIT.yawOf(C.tx, C.tz));
     const top = KIT.dressCounter(ck, L, D, C.top, FY);
     KIT.till(ck, -L / 2 + 0.55, top, D);
-    // the counter's + end holds the C4 hard case when there's room for it
-    const c4Zone = L >= 3.0 ? 0.48 : 0;
-    const z0 = Math.max(-L / 2 + 1.15, 0.05), z1 = L / 2 - c4Zone - 0.06;
+    // Reserve separate positions with a clear sightline from the aisle.
+    const c4Zone = L >= 3.0 ? 0.48 : 0, mineZone = e.ITEMS["Proximity Mine"] ? 0.42 : 0;
+    const z0 = -L / 2 + 1.15, z1 = L / 2 - c4Zone - mineZone - 0.06;
     buildShowcase(S, ck, S.pistolNames.map((n) => gunSlot(S, n)), top, (z0 + z1) / 2, Math.max(0.8, Math.min(2.2, z1 - z0)), Math.min(0.62, D + 0.02));
     // the + end of the floor: the ammo gondola, then the grenade crate
     yield;
     const ends = buildEnd(S, C, L, D, FY, R0);
+    if (mineZone) buildMine(S, ck, L / 2 - 0.21, top);
     if (e.ITEMS["C4 Charge"]) {
-      if (c4Zone) buildC4(S, ck, L / 2 - 0.25, top, 0.02);
-      else buildC4(S, ends.kit, ends.ammoX, FY + 1.535, 0);   // tiny counter: the case sits on the gondola
+      if (c4Zone) buildC4(S, ck, L / 2 - 0.25 - mineZone, top, 0.02);
+      else buildC4(S, ends.kit, ends.ammoX - 0.25, FY + 1.53, 0.04);   // tiny counter: the case sits on the gondola
     }
     S.fit.take(ck).take(ends.kit);
     // the counter is solid where the shell has no counter box of its own
@@ -1357,10 +1364,24 @@
     if (S.kind === "island") { const gc = k.world(ax, 0); solidBox(S, gc.x, gc.z, Math.abs(C.tx) > 0.5 ? UW : UD, Math.abs(C.tx) > 0.5 ? UD : UW, FY, TOPY); }
     if (e.ITEMS["Grenade"]) {
       let fx = ax + UW / 2 + 0.14 + 0.28, fy = FY;
-      if (fx + 0.28 > room) { fx = ax; fy = TOPY + 0.03; }
+      if (fx + 0.28 > room) { fx = ax + (L < 3 ? 0.16 : 0); fy = TOPY + 0.03; }
       grenadeCrate(S, k, R0, fx, fy, 0);
     }
     return { kit: k, ammoX: ax };
+  }
+
+  // A sample on its own felt plinth. The mesh, price card and tap target
+  // share the same local frame, including rotated town counters.
+  function buildMine(S, k, x, y) {
+    const name = "Proximity Mine", z = 0.08, wp = k.world(x, z);
+    const slot = { name, boom: true, store: S, sold: false, x: wp.x, y: y + 0.11, z: wp.z,
+      ay: y + 0.11, ar: 0.13, reach: CASE_REACH, dot: CASE_DOT };
+    k.box(x, y + 0.038, z, 0.3, 0.076, 0.28, 0x24272b, "gloss");
+    k.box(x, y + 0.078, z, 0.302, 0.006, 0.282, 0xe7a843, "metal");
+    k.box(x, y + 0.084, z, 0.286, 0.006, 0.266, 0x35443f);
+    k.absorb(CBZ.itemAsset(name), x, y + 0.087, z);
+    hangTag(S, k, slot, x, y + 0.075, z + 0.141, 0, 0.096);
+    S.slots.push(slot);
   }
 
   /* ---- the C4: an open black hard case, egg-crate foam in the lid, two
@@ -1486,14 +1507,15 @@
     // ---- 2. THE DISPLAY COUNTER: the till section, then glass bays of handguns ----
     const L = P.cu1 - P.cu0, D = P.CD, TOP = FY + 1.0, BASE = 0x2a2d32, AL = 0xb2b6bb;
     at((P.cu0 + P.cu1) / 2, P.cv, 0, -1);                // +X = +u, +Z to the customer
-    const TW = 1.6, xT = -L / 2 + TW / 2;
+    const TW = e.ITEMS["Proximity Mine"] ? 2.06 : 1.6, xT = -L / 2 + TW / 2;
     k.box(0, FY + 0.05, 0, L - 0.04, 0.1, D - 0.08, 0x111214);                            // recessed kick
     k.box(xT, FY + 0.54, 0, TW, 0.88, D, BASE);
     k.box(xT, TOP, 0.02, TW + 0.02, 0.04, D + 0.1, 0x1d1e21, "gloss");
     k.box(xT, TOP - 0.09, D / 2 + 0.002, TW, 0.022, 0.004, 0xa3a7ac, "metal");
     for (let i = 1; i < 2; i++) k.box(-L / 2 + TW * i / 2, FY + 0.54, D / 2 + 0.001, 0.008, 0.72, 0.003, 0x151618);
     KIT.till(k, -L / 2 + 0.55, TOP + 0.02, D);
-    if (e.ITEMS["C4 Charge"]) buildC4(S, k, -L / 2 + TW - 0.26, TOP + 0.02, 0.02);
+    if (e.ITEMS["C4 Charge"]) buildC4(S, k, -L / 2 + 1.34, TOP + 0.02, 0.02);
+    if (e.ITEMS["Proximity Mine"]) buildMine(S, k, -L / 2 + 1.83, TOP + 0.02);
     // the transfer form on its clipboard, a pen across it
     k.box(-L / 2 + 1.05, TOP + 0.024, 0.2, 0.23, 0.008, 0.31, 0x6b4a2a);
     k.box(-L / 2 + 1.05, TOP + 0.034, 0.07, 0.1, 0.012, 0.03, 0xb4b8bd, "metal");
@@ -2468,15 +2490,17 @@
     // Counts mirror to g.cityGrenades / g.cityC4 for HUD readers.
     if (s.boom) {
       const price = e.buyPrice(s.name);
-      if (open && !CBZ.city.spend(price)) { CBZ.city.note(fmt$(price), 1.4); return; }
+      if (!(price > 0)) return false;
+      if (open && !CBZ.city.spend(price)) { CBZ.city.note(fmt$(price), 1.4); return false; }
       e.add(s.name, 1);
       const n = e.count ? e.count(s.name) : 0;
       if (s.name === "Grenade") g.cityGrenades = n;
       if (s.name === "C4 Charge") g.cityC4 = n;
       if (!open) grabbed(S, s.name, price);
+      if (e.ITEMS[s.name]?.mine) CBZ.cityWorldCommit?.();
       if (CBZ.sfx) CBZ.sfx(open ? "coin" : "pickup");
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-      return;
+      return true;
     }
     // a gun or a blade: straight to the register (the harness handle; the
     // floor goes through takeSlot + the till)
@@ -2976,8 +3000,7 @@
     if (name === "Car Bomb") return buyBombs(S.slots.find(x => x.name === "C4 Charge"),1);
     const s = S.slots.find((x) => x.name === name);
     if (!s) return false;
-    buySlot(s);
-    return true;
+    return buySlot(s) !== false;
   };
   CBZ.cityGunstoreLot = function () { return (cityStore && cityStore.lot) || null; };
   // every live gun store (Gang City's and the islands'), as numbers

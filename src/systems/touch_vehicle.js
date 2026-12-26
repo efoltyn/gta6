@@ -420,7 +420,7 @@
       // Getting up onto your own deck is the one #tExit (systems/seat_exit.js,
       // city/boatwalk.js's boatStandUp). VIEW joined the row when hulls learned
       // first person ([V] — city/view.js helm eye).
-      html = pill("tvBrake", "ASTERN", "tv-big tv-warn");
+      html = FIRE_BTN + pill("tvBrake", "ASTERN", "tv-big tv-warn");
     } else if (next === "armor") {
       // Only an actually armed hull gets FIRE. Cannon-armed tanks also get a
       // compact HOMING / MANUAL toggle pill, and Patriot / HIMARS rocket trucks
@@ -487,6 +487,7 @@
     if (q("tvFire")) {
       // the fighter's trigger is held (its cannon) or tapped (a missile): playeraircraft.js cityAircraftTrigger decides which
       if (mode === "wing" && CBZ.cityAircraftTrigger) holdFn(q("tvFire"), function (down) { CBZ.cityAircraftTrigger(!!down); });
+      else if (mode === "boat") holdFn(q("tvFire"), down=>CBZ.cityNavalTrigger?.(down));
       else if (mode === "drive") holdFn(q("tvFire"), function (down) {
         if (podsOk() && !carFireOk()) { if (down) CBZ.carPods.fire(); return; }
         if (CBZ.carLeanOut) CBZ.carLeanOut(down);
@@ -1038,6 +1039,9 @@
         const pods = podsOk() && !carFireOk(), a = pods ? String(CBZ.carPods.left(P._vehicle)) : "";
         if (ammoEl.textContent !== a) ammoEl.textContent = a; ammoEl.style.display = pods ? "" : "none";
       }
+    } else if (mode === "boat") {
+      show(btnWrap.querySelector("#tvFire"), !!(P._vehicle?.model?.naval && CBZ.cityNavalTrigger));
+      if (ammoEl) ammoEl.style.display = "none";
     } else if (mode === "armor") {
       // The main gun carries no magazine (militaryvehicles.js gates it on a
       // 0.85 s fireCD, not on rounds), so the ammo badge is HIDDEN rather than

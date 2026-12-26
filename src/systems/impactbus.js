@@ -307,6 +307,7 @@
      heavy-facade gate; on a charged row it is inert.
      ------------------------------------------------------------------------ */
   I.define("grenade",   { power: 1.0, radius: 6,  struct: 6,   fire: 0.05 });
+  I.define("proximity", { power: 1.0, radius: 6, struct: 6, fire: 0.05, charge: TABLE.grenade.charge });
   I.define("c4",        { power: 1.4, radius: 7,  struct: 1.6, fire: 0.10 });
   I.define("rpg",       { power: 1.9, radius: 13, struct: 6,   fire: 0.12 });
   I.define("tank",      { power: 2.2, radius: 10, struct: 6,   pen: 3,  fire: 0.05 });

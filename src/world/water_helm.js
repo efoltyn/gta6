@@ -273,6 +273,10 @@
     // the input comes out of an empty bag and the hull carries its way off
     // exactly as the drag model already says it should. (Same statement
     // vehicles.js's road loop makes; city/passengerseat.js owns the state.)
+    // Hold station while the tank and crew cross the ramp. The player
+    // can still get up, and an outside impact still reaches the hull.
+    const moored = car._landingBusy;
+    if (moored) car.v = car.vx = car.vz = car._yawRate = car._steerInput = 0;
     const k = (CBZ.cityPaxAboard && CBZ.cityPaxAboard(car)) ? NO_HELM : (CBZ.keys || {});
 
     // ---- 1. INPUT --------------------------------------------------------
@@ -294,10 +298,11 @@
     const rise = canRise && spaceDown && seatHeld && !car._helmSpace;
     car._helmSpace = spaceDown;
     if (rise && CBZ.boatStandUp(car)) return true;    // frame owned; you're on your feet
-    const backDown = !!k["control"] || (spaceDown && !canRise);   // crash stop / back down
+    const backDown = !moored && (!!k["control"] || (spaceDown && !canRise));   // crash stop / back down
     let steer = 0;
     if (k["a"]) steer += 1;                           // +1 = to PORT (+heading)
     if (k["d"]) steer -= 1;
+    if (moored) throttle = steer = 0;
     // Helm input eases at the hull's own rate: a yacht's wheel is many turns
     // lock to lock, a RIB's tiller is instant.
     const sr = S.steerRate;

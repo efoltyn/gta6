@@ -566,7 +566,7 @@
         if (p) actor.pos.copy(p.p);
       }
     }
-    actor.speed = 0;
+    actor.speed = rec.anchor.walkSpeed || 0;
     actor.state = rec.anchor.state || "sit";
     if (actor.char) {
       actor.char.sitting = rec.anchor.pose !== "stand";
@@ -574,13 +574,13 @@
         if (farFromEye) {
           actor._nlAnimBank = (actor._nlAnimBank || 0) + (dt || 0);
           if (((_nlFrame + (idx || 0)) % 3) === 0) {
-            CBZ.animChar(actor.char, 0, actor._nlAnimBank);
+            CBZ.animChar(actor.char, actor.speed, actor._nlAnimBank);
             actor._nlAnimBank = 0;
           }
         } else {
           const adt = (dt || 0) + (actor._nlAnimBank || 0);
           actor._nlAnimBank = 0;
-          CBZ.animChar(actor.char, 0, adt);
+          CBZ.animChar(actor.char, actor.speed, adt);
         }
       }
     }

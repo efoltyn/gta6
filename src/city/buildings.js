@@ -5151,7 +5151,7 @@
     const player = CBZ.player;
     const P = player && player.pos;
     // (with a charge in his hands he does not lean on it: it stays shut, or there is nothing to press it on)
-    if (!dr.open && CBZ.heldItem && CBZ.heldItem.current() === "c4") return false;
+    if (!dr.open && CBZ.heldItem?.placeable?.()) return false;
     // Horizontal-only proximity made every storefront under a flying B-2 open:
     // a person/car may operate a ground door; an aircraft never may, and the
     // player's body must agree with the door's physical floor in Y.
