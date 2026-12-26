@@ -105,6 +105,7 @@
   };
   // what each gun in weapons/weapon-data.js fires (by id, then by slot)
   const ROUND_OF_WID = {
+    kestrel: "9mm", tempest: "556", ranger: "762x51",
     sidearm: "9mm", smg: "9mm", uzi: "9mm", revolver: "357", deagle: "50ae", shotgun: "buck",
     carbine: "556", ak47: "762x39", lmg: "556", sniper: "762x51",
     taser: null, shank: null, bazooka: "frag", glauncher: "frag",

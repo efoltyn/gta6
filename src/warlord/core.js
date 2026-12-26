@@ -207,7 +207,7 @@
      sane price today and nothing here needs an edit. */
   W.gunList = function () {
     const list = (CBZ.FPS_WEAPONS || []).filter(function (w) {
-      return w && w.id && w.id !== "shank" && w.id !== "grenade";
+      return w && !w.cityOnly && w.id && w.id !== "shank" && w.id !== "grenade";
     });
     return list;
   };

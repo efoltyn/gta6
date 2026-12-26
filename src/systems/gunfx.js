@@ -665,7 +665,7 @@
   CBZ.tracer = function (from, to, opts) {
     opts = opts || {};
     if (!from || !to) return null;
-    if (CBZ.cityHearRound) CBZ.cityHearRound(from, opts);      // (every gun in the city, whoever holds it: city/law.js)
+    if (!opts.suppressed && CBZ.cityHearRound) CBZ.cityHearRound(from, opts);      // (every gun in the city, whoever holds it: city/law.js)
     // ---- is this round travelling AT the player? Closest approach of the
     // shot segment to the player's chest line (inc 0..1). It drives the
     // SUPPRESSION below, and a muzzle flash seen from the front is the
@@ -676,7 +676,7 @@
     if (P && P.pos && !mine) inc = closestApproachInc(from, to, P.pos.x, P.pos.y + 1.45, P.pos.z);
     // SUPPRESSION (c): a round that buzzed the PLAYER rattles their own aim
     // for a few seconds (fpsmode.js reads CBZ.suppressionAccuracyMul(CBZ.player)).
-    if (inc >= SUPPRESS_THRESH && P && !mine) noteSuppressed(P, inc);
+    if (inc >= SUPPRESS_THRESH && P && !mine && !opts.flight) noteSuppressed(P, inc);
     // GENERIC near-miss for any other target (NPC defenders, guards, cops…).
     if (opts.targetActor && opts.targetActor !== opts.shooter && opts.targetActor.pos) {
       const ta = opts.targetActor.pos;
@@ -688,9 +688,9 @@
     // hydrants geyser; cityevents.js: a gunshot is a wide sharp scare;
     // buildings.js: NPC gunfights shatter windows in their line of fire)
     if (CBZ.game && CBZ.game.mode === "city" && opts.muzzle !== false) {
-      if (CBZ.cityShootProp) CBZ.cityShootProp(from, to);
-      if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "gunshot", pos: from, radius: 40, intensity: 0.9 });
-      if (!mine && CBZ.cityShatterRay) {
+      if (!opts.flight && CBZ.cityShootProp) CBZ.cityShootProp(from, to);
+      if (CBZ.cityPostEvent) CBZ.cityPostEvent({ type: "gunshot", pos: from, radius: opts.suppressed ? 10 : 40, intensity: opts.suppressed ? 0.3 : 0.9 });
+      if (!mine && !opts.flight && CBZ.cityShatterRay) {
         const cam = CBZ.camera && CBZ.camera.position;
         if (!cam || (from.x - cam.x) * (from.x - cam.x) + (from.z - cam.z) * (from.z - cam.z) < 85 * 85) {
           const gdx = to.x - from.x, gdy = to.y - from.y, gdz = to.z - from.z;
@@ -749,6 +749,12 @@
     r.dx = dx / len; r.dy = dy / len; r.dz = dz / len;
     r.len = len; r.end = len; r.s = 0;
     r.v = Math.max(120, sp.v * 0.97);
+    r.w = opts.flight && CBZ.fpsStepObserved ? opts.flight : null;
+    if (r.w) {
+      r.x = from.x; r.y = from.y; r.z = from.z;
+      r.v = r.w.v0; r.vx = r.dx * r.v; r.vy = r.dy * r.v; r.vz = r.dz * r.v;
+      r.t = 0; r.dist = 0; r.max = Math.min(len, r.w.range); r.rattled = false;
+    }
     r.mm = sp.mm; r.tracer = tr;
     r.col = opts.color != null ? opts.color : (sp.tcol || 0xff5a2a);
     r.hit = opts.hit; r.phase = 0; r.snap = mine; r.mine = mine; r.obj = null; r.ground = false; r.mat = null; r.exact = false; r.surf = null;
@@ -970,6 +976,31 @@
     CBZ.roundStreak(r.ox + r.dx * tail, r.oy + r.dy * tail, r.oz + r.dz * tail,
       r.ox + r.dx * s1, r.oy + r.dy * s1, r.oz + r.dz * s1, r.tracer, r.col, r.mm, dt);
   }
+  const _flyEnd = new THREE.Vector3();
+  function observedRound(r, dt) {
+    const n = Math.min(6, Math.ceil(dt * 30)), P = CBZ.player && CBZ.player.pos;
+    for (let i = 0; i < n; i++) {
+      const near = P && (r.x - P.x) ** 2 + (r.z - P.z) ** 2 < 90 * 90;
+      const detail = near && _straySurfQueries < STRAY_SURF_CAP;
+      if (detail) _straySurfQueries++;
+      const len = CBZ.fpsStepObserved(r, dt / n, detail);
+      if (len > 0) {
+        _flyEnd.set(r.ox + r.dx * len, r.oy + r.dy * len, r.oz + r.dz * len);
+        CBZ.roundStreak(r.ox, r.oy, r.oz, _flyEnd.x, _flyEnd.y, _flyEnd.z, r.tracer, r.col, r.mm, dt / n);
+        if (!r.snap) passBy(r, 0, len);
+        if (near && !r.rattled) {
+          _rdDir.set(r.ox, r.oy, r.oz);
+          const inc = closestApproachInc(_rdDir, _flyEnd, P.x, P.y + 1.45, P.z);
+          if (inc >= SUPPRESS_THRESH) { noteSuppressed(CBZ.player, inc); r.rattled = true; }
+        }
+      }
+      if (r.phase || !(len > 0) || r.dist >= r.max - 1e-7 || r.t >= 4) {
+        r.on = false; rdLive--;
+        if (r.phase) strikeWorld(r);
+        return;
+      }
+    }
+  }
   function stepRounds(dt) {
     if (rdLive <= 0 || !(dt > 0)) return;
     _straySurfQueries = 0;
@@ -978,6 +1009,7 @@
       const r = RD[i];
       if (!r.on) continue;
       left--;
+      if (r.w) { observedRound(r, CBZ.net?.active && CBZ.wallDt > 0 ? Math.min(0.1, CBZ.wallDt) : dt); continue; }
       const s0 = r.s;
       r.s += r.v * dt;
       const s1 = Math.min(r.s, r.end);

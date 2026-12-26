@@ -70,6 +70,9 @@
     "Gas Can":       { value: 25, tag: "goods", fuel: 10 },
     // --- weapons ---
     Pistol:        { value: 350,  tag: "weapon", gun: "pistol",  dmg: 34, rof: 0.32, ammo: 17 },
+    Kestrel:       { value: 825,  tag: "weapon", gun: "kestrel",dmg: 33, rof: 0.128,ammo: 18 },
+    Tempest:       { value: 2950, tag: "weapon", gun: "tempest",dmg: 25, rof: 0.072,ammo: 30 },
+    Ranger:        { value: 4350, tag: "weapon", gun: "ranger", dmg: 62, rof: 0.285,ammo: 20 },
     Revolver:      { value: 700,  tag: "weapon", gun: "revolver",dmg: 64, rof: 0.5,  ammo: 6 },
     "Desert Eagle":{ value: 1500, tag: "weapon", gun: "deagle",  dmg: 75, rof: 0.4,  ammo: 7 },
     SMG:           { value: 1200, tag: "weapon", gun: "smg",     dmg: 22, rof: 0.09, ammo: 30 },
@@ -405,7 +408,7 @@
   Object.entries({"Bomber Jacket (Composable)": "Black Bomber", "Tuxedo (Composable)": "Evening Tuxedo", "Gold Chain (Composable)": "Gold Curb Chain", "Iced Chain (Composable)": "Iced Curb Chain", "Diamond Ring (Composable)": "Solitaire Ring", "Diamond Grill (Composable)": "Six-Tooth Grill"}).forEach(function (q) { Object.defineProperty(ITEMS, q[0], { value: ITEMS[q[1]], enumerable: false }); });
 
   const SHOP_STOCK = {
-    guns:        ["Pistol", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "AK-47", "LMG", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
+    guns:        ["Pistol", "Kestrel", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "Tempest", "AK-47", "LMG", "Ranger", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
     pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife", "Machete", "Sword", "Katana"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.

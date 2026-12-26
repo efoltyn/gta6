@@ -47,7 +47,7 @@
   // only a maxed PLAYER kingpin walks at.
   const RANK_LVL = { prospect: 13, lookout: 13, runner: 17, soldier: 25, enforcer: 44, lt: 50, boss: 66, kin: 15 };
   // long guns read scarier than a pocket pistol (names from combat.js/gangs.js)
-  const HEAVY = { SMG: 1, Carbine: 1, Rifle: 1, Shotgun: 1, "AK-47": 1, LMG: 1, Sniper: 1, Bazooka: 1, "Rocket Launcher": 1, "Grenade Launcher": 1 };
+  const HEAVY = { Ranger: 1, Tempest: 1, SMG: 1, Carbine: 1, Rifle: 1, Shotgun: 1, "AK-47": 1, LMG: 1, Sniper: 1, Bazooka: 1, "Rocket Launcher": 1, "Grenade Launcher": 1 };
 
   // money is power, but quietly: visible wealth (the watch, the coat) reads in
   // tiers — a plain civilian spans Lv.1-8 on the coat alone.

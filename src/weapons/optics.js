@@ -27,7 +27,7 @@
    opts: name, x, y, z (the TUBE AXIS centre), length, radius (main tube),
    objectiveRadius, ocularRadius, highMag, tint, materials {dark, steel},
    scale, mountDrop (tube axis -> bottom of the base, default radius+0.068),
-   mag, k (model units per real metre, default 2.0).
+   mag, eyeRelief (metres), k (model units per real metre, default 2.0).
 
    It stamps its own anchor record (userData.opticAnchors, the contract at
    the top of weapons/appearances/sidearm.js): rear = the ocular lens centre,
@@ -350,7 +350,7 @@
     // the reticle just inside the ocular
     add(g, geo("disc:" + n4(lay.objLensR), () => new THREE.CircleGeometry(lay.objLensR, 28)), glass, 0, 0, lay.objZ, 0, Math.PI, 0);
     add(g, geo("disc:" + n4(lay.ocLensR), () => new THREE.CircleGeometry(lay.ocLensR, 28)), glass, 0, 0, lay.ocZ);
-    add(g, reticleGeo(lay.ocLensR * 0.98), reticleMat(), 0, 0, lay.ocZ - tR * 0.10);
+    add(g, reticleGeo(lay.ocLensR * 0.98), reticleMat(), 0, 0, lay.ocZ - tR * 0.10).userData.paintedReticle = true;
 
     g.position.set(opts.x || 0, opts.y || 0, opts.z || 0);
     const s = opts.scale == null ? 1 : opts.scale;
@@ -358,7 +358,7 @@
     stampAnchors(g, {
       type: "scope", mag: opts.mag || (high ? 10 : 4),
       rear: [0, 0, lay.ocZ], front: [0, 0, lay.objZ], lensR: lay.ocLensR,
-      eyeRelief: high ? 0.09 : 0.08, k: opts.k || 2.0,
+      eyeRelief: opts.eyeRelief || (high ? 0.09 : 0.08), k: opts.k || 2.0,
     });
     return g;
   };

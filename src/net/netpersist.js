@@ -206,7 +206,10 @@
         CBZ.fps.rounds[i] = c.ammo[id][0] | 0;
         CBZ.fps.reserves[i] = c.ammo[id][1] | 0;
       }
-      if (CBZ.fps.weapon != null) {
+      // A save can land mid-trial at the gun counter. The character
+      // keeps the paid magazine and any rounds above it go to reserve.
+      if (CBZ.fpsResyncAmmo) CBZ.fpsResyncAmmo();
+      else if (CBZ.fps.weapon != null) {
         CBZ.fps.ammo = CBZ.fps.rounds[CBZ.fps.weapon];
         CBZ.fps.reserve = CBZ.fps.reserves[CBZ.fps.weapon];
       }

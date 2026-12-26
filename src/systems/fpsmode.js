@@ -156,9 +156,9 @@
   }
   function hasWeaponIndex(i) {
     const id = weaponIdOf(i);
-    if (!id) return false;
+    if (!id || (WEAPONS[i].cityOnly && CBZ.game.mode !== "city")) return false;
     if (CBZ.hasWeapon && CBZ.hasWeapon(id)) return true;
-    return !!(CBZ.econ && CBZ.econ.hasItem("Gun") && (!CBZ.weaponInventory || CBZ.weaponInventory.length === 0));
+    return !!(!WEAPONS[i].cityOnly && CBZ.econ && CBZ.econ.hasItem("Gun") && (!CBZ.weaponInventory || CBZ.weaponInventory.length === 0));
   }
   function availableIndices() {
     const out = [];
@@ -737,14 +737,18 @@
     carriedGun.add(carried);
     // city gun mods (city/gunmods.js) dress what exists when the city starts;
     // a gun built after that is dressed as it is born
-    if (CBZ.game && CBZ.game.mode === "city" && CBZ.gunModsDress) { try { CBZ.gunModsDress(i); } catch (e) { console.error("[gunmods dress]", e); } }
+    if (CBZ.game && (CBZ.economyMode ? CBZ.economyMode(CBZ.game.mode) : CBZ.game.mode === "city") && CBZ.gunModsDress) { try { CBZ.gunModsDress(i); } catch (e) { console.error("[gunmods dress]", e); } }
     if (CBZ.sights && CBZ.sights.prepare) { try { CBZ.sights.prepare(viewModel, w); } catch (e) { console.error("[sights prepare]", e); } }
     return viewModel;
   }
   // how every part of a viewmodel draws (the gun and the hands on it)
   function vmDrawFlags(viewModel) {
     viewModel.traverse((obj) => {
-      obj.renderOrder = 1000;
+      // Group order precedes mesh order in Three. All held meshes must
+      // sort between the camera's close-lens sentinels (998 and 1e7).
+      obj.frustumCulled = false;
+      if (obj.name === "_scopeLens" || obj.name === "_scopeShade" || obj.name === "_dotGlass") return;
+      obj.renderOrder = obj.isGroup ? 0 : 1000;
       if (obj.material) {
         // REAL depth WITHIN the gun (USER-FILMED: with depthTest off, the
         // gun's parts drew over each other in arbitrary order — the pistol
@@ -769,6 +773,7 @@
     fitOffHand(model, i >= 0 ? WEAPONS[i] : null);
     vmDrawFlags(model);
   }
+  CBZ.fpsRefitHands = refitHands;
   let curSlot = fps.weapon | 0;
   Object.defineProperty(fps, "weapon", {
     enumerable: true, configurable: true,
@@ -969,7 +974,7 @@
 
   vm.add(gun, fists, fpArms);
   [fists, fpArms].forEach((grp) => grp.traverse((obj) => {
-    obj.renderOrder = 1000;
+    obj.renderOrder = obj.isGroup ? 0 : 1000;
     obj.frustumCulled = false;
     if (obj.material) {
       obj.material.depthTest = true;     // hands self-occlude like the guns
@@ -1080,7 +1085,7 @@
     w = w || (armed() ? weapon() : null);
     let base = SWAY_STANCE[stanceOf()] || SWAY_STANCE.stand;
     if (bipodActive(w)) base = Math.min(base, SWAY_STANCE.prone) * 0.6;
-    const o = CBZ.weaponOptic ? CBZ.weaponOptic(w) : null;
+    const o = (w && CBZ.gunModsScopeOf && CBZ.gunModsScopeOf(w.id)) || (CBZ.weaponOptic ? CBZ.weaponOptic(w) : null);
     return base * ((o && o.swayMul) || 1);
   };
   // The M249's authored legs are a real support, not decoration.  Crouch,
@@ -2025,7 +2030,7 @@
   /* ---- THE ROUND YOU FIRED, SEEN (systems/gunfx.js) ----
      This file used to keep its own 22 cylinders and draw every shot as one,
      muzzle to impact, in the frame the trigger broke. Every gun in the game
-     now flies through ONE system: a hitscan round (pistol, SMG, shotgun) is
+     now uses a common trace style. A hitscan round (e.g. buckshot) is
      handed to CBZ.tracer as a flown round (its own speed, its own look); a
      rifle round already flies here (updateBullets) and draws each frame's
      segment through CBZ.roundStreak. Tracer or ball is the weapon's belt
@@ -2826,7 +2831,28 @@
     return true;
   }
 
+  const _barrelDir = new THREE.Vector3();
+  function launchOrigin(w, out, firing) {
+    muzzleWorld(out);
+    // A wall closer than the barrel must still stop a shot. Trace
+    // from the hand (shoulder view) or eye, then pull the physical
+    // launch back onto the shooter's side of the obstruction.
+    if (!w.explosive && !CBZ.player.driving && !CBZ.player.inCar) {
+      const rear = shoulderActive() && carriedModels[fps.weapon] ? _handPos : CBZ.camera.position;
+      _barrelDir.copy(out).sub(rear);
+      const barrel = _barrelDir.length();
+      if (barrel > 0.02 && barrel < 3) {
+        _barrelDir.multiplyScalar(1 / barrel);
+        const obstacle = wallDistance(rear, _barrelDir, barrel);
+        const prop = firing && CBZ.surfaceHit && CBZ.surfaceHit(rear.x, rear.y, rear.z,
+          _barrelDir.x, _barrelDir.y, _barrelDir.z, obstacle ? obstacle.distance : barrel);
+        if (prop || obstacle) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, (prop || obstacle).distance - 0.04));
+      }
+    }
+    return out;
+  }
   function aimForward(out) {
+    if (fps.active && aimHeld && CBZ.camera) return CBZ.camera.getWorldDirection(out).normalize();
     // out of a car window the camera IS the aim (the car's own attitude is
     // composed into it by city/view.js); cam.yaw/fps.fp know nothing of that
     if (carGun() && CBZ.camera) return out.set(0, 0, -1).applyQuaternion(CBZ.camera.quaternion).normalize();
@@ -4229,9 +4255,6 @@
     // WILDLIFE: an animal routes into the hunting system (its own damage/skin
     // path — never the human death/wanted/gore chain). See city/wildlife.js.
     if (a.animal && CBZ.cityWildlifeHit) return CBZ.cityWildlifeHit(a, hit, w);
-    // multiplayer target (remote player or synced puppet): authority is over the
-    // wire — net code routes the damage and plays the local juice.
-    if (a.netKind && CBZ.net && CBZ.net.localGunHit) return CBZ.net.localGunHit(a, hit, w);
     // a soldier of the war (city/army.js): the battle core's own funnel takes
     // the round below, once its range and head have been priced here
     const armyUnit = !!(a.armyUnit && CBZ.army && CBZ.army.shot);
@@ -4249,6 +4272,8 @@
       locMult = LIMB_DMG_MULT;
     }
     let dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall * locMult));
+    // Identical hit location and range pricing for human and AI targets.
+    if (a.netKind && CBZ.net && CBZ.net.localGunHit) return CBZ.net.localGunHit(a, hit, w, dmg);
     let lethalHead = hit.head && !w.nonlethal;
     if (armyUnit) {
       const r = CBZ.army.shot(a, dmg, hit, w) || { head: !!hit.head, down: false, dmg: dmg };
@@ -4303,13 +4328,13 @@
       else if (vr && vr.outcome === "down") {
         a.hp = Math.max(1, a.hp);            // alive: vitals holds him on the floor
         dropped = true;
-        const supp = !!(CBZ.gunModsSuppressed && CBZ.gunModsSuppressed(CBZ.currentWeaponId));
+        const supp = hit.suppressed ?? !!(CBZ.gunModsSuppressed && CBZ.gunModsSuppressed(w.id || w.key));
         CBZ.cityAlarm && CBZ.cityAlarm(a.pos.x, a.pos.z, supp ? 6 : 16, 1, CBZ.city.playerActor);
         a.rage = null; a.state = "flee";
       }
       else {
         // a suppressed round barely carries — far fewer bystanders snap to it
-        const supp = !!(CBZ.gunModsSuppressed && CBZ.gunModsSuppressed(CBZ.currentWeaponId));
+        const supp = hit.suppressed ?? !!(CBZ.gunModsSuppressed && CBZ.gunModsSuppressed(w.id || w.key));
         CBZ.cityAlarm && CBZ.cityAlarm(a.pos.x, a.pos.z, supp ? 6 : 16, 1, CBZ.city.playerActor);
         // a living man takes the round on his rig: zone, caliber, steps
         // (CBZ.verbs.shot); the old slide + limb flail only for a body with no rig
@@ -4776,7 +4801,7 @@
         let gback = segReach != null ? 0.05 : 1.0;
         if (segReach == null && fps.active && CBZ.camera) gback = Math.min(6.5, origin.distanceTo(CBZ.camera.position));
         const gox = origin.x - shotDir.x * gback, goy = origin.y - shotDir.y * gback, goz = origin.z - shotDir.z * gback;
-        const reach = (segReach != null ? segReach + 0.5 : (hit.dist != null ? hit.dist + 0.5 : w.range)) + gback;
+        const reach = (segReach != null ? segReach + (hit.wall ? 0.05 : 0) : (hit.dist != null ? hit.dist + 0.05 : w.range)) + gback;
         const hitG = glassRay(gox, goy, goz, shotDir.x, shotDir.y, shotDir.z, reach,
           true, { directPlayer: true });
         if (!hitG && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glassRay !== CBZ.islandGlassRay) {
@@ -4794,7 +4819,7 @@
       }
       // Shooting a shop cash register pops its cash drawer open showing the bills inside.
       if (!w.nonlethal && CBZ.cityRegisters && CBZ.cityRegisters.hitRay) {
-        const rReach = (segReach != null ? segReach + 0.5 : (hit.dist != null ? hit.dist + 0.5 : w.range)) + 0.5;
+        const rReach = (segReach != null ? segReach : (hit.dist != null ? hit.dist : w.range)) + 0.05;
         CBZ.cityRegisters.hitRay(origin.x, origin.y, origin.z, shotDir.x, shotDir.y, shotDir.z, rReach);
       }
       if (hit.actor) {
@@ -5007,20 +5032,13 @@
      uses, so cover, cars, glass and actors all behave identically) and lands
      through landRound() above the instant it touches something.
 
-     WHICH WEAPONS. The test is the CARTRIDGE, not a list of names:
-     v0 >= 600 m/s is the rifle line — carbine, AK, M249, the M24. Below it sit
-     the pistols, the SMGs and the shotgun, and they stay hitscan on purpose:
-     their engagement bands top out around 90 m, where a 9 mm at 360 m/s has
-     dropped 3.7 cm, which is under half a torso width and invisible. Flying
-     them would cost a raycast a frame each to model something no player can
-     see. Pellet weapons are excluded outright (nine flying bodies per trigger
-     pull for a gun whose whole character is the cone).
-
-     ?cfg_WEAPON_BALLISTICS=0 puts every weapon back on hitscan — the one
-     subsystem-level revert this pass ships. */
+     In both city games every single-projectile firearm travels. Other
+     modes keep their existing rifle cutoff. Buckshot is a bounded volley
+     of rays. Tasers and launchers have their own effects and timing.
+     cfg_WEAPON_BALLISTICS=0 disables projectile simulation. */
   const GRAV = 9.81;
   function ballisticRound(w) {
-    return !!(w && w.v0 >= 600 && !w.pellets && !w.melee && !w.explosive &&
+    return !!(w && w.v0 > 0 && (w.v0 >= 600 || CBZ.game.mode === "city") && !w.nonlethal && !w.pellets && !w.melee && !w.explosive &&
       CBZ.CONFIG.WEAPON_BALLISTICS !== false);
   }
   /* Time of flight to `dist`, integrated the same way the live bullet is
@@ -5052,29 +5070,105 @@
   const bullets = [];
   for (let i = 0; i < BULLET_MAX; i++) {
     bullets.push({ live: false, w: null, cal: 1, t: 0, dist: 0, max: 0,
-                   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, acc: newLand() });
+                   x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, acc: newLand(), muzzle: new THREE.Vector3() });
   }
   let bulletIdx = 0;
-  /* ONE integration step. At 900 m/s a frame is ~15 m of travel and the
-     gravity sag WITHIN that step is 1.4 mm, so the frame-length segment
-     between two of these is a straight enough line to raycast and sub-stepping
-     buys nothing. Drag is exponential velocity decay at the cartridge's own
-     dragK; gravity is 9.81 and applies to the vertical channel only. */
+  // Integrate the exponential along the original bore, with independent
+  // gravitational fall. Never damp gravity or apply a whole frame of drag
+  // to the distance already travelled. Matches bulletDrop and tof exactly.
   function stepBullet(b, dt) {
-    const k = b.w.dragK || 0;
-    const decay = k > 0 ? Math.exp(-k * dt) : 1;
-    b.vx *= decay; b.vz *= decay;
-    b.vy = b.vy * decay - GRAV * dt;
-    b.x += b.vx * dt; b.y += b.vy * dt; b.z += b.vz * dt;
+    const k = b.w.dragK || 0, dv = k > 1e-4 ? Math.expm1(-k * dt) : 0;
+    const ds = k > 1e-4 ? -dv / k : dt, vy = b.vy + GRAV * b.t;
+    b.x += b.vx * ds; b.z += b.vz * ds;
+    b.y += vy * ds - GRAV * dt * (b.t + dt * 0.5);
+    b.t += dt;
+    b.vx *= 1 + dv; b.vz *= 1 + dv; b.vy = vy * (1 + dv) - GRAV * b.t;
   }
   const _bPrev = new THREE.Vector3(), _bNow = new THREE.Vector3(), _bDir = new THREE.Vector3();
-  const _bGnd = { x: 0, y: 0, z: 0 }, _UPN = { x: 0, y: 1, z: 0 };
-  function launchBullet(w, origin, dir, cal) {
+  const _UPN = { x: 0, y: 1, z: 0 };
+  const _bGnd = new THREE.Vector3();
+
+  // Clamp the sweep BEFORE doing any world queries, breaking glass or
+  // drawing streaks. A frame spanning the range limit ends on that limit.
+  function flightSegment(b, dt, start, end, dir) {
+    start.set(b.x, b.y, b.z);
+    stepBullet(b, dt);
+    end.set(b.x, b.y, b.z);
+    const span = end.distanceTo(start);
+    if (!(span > 1e-8)) return 0;
+    dir.copy(end).sub(start).multiplyScalar(1 / span);
+    const seg = Math.min(span, b.max - b.dist);
+    if (seg < span) end.copy(start).addScaledVector(dir, seg);
+    return seg;
+  }
+  // Only root-find at a crossing. An underground shot (tunnel, cellar)
+  // starting under the outdoor height field stays in its actual room.
+  function groundCrossing(o, d, reach) {
+    const height = CBZ.groundAt;
+    if (!height) return o.y > 0.09 && o.y + d.y * reach <= 0.09 ? (0.09 - o.y) / d.y : Infinity;
+    let hi = reach, lo = 0;
+    let h1 = o.y + d.y * hi - height(o.x + d.x * hi, o.z + d.z * hi);
+    if (!(h1 <= 0)) return Infinity;
+    let h0 = o.y - height(o.x, o.z);
+    if (!(h0 > 0)) return Infinity;
+    for (let i = 0; i < 9; i++) {
+      const t = i === 0 ? hi * h0 / (h0 - h1) : (lo + hi) * 0.5;
+      const h = o.y + d.y * t - height(o.x + d.x * t, o.z + d.z * t);
+      if (Math.abs(h) < 0.0001) return t;
+      if (h > 0) lo = t; else hi = t;
+    }
+    return hi;
+  }
+  function struckTarget(hit) {
+    return hit && (hit.actor || hit.seat || hit.wall || hit.car || hit.corpse ||
+      hit.crowdRow != null || hit.aircraft || hit.civilAircraft || hit.lightAir);
+  }
+  // A visible bench can be closer than the person behind it WITHIN one
+  // timestep. Compare all candidates first. Keep the resolver on ties so
+  // damageable walls, glass and vehicles retain their gameplay behaviour.
+  function clipShot(hit, o, d, reach, terrain) {
+    const limit = struckTarget(hit) ? Math.min(reach, hit.dist) : reach;
+    const vs = CBZ.surfaceHit && CBZ.surfaceHit(o.x, o.y, o.z, d.x, d.y, d.z, limit);
+    const v = vs && vs.distance >= 0 && vs.distance <= limit ? vs.distance : Infinity;
+    const t = terrain ? groundCrossing(o, d, Math.min(limit, v)) : Infinity;
+    const stop = Math.min(t, v);
+    if (stop > limit || (struckTarget(hit) && stop + 0.002 >= limit)) return hit;
+    return { point: o.clone().addScaledVector(d, stop), dist: stop, ground: t + 0.002 < v,
+      visible: v <= t + 0.002, carGlass: hit.carGlass, actor: null, wall: false };
+  }
+  // Observer rounds use identical integration. Only test scenery here.
+  // The shooter's collision owns all damage, including moving targets.
+  const _obsA = new THREE.Vector3(), _obsB = new THREE.Vector3(), _obsD = new THREE.Vector3();
+  CBZ.fpsStepObserved = function (b, dt, detail) {
+    const seg = flightSegment(b, dt, _obsA, _obsB, _obsD);
+    if (!(seg > 0)) return 0;
+    const wall = wallDistance(_obsA, _obsD, seg);
+    let len = wall ? Math.min(seg, wall.distance) : seg;
+    const vs = detail && CBZ.surfaceHit && CBZ.surfaceHit(_obsA.x, _obsA.y, _obsA.z, _obsD.x, _obsD.y, _obsD.z, len, true);
+    if (vs) len = Math.min(len, vs.distance);
+    const ground = groundCrossing(_obsA, _obsD, len);
+    b.ox = _obsA.x; b.oy = _obsA.y; b.oz = _obsA.z;
+    b.dx = _obsD.x; b.dy = _obsD.y; b.dz = _obsD.z;
+    b.ground = ground < len - 0.002;
+    if (b.ground) len = ground;
+    if (vs || wall || b.ground) {
+      b.phase = 1;
+      b.bx = b.ox + b.dx * len; b.by = b.oy + b.dy * len; b.bz = b.oz + b.dz * len;
+      const n = vs && vs.normal || (wall && faceNormalOf(wall, _obsD));
+      b.nx = n ? n.x : -b.dx; b.ny = n ? n.y : -b.dy; b.nz = n ? n.z : -b.dz;
+      b.obj = vs ? vs.object : wall && wall.object;
+      b.mat = vs ? vs.material : null;
+    }
+    b.dist += len;
+    return len;
+  };
+  function launchBullet(w, origin, dir, cal, suppressed) {
     const b = bullets[bulletIdx];
     bulletIdx = (bulletIdx + 1) % bullets.length;
     b.live = true; b.w = w; b.cal = cal; b.t = 0; b.dist = 0;
     b.tracer = nextIsTracer(w); b.tcol = tracerColorOf(w); b.mm = boreOf(w);
-    b.max = w.range;
+    b.max = w.range; b.suppressed = !!suppressed;
+    b.muzzle.copy(origin);
     b.x = origin.x; b.y = origin.y; b.z = origin.z;
     const v = w.v0 || 800;
     b.vx = dir.x * v; b.vy = dir.y * v; b.vz = dir.z * v;
@@ -5082,86 +5176,47 @@
     return b;
   }
   function updateBullets(dt) {
-    if (dt <= 0) return;
+    if (!(dt > 0)) return;
     for (let i = 0; i < bullets.length; i++) {
       const b = bullets[i];
       if (!b.live) continue;
-      const w = b.w;
-      _bPrev.set(b.x, b.y, b.z);
-      stepBullet(b, dt);
-      _bNow.set(b.x, b.y, b.z);
-      b.t += dt;
-      const seg = _bNow.distanceTo(_bPrev);
-      b.dist += seg;
-      if (seg > 1e-4) {
-        _bDir.copy(_bNow).sub(_bPrev).multiplyScalar(1 / seg);
-        const hit = resolveShot(w, _bDir, _bPrev, Math.min(seg, Math.max(0.2, b.max - (b.dist - seg))));
-        // resolveShot always answers; a "wall:false, actor:null" answer at the
-        // end of the segment is empty air and the round keeps flying.
-        const struck = hit && (hit.actor || hit.seat || hit.wall || hit.car || hit.corpse ||
-          hit.crowdRow != null || hit.aircraft || hit.civilAircraft || hit.lightAir);
-        // the visible round IS the tracer: one short streak per frame along the
-        // segment it actually covered, so the streak travels instead of drawing
-        // the whole flight path in the frame the trigger was pulled.
-        const bh = struck && hit.point ? hit.point : _bNow;
-        if (CBZ.roundStreak) CBZ.roundStreak(_bPrev.x, _bPrev.y, _bPrev.z, bh.x, bh.y, bh.z, b.tracer, b.tcol, b.mm, dt);
-        if (struck) {
-          /* hit.dist IS MEASURED FROM THE SEGMENT, and everything downstream
-             means "how far has this round flown": the damage falloff curve,
-             the 45 m impact-detail LOD, the bullet-hole size ladder. Left
-             alone, a 300 m sniper round would report the 13 m it covered in
-             the last frame and land at point-blank damage. Rewritten to the
-             true travelled distance before landRound ever sees it. */
-          const segT = hit.dist || 0;
-          hit.dist = (b.dist - seg) + segT;
-          landRound(w, hit, _bDir, _bPrev, b.cal, b.acc, segT);
-          roundFeedback(w, b.cal, b.acc);
-          b.live = false;
-          continue;
-        }
-        /* GLASS ON A SEGMENT THAT HIT NOTHING. landRound owns the pane a
-           round breaks on the way to what it struck; a bullet that crosses a
-           window mid-flight and carries on has no landRound call to do it, so
-           the pane would survive a rifle round passing through it. Same ray,
-           city only, once per segment. */
-        if (hit && hit.carGlass) stampCarGlass(hit, _bDir, _bPrev, seg, w, b.cal);
-        const segGlass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
-        if (segGlass) {
-          const hitS = segGlass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg,
-            true, { directPlayer: true });
-          if (!hitS && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && segGlass !== CBZ.islandGlassRay) {
-            CBZ.islandGlassRay(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg, true, { directPlayer: true });
-          }
-        }
-        /* WHAT YOU CAN SEE STOPS IT. A kerb, a raised footway, a bench, a
-           planter: none of them is a LOS blocker, so the resolver let the
-           round through. The visible-surface ray (systems/surfacehit.js) along
-           this frame's segment lands it there instead. */
-        if (CBZ.surfaceHit) {
-          const vs = CBZ.surfaceHit(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, seg);
-          if (vs) {
-            const vh = { actor: null, wall: false, wallHit: null, point: vs.point.clone().addScaledVector(_bDir, 0.01), dist: (b.dist - seg) + vs.distance };
-            landRound(w, vh, _bDir, _bPrev, b.cal, b.acc, vs.distance);
-            roundFeedback(w, b.cal, b.acc);
-            b.live = false;
-            continue;
-          }
-        }
-        /* THE GROUND STOPS IT. The shot resolver tests walls, cars and bodies;
-           a round that comes down in the street (or the dirt) used to fly on
-           under it. It lands there now: dust and a pock where it went in. */
-        const gy = typeof CBZ.groundAt === "function" ? +CBZ.groundAt(_bNow.x, _bNow.z) : 0.09;
-        if (isFinite(gy) && _bNow.y <= gy && _bPrev.y > gy) {
-          const k = (_bPrev.y - gy) / Math.max(1e-6, _bPrev.y - _bNow.y);
-          _bGnd.x = _bPrev.x + (_bNow.x - _bPrev.x) * k; _bGnd.y = gy + 0.02; _bGnd.z = _bPrev.z + (_bNow.z - _bPrev.z) * k;
-          const surf = CBZ.game.mode === "city" ? "asphalt" : "dirt";
-          if (CBZ.bulletImpact) CBZ.bulletImpact(_bGnd, _UPN, { kind: "dust", surface: surf, power: b.cal });
-          if (CBZ.bulletHole) CBZ.bulletHole(_bGnd, _UPN, { mm: b.mm, noProp: true, surface: surf });
-          b.live = false;
-          continue;
-        }
-      }
-      if (b.dist >= b.max || b.t > 4) b.live = false;   // out of range / lost
+      // At most 1.4 mm vertical chord error in a 33 ms segment. Only
+      // split long frames, e.g. sustained 20 fps or a streaming hitch.
+      const n = Math.min(6, Math.ceil(dt * 30));
+      for (let j = 0; b.live && j < n; j++) advanceBullet(b, dt / n);
+    }
+  }
+  function advanceBullet(b, dt) {
+    const seg = flightSegment(b, dt, _bPrev, _bNow, _bDir), w = b.w;
+    if (!(seg > 0)) { b.live = false; return; }
+    const hit = clipShot(resolveShot(w, _bDir, _bPrev, seg), _bPrev, _bDir, seg, true);
+    const struck = struckTarget(hit) || hit.visible || hit.ground;
+    const end = struck ? hit.point : _bNow;
+    const len = struck ? hit.dist : seg;
+    if (CBZ.roundStreak) CBZ.roundStreak(_bPrev.x, _bPrev.y, _bPrev.z, end.x, end.y, end.z, b.tracer, b.tcol, b.mm, dt);
+    b.dist += len;
+    if (struck || b.dist >= b.max - 1e-7 || b.t >= 4) b.live = false;
+    if (struck && !hit.ground) {
+      // Falloff uses total distance, glass and other ray queries use the
+      // final sweep only. The shooter may already have switched weapons.
+      hit.dist = b.dist;
+      hit.suppressed = b.suppressed; hit.muzzle = b.muzzle;
+      landRound(w, hit, _bDir, _bPrev, b.cal, b.acc, len);
+      roundFeedback(w, b.cal, b.acc);
+      return;
+    }
+    if (hit.carGlass) stampCarGlass(hit, _bDir, _bPrev, len, w, b.cal);
+    const glass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
+    if (glass) {
+      const hitS = glass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, len, true, { directPlayer: true });
+      if (!hitS && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glass !== CBZ.islandGlassRay)
+        CBZ.islandGlassRay(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, len, true, { directPlayer: true });
+    }
+    if (hit.ground) {
+      _bGnd.copy(end); _bGnd.y += 0.02;
+      const surf = CBZ.game.mode === "city" ? "asphalt" : "dirt";
+      if (CBZ.bulletImpact) CBZ.bulletImpact(_bGnd, _UPN, { kind: "dust", surface: surf, power: b.cal });
+      if (CBZ.bulletHole) CBZ.bulletHole(_bGnd, _UPN, { mm: b.mm, noProp: true, surface: surf });
     }
   }
   /* WHAT A LEVEL SHOT DOES AT RANGE — DRIVE-ONLY, for
@@ -5171,23 +5226,17 @@
      covered `dist`. It exists because the alternative is a tool re-deriving
      the drop in node, which measures the tool's arithmetic and not the game's.
      A hitscan weapon answers 0, which is the truthful answer for one. */
-  CBZ.fpsBallisticProbe = function (id, dist) {
+  CBZ.fpsBallisticProbe = function (id, dist, step) {
     const w = CBZ.weaponById ? CBZ.weaponById(id) : null;
     if (!w) return null;
     const out = { id: id, ballistic: ballisticRound(w), v0: w.v0 || 0, dist: dist,
                   drop: 0, tof: 0, vEnd: w.v0 || 0 };
     if (!out.ballistic) return out;
-    const b = { w: w, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -(w.v0 || 800) };
-    const h = 1 / 480;
-    let flown = 0, t = 0;
-    while (flown < dist && t < 6) {
-      const x0 = b.x, y0 = b.y, z0 = b.z;
-      stepBullet(b, h);
-      flown += Math.hypot(b.x - x0, b.y - y0, b.z - z0);
-      t += h;
-    }
-    out.drop = Math.round(-b.y * 1000) / 1000;
-    out.tof = Math.round(t * 1000) / 1000;
+    const b = { w: w, t: 0, x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: -(w.v0 || 800) };
+    const h = Math.max(1 / 1000, Math.min(0.2, step || 1 / 480));
+    const arrival = Math.min(6, bulletFlightTime(w, Math.max(0, dist)));
+    while (arrival - b.t > 1e-10) stepBullet(b, Math.min(h, arrival - b.t));
+    out.drop = -b.y; out.tof = b.t; out.travel = -b.z;
     out.vEnd = Math.round(Math.hypot(b.vx, b.vy, b.vz));
     return out;
   };
@@ -5216,7 +5265,25 @@
   };
 
   const _shotAcc = newLand();
-  function shoot() {
+  // Tangent of the half-angle used by spreadDir, shared with the HUD.
+  function shotCone(w, kick, heat) {
+    const supported = bipodActive(w);
+    const moving = supported ? 0 : (CBZ.player.grounded === false ? 0.6 : Math.min(1, (CBZ.player.speed || 0) / 6));
+    const moveBloom = w.spread * moving * (w.moveSpread || 1.4);
+    const raised = aimHeld ? (fps.active && CBZ.sights?.fpAdsK ? CBZ.sights.fpAdsK() : 1) : 0;
+    const stance = STANCE_SPREAD[stanceOf()] || 1;
+    const pressure = CBZ.suppressionAccuracyMul ? CBZ.suppressionAccuracyMul(CBZ.player) : 1;
+    const mod = CBZ.gunModsSpreadMul ? CBZ.gunModsSpreadMul(w.id || w.key) : 1;
+    return (w.spread * (1 + kick * 0.18) + heat + moveBloom) * (1 - 0.6 * raised) *
+      stance * (supported ? 0.32 : 1) * pressure * mod;
+  }
+  // Carry the fractional frame between shots in a held burst. At most
+  // one shot per frame, with no backlog after a hitch or trigger release.
+  function nextShotDelay(interval, late) {
+    return late < interval ? interval - late : interval;
+  }
+  function shoot(late = 0) {
+    if (CBZ.cityMenuOpen && CBZ.game.mode === "city") { triggerHeld = false; return; }
     if (!(fps.active || shoulderActive() || carGun()) || CBZ.game.state !== "playing" || CBZ.player.dead || (CBZ.player.stun || 0) > 0 || (CBZ.player.driving && !carGun()) || CBZ.player._swim) return;
     if (!armed()) {
       if (CBZ.game.mode === "city") return;   // city/combat.js owns unarmed melee in the city
@@ -5257,7 +5324,6 @@
     const _mid = weaponIdOf(fps.weapon);
     const modSupp = !!(CBZ.gunModsSuppressed && CBZ.gunModsSuppressed(_mid));
     const modRec = (CBZ.gunModsRecoilMul && CBZ.gunModsRecoilMul(_mid)) || 1;
-    const modSpr = (CBZ.gunModsSpreadMul && CBZ.gunModsSpreadMul(_mid)) || 1;
     if (shotCD > 0) return;
     if (fps.reloading > 0) {
       if (w.shellReload && fps.rounds[fps.weapon] > 0) {
@@ -5268,15 +5334,20 @@
     }
     if (fps.rounds[fps.weapon] <= 0) { dryClick(); return; }
 
-    shotCD = w.interval;
+    shotCD = nextShotDelay(w.interval, late);
     fps.rounds[fps.weapon]--;
     syncAmmo();
     setAmmoHud();
 
     // Sample intent before the discharge kicks the view. The first round leaves
     // on the aim the player saw; the next round naturally reads the kicked view.
+    // A scoped shot follows the rendered view, including head motion.
+    // Reconstructing from yaw and pitch samples next frame's recovery.
     aimForward(preKickAim);
 
+    // Dispersion belongs to the pose at ignition. This shot's bloom
+    // and recoil only widen subsequent shots.
+    const recoilBefore = recoil, bloomBefore = bloom;
     const RK = 0.32;  // controlled climb; view kick still sells weapon weight
     // BURST RESET: a fire gap > 0.25s wipes the ramp + pattern position, so the
     // next round is a fresh first-shot (soft, dead-centre). sinceShot was
@@ -5336,8 +5407,8 @@
     pumpT = w.pump ? 1 : pumpT;
     if (w.fireMode === "bolt") boltT = 0;       // up, back, forward, down before the next round
 
-    // Resolve impact and notify net BEFORE cosmetic local VFX (lowest click-to-send latency).
-    const _shotOrigin = muzzleWorld(_shotOriginVec);
+    // Camera establishes intent. Only the post-spread muzzle path is sent to peers.
+    const _shotOrigin = launchOrigin(w, _shotOriginVec, true);
     // Two-ray shoulder aim: camera ray establishes intent, then the actual ray
     // starts at the rendered muzzle and converges on that point. Close cover can
     // therefore catch the barrel-side shot (truthful parallax), while open-space
@@ -5347,7 +5418,9 @@
     if (sight && sight.point) sightPoint.copy(sight.point);
     else sightPoint.copy(CBZ.camera.position).addScaledVector(_shotFwdVec, w.range);
     _shotFwdVec.copy(sightPoint).sub(_shotOrigin).normalize();
-    if (CBZ.net && CBZ.net.active && CBZ.net.onShot) CBZ.net.onShot(_shotOrigin, sightPoint, w, sight);
+    // Prevent a close target between the barrel and camera from
+    // steering the shot back through the shooter.
+    if (_shotFwdVec.dot(preKickAim) <= 0) _shotFwdVec.copy(preKickAim);
 
     // a suppressor chokes the muzzle flash down to a dim spit and clips the tail
     const taserShot = w.key === "taser";
@@ -5789,43 +5862,41 @@
     }
 
     const pellets = w.pellets || 1;
-    // effective cone = base spread, opened by recoil + accumulated bloom, with
-    // a hipfire/movement penalty (moving fast while shooting throws shots wide).
-    // Standing still + tapping ≈ the gun's tight base cone for precise shots.
-    const supported = bipodActive(w);
-    const moving = supported ? 0 : (CBZ.player.grounded === false ? 0.6 : Math.min(1, (CBZ.player.speed || 0) / 6));
-    // per-weapon movement penalty: heavy rifles (AK moveSpread 2.3) punish
-    // run-and-gun harder than the 1.4 default — plant your feet for the payoff.
-    const moveBloom = w.spread * moving * (w.moveSpread || 1.4);
-    // ADS (RMB held) collapses the whole cone ~0.4x for pinpoint shots — the
-    // single biggest accuracy change, à la CoD. Applies in all modes (strict
-    // improvement); hip cone unchanged when RMB isn't held.
-    const adsSpreadK = aimHeld ? 0.4 : 1;
-    /* STANCE. A crouched shooter groups tighter than a standing one and a
-       prone one tighter again — see the STANCE block above for where these
-       come from. This is the ONE place the cone learns the body exists.
-       bipodActive() still outranks it (0.32 below), because a gun resting on
-       its own legs is a better brace than any human position. */
-    const stanceSpreadK = STANCE_SPREAD[stanceOf()] || 1;
-    // SUPPRESSION (c): a round that just buzzed the player rattles their aim
-    // for a few seconds (gunfx.js tracks it off the SAME near-miss test that
-    // already drives the "you're being shot at" muzzle-flash/bolt juice — no
-    // new detection, just a real cost wired onto an existing read). Feature-
-    // detected so this file degrades gracefully if gunfx.js isn't loaded.
-    // modSpr = the equipped scope/grip's spread multiplier (gun-mods branch).
-    const suppressK = CBZ.suppressionAccuracyMul ? CBZ.suppressionAccuracyMul(CBZ.player) : 1;
-    const cone = (w.spread * (1 + recoil * 0.18) + bloom + moveBloom) * adsSpreadK *
-      stanceSpreadK * (supported ? 0.32 : 1) * suppressK * modSpr;
+    const cone = shotCone(w, recoilBefore, bloomBefore);
     const cal = caliber(w);   // round weight, threaded into every surface impact below
     /* PROJECTILE OR RAY — see the PROJECTILES block. A ballistic round is
        launched here and lands on a later frame; everything else resolves in
        this one, exactly as it always did. */
     const ballistic = ballisticRound(w);
     const acc = newLand(_shotAcc);
+    const tell = CBZ.net && CBZ.net.active && CBZ.net.onShot;
+    // Transmit the five visible pellet endpoints in one shot event. The
+    // other pellets only generate their normal authoritative hit events.
+    const volley = tell && pellets > 1 ? [] : null;
     for (let i = 0; i < pellets; i++) {
       spreadDir(fwd, cone, shotDir);
-      if (ballistic) { launchBullet(w, origin, shotDir, cal); continue; }
-      const hit = resolveShot(w, shotDir, origin);
+      if (ballistic) {
+        const b = launchBullet(w, origin, shotDir, cal, modSupp);
+        if (tell) {
+          // Only a visual length estimate for the observer. This ray
+          // never resolves an actor or inflicts damage. The moving target
+          // may leave the path before the real round reaches it.
+          const preview = resolveShot(w, shotDir, origin, w.range, false);
+          sightPoint.copy(origin).addScaledVector(shotDir, Math.min(w.range, preview.dist));
+          CBZ.net.onShot(origin, sightPoint, w, { flight: true, suppressed: modSupp, tracer: b.tracer });
+        }
+        continue;
+      }
+      const resolved = resolveShot(w, shotDir, origin);
+      const hit = w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false);
+      hit.suppressed = modSupp; hit.muzzle = origin;
+      if (volley && i < 5) {
+        if (i === 0) sightPoint.copy(hit.point);
+        else volley.push(Math.round((hit.point.x - origin.x) * 100),
+          Math.round((hit.point.y - origin.y) * 100), Math.round((hit.point.z - origin.z) * 100));
+        if (i === Math.min(5, pellets) - 1)
+          CBZ.net.onShot(origin, sightPoint, w, { volley, suppressed: modSupp });
+      } else if (tell && !volley) CBZ.net.onShot(origin, hit.point, w, hit);
       const end = hit.point || eye.clone().addScaledVector(shotDir, w.range);
       if (i < 5 || pellets === 1) {
         if (w.key === "taser" && CBZ.taserFx && CBZ.taserFx.fire) {
@@ -5842,9 +5913,9 @@
     roundFeedback(w, cal, acc);
     // discharging a firearm in the city is a witnessed crime (city wanted system)
     if (econWorld() && CBZ.cityCrime) {
-      CBZ.cityCrime(w.nonlethal ? 20 : (acc.hitSomething ? 100 : 55), { x: CBZ.player.pos.x, z: CBZ.player.pos.z, type: "shots-fired" });
+      CBZ.cityCrime(w.nonlethal ? 20 : (acc.hitSomething ? 100 : 55), { x: CBZ.player.pos.x, z: CBZ.player.pos.z, suppressed: modSupp, type: "shots-fired" });
       CBZ.cityEvent && CBZ.cityEvent("bullet-impact", { weapon: w.key, panic: w.nonlethal ? 1 : 3, damage: acc.hitSomething ? 0 : 0.3 }, { silent: true, noWanted: true });
-      CBZ.cityAlarm && CBZ.cityAlarm(CBZ.player.pos.x, CBZ.player.pos.z, 24, 1.2, CBZ.city.playerActor);
+      CBZ.cityAlarm && CBZ.cityAlarm(CBZ.player.pos.x, CBZ.player.pos.z, modSupp ? 8 : 24, 1.2, CBZ.city.playerActor);
     }
   }
 
@@ -6189,8 +6260,18 @@
   // swap/reload paths already normalise against, so this cannot drift from
   // what those verbs would actually do.
   CBZ.fpsHasWeapon = function () { return availableIndices().length > 0; };
-  // re-seed the current mag/reserve display after a mod purchase changes capacity
-  CBZ.fpsResyncAmmo = function () { syncAmmo(); setAmmoHud(); };
+  // A bench can work on a stowed gun, too. Return excess rounds to
+  // reserve on a downsize. A larger magazine still needs a reload.
+  CBZ.fpsResyncAmmo = function () {
+    for (let i = 0; i < WEAPONS.length; i++) {
+      const excess = fps.rounds[i] - magOf(i);
+      if (excess > 0) {
+        fps.rounds[i] -= excess;
+        fps.reserves[i] = (fps.reserves[i] || 0) + excess;
+      }
+    }
+    syncAmmo(); setAmmoHud();
+  };
   // TRUE while the player is HOLDING RMB to aim down sights, with a gun out and
   // mid-play (FPS or the 3PS shoulder). Read by city/camera.js to punch the
   // over-shoulder cam IN + narrow FOV on ADS. (Spread/recoil reduction is read
@@ -6318,7 +6399,9 @@
     const el = (CBZ.game.elapsed || 0);
     if (el + 0.001 < lastElapsed) {
       if (fps.active) setActive(false);
-      if (CBZ.gunModsReset) CBZ.gunModsReset();   // a fresh run strips fitted attachments before rounds re-seed
+      for (const b of bullets) b.live = false;
+      // City restore may have already loaded the saved kit before this tick.
+      if (CBZ.gunModsReset && !CBZ.cityGunModsRestored?.()) CBZ.gunModsReset();
       resetWeapons();
       // a fresh run starts on unmarked streets — wipe last run's bullet pocks
       // and rocket scars/smoking wounds
@@ -6468,7 +6551,9 @@
       reticleState.x = 50; reticleState.y = 50; reticleState.conePx = 34; reticleState.blocked = false;
     }
 
-    if (shotCD > 0) shotCD = Math.max(0, shotCD - dt);
+    const shotDt = CBZ.net?.active && CBZ.wallDt > 0 ? Math.min(0.1, CBZ.wallDt) : dt;
+    const late = triggerHeld && shotCD > 0 ? Math.max(0, shotDt - shotCD) : 0;
+    if (shotCD > 0) shotCD = Math.max(0, shotCD - shotDt);
     if (dryCD > 0) dryCD = Math.max(0, dryCD - dt);
     if (punchCD > 0) punchCD = Math.max(0, punchCD - dt);
     if (switchCD > 0) switchCD = Math.max(0, switchCD - dt);
@@ -6489,7 +6574,9 @@
 
     updateRockets(dt);   // (b) in-flight RPG projectiles: fly the arc, detonate on arrival
     updateRocketSmoke(dt);
-    updateBullets(dt);   // rounds in flight: step, raycast the segment, land
+    // Match the remote movement clock. Local hit-stop must not delay
+    // PvP hits, while solo slow motion still applies to the entire world.
+    updateBullets(shotDt);
     // PANEL SHUDDER decay: shot cars wobble then settle dead-flat. Runs here
     // (above the !aiming early-out) so a shudder finishes even if the player
     // holsters the instant after the burst.
@@ -6648,8 +6735,8 @@
            at the same rate, which is the same flatness the FOV had. Coming
            OUT is always fast — dropping a gun off the eye is not the same
            motion as bringing it up. */
-        const oRow = CBZ.weaponOptic ? CBZ.weaponOptic(aw) : null;
-        const adsSec = Math.max(0.06, (oRow && oRow.ads) || 0.22);
+        const oRow = (aw && CBZ.gunModsScopeOf && CBZ.gunModsScopeOf(aw.id)) || (CBZ.weaponOptic ? CBZ.weaponOptic(aw) : null);
+        const adsSec = Math.max(0.06, ((oRow && oRow.ads) || 0.22) * (aw && CBZ.gunModsAdsMul ? CBZ.gunModsAdsMul(aw.id) : 1));
         const easeK = ads ? (1 / adsSec) : 9;
         if (Math.abs(CBZ.camera.fov - wantFov) > 0.05) {
           CBZ.camera.fov += (wantFov - CBZ.camera.fov) * Math.min(1, dt * easeK * 2.2);
@@ -6931,23 +7018,17 @@
     // mouse event). The flash sprite, tracer and casing all read muzzleWorld
     // off the pose that's about to be RENDERED, keeping the stream visually
     // welded to the barrel through a whole mag-dump.
-    if (triggerHeld && w.auto) shoot();
+    if (triggerHeld && w.auto) shoot(late);
 
     // `cross` is already resolved at the top of this same pass
     if (cross) {
       const isArmed = armed();
-      // reticle breathes with the live cone: tight at rest, blooms with recoil,
-      // bloom accumulation, movement AND suppression — so the crosshair
-      // HONESTLY shows where shots will land (the AAA contract between
-      // reticle and spread; suppressK mirrors the same penalty shoot() folds
-      // into the actual cone, so a rattled player SEES why they're missing).
-      const mv = CBZ.player.grounded === false ? 0.6 : Math.min(1, (CBZ.player.speed || 0) / 6);
-      const suppK = CBZ.suppressionAccuracyMul ? CBZ.suppressionAccuracyMul(CBZ.player) : 1;
-      const adsReticleK = aimHeld ? 0.58 : 1;
-      const bipodK = bipodActive(w) ? 0.48 : 1;
-      const size = isArmed
-        ? Math.min(30, Math.max(16, (12 + w.spread * 180 + bloom * 240 + recoil * 16 + mv * 7 + (fps.reloading > 0 ? 6 : 0)) * suppK * adsReticleK * bipodK))
-        : 18;
+      // Project the actual cone into CSS pixels using the vertical lens
+      // angle. Keep a readable centre gap on accurate guns and a cap on
+      // the widest moving shotgun patterns.
+      const tangent = Math.tan((CBZ.camera.fov || 75) * Math.PI / 360);
+      const diameter = isArmed && !w.melee ? shotCone(w, recoil, bloom) * window.innerHeight / tangent : 0;
+      const size = isArmed ? Math.min(112, Math.max(14, diameter + 4) + (fps.reloading > 0 ? 6 : 0)) : 18;
       const sizeStr = size.toFixed(1) + "px";
       if (sizeStr !== _crossW) { cross.style.width = sizeStr; _crossW = sizeStr; }
       if (sizeStr !== _crossH) { cross.style.height = sizeStr; _crossH = sizeStr; }
@@ -6990,9 +7071,11 @@
           cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
           if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
           else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
-          muzzleWorld(reticleOrigin);
+          launchOrigin(w, reticleOrigin);
           const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
+          _barrelDir.copy(reticleDir);
           reticleDir.copy(reticlePoint).sub(reticleOrigin).normalize();
+          if (reticleDir.dot(_barrelDir) <= 0) reticleDir.copy(_barrelDir);
           muzzleHit = resolveShot(w, reticleDir, reticleOrigin, undefined, false, _shotMuz);
           const cameraIdentity = reticleHitIdentity(cameraHit);
           const muzzleIdentity = reticleHitIdentity(muzzleHit);

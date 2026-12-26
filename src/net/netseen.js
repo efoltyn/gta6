@@ -348,7 +348,8 @@
      that man's hand, with the same end: into the target, or past him and into the wall.
        a shot: [who, weapon, from x y z, to x y z, end, target, flash, ms]
        who     nid of the host's man, 0 the sender himself, -1 nobody one knows
-       end     1 it hit, 0 it went past, 2 it stopped at `to` */
+       end     1 it hit, 0 it went past, 2 it stopped at `to`, 3/4 a flown round (4 luminous),
+               5 a shot charge with up to four more visual endpoints at [12] */
   const EARSHOT = 420, EARSHOT2 = EARSHOT * EARSHOT, R1 = function (v) { return Math.round(v * 10) / 10; };
   let shots = [], wounds = [], since = 0;
   function sayShot(s) { if (!shots.length && !wounds.length) since = performance.now(); if (shots.length < 90) { s.push(Math.round(performance.now() - since)); shots.push(s); } }
@@ -356,9 +357,20 @@
     if (!live() || !net.players.size || w.explosive || w.melee) return;
     // into a man: there. Into a wall: a hand short of it, and let fly, so that it finds the wall itself
     const a = sight && sight.actor, dx = at.x - o.x, dy = at.y - o.y, dz = at.z - o.z, l = Math.hypot(dx, dy, dz) || 1, k = a ? 1 : Math.max(0.2, (l - 0.4) / l);
-    const round = [0, w.key || "pistol", r2(o.x), r2(o.y), r2(o.z), r2(o.x + dx * k), r2(o.y + dy * k), r2(o.z + dz * k), a ? 1 : 0, a ? a.netKind === "player" ? -a.netId : a.nid || 0 : 0, 10];
-    if (net.tune && net.tune.instantShots === false) { sayShot(round); return; }
+    // A flight keeps the same packet size. Send the actual
+    // post-spread launch line, not a confirmed victim or a stray.
+    const flight = sight && sight.flight;
+    const volley = sight && sight.volley;
+    const reach = flight || volley ? 1 : k;
+    const kind = volley ? 5 : flight ? (sight.tracer ? 4 : 3) : a ? 1 : 0;
+    const round = [0, w.key || "pistol", r2(o.x), r2(o.y), r2(o.z), r2(o.x + dx * reach), r2(o.y + dy * reach), r2(o.z + dz * reach), kind, a ? a.netKind === "player" ? -a.netId : a.nid || 0 : 0, sight && sight.suppressed ? 2 : 10];
+    if (net.tune && net.tune.instantShots === false) {
+      sayShot(round);
+      if (volley) round.push(volley);
+      return;
+    }
     round.push(0);
+    if (volley) round.push(volley);
     sendShots([round], [], 1);
   };
   function saysTracer() {
@@ -474,21 +486,42 @@
     const s = d.s, S = manOf(s[0], d.by), P = CBZ.player.pos, T = s[9] === -net.id ? CBZ.player : s[9] < 0 ? CBZ.netRemoteActor(-s[9]) : s[9] > 0 ? manOf(s[9], d.by) : null;
     _f.x = +s[2]; _f.y = +s[3]; _f.z = +s[4]; _t.x = +s[5]; _t.y = +s[6]; _t.z = +s[7];
     if (!isFinite(_f.x + _f.y + _f.z + _t.x + _t.y + _t.z)) return;
+    const flight = !s[0] && (s[8] === 3 || s[8] === 4);
+    const volley = !s[0] && s[8] === 5 && s[1] === "shotgun" && Array.isArray(s[12]);
+    const suppressed = !s[0] && s[10] === 2;
     if (S && S.group) {
       const has = CBZ.weaponIdFromName ? CBZ.weaponIdFromName(s[1]) : s[1]; if (s[0] > 0 && s[1] && (CBZ.weaponIdFromName ? CBZ.weaponIdFromName(S.weapon) : S.weapon) !== has) { S.weapon = s[1]; S.armed = true; if (CBZ.syncActorWeapon) try { CBZ.syncActorWeapon(S); } catch (e) {} }
       S.firedAt = performance.now();                        // (his gun is up while he shoots, and a moment after: networld.js, netactors.js)
       // out of the gun in his hand, if that is about where it was fired from
-      if (CBZ.actorMuzzle && S.group.visible && S.weapon) try { const q = CBZ.actorMuzzle(S, _mz); if (q && Math.hypot(q.x - _f.x, q.y - _f.y, q.z - _f.z) < 2.2) { _f.x = q.x; _f.y = q.y; _f.z = q.z; } } catch (e) {}
+      if (!flight && !volley && CBZ.actorMuzzle && S.group.visible && S.weapon) try { const q = CBZ.actorMuzzle(S, _mz); if (q && Math.hypot(q.x - _f.x, q.y - _f.y, q.z - _f.z) < 2.2) { _f.x = q.x; _f.y = q.y; _f.z = q.z; } } catch (e) {}
     }
     const far = Math.hypot(_f.x - P.x, _f.z - P.z), hit = s[8] === 1 ? true : s[8] === 0 ? false : undefined, weapon = String(s[1] || "");
     const o = { shooter: S || undefined, weapon: weapon, targetActor: hit === true ? T || undefined : undefined, hit: hit, muzzleScale: s[10] / 10 || 0.9 };
+    if (flight && CBZ.weaponById) {
+      const w = CBZ.weaponById(weapon);
+      if (w && w.v0 > 0 && !w.pellets && !w.explosive) {
+        o.flight = w; o.tracer = s[8] === 4; o.land = false;
+      }
+    }
+    if (volley) { o.land = false; o.tracer = false; }
+    o.suppressed = suppressed;
     if (!(s[10] > 0)) { o.muzzle = false; o.brass = false; }
     if (CBZ.tracer) {
       CBZ.tracer(_f, _t, o);
-      // a charge of shot: the rest of it round the one that was sent
-      if (/shotgun/i.test(weapon)) { const L = Math.hypot(_t.x - _f.x, _t.y - _f.y, _t.z - _f.z); for (let i = 0; i < 6; i++) { const a = i * 1.047, k = L * 0.035; CBZ.tracer(_f, { x: _t.x + Math.cos(a) * k, y: _t.y + Math.sin(a) * k, z: _t.z + Math.sin(a) * k * 0.6 }, { shooter: S || undefined, weapon: weapon, hit: false, muzzle: false, brass: false }); } }
+      // A choke changes the actual pattern. Replay exactly what was
+      // drawn at the muzzle, without inventing six strays past cover.
+      if (volley) {
+        const p = s[12];
+        for (let i = 0; i + 2 < Math.min(12, p.length); i += 3) {
+          const x = p[i], y = p[i + 1], z = p[i + 2];
+          if (!Number.isInteger(x) || !Number.isInteger(y) || !Number.isInteger(z) ||
+              x * x + y * y + z * z > 10000 * 10000) continue;
+          CBZ.tracer(_f, { x: _f.x + x / 100, y: _f.y + y / 100, z: _f.z + z / 100 },
+            { shooter: S || undefined, weapon, muzzle: false, brass: false, land: false, tracer: false, suppressed });
+        }
+      } else if (/shotgun/i.test(weapon)) { const L = Math.hypot(_t.x - _f.x, _t.y - _f.y, _t.z - _f.z); for (let i = 0; i < 6; i++) { const a = i * 1.047, k = L * 0.035; CBZ.tracer(_f, { x: _t.x + Math.cos(a) * k, y: _t.y + Math.sin(a) * k, z: _t.z + Math.sin(a) * k * 0.6 }, { shooter: S || undefined, weapon: weapon, hit: false, muzzle: false, brass: false }); } }
     }
-    if (CBZ.gunVoice) CBZ.gunVoice(weapon, far, _f.x, _f.z); else if (CBZ.sfx) CBZ.sfx("report");
+    if (CBZ.gunVoice) CBZ.gunVoice(weapon, far, _f.x, _f.z, suppressed); else if (CBZ.sfx) CBZ.sfx("report");
   }
   const _w = { x: 0, y: 0, z: 0 };
   function wound(w, by) {

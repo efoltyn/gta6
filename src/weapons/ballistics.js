@@ -141,6 +141,10 @@
     bazooka:  { reload: 4.5, cart: null, rocket: "pg7v", zero: 200, eff: 200, area: 300, max: 920, cls: "rocket", malf: 1 / 300, carry: 2 },
     glauncher:{ reload: 6.0, cart: null, grenade40: true, v0: 76, zero: 150, eff: 150, area: 350, max: 400, cls: "grenade", malf: 1 / 2000, carry: 18, arm: 18 },
     taser:    { reload: 2.5, cart: "taser", moa: 60, zero: 7, sightH: 0.02, recoil: 2, eff: 7, area: 7, max: 10, cls: "stun", malf: 1 / 300, carry: 2 },
+    // City originals. Keep the class and ammunition keys shared with armour.
+    kestrel:  { reload: 1.9, cart: "9x19", moa: 7, zero: 25, sightH: 0.023, recoil: 8, eff: 40, area: 50, max: 90, cls: "pistol", malf: 1 / 3000, carry: 36 },
+    tempest:  { reload: 2.3, cart: "556", moa: 5, zero: 100, sightH: 0.046, recoil: 3.5, eff: 300, area: 500, max: 750, cls: "rifle", malf: 1 / 3600, carry: 150, tracerLast: 3 },
+    ranger:   { reload: 2.9, cart: "762lr", moa: 1.6, zero: 100, sightH: 0.063, recoil: 6, eff: 600, area: 800, max: 1000, cls: "rifle", malf: 1 / 5000, carry: 80, dial: true },
     // ---- vehicle guns (src/units/vehicles/*.js weapon ids) ----
     m240_coax:     { cart: "762x51", moa: 3.5, zero: 800, sightH: 0, recoil: 0.6, eff: 900, area: 1100, max: 1800, cls: "lmg", malf: 1 / 5000, tracer: 5, mount: true },
     m134_door:     { cart: "762x51", moa: 6, zero: 500, sightH: 0, recoil: 1.2, eff: 900, area: 1000, max: 1500, cls: "lmg", malf: 1 / 20000, tracer: 5, mount: true },

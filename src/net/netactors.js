@@ -339,6 +339,25 @@
     R.aim = !!m.aim;   // holding a gun out (host turns this into NPC gunpoint fear)
   });
 
+  // Arrival may precede the unreliable pose sample, or the prop may
+  // be rebuilt on respawn. Only ever dress the matching held weapon.
+  net.onEv?.("gunfit", function (m) {
+    if (g.mode !== "city" || !net.players.has(m.id) || m.id === net.id ||
+        !Number.isInteger(m.c) || m.c < 0 || m.c > 65535) return;
+    if (m.c && (typeof m.w !== "string" || m.w.length > 24 || !CBZ.weaponById?.(m.w))) return;
+    const R = getR(m.id);
+    R.fitGun = m.c ? m.w : null; R.fitCode = m.c;
+  });
+  function dressRemote(R) {
+    const prop = R._weaponProp;
+    if (!prop || !prop.visible || !CBZ.gunModsDressWith || !CBZ.gunModsFromCode) return;
+    const id = prop.userData.weaponId;
+    const code = R.fitGun === id ? R.fitCode || 0 : 0;
+    if ((prop.userData.remoteFit || 0) === code) return;
+    CBZ.gunModsDressWith(prop, id, CBZ.gunModsFromCode(id, code));
+    prop.userData.remoteFit = code;
+  }
+
   net.on("leave", function (m) {
     const R = remotes.get(m.id);
     if (R) { dropRig(R); dropCar(R); dropTag(R); remotes.delete(m.id); }
@@ -514,6 +533,7 @@
             const wk = (R.armed ? 1 : 0) + "|" + (R.weapon || "") + "|" + (R.dead ? 1 : 0);
             if (R._lastWepKey !== wk) { R._lastWepKey = wk; CBZ.syncActorWeapon(R); }
           }
+          dressRemote(R);
         } catch (e) {}
         continue;
       }

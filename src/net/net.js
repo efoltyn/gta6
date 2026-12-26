@@ -549,6 +549,18 @@
   }
   // what is in his hands, by name (the slot's number was sent once: the pistol is slot 0, and nobody saw it)
   function weaponKey() { return CBZ.fpsArmed && CBZ.fpsArmed() && CBZ.currentWeaponId || 0; }
+  // The rig is a reliable change event. No extra bytes on movement,
+  // including idle heartbeats. Resend on join, clear on an unequip.
+  let fitGun = 0, fitCode = 0, fitAgain = false;
+  net.on("join", function () { fitAgain = true; });
+  net.on("welcome", function () { fitGun = fitCode = 0; fitAgain = true; });
+  function sendFit(w) {
+    if (!CBZ.gunModsCode || !net.players.size) return;
+    const code = w ? CBZ.gunModsCode(w) : 0;
+    if (!fitAgain && w === fitGun && code === fitCode) return;
+    if (code || fitCode) net.sendEv({ e: "gunfit", w: w || 0, c: code });
+    fitGun = w; fitCode = code; fitAgain = false;
+  }
   if (CBZ.onAlways) CBZ.onAlways(52.1, function (dt) {
     if (!net.active || g.mode !== "city") return;
     // Hit-stop and slow motion scale simulation dt, but peers still need
@@ -567,6 +579,7 @@
     sendAcc = sendAcc >= interval ? Math.min(sendAcc - interval, interval) : 0;
     if (g.state !== "playing" && g.state !== "paused") return;
     const m = ownState(), now = performance.now();
+    if (!loading) sendFit(m.w);
     // One repeated position settles the last moving sample before the idle
     // heartbeat. Otherwise the receiver may coast until the next 250 ms tick.
     if (sameState(m, saidLast) && now - saidAt < 250 && !confirmStop) return;
@@ -581,16 +594,17 @@
   // ---- damage routing ------------------------------------------------------
   // Shooting a NET target (remote player avatar or a synced puppet NPC).
   // Called from fpsmode's cityGunHit before any local damage is applied.
-  net.localGunHit = function (a, hit, w) {
-    const fall = hit.dist <= w.dropStart ? 1
-      : Math.max(w.minDamage, 1 - ((hit.dist - w.dropStart) / Math.max(1, w.range - w.dropStart)) * (1 - w.minDamage));
-    const dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
+  net.localGunHit = function (a, hit, w, dmg) {
+    if (dmg == null) {
+      const fall = CBZ.weaponFalloffMul ? CBZ.weaponFalloffMul(w, hit.dist) : 1;
+      dmg = Math.max(1, Math.round(w.damage * (hit.head ? w.headMult : 1) * fall));
+    }
     // where on him, in his own terms, and which round: the hole is where it went in, on every machine
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
     if (hit.point && a.group) round.p = net.onBody(a, hit.point);
     if (a.netKind === "player") {
       // Send the shot origin with this hit only, never in movement updates.
-      const muzzle = CBZ.playerMuzzleWorld?.();
+      const muzzle = hit.muzzle || CBZ.playerMuzzleWorld?.();
       if (muzzle) round.o = [r100(muzzle.x), r100(muzzle.y), r100(muzzle.z)];
       // PvP: tell the victim's client; their own death system applies it.
       net.sendEv(Object.assign({ e: "pvp", to: a.netId, dmg, head: hit.head ? 1 : 0, nl: w.nonlethal ? 1 : 0 }, round));

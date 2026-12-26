@@ -33,6 +33,7 @@
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
 <link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226">
+<link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 </head>
 <body class="campaign-build">
 <script>
@@ -749,7 +750,7 @@ document.body.appendChild(b);}}catch(e){}})();
      gloves, knee pads, real camouflage (warlord/camo.js, shared) fitted to the
      body; and what the kit stops (systems/armour.js, CBZ.armour.resolve). -->
 <script src="src/warlord/camo.js?v=slices1+slice1224"></script>
-<script src="src/systems/armour.js?v=inf1028c"></script>
+<script src="src/systems/armour.js?v=inf1028c+range1226"></script>
 <script src="src/entities/combatkit.js?v=war1226a"></script>
 <!-- NPC War's country table (pure data, no DOM): with it combatKit.nation(id)
      answers for every real army's issue kit, so a city character can wear any
@@ -828,7 +829,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/security.js?v=jas1020"></script>
 
 <!-- 4. systems — economy/quests load before actors that reference them -->
-<script src="src/systems/audio.js?v=main1225+acoustic1225+citysound1"></script>
+<script src="src/systems/audio.js?v=main1225+acoustic1225+citysound1+range1226"></script>
 <script src="src/systems/carsound.js?v=perf1224b"></script>
 <!-- Generator, hydraulics, a truck idling, a launch near and far (systems/heavyvoice.js) -->
 <script src="src/systems/heavyvoice.js?v=war1226a"></script>
@@ -836,10 +837,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/economy.js?v=war1226a+real788b66+jail4"></script>
 
 <!-- weapon tuning/appearances are data-only and also feed the armory room -->
-<script src="src/weapons/weapon-data.js?v=hold1122"></script>
-<script src="src/weapons/ballistics.js?v=inf1028c"></script>
+<script src="src/weapons/weapon-data.js?v=hold1122+range1226"></script>
+<script src="src/weapons/ballistics.js?v=inf1028c+range1226"></script>
 <script src="src/weapons/weapon-scale.js?v=nations1026"></script>
-<script src="src/weapons/optics.js?v=anchor1"></script>
+<script src="src/weapons/optics.js?v=anchor1+range1226"></script>
 <script src="src/weapons/appearances/sidearm.js?v=hands1122"></script>
 <script src="src/weapons/appearances/shotgun.js?v=look1123"></script>
 <script src="src/weapons/appearances/carbine.js?v=arms1122"></script>
@@ -859,11 +860,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/weapons/appearances/uzi.js?v=hands1122"></script>
 <script src="src/weapons/appearances/sniper.js?v=look1123"></script>
 <script src="src/weapons/appearances/lmg.js?v=mce86a5"></script>
+<script src="src/weapons/appearances/range.js?v=range1226"></script>
 <script src="src/weapons/appearances/shank.js?v=war1226a"></script>
 <!-- ONE prison flashlight model: held guard tool, physical death drop and
      inventory thumbnail all consume this factory. -->
 <script src="src/weapons/flashlight.js?v=dark1222e"></script>
-<script src="src/systems/actorweapons.js?v=war1226a+floors1209+fix1214"></script>
+<script src="src/systems/actorweapons.js?v=war1226a+floors1209+fix1214+range1226"></script>
 <script src="src/city/weapon_thumbnails.js?v=stall1022"></script>
 <script src="src/systems/holsterprops.js?v=anatomy1122+arms1208"></script>
 <!-- THE OFF HAND ACTUALLY HOLDS THE GUN, AND RELOADS IT. Solves the
@@ -871,7 +873,7 @@ document.body.appendChild(b);}}catch(e){}})();
      frame (instead of the old hand-tuned Euler guess, which could not
      know which gun was out) and choreographs the reload the same way.
      After holsterprops — it reads the gun that module just placed. -->
-<script src="src/systems/gunhands.js?v=hands1122"></script>
+<script src="src/systems/gunhands.js?v=hands1122+range1226"></script>
 <script src="src/systems/prisondrops.js?v=big1225+jail4"></script>
 
 <!-- 2c. rooms (use addBox + addPack) -->
@@ -1178,9 +1180,9 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=one1224"></script>
-<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225+career1226"></script>
+<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225+career1226+range1226"></script>
 <script src="src/systems/surfacehit.js?v=main1225+mem1220b+mem1220j"></script>
-<script src="src/systems/gunfx.js?v=mis1224"></script>
+<script src="src/systems/gunfx.js?v=mis1224+range1226"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
 
 <!-- 4c. SURVIVAL — natural-disaster battle royale (a second game mode).
@@ -1698,7 +1700,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=board1223+sign1226+career1226"></script>
 <script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224"></script>
-<script src="src/city/economy.js?v=war1226a+career1226"></script>
+<script src="src/city/economy.js?v=war1226a+career1226+range1226"></script>
 <script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213+career1226"></script>
 <script src="src/city/outfits.js?v=war1226a+own1+blast1224+career1226"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
@@ -1708,10 +1710,10 @@ document.body.appendChild(b);}}catch(e){}})();
      ladder (warn/order/cuff), witness reports -> wanted, and the "city-law"
      act executor. Pure logic; wanted.js and police.js bind into it. -->
 <script src="src/city/law.js?v=notice1+copcar1209+fc1221-nb11+career1226"></script>
-<script src="src/city/wanted.js?v=blast1+r41d+copcar1209+floors1209-nb18+jail4+blast1224+career1226"></script>
+<script src="src/city/wanted.js?v=blast1+r41d+copcar1209+floors1209-nb18+jail4+blast1224+career1226+range1226"></script>
 <script src="src/city/jurisdiction.js?v=career1226"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
-<script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10"></script>
+<script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
@@ -1746,7 +1748,7 @@ document.body.appendChild(b);}}catch(e){}})();
      peds.js (the ped factory) and after the character rig it extends. Without
      this tag children get correct proportions but never grow. -->
 <script src="src/city/childhood.js?v=perf1223x"></script>
-<script src="src/city/level.js?v=vw2201+career1226"></script>
+<script src="src/city/level.js?v=vw2201+career1226+range1226"></script>
 <!-- WHO YOU ARE TO THEM, IN WORDS. The street's port of the prison's
      socialRead: the five relationship axes + the cover-aware level + the role
      become a standing, a mood and a LEVEL GAP, and the gap picks the line.
@@ -1997,12 +1999,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=r42a+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=r41a"></script>
-<script src="src/city/shops.js?v=war1226a+career1226"></script>
+<script src="src/city/shops.js?v=war1226a+career1226+range1226"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
-<script src="src/city/shopfloor.js?v=perf1224c+glass1213b+fc1221+acoustic1225"></script>
-<script src="src/city/gunstore.js?v=main1225+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226"></script>
+<script src="src/city/shopfloor.js?v=perf1224c+glass1213b+fc1221+acoustic1225+range1226"></script>
+<script src="src/city/gunstore.js?v=main1225+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226"></script>
+<script src="src/city/gunsmith.js?v=range1226"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
      sales floor and the rooms behind it). After gunstore.js (the store
@@ -2058,11 +2061,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/motelwatch.js?v=r49c"></script>
 <!-- weapon attachments: scopes / bigger mags / suppressor / grips, sold at the
      gunsmith bench in the gun store (sights.js reads a fitted optic) -->
-<script src="src/city/gunmods.js?v=fixB1"></script>
+<script src="src/city/gunmods.js?v=fixB1+range1226"></script>
 <!-- AIMING DOWN THE SIGHTS: the gun's sight solved onto the eye in first
      person, reticles at infinity on red-dot glass, a real scope (magnified
      second camera in the ocular), sway + breath, the 3P cheek weld. -->
-<script src="src/systems/sights.js?v=perf1224h"></script>
+<script src="src/systems/sights.js?v=perf1224h+range1226"></script>
 <!-- missile lock-on squares + homing hand-off. After fpsmode/weapons (whose
      fire paths it feeds). Revert: CBZ.CONFIG.WEAPON_LOCKON = false. -->
 <script src="src/systems/lockon.js?v=dog1222e"></script>
@@ -2155,12 +2158,12 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.cityJobs (aigoals.js, below) is only ever read at RUN time.
      Revert with ?cfg_ROLE_VERBS=0 / ?cfg_OBJECT_VERBS=0. -->
 <script src="src/city/roleverbs.js?v=r49c+corpse1213"></script>
-<script src="src/city/restrain.js?v=board1223+fix1214"></script>
+<script src="src/city/restrain.js?v=board1223+fix1214+range1226"></script>
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=fixes63"></script>
 <script src="src/city/carthings.js?v=r27a"></script>
 <script src="src/city/custody.js?v=main1225+gangvans1208+jail4+career1226"></script>
-<script src="src/city/combat.js?v=war1226a+floors1209+glass1213+fix1214+acoustic1225+career1226"></script>
+<script src="src/city/combat.js?v=war1226a+floors1209+glass1213+fix1214+acoustic1225+career1226+range1226"></script>
 <!-- B7 — RESOURCES: harvest nodes (needs CBZ.assets/placement/CBZ.CITY
      already loaded, and CBZ.cityEcon's Wood/Stone/Scrap/Hatchet/Pickaxe
      entries above). Loads right after city/combat.js, whose lightAttack/
@@ -2305,7 +2308,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/firebombs.js?v=crowds3"></script>
 <script src="src/city/strategic.js?v=crowds3+mem1220j+dispatch1226+chase1226"></script>
 <script src="src/city/squadai.js?v=perf1222h"></script>
-<script src="src/city/loyalty.js?v=more1223"></script>
+<script src="src/city/loyalty.js?v=more1223+range1226"></script>
 <!-- sims-overhaul wave 2: living economy + universal housing + place/scene spawning + mini-cities + racing + destruction (additive, feature-detected, self-flagged) -->
 <script src="src/city/wallet.js?v=sim2"></script>
 <script src="src/city/housing.js?v=res1224c"></script>
@@ -2676,13 +2679,13 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226f"></script>
+<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226f+range1226"></script>
 <script src="src/net/netair.js?v=chase1226"></script>
-<script src="src/net/netpersist.js?v=crowds8+net1224"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4"></script>
+<script src="src/net/netpersist.js?v=crowds8+net1224+range1226"></script>
+<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4+range1226"></script>
 <script src="src/net/networld.js?v=net94+net1224+career1226+latency1226c+chase1226"></script>
 <script src="src/net/netcases.js?v=career1226+chase1226"></script>
-<script src="src/net/netseen.js?v=seen1224+dispatch1226+chase1226"></script>
+<script src="src/net/netseen.js?v=seen1224+dispatch1226+chase1226+range1226"></script>
 <script src="src/net/netvoice.js?v=crowds8+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
 <script src="src/net/netui.js?v=near1"></script>

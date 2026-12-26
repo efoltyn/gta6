@@ -38,7 +38,7 @@ for (const f of ["src/vendor/three.r187.js", "src/systems/fphands.js", "src/weap
   "src/weapons/appearances/sidearm.js", "src/weapons/appearances/shotgun.js", "src/weapons/appearances/carbine.js",
   "src/weapons/appearances/smg.js", "src/weapons/appearances/revolver.js", "src/weapons/appearances/deagle.js",
   "src/weapons/appearances/ak47.js", "src/weapons/appearances/uzi.js", "src/weapons/appearances/sniper.js",
-  "src/weapons/appearances/lmg.js", "src/weapons/appearances/bazooka.js", "src/weapons/appearances/taser.js",
+  "src/weapons/appearances/lmg.js", "src/weapons/appearances/range.js", "src/weapons/appearances/bazooka.js", "src/weapons/appearances/taser.js",
   "src/weapons/appearances/glauncher.js", "src/weapons/appearances/shank.js", "src/systems/sights.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
 }

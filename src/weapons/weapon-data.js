@@ -39,10 +39,8 @@
    that cartridge's published retained velocity at 300 m), and fpsmode.js flies
    an actual projectile along them under 9.81 m/s^2. A 300 m shot with the
    M118LR above needs about 0.9 m of holdover, which is what the scope's mil
-   ticks are FOR. Pistols, SMGs and the shotgun still declare v0 (the tracer's
-   pace) but stay HITSCAN: their whole engagement band is inside 90 m, where a
-   9 mm drops under 12 cm and nobody can see it — see fpsmode's PROJECTILES
-   block for the exact rule.
+   ticks are FOR. Gang City and Frontier also fly pistol and SMG rounds.
+   The shotgun's pellet volley resolves immediately. Its v0 sets tracer speed.
 
    OPTICS (`optic`): the id of a row in CBZ.WEAPON_OPTICS below. Before this
    field existed there was exactly ONE optic in the game — systems/lockon.js
@@ -501,6 +499,51 @@
       hold: { heavy: 0.58, support: 0.29, stance: "long" },
       optic: "iron",
     },
+    // City shops only. Append new rows so existing weapon indexes in saves,
+    // loadouts and network messages retain their old meanings.
+    {
+      id: "kestrel", key: "kestrel", cityOnly: true, holdClass: "handgun", label: "KESTREL 9", short: "K9", slot: "pistol",
+      appearanceFactory: "kestrel", magSize: 18, fireMode: "semi", fireDelay: 0.128, reloadTime: 0.98,
+      mag: 18, reserve: 72, reload: 0.98, interval: 0.128, range: 70,
+      damage: 33, headMult: 2.6, dropStart: 35, minDamage: 0.55, falloff: "flat",
+      spread: 0.0062, bodyRadius: 0.62, headRadius: 0.33,
+      recoil: 0.24, maxRecoil: 0.64, climb: 0.026, sideKick: 0.018,
+      recenter: 0.105, rampMax: 1.55, yawWeave: 0.50,
+      shake: 0.24, heat: 42, knock: 1.24, flash: 0.37,
+      sfx: "shoot_pistol", sfxPitch: 1.12, tracer: 0.017, auto: false,
+      real: { len: 0.184, ref: "Kestrel 9, original compact frame" },
+      hold: { heavy: 0.07, support: 0, stance: "pistol" },
+      optic: "iron", v0: 340, dragK: 0.60, settle: 0.055,
+    },
+    {
+      id: "tempest", key: "tempest", cityOnly: true, holdClass: "long", label: "TEMPEST CARBINE", short: "TMP", slot: "rifle",
+      appearanceFactory: "tempest", magSize: 30, fireMode: "auto", fireDelay: 0.072, reloadTime: 1.38,
+      mag: 30, reserve: 120, reload: 1.38, interval: 0.072, range: 106,
+      damage: 25, headMult: 2.25, dropStart: 57, minDamage: 0.58, falloff: "rifle",
+      spread: 0.008, bodyRadius: 0.61, headRadius: 0.32,
+      recoil: 0.13, maxRecoil: 0.76, climb: 0.015, sideKick: 0.025,
+      recenter: 0.15, rampMax: 2.02, yawWeave: 1.12,
+      shake: 0.22, heat: 43, knock: 1.02, flash: 0.49,
+      sfx: "shoot_carbine", sfxPitch: 1.09, tracer: 0.012, auto: true,
+      real: { len: 0.708, ref: "Tempest, original compact carbine with stock extended" },
+      hold: { heavy: 0.22, support: 0.25, stance: "long" },
+      optic: "iron", v0: 805, dragK: 0.57, settle: 0.085,
+      spray: [0, 0.04, 0.09, 0.20, 0.34, 0.31, 0.16, -0.04, -0.17, -0.34, -0.25, -0.14, 0.09, 0.26],
+    },
+    {
+      id: "ranger", key: "ranger", cityOnly: true, holdClass: "long", label: "RANGER DMR", short: "DMR", slot: "rifle",
+      appearanceFactory: "ranger", magSize: 20, fireMode: "semi", fireDelay: 0.285, reloadTime: 1.78,
+      mag: 20, reserve: 60, reload: 1.78, interval: 0.285, range: 205,
+      damage: 62, headMult: 2.45, dropStart: 135, minDamage: 0.74, falloff: "sniper",
+      spread: 0.0024, bodyRadius: 0.60, headRadius: 0.33,
+      recoil: 0.36, maxRecoil: 0.85, climb: 0.035, sideKick: 0.014,
+      recenter: 0.245, rampMax: 1.35, yawWeave: 0.24,
+      shake: 0.41, heat: 56, knock: 2.12, flash: 0.52,
+      sfx: "shoot_ranger", sfxPitch: 1.18, sfxVol: 0.83, tracer: 0.016, auto: false,
+      real: { len: 1.026, ref: "Ranger, original semi-automatic marksman rifle" },
+      hold: { heavy: 0.45, support: 0.34, stance: "long" },
+      optic: "acog", v0: 786, dragK: 0.44, settle: 0.205,
+    },
   ];
 
   /* ============================================================ OPTICS
@@ -558,10 +601,8 @@
     // Trijicon M145 Machine Gun Optic — the 3.4x24 sight the US Army issues ON
     // the M249. Not a made-up "4x for LMGs".
     mgo: { id: "mgo", label: "3.4x MGO", mag: 3.4, ads: 0.44, swayMul: 0.95, tube: true, dot: false, ticksMil: 1 },
-    // Trijicon ACOG TA31, 4x32 — the marksman optic. No weapon row carries it
-    // today; it is here because a 4x is the rung between the dot and the
-    // sniper's glass and the next rifle to want one should not invent it.
-    acog: { id: "acog", label: "4x ACOG", mag: 4.0, ads: 0.40, swayMul: 0.95, tube: true, dot: false, ticksMil: 1 },
+    // Ranger's issued 4× optic shares the gunsmith chevron.
+    acog: { id: "acog", label: "4x ACOG", reticle: "chevron", mag: 4.0, ads: 0.40, swayMul: 0.95, tube: true, dot: false, ticksMil: 1 },
     // Leupold Ultra M3A 10x42 — the optic actually issued on the M24 SWS this
     // weapon row already cites for its length. The brief said "8x"; the real
     // sight on the real rifle is 10x and costs nothing to be honest about.

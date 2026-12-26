@@ -7,7 +7,7 @@
    It owns:
 
      • the ATTACHMENT CATALOG — real optics (red-dot, reflex, holographic,
-       4× ACOG, 8× sniper scope, 6× thermal), extended + drum mags, a
+       2× to 12× scopes, 6× thermal), extended + drum mags, a
        suppressor, a muzzle brake, a foregrip and a laser sight — each priced,
        each with a compatibility rule (a sniper scope doesn't bolt onto a
        pistol; a drum mag is for autos, not a bolt gun).
@@ -22,7 +22,7 @@
        bought is what you SEE — first person, third person, every instance.
      • FITTING: a part is a thing hung on a gun shop's accessory wall
        (city/gunstore.js); taking it bolts it onto the gun in your hands
-       (CBZ.gunModsFit) and the clerk rings it up. There is no bench menu.
+       (CBZ.gunModsFit). The shop bench shares these slots via city/gunsmith.js.
 
    Self-contained + economy-gated (CBZ.economyMode: Gang City and the Isles,
    where every island gun store keeps the bench in its back room): no effect
@@ -39,60 +39,78 @@
   function econOn() { return !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city"); }
 
   // ---- weapon groups (compatibility) ---------------------------------------
-  const PISTOLS = { sidearm: 1, revolver: 1, deagle: 1 };
+  const PISTOLS = { sidearm: 1, kestrel: 1, revolver: 1, deagle: 1 };
   const SMGS = { smg: 1, uzi: 1 };
-  const RIFLES = { carbine: 1, ak47: 1 };
+  const RIFLES = { carbine: 1, ak47: 1, tempest: 1, ranger: 1 };
   const MG = { lmg: 1 };
   const SNIPERS = { sniper: 1 };
   const SHOTGUNS = { shotgun: 1 };
-  const NOMOD = { bazooka: 1, glauncher: 1, taser: 1, grenade: 1 };   // launchers / stun / thrown take nothing
+  function isFirearm(id) { return (PISTOLS[id] || SMGS[id] || RIFLES[id] || MG[id] || SNIPERS[id] || SHOTGUNS[id]) === 1; }
+  function longGun(id) { return isFirearm(id) && !PISTOLS[id]; }
+  function rifle(id) { return (RIFLES[id] || SNIPERS[id] || MG[id]) === 1; }
+  function boxMag(id) { return (SMGS[id] || RIFLES[id] || PISTOLS[id]) === 1 && id !== "revolver"; }
 
-  function isFirearm(id) { return !!id && !NOMOD[id]; }
+  // The power printed on the optic drives both the lens projection and
+  // the shop comparison. FOV here is the equivalent full-frame value for
+  // legacy callers. The live scope uses its physical exit pupil instead.
+  function optic(mag, overlay, tint, ads, reticle, extras) {
+    const fov = 360 / Math.PI * Math.atan(Math.tan(75 * Math.PI / 360) / mag);
+    return Object.assign({ mag, fov, overlay, tint, ads, reticle, swayMul: mag > 4 ? 0.9 : mag > 1 ? 0.95 : 1 }, extras);
+  }
 
   // ---- the catalog ---------------------------------------------------------
   // slot: only one mod per slot at a time (a new buy replaces the old one).
   // fits(id): true when this mod can bolt onto weapon `id`.
   // Effect fields are read by the hooks below.
   const MODS = {
-    // ---- OPTICS (slot "scope") — fov is the aimed-lens the scope forces ----
+    // ---- OPTICS ----------------------------------------------------------
     reddot:  { id: "reddot",  name: "Red Dot Sight",        slot: "scope", price: 900,
-               blurb: "1× illuminated dot, fast target pickup, tiny zoom.",
-               scope: { fov: 42, overlay: "dot",    tint: "#ff5b5b" },
-               fits: (id) => isFirearm(id) },
+               blurb: "1× illuminated dot for close targets.",
+               scope: optic(1, "dot", "#ff5b5b", 0.21, "dot"), fits: isFirearm },
     reflex:  { id: "reflex",  name: "Reflex Sight",         slot: "scope", price: 1100,
-               blurb: "1× open reflex, wide window, unlimited eye relief.",
-               scope: { fov: 43, overlay: "reflex", tint: "#5bff8a" },
-               fits: (id) => isFirearm(id) },
+               blurb: "1× green dot in a wide, open window.",
+               scope: optic(1, "reflex", "#5bff8a", 0.18, "dot"), fits: isFirearm },
     holo:    { id: "holo",    name: "Holographic Sight",    slot: "scope", price: 1600,
-               blurb: "1× holo ring + chevron, both eyes open, fastest CQB.",
-               scope: { fov: 40, overlay: "holo",   tint: "#5bff8a" },
-               fits: (id) => isFirearm(id) },
+               blurb: "1× illuminated ring with a fine center dot.",
+               scope: optic(1, "holo", "#5bff8a", 0.22, "ring"), fits: longGun },
+    prism:   { id: "prism",   name: "Prism Sight · 2×",     slot: "scope", price: 1950,
+               blurb: "Open horseshoe and a bright dot for moving targets.",
+               scope: optic(2, "scope", "#ff7957", 0.27, "horseshoe",
+                 { length: 0.112, objective: 0.018, ocular: 0.020, eyeRelief: 0.077 }), fits: longGun },
     acog:    { id: "acog",    name: "Tactical Scope · 4×",  slot: "scope", price: 2800,
-               blurb: "4× prism (ACOG), mid-range precision, chevron reticle.",
-               scope: { fov: 26, overlay: "acog",   tint: "#ffcf5b" },
-               fits: (id) => SMGS[id] || RIFLES[id] || MG[id] || SNIPERS[id] },
+               blurb: "Amber chevron with a graduated holdover ladder.",
+               scope: optic(4, "acog", "#ffcf5b", 0.36, "chevron"),
+               fits: (id) => SMGS[id] === 1 || rifle(id) },
+    marksman:{ id: "marksman", name: "Marksman Scope · 5×", slot: "scope", price: 3600,
+               blurb: "Mil grid with windage marks below the crosshair.",
+               scope: optic(5, "scope", "#a8efbe", 0.41, "grid",
+                 { highMag: true, length: 0.238, objective: 0.023, eyeRelief: 0.085 }), fits: rifle },
     sniper:  { id: "sniper",  name: "Sniper Scope · 8×",    slot: "scope", price: 4500,
-               blurb: "8× magnified, full scoped view + mil-dot crosshair.",
-               scope: { fov: 11, overlay: "scope", highMag: true, tint: "#e8f4ff" },
-               fits: (id) => RIFLES[id] || SNIPERS[id] || MG[id] },
+               blurb: "Fine crosshair with dots at one milliradian intervals.",
+               scope: optic(8, "scope", "#e8f4ff", 0.49, "mil", { highMag: true }), fits: rifle },
+    match:   { id: "match",   name: "Match Scope · 12×",    slot: "scope", price: 6400,
+               blurb: "Floating center dot with fine half-mil ticks. Slow to raise.",
+               scope: optic(12, "scope", "#b9d9ff", 0.57, "target",
+                 { highMag: true, length: 0.37, objective: 0.031, ocular: 0.022, eyeRelief: 0.094 }),
+               fits: (id) => RIFLES[id] === 1 || SNIPERS[id] === 1 },
     thermal: { id: "thermal", name: "Thermal Scope · 6×",   slot: "scope", price: 8000,
-               blurb: "6× white-hot thermal, targets glow through the dark.",
-               scope: { fov: 17, overlay: "scope", highMag: true, thermal: true, tint: "#ff9a3c" },
-               fits: (id) => RIFLES[id] || SNIPERS[id] || MG[id] },
+               blurb: "High-contrast monochrome view with an orange crosshair.",
+               scope: optic(6, "scope", "#ff9a3c", 0.51, "mil",
+                 { highMag: true, thermal: true, length: 0.26 }), fits: rifle },
 
     // ---- MAGS (slot "mag") -------------------------------------------------
     extmag:  { id: "extmag",  name: "Extended Mag",         slot: "mag", price: 1200,
                blurb: "+50% capacity, fewer reloads mid-fight.",
                magMul: 1.5,
-               fits: (id) => isFirearm(id) },
+               fits: boxMag },
     drummag: { id: "drummag", name: "Drum Mag",             slot: "mag", price: 3000,
-               blurb: "2.5× capacity, spray without breathing.",
-               magMul: 2.5,
-               fits: (id) => SMGS[id] || RIFLES[id] || MG[id] },
+               blurb: "2.5× capacity. Heavier to raise.",
+               magMul: 2.5, adsMul: 1.13,
+               fits: (id) => id === "smg" || (RIFLES[id] === 1 && id !== "ranger") },
 
     // ---- MUZZLE (slot "muzzle") -------------------------------------------
     suppressor: { id: "suppressor", name: "Suppressor",     slot: "muzzle", price: 2200,
-               blurb: "Kills the flash, muffles the shot, halves the noise, go quiet.",
+               blurb: "Cuts muzzle flash and muffles the shot.",
                suppress: true, spreadMul: 0.96,
                fits: (id) => isFirearm(id) },
     brake:   { id: "brake",   name: "Muzzle Brake",         slot: "muzzle", price: 1400,
@@ -100,14 +118,21 @@
                recoilMul: 0.7,
                fits: (id) => isFirearm(id) },
 
+    choke:   { id: "choke",   name: "Full Choke",           slot: "muzzle", price: 850,
+               blurb: "Tighter shotgun pattern. Less coverage up close.",
+               spreadMul: 0.74, fits: (id) => id === "shotgun" },
+
     // ---- UNDER-BARREL / RAIL (slot "under") -------------------------------
     grip:    { id: "grip",    name: "Tactical Grip",        slot: "under", price: 1000,
                blurb: "Foregrip, steadier hold, tighter cone.",
                recoilMul: 0.85, spreadMul: 0.9,
-               fits: (id) => SMGS[id] || RIFLES[id] || MG[id] || SHOTGUNS[id] || SNIPERS[id] },
+               fits: longGun },
+    angled:  { id: "angled",  name: "Angled Grip",          slot: "under", price: 1250,
+               blurb: "Raise the gun 18% faster with a little less climb.",
+               adsMul: 0.82, recoilMul: 0.94, fits: longGun },
     laser:   { id: "laser",   name: "Laser Sight",          slot: "under", price: 1300,
                blurb: "Boresight laser, much tighter hip-fire.",
-               spreadMul: 0.78,
+               hipSpreadMul: 0.78,
                fits: (id) => isFirearm(id) },
   };
   const SLOTS = ["scope", "mag", "muzzle", "under"];
@@ -120,45 +145,76 @@
     if (!s[id]) s[id] = { scope: null, mag: null, muzzle: null, under: null };
     return s[id];
   }
-  function has(id, modId) {
-    const r = store()[id]; if (!r) return false;
-    return r.scope === modId || r.mag === modId || r.muzzle === modId || r.under === modId;
-  }
-  function fitsWeapon(modId, id) { const m = MODS[modId]; return !!(m && id && m.fits(id)); }
+  function spec(mid) { return Object.prototype.hasOwnProperty.call(MODS, mid) ? MODS[mid] : null; }
+  function fitsWeapon(mid, id) { const m = spec(mid); return !!(m && m.fits(id)); }
+  // Calculate item metadata once. Sights poll this every frame.
+  const scopes = Object.create(null);
+  for (const m of Object.values(MODS)) if (m.scope) scopes[m.id] = Object.freeze({ id: m.id, name: m.name, ...m.scope });
 
   // ---- EFFECT HOOKS (read by systems/fpsmode.js every shot / reload) -------
+  const bare = Object.freeze({ scope: null, mag: null, muzzle: null, under: null });
+  function recoilMul(r) {
+    return (MODS[r.muzzle]?.recoilMul || 1) * (MODS[r.under]?.recoilMul || 1);
+  }
+  function spreadMul(r, hip) {
+    return (MODS[r.muzzle]?.spreadMul || 1) * (MODS[r.under]?.spreadMul || 1) *
+      (hip && MODS[r.under]?.hipSpreadMul || 1);
+  }
+  function adsMul(r) {
+    return (MODS[r.mag]?.adsMul || 1) * (MODS[r.under]?.adsMul || 1);
+  }
   CBZ.gunModsMag = function (id, base) {
-    const r = store()[id]; if (!r || !r.mag) return base;
-    const m = MODS[r.mag]; if (!m || !m.magMul) return base;
-    return Math.max(1, Math.round(base * m.magMul));
+    const mul = MODS[store()[id]?.mag]?.magMul;
+    return mul ? Math.max(1, Math.round(base * mul)) : base;
   };
-  CBZ.gunModsSuppressed = function (id) {
-    const r = store()[id]; if (!r || !r.muzzle) return false;
-    return !!(MODS[r.muzzle] && MODS[r.muzzle].suppress);
-  };
-  CBZ.gunModsRecoilMul = function (id) {
-    const r = store()[id]; if (!r) return 1;
-    let k = 1;
-    if (r.muzzle && MODS[r.muzzle] && MODS[r.muzzle].recoilMul) k *= MODS[r.muzzle].recoilMul;
-    if (r.under && MODS[r.under] && MODS[r.under].recoilMul) k *= MODS[r.under].recoilMul;
-    return k;
-  };
+  CBZ.gunModsSuppressed = function (id) { return !!MODS[store()[id]?.muzzle]?.suppress; };
+  CBZ.gunModsRecoilMul = function (id) { return recoilMul(store()[id] || bare); };
+  CBZ.gunModsAdsMul = function (id) { return adsMul(store()[id] || bare); };
   CBZ.gunModsSpreadMul = function (id) {
-    const r = store()[id]; if (!r) return 1;
-    let k = 1;
-    SLOTS.forEach((sl) => { const mid = r[sl]; if (mid && MODS[mid] && MODS[mid].spreadMul) k *= MODS[mid].spreadMul; });
-    return k;
+    const r = store()[id];
+    return r ? spreadMul(r, r.under === "laser" && !(CBZ.isADS && CBZ.isADS())) : 1;
   };
-  // the fitted optic spec (or null) — systems/sights.js reads it
-  CBZ.gunModsScopeOf = function (id) {
-    const r = store()[id]; if (!r || !r.scope) return null;
-    const m = MODS[r.scope]; if (!m || !m.scope) return null;
-    return Object.assign({ id: m.id, name: m.name }, m.scope);
-  };
-  // read-only view of what's fitted (for HUD / bench)
-  CBZ.gunModsEquipped = function (id) { const r = store()[id]; return r ? { scope: r.scope, mag: r.mag, muzzle: r.muzzle, under: r.under } : { scope: null, mag: null, muzzle: null, under: null }; };
-  CBZ.gunModsSpec = function (modId) { return MODS[modId] || null; };
+  CBZ.gunModsScopeOf = function (id) { return scopes[store()[id]?.scope] || null; };
+  CBZ.gunModsEquipped = function (id) { return Object.assign({}, bare, store()[id]); };
+  CBZ.gunModsSpec = spec;
   CBZ.gunModsFits = fitsWeapon;
+  // The bench compares prospective builds without mutating a gun or its ammo.
+  CBZ.gunModsStats = function (id, rec) {
+    const r = rec || store()[id] || bare;
+    const glass = scopes[r.scope] || (CBZ.weaponOptic && CBZ.weaponOptic(id));
+    const ads = (glass?.ads || 0.22) * adsMul(r);
+    return { zoom: glass?.mag || 1, magMul: MODS[r.mag]?.magMul || 1,
+      suppress: !!MODS[r.muzzle]?.suppress, recoilMul: recoilMul(r),
+      spreadMul: spreadMul(r, false), hipSpreadMul: spreadMul(r, true),
+      adsMul: adsMul(r), adsSec: ads };
+  };
+
+  // Multiplayer: four stable nibbles in slot order. Append only; zero means
+  // factory. Never use catalog iteration order or a peer-supplied property.
+  const WIRE = [
+    [null, "reddot", "reflex", "holo", "acog", "sniper", "thermal", "prism", "marksman", "match"],
+    [null, "extmag", "drummag"],
+    [null, "suppressor", "brake", "choke"],
+    [null, "grip", "laser", "angled"],
+  ];
+  CBZ.gunModsCode = function (id) {
+    const r = store()[id]; if (!r) return 0;
+    let code = 0;
+    for (let i = 0; i < SLOTS.length; i++) {
+      const mid = r[SLOTS[i]], n = mid && WIRE[i].indexOf(mid);
+      if (n > 0 && fitsWeapon(mid, id)) code |= n << (4 * i);
+    }
+    return code;
+  };
+  CBZ.gunModsFromCode = function (id, code) {
+    const r = { ...bare };
+    if (!Number.isInteger(code) || code < 1 || code > 0xffff) return r;
+    for (let i = 0; i < SLOTS.length; i++) {
+      const mid = WIRE[i][(code >>> (4 * i)) & 15];
+      if (mid && fitsWeapon(mid, id)) r[SLOTS[i]] = mid;
+    }
+    return r;
+  };
 
   // ==========================================================================
   //  VISUAL — bolt real attachments onto the held gun
@@ -320,6 +376,15 @@
     }
     return g;
   }
+  function choke() {
+    const g = new THREE.Group();
+    put(g, latheZ("choke", [[0.0130, -0.006], [0.0141, -0.003], [0.0141, 0.009],
+      [0.0125, 0.012], [0.0125, 0.032], [0.0117, 0.036], [0.0087, 0.036],
+      [0.0087, 0.028], [0.0095, 0.006], [0.0095, -0.006], [0.0130, -0.006]], 24), M.steel);
+    put(g, latheZ("choke.band", [[0.0128, 0.018], [0.0128, 0.026]], 16), M.rubber);
+    return g;
+  }
+
   // A vertical foregrip on a Picatinny clamp, finger-grooved; origin = the
   // rail's belly, the grip hangs down -Y.
   function foregrip() {
@@ -331,6 +396,18 @@
     put(g, latheY("vfg.cap", [[0, -0.109], [0.0130, -0.109], [0.0148, -0.104], [0, -0.104]], 16), M.rubber);
     return g;
   }
+  // Short inclined palm shelf with a stop at the forward end. Shared
+  // geometry for the wall, display gun, worn gun and network replicas.
+  function angledGrip() {
+    const g = new THREE.Group();
+    put(g, side("afg.clamp", [[-0.047, 0], [0.046, 0], [0.046, -0.008], [-0.044, -0.008]], 0.025), M.dark);
+    put(g, side("afg.shelf", [[-0.046,-0.008], [0.045,-0.008], [0.043,-0.03],
+      [0.036,-0.035], [0.027,-0.035], [0.023,-0.027], [-0.034,-0.016]], 0.028, 0.002), M.poly);
+    put(g, side("afg.pad", [[-0.032,-0.016], [0.022,-0.027], [0.018,-0.031], [-0.032,-0.02]], 0.024), M.rubber);
+    put(g, cylX(0.003, 0.029, 8), M.steel, 0, -0.004, 0.024);
+    return g;
+  }
+
   // A compact laser module (DBAL/CMR class) on its rail clamp; origin = the
   // rail surface, the unit stands off +Y. Its emitter is returned so the
   // boresight beam can be laid from it.
@@ -367,7 +444,7 @@
     put(g, side("rd.neck", [[-0.010, 0.019], [0.010, 0.019], [0.010, H - 0.008], [-0.010, H - 0.008]], 0.016, 0.001), M.dark);
     put(g, cylZ(0.0101, 0.0012, 20), M.glass, 0, H, 0.030);
     put(g, cylZ(0.0101, 0.0012, 20), M.glassRed, 0, H, -0.030);
-    put(g, cylZ(0.0006, 0.0008, 6), lensMat(tint), 0, H, -0.029);          // the dot
+    put(g, cylZ(0.0006, 0.0008, 6), lensMat(tint), 0, H, -0.029).userData.paintedReticle = true;          // the dot
     stampOptic(g, { type: "reddot", mag: 1, rear: [0, H, 0.034], front: [0, H, -0.034], lensR: 0.0102, eyeRelief: 0.20 });
     return g;
   }
@@ -381,7 +458,7 @@
       [[[-0.0102, 0.0068], [0.0102, 0.0068], [0.0098, 0.0175], [0.0064, 0.0225], [-0.0064, 0.0225], [-0.0098, 0.0175]]], 0.010, 0.0008), M.dark, 0, r, -0.016);
     put(g, boxG(0.0196, 0.0150, 0.0010), M.glassRed, 0, r + 0.0140, -0.016, 0.12, 0, 0);
     put(g, side("rx.emit", [[0.002, 0.006], [0.016, 0.006], [0.016, 0.0095], [0.004, 0.0115]], 0.012, 0.0008), M.dark, 0, r, 0);
-    put(g, boxG(0.003, 0.0018, 0.002), lensMat(tint), 0, r + 0.0108, 0.004);
+    put(g, boxG(0.003, 0.0018, 0.002), lensMat(tint), 0, r + 0.0108, 0.004).userData.paintedReticle = true;
     put(g, cylX(0.0028, 0.002, 8), M.steel, 0.0130, r + 0.0045, 0.010);      // screw heads
     put(g, cylX(0.0028, 0.002, 8), M.steel, 0.0130, r + 0.0045, -0.010);
     const H = r + 0.0145;
@@ -398,7 +475,7 @@
       [[[-0.0168, 0.0325], [0.0168, 0.0325], [0.0168, 0.0590], [-0.0168, 0.0590]]], 0.062, 0.0012), M.dark, 0, 0, -0.012);
     put(g, boxG(0.0336, 0.0265, 0.0010), M.glass, 0, WY, 0.0185);
     put(g, boxG(0.0336, 0.0265, 0.0010), M.glassRed, 0, WY, -0.0425);
-    put(g, cylZ(0.0035, 0.0006, 16), lensMat(tint), 0, WY, -0.0420);         // the ring of the reticle
+    put(g, cylZ(0.0035, 0.0006, 16), lensMat(tint), 0, WY, -0.0420).userData.paintedReticle = true;         // the ring of the reticle
     put(g, boxG(0.012, 0.007, 0.004), M.rubber, -0.010, 0.022, 0.0335);      // buttons
     put(g, boxG(0.012, 0.007, 0.004), M.rubber, 0.010, 0.022, 0.0335);
     put(g, side("ho.qd", [[-0.040, 0.002], [0.030, 0.004], [0.040, 0.008], [0.036, 0.012], [-0.040, 0.011]], 0.004, 0.0006), M.steel, -0.0175, 0, 0);
@@ -416,9 +493,11 @@
     (only || model).traverse(function (o) {
       if (!o.isMesh || !o.geometry) return;
       for (let p = o; p && p !== model; p = p.parent) {
-        if (p.visible === false || p.name === "_gmods" || p.name === "part_mag" || (p.userData && p.userData.fpGripHand)) return;
+        if (p.visible === false || p.name === "_gmods" || p.name === "_sightFx" || p.name === "part_mag" || (p.userData && (p.userData.fpGripHand || p.userData.grasp))) return;
       }
-      if (o.material && o.material.transparent) return;
+      // FP uses the transparent queue even for opaque metal. Ignore
+      // translucent glass while still finding the same rail on both rigs.
+      if (o.material && o.material.transparent && o.material.opacity < 0.99) return;
       out.push(o);
     });
     return out;
@@ -573,6 +652,20 @@
     });
   }
 
+  function magnifiedModel(sp, name, k, railY, z) {
+    const high = !!sp.highMag;
+    const radius = (high ? 0.0152 : 0.015) * k;
+    const drop = radius + (high ? 0.022 : 0.016) * k;
+    return CBZ.createWeaponOptic({
+      name, x: 0, y: railY + drop, z, radius,
+      length: (sp.length || (high ? 0.33 : 0.165)) * k,
+      objectiveRadius: (sp.objective || (high ? 0.027 : 0.0205)) * k,
+      ocularRadius: (sp.ocular || 0.0195) * k, mountDrop: drop, highMag: high,
+      tint: sp.tint, k, mag: sp.mag, eyeRelief: sp.eyeRelief,
+      materials: { dark: M.dark, steel: M.steel },
+    });
+  }
+
   // build the attachment child-group for a weapon id from its fitted record.
   // Placement reads the model's anchors (muzzle, grip, support, mag, k) and
   // the drawn surface under them; a model without anchors falls back to its
@@ -622,45 +715,67 @@
         if (opt.userData.opticAnchors && CBZ.gunAnchors && CBZ.gunAnchors.inParent) {
           const rec = CBZ.gunAnchors.inParent(THREE, opt, og, opt.userData.opticAnchors);
           og.userData.opticAnchors = rec;
+          // A fixed front post can cover a short dot's entire aiming
+          // point. Retain clearance above the gun's original sight line.
+          if (!pistol && A?.sight?.front) {
+            const rise = A.sight.front.y + 0.004 * k - railY - rec.sight.rear.y;
+            if (rise > 0.0001) {
+              const shoe = put(og, boxG(0.025, 1, 0.046), M.dark, 0, -rise / (2 * k), 0);
+              shoe.scale.y = rise / k;
+              og.position.y += rise;
+            }
+          }
         }
         opt.userData.isWeaponOptic = false;
         grp.add(og);
       } else if (CBZ.createWeaponOptic) {
-        // the magnified glass is the one riflescope factory (weapons/optics.js)
-        const high = !!sp.highMag;
-        const tR = (high ? 0.0152 : 0.0150) * k;
-        const drop = tR + (high ? 0.022 : 0.016) * k;
-        grp.add(CBZ.createWeaponOptic({
-          name: "fitted-" + r.scope, x: 0, y: railY + drop, z: zM,
-          length: (high ? (sp.thermal ? 0.26 : 0.33) : 0.165) * k, radius: tR,
-          objectiveRadius: (high ? 0.027 : 0.0205) * k, ocularRadius: 0.0195 * k,
-          mountDrop: drop, highMag: high, tint: sp.tint, k: k,
-          mag: high ? (sp.thermal ? 6 : 8) : 4,
-          materials: { dark: M.dark, steel: M.steel },
-        }));
+        grp.add(magnifiedModel(sp, "fitted-" + r.scope, k, railY, zM));
       }
     }
 
-    // ---- MUZZLE device (suppressor OR brake) on the bore's exit ----
+    // ---- MUZZLE device on the bore's exit ----
     if (r.muzzle && MODS[r.muzzle]) {
       const dev = partGroup("fitted-" + r.muzzle, k);
-      dev.add(MODS[r.muzzle].suppress ? suppressor(nine) : brake(nine));
+      dev.add(r.muzzle === "choke" ? choke() : MODS[r.muzzle].suppress ? suppressor(nine) : brake(nine));
       dev.position.copy(mz);
       grp.add(dev);
+      // The muzzle flash and tracer originate at the end of the fitted
+      // part. Apply after raycasting so other mounts use the bare gun.
+      grp.userData.tip = (r.muzzle === "choke" ? 0.036 :
+        MODS[r.muzzle].suppress ? (nine ? 0.146 : 0.130) : (nine ? 0.0335 : 0.054)) * k;
     }
 
     // ---- UNDER-BARREL / RAIL (grip OR laser) ----
     if (r.under && MODS[r.under]) {
       const sup = A && A.support;
-      if (r.under === "grip") {
+      if (r.under === "grip" || r.under === "angled") {
         // on the pump when there is one (it slides with it), else under the guard
         const pump = model.userData && model.userData.pump;
         const host = (sup && sup.kind === "pump" && pump && pump.isObject3D) ? pump : null;
         const zG = sup && sup.kind !== "cup" ? sup.pos.z - 0.02 * k : (mz.z + gripZ) * 0.5;
         const h = hit(model, 0, mz.y - 5, zG, 0, 1, 0, host || null);
         const yB = h ? h.y : mz.y - 0.03 * k;
-        const fg = partGroup("fitted-grip", k);
-        fg.add(foregrip());
+        const vertical = r.under === "grip";
+        const fg = partGroup("fitted-" + r.under, k);
+        fg.add(vertical ? foregrip() : angledGrip());
+        if (sup && sup.kind !== "cup") {
+          const palm = new THREE.Vector3(0, yB - (vertical ? 0.056 : 0.020) * k, zG);
+          const hand = model.userData.grips?.support;
+          grp.userData.support = sup.pos.clone();
+          if (hand) {
+            const grips = model.userData.grips;
+            grp.userData.hand = hand.clone();
+            grp.userData.hold = grips.hold;
+            grp.userData.gripId = r.under;
+            hand.copy(palm);
+            // The FP grasp solver needs the shape as well as the palm point.
+            grips.hold = vertical
+              ? { kind: "vgrip", z: zG, y: yB - 0.006 * k, w: 0.032 * k, d: 0.032 * k }
+              : { kind: "guard", z: zG, y: yB - 0.011 * k, w: 0.029 * k, h: 0.027 * k,
+                  len: 0.093 * k, rc: 0.006 * k, slide: 0 };
+          }
+          sup.pos.copy(palm);
+        }
         if (host) {
           const p = new THREE.Vector3(0, yB, zG).applyMatrix4(relMatrix(host, model).invert());
           fg.position.copy(p);
@@ -708,11 +823,40 @@
     return grp;
   }
 
-  function dressModel(model, id, recOverride) {
+  // Viewmodel parts share the gun's late render pass. Keep the materials
+  // on display guns and other players in their normal world depth pass.
+  const fpMaterials = new WeakMap();
+  function fpPart(group) {
+    group.traverse(function (o) {
+      // Stay between the city camera's close-lens sentinels. Three
+      // sorts parent groups before individual mesh render orders.
+      o.renderOrder = o.isGroup ? 0 : 1000;
+      o.frustumCulled = false;
+      if (!o.material) return;
+      let fp = fpMaterials.get(o.material);
+      if (!fp) {
+        fp = o.material.clone();
+        fp._shared = true;
+        fp.transparent = true;
+        fpMaterials.set(o.material, fp);
+      }
+      o.material = fp;
+    });
+  }
+
+  function dressModel(model, id, recOverride, firstPerson) {
     if (!model) return;
     const old = model.getObjectByName && model.getObjectByName("_gmods");
     if (old) {
       if (old.userData.pumpPart && old.userData.pumpPart.parent) old.userData.pumpPart.parent.remove(old.userData.pumpPart);
+      const A = anchorsOf(model), saved = old.userData;
+      if (saved.muzzle) model.userData.muzzle.copy(saved.muzzle);
+      if (saved.bore) A.muzzle.pos.copy(saved.bore);
+      if (saved.support) A.support.pos.copy(saved.support);
+      if (saved.hand) {
+        model.userData.grips.support.copy(saved.hand);
+        model.userData.grips.hold = saved.hold;
+      }
       model.remove(old);
     }
     restoreMags(model);
@@ -722,14 +866,31 @@
     const rec = recOverride || store()[id];
     if (baseOptic) baseOptic.visible = !(rec && rec.scope);
     const grp = buildAttachGroup(id, model, rec);
-    if (grp) model.add(grp);
+    if (grp) {
+      if (firstPerson) {
+        fpPart(grp);
+        if (grp.userData.pumpPart) fpPart(grp.userData.pumpPart);
+      }
+      model.add(grp);
+      const saved = grp.userData;
+      if (saved.tip) {
+        const muzzle = model.userData.muzzle, bore = anchorsOf(model)?.muzzle?.pos;
+        if (muzzle) { saved.muzzle = muzzle.clone(); muzzle.z -= saved.tip; }
+        if (bore && bore !== muzzle) { saved.bore = bore.clone(); bore.z -= saved.tip; }
+      }
+    }
+    if (firstPerson && CBZ.fpsRefitHands && old?.userData.gripId !== grp?.userData.gripId) {
+      // The existing glass belongs to the previous model layout. Keep
+      // refitHands' drawing flags off the glass and its vignette.
+      const fx = model.userData._sightFx;
+      if (fx?.parent === model) model.remove(fx);
+      CBZ.fpsRefitHands(model);
+      if (fx) model.add(fx);
+    }
     if (rec && rec.mag && MODS[rec.mag] && THREE) {
       const A = anchorsOf(model);
       if (A && A.k) {
-        // a drum hangs off a mag well in front of the grip; a mag-in-grip
-        // gun (the Uzi) takes the long stick instead
-        if (rec.mag === "drummag" && id === "uzi") extendMag(model, A, 0.13);
-        else if (rec.mag === "drummag") drumMag(model, A, !!SMGS[id]);
+        if (rec.mag === "drummag") drumMag(model, A, !!SMGS[id]);
         else extendMag(model, A, PISTOLS[id] ? 0.045 : SMGS[id] ? 0.070 : 0.062);
       }
     }
@@ -741,7 +902,7 @@
     const vm = CBZ.fpsWeaponModels, cm = CBZ.fpsCarriedModels, idOf = CBZ.fpsWeaponIdOf;
     if (!vm || !cm || !idOf) return;
     const id = idOf(i); if (!id) return;
-    dressModel(vm[i], id);
+    dressModel(vm[i], id, null, true);
     dressModel(cm[i], id);
   }
   function dressAll() {
@@ -776,19 +937,15 @@
   CBZ.gunModsPartModel = function (modId, opts) {
     if (!THREE) return null;
     mats();
-    const m = MODS[modId];
+    const m = spec(modId);
     const nine = !!(opts && opts.nine), sp = (m && m.scope) || null, tint = sp ? sp.tint : null;
     if (sp && sp.overlay !== "dot" && sp.overlay !== "reflex" && sp.overlay !== "holo") {
       if (!CBZ.createWeaponOptic) return null;
-      const high = !!sp.highMag, tR = high ? 0.0152 : 0.0150, drop = tR + (high ? 0.022 : 0.016);
       const grp = new THREE.Group();
-      grp.add(CBZ.createWeaponOptic({ name: "part-" + modId, x: 0, y: drop, z: 0,
-        length: high ? (sp.thermal ? 0.26 : 0.33) : 0.165, radius: tR,
-        objectiveRadius: high ? 0.027 : 0.0205, ocularRadius: 0.0195, mountDrop: drop, highMag: high, tint: tint, k: 1,
-        mag: high ? (sp.thermal ? 6 : 8) : 4, materials: { dark: M.dark, steel: M.steel } }));
+      grp.add(magnifiedModel(sp, "part-" + modId, 1, 0, 0));
       return grp;
     }
-    const make = { suppressor: () => suppressor(nine), brake: () => brake(nine), grip: foregrip, laser: laser,
+    const make = { suppressor: () => suppressor(nine), brake: () => brake(nine), choke, grip: foregrip, angled: angledGrip, laser: laser,
       reddot: () => redDot(tint), reflex: () => reflex(tint, false), holo: () => holo(tint),
       extmag: () => looseMag(false), drummag: () => looseMag(true) }[modId];
     return make ? make() : null;
@@ -814,10 +971,9 @@
      whether this one can (and why not); fit does it, with no money in it:
      the part came off a gun shop's wall and the clerk rang it up
      (city/gunstore.js, CBZ.shopFloor.till). gunModsBuy is the straight
-     purchase (the harness handle). There is no bench menu: the bench is a
-     bench, and the parts are things hung on the wall beside it. */
+     purchase. The gunsmith bench can fit existing loose parts as well. */
   function canFit(modId) {
-    const m = MODS[modId];
+    const m = spec(modId);
     if (!m) return { ok: false, why: "" };
     const id = equippedGunId();
     if (!id) return { ok: false, why: "Have the gun it goes on in your hands." };
@@ -828,8 +984,9 @@
   // what a weapon's slot holds, set outright (null: bare). A part put back on
   // the wall comes off the gun this way, and what it replaced goes back on.
   function setSlot(id, slot, modId) {
-    if (!id || SLOTS.indexOf(slot) < 0) return false;
-    recOf(id)[slot] = modId && MODS[modId] ? modId : null;
+    if (!isFirearm(id) || SLOTS.indexOf(slot) < 0) return false;
+    if (modId && (!fitsWeapon(modId, id) || MODS[modId].slot !== slot)) return false;
+    recOf(id)[slot] = modId || null;
     dressWeaponId(id);
     if (CBZ.fpsResyncAmmo) CBZ.fpsResyncAmmo();          // extended/drum mag → new capacity on the HUD
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -837,7 +994,7 @@
   }
   // -> { id, slot, prev } (the gun, the slot, what was in it), or null
   function fit(modId) {
-    const m = MODS[modId], c = canFit(modId);
+    const m = spec(modId), c = canFit(modId);
     if (!c.ok) return null;
     const prev = recOf(c.id)[m.slot] || null;
     setSlot(c.id, m.slot, modId);
@@ -891,13 +1048,15 @@
   }
   CBZ.gunModsBench = { slots: SLOTS, label: SLOT_LABEL, fitted: benchFitted, loose: benchLoose, off: benchOff, on: benchOn, parts: function () { return parts().slice(); }, gun: equippedGunId };
   CBZ.gunModsBuy = function (modId) {
-    const m = MODS[modId];
+    const m = spec(modId);
     if (!m || !CBZ.city) return false;
     const c = canFit(modId);
     if (!c.ok) { if (c.why) CBZ.city.note(c.why, 2.2); return false; }
     if (!CBZ.city.spend(m.price)) { CBZ.city.note(fmt$(m.price), 1.4); return false; }
     if (CBZ.sfx) CBZ.sfx("coin");
-    return !!fit(modId);
+    const swap = fit(modId);
+    if (swap && swap.prev) parts().push(swap.prev);
+    return !!swap;
   };
 
   // the full priced catalog (grouped by slot)

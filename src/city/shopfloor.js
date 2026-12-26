@@ -309,10 +309,13 @@
       holding: function (slot) { for (const it of T.held) if (it.slot === slot) return it; return null; },
       // what he rings it up at: the tickets, less whatever you talked him down
       // (city/shops.js haggle: the deal rides on the clerk for a few minutes)
-      total: function () {
-        let n = 0; for (const it of T.held) n += it.price | 0;
+      quote: function (n) {
         const b = T.clerk && T.clerk.body ? T.clerk.body() : null, h = b && b._haggle;
         return h && h.cut > 0 && (CBZ.now || 0) / 1000 - h.t < 300 ? Math.round(n * (1 - h.cut)) : n;
+      },
+      total: function () {
+        let n = 0; for (const it of T.held) n += it.price | 0;
+        return T.quote(n);
       },
       open: function () { return !!(T.clerk && T.clerk.alive() && !T.clerk.busy() && !(T.clerk.cowed && T.clerk.cowed())); },
       // the clerk rings it all up

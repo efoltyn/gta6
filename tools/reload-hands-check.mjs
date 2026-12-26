@@ -30,7 +30,7 @@
      · no arm stretch: third person the rig's segments keep their built
        lengths; first person the drawn upper arm never exceeds its bone.
 
-     node tools/reload-hands-check.mjs [--verbose]     exit 0 = ok */
+     node tools/reload-hands-check.mjs [--verbose] [--range]     exit 0 = ok */
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
 import { fakeDocument } from "./lib/fake-canvas.mjs";
@@ -50,8 +50,9 @@ M.random = function () {
 let fails = 0, checks = 0;
 const failList = [];
 function check(ok, msg) { checks++; if (!ok) { fails++; failList.push(msg); } }
-const GUNS = ["sidearm", "deagle", "revolver", "carbine", "ak47", "smg", "uzi", "shotgun", "sniper", "lmg", "bazooka", "glauncher", "taser"];
-const APPEAR = ["sidearm", "shotgun", "carbine", "smg", "taser", "bazooka", "glauncher", "ak47", "revolver", "deagle", "uzi", "sniper", "lmg", "shank"];
+const RANGE = ["kestrel", "tempest", "ranger"];
+const GUNS = process.argv.includes("--range") ? RANGE : [...RANGE, "sidearm", "deagle", "revolver", "carbine", "ak47", "smg", "uzi", "shotgun", "sniper", "lmg", "bazooka", "glauncher", "taser"];
+const APPEAR = ["sidearm", "range", "shotgun", "carbine", "smg", "taser", "bazooka", "glauncher", "ak47", "revolver", "deagle", "uzi", "sniper", "lmg", "shank"];
 const GUN_K = 2.0;                 // appearance model units per real metre (the kit's scale)
 const TOL = 0.03;                  // 3 cm, real
 const CARRY_TOL = 0.015;
@@ -67,7 +68,7 @@ ctx.navigator = { userAgent: "node" }; ctx.location = { search: "", href: "" };
 ctx.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} };
 const hooks = { always: [], update: [] };
 ctx.CBZ = { CONFIG: {}, onAlways(o, f) { hooks.always.push([o, f]); }, onUpdate(o, f) { hooks.update.push([o, f]); }, on() {} };
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js",
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/weapons/optics.js", "src/entities/footwear.js", "src/entities/character.js",
   "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
   "src/systems/actorweapons.js", "src/systems/holsterprops.js", "src/systems/gunhands.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
@@ -182,6 +183,26 @@ function tpCase(id, B) {
   const tag = `3p/${B.label}/${id}`;
   check(!!prop, `${tag}: a gun in the third-person hand`);
   if (!prop) return;
+  // Measure contact with the actual hand mesh. The grasp solver makes
+  // different finger poses for different proportions, even for one weapon.
+  if (RANGE.includes(id)) {
+    scene.updateMatrixWorld(true);
+    const triangles = partTris(prop);
+    for (const side of CBZ.holds.hands(prop, { view: "tp" }) === 2 ? ["ra", "la"] : ["ra"]) {
+      const hand = rig.parts[side].userData.cap;
+      const positions = hand.geometry.attributes.position;
+      const box = new T.Box3().setFromBufferAttribute(positions).applyMatrix4(hand.matrixWorld).expandByScalar(0.01);
+      const nearby = triangles.filter(tri => box.intersectsTriangle(tri));
+      const point = new T.Vector3();
+      let gap = Infinity;
+      for (let i = 0; i < positions.count && gap > 0.0005; ++i) {
+        point.fromBufferAttribute(positions, i).applyMatrix4(hand.matrixWorld);
+        gap = Math.min(gap, surfDist(nearby, point));
+      }
+      if (verbose) console.log(tag + " " + side + " contact gap <= " + (gap * 1000).toFixed(2) + " mm");
+      check(gap < 0.005, tag + " " + side + " touches the weapon before reloading (" + (gap * 1000).toFixed(2) + " mm)");
+    }
+  }
   const rec = RL.recipe(prop), R = RL.rig(prop);
   const out = { tag, style: R.style, worst: 0, worstSurf: 0, stretch: 0, carry: 0, parts: Object.keys(R.pv).join("+") };
   // ---- one reload, the game's own clock
@@ -301,7 +322,7 @@ for (const B of BODIES) for (const id of GUNS) tpCase(id, B);
 const fctx = vm.createContext({ console, Math });
 fctx.window = fctx; fctx.self = fctx;
 fctx.CBZ = { CONFIG: {}, weaponAppearance: {} };
-for (const f of ["src/vendor/three.r187.js", "src/systems/fphands.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
+for (const f of ["src/vendor/three.r187.js", "src/systems/fphands.js", "src/weapons/optics.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
   "src/entities/watch.js", "src/systems/gunhands.js"]) {
   vm.runInContext(read(f), fctx, { filename: f });
 }
@@ -316,6 +337,7 @@ let reloadP = -1;
 FC.gunReloadPose = () => reloadP >= 0 ? { active: true, p: reloadP } : { active: false };
 const armSrc = `
   const THREE = window.THREE; const CBZ = window.CBZ;
+  const lookMat = CBZ.lookMat || (m => m);
   const mat = { skin: new THREE.MeshLambertMaterial() };
   const camera = new THREE.Group(); CBZ.camera = camera;
   const vm = new THREE.Group(); camera.add(vm);
@@ -324,7 +346,8 @@ const armSrc = `
   let ddT = -1; const fps = { weapon: 0 }; const WEAPONS = [];
   let punchT = 0, vmPunch = 0, guardK = 0;
   const fistT = [{ vis: false }, { vis: false }];
-` + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
+` + block(FPS, "  const WRIST_LIM = ", "  const weaponModels = new Array(")
+  + block(FPS, "  const FPH = CBZ.fpHands || null;", "  /* EVERY GUN IS BUILT WHEN IT IS FIRST NEEDED")
   + block(FPS, "  const fists = new THREE.Group();", "  vm.add(gun, fists, fpArms);")
   + `  vm.add(gun, fists, fpArms); fists.visible = false;`
   + block(FPS, "  /* ---- THE ARMS, SOLVED EVERY FRAME", "  let aimHeld = false;")

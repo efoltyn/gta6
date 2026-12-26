@@ -249,3 +249,48 @@ for(const extra of [{car:[]},{fly:[]},{hp:-1},{s:7.21},{p:[1,2,3.456]},{future:1
 const badFlags=rooms.packState(JSON.stringify(sample));badFlags[1]=255;
 assert.equal(rooms.unpackState(badFlags),null);
 console.log("Exact movement packets, optional fields, truncation and JSON fallback passed.");
+
+// A flight is only a prediction. Damage has its own packet, with the
+// muzzle as it was at ignition even if the shooter has since moved.
+{
+  const w = {key:"ranger",v0:786,range:460,dragK:0.44};
+  const seen = [], voices = [];
+  CBZ.weaponById = k => k === "ranger" ? w : null;
+  CBZ.tracer = (o,t,fx) => seen.push([{...o},{...t},fx]);
+  CBZ.gunVoice = (...args) => voices.push(args);
+  const send = () => {
+    const json = JSON.stringify(data);
+    const packed = rooms.packEvent(json);
+    const m = JSON.parse(rooms.unpackEvent(packed));
+    m.id=2;
+    for(const f of n._evHandlers.shots) f(m);
+  };
+  const o={x:1.29,y:1.59,z:-8.11}, target={x:44.04,y:3.55,z:50.37};
+  n.onShot(o,target,w,{flight:true,tracer:true,suppressed:true});
+  assert.equal(data.l[0].length,12);
+  assert.deepEqual(data.l[0].slice(8),[4,0,2,0]);
+  send();
+  assert.deepEqual(seen[0].slice(0,2),[o,target]);
+  assert.equal(seen[0][2].flight,w);
+  assert.equal(seen[0][2].tracer,true);
+  assert.equal(seen[0][2].muzzleScale,0.2);
+  assert.equal(voices[0][4],true);
+  n.localGunHit({netKind:"player",netId:2},{muzzle:o,dist:72},w,25);
+  assert.equal(data.dmg,25);
+  assert.deepEqual(data.o,[o.x,o.y,o.z]);
+  // Five drawn pellets, one flash, one report. No additional backstop
+  // impacts behind the wall. The sixth pellet cannot be injected.
+  ticks.get(46.36)();
+  seen.length=voices.length=0;
+  n.onShot(o,target,{key:"shotgun"},{volley:[1,10,324,-40,80,400,18,24,260,1,1,17]});
+  assert.equal(data.l.length,1);
+  assert.equal(data.l[0].length,13);
+  data.l[0][12].push(10,20,30);
+  send();
+  assert.equal(seen.length,5);
+  assert.equal(voices.length,1);
+  assert.equal(seen.filter(e=>e[2].muzzle!==false).length,1);
+  assert.equal(seen.filter(e=>e[2].land!==false).length,0);
+  assert.deepEqual(seen[1][1],{x:o.x+0.01,y:o.y+0.1,z:o.z+3.24});
+  assert.equal(n.shotsHeard(),0);
+}

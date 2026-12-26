@@ -46,6 +46,8 @@
       inventory: {},
       weapon: null,               // legacy single city-name save
       weapons: [],                // shared engine weapon ids
+      cityGunMods: {},            // weapon id → fitted slot ids
+      cityGunParts: [],           // loose copies in the parts box
       currentWeapon: null,
       meleeWeapon: null,
       // ---- financial obligations + equipped-slot bookkeeping that must survive
@@ -288,6 +290,34 @@
      bank, debts, what is in his pockets, his guns). Gang City's full commit
      and The Isles' own (CBZ.cityWorldIsles below) both write it through
      here, so it is one character whichever world he is standing in. */
+  // A wallet always replaces the previous loadout, including an old save
+  // with no attachments. The later FPS clock reset must not strip this
+  // character's parts or the origin grants that followed the wallet.
+  let restoredMods = null;
+  CBZ.cityGunModsRestored = function () {
+    return !!(restoredMods && restoredMods === g.cityGunMods && CBZ.economyMode?.(g.mode));
+  };
+  function restoreParts(w) {
+    CBZ.cityGunShopEndTrials?.();
+    const fitted = {};
+    for (const weapon of CBZ.FPS_WEAPONS || []) {
+      const id = weapon.id, rec = w.cityGunMods?.[id];
+      if (!rec) continue;
+      for (const slot of CBZ.gunModsBench?.slots || []) {
+        const part = rec[slot];
+        if (typeof part === "string" && CBZ.gunModsSpec(part)?.slot === slot && CBZ.gunModsFits(part, id)) {
+          (fitted[id] ||= {})[slot] = part;
+        }
+      }
+    }
+    restoredMods = g.cityGunMods = fitted;
+    // Duplicates are separate physical purchases. Never merge this list
+    // into the previous character's box, even on a repeated net adoption.
+    g.cityGunParts = Array.isArray(w.cityGunParts)
+      ? w.cityGunParts.filter(p => typeof p === "string" && CBZ.gunModsSpec?.(p)) : [];
+    CBZ.gunModsDressAll?.();
+    CBZ.fpsResyncAmmo?.();
+  }
   function walletOut(w) {
     w.cash = g.cash || 0;
     w.bank = g.cityBank || 0;
@@ -306,8 +336,12 @@
     w.currentWeapon = (stowed && stowed.cur) || CBZ.currentWeaponId || null;
     w.meleeWeapon = g.cityMeleeWeapon || g.cityMeleeStowed || null;   // a bat put away on the bar is still yours
     w.weapon = (CBZ.cityCurrentWeaponName && CBZ.cityCurrentWeaponName()) || w.meleeWeapon || null;
+    w.cityGunMods = copy(g.cityGunMods);
+    w.cityGunParts = Array.isArray(g.cityGunParts) ? g.cityGunParts.slice() : [];
+    CBZ.cityGunShopExcludeTrials?.(w);
   }
   function walletIn(w) {
+    restoreParts(w);
     const restoreWeapon = w.weapon || null;
     g.cash = w.cash || 0;
     g.cityBank = w.bank || 0;

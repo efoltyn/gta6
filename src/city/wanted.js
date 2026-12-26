@@ -465,7 +465,7 @@
     // (Player gunfire from fpsmode/combat/aircraft all arrives here as
     // "shots-fired", which makes this the player's one noise door.)
     if (opts.type === "shots-fired") {
-      CBZ.cityGunshot(opts.x != null ? opts.x : CBZ.player.pos.x, opts.z != null ? opts.z : CBZ.player.pos.z, CBZ.city && CBZ.city.playerActor, 55);
+      CBZ.cityGunshot(opts.x != null ? opts.x : CBZ.player.pos.x, opts.z != null ? opts.z : CBZ.player.pos.z, CBZ.city && CBZ.city.playerActor, opts.suppressed ? 14 : 55);
       if (CBZ.warVolunteer && CBZ.warVolunteer.duty()) return;         // (at the front, with the rifle his country gave him: nobody rings the police)
     }
     // ---- V2 THEFT TIERS: vehicles.js fires every player car entry as a flat

@@ -248,12 +248,17 @@
     if (!model) return null;
     w = weaponRow(w);
     const fit = fittedSpec(w);
-    const gm = named(model, function (o) { return o.name === "_gmods"; });
-    const key = (fit ? fit.id : "-") + "|" + (gm ? gm.uuid : "-");
+    // gunmods bolts its group directly onto the model. A sight is read
+    // several times per frame, so skip traversing every mesh on cache hits.
+    let key = 0;
+    for (let i = model.children.length - 1; i >= 0; i--) {
+      const child = model.children[i];
+      if (child.name === "_gmods") { key = child.id; break; }
+    }
     const ud = model.userData;
-    if (ud._sight && ud._sightKey === key) return ud._sight;
+    if (ud._sight && ud._sightKey === key && ud._sightPart === (fit && fit.id)) return ud._sight;
     const rec = build(model, w, fit);
-    ud._sight = rec; ud._sightKey = key;
+    ud._sight = rec; ud._sightKey = key; ud._sightPart = fit && fit.id;
     return rec;
   };
 
@@ -294,12 +299,14 @@
       // what is drawn is what you look through
       type = AS.optic.type; mag = AS.optic.mag || (type === "scope" ? mag : 1);
     }
-    const adsSec = Math.max(0.12, Math.min(0.6, (row.ads || 0.22) + (fit && type === "scope" ? 0.12 : 0)));
+    const handling = CBZ.gunModsAdsMul && w ? CBZ.gunModsAdsMul(w.id || w.key) : 1;
+    const adsSec = ((fit && fit.ads) || row.ads || 0.22) * handling;
     // no shoulder (no stock, or a folded one): held out at the arms, the
     // gun's sway is heavier. A fact of the gun, not a hands rule (one hand or
     // two is CBZ.holds', systems/actorweapons.js).
     const stub = A ? !(A.stock && !A.stock.folded) : stubby(w);
     const rec = {
+      reticle: fit ? fit.reticle : row.reticle,
       type: type, mag: Math.max(1, mag), thermal: thermal, tint: tint, adsSec: adsSec,
       eye: null, dir: new THREE.Vector3(0, 0, -1), up: new THREE.Vector3(0, 1, 0),
       rear: null, front: null, lens: null, relief: 0, upm: upm, stub: stub, from: "derived", opticRoot: null,
@@ -440,9 +447,12 @@
   ].join("\n");
   // a scope's ocular: the magnified world, a second-focal-plane reticle in
   // true mils, and the exit-pupil shadow off the eye's actual position
+  const PATTERNS = { mil: 0, horseshoe: 1, chevron: 2, grid: 3, target: 4 };
   const SCOPE_FRAG = [
     "uniform sampler2D uMap; uniform vec3 uCam; uniform float uR; uniform float uMag; uniform float uTan;",
     "uniform float uRelief; uniform float uPix; uniform float uThermal; uniform float uLive; uniform vec3 uRet;",
+    "uniform float uPattern;",
+    "float stroke(float d, float w, float px){ return 1.0 - smoothstep(max(0.0,w-0.5*px),w+0.5*px,d); }",
     "varying vec3 vP;",
     "void main(){",
     "  vec3 d = vP - uCam; float fz = max(1e-4, -d.z); vec2 t = d.xy / fz;",
@@ -462,19 +472,49 @@
     "  float dz = (uCam.z - uRelief) / uRelief;",
     "  float rad = clamp(1.0 - abs(dz) * 0.85, 0.06, 1.0);",
     "  float s = length(p + e * 1.5) / rad;",
-    "  float vis = 1.0 - smoothstep(0.66, 1.0, s);",
+    "  float vis = 1.0 - smoothstep(0.82, 1.0, s);",
     "  vis *= 1.0 - smoothstep(0.93, 1.0, length(p));",
     "  vec2 m = (t / uMag) / 0.001;",
     "  float lw = max(uPix / uMag / 0.001, 1e-4);",
     "  float ax = abs(m.x), ay = abs(m.y);",
-    "  float thin = (1.0 - smoothstep(lw * 0.5, lw * 1.1, ay)) * step(ax, 10.0) + (1.0 - smoothstep(lw * 0.5, lw * 1.1, ax)) * step(ay, 10.0);",
-    "  float thick = (1.0 - smoothstep(lw * 1.6, lw * 2.3, ay)) * step(10.0, ax) + (1.0 - smoothstep(lw * 1.6, lw * 2.3, ax)) * step(10.0, ay);",
-    "  float dr = max(lw * 1.4, 0.09);",
-    "  vec2 mr = m - floor(m + 0.5);",
-    "  float dx = (1.0 - smoothstep(dr * 0.8, dr * 1.2, length(vec2(mr.x, m.y)))) * step(0.5, ax) * step(ax, 9.5);",
-    "  float dy = (1.0 - smoothstep(dr * 0.8, dr * 1.2, length(vec2(m.x, mr.y)))) * step(0.5, ay) * step(ay, 9.5);",
-    "  float ret = clamp(thin + thick + dx + dy, 0.0, 1.0) * uLive;",
-    "  col = mix(col, uRet, ret);",
+    "  float ret = 0.0;",
+    "  float r = length(m);",
+    "  float axis = min(ax,ay), reach = max(ax,ay);",
+    "  if (uPattern < 0.5) {",
+    // Mil-dot duplex. Skip alternate dots when they would merge on a phone.
+    "    float spacing = lw > 0.38 ? 2.0 : 1.0;",
+    "    float along = mod(reach + 0.5 * spacing, spacing) - 0.5 * spacing;",
+    "    float dots = stroke(length(vec2(axis,along)),max(lw*1.35,0.09),lw);",
+    "    ret = stroke(axis, mix(lw*0.63,lw*1.85,step(10.0,reach)),lw);",
+    "    ret = max(ret, dots * step(0.5,reach) * step(reach,9.5));",
+    "  } else if (uPattern < 1.5) {",
+    // Open horseshoe with a separate point of aim.
+    "    float ring = stroke(abs(r-9.5),max(lw*1.4,0.85),lw) * step(-5.5,m.y);",
+    "    ret = max(ring, stroke(r,max(1.3*lw,0.55),lw));",
+    "  } else if (uPattern < 2.5) {",
+    // The tip of the chevron is the zero, with holds every two mils below.
+    "    ret = stroke(abs(m.y+ax*0.85)*0.76,max(0.21,lw*0.95),lw) * step(ax,3.0);",
+    "    float h = floor(-0.5*m.y+0.5);",
+    "    float rung = stroke(abs(m.y+2.0*h),0.55*lw,lw) * step(ax,3.5-h*0.34);",
+    "    ret = max(ret,max(rung,stroke(ax,0.56*lw,lw))*step(2.0,h)*step(h,8.0));",
+    "  } else if (uPattern < 3.5) {",
+    // Mil grid. Wider rows at larger holds, open above the horizontal.
+    "    float h = floor(-m.y+0.5);",
+    "    float rung = stroke(abs(m.y+h),0.44*lw,lw) * step(ax,h*0.65+0.5);",
+    "    float ticks = stroke(abs(fract(ax+0.5)-0.5),0.58*lw,lw) * step(ay,0.4) * step(ax,10.0);",
+    "    float dots = stroke(length(fract(m+0.5)-0.5),0.74*lw,lw) * step(ax,h*0.65+0.5);",
+    "    dots *= lw > 0.24 ? step(mod(h,2.0),0.5) : 1.0;",
+    "    ret = max(stroke(axis,0.57*lw,lw),ticks);",
+    "    ret = max(ret,max(dots,0.65*rung*step(mod(h,2.0),0.5))*step(1.0,h)*step(h,10.0));",
+    "  } else {",
+    // A floating target dot. Half-mil hashes give way to full mils on
+    // small displays, retaining the same angular calibration.
+    "    float spacing = lw > 0.17 ? 1.0 : 0.5;",
+    "    float mark = floor(reach/spacing + 0.5)*spacing;",
+    "    float ticks = stroke(abs(reach-mark),0.45*lw,lw)*step(axis,0.16+0.18*step(fract(mark),0.1));",
+    "    ret = max(stroke(r,max(0.065,1.1*lw),lw),max(stroke(axis,0.45*lw,lw),ticks*step(reach,8.0))*step(0.42,reach));",
+    "  }",
+    "  col = mix(col, uRet, ret*uLive);",
     "  gl_FragColor = vec4(col * vis, 1.0);",
     "}",
   ].join("\n");
@@ -483,7 +523,7 @@
   const SHADE_FRAG = [
     "uniform float uR; uniform float uK;",
     "varying vec3 vP;",
-    "void main(){ float r = length(vP.xy) / uR; float a = (1.0 - smoothstep(1.2, 7.0, r)) * 0.78 + (1.0 - smoothstep(7.0, 14.0, r)) * 0.18; gl_FragColor = vec4(0.0, 0.0, 0.0, a * uK); }",
+    "void main(){ float r = length(vP.xy) / uR; float a = (1.0 - smoothstep(1.15, 3.0, r)) * 0.23; gl_FragColor = vec4(0.0, 0.0, 0.0, a * uK); }",
   ].join("\n");
 
   const _inv = new THREE.Matrix4(), _cp = new THREE.Vector3();
@@ -506,11 +546,14 @@
 
   // the three glasses there are
   function lensGlass(rec, r) {
+    const pattern = PATTERNS[rec.reticle] || 0;
+    const ink = rec.thermal ? [0.95, 0.32, 0.09] : pattern === 1 ? [1, 0.26, 0.08] :
+      pattern === 2 ? [0.96, 0.53, 0.08] : [0.015, 0.02, 0.022];
     return new THREE.ShaderMaterial({
       uniforms: {
         uMap: { value: null }, uCam: { value: new THREE.Vector3() }, uR: { value: r }, uMag: { value: rec.mag },
         uTan: { value: 0.3 }, uRelief: { value: rec.relief || EYE.scopeRelief * rec.upm }, uPix: { value: pixTan },
-        uThermal: { value: rec.thermal ? 1 : 0 }, uLive: { value: 0 }, uRet: { value: rec.thermal ? new THREE.Vector3(0.9, 0.3, 0.1) : new THREE.Vector3(0.015, 0.02, 0.022) },
+        uThermal: { value: rec.thermal ? 1 : 0 }, uLive: { value: 0 }, uRet: { value: new THREE.Vector3(...ink) }, uPattern: { value: pattern },
       },
       vertexShader: VERT, fragmentShader: SCOPE_FRAG, depthTest: true, depthWrite: true, transparent: true,
     });
@@ -542,10 +585,20 @@
   function ensureFx(model, rec) {
     const ud = model.userData;
     if (ud._sightFx && ud._sightFx.userData.rec === rec) return ud._sightFx;
-    if (ud._sightFx) { if (ud._sightFx.parent) ud._sightFx.parent.remove(ud._sightFx); ud._sightFx = null; }
+    if (ud._sightFx) {
+      const old = ud._sightFx;
+      if (old.parent) old.parent.remove(old);
+      // Only the two private meshes below live here. Their uniforms borrow
+      // the shared render target, so dispose just the materials and buffers.
+      for (const child of old.children) { child.material.dispose(); child.geometry.dispose(); }
+      ud._sightFx = null;
+    }
     if (!rec.lens || (rec.type !== "reddot" && rec.type !== "holo" && rec.type !== "scope")) return null;
     const fx = new THREE.Group();
     fx.name = "_sightFx";
+    // Group order stays at zero. The individual meshes are sorted
+    // between the held-lens sentinels in city/mode.js (998..1e7).
+    fx.renderOrder = 0;
     fx.userData.sightFx = true;
     fx.userData.rec = rec;
     _z.copy(rec.dir).negate();
@@ -563,7 +616,7 @@
       trackCam(lens);
       fx.add(lens);
       const shadeMat = lensShade(r);
-      const shade = late(new THREE.Mesh(new THREE.RingGeometry(r * 1.15, r * 14, 48, 1), shadeMat), 1002);
+      const shade = late(new THREE.Mesh(new THREE.RingGeometry(r * 0.99, r * 3, 48, 1), shadeMat), 1002);
       shade.name = "_scopeShade";
       shade.position.z = -0.002;
       fx.add(shade);
@@ -592,7 +645,7 @@
       const onAxis = Math.hypot(cx, cy) < rec.lens.r * 0.5;
       const nearGlass = Math.abs(b.max.z - rec.lens.pos.z) < 0.03 || (rec.type === "scope" && b.max.z > rec.lens.pos.z - 0.03);
       const thin = Math.min(ex, ey) < 0.008 && ez < 0.01;
-      if (onAxis && nearGlass && thin && o.geometry && o.geometry.type !== "CircleGeometry") o.visible = false;
+      if (o.userData.paintedReticle || (onAxis && nearGlass && thin && o.geometry && o.geometry.type !== "CircleGeometry")) o.visible = false;
     }
   }
 
@@ -617,7 +670,7 @@
     rtCam = new THREE.PerspectiveCamera(10, 1, 0.3, 2000);
     return rt;
   }
-  const _wq = new THREE.Quaternion(), _wp = new THREE.Vector3();
+  const _wq = new THREE.Quaternion();
   function renderScope(fx, rec, vmObj) {
     const renderer = CBZ.renderer, scene = CBZ.scene, cam = CBZ.camera;
     if (!renderer || !scene || !cam || !fx.userData.lens) return;
@@ -631,9 +684,10 @@
     lens.material.uniforms.uLive.value = 1;
     cam.updateMatrixWorld();
     fx.updateWorldMatrix(true, false);
-    fx.getWorldPosition(_wp);
     fx.getWorldQuaternion(_wq);
-    rtCam.position.copy(_wp);
+    // Use the actual eye, so movement of the lens against the cheek
+    // changes the exit pupil without shifting close targets sideways.
+    rtCam.position.setFromMatrixPosition(cam.matrixWorld);
     rtCam.quaternion.copy(_wq);
     const fov = 2 * Math.atan(tanRt) * 180 / Math.PI;
     if (Math.abs(rtCam.fov - fov) > 1e-3 || rtCam.far !== cam.far) { rtCam.fov = fov; rtCam.far = cam.far; rtCam.updateProjectionMatrix(); }
@@ -710,7 +764,11 @@
     const kickP = (o.recoil || 0) * 0.22 + (o.punch || 0) * 0.07;
     const kickY = (o.recoilSide || 0) * 0.30;
     const cant = Math.sin(Math.PI * adsE) * (rec.stub ? 0.05 : 0.11);
-    _pe.set(pitchB + kickP + (o.bobY || 0) * 0.05, yawB - kickY - (o.bobX || 0) * 0.04, (o.recoilSide || 0) * 0.12, "YXZ");
+    // At the cheek weld the camera already contains real sway and recoil.
+    // A second angular offset here would put the crosshair on a different
+    // ray from the shot. Keep the residual motion as eye relief and roll.
+    const loose = 1 - adsE;
+    _pe.set((pitchB + kickP + (o.bobY || 0) * 0.05) * loose, (yawB - kickY - (o.bobX || 0) * 0.04) * loose, (o.recoilSide || 0) * 0.12, "YXZ");
     _pq.setFromEuler(_pe);
     _pose.pos.applyQuaternion(_pq);
     _pose.quat.premultiply(_pq);
@@ -742,7 +800,8 @@
     const row = CBZ.weaponOptic ? CBZ.weaponOptic(w) : null;
     const fit = fittedSpec(w);
     const type = fit ? (FIT_TYPE[fit.overlay] || "reddot") : (ROW_TYPE[row && row.id] || "iron");
-    return { type: type, mag: fit ? 1 : ((row && row.mag) || 1), thermal: !!(fit && fit.thermal) };
+    return { type, mag: (fit ? fit.mag : row && row.mag) || 1, thermal: !!(fit && fit.thermal),
+      adsSec: ((fit && fit.ads) || (row && row.ads) || 0.22) * (CBZ.gunModsAdsMul ? CBZ.gunModsAdsMul(w.id || w.key) : 1) };
   }
   function canScope() {
     const g = CBZ.game;
@@ -828,7 +887,8 @@
     // THIRD PERSON: publish the raise for character.js
     const ch = CBZ.playerChar;
     const tpWant = !!(CBZ.isADS && CBZ.isADS() && !fpOn());
-    tpK = Math.max(0, Math.min(1, tpK + (tpWant ? 1 : -1.6) * dt / 0.28));
+    const tpSec = tpWant ? sightRec()?.adsSec : 0;
+    tpK = Math.max(0, Math.min(1, tpK + (tpWant ? 1 : -1.6) * dt / (tpSec || 0.28)));
     // (one hand or two is the hold engine's, systems/actorweapons.js CBZ.holds:
     // gunhands.js publishes it to the rig as aimHands)
     if (ch) ch.adsK = smoother(tpK);

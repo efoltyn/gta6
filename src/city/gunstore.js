@@ -711,11 +711,18 @@
   Sheet.prototype.cell = function (key, w, h, draw) {
     let c = this.cells.get(key);
     if (c) return c;
+    // At 1024px the old full-size art ran off the sheet after the first
+    // sight, and every other part displayed the first gun's price tag.
+    // Keep gun tickets sharp and scale the larger cards in canvas space.
+    const scale = this.px === 1024 && w > 128 ? 0.5 : 1;
+    const artW = w, artH = h;
+    w *= scale; h *= scale;
     if (this.cx + w + 2 > this.px) { this.cx = 2; this.cy += this.rowH + 2; this.rowH = 0; }
-    if (this.cy + h + 2 > this.px) return this.cells.values().next().value || { u0: 0, v0: 0, u1: 0, v1: 0 };   // full: reuse one
+    if (this.cy + h + 2 > this.px) return { u0: 0, v0: 0, u1: 0, v1: 0 };
     const x = this.cx, y = this.cy, g2 = this.ctx;
     g2.save(); g2.beginPath(); g2.rect(x, y, w, h); g2.clip(); g2.translate(x, y);
-    try { draw(g2, w, h); } catch (e) { console.error("[gun shop print]", e); }
+    if (scale !== 1) g2.scale(scale, scale);
+    try { draw(g2, artW, artH); } catch (e) { console.error("[gun shop print]", e); }
     g2.restore();
     this.cx += w + 2; this.rowH = Math.max(this.rowH, h);
     c = { u0: x / this.px, u1: (x + w) / this.px, v0: 1 - (y + h) / this.px, v1: 1 - y / this.px };
@@ -1647,7 +1654,7 @@
         const row = (i / per) | 0, col = i - row * per;
         const lx = -len / 2 + 0.1 + pitch * (col + 0.5), ly = FY + (row ? 1.4 : 1.98);
         const s = { name: m.name, acc: true, modId: m.id, price: m.price, store: S, sold: false, held: false, restockT: 0 };
-        sh.quad(k, sh.cell("acc:" + m.id, 192, 256, artCard(m.name, fmt$(m.price), m.slotLabel || "")), lx, ly, 0.036, pitch - 0.04, (pitch - 0.04) * 1.3, 0, 0, 0);
+        sh.quad(k, sh.cell("acc:" + m.id, 192, 256, artCard(m.name, fmt$(m.price), m.slotLabel || "")), lx, ly, 0.036, pitch - 0.04, (pitch - 0.04) * 1.3, 0, 0, 0, s);
         let part = null;
         try { part = CBZ.gunModsPartModel(m.id); } catch (er) { part = null; }
         if (part) {
@@ -2131,8 +2138,7 @@
   /* ---- THE GUNSMITH BENCH ------------------------------------------------
      A bench: butcher-block top on a steel frame with a lower shelf, a
      pegboard riser, a bench vise, a cleaning mat with a rod, a screwdriver
-     and an oil bottle, an articulated lamp. There is no bench menu. What a
-     gunsmith fits is a part, and the parts are things: in Gang City they hang
+     and an oil bottle, an articulated lamp. In Gang City the parts hang
      on the accessory wall by the door; in a one-room shop (an island's) they
      hang on this bench's own pegboard, each on its card with its price.
      Take one with the gun it goes on in your hands and it is on the gun;
@@ -2178,7 +2184,7 @@
         const row = (i / per) | 0, col = i - row * per;
         const lx = -0.54 + pitch * (col + 0.5), ly = PB + (row ? 0.2 : 0.6);
         const s = { name: m.name, acc: true, modId: m.id, price: m.price, store: S, sold: false, held: false, restockT: 0 };
-        S.sheet.quad(k, S.sheet.cell("acc:" + m.id, 192, 256, artCard(m.name, fmt$(m.price), m.slotLabel || "")), lx, ly + 0.02, -0.281, pitch - 0.02, (pitch - 0.02) * 1.3, 0, 0, 0);
+        S.sheet.quad(k, S.sheet.cell("acc:" + m.id, 192, 256, artCard(m.name, fmt$(m.price), m.slotLabel || "")), lx, ly + 0.02, -0.281, pitch - 0.02, (pitch - 0.02) * 1.3, 0, 0, 0, s);
         let part = null;
         try { part = CBZ.gunModsPartModel(m.id); } catch (er) { part = null; }
         if (part) {
@@ -2225,8 +2231,7 @@
     k.cyl(lx + 0.32, T + 0.42, lz + 0.1, 0.03, 0.065, 0.08, 0x22252a, "metal", 0.35, 0, -0.5);
     k.cyl(lx + 0.34, T + 0.385, lz + 0.115, 0.055, 0.055, 0.004, 0xfff1d8, "glow", 0.35, 0, -0.5);
     S.fit.take(k);
-    // THE BENCH IS A PLACE TO WORK: stand at it with a gun in your hands and
-    // its parts come off and go on (city/gunmods.js CBZ.gunModsBench)
+    // Stand here to fit a part to any gun you own.
     const bp = k.world(0, 0.05);
     S.benchCand = { bench: true, store: S, name: "Workbench", x: bp.x, y: T + 0.15, ay: T + 0.15, ar: 0.16, z: bp.z, reach: 2.3, dot: 0.45, sold: false };
     S.slots.push(S.benchCand);
@@ -2281,19 +2286,32 @@
       if (!c.ok) { if (c.why) clerkSays(S, c.why); return; }
     }
     s._taking = true;
+    S.taking = (S.taking || 0) + 1;
     const done = function () {
       s._taking = false;
+      S.taking--;
       if (S.dead || s.sold) return;
       const item = { name: s.name, price: priceOf(s), slot: s,
         onPay: function () { paid(S, s); },
         onSteal: function () { stolen(S, s); },
         onReturn: function (silent) { putBack(S, s, silent); } };
       if (s.acc) {
+        // An unpaid fitting can still be put back. A second trial in that
+        // same slot would strand the original part or duplicate the first.
+        const id = CBZ.gunModsBench.gun(), slot = CBZ.gunModsSpec(s.modId).slot;
+        if (S.till.held.some(it => it.slot?.fit?.id === id && it.slot.fit.slot === slot)) {
+          clerkSays(S, "Pay for the first part or put it back."); return;
+        }
         s.fit = CBZ.gunModsFit ? CBZ.gunModsFit(s.modId) : null;
         if (!s.fit) return;
         item.hot = false;                                   // a part on a gun is not a thing a broker is offered
       } else if (s.gun) {
         const id = gunIdOf(s.name);
+        // Several hooks display the same gun. A second unpaid copy
+        // cannot own the first one's temporary inventory slot.
+        if (S.till.held.some(it => it.slot?.gun && gunIdOf(it.slot.name) === id)) {
+          clerkSays(S, "You already have one at the counter."); return;
+        }
         s.had = !!(id && CBZ.hasWeapon && CBZ.hasWeapon(id));
         if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(s.name);
       }
@@ -2319,14 +2337,31 @@
     if (!S || !S.till) return;
     const it = S.till.holding(s);
     if (!it) return;
+    // Returning a borrowed gun returns anything still on trial on it.
+    if (s.gun && !s.had) {
+      const id = gunIdOf(s.name);
+      for (const part of S.till.held.slice()) if (part.slot?.fit?.id === id) {
+        S.till.release(part);
+        putBack(S, part.slot, true);
+      }
+    }
     S.till.release(it);
     putBack(S, s, false);
+  }
+  // Only a completed sale or theft releases the part this one replaced.
+  // A return restores it to the gun instead.
+  function keepPart(s) {
+    if (s.fit?.prev) (g.cityGunParts ||= []).push(s.fit.prev);
+    s.fit = null;
+    setSold(s, true);
+    if (g.mode === "archipelago") CBZ.islesSave?.save("gun part");
+    else CBZ.cityWorldCommit?.();
   }
   // rung up: yours. A gun comes with two magazines (a launcher gets a spare round).
   function paid(S, s) {
     const e = econ(); if (!e) return;
     s.held = false;
-    if (s.acc) { s.fit = null; setSold(s, true); return; }
+    if (s.acc) { keepPart(s); return; }
     e.add(s.name, 1);
     if (s.melee) { if (CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(s.name); }
     else { const meta = e.ITEMS[s.name] || {}; if (CBZ.cityAddAmmo) CBZ.cityAddAmmo(Math.max(2, (meta.ammo | 0) * 2)); }
@@ -2338,7 +2373,7 @@
   function stolen(S, s) {
     const e = econ();
     s.held = false;
-    if (s.acc) { s.fit = null; setSold(s, true); return; }
+    if (s.acc) { keepPart(s); return; }
     if (e) e.add(s.name, 1);
     if (s.melee && CBZ.cityGiveWeapon) CBZ.cityGiveWeapon(s.name);
     setSold(s, true);
@@ -2467,45 +2502,50 @@
     for (const S of STORES) if (!S.dead && S.dressed && S.near && inBounds(S, px, pz)) return S;
     return null;
   }
-  // THE WORKBENCH'S VERBS: per slot of the gun in your hands, take off what
-  // is on it, or fit what your parts box holds for it (city/gunmods.js)
-  /* ONE WORD LEADS TO THE NEXT. Three words at most: the slots of THIS gun that have something on them or something for them
-     (Scope / Magazine / Barrel), then "Take off the x" or "Fit the y". A fourth slot (the barrel's muzzle and what hangs under it)
-     is one word, "Barrel", with the two behind it. */
-  function benchWords() {
-    const B2 = CBZ.gunModsBench; if (!B2 || !B2.gun()) return [];
-    const NAME = { scope: "Scope", mag: "Magazine", muzzle: "Muzzle", under: "Underbarrel" };
-    const slotWord = (sl) => {
-      const f = B2.fitted(sl), l = B2.loose(sl); if (!f && !l) return null; const L = [];
-      if (f) L.push({ id: "gunwall-bench-off-" + sl, label: "Take off the " + f.mod.name, fn: () => B2.off(sl) });
-      if (l) L.push({ id: "gunwall-bench-on-" + sl, label: "Fit the " + l.mod.name, fn: () => B2.on(sl) });
-      return { id: "gunwall-bench-" + sl, label: NAME[sl], next: () => L };
-    };
-    const W = ["scope", "mag", "muzzle", "under"].map(slotWord).filter(Boolean);
-    if (W.length <= 3) return W;
-    const bar = W.filter((w) => /muzzle|under/.test(w.id));
-    return W.filter((w) => !/muzzle|under/.test(w.id)).concat([{ id: "gunwall-bench-barrel", label: "Barrel", next: () => bar }]);
-  }
   // a hand with a gun or a blade in it (Smash, Force him: a man is not forced with empty hands)
   const handsFull = () => !!((CBZ.cityHasGun && CBZ.cityHasGun()) || g.cityMeleeWeapon);
-  function benchVerbs() {
-    const GB = function () { return CBZ.gunModsBench || null; };
-    const out = [];
-    for (let i = 0; i < 3; i++) out.push({ id: "gunwall-bench-" + i, slot: i ? undefined : "e", prio: 7 - i * 0.1, wheel: i > 0, thumb: true,
-      label: function () { const w = benchWords()[i]; return w ? w.label : ""; },
-      canShow: function (s) { return !!s.bench && !!benchWords()[i]; },
-      onSelect: function () {},
-      next: function () { const w = benchWords()[i]; return w ? w.next() : null; } });
-    // nothing in your hands to work on: the bench says what it is for
-    out.push({ id: "gunwall-bench-idle", slot: "e", prio: 1, label: "Mod a gun",
-      canShow: function (s) { return !!s.bench && !!GB() && !GB().gun(); },
-      onSelect: function () { if (CBZ.city && CBZ.city.note) CBZ.city.note("Have the gun you want to work on in your hands.", 2.2); } });
-    // a gun in your hands with nothing on it and nothing in the box for it
-    out.push({ id: "gunwall-bench-bare", prio: 1, label: "Nothing to fit",
-      canShow: function (s) { return !!s.bench && !!GB() && !!GB().gun() && !benchWords().length; },
-      onSelect: function () { if (CBZ.city && CBZ.city.note) CBZ.city.note("Parts go on from the accessory wall out front, or from your parts box.", 2.4); } });
-    return out;
+  // The bench, register and merchandise all lead to the same fitting.
+  // A preview never takes a physical piece off its hook.
+  function available(S) {
+    return !!(S && !S.dead && S.till && !S.till.held.length && !S.taking);
   }
+  function customize(s) {
+    return CBZ.cityGunsmith?.open(s.store, s.gun && gunIdOf(s.name), s.modId);
+  }
+  CBZ.cityCustomize = function (id, part) {
+    const P = CBZ.player, S = P && storeAt(P.pos.x, P.pos.z);
+    return !!(available(S) && CBZ.cityGunsmith?.open(S, id, part));
+  };
+  // A display held at the till is usable but not owned. Undo its loan
+  // only on the save copy, so an autosave never settles a trial fitting.
+  CBZ.cityGunShopExcludeTrials = function (w) {
+    for (const S of STORES) for (const item of S.till?.held || []) {
+      const s = item.slot;
+      if (s?.acc && s.fit) {
+        const { id, slot, prev } = s.fit;
+        if (w.cityGunMods[id]) w.cityGunMods[id][slot] = prev;
+      } else if (s?.gun && !s.had) {
+        const id = gunIdOf(s.name);
+        w.weapons = w.weapons.filter(gun => gun !== id);
+        if (w.currentWeapon === id) w.currentWeapon = w.weapons[0] || null;
+        if (gunIdOf(w.weapon) === id) w.weapon = null;
+      }
+    }
+  };
+  CBZ.cityGunShopEndTrials = function () {
+    CBZ.cityGunsmith?.close(false);
+    for (const S of STORES) if (S.till?.held.length) S.till.dropAll();
+  };
+  // Use the same shelf, restock timer and negotiated price as Take + Pay.
+  // Do not let a repainted quote or a pending basket authorize a new price.
+  CBZ.cityBuyGunPart = function (S, s, price) {
+    if (!available(S) || !s?.acc || s.sold || s.held || !S.slots.includes(s) ||
+        !S.till.open() || price !== S.till.quote(priceOf(s)) || price <= 0) return false;
+    const item = S.till.hold({ name: s.name, slot: s, price: priceOf(s), onPay: () => setSold(s, true) });
+    if (S.till.pay()) return true;
+    S.till.release(item);
+    return false;
+  };
   const _list = [];
   let fixturesWired = false;
   function wireFixtures() {
@@ -2544,8 +2584,12 @@
       },
       reach: function (s) { return s.reach || 3; },
       dot: function (s) { return s.dot || CASE_DOT; },
-      name: function (s) { return s.till ? "" : s.gate ? (s.store.gate && !s.store.gate.open ? "Locked" : "") : s.name; },
+      name: function (s) { return s.till ? "Gun counter" : s.gate ? (s.store.gate && !s.store.gate.open ? "Locked" : "") : s.name; },
       verbs: [
+        { id: "gunwall-customize", slot: "e", thumb: true, prio: 7, label: "Customize",
+          canShow: s => !!(s.till || s.bench) && !!CBZ.cityGunsmith && available(s.store), onSelect: customize },
+        { id: "gunwall-preview", slot: "i", thumb: true, prio: 4, label: "Customize",
+          canShow: s => !!(s.acc || (s.gun && CBZ.hasWeapon?.(gunIdOf(s.name)))) && !s.sold && !!CBZ.cityGunsmith && available(s.store), onSelect: customize },
         // the register: everything you are holding, rung up
         { id: "gunwall-pay", slot: "e", prio: 8, label: (s) => "Buy " + fmt$(s.store.till.total()),
           canShow: (s) => !!s.till && !!s.store.till && s.store.till.held.length > 0 && tillOpen(s), onSelect: (s) => s.store.till.pay() },
@@ -2595,7 +2639,7 @@
           canShow: (s) => !!s.gate && !s.store.gate.open && !gateKey(s.store) && !gateInsider(s.store) && !!s.store.bench && tillOpen(s) &&
             !!(s.store.clerk && !(s.store.clerk.cowed && s.store.clerk.cowed())) && !!(CBZ.gunModsBench && CBZ.gunModsBench.gun()),
           onSelect: (s) => { clerkSays(s.store, "Bench is in the back. Hands off the safe."); openGate(s.store, "clerk"); s.store.gate.lent = true; s.store.gate.lentOut = 0; } },
-      ].concat(benchVerbs()),
+      ],
     });
   }
 

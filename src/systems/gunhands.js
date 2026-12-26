@@ -150,7 +150,9 @@
         [0.93, 1.00, "charge", "support", 0.04],
       ],
       eject: 0.18, grab: 0.50, seat: 0.82, charge: [0.87, 0.93], carry: "l", fresh: "mag",
-      at: [0.00, 1.53, 0.62], atCharge: [0.05, 1.46, 0.74], work: [0.50, -0.30, 0.81], fp: [-0.14, 0, 0.10, 0.30, 0.30],
+      // Keep the pistol base clear of the chest during insertion and the
+      // rear charging handle clear of the shoulder during the rack.
+      at: [0.00, 1.53, 0.70], atCharge: [0.05, 1.46, 0.85], work: [0.50, -0.30, 0.81], fp: [-0.14, 0, 0.10, 0.30, 0.30],
     },
     // pump gun: one shell at a time up into the loading port under the
     // receiver; the pump racks when the last one is in (fpsmode pumpT)
@@ -179,7 +181,7 @@
         [0.92, 1.00, "cyl", "support", 0.04],
       ],
       eject: 0.24, grab: 0.50, seat: 0.82, open: [0.12, 0.20, 0.84, 0.90], carry: "l", fresh: "loader",
-      at: [-0.18, 1.50, 0.62], work: [0.45, -0.12, 0.88], fp: [-0.10, 0.02, 0.08, 0.25, 0.45],
+      at: [-0.18, 1.50, 0.71], work: [0.45, -0.12, 0.88], fp: [-0.10, 0.02, 0.08, 0.25, 0.45],
     },
     // belt-fed: cover up, empty box off, full box on, belt laid in, cover down
     belt: {
@@ -198,7 +200,7 @@
         [0.95, 1.00, "latch", "support", 0.04],
       ],
       eject: 0.36, grab: 0.58, seat: 0.82, cover: [0.10, 0.20, 0.90, 0.95], carry: "l", fresh: "box",
-      at: [-0.06, 1.40, 0.70], work: [0.40, -0.18, 0.90], fp: [-0.06, 0, 0.04, 0.12, 0.15],
+      at: [-0.06, 1.40, 0.82], work: [0.40, -0.18, 0.90], fp: [-0.06, 0, 0.04, 0.12, 0.15],
     },
     // a rocket goes in the FRONT of the tube
     rocket: {
@@ -229,7 +231,7 @@
         [0.94, 1.00, "bolt", "grip", 0.03],
       ],
       grab: 0.45, seat: 0.78, bolt: [0.08, 0.13, 0.13, 0.20, 0.86, 0.91, 0.91, 0.94], carry: "r", fresh: "clip",
-      at: [-0.08, 1.46, 0.76], work: [0.25, -0.25, 0.93], fp: [0, 0, 0.04, 0, -0.20],
+      at: [-0.08, 1.46, 0.84], work: [0.25, -0.25, 0.93], fp: [0, 0, 0.04, 0, -0.20],
     },
   };
   // between shots (CBZ.fpsBoltCycle, 0..1): up, back, forward, down
@@ -962,7 +964,14 @@
     return s;
   }
   function reloadOffHand(ch, prop, dt, spec) {
-    if (!R.active || !(R.w > 0)) return false;
+    // Between bolt-action shots the firing hand must also reach the knob.
+    // Move the rifle out of the shoulder pocket while the support hand
+    // carries it. Keep the ammo timer and first-person reload state untouched.
+    const cycling = !R.active;
+    const p = cycling ? CBZ.fpsBoltCycle : R.p;
+    if (cycling && (!(p > 0 && p < 1) || !RL.cycle(prop))) return false;
+    const weight = cycling ? smooth(clamp01(Math.min(p, 1 - p) / 0.18)) : R.w;
+    if (!(weight > 0)) return false;
     const rec = RL.recipe(prop);
     if (!rec || !rec.l) return false;
     const grips = gripsOf(prop);
@@ -972,7 +981,7 @@
     ch.body.updateWorldMatrix(true, false);
     // (the path starts and ends on the hand's home, so it needs no envelope of
     // its own; the arms are eased in over the first and last few percent only)
-    const aw = armWeight();
+    const aw = cycling ? weight : armWeight();
     /* THE GUN COMES IN TO THE CHEST. This rig's shoulders are 1.24 apart
        against 0.91 arms (rig units): with the gun out on the firing arm, as
        the aim or the one-hand carry holds it, the magazine well is a metre
@@ -1001,8 +1010,8 @@
       ch.sockets.leftHand.getWorldPosition(_hm);
     }
     // the parts where p has them (a hand dwelling on the cover latch rides it down)
-    RL.pose(prop, R.p, { drop: "hide" });
-    const s = pathWorld(ch, prop, grips, rec.l, R.p, _hm, _t, 1);
+    if (!cycling) RL.pose(prop, p, { drop: "hide" });
+    const s = pathWorld(ch, prop, grips, rec.l, p, _hm, _t, 1);
     // The body squares up for the work even if the player never raised the
     // sights: animChar reads these, and fpsmode rewrites them each frame
     // from its own state the moment the reload is done.
@@ -1013,7 +1022,7 @@
     CBZ.charArmTo.rest(ch, "l", 0);
     seen.resid0 = seen.residual = CBZ.charArmTo(ch, _t, "l", one ? aw : Math.min(aw, blend));
     seen.slid = 0; seen.placed = 0;
-    if (!one) GH.supportOrient(ch, prop, R.w);        // off its grip frame and back, no snap
+    if (!one) GH.supportOrient(ch, prop, weight);        // off its grip frame and back, no snap
     else if (ch.setHandPose) ch.setHandPose("l", s.dwell || (R.p >= rec.grab && R.p < rec.seat) ? "grip" : "relaxed");
     return true;
   }

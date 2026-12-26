@@ -99,7 +99,7 @@
 
   // a clinch only works empty-handed or with a one-hand gun — you can't wrap
   // someone up around a rifle.
-  const ONE_HAND = { Pistol: 1, "Desert Eagle": 1, Revolver: 1, Taser: 1 };
+  const ONE_HAND = { Kestrel: 1, Pistol: 1, "Desert Eagle": 1, Revolver: 1, Taser: 1 };
   function canClinch(ctx) {
     if (!ctx.gunDrawn) return true;
     const n = CBZ.cityCurrentWeaponName ? CBZ.cityCurrentWeaponName() : "";

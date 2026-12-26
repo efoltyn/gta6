@@ -929,6 +929,13 @@
       body: { g: 0.95, f0: 1400, f1: 260, sweep: 0.08, t: 0.18, q: 1.2 },
       thump: { g: 1.1, f0: 160, f1: 38, t: 0.16 },
       tail: { g: 0.14, t: 1.4 } },
+    // A semi-auto marksman rifle can fire again before the bolt gun's
+    // 300 ms voice gate reopens. Give it its own gate and shorter tail.
+    shoot_ranger: { sample: "sniper", cd: 0.12, jit: 0.035, vol: 1,
+      crack: { g: 0.98, hp: 3300, t: 0.021 },
+      body: { g: 0.8, f0: 1450, f1: 300, sweep: 0.06, t: 0.13, q: 1.3 },
+      thump: { g: 0.86, f0: 151, f1: 44, t: 0.12 },
+      tail: { g: 0.09, t: 0.82 } },
     shoot_lmg: { sample: "lmg", cd: 0.04, jit: 0.06, vol: 1,
       crack: { g: 0.8, hp: 2700, t: 0.022 },
       body: { g: 0.78, f0: 1050, f1: 260, sweep: 0.06, t: 0.13, q: 1.2 },
@@ -1465,6 +1472,9 @@
   // incoming, gated on its own cooldown map so a 10-man firefight can't spam.
   function voiceFor(weapon) {
     const w = String(weapon || "").toLowerCase();
+    if (w.indexOf("ranger") >= 0) return "shoot_ranger";
+    if (w.indexOf("tempest") >= 0) return "shoot_carbine";
+    if (w.indexOf("kestrel") >= 0) return "shoot_pistol";
     if (w.indexOf("ak") >= 0 || w.indexOf("762") >= 0) return "shoot_ak47";
     if (w.indexOf("shotgun") >= 0 || w.indexOf("12g") >= 0 || w.indexOf("pump") >= 0) return "shoot_shotgun";
     if (w.indexOf("smg") >= 0 || w.indexOf("uzi") >= 0 || w.indexOf("mac1") >= 0 || w.indexOf("mac-1") >= 0) return "shoot_smg";
@@ -1479,7 +1489,7 @@
   }
   const npcLast = new Map();
   const npcOpts = { force: true, ghost: true, volume: 1, dist: null, far: false }; // copied before adding source direction
-  function gunVoice(weapon, dist, x, z) {
+  function gunVoice(weapon, dist, x, z, suppressed) {
     if (!ctx || !sfxBus) return null;
     if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();
     const name = voiceFor(weapon);
@@ -1490,10 +1500,10 @@
     const prev = npcLast.get(name) || -1e9;
     if (now - prev < Math.max(gun ? gun.cd : entry.cooldown, 0.032)) return null;
     npcLast.set(name, now);
-    npcOpts.volume = 0.72;
+    npcOpts.volume = suppressed ? 0.245 : 0.72;
     npcOpts.dist = dist == null ? null : dist;
     npcOpts.far = false;
-    return sfx(name, positionSound({...npcOpts}, x, z));
+    return sfx(name, positionSound(suppressed ? {...npcOpts, pitch: 0.78} : {...npcOpts}, x, z));
   }
 
   function slot(name) {

@@ -49,6 +49,7 @@
   // brain wants an ITEM name (Pistol/SMG/AK-47/…). One small map bridges them. We
   // hand the crewmate a working piece of the SAME class as what's in your hand.
   const FPS_TO_PED = {
+    kestrel: "Kestrel", tempest: "Tempest", ranger: "Ranger",
     sidearm: "Pistol", revolver: "Revolver", deagle: "Desert Eagle",
     smg: "SMG", uzi: "Uzi", carbine: "Rifle", ak47: "AK-47",
     shotgun: "Shotgun", sniper: "Sniper", lmg: "LMG", bazooka: "Bazooka",
