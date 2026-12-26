@@ -2496,7 +2496,7 @@
      and the coarse country are worked out behind the loading card; the whole country, and the piece round him that the map opens
      on (terrainHere), a millisecond a frame while he plays, from then on; the piece is made again when he has gone six hundred
      metres. What takes the place of something is put there whole. */
-  const AHEAD = { S: null, here: null, bad: null, icons: 0, rest: 0 };
+  const AHEAD = { S: null, here: null, bad: null, icons: 0, rest: 0, n: 0 };
   // the view the map opens on, as far as one knows before it is open: a little more than that on every side
   function terrainHere(b) {
     const P = CBZ.player && CBZ.player.pos; if (!P) return null;
@@ -2612,9 +2612,11 @@
   const KEY_ICONS = ["home", "mission", "town", "chopper", "seen", "hospital", "bank", "guns", "gas", "casino", "carlot", "food", "board", "lot", "land", "estate", "fort", "sealed"];
   if (CBZ.onAlways) CBZ.onAlways(96.2, function () {
     if (map.active || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cardUp || AHEAD.rest-- > 0) return;
-    const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0; if (l > 1 && (AHEAD.n = (AHEAD.n | 0) + 1) & 3) return;       // (a crowded frame gives a quarter)
+    const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0;
+    const busyRoom = CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 20;
+    if ((l > 1 || busyRoom) && (++AHEAD.n & 3)) return;       // (a crowded frame gives a quarter)
     // (until the first picture is there, twice as much in an easy frame)
-    if (!terrainAhead((PHONE ? 0.8 : 1) * (PREP.at || l > 0 ? 1 : 2.2))) AHEAD.rest = 30;
+    if (!terrainAhead((PHONE ? 0.8 : 1) * (PREP.at || l > 0 || busyRoom ? 1 : 2.2))) AHEAD.rest = 30;
   });
   // the key's pictures, and how big the page makes it
   if (CBZ.beforePlay) CBZ.beforePlay(function* () {

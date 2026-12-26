@@ -1405,7 +1405,7 @@
     if (!n) { deactivate(); for (let c = 0; c < FEED_CHANNELS; c++) rtFreshCh[c] = false; return; }
 
     // the building being watched = the nearest monitor the viewer can read
-    let inView = false, key = undefined;
+    let inView = false, key = undefined, close = false;
     const usedCh = [];
     const camera = CBZ.camera;
     if (camera) {
@@ -1420,6 +1420,10 @@
         if (key === undefined) { key = k; setActive(k); }
         if (k !== activeKey) continue;
         inView = true; auSeen = s;
+        // Keep nearby and large screens live even when the frame is busy.
+        const distance = Math.hypot(_camP.x - s.x, _camP.y - s.y, _camP.z - s.z);
+        const pixels = CBZ.renderer.domElement.height * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
+        if (distance < 6 || pixels * Math.max(s.w, s.h) >= 96 * distance) close = true;
         const ch = s.channel % FEED_CHANNELS;
         if (usedCh.indexOf(ch) < 0) usedCh.push(ch);
       }
@@ -1436,7 +1440,10 @@
 
     const moveSpd = (CBZ.sight && CBZ.sight().speed) || 0;
     if (inView && usedCh.length && moveSpd < 6) {
-      feedT -= dt;
+      // Slow only repeat renders of distant monitors. A fresh channel
+      // still renders on first sight and the phone feed is independent.
+      const busy = !close && CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 24;
+      feedT -= busy ? dt / 3 : dt;
       let pickCh = -1;
       for (let i = 0; i < usedCh.length; i++) if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }
       if (pickCh >= 0 || feedT <= 0) {

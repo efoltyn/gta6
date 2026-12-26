@@ -3447,11 +3447,26 @@
     const hrRaw = (w.headRadius || 0.33), brRaw = (w.bodyRadius || BODY_R);
     const hrA = hrRaw + headAssist;            // the ASSISTED radii — everyone but a child
     const brA = brRaw + bodyAssist;
+    // All on-foot hit spheres share the same horizontal centre. The downed
+    // test also starts with a 2.4 m sphere at that centre. Reject obvious
+    // misses using distance to the ray's ground projection before inspecting
+    // the pose. Occupants and animals have separate world-space hit tests.
+    const horizontal = dir.x * dir.x + dir.z * dir.z;
+    const strip = horizontal + dir.y * dir.y <= 1.000000000001
+      ? Math.sqrt(horizontal) * (Math.max(2.4, hrA, brA) + 0.001) : Infinity;
     let bestActor = null, bestDist = maxT, bestHead = false, bestOcc = false;
     const scan = function (list) {
       for (let i = 0; i < list.length; i++) {
         const a = list[i];
         if (!a || a.dead || a.escaped || !a.group) continue;
+        if (!a._npcAttached) {
+          if (a.group.visible === false) {
+            if (!a.inCar) continue;
+          } else if (!a.animal) {
+            const p = a.group.position;
+            if (Math.abs((p.x - origin.x) * dir.z - (p.z - origin.z) * dir.x) > strip) continue;
+          }
+        }
         // A LIVING MAN ON THE FLOOR (knocked out, shot down, tased) is a body
         // lying there, not a standing silhouette: the round is tested against
         // the rig itself, the same way a corpse is (lyingBodyEntry below)

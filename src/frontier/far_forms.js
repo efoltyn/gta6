@@ -262,8 +262,15 @@
     // (three thousand triangles close by. Out here a pixel is fourteen centimetres: corners within nine of each other are one)
     const cell=.09,at=new Map(),id=i=>{const x=Math.round(P[i]/cell),y=Math.round(P[i+1]/cell),z=Math.round(P[i+2]/cell),q=(x+512)*1048576+(y+512)*1024+z+512;let c=at.get(q);if(!c)at.set(q,c=[0,0,0,0]);return c;},of=[];
     for(let i=0;i<P.length;i+=3){const c=id(i);c[0]+=P[i];c[1]+=P[i+1];c[2]+=P[i+2];c[3]++;of.push(c);}
-    let w3=0;const seen=new Set(),no=new Map();let next=0;for(const c of at.values())no.set(c,next++);
-    for(let t=0;t<of.length;t+=3){const a=of[t],b=of[t+1],d=of[t+2];if(a===b||b===d||a===d)continue;const k=[no.get(a),no.get(b),no.get(d)].sort((x,y)=>x-y).join();if(seen.has(k))continue;seen.add(k);
+    // Deduplicate the same triangle in any winding. Three cell IDs in
+    // base at.size fit exactly in a JS integer for up to 200,000 cells.
+    let w3=0;const seen=new Set(),base=at.size;let next=0;
+    for(const c of at.values())c[4]=next++;
+    for(let t=0;t<of.length;t+=3){
+      const a=of[t],b=of[t+1],d=of[t+2];if(a===b||b===d||a===d)continue;
+      const x=a[4],y=b[4],z=d[4],lo=Math.min(x,y,z),hi=Math.max(x,y,z),mid=x+y+z-lo-hi;
+      const k=base<=200000?(lo*base+mid)*base+hi:lo+","+mid+","+hi;
+      if(seen.has(k))continue;seen.add(k);
       for(let j=0;j<3;j++){const c=of[t+j],o=w3*3,q=(t+j)*3;P[o]=c[0]/c[3];P[o+1]=c[1]/c[3];P[o+2]=c[2]/c[3];for(let e=0;e<3;e++){N[o+e]=N[q+e];K[o+e]=K[q+e];}w3++;}}
     P.length=N.length=K.length=w3*3;
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));return G;
@@ -297,7 +304,19 @@
       const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));if(k.go){const w=Math.hypot(p.x-f.x,p.z-f.z)*r,v=w/Math.max(dt,.004);f.go=((f.go||a.home.x*.37)+w/(k.st*G.scale.x))%64;f.up=(f.up||0)+((v>.12?1:0)-(f.up||0))*Math.min(1,dt*4);k.go.array[k.n*2]=f.go;k.go.array[k.n*2+1]=f.up;}f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
       const s=G.scale.x,c=Math.cos(f.h)*s,u=Math.sin(f.h)*s,m=k.im.instanceMatrix.array,o=k.n++*16;m[o]=c;m[o+1]=0;m[o+2]=-u;m[o+3]=0;m[o+4]=0;m[o+5]=s;m[o+6]=0;m[o+7]=0;m[o+8]=u;m[o+9]=0;m[o+10]=c;m[o+11]=0;m[o+12]=f.x;m[o+13]=f.y;m[o+14]=f.z;m[o+15]=1;
     }
-    for(const k of KIND.values())if(k){const im=k.im;if(im.count||k.n){im.instanceMatrix.needsUpdate=true;if(k.go)k.go.needsUpdate=true;}im.count=k.n;im.visible=k.n>0;}
+    for(const k of KIND.values())if(k){
+      const im=k.im;
+      if(k.n){
+        dirtyHerd(im.instanceMatrix,k.n);
+        if(k.go)dirtyHerd(k.go,k.n);
+      }
+      im.count=k.n;im.visible=k.n>0;
+    }
+  }
+  function dirtyHerd(attr,n){
+    attr.clearUpdateRanges();
+    attr.addUpdateRange(0,n*attr.itemSize);
+    attr.needsUpdate=true;
   }
   // after every pool has said what it draws itself this frame (city/carinstances.js, 999.5)
   // (from the air too. None of it was drawn there: the motels came at three hundred metres and every car on a street at a

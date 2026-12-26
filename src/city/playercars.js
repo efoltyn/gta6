@@ -1211,7 +1211,9 @@
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
     if (shared !== false) geo._shared = true;
-    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+    // A crash can need these arrays on the same frame. On desktop keep
+    // them resident rather than synchronously reading the GPU back.
+    if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
     return geo;
   }
 
@@ -1363,7 +1365,7 @@
     out.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     out.setIndex(new THREE.BufferAttribute(idx, 1));
     out.computeBoundingSphere();
-    if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal"]);
+    if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal"]);
     return out;
   }
 

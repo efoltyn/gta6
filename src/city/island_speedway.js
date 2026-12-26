@@ -1021,7 +1021,8 @@
         if (STAD.job && (P._aircraft || d > buildR() + 150)) { STAD.job.return(); STAD.job = null; }
       } else if (!(performance.now() - STAD.failedAt < 10000)) {
         if (!STAD.job) STAD.job = stadiumSteps();
-        const until = performance.now() + (inside ? STEP_MS * 2 : STEP_MS);
+        const busy = !inside && !CBZ.cardUp && CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 24;
+        const until = performance.now() + (busy ? 2 : inside ? STEP_MS * 2 : STEP_MS);
         try {
           let r = STAD.job.next();
           while (!r.done && performance.now() < until) r = STAD.job.next();

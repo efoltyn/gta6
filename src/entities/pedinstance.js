@@ -1986,6 +1986,7 @@
     for (let i = 0; i < loose.length; i++) { const e = loose[i].matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz; }
     const e = r.group.matrixWorld.elements; e[12] += dx; e[13] += dy; e[14] += dz;
   }
+  const networkPeds = [];
   function scan(list) {
     if (!list) return;
     for (let i = 0; i < list.length; i++) {
@@ -2467,6 +2468,14 @@
     } else {
       scan((CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds);
       scan(CBZ.cityCops);
+      // A guest draws host-owned pedestrians in place of the city lists.
+      // Their rigs use the same pools, camera checks and matrix ownership.
+      // Actual remote players and vehicles keep their own render paths.
+      if (CBZ.netPuppetTargets && CBZ.net && CBZ.net.guest() && CBZ.net.tune.instancePeds !== false) {
+        CBZ.netPuppetTargets(networkPeds);
+        scan(networkPeds);
+        networkPeds.length = 0;
+      }
       // the disaster crowd, the sharks' beach, the gun game: a hundred full
       // rigs were ~2,900 draws, which is why half of them used to be mannequins
       scan(CBZ.bots);

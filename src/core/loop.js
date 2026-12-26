@@ -220,8 +220,11 @@
     J.busy = false;
     const d = performance.now() - t; if (d > pieceMax) { pieceMax = d; pieceWho = J.name; }
   }
-  function pieces() {
+  function pieces(frameStart) {
     const t0 = performance.now();
+    // Leave time for the draw after a busy multiplayer update. Let one
+    // piece run even under sustained pressure so a long queue can drain.
+    const busy = frameStart != null && !CBZ.cardUp && CBZ.net && CBZ.net.active && t0 - frameStart > 14;
     while (piecesQ.length) {
       const J = piecesQ[0];
       if (J.done) { piecesQ.shift(); continue; }
@@ -230,6 +233,7 @@
       if (performance.now() - t0 >= ms) return;
       onePiece(J);
       if (J.done && piecesQ[0] === J) piecesQ.shift();
+      if (busy && performance.now() - t0 >= 1) return;
     }
   }
   CBZ.piecesStats = function () { return { waiting: piecesQ.map(function (J) { return J.name; }), longest: Math.round(pieceMax * 10) / 10, who: pieceWho }; };
@@ -395,7 +399,7 @@
     }
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
-    if (g.state === "playing" && piecesQ.length) pieces();
+    if (g.state === "playing" && piecesQ.length) pieces(work0);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
        RENDER_FRAMES=false (?cfg_RENDER_FRAMES=0) runs the whole game with no
