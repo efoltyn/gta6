@@ -923,12 +923,6 @@
 
   // ================================================================ REGISTRY
   const BODIES = {
-    horse: function (r) {
-      const c = pick(r, ["bay", "bay", "chestnut", "black", "grey", "palomino", "buckskin"]);
-      const blaze = r() < .35, s = r() < .3 ? ["HL", "HR"] : r() < .15 ? ["FL", "HL", "HR"] : null;
-      return { key: c + blaze + (s || ""), make: function () { return horse(c, blaze, s); } };
-    },
-    greyhound: function (r) { return BODIES.horse(r); },      // (until its own body stands)
     zebra: function () { return { key: "z", make: zebra }; },
     cow: function (r) { const k = pick(r, ["holstein", "holstein", "hereford", "angus", "brahman"]), f = r() < .85; return { key: k + f, make: function () { return cattle(k, f); } }; },
     bison: function (r) { const b = r() < .4; return { key: "b" + b, make: function () { return bison(b); } }; },
@@ -960,11 +954,13 @@
     snowshoe_hare: function () { return { key: "s", make: function () { return hare("snowshoe"); } }; },
     gorilla: function (r) { const s = r() < .5; return { key: "g" + s, make: function () { return gorilla(s); } }; },
   };
+  const SCULPT = { horse: "horse", zebra: "horse" };                     // sculpted ones: animal_mesh.js
   function build(id, ctx) {
     if (SNAKES[id]) return snakeBody(id);
+    const S = SCULPT[id]; if (S) { const A = CBZ.animalMesh, look = A.pick(S, (ctx && ctx.rng) || Math.random, (ctx && ctx.horse) || (id === "zebra" ? { breed: "pony", coat: "zebra", marks: { face: "none", legs: [0, 0, 0, 0] } } : null)); return K.body(A.template(S, look), id, look); }
     const f = BODIES[id]; if (!f) return null;
     const v = f((ctx && ctx.rng) || Math.random);
     return K.body(K.make(id, v.key, v.make), id);
   }
-  CBZ.beastBodies = { build: build, has: function (id) { return !!(BODIES[id] || SNAKES[id]); }, BODIES: BODIES };
+  CBZ.beastBodies = { build: build, has: function (id) { return !!(BODIES[id] || SCULPT[id] || SNAKES[id]); }, BODIES: BODIES };
 })();
