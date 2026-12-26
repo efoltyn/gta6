@@ -59,18 +59,16 @@
   }
 
   /* ---- THE DEAL ------------------------------------------------------------ */
-  function named(r) {
-    let s = null; try { s = window.prompt ? window.prompt("Name " + (r.sex === "mare" ? "her" : "him"), /^No\. /.test(r.name) ? "" : r.name) : null; } catch (e) {}
-    s = String(s || "").replace(/[<>]/g, "").trim().slice(0, 24); return s || (/^No\. /.test(r.name) ? S.roll({ breed: "mustang", seed: r.seed, sex: r.sex }).name : r.name);
-  }
+  // (a number in a county pen is not a name; what he is called you write on his papers, city/horse_papers.js)
+  const called = (r) => (/^No\. /.test(r.name) ? S.roll({ breed: "mustang", seed: r.seed, sex: r.sex }).name : r.name);
   function buy(d, key, name) {
     const e = find(d, key); if (!e) return null;
     if (!S.pay(e.ask)) { note("You have " + usd((g.cash || 0) + (g.cityBank || 0)) + ".", 2.4); return null; }
-    const wild = d.kind === "adopt", rec = Object.assign({}, e.rec, { name: name || named(e.rec) });
+    const wild = d.kind === "adopt", rec = Object.assign({}, e.rec, { name: name || called(e.rec) });
     S.book().sold[key] = today();
     const h = S.add(rec, wild ? "adopted" : "bought"); S.equip(h.id, "bridle", "bridle_halter", true); lead(d, h, key);
     if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.city && CBZ.city.addRespect && e.ask > 40000) CBZ.city.addRespect(8);
-    note(h.name + " is yours, by the gate." + (wild ? " Feed " + (h.sex === "mare" ? "her" : "him") + " first, ride later." : ""), 5); return h;
+    note(h.name + " is yours, by the gate." + (wild ? " Feed " + (h.sex === "mare" ? "her" : "him") + " first, ride later." : ""), 5); if (!name && CBZ.horsePapers) CBZ.horsePapers.open(h.id, { fresh: true }); return h;
   }
   // out of the pen and onto the road: whoever stood in the pen is the one who stands at the gate
   function lead(d, h, key) { const s = d.shows.find((q) => q.key === key), at = d.gate; if (s) drop(d, s); const a = S.bringOut(h.id, at.x, at.z); if (a) { a.stay = true; if (a.group) a.group.rotation.y = 0; } h.where = "out"; h.at = { x: at.x, z: at.z }; }

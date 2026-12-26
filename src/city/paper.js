@@ -27,6 +27,9 @@
                   { text, italic?, dim?, big?, ink? }   a sentence (wraps)
                   { cols: [..], head?, mark?, strike?, tap? }  a table row;
                                         mark circles it in pen
+                  { k, v, pen: true, caret? }   v written on the line by hand
+                  { art: { h, draw(ctx, x, y, w, h, hit) } }   a picture; hit(x0, y0, x1, y1, fn)
+                                        makes a part of it answer a tap
                   { btn: "HAND IT IN", tap }   a boxed line you tap
                   { gap }               air
        foot     small print under the last line
@@ -93,6 +96,7 @@
   // how tall one line is, so the sheet is cut to what is written on it
   function heightOf(c, ln, hand, innerW) {
     if (ln.gap != null) return ln.gap;
+    if (ln.art) return ln.art.h;
     if (ln.btn != null) return 84;
     if (ln.cols) return ln.head ? 40 : ln.under ? 62 : 46;
     if (ln.text != null) {
@@ -159,6 +163,7 @@
     for (let i = 0; i < lines.length; i++) {
       const ln = lines[i], lh = heightOf(c, ln, hand, innerW);
       if (ln.gap != null) { cy += lh; continue; }
+      if (ln.art) { c.save(); ln.art.draw(c, lx, cy, innerW, lh, hit); c.restore(); c.textBaseline = "middle"; cy += lh; continue; }
       if (ln.btn != null) {
         // a boxed line: the thing you do with this sheet
         c.strokeStyle = PEN_INK; c.lineWidth = 3;
@@ -215,9 +220,17 @@
       c.fillStyle = "#16140f"; c.textAlign = "right";
       let vf = ln.big ? 42 : 28;
       const v = String(ln.v == null ? "" : ln.v);
+      if (ln.pen) {
+        // written on the line by hand, and where the pen is
+        c.fillStyle = PEN_INK; c.textAlign = "left"; vf = 40; c.font = "400 " + vf + "px " + PEN;
+        while (vf > 20 && c.measureText(v).width > innerW - kw - 16) { vf -= 2; c.font = "400 " + vf + "px " + PEN; }
+        c.fillText(v, lx + kw, cy + rowH / 2 - 9);
+        if (ln.caret) c.fillRect(lx + kw + c.measureText(v).width + 5, cy + rowH / 2 - 30, 3, 38);
+      } else {
       c.font = (ln.big ? "700 " : "600 ") + vf + "px " + MONO;
       while (vf > 16 && c.measureText(v).width > (vRight - lx) - kw) { vf -= 2; c.font = (ln.big ? "700 " : "600 ") + vf + "px " + MONO; }
       c.fillText(v, vRight, cy + rowH / 2 - 6);
+      }
       c.strokeStyle = "#b9b2a0"; c.lineWidth = 1.5; c.beginPath(); c.moveTo(lx, cy + rowH - 14); c.lineTo(lx + innerW, cy + rowH - 14); c.stroke();
       if (steppers) {
         const by = cy + rowH / 2 - 6 - box / 2;
