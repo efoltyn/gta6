@@ -72,6 +72,7 @@
         if (o.matrixAutoUpdate !== false) {
           o.updateMatrix();                                    // bake the final local matrix once
           o.matrixAutoUpdate = false;
+          if (o.parent && o.parent._cbzLiveKids !== undefined) o.parent._cbzLiveKids = undefined;
         }
         frozen++;
       } else skipped++;
@@ -138,9 +139,20 @@
       //    matrixWorldNeedsUpdate === true with no hidden descendants (so frame 1 will NOT
       //    skip o and will force-update and clean every descendant before frame 2 skips o).
       if (subFrozen && o.children.length > 0 && (!subDirty || (o.matrixWorldNeedsUpdate === true && !anyHidden))) {
-        o._cbzSubtreeFrozen = true;
+        if (o._cbzSubtreeFrozen !== true) {
+          o._cbzSubtreeFrozen = true;
+          if (o._cbzLiveKids !== undefined) o._cbzLiveKids = undefined;
+          if (o.parent && o.parent._cbzLiveKids !== undefined) o.parent._cbzLiveKids = undefined;
+        }
+        if (!subDirty && o._cbzWalk !== undefined) {
+          const w = o._cbzWalk, e = o.matrixWorld.elements, m = w.mw;
+          for (let k = 0; k < 16; k++) m[k] = e[k];
+          w.mwInit = true;
+        }
       } else if (o._cbzSubtreeFrozen === true) {
         o._cbzSubtreeFrozen = false;
+        if (o._cbzLiveKids !== undefined) o._cbzLiveKids = undefined;
+        if (o.parent && o.parent._cbzLiveKids !== undefined) o.parent._cbzLiveKids = undefined;
       }
       return (subFrozen ? 1 : 0) | (subDirty ? 2 : 0) | (anyHidden ? 4 : 0);
     };
@@ -227,6 +239,8 @@
         CBZ.scene.matrixWorldNeedsUpdate = false;
       }
     }
+    if (root._cbzLiveKids !== undefined) root._cbzLiveKids = undefined;
+    if (root.parent && root.parent._cbzLiveKids !== undefined) root.parent._cbzLiveKids = undefined;
     CBZ.freezeStats = { frozen, skipped };
     return CBZ.freezeStats;
   });

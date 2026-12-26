@@ -185,7 +185,14 @@
     }
   }
   // (a far form has its fog turned down, world/terrain_overhaul.js: it is there to be seen past the end)
-  const foggy = (m) => !!(m && !Array.isArray(m) && m.fog !== false && !m.isShaderMaterial && !(m.userData && m.userData._cbzFogScaled));
+  function foggy(m) {
+    if (!m || m.isMaterial !== true) return false;
+    const mv = m.version;
+    if (m._cbzFogV === mv) return m._cbzFogR;
+    const r = m.fog !== false && !m.isShaderMaterial && !(m.userData && m.userData._cbzFogScaled);
+    m._cbzFogV = mv; m._cbzFogR = r;
+    return r;
+  }
   /* NOT A NUMBER IN A CALL. A fraction handed to a function, or laid in an object of mixed things, becomes a little object of its
      own in Chrome's engine: x, y, z, r and thickness of every piece asked were a megabyte and more for each picture of a walk
      (looks/tour/wg.heapprofile, 24 Dec 2026). What is asked lies in AT (x, y, z, r, thickness), and what the depths are asked in
@@ -204,12 +211,17 @@
       if (hit && V.oc !== null && f > 18) { const q = V.oc.q; q[0] = A; q[1] = B; q[2] = f; q[3] = r + (wide ? 2.2 : 0.4); if (hidAt(V.oc)) hit = false; }
     }
     if (hit) {
-      const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r;
-      if (d > V.limit) return false;
-      if (d <= 0.5 || thick * V.ph >= (wide ? MIN_PX * 0.85 : MIN_PX) * d) return true;
+      const d2 = dx * dx + dy * dy + dz * dz, limM = V.limit + r;
+      if (limM < 0 || d2 > limM * limM) return false;
+      const nearM = r + 0.5;
+      if (d2 <= nearM * nearM) return true;
+      const d = Math.sqrt(d2) - r;
+      if (thick * V.ph >= (wide ? MIN_PX * 0.85 : MIN_PX) * d) return true;
       hit = false;
     }
-    return !!(cast && V.sun && Math.sqrt((x - V.sx) * (x - V.sx) + (z - V.sz) * (z - V.sz)) - r < V.sr);
+    if (!cast || !V.sun) return false;
+    const sdx = x - V.sx, sdz = z - V.sz, srad = V.sr + r;
+    return srad > 0 && sdx * sdx + sdz * sdz < srad * srad;
   }
   // hidden behind houses, and not standing in one that is seen? (q: right, up, ahead and the ball; AT: where it is)
   function hidAt(oc) { const q = oc.q; if (!oc.hid()) return false; q[0] = AT[0]; q[1] = AT[1]; q[2] = AT[2]; q[3] = q[4] = q[5] = 0; return !oc.inHouse(); }
@@ -232,9 +244,17 @@
   }
   // instance i of a (column-major) matrix array, under the object's own matrix W: ball and thickness into AT
   let GROW = 0;
-  function inst(a, i, p, W, plain) {
+  const worldScale = (e) => {
+    const kx = e[0] * e[0] + e[1] * e[1] + e[2] * e[2], ky = e[4] * e[4] + e[5] * e[5] + e[6] * e[6], kz = e[8] * e[8] + e[9] * e[9] + e[10] * e[10];
+    const m = kx > ky ? (kx > kz ? kx : kz) : (ky > kz ? ky : kz);
+    return m === 1 ? 1 : Math.sqrt(m);
+  };
+  function inst(a, i, p, W, plain, wk) {
     const o = i * 16;
-    const sx = Math.sqrt(a[o] * a[o] + a[o + 1] * a[o + 1] + a[o + 2] * a[o + 2]), sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]), sz = Math.sqrt(a[o + 8] * a[o + 8] + a[o + 9] * a[o + 9] + a[o + 10] * a[o + 10]);
+    const sx2 = a[o] * a[o] + a[o + 1] * a[o + 1] + a[o + 2] * a[o + 2];
+    const sy2 = a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6];
+    const sz2 = a[o + 8] * a[o + 8] + a[o + 9] * a[o + 9] + a[o + 10] * a[o + 10];
+    const sx = sx2 === 1 ? 1 : Math.sqrt(sx2), sy = sy2 === 1 ? 1 : Math.sqrt(sy2), sz = sz2 === 1 ? 1 : Math.sqrt(sz2);
     let A = p.w * sx, B = p.h * sy, D = p.d * sz;
     let r = Math.sqrt(A * A + B * B + D * D) / 2;
     if (!(r > 1e-4)) return false;
@@ -242,7 +262,7 @@
     let thick = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D));
     let x = a[o] * p.x + a[o + 4] * p.y + a[o + 8] * p.z + a[o + 12], y = a[o + 1] * p.x + a[o + 5] * p.y + a[o + 9] * p.z + a[o + 13], z = a[o + 2] * p.x + a[o + 6] * p.y + a[o + 10] * p.z + a[o + 14];
     if (!plain) {
-      const e = W.elements, k = Math.max(Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10]));
+      const e = W.elements, k = wk > 0 ? wk : worldScale(e);
       const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13], Z = e[2] * x + e[6] * y + e[10] * z + e[14];
       x = X; y = Y; z = Z; r *= k; thick *= k;
     }
@@ -290,11 +310,11 @@
   const PT = new Table(); let pI = new Float32Array(4096), pC = new Int32Array(1024), pS = new Float64Array(1280);
   function buildPool(im, rec) {
     GROW = im.userData.packGrow || 0;
-    const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W);
+    const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), wk = plain ? 1 : worldScale(W.elements);
     if (!a || !p) return false;
     pI = more(pI, n * 4); pC = more(pC, n); PT.clear();
     for (let i = 0; i < n; i++) {
-      if (!inst(a, i, p, W, plain)) { pC[i] = -1; continue; }
+      if (!inst(a, i, p, W, plain, wk)) { pC[i] = -1; continue; }
       const had = PT.n, thick = AT[4]; let kl = 0; while (kl < 6 && thick >= THICK[kl]) kl++; const c = PT.of(cellKey(Math.floor(AT[0] / CELL), Math.floor(AT[1] / TALL) + 2, Math.floor(AT[2] / CELL), kl)), o = i * 4, u = c * 5;
       if (PT.n > had) { if (u + 5 > pS.length) pS = more(pS, u + 5); pS[u] = pS[u + 1] = pS[u + 2] = pS[u + 3] = pS[u + 4] = 0; }
       pI[o] = AT[0]; pI[o + 1] = AT[1]; pI[o + 2] = AT[2]; pI[o + 3] = AT[3]; pC[i] = c;
@@ -687,14 +707,14 @@
   // each instance on its own, no clusters. fresh: its owner has written since
   function gatherEach(rec, im, fresh, list) {
     const u = im.userData; GROW = u.packGrow || 0;
-    const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, plain = isPlain(W), cast = im.castShadow, P = pickRoom(n);
+    const a = im.instanceMatrix.array, n = im.count, p = protoOf(im.geometry, im.material), W = im.matrixWorld, e = W.elements, plain = isPlain(W), wk = plain ? 1 : worldScale(e), cast = im.castShadow, P = pickRoom(n);
     if (!a || !p) return -1;                           // (nobody can say where they are or how big: whole, as buildPool says)
     let w = 0;
     if (u.packNear || u.packAbove) {                   // (only the few that stand near, and only above their roof: asked before anything else is)
-      const e = W.elements, lim = u.packNear && !(im._cbzPlain && !plainOk(im._cbzPlain)) ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
+      const lim = u.packNear && !(im._cbzPlain && !plainOk(im._cbzPlain)) ? nearOf(u.packNear) : 1e9, L2 = lim * lim, up = u.packAbove ? V.ey : 1e9;
       const bs = im.boundingSphere;
       if (bs && !(V.sun && cast) && lim < 1e8) {
-        const s = bs.center, sr = bs.radius * (plain ? 1 : Math.max(Math.hypot(e[0], e[1], e[2]), Math.hypot(e[4], e[5], e[6]), Math.hypot(e[8], e[9], e[10])));
+        const s = bs.center, sr = bs.radius * wk;
         const sx = plain ? s.x : e[0] * s.x + e[4] * s.y + e[8] * s.z + e[12];
         const sy = plain ? s.y : e[1] * s.x + e[5] * s.y + e[9] * s.z + e[13];
         const sz = plain ? s.z : e[2] * s.x + e[6] * s.y + e[10] * s.z + e[14];
@@ -703,10 +723,10 @@
       }
       for (let i = 0, o = 12; i < n; i++, o += 16) {
         const x = a[o], y = a[o + 1], z = a[o + 2], X = plain ? x : e[0] * x + e[4] * y + e[8] * z + e[12], Y = plain ? y : e[1] * x + e[5] * y + e[9] * z + e[13], Z = plain ? z : e[2] * x + e[6] * y + e[10] * z + e[14], dx = X - V.ex, dy = Y - V.ey, dz = Z - V.ez;
-        if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain) && seen(true, cast)) P[w++] = i;
+        if (Y <= up && dx * dx + dy * dy + dz * dz <= L2 && inst(a, i, p, W, plain, wk) && seen(true, cast)) P[w++] = i;
       }
     } else
-    for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain) && seen(true, cast)) P[w++] = i;
+    for (let i = 0; i < n; i++) if (inst(a, i, p, W, plain, wk) && seen(true, cast)) P[w++] = i;
     let same = !fresh && rec.k === w && rec.pk && rec.pk.length >= w;
     for (let i = 0; same && i < w; i++) if (rec.pk[i] !== P[i]) same = false;
     if (rec.room > 0) rec.seen = V.frame;
@@ -807,14 +827,15 @@
      some pictures after the eye had come to rest, and until it moved again the poles of a whole street were drawn by nobody
      (Juniper, one arrival in three, 24 Dec 2026). So each source is asked in every picture: does it stand, where, in which colours. */
   function plainNews() {
-    let v = PL.src.length;
-    const epChg = PL.stEp !== V.epoch;
-    for (let i = 0; i < PL.src.length; i++) {
-      const S = PL.src[i], im = S.im, e = im.matrixWorld.elements;
+    const src = PL.src, len = src.length;
+    let v = len;
+    const epChg = PL.stEp !== V.epoch, fr = V.frame;
+    for (let i = 0; i < len; i++) {
+      const S = src[i], im = S.im, e = im.matrixWorld.elements;
       const vis = im.visible, par = im.parent;
       let st;
       if (!vis || !par) st = false;
-      else if (epChg || vis !== S._vis || par !== S._par || S.st === undefined || ((V.frame + i) & 7) === 0) st = stands(im);
+      else if (epChg || vis !== S._vis || par !== S._par || S.st === undefined || ((fr + i) & 7) === 0) st = stands(im);
       else st = S.st;
       S._vis = vis; S._par = par;
       v += S.attr.version + (S.col ? S.col.version : 0);
@@ -825,22 +846,47 @@
   }
   function plainGather() {
     PL.pools.forEach((q) => { q.n = 0; }); PL.n = 0; V.limit = 1e9; V.flim = V.fog;
-    for (let s = 0; s < PL.src.length; s++) {
-      const S = PL.src[s], im = S.im, K = S.K, L = K.L; S.got = 0; if (!plainOk(K) || !S.st) continue;
+    const src = PL.src, sLen = src.length, vx = V.ex, vy = V.ey, vz = V.ez, eph = V.eph, fog4 = V.fog + 4;
+    for (let s = 0; s < sLen; s++) {
+      const S = src[s], K = S.K; S.got = 0; if (!S.st || !plainOk(K)) continue;
+      const im = S.im, L = K.L, Llen = L.length;
       const c = im._cellC; if (c) { ask5(c.x, c.y, c.z, c.r, 1e6); if (!seen(true, false)) continue; }
-      const a = S.attr.array, tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W); if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
-      const near = nearOf(K.err), far = K.reach * V.eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, F2 = Math.min(far, V.fog + 4) * Math.min(far, V.fog + 4), n = Math.min(S.n, a.length / 16);
+      const a = S.attr.array; if (!a) continue;      // (asked for only now: core/heldpack.js keeps packed what nobody reads)
+      const tint = S.col && S.col.array, W = im.matrixWorld, e = W.elements, flat0 = isPlain(W);
+      const near = nearOf(K.err), far = K.reach * eph / (S.end ? 1.5 : MIN_PX), N2 = near * near, fMax = far < fog4 ? far : fog4, F2 = fMax * fMax, n = Math.min(S.n, a.length / 16);
+      const above = K.above, ky = K.y, kr = K.r;
       for (let i = 0, o = 0; i < n; i++, o += 16) {
-        let x = a[o + 12], y = a[o + 13], z = a[o + 14]; if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
-        const dx = x - V.ex, dy = y - V.ey, dz = z - V.ez, d2 = dx * dx + dy * dy + dz * dz; if (d2 <= N2 || d2 > F2 || K.above && dy > 0) continue;
-        const sy = Math.sqrt(a[o + 4] * a[o + 4] + a[o + 5] * a[o + 5] + a[o + 6] * a[o + 6]); if (!(sy > 1e-4)) continue; AT[0] = x; AT[1] = y + K.y * sy; AT[2] = z; AT[3] = K.r * sy; AT[4] = 1e6; if (!seen(true, false)) continue;
-        const d = Math.sqrt(d2), px = V.eph / d / MIN_PX; S.got++;
-        for (let p = 0; p < L.length; p++) {
-          const Q = L[p]; if (Q.min && Q.min * px < 1 || Q.max && Q.max * px >= 1 || Q.flat && Q.flat * Math.abs(dy) / d * px < 1) continue;
+        let x = a[o + 12], y = a[o + 13], z = a[o + 14];
+        if (!flat0) { const X = e[0] * x + e[4] * y + e[8] * z + e[12], Y = e[1] * x + e[5] * y + e[9] * z + e[13]; z = e[2] * x + e[6] * y + e[10] * z + e[14]; x = X; y = Y; }
+        const dx = x - vx, dy = y - vy, dz = z - vz, d2 = dx * dx + dy * dy + dz * dz;
+        if (d2 <= N2 || d2 > F2 || (above && dy > 0)) continue;
+        const a4 = a[o + 4], a5 = a[o + 5], a6 = a[o + 6], sy2 = a4 * a4 + a5 * a5 + a6 * a6;
+        if (!(sy2 > 1e-8)) continue;
+        const sy = sy2 === 1 ? 1 : Math.sqrt(sy2);
+        AT[0] = x; AT[1] = y + ky * sy; AT[2] = z; AT[3] = kr * sy; AT[4] = 1e6;
+        if (!seen(true, false)) continue;
+        const d = Math.sqrt(d2), px = eph / (d * MIN_PX), flatK = (dy < 0 ? -dy : dy) / d * px; S.got++;
+        const i3 = i * 3, c0 = tint ? tint[i3] : 1, c1 = tint ? tint[i3 + 1] : 1, c2 = tint ? tint[i3 + 2] : 1;
+        for (let p = 0; p < Llen; p++) {
+          const Q = L[p]; if ((Q.min && Q.min * px < 1) || (Q.max && Q.max * px >= 1) || (Q.flat && Q.flat * flatK < 1)) continue;
           const q = Q.q, t = q.n * 16, k = q.n * 3; if (t + 16 > q.M.length) { q.M = more(q.M, t + 16); q.K = more(q.K, k + 3); }
-          const M = q.M, P = Q.e; for (let j = 0; j < 16; j += 4) { const u = P[j], v = P[j + 1], w = P[j + 2], g = P[j + 3]; M[t + j] = a[o] * u + a[o + 4] * v + a[o + 8] * w + a[o + 12] * g; M[t + j + 1] = a[o + 1] * u + a[o + 5] * v + a[o + 9] * w + a[o + 13] * g; M[t + j + 2] = a[o + 2] * u + a[o + 6] * v + a[o + 10] * w + a[o + 14] * g; M[t + j + 3] = g; }
-          if (!flat0) { _m4.fromArray(M, t).premultiply(W).toArray(M, t); }
-          const c0 = tint ? tint[i * 3] : 1, c1 = tint ? tint[i * 3 + 1] : 1, c2 = tint ? tint[i * 3 + 2] : 1;
+          const M = q.M, P = Q.e;
+          for (let j = 0; j < 16; j += 4) {
+            const u = P[j], v = P[j + 1], w = P[j + 2], g = P[j + 3];
+            M[t + j] = a[o] * u + a[o + 4] * v + a[o + 8] * w + a[o + 12] * g;
+            M[t + j + 1] = a[o + 1] * u + a[o + 5] * v + a[o + 9] * w + a[o + 13] * g;
+            M[t + j + 2] = a[o + 2] * u + a[o + 6] * v + a[o + 10] * w + a[o + 14] * g;
+            M[t + j + 3] = g;
+          }
+          if (!flat0) {
+            for (let j = 0; j < 16; j += 4) {
+              const m0 = M[t + j], m1 = M[t + j + 1], m2 = M[t + j + 2], m3 = M[t + j + 3];
+              M[t + j] = e[0] * m0 + e[4] * m1 + e[8] * m2 + e[12] * m3;
+              M[t + j + 1] = e[1] * m0 + e[5] * m1 + e[9] * m2 + e[13] * m3;
+              M[t + j + 2] = e[2] * m0 + e[6] * m1 + e[10] * m2 + e[14] * m3;
+              M[t + j + 3] = e[3] * m0 + e[7] * m1 + e[11] * m2 + e[15] * m3;
+            }
+          }
           q.K[k] = Q.k[0] * c0; q.K[k + 1] = Q.k[1] * c1; q.K[k + 2] = Q.k[2] * c2; q.n++; PL.n++;
         }
       }
@@ -1157,19 +1203,54 @@
   const soft = (m) => !!(m && m.defines && m.defines.CBZ_SOFT !== undefined);        // (it dissolves before its distance ends, core/sight.js: on a list the row says where that is)
   // the name of the list it belongs to, or null
   function listOf(im, rec) {
-    const m = im.material, g = im.geometry; if (Array.isArray(m)) return null;
-    const sg = m.alphaTest * 64 + m.side + (m.transparent ? 4 : 0) + (m.depthWrite ? 8 : 0) + (m.visible ? 16 : 0) + (m.vertexColors ? 32 : 0);
-    if (rec.lsg === sg && rec.lm === m && rec.lmv === m.version && rec.lg === g && rec.lmap === m.map && rec.lro === im.renderOrder && rec.lop === m.opacity) return rec.lkey;
-    rec.lm = m; rec.lmv = m.version; rec.lg = g; rec.lmap = m.map; rec.lro = im.renderOrder; rec.lop = m.opacity; rec.lsg = sg; rec.lkey = null;
-    if (im.renderOrder || im.layers.mask !== 1 || im.onBeforeRender !== NOOP || im.morphTexture || g.drawRange.start || g.drawRange.count !== Infinity || g._cbzHalf || !g.attributes.normal || g.morphAttributes.position && g.morphAttributes.position.length) return null;
-    const own = OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey"), pin = g.attributes.pinUv, page = own && pin && pin.isInstancedBufferAttribute && !!m.map && OWN.call(m, "customProgramCacheKey") && m.customProgramCacheKey() === "pedinst-page";
-    if (own && !page || !(m.isMeshLambertMaterial || m.isMeshBasicMaterial) || page && !m.isMeshLambertMaterial) return null;
+    const m = im.material;
+    if (!m || m.isMaterial !== true) return null;
+    const g = im.geometry, mv = m.version, dr = g.drawRange;
+    if (rec._lk !== undefined && rec._lkM === m && rec._lkMV === mv && rec._lkG === g) {
+      if (rec._lkPerm) return null;
+      const at = m._alphaTest;
+      if (at !== undefined &&
+          rec._lkMap === m.map &&
+          rec._lkA === at &&
+          rec._lkS === m.side &&
+          rec._lkT === m.transparent &&
+          rec._lkO === m.opacity &&
+          rec._lkDW === m.depthWrite &&
+          rec._lkV === m.visible &&
+          rec._lkC === m.vertexColors &&
+          rec._lkF === m.fog &&
+          rec._lkRO === im.renderOrder &&
+          rec._lkL === im.layers.mask &&
+          rec._lkBR === im.onBeforeRender &&
+          rec._lkDRS === dr.start &&
+          rec._lkDRC === dr.count) {
+        return rec._lk;
+      }
+    }
+    const atVal = m._alphaTest !== undefined ? m._alphaTest : m.alphaTest;
+    rec._lk = null; rec._lkPerm = false;
+    rec._lkM = m; rec._lkMV = mv; rec._lkG = g; rec._lkMap = m.map;
+    rec._lkA = atVal; rec._lkS = m.side; rec._lkT = m.transparent; rec._lkO = m.opacity;
+    rec._lkDW = m.depthWrite; rec._lkV = m.visible; rec._lkC = m.vertexColors; rec._lkF = m.fog;
+    rec._lkRO = im.renderOrder; rec._lkL = im.layers.mask; rec._lkBR = im.onBeforeRender;
+    rec._lkDRS = dr.start; rec._lkDRC = dr.count;
+    const isLam = !!m.isMeshLambertMaterial, isBas = !!m.isMeshBasicMaterial;
+    if (!isLam && !isBas) { rec._lkPerm = true; return null; }
+    const A = g.attributes;
+    if (im.morphTexture || g._cbzHalf || !A.normal || (g.morphAttributes.position && g.morphAttributes.position.length)) { rec._lkPerm = true; return null; }
+    if (im.renderOrder || im.layers.mask !== 1 || im.onBeforeRender !== NOOP || dr.start || dr.count !== Infinity) return null;
     if (m.transparent || m.opacity !== 1 || m.side === 1 || m.polygonOffset || !m.fog || m.flatShading || m.wireframe || !m.depthTest || !m.depthWrite || !m.colorWrite || !m.visible || m.stencilWrite || m.blending !== 1 || !m.toneMapped || m.alphaHash || m.alphaToCoverage || m.clippingPlanes || m.dithering) return null;
-    if (!page && (m.alphaTest > 0 || m.map)) return null;
+    const own = OWN.call(m, "onBeforeCompile") || OWN.call(m, "customProgramCacheKey"), pin = A.pinUv;
+    const page = own && pin && pin.isInstancedBufferAttribute && !!m.map && OWN.call(m, "customProgramCacheKey") && m.customProgramCacheKey() === "pedinst-page";
+    if (page && !isLam) { rec._lkPerm = true; return null; }
+    if (own && !page) { if (m.map || !pin || !pin.isInstancedBufferAttribute) rec._lkPerm = true; return null; }
+    if (!page && (atVal > 0 || m.map)) return null;
     for (let i = 1; i < PICS.length; i++) if (m[PICS[i]]) return null;
-    for (const k in g.attributes) if (!LOOK_L[k] && !(k === "pinUv" && page)) return null;
-    const w = words(m); if (w > 3 || w === 2 || w && !m.isMeshLambertMaterial || oddField(m)) return null;
-    return (rec.lkey = (soft(m) ? "S" : "") + (m.side === 2 ? "2" : "1") + (w ? w === 3 ? "H" : "L" : "") + (page ? "p" + m.map.uuid + "|" + m.alphaTest : ""));
+    for (const k in A) if (!LOOK_L[k] && !(k === "pinUv" && page)) { rec._lkPerm = true; return null; }
+    const w = words(m);
+    if (w > 3 || w === 2 || (w && !isLam)) { rec._lkPerm = true; return null; }
+    if (oddField(m)) return null;
+    return (rec._lk = (soft(m) ? "S" : "") + (m.side === 2 ? "2" : "1") + (w ? (w === 3 ? "H" : "L") : "") + (page ? "p" + m.map.uuid + "|" + atVal : ""));
   }
   /* A PICTURE THAT IS NEW TO THE CARD GOES THERE WHOLE. Three makes room for it and then sends the ranges that were named, if any
      were: when the table had grown and another shape joined it in the same picture, that one was all the card got, and every
@@ -1510,14 +1591,25 @@
     if (o.isInstancedMesh) return packPool(o);
     const g = o.geometry, X = g.index, n = X ? X.count : 0;
     const u = o.userData;
-    if (u && u.packPage) { const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2; anyway(); if (!P.parts.size || P.want !== V.frame && (ask5(x, y, z, Math.hypot(B.max.x - x, B.max.y - y, B.max.z - z), 1e6), !seen(true, false))) { P.no = V.frame; S.skipped++; return true; } if (!pageThere(P)) { P.no = V.frame; return true; } P.last = V.frame; P.g.drawRange.count = 0; return false; }
-    if (u && u.packLets) { const Z = u.packLets; Z.g.instanceCount = 0; if (Z.used < V.frame - 90) { Z.no = V.frame; return true; } return false; }      // (filled when all have been asked)
+    if (u) {
+      if (u.packPage) {
+        const P = u.packPage, B = P.box, x = (B.min.x + B.max.x) / 2, y = (B.min.y + B.max.y) / 2, z = (B.min.z + B.max.z) / 2;
+        anyway();
+        const bx = B.max.x - x, by = B.max.y - y, bz = B.max.z - z;
+        if (!P.parts.size || (P.want !== V.frame && (ask5(x, y, z, Math.sqrt(bx * bx + by * by + bz * bz), 1e6), !seen(true, false)))) { P.no = V.frame; S.skipped++; return true; }
+        if (!pageThere(P)) { P.no = V.frame; return true; }
+        P.last = V.frame; P.g.drawRange.count = 0; return false;
+      }
+      if (u.packLets) { const Z = u.packLets; Z.g.instanceCount = 0; if (Z.used < V.frame - 90) { Z.no = V.frame; return true; } return false; }      // (filled when all have been asked)
+    }
     if (o._cbzSt !== null && V.stand) { if (standing(o, g)) return true; if (o._cbzSt && o._cbzSt.wait) return tiny(o, g); }
-    if (u && u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
-    if (u && u.packSelf) {
-      const r = u.packSelf(V, o); if (u.waterSurface) CBZ.seaShown = r !== 0; if (r === 0) { S.skipped++; return true; }
-      if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
-      return false;
+    if (u) {
+      if (u.packIn && u.packIn.parent === o.parent) { S.skipped++; return true; }      // (one mesh stands for it here)
+      if (u.packSelf) {
+        const r = u.packSelf(V, o); if (u.waterSurface) CBZ.seaShown = r !== 0; if (r === 0) { S.skipped++; return true; }
+        if (r) { swapped.push(1, g, X, r); g.index = r.i; g.drawRange.count = r.k; S.sent += r.k / 3; if (r.new) { r.new = false; S.bytes += r.k * r.i.array.BYTES_PER_ELEMENT; S.repacks++; } }
+        return false;
+      }
     }
     // small and whole: is there a pixel of it?
     if (n < MESH_MIN * 3 || g._cbzPackNo) return tiny(o, g);
@@ -1536,8 +1628,9 @@
       if (tiny(o, g)) return true;
       hold(o, g, true); S.waited++; return false;      // (whole, until its turn)
     } else if (!sameM(rec.W, o.matrixWorld.elements)) { moveMesh(rec, o); }
-    S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(o.material) ? V.fog : 1e9;
-    const turned = !!rec.D && !Array.isArray(o.material) && o.material.side === 0 && CBZ.CONFIG.DRAW_PACK_FACES !== false; if (turned !== rec.C.f) { rec.C.f = turned; rec.k = -1; rec.epoch = -1; }
+    const mat = o.material;
+    S.meshes++; S.whole += n / 3; V.limit = reach; V.flim = foggy(mat) ? V.fog : 1e9;
+    const turned = !!rec.D && mat && mat.isMaterial === true && mat.side === 0 && CBZ.CONFIG.DRAW_PACK_FACES !== false; if (turned !== rec.C.f) { rec.C.f = turned; rec.k = -1; rec.epoch = -1; }
     if (V.sun && o.castShadow) CAST.push(rec, g, X);
     onHand(rec); if (!choose(rec, false)) { S.skipped++; return true; }
     if (rec.k < 0) gatherIndex(rec);
@@ -1561,22 +1654,46 @@
   }
   function tiny(o, g) {
     if (o.frustumCulled === false) return false;      // (its owner says its bounds are not to be gone by)
-    const s = g.boundingSphere, reach = o.userData && o.userData.packReach;
-    if (reach && s && _v.copy(s.center).applyMatrix4(o.matrixWorld).distanceTo(_v2.set(V.x, V.y, V.z)) - s.radius > reach) { S.skipped++; return true; }
-    if (!s || !(s.radius > 0) || s.radius > 40 || o.isSkinnedMesh || (o.userData && o.userData.packAll)) return false;
-    const e = o.matrixWorld.elements, kx = Math.sqrt(e[0] * e[0] + e[1] * e[1] + e[2] * e[2]), ky = Math.sqrt(e[4] * e[4] + e[5] * e[5] + e[6] * e[6]), kz = Math.sqrt(e[8] * e[8] + e[9] * e[9] + e[10] * e[10]), r = s.radius * Math.max(kx, ky, kz);
-    const c = s.center, dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x, dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y, dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
-    const d = Math.sqrt(dx * dx + dy * dy + dz * dz) - r; if (d < 8) return false;
-    if (dx * V.fx + dy * V.fy + dz * V.fz - r > V.fog && foggy(o.material)) { S.skipped++; return true; }
+    const s = g.boundingSphere;
+    if (!s) return false;
+    const u = o.userData, e = o.matrixWorld.elements, c = s.center;
+    const dx = e[0] * c.x + e[4] * c.y + e[8] * c.z + e[12] - V.x;
+    const dy = e[1] * c.x + e[5] * c.y + e[9] * c.z + e[13] - V.y;
+    const dz = e[2] * c.x + e[6] * c.y + e[10] * c.z + e[14] - V.z;
+    const d2 = dx * dx + dy * dy + dz * dz;
+    const reach = u && u.packReach;
+    if (reach) {
+      const rlim = reach + s.radius;
+      if (rlim < 0 || d2 > rlim * rlim) { S.skipped++; return true; }
+    }
+    if (!(s.radius > 0) || s.radius > 40 || o.isSkinnedMesh || (u && u.packAll)) return false;
+    const kx2 = e[0] * e[0] + e[1] * e[1] + e[2] * e[2];
+    const ky2 = e[4] * e[4] + e[5] * e[5] + e[6] * e[6];
+    const kz2 = e[8] * e[8] + e[9] * e[9] + e[10] * e[10];
+    const kMax2 = kx2 > ky2 ? (kx2 > kz2 ? kx2 : kz2) : (ky2 > kz2 ? ky2 : kz2);
+    const r = s.radius * (kMax2 === 1 ? 1 : Math.sqrt(kMax2));
+    const nearR = r + 8;
+    if (d2 < nearR * nearR) return false;
+    const d = Math.sqrt(d2) - r;
+    const f = dx * V.fx + dy * V.fy + dz * V.fz;
+    const mat = o.material;
+    if (f - r > V.fog && foggy(mat)) { S.skipped++; return true; }
     if (V.oc !== null && d > 18) {
-      const q = V.oc.q; q[0] = dx * V.rx + dy * V.ry + dz * V.rz; q[1] = dx * V.ux + dy * V.uy + dz * V.uz; q[2] = dx * V.fx + dy * V.fy + dz * V.fz; q[3] = r + 0.4; AT[0] = dx + V.x; AT[1] = dy + V.y; AT[2] = dz + V.z;
+      const q = V.oc.q; q[0] = dx * V.rx + dy * V.ry + dz * V.rz; q[1] = dx * V.ux + dy * V.uy + dz * V.uz; q[2] = f; q[3] = r + 0.4; AT[0] = dx + V.x; AT[1] = dy + V.y; AT[2] = dz + V.z;
       if (hidAt(V.oc)) { S.skipped++; return true; }
     }
     // (a sign seen from behind: one flat face, one side of it, and it looks the other way. It was a draw all the
     // same. Its front is local +z, mirrored or not: three turns the winding with the matrix)
-    if (g.type === "PlaneGeometry" && o.material && o.material.side === 0 && s.center.z === 0 && okMat(o.material) && dx * e[8] + dy * e[9] + dz * e[10] > 0) { S.skipped++; return true; }
+    if (g.type === "PlaneGeometry" && mat && mat.side === 0 && c.z === 0 && okMat(mat) && dx * e[8] + dy * e[9] + dz * e[10] > 0) { S.skipped++; return true; }
     let small = r * 2 * V.ph < TUNE.small * d;
-    if (!small && d > 20 && (g._cbzProto || g.boundingBox || !asleep(g.attributes.position))) { const p = protoOf(g, o.material); if (p) { const A = p.w * kx, B = p.h * ky, D = p.d * kz; small = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D)) * V.ph < TUNE.thin * d; } }
+    if (!small && d > 20 && (g._cbzProto || g.boundingBox || !asleep(g.attributes.position))) {
+      const p = protoOf(g, mat);
+      if (p) {
+        const kx = kx2 === 1 ? 1 : Math.sqrt(kx2), ky = ky2 === 1 ? 1 : Math.sqrt(ky2), kz = kz2 === 1 ? 1 : Math.sqrt(kz2);
+        const A = p.w * kx, B = p.h * ky, D = p.d * kz;
+        small = Math.max(Math.min(A, B), Math.min(Math.max(A, B), D)) * V.ph < TUNE.thin * d;
+      }
+    }
     if (small) S.skipped++;
     return small;
   }
@@ -1600,69 +1717,88 @@
     try { return pack(o, cam); } catch (e) { o._cbzPkOdd = true; try { odd(o, "threw " + (e && e.message)); } catch (e2) {} return false; }
   }
   function packPool(im) {
-    if (im.userData.packPlain) return packPlain(im, im.userData.packPlain);
+    const u = im.userData;
+    if (u.packPlain) return packPlain(im, u.packPlain);
     let rec = im._cbzPk;
     if (rec === null) return false;
+    const g = im.geometry, mat = im.material;
     if (rec === undefined) {
       if (!fit(im)) { im._cbzPk = null; return false; }
-      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1, sW: new Float64Array(16), hasSW: false, n: -1, W: undefined, wBuf: new Float64Array(16), xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(im.geometry) };
+      im._cbzPk = rec = {
+        C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1,
+        sW: new Float64Array(16), hasSW: false, n: -1, W: undefined, wBuf: new Float64Array(16),
+        xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(g), x: undefined,
+        onL: false, shp: null, shpG: null, shpM: null,
+        _lk: undefined, _lkPerm: false, _lkM: null, _lkMV: -1, _lkG: null, _lkMap: undefined,
+        _lkA: 0, _lkS: 0, _lkT: false, _lkO: 1, _lkDW: true, _lkV: true, _lkC: false, _lkF: true,
+        _lkRO: 0, _lkL: 1, _lkBR: null, _lkDRS: 0, _lkDRC: Infinity
+      };
       im.addEventListener("dispose", gone);
-      for (const k in im.geometry.attributes) if (im.geometry.attributes[k].isInstancedBufferAttribute) { (rec.x || (rec.x = [])).push(k); im.geometry._cbzPoolOf = im; }
+      const A0 = g.attributes;
+      for (const k in A0) if (A0[k].isInstancedBufferAttribute) { (rec.x || (rec.x = [])).push(k); g._cbzPoolOf = im; }
     }
-    if (!im.count) return true;
+    const cnt = im.count;
+    if (!cnt) return true;
     if (im.boundingSphere === null) im.computeBoundingSphere();      // (three sorts by it, and rays start with it: measured on the whole pool, before the swap)
     const M = im.instanceMatrix, ver = M.version;
-    S.whole += im.count * rec.tri;
+    S.whole += cnt * rec.tri;
     // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
-    V.limit = Math.min(im.userData.packFar ? V.far : 1e9, (im.userData.drawAir || im.userData.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : im.userData.drawDist || 1e9); V.flim = foggy(im.material) ? V.fog : 1e9;
-    const eW = im.matrixWorld.elements;
+    V.limit = Math.min(u.packFar ? V.far : 1e9, (u.drawAir || u.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : u.drawDist || 1e9);
+    V.flim = foggy(mat) ? V.fog : 1e9;
+    const W = im.matrixWorld, eW = W.elements;
     const moved = (im.matrixAutoUpdate === false && im.matrixWorldNeedsUpdate === false && rec.W !== undefined)
       ? (rec.W ? (rec.W[12] !== eW[12] || rec.W[13] !== eW[13] || rec.W[14] !== eW[14] || rec.W[0] !== eW[0] || rec.W[5] !== eW[5] || rec.W[10] !== eW[10]) : (eW[12] !== 0 || eW[13] !== 0 || eW[14] !== 0 || eW[0] !== 1 || eW[5] !== 1 || eW[10] !== 1))
-      : (rec.W ? !sameM(rec.W, eW) : rec.W === undefined || !isPlain(im.matrixWorld));
-    const fresh = moved || ver !== rec.ver || rec.n !== im.count;
+      : (rec.W ? !sameM(rec.W, eW) : rec.W === undefined || !isPlain(W));
+    const fresh = moved || ver !== rec.ver || rec.n !== cnt;
     // (written again since the last look, not only still waiting to be divided)
-    if (fresh && (ver !== rec.sv || im.count !== rec.sn || !rec.hasSW || !sameM(rec.sW, eW))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; copyM(rec.sW, eW); rec.hasSW = true; }
+    if (fresh && (ver !== rec.sv || cnt !== rec.sn || !rec.hasSW || !sameM(rec.sW, eW))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = cnt; copyM(rec.sW, eW); rec.hasSW = true; }
     else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
     // (its shape among the others, one draw for all of them: the lists, above)
-    let Z = null, shp = null; const few = im.count <= FEW || rec.runs >= HOT_AFTER || im.userData.packNear || im.userData.packAbove, key = V.lets ? listOf(im, rec) : null;
+    let Z = null, shp = null;
+    const isHot = rec.runs >= HOT_AFTER;
+    const few = cnt <= FEW || isHot || u.packNear || u.packAbove;
+    const key = V.lets ? listOf(im, rec) : null;
     if (key !== null) {
-      const g = im.geometry, A = g.attributes, m = im.material, cs = rec.shp;
-      if (cs && !cs.dead && rec.shpG === g && rec.shpM === m && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (m.vertexColors && A.color || null) && !(cs.wide && m.map)) { cs.seen = V.frame; shp = cs; }
-      else { shp = shapeOf(g, m); rec.shp = shp || null; rec.shpG = g; rec.shpM = m; }
-      if (shp && im.count * shp.k < (STAND_U32 ? 200000 : 60000)) { Z = letSet(key, im, rec.runs >= HOT_AFTER); if (!ready(Z)) Z = null; }
+      const A = g.attributes, cs = rec.shp;
+      if (cs && !cs.dead && rec.shpG === g && rec.shpM === mat && cs.pv === A.position.version && cs.X === g.index && cs.U === (A.uv || null) && cs.F === (A.bodyFx || null) && cs.C === (mat.vertexColors && A.color || null) && !(cs.wide && mat.map)) { cs.seen = V.frame; shp = cs; }
+      else { shp = shapeOf(g, mat); rec.shp = shp || null; rec.shpG = g; rec.shpM = mat; }
+      if (shp && cnt * shp.k < (STAND_U32 ? 200000 : 60000)) { Z = letSet(key, im, isHot); if (!ready(Z)) Z = null; }
     }
     if (rec.onL !== (Z !== null)) { rec.onL = Z !== null; rec.k = -1; rec.pk = null; rec.epoch = -1; drop(rec); }
-    onHand(rec); if (few) {
+    onHand(rec);
+    const rx = rec.x;
+    if (few) {
       S.hot++;
-      let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
-      const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
+      let q = 0; if (rx) { const A = g.attributes; for (let xi = 0; xi < rx.length; xi++) q += A[rx[xi]].version; }
+      const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rx && q !== rec.xv);
       const ep = !im.castShadow ? V.nonSunEp : V.epoch;
       if (fresh || rec.C || dressed || rec.epoch !== ep || rec.lim !== V.limit || rec.flim !== V.flim) {
-        if (gatherEach(rec, im, fresh || !!rec.C || dressed, Z !== null) < 0) { odd(im, "no size"); return !im.geometry.attributes.position.count; }      // (not one corner: nothing to draw)
-        rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : copyM(rec.wBuf, im.matrixWorld.elements);
+        if (gatherEach(rec, im, fresh || !!rec.C || dressed, Z !== null) < 0) { odd(im, "no size"); return !g.attributes.position.count; }      // (not one corner: nothing to draw)
+        rec.C = null; rec.ver = ver; rec.n = cnt;
+        if (moved || rec.W === undefined) rec.W = isPlain(W) ? null : copyM(rec.wBuf, eW);
         rec.epoch = ep; rec.lim = V.limit; rec.flim = V.flim;
       }
       if (!rec.k) { S.skipped++; return true; }
     } else {
       if (fresh || !rec.C) {
-        if (poolMs >= TUNE.poolMs) { S.waited++; S.sent += im.count * rec.tri; allOfIt(im); return false; }      // (whole, until its turn)
+        if (poolMs >= TUNE.poolMs) { S.waited++; S.sent += cnt * rec.tri; allOfIt(im); return false; }      // (whole, until its turn)
         const t0 = performance.now();
         if (!buildPool(im, rec)) { odd(im, "no size"); return false; }
         const ms = performance.now() - t0; rec.ver = ver; S.built++; S.buildMs += ms; poolMs += ms;
-        const tr = CBZ.drawPack.trace; if (tr) { const k = (im.name || (im.material && im.material.name) || "pool") + " of " + im.count; tr[k] = (tr[k] || 0) + 1; }      // (tools: who makes it divide again)
+        const tr = CBZ.drawPack.trace; if (tr) { const k = (im.name || (mat && mat.name) || "pool") + " of " + cnt; tr[k] = (tr[k] || 0) + 1; }      // (tools: who makes it divide again)
       }
       S.pools++;
       if (im.instanceColor && rec.cv !== im.instanceColor.version) rec.k = -1;
-      if (rec.x) { let q = 0; for (const k of rec.x) q += im.geometry.attributes[k].version; if (q !== rec.xv) rec.k = -1; }
+      if (rx) { let q = 0; const A = g.attributes; for (let xi = 0; xi < rx.length; xi++) q += A[rx[xi]].version; if (q !== rec.xv) rec.k = -1; }
       if (!choose(rec, im.castShadow)) { S.skipped++; return true; }
-      if (rec.k < 0) { if (Z) { letPicks(rec); rec.cv = im.instanceColor ? im.instanceColor.version : -1; if (rec.x) { rec.xv = 0; for (const k of rec.x) rec.xv += im.geometry.attributes[k].version; } } else gather(rec, im); }
+      if (rec.k < 0) { if (Z) { letPicks(rec); rec.cv = im.instanceColor ? im.instanceColor.version : -1; if (rx) { let q = 0; const A = g.attributes; for (let xi = 0; xi < rx.length; xi++) q += A[rx[xi]].version; rec.xv = q; } } else gather(rec, im); }
     }
     if (Z) { S.sent += rec.k * rec.tri; onList(im, rec, Z, shp); return true; }
     S.sent += rec.k * rec.tri;
-    swapped.push(0, im, M, im.instanceColor, im.count);
+    swapped.push(0, im, M, im.instanceColor, cnt);
     im.instanceMatrix = rec.m; if (im.instanceColor) im.instanceColor = rec.c; im.count = rec.k;
-    halve(im.geometry);
-    if (rec.x) for (const k of rec.x) { im.geometry._cbzPoolOf = im; const A = im.geometry.attributes; swapped.push(2, A, k, A[k], rec); A[k] = rec["x_" + k]; }
+    halve(g);
+    if (rx) { g._cbzPoolOf = im; const A = g.attributes; for (let xi = 0; xi < rx.length; xi++) { const k = rx[xi]; swapped.push(2, A, k, A[k], rec); A[k] = rec["x_" + k]; } }
     return false;
   }
   const tris = (g) => (g._cbzHalf || (g.index ? g.index.count : g.attributes.position.count)) / 3;
