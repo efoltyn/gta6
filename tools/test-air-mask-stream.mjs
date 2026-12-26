@@ -164,3 +164,45 @@ function settle(src, check) {
 function run(label, src, check) { console.log(label, JSON.stringify({...flight(src, check), ...settle(src, check)})); }
 if (before) run(before, execFileSync("git", ["show", before + ":src/core/fxwarm.js"], {encoding:"utf8"}), false);
 run("current", source, true);
+
+// Exercise an actual Three material's first draw with a crater already
+// open. Keeping the newly cached program but discarding its uniform table
+// crashes that draw inside Three's clippingPlanes setup.
+async function coldDraw() {
+  const {fakeGL, fakeCanvas} = await import("./lib/fake-gl.mjs");
+  globalThis.self = globalThis;
+  const gl = fakeGL({parallel:true});
+  const renderer = new T.WebGLRenderer({canvas:fakeCanvas(gl), context:gl});
+  const scene = new T.Scene(), camera = new T.PerspectiveCamera(60,1,0.1,200);
+  const ticks = new Map();
+  scene.fog = new T.Fog(0,10,150);
+  camera.position.set(0,1,4); camera.lookAt(0,0,0);
+  const CBZ = {CONFIG:{}, scene, camera, renderer, game:{mode:"city",state:"playing"},
+    player:{_aircraft:{}}, onAlways:(k,fn)=>ticks.set(k,fn),
+    groundSkin({name, extra}) {
+      const m = new T.MeshLambertMaterial(extra);
+      m.name = name; m.userData.groundSkin = true;
+      return m;
+    }};
+  const ctx = vm.createContext({window:{CBZ,THREE:T}, console, performance, globalThis});
+  vm.runInContext(readFileSync(new URL("../src/core/groundmask.js",import.meta.url),"utf8"),ctx);
+  vm.runInContext(source,ctx);
+  const slab = new T.Mesh(new T.PlaneGeometry(3,3),new T.MeshLambertMaterial());
+  slab.userData.worldSurface = true;
+  slab.rotation.x = -Math.PI/2;
+  scene.add(slab);
+  for (let i = 0; i < 18; i++) {
+    ticks.get(1.19)(); ticks.get(1.3)(1/25);
+    if (i%3 === 2) gl.fake.linkAll();
+  }
+  assert.equal(gl.fake.blocked,0);
+  assert.equal(CBZ.groundMaskApply([{x:0,y:0,z:0,r:0.5}]).length,1);
+  const material = CBZ.groundSkin({name:"farmland-ground", extra:{map:new T.Texture(),alphaTest:0.5}});
+  const farm = new T.Mesh(slab.geometry, material);
+  farm.rotation.x = slab.rotation.x;
+  scene.add(farm);
+  renderer.render(scene,camera);
+  assert.equal(gl.fake.blocked,0);
+  assert.equal(renderer.info.programs.filter(p => p.cbzDrawn && (p.cbzFragFlags&1)).length,2);
+}
+await coldDraw();
