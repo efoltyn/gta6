@@ -252,6 +252,8 @@
     Shovel:        { value: 30,  tag: "tool", melee: true, dmg: 34 },
     "Scout Drone": { value: 900, tag: "tool", fly: 1 },   // flown by its own camera (systems/quadcopter.js)
     "FPV Drone":   { value: 400, tag: "tool", fly: 1 },   // the same with a warhead under it: it does not come back
+    Wingsuit:      { value: 2400, tag: "tool", worn: 1 },  // flown from an aircraft or a roof (city/bailout.js); a parachute comes with it
+    Parachute:     { value: 600, tag: "tool", worn: 1 },   // an aircraft has one for everybody; this one is his, for roofs
     Ladder:        { value: 90,  tag: "tool" },          // a double one, with hooks: over a wall and down the other side (frontier/breach.js)
   };
 
@@ -406,7 +408,7 @@
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
     pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife", "Machete", "Sword", "Katana"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.
-    clothing:    ["Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
+    clothing:    ["Wingsuit", "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
                   "Bomber Jacket", "Silk Shirt", "Designer Jeans", "Loafers", "Designer Shades", "Fedora", "Designer Jacket",
                   "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Fur"],
     boutique:    ["Silk Shirt", "Designer Jeans", "Bomber Jacket", "Loafers", "Designer Shades", "Fedora",
@@ -426,7 +428,7 @@
                   "Sandwich", "Chips", "Candy Bar", "Beef Jerky", "Gum", "Coffee", "Cigarettes", "Lighter", "Newspaper",
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
-    hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
+    hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Parachute", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
                   "Pickaxe", "Shovel", "Ladder", "FPV Drone", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
@@ -456,7 +458,7 @@
     transit:     ["Hotdog", "Coffee", "Water", "Soda", "Energy Drink", "Sandwich", "Chips", "Candy Bar", "Gum", "Newspaper",
                   "Phone Charger", "Burner Phone"],
     cityhall:    [],
-    airfield:    ["Body Armor", "Medkit", "Air-to-Ground Missile", "Coffee", "Water", "Sandwich", "Candy Bar", "Newspaper"],
+    airfield:    ["Wingsuit", "Parachute", "Body Armor", "Medkit", "Air-to-Ground Missile", "Coffee", "Water", "Sandwich", "Candy Bar", "Newspaper"],
     racepark:    [],
   };
 

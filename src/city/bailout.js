@@ -1,48 +1,19 @@
 /* ============================================================
-   city/bailout.js — STEPPING OUT OF A FLYING AIRCRAFT.
+   city/bailout.js: OUT OF AN AIRCRAFT, AND EVERY WAY DOWN FROM THERE.
 
-   THE BUG THIS EXISTS TO KILL
-   ---------------------------
-   playeraircraft.js's exitAircraft() was written for a parked machine. It
-   zeroes attitude and velocity, forces `onGround`, drops the gear and stands
-   you on the floor beside the plane. Run that at 500m and the abandoned jet
-   silently teleports flat and lands itself while you appear on the tarmac
-   underneath. The owner's ask — "the plane should actually lose its pilot and
-   fall dramatically unless a pilot takes over" — is really two halves, and
-   this file owns both: the falling body, and the pilotless machine.
+   Two halves. The machine nobody flies any more (a graveyard spiral that tightens by itself, or somebody else aboard takes it),
+   and whoever stepped out of it. The shapes he wears and hangs from are city/jumpkit.js.
 
-   HOW A PILOTLESS AIRCRAFT BEHAVES, AND WHY
-   -----------------------------------------
-   Not a vertical drop. A real departure from controlled flight has a SHAPE,
-   and it comes from the aircraft being out of trim with nobody correcting:
-   any tiny bank grows because the lift vector tilts, which drops the nose,
-   which builds speed, which increases lift on the raised wing — the classic
-   graveyard spiral. So the model here is: seed a small roll from whatever
-   attitude you left it in, let bank feed pitch-down, let pitch-down feed
-   speed, let speed feed bank. It tightens on its own. Nobody scripted the
-   curve; it falls out of the feedback loop, which is why it looks different
-   every time depending on how you left the aeroplane.
+   HE FALLS     9.81, and the air: about 54 m/s flat, 75 head down. He looks where he wants to drift to and does.
+   HE FLIES     in a wingsuit: lift and drag of 1.6 square metres of cloth under 85 kg. Nothing here says how fast or how far: look
+                down and he dives and is fast, look up and he spends that speed on height, and with none left he mushes.
+                About 2.7 m forward for one down. He goes where one looks; a turn is a bank and costs height like one.
+   HE HANGS     under a ram-air canopy: 11 m/s forward, 4 down. One brake turns it, both slow it, and both pulled at the right
+                moment before the ground stop him (that is the flare: the speed he has is spent on not sinking). The main can be
+                let go; the reserve is the last one.
 
-   Helicopters get their own answer, because they have one: no collective
-   means no rotor thrust, so they descend fast with a torque-driven yaw spin
-   rather than a spiral.
-
-   "UNLESS A PILOT TAKES OVER"
-   ---------------------------
-   Good world logic, and this repo already flies NPC aircraft (aircraft.js
-   carries a `craft.pilot`). A machine with somebody else aboard — an airliner
-   with a cockpit crew, anything carrying a `pilot`/`copilot` — recovers,
-   levels out and flies on about its business. A single-seat fighter you just
-   stepped out of does not. That distinction is read from the aircraft rather
-   than hand-assigned per airframe.
-
-   THE PARACHUTE
-   -------------
-   Genuinely new — grep confirms this repo has never had one. Freefall until
-   you pull, then a canopy that actually slows and steers you. Pull too late
-   and you meet the ground at freefall speed, where the existing fall-damage
-   ladder in systems/physics.js is waiting; this file adds no second damage
-   path. Every aircraft carries one, per the ask.
+   Every aircraft carries a parachute. Who owns one, or a wingsuit (it comes with one), has it on a roof as well.
+   Too late, and the ground is where the ordinary fall ladder (systems/physics.js) takes over: there is no second one here.
 ============================================================ */
 (function () {
   "use strict";
@@ -50,36 +21,14 @@
   if (!CBZ) return;
   const THREE = window.THREE;
   CBZ.CONFIG = CBZ.CONFIG || {};
-
-  if (CBZ.CONFIG.BAILOUT == null) CBZ.CONFIG.BAILOUT = true;
-  if (CBZ.CONFIG.BAILOUT_CHUTE == null) CBZ.CONFIG.BAILOUT_CHUTE = true;
-  // A machine with someone else aboard recovers instead of falling.
-  if (CBZ.CONFIG.BAILOUT_TAKEOVER == null) CBZ.CONFIG.BAILOUT_TAKEOVER = true;
-  // Height above the surface below which stepping out is an ordinary exit
-  // rather than a bailout — you are landing/taxiing, not abandoning ship.
-  if (CBZ.CONFIG.BAILOUT_MIN_AGL == null) CBZ.CONFIG.BAILOUT_MIN_AGL = 9;
-  // BAILOUT_WATER_LANDING — splashing down ends the jump and hands the body to
-  // the swimmer. WHY THIS HAS TO EXIST: this file never integrates P.pos.y
-  // (systems/physics.js does), and over open water physics lands the body on
-  // the phantom flat y=0 floor — while the landing test below asks
-  // cityCraftFloorY, which over water correctly answers SEA_Y (-0.48). So the
-  // condition `y <= floor + 0.05` could never come true at sea: the canopy
-  // stayed open forever over a player standing on invisible water, and the
-  // swimmer's own fall-catcher (swim.js order 9.9) never fired because physics
-  // kept re-grounding the body. Flip false for the old (stuck) behaviour.
-  if (CBZ.CONFIG.BAILOUT_WATER_LANDING == null) CBZ.CONFIG.BAILOUT_WATER_LANDING = true;
-  // BAILOUT_CUTAWAY — pressing the deploy key again under canopy cuts it away
-  // (back to freefall; you can pull again). The owner's literal ask — "I can't
-  // close the parachute" — there was no way to end a canopy ride except
-  // touching down. Flip false to remove the verb.
-  if (CBZ.CONFIG.BAILOUT_CUTAWAY == null) CBZ.CONFIG.BAILOUT_CUTAWAY = true;
+  for (const [k, v] of [["BAILOUT", true], ["BAILOUT_CHUTE", true], ["BAILOUT_TAKEOVER", true], ["BAILOUT_WATER_LANDING", true], ["BAILOUT_CUTAWAY", true],
+    ["BAILOUT_MIN_AGL", 9]]) if (CBZ.CONFIG[k] == null) CBZ.CONFIG[k] = v;      // (MIN_AGL: lower than this, stepping out is just getting out)
 
   const on = () => CBZ.CONFIG.BAILOUT !== false;
-  const TERMINAL = -58;        // freefall terminal velocity, m/s
-  const CANOPY_SINK = -5.4;    // under a good canopy
-  const CANOPY_FWD = 9.5;      // canopy forward airspeed
-  const OPEN_SHOCK = 0.55;     // seconds of deceleration when it blooms
-  const CANOPY_HANG = 6.15;    // player root -> ram-air canopy centre
+  const { sin, cos, max, min, abs, hypot, exp, PI, sqrt } = Math, G = 9.81, VT = 54;
+  const clamp = (v, a, b) => (v < a ? a : v > b ? b : v), mix = (a, b, t) => a + (b - a) * t, ease = (r, dt) => 1 - exp(-r * dt), sm = (v) => { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+  const turnTo = (a, b) => { let d = (b - a) % (2 * PI); if (d > PI) d -= 2 * PI; if (d < -PI) d += 2 * PI; return d; };
+  const kit = () => CBZ.jumpKit || null;
 
   function terrainFloorAt(x, z) {
     if (CBZ.cityCraftFloorY) { try { return CBZ.cityCraftFloorY(x, z); } catch (e) {} }
@@ -105,499 +54,132 @@
   }
 
   /* ================= THE FALLING BODY ================= */
-  const F = {
-    active: false, phase: "", t: 0, yaw: 0, canopy: null, shock: 0,
-    opening: 0, flare: 0, harness: null, fpRig: null,
-  };
+  const F = { active: false, phase: "", t: 0, yaw: 0, vx: 0, vz: 0, canopy: null, opening: 0, openT: 0, openFor: 2.4, bl: 0, br: 0, flare: 0, left: 2, suit: false, bank: 0, tilt: 0, vf: 0, cl: 0.42, speed: 0, fill: 0, rearm: false, auto: 0 };
 
-  function cylinderBetween(parent, a, b, radius, material) {
-    const d = new THREE.Vector3().subVectors(b, a);
-    const len = d.length();
-    if (!(len > 0.0001)) return null;
-    const mesh = new THREE.Mesh(new THREE.CylinderGeometry(radius, radius, 1, 6), material);
-    setCylinderBetween(mesh, a, b);
-    parent.add(mesh);
-    return mesh;
+  /* YOUR OWN EYES. No pair of arms of its own any more: it is the same body, the same cloth and the same lines everybody sees, looked at
+     from where the head is (which goes, the lens is in it). In the suit the eye is a hand above the crown, where a camera sits on a
+     helmet, or the wings would be behind it. */
+  const EYE = { hid: [], on: false }, _h = THREE ? new THREE.Vector3() : null, _d = THREE ? new THREE.Vector3() : null;
+  function eyes(ch, st) {
+    const want = !!(st && CBZ.fps && CBZ.fps.active && ch && ch.group && ch.neck && CBZ.camera && !(CBZ.cineCam && CBZ.cineCam.active));
+    if (!want) { if (EYE.on) { EYE.on = false; if (EYE.near) { CBZ.camera.near = EYE.near; CBZ.camera.updateProjectionMatrix(); } for (const o of EYE.hid) o.visible = true; EYE.hid.length = 0; if (CBZ.fps && CBZ.fps.active && ch && ch.group) ch.group.visible = false; } return; }
+    if (!EYE.on) { EYE.on = true; EYE.near = CBZ.camera.near; for (const o of [ch.head, ch.neck]) if (o && o.visible !== false) { o.visible = false; EYE.hid.push(o); } }
+    ch.group.visible = true; ch.group.updateMatrixWorld(true); const cam = CBZ.camera, a = CBZ.cam.yaw, p = CBZ.cam.pitch, hung = st.phase === "canopy" || st.phase === "opening"; ch.neck.getWorldPosition(_h);
+    _d.set(-sin(a) * cos(p), -sin(p), -cos(a) * cos(p));
+    if (hung) { _h.y += 0.13; _h.addScaledVector(_d, 0.10); } else { const y = ch.group.rotation.y, b = st.suit ? 0.62 : 0.02; _h.x -= sin(y) * b; _h.z -= cos(y) * b; _h.y += st.suit ? 0.40 : 0.17; }
+    if (cam.near > 0.12) { cam.near = 0.12; cam.updateProjectionMatrix(); } cam.position.copy(_h); _h.add(_d); cam.up.set(0, 1, 0); cam.lookAt(_h); cam.rotateZ(-(F.bank || 0) * (st.suit ? 0.7 : 0.5)); cam.updateMatrixWorld(true);
   }
+  CBZ.onAlways(99, function () { const ch = CBZ.playerChar; eyes(ch, ch && ch.skydiving && !(CBZ.player && CBZ.player.dead) ? ch.skydiving : null); });
 
-  function setCylinderBetween(mesh, a, b) {
-    const d = new THREE.Vector3().subVectors(b, a);
-    const len = d.length();
-    if (!mesh || !(len > 0.0001)) return;
-    mesh.position.copy(a).add(b).multiplyScalar(0.5);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize());
-    mesh.scale.set(1, len, 1);
+  // ---- what he has
+  const owns = (name) => { const E = CBZ.cityEcon; try { return !!(E && E.count && E.count(name) > 0); } catch (e) { return false; } };
+  const suited = () => CBZ.game && CBZ.game.cityOutfitId === "wingsuit";
+  // put on, or taken off again for what he had on before (the bag: city/itemicons.js)
+  function wear(name) {
+    const g = CBZ.game, ch = CBZ.playerChar; if (!g || !owns(name) || F.active) return false;
+    if (/wing/i.test(name)) {
+      if (suited()) { const was = g._suitOver; g._suitOver = null; if (CBZ.cityWearOutfit) CBZ.cityWearOutfit(was && was !== "wingsuit" ? was : "street", { silent: true }); }
+      else { g._suitOver = g.cityOutfitId; if (CBZ.cityWearOutfit) CBZ.cityWearOutfit("wingsuit", { silent: true }); g.cityPackOn = true; }
+    } else g.cityPackOn = !g.cityPackOn;
+    if (CBZ.sfx) { try { CBZ.sfx("cloth"); } catch (e) {} } dressed(ch); return true;
   }
-
-  function makeCanopy() {
-    if (!THREE) return null;
-    const g = new THREE.Group();
-    g.name = "bailout-ram-air-canopy";
-    g.userData.bailoutCanopy = true;
-    const fabric = new THREE.Group();
-    fabric.name = "bailout-canopy-fabric";
-    g.add(fabric);
-    g._fabric = fabric;
-
-    // A modern sport parachute is a RAM-AIR WING, not a hemispherical umbrella:
-    // inflated rectangular cells, a shallow spanwise arch and a front/rear
-    // chord. Thirteen overlapping cell boxes fit this game's authored block
-    // language while preserving the silhouette in the reference photographs.
-    const WIDTH = 7.15, CHORD = 2.45, CELLS = 13;
-    const cellW = WIDTH / CELLS;
-    const red = new THREE.MeshStandardMaterial({ color: 0xdf3f31, roughness: 0.72, metalness: 0, side: THREE.DoubleSide });
-    const cream = new THREE.MeshStandardMaterial({ color: 0xf4efe5, roughness: 0.76, metalness: 0, side: THREE.DoubleSide });
-    const edge = new THREE.MeshStandardMaterial({ color: 0x811d24, roughness: 0.82, metalness: 0 });
-    const intake = new THREE.MeshBasicMaterial({ color: 0x241d24, side: THREE.DoubleSide });
-    const archAt = (x) => 0.24 + 0.92 * (1 - Math.pow((x / (WIDTH * 0.5)), 2));
-    const chordAt = (x) => CHORD * (0.84 + 0.16 * (1 - Math.pow((x / (WIDTH * 0.5)), 2)));
-    for (let i = 0; i < CELLS; i++) {
-      const x = -WIDTH * 0.5 + cellW * (i + 0.5);
-      const y = archAt(x);
-      const chord = chordAt(x);
-      const slope = Math.atan((-1.84 * x) / Math.pow(WIDTH * 0.5, 2));
-      const cell = new THREE.Mesh(new THREE.BoxGeometry(cellW * 1.035, 0.34, chord), (i & 1) ? cream : red);
-      cell.position.set(x, y, 0);
-      cell.rotation.z = slope;
-      cell.castShadow = true;
-      cell.receiveShadow = true;
-      fabric.add(cell);
-      // Dark open-cell mouths make the leading edge read as an inflated wing
-      // instead of a striped awning or a flat rectangle.
-      const mouth = new THREE.Mesh(new THREE.BoxGeometry(cellW * 0.78, 0.17, 0.035), intake);
-      mouth.position.set(x, y - 0.025, chord * 0.5 + 0.02);
-      mouth.rotation.z = slope;
-      fabric.add(mouth);
-      // A narrow trailing lip closes the planform when viewed from behind.
-      const lip = new THREE.Mesh(new THREE.BoxGeometry(cellW * 1.03, 0.08, 0.09), edge);
-      lip.position.set(x, y - 0.13, -chord * 0.5);
-      lip.rotation.z = slope;
-      fabric.add(lip);
-    }
-
-    // REAL LINE CASCADES. Upper lines fan from individual cells into four
-    // cascade junctions; only four load-bearing risers continue to two shoulder
-    // groups on the harness. No line touches the player's feet and no twelve
-    // independent strings converge on one impossible point.
-    const upperMat = new THREE.LineBasicMaterial({ color: 0xe8edf2, transparent: true, opacity: 0.72 });
-    const riserMat = new THREE.MeshBasicMaterial({ color: 0x20262d });
-    const upperPts = [];
-    const upperPairs = [];
-    const anchors = [];
-    const cascadeNodes = [];
-    const risers = [];
-    for (const side of [-1, 1]) {
-      for (const row of [-1, 1]) {
-        const node = new THREE.Vector3(side * 0.92, -2.52, row * 0.22);
-        const anchor = new THREE.Vector3(side * 0.36, -4.62, row * 0.10);
-        const nodeIndex = cascadeNodes.length;
-        cascadeNodes.push(node);
-        anchors.push(anchor);
-        for (let j = 0; j < 5; j++) {
-          const x = side * (0.52 + j * 0.62);
-          const chord = chordAt(x);
-          const top = new THREE.Vector3(x, archAt(x) - 0.19, row * chord * 0.34);
-          upperPts.push(top, node.clone());
-          upperPairs.push({ top, nodeIndex });
-        }
-        risers.push(cylinderBetween(g, node, anchor, 0.026, riserMat));
-      }
-    }
-    const upperLines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(upperPts), upperMat);
-    upperLines.name = "canopy-cascaded-suspension-lines";
-    g.add(upperLines);
-
-    g.userData.cells = CELLS;
-    g.userData.upperLineCount = upperPts.length / 2;
-    g.userData.riserCount = anchors.length;
-    g.userData.cascadeNodes = cascadeNodes.map((point) => point.toArray());
-    g.userData.harnessAnchors = anchors.map((point) => point.toArray());
-    g.userData.hang = CANOPY_HANG;
-    g._lineLayout = {
-      upperLines, upperPairs, cascadeNodes, anchors, risers,
-      openingNodes: cascadeNodes.map((point) => point.clone()),
-    };
-    g.position.y = CANOPY_HANG;
-    setCanopyOpening(g, 1);
-    return g;
-  }
-
-  function setCanopyOpening(canopy, value) {
-    if (!canopy) return;
-    const o = Math.max(0, Math.min(1, value == null ? 1 : value));
-    const sx = 0.34 + o * 0.66;
-    const sy = 0.18 + o * 0.82;
-    const sz = 0.58 + o * 0.42;
-    const lift = -1.1 * (1 - o);
-    if (canopy._fabric) {
-      canopy._fabric.scale.set(sx, sy, sz);
-      canopy._fabric.position.y = lift;
-    }
-    const layout = canopy._lineLayout;
-    if (layout && layout.upperLines && layout.upperLines.geometry) {
-      for (let i = 0; i < layout.cascadeNodes.length; i++) {
-        const full = layout.cascadeNodes[i];
-        const tucked = layout.openingNodes[i];
-        tucked.set(
-          (full.x < 0 ? -0.46 : 0.46) + (full.x - (full.x < 0 ? -0.46 : 0.46)) * o,
-          -3.08 + (full.y + 3.08) * o,
-          (full.z < 0 ? -0.10 : 0.10) + (full.z - (full.z < 0 ? -0.10 : 0.10)) * o
-        );
-      }
-      const positions = layout.upperLines.geometry.attributes.position;
-      for (let i = 0; i < layout.upperPairs.length; i++) {
-        const pair = layout.upperPairs[i];
-        const top = pair.top;
-        const node = layout.openingNodes[pair.nodeIndex];
-        positions.setXYZ(i * 2, top.x * sx, top.y * sy + lift, top.z * sz);
-        positions.setXYZ(i * 2 + 1, node.x, node.y, node.z);
-      }
-      positions.needsUpdate = true;
-      layout.upperLines.geometry.computeBoundingSphere();
-      for (let i = 0; i < layout.risers.length; i++) {
-        setCylinderBetween(layout.risers[i], layout.openingNodes[i], layout.anchors[i]);
-      }
-    }
-    canopy.userData.opening = o;
-  }
-
-  // The harness is part of the PLAYER, not part of the canopy. It moves with
-  // the torso in freefall and remains visible after a cutaway; the pack,
-  // shoulder webbing, chest strap, hip belt and thigh loops make the load path
-  // physically readable before the first suspension line begins.
-  function ensureHarness(ch) {
-    if (!THREE || !ch || !ch.body || !ch.parts) return null;
-    if (ch._bailoutHarness) return ch._bailoutHarness;
-    const web = new THREE.MeshStandardMaterial({ color: 0x202832, roughness: 0.92, metalness: 0.02 });
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x3c4653, roughness: 0.88, metalness: 0.01 });
-    const reserveMat = new THREE.MeshStandardMaterial({ color: 0x9f2e2b, roughness: 0.84, metalness: 0 });
-    const root = new THREE.Group();
-    root.name = "bailout-harness";
-    root.userData.bailoutHarness = true;
-    function box(parent, w, h, d, material, x, y, z) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(x, y, z); mesh.castShadow = true; parent.add(mesh); return mesh;
-    }
-    box(root, 0.72, 0.78, 0.30, packMat, 0, 1.43, -0.40);       // main container
-    box(root, 0.54, 0.24, 0.34, reserveMat, 0, 1.77, -0.39);    // reserve flap
-    box(root, 0.10, 0.92, 0.07, web, 0.27, 1.43, 0.30);         // shoulder straps
-    box(root, 0.10, 0.92, 0.07, web, -0.27, 1.43, 0.30);
-    box(root, 0.66, 0.09, 0.07, web, 0, 1.37, 0.32);            // chest strap
-    box(root, 0.84, 0.11, 0.08, web, 0, 0.99, 0.28);           // hip belt
-    box(root, 0.09, 0.50, 0.09, web, 0.34, 1.83, 0.02);        // riser tabs
-    box(root, 0.09, 0.50, 0.09, web, -0.34, 1.83, 0.02);
-    ch.body.add(root);
-    const extra = [];
-    for (const leg of [ch.parts.ll, ch.parts.rl]) {
-      if (!leg) continue;
-      const loop = box(leg, 0.40, 0.10, 0.42, web, 0, -0.18, 0);
-      extra.push(loop);
-    }
-    ch._bailoutHarness = { root, extra };
-    return ch._bailoutHarness;
-  }
-
-  function setHarnessVisible(ch, visible) {
-    const h = ch && ch._bailoutHarness;
-    if (!h) return;
-    h.root.visible = !!visible;
-    for (const part of h.extra || []) part.visible = !!visible;
-  }
-
-  // First person needs its own near-camera read because city/view.js correctly
-  // hides the world body to prevent face clipping. These are not second physics
-  // arms: a small camera-child viewmodel mirrors the same phase record as the
-  // full character pose—simple block hands in the wind, then both hands on two risers.
-  //
-  // THE HANDS WEAR WHAT YOU WEAR (2026-08-16). They used to carry their own
-  // private wardrobe: a hard-coded 0x2d79ad sleeve and a hard-coded 0xe7ae83
-  // skin. So you could jump out of a window in a black suit and spend the
-  // entire freefall looking down at a blue long-sleeve shirt worn by nobody in
-  // the city, on hands whose tone did not even match the player rig's own
-  // (0xf0c39a). Geometry, pose, phase logic, render order and the depth
-  // behaviour below are all UNCHANGED — the only thing that moved is where the
-  // two colours come from: outfits.js's cityArmColors reads them straight off
-  // the body you are actually wearing, so these are your arms, not a lookalike.
-  const FP_SLEEVE_FALLBACK = 0x2d79ad;   // the pre-2026-08-16 literals, kept as
-  const FP_SKIN_FALLBACK = 0xe7ae83;     // the no-body floor: the rig always builds
-
-  // where a closed fist holds the brake toggle (fphands "grip" pose, hand size 1.7)
-  const TOGGLE_AT = THREE ? new THREE.Vector3(0, -0.056, -0.146) : null;
-  function makeFirstPersonRig() {
-    if (!THREE) return null;
-    const rig = new THREE.Group();
-    rig.name = "bailout-first-person-rig";
-    rig.userData.bailoutFirstPerson = true;
-    rig.position.z = -0.42; // keep the hands readable without filling the lens
-    // LIT and depth-tested (a jointed hand drawn with depthTest off paints its
-    // own fingers over each other); a depth-clear sentinel below keeps the
-    // world from cutting into them, the same trick fpsmode's viewmodel uses.
-    // skin and cloth show as authored, like the body's (world/materials.js)
-    const lookMat = CBZ.lookMat || function (m) { return m; };
-    const skin = lookMat(new THREE.MeshLambertMaterial({ color: FP_SKIN_FALLBACK, transparent: true }));
-    const sleeve = lookMat(new THREE.MeshLambertMaterial({ color: FP_SLEEVE_FALLBACK, transparent: true }));
-    const web = new THREE.MeshBasicMaterial({ color: 0x1e2731, depthTest: false, depthWrite: false });
-    const line = new THREE.LineBasicMaterial({ color: 0xe9edf1, transparent: true, opacity: 0.86, depthTest: false, depthWrite: false });
-    const brakeLine = new THREE.LineBasicMaterial({ color: 0xe84b3d, transparent: true, opacity: 0.94, depthTest: false, depthWrite: false });
-    const toggleMat = new THREE.MeshBasicMaterial({ color: 0xd94134, depthTest: false, depthWrite: false });
-    function box(parent, w, h, d, material, x, y, z) {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material);
-      mesh.position.set(x, y, z); parent.add(mesh); return mesh;
-    }
-    // systems/fphands.js's ONE hand + forearm (was two unlit boxes)
-    const FPH = CBZ.fpHands;
-    const HK = 1.7;
-    function hand(side) {
-      const h = new THREE.Group();
-      if (FPH) {
-        const m = FPH.makeHand(side, "open", skin);
-        m.scale.setScalar(HK);
-        h.add(m);
-        h.userData.handMesh = m;
-        const arm = FPH.makeArm({ fore: sleeve, upper: sleeve }, side);
-        FPH.poseArm(arm, new THREE.Vector3(0, 0, 0), new THREE.Vector3(side * 0.02, -0.03, 0.48), null, m.quaternion, HK, false);
-        h.add(arm);
-      } else {
-        box(h, 0.15, 0.13, 0.38, sleeve, 0, 0, 0.16);
-        box(h, 0.20, 0.10, 0.22, skin, 0, 0, -0.15);
-      }
-      const toggle = new THREE.Mesh(new THREE.TorusGeometry(0.057, 0.014, 5, 12), toggleMat);
-      toggle.position.copy(TOGGLE_AT);
-      toggle.rotation.y = Math.PI / 2;
-      toggle.visible = false;
-      h.add(toggle);
-      h.userData.toggle = toggle;
-      rig.add(h);
-      return h;
-    }
-    const left = hand(-1), right = hand(1);
-    const risers = new THREE.Group();
-    const linePts = [];
-    for (const side of [-1, 1]) {
-      const lower = new THREE.Vector3(side * 0.34, -0.03, -0.82);
-      const splitA = new THREE.Vector3(side * 0.52, 0.38, -1.02);
-      const splitB = new THREE.Vector3(side * 0.78, 0.92, -1.32);
-      cylinderBetween(risers, lower, splitA, 0.022, web);
-      linePts.push(splitA.clone(), splitB.clone());
-      linePts.push(splitA.clone().add(new THREE.Vector3(side * 0.035, 0, 0.03)), splitB.clone().add(new THREE.Vector3(side * 0.13, 0.02, -0.03)));
-    }
-    const lines = new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(linePts), line);
-    risers.add(lines);
-    risers.visible = false;
-    rig.add(risers);
-    const brakeLines = new THREE.LineSegments(
-      new THREE.BufferGeometry().setFromPoints([
-        new THREE.Vector3(), new THREE.Vector3(),
-        new THREE.Vector3(), new THREE.Vector3(),
-      ]),
-      brakeLine
-    );
-    brakeLines.visible = false;
-    rig.add(brakeLines);
-    rig._bailoutParts = { left, right, risers, brakeLines };
-    // The two materials the wardrobe owns. They are private to this rig (never
-    // cmat cache entries), so setHex on them is safe by construction — the
-    // clone-on-write trap cityPaintSlot exists for cannot apply here.
-    rig._bailoutSkin = {
-      sleeveMat: sleeve, skinMat: skin,
-      sleeve: FP_SLEEVE_FALLBACK, skin: FP_SKIN_FALLBACK,
-    };
-    rig.traverse(function (o) { o.renderOrder = 1200; o.frustumCulled = false; });
-    (function () {
-      const dcGeo = new THREE.BufferGeometry();
-      dcGeo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(9), 3));
-      const dc = new THREE.Mesh(dcGeo, new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false, depthTest: false, transparent: true }));
-      dc.frustumCulled = false;
-      dc.renderOrder = 1199;
-      dc.onBeforeRender = function (renderer) { renderer.clearDepth(); };
-      rig.add(dc);
-    })();
-    rig.visible = false;
-    dressFirstPersonRig(rig);   // born dressed, even for a tool that builds it bare
-    return rig;
-  }
-
-  // Re-dress the viewmodel from the body. Called on every ensure — i.e. every
-  // frame of a fall — because a rig built ONCE and cached forever cannot hold a
-  // decision made at build time: you change clothes between jumps, and a
-  // viewmodel that has to remember to re-ask is one that will eventually
-  // forget. cityArmColors is memoised for exactly this, and the two setHex
-  // calls only fire on a colour that actually moved.
-  function dressFirstPersonRig(rig) {
-    const s = rig && rig._bailoutSkin;
-    if (!s) return false;
-    const c = (CBZ.cityArmColors && CBZ.cityArmColors()) || null;
-    const sleeve = (c && c.sleeve != null) ? c.sleeve : FP_SLEEVE_FALLBACK;
-    const skin = (c && c.skin != null) ? c.skin : FP_SKIN_FALLBACK;
-    let moved = false;
-    if (s.sleeve !== sleeve) { s.sleeve = sleeve; s.sleeveMat.color.setHex(sleeve); moved = true; }
-    if (s.skin !== skin) { s.skin = skin; s.skinMat.color.setHex(skin); moved = true; }
-    return moved;
-  }
-
-  function poseFirstPersonRig(rig, state) {
-    if (!rig || !rig._bailoutParts) return false;
-    state = state || {};
-    const canopy = state.phase === "canopy" || state.phase === "opening";
-    const flare = canopy ? Math.max(0, Math.min(1, state.flare || 0)) : 0;
-    const t = +state.t || 0;
-    const w = Math.sin(t * 2.2) * 0.018;
-    const p = rig._bailoutParts;
-    if (!canopy) {
-      p.left.position.set(-0.56, -0.29 + w, -0.82);
-      p.right.position.set(0.56, -0.29 - w, -0.82);
-      p.left.rotation.set(0.16, 0.20, -0.12);
-      p.right.rotation.set(0.16, -0.20, 0.12);
-      p.risers.visible = false;
-      p.brakeLines.visible = false;
-      p.left.userData.toggle.visible = p.right.userData.toggle.visible = false;
-      if (CBZ.fpHands) [p.left, p.right].forEach(function (h) { if (h.userData.handMesh) CBZ.fpHands.setPose(h.userData.handMesh, "open"); });
-    } else {
-      if (CBZ.fpHands) [p.left, p.right].forEach(function (h) { if (h.userData.handMesh) CBZ.fpHands.setPose(h.userData.handMesh, "grip"); });
-      const down = flare * 0.34;
-      p.left.position.set(-0.46, -0.04 - down + w, -0.86);
-      p.right.position.set(0.46, -0.04 - down - w, -0.86);
-      p.left.rotation.set(-0.10 + flare * 0.28, 0.08, -0.05);
-      p.right.rotation.set(-0.10 + flare * 0.28, -0.08, 0.05);
-      p.risers.visible = true;
-      p.brakeLines.visible = true;
-      p.left.userData.toggle.visible = p.right.userData.toggle.visible = true;
-      const brakePositions = p.brakeLines.geometry.attributes.position;
-      const togglePoint = TOGGLE_AT;
-      const leftToggle = togglePoint.clone().applyEuler(p.left.rotation).add(p.left.position);
-      const rightToggle = togglePoint.clone().applyEuler(p.right.rotation).add(p.right.position);
-      brakePositions.setXYZ(0, leftToggle.x, leftToggle.y, leftToggle.z);
-      brakePositions.setXYZ(1, -0.78, 0.92, -1.32);
-      brakePositions.setXYZ(2, rightToggle.x, rightToggle.y, rightToggle.z);
-      brakePositions.setXYZ(3, 0.78, 0.92, -1.32);
-      brakePositions.needsUpdate = true;
-      p.brakeLines.geometry.computeBoundingSphere();
-    }
-    return true;
-  }
-
-  function ensureFirstPersonRig() {
-    if (!F.fpRig) {
-      F.fpRig = makeFirstPersonRig();
-      if (F.fpRig && CBZ.camera) CBZ.camera.add(F.fpRig);
-    }
-    // The rig is built ONCE and cached forever, so the dress cannot live at
-    // build time: you change clothes between jumps.
-    dressFirstPersonRig(F.fpRig);
-    return F.fpRig;
-  }
-
-  // Public builders are the same functions used by runtime. The visual loop
-  // and focused contracts therefore inspect the shipped geometry/poses instead
-  // of maintaining a lookalike test rig.
-  CBZ.cityBuildChuteCanopy = makeCanopy;
-  CBZ.citySetChuteOpening = setCanopyOpening;
-  CBZ.cityEnsureBailoutHarness = ensureHarness;
-  CBZ.cityBuildBailoutFirstPerson = makeFirstPersonRig;
-  CBZ.cityPoseBailoutFirstPerson = poseFirstPersonRig;
-  CBZ.cityDressBailoutFirstPerson = dressFirstPersonRig;
-
+  // what is on his back and between his limbs while he is not falling
+  function dressed(ch) { const K = kit(); if (!K || !ch) return; const g = CBZ.game || {}, w = suited(), p = g.mode === "city" && (F.active || w && (owns("Wingsuit") || w) || g.cityPackOn && owns("Parachute")); if (p || ch._bailoutHarness) K.rig(ch, !!p); if (w || ch._wingsuit) K.wings(ch, w && g.mode === "city"); }
 
   // seat: a rocket under it. It throws him clear of her, up, and the parachute opens by itself
-  function beginFall(fromCraft, seat) {
-    const P = CBZ.player; if (!P) return;
-    F.active = true; F.phase = "freefall"; F.t = 0; F.shock = 0; F.rearm = false;
-    F.opening = 0; F.flare = 0; F.auto = seat ? 1.15 : 0;
-    F.yaw = fromCraft ? (fromCraft.heading || 0) : 0;
-    P.grounded = false;
-    P._chuteTouchVy = 0;
-    // Inherit the aircraft's momentum — you do not stop dead in the air.
-    if (fromCraft) {
-      P.vy = Math.min(0, (fromCraft.vy || 0) * 0.5);
-      F.driftX = (fromCraft.vx || 0) * 0.55;
-      F.driftZ = (fromCraft.vz || 0) * 0.55;
-      if (seat) { P.pos.y += 2.4; P.vy = Math.max(-24, Math.min(14, (fromCraft.vy || 0) * 0.35)) + 24; F.driftX *= 0.55; F.driftZ *= 0.55; }
-    } else { P.vy = 0; F.driftX = F.driftZ = 0; }
-    P._fallPeak = Math.max(0, -(P.vy || 0));
-    if (CBZ.playerChar && CBZ.playerChar.group) {
-      const ch = CBZ.playerChar;
-      ch.group.visible = true;
-      ch.group.rotation.x = 0; ch.group.rotation.z = 0;
-      ch.skydiving = { phase: "freefall", t: 0, opening: 0, flare: 0, bailout: true };
-      F.harness = ensureHarness(ch);
-      setHarnessVisible(ch, true);
-    }
-    ensureFirstPersonRig();
-    if (!seat && CBZ.city && CBZ.city.note) {
-      CBZ.city.note("Freefall. Pull to deploy.", 2.6, { from: "Rig", app: "messages" });
-    }
+  function beginFall(from, seat, keep) {
+    const P = CBZ.player, g = CBZ.game || {}, ch = CBZ.playerChar; if (!P) return;
+    Object.assign(F, { active: true, phase: "freefall", t: 0, rearm: false, opening: 0, openT: 0, bl: 0, br: 0, flare: 0, left: 2, auto: seat ? 1.15 : 0, bank: 0, tilt: 0, cl: 0.42, speed: 0, fill: 0, vf: 0, seen: null });
+    if (from) {      // he goes on with the speed she had
+      F.yaw = from.heading || 0; F.vx = (from.vx || 0) * 0.85; F.vz = (from.vz || 0) * 0.85; P.vy = min(0, (from.vy || 0) * 0.8);
+      if (seat) { P.pos.y += 2.4; P.vy = clamp((from.vy || 0) * 0.35, -24, 14) + 24; F.vx *= 0.6; F.vz *= 0.6; }
+    } else { F.yaw = CBZ.cam ? CBZ.cam.yaw + PI : 0; const v = keep || {}; F.vx = v.x || 0; F.vz = v.z || 0; }
+    P.grounded = false; P._chuteTouchVy = 0; P._fallPeak = max(0, -(P.vy || 0));
+    // the suit he owns goes on for the jump
+    if (!seat && !suited() && owns("Wingsuit") && CBZ.cityWearOutfit) { g._suitOver = g.cityOutfitId; try { CBZ.cityWearOutfit("wingsuit", { silent: true }); } catch (e) {} }
+    F.suit = !seat && suited(); if (F.suit) F.yaw = CBZ.cam ? CBZ.cam.yaw + PI : F.yaw;
+    if (ch && ch.group) { ch.group.visible = true; ch.group.rotation.x = ch.group.rotation.z = 0; ch.skydiving = { phase: "freefall", t: 0, opening: 0, flare: 0, bailout: true, suit: F.suit }; }
+    dressed(ch);
+    // sewn while he still falls: it is there, drawn, the moment he pulls
+    const K = kit(); if (K && !F.spare) { F.spare = K.canopy("main"); try { if (CBZ.renderer && CBZ.renderer.compileAsync) CBZ.renderer.compileAsync(F.spare, CBZ.camera, CBZ.scene).catch(function () {}); } catch (e) {} }
     if (CBZ.sfx) { try { CBZ.sfx("wind"); } catch (e) {} }
   }
 
   function deploy() {
-    if (!F.active || F.phase !== "freefall") return false;
-    if (CBZ.CONFIG.BAILOUT_CHUTE === false) return false;
-    F.phase = "canopy"; F.shock = OPEN_SHOCK; F.opening = 0.02; F.flare = 0;
-    if (!F.canopy && CBZ.scene) { F.canopy = makeCanopy(); if (F.canopy) CBZ.scene.add(F.canopy); }
-    if (F.canopy) {
-      F.canopy.visible = true;
-      F.canopy.scale.set(1, 1, 1);
-      setCanopyOpening(F.canopy, F.opening);
-    }
-    if (CBZ.playerChar) CBZ.playerChar.skydiving = {
-      phase: "opening", t: F.t, opening: F.opening, flare: 0, bailout: true,
-    };
-    if (CBZ.sfx) { try { CBZ.sfx("cloth"); } catch (e) {} }
-    return true;
+    if (!F.active || F.phase !== "freefall" || !(F.left > 0) || CBZ.CONFIG.BAILOUT_CHUTE === false) return false; const K = kit(); if (!K) return false;
+    const low = aglNow() < 150; F.phase = "canopy"; F.openT = 0; F.opening = 0; F.flare = F.bl = F.br = 0; F.tilt = 0; F.openFor = low ? 1.35 : 2.5;      // (low down it is packed to open fast)
+    const sp = hypot(F.vx, F.vz); if (sp > 6) F.yaw = Math.atan2(F.vx, F.vz); F.vf = min(16, sp);
+    F.canopy = F.left > 1 ? F.spare || K.canopy("main") : K.canopy("reserve"); if (F.left > 1) F.spare = null; F.left--; if (CBZ.scene) CBZ.scene.add(F.canopy); hang();
+    if (CBZ.sfx) { try { CBZ.sfx("cloth"); } catch (e) {} } return true;
   }
   CBZ.cityChuteDeploy = deploy;
 
-  // CUT AWAY — the canopy releases and you are back in freefall (pull again if
-  // you like; the rearm latch below stops one held key from cut-then-redeploying
-  // in consecutive frames). The keyboard edge lives on a real keydown, exactly
-  // like swim.js's climb press, because the deploy poll below reads LEVELS and
-  // a level cannot distinguish "still holding the pull" from "pressed again".
+  // let the main go and fall again. The key has to come up before it pulls the next one
   function cutAway() {
-    if (!F.active || F.phase !== "canopy") return false;
-    if (CBZ.CONFIG.BAILOUT_CUTAWAY === false) return false;
-    F.phase = "freefall"; F.shock = 0; F.opening = 0; F.flare = 0;
-    F.rearm = true;                     // deploy key must be RELEASED before it pulls again
-    if (F.canopy) F.canopy.visible = false;
-    if (CBZ.playerChar) CBZ.playerChar.skydiving = {
-      phase: "freefall", t: F.t, opening: 0, flare: 0, bailout: true,
-    };
-    if (CBZ.sfx) { try { CBZ.sfx("cloth"); } catch (e) {} }
-    return true;
+    if (!F.active || F.phase !== "canopy" || CBZ.CONFIG.BAILOUT_CUTAWAY === false) return false;
+    release(false); F.phase = "freefall"; F.opening = 0; F.flare = 0; F.rearm = true; F.suit = suited(); F.fill = 0; F.cl = 0.42;
+    if (CBZ.sfx) { try { CBZ.sfx("cloth"); } catch (e) {} } return true;
   }
   CBZ.cityChuteCut = cutAway;
-  if (typeof addEventListener === "function") {
-    addEventListener("keydown", function (e) {
-      if (!e || (e.key !== " " && e.key !== "f" && e.key !== "F")) return;
-      if (F.active && F.phase === "canopy") cutAway();
-    });
-  }
+  function release(held) { const K = kit(), P = CBZ.player; if (F.canopy) { if (K && F.opening > 0.3) K.drop(F.canopy, { x: F.vx * (held ? 0.5 : 0.8), y: held ? -1 : (P.vy || 0) * 0.6, z: F.vz * (held ? 0.5 : 0.8), held: held }); else if (F.canopy.parent) F.canopy.parent.remove(F.canopy); } F.canopy = null; }
+  if (typeof addEventListener === "function") addEventListener("keydown", function (e) { if (!e || e.repeat || (e.key !== " " && e.key !== "f" && e.key !== "F")) return; if (F.active && F.phase === "canopy" && F.openT > 0.5) cutAway(); });
 
-  CBZ.cityChuteState = function () {
-    return F.active ? {
-      phase: F.phase, agl: aglNow(), opening: F.opening, flare: F.flare,
-    } : null;
-  };
-
-  function aglNow() {
-    const P = CBZ.player; if (!P) return 0;
-    return Math.max(0, P.pos.y - surfaceAt(P.pos.x, P.pos.z, P.pos.y + 1));
-  }
+  CBZ.cityChuteState = function () { return F.active ? { phase: F.phase, agl: aglNow(), opening: F.opening, flare: F.flare, suit: F.suit && F.phase === "freefall", speed: F.speed, bank: F.bank, left: F.left } : null; };
+  function aglNow() { const P = CBZ.player; return P ? max(0, P.pos.y - surfaceAt(P.pos.x, P.pos.z, P.pos.y + 1)) : 0; }
 
   function endFall(landed) {
-    F.active = false; F.phase = "";
-    F.opening = 0; F.flare = 0;
-    if (F.canopy) F.canopy.visible = false;
-    if (F.fpRig) F.fpRig.visible = false;
-    if (CBZ.playerChar) {
-      if (CBZ.playerChar.skydiving && CBZ.playerChar.skydiving.bailout) CBZ.playerChar.skydiving = null;
-      setHarnessVisible(CBZ.playerChar, false);
-    }
-    const P = CBZ.player;
-    if (P) {
-      P._chuteTouchVy = 0;
-      if (landed) { P.grounded = true; P.vy = 0; }
-    }
+    release(true); F.active = false; F.phase = ""; F.opening = 0; F.flare = 0; F.speed = 0; F.bank = 0;
+    const ch = CBZ.playerChar, P = CBZ.player; if (ch) { if (ch.skydiving && ch.skydiving.bailout) ch.skydiving = null; if (ch.setHandPose) ch.setHandPose("both", "relaxed"); if (ch.group) { ch.group.rotation.x = ch.group.rotation.z = 0; } dressed(ch); }
+    if (P) { P._chuteTouchVy = 0; if (landed) { P.grounded = true; P.vy = 0; } }
   }
+
+  // the canopy over him, tilted with him
+  const _e = THREE ? new THREE.Euler(0, 0, 0, "YXZ") : null, _u = THREE ? new THREE.Vector3() : null;
+  function hang() {
+    const c = F.canopy, P = CBZ.player, K = kit(); if (!c || !P) return; _e.set(F.tilt, F.yaw, F.bank); _u.set(0, K.HANG, 0).applyEuler(_e); c.rotation.order = "YXZ"; c.rotation.copy(_e); c.position.set(P.pos.x + _u.x, P.pos.y + _u.y, P.pos.z + _u.z);
+    K.shape(c, { open: F.opening, bl: F.bl, br: F.br, t: F.t, load: 1 / max(0.4, cos(F.bank)) });
+  }
+
+  // ---- the three ways through the air. v is what he does against it; P.vy is his, and physics.js only moves him by it
+  const inp = { x: 0, y: 0 };
+  function input() { const k = CBZ.keys || {}, s = CBZ.touchStickAxis ? CBZ.touchStickAxis() : null; inp.x = (k["d"] ? 1 : 0) - (k["a"] ? 1 : 0); inp.y = (k["w"] ? 1 : 0) - (k["s"] ? 1 : 0); if (s && (abs(s.x) > 0.08 || abs(s.y) > 0.08)) { inp.x = clamp(s.x, -1, 1); inp.y = clamp(s.y, -1, 1); } return inp; }
+  function falling(P, dt, I) {
+    const cam = CBZ.cam, a = cam ? cam.yaw : F.yaw - PI, fx = -sin(a), fz = -cos(a), v = hypot(F.vx, P.vy, F.vz), head = max(0, I.y), vt = mix(VT, 74, head * 0.8), q = G * v / (vt * vt);
+    // flat on the air he can push himself along it
+    const grip = sm((-P.vy - 12) / 25), wx = (fx * I.y - fz * I.x) * 15, wz = (fz * I.y + fx * I.x) * 15; F.vx += (-F.vx * q + (wx * grip - F.vx * grip * 0.5) * 0.7) * dt; F.vz += (-F.vz * q + (wz * grip - F.vz * grip * 0.5) * 0.7) * dt; P.vy += (-G - P.vy * q) * dt;
+    F.yaw += turnTo(F.yaw, a + PI) * ease(2.2, dt); F.bank += (I.x * 0.22 - F.bank) * ease(3, dt); F.tilt += (I.y * 0.42 - F.tilt) * ease(2.5, dt); F.speed = v;
+  }
+  const S = 1.6, RHO = 1.2, KG = 85;
+  function flying(P, dt, I) {
+    const cam = CBZ.cam; if (cam && I.x) cam.yaw -= I.x * 0.85 * dt;
+    F.fill = min(1, F.fill + dt * sm((hypot(F.vx, P.vy, F.vz) - 6) / 16) * 2.2);
+    const v = max(0.5, hypot(F.vx, P.vy, F.vz)), h = max(0.5, hypot(F.vx, F.vz)), look = cam ? cam.pitch : 0.25, way = cam ? cam.yaw + PI : F.yaw;
+    // how much he asks of the cloth: looking level is the long glide, down is the dive, up is the pull
+    const ask = clamp(0.46 - (look - 0.22) * 0.72 - I.y * 0.34, 0.06, 1.12), off = turnTo(Math.atan2(F.vx, F.vz), way), want = clamp(-off * 1.7, -1.15, 1.15); F.bank += (clamp(want + I.x * 0.25, -1.2, 1.2) - F.bank) * ease(3.4, dt);
+    const stall = sm((v - 13) / 12), load = 1 / max(0.45, cos(F.bank)); F.cl += (min(1.15, ask * mix(1, load, 0.75)) - F.cl) * ease(3.2, dt);
+    const cl = F.cl * stall * F.fill, cd = mix(0.62, 0.075 + 0.40 * cl * cl, F.fill * mix(0.5, 1, stall)), q = 0.5 * RHO * S * v / KG, L = min(q * v * cl, 34), D = q * cd;
+    // lift: at right angles to the way he goes, in the plane he is banked in
+    const ux = F.vx / v, uy = P.vy / v, uz = F.vz / v, rx = -F.vz / h, rz = F.vx / h, nx = -uy * (F.vx / h), ny = h / v, nz = -uy * (F.vz / h), cb = cos(F.bank), sb = sin(F.bank) * 1.35; void ux; void uz;
+    F.vx += (nx * L * cb + rx * L * sb - F.vx * D) * dt; F.vz += (nz * L * cb + rz * L * sb - F.vz * D) * dt; P.vy += (ny * L * cb - G - P.vy * D) * dt;
+    if (h < 14) { const p = 5.5 * (1 - h / 14) * F.fill; F.vx += sin(way) * p * dt; F.vz += cos(way) * p * dt; }      // (out of the door or off a roof he dives into it)
+    F.yaw += turnTo(F.yaw, h > 5 ? Math.atan2(F.vx, F.vz) : way) * ease(6, dt); F.speed = v; const path = Math.atan2(-P.vy, h); F.tilt += (path - (0.06 + F.cl * 0.30) - F.tilt) * ease(5, dt);
+  }
+  function hanging(P, dt, I) {
+    F.openT += dt; const x = clamp(F.openT / F.openFor, 0, 1); F.opening = x < 0.28 ? 0.32 * sm(x / 0.28) : x < 0.58 ? mix(0.32, 0.50, (x - 0.28) / 0.30) : mix(0.50, 1, sm((x - 0.58) / 0.42)); const up = sm((F.opening - 0.45) / 0.5);
+    const both = max(0, -I.y), pull = (s) => clamp(both + max(0, s * I.x) * 0.72, 0, 1), k = ease(6.5, dt); F.bl += (pull(-1) * up - F.bl) * k; F.br += (pull(1) * up - F.br) * k; F.flare = min(F.bl, F.br);
+    const b = (F.bl + F.br) / 2, dif = F.br - F.bl, r = dif * 1.55 * up, front = max(0, I.y) * up, goal = 11.2 - 6.6 * F.flare - 1.0 * abs(dif) + 3.2 * front; void b;
+    F.yaw -= r * dt; if (CBZ.cam) CBZ.cam.yaw -= r * dt; const lean = Math.atan(max(F.vf, 4) * r / G); F.bank += (lean - F.bank) * ease(3.2, dt);
+    // the speed it has over the speed its brakes want is lift, and what is missing is sink
+    if (up > 0.02) F.vf += (goal - F.vf) * ease(0.75, dt); const sink = 4.3 - 1.3 * F.flare + 3.0 * front + 5.5 * (1 / max(0.45, cos(F.bank)) - 1) - 0.62 * (F.vf - goal), stalled = F.flare > 0.93 && F.vf < 5.4; F.stall = stalled ? min(1, (F.stall || 0) + dt * 0.5) : max(0, (F.stall || 0) - dt * 1.5);
+    const w = wind(), tx = sin(F.yaw) * F.vf * up + w.x * 0.5, tz = cos(F.yaw) * F.vf * up + w.z * 0.5, ty = -max(-0.6, sink + 4.5 * F.stall);
+    if (up < 1) {      // it opens: from the speed he falls at down to its own, never harder than about four g
+      const vt = mix(VT, 5.4, Math.pow(sm(F.opening), 0.55)), v = hypot(F.vx, P.vy, F.vz), a = min(G * (v / vt) * (v / vt), 40), d = a / max(1, v); F.vx -= F.vx * d * dt; F.vz -= F.vz * d * dt; P.vy += (-G - P.vy * d) * dt;
+    }
+    const f = ease(6 * up * up, dt); F.vx += (tx - F.vx) * f; F.vz += (tz - F.vz) * f; P.vy += (ty - P.vy) * f; F.speed = hypot(F.vx, P.vy, F.vz);
+    F.tilt += (clamp((goal - F.vf) * 0.055, -0.4, 0.4) * up + 0.05 * sin(F.t * 1.3) * (1 - up) - F.tilt) * ease(2.6, dt); P._fallPeak = max(0, -P.vy);
+  }
+  const _w = { x: 0, z: 0 };
+  function wind() { let w = null; try { w = CBZ.weatherWind && CBZ.weatherWind(); } catch (e) {} _w.x = w && isFinite(w.x) ? w.x : 0; _w.z = w && isFinite(w.z) ? w.z : 0; return _w; }
 
   /* ================= THE PILOTLESS MACHINE ================= */
   const ghosts = [];
@@ -763,162 +345,55 @@
   /* ================= TICK ================= */
   CBZ.onUpdate(CBZ.PRIO && CBZ.PRIO.after ? CBZ.PRIO.after(CBZ.PRIO.VEHICLES, 7) : 17.7, function (dt) {
     if (!dt) return;
-    for (let i = ghosts.length - 1; i >= 0; i--) {
-      let keep = false;
-      try { keep = tickGhost(ghosts[i], dt); } catch (e) { keep = false; }
-      if (!keep) ghosts.splice(i, 1);
-    }
-    const P = CBZ.player;
-    const ch = CBZ.playerChar;
+    for (let i = ghosts.length - 1; i >= 0; i--) { let keep = false; try { keep = tickGhost(ghosts[i], dt); } catch (e) { keep = false; } if (!keep) ghosts.splice(i, 1); }
+    const P = CBZ.player, ch = CBZ.playerChar, g = CBZ.game || {}, K = kit();
     if (!F.active) {
-      // A long ordinary fall gets the same stable belly pose and first-person
-      // hands, but never a parachute pack. Small jumps remain ordinary jumps.
-      const generic = !!(P && !P.dead && !P.driving && !P._swim && !P._mountedAnimal &&
-        CBZ.game && CBZ.game.state === "playing" && !P.grounded && (P.vy || 0) < -8 &&
-        (P._fallPeak || 0) > 8);
+      const air = !!(P && !P.dead && !P.driving && !P._swim && !P._mountedAnimal && g.state === "playing" && !P.grounded && (P.vy || 0) < -8 && (P._fallPeak || 0) > 8);
+      // off a roof with a parachute, or the suit: the same fall, if there is room for it
+      if (air && on() && g.mode === "city" && P._parachuted !== false && (suited() || owns("Wingsuit") || owns("Parachute")) && aglNow() > 26) { const v = F.last || { x: 0, z: 0 }; beginFall(null, false, v); return; }
+      if (P && P.pos) { const l = F.last || (F.last = { x: 0, z: 0, px: P.pos.x, pz: P.pos.z }); l.x = clamp((P.pos.x - l.px) / dt, -14, 14); l.z = clamp((P.pos.z - l.pz) / dt, -14, 14); l.px = P.pos.x; l.pz = P.pos.z; }
       if (ch) {
-        if (generic) ch.skydiving = {
-          phase: "freefall", t: (ch.skydiving && ch.skydiving.generic ? ch.skydiving.t : 0) + dt,
-          opening: 0, flare: 0, generic: true,
-        };
-        else if (ch.skydiving && ch.skydiving.generic) ch.skydiving = null;
-        setHarnessVisible(ch, false);
-      }
-      const fp = generic && CBZ.fps && CBZ.fps.active ? ensureFirstPersonRig() : F.fpRig;
-      if (fp) {
-        fp.visible = !!(generic && CBZ.fps && CBZ.fps.active);
-        if (fp.visible) poseFirstPersonRig(fp, ch && ch.skydiving);
+        if (air) ch.skydiving = { phase: "freefall", t: (ch.skydiving && ch.skydiving.generic ? ch.skydiving.t : 0) + dt, opening: 0, flare: 0, generic: true }; else if (ch.skydiving && ch.skydiving.generic) ch.skydiving = null;
+        dressed(ch); if (K && ch._wingsuit && ch._wingsuit.mesh.visible && ch.group.visible) K.wingsPose(ch, { fill: 0, t: 0, speed: 0 });
       }
       return;
     }
-
     if (!P || P.dead) { endFall(false); return; }
-    F.t += dt;
-    const k = CBZ.keys || {};
-    const prevVy = P.vy || 0;
+    F.t += dt; const k = CBZ.keys || {}, prevVy = P.vy || 0;
 
-    // Check splashdown / solid roof+ground touchdown BEFORE applying horizontal
-    // drift and clearing P.grounded — otherwise physics.js's roof landing gets
-    // wiped and the body drifts off the edge under canopy.
-    const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(P.pos.x, P.pos.z));
-    const seaY = overWater
-      ? (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(P.pos.x, P.pos.z) : (CBZ.waterSeaY ? CBZ.waterSeaY() : -0.48))
-      : -0.48;
-    const surfY = surfaceAt(P.pos.x, P.pos.z, P.pos.y + 0.45);
-    const openWater = overWater && surfY <= Math.max(seaY + 0.5, 0.25);
-
-    if (CBZ.CONFIG.BAILOUT_WATER_LANDING !== false && openWater && P.pos.y <= Math.max(seaY + 0.45, 0.12)) {
-      const sink = Math.min(prevVy || -(P._chuteTouchVy || 0) || 0, -2.5);
-      endFall(false);
-      P.grounded = false;
-      P.vy = sink;
-      return;
-    }
-
-    const groundedSolid = P.grounded && !(openWater && P.pos.y <= 0.15);
-    if (F.t > 0.15 && (groundedSolid || (!openWater && P.pos.y <= surfY + 0.08))) {
-      const wasCanopy = (F.phase === "canopy");
-      const impactSpeed = Math.max(-(prevVy || 0), P._chuteTouchVy || 0, P._fallPeak || 0);
-      P.pos.y = (P.pos.y > surfY && P.pos.y <= surfY + 0.1) ? Math.max(P.pos.y, surfY) : surfY;
-      P.vy = 0;
-      P.grounded = true;
+    // the water, a roof, the ground: before he is moved along, or a roof under his feet is not one
+    const overWater = !!(CBZ.cityWaterAt && CBZ.cityWaterAt(P.pos.x, P.pos.z)), seaY = overWater ? (CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(P.pos.x, P.pos.z) : (CBZ.waterSeaY ? CBZ.waterSeaY() : -0.48)) : -0.48;
+    const surfY = surfaceAt(P.pos.x, P.pos.z, P.pos.y + 0.45), openWater = overWater && surfY <= max(seaY + 0.5, 0.25);
+    if (CBZ.CONFIG.BAILOUT_WATER_LANDING !== false && openWater && P.pos.y <= max(seaY + 0.45, 0.12)) { const sink = min(prevVy || -(P._chuteTouchVy || 0) || 0, -2.5); endFall(false); P.grounded = false; P.vy = sink; return; }
+    const solid = P.grounded && !(openWater && P.pos.y <= 0.15);
+    if (F.t > 0.15 && (solid || (!openWater && P.pos.y <= surfY + 0.08))) {
+      const hung = F.phase === "canopy", hit = max(-prevVy, P._chuteTouchVy || 0, P._fallPeak || 0); if (!(P.pos.y > surfY && P.pos.y <= surfY + 0.1)) P.pos.y = surfY;
       endFall(true);
-      const safeLimit = wasCanopy ? 13.5 : 11.0;
-      if (impactSpeed > safeLimit) {
-        const other = CBZ.game && CBZ.game.mode !== "city" && CBZ.hurtWorldPlayer;
-        if (other) {
-          const dmg = impactSpeed >= 24 ? 9999 : Math.max(8, ((impactSpeed - 11.0) / 13.0) * 120);
-          try { CBZ.hurtWorldPlayer(dmg, P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {}
-        } else if (CBZ.cityFallLand) {
-          try { CBZ.cityFallLand(impactSpeed); } catch (e) {}
-          if (impactSpeed >= 24 && !P.dead && CBZ.cityHurtPlayer) {
-            try { CBZ.cityHurtPlayer(9999, P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {}
-          }
-        } else if (CBZ.cityHurtPlayer) {
-          const dmg = impactSpeed >= 24 ? 9999 : (0.95 * (impactSpeed - 11.0) * (impactSpeed - 11.0) + 2.0 * (impactSpeed - 11.0));
-          try { CBZ.cityHurtPlayer(dmg, P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {}
-        }
-      } else {
-        P._fallPeak = 0;
-        if (CBZ.sfx) { try { CBZ.sfx("land"); } catch (e) {} }
-      }
+      if (hit > (hung ? 10 : 11)) {
+        const dead = hit >= 24; if (g.mode !== "city" && CBZ.hurtWorldPlayer) { try { CBZ.hurtWorldPlayer(dead ? 9999 : max(8, ((hit - 9) / 15) * 120), P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {} }
+        else { if (CBZ.cityFallLand) { try { CBZ.cityFallLand(hit); } catch (e) {} } if ((dead || !CBZ.cityFallLand) && !P.dead && CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(dead ? 9999 : 0.95 * (hit - 9) * (hit - 9) + 2 * (hit - 9), P.pos.x, P.pos.z, "fell", false, null, false); } catch (e) {} } }
+      } else { P._fallPeak = 0; if (CBZ.sfx) { try { CBZ.sfx("land"); } catch (e) {} } }
       return;
     }
 
-    if (F.phase === "freefall") {
-      // after a cut-away the pull key must come UP once before it pulls again
-      if (F.auto > 0 && (F.auto -= dt) <= 0) deploy();
-      if (F.rearm) { if (!k[" "] && !k["f"]) F.rearm = false; }
-      else if (k[" "] || k["f"]) deploy();
-      F.opening = 0; F.flare = 0;
-      P.vy = Math.max(TERMINAL, (P.vy || 0) - 9.81 * dt * 1.55);
-      F.driftX *= (1 - dt * 0.55); F.driftZ *= (1 - dt * 0.55);
-    } else if (F.phase === "canopy") {
-      // Bloom: a hard but brief deceleration, then a steady sink.
-      if (F.shock > 0) {
-        F.shock = Math.max(0, F.shock - dt);
-        P.vy += (CANOPY_SINK - P.vy) * Math.min(1, dt * 9);
-      } else {
-        P.vy += (CANOPY_SINK - P.vy) * Math.min(1, dt * 3.4);
-      }
-      const openRaw = Math.max(0, Math.min(1, 1 - F.shock / OPEN_SHOCK));
-      F.opening = openRaw * openRaw * (3 - 2 * openRaw);
-      // Steer: turn with A/D, and trade forward speed with W/S the way toggles
-      // do — pulling both hands down flares and slows you.
-      if (k["a"]) F.yaw += dt * 1.25;
-      if (k["d"]) F.yaw -= dt * 1.25;
-      F.flare += ((k["s"] ? 1 : 0) - F.flare) * Math.min(1, dt * 8);
-      const driveMul = k["s"] ? 0.25 : (k["w"] ? 1.15 : 1);
-      F.driftX = Math.sin(F.yaw) * CANOPY_FWD * driveMul;
-      F.driftZ = Math.cos(F.yaw) * CANOPY_FWD * driveMul;
-      if (k["s"]) P.vy += dt * 1.6;      // flaring also arrests the sink briefly
+    if (F.phase === "freefall") { if (F.auto > 0 && (F.auto -= dt) <= 0) deploy(); if (F.rearm) { if (!k[" "] && !k["f"]) F.rearm = false; } else if (F.t > 0.35 && (k[" "] || k["f"])) deploy(); }
+    const I = input(), n = max(1, Math.ceil(dt / 0.02)), h = dt / n; for (let i = 0; i < n; i++) { if (F.phase === "canopy") hanging(P, h, I); else if (F.suit) flying(P, h, I); else falling(P, h, I); }
+    P.pos.x += F.vx * dt; P.pos.z += F.vz * dt; const cx = P.pos.x, cz = P.pos.z;
+    if (CBZ.collide) { try { CBZ.collide(P.pos, P.radius || 0.38, P.pos.y + 0.15, P.pos.y + 1.75); } catch (e) {} }
+    // into a wall: at that speed it is one
+    const bx = P.pos.x - cx, bz = P.pos.z - cz, bl = hypot(bx, bz); if (bl > 0.01) { const nx = bx / bl, nz = bz / bl, into = -(F.vx * nx + F.vz * nz); if (into > 0) { F.vx += nx * into * 1.15; F.vz += nz * into * 1.15; F.vf *= 0.4; if (into > 14 && CBZ.cityHurtPlayer) { try { CBZ.cityHurtPlayer(into > 24 ? 9999 : (into - 12) * 6, P.pos.x, P.pos.z, "flew into a wall", false, null, false); } catch (e) {} } } }
+    P.grounded = false; if (P.dead) { endFall(false); return; }
 
-      const sink = -(P.vy || 0);
-      if (P._fallPeak == null || P._fallPeak > sink) P._fallPeak = Math.max(0, sink);
-    }
-
-    P.pos.x += F.driftX * dt;
-    P.pos.z += F.driftZ * dt;
-    if (CBZ.collide) {
-      try { CBZ.collide(P.pos, P.radius || 0.38, P.pos.y + 0.15, P.pos.y + 1.75); } catch (e) {}
-    }
-    P.grounded = false;
-
-    if (F.canopy) {
-      F.canopy.position.set(P.pos.x, P.pos.y + CANOPY_HANG, P.pos.z);
-      F.canopy.rotation.y = F.yaw;
-      F.canopy.visible = (F.phase === "canopy");
-      setCanopyOpening(F.canopy, F.opening);
-    }
     if (ch && ch.group) {
-      ch.group.position.set(P.pos.x, P.pos.y, P.pos.z);
-      ch.group.rotation.y = F.yaw;
-      ch.group.rotation.x = 0; ch.group.rotation.z = 0;
-      ch.skydiving = {
-        phase: F.phase === "canopy" && F.opening < 0.98 ? "opening" : F.phase,
-        t: F.t, opening: F.opening, flare: F.flare, bailout: true,
-      };
-      F.harness = ensureHarness(ch);
-      setHarnessVisible(ch, true);
+      const c = F.phase === "canopy"; ch.group.rotation.order = "YXZ"; ch.group.position.set(P.pos.x, P.pos.y, P.pos.z); ch.group.rotation.set(c ? F.tilt * 0.8 : 0, F.yaw, F.bank);
+      ch.skydiving = { phase: c && F.opening < 0.98 ? "opening" : F.phase, t: F.t, opening: F.opening, flare: F.flare, bl: F.bl, br: F.br, bailout: true, suit: F.suit, tilt: F.tilt, fill: F.fill, drive: max(0, I.y) }; dressed(ch);
+      if (ch.setHandPose) ch.setHandPose("both", c ? "grip" : "open");
+      if (K && F.suit) K.wingsPose(ch, { fill: c ? 0 : F.fill, t: F.t, speed: F.speed });
     }
-    const fp = ensureFirstPersonRig();
-    if (fp) {
-      fp.visible = !!(CBZ.fps && CBZ.fps.active);
-      poseFirstPersonRig(fp, ch && ch.skydiving ? ch.skydiving : {
-        phase: F.phase, t: F.t, opening: F.opening, flare: F.flare,
-      });
-    }
+    hang(); const V = CBZ.heavyVoice; if (V && V.bed) V.bed("rush", clamp((F.speed - 3) / 50, 0.05, 1.1), 0, 0.5 + F.speed / 45);
   });
 
-  /* Touch: the deploy verb belongs to the shared touch layer, never a parallel
-     handler, and never a keyboard glyph (CLAUDE.md). touch.js should call
-     CBZ.cityChuteDeploy() from a pill shown while cityChuteState() is
-     non-null and its phase is "freefall". */
-  CBZ.cityChutePrompt = function () {
-    return (F.active && F.phase === "freefall") ? "Deploy chute" : null;
-  };
-
-  CBZ.bailoutAudit = function () {
-    return { ghosts: ghosts.length, falling: !!F.active, phase: F.phase || null };
-  };
+  CBZ.cityChutePrompt = function () { return (F.active && F.phase === "freefall" && F.left > 0) ? "Deploy chute" : null; };
+  CBZ.bailoutAudit = function () { return { ghosts: ghosts.length, falling: !!F.active, phase: F.phase || null, suit: F.suit, speed: F.speed, left: F.left, bank: F.bank, cl: F.cl, vf: F.vf }; };
+  CBZ.cityJump = { wear: wear, worn: function (name) { return /wing/i.test(name) ? suited() : !!(CBZ.game && CBZ.game.cityPackOn); }, begin: beginFall };
 })();

@@ -4640,7 +4640,7 @@
           }
           supportedCar = null;
           player.grounded = false;
-          if (!(chute && chute.phase === "canopy")) airFall(player, subDt);
+          if (!chute) airFall(player, subDt);      // (falling with a parachute on: city/bailout.js has his speed)
           player.pos.y += player.vy * subDt; clampCeiling(player);
           if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
           if (player.pos.y <= support) {
@@ -4651,7 +4651,7 @@
           }
         }
       } else {
-        if (!(chute && chute.phase === "canopy")) airFall(player, subDt);
+        if (!chute) airFall(player, subDt);      // (falling with a parachute on: city/bailout.js has his speed)
         player.pos.y += player.vy * subDt; clampCeiling(player);
         if (player.vy < 0 && -player.vy > (player._fallPeak || 0)) player._fallPeak = -player.vy;
         // Land when descending onto support, OR cresting with tucked feet cleanly onto a surface

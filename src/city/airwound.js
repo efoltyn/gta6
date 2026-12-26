@@ -117,20 +117,21 @@
   function tick(dt) {
     for (let i = MEN.length - 1; i >= 0; i--) {
       const m = MEN[i], p = m.p; m.t += dt;
-      if (m.landed) { if ((m.landed -= dt) <= 0) { if (m.c && m.c.parent) m.c.parent.remove(m.c); MEN.splice(i, 1); } else if (m.c) { const s = Math.max(0.05, Math.min(1, m.landed / 6)); m.c.scale.set(1, 0.12 * s + 0.02, 1); } continue; }
+      if (m.landed) { MEN.splice(i, 1); continue; }
       if (p.group && !p.group.parent && !p.dead && root()) root().add(p.group);      // (somebody took him out of the picture: he is still up there)
-      if (!p.group || !p.group.parent) { if (m.c && m.c.parent) m.c.parent.remove(m.c); MEN.splice(i, 1); continue; }
+      if (!p.group || !p.group.parent) { if (m.c && m.c.parent) CBZ.jumpKit.drop(m.c, { x: m.vx, y: m.vy, z: m.vz }); MEN.splice(i, 1); continue; }
       const w = CBZ.weatherWind ? safe(function () { return CBZ.weatherWind(); }, null) : null, wx = w && isFinite(w.x) ? w.x : 1.6, wz = w && isFinite(w.z) ? w.z : 0.8;
       if (m.t < 1.3) { const k = Math.exp(-1.1 * dt); m.vx *= k; m.vz *= k; m.vy -= 9.8 * dt; }
       else {
-        if (!m.c && CBZ.cityBuildChuteCanopy) { m.c = safe(function () { return CBZ.cityBuildChuteCanopy(); }, null); if (m.c) root().add(m.c); }
-        m.open = Math.min(1, m.open + dt / 0.9); const k = Math.min(1, dt * 2.2 * (0.25 + m.open)); m.vx += (wx * 1.2 - m.vx) * k; m.vz += (wz * 1.2 - m.vz) * k; m.vy += (-5.6 - m.vy) * k;
+        const K = CBZ.jumpKit; if (!m.c && K) { m.c = safe(function () { return K.canopy("army"); }, null); if (m.c) root().add(m.c); if (p.char) safe(function () { return K.rig(p.char, true); }, null); }
+        m.open = Math.min(1, m.open + dt / 1.6); const k = Math.min(1, dt * 2.2 * (0.25 + m.open)); m.vx += (wx * 1.2 - m.vx) * k; m.vz += (wz * 1.2 - m.vz) * k; m.vy += (-5.6 - m.vy) * k;
       }
       m.x += m.vx * dt; m.y += m.vy * dt; m.z += m.vz * dt; m.sway += dt; const f = groundAt(m.x, m.z), s = Math.sin(m.sway * 1.3) * 0.16 * m.open;
-      p.pos.x = m.x; p.pos.y = Math.max(f, m.y); p.pos.z = m.z; p.group.position.set(m.x, p.pos.y, m.z); p.group.rotation.set(0, m.yaw, s); if (p.char) p.char.handsUp = m.t > 1.3 && !p.dead;
-      if (m.c) { m.c.position.set(m.x - s * 5, p.pos.y + 1.9, m.z); m.c.rotation.set(0, m.yaw, s * 0.6); if (CBZ.citySetChuteOpening) CBZ.citySetChuteOpening(m.c, m.open); }
+      p.pos.x = m.x; p.pos.y = Math.max(f, m.y); p.pos.z = m.z; p.group.position.set(m.x, p.pos.y, m.z); p.group.rotation.set(0, m.yaw, s); p.group.rotation.order = "YXZ";
+      if (p.char) p.char.skydiving = p.dead ? null : { phase: m.c ? (m.open < 0.98 ? "opening" : "canopy") : "freefall", t: m.t, opening: m.open, flare: m.y - f < 6 && m.c ? 0.8 : 0, pilot: true };
+      if (m.c) { const K = CBZ.jumpKit, hk = (p.group.scale.y || 1), H = K.HANG * hk; m.c.scale.setScalar(hk); m.c.position.set(m.x - Math.sin(s) * Math.cos(m.yaw) * H, p.pos.y + Math.cos(s) * H, m.z + Math.sin(s) * Math.sin(m.yaw) * H); m.c.rotation.order = "YXZ"; m.c.rotation.set(0, m.yaw, s); K.shape(m.c, { open: m.open, t: m.t, bl: p.char && p.char.skydiving ? p.char.skydiving.flare : 0, br: p.char && p.char.skydiving ? p.char.skydiving.flare : 0 }); }
       if (m.y <= f + 0.05) {
-        m.landed = 7; if (m.c) m.c.position.y = f + 0.3; p.inCar = false; p._chute = false; p.group.rotation.set(0, m.yaw, 0); if (p.char) p.char.handsUp = false; if (p.dead) continue;
+        m.landed = 0.1; if (m.c) { CBZ.jumpKit.drop(m.c, { x: m.vx * 0.5, y: -1, z: m.vz * 0.5, held: true }); m.c = null; } p.inCar = false; p._chute = false; p.group.rotation.set(0, m.yaw, 0); if (p.char) p.char.skydiving = null; if (p.dead) continue;
         // (hard, without the parachute: it did not open in time)
         if (m.open < 0.5 && CBZ.cityKillPed) { CBZ.cityKillPed(p, { fromX: m.x, fromZ: m.z, force: 6, byPlayer: false }, "fell from an aircraft"); continue; }
         p.state = "walk"; p.pause = 0; p.path = null; p.finalGoal = null; p.rage = null; p.targetActor = null; p.alarmed = 12; if (p.target && p.target.set) p.target.set(m.x + (rnd() - 0.5) * 80, 0, m.z + (rnd() - 0.5) * 80);

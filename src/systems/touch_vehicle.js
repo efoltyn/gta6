@@ -1008,7 +1008,7 @@
         const canCut = !!(st && st.phase === "canopy") && CBZ.CONFIG.BAILOUT_CUTAWAY !== false && !!CBZ.cityChuteCut;
         const label = canCut ? "CUT AWAY" : "PULL";
         if (cb.textContent !== label) cb.textContent = label;
-        const want = (st && st.phase === "freefall") || canCut ? "" : "none";
+        const want = (st && st.phase === "freefall" && st.left !== 0) || canCut ? "" : "none";
         if (cb.style.display !== want) cb.style.display = want;
       }
     }

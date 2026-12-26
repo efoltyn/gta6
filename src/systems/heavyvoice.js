@@ -46,15 +46,18 @@
     const out = C.createGain(), lp = node("lowpass", 4000), L = []; out.gain.value = 0.0001; lp.connect(out); out.connect((CBZ.audioLoopBus && CBZ.audioLoopBus()) || CBZ.audioSfxBus()); const R = { out: out, lp: lp, src: L, t: 0 };
     if (name === "pump" || name === "quad") {      // the whine (a saw through a narrow band, and the octave under it) and the oil rushing
       const o = C.createOscillator(), u = C.createOscillator(), b = node("bandpass", name === "quad" ? 1250 : 620, name === "quad" ? 1.1 : 2.2), g = C.createGain(), n = source(NOISE, 0.8), nb = node("bandpass", 1700, 1.1), ng = C.createGain(); o.type = "sawtooth"; o.frequency.value = 208; u.type = "square"; u.frequency.value = 103; g.gain.value = 0.5; ng.gain.value = 0.35; o.connect(b); u.connect(b); b.connect(g); g.connect(lp); n.connect(nb); nb.connect(ng); ng.connect(lp); L.push(o, u, n); R.o = o; R.u = u;
+    } else if (name === "rush") {      // the air past somebody falling: a low roar, a hiss over it, and the cloth
+      const n = source(NOISE, 0.7), a = node("bandpass", 420, 0.5), b = node("bandpass", 2400, 0.7), bg = C.createGain(), l = C.createOscillator(), lg = C.createGain(); bg.gain.value = 0.32; l.type = "triangle"; l.frequency.value = 11; lg.gain.value = 0.10; l.connect(lg); lg.connect(bg.gain); n.connect(a); n.connect(b); a.connect(lp); b.connect(bg); bg.connect(lp); L.push(n, l); R.a = a; R.b = b; R.l = l;
     } else {
       const m = source(buffer(name), 1), n = source(NOISE, 0.6), nb = node("bandpass", name === "generator" ? 900 : 600, 0.6), ng = C.createGain(); ng.gain.value = name === "generator" ? 0.13 : 0.07; m.connect(lp); n.connect(nb); nb.connect(ng); ng.connect(lp); L.push(m, n); R.m = m;
     }
     L.forEach(function (s) { s.start(); }); return R;
   }
-  const VOL = { generator: [0.5, 11], engine: [0.55, 12], pump: [0.34, 14], quad: [0.42, 22] };
+  const VOL = { generator: [0.5, 11], engine: [0.55, 12], pump: [0.34, 14], quad: [0.42, 22], rush: [0.9, 20] };
   function bed(name, k, dist, rate) {
     const V = VOL[name]; if (!V || !(k > 0)) return; const g = k * V[0] * near(dist, V[1]); if (g < 0.004) return; if (!ready()) return;
     const R = BEDS[name] || (BEDS[name] = build(name)), t = C.currentTime; R.t = t; R.off = false; R.out.gain.setTargetAtTime(g, t, 0.09); R.lp.frequency.setTargetAtTime(Math.max(260, 5200 / (1 + dist / 16)), t, 0.1);
+    if (R.a) { const v = rate || 1; R.a.frequency.setTargetAtTime(210 + 260 * v, t, 0.15); R.b.frequency.setTargetAtTime(1300 + 1300 * v, t, 0.15); R.l.frequency.setTargetAtTime(7 + 6 * v, t, 0.2); }
     if (R.m) R.m.playbackRate.setTargetAtTime(rate || 1, t, 0.2); if (R.o) { const h = name === "quad" ? 1.75 : 1; R.o.frequency.setTargetAtTime((150 + 120 * (rate || 1)) * h, t, 0.12); R.u.frequency.setTargetAtTime((name === "quad" ? 143 : 74) * (name === "quad" ? rate || 1 : 1) + 60 * (rate || 1) * h, t, 0.12); }      // (a quadcopter: four small propellers, a little apart)
   }
   function burst(at, dur, g, type, f0, f1, q, slow, into) {

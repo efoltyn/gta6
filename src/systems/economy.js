@@ -94,6 +94,8 @@
     Pickaxe:           { value: 45, tag: "tools",     rarity: "uncommon" },
     Shovel:            { value: 30, tag: "tools",     rarity: "common" },
     Ladder:            { value: 90, tag: "tools",     rarity: "uncommon" },
+    Wingsuit:          { value: 2400, tag: "tools",   rarity: "rare" },
+    Parachute:         { value: 600, tag: "tools",    rarity: "rare" },
     "Scout Drone":     { value: 900, tag: "tools",    rarity: "rare" },
     "FPV Drone":       { value: 400, tag: "tools",    rarity: "rare" },
   };

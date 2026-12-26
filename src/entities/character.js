@@ -8367,23 +8367,37 @@
     }
     ch._seatSunk = 0;
 
+    if (!canopy && state.suit) {
+      /* THE WINGSUIT: one line from the crown to the toes, lying along the way he goes (tilt: how far the nose is under the horizon),
+         a little hollow in the back; the arms swept back to where the cloth is tight, palms down; the legs apart and straight.
+         fill 0..1: he comes out of the door gathered and opens into it. */
+      const f = clamp01(state.fill == null ? 1 : state.fill), k = 9, tilt = Math.PI / 2 + (state.tilt || 0), buz = Math.sin(t * 23) * 0.006 * f;
+      const set = (o, x, y, z) => { if (!o) return; o.rotation.x = damp(o.rotation.x, x, k, dt); o.rotation.y = damp(o.rotation.y, y, k, dt); o.rotation.z = damp(o.rotation.z, z, k, dt); };
+      ch.body.position.y = damp(ch.body.position.y, 0.015, k, dt); ch.body.position.z = damp(ch.body.position.z, 0, k, dt);
+      set(ch.body, tilt - 0.10 + buz, 0, 0); set(ch.parts.ll, tilt + 0.06 + wave * 0.4, 0, 0.10 + 0.24 * f); set(ch.parts.rl, tilt + 0.06 - wave * 0.4, 0, -0.10 - 0.24 * f);
+      for (const p of [ch.parts.ll, ch.parts.rl]) if (p) { p.position.z = damp(p.position.z, 0, k, dt); p.scale.y = damp(p.scale.y, 1, k, dt); }
+      setKnee(J.ll, 0.06 + 0.5 * (1 - f)); setKnee(J.rl, 0.06 + 0.5 * (1 - f));
+      set(ch.parts.la, 0.10 + buz, 0, 0.45 + 0.62 * f + wave * 0.4); set(ch.parts.ra, 0.10 - buz, 0, -0.45 - 0.62 * f + wave * 0.4); setElbow(J.la, -0.05); setElbow(J.ra, -0.05);
+      if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.72, k, dt); ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, k, dt); }
+      return;
+    }
     if (!canopy) {
       // Stable belly flight: chest and thighs form one shallow arch, lower legs
       // ride in the burble, and the forearms make the recognisable box position.
       ch.body.position.y = damp(ch.body.position.y, 0.015, sr, dt);
       ch.body.position.z = damp(ch.body.position.z, -0.025, sr, dt);
-      ch.body.rotation.x = damp(ch.body.rotation.x, 1.16 + wave, sr, dt);
+      ch.body.rotation.x = damp(ch.body.rotation.x, 1.16 + (state.tilt || 0) + wave, sr, dt);
       ch.body.rotation.y = damp(ch.body.rotation.y, 0, sr, dt);
       ch.body.rotation.z = damp(ch.body.rotation.z, wave * 0.45, sr, dt);
       if (ch.parts.ll) {
-        ch.parts.ll.rotation.x = damp(ch.parts.ll.rotation.x, 0.92 - wave, sr, dt);
+        ch.parts.ll.rotation.x = damp(ch.parts.ll.rotation.x, 0.92 + (state.tilt || 0) - wave, sr, dt);
         ch.parts.ll.rotation.y = damp(ch.parts.ll.rotation.y, -0.08, sr, dt);
         ch.parts.ll.rotation.z = damp(ch.parts.ll.rotation.z, 0.24, sr, dt);
         ch.parts.ll.position.z = damp(ch.parts.ll.position.z, 0, sr, dt);
         ch.parts.ll.scale.y = damp(ch.parts.ll.scale.y, 1, sr, dt);
       }
       if (ch.parts.rl) {
-        ch.parts.rl.rotation.x = damp(ch.parts.rl.rotation.x, 0.98 + wave, sr, dt);
+        ch.parts.rl.rotation.x = damp(ch.parts.rl.rotation.x, 0.98 + (state.tilt || 0) + wave, sr, dt);
         ch.parts.rl.rotation.y = damp(ch.parts.rl.rotation.y, 0.08, sr, dt);
         ch.parts.rl.rotation.z = damp(ch.parts.rl.rotation.z, -0.24, sr, dt);
         ch.parts.rl.position.z = damp(ch.parts.rl.position.z, 0, sr, dt);
@@ -8413,7 +8427,7 @@
       // Harness hang: hips sit back, knees and boots come forward, hands meet
       // two riser groups beside the head. Pulling S brings both toggles down for
       // a flare instead of leaving the arms frozen overhead.
-      const pull = flare * 1.16;
+      const pl = state.bl == null ? flare : clamp01(state.bl), pr = state.br == null ? flare : clamp01(state.br), pull = flare * 1.16; void pull;
       ch.body.position.y = damp(ch.body.position.y, -0.07 - (1 - opening) * 0.05, sr, dt);
       ch.body.position.z = damp(ch.body.position.z, -0.035, sr, dt);
       ch.body.rotation.x = damp(ch.body.rotation.x, -0.16 - (1 - opening) * 0.10, sr, dt);
@@ -8435,20 +8449,13 @@
       }
       setKnee(J.ll, 1.28 + (1 - opening) * 0.12);
       setKnee(J.rl, 1.24 + (1 - opening) * 0.12);
-      if (ch.parts.la) {
-        ch.parts.la.rotation.x = damp(ch.parts.la.rotation.x, -2.48 + pull, sr, dt);
-        ch.parts.la.rotation.y = damp(ch.parts.la.rotation.y, 0.12, sr, dt);
-        ch.parts.la.rotation.z = damp(ch.parts.la.rotation.z, -0.24 + flare * 0.12, sr, dt);
-        ch.parts.la.position.z = damp(ch.parts.la.position.z, 0.18 - flare * 0.06, sr, dt);
-      }
-      if (ch.parts.ra) {
-        ch.parts.ra.rotation.x = damp(ch.parts.ra.rotation.x, -2.48 + pull, sr, dt);
-        ch.parts.ra.rotation.y = damp(ch.parts.ra.rotation.y, -0.12, sr, dt);
-        ch.parts.ra.rotation.z = damp(ch.parts.ra.rotation.z, 0.24 - flare * 0.12, sr, dt);
-        ch.parts.ra.position.z = damp(ch.parts.ra.position.z, 0.18 - flare * 0.06, sr, dt);
-      }
-      setElbow(J.la, -0.28 - flare * 0.48);
-      setElbow(J.ra, -0.28 - flare * 0.48);
+      // the hands: up at the toggles beside his ears, and each one down to the hip as he pulls it
+      const hand = (o, e, s, q) => {
+        if (!o) return; const h = 1 - opening;
+        o.rotation.x = damp(o.rotation.x, -2.62 + q * 2.05 + h * 0.10, sr, dt); o.rotation.y = damp(o.rotation.y, 0.10 * s, sr, dt);
+        o.rotation.z = damp(o.rotation.z, s * (0.10 + 0.20 * Math.sin(Math.PI * q)), sr, dt); o.position.z = damp(o.position.z, 0.06 * (1 - q), sr, dt); setElbow(e, -0.62 - 0.85 * Math.sin(Math.PI * Math.min(1, q * 0.85)) + 0.28 * q);
+      };
+      hand(ch.parts.la, J.la, 1, pl); hand(ch.parts.ra, J.ra, -1, pr);
       if (ch.neck) {
         ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.08, sr, dt);
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -wave * 0.5, sr, dt);

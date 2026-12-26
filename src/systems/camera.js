@@ -1952,7 +1952,7 @@
     // the constant boom was written to answer.
     const tpZoomK = (CBZ.isADS && CBZ.isADS()) ? 1 : CBZ.camTouchTrim();
     const desiredZoom = chuteState
-      ? (chuteCanopy ? 10.8 : 7.2) * tpZoomK
+      ? (chuteCanopy ? 10.8 : chuteState.suit ? 3.9 + Math.min(1.1, (chuteState.speed || 0) * 0.018) : 7.2) * tpZoomK
       : TP
       ? (CBZ.CONFIG.CAM_TP_V2
           // FORTNITE LOCK: the boom is a constant — DIST at rest and merely-
@@ -2474,7 +2474,7 @@
     look.x = smoothDamp(look.x, ltx, lookV.x, lookS, fdt);
     look.y = smoothDamp(look.y, lty, lookV.y, lookS * 1.2, fdt);
     look.z = smoothDamp(look.z, ltz, lookV.z, lookS, fdt);
-    camera.lookAt(look);
+    camera.lookAt(look); if (chuteState && chuteState.bank) camera.rotateZ(-chuteState.bank * (chuteState.suit ? 0.45 : 0.22));
 
     // screen shake offset, decaying (applied after positioning). City on-foot
     // TP takes shake at 60% unless actively presenting a weapon — FP never
@@ -2498,7 +2498,7 @@
     // CAM_TP_V2: the lens is a CONSTANT (60 hip / 50 ADS) — Fortnite never
     // changes FOV with speed, and the ±5° sprint kick was half of the
     // "camera zooms on its own" complaint.
-    let targetFov = chuteState ? 66 : TP
+    let targetFov = chuteState ? (chuteState.suit ? 57 + Math.min(20, Math.max(0, (chuteState.speed || 0) - 24) * 0.42) : 66) : TP
       ? (tpADS ? TP.FOV_AIM : (CBZ.CONFIG.CAM_TP_V2 ? TP.FOV : TP.FOV + Math.min(spd / 6, 1) * 5))
       : (shoulder ? 58 + Math.min(spd / 6, 1) * 2.5 : (meleeFocus ? 59 : 61 + Math.min(spd / 6, 1) * 6));
     // CAM_SPRINT_FOV (ships dark — flip to try): the Fortnite-style lens

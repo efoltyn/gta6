@@ -2339,6 +2339,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     return parts;
   };
 
+  PAINT.wingsuit = function (P, c) {
+    const parts = jumpsuit(P, (c && c.torso != null) ? c.torso : 0x1d2733, { panel: 0x2c3a4a }), t = hx((c && c.accent != null) ? c.accent : 0xe2561f);
+    P.T.poly("front", [[0.06, 0.02], [0.20, 0.02], [0.47, 0.62], [0.40, 0.66]], t); P.T.poly("front", [[0.94, 0.02], [0.80, 0.02], [0.53, 0.62], [0.60, 0.66]], t); P.A.rect("side", 0, 0.80, 1, 0.05, t); return parts;
+  };
+
   // CHEF — white double-breasted jacket + a colored neckerchief.
   PAINT.chef = function (P, c) {
     const white = "#f0efe9", lo = "#dcdbd2";

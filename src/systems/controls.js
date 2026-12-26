@@ -399,15 +399,17 @@
   C.declare("chute", {
     title: "Falling",
     rows: [
-      ["Space", "Pull the canopy"],
-      ["A / D", "Steer"],
-      ["S", "Flare, bleed speed before you land"],
+      ["Space", "Pull the parachute; again lets it go"],
+      ["Mouse", "Look where you want to go"],
+      ["A / D", "Turn"],
+      ["W / S", "Dive / pull up; under the parachute S brakes"],
     ],
     touchRows: [
-      ["PULL", "Open the canopy"],
-      ["STICK", "Steer; pull back to flare"],
+      ["PULL", "Open the parachute"],
+      ["LOOK", "Go where you look"],
+      ["STICK", "Turn, dive, pull up; under the parachute back is the brake"],
     ],
-    note: "Pull high enough and you can steer where you land. Pull too late and the ground decides.",
+    note: "In a wingsuit speed is height: dive for it, pull up to spend it. Under the parachute pull both brakes a man's height off the ground.",
   });
 
   C.declare("drive", {
