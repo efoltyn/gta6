@@ -17,7 +17,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226+freedom1226">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 <meta name="description" content="Become the shark. Hunt, grow, evolve into a megalodon, and survive the orca pod. Play free in your browser.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"sharksim"});</script>
@@ -137,15 +137,13 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="hub-hero">
     
     <div class="mode-escape-only">
-      <div class="hub-kicker">Prison Escape</div>
       <div class="logo">CELL BLOCK <span class="z">Z</span></div>
-      <div class="sub">Lay low, make friends, get out.</div>
       <div id="roleSelect" class="role-select" aria-label="Choose role">
         <button class="role-btn active" type="button" data-role="inmate">
-          <span>Inmate</span><small>Escape the block</small>
+          <span>Inmate</span>
         </button>
         <button class="role-btn" type="button" data-role="cop">
-          <span>Cop</span><small>Patrol with gear</small>
+          <span>Cop</span>
         </button>
       </div>
       
@@ -176,9 +174,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-survival-only">
-      <div class="hub-kicker">100 players, one island</div>
       <div class="logo">DISASTER <span class="z">SURVIVAL</span></div>
-      <div class="sub">Tsunamis, volcanoes, quakes. Last one alive wins.</div>
       <details class="controls">
         <summary>Controls</summary>
         <div class="keys">
@@ -195,9 +191,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-sharksim-only">
-      <div class="hub-kicker">You are the shark</div>
       <div class="logo">SHARK <span class="z">SIM</span></div>
-      <div class="sub">Eat. Grow. Become the megalodon.</div>
       <details class="controls">
         <summary>Controls</summary>
         <div class="keys">
@@ -211,17 +205,13 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-archipelago-only">
-      <div class="hub-kicker">Five islands, one sea</div>
       <div class="logo">THE <span class="z">ISLES</span></div>
-      <div class="sub">Take the jet. Take the boat.</div>
     </div>
 
     
     <div class="mode-gungame-only">
-      <div class="hub-kicker">Weapon-ladder deathmatch</div>
       <div class="logo">GUN <span class="z">GAME</span></div>
-      <div class="sub">Every kill climbs the ladder. The last rung is bare fists.</div>
-      <div class="gg-map-label">Choose your map</div>
+      <div class="gg-map-label">Map</div>
       <div id="gungameMapSelect" class="gg-map-select" aria-label="Choose map"></div>
       <details class="controls">
         <summary>Controls</summary>
@@ -239,11 +229,9 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="mode-city-only">
       
       
-        <div class="hub-kicker">Open-world crime</div>
         <div class="logo">GANG <span class="z">CITY</span></div>
-        <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
         
-        <div class="origin-label">Choose your career</div>
+        <div class="origin-label">Career</div>
         <div id="originSelect" class="origin-select" aria-label="Choose your career">
           <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
           <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
@@ -262,11 +250,11 @@ document.body.appendChild(b);}}catch(e){}})();
       <button id="customizeCountry" class="origin-plane-btn" type="button" aria-haspopup="dialog"><span>Customize country</span></button>
       
       <div id="originPlaneWrap" class="origin-plane-wrap" style="display:none">
-        <div class="origin-label origin-sublabel">Choose your aircraft</div>
+        <div class="origin-label origin-sublabel">Aircraft</div>
         <div id="originPlaneSelect" class="origin-plane-select" aria-label="Choose your aircraft"></div>
       </div>
       <div id="originBoatWrap" class="origin-plane-wrap" style="display:none">
-        <div class="origin-label origin-sublabel">Choose your boat</div>
+        <div class="origin-label origin-sublabel">Boat</div>
         <div id="originBoatSelect" class="origin-plane-select" aria-label="Choose your boat"></div>
       </div>
       <details class="controls">
@@ -282,13 +270,10 @@ document.body.appendChild(b);}}catch(e){}})();
           <div class="row"><span class="keycol"><span class="kbd">M</span> / <span class="kbd">Tab</span></span><span class="lab">Map / City Power</span></div>
           <div class="row"><span class="keycol"><span class="kbd">?</span></span><span class="lab">Controls</span></div>
         </div>
-        <div class="controls-note">Everything else is on the card in front of you. Walk up and it shows the buttons.</div>
       </details>
     </div>
 
-    <div class="smallnote mode-escape-only">Lay low and guards ignore you. Cause trouble and they hunt.</div>
     <div class="smallnote mode-escape-only" id="bestStat"></div>
-    <div class="smallnote mode-survival-only">Reach high ground before the water does.</div>
     </div>
 
     
@@ -353,7 +338,6 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="survwin" class="screen hidden">
   <div class="card-box">
     <div class="logo" style="color:var(--green);text-shadow:0 4px 0 var(--green-d),0 6px 0 var(--green-d)">VICTORY ROYALE</div>
-    <div class="sub" style="color:#3c7a52">Last one standing</div>
     <div class="stats">
       <div class="stat"><div class="v" id="swPlace">#1</div><div class="l" id="swTotal">of 100</div></div>
       <div class="stat"><div class="v" id="swTime">--</div><div class="l">Survived</div></div>
@@ -368,7 +352,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="survlose" class="screen hidden">
   <div class="card-box">
     <div class="logo" style="color:#ff5b5b;text-shadow:0 4px 0 #b11226,0 6px 0 #7c0c1a">ELIMINATED</div>
-    <div class="sub" style="color:#b06868">The disasters claimed you</div>
+    <div class="sub" style="color:#b06868"></div>
     <div class="stats">
       <div class="stat"><div class="v" id="slPlace">#--</div><div class="l" id="slTotal">of 100</div></div>
       <div class="stat"><div class="v" id="slTime">--</div><div class="l">Survived</div></div>
@@ -518,11 +502,11 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=war1226a"></script>
   
-  <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b"></script>
+  <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b+freedom1226"></script>
   
   <script src="src/entities/eyewear.js?v=armourm1011"></script>
   
-  <script src="src/entities/watch.js?v=perf1224n"></script>
+  <script src="src/entities/watch.js?v=perf1224n+freedom1226"></script>
   
   <script src="src/entities/hats.js?v=stick1103"></script>
   
@@ -713,7 +697,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/liftcore.js?v=lpanel1022"></script>
 
-<script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226"></script>
+<script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226+freedom1226"></script>
 
 <script src="src/city/itemicons.js?v=war1226a+front1220+book1224+shops1226"></script>
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
@@ -721,7 +705,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/inventory.js?v=war1226a"></script>
 
 <script src="src/systems/bootprogress.js?v=perf1222x+career1226"></script>
-<script src="src/systems/state.js?v=crowds5+net1224+stories1226+career1226"></script>
+<script src="src/systems/state.js?v=crowds5+net1224+stories1226+career1226+freedom1226"></script>
 
 <script src="src/systems/glcontext.js?v=safeboot1014"></script>
 
@@ -730,7 +714,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=one1224+sea1224d"></script>
-<script src="src/systems/touch_vehicle.js?v=war1226a"></script>
+<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226"></script>
 
 
 <script src="src/systems/touch_layout.js?v=one1224+front1221"></script>
@@ -759,7 +743,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_night.js?v=smoke1224c+real786e76"></script>
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e"></script>
 <script src="src/entities/survivorbot.js?v=notice2+dc1206+real787db5"></script>
-<script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8"></script>
+<script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8+freedom1226"></script>
 
 <script src="src/modes/shark_sim.js?v=sea1122d"></script>
 
@@ -935,7 +919,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226"></script>
-<script src="src/city/economy.js?v=war1226a+career1226+range1226+shops1226"></script>
+<script src="src/city/economy.js?v=war1226a+career1226+range1226+shops1226+freedom1226"></script>
 <script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213+career1226+shops1226"></script>
 <script src="src/city/outfits.js?v=war1226a+own1+blast1224+career1226+shops1226+raids1226"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
@@ -1055,7 +1039,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout.js?v=sp1224e+book1224+career1226+harbor1226"></script>
 
 
-<script src="src/city/swim.js?v=deck1224+gnd1209+city1213+sea1224f+deck1224"></script>
+<script src="src/city/swim.js?v=deck1224+gnd1209+city1213+sea1224f+deck1224+freedom1226"></script>
 
 
 
@@ -1124,7 +1108,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/navgrid.js?v=perf1223w+mem1220k"></script>
 
-<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226"></script>
+<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226"></script>
 
 
 
@@ -1252,12 +1236,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
 
 
-<script src="src/core/quality.js?v=crowds5+hd1220+slice1224"></script>
+<script src="src/core/quality.js?v=crowds5+hd1220+slice1224+freedom1226"></script>
 
 
 
 <script src="src/world/hull_loft.js?v=loft1"></script>
-<script src="src/world/water_hulls.js?v=slices1+slice1224+harbor1226+raids1226"></script>
+<script src="src/world/water_hulls.js?v=slices1+slice1224+harbor1226+raids1226+freedom1226"></script>
 <script src="src/world/water_helm.js?v=wake1122a"></script>
 
 
@@ -1296,7 +1280,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=crowds5+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4"></script>
 <script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224+latency1226c"></script>
-<script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226"></script>
+<script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226"></script>
 <script src="src/frontier/far_roads.js?v=war1226a"></script>
 <script src="src/frontier/land.js?v=war1226b+sea1224d+jail4+ends1224+sl1+career1226"></script>
 <script src="src/frontier/flora.js?v=war1225f"></script>
@@ -1334,7 +1318,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/seats.js?v=war1226a+dawn1224+career1226"></script>
 
 <script src="src/frontier/base_shapes.js?v=towns1224+win1226+career1226"></script>
-<script src="src/frontier/town_bases.js?v=war1226a+dawn1224"></script>
+<script src="src/frontier/town_bases.js?v=war1226a+dawn1224+freedom1226"></script>
 <script src="src/frontier/airports.js?v=air1224+dawn1+pieces1"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/mesas.js?v=war1226a"></script>
@@ -1390,7 +1374,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/moves.js?v=war1226a"></script>
 
 <script src="src/frontier/ruler_dead.js?v=war1226a"></script>
-<script src="src/frontier/fort_adar.js?v=r48c"></script>
+<script src="src/frontier/fort_adar.js?v=r48c+freedom1226"></script>
 
 <script src="src/frontier/walls.js?v=war1225f+career1226"></script>
 <script src="src/frontier/state.js?v=war1225f+career1226"></script>

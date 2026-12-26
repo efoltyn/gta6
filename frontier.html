@@ -16,7 +16,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226+freedom1226">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 <meta name="description" content="From alpine passes to desert towns and offshore estates. Live, trade, steal or build your own tower in an open world.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"city","FRONTIER":true});</script>
@@ -136,15 +136,13 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="hub-hero">
     
     <div class="mode-escape-only">
-      <div class="hub-kicker">Prison Escape</div>
       <div class="logo">CELL BLOCK <span class="z">Z</span></div>
-      <div class="sub">Lay low, make friends, get out.</div>
       <div id="roleSelect" class="role-select" aria-label="Choose role">
         <button class="role-btn active" type="button" data-role="inmate">
-          <span>Inmate</span><small>Escape the block</small>
+          <span>Inmate</span>
         </button>
         <button class="role-btn" type="button" data-role="cop">
-          <span>Cop</span><small>Patrol with gear</small>
+          <span>Cop</span>
         </button>
       </div>
       
@@ -175,9 +173,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-survival-only">
-      <div class="hub-kicker">100 players, one island</div>
       <div class="logo">DISASTER <span class="z">SURVIVAL</span></div>
-      <div class="sub">Tsunamis, volcanoes, quakes. Last one alive wins.</div>
       <details class="controls">
         <summary>Controls</summary>
         <div class="keys">
@@ -194,9 +190,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-sharksim-only">
-      <div class="hub-kicker">You are the shark</div>
       <div class="logo">SHARK <span class="z">SIM</span></div>
-      <div class="sub">Eat. Grow. Become the megalodon.</div>
       <details class="controls">
         <summary>Controls</summary>
         <div class="keys">
@@ -210,17 +204,13 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-archipelago-only">
-      <div class="hub-kicker">Five islands, one sea</div>
       <div class="logo">THE <span class="z">ISLES</span></div>
-      <div class="sub">Take the jet. Take the boat.</div>
     </div>
 
     
     <div class="mode-gungame-only">
-      <div class="hub-kicker">Weapon-ladder deathmatch</div>
       <div class="logo">GUN <span class="z">GAME</span></div>
-      <div class="sub">Every kill climbs the ladder. The last rung is bare fists.</div>
-      <div class="gg-map-label">Choose your map</div>
+      <div class="gg-map-label">Map</div>
       <div id="gungameMapSelect" class="gg-map-select" aria-label="Choose map"></div>
       <details class="controls">
         <summary>Controls</summary>
@@ -238,27 +228,25 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="mode-city-only">
       
       
-        <div class="hub-kicker">SEVENTEEN TOWNS    /    ONE LIFE</div>
         <div class="logo">FRONT<span class="z">IER</span></div>
-        <div class="sub">From Juniper to Lantern Key, every road leads to a different life.</div>
-        <div class="origin-label">Choose your career</div>
+        <div class="origin-label">Career</div>
         <div id="originSelect" class="origin-select frontier-stories" aria-label="Choose your career">
-          <button class="origin-btn active" type="button" data-origin="exec"><b>The Settler</b><span class="story-place">Juniper with $40</span></button>
-          <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b><span class="story-place">Fly into Juniper</span></button>
-          <button class="origin-btn" type="button" data-origin="president"><b>The President</b><span class="story-place">Lead the Republic</span></button>
-          <button class="origin-btn" type="button" data-origin="hustler"><b>The Courier</b><span class="story-place">Run parcels in Juniper</span></button>
-          <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b><span class="story-place">Owe money in Cape Harbor</span></button>
-          <button class="origin-btn" type="button" data-origin="wick"><b>The Hunted</b><span class="story-place">Survive Lantern Key</span></button>
+          <button class="origin-btn active" type="button" data-origin="exec"><b>The Settler</b></button>
+          <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
+          <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
+          <button class="origin-btn" type="button" data-origin="hustler"><b>The Courier</b></button>
+          <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
+          <button class="origin-btn" type="button" data-origin="wick"><b>The Hunted</b></button>
         </div>
       
       <button id="customizeCountry" class="origin-plane-btn" type="button" aria-haspopup="dialog"><span>Customize country</span></button>
       
       <div id="originPlaneWrap" class="origin-plane-wrap" style="display:none">
-        <div class="origin-label origin-sublabel">Choose your aircraft</div>
+        <div class="origin-label origin-sublabel">Aircraft</div>
         <div id="originPlaneSelect" class="origin-plane-select" aria-label="Choose your aircraft"></div>
       </div>
       <div id="originBoatWrap" class="origin-plane-wrap" style="display:none">
-        <div class="origin-label origin-sublabel">Choose your boat</div>
+        <div class="origin-label origin-sublabel">Boat</div>
         <div id="originBoatSelect" class="origin-plane-select" aria-label="Choose your boat"></div>
       </div>
       <details class="controls">
@@ -274,13 +262,10 @@ document.body.appendChild(b);}}catch(e){}})();
           <div class="row"><span class="keycol"><span class="kbd">M</span> / <span class="kbd">Tab</span></span><span class="lab">Map / City Power</span></div>
           <div class="row"><span class="keycol"><span class="kbd">?</span></span><span class="lab">Controls</span></div>
         </div>
-        <div class="controls-note">Everything else is on the card in front of you. Walk up and it shows the buttons.</div>
       </details>
     </div>
 
-    <div class="smallnote mode-escape-only">Lay low and guards ignore you. Cause trouble and they hunt.</div>
     <div class="smallnote mode-escape-only" id="bestStat"></div>
-    <div class="smallnote mode-survival-only">Reach high ground before the water does.</div>
     </div>
 
     
@@ -345,7 +330,6 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="survwin" class="screen hidden">
   <div class="card-box">
     <div class="logo" style="color:var(--green);text-shadow:0 4px 0 var(--green-d),0 6px 0 var(--green-d)">VICTORY ROYALE</div>
-    <div class="sub" style="color:#3c7a52">Last one standing</div>
     <div class="stats">
       <div class="stat"><div class="v" id="swPlace">#1</div><div class="l" id="swTotal">of 100</div></div>
       <div class="stat"><div class="v" id="swTime">--</div><div class="l">Survived</div></div>
@@ -360,7 +344,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="survlose" class="screen hidden">
   <div class="card-box">
     <div class="logo" style="color:#ff5b5b;text-shadow:0 4px 0 #b11226,0 6px 0 #7c0c1a">ELIMINATED</div>
-    <div class="sub" style="color:#b06868">The disasters claimed you</div>
+    <div class="sub" style="color:#b06868"></div>
     <div class="stats">
       <div class="stat"><div class="v" id="slPlace">#--</div><div class="l" id="slTotal">of 100</div></div>
       <div class="stat"><div class="v" id="slTime">--</div><div class="l">Survived</div></div>
@@ -382,25 +366,25 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="bundles/gang-city-03.js?v=9217b0476a1c" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-03.js?v=9217b0476a1c","bundles/gang-city-03.js")</script>
 
-<script src="bundles/gang-city-04.js?v=b16b75cba9fe" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=b16b75cba9fe","bundles/gang-city-04.js")</script>
-<script src="bundles/gang-city-05.js?v=ba0af9c555fc" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=ba0af9c555fc","bundles/gang-city-05.js")</script>
+<script src="bundles/gang-city-04.js?v=456e0c111065" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=456e0c111065","bundles/gang-city-04.js")</script>
+<script src="bundles/gang-city-05.js?v=becf98d92f14" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=becf98d92f14","bundles/gang-city-05.js")</script>
 <script src="bundles/gang-city-06.js?v=e230c39ef25f" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=e230c39ef25f","bundles/gang-city-06.js")</script>
-<script src="bundles/gang-city-07.js?v=7c03604cd26e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=7c03604cd26e","bundles/gang-city-07.js")</script>
+<script src="bundles/gang-city-07.js?v=71eb37012296" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=71eb37012296","bundles/gang-city-07.js")</script>
 
-<script src="bundles/gang-city-08.js?v=4df12fc0bed9" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=4df12fc0bed9","bundles/gang-city-08.js")</script>
-<script src="bundles/gang-city-09.js?v=d4a9ab38b334" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=d4a9ab38b334","bundles/gang-city-09.js")</script>
-<script src="bundles/gang-city-10.js?v=21fbc464dacf" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=21fbc464dacf","bundles/gang-city-10.js")</script>
+<script src="bundles/gang-city-08.js?v=39233dfdf950" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=39233dfdf950","bundles/gang-city-08.js")</script>
+<script src="bundles/gang-city-09.js?v=881db9a51ead" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=881db9a51ead","bundles/gang-city-09.js")</script>
+<script src="bundles/gang-city-10.js?v=f188e4e09be3" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=f188e4e09be3","bundles/gang-city-10.js")</script>
 
-<script src="bundles/gang-city-11.js?v=dd6831b085de" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=dd6831b085de","bundles/gang-city-11.js")</script>
-<script src="bundles/gang-city-12.js?v=140473da4a30" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=140473da4a30","bundles/gang-city-12.js")</script>
+<script src="bundles/gang-city-11.js?v=4a2db0329655" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=4a2db0329655","bundles/gang-city-11.js")</script>
+<script src="bundles/gang-city-12.js?v=c411eed9ed1e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=c411eed9ed1e","bundles/gang-city-12.js")</script>
 
-<script src="bundles/gang-city-13.js?v=55b6a886737a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=55b6a886737a","bundles/gang-city-13.js")</script>
+<script src="bundles/gang-city-13.js?v=1a4128823ad5" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=1a4128823ad5","bundles/gang-city-13.js")</script>
 
-<script src="bundles/gang-city-14.js?v=605e1a66aacb" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=605e1a66aacb","bundles/gang-city-14.js")</script>
-<script src="bundles/gang-city-15.js?v=cc1f0c62f81e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=cc1f0c62f81e","bundles/gang-city-15.js")</script>
+<script src="bundles/gang-city-14.js?v=a3822c1d36b8" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=a3822c1d36b8","bundles/gang-city-14.js")</script>
+<script src="bundles/gang-city-15.js?v=34df7d5aee94" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=34df7d5aee94","bundles/gang-city-15.js")</script>
 <script src="bundles/gang-city-16.js?v=abd35b268368" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=abd35b268368","bundles/gang-city-16.js")</script>
 
-<script src="bundles/gang-city-17.js?v=c4f1932a8869" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=c4f1932a8869","bundles/gang-city-17.js")</script>
+<script src="bundles/gang-city-17.js?v=0a23ce658277" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=0a23ce658277","bundles/gang-city-17.js")</script>
 <a href="./" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>
 <style>body.state-playing #portalHome{display:none}</style>
 </body>

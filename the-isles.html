@@ -17,7 +17,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226+freedom1226">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
 <meta name="description" content="Five islands kilometres apart on one sea: real shops, banks with vaults, police, hotels, night, and people who react to what they see. Fly or sail between them.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"archipelago"});</script>
@@ -137,15 +137,13 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="hub-hero">
     
     <div class="mode-escape-only">
-      <div class="hub-kicker">Prison Escape</div>
       <div class="logo">CELL BLOCK <span class="z">Z</span></div>
-      <div class="sub">Lay low, make friends, get out.</div>
       <div id="roleSelect" class="role-select" aria-label="Choose role">
         <button class="role-btn active" type="button" data-role="inmate">
-          <span>Inmate</span><small>Escape the block</small>
+          <span>Inmate</span>
         </button>
         <button class="role-btn" type="button" data-role="cop">
-          <span>Cop</span><small>Patrol with gear</small>
+          <span>Cop</span>
         </button>
       </div>
       
@@ -176,9 +174,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-survival-only">
-      <div class="hub-kicker">100 players, one island</div>
       <div class="logo">DISASTER <span class="z">SURVIVAL</span></div>
-      <div class="sub">Tsunamis, volcanoes, quakes. Last one alive wins.</div>
       <details class="controls">
         <summary>Controls</summary>
         <div class="keys">
@@ -195,9 +191,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-sharksim-only">
-      <div class="hub-kicker">You are the shark</div>
       <div class="logo">SHARK <span class="z">SIM</span></div>
-      <div class="sub">Eat. Grow. Become the megalodon.</div>
       <details class="controls">
         <summary>Controls</summary>
         <div class="keys">
@@ -211,17 +205,13 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-archipelago-only">
-      <div class="hub-kicker">Five islands, one sea</div>
       <div class="logo">THE <span class="z">ISLES</span></div>
-      <div class="sub">Take the jet. Take the boat.</div>
     </div>
 
     
     <div class="mode-gungame-only">
-      <div class="hub-kicker">Weapon-ladder deathmatch</div>
       <div class="logo">GUN <span class="z">GAME</span></div>
-      <div class="sub">Every kill climbs the ladder. The last rung is bare fists.</div>
-      <div class="gg-map-label">Choose your map</div>
+      <div class="gg-map-label">Map</div>
       <div id="gungameMapSelect" class="gg-map-select" aria-label="Choose map"></div>
       <details class="controls">
         <summary>Controls</summary>
@@ -239,11 +229,9 @@ document.body.appendChild(b);}}catch(e){}})();
     <div class="mode-city-only">
       
       
-        <div class="hub-kicker">Open-world crime</div>
         <div class="logo">GANG <span class="z">CITY</span></div>
-        <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
         
-        <div class="origin-label">Choose your career</div>
+        <div class="origin-label">Career</div>
         <div id="originSelect" class="origin-select" aria-label="Choose your career">
           <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
           <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
@@ -262,11 +250,11 @@ document.body.appendChild(b);}}catch(e){}})();
       <button id="customizeCountry" class="origin-plane-btn" type="button" aria-haspopup="dialog"><span>Customize country</span></button>
       
       <div id="originPlaneWrap" class="origin-plane-wrap" style="display:none">
-        <div class="origin-label origin-sublabel">Choose your aircraft</div>
+        <div class="origin-label origin-sublabel">Aircraft</div>
         <div id="originPlaneSelect" class="origin-plane-select" aria-label="Choose your aircraft"></div>
       </div>
       <div id="originBoatWrap" class="origin-plane-wrap" style="display:none">
-        <div class="origin-label origin-sublabel">Choose your boat</div>
+        <div class="origin-label origin-sublabel">Boat</div>
         <div id="originBoatSelect" class="origin-plane-select" aria-label="Choose your boat"></div>
       </div>
       <details class="controls">
@@ -282,13 +270,10 @@ document.body.appendChild(b);}}catch(e){}})();
           <div class="row"><span class="keycol"><span class="kbd">M</span> / <span class="kbd">Tab</span></span><span class="lab">Map / City Power</span></div>
           <div class="row"><span class="keycol"><span class="kbd">?</span></span><span class="lab">Controls</span></div>
         </div>
-        <div class="controls-note">Everything else is on the card in front of you. Walk up and it shows the buttons.</div>
       </details>
     </div>
 
-    <div class="smallnote mode-escape-only">Lay low and guards ignore you. Cause trouble and they hunt.</div>
     <div class="smallnote mode-escape-only" id="bestStat"></div>
-    <div class="smallnote mode-survival-only">Reach high ground before the water does.</div>
     </div>
 
     
@@ -353,7 +338,6 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="survwin" class="screen hidden">
   <div class="card-box">
     <div class="logo" style="color:var(--green);text-shadow:0 4px 0 var(--green-d),0 6px 0 var(--green-d)">VICTORY ROYALE</div>
-    <div class="sub" style="color:#3c7a52">Last one standing</div>
     <div class="stats">
       <div class="stat"><div class="v" id="swPlace">#1</div><div class="l" id="swTotal">of 100</div></div>
       <div class="stat"><div class="v" id="swTime">--</div><div class="l">Survived</div></div>
@@ -368,7 +352,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <div id="survlose" class="screen hidden">
   <div class="card-box">
     <div class="logo" style="color:#ff5b5b;text-shadow:0 4px 0 #b11226,0 6px 0 #7c0c1a">ELIMINATED</div>
-    <div class="sub" style="color:#b06868">The disasters claimed you</div>
+    <div class="sub" style="color:#b06868"></div>
     <div class="stats">
       <div class="stat"><div class="v" id="slPlace">#--</div><div class="l" id="slTotal">of 100</div></div>
       <div class="stat"><div class="v" id="slTime">--</div><div class="l">Survived</div></div>
@@ -527,11 +511,11 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=war1226a"></script>
   
-  <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b"></script>
+  <script src="src/entities/jewelry_kit.js?v=perf1222zl+mem1220b+freedom1226"></script>
   
   <script src="src/entities/eyewear.js?v=armourm1011"></script>
   
-  <script src="src/entities/watch.js?v=perf1224n"></script>
+  <script src="src/entities/watch.js?v=perf1224n+freedom1226"></script>
   
   <script src="src/entities/hats.js?v=stick1103"></script>
   
@@ -756,7 +740,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/liftcore.js?v=lpanel1022"></script>
 <script src="src/systems/escapeplan.js?v=take1123"></script>
 
-<script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226"></script>
+<script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226+freedom1226"></script>
 
 <script src="src/city/itemicons.js?v=war1226a+front1220+book1224+shops1226"></script>
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
@@ -764,7 +748,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/inventory.js?v=war1226a"></script>
 
 <script src="src/systems/bootprogress.js?v=perf1222x+career1226"></script>
-<script src="src/systems/state.js?v=crowds5+net1224+stories1226+career1226"></script>
+<script src="src/systems/state.js?v=crowds5+net1224+stories1226+career1226+freedom1226"></script>
 
 <script src="src/systems/glcontext.js?v=safeboot1014"></script>
 
@@ -774,7 +758,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=one1224+sea1224d"></script>
-<script src="src/systems/touch_vehicle.js?v=war1226a"></script>
+<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226"></script>
 
 
 <script src="src/systems/touch_layout.js?v=one1224+front1221"></script>
@@ -803,7 +787,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/island_venue.js?v=misleopstutte"></script>
 <script src="src/world/island_night.js?v=smoke1224c+real786e76"></script>
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e"></script>
-<script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8"></script>
+<script src="src/modes/survival.js?v=crowd1222+fall1208+real7878d8+freedom1226"></script>
 
 
 <script src="src/systems/title_hub.js?v=spec1014+career1226"></script>
@@ -976,7 +960,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/city/battery.js?v=towns1224"></script>
 
-<script src="src/city/flak.js?v=towns1224"></script>
+<script src="src/city/flak.js?v=towns1224+freedom1226"></script>
 <script src="src/city/baseday.js?v=men1224+acoustic1225"></script>
 <script src="src/city/baselorry.js?v=lorry1222+milbase1222l"></script>
 
@@ -1038,7 +1022,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226"></script>
-<script src="src/city/economy.js?v=war1226a+career1226+range1226+shops1226"></script>
+<script src="src/city/economy.js?v=war1226a+career1226+range1226+shops1226+freedom1226"></script>
 <script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213+career1226+shops1226"></script>
 <script src="src/city/outfits.js?v=war1226a+own1+blast1224+career1226+shops1226+raids1226"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
@@ -1048,9 +1032,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/law.js?v=notice1+copcar1209+fc1221-nb11+career1226"></script>
 <script src="src/city/wanted.js?v=blast1+r41d+copcar1209+floors1209-nb18+jail4+blast1224+career1226+range1226"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
-<script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226+shops1226"></script>
+<script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226+shops1226+freedom1226"></script>
 
-<script src="src/city/factions.js?v=verbs2b"></script>
+<script src="src/city/factions.js?v=verbs2b+freedom1226"></script>
 <script src="src/city/gangs.js?v=sp1224a+acoustic1225+shops1226"></script>
 <script src="src/city/social.js?v=r51c"></script>
 <script src="src/city/realestate.js?v=more1223+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212+career1226+harbor1226"></script>
@@ -1059,7 +1043,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=main1225+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226"></script>
+<script src="src/city/peds.js?v=main1225+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226"></script>
 
 <script src="src/city/brain_city.js?v=people1"></script>
 
@@ -1074,7 +1058,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/city/read.js?v=voice1022"></script>
 <script src="src/city/sizeup.js?v=lvl1y"></script>
-<script src="src/city/bling.js?v=perf1222s"></script>
+<script src="src/city/bling.js?v=perf1222s+freedom1226"></script>
 <script src="src/city/club.js?v=two2222"></script>
 
 <script src="src/city/streetlife.js?v=crowds1+career1226"></script>
@@ -1096,7 +1080,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
 <script src="src/city/vips.js?v=r50b+pr4+pop1209-nb18"></script>
-<script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226+shops1226+raids1226"></script>
+<script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226"></script>
 <script src="src/city/response_fleet.js?v=career1226+dispatch1226"></script>
 <script src="src/city/aircraftphysics.js?v=crash1224+fly1221+brk1224+aviation1226+wing1226+dawn1226"></script>
 <script src="src/city/airfight.js?v=away1222a+chase1226"></script>
@@ -1150,7 +1134,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashphys.js?v=cars2+chop1222+crash3"></script>
 
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226"></script>
+<script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226"></script>
 <script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226+wing1226+dawn1226"></script>
@@ -1181,7 +1165,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/city/pullout.js?v=po0930"></script>
 
-<script src="src/city/passengerseat.js?v=fw35-cab1"></script>
+<script src="src/city/passengerseat.js?v=fw35-cab1+freedom1226"></script>
 
 <script src="src/city/airspace.js?v=deck1224+aircol1214+jail5"></script>
 
@@ -1195,11 +1179,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/structural.js?v=build3"></script>
 
 <script src="src/city/aircraftimpact.js?v=air2+rubblephys1214+fix1214+impact1220+mem1220e+mem1220i+ditch1221+brk1224+q1+q2+q3+q5"></script>
-<script src="src/city/shops.js?v=war1226a+career1226+range1226+shops1226"></script>
+<script src="src/city/shops.js?v=war1226a+career1226+range1226+shops1226+freedom1226"></script>
 
 <script src="src/city/shopfloor.js?v=perf1224c+glass1213b+fc1221+acoustic1225+range1226"></script>
 <script src="src/city/gunstore.js?v=main1225+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226+shops1226"></script>
-<script src="src/city/gunsmith.js?v=range1226"></script>
+<script src="src/city/gunsmith.js?v=range1226+freedom1226"></script>
 
 <script src="src/city/realtor_office.js?v=sp1224e"></script>
 <script src="src/city/shopplans.js?v=taxi1+ts3-st1-arr2"></script>
@@ -1246,7 +1230,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/sights.js?v=perf1224h+range1226"></script>
 
 <script src="src/systems/lockon.js?v=dog1222e"></script>
-<script src="src/city/jewelry.js?v=perf1224r+ts3+fc1221"></script>
+<script src="src/city/jewelry.js?v=perf1224r+ts3+fc1221+freedom1226"></script>
 
 <script src="src/city/careers.js?v=r49c-nb22"></script>
 
@@ -1270,7 +1254,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/checkpoints.js?v=racks1"></script>
 
 <script src="src/city/carcluster.js?v=war1226a"></script>
-<script src="src/city/interact.js?v=office2+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220-nb10"></script>
+<script src="src/city/interact.js?v=office2+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220-nb10+freedom1226"></script>
 
 <script src="src/city/orders.js?v=answers1224+career1226"></script>
 <script src="src/city/known.js?v=hunt1222"></script>
@@ -1298,12 +1282,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e+career1226"></script>
 <script src="src/city/carstrike.js?v=people1+chop1222"></script>
 
-<script src="src/city/bank.js?v=perf1224r+phone3+regbag1208+glass1210+cash1210+aptflow1209+bagbody1210+glass1213+mem1220c-shelf+career1226"></script>
+<script src="src/city/bank.js?v=perf1224r+phone3+regbag1208+glass1210+cash1210+aptflow1209+bagbody1210+glass1213+mem1220c-shelf+career1226+freedom1226"></script>
 
-<script src="src/city/bank_fitout.js?v=clock1224+regbag1208+cash1210"></script>
+<script src="src/city/bank_fitout.js?v=clock1224+regbag1208+cash1210+freedom1226"></script>
 
 <script src="src/city/keepers.js?v=r49c+safe1203+fc1221-nb4+career1226"></script>
-<script src="src/city/pawnshop.js?v=perf1224r+ts3+fix1214+fc1221"></script>
+<script src="src/city/pawnshop.js?v=perf1224r+ts3+fix1214+fc1221+freedom1226"></script>
 <script src="src/city/clothingstore.js?v=perf1224r+safe1203+fix1214+mem1220c+mem1220i+fc1221+shops1226"></script>
 
 <script src="src/city/storegoods.js?v=sp1224a+shops1226"></script>
@@ -1344,7 +1328,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_trades.js?v=clock1224+fc1222+harbor1226"></script>
 <script src="src/city/fitout_gang.js?v=tv1223c+hd3b+mem1220b"></script>
 <script src="src/city/family.js?v=ekey2"></script>
-<script src="src/city/swim.js?v=deck1224+gnd1209+city1213+sea1224f+deck1224"></script>
+<script src="src/city/swim.js?v=deck1224+gnd1209+city1213+sea1224f+deck1224+freedom1226"></script>
 
 <script src="src/city/citystaff.js?v=visit1224+visit2"></script>
 
@@ -1429,14 +1413,14 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/city/mugshot.js?v=perf1224h+career1226"></script>
 
-<script src="src/city/inventory.js?v=r49c+shops1226"></script>
+<script src="src/city/inventory.js?v=r49c+shops1226+freedom1226"></script>
 
 <script src="src/city/phone_apps.js?v=clock1224-cab1+phone1226+career1226+raids1226+calls1226+dawn1226"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 
 <script src="src/city/holler.js?v=news1223"></script>
 <script src="src/city/holler_screen.js?v=war1226a"></script>
-<script src="src/city/phone.js?v=war1226a+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226+career1226+raids1226+calls1226+dawn1226"></script>
+<script src="src/city/phone.js?v=war1226a+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226+career1226+raids1226+calls1226+dawn1226+freedom1226"></script>
 
 <script src="src/city/assistant.js?v=r49c+assist1212d"></script>
 
@@ -1468,7 +1452,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisonnav.js?v=nav2-st1"></script>
 
 <script src="src/city/pednav.js?v=perf1222zj+chop1222"></script>
-<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226"></script>
+<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226"></script>
 
 
 
@@ -1566,10 +1550,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/garrison.js?v=perf1222s"></script>
 
 <script src="src/city/militantcamp.js?v=fw29"></script>
-<script src="src/city/militants.js?v=war1226a"></script>
+<script src="src/city/militants.js?v=war1226a+freedom1226"></script>
 
 <script src="src/city/gunmount.js?v=flak1224"></script>
-<script src="src/city/militantroad.js?v=fw23"></script>
+<script src="src/city/militantroad.js?v=fw23+freedom1226"></script>
 
 <script src="src/city/militantdeeds.js?v=r49c-nb18"></script>
 
@@ -1578,7 +1562,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 
-<script src="src/city/boatwalk.js?v=r49c+harbor1226"></script>
+<script src="src/city/boatwalk.js?v=r49c+harbor1226+freedom1226"></script>
 
 
 
@@ -1598,7 +1582,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
 <script src="src/city/warhome.js?v=raid1222+man1222+war1222k"></script>
 <script src="src/city/warcalled.js?v=r49c+r42a"></script>
-<script src="src/city/warvolunteer.js?v=r51a+man1222"></script>
+<script src="src/city/warvolunteer.js?v=r51a+man1222+freedom1226"></script>
 <script src="src/city/warlorry.js?v=r49c"></script>
 <script src="src/city/refugees.js?v=r49c"></script>
 <script src="src/city/onleave.js?v=r49c-nb21"></script>
@@ -1630,15 +1614,15 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/newlife.js?v=answers1224&frontier1220"></script>
 
 
-<script src="src/core/quality.js?v=crowds5+hd1220+slice1224"></script>
+<script src="src/core/quality.js?v=crowds5+hd1220+slice1224+freedom1226"></script>
 
 
 
 <script src="src/world/hull_loft.js?v=loft1"></script>
-<script src="src/world/water_hulls.js?v=slices1+slice1224+harbor1226+raids1226"></script>
+<script src="src/world/water_hulls.js?v=slices1+slice1224+harbor1226+raids1226+freedom1226"></script>
 <script src="src/city/naval.js?v=landing1226"></script>
 <script src="src/city/marine_police.js?v=raids1226+dawn1226"></script>
-<script src="src/city/yacht_raid.js?v=raids1226"></script>
+<script src="src/city/yacht_raid.js?v=raids1226+freedom1226"></script>
 <script src="src/city/ferry_hull.js?v=boats1224"></script>
 <script src="src/world/water_helm.js?v=wake1122a"></script>
 
@@ -1680,7 +1664,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/fxwarm.js?v=crowds5+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224+pilot1226+climb4"></script>
 <script src="src/city/cctv.js?v=clock1224+mem1220l"></script>
 <script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224+latency1226c"></script>
-<script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226"></script>
+<script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226"></script>
 <script src="src/frontier/far_roads.js?v=war1226a"></script>
 <script src="src/frontier/land.js?v=war1226b+sea1224d+jail4+ends1224+sl1+career1226"></script>
 <script src="src/frontier/flora.js?v=war1225f"></script>
@@ -1722,7 +1706,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/seats.js?v=war1226a+dawn1224+career1226"></script>
 
 <script src="src/frontier/base_shapes.js?v=towns1224+win1226+career1226"></script>
-<script src="src/frontier/town_bases.js?v=war1226a+dawn1224"></script>
+<script src="src/frontier/town_bases.js?v=war1226a+dawn1224+freedom1226"></script>
 <script src="src/frontier/airports.js?v=air1224+dawn1+pieces1"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/mesas.js?v=war1226a"></script>
@@ -1779,7 +1763,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/moves.js?v=war1226a"></script>
 
 <script src="src/frontier/ruler_dead.js?v=war1226a"></script>
-<script src="src/frontier/fort_adar.js?v=r48c"></script>
+<script src="src/frontier/fort_adar.js?v=r48c+freedom1226"></script>
 
 <script src="src/frontier/walls.js?v=war1225f+career1226"></script>
 <script src="src/frontier/state.js?v=war1225f+career1226"></script>
