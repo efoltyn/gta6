@@ -156,7 +156,7 @@
   const _a = {}, _b = {};
   function cast(D) {                                                // one more of them made each call
     const A = D.actors || (D.actors = []), i = A.length; if (i >= D.runners.length) return false;
-    const q = D.runners[i], H = CBZ.horses.make({ breed: q.breed, coat: q.coat, sex: q.sex, seed: q.seed, marks: q.marks, race: true, tack: D.dogs ? { number: q.num } : { saddle: "race", bridle: "race", number: q.num, blinkers: q.seed % 4 === 0 } }); if (!H) { A.push(null); return true; }
+    faceOf(D, D.runners[i]); const q = D.runners[i], H = CBZ.horses.make({ breed: q.breed, coat: q.coat, sex: q.sex, seed: q.seed, marks: q.marks, race: true, tack: D.dogs ? { number: q.num } : { saddle: "race", bridle: "race", number: q.num, blinkers: q.seed % 4 === 0 } }); if (!H) { A.push(null); return true; }
     CBZ.scene.add(H.group); H.group.userData.dynamic = true; const a = { H: H, q: q, x: 0, y: 0, z: 0, h: 0, set: false, up: false, leg: 0, pace: 0 }; A.push(a); if (D.phase === "betting") stand(D, a, i); else { a.set = false; } return true;
   }
   function stand(D, a, i) { const f = D.C.paddock && D.C.paddock.stall; if (f) f(i, _a); else D.C.gate.post(i, _a); a.x = _a.x; a.y = _a.y; a.z = _a.z; a.h = _a.heading; a.set = true; }
@@ -196,11 +196,13 @@
   }
 
   // ---------------------------------------------------------------- the display over the race (ui/race_hud.js)
+  // his own face on the map: the coat, the blaze and the bridle he is wearing
+  function faceOf(D, q) { return CBZ.raceHud.face ? CBZ.raceHud.face({ beast: { breed: q.breed, coat: q.coat, sex: q.sex, seed: q.seed, marks: q.marks, race: true, tack: D.dogs ? { number: q.num } : { bridle: "race", blinkers: q.seed % 4 === 0 } } }, "beast" + q.breed + q.seed + q.coat + (D.dogs ? q.num : "")) : null; }
   function hudOn(D) {
     if (D.hud || !CBZ.raceHud || CBZ.raceHud.on()) return; const C = D.C, R = D.race, pts = [], n = 90; for (let i = 0; i < n; i++) { C.at(i / n * C.lap, C.width / 2, _a); pts.push([_a.x, _a.z]); }
     C.at(0, C.width / 2, _a); const fin = [_a.x, _a.z], me = D.runners.find((q) => q.mine) || (D.tickets[0] && D.runners[D.tickets[0].i]); let chute = null; const gd = D.C.distances.find((d) => d.id === R.dist);
     if (gd && gd.chute) { chute = []; for (let i = 0; i <= 8; i++) { C.at(R.gateS + i * 18, C.width / 2, _a); chute.push([_a.x, _a.z]); } }
-    CBZ.raceHud.start({ id: "derby:" + D.id, title: R.name, laps: 1, digits: 2, unit: D.dogs ? "m" : "furlong", me: me ? String(me.num) : null, track: { pts: pts, closed: true, start: fin, finish: fin, chute: chute }, racers: D.runners.map((q) => ({ key: String(q.num), label: q.name, color: (D.dogs ? TRAP : CLOTH)[(q.num - 1) % 10], num: q.num })) }); D.hud = { me: me ? String(me.num) : null };
+    CBZ.raceHud.start({ id: "derby:" + D.id, title: R.name, laps: 1, digits: 2, unit: D.dogs ? "m" : "furlong", me: me ? String(me.num) : null, track: { pts: pts, closed: true, start: fin, finish: fin, chute: chute }, racers: D.runners.map((q) => ({ key: String(q.num), label: q.name, color: (D.dogs ? TRAP : CLOTH)[(q.num - 1) % 10], num: q.num, face: faceOf(D, q) })) }); D.hud = { me: me ? String(me.num) : null };
   }
   function hud(D) {
     if (!D.hud || D.phase !== "racing") return; const C = D.C, R = {}, run = D.run, m = D.race.m; for (const r of run.R) { C.at(D.race.gateS + r.p, r.d, _a); R[r.num] = { x: _a.x, z: _a.z, heading: _a.heading, place: r.place }; }
