@@ -26,7 +26,7 @@
   const FLOOR=9,LIST=[
     {id:"long",x:2148,z:1566,a:122,b:62,turn:.16,h:57,slope:.42,rays:176,cuts:13,seed:3,ledge:7},
     {id:"butte",x:2562,z:1500,a:37,b:25,turn:-.5,h:73,slope:.50,rays:104,cuts:6,seed:11,ledge:4.5},
-    {id:"low",x:2806,z:1548,a:88,b:50,turn:-.22,h:36,slope:.40,rays:136,cuts:9,seed:23,ledge:9}];
+    {id:"low",x:2806,z:1548,a:88,b:50,turn:-.22,h:36,slope:.40,rays:136,cuts:9,seed:23,ledge:9}];F.mesaPlan=LIST;
   const H=(i,s)=>C.hash01?C.hash01(i*3.7+s*17.3,s*5.1-i*1.9,4021):.5;
   // a noise round the clock: n bumps, 0..1
   const round=(t,n,s)=>{const u=((t/T2)%1+1)%1*n,i=Math.floor(u),f=u-i,k=f*f*(3-2*f);return mix(H(i%n,s),H((i+1)%n,s),k);};

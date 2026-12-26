@@ -133,7 +133,7 @@
   });
 
   // ================================================================ at the desk
-  const near=()=>{const p=C.player&&C.player.pos;if(!p||C.player.dead||C.player.driving)return null;for(const s of S)if(s&&s.desk&&Math.abs(p.x-s.desk.x)<2.6&&Math.abs(p.z-s.desk.z)<2.6&&Math.abs((p.y||0)-(s.desk.y||0))<1.6)return s;return null;};
+  const near=()=>{const p=C.player&&C.player.pos;if(!p||C.player.dead||C.player.driving)return null;for(const s of S)if(s&&s.desk&&Math.abs(p.x-s.desk.x)<2.6&&Math.abs(p.z-s.desk.z)<2.6&&Math.abs((p.y||0)-(s.desk.y||0))<1.6)return s;const u=F.under&&F.under.desk();return u&&Math.abs(p.x-u.desk.x)<3&&Math.abs(p.z-u.desk.z)<3&&Math.abs((p.y||0)-u.desk.y)<1.6?u:null;};
   const $=n=>"$"+Math.round(n).toLocaleString("en-US"),say=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||4.5);},NUM=["nobody","one","two","three","four","five","six"];
   const BASE=["no barracks","a post","a camp","a base with a runway"],HOUSE=["","a porch and a flag","two floors and a railing","a house one shows to guests"];
   /* how the country stands, one thing at a time, as a clerk says it */
@@ -141,19 +141,22 @@
     const Q=F.realm,o=Q.of(i),f=Q.friends(i),m=C.polwar&&C.polwar.militaryOf?C.polwar.militaryOf(Q.id(i)):null,L=[];
     L.push(Q.name(i)+". "+$(Q.money(i))+" in the treasury, "+$(Q.income(i))+" comes in a day, "+$(Q.keep(i))+" goes on what stands.");
     L.push((m?Math.round(m.soldiers)+" soldiers, "+(m.planes?m.planes+(m.planes===1?" aircraft, ":" aircraft, "):""):"")+BASE[o.base]+(m&&m.warheads?", and "+m.warheads+" of the things nobody names.":"."));
-    if(o.over!=null){const v=Q.GOV[Q.governor(i)],c=Q.calm(i);L.push("We do what "+Q.short(o.over)+" says. "+$(Q.income(i)*v.share)+" a day goes there.");L.push((c>62?"They have got used to it.":c>38?"They put up with it.":c>24?"They spit when a soldier goes by.":"It will not be quiet much longer.")+" At the desk sits "+(F.mayors&&F.mayors[i]?F.mayors[i][0]:"somebody")+", "+v.n+".");}
-    {const h=Q.holds(i);if(h.length)L.push(h.map(k=>Q.short(k)+" pays us "+$(Q.income(k)*Q.GOV[Q.governor(k)].share)).join(", ")+" a day.");}
+    if(o.over!=null){const v=F.state?F.state.hold(i):Q.GOV[Q.governor(i)],c=Q.calm(i);L.push("We do what "+Q.short(o.over)+" says. "+$(Q.income(i)*v.share)+" a day goes there.");L.push((c>62?"They have got used to it.":c>38?"They put up with it.":c>24?"They spit when a soldier goes by.":"It will not be quiet much longer.")+" At the desk sits "+(F.mayors&&F.mayors[i]?F.mayors[i][0]:"somebody")+", "+v.n+".");}
+    {const h=Q.holds(i);if(h.length)L.push(h.map(k=>Q.short(k)+" pays us "+$(Q.income(k)*(F.state?F.state.hold(k):Q.GOV[Q.governor(k)]).share)).join(", ")+" a day.");}
     if(f.best&&f.best[1]>=20)L.push(Q.short(f.best[0])+" is a friend. "+(Q.why(i,f.best[0])||""));if(f.worst&&f.worst[1]<=-20)L.push(Q.short(f.worst[0])+" is not. "+(Q.why(i,f.worst[0])||""));
     if(o.allies.length)L.push("We have a pact with "+o.allies.map(Q.short).join(" and ")+".");return L;
   };
   const NEXT=(i,what)=>{const Q=F.realm,k=Q.size(i,what),n=Q.STEPS[what][k];return n==null?0:Math.max(0,n-Q.of(i).put[what]);};
   /* ONE WORD LEADS TO THE NEXT (city/interactions.js then). What stands on a desk: Report; Treasury, and then what to do with it;
      Countries, and then those that matter today (moves.js). On the desk of a town he has taken: Report, Governor, Free town. */
-  let turn=0;const report=i=>({id:"seat-read",label:"Report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}),desk=s=>({id:"seat-"+s.i,x:s.desk.x,y:.9,z:s.desk.z,i:s.i}),after=(s,set,name)=>F.then(desk(s),set,{name,reach:3.4,secs:30});
+  let turn=0;const report=i=>({id:"seat-read",label:"Report",fn(){const L=F.standing(i);say(L[turn++%L.length],5.5);}}),desk=s=>({id:"seat-"+s.i,x:s.desk.x,y:(s.desk.y||0)+.9,z:s.desk.z,i:s.i}),after=(s,set,name)=>F.then(desk(s),set,{name,reach:3.4,secs:30});
   const GOVERNOR={doctor:["Name doctor","They like him here. Not much will come in."],soldier:["Name soldier","Does as told. They will not love it here."],trader:["Name trader","The money will come. So will the trouble."]};
+  // state.js speaks in { line, name, set }: said aloud, and the next words hung on the desk
+  function hang(s,r){if(r.line)say(r.line,Math.max(3.2,1.4+r.line.length*.05));if(r.set&&r.set.length)after(s,r.set.map(v=>({id:v.id,label:v.label,fn(){hang(s,v.go()||{});}})),r.name||Q0(s));}
+  const Q0=s=>F.realm.short(s.i);
   function held(s){
     const i=s.i,Q=F.realm,T=F.taken;
-    return{name:Q.short(i),set:[report(i)].concat(T&&T.name?[{id:"seat-gov",label:"Governor",fn(){after(s,["doctor","soldier","trader"].map(k=>({id:"gov-"+k,label:GOVERNOR[k][0],fn(){const n=T.name(k,i);if(n)say(n+". "+GOVERNOR[k][1],4.5);}})),Q.short(i));}}]:[],[{id:"seat-free",label:"Free town",fn(){const n=Q.short(i);if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i)))Q.free(i);if(F.favor)F.favor(i,40,"He gave it back to us. Who does that?","gave");say(n+" is its own again.",4);}}])};
+    return{name:Q.short(i),set:[F.state?{id:"seat-rule",label:"Rule",fn(){hang(s,{name:Q.short(i),set:[{id:"seat-read2",label:"Report",go:()=>{report(i).fn();return{};}}].concat(F.state.menu(i))});}}:report(i)].concat(T&&T.name&&(!F.state||F.state.hold(i).st==="occupied")?[{id:"seat-gov",label:"Governor",fn(){after(s,["doctor","soldier","trader"].map(k=>({id:"gov-"+k,label:GOVERNOR[k][0],fn(){const n=T.name(k,i);if(n)say(n+". "+GOVERNOR[k][1],4.5);}})),Q.short(i));}}]:[],[{id:"seat-free",label:"Free town",fn(){const n=Q.short(i);if(!(C.smallWar&&C.smallWar.free&&C.smallWar.free(i)))Q.free(i);if(F.favor)F.favor(i,40,"He gave it back to us. Who does that?","gave");say(n+" is its own again.",4);}}])};
   }
   // what one can take out of a treasury that is one's own to sign for: once a day, and people can count
   const TAKE=i=>Math.min(8e3,Math.floor(F.realm.money(i)*.06/500)*500);
@@ -164,7 +167,7 @@
   }
   function words(){
     const s=near();if(!s)return null;const i=s.i,Q=F.realm,his=Q.yours(i),mine=his&&Q.of(i).over==null;if(his&&!mine)return held(s);if(!mine)return{name:F.mayors&&F.mayors[i]?F.mayors[i][0]:Q.ruler(i).name,set:[report(i)]};
-    return{name:Q.short(i),set:[report(i),{id:"seat-money",label:"Treasury",fn(){const L=treasury(i);if(L.length)after(s,L,$(Q.money(i)));else say($(Q.money(i))+". There is nothing to put it into today, and nothing to take.",4);}}].concat(F.moves?[{id:"seat-lands",label:"Countries",fn(){after(s,F.moves.lands(i,(set,name)=>after(s,set,name)),"");}}]:[])};
+    return{name:Q.short(i),set:[F.state?{id:"seat-state",label:"State",fn(){hang(s,{name:Q.name(i),set:[{id:"seat-read2",label:"Report",go:()=>{report(i).fn();return{};}}].concat(F.state.menu(i))});}}:report(i),{id:"seat-money",label:"Treasury",fn(){const L=treasury(i);if(L.length)after(s,L,$(Q.money(i)));else say($(Q.money(i))+". There is nothing to put it into today, and nothing to take.",4);}}].concat(F.moves?[{id:"seat-lands",label:"Countries",fn(){after(s,F.moves.lands(i,(set,name)=>after(s,set,name)),"");}}]:[])};
   }
   F.deskWords=words;(C.dockWords=C.dockWords||[]).push(()=>C.touchMode===false?null:words());
   const I=C.interactions;if(I&&I.registerFixtures)I.registerFixtures({id:"seat-desk",kind:"seat-desk",prio:12,list:()=>{const s=near();return s?[desk(s)]:null;},reach:()=>2.8,dot:()=>.2,name:()=>{const w=words();return w?w.name:"";},

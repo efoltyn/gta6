@@ -22,12 +22,7 @@
    -----------------
      CBZ.roadSegmentAt(x, z)    the road record under a point, or null
      CBZ.roadSpeedLimit(x, z)   mph, real, per segment; 0 = unposted
-     CBZ.roadRulesAudit()       {segments, fallback, ticketed}
-
-   Because this file loads BEFORE carcluster.js, carcluster's `if
-   (!CBZ.roadSpeedLimit)` guard never fires and its fallback simply never
-   exists — no migration, no edit there, and CBZ.clusterAudit().limitIsFallback
-   reads false, which is exactly what that audit was put there to detect.
+     CBZ.roadRulesAudit()       {segments, ticketed}
 
    AND THE LIMIT NOW MEANS SOMETHING
    ---------------------------------
@@ -35,7 +30,7 @@
    crime table with ZERO callers — a textbook stat fiction of the kind
    CLAUDE.md bans by name: a complete enforcement path behind a door nothing
    opens. A posted limit with no consequence would have been a SECOND one
-   painted on top of it. So the roundel is now a real number: hold well over
+   painted on top of it. So the plate at the roadside is a real number: hold well over
    the posted limit where a cop can see you and you get pulled up for it,
    through the ordinary crime bus (no new heat channel, no new star ladder).
 
@@ -445,8 +440,7 @@
     // as a bug rather than as open country.
     return limitOf(CBZ.roadSegmentAt(x, z, 3));
   };
-  // Not a fallback. carcluster.js's audit reads this exact marker.
-  CBZ.roadSpeedLimit._fallback = false;
+  CBZ.roadLimitOf = limitOf;       // (of a road record, while the world is still being built: the signs, highways.js)
 
   /* ======================================================================
      TRAFFIC ACCESS — may a car be HERE, and how busy should HERE be.
@@ -2093,14 +2087,11 @@
   });
 
   /* ---- THE RATCHET ------------------------------------------------------
-     `fallback` must read FALSE: it is true only if carcluster.js's stopgap is
-     still the thing answering, which would mean this file failed to load or
-     loaded too late. `segments` is evidence, not a pin. */
+     `segments` is evidence, not a pin. */
   CBZ.roadRulesAudit = function () {
     const R = roadsList();
     return {
       segments: R ? R.length : 0,
-      fallback: !!(CBZ.roadSpeedLimit && CBZ.roadSpeedLimit._fallback),
       ticketed: ticketed,
     };
   };

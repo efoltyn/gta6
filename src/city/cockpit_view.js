@@ -251,6 +251,8 @@
   }
 
   CBZ.cockpitViewActive = function () { return active; };
+  // the camera the cockpit is drawn with, over the world: what is held before the pilot's eye hangs on this one (city/phone.js)
+  CBZ.cockpitLens = function () { return active && oCam ? oCam : null; };
   CBZ.cockpitSetView = function (v) { want = !!v; return setActive(want && !!craftNow()); };
   // exposed so the touch layer can offer a COCKPIT pill (systems/touch_vehicle.js
   // owns that surface — this is the verb it should call)

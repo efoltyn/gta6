@@ -1035,8 +1035,9 @@
     }
     return any;
   }
-  function known(b) {
+  function known(b, us) {
     if (!b || !b.owner) return false;
+    if (b.hidden && b.hidden(us || nation())) return false;     // nobody has seen where it is (frontier/recon.js)
     if (b.owner !== "cell") return true;                   // a head of state's bunker is no secret
     const st = CBZ.presidency && CBZ.presidency.status ? CBZ.presidency.status() : null;
     return !!(st && st.threat && st.threat.intel);
@@ -1048,7 +1049,7 @@
     buildPending(null);                   // a strike order sees every bunker
     const us = opts.nation || nation();
     const L = CBZ.strategicBunkers || [];
-    const ok = function (b) { return b && !b.breached && b.owner && b.owner !== us && known(b); };
+    const ok = function (b) { return b && !b.breached && b.owner && b.owner !== us && known(b, us); };
     const wp = waypoint();
     if (wp) {
       let best = null, bd = 400;
@@ -1157,7 +1158,8 @@
     const S = W();
     if (S.building.some(function (b) { return b.owner === id; })) return { ok: false, why: "The engineers are already digging, sir." };
     const mine = S.bunkers[baseKey(id)];
-    if (mine && !mine.breached) return { ok: false, why: "You have a bunker, sir." };
+    const FU = CBZ.frontier && CBZ.frontier.under, FI = FU ? CBZ.frontier.realm.index(id) : -1;      // (out there it is dug by order of the desk: frontier/under.js)
+    if (mine && !mine.breached || FI >= 0 && FU.of(FI)) return { ok: false, why: "You have a bunker, sir." };
     if ((rec.treasury || 0) < T.bunkers.build.price) return { ok: false, why: line("broke") + " " + money(T.bunkers.build.price) + "." };
     return { ok: true, rec: rec };
   }

@@ -463,7 +463,7 @@
     try {
       // (a key of its own, that tools/bump-keys.mjs can see: borrowed from this
       // file's, a new recording never reached a phone that had the old one)
-      document.write('<script src="src/city/slice_manifest.js?v=rec1130"><\/script>');
+      document.write('<script src="src/city/slice_manifest.js?v=war1226a"><\/script>');
     } catch (e) { console.warn("[slice] manifest not loaded", e); }
   }
 })();

@@ -89,7 +89,7 @@
   // (strike: a blow in the press, a = who struck, b = whom, v = 1 it went in, 0.5 on the shield, 0 a miss;
   //  throw: a = who let his spear go; shield: a's shield took a spear and he let it fall)
   const EV = { kill: 1, down: 2, hit: 3, fled: 4, rout: 5, rally: 6, shot: 7, aid: 8, post: 9, crack: 10, strike: 11, throw: 12, shield: 13,
-    vault: 14, dive: 15, drag: 16 };           // (vault: a goes over a low wall v metres high; dive: a ends his rush on his chest; drag: b pulls a)
+    vault: 14, dive: 15, drag: 16, swing: 17 };           // (vault: a goes over a low wall v metres high; dive: a ends his rush on his chest; drag: b pulls a)
   // a row the host owns (its own body, synced into the store each step): what it is
   const EXT = { none: 0, man: 1, beast: 2, vehicle: 3 };
   // a round for the renderer: shooter, origin, unit direction, where it stopped
@@ -211,8 +211,12 @@
     knife:   { reach: 0.6,  now: [0.3, 0.7],  bleed: 0.05, pen: 0.2, thrust: true },
     butt:    { reach: 0.8,  now: [0.12, 0.42], bleed: 0.004, pen: 0, blunt: true },
     fist:    { reach: 0.55, now: [0.04, 0.16], bleed: 0, pen: 0, blunt: true },
+    // a dry pistol across the temple: it splits the scalp, and he goes down more often than not
+    whip:    { reach: 0.6,  now: [0.10, 0.36], bleed: 0.008, pen: 0, blunt: true, split: true },
+    // the same knife drawn across him: hands, face, forearms; it opens more and kills less
+    slash:   { reach: 0.66, now: [0.14, 0.42], bleed: 0.06, pen: 0.05, slash: true },
   };
-  const MELEE_KIND = ["butt", "knife", "bayonet", "fist"];
+  const MELEE_KIND = ["butt", "knife", "bayonet", "fist", "whip", "slash"];
   /* THE SHIELDS. A scutum (Fayum find): 1.28 x 0.63 m, curved, three layers
      of birch strips (~6-10 mm) under calf hide, an iron boss: 7-10 kg. It turns
      a blade, a stone and most arrows; it stops a throwing spear's head, which
@@ -3974,28 +3978,80 @@
        ancient army being on the field), so two modern sections that ran
        into each other with empty magazines stood a metre apart reloading. */
     const mkA = [];                       // each man's last blow (MELEE_KIND index), for the rig
+    const wdT = [], wdB = [];             // a blow on its way: seconds until it arrives, the man it is thrown at (+1)
+    I.cut = []; I.cutT = [];
+    const flT = [];                       // knocked off his feet: until when (sim time)
+    I.floored = function (r) { return (flT[r] || 0) > I.simT; };
+    I.floor = function (r, s) { flT[r] = I.simT + s; wdB[r] = 0; G.supp[r] += 0.5; };      // (put down by somebody outside the core: you)
     const dryA = [];                      // he has been counted as out of ammunition (the ledger)
     I.meleeKind = function (r) { return MELEE_KIND[mkA[r] | 0]; };
-    function meleeOf(r, tg, D) {
-      if (G.anc[tg]) return 2;                                  // a sword in his face: the bayonet
-      const u = trait(r, 0xC9B + ((I.simT * 0.7) | 0));
-      if (D.press >= 0.5) return u < 0.55 ? 0 : 1;              // trained: butt stroke, then the knife
-      return u < 0.6 ? 0 : u < 0.75 ? 1 : 3;                    // a militiaman swings the rifle, or his fist
+    /* what he fights with once it is empty. A rifle is a spear with a club on the
+       other end: the bayonet goes on when the magazines are gone, and a trained
+       man uses both ends of it. A pistol or a tube is no weapon at arm's length:
+       his knife, or his hands. */
+    function longGun(t) { const c = t.g && t.g.cls; return c !== "pistol" && c !== "rocket" && c !== "grenade"; }
+    /* THE TOOL HE KEEPS TO: a man does not change hands between two blows. With a pistol: the pistol
+       itself, or the knife, a militiaman as often his fists. With a rifle: the rifle, but one man in
+       five (one in three of the trained) lets it hang and goes in under it with the knife. */
+    const pump = [];                      // the man (+1) his last thrust went into
+    function toolOf(r, D) {
+      const u = trait(r, 0x5C1), long = longGun(T_(r)), hot = D.press >= 0.5;
+      if (long) return u < (hot ? 0.34 : 0.18) ? 1 : 0;
+      const g = T_(r).g, gun = g && g.cls === "pistol";
+      return u < (hot ? 0.5 : 0.28) ? 1 : gun && u < 0.92 ? 4 : 3;
     }
+    // what he has in his hand up close, for the rig: "knife", "whip", or null (the rifle, his fists)
+    I.closeTool = function (r) { const k = toolOf(r, T_(r).D); return k === 1 ? "knife" : k === 4 ? "whip" : null; };
+    function meleeOf(r, tg, D) {
+      const long = longGun(T_(r));
+      if (G.anc[tg]) return long ? 2 : 1;                       // a sword in his face: the bayonet
+      const u = trait(r, 0xC9B + ((I.simT * 0.7) | 0)), T = toolOf(r, D);
+      // one that went in is followed by the next: he has hold of him
+      if (T === 1) return pump[r] === tg + 1 || flT[tg] > I.simT || u < 0.6 ? 1 : 5;
+      if (T === 4) return u < 0.8 ? 4 : 3;
+      if (!long) return 3;
+      if (flT[tg] > I.simT) return u < 0.6 ? 2 : 0;             // he is on his back: the point, or the butt
+      return u < (D.press >= 0.5 ? 0.45 : 0.7) ? 0 : 2;         // a militiaman swings it like a club
+    }
+    /* A BLOW TAKES TIME TO ARRIVE. It is thrown (EV.swing), it lands 0.3 s later
+       if he is still there (EV.strike), and a man hit in that time, or knocked
+       down, never lands his. It used to be settled in the instant he decided on
+       it, so men died of blows nobody had seen thrown. */
+    const WINDUP = [0.36, 0.26, 0.34, 0.2, 0.34, 0.28], LAND = [1.12, 0.95, 1.45, 0.9, 1.0, 1.05];      // seconds; and how far apart they are when it lands
     function closeFight(r, t, D, dt) {
       if (G.swT[r] > 0) G.swT[r] -= dt;
+      if (flT[r] > I.simT) { wdB[r] = 0; return true; }     // on his back: no trigger and no blow
+      if (wdB[r] > 0) {
+        const b = wdB[r] - 1, M = MELEE[MELEE_KIND[mkA[r]]];
+        wdT[r] -= dt;
+        if (wdT[r] > 0) return true;
+        wdB[r] = 0;
+        if (!alive(b)) return true;
+        const ex = G.x[b] - G.x[r], ez = G.z[b] - G.z[r];
+        if (ex * ex + ez * ez > (M.reach + 0.9) * (M.reach + 0.9)) { ev(EV.strike, r, b, 0); return true; }
+        const sw = G.swT[r], in0 = I.led.blowsIn | 0;
+        blow(r, b, M, 0.25 + 0.45 * D.press, sw);
+        G.swT[r] = sw;
+        // (the knife goes in and out and in: the next one half a second behind)
+        pump[r] = 0;
+        if (M === MELEE.knife && (I.led.blowsIn | 0) > in0 && alive(b)) { pump[r] = b + 1; G.swT[r] = Math.min(sw, 0.2 + 0.18 * rnd()); }
+        return true;
+      }
       const tg = G.tgt[r];
       if (tg < 0 || !fighting(tg)) return false;
-      if (!G.anc[tg] && G.ext[tg]) return false;          // the host's own bodies fight by the host's melee
+      if (!G.anc[tg] && G.ext[tg] && G.ext[tg] !== EXT.man) return false;          // (a beast or a hull is not fenced with; a man of the host's is, you among them)
       if (G.mag[r] > 0 && G.reloadT[r] <= 0) return false;
       const dx = G.x[tg] - G.x[r], dz = G.z[tg] - G.z[r], d = Math.sqrt(dx * dx + dz * dz);
-      const k = meleeOf(r, tg, D), M = MELEE[MELEE_KIND[k]];
-      if (d > M.reach + 0.6) return false;
+      if (d > 2.6) return false;
       if (G.swT[r] > 0) return true;
+      const k = meleeOf(r, tg, D), M = MELEE[MELEE_KIND[k]];
+      if (d > LAND[k] + 0.45) return false;                // (he steps in with it: cqb)
       mkA[r] = k;
       G.face[r] = Math.atan2(dx, dz);
       I.led.cqb = (I.led.cqb || 0) + 1;
-      blow(r, tg, M, 0.25 + 0.45 * D.press, 2.2 - D.press * 0.6);
+      wdB[r] = tg + 1; wdT[r] = WINDUP[k];
+      G.swT[r] = (1.9 - D.press * 0.55) * (0.7 + 0.6 * rnd()) * (1 + G.fat[r] * 0.8);
+      ev(EV.swing, r, tg, WINDUP[k]);
       return true;
     }
     /* THE EMPTY GUN (think asks, before anything else). Three cases:
@@ -4008,17 +4064,28 @@
            is not a rifleman, and before this he lay in the open aiming it
            for the rest of the war
        Returns true when it has decided his move for this think. */
+    const cqE = [], cqT = [];             // who each man is going for hand to hand, and since when he said so
+    // how many of side sd have somebody in hand already (not counting r)
+    function takenBy(o, r, sd) {
+      let n = 0;
+      forDiscB(G.x[o], G.z[o], 4, function (q) { if (q !== r && G.side[q] === sd && cqE[q] === o && I.simT - cqT[q] < 1 && fighting(q)) n++; });
+      return n;
+    }
     function cqb(r, D, t) {
       if (!t.armed || G.aidOn[r] >= 0) return false;
+      if (flT[r] > I.simT) { G.mv[r] = MOVE.hold; G.gx[r] = G.x[r]; G.gz[r] = G.z[r]; return true; }
       const dry = G.mag[r] <= 0 && G.ammo[r] <= 0;
       if (!dry && G.mag[r] > 0 && G.reloadT[r] <= 0) return false;
       const x = G.x[r], z = G.z[r], sd = G.side[r];
       const reach = dry ? 30 : 5;
-      let e = -1, bd = reach * reach;
+      let e = -1, bd = reach * reach, bc = 1e9;
       forDiscB(x, z, reach, function (o) {
-        if (G.side[o] === sd || !fighting(o) || (G.ext[o] && !G.anc[o])) return;
+        if (G.side[o] === sd || !fighting(o) || (G.ext[o] && G.ext[o] !== EXT.man && !G.anc[o])) return;
         const ox = G.x[o] - x, oz = G.z[o] - z, d2 = ox * ox + oz * oz;
-        if (d2 < bd) { bd = d2; e = o; }
+        if (d2 >= reach * reach) return;
+        // (a man each: one that two mates are on already is five metres further off than he looks)
+        const c = Math.sqrt(d2) + (d2 < 400 ? Math.min(3, takenBy(o, r, sd)) * 2.6 : 0) - (cqE[r] === o ? 0.8 : 0);
+        if (c < bc) { bc = c; bd = d2; e = o; }
       });
       if (dry) {
         // a magazine from a mate (the wounded give theirs up first)
@@ -4062,19 +4129,40 @@
         return true;
       }
       // he goes for him
+      cqE[r] = e; cqT[r] = I.simT;
       const d = Math.sqrt(bd);
       G.tgt[r] = e; G.expo[r] = LOOK_ALL[G.post[e]]; G.seenT[r] = I.simT; G.lkx[r] = G.x[e]; G.lkz[r] = G.z[e]; G.lkT[r] = I.simT; G.contactT[r] = I.simT;
       G.face[r] = Math.atan2(G.x[e] - x, G.z[e] - z);
-      if (d > 1.1) {
+      // he fights at the length of the other man's rifle, and goes inside it only behind his own
+      const inS = wdB[r] > 0 ? LAND[mkA[r]] : longGun(t) && toolOf(r, D) !== 1 ? 1.75 : pump[r] === e + 1 ? 0.92 : 1.15;
+      if (d > inS + 0.22) {
         if (G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand);
         // to arm's length of him, not into him (two men who both ran in used to end up in one spot)
-        const k = (d - 0.95) / d;
-        G.gx[r] = x + (G.x[e] - x) * k; G.gz[r] = z + (G.z[e] - z) * k; G.mv[r] = d > 3 ? MOVE.rush : MOVE.walk; G.rushT[r] = 0;
-      } else if (d < 0.7) {
+        const k = (d - inS) / d;
+        G.gx[r] = x + (G.x[e] - x) * k; G.gz[r] = z + (G.z[e] - z) * k;
+        // and the second man on him comes in from the side, not through his mate's back
+        if (d < 7) {
+          const a = Math.atan2(x - G.x[e], z - G.z[e]); let m = -1, md = 0.95, mda = 0;
+          forDiscB(G.x[e], G.z[e], 3.2, function (q) {
+            if (q === r || G.side[q] !== sd || !alive(q) || G.down[q]) return;
+            const dq = (G.x[q] - G.x[e]) * (G.x[q] - G.x[e]) + (G.z[q] - G.z[e]) * (G.z[q] - G.z[e]);
+            if (dq > bd) return;
+            let da = a - Math.atan2(G.x[q] - G.x[e], G.z[q] - G.z[e]); while (da > Math.PI) da -= 6.2832; while (da < -Math.PI) da += 6.2832;
+            if (Math.abs(da) < md) { md = Math.abs(da); m = q; mda = da; }
+          });
+          if (m >= 0) { const s = mda === 0 ? (r & 1 ? 1 : -1) : Math.sign(mda), b = a + s * 0.9; G.gx[r] = G.x[e] + Math.sin(b) * inS; G.gz[r] = G.z[e] + Math.cos(b) * inS; }
+        }
+        G.mv[r] = d > 4.5 || wdB[r] > 0 ? MOVE.rush : MOVE.walk; G.rushT[r] = 0;
+      } else if (d < inS - 0.3) {
         // on top of him: a step back to where a blow can be thrown
         const ux = d > 0.01 ? (x - G.x[e]) / d : Math.sin(G.face[r]), uz = d > 0.01 ? (z - G.z[e]) / d : Math.cos(G.face[r]);
         G.gx[r] = x + ux * 0.5; G.gz[r] = z + uz * 0.5; G.mv[r] = MOVE.walk;
-      } else { G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z; if (G.post[r] === POST.prone && G.postT[r] <= 0) setPost(r, POST.kneel); }
+      } else if (G.swT[r] > 0.55 && !(wdB[r] > 0)) {
+        // between blows nobody stands still in front of a bayonet: round him, half a step at a time
+        const s = trait(r, 0x51D + ((I.simT * 0.45) | 0)) < 0.5 ? -0.45 : 0.45;
+        G.gx[r] = x + (G.z[e] - z) / d * s; G.gz[r] = z - (G.x[e] - x) / d * s; G.mv[r] = MOVE.walk;
+      } else { G.mv[r] = MOVE.hold; G.gx[r] = x; G.gz[r] = z; }
+      if (d <= 2.2 && G.post[r] !== POST.stand && G.postT[r] <= 0) setPost(r, POST.stand);
       return true;
     }
     // an enemy close to a rifleman: he knows he is there (no search, no detection).
@@ -4123,14 +4211,19 @@
       return false;
     }
     // where a thrust lands on a standing man (over the shield or under it, or round it)
-    function thrustZone() { const u = rnd(); return u < 0.1 ? 0 : u < 0.6 ? 1 : u < 0.8 ? 2 : 3; }
+    function thrustZone(M) { const u = rnd(); if (M && M.split) return u < 0.75 ? 0 : 1; if (M && M.slash) return u < 0.22 ? 0 : u < 0.5 ? 1 : 3; return u < 0.1 ? 0 : u < 0.6 ? 1 : u < 0.8 ? 2 : 3; }
     function woundAt(b, zone, M, by, spearK) {
       const k = spearK || 1;
       let now_ = 0, bleed = 0;
-      if (zone === 0) { now_ = rnd() < 0.35 ? 2 : 0.7 + rnd() * 0.5; bleed = 0.02; }
+      if (zone === 0 && (M.split || M.slash)) { now_ = M.now[0] + rnd() * (M.now[1] - M.now[0]); bleed = M.bleed; }
+      else if (zone === 0) { now_ = rnd() < 0.35 ? 2 : 0.7 + rnd() * 0.5; bleed = 0.02; }
       else if (zone === 1) { now_ = (M.now[0] + rnd() * (M.now[1] - M.now[0])) * k; bleed = M.bleed * 1.2; }
       else if (zone === 2) { now_ = (M.now[0] * 0.8 + rnd() * (M.now[1] - M.now[0]) * 0.7) * k; bleed = M.bleed * 1.4; }
       else { now_ = (0.18 + rnd() * 0.22) * k; bleed = M.bleed * 0.4; }
+      // (where it went in and which way it was going, for the body that shows it: 1 a blade, 2 a blunt thing)
+      G.hz[b] = zone === 0 ? 1 : zone === 1 ? 2 : zone === 2 ? 3 : 6;
+      if (by >= 0) G.hda[b] = Math.atan2(G.x[b] - G.x[by], G.z[b] - G.z[by]);
+      I.cut[b] = M.blunt ? (M.split && zone === 0 ? 4 : 2) : M.slash ? 3 : 1; I.cutT[b] = I.simT;
       hurt(b, Math.min(2, now_), bleed, by, false);
     }
     /* THE BLOW. a strikes b with M at skill sk: the shield, the iron, the wound */
@@ -4143,7 +4236,8 @@
       const tb = T_(b);
       const skB = tb.anc ? tb.A.skill : 0.2 + 0.3 * tb.D.press;
       const aim = sk * (1 - 0.45 * fa) * (0.55 + 0.45 * Math.max(0.2, G.cap[a]));
-      if (rnd() > 0.35 + 0.55 * aim - 0.2 * skB * (1 - G.fat[b])) { ev(EV.strike, a, b, 0); return; }
+      const low = flT[b] > I.simT;                           // (he is on his back: hard to miss)
+      if (rnd() > (low ? 0.75 : 0.35) + 0.55 * aim - 0.2 * skB * (1 - G.fat[b])) { ev(EV.strike, a, b, 0); return; }
       // the shield: a blow he sees coming lands on it
       if (G.shd[b] && tb.SH && !G.down[b]) {
         const hb = G.heading[b], dx = G.x[a] - G.x[b], dz = G.z[a] - G.z[b], dd = Math.hypot(dx, dz) || 1;
@@ -4156,9 +4250,19 @@
       }
       I.led.blowsIn = (I.led.blowsIn || 0) + 1;
       if (G.down[b]) { woundAt(b, 1, M, a, 1); ev(EV.strike, a, b, 1); return; }
-      const z = thrustZone();
+      // a body of the host's own (you, a man with his fists): how it went is the core's word, what it did to him the host's
+      if (G.ext[b] && !G.anc[b]) { const u = rnd(); ev(EV.strike, a, b, u < 0.2 ? 0.5 : M.blunt && !low && u > 0.68 ? (flT[b] = I.simT + 2, 2) : 1); return; }
+      const z = thrustZone(M);
       if (pointStopped(b, z, M.pen, false)) { G.stress[b] += 0.05; if (M.blunt) G.supp[b] += 0.5; ev(EV.strike, a, b, 0.5); return; }
       woundAt(b, z, M, a, 1);
+      wdB[b] = 0;                                            // (whatever he was throwing is not coming now)
+      // the stock in the face puts a man on his back, and there he is for a couple of seconds
+      if (M.blunt && !low && fighting(b) && !G.ext[b] && !G.anc[b] && z < 2 && rnd() < (z === 0 ? 0.8 : 0.4) * (M === MELEE.fist ? 0.4 : M.split ? 0.7 : 1)) {
+        flT[b] = I.simT + 1.9 + rnd() * 0.9; G.supp[b] += 0.5;
+        I.led.floored = (I.led.floored || 0) + 1;
+        ev(EV.strike, a, b, 2);
+        return;
+      }
       ev(EV.strike, a, b, 1);
     }
 

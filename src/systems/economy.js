@@ -92,6 +92,12 @@
     Scrap:             { value: 4,  tag: "resource",  rarity: "common" },
     Hatchet:           { value: 40, tag: "tools",     rarity: "uncommon" },
     Pickaxe:           { value: 45, tag: "tools",     rarity: "uncommon" },
+    Shovel:            { value: 30, tag: "tools",     rarity: "common" },
+    Ladder:            { value: 90, tag: "tools",     rarity: "uncommon" },
+    Wingsuit:          { value: 2400, tag: "tools",   rarity: "rare" },
+    Parachute:         { value: 600, tag: "tools",    rarity: "rare" },
+    "Scout Drone":     { value: 900, tag: "tools",    rarity: "rare" },
+    "FPV Drone":       { value: 400, tag: "tools",    rarity: "rare" },
   };
   const SELLABLE = Object.keys(ITEMS).filter((k) => ITEMS[k].tag === "goods");
   const DRUGS = Object.keys(ITEMS).filter((k) => ITEMS[k].tag === "drugs");

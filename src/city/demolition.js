@@ -313,10 +313,19 @@
     return (HM = { root: root, L: L });
   }
   const _hm = window.THREE ? new THREE.Matrix4() : null, _hq = window.THREE ? new THREE.Quaternion() : null, _hp = window.THREE ? new THREE.Vector3() : null, _hs = window.THREE ? new THREE.Vector3() : null, _hc = window.THREE ? new THREE.Color() : null, _hy = window.THREE ? new THREE.Vector3(0, 1, 0) : null;
+  function scrap(h) { if (!h.mesh) return; if (h.mesh.parent) h.mesh.parent.remove(h.mesh); h.mesh.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); h.mesh = null; }
+  CBZ.ruinProfile = heapProf;
   function heapDraw() {
     const M = heapMeshes(); if (!M) return;
-    let f = 0, p = 0, d = 0;
+    let f = 0, p = 0, d = 0, n = 0;
     HEAPS.forEach(function (h) {
+      // the first forty are ruins, each its own (city/ruin.js); the rest are heaps
+      if (CBZ.ruinMesh && (h.mesh || n < HEAP_FINE)) {
+        n++; if (h.mesh && h.mesh.parent !== M.root) scrap(h); if (!h.mesh) M.root.add(h.mesh = CBZ.ruinMesh(h));
+        const e = h.k * h.k * (3 - 2 * h.k); h.mesh.scale.set(0.8 + 0.2 * e, Math.max(0.02, e), 0.8 + 0.2 * e); h.mesh.updateMatrixWorld(true);
+        if (d < HEAP_MAX) { M.L[2].setMatrixAt(d, _hm.compose(_hp.set(h.x, h.y + 0.022 + (d % 7) * 0.002, h.z), _hq.setFromAxisAngle(_hy, h.yaw), _hs.set(h.w * 2 * 2.1 * (0.55 + 0.45 * e), 1, h.d * 2 * 2.1 * (0.55 + 0.45 * e)))); M.L[2].setColorAt(d++, _hc.setHex(0x6f6a62).lerp(h.col, 0.2)); }
+        return;
+      }
       const im = f < HEAP_FINE ? M.L[0] : M.L[1], i = f < HEAP_FINE ? f++ : p++;
       if (i >= HEAP_MAX || d >= HEAP_MAX) return;
       const k = h.k, e = k * k * (3 - 2 * k);
@@ -356,14 +365,16 @@
       try { const m = rubbleMats(b)[0].material; if (m && m.color && !(b.skin && b.skin.hex != null) && !m.map) wall = m.color.getHex(); } catch (e) {}
       h = { x: b.ox, z: b.oz, y: b.gy || b.oy || (CBZ.floorAt ? (+CBZ.floorAt(b.ox + b.w * 0.75, b.oz, 2) || 0) : 0), w: b.w * 0.5 + 1.6 + Math.min(4, H * 0.05), d: b.d * 0.5 + 1.6 + Math.min(4, H * 0.05),
         h: Math.max(0.7, Math.min(7.5, (0.19 * H + 0.45) * (0.9 + 0.25 * hash))), yaw: b.yaw || (b.group && b.group.rotation ? b.group.rotation.y : 0) || 0, turn: hash < 0.5 ? 0 : Math.PI, k: slow ? 0 : 1, to: 1, key: key, b: b,
-        col: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94).lerp(new THREE.Color(0x9a958c), 0.22), plats: null };
+        col: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94).lerp(new THREE.Color(0x9a958c), 0.22), plats: null,
+        // what city/ruin.js builds from. (What came down in front of him has its own pieces and its own stump: no walls out of nothing)
+        wall: new THREE.Color(typeof wall === "number" ? wall : 0x8b8f94), bw: b.w * 0.5, bd: b.d * 0.5, st: st, fh: b.FH || H / st, seed: CBZ.hashN ? CBZ.hashN(Math.round(b.ox), Math.round(b.oz), 77) : 77, stood: slow ? 0.16 : 1 };
       HEAPS.set(key, h); heapsMoving.add(h); heapDirty = true;
       return h;
     },
     drop: function (key, slow) {
       const h = HEAPS.get(key); if (!h) return;
       heapSteps(h, false);
-      if (slow) { h.to = 0; heapsMoving.add(h); } else { HEAPS.delete(key); heapsMoving.delete(h); }
+      if (slow) { h.to = 0; heapsMoving.add(h); } else { scrap(h); HEAPS.delete(key); heapsMoving.delete(h); }
       heapDirty = true;
     },
     at: function (x, z) { let r = null; HEAPS.forEach(function (h) { if (Math.abs(x - h.x) < h.w && Math.abs(z - h.z) < h.d) r = h; }); return r; },
@@ -377,14 +388,14 @@
       const lim = h.to && h.k < 1 && CBZ.collapse && CBZ.collapse.left ? 1 - CBZ.collapse.left(h.b.group) : 1;
       if (h.to && h.k >= lim && lim < 1) return;
       h.k += Math.sign(h.to - h.k) * dt / (h.to ? 5 : 3);
-      if (h.to ? h.k >= 1 : h.k <= 0) { h.k = h.to; heapsMoving.delete(h); if (h.to) heapSteps(h, true); else HEAPS.delete(h.key); }
+      if (h.to ? h.k >= 1 : h.k <= 0) { h.k = h.to; heapsMoving.delete(h); if (h.to) heapSteps(h, true); else { scrap(h); HEAPS.delete(h.key); } }
     });
     heapDirty = false;
     heapDraw();
   }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "ruins", order: 43,
     ready: function () { return !!(CBZ.scene && arena() && arena().root && CBZ.game && CBZ.game.mode === "city"); },
-    make: function () { const M = heapMeshes(); return M ? M.L : []; } });
+    make: function () { const M = heapMeshes(); if (!M) return []; return CBZ.ruinMats ? M.L.concat(CBZ.ruinMats().map(function (m) { const o = new THREE.Mesh(M.L[0].geometry, m); o.visible = false; return o; })) : M.L; } });
 
   /* A TOWN THE STREAMER LET GO AND BUILT AGAIN (core/citystream.js) had its
      fallen houses back, whole, on their own rubble. The record knows the place:

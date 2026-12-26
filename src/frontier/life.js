@@ -49,21 +49,42 @@
   // first word only, and "Build $450" does not say what gets built).
   const asIs=s=>{C.cityVerbWord?.keep?.(s);return s;};
   function forest(A){
-    const rng=C.seedStream("frontier-groves"),woods={fir:[],firSnow:[]};
-    for(let i=-10;i<5;i++)for(let j=-12;j<10;j++){
-      const n=8+Math.floor(rng()*50);
-      const ox=i*340+160,oz=j*340+140;
-      for(let k=0;k<n;k++){
-        const x=ox+310*(rng()-.5),z=oz+310*(rng()-.5),h=6+rng()*9,tint=.74+.5*rng();
-        if(x>1250||z<-3360||F.coast(x,z)<50||F.clearance(x,z)<40)continue;
-        const y=F.height(x,z);if(y>260)continue;
-        if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;                     // (nor on a road cut into the hill: estate_south.js F.cutRoad)
-        // (a cliff grows no trees: they stood out of rock faces on their sides)
-        if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
-        const kind=z<-2050+120*rng()?"firSnow":"fir";
-        if(!F.woodAt||y<=46||z>-1180)woods[kind].push({x,y,z,h,tint});                         // (the range has a wood of its own: trees.js F.highWood)
+    /* WHAT GROWS WHERE. Firs stood in squares of 340 metres, as many in one as in the next by the throw of a dice, from the harbour
+       to the edge of the sand. Now a place is asked what weather it has (world.js F.climate), and that says what stands there:
+
+         the snow country   fir under snow, thick behind the crest, thin and small toward the north shore
+         its near side      fir
+         the wet west       fir on the heights and in the damp hollows, oak below
+         the middle         oak: groves in the hollows, one by itself on open pasture
+         the warm south     oak and cypress by the shore, palms along the last hundred metres
+         the dry edge       juniper, wide apart, the oaks among them gone to straw
+         the desert         no trees. A saguaro here and there on stony ground, a dead one now and then
+
+       Groves have edges where the ground does (two sizes of noise), not where a square ends. */
+    const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=(v-a)/(b-a);v=v<0?0:v>1?1:v;return v*v*(3-2*v);},woods={fir:[],firSnow:[],oak:[],oakGold:[],juniper:[],cypress:[],palm:[],saguaro:[],dead:[]},phone=C.deviceClass==="phone",step=phone?27:21;
+    if(S)for(let gx=-3820;gx<3820;gx+=step)for(let gz=-4080;gz<3200;gz+=step){
+      const a=H(gx,gz,0x91),b=H(gz,gx,0x92),x=gx+(a-.5)*step*1.7,z=gz+(b-.5)*step*1.7,r=H(x,z,0x93),q=H(z,x,0x94);
+      const c=F.climate(x,z),e=c.e,n=c.s,grove=S(0,x/690+.21,z/690+.63)*.55+S(0,x/213+.4,z/213)*.45;let kind="",want=0,h=0;
+      const dry=sm(1050,1550,e+260*(q-.5)),desert=sm(1500,1800,e+160*(q-.5)),cold=-n+150*(q-.5);
+      if(cold>1930){kind="firSnow";want=sm(.47,.58,grove)*.85+.02;want*=1-.75*desert;want*=1-.8*sm(3050,3700,cold);h=(7+9*r)*(1-.45*sm(3000,3700,cold));}
+      else if(desert>.5){if(q<.035){kind="dead";want=.10;h=3.5+3*r;}else{kind="saguaro";want=.055*sm(.42,.66,grove);h=3.2+4.6*r;}}
+      else if(dry>.5){kind=q<.16?"oakGold":"juniper";want=.05+.22*sm(.44,.66,grove);h=kind==="juniper"?2.6+2.6*r:5+3.5*r;}
+      else{
+        const west=1-sm(-2600,-900,x+500*(grove-.5)),south=sm(1500,2300,z+500*(grove-.5)),up=cold>1500;kind=q<(up?.75:west*.55+.03)?"fir":"oak";
+        want=.012+(.74+.2*west)*sm(.54-.07*west,.63-.06*west,grove);h=kind==="fir"?8+9*r:6+5.5*r;if(south>.4&&q>.80)kind="cypress",h=6+6*r;
       }
+      if(r*.999>=want*(phone?.8:1))continue;
+      const shore=F.coast(x,z);if(shore<18)continue;
+      if(shore<150&&z>1300&&cold<0&&desert<.5&&q<.6){kind="palm";h=7+4*r;}else if(shore<50)continue;
+      const wide=kind==="oak"||kind==="oakGold"?6:0;if(F.roadGap(x,z)<17+wide||F.clearance(x,z)<34)continue;
+      if(F.lands&&F.lands.edge(x,z)<25)continue;                                                // (a border is kept clear, wall or none)
+      const y=F.height(x,z);if(y>240||F.reservedAt?.(x,z,6+wide)||(F.cuts||[]).some(f=>f(x,z)))continue;                     // (nor on a road cut into the hill: estate_south.js F.cutRoad)
+      // (a cliff grows no trees: they stood out of rock faces on their sides)
+      if(Math.max(Math.abs(F.height(x+7,z)-F.height(x-7,z)),Math.abs(F.height(x,z+7)-F.height(x,z-7)))>15)continue;
+      if(F.woodAt&&y>46&&z<=-1180)continue;                                                                                   // (the range has a wood of its own: trees.js F.highWood)
+      woods[kind].push({x,y,z,h,tint:.76+.46*H(x,z,0x95)});
     }
+    F.groves=()=>{const o={};for(const k in woods)o[k]=woods[k].length;return o;};
     for(const k in woods)F.grow?.(A.root,k,woods[k]);              // (trees.js)
     F.farLand?.(A.root);
     if(F.highWood)C.sliceAt({minX:-9000,maxX:9000,minZ:-9000,maxZ:9000},()=>F.highWood(A.root),{name:"high wood",pure:true,defer:true,gen:()=>F.highWoodSteps(A.root)});

@@ -3437,7 +3437,7 @@
   let _sight = null, _tickT = 0;
   function sight(craft, th, dt) {
     if (typeof document === "undefined" || !document.body || !CBZ.camera) return;
-    const show = fighter(craft) && !craft.onGround && !campaignActive();
+    const show = fighter(craft) && !craft.onGround && !campaignActive() && !(CBZ.phoneIsOpen && CBZ.phoneIsOpen());
     if (!_sight) {
       if (!show) return; const mk = function (css) { const d = document.createElement("div"); d.style.cssText = "position:fixed;left:0;top:0;pointer-events:none;z-index:57;display:none;will-change:transform;box-sizing:border-box;" + css; document.body.appendChild(d); return d; };
       _sight = { cross: mk("width:22px;height:22px;background:linear-gradient(#fff,#fff) 50% 50%/20px 2px no-repeat,linear-gradient(#fff,#fff) 50% 50%/2px 20px no-repeat,linear-gradient(#0009,#0009) 50% 50%/22px 5px no-repeat,linear-gradient(#0009,#0009) 50% 50%/5px 22px no-repeat;"), ring: mk("border:3px solid #ffb62e;border-radius:50%;box-shadow:0 0 0 1.5px rgba(0,0,0,.65),inset 0 0 0 1.5px rgba(0,0,0,.65);"), on: null };
@@ -3458,7 +3458,7 @@
     const el = hudEl(); if (!el) return;
     if (!craft || campaignActive()) { el.style.display = "none"; hideRwr(); if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; return; }
     const alt = Math.max(0, craft.pos.y - floorY(craft.pos.x, craft.pos.z));
-    el.style.display = "block";
+    el.style.display = CBZ.phoneIsOpen && CBZ.phoneIsOpen() ? "none" : "block";
     const hpPct = craft.maxHp > 0 ? Math.round(100 * craft.hp / craft.maxHp) : 100;
     const rwr = updateAirRwr(craft); sight(craft, CBZ.cityAirThreats ? CBZ.cityAirThreats() : null, CBZ.wallDt || 1 / 60);
     let warning = craft.autorotating ? "  ↻" : (craft.stalled ? "  ↘" : "");

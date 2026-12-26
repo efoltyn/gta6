@@ -467,8 +467,21 @@ function ergSurfaceGLSL(form, surface) {
     "  float bare = smoothstep(0.6, 0.85, egN(rel * 0.13 + 21.0));\n" +
     "  vec3 floorC = mix(litter, soil, bare * 0.8);\n" +
     "  floorC *= 0.82 + 0.3 * drift;\n" +
-    "  floorC = mix(floorC, vec3(0.16, 0.24, 0.09), moss * 0.75);\n" +
-    "  diffuseColor.rgb = mix(diffuseColor.rgb * 0.9, floorC, 0.85);\n" +
+    /* THE LEAVES THEMSELVES, near the lens: two layers of last year's beech leaves, each in
+       its own cell at its own angle, pushed off the lattice, copper, tan, brown and grey, with a midrib
+       and the shadow it throws on the one below. */
+    "  if (kL > 0.01) for (int q = 0; q < 3; q++) { float fq = float(q), cs = 0.085 + 0.03 * fq; vec2 lp = vEW.xz / cs + fq * 17.3; vec2 lc = floor(lp), lf = fract(lp) - 0.5;\n" +
+    "    float h1 = egH(lc + 1.7 + fq), h2 = egH(lc + 9.1 + fq), h3 = egH(lc + 23.0 + fq); lf -= (vec2(h2, h3) - 0.5) * 0.3; float an = h1 * 6.283; vec2 ld = vec2(cos(an), sin(an)); vec2 le = vec2(dot(lf, ld), dot(lf, vec2(-ld.y, ld.x)));\n" +
+    "    float wd = 0.2 * (1.0 - le.x * le.x * 5.6); float inL = smoothstep(0.02, -0.03, abs(le.y) - wd) * step(abs(le.x), 0.42) * step(0.28, h3 + 0.3 * drift);\n" +
+    "    float shd = smoothstep(0.1, 0.0, abs(le.y - 0.05) - wd) * step(abs(le.x), 0.45) * (1.0 - inL);\n" +
+    "    vec3 lcol = h2 < 0.35 ? vec3(0.52, 0.33, 0.16) : h2 < 0.7 ? vec3(0.42, 0.29, 0.17) : h2 < 0.9 ? vec3(0.6, 0.45, 0.25) : vec3(0.33, 0.3, 0.25);\n" +
+    "    lcol *= 0.72 + 0.5 * h1 + 0.12 * step(0.0, le.y) - 0.25 * smoothstep(0.03, 0.0, abs(le.y));\n" +
+    "    floorC = mix(floorC * (1.0 - 0.4 * shd * kL), lcol, inL * kL * (1.0 - bare * 0.65)); }\n" +
+    "  float green = smoothstep(0.52, 0.7, egN(rel * 0.055 + 41.0) * 0.75 + 0.3 * egN(vEW.xz * 0.8)) * (1.0 - bare);\n" +
+    "  float herb = smoothstep(0.42, 0.62, egN(vEW.xz * 5.0 + 3.0) * 0.6 + egN(vEW.xz * 13.0) * 0.4);\n" +
+    "  floorC = mix(floorC, vec3(0.3, 0.37, 0.15) * (0.7 + 0.6 * egN(vEW.xz * 21.0)), green * mix(0.6, herb, kL) * 0.85);\n" +
+    "  floorC = mix(floorC, vec3(0.25, 0.33, 0.13) * (0.75 + 0.5 * leaf2), moss * 0.7);\n" +
+    "  diffuseColor.rgb = pow(floorC, vec3(1.5)) * 1.05;\n" +
     // sticks: one per ~1.4 m cell at most, the cell's origin pushed by its own hash
     "  vec2 tcf = vEW.xz / 1.4; vec2 tc = floor(tcf); vec2 push = vec2(egH(tc + 3.0), egH(tc + 13.0)) - 0.5;\n" +
     "  vec2 tp = fract(tcf) - 0.5 - push * 0.6; float ta = egH(tc + 5.0) * 3.14;\n" +
@@ -481,7 +494,7 @@ function ergSurfaceGLSL(form, surface) {
     "  vec2 cuv = (rel - uCanopyR.xy) / uCanopyR.zw;\n" +
     "  float cov = (cuv.x > 0.0 && cuv.x < 1.0 && cuv.y > 0.0 && cuv.y < 1.0) ? texture2D(uCanopy, cuv).r : 0.0;\n" +
     "  float fleck = smoothstep(0.58, 0.82, egN(vEW.xz * 0.55 + 3.0) * 0.6 + egN(vEW.xz * 1.9) * 0.4);\n" +
-    "  vShade = mix(1.0, min(1.0, 0.34 + 0.72 * fleck), cov);\n" +
+    "  vShade = mix(1.0, min(1.0, 0.55 + 0.6 * fleck), cov);\n" +
     tail;
   // FIELDS: the parcel's crop, by the type table, with rows and furrows.
   // The grid lines are pushed (PARCEL.jit, per column in B, per row in A of
@@ -606,7 +619,7 @@ function ergMaterial(P) {
           "reflectedLight.directDiffuse *= vShade; reflectedLight.indirectDiffuse *= mix(1.0, vShade, 0.7);")
         .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);\n#include <tonemapping_fragment>");
   };
-  mat.customProgramCacheKey = function () { return "npcwar-erg5-" + form + "-" + surface + (turfOn ? "t" : ""); };
+  mat.customProgramCacheKey = function () { return "npcwar-erg6-" + form + "-" + surface + (turfOn ? "t" : ""); };
   if (CBZ.battleGround) CBZ.battleGround.patchTerrain(mat);
   return mat;
 }
@@ -888,12 +901,20 @@ function ergSkin(world) {
       if (o.isInstancedMesh && o.count > 0) {
         const mm = new THREE.Matrix4(), pp = new THREE.Vector3();
         o.getMatrixAt(0, mm); pp.setFromMatrixPosition(mm);
-        if (Math.hypot(pp.x, pp.z) > 1100) return;     // desert dress, out on the erg
+        const gt = o.geometry && o.geometry.type || "";
+        if (Math.hypot(pp.x, pp.z) > 1100 && !/Cylinder/.test(gt)) return;     // desert dress, out on the erg (its mesas are the desert's: not on snow, not over a farm)
       }
       drop.push(o);
     });
     drop.forEach(function (o) { world.root.remove(o); });
   }
+  // THE WOOD'S HORIZON IS WOOD: one coarse desert mountain stood over the tree tops as a pale faceted dome
+  if (P.surface === "forest" && world && world.root) world.root.children.forEach(function (o) {
+    if (o.name !== "terrain" || !o.geometry) return;
+    const a = o.geometry.attributes.position, flat = Math.abs(o.rotation.x) > 1, y0 = DUNE.cy != null ? DUNE.cy : 8;
+    for (let i = 0; i < a.count; i++) { const h = flat ? a.getZ(i) : a.getY(i), k = y0 + 14; if (h > k) { const n = k + (h - k) * 0.03; if (flat) a.setZ(i, n); else a.setY(i, n); } }
+    a.needsUpdate = true; o.geometry.computeVertexNormals();
+  });
   reseatDesertDress(world);
   // UNDER ALL OF IT, SAND. Wherever two ground meshes do not quite meet (the
   // rim of the dune window, the lip of a crater) the gap used to show the

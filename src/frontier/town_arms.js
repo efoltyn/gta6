@@ -41,7 +41,7 @@
   // ---------------------------------------------------------------- used
   const AIR=[];
   function target(j,salt){
-    const b=F.bases[j],p=you();if(b&&b.size&&hash(j,salt,2)<.55){const L=[];for(let m=0;m<b.size;m++)for(const q of C.baseShapes[["post","camp","field"][m]].parts)if(has(b.here[m],q.id)&&!has(b.hurt[m],q.id)&&q.hp<200&&!/wall|flag/.test(q.name))L.push(q);if(L.length){const q=L[Math.floor(hash(j,salt,3)*L.length)%L.length],w=b.at(q.x,q.z);return{x:w.x,z:w.z,what:"the base"};}}
+    const b=F.bases[j],p=you(),his_=F.moves?F.moves.foe(j):-1,E=F.recon&&his_>=0?F.recon.known(his_,j).filter(q=>/missiles|planes|ammo|armour/.test(q.k)):[];if(E.length&&hash(j,salt,5)<.8){const q=E[Math.floor(hash(j,salt,6)*E.length)%E.length];return{x:q.x,z:q.z,what:"the base"};}if(b&&b.size&&hash(j,salt,2)<.55){const L=[];for(let m=0;m<b.size;m++)for(const q of C.baseShapes[["post","camp","field"][m]].parts)if(has(b.here[m],q.id)&&!has(b.hurt[m],q.id)&&q.hp<200&&!/wall|flag/.test(q.name))L.push(q);if(L.length){const q=L[Math.floor(hash(j,salt,3)*L.length)%L.length],w=b.at(q.x,q.z);return{x:w.x,z:w.z,what:"the base"};}}
     const [,x,z]=F.places[j],his=l=>!!(C.cityOwnsLot&&C.cityOwnsLot(l)||C.cityHome&&C.cityHome.hasKey&&C.cityHome.hasKey(l)),L=(C.city&&C.city.arena&&C.city.arena.lots||[]).filter(l=>l&&l.building&&!l.demolished&&Math.abs(l.cx-x)<300&&Math.abs(l.cz-z)<300&&!/hospital|school|cityhall/.test(l.kind||"")&&!his(l)&&!(p&&hyp(l.cx-p.x,l.cz-p.z)<45));
     if(!L.length)return{x:x+30*(hash(j,salt,4)-.5),z:z+90,what:"the town"};const l=L[Math.floor(hash(j,salt,5)*L.length)%L.length];return{x:l.cx,z:l.cz,what:l.building.name||"the town"};
   }
@@ -49,7 +49,7 @@
   /* A minute and a half before: whoever is in that town hears it on the telephone and from the roofs. */
   function warn(j,s){if(!there(j))return;tell(s,"Civil defence, "+name(j));if(C.warHome&&C.warHome.siren)C.warHome.siren(true);}
   function fire(i,j,now){
-    const m=mil(i),b=F.bases[i];if(!m||!(m.missiles>0)||!b||!C.cityCruiseMissile||down(i,"missiles"))return false;const pad=[11,12,13].map(p=>PART(2,p)).find(q=>!has(b.hurt[2],q.id))||PART(2,11),a=b.at(pad.x,38),salt=Math.round((C.now||0)/1000)%9973,t=target(j,salt);m.missiles--;
+    const m=mil(i),b=F.bases[i];if(!m||!(m.missiles>0)||!b||!C.cityCruiseMissile||down(i,"missiles")&&!(F.under&&F.under.ready(i)))return false;const pad=[11,12,13].map(p=>PART(2,p)).find(q=>!has(b.hurt[2],q.id))||PART(2,11),a=b.at(pad.x,38),salt=Math.round((C.now||0)/1000)%9973,t=target(j,salt);m.missiles--;
     const o={from:{x:a.x,z:a.z},target:{x:t.x,z:t.z},delay:now?1:WARN,byPlayer:false,by:null,site:"town:missile",onImpact:()=>{const L=AIR.findIndex(q=>q.h===h);if(L>=0)AIR.splice(L,1);}},h=safe(()=>C.cityCruiseMissile(o),null);if(!h){m.missiles++;return false;}AIR.push({h,i,j});warn(j,name(i)+" is fuelling a missile. It comes here. Get out of the houses by the road and away from the base.");news("A missile from "+name(i)+" is on its way to "+name(j)+".");return true;
   }
   function bomb(i,j){
@@ -60,7 +60,7 @@
   }
   // nobody forgives it
   function after(i,j,x,z){
-    if(F.baseBlast)F.baseBlast(x,z,{power:14,radius:20});const m=mil(j);if(m){m.soldiers=Math.round(m.soldiers*.6);m.nuked=(C.worldDay?C.worldDay():0);}if(j&&R().worn){R().worn(j,"base",.7);R().worn(j,"house",.8);}
+    if(F.baseBlast)F.baseBlast(x,z,{power:14,radius:20});if(F.under&&F.under.near(j,x,z)<70)F.under.hit(j,"nuke");const m=mil(j);if(m){m.soldiers=Math.round(m.soldiers*.6);m.nuked=(C.worldDay?C.worldDay():0);}if(j&&R().worn){R().worn(j,"base",.7);R().worn(j,"house",.8);}
     for(let k=0;k<F.places.length;k++)if(k!==i&&R().sour)R().sour(k,i,-50,"the bomb");news(name(j)+" is burning. "+name(i)+" has done what nobody had done.");
     // who was his friend goes to war for it, if he is at peace
     if(PW())for(let k=0;k<F.places.length;k++)if(k!==i&&k!==j&&R().allied(j,k)&&!PW().activeWarFor(id(k))&&!PW().activeWarFor(id(i))){PW().declareWar(id(k),id(i),{});break;}

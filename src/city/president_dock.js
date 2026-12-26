@@ -448,7 +448,7 @@
   CBZ.presDock = {
     audit: function () { return { on: !!(el && el.classList.contains("on")), reading: !!(el && el.classList.contains("reading")), buttons: acts.map(function (a) { return a.label + (a.dim ? " (dim)" : ""); }),
       map: { open: MV.open, sel: MV.sel, zoom: +MV.s.toFixed(2), card: MV.nodes ? MV.nodes.map(function (n) { return n.label; }) : [] } }; },
-    openMap: openMap, closeMap: closeMap, _select: select, _act: act,
+    openMap: openMap, closeMap: closeMap, _select: select, _act: act, _pick: function (i) { const n = MV.nodes && MV.nodes[i]; if (!n) return; if (n.a) act(i); else { MV.path.push(i); MV.ver = ""; card(); } },
     _press: function (label) { for (const a of acts) if (a.label === label && !a.dim) { a.run(); fp = ""; return true; } return false; },
     _list: list,
   };

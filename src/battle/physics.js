@@ -229,6 +229,7 @@ function push2(m, o, k) {
   // the pass correcting an "overlap" that is the entire point of the move
   if (o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying) return;
   if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;   // one is on the other's back
+  if (!m.beast && !o.beast && CBZ.verbs && CBZ.verbs.locked && CBZ.verbs.locked(m, o)) return;                    // men with hold of each other (systems/wrestle.js)
   if (o._tossed || m._tossed) return;      // in a trunk, or in the air (flyStep)
   if (o.puppet || m.puppet) return;       // a rig that shows a row of the infantry core: the row places it
   // clearance is the PAIR's, not the species': a man by a man keeps the old
@@ -333,6 +334,7 @@ function unpin(m, o) {
   if (o.dead || o === m) return;
   if (m.vehicle || o.vehicle) return;      // pushVehicle already put him outside the hull
   if (m._bx && o._bx && ((m._bx.grip && m._bx.grip.t === o) || (o._bx.grip && o._bx.grip.t === m))) return;
+  if (!m.beast && !o.beast && CBZ.verbs && CBZ.verbs.locked && CBZ.verbs.locked(m, o)) return;
   if (o._tossed || m._tossed || o._apeHeld || m._apeHeld || o._apeFlying || m._apeFlying || o.puppet || m.puppet) return;
   // the PAIR's clearance and the PAIR's overlap line, exactly as push2 and
   // the probe read them — a lion pinned against a hangar is the same fault
@@ -670,7 +672,8 @@ function physMid(sdt) {
    closing speed and is just a shove (mass-split above). */
 const RESTITUTION = 0.2;
 function contactImpulse(m, o, ux, uz, km, ko) {
-  const vrel = ((m._vx || 0) - (o._vx || 0)) * ux + ((m._vz || 0) - (o._vz || 0)) * uz;
+  let vrel = ((m._vx || 0) - (o._vx || 0)) * ux + ((m._vz || 0) - (o._vz || 0)) * uz;
+  if (m.beast && o.beast && (HERD.row(m) || HERD.row(o))) vrel *= 0.35;      // galloping flank to flank is a brush, not a trampling
   if (vrel < 1.5) return;
   const light = km < ko ? m : o, heavy = light === m ? o : m;
   if (light._impBy === heavy && light._impT > simT) return;
@@ -904,6 +907,7 @@ function blastBodies(x, y, z, R, power, opts) {
      like any other, parked or in the air: the burst's 3D distance decides. */
   const MT = CBZ.munitionTable;
   const W = opts.W > 0 ? opts.W : Math.pow(0.55 * R / 4.2, 3);
+  // (a man is thrown by what the charge has in it: half a kilo knocks him over and a few metres off, only a bomb sends him over a roof)
   const hullReach = MT ? Math.max(R, 12 * Math.cbrt(W)) : R;
   const near = fineNear(x, z, hullReach + 6);
   _blastL.length = 0;
@@ -944,7 +948,7 @@ function blastBodies(x, y, z, R, power, opts) {
     const Z = Math.max(0.12, d / R);
     const taper = Z <= 0.55 ? 1 : (1 - Z) / 0.45;
     const kg = bodyKg(b);
-    const dv = Math.min(30, BLAST_DV * power * Math.pow(0.55 / Z, 1.5) * taper * Math.cbrt(MAN_KG / kg));
+    const dv = Math.min(30, 3 + 4.6 * Math.cbrt(W), BLAST_DV * power * Math.pow(0.55 / Z, 1.5) * taper * Math.cbrt(MAN_KG / kg));
     const dh = Math.hypot(dx, dz);
     let ux, uz;
     if (dh > 1e-3) { ux = dx / dh; uz = dz / dh; }

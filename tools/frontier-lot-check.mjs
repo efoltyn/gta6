@@ -24,6 +24,7 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
+import { steps, stepped } from "./lib/steps-stub.mjs";
 
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let passes = 0, fails = 0;
@@ -51,7 +52,7 @@ const A = { root: { add() {} }, elevatorLots: [], lots: [], regions: [], roads: 
 const P = { pos: { x: 0, y: 0, z: -700 }, dead: false };
 const g = { mode: "city", state: "playing", cash: 0, cityBank: 0 };
 let seed = 1;
-const C = Object.assign(ctx.CBZ || (ctx.CBZ = {}), {
+const C = Object.assign(ctx.CBZ || (ctx.CBZ = {}), { steps, stepped,
   FRONTIER: true, CONFIG: {}, CITY: {}, game: g, player: P,
   city: { arena: A, note: (s) => notes.push(String(s)), big: (s) => bigs.push(String(s)), addRespect() {}, addCash: (n) => { g.cash += n; } },
   seedStream: () => () => (seed = (seed * 16807) % 2147483647) / 2147483647,

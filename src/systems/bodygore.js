@@ -667,6 +667,34 @@ void bgFur(){
       a._bgWarm = a.group;
     }
   }
+  /* ALL OF IT AT ONCE, while a page has its curtain down: every coat grown, every dressed
+     material worn for one frame together, taken off on the next. One a frame during play was
+     a program built every quarter of a second through the first seconds of the battle, each a
+     frame of its own. Returns true while there is more to do. */
+  let UNDO = null, warmMs = 0;
+  function warmAll(also) {
+    if (undo) warm();
+    if (UNDO) { for (let i = UNDO.length - 1; i >= 0; i--) { const u = UNDO[i]; if (u.o.material === u.c) u.o.material = u.m; u.o.frustumCulled = u.f; } UNDO = null; }
+    let A = CBZ.bodyGore.actors ? CBZ.bodyGore.actors() : null; const t0 = performance.now();
+    if (also && also.length) A = (A || []).concat(also);
+    if (!A) return false;
+    const U = [];
+    for (let i = 0; i < A.length; i++) {
+      const a = A[i];
+      if (!a || a._bg || a.vehicle || a.dead || !a.group || !a.group.visible || a._bgWarm === a.group) continue;
+      const c0 = coatOf(a);
+      if (c0 && !c0._bgFur) { c0._bgFur = true; if (CBZ.coat.ready) CBZ.coat.ready(c0); if (performance.now() - t0 > 120) { if (U.length) UNDO = U; return true; } }
+      const L = meshesOf(a); let had = false;
+      for (let j = 0; j < L.length; j++) {
+        const m = L[j].material, k = m.uuid + (L[j].isSkinnedMesh ? "s" : "");
+        if (!WARM.has(k)) { const c = dress(m); WARM.set(k, c); AUD.warmed++; U.push({ o: L[j], m: m, c: c, f: L[j].frustumCulled }); L[j].material = c; L[j].frustumCulled = false; had = true; }
+        if (L[j].isSkinnedMesh) { boneOf(L[j].geometry); frontOf(L[j]); }
+      }
+      if (!had) a._bgWarm = a.group;
+    }
+    if (U.length) { UNDO = U; return true; }
+    return false;
+  }
   if (CBZ.onAlways) CBZ.onAlways(9.5, function (dt) {
     if (!(dt > 0)) return;
     T.value += dt; warmT -= dt;
@@ -674,9 +702,9 @@ void bgFur(){
     for (let i = 0; i < BODY.length; i++) if (BODY[i].dead && !BODY[i]._bgDied) died(BODY[i]);
     for (let i = DOWNED.length - 1; i >= 0; i--) if (T.value > DOWNED[i].t) drain(DOWNED.splice(i, 1)[0].a);
     for (let i = 0; i < BODY.length; i++) if (BODY[i]._coat) shearBody(BODY[i]);
-    if (undo || warmT <= 0) { warm(); if (!undo) warmT = 0.05; }
+    if (UNDO) warmAll(); else if (undo || warmT <= 0) { warm(); if (!undo) warmT = 0.05; }
   });
-  CBZ.bodyGore = { shear: (mat) => shear(mat, WHOLE), strike: strike, mark: mark, bite: bite, shot: shot, clear: clear, actors: null, bodies: BODY,
+  CBZ.bodyGore = { shear: (mat) => shear(mat, WHOLE), strike: strike, mark: mark, bite: bite, shot: shot, clear: clear, actors: null, bodies: BODY, warm: warmAll,
     reset: function () { while (BODY.length) clear(BODY[0]); },
     audit: function () { return Object.assign({ bodies: BODY.length, wounds: BODY.reduce((n, a) => n + (a._bg ? a._bg.list.reduce((k, w) => k + w.n, 0) : 0), 0) }, AUD); } };
 })();

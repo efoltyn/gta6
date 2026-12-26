@@ -248,7 +248,8 @@ function animFrame(dt, realDt) {
     }
     const engaged = m.tgt && !m.tgt.dead && m.sees;
     if (engaged && d2 < 190 * 190) {
-      if (m.fists) {
+      if (m.fists && (knockedDown(m) || (CBZ.verbs && CBZ.verbs.engaged && CBZ.verbs.engaged(m)))) m.yaw = m.group.rotation.y;      // (the hold has him; and a man on the floor lies as he fell)
+      else if (m.fists) {
         // a brawler squares up by turning his whole body — there is no
         // weapon arm for actorAimAt to lay on the line
         const want = Math.atan2(m.tgt.pos.x - m.pos.x, m.tgt.pos.z - m.pos.z);
@@ -264,11 +265,13 @@ function animFrame(dt, realDt) {
     }
     if (m._weaponProp) {
       const showGun = d2 < 130 * 130 && !m.flying && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
-      if (m._weaponProp.visible !== showGun) m._weaponProp.visible = showGun;
+      if (m._weaponProp.visible !== showGun && !(m.char && m.char.bf && m.char.bf.on && !m.char.bf.long)) m._weaponProp.visible = showGun;
     }
   }
   if (CBZ.coat) CBZ.coat.step(CBZ.camera, dt);      // whose fur stands (units/kit/coat.js)
   if (MASS.on) MASS.frame(realDt);      // promotion, demotion, ghosts, the crowd draw
+  if (CBZ.bladeFight && CBZ.bladeFight.live.length) CBZ.bladeFight.update(dt);      // the knife, the pistol by the barrel's end
+  if (CBZ.rifleFight && CBZ.rifleFight.live.length) CBZ.rifleFight.update(dt);      // empty rifles, point first (after everybody who puts a gun in a shoulder)
   // after the puppets were put where their rows are (MASS.frame writes their height)
   for (let i = 0; i < men.length; i++) {
     const m = men[i];

@@ -946,7 +946,7 @@
   // ---- context watcher + dial repaint ---------------------------------------
   CBZ.onAlways(97, function () {
     const P = CBZ.player;
-    const active = on() && P && CBZ.game.state === "playing" && !CBZ.cityMenuOpen && !P.dead;
+    const active = on() && P && CBZ.game.state === "playing" && (!CBZ.cityMenuOpen || (CBZ.phoneIsOpen && CBZ.phoneIsOpen())) && !P.dead;      // (a phone in the hand does not take the wheel out of the other; what lies under it stands down, city/phone.js)
     let next = "";
     // The chute wins over everything: you are not in a vehicle any more, and
     // any other pill set on screen while you are falling is a lie.
@@ -1008,7 +1008,7 @@
         const canCut = !!(st && st.phase === "canopy") && CBZ.CONFIG.BAILOUT_CUTAWAY !== false && !!CBZ.cityChuteCut;
         const label = canCut ? "CUT AWAY" : "PULL";
         if (cb.textContent !== label) cb.textContent = label;
-        const want = (st && st.phase === "freefall") || canCut ? "" : "none";
+        const want = (st && st.phase === "freefall" && st.left !== 0) || canCut ? "" : "none";
         if (cb.style.display !== want) cb.style.display = want;
       }
     }

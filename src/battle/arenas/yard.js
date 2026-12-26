@@ -691,7 +691,7 @@ function seabed(y) {
   const m = new THREE.Mesh(g, yardPatch(new THREE.MeshLambertMaterial({ color: 0x7a7458 }),
     { mottle: 0.55, grime: 0, scale: 0.5 }));
   m.receiveShadow = true; m.matrixAutoUpdate = false; m.updateMatrix();
-  m.userData.terrain = true;
+  m.userData.terrain = true; m.name = "seabed"; SEA.bed = m;
   CBZ.scene.add(m);
 }
 /* BARE EARTH: 512 px = 8 m. Dry ground with its stones, the odd dark damp

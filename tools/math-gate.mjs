@@ -480,7 +480,6 @@ const PASS = `(() => {
       out.roadSegs = ra.segments;   // NOT out.roads — that is the golden road-COUNT
       if (ra.fallback) out.fails.push("SPEED LIMIT STILL ON THE CARCLUSTER FALLBACK");
     }
-    if (CBZ.clusterAudit && CBZ.clusterAudit().limitIsFallback) out.fails.push("clusterAudit: limit is still the fallback");
     // TRAFFIC ACCESS (roadrules.js's new law). trespassing is the owner's
     // own bug report turned into a number — ambient cars standing inside a
     // declared keep-out (the runway, the airside, the military perimeter).

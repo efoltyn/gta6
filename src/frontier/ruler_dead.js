@@ -29,10 +29,10 @@
   const half=(i,on)=>{if(C.flags&&C.flags.half)C.flags.half(Q.id(i),on);};
 
   // ---------------------------------------------------------------- the minute it happens
-  function killed(i,m){
+  function killed(i,m,where){
     const r=row(i);if(!r||!F.mayors)return;const old=(F.mayors[i]||[m.name,m.gender||"m"]).slice(),you=!!m._byYou,B=r.bid;
     r.slain={day:day(),old,you:you?1:0,seen:you&&(g.wanted|0)>0?1:0,face:C.mourning?C.mourning.face(m):null,paid:B?B.a:-1,who:B&&B.who||"",out:null};r.bid=null;r.slain.next=day()+1;
-    wire((r.over!=null?"The governor of ":"The ruler of ")+short(i)+", "+old[0]+", has been shot dead.");half(i,true);if(r.over!=null)Q.stir(i,-22);
+    wire((r.over!=null?"The governor of ":"The ruler of ")+short(i)+", "+old[0]+(where?", has been killed "+where+".":", has been shot dead."));half(i,true);if(r.over!=null)Q.stir(i,-22);
     const s=slain(i);if(!you)s.seen=0;s.tell=day()+1+(H(i,day(),0x51a)<.5?1:0);news();save();
   }
   // somebody else, in the morning
@@ -108,5 +108,5 @@
     for(const t of F.towns||[]){const i=t.id,m=t.mayor;if(!i||!row(i))continue;if(m&&m.dead&&!m._slain){m._slain=true;if(F.mayors&&F.mayors[i]&&m.name===F.mayors[i][0]&&!(F.taken.now&&F.taken.now.i===i)&&!(Q.yours(i)&&row(i).over==null))killed(i,m);}
       if(row(i).slain){follows(i);comesOut(i);half(i,mourns(i));}}
   });
-  F.rulerDead={slain,mourns,men:count,beaten:i=>{const r=row(i),b=r&&r.beat;return b&&day()-b.day<=10&&b.by>=0?b:null;},bid(i,a,who){const r=row(i);if(!r)return;r.bid={a:a==null?-1:a,who:who||"",day:day()};save();},warn(i){const r=row(i);if(r&&r.bid){r.bid.knows=1;save();}},state:()=>({at:G.i,men:G.men.length,flowers:C.mourning?C.mourning.state().flowers:0,mourn:C.mourning?C.mourning.state().people:0})};
+  F.rulerDead={fall(i,where,m){const s=slain(i);if(!i||!row(i)||s&&s.day===day()||Q.yours(i)&&row(i).over==null)return;const o=F.mayors&&F.mayors[i]||["Somebody","m"],t=F.towns&&F.towns.find(t=>t.id===i);killed(i,m||{name:o[0],gender:o[1]},where);if(t&&t.mayor)t.mayor._stale=true;},slain,mourns,men:count,beaten:i=>{const r=row(i),b=r&&r.beat;return b&&day()-b.day<=10&&b.by>=0?b:null;},bid(i,a,who){const r=row(i);if(!r)return;r.bid={a:a==null?-1:a,who:who||"",day:day()};save();},warn(i){const r=row(i);if(r&&r.bid){r.bid.knows=1;save();}},state:()=>({at:G.i,men:G.men.length,flowers:C.mourning?C.mourning.state().flowers:0,mourn:C.mourning?C.mourning.state().people:0})};
 })(window.CBZ);

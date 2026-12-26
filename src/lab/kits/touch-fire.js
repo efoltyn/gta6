@@ -15,7 +15,7 @@
 CBZ.lab.kit("touch-fire", {
   about: "press the touch FIRE button with a synthetic touch: unarmed it must throw a blow, armed it must fire (city or prison, TP or FP)",
   uses: ["player"],
-  files: ["src/systems/touch.js", "src/systems/verbs.js", "src/entities/verbposes.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js", "src/systems/melee.js", "src/systems/combat.js", "src/city/combat.js", "src/systems/fpsmode.js", "src/weapons/weapon-data.js"],
+  files: ["src/systems/touch.js", "src/systems/verbs.js", "src/entities/verbposes.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js", "src/systems/wrestle.js", "src/systems/melee.js", "src/systems/combat.js", "src/city/combat.js", "src/systems/fpsmode.js", "src/weapons/weapon-data.js"],
   params: { mode: "city", arm: "fists", view: "tp" },
   duration: 1.2,
   setup: function (W, P) {

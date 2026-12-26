@@ -6,7 +6,7 @@
    country has sage and the odd dead cottonwood. One geometry a kind, instanced
    in cells so the ones behind you are not drawn.
 
-     F.grow(root, kind, points)   kind "fir" | "firSnow" | "sage" | "dead"
+     F.grow(root, kind, points)   kind: flora.js's painted ones, "palm" | "saguaro" | "sage" | "dead" | "bloom"
                                   points [{x, y, z, h, tint}]
      F.highWood(root)             the wood on the Frostback Range, near and far
      F.treesFor(root, i)          the woods round drawn town i (towns.js `woods`):
@@ -32,21 +32,6 @@
      the width of the board and three metres more, for as far as one reads it. */
   const sightOfSign=(x,z)=>{const L=F.limitSigns&&F.limitSigns();if(!L)return false;for(const s of L){const u=x-s.x,v=z-s.z;if(u*u+v*v>25600)continue;const a=u*s.nx+v*s.nz;if(a>-3&&a<150&&Math.abs(-u*s.nz+v*s.nx)<s.w/2+3.5)return true;}return false;};
   function trunk(T,r0,r1,h,col,lean){for(let i=0;i<5;i++){const a=i/5*6.2832,b=(i+1)/5*6.2832,l=lean||0,A=[Math.cos(a)*r0,0,Math.sin(a)*r0],B=[Math.cos(b)*r0,0,Math.sin(b)*r0],D=[Math.cos(a)*r1+l,h,Math.sin(a)*r1],E=[Math.cos(b)*r1+l,h,Math.sin(b)*r1];T.push([...A,...col],[...D,...col],[...B,...col],[...B,...col],[...D,...col],[...E,...col]);}}
-  // height 1; the instance scales it
-  function fir(snow){
-    const T=[],r=seeded(snow?77:31);trunk(T,.020,.010,.34,[.072,.050,.036]);
-    const N=6,K=C.deviceClass==="phone"?4:5;                  // (60 triangles a tree and its trunk, 48 on a phone)
-    for(let t=0;t<K;t++){
-      const f=t*5/(K-1),y=.13+.142*f,h=.30-.022*f,R=.205*Math.pow(1-f/6.35,.92),apex=[0,Math.min(1,y+h),0,.020,.036,.026],turn=t*.7,ring=[];
-      for(let i=0;i<N*2;i++){
-        const a=(i/(N*2))*6.2832+turn,out=i%2===0,q=R*(out?.94+.18*r():.60+.10*r()),dy=out?-.022*(1+r()):.026;
-        const w=snow&&out?.55+.4*r():0,g=out?1:.62;ring.push([Math.cos(a)*q,y+dy,Math.sin(a)*q,mix(.052*g,.70,w),mix(.098*g,.75,w),mix(.056*g,.80,w)]);
-      }
-      if(snow&&t===K-1){apex[3]=.6;apex[4]=.65;apex[5]=.7;}
-      for(let i=0;i<N*2;i++)T.push(apex,ring[(i+1)%(N*2)],ring[i]);
-    }
-    return build(T);
-  }
   function sage(){
     const T=[],r=seeded(12);
     for(let k=0;k<26;k++){const a=r()*6.2832,e=.25+r()*1.1,L=.55+r()*.5,w=.10+r()*.08,x=Math.cos(a)*Math.cos(e)*L,z=Math.sin(a)*Math.cos(e)*L,y=Math.sin(e)*L*.95,px=-Math.sin(a)*w,pz=Math.cos(a)*w,c=.8+r()*.5,A=[x*.12,.02,z*.12,.085*c,.084*c,.058*c];
@@ -70,20 +55,6 @@
     const c=[.150,.128,.105];let p=[0,0,0];for(let i=0;i<4;i++){const q=[p[0]+(r()-.5)*.08,p[1]+.2,p[2]+(r()-.5)*.08];limb(p,q,.034-.006*i,c);if(i)for(let k=0;k<2;k++){const a=r()*6.28,L=.20+r()*.16,e=[q[0]+Math.cos(a)*L,q[1]+.10+r()*.12,q[2]+Math.sin(a)*L];limb(q,e,.014,c);const f=a+(r()-.5)*1.6;limb(e,[e[0]+Math.cos(f)*.12,e[1]+.09,e[2]+Math.sin(f)*.12],.008,c);}p=q;}
     return build(T);
   }
-  // an apple tree, pruned open: a short trunk, a round crown in three lobes, the crop on it
-  function apple(){
-    const T=[],r=seeded(9),c=[.120,.092,.066];trunk(T,.034,.022,.36,c);
-    const lobe=(x,y,z,R,fine)=>{const g=new THREE.IcosahedronGeometry(1,fine?1:0),p=g.attributes.position;for(let i=0;i<p.count;i+=3){const v=[0,1,2].map(k=>{const a=p.getX(i+k),b=p.getY(i+k),d=p.getZ(i+k),q=.82+.32*(((Math.sin(a*12.9+b*78.2+d*37.7)*43758.5)%1+1)%1),t=.75+.35*Math.max(0,b)+.12*(q-1);return[x+a*R*q,y+b*R*.82*q,z+d*R*q,.070*t,.128*t,.042*t];});T.push(...v);}};
-    lobe(0,.68,0,.27,C.deviceClass!=="phone");lobe(.17,.58,.08,.21);lobe(-.15,.60,-.11,.21);
-    for(let i=0;i<12;i++){const a=r()*6.2832,e=-.5+r()*1.2,R=.31,x=Math.cos(a)*Math.cos(e)*R,y=.62+Math.sin(e)*R*.85,z=Math.sin(a)*Math.cos(e)*R,s=.016,k=[.42,.030,.018];T.push([x,y+s,z,...k],[x+s*Math.sin(a),y-s,z-s*Math.cos(a),...k],[x-s*Math.sin(a),y-s,z+s*Math.cos(a),...k]);}
-    return build(T);
-  }
-  // a lime of a town's street: a straight stem as high as a man can reach, a full crown over it
-  function lime(){
-    const T=[];trunk(T,.026,.018,.36,[.120,.104,.082]);const fine=C.deviceClass!=="phone";
-    for(const [x,y,z,R,n] of [[0,.66,0,.25,1],[.11,.55,.07,.19,0],[-.10,.57,-.09,.19,0],[.02,.84,-.02,.17,0]]){const g=new THREE.IcosahedronGeometry(1,n&&fine?1:0),p=g.attributes.position;for(let i=0;i<p.count;i+=3)T.push(...[0,1,2].map(k=>{const a=p.getX(i+k),b=p.getY(i+k),d=p.getZ(i+k),q=.84+.30*(((Math.sin(a*12.9+b*78.2+d*37.7)*43758.5)%1+1)%1),t=.74+.40*Math.max(0,b)+.12*(q-1);return[x+a*R*q,y+b*R*q,z+d*R*q,.076*t,.140*t,.050*t];}));}
-    return build(T);
-  }
   // a coconut palm: a trunk with a lean to it, a crown of fronds that droop
   function palm(){
     const T=[],r=seeded(19),c=[.180,.142,.098];let p=[0,0,0],w=.030;
@@ -98,16 +69,10 @@
     for(let i=0;i<4;i++){const a=i*1.57,x=p[0]+Math.cos(a)*.03,z=p[2]+Math.sin(a)*.03,y=p[1]-.03,s=.022,k=[.16,.105,.05];T.push([x,y+s,z,...k],[x+s,y-s,z,...k],[x-s*.5,y-s,z+s,...k],[x,y+s,z,...k],[x-s*.5,y-s,z+s,...k],[x-s*.5,y-s,z-s,...k]);}
     return build(T);
   }
-  // a cypress: a dark flame of a tree, no wider than a man can reach round, ragged at the edge
-  function cypress(){
-    const T=[],r=seeded(23),N=C.deviceClass==="phone"?7:9,R=[.030,.056,.070,.075,.073,.066,.056,.044,.028,.006],Y=[.04,.10,.20,.32,.44,.56,.67,.78,.90,1],ring=R.map((q,k)=>Array.from({length:N},(_,i)=>{const a=i/N*6.2832+k*.35,w=q*(.74+.52*r());return[Math.cos(a)*w,Y[k]+(r()-.5)*.045,Math.sin(a)*w];}));
-    trunk(T,.020,.016,.09,[.110,.084,.060]);for(let k=0;k+1<ring.length;k++)for(let i=0;i<N;i++){const j=(i+1)%N,g=(.80+.36*r())*(.78+.26*k/8),c=[.034*g,.078*g,.036*g],d=[.046*g,.100*g,.046*g];T.push([...ring[k][i],...c],[...ring[k+1][i],...d],[...ring[k][j],...c],[...ring[k][j],...c],[...ring[k+1][i],...d],[...ring[k+1][j],...d]);}
-    return build(T);
-  }
   // a fir a quarter of a mile off: two cones of the same height and girth, eight faces
   function firFar(snow){
     const T=[],ring=(y,R,t)=>[0,1,2,3].map(i=>{const a=i*1.5708+t;return[Math.cos(a)*R,y,Math.sin(a)*R];});
-    for(const [y0,R,y1,t,w] of [[.10,.185,.74,0,snow?.10:0],[.44,.125,1,.7854,snow?.30:0]]){const Q=ring(y0,R,t),c=[mix(.032,.62,w),mix(.060,.67,w),mix(.036,.72,w)],d=[mix(.024,.58,w*1.2),mix(.044,.63,w*1.2),mix(.030,.68,w*1.2)];for(let i=0;i<4;i++)T.push([0,y1,0,...d],[...Q[(i+1)%4],...c],[...Q[i],...c]);}
+    for(const [y0,R,y1,t,w] of [[.10,.185,.74,0,snow?.10:0],[.44,.125,1,.7854,snow?.30:0]]){const Q=ring(y0,R,t),c=[mix(.038,.62,w),mix(.056,.67,w),mix(.028,.72,w)],d=[mix(.024,.58,w*1.2),mix(.044,.63,w*1.2),mix(.030,.68,w*1.2)];for(let i=0;i<4;i++)T.push([0,y1,0,...d],[...Q[(i+1)%4],...c],[...Q[i],...c]);}
     return build(T);
   }
   // the other tall ones from there: a crown on a stem, a star of fronds, a dark spindle
@@ -118,7 +83,11 @@
     tri(T,[.09,y,.06],[-.028,0,0],[.028,0,0],[.18,.142,.098]);tri(T,[.09,y,.06],[0,0,-.028],[0,0,.028],[.18,.142,.098]);return build(T);}
   const FAR={fir:()=>firFar(false),firSnow:()=>firFar(true),apple:appleFar,palm:palmFar,cypress:cypressFar,lime:()=>crownFar(.36,1,.27,.026,[.10,.165,.062],[.062,.110,.042],5)},FGEO={};
   const shape=k=>{const g=GEO[k]||(GEO[k]=KIND[k]());g._shared=true;return g;},farShape=k=>{const g=FGEO[k]||(FGEO[k]=FAR[k]());g._shared=true;return g;};
-  const KIND={cypress,apple,palm,lime,fir:()=>fir(false),firSnow:()=>fir(true),sage,dead,bloom};
+  // (what a leaf or a needle tree looks like near by is painted: flora.js. The palm, the dead one, the cactus and the ground cover are solids)
+  const FL=F.flora||{},KIND={palm,sage,dead,bloom,saguaro:()=>F.saguaro()};for(const k in FL)KIND[k]=()=>FL[k].geo();
+  const own={},ownFar=(A,B,y0,R)=>()=>crownFar(y0,1,R,.03,A,B,6);Object.assign(FAR,{oak:ownFar([.082,.112,.044],[.044,.062,.026],.30,.46),oakGold:ownFar([.165,.128,.046],[.088,.070,.028],.30,.46),juniper:ownFar([.060,.078,.046],[.034,.046,.028],.03,.38),saguaro:()=>{const T=[];for(const s of [[.055,0],[0,.055]])tri(T,[0,1,0],[-s[0],0,-s[1]],[s[0],0,s[1]],[.085,.105,.058]);tri(T,[.18,.76,0],[-.02,.38,0],[.04,.36,0],[.085,.105,.058]);tri(T,[-.15,.88,0],[-.05,.48,0],[.02,.5,0],[.085,.105,.058]);return build(T);}});
+  // (the cards' back is lit as their front, and their cut edge is hard: no sorting)
+  const whole=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));};
   /* EVERY TREE STANDS FROM THE START. A tree over three metres is drawn twice: whole within SWAP of the eye, and from there on,
      to the end of the air, in sixteen triangles, the same trees in the same places, many hundreds to a draw; they pass into
      each other as the wood on the range does. Before, a wood was drawn whole or not at all: a town's stood once one was near and
@@ -128,7 +97,7 @@
      plane that is nothing: there the far ones had given way to near ones nobody draws from up there, and a bare patch flew
      along below ("when flying b2 trees disappear"). So the circle of whole trees draws in as the eye rises: all of it to forty
      metres over the ground, none from a hundred on. */
-  const REACH=C.deviceClass==="phone"?300:430,SWAP={value:REACH},END={value:680};let NEAR=null,ending=false,_ex=1e9,_ey=1e9,_ez=1e9;
+  const REACH=C.deviceClass==="phone"?300:430,SWAP={value:REACH},END={value:680};let ending=false,_ex=1e9,_ey=1e9,_ez=1e9;
   C.onAlways?.(94.05,()=>{const e=C.camera&&C.camera.position;if(!e||!C.FRONTIER)return;if(Math.abs(e.x-_ex)<.5&&Math.abs(e.y-_ey)<.5&&Math.abs(e.z-_ez)<.5)return;_ex=e.x;_ey=e.y;_ez=e.z;const up=e.y-Math.max(0,F.height(e.x,e.z)),k=Math.max(0,Math.min(1,(up-40)/60));SWAP.value=REACH-(REACH+20)*k;});
   const stuff=(which,name)=>new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-"+which});
   function farStuff(ready){
@@ -144,8 +113,7 @@
   F.grow=(root,kind,points,opt)=>{
     if(!points.length)return 0;
     if(FAR[kind]&&C.sightFade){
-      if(!NEAR){NEAR=leaf(stuff("near"));C.sightFade(NEAR,"near",{anchor:"instance",swap:SWAP});}
-      for(const m of lay(root,kind,shape(kind),NEAR,points,CELL,"Frontier "+kind)){m.userData.drawDist=Math.hypot(REACH+20,300);if(opt&&opt.near)opt.near.push(m);}
+      for(const m of lay(root,kind,shape(kind),nearOf(kind),points,CELL,"Frontier "+kind)){m.userData.drawDist=Math.hypot(REACH+20,300);if(opt&&opt.near)opt.near.push(m);}
       if(!opt||opt.far!==false)growFar(root,kind,points);
       return points.length;
     }
@@ -157,7 +125,9 @@
     return points.length;
   };
   // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
-  const leaf=(m,seen)=>{F.highAir?.(m,null,seen?"frontier-trees-2":"frontier-wood-2",seen);m.userData.cbzInstanceBounded=true;return m;};
+  // (a kind that is painted has a material of its own; the solids share one)
+  const nearOf=k=>{const t=FL[k]?k:"";if(own[t])return own[t];const m=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-near"+t});if(t){m.map=FL[k].map();m.alphaTest=.45;}leaf(m,false,t);C.sightFade&&C.sightFade(m,"near",{anchor:"instance",swap:SWAP});return own[t]=m;};
+  const leaf=(m,seen,card)=>{F.highAir?.(m,card?whole:null,(seen?"frontier-trees-2":"frontier-wood-2")+(card?"c":""),seen);m.userData.cbzInstanceBounded=true;return m;};
   function lay(root,kind,geo,MAT,points,CELL,name){
     const cells=new Map(),out=[];for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;
@@ -222,14 +192,14 @@
       if(F.reservedAt?.(x,z,6)||(F.cuts||[]).some(c=>c(x,z)))continue;const q=F.pisteAt&&F.pisteAt(x,z);if(q&&q.k>.3)continue;
       if(lifts.some(l=>{const a=(x-l.a[0])*l.u[0]+(z-l.a[1])*l.u[1],b=Math.abs(-(x-l.a[0])*l.u[1]+(z-l.a[1])*l.u[0]);return a>-20&&a<l.L+20&&b<8;}))continue;
       // (they grow smaller toward the tree line)
-      pts[z<-2050+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(10+10*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
+      pts[F.climate(x,z).s<-1900+120*H(x,z,0x74)?"firSnow":"fir"].push({x,y,z,h:(10+10*H(x,z,0x75))*(1-.45*Math.max(0,Math.min(1,(y-120)/150))),tint:.74+.42*H(x,z,0x76)});
     }}
-    const make=which=>{const m=leaf(new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-wood-"+which}));C.sightFade?.(m,which,{anchor:"instance",swap:SWAP});return m;},near=make("near"),far=make("far");
+    const make=which=>{const m=leaf(new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-wood-"+which}));C.sightFade?.(m,which,{anchor:"instance",swap:SWAP});return m;},far=make("far");
     far.userData._cbzFogScaled=true;                                              // (no fog takes it, so no one leaves it out for the fog's sake)
     for(const k in pts){
       if(!pts[k].length)continue;yield;
       const g=GEO[k]||(GEO[k]=KIND[k]()),f=firFar(k==="firSnow");g._shared=f._shared=true;
-      for(const m of lay(root,k,g,near,pts[k],240,"Frontier wood"))m.userData.drawDist=Math.hypot(REACH+20,300);      // (the fade goes by the ground, this by the air: a fir three hundred metres up the slope is still near)
+      for(const m of lay(root,k,g,nearOf(k),pts[k],240,"Frontier wood"))m.userData.drawDist=Math.hypot(REACH+20,300);      // (the fade goes by the ground, this by the air: a fir three hundred metres up the slope is still near)
       yield;for(const m of lay(root,k,f,far,pts[k],1700,"Frontier wood, far")){m.castShadow=false;m.userData.dynamic=true;}
     }
     return pts.fir.length+pts.firSnow.length;
@@ -261,12 +231,12 @@
   function*points(i){
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return null;
     const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
-    const keep=L.lots.concat(L.dead),off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
+    const keep=L.lots.concat(L.dead),wide=W.kind==="oak"?2.6:0,off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
     // an orchard stands in lines
     if(W.rows){
       for(const [x0,z0,x1,z1] of W.rows)for(let x=x0;x<=x1;x+=W.step*(phone?1.35:1))for(let z=z0;z<=z1;z+=W.step*.82){
         const X=cx+x+(H(x,z,0x59)-.5)*.5,Z=cz+z+(H(z,x,0x5a)-.5)*.5;
-        if(H(X,Z,0x5b)<.05||F.townReach(i,X,Z)+L.def.level<W.from||keep.some(l=>Math.abs(l.cx-X)<l.w/2+3.5&&Math.abs(l.cz-Z)<l.d/2+3.5)||(F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-X)<25&&Math.abs(m.z-Z)<25)||F.routes.some(([u,v,s,t])=>X>Math.min(u,s)-18&&X<Math.max(u,s)+18&&Z>Math.min(v,t)-18&&Z<Math.max(v,t)+18))continue;
+        if(H(X,Z,0x5b)<.05||F.townReach(i,X,Z)+L.def.level<W.from||keep.some(l=>Math.abs(l.cx-X)<l.w/2+3.5&&Math.abs(l.cz-Z)<l.d/2+3.5)||(F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-X)<25&&Math.abs(m.z-Z)<25)||F.roadGap(X,Z)<18)continue;
         if(Object.keys(F.MARKS).some(k=>L.def[k]&&Math.hypot(x-L.def[k].x,z-L.def[k].z)<F.MARKS[k]+3))continue;
         const h=W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5c);pts.push({x:X,y:F.height(X,Z),z:Z,h,tint:.82+.36*H(X,Z,0x5d)});
       }
@@ -287,7 +257,7 @@
       if(F.reservedAt?.(x,z,6)||sightOfSign(x,z))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
       if(town<W.from||F.coast(x,z)<(W.shore||40)||F.clearance(x,z)<-W.inside)continue;
-      if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3&&Math.abs(l.cz-z)<l.d/2+3)||F.routes.some(([u,v,s,t])=>x>Math.min(u,s)-off&&x<Math.max(u,s)+off&&z>Math.min(v,t)-off&&z<Math.max(v,t)+off))continue;
+      if(keep.some(l=>Math.abs(l.cx-x)<l.w/2+3+wide&&Math.abs(l.cz-z)<l.d/2+3+wide)||F.roadGap(x,z)<off)continue;
       if((F.motels||[]).concat(F.crewLots||[],F.plots).some(m=>Math.abs(m.x-x)<27&&Math.abs(m.z-z)<27))continue;
       if(L.def.trail&&L.def.trail.some((p,k,T)=>{if(!k)return false;const a=T[k-1],dx=p[0]-a[0],dz=p[1]-a[1],t=Math.max(0,Math.min(1,((x-cx-a[0])*dx+(z-cz-a[1])*dz)/(dx*dx+dz*dz)));return Math.hypot(x-cx-a[0]-dx*t,z-cz-a[1]-dz*t)<2.6;}))continue;
       if(L.def.ski){const q=F.pisteAt(x,z);if(q&&q.k>.55)continue;const a=L.def.ski.base,b=L.def.ski.head,dx=b[0]-a[0],dz=b[1]-a[1],t=((x-cx-a[0])*dx+(z-cz-a[1])*dz)/(dx*dx+dz*dz),u=Math.max(-.05,Math.min(1.05,t));if(Math.hypot(x-cx-a[0]-dx*u,z-cz-a[1]-dz*u)<7)continue;}      // (a run and a lift line are cut through the wood)

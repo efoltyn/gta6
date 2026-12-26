@@ -710,6 +710,7 @@
   // how much of her is left, 0..1, and what is wrong (the dial on the glass, systems/touch_vehicle.js)
   CBZ.cityArmorHealth = function () { const veh = unitOf(armor); if (!veh) return null; const v = veh.vs; return { left: Math.max(0, v.hp / (v.maxHp || 1)), says: armor.fuse > 0 ? "GET OUT" : v.burning ? "ON FIRE" : v.mobility ? "TRACK OFF" : v.firepower ? "GUN DEAD" : "", fuse: armor.fuse || 0 }; };
   function lost(rec) { const vs = unitOf(rec).vs; vs.wreck = vs.burning = true; vs.hp = Math.min(vs.hp, 0); rec.fuse = FUSE; rec.v = 0; if (HULKS.indexOf(rec) < 0) HULKS.push(rec); if (rec === armor) { note("She is burning through. Get out!", 4); sfx("whoosh"); } }
+  CBZ.cityWreckUnit = function (rec) { if (rec && unitOf(rec) && !rec.destroyed) goUp(rec); };
   // the ammunition goes. Black, and burning on for a while; nobody drives her again
   function goUp(rec) {
     const veh = unitOf(rec), y = (rec.pos.y || 0) + 1.2, P = CBZ.player, inside = rec === armor; rec.fuse = 0; rec.destroyed = true; rec.taken = true; rec.hot = false; rec.burnT = 60; veh.dead = true;

@@ -113,7 +113,7 @@ function beastEscaped(m, dt) {
   if (m.state !== "flee") { m.fleeT = 0; return false; }
   m.fleeT = (m.fleeT || 0) + dt;
   const com = teamCOM[m.team === "red" ? "blue" : "red"];
-  const far = Math.hypot(m.pos.x - com.x, m.pos.z - com.z) > FLEE_GAPS * (HOST.gap || 150);
+  const cd = Math.hypot(m.pos.x - com.x, m.pos.z - com.z), far = cd > FLEE_GAPS * (HOST.gap || 150) || (cd > 110 && m.fleeT > 9);
   if (far || m.fleeT > 45) { m.fled = true; return true; }
   return false;
 }
@@ -171,6 +171,7 @@ function thinkBeast(m, tgt, thinkDt) {
     m.slot = "fallback"; m.state = "flee"; m.tgt = null;
     return;
   }
+  const q0 = herdQuarry(m, tgt); if (q0 !== tgt) { m.tgt = tgt = q0; m.losBadT = 0; }
   m.state = "charge";                        // the gait's flee-bound reads this
   const sees = eyeLos(m, tgt);
   m.sees = sees;
@@ -179,7 +180,10 @@ function thinkBeast(m, tgt, thinkDt) {
      Measured: a tiger 11 m from two riflemen who were shooting it lost the
      sight line over a crest, took the flow field (which leads to the enemy's
      START line) and ran away from them for five seconds. */
-  const near = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z) < 25;
+  /* (out to 80 m with nothing but a rise of the ground between: an elephant and two
+     rhinos stood 34 m apart either side of a dune crest for three minutes, each sent
+     back by the flow field whenever it had been out of sight for two seconds.) */
+  const nd = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z), near = nd < 25 || (nd < 80 && !sees && !walledOff(m, tgt));
   // ...but a wall is a facade however near he is: round it, not at it
   if (near && !sees && walledOff(m, tgt)) {
     if (!navStep(m, m.target)) m.target.set(tgt.pos.x, 0, tgt.pos.z);
@@ -196,7 +200,8 @@ function thinkBeast(m, tgt, thinkDt) {
     }
   } else m.losBadT = 0;
   const d = Math.hypot(tgt.pos.x - m.pos.x, tgt.pos.z - m.pos.z);
-  if (d < 14) {
+  if (herdGoal(m, tgt, d)) steerAroundWalls(m);
+  else if (d < 14) {
     /* THE SURROUND: a pack does not queue single file behind the prey.
        Each pack index takes a bearing around the mark — the same slot idea
        the gunmen's fire arcs use, at claw range.
@@ -261,6 +266,7 @@ function thinkMan(m, now) {
   // a convoy's rider on his way to his seat, or out of it on a cordon
   // (src/battle/convoyhost.js): he walks the task and nothing else
   if (m.cvTask && convoyManThink(m)) return;
+  if (m.beast && herdThink(m, thinkDt)) return;       // (ai/herd.js)
   if (m.beast && beastEscaped(m, thinkDt)) return;
   // a man stepping off his own man's firing line finishes the step. Half a
   // second of not re-deciding is the whole point: re-deciding is what put
@@ -306,7 +312,7 @@ function thinkMan(m, now) {
   // with no squad left, a brawler, or ?tac=old.
   if (TAC.on && !m.beast && squadThink(m, thinkDt)) return;
   const tgt = m.tgt;
-  if (!tgt) { marchGoal(m); return; }
+  if (!tgt) { marchGoal(m); if (m.beast) m.paceV = HERD.hunter(m) && !m.swim ? Math.min(HERD.top(m) * 0.6, 8.5) : 0; return; }
   if (m.beast) { thinkBeast(m, tgt, thinkDt); return; }
   const sees = seesStanding(m, tgt);
   m.sees = sees;

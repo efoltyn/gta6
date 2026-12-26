@@ -910,6 +910,7 @@ function massEvents(E, n) {
       if (m && m.puppet) puppetFalls(m, ty === EV.kill, killer || (b >= 0 ? massGhost(b) : null));
     } else if (ty === EV.hit) {
       const m = STORE.ref[a];
+      puppetBleeds(m, a, b, v);
       if (m && m.puppet && !m.dead && m.char && CBZ.soldier && CBZ.soldier.hit) {
         // where it took him and the way it was going (the core's own trace), and what it leaves: a limp, a
         // dead arm, a hand on the gut. Never the rig's own knock-down: whether he goes down is the core's to
@@ -945,32 +946,117 @@ function massEvents(E, n) {
     } else if (ty === EV.rout) {
       const m = STORE.ref[a];
       if (m && m.puppet) m.routed = true;
-    } else if (ty === EV.strike && !C.anc[a]) {
-      /* A BLOW AT ARM'S LENGTH, SEEN. The core struck (core/infantry.js
-         closeFight: an empty rifle and a man in reach); the rig throws it
-         with entities/meleeposes.js's own strikes: the stock driven out off
-         the rear hip, the knife, a straight right. v: 1 it went in, 0.5 it
-         landed on a helmet or a plate, 0 he missed. */
-      const m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
-      if (m && m.puppet && !m.dead && m.char) {
-        const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt";
-        const anim = k === "knife" || k === "bayonet" ? "stab" : k === "fist" ? "cross" : "butt";
-        const K = CBZ.meleePoses && CBZ.meleePoses.KINDS && CBZ.meleePoses.KINDS[anim];
-        const dur = (K && K.dur) || 0.42;
-        m.char.punchKind = anim; m.char.punchArm = "rear"; m.char.punchDur = dur; m.char.punchT = dur;
-        m._cqbT = 1.5;
-        if (b >= 0) { m.yaw = Math.atan2(C.x[b] - C.x[a], C.z[b] - C.z[a]); m.group.rotation.y = m.yaw; }
-        if (camDist2(m.pos) < 90 * 90) { try { CBZ.sfx(v > 0 ? "punch" : "whoosh", { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: v > 0 ? 0.8 : 0.4 }); } catch (e) {} }
-      }
-      if (v > 0 && o && o.puppet && !o.dead && o.char && CBZ.soldier && CBZ.soldier.hit) {
-        let dx = C.x[b] - C.x[a], dz = C.z[b] - C.z[a]; const l = Math.hypot(dx, dz) || 1;
-        try { CBZ.soldier.hit(o.char, { sev: v >= 1 ? 0.9 : 0.45, dirX: dx / l, dirZ: dz / l }); } catch (e) {}
-      }
-    }
+    } else if ((ty === EV.swing || ty === EV.strike) && !C.anc[a]) massBlow(ty === EV.swing, a, b, v);
   }
   MASS.stats.ms.events += performance.now() - t0;
 }
 MASS.events = massEvents;
+/* A BLOW AT ARM'S LENGTH, SEEN. The core throws it (EV.swing: it lands v seconds
+   from now) and then says how it went (EV.strike: 0 he missed or it was knocked
+   aside, 0.5 it met a plate or a helmet, 1 it went in, 2 it put the man on his
+   back). A long gun is swung as one (entities/riflefight.js); a knife or a fist
+   is the shared strike layer's. */
+function massBlow(thrown, a, b, v) {
+  const C = STORE.cols, m = STORE.ref[a], o = b >= 0 ? STORE.ref[b] : null;
+  const k = MASS.I.meleeKind ? MASS.I.meleeKind(a) : "butt", RF = CBZ.rifleFight, BF = CBZ.bladeFight;
+  const near = m && m.pos && camDist2(m.pos) < 90 * 90;
+  const sfx = (n, vol) => { if (near) try { CBZ.sfx(n, { dist: Math.sqrt(camDist2(m.pos)), ghost: true, volume: vol }); } catch (e) {} };
+  let dx = b >= 0 ? C.x[b] - C.x[a] : 0, dz = b >= 0 ? C.z[b] - C.z[a] : 1; const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l;
+  if (thrown) {
+    if (!m || !m.puppet || m.dead || !m.char) return;
+    m.yaw = Math.atan2(dx, dz);
+    if ((k === "knife" || k === "slash" || k === "whip") && BF && camDist2(m.pos) < 90 * 90 && BF.swing(m, k, o, v)) { m._cqb = true; m._cqbT = 1.2; return; }
+    if ((k === "bayonet" || k === "butt") && RF && m._weaponProp && RF.swing(m, k === "butt" ? "butt" : "thrust", o, v)) { m._cqb = true; m._cqbT = 1.2; return; }
+    const anim = k === "fist" ? "cross" : k === "butt" ? "butt" : "stab", imp = (CBZ.meleePoses && CBZ.meleePoses.impactP) || 0.45;
+    m.char.punchKind = anim; m.char.punchArm = "rear"; m.char.punchDur = m.char.punchT = Math.max(0.36, v / imp);
+    m._cqbT = 1.2;
+    return;
+  }
+  const seen = o && (o.puppet || C.ext[b] === 1) && !o.dead && !o.downed && o.char;
+  if (v <= 0) {
+    sfx("whoosh", 0.4);
+    if (seen && RF) { if (!RF.parry(o, (a + b) & 1 ? 1 : -1) && BF) BF.parry(o); }
+    return;
+  }
+  sfx("punch", v >= 1 ? 0.85 : 0.5);
+  if (v >= 1 && m && BF && (k === "knife" || k === "slash" || k === "whip")) BF.landed(m);
+  if (seen) blowTaken(o, v, k, dx, dz);
+  if (C.ext[b] && o && !o.dead && !o.beast && !o.vehicle && m) hurtMan(o, (k === "bayonet" ? 34 : k === "knife" ? 26 : k === "slash" ? 17 : k === "butt" ? 20 : k === "whip" ? 18 : 11) * (v < 1 ? 0.25 : 0.8 + lcg() * 0.5), { by: m, cause: k });
+  if (o && o.you && CBZ.shake) CBZ.shake(v >= 1 ? 0.5 : 0.25);
+}
+/* HE BLEEDS. A round of the core's stopped in a man and nothing showed it: no hole,
+   no spray, no blood under him, a field of clean dead. Where it took him and the way
+   it was going are the core's own trace (hz, hda); the hole is systems/wounds.js's,
+   the blood systems/gore.js's, and it runs on, onto the ground when he is down. */
+const _pbP = { x: 0, y: 0, z: 0 }, _pbD = { x: 0, y: 0, z: 0 };
+function puppetBleeds(m, r, by, v) {
+  if (!m || !m.puppet || m.dead || !m.char || !m.group || !m.group.parent || !(v > 0.04) || camDist2(m.pos) > 80 * 80) return;
+  const C = STORE.cols, I = MASS.I, zone = _HITZ[C.hz[r]] || "torso", h = C.hda[r], S = m.char.skinSlots;
+  const cut = I.cutT && I.simT - (I.cutT[r] == null ? -9 : I.cutT[r]) < 0.3 ? I.cut[r] : 0;
+  _pbD.x = Math.sin(h); _pbD.y = 0; _pbD.z = Math.cos(h);
+  // the part itself, wherever his body is by now
+  const L = S && (zone === "head" ? S.head : zone === "legL" || zone === "legR" ? S.legs : zone === "armL" || zone === "armR" ? S.arms : S.torso);
+  let part = L && L.length ? L[(zone === "legR" || zone === "armR") && L[1] ? 1 : 0] : null;
+  if (!part || !part.geometry) part = S && S.torso && S.torso[0];
+  if (!part || !part.geometry) return;
+  if (!part.geometry.boundingBox) part.geometry.computeBoundingBox();
+  const B = part.geometry.boundingBox, P = _evV, j = lcg() - 0.5, k = lcg() - 0.5;
+  P.set((B.min.x + B.max.x) / 2 + (B.max.x - B.min.x) * 0.5 * j, B.min.y + (B.max.y - B.min.y) * (zone === "gut" ? 0.18 : 0.5 + 0.45 * k), (B.min.z + B.max.z) / 2);
+  part.updateWorldMatrix(true, false); part.localToWorld(P);
+  const deep = zone === "head" || zone === "torso" || zone === "gut" ? 0.15 : 0.07;
+  _pbP.x = P.x - _pbD.x * deep; _pbP.y = P.y; _pbP.z = P.z - _pbD.z * deep;
+  const from = by >= 0 ? by : -1, amt = Math.min(1.7, 0.45 + v);
+  try {
+    if (cut !== 2 && CBZ.bodyWound) CBZ.bodyWound(m, _evW.set(_pbP.x, _pbP.y, _pbP.z), { head: zone === "head", cal: 0.85, mm: 5.6, melee: cut === 1 ? "stab" : cut === 3 || cut === 4 ? "blade" : undefined, dir: _pbD, fromX: from >= 0 ? C.x[from] : m.pos.x - _pbD.x * 50, fromZ: from >= 0 ? C.z[from] : m.pos.z - _pbD.z * 50 });
+    if (CBZ.goreImpact) {
+      if (cut) { CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: { x: -_pbD.x * 0.4, y: 0.1, z: -_pbD.z * 0.4 }, amount: (cut === 1 ? 0.6 : cut === 3 ? 0.75 : 0.3) * amt, sfx: false }); }
+      else {
+        CBZ.goreImpact(_pbP.x, _pbP.y, _pbP.z, { dir: _pbD, amount: amt * 0.6, sfx: false });
+        if (v > 0.25) CBZ.goreImpact(P.x + _pbD.x * deep, P.y, P.z + _pbD.z * deep, { dir: _pbD, amount: amt, sfx: false });
+      }
+    }
+    if (cut !== 2 && v > 0.12 && CBZ.goreBleed && (m._bleeds | 0) < 4) {
+      m._bleeds = (m._bleeds | 0) + 1;
+      const q = part.worldToLocal(new THREE.Vector3(_pbP.x, _pbP.y, _pbP.z)), limb = zone.length === 4 && zone !== "head";
+      CBZ.goreBleed(m, { node: part, local: q, dir: q.clone().setY(0).normalize(), lps: Math.min(0.05, 0.012 + 0.03 * v), tau: 28, vessel: limb && v > 0.5 ? (zone[0] === "l" ? "thigh" : "arm") : undefined });
+    }
+  } catch (e) { if (PROBE) console.error("[gore] " + e); }
+}
+/* What a blow does to the body that takes it (v as above; dx, dz its way). */
+function blowTaken(o, v, k, dx, dz) {
+  if (v >= 2 && CBZ.verbs && CBZ.verbs.knockdown) { try { CBZ.verbs.knockdown(o, { variant: "back", dir: { x: dx, z: dz }, ko: false, noKo: true, dur: 0.9 }); } catch (e) {} return; }
+  // struck: the head goes with the stock, a man folds round a point
+  const ch = o.char, hr = ch.hitReact || (ch.hitReact = { on: false, kind: "snap", t: 0, dur: 0.5, lx: 0, lz: -1, side: "L", amt: 1, blow: "straight" });
+  const c = Math.cos(o.yaw || 0), s = Math.sin(o.yaw || 0);
+  hr.on = true; hr.t = 0; hr.shot = false; hr.tw = 0; hr.amt = v >= 1 ? 0.85 : 0.45; hr.dur = v >= 1 ? 0.7 : 0.42;
+  hr.kind = k === "butt" || k === "fist" || k === "whip" || k === "slash" ? "snap" : "fold"; hr.blow = k === "butt" ? "upper" : k === "whip" ? "hook" : "straight";
+  hr.lx = dx * c - dz * s; hr.lz = dx * s + dz * c;
+}
+/* WHO IS FIGHTING WITH HIS RIFLE: nothing in it, and an enemy a few steps off. He
+   comes on with the point in front of him; he does not aim an empty rifle. */
+function massClose(m, r, tg) {
+  const RF = CBZ.rifleFight, BF = CBZ.bladeFight, C = STORE.cols;
+  if (!RF) return;
+  let on = false;
+  if (tg >= 0 && !C.anc[r] && C.mag[r] <= 0 && !m.downed && !m.dead && !m._carry && m._weaponProp && (m._weaponProp.visible || m.char.bf && m.char.bf.on)) {
+    const dx = C.x[tg] - C.x[r], dz = C.z[tg] - C.z[r], d2 = dx * dx + dz * dz, cls = MASS.I.types[C.typ[r]].g.cls, tool = BF && MASS.I.closeTool ? MASS.I.closeTool(r) : null;
+    on = d2 < (m._cqb ? 36 : 20) && !(C.ext[tg] > 1) && (tool || cls !== "pistol" && cls !== "rocket" && cls !== "grenade");
+    if (on) {
+      const f = m.char.fall;
+      if (!(f && f.on)) {                                  // squared up to him
+        // (his own number: the row's heading is the way he is walking, and he backs off and goes round with his face to him)
+        if (!m._cqb || m._cqY == null) m._cqY = m.group.rotation.y;
+        let dy = Math.atan2(dx, dz) - m._cqY; while (dy > Math.PI) dy -= 2 * Math.PI; while (dy < -Math.PI) dy += 2 * Math.PI;
+        m._cqY += dy * 0.2;
+      }
+      m.yaw = m.group.rotation.y = m._cqY == null ? m.group.rotation.y : m._cqY;
+      if (tool) { if (d2 < 16 || m.char.bf && m.char.bf.on) BF.engage(m, STORE.ref[tg] || m.tgt, tool); } else RF.engage(m, STORE.ref[tg] || m.tgt);
+    }
+  }
+  if (!on && m._cqb) { poseFrom(m, 0.35); RF.leave(m); if (BF) BF.leave(m); m._cqY = null; }
+  m._cqb = on;
+}
+
 /* THE CORE'S ROUNDS THAT REACHED ONE OF OUR BODIES: flown into him here,
    with fire.js's own anatomy, plates and hull armour (traceBody, armsHit) */
 const _xr = { by: null, team: "red", tgt: null, A: null, c: null, v0: 0, k: 0, ox: 0, oy: 0, oz: 0, dx: 0, dy: 0, dz: 0, hk: 1, sT: 0,
@@ -1393,6 +1479,8 @@ function puppetSync(m, dt) {
   }
   m.slot = m.speed > 0.3 ? "move" : "fire";
   if (m._cqbT > 0) m._cqbT -= dt;
+  massClose(m, r, tg);
+  if (m._cqb) { m.sees = false; m._rel = true; }
   // (not the man the lens is in: his rifle, already up by his face, swung across the whole picture)
   if (C.reloadT[r] > 0 && !m._rel && !m._carry && m.char && CBZ.soldier && CBZ.soldier.reload) {
     m._rel = true;
@@ -1414,11 +1502,12 @@ function puppetFalls(m, dead, by) {
   if (!dead) {
     // (his rifle falls beside him: held on to, it lay half a metre into the sand under his hand)
     dropRifle(m, null); m.armed = false;
+    const lay = m.stance === "prone" && (m._lieK || 0) > 0.5;      // (flat on his front already: he goes slack there, he is not stood up to fall)
     m.downed = true; setStance(m, "prone");
     if (m.char && CBZ.bodyFall && CBZ.bodyFall.floorOnly && camDist2(m.pos) < 200 * 200) {
       // (a man who will drag himself off goes down onto his front)
-      const fwd = C.cap[r] > 0.12;
-      try { CBZ.bodyFall.floorOnly(m.char, { dirX: fwd ? Math.sin(m.yaw) : dx, dirZ: fwd ? Math.cos(m.yaw) : dz, zone: zone, dead: false, ko: false, hold: true }); } catch (e) {}
+      const fwd = lay || C.cap[r] > 0.12;
+      try { CBZ.bodyFall.floorOnly(m.char, { dirX: fwd ? Math.sin(m.yaw) : dx, dirZ: fwd ? Math.cos(m.yaw) : dz, zone: zone, dead: false, ko: false, hold: true, landed: lay }); } catch (e) {}
       m._woundSet = true;            // (he is on the floor: no second pose for the wound)
     }
     return;
@@ -1480,6 +1569,27 @@ function massSettlePose(m) {
     for (let i = 0; i < 5; i++) CBZ.animChar(ch, m.speed, 0.2);
   } catch (e) {}
 }
+/* A FEW OF EACH SIDE BEFORE THE LENS, behind the curtain (loop.js curtainStep): a soldier's
+   cloth, kit, face and gun are a dozen shaders, and the browser built them on the frame the
+   first man came near. Each weapon and each side once, eight men at most, drawn a frame or
+   two and put away again. */
+MASS.standIns = function () {
+  const C = STORE.cols, L = [], had = {}, cam = CBZ.camera, d = new THREE.Vector3();
+  if (!cam) return L;
+  cam.updateMatrixWorld(); cam.getWorldDirection(d);
+  for (let r = 0; r < STORE.rows && L.length < 8; r++) {
+    const k = C.side[r] + ":" + C.typ[r];
+    if (had[k] || C.life[r] !== 1 || STORE.ref[r] || C.anc && C.anc[r]) continue;
+    had[k] = 1;
+    let m = MASS.park.get(r);
+    if (!m) { m = massMakeObj(r); if (m) massPark(r, m); }
+    if (!m || !m.group || !MASS.park.has(r)) continue;
+    const n = L.length;
+    m.group.position.set(cam.position.x + d.x * 6 + d.z * (n - 3.5) * 0.7, cam.position.y + d.y * 6 - 1, cam.position.z + d.z * 6 - d.x * (n - 3.5) * 0.7);
+    m.group.visible = true; CBZ.scene.add(m.group); L.push(m);
+  }
+  return L;
+};
 MASS.ahead = function (ms) {
   const Q2 = MASS.sq, C = STORE.cols;
   if (!Q2 || MASS.total > MASS.caps.full || MASS.aheadDone || (AIR && AIR.on)) return;
@@ -1519,7 +1629,16 @@ MASS.lensMoved = function () {
   massSchedule(0);
   massBuild(MASS.caps.promote >= 3 ? 24 : MASS.caps.promote === 2 ? 12 : 8, true);      // (desktop, tablet, phone)
   for (let i = 0; i < men.length; i++) { const m = men[i]; if (m.puppet) puppetSync(m, 1); }
-  if (CBZ.massDraw) CBZ.massDraw.frame(0);
+  // and in the clothes for this distance: they used to change into them a few frames after the cut
+  CBZ.camera.updateMatrixWorld();
+  for (let i = 0; i < men.length; i++) {
+    const m = men[i], ch = m.char;
+    if (!ch || !ch._autoLod || !m.group.parent || camDist2(m.pos) > 45 * 45) continue;
+    m.group.updateMatrixWorld(true); ch._tierWait = 90;
+    try { ch._autoLod(true); } catch (e) {}
+  }
+  // (and nobody changes form over a cut: the last shot's men have nothing to thin out over)
+  if (CBZ.massDraw) { const D = CBZ.massDraw; if (D.near && D.near.clear) D.near.clear(); if (D.far && D.far.clear) D.far.clear(); D.frame(0); }
   const K = MASS.cost;
   if (K.cuts.length < 200) K.cuts.push({ t: Math.round(simT * 10) / 10, ms: Math.round((performance.now() - c0) * 10) / 10, built: K.built - b0, back: K.parkedBack - k0, waiting: MASS.pending.length });
 };

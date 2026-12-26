@@ -1765,6 +1765,30 @@
   }
   function mountOf(a) { for (let i = 0; i < mounts.length; i++) if (mounts[i].a === a) return mounts[i]; return null; }
   V.mountOf = mountOf;
+  V.mounts = mounts;
+  V.moveBody = moveBy;                 // (systems/wrestle.js moves its pairs by the same swept step)
+  /* THE ONE WHO TOOK HIM DOWN IS ALREADY ON HIM. After a trip or a tackle
+     (systems/wrestle.js) there is no walk round him and no step over: the two
+     of them go over together, and the man on top comes down astride. His root
+     rides from where he let go to the seat while the other falls under him. */
+  // any step he was still taking (a lunge, a stagger) is over: his root is somebody else's now
+  V.settle = function (a) {
+    dropReel(a);
+    for (let i = moves.length - 1; i >= 0; i--) if (moves[i].a === a) moves.splice(i, 1);
+    const B = bod(a), fs = B && B.ch && B.ch.footStep;
+    if (fs) fs.on = false;
+  };
+  V.mountFall = function (att, tgt) {
+    const Ba = bod(att), Bt = bod(tgt);
+    if (!Ba || !Bt || !Ba.ch || !Bt.ch || Ba.dead() || mountOf(att)) return null;
+    for (let i = 0; i < mounts.length; i++) if (mounts[i].t === tgt) return null;
+    V.settle(att);
+    const M = { a: att, Ba, t: tgt, Bt, n: 0, idle: 0, slide: 0, drift: 0, lastX: Ba.pos.x, lastZ: Ba.pos.z, side: "r", crouchSet: false, fall: 0, rngW: Math.random };
+    M.rx0 = Ba.pos.x; M.rz0 = Ba.pos.z; M.yaw0 = Ba.yaw(); M.flank = 1;
+    mounts.push(M); att._gnpOn = tgt;
+    Ba.ch.mount = false; Ba.ch._mountGo = true;
+    return M;
+  };
   function dismount(M) {
     const i = mounts.indexOf(M);
     if (i >= 0) mounts.splice(i, 1);
@@ -1792,7 +1816,7 @@
       const d = Math.hypot(Bt.pos.x - Ba.pos.x, Bt.pos.z - Ba.pos.z);
       if (d > (opts.reach || 2.2)) return null;
       for (let i = 0; i < mounts.length; i++) if (mounts[i].t === tgt) return null;   // somebody is already on him
-      M = { a: att, Ba, t: tgt, Bt, n: 0, idle: 0, slide: 0, drift: 0, lastX: Ba.pos.x, lastZ: Ba.pos.z, side: "r", crouchSet: false };
+      M = { a: att, Ba, t: tgt, Bt, n: 0, idle: 0, slide: 0, drift: 0, lastX: Ba.pos.x, lastZ: Ba.pos.z, side: "r", crouchSet: false, rngW: opts.rng || Math.random };
       mounts.push(M);
       att._gnpOn = tgt;
       if (Ba.isPlayer && CBZ.player) {
@@ -1942,7 +1966,7 @@
     }
     if (CBZ.goreBlow) CBZ.goreBlow(M.t, S.att, res.point, { dir: res.dir, dy: -0.5, force: res.power, zone: res.zone, blade: !!(S.weapon && S.weapon.blade) });
   }
-  const _mh = new THREE.Vector3(), _mb = new THREE.Vector3();
+  const _mh = new THREE.Vector3(), _mh2 = new THREE.Vector3(), _mb = new THREE.Vector3();
   function stepMounts(dt) {
     for (let i = mounts.length - 1; i >= 0; i--) {
       const M = mounts[i], Ba = M.Ba, Bt = M.Bt, tch = Bt && Bt.ch, p = Ba && Ba.pos;
@@ -1965,6 +1989,9 @@
       }
       // astride his belly, facing his head
       tch.head.getWorldPosition(_mh); tch.body.getWorldPosition(_mb);
+      // (from the hip joints themselves: the trunk's own origin sits below them on some rigs, and the rider
+      // knelt over the man's thighs, throwing punches that stopped a forearm short of his face)
+      if (tch.parts && tch.parts.ll && tch.parts.rl) { tch.parts.ll.getWorldPosition(_mb); tch.parts.rl.getWorldPosition(_mh2); _mb.lerp(_mh2, 0.5); }
       let ux = _mh.x - _mb.x, uz = _mh.z - _mb.z;
       const L = Math.hypot(ux, uz);
       if (L < 0.2) { ux = Bt.pos.x - p.x; uz = Bt.pos.z - p.z; }
@@ -1977,7 +2004,7 @@
          (CBZ.bodyParts: pelvis end to shoulder end): the rider's hips are
          45% of the way up it, over the low ribs, his knees on the floor
          outside the trunk above the hips and below the arms' roots. */
-      let bx0 = _mb.x, bz0 = _mb.z, along = 0.38 * s, seatW = 0, bodyOK = false, aMin = 0, aMax = 0;
+      let bx0 = _mb.x, bz0 = _mb.z, along = 0.17 * s, seatW = 0, bodyOK = false, aMin = 0, aMax = 0;
       const BPm = CBZ.bodyParts, PT = BPm && BPm.partsOf ? BPm.partsOf(tch, 0) : null;
       if (PT && PT.ok) {
         const f = PT.f, px = (f[0] + f[7]) * 0.5, pz = (f[2] + f[9]) * 0.5;
@@ -2104,6 +2131,18 @@
           if (!st || !st.on) { dismount(M); continue; }
         }
         M.lastX = p.x; M.lastZ = p.z;
+        continue;
+      }
+      if (M.fall != null && M.slide < 1) {
+        M.fall += dt;
+        const u = clamp01((M.fall - 0.06) / 0.50), e = u * u * (3 - 2 * u);
+        moveBy(Ba, M.rx0 + (tx - M.rx0) * e - p.x, M.rz0 + (tz - M.rz0) * e - p.z);
+        Ba.face(lerpAngle(M.yaw0, yawAlong, e), 1);
+        if (rc) { rc._mountGo = true; rc._mountOn = tch; rc.mount = u > 0.12; }
+        M.idle = 0;
+        if (u >= 1) M.slide = 1;
+        M.lastX = p.x; M.lastZ = p.z;
+        if (rc && rc.punchT > 0) { const st = strikeOf(M.a); if (st) rc.punchT = Math.max(rc.punchT, st.dur + 0.001); }
         continue;
       }
       if (M.slide < 1 && bodyOK && rc && rc.group) {

@@ -850,7 +850,7 @@
   function sessionOf(a) {
     const V = CBZ.verbs;
     if (!V || !V.sessionOf) return null;
-    try { return V.sessionOf(isPlayer(a) ? realPlayerActor() : a) || null; } catch (e) { return null; }
+    try { const p = isPlayer(a) ? realPlayerActor() : a; return V.sessionOf(p) || (V.tieOf && V.tieOf(p)) || null; } catch (e) { return null; }
   }
   function heldTarget(a, S) {
     if (!S) return false;

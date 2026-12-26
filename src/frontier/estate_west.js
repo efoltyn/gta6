@@ -33,7 +33,7 @@
     road:[[182,-1014],[190,-930],[236,-760],[262,-560],[266,-400],[252,-250],[232,-130],[224,-58],[232,-20],[231,-4]]
   };
   const sm=t=>{t=Math.max(0,Math.min(1,t));return t*t*(3-2*t);};
-  F.vaneShore=(x,z)=>{const u=(x-P.x)/P.size[0],v=(z-P.z)/P.size[1];if(Math.abs(u)>1.3||Math.abs(v)>1.3)return -99;return(1-Math.hypot(u,v))*P.size[1]+3.2*Math.sin(z/9+x/13)+2.1*Math.sin(x/5.3-z/7.1);};
+  F.vaneShore=(x,z)=>{const u=(x-P.x)/P.size[0],v=(z-P.z)/P.size[1];const far=(1-Math.hypot(u,v))*P.size[1];if(Math.abs(u)>1.3||Math.abs(v)>1.3)return far;return far+3.2*Math.sin(z/9+x/13)+2.1*Math.sin(x/5.3-z/7.1);};
   F.vaneReach=(x,z)=>{const u=Math.abs(x-P.x)-P.size[0]-6,v=Math.abs(z-P.z)-P.size[1]-6;return Math.max(u,v,-60);};
   F.vaneRock=(x,z)=>{const q=P.knoll,d=Math.hypot(x-P.x-q.x,z-P.z-q.z);if(d>q.r)return 0;return q.h*sm((q.r-d)/(q.r-7.5))*sm((F.vaneShore(x,z)-1)/6);};
   // half past six it goes under, half past five it is dry

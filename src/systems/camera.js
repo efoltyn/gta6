@@ -1952,7 +1952,7 @@
     // the constant boom was written to answer.
     const tpZoomK = (CBZ.isADS && CBZ.isADS()) ? 1 : CBZ.camTouchTrim();
     const desiredZoom = chuteState
-      ? (chuteCanopy ? 10.8 : 7.2) * tpZoomK
+      ? (chuteCanopy ? 10.8 : chuteState.suit ? 3.9 + Math.min(1.1, (chuteState.speed || 0) * 0.018) : 7.2) * tpZoomK
       : TP
       ? (CBZ.CONFIG.CAM_TP_V2
           // FORTNITE LOCK: the boom is a constant — DIST at rest and merely-
@@ -2098,7 +2098,10 @@
     // deep the swimmer went (see the note beside waterCamFloor). Ask the
     // bathymetry there instead; on land this is the same expression it was.
     const _wFloor = waterCamFloor(player.pos.x, player.pos.z, player.pos.y);
-    const camFloorY = _wFloor != null
+    // UNDER THE GROUND (systems/solidground.js: a ramp, a bunker, a shaft) the
+    // pavement is over his head: the lens keeps to the floor he walks on.
+    const _hole = _wFloor == null && player.pos.y < 0.3 && CBZ.carvingAt ? CBZ.carvingAt(player.pos.x, player.pos.z, player.pos.y + 0.9) : null;
+    const camFloorY = _hole ? player.pos.y + CAM_FLOOR_CLEAR : _wFloor != null
       ? Math.max(player.pos.y + CAM_FLOOR_CLEAR, _wFloor)
       : Math.max(player.pos.y + CAM_FLOOR_CLEAR, 0.6);
     const orbitDist = (CBZ.CONFIG.CAM_RDR2_ORBIT !== false && sp < -1e-4)
@@ -2195,6 +2198,11 @@
     // floors), and never push back above an overhead ceiling cap.
     dy = Math.max(dy, camFloorY);
     if (pivCap < 1e8) dy = Math.min(dy, pivCap + 0.12);
+    if (_hole && CBZ.floorAt && CBZ.ceilAt) {
+      // (a ramp climbs behind him, and so do its floor and its roof)
+      const fy = CBZ.floorAt(dx, dz, player.pos.y + 2.4), top = CBZ.ceilAt(dx, dz, fy + 0.5);
+      dy = Math.min(Math.max(dy, fy + CAM_FLOOR_CLEAR), Math.max(fy + 0.6, top - 0.3));
+    }
 
     // look target leads the player in the direction of travel. In survival we
     // ease the forward lead (a long lead drops the player low in frame when
@@ -2466,7 +2474,7 @@
     look.x = smoothDamp(look.x, ltx, lookV.x, lookS, fdt);
     look.y = smoothDamp(look.y, lty, lookV.y, lookS * 1.2, fdt);
     look.z = smoothDamp(look.z, ltz, lookV.z, lookS, fdt);
-    camera.lookAt(look);
+    camera.lookAt(look); if (chuteState && chuteState.bank) camera.rotateZ(-chuteState.bank * (chuteState.suit ? 0.45 : 0.22));
 
     // screen shake offset, decaying (applied after positioning). City on-foot
     // TP takes shake at 60% unless actively presenting a weapon — FP never
@@ -2490,7 +2498,7 @@
     // CAM_TP_V2: the lens is a CONSTANT (60 hip / 50 ADS) — Fortnite never
     // changes FOV with speed, and the ±5° sprint kick was half of the
     // "camera zooms on its own" complaint.
-    let targetFov = chuteState ? 66 : TP
+    let targetFov = chuteState ? (chuteState.suit ? 57 + Math.min(20, Math.max(0, (chuteState.speed || 0) - 24) * 0.42) : 66) : TP
       ? (tpADS ? TP.FOV_AIM : (CBZ.CONFIG.CAM_TP_V2 ? TP.FOV : TP.FOV + Math.min(spd / 6, 1) * 5))
       : (shoulder ? 58 + Math.min(spd / 6, 1) * 2.5 : (meleeFocus ? 59 : 61 + Math.min(spd / 6, 1) * 6));
     // CAM_SPRINT_FOV (ships dark — flip to try): the Fortnite-style lens

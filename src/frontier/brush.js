@@ -1,0 +1,83 @@
+/* THE BRUSH OF THE OPEN COUNTRY, ROUND WHOEVER STANDS IN IT.
+
+   From a plane or a rise the country is dotted with brush, and that is paint: the land's own material (land.js LAND_GLSL) puts a
+   dark dot wherever two grains of its noise are high at once. Paint is flat, and at a man's feet a dot was a stain. So near the
+   eye a real bush stands on every one of them: the same two grains are asked here, in the same places. The paint thins out as
+   the bushes come and stays under each as its shade.
+
+     bushes in pieces of country CHUNK metres square, worked out once as one comes near (two a frame) and kept; the ones within
+     REACH are copied into one instanced mesh a kind when the eye has gone six metres. Two draws, no shadow, nothing to walk into.
+     F.brushAt(x, z)   0, or how sure the paint is of a bush there: change it with LAND_GLSL                                     */
+(function(C){
+  "use strict";
+  const F=C&&C.frontier;if(!F||!F.landSample||!C.onAlways||typeof THREE==="undefined")return;
+  const phone=C.deviceClass==="phone",REACH=phone?72:112,CHUNK=24,STEP=2.4,MOST=phone?420:1100,{hypot,floor,max,min,abs}=Math;
+  const S=F.landSample,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,sm=(a,b,v)=>{v=max(0,min(1,(v-a)/(b-a)));return v*v*(3-2*v);};
+  F.brushReach=REACH;
+  F.brushAt=(x,z)=>{
+    const thick=1-sm(.30,.62,S(0,(x+z*.4)/211,(z-x*.4)/211)*.6+S(0,x/57+.13,z/57+.13)*.4),sand=sm(1500,1900,F.climate(x,z).e),th=.66-.13*thick*(1-.55*sand);
+    const b=S(2,(x*.6-z*.8)/143,(z*.6+x*.8)/143)*.5+S(2,(x*.92+z*.39)/107+.3,(z*.92-x*.39)/107+.3)*.5;return b>th?b-th+.01:0;
+  };
+  /* a bush: five cards through one another, and on each the side of a shrub: stems fanning from the root, some three hundred small
+     leaves along them, dark low down and inside, the sun on the outer ones. Worked out as bytes, once. (Bushes built of bare
+     triangles were tried: big blades made an agave, small ones a cloud of confetti.)  dry: thin grey-green leaves, more stem */
+  const W=phone?96:160;
+  function paint(seed,leaves,size,dry){
+    let s=seed;const r=()=>{s=(s*1664525+1013904223)>>>0;return s/4294967296;},D=new Uint8Array(W*W*4);
+    for(let i=0;i<W*W;i++){D[i*4]=D[i*4+1]=D[i*4+2]=120;D[i*4+3]=0;}                     // (the colour under what is cut away is a leaf's: the mips take it in)
+    const dot=(x,y,v,a)=>{x|=0;y|=0;if(x<0||y<0||x>=W||y>=W)return;const o=(y*W+x)*4;D[o]=D[o+1]=D[o+2]=max(0,min(255,v));D[o+3]=a;};
+    const stems=[];
+    for(let k=0;k<17;k++){const a=(k/16-.5)*2.5+(r()-.5)*.25,L=(.60+.34*r())*(1-.16*abs(a)),bend=(r()-.5)*.5,P=[];
+      for(let t=0;t<=1;t+=.012){const q=a+bend*t,x=.5+Math.sin(q)*L*t*.60,y=.01+Math.cos(q)*L*t*1.02;P.push([x,y]);if(t<.93||dry){dot(x*W,y*W,62+50*t,255);if(t<.4)dot(x*W+1,y*W,48+40*t,255);}}stems.push(P);}
+    for(let k=0;k<leaves;k++){
+      const P=stems[floor(r()*17)],t=dry?.35+.65*r():.18+.82*Math.sqrt(r()),q=P[min(P.length-1,floor(t*P.length))],x=(q[0]+(r()-.5)*.11)*W,y=max(2,(q[1]+(r()-.5)*.10)*W),l=(size*(.6+.8*r()))*W/160,w=l*(dry?.26:.46),a=r()*6.2832,c=Math.cos(a),n=Math.sin(a);
+      const deep=k/leaves,v=(58+128*min(1,y/W*1.15))*(.55+.55*deep)*(.80+.42*r());                      // (the first ones lie behind, in the dark)
+      for(let v2=-l;v2<=l;v2+=.6)for(let u=-w;u<=w;u+=.6){if((v2*v2)/(l*l)+(u*u)/(w*w)>1)continue;dot(x+c*v2-n*u,y+n*v2+c*u,v*(u>0?1.08:.90),255);}
+    }
+    const t=new THREE.DataTexture(D,W,W,THREE.RGBAFormat,THREE.UnsignedByteType);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=4;t.needsUpdate=true;return t;
+  }
+  function bush(n){
+    const P=[],U=[],N=[],I=[];
+    for(let k=0;k<n;k++){const a=k/n*Math.PI+.2,c=Math.cos(a),q=Math.sin(a),off=(k%2?.10:-.08),lean=(k%3-1)*.16,b=P.length/3;
+      for(const [u,v] of [[-1,0],[1,0],[1,1],[-1,1]]){const x=c*u*.62-q*(off+lean*v),z=q*u*.62+c*(off+lean*v),y=v*1.02;P.push(x,y,z);U.push(u*.5+.5,v);const l=hypot(x,y*.8+.45,z);N.push(x/l,(y*.8+.45)/l,z/l);}   // (lit as one round thing)
+      I.push(b,b+1,b+2,b,b+2,b+3);}
+    const g=new THREE.BufferGeometry();g.setAttribute("position",new THREE.Float32BufferAttribute(P,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(U,2));g.setAttribute("normal",new THREE.Float32BufferAttribute(N,3));g.setIndex(I);g._shared=true;return g;
+  }
+  let M=null;const kept=new Map(),q=new THREE.Object3D(),col=new THREE.Color();
+  function make(root){
+    const geo=bush(phone?3:5);
+    M=[[41,330,5.2,0,0x3c4722],[77,300,4.6,1,0x4a4c36],[19,230,5.6,1,0x5a4a2c]].map(([seed,n,size,dry,hex],i)=>{
+      const g=geo,mat=new THREE.MeshLambertMaterial({color:hex,map:paint(seed,n,size,dry),alphaTest:.42,side:THREE.DoubleSide,name:"frontier-brush-"+i});F.highAir&&F.highAir(mat,sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));},"frontier-brush-3",true);   // (a card's back is lit as its front: it is one round bush)
+     mat.userData.cbzInstanceBounded=true;
+      const m=new THREE.InstancedMesh(g,mat,MOST);m.count=0;m.frustumCulled=false;m.castShadow=false;m.receiveShadow=true;m.name="Frontier brush";m.userData.dynamic=m.userData.noBatch=true;m.raycast=()=>{};m.setColorAt(0,col.setRGB(1,1,1));m.instanceMatrix.setUsage(THREE.DynamicDrawUsage);m.instanceColor.setUsage(THREE.DynamicDrawUsage);root.add(m);return m;});
+  }
+  function chunk(i,j){
+    const L=[],x0=i*CHUNK,z0=j*CHUNK;
+    for(let a=0;a<CHUNK;a+=STEP)for(let b=0;b<CHUNK;b+=STEP){
+      const x=x0+a+STEP*.5,z=z0+b+STEP*.5,k=F.brushAt(x,z);if(!k)continue;
+      const u=H(x,z,0x7b1),v=H(z,x,0x7b2),X=x+(u-.5)*1.5,Z=z+(v-.5)*1.5;
+      if(F.coast(X,Z)<30||F.roadGap(X,Z)<19||F.clearance(X,Z)<8)continue;const y=F.height(X,Z);if(y>90||abs(F.height(X+3,Z)-y)>1.9||abs(F.height(X,Z+3)-y)>1.9)continue;
+      if(F.reservedAt&&F.reservedAt(X,Z,3)||(F.cuts||[]).some(c=>c(X,Z)))continue;
+      const cl=F.climate(X,Z),sand=sm(1350,1750,cl.e+(u-.5)*300),cold=1-sm(-2150,-1750,cl.s),kind=u*7%1<sand*.86?1:v*5%1<.26+.4*cold?2:0;
+      L.push([X,y,Z,(.55+min(1,k*9)*.55+.4*v)*(kind===2?.8:1),kind,.78+.42*(u*13%1),u*6.28]);
+    }
+    return L;
+  }
+  let at=null,due=false;
+  C.onAlways(94.2,()=>{
+    if(!C.FRONTIER||!C.game||C.game.state!=="playing")return;const e=C.camera&&C.camera.position,A=C.city&&C.city.arena;if(!e||!A||!A.root)return;
+    const sh=C.worldShift&&C.worldShift.value,x=e.x-(sh?sh.x:0),z=e.z-(sh?sh.z:0),up=e.y-max(0,F.height(x,z));
+    if(up>70){if(M&&at){for(const m of M){m.count=0;m.visible=false;}at=null;}return;}
+    if(!M)make(A.root);
+    const r=Math.ceil(REACH/CHUNK),ci=floor(x/CHUNK),cj=floor(z/CHUNK);let n=0;
+    for(let k=0;k<=r&&n<2;k++)for(let i=-k;i<=k&&n<2;i++)for(let j=-k;j<=k&&n<2;j++){if(max(abs(i),abs(j))!==k)continue;const key=(ci+i)*4096+cj+j;if(kept.has(key))continue;kept.set(key,chunk(ci+i,cj+j));n++;}
+    if(n)due=true;if(kept.size>420)for(const key of kept.keys()){const i=Math.round(key/4096),j=key-i*4096;if(abs(i-ci)>r+3||abs(j-cj)>r+3)kept.delete(key);}
+    if(at&&!(due&&!n)&&hypot(at.x-x,at.z-z)<6)return;at={x,z};due=false;
+    const N=[0,0,0];
+    for(let i=-r;i<=r;i++)for(let j=-r;j<=r;j++){const L=kept.get((ci+i)*4096+cj+j);if(!L)continue;for(const p of L){
+      const d=hypot(p[0]-x,p[2]-z);if(d>REACH)continue;const m=M[p[4]];if(N[p[4]]>=MOST)continue;const s=p[3]*(1-sm(REACH*.78,REACH,d));if(s<.08)continue;
+      q.position.set(p[0],p[1]-.05,p[2]);q.rotation.set(0,p[6],0);q.scale.set(s*1.5,s,s*1.5);q.updateMatrix();const o=N[p[4]]++;m.setMatrixAt(o,q.matrix);m.setColorAt(o,col.setRGB(p[5],p[5],p[5]));}}
+    M.forEach((m,i)=>{m.count=N[i];m.visible=N[i]>0;m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;});
+  });
+  F.brushAudit=()=>M?{near:M.map(m=>m.count),chunks:kept.size}:null;
+})(window.CBZ);

@@ -52,6 +52,77 @@
   if(F.expanded)F.routes.push([0,-2900,2400,-2900],[2400,-2900,2400,-700],
     [-2400,-700,-2400,1900],[-2400,1900,0,1900],[-2400,600,2400,600],
     [3440,-700,3440,-150],[3440,-150,3390,-150]);                                     // (the other army's road: from the end of the highway down to its gate)
+  /* A ROAD IS NOT A RULER. F.routes says what joins what, in straight lines, and stays that. Where the road LIES is this: so
+     many metres to the side of its line, at every metre along it. Through a town, over a crossing, past a base, a motel or a
+     border post it keeps to the line; in the open country between them it swings out in long curves (none tighter than some
+     two hundred metres: fifty-five miles an hour), holds for a while, and comes back.
+       F.way(n)        a route: v (north to south), c, lo, hi, off(t), bends [[from, to], ...] where it is not straight
+       F.wayPoint(n,t) where it is, t metres along
+       F.onWay(x,z)    a point of the straight line -> the same one on the road
+       F.roadGap(x,z)  how far off the nearest road is
+       F.roadLegs()    the roads as short straight pieces [x,z,u,v], wherever F.routes used to be asked where the asphalt is */
+  let WAYS=null,waysKey="",waysBusy=false;
+  const ease=u=>u*u*u*(u*(u*6-15)+10),TIGHT=1150,GRID=4;
+  function ways(){
+    const key=F.routes.length+"|"+(F.reserved||[]).length+"|"+F.plots.length;
+    if(WAYS&&waysKey===key||waysBusy)return WAYS||(WAYS=F.routes.map(line));
+    waysBusy=true;waysKey=key;
+    const L=F.routes.map(line),M=F.motels||F.motelSites(),K=[],box=(x,z,hx,hz)=>K.push([x,z,hx,hz==null?hx:hz]);
+    F.places.forEach(([,x,z],i)=>{const lay=F.hasLayout?.(i)&&F.layoutOf(i),r=lay&&lay.rect;if(r)box((r.minX+r.maxX)/2,(r.minZ+r.maxZ)/2,(r.maxX-r.minX)/2+20,(r.maxZ-r.minZ)/2+20);if(!i||!r)box(x,z,i?120:185,i?120:135);else box(x,z,135);});
+    for(const m of M)box(m.x,m.z,36);{const was=F.motels;F.motels=M;for(const c of F.crewLots||F.crewSites())box(c.x,c.z,30);F.motels=was;}
+    for(const p of F.plots)box(p.x,p.z,30);for(const [x,z] of Object.values(F.government))box(x,z,175,190);
+    for(const q of F.reserved||[])box(q.x,q.z,q.hx||q.r,q.hz||q.r);for(const m of F.mesaPlan||[])box(m.x,m.z,max(m.a,m.b)+25);
+    L.forEach((w,n)=>{
+      const at=t=>w.v?[w.c,t]:[t,w.c],S=[[w.lo-1,w.lo+70],[w.hi-70,w.hi+1]];
+      for(const [x,z,hx,hz] of K){const o=w.v?abs(x-w.c)-hx:abs(z-w.c)-hz,t=w.v?z:x,h=w.v?hz:hx;if(o<45)S.push([t-h-45,t+h+45]);}
+      L.forEach((q,m)=>{if(m!==n&&q.v!==w.v&&q.c>w.lo-60&&q.c<w.hi+60&&w.c>q.lo-60&&w.c<q.hi+60)S.push([q.c-100,q.c+100]);});
+      for(let t=w.lo;t<=w.hi;t+=40){const [x,z]=at(t);if(coast(x,z)<75)S.push([t-60,t+60]);}
+      S.sort((a,b)=>a[0]-b[0]);let end=w.lo+70;const gaps=[];for(const s of S){s[0]=min(s[0],w.hi-70);if(s[0]-end>=280)gaps.push([end,s[0]]);end=max(end,s[1]);}
+      for(const [a,b] of gaps){
+        const G=b-a,h=seed(n*31+7,Math.round(a)),side=h<.5?-1:1,j=.42+.16*seed(n+90,Math.round(b)),P=[];               // [from, to, offset it ends at]
+        const amp=r=>min(190,r*r/TIGHT);
+        if(G<620){const r=G*j;P.push([0,r,1],[r,G,0]);P.A=min(amp(r),amp(G-r));}
+        else if(G<1150){const r=G*.38,q=G*(.42+.1*j);P.push([0,r,1],[G-r,G,0]);P.A=amp(r)*(.8+.2*q/G);}
+        else{const H=min(260,G*.13),r=(G-2*H)/3.3;P.push([0,r,1],[r+H,r*2.3+H,-.7],[r*2.3+2*H,G,0]);P.A=min(amp(r),amp(r*1.3)/1.7);}
+        let ok=null;
+        for(const k of [1,.75,.5,.32]){for(const s of [side,-side]){
+          const f=t=>{let o=0;for(const [p,q,e] of P){if(t<=p)break;o=t>=q?e:o+(e-o)*ease((t-p)/(q-p));}return o*P.A*k*s;};let good=P.A*k>=9;
+          for(let t=30;t<G-20&&good;t+=30){const o=f(t),x=w.v?w.c+o:a+t,z=w.v?a+t:w.c+o;
+            good=coast(x,z)>70&&K.every(([X,Z,hx,hz])=>max(abs(X-x)-hx,abs(Z-z)-hz)>42)&&L.every((q,m)=>m===n||max(q.v?abs(q.c-x):max(q.lo-x,x-q.hi),q.v?max(q.lo-z,z-q.hi):abs(q.c-z))>75);}
+          if(good){ok=f;break;}}if(ok)break;}
+        if(!ok)continue;
+        w.d||(w.d=new Float32Array(Math.ceil((w.hi-w.lo)/GRID)+2));
+        for(let i=0;i<w.d.length;i++){const t=w.lo+i*GRID-a;if(t>0&&t<G)w.d[i]=ok(t);}
+        // (what is not straight: two curves with nothing between them are one)
+        for(const [p,q] of P){const z=w.bends[w.bends.length-1];if(z&&a+p-z[1]<70)z[1]=a+q;else w.bends.push([a+p,a+q]);}
+      }
+    });
+    waysBusy=false;legs=null;return WAYS=L;
+  }
+  function line([x,z,u,v]){
+    const up=x===u,w={v:up,c:up?x:z,lo:up?min(z,v):min(x,u),hi:up?max(z,v):max(x,u),d:null,bends:[]};
+    w.off=t=>{if(!w.d)return 0;const k=(t-w.lo)/GRID,i=floor(k);return i<0||i>=w.d.length-1?0:w.d[i]+(w.d[i+1]-w.d[i])*(k-i);};
+    return w;
+  }
+  F.way=n=>ways()[n];
+  F.wayPoint=(n,t)=>{const w=ways()[n],o=w.off(t),e=w.off(t+2)-w.off(t-2),l=Math.hypot(e,4);return w.v?{x:w.c+o,z:t,dx:e/l,dz:4/l}:{x:t,z:w.c+o,dx:4/l,dz:e/l};};
+  F.onWay=(x,z)=>{const L=ways();let b=-1,bd=30;L.forEach((w,n)=>{const d=max(abs((w.v?x:z)-w.c),w.lo-(w.v?z:x),(w.v?z:x)-w.hi);if(d<bd){bd=d;b=n;}});if(b<0)return{x,z,dx:0,dz:0};const w=L[b],t=w.v?z:x,p=F.wayPoint(b,t),o=(w.v?x:z)-w.c;p.x+=(w.v?p.dz:-p.dz)*o;p.z+=(w.v?-p.dx:p.dx)*o;p.n=b;return p;};
+  F.roadGap=(x,z)=>{
+    let d=Infinity;const L=ways();
+    for(let n=0;n<L.length;n++){const w=L[n],t=w.v?z:x,a=(w.v?x:z)-w.c,e=max(w.lo-t,t-w.hi);let o=abs(a);
+      if(w.d&&e<0&&o-160<d){const q=w.off(t),s=(w.off(t+4)-w.off(t-4))/8;o=abs(a-q)/sqrt(1+s*s);}
+      d=min(d,max(o,e>0?e:-1e9));}
+    return d;
+  };
+  // a route as the points of a line, no further apart than `step` where it bends
+  F.wayLine=(n,step)=>{const w=ways()[n],T=[w.lo];for(const [a,b] of w.bends){const m=Math.ceil((b-a)/(step||24));for(let i=0;i<=m;i++)T.push(a+(b-a)*i/m);}T.push(w.hi);return T.map(t=>F.wayPoint(n,t));};
+  let legs=null;
+  F.roadLegs=()=>{
+    const L=ways();if(legs)return legs;legs=[];
+    L.forEach((w,n)=>{let t=w.lo;const put=(a,b)=>{if(b-a<.5)return;const p=F.wayPoint(n,a),q=F.wayPoint(n,b);legs.push([p.x,p.z,q.x,q.z]);};
+      for(const [a,b] of w.bends){put(t,a);const m=Math.ceil((b-a)/24);for(let i=0;i<m;i++)put(a+(b-a)*i/m,a+(b-a)*(i+1)/m);t=b;}put(t,w.hi);});
+    return legs;
+  };
   /* A MOTEL IN EVERY TOWN, AND MORE ON THE ROAD (city/motel.js cityMotelStand).
      Owner, 2026-12-21: "I want you to add in the motels from Gang City". There
      was exactly one, on Juniper's grid: the other towns come off recipes that
@@ -140,10 +211,37 @@
     return F.bayAt?min(m,F.bayAt(x,z)):m;
   }
   F.coast=coast;
+  /* THE CLIMATE, ONE function; the ground, what grows on it, the map and the road's own colour all ask it.
+
+     It was two straight lines: snow north of one, desert east of the other, ruled across the country. A country is colder behind
+     its mountains and drier in their lee, so that is what decides now. The wind is from the western sea. It rains out over the
+     west and on the range; what is left dries as it goes, and the desert lies where the range keeps the rain off: it reaches
+     furthest west in the south, and a green tongue runs along the mountains' foot. The snow country begins at the crest and not at
+     a latitude. Within some hundred metres of any sea it is milder and wetter.
+
+     { e, s }  WHERE A PLACE WOULD LIE if the lines were still straight: e, how far east it is by its rain (desert from 1650), s, how
+               far north by its cold (snow under -2000). Whatever used to ask x or z for the weather asks these.              */
+  const CLIM={e:0,s:0};
+  F.climate=(x,z)=>{
+    const w=noise(x+3100,z-900,1350)-.5,q=noise(x-700,z+2300,560)-.5,f=noise(x+77,z-41,190)-.5,sea=1-smooth(coast(x,z)/520);
+    CLIM.e=x+(z-560)*.17+760*w+430*q+120*f-260*sea-150*smooth(1-abs(z+1650)/700);
+    const crest=z+2380+310*sin(x/770)+180*cos(x/350),in_=smooth((x+3500)/900)*smooth((3300-x)/900);
+    CLIM.s=mix(z,crest-2050,in_*.72)+330*q+130*f+190*sea*(z>-3300?1:.2);
+    // (a town was drawn for one weather: it keeps it to its last house)
+    for(let i=0;i<F.places.length;i++){const p=F.places[i],d=Math.hypot(x-p[1],z-p[2]);if(d<760){const k=1-smooth((d-360)/400);CLIM.e=mix(CLIM.e,p[1]+(i===11?700:i===16?0:0),k);CLIM.s=mix(CLIM.s,p[2],k);}}
+    return CLIM;
+  };
+  // (for the card: a picture of it, a point every sixty metres. r: e from 400 to 2600, g: s from -2800 to -1200)
+  let CTEX=null;const CB=[-6000,-4800,13200,8400];
+  F.climU=sh=>{
+    if(!CTEX){const w=220,h=140,D=new Uint8Array(w*h*4);for(let j=0;j<h;j++)for(let i=0;i<w;i++){const c=F.climate(CB[0]+(i+.5)*CB[2]/w,CB[1]+(j+.5)*CB[3]/h),o=(j*w+i)*4;D[o]=255*min(1,max(0,(c.e-400)/2200));D[o+1]=255*min(1,max(0,(c.s+2800)/1600));D[o+3]=255;}
+      CTEX=new THREE.DataTexture(D,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);CTEX.magFilter=CTEX.minFilter=THREE.LinearFilter;CTEX.needsUpdate=true;CTEX.name="frontier climate";}
+    sh.uniforms.uClim={value:CTEX};
+  };
+  F.climGLSL="uniform sampler2D uClim;\nvec2 climate(vec2 p){vec2 c=texture2D(uClim,(p-vec2("+CB[0]+".0,"+CB[1]+".0))/vec2("+CB[2]+".0,"+CB[3]+".0)).rg;return vec2(400.0+c.r*2200.0,-2800.0+c.g*1600.0);}\n";
   F.greenIsle=(x,z)=>x<5000||!F.places[16]?0:smooth((x-5000)/250)*smooth((60-z)/200)*.9;
   function clearance(x,z) {
-    let dist=Infinity;
-    for(const [u,v,a,b] of F.routes)dist=min(dist,max(min(u,a)-x,x-max(u,a),min(v,b)-z,z-max(v,b)));
+    let dist=F.roadGap(x,z);
     // (a town with streets of its own keeps the hills at its back doors: towns.js)
     F.places.forEach(([,u,v],i)=>{if(max(abs(x-u),abs(z-v))-(F.townSpan?F.townSpan(i):420)<dist){if(!i||!F.hasLayout?.(i))dist=min(dist,max(abs(x-u),abs(z-v))-180);if(F.hasLayout?.(i))dist=min(dist,F.townReach(i,x,z,dist));}});
     for(const [u,v] of Object.values(F.government))dist=min(dist,max(abs(x-u)-175,abs(z-v)-190));
@@ -184,11 +282,11 @@
     // THE PASS (the highway goes north through the range at x=0): the summits stood four hundred metres from the kerb and fell to it
     // like a cut loaf. They step down to it over a kilometre now, the crests as spurs, the gullies further back. Not the north side:
     // Pinecrest's ski run comes down there, from (-628, -2502) to (-206, -2688)
-    const pass=abs(x)<1400?mix(1,smooth((abs(x)-40+300*(ridges-.45))/960),smooth((z-(x>0?-2720:min(-2440,-2440-.44*(x+628))))/120)):1;
+    const px=x-F.way(1).off(z),pass=abs(px)<1400?mix(1,smooth((abs(px)-40+300*(ridges-.45))/960),smooth((z-(px>0?-2720:min(-2440,-2440-.44*(px+628))))/120)):1;
     const dune=4+19*Math.pow(.5+.5*cos(x/47+z/95+2*noise(x,z,190)),2)+14*noise(x,z,320);
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     // (a valley town's walls stand up behind its last houses: towns.js)
-    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((x-1050)/600)));
+    const h=hill+k*(smooth((reach-25)*(F.valleyAt?F.valleyAt(x,z):1)/430)*pass*rock+mix(hills,dune,smooth((F.climate(x,z).e-1050)/600)));
     // (over the tree line it is no hill any more: aretes, and gullies between them that run together at the summits. Under 230 m
     //  nothing moves: no road, piste, lot or wood)
     return h>230&&C.mtnRidgeMF?h+smooth((h-230)/190)*(-50+150*C.mtnRidgeMF(x,z,{cell:290,oct:3,warp:120,sharp:1.05,gain:.46,salt:131})):h;
@@ -227,12 +325,12 @@
       granite:new THREE.Color(0x4a4946),graniteDark:new THREE.Color(0x1e2326),alpine:new THREE.Color(0x5a5349),
       scree:new THREE.Color(0x6d6659),snow:new THREE.Color(0xf4f6f8),coldSnow:new THREE.Color(0xd2dde2),
       shadeSnow:new THREE.Color(0xbac9d0),rc:new THREE.Color(),sc:new THREE.Color()});
-    const north=smooth((-z-1730+230*n)/590);
+    const cl=F.climate(x,z),east=cl.e,north=smooth((-cl.s-1730+230*n)/590);
     // lowland: forest in the hollows of the mottle, meadow on the open ground
     col.copy(P.forest).lerp(P.meadow,smooth((n-.22)/.5));
     const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
-    col.lerp(P.dry,smooth((x-1150+240*n)/460)*.85*sand);
-    col.lerp(P.dune,smooth((x-1650)/380)*(.55+.45*n)*sand);
+    col.lerp(P.dry,smooth((east-1150+240*n)/460)*.85*sand);
+    col.lerp(P.dune,smooth((east-1650)/380)*(.55+.45*n)*sand);
     // the winter floor: snow on the open ground, the stands dark through it
     if(north>0){
       const stand=smooth((.58-n)/.34);

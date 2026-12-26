@@ -80,6 +80,8 @@ function stepMan(m, sdt) {
   m.cool -= sdt;
   // a man knocked down is not steered: the knockdown owns him (melee.js)
   if (knockedDown(m)) { m.speed = 0; return; }
+  // ...nor one with his arms round another man, or on top of him: the hold has his feet
+  if (m.fists && !m.beast && CBZ.verbs && CBZ.verbs.engaged && CBZ.verbs.engaged(m)) { m.speed = 0; m.pos.y = HOST.bodyY(m, m.pos.x, m.pos.z); if (m.tgt && !m.routed) stepFists(m, m.tgt, Math.hypot(m.tgt.pos.x - m.pos.x, m.tgt.pos.z - m.pos.z), sdt); return; }
 
   // ---- THE STRIKE BUBBLE. Inside claw range creature_combat owns the
   // whole beat — approach, facing, windup, the hit, the recover — through
@@ -148,6 +150,8 @@ function stepMan(m, sdt) {
       spd = m.slot === "fallback" ? tn.chase * 0.92 :
             m.slot === "push" ? tn.chase : tn.march;
       if (m.hunt && tdist < 999) spd = Math.max(spd, tn.chase * 1.08);
+      if (m.paceV > 0) spd = m.paceV;                                   // the hunt's own pace (ai/herd.js)
+      if (m._bx && m._bx.load > 0) spd /= 1 + m._bx.load * 2.6;         // and what is hanging on it
     } else if (m.cvTask && (spd = convoyManPace(m)) >= 0) {
       // a convoy task's own pace (src/battle/convoyhost.js): a brisk walk to the door
     } else if (m.slot === "mob" && m.mobV > 0) {

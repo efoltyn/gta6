@@ -93,6 +93,9 @@
                  colors: { legs: 0x16171c, torso: 0x8a1f24, collar: 0xe9eaec, arms: 0x16171c, shoes: 0x101216, gloves: 0xeeece4 } },
     busdriver: { id: "busdriver", hat: "peaked:chauffeur", cap: true, capColor: 0x1c3a44, worn: "pass", name: "Transit Uniform",  tier: "work",   who: "bus drivers",      price: 0,    drip: 0,
                  colors: { legs: 0x24304a, torso: 0x2f5a6b, collar: 0x1c3a44, arms: 0x2f5a6b, shoes: 0x101216 } },
+    // THE WINGSUIT: bought as a thing (city/economy.js), worn for the jump. The cloth between the limbs is city/jumpkit.js
+    wingsuit:  { id: "wingsuit", hat: "race", cap: true, capColor: 0xe9e6dd, name: "Wingsuit", tier: "work", who: "people who jump off things", price: 0, drip: 2,
+                 colors: { legs: 0x1d2733, torso: 0x1d2733, collar: 0xe2561f, arms: 0x1d2733, shoes: 0x15171b, gloves: 0x15171b, accent: 0xe2561f } },
     coveralls: { id: "coveralls", hat: "ballcap", cap: true, capColor: 0x2a2f3a, worn: "toolbelt", name: "Work Coveralls",   tier: "work",   who: "grease monkeys",   price: 0,    drip: 0,
                  colors: { legs: 0x3a4150, torso: 0x3a4150, collar: 0x2a2f3a, arms: 0x3a4150, shoes: 0x2b241c } },
     // ---- PLACE-SPECIFIC WORK: small, recognizable additions for jobs that

@@ -24,6 +24,8 @@
      bottom    {x,z} where you stand at the foot (default 0.75 out along n)
      top       {x,z} where you stand at the head (default 0.6 past the rungs)
      name, tag, meta   free data (the prison tower hangs its record on meta)
+     far       the ladder on the other side of a wall this one hangs over (frontier/breach.js):
+               over the top, and down that one, without letting go
      over      {x, y, z}: a FENCE, not a ladder. There is no landing at the
                head (y1 is the top rail): at the top you swing over it and
                drop down the far side onto (x, y, z). The Bullring's catch
@@ -91,6 +93,7 @@
       y0: y0, y1: y1, R: R, r0: r0,
       iMax: Math.max(1, Math.floor((rungTop - y0 - r0) / R + 1e-6)),
       stand: s.stand || 0.42,
+      rails: +s.rails || 0,             // how far its rails run on above the last rung: the hands take those
       bottom: s.bottom || { x: +s.x + nx * 0.8, z: +s.z + nz * 0.8 },
       top: s.top || { x: +s.x - nx * 0.6, z: +s.z - nz * 0.6 },
       name: s.name || "", tag: s.tag || "", meta: s.meta || null,
@@ -100,6 +103,7 @@
       topVia: s.topVia || null,
       over: s.over && isFinite(+s.over.x) && isFinite(+s.over.y) && isFinite(+s.over.z)
         ? { x: +s.over.x, y: +s.over.y, z: +s.over.z } : null,
+      far: s.far || null,               // a DOUBLE ladder: the leg on the other side of the wall, climbed down after the swing over
       climber: null,
     };
     L.cx = L.x + nx * L.stand; L.cz = L.z + nz * L.stand;   // the body's column
@@ -209,7 +213,9 @@
     // pair A: right hand + left foot; pair B: left hand + right foot
     pairIdx(s, 0, _pa); pairIdx(s, 0.3, _pb);
     const fA = _pa.i - 1, fB = _pb.i;
-    const hA = Math.min(L.iMax, fA + HAND_UP), hB = Math.min(L.iMax, fB + HAND_UP);
+    const iH = L.iMax + Math.floor(L.rails / L.R);
+    const hA = Math.min(iH, fA + HAND_UP), hB = Math.min(iH, fB + HAND_UP);
+    const grip = (i) => 0.17 + 0.07 * clamp(i - L.iMax, 0, 1);         // on a rung, or on the rail beside where one would be
     const limb = function (idx, lat, off, up, arc) {
       const i0 = Math.floor(idx), fr = idx - i0;
       rungPt(L, i0, lat, _c);
@@ -218,8 +224,8 @@
       return _c;
     };
     // hands: the wrist a touch below the bar and on the climber's side of it
-    armTo(ch, "r", limb(hA, 0.17 * C.sRA, 0.05, -0.04, 0.11 * _pa.m), w);
-    armTo(ch, "l", limb(hB, 0.17 * C.sLA, 0.05, -0.04, 0.11 * _pb.m), w);
+    armTo(ch, "r", limb(hA, grip(hA) * C.sRA, 0.05, -0.04, 0.11 * _pa.m), w);
+    armTo(ch, "l", limb(hB, grip(hB) * C.sLA, 0.05, -0.04, 0.11 * _pb.m), w);
     // feet: the ankle over the rung, the ball of the foot on it; the floor
     // (index -1) is stood on a pace back from the rails
     legTo(ch, "ll", limb(fA, 0.12 * C.sLL, fA < 0 ? 0.22 : 0.10, fA < 0 ? 0.09 : 0.085, 0.10 * _pa.m), w);
@@ -260,7 +266,7 @@
     if (!a.isPlayer && a.yaw != null) a.yaw = yaw;
   }
   function yawOf(a) { const ch = chOf(a); return ch && ch.group ? ch.group.rotation.y : 0; }
-  function anim(ch, dt) { if (ch && CBZ.animChar) { try { CBZ.animChar(ch, 0, dt); } catch (e) {} } }
+  function anim(ch, dt, v) { if (ch && CBZ.animChar) { try { CBZ.animChar(ch, v || 0, dt); } catch (e) {} } }
   function hpOf(a) { return a.isPlayer ? (player.hp == null ? 100 : player.hp) : (a.hp == null ? 100 : a.hp); }
 
   // a gun in the hands goes away for the climb (slung), and comes back after
@@ -502,7 +508,9 @@
         if (L.over && C.t >= 0.95) { C.ph = "climb"; C.t = 0; }
       } else { C.s = L.sTop - TOP_S; if (C.t >= TURN_T + OFF_T) { C.ph = "climb"; C.t = 0; C.s = L.sTop - TOP_S; } else { offStep(C, 1 - (C.t - TURN_T) / OFF_T, L.yaw, dt); return; } }
     } else if (C.ph === "climb") {
-      const want = a.isPlayer ? playerWant(C) : C.dir;
+      let want = a.isPlayer ? playerWant(C) : C.dir;
+      // he is over the wall and still pushes forward: forward is down now, until he lets go of the stick
+      if (C.down) { if (want > 0) want = -1; else C.down = false; }
       C.slide = a.isPlayer && want < 0 && !!(CBZ.keys && CBZ.keys["shift"]) && C.s > 1.2;
       let v = 0;
       if (want > 0) v = C.speedUp; else if (want < 0) v = C.slide ? 4.2 : C.speedDown;
@@ -528,7 +536,8 @@
         if (C.s > 0.9) { knockOff(a, L.nx, L.nz, "let go"); return; }
       }
       y += LIFT * lift(C, L);
-      if (L.over && mv > 0 && C.s >= L.sTop - OVER_S) { C.s = L.sTop - OVER_S; C.ph = "over"; C.t = 0; C.op = 0; }
+      if (L.far && mv > 0) { if (C.s >= L.sTop - 1e-4) { C.ph = "across"; C.t = 0; C.fyaw = L.yaw; } }
+      else if (L.over && mv > 0 && C.s >= L.sTop - OVER_S) { C.s = L.sTop - OVER_S; C.ph = "over"; C.t = 0; C.op = 0; }
       else if (C.s >= L.sTop - TOP_S - 1e-4 && mv > 0) { C.s = L.sTop - TOP_S; C.ph = L.over ? "over" : "offTop"; C.t = 0; C.fyaw = L.yaw; }
       else if (C.s <= 1e-4 && mv < 0) { C.ph = "offBottom"; C.t = 0; }
     } else if (C.ph === "offTop") {
@@ -537,6 +546,19 @@
       if (Math.hypot(dx, dz) > 0.25) yaw = lerpA(L.yaw, Math.atan2(dx, dz), smooth((k - 0.45) / 0.5));
       if (C.t >= OFF_T) { place(a, T.x, L.y1, T.z, yaw); anim(ch, dt); finish(C, "top"); return; }
       offStep(C, k, yaw, dt); return;
+    } else if (C.ph === "across") {
+      // a leg over the top of the wall, turning as he goes, and the rungs of the other leg are under his hands
+      const A = C.near || (C.nearR = C.sRA, C.near = L), F = A.far, d = Math.hypot(F.cx - A.cx, F.cz - A.cz), T = 0.8 + 0.42 * d, p = clamp(C.t / T, 0, 1), k = smooth(p);
+      x = A.cx + (F.cx - A.cx) * k; z = A.cz + (F.cz - A.cz) * k;
+      y = A.y1 + (F.y1 - A.y1) * k + Math.sin(PI * p) * 0.1;
+      yaw = lerpA(A.yaw, F.yaw, smooth((p - 0.42) / 0.5));
+      w = p < 0.5 ? 1 - smooth(p / 0.3) : smooth((p - 0.62) / 0.38);
+      if (p >= 0.5 && C.L !== F) {
+        if (F.climber && F.climber !== a) C.t = T * 0.49;              // (somebody is still on it: he waits, astride)
+        else { if (A.climber === a) A.climber = null; F.climber = a; C.L = F; sidesOf(ch, F, C); }
+      }
+      C.s = C.L.sTop - (C.L === F ? 0.01 : 0);
+      if (p >= 1 && C.L === F) { C.ph = "climb"; C.t = 0; C.near = null; C.dir = -1; C.lastMove = -1; C.down = true; }
     } else if (C.ph === "over") { return overTick(C, dt);
     } else if (C.ph === "offBottom") {
       const B = L.bottom, k = smooth(C.t / 0.45);
@@ -546,7 +568,15 @@
     }
     place(a, x, y, z, yaw);
     C.w = w;
-    anim(ch, dt);
+    anim(ch, dt, C.ph === "across" ? 1.15 : 0);
+    if (C.ph === "across") {
+      // the hands go along the two rails, until he turns round on the far side
+      const A = C.near || L, F = A.far, rw = smooth(clamp(C.t / 0.25, 0, 1)) * (1 - smooth(clamp((C.t / (0.8 + 0.42 * Math.hypot(F.cx - A.cx, F.cz - A.cz)) - 0.4) / 0.14, 0, 1)));
+      if (rw > 0.01) for (const arm of ["r", "l"]) {
+        const lat = 0.24 * (arm === "r" ? C.nearR : -C.nearR);
+        _w.set(x + A.px * lat - A.nx * 0.24, A.y1 + A.rails - 0.02, z + A.pz * lat - A.nz * 0.24); armTo(ch, arm, _w, rw);
+      }
+    }
     poseLimbs(ch, L, C, C.s, w, C.slide);
     if (a.isPlayer) {
       player.speed = 0; player.vy = 0; player.grounded = true;
@@ -828,7 +858,7 @@
     player: PLAYER,
     playerStep: playerStep,
     knockOff: function (a, dx, dz) { return knockOff(a === CBZ.player ? PLAYER : a, dx, dz, "hit"); },
-    detour: detour, onLadder: findOnLadder,
+    detour: detour, onLadder: findOnLadder, legTo: legTo,
     climbing: function (a) { return (a && LIVE.get(a === CBZ.player ? PLAYER : a)) || null; },
     fpSource: fpSource,
     // pure maths for plain-node checks

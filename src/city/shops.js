@@ -1684,7 +1684,7 @@
       Armor: ["Ammo Box", "Body Armor", "Air-to-Ground Missile"] },
     Goods: {
       Medicine: { "": ["Bandage", "Painkillers"], Kit: ["First Aid Kit", "Medkit"] },
-      Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Toolbox"], Heavy: ["Hatchet", "Pickaxe", "Power Drill"] }, Supplies: { Tape: ["Duct Tape", "Zip Ties"], Light: ["Flashlight", "Batteries"], Car: ["Motor Oil", "Gas Can"] }, Doors: ["Deadbolt", "Steel Door"] },
+      Hardware: { Tools: { Small: ["Crowbar", "Lockpick", "Toolbox"], Heavy: ["Hatchet", "Pickaxe", "Shovel", "Ladder", "Power Drill"] }, Supplies: { Tape: ["Duct Tape", "Zip Ties"], Light: ["Flashlight", "Batteries"], Car: ["Motor Oil", "Gas Can"] }, Doors: ["Deadbolt", "Steel Door"] },
       Things: { Electronics: { Phones: ["Phone", "Burner Phone", "Phone Charger"], Screens: ["Laptop", "Flat TV", "Game Console"], Sound: ["Boombox", "Speakers", "Camera"] }, Kiosk: { "": ["Newspaper"], Smokes: ["Cigarettes", "Lighter"] }, "": ["Flowers"] } },
   };
   // a word that leads on is opened at once where its words still have room beside the others

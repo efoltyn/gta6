@@ -154,7 +154,8 @@
     for(let i=1;i<Q.N;i++){const s=S[i],r=s&&row(i);if(!r||r.over==null||r.down===day()||far(s)>170||F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1)continue;const q=[3.6,-3.6].map(x=>Object.assign(at(i,x,21.5),{face:s.ry}));if(q.some(p=>!unseen(p)||far(p)<14))return;const men=q.map(p=>F.soldier(r.over,p)).filter(Boolean);men.forEach((p,k)=>post(p,q[k]));T.guards={i,men};return;}
   }
   function chairs(){                                                             // whoever sits there by the book also stands there
-    for(const t of F.towns||[]){const i=t.id,r=i&&row(i),m=t.mayor,s=S[i];if(!r||!s||!r.gov||!m||m.name===r.gov[0]&&!m._stale||T.now&&T.now.i===i||r.over!=null&&F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1&&far(s)<400)continue;
+    for(const t of F.towns||[]){const i=t.id,r=i&&row(i),m=t.mayor,s=S[i];if(r&&m&&F.under&&F.under.sheltered(i)&&!Q.yours(i)){if(!gone(m)&&unseen(m.pos)&&far(m.pos)>30&&!(T.now&&T.now.i===i)){r.gov=r.gov||F.mayors&&F.mayors[i]&&F.mayors[i].slice();m._stale=true;if(C.cityUnpostNpc)C.cityUnpostNpc(m);}continue;}      // (he is under the ground: under.js)
+      if(!r||!s||!r.gov||!m||m.name===r.gov[0]&&!m._stale||T.now&&T.now.i===i||r.over!=null&&F.fell(i)&&!F.fell(i).seen&&day()<=F.fell(i).day+1&&far(s)<400)continue;
       const q=F.seatFront(i);q.y=F.height?Math.max(0,F.height(q.x,q.z)):0;if(!gone(m)&&(!unseen(m.pos)||m.name===r.gov[0])){if(m.name===r.gov[0])m._stale=false;continue;}if(!unseen(q)||far(q)>260&&!gone(m))continue;
       if(!gone(m)&&C.cityUnpostNpc)C.cityUnpostNpc(m);const p=C.cityFirstKit&&C.cityFirstKit.person(q,{k:"governor",seed:"governor:"+i+":"+r.gov[0],name:r.gov[0],gender:r.gov[1],outfit:"suit",aggr:.15,wealth:.85});if(!p)return;
       p.job=(r.over!=null?"Governor of ":"Mayor of ")+short(i);p.nameKnown=true;p.frontierMayor=i;p._gov=true;t.mayor=p;E().free(p);if(F.renameVerb&&C.interactions&&C.interactions.registerFor)C.interactions.registerFor(p,F.renameVerb);return;}

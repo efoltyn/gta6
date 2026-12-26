@@ -383,6 +383,8 @@ const CLASH = {
   down: function (m, sdt) {
     const B = m._bx, F = B && B.fall; if (!F) return false;
     F.t += sdt; m.speed = 0;
+    // KEPT DOWN: with jaws and claws still in it, it does not get up
+    if (B.load > 0.12 && F.t > 0.3 + F.dur - 0.1 && F.t < 0.3 + F.dur && (F.kept || 0) < 7) { F.dur += sdt; F.kept = (F.kept || 0) + sdt; }
     if (F.t > 0.3 + F.dur + F.up) { B.fall = null; m.group.rotation.x = 0; m.thinkAt = simT; return false; }
     // the BODY is what lies down, so an animal killed on the ground dies lying on it (the corpse solver starts from where the body is)
     const a = Math.min(1, F.t / 0.3), u = Math.max(0, Math.min(1, (F.t - 0.3 - F.dur) / F.up)), r = Math.min(1, u / 0.45);
@@ -645,7 +647,10 @@ function beastFight(m, tgt, sdt) {
          hand it a 70% buff nobody wrote. meleeAbsorb asks only what the
          TARGET soaks, so a beast hitting a man is worth exactly its row (no
          change at all) and a beast hitting another beast finally is not. */
-      hurtMan(t, dmg * (CBZ.meleeAbsorb ? CBZ.meleeAbsorb(t, m) : 1), { by: m });
+      // (a horn or a tusk goes IN: the weight of what it is driven into does not blunt it as it blunts a paw)
+      let ab = CBZ.meleeAbsorb ? CBZ.meleeAbsorb(t, m) : 1;
+      if (t.beast && ab < 1 && CLASH.PUSH[CLASH.way(m)] && bodyKg(m) > 300) ab = Math.pow(ab, 0.45);
+      hurtMan(t, dmg * ab, { by: m });
       // a struck beast shudders (creature_combat's own flinch); a struck man
       // already staggers through the damage funnel's suppression
       if (t.beast && !t.dead && CBZ.creatureFlinch) { try { CBZ.creatureFlinch(t); } catch (e) {} }

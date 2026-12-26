@@ -130,10 +130,12 @@
     if(!isFinite(x)||!isFinite(z))return;const pw=o&&o.power||1,R=(o&&o.radius||6)*pw;
     for(const b of B){if(!b||!b.size||abs(x-b.x)>b.plot.hx+R*1.6||abs(z-b.z)>b.plot.hz+R*1.6)continue;const lx=(x-b.cx)*b.ux+(z-b.cz)*b.uz,lz=(x-b.cx)*b.vx+(z-b.cz)*b.vz;let lost=0;
       for(let m=0;m<b.size;m++)for(const p of S[MOD[m]].parts){if(!has(b.here[m],p.id)||has(b.hurt[m],p.id))continue;const d=max(0,hyp(p.x-lx,p.z-lz)-p.r*.75);if(d>R*1.6)continue;const n=b.hp[m][p.id]=(b.hp[m][p.id]==null?p.hp:b.hp[m][p.id])-46*pw*(1-d/(R*1.6));if(n>0)continue;
-        b.hurt[m]=on(b.hurt[m],p.id);b.fell=today();dirty=true;lost+=p.hp;if(/fuel|ammunition/.test(p.name)&&C.cityExplosion){const q=b.at(p.x,p.z),big=p.name==="the ammunition";LATER.push({t:.35+(b.i*7%5)*.12,f:()=>C.cityExplosion(q.x,q.z,{power:big?2.6:1.8,radius:9,kind:big?"heavy":"car",byPlayer:!!(o&&o.byPlayer)})});}}
+        b.hurt[m]=on(b.hurt[m],p.id);b.fell=today();dirty=true;lost+=p.hp;burnt(b,p);if(/fuel|ammunition/.test(p.name)&&C.cityExplosion){const q=b.at(p.x,p.z),big=p.name==="the ammunition";LATER.push({t:.35+(b.i*7%5)*.12,f:()=>C.cityExplosion(q.x,q.z,{power:big?2.6:1.8,radius:9,kind:big?"heavy":"car",byPlayer:!!(o&&o.byPlayer)})});}}
       if(lost){keep();if(b.cols){solidOff(b);solidOn(b);}if(F.realm&&F.realm.worn)safe(()=>F.realm.worn(b.i,"base",min(.5,lost/2600)));if(o&&o.byPlayer)G.angry(b);}}
   }
   const LATER=[];
+  // what stood on it is gone too, unless it is kept under the ground (under.js)
+  function burnt(b,p){const m=C.polwar&&C.polwar.militaryOf&&F.realm?C.polwar.militaryOf(F.realm.id(b.i)):null;if(!m||F.under&&F.under.ready(b.i))return;if(/pad|missile|launch/.test(p.name)&&m.missiles>0)m.missiles-=Math.ceil(m.missiles/3);else if(/hangar|shelter/.test(p.name)&&m.planes>0)m.planes--;}
   // kept with the city: what lies in ruins stays in ruins
   let BOOK=null;const world=()=>C.cityWorldEnsure?safe(C.cityWorldEnsure,null):null;
   function keep(){const w=world();if(!w)return;const o={};for(const b of B)if(b&&(b.hurt[0]||b.hurt[1]||b.hurt[2]))o[b.i]=b.hurt;w.townBases=o;}
@@ -286,14 +288,14 @@
   function step(dt){
     for(let k=LATER.length-1;k>=0;k--)if((LATER[k].t-=dt)<=0){const q=LATER.splice(k,1)[0];safe(q.f);}
     arming();if(HUM&&C.heavyVoice){const p=you();if(p)C.heavyVoice.bed("generator",.8,hyp(p.x-HUM.x,p.z-HUM.z,p.y||0),1.02);}
-    acc+=dt;if(acc<.25)return;const s=acc;acc=0;if(!C.game||C.game.mode!=="city")return;hook();open_();const p=you();if(!p)return;let b=null,bd=1e9;
+    acc+=dt;if(acc<.25)return;const s=acc;acc=0;if(!C.game||C.game.mode!=="city")return;hook();open_();const p0=you(),eye=C.quad&&C.quad.eye?C.quad.eye():null,p=p0&&eye||p0;if(!p)return;let b=null,bd=1e9;      // (what he looks at through a drone is there as well: systems/quadcopter.js)
     for(const q of B){if(!q)continue;const d=hyp(max(0,abs(p.x-q.x)-q.plot.hx),max(0,abs(p.z-q.z)-q.plot.hz));q.d=d;if(d<bd){bd=d;b=q;}if(q.cols&&d>520)solidOff(q);else if(!q.cols&&d<420&&q.size)solidOn(q);if(q.recs.length&&d>330)clear(q);if(q.gunRoot&&(d>900||!q.size||q.gunRoot.parent!==ROOT))disarm(q);else if(!q.fl&&d<620&&q.size)arm(q);if(q.board&&d>900)unboard(q);else if(d<700&&q.size)board(q);}
     HUM=null;if(b&&b.size&&bd<160){const m=b.size>1?1:0,j=m?14:10;if(!has(b.hurt[m],j))HUM=m?b.at(121,63):b.at(48.9,22.2);}
     if((slow-=s)<=0){slow=2;for(const q of B)if(q&&(q.size===0||q.d>q.most*160||!F.realm))lay(q);}
     // (one flag a step, the nearest first: sixteen countries' cloth painted at once stood a tenth of a second)
     {let w=null;for(const q of B)if(q&&q.size&&!flown(q)&&(!w||q.d<w.d))w=q;if(w)flag(w);}
     closed(s);for(const q of B)if(q&&q.men&&(q.d>780||!q.size))unman(q);if(b&&b.size&&bd<900)ready(b);if(b&&b.size&&bd<650)man(b);if(b&&bd<900&&C.army&&C.army.load&&!C.army.ready&&!step.asked){step.asked=true;safe(()=>C.army.load());}
-    if(b&&b.size&&bd<480&&(p.y||0)<260)G.stand(b);else if(G.a&&G.a.b.d>560)G.leave();if(b&&b.size&&bd<200){park(b,p,s);}if(b)G.watch(b,p,s);
+    if(b&&b.size&&bd<480&&(p.y||0)<260)G.stand(b);else if(G.a&&G.a.b.d>560)G.leave();if(b&&b.size&&bd<200){park(b,p,s);}if(b&&p===p0)G.watch(b,p,s);
     const d=today();if(d!==last){last=d;for(const q of B)if(q){if(q.goneDay&&d-q.goneDay>2){q.gone=[0,0,0];q.goneDay=0;}if(q.d>420)mend(q);}}
   }
   if(C.onUpdate)C.onUpdate(38.88,step);if(C.onAlways)C.onAlways(57.2,draw);

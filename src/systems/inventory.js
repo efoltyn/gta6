@@ -293,8 +293,10 @@
   // a city panel, the map or the verb wheel owns the keys and the glass
   function blocked() {
     if (!city()) return false;
-    return !!(CBZ.cityMenuOpen || (CBZ.fullMap && CBZ.fullMap.active));
+    // (a phone in the hand is no menu: whatever is picked next goes into the hand instead of it)
+    return !!((CBZ.cityMenuOpen && !phoneUp()) || (CBZ.fullMap && CBZ.fullMap.active));
   }
+  function phoneUp() { return !!(CBZ.phoneIsOpen && CBZ.phoneIsOpen()); }
   function hudDirty() { if (CBZ.cityHudDirty) { try { CBZ.cityHudDirty(); } catch (e) {} } }
 
   /* ---------------- using a cell ---------------- */
@@ -339,6 +341,7 @@
     if (!e || !e.selectable || cuffed()) return false;
     if (useHooks[e.kind] && e.kind !== "phone") { try { return !!useHooks[e.kind](e); } catch (err) { return false; } }
     const m = mode();
+    if (e.kind !== "phone" && phoneUp()) CBZ.phoneClose();
     if (e.kind === "gun") {
       // the gun already in your hands, picked again, goes away (prison and
       // city have a holster; other modes simply keep it drawn)
@@ -379,15 +382,12 @@
   }
   function refresh() { const list = entries(); render(list); sig = M.signature(list, mode()); return list; }
 
-  function phoneToggleAllowed(entry) {
-    return !!(entry && entry.kind === "phone" && CBZ.phoneIsOpen && CBZ.phoneIsOpen());
-  }
   bar.addEventListener("mousedown", function (ev) {
     const c = ev.target.closest && ev.target.closest(".hb");
     if (!c) return;
     ev.preventDefault(); ev.stopPropagation();
     const entry = shown[+c.dataset.i];
-    if (blocked() && !phoneToggleAllowed(entry)) return;
+    if (blocked()) return;
     if (pick(entry)) refresh();
   });
   // touch: a tap picks the cell, a sideways swipe along the bar steps guns.
@@ -403,7 +403,7 @@
     if (!s || !t) return;
     ev.preventDefault();
     const entry = s.el ? shown[+s.el.dataset.i] : null;
-    if (blocked() && !phoneToggleAllowed(entry)) return;
+    if (blocked()) return;
     const dx = t.clientX - s.x, dy = t.clientY - s.y;
     if (!blocked() && Math.abs(dx) > 28 && Math.abs(dx) > Math.abs(dy)) { stepGun(dx < 0 ? 1 : -1); refresh(); return; }
     if (entry && pick(entry)) refresh();
@@ -461,7 +461,7 @@
     if (!city()) return false;
     const P = CBZ.player;
     const touch = !!(CBZ.touchMode || (document.body && document.body.classList && document.body.classList.contains("touch")));
-    if (P && P.driving && !touch) return true;
+    if (P && P.driving && !touch && !phoneUp()) return true;      // (with the phone out it says what a digit puts there instead)
     const CP = CBZ.cityCharPanel;
     try { if (CP && CP.hudHidden && CP.hudHidden()) return true; } catch (e) {}
     return false;

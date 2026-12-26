@@ -248,6 +248,11 @@
     return true;
   }
   CBZ.carFpToggle = carFpToggle;
+  // into the seat without a word about it (the phone, city/phone.js): true when there is a seat and he was not in it
+  CBZ.carFpSeat = function () {
+    const car = fpCarNow(); if (!car || fpOn) return false;
+    fpWant = fpOn = true; fpCar = car; resetHead(); faceForward(car); return true;
+  };
   CBZ.carFpActive = function () { return fpOn; };
   CBZ.carFpSetView = function (v) { fpWant = !!v; if (!v) { fpOn = false; fpCar = null; } return fpOn; };
   CBZ.carFpAudit = function () {

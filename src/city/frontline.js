@@ -249,7 +249,7 @@
     if (had && had.roads === roads && had.n === roads.length) return had.P ? had : null;
     const O = ROADS[key] = { roads: roads, n: roads.length, P: null, s0: 0, s1: 0 };
     const g0 = gateOf(a, b), g1 = gateOf(b, a);
-    if (!g0 || !g1) return null;
+    if (!g0 || !g1) { delete ROADS[key]; return null; }              // (no gate YET: the bases are the first frames' work. "No road" was remembered for good)
     const G = R.of(roads), try1 = function (p, q) { let L = null; try { L = R.route(G, p, q); } catch (e) { L = null; } return L && L.ok !== false && L.pts && L.pts.length > 1 ? L : null; };
     let L = try1(g0, g1), gaps = [];
     if (!L) { const Q = overGaps(G, g0, g1, try1); if (Q) { L = Q; gaps = Q.gaps; } }

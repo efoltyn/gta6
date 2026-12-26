@@ -51,5 +51,5 @@ S=Image.new('RGB',(w*c,h*((len(f)+c-1)//c)))
 for i,m in enumerate(I): S.paste(m,(i%c*w,i//c*h))
 S.save(sys.argv[1],quality=86)`;
   const r = spawnSync("python3", ["-c", py, `${OUT}/sheet.jpg`, String(COLS), ...files]); if (r.status) console.log("no sheet (needs PIL):", String(r.stderr).slice(-200));
-  console.log("errors", JSON.stringify(rig.errors.slice(0, 4)), "total", ((Date.now() - T0) / 1000).toFixed(0), "s");
+  console.log("errors", await rig.evl("window.CBZ && CBZ.rifleFight && CBZ.rifleFight.err").catch(() => ""), JSON.stringify(rig.errors.slice(0, 4)), "total", ((Date.now() - T0) / 1000).toFixed(0), "s");
 } finally { await rig.close(); }
