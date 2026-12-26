@@ -111,7 +111,7 @@
       if (o.belly) y -= o.belly * body * ss(.62, .50, y) * ss(-.35, -.1, x) * ss(.3, .1, x);
       if (o.crest) { const c = nk * o.crest; x -= c * .7 * ss(0, .25, y - x - .45); y += c * ss(0, .25, y - x - .45); }
       if (o.neck) { const c = nk * o.neck, m = .80 * x + .45 - y; x += m * c * .28; y -= m * c * .35; }
-      if (o.bone) { const f = x > .05, c = along(f ? LEGLINE.f : LEGLINE.h, y), zc = (f ? .088 : .094) * (z < 0 ? -1 : 1), k = leg * o.bone; x = c + (x - c) * (1 + k); z = zc + (z - zc) * (1 + k); if (leg > .6 && Math.abs(z) < .008) z = .008 * (z < 0 ? -1 : 1); }
+      if (o.bone) { const f = x > .05, c = along(f ? LEGLINE.f : LEGLINE.h, y), zc = (f ? .088 : .094) * (z < 0 ? -1 : 1), k = leg * o.bone * ss(0, .035, A); x = c + (x - c) * (1 + k); z = zc + (z - zc) * (1 + k); }
       if (hd > 0) {
         const px = x - N.j.head[0], py = y - N.j.head[1], t = (px * N.hx[0] + py * N.hx[1]) / N.hl, u = (px * N.hu[0] + py * N.hu[1]) / N.hl; let dt = t * (o.head || 0), du = 0;
         if (o.dish) du = -o.dish * 2.2 * Math.exp(-Math.pow((t - .5) / .2, 2)) * ss(-.05, .12, u);
