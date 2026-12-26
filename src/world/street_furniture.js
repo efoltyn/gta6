@@ -699,6 +699,11 @@
         // consecutively stored so only that range changes on a break.
         for (let k = 0; k < sheet.items.length; ++k) sheet.items[k].key = k;
         const mesh = sheet.build(arm), pos = mesh.geometry.attributes.position;
+        // Hardware culling and breakage still change these panels while
+        // their cell is parked. Exclude this sheet from static packing,
+        // which would replace its writable positions with a 16-bit copy.
+        mesh.userData.dynamic = true;
+        pos.setUsage(THREE.DynamicDrawUsage);
         pos._cbzKeep = true;
         const all = pos.array.slice();
         function show(p, visible) {

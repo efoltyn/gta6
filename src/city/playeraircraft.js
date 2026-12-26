@@ -93,33 +93,29 @@
   //   rollRate  rad/s roll at full stick      turnK   turn rate per sin(bank)
   //   pitchMax  nose limit (rad)              pitchRate rad/s nose at full stick
   //   bleed     airspeed lost per s per unit sin(pitch) climbing
-  //   autoLevel how fast a released bank fades (per s)   span  ground effect
+  //   rollGain  bank tracking, including release (per s)   span  ground effect
   const WING_V2 = {
-    prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, wheel: 7, gacc: 9,  rollMax: 0.95, rollRate: 2.6, rollGain: 5.5, turnK: 0.78, pitchMax: 0.70, pitchRate: 0.85, bleed: 9.8, autoLevel: 1.0, span: 10 },
-    turboprop:{ vmax: 158, thrust: 6.3, dragK: 0.000210, vstall: 28, vminfly: 23, vr: 35, wheel: 10, gacc: 10, rollMax: 0.80, rollRate: 1.85, rollGain: 4.8, turnK: 0.66, pitchMax: 0.58, pitchRate: 0.70, bleed: 9.8, autoLevel: 1.1, span: 17 },
-    bizjet:   { vmax: 255, thrust: 9.3, dragK: 0.000120, vstall: 37, vminfly: 30, vr: 47, wheel: 13, gacc: 12, rollMax: 0.75, rollRate: 1.80, rollGain: 5.0, turnK: 0.61, pitchMax: 0.55, pitchRate: 0.65, bleed: 9.8, autoLevel: 1.0, span: 20 },
-    widebody: { vmax: 252, thrust: 8.3, dragK: 0.000110, vstall: 51, vminfly: 43, vr: 66, wheel: 31, gacc: 9,  rollMax: 0.54, rollRate: 0.78, rollGain: 3.5, turnK: 0.36, pitchMax: 0.34, pitchRate: 0.35, bleed: 9.8, autoLevel: 0.9, span: 56 },
-    bomber:   { vmax: 238, thrust: 8.4, dragK: 0.000124, vstall: 48, vminfly: 40, vr: 63, wheel: 28, gacc: 9,  rollMax: 0.52, rollRate: 0.74, rollGain: 3.5, turnK: 0.36, pitchMax: 0.36, pitchRate: 0.36, bleed: 9.8, autoLevel: 0.9, span: 56 },
+    prop:     { vmax: 110, thrust: 4.5, dragK: 0.000307, vstall: 20, vminfly: 16, vr: 24, wheel: 7, gacc: 9,  rollMax: 0.95, rollRate: 2.8, rollGain: 6.5, turnK: 0.78, pitchMax: 0.70, pitchRate: 0.85, bleed: 9.8, span: 10 },
+    turboprop:{ vmax: 158, thrust: 6.3, dragK: 0.000210, vstall: 28, vminfly: 23, vr: 35, wheel: 10, gacc: 10, rollMax: 0.80, rollRate: 2.36, rollGain: 6.1, turnK: 0.66, pitchMax: 0.58, pitchRate: 0.70, bleed: 9.8, span: 17 },
+    bizjet:   { vmax: 255, thrust: 9.3, dragK: 0.000120, vstall: 37, vminfly: 30, vr: 47, wheel: 13, gacc: 12, rollMax: 0.75, rollRate: 2.2, rollGain: 6.0, turnK: 0.64, pitchMax: 0.55, pitchRate: 0.65, bleed: 9.8, span: 20 },
+    widebody: { vmax: 252, thrust: 8.3, dragK: 0.000110, vstall: 51, vminfly: 43, vr: 66, wheel: 31, gacc: 9,  rollMax: 0.54, rollRate: 1.3, rollGain: 4.8, turnK: 0.49, pitchMax: 0.34, pitchRate: 0.35, bleed: 9.8, span: 56 },
+    bomber:   { vmax: 238, thrust: 8.4, dragK: 0.000124, vstall: 48, vminfly: 40, vr: 63, wheel: 28, gacc: 9,  rollMax: 0.52, rollRate: 1.21, rollGain: 4.8, turnK: 0.485, pitchMax: 0.36, pitchRate: 0.36, bleed: 9.8, span: 56 },
     // Flying wing. The drag rudders trade speed for yaw and the
     // flight computer settles the bank quickly when the stick centres.
-    spirit:   { vmax: 254, thrust: 8.9, dragK: .000112, vstall: 43, vminfly: 35, vr: 59, wheel: 23, gacc: 10, rollMax: .61, rollRate: .87, rollGain: 3.7, turnK: .38, pitchMax: .39, pitchRate: .39, bleed: 9.8, autoLevel: 1.35, span: 52.43, splitDrag: .32 },
-    cargo:    { vmax: 204, thrust: 9.6, dragK: 0.000195, vstall: 42, vminfly: 34, vr: 54, wheel: 21, gacc: 11, rollMax: 0.64, rollRate: 1.20, rollGain: 4.3, turnK: 0.46, pitchMax: 0.46, pitchRate: 0.50, bleed: 9.8, autoLevel: 1.0, span: 42 },
+    spirit:   { vmax: 254, thrust: 8.9, dragK: .000112, vstall: 43, vminfly: 35, vr: 59, wheel: 23, gacc: 10, rollMax: .61, rollRate: 1.72, rollGain: 5.6, turnK: 0.65, pitchMax: .39, pitchRate: .39, bleed: 9.8, span: 52.43, splitDrag: .32 },
+    cargo:    { vmax: 204, thrust: 9.6, dragK: 0.000195, vstall: 42, vminfly: 34, vr: 54, wheel: 21, gacc: 11, rollMax: 0.64, rollRate: 1.56, rollGain: 5.1, turnK: 0.56, pitchMax: 0.46, pitchRate: 0.50, bleed: 9.8, span: 42 },
     // Thrust is the full rating. The last part of throttle opens the burner.
-    harrier:  { vmax: 295, thrust: 14.7, dragK: .000145, vstall: 35, vminfly: 28, vr: 45, wheel: 9, gacc: 13, rollMax: .98, rollRate: 2.9, rollGain: 5.6, turnK: .70, pitchMax: .78, pitchRate: .99, bleed: 9.8, autoLevel: 1.2, span: 9.25, corner: 140, cornerK: 1.05, turnBleed: 26, fight: 104, vtol: true },
-    f16:      { vmax: 470, thrust: 14.6, burner: .30, dragK: .000060, vstall: 43, vminfly: 35, vr: 53, wheel: 10, gacc: 14, rollMax: 1.17, rollRate: 4.7, rollGain: 8, turnK: .83, pitchMax: .92, pitchRate: 1.17, bleed: 9.8, autoLevel: .74, span: 9.96, corner: 202, cornerK: 1.14, turnBleed: 24, fight: 154 },
-    f15:      { vmax: 535, thrust: 16.8, burner: .34, dragK: .000054, vstall: 48, vminfly: 39, vr: 62, wheel: 13, gacc: 15, rollMax: 1.1, rollRate: 3.1, rollGain: 6, turnK: .72, pitchMax: 1, pitchRate: 1.01, bleed: 9.8, autoLevel: .78, span: 13.05, corner: 248, cornerK: 1.13, turnBleed: 20, fight: 177 },
-    rafale:   { vmax: 451, thrust: 14.9, burner: .29, dragK: .000068, vstall: 38, vminfly: 31, vr: 51, wheel: 10, gacc: 14, rollMax: 1.16, rollRate: 4.0, rollGain: 7.5, turnK: .89, pitchMax: .95, pitchRate: 1.2, bleed: 9.8, autoLevel: .9, span: 10.9, corner: 174, cornerK: 1.16, turnBleed: 28, fight: 131 },
-    jet:      { vmax: 420, thrust: 13, burner: .26,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
-    airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, wheel: 26, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
+    harrier:  { vmax: 295, thrust: 14.7, dragK: .000145, vstall: 35, vminfly: 28, vr: 45, wheel: 9, gacc: 13, rollMax: .98, rollRate: 2.9, rollGain: 5.6, turnK: .70, pitchMax: .78, pitchRate: .99, bleed: 9.8, span: 9.25, corner: 140, cornerK: 1.05, turnBleed: 26, fight: 104, vtol: true },
+    f16:      { vmax: 470, thrust: 14.6, burner: .30, dragK: .000060, vstall: 43, vminfly: 35, vr: 53, wheel: 10, gacc: 14, rollMax: 1.17, rollRate: 4.7, rollGain: 8, turnK: .83, pitchMax: .92, pitchRate: 1.17, bleed: 9.8, span: 9.96, corner: 202, cornerK: 1.14, turnBleed: 24, fight: 154 },
+    f15:      { vmax: 535, thrust: 16.8, burner: .34, dragK: .000054, vstall: 48, vminfly: 39, vr: 62, wheel: 13, gacc: 15, rollMax: 1.1, rollRate: 3.1, rollGain: 6, turnK: .72, pitchMax: 1, pitchRate: 1.01, bleed: 9.8, span: 13.05, corner: 248, cornerK: 1.13, turnBleed: 20, fight: 177 },
+    rafale:   { vmax: 451, thrust: 14.9, burner: .29, dragK: .000068, vstall: 38, vminfly: 31, vr: 51, wheel: 10, gacc: 14, rollMax: 1.16, rollRate: 4.0, rollGain: 7.5, turnK: .89, pitchMax: .95, pitchRate: 1.2, bleed: 9.8, span: 10.9, corner: 174, cornerK: 1.16, turnBleed: 28, fight: 131 },
+    jet:      { vmax: 420, thrust: 13, burner: .26,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
+    airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, wheel: 26, gacc: 9,  rollMax: 0.60, rollRate: 1.48, rollGain: 5.2, turnK: 0.55, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, span: 34 },
   };
   CBZ.cityWingRow = function (cls) { return WING_V2[cls] || null; };      // (the enemy flies the same aeroplane: city/aircraft.js flyPilot)
-  // OWNER 2026-12-21: "the aircraft feels slow to control". The rows above
-  // were prop 1.6 / jet 2.2 / airliner 0.6 rad/s of roll, eased in on a 0.33 s
-  // lag (the bank took a second to arrive), and a full-bank jet turn took 13 s
-  // to come round. Now the bank lands in ~0.15-0.25 s (rollGain), a full-bank
-  // jet turn comes round in ~9 s (under 6 s pulling), the prop in ~9 s and the
-  // airliner in ~25 s. The classes keep their order: the airliner is still
-  // the heavy one.
+  // A heavy wing takes about 0.4 s of maximum roll rate to cross from
+  // full bank to level. The flying wing responds faster, while fighters
+  // still have the greatest roll and turn authority at their corner speed.
   // thrust is the full-throttle acceleration (m/s^2), so it IS the takeoff
   // roll: the prop reaches Vr in ~70 m, the jet ~120 m, an airliner or the B-2
   // ~240 m (Fort Brandt's strip is 360). It used to be 30 / 90 / 42 m/s^2,
@@ -3067,8 +3063,16 @@
 
     const inp = _wingIn;
     const ax = CBZ.touchStickAxis ? CBZ.touchStickAxis() : null;
-    if (ax) { inp.pitch = -stickShape(ax.y); inp.roll = stickShape(ax.x); }
-    else {
+    if (ax) {
+      inp.pitch = -stickShape(ax.y);
+      inp.roll = stickShape(ax.x);
+      // A thumb halfway across the pad used to command just 35% bank.
+      // Give it 55%, retaining the small dead zone and the full-stick limit.
+      // Keep the existing nosewheel, hover and transition response.
+      if (!craft.onGround && !craft.hover && !(craft.vector > .001)) {
+        inp.roll *= 1 + .88 * (1 - Math.abs(inp.roll));
+      }
+    } else {
       inp.pitch = (k["s"] ? 1 : 0) - (k["w"] ? 1 : 0);
       inp.roll = (k["d"] ? 1 : 0) - (k["a"] ? 1 : 0);
     }
@@ -3079,15 +3083,23 @@
     // while you turn and gives everything when you do not.
     if (ax && !craft.hover && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
-    /* A THUMB IS LATE AND SHAKES. Within fifteen degrees of where the rounds have to go, and nearer than 900 m, the
-       nose goes there by itself a little, the more the nearer it is; pull away and it lets you. (Measured with a
-       beginner's thumb against three rookies, ninety seconds: two and a half of them come down. In a close fight
-       without it 0.6: his gun never hit anybody.) */
-    if (ax && !craft.hover && fighter(craft) && !craft.onGround && !(craft.hp <= 0)) {
-      const Ld = leadOf(craft); if (Ld && Ld.d < 950 && Ld.off < 0.3) {
-        const k = 0.7 * (1 - Ld.off / 0.3), lx = Ld.x - craft.pos.x, lz = Ld.z - craft.pos.z, cl = clamp1of; let dh = Math.atan2(lx, lz) - craft.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
-        const wr = cl(-dh * 4), wp = cl((Math.atan2(Ld.y - craft.pos.y, Math.hypot(lx, lz)) - craft.pitch) * 4), away = inp.roll * wr < -0.25 && Math.abs(inp.roll) > 0.7;
-        if (!away) { inp.roll = cl(inp.roll * (1 - k) + wr * k); inp.pitch = cl(inp.pitch * (1 - k) + wp * k); }
+    // Keep close-range lead assistance for fine aiming. Fade it out on a
+    // deliberate bank even when the target is exactly under the reticle.
+    // Testing only for opposing directions missed a centred target, which
+    // could absorb 70% of a pilot's full sideways input.
+    const bank = Math.abs(inp.roll);
+    if (ax && bank < .8 && !craft.hover && fighter(craft) && !craft.onGround && !(craft.hp <= 0)) {
+      const lead = leadOf(craft);
+      if (lead && lead.d < 950 && lead.off < .3) {
+        const assist = .7 * (1 - lead.off / .3) * Math.min(1, (.8 - bank) / .5);
+        const lx = lead.x - craft.pos.x, lz = lead.z - craft.pos.z;
+        let dh = Math.atan2(lx, lz) - craft.heading;
+        while (dh > Math.PI) dh -= 2 * Math.PI;
+        while (dh < -Math.PI) dh += 2 * Math.PI;
+        const wr = clamp1of(-dh * 4);
+        const wp = clamp1of((Math.atan2(lead.y - craft.pos.y, Math.hypot(lx, lz)) - craft.pitch) * 4);
+        inp.roll += (wr - inp.roll) * assist;
+        inp.pitch += (wp - inp.pitch) * assist;
       }
     }
 

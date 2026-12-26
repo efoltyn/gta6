@@ -95,6 +95,10 @@
         s.x !== b.sx || s.y !== b.sy || s.z !== b.sz) b.dyn = true;
     return b;
   }
+  // Metro preallocates its children. A tile can gain its entire mesh after
+  // measurement with no change in the parent child count. Only the individual
+  // tiles have usable bounds. This also covers CCTV measuring the parent first.
+  function streamedMetro(o) { return o.isGroup && o.userData?.terrain && o.userData.metro; }
   CBZ.subtreeSphereMeasured = function (o) { return cachedView(o) !== undefined; };
   CBZ.subtreeSphere = function (o) {
     let b = cachedView(o);
@@ -104,7 +108,7 @@
       sx: o.scale.x, sy: o.scale.y, sz: o.scale.z,
       hasBox: false, minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
     try {
-      if ((o.userData && o.userData.dynamic) || o.name === "cbz-hidden-bin") b.dyn = true;
+      if (streamedMetro(o) || (o.userData && o.userData.dynamic) || o.name === "cbz-hidden-bin") b.dyn = true;
       else if (o.isInstancedMesh) {
         // r128's Box3.expandByObject uses geometry.boundingBox * matrixWorld
         // and NEVER looks at instance matrices, so a pool measured that way
@@ -801,7 +805,7 @@
     if (!o.visible) return;                                     // farcull's (or anyone's) hide — theirs
     const isGrp = o.isGroup;
     if (!isGrp && !o.isMesh) return;
-    if (isGrp && !o.children.length) return;
+    if (isGrp && (!o.children.length || streamedMetro(o))) return;
     const isInst = o.isInstancedMesh;
     if (isInst && !allowInst) return;
     let b = cachedView(o);

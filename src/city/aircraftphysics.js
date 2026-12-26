@@ -386,10 +386,10 @@
   // env: { onGround, agl, authority, groundMul, thrustMul, rollPull, yawPull (rad/s), shake 0..1, glide (rad) }
   //   the last four are what damage does (city/airbreak.js effects): a dead engine drags that side round
   // C:   { vmax, thrust, dragK, vstall, vminfly, vr, gacc, rollMax, rollRate,
-  //        rollGain, turnK, pitchMax, pitchRate, bleed, autoLevel, span,
+  //        rollGain, turnK, pitchMax, pitchRate, bleed, span,
   //        corner (m/s, best turn), cornerK (how much better there), turnBleed (m/s^2 lost in the hardest turn) }
-  //   rollRate / pitchRate are rad/s at full stick; autoLevel is how fast a
-  //   released bank fades (per s); turnK is the turn rate per sin(bank).
+  //   rollRate / pitchRate are rad/s at full stick. rollGain tracks the
+  //   target bank (per s). turnK is the turn rate per sin(bank).
   // st (mutated): airspeed, thr, heading, pitch, roll, yawRate, sag, stalled,
   //   vx, vy, vz
   //
@@ -502,11 +502,13 @@
 
     // ROLL: the stick asks for a bank, reached at up to rollRate
     if (onGround) roll += (0 - roll) * Math.min(1, dt * 6);
-    else if (rIn) {
+    else {
+      // Centre commands level wings with the same roll limit as a reversal.
+      // A separate slow decay made letting go less effective than an almost
+      // centred stick and carried a fighter another 50 degrees past its mark.
       const d = rIn * C.rollMax - roll;
-      // rollGain: how hard the bank closes on what the stick asks (per s)
       roll += Math.max(-C.rollRate, Math.min(C.rollRate, d * (C.rollGain || 3))) * dt;
-    } else roll *= Math.max(0, 1 - C.autoLevel * dt);
+    }
     if (!onGround) { if (env.rollPull) roll += env.rollPull * dt; if (env.shake) { st.shakeT = (st.shakeT || 0) + dt; roll += Math.sin(st.shakeT * 31) * env.shake * 0.35 * dt; pitch += Math.sin(st.shakeT * 23 + 1) * env.shake * 0.22 * dt; } }
     roll = Math.max(-C.rollMax, Math.min(C.rollMax, roll));
     const sr = Math.sin(roll), cr = Math.cos(roll);
@@ -554,7 +556,7 @@
     if (!onGround && v > minSpeed) {
       const pull = pIn > 0 ? pIn * C.pitchRate * 0.6 * Math.abs(sr) : 0;
       // the rudder: a flat yaw, weaker than the class's own bank turn
-      yawRate = -(C.turnK * sr + pull * Math.sign(sr)) - yIn * C.turnK * 0.8;
+      yawRate = -(C.turnK * sr + pull * Math.sign(sr)) - yIn * C.turnK * (C.corner ? .8 : .4);
       // A TURN HAS A PRICE, AND A SPEED IT LIKES BEST (a row that names them: the
       // fighter). Pulling hard burns speed faster than the engine makes it, a bank
       // alone does not; at the corner speed the nose comes round quickest, faster
@@ -565,9 +567,12 @@
         const load = yawRate / (C.turnK * 1.58);      // (1 = the hardest turn there is)
         st.airspeed = v = Math.max(C.vminfly, v - C.turnBleed * load * load * dt);
       } else {
-        // At cruise, the same bank makes a wider turn. Keep the low-speed
-        // response for lining up with the short fields on these maps.
-        yawRate *= Math.min(1, Math.max(0.38, (2.15 * C.vstall) / v)) / Math.sqrt(mass);
+        // Distance travelled per second already widens the circle at speed.
+        // Applying the full inverse-speed penalty as well made turn radius
+        // grow quadratically. Blend in 30% to keep a wider cruise turn while
+        // preserving the advantage of slowing down and shedding payload.
+        const agility = Math.min(1, (2.15 * C.vstall) / v);
+        yawRate *= (.7 + .3 * agility) / Math.sqrt(mass);
       }
     } else if (onGround && v > 0.5) {
       /* THE NOSEWHEEL. It turned by 0.9 * v / vr: at every speed the same circle, sixty metres round for a fighter, with

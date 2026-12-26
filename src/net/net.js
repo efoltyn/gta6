@@ -596,8 +596,16 @@
     confirmStop = TUNE.predict && !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
     lastPos = m.p;
     lastH = m.h;
+    // Aircraft velocity is recovered from position / sample interval. Stamp
+    // the physics frame, so variable work before this send doesn't make a
+    // cruising jet appear to brake or reverse. Leave pacing on the wall clock.
+    // The compact wire uses integer ms and the receiver rejects tied stamps,
+    // including on boarding or when a paused/studio clock stalls.
+    const prev = saidLast ? saidLast.n : -1, frame = CBZ.now;
+    const sampled = m.fly && Number.isFinite(frame) && frame >= 0 && frame <= now &&
+      now - frame < 250 && Math.round(frame) > prev;
+    m.n = Math.max(prev + 1, Math.round(sampled ? frame : now));
     saidLast = m; saidAt = now; saidLoading = loading;
-    m.n = Math.round(now);
     net.send(m);
   });
 

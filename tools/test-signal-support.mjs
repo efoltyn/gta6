@@ -73,6 +73,20 @@ function check(deviceClass, floor, frontier=false) {
     C.renderer.render(C.scene,C.camera);
     assert.equal(seen.size,3,"missing from packed first frame");
   }
+  // A pilot start parks whole city blocks. The signal set still culls its
+  // cells while detached, so hide and restore blades before reattaching.
+  load("core/citystream");
+  C.batchStaticUnder=()=>{};
+  const fixed=new T.Mesh(new T.BoxGeometry());
+  arm.add(fixed);root.remove(arm);
+  C.streamParkPruned(arm,root,new T.Box3().setFromObject(arm));
+  assert.equal(C.streamCompactParked(root,1),1);
+  assert.equal(fixed.geometry.attributes.position.array,null,"static neighbours still compact");
+  at(x+165,floor+2);
+  assert.equal(count(),0);
+  at(x,floor+2);
+  assert.equal(count(),4);
+  arm.remove(fixed);root.add(arm);
   at(x,floor+373);assert(C.endOf(mast)%1>.5);assert(!arm.visible || count()===0);
   at(x,floor+430);for(const m of [arm,mast,lum,hardware("ped-head")])assert(!m.visible);
   at(x+165,floor+2);assert.equal(count(),0);

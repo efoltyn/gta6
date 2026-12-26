@@ -706,10 +706,12 @@
   const _airCineLook = new THREE.Vector3();                            // live aircraft shot look ease
   let airCineOn = false;
   const look = new THREE.Vector3(player.pos.x, player.pos.y + 1.4, player.pos.z);
+  const chaseAnchor = new THREE.Vector3();
+  let chaseCraft = null;
   const lookV = { x: { v: 0 }, y: { v: 0 }, z: { v: 0 } };
   // THE GROUND WAS RENUMBERED UNDER HIM (frontier/jail.js): the lens and all it trails come along, nothing eases across
   CBZ.cameraShift = function (dx, dz) {
-    for (const v of [camera.position, look, prev, _cineLook, _airCineLook, fightCam.chase, fightCam.at]) { v.x += dx; v.z += dz; }
+    for (const v of [camera.position, look, prev, chaseAnchor, _cineLook, _airCineLook, fightCam.chase, fightCam.at]) { v.x += dx; v.z += dz; }
     camera.updateMatrixWorld(true);
   };
   let fov = 62, fovV = { v: 0 }, heightV = { v: 0 };
@@ -1339,6 +1341,8 @@
     return !!(ch && ch.lying) || !!(CBZ.player && CBZ.player._propBed);
   }
   function updateCamera(dt) {
+    const previousCraft = chaseCraft;
+    chaseCraft = null;
     // FEEL-DT: the real-wall-clock present delta for camera settle (graceful —
     // falls back to the passed world dt if loop.js hasn't published feelDt or
     // CBZ.feelMotion is off). Gated by feelCam so the whole feel pass reverts
@@ -1710,20 +1714,34 @@
       } else {
         carCeilCap = 1e9; carRoofK = 0; _carCamAudit.roofK = 0; _carCamAudit.ceilY = null;
       }
-      // AIRCRAFT FOLLOW AT SPEED (FLIGHT_SPEED_V2): a fixed 0.12s boom lags
-      // ~smoothTime·speed behind its target, so at the new jet top speeds the
-      // craft would drift toward the frame edge. Shrink the follow time as speed
-      // rises so the chase stays tight; cars (no craft published) keep 0.12/0.10.
-      // The floor dropped 0.05→0.03 when the jet cap doubled to 420: the old
-      // floor was reached by ~200 m/s, so 200→420 got NO extra tightening and the
-      // lag doubled (~21m). The 0.03 floor (reached ~250 m/s, slopes unchanged so
-      // ≤200 m/s is byte-identical) halves that back to ~12m — 420 frames about
-      // as tightly as 210 used to. A rocket only shrinks it further, still clamped.
+      // Damp the boom in the aircraft's translating frame. In world space
+      // a missed present made the springs lose several metres of trail and
+      // then pull the plane back again. Carry the exact displacement first,
+      // leaving the springs to handle turns, camera input and acceleration.
       const airSpd = craft ? (craft.speed || 0) : 0;
       const fastAir = craft && (!CBZ.CONFIG || CBZ.CONFIG.FLIGHT_SPEED_V2 !== false);
       const posS = fastAir ? Math.max(0.03, 0.12 - airSpd * 0.00035) : (armorRec ? 0.045 : (underRoof || _carCamAudit.clipped ? 0.06 : 0.12));
       const lookSf = fastAir ? Math.max(0.03, 0.10 - airSpd * 0.00028) : (armorRec ? 0.025 : 0.10);
       if (fightCam.on) { camera.position.copy(fightCam.chase); fightCam.on = false; }      // (the chase goes on from its own place, not from the fight's: below)
+      let lag = 0;
+      if (fastAir) {
+        if (previousCraft === craft) {
+          const dx = px - chaseAnchor.x, dy = py - chaseAnchor.y, dz = pz - chaseAnchor.z;
+          camera.position.x += dx; camera.position.y += dy; camera.position.z += dz;
+          look.x += dx; look.y += dy; look.z += dz;
+        } else {
+          camV.x.v = camV.y.v = camV.z.v = lookV.x.v = lookV.y.v = lookV.z.v = 0;
+        }
+        chaseAnchor.set(px, py, pz);
+        chaseCraft = craft;
+        // Keep the previous 60 Hz framing. The sampled spring's steady
+        // trail is its time constant minus half a sample, times velocity.
+        const trail = posS - 1 / 120;
+        tx -= (craft.vx || 0) * trail;
+        ty -= (craft.vy || 0) * trail;
+        tz -= (craft.vz || 0) * trail;
+        lag = lookSf - 1 / 120;
+      }
       camera.position.x = smoothDamp(camera.position.x, tx, camV.x, posS, fdt);
       camera.position.y = smoothDamp(camera.position.y, ty, camV.y, posS, fdt);
       camera.position.z = smoothDamp(camera.position.z, tz, camV.z, posS, fdt);
@@ -1749,9 +1767,9 @@
       const wantLookX = armorRec ? armorLookX : (px + cfx * aheadEff);
       const wantLookY = armorRec ? armorLookY : (py + lookUp + airLookVert);
       const wantLookZ = armorRec ? armorLookZ : (pz + cfz * aheadEff);
-      look.x = smoothDamp(look.x, wantLookX, lookV.x, lookSf, fdt);
-      look.y = smoothDamp(look.y, wantLookY, lookV.y, lookSf, fdt);
-      look.z = smoothDamp(look.z, wantLookZ, lookV.z, lookSf, fdt);
+      look.x = smoothDamp(look.x, wantLookX - lag * (craft?.vx || 0), lookV.x, lookSf, fdt);
+      look.y = smoothDamp(look.y, wantLookY - lag * (craft?.vy || 0), lookV.y, lookSf, fdt);
+      look.z = smoothDamp(look.z, wantLookZ - lag * (craft?.vz || 0), lookV.z, lookSf, fdt);
       camera.lookAt(look);
       if (shakeAmt > 0.001) {
         const s = shakeAmt;
