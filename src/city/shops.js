@@ -1628,8 +1628,7 @@
     if (kind === "bar") add("round", "Buy round " + fmt$(12), drink);
     if (kind === "barber" && CBZ.barber) add("haircut", "Haircut", function (vv) { CBZ.barber.ask(vv); });      // (which one is said in the chair: city/barber.js)
     if (kind === "racepark") {
-      add("horses", "Bet the horses", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("horses", vv); });
-      add("dogs", "Bet the dogs", function (vv) { if (CBZ.cityTrackBook) CBZ.cityTrackBook("dogs", vv); });
+      if (CBZ.derby) CBZ.derby.verbs(v, add);
     }
     if (kind === "gym" || kind === "arena") add("card", "See fights", fightCard);
     // a security firm's desk takes on guards first; its kit is sold after

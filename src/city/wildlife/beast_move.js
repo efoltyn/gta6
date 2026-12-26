@@ -49,7 +49,9 @@
 
   // ================================================================ GAITS
   /* off: a foot lands at phase -off (FL FR HL HR). up: v2/gh where the next
-     gait begins. lift: of the leg's length. fold: how far the knee closes.  */
+     gait begins. lift: of the leg's length. fold: how far the knee closes.
+     flex: how far the back folds, hollow: how much of that it bends the other
+     way. fling: a leg thrown on behind after it leaves, and out before it lands. */
   const WALK = [.75, .25, 0, .5];
   const GAITS = {
     horse: [{ off: WALK, duty: .64, lift: .09, fold: .95, up: .42 }, { off: [.5, 0, 0, .5], duty: .44, lift: .15, fold: 1.35, up: 1.5 }, { off: [.7, -.05, -.05, .25], duty: .36, lift: .16, fold: 1.45, up: 4 }, { off: [.71, -.17, .13, .25], duty: .26, lift: .19, fold: 1.75 }],
@@ -58,6 +60,8 @@
     deer: [{ off: WALK, duty: .63, lift: .12, fold: 1.05, up: .42 }, { off: [.5, 0, 0, .5], duty: .42, lift: .2, fold: 1.5, up: 1.4 }, { off: [.83, -.27, .16, .28], duty: .2, lift: .24, fold: 1.85, leap: 1 }],
     goat: [{ off: [.72, .22, 0, .5], duty: .64, lift: .1, fold: 1, up: .42 }, { off: [.5, 0, 0, .5], duty: .45, lift: .16, fold: 1.35, up: 1.5 }, { off: [.83, -.27, .16, .28], duty: .25, lift: .2, fold: 1.7, leap: .5 }],
     cat: [{ off: [.74, .24, 0, .5], duty: .67, lift: .1, fold: .8, up: .5 }, { off: [.5, 0, 0, .5], duty: .46, lift: .15, fold: 1.1, up: 1.4 }, { off: [.83, -.27, .16, .28], duty: .21, lift: .22, fold: 1.5, leap: .8, flex: 1.5 }],
+    // a sighthound: off the ground twice a stride, stretched after the hinds and folded up after the fores
+    greyhound: [{ off: [.74, .24, 0, .5], duty: .63, lift: .11, fold: .95, up: .45 }, { off: [.5, 0, 0, .5], duty: .42, lift: .18, fold: 1.4, up: 2.4 }, { off: [.86, -.25, .19, .30], duty: .2, lift: .30, fold: 1.8, leap: 1, flex: 2.3, hollow: .42, fling: .17 }],
     // the fore follows the hind of its side closely: they roll
     bear: [{ off: [.88, .38, 0, .5], duty: .65, lift: .09, fold: .7, up: .55 }, { off: [.93, .43, 0, .5], duty: .5, lift: .13, fold: .9, up: 1.3 }, { off: [.71, -.17, .13, .25], duty: .32, lift: .17, fold: 1.2, flex: 1.2 }],
     giraffe: [{ off: [.93, .43, 0, .5], duty: .66, lift: .1, fold: .8, up: .6 }, { off: [.71, -.17, .13, .25], duty: .3, lift: .15, fold: 1.3 }],
@@ -72,11 +76,11 @@
   function tableOf(D) {
     const k = D.gait || "cow", h = D.legLen, key = k + "|" + h.toFixed(3) + "|" + D.kg;
     let T = TABLES.get(key); if (T) return T;
-    const gs = GAITS[k], Kq = D.withers / .62, fr = 1 / (G0 * h), cap = min(5.2, 2.05 * Math.pow(h, -.55));
+    const gs = GAITS[k], Kq = D.withers / .62, fr = 1 / (G0 * h), cap = k === "greyhound" ? 3.6 : min(5.2, 2.05 * Math.pow(h, -.55));
     T = {
       gaits: gs.map(function (g, i) { return { name: k + i, off: g.off, duty: g.duty, lift: g.lift * h / Kq }; }), trans: [],
       vMove: .05 * sqrt(h), turnMove: .3, turnF: 1.25 * sqrt(Kq) / sqrt(h), settleRate: 2.4 / sqrt(max(.3, h)), restLift: .05 * h / Kq, restStep: .1 * h / Kq,
-      passT: .32, reach: k === "elephant" ? .95 : k === "cat" ? 1.2 : 1.08,
+      passT: .32, reach: k === "elephant" ? .95 : k === "cat" ? 1.2 : k === "greyhound" ? 1.3 : 1.08,
       pick: function (G, v) {
         const F = v * v * fr; let i = G.gait || 0;
         while (i < gs.length - 1 && F > gs[i].up * 1.15) i++;
@@ -235,6 +239,8 @@
     // (never longer off the ground than a real one, also when it stops out of a gallop and the beat is slow for a moment)
     const T = (1 - d) / max(.3, f), q = T > .26 ? .26 / T : 1; return .5 * G0 * (t1 / max(.3, f)) * (t2 / max(.3, f)) * q * q / sc;
   }
+  // what he hears under his own feet: a road rings, turf does not
+  const HARD = function (x, z) { const G = CBZ.ground; if (!G || !G.at || !CBZ.game || CBZ.game.mode !== "city") return false; for (const k in CBZ.courses || {}) { const b = CBZ.courses[k].box; if (b && x > b.minX && x < b.maxX && z > b.minZ && z < b.maxZ) return false; } const k = G.at(x, z); return k === "asphalt" || k === "setts"; };
   const _g = {}; let gFn = null, gS = 1, gY = 0;
   _g.f = function (x, z) { const y = gFn(x * gS, z * gS); return y == null || !isFinite(y) ? null : y / gS; };
 
@@ -262,6 +268,7 @@
       if (st.lay) { st.lay = false; CBZ.quadGait.reset(G, gx, gz, h, c.ground ? _g.f : null, c.y / sc); }
       CBZ.quadGait.step(G, dt, vm * .5 + v * .5, st.turn, gx, gz, h, c.ground ? _g.f : null, c.y / sc);
     } else st.lay = true;
+    if (CBZ.horseSound && D.kg > 25 && (D.gait === "horse" || D.gait === "greyhound" || D.gait === "cow" || D.gait === "deer")) { const w = st.sw || (st.sw = [0, 0, 0, 0]); for (let i = 0; i < 4; i++) { const q = G.feet[i].sw ? 1 : 0; if (w[i] && !q && av > .3) CBZ.horseSound.step(gx * sc, gz * sc, av * sc, D.kg, st.hard); w[i] = q; } st.hardT = (st.hardT || 0) - dt; if (st.hardT < 0) { st.hardT = .4; st.hard = HARD(gx * sc, gz * sc); if (D.gait === "horse" && !dead) { st.blown = clamp((st.blown || 0) + (av * sc > 9 ? .03 : -.02), 0, 1); if (st.rnd() < (c.alert > .5 ? .035 : .0025)) CBZ.horseSound.voice("neigh", gx * sc, gz * sc); else if (st.rnd() < .006 + (av * sc < 3 ? st.blown * .5 : 0)) CBZ.horseSound.voice(st.rnd() < .5 ? "snort" : "blow", gx * sc, gz * sc); } } }
     const M = G.mix, f = M.f || 1, ph = G.phase, walk = M.w[0], fast = G.gait != null ? 1 - walk : 0;
     const mv = st.mv = ease(st.mv || 0, av > G.T.vMove || abs(G.vl) > G.T.vMove * 2 ? 1 : 0, 7, dt), run = M.w[M.w.length - 1] * mv * (GAITS[D.gait].length > 1 && D.gait !== "elephant" ? 1 : 0);
 
@@ -278,7 +285,7 @@
     const shp = sin(ph * TAU), sway = walk * mv * (D.sway == null ? .7 : D.sway);
     st.crouch = ease(st.crouch, c.crouch || 0, 5, dt); st.up = ease(st.up, c.alert || 0, 7, dt); st.rear = ease(st.rear, c.rear || 0, 11, dt); st.gore = ease(st.gore, c.gore || 0, 14, dt);
     st.fl = c.flinch ? 1 : st.fl * Math.exp(-5 * dt); if (c.flinch) { st.flS = c.flinchS || 1; st.flX = c.flinchX || 0; }
-    const flex = (GAITS[D.gait][G.gait || 0].flex || 1) * .2 * run * cos(TAU * (ph - gather(M))) * (D.stiff == null ? 1 : D.stiff);
+    const g1 = GAITS[D.gait][G.gait || 0]; let flex = (g1.flex || 1) * .2 * run * cos(TAU * (ph - gather(M))) * (D.stiff == null ? 1 : D.stiff); if (flex < 0 && g1.hollow) flex *= g1.hollow;
     // a head down to the ground draws the forehand after it when the neck is short of it
     const gr = st.gr, dk = c.drink ? D.drink : D.graze, drop = dk.drop * gr;
     const Lb = D.j[B.n0][0] - D.j[B.pelvis][0], cr = st.crouch * .16 * W;
@@ -340,6 +347,7 @@
     for (let i = 0; i < 4; i++) {
       const q = D.legs[i], F = G.feet[i], fr = q.front, L = fr ? k.lF : k.lH, hurt = st.hurt[i];
       let tx = F.lx, ty = F.ly, tz = F.lz, u = F.sw ? F.u : 0, foot = 0;
+      if (u && g[gi].fling) tx += g[gi].fling * k.run * D.W * ((fr ? 1 : .5) * sin(PI * clamp((u - .58) / .42, 0, 1)) - (fr ? .5 : 1.25) * sin(PI * clamp(u / .34, 0, 1)));
       if (hurt > .02 && k.mv < .3) ty += .12 * D.legLen * hurt;                   // it does not bear on the hurt one
       const dev = atan2(tx - q.J[0], q.J[1]) - q.dev;
       if (F.sw) foot = -.95 * st.fold * sin(PI * Math.pow(u, .62)) * (1 - ss(.62, .95, u)) + .28 * k.mv * sin(PI * ss(.55, 1, u));
@@ -513,7 +521,7 @@
 
   // ================================================================ BY HIMSELF
   // what he does when nothing is asked of him
-  const ACTS = { horse: ["shake", "stamp", "yawn"], cow: ["shake", "stamp"], deer: ["scratch", "stamp", "shake"], goat: ["scratch", "shake", "stamp"], cat: ["yawn", "shake", "scratch"], bear: ["shake", "yawn", "scratch"], giraffe: ["stamp"], elephant: ["shake"], hare: ["scratch", "shake"], pig: ["shake"], ape: ["yawn"] };
+  const ACTS = { horse: ["shake", "stamp", "yawn"], cow: ["shake", "stamp"], deer: ["scratch", "stamp", "shake"], goat: ["scratch", "shake", "stamp"], cat: ["yawn", "shake", "scratch"], bear: ["shake", "yawn", "scratch"], giraffe: ["stamp"], elephant: ["shake"], hare: ["scratch", "shake"], greyhound: ["shake", "yawn", "scratch"], pig: ["shake"], ape: ["yawn"] };
   function idle(st, D, dt, still) {
     st.stood = still ? st.stood + dt : 0;
     if (st.act) {
@@ -652,7 +660,7 @@
     const e = cam.matrixWorld.elements, p = a.group.position, d = hypot(e[12] - p.x, e[13] - p.y, e[14] - p.z) * (cam.zoom > 1 ? 1 / cam.zoom : 1) * ((cam.fov || 60) / 60), D = 14 + 17 * Math.pow(rig.D.withers, .8) * (a.group.scale.x || 1) * rig.mesh.scale.x;
     const want = d > D * (rig.lod ? .92 : 1.08) ? 1 : 0;
     if (want && !rig.lod && !rig.T.geo[1] && CBZ.inPieces) { const T = rig.T; if (!T.farAsked) { T.farAsked = true; CBZ.inPieces((function* () { CBZ.beastKit.far(T); })(), { name: "a beast's far shell" }); } }      // (the first time: between two steps)
-    else if (want !== rig.lod) { rig.lod = want; rig.mesh.geometry = want ? CBZ.beastKit.far(rig.T) : rig.T.geo[0]; }
+    else if (want !== rig.lod) { rig.lod = want; if (rig.T.sculpt) CBZ.animalMesh.lod(rig, want); else rig.mesh.geometry = want ? CBZ.beastKit.far(rig.T) : rig.T.geo[0]; }
     if (rig.u) rig.u.far = d > 120 ? 3 : d > 60 ? 2 : 1;
   }
 

@@ -3,8 +3,8 @@
 
    Every wager in the city is written on this slip, at the venue that takes
    it: the Ironjaw Arena ringside and pit (city/arena_fights.js), the
-   Southpaw Palace bookmaker (games/boxing.js) and the dog and horse windows
-   at the racepark (below).
+   Southpaw Palace bookmaker (games/boxing.js) and the windows at the
+   racecourse and the dog track (city/derby.js).
 
    WHAT IT WAS: an HTML card in the middle of the screen (rows of runner
    buttons, stake pills, PLACE BET, a cash readout) that froze the game
@@ -34,8 +34,12 @@
      onPlace  fn(pick, stake, odds)
      skip     { label, fn }   an extra "no bet" way out that continues a flow
      onClose  fn()
+     kinds    [{ id, label, two?, wins, pays(pick, second) }]  win, place, show, exacta: one verb
+              turns the slip to the next; `two` wants a second runner marked. onPlace gets
+              (pick, stake, odds, kind, second)
+     words    { title, head, place(pick, stake), foot, stamp, slip }   when the paper is not a bet
    }
-   Exposes: CBZ.betSlip { open, close, isOpen, settle }, CBZ.cityTrackBook.
+   Exposes: CBZ.betSlip { open, close, isOpen, settle }.
 ============================================================ */
 (function () {
   "use strict";
@@ -53,12 +57,18 @@
   }
 
   const lastStake = Object.create(null);
-  let cfg = null, pickId = null, stake = 0, open_ = false, msg = "";
+  let cfg = null, pickId = null, second = null, kind = 0, stake = 0, open_ = false, msg = "";
   const at = { x: 0, z: 0, t: 0 };            // where and when the slip was pushed across to you
   const SLIP_HOLD = 120000, SLIP_REACH = 10;   // it is good for two minutes, at that window
 
   function stakeList() { return Array.isArray(cfg.stakes) && cfg.stakes.length ? cfg.stakes : null; }
   function curPick() { return cfg ? ((cfg.picks || []).find((p) => String(p.id) === String(pickId)) || null) : null; }
+  const curKind = () => (cfg && cfg.kinds ? cfg.kinds[kind] : null);
+  const by = (id) => (cfg && id != null && (cfg.picks || []).find((p) => String(p.id) === String(id))) || null;
+  const pays = (p, q) => { const K = curKind(); return K && K.pays ? K.pays(p, q) : +p.odds; };
+  // a runner is marked: the first, then (where the bet wants two) the second
+  function mark(id) { const K = curKind(); if (K && K.two && pickId != null && second == null && String(id) !== String(pickId)) second = id; else { pickId = id; second = null; } msg = ""; draw(); }
+  function nextKind() { kind = (kind + 1) % cfg.kinds.length; second = null; msg = ""; draw(); }
   // the stake one step up (dir 1) or down (dir -1) from the one written
   function stakeStep(dir) {
     const list = stakeList();
@@ -72,8 +82,9 @@
   function nextPick() {
     const picks = cfg.picks || [];
     if (!picks.length) return;
-    const i = picks.findIndex((p) => String(p.id) === String(pickId));
-    pickId = picks[(i + 1) % picks.length].id;
+    const K = curKind(), two = K && K.two, from = two && second != null ? second : pickId, i = picks.findIndex((p) => String(p.id) === String(from));
+    let n = picks[(i + 1) % picks.length].id; if (two && String(n) === String(pickId)) n = picks[(i + 2) % picks.length].id;
+    if (two) second = n; else pickId = n;
     msg = ""; draw();
   }
   function setStake(dir) { stake = stakeStep(dir); msg = ""; draw(); }
@@ -82,39 +93,41 @@
   function draw() {
     const K = CBZ.cityPaper;
     if (!K || !cfg) return false;
-    const p = curPick(), lines = [];
-    if (cfg.sub) lines.push({ text: cfg.sub, italic: true, dim: true });
-    lines.push({ cols: ["", "PAYS"], head: true });
+    const p = curPick(), lines = [], W = cfg.words || {}, B = curKind(), q = B && B.two ? by(second) : null;
+    if (cfg.sub) lines.push({ text: typeof cfg.sub === "function" ? cfg.sub() : cfg.sub, italic: true, dim: true });
+    if (B) lines.push({ k: W.head || "BET", v: String(B.label).toUpperCase(), tap: nextKind, sub: cfg.kinds.length > 1 ? "tap for " + cfg.kinds[(kind + 1) % cfg.kinds.length].label.toLowerCase() : null });
+    if (!W.head) lines.push({ cols: ["", "PAYS"], head: true });
     for (const r of cfg.picks || []) {
-      const id = r.id;
+      const id = r.id, first = !!p && String(p.id) === String(id), sec = !!q && String(q.id) === String(id);
+      const pay = r.pays != null ? r.pays : B && B.two ? (first ? "1st" : sec ? "2nd" : p ? odd(pays(p, r)) + " x" : "") : odd(pays(r)) + " x";
       // (a tap on a runner's row circles him)
-      lines.push({ cols: [r.label + (r.sub ? "  (" + r.sub + ")" : ""), odd(r.odds) + " x"], mark: !!p && String(p.id) === String(r.id),
-        tap: function () { pickId = id; msg = ""; draw(); } });
+      lines.push({ cols: [r.label + (r.sub ? "  (" + r.sub + ")" : ""), pay], mark: first || sec, tap: function () { mark(id); } });
     }
     lines.push({ gap: 14 });
     // (the pencil boxes beside the stake: down and up the window's stakes)
-    lines.push({ k: "STAKE", v: money(stake), big: true,
+    if (stake > 0) lines.push({ k: W.stake || "STAKE", v: money(stake), big: true,
       minus: stakeStep(-1) !== stake ? function () { setStake(-1); } : null,
       plus: stakeStep(1) !== stake ? function () { setStake(1); } : null });
-    if (p) lines.push({ k: "IF " + String(p.label).toUpperCase() + " WINS", v: money(Math.round(stake * p.odds)) });
+    if (p && !W.head && !(B && B.two && !q)) lines.push({ k: B && B.wins ? B.wins(p, q).toUpperCase() : "IF " + String(p.label).toUpperCase() + " WINS", v: money(Math.round(stake * pays(p, q))) });
+    if (B && B.two && p && !q) lines.push({ text: "Now mark the one that comes second.", italic: true });
     if (cfg.ticket) lines.push({ text: cfg.ticket });
     if (p && !cfg.locked) lines.push({ btn: "HAND IT IN", tap: place });
     return K.show({
-      key: "betslip", org: cfg.title || "Bet slip", title: "BET SLIP", ink: "#5a2418", tone: "#f6efdc",
+      key: "betslip", org: cfg.title || "Bet slip", title: W.title || "BET SLIP", ink: "#5a2418", tone: "#f6efdc",
       colw: [0.72, 0.28], lines: lines, sticky: true,
-      foot: msg || cfg.locked || "Win only. Stakes are not returned.",
+      foot: msg || cfg.locked || W.foot || (cfg.kinds ? "The price moves until they are off." : "Win only. Stakes are not returned."),
       // (lowering the paper is not tearing it up: it is still yours to mark
       //  or hand in until you tear it up or walk away from the window)
     });
   }
   // the same paper, once it is handed in: your ticket
-  function ticket(p, st, title) {
+  function ticket(p, st, title, B, q, o, W) {
     const K = CBZ.cityPaper;
     if (!K) return;
     K.show({
-      key: "betticket", org: title || "Bet slip", title: "TICKET", ink: "#5a2418", tone: "#f6efdc",
-      lines: [{ k: "TO WIN", v: p.label }, { k: "STAKE", v: money(st) }, { k: "AT", v: odd(p.odds) + " x" }, { k: "RETURNS", v: money(Math.round(st * p.odds)), big: true }],
-      foot: "Keep this ticket. No ticket, no pay.", stamp: "BET PLACED",
+      key: "betticket", org: title || "Bet slip", title: W.slip || "TICKET", ink: "#5a2418", tone: "#f6efdc",
+      lines: W.slip ? [{ k: W.slip, v: p.label }, B && { k: W.head, v: B.label }, st > 0 && { k: W.stake || "PAID", v: money(st) }].filter(Boolean) : [{ k: B ? "TO " + B.label.toUpperCase() : "TO WIN", v: p.label + (q ? ", then " + q.label : "") }, { k: "STAKE", v: money(st) }, { k: B ? "ABOUT" : "AT", v: odd(o) + " x" }, { k: "RETURNS", v: money(Math.round(st * o)), big: true }],
+      foot: W.slip ? W.foot2 || "" : "Keep this ticket. No ticket, no pay.", stamp: W.stamp || "BET PLACED",
     });
     setTimeout(function () { if (CBZ.cityPaper) CBZ.cityPaper.down("betticket"); }, 3200);
   }
@@ -124,14 +137,16 @@
     if (cfg.locked) { msg = cfg.locked; draw(); return; }
     const p = curPick();
     if (!p) { msg = "Mark one first."; draw(); return; }
+    const B = curKind(), q = B && B.two ? by(second) : null; if (B && B.two && !q) { msg = "Mark the second one too."; draw(); return; }
     const spend = cfg.spend || function (n) { return !!(CBZ.city && CBZ.city.spend && CBZ.city.spend(n)); };
-    if (!spend(stake)) { msg = "You can't cover " + money(stake) + "."; draw(); return; }
+    const o = p.pays != null ? 1 : +pays(p, q), W = cfg.words || {};
+    if (stake > 0 && !spend(stake)) { msg = "You can't cover " + money(stake) + "."; draw(); return; }
     if (cfg.key) lastStake[cfg.key] = stake;
     const onPlace = cfg.onPlace, st = stake, title = cfg.title;
     close(true, true);
-    ticket(p, st, title);
+    ticket(p, st, title, B, q, o, W);
     if (CBZ.sfx) { try { CBZ.sfx("coin"); } catch (e) {} }
-    if (onPlace) onPlace(p, st, +p.odds);
+    if (onPlace) onPlace(p, st, o, B, q);
   }
   function skip() { if (!cfg) return; const s = cfg.skip; close(true); if (s && s.fn) s.fn(); }
 
@@ -139,11 +154,11 @@
     if (!c || !CBZ.cityPaper) return false;
     if (open_) close(true);
     wire();
-    cfg = c; msg = "";
+    cfg = c; msg = ""; kind = 0; second = null;
     const picks = cfg.picks || [];
     pickId = cfg.pick != null ? cfg.pick : (picks.length ? picks[0].id : null);
     const list = stakeList();
-    const want = (cfg.key && lastStake[cfg.key]) || cfg.stake || (list ? list[0] : 50);
+    const want = (cfg.key && lastStake[cfg.key]) || (cfg.stake != null ? cfg.stake : list ? list[0] : 50);
     stake = list ? (list.indexOf(want) >= 0 ? want : list[0]) : want;
     open_ = true;
     const P = CBZ.player;
@@ -190,7 +205,7 @@
       },
       options: [
         { id: "betslip-place", prio: 9, forceYes: true, campaignSafe: true,
-          label: function () { const p = curPick(); return asIs("Bet " + money(stake) + (p ? " " + p.label : "")); },
+          label: function () { const p = curPick(), q = by(second), B = curKind(), W = cfg.words; return asIs(W && W.place ? W.place(p, stake) : (B && B.id !== "win" ? B.label + " " : "Bet ") + money(stake) + (p ? " " + p.label : "") + (B && B.two && q ? ", " + q.label : "")); },
           canShow: function () { return !!cfg && !!curPick() && !cfg.locked; }, onSelect: place },
         { id: "betslip-drop", prio: 8, forceYes: true, campaignSafe: true, label: function () { return asIs("Tear it up"); },
           canShow: function () { return !!cfg; }, onSelect: function () { close(); } },
@@ -198,6 +213,8 @@
           canShow: function () { return !!cfg && !(CBZ.cityPaper && CBZ.cityPaper.isUp("betslip")); }, onSelect: function () { draw(); } },
         { id: "betslip-next", prio: 7, forceYes: true, campaignSafe: true, label: function () { return asIs("Mark next"); },
           canShow: function () { return !!cfg && (cfg.picks || []).length > 1; }, onSelect: nextPick },
+        { id: "betslip-kind", prio: 6.5, forceYes: true, campaignSafe: true, label: function () { return asIs(cfg.kinds[(kind + 1) % cfg.kinds.length].verb || cfg.kinds[(kind + 1) % cfg.kinds.length].label); },
+          canShow: function () { return !!(cfg && cfg.kinds && cfg.kinds.length > 1); }, onSelect: nextKind },
         { id: "betslip-up", prio: 6, forceYes: true, campaignSafe: true, label: function () { return asIs("Stake " + money(stakeStep(1))); },
           canShow: function () { return !!cfg && stakeStep(1) !== stake; }, onSelect: function () { setStake(1); } },
         { id: "betslip-down", prio: 5, forceYes: true, campaignSafe: true, label: function () { return asIs("Stake " + money(stakeStep(-1))); },
@@ -234,61 +251,4 @@
 
   CBZ.betSlip = { open, close: function () { close(); }, isOpen: function () { return open_; }, settle, state: function () { return cfg ? { pick: pickId, stake: stake, picks: (cfg.picks || []).length } : null; } };
 
-  /* ============================================================
-     THE RACEPARK WINDOWS: dogs and horses at the "racepark" lot. A card of
-     six runners with odds off their form; the race runs while you wait at
-     the rail and the ticket settles at the finish. The track's own
-     heat: a fixing rumour means the favourite sometimes gets pulled.
-  ============================================================ */
-  const HORSES = ["Copper Kettle", "Midnight Ledger", "Sal's Gamble", "Dockside Rose", "Iron Wager", "Lucky Ashtray", "Parade Rest", "Gin Rummy"];
-  const DOGS = ["Tin Rabbit", "Knuckles", "Blue Streak", "Mrs Biscuit", "Nine Lives", "Rocket Sal", "Gravel", "Fast Eddie"];
-  const TRACK = { card: null, ticket: null, runT: 0, who: null };
-  function newCard(kind) {
-    const names = (kind === "dogs" ? DOGS : HORSES).slice().sort(() => Math.random() - 0.5).slice(0, 6);
-    const form = names.map(() => 0.5 + Math.random());
-    const sum = form.reduce((a, b) => a + b, 0);
-    return {
-      kind, runners: names.map((n, i) => {
-        const p = form[i] / sum;
-        return { id: String(i), label: n, p, odds: Math.max(1.3, Math.round((0.86 / p) * 10) / 10) };
-      }),
-    };
-  }
-  function trackBook(kind, who) {
-    kind = kind === "dogs" ? "dogs" : "horses";
-    TRACK.who = who || null;
-    if (TRACK.ticket) { if (!say(who, "Your ticket's on " + TRACK.ticket.label + ". Wait for the finish.")) note("Your ticket is on " + TRACK.ticket.label + ". Wait for the finish.", 2.2); return; }
-    say(who, "Six going in the next. Mark your card.");
-    TRACK.card = newCard(kind);
-    open({
-      key: "track", title: kind === "dogs" ? "Dog track window" : "Horse track window",
-      sub: "Next race, six runners. Win only.",
-      picks: TRACK.card.runners.map((r) => ({ id: r.id, label: r.label, odds: r.odds, sub: kind === "dogs" ? "trap " + (+r.id + 1) : "post " + (+r.id + 1) })),
-      stakes: [20, 50, 100, 250, 500],
-      onPlace: function (p, s, o) {
-        TRACK.ticket = { id: p.id, label: p.label, stake: s, odds: o, kind };
-        TRACK.runT = 14 + Math.random() * 6;
-        if (!say(TRACK.who, p.label + ". They go off in a moment.")) note("Ticket on " + p.label + ". They go off in a moment.", 3);
-      },
-    });
-  }
-  CBZ.cityTrackBook = trackBook;
-  if (CBZ.onUpdate) {
-    CBZ.onUpdate(38.61, function (dt) {
-      const t = TRACK.ticket; if (!t || g.mode !== "city") return;
-      TRACK.runT -= dt;
-      if (TRACK.runT > 0) return;
-      const rs = TRACK.card.runners;
-      let r = Math.random() * rs.reduce((a, b) => a + b.p, 0), win = rs[0];
-      for (const x of rs) { r -= x.p; if (r <= 0) { win = x; break; } }
-      TRACK.ticket = null;
-      const won = win.id === t.id;
-      const pay = settle(t, won, { faction: "casino" });
-      if (CBZ.cityEvent) CBZ.cityEvent("race-finish", { race: t.kind === "dogs" ? "greyhound" : "horse", win: won, profit: pay - t.stake }, { silent: true });
-      const line = won ? (win.label + " wins it. Your ticket pays " + money(pay) + ".") : (win.label + " wins it. " + t.label + " ran out of the money.");
-      // the window calls it if you are still at it; otherwise you hear later
-      const w = TRACK.who, P = CBZ.player;
-      if (!(w && !w.dead && P && Math.hypot(w.pos.x - P.pos.x, w.pos.z - P.pos.z) < 14 && say(w, line, 3.6))) note(line, 3.4);
-    });
-  }
 })();

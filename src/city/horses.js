@@ -50,9 +50,10 @@
       CBZ.beastMove.pose(rig, dt, C);
       return H;
     };
-    H.tack = function (t) { spec.tack = Object.assign(spec.tack || {}, t); return H; };
+    H.tack = function (t) { spec.tack = Object.assign(spec.tack || {}, t); if (dog) CBZ.animalMesh.silks(rig, spec.tack.number, spec.tack.muzzle); return H; };
     H.rider = function (ch) { H.char = ch || null; return H; };
     H.dispose = function () { if (group.parent) group.parent.remove(group); };
+    if (dog && spec.tack) H.tack(spec.tack);
     return H;
   }
   CBZ.horses = { BREEDS: BREEDS, DOGS: DOGS, COATS: COATS, make: make };

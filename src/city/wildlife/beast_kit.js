@@ -398,17 +398,17 @@
     TPL.set(k, T);
     return T;
   }
-  function far(T) { if (!T.geo[1]) { T.geo[1] = skin(T.spec, 1); T.geo[1].boundingSphere = T.sphere.clone(); } return T.geo[1]; }
+  function far(T) { if (T.sculpt) return T.geo[1]; if (!T.geo[1]) { T.geo[1] = skin(T.spec, 1); T.geo[1].boundingSphere = T.sphere.clone(); } return T.geo[1]; }
 
   // a bone that is only a matrix (three.js's Skeleton asks no more of it)
   function Bone(name) { this.name = name; this.isBone = true; this.matrixWorld = new THREE.Matrix4(); this.children = []; this.parent = null; }
   Bone.prototype.updateWorldMatrix = Bone.prototype.updateMatrixWorld = function () {};
   let seq = 0;
-  function body(T, id) {
+  function body(T, id, look) {
     const sp = CBZ.WILDLIFE_SPECIES && CBZ.WILDLIFE_SPECIES[id], sc = (sp && sp.scale) || 1;
     const nb = T.D.trunk ? NBT : T.D.dentition ? NB + 2 : NB, bones = [], inv = [];
     for (let i = 0; i < nb; i++) { const j = T.D.j[i] || [0, 0, 0], b = new Bone("beast" + i); b.matrixWorld.makeTranslation(j[0], j[1], j[2]); bones.push(b); inv.push(new THREE.Matrix4().makeTranslation(-j[0], -j[1], -j[2])); }
-    const mesh = new THREE.SkinnedMesh(T.geo[0], T.mat || furMat());
+    const mesh = new THREE.SkinnedMesh(T.geo[0], T.mat || (T.sculpt ? null : furMat()));
     mesh.bindMode = "detached"; mesh.name = "body";
     mesh.bind(new THREE.Skeleton(bones, inv), new THREE.Matrix4());
     mesh.boundingSphere = T.sphere; mesh.boundingBox = null;
@@ -418,6 +418,7 @@
     const D = T.D, k = 1 / sc;
     g.userData.beast = { id: id, T: T, D: D, mesh: mesh, group: g, bones: bones, lod: 0, seed: ++seq };
     if (D.dentition) poseMouth(g.userData.beast, 0);
+    if (T.sculpt) CBZ.animalMesh.dress(g.userData.beast, look || {});
     if (D.saddle) g.userData.saddle = { x: D.saddle.x * k, y: D.saddle.y * k, width: D.saddle.width * k };
     return g;
   }
