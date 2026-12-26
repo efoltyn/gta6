@@ -261,7 +261,7 @@
     if (a.ridden && CBZ.cityDismount) CBZ.cityDismount();
     a.tamed = false; if (CBZ.cityWildlifeFree) CBZ.cityWildlifeFree(a);
   }
-  function dressActor(h) { const a = actorOf(h.id); if (!a) return; if (a._horse) a._horse.tack = Object.assign({}, h.tack); if (CBZ.horses && CBZ.horses.tackActor) CBZ.horses.tackActor(a, h.tack); }
+  function dressActor(h) { const a = actorOf(h.id); if (!a) return; if (a._horse) a._horse.tack = Object.assign({}, h.tack); if (CBZ.tack && CBZ.tack.horseOf(a.group)) CBZ.tack.put(a.group, { saddle: h.tack.saddle || null, pad: h.tack.pad || null, bridle: h.tack.bridle || null }); }
   function syncActor(h) {
     const a = actorOf(h.id); if (!a) return;
     a.hunger = Math.min(.6, h.state.hunger); a._starving = 0; a.horse = real(h); a.wild = h.wild;
@@ -293,15 +293,19 @@
   }
   function whistle() {
     const P = CBZ.player && CBZ.player.pos; if (!P || g.mode !== "city") return null;
-    if (CBZ.sfx) { try { CBZ.sfx("whistle"); } catch (e) {} }
     let best = null, bd = Infinity;
     for (const h of owned()) { if (h.where !== "out" || !h.at) continue; const a = actorOf(h.id), d = Math.hypot((a ? a.pos.x : h.at.x) - P.x, (a ? a.pos.z : h.at.z) - P.z); if (d < bd) { bd = d; best = h; } }
-    if (!best || bd > HEARS(best) || best.wild > .3) return best ? best.name + " can't hear you." : null;
+    if (!best) return null; if (CBZ.horseSound) CBZ.horseSound.whistle(P.x, P.z);
+    if (bd > HEARS(best) || best.wild > .3) return bd > HEARS(best) ? best.name + " can't hear you." : best.name + " looks up, and stays where " + (best.sex === "mare" ? "she" : "he") + " is.";
     const a = actorOf(best.id) || build(best, best.at.x, best.at.z); if (!a) return null;
     if (bd > 70) { const s = farSpot(48); a.pos.x = s.x; a.pos.z = s.z; }
     a.stay = false; a.sitCmd = false; a.goTo = null; a.state = "wander"; a._called = 30; near(best, .01);
     return best.name + " is coming.";
   }
+  if (typeof addEventListener === "function") addEventListener("keydown", (e) => {        // H, on foot
+    const P = CBZ.player, t = e.target; if (e.code !== "KeyH" || e.repeat || e.defaultPrevented || e.ctrlKey || e.metaKey || g.mode !== "city" || g.state !== "playing" || !P || P.driving || P.dead || P._aircraft || (t && /INPUT|TEXTAREA/.test(t.tagName))) return;
+    if ((CBZ.cityMountedAnimal && CBZ.cityMountedAnimal()) || (CBZ.cityRide && CBZ.cityRide.on())) return; const s = whistle(); if (s) note(s, 2);
+  });
   const HAUL = 60;
   function send(id) {                                 // the phone: a man brings him
     const h = get(id), P = CBZ.player && CBZ.player.pos; if (!h || !P) return "";
@@ -319,6 +323,7 @@
     if (!h.tack.saddle && T && Object.keys(room()).some((k) => has(k) && T.ITEMS[k] && T.ITEMS[k].slot === "saddle")) L.push({ id: "horse-saddle", label: "Saddle up", fn: () => { saddleUp(h.id); } });
     else if (h.tack.saddle) L.push({ id: "horse-bare", label: "Take the saddle off", fn: () => { equip(h.id, "saddle", null); equip(h.id, "pad", null); } });
     if (CBZ.horsePapers) L.push({ id: "horse-papers", label: "Papers", fn: () => CBZ.horsePapers.open(h.id) });
+    if (h.hurt > .1 || h.state.hp < .7) L.unshift({ id: "horse-vet", label: "Send for the vet $" + vetFee(h), fn: () => { say(vet(h.id) ? "Sewn up. " + h.name + " will mend." : "You can't pay the vet."); } });
     const p = nearestPlace(a.pos.x, a.pos.z); if (p) L.push({ id: "horse-home", label: "Put up here", fn: () => { putUp(h.id, p.id); say(h.name + " is in the stable."); } });
     return L;
   }

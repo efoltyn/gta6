@@ -117,11 +117,13 @@
     yield; tired(true);
     // ---- saddles, bridles, blankets
     const Tk = T(); if (Tk) {
-      Tk.list("saddle").slice(0, 8).forEach((I, i) => { const z = -11.9 + Math.floor(i / 2) * 1.9, y = i % 2 ? .62 : 1.62, m = Tk.saddleMesh(I.id); m.position.set(-.74, FY + y + .17, z); m.rotation.y = PI; G.add(m); slot(tack(I.id), -.85, FY + y + .35, z, .45); });
-      Tk.list("bridle").forEach((I, i) => { const z = -5.02 + i * .42, m = Tk.bridleMesh(I.id); m.position.set(-.2, FY + 2.62, z); m.rotation.y = -PI / 2; G.add(m); cyl(B, 0x6b4a2e, -.18, FY + 2.6, z, .03, .16, 0, PI / 2); slot(tack(I.id), -.25, FY + 2.2, z, .25); });
+      Tk.list("saddle").slice(0, 8).forEach((I, i) => { const z = -11.9 + Math.floor(i / 2) * 1.36, y = i % 2 ? .62 : 1.62, m = Tk.saddleMesh(I.id); m.position.set(-.74, FY + y + .17, z); m.rotation.y = PI; G.add(m); slot(tack(I.id), -.85, FY + y + .35, z, .45); });
+      Tk.list("bridle").forEach((I, i) => { const z = -5.02 + i * .42, m = Tk.bridleMesh(I.id); m.position.set(-.43, FY + 2.62, z); m.rotation.y = PI; G.add(m); cyl(B, 0x6b4a2e, -.33, FY + 2.6, z, .028, .36, 0, PI / 2); slot(tack(I.id), -.25, FY + 2.2, z, .25); });
       Tk.list("pad").forEach((I, i) => { const y = [.52, .97, 1.42][Math.floor(i / 2)], z = -4.75 + (i % 2) * .7; for (let k = 0; k < 3; k++) { const m = Tk.foldMesh(I.id, .5, .085, .42); m.position.set(-.46, FY + y + .002 + k * .09, z); m.rotation.y = -PI / 2; G.add(m); } slot(tack(I.id), -.5, FY + y + .15, z, .3); });
     }
     yield; tired(true);
+    // ---- lariats coiled on their pegs
+    [[-6.72, 2.45, 0xd9cda8], [-6.12, 2.45, 0x4d6b4a], [-6.72, 1.7, 0xb9a06a], [-6.12, 1.7, 0xa8482f]].forEach(([z, y, hex], k) => { cyl(B, 0x6b4a2e, -.22, FY + y, z, .022, .16, 0, PI / 2); for (let i = 0; i < 6; i++) shape(B, new THREE.TorusGeometry(.19 + .016 * hash(i, k), .0095, 5, 26), hex, at(-.17 - (i % 3) * .02, FY + y - .19 - .012 * hash(i, k + 9), z + .018 * (hash(k, i) - .5), PI / 2 + .05 * (hash(i, k + 4) - .5), 1, 1.12, 1)); });
     // ---- the plaster horse in the middle of the floor, with the best of it on
     if (CBZ.horses && CBZ.beastBodies && !PHONE) { const H = CBZ.horses.make({ breed: "quarter", coat: "palomino", seed: 4, sex: "gelding", tack: { saddle: "saddle_parade", pad: "pad_wool", bridle: "bridle_show" } }); if (H) { H.drive(.016, { x: -11, y: FY + .22, z: -2.9, heading: PI, ground: null }); H.group.traverse((o) => { o.userData.lent = true; }); G.add(H.group); S.statue = H; } }
     // ---- feed by the rack, brushes on the counter, rope behind it
@@ -142,10 +144,10 @@
     const L = S.slots.filter((s) => s.kind === "wear" || s.kind === "tack"), B = O.kit.Boards(1024, 512), x = B.x, w = 128, h = 64; L.forEach((s, i) => {
       const X = i % 8 * w, Y = Math.floor(i / 8) * h; x.fillStyle = "#f2ead6"; x.fillRect(X, Y, w, h); x.fillStyle = "#7a2320"; x.fillRect(X, Y, w, 7); O.kit.letter(x, usd(s.price), X + w / 2, Y + 38, w - 12, 36, "#2a1c12");
       const F = S.F, dx = s.x - F.ox, dz = s.z - F.oz, lx = dx * F.c - dz * F.s, lz = dx * F.s + dz * F.c, r = [X, Y, w, h], q = (a, b, c, yaw, k) => B.quad(a, b, c, .13 * (k || 1), .065 * (k || 1), yaw, r), p = s.piece.slot;
-      if (p === "feet") q(lx, FY + 1.1, 1.325, PI); else if (p === "hat") q(-19.495, FY + 1.48, lz, PI / 2); else if (p === "shirt") q(lx + .2, FY + 1.95, -6.73, PI, 1.1); else if (p === "jacket") q(lx + .2, FY + 1.95, -6.07, 0, 1.1); else if (p === "chaps") q(lx, FY + 2.28, 1.8, PI); else if (p === "legs" || p === "neck" || p === "belt") q(lx, FY + .81, -10.785, PI, .9); else if (p === "saddle") q(-1.23, s.y - F.oy - .3, lz + .32, -PI / 2, 1.2); else if (p === "bridle") q(-.12, FY + 2.76, lz, -PI / 2, .9); else q(-.745, s.y - F.oy - .17, lz, -PI / 2);
+      if (p === "feet") q(lx, FY + 1.1, 1.325, PI); else if (p === "hat") q(-19.495, FY + 1.48, lz, PI / 2); else if (p === "shirt") q(lx + .2, FY + 1.95, -6.73, PI, 1.1); else if (p === "jacket") q(lx + .2, FY + 1.95, -6.07, 0, 1.1); else if (p === "chaps") q(lx, FY + 2.28, 1.8, PI); else if (p === "legs" || p === "neck" || p === "belt") q(lx, FY + .81, -10.785, PI, .9); else if (p === "saddle") q(-1.23, s.y - F.oy - .3, lz + .32, -PI / 2, 1.2); else if (p === "bridle") q(-.12, FY + 1.95, lz, -PI / 2); else q(-.745, s.y - F.oy - .17, lz, -PI / 2);
     }); G.add(B.mesh(0));
   }
-  function empty(S) { if (S.making) S.making.drop(); const G = S.group; S.group = null; S.dressed = false; S.slots = []; if (S.till) { S.till.dropAll(); wearing(S); } if (!G) return; if (G.parent) G.parent.remove(G); G.traverse((o) => { if (!o.isMesh) return; if (o.isInstancedMesh) { o.dispose(); return; } if (o.parent === G) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
+  function empty(S) { if (S.making) S.making.drop(); const G = S.group; S.group = null; S.dressed = false; S.slots = []; if (S.till) { S.till.dropAll(); wearing(S); } if (!G) return; if (G.parent) G.parent.remove(G); G.traverse((o) => { if (!o.isMesh) return; if (o.isInstancedMesh) { o.dispose(); return; } if (o.parent === G && !o.geometry._shared) { o.geometry.dispose(); if (o.material.map) o.material.map.dispose(); o.material.dispose(); } }); }
 
   /* ---- IN YOUR HANDS, NOT PAID ------------------------------------------------ */
   function till(S) {

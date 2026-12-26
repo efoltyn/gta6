@@ -1425,8 +1425,9 @@
       floorTag: floorTag,
       // what the deed itself offers (an owned Frontier survey lot: its cabin,
       // apartments and skyscraper): [{label, run() -> {ok, msg}}]
-      actions: owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) :
-        (owned && lot.isLandParcel && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : null),
+      actions: (owned && survey && CBZ.frontier && CBZ.frontier.deedActions ? CBZ.frontier.deedActions(survey) :
+        (owned && lot.isLandParcel && CBZ.cityProjects ? CBZ.cityProjects.actions(plot) : null) || [])
+        .concat(plot && CBZ.homeStable ? CBZ.homeStable.deeds(plot) : []),
       rec: rec,
       plot: plot,
     };
@@ -1833,6 +1834,13 @@
         });
       }
     }
+    // your horses (city/stable.js): a man brings one in a trailer
+    const ST = CBZ.stable;
+    if (ST) for (const h of ST.owned()) {
+      const at = ST.home(h.id), a = ST.actor(h.id), P = CBZ.player && CBZ.player.pos, pic = CBZ.cityMugshotSoon ? CBZ.cityMugshotSoon({ beast: { breed: h.breed, coat: h.coat, sex: h.sex, seed: h.seed, marks: h.marks, tack: { bridle: h.tack.bridle } } }, { w: 296, h: 184 }) : false;
+      out.push({ id: "horse:" + h.id, kind: "stored", tab: "mine", storedKind: "horse", horse: h.id, name: h.name, badge: "HORSE", photo: pic || null, pending: pic === null, price: ST.worth(h), owned: true, him: h.sex === "mare" ? "her" : "him", at: at, tag: at ? "STABLED" : "OUT",
+        sub: (at ? at.name : a && P && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 60 ? "Beside you" : "Out") + ". " + ST.status(h.id) + "." });
+    }
     return out;
   }
   function carvanaList(tab, sort) {
@@ -1935,6 +1943,7 @@
   }
   function carvanaSummon(item) {
     if (!item) return { ok: false, msg: "Not found." };
+    if (item.storedKind === "horse") { const m = CBZ.stable.send(item.horse); return { ok: !/costs/.test(m), msg: m }; }
     if (item.storedKind === "boat" && item.boatRec && CBZ.cityBoatyard && CBZ.cityBoatyard.locate) {
       CBZ.cityBoatyard.locate(item.boatRec);
       return { ok: true, msg: "Located " + item.name + " at Marina." };
