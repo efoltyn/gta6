@@ -537,12 +537,17 @@
     } else if (P._aircraft && P._aircraft.group) {
       const c = P._aircraft, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
       const unit = c.group.userData?.unitId || c.sourceRec?.unitId;
-      const type = c._b2 || unit === "b2_spirit" ? "b2_spirit" : unit === "f35" ? "f35" :
+      const type = c._b2 || unit === "b2_spirit" ? "b2_spirit" :
+        unit === "f35" || unit === "a400m" || unit === "b52" ? unit :
+        unit === "ah64_apache" || unit === "uh60_black_hawk" ? "heli-" + unit :
         rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single";
       // The bomber banks its wing on a pivot under the flight root. Send
       // what the pilot actually sees in the same four quaternion fields.
       const root = c.group.quaternion, lean = type === "b2_spirit" && c.group.userData?.rig?.state?.lean;
-      const q = lean ? (wingPose || (wingPose = root.clone())).multiplyQuaternions(root, lean.quaternion) : root;
+      // Airport aircraft wrap the +Z body inside a +X stand. Peers and
+      // prediction both use +Z, so send the body attitude, not the stand.
+      const body = lean || (rig && rig.noseX && rig.inner);
+      const q = body ? (wingPose || (wingPose = root.clone())).multiplyQuaternions(root, body.quaternion) : root;
       m.fly = [type, r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
     }
     return m;

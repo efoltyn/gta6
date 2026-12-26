@@ -180,9 +180,9 @@
       frame: { railY: 0.44, railHalfW: 0.66, bows: 2, bowR: 0.030, postW: 0.05, windscreenTilt: 0.48 },
       consoleL: { w: 0.20, h: 0.16, d: 0.52, x: -0.58, y: -0.52, z: 0.16 },
       consoleR: { w: 0.20, h: 0.16, d: 0.52, x: 0.58, y: -0.52, z: 0.16 },
-      pedestal: { w: 0.26, h: 0.30, d: 0.44, x: 0, y: -0.60, z: 0.46 },
+      pedestal: { w: 0.23, h: 0.24, d: 0.41, x: 0, y: -0.69, z: 0.38 },
       overhead: { w: 0.86, d: 0.36, drop: 0.06 },
-      stick: { type: "cyclic", x: 0, y: -0.70, z: 0.26, len: 0.40, throwDeg: 14 },
+      stick: { type: "cyclic", x: 0, y: -0.73, z: 0.26, len: 0.39, throwDeg: 14 },
       lever: { type: "collective", x: -0.50, y: -0.64, z: 0.02, len: 0.44, throwDeg: 32 },
       pedals: { x: 0, y: -0.96, z: 0.92, sep: 0.26, travel: 0.085 },
       seat: { w: 0.58, h: 0.62, d: 0.22, backDrop: 0.60, railH: 0.24 },
@@ -200,10 +200,10 @@
       frame: { railY: 0.42, railHalfW: 0.92, bows: 2, bowR: 0.045, postW: 0.11, windscreenTilt: 0.40 },
       consoleL: { w: 0.26, h: 0.22, d: 0.66, x: -0.86, y: -0.48, z: 0.20 },
       consoleR: null,
-      pedestal: { w: 0.40, h: 0.44, d: 0.80, x: 0.44, y: -0.56, z: 0.28 },
+      pedestal: { w: 0.34, h: 0.33, d: 0.66, x: 0.48, y: -0.63, z: 0.23 },
       overhead: { w: 1.30, d: 0.56, drop: 0.02 },
-      stick: { type: "yoke", x: 0, y: -0.50, z: 0.52, len: 0.30, throwDeg: 22 },
-      lever: { type: "quadrant", x: 0.44, y: -0.42, z: 0.30, len: 0.26, throwDeg: 40 },
+      stick: { type: "yoke", x: 0, y: -0.55, z: 0.52, len: 0.30, throwDeg: 22 },
+      lever: { type: "quadrant", x: 0.48, y: -0.49, z: 0.30, len: 0.21, throwDeg: 40 },
       pedals: { x: 0, y: -1.00, z: 1.00, sep: 0.30, travel: 0.080 },
       seat: { w: 0.62, h: 0.68, d: 0.26, backDrop: 0.64, railH: 0.20 },
       hud: null,
@@ -220,7 +220,7 @@
       frame: { railY: 0.34, railHalfW: 0.80, bows: 3, bowR: 0.050, postW: 0.14, windscreenTilt: 0.72 },
       consoleL: { w: 0.26, h: 0.20, d: 0.70, x: -0.70, y: -0.46, z: 0.24 },
       consoleR: { w: 0.26, h: 0.20, d: 0.70, x: 0.70, y: -0.46, z: 0.24 },
-      pedestal: { w: 0.30, h: 0.34, d: 0.50, x: 0, y: -0.62, z: 0.42 },
+      pedestal: { w: 0.29, h: 0.26, d: 0.50, x: 0, y: -0.68, z: 0.36 },
       overhead: { w: 1.00, d: 0.40, drop: 0.04 },
       stick: { type: "side", x: 0.42, y: -0.44, z: 0.30, len: 0.26, throwDeg: 13 },
       lever: { type: "quadrant", x: -0.42, y: -0.40, z: 0.30, len: 0.24, throwDeg: 36 },
@@ -244,9 +244,9 @@
       frame: { railY: 0.36, railHalfW: 0.60, bows: 2, bowR: 0.038, postW: 0.09, windscreenTilt: 0.52 },
       consoleL: null,
       consoleR: null,
-      pedestal: { w: 0.24, h: 0.26, d: 0.40, x: 0, y: -0.58, z: 0.44 },
+      pedestal: { w: 0.24, h: 0.26, d: 0.40, x: 0, y: -0.66, z: 0.38 },
       overhead: null,
-      stick: { type: "yoke", x: -0.24, y: -0.44, z: 0.50, len: 0.26, throwDeg: 24 },
+      stick: { type: "yoke", x: -0.20, y: -0.49, z: 0.48, len: 0.26, throwDeg: 24 },
       lever: { type: "knob", x: 0.10, y: -0.40, z: 0.56, len: 0.16, throwDeg: 0 },
       pedals: { x: 0, y: -0.90, z: 0.86, sep: 0.24, travel: 0.070 },
       seat: { w: 0.56, h: 0.58, d: 0.22, backDrop: 0.58, railH: 0.16 },
@@ -273,9 +273,9 @@
     if (ud.cockpitClass && CLASS[ud.cockpitClass]) return ud.cockpitClass;   // explicit override, 1 line
     const ac = craft.airClass;
     if (ac === "heli") return "heli";
-    if (ac === "airliner") return "airliner";
     const name = String(craft.displayName || ud.milKind || "");
-    if (BOMBER_RE.test(name) || ud.bombBay || ud.bayDoors) return "bomber";
+    if (BOMBER_RE.test(name) || (ac === "jet" && (ud.bombBay || ud.bayDoors))) return "bomber";
+    if (ac === "airliner" || craft.flightProfile === "bizjet" || craft.flightProfile === "turboprop") return "airliner";
     if (ac === "prop") return "prop";
     return "fighter";                                    // airClass "jet"
   }
@@ -351,7 +351,7 @@
   // with `cockpit: true` — real anchors, at real positions, that the NPC life
   // system already sits pilots in. If an airframe has modelled a captain's
   // chair, the pilot's eye belongs above that chair and nowhere else.
-  function eyeFromSeat(grp, off, sc) {
+  function eyeFromSeat(grp, off) {
     const cab = grp.userData && grp.userData.cabin;
     const seats = cab && cab.seats;
     if (!seats || !seats.length) return null;
@@ -368,8 +368,10 @@
     if (!best) return null;
     // the seat anchor sits ON the cushion (cushionH above the deck); a seated
     // human's eyes are about 0.72 m above the cushion at this game's scale.
-    const c = toCanonical(+best.x, +best.y + 0.72 * sc, +best.z, off);
-    c.z += 0.10 * sc;          // eyes sit forward of the spine
+    // Seat coordinates are already in metres. Scaling the seated pilot
+    // with the instrument panel moves their head through compact roofs.
+    const c = toCanonical(+best.x, +best.y + .72, +best.z, off);
+    c.z += .10;          // eyes sit forward of the spine
     return c;
   }
   function eyeFromPilot(grp, off) {
@@ -464,7 +466,7 @@
 
     // ---- EYE. Read from what the artist already placed, best source first.
     let eyeSource = "bbox";
-    let eye = grp ? eyeFromSeat(grp, off, sc) : null;
+    let eye = grp ? eyeFromSeat(grp, off) : null;
     if (eye) eyeSource = "seat";
     if (!eye && grp) { eye = eyeFromPilot(grp, off); if (eye) eyeSource = "pilot"; }
     if (!eye && grp) { eye = eyeFromCanopy(grp, off); if (eye) eyeSource = "canopy"; }
@@ -561,7 +563,10 @@
     // other thirty-nine numbers. Nothing is required; nothing is validated
     // away — a bad value simply loses to the derived one below.
     const ovr = grp && grp.userData && grp.userData.cockpit;
-    if (ovr && typeof ovr === "object") deepMerge(spec, ovr);
+    if (ovr && typeof ovr === "object") {
+      deepMerge(spec, ovr);
+      if (ovr.eye && [ovr.eye.x, ovr.eye.y, ovr.eye.z].every(Number.isFinite)) spec.eyeSource = "anchor";
+    }
 
     // ---- final sanity sweep: a NaN anywhere would silently produce an
     // invisible cockpit that is very hard to debug. Fix it here, once.
@@ -665,16 +670,20 @@
     // flight model already keeps; autorotation drops the engine needle away
     // from the rotor needle, which is exactly what the married needles are
     // FOR — the split IS the emergency.
-    const rotorRate = clamp(fin(craft.rotorRate, craft.onGround ? 0 : 1), 0, 1.2);
+    // The flight step uses radians per second, nominally 30 at flight RPM.
+    const rotorRate = clamp(fin(craft.rotorRate, craft.onGround ? 0 : 30) / 30, 0, 1.2);
     const auto = !!craft.autorotating;
-    const thr01 = craft.thr != null ? clamp(fin(craft.thr, 0), 0, 1)
+    const thr01 = craft.collective != null ? clamp(fin(craft.collective, 0), 0, 1)
+      : craft.thr != null ? clamp(fin(craft.thr, 0), 0, 1)
       : clamp((fin(craft.throttle, 0) - 38) / 82, 0, 1);
 
     S.ias = tas * MPS_KT;
-    S.gs = S.ias;
+    S.gs = Number.isFinite(craft.vx) && Number.isFinite(craft.vz)
+      ? Math.hypot(craft.vx, craft.vz) * MPS_KT : S.ias;
     S.mach = tas / 340.3;
     S.alt = y * M_FT;
-    S.agl = Math.max(0, y - surf) * M_FT;
+    if (craft._roof != null) surf = Math.max(surf, craft._roof);
+    S.agl = Math.max(0, y - surf - (craft.groundOffset || 0)) * M_FT;
     S.vsi = vy * MPS_FPM;
     S.hdg = hdgDeg;
     S.pitch = pitchDeg;
@@ -697,11 +706,9 @@
     S.stalled = !!craft.stalled;
     S.onGround = !!craft.onGround;
     S.autorotating = auto;
-    // GEAR: the flight model never stored a flag — it derives wheel
-    // visibility from AGL inline. Read the same truth rather than inventing
-    // a second one (a light that lies is worse than no light).
+    // Civil gear takes time to deploy. Show locked only at full travel.
     const gearMesh = craft.group && craft.group.userData && craft.group.userData.gear;
-    S.gear = gearMesh ? !!gearMesh.visible : (Math.max(0, y - surf) < 9);
+    S.gear = craft.gearDown ?? (gearMesh ? !!gearMesh.visible : (Math.max(0, y - surf) < 9));
     const udB = craft.group && craft.group.userData;
     S.bayOpen = !!(udB && (udB.bayOpen || (udB.bay && udB.bay.open) ||
       (udB.rig && udB.rig.state && udB.rig.state.bay > 0.5)));          // a unit's own bays (the F-35)
@@ -822,7 +829,6 @@
         if (THREE.SRGBColorSpace != null) rec.tex.colorSpace = THREE.SRGBColorSpace;  // match core/renderer.js
         rec.parts.panelMesh.material.map = rec.tex;
         rec.parts.panelMesh.material.needsUpdate = true;
-        paintPanel(rec, true);
       }
     }
     // ---- the head-up combiner (fighter/bomber) ----
@@ -841,14 +847,12 @@
       }
     }
 
+    paintPanel(rec, true); // Both the panel and the HUD have textures now.
     try { buildHands(rec); } catch (e) { rec.hands = null; }
 
     craft._cockpit = rec;
     live.push(rec);
     attachCount++;
-    // the airframe's own static panel/glareshield/pedestal gives way to the
-    // live instruments while you sit there
-    if (spec.minimal && CBZ.airframes && craft.group) { try { CBZ.airframes.hideDeck(craft.group, true); } catch (e) {} }
     return rec;
   };
 
@@ -1120,9 +1124,7 @@
     // --- power lever ----------------------------------------------------
     if (p.lever && sp.lever) {
       const want = sp.lever.type === "collective"
-        // a collective is a POSITION, and the heli's vertical command is a
-        // held input, so integrate it the same way the flight model does
-        ? clamp(fin(rec.aLever, 0) + inp.pwr * dt * 0.9, 0, 1)
+        ? clamp(fin(craft.collective, 0.5 + inp.pwr * 0.5), 0, 1)
         : clamp(fin(craft.thr, (fin(craft.throttle, 38) - 38) / 82), 0, 1);
       rec.aLever += (want - rec.aLever) * ease;
       const th = (sp.lever.throwDeg || 36) * D2R;

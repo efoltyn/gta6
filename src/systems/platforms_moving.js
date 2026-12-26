@@ -372,6 +372,7 @@
       let pushed = false;
       for (let k = 0; k < walls.length; k++) {
         const w = walls[k];
+        if (w.off) continue;
         if (w.y0 != null && (headY <= p.y + w.y0 || feetY >= p.y + w.y1)) continue;  // body clears this wall
         const cx = w.x - w.hw > lx ? w.x - w.hw : (w.x + w.hw < lx ? w.x + w.hw : lx);
         const cz = w.z - w.hd > lz ? w.z - w.hd : (w.z + w.hd < lz ? w.z + w.hd : lz);
@@ -848,6 +849,18 @@
       // against last frame's snapshot. Deliberately NOT a setter API: the
       // caller already owns the numbers, and a second bookkeeping layer over
       // six floats is exactly the parallel-state trap CLAUDE.md names.
+      // A moving door can open a gap without replacing the platform.
+      wall(id) { return rig.walls?.find(w => w.id === id) || null; },
+      // Temporary solids (secured freight) live inside the existing
+      // platform bounds. The hull already covers their broad phase.
+      interiorWall(w) {
+        if (!rig.walls) return null;
+        rig.walls.push(w);
+        return function () {
+          const i = rig.walls.indexOf(w);
+          if (i !== -1) rig.walls.splice(i, 1);
+        };
+      },
       decks() { return rig.decks || []; },
       deck(id) {
         const L = rig.decks; if (!L) return null;

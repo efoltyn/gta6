@@ -74,7 +74,7 @@
     const hold = (ud && ud.cargoHold) || (rec && rec.hold) || null;
     if (hold && hold._hold && hold._hold.ramp) {
       const H = hold._hold, R = H.ramp;
-      const toeZ = R.sillZ + R.dir * R.len;
+      const toeZ = R.sillZ + R.dir * R.len * Math.cos(R.openRx);
       return {
         kind: "ramp",
         hold: hold,
@@ -312,6 +312,16 @@
     return false;
   }
 
+  function standOnRamp(P, hold) {
+    // Feet follow the same endpoints as the moving-platform collision.
+    const d = hold._hold.rampDeck.ramp;
+    const l = hold.localOf(P.pos.x, P.pos.y, P.pos.z);
+    const f = Math.max(0, Math.min(1, (l.z - d.z0) / (d.z1 - d.z0)));
+    P.pos.y = hold.worldOf(l.x, d.y0 + (d.y1 - d.y0) * f, l.z).y;
+    P.grounded = true; P.vy = 0;
+    if (CBZ.playerChar?.group) CBZ.playerChar.group.position.copy(P.pos);
+  }
+
   function endArc(fail) {
     if (!arc) return;
     const a = arc;
@@ -372,6 +382,8 @@
   function alreadyAboard(rec) {
     if (!rec) return false;
     if (CBZ.CONFIG && CBZ.CONFIG.AIRCRAFT_DOOR_SKIP_WHEN_ABOARD === false) return false;
+    const pos = CBZ.player.pos;
+    if (rec.hold && rec.hold.contains(pos.x, pos.y, pos.z)) return true;
     return !!(CBZ.cityCabinAboard && CBZ.cityCabinAboard(rec));
   }
 
@@ -388,7 +400,7 @@
       handover: opts.handover, onFail: opts.onFail || null,
       phase: aboard ? "deck" : "walk", t: 0, walkT: 0, exit: false,
       stair: null, aboard: aboard,
-      deck: aboard && CBZ.cityCabinFlightDeck ? CBZ.cityCabinFlightDeck(opts.rec) : null,
+      deck: aboard && spec.kind !== "ramp" && CBZ.cityCabinFlightDeck ? CBZ.cityCabinFlightDeck(opts.rec) : null,
     };
     if (aboard) {
       // The fuselage door and the stairs stay OUT of this: the player never
@@ -459,6 +471,7 @@
         let ok = false;
         try { ok = !!(a.handover && a.handover()); } catch (e) { ok = false; }
         if (!ok) { endArc(true); return; }
+        setRampDoor(a, false);
       }
       return;
     }
@@ -472,7 +485,8 @@
       // owner asked for, and it is timed to be finished before you arrive so
       // you never wait on it.
       if (a.stair) poseStair(a.stair, Math.min(1, a.walkT / 0.9));
-      if (arrived || a.walkT > 2.2) { a.phase = "open"; a.t = 0; }
+      if (arrived || (spec.kind !== "ramp" && a.walkT > 2.2)) { a.phase = "open"; a.t = 0; }
+      else if (a.walkT > 10) endArc(true);
       return;
     }
     if (a.phase === "open") {
@@ -481,7 +495,11 @@
       // A CARGO RAMP is three metres of steel and takes three seconds; you wait
       // for it, and you watch it, because that is the whole read the owner
       // asked for. Bounded so a wedged hold can never wedge the arc.
-      if (spec.kind === "ramp") { if (rampReady(a) || a.t >= 4.2) { a.phase = "step"; a.t = 0; } return; }
+      if (spec.kind === "ramp") {
+        if (rampReady(a)) { a.phase = "step"; a.t = 0; }
+        else if (a.t >= 4.2) endArc(true);
+        return;
+      }
       if (a.t >= (spec.kind === "hatch" ? 0.3 : 0.55)) { a.phase = "step"; a.t = 0; }
       return;
     }
@@ -500,7 +518,9 @@
         const left = Math.hypot(inn.x - P.pos.x, inn.z - P.pos.z);
         const up = Math.max(0, Math.min(1, 1 - left / total));
         const baseY = a.baseY != null ? a.baseY : 0;
-        P.pos.y = baseY + (spec.inY - baseY) * (up * up * (3 - 2 * up));
+        if (spec.kind === "ramp" && spec.hold._hold?.rampDeck) {
+          standOnRamp(P, spec.hold);
+        } else P.pos.y = baseY + (spec.inY - baseY) * (up * up * (3 - 2 * up));
         if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.y = P.pos.y;
       }
       // The ramp leg is genuinely long — off the apron, up four metres of slope
@@ -528,11 +548,31 @@
       if (spec.kind === "canopy") poseCanopy(a.group, Math.min(1, a.t / 0.45));
       // abort (stay flying, door shut) if the craft lifts off mid-beat
       if (a.craft && a.craft.pos && a.craft.pos.y > a.baseY + 1.2) { endArc(false); return; }
-      if (spec.kind === "ramp" && !rampReady(a) && a.t < 4.2) return;   // wait for the steel
+      if (spec.kind === "ramp" && !rampReady(a)) {
+        if (a.t >= 4.2) endArc(true);
+        return;
+      }
       if (a.t >= 0.5) {
         a.phase = "exitStep"; a.t = 0;
-        try { a.realExit(); } catch (e) {}
+        try { a.realExit(); } catch (e) { endArc(true); return; }
+        // Parking may have removed a temporary aircraft. Only walk out
+        // through the actual loading door of a surviving, parked carrier.
+        if (spec.kind === "ramp" && !P._aircraft && !P.driving && a.group.parent &&
+            !a.rec?.destroyed && spec.hold._hold?.rampDeck && rampReady(a)) {
+          const entry = toWorld(a.group, spec.inLocal.x, spec.inLocal.z);
+          P.pos.x = entry.x; P.pos.z = entry.z;
+          standOnRamp(P, spec.hold);
+          a.phase = "exitRamp";
+        }
       }
+      return;
+    }
+    if (a.phase === "exitRamp") {
+      if (P.driving || P._aircraft || !rampReady(a)) { endArc(true); return; }
+      const out = toWorld(a.group, spec.outLocal.x, spec.outLocal.z);
+      const clear = guide(P, out.x, out.z, dt, 3.6);
+      standOnRamp(P, spec.hold);
+      if (clear || a.t > 3.4) { a.phase = "exitStep"; a.t = 0; }
       return;
     }
     if (a.phase === "exitStep") {

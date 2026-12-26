@@ -64,9 +64,22 @@
     for (let i = 1; i <= last; i++) {
       if (!(Z[i] < Z[i - 1])) throw new Error("airframe_kit.body: stations must run nose to tail (z strictly falling) at " + i);
     }
+    // A long cylindrical section next to a short station can make an
+    // unconstrained Catmull-Rom spline double back in z. Bound each shared
+    // tangent by both neighbouring intervals so uOfZ stays single-valued.
+    const slope = Z.map(function (z, i) {
+      const before = i ? z - Z[i - 1] : 0, after = i < last ? Z[i + 1] - z : 0;
+      const avg = (before + after) * 0.5;
+      return i && i < last ? Math.max(avg, 2 * before, 2 * after) : avg;
+    });
+    function axial(u) {
+      const i = Math.min(last - 1, Math.max(0, Math.floor(u))), t = u - i;
+      const dz = Z[i + 1] - Z[i], a = slope[i], b = slope[i + 1];
+      return Z[i] + t * (a + t * (3 * dz - 2 * a - b + t * (a + b - 2 * dz)));
+    }
     function st(u) {
       return {
-        z: crAt(Z, u), cy: crAt(CY, u), w: Math.max(0, crAt(W, u)), ht: Math.max(0, crAt(HT, u)),
+        z: axial(u), cy: crAt(CY, u), w: Math.max(0, crAt(W, u)), ht: Math.max(0, crAt(HT, u)),
         hb: Math.max(0, crAt(HB, u)), n: Math.max(1.6, crAt(N, u)),
       };
     }
@@ -91,7 +104,7 @@
     // of the build time)
     const LUTN = Math.max(64, last * 96);
     const LZ = new Float64Array(LUTN + 1);
-    for (let i = 0; i <= LUTN; i++) LZ[i] = crAt(Z, i / LUTN * last);
+    for (let i = 0; i <= LUTN; i++) LZ[i] = axial(i / LUTN * last);
     function uOfZ(z) {
       if (z >= LZ[0]) return 0;
       if (z <= LZ[LUTN]) return last;
@@ -163,12 +176,13 @@
     if (flip) away = !away;
     if (!away) for (let k = 0; k < idx.length; k += 3) { const t = idx[k + 1]; idx[k + 1] = idx[k + 2]; idx[k + 2] = t; }
   }
-  function geo(pos, uv, idx) {
+  function geo(pos, uv, idx, normal) {
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("uv", new THREE.Float32BufferAttribute(uv || new Array(pos.length / 3 * 2).fill(0), 2));
     if (idx) g.setIndex(idx);
-    g.computeVertexNormals();
+    if (normal) g.setAttribute("normal", new THREE.Float32BufferAttribute(normal, 3));
+    else g.computeVertexNormals();
     return g;
   }
 
@@ -270,7 +284,7 @@
   function cell(B, z0, z1, t0, t1, hole, off, opts) {
     opts = opts || {};
     const K = opts.rings || 3;
-    const outer = rectRing(z0, z1, t0, t1, opts.zStep || 0.3, opts.tStep || TAU / 64);
+    const outer = opts.outer || rectRing(z0, z1, t0, t1, opts.zStep || 0.3, opts.tStep || TAU / 64);
     const c = centroid(hole);
     const s0 = B.st(B.uOfZ(c[0]));
     const m = Math.max(0.2, (s0.w + s0.ht) * 0.5);          // metres per radian here
@@ -280,6 +294,27 @@
       const s = rayPoly(c, dz / l, dt / l, hole, m);
       return [c[0] + dz / l * s, c[1] + dt / l * s / m];
     });
+    // A window fan has long skinny triangles. Averaging their normals made
+    // a row of creases on the fuselage, especially across the crown. Use
+    // the superellipse gradient and longitudinal slope of the actual loft.
+    // One pair of stations per decimetre is enough even across a windshield.
+    const slopes = new Map(), normal = [];
+    function skinNormal(z, th) {
+      const key = Math.round(z * 10);
+      let ds = slopes.get(key);
+      if (!ds) {
+        const a = B.st(B.uOfZ((key - 0.5) * 0.1)), b = B.st(B.uOfZ((key + 0.5) * 0.1));
+        const dz = b.z - a.z || 1;
+        ds = { w: (b.w - a.w) / dz, h: (b.ht - a.ht) / dz, bottom: (b.hb - a.hb) / dz, y: (b.cy - a.cy) / dz,
+          halfW: Math.max(0.001, (a.w + b.w) / 2), ht: Math.max(0.001, (a.ht + b.ht) / 2), hb: Math.max(0.001, (a.hb + b.hb) / 2), e: 4 / (a.n + b.n) };
+        slopes.set(key, ds);
+      }
+      const cs = Math.cos(th), sn = Math.sin(th);
+      const nx = spow(cs, 2 - ds.e) / ds.halfW, ny = spow(sn, 2 - ds.e) / (sn >= 0 ? ds.ht : ds.hb);
+      const nz = -nx * spow(cs, ds.e) * ds.w - ny * (ds.y + spow(sn, ds.e) * (sn >= 0 ? ds.h : ds.bottom));
+      const k = (opts.flip ? -1 : 1) / Math.sqrt(nx * nx + ny * ny + nz * nz);
+      normal.push(nx * k, ny * k, nz * k);
+    }
     const n = outer.length, pos = [], idx = [];
     for (let k = 0; k <= K; k++) {
       const t = k / K;
@@ -287,15 +322,15 @@
         const zz = lerp(outer[i][0], inner[i][0], t), tt = lerp(outer[i][1], inner[i][1], t);
         const p = B.at(zz, tt, off || 0);
         pos.push(p[0], p[1], p[2]);
+        skinNormal(zz, tt);
       }
     }
     for (let k = 0; k < K; k++) for (let i = 0; i < n; i++) {
       const a = k * n + i, b = k * n + (i + 1) % n, cc = (k + 1) * n + i, d = (k + 1) * n + (i + 1) % n;
       idx.push(a, b, cc, b, d, cc);
     }
-    const sc = B.st(B.uOfZ(c[0]));
-    orient(pos, idx, [B.cx, sc.cy, sc.z], idx[0], idx[1], idx[2], !!opts.flip);
-    return geo(pos, null, idx);
+    orient(pos, idx, [B.cx, s0.cy, s0.z], idx[0], idx[1], idx[2], !!opts.flip);
+    return geo(pos, null, idx, normal);
   }
   // a plain (unperforated) region on the same global lattice
   function solidCell(B, z0, z1, t0, t1, off, opts) {

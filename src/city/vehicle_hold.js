@@ -222,6 +222,7 @@
       for (let i = 0; i < spec.walls.length; i++) {
         const w = spec.walls[i]; if (!w) continue;
         walls.push({
+          id: w.id,
           x: (+w.x || 0) * sc, z: (+w.z || 0) * sc,
           w: Math.abs(+w.w || 0) * sc, d: Math.abs(+w.d || 0) * sc,
           y0: w.y0 != null ? +w.y0 * sc : null,
@@ -262,6 +263,7 @@
     H.lastRx = rx;
     R.node.rotation.x = rx;
     R.node.visible = true;
+    if (H.onRamp) H.onRamp(t);
   }
 
   // Keep the walkable slope honest against the ramp's ACTUAL angle rather than
@@ -368,6 +370,15 @@
     if (!grp || !grp.parent) return null;
     if (rec._heldBy) return rec._heldBy === H ? H : null;
     const ent = { kind: "vehicle", rec: rec.isObject3D ? null : rec, grp: grp, local: localPoseOf(H, grp) };
+    // Test all four corners in the carrier's frame. A centre over the
+    // sill alone used to chain a half-loaded vehicle through the ramp.
+    if (H.fitVehicle && !H.fitVehicle(rec, ent)) return null;
+    // A parked load can be secured by the automatic sweep without
+    // anyone first getting in the driver's seat to remove its collider.
+    if (!rec._colliderDetached && rec._detachForHold) {
+      rec._detachForHold(rec);
+      ent.parked = true;
+    }
     H.vehicles.push(ent);
     rec._heldBy = H;
     latchTally++;
@@ -388,7 +399,11 @@
     for (let i = H.vehicles.length - 1; i >= 0; i--) {
       const e = H.vehicles[i];
       if (thing == null || e.rec === thing || e.grp === thing) {
-        if (e.rec) e.rec._heldBy = null;
+        if (e.rec) {
+          e.rec._heldBy = null;
+          if (thing && e.parked && !e.rec.destroyed && e.grp.parent) e.rec._parkAfterHold?.(e.rec);
+        }
+        e.unstrap?.();
         H.vehicles.splice(i, 1);
         if (thing != null) return true;
       }
@@ -536,7 +551,7 @@
       if (!H.alive || !H.grp || !H.grp.parent) continue;
       for (let k = H.vehicles.length - 1; k >= 0; k--) {
         const e = H.vehicles[k];
-        if (!e.grp.parent || (e.rec && e.rec._heldBy !== H)) { if (e.rec) e.rec._heldBy = null; H.vehicles.splice(k, 1); continue; }
+        if (!e.grp.parent || (e.rec && e.rec._heldBy !== H)) { if (e.rec) e.rec._heldBy = null; e.unstrap?.(); H.vehicles.splice(k, 1); continue; }
         if (reassert(H, e)) carriedFrames++;
       }
       for (let k = H.cargo.length - 1; k >= 0; k--) {
@@ -722,6 +737,123 @@
     if (H.rec) H.rec.hold = h;
     if (H.grp.userData) H.grp.userData.cargoHold = h;
     return h;
+  };
+
+  const ATLAS = { floorTop: 1.55, z0: -6.40, z1: 14.80, halfW: 2.0, roof: 5.40,
+    rampLen: 5.71, rampW: 3.95, rest: 0.304 };
+  // Four restraints, buckles and deck shoes in one instanced draw.
+  // Build only at tie-down. The plane carries them without a frame tick.
+  function atlasStraps(H, ent, w, d) {
+    const straps = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 1, 1),
+      new THREE.MeshLambertMaterial({color:0xffffff}), 12);
+    straps.name = "Atlas tie-downs";
+    const piece = new THREE.Object3D(), color = new THREE.Color();
+    let i = 0;
+    function put(a, b, offset, width, depth, length, tint) {
+      piece.position.lerpVectors(a, b, offset);
+      piece.lookAt(b);
+      piece.scale.set(width, depth, length);
+      piece.updateMatrix();
+      straps.setMatrixAt(i, piece.matrix);
+      straps.setColorAt(i++, color.setHex(tint));
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      const a = new THREE.Vector3(sx * w * .36, .59, sz * d * .46);
+      a.applyQuaternion(ent.local.q).add(ent.local.p);
+      const b = new THREE.Vector3(sx * 1.76, ATLAS.floorTop + .03,
+        Math.max(ATLAS.z0 + .15, Math.min(ATLAS.z1 - .15, a.z + sz * 1.27)));
+      put(a, b, .5, .085, .028, a.distanceTo(b), 0xd98619);
+      put(a, b, .7, .11, .052, .16, 0x292d30);
+      put(a, b, .97, .16, .05, .14, 0x41454a);
+    }
+    H.grp.add(straps);
+    return straps;
+  }
+
+  let atlasSerial = 0;
+  // The fort and dynamically delivered Atlas share the same physical room.
+  // The model's closed ramp slopes up aft. The platform uses horizontal
+  // as zero, so put a fixed correction below the live hinge at the sill.
+  CBZ.cityAtlasHold = function (rec, made) {
+    if (!on() || !made?.rig?.state) return null;
+    if (rec.hold) return rec.hold;
+    const N = made.rig && made.rig.state && made.rig.state.nodes;
+    const ramp = N && N.ramp;
+    if (!ramp?.parent || !N.cdoor) return null;
+    let pivot = null;
+    {
+      const body = ramp.parent;
+      pivot = new THREE.Group(); pivot.name = "a400m-ramp-pivot";
+      pivot.position.copy(ramp.position);
+      const flat = new THREE.Group(); flat.name = "a400m-ramp-flat";
+      flat.rotation.x = -ATLAS.rest;                 // the closed skin, laid flat
+      body.add(pivot); pivot.add(flat);
+      body.remove(ramp); ramp.position.set(0, 0, 0); flat.add(ramp);
+    }
+    const A = ATLAS, mid = (A.z0 + A.z1) / 2, len = A.z1 - A.z0;
+    const handle = CBZ.vehicleHold(rec, {
+      id: "a400m-" + (++atlasSerial),
+      label: "Cargo hold",
+      scale: 1,
+      floor: { x: 0, z: mid, w: A.halfW * 2, d: len, top: A.floorTop },
+      roof: A.roof,
+      walls: [
+        { id: "sill", x: 0, z: A.z0, w: 4.3, d: 0.15, y0: 0, y1: A.roof },
+        { x: -(A.halfW + 0.3), z: mid, w: 0.45, d: len, y0: 0, y1: A.roof + 0.6 },     // port side
+        { x: (A.halfW + 0.3), z: mid, w: 0.45, d: len, y0: 0, y1: A.roof + 0.6 },       // starboard side
+        { x: 0, z: A.z1 + 0.3, w: A.halfW * 2 + 0.9, d: 0.5, y0: 0, y1: A.roof + 0.6 }, // the flight-deck bulkhead
+        { x: 0, z: 18.9, w: 5.6, d: 7.0, y0: 0, y1: 7.0 },                              // the nose
+        { x: -3.2, z: -0.4, w: 1.2, d: 8.0, y0: 0, y1: 2.6 },                            // the gear sponsons
+        { x: 3.2, z: -0.4, w: 1.2, d: 8.0, y0: 0, y1: 2.6 },
+        /* no wall for the upswept tail over the ramp: systems/physics.js
+           collide() treats a vehicle's collider at full height, so a y-gated
+           box over the ramp mouth seals it against a tank (measured with the
+           old lifter: the tank stopped 7 m short of the toe). */
+      ],
+      ramp: pivot ? {
+        node: pivot, w: A.rampW, len: A.rampLen, x: 0,
+        sillZ: A.z0, sillTop: A.floorTop, dir: -1,
+        closedRx: A.rest, openRx: -Math.asin((A.floorTop - 0.02) / A.rampLen), seconds: 3.0,
+      } : null,
+    });
+    // In a city the moving platform drives BOTH halves of the tail door.
+    // The battle model keeps its independent supply-drop animation.
+    if (handle && !handle.inert) {
+      made.rig.state.groundHold = true;
+      const H = handle._hold, sill = H.rig.wall("sill");
+      H.fitVehicle = function (v, ent) {
+        const local = ent.local;
+        if (v === rec || v.airClass || v.group === H.grp || v === H.grp) return false;
+        const dims = v.dims || v.group?.userData.vehicleDims || v.userData?.vehicleDims;
+        const w = v.footW || dims?.width || 2, d = v.footL || dims?.length || 4.4;
+        const p = local.p, q = local.q, c = Math.abs(1 - 2 * (q.x * q.x + q.y * q.y));
+        const s = Math.abs(2 * (q.x * q.z + q.y * q.w));
+        const hw = .5 * (w * c + d * s), hd = .5 * (d * c + w * s);
+        const height = dims?.height || v.unit?.height || 1.5;
+        if (!(p.y >= A.floorTop - .35 && p.y + height <= A.roof &&
+              Math.abs(p.x) + hw <= A.halfW && Math.abs(p.z - mid) + hd <= len / 2)) return false;
+        for (const other of H.vehicles) {
+          const box = other.box;
+          if (box && Math.abs(p.x - box.x) < hw + box.hw && Math.abs(p.z - box.z) < hd + box.hd) return false;
+        }
+        ent.box = { x: p.x, z: p.z, hw, hd, y0: A.floorTop, y1: A.floorTop + height };
+        const removeWall = H.rig.interiorWall(ent.box);
+        const straps = atlasStraps(H, ent, w, d);
+        ent.unstrap = function () {
+          removeWall?.();
+          H.grp.remove(straps);
+          straps.geometry.dispose();
+          straps.material.dispose();
+          straps.dispose?.();
+        };
+        return true;
+      };
+      H.onRamp = function (t) {
+        N.cdoor.rotation.x = -0.87 * easeT(Math.min(1, t * 1.65));
+        if (sill) sill.off = t >= 0.94;
+      };
+    }
+    return handle;
   };
 
   // The hold that owns this group / record / world point.

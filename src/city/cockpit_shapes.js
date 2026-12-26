@@ -1369,8 +1369,11 @@
         hudMesh.name = "cockpit-hmd";
         hudMesh.rotation.set(0, Math.PI, 0);
       } else {
-        const brGeo = taper(hW + 0.06, 0.05, 0.1, { top: 0.7, bot: 0.9 });
-        const brY = hy - hH / 2 - 0.03, brZ = hz + 0.01;
+        // Seat the mount just above the coaming in the pilot's sight
+        // line. A bracket hanging from the pane masked the radar below.
+        const brGeo = taper(hW + .025, .024, .052, { top: .7, bot: .9 });
+        const brZ = hz + .01;
+        const brY = ey + (topY - ey) * (brZ - ez) / (topZ - ez) + .015;
         // the combiner's mount is part of the canopy structure, not a prop
         if (V2) frameW.add(brGeo, ex, brY, brZ);
         else { const bracket = put(brGeo, mFrame); bracket.position.set(ex, brY, brZ); bracket.name = "cockpit-hud-bracket"; }

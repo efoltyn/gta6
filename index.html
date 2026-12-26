@@ -1045,7 +1045,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a floating dock + hinged gangway, marina pontoons, and yacht decks.
      Next adopters are one line each — elevators.js (the teleporting cab is
      the reason this exists) and the airliner cabin deck. -->
-<script src="src/systems/platforms_moving.js?v=deck1224+deck1224"></script>
+<script src="src/systems/platforms_moving.js?v=deck1224+deck1224+aviation1226"></script>
 <script src="src/systems/actorcollide.js?v=bodymove1022"></script>
 <!-- A DEAD MAN LIES ON THE FLOOR, IN THE ROOM. Owns every prison corpse's
      transform: clear lie direction, wall depenetration at both ends of the
@@ -1556,9 +1556,9 @@ document.body.appendChild(b);}}catch(e){}})();
      business jet, light single, helicopter variants), shared per type, with
      their gear/surface/door/light animation and a distance LOD. Before every
      module that parks, flies or boards one. -->
-<script src="src/city/airframe_kit.js?v=air1224+pieces1"></script>
-<script src="src/city/airframes.js?v=air1224+sites3+wall6+brk1224+pieces1"></script>
-<script src="src/city/island_airport.js?v=air2+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1+brk1224+q1-board1+career1226"></script>
+<script src="src/city/airframe_kit.js?v=air1224+pieces1+aviation1226"></script>
+<script src="src/city/airframes.js?v=air1224+sites3+wall6+brk1224+pieces1+aviation1226"></script>
+<script src="src/city/island_airport.js?v=air2+l3d2veh+sites3+fences1213+mem1220c+air24+ride1+ride3+hall2+known1+brk1224+q1-board1+career1226+aviation1226"></script>
 <!-- THE AIRFIELD KIT: CBZ.buildAirfield draws EVERY airfield from one spec
      (runway + ICAO paint, lights, approach lights, PAPI, taxiways, nose-in
      stands with docking jet bridges, the walkable terminal, tower, hangars,
@@ -1581,12 +1581,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=towns1224+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=war1226a+career1226+dispatch1226+shops1226"></script>
+<script src="src/city/army.js?v=war1226a+career1226+dispatch1226+shops1226+aviation1226"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=spikes3b+career1226"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
-<script src="src/city/island_military.js?v=racks1+career1226+dispatch1226"></script>
+<script src="src/city/island_military.js?v=racks1+career1226+dispatch1226+aviation1226"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221+sign1226+career1226"></script>
 <!-- Whoever is made at a base while he looks comes out of a tent or from behind a wall (city/comeout.js) -->
 <script src="src/city/comeout.js?v=base1224"></script>
@@ -1791,7 +1791,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/vips.js?v=r50b+pr4+pop1209-nb18"></script>
 <script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226+shops1226"></script>
 <script src="src/city/response_fleet.js?v=career1226+dispatch1226"></script>
-<script src="src/city/aircraftphysics.js?v=crash1224+fly1221+brk1224"></script>
+<script src="src/city/aircraftphysics.js?v=crash1224+fly1221+brk1224+aviation1226"></script>
 <script src="src/city/airfight.js?v=away1222a+chase1226"></script>
 <!-- city/airbreak.js: how any aircraft is hurt, cut at its seams into its own pieces, and how the wreck falls and lies.
      Before airwound.js, aircraft.js and playeraircraft.js, which call it when something is hit. -->
@@ -1820,7 +1820,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=cars5+slump1209+crash4"></script>
-<script src="src/city/playercars.js?v=cars5+slice1224+crash4"></script>
+<script src="src/city/playercars.js?v=cars5+slice1224+crash4+aviation1226"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -1855,8 +1855,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226+dispatch1226"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
-<script src="src/city/playerair.js?v=fixes63+fx1029"></script>
-<script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226"></script>
+<script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226"></script>
+<script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
      eye point from geometry the artists already placed (the modelled captain's
@@ -1868,9 +1868,9 @@ document.body.appendChild(b);}}catch(e){}})();
      cockpit_shapes (geometry — needs CBZ.taperBox from world/carfx.js:353)
      must precede cockpit.js; cockpit_view.js must be last of the four. -->
 <script src="src/city/cockpit_panel.js?v=f35one1022"></script>
-<script src="src/city/cockpit_shapes.js?v=r187a"></script>
-<script src="src/city/cockpit.js?v=r187a+mem1220b+mem1220j+mem1220l"></script>
-<script src="src/city/cockpit_view.js?v=war1226a+brk2"></script>
+<script src="src/city/cockpit_shapes.js?v=r187a+aviation1226"></script>
+<script src="src/city/cockpit.js?v=r187a+mem1220b+mem1220j+mem1220l+aviation1226"></script>
+<script src="src/city/cockpit_view.js?v=war1226a+brk2+aviation1226"></script>
 <!-- BAILOUT: stepping out of a FLYING aircraft. exitAircraft() was written for
      a parked machine — it zeroes attitude and velocity and forces onGround, so
      bailing at 500m teleported the plane flat and landed it. This file owns
@@ -1889,7 +1889,7 @@ document.body.appendChild(b);}}catch(e){}})();
      control hands over (and the reverse on exit). Wired behind the existing
      board/enter APIs — militaryvehicles.js + playeraircraft.js call into it,
      island_airport.js panel/airstair easing honours its open flag. -->
-<script src="src/city/aircraft_doors.js?v=air1224+b2fix1+air24"></script>
+<script src="src/city/aircraft_doors.js?v=air1224+b2fix1+air24+aviation1226"></script>
 <!-- THE DISASTER ISLAND'S REAL MACHINES: a share of the parked cars become real
      cars (vehicles.js), a rooftop helipad with a flyable helicopter
      (playeraircraft.js CBZ.airParkFlyable), the island's weather fed into both.
@@ -1918,7 +1918,7 @@ document.body.appendChild(b);}}catch(e){}})();
      cargo. After platforms_moving.js, interactions.js and aircraft_doors.js
      (which grew a "ramp" door kind for it); before militaryvehicles.js and
      the island builders that declare holds. Revert: ?cfg_VEHICLE_HOLD_V1=0. -->
-<script src="src/city/vehicle_hold.js?v=fw23"></script>
+<script src="src/city/vehicle_hold.js?v=fw23+aviation1226"></script>
 <!-- BOARDING + FOLLOWER ORDERS: CBZ.boarding / CBZ.followerOrder /
      CBZ.boardingHolds. The aircraft_doors grammar (walk → open → step →
      handover → close) generalised to CARS and to N ACTORS AT ONCE, so your
@@ -2301,7 +2301,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- city/ammotruck.js: the truck with the crane that loads a launcher again (city/unitmodels.js builds it) -->
 <script src="src/city/ammotruck.js?v=mis1224c"></script>
-<script src="src/city/militaryvehicles.js?v=war1226a+brk1224+career1226"></script>
+<script src="src/city/militaryvehicles.js?v=war1226a+brk1224+career1226+aviation1226"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
@@ -2562,7 +2562,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Canonical story layer: the diegetic phone mounts first, then the campaign
      director drives the rooftop arrest, prison choice and contract chain. -->
 <script src="src/city/campaign_ui.js?v=perf1224h"></script>
-<script src="src/city/campaign.js?v=r49c&frontier1220"></script>
+<script src="src/city/campaign.js?v=r49c&frontier1220+aviation1226"></script>
 <script src="src/city/cinematics.js?v=word1223+acoustic1225"></script>
 <script src="src/systems/humancontact.js?v=war1226a+fall1208+arms1208+corpse1213-forget-nb20+career1226"></script>
 <!-- THE ONE ROAD ROUTER (systems/roadgraph.js): the motorcade, the map arrows
@@ -2681,10 +2681,10 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226f+range1226"></script>
+<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226f+range1226+aviation1226"></script>
 <script src="src/net/netair.js?v=chase1226"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224+range1226+shops1226"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226"></script>
+<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226+aviation1226"></script>
 <script src="src/net/networld.js?v=net94+net1224+career1226+latency1226c+chase1226"></script>
 <script src="src/net/netcases.js?v=career1226+chase1226"></script>
 <script src="src/net/netseen.js?v=seen1224+dispatch1226+chase1226+range1226"></script>

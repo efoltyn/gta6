@@ -3918,6 +3918,12 @@
   // this instead of maintaining a separate lower-detail helicopter stand-in.
   CBZ.debugBuildPlayerVehicle = CBZ.debugBuildPlayerVehicle || {};
   CBZ.debugBuildPlayerVehicle.helicopter = function () {
+    if (CBZ.airframes && CBZ.debugBuildPlayerAir && CBZ.debugBuildPlayerAir.chopper) {
+      const g = CBZ.debugBuildPlayerAir.chopper({ body: 0x1b2b3c, accent: 0xd14a2a, belly: 0x111820 });
+      g.userData.mainRotor = g.userData.rotor;
+      g.userData.tailRotor = g.userData.trotor;
+      return g;
+    }
     return makeProcedural("helicopter", null, null);
   };
 

@@ -345,7 +345,7 @@
       }
       put("body", fr, { paint: 0.85 });
       // wire-strike cutters: over the gunner, over the pilot, under the nose
-      put("body", [at(box(0.025, 0.06, 0.34), 0, 2.36, 4.30, -0.35), at(box(0.025, 0.06, 0.30), 0, 2.95, 2.62, -0.25),
+      put("body", [at(box(0.025, 0.06, 0.34), 0.218, 2.345, 4.30, -0.35), at(box(0.025, 0.06, 0.30), 0, 2.95, 2.62, -0.25),
         at(box(0.025, 0.24, 0.07), 0, 0.84, 5.10, 0.5)], C.gunmetal);
     }
     yield;
@@ -353,6 +353,25 @@
     put("body", [at(box(0.62, 0.09, 0.34), 0, 1.86, 4.48, -0.25), at(box(0.66, 0.09, 0.36), 0, 2.30, 2.98, -0.25)], C.black);
     [[3.82, 1.18], [2.25, 1.60]].forEach(function (c) {
       const z = c[0], y = c[1];
+      const sy = y + 0.485, sz = z + (y > 1.4 ? 0.731 : 0.661);
+      // Two independent stations, recessed displays, bezel keys, cyclic,
+      // seat pad and harness. All use the existing vertex-colour buckets.
+      put("body", [at(box(0.64, 0.334, 0.12), 0, sy, sz, 0.18),
+        at(box(0.25, 0.122, 0.56), 0, sy - 0.194, sz - 0.09),
+        at(box(0.26, 0.135, 0.12), 0, y + 0.782, z - 0.201)], C.black);
+      put("body", [at(box(0.49, 0.11, 0.46), 0, y - 0.044, z),
+        at(box(0.48, 0.584, 0.07), 0, y + 0.38, z - 0.174)], C.helmet);
+      put("body", [rod([0, y - 0.1, z + 0.319], [0.065, y + 0.32, z + 0.282], 0.018, 6),
+        at(box(0.044, 0.096, 0.046), 0.065, y + 0.32, z + 0.282, -0.15)], C.black);
+      for (const side of [-1, 1]) {
+        const x = side * 0.155;
+        put("body", at(box(0.221, 0.20, 0.016), x, sy, sz - 0.064, 0.18), C.lens);
+        for (let i = 0; i < 4; i++) put("body", at(box(0.024, 0.014, 0.011), x - 0.075 + i * 0.05, sy + 0.118, sz - 0.043), C.edge);
+        put("body", [at(box(0.19, 0.007, 0.006), x, sy, sz - 0.073, 0.18),
+          at(box(0.071, 0.007, 0.006), x, sy + 0.031, sz - 0.068, 0.18)], 0x7bcab1);
+        put("body", at(box(0.045, 0.53, 0.012), x, y + 0.362, z - 0.133, 0, 0, -side * 0.095), C.black);
+        put("crew", at(box(0.045, 0.482, 0.022), x * 0.765, y + 0.459, z + 0.118, 0, 0, -side * 0.174), C.black);
+      }
       put("body", [at(box(0.56, 0.72, 0.10), 0, y + 0.40, z - 0.24), at(box(0.06, 0.40, 0.46), 0.27, y + 0.22, z), at(box(0.06, 0.40, 0.46), -0.27, y + 0.22, z)], C.gunmetal);
       put("crew", [at(box(0.40, 0.52, 0.26), 0, y + 0.44, z - 0.02),
         rod([0.21, y + 0.62, z], [0.15, y + 0.34, z + 0.34], 0.055, 6), rod([-0.21, y + 0.62, z], [-0.15, y + 0.34, z + 0.34], 0.055, 6),
@@ -736,7 +755,8 @@
     // the pilot's (the rear seat, under the IHADSS visor)
     N.crew.userData.crewFigure = true;
     root.userData.pilot = N.crew;
-    root.userData.cockpit = { eye: { x: 0, y: 2.45, z: 2.38 } };
+    root.userData.flightDeck = true;
+    root.userData.cockpit = { eye: { x: 0, y: 2.505, z: 2.38 } };
     root.userData.crewSeats = [
       { job: "Pilot", x: 0, y: 1.60, z: 2.25, yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
       { job: "Copilot/Gunner", x: 0, y: 1.18, z: 3.82, yaw: 0, cushionH: 0.42, floorBelow: 0.42 },
@@ -825,16 +845,22 @@
     const gy = py - agl;
     const flying = agl > 1.2 && !wrecked;
     // ---- rotors: spool, spin, blade flapping -------------------------------------
-    const rpmT = wrecked ? 0 : 1;
+    // Unit models also build aircraft parked on the ramp. Hold a proper
+    // drooped, static blade pose until the first active drive, including
+    // at high frame rates where a tiny spin increment could round to zero.
+    const parked = !!(ctx && ctx.parked);
+    if (parked) R.rpm = 0;
+    else if (flying && R.rpm === 0) R.rpm = 1;
+    const rpmT = wrecked || parked ? 0 : 1;
     R.rpm += (rpmT - R.rpm) * Math.min(1, dt * (wrecked ? 0.3 : 0.8));
-    if (R.rpm < 0.01) R.rpm = 0;
+    if (!rpmT && R.rpm < 0.01) R.rpm = 0;
     R.rotA = (R.rotA + DIM.omega * R.rpm * dt) % TAU;
     R.tA = (R.tA + DIM.omegaTail * R.rpm * dt) % TAU;
     N.rotor.rotation.y = R.rotA;
     N.tail.rotation.x = R.tA;
     const lift = flying ? 1 : 0.12;
     const coneT = -0.035 * (1 - R.rpm) + R.rpm * (0.006 + 0.05 * lift);
-    R.cone = snap ? coneT : R.cone + (coneT - R.cone) * Math.min(1, dt * 3);
+    R.cone = snap || parked ? coneT : R.cone + (coneT - R.cone) * Math.min(1, dt * 3);
     const a1 = flying ? clamp(0.012 + spd * 0.0007 + R.fwdA * 0.004, -0.03, 0.08) : 0;   // disc tilts into the flight
     const coll = R.rpm * (0.03 + 0.11 * lift);
     for (let i = 0; i < 4; i++) {

@@ -889,6 +889,12 @@
       yield;
       G.cabin = mergeG([paintG(buildCabin(L, D), C.dark)]);
       deck(0, 0.82, 3.05, 1.8, 0.13, 0.46, C.dark, 0.42);           // glareshield
+      deck(0, .51, 3.19, 1.8, .54, .12, C.dark, .42);
+      for (const x of [-.68, -.23, .23, .68]) {
+        deck(x, .52, 3.26, .424, .382, .06, C.frame, .42);
+        for (let j = -2; j <= 2; j++)
+          deck(x + j * .067, .37, 3.385, .038, .019, .021, C.seat, .42);
+      }
       deck(0, 0.24, 4.2, 0.4, 0.3, 1.3, C.dark);                    // centre console
       for (const x of [-0.62, 0.62]) {
         yield;
@@ -928,8 +934,7 @@
       G.crew = mergeG(crewParts);
       const glow = [];
       const gl = function (x, y, z, w, h, d, rx) { glow.push(paintG(xf(new THREE.BoxGeometry(w, h, d), x, D + y, APEX - z, rx || 0), C.glow)); };
-      gl(0, 0.52, 3.2, 1.72, 0.5, 0.09, 0.42);                      // the main panel (four MFDs)
-      gl(-0.52, 0.56, 3.3, 0.32, 0.26, 0.06, 0.42); gl(0.52, 0.56, 3.3, 0.32, 0.26, 0.06, 0.42);
+      for (const x of [-.68, -.23, .23, .68]) gl(x, .52, 3.31, .36, .28, .022, .42);
       gl(0, 0.44, 3.78, 0.3, 0.1, 0.34, 0.25);                      // throttle quadrant lights
       gl(0, 1.25, 5.12, 0.56, 0.1, 0.64, -0.2);                     // overhead panel, on the roof behind the panes
       G.glow = mergeG(glow);
@@ -1210,7 +1215,9 @@
     // sits in that seat: from there it is not in the way of anything (so a
     // sightline audit is told it does not stop the pilot's light)
     if (cabin) { cabin.userData.seeThrough = true; root.userData.cabinShell = cabin; }
-    root.userData.cockpit = { eye: { x: 0.62, y: topY(0, APEX - 6.0) - 1.27 + 0.84, z: APEX - 4.32 } };
+    root.userData.cockpitClass = "bomber";
+    root.userData.flightDeck = true;
+    root.userData.cockpit = { eye: { x: 0.53, y: topY(0, APEX - 6.0) - 1.27 + 0.84, z: APEX - 4.32 } };
     root.userData.crewSeats = [
       { job: "Pilot", x: 0.62, y: topY(0, APEX - 6.0) - 1.27, z: APEX - 4.5, yaw: 0, cushionH: 0.45, floorBelow: 0.28 },
       { job: "Mission Commander", x: -0.62, y: topY(0, APEX - 6.0) - 1.27, z: APEX - 4.5, yaw: 0, cushionH: 0.45, floorBelow: 0.28 },

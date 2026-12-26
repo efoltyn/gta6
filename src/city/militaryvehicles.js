@@ -64,6 +64,10 @@
     // a ref-less solid round the machine names it: the box is the AABB of a
     // yawed hull, not a wall, and blood (gore.js) must land on the hull
     if (rec.collider && !rec.collider.ref) rec.collider.veh = rec.group;
+    if (rec.collider && rec.kind !== "plane" && rec.kind !== "heli") {
+      rec._detachForHold = detachParkedCollider;
+      rec._parkAfterHold = restoreParkedCollider;
+    }
     props.push(rec);
     if (rec.kind === "plane" || rec.kind === "heli" && rec.unitId) CBZ.airMarshalBase?.(rec);
     if (CBZ.carLod && CBZ.carLod.watch) CBZ.carLod.watch(rec.group);
@@ -1943,10 +1947,8 @@
     const sideways = Math.abs(Math.sin(rotY)) > 0.5;
     const hx = (sideways ? bl : bw) * 0.5, hz = (sideways ? bw : bl) * 0.5;
     let solid = null;
-    if (made.unitId !== "a400m" && CBZ.colliders) {
+    if (CBZ.colliders) {
       solid = { minX: x - hx, maxX: x + hx, minZ: z - hz, maxZ: z + hz, y0: gy, y1: gy + (made.height || 3), ref: null, veh: grp };
-      if (CBZ.colliderAdd) CBZ.colliderAdd(solid);
-      else { CBZ.colliders.push(solid); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
     }
     grp.userData.milKind = kind;
     grp.userData.milName = opts.name || made.name || made.unitId;
@@ -1962,7 +1964,15 @@
       taken: false, destroyed: false, hot: !!opts.hot, reboard: true, owned: !opts.hot, nation: opts.nation || null,
     };
     if (made.unitId === "ah64_apache") rec.attackHeli = true;
-    if (made.unitId === "a400m") { rec.cargoLifter = true; rec.airClass = "airliner"; rec.armed = false; }
+    if (made.unitId === "a400m") {
+      rec.cargoLifter = true; rec.airClass = "airliner"; rec.armed = false;
+      rec.hold = CBZ.cityAtlasHold?.(rec, made);
+      if (rec.hold && !rec.hold.inert) rec.collider = null;
+    }
+    if (rec.collider) {
+      if (CBZ.colliderAdd) CBZ.colliderAdd(rec.collider);
+      else { CBZ.colliders.push(rec.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    }
     registerVehicle(rec);
     if (opts.onReady) { try { opts.onReady(rec); } catch (e) {} }
     return rec;
@@ -1979,8 +1989,11 @@
       if (type === "heli" || type === "vip") {
         isHeli = true;
         const AB = CBZ.debugBuildAircraft;
-        if (AB) {
-          try { grp = (type === "vip" && AB.vip) ? AB.vip({ name: name }) : (AB.heli ? AB.heli() : null); } catch (e) { grp = null; }
+        // The armed heli builder returns an Apache when its unit is loaded.
+        // A civilian purchase must stay civilian regardless of load order.
+        const build = AB && (type === "vip" ? AB.vip : AB.civil);
+        if (build) {
+          try { grp = build({ name: name, pilot: false }); } catch (e) { grp = null; }
         }
         if (!grp && CBZ.airframes && CBZ.airframes.build) {
           try { grp = CBZ.airframes.build("heli", { variant: type === "vip" ? "vip" : "civil" }); } catch (e) { grp = null; }

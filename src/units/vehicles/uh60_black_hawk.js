@@ -463,24 +463,64 @@
     put("body", [at(box(1.95, 0.55, 0.12), 0, 1.40, 4.05, -0.25), at(box(1.85, 0.08, 0.36), 0, 1.70, 3.95, -0.10),
       at(box(0.36, 0.32, 1.05), 0, 0.95, 3.35), at(box(0.45, 0.10, 0.70), 0, 2.12, 3.25)], C.panel);
     yield;
-    [-0.52, 0, 0.52].forEach(function (x) {
-      put("body", [at(box(0.40, 0.30, 0.02), x - 0.12, 1.43, 3.985, -0.25), at(box(0.40 * (x ? 1 : 0.6), 0.30, 0.02), x + 0.16, 1.43, 3.985, -0.25)], C.screen);
-    });
+    // Keep the display faces coplanar with the raked instrument panel.
+    // The old six screens intersected each other and disappeared into it.
+    const panel = function (x, y, depth, w, h, d) {
+      return at(box(w, h, d), x, 1.40 + 0.969 * y - 0.247 * depth, 4.05 - 0.247 * y - 0.969 * depth, -0.25);
+    };
+    for (const x of [-0.718, -0.36, 0, 0.36, 0.718]) {
+      put("body", panel(x, 0, 0.076, 0.338, 0.33, 0.038), C.black);
+      put("body", panel(x, 0.01, 0.097, 0.286, 0.244, 0.009), C.screen);
+      for (let i = 0; i < 4; i++) put("body", panel(x + (i - 1.5) * 0.06, -0.14, 0.098, 0.032, 0.015, 0.018), C.steel);
+      if (x) {
+        put("body", [panel(x, 0, 0.104, 0.235, 0.007, 0.006),
+          panel(x, 0.032, 0.104, 0.087, 0.006, 0.006), panel(x, -0.032, 0.104, 0.087, 0.006, 0.006)], 0x97d4cc);
+      } else {
+        for (let i = 0; i < 5; i++) {
+          const h = 0.09 + (i % 3) * 0.036;
+          put("body", panel((i - 2) * 0.048, h * 0.5 - 0.084, 0.104, 0.019, h, 0.007), 0x74bb9a);
+        }
+      }
+    }
+    for (const z of [3.12, 3.285, 3.45, 3.615]) {
+      put("body", at(box(0.213, 0.015, 0.106), 0, 1.114, z), C.screen);
+      for (const s of [-1, 1]) put("body", at(box(0.038, 0.04, 0.042), s * 0.135, 1.12, z), C.black);
+    }
     // pilot seats (armoured buckets) + cyclic + collective
     yield;
     [-0.55, 0.55].forEach(function (x) {
       put("body", [at(box(0.56, 0.10, 0.52), x, 1.04, 3.02), at(box(0.58, 0.80, 0.10), x, 1.45, 2.72, 0.14),
         at(box(0.06, 0.62, 0.52), x + 0.30, 1.30, 2.95), at(box(0.06, 0.62, 0.52), x - 0.30, 1.30, 2.95)], C.gunmetal);
+      put("body", [at(box(0.44, 0.08, 0.422), x, 1.096, 3.008),
+        at(box(0.32, 0.177, 0.108), x, 1.889, 2.785, 0.14)], C.canvas);
       put("body", [rod([x, 0.80, 3.48], [x, 1.32, 3.40], 0.02, 6), rod([x + 0.30, 1.05, 3.05], [x + 0.30, 1.22, 3.45], 0.022, 6)], C.black);
     });
     // troop seats: canvas on tube frames (rear bench of 4 facing forward,
     // a middle row of 4, a forward row of 3 facing aft)
     TROOP_SEATS.forEach(function (s) {
       const fwd = s[3];
+      for (const side of [-1, 1]) {
+        const x = s[0] + side * 0.109;
+        put("body", at(box(0.041, 0.479, 0.009), x, 1.461, s[2] - fwd * 0.197, 0, 0, -side * 0.142), C.floor);
+        put("body", at(box(0.052, 0.042, 0.019), x - side * 0.024, 1.256, s[2] - fwd * 0.191), C.steel);
+      }
       put("body", [at(box(0.46, 0.05, 0.42), s[0], 1.15, s[2] + fwd * 0.02), at(box(0.46, 0.55, 0.04), s[0], 1.47, s[2] - fwd * 0.22)], C.canvas);
       put("body", [rod([s[0] - 0.2, 0.78, s[2] + fwd * 0.18], [s[0] - 0.2, 1.15, s[2] + fwd * 0.18], 0.012, 4),
         rod([s[0] + 0.2, 0.78, s[2] + fwd * 0.18], [s[0] + 0.2, 1.15, s[2] + fwd * 0.18], 0.012, 4)], C.steel);
     });
+    // Ceiling rails, grab straps, rear equipment pouches and dome lights.
+    for (const side of [-1, 1]) {
+      const x = side * 0.57;
+      put("body", at(box(0.065, 0.066, 3.87), x, 2.137, 0.07), C.gunmetal);
+      for (const z of [-1.23, -0.05, 1.16]) {
+        put("body", at(box(0.064, 0.016, 0.24), x, 2.101, z), 0xcbcbbd);
+        put("body", [at(box(0.031, 0.11, 0.025), x, 2.055, z + 0.19), at(box(0.031, 0.11, 0.025), x, 2.055, z + 0.353),
+          at(box(0.031, 0.03, 0.177), x, 2.002, z + 0.272)], C.canvas);
+      }
+      put("body", [at(box(0.43, 0.214, 0.108), x, 1.864, -1.997),
+        at(box(0.45, 0.059, 0.125), x, 1.936, -1.982)], C.pack);
+      put("body", at(box(0.042, 0.193, 0.018), x, 1.87, -1.915), C.black);
+    }
     // the gunners' seats behind the windows
     yield;
     [-1, 1].forEach(function (s) { put("body", [at(box(0.42, 0.06, 0.42), s * 0.62, 1.12, 1.55), at(box(0.06, 0.5, 0.42), s * 0.40, 1.38, 1.55)], C.canvas); });
@@ -934,7 +974,8 @@
     // in command's right-hand seat)
     N.crew.userData.crewFigure = true;
     root.userData.pilot = N.crew;
-    root.userData.cockpit = { eye: { x: -0.55, y: 1.86, z: 3.10 } };
+    root.userData.flightDeck = true;
+    root.userData.cockpit = { eye: { x: -0.55, y: 1.925, z: 3.10 } };
     root.userData.crewSeats = [
       { job: "Pilot", x: -0.55, y: 1.10, z: 3.00, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
       { job: "Copilot", x: 0.55, y: 1.10, z: 3.00, yaw: 0, cushionH: 0.42, floorBelow: 0.36 },
@@ -1048,9 +1089,15 @@
     const veh = R.veh;
 
     // ---- rotors ---------------------------------------------------------------
-    const rpmT = wrecked ? 0 : 1;
+    // Unit models also build aircraft parked on the ramp. Hold a proper
+    // drooped, static blade pose until the first active drive, including
+    // at high frame rates where a tiny spin increment could round to zero.
+    const parked = !!(ctx && ctx.parked);
+    if (parked) R.rpm = 0;
+    else if (flying && R.rpm === 0) R.rpm = 1;
+    const rpmT = wrecked || parked ? 0 : 1;
     R.rpm += (rpmT - R.rpm) * Math.min(1, dt * (wrecked ? (R.crashed ? 2.5 : 0.25) : 0.8));
-    if (R.rpm < 0.01) R.rpm = 0;
+    if (!rpmT && R.rpm < 0.01) R.rpm = 0;
     R.rotA = (R.rotA + DIM.omega * R.rpm * dt) % TAU;
     R.tA = (R.tA + DIM.omegaTail * R.rpm * (R.tailBent ? 0 : 1) * dt) % TAU;
     N.rotor.rotation.y = R.rotA;
@@ -1058,7 +1105,7 @@
     const lift = flying ? 1 : 0.15;
     // a Black Hawk's blades droop hard at rest; in flight the disc cones up
     const coneT = -0.055 * (1 - R.rpm) + R.rpm * (-0.01 + 0.058 * lift);
-    R.cone = snap ? coneT : R.cone + (coneT - R.cone) * Math.min(1, dt * 3);
+    R.cone = snap || parked ? coneT : R.cone + (coneT - R.cone) * Math.min(1, dt * 3);
     const a1 = flying ? clamp(0.012 + spd * 0.0006 + R.fwdA * 0.004, -0.03, 0.08) : 0;
     const coll = R.rpm * (0.03 + 0.10 * lift);
     for (let i = 0; i < 4; i++) {

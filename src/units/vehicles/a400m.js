@@ -205,6 +205,7 @@
   }
 
   // ---- what each quad of skin is ---------------------------------------------------
+  const PORTS = [12.4, 9.7, 6.1, -0.2, -3.1];
   const RAMP = { z0: -6.40, z1: -11.85, hw: 2.05, up: 1.15 };
   const CDOOR = { z0: -11.85, z1: -16.55, hw: 1.95, up: 1.25 };
   const PDOOR = { z0: -6.32, z1: -5.24, y0: 1.86, y1: 3.80 };
@@ -216,6 +217,8 @@
       if (Math.abs(z - 18.25) < 0.08 || Math.abs(z - 19.15) < 0.10 || ax < 0.08 || (z > 19.15 && Math.abs(ax - 1.30) < 0.08)) return ["body", "frame"];
       return ["body", "glass"];
     }
+    // Cut all the way through the outer skin behind the rounded ports.
+    if (ax > 2.5 && Math.abs(y - 4.25) < .18 && PORTS.some(p => Math.abs(p - z) < .16)) return ["body", "glass"];
     // the paratroop doors (their own nodes, the same skin)
     if (z > PDOOR.z0 && z < PDOOR.z1 && y > PDOOR.y0 && y < PDOOR.y1 && ax > 1.5) return [x > 0 ? "pdoorL" : "pdoorR", "paint"];
     const S = station(z);
@@ -230,7 +233,8 @@
     aft: ["body", [0, 6.0, TAILBREAK]],
     wingOutL: ["body", [WING_BREAK, wingY(WING_BREAK), wingSt(WING_BREAK).le - 0.4 * wingSt(WING_BREAK).c]],
     wingOutR: ["body", [-WING_BREAK, wingY(WING_BREAK), wingSt(WING_BREAK).le - 0.4 * wingSt(WING_BREAK).c]],
-    ramp: ["body", [0, 1.32, RAMP.z0]],
+    ramp: ["body", [0, 1.55, RAMP.z0]],
+    pilots: ["body", [0, 0, 0]],
     cdoor: ["aft", [0, 5.55, CDOOR.z1 + 0.10]],
     pdoorL: ["body", [2.6, 2.8, (PDOOR.z0 + PDOOR.z1) / 2]],
     pdoorR: ["body", [-2.6, 2.8, (PDOOR.z0 + PDOOR.z1) / 2]],
@@ -280,7 +284,7 @@
   // =====================================================================
   //  THE TEMPLATE: every geometry built once per page
   // =====================================================================
-  const RGB = function (hex) { return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255]; };
+  const RGB = CBZ.unitKit.linearRGB;
   const C = {
     seam: 0x55595d, frame: 0x24282b, gunmetal: 0x3a3d40, black: 0x0c0d0e, rubber: 0x161718, steel: 0x7a7f83,
     interior: 0x56604f, floor: 0x2f3234, roller: 0x8a8d8f, seat: 0x7a2a22, webbing: 0x6a5a3a,
@@ -536,9 +540,14 @@
         const r = sort(cx, cy, cz);
         if (!r) continue;
         const key = r[0] + "|" + r[1];
-        const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: [], n: [] });
+        const L = out[key] || (out[key] = { node: r[0], bucket: r[1], p: [], n: [], idx: [], refs: new Uint32Array(P.length / 3) });
         for (let q = 0; q < 6; q++) {
           const v = idx[t + q];
+          // A shared loft vertex already has its final normal. Keep its
+          // identity inside this part only, including the seam duplicates.
+          if (L.refs[v]) { L.idx.push(L.refs[v] - 1); continue; }
+          L.idx.push(L.p.length / 3);
+          L.refs[v] = L.p.length / 3 + 1;
           L.p.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
           L.n.push(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]);
         }
@@ -548,6 +557,7 @@
         const L = out[k], gg = new THREE.BufferGeometry();
         gg.setAttribute("position", new THREE.Float32BufferAttribute(L.p, 3));
         gg.setAttribute("normal", new THREE.Float32BufferAttribute(L.n, 3));
+        gg.setIndex(out[k].idx);
         list.push({ node: L.node, bucket: L.bucket, g: gg });
       }
       g.dispose();
@@ -559,10 +569,20 @@
       else put(r.node, r.g, "paint", "paint");
     });
     yield;
+    // The flight deck needs an inside face too. Match the station grid
+    // and pane cutouts exactly so light only comes through real glazing.
+    const noseStep = (22.30 + 21.60) / Math.ceil((22.30 + 21.60) / .22);
+    (yield* hullLoft(22.30, 22.30 - noseStep * 27, noseStep + 1e-6, 0, function (x, y, z) {
+      if (y < 4.2 || zoneOf(x, y, z)[1] === "glass") return null;
+      return ["body", "vc"];
+    }, true)).forEach(function (r) { put("body", r.g, C.gunmetal, "vc"); });
     // the hold liner (seen through the open ramp and doors): cargo section only
     (yield* hullLoft(16.4, -16.4, 0.5, -0.14, function (x, y, z) {
-      if (y < 1.45) return null;
-      return [z < TAILBREAK ? "aft" : "body", "vc"];
+      // The moving halves carry the lower liner. A static second skin
+      // here used to seal the loading opening even with both doors open.
+      if (y < 1.45 || (z < RAMP.z0 && Math.abs(x) < 2.12 && y < 5.20)) return null;
+      if (Math.abs(x) > 2.3 && Math.abs(y - 4.25) < .3 && PORTS.some(p => Math.abs(p - z) < .31)) return null;
+      return [zoneOf(x, y, z)[0], "vc"];
     }, true)).forEach(function (r) { put(r.node, r.g, C.interior, "vc"); });
     // the radome joint, frames every few metres, the tail joint
     yield;
@@ -596,53 +616,104 @@
       const lap = [];
       for (let z = 16.2; z > -5.6; z -= 1.2) lap.push(rod([s * (sideX(z, 4.55) + 0.006), 4.55, z], [s * (sideX(z - 1.2, 4.55) + 0.006), 4.55, z - 1.2], 0.012, 4));
       put("body", lap, C.seam);
-      const edge = [];
-      for (let z = RAMP.z0; z > CDOOR.z1; z -= 0.5) {
-        const zz = Math.max(CDOOR.z1, z - 0.5);
-        const hw = z > RAMP.z1 ? RAMP.hw : CDOOR.hw, hw2 = zz > RAMP.z1 ? RAMP.hw : CDOOR.hw;
-        const Sa = station(z).yb, Sb = station(zz).yb;
-        const ya = Sa + (z > RAMP.z1 ? 0.35 : 0.45), yb = Sb + (zz > RAMP.z1 ? 0.35 : 0.45);
-        edge.push(rod([s * hw, ya, z], [s * hw2, yb, zz], 0.022, 4));
+      // The seams move with their own door leaf. Splitting at the
+      // exact hinge keeps both strokes on metal when the ramp opens.
+      for (const door of [RAMP, CDOOR]) {
+        const edge = [], raise = door === RAMP ? .35 : .45;
+        const pt = z => [s * door.hw, station(z).yb + raise, z];
+        for (let z = door.z0; z > door.z1; z -= .5)
+          edge.push(rod(pt(z), pt(Math.max(door.z1, z - .5)), .022, 4));
+        put(door === RAMP ? "ramp" : "cdoor", edge, C.seam);
       }
-      put("body", edge.slice(0, Math.ceil((RAMP.z0 - RAMP.z1) / 0.5)), C.seam);
-      put("aft", edge.slice(Math.ceil((RAMP.z0 - RAMP.z1) / 0.5)), C.seam);
     });
     // cabin windows: small round ports along the hold
     yield;
-    [12.4, 9.7, 6.1, -0.2, -3.1].forEach(function (z) {
+    PORTS.forEach(function (z) {
       [1, -1].forEach(function (s) {
         const y = 4.25, x = s * (sideX(z, y) + 0.01);
-        put("body", at(new THREE.CircleGeometry(0.17, 14), x, y, z, 0, s * PI / 2, 0), null, "glass");
+        put("body", at(new THREE.RingGeometry(.16, .39, 16), s * (Math.abs(x) - .21), y, z, 0, -s * PI / 2, 0), C.interior);
+        put("body", at(new THREE.TorusGeometry(.175, .034, 4, 14), s * (Math.abs(x) - .23), y, z, 0, -s * PI / 2, 0), C.steel);
         put("body", at(new THREE.TorusGeometry(0.18, 0.025, 4, 16), x, y, z, 0, s * PI / 2, 0), C.seam);
       });
     });
 
     yield;
-    // ---- hold: floor, rollers, troop seats, bulkheads ------------------------------
-    put("body", at(box(4.0, 0.10, 21.2), 0, 1.50, 4.2), C.floor);
-    for (let k = -1; k <= 1; k += 2) for (let j = 0; j < 2; j++) {
-      put("body", at(box(0.22, 0.06, 20.6), k * (0.55 + j * 1.1), 1.58, 4.2), C.gunmetal);
+    // ---- Cargo deck. Keep the central 3.8 m lane free of troop seats.
+    // The straps and pans fold against the sides for a vehicle load.
+    const yellow = 0xf0ad28, lip = 0x15191e;
+    const fixture = (x, y, z, w, h, d, col) => put("body", at(box(w,h,d),x,y,z),col);
+    fixture(0,1.50,4.2,4.0,.10,21.2,C.floor);
+    for (const side of [-1, 1]) {
+      for (const x of [.57,1.38]) {
+        fixture(side*x,1.555,4.2,.18,.02,21.10,lip);
+        for (let i=0;i<26;i++) fixture(side*x,1.566,-6+i*.807,.137,.014,.16,C.roller);
+      }
+      fixture(side*1.78,1.559,4.2,.055,.018,21.10,yellow);
+      fixture(side*1.975,1.70,4.2,.065,.32,21.10,C.gunmetal);
+      fixture(side*2.18,2.96,4.47,.052,.083,18.4,C.steel);
+      for (let j=0;j<16;j++) {
+        const z=-4.22+j*1.14;
+        fixture(side*2.10,2.42,z,.102,.92,1.04,C.seat);
+        fixture(side*2.014,2.18,z,.067,.38,1.03,C.webbing);
+        for(const t of [-.34,.34])fixture(side*1.963,2.45,z+t,.036,1.1,.055,lip);
+        fixture(side*1.936,2.41,z,.026,.05,.28,C.roller);
+        fixture(side*1.65,1.565,z,.13,.022,.18,C.steel);
+      }
+      yield;
+      // Structural frames and protected overhead cable runs.
+      for(let i=0;i<10;i++){
+        const z=-5.05+i*2.16;
+        fixture(side*2.44,3.42,z,.12,2.45,.12,C.steel);
+        put("body",rod([side*2.44,4.58,z],[side*1.6,5.49,z],.081,5),C.steel);
+        fixture(side*.83,5.46,z,1.66,.105,.105,C.steel);
+        fixture(side*1.19,5.38,z+.99,.32,.13,1.64,C.panel);
+        put("body",at(box(.225,.052,1.49),side*1.19,5.3,z+.99),0xffefcd,"lamp");
+      }
+      fixture(side*1.63,5.45,4.28,.14,.19,21.33,C.gunmetal);
+      fixture(side*2.36,3.75,4.2,.085,.08,21.1,yellow);
+      fixture(side*2.30,4.7,4.2,.105,.13,21.1,lip);
+      // Twin colour signal lamps and boarding handholds at the aft frame.
+      fixture(side*2.24,3.59,-5.21,.30,.58,.22,C.panel);
+      put("body",rod([side*2.02,2.4,-5.33],[side*2.02,3.52,-5.33],.04,6),yellow);
+      for (const dy of [-.107,.107]) fixture(side*2.24,3.59+dy,-5.34,.157,.148,.05,dy>0?0xc22d18:0x229a5e);
     }
-    yield;
-    [1, -1].forEach(function (s) {
-      // sidewall troop seats (red webbing): a seat pan and a back strip, end to end
-      put("body", [at(box(0.42, 0.05, 18.2), s * 1.72, 2.02, 3.6), at(box(0.04, 0.62, 18.2), s * 1.96, 2.40, 3.6)], C.seat);
-      put("body", [at(box(0.38, 0.05, 18.2), s * 0.42, 2.02, 3.6), at(box(0.04, 0.62, 18.2), s * 0.20, 2.40, 3.6)], C.webbing);
-    });
-    put("body", at(box(4.6, 3.6, 0.10), 0, 3.35, 15.0), C.interior);          // flight deck / hold bulkhead
-
+    fixture(0,5.60,4.28,3.4,.16,21.3,C.interior);
+    fixture(0,3.59,14.99,4.7,4.2,.10,C.interior);
+    fixture(0,2.66,14.87,1.31,2.31,.15,C.panel);
+    fixture(0,2.65,14.775,1.14,2.16,.06,0x878976);
+    fixture(0,3.20,14.73,.43,.41,.044,0x192828);
+    fixture(.37,2.55,14.69,.22,.063,.086,yellow);
+    for (let j=0;j<3;j++) {
+      fixture(-1.37,2.05+j*.65,14.60,.95,.60,.48,C.gunmetal);
+      fixture(-1.37,2.15+j*.65,14.34,.38,.045,.09,C.steel);
+    }
+    fixture(1.35,2.8,14.71,.86,1.28,.27,C.panel);
+    for(let i=0;i<5;i++)for(let j=0;j<4;j++)
+      fixture(1.14+j*.14,2.46+i*.18,14.56,.08,.085,.04,j===3?yellow:C.roller);
     yield;
     // ---- the cockpit: panel, glareshield, pedestal, seats, the crew --------------------
     put("body", [at(box(3.2, 0.62, 0.20), 0, 5.12, 19.55, -0.35), at(box(3.1, 0.10, 0.50), 0, 5.50, 19.40, -0.12),
       at(box(0.62, 0.40, 1.30), 0, 4.62, 18.65), at(box(1.6, 0.14, 0.9), 0, 6.42, 18.35)], C.panel);
     [-1, 1].forEach(function (s) {
-      for (let k = 0; k < 3; k++) put("body", at(box(0.36, 0.30, 0.02), s * (0.45 + k * 0.42), 5.15, 19.66, -0.35), C.screen);
+      // Pilot-facing bezels and spaced keys on the sloped panel.
+      for (let k = 0; k < 3; k++) {
+        const x = s * (.45 + k * .42);
+        put("body", at(box(.38, .34, .026), x, 5.15, 19.42, -.35), C.black);
+        put("body", at(box(.32, .27, .016), x, 5.15, 19.396, -.35), C.screen);
+        for (let j = -2; j <= 2; j++)
+          put("body", at(box(.034, .013, .017), x + j * .062, 5.005, 19.45, -.35), C.floor);
+      }
+      for (const off of [-.07, .07]) {
+        const x = s * .15 + off;
+        put("body", rod([x, 4.8, 18.82], [x, 4.97, 18.76], .016, 6), C.gunmetal);
+        put("body", at(box(.104, .07, .095), x, 4.98, 18.76, -.3), C.black);
+      }
       put("body", [at(box(0.58, 0.10, 0.55), s * 0.75, 4.62, 18.30), at(box(0.60, 0.80, 0.10), s * 0.75, 5.05, 17.98, 0.12)], C.gunmetal);
       put("body", rod([s * 1.15, 4.70, 18.75], [s * 1.18, 5.00, 18.85], 0.025, 6), C.black);     // the side stick
     });
     put("body", at(box(3.4, 0.08, 3.0), 0, 4.35, 18.5), C.floor);
-    put("body", figure("pilot", 0.75, 4.67, 18.30, 0));
-    put("body", figure("pilot", -0.75, 4.67, 18.30, 0));
+    put("pilots", figure("pilot", 0.75, 4.67, 18.30, 0));
+    put("pilots", figure("pilot", -0.75, 4.67, 18.30, 0));
 
     yield;
     // ---- the wing-body fairing, the dorsal fin, sponsons ---------------------------------
@@ -655,10 +726,10 @@
     [1, -1].forEach(function (s) {
       // the sponson: a long blended fairing on the lower side, not a pod
       put("body", sloft([{ z: 4.4, x: s * 2.30, y: 1.95, w: 0.10, t: 0.20, b: 0.15, p: 2.2 },
-        { z: 3.7, x: s * 2.40, y: 1.95, w: 0.55, t: 0.95, b: 0.86, p: 2.4 },
-        { z: 2.6, x: s * 2.48, y: 1.95, w: 0.80, t: 1.15, b: 1.02, p: 2.8 },
-        { z: -3.6, x: s * 2.48, y: 1.95, w: 0.80, t: 1.15, b: 1.02, p: 2.8 },
-        { z: -4.7, x: s * 2.42, y: 2.00, w: 0.58, t: 0.95, b: 0.86, p: 2.4 },
+        { z: 3.7, x: s * 2.50, y: 1.95, w: 0.45, t: 0.95, b: 0.86, p: 2.4 },
+        { z: 2.6, x: s * 2.68, y: 1.95, w: 0.60, t: 1.15, b: 1.02, p: 2.8 },
+        { z: -3.6, x: s * 2.68, y: 1.95, w: 0.60, t: 1.15, b: 1.02, p: 2.8 },
+        { z: -4.7, x: s * 2.53, y: 2.00, w: 0.47, t: 0.95, b: 0.86, p: 2.4 },
         { z: -5.25, x: s * 2.32, y: 2.10, w: 0.12, t: 0.25, b: 0.25, p: 2.2 }], 28), "paint");
       // the gear bay slots in the sponson belly
       put("body", at(box(0.95, 0.02, 6.2), s * 2.55, 0.925, -0.4), C.black);
@@ -810,14 +881,23 @@
     yield;
     // ---- ramp + cargo door: the inner faces ---------------------------------------------
     {
-      const r0 = [0, station(RAMP.z0).yb + 0.40, RAMP.z0], r1 = [0, station(RAMP.z1).yb + 0.40, RAMP.z1];
-      put("ramp", slab(r0, r1, 3.95, 0.10), C.floor);
-      // the toes (the ramp extensions) at the sill
-      [-1, 0, 1].forEach(function (k) { put("ramp", at(box(1.0, 0.05, 0.6), k * 1.2, r1[1] + 0.02, r1[2] + 0.25), C.gunmetal); });
+      // Build on the exact axis of the moving floor. The top face runs
+      // from the 1.55 m sill to within two centimetres of the tarmac.
+      const rampStrip = (x, h, l, w, t, d, col) => {
+        const rx=.304, cs=Math.cos(rx), sn=Math.sin(rx);
+        put("ramp",at(box(w,t,d),x,1.55+h*cs+l*sn,RAMP.z0+h*sn-l*cs,rx),col);
+      };
+      rampStrip(0,-.06,2.855,3.95,.12,5.71,C.floor);
+      for(const s of [-1,1]){
+        rampStrip(1.79*s,.008,2.855,.066,.016,5.71,yellow);
+        for(const x of [.57,1.38])rampStrip(x*s,.009,2.855,.145,.018,5.71,C.roller);
+        for(let j=0;j<11;j++)rampStrip(s*.985,.016,.3+j*.49,.49,.032,.052,lip);
+      }
+      for(let i=-4;i<=4;i++)rampStrip(.43*i,.016,5.62,.426,.032,.16,i%2?lip:yellow);
       const c0 = [0, station(CDOOR.z0).yb + 0.52, CDOOR.z0], c1 = [0, station(CDOOR.z1 + 0.2).yb + 0.52, CDOOR.z1 + 0.2];
       put("cdoor", slab(c0, c1, 3.8, 0.08), C.interior);
       // the ramp's hinge fairings
-      [1, -1].forEach(function (s) { put("body", at(cylX(0.10, 0.5, 8), s * 1.9, 1.32, RAMP.z0), C.gunmetal); });
+      [1, -1].forEach(function (s) { put("body", at(cylX(0.10, 0.5, 8), s * 1.9, 1.55, RAMP.z0), C.gunmetal); });
     }
     yield;
     // ---- paratroop doors: the panel's inner face, the deflector, the jumpmasters ----------
@@ -1178,6 +1258,10 @@
     R.rig = rig;
     root.userData.rig = rig;
     root.userData.aircraftDims = { family: "A400M", length: DIM.length, span: DIM.span, height: DIM.height, bodyW: DIM.fusW, bodyL: 43.9 };
+    root.userData.pilot = N.pilots;
+    N.pilots.userData.crewFigure = true;
+    root.userData.flightDeck = true;
+    root.userData.cockpit = { eye: { x: -.75, y: 5.76, z: 18.48 } };
     root.userData.crewSeats = [
       { job: "Pilot", x: -0.75, y: 4.67, z: 18.30, yaw: 0 }, { job: "Copilot", x: 0.75, y: 4.67, z: 18.30, yaw: 0 },
       { job: "Loadmaster", x: 0, y: 1.60, z: -5.2, yaw: PI },
@@ -1629,8 +1713,10 @@
     const rampT = (airborne && cdsRun && !dead) ? 1 : 0;
     R.ramp = snap ? rampT : clamp(R.ramp + Math.sign(rampT - R.ramp) * dt / 4, 0, 1);
     const rs = smooth(0, 1, R.ramp);
-    hinge(N.ramp, A.x, -0.33 * rs);
-    hinge(N.cdoor, A.x, -1.05 * rs);
+    if (!R.groundHold) {
+      hinge(N.ramp, A.x, -0.33 * rs);
+      hinge(N.cdoor, A.x, -1.05 * rs);
+    }
     // ---- gear: down parked, up into the sponsons and the nose bay in flight
     const gearT = airborne || (dead && !R.crashed) ? 0 : 1;
     R.gear = snap ? gearT : clamp(R.gear + Math.sign(gearT - R.gear) * dt / 6, 0, 1);

@@ -281,7 +281,10 @@
     R.contract = null;
     if (R.marker) disposeProp(R.marker);
     R.marker = null; R.markerTarget = null; R.markerPoint = null;
+    const flight = R.helicopter && R.helicopter.userData.airframe;
+    if (flight && CBZ.airframes) CBZ.airframes.dispose(flight);
     for (let i = 0; i < R.props.length; i++) disposeProp(R.props[i]);
+    if (flight && flight.parent) flight.parent.remove(flight);
     R.props.length = 0;
     for (let i = 0; i < R.actors.length; i++) releaseActor(R.actors[i]);
     R.actors.length = 0;
@@ -315,35 +318,18 @@
   }
 
   function makeHelicopter() {
-    // Use the most detailed in-game light-helicopter art pass: tapered pod and
-    // boom, bubble canopy, cowl/exhaust, real skids, four-blade main rotor,
-    // tail rotor, livery, and navigation lights. It is the same asset players
-    // can see in the vehicle catalog, not a prologue-only approximation.
-    if (CBZ.debugBuildPlayerVehicle && CBZ.debugBuildPlayerVehicle.helicopter) {
-      try {
-        const inner = CBZ.debugBuildPlayerVehicle.helicopter();
-        if (inner) {
-          const group = new THREE.Group();
-          group.add(inner);
-          group.userData.rotor = inner.userData.mainRotor || inner.getObjectByName("heli_mainRotor");
-          group.userData.trotor = inner.userData.tailRotor || inner.getObjectByName("heli_tailRotor");
-          return group;
-        }
-      } catch (e) {}
-    }
-    // First fallback is the flyable personal-chopper asset.
-    if (CBZ.debugBuildPlayerAir && CBZ.debugBuildPlayerAir.chopper) {
-      try {
-        const inner = CBZ.debugBuildPlayerAir.chopper();
-        if (inner) {
-          const group = new THREE.Group();
-          inner.position.y = 1.05;                 // skid bottoms → outer origin
-          group.add(inner);
-          group.userData.rotor = inner.userData.rotor;
-          group.userData.trotor = inner.userData.trotor;
-          return group;
-        }
-      } catch (e) {}
+    // Use the same cabin, skids and paired rotor assemblies as the air
+    // taxi, in the campaign's navy and orange livery. Datum is the skids.
+    const vehicle = CBZ.debugBuildPlayerVehicle, air = CBZ.debugBuildPlayerAir;
+    const h = vehicle && vehicle.helicopter ? vehicle.helicopter()
+      : air && air.chopper && CBZ.airframes ? air.chopper({ body: 0x1b2b3c, accent: 0xd14a2a, belly: 0x111820 }) : null;
+    if (h) {
+      const ud = h.userData;
+      ud.rotor = ud.rotor || ud.mainRotor;
+      ud.trotor = ud.trotor || ud.tailRotor;
+      const pilot = ud.airframe && CBZ.airSeatCosmeticPilot && CBZ.airSeatCosmeticPilot(ud.airframe, "heli", "Insertion");
+      if (pilot) pilot.group.visible = true;
+      return h;
     }
     // fallback: the legacy box stand-in (only if playerair.js failed to load)
     const group = new THREE.Group();
@@ -361,6 +347,21 @@
     group.userData.rotor = rotor;
     group.userData.mast = mast;
     return group;
+  }
+
+  function landHelicopter(dt, duration, height) {
+    const h = R.helicopter, ud = h.userData;
+    const t = Math.min(1, R.t / duration), eased = t * t * (3 - 2 * t);
+    h.position.set(R.pad.x, R.pad.y + height * (1 - eased), R.pad.z);
+    const spin = 1 - Math.min(0.5, Math.max(0, R.t - duration) * 0.16);
+    if (ud.airframe) {
+      CBZ.airframes.animate(ud.airframe, { rotor: spin, running: true, landing: t < 1, lights: "on" }, dt);
+      CBZ.airframes.poseDoor(ud.airframe, "PAX", Math.max(0, Math.min(1, (R.t - duration + 0.42) / 0.42)));
+    } else {
+      if (ud.rotor) ud.rotor.rotation.y += dt * 28 * spin;
+      if (ud.trotor) ud.trotor.rotation.x += dt * 28 * 5.6 * spin;
+    }
+    return t >= 1;
   }
 
   function helipad() {
@@ -827,17 +828,7 @@
     const P = player();
     if (!P || !P.pos || !R.pad || !R.helicopter) return;
     R.t += dt;
-    const rotor = R.helicopter.userData.rotor;
-    if (rotor) rotor.rotation.y += dt * 17;
-    const trotor = R.helicopter.userData.trotor;
-    if (trotor) trotor.rotation.x += dt * 26;
-    if (R.t < 3.4) {
-      const q = Math.min(1, R.t / 3.4);
-      const ease = q * q * (3 - 2 * q);
-      const y = R.pad.y + 19 * (1 - ease) + 0.75;
-      R.helicopter.position.set(R.pad.x, y - 0.7, R.pad.z);
-      return;
-    }
+    if (!landHelicopter(dt, 3.4, 19)) return;
     // Runtime release is separate from the durable checkpoint flag. Reloading a
     // save written after the first landing used to skip this entire block, leave
     // the actor inside the helicopter, and make WASD appear to move only the
@@ -1006,18 +997,7 @@
     const P = player();
     if (!P || !P.pos || !R.pad || !R.helicopter) return;
     R.t += dt;
-    const rotor = R.helicopter.userData.rotor;
-    if (rotor) rotor.rotation.y += dt * 18;
-    const trotor = R.helicopter.userData.trotor;
-    if (trotor) trotor.rotation.x += dt * 28;
-    const duration = 4.2;
-    if (R.t < duration) {
-      const q = Math.min(1, R.t / duration);
-      const ease = q * q * (3 - 2 * q);
-      const y = R.pad.y + 23 * (1 - ease) + 0.8;
-      R.helicopter.position.set(R.pad.x, y - 0.7, R.pad.z);
-      return;
-    }
+    if (!landHelicopter(dt, 4.2, 23)) return;
     state().flags.spyInserted = true;
     recordPhase(PHASE.SPY_INTEL);
     activatePhase(true);

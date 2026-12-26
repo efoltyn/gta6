@@ -93,20 +93,20 @@
      black-and-white police airframes. It used to be a separate 30-box
      stand-in (taper boxes, a box blade, cube nav lights) built only here.
 
-     Contract kept: { grp, rotor, trotor }. grp's origin sits 1.0 m above the
-     skid bottoms (makeChopper lands it at floor + 1.0, the ride glues the
-     player at origin - 1.0, the campaign prologue lifts it 1.05). rotor spins
+     The taxi origin is 1.0 m above its skids. In campaign scenes the
+     origin is the contact plane itself. The main rotor spins
      about local Y, trotor about local X; the airframe's second blade pair is
      parented to the first so one rotation turns all four blades. */
   const SKID_DROP = 1.0;
   const TAXI_LIVERY = { body: 0xe8b23c, belly: 0xf2f3f5, accent: 0x1c2026, accent2: 0x3c434c };
-  function buildChopperGroup() {
+  function buildChopperGroup(sceneLivery) {
     const grp = new THREE.Group();
     grp.name = "player-chopper";
     const AF = CBZ.airframes;
     if (!AF || !AF.build) return { grp: grp, rotor: null, trotor: null };
-    const inner = AF.build("heli", { variant: "civil", livery: TAXI_LIVERY });
-    inner.position.y = -SKID_DROP;
+    const inner = AF.build("heli", { variant: "civil", livery: sceneLivery || TAXI_LIVERY });
+    // The airframe already extends from the cabin datum down to the skids.
+    inner.position.y = inner.userData.belly - (sceneLivery ? 0 : SKID_DROP);
     grp.add(inner);
     const rig = AF.rig(inner);
     const pair = function (list, axis) {
@@ -134,13 +134,18 @@
   // the rotor blur fades in with rpm (the airframe's own disc)
   function chopperBlur(c) {
     const d = c.group && c.group.userData.rotorDisc;
-    if (d && d.material) d.material.opacity = Math.max(0, Math.min(0.3, (c.spin - 0.3) * 0.45));
+    if (d && d.material) d.material.opacity = Math.max(0, Math.min(CBZ.ROTOR_HAZE || 0.07, (c.spin - 0.3) * 0.12));
   }
 
   function makeChopper(P) {
     const r = arenaRoot(); if (!r) return null;
     const built = buildChopperGroup();
     const grp = built.grp, rotor = built.rotor, trotor = built.trotor;
+    const af = grp.userData.airframe;
+    if (!af) return null;
+    const cabin = CBZ.airframes.cabin(af);
+    const pilot = CBZ.airSeatCosmeticPilot && CBZ.airSeatCosmeticPilot(af, "heli", "Air taxi");
+    if (pilot) pilot.group.visible = true;
     // No floating "YOUR CHOPPER" word over your helicopter — it's the only one
     // you summoned and the only one landing on you, so it reads as yours. A
     // hovering label broke the fourth wall and was removed.
@@ -150,10 +155,11 @@
     const px = P.pos.x, pz = P.pos.z;
     const ang = rng() * 6.28;
     const land = { x: px + Math.cos(ang) * 7, z: pz + Math.sin(ang) * 7 };
-    land.y = floorAt(land.x, land.z) + 1.0;
+    land.y = floorAt(land.x, land.z) + SKID_DROP;
     grp.position.set(land.x + Math.cos(ang) * 30, CRUISE_Y, land.z + Math.sin(ang) * 30);
     return {
       group: grp, rotor, trotor, pos: grp.position,
+      seat: cabin.seats[1], seatRef: { cushion: cabin.cushion, floorBelow: 0 },
       phase: "incoming", land, waitT: LAND_WAIT, rideT: 0, dest: null, spin: 1,
     };
   }
@@ -168,12 +174,23 @@
       if (m && !m._shared && m.dispose) { try { m.dispose(); } catch (e) {} }
     });
   }
+  function releaseRider(c) {
+    const ch = c && c.rider;
+    if (ch && ch.seatRef === c.seatRef) {
+      ch.sitting = false; ch.seatRef = null;
+      if (ch.group) ch.group.rotation.set(0, c.group.rotation.y, 0);
+    }
+    if (c) c.rider = null;
+    g.cityChopperRide = false;
+  }
   function despawnChopper() {
     if (!chopper) return;
+    releaseRider(chopper);
     if (chopper.group && chopper.group.parent) chopper.group.parent.remove(chopper.group);
     const af = chopper.group && chopper.group.userData.airframe;
     if (af && CBZ.airframes && CBZ.airframes.dispose) CBZ.airframes.dispose(af);
     disposeGroup(chopper.group);
+    if (af && af.parent) af.parent.remove(af);
     chopper = null;
     g.cityChopperRide = false;
   }
@@ -196,8 +213,14 @@
     const targetSpin = (c.phase === "landed") ? 0.45 : 1.0;
     c.spin += (targetSpin - c.spin) * Math.min(1, dt * 2);
     if (c.rotor) c.rotor.rotation.y += dt * 46 * c.spin;
-    if (c.trotor) c.trotor.rotation.x += dt * 64 * c.spin;
+    if (c.trotor) c.trotor.rotation.x += dt * 46 * 5.6 * c.spin;
     chopperBlur(c);
+    const af = c.group.userData.airframe;
+    const doorTarget = c.phase === "landed" || c.phase === "unloading" ? 1 : 0;
+    if ((c.door || 0) !== doorTarget && af) {
+      c.door = Math.max(0, Math.min(1, (c.door || 0) + (doorTarget ? 1 : -1) * 1.75 * dt));
+      CBZ.airframes.poseDoor(af, "PAX", c.door);
+    }
 
     if (c.phase === "incoming") {
       const L = c.land;
@@ -214,9 +237,13 @@
         const gMul = CBZ.aeroPhysics.groundEffectMul(Math.max(0, c.pos.y - L.y), 9.4);
         vstep *= 1 / gMul;   // bigger ground-effect bonus → smaller allowed descent step
       }
-      if (dl < 6) c.pos.y += Math.max(-vstep, Math.min(vstep, dy));
-      c.group.rotation.y = Math.atan2(dx, dz);
-      if (dl < 0.8 && Math.abs(dy) < 0.6) { c.phase = "landed"; c.waitT = LAND_WAIT; note("Chopper down, walk under it to board.", 3); }
+      if (dl < 6) c.pos.y += Math.max(-vstep, Math.min(vstep, dy * Math.min(1, dt * 4)));
+      if (dl > 0.4) c.group.rotation.y = Math.atan2(dx, dz);
+      if (dl < 0.8 && Math.abs(dy) < 0.035) {
+        c.pos.y = L.y;
+        c.phase = "landed"; c.waitT = LAND_WAIT;
+        note("Chopper down, walk up to board.", 3);
+      }
       return;
     }
 
@@ -224,7 +251,7 @@
       c.waitT -= dt;
       if (P) {
         const d = Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z);
-        if (d < BOARD_DIST) {
+        if (d < BOARD_DIST && !P.driving && !P._aircraft && c.door > 0.86) {
           c.phase = "ride"; c.dest = rideDest(); c.rideT = 0;
           g.cityChopperRide = true;
           // (CUT: the "🚁 BOARDED" centre flash — you can SEE you're in the
@@ -238,34 +265,49 @@
       return;
     }
 
-    if (c.phase === "ride") {
+    if (c.phase === "ride" || c.phase === "unloading") {
       c.rideT += dt;
-      // glue the player inside the cabin
-      if (P) {
-        // on the cabin floor of the airframe, not at its skid line
-        const af = c.group && c.group.userData.airframe, cab = af && af.userData.cabin;
-        P.pos.x = c.pos.x; P.pos.y = c.pos.y - SKID_DROP + ((cab && cab.floorTop) || 0); P.pos.z = c.pos.z;
-        P.vy = 0; P.grounded = false;
-        if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
-      } else { c.phase = "leaving"; return; }    // player died mid-flight → bail
+      if (!P) { releaseRider(c); c.phase = "leaving"; return; }
       const D = c.dest;
       const dx = D.x - c.pos.x, dz = D.z - c.pos.z, dl = Math.hypot(dx, dz);
       // climb to cruise first; once high, run for the destination, then settle
-      const wantY = (dl > 14) ? CRUISE_Y : (floorAt(D.x, D.z) + 1.2);
-      const dy = wantY - c.pos.y, vstep = HELI_CLIMB * dt;
-      c.pos.y += Math.max(-vstep, Math.min(vstep, dy));
-      if (c.pos.y > CRUISE_Y - 6 || dl < 14) {
+      const wantY = dl > 14 ? CRUISE_Y : floorAt(D.x, D.z) + SKID_DROP;
+      const dy = wantY - c.pos.y, vstep = c.door ? 0 : HELI_CLIMB * dt;
+      c.pos.y += Math.max(-vstep, Math.min(vstep, dy * Math.min(1, dt * 4)));
+      if (!c.door && (c.pos.y > CRUISE_Y - 6 || dl <= 14)) {
         const step = HELI_SPEED * dt;
         if (dl > 0.5) { c.pos.x += (dx / dl) * Math.min(step, dl); c.pos.z += (dz / dl) * Math.min(step, dl); }
-        c.group.rotation.y = Math.atan2(dx, dz);
-        c.group.rotation.z = Math.max(-0.25, Math.min(0.25, -(dx) * 0.01));
+        if (dl > 0.5) c.group.rotation.y = Math.atan2(dx, dz);
+        const bank = dl < 1 ? 0 : Math.max(-0.25, Math.min(0.25, -dx * 0.01));
+        c.group.rotation.z += (bank - c.group.rotation.z) * Math.min(1, 4 * dt);
       }
-      // arrived: set the player down and let the bird leave
-      if (dl < 1.6 && c.pos.y < floorAt(D.x, D.z) + 2.0) {
-        const gy = floorAt(D.x, D.z);
-        P.pos.set(D.x, gy, D.z); P.vy = 0; P.grounded = true;
+      // Resolve the cabin attachment after movement. A one-frame lag at
+      // cruise put the rider outside the fuselage on slower phones.
+      P.pos.set(c.seat.x, af.position.y + af.userData.cabin.floorTop, c.seat.z);
+      P.pos.applyQuaternion(c.group.quaternion).add(c.pos);
+      P.vy = 0; P.grounded = false;
+      const ch = CBZ.playerChar;
+      if (ch && ch.group) {
+        c.rider = ch;
+        ch.sitting = true; ch.seatRef = c.seatRef;
+        ch.group.position.copy(P.pos);
+        ch.group.quaternion.copy(c.group.quaternion);
+      }
+      if (dl < 0.6 && Math.abs(wantY - c.pos.y) < 0.035) {
+        c.pos.y = wantY;
+        c.phase = "unloading";
+        if (!c.door || c.door < 1) return;
+        // Set down beside a skid, choosing the side with level footing.
+        const h = c.group.rotation.y;
+        for (const side of [1, -1]) {
+          const x = c.pos.x + side * 1.88 * Math.cos(h), z = c.pos.z - side * 1.88 * Math.sin(h);
+          P.pos.set(x, floorAt(x, z), z);
+          if (CBZ.collide) CBZ.collide(P.pos, P.radius || 0.55, P.pos.y + 0.25, P.pos.y + 1.7);
+          if (Math.abs(P.pos.y + SKID_DROP - wantY) < 0.5 && Math.hypot(P.pos.x - c.pos.x, P.pos.z - c.pos.z) > 1.6) break;
+        }
+        P.pos.y = floorAt(P.pos.x, P.pos.z); P.vy = 0; P.grounded = true;
         if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.position.copy(P.pos);
-        g.cityChopperRide = false;
+        releaseRider(c);
         c.phase = "leaving";
         // (CUT: "🚁 Dropped at X." — your feet are on the ground and the bird
         // is climbing away over your head; the world already said it.)
@@ -275,6 +317,7 @@
 
     if (c.phase === "leaving") {
       g.cityChopperRide = false;
+      if (c.door) return;
       // (on over the roofs the way its nose points, and gone where it is a dot, not over his head)
       const h = c.group.rotation.y, P = CBZ.player && CBZ.player.pos; c.pos.y = Math.min(CRUISE_Y + 18, c.pos.y + HELI_CLIMB * dt);
       c.pos.x += Math.sin(h) * HELI_SPEED * dt; c.pos.z += Math.cos(h) * HELI_SPEED * dt;
@@ -859,7 +902,7 @@
     const P = player(); if (!P) return false;
     chopper = makeChopper(P);
     if (!chopper) { note("Chopper unavailable right now.", 2); return false; }
-    note("Personal chopper inbound, stand clear, then walk under it to board.", 3.6);
+    note("Personal chopper inbound. Approach once the cabin door opens.", 3.6);
     if (CBZ.sfx) CBZ.sfx("whoosh");
     return true;
   };
@@ -905,7 +948,7 @@
 
   // ---- studio hook: pure mesh builders for tools/studio.mjs expr shots ----
   CBZ.debugBuildPlayerAir = {
-    chopper: function () { return buildChopperGroup().grp; },
+    chopper: function (sceneLivery) { return buildChopperGroup(sceneLivery).grp; },
     strikeJet: function (airframe) { const b = buildStrikeJet(AIRFRAME[airframe] || AIRFRAME.f35); return b ? b.grp : null; },
   };
 

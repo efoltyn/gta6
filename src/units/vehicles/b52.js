@@ -151,7 +151,7 @@
   // =====================================================================
   //  THE TEMPLATE: every geometry and the node tree, built once per page
   // =====================================================================
-  const RGB = function (hex) { return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255]; };
+  const RGB = CBZ.unitKit.linearRGB;
   const C = {
     paint: 0x50555b, radome: 0x34373b, seam: 0x2c2f33, black: 0x0c0d0e, duct: 0x16181a, fan: 0x5d6166,
     metal: 0x8d9298, lip: 0xa3a8ae, rubber: 0x18191a, gear: 0xb6bac0, steel: 0x6b7077, interior: 0x2a2d30,
@@ -362,11 +362,11 @@
       const out = new Float32Array(N * 3);
       const paint = col === "paint" || (col && typeof col === "object");
       const tint = col && typeof col === "object" ? col.paint : 1;
-      const base = paint ? null : RGB(col);
+      const base = RGB(paint ? C.paint : col);
       for (let i = 0; i < N; i++) {
         let r, gg, b;
         if (paint) {
-          const pc = RGB(C.paint), w = tint * weather(p.getX(i), p.getY(i), p.getZ(i), n ? n.getY(i) : 0, wing);
+          const pc = base, w = tint * weather(p.getX(i), p.getY(i), p.getZ(i), n ? n.getY(i) : 0, wing);
           r = pc[0] * w; gg = pc[1] * w; b = pc[2] * w;
         } else { r = base[0]; gg = base[1]; b = base[2]; }
         out[i * 3] = r; out[i * 3 + 1] = gg; out[i * 3 + 2] = b;
@@ -510,9 +510,14 @@
         const cz = (P[a * 3 + 2] + P[b * 3 + 2] + P[c * 3 + 2] + P[e * 3 + 2]) / 4;
         const r = sort(cx, cy, cz);
         if (!r) continue;
-        const L = out[r] || (out[r] = { p: [], n: [] });
+        const L = out[r] || (out[r] = { p: [], n: [], idx: [], refs: new Uint32Array(P.length / 3) });
         for (let q = 0; q < 6; q++) {
           const v = idx[t + q];
+          // A shared loft vertex already has its final normal. Keep its
+          // identity inside this part only, including the seam duplicates.
+          if (L.refs[v]) { L.idx.push(L.refs[v] - 1); continue; }
+          L.idx.push(L.p.length / 3);
+          L.refs[v] = L.p.length / 3 + 1;
           L.p.push(P[v * 3], P[v * 3 + 1], P[v * 3 + 2]);
           L.n.push(Nn[v * 3], Nn[v * 3 + 1], Nn[v * 3 + 2]);
         }
@@ -523,6 +528,7 @@
         const gg = new THREE.BufferGeometry();
         gg.setAttribute("position", new THREE.Float32BufferAttribute(out[k].p, 3));
         gg.setAttribute("normal", new THREE.Float32BufferAttribute(out[k].n, 3));
+        gg.setIndex(out[k].idx);
         list.push({ bucket: k, g: gg });
       }
       return list;
@@ -535,7 +541,9 @@
     yield;
     // the flight deck liner behind the glass (dark), only where there is skin
     (yield* hullLoft(ZS.filter(function (z) { return z < 21.5 && z > 16.9; }), -0.05, function (x, y, z) {
-      return y > 2.3 ? "vc" : null;
+      // Match the outer window openings. The old complete inner shell
+      // left the pilots facing an opaque wall even at the design eye.
+      return y > 2.3 && zoneOf(x, y, z) !== "glass" ? "vc" : null;
     }, true)).forEach(function (r) { skin(r.g, C.interior, 0); });
     // panel seams round the hull (frames) and the drag-chute door
     yield;
@@ -771,15 +779,21 @@
     yield;
     // ---- the flight deck: panel, seats, the two pilots -------------------------------
     skin([at(box(2.3, 0.5, 0.14), 0, 4.48, 20.55, -0.35), at(box(2.4, 0.08, 0.5), 0, 4.78, 20.62)], C.panel, 0);
-    skin([at(box(0.5, 0.26, 0.02), -0.45, 4.52, 20.47, -0.35), at(box(0.5, 0.26, 0.02), 0.45, 4.52, 20.47, -0.35)], C.screen, 0);
+    skin([at(box(0.5, 0.26, 0.02), -0.45, 4.52, 20.448, -0.35), at(box(0.5, 0.26, 0.02), 0.45, 4.52, 20.448, -0.35)], C.screen, 0);
     skin(at(box(2.8, 0.06, 4.4), 0, 3.82, 18.9), C.interior, 0);
+    const pilots = node("pilots", rootBone, 0, 0, 0);
     [-0.62, 0.62].forEach(function (x) {
       skin([at(box(0.58, 0.12, 0.56), x, 4.1, 19.25), at(box(0.6, 0.95, 0.14), x, 4.6, 18.92, 0.1)], C.interior, 0);
       // the pilot: torso, head in a helmet, arms to the yoke
-      skin([at(box(0.42, 0.55, 0.26), x, 4.52, 19.18, -0.1), at(cylY(0.11, 0.11, 0.1, 8), x, 4.85, 19.2)], C.suit, 0);
-      skin(at(sph(0.15, 12, 8), x, 5.0, 19.24), C.helmet, 0);
-      skin(at(box(0.2, 0.07, 0.04), x, 5.0, 19.38), C.visor, 0);
-      skin([rod([x - 0.2, 4.68, 19.2], [x - 0.08, 4.42, 19.62], 0.04, 6), rod([x + 0.2, 4.68, 19.2], [x + 0.08, 4.42, 19.62], 0.04, 6)], C.suit, 0);
+      put(pilots, [at(box(0.42, 0.55, 0.26), x, 4.52, 19.18, -0.1), at(cylY(0.11, 0.11, 0.1, 8), x, 4.85, 19.2)], C.suit);
+      put(pilots, at(sph(0.15, 12, 8), x, 5.0, 19.24), C.helmet);
+      put(pilots, at(box(0.2, 0.07, 0.04), x, 5.0, 19.38), C.visor);
+      put(pilots, [rod([x - 0.2, 4.68, 19.2], [x - 0.08, 4.42, 19.62], 0.04, 6), rod([x + 0.2, 4.68, 19.2], [x + 0.08, 4.42, 19.62], 0.04, 6)], C.suit);
+      skin(rod([x - .14, 4.42, 19.66], [x + .14, 4.42, 19.66], .023, 6), C.black, 0);
+      for (const dir of [-1, 1]) {
+        const dx = x + dir * .14;
+        skin(rod([dx, 4.42, 19.66], [dx, 4.54, 19.61], .025, 6), C.black, 0);
+      }
       skin(rod([x, 4.1, 19.8], [x, 4.42, 19.66], 0.03, 6), C.black, 0);
     });
 
@@ -1132,6 +1146,11 @@
     R.rig = rig;
     root.userData.rig = rig;
     root.userData.aircraftDims = { family: "B-52H", length: DIM.length, span: DIM.span, height: DIM.height, bodyW: DIM.bodyW, bodyL: DIM.length };
+    root.userData.cockpitClass = "bomber";
+    root.userData.flightDeck = true;
+    root.userData.cockpit = { eye: { x: .46, y: 5.04, z: 19.46 } };
+    root.userData.pilot = N.pilots;
+    N.pilots.userData.crewFigure = true;
     root.userData.crewSeats = [
       { job: "Pilot", x: 0.62, y: 4.15, z: 19.25, yaw: 0 }, { job: "Copilot", x: -0.62, y: 4.15, z: 19.25, yaw: 0 },
       { job: "Electronic Warfare Officer", x: 0.5, y: 4.15, z: 17.4, yaw: PI },

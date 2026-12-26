@@ -201,6 +201,9 @@
     }
     r.root.visible = true;
     r.visible = true;
+    // Prebuilding the panel on boarding must leave the exterior view
+    // intact. Swap the static gauges only while the live ones are drawn.
+    if (r.spec.minimal) CBZ.airframes?.hideDeck(r.craft.group, true);
     // you are inside the pilot's head — do not also draw him in front of you
     const pilot = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.pilot;
     if (pilot) { r._pilotWas = pilot.visible; pilot.visible = false; }
@@ -216,6 +219,7 @@
     if (!r || !r.root) return;
     r.root.visible = false;
     r.visible = false;
+    if (r.spec.minimal) CBZ.airframes?.hideDeck(r.craft.group, false);
     if (r.anchor && r.root.parent !== r.anchor) r.anchor.add(r.root);
     const pilot = r.craft && r.craft.group && r.craft.group.userData && r.craft.group.userData.pilot;
     if (pilot && r._pilotWas != null) { pilot.visible = r._pilotWas; r._pilotWas = null; }

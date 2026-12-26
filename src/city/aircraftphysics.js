@@ -281,7 +281,26 @@
   const HELI_BANK_TURN = 0.75;     // rad/s turn at full bank in cruise
   const HELI_BACK_TOP = 12;        // m/s flying backwards
   const HELI_SIDE_TOP = 14;        // m/s sideways at the hover
+  // Keep elevator, bank and throttle response consistent at phone and desktop
+  // frame rates. Only the small dynamics step is sliced. Terrain, broadphase,
+  // networking and the airframe rig still run once per rendered frame.
+  function flightStep(step, st, inp, dt, env, row) {
+    const n = Math.min(12, Math.max(1, Math.ceil(dt * 120 - 1e-7)));
+    let dx = 0, dy = 0, dz = 0;
+    for (let i = 0; i < n; i++) {
+      step(st, inp, dt / n, env, row);
+      dx += st.vx; dy += st.vy; dz += st.vz;
+    }
+    // Integrate the curved track. The final velocity remains instantaneous
+    // for the other players, HUD, damage and touchdown.
+    st.travelX = dx / n; st.travelY = dy / n; st.travelZ = dz / n;
+    return st;
+  }
   function heliStep(st, inp, dt, env) {
+    return flightStep(heliTick, st, inp, dt, env);
+  }
+  function heliTick(st, inp, dt, env) {
+    const response = env.response || 1;
     const auth = env.authority != null ? env.authority : 1;
     const top = env.top || 40;
     const cycF = (inp.cycF || 0) * auth, cycR = (inp.cycR || 0) * auth;
@@ -296,17 +315,17 @@
     const t = Math.max(0, Math.min(1, (vf - 4) / 10)), cruise = t * t * (3 - 2 * t);
     // bank follows the lateral stick, levels itself hands-off
     const bankCmd = parked ? 0 : cycR * HELI_BANK_MAX;
-    st.bank = (st.bank || 0) + (bankCmd - (st.bank || 0)) * Math.min(1, dt * 3);
+    st.bank = (st.bank || 0) + (bankCmd - (st.bank || 0)) * Math.min(1, dt * 3 * response);
     // yaw: the pedals, plus the coordinated turn a bank makes at speed. The
     // rate EASES to its target and the target is exactly 0 with hands off, so
     // nothing can spin the nose on its own.
-    const pedalRate = parked ? 0 : pedal * HELI_PEDAL_RATE;
+    const pedalRate = parked ? 0 : pedal * HELI_PEDAL_RATE * response;
     // (g*tan(bank)/v is the true rate, but at 50 m/s that is a 70-second
     // circle; a game heli turns on the bank it shows, full stick ~8 s round)
     // no tail rotor: the engine turns the cabin round; speed over the fin holds it straight again, less power too
     const spin = env.spin && !env.onGround ? env.spin * (env.autorotating ? 0.15 : 1) * (1 - 0.88 * cruise) * (0.75 + 0.45 * coll) : 0;
-    const bankRate = (!parked && cruise > 0) ? -HELI_BANK_TURN * (st.bank / HELI_BANK_MAX) * cruise : 0;
-    st.yawRate = (st.yawRate || 0) + (pedalRate * (env.noTail ? 0.12 : 1) + bankRate + spin - (st.yawRate || 0)) * Math.min(1, dt * 5);
+    const bankRate = (!parked && cruise > 0) ? -HELI_BANK_TURN * response * (st.bank / HELI_BANK_MAX) * cruise : 0;
+    st.yawRate = (st.yawRate || 0) + (pedalRate * (env.noTail ? 0.12 : 1) + bankRate + spin - (st.yawRate || 0)) * Math.min(1, dt * 5 * response);
     if (Math.abs(st.yawRate) < 1e-4 && !pedalRate && !bankRate) st.yawRate = 0;
     const dh = st.yawRate * dt;
     st.heading = h0 + dh;
@@ -328,8 +347,11 @@
     const wantR = parked ? 0 : cycR * HELI_SIDE_TOP * (1 - cruise);
     const kF = parked ? 6 : (Math.abs(wantF) > Math.abs(vf) ? 0.55 : 0.8);
     const kR = parked ? 6 : 1.6;
-    vf += (wantF - vf) * Math.min(1, dt * kF);
-    vr += (wantR - vr) * Math.min(1, dt * kR);
+    // A full reversal has to arrest the existing motion first. Bound the
+    // cyclic acceleration instead of permitting a 60 m/s² pitch reversal.
+    const accel = (parked ? 26 : 16 * response) * dt;
+    vf += Math.max(-accel, Math.min(accel, (wantF - vf) * Math.min(1, dt * kF * response)));
+    vr += Math.max(-accel, Math.min(accel, (wantR - vr) * Math.min(1, dt * kR * response)));
     if (!cycF && Math.abs(vf) < 0.02) vf = 0;
     if (!cycR && Math.abs(vr) < 0.02) vr = 0;
     st.vx = fx * vf + rx * vr; st.vz = fz * vf + rz * vr;
@@ -384,6 +406,11 @@
   const PLANE_ROTATE_MAX = 0.28;    // rad of nose-up the gear allows on the runway
   function clamp1(v) { return v > 1 ? 1 : (v < -1 ? -1 : (v || 0)); }
   function planeStep(st, inp, dt, env, C) {
+    return flightStep(planeTick, st, inp, dt, env, C);
+  }
+  function planeTick(st, inp, dt, env, C) {
+    const mass = 1 + (env.load || 0);
+    const vr = C.vr * Math.sqrt(mass);
     const auth = env.authority != null ? env.authority : 1;
     const onGround = !!env.onGround, agl = env.agl || 0;
     let pIn = clamp1(inp.pitch) * auth; const rIn = clamp1(inp.roll) * auth;
@@ -393,11 +420,13 @@
     // airspeed: engine against drag, a climb bleeds it, a dive builds it
     let v = st.airspeed || 0;
     let pitch = st.pitch || 0, roll = st.roll || 0;
-    v += (st.thr * C.thrust * (env.thrustMul != null ? env.thrustMul : 1) - C.dragK * v * v) * dt;
+    const thrust = env.dead ? 0 : st.thr * C.thrust * (env.thrustMul != null ? env.thrustMul : 1);
+    const drag = C.dragK * v * v * (1 + (env.ramp || 0) * 0.5);
+    v += (thrust - drag) * dt / mass;
     v -= C.bleed * Math.sin(pitch) * dt;
     if (onGround) {
       v -= 0.4 * dt;                               // rolling friction
-      if (tIn < 0) v -= C.gacc * 0.6 * dt;         // wheel brakes on throttle-down
+      if (tIn < 0) v -= C.gacc * 0.6 * dt / mass;         // wheel brakes on throttle-down
       if (tIn <= 0 && v < 0.6) v = 0;              // parked stays parked
     } else if (tIn < 0 && st.thr <= 0) {
       v -= C.gacc * 0.2 * dt;                      // speed brakes: keep holding THR- at idle
@@ -414,12 +443,17 @@
     if (!onGround) { if (env.rollPull) roll += env.rollPull * dt; if (env.shake) { st.shakeT = (st.shakeT || 0) + dt; roll += Math.sin(st.shakeT * 31) * env.shake * 0.35 * dt; pitch += Math.sin(st.shakeT * 23 + 1) * env.shake * 0.22 * dt; } }
     roll = Math.max(-C.rollMax, Math.min(C.rollMax, roll));
     const sr = Math.sin(roll), cr = Math.cos(roll);
+    // A bank tilts the lift vector. A heavier or banked plane needs more
+    // airspeed to carry its weight. Ground runs rotate on level wings.
+    const liftScale = Math.sqrt(mass / Math.max(0.5, cr));
+    const stallSpeed = C.vstall * liftScale, minSpeed = C.vminfly * liftScale;
+    if (!onGround && !C.corner) v = Math.max(0, v - sr * sr * 2.4 * dt);
 
     // PITCH: the stick moves the nose at a rate; hands off it holds, easing
     // gently to the horizon. On the runway the nosewheel holds it down until
     // rotate speed, and the tail limits how far you can lift it.
     if (onGround) {
-      if (v >= C.vr && pIn > 0) pitch += pIn * C.pitchRate * dt;
+      if (v >= vr && pIn > 0) pitch += pIn * C.pitchRate * dt;
       else pitch += (0 - pitch) * Math.min(1, dt * 3);
       pitch = Math.max(0, Math.min(PLANE_ROTATE_MAX, pitch));
     } else {
@@ -431,6 +465,7 @@
         const slow = Math.max(0, Math.min(1, (C.fight - v) / (C.fight * 0.35))) * Math.max(0, Math.min(1, (agl - 120) / 180));
         if (slow > 0) { const cap = C.pitchMax * (1 - slow) - (env.dead ? 0.34 : 0.2) * slow; if (pIn > 0) pIn *= 1 - 0.85 * slow; if (pitch > cap) pitch += (cap - pitch) * Math.min(1, dt * 1.8); }
       }
+      if (pIn > 0 && v < stallSpeed) pIn *= Math.max(0, (v - minSpeed) / (stallSpeed - minSpeed));
       if (pIn) pitch += pIn * C.pitchRate * (pIn > 0 ? Math.abs(cr) : 1) * dt;
       else pitch += (-(env.glide || 0) - pitch) * Math.min(1, PLANE_PITCH_LEVEL * dt);      // (nothing pushes: hands off, she glides down, not along)
       pitch = Math.max(-C.pitchMax, Math.min(C.pitchMax, pitch));
@@ -438,7 +473,7 @@
 
     // STALL: under vstall the wing cannot hold the nose; it drops and the
     // bank wallows out. Flying speed back = control back.
-    const stalled = !onGround && v < C.vstall && agl > 2;
+    const stalled = !onGround && v < stallSpeed && agl > 2;
     if (stalled) {
       pitch += (-0.5 - pitch) * Math.min(1, dt * 1.2);
       roll *= Math.max(0, 1 - 0.5 * dt);
@@ -449,7 +484,7 @@
     // (heading decreasing). On the ground the rudder and the stick both steer
     // the nosewheel.
     let yawRate = 0;
-    if (!onGround && v > C.vminfly) {
+    if (!onGround && v > minSpeed) {
       const pull = pIn > 0 ? pIn * C.pitchRate * 0.6 * Math.abs(sr) : 0;
       // the rudder: a flat yaw, weaker than the class's own bank turn
       yawRate = -(C.turnK * sr + pull * Math.sign(sr)) - yIn * C.turnK * 0.8;
@@ -462,6 +497,10 @@
         const c = v / C.corner; yawRate *= C.cornerK * (c < 1 ? Math.max(0.3, c) : Math.pow(c, -0.35));      // (below it, what the wing can pull falls with the speed; it used to keep two thirds of it standing still)
         const load = yawRate / (C.turnK * 1.58);      // (1 = the hardest turn there is)
         st.airspeed = v = Math.max(C.vminfly, v - C.turnBleed * load * load * dt);
+      } else {
+        // At cruise, the same bank makes a wider turn. Keep the low-speed
+        // response for lining up with the short fields on these maps.
+        yawRate *= Math.min(1, Math.max(0.38, (2.15 * C.vstall) / v)) / Math.sqrt(mass);
       }
     } else if (onGround && v > 0.5) {
       /* THE NOSEWHEEL. It turned by 0.9 * v / vr: at every speed the same circle, sixty metres round for a fighter, with
@@ -474,7 +513,7 @@
 
     // SAG: under the lift band gravity wins; it fades once flying speed returns
     const liftFrac = onGround ? 1
-      : Math.max(0, Math.min(1, (v - C.vminfly) / Math.max(1, C.vstall - C.vminfly)));
+      : Math.max(0, Math.min(1, (v - minSpeed) / Math.max(1, stallSpeed - minSpeed)));
     let sag = Math.min(25, (st.sag || 0) + (1 - liftFrac) * 9.8 * dt);
     sag *= Math.max(0, 1 - (0.8 + 3.2 * liftFrac) * dt);
 
@@ -482,9 +521,11 @@
     const cp = Math.cos(pitch);
     st.vx = Math.sin(st.heading) * cp * v;
     st.vz = Math.cos(st.heading) * cp * v;
-    st.vy = Math.sin(pitch) * v - sag;
+    st.vy = Math.sin(pitch) * v * (pitch > 0 ? liftFrac : 1) - sag;
     const gm = env.groundMul || 1;
-    if (!onGround && gm > 1) st.vy += (gm - 1) * 6 * (env.glide > 0.06 ? 0.3 : 1);   // a floaty cushion right at the deck
+    // Ground effect softens a descent but cannot launch a level wing or
+    // support a stopped engine over the runway.
+    if (!onGround && gm > 1 && st.vy < 0) st.vy *= 1 - Math.min(0.33, gm - 1) * liftFrac;
     st.airspeed = v; st.pitch = pitch; st.roll = roll; st.sag = sag;
     st.yawRate = yawRate; st.stalled = stalled;
     return st;

@@ -188,57 +188,6 @@
     return "ground";
   }
 
-  /* ---- THE A400M'S HOLD IS A ROOM (city/vehicle_hold.js) ------------------
-     OWNER: "a cargo plane where you can open and close the back and even a
-     tank can drive into the back." The unit's Atlas has the real hold (17.7 m
-     + the 5.4 m ramp, 4.0 m wide, the floor at 1.55 m) and a ramp node hinged
-     at the sill. vehicle_hold poses a ramp by rotation.x with 0 = lying flat
-     aft, so the ramp goes on a pivot at its hinge with a fixed flattening
-     node between: the unit file still owns the ramp node itself (its CDS run
-     swings it), and the hold owns the pivot. Numbers are the unit file's. */
-  const ATLAS = { floorTop: 1.55, z0: -6.40, z1: 14.80, halfW: 2.0, roof: 5.40, hingeY: 1.32,
-    rampLen: 5.71, rampW: 3.95, rest: 0.304 };
-  function atlasHold(rec, made) {
-    if (!CBZ.vehicleHold) return null;
-    const N = made.rig && made.rig.state && made.rig.state.nodes;
-    const ramp = N && N.ramp;
-    let pivot = null;
-    if (ramp && ramp.parent) {
-      const body = ramp.parent;
-      pivot = new THREE.Group(); pivot.name = "a400m-ramp-pivot";
-      pivot.position.copy(ramp.position);
-      const flat = new THREE.Group(); flat.name = "a400m-ramp-flat";
-      flat.rotation.x = -ATLAS.rest;                 // the closed skin, laid flat
-      body.add(pivot); pivot.add(flat);
-      body.remove(ramp); ramp.position.set(0, 0, 0); flat.add(ramp);
-    }
-    const A = ATLAS, mid = (A.z0 + A.z1) / 2, len = A.z1 - A.z0;
-    return CBZ.vehicleHold(rec, {
-      id: "a400m-" + placed.length,
-      label: "Cargo hold",
-      scale: 1,
-      floor: { x: 0, z: mid, w: A.halfW * 2, d: len, top: A.floorTop },
-      roof: A.roof,
-      walls: [
-        { x: -(A.halfW + 0.3), z: mid, w: 0.45, d: len, y0: 0, y1: A.roof + 0.6 },     // port side
-        { x: (A.halfW + 0.3), z: mid, w: 0.45, d: len, y0: 0, y1: A.roof + 0.6 },       // starboard side
-        { x: 0, z: A.z1 + 0.3, w: A.halfW * 2 + 0.9, d: 0.5, y0: 0, y1: A.roof + 0.6 }, // the flight-deck bulkhead
-        { x: 0, z: 18.9, w: 5.6, d: 7.0, y0: 0, y1: 7.0 },                              // the nose
-        { x: -3.2, z: -0.4, w: 1.2, d: 8.0, y0: 0, y1: 2.6 },                            // the gear sponsons
-        { x: 3.2, z: -0.4, w: 1.2, d: 8.0, y0: 0, y1: 2.6 },
-        /* no wall for the upswept tail over the ramp: systems/physics.js
-           collide() treats a vehicle's collider at full height, so a y-gated
-           box over the ramp mouth seals it against a tank (measured with the
-           old lifter: the tank stopped 7 m short of the toe). */
-      ],
-      ramp: pivot ? {
-        node: pivot, w: A.rampW, len: A.rampLen, x: 0,
-        sillZ: A.z0, sillTop: A.floorTop, dir: -1,
-        closedRx: A.rest, openRx: -Math.asin((A.floorTop - 0.02) / A.rampLen), seconds: 3.0,
-      } : null,
-    });
-  }
-
   // ========================================================================
   //   PERIMETER FENCE — unified solid, knock-downable chain-link security
   //   fence (airport_kit.js P.fence: galvanised round posts with 45 deg
@@ -604,7 +553,7 @@
       // it flies like the heavy it is and carries no missiles
       // (playeraircraft.js honours both)
       rec.airClass = "airliner"; rec.armed = false;
-      rec.hold = atlasHold(rec, made);
+      rec.hold = CBZ.cityAtlasHold?.(rec, made);
       // no hold rig = no walls at all, which is worse than a box: buy back a
       // fuselage AABB (never the 42 m span, so you can walk under the wings)
       if (!rec.hold || rec.hold.inert) {

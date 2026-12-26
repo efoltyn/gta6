@@ -217,7 +217,19 @@
     run.steps = function* () { const I = it || (it = gen()); while (it === I && !next(I)) yield 0; return last; };
     return run;
   }
+  // Authored hex colours are sRGB. Mesh vertex attributes are linear.
+  // Build the transfer table once, outside any procedural geometry loop.
+  const linearChannel = new Float32Array(256);
+  for (let i = 0; i <= 255; i++) {
+    const x = i / 255;
+    linearChannel[i] = x <= .04045 ? x / 12.92 : Math.pow((x + .055) / 1.055, 2.4);
+  }
+  function linearRGB(hex) {
+    return [linearChannel[(hex >> 16) & 255], linearChannel[(hex >> 8) & 255], linearChannel[hex & 255]];
+  }
+
   CBZ.unitKit = {
+    linearRGB: linearRGB,
     sliced: sliced,
     register: register, get: get, has: has, ids: ids, kindOf: kindOf, meta: meta,
     label: label, groupNoun: groupNoun, build: build, need: need, fileOf: fileOf, stat: stat,

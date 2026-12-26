@@ -110,7 +110,7 @@
 
   // ---- colour ------------------------------------------------------------------
   const PAINT = 0x6a6f74;                    // the F-35's RAM grey (FS 36170-ish), lit by Phong
-  const RGB = function (hex) { return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255]; };
+  const RGB = CBZ.unitKit.linearRGB;
   const C = {
     seam: 0x4a4e52, dark: 0x101214, duct: 0x0b0c0d, nozzle: 0x55575a, nozzleIn: 0x2a2826, bay: 0xb7babd,
     gunmetal: 0x2d2f31, rubber: 0x151618, rim: 0xb5b8bc, strut: 0xc4c7ca, eots: 0x1b1814, das: 0x14171a,
@@ -294,6 +294,14 @@
       e = e || 0;
       const z = s[0], yt = s[1], xs = s[2], ys = s[3], xc = s[4], yc = s[5];
       const R = [[xc + e, yc], [0.5 * (xc + xs) + e * 0.7, 0.5 * (yc + ys) + 0.035 * (xc - xs) + e * 0.7], [xs + e * 0.5, ys + e * 0.8], [xs * 0.5, ys + (yt - ys) * 0.8 + e], [0, yt + e]];
+      // Recess the foredeck between the canopy rails. A continuous
+      // spine here buried the seat and display in the painted fuselage.
+      if (z >= 2.3 && z <= 4.6) {
+        const depth = Math.min(1, (z - 2.15) * 2.6, (4.8 - z) * 2.6);
+        R[3][0] = xs * .80;
+        R[3][1] += (1.91 - R[3][1]) * depth;
+        R[4][1] += (1.91 - R[4][1]) * depth;
+      }
       const out = [];
       for (let j = 0; j < R.length; j++) out.push([R[j][0], R[j][1], z]);
       for (let j = R.length - 2; j >= 0; j--) out.push([-R[j][0], R[j][1], z]);
@@ -432,6 +440,12 @@
     put("body", at(box(0.52, 0.17, 0.03), 0, 2.33, 4.30, 0.35), 0x203040, "lamp");
     put("body", [at(box(0.54, 0.12, 0.56), 0, 2.02, 3.40), at(box(0.54, 0.80, 0.15), 0, 2.42, 3.02, -0.22), at(box(0.40, 0.22, 0.18), 0, 2.76, 2.92, -0.22),
       at(box(0.06, 0.36, 0.5), 0.29, 2.20, 3.30), at(box(0.06, 0.36, 0.5), -0.29, 2.20, 3.30)], C.seat);
+    for (const side of [-1, 1]) {
+      put("body", at(box(.095, .16, .67), side * .31, 2.13, 3.86), C.dark);
+      put("body", rod([side * .31, 2.18, 3.75], [side * .28, 2.36, 3.78], .023, 6), C.seat);
+      put("body", at(box(side > 0 ? .084 : .045, .056, .078), side * .28, 2.36, 3.78), C.dark);
+    }
+    put("body", at(box(.009, .176, .032), 0, 2.33, 4.29, .35), C.dark);
     put("pilot", [at(box(0.40, 0.52, 0.26), 0, 2.38, 3.20, -0.18), rod([0.13, 2.10, 3.30], [0.12, 1.95, 3.85], 0.07, 6), rod([-0.13, 2.10, 3.30], [-0.12, 1.95, 3.85], 0.07, 6),
       rod([0.22, 2.56, 3.20], [0.18, 2.25, 3.62], 0.05, 6), rod([-0.22, 2.56, 3.20], [-0.18, 2.25, 3.62], 0.05, 6)], C.suit);
     put("pilot", at(new THREE.SphereGeometry(0.15, 14, 10), 0, 2.74, 3.27), C.helmet);
@@ -788,6 +802,7 @@
     root.userData.canopy = N.canopy;
     root.userData.canopyPose = function (t) { rig.canopy(t); };
     root.userData.canopySill = { x: 1.75, z: 3.3, out: 2.6 };
+    root.userData.flightDeck = true;
     root.userData.cockpit = { eye: { x: 0, y: 2.72, z: 3.36 } };
     if (ctx && (ctx.nation || ctx.flag)) rig.mark(ctx.nation || ctx.flagId, ctx.ground, { flag: ctx.flag });
     tick(R, true, 0, null, null);

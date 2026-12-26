@@ -928,11 +928,18 @@
   // aisle, square to the door, then down the stairs to the apron.
   // (off: a jet bridge is at the door, and he steps out into it, level)
   function atBridge(rec) { const k = rec.group.userData.bridgeDock; if (!k || (rec.group.position.y || 0) > 0.6) return null; const l = cabinLocal(rec, k.x, k.z); return { x: l.x, z: l.z, y: k.y - (rec.group.position.y || 0), w: k }; }
+  // A twin-aisle aircraft has a solid centre seat block. Everybody uses the
+  // same lane centres, with crossover space between banks at the exits.
+  function cabinLane(cab, z) {
+    const lanes = cab.walk && cab.walk.aisles;
+    if (!lanes || lanes.length < 2) return 0;
+    return z > 0 ? Math.abs(lanes[0]) : -Math.abs(lanes[0]);
+  }
   function deplaneLegs(cab, w, off) {
-    const f = off || doorFootLocal(cab, 0);
+    const f = off || doorFootLocal(cab, 0), lane = cabinLane(cab, w.from.z);
     return [
-      { x: w.from.x, z: 0, y: cab.floorTop },                    // into the aisle
-      { x: cab.doorX, z: 0, y: cab.floorTop },                   // up the aisle
+      { x: w.from.x, z: lane, y: cab.floorTop },                    // into the aisle
+      { x: cab.doorX, z: lane, y: cab.floorTop },                // up the aisle
       { x: cab.doorX, z: cab.doorZ, y: cab.floorTop },           // square to the door
       { x: f.x, z: f.z, y: f.y || 0 },                           // down the airstairs
     ];
@@ -1000,7 +1007,8 @@
     seat.occupant = a; a.moveOrder = null; a.path = null; a.state = "walk"; a._deplaning = true;
     const l = cabinLocal(rec, a.pos.x, a.pos.z), off = a.pos.y > 2 ? atBridge(rec) : null, f = off || doorFootLocal(cab, 0);
     CBZ.npcLife.attach(a, grp, { x: l.x, y: off ? off.y : 0, z: l.z, yaw: Math.PI, pose: "stand", state: "walk" }); a._occupyY = 0;
-    emplanes.push({ rec: rec, a: a, seat: seat, leg: 0, legs: [{ x: f.x, z: f.z, y: f.y || 0 }, { x: cab.doorX, z: cab.doorZ, y: cab.floorTop }, { x: cab.doorX, z: 0, y: cab.floorTop }, { x: seat.x, z: 0, y: cab.floorTop }] });
+    const lane = cabinLane(cab, seat.z);
+    emplanes.push({ rec: rec, a: a, seat: seat, leg: 0, legs: [{ x: f.x, z: f.z, y: f.y || 0 }, { x: cab.doorX, z: cab.doorZ, y: cab.floorTop }, { x: cab.doorX, z: lane, y: cab.floorTop }, { x: seat.x, z: lane, y: cab.floorTop }] });
     return true;
   };
   CBZ.cityEmplaning = function (rec) { let n = 0; for (const e of emplanes) if (e.rec === rec) n++; return n; };
@@ -1078,13 +1086,34 @@
     return h && !h.inert ? h : null;
   }
   // two rooms and a doorway: the cabin's box, the flight deck's, and a bulkhead one passes only through the open leaf
-  // the rows: from here to there one walks in the aisle, not through people's laps (a cabin with one aisle, down the middle)
+  // One continuous centre aisle for smaller cabins without a bank layout.
   function cabinAisle(c) {
     if (c._aisle !== undefined) return c._aisle; let a = 1e9, b = -1e9, z = 1e9; for (const s of c.seats) if (!s.cockpit && s.pose !== "stand" && s.kind === "aircraft-seat") { a = Math.min(a, s.x); b = Math.max(b, s.x); z = Math.min(z, Math.abs(s.z)); }
     return c._aisle = b > a && z > 0.42 && z < 1.2 ? { a: a - 0.55, b: b + 0.45, half: Math.max(0.2, z - 0.4) } : null;
   }
-  function cabinRoom(c, l, fx) {
-    const R = cabinAisle(c); if (R && l.x > R.a && l.x < R.b && Math.abs(l.z) > R.half) { if (fx <= R.a) l.x = R.a; else if (fx >= R.b) l.x = R.b; else l.z = l.z < 0 ? -R.half : R.half; }
+  function cabinRoom(c, l, fx, fz) {
+    const banks = c.walk.sections;
+    if (banks) {
+      for (const bank of banks) {
+        if (l.x <= bank.a || l.x >= bank.b) continue;
+        const entering = fx <= bank.a || fx >= bank.b;
+        const lane = cabinLane(c, entering ? l.z : fz), clearance = lane ? 0.11 : 0.165;
+        if (Math.abs(l.z - lane) > clearance) {
+          // Guide a slightly off-centre step into the aisle on a thumbstick.
+          // A seat directly in front still stops the player.
+          if (entering && Math.abs(l.z - lane) > clearance + 0.25) l.x = fx <= bank.a ? bank.a : bank.b;
+          else l.z = lane + Math.sign(l.z - lane) * clearance;
+        }
+        break;
+      }
+    } else {
+      const R = cabinAisle(c);
+      if (R && l.x > R.a && l.x < R.b && Math.abs(l.z) > R.half) {
+        if (fx <= R.a) l.x = R.a;
+        else if (fx >= R.b) l.x = R.b;
+        else l.z = Math.sign(l.z) * R.half;
+      }
+    }
     const W = c.walk, cock = !!c.cockpitLeaf, w0 = W.wall - W.wallT - 0.1, w1 = W.wall + W.wallT + 0.1;
     l.x = Math.max(W.aft, Math.min(cock ? W.front : w0, l.x));
     if (!cock || l.x < w0) l.z = Math.max(-W.halfW, Math.min(W.halfW, l.z));
@@ -1102,9 +1131,9 @@
       S.l.x = seat.x; S.l.z = seat.z; const w = cabinAt(rec, seat.x, seat.y, seat.z), q = P._propSeat; q.x = w.x; q.y = w.y; q.z = w.z; q.face = h + (seat.heading == null ? Math.PI / 2 : seat.heading); P.pos.copy(w);
     } else {
       // his own step since then, in the cabin's directions as they were then (a jolt of the world's is no step)
-      const dx = P.pos.x - S.w.x, dz = P.pos.z - S.w.z, a = S.h == null ? h : S.h, co = Math.cos(a), si = Math.sin(a), fx = S.l.x;
+      const dx = P.pos.x - S.w.x, dz = P.pos.z - S.w.z, a = S.h == null ? h : S.h, co = Math.cos(a), si = Math.sin(a), fx = S.l.x, fz = S.l.z;
       if (dx * dx + dz * dz < 9) { S.l.x += dx * co - dz * si; S.l.z += dx * si + dz * co; }
-      cabinRoom(c, S.l, fx);
+      cabinRoom(c, S.l, fx, fz);
       up = P.pos.y - S.w.y; up = P.grounded || up < 0.08 || (P.vy || 0) <= 0 && up < 0.12 ? 0 : Math.min(0.5, up);      // (a hop stays a hop, under the ceiling)
       const w = cabinAt(rec, S.l.x, c.floorTop, S.l.z); P.pos.set(w.x, w.y + up, w.z); if (!up) { P.vy = 0; P.grounded = true; }
     }
@@ -1130,16 +1159,19 @@
   function cabinLens() {
     const S = cabinState, P = CBZ.player, cam = CBZ.camera; if (!S.inside || !S.l || !cam || !P || P._aircraft || P.driving || P.dead || !S.rec.group.parent) return;
     const rec = S.rec, c = rec.group.userData.cabin, W = c.walk, sit = !!(P._aircraftCabinSeat && P._propSeat), deck = S.l.x > W.wall, F = c.floorTop;
-    const x0 = deck ? W.wall + W.wallT + 0.12 : W.aft + 0.2, x1 = deck ? W.front - 0.1 : W.wall - W.wallT - 0.12, wide = deck ? Math.max(0.35, W.deckHalfW - 0.15) : Math.min(0.86, W.halfW), y0 = F + (sit ? 1.0 : 1.2), y1 = F + 2.02;
+    const span = W.aisles && W.aisles.length > 1 ? 1.29 : 0.86;
+    const x0 = deck ? W.wall + W.wallT + 0.12 : W.aft + 0.2, x1 = deck ? W.front - 0.1 : W.wall - W.wallT - 0.12;
+    const wide = deck ? Math.max(0.35, W.deckHalfW - 0.15) : Math.min(span, W.cameraHalfW || W.halfW);
+    const y0 = F + (sit ? 1.0 : 1.2), y1 = F + (W.cameraTop || 2.02);
     // (a camera that nobody has turned since is still leaning from the last time)
     if (!cam.quaternion.equals(_cam1)) _cam0.copy(cam.quaternion); cam.quaternion.copy(_cam0).premultiply(tilt(rec)); _cam1.copy(cam.quaternion);
     if (CBZ.fps && CBZ.fps.active) {                               // (in his head: where his head is)
       const h = rec.group.rotation.y, co = Math.cos(h), si = Math.sin(h), dx = cam.position.x - P.pos.x, dz = cam.position.z - P.pos.z; S.hid = false;
-      const lx = S.l.x + dx * co - dz * si, lz = S.l.z + dx * si + dz * co, B = c.hull; let ly = F + (sit ? 1.2 : Math.min(2.02, cam.position.y - S.w.y));
-      if (B && deck) while (ly > F + 1.1 && B.halfWidthAt(lx, ly) - 0.36 < Math.abs(lz)) ly -= 0.04;      // (under the slope of the nose: his eye was out through the windscreen)
+      const lx = S.l.x + dx * co - dz * si, lz = S.l.z + dx * si + dz * co, B = c.hull; let ly = F + (sit ? 1.2 : Math.min(y1 - F, cam.position.y - S.w.y));
+      if (B) while (ly > F + 1.1 && B.halfWidthAt(lx, ly) - (deck ? 0.36 : 0.16) < Math.abs(lz)) ly -= 0.04;      // (under the slope of the nose: his eye was out through the windscreen)
       cam.position.copy(cabinAt(rec, lx, ly, lz, _lensC)); cam.updateMatrixWorld(true); return;
     }
-    const q = cabinInto(rec, cam.position.x, cam.position.y, cam.position.z, _lensC), e = _lensE.set(Math.max(x0, Math.min(x1, S.l.x)), F + (sit ? 1.18 : 1.58), Math.max(-wide, Math.min(wide, S.l.z)));
+    const q = cabinInto(rec, cam.position.x, cam.position.y, cam.position.z, _lensC), e = _lensE.set(Math.max(x0, Math.min(x1, S.l.x)), Math.min(y1, F + (sit ? 1.18 : 1.58)), Math.max(-wide, Math.min(wide, S.l.z)));
     const dx = q.x - e.x, dy = q.y - e.y, dz = q.z - e.z; let k = 1; const cut = function (d, from, lo, hi) { if (d > 1e-6) k = Math.min(k, (hi - from) / d); else if (d < -1e-6) k = Math.min(k, (lo - from) / d); }; cut(dx, e.x, x0, x1); cut(dy, e.y, y0, y1); cut(dz, e.z, -wide, wide);
     const ch = CBZ.playerChar && CBZ.playerChar.group, d = Math.hypot(dx, dy, dz) * Math.min(1, Math.max(0, k));
     // (his back to a wall: the lens is in his head, and his head is not in the picture)
@@ -1760,7 +1792,9 @@
       const an = q.a && q.a._npcAttached && q.a._npcAttached.anchor; if (!an) continue;
       // the walkable envelope: the cabin box, plus the stair run out of the door
       const sc = d.cab.scale || 1;
-      const inCabin = Math.abs(an.z) <= 2.0 * sc && an.x > -14.5 * sc && an.x < 15.0 * sc;
+      const room = d.cab.walk;
+      const inCabin = room ? Math.abs(an.z) <= room.halfW + 0.12 && an.x >= room.aft && an.x <= room.front
+        : Math.abs(an.z) <= 2.0 * sc && an.x > -14.5 * sc && an.x < 15.0 * sc;
       const onStair = Math.abs(an.x - d.cab.doorX) <= 2.0 * sc &&
         an.z <= d.cab.doorZ + 0.2 && an.z >= d.cab.doorZ - (1.6 * sc + 2.0);
       if (!inCabin && !onStair) outside++;
@@ -2029,6 +2063,7 @@
       const fill = spec.rows ? 0.62 - 0.52 * ((s.row || 0) / Math.max(1, rows - 1)) : 0.62;
       const reserve = reservedN < cap && seatHash(PX, PZ, s.x, s.z, 0x5EA7) < fill;
       if (reserve) reservedN++;
+      const cushion = s.y > spec.floorTop ? s.y - spec.floorTop : CUSH;
       seats.push({
         id: "seat-" + (id++), x: s.x, y: s.y, z: s.z, heading: s.heading,
         // no `job`: npclife's aircraftPassenger profile casts "traveller"
@@ -2036,7 +2071,7 @@
         reservedForNpc: reserve, occupant: null,
         // declared chair geometry (entities/character.js via propSeatRef),
         // real metres: the anchor sits ON the cushion top
-        cushionH: CUSH, floorBelow: CUSH,
+        cushionH: cushion, floorBelow: cushion,
       });
     }
     // ONE standing flight attendant in the forward galley, facing aft

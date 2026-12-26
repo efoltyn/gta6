@@ -30,7 +30,9 @@ function inspect(r){
   return {model:obj.userData.unitId||C.airframes.rig(obj)?.id||obj.name,triangles,crew:obj.userData.pilot?.visible};
 }
 const result=[];
-for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"]]){
+for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"],
+  [13,"a400m","a400m"],[14,"b52","b52"],[15,"heli-ah64_apache","ah64_apache"],
+  [16,"heli-uh60_black_hawk","uh60_black_hawk"]]){
   const r=send(id,wire,id*10);
   const times=[];let first,full;
   for(let i=0;i<160;i++){
@@ -55,8 +57,16 @@ for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"]]){
     assert.ok(r.tag.position.y>r.at.y+r.carVis.userData.aircraftDims.height);
     const stateWas=C.game.state;
     C.game.state="playing";C.wallDt=.1;
-    C.player._aircraft={group:r.carVis,pos:r.at,speed:184,kind:"jet",airClass:"jet"};
+    const heli=wire.startsWith("heli-");
+    C.player._aircraft={group:r.carVis,pos:r.at,speed:184,kind:heli?"heli":"jet",airClass:heli?"heli":"jet"};
+    if(heli){
+      const st=r.carVis.userData.rig.state, angle=st.rotA;
+      tick(1/60);assert.ok(Math.abs(st.rotA-angle)>.1, model+" moving rotor");
+    }
     assert.equal(r.carVis.userData.unitVeh.speed,184);
+    const gs=r.carVis.userData.rig.state;
+    if(model==="a400m")assert.ok(gs.gear<.05,"Atlas gear stowed");
+    if(model==="b52")assert.ok(gs.gearUp>.95,"bomber gear stowed");
     const lean=r.carVis.userData.rig.state.lean;
     if(model==="b2_spirit"){
       assert.ok(lean);
@@ -64,7 +74,8 @@ for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"]]){
       lean.rotation.z=.4;
     }
     post(.1);
-    assert.equal(sent.fly[0],model);
+    assert.equal(sent.fly.length,9);
+    assert.equal(sent.fly[0],heli ? wire : model);
     if(model==="b2_spirit"){
       const wanted=r.carVis.quaternion.clone().multiply(lean.quaternion);
       const received=new T.Quaternion().fromArray(sent.fly,4).normalize();
@@ -80,6 +91,41 @@ for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"]]){
   assert.equal(root.children.length,0);
 }
 if(!baseline){
+  // Purchases and airport stands wrap civil wings with the nose on +X.
+  // Their peer has a +Z rig. Compare the actual visible bodies end to end.
+  const oldGame=C.game.state; C.game.state="playing"; C.wallDt=.1;
+  C.floorAt=()=>30;
+  for(const type of ["single","bizjet","turboprop","narrowbody","widebody","heli-civil","heli-vip","heli-news","heli-medical","heli-police"]){
+    const heli=type.startsWith("heli-");
+    const group=heli?C.airframes.build("heli",{variant:type.slice(5)}):C.airframes.build(type,{noseX:true});
+    const own=C.airframes.rig(group);
+    const target=new T.Quaternion().setFromEuler(new T.Euler(-.13,.7,.41,"YXZ"));
+    group.quaternion.copy(target);
+    if(!heli)group.quaternion.multiply(own.inner.quaternion.clone().invert());
+    C.player._aircraft={group,pos:group.position.set(45,730,70),speed:86,kind:heli?"heli":"jet",airClass:heli?"heli":"prop"};
+    post(.1);
+    assert.equal(sent.fly[0],type);
+    assert.equal(sent.fly.length,9);
+    const r=send(17,type,45);
+    state({id:17,n:n+=25,p:[45,730,70],fly:sent.fly,hp:200});
+    tick(1/60);
+    const rig=C.airframes.rig(r.carVis);
+    assert.equal(rig.id,type);
+    assert.equal(r.carVis.userData.pilot?.visible,true,type+" occupied flight deck");
+    assert.ok(rig.inner.quaternion.angleTo(target)<.003,type+" level body axis");
+    assert.equal(rig.state.gear,0);
+    for(let i=0;i<20;i++)tick(1/60);
+    if(heli)assert.ok(rig.state.rspin>0);
+    else assert.ok(rig.state.ail>.1,type+" aileron follows bank");
+    state({id:17,n:n+=25,p:[45,30,70],fly:[type,45,30,70,0,0,0,1,0],hp:200});
+    for(let i=0;i<450;i++)tick(1/60);
+    assert.equal(rig.state.gear,1);
+    assert.ok(r.afs.landing&&r.afs.agl===0);
+    result.push({wire:type,attitude:"matched",gear:"down"});
+    C.player._aircraft=null;C.airframes.dispose(group);
+    leave({id:17});N.players.delete(17);
+  }
+  C.game.state=oldGame;
   // A B-2 and two fighter pilots may share assets but never one rig or pose.
   const b=send(22,"b2_spirit",112), f=send(23,"f35",123), wing=send(24,"f35",124);
   for(let i=0;i<90;i++){

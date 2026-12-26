@@ -104,6 +104,7 @@ for (const cls of Object.keys(rows)) {
   const SEA = -0.48;
   const make = vm.runInNewContext("(function (S) {\n" +
     "const THREE = { Vector3: S.V3 }, FLARE_SINK = 3, GROUND_PAD = 0.05;\n" +
+    "const CBZ = {}, treetops = () => {}, rolling = () => false, lookAhead = () => {}, restOf = c => c.groundOffset, airframeDims = () => ({length:10}), tipLow = () => 0;\n" +
     "const sweptAirframeImpact = () => null, resolveAirframeImpact = () => false, animateAirframe = () => {}, setCraftRotation = () => {};\n" +
     "const damageCraft = () => {}, touchdownRisk = () => ({ severity: 0, chance: 0, damage: 0 }), touchdownRoll = () => 1;\n" +
     "const roofUnder = (c) => S.deck, floorY = (x, z) => (S.wet(x, z) ? " + SEA + " : 0), openWaterAt = (x, z) => S.wet(x, z);\n" +
@@ -138,7 +139,7 @@ for (const cls of Object.keys(rows)) {
     "crashCraft: a ditching skips the strike and spares the impact tracker's safety net");
   const ai = fs.readFileSync(path.join(root, "src/city/aircraftimpact.js"), "utf8");
   check(/A\.spare = function/.test(ai), "aircraftimpact.js publishes A.spare");
-  check(/sinkWreck\(kept, craft, water\)/.test(fnOf("crashCraft")), "crashCraft: a water crash's kept wreck is handed to the sea (waterFloat) to sink");
+  check(/leaveWreck\(craft,/.test(fnOf("crashCraft")) && /sinkWreck\(kept, craft, water\)/.test(fnOf("leaveWreck")), "crashCraft: a water crash's kept wreck is handed to the sea (waterFloat) to sink");
   const bo = fs.readFileSync(path.join(root, "src/city/bailout.js"), "utf8");
   check(/CBZ\.waterFloat\(c\.group/.test(bo), "bailout.js: a pilotless machine that hits the sea sinks instead of exploding at the waterline");
   const rec = bo.slice(bo.indexOf("if (G.recovered) {"), bo.indexOf("if (G.heli) {"));

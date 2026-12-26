@@ -181,6 +181,79 @@
     }
     return { template: root, meta: this.meta };
   };
+  // Door glass needs an opening through both skins, just like a cabin window.
+  // Using the leaf outline as the outer ring keeps its edges on the hinges.
+  function doorLeaf(Pd, B, hole, windowHole, wall) {
+    const opts = { outer: hole, rings: 5 };
+    Pd.put("paint", KT.cell(B, 0, 0, 0, 0, windowHole, -0.003, opts));
+    opts.flip = true;
+    Pd.put("liner", KT.cell(B, 0, 0, 0, 0, windowHole, -wall, opts));
+    Pd.put("liner", KT.reveal(B, windowHole, -0.003, -wall));
+    Pd.put("glass", KT.pane(B, windowHole, -wall * 0.35, 3));
+    Pd.put("dark", KT.seam(B, windowHole, 0.002, 0.009));
+  }
+
+  // Leave the doorway clear of the fixed paint stripe. Narrow pinstripes
+  // follow the skin more closely than a full dark panel under every window.
+  function waistStripe(C, B, front, aft, t0, t1, doorZ, doorW) {
+    const solid = function (a, b) {
+      if (a - b < 0.01) return;
+      const width = t1 - t0;
+      for (const band of [[0.17, 0.54], [0.62, 0.7]]) {
+        C.put("all", "accent", KT.solidCell(B, a, b, t0 + width * band[0], t0 + width * band[1], 0.009, { zStep: 0.36, tStep: 0.055 }));
+      }
+    };
+    if (doorW) {
+      solid(front, doorZ + doorW * 0.5 + 0.035);
+      solid(doorZ - doorW * 0.5 - 0.035, aft);
+    } else solid(front, aft);
+  }
+
+  // The two folding airstairs have different sill heights and different
+  // curved door profiles. Find the angle that puts the lowest edge on the
+  // apron, then build level treads and their supports in that open pose.
+  function airstairs(C, B, hole, windowHole, z, w, h, sill) {
+    const P = parts(), hx = sill[0], hy = sill[1];
+    doorLeaf(P, B, hole, windowHole, 0.07);
+    P.put("dark", KT.seam(B, hole, 0.004, 0.01));
+    P.put("liner", KT.reveal(B, hole, -0.003, -0.07));
+    const samples = [];
+    let angle = Math.PI;
+    for (let i = 0; i <= 36; i++) {
+      const dy = h * i / 36, dx = B.halfWidthAt(z, hy + dy) - hx;
+      const length = Math.hypot(dx, dy);
+      if (length >= hy - 0.042) angle = Math.min(angle, Math.atan2(dy, dx) + Math.asin((hy - 0.042) / length));
+      samples.push([dx, dy]);
+    }
+    const c = Math.cos(angle), s = Math.sin(angle), count = Math.ceil(hy / 0.25);
+    const rails = [[], []];
+    for (let i = 1; i < count; i++) {
+      const y = -hy * i / count;
+      let x = 0;
+      for (let j = 1; j < samples.length; j++) {
+        const [a, b] = samples[j-1], [u, v] = samples[j];
+        const y0 = b * c - a * s, y1 = v * c - u * s;
+        if (y0 >= y && y >= y1) { x = lerp(a * c + b * s, u * c + v * s, (y - y0) / (y1 - y0)); break; }
+      }
+      const step = function (key, g, dx, dy) {
+        P.put(key, g.translate(x + dx, y + dy, 0).rotateZ(angle).translate(hx, hy, z));
+      };
+      step("dark", new THREE.BoxGeometry(0.218, 0.04, w - 0.123), 0.165, 0);
+      step("metal", new THREE.BoxGeometry(0.03, 0.042, w - 0.117), 0.264, 0);
+      for (let j = 0; j < 2; j++) {
+        const side = (j ? 1 : -1) * (w / 2 - 0.074);
+        step("metal", new THREE.BoxGeometry(0.17, 0.024, 0.022).translate(0, 0, side), 0.08, -0.03);
+        rails[j].push([x + 0.11, y - 0.035, side]);
+      }
+    }
+    for (const points of rails) P.put("metal", KT.tube(points, 0.022, 10, 5).rotateZ(angle).translate(hx, hy, z));
+    for (const k in P.p) for (const g of P.p[k]) g.translate(-hx, -hy, -z);
+    const leaf = moverGroup("af:door:L1", P.p, { stair: true });
+    leaf.position.set(hx, hy, z);
+    C.movers.push(leaf);
+    C.meta.doors.L1 = { kind: "airstair", z: z, sillY: hy, skinX: hx, w: w, h: h, side: 1, open: -angle };
+  }
+
   // a mover: a Group whose meshes come from per-material bucket
   function moverGroup(name, parts, ud) {
     const g = new THREE.Group();
@@ -263,7 +336,10 @@
       if (o.zone && r.liner !== false && _tierMode !== "ext") {        // (a phone's outside has no inside: it was made and thrown away)
         const z0 = Math.min(r.z0, o.zone[0]), z1 = Math.max(r.z1, o.zone[1]);
         if (z0 - z1 > 0.05) {
-          const inside = r.hole && r.z0 <= o.zone[0] + 1e-6 && r.z1 >= o.zone[1] - 1e-6;
+          // The bulkhead may clip the cell margin without touching the
+          // opening. A solid liner here sealed the turboprop's rear door.
+          const inside = r.hole && ((z0 === r.z0 && z1 === r.z1) ||
+            r.hole.every(p => p[0] < z0 && p[0] > z1));
           const lk = r.linerKey || "liner";
           if (inside) C.put("int", lk, KT.cell(B, z0, z1, r.t0, r.t1, r.hole, -wall, Object.assign({ flip: true }, step)));
           else C.put("int", lk, KT.solidCell(B, z0, z1, r.t0, r.t1, -wall, Object.assign({ flip: true }, step)));
@@ -546,23 +622,51 @@
   // ---------------------------------------------------------------------------
   //  CABIN FURNITURE
   // ---------------------------------------------------------------------------
+  // Octagonal outline, gently domed front and back. Shared vertices matter
+  // here: two pads per seat, up to several hundred seats on a single plane.
+  function seatPad(w, h, d, r) {
+    const x = w / 2, y = h / 2;
+    const outline = [[x-r,y], [-x+r,y], [-x,y-r], [-x,-y+r], [-x+r,-y], [x-r,-y], [x,-y+r], [x,y-r]];
+    const pos = [], idx = [];
+    for (const z of [d * 0.42, -d * 0.42]) for (const p of outline) pos.push(p[0], p[1], z);
+    pos.push(0, 0, d * 0.5, 0, 0, -d * 0.5);
+    for (let i = 0; i < 8; i++) {
+      const j = (i + 1) % 8;
+      idx.push(i, j, 16, j+8, i+8, 17, i, i+8, j, j, i+8, j+8);
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx); g.computeVertexNormals();
+    return g;
+  }
   // one economy seat block facing +Z, origin at floor under the block centre
   function seatBlock(n, sw, opts) {
     opts = opts || {};
     const P = parts();
+    if (_tierMode === "ext") return P.p;
     const cush = opts.cushion || 0.43, depth = opts.depth || 0.46, backH = opts.backH || 0.74;
     const W = n * sw;
     for (let i = 0; i < n; i++) {
       const cx = -W / 2 + sw * (i + 0.5);
-      P.put(opts.fabric || "fabric", KT.xf(KT.rbox(sw - 0.05, 0.11, depth, 0.04, 2), cx, cush - 0.05, 0.02));
-      // back: slightly curved shell leaning aft
-      P.put(opts.fabric || "fabric", KT.xf(KT.rbox(sw - 0.06, backH, 0.1, 0.04, 2), cx, cush + backH / 2 - 0.02, -depth / 2 + 0.02, -0.16));
-      P.put("shell", KT.xf(KT.rbox(sw - 0.04, backH * 0.9, 0.04, 0.02, 1), cx, cush + backH * 0.45 - 0.04, -depth / 2 - 0.06, -0.16));
-      P.put("cover", KT.xf(KT.rbox(sw - 0.1, 0.22, 0.02, 0.01, 1), cx, cush + backH - 0.14, -depth / 2 + 0.085, -0.16));
+      P.put(opts.fabric || "fabric", KT.xf(seatPad(sw - 0.045, depth, 0.11, 0.045), cx, cush - 0.055, 0.04, -HP));
+      // Panels are in the inclined back's own frame. Tray and catch face
+      // the row behind. The head cover rests against the upholstery.
+      const back = function (g, y, front) {
+        return g.translate(0, y, front).rotateX(-0.14).translate(cx, cush + backH / 2 - 0.02, -depth / 2 + 0.02);
+      };
+      P.put(opts.fabric || "fabric", back(seatPad(sw - 0.05, backH, 0.11, 0.065), 0, 0));
+      P.put("shell", back(seatPad(sw - 0.045, backH - 0.07, 0.045, 0.04), -0.045, -0.057));
+      P.put("cover", back(seatPad(sw - 0.15, 0.17, 0.048, 0.035), backH / 2 - 0.11, 0.052));
+      const rear = function (w, h, y, z) { return back(new THREE.PlaneGeometry(w, h).rotateY(Math.PI), y, z); };
+      P.put("liner", rear(sw - 0.12, 0.19, -0.14, -0.082));
+      P.put("floor", rear(0.075, 0.027, -0.047, -0.085));
+      P.put("panel", rear(sw - 0.135, 0.183, 0.096, -0.082));
+      P.put("screen", rear(sw - 0.165, 0.154, 0.096, -0.085));
     }
     for (let i = 0; i <= n; i++) {
       const ax = -W / 2 + sw * i;
-      P.put("shell", KT.xf(KT.rbox(0.05, 0.05, depth * 0.85, 0.02, 1), ax, cush + 0.2, 0.0));
+      P.put("shell", KT.xf(seatPad(depth * 0.89, 0.052, 0.05, 0.018), ax, cush + 0.2, 0, 0, HP));
+      P.put("metal", KT.xf(new THREE.CylinderGeometry(0.017, 0.02, 0.315, 4, 1, true), ax, cush + 0.026, -0.131));
     }
     // legs and the spreader beam
     for (const lx of [-W / 2 + 0.12, W / 2 - 0.12]) {
@@ -572,6 +676,7 @@
     return P.p;
   }
   function place(C, tier, block, x, y, z, ry) {
+    if (_tierMode === "ext" && tier === "int") return;
     for (const k in block) for (const g of block[k]) {
       const c = g.clone(); if (ry) c.rotateY(ry); c.translate(x, y, z);
       C.put(tier, k, c);
@@ -595,7 +700,15 @@
   // What was here before: a grey box for a panel whose screens faced the nose
   // (so the crew saw a blank slab), an open gap under it to the sky, no stick
   // or yoke, two rods for thrust levers and glowing blue stripes overhead.
+  // This structural wall stays put when the flight instruments switch
+  // from the static deck to the live panel. Otherwise the pilot sees the
+  // propeller hub or sky through the inside of a hollow engine cowling.
+  function cockpitFirewall(C, B, z) {
+    if (_tierMode !== "ext") C.put("int", "panel", KT.flat(B.section(z, -0.009, 48), null, z, false));
+  }
+
   function flightDeck(C, dk) {
+    if (_tierMode === "ext") return;
     const F = dk.floorY, B = dk.B;
     const D = parts();
     // ---- main instrument panel: a face that leans back toward the nose so
@@ -701,17 +814,19 @@
       // the overhead panel follows the flight-deck ceiling from just behind
       // the windscreen back over the pilots' heads; its switches stand out of
       // it in rows, each row behind a dark divider
-      const za = dk.zSeat + 0.45, zb = dk.zSeat - 0.55;
+      const compact = dk.overheadW < 0.7;
+      const za = dk.zSeat + (compact ? -0.11 : 0.37), zb = za - 1.0;
+      const inset = compact ? 0.122 : 0.2;
       const hw = Math.min(0.42, (dk.overheadW || 0.9) / 2) / Math.max(0.5, B.st(B.uOfZ(dk.zSeat)).w);
-      R.put("panel", KT.patch(B, za, zb, HP - hw, HP + hw, -0.2, 8, 6, true));
+      R.put("panel", KT.patch(B, za, zb, HP - hw, HP + hw, -inset, 8, 6, true));
       for (let i = 0; i < 4; i++) {
         const z = za - 0.12 - i * 0.24;
-        const d0 = B.at(z - 0.11, HP, -0.205);
+        const d0 = B.at(z - 0.11, HP, -inset - 0.005);
         R.put("dark", KT.xf(new THREE.BoxGeometry(Math.max(0.2, (dk.overheadW || 0.9) * 0.85), 0.012, 0.012), 0, d0[1], d0[2]));
         for (let j = 0; j < 8; j++) {
-          const p = B.at(z, HP - hw * 0.78 + j * hw * 1.56 / 7, -0.212);
+          const p = B.at(z, HP - hw * 0.78 + j * hw * 1.56 / 7, -inset - 0.012);
           R.put("shell", KT.xf(new THREE.BoxGeometry(0.035, 0.022, 0.045), p[0], p[1], p[2]));
-          if (j % 2 === 0) { const p2 = B.at(z - 0.07, HP - hw * 0.78 + j * hw * 1.56 / 7, -0.208); R.put("cover", KT.xf(new THREE.BoxGeometry(0.03, 0.014, 0.025), p2[0], p2[1], p2[2])); }
+          if (j % 2 === 0) { const p2 = B.at(z - 0.07, HP - hw * 0.78 + j * hw * 1.56 / 7, -inset - 0.008); R.put("cover", KT.xf(new THREE.BoxGeometry(0.03, 0.014, 0.025), p2[0], p2[1], p2[2])); }
         }
       }
     }
@@ -748,6 +863,7 @@
   // open, a toilet and a basin. Before, both were one solid box: the galley a
   // black block, the toilet a white block with a flat white door shape on it.
   function monument(C, B, m, FL, wallT, zd) {
+    if (_tierMode === "ext") return;
     const z0 = zd(m.d0), z1 = zd(m.d1), zc = (z0 + z1) / 2, dz = z0 - z1, s = m.side > 0 ? 1 : -1;
     const wallX = function (y) { return B.halfWidthAt(zc, y) - wallT - 0.03; };
     // inboard edge, |x|; a unit never crosses the centre line (the two aft
@@ -875,7 +991,12 @@
     yield;
     // ---- fuselage stations: nose (scaled A320 shape), barrel, tail cone
     const S = [];
-    for (const s of P.nose) S.push([zd(s[0] * k), CY + s[1] * k, s[2] * k, s[3] * k, s[4] * k, 2.0]);
+    // A straight scale-up of the narrowbody put the radome in the
+    // widebody crew's approach view. Lower the brow ahead of the glass.
+    for (const s of P.nose) {
+      const lower = (k - 1) * (s[0] === 1.6 ? 0.62 : s[0] === 2.4 ? 0.39 : s[0] === 0.9 ? 0.35 : 0);
+      S.push([zd(s[0] * k), CY + s[1] * k - lower, s[2] * k, s[3] * k, s[4] * k - lower, 2.0]);
+    }
     S.push([zd(P.barrel[0]), CY, P.R, P.Rt, P.Rb, 2.05]);
     S.push([zd(P.barrel[1]), CY, P.R, P.Rt, P.Rb, 2.05]);
     for (const s of P.tail) S.push([zd(P.barrel[1] + s[0] * P.tk), CY + s[1] * P.tk, s[2] * P.R, s[3] * P.Rt, s[4] * P.Rb, 2.0]);
@@ -884,7 +1005,7 @@
     const opts = { zStep: P.zStep || 0.3, tStep: TAU / 72, wall: P.wall || 0.12 };
     yield;
     // ---- the skin, zone by zone
-    const cw0 = zd(2.3 * k), cw1 = zd(4.7 * k);            // cockpit-window zone
+    const cw0 = zd(1.96 * k), cw1 = zd(4.7 * k);            // cockpit-window zone
     const bandA = cw1, bandB = zd(P.bandEnd);
     const tailZ = zd(P.L);
     const regions = [];
@@ -902,10 +1023,12 @@
     ring(N, cw0);
     yield;
     // flight-deck windows (port polygons; starboard mirrored)
-    const W1 = KT.quadHole([[zd(2.46 * k), 1.52], [zd(3.28 * k), 1.52], [zd(3.24 * k), 1.05], [zd(2.66 * k), 1.03]], 0.18);
+    // The deck height does not scale with fuselage diameter. On the larger
+    // nose, drop the sill forward to keep the runway in both pilots' sight.
+    const W1 = KT.quadHole([[zd(1.99 * k), 1.52], [zd(3.28 * k), 1.52], [zd(3.24 * k), 0.97], [zd(2.06 * k), 0.965]], 0.16);
     const W2 = KT.quadHole([[zd(2.86 * k), 0.56], [zd(3.25 * k), 0.93], [zd(3.98 * k), 0.66], [zd(3.98 * k), 0.37]], 0.16);
     const W3 = KT.quadHole([[zd(4.1 * k), 0.39], [zd(4.1 * k), 0.63], [zd(4.55 * k), 0.58], [zd(4.55 * k), 0.41]], 0.2);
-    const tA0 = 0.2, tAB = 1.0;
+    const tA0 = 0.2, tAB = 0.95;
     const zc1 = zd(4.05 * k), zc2 = zd(3.4 * k);
     regions.push({ z0: cw0, z1: zc1, t0: tA0, t1: tAB, hole: W2 }, { z0: zc1, z1: cw1, t0: tA0, t1: tAB, hole: W3 });
     regions.push({ z0: cw0, z1: zc2, t0: tAB, t1: HP, hole: W1 }, { z0: zc2, z1: cw1, t0: tAB, t1: HP });
@@ -951,19 +1074,17 @@
     {
       const Pd = parts();
       const hole = doorHole;
-      Pd.put("paint", KT.pane(B, hole, -0.004, 3));
-      Pd.put("liner", KT.pane(B, hole, -opts.wall + 0.02, 3));
-      // door window
       const dwin = KT.roundRect(zL1, doorT + doorDT * 0.42, 0.11, winDT * 0.9, 3, 20);
-      Pd.put("glass", KT.pane(B, dwin, 0.004, 2));
+      doorLeaf(Pd, B, hole, dwin, opts.wall - 0.02);
       Pd.put("dark", KT.seam(B, hole, 0.004, 0.012));
       // hinge at the door's FORWARD frame edge, 0.25 m outboard of the skin
       const pz = zL1 + L1.w / 2 + 0.06;
       const sk = B.at(zL1, doorT, 0);
       const px = sk[0] + 0.25, py = sk[1];
       const lp = {};
-      for (const kk in Pd.p) lp[kk] = Pd.p[kk].map(function (g) { return g.translate(-px, -py, -pz); });
+      for (const kk in Pd.p) lp[kk] = Pd.p[kk].map(function (g) { return g.translate(-sk[0], -py, -zL1); });
       const leaf = moverGroup("af:doorLeaf:L1", lp);
+      leaf.position.set(-0.25, 0, -L1.w / 2 - 0.06);
       const arm = new THREE.Group(); arm.name = "af:door:L1";
       arm.position.set(px, py, pz);
       arm.add(leaf);
@@ -1003,7 +1124,7 @@
     for (const sd of [1, -1]) {
       const ta = t0 + 0.03, tb = winT - winDT - 0.05;
       const a0 = sd > 0 ? ta : Math.PI - tb, a1 = sd > 0 ? tb : Math.PI - ta;
-      C.put("all", "accent", KT.solidCell(B, zd(5.2 * k), zd(P.bandEnd - 1.5), a0, a1, 0.012, { zStep: 0.6, tStep: 0.05 }));
+      waistStripe(C, B, zd(5.2 * k), zd(P.bandEnd - 1.5), a0, a1, zL1, sd > 0 ? L1.w : 0);
     }
     yield;
     // ---- wings
@@ -1107,12 +1228,40 @@
     void sharkTop;
     yield;
     // ---- interior
+    cockpitFirewall(C, B, zd(1.9 * k));
     yield* jetlinerCabinSteps(C, B, P, zd);
     const out = yield* C.finishSteps();
     out.meta.dims = { family: P.family, length: P.L, span: P.span, height: P.H, fuselage: P.R * 2 };
     return out;
   }
 
+  // Closed end caps, individual bin seams, recessed pulls and a reading
+  // strip. Size to the narrowest part of the hull, including its taper aft.
+  function overheadBins(C, B, front, aft, x0, bottom, top, wall) {
+    if (_tierMode === "ext") return;
+    const edge = function (y) {
+      return Math.min(B.halfWidthAt(front, y), B.halfWidthAt(aft, y), B.halfWidthAt((front + aft) / 2, y)) - wall - 0.035;
+    };
+    const length = front - aft, count = Math.ceil(length / 1.38), pitch = length / count;
+    const faceTop = top - 0.045, faceBottom = bottom + 0.03;
+    for (const sd of [1, -1]) {
+      const profile = [[x0, faceTop], [x0 + 0.025, bottom + 0.23], [x0 + 0.072, faceBottom],
+        [x0 + 0.115, bottom], [edge(bottom), bottom], [edge(bottom + 0.18), bottom + 0.18],
+        [Math.max(x0 + 0.04, edge(faceTop)), faceTop]].map(p => [sd * p[0], p[1]]);
+      if (sd < 0) profile.reverse();
+      C.put("int", "cover", KT.sweep(profile, front, aft));
+      C.put("int", "shell", KT.flat(profile, null, front, true));
+      C.put("int", "shell", KT.flat(profile, null, aft, false));
+      const center = (front + aft) / 2;
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.052, 0.017, length), sd * (x0 + 0.205), bottom - 0.005, center));
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.036, 0.032, length), sd * (x0 + 0.008), faceTop + 0.012, center));
+      for (let i = 0; i < count; i++) {
+        const z = front - i * pitch;
+        if (i) C.put("int", "shell", KT.xf(new THREE.PlaneGeometry(0.018, faceTop - bottom - 0.07), sd * (x0 - 0.002), (faceTop + bottom + 0.07) / 2, z, 0, -sd * HP));
+        C.put("int", "floor", KT.xf(new THREE.BoxGeometry(0.026, 0.033, 0.19), sd * (x0 + 0.046), bottom + 0.134, z - pitch / 2));
+      }
+    }
+  }
   function* jetlinerCabinSteps(C, B, P, zd) {
     const k = P.k, FL = P.floorY;
     const zCockFront = zd(1.95 * k), zCockWall = zd(P.cockpitWall), zAft = zd(P.aftBulk);
@@ -1137,18 +1286,7 @@
     const ceilY = FL + P.ceil;
     const zS0 = zd(P.cockpitWall + 0.3), zS1 = zd(P.aftBulk - 0.3);
     const binZ0 = zd(P.seats.d0 - 0.6), binZ1 = zd(P.seats.d1 + 0.4);
-    const binBot = FL + 1.62;
-    for (const sd of [1, -1]) {
-      const wIn = B.halfWidthAt(zd(P.L * 0.45), binBot) - P.wall - 0.02;
-      const x0 = P.binInner, x1 = wIn;
-      const prof = [[x0, ceilY - 0.04], [x0 + 0.02, binBot + 0.3], [x0 + 0.08, binBot + 0.02], [x1, binBot - 0.02],
-        [x1 - 0.02, binBot + 0.28], [x1 - 0.3, ceilY + 0.05]].map(function (p) { return [p[0] * sd, p[1]]; });
-      if (sd < 0) prof.reverse();
-      C.put("int", "cover", KT.sweep(prof, binZ0, binZ1));
-      // passenger-service strip with the reading lights under the bins
-      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.06, 0.02, binZ0 - binZ1), sd * (x0 + 0.2), binBot - 0.02, (binZ0 + binZ1) / 2));
-      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, binZ0 - binZ1), sd * (x0 + 0.01), ceilY - 0.06, (binZ0 + binZ1) / 2));
-    }
+    overheadBins(C, B, binZ0, binZ1, P.binInner, FL + 1.62, ceilY, P.wall);
     C.put("int", "liner", KT.xf(new THREE.PlaneGeometry(P.binInner * 2 + 0.04, zS0 - zS1).rotateX(HP), 0, ceilY, (zS0 + zS1) / 2));
     yield;
     // monuments: galleys and lavatories built from their parts
@@ -1156,23 +1294,33 @@
     yield;
     // the seats
     const seatRecs = [];
-    const blocks = P.seats.blocks.map(function (b) { return { x: b.x, n: b.n, geo: seatBlock(b.n, P.seats.width) }; });
+    // Keep clear cross-passages at doors and lavatories. At the tapered
+    // rear the outer triples become pairs without moving either aisle.
+    const blocks = {}, sections = [], doors = Object.values(P.doors);
     let row = 0;
     for (let d = P.seats.d0; d <= P.seats.d1 + 1e-6; d += P.seats.pitch) {
-      let dd = d;
-      for (const e of (P.exits || [])) if (Math.abs(dd - e) < P.seats.pitch * 0.55) dd = null;
-      if (dd == null) continue;
-      const z = zd(dd); if (row % 3 === 0) yield;
-      for (const b of blocks) {
-        place(C, "int", b.geo, b.x, FL, z, 0);
-        for (let i = 0; i < b.n; i++) {
-          const sx = b.x - b.n * P.seats.width / 2 + P.seats.width * (i + 0.5);
-          seatRecs.push({ x: sx, y: FL + 0.43, z: z + 0.04, row: row, col: i, window: Math.abs(sx) > P.R - 0.8, block: b.x });
+      if (P.exits.some(e => Math.abs(d - e) < 0.55) ||
+          doors.some(q => Math.abs(d - q.d) < q.w / 2 + 0.42) ||
+          P.monuments.some(m => d >= m.d0 - 0.42 && d <= m.d1 + 0.42)) continue;
+      const z = zd(d); if (row % 3 === 0) yield;
+      const last = sections[sections.length - 1];
+      if (last && last.a - z < 0.65) last.a = z - 0.48;
+      else sections.push({ a: z - 0.48, b: z + 0.4 });
+      const sw = P.seats.width, edge = B.halfWidthAt(z - 0.3, FL + 0.55) - P.wall;
+      for (const b of P.seats.blocks) {
+        const reduce = Math.abs(b.x) + b.n * sw / 2 + 0.01 > edge;
+        const n = b.n - (reduce ? 1 : 0), x = b.x - (reduce ? Math.sign(b.x) * sw / 2 : 0);
+        if (!blocks[n]) blocks[n] = seatBlock(n, sw);
+        place(C, "int", blocks[n], x, FL, z, 0);
+        for (let i = 0; i < n; i++) {
+          const sx = x - n * sw / 2 + sw * (i + 0.5);
+          seatRecs.push({ x: sx, y: FL + 0.43, z: z + 0.04, row: row, col: i,
+            window: b.x !== 0 && (x > 0 ? i === n - 1 : i === 0), block: x });
         }
       }
       row++;
     }
-    for (const b of blocks) disposeBlock(b.geo);
+    for (const n in blocks) disposeBlock(blocks[n]);
     yield;
     // the flight deck
     const dk = { B: B, floorY: FL, zPanel: zd(2.64 * k), zSeat: zd(3.42 * k), halfW: B.halfWidthAt(zd(3.0 * k), FL + 0.9) - 0.12,
@@ -1193,6 +1341,7 @@
     // publish the cabin geometry (Z-nose frame; build() converts)
     C.meta.cabin = {
       floorY: FL, seats: seatRecs, abreast: P.seats.blocks.reduce(function (a, b) { return a + b.n; }, 0), rows: row,
+      aisles: P.aisles, sections: sections,
       cockpitWallZ: zCockWall, cockpitFrontZ: zd(2.6 * k), aftZ: zAft + 0.3, halfW: P.R - P.wall - 0.25,
       deckHalfW: dk.halfW - 0.1, pilots: [{ x: dk.seatX, z: dk.zSeat, id: "seat-captain", job: "pilot" }, { x: -dk.seatX, z: dk.zSeat, id: "seat-firstofficer", job: "co-pilot" }],
       crew: { x: 0, z: zd(P.doors.L1.d + 1.2) }, deckStand: { x: 0, z: dk.zSeat + 0.1 },
@@ -1264,7 +1413,7 @@
       nose: NOSE_A, barrel: [6.4 * k, 45.2],
       tail: [[2.0, 0.05, 0.995, 1.0, 0.98], [5.2, 0.24, 0.92, 0.95, 0.84], [8.5, 0.52, 0.77, 0.83, 0.64],
         [11.8, 0.84, 0.54, 0.62, 0.41], [14.6, 1.1, 0.29, 0.35, 0.21], [16.9, 1.28, 0.1, 0.12, 0.08], [17.61, 1.32, 0.01, 0.01, 0.01]],
-      tk: 1, bandEnd: 53.5, aftBulk: 54.0, cockpitWall: 4.62 * k, ceil: 2.45, binInner: 1.02,
+      tk: 1, bandEnd: 53.5, aftBulk: 54.0, cockpitWall: 4.62 * k, ceil: 2.45, binInner: 1.39,
       win: { d0: 10.5, d1: 51.2, pitch: 0.62, w: 0.28, h: 0.47, y: 1.02 },
       doors: { L1: { d: 9.4, w: 1.07, h: 1.93 }, R1: { d: 9.4, w: 1.07, h: 1.93, side: -1 },
         L2: { d: 20.2, w: 1.07, h: 1.93 }, R2: { d: 20.2, w: 1.07, h: 1.93, side: -1 },
@@ -1279,10 +1428,10 @@
         { d0: 7.3, d1: 8.9, side: -1, w: 1.3, h: 2.1, galley: true },
         { d0: 21.0, d1: 22.2, side: 1, w: 1.0, h: 2.1 },
         { d0: 21.0, d1: 22.2, side: -1, w: 1.0, h: 2.1 },
-        { d0: 37.0, d1: 37.8, side: 1, w: 1.0, h: 2.1 },
-        { d0: 37.0, d1: 37.8, side: -1, w: 1.0, h: 2.1 },
-        { d0: 51.2, d1: 52.1, side: 1, w: 1.8, h: 2.1, galley: true },
-        { d0: 51.2, d1: 52.1, side: -1, w: 1.8, h: 2.1, galley: true },
+        { d0: 36.35, d1: 37.36, side: 1, w: 1.0, h: 2.1 },
+        { d0: 36.35, d1: 37.36, side: -1, w: 1.0, h: 2.1 },
+        { d0: 51.2, d1: 52.1, side: 1, w: 1.0, h: 2.1, galley: true },
+        { d0: 51.2, d1: 52.1, side: -1, w: 1.0, h: 2.1, galley: true },
       ],
       wing: {
         y: 3.35, dih: Math.tan(6 * Math.PI / 180),
@@ -1313,7 +1462,12 @@
     const L = 20.92, N = L / 2, zd = function (d) { return N - d; };
     const R = 1.09, CY = 1.86, FL = 1.30, k = 0.56;
     const S = [];
-    for (const s of NOSE_A) S.push([zd(s[0] * k * 1.25), CY + s[1] * k, s[2] * k * (R / (1.975 * k)), s[3] * k * (R / (1.975 * k)) * 1.02, s[4] * k * (R / (1.975 * k)), 2.0]);
+    // The people and their seats do not shrink with the airliner's nose.
+    // Raise the eyebrow above the windscreen to clear heads and headsets.
+    for (const s of NOSE_A) {
+      const crown = s[0] === 3.3 ? 0.385 : s[0] === 4.3 ? 0.142 : s[0] === 2.4 ? 0.114 : 0;
+      S.push([zd(s[0] * k * 1.25), CY + s[1] * k, s[2] * R / 1.975, s[3] * R / 1.975 * 1.02 + crown, s[4] * R / 1.975, 2.0]);
+    }
     S.push([zd(6.2), CY, R, R * 1.03, R, 2.0]);
     S.push([zd(13.6), CY, R, R * 1.03, R, 2.0]);
     S.push([zd(15.2), CY + 0.1, R * 0.95, R * 0.98, R * 0.85, 2.0]);
@@ -1326,7 +1480,7 @@
     const nk = k * 1.25;
     const cw0 = zd(2.3 * nk), cw1 = zd(4.7 * nk);
     const regions = [{ z0: N, z1: cw0, t0: -HP, t1: 3 * HP }];
-    const W1 = KT.quadHole([[zd(2.46 * nk), 1.5], [zd(3.28 * nk), 1.5], [zd(3.24 * nk), 1.02], [zd(2.66 * nk), 1.0]], 0.2);
+    const W1 = KT.quadHole([[zd(2.35 * nk), 1.5], [zd(3.33 * nk), 1.5], [zd(3.32 * nk), 0.977], [zd(2.45 * nk), 0.975]], 0.2);
     const W2 = KT.quadHole([[zd(2.9 * nk), 0.55], [zd(3.25 * nk), 0.9], [zd(4.0 * nk), 0.7], [zd(4.0 * nk), 0.36]], 0.2);
     const tA0 = 0.2, tAB = 0.97;
     const zc2 = zd(3.4 * nk);
@@ -1337,7 +1491,7 @@
     regions.push({ z0: cw0, z1: cw1, t0: Math.PI - tA0, t1: TAU + tA0 });
     yield;
     // airstair door right behind the flight deck, port
-    const dD = 3.55, dW = 0.86, dH = 1.72;
+    const dD = 3.55, dW = 0.86, dH = 1.48;
     const zD = zd(dD);
     const tS = B.thAtY(zD, FL), tT = B.thAtY(zD, FL + dH);
     const t0 = tS - 0.08, t1 = tT + 0.06;
@@ -1360,34 +1514,10 @@
     // livery: a sweeping accent band from the nose along the waist
     for (const sd of [1, -1]) {
       const a0 = sd > 0 ? t0 + 0.03 : Math.PI - (winT - winDT - 0.06), a1 = sd > 0 ? winT - winDT - 0.06 : Math.PI - (t0 + 0.03);
-      C.put("all", "accent", KT.solidCell(B, zd(1.2), zd(18.5), a0, a1, 0.01, { zStep: 0.5, tStep: 0.05 }));
+      waistStripe(C, B, zd(1.2), zd(18.5), a0, a1, zD, sd > 0 ? dW : 0);
     }
     yield;
-    // the airstair door: hinged at its sill, steps on its inner face
-    {
-      const Pd = parts();
-      Pd.put("paint", KT.pane(B, doorHole, -0.004, 3));
-      Pd.put("liner", KT.pane(B, doorHole, -0.07, 3));
-      Pd.put("dark", KT.seam(B, doorHole, 0.004, 0.01));
-      const dwin = KT.roundRect(zD, (tS + tT) / 2 + (tT - tS) * 0.22, 0.14, 0.13, 3, 18);
-      Pd.put("glass", KT.pane(B, dwin, 0.004, 2));
-      const sill = B.at(zD, tS, 0);
-      const hx = sill[0], hy = sill[1];
-      // steps: horizontal treads on the inner face, which faces UP once open
-      for (let i = 0; i < 5; i++) {
-        const y = hy + 0.2 + i * 0.3;
-        const hw = B.halfWidthAt(zD, y) - 0.1;
-        Pd.put("dark", KT.xf(KT.rbox(0.22, 0.05, dW - 0.12, 0.015, 1), hw - 0.02, y, zD));
-      }
-      // handrail cables fold with the door
-      for (const s of [1, -1]) Pd.put("metal", KT.tube([[hx - 0.06, hy + 0.1, zD + s * (dW / 2 - 0.04)], [hx - 0.12, hy + 1.1, zD + s * (dW / 2 - 0.04)], [hx - 0.2, hy + 1.5, zD + s * (dW / 2 - 0.08)]], 0.016, 8, 5));
-      const lp = {};
-      for (const kk in Pd.p) lp[kk] = Pd.p[kk].map(function (g) { return g.translate(-hx, -hy, -zD); });
-      const leaf = moverGroup("af:door:L1", lp, { stair: true });
-      leaf.position.set(hx, hy, zD);
-      C.movers.push(leaf);
-      C.meta.doors.L1 = { kind: "airstair", z: zD, sillY: hy, skinX: hx, w: dW, h: dH, side: 1, open: -2.3 };
-    }
+    airstairs(C, B, doorHole, KT.roundRect(zD, (tS + tT) / 2 + (tT - tS) * 0.22, 0.14, 0.13, 3, 18), zD, dW, dH, B.at(zD, tS, 0));
     yield;
     // wings: low, swept, with winglets. The wing box passes UNDER the cabin
     yield;
@@ -1456,6 +1586,7 @@
     });
     yield;
     // interior: flight deck, club four, divan, galley, lav
+    cockpitFirewall(C, B, zd(1.9 * nk));
     floorStrip(C, B, zd(1.9 * nk), zd(14.0), FL, "floor", 0.1);
     bulkhead(C, B, zd(14.0), FL, null, 1, "wood");
     const dk = { B: B, floorY: FL, zPanel: zd(2.64 * nk), zSeat: zd(3.35 * nk), halfW: B.halfWidthAt(zd(3.0 * nk), FL + 0.8) - 0.08,
@@ -1470,19 +1601,46 @@
       P.put("leather", KT.xf(KT.rbox(0.62, 0.7, 0.16, 0.06, 2), 0, 0.78, -0.32, -0.12));
       for (const s of [1, -1]) P.put("leather", KT.xf(KT.rbox(0.1, 0.22, 0.55, 0.04, 2), s * 0.33, 0.55, -0.02));
       P.put("dark", KT.xf(KT.rbox(0.5, 0.33, 0.45, 0.03, 1), 0, 0.17, -0.02));
+      P.put("cover", KT.xf(seatPad(0.39, 0.19, 0.1, 0.053), 0, 1.025, -0.261, -0.12));
+      P.put("wood", KT.xf(new THREE.BoxGeometry(0.51, 0.046, 0.46), 0, 0.217, -0.02));
+      for (const side of [-1, 1]) P.put("wood", KT.xf(KT.rbox(0.073, 0.027, 0.35, 0.009, 2), side * 0.33, 0.661, 0.032));
       place(C, "int", P.p, x, FL, z, face);
       disposeBlock(P.p);
       seats.push({ x: x, y: FL + 0.47, z: z, face: face });
     };
     const hwc = B.halfWidthAt(zd(8), FL + 0.5) - 0.42;
-    club(hwc, zd(6.4), 0); club(hwc, zd(8.1), Math.PI);
-    yield; club(-hwc, zd(6.4), 0); club(-hwc, zd(8.1), Math.PI);
-    for (const s of [1, -1]) C.put("int", "wood", KT.xf(KT.rbox(0.36, 0.05, 0.8, 0.02, 1), s * (hwc - 0.05), FL + 0.68, zd(7.25)));
-    yield;
-    // three-place divan along the starboard wall
-    C.put("int", "leather", KT.xf(KT.rbox(0.55, 0.16, 1.8, 0.06, 2), -hwc, FL + 0.38, zd(10.6)));
-    C.put("int", "leather", KT.xf(KT.rbox(0.14, 0.62, 1.8, 0.06, 2), -hwc - 0.26, FL + 0.7, zd(10.6)));
-    for (let i = 0; i < 3; i++) seats.push({ x: -hwc + 0.02, y: FL + 0.46, z: zd(10.0 + i * 0.6), face: -HP });
+    // Face across the tables. Aisle between the pairs stays clear.
+    for (const s of [1, -1]) {
+      club(s * hwc, zd(6.4), Math.PI);
+      club(s * hwc, zd(8.1), 0);
+      const x = s * (hwc - 0.014), z = zd(7.25);
+      C.put("int", "wood", KT.xf(KT.rbox(0.53, 0.062, 0.74, 0.025, 2), x, FL + 0.696, z));
+      C.put("int", "bare", KT.xf(new THREE.CylinderGeometry(0.046, 0.06, 0.68, 10), x, FL + 0.34, z));
+      C.put("int", "dark", KT.xf(new THREE.CylinderGeometry(0.12, 0.14, 0.031, 10), x, FL + 0.016, z));
+      C.put("int", "leather", KT.xf(KT.rbox(0.42, 0.01, 0.626, 0.004, 1), x, FL + 0.731, z));
+      for (const side of [-1, 1]) {
+        const gx = x + 0.107 * s, gz = z + 0.21 * side;
+        C.put("int", "dark", KT.xf(new THREE.CylinderGeometry(0.057, 0.057, 0.009, 10), gx, FL + 0.739, gz));
+        C.put("int", "glass", KT.xf(new THREE.CylinderGeometry(0.041, 0.035, 0.105, 10, 1, true), gx, FL + 0.796, gz));
+        C.put("int", "bare", KT.xf(new THREE.CylinderGeometry(0.042, 0.042, 0.005, 10, 1, true), gx, FL + 0.849, gz));
+      }
+      yield;
+    }
+    // Three upholstered divan seats looking inboard at the walnut credenza.
+    C.put("int", "wood", KT.xf(new THREE.BoxGeometry(0.495, 0.31, 1.84), -hwc, FL + 0.155, zd(10.6)));
+    for (let i = 0; i < 3; i++) {
+      const z = zd(10 + i * 0.6);
+      C.put("int", "leather", KT.xf(KT.rbox(0.55, 0.16, 0.59, 0.055, 2), -hwc, FL + 0.38, z));
+      C.put("int", "leather", KT.xf(KT.rbox(0.15, 0.6, 0.59, 0.06, 2), -hwc - 0.206, FL + 0.704, z, 0, 0, 0.12));
+      seats.push({ x: -hwc + 0.02, y: FL + 0.46, z: z, face: HP });
+      C.put("int", "wood", KT.xf(KT.rbox(0.39, 0.66, 0.594, 0.01, 2), 0.74, FL + 0.33, z));
+      C.put("int", "bare", KT.xf(new THREE.BoxGeometry(0.034, 0.02, 0.15), 0.536, FL + 0.55, z));
+    }
+    C.put("int", "liner", KT.xf(new THREE.BoxGeometry(0.411, 0.04, 1.82), 0.74, FL + 0.68, zd(10.6)));
+    for (const sd of [-1, 1]) {
+      C.put("int", "fabric", KT.xf(seatPad(0.31, 0.31, 0.126, 0.038), -hwc + 0.027, FL + 0.621, zd(10.6 + sd * 0.89), 0.24 * sd, 0, 0.13));
+      C.put("int", "wood", KT.xf(new THREE.BoxGeometry(0.044, 0.009, 8.37), sd * 0.239, FL + 0.004, zd(8.17)));
+    }
     yield;
     // galley (port, aft of the door): the cabinet under a stone counter with
     yield;
@@ -1561,11 +1719,13 @@
       C.put("int", "bare", KT.xf(new THREE.TorusGeometry(0.09, 0.012, 5, 14), vx + 0.05, FL + 1.0, vz + 0.38, 0, 0, 0));   // a towel ring
       C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.3, 0.01, 0.3), 0, FL + 1.5, zd(13.3)));
     }
-    C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), 0.52, FL + 1.78, zd(8.5)));
-    C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.03, 0.02, 7.5), -0.52, FL + 1.78, zd(8.5)));
+    for (const sd of [-1, 1]) {
+      C.put("int", "wood", KT.xf(KT.rbox(0.101, 0.045, 7.65, 0.01, 1), sd * 0.38, FL + 1.501, zd(8.52), 0, 0, -0.36 * sd));
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.041, 0.021, 7.61), sd * 0.371, FL + 1.48, zd(8.52), 0, 0, -0.36 * sd));
+    }
     const out = yield* C.finishSteps();
     out.meta.body = B;
-    out.meta.cabin = { floorY: FL, seats: seats, club: true, cockpitWallZ: zd(4.62 * nk), aftZ: zd(12.5), halfW: 0.8,
+    out.meta.cabin = { floorY: FL, seats: seats, club: true, cameraTop: 1.44, cameraHalfW: 0.31, cockpitWallZ: zd(4.62 * nk), aftZ: zd(12.5), halfW: 0.8,
       pilots: [{ x: dk.seatX, z: dk.zSeat, id: "seat-captain", job: "pilot" }, { x: -dk.seatX, z: dk.zSeat, id: "seat-firstofficer", job: "co-pilot" }],
       cushion: 0.47, pilotCushion: 0.46, bodyY: [CY - R, CY + R] };
     out.meta.dims = { family: "business jet (super-midsize)", length: L, span: 21.0, height: 6.1, fuselage: R * 2 };
@@ -1581,7 +1741,10 @@
     const L = 27.17, N = L / 2, zd = function (d) { return N - d; };
     const R = 1.435, CY = 2.2, FL = 1.62, k = 0.74;
     const S = [];
-    for (const s of NOSE_A) S.push([zd(s[0] * k), CY + s[1] * k, s[2] * (R / 1.975), s[3] * (R / 1.975) * 0.98, s[4] * (R / 1.975), 2.0]);
+    for (const s of NOSE_A) {
+      const crown = s[0] === 3.3 ? 0.196 : s[0] === 4.3 ? 0.076 : s[0] === 2.4 ? 0.042 : 0;
+      S.push([zd(s[0] * k), CY + s[1] * k, s[2] * R / 1.975, s[3] * R / 1.975 * 0.98 + crown, s[4] * R / 1.975, 2.0]);
+    }
     S.push([zd(5.4), CY, R, R * 1.01, R, 2.05]);
     S.push([zd(18.8), CY, R, R * 1.01, R, 2.05]);
     S.push([zd(21.0), CY + 0.2, R * 0.93, R * 0.98, R * 0.72, 2.0]);
@@ -1627,31 +1790,14 @@
     C.put("all", "dark", KT.seam(B, mirT(KT.roundRect(zd(19.9), (tS + tT) / 2, 0.34, (tT - tS) / 2 * 0.75, 7, 30)), 0.004, 0.01));
     for (const sd of [1, -1]) {
       const a0 = sd > 0 ? t0 + 0.02 : Math.PI - (winT - winDT - 0.05), a1 = sd > 0 ? winT - winDT - 0.05 : Math.PI - (t0 + 0.02);
-      C.put("all", "accent", KT.solidCell(B, zd(1.0), zd(24.5), a0, a1, 0.01, { zStep: 0.6, tStep: 0.05 }));
+      waistStripe(C, B, zd(1.0), zd(24.5), a0, a1, zD, sd > 0 ? dW : 0);
     }
     yield;
-    // rear airstair door
-    {
-      const Pd = parts();
-      Pd.put("paint", KT.pane(B, doorHole, -0.004, 3));
-      Pd.put("liner", KT.pane(B, doorHole, -0.07, 3));
-      Pd.put("dark", KT.seam(B, doorHole, 0.004, 0.01));
-      const sill = B.at(zD, tS, 0), hx = sill[0], hy = sill[1];
-      for (let i = 0; i < 5; i++) {
-        const y = hy + 0.22 + i * 0.3, hw = B.halfWidthAt(zD, y) - 0.1;
-        Pd.put("dark", KT.xf(KT.rbox(0.22, 0.05, dW - 0.1, 0.015, 1), hw - 0.02, y, zD));
-      }
-      for (const s of [1, -1]) Pd.put("metal", KT.tube([[hx - 0.06, hy + 0.1, zD + s * (dW / 2 - 0.04)], [hx - 0.14, hy + 1.2, zD + s * (dW / 2 - 0.04)]], 0.016, 6, 5));
-      const lp = {};
-      for (const kk in Pd.p) lp[kk] = Pd.p[kk].map(function (g) { return g.translate(-hx, -hy, -zD); });
-      const leaf = moverGroup("af:door:L1", lp, { stair: true });
-      leaf.position.set(hx, hy, zD);
-      C.movers.push(leaf);
-      C.meta.doors.L1 = { kind: "airstair", z: zD, sillY: hy, skinX: hx, w: dW, h: dH, side: 1, open: -(Math.PI - Math.acos(hy / 1.75)) };
-    }
+    airstairs(C, B, doorHole, KT.roundRect(zD, winT, 0.105, winDT, 3, 18), zD, dW, dH, B.at(zD, tS, 0));
     yield;
-    // high wing on the crown
-    const wy = CY + R * 0.93, sw = 0.05;
+    // Set the wing chord on the crown so the lower spar clears standing
+    // passengers and the camera beneath the centre section.
+    const wy = CY + R * 1.02, sw = 0.05;
     const ws = [[0, 10.6, 2.57, 0.18], [5.6, 10.6 + 5.6 * sw, 2.57, 0.17], [13.5, 10.9 + 13.5 * sw, 1.42, 0.13]];
     const dih = Math.tan(2.5 * Math.PI / 180);
     const wst = ws.map(function (s) { return { le: [s[0], wy + Math.max(0, s[0] - 5.6) * dih, zd(s[1])], c: s[2], t: s[3], cam: 0.5 }; });
@@ -1663,7 +1809,7 @@
     ] });
     yield;
     // wing-to-body fairing on top
-    const fb = KT.body([[zd(9.8), wy - 0.1, 0.01, 0.01, 0.01, 2], [zd(10.4), wy, 0.9, 0.3, 0.2, 2.2], [zd(13.2), wy, 1.1, 0.34, 0.2, 2.6], [zd(15.2), wy - 0.1, 0.4, 0.2, 0.1, 2], [zd(16.0), wy - 0.2, 0.01, 0.01, 0.01, 2]]);
+    const fb = KT.body([[zd(9.8), wy - 0.1, 0.01, 0.01, 0.01, 2], [zd(10.4), wy, 0.9, 0.3, 0.2, 2.2], [zd(13.2), wy, 1.1, 0.34, 0.2, 2.6], [zd(15.2), wy - 0.1, 0.4, 0.2, 0.1, 2], [zd(16.0), wy - 0.08, 0.01, 0.01, 0.01, 2]]);
     C.put("all", "paint", KT.patch(fb, fb.z0, fb.z1, -0.2, Math.PI + 0.2, 0, 24, 12));
     yield;
     // nacelles and six-blade props
@@ -1704,6 +1850,7 @@
     });
     yield;
     // interior: 2+2 at 76 cm
+    cockpitFirewall(C, B, zd(1.9 * k));
     floorStrip(C, B, zd(1.9 * k), zd(20.3), FL, "floor", 0.1);
     bulkhead(C, B, zd(4.62 * k), FL, { w: 0.7, h: 1.85 }, -1, "shell");
     bulkhead(C, B, zd(20.3), FL, null, 1, "liner");
@@ -1725,15 +1872,10 @@
       row++;
     }
     disposeBlock(blk);
-    for (const sd of [1, -1]) {
-      const binBot = FL + 1.5, x1 = B.halfWidthAt(zd(10), binBot) - 0.1;
-      const prof = [[0.55, FL + 1.93], [0.56, binBot + 0.2], [0.6, binBot], [x1, binBot - 0.02], [x1 - 0.1, FL + 1.9]].map(function (p) { return [p[0] * sd, p[1]]; });
-      if (sd < 0) prof.reverse();
-      C.put("int", "cover", KT.sweep(prof, zd(4.9), zd(19.0)));
-    }
+    overheadBins(C, B, zd(4.9), zd(19), 0.54, FL + 1.48, FL + 1.78, 0.08);
     const out = yield* C.finishSteps();
     out.meta.body = B;
-    out.meta.cabin = { floorY: FL, seats: seatRecs, abreast: 4, rows: row, cockpitWallZ: zd(4.62 * k), aftZ: zd(20.1), halfW: R - 0.35,
+    out.meta.cabin = { floorY: FL, seats: seatRecs, abreast: 4, rows: row, cameraTop: 1.76, cameraHalfW: 0.46, cockpitWallZ: zd(4.62 * k), aftZ: zd(20.1), halfW: R - 0.35,
       pilots: [{ x: dk.seatX, z: dk.zSeat, id: "seat-captain", job: "pilot" }, { x: -dk.seatX, z: dk.zSeat, id: "seat-firstofficer", job: "co-pilot" }],
       cushion: 0.43, pilotCushion: 0.48, bodyY: [CY - R, CY + R] };
     out.meta.dims = { family: "regional turboprop (ATR 72 class)", length: L, span: 27.05, height: 7.65, fuselage: R * 2 };
@@ -1749,9 +1891,9 @@
     const CY = 1.32, FL = 0.74;
     const B = KT.body([
       [zd(0.30), CY - 0.05, 0.3, 0.3, 0.32, 2.2],
-      [zd(0.55), CY - 0.04, 0.45, 0.42, 0.5, 2.6],
-      [zd(1.0), CY - 0.02, 0.5, 0.5, 0.58, 2.8],
-      [zd(1.62), CY, 0.54, 0.54, 0.6, 3.0],
+      [zd(0.55), CY - 0.04, 0.45, 0.354, 0.5, 2.6],
+      [zd(1.0), CY - 0.02, 0.5, 0.392, 0.58, 2.8],
+      [zd(1.62), CY, 0.54, 0.42, 0.6, 3.0],
       [zd(2.0), CY + 0.08, 0.56, 0.64, 0.6, 3.2],
       [zd(2.45), CY + 0.18, 0.57, 0.62, 0.62, 3.4],
       [zd(3.2), CY + 0.18, 0.56, 0.62, 0.6, 3.4],
@@ -1765,7 +1907,7 @@
     const zW0 = zd(1.62), zW1 = zd(2.2), zDr0 = zd(2.0), zDr1 = zd(3.05);
     const regions = [{ z0: B.z0, z1: zW0, t0: -HP, t1: 3 * HP }];
     // windscreen: one big curved pane over the top front, centre strip
-    const ws = KT.quadHole([[zd(1.66), 1.52], [zd(2.18), 1.52], [zd(2.18), 0.62], [zd(1.72), 0.52]], 0.12);
+    const ws = KT.quadHole([[zd(1.64), 1.52], [zd(2.18), 1.52], [zd(2.18), 0.62], [zd(1.65), 0.46]], 0.12);
     regions.push({ z0: zW0, z1: zW1, t0: 0.3, t1: HP, hole: ws }, { z0: zW0, z1: zW1, t0: HP, t1: Math.PI - 0.3, hole: mirT(ws) });
     regions.push({ z0: zW0, z1: zW1, t0: Math.PI - 0.3, t1: TAU + 0.3 });
     // doors + door windows, rear side windows, rear window
@@ -1787,15 +1929,13 @@
     // cheat stripe
     for (const sd of [1, -1]) {
       const a = B.thAtY(zd(5), CY - 0.02), b = B.thAtY(zd(5), CY + 0.08);
-      C.put("all", "accent", KT.solidCell(B, zd(0.5), zd(7.2), sd > 0 ? a : Math.PI - b, sd > 0 ? b : Math.PI - a, 0.006, { zStep: 0.3, tStep: 0.04 }));
+      waistStripe(C, B, zd(0.5), zd(7.2), sd > 0 ? a : Math.PI - b, sd > 0 ? b : Math.PI - a, zd(2.61), 0.78);
     }
     // the two doors, hinged at the front edge
     for (const sd of [1, -1]) {
       const Pd = parts(), h = sd > 0 ? doorH : mirT(doorH);
-      Pd.put("paint", KT.pane(B, h, -0.003, 3));
-      Pd.put("liner", KT.pane(B, h, -0.04, 3));
-      const dw = KT.quadHole([[zd(2.3), tT - 0.02], [zd(2.95), tT - 0.05], [zd(2.95), B.thAtY(zd(2.6), CY + 0.12)], [zd(2.3), B.thAtY(zd(2.4), CY + 0.08)]], 0.15);
-      Pd.put("glass", KT.pane(B, sd > 0 ? dw : mirT(dw), 0.004, 2));
+      const dw = KT.quadHole([[zd(2.31), tT - 0.08], [zd(2.91), tT - 0.1], [zd(2.91), B.thAtY(zd(2.6), CY + 0.12)], [zd(2.31), B.thAtY(zd(2.4), CY + 0.08)]], 0.15);
+      doorLeaf(Pd, B, h, sd > 0 ? dw : mirT(dw), 0.04);
       Pd.put("dark", KT.seam(B, h, 0.003, 0.007));
       const hp = B.at(zd(2.22), (tS + tT) / 2, 0);
       const hx = sd * Math.abs(hp[0]);
@@ -1845,7 +1985,8 @@
       land: [[1.2, wy - 0.07, zd(wd) + 0.01]],
     });
     // interior: four seats, panel, yokes
-    floorStrip(C, B, zd(1.65), zd(4.1), FL, "floor", 0.04);
+    cockpitFirewall(C, B, zW0);
+    floorStrip(C, B, zW0, zd(4.1), FL, "floor", 0.04);
     const P = parts();
     for (const sd of [1, -1]) {
       P.put("fabric", KT.xf(KT.rbox(0.44, 0.12, 0.46, 0.05, 2), sd * 0.25, FL + 0.32, zd(2.72)));
@@ -1859,7 +2000,16 @@
     D.put("panel", KT.xf(KT.rbox(0.98, 0.34, 0.12, 0.03, 2), 0, CY + 0.2, zd(1.78), -0.12));
     D.put("dark", KT.xf(KT.rbox(1.0, 0.07, 0.22, 0.03, 2), 0, CY + 0.39, zd(1.75)));
     for (const sd of [1, -1]) {
-      D.put("screen", KT.xf(new THREE.PlaneGeometry(0.3, 0.2), sd * 0.24, CY + 0.2, zd(1.845), -0.12 + Math.PI, Math.PI, 0));
+      // Aft-facing instrument fascia in the same tilted frame as the panel.
+      const dash = function (g, x, y, offset) {
+        return g.translate(x, y, -offset).rotateX(-0.12).translate(0, CY + 0.2, zd(1.78));
+      };
+      D.put("dark", dash(new THREE.BoxGeometry(0.324, 0.23, 0.02), sd * 0.255, 0.006, 0.068));
+      D.put("screen", dash(new THREE.PlaneGeometry(0.29, 0.192).rotateY(Math.PI), sd * 0.255, 0.009, 0.08));
+      D.put("metal", dash(new THREE.CircleGeometry(0.046, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.075));
+      D.put("dark", dash(new THREE.CircleGeometry(0.039, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.078));
+      D.put("metal", dash(new THREE.BoxGeometry(0.005, 0.038, 0.003).rotateZ(sd * 0.51), 0.005, 0.06 * sd + 0.01, 0.081));
+      for (let i = 0; i < 5; i++) D.put("metal", dash(new THREE.BoxGeometry(0.023, 0.015, 0.015), sd * (0.14 + i * 0.056), -0.125, 0.075));
       D.put("dark", KT.tube([[sd * 0.25, CY + 0.12, zd(1.86)], [sd * 0.25, CY + 0.12, zd(2.1)]], 0.015, 2, 6));
       D.put("dark", KT.xf(new THREE.TorusGeometry(0.1, 0.014, 5, 14, Math.PI), sd * 0.25, CY + 0.05, zd(2.12)));
     }
@@ -1879,8 +2029,8 @@
     const L = vip ? 0.55 : 0;
     return [
       [3.62, 0.06, 0.03, 0.03, 0.03, 2.0], [3.45, 0.06, 0.40, 0.34, 0.38, 2.2], [3.05, 0.14, 0.76, 0.62, 0.62, 2.5],
-      [2.45, 0.24, 0.98, 0.84, 0.72, 3.0], [1.60, 0.27, 1.08, 0.90, 0.76, 3.6], [0.40, 0.27, 1.10, 0.90, 0.77, 3.8],
-      [-0.70 - L, 0.27, 1.08, 0.88, 0.75, 3.6], [-1.55 - L, 0.36, 0.86, 0.74, 0.56, 3.0], [-2.35 - L, 0.52, 0.48, 0.44, 0.30, 2.4],
+      [2.45, 0.24, 0.98, 0.84, 0.84, 3.0], [1.60, 0.27, 1.08, 0.90, 0.91, 3.6], [0.40, 0.27, 1.10, 0.90, 0.92, 3.8],
+      [-0.70 - L, 0.27, 1.08, 0.88, 0.91, 3.6], [-1.55 - L, 0.36, 0.86, 0.74, 0.71, 3.0], [-2.35 - L, 0.52, 0.48, 0.44, 0.30, 2.4],
       [-3.10 - L, 0.60, 0.29, 0.28, 0.22, 2.1], [-4.60 - L * 0.5, 0.66, 0.21, 0.20, 0.17, 2.0], [-6.05, 0.72, 0.15, 0.15, 0.13, 2.0],
       [-6.42, 0.74, 0.09, 0.10, 0.08, 2.0], [-6.52, 0.74, 0.02, 0.02, 0.02, 2.0],
     ];
@@ -1890,7 +2040,88 @@
     const S = stations.map(function (s) { return { le: [s.o[0] + C3[0] * s.c / 2, s.o[1] + C3[1] * s.c / 2, s.o[2] + C3[2] * s.c / 2], c: s.c, t: s.t / s.c }; });
     return KT.wing(S, { M: 14, chordDir: [-C3[0], -C3[1], -C3[2]], up: T3 });
   }
-  // variant: "civil" | "police" | "news" | "medical" | "vip"
+  const HELI_PAINT = {
+    civil: { body: 0xe8eaed, belly: 0x243742, accent: 0x128794 },
+    police: { body: 0xe9edf2, belly: 0x161a24, accent: 0x161a24, accent2: 0x315b96 },
+    news: { body: 0x1f5fa8, belly: 0xe8eaec, accent: 0xf2c230 },
+    medical: { body: 0xf2f2ef, belly: 0xc8262c, accent: 0xf2c230 },
+    vip: { body: 0x1f3b2d, belly: 0xe9e8e2, accent: 0xc9a24a },
+  };
+  // All furniture follows the same seat list as the passenger attachment
+  // points. The stretcher occupies a bay of its own in the medical ship.
+  function helicopterCabin(C, H, variant, rear, pax) {
+    const vip = variant === "vip", R = parts();
+    const box = (m, w, h, d, x, y, z, rx, rz) => R.put(m, KT.xf(new THREE.BoxGeometry(w, h, d), x, y, z, rx || 0, 0, rz || 0));
+    const pad = (m, w, h, d, x, y, z, rx) => R.put(m, KT.xf(KT.rbox(w, h, d, 0.035, 3), x, y, z, rx || 0));
+    const zWall = rear + 0.014;
+    // Close off the forward equipment bay behind the chin glazing.
+    R.put("panel", KT.grid(1, 20, (u, v) => {
+      const y = -0.296 + 0.803 * v;
+      return [(2 * u - 1) * Math.max(0.01, H.halfWidthAt(3.336, y) - 0.011), y, 3.336];
+    }, () => [0, 0, 3.5]));
+    box("panel", 0.29, 0.46, 0.28, 0, -0.207, 2.636);
+    box("panel", 0.42, 0.34, 0.53, 0, -0.071, 2.915);
+    floorStrip(C, H, 2.72, zWall, -0.5, "floor", 0.018);
+    // Follow the loft into the shoulders. A rectangular partition leaks sky
+    // above the seats and pokes through the paint at the corners.
+    R.put(vip ? "wood" : "shell", KT.grid(1, 30, (u, v) => {
+      const y = -0.505 + 1.645 * v;
+      return [(2 * u - 1) * Math.max(0.01, H.halfWidthAt(zWall, y) - 0.013), y, zWall];
+    }, () => [0, 0, zWall - 1]));
+    const trim = vip ? "wood" : "panel";
+    box(trim, 1.18, 0.1, 0.04, 0, 0.927, zWall + 0.017);
+    box("clight", 0.51, 0.021, 0.013, 0, 0.918, zWall + 0.041);
+    for (const s of [-1, 1]) {
+      pilotSeat(R, s * 0.42, -0.5, 1.55, 0.42);
+      box(trim, 0.125, 0.079, 1.94, s * 0.47, 1.074, 0.14);
+      box("clight", 0.054, 0.009, 1.4, s * 0.47, 1.033, 0.11);
+      box(trim, 0.034, 0.02, 1.8, s * 0.28, -0.494, 0.07);
+      const x = s * 0.81;
+      R.put("dark", KT.tube([[x, 0.88, 1.19], [x, 0.81, 1.12], [x, 0.58, 1.12], [s * 1.05, 0.57, 1.19]], 0.018, 8, 6));
+    }
+    for (const [x, z, face] of pax) {
+      const dir = face ? -1 : 1, cloth = vip ? "leather" : "fabric", width = vip ? 0.55 : 0.465;
+      box(trim, width - 0.11, 0.31, 0.34, x, -0.345, z);
+      pad(cloth, width, 0.12, 0.46, x, -0.14, z);
+      pad(cloth, width, 0.62, 0.13, x, 0.19, z - dir * 0.24, -dir * 0.12);
+      box("dark", 0.15, 0.17, 0.04, x, 0.51, z - dir * 0.267);
+      pad(cloth, 0.29, 0.2, 0.145, x, 0.618, z - dir * 0.267);
+      for (const side of [-1, 1]) {
+        box("dark", 0.039, 0.536, 0.014, x + side * 0.128, 0.209, z - dir * 0.169, -dir * 0.12, -side * 0.118);
+        box("metal", 0.055, 0.055, 0.02, x + side * 0.108, 0.02, z - dir * 0.14);
+        if (vip) {
+          box(trim, 0.072, 0.275, 0.17, x + side * 0.295, -0.04, z);
+          box("leather", 0.08, 0.052, 0.422, x + side * 0.295, 0.112, z);
+        }
+      }
+    }
+    if (vip) {
+      box("wood", 0.205, 0.6, 0.445, 0, -0.2, -0.3);
+      box("leather", 0.245, 0.04, 0.485, 0, 0.1, -0.3);
+      for (const z of [-0.44, -0.16]) {
+        R.put("metal", KT.xf(new THREE.CylinderGeometry(0.062, 0.063, 0.01, 16), 0, 0.124, z));
+        R.put("dark", KT.xf(new THREE.CircleGeometry(0.05, 16).rotateX(-HP), 0, 0.13, z));
+      }
+    } else if (variant === "medical") {
+      box("panel", 0.41, 0.29, 1.36, 0.375, -0.355, -0.095);
+      pad("cover", 0.595, 0.126, 1.834, 0.375, -0.15, -0.095);
+      pad("liner", 0.456, 0.13, 0.28, 0.375, -0.03, -0.801, -0.19);
+      for (const z of [-0.43, 0.35]) box("fabric", 0.602, 0.14, 0.091, 0.375, -0.15, z);
+      for (const x of [0.06, 0.69]) R.put("metal", KT.tube([[x, -0.2, -0.63], [x, -0.02, -0.52], [x, -0.02, 0.53], [x, -0.2, 0.62]], 0.017, 10, 6));
+      box("panel", 0.455, 0.3, 0.118, 0.25, 0.52, zWall + 0.058);
+      box("screen", 0.335, 0.222, 0.01, 0.22, 0.52, zWall + 0.12);
+      for (let i = 0; i < 3; i++) box("clight", 0.024, 0.017, 0.01, 0.429, 0.46 + i * 0.048, zWall + 0.12);
+    } else if (variant === "police" || variant === "news") {
+      // Operator displays on the backs of the front seats.
+      for (const x of [-0.42, 0.42]) {
+        box("panel", 0.417, 0.288, 0.072, x, 0.38, 1.184, -0.2);
+        box("screen", 0.362, 0.22, 0.015, x, 0.395, 1.139, -0.2);
+        for (const k of [-1, 0, 1]) box("shell", 0.035, 0.016, 0.01, x + k * 0.071, 0.281, 1.16);
+      }
+    }
+    for (const k in R.p) for (const g of R.p[k]) C.put("int", k, g);
+  }
+
   function heliTemplate(variant) {
     const vip = variant === "vip";
     const wheels = vip;
@@ -1898,226 +2129,325 @@
     const H = KT.body(heliStations(vip));
     // skin: cockpit glass as holes, cabin windows, the rest solid; livery split
     const opts = { zStep: 0.2, tStep: TAU / 60, wall: 0.04 };
-    const SPLIT = -0.22;
+    const SPLIT = -0.22, HUBY = 1.86, Rr = 4.72;
+    const FZ = -6.02;
+    const SZ = -5.05 + (vip ? 0.15 : 0);
+    const TRX = 0.30, TRY = 1.42, TRZ = FZ - 0.36;
+    const DZ = 1.72, DDZ = 0.43, zc0 = 1.26, zc1 = vip ? -1.4 : -1.1;
+    const pax = vip ? [[0.45, 0.39, Math.PI], [-0.45, 0.39, Math.PI], [0.45, -0.91, 0], [-0.45, -0.91, 0]]
+      : variant === "medical" ? [[-0.46, -0.64, 0]]
+      : variant === "news" ? [[-0.40, -0.68, 0], [0.40, -0.68, 0]]
+      : [[0.5, -0.68, 0], [0, -0.68, 0], [-0.5, -0.68, 0]];
+    const paxSeats = pax.map(([x, z, face]) => ({ x: x, y: -0.08, z: z, face: face }));
+    // The phone cabin is built separately. Do not bake and discard a
+    // second set of moving parts when only the lining is needed.
+    const exterior = _tierMode !== "int";
     const regions = [];
-    const W = KT.quadHole([[3.1, 0.54], [3.1, HP - 0.03], [2.2, HP - 0.03], [2.2, 0.36]], 0.22);
-    const Wc = KT.roundRect(2.92, -0.62, 0.3, 0.34, 3, 22);
-    const DZ = 1.72, DTH = Math.PI - 0.30, DDZ = 0.46, DDTH = 0.50;
-    const doorP = KT.roundRect(DZ, DTH, DDZ, DDTH, 4, 36);                      // pilot door (starboard side)
-    const doorC = KT.roundRect(DZ, 0.30, DDZ, DDTH, 4, 36);                     // co-pilot door (port side)
-    regions.push({ z0: 3.62, z1: 3.12, t0: -HP, t1: 3 * HP });
-    regions.push({ z0: 3.12, z1: 2.18, t0: 0.2, t1: HP, hole: W }, { z0: 3.12, z1: 2.18, t0: HP, t1: Math.PI - 0.2, hole: mirT(W) });
-    regions.push({ z0: 3.12, z1: 2.18, t0: Math.PI - 0.2, t1: Math.PI + 0.36 }, { z0: 3.12, z1: 2.18, t0: TAU - 0.36, t1: TAU + 0.2 });
-    regions.push({ z0: 3.12, z1: 2.18, t0: Math.PI + 0.36, t1: Math.PI * 1.5, hole: mirT(KT.roundRect(2.66, -0.62 + TAU, 0.3, 0.3, 3, 22)).map(function (p) { return [p[0], p[1]]; }), key: "belly" });
-    regions.push({ z0: 3.12, z1: 2.18, t0: Math.PI * 1.5, t1: TAU - 0.36, hole: KT.roundRect(2.66, TAU - 0.62, 0.3, 0.3, 3, 22), key: "belly" });
-    void Wc;
-    // cockpit doors band (z 2.18..1.26) and cabin
-    regions.push({ z0: 2.18, z1: 1.26, t0: -0.2, t1: 0.8, hole: doorC, pane: true }, { z0: 2.18, z1: 1.26, t0: Math.PI - 0.8, t1: Math.PI + 0.2, hole: doorP, pane: true });
-    regions.push({ z0: 2.18, z1: 1.26, t0: 0.8, t1: Math.PI - 0.8 });
-    regions.push({ z0: 2.18, z1: 1.26, t0: Math.PI + 0.2, t1: TAU - 0.2, key: "belly" });
+    // The liner must use the same cuts as the outer skin. Extending its
+    // forward limit only halfway into a pane sealed the pilot's sightline.
+    const W = KT.quadHole([[3.29, 0.18], [3.29, HP - 0.027], [2.23, HP - 0.027], [2.23, 0.14]], 0.14, 8);
+    const chin = KT.roundRect(2.68, -0.66, 0.32, 0.286, 3, 22);
+    const doorC = KT.roundRect(DZ, 0.02, DDZ, 0.76, 5, 48);
+    const doorP = mirT(doorC);
+    regions.push({ z0: 3.62, z1: 3.33, t0: -HP, t1: 3 * HP });
+    regions.push({ z0: 3.33, z1: 2.18, t0: 0.09, t1: HP, hole: W, paneRings: 4 },
+      { z0: 3.33, z1: 2.18, t0: HP, t1: Math.PI - 0.09, hole: mirT(W), paneRings: 4 });
+    regions.push({ z0: 3.33, z1: 2.18, t0: Math.PI - 0.09, t1: Math.PI + 0.33 }, { z0: 3.33, z1: 2.18, t0: TAU - 0.33, t1: TAU + 0.09 });
+    regions.push({ z0: 3.33, z1: 2.18, t0: Math.PI + 0.33, t1: 3 * HP, hole: mirT(chin), key: "belly" });
+    regions.push({ z0: 3.33, z1: 2.18, t0: -HP, t1: -0.33, hole: chin, key: "belly" });
+    // The glazing travels with the door. No pane remains across an open sill.
+    regions.push({ z0: 2.18, z1: 1.26, t0: -0.80, t1: 0.84, hole: doorC, pane: false },
+      { z0: 2.18, z1: 1.26, t0: Math.PI - 0.84, t1: Math.PI + 0.80, hole: doorP, pane: false });
+    regions.push({ z0: 2.18, z1: 1.26, t0: 0.84, t1: Math.PI - 0.84 });
+    regions.push({ z0: 2.18, z1: 1.26, t0: Math.PI + 0.80, t1: TAU - 0.80, key: "belly" });
     const winZ = vip ? [0.88, 0.02, -0.84] : [0.62, -0.26];
     const cabP = [], cabS = [];
     for (const z of winZ) {
-      cabP.push({ zc: z, half: 0.42, hole: KT.roundRect(z, 0.28, 0.27, 0.26, 3.2, 24) });
-      cabS.push({ zc: z, half: 0.42, hole: mirT(KT.roundRect(z, 0.28, 0.27, 0.26, 3.2, 24)) });
+      cabP.push({ zc: z, half: 0.45, hole: KT.roundRect(z, 0.28, 0.27, 0.26, 3.2, 24) });
+      cabS.push({ zc: z, half: 0.45, hole: mirT(KT.roundRect(z, 0.28, 0.27, 0.26, 3.2, 24)) });
     }
-    const zc0 = 1.26, zc1 = vip ? -1.4 : -1.1;
-    for (const r of bandCells(zc0, zc1, -0.2, 0.8, cabP)) regions.push(r);
+    // Port boarding door. The two different window layouts have the
+    // opening in different bays, clear of the VIP wheel sponson.
+    const slideBay = cabP[vip ? 1 : 0], slideZ = slideBay.zc;
+    const slideHalf = 0.394, slideLow = vip ? -0.209 : -0.694;
+    const slide = KT.roundRect(slideZ, (slideLow + 0.73) / 2, slideHalf, (0.73 - slideLow) / 2, 6, 52);
+    const slideFront = slideZ + slideHalf, slideRear = slideZ - slideHalf;
+    for (const r of bandCells(zc0, zc1, -0.2, 0.8, cabP)) {
+      if (r.hole === slideBay.hole) {
+        regions.push({ ...r, t0: -0.8, hole: slide, pane: false });
+      } else {
+        regions.push(r, { z0: r.z0, z1: r.z1, t0: -0.8, t1: -0.2, key: "belly" });
+      }
+    }
     for (const r of bandCells(zc0, zc1, Math.PI - 0.8, Math.PI + 0.2, cabS)) regions.push(r);
     regions.push({ z0: zc0, z1: zc1, t0: 0.8, t1: Math.PI - 0.8 });
-    regions.push({ z0: zc0, z1: zc1, t0: Math.PI + 0.2, t1: TAU - 0.2, key: "belly" });
+    regions.push({ z0: zc0, z1: zc1, t0: Math.PI + 0.2, t1: TAU - 0.8, key: "belly" });
     // boom: upper paint, lower belly colour split at the livery line
     regions.push({ z0: zc1, z1: -6.52, t0: SPLIT, t1: Math.PI - SPLIT });
     regions.push({ z0: zc1, z1: -6.52, t0: Math.PI - SPLIT, t1: TAU + SPLIT, key: "belly" });
-    skin(C, H, regions, Object.assign({ zone: [3.0, zc1 + 0.1] }, opts));
-    // cheat line
-    for (const s of [1, -1]) {
-      const th = s > 0 ? SPLIT : Math.PI - SPLIT;
-      C.put("all", "accent", KT.solidCell(H, 3.2, -5.6, th - 0.05, th + 0.05, 0.006, { zStep: 0.3, tStep: 0.05 }));
-    }
-    // cockpit doors: hinged at the forward edge, both sides
-    for (const sd of [1, -1]) {
-      const hole = sd > 0 ? doorC : doorP;
-      const Pd = parts();
-      Pd.put("paint", KT.pane(H, hole, -0.002, 3));
-      Pd.put("dark", KT.seam(H, hole, 0.004, 0.012));
-      const win = KT.roundRect(DZ + 0.02, sd > 0 ? 0.5 : Math.PI - 0.5, DDZ * 0.72, DDTH * 0.46, 4, 22);
-      Pd.put("glass", KT.pane(H, win, 0.006, 2));
-      const hp = H.at(DZ + DDZ, sd > 0 ? 0.3 : Math.PI - 0.3, 0);
-      const lp = {};
-      for (const kk in Pd.p) lp[kk] = Pd.p[kk].map(function (g) { return g.translate(-hp[0], -hp[1], -hp[2]); });
-      const g = moverGroup("af:door:" + (sd > 0 ? "L" : "R"), lp, { swing: sd });
-      g.position.set(hp[0], hp[1], hp[2]);
-      C.movers.push(g);
-      C.meta.doors[sd > 0 ? "L" : "R"] = { kind: "car", z: DZ, side: sd, skinX: hp[0] };
-    }
-    if (vip || variant === "medical" || variant === "police" || variant === "news" || variant === "civil") {
-      // sliding cabin door outline + track on the port side
-      C.put("all", "dark", KT.seam(H, KT.roundRect(0.18, 0.28, 0.62, 0.5, 7, 32), 0.006, 0.011));
-      C.put("all", "dark", KT.line(H, [[1.0, 0.86], [-1.1, 0.86]], 0.012, 0.015));
-    }
-    // engine deck (doghouse), intakes, exhausts, mast
-    const DH = KT.body([[1.25, 1.02, 0.02, 0.02, 0.02, 2.2], [1.05, 1.06, 0.42, 0.30, 0.20, 2.6], [0.30, 1.10, 0.62, 0.42, 0.24, 3.2],
-      [-0.90, 1.10, 0.62, 0.40, 0.24, 3.2], [-1.80 - (vip ? 0.4 : 0), 1.02, 0.44, 0.28, 0.20, 2.8], [-2.40 - (vip ? 0.45 : 0), 0.90, 0.08, 0.08, 0.08, 2.2]]);
-    C.put("all", "paint", KT.patch(DH, 1.25, -2.40 - (vip ? 0.45 : 0), -0.25, Math.PI + 0.25, 0, 30, 18));
-    for (const s of [1, -1]) {
-      C.put("all", "inlet", KT.pane(DH, KT.roundRect(0.62, s > 0 ? 0.35 : Math.PI - 0.35, 0.26, 0.30, 3, 20), 0.01, 2));
-      const ex = new THREE.CylinderGeometry(0.13, 0.16, 0.5, 14, 1, true);
-      C.put("all", "dark", KT.xf(ex, s * 0.52, 1.20, -1.55 - (vip ? 0.4 : 0), HP + 0.25, 0, -s * 0.55));
-    }
-    const HUBY = 1.86;
-    C.put("all", "paint", KT.xf(new THREE.SphereGeometry(0.42, 18, 10, 0, TAU, 0, HP), 0, 1.40, 0.05, 0, 0, 0, 1, 0.55, 1.15));
-    C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.11, 0.14, HUBY - 1.40, 12), 0, (HUBY + 1.40) / 2, 0.05));
-    C.put("all", "metal", KT.xf(new THREE.CylinderGeometry(0.30, 0.30, 0.06, 20), 0, 1.66, 0.05));
-    // tail: fin, ventral fin, stabiliser with end plates, tail-rotor gearbox
-    const FZ = -6.02;
-    C.put("all", "accent", plate([{ o: [0, 0.78, FZ + 0.05], c: 1.05, t: 0.15 }, { o: [0, 1.35, FZ - 0.28], c: 0.82, t: 0.12 }, { o: [0, 1.92, FZ - 0.58], c: 0.56, t: 0.08 }], [0, 0, 1], [1, 0, 0]));
-    C.put("all", "belly", plate([{ o: [0, 0.62, FZ + 0.1], c: 0.7, t: 0.1 }, { o: [0, 0.18, FZ - 0.12], c: 0.42, t: 0.07 }], [0, 0, 1], [1, 0, 0]));
-    C.put("all", "dark", KT.tube([[0, 0.24, FZ + 0.05], [0, 0.04, FZ - 0.15], [0, 0.05, FZ - 0.45]], 0.028, 10));
-    const SZ = -5.05 + (vip ? 0.15 : 0);
-    C.put("all", "paint", plate([{ o: [-1.12, 0.70, SZ], c: 0.46, t: 0.06 }, { o: [0, 0.70, SZ + 0.04], c: 0.60, t: 0.09 }, { o: [1.12, 0.70, SZ], c: 0.46, t: 0.06 }], [0, 0, 1], [0, 1, 0]));
-    for (const s of [1, -1]) C.put("all", "accent", plate([{ o: [s * 1.13, 0.55, SZ - 0.04], c: 0.34, t: 0.04 }, { o: [s * 1.13, 0.94, SZ - 0.12], c: 0.26, t: 0.03 }], [0, 0, 1], [1, 0, 0]));
-    const TRX = 0.30, TRY = 1.42, TRZ = FZ - 0.36;
-    C.put("all", "paint", KT.xf(new THREE.SphereGeometry(0.16, 14, 10), 0.07, TRY, TRZ, 0, 0, 0, 1, 1, 1.3));
-    // landing gear: skids or the VIP's wheels in sponsons
-    if (!wheels) {
-      const SY = -1.02, SX = 1.02;
-      for (const s of [1, -1]) {
-        C.put("all", "dark", KT.tube([[s * SX, SY + 0.02, -1.55], [s * SX, SY, -0.8], [s * SX, SY, 1.2], [s * SX, SY + 0.05, 1.85], [s * SX * 0.98, SY + 0.28, 2.2]], 0.055, 30, 8));
-        C.put("all", "dark", KT.xf(new THREE.SphereGeometry(0.055, 10, 8), s * SX, SY + 0.02, -1.55));
-      }
-      for (const cz of [1.05, -0.95]) C.put("all", "metal", KT.tube([[-SX, SY, cz], [-0.99, -0.72, cz], [-0.74, -0.51, cz], [0, -0.55, cz], [0.74, -0.51, cz], [0.99, -0.72, cz], [SX, SY, cz]], 0.06, 36, 8));
+    if (exterior) {
+      skin(C, H, regions, Object.assign({ zone: [3.33, zc1] }, opts));
     } else {
+      for (const q of regions) {
+        if (q.z0 > 3.33 || q.z1 < zc1) continue;
+        const inside = { ...opts, rings: 2, flip: true };
+        C.put("int", "liner", q.hole ? KT.cell(H, q.z0, q.z1, q.t0, q.t1, q.hole, -opts.wall, inside)
+          : KT.solidCell(H, q.z0, q.z1, q.t0, q.t1, -opts.wall, inside));
+      }
+    }
+    if (exterior) {
+      for (const shape of [W, mirT(W), chin, mirT(chin)]) C.put("near", "dark", KT.seam(H, shape, 0.005, 0.014));
+      // cheat line
       for (const s of [1, -1]) {
-        const SP = KT.body([[0.95, -0.32, 0.02, 0.02, 0.02, 2.2], [0.70, -0.30, 0.20, 0.20, 0.22, 2.6], [-0.10, -0.26, 0.26, 0.26, 0.28, 3.0], [-1.10, -0.20, 0.22, 0.22, 0.22, 2.8], [-1.60, -0.12, 0.02, 0.02, 0.02, 2.2]], s * 1.08);
-        C.put("all", "belly", KT.patch(SP, 0.95, -1.60, -HP, 3 * HP, 0, 26, 18));
-        gearLeg(C, { id: s > 0 ? "MP" : "MS", x: s * 1.08, z: -0.30, top: -0.4, r: 0.3, w: 0.2, n: 1, wheelSide: 0, axis: "x", up: 1.5, strutR: 0.06, fixed: false });
+        const th = s > 0 ? SPLIT : Math.PI - SPLIT;
+        const stripes = s > 0 ? [[3.2, 2.18], [zc0, slideFront], [slideRear, -5.6]] : [[3.2, 2.18], [zc0, -5.6]];
+        for (const [front, rear] of stripes) {
+          C.put("all", "accent", KT.solidCell(H, front, rear, th - 0.05, th + 0.05, 0.009, { zStep: 0.23, tStep: 0.05 }));
+        }
       }
-      gearLeg(C, { id: "N", x: 0, z: 2.55, top: -0.32, r: 0.19, w: 0.12, n: 2, track: 0.2, axis: "x", up: -1.5, strutR: 0.05 });
-    }
-    // role equipment
-    if (variant === "police") {
-      // searchlight on the starboard skid mount + a stabilised camera ball under the chin
-      // the searchlight hangs on a gimbal under the belly centre (the beam
-      // police.js casts starts here)
-      C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.12, 0.18, 0.2, 12), 0, -0.6, 0.1));
-      C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 16), 0, -0.78, 0.1));
-      C.put("all", "land", KT.xf(new THREE.CircleGeometry(0.19, 16).rotateX(HP), 0, -0.935, 0.1));
-      C.put("all", "dark", KT.xf(new THREE.SphereGeometry(0.22, 16, 12), 0, -0.52, 3.0));
-      C.put("all", "glass", KT.xf(new THREE.CircleGeometry(0.08, 12), 0, -0.52, 3.215));
-      C.put("all", "dark", KT.xf(KT.rbox(0.5, 0.14, 0.22, 0.05, 2), 0.95, -0.35, 1.2));        // loudspeaker
-    } else if (variant === "news") {
-      C.put("all", "metal", KT.xf(new THREE.SphereGeometry(0.28, 18, 12), 0, -0.55, 3.05));
-      C.put("all", "glass", KT.xf(new THREE.CircleGeometry(0.11, 14), 0, -0.55, 3.325));
-      C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.06, 0.08, 0.2, 10), 0, -0.36, 3.05));
-      C.put("all", "dark", KT.tube([[0.3, 1.2, -0.5], [0.3, 1.45, -0.7]], 0.02, 4, 6));      // microwave link mast
-    } else if (variant === "medical") {
-      C.put("all", "metal", KT.xf(KT.rbox(0.18, 0.22, 0.5, 0.04, 2), -0.9, 0.6, 0.2));          // hoist
-      C.put("all", "dark", KT.tube([[-0.9, 0.6, 0.2], [-1.35, 0.8, 0.2]], 0.04, 4, 6));
-    }
-    // interior: floor, two crew seats up front, passenger bench/club behind,
-    // panel under the glareshield (the live panel replaces it in first person)
-    floorStrip(C, H, 3.0, zc1 + 0.15, -0.5, "floor", 0.05);
-    const R = parts();
-    for (const s of [1, -1]) pilotSeat(R, s * 0.42, -0.5, 1.55, 0.42);
-    const pax = vip ? [[0.45, -0.1, Math.PI], [-0.45, -0.1, Math.PI], [0.45, -0.95, 0], [-0.45, -0.95, 0]] : [[0.5, -0.75, 0], [0, -0.75, 0], [-0.5, -0.75, 0]];
-    const paxSeats = [];
-    for (const p of pax) {
-      R.put(vip ? "leather" : "fabric", KT.xf(KT.rbox(0.46, 0.12, 0.46, 0.05, 2), p[0], -0.5 + 0.42, p[1]));
-      R.put(vip ? "leather" : "fabric", KT.xf(KT.rbox(0.46, 0.62, 0.12, 0.05, 2), p[0], -0.5 + 0.75, p[1] + (p[2] ? 0.26 : -0.26), p[2] ? 0.18 : -0.18));
-      paxSeats.push({ x: p[0], y: -0.5 + 0.42, z: p[1], face: p[2] });
-    }
-    if (variant === "medical") R.put("cover", KT.xf(KT.rbox(0.6, 0.12, 1.9, 0.04, 2), 0.35, -0.1, -0.3));   // stretcher
-    for (const kk in R.p) for (const g of R.p[kk]) C.put("int", kk, g);
-    // overhead console between the pilots, under the roof behind the windscreen
-    C.put("int", "panel", KT.xf(KT.rbox(0.34, 0.07, 0.55, 0.02, 1), 0, 1.03, 1.75));
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) C.put("int", "shell", KT.xf(new THREE.BoxGeometry(0.035, 0.02, 0.04), -0.105 + c * 0.07, 0.99, 1.9 - r * 0.15));
-    // the flight deck. The "deck" bucket is what cockpit.js hides while you
-    // fly (it draws its own live panel, cyclic, collective and pedals). Before:
-    // one tilted box for a panel with its screens facing the nose, one box for
-    // a console, and nothing to fly with.
-    const D = parts();
-    const TL = 0.35, PZ = 2.6, PY = 0.16, PDp = 0.1;
-    // panel-local -> deck: x across, y up the face, `out` metres toward the crew
-    const onP = function (g, x, y, out) { g.translate(x, y, -PDp / 2 - out); g.rotateX(TL); g.translate(0, PY, PZ); return g; };
-    D.put("panel", onP(KT.rbox(1.2, 0.34, PDp, 0.03, 2), 0, 0, -PDp / 2));
-    for (const x of [0.42, 0.15, -0.15, -0.42]) {
-      D.put("dark", onP(new THREE.BoxGeometry(0.21, 0.19, 0.02), x, 0.02, 0.01));
-      D.put("screen", onP(new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI), x, 0.02, 0.021));
-      for (let k = 0; k < 3; k++) D.put("shell", onP(new THREE.BoxGeometry(0.02, 0.014, 0.016), x - 0.05 + k * 0.05, -0.115, 0.008));
-    }
-    D.put("dark", KT.xf(KT.rbox(1.24, 0.06, 0.26, 0.025, 2), 0, PY + 0.19, PZ + 0.02));
-    // centre console from the panel down to the floor, radios on its top
-    D.put("panel", KT.xf(KT.rbox(0.22, 0.5, 0.63, 0.03, 2), 0, -0.25, 2.235));
-    for (const z of [2.42, 2.2]) {
-      D.put("screen", KT.xf(new THREE.PlaneGeometry(0.14, 0.07), 0, 0.006, z, -HP));
-      for (const x of [-0.06, 0.06]) D.put("shell", KT.xf(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), x, 0.01, z - 0.07));
-    }
-    for (const s of [1, -1]) {
-      const x = s * 0.42;
-      // cyclic: a stick between the knees
-      D.put("dark", KT.xf(new THREE.CylinderGeometry(0.05, 0.07, 0.06, 12), x, -0.45, 2.06));
-      D.put("dark", KT.tube([[x, -0.43, 2.06], [x, -0.15, 2.02], [x, 0.02, 1.96]], 0.016, 6, 6));
-      D.put("dark", KT.xf(KT.rbox(0.04, 0.12, 0.045, 0.015, 2), x, 0.08, 1.95, -0.15));
-      D.put("shell", KT.xf(new THREE.BoxGeometry(0.018, 0.012, 0.018), x, 0.145, 1.955));
-      // collective: a lever along the pilot's left side with its twist grip
-      const xc = x + 0.29;
-      D.put("dark", KT.xf(KT.rbox(0.07, 0.1, 0.12, 0.02, 1), xc, -0.42, 1.28));
-      D.put("dark", KT.tube([[xc, -0.4, 1.28], [xc, -0.27, 1.6], [xc, -0.21, 1.76]], 0.018, 6, 6));
-      D.put("panel", KT.xf(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 10), xc, -0.185, 1.82, 1.2));
-      // pedals
-      for (const q of [-1, 1]) {
-        const px = x + q * 0.1;
-        D.put("dark", KT.xf(KT.rbox(0.07, 0.16, 0.025, 0.01, 1), px, -0.36, 2.48, 0.45));
-        D.put("dark", KT.tube([[px, -0.3, 2.51], [px, -0.04, 2.62]], 0.012, 2, 5));
+      // The distant skin already fills each aperture. Bake the markings
+      // and windows into those batches and retire the moving meshes once
+      // the door hardware is subpixel. Only the structural shell casts.
+      const addDoor = function (node, windowHole, z, half, th) {
+        for (const m of node.children) {
+          m.userData.lod = "near";
+          m.castShadow = m.userData.mk === "paint";
+        }
+        C.movers.push(node);
+        C.put("far", "glass", KT.pane(H, windowHole, 0.012, 2));
+        C.put("far", "accent", KT.solidCell(H, z + half, z - half, th - 0.05, th + 0.05, 0.011, opts));
+      };
+      // cockpit doors: hinged at the forward edge, both sides
+      for (const sd of [1, -1]) {
+        const hole = sd > 0 ? doorC : doorP;
+        const Pd = parts();
+        const win = KT.roundRect(DZ + 0.01, sd > 0 ? 0.32 : Math.PI - 0.32, 0.346, 0.326, 4, 30);
+        doorLeaf(Pd, H, hole, win, opts.wall);
+        Pd.put("dark", KT.seam(H, hole, 0.004, 0.012));
+        const theta = sd > 0 ? SPLIT : Math.PI - SPLIT;
+        Pd.put("accent", KT.solidCell(H, DZ + DDZ - 0.005, DZ - DDZ + 0.005, theta - 0.05, theta + 0.05, 0.009, { zStep: 0.17, tStep: 0.05 }));
+        // Flush lever and hand recess on the aft edge, fixed to the moving leaf.
+        const p = H.at(1.53, sd > 0 ? -0.08 : Math.PI + 0.08, 0.012);
+        Pd.put("dark", KT.xf(new THREE.BoxGeometry(0.032, 0.047, 0.17), p[0], p[1], p[2]));
+        Pd.put("liner", KT.xf(new THREE.BoxGeometry(0.032, 0.016, 0.145), p[0] + sd * 0.013, p[1] + 0.017, p[2]));
+        const hp = H.at(DZ + DDZ, sd > 0 ? 0 : Math.PI, 0);
+        const lp = {};
+        for (const kk in Pd.p) lp[kk] = Pd.p[kk].map(function (g) { return g.translate(-hp[0], -hp[1], -hp[2]); });
+        const g = moverGroup("af:door:" + (sd > 0 ? "L" : "R"), lp, { swing: sd });
+        g.position.set(hp[0], hp[1], hp[2]);
+        addDoor(g, win, DZ, DDZ, theta);
+        C.meta.doors[sd > 0 ? "L" : "R"] = { kind: "car", z: DZ, side: sd, skinX: hp[0], sillY: -0.45, w: 2 * DDZ, h: 1.27 };
       }
-    }
-    for (const kk in D.p) for (const g of D.p[kk]) C.put("deck", kk, g);
-    // rotor: two bars 90 degrees apart (four blades), tail rotor on the port side
-    const Rr = 4.72;
-    const bladeSt = function () {
-      const st = [];
-      for (let i = 0; i <= 8; i++) {
-        const x = 0.42 + (Rr - 0.42) * i / 8, t = i / 8, tip = t > 0.9 ? (t - 0.9) / 0.1 : 0;
-        st.push({ le: [x, -0.07 * t * t - 0.02 * tip, 0.19 * (1 - 0.25 * tip) - 0.04 * tip], c: 0.38 * (1 - 0.25 * tip), t: 0.14 * (1 - 0.35 * t) });
+      {
+        const Pd = parts();
+        doorLeaf(Pd, H, slide, slideBay.hole, opts.wall);
+        Pd.put("liner", KT.reveal(H, slide, -0.003, -opts.wall));
+        Pd.put("dark", KT.seam(H, slide, 0.009, 0.013));
+        Pd.put("accent", KT.solidCell(H, slideFront, slideRear, SPLIT - 0.05, SPLIT + 0.05, 0.009, opts));
+        const edge = H.at(slideZ + 0.265, -0.089, 0.02);
+        Pd.put("dark", KT.xf(new THREE.BoxGeometry(0.033, 0.143, 0.042), edge[0], edge[1], edge[2]));
+        addDoor(moverGroup("af:door:PAX", Pd.p), slideBay.hole, slideZ, slideHalf, SPLIT);
+        C.meta.doors.PAX = { kind: "slide", z: slideZ, travel: 0.824, skinX: H.at(slideZ, 0)[0], sillY: H.at(slideZ, slideLow)[1] };
+        C.put("all", "dark", KT.line(H, [[slideFront, 0.83], [slideRear - 0.79, 0.83]], 0.018, 0.018));
+        for (const h of [...cabP, ...cabS]) if (h !== slideBay) C.put("near", "dark", KT.seam(H, h.hole, 0.005, 0.015));
+        for (const side of [-1, 1]) {
+          const pad = H.at(-1.188, side > 0 ? 0.14 : Math.PI - 0.14, 0.02);
+          if (variant === "medical") {
+            // Six-point rescue star formed from three bands on the skin.
+            for (let k = 0; k < 3; k++) {
+              const g = KT.grid(2, 7, (u, v) => {
+                const a = k * Math.PI / 3, dz = 0.11 * (u - 0.5), dy = 0.5 * (v - 0.5);
+                const z = pad[2] + dz * Math.cos(a) - dy * Math.sin(a);
+                const y = pad[1] + dy * Math.cos(a) + dz * Math.sin(a);
+                return [side * (H.halfWidthAt(z, y) + 0.011 + 0.002 * k), y, z];
+              }, () => [0, 0, pad[2]]);
+              C.put("near", "belly", g);
+            }
+          } else if (variant === "police" || variant === "news") {
+            const stripe = KT.quadHole([[-0.835, 0.40], [-1.2, 0.40], [-1.49, 0.01], [-1.115, 0.01]], 0.05, 3);
+            C.put("near", "accent", KT.pane(H, side > 0 ? stripe : mirT(stripe), 0.014, 4));
+          }
+        }
       }
-      return st;
-    };
-    const bar = function (name, withHub) {
-      const Pb = parts();
+      // engine deck (doghouse), intakes, exhausts, mast
+      const DH = KT.body([[1.25, 1.02, 0.02, 0.02, 0.02, 2.2], [1.05, 1.06, 0.42, 0.30, 0.20, 2.6], [0.30, 1.10, 0.62, 0.42, 0.24, 3.2],
+        [-0.90, 1.10, 0.62, 0.40, 0.24, 3.2], [-1.80 - (vip ? 0.4 : 0), 1.02, 0.44, 0.28, 0.20, 2.8], [-2.40 - (vip ? 0.45 : 0), 0.90, 0.08, 0.08, 0.08, 2.2]]);
+      C.put("all", "paint", KT.patch(DH, 1.25, -2.40 - (vip ? 0.45 : 0), -0.25, Math.PI + 0.25, 0, 30, 18));
       for (const s of [1, -1]) {
-        const b = KT.wing(bladeSt(), { M: 12, up: [0, 1, 0] }); if (s < 0) b.rotateY(Math.PI);
-        Pb.put("blade", b);
-        Pb.put("blade", KT.xf(new THREE.CylinderGeometry(0.07, 0.085, 0.5, 10), s * 0.36, 0, 0, 0, 0, HP));
+        C.put("all", "inlet", KT.pane(DH, KT.roundRect(0.62, s > 0 ? 0.35 : Math.PI - 0.35, 0.26, 0.30, 3, 20), 0.01, 2));
+        const ex = new THREE.CylinderGeometry(0.13, 0.16, 0.5, 14, 1, true);
+        C.put("all", "dark", KT.xf(ex, s * 0.52, 1.20, -1.55 - (vip ? 0.4 : 0), HP + 0.25, 0, -s * 0.55));
       }
-      if (withHub) {
-        Pb.put("blade", new THREE.CylinderGeometry(0.30, 0.30, 0.09, 4).rotateY(Math.PI / 4));
-        Pb.put("blade", KT.xf(new THREE.CylinderGeometry(0.12, 0.18, 0.18, 14), 0, 0.12, 0));
+      C.put("all", "paint", KT.xf(new THREE.SphereGeometry(0.42, 18, 10, 0, TAU, 0, HP), 0, 1.40, 0.05, 0, 0, 0, 1, 0.55, 1.15));
+      C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.11, 0.14, HUBY - 1.40, 12), 0, (HUBY + 1.40) / 2, 0.05));
+      C.put("all", "metal", KT.xf(new THREE.CylinderGeometry(0.30, 0.30, 0.06, 20), 0, 1.66, 0.05));
+      // tail: fin, ventral fin, stabiliser with end plates, tail-rotor gearbox
+      C.put("all", "accent", plate([{ o: [0, 0.78, FZ + 0.05], c: 1.05, t: 0.15 }, { o: [0, 1.35, FZ - 0.28], c: 0.82, t: 0.12 }, { o: [0, 1.92, FZ - 0.58], c: 0.56, t: 0.08 }], [0, 0, 1], [1, 0, 0]));
+      C.put("all", "belly", plate([{ o: [0, 0.62, FZ + 0.1], c: 0.7, t: 0.1 }, { o: [0, 0.18, FZ - 0.12], c: 0.42, t: 0.07 }], [0, 0, 1], [1, 0, 0]));
+      C.put("all", "dark", KT.tube([[0, 0.24, FZ + 0.05], [0, 0.04, FZ - 0.15], [0, 0.05, FZ - 0.45]], 0.028, 10));
+      C.put("all", "paint", plate([{ o: [-1.12, 0.70, SZ], c: 0.46, t: 0.06 }, { o: [0, 0.70, SZ + 0.04], c: 0.60, t: 0.09 }, { o: [1.12, 0.70, SZ], c: 0.46, t: 0.06 }], [0, 0, 1], [0, 1, 0]));
+      for (const s of [1, -1]) C.put("all", "accent", plate([{ o: [s * 1.13, 0.55, SZ - 0.04], c: 0.34, t: 0.04 }, { o: [s * 1.13, 0.94, SZ - 0.12], c: 0.26, t: 0.03 }], [0, 0, 1], [1, 0, 0]));
+      C.put("all", "paint", KT.xf(new THREE.SphereGeometry(0.16, 14, 10), 0.07, TRY, TRZ, 0, 0, 0, 1, 1, 1.3));
+      C.put("all", "metal", KT.xf(new THREE.CylinderGeometry(0.065, 0.065, 0.18, 10), 0.225, TRY, TRZ, 0, 0, HP));
+      // landing gear: skids or the VIP's wheels in sponsons
+      if (!wheels) {
+        const SY = -1.02, SX = 1.02;
+        for (const s of [1, -1]) {
+          C.put("all", "dark", KT.tube([[s * SX, SY + 0.02, -1.55], [s * SX, SY, -0.8], [s * SX, SY, 1.2], [s * SX, SY + 0.05, 1.85], [s * SX * 0.98, SY + 0.28, 2.2]], 0.055, 30, 8));
+          C.put("all", "dark", KT.xf(new THREE.SphereGeometry(0.055, 10, 8), s * SX, SY + 0.02, -1.55));
+        }
+        for (const cz of [1.05, -0.95]) C.put("all", "metal", KT.tube([[-SX, SY, cz], [-0.99, -0.72, cz], [-0.74, -0.51, cz], [0, -0.55, cz], [0.74, -0.51, cz], [0.99, -0.72, cz], [SX, SY, cz]], 0.06, 36, 8));
+      } else {
+        // gearLeg works from y=0 on the runway. This airframe instead
+        // revolves about a point just over a metre above its tyre contacts.
+        const leg = spec => {
+          const drop = 1.085;
+          const g = gearLeg(C, { ...spec, top: spec.top + drop });
+          g.position.y -= drop;
+        };
+        for (const s of [1, -1]) {
+          const SP = KT.body([[0.95, -0.32, 0.02, 0.02, 0.02, 2.2], [0.70, -0.30, 0.20, 0.20, 0.22, 2.6], [-0.10, -0.26, 0.26, 0.26, 0.28, 3.0], [-1.10, -0.20, 0.22, 0.22, 0.22, 2.8], [-1.60, -0.12, 0.02, 0.02, 0.02, 2.2]], s * 1.08);
+          C.put("all", "belly", KT.patch(SP, 0.95, -1.60, -HP, 3 * HP, 0, 26, 18));
+          leg({ id: s > 0 ? "MP" : "MS", x: s * 1.08, z: -0.30, top: -0.4, r: 0.255, w: 0.17, n: 1, wheelSide: s, axis: "x", up: 1.5, strutR: 0.06, fixed: false });
+        }
+        leg({ id: "N", x: 0, z: 2.55, top: -0.32, r: 0.19, w: 0.12, n: 2, track: 0.2, axis: "x", up: -1.5, strutR: 0.05 });
       }
-      const g = moverGroup(name, Pb.p, { spin: "y" });
-      g.position.set(0, HUBY, 0.05);
-      return g;
-    };
-    const r1 = bar("af:rotor:0", true), r2 = bar("af:rotor:1", false);
-    r2.rotation.y = HP;
-    const disc = new THREE.Mesh(new THREE.CircleGeometry(Rr, 48), mats().paint);
-    disc.rotation.x = -HP; disc.position.set(0, HUBY, 0.05); disc.name = "af:rotorDisc"; disc.userData.mk = "blur";
-    const tbar = function (name) {
-      const Pb = parts();
-      for (const s of [1, -1]) Pb.put("blade", plate([{ o: [0, s * 0.10, 0], c: 0.17, t: 0.03 }, { o: [0, s * 0.80, 0], c: 0.12, t: 0.02 }], [0, 0, 1], [1, 0, 0]));
-      Pb.put("blade", KT.xf(new THREE.CylinderGeometry(0.08, 0.08, 0.1, 12), 0, 0, 0, 0, 0, HP));
-      const g = moverGroup(name, Pb.p, { spin: "x" });
-      g.position.set(TRX, TRY, TRZ);
-      return g;
-    };
-    const t1 = tbar("af:trotor:0"), t2 = tbar("af:trotor:1"); t2.rotation.x = HP;
-    C.movers.push(r1, r2, disc, t1, t2);
-    // lights: port red (+X), starboard green, white tail, beacons, strobes
-    lights(C, {
-      navR: [[1.12, 0.55, -0.3]], navG: [[-1.12, 0.55, -0.3]],
-      navW: [[0, 1.0, -6.5]], beacon: [[0, 1.3, -2.2 - (vip ? 0.45 : 0)], [0, -0.78, 0.2]], strobe: [[0, 1.95, FZ - 0.6], [1.13, 0.95, SZ - 0.1], [-1.13, 0.95, SZ - 0.1]],
-      land: [[0.2, -0.72, 2.6], [-0.2, -0.72, 2.6]],
-    });
+      // role equipment
+      if (variant === "police") {
+        // searchlight on the starboard skid mount + a stabilised camera ball under the chin
+        // the searchlight hangs on a gimbal under the belly centre (the beam
+        // police.js casts starts here)
+        C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.12, 0.18, 0.13, 12), 0, -0.646, 0.1));
+        C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.2, 0.24, 0.3, 16), 0, -0.78, 0.1));
+        C.put("all", "land", KT.xf(new THREE.CircleGeometry(0.19, 16).rotateX(HP), 0, -0.935, 0.1));
+        C.put("all", "dark", KT.xf(new THREE.SphereGeometry(0.22, 16, 12), 0, -0.52, 3.0));
+        C.put("all", "glass", KT.xf(new THREE.CircleGeometry(0.08, 12), 0, -0.52, 3.215));
+        C.put("all", "dark", KT.xf(KT.rbox(0.5, 0.14, 0.22, 0.05, 2), 0.95, -0.35, 1.2));        // loudspeaker
+      } else if (variant === "news") {
+        C.put("all", "metal", KT.xf(new THREE.SphereGeometry(0.28, 18, 12), 0, -0.55, 3.05));
+        C.put("all", "glass", KT.xf(new THREE.CircleGeometry(0.11, 14), 0, -0.55, 3.325));
+        C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.06, 0.08, 0.2, 10), 0, -0.36, 3.05));
+        C.put("all", "dark", KT.tube([[0.3, 1.2, -0.5], [0.3, 1.45, -0.7]], 0.02, 4, 6));      // microwave link mast
+      } else if (variant === "medical") {
+        C.put("all", "metal", KT.xf(KT.rbox(0.26, 0.22, 0.52, 0.04, 1), -1.27, 0.96, 0.1));
+        C.put("all", "dark", KT.tube([[-0.68, 1.095, 0.35], [-1.29, 1.04, 0.35], [-1.29, 1.04, -0.15], [-0.68, 1.095, -0.15]], 0.04, 8, 6));
+        C.put("near", "dark", KT.tube([[-1.29, 0.90, 0.1], [-1.29, 0.67, 0.1], [-1.34, 0.65, 0.1], [-1.36, 0.70, 0.1]], 0.017, 9, 6));
+      }
+    }
+    if (_tierMode !== "ext") {
+      helicopterCabin(C, H, variant, zc1, pax);
+      // overhead console between the pilots, under the roof behind the windscreen
+      C.put("int", "panel", KT.xf(KT.rbox(0.34, 0.07, 0.55, 0.02, 1), 0, 1.03, 1.75));
+      for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) C.put("int", "shell", KT.xf(new THREE.BoxGeometry(0.035, 0.02, 0.04), -0.105 + c * 0.07, 0.99, 1.9 - r * 0.15));
+      // the flight deck. The "deck" bucket is what cockpit.js hides while you
+      // fly (it draws its own live panel, cyclic, collective and pedals). Before:
+      // one tilted box for a panel with its screens facing the nose, one box for
+      // a console, and nothing to fly with.
+      const D = parts();
+      const TL = 0.35, PZ = 2.6, PY = 0.16, PDp = 0.1;
+      // panel-local -> deck: x across, y up the face, `out` metres toward the crew
+      const onP = function (g, x, y, out) { g.translate(x, y, -PDp / 2 - out); g.rotateX(TL); g.translate(0, PY, PZ); return g; };
+      D.put("panel", onP(KT.rbox(1.2, 0.34, PDp, 0.03, 2), 0, 0, -PDp / 2));
+      for (const x of [0.42, 0.15, -0.15, -0.42]) {
+        D.put("dark", onP(new THREE.BoxGeometry(0.21, 0.19, 0.02), x, 0.02, 0.01));
+        D.put("screen", onP(new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI), x, 0.02, 0.021));
+        // Passive attitude references and engine tapes for the unoccupied
+        // cockpit. The live gauges replace this whole panel when you fly.
+        if (Math.abs(x) > 0.3) {
+          D.put("shell", onP(new THREE.PlaneGeometry(0.115, 0.007).rotateY(Math.PI), x, 0.012, 0.022));
+          for (const d of [0.029, 0.046]) D.put("shell", onP(new THREE.PlaneGeometry(0.041, 0.004).rotateY(Math.PI), x, d, 0.022));
+          D.put("dark", onP(new THREE.PlaneGeometry(0.147, 0.049).rotateY(Math.PI), x, -0.024, 0.022));
+        } else {
+          for (let k = 0; k < 4; k++) {
+            const ht = [0.07, 0.1, 0.063, 0.092][k];
+            D.put("shell", onP(new THREE.PlaneGeometry(0.014, ht).rotateY(Math.PI), x - 0.056 + 0.037 * k, -0.034 + ht * 0.5, 0.022));
+          }
+        }
+        for (let k = 0; k < 3; k++) D.put("shell", onP(new THREE.BoxGeometry(0.02, 0.014, 0.016), x - 0.05 + k * 0.05, -0.115, 0.008));
+      }
+      D.put("dark", KT.xf(KT.rbox(1.24, 0.06, 0.26, 0.025, 2), 0, PY + 0.19, PZ + 0.02));
+      // centre console from the panel down to the floor, radios on its top
+      D.put("panel", KT.xf(KT.rbox(0.22, 0.5, 0.63, 0.03, 2), 0, -0.25, 2.235));
+      for (const z of [2.42, 2.2]) {
+        D.put("screen", KT.xf(new THREE.PlaneGeometry(0.14, 0.07), 0, 0.006, z, -HP));
+        for (const x of [-0.06, 0.06]) D.put("shell", KT.xf(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), x, 0.01, z - 0.07));
+      }
+      for (const s of [1, -1]) {
+        const x = s * 0.42;
+        // cyclic: a stick between the knees
+        D.put("dark", KT.xf(new THREE.CylinderGeometry(0.05, 0.07, 0.06, 12), x, -0.45, 2.06));
+        D.put("dark", KT.tube([[x, -0.43, 2.06], [x, -0.15, 2.02], [x, 0.02, 1.96]], 0.016, 6, 6));
+        D.put("dark", KT.xf(KT.rbox(0.04, 0.12, 0.045, 0.015, 2), x, 0.08, 1.95, -0.15));
+        D.put("shell", KT.xf(new THREE.BoxGeometry(0.018, 0.012, 0.018), x, 0.145, 1.955));
+        // collective: a lever along the pilot's left side with its twist grip
+        const xc = x + 0.29;
+        D.put("dark", KT.xf(KT.rbox(0.07, 0.1, 0.12, 0.02, 1), xc, -0.42, 1.28));
+        D.put("dark", KT.tube([[xc, -0.4, 1.28], [xc, -0.27, 1.6], [xc, -0.21, 1.76]], 0.018, 6, 6));
+        D.put("panel", KT.xf(new THREE.CylinderGeometry(0.026, 0.026, 0.13, 10), xc, -0.185, 1.82, 1.2));
+        // pedals
+        for (const q of [-1, 1]) {
+          const px = x + q * 0.1;
+          D.put("dark", KT.xf(KT.rbox(0.07, 0.16, 0.025, 0.01, 1), px, -0.36, 2.48, 0.45));
+          D.put("dark", KT.tube([[px, -0.3, 2.51], [px, -0.04, 2.62]], 0.012, 2, 5));
+        }
+      }
+      for (const kk in D.p) for (const g of D.p[kk]) C.put("deck", kk, g);
+    }
+    if (exterior) {
+      // rotor: two bars 90 degrees apart (four blades), tail rotor on the port side
+      const bladeSt = function () {
+        const st = [];
+        for (let i = 0; i <= 8; i++) {
+          const x = 0.42 + (Rr - 0.42) * i / 8, t = i / 8, tip = t > 0.9 ? (t - 0.9) / 0.1 : 0;
+          st.push({ le: [x, -0.07 * t * t - 0.02 * tip, 0.19 * (1 - 0.25 * tip) - 0.04 * tip], c: 0.38 * (1 - 0.25 * tip), t: 0.14 * (1 - 0.35 * t) });
+        }
+        return st;
+      };
+      const bar = function (name, withHub) {
+        const Pb = parts();
+        for (const s of [1, -1]) {
+          const b = KT.wing(bladeSt(), { M: 12, up: [0, 1, 0] }); if (s < 0) b.rotateY(Math.PI);
+          Pb.put("blade", b);
+          // High visibility tip caps and the pitch links at the mast rotate
+          // with each independent pair.
+          Pb.put("liner", KT.xf(new THREE.BoxGeometry(0.182, 0.039, 0.298), s * (Rr - 0.096), -0.084, -s * 0.034, 0, 0, -s * 0.061));
+          Pb.put("blade", KT.tube([[s * 0.16, -0.19, 0], [s * 0.42, -0.01, 0.046]], 0.022, 2, 6));
+          Pb.put("blade", KT.xf(new THREE.CylinderGeometry(0.07, 0.085, 0.5, 10), s * 0.36, 0, 0, 0, 0, HP));
+        }
+        if (withHub) {
+          Pb.put("blade", KT.xf(new THREE.CylinderGeometry(0.195, 0.173, 0.067, 10), 0, -0.188, 0));
+          Pb.put("blade", new THREE.CylinderGeometry(0.30, 0.30, 0.09, 4).rotateY(Math.PI / 4));
+          Pb.put("blade", KT.xf(new THREE.CylinderGeometry(0.12, 0.18, 0.18, 14), 0, 0.12, 0));
+        }
+        const g = moverGroup(name, Pb.p, { spin: "y" });
+        for (const mesh of g.children) if (mesh.userData.mk === "liner") {
+          mesh.userData.lod = "near"; mesh.castShadow = false;
+        }
+        g.position.set(0, HUBY, 0.05);
+        return g;
+      };
+      const r1 = bar("af:rotor:0", true), r2 = bar("af:rotor:1", false);
+      r2.rotation.y = HP;
+      const disc = new THREE.Mesh(new THREE.CircleGeometry(Rr, 48), mats().paint);
+      disc.rotation.x = -HP; disc.position.set(0, HUBY, 0.05); disc.name = "af:rotorDisc"; disc.userData.mk = "blur";
+      const tbar = function (name) {
+        const Pb = parts();
+        for (const s of [1, -1]) Pb.put("blade", plate([{ o: [0, s * 0.10, 0], c: 0.17, t: 0.03 }, { o: [0, s * 0.80, 0], c: 0.12, t: 0.02 }], [0, 0, 1], [1, 0, 0]));
+        Pb.put("blade", KT.xf(new THREE.BoxGeometry(0.048, 0.29, 0.062), 0, 0, 0));
+        const g = moverGroup(name, Pb.p, { spin: "x" });
+        g.position.set(TRX, TRY, TRZ);
+        return g;
+      };
+      const t1 = tbar("af:trotor:0"), t2 = tbar("af:trotor:1"); t2.rotation.x = HP;
+      C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.092, 0.092, 0.092, 12), TRX, TRY, TRZ, 0, 0, HP));
+      C.movers.push(r1, r2, disc, t1, t2);
+      // lights: port red (+X), starboard green, white tail, beacons, strobes
+      lights(C, {
+        navR: [[1.12, 0.75, SZ]], navG: [[-1.12, 0.75, SZ]],
+        navW: [[0, 1.0, -6.5]], beacon: [[0, 1.3, -2.2 - (vip ? 0.45 : 0)], [0, -0.78, 0.2]], strobe: [[0, 1.95, FZ - 0.6], [1.13, 0.95, SZ - 0.1], [-1.13, 0.95, SZ - 0.1]],
+        land: [[0.19, -0.60, 2.41], [-0.19, -0.60, 2.41]],
+      });
+    }
     const out = C.finish();
     out.meta.body = H;
     out.meta.heli = { hubY: HUBY, R: Rr, vip: vip, wheels: wheels };
@@ -2230,13 +2560,14 @@
     opts = opts || {};
     const id = type === "heli" ? "heli-" + (opts.variant || "civil") : type;
     const T = template(id);
-    const lv = livery(opts.livery);
+    const colours = opts.livery != null ? opts.livery : (type === "heli" ? HELI_PAINT[opts.variant || "civil"] : null);
+    const lv = livery(colours);
     const M = mats();
     const inner = T.template.clone(true);
     const rig = { id: id, type: type, meta: T.meta, gear: [], gdoors: [], surf: [], props: [], fans: [], rotors: [], trotors: [],
       doors: {}, strobe: null, beacon: null, land: null, deck: null, blur: [], near: [], far: [], int: [], disc: null,
       state: { gear: 1, t: Math.random() * 10, lastRoll: 0, lastPitch: 0, lastHdg: 0, spin: 0, ail: 0, elev: 0, rud: 0, flap: 0 }, lod: -1 };
-    const bodyMat = opts.livery && opts.livery.body != null ? livMat(opts.livery.body) : M.paint;
+    const bodyMat = lv.body != null ? livMat(lv.body) : M.paint;
     inner.traverse(function (o) {
       if (o.isMesh) {
         const k = o.userData.mk;
@@ -2300,6 +2631,8 @@
     }
     // publish the parts the rest of the game already speaks to
     if (type === "heli") {
+      root.userData.belly = 1.085;
+      root.userData.cockpit = { eye: { x: -.42, y: .69, z: 1.62 } };
       root.userData.rotor = rig.rotors[0]; root.userData.rotor2 = rig.rotors[1];
       root.userData.trotor = rig.trotors[0]; root.userData.trotor2 = rig.trotors[1];
       root.userData.rotorDisc = rig.disc;
@@ -2384,7 +2717,7 @@
       const rr = s.rotor != null ? s.rotor : (s.running === false ? 0 : 0.6 + power);
       st.rspin = (st.rspin || 0) + dt * rr * 28;
       rig.rotors[0].rotation.y = st.rspin; if (rig.rotors[1]) rig.rotors[1].rotation.y = st.rspin + HP;
-      for (let i = 0; i < rig.trotors.length; i++) rig.trotors[i].rotation.x = st.rspin * 1.6 + i * HP;
+      for (let i = 0; i < rig.trotors.length; i++) rig.trotors[i].rotation.x = st.rspin * 5.6 + i * HP;
       if (rig.disc) rig.disc.material.opacity += (clamp((rr - 0.3) * 0.12, 0, CBZ.ROTOR_HAZE) - rig.disc.material.opacity) * Math.min(1, dt * 4);
     }
     // lights: beacon with engines running, strobes airborne, landing lights low
@@ -2404,14 +2737,17 @@
     const e = t * t * (3 - 2 * t);
     if (sp.kind === "plug") {
       // push out and up, then swing forward on the arm keeping the leaf parallel
-      const a = Math.max(0, (e - 0.12) / 0.88) * 2.9;
+      const a = -Math.max(0, (e - 0.12) / 0.88) * 2.83;
       n.rotation.y = a;
       const leaf = n.children[0];
-      if (leaf) { leaf.rotation.y = -a; leaf.position.set(Math.min(1, e / 0.12) * 0.06, Math.min(1, e / 0.12) * 0.05, 0); }
+      if (leaf) { leaf.rotation.y = -a; leaf.position.set(-0.25 + Math.min(1, e / 0.12) * 0.075, Math.min(1, e / 0.12) * 0.05, -sp.w / 2 - 0.06); }
     } else if (sp.kind === "airstair") {
       n.rotation.z = -e * Math.abs(sp.open || 2.3) * (sp.side || 1);
+    } else if (sp.kind === "slide") {
+      n.position.x = Math.min(1, e / 0.16) * 0.115;
+      n.position.z = -Math.max(0, (e - 0.16) / 0.84) * sp.travel;
     } else if (sp.kind === "car") {
-      n.rotation.y = e * 1.15 * (sp.side || 1);
+      n.rotation.y = -e * 1.15 * (sp.side || 1);
     }
   }
   function poseCockpitDoor(grp, t) {
@@ -2521,7 +2857,8 @@
     if (c.cockpitWallZ != null) {
       // in the Z-nose frame: aft end, bulkhead, deck front; half widths
       const a = R(0, 0, c.aftZ || -5), w = R(0, 0, c.cockpitWallZ), f = R(0, 0, c.cockpitFrontZ || c.cockpitWallZ + 1.5);
-      out.walk = { aft: rig.noseX ? a.x : a.z, wall: rig.noseX ? w.x : w.z, front: rig.noseX ? f.x : f.z,
+      out.walk = { aisles: c.aisles || [0], sections: c.sections, cameraTop: c.cameraTop, cameraHalfW: c.cameraHalfW,
+        aft: rig.noseX ? a.x : a.z, wall: rig.noseX ? w.x : w.z, front: rig.noseX ? f.x : f.z,
         halfW: c.halfW || 1, deckHalfW: c.deckHalfW || (c.halfW || 1) * 0.8, doorHalfW: 0.4, wallT: 0.12 };
     }
     if (c.crew) { const p = R(c.crew.x, c.floorY, c.crew.z); out.crew = { x: p.x, y: p.y, z: p.z, heading: Math.PI + hd }; }

@@ -148,6 +148,13 @@
     if (R._carProxy && R._carProxy._proxy && CBZ.carInstances) CBZ.carInstances.release(R._carProxy);
     R._carProxy = null;
     if (R.carVis && R.carVis.parent) R.carVis.parent.remove(R.carVis);
+    if (R.carVis && R.afs && CBZ.airframes?.rig?.(R.carVis)) {
+      // A peer may switch vehicles before the pilot update first observes
+      // the group in the scene. Retire the seat and the LOD entry together.
+      const seat = R.carVis.userData.pilotRig;
+      if (seat?.craft) seat.craft.destroyed = true;
+      CBZ.airframes.dispose?.(R.carVis);
+    }
     R.carVis = null; R.carModel = undefined; R._airBuild = null; R.afs = null; R.tagH = null;
   }
 
@@ -429,16 +436,30 @@
   const wingBodies = new Map(), airLoads = new Map();
   let airUntil = 0;
   function militaryId(type) {
-    return type === "jet" || type === "f35" ? "f35" : type === "b2_spirit" ? type : null;
+    if (type === "jet" || type === "f35") return "f35";
+    if (type === "heli-ah64_apache") return "ah64_apache";
+    if (type === "heli-uh60_black_hawk") return "uh60_black_hawk";
+    return type === "b2_spirit" || type === "a400m" || type === "b52" ? type : null;
   }
   // Until the unit file and rig arrive, keep the right outline and dimensions
   // under the sight. One shared 3D mesh per type, nose +Z like the real unit.
+  const approachDims = {
+    b2_spirit: [52.43,20.9,5.18], f35: [10.7,15.67,4.38],
+    b52: [56.4,48.5,12.4], a400m: [42.4,45.1,14.7],
+    ah64_apache: [14.63,17.73,4.95], uh60_black_hawk: [16.36,19.76,5.13],
+  };
   function approachBody(id) {
+    const [span,length,height] = approachDims[id];
     if (!wingBodies.has(id)) {
-      const b2 = id === "b2_spirit", y = b2 ? 2.35 : 1.85, points = [];
+      const heli = id === "ah64_apache" || id === "uh60_black_hawk";
+      const heavy = id === "b52" || id === "a400m";
+      const b2 = id === "b2_spirit", y = b2 ? 2.35 : heavy ? 5 : 1.85, points = [];
       // Half-span, leading and trailing Z, thickness at each section.
       const sections = b2
         ? [[0,10.45,-10.45,3.45],[7,5.9,-5.9,1.3],[10.8,3.44,-8.37,1],[17.5,-.91,-4,.35],[26.215,-6.57,-9.66,.16]]
+        : heli ? [[0,6,-10,2.5],[.3,5.8,-9.6,1.8],[1.45,3.2,-3.9,1.5]]
+        : heavy ? [[0,length/2,-length/2,5],[2,length*.4,-length*.4,4],[2.7,6,-3,1.8],
+          [span/2,id==="b52"?-9:1,id==="b52"?-12:-2,.4]]
         : [[0,7.835,-7.835,2],[.8,4.7,-7.3,1.65],[1.6,1.6,-4,.45],[5.35,-.93,-2.45,.15]];
       function face(a,b,c) { points.push(...a,...b,...c); }
       function panel(a,b,c,d) { face(a,b,c); face(c,d,a); }
@@ -451,7 +472,14 @@
           last = row;
         }
         panel(...last);
-        if (!b2) {
+        if (heavy) {
+          panel([0,5,-16],[0,height,-21],[0,height,-23],[0,5,-22]);
+          panel([0,7,-17],[sign*8,7,-20],[sign*8,7,-22],[0,7,-21]);
+        } else if (heli) {
+          panel([0,2,-7],[0,height,-9],[0,height,-10],[0,2,-10]);
+          panel([0,3.8,-.15],[sign*span/2,3.8,-.15],[sign*span/2,3.8,.15],[0,3.8,.15]);
+          panel([-.15,3.8,0],[-.15,3.8,sign*span/2],[.15,3.8,sign*span/2],[.15,3.8,0]);
+        } else if (!b2) {
           panel([sign,2,-3],[sign*1.85,4.38,-5],[sign*1.85,4.38,-6.1],[sign,2,-7]);
           panel([sign,1.8,-4],[sign*3.25,1.8,-5.9],[sign*3.25,1.8,-7.3],[sign,1.8,-6.8]);
         }
@@ -465,7 +493,7 @@
     const {geom,mat} = wingBodies.get(id);
     const mesh = new THREE.Mesh(geom,mat);
     mesh.name = id + "-approach";
-    mesh.userData.aircraftDims = id === "b2_spirit" ? { span: 52.43, length: 20.9, height: 5.18 } : { span: 10.7, length: 15.67, height: 4.38 };
+    mesh.userData.aircraftDims = {span,length,height};
     mesh.userData.dynamic = mesh.userData.keepFar = true;
     return mesh;
   }
@@ -515,6 +543,46 @@
     } catch (e) { work.steps = null; }
     work.retry = now + 3000;
   }
+  // Reconstruct control movement from the same interpolated attitude the
+  // observer sees. This keeps the nine-value plane message unchanged.
+  const _attitude = new THREE.Euler();
+  function airCues(R, c, dt) {
+    const s = R.afs || (R.afs = {running:true, pilot:"player", groundT:0});
+    const heli = R.fly.type.startsWith("heli-");
+    if ((s.groundT -= dt) <= 0 || s.ground == null) {
+      s.groundT = 0.12;
+      s.ground = CBZ.floorAt ? CBZ.floorAt(c.x,c.z) || 0 : 0;
+      if (heli && CBZ.surfaceTopAt) s.ground = Math.max(s.ground, CBZ.surfaceTopAt(c.x,c.z,c.y+0.15,0.5) ?? s.ground);
+    }
+    const a = _attitude.setFromQuaternion(R.carVis.quaternion,"YXZ");
+    const agl = s.agl = Math.max(0, c.y - s.ground);
+    const v = s.speed = R.carWay.last().v;
+    s.vy = R.fly.motion.vy;
+    const first = s.bank == null, inv = first ? 0 : 1 / Math.max(0.004,dt);
+    const yaw = a.y - (s.heading || 0);
+    s.ail = Math.max(-1,Math.min(1,(a.z - (s.bank || 0))*inv*1.2 + a.z*.4));
+    s.elev = Math.max(-1,Math.min(1,((s.pitch || 0)-a.x)*inv*1.5));
+    s.rud = Math.max(-1,Math.min(1,Math.sin(yaw)*inv*(agl<2?1.2:.6)));
+    s.bank = a.z; s.pitch = a.x; s.heading = a.y;
+    if (first) {
+      const type = R.fly.type;
+      const profile = type === "single" ? "prop" : type === "narrowbody" || type === "b2_spirit" ? "airliner" :
+        type === "f35" ? "jet" : type === "a400m" ? "cargo" : type === "b52" ? "bomber" : type;
+      s.row = CBZ.cityWingRow?.(profile);
+    }
+    const row = s.row;
+    const vs = row?.vstall || 20;
+    if (first) s.gear = agl < 45 ? 1 : 0;
+    if (agl < 30 || (s.vy < -.5 && agl < Math.min(220,Math.max(-9*s.vy, v < vs*1.7 ? 160 : 0)))) s.gear = 1;
+    else if (agl > 45 && (s.vy > .5 || agl > 240 || v >= vs*1.7 && s.vy >= 0)) s.gear = 0;
+    s.flap = agl < 300 && v < vs*1.8 ? .65 : 0;
+    s.lights = agl > 2 ? "on" : "nav"; s.landing = agl < 250;
+    const power = heli ? (agl < 1.4 && v < 1 && Math.abs(s.vy)<.2 ? .33 : 1)
+      : Math.min(1,.12 + .78*v/(row?.vmax || 210) + Math.min(.3,Math.max(0,s.vy*.02)));
+    s.power = s.thr = first ? power : s.power + (power-s.power)*Math.min(1,dt*2.5);
+    s.rotor = heli ? s.power*30/28 : false;
+    return s;
+  }
   function flies(R, t, dt) {
     const predict = net.tune.flightPredict !== false;
     const rtt = R.fly.up - R.fly.sampled < 4000 ? R.clock.baseline() + R.fly.other : 0;
@@ -524,9 +592,17 @@
     if (unit) {
       if (!R.carVis || R._airBuild) outfit(R, unit, c);
     } else if (!R.carVis && F) {
-      const heli = /^heli-(\w+)/.exec(R.fly.type);
-      try { R.carVis = heli ? F.build("heli", { variant: heli[1] }) : F.build(F.types.indexOf(R.fly.type) >= 0 ? R.fly.type : "single", {}); } catch (e) { R.carVis = null; }
-      if (R.carVis) R.carVis.quaternion.fromArray(R.fly.q);
+      const type = R.fly.type === "airliner" ? "narrowbody" : R.fly.type;
+      const heli = type === "heli" || type.startsWith("heli-");
+      const variant = heli && F.heliVariants?.includes(type.slice(5)) ? type.slice(5) : "civil";
+      try { R.carVis = heli ? F.build("heli", { variant }) : F.build(F.types.includes(type) ? type : "single", {}); } catch (e) { R.carVis = null; }
+      if (R.carVis) {
+        R.carVis.quaternion.fromArray(R.fly.q);
+        if (CBZ.airSeatCosmeticPilot) {
+          CBZ.airSeatCosmeticPilot(R.carVis,heli ? "heli" : /body$/.test(type) ? "airliner" : "prop",type);
+          if (R.carVis.userData.pilot) R.carVis.userData.pilot.visible = true;
+        }
+      }
     }
     if (!R.carVis) return;
     attach(R.carVis); R.carVis.position.set(c.x, c.y, c.z); R.at = R.carVis.position;
@@ -534,16 +610,15 @@
     else R.carVis.quaternion.slerp(_q.fromArray(R.fly.q), 1 - Math.exp(-12 * dt));
     if (R.carVis.userData && R.carVis.userData.unitDrive) {
       const ud = R.carVis.userData;
-      const cues = R.fly.cues || (R.fly.cues = { thr: 0.75, agl: 0, speed: 0, vy: 0 });
-      cues.agl = Math.max(0, c.y);
-      cues.speed = R.carWay.last().v;
-      cues.vy = R.fly.motion.vy;
+      const cues = airCues(R,c,dt);
       try { ud.unitDrive(cues, dt); } catch (e) {}
       // The B-2 rig banks an AI wing independently of its root. A peer
       // already sends the visible wing attitude, including that bank.
       if (unit === "b2_spirit" && ud.rig?.state?.lean) ud.rig.state.lean.quaternion.identity();
     } else if (!R._airBuild && F && F.animate) {
-      try { F.animate(R.carVis, R.afs || (R.afs = { gear: 0, power: 0.75, running: true, lights: "on", landing: false }), dt); } catch (e) {}
+      const initial = !R.afs, cues = airCues(R,c,dt);
+      if (initial && F.poseGear) F.poseGear(R.carVis,cues.gear);
+      try { F.animate(R.carVis, cues, dt); } catch (e) {}
     }
   }
 
