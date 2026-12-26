@@ -17,7 +17,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -26,7 +26,7 @@
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226">
 <meta name="description" content="Inmate or cop in a working prison: cells, yard, corridors, contraband, guards with tasers. Escape, or keep them in.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"escape"});</script>
 </head>
@@ -237,26 +237,28 @@ document.body.appendChild(b);}}catch(e){}})();
     
     <div class="mode-city-only">
       
-      <div class="hub-kicker">Open-world crime</div>
-      <div class="logo">GANG <span class="z">LIFE</span></div>
-      <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
       
+        <div class="hub-kicker">Open-world crime</div>
+        <div class="logo">GANG <span class="z">CITY</span></div>
+        <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
+        
+        <div class="origin-label">Choose your career</div>
+        <div id="originSelect" class="origin-select" aria-label="Choose your career">
+          <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
+          <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
+          <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
+          <button class="origin-btn" type="button" data-origin="racer"><b>The Racer</b></button>
+          <button class="origin-btn" type="button" data-origin="captain"><b>The Captain</b></button>
+          <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
+          <button class="origin-btn" type="button" data-origin="hustler"><b>The Hustler</b></button>
+          <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
+          <button class="origin-btn" type="button" data-origin="wick"><b>The Marked</b></button>
+          <button class="origin-btn" type="button" data-origin="barfly"><b>The Barfly</b></button>
+          <button class="origin-btn" type="button" data-origin="tenant"><b>The Tenant</b></button>
+          <button class="origin-btn origin-btn-roll" type="button" data-origin="random"><b>Roll The Dice</b><span id="originRollLine"></span></button>
+        </div>
       
-      <div class="origin-label">Choose your story</div>
-      <div id="originSelect" class="origin-select" aria-label="Choose your story">
-        <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
-        <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
-        <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
-        <button class="origin-btn" type="button" data-origin="racer"><b>The Racer</b></button>
-        <button class="origin-btn" type="button" data-origin="captain"><b>The Captain</b></button>
-        <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
-        <button class="origin-btn" type="button" data-origin="hustler"><b>The Hustler</b></button>
-        <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
-        <button class="origin-btn" type="button" data-origin="wick"><b>The Marked</b></button>
-        <button class="origin-btn" type="button" data-origin="barfly"><b>The Barfly</b></button>
-        <button class="origin-btn" type="button" data-origin="tenant"><b>The Tenant</b></button>
-        <button class="origin-btn origin-btn-roll" type="button" data-origin="random"><b>Roll The Dice</b><span id="originRollLine"></span></button>
-      </div>
+      <button id="customizeCountry" class="origin-plane-btn" type="button" aria-haspopup="dialog"><span>Customize country</span></button>
       
       <div id="originPlaneWrap" class="origin-plane-wrap" style="display:none">
         <div class="origin-label origin-sublabel">Choose your aircraft</div>
@@ -302,10 +304,22 @@ document.body.appendChild(b);}}catch(e){}})();
     <button class="new-life-btn mode-city-only" id="netDoor" type="button" style="display:none">
       <span>Play Together</span>
     </button>
-    <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button">
-      <span>New Life</span>
-    </button>
+    <div class="life-actions">
+      <button class="new-life-btn" id="customizePlayer" type="button" aria-haspopup="dialog"><span>Customize</span></button>
+      <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button"><span>New Life</span></button>
     </div>
+    </div>
+    <script>
+    // City menus paint while the rest of the scripts are still arriving.
+    (function(){
+      if(!document.body.classList.contains("mode-city"))return;
+      var play=document.getElementById("playBtn");
+      play.disabled=true; play.textContent="Loading…";
+      document.addEventListener("DOMContentLoaded",function(){
+        play.disabled=false; play.textContent="Play";
+      },{once:true});
+    })();
+    </script>
 
     
     <div id="modeSelect" class="mode-select" hidden><button class="mode-btn active" type="button" data-mode="escape">Prison Escape</button></div>
@@ -367,7 +381,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/vendor/three.r187.js?v=perf1224t+bookb"></script>
 
-<script src="src/core/instcull.js?v=perf1224x"></script>
+<script src="src/core/instcull.js?v=perf1224x+career1226"></script>
 
 <script src="src/vendor/noise.js"></script>
 
@@ -384,7 +398,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 
-<script src="src/config.js?v=spikes3+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1"></script>
+<script src="src/config.js?v=spikes3+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1+stories1226+career1226"></script>
 
 <script src="src/core/programbook.js?v=book1224b"></script>
 
@@ -394,7 +408,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/rectgrid.js?v=phonefit1"></script>
 <script src="src/core/slice.js?v=perf1222x+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 
-<script src="src/core/sight.js?v=crowds6+airhz1220+q4"></script>
+<script src="src/core/sight.js?v=crowds6+airhz1220+q4+agl1226+career1226"></script>
 
 <script src="src/core/lodlights.js?v=smoke1224c+book1224+slice1224"></script>
 
@@ -508,7 +522,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/tattoo.js?v=r45a"></script>
   
   <script src="src/entities/footwear.js?v=rel70"></script>
-  <script src="src/entities/character.js?v=war1226a+sea1224f"></script>
+  <script src="src/entities/character.js?v=war1226a+sea1224f+career1226"></script>
   <script src="src/entities/salute.js?v=phone1222a"></script>
   <script src="src/entities/headwear.js?v=war1226a"></script>
   
@@ -523,7 +537,7 @@ document.body.appendChild(b);}}catch(e){}})();
   <script src="src/entities/jewels.js?v=stick1103"></script>
   <script src="src/entities/stickman.js?v=dawnair1224+ride3"></script>
   
-  <script src="src/systems/bodymass.js?v=physicsm1011"></script>
+  <script src="src/systems/bodymass.js?v=physicsm1011+career1226"></script>
 
 <script src="src/entities/moves.js?v=r23b-nb1"></script>
 
@@ -544,14 +558,14 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 <script src="src/entities/handcuffs.js?v=mc5ae55"></script>
-<script src="src/systems/verbs.js?v=people1+fix1214"></script>
+<script src="src/systems/verbs.js?v=people1+fix1214+career1226"></script>
 
 <script src="src/systems/arrest.js?v=r28d"></script>
 
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=people1"></script>
 <script src="src/entities/meleeposes.js?v=war1226a"></script>
-<script src="src/systems/verbs_strike.js?v=war1226a+beach1207+fall1208+mem1220e"></script>
+<script src="src/systems/verbs_strike.js?v=war1226a+beach1207+fall1208+mem1220e+career1226"></script>
 <script src="src/systems/wrestle.js?v=h2h1225"></script>
 <script src="src/entities/riflefight.js?v=h2h1225"></script>
 <script src="src/entities/bladefight.js?v=war1225f"></script>
@@ -564,7 +578,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/eyes.js?v=rounds1013+blood1224"></script>
 <script src="src/systems/vitals.js?v=blood7+fall1208+corpse1213b+blood1225a"></script>
 <script src="src/systems/verbs_pickup.js?v=people1+arms1208"></script>
-<script src="src/entities/player.js?v=look1123"></script>
+<script src="src/entities/career_build.js?v=build1226+career1226"></script>
+<script src="src/entities/player.js?v=look1123+career1226"></script>
 <script src="src/entities/coins.js"></script>
 
 
@@ -616,15 +631,15 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/prisondrops.js?v=big1225+jail4"></script>
 
 
-<script src="src/world/roombuild.js"></script>
-<script src="src/world/cafeteria.js?v=clock1224"></script>
-<script src="src/world/lounge.js?v=tv1223c"></script>
+<script src="src/world/roombuild.js?v=career1226"></script>
+<script src="src/world/cafeteria.js?v=clock1224+career1226"></script>
+<script src="src/world/lounge.js?v=tv1223c+career1226"></script>
 
 <script src="src/world/armorykit.js?v=r36d"></script>
 <script src="src/world/gunroom.js?v=look1123"></script>
 <script src="src/world/ventilation.js?v=day1122"></script>
 <script src="src/world/escape_routes.js?v=day1122"></script>
-<script src="src/world/southblock.js?v=canvas1029"></script>
+<script src="src/world/southblock.js?v=canvas1029+career1226"></script>
 
 <script src="src/world/roofs.js?v=dsl3"></script>
 
@@ -634,7 +649,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/searchlight.js?v=dark1222e"></script>
 <script src="src/entities/keycard.js?v=day1122"></script>
 
-<script src="src/entities/npclife.js?v=air1224+slump1209-nb18+air24"></script>
+<script src="src/entities/npclife.js?v=air1224+slump1209-nb18+air24+career1226"></script>
 
 <script src="src/entities/heritage.js?v=air1224"></script>
 
@@ -642,11 +657,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/entities/npc.js?v=notice2"></script>
 <script src="src/entities/ai.js?v=big1225+jail4"></script>
 
-<script src="src/world/adminwing.js?v=people2"></script>
+<script src="src/world/adminwing.js?v=people2+career1226"></script>
 
 
-<script src="src/world/prisonwings.js?v=people2"></script>
-<script src="src/world/prisongrounds.js?v=left1123"></script>
+<script src="src/world/prisonwings.js?v=people2+career1226"></script>
+<script src="src/world/prisongrounds.js?v=left1123+career1226"></script>
 <script src="src/world/corridors.js?v=door929"></script>
 
 
@@ -660,7 +675,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/playerflashlight.js?v=slices1+trolley1222b+slice1224"></script>
 
-<script src="src/systems/nightsight.js?v=crowds5+map1224"></script>
+<script src="src/systems/nightsight.js?v=crowds5+map1224+career1226"></script>
 
 <script src="src/world/prisonlook.js?v=big1225+jail4"></script>
 
@@ -676,8 +691,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=war1226a+ceil1210+duck1210+fa1221"></script>
-<script src="src/systems/physics.js?v=war1226a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
+<script src="src/systems/camera.js?v=war1226a+ceil1210+duck1210+fa1221+portrait1226+career1226"></script>
+<script src="src/systems/physics.js?v=war1226a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 
@@ -745,8 +760,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/helditem_model.js?v=smoke1224a"></script>
 <script src="src/systems/inventory.js?v=war1226a"></script>
 
-<script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=crowds5+net1224"></script>
+<script src="src/systems/bootprogress.js?v=perf1222x+career1226"></script>
+<script src="src/systems/state.js?v=crowds5+net1224+stories1226+career1226"></script>
 
 <script src="src/systems/glcontext.js?v=safeboot1014"></script>
 
@@ -763,7 +778,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/seat_exit.js?v=eject1224+pres1028+brk2"></script>
 
 <script src="src/systems/gamepad.js?v=one1224"></script>
-<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225"></script>
+<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225+career1226"></script>
 <script src="src/systems/surfacehit.js?v=main1225+mem1220b+mem1220j"></script>
 <script src="src/systems/gunfx.js?v=mis1224"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
@@ -780,7 +795,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/grapple.js?v=more1223+fall1208+drag1212+fix1214+mem1220e"></script>
 
 
-<script src="src/systems/title_hub.js?v=spec1014"></script>
+<script src="src/systems/title_hub.js?v=spec1014+career1226"></script>
 
 
 <script src="src/world/groundshaft.js?v=smoke1224c+grass1206+impact1220b+real78768a"></script>
@@ -846,7 +861,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/chunks.js?v=arch2"></script>
 <script src="src/systems/pieces.js?v=pres0929b"></script>
 
-<script src="src/systems/building.js?v=cpd1-st1"></script>
+<script src="src/systems/building.js?v=cpd1-st1+career1226"></script>
 
 <script src="src/systems/structdamage.js?v=cpd1"></script>
 
@@ -914,11 +929,11 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224"></script>
-<script src="src/city/economy.js?v=war1226a"></script>
-<script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213"></script>
-<script src="src/city/outfits.js?v=war1226a+own1+blast1224"></script>
+<script src="src/city/economy.js?v=war1226a+career1226"></script>
+<script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213+career1226"></script>
+<script src="src/city/outfits.js?v=war1226a+own1+blast1224+career1226"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
-<script src="src/entities/wornkit.js?v=war1226a+book1224"></script>
+<script src="src/entities/wornkit.js?v=war1226a+book1224+career1226"></script>
 
 
 <script src="src/city/social.js?v=r51c"></script>
@@ -955,7 +970,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/playercars.js?v=cars5+slice1224+crash4"></script>
 
 <script src="src/systems/volfx.js?v=build1+impact1220b+real78624c+q2+q4+q5"></script>
-<script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1"></script>
+<script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1+career1226"></script>
 
 <script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3"></script>
 
@@ -976,7 +991,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashphys.js?v=cars2+chop1222+crash3"></script>
 
 <script src="src/city/carlod.js?v=r55b"></script>
-<script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4"></script>
+<script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 
 
@@ -992,7 +1007,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 
-<script src="src/systems/impactbus.js?v=blast1+blast1224"></script>
+<script src="src/systems/impactbus.js?v=blast1+blast1224+career1226"></script>
 
 <script src="src/systems/strike.js?v=strike1013m"></script>
 <script src="src/city/structural.js?v=build3"></script>
@@ -1027,14 +1042,14 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 <script src="src/city/verbword.js?v=r49c"></script>
-<script src="src/city/interactions.js?v=fly1224+ride2"></script>
+<script src="src/city/interactions.js?v=fly1224+ride2+career1226"></script>
 
 
 
 <script src="src/systems/controls.js?v=war1226a+dog1222c+front1221"></script>
 
 
-<script src="src/systems/airline.js?v=air2+air24+ride2+dawn1+hall2+known1+brk1224+q1+q2+q3+q4+q5"></script>
+<script src="src/systems/airline.js?v=air2+air24+ride2+dawn1+hall2+known1+brk1224+q1+q2+q3+q4+q5+career1226"></script>
 
 
 
@@ -1042,7 +1057,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 <script src="src/systems/resources.js?v=ground1001+nat1206+dts3"></script>
-<script src="src/city/explosives.js?v=smoke1224a"></script>
+<script src="src/city/explosives.js?v=smoke1224a+career1226"></script>
 <script src="src/systems/helditems.js?v=smoke1224a"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 
@@ -1055,7 +1070,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 
-<script src="src/city/fitout.js?v=sp1224e+book1224"></script>
+<script src="src/city/fitout.js?v=sp1224e+book1224+career1226"></script>
 
 
 <script src="src/city/swim.js?v=deck1224+gnd1209+city1213+sea1224f+deck1224"></script>
@@ -1109,7 +1124,7 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 
-<script src="src/city/killfeed.js?v=res1224c"></script>
+<script src="src/city/killfeed.js?v=res1224c+career1226"></script>
 
 
 
@@ -1121,16 +1136,16 @@ document.body.appendChild(b);}}catch(e){}})();
 
 
 
-<script src="src/systems/humancontact.js?v=war1226a+fall1208+arms1208+corpse1213-forget-nb20"></script>
+<script src="src/systems/humancontact.js?v=war1226a+fall1208+arms1208+corpse1213-forget-nb20+career1226"></script>
 
 <script src="src/systems/roadgraph.js?v=under1222+curb1013"></script>
 <script src="src/systems/convoy.js?v=door1222+column1222a"></script>
-<script src="src/systems/navigation.js?v=isles1022m"></script>
+<script src="src/systems/navigation.js?v=isles1022m+career1226"></script>
 
 <script src="src/systems/navgrid.js?v=perf1223w+mem1220k"></script>
 <script src="src/systems/prisonnav.js?v=nav2-st1"></script>
 
-<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1"></script>
+<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226"></script>
 
 
 
@@ -1161,10 +1176,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/childsafe.js?v=build6"></script>
 
 
-<script src="src/net/net.js?v=net94+net1224"></script>
+<script src="src/net/net.js?v=net94+net1224+career1226"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224"></script>
-<script src="src/net/networld.js?v=net94+net1224"></script>
+<script src="src/net/netactors.js?v=crowds8+net1224+career1226"></script>
+<script src="src/net/networld.js?v=net94+net1224+career1226"></script>
+<script src="src/net/netcases.js?v=career1226"></script>
 <script src="src/net/netseen.js?v=seen1224"></script>
 <script src="src/net/netvoice.js?v=crowds8+net1224"></script>
 <script src="src/net/networds.js?v=words1224"></script>
@@ -1283,14 +1299,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/water_survival.js?v=isles1023"></script>
 
 
-<script src="src/world/detail_kit.js?v=perf1225a+grass1206"></script>
+<script src="src/world/detail_kit.js?v=perf1225a+grass1206+career1226"></script>
 <script src="src/world/utility_lines.js?v=detail1t"></script>
-<script src="src/world/street_furniture.js?v=r52d+dts3"></script>
+<script src="src/world/street_furniture.js?v=r52d+dts3+arm1226+career1226"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
-<script src="src/world/building_dress.js?v=war1226a+bld1122b+roof1206"></script>
+<script src="src/world/building_dress.js?v=war1226a+bld1122b+roof1206+career1226"></script>
 <script src="src/core/farcull.js?v=big1225+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 
-<script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l"></script>
+<script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226"></script>
 <script src="src/core/losgrid.js?v=slices1+mem1220c+slice1224"></script>
 <script src="src/core/staticfreeze.js?v=r36a+lazyint1220"></script>
 <script src="src/systems/settings.js?v=crowds5+debug1212+net1224"></script>
@@ -1302,77 +1318,77 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=crowds5+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224"></script>
 <script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224"></script>
-<script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224"></script>
+<script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226"></script>
 <script src="src/frontier/far_roads.js?v=war1226a"></script>
-<script src="src/frontier/land.js?v=war1226b+sea1224d+jail4+ends1224+sl1"></script>
+<script src="src/frontier/land.js?v=war1226b+sea1224d+jail4+ends1224+sl1+career1226"></script>
 <script src="src/frontier/flora.js?v=war1225f"></script>
-<script src="src/frontier/trees.js?v=war1226a+brk2+jun1224"></script>
+<script src="src/frontier/trees.js?v=war1226a+brk2+jun1224+career1226"></script>
 <script src="src/frontier/brush.js?v=war1225f"></script>
-<script src="src/frontier/towns.js?v=war1226a+dawn1224+dawn1+jun1224+ends1224"></script>
-<script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224"></script>
-<script src="src/frontier/far_car_shapes.js?v=sp1224a"></script>
-<script src="src/frontier/far_motel.js?v=fw20"></script>
+<script src="src/frontier/towns.js?v=war1226a+dawn1224+dawn1+jun1224+ends1224+career1226"></script>
+<script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224+career1226"></script>
+<script src="src/frontier/far_car_shapes.js?v=sp1224a+career1226"></script>
+<script src="src/frontier/far_motel.js?v=fw20+career1226"></script>
 <script src="src/frontier/far_things.js?v=sp1224e"></script>
-<script src="src/frontier/far_roofs.js?v=sp1224e"></script>
-<script src="src/frontier/far_forms.js?v=sp1224d"></script>
+<script src="src/frontier/far_roofs.js?v=sp1224e+career1226"></script>
+<script src="src/frontier/far_forms.js?v=sp1224d+career1226"></script>
 
-<script src="src/frontier/town_walks.js?v=juniper1224+jun1224"></script>
-<script src="src/frontier/locals.js?v=hair1224+dawn1224"></script>
-<script src="src/frontier/first_hour.js?v=more1223"></script>
-<script src="src/frontier/capital.js?v=sp1224e"></script>
+<script src="src/frontier/town_walks.js?v=juniper1224+jun1224+career1226"></script>
+<script src="src/frontier/locals.js?v=hair1224+dawn1224+career1226"></script>
+<script src="src/frontier/first_hour.js?v=more1223+career1226"></script>
+<script src="src/frontier/capital.js?v=sp1224e+career1226"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
-<script src="src/frontier/estate_south.js?v=fw31"></script>
+<script src="src/frontier/estate_south.js?v=fw31+win1226+career1226"></script>
 <script src="src/frontier/renner.js?v=r45a"></script>
 <script src="src/frontier/renner_in.js?v=more1223"></script>
 <script src="src/frontier/renner_take.js?v=r49c-nb18"></script>
 <script src="src/frontier/renner_after.js?v=r49c"></script>
 <script src="src/frontier/renner_party.js?v=fw31"></script>
 <script src="src/frontier/renner_work.js?v=fw19-nb21"></script>
-<script src="src/frontier/estate_west.js?v=war1226a"></script>
+<script src="src/frontier/estate_west.js?v=war1226a+career1226"></script>
 <script src="src/frontier/vane_rooms.js?v=ft1334"></script>
 <script src="src/frontier/vane.js?v=fw5"></script>
 <script src="src/frontier/vane_night.js?v=fw5-nb21"></script>
 <script src="src/frontier/vane_light.js?v=fw22-nb21"></script>
 <script src="src/frontier/vane_will.js?v=rel65b"></script>
-<script src="src/frontier/places.js?v=war1226a+dawn1224+air24+jun1224+ends1224"></script>
+<script src="src/frontier/places.js?v=war1226a+dawn1224+air24+jun1224+ends1224+career1226"></script>
 
-<script src="src/frontier/realm.js?v=war1226a+dawn1224"></script>
-<script src="src/frontier/seats.js?v=war1226a+dawn1224"></script>
+<script src="src/frontier/realm.js?v=war1226a+dawn1224+career1226"></script>
+<script src="src/frontier/seats.js?v=war1226a+dawn1224+career1226"></script>
 
-<script src="src/frontier/base_shapes.js?v=towns1224"></script>
+<script src="src/frontier/base_shapes.js?v=towns1224+win1226+career1226"></script>
 <script src="src/frontier/town_bases.js?v=war1226a+dawn1224"></script>
 <script src="src/frontier/airports.js?v=air1224+dawn1+pieces1"></script>
-<script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1"></script>
+<script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/mesas.js?v=war1226a"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
-<script src="src/frontier/street.js?v=sp1224e+sl1"></script>
+<script src="src/frontier/street.js?v=sp1224e+sl1+win1226+career1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
 <script src="src/frontier/harbour.js?v=spikes3+dawn1224+sea1224e+sl1"></script>
-<script src="src/frontier/marina.js?v=+sea1224e+sl1"></script>
-<script src="src/frontier/hulks.js?v=fake1223"></script>
-<script src="src/frontier/border.js?v=perf1224w+dawn1224+dawn1"></script>
-<script src="src/frontier/resort.js?v=fake1223"></script>
-<script src="src/frontier/carlots.js?v=nv1224b"></script>
-<script src="src/frontier/oil.js?v=sp1224e"></script>
-<script src="src/frontier/airstrip.js?v=sp1224e"></script>
+<script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226"></script>
+<script src="src/frontier/hulks.js?v=fake1223+win1226+career1226"></script>
+<script src="src/frontier/border.js?v=perf1224w+dawn1224+dawn1+win1226+career1226"></script>
+<script src="src/frontier/resort.js?v=fake1223+win1226+career1226"></script>
+<script src="src/frontier/carlots.js?v=nv1224b+win1226+career1226"></script>
+<script src="src/frontier/oil.js?v=sp1224e+win1226+career1226"></script>
+<script src="src/frontier/airstrip.js?v=sp1224e+win1226+career1226"></script>
 <script src="src/frontier/ski.js?v=fake1223"></script>
 <script src="src/frontier/sawmill.js?v=sp1224e"></script>
-<script src="src/frontier/prison.js?v=visit1224+jail4+wall6+visit2"></script>
+<script src="src/frontier/prison.js?v=visit1224+jail4+wall6+visit2+win1226+career1226"></script>
 
-<script src="src/frontier/jail.js?v=visit1224+jail4+wall6+own1+visit2"></script>
+<script src="src/frontier/jail.js?v=visit1224+jail4+wall6+own1+visit2+career1226"></script>
 
 <script src="src/frontier/jail_heli.js?v=fly1224+jail5+low1+acoustic1225"></script>
 
-<script src="src/frontier/jail_visit.js?v=visit1224+jail4+wall6+visit2"></script>
-<script src="src/frontier/port.js?v=sp1224e"></script>
+<script src="src/frontier/jail_visit.js?v=visit1224+jail4+wall6+visit2+career1226"></script>
+<script src="src/frontier/port.js?v=sp1224e+win1226+career1226"></script>
 <script src="src/frontier/dress.js?v=roofs1+sl1"></script>
 <script src="src/frontier/yards.js?v=sp1224e"></script>
 <script src="src/frontier/thrift.js?v=perf1224r"></script>
-<script src="src/frontier/law.js?v=war1226a+mn3-nb4+dawn1224"></script>
+<script src="src/frontier/law.js?v=war1226a+mn3-nb4+dawn1224+career1226"></script>
 <script src="src/frontier/town_work.js?v=res1224d"></script>
 <script src="src/frontier/marshal.js?v=more1223"></script>
 <script src="src/frontier/night_boat.js?v=r45a-nb21"></script>
-<script src="src/frontier/sea_lanes.js?v=clock1224+deck1224"></script>
+<script src="src/frontier/sea_lanes.js?v=clock1224+deck1224+career1226"></script>
 <script src="src/frontier/voss.js?v=nb21"></script>
 <script src="src/frontier/packs.js?v=fw14"></script>
 
@@ -1398,8 +1414,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/ruler_dead.js?v=war1226a"></script>
 <script src="src/frontier/fort_adar.js?v=r48c"></script>
 
-<script src="src/frontier/walls.js?v=war1225f"></script>
-<script src="src/frontier/state.js?v=war1225f"></script>
+<script src="src/frontier/walls.js?v=war1225f+career1226"></script>
+<script src="src/frontier/state.js?v=war1225f+career1226"></script>
 
 <script src="src/frontier/breach.js?v=war1225f"></script>
 
@@ -1410,10 +1426,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_wars.js?v=war1226a+war1223"></script>
 
 <script src="src/frontier/town_arms.js?v=war1226a"></script>
-<script src="src/frontier/life.js?v=war1226a+dawn1224+air24+dawn1"></script>
+<script src="src/frontier/life.js?v=war1226a+dawn1224+air24+dawn1+stories1226+career1226"></script>
 <script src="src/frontier/far_bases.js?v=sp1224e+air24+dawn1"></script>
 
-<script src="src/frontier/chair.js?v=war1226a"></script>
+<script src="src/frontier/chair.js?v=war1226a+career1226"></script>
 
 <script src="src/frontier/faces.js?v=chr1222"></script>
 <script src="src/main.js?v=sharkmode1"></script>

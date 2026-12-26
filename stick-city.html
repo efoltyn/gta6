@@ -16,7 +16,7 @@
 
 
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -25,7 +25,7 @@
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226">
 <meta name="description" content="Gang City as black stick figures: the gangs wear their colours, the cops wear the cap, the general wears the braid. Knock a hat off and wear it.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"city","STICK_LOOK":true});</script>
 </head>
@@ -236,26 +236,28 @@ document.body.appendChild(b);}}catch(e){}})();
     
     <div class="mode-city-only">
       
-      <div class="hub-kicker">Open-world crime</div>
-      <div class="logo">GANG <span class="z">LIFE</span></div>
-      <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
       
+        <div class="hub-kicker">Open-world crime</div>
+        <div class="logo">GANG <span class="z">CITY</span></div>
+        <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
+        
+        <div class="origin-label">Choose your career</div>
+        <div id="originSelect" class="origin-select" aria-label="Choose your career">
+          <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
+          <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
+          <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
+          <button class="origin-btn" type="button" data-origin="racer"><b>The Racer</b></button>
+          <button class="origin-btn" type="button" data-origin="captain"><b>The Captain</b></button>
+          <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
+          <button class="origin-btn" type="button" data-origin="hustler"><b>The Hustler</b></button>
+          <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
+          <button class="origin-btn" type="button" data-origin="wick"><b>The Marked</b></button>
+          <button class="origin-btn" type="button" data-origin="barfly"><b>The Barfly</b></button>
+          <button class="origin-btn" type="button" data-origin="tenant"><b>The Tenant</b></button>
+          <button class="origin-btn origin-btn-roll" type="button" data-origin="random"><b>Roll The Dice</b><span id="originRollLine"></span></button>
+        </div>
       
-      <div class="origin-label">Choose your story</div>
-      <div id="originSelect" class="origin-select" aria-label="Choose your story">
-        <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
-        <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
-        <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
-        <button class="origin-btn" type="button" data-origin="racer"><b>The Racer</b></button>
-        <button class="origin-btn" type="button" data-origin="captain"><b>The Captain</b></button>
-        <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
-        <button class="origin-btn" type="button" data-origin="hustler"><b>The Hustler</b></button>
-        <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
-        <button class="origin-btn" type="button" data-origin="wick"><b>The Marked</b></button>
-        <button class="origin-btn" type="button" data-origin="barfly"><b>The Barfly</b></button>
-        <button class="origin-btn" type="button" data-origin="tenant"><b>The Tenant</b></button>
-        <button class="origin-btn origin-btn-roll" type="button" data-origin="random"><b>Roll The Dice</b><span id="originRollLine"></span></button>
-      </div>
+      <button id="customizeCountry" class="origin-plane-btn" type="button" aria-haspopup="dialog"><span>Customize country</span></button>
       
       <div id="originPlaneWrap" class="origin-plane-wrap" style="display:none">
         <div class="origin-label origin-sublabel">Choose your aircraft</div>
@@ -301,10 +303,22 @@ document.body.appendChild(b);}}catch(e){}})();
     <button class="new-life-btn mode-city-only" id="netDoor" type="button" style="display:none">
       <span>Play Together</span>
     </button>
-    <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button">
-      <span>New Life</span>
-    </button>
+    <div class="life-actions">
+      <button class="new-life-btn" id="customizePlayer" type="button" aria-haspopup="dialog"><span>Customize</span></button>
+      <button class="new-life-btn mode-city-only" id="newLifeBtn" type="button"><span>New Life</span></button>
     </div>
+    </div>
+    <script>
+    // City menus paint while the rest of the scripts are still arriving.
+    (function(){
+      if(!document.body.classList.contains("mode-city"))return;
+      var play=document.getElementById("playBtn");
+      play.disabled=true; play.textContent="Loading…";
+      document.addEventListener("DOMContentLoaded",function(){
+        play.disabled=false; play.textContent="Play";
+      },{once:true});
+    })();
+    </script>
 
     
     <div id="modeSelect" class="mode-select" hidden><button class="mode-btn active" type="button" data-mode="city">Stick City</button></div>
@@ -366,32 +380,32 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <script src="src/vendor/three.r187.js?v=perf1224t+bookb" onerror="__cbzLost=1"></script><script>__cbzGot("src/vendor/three.r187.js?v=perf1224t+bookb","")</script>
 
-<script src="src/core/instcull.js?v=perf1224x" onerror="__cbzLost=1"></script><script>__cbzGot("src/core/instcull.js?v=perf1224x","")</script>
+<script src="src/core/instcull.js?v=perf1224x+career1226" onerror="__cbzLost=1"></script><script>__cbzGot("src/core/instcull.js?v=perf1224x+career1226","")</script>
 
 <script src="src/vendor/noise.js" onerror="__cbzLost=1"></script><script>__cbzGot("src/vendor/noise.js","")</script>
 
-<script src="bundles/gang-city-02.js?v=07b519ec4f46" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-02.js?v=07b519ec4f46","bundles/gang-city-02.js")</script>
+<script src="bundles/gang-city-02.js?v=ffbd8592d7f3" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-02.js?v=ffbd8592d7f3","bundles/gang-city-02.js")</script>
 
-<script src="bundles/gang-city-03.js?v=164bd94eb4fb" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-03.js?v=164bd94eb4fb","bundles/gang-city-03.js")</script>
+<script src="bundles/gang-city-03.js?v=8bb1c00484b3" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-03.js?v=8bb1c00484b3","bundles/gang-city-03.js")</script>
 
-<script src="bundles/gang-city-04.js?v=132ff79d837a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=132ff79d837a","bundles/gang-city-04.js")</script>
-<script src="bundles/gang-city-05.js?v=c1bbedcc8ae1" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=c1bbedcc8ae1","bundles/gang-city-05.js")</script>
-<script src="bundles/gang-city-06.js?v=4d1ee845b828" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=4d1ee845b828","bundles/gang-city-06.js")</script>
-<script src="bundles/gang-city-07.js?v=0c1eff35f298" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=0c1eff35f298","bundles/gang-city-07.js")</script>
+<script src="bundles/gang-city-04.js?v=d3cb64795ab8" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-04.js?v=d3cb64795ab8","bundles/gang-city-04.js")</script>
+<script src="bundles/gang-city-05.js?v=f9ad41c8a309" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-05.js?v=f9ad41c8a309","bundles/gang-city-05.js")</script>
+<script src="bundles/gang-city-06.js?v=80a235ba2eb1" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-06.js?v=80a235ba2eb1","bundles/gang-city-06.js")</script>
+<script src="bundles/gang-city-07.js?v=98ed37616100" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-07.js?v=98ed37616100","bundles/gang-city-07.js")</script>
 
-<script src="bundles/gang-city-08.js?v=a6466bcc1416" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=a6466bcc1416","bundles/gang-city-08.js")</script>
-<script src="bundles/gang-city-09.js?v=de2a69c0cb50" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=de2a69c0cb50","bundles/gang-city-09.js")</script>
-<script src="bundles/gang-city-10.js?v=87ff3c76311a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=87ff3c76311a","bundles/gang-city-10.js")</script>
-<script src="bundles/gang-city-11.js?v=4bb1a488f827" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=4bb1a488f827","bundles/gang-city-11.js")</script>
-<script src="bundles/gang-city-12.js?v=0bddfdea36ea" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=0bddfdea36ea","bundles/gang-city-12.js")</script>
-<script src="bundles/gang-city-13.js?v=15208a1f9f8e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=15208a1f9f8e","bundles/gang-city-13.js")</script>
+<script src="bundles/gang-city-08.js?v=c5cdd2e034c2" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-08.js?v=c5cdd2e034c2","bundles/gang-city-08.js")</script>
+<script src="bundles/gang-city-09.js?v=77155c55145f" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-09.js?v=77155c55145f","bundles/gang-city-09.js")</script>
+<script src="bundles/gang-city-10.js?v=b5194fe6532a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-10.js?v=b5194fe6532a","bundles/gang-city-10.js")</script>
+<script src="bundles/gang-city-11.js?v=af58292e8795" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-11.js?v=af58292e8795","bundles/gang-city-11.js")</script>
+<script src="bundles/gang-city-12.js?v=ba1c9e02e1bb" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-12.js?v=ba1c9e02e1bb","bundles/gang-city-12.js")</script>
 
+<script src="bundles/gang-city-13.js?v=165288071a3e" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-13.js?v=165288071a3e","bundles/gang-city-13.js")</script>
 
-<script src="bundles/gang-city-14.js?v=12d191fd1857" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=12d191fd1857","bundles/gang-city-14.js")</script>
-<script src="bundles/gang-city-15.js?v=0e5bf0bdbcfb" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=0e5bf0bdbcfb","bundles/gang-city-15.js")</script>
-<script src="bundles/gang-city-16.js?v=c7d4f64d0135" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=c7d4f64d0135","bundles/gang-city-16.js")</script>
+<script src="bundles/gang-city-14.js?v=83c0300a4482" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-14.js?v=83c0300a4482","bundles/gang-city-14.js")</script>
+<script src="bundles/gang-city-15.js?v=b3744c8fdcaf" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-15.js?v=b3744c8fdcaf","bundles/gang-city-15.js")</script>
+<script src="bundles/gang-city-16.js?v=abd35b268368" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-16.js?v=abd35b268368","bundles/gang-city-16.js")</script>
 
-<script src="bundles/gang-city-17.js?v=f14e5022d423" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=f14e5022d423","bundles/gang-city-17.js")</script>
+<script src="bundles/gang-city-17.js?v=a2d56603d50a" onerror="__cbzLost=1"></script><script>__cbzGot("bundles/gang-city-17.js?v=a2d56603d50a","bundles/gang-city-17.js")</script>
 <a href="./" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>
 <style>body.state-playing #portalHome{display:none}</style>
 </body>
