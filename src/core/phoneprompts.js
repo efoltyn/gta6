@@ -222,7 +222,7 @@
       const m = mode();
       if (m !== lastMode) {
         lastMode = m;
-        if (iconLink) iconLink.href = ROOT + "assets/app/icon-" + (ICON[m] || "ganglife") + ".png";
+        if (iconLink) iconLink.href = m === "city" && document.body.classList.contains("frontier-boot") ? ROOT + "assets/portal/frontier.jpg" : ROOT + "assets/app/icon-" + (ICON[m] || "ganglife") + ".png";
         if (!rotate.hidden) dress();
       }
     }
@@ -254,7 +254,7 @@
 
   function dress() {
     markEl.innerHTML = wordmark();
-    const art = HUB ? ROOT + (ART[mode()] || ART.city) : attr("data-art");
+    const art = HUB ? ROOT + (mode() === "city" && document.body.classList.contains("frontier-boot") ? "assets/portal/frontier.jpg" : ART[mode()] || ART.city) : attr("data-art");
     const url = art ? 'url("' + art + '")' : "";
     if (artEl.dataset.url !== url) { artEl.dataset.url = url; artEl.style.backgroundImage = url; }
   }
