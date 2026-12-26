@@ -149,39 +149,43 @@
     };
   }
 
-  // ---- build / drop -------------------------------------------------------------------
-  function buildField() {
+  // ---- build / drop (time-sliced: 1 car per frame so joining near speedway never stalls 58 ms) ---
+  function buildFieldStep() {
     const sw = SW(), root = sw.stadium.root;
-    F.root = root;
-    F.ses = RACE.session.create({
-      field: FIELD, laps: LAPS, playerSlot: HOME_SLOT, playerNumber: HOME_NUMBER, coolPlayer: false,
-      on: {
-        lights(n, green) {
-          F.lastLit = n; F.green = green; F.lampsT = green ? 1.4 : 0;
-          const st = sw.stadium; if (st.venue) st.venue.setLights(n, green);
-          if (n || green) beep(green);
+    if (!F._buildSes) {
+      F.root = root;
+      F.ses = RACE.session.create({
+        field: FIELD, laps: LAPS, playerSlot: HOME_SLOT, playerNumber: HOME_NUMBER, coolPlayer: false,
+        on: {
+          lights(n, green) {
+            F.lastLit = n; F.green = green; F.lampsT = green ? 1.4 : 0;
+            const st = sw.stadium; if (st.venue) st.venue.setLights(n, green);
+            if (n || green) beep(green);
+          },
+          flash(text) { hudFlash(text); },
+          finish(e, place) {
+            const pay = SEASON() ? SEASON().flag(place) : 0;
+            if (pay && place && !F.told && CBZ.phoneNotify && CBZ.game.cityOrigin === "racer" && (g.cash || 0) >= 1200) { F.told = true; setTimeout(function () { try { CBZ.phoneNotify({ app: "messages", from: "Dale", text: "That's a car, that money. Go and see the dealer. You can't take number 17 home.", priority: 2 }); } catch (e) {} }, 14000); }
+          },
         },
-        flash(text) { hudFlash(text); },
-        finish(e, place) {
-          const pay = SEASON() ? SEASON().flag(place) : 0;
-          // (the first money he has: what one does with it)
-          if (pay && place && !F.told && CBZ.phoneNotify && CBZ.game.cityOrigin === "racer" && (g.cash || 0) >= 1200) { F.told = true; setTimeout(function () { try { CBZ.phoneNotify({ app: "messages", from: "Dale", text: "That's a car, that money. Go and see the dealer. You can't take number 17 home.", priority: 2 }); } catch (e) {} }, 14000); }
-        },
-      },
-    });
-    F.ses.on.results = function (order) { if (SEASON()) SEASON().results(order); };
-    F.ses.setPlayer(-1);
-    F.ses.layGrid();
-    F.fx = RACE.car.createFx(THREE, root, { quality: sw.QUALITY });
-    const liveries = RACE.car.liveries(FIELD);
-    const RD = RACE.car.DIMS;
-    for (const e of F.ses.entries) {
-      const visual = RACE.car.build(THREE, { number: e.number, livery: liveries[e.i], player: true, quality: sw.QUALITY, fx: F.fx });
+      });
+      F.ses.on.results = function (order) { if (SEASON()) SEASON().results(order); };
+      F.ses.setPlayer(-1);
+      F.ses.layGrid();
+      F.fx = RACE.car.createFx(THREE, root, { quality: sw.QUALITY });
+      F._buildLiv = RACE.car.liveries(FIELD);
+      F._buildI = 0;
+      F._buildSes = true;
+      return;
+    }
+    const entries = F.ses.entries;
+    if (F._buildI < entries.length) {
+      const RD = RACE.car.DIMS, e = entries[F._buildI++];
+      const visual = RACE.car.build(THREE, { number: e.number, livery: F._buildLiv[e.i], player: true, quality: sw.QUALITY, fx: F.fx });
       const grp = visual.group;
       grp.userData.raceCar = true;
-      grp.userData.dynamic = true;                    // never baked into a static batch: it moves and it crumples
+      grp.userData.dynamic = true;
       grp.userData.cabinInfo = cabinInfo();
-      // the livery is painted once: its canvas goes once it is on the GPU (phone memory)
       if (CBZ.freeCanvasAfterUpload) {
         const seen = new Set();
         grp.traverse((o) => { const m = o.material, t = m && m.map; if (t && t.isCanvasTexture && !seen.has(t)) { seen.add(t); CBZ.freeCanvasAfterUpload(t); } });
@@ -193,18 +197,21 @@
         body: "coupe", style: "stockcar", persist: true, heading: view.yaw,
         model: { name: "No. " + e.number, value: 0, rarity: 0, body: "coupe" },
         dims: { width: RD.width, length: RD.bodyLength, height: RD.height, wheelbase: RD.wheelbase },
-        color: parseInt(String(liveries[e.i].base || "#888888").replace("#", ""), 16) || 0x888888,
+        color: parseInt(String(F._buildLiv[e.i].base || "#888888").replace("#", ""), 16) || 0x888888,
       });
-      if (!rec) { visual.dispose(); continue; }
+      if (!rec) { visual.dispose(); return; }
       rec._raceCar = true; rec._raceEntry = e; rec.owned = true; rec.stolen = false;
       rec._raceHelm = helm;
       const fc = { e, visual, rec, view };
       F.cars.push(fc);
       pose(fc, 0, false);
+      return;
     }
+    F._buildSes = false; F._buildLiv = null; F._buildI = 0;
     F.built = true; F.onGrid = true; F.live = false;
     postStaff();
   }
+  function buildField() { while (!F.built) buildFieldStep(); }
 
   /* ---- THE PEOPLE WHO WORK HERE: a crew at the pit boxes, a marshal at each
      turn's post on the walkway behind the wall. Posted rigs (the one atom,
@@ -442,7 +449,10 @@
     const fieldR = Math.max(FIELD_R, SG ? SG.reach + 420 : 0);
     const inRace = !!(P.driving && P._vehicle && P._vehicle._raceCar);
     if (!F.built) {
-      if (dist < fieldR && sw.ready()) buildField();
+      if (dist < fieldR && sw.ready()) {
+        if (F.root && sw.stadium.root !== F.root) { F._buildSes = false; F._buildLiv = null; F._buildI = 0; F.cars.length = 0; }
+        buildFieldStep();
+      }
       return;
     }
     if (sw.stadium.root !== F.root || (dist > Math.max(DROP_R, fieldR + 600) && !inRace)) { dropField(); return; }

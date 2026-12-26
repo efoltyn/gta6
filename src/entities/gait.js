@@ -1030,8 +1030,8 @@
     const g = geo(ch);
     if (!g) return;
     const rootY = ch.group.position.y;
-    for (const key of ["ll", "rl"]) {
-      const leg = ch.parts[key], low = leg.userData.low, foot = leg.userData.foot;
+    for (let li = 0; li < 2; li++) {
+      const leg = li ? ch.parts.rl : ch.parts.ll, low = leg.userData.low, foot = leg.userData.foot;
       if (!low || !foot) continue;
       foot.updateWorldMatrix(true, false);
       const e = foot.matrixWorld.elements;
@@ -1733,6 +1733,7 @@
     a[k++] = ch._pelvYaw || 0; a[k++] = G.shx || 0; a[k] = G.shy || 0;     // (the hips dropped and shifted over the foot: the legs were solved for it)
     return a;
   }
+  function _at(A, B, S, k, g, f, m, i) { const v = A[k + i] * g + B[k + i] * f; return S ? v * (1 - m) + S[k + i] * m : v; }
   function lend(ch, W, A, B, f, own) {                       // own: how much of the pose he came in is left
     const N = W.nodes, g = 1 - f, S = own > 0 && W.from && W.from.length === A.length ? W.from : null, m = S ? own * own * (3 - 2 * own) : 0; let k = 0;
     for (let n = 0; n < N.length; n++, k += 8) {
@@ -1752,11 +1753,10 @@
       r._order = A[k + 7] ? "YXZ" : "XYZ"; r._x = ex; r._y = ey; r._z = ez;
     }
     ch._hipCompX = ch._hipCompY = ch._hipCompZ = 0;
-    const at = (i) => { const v = A[k + i] * g + B[k + i] * f; return S ? v * (1 - m) + S[k + i] * m : v; };
-    const V = ch._gv, sx = at(4), sy = at(5);
+    const V = ch._gv, sx = _at(A, B, S, k, g, f, m, 4), sy = _at(A, B, S, k, g, f, m, 5);
     if (V) { V.shx = sx; V.shy = sy; }                       // (his to take out again: pre, reset)
-    ch.body.position.set(at(0) + sx, at(1) + sy, at(2));
-    ch._pelvYaw = at(3); if (ch._pelv) ch._pelv.rotation.y = ch._pelvYaw;
+    ch.body.position.set(_at(A, B, S, k, g, f, m, 0) + sx, _at(A, B, S, k, g, f, m, 1) + sy, _at(A, B, S, k, g, f, m, 2));
+    ch._pelvYaw = _at(A, B, S, k, g, f, m, 3); if (ch._pelv) ch._pelv.rotation.y = ch._pelvYaw;
     CBZ.lockCharacterHips(ch); CBZ.charLegRoots(ch);
   }
 

@@ -39,7 +39,7 @@
     // ---- the cars hang from the rim and stay level
     const car=new O.Frame(new THREE.Group(),0,0,0,0);car.box("body",0,-1.55,0,1.5,.75,1.9);car.box("dark",0,-1.17,0,1.34,.06,1.74);for(const s of [-1,1]){car.box("body",s*.7,-.62,0,.06,1.15,.08);car.box("dark",s*.42,-1.45,0,.34,.1,1.7);}car.cyl("body",0,-.02,0,.1,1.05,.42,8);
     const cg=F.finishPaint(car,{body:L.paint(0xffffff),dark:L.paint(0x33363a)},{}).children[0].geometry,cars=new THREE.InstancedMesh(cg,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,emissive:0xffb060,emissiveIntensity:0}),N);
-    for(let i=0;i<N;i++)cars.setColorAt(i,c.setHex([0xb03a30,0xd8a23a,0x2f7f82,0xcfc7b0][i%4]));cars.name="wheel cars";cars.castShadow=true;cars.frustumCulled=false;cars.userData.dynamic=true;A.root.add(cars);
+    for(let i=0;i<N;i++)cars.setColorAt(i,c.setHex([0xb03a30,0xd8a23a,0x2f7f82,0xcfc7b0][i%4]));cars.name="wheel cars";cars.castShadow=false;cars.frustumCulled=false;cars.userData.dynamic=true;A.root.add(cars);
     F.lightAt?.(A,X,5,Z-6,0);F.lightAt?.(A,X+9,4,Z-11,0);F.lightAt?.(A,X-10,5,Z,0);F.lightAt?.(A,X+10,5,Z+4,0);
     const w={A,X,Z,g,cars,rim:b,S,a:0,m,q:-1,c,step:0,t:0};WHEELS.push(w);place(w);
   };

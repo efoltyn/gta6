@@ -1810,10 +1810,15 @@
     const S = sand;
     if (!S || g.mode !== "city" || !S.mesh.parent) return;
     const P = CBZ.player;
+    const cam = CBZ.camera && CBZ.camera.position;
     // THE PHONE POOL (config.js CBZ.phonePool): the swash is drawn detail; a
     // phone works it out within 140 m and one frame in two on the time banked
     const bpool = !!(CBZ.phonePool && CBZ.phonePool());
-    const far = P && Math.hypot(P.pos.x - S.cx, P.pos.z - S.cz) > (bpool ? 140 : RANGE_M);
+    const rangeM = bpool ? 140 : RANGE_M;
+    const pDist = P && P.pos ? Math.hypot(P.pos.x - S.cx, P.pos.z - S.cz) : Infinity;
+    const cDist = cam ? Math.hypot(cam.x - S.cx, cam.z - S.cz) : pDist;
+    const dist = Math.min(pDist, cDist);
+    const far = dist > rangeM;
     const t = CBZ.waterClock ? CBZ.waterClock() : 0;
     SAND_U.uBTime.value = t; SURF_U.uFTime.value = t;
     const seaY = CBZ.waterSeaY ? CBZ.waterSeaY() : (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48);
@@ -1826,7 +1831,7 @@
     // occluded behind solid downtown skyscrapers.
     if (CBZ.viewOcclusionValid && CBZ.viewOcclusionValid() && CBZ.isSphereOccluded(S.cx, 0, S.cz, 55)) return;
     _swBank += Math.max(0, dt || 0);
-    if (bpool && (++_swN & 1)) return;
+    if ((bpool || dist > 80) && (++_swN & 1)) return;
     const NC = S.nc, arr = S.arr, pr = S.pair;
     const dtc = Math.min(0.2, _swBank); _swBank = 0;
     for (let i = 0; i < NC; i++) {
@@ -1849,20 +1854,15 @@
     const pos = F.pos.array, ra = F.run.array, nc = F.nc, nr = F.nr, SM = F.sample, hs = F.hs;
     for (let i = 0; i < nc; i++) {
       const x = F.xs[i], zs = F.zs[i];
-      for (let s = 0; s < 3; s++) {
-        let h = +CBZ.citySeaHeightAt(x, zs[SM[s]]);
-        if (!Number.isFinite(h)) h = seaY;
-        hs[i * 3 + s] = h;
-      }
+      let h = +CBZ.citySeaHeightAt(x, zs[SM[1]]);
+      if (!Number.isFinite(h)) h = seaY;
+      hs[i * 3] = h; hs[i * 3 + 1] = h; hs[i * 3 + 2] = h;
       CBZ.waterSwashPair(x, zs[1], t, pr);
+      const rs = pr.s > 0 ? pr.s : 0, rv = pr.v, hy = h + 0.035;
       for (let j = 0; j < nr; j++) {
-        let h;
-        if (j <= SM[0]) h = hs[i * 3];
-        else if (j <= SM[1]) h = hs[i * 3] + (hs[i * 3 + 1] - hs[i * 3]) * (j - SM[0]) / (SM[1] - SM[0]);
-        else h = hs[i * 3 + 1] + (hs[i * 3 + 2] - hs[i * 3 + 1]) * (j - SM[1]) / (SM[2] - SM[1]);
         const k = j * nc + i;
-        pos[k * 3 + 1] = h + 0.035;
-        ra[k * 2] = pr.s > 0 ? pr.s : 0; ra[k * 2 + 1] = pr.v;
+        pos[k * 3 + 1] = hy;
+        ra[k * 2] = rs; ra[k * 2 + 1] = rv;
       }
     }
     F.pos.needsUpdate = true; F.run.needsUpdate = true;

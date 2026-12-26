@@ -1202,6 +1202,7 @@
   }
   function pump(budget) {
     let left = budget > 0 ? budget : BUDGET_MS;
+    if ((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 20) left = Math.min(left, 1.0);
     while (left > 0.25) {
       if (!_cur) {
         const job = _pending.shift();
@@ -1353,7 +1354,7 @@
       const movingFast = !!(P0 && (P0.driving || P0._aircraft || Math.abs(P0.speed || 0) > 4.5));
       pump(P0 && P0._aircraft ? 0.9 : (movingFast ? 0.8 : BUDGET_MS));
     }
-    else if (!_mapsDone) farMapPump();
+    else if (!_mapsDone && !((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 18)) farMapPump();
     const now = performance.now();
     if (now - _lastSweep < (_MOB_METRO ? 450 : 350)) return;
     _lastSweep = now;
@@ -2027,11 +2028,15 @@
       if (rec && rec.held) continue;                 // a station's spot: no far copy
       if (rec && rec.grp && rec.grp !== b.group && inScene(rec.grp, root) && !sizeMatch35(rec, bw, bd)) rec = null;
       if (!rec) rec = builtFindOverlap(b.ox, b.oz, bw, bd, { matchW: bw, matchD: bd });
-      for (let k = 0; k < BUILT.recs.length; k++) {
-        const e = BUILT.recs[k];
-        if (e !== rec && !e.grp && !e.gone && !e.held && builtOverlap(e, b.ox, b.oz, bw, bd)) {
-          e.out = e.gone = true;
-          texel(e);
+      const gx0 = Math.round((b.ox - bw * 0.5 - 36) / 4) - 1, gx1 = Math.round((b.ox + bw * 0.5 + 36) / 4) + 1;
+      const gz0 = Math.round((b.oz - bd * 0.5 - 36) / 4) - 1, gz1 = Math.round((b.oz + bd * 0.5 + 36) / 4) + 1;
+      for (let gx = gx0; gx <= gx1; gx++) {
+        for (let gz = gz0; gz <= gz1; gz++) {
+          const e = BUILT.grid.get(bgk(gx, gz));
+          if (e && e !== rec && !e.grp && !e.gone && !e.held && builtOverlap(e, b.ox, b.oz, bw, bd)) {
+            e.out = e.gone = true;
+            texel(e);
+          }
         }
       }
       if (rec) {
@@ -2171,13 +2176,14 @@
       const cut = !!(rec.grp && rec.grp._cbzCutShell);
       const gone = !!rec.out || !!(rec.lot && (rec.lot.demolished && !(CBZ.cityDemolition && CBZ.cityDemolition.healed && CBZ.cityDemolition.healed(rec.lot)) || (rec.lot.building && rec.lot.building.fuelStation)));
       const target = !gone && rec.grp && (cut ? !!(CBZ.collapse && CBZ.collapse.shown && CBZ.collapse.shown(rec.grp)) : nearVisible(rec.grp, root)) ? 1 : 0;
+      const wasGone = rec.gone, wasReady = rec.ready, wasOut = rec.out;
       rec.gone = gone;
       if (target) builtArrive(rec);
       else if (rec.ready !== 0) {
         rec.ready = 0;
         BUILT.ramp.delete(rec);
       }
-      texel(rec);
+      if (rec.gone !== wasGone || rec.ready !== wasReady || rec.out !== wasOut) texel(rec);
     }
     for (const t of BUILT.M.tiles) builtShow(t);
   }

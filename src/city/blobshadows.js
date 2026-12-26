@@ -460,7 +460,7 @@
       const k = q.r * 2.3 * Math.max(0.5, 1 - Math.max(0, up - q.r) * 0.3); setOrientedBlob(q.x, gy + 0.045, q.z, 0, k, k, q.y); (carMesh || mesh).setMatrixAt(q.slot, dum.matrix);
     }
     mesh.instanceMatrix.needsUpdate = true; for (const M of [carMesh, manMesh, castMesh, carCast, carStand]) if (M) M.instanceMatrix.needsUpdate = true;
-    if (settled && CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(settled > 1);      // (near by at once: he drives off, and his shadow would stay)
+    if (settled && CBZ.requestShadowUpdate) CBZ.requestShadowUpdate(false);      // let the normal throttled shadow cadence refresh without forced stalls
   }
 
   // after vehicles resolve (37.x/38) and peds move (34): blobs ride THIS

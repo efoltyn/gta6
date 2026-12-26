@@ -64,8 +64,8 @@
       const s=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map:tex,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));s.name="ski run";s.receiveShadow=true;s.matrixAutoUpdate=false;A.root.add(s);}
     // ---- the chairs, one draw
     const c=new O.Frame(new THREE.Group(),0,0,0,0);c.box("steel",0,1.62,-.18,.09,1.9,.09);c.box("steel",0,.66,-.2,1.9,.08,.08);for(const s of [-1,1]){c.box("steel",s*.92,.34,-.16,.07,.7,.07);c.box("steel",s*.92,.24,.1,.06,.06,.6);}c.box("woodB",0,0,.06,1.9,.09,.52);c.box("woodB",0,.38,-.22,1.9,.52,.07);c.box("steel",0,.42,.46,1.9,.05,.05);c.box("steel",0,-.52,.5,1.5,.05,.05);for(const s of [-1,1])c.box("steel",s*.5,-.05,.48,.04,.95,.04);c.box("dark",0,2.55,-.18,.3,.16,.4);
-    const cn=Math.max(8,Math.round(2*W.L/GAP)),im=new THREE.InstancedMesh(F.finishPaint(c,M,{}).children[0].geometry,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),cn);im.name="lift chairs";im.castShadow=C.deviceClass!=="phone";im.frustumCulled=false;im.userData.dynamic=true;A.root.add(im);
-    const H={A,town,i,W,R,n:cn,im,t:0,base:P(1.0,1.75),head:P(W.L-2.2,1.75),off:P(W.L+7,4.5),foot:P(-6,-4.5),down:P(W.L-1.0,-1.75)};HILLS.push(H);move(H);
+    const cn=Math.max(8,Math.round(2*W.L/GAP)),im=new THREE.InstancedMesh(F.finishPaint(c,M,{}).children[0].geometry,F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}))),cn);im.name="lift chairs";im.castShadow=false;im.frustumCulled=false;im.userData.dynamic=true;A.root.add(im);
+    const H={A,town,i,W,R,n:cn,im,t:0,base:P(1.0,1.75),head:P(W.L-2.2,1.75),off:P(W.L+7,4.5),foot:P(-6,-4.5),down:P(W.L-1.0,-1.75)};HILLS.push(H);move(H);im.computeBoundingSphere();im.frustumCulled=true;
     if(C.cityStaffPost){
       if(C.cityStaffVenue)C.cityStaffVenue("skihill"+i,{stations:7,note:"the lift and the run at "+town.name});
       const post=(id,s,o,face,job,as)=>{const p=P(s,o);C.cityStaffPost({venue:"skihill"+i,id:"skihill"+i+":"+id,x:p[0],z:p[1],face:ry+face,near:120,far:220,job,archetype:as||"resident",opts:{wealth:.5,aggr:.15}});};

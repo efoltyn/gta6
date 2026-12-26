@@ -1575,11 +1575,13 @@
   //  velocity channel (_impVx/_impVz/_impYaw) that survives autopilot/anchor
   //  writes and decays smoothly through water drag.
   // ============================================================
+  let _anyCarImp = false;
   function addMarineImpulse(rec, dvx, dvz, dyaw) {
     if (!rec) return;
     if (Number.isFinite(dvx)) rec._impVx = clamp(num(rec._impVx, 0) + dvx, -16, 16);
     if (Number.isFinite(dvz)) rec._impVz = clamp(num(rec._impVz, 0) + dvz, -16, 16);
     if (Number.isFinite(dyaw)) rec._impYaw = clamp(num(rec._impYaw, 0) + dyaw, -2.8, 2.8);
+    if (!rec._seaCraft && (rec._impVx || rec._impVz || rec._impYaw)) _anyCarImp = true;
   }
   function stepMarineImpulse(rec, dt) {
     if (!rec || !rec.pos) return;
@@ -2011,6 +2013,7 @@
   }
   const _sa = {}, _sb = {}, _va = { x: 0, z: 0 }, _vb = { x: 0, z: 0 };
   function boatPairs(dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     const boats = allLiveMarineHulls();
     const n = boats.length;
     if (n < 2) return;
@@ -2020,6 +2023,7 @@
       if (!A || !A.pos || !A.group) continue;
       const SA = shapeOf(A);
       if (!SA) continue;
+      let segAReady = false;
       for (let j = i + 1; j < n; j++) {
         const Bc = boats[j];
         if (!Bc || !Bc.pos || !Bc.group) continue;
@@ -2027,7 +2031,8 @@
         if (!SB) continue;
         const dx = A.pos.x - Bc.pos.x, dz = A.pos.z - Bc.pos.z, rr = SA.R + SB.R;
         if (dx * dx + dz * dz > rr * rr) continue;
-        boatSeg(A, SA, _sa); boatSeg(Bc, SB, _sb);
+        if (!segAReady) { boatSeg(A, SA, _sa); segAReady = true; }
+        boatSeg(Bc, SB, _sb);
         segSeg2(_sa.ax, _sa.az, _sa.bx, _sa.bz, _sb.ax, _sb.az, _sb.bx, _sb.bz, _ss);
         const want = _sa.r + _sb.r;
         if (_ss.d2 >= want * want) continue;
@@ -2190,9 +2195,13 @@
   let _scFrame = 0, _scBank = 0;
   CBZ.onUpdate(47.3, function (dt) {
     const _cam = CBZ.camera && CBZ.camera.position;
-    const _inlandOrAir = _cam && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) ||
-      (_cam.y < 32 && !(CBZ.player && CBZ.player._aquaticMount) && CBZ.waterField &&
-       typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > (CBZ.seaShown === false ? 40 : 150)));      // (no water in the last picture: core/drawpack.js)
+    const _scMode = CBZ.game && CBZ.game.mode;
+    const _scIsland = !!(CBZ.islandModeOn && _scMode && CBZ.islandModeOn(_scMode)) || _scMode === "archipelago";
+    const _scSurge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+    const _scInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
+    const _inlandOrAir = _cam && !_scIsland && !_scSurge && !_scInBoat && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) ||
+      (_cam.y < 220 && CBZ.waterField &&
+       typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > (CBZ.seaShown === false ? 40 : 220)));      // (no water in the last picture: core/drawpack.js)
     if (_inlandOrAir) {
       _scBank += num(dt, 0.016);
       if ((++_scFrame & 3) !== 0) return;
@@ -2886,20 +2895,27 @@
   // land on the exact same frame across EVERY boat in EVERY mode.
   // (hull against hull: seldom, slow, and never two of them at once in front of you)
   (CBZ.onThird || CBZ.onUpdate)(38.2, function (dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     dt = clamp(num(dt, 0.016), 0.001, 0.05);
     const cars = CBZ.cityCars;
-    if (cars && cars.length) {
+    if (_anyCarImp && cars && cars.length) {
       const mode = CBZ.game && CBZ.game.mode;
       const inWorld = CBZ.vehicleInWorld;
+      let still = false;
       for (let i = 0; i < cars.length; i++) {
         const c = cars[i];
         if (!c || c.dead || c.player || !c.pos || !c.group) continue;
         if (!c._impVx && !c._impVz && !c._impYaw) continue;
-        if (inWorld && mode && !inWorld(c, mode)) continue;
+        if (inWorld && mode && !inWorld(c, mode)) { still = true; continue; }
         stepMarineImpulse(c, dt);
         c.group.position.x = c.pos.x; c.group.position.z = c.pos.z;
+        if (c._impVx || c._impVz || c._impYaw) still = true;
       }
+      _anyCarImp = still;
     }
+    const carsLen = cars ? cars.length : 0;
+    const tNow = CBZ.now || 0;
+    if (craft.length + _hulls.length < 2 && _hullsOf === carsLen && (tNow - _hullsAt < 1000 && tNow >= _hullsAt)) return;
     boatPairs(dt);
   });
 

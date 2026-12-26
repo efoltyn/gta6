@@ -539,12 +539,11 @@
   function byDist(a, b) { return a.distance - b.distance; }
 
   // slab test: returns entry distance in [near, far] or -1 (front faces only)
-  function slab(j, ox, oy, oz, dx, dy, dz, near, far) {
+  function slab(j, ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far) {
     let tmin = near, tmax = far;
     // X
     if (dx !== 0) {
-      const inv = 1 / dx;
-      let t1 = (minX[j] - ox) * inv, t2 = (maxX[j] - ox) * inv;
+      let t1 = (minX[j] - ox) * invX, t2 = (maxX[j] - ox) * invX;
       if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
       if (t1 > tmin) tmin = t1;
       if (t2 < tmax) tmax = t2;
@@ -552,8 +551,7 @@
     } else if (ox < minX[j] || ox > maxX[j]) return -1;
     // Y
     if (dy !== 0) {
-      const inv = 1 / dy;
-      let t1 = (minY[j] - oy) * inv, t2 = (maxY[j] - oy) * inv;
+      let t1 = (minY[j] - oy) * invY, t2 = (maxY[j] - oy) * invY;
       if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
       if (t1 > tmin) tmin = t1;
       if (t2 < tmax) tmax = t2;
@@ -561,8 +559,7 @@
     } else if (oy < minY[j] || oy > maxY[j]) return -1;
     // Z
     if (dz !== 0) {
-      const inv = 1 / dz;
-      let t1 = (minZ[j] - oz) * inv, t2 = (maxZ[j] - oz) * inv;
+      let t1 = (minZ[j] - oz) * invZ, t2 = (maxZ[j] - oz) * invZ;
       if (t1 > t2) { const t = t1; t1 = t2; t2 = t; }
       if (t1 > tmin) tmin = t1;
       if (t2 < tmax) tmax = t2;
@@ -591,14 +588,14 @@
     else nrm.set(0, 0, dz > 0 ? -1 : 1);
   }
 
-  function testCell(k, ox, oy, oz, dx, dy, dz, near, far, nHits) {
+  function testCell(k, ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far, nHits) {
     const arr = cells.get(k);
     if (!arr) return nHits;
     for (let i = 0; i < arr.length; i++) {
       const j = arr[i];
       if (stamps[j] === stamp || objs[j] === null) continue;   // null: removed in place (losRemoveMany)
       stamps[j] = stamp;
-      const t = slab(j, ox, oy, oz, dx, dy, dz, near, far);
+      const t = slab(j, ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far);
       if (t < 0) continue;
       const h = getHit(nHits);
       h.distance = t; h.object = objs[j];
@@ -692,6 +689,7 @@
     const near = raycaster.near || 0;
     const far = (raycaster.far == null || raycaster.far === Infinity) ? 1e6 : raycaster.far;
     const ox = o.x, oy = o.y, oz = o.z, dx = d.x, dy = d.y, dz = d.z;
+    const invX = dx !== 0 ? 1 / dx : 0, invY = dy !== 0 ? 1 / dy : 0, invZ = dz !== 0 ? 1 / dz : 0;
     stamp++;
     if (stamp === 0xffffffff) { stamps.fill(0); stamp = 1; }
     outHits.length = 0;
@@ -703,7 +701,7 @@
     if (adx < 1e-9 && adz < 1e-9) {
       // vertical ray: one cell column holds every blocker whose AABB overlaps it
       nHits = testCell(Math.floor(ox / CELL) * 100003 + Math.floor(oz / CELL),
-        ox, oy, oz, dx, dy, dz, near, far, nHits);
+        ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far, nHits);
     } else {
       let cx = Math.floor(ox / CELL), cz = Math.floor(oz / CELL);
       const stepX = dx > 0 ? 1 : -1, stepZ = dz > 0 ? 1 : -1;
@@ -718,7 +716,7 @@
       const tEnd = far + CELL;
       let guard = 0;
       while (t <= tEnd && guard++ < 4096) {
-        nHits = testCell(cx * 100003 + cz, ox, oy, oz, dx, dy, dz, near, far, nHits);
+        nHits = testCell(cx * 100003 + cz, ox, oy, oz, dx, dy, dz, invX, invY, invZ, near, far, nHits);
         if (tMaxX < tMaxZ) { t = tMaxX; tMaxX += tDeltaX; cx += stepX; }
         else { t = tMaxZ; tMaxZ += tDeltaZ; cz += stepZ; }
       }

@@ -61,6 +61,7 @@
     let frozen = 0, skipped = 0;
     const tired = CBZ.pacer();
     const own = function (o) {                              // this one; true when its children are to be looked at too
+      if (o !== root && o.name === "cbz-hidden-bin") { skipped++; return false; }
       const ud = o.userData;
       if (ud && ud.dynamic) { skipped++; return false; }          // actor/cinematic subtree — leave whole branch live
       const self =
@@ -68,14 +69,28 @@
         liveGroups.has(o) ||                                 // knockable prop groups
         o.isLight || o.isSprite || o.isCamera;               // few, some animate — not worth reasoning about
       if (!self && (!only || only.has(o))) {
-        o.updateMatrix();                                    // bake the final local matrix once
-        o.matrixAutoUpdate = false;
+        if (o.matrixAutoUpdate !== false) {
+          o.updateMatrix();                                    // bake the final local matrix once
+          o.matrixAutoUpdate = false;
+        }
         frozen++;
       } else skipped++;
       return true;
     };
     const walk = function (o) { if (!own(o)) return; const kids = o.children; for (let i = 0; i < kids.length; i++) walk(kids[i]); };
-    if (own(root)) for (const c of root.children.slice()) { walk(c); if (tired()) { yield; tired(true); } }
+    if (only) {
+      for (const o of only) {
+        if (!o || o.name === "cbz-hidden-bin") continue;
+        let blocked = false;
+        for (let p = o; p && p !== root; p = p.parent) {
+          if (p.name === "cbz-hidden-bin" || (p.userData && p.userData.dynamic)) { blocked = true; break; }
+        }
+        if (blocked) { skipped++; continue; }
+        own(o);
+      }
+    } else if (own(root)) {
+      for (const c of root.children.slice()) { walk(c); if (tired()) { yield; tired(true); } }
+    }
     // the scene itself: identity forever. Freezing it stops the per-frame
     // scene.updateMatrix() that would otherwise force-cascade the whole graph.
     if (CBZ.scene && CBZ.scene.matrixAutoUpdate) {

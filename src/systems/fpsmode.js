@@ -103,6 +103,24 @@
   const fwd = new THREE.Vector3();
   const right = new THREE.Vector3();
   const aimUp = new THREE.Vector3();
+  // hoisted hit/preview scratch to avoid per-frame reticle allocations
+  const _ahAimRes = { actor: null, crowdRow: null, occupant: false, dist: 0, head: false, point: new THREE.Vector3() };
+  const _shotCam = {
+    res: { actor: null, crowdRow: null, occupant: false, seat: null, car: null, carInside: false, normal: null, wall: false, wallHit: null, lightAir: null, civilAircraft: null, aircraft: false, corpse: null, part: null, dist: 0, head: false, point: new THREE.Vector3(), carGlass: null },
+    ah: { actor: null, crowdRow: null, occupant: false, dist: 0, head: false, point: new THREE.Vector3() },
+    cp: { corpse: null, dist: 0, head: false, part: null, point: new THREE.Vector3() },
+    point: new THREE.Vector3(),
+    carGlass: [],
+  };
+  const _shotMuz = {
+    res: { actor: null, crowdRow: null, occupant: false, seat: null, car: null, carInside: false, normal: null, wall: false, wallHit: null, lightAir: null, civilAircraft: null, aircraft: false, corpse: null, part: null, dist: 0, head: false, point: new THREE.Vector3(), carGlass: null },
+    ah: { actor: null, crowdRow: null, occupant: false, dist: 0, head: false, point: new THREE.Vector3() },
+    cp: { corpse: null, dist: 0, head: false, part: null, point: new THREE.Vector3() },
+    point: new THREE.Vector3(),
+    carGlass: [],
+  };
+  let _aimCacheStamp = -1, _aimCacheWeapon = -1, _aimCacheRange = -1, _aimCacheArmed = false, _aimCacheMode = "", _aimCacheShoulder = false, _aimCacheYaw = NaN, _aimCachePitch = NaN, _aimCacheHit = null;
+  let _crossW = "", _crossH = "", _crossL = "", _crossT = "";
   const shotDir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
@@ -3437,10 +3455,132 @@
     return { on: CBZ.CONFIG.AIM_CHILD_NO_ASSIST !== false, childSafe: !!CBZ.isProtectedActor, denied: aimChildSkips };
   };
 
+  // hoisted scan context for findActorHit (avoids allocating a closure every call)
+  let _ahOrigin = null, _ahDir = null, _ahMaxT = 0;
+  let _ahHrRaw = 0, _ahBrRaw = 0, _ahHrA = 0, _ahBrA = 0, _ahStrip = Infinity, _ahResolve = false;
+  let _ahBestActor = null, _ahBestDist = 0, _ahBestHead = false, _ahBestOcc = false;
+  function _scanActors(list) {
+    if (!list) return;
+    const origin = _ahOrigin, dir = _ahDir, maxT = _ahMaxT;
+    const hrRaw = _ahHrRaw, brRaw = _ahBrRaw, hrA = _ahHrA, brA = _ahBrA, strip = _ahStrip;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a || a.dead || a.escaped || !a.group) continue;
+      if (!a._npcAttached) {
+        if (a.group.visible === false) {
+          if (!a.inCar) continue;
+        } else if (!a.animal) {
+          const p = a.group.position;
+          if (Math.abs((p.x - origin.x) * dir.z - (p.z - origin.z) * dir.x) > strip) continue;
+        }
+      }
+      // A LIVING MAN ON THE FLOOR (knocked out, shot down, tased) is a body
+      // lying there, not a standing silhouette: the round is tested against
+      // the rig itself, the same way a corpse is (lyingBodyEntry below)
+      // (a body held in a seat is sitting, whatever a stale fall/KO flag says)
+      if (!a._npcAttached && lyingLiving(a)) {
+        if (a.group.visible === false) continue;
+        const ld0 = lyingBodyEntry(origin, dir, a, _ahBestDist);
+        if (ld0 >= 0 && ld0 < _ahBestDist) { _ahBestActor = a; _ahBestDist = ld0; _ahBestHead = _corpseHead; _ahBestOcc = false; }
+        continue;
+      }
+      // per-actor radii: a protected actor gets the bare silhouette, so only
+      // a literal ray through the real body registers. (See the block above.)
+      // PERF (exact, and the predicate is still never cached): the bare radii
+      // are strictly CONTAINED in the assisted ones, so an actor the ray
+      // misses at ASSISTED size is missed at bare size too — the protection
+      // question only needs asking for an actor the ray could actually
+      // touch. The standing branch below tests assisted spheres first and
+      // asks childUnaided() only on a potential hit; the two seated branches
+      // (rare) ask it up front as before. This took the predicate from ~630
+      // calls/frame (every ped, every frame, from the hot reticle) to ~hits.
+      let bare = false, hr = hrA, br = brA;
+      // a body ATTACHED in a seat is tested at its real seated head (the
+      // branch below) whether or not the renderer culled it this frame; the
+      // hidden-body car stack (fixed sedan heights) is for riders with no rig.
+      if (a.group.visible === false && !a._npcAttached) {
+        // SEATED OCCUPANT (hidden body, live vehicle): only LIVE riders whose
+        // record links the actual car object. (AIM_VEHICLE_OCCUPANTS)
+        if (CBZ.CONFIG.AIM_VEHICLE_OCCUPANTS === false) continue;
+        const car = a.inCar;
+        if (!car || typeof car !== "object" || !car.pos || car.dead) continue;
+        if (car.bulletproof) continue;               // armoured glass: the panel takes it (city/los.js)
+        // an invisible ped is USUALLY just culled, so the protection question
+        // is asked only after the occupant checks prove there is a target here
+        bare = childUnaided(a);
+        if (bare) { aimChildSkips++; hr = hrRaw; br = brRaw; }
+        const cy = car.pos.y || 0;
+        // refresh the rider's dead-while-driving pos so anything reading it
+        // (overhead tags, map dots) points at the car, not the sidewalk spot
+        // where they got in (eject rewrites it from car.pos anyway).
+        if (a.pos && a.pos.set) a.pos.set(car.pos.x, cy, car.pos.z);
+        const ohd = sphereEntry(origin, dir, car.pos.x, cy + OCC_HEAD_Y, car.pos.z, hr, maxT);
+        if (ohd >= 0 && ohd < _ahBestDist) { _ahBestActor = a; _ahBestDist = ohd; _ahBestHead = true; _ahBestOcc = true; continue; }
+        const otd = sphereEntry(origin, dir, car.pos.x, cy + OCC_TORSO_Y, car.pos.z, br, maxT);
+        if (otd >= 0 && otd < _ahBestDist) { _ahBestActor = a; _ahBestDist = otd; _ahBestHead = false; _ahBestOcc = true; }
+        continue;
+      }
+      // SEATED-IN-PARENT actor (aircraft cabin/cockpit — npclife attach):
+      // group.position is PLANE-LOCAL, so the standing sphere stack below
+      // would test empty air near the parent's local origin — these people
+      // were simply absent from the bullet's world (owner: "you can't shoot
+      // them"). Use the world-pos mirror npclife syncs every tick plus the
+      // LIVE head world point, and hang a seated-height body stack off that
+      // head so the spheres self-adapt to whichever seat pose variant posed
+      // the rig. (CHAR_SEATED_HITTABLE)
+      if (a._npcAttached) {
+        if (CBZ.CONFIG.CHAR_SEATED_HITTABLE === false) continue;
+        if (a.inCar && a.inCar.bulletproof && !a.inCar.dead) continue;   // armoured glass (city/los.js)
+        const ap = a.pos;
+        if (!ap) continue;
+        bare = childUnaided(a);
+        if (bare) { aimChildSkips++; hr = hrRaw; br = brRaw; }
+        let hx = ap.x, hy = ap.y + 0.95, hz = ap.z;   // fallback: seated head guess
+        const hm = a.char && a.char.head;
+        if (hm && hm.getWorldPosition) { hm.getWorldPosition(occPoint); hx = occPoint.x; hy = occPoint.y; hz = occPoint.z; }
+        const shd = sphereEntry(origin, dir, hx, hy, hz, hr, maxT);
+        if (shd >= 0 && shd < _ahBestDist) { _ahBestActor = a; _ahBestDist = shd; _ahBestHead = true; _ahBestOcc = false; continue; }
+        const oy = Math.max(0.4, hy - ap.y);          // head height above the seat anchor
+        const std = sphereEntry(origin, dir, (hx + ap.x) / 2, ap.y + oy * 0.5, (hz + ap.z) / 2, br, maxT);
+        const sld = sphereEntry(origin, dir, ap.x, ap.y + oy * 0.18, ap.z, br * 0.82, maxT);
+        const sbd = Math.min(std < 0 ? Infinity : std, sld < 0 ? Infinity : sld);
+        if (sbd < _ahBestDist) { _ahBestActor = a; _ahBestDist = sbd; _ahBestHead = false; _ahBestOcc = false; }
+        continue;
+      }
+      // AN ANIMAL IS ITS MESH (city/animal_body.js): not the human sphere
+      // stack, which put a rabbit's "body" a metre above it. A round lands on
+      // the drawn, posed body; the reticle asks the measured box (+assist).
+      if (a.animal && CBZ.animalBody) {
+        const ah = CBZ.animalBody.ray(a, origin, dir, _ahBestDist, !!_ahResolve, _ahResolve ? 0 : (brA - brRaw));
+        if (ah !== undefined) {
+          if (ah && ah.t < _ahBestDist) { _ahBestActor = a; _ahBestDist = ah.t; _ahBestHead = ah.head; _ahBestOcc = false; }
+          continue;
+        }
+      }
+      const gp = a.group.position, gy = gp.y || 0;
+      // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
+      let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);
+      let td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brA, maxT);
+      let ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brA * 0.82, maxT);
+      if (!((hd >= 0 && hd < _ahBestDist) || (td >= 0 && td < _ahBestDist) || (ld >= 0 && ld < _ahBestDist))) continue;
+      if (childUnaided(a)) {
+        aimChildSkips++;
+        // protected: re-test at the bare silhouette — only a literal hit counts
+        hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrRaw, maxT);
+        td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brRaw, maxT);
+        ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brRaw * 0.82, maxT);
+      }
+      // HEAD first — small high sphere, takes priority
+      if (hd >= 0 && hd < _ahBestDist) { _ahBestActor = a; _ahBestDist = hd; _ahBestHead = true; _ahBestOcc = false; continue; }
+      // BODY — torso + legs spheres
+      const bd = Math.min(td < 0 ? Infinity : td, ld < 0 ? Infinity : ld);
+      if (bd < _ahBestDist) { _ahBestActor = a; _ahBestDist = bd; _ahBestHead = false; _ahBestOcc = false; }
+    }
+  }
   // `resolve` = this trace is a round landing (not the reticle asking): a
   // crowd member it strikes becomes a real body on this call (crowdstore
   // realize) and the round lands on that rig like on anyone
-  function findActorHit(origin, dir, maxT, w, resolve) {
+  function findActorHit(origin, dir, maxT, w, resolve, outRes) {
     // generous-but-fair aim assist (bigger from the third-person shoulder cam)
     const headAssist = shoulderActive() ? 0.22 : (fps.active ? 0.13 : 0);
     const bodyAssist = shoulderActive() ? 0.40 : (fps.active ? 0.16 : 0);
@@ -3452,146 +3592,40 @@
     // misses using distance to the ray's ground projection before inspecting
     // the pose. Occupants and animals have separate world-space hit tests.
     const horizontal = dir.x * dir.x + dir.z * dir.z;
-    const strip = horizontal + dir.y * dir.y <= 1.000000000001
+    _ahOrigin = origin; _ahDir = dir; _ahMaxT = maxT;
+    _ahHrRaw = hrRaw; _ahBrRaw = brRaw; _ahHrA = hrA; _ahBrA = brA;
+    _ahStrip = horizontal + dir.y * dir.y <= 1.000000000001
       ? Math.sqrt(horizontal) * (Math.max(2.4, hrA, brA) + 0.001) : Infinity;
-    let bestActor = null, bestDist = maxT, bestHead = false, bestOcc = false;
-    const scan = function (list) {
-      for (let i = 0; i < list.length; i++) {
-        const a = list[i];
-        if (!a || a.dead || a.escaped || !a.group) continue;
-        if (!a._npcAttached) {
-          if (a.group.visible === false) {
-            if (!a.inCar) continue;
-          } else if (!a.animal) {
-            const p = a.group.position;
-            if (Math.abs((p.x - origin.x) * dir.z - (p.z - origin.z) * dir.x) > strip) continue;
-          }
-        }
-        // A LIVING MAN ON THE FLOOR (knocked out, shot down, tased) is a body
-        // lying there, not a standing silhouette: the round is tested against
-        // the rig itself, the same way a corpse is (lyingBodyEntry below)
-        // (a body held in a seat is sitting, whatever a stale fall/KO flag says)
-        if (!a._npcAttached && lyingLiving(a)) {
-          if (a.group.visible === false) continue;
-          const ld0 = lyingBodyEntry(origin, dir, a, bestDist);
-          if (ld0 >= 0 && ld0 < bestDist) { bestActor = a; bestDist = ld0; bestHead = _corpseHead; bestOcc = false; }
-          continue;
-        }
-        // per-actor radii: a protected actor gets the bare silhouette, so only
-        // a literal ray through the real body registers. (See the block above.)
-        // PERF (exact, and the predicate is still never cached): the bare radii
-        // are strictly CONTAINED in the assisted ones, so an actor the ray
-        // misses at ASSISTED size is missed at bare size too — the protection
-        // question only needs asking for an actor the ray could actually
-        // touch. The standing branch below tests assisted spheres first and
-        // asks childUnaided() only on a potential hit; the two seated branches
-        // (rare) ask it up front as before. This took the predicate from ~630
-        // calls/frame (every ped, every frame, from the hot reticle) to ~hits.
-        let bare = false, hr = hrA, br = brA;
-        // a body ATTACHED in a seat is tested at its real seated head (the
-        // branch below) whether or not the renderer culled it this frame; the
-        // hidden-body car stack (fixed sedan heights) is for riders with no rig.
-        if (a.group.visible === false && !a._npcAttached) {
-          // SEATED OCCUPANT (hidden body, live vehicle): only LIVE riders whose
-          // record links the actual car object. (AIM_VEHICLE_OCCUPANTS)
-          if (CBZ.CONFIG.AIM_VEHICLE_OCCUPANTS === false) continue;
-          const car = a.inCar;
-          if (!car || typeof car !== "object" || !car.pos || car.dead) continue;
-          if (car.bulletproof) continue;               // armoured glass: the panel takes it (city/los.js)
-          // an invisible ped is USUALLY just culled, so the protection question
-          // is asked only after the occupant checks prove there is a target here
-          bare = childUnaided(a);
-          if (bare) { aimChildSkips++; hr = hrRaw; br = brRaw; }
-          const cy = car.pos.y || 0;
-          // refresh the rider's dead-while-driving pos so anything reading it
-          // (overhead tags, map dots) points at the car, not the sidewalk spot
-          // where they got in (eject rewrites it from car.pos anyway).
-          if (a.pos && a.pos.set) a.pos.set(car.pos.x, cy, car.pos.z);
-          const ohd = sphereEntry(origin, dir, car.pos.x, cy + OCC_HEAD_Y, car.pos.z, hr, maxT);
-          if (ohd >= 0 && ohd < bestDist) { bestActor = a; bestDist = ohd; bestHead = true; bestOcc = true; continue; }
-          const otd = sphereEntry(origin, dir, car.pos.x, cy + OCC_TORSO_Y, car.pos.z, br, maxT);
-          if (otd >= 0 && otd < bestDist) { bestActor = a; bestDist = otd; bestHead = false; bestOcc = true; }
-          continue;
-        }
-        // SEATED-IN-PARENT actor (aircraft cabin/cockpit — npclife attach):
-        // group.position is PLANE-LOCAL, so the standing sphere stack below
-        // would test empty air near the parent's local origin — these people
-        // were simply absent from the bullet's world (owner: "you can't shoot
-        // them"). Use the world-pos mirror npclife syncs every tick plus the
-        // LIVE head world point, and hang a seated-height body stack off that
-        // head so the spheres self-adapt to whichever seat pose variant posed
-        // the rig. (CHAR_SEATED_HITTABLE)
-        if (a._npcAttached) {
-          if (CBZ.CONFIG.CHAR_SEATED_HITTABLE === false) continue;
-          if (a.inCar && a.inCar.bulletproof && !a.inCar.dead) continue;   // armoured glass (city/los.js)
-          const ap = a.pos;
-          if (!ap) continue;
-          bare = childUnaided(a);
-          if (bare) { aimChildSkips++; hr = hrRaw; br = brRaw; }
-          let hx = ap.x, hy = ap.y + 0.95, hz = ap.z;   // fallback: seated head guess
-          const hm = a.char && a.char.head;
-          if (hm && hm.getWorldPosition) { hm.getWorldPosition(occPoint); hx = occPoint.x; hy = occPoint.y; hz = occPoint.z; }
-          const shd = sphereEntry(origin, dir, hx, hy, hz, hr, maxT);
-          if (shd >= 0 && shd < bestDist) { bestActor = a; bestDist = shd; bestHead = true; bestOcc = false; continue; }
-          const oy = Math.max(0.4, hy - ap.y);          // head height above the seat anchor
-          const std = sphereEntry(origin, dir, (hx + ap.x) / 2, ap.y + oy * 0.5, (hz + ap.z) / 2, br, maxT);
-          const sld = sphereEntry(origin, dir, ap.x, ap.y + oy * 0.18, ap.z, br * 0.82, maxT);
-          const sbd = Math.min(std < 0 ? Infinity : std, sld < 0 ? Infinity : sld);
-          if (sbd < bestDist) { bestActor = a; bestDist = sbd; bestHead = false; bestOcc = false; }
-          continue;
-        }
-        // AN ANIMAL IS ITS MESH (city/animal_body.js): not the human sphere
-        // stack, which put a rabbit's "body" a metre above it. A round lands on
-        // the drawn, posed body; the reticle asks the measured box (+assist).
-        if (a.animal && CBZ.animalBody) {
-          const ah = CBZ.animalBody.ray(a, origin, dir, bestDist, !!resolve, resolve ? 0 : bodyAssist);
-          if (ah !== undefined) {
-            if (ah && ah.t < bestDist) { bestActor = a; bestDist = ah.t; bestHead = ah.head; bestOcc = false; }
-            continue;
-          }
-        }
-        const gp = a.group.position, gy = gp.y || 0;
-        // ASSISTED-radius pre-pass (superset of the bare spheres — see above)
-        let hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrA, maxT);
-        let td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brA, maxT);
-        let ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brA * 0.82, maxT);
-        if (!((hd >= 0 && hd < bestDist) || (td >= 0 && td < bestDist) || (ld >= 0 && ld < bestDist))) continue;
-        if (childUnaided(a)) {
-          aimChildSkips++;
-          // protected: re-test at the bare silhouette — only a literal hit counts
-          hd = sphereEntry(origin, dir, gp.x, gy + HEAD_Y, gp.z, hrRaw, maxT);
-          td = sphereEntry(origin, dir, gp.x, gy + TORSO_Y, gp.z, brRaw, maxT);
-          ld = sphereEntry(origin, dir, gp.x, gy + LEG_Y, gp.z, brRaw * 0.82, maxT);
-        }
-        // HEAD first — small high sphere, takes priority
-        if (hd >= 0 && hd < bestDist) { bestActor = a; bestDist = hd; bestHead = true; bestOcc = false; continue; }
-        // BODY — torso + legs spheres
-        let bd = Math.min(td < 0 ? Infinity : td, ld < 0 ? Infinity : ld);
-        if (bd < bestDist) { bestActor = a; bestDist = bd; bestHead = false; bestOcc = false; }
-      }
-    };
-    if (CBZ.game.mode === "city") { scan(CBZ.cityPeds); scan(CBZ.cityCops); if (CBZ.cityMedics) scan(CBZ.cityMedics); if (CBZ.cityWildlife) scan(CBZ.cityWildlife); if (CBZ.cityArmy) scan(CBZ.cityArmy); }   // same gun, city targets (wildlife are huntable too)
+    _ahResolve = !!resolve;
+    _ahBestActor = null; _ahBestDist = maxT; _ahBestHead = false; _ahBestOcc = false;
+    if (CBZ.game.mode === "city") { _scanActors(CBZ.cityPeds); _scanActors(CBZ.cityCops); if (CBZ.cityMedics) _scanActors(CBZ.cityMedics); if (CBZ.cityWildlife) _scanActors(CBZ.cityWildlife); if (CBZ.cityArmy) _scanActors(CBZ.cityArmy); }   // same gun, city targets (wildlife are huntable too)
     // THE ISLANDS (CBZ.economyMode): the street is Gang City's people and
     // police (city/peds.js, city/police.js run on the island in force), the
     // sea's animals, and the few island bodies still survival's (a boat's crew)
-    else if (econWorld()) { scan(CBZ.cityPeds); scan(CBZ.cityCops); if (CBZ.cityMedics) scan(CBZ.cityMedics); if (CBZ.cityWildlife) scan(CBZ.cityWildlife); scan(CBZ.bots); }
-    else { scan(CBZ.guards); scan(CBZ.npcs); if (islandShots()) scan(CBZ.bots); }   // the island games' people
+    else if (econWorld()) { _scanActors(CBZ.cityPeds); _scanActors(CBZ.cityCops); if (CBZ.cityMedics) _scanActors(CBZ.cityMedics); if (CBZ.cityWildlife) _scanActors(CBZ.cityWildlife); _scanActors(CBZ.bots); }
+    else { _scanActors(CBZ.guards); _scanActors(CBZ.npcs); if (islandShots()) _scanActors(CBZ.bots); }   // the island games' people
     // multiplayer: remote player avatars + host-synced puppet NPCs are real targets
-    if (CBZ.net && CBZ.net.active && CBZ.net.targetList) scan(CBZ.net.targetList());
+    if (CBZ.net && CBZ.net.active && CBZ.net.targetList) _scanActors(CBZ.net.targetList());
     // THE CROWDS (entities/crowdstore.js): every rally, march and grandstand
     // is rows of the one store; a round is tested against every body's
     // capsule through its spatial hash and competes on distance like anyone
     let crowdRow = -1;
     if (CBZ.crowds && CBZ.crowds.ray) {
-      const cr = CBZ.crowds.ray(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, bestDist);
-      if (cr && cr.dist < bestDist) {
+      const cr = CBZ.crowds.ray(origin.x, origin.y, origin.z, dir.x, dir.y, dir.z, _ahBestDist);
+      if (cr && cr.dist < _ahBestDist) {
         const real = resolve && CBZ.crowds.realize ? CBZ.crowds.realize(cr.row, "shot") : null;
-        if (real) { bestActor = real; crowdRow = -1; bestDist = cr.dist; bestHead = cr.head; bestOcc = false; }
-        else { bestActor = null; crowdRow = cr.row; bestDist = cr.dist; bestHead = cr.head; bestOcc = false; }
+        if (real) { _ahBestActor = real; crowdRow = -1; _ahBestDist = cr.dist; _ahBestHead = cr.head; _ahBestOcc = false; }
+        else { _ahBestActor = null; crowdRow = cr.row; _ahBestDist = cr.dist; _ahBestHead = cr.head; _ahBestOcc = false; }
       }
     }
-    if (!bestActor && crowdRow < 0) return null;
-    return { actor: bestActor, crowdRow: crowdRow >= 0 ? crowdRow : null, occupant: bestOcc, dist: bestDist, head: bestHead, point: origin.clone().addScaledVector(dir, bestDist) };
+    if (!_ahBestActor && crowdRow < 0) return null;
+    if (outRes) {
+      outRes.actor = _ahBestActor; outRes.crowdRow = crowdRow >= 0 ? crowdRow : null;
+      outRes.occupant = _ahBestOcc; outRes.dist = _ahBestDist; outRes.head = _ahBestHead;
+      outRes.point.copy(origin).addScaledVector(dir, _ahBestDist);
+      return outRes;
+    }
+    return { actor: _ahBestActor, crowdRow: crowdRow >= 0 ? crowdRow : null, occupant: _ahBestOcc, dist: _ahBestDist, head: _ahBestHead, point: origin.clone().addScaledVector(dir, _ahBestDist) };
   }
 
   // ---- ray vs the DOWNED (every game) ----------------------------------------
@@ -3715,34 +3749,44 @@
     _corpseHead = !!(S.head && S.head.indexOf(hit.object) >= 0);
     return hit.distance;
   }
-  function findCorpseHit(origin, dir, maxT) {
-    let best = null, bestDist = maxT, bestHead = false, bestPart = null, bestPoint = null;
-    const seen = new Set();
-    const scanBody = function (list) {
-      if (!list) return;
-      for (let i = 0; i < list.length; i++) {
-        const a = list[i];
-        if (!a || !a.dead || a.escaped || a.culled || !a.group || a.group.visible === false || seen.has(a)) continue;
-        seen.add(a);
-        const d = corpseMeshEntry(origin, dir, a, bestDist);
-        if (d >= 0 && d < bestDist) {
-          best = a; bestDist = d; bestHead = _corpseHead;
-          bestPart = _corpsePart; bestPoint = _corpsePoint;
-        }
+  const _cpSeen = new Set();
+  let _cpOrigin = null, _cpDir = null, _cpBest = null, _cpBestDist = 0, _cpBestHead = false, _cpBestPart = null, _cpBestPoint = null;
+  function _scanBody(list) {
+    if (!list) return;
+    for (let i = 0; i < list.length; i++) {
+      const a = list[i];
+      if (!a || !a.dead || a.escaped || a.culled || !a.group || a.group.visible === false || _cpSeen.has(a)) continue;
+      _cpSeen.add(a);
+      const d = corpseMeshEntry(_cpOrigin, _cpDir, a, _cpBestDist);
+      if (d >= 0 && d < _cpBestDist) {
+        _cpBest = a; _cpBestDist = d; _cpBestHead = _corpseHead;
+        _cpBestPart = _corpsePart; _cpBestPoint = _corpsePoint;
       }
-    };
-    if (econWorld()) {
-      scanBody(CBZ.cityPeds); scanBody(CBZ.cityCops); scanBody(CBZ.cityMedics);
-      if (CBZ.corpses) scanBody(CBZ.corpses.list);
-    } else {
-      scanBody(CBZ.guards); scanBody(CBZ.npcs);
-      if (CBZ.corpses) scanBody(CBZ.corpses.list);
-      scanBody(CBZ.corpseTargets);
     }
-    if (!best) return null;
+  }
+  function findCorpseHit(origin, dir, maxT, outRes) {
+    _cpOrigin = origin; _cpDir = dir;
+    _cpBest = null; _cpBestDist = maxT; _cpBestHead = false; _cpBestPart = null; _cpBestPoint = null;
+    _cpSeen.clear();
+    if (econWorld()) {
+      _scanBody(CBZ.cityPeds); _scanBody(CBZ.cityCops); _scanBody(CBZ.cityMedics);
+      if (CBZ.corpses) _scanBody(CBZ.corpses.list);
+    } else {
+      _scanBody(CBZ.guards); _scanBody(CBZ.npcs);
+      if (CBZ.corpses) _scanBody(CBZ.corpses.list);
+      _scanBody(CBZ.corpseTargets);
+    }
+    _cpSeen.clear();
+    if (!_cpBest) return null;
+    if (outRes) {
+      outRes.corpse = _cpBest; outRes.dist = _cpBestDist; outRes.head = _cpBestHead; outRes.part = _cpBestPart;
+      if (_cpBestPoint) outRes.point.copy(_cpBestPoint);
+      else outRes.point.copy(origin).addScaledVector(dir, _cpBestDist);
+      return outRes;
+    }
     return {
-      corpse: best, dist: bestDist, head: bestHead, part: bestPart,
-      point: bestPoint || origin.clone().addScaledVector(dir, bestDist),
+      corpse: _cpBest, dist: _cpBestDist, head: _cpBestHead, part: _cpBestPart,
+      point: _cpBestPoint || origin.clone().addScaledVector(dir, _cpBestDist),
     };
   }
 
@@ -3750,7 +3794,8 @@
      because a flown bullet resolves one frame-length SEGMENT at a time — the
      weapon's whole `range` is the wrong question for a 15 m step — and it
      defaults to w.range, so every hitscan caller is byte-identical. */
-  function resolveShot(w, dir, rayOrigin, reach) {
+  function resolveShot(w, dir, rayOrigin, reach, resolve, outSlot) {
+    const doResolve = resolve !== false;
     eye.copy(rayOrigin || CBZ.camera.position);
     const far = reach > 0 ? reach : w.range;
     const wall = wallDistance(eye, dir, far);
@@ -3765,10 +3810,12 @@
     // stops. Under the beltline and through the roof the panel still eats it.
     let carHit = findCarHit(eye, dir, maxT);
     let carGlass = null, seatHit = null, panelCar = null;
+    if (outSlot) outSlot.carGlass.length = 0;
     for (let k = 0; carHit && k < 3; k++) {
       const gp = CBZ.carGlassRay ? CBZ.carGlassRay(carHit.car, eye.x, eye.y, eye.z, dir.x, dir.y, dir.z, carHit.dist) : null;
       if (!gp || gp.tIn >= maxT) { maxT = Math.max(0.1, carHit.dist - 0.04); panelCar = carHit.car; break; }
-      (carGlass || (carGlass = [])).push({
+      if (!carGlass) carGlass = outSlot ? outSlot.carGlass : [];
+      carGlass.push({
         car: carHit.car, dist: gp.tIn,
         paneIn: gp.paneIn || null, paneOut: gp.paneOut || null,
         nIn: gp.nIn || null, nOut: gp.nOut || null,
@@ -3791,12 +3838,20 @@
       if (!carHit) break;
     }
     const done = function (r) { if (r && carGlass) r.carGlass = carGlass; return r; };
-    let hit = findActorHit(eye, dir, maxT, w, true);
+    let hit = findActorHit(eye, dir, maxT, w, doResolve, outSlot ? outSlot.ah : null);
     // a seated body's spheres can bulge a few cm past the door skin: someone
     // sitting in the car whose panel stopped this round is behind that panel
     if (hit && hit.actor && panelCar && hit.actor.inCar === panelCar) hit = null;
     if (seatHit && seatHit.dist < maxT && (!hit || seatHit.dist < hit.dist)) {
-      hit = { actor: null, seat: seatHit, occupant: true, dist: seatHit.dist, head: seatHit.head, point: eye.clone().addScaledVector(dir, seatHit.dist) };
+      if (outSlot) {
+        const R = outSlot.res;
+        R.actor = null; R.crowdRow = null; R.seat = seatHit; R.occupant = true; R.car = null; R.carInside = false; R.normal = null;
+        R.wall = false; R.wallHit = null; R.lightAir = null; R.civilAircraft = null; R.aircraft = false; R.corpse = null; R.part = null;
+        R.dist = seatHit.dist; R.head = seatHit.head; R.point.copy(eye).addScaledVector(dir, seatHit.dist); R.carGlass = null;
+        hit = R;
+      } else {
+        hit = { actor: null, seat: seatHit, occupant: true, dist: seatHit.dist, head: seatHit.head, point: eye.clone().addScaledVector(dir, seatHit.dist) };
+      }
     }
     // the police gunship overhead is a valid target — ray-test it (no damage here;
     // the shoot loop / rocket splash applies it) and take it if it's the nearest.
@@ -3817,6 +3872,16 @@
     if (lightAir && (!air || lightAir.dist < air.dist)) { air = lightAir; civil = false; light = true; }
     if (hit && (!air || hit.dist <= air.dist)) return done(hit);
     if (air) {
+      if (outSlot) {
+        const R = outSlot.res;
+        R.actor = null; R.crowdRow = null; R.seat = null; R.occupant = false; R.car = null; R.carInside = false; R.normal = null;
+        R.wall = false; R.wallHit = null; R.corpse = null; R.part = null; R.head = false; R.carGlass = null;
+        R.lightAir = light ? air : null;
+        R.civilAircraft = (!light && civil) ? air.rec : null;
+        R.aircraft = !light && !civil;
+        R.dist = air.dist; R.point.set(air.x, air.y, air.z);
+        return done(R);
+      }
       const point = new THREE.Vector3(air.x, air.y, air.z);
       if (light) return done({ actor: null, lightAir: air, dist: air.dist, point });
       return done(civil
@@ -3826,9 +3891,31 @@
     // a DOWNED body in the path (city-only): only when NO live actor was hit, so a
     // corpse never shadows a living target. Competes on distance with car/wall —
     // shoot it for more holes + a jerk; wins only if it's nearer than those.
-    const corpse = findCorpseHit(eye, dir, maxT);
+    const corpse = findCorpseHit(eye, dir, maxT, outSlot ? outSlot.cp : null);
     if (corpse && (!carHit || corpse.dist <= carHit.dist)) return done(corpse);
-    if (carHit) return done({ actor: null, car: carHit.car, carInside: !!carHit.inside, normal: carHit.normal, dist: carHit.dist, point: eye.clone().addScaledVector(dir, carHit.dist) });
+    if (carHit) {
+      if (outSlot) {
+        const R = outSlot.res;
+        R.actor = null; R.crowdRow = null; R.seat = null; R.occupant = false;
+        R.car = carHit.car; R.carInside = !!carHit.inside; R.normal = carHit.normal;
+        R.wall = false; R.wallHit = null; R.lightAir = null; R.civilAircraft = null; R.aircraft = false;
+        R.corpse = null; R.part = null; R.head = false; R.carGlass = null;
+        R.dist = carHit.dist; R.point.copy(eye).addScaledVector(dir, carHit.dist);
+        return done(R);
+      }
+      return done({ actor: null, car: carHit.car, carInside: !!carHit.inside, normal: carHit.normal, dist: carHit.dist, point: eye.clone().addScaledVector(dir, carHit.dist) });
+    }
+    if (outSlot) {
+      const R = outSlot.res;
+      R.actor = null; R.crowdRow = null; R.seat = null; R.occupant = false;
+      R.car = null; R.carInside = false; R.normal = null;
+      R.lightAir = null; R.civilAircraft = null; R.aircraft = false;
+      R.corpse = null; R.part = null; R.head = false; R.carGlass = null;
+      R.wall = !!wall; R.wallHit = wall || null; R.dist = wall ? wall.distance : far;
+      if (wall) R.point.copy(wall.point);
+      else R.point.copy(eye).addScaledVector(dir, far);
+      return done(R);
+    }
     return done({
       actor: null,
       wall: !!wall,
@@ -3957,14 +4044,26 @@
   }
 
   function aimedActor(maxRange) {
+    const stamp = CBZ._matrixOwnStamp;
+    const isArmed = armed();
+    const mode = CBZ.game ? CBZ.game.mode : "";
+    const isSh = shoulderActive();
+    const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
+    const pitch = fps.active ? fps.fp : (CBZ.cam ? CBZ.cam.pitch : 0);
+    if (stamp != null && stamp === _aimCacheStamp && _aimCacheWeapon === fps.weapon &&
+        _aimCacheRange === maxRange && _aimCacheArmed === isArmed &&
+        _aimCacheMode === mode && _aimCacheShoulder === isSh &&
+        _aimCacheYaw === yaw && _aimCachePitch === pitch) {
+      return _aimCacheHit;
+    }
     aimForward(fwd);
     const p = CBZ.player;
-    if (shoulderActive()) eye.copy(CBZ.camera.position);
+    if (isSh) eye.copy(CBZ.camera.position);
     else inCabin(eye.set(p.pos.x, p.pos.y + (p.prone ? 0.55 : p.crouch ? 1.18 : 1.65), p.pos.z), p.pos);
-    const w = armed() ? weapon() : { range: maxRange, bodyRadius: BODY_R, headRadius: 0.32 };
+    const w = isArmed ? weapon() : { range: maxRange, bodyRadius: BODY_R, headRadius: 0.32 };
     const wall = wallDistance(eye, fwd, maxRange);
     const lim = wall ? Math.max(0.1, wall.distance - 0.04) : maxRange;
-    const hit = findActorHit(eye, fwd, lim, w);
+    let hit = findActorHit(eye, fwd, lim, w, false, _ahAimRes);
     // AIRCRAFT CREW (AIM_VEHICLE_OCCUPANTS): the police gunship/jets and civil
     // planes fly with real pilots visible through real canopy glass, but they
     // live outside the on-foot lists, so the acquire was blind to them. Ray-
@@ -3981,11 +4080,15 @@
       if (air && (!hit || air.dist < hit.dist)) {
         occPilot.pos.set(air.x, air.y, air.z);   // live cockpit point for pos consumers
         occPoint.set(air.x, air.y, air.z);
-        return civil
+        hit = civil
           ? { actor: null, occupant: occPilot, civilAircraft: air.rec, dist: air.dist, head: false, point: occPoint }
           : { actor: null, occupant: occPilot, aircraft: true, dist: air.dist, head: false, point: occPoint };
       }
     }
+    _aimCacheStamp = stamp != null ? stamp : -1;
+    _aimCacheWeapon = fps.weapon; _aimCacheRange = maxRange;
+    _aimCacheArmed = isArmed; _aimCacheMode = mode; _aimCacheShoulder = isSh;
+    _aimCacheYaw = yaw; _aimCachePitch = pitch; _aimCacheHit = hit;
     return hit;
   }
 
@@ -5728,8 +5831,8 @@
     // shoulder before it can fire — switching itself stays instant.
     shotCD = Math.max((WEAPONS[fps.weapon] && WEAPONS[fps.weapon].equip) || 0, Math.min(shotCD, 0.08));
     syncAmmo();
-    weaponModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
-    carriedModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
+    for (let i = 0; i < weaponModels.length; i++) { const m = weaponModels[i]; if (m) m.visible = i === fps.weapon; }
+    for (let i = 0; i < carriedModels.length; i++) { const m = carriedModels[i]; if (m) m.visible = i === fps.weapon; }
     muzzle.position.copy(weaponModels[fps.weapon].userData.muzzle);
     CBZ.sfx && CBZ.sfx("switch");
     // the boxed hotbar highlights the slot you just switched to, which is the
@@ -5767,8 +5870,8 @@
     fps.reloading = 0;
     shotCD = Math.max((WEAPONS[fps.weapon] && WEAPONS[fps.weapon].equip) || 0, Math.min(shotCD, 0.08));  // heavy guns take a beat to shoulder
     syncAmmo();
-    weaponModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
-    carriedModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
+    for (let i = 0; i < weaponModels.length; i++) { const m = weaponModels[i]; if (m) m.visible = i === fps.weapon; }
+    for (let i = 0; i < carriedModels.length; i++) { const m = carriedModels[i]; if (m) m.visible = i === fps.weapon; }
     if (weaponModels[fps.weapon] && weaponModels[fps.weapon].userData.muzzle) muzzle.position.copy(weaponModels[fps.weapon].userData.muzzle);
     CBZ.sfx && CBZ.sfx("switch");
     // the boxed hotbar highlights the slot you just switched to, which is the
@@ -6061,8 +6164,8 @@
     fps.reloading = 0;
     syncAmmo();
     // lazily built: a slot can hold undefined until its model is first drawn
-    weaponModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
-    carriedModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
+    for (let i = 0; i < weaponModels.length; i++) { const m = weaponModels[i]; if (m) m.visible = i === fps.weapon; }
+    for (let i = 0; i < carriedModels.length; i++) { const m = carriedModels[i]; if (m) m.visible = i === fps.weapon; }
     setAmmoHud();
     if (CBZ.game.mode === "city" && CBZ.cityHudDirty) CBZ.cityHudDirty();
     // (the view follows the gun on its own: CBZ.viewForHands)
@@ -6730,8 +6833,8 @@
       }
     }
 
-    weaponModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
-    carriedModels.forEach((m, i) => { if (m) m.visible = i === fps.weapon; });
+    for (let i = 0; i < weaponModels.length; i++) { const m = weaponModels[i]; if (m) m.visible = i === fps.weapon; }
+    for (let i = 0; i < carriedModels.length; i++) { const m = carriedModels[i]; if (m) m.visible = i === fps.weapon; }
     // THE RACK: one stroke (CBZ.gunReload.rack), on the viewmodel and the carried gun
     const RLk = CBZ.gunReload;
     const rackDz = RLk ? RLk.rackAt(pumpT) : Math.sin(pumpT * Math.PI) * 0.22;
@@ -6788,8 +6891,9 @@
       const size = armed()
         ? Math.min(30, Math.max(16, (12 + w.spread * 180 + bloom * 240 + recoil * 16 + mv * 7 + (fps.reloading > 0 ? 6 : 0)) * suppK * adsReticleK * bipodK))
         : 18;
-      cross.style.width = size.toFixed(1) + "px";
-      cross.style.height = size.toFixed(1) + "px";
+      const sizeStr = size.toFixed(1) + "px";
+      if (sizeStr !== _crossW) { cross.style.width = sizeStr; _crossW = sizeStr; }
+      if (sizeStr !== _crossH) { cross.style.height = sizeStr; _crossH = sizeStr; }
       reticleState.conePx = size;
 
       // Project the REAL muzzle ray's nearest impact. In open space this sits
@@ -6798,13 +6902,13 @@
       let cameraHit = null, muzzleHit = null, muzzleBlocked = false;
       if (armed() && CBZ.camera) {
         aimForward(reticleDir);
-        cameraHit = resolveShot(w, reticleDir);
+        cameraHit = resolveShot(w, reticleDir, undefined, undefined, false, _shotCam);
         if (cameraHit && cameraHit.point) reticlePoint.copy(cameraHit.point);
         else reticlePoint.copy(CBZ.camera.position).addScaledVector(reticleDir, w.range);
         muzzleWorld(reticleOrigin);
         const intendedDistance = reticleOrigin.distanceTo(reticlePoint);
         reticleDir.copy(reticlePoint).sub(reticleOrigin).normalize();
-        muzzleHit = resolveShot(w, reticleDir, reticleOrigin);
+        muzzleHit = resolveShot(w, reticleDir, reticleOrigin, undefined, false, _shotMuz);
         const cameraIdentity = reticleHitIdentity(cameraHit);
         const muzzleIdentity = reticleHitIdentity(muzzleHit);
         // Camera intent and barrel truth are allowed to disagree beside cover,
@@ -6817,11 +6921,13 @@
         if (Number.isFinite(reticlePoint.x) && Number.isFinite(reticlePoint.y) && reticlePoint.z > -1 && reticlePoint.z < 1) {
           const sx = Math.max(4, Math.min(96, (reticlePoint.x * 0.5 + 0.5) * 100));
           const sy = Math.max(4, Math.min(96, (-reticlePoint.y * 0.5 + 0.5) * 100));
-          cross.style.left = sx.toFixed(2) + "%";
-          cross.style.top = sy.toFixed(2) + "%";
+          const sxStr = sx.toFixed(2) + "%", syStr = sy.toFixed(2) + "%";
+          if (sxStr !== _crossL) { cross.style.left = sxStr; _crossL = sxStr; }
+          if (syStr !== _crossT) { cross.style.top = syStr; _crossT = syStr; }
           reticleState.x = sx; reticleState.y = sy;
         } else {
-          cross.style.left = cross.style.top = "50%";
+          if (_crossL !== "50%") { cross.style.left = "50%"; _crossL = "50%"; }
+          if (_crossT !== "50%") { cross.style.top = "50%"; _crossT = "50%"; }
           reticleState.x = reticleState.y = 50;
         }
       } else {

@@ -110,6 +110,7 @@
     R.group.userData._pedOwned = true;
     R.pos = ch.group.position;
     R._deadPosed = false;
+    R._lastWepKey = "";
     attach(R.group);
   }
 
@@ -220,6 +221,7 @@
 
   if (CBZ.onAlways) CBZ.onAlways(46.2, function (dt) {
     if (!net.active || g.mode !== "city" || remotes.size === 0) return;
+    const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     for (const R of remotes.values()) {
       const t = R.clock.time(R.driving);
       // --- on foot ---
@@ -229,13 +231,14 @@
         const s = R.way.at(t, CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt));
         if (!s) continue;
         if (!R.group) buildRig(R);                          // (made while he still loads: it is ready when he is)
-        attach(R.group);
+        if (root && R.group.parent !== root) root.add(R.group);
         R.group.visible = !R.loading;
         if (R.netRag) { R.at = R.group.position; continue; }          // (his body is falling: city/ragdoll.js has it)
         if (R.lies && CBZ.bodyFall.active(R)) { CBZ.bodyFall.tick(R, dt); R.at = R.group.position; continue; }
         R.group.position.set(s.x, s.y || 0, s.z);
         R.at = R.group.position;
         R.group.rotation.y = s.h;
+        if (R.loading) continue;
         if (R.dead) {
           // he falls as he fell on his own machine (netseen.js "fall"); without a word of it, laid down
           if (!R._deadPosed && R.fell && performance.now() - R.fell.t < 1500 && CBZ.cityRagdollNet) { try { R.netRag = !!CBZ.cityRagdollNet(R, R.fell.p, R.fell.d, R.fell.f); } catch (e) {} R._deadPosed = R.netRag; }
@@ -244,7 +247,14 @@
           CBZ.animChar(R.ch, s.s || 0, dt);
         }
         // (a gun in his hand is held up, as anybody's is who means to use it)
-        try { if (R.aim && !R.dead && CBZ.actorReadyPose) CBZ.actorReadyPose(R, dt); else if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(R); } catch (e) {}
+        try {
+          if (R.aim && !R.dead && CBZ.actorReadyPose) {
+            CBZ.actorReadyPose(R, dt);
+          } else if (CBZ.syncActorWeapon) {
+            const wk = (R.armed ? 1 : 0) + "|" + (R.weapon || "") + "|" + (R.dead ? 1 : 0);
+            if (R._lastWepKey !== wk) { R._lastWepKey = wk; CBZ.syncActorWeapon(R); }
+          }
+        } catch (e) {}
         continue;
       }
       if (R.group) R.group.visible = false;

@@ -87,10 +87,10 @@
     // the version counter is the measurement's own receipt (farcull's trick).
     if (b && b.iv != null && o.instanceMatrix && o.instanceMatrix.version !== b.iv) b = null;
     if (b) return b;
-    b = { x: 0, y: 0, z: 0, r: 0, px: o.position.x, pz: o.position.z, iv: null, dyn: false, loose: false, lit: false,
+    b = { x: 0, y: 0, z: 0, r: 0, px: o.position.x, py: o.position.y, pz: o.position.z, iv: null, dyn: false, loose: false, lit: false,
       hasBox: false, minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
     try {
-      if (o.userData && o.userData.dynamic) b.dyn = true;
+      if ((o.userData && o.userData.dynamic) || o.name === "cbz-hidden-bin") b.dyn = true;
       else if (o.isInstancedMesh) {
         // r128's Box3.expandByObject uses geometry.boundingBox * matrixWorld
         // and NEVER looks at instance matrices, so a pool measured that way
@@ -144,7 +144,7 @@
         else {
           _v.copy(s.center).applyMatrix4(o.matrixWorld);
           b.x = _v.x; b.y = _v.y; b.z = _v.z;
-          b.r = s.radius * Math.max(o.scale.x, o.scale.y, o.scale.z, 1);
+          b.r = s.radius * Math.max(Math.abs(o.scale.x), Math.abs(o.scale.y), Math.abs(o.scale.z), 1);
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           const bb = o.geometry.boundingBox;
           if (bb && isFinite(bb.min.x) && isFinite(bb.max.x)) {
@@ -165,10 +165,14 @@
         // Either one inside this subtree makes the group unscopeable for the
         // main camera. `loose` is separate from `dyn` because the CCTV feed
         // (city/cctv.js) accepts that approximation for its 256 px monitor.
-        o.traverse(function (x) {
+        const walkSub = function (x) {
+          if (x !== o && x.name === "cbz-hidden-bin") return;
           if (x.isMesh && (x.frustumCulled === false || x.isInstancedMesh)) b.loose = true;
           if (x.isLight) b.lit = true;
-        });
+          const ch = x.children;
+          for (let i = 0; i < ch.length; i++) walkSub(ch[i]);
+        };
+        walkSub(o);
         if (isFinite(_box.min.x) && isFinite(_box.max.x)) {
           _box.getCenter(_v);
           b.x = _v.x; b.y = _v.y; b.z = _v.z;
@@ -209,14 +213,19 @@
   }
   function fogSafeTree(o) {
     let safe = true;
-    o.traverse(function (x) {
+    const walk = function (x) {
       if (!safe) return;
-      if (x.isSprite) { if (!fogSafeMat(x.material)) safe = false; return; }
-      if (!(x.isMesh || x.isPoints || x.isLine)) return;
-      if (x.isInstancedMesh) { safe = false; return; }          // footprint is its instances, not its box
-      const mats = Array.isArray(x.material) ? x.material : [x.material];
-      for (let i = 0; i < mats.length; i++) if (!fogSafeMat(mats[i])) { safe = false; return; }
-    });
+      if (x !== o && x.name === "cbz-hidden-bin") return;
+      if (x.isSprite) { if (!fogSafeMat(x.material)) { safe = false; return; } }
+      else if (x.isMesh || x.isPoints || x.isLine) {
+        if (x.isInstancedMesh) { safe = false; return; }          // footprint is its instances, not its box
+        const mats = Array.isArray(x.material) ? x.material : [x.material];
+        for (let i = 0; i < mats.length; i++) if (!fogSafeMat(mats[i])) { safe = false; return; }
+      }
+      const ch = x.children;
+      for (let i = 0; i < ch.length; i++) walk(ch[i]);
+    };
+    walk(o);
     return safe;
   }
   function moverSphere(o, now) {
@@ -838,7 +847,7 @@
       if (fresh) spent += performance.now() - q0;
       if (b.dyn) continue;
       if (b.loose && !(occValid && o.userData && o.userData.bld && b.hasBox)) continue;
-      if (o.position.x !== b.px || o.position.z !== b.pz) { b.dyn = true; continue; }   // it moved: an actor, not a building
+      if (o.position.x !== b.px || o.position.y !== b.py || o.position.z !== b.pz) { b.dyn = true; continue; }   // it moved: an actor, not a building
       A.tested++;
       _s.center.set(b.x, b.y, b.z); _s.radius = b.r + PAD;
       if (!b.loose && !viewF.intersectsSphere(_s)) {

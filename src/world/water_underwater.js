@@ -1478,25 +1478,43 @@
   });
 
   // How deep is the camera below the live water surface? <= 0 means above it.
+  let _eyeDepthOwnStamp = -1, _eyeDepthNow = -1;
+  let _eyeDepthX = NaN, _eyeDepthY = NaN, _eyeDepthZ = NaN, _eyeDepthVal = -1;
   function eyeDepth() {
     const cam = CBZ.camera;
     if (!cam) return -1;
     cam.getWorldPosition(_eye);
+    const ownStamp = CBZ._matrixOwnStamp || 0, now = CBZ.now || 0;
+    const canCache = ownStamp > 0 || now > 0;
+    if (canCache && ownStamp === _eyeDepthOwnStamp && now === _eyeDepthNow &&
+        _eye.x === _eyeDepthX && _eye.y === _eyeDepthY && _eye.z === _eyeDepthZ) {
+      return _eyeDepthVal;
+    }
+    if (canCache) {
+      _eyeDepthOwnStamp = ownStamp; _eyeDepthNow = now;
+      _eyeDepthX = _eye.x; _eyeDepthY = _eye.y; _eyeDepthZ = _eye.z;
+    }
     if (CBZ.cityPools) {
-      const depth=CBZ.cityPools.eyeDepth(_eye);
-      if (depth>0) return depth;
+      const depth = CBZ.cityPools.eyeDepth(_eye);
+      if (depth > 0) { _eyeDepthVal = depth; return depth; }
+    }
+    const seaBase = CBZ.waterSeaY ? CBZ.waterSeaY() : (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48);
+    if (_eye.y > seaBase + 12 && !(CBZ.waterSurge && CBZ.waterSurge() > 0.5) &&
+        !(CBZ.cityFloodDepthAt && CBZ.cityFloodDepthAt(_eye.x, _eye.z) > 0)) {
+      _eyeDepthVal = -1;
+      return -1;
     }
     // the true surface at the eye's own x,z (world/water_spec.js's one query:
     // the drawn crest, the flood, the drawdown), and whether there is water there
     if (CBZ.waterSurfaceAt) {
       const s = CBZ.waterSurfaceAt(_eye.x, _eye.z, _wsa);
-      if (!s.wet) return -1;
-      return s.y - _eye.y;
+      _eyeDepthVal = s.wet ? (s.y - _eye.y) : -1;
+      return _eyeDepthVal;
     }
-    if (!CBZ.cityWaterAt || !CBZ.cityWaterAt(_eye.x, _eye.z)) return -1;
-    const surf = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(_eye.x, _eye.z)
-      : (CBZ.waterSeaY ? CBZ.waterSeaY() : (CBZ.SEA_Y != null ? CBZ.SEA_Y : -0.48));
-    return surf - _eye.y;
+    if (!CBZ.cityWaterAt || !CBZ.cityWaterAt(_eye.x, _eye.z)) { _eyeDepthVal = -1; return -1; }
+    const surf = CBZ.citySeaHeightAt ? CBZ.citySeaHeightAt(_eye.x, _eye.z) : seaBase;
+    _eyeDepthVal = surf - _eye.y;
+    return _eyeDepthVal;
   }
 
   // Sample the reference ramp at 0..1. Allocation-free.

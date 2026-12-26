@@ -59,7 +59,7 @@
   const IM={},q0=new THREE.Quaternion(),one=new THREE.Vector3(1,1,1),v0=new THREE.Vector3(),m0=new THREE.Matrix4(),m1=new THREE.Matrix4(),UP=new THREE.Vector3(0,1,0),thin=new THREE.Vector3(.35,1,1);let MAT=null;
   function im(how){
     let q=IM[how];const A=C.city&&C.city.arena,root=A&&A.root||C.scene;if(!q){MAT=MAT||new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true});q=IM[how]={g:shape(LOOKS[how]||LOOKS.case),m:null,n:0,cap:0};}
-    if(!q.m||q.m.parent!==root){if(q.m&&q.m.parent)q.m.parent.remove(q.m);const cap=Math.max(80,q.cap);q.m=new THREE.InstancedMesh(q.g,MAT,cap);q.cap=cap;q.m.name="crates: "+how;q.m.count=0;q.m.visible=false;q.m.frustumCulled=false;q.m.userData.dynamic=true;q.m.userData.transient=true;q.m.castShadow=!phone;q.m.receiveShadow=!phone;q.m.setColorAt(0,col.setHex(0xffffff));root.add(q.m);}
+    if(!q.m||q.m.parent!==root){if(q.m&&q.m.parent)q.m.parent.remove(q.m);const cap=Math.max(80,q.cap);q.m=new THREE.InstancedMesh(q.g,MAT,cap);q.cap=cap;q.m.name="crates: "+how;q.m.count=0;q.m.visible=false;q.m.frustumCulled=false;q.m.userData.dynamic=true;q.m.userData.transient=true;q.m.castShadow=false;q.m.receiveShadow=!phone;q.m.setColorAt(0,col.setHex(0xffffff));root.add(q.m);}
     return q;
   }
   const put=(how,m,tone)=>{const q=im(how);if(q.n>=q.cap)return;q.m.setMatrixAt(q.n,m);q.m.setColorAt(q.n++,tone);};

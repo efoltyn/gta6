@@ -191,6 +191,27 @@
 
   // ---- ctx: the ACTING player, packaged. Gates read THIS, never globals -----
   // (multiplayer-shaped: a net layer can hand a remote player's ctx in later)
+  const _ctx = {
+    actor: null, pos: null, driving: false, vehicle: null,
+    gun: null, gunDrawn: false,
+    items: null, role: "", wanted: 0,
+    cash: 0, local: true, cuffed: false,
+  };
+  const _emptyItems = {};
+  const _wallOpt = { slotOver: 0 };
+  let _gOut = null, _gSrc = null, _gQx = 0, _gQz = 0, _gCtx = null;
+  function _push(t, d, extra) {
+    if (!t) return;
+    if (dismissT > 0 && t === dismissedTarget) return;
+    const src = _gSrc;
+    const kind = (extra && extra.kind) || src.kind;
+    if (walledOff(t, kind, _gCtx)) return;
+    _gOut.push({
+      t, d: d == null ? 0 : d, kind,
+      layers: (extra && extra.layers) || src.layers || [], base: src.prio || 0,
+      gunpoint: !!src.gunpoint, held: !!(src.held || (extra && extra.held)), zone: (extra && extra.zone) || null, src, qx: _gQx, qz: _gQz,
+    });
+  }
   function buildCtx() {
     const P = CBZ.player;
     const it = CBZ.cityCurrentWeapon && CBZ.cityCurrentWeapon();
@@ -201,15 +222,14 @@
     // read as gunDrawn — surfacing the "src-gunpoint" target and throwing meek
     // peds' hands up the moment you APPROACHED them unarmed.
     const drawn = !!(it && it.gun) && !!(CBZ.cityHasGun && CBZ.cityHasGun());
-    return {
-      actor: P, pos: P.pos, driving: !!P.driving, vehicle: P._vehicle || null,
-      gun: drawn ? it : null, gunDrawn: drawn,
-      items: g.cityInv || {}, role: g.career || "", wanted: g.wanted | 0,
-      cash: g.cash | 0, local: true,
-      // hands behind the back (CBZ.arrest.playerCuffed): only a cuffOk option
-      // (the booking desk you are walked to) survives the gate below
-      cuffed: !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()),
-    };
+    _ctx.actor = P; _ctx.pos = P.pos; _ctx.driving = !!P.driving; _ctx.vehicle = P._vehicle || null;
+    _ctx.gun = drawn ? it : null; _ctx.gunDrawn = drawn;
+    _ctx.items = g.cityInv || _emptyItems; _ctx.role = g.career || ""; _ctx.wanted = g.wanted | 0;
+    _ctx.cash = g.cash | 0; _ctx.local = true;
+    // hands behind the back (CBZ.arrest.playerCuffed): only a cuffOk option
+    // (the booking desk you are walked to) survives the gate below
+    _ctx.cuffed = !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on());
+    return _ctx;
   }
   function hasItem(ctx, need) {
     if (typeof need === "function") return !!need(ctx);
@@ -235,25 +255,18 @@
     // far targets are the big things (a lot, a building) whose point is their middle
     if (Math.hypot(tp.x - P.x, tp.z - P.z) > 6) return false;
     const y = (+P.y || 0) + 1.25;   // over a counter (~1.0-1.1 m), as a hand goes
-    return !!CBZ.wallBetween(P.x, P.z, tp.x, tp.z, y, { slotOver: (+P.y || 0) + 0.7 });
+    _wallOpt.slotOver = (+P.y || 0) + 0.7;
+    return !!CBZ.wallBetween(P.x, P.z, tp.x, tp.z, y, _wallOpt);
   }
   function gatherAt(qx, qz, ctx, out, far) {
-    const push = (src) => (t, d, extra) => {
-      if (!t) return;
-      if (dismissT > 0 && t === dismissedTarget) return;
-      if (walledOff(t, (extra && extra.kind) || src.kind, ctx)) return;
-      out.push({
-        t, d: d == null ? 0 : d, kind: (extra && extra.kind) || src.kind,
-        layers: (extra && extra.layers) || src.layers || [], base: src.prio || 0,
-        gunpoint: !!src.gunpoint, held: !!(src.held || (extra && extra.held)), zone: (extra && extra.zone) || null, src, qx, qz,
-      });
-    };
+    _gOut = out; _gQx = qx; _gQz = qz; _gCtx = ctx;
     const city = g.mode === "city";
     for (const s of sources) {
       if (!city && !s.islands) continue;
       if (s.driving !== undefined && !!s.driving !== ctx.driving) continue;
       if (far && (s.gunpoint || s.kind === "vehicle:inside")) continue;
-      try { s.find(qx, qz, ctx, push(s)); } catch (e) { if (!city) islandFail(s, e); else if (!far) throw e; }
+      _gSrc = s;
+      try { s.find(qx, qz, ctx, _push); } catch (e) { if (!city) islandFail(s, e); else if (!far) throw e; }
     }
     for (const z of zones) {
       if (!city && !z.islands) continue;
@@ -424,12 +437,19 @@
     let s = String(text || "");
     const n = t && t.name ? String(t.name).trim() : "";
     if (n) {
-      const parts = [n].concat(n.indexOf(" ") >= 0 ? n.split(/\s+/).filter((w) => w.length >= 3) : []);
-      for (const w of parts) {
+      const sLo = s.toLowerCase();
+      if (sLo.indexOf(n.toLowerCase()) < 0 && n.indexOf(" ") < 0) return s.trim() || String(text || "");
+      const parts = n.indexOf(" ") >= 0 ? [n].concat(n.split(/\s+/).filter((w) => w.length >= 3)) : [n];
+      let touched = false;
+      for (let i = 0; i < parts.length; i++) {
+        const w = parts[i];
+        if (sLo.indexOf(w.toLowerCase()) < 0) continue;
+        touched = true;
         const esc = w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         s = s.replace(new RegExp("\\b" + esc + "['’]s\\s*", "gi"), "");
         s = s.replace(new RegExp("\\s*\\b" + esc + "\\b", "gi"), "");
       }
+      if (!touched) return s.trim() || String(text || "");
       s = s.replace(/\s{2,}/g, " ").trim();
       s = s.replace(/\s+(?:to|on|with|of|at|for|from)\s*([^\w\s]*)$/i, (m, tail) => (tail ? " " + tail : ""));
     }

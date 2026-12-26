@@ -157,7 +157,9 @@
     for (const r of rows) {
       const nid = r[0], k = rowKey(r), s = sm.get(nid);
       // (what has changed is said for a quarter of a second longer: by the quick line one of them may be lost, and it was the last)
-      if (!s || s.k !== k) { out.push(r); sm.set(nid, { k, t: now, c: now }); } else if (now - s.t > HEAL_MS || now - s.c < 260) { out.push(r); s.t = now; }
+      if (!s) { out.push(r); sm.set(nid, { k, t: now, c: now }); }
+      else if (s.k !== k) { out.push(r); s.k = k; s.t = now; s.c = now; }
+      else if (now - s.t > HEAL_MS || now - s.c < 260) { out.push(r); s.t = now; }
     }
     return out;
   }
@@ -186,7 +188,9 @@
     }
   }
 
+  const _remotes = [];
   function scopedSnapshots(now) {
+    const sky = net.sky ? net.sky() : null;
     for (const [gid] of net.players) {
       const R = CBZ.netRemoteActor ? CBZ.netRemoteActor(gid) : null;
       if (!R) continue; // no state from them yet (loading/title) — nothing to scope around
@@ -218,7 +222,7 @@
       const pdD = deltaRows(pd, sm, now), cpD = deltaRows(cp, sm, now), crD = deltaRows(cr, sm, now);
       // meta first so a fresh puppet spawns dressed, then the (delta'd) rows
       if (mp.length || mc.length || gone.length) net.sendTo(gid, { t: "ev", e: "meta", peds: mp, cars: mc, gone });
-      net.sendTo(gid, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, net.sky ? net.sky() : null));
+      net.sendTo(gid, Object.assign({ t: "world", n: Math.round(now), pd: pdD, cp: cpD, cr: crD, w: g.wanted | 0 }, sky));
     }
   }
 
@@ -268,7 +272,8 @@
   //    (the same hands-up read the local player gets)
   function hostRemoteInteractions() {
     if (!CBZ.netRemoteList) return;
-    const remotes = CBZ.netRemoteList([]);
+    _remotes.length = 0;
+    const remotes = CBZ.netRemoteList(_remotes);
     for (const R of remotes) {
       if (R.dead) continue;
       // ---- mow-down ----
@@ -628,17 +633,39 @@
   /* A BODY IS SOME MILLISECONDS OF WORK, and a street of them comes in one word. Behind the
      loading card they are made as fast as it goes, in play one a picture, the nearest first. */
   const waiting = new Map();                  // nid -> his latest row
+  const SPAWN_MAX_D2 = 125 * 125;
+  const PUP_HIDE_D2 = 121 * 121, PUP_SHOW_D2 = 103 * 103;
+  const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 16 * 16;
+  const CAR_HIDE_D2 = 220 * 220, CAR_SHOW_D2 = 200 * 200;
+  const _camFwd = new THREE.Vector3();
+  let _seenSeq = 0, _puppetFrame = 0;
   function bringPeople() {
     if (!waiting.size || !CBZ.makeCharacter) return;
+    const cardUp = !!CBZ.cardUp;
+    if (!cardUp && CBZ.frameWorkMs > 24) return;
     const P0 = CBZ.player.pos, t0 = performance.now();
     do {
       let near = null, nd = 1e18;
-      for (const r of waiting.values()) { const d = (r[1] - P0.x) * (r[1] - P0.x) + (r[2] - P0.z) * (r[2] - P0.z); if (d < nd) { nd = d; near = r; } }
+      for (const r of waiting.values()) {
+        const dx = r[1] - P0.x, dz = r[2] - P0.z, d = dx * dx + dz * dz;
+        if (d < nd) { nd = d; near = r; }
+      }
+      if (!near || (!cardUp && nd > SPAWN_MAX_D2)) break;
       waiting.delete(near[0]);
       const P = makePedPuppet(near[0]);
       P.group.position.set(near[1], near[7] || 0, near[2]); P.group.rotation.y = near[3] || 0; P._lastSeen = t0;
       tell(P, near, near.n);
-    } while (waiting.size && CBZ.cardUp && performance.now() - t0 < 1500);
+    } while (waiting.size && cardUp && performance.now() - t0 < 1500);
+  }
+
+  function eatWorldRows(rows, stamp, n) {
+    for (const r of rows || []) {
+      const nid = r[0];
+      const P = pup.peds.get(nid);
+      if (!P) { r.n = n; waiting.set(nid, r); continue; }           // (made in the next pictures, the nearest first)
+      P._seenSeq = stamp;
+      tell(P, r, n);
+    }
   }
 
   let worldClock = null, worldOf = 0;
@@ -647,20 +674,11 @@
     const now = performance.now();
     if (!worldClock || worldOf !== net.hostId) { worldClock = net.clock(0.6); worldOf = net.hostId; }      // (another host, another clock)
     worldClock.heard(m.n);
-    const seen = new Set();
-    const eat = function (rows) {
-      for (const r of rows || []) {
-        const nid = r[0];
-        seen.add(nid);
-        const P = pup.peds.get(nid);
-        if (!P) { r.n = m.n; waiting.set(nid, r); continue; }           // (made in the next pictures, the nearest first)
-        tell(P, r, m.n);
-      }
-    };
-    eat(m.pd); eat(m.cp);
+    const stamp = ++_seenSeq;
+    eatWorldRows(m.pd, stamp, m.n);
+    eatWorldRows(m.cp, stamp, m.n);
     for (const r of m.cr || []) {
       const nid = r[0];
-      seen.add(nid);
       let C = pup.cars.get(nid);
       if (!C) {
         C = adoptCar(nid, r) || makeCarPuppet(nid);
@@ -668,13 +686,18 @@
         if (!C.car) { C.group.position.set(r[1], r[5] || 0, r[2]); C.group.rotation.y = r[3] || 0; }
         if (net.dentsOf) net.dentsOf(C, (carInfo.get(nid) || {}).d);
       }
+      C._seenSeq = stamp;
       C.lastSeen = now;
       C.way.push(m.n, { x: r[1], y: r[5] || 0, z: r[2], h: r[3], v: r[4] });
     }
     // anything the host stopped reporting for a while is gone (despawn/grant)
-    for (const [nid, P] of pup.peds) if (!seen.has(nid) && now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
-    for (const [nid] of pup.cars) if (!seen.has(nid)) { const C = pup.cars.get(nid); if (now - C.lastSeen > 4000) dropCarPuppet(nid); }
-    for (const nid of seen) { const P = pup.peds.get(nid); if (P) P._lastSeen = now; }
+    for (const [nid, P] of pup.peds) {
+      if (P._seenSeq === stamp) P._lastSeen = now;
+      else if (now - (P._lastSeen || (P._lastSeen = now)) > 4000) dropPedPuppet(nid);
+    }
+    for (const [nid, C] of pup.cars) {
+      if (C._seenSeq !== stamp && now - C.lastSeen > 4000) dropCarPuppet(nid);
+    }
     // shared heat: stars shown on the guest HUD mirror the host's world
     g.wanted = m.w | 0;
   });
@@ -684,17 +707,67 @@
     if (!net.guest() || g.mode !== "city" || !worldClock) return;
     const t = worldClock.time();
     bringPeople();
+    const cam = CBZ.camera;
+    const pp = CBZ.player && CBZ.player.pos;
+    const cx = cam ? cam.position.x : (pp ? pp.x : 0);
+    const cz = cam ? cam.position.z : (pp ? pp.z : 0);
+    let cfx = 0, cfz = -1, hasFwd = false;
+    if (cam && cam.getWorldDirection) {
+      cam.getWorldDirection(_camFwd);
+      const fl = Math.hypot(_camFwd.x, _camFwd.z);
+      if (fl > 0.05) { cfx = _camFwd.x / fl; cfz = _camFwd.z / fl; hasFwd = true; }
+    }
+    const now = performance.now();
+    const idleSlot = (_puppetFrame++ & 3);
+    const shareGait = CBZ.gait && CBZ.gait.share;
     for (const P of pup.peds.values()) {
       if (P.netRag) continue; // ragdoll physics owns this body now
-      if (P.dead && !P.lies && CBZ.bodyFall && performance.now() - P.deadAt > 350) { const q = P.way.last(); P.group.position.set(q.x, q.y || 0, q.z); P.lies = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: performance.now() - P.deadAt > 5000 }); }
+      if (P.dead && !P.lies && CBZ.bodyFall && now - P.deadAt > 350) { const q = P.way.last(); P.group.position.set(q.x, q.y || 0, q.z); P.lies = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: now - P.deadAt > 5000 }); }
       if ((P.lies || P.rises) && CBZ.bodyFall) { if (CBZ.bodyFall.active(P)) { CBZ.bodyFall.tick(P, dt); continue; } P.rises = false; if (P.dead) continue; }
       const s = P.way.at(t, dt);
       if (!s) continue;
       P.group.position.set(s.x, s.y, s.z);
+      const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
+      if (d2 > PUP_HIDE_D2) P.group.visible = false;
+      else if (d2 < PUP_SHOW_D2) P.group.visible = true;
       if (!P.dead) {
         P.group.rotation.y = s.h;
-        if (CBZ.animChar) CBZ.animChar(P.ch, s.s || 0, dt);
-        if (P.armed && P.firedAt && performance.now() - P.firedAt < 1600 && CBZ.actorReadyPose) CBZ.actorReadyPose(P, dt);      // (he is shooting)
+        if (!P.group.visible) continue;
+        const firing = !!(P.armed && P.firedAt && now - P.firedAt < 1600);
+        if (CBZ.animChar || shareGait) {
+          const outCulled = P._outN > 8 && !firing;
+          const behind = hasFwd && !firing && d2 > PUP_BACK_D2 && (dx * cfx + dz * cfz) < -0.55 * Math.sqrt(d2);
+          const koSettled = P.ko > 0 && d2 > PUP_KO_SETTLED_D2;
+          if (!outCulled && !behind && !koSettled) {
+            const spd = s.s || 0;
+            if (spd > 0.05) {
+              P._idleDt = 0;
+              P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h;
+              if (d2 > PUP_SHARE_D2 && !firing && shareGait) shareGait(P.ch, spd, dt, true);
+              else if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
+            } else {
+              const hu = !!(P.ch && P.ch.handsUp);
+              const moved = P._idleX === undefined ||
+                Math.abs(s.x - P._idleX) > 0.004 ||
+                Math.abs(s.z - P._idleZ) > 0.004 ||
+                Math.abs(s.h - P._idleH) > 0.01 ||
+                P._idleHU !== hu;
+              if (moved || firing) {
+                P._idleDt = 0;
+                P._idleX = s.x; P._idleZ = s.z; P._idleH = s.h; P._idleHU = hu;
+                if (CBZ.animChar) CBZ.animChar(P.ch, spd, dt);
+              } else {
+                P._idleDt = (P._idleDt || 0) + dt;
+                if ((P.nid & 3) === idleSlot && CBZ.animChar) {
+                  const banked = Math.min(0.25, P._idleDt);
+                  P._idleDt = 0;
+                  CBZ.animChar(P.ch, 0, banked);
+                }
+              }
+            }
+          }
+        }
+        if (firing && CBZ.actorReadyPose) CBZ.actorReadyPose(P, dt);      // (he is shooting)
       }
     }
     for (const C of pup.cars.values()) {
@@ -706,6 +779,11 @@
       }
       C.group.position.set(s.x, s.y, s.z);
       C.group.rotation.y = s.h; if (C._body) C._body.v = s.v || 0;
+      if (!C.car) {
+        const dx = s.x - cx, dz = s.z - cz, d2 = dx * dx + dz * dz;
+        if (d2 > CAR_HIDE_D2) C.group.visible = false;
+        else if (d2 < CAR_SHOW_D2) C.group.visible = true;
+      }
     }
   });
 
@@ -844,7 +922,9 @@
     if (P.dead || P.driving) return;
     // remote players are solid
     if (CBZ.netRemoteList) {
-      for (const R of CBZ.netRemoteList([])) {
+      _remotes.length = 0;
+      const remotes = CBZ.netRemoteList(_remotes);
+      for (const R of remotes) {
         if (R.dead || R.driving || !R.group) continue;
         const dx = P.pos.x - R.group.position.x, dz = P.pos.z - R.group.position.z;
         const d2 = dx * dx + dz * dz;
@@ -856,7 +936,7 @@
         }
       }
       // a remote driver's car is solid AND dangerous
-      for (const R of CBZ.netRemoteList([])) {
+      for (const R of remotes) {
         if (!R.driving || !R.carVis) continue;
         const dims = R.carVis.userData && R.carVis.userData.vehicleDims;
         const last = R.carWay.last();

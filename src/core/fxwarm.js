@@ -1054,7 +1054,7 @@
   const FEW = 2; let busyAt = -1, busy = false;
   function driverBusy() {
     if (CBZ.cardUp) return false;
-    if (busyAt === frameNo) return busy;
+    if (frameNo - busyAt < 4) return busy;
     busyAt = frameNo; busy = false; let n = 0;
     for (let i = OPEN.length - 1; i >= 0 && n <= FEW; i--) if (OPEN[i].cbzDone === false && OPEN[i].program) n++;
     if (n > FEW) { const p = OPEN[OPEN.length - 1]; if (p.cbzDone === false && p.program) { try { p.cbzDone = p.cbzAsk.call(p) === true; } catch (e) { p.cbzDone = true; } busy = !p.cbzDone; } }
@@ -1294,7 +1294,7 @@
     if (n > PUMP.peak.touch) PUMP.peak.touch = n;
     t0 = performance.now(); C.touch += t0 - t1;
     // a long frame is somebody else's: stay out of it (but never for ever)
-    if (dt > 0.05 && ++PUMP.slowRun % 4) return;
+    if ((dt > 0.03 || CBZ.frameWorkMs > 20) && ++PUMP.slowRun % 4) return;
     let s = PUMP.cur;
     if (!s) {
       s = nextSet();

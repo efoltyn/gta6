@@ -1007,7 +1007,16 @@
     c[o] = p.pitch || 0; c[o + 1] = p.head || 0; c[o + 2] = p.yaw || 0; c[o + 3] = p.body || 0;
     d[o] = p.bob || 0; d[o + 1] = p.tilt || 0; d[o + 2] = p.tail || 0; d[o + 3] = 0;
   }
-  function dirty(I) { I.A.needsUpdate = true; I.B.needsUpdate = true; I.C.needsUpdate = true; I.D.needsUpdate = true; I.mesh.instanceMatrix.needsUpdate = true; }
+  function dirty(I, count) {
+    if (count <= 0) return;
+    const n4 = count * 4, n16 = count * 16;
+    if (I.A.clearUpdateRanges) { I.A.clearUpdateRanges(); I.A.addUpdateRange(0, n4); }
+    if (I.B.clearUpdateRanges) { I.B.clearUpdateRanges(); I.B.addUpdateRange(0, n4); }
+    if (I.C.clearUpdateRanges) { I.C.clearUpdateRanges(); I.C.addUpdateRange(0, n4); }
+    if (I.D.clearUpdateRanges) { I.D.clearUpdateRanges(); I.D.addUpdateRange(0, n4); }
+    if (I.mesh.instanceMatrix.clearUpdateRanges) { I.mesh.instanceMatrix.clearUpdateRanges(); I.mesh.instanceMatrix.addUpdateRange(0, n16); }
+    I.A.needsUpdate = true; I.B.needsUpdate = true; I.C.needsUpdate = true; I.D.needsUpdate = true; I.mesh.instanceMatrix.needsUpdate = true;
+  }
   /* a flock: a near and a far InstancedMesh (two draws). Per frame:
      begin(); add(matrix, params, far) for each bird in view; end() */
   function flock(kind, n, o) {
@@ -1018,7 +1027,7 @@
     near.mesh.frustumCulled = false; farI.mesh.frustumCulled = false;
     // a flock casts its shadow, and the shadow beats its wings: the depth
     // material runs the same pose as the bird
-    near.mesh.castShadow = true; farI.mesh.castShadow = true;
+    near.mesh.castShadow = true; farI.mesh.castShadow = false;
     let nn = 0, nf = 0;
     return {
       mesh: near.mesh, far: farI.mesh, kind: kind,
@@ -1033,7 +1042,8 @@
       end: function () {
         near.mesh.count = Math.min(nn, n); farI.mesh.count = Math.min(nf, n);
         near.mesh.visible = near.mesh.count > 0; farI.mesh.visible = farI.mesh.count > 0;
-        dirty(near); dirty(farI);
+        if (near.mesh.count > 0) dirty(near, near.mesh.count);
+        if (farI.mesh.count > 0) dirty(farI, farI.mesh.count);
       },
     };
   }

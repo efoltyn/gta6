@@ -200,7 +200,7 @@
       // a charge of shot: the rest of it round the one that was sent
       if (/shotgun/i.test(weapon)) { const L = Math.hypot(_t.x - _f.x, _t.y - _f.y, _t.z - _f.z); for (let i = 0; i < 6; i++) { const a = i * 1.047, k = L * 0.035; CBZ.tracer(_f, { x: _t.x + Math.cos(a) * k, y: _t.y + Math.sin(a) * k, z: _t.z + Math.sin(a) * k * 0.6 }, { shooter: S || undefined, weapon: weapon, hit: false, muzzle: false, brass: false }); } }
     }
-    if (CBZ.gunVoice) CBZ.gunVoice(weapon, far); else if (CBZ.sfx) CBZ.sfx("report");
+    if (CBZ.gunVoice) CBZ.gunVoice(weapon, far, _f.x, _f.z); else if (CBZ.sfx) CBZ.sfx("report");
   }
   const _w = { x: 0, y: 0, z: 0 };
   function wound(w, by) {

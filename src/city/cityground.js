@@ -628,26 +628,26 @@
      budget; each town's texture uploads once, when its last parcel is done.
      Until then it reads as plain concrete — out past the draw-in distance. */
   const queue = [];
-  const BUDGET_MS = 3;
+  const BUDGET_MS = 1.5;
   let passRan = false;              // this world's order-68 paint has run
   function enqueue(state) {
     if (queue.indexOf(state) < 0) { state.cursor = 0; state.painted = false; queue.push(state); }
   }
   function drain(budget) {
-    const t0 = Date.now();
+    const t0 = performance.now();
     while (queue.length) {
       const st = queue[0];
       while (st.cursor < st.lots.length) {
         paintLot(st, st.lots[st.cursor++]);
-        if (Date.now() - t0 >= budget) return;
+        if (performance.now() - t0 >= budget) return;
       }
       st.S.needsUpdate = true; st.M.needsUpdate = true; st.upS = st.upM = false; st.painted = true;
       stats.paints++;
       queue.shift();
-      if (Date.now() - t0 >= budget) return;
+      if (performance.now() - t0 >= budget) return;
     }
   }
-  if (CBZ.onAlways) CBZ.onAlways(94, function () { if (queue.length) drain(BUDGET_MS); });
+  if (CBZ.onAlways) CBZ.onAlways(94, function () { if (queue.length && !(CBZ.stepLoad && CBZ.stepLoad() >= 2)) drain(BUDGET_MS); });
 
   /* ==================================================================
      SHADERS

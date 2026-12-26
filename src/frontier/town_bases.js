@@ -29,6 +29,7 @@
   "use strict";
   const F=C&&C.frontier;if(!F||!F.reserved||!F.places||!C.baseShapes)return;
   const THREE=window.THREE,S=C.baseShapes,abs=Math.abs,max=Math.max,min=Math.min,hyp=Math.hypot,MOD=["post","camp","field"],FINE=380,AIR=1100;
+  F.vcMat=ds=>{const k=ds?"_vcMatDS":"_vcMat";return F[k]||(F[k]=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:ds?THREE.DoubleSide:THREE.FrontSide}));};
   // middle, half size, the way along the road from the houses' end (u), the way in from the road (v): found once on the whole plan, clear of
   // every lot, motel, plot, wood row, ski run, well and road (128 x 104 where there is no room for more)
   const PLOT=[[104,-214,0,1,1,0],[2504,-1154,0,-1,1,0],[104,-2422,0,1,1,0],[-2504,-202,0,1,-1,0],[-366,2004,-1,0,0,1],[4621,1822,-1,0,0,-1,1],[-2504,-3314,0,-1,-1,0],[2022,2004,-1,0,0,1],[2504,-2450,0,1,1,0],[625,-2978,-1,0,0,-1,1],[2022,496,-1,0,0,-1],[786,1796,-1,0,0,-1],[-2296,1538,0,-1,1,0],[-1974,704,1,0,0,1],[-510,496,-1,0,0,-1],[-822,-3004,1,0,0,-1],[6390,-1172,1,0,0,-1,1]];

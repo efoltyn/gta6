@@ -411,6 +411,11 @@
     let PH0;
     if (!mips && npot) {
       PH0 = Math.min(pageMax, sh);
+    } else if (!mobile && npot) {
+      // Pre-size desktop mipped pages to 4 slot rows (e.g. 1088 for 256x256
+      // outfits = 28 slots immediately) so early play doesn't stall on repeated
+      // gpuGrow reallocations at slots 8, 22, 29, 36, 43.
+      PH0 = Math.min(pageMax, sh * 4);
     } else {
       PH0 = 64;
       while (PH0 < sh && PH0 < pageMax) PH0 *= 2;
@@ -429,7 +434,10 @@
   function pageImage(C, PH, data) { return { data: data || new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH }; }
   function newPage(C) {
     const gpu = gpuPagesOk();
-    const s = C.proto, img = pageImage(C, C.PH0);
+    const s = C.proto;
+    const R = CBZ.renderer;
+    const emptyGpu = !!(gpu && R && R.capabilities && R.capabilities.isWebGL2);
+    const img = emptyGpu ? { data: null, width: C.PW, height: C.PH0 } : pageImage(C, C.PH0);
     const t = new THREE.DataTexture(img.data, img.width, img.height, THREE.RGBAFormat, THREE.UnsignedByteType);
     t._cbzStay = true;
     t.flipY = false; t.premultiplyAlpha = false; t.unpackAlignment = 4;
@@ -438,6 +446,7 @@
     t.anisotropy = C.aniso; t.colorSpace = s.colorSpace;
     t.name = "pedinst-page";
     t._shared = true;
+    if (emptyGpu) t.source.dataReady = false;
     t.needsUpdate = true;
     const P = { id: ++pageSeq, cls: C, data: img.data, tex: t, PH: C.PH0, next: 0, cap: C.cols * Math.floor(C.PH0 / C.sh), slots: [] };
     /* ONE COPY OF A FULL PAGE: once a page is at its full height (it can no
@@ -450,18 +459,22 @@
       P.data = null; t.image.data = null; P.gpuOnly = true;
       CBZ.freedStaticArrays = true;
     };
-    /* EVERY PAGE IS BORN ON THE GPU when there is a renderer to hold it: the
-       texture is initialized with a transient typed buffer (WebGL2 texSubImage2D
-       rejects null in three r187) and the CPU buffer is dropped immediately, so
-       no page keeps a CPU copy. */
+    /* EVERY PAGE IS BORN ON THE GPU when there is a renderer to hold it: on
+       WebGL2, source.dataReady = false allocates immutable texStorage2D directly
+       with zero CPU bytes and zero texSubImage2D upload (same pattern as
+       core/drawpack.js:1132). */
     if (gpu) {
       let born = false;
       try {
-        CBZ.renderer.initTexture(t);
-        const pr = CBZ.renderer.properties.get(t);
+        R.initTexture(t);
+        const pr = R.properties.get(t);
         born = !!(pr && pr.__webglInit);
       } catch (e) { born = false; }
       if (born) { P.data = null; if (t.image) t.image.data = null; P.gpuOnly = true; CBZ.freedStaticArrays = true; }
+      else if (emptyGpu) {
+        const buf = new Uint8Array(C.PW * C.PH0 * 4);
+        t.image.data = buf; t.source.dataReady = true; P.data = buf; t.needsUpdate = true;
+      }
     }
     C.pages.push(P);
     return P;
@@ -505,10 +518,11 @@
     const gl = R.getContext(), C = P.cls, oldPH = P.PH, st = R.state;
     const pr = R.properties.get(P.tex);
     if (!gl || !pr || !pr.__webglTexture || !gl.copyTexSubImage2D) return false;
-    // WebGL2 texSubImage2D rejects null data (GL_INVALID_VALUE 1281) in three r187;
-    // hand R.initTexture a transient typed buffer and drop the CPU reference immediately.
-    const tmp = new THREE.DataTexture(new Uint8Array(C.PW * oldPH * 4), C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
-    tmp._cbzStay = true; tmp.needsUpdate = true;      // (without that three made no room for it on the card, and every growth fell back on reading the page off it: 97 ms of waiting, 24 Dec 2026)
+    const npot = !!(R.capabilities && R.capabilities.isWebGL2);
+    // On WebGL2, source.dataReady = false allocates immutable texStorage2D directly
+    // with zero CPU allocation and zero texSubImage2D upload (core/drawpack.js:1132).
+    const tmp = new THREE.DataTexture(npot ? null : new Uint8Array(C.PW * oldPH * 4), C.PW, oldPH, THREE.RGBAFormat, THREE.UnsignedByteType);
+    tmp._cbzStay = true; if (npot) tmp.source.dataReady = false; tmp.needsUpdate = true;
     tmp.flipY = false; tmp.generateMipmaps = false; tmp.minFilter = tmp.magFilter = THREE.NearestFilter;
     tmp.colorSpace = P.tex.colorSpace;
     const prevFb = gl.getParameter(gl.FRAMEBUFFER_BINDING);
@@ -529,22 +543,16 @@
       st.unbindTexture();
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, null, 0);
       gl.bindFramebuffer(gl.FRAMEBUFFER, prevFb);
-      // 2. the page, taller and empty. DISPOSED FIRST: three r187 allocates a
-      // page with texStorage2D, which is immutable, and its texture cache key
-      // has no size in it, so a taller image on the same texture object was
-      // uploaded into the OLD storage. Every page past its first height kept
-      // its first rows, every slot above them was written out of bounds, and
-      // every instance on it sampled a v scaled for a page that did not exist:
-      // the striped torsos and missing trousers on suits, uniforms and every
-      // other paged outfit. A disposed texture is allocated again at its size.
+      // 2. the page, taller and empty (disposed first: texStorage2D is immutable).
       P.tex.dispose();
-      P.tex.image = { data: new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH };
+      P.tex.image = { data: npot ? null : new Uint8Array(C.PW * PH * 4), width: C.PW, height: PH };
+      if (npot) P.tex.source.dataReady = false;
       P.tex.needsUpdate = true;
       R.initTexture(P.tex);
-      P.tex.image.data = null;
+      if (P.tex.image) P.tex.image.data = null;
       const pp = R.properties.get(P.tex);
       if (!pp || !pp.__webglInit) throw new Error("page not re-allocated");
-      // 3. scratch -> the top rows of the page, then its mips
+      // 3. scratch -> the top rows of the page, then defer mips to flushPageMipmaps()
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tp.__webglTexture, 0);
       if (!C.fbOk && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error("scratch not readable");
@@ -552,7 +560,7 @@
       st.activeTexture(gl.TEXTURE0);
       st.bindTexture(gl.TEXTURE_2D, pp.__webglTexture);
       gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, PH - oldPH, 0, 0, C.PW, oldPH);
-      if (P.tex.generateMipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+      if (P.tex.generateMipmaps) _mipDirtyPages.add(P);
       st.unbindTexture();
       ok = true;
     } finally {
@@ -594,7 +602,8 @@
   function nextRows(P) {
     const C = P.cls, R = CBZ.renderer;
     const npot = !!(R && R.capabilities && R.capabilities.isWebGL2);
-    if (!npot) return Math.min(C.pageMax, P.PH * 2);
+    const mobile = !!CBZ.isMobileDevice || CBZ.deviceClass === "phone";
+    if (!npot || !mobile) return Math.min(C.pageMax, P.PH * 2);
     if (!C.mips || P.PH * 2 > GPU_ROWS) return Math.min(C.pageMax, (Math.floor(P.PH / C.sh) + 1) * C.sh);
     return Math.min(C.pageMax, P.PH * 2);
   }
@@ -804,9 +813,9 @@
       gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, F.fb);
       if (F.tex !== pr.__webglTexture) {
         gl.framebufferTexture2D(gl.DRAW_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, pr.__webglTexture, 0);
-        F.tex = pr.__webglTexture; F.ok = false;
+        F.tex = pr.__webglTexture; if (!C.fbOk) F.ok = false;
       }
-      if (!F.ok) { if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; F.ok = true; }
+      if (!F.ok) { if (gl.checkFramebufferStatus(gl.DRAW_FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) return false; F.ok = true; C.fbOk = true; }
       st.disable(gl.SCISSOR_TEST);
       const sw0 = C.srcW, sh0 = C.srcH, w = C.w, h = C.h, g = C.g, X = s.x, Y = P.PH - s.y - C.sh;
       const N = gl.NEAREST, Flt = C.scaled ? gl.LINEAR : gl.NEAREST, B = gl.COLOR_BUFFER_BIT;
@@ -1184,9 +1193,11 @@
      "B" bucket): shape is carried by the instance matrix, so a toddler's arm
      and a soldier's chest share one pool if they share a material class.
      Everything else keeps the exact-geometry bucket ("G" + uuid). */
+  const MICRO_PART_RE = /eye|pupil|iris|brow|lash|tooth|teeth|lip|tongue|button|lace|buckle|ring|earring|badge|tag|lens|watch|nail|stud|pin|zip/i;
   function keyOf(o, L, ps) {
     const g = o.geometry, m = o.material;
     if (m.transparent === true) return "W" + g.uuid + "|" + m.uuid + "|" + o.renderOrder;      // (its blending and its offset are the material's own)
+    const wantCast = !!o.castShadow && !MICRO_PART_RE.test(o.name || "");
     return (L ? (g._cbzUnit ? "U" + g._cbzUnit.geo.uuid : "B") : "G" + g.uuid) + "|" + m.type +
       "|" + (ps ? "P" + ps.page.id : m.map ? m.map.uuid : "-") +
       "|" + (m.emissive ? m.emissive.getHex() : 0) +
@@ -1196,7 +1207,7 @@
       "|" + (m.alphaTest || 0) + "|" + (m.side | 0) + "|" + (m.opacity != null ? m.opacity : 1) +
       "|" + (m.flatShading ? 1 : 0) + (m._cbzLook ? "L" : "") + "|" + (m.fog === false ? 0 : 1) +
       "|" + (m.depthWrite === false ? 0 : 1) +
-      "|" + (o.castShadow ? 1 : 0) + (o.receiveShadow ? 1 : 0) +
+      "|" + (wantCast ? 1 : 0) + (o.receiveShadow ? 1 : 0) +
       "|" + (o.renderOrder || 0);
   }
 
@@ -1265,7 +1276,6 @@
       mat.customProgramCacheKey = pageKey;
       geo = pagedGeo(geo);
     }
-    const MICRO_PART_RE = /eye|pupil|iris|brow|lash|tooth|teeth|lip|tongue|button|lace|buckle|ring|earring|badge|tag|lens|watch|nail|stud|pin|zip/i;
     const wantCast = !!o.castShadow && !MICRO_PART_RE.test(o.name || "");
     const p = {
       key: key, geo: geo, mat: mat, paged: !!ps, page: ps ? ps.page : null, uv: null, uDirty: false,
@@ -1577,9 +1587,14 @@
      about to read them asks CBZ.pedInstanceFresh(group) first (systems/
      trauma.js, before anybody is wounded). */
   const _rel = new THREE.Matrix4(), _down = [], _spare = [];
+  const _riderAt = new Map();
+  let _riderMoves = new Uint8Array(128);
   function riders(rig, ch) {
     const N = rig.q, Q = rig.qr, J = rig.joints || (rig.joints = jointsOf(ch)), face = ch.faceRest && ch.faceRest.near && !ch.faceRest.mid;
-    const n = N.length, at = new Map(), moves = new Uint8Array(n);
+    const n = N.length;
+    _riderAt.clear();
+    if (_riderMoves.length < n) _riderMoves = new Uint8Array(Math.max(n, _riderMoves.length * 2));
+    const at = _riderAt, moves = _riderMoves;
     for (let i = 0; i < n; i++) { at.set(N[i], i); moves[i] = J.has(N[i]) || face || (N[i].isMesh && !Q[i]) ? 1 : 0; }
     // (a plain group with a joint hanging in it is on the way to that joint)
     for (let i = n - 1; i >= 0; i--) if (moves[i]) { const p = at.get(N[i].parent); if (p !== undefined) moves[p] = 1; }
@@ -1636,14 +1651,18 @@
     }
     for (let i = 0, q = 0; i < P.length; i++, q += 12) {
       const w = B[i].matrixWorld.elements, p = P[i], a = p.mesh.instanceMatrix.array;
-      let k = S[i] << 4;
+      const k0 = S[i] << 4;
       const w0 = w[0], w1 = w[1], w2 = w[2], w4 = w[4], w5 = w[5], w6 = w[6], w8 = w[8], w9 = w[9], w10 = w[10];
-      for (let c = 0; c < 4; c++, k += 4) {
+      let chg = p.mDirty;
+      for (let c = 0, k = k0; c < 4; c++, k += 4) {
         const x = A[q + c * 3], y = A[q + c * 3 + 1], z = A[q + c * 3 + 2];
-        a[k] = w0 * x + w4 * y + w8 * z; a[k + 1] = w1 * x + w5 * y + w9 * z; a[k + 2] = w2 * x + w6 * y + w10 * z;
+        let v0 = w0 * x + w4 * y + w8 * z, v1 = w1 * x + w5 * y + w9 * z, v2 = w2 * x + w6 * y + w10 * z;
+        if (c === 3) { v0 += w[12]; v1 += w[13]; v2 += w[14]; }
+        if (!chg && (Math.fround(v0) !== a[k] || Math.fround(v1) !== a[k + 1] || Math.fround(v2) !== a[k + 2])) chg = true;
+        a[k] = v0; a[k + 1] = v1; a[k + 2] = v2;
       }
-      k -= 4; a[k] += w[12]; a[k + 1] += w[13]; a[k + 2] += w[14];
-      p.mDirty = true; p.live++;
+      if (chg) p.mDirty = true;
+      p.live++;
     }
     rig.clean = stamp;
     return true;
@@ -1726,26 +1745,45 @@
   function putInstance(a, k, w, rec) {
     const L = rec.L;
     if (!L) {
-      a[k] = w[0]; a[k + 1] = w[1]; a[k + 2] = w[2]; a[k + 3] = w[3];
-      a[k + 4] = w[4]; a[k + 5] = w[5]; a[k + 6] = w[6]; a[k + 7] = w[7];
-      a[k + 8] = w[8]; a[k + 9] = w[9]; a[k + 10] = w[10]; a[k + 11] = w[11];
-      a[k + 12] = w[12]; a[k + 13] = w[13]; a[k + 14] = w[14]; a[k + 15] = w[15];
-      return;
+      let chg = false;
+      for (let i = 0; i < 16; i++) {
+        const v = w[i];
+        if (!chg && Math.fround(v) !== a[k + i]) chg = true;
+        a[k + i] = v;
+      }
+      return chg;
     }
     const d = rec.Ld;
     if (d) {
       const sx = d[0], sy = d[1], sz = d[2], tx = d[3], ty = d[4], tz = d[5];
-      a[k] = w[0] * sx; a[k + 1] = w[1] * sx; a[k + 2] = w[2] * sx; a[k + 3] = w[3] * sx;
-      a[k + 4] = w[4] * sy; a[k + 5] = w[5] * sy; a[k + 6] = w[6] * sy; a[k + 7] = w[7] * sy;
-      a[k + 8] = w[8] * sz; a[k + 9] = w[9] * sz; a[k + 10] = w[10] * sz; a[k + 11] = w[11] * sz;
-      a[k + 12] = w[0] * tx + w[4] * ty + w[8] * tz + w[12];
-      a[k + 13] = w[1] * tx + w[5] * ty + w[9] * tz + w[13];
-      a[k + 14] = w[2] * tx + w[6] * ty + w[10] * tz + w[14];
-      a[k + 15] = w[3] * tx + w[7] * ty + w[11] * tz + w[15];
-      return;
+      const v0 = w[0] * sx, v1 = w[1] * sx, v2 = w[2] * sx, v3 = w[3] * sx;
+      const v4 = w[4] * sy, v5 = w[5] * sy, v6 = w[6] * sy, v7 = w[7] * sy;
+      const v8 = w[8] * sz, v9 = w[9] * sz, v10 = w[10] * sz, v11 = w[11] * sz;
+      const v12 = w[0] * tx + w[4] * ty + w[8] * tz + w[12];
+      const v13 = w[1] * tx + w[5] * ty + w[9] * tz + w[13];
+      const v14 = w[2] * tx + w[6] * ty + w[10] * tz + w[14];
+      const v15 = w[3] * tx + w[7] * ty + w[11] * tz + w[15];
+      const chg = Math.fround(v12) !== a[k + 12] || Math.fround(v13) !== a[k + 13] || Math.fround(v14) !== a[k + 14] ||
+        Math.fround(v0) !== a[k] || Math.fround(v1) !== a[k + 1] || Math.fround(v2) !== a[k + 2] ||
+        Math.fround(v4) !== a[k + 4] || Math.fround(v5) !== a[k + 5] || Math.fround(v6) !== a[k + 6] ||
+        Math.fround(v8) !== a[k + 8] || Math.fround(v9) !== a[k + 9] || Math.fround(v10) !== a[k + 10] ||
+        Math.fround(v3) !== a[k + 3] || Math.fround(v7) !== a[k + 7] || Math.fround(v11) !== a[k + 11] || Math.fround(v15) !== a[k + 15];
+      if (chg) {
+        a[k] = v0; a[k + 1] = v1; a[k + 2] = v2; a[k + 3] = v3;
+        a[k + 4] = v4; a[k + 5] = v5; a[k + 6] = v6; a[k + 7] = v7;
+        a[k + 8] = v8; a[k + 9] = v9; a[k + 10] = v10; a[k + 11] = v11;
+        a[k + 12] = v12; a[k + 13] = v13; a[k + 14] = v14; a[k + 15] = v15;
+      }
+      return chg;
     }
     const e = _inst.multiplyMatrices(rec.mesh.matrixWorld, L).elements;
-    for (let i = 0; i < 16; i++) a[k + i] = e[i];
+    let chg = false;
+    for (let i = 0; i < 16; i++) {
+      const v = e[i];
+      if (!chg && Math.fround(v) !== a[k + i]) chg = true;
+      a[k + i] = v;
+    }
+    return chg;
   }
   // L as [sx, sy, sz, tx, ty, tz] when it is exactly a scale plus a translation
   function diagOf(L) {
@@ -1848,12 +1886,13 @@
     return true;
   }
   const _fallbackTexs = new Set();
+  const _rawMaps = [];
   let _pageHadDefers = false;
   function placeRig(rig) {
     let whole = true, stamped = 0;
     rig.loose.length = 0;
     _all.length = 0;
-    const rawMaps = [];
+    const rawMaps = _rawMaps; rawMaps.length = 0;
     for (let i = 0; i < _parts.length; i++) {
       const m0 = _parts[i] && _parts[i].material;
       rawMaps[i] = m0 && m0.map ? m0.map : null;
@@ -1894,9 +1933,8 @@
          transform (walk() wrote it a moment ago), because gore.js decomposes
          it for the flying limb and getWorldPosition callers read it; folding L
          into it would hand them a body-sized object at a corner offset. */
-      putInstance(p.mesh.instanceMatrix.array, rec.slot << 4, o.matrixWorld.elements, rec);
-      p.mDirty = true;
-      if (rec.parked) { rec.parked = false; p.unparked++; }
+      if (putInstance(p.mesh.instanceMatrix.array, rec.slot << 4, o.matrixWorld.elements, rec)) p.mDirty = true;
+      if (rec.parked) { rec.parked = false; p.unparked++; p.mDirty = true; }
       p.live++;
       if (!rec.hidden) hide(rec);       // the instance now carries this pose
       const c = m.color;
@@ -2348,6 +2386,7 @@
   const _away = [];
   let _hooked = null;
   function comeBack() { for (let i = 0; i < _away.length; i++) _away[i].visible = true; _away.length = 0; }
+  function _hideParkedRig(r) { if (r.parked && r.group.visible) { r.group.visible = false; _away.push(r.group); } }
   function hookScene() {
     const S = CBZ.scene;
     if (!S || _hooked === S) return;
@@ -2356,7 +2395,7 @@
     S.onBeforeRender = function () {
       if (before) before.apply(this, arguments);             // (systems/facial.js: the heads, and the cut for this camera)
       if (_away.length) comeBack();
-      rigs.forEach(function (r) { if (r.parked && r.group.visible) { r.group.visible = false; _away.push(r.group); } });
+      rigs.forEach(_hideParkedRig);
     };
     S.onAfterRender = function () { comeBack(); if (after) after.apply(this, arguments); };
   }
@@ -2401,6 +2440,9 @@
     tick(0, camera);
     return true;
   };
+  function _evictDupSlot(s) {
+    if (s && s.tex && s.tex._cbzLazy && !_fallbackTexs.has(s.tex)) releaseDuplicateSourceGpu(s.tex);
+  }
   function tick(dt, lens) {
     if (CBZ.CONFIG.PED_INSTANCED === false) { if (armed || pools.size) teardown(); return; }
     if (!THREE.InstancedMesh || !CBZ.scene) return;      // headless → no-op
@@ -2505,9 +2547,7 @@
     if (pageDeferred > defBefore) _pageHadDefers = true;
     if ((_pageHadDefers && _pageNew === 0 && pageDeferred === defBefore) || (slotOf.size > 0 && (stamp & 31) === 0)) {
       if (_pageNew === 0 && pageDeferred === defBefore) _pageHadDefers = false;
-      slotOf.forEach(function (s) {
-        if (s && s.tex && s.tex._cbzLazy && !_fallbackTexs.has(s.tex)) releaseDuplicateSourceGpu(s.tex);
-      });
+      slotOf.forEach(_evictDupSlot);
     }
   }
 

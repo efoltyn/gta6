@@ -1182,6 +1182,7 @@
   }
 
   // ---- V2 ------------------------------------------------------------------
+  let _dryOk = false, _dryX = NaN, _dryZ = NaN, _drySurge = 0, _dryAt = -1e9;
   function v2Step(A, P, dt) {
     // The LOCAL body integrates on the wall-clock delta (the cross-agent
     // feelDt contract) exactly like physics.js does, so the swimmer never
@@ -1190,7 +1191,32 @@
     if (!(fdt > 0)) fdt = dt;
     fdt = Math.min(0.1, Math.max(0.0005, fdt));
 
-    const overWater = !!pool || waterAt(A, P.pos.x, P.pos.z);
+    let overWater;
+    if (pool) {
+      overWater = true; _dryOk = false;
+    } else if (!swimming && !(A && A.surv)) {
+      const surge = CBZ.waterSurge ? (+CBZ.waterSurge() || 0) : 0;
+      const now = CBZ.now || 0;
+      const dx = P.pos.x - _dryX, dz = P.pos.z - _dryZ;
+      if (_dryOk && dx * dx + dz * dz < 1.0 && surge === _drySurge && now >= _dryAt && now - _dryAt < 500) {
+        overWater = false;
+      } else {
+        overWater = waterAt(A, P.pos.x, P.pos.z);
+        if (!overWater) { _dryOk = true; _dryX = P.pos.x; _dryZ = P.pos.z; _drySurge = surge; _dryAt = now; }
+        else _dryOk = false;
+      }
+    } else {
+      _dryOk = false;
+      overWater = waterAt(A, P.pos.x, P.pos.z);
+    }
+    if (!swimming && !overWater && !pool && !(A && A.surv)) {
+      S.sub = 0; S.headUnder = false; hidePrompt();
+      S.y = P.pos.y;
+      px = P.pos.x; pz = P.pos.z;
+      recoverBreath(P, dt);
+      publish(P);
+      return;
+    }
     const surf = pool ? pool.y : surfAt(P.pos.x, P.pos.z);
     let bed = pool ? pool.depth : bedDepthAt(P.pos.x, P.pos.z);
     // A BUILT FLOOR UNDER THE WATER (a slipway's ramp, a mole's steps, a

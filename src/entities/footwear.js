@@ -621,7 +621,7 @@
     if (!m) {
       m = new THREE.Mesh(G.upper, trimMat(color));
       m.name = "shoe";
-      m.castShadow = true; m.receiveShadow = true;
+      m.castShadow = false; m.receiveShadow = true;
       foot.add(m);
       leg.userData.cap = m;
     } else m.geometry = G.upper;
@@ -632,11 +632,11 @@
     // children: the sole unit (its own colour) and a sandal's bare foot (skin)
     let tr = m.userData.trim, sk = m.userData.skinFoot;
     if (G.trim) {
-      if (!tr) { tr = new THREE.Mesh(G.trim, trimMat(G.trimColor)); tr.name = "shoe_sole"; tr.castShadow = true; tr.receiveShadow = true; m.add(tr); m.userData.trim = tr; }
+      if (!tr) { tr = new THREE.Mesh(G.trim, trimMat(G.trimColor)); tr.name = "shoe_sole"; tr.castShadow = false; tr.receiveShadow = true; m.add(tr); m.userData.trim = tr; }
       tr.geometry = G.trim; tr.material = trimMat(G.trimColor); tr.visible = true;
     } else if (tr) tr.visible = false;
     if (G.skin) {
-      if (!sk) { sk = new THREE.Mesh(G.skin, trimMat(skin)); sk.name = "shoe_foot"; sk.castShadow = true; sk.receiveShadow = true; m.add(sk); m.userData.skinFoot = sk; }
+      if (!sk) { sk = new THREE.Mesh(G.skin, trimMat(skin)); sk.name = "shoe_foot"; sk.castShadow = false; sk.receiveShadow = true; m.add(sk); m.userData.skinFoot = sk; }
       sk.geometry = G.skin; sk.material = trimMat(skin); sk.visible = true;
     } else if (sk) sk.visible = false;
     foot.userData.flex = st.flex.slice();

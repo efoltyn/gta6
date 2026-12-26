@@ -8184,7 +8184,9 @@
   function legRootsHome(ch) {
     if (!ch || !ch._legRootsMoved || !ch.parts) return;
     const hy = hipYOf(ch);
-    for (const leg of [ch.parts.ll, ch.parts.rl]) if (leg && leg.userData._rootX != null) leg.position.set(leg.userData._rootX, hy, 0);
+    const ll = ch.parts.ll, rl = ch.parts.rl;
+    if (ll && ll.userData._rootX != null) ll.position.set(ll.userData._rootX, hy, 0);
+    if (rl && rl.userData._rootX != null) rl.position.set(rl.userData._rootX, hy, 0);
     ch._legRootsMoved = false;
   }
   function beginCharacterHipFrame(ch) {

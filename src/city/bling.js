@@ -494,7 +494,7 @@
   CBZ.cityPlayerBlingCount = function () { return _pMeshes ? _pMeshes.length : 0; };
 
   // ---- per-frame: maintain the dressed set (cheap, ≤60), time-slice the scan ----
-  let cursor = 0;
+  let cursor = 0, _blingAcc = 0;
   CBZ.onThird(34.7, function (dt) {
     // YOUR ice is worn wherever money is real (Gang City and the islands,
     // CBZ.economyMode): a watch bought on an island is on your wrist there.
@@ -512,11 +512,14 @@
     _pT -= dt || 0.016;
     if (_pDirty || _pT <= 0) { _pT = 1; _pDirty = false; syncPlayer(); syncPlayerRag(false); syncPlayerHat(false); }
     if (g.mode !== "city") { if (dressed.length) clearAll(); return; }
+    _blingAcc += dt || 0.016;
+    if (_blingAcc < 0.1) return;
+    _blingAcc = 0;
     // lazy idempotent wrapping — load order with peds.js/social.js doesn't matter,
     // wrappers chain through whatever is current.
     if (!_wRob) _wRob = wrapStrip("cityRobPed");
     if (!_wLoot) _wLoot = wrapStrip("cityLootCorpse");
-    const peds = CBZ.cityPeds, cam = CBZ.camera;
+    const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, cam = CBZ.camera;
     if (!peds || !cam || !cam.position) return;
     const camx = cam.position.x, camz = cam.position.z;
 

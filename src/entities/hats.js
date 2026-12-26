@@ -1197,7 +1197,7 @@
     const m = new THREE.Mesh(g, material());
     m.name = "hat:" + id;
     m.userData.hatId = id;
-    m.castShadow = true; m.receiveShadow = false;
+    m.castShadow = false; m.receiveShadow = false;
     return m;
   }
   // a deterministic pick (never the shared rng: appearance must be per seed)

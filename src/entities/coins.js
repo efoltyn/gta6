@@ -79,7 +79,7 @@
       lid.position.y = 0.31;
       grp.add(body, band, lid);
       grp.position.set(pos.x, pos.y, pos.z);
-      grp.castShadow = true;
+      grp.castShadow = false;
 
       // floor glow ring
       const ring = new THREE.Mesh(

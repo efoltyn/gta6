@@ -1047,7 +1047,9 @@
     TB.box(steel, r + 0.25, h / 2 + 0.5, 0, 0.08, h + 1, 0.6);
     for (let k = 0; k < 4; k++) TB.box(steel, r + 0.6, 2.5 + k * 2, 0, 0.08, 0.08, 0.9);
     const live = TB.flush(new THREE.Group(), "base-fuel-tank").map(function (m) {
-      const im = new THREE.InstancedMesh(m.geometry, m.material, N), q = new THREE.Matrix4(); (b.tanks || []).forEach(function (t, i) { im.setMatrixAt(i, q.makeTranslation(t[0], 0, t[1])); });
+      const mat = m.material ? m.material.clone() : m.material;
+      if (mat) mat._shared = false;
+      const im = new THREE.InstancedMesh(m.geometry, mat, N), q = new THREE.Matrix4(); (b.tanks || []).forEach(function (t, i) { im.setMatrixAt(i, q.makeTranslation(t[0], 0, t[1])); });
       im.name = "base-fuel-tank"; im.castShadow = im.receiveShadow = true; im.userData.dynamic = true; g.add(im); return im;
     });
     (b.tanks || []).forEach(function (t) {

@@ -72,7 +72,7 @@
     P.yard.cols.forEach((x,i)=>P.yard.rows.forEach((z,j)=>spots.push([x,z,(i*2+j*3+(j>1?1:0))%3,i,j])));
     kinds.forEach((o,k)=>{
       const at=spots.filter(s=>s[2]===k);if(!at.length)return;const q=new O.Frame(new THREE.Group(),0,0,0,0);hulk(q,o);
-      const geo=F.finishPaint(q,{skin:L.paint(pal[k][0]),band:L.paint(pal[k][1]),dark:M.dark,cover:M.white,rust:M.rust,wood:M.wood,steel:M.steel},{}).children[0].geometry,mesh=new THREE.InstancedMesh(geo,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide}),at.length);
+      const geo=F.finishPaint(q,{skin:L.paint(pal[k][0]),band:L.paint(pal[k][1]),dark:M.dark,cover:M.white,rust:M.rust,wood:M.wood,steel:M.steel},{}).children[0].geometry,mesh=new THREE.InstancedMesh(geo,F.vcMat?F.vcMat(true):(F._vcMatDS||(F._vcMatDS=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide}))),at.length);
       at.forEach(([x,z,,i,j],n)=>{const r=(i%2?Math.PI:0)+((C.hash01?C.hash01(x,z,0x91):.5)-.5)*.34+Math.PI/2*.18;mesh.setMatrixAt(n,m.makeRotationY(r).setPosition(x0+x,0,z0+z));const c=Math.abs(Math.sin(r)),w=o.L*.5*c+2.2,d=o.L*.5*Math.abs(Math.cos(r))+1;for(let t=-3;t<=3;t++){const px=x+Math.sin(r)*o.L*.14*t,pz=z+Math.cos(r)*o.L*.14*t;C.colliders&&C.colliders.push({minX:x0+px-2.1,maxX:x0+px+2.1,minZ:z0+pz-2.1,maxZ:z0+pz+2.1,y0:1.2,y1:5.4});}});
       mesh.name="boneyard "+k;mesh.castShadow=C.deviceClass!=="phone";mesh.receiveShadow=true;mesh.computeBoundingSphere();A.root.add(mesh);
     });

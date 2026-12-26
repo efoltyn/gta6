@@ -1033,7 +1033,7 @@ workfront: { tint: true, build(M, B) {
     const sat = !!(cur && cur.userData.seated), g = geometry(ch, kind, sat);
     if (!g) { strip(ch); return null; }
     let o = cur; if (o) stiff(o);
-    if (!o) { o = new THREE.Mesh(g, material(KINDS[kind].plastic, tint)); o.name = "worn-kit"; o.castShadow = true; o.receiveShadow = false; o.userData.clothingPart = "worn-kit"; }
+    if (!o) { o = new THREE.Mesh(g, material(KINDS[kind].plastic, tint)); o.name = "worn-kit"; o.castShadow = false; o.receiveShadow = false; o.userData.clothingPart = "worn-kit"; }
     o.geometry = g; o.material = material(KINDS[kind].plastic, tint); o.userData.kind = kind; o.userData.tint = tint;
     if (o.parent !== ch.body) ch.body.add(o);
     ch._wornKit = o;

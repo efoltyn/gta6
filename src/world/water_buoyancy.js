@@ -33,6 +33,7 @@
   function overWater(x, z) { return !!(CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)); }
 
   const FAR_M = 420;
+  const NPC_FAR_M = 600;
   let _wbFrame = 0;
   CBZ.onUpdate(38.5, function (dt) {
     if (CFG.WATER_V2 === false || !CBZ.hullSeakeep) return;
@@ -45,10 +46,13 @@
     if (!cars || !cars.length || !(dt > 0)) return;
     _wbFrame++;
     const cam = CBZ.camera && CBZ.camera.position, P = CBZ.player && CBZ.player.pos;
+    const isGuest = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    const surgeActive = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+    const inBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && isMarine(CBZ.player._vehicle))));
     // Deep inland downtown: stride boat seakeeping to 1-in-4 frames (zero visible
     // difference from behind skyscrapers; full 60 Hz whenever near coast or in a boat).
-    const inlandSkip = !arch && cam && cam.y < 32 && !(CBZ.player && CBZ.player._vehicle && isMarine(CBZ.player._vehicle)) &&
-      CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > (CBZ.seaShown === false ? 40 : 160);      // (no water in the last picture: core/drawpack.js)
+    const inlandSkip = !arch && !surgeActive && cam && cam.y < 220 && !inBoat &&
+      CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > (CBZ.seaShown === false ? 40 : 220);      // (no water in the last picture: core/drawpack.js)
     if (inlandSkip && (_wbFrame & 3) !== 0) return;
     if (inlandSkip) dt = Math.min(0.1, dt * 4);
 
@@ -60,23 +64,26 @@
       if (!car || car.dead || !car.group || !car.pos || car._airborne) continue;
       if (!isMarine(car)) continue;
       if (arch && car._world !== "archipelago") continue;   // a Gang City boat is not in this sea
+      if (isGuest && !car.player && !inlandSkip && ((_wbFrame + i) & 3) !== 0) continue;
       /* A HULL NOBODY CAN SEE DOES NOT RIDE THE SWELL. Every boat in the world
          ran the seakeeping solve every frame (1.3 ms of the phone profile's
          frame at the downtown spawn, the marina and the anchored fleet far
          out past the fog). An idle hull past FAR_M of the camera and the
-         player keeps its last pose; one somebody is in, or that is moving,
-         is solved as before. */
-      if (!car.player && !car.npcDriver && !(Math.abs(car.v || 0) > 0.2)) {
+         player keeps its last pose; non-player moving/NPC boats are capped at
+         NPC_FAR_M unless close or visible. */
+      if (!car.player) {
         const dc = cam ? (car.pos.x - cam.x) * (car.pos.x - cam.x) + (car.pos.z - cam.z) * (car.pos.z - cam.z) : 0;
         const dp = P ? (car.pos.x - P.x) * (car.pos.x - P.x) + (car.pos.z - P.z) * (car.pos.z - P.z) : 0;
-        if (dc > farM * farM && dp > farM * farM) continue;
+        const capM = (!car.npcDriver && !(Math.abs(car.v || 0) > 0.2)) ? farM : NPC_FAR_M;
+        if (dc > capM * capM && dp > capM * capM) continue;
       }
       // a hull on dry land belongs to the road path; one the water carried
       // over a street (a flood) is still the water's while there is water
       if (!overWater(car.pos.x, car.pos.z) &&
           !(CBZ.waterSample && CBZ.waterSample(car.pos.x, car.pos.z, _ws, car).wet)) { car._waveHeave = 0; continue; }
 
-      const st = CBZ.hullSeakeep(car, dt);
+      const hdt = (isGuest && !car.player && !inlandSkip) ? Math.min(0.1, dt * 4) : dt;
+      const st = CBZ.hullSeakeep(car, hdt);
       if (!st || !st.init) continue;
       const y = st.Y;
       car._waveHeave = y - car.group.position.y;    // read by the wake FX

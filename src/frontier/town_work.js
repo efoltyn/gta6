@@ -44,7 +44,7 @@
   }
   // ---------------------------------------------------------------- the box, and his arms under it
   if(!window.THREE)return;const THREE=window.THREE;let CARD=null,TAPE=null;
-  const box=(k)=>{CARD=CARD||new THREE.MeshLambertMaterial({color:0xa98358});TAPE=TAPE||new THREE.MeshLambertMaterial({color:0xc9b48a});const o=new THREE.Group(),w=.46+.08*H(k,3,1),h=.32+.08*H(k,5,2),a=new THREE.Mesh(new THREE.BoxGeometry(w,h,.36),CARD),b=new THREE.Mesh(new THREE.BoxGeometry(w+.004,h+.004,.06),TAPE);a.castShadow=true;o.add(a,b);o.userData.h=h;return o;};
+  const box=(k)=>{CARD=CARD||new THREE.MeshLambertMaterial({color:0xa98358});TAPE=TAPE||new THREE.MeshLambertMaterial({color:0xc9b48a});const o=new THREE.Group(),w=.46+.08*H(k,3,1),h=.32+.08*H(k,5,2),a=new THREE.Mesh(new THREE.BoxGeometry(w,h,.36),CARD),b=new THREE.Mesh(new THREE.BoxGeometry(w+.004,h+.004,.06),TAPE);a.castShadow=false;o.add(a,b);o.userData.h=h;return o;};
   const damp=(a,b,r,dt)=>a+(b-a)*(1-Math.exp(-r*dt));
   if(C.charPoses&&!C.charPoses.carryBox){const f=C.charPoses.carryBox=(ch,dt)=>{const J=ch.low||{},p=ch.parts||{},r=15;for(const [a,s] of [["la",1],["ra",-1]]){const q=p[a];if(q){q.rotation.x=damp(q.rotation.x,-.62,r,dt);q.rotation.y=damp(q.rotation.y,0,r,dt);q.rotation.z=damp(q.rotation.z,.10*s,r,dt);}if(J[a])J[a].rotation.x=damp(J[a].rotation.x,-1.02,r,dt);}};f.carry=true;}
   /* ONE ERRAND WITH A CAR: it comes, stops, they get out, do what they came for, get in, and it goes. `VISIT`: people

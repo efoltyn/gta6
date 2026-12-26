@@ -4018,6 +4018,7 @@
     }
     return out;
   };
+  let _outfitAcc = 0, _dripWrapDone = false, _castRecastDone = false, _castDealDone = false;
   CBZ.onThird(34.8, function (dt) {
     if (g.mode !== "city") {
       // (who comes into Frontier's jail as a visitor or by a hole in its wall is in his own there: frontier/jail.js)
@@ -4034,12 +4035,22 @@
       if (_pendingSwap) cancelSwap();
       return;
     }
-    ensureDripWrap();
-    ensureCastWraps();
+    if (!_dripWrapDone) { ensureDripWrap(); if (CBZ.cityPlayerDrip && CBZ.cityPlayerDrip._outfitWrap) _dripWrapDone = true; }
+    if (!_castRecastDone || !_castDealDone) {
+      ensureCastWraps();
+      if (CBZ.cityRecastForHour && CBZ.cityRecastForHour._fitWrap) _castRecastDone = true;
+      if (CBZ.cityPedDeal && CBZ.cityPedDeal._fitWrap) _castDealDone = true;
+    }
     ensureSaveWraps();
+    const w = worn();
+    const dirty = _appliedId !== w.id;
+    const changing = (g.cityOutfitChanging || 0) > 0;
+    _outfitAcc += dt || 0;
+    if (!dirty && !changing && _outfitAcc < 0.15) return;
+    dt = _outfitAcc;
+    _outfitAcc = 0;
     hydrateFitFromLedger();
     buildGangOutfits();
-    const w = worn();
     if (_appliedId !== w.id) applyPlayer();
     // §DISGUISE: the close look and the breakers. Nothing to do unless you
     // wear somebody's uniform.

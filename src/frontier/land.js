@@ -208,28 +208,41 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
      that looks and however high the lens hangs behind him: it is haze there (LIM, above). */
   // (the parcels that rise are drawn a dozen to a call, the same points: the whole range costs a phone ten draws more, not eighty)
   let LOW=null;
+  function mergeLand(L,root,isLow){
+    if(L.length<2)return null;
+    const one=L[0].m.geometry,keys=Object.keys(one.attributes);if(!one.index)return null;
+    let totalV=0,totalI=0;
+    for(const o of L){const g=o.m.geometry;if(!g.index)return null;const gk=Object.keys(g.attributes);if(gk.length!==keys.length||!keys.every(k=>g.attributes[k]&&g.attributes[k].itemSize===one.attributes[k].itemSize))return null;totalV+=g.attributes.position.count;totalI+=g.index.array.length;}
+    const g=new THREE.BufferGeometry(),I=new (totalV>65535?Uint32Array:Uint16Array)(totalI);
+    for(const k of keys){const w=one.attributes[k].itemSize,A=new Float32Array(totalV*w);let off=0;for(const o of L){const arr=o.m.geometry.attributes[k].array;A.set(arr,off);off+=arr.length;}g.setAttribute(k,new THREE.BufferAttribute(A,w));}
+    let vOff=0,iOff=0;for(const o of L){const ix=o.m.geometry.index.array,vc=o.m.geometry.attributes.position.count;for(let i=0;i<ix.length;i++)I[iOff+i]=ix[i]+vOff;vOff+=vc;iOff+=ix.length;}
+    g.setIndex(new THREE.BufferAttribute(I,1));g.computeBoundingSphere();
+    const m=new THREE.Mesh(g,L[0].m.material);m.receiveShadow=true;m.userData.terrain=m.userData.block=true;m.name="Frontier land";root.add(m);
+    for(const o of L){root.remove(o.m);o.m.geometry.dispose();}
+    const s=g.boundingSphere;return isLow?{m,x:s.center.x,z:s.center.z,r:s.radius}:m;
+  }
   F.farLand=root=>{
-    const low=[],B=new Map();let high=0;
+    const low=[],B=new Map(),LB=new Map();let high=0,blocks=0;
     for(const m of root.children)if((m.name==="Frontier land"||m.name==="Frontier mesa")&&!m.userData.block){
       const g=m.geometry,a=g.attributes.position.array;if(!a)continue;if(!g.boundingSphere)g.computeBoundingSphere();const s=g.boundingSphere,o={m,x:s.center.x,z:s.center.z,r:s.radius};
       // (outside the belt whatever stands there, a dune or a mesa, is haze at that distance)
       let mid=1e9;for(let i=1;i<a.length;i+=3)mid=Math.min(mid,axis(a[i-1],a[i+1]));
-      if(mid>=BELT){low.push(o);continue;}
+      if(mid>=BELT){
+        if(m.name==="Frontier land"){const k=Math.floor((s.center.x+8000)/1200)+","+Math.floor((s.center.z+8000)/1200)+","+m.material.uuid;LB.has(k)?LB.get(k).push(o):LB.set(k,[o]);}
+        else low.push(o);
+        continue;
+      }
       high++;const k=Math.floor((s.center.x+8000)/1600)+","+Math.floor((s.center.z+8000)/1200)+m.material.uuid;B.has(k)?B.get(k).push(o):B.set(k,[o]);
     }
-    if(!high)return{low,high,blocks:0};
-    for(const L of B.values()){
-      if(L.length<2)continue;const g=new THREE.BufferGeometry(),one=L[0].m.geometry,n=one.attributes.position.count,ix=one.index.array,I=new (n*L.length>65535?Uint32Array:Uint16Array)(ix.length*L.length);
-      for(const k in one.attributes){const w=one.attributes[k].itemSize,A=new Float32Array(n*w*L.length);L.forEach((o,q)=>A.set(o.m.geometry.attributes[k].array,q*n*w));g.setAttribute(k,new THREE.BufferAttribute(A,w));}
-      L.forEach((o,q)=>{for(let i=0;i<ix.length;i++)I[q*ix.length+i]=ix[i]+q*n;});g.setIndex(new THREE.BufferAttribute(I,1));g.computeBoundingSphere();
-      const m=new THREE.Mesh(g,L[0].m.material);m.receiveShadow=true;m.userData.terrain=m.userData.block=true;m.name="Frontier land";root.add(m);for(const o of L){root.remove(o.m);o.m.geometry.dispose();}
-    }
+    if(!high&&!LB.size)return{low,high,blocks:0};
+    for(const L of B.values()){if(mergeLand(L,root,false))blocks++;}
+    for(const L of LB.values()){const merged=mergeLand(L,root,true);if(merged){low.push(merged);blocks++;}else for(const o of L)low.push(o);}
     C.cityDistantLandmarkFar=Math.max(C.cityDistantLandmarkFar||0,8400);
     const first=!LOW;LOW=low;let n=0;if(first)C.onAlways?.(91.8,()=>{
       if(n++%15||!C.sight)return;const V=C.sight(),most=V.airborne?1e9:Math.max(1400,V.horizon+180);
       for(const t of LOW)t.m.layers.mask=Math.hypot(t.x-V.x,t.z-V.z)-t.r<most?1:0;                                  // (core/farcull.js puts its pools away the same way)
     });
-    return{low,high,blocks:B.size};
+    return{low,high,blocks};
   };
 
   // ---- streets, yards, paths --------------------------------------------------

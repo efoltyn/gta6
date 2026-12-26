@@ -652,13 +652,17 @@
   // After the source producers (water_wake.js runs at 60) and before render.
   CBZ.onUpdate(60.5, function (dt) {
     if (!on() || !waterMode()) { if (built) dispose(); return; }
-    // Deep inland downtown (>180 m from sea, below rooftop height, dry street):
+    // Deep inland downtown (>220 m from sea, below high-rise/flight height, dry street):
     // skip the 2 offscreen WebGL wake+foam render passes completely so distant
     // harbor boats never stall the downtown GPU pipeline.
+    const _wfMode = CBZ.game && CBZ.game.mode;
+    const _wfIsland = !!(CBZ.islandModeOn && _wfMode && CBZ.islandModeOn(_wfMode)) || _wfMode === "archipelago";
+    const _wfSurge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+    const _wfInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
     const cam = CBZ.camera && CBZ.camera.position;
-    if (cam && cam.y < 32 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function") {
+    if (!_wfIsland && !_wfSurge && !_wfInBoat && cam && cam.y < 220 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function") {
       const inland = CBZ.waterField.coastAt(cam.x, cam.z);
-      if (inland > 180 && !(CBZ.cityWaterAt && CBZ.cityWaterAt(cam.x, cam.z))) {
+      if (inland > 220 && !(CBZ.cityWaterAt && CBZ.cityWaterAt(cam.x, cam.z))) {
         srcN = 0; stampN = 0; bandN = 0;
         if (built && gain > 0) { gain = 0; U.uWakeBox.value.w = 0; box.valid = false; }
         return;

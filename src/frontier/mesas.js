@@ -171,7 +171,7 @@ if(vMesa.x>0.01){
   F.mesas=(A,opts,paint)=>{
     if(!F.landSkin)return[];MAT=MAT||material(opts);const out=[];
     for(const q of LIST){
-      const s=shape(q,paint),m=new THREE.Mesh(s.g,MAT);m.name="Frontier mesa";m.userData.terrain=true;m.receiveShadow=true;m.castShadow=true;A.root.add(m);out.push(m);
+      const s=shape(q,paint),m=new THREE.Mesh(s.g,MAT);m.name="Frontier mesa";m.userData.terrain=true;m.receiveShadow=true;m.castShadow=false;A.root.add(m);out.push(m);
       for(const b of s.blocks)if(b.s>1.5&&C.colliders)C.colliders.push({minX:b.x-b.s*.8,maxX:b.x+b.s*.8,minZ:b.z-b.s*.8,maxZ:b.z+b.s*.8,y0:b.y-b.s,y1:b.y+b.s*.62});
     }
     if(C.markCollidersDirty)C.markCollidersDirty();return out;

@@ -3775,6 +3775,7 @@
       if (J.k >= tile.idx.length) while (J.st < stations.length) {
         station(P, P.stations[stations[J.st++]]); frame(0, 0, 0);
         if (J.vcuts) J.vcuts.push(nv, ni, J.rng ? J.rng.length : 0);
+        if (now() >= end) break;
       }
     } finally { FAR = false; IDS = false; tY = 0; }
     J.ms += now() - t0;

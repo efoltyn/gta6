@@ -258,6 +258,7 @@
         if (!o.isMesh || o.isInstancedMesh || !o.geometry || Array.isArray(o.material) || !o.material) return;
         let m = o.material, colored = false, sig = null;
         if (isPaint(m) && (sig = paintKey(m))) { m = paintShared(sig, m).mat; colored = true; }
+        else if (!sheetOn()) m = instTwin(m);
         if (seenM.has(m)) return; seenM.add(m);
         if (sheetOn()) { const k = colored ? "" : classOf(m); out.push(sheetMesh({ mat: k ? classMat(k) : m, colored: colored || !!k, cast: false }, 3)); return; }
         const im = new THREE.InstancedMesh(o.geometry, m, 1);
@@ -405,6 +406,21 @@
       v.replace("void main() {", "void main() {\n" + PULL + more);
     if (colored) sh.fragmentShader = "#ifndef USE_COLOR\n#define USE_COLOR\n#endif\n" + sh.fragmentShader;
   }
+  // lightweight non-sheet twin so InstancedMesh pools never share a Three.js
+  // properties.get(mat) slot with live non-instanced car Meshes (avoids per-draw
+  // isInstancedMesh thrash in WebGLRenderer setProgram -> getParameters).
+  const instTwins = new WeakMap();
+  function instTwin(m) {
+    if (!m) return m;
+    let t = instTwins.get(m); if (t) return t;
+    t = Object.create(m);
+    const own = new THREE.MeshBasicMaterial();
+    const set = function (k, v) { Object.defineProperty(t, k, { value: v, writable: true, configurable: true, enumerable: true }); };
+    let more = 0;
+    set("uuid", own.uuid); Object.defineProperty(t, "id", { value: own.id }); set("_listeners", {}); set("_cbzInstTwin", true);
+    Object.defineProperty(t, "version", { configurable: true, get: function () { return m.version + more; }, set: function (v) { more = v - m.version; } });
+    instTwins.set(m, t); return t;
+  }
   // the same material, drawn off the sheet: whatever is asked of it is asked of the one the cars wear
   const twins = new WeakMap();
   function twin(m, colored) {
@@ -544,7 +560,8 @@
       mesh: null, cap: 0, members: [], dirty: true, emptyAt: 0, warmUntil: isNewShader ? (frame + 3) : 0, nIn: 0, nAll: 0, stale: 0, short: false, ix: null,
     };
     if (paint) { p.paintRec = paintShared(paintSigKey, src.material); p.paintRec.refs++; p.mat = p.paintRec.mat; p.colored = true; }
-    else if (plain) { p.mat = classMat(plain); p.colored = true; } else p.mat = src.material;
+    else if (plain) { p.mat = classMat(plain); p.colored = true; }
+    else p.mat = sheet ? src.material : instTwin(src.material);
     p.cap = sheet ? 3000 : CHUNK;
     p.mesh = makeMesh(p, p.cap);
     // (a pool whose program is still with the driver is left out of the picture: the car
@@ -590,8 +607,12 @@
       arr.set(WARM, 0);
       if (col) { col[0] = col[1] = col[2] = 1; }
       p.mesh.count = 1; p.mesh.visible = true; p.nIn = p.nAll = 1;
+      if (p.mesh.instanceMatrix.clearUpdateRanges) { p.mesh.instanceMatrix.clearUpdateRanges(); p.mesh.instanceMatrix.addUpdateRange(0, 16); }
       p.mesh.instanceMatrix.needsUpdate = true;
-      if (col) p.mesh.instanceColor.needsUpdate = true;
+      if (col) {
+        if (p.mesh.instanceColor.clearUpdateRanges) { p.mesh.instanceColor.clearUpdateRanges(); p.mesh.instanceColor.addUpdateRange(0, 3); }
+        p.mesh.instanceColor.needsUpdate = true;
+      }
       p.dirty = false;
       return;
     }
@@ -614,8 +635,14 @@
     p.nAll = n;
     p.mesh.count = p.nIn;
     p.mesh.visible = p.nIn > 0;
-    p.mesh.instanceMatrix.needsUpdate = true;
-    if (col) p.mesh.instanceColor.needsUpdate = true;
+    if (n > 0) {
+      if (p.mesh.instanceMatrix.clearUpdateRanges) { p.mesh.instanceMatrix.clearUpdateRanges(); p.mesh.instanceMatrix.addUpdateRange(0, n * 16); }
+      p.mesh.instanceMatrix.needsUpdate = true;
+      if (col) {
+        if (p.mesh.instanceColor.clearUpdateRanges) { p.mesh.instanceColor.clearUpdateRanges(); p.mesh.instanceColor.addUpdateRange(0, n * 3); }
+        p.mesh.instanceColor.needsUpdate = true;
+      }
+    }
     p.dirty = false;
     if (!p.members.length && !p.emptyAt) p.emptyAt = frame || 1;
   }

@@ -178,7 +178,12 @@
   const filt = (type, f, q, db) => { const b = C.createBiquadFilter(); b.type = type; b.frequency.value = f; b.Q.value = q == null ? 0.7 : q; if (db != null) b.gain.value = db; return b; };
   const src = (b, rate, off) => { const s = C.createBufferSource(); s.buffer = b; s.loop = true; s.playbackRate.value = rate || 1; s.start(C.currentTime, off || 0); return s; };
   const chain = (...n) => { for (let i = 0; i + 1 < n.length; i++) n[i].connect(n[i + 1]); return n[n.length - 1]; };
-  const to = (p, v, tau) => p.setTargetAtTime(v, C.currentTime, tau);
+  const to = (p, v, tau, eps) => {
+    const tol = eps != null ? eps : Math.max(0.001, Math.abs(v) * 0.015);
+    if (p._lv !== undefined && Math.abs(v - p._lv) <= tol) return;
+    p._lv = v;
+    p.setTargetAtTime(v, C.currentTime, tau);
+  };
   const now = () => (typeof performance !== "undefined" ? performance.now() : 0) * 0.001;
 
   let rig = null, fed = 0;
@@ -211,8 +216,16 @@
   }
   function stop() {
     const R = rig; rig = null; if (!R || !C) return; const t = C.currentTime;
-    for (const g of [R.eng, R.roar, R.wet, R.stones, R.wind, R.cry, R.scr]) { try { g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.06); } catch (e) {} }
+    const outs = [R.eng, R.roar, R.wet, R.stones, R.wind, R.cry, R.scr];
+    for (const g of outs) { try { g.gain._lv = undefined; g.gain.cancelScheduledValues(t); g.gain.setTargetAtTime(0.0001, t, 0.06); } catch (e) {} }
     for (const s of R.all.concat([R.sOn, R.sOff])) if (s) { try { s.stop(t + 0.5); } catch (e) {} }
+    setTimeout(function () {
+      for (const n of outs) { try { n.disconnect(); } catch (e) {} }
+      for (const n of [R.pre, R.sh, R.p1, R.p2, R.p3, R.lp, R.hp, R.sp, R.on, R.off, R.airF, R.air, R.beat, R.g1, R.g2, R.roarF, R.wetF, R.stoneF, R.windF, R.cryF, R.scrF]) {
+        if (n) { try { n.disconnect(); } catch (e) {} }
+      }
+      for (const s of R.all.concat([R.sOn, R.sOff])) if (s) { try { s.disconnect(); } catch (e) {} }
+    }, 600);
   }
   function shot(b, out, vol, rate, at, dur, f) {
     const s = C.createBufferSource(), g = gain(vol); s.buffer = b; s.playbackRate.value = rate; if (f) chain(s, f, g, out); else chain(s, g, out);
@@ -250,7 +263,7 @@
     to(R.p1.frequency, F.pipe[0] * tone, 0.1); to(R.p2.frequency, F.body[0] * tone, 0.1); to(R.p3.frequency, F.rasp[0] * tone, 0.1);
     to(R.lp.frequency, clamp(F.shut * (1.35 + rev * 1.3) + F.open * load * (0.35 + rev * 0.65), 200, 16000), 0.05);
     const vol = F.vol * 0.36 * (0.52 + idle * 1.0 + rev * 0.20 + load * (0.20 + rev * 0.24)) * (crank ? 0.9 : 1);
-    if (S.shifted) { R.eng.gain.cancelScheduledValues(t); R.eng.gain.setTargetAtTime(vol * 0.28, t, 0.012); R.eng.gain.setTargetAtTime(vol, t + 0.085, 0.030); if (F.pops > 0.6 && want > 0.7) pop(R, F, t + 0.05, 1.1); }
+    if (S.shifted) { R.eng.gain._lv = undefined; R.eng.gain.cancelScheduledValues(t); R.eng.gain.setTargetAtTime(vol * 0.28, t, 0.012); R.eng.gain.setTargetAtTime(vol, t + 0.085, 0.030); if (F.pops > 0.6 && want > 0.7) pop(R, F, t + 0.05, 1.1); }
     else if (!(R.cutTo > t)) to(R.eng.gain, vol, 0.045); if (S.shifted) R.cutTo = t + 0.13;
     // down a gear with the foot off: a stab of gas between the two, for those that do it
     if (S.gear < R.gear && want < 0.3 && F.pops > 0.3 && rev > 0.25) R.load = Math.max(R.load, 0.55); R.gear = S.gear || 0;
@@ -275,13 +288,13 @@
     const G = GROUND[S.ground] || GROUND.asphalt, dry = S.water ? 0 : 1, down = S.air ? 0 : dry, wet = clamp(S.wet || 0, 0, 1) * (S.ground === "asphalt" || S.ground === "setts" || !S.ground ? 1 : 0.35), h = F.hush, q = clamp(v / 27, 0, 3), skid = clamp(S.skid || 0, 0, 1), loose = 1 - G.cry;
     // the tread: nothing at a walk, as loud as a quiet engine at sixty, twice that at a hundred and twenty
     const roar = down * h * G.roar[1] * 0.105 * Math.pow(q, 1.25) * (s ? 0.85 : 1); to(R.roarF.frequency, G.roar[0] * (0.7 + 0.45 * Math.min(1.8, q)) * (s ? 1.5 : 1), 0.08); to(R.roar.gain, 0.0001 + roar * (1 + wet * 0.4), 0.08);
-    to(R.wet.gain, 0.0001 + down * wet * (0.35 + h * 0.65) * 0.060 * Math.pow(q, 1.1), 0.08);
+    if (wet > 0.2 && skid > 0.1) to(R.wet.gain, 0.0001 + wet * (0.03 + skid * 0.10), 0.04);
+    else to(R.wet.gain, 0.0001 + down * wet * (0.35 + h * 0.65) * 0.060 * Math.pow(q, 1.1), 0.08);
     const pebbles = down * G.grain[1] * (0.45 + h * 0.4) * (0.20 * Math.pow(Math.min(1.4, q), 0.8) + skid * loose * 0.22); to(R.stoneF.frequency, G.grain[0] * (0.8 + 0.4 * Math.min(1.5, q)), 0.08); to(R.stone.playbackRate, clamp(0.35 + q * 0.75 + skid * loose * 0.4, 0.2, 2), 0.08); to(R.stones.gain, 0.0001 + pebbles, 0.05);
     // the wind goes with the square of it, in gusts, and through an open car it is most of what one hears
     R.gust += ((0.72 + rnd() * 0.56) - R.gust) * Math.min(1, dt * 3.2); const open = S.open == null ? 0 : S.open; to(R.windF.frequency, (330 + 330 * Math.min(2, v / 40)) * (s ? 1.7 : 1), 0.1); to(R.wind.gain, 0.0001 + dry * (h * 0.65 + open * 1.1) * 0.080 * Math.pow(v / 40, v < 40 ? 2.1 : 1.1) * R.gust, 0.09);
     // rubber cries on what is hard and dry, hisses in the wet, and scrabbles on the rest (stones, above)
     const cry = (S.air ? 0 : skid * skid) * G.cry * (1 - wet * 0.72), hz = (520 + skid * 260 + Math.min(1, v / 30) * 130) * (1 + (R.gust - 1) * 0.30); to(R.c1.frequency, hz, 0.05); to(R.c2.frequency, hz * 1.071, 0.05); to(R.cryF.frequency, hz * 1.95, 0.05); to(R.cry.gain, 0.0001 + cry * 0.15, skid > 0.05 ? 0.035 : 0.08);
-    if (wet > 0.2 && skid > 0.1) to(R.wet.gain, 0.0001 + wet * (0.03 + skid * 0.10), 0.04);
     to(R.scr.gain, 0.0001 + clamp(S.scrape || 0, 0, 1) * 0.34, 0.03);
   }
   // the wheels come down after a jump, or into a hole: the springs, the arches, the tool box
@@ -333,7 +346,7 @@
     }
     const Y = CBZ.player && CBZ.player._vehicle, uvx = (Y && Y.vx) || 0, uvz = (Y && Y.vz) || 0, fx = cam.x, m = CBZ.camera.matrixWorld && CBZ.camera.matrixWorld.elements;
     for (const P of pass) {
-      const q = P.car; if (!q) { to(P.g.gain, 0.0001, 0.05); continue; }
+      const q = P.car; if (!q) { if (P.g.gain._lv !== 0.0001) to(P.g.gain, 0.0001, 0.05, 0); continue; }
       const dx = q.pos.x - ear.x, dz = q.pos.z - ear.z, d = Math.max(1.5, Math.hypot(dx, dz)), qx = q.vx || Math.sin(q.heading || 0) * (q.v || 0), qz = q.vz || Math.cos(q.heading || 0) * (q.v || 0), s = Math.hypot(qx, qz);
       P.k += ((P.go || q.dead ? 0 : 1) - P.k) * Math.min(1, dt * 7); if (P.k < 0.01 && P.go) { P.car = null; P.go = false; continue; }
       const away = ((qx - uvx) * dx + (qz - uvz) * dz) / d, dop = clamp(343 / (343 + away), 0.80, 1.25), near = Math.pow(Math.min(1, 5.5 / d), 1.15), side = m ? clamp((dx * m[0] + dz * m[2]) / d, -1, 1) : 0, inside = Y ? 0.55 : 1;
@@ -342,7 +355,7 @@
       const gear = s / 7.5, frac = 0.42 + 0.34 * (gear - Math.floor(gear)); to(P.e.playbackRate, (P.big ? 0.30 : 0.62) * (0.7 + frac) * dop, 0.07); to(P.eg.gain, P.ev ? 0.0001 : (P.big ? 0.60 : 0.30), 0.08);
     }
   }
-  function quiet() { for (const P of pass) if (C && C.state !== "closed") { P.car = null; P.k = 0; try { P.g.gain.setTargetAtTime(0.0001, C.currentTime, 0.05); } catch (e) {} } }
+  function quiet() { for (const P of pass) if (C && C.state !== "closed") { P.car = null; P.k = 0; if (P.g.gain._lv !== 0.0001) { P.g.gain._lv = 0.0001; try { P.g.gain.setTargetAtTime(0.0001, C.currentTime, 0.05); } catch (e) {} } } }
 
   // made while the world is, not when somebody first drives past (audio.js initAudio)
   function ready() { const c = CBZ.getAudioCtx && CBZ.getAudioCtx(); if (!c || c.state === "closed") return; stuff(c); engBuf("i4"); }

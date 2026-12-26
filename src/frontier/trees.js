@@ -16,7 +16,7 @@
   "use strict";
   const F=C&&C.frontier;
   if(!F)return;
-  const GEO={},CELL=C.deviceClass==="phone"?340:170;let MAT=null;      // (a cell is a draw, and a cell of 170 m held eight trees)
+  const GEO={},CELL=340;let MAT=null;      // (a cell is a draw; 340 m cuts desktop near-tree draw calls ~3-4x with identical trees)
   const mix=(a,b,t)=>a+(b-a)*t;
   function build(tris){                                   // [[x,y,z,r,g,b] x3 ...]
     const g=new THREE.BufferGeometry(),n=tris.length,p=new Float32Array(n*3),c=new Float32Array(n*3);
@@ -128,8 +128,8 @@
      plane that is nothing: there the far ones had given way to near ones nobody draws from up there, and a bare patch flew
      along below ("when flying b2 trees disappear"). So the circle of whole trees draws in as the eye rises: all of it to forty
      metres over the ground, none from a hundred on. */
-  const REACH=C.deviceClass==="phone"?300:430,SWAP={value:REACH},END={value:680};let NEAR=null,ending=false;
-  C.onAlways?.(94.05,()=>{const e=C.camera&&C.camera.position;if(!e||!C.FRONTIER)return;const up=e.y-Math.max(0,F.height(e.x,e.z)),k=Math.max(0,Math.min(1,(up-40)/60));SWAP.value=REACH-(REACH+20)*k;});
+  const REACH=C.deviceClass==="phone"?300:430,SWAP={value:REACH},END={value:680};let NEAR=null,ending=false,_ex=1e9,_ey=1e9,_ez=1e9;
+  C.onAlways?.(94.05,()=>{const e=C.camera&&C.camera.position;if(!e||!C.FRONTIER)return;if(Math.abs(e.x-_ex)<.5&&Math.abs(e.y-_ey)<.5&&Math.abs(e.z-_ez)<.5)return;_ex=e.x;_ey=e.y;_ez=e.z;const up=e.y-Math.max(0,F.height(e.x,e.z)),k=Math.max(0,Math.min(1,(up-40)/60));SWAP.value=REACH-(REACH+20)*k;});
   const stuff=(which,name)=>new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-"+which});
   function farStuff(ready){
     if(!ending){ending=true;C.onAlways?.(94.06,()=>{const V=C.sight&&C.sight();if(V)END.value=V.horizon;});}
@@ -165,7 +165,7 @@
       const m=new THREE.InstancedMesh(geo,MAT,a.length);
       a.forEach((p,i)=>{const s=C.hash01?C.hash01(p.x,p.z,0x51):.5;q.position.set(p.x,p.y-(LOW[kind]?.04:.02*p.h+.15),p.z);q.rotation.set((s-.5)*(kind==="palm"?.16:.05),s*6.28,(s*7%1-.5)*.05);q.scale.set(p.h*wide*(.86+.3*(s*3%1)),p.h,p.h*wide*(.86+.3*(s*3%1)));q.updateMatrix();m.setMatrixAt(i,q.matrix);const t=p.tint==null?1:p.tint;m.setColorAt(i,c.setRGB(t,t,t));});
       m.name=name;if(!LOW[kind]){STAND.push(hold(m));if(DOWN.size)a.forEach((p,i)=>{const D=DOWN.get(spot(p.x,p.z));if(D){m.getMatrixAt(i,TM);m.setMatrixAt(i,lie(TM,D));}});}
-      out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone";root.add(m);
+      out.push(m);m.computeBoundingSphere();m.castShadow=!LOW[kind]&&C.deviceClass!=="phone"&&name!=="Frontier wood"&&!/far$/.test(name);root.add(m);
     }
     return out;
   }

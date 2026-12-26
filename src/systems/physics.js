@@ -129,7 +129,7 @@
     CBZ.colliderBroadphaseStats = { colliders: colCount, buckets: colBuckets.size };
   }
 
-  CBZ.markCollidersDirty = function () { colDirty = true; carStale = true; gridWork.dirtied++; };
+  CBZ.markCollidersDirty = function () { colDirty = true; gridWork.dirtied++; };
 
   /* INCREMENTAL EDITS. The city holds ~142k colliders; a full rebuild costs
      tens of ms, and it used to run once per EDIT whenever a query landed
@@ -3344,12 +3344,16 @@
     if (sync) { platCount = plats.length; platTailMark(); }
   };
   // The candidate list under a point: one Map lookup plus the giants.
+  const _platOut = [];
   function platsAt(x, z) {
     platFresh();
     const b = platBuckets.get(colKey(Math.floor(x / PLAT_CELL), Math.floor(z / PLAT_CELL)));
     if (!b) return platGiant.length ? platGiant : EMPTY_PLATS;
     if (!platGiant.length) return b;
-    return b.concat(platGiant);
+    _platOut.length = 0;
+    for (let i = 0; i < b.length; i++) _platOut.push(b[i]);
+    for (let i = 0; i < platGiant.length; i++) _platOut.push(platGiant[i]);
+    return _platOut;
   }
   CBZ.platformGridAudit = function () {
     const plats = CBZ.platforms || [];
@@ -3388,24 +3392,31 @@
   function platCeilAt(x, z, feetY, headY) {
     const plats = CBZ.platforms;
     if (!plats || !plats.length) return Infinity;
-    const cand = platsAt(x, z);
+    platFresh();
+    const b = platBuckets.get(colKey(Math.floor(x / PLAT_CELL), Math.floor(z / PLAT_CELL)));
+    const gn = platGiant.length;
+    if (!b && !gn) return Infinity;
     let best = Infinity, floor = null;
-    for (let i = 0; i < cand.length; i++) {
-      const p = cand[i];
-      if (p.ramp || p.surf || p.noCeil) continue;
-      if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
-      if (p.obb) {
-        const o = p.obb, rx = x - o.cx, rz = z - o.cz;
-        const a = rx * o.ux + rz * o.uz, c = rx * o.uz - rz * o.ux;
-        if (a < -o.hl || a > o.hl || c < -o.hw || c > o.hw) continue;
+    for (let pass = 0; pass < 2; pass++) {
+      const cand = pass === 0 ? b : (gn ? platGiant : null);
+      if (!cand) continue;
+      for (let i = 0; i < cand.length; i++) {
+        const p = cand[i];
+        if (p.ramp || p.surf || p.noCeil) continue;
+        if (x < p.minX || x > p.maxX || z < p.minZ || z > p.maxZ) continue;
+        if (p.obb) {
+          const o = p.obb, rx = x - o.cx, rz = z - o.cz;
+          const a = rx * o.ux + rz * o.uz, c = rx * o.uz - rz * o.ux;
+          if (a < -o.hl || a > o.hl || c < -o.hw || c > o.hw) continue;
+        }
+        const bot = p.top - (p.thick != null ? p.thick : PLAT_THICK);
+        if (bot < headY - 0.5) continue;                 // already through it: not this body's ceiling
+        // a surface lower than a standing body over the floor you are on is a
+        // ledge you are beside, not a ceiling to be pressed down under
+        if (floor === null) floor = groundAt(x, z, feetY);
+        if (bot < floor + 1.55) continue;
+        if (bot < best) best = bot;
       }
-      const bot = p.top - (p.thick != null ? p.thick : PLAT_THICK);
-      if (bot < headY - 0.5) continue;                 // already through it: not this body's ceiling
-      // a surface lower than a standing body over the floor you are on is a
-      // ledge you are beside, not a ceiling to be pressed down under
-      if (floor === null) floor = groundAt(x, z, feetY);
-      if (bot < floor + 1.55) continue;
-      if (bot < best) best = bot;
     }
     return best;
   }
@@ -3423,15 +3434,31 @@
     const h = m && m.height > 0.5 ? m.height : 1.82;
     return h > BODY_H ? h : BODY_H;
   }
+  let _cdStamp = -1, _cdX = NaN, _cdY = NaN, _cdZ = NaN, _cdProne = false, _cdMount = null, _cdDuck = false, _cdCrouch = false, _cdForceProne = false;
   function ceilDuck() {
+    const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
+    const pr = !!player.prone, mt = player._mountedAnimal || null;
+    const stamp = CBZ._matrixOwnStamp;
+    if (stamp != null && stamp === _cdStamp && px === _cdX && py === _cdY && pz === _cdZ && pr === _cdProne && mt === _cdMount) {
+      player._ceilDuck = _cdDuck;
+      if (_cdDuck) {
+        if (_cdCrouch) player.crouch = true;
+        if (_cdForceProne) player.prone = true;
+      }
+      return;
+    }
+    _cdStamp = stamp != null ? stamp : -1;
+    _cdX = px; _cdY = py; _cdZ = pz; _cdProne = pr; _cdMount = mt;
+    _cdDuck = false; _cdCrouch = false; _cdForceProne = false;
     player._ceilDuck = false;
     if (!player.prone && !player._mountedAnimal) {
       const crown = standCrown();
-      const room = CBZ.ceilingOver(player.pos.x, player.pos.z, player.pos.y, player.pos.y + crown) - player.pos.y;
+      const room = CBZ.ceilingOver(px, pz, py, py + crown) - py;
       if (room < crown + 0.02) {
+        _cdDuck = true; _cdCrouch = true;
         player._ceilDuck = true;
         player.crouch = true;
-        if (room < crown * CROUCH_BODY_H / BODY_H + 0.02) player.prone = true;
+        if (room < crown * CROUCH_BODY_H / BODY_H + 0.02) { _cdForceProne = true; player.prone = true; }
       }
     }
   }

@@ -515,7 +515,8 @@
     // is anyone (incl. the player) a live threat to the principal?
     let th = q.rage && !q.rage.dead ? q.rage : null;
     if (!th) {
-      const peds = CBZ.cityPeds || [];
+      if (camD2(p.pos.x, p.pos.z) > 80 * 80) return;
+      const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
       for (let i = 0; i < peds.length; i++) {
         const o = peds[i];
         if (!o || o.dead || o === q || o === p) continue;
@@ -798,6 +799,7 @@
   // ============================================================
   //  PER-FRAME — order 35.8 (just after vips.js at 35.7).
   // ============================================================
+  let _milliAcc = 0;
   CBZ.onThird(35.8, function (dt) {
     if (g.mode !== "city") return;
     const A = arena(); if (!A || !CBZ.cityPeds || !CBZ.cityPeds.length) return;
@@ -809,6 +811,21 @@
       M.gala = galaSpot();
       M.galaCD = 8;     // first gala opens shortly after load
     }
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
+
+    // Cheap anchor.upper Y-pin every frame (peds.js resets pos.y=0 in its brain)
+    for (let i = 0; i < M.tycoons.length; i++) {
+      const rec = M.tycoons[i]; const p = rec.ped, anchor = rec._officeAt;
+      if (!p || p.dead || !anchor || !anchor.upper || !(anchor.y > 0)) continue;
+      if (p.rage || p.state === "flee" || p.state === "fight" || (p.fear || 0) > 1 || (p.enterT || 0) > 0 || p._milliShaken) continue;
+      p.pos.y = anchor.y;
+      if (rec.guard && !rec.guard.dead) rec.guard.pos.y = anchor.y;
+    }
+
+    _milliAcc += dt || 0;
+    if (_milliAcc < 0.2) return;
+    dt = _milliAcc;
+    _milliAcc = 0;
 
     // 1) MAINTAIN the millionaire population (drop far/dead, top up gradually)
     M.scanCD -= dt;

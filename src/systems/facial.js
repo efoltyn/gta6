@@ -563,8 +563,8 @@
       rig._faceOrphan = 0;
       rig._faceIx = i;
       if (!g.visible) continue;
-      // (what the last picture made of him; a face nobody has drawn yet is real)
-      const px = rig._pxAt != null ? rig._px : 99;
+      // (what the last picture made of him; an unmeasured face waits for its first measure rather than running full-rate at px=99)
+      const px = rig._pxAt != null ? rig._px : (rig.faceCamera ? 99 : 0);
       if ((rig._tierAt == null || ((i + frame) & 7) === 0) && rig._autoLod && !rig._lodExt && rig._pxAt != null) rig._autoLod(true);
       if (R.near) {
         if (px > 0 && px < FAR_PX) { releaseNeck(rig); H.faceLod(rig, false); continue; }
@@ -573,7 +573,8 @@
       } else continue;                                      // a light head is promoted by the camera that sees it (measure)
       if (px <= 0 && !rig.faceCamera) continue;             // on nobody's screen: he keeps the face he had
       // (a blink is a tenth of a second and a few pixels: how often a face is worked out goes by its size too)
-      const ey = rig.faceCamera ? 99 : px * eyeK, ev = ey < 10 ? 16 : ey < LIVE_PX ? 8 : ey < 26 ? 2 : 1;
+      const busy = !rig.faceCamera && ((CBZ.stepLoad && CBZ.stepLoad() >= 2) || CBZ.frameWorkMs > 24);
+      const ey = rig.faceCamera ? 99 : px * eyeK, ev = (ey < 10 ? 16 : ey < LIVE_PX ? 8 : ey < 26 ? 2 : 1) * (busy ? 2 : 1);
       if (ev > 1 && (i + frame) % ev) continue;
       updateRig(rig, Math.min(dt * ev, 0.1), now);
     }

@@ -161,12 +161,12 @@
     L=new THREE.InstancedMesh(G,m,F.motels.length);L.name="motels down the road";L.frustumCulled=false;L.matrixAutoUpdate=false;L.userData.dynamic=true;L.count=0;L.visible=false;L.raycast=()=>{};root.add(L);return L;
   }
   const stands=(o,root)=>{for(;o;o=o.parent){if(!o.visible)return false;if(o===root)return true;}return false;};
-  let was="";
+  let wasHash = 0, wasN = -1;
   function motels(root,V){
-    if(!motelMesh(root))return;let n=0,now="";const far=(V.airborne?V.horizon:V.far)+34;
+    if(!motelMesh(root))return;let n=0,h=2166136261;const far=(V.airborne?V.horizon:V.far)+34;
     for(let i=0;i<F.motels.length;i++){const m=F.motels[i],o=m.lot;if(!o||o.demolished||Math.hypot(m.x-V.x,m.z-V.z)>far)continue;const M=o.building&&o.building.motelOf;if(M&&M.group&&stands(M.group,root))continue;
-      now+=i+",";const a=L.instanceMatrix.array,k=n++*16;a.fill(0,k,k+16);a[k]=m.nz;a[k+2]=-m.nx;a[k+5]=1;a[k+8]=m.nx;a[k+10]=m.nz;a[k+12]=m.x;a[k+13]=0;a[k+14]=m.z;a[k+15]=1;}
-    if(now!==was){was=now;L.instanceMatrix.needsUpdate=true;}L.count=n;L.visible=n>0;NT.value=Math.max(0,Math.min(1,C.litAmount||0));
+      h=Math.imul(h^(i+1),16777619);const a=L.instanceMatrix.array,k=n++*16;a.fill(0,k,k+16);a[k]=m.nz;a[k+2]=-m.nx;a[k+5]=1;a[k+8]=m.nx;a[k+10]=m.nz;a[k+12]=m.x;a[k+13]=0;a[k+14]=m.z;a[k+15]=1;}
+    if(h!==wasHash||n!==wasN){wasHash=h;wasN=n;if(n>0){L.instanceMatrix.clearUpdateRanges();L.instanceMatrix.addUpdateRange(0,n*16);L.instanceMatrix.needsUpdate=true;}}L.count=n;L.visible=n>0;NT.value=Math.max(0,Math.min(1,C.litAmount||0));
   }
 
   // ---- what else stands: [name of its job, x, z, triangles]
@@ -289,24 +289,27 @@
   let HM=null;
   function herd(root,V,dt){
     const W=C.cityWildlife;if(!W||!W.length||!C.wildlifeStill)return;
-    for(const k of KIND.values())k.n=0;let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
+    for(const k of KIND.values())if(k){k.n=0;k.chg=false;}let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
+    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=2)||C.frameWorkMs>22);
     for(let i=0;i<W.length;i++){
       const a=W[i],G=a.group;if(!G||a.external||a.dead||a.ridden||a.tamed||G.visible!==false||a.species.aquatic)continue;
       let k=KIND.get(a._farK||(a._farK=a.species.id));
       if(k===undefined||k&&k.im.parent!==root){
-        // (one kind a frame, all of them in a world's first frames: the first look of one is ten milliseconds' work)
-        if(made)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
+        // Defer first-time herd mesh bake during busy frames so a single species never causes a 38 ms hitch in play
+        if(made||busyHerd)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
         if(!body){KIND.set(a._farK,null);continue;}
         const T=body.userData.farOf;if(T&&a._farK!==T.key){a._farK=T.key;k=KIND.get(T.key);if(k&&k.im.parent===root)continue;}
-        const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};KIND.set(a._farK,k);}
+        const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0,chg:true,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};KIND.set(a._farK,k);}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(!k||k.n>=POOL||d2>far2||dx*fx+dz*fz<-20)continue;
       // (thought about every fourth frame out there: between two thoughts it walks on evenly)
-      const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));if(k.go){const w=Math.hypot(p.x-f.x,p.z-f.z)*r,v=w/Math.max(dt,.004);f.go=((f.go||a.home.x*.37)+w/(k.st*G.scale.x))%64;f.up=(f.up||0)+((v>.12?1:0)-(f.up||0))*Math.min(1,dt*4);k.go.array[k.n*2]=f.go;k.go.array[k.n*2+1]=f.up;}f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
-      const s=G.scale.x,c=Math.cos(f.h)*s,u=Math.sin(f.h)*s,m=k.im.instanceMatrix.array,o=k.n++*16;m[o]=c;m[o+1]=0;m[o+2]=-u;m[o+3]=0;m[o+4]=0;m[o+5]=s;m[o+6]=0;m[o+7]=0;m[o+8]=u;m[o+9]=0;m[o+10]=c;m[o+11]=0;m[o+12]=f.x;m[o+13]=f.y;m[o+14]=f.z;m[o+15]=1;
+      const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));if(k.go){const w=Math.hypot(p.x-f.x,p.z-f.z)*r,v=w/Math.max(dt,.004);f.go=((f.go||a.home.x*.37)+w/(k.st*G.scale.x))%64;f.up=(f.up||0)+((v>.12?1:0)-(f.up||0))*Math.min(1,dt*4);const g0=k.go.array[k.n*2],g1=k.go.array[k.n*2+1];if(Math.fround(f.go)!==g0||Math.fround(f.up)!==g1)k.chg=true;k.go.array[k.n*2]=f.go;k.go.array[k.n*2+1]=f.up;}f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;
+      const s=G.scale.x,c=Math.cos(f.h)*s,u=Math.sin(f.h)*s,m=k.im.instanceMatrix.array,o=k.n++*16;
+      if(!k.chg&&(Math.fround(c)!==m[o]||Math.fround(f.x)!==m[o+12]||Math.fround(f.y)!==m[o+13]||Math.fround(f.z)!==m[o+14]))k.chg=true;
+      m[o]=c;m[o+1]=0;m[o+2]=-u;m[o+3]=0;m[o+4]=0;m[o+5]=s;m[o+6]=0;m[o+7]=0;m[o+8]=u;m[o+9]=0;m[o+10]=c;m[o+11]=0;m[o+12]=f.x;m[o+13]=f.y;m[o+14]=f.z;m[o+15]=1;
     }
     for(const k of KIND.values())if(k){
       const im=k.im;
-      if(k.n){
+      if(k.n&&(k.chg||im.count!==k.n)){
         dirtyHerd(im.instanceMatrix,k.n);
         if(k.go)dirtyHerd(k.go,k.n);
       }

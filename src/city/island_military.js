@@ -946,7 +946,8 @@
          of a life in Juniper. Out of sight of it one takes his place every
          forty frames, the first some seconds into the day; all at the usual pace once you come near it, or once the
          whole army is after you. */
-      const wait = (garrisonWork.ticks < 300 || garrisonWork.ticks % 40) && !fortNear() && !(g && (g.wanted | 0) >= 4);
+      const farAway = !fortNear() && !(g && (g.wanted | 0) >= 4);
+      const wait = farAway && (garrisonWork.ticks < 300 || garrisonWork.ticks % 40 || (!CBZ.cardUp && ((CBZ.stepLoad && CBZ.stepLoad() >= 1) || CBZ.frameWorkMs > 18)));
       if (!skipAirSpawn && !wait) garrisonWork.spawned += garrisonSpawn(CBZ.CONFIG && CBZ.CONFIG.FORT_TROOP_PACE === false ? 2 : 1);
     }
     garrisonWork.ticks++;

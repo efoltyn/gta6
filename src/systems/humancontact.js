@@ -2793,24 +2793,29 @@
     if (!econ || CBZ.player.driving) return;
     if (CBZ.game.mode === "city" && !CBZ.city) return;
     cityAcc += dt;
-    const hz = CBZ.qScale ? CBZ.qScale(12, 30) : 30;
+    const hz = CBZ.qScale ? CBZ.qScale(12, 18) : 18;
     // Run every frame while in melee / fighting OR near corpses so 13-capsule
     // partPass() at @92 NEVER skips frames and lets bodies phase through corpses.
     if (!cityMeleeLive() && !cityCorpseNearPlayer() && cityAcc < 1 / hz) return;
     const step = Math.min(cityAcc, 0.12);
     cityAcc = 0;
+    const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    const plPos = CBZ.player && CBZ.player.pos;
     cityList.length = 0;
     const roster = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
       if (!p || p._spawnHidden || p._parked) continue;
+      if (noSim && plPos && p.pos) { const dx = p.pos.x - plPos.x, dz = p.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
       if (!p.dead && !p.culled && !p.inCar && !p._traversal &&
           !(CBZ.body && CBZ.body.busy(p))) cityList.push(p);
     }
     const cops = CBZ.cityCops || [];
     for (let i = 0; i < cops.length; i++) {
       const c = cops[i];
-      if (c && !c.dead && !c._traversal && !(CBZ.body && CBZ.body.busy(c))) cityList.push(c);
+      if (!c || c.dead || c._traversal || (CBZ.body && CBZ.body.busy(c))) continue;
+      if (noSim && plPos && c.pos) { const dx = c.pos.x - plPos.x, dz = c.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
+      cityList.push(c);
     }
     // Include MMA cage / ring opponents so they collide physically too
     if (CBZ.cityArenaCageTargets) {

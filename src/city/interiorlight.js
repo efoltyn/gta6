@@ -625,9 +625,11 @@
     for (var i = 0; i < lampDirty.length; i++) lampDirty[i].instanceMatrix.needsUpdate = true;
     lampDirty.length = 0;
   }
+  const _lampFound = [];
   CBZ.cityInteriorGlowLamp = function (minX, maxX, y0, y1, minZ, maxZ, share, inside) {      // inside(x, z, keep): which of them (keep: a bay's or a dormer's own pane)
     if (!built) return 0;
-    var found = [], n = 0, pick = -1, low = 2;
+    const found = _lampFound; found.length = 0;
+    var n = 0, pick = -1, low = 2;
     eachPanelIn(minX, maxX, minZ, maxZ, function (k, im, i) {
       var id = k + ":" + i; if (BROKEN[id]) return;
       var sv = HIDDEN[id], a = sv || im.instanceMatrix.array, o = sv ? 0 : i * 16;

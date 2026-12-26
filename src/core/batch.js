@@ -2291,7 +2291,7 @@
     if (rec.gone) { for (const m of made) { m._cbzDead = true; if (m.parent) m.parent.remove(m); if (m.geometry) m.geometry.dispose(); } return true; }
     for (let i = 0; i < made.length; i++) {
       // one copy of a merged buffer (the GPU's), and judged by the far cull before a frame draws it
-      try { if (CBZ.freeStaticArrays) CBZ.freeStaticArrays(made[i]); } catch (e) {}
+      try { if (CBZ.freeStaticArrays) yield* CBZ.stepped(CBZ.freeStaticArrays, null, [made[i]]); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(made[i]); } catch (e) {}
     }
     LZ.batched++; LZ.merged += made.length;
@@ -2313,9 +2313,9 @@
   // how much of a step it may have: more when he is at its wall, or inside
   function lazyPace() {
     const rec = lazyWork && lazyWork.rec, P = CBZ.player && CBZ.player.pos, b = rec && rec.b, l = CBZ.stepLoad ? CBZ.stepLoad() : 0;
-    if (!P || !b) return 4;
+    if (!P || !b) return 2.5;
     const dx = Math.max(0, Math.abs(P.x - rec.ox) - (b.w || 16) / 2), dz = Math.max(0, Math.abs(P.z - rec.oz) - (b.d || 16) / 2);
-    return dx * dx + dz * dz < 12 * 12 ? 14 : l > 1 ? 3 : l ? 4 : 6;
+    return dx * dx + dz * dz < 12 * 12 ? 4 : l > 1 ? 1.5 : l ? 2 : 3;
   }
   function lazyNearest(px, py, pz, cx, cy, cz, flying, curRoot) {
     let best = null, bestD = Infinity;

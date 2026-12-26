@@ -702,7 +702,7 @@
     }
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
-    ctx = new AC();
+    try { ctx = new AC({ latencyHint: "interactive" }); } catch (e) { ctx = new AC(); }
     master = ctx.createDynamicsCompressor();
     master.threshold.value = -12;
     master.knee.value = 12;
@@ -1066,7 +1066,6 @@
       return s;
     }
     // Ricochet: real dry metallic impact tick + brief damped deflection zip (no cartoon whine)
-    const metalFiles = [K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a", K + "impactMetal_medium_000.m4a"];
     const mf = choose(metalFiles);
     const mb = heard(mf);
     if (mb) {
@@ -1156,15 +1155,26 @@
      nearest car's; fed every frame with how far off it is, and a third of a
      second without being fed it falls silent by itself. null lets go of it. */
   let held = null;
+  const metalFiles = [K + "impactMetal_light_000.m4a", K + "impactMetal_light_001.m4a", K + "impactMetal_medium_000.m4a"];
   function hornHold(dist) {
-    if (dist == null) { if (held) { const t = ctx.currentTime; held.g.gain.cancelScheduledValues(t); held.g.gain.setTargetAtTime(0.0001, t, 0.05); held.o1.stop(t + 0.4); held.o2.stop(t + 0.4); held = null; } return; }
+    if (dist == null) {
+      if (held) {
+        const h = held; held = null;
+        const t = ctx.currentTime;
+        h.g.gain.cancelScheduledValues(t);
+        h.g.gain.setTargetAtTime(0.0001, t, 0.05);
+        h.o1.onended = function () { try { h.o1.disconnect(); h.o2.disconnect(); h.lp.disconnect(); h.g.disconnect(); } catch (e) {} };
+        h.o1.stop(t + 0.4); h.o2.stop(t + 0.4);
+      }
+      return;
+    }
     if (!ctx || !sfxBus) return;
     const t = ctx.currentTime, k = Math.max(0, 1 - dist / 80);
     if (!held) {
       const g = ctx.createGain(), lp = ctx.createBiquadFilter(), o1 = ctx.createOscillator(), o2 = ctx.createOscillator();
       g.gain.value = 0.0001; lp.type = "lowpass"; lp.frequency.value = 1500; o1.type = o2.type = "square"; o1.frequency.value = 415; o2.frequency.value = 523;
       o1.connect(lp); o2.connect(lp); lp.connect(g); g.connect(sfxBus); o1.start(); o2.start();
-      held = { g: g, o1: o1, o2: o2 };
+      held = { g: g, lp: lp, o1: o1, o2: o2 };
       debugSoundPlayed("horn", "horn held down", t, "");
     }
     held.g.gain.cancelScheduledValues(t);
@@ -1206,9 +1216,9 @@
     try { el.playbackRate = rate; } catch (e) {}
     try { if ("preservesPitch" in el) el.preservesPitch = false; } catch (e) {}
     const v = p.volume * (opts.volume == null ? 1 : opts.volume) * 0.84;
-    let stream;
+    let stream, gain;
     try {
-      const gain = ctx.createGain();
+      gain = ctx.createGain();
       gain.gain.value = v / .84;
       gain.connect(opts.output);
       stream = ctx.createMediaElementSource(el);
@@ -1221,7 +1231,8 @@
       stop: function () {
         if (stopped) return;
         stopped = true;
-        if (stream) stream.disconnect();
+        if (stream) { try { stream.disconnect(); } catch (e) {} stream = null; }
+        if (gain) { try { gain.disconnect(); } catch (e) {} gain = null; }
         if (timer) { clearTimeout(timer); timer = 0; }
         try { el.pause(); el.currentTime = 0; el.src = ""; } catch (e) {}
       },
@@ -1286,7 +1297,7 @@
 
   function sfx(name, opts) {
     if (!ctx || !sfxBus) return null;
-    if (ctx.state === "suspended") ctx.resume();
+    if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();
     const gun = GUNS[name] || null;
     const horn = name === "horn";
     const entry = gun || horn ? null : BANK[name];
@@ -1470,13 +1481,14 @@
   const npcOpts = { force: true, ghost: true, volume: 1, dist: null, far: false }; // copied before adding source direction
   function gunVoice(weapon, dist, x, z) {
     if (!ctx || !sfxBus) return null;
+    if (ctx.state !== "running" && ctx.state !== "closed") ctx.resume();
     const name = voiceFor(weapon);
     const gun = GUNS[name];
     const entry = gun || BANK[name];
     if (!entry) return null;
     const now = performance.now() * 0.001;
     const prev = npcLast.get(name) || -1e9;
-    if (now - prev < Math.max(gun ? gun.cd : entry.cooldown, 0.07)) return null;
+    if (now - prev < Math.max(gun ? gun.cd : entry.cooldown, 0.032)) return null;
     npcLast.set(name, now);
     npcOpts.volume = 0.72;
     npcOpts.dist = dist == null ? null : dist;
@@ -1539,9 +1551,9 @@
       el.loop = true;
       el.preload = "auto";
       const v = (volume == null ? cfg.volume : volume) * 0.72;
-      let stream;
+      let stream, gain;
     try {
-      const gain = ctx.createGain();
+      gain = ctx.createGain();
       gain.gain.value = v / .84;
       gain.connect(loopBus);
       stream = ctx.createMediaElementSource(el);
@@ -1552,7 +1564,11 @@
       const handle = {
         _streamed: true,
         el: el,
-        stop: function () { try { el.pause(); el.currentTime = 0; el.src = ""; } catch (e) {} },
+        stop: function () {
+          if (stream) { try { stream.disconnect(); } catch (e) {} stream = null; }
+          if (gain) { try { gain.disconnect(); } catch (e) {} gain = null; }
+          try { el.pause(); el.currentTime = 0; el.src = ""; } catch (e) {}
+        },
       };
       try { const pr = el.play(); if (pr && typeof pr.catch === "function") pr.catch(function () {}); } catch (e) {}
       s.key = key; s.source = handle; s.gain = null;

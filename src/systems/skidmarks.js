@@ -235,6 +235,7 @@
     p[o + 15] = x + px; p[o + 16] = y1; p[o + 17] = z + pz;
     t.ages[slot] = 0;
     t.lastX = x; t.lastZ = z;
+    if (t.posAttr.clearUpdateRanges) { t.posAttr.clearUpdateRanges(); t.posAttr.addUpdateRange(o, 18); }
     t.posAttr.needsUpdate = true;
   }
 
@@ -296,7 +297,10 @@
         for (let v = 0; v < 6; v++) t.alpha[ao + v] = life;
         allDead = false;
       }
-      t.alphaAttr.needsUpdate = true;
+      if (drawnSegs > 0) {
+        if (t.alphaAttr.clearUpdateRanges) { t.alphaAttr.clearUpdateRanges(); t.alphaAttr.addUpdateRange(0, t.live * 6); }
+        t.alphaAttr.needsUpdate = true;
+      }
       // draw the whole preallocated buffer range up to the last live slot; fully
       // faded slots are just zero-alpha (invisible) quads, cheaper than resizing
       // the draw range around gaps in the ring.

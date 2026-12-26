@@ -1704,6 +1704,7 @@
     // (a slab on its face is held by its corners; a piece on one edge tips)
     _mm.compose(p, m.quaternion, _one);
     const E = _mm.elements, pts = b.pts;
+    const hasHf = hf.size > 0;
     let nC = 0, depth = 0;
     for (let i = 0; i < pts.length; i += 3) {
       const lx = pts[i], ly = pts[i + 1], lz = pts[i + 2];
@@ -1716,9 +1717,11 @@
       // piece's upper corners on the slab above and hold it there in the air)
       // (hfAt written out: stepBody is past the inliner's budget, and a call
       // boxes its two coordinates, per hull vertex, per piece, per substep)
-      const hv = hf.get(((Math.floor(wx / HF) & 0x7fff) << 15) | (Math.floor(wz / HF) & 0x7fff));
-      const h = hv == null ? -Infinity : hv;
-      if (h > fl && h < wy + 0.5 && h <= p.y + 0.05) fl = h;
+      if (hasHf) {
+        const hv = hf.get(((Math.floor(wx / HF) & 0x7fff) << 15) | (Math.floor(wz / HF) & 0x7fff));
+        const h = hv == null ? -Infinity : hv;
+        if (h > fl && h < wy + 0.5 && h <= p.y + 0.05) fl = h;
+      }
       const d = fl - wy;
       if (d > -0.004 && nC < 8) { _cp[nC * 3] = wx - p.x; _cp[nC * 3 + 1] = wy - p.y; _cp[nC * 3 + 2] = wz - p.z; nC++; if (d > depth) depth = d; }
     }
@@ -1826,11 +1829,12 @@
       b._stableSup = false;
     }
     // Only allow sleep/freeze once lying flat & stably supported (not balanced on a sharp corner)
+    const vl2 = b.v.lengthSq(), wl2 = b.w.lengthSq();
     let canRest = b.contact && (b._stableSup || b.t > b.maxLife * 0.78);
     if (canRest && b.kind === "glass") {
       const ax = b.thinAx;
       const c0 = ax === 0 ? 0 : ax === 1 ? 4 : 8;
-      if (Math.abs(E[c0 + 1]) < 0.86 && b.t < b.maxLife * 0.85) canRest = false;
+      if (Math.abs(E[c0 + 1]) < 0.86 && b.t < b.maxLife * 0.85 && (b.t < 0.9 || vl2 > 0.02 || wl2 > 0.08)) canRest = false;
     }
     /* A SLAB DOES NOT REST ON ITS EDGE. One wedged against another, or set
        down plumb by a clean landing, was as still as one lying flat and was
@@ -1847,7 +1851,6 @@
       }
     }
     // rest test: dead still for a quarter second -> bake into rubble now
-    const vl2 = b.v.lengthSq(), wl2 = b.w.lengthSq();
     const still = canRest && vl2 < 0.06 && wl2 < 0.2;
     b.quiet = still ? b.quiet + dt : 0;
     if (b.quiet > 0.25) return 1;
@@ -3354,13 +3357,13 @@
       S0.pts.material.uniforms.uScale.value = h / (2 * Math.tan((cam.fov * Math.PI / 180) / 2));
     }
     S0.pts.material.uniforms.uLight.value = _glassLight.value;
-    let any = false, normDirty = false;
+    let maxIdx = -1, maxNormIdx = -1;
     for (let i = 0; i < S0.n; i++) {
       const m = S0.motes[i];
       if (!m) continue;
       m.t += dt;
       if (m.t >= m.life) {
-        S0.motes[i] = null; S0.pos[i * 3 + 1] = -9999; S0.alpha[i] = 0; any = true; continue;
+        S0.motes[i] = null; S0.pos[i * 3 + 1] = -9999; S0.alpha[i] = 0; if (i > maxIdx) maxIdx = i; continue;
       }
       if (!m.settled) {
         m.vy -= G * dt;
@@ -3386,7 +3389,7 @@
               S0.norm[i * 3] = Math.cos(na) * Math.sin(nt);
               S0.norm[i * 3 + 1] = Math.cos(nt);
               S0.norm[i * 3 + 2] = Math.sin(na) * Math.sin(nt);
-              normDirty = true;
+              if (i > maxNormIdx) maxNormIdx = i;
             }
           }
         }
@@ -3396,20 +3399,32 @@
         S0.size[i] = m.size * (0.7 + 0.65 * tw);
         S0.alpha[i] = m.a0 * tw;
         S0.rot[i] = m.rot;
-        any = true;
+        if (i > maxIdx) maxIdx = i;
       } else {
         // Settled on pavement: gentle fade near end of life; shader handles view sparkle
         const fade = m.t > m.life - 2.5 ? Math.max(0, (m.life - m.t) / 2.5) : 1.0;
         const aNow = m.a0 * 0.65 * fade;
-        if (Math.abs(S0.alpha[i] - aNow) > 0.01) { S0.alpha[i] = aNow; any = true; }
+        if (Math.abs(S0.alpha[i] - aNow) > 0.01) { S0.alpha[i] = aNow; if (i > maxIdx) maxIdx = i; }
       }
     }
-    if (any) {
-      S0.g.attributes.position.needsUpdate = true; S0.g.attributes.aColor.needsUpdate = true;
-      S0.g.attributes.aSize.needsUpdate = true; S0.g.attributes.aAlpha.needsUpdate = true;
-      S0.g.attributes.aRot.needsUpdate = true;
+    if (maxIdx >= 0) {
+      const cnt = maxIdx + 1, a = S0.g.attributes;
+      if (a.position.clearUpdateRanges) {
+        a.position.clearUpdateRanges(); a.position.addUpdateRange(0, cnt * 3);
+        a.aColor.clearUpdateRanges(); a.aColor.addUpdateRange(0, cnt * 3);
+        a.aSize.clearUpdateRanges(); a.aSize.addUpdateRange(0, cnt);
+        a.aAlpha.clearUpdateRanges(); a.aAlpha.addUpdateRange(0, cnt);
+        a.aRot.clearUpdateRanges(); a.aRot.addUpdateRange(0, cnt);
+      }
+      a.position.needsUpdate = true; a.aColor.needsUpdate = true;
+      a.aSize.needsUpdate = true; a.aAlpha.needsUpdate = true;
+      a.aRot.needsUpdate = true;
     }
-    if (normDirty) S0.g.attributes.aNorm.needsUpdate = true;
+    if (maxNormIdx >= 0) {
+      const an = S0.g.attributes.aNorm;
+      if (an.clearUpdateRanges) { an.clearUpdateRanges(); an.addUpdateRange(0, (maxNormIdx + 1) * 3); }
+      an.needsUpdate = true;
+    }
   }
   // Brief subtle pulverized-glass impact mist (NOT a big flour-bomb smoke cloud)
   function glassMist(x, y, z, power, dirV) {
@@ -4164,6 +4179,7 @@
     lcFrame(true);
     try { stepFrame(dt); } finally { lcFrame(false); }
   }
+  let _liveCursor = 0;
   function stepFrame(dt) {
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
@@ -4171,7 +4187,12 @@
     stepN++; if (laterQ.length) runLater();
     if (live.length) {
       const sub = dt > 0.025 ? 2 : 1, h = dt / sub;
-      for (let i = live.length - 1; i >= 0; i--) {
+      const t0 = performance.now(), budget = PHONE ? 2.5 : 4.0;
+      let i = _liveCursor < live.length ? _liveCursor : live.length - 1;
+      const todo = live.length;
+      for (let done = 0; done < todo && live.length; done++) {
+        if (done > 0 && (done & 7) === 0 && (performance.now() - t0) >= budget) { _liveCursor = i; break; }
+        if (i >= live.length) i = live.length - 1;
         const b = live[i];
         let r = 0;
         if (b.asleep) r = tickAsleep(b, dt);
@@ -4184,6 +4205,8 @@
         if (r === 1 && !held(bodyRec(b))) { if (b.t > b.maxLife + 10) r = 2; else { if (b.asleep) wakeBody(b); b.quiet = 0; b.calm = 0; b.floorT = -1; r = 0; } }
         if (r === 1) { live.splice(i, 1); freeze(b); frozenPending.push(b); }
         else if (r === 2) { live.splice(i, 1); retire(b); }
+        i = i > 0 ? i - 1 : live.length - 1;
+        if (done + 1 >= todo) _liveCursor = i;
       }
     }
     // rebuild a few dirty rubble buckets, then drop the live meshes they now draw
@@ -4369,18 +4392,29 @@
     if (owner != null && grit) {
       const zero = new THREE.Matrix4().makeScale(0, 0, 0);
       for (const v of grit.variants) {
-        let d = false;
-        for (let k = 0; k < v.slots.length; k++) { const q = v.slots[k]; if (q && q.owner === owner) { q.dead = true; v.slots[k] = null; v.im.setMatrixAt(k, zero); d = true; } }
-        if (d) v.im.instanceMatrix.needsUpdate = true;
+        let maxK = -1;
+        for (let k = 0; k < v.slots.length; k++) { const q = v.slots[k]; if (q && q.owner === owner) { q.dead = true; v.slots[k] = null; v.im.setMatrixAt(k, zero); maxK = k; } }
+        if (maxK >= 0) {
+          const imM = v.im.instanceMatrix;
+          if (imM.clearUpdateRanges) { imM.clearUpdateRanges(); imM.addUpdateRange(0, (maxK + 1) * 16); }
+          imM.needsUpdate = true;
+        }
       }
     }
     if (owner != null && glintSys) {
-      let gDirty = false;
+      let maxG = -1;
       for (let i = 0; i < glintSys.n; i++) {
         const m = glintSys.motes[i];
-        if (m && m.owner === owner) { glintSys.motes[i] = null; glintSys.pos[i * 3 + 1] = -9999; glintSys.alpha[i] = 0; gDirty = true; }
+        if (m && m.owner === owner) { glintSys.motes[i] = null; glintSys.pos[i * 3 + 1] = -9999; glintSys.alpha[i] = 0; maxG = i; }
       }
-      if (gDirty) { glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
+      if (maxG >= 0) {
+        const ga = glintSys.g.attributes, cnt = maxG + 1;
+        if (ga.position.clearUpdateRanges) {
+          ga.position.clearUpdateRanges(); ga.position.addUpdateRange(0, cnt * 3);
+          ga.aAlpha.clearUpdateRanges(); ga.aAlpha.addUpdateRange(0, cnt);
+        }
+        ga.position.needsUpdate = true; ga.aAlpha.needsUpdate = true;
+      }
     }
     if (owner == null) {
       hf.clear();
@@ -4389,10 +4423,20 @@
       if (grit) for (const v of grit.variants) {
         const zero = new THREE.Matrix4().makeScale(0, 0, 0);
         for (let k = 0; k < v.slots.length; k++) { v.slots[k] = null; v.im.setMatrixAt(k, zero); }
-        v.im.instanceMatrix.needsUpdate = true;
+        const imM = v.im.instanceMatrix;
+        if (imM.clearUpdateRanges) { imM.clearUpdateRanges(); imM.addUpdateRange(0, v.slots.length * 16); }
+        imM.needsUpdate = true;
       }
       if (grit) { grit.moving.length = 0; grit.burning.length = 0; }
-      if (glintSys) { glintSys.motes.fill(null); glintSys.pos.fill(-9999); glintSys.alpha.fill(0); glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
+      if (glintSys) {
+        glintSys.motes.fill(null); glintSys.pos.fill(-9999); glintSys.alpha.fill(0);
+        const ga = glintSys.g.attributes;
+        if (ga.position.clearUpdateRanges) {
+          ga.position.clearUpdateRanges(); ga.position.addUpdateRange(0, glintSys.n * 3);
+          ga.aAlpha.clearUpdateRanges(); ga.aAlpha.addUpdateRange(0, glintSys.n);
+        }
+        ga.position.needsUpdate = true; ga.aAlpha.needsUpdate = true;
+      }
     }
   }
   /* Haul off every piece within r of (x,z) — live bodies, frozen rubble,
@@ -4427,21 +4471,32 @@
     if (grit) {
       const zero = new THREE.Matrix4().makeScale(0, 0, 0);
       for (const v of grit.variants) {
-        let dirty = false;
+        let maxK = -1;
         for (let k = 0; k < v.slots.length; k++) {
           const q = v.slots[k];
-          if (q && inR(q.x, q.z)) { q.dead = true; v.slots[k] = null; v.im.setMatrixAt(k, zero); dirty = true; }
+          if (q && inR(q.x, q.z)) { q.dead = true; v.slots[k] = null; v.im.setMatrixAt(k, zero); maxK = k; }
         }
-        if (dirty) v.im.instanceMatrix.needsUpdate = true;
+        if (maxK >= 0) {
+          const imM = v.im.instanceMatrix;
+          if (imM.clearUpdateRanges) { imM.clearUpdateRanges(); imM.addUpdateRange(0, (maxK + 1) * 16); }
+          imM.needsUpdate = true;
+        }
       }
     }
     if (glintSys) {
-      let gDirty = false;
+      let maxG = -1;
       for (let i = 0; i < glintSys.n; i++) {
         const m = glintSys.motes[i];
-        if (m && inR(m.x, m.z)) { glintSys.motes[i] = null; glintSys.pos[i * 3 + 1] = -9999; glintSys.alpha[i] = 0; gDirty = true; }
+        if (m && inR(m.x, m.z)) { glintSys.motes[i] = null; glintSys.pos[i * 3 + 1] = -9999; glintSys.alpha[i] = 0; maxG = i; }
       }
-      if (gDirty) { glintSys.g.attributes.position.needsUpdate = true; glintSys.g.attributes.aAlpha.needsUpdate = true; }
+      if (maxG >= 0) {
+        const ga = glintSys.g.attributes, cnt = maxG + 1;
+        if (ga.position.clearUpdateRanges) {
+          ga.position.clearUpdateRanges(); ga.position.addUpdateRange(0, cnt * 3);
+          ga.aAlpha.clearUpdateRanges(); ga.aAlpha.addUpdateRange(0, cnt);
+        }
+        ga.position.needsUpdate = true; ga.aAlpha.needsUpdate = true;
+      }
     }
     dropCols(gone);
     return n;

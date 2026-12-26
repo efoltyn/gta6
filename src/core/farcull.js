@@ -197,44 +197,51 @@
   function groupBox(root, box) {
     box.makeEmpty();
     let fixed = true;
-    root.traverse(function (c) {
+    const walkBox = function (c) {
+      if (c !== root && c.name === "cbz-hidden-bin") return;
       c.updateWorldMatrix(false, false);
       const g = c.geometry;
-      if (!g || !g.isBufferGeometry) return;
-      if (!g.boundingBox) g.computeBoundingBox();
-      const bb = g.boundingBox;
-      if (!c.isInstancedMesh) {
-        if (bb && !bb.isEmpty()) box.union(_gb.copy(bb).applyMatrix4(c.matrixWorld));
-        return;
+      if (g && g.isBufferGeometry) {
+        if (!g.boundingBox) g.computeBoundingBox();
+        const bb = g.boundingBox;
+        if (!c.isInstancedMesh) {
+          if (bb && !bb.isEmpty()) box.union(_gb.copy(bb).applyMatrix4(c.matrixWorld));
+        } else {
+          const im = c.instanceMatrix, a = im && im.array, n = c.count | 0;
+          if (!a) { fixed = false; }
+          else if (n) {
+            const e = c.matrixWorld.elements;
+            const plain = e[0] === 1 && e[5] === 1 && e[10] === 1 && !e[1] && !e[2] && !e[4] && !e[6] && !e[8] && !e[9];
+            let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, s2 = 0;
+            for (let i = 0; i < n; i++) {
+              const q = i * 16;
+              let x = a[q + 12], y = a[q + 13], z = a[q + 14];
+              if (plain) { x += e[12]; y += e[13]; z += e[14]; }
+              else { _v.set(x, y, z).applyMatrix4(c.matrixWorld); x = _v.x; y = _v.y; z = _v.z; }
+              if (x < x0) x0 = x; if (x > x1) x1 = x;
+              if (y < y0) y0 = y; if (y > y1) y1 = y;
+              if (z < z0) z0 = z; if (z > z1) z1 = z;
+              // the instance's largest axis scale, squared (its basis columns)
+              const sa = a[q] * a[q] + a[q + 1] * a[q + 1] + a[q + 2] * a[q + 2];
+              const sb = a[q + 4] * a[q + 4] + a[q + 5] * a[q + 5] + a[q + 6] * a[q + 6];
+              const sc = a[q + 8] * a[q + 8] + a[q + 9] * a[q + 9] + a[q + 10] * a[q + 10];
+              if (sa > s2) s2 = sa; if (sb > s2) s2 = sb; if (sc > s2) s2 = sc;
+            }
+            if (x1 >= x0 && z1 >= z0) {
+              // the prototype's reach from its own origin, at the largest instance scale
+              const reach = bb && !bb.isEmpty()
+                ? Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y), Math.max(-bb.min.z, bb.max.z)) : 2;
+              const pad = Math.max(0.5, reach * (s2 > 0 ? Math.sqrt(s2) : 1) * (plain ? 1 : c.matrixWorld.getMaxScaleOnAxis()));
+              _gb.min.set(x0 - pad, y0 - pad, z0 - pad); _gb.max.set(x1 + pad, y1 + pad, z1 + pad);
+              box.union(_gb);
+            }
+          }
+        }
       }
-      const im = c.instanceMatrix, a = im && im.array, n = c.count | 0;
-      if (!a) { fixed = false; return; }
-      if (!n) return;
-      const e = c.matrixWorld.elements;
-      const plain = e[0] === 1 && e[5] === 1 && e[10] === 1 && !e[1] && !e[2] && !e[4] && !e[6] && !e[8] && !e[9];
-      let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity, s2 = 0;
-      for (let i = 0; i < n; i++) {
-        const q = i * 16;
-        let x = a[q + 12], y = a[q + 13], z = a[q + 14];
-        if (plain) { x += e[12]; y += e[13]; z += e[14]; }
-        else { _v.set(x, y, z).applyMatrix4(c.matrixWorld); x = _v.x; y = _v.y; z = _v.z; }
-        if (x < x0) x0 = x; if (x > x1) x1 = x;
-        if (y < y0) y0 = y; if (y > y1) y1 = y;
-        if (z < z0) z0 = z; if (z > z1) z1 = z;
-        // the instance's largest axis scale, squared (its basis columns)
-        const sa = a[q] * a[q] + a[q + 1] * a[q + 1] + a[q + 2] * a[q + 2];
-        const sb = a[q + 4] * a[q + 4] + a[q + 5] * a[q + 5] + a[q + 6] * a[q + 6];
-        const sc = a[q + 8] * a[q + 8] + a[q + 9] * a[q + 9] + a[q + 10] * a[q + 10];
-        if (sa > s2) s2 = sa; if (sb > s2) s2 = sb; if (sc > s2) s2 = sc;
-      }
-      if (!(x1 >= x0 && z1 >= z0)) return;
-      // the prototype's reach from its own origin, at the largest instance scale
-      const reach = bb && !bb.isEmpty()
-        ? Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y), Math.max(-bb.min.z, bb.max.z)) : 2;
-      const pad = Math.max(0.5, reach * (s2 > 0 ? Math.sqrt(s2) : 1) * (plain ? 1 : c.matrixWorld.getMaxScaleOnAxis()));
-      _gb.min.set(x0 - pad, y0 - pad, z0 - pad); _gb.max.set(x1 + pad, y1 + pad, z1 + pad);
-      box.union(_gb);
-    });
+      const ch = c.children;
+      for (let i = 0; i < ch.length; i++) walkBox(ch[i]);
+    };
+    walkBox(root);
     return fixed;
   }
 
@@ -1259,7 +1266,13 @@
       const L = o.userData.cells; if (o.userData.softEnd !== lim) { o.userData.softEnd = lim; CBZ.softEdge(o.material); }
       if (L) for (let k = 0; k < L.length; k++) if (L[k].userData.softEnd !== lim) L[k].userData.softEnd = lim;
     }
-    function restoreReach() { reachHidden.forEach(function (o) { o.layers.mask = 1; }); reachHidden.clear(); }
+    function restoreReach() {
+      reachHidden.forEach(function (o) {
+        o.layers.mask = o.userData && o.userData._reachMask != null ? o.userData._reachMask : 1;
+        if (o.userData) delete o.userData._reachMask;
+      });
+      reachHidden.clear();
+    }
     CBZ.onAlways(3.61, function () {
       const g = CBZ.game, root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
       const now = performance.now();
@@ -1286,21 +1299,28 @@
         cands++;
         const d = Math.hypot(b.x - cx, b.y - cy, b.z - cz) - b.r;
         if (d > lim) {
-          if (o.layers.mask !== 0) { o.layers.mask = 0; reachHidden.add(o); }
+          if (o.layers.mask !== 0) {
+            if (!reachHidden.has(o)) (o.userData || (o.userData = {}))._reachMask = o.layers.mask;
+            o.layers.mask = 0; reachHidden.add(o);
+          }
         } else if (reachHidden.has(o)) {
-          o.layers.mask = 1; reachHidden.delete(o);
+          o.layers.mask = o.userData && o.userData._reachMask != null ? o.userData._reachMask : 1;
+          if (o.userData) delete o.userData._reachMask;
+          reachHidden.delete(o);
         }
       };
       for (let i = 0; i < kids.length; i++) {
         const o = kids[i];
         const ud = o.userData || {};
+        const isSplit = !!(ud.cellSplit && ud.cells);
+        if (!isSplit && !(o.isInstancedMesh || ud.vegetationLayer || ud.sceneryScale)) continue;
         // A pool dealt into frustum cells (above) is held back cell by cell:
         // its own layer mask is the split's, never this pass's.
         if (!reachSafe(o)) continue;
         const lim = poolReachFor(o, reach);
         // (a rock of three metres, a bush, a street tree eight pixels tall: cells of them came and went whole. Each dissolves before it)
         if (lim < reach && lim > 200 && o.isInstancedMesh && CBZ.softEdge) endAt(o, lim);
-        if (ud.cellSplit && ud.cells) {
+        if (isSplit) {
           if (reachHidden.has(o)) reachHidden.delete(o);
           for (let k = 0; k < ud.cells.length; k++) {
             const c = ud.cells[k], s = c.userData.sphere;
@@ -1311,7 +1331,6 @@
           }
           continue;
         }
-        if (!(o.isInstancedMesh || ud.vegetationLayer || ud.sceneryScale)) continue;
         if (o.frustumCulled !== false && !o.isInstancedMesh) continue;   // r128 already culls it
         if (ud.dynamic) continue;
         if (!reachBounds.has(o)) { if (freshBudget <= 0) continue; freshBudget--; }

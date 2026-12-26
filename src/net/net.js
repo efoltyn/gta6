@@ -79,7 +79,8 @@
       net._bpDropped++; return;        // shed a stale snapshot rather than deepen the stall
     }
     if (ws.links) ws.links.send(obj);
-    ws.send(JSON.stringify(obj));
+    if (ws.sendObj) ws.sendObj(obj);
+    else ws.send(JSON.stringify(obj));
   };
   net.sendEv = function (obj) { obj.t = "ev"; net.send(obj); };
   /* ---- CHAT: /me /do /ooc /players /help ---------------------------------
@@ -187,14 +188,18 @@
       if (CBZ.netPid) try { m.pid = CBZ.netPid(); } catch (e) {}
       net.send(m);
     };
+    function deliver(m) {
+      if (net.ws !== sock || !m || !m.t) return;
+      if (sock.links && m.t === "ev" && m.race != null && !net.players.has(m.id)) return;
+      if (sock.links && !sock.links.receive(m)) return;
+      handle(m, opts);
+    }
+    sock.onmsgobj = deliver;
     sock.onmessage = function (e) {
       if (net.ws !== sock) return;
       let m;
       try { m = JSON.parse(e.data); } catch (err) { return; }
-      if (!m || !m.t) return;
-      if (sock.links && m.t === "ev" && m.race != null && !net.players.has(m.id)) return;
-      if (sock.links && !sock.links.receive(m)) return;
-      handle(m, opts);
+      deliver(m);
     };
     sock.onclose = function () {
       if (net.ws !== sock) return;                 // (an old line: I am on another one)
@@ -257,7 +262,7 @@
         net.active = true;
         net.joining = null;
         lastN.clear(); // A new room can reuse IDs with a different clock.
-        saidLast = ""; saidLoading = true; lastPos = null; confirmStop = false;
+        saidLast = null; saidLoading = true; lastPos = null; confirmStop = false;
         net.players.clear();
         for (const p of m.players || []) { p.name = net.cleanName(p.name); net.players.set(p.id, p); }
         emit(net._handlers, "welcome", m);
@@ -422,8 +427,30 @@
   // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
   const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 24, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
-  let sendAcc = 0, lastPos = null, confirmStop = false, saidLast = "", saidAt = 0, saidLoading = true;
+  let sendAcc = 0, lastPos = null, confirmStop = false, saidLast = null, saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
+  function sameArr(a, b) {
+    if (a === b) return true;
+    if (!a || !b || a.length !== b.length) return false;
+    for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+    return true;
+  }
+  function sameState(a, b) {
+    if (!a || !b) return false;
+    if (a.h !== b.h || a.s !== b.s || a.hp !== b.hp || a.w !== b.w ||
+        a.dead !== b.dead || a.cr !== b.cr || a.q !== b.q || a.ld !== b.ld || a.aim !== b.aim ||
+        a.p[0] !== b.p[0] || a.p[1] !== b.p[1] || a.p[2] !== b.p[2] ||
+        !sameArr(a.car, b.car) || !sameArr(a.fly, b.fly)) return false;
+    if (a.car) {
+      if (a.cp !== b.cp) return false;
+      if (a.cm !== b.cm) {
+        if (!a.cm || !b.cm || typeof a.cm !== "object" || typeof b.cm !== "object") return false;
+        for (const k in a.cm) if (a.cm[k] !== b.cm[k]) return false;
+        for (const k in b.cm) if (!(k in a.cm)) return false;
+      }
+    }
+    return true;
+  }
   function ownState() {
     const P = CBZ.player;
     const ch = CBZ.playerChar;
@@ -468,13 +495,13 @@
     }
     sendAcc = 0;
     if (g.state !== "playing" && g.state !== "paused") return;
-    const m = ownState(), k = JSON.stringify(m), now = performance.now();
+    const m = ownState(), now = performance.now();
     // One repeated position settles the last moving sample before the idle
     // heartbeat. Otherwise the receiver may coast until the next 250 ms tick.
-    if (k === saidLast && now - saidAt < 250 && !confirmStop) return;
+    if (sameState(m, saidLast) && now - saidAt < 250 && !confirmStop) return;
     confirmStop = TUNE.predict && !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
     lastPos = m.p;
-    saidLast = k; saidAt = now; saidLoading = loading;
+    saidLast = m; saidAt = now; saidLoading = loading;
     m.n = Math.round(now);
     net.send(m);
   });

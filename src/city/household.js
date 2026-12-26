@@ -187,8 +187,20 @@
     if (f.room) return CBZ.nightSight.yours(l) || lit(l) !== true ? f : null;
     return !flatLit(f) || CBZ.cityHomeDoor && CBZ.cityHomeDoor.unit && l && (CBZ.cityHomeDoor.unit(l) || {}).id === f.id ? f : null;
   }
+  let _litPeds = [], _hhTick = 0, _litTick = -1;
+  function getLitPeds() {
+    if (_litTick === _hhTick) return _litPeds;
+    _litTick = _hhTick;
+    _litPeds.length = 0;
+    const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    const cops = CBZ.cityCops;
+    if (peds) for (let i = 0; i < peds.length; i++) { const a = peds[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar) _litPeds.push(a); }
+    if (cops) for (let i = 0; i < cops.length; i++) { const a = cops[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar) _litPeds.push(a); }
+    return _litPeds;
+  }
   function flip(b, p) {
     const f = switchable(b, p); if (!f) return null;
+    _litTick = -1;
     f.sw = !flatLit(f); f.asked = -1e9; if (f.room) { f.l._roomSig = null; window_(f.l); } else flatWindow(f);
     if (CBZ.sfx) CBZ.sfx("switch"); stepT = nearT = 0; return f.sw;
   }
@@ -197,7 +209,8 @@
     const P = CBZ.player && CBZ.player.pos, now = CBZ.now || 0, mine = CBZ.nightSight.yours(l), c = centre(l), h = hour();
     const mark = function (p, his) { for (const r of rooms) if (inFlat(r, p, 0.1)) { r.at = now; if (his) r.sw = null; } };
     if (mine && P && youIn(l)) mark(P);
-    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && CBZ.nightSight.within(l, a.pos)) mark(a.pos, true); }
+    const LP = getLitPeds();
+    for (let i = 0; i < LP.length; i++) { const a = LP[i]; if (CBZ.nightSight.within(l, a.pos)) mark(a.pos, true); }
     const roll = !mine && up(c.x, c.z) && (folk(c.x, c.z) || !gone(key(c.x, c.z), l.building, null)), t = h < 12 ? h + 24 : h;
     const since = h < 12 && h >= rises(c.x, c.z) ? h - rises(c.x, c.z) : null, left = painted.has(key(c.x, c.z)) ? Math.max(1, bedtime(c.x, c.z) - t) : bedtime(c.x, c.z) - t;
     let any = false, first = null;
@@ -306,7 +319,8 @@
     if (f.l && CBZ.nightSight && !CBZ.nightSight.powered(f.l)) return false;
     if (f.t.vacant || CBZ.cityNeighbours && CBZ.cityNeighbours.gone(f.id)) return false;
     const k = key(f.t.x, f.t.z);
-    for (const L of [(CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds, CBZ.cityCops]) if (L) for (let i = 0; i < L.length; i++) { const a = L[i]; if (a && a.pos && !a.dead && !(a.ko > 0) && !a._propBed && !a._propLie && !a.inCar && inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }
+    const LP = getLitPeds();
+    for (let i = 0; i < LP.length; i++) { const a = LP[i]; if (inFlat(f, a.pos, 0)) { const q = seats.get(k); if (q) q.came = true; return true; } }
     if (!f.t.h && gone(k, f.b, f.k)) return false;
     return f.t.up;
   }
@@ -335,7 +349,7 @@
     const A = city(); if (!A) return;
     stepT -= dt || 0; nearT -= dt || 0;
     if (stepT > 0) return;
-    stepT = 0.1; lots(A);
+    stepT = (CBZ.nightAmount || 0) > 0.2 ? 0.5 : 1.0; _hhTick++; lots(A);
     const P = CBZ.player && CBZ.player.pos; if (!P || !list.length) return;
     // every house in turn, a few at a time: the cost does not grow with the city
     const few = CBZ.isMobileDevice ? 4 : 8;
@@ -346,7 +360,7 @@
     for (const l of list) if (Math.abs(l.cx - P.x) < NEAR && Math.abs(l.cz - P.z) < NEAR) near.push(l);
     // (the suburb's houses that are real just now: city/house_metro.js, city/metro_walkin.js)
     const XL = CBZ.structure && CBZ.structure.extraLots; if (XL) for (const l of XL) if (l && l.building && l.building.group && near.indexOf(l) < 0) near.push(l);
-    near.sort(function (a, b) { return Math.hypot(a.cx - P.x, a.cz - P.z) - Math.hypot(b.cx - P.x, b.cz - P.z); });
+    near.sort(function (a, b) { const ax = a.cx - P.x, az = a.cz - P.z, bx = b.cx - P.x, bz = b.cz - P.z; return (ax * ax + az * az) - (bx * bx + bz * bz); });
     for (const l of near) window_(l);
     // the flats at hand: the ones you can see into, nearest first
     nearF.length = 0; const py = P.y || 0;

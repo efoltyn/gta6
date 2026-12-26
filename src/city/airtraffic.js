@@ -352,16 +352,32 @@
      later (streamed towers arrive) only while the craft is out of sight, past
      the fog, so nothing visibly jumps. A craft whose track is still armed in
      view keeps it: the collision itself stays what the owner asked for. */
-  function avoidRing(t, salt) {
-    if (!t.hits || !t.hits.length) return true;
+  function avoidRing(t, salt, oneStep) {
+    if (!t.hits || !t.hits.length) { t._avoidK = 0; return true; }
     const cx0 = t._cx0 != null ? t._cx0 : (t._cx0 = t.cx), cz0 = t._cz0 != null ? t._cz0 : (t._cz0 = t.cz), r0 = t._r0 != null ? t._r0 : (t._r0 = t.radius);
+    if (oneStep) {
+      const k = (t._avoidK | 0) + 1;
+      if (k > 12) {
+        t._avoidK = 0;
+        t.cx = cx0; t.cz = cz0; t.radius = r0; refreshClear(t, false);
+        return false;
+      }
+      t._avoidK = k;
+      const a = (salt * 7.31 + k * 2.39996) % (Math.PI * 2), sh = 60 * k;
+      t.cx = cx0 + Math.cos(a) * sh; t.cz = cz0 + Math.sin(a) * sh;
+      t.radius = Math.max(60, r0 * (k % 2 ? 0.85 : 1.15));
+      refreshClear(t, false);
+      if (!t.hits.length) { t._avoidK = 0; return true; }
+      return false;
+    }
     for (let k = 1; k <= 12; k++) {
       const a = (salt * 7.31 + k * 2.39996) % (Math.PI * 2), sh = 60 * k;
       t.cx = cx0 + Math.cos(a) * sh; t.cz = cz0 + Math.sin(a) * sh;
       t.radius = Math.max(60, r0 * (k % 2 ? 0.85 : 1.15));
       refreshClear(t, false);
-      if (!t.hits.length) return true;
+      if (!t.hits.length) { t._avoidK = 0; return true; }
     }
+    t._avoidK = 0;
     t.cx = cx0; t.cz = cz0; t.radius = r0; refreshClear(t, false);
     return false;
   }
@@ -926,9 +942,22 @@
     // detector — the fast half is the per-frame armed-list test in the loop
     // below, which is exactly why this can afford to be slow.
     if (fleet.length && clock >= clearNext) {
-      clearNext = clock + CLEAR_REFRESH;
-      { const tt = fleet[clearWho % fleet.length]; refreshClear(tt, false); if (tt && tt.hits && tt.hits.length && outOfSight(tt)) avoidRing(tt, clearWho + 1); }
-      clearWho++;
+      const tt = fleet[clearWho % fleet.length];
+      if (tt && tt._avoidK > 0) {
+        if (outOfSight(tt)) avoidRing(tt, clearWho + 1, true);
+        else tt._avoidK = 0;
+        if (!(tt._avoidK > 0)) { clearNext = clock + (outOfSight(tt) ? 8.0 : CLEAR_REFRESH); clearWho++; }
+      } else {
+        refreshClear(tt, false);
+        const oos = tt ? outOfSight(tt) : false;
+        if (tt && tt.hits && tt.hits.length && oos) {
+          avoidRing(tt, clearWho + 1, true);
+          if (!(tt._avoidK > 0)) { clearNext = clock + 8.0; clearWho++; }
+        } else {
+          clearNext = clock + (oos ? 8.0 : CLEAR_REFRESH);
+          clearWho++;
+        }
+      }
     }
     const P = CBZ.player;
     for (let i = 0; i < fleet.length; i++) {

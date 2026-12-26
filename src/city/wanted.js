@@ -1449,6 +1449,14 @@
      for the first time (a load, a character switch, New Life) is read; after
      that the game's copy is written back to it, null included (served). */
   let _chargeLedger = null;
+  function _sameCharge(a, b) {
+    if (a === b) return true;
+    if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+    let na = 0, nb = 0;
+    for (const k in a) { if (Object.prototype.hasOwnProperty.call(a, k)) { na++; if (a[k] !== b[k]) return false; } }
+    for (const k in b) { if (Object.prototype.hasOwnProperty.call(b, k)) nb++; }
+    return na === nb;
+  }
   CBZ.onAlways(33.2, function () {
     const w = g.cityWorld;
     if (!w || typeof w !== "object") return;
@@ -1458,7 +1466,7 @@
       return;
     }
     const c = g.cityOpenCharge || null, s = w.cityOpenCharge || null;
-    if (c !== s && JSON.stringify(c) !== JSON.stringify(s)) w.cityOpenCharge = c ? Object.assign({}, c) : null;
+    if (!_sameCharge(c, s)) w.cityOpenCharge = c ? Object.assign({}, c) : null;
   });
   // out of the booking desk on bail: uncuffed, property kept (nothing was
   // bagged yet), the manhunt off, stood outside the door facing the street

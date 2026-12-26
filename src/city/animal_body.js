@@ -185,8 +185,12 @@
     const R = f.r * s;
     const t0 = (f.x0 * s) + R, t1 = Math.max(t0, (f.x1 * s) - R);
     o.ax = ax; o.az = az; o.R = R; o.s = s;
-    o.p0x = p.x + ax * t0; o.p0z = p.z + az * t0;
-    o.p1x = p.x + ax * t1; o.p1z = p.z + az * t1;
+    const p0x = p.x + ax * t0, p0z = p.z + az * t0;
+    const p1x = p.x + ax * t1, p1z = p.z + az * t1;
+    o.p0x = p0x; o.p0z = p0z;
+    o.p1x = p1x; o.p1z = p1z;
+    o.mx = (p0x + p1x) * 0.5; o.mz = (p0z + p1z) * 0.5;
+    o.halfL = (t1 - t0) * 0.5;
     o.y0 = p.y; o.y1 = p.y + f.H * s;
     o.kg = f.mass * s * s * s;
     return o;
@@ -351,6 +355,7 @@
       live.push(a);
     }
     STATS.bodies = live.length;
+    if (!live.length) return;
     while (shapes.length < live.length) shapes.push({});
 
     for (let i = 0; i < live.length; i++) {
@@ -481,24 +486,48 @@
         }
       }
     }
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) {
+      for (let i = 0; i < live.length; i++) {
+        const a = live[i], st = a._abody, gp = a.group.position;
+        if (st.air) continue;
+        if (Math.abs(gp.x - st.lx) + Math.abs(gp.z - st.lz) > 1e-4) {
+          wallPass(a, shapes[i], gp.y + STEP, gp.y + st.f.H * shapes[i].s);
+        }
+        st.lx = gp.x; st.lz = gp.z; st.ly = gp.y;
+      }
+      return;
+    }
     // ---- people ---------------------------------------------------------
-    const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
-    const cops = CBZ.cityCops || [];
-    for (let li = 0; li < 2; li++) {
-      const L = li ? cops : peds;
-      for (let j = 0; j < L.length; j++) {
-        const p = L[j];
-        if (!p || p.dead || p.inCar || p.culled || !p.pos || p._spawnHidden || p._parked) continue;
-        const pp = p.pos;
-        for (let i = 0; i < live.length; i++) {
-          const o = shapes[i];
-          if (live[i]._abody.air) continue;
-          const ddx = pp.x - (o.p0x + o.p1x) * 0.5, ddz = pp.z - (o.p0z + o.p1z) * 0.5;
-          if (ddx * ddx + ddz * ddz > 36) continue;
-          if (pushPoint(live[i], o, pp.x, pp.z, pp.y || 0, 0.3, PERSON_KG, _push)) {
-            pp.x += _push.x; pp.z += _push.z;
-            if (p.group && p.group.position !== pp) { p.group.position.x = pp.x; p.group.position.z = pp.z; }
-            STATS.pedPush++;
+    let lx0 = 1e9, lx1 = -1e9, lz0 = 1e9, lz1 = -1e9, hasGrounded = false;
+    for (let i = 0; i < live.length; i++) {
+      if (live[i]._abody.air) continue;
+      const o = shapes[i];
+      hasGrounded = true;
+      if (o.mx - 6 < lx0) lx0 = o.mx - 6;
+      if (o.mx + 6 > lx1) lx1 = o.mx + 6;
+      if (o.mz - 6 < lz0) lz0 = o.mz - 6;
+      if (o.mz + 6 > lz1) lz1 = o.mz + 6;
+    }
+    if (hasGrounded) {
+      const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || [];
+      const cops = CBZ.cityCops || [];
+      for (let li = 0; li < 2; li++) {
+        const L = li ? cops : peds;
+        for (let j = 0; j < L.length; j++) {
+          const p = L[j];
+          if (!p || p.dead || p.inCar || p.culled || !p.pos || p._spawnHidden || p._parked) continue;
+          const pp = p.pos;
+          if (pp.x < lx0 || pp.x > lx1 || pp.z < lz0 || pp.z > lz1) continue;
+          for (let i = 0; i < live.length; i++) {
+            const o = shapes[i];
+            if (live[i]._abody.air) continue;
+            const ddx = pp.x - o.mx, ddz = pp.z - o.mz;
+            if (ddx * ddx + ddz * ddz > 36) continue;
+            if (pushPoint(live[i], o, pp.x, pp.z, pp.y || 0, 0.3, PERSON_KG, _push)) {
+              pp.x += _push.x; pp.z += _push.z;
+              if (p.group && p.group.position !== pp) { p.group.position.x = pp.x; p.group.position.z = pp.z; }
+              STATS.pedPush++;
+            }
           }
         }
       }
@@ -509,8 +538,8 @@
       for (let j = i + 1; j < live.length; j++) {
         const B = shapes[j], bb = live[j];
         if (aa._afHold === bb || bb._afHold === aa || aa._afHeld === bb || bb._afHeld === aa || aa._af && aa._af.act === "down" || bb._af && bb._af.act === "down") continue;      // (teeth in it: it hangs on him)
-        const mx = (A.p0x + A.p1x - B.p0x - B.p1x) * 0.5, mz = (A.p0z + A.p1z - B.p0z - B.p1z) * 0.5;
-        const reach = A.R + B.R + Math.hypot(A.p1x - A.p0x, A.p1z - A.p0z) * 0.5 + Math.hypot(B.p1x - B.p0x, B.p1z - B.p0z) * 0.5;
+        const mx = A.mx - B.mx, mz = A.mz - B.mz;
+        const reach = A.R + B.R + A.halfL + B.halfL;
         if (mx * mx + mz * mz > reach * reach) continue;
         if (A.y1 < B.y0 || B.y1 < A.y0) continue;           // one is over the other (a jump)
         segSeg(A, B);
@@ -525,7 +554,9 @@
         aa.group.position.x -= nx * ga; aa.group.position.z -= nz * ga;
         bb.group.position.x += nx * gb; bb.group.position.z += nz * gb;
         A.p0x -= nx * ga; A.p1x -= nx * ga; A.p0z -= nz * ga; A.p1z -= nz * ga;
+        A.mx -= nx * ga; A.mz -= nz * ga;
         B.p0x += nx * gb; B.p1x += nx * gb; B.p0z += nz * gb; B.p1z += nz * gb;
+        B.mx += nx * gb; B.mz += nz * gb;
         STATS.animalPush++;
       }
     }

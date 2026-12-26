@@ -297,8 +297,9 @@
     if (e._heldT > 1.4 && !b._needsMedic && !b.dead && b !== CBZ.player) call(b); if (e.kind === "ambulance" && e._heldT > 1.4 && b !== CBZ.player && CBZ.morgueTake && CBZ.morgueTake(e, b)) { e._heldT = 0; return true; }
     return false;
   };
+  const _threadB = [];
   R.thread = function (e, line, dt, kerb) {
-    const fx = Math.round(Math.sin(e.heading)), fz = Math.round(Math.cos(e.heading)), he = half(e), L = CBZ.cityCars || []; if (Math.abs(fx) + Math.abs(fz) !== 1) return { off: e._off || 0, gap: 1e9 }; const lx = fz, lz = -fx, now = (e.pos.x - line.x) * lx + (e.pos.z - line.z) * lz, B = [];
+    const fx = Math.round(Math.sin(e.heading)), fz = Math.round(Math.cos(e.heading)), he = half(e), L = CBZ.cityCars || []; if (Math.abs(fx) + Math.abs(fz) !== 1) return { off: e._off || 0, gap: 1e9 }; const lx = fz, lz = -fx, now = (e.pos.x - line.x) * lx + (e.pos.z - line.z) * lz, B = _threadB; B.length = 0;
     for (let i = 0; i < L.length; i++) { const c = L[i]; if (c === e || !c.pos || (c.dead && !c._husk)) continue; const dx = c.pos.x - e.pos.x, dz = c.pos.z - e.pos.z, a = dx * fx + dz * fz, h = half(c); const come = -((c.vx || 0) * fx + (c.vz || 0) * fz); if (a < -he.l - h.l || a > (come > 2 ? 90 : 34) + Math.max(0, (e.v || 0) - 14) * 2.2) continue;          // (a fast one looks as far as it needs)
        const l = (c.pos.x - line.x) * lx + (c.pos.z - line.z) * lz; if (Math.abs(l) > 12) continue; const away = (c.vx || 0) * fx + (c.vz || 0) * fz, over = (c.vx || 0) * lx + (c.vz || 0) * lz, broad = !!(c.road && !!c.road.vertical !== !!fz); if (a > 14 && away > e.v - 1) continue; if (come > 2) { const v = Math.max(3, Math.abs(e.v || 0)); B.push(Math.max(0, a - h.l - he.l) * v / (v + come), l, h.w + he.w + 0.25); }
       // (and who crosses its way: over the breadth he takes until it is there)
@@ -307,7 +308,10 @@
     if (!e.road && CBZ.roadSegmentAt && !(clock() - (e._segT || -9) < 0.5)) { e._segT = clock(); e._seg = CBZ.roadSegmentAt(e.pos.x, e.pos.z, 2.5) || null; } const r0 = e.road || e._seg, rr = r0 && !!r0.vertical === !!fz ? r0 : null, base = rr ? (rr.vertical ? line.x - rr.x : line.z - rr.z) : 0;          // (over the kerb only when the street has no room)
     let best = 0, bs = -1e9, bg = 0; for (const o of TRY) { let gap = 40 + Math.max(0, (e.v || 0) - 14) * 2; for (let i = 0; i < B.length; i += 3) { const b = B[i], l = B[i + 1], w = B[i + 2]; if (Math.abs(l - o) < w || (b < Math.max(5, (e.v || 0) * Math.abs(o - now) / 2.6) && Math.abs(now - l) > 0.35 && (now - l) * (o - l) < 0)) gap = Math.min(gap, Math.max(0, b)); }          // (the other side of him is no way out: it leads through him)
       let s = gap * 1.0 - Math.abs(o) * 1.2 - Math.abs(o - (e._off || 0)) * 1.0; if (rr) { const l = base + o * (rr.vertical ? lx : lz); if (Math.abs(l) + he.w > rr.w / 2 + 0.2) s -= kerb || 22; } if (s > bs) { bs = s; best = o; bg = gap; } }
-    e._off = (e._off || 0) + clamp(best - (e._off || 0), -3 * dt, 3 * dt); let gap = 1e9; for (let i = 0; i < B.length; i += 3) if (Math.abs(B[i + 1] - now) < B[i + 2] - 0.15) gap = Math.min(gap, B[i]); return { off: e._off, gap: gap, free: bg, want: best, side: Math.abs(best - now), hot: false, men: nm, near: near };
+    e._off = (e._off || 0) + clamp(best - (e._off || 0), -3 * dt, 3 * dt); let gap = 1e9; for (let i = 0; i < B.length; i += 3) if (Math.abs(B[i + 1] - now) < B[i + 2] - 0.15) gap = Math.min(gap, B[i]);
+    const out = e._threadBuf || (e._threadBuf = { off: 0, gap: 1e9, free: 0, want: 0, side: 0, hot: false, men: 0, near: 1e9 });
+    out.off = e._off; out.gap = gap; out.free = bg; out.want = best; out.side = Math.abs(best - now); out.hot = false; out.men = nm; out.near = near;
+    return out;
   };
 
   /* ---- OUT OF THE CAR. One man, one job, and an end to it: whatever happens he is back
@@ -338,7 +342,20 @@
   }
   R.detour = via;
   // where a line enters a car (0..1), or 2
-  function cut(c, x, z, dx, dz, m) { const h = half(c), s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0), rx = x - c.pos.x, rz = z - c.pos.z, a0 = rx * s + rz * k, l0 = rx * k - rz * s, da = dx * s + dz * k, dl = dx * k - dz * s; let t0 = 0, t1 = 1; for (const [p0, d, r] of [[a0, da, h.l + m], [l0, dl, h.w + m]]) { if (Math.abs(d) < 1e-6) { if (Math.abs(p0) > r) return 2; continue; } let u = (-r - p0) / d, v = (r - p0) / d; if (u > v) { const q = u; u = v; v = q; } t0 = Math.max(t0, u); t1 = Math.min(t1, v); } return t0 < t1 ? t0 : 2; }
+  function cut(c, x, z, dx, dz, m) {
+    const h = half(c), s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0);
+    const rx = x - c.pos.x, rz = z - c.pos.z;
+    const a0 = rx * s + rz * k, l0 = rx * k - rz * s;
+    const da = dx * s + dz * k, dl = dx * k - dz * s;
+    let t0 = 0, t1 = 1;
+    const r0 = h.l + m;
+    if (Math.abs(da) < 1e-6) { if (Math.abs(a0) > r0) return 2; }
+    else { let u = (-r0 - a0) / da, v = (r0 - a0) / da; if (u > v) { const q = u; u = v; v = q; } if (u > t0) t0 = u; if (v < t1) t1 = v; }
+    const r1 = h.w + m;
+    if (Math.abs(dl) < 1e-6) { if (Math.abs(l0) > r1) return 2; }
+    else { let u = (-r1 - l0) / dl, v = (r1 - l0) / dl; if (u > v) { const q = u; u = v; v = q; } if (u > t0) t0 = u; if (v < t1) t1 = v; }
+    return t0 < t1 ? t0 : 2;
+  }
   function knee(m, at) { const V = CBZ.moves; if (!V || !V.kneel || !own() || m.knees) return; const p = m.p; p.moveOrder = null; if (V.kneel(p, { face: Math.atan2(at.x - p.pos.x, at.z - p.pos.z) })) m.knees = true; }
   function by(m, b, dt) { if (!m.knees) { stand(m, b.pos.x, b.pos.z, dt); knee(m, b.pos); } if (m.knees && m.p.target) m.p.target.set(m.p.pos.x, 0, m.p.pos.z); }
   // -> true: he is on his feet

@@ -444,10 +444,16 @@
     const L = CBZ.losBlockers, l0 = L ? L.length : 0;
     const first = job.stepI === 0;
     if (!job.steps) {
-      // a resumable builder: on to its next yield
+      // a resumable builder: on to its next yield, with a live CBZ.sliceLate clock
+      // so nested stepped passes (e.g. facade_openings.js:924) yield on budget
       let done = true;
       const it = job._it;
-      const R = capture(job, function () { done = !it || !!it.next().done; }, { noPre: !first, noPost: true });
+      const prevLate = CBZ.sliceLate;
+      const sliceEnd = performance.now() + (CBZ.cardUp ? 12 : 4);
+      if (!prevLate) CBZ.sliceLate = function () { return performance.now() >= sliceEnd; };
+      let R;
+      try { R = capture(job, function () { done = !it || !!it.next().done; }, { noPre: !first, noPost: true }); }
+      finally { if (!prevLate) CBZ.sliceLate = prevLate; }
       job.stepI++;
       stepAdd(A, R); job.ms = A.ms;
       if (!done) { stepHold(A, l0); return false; }
@@ -1230,8 +1236,9 @@
       if (it && it.return) { try { it.return(); } catch (e) {} }               // (a resumable builder: its `finally`s run)
       adoptCapture(job, A);
     }
-    // (half settled: to the end first. A merge that was left lying would be taken up by the next one, over what is freed here)
-    if (job._settleIt) { try { while (!settlePiece(job)) {} } catch (e) {} job._settleIt = null; }
+    // half settled on a job being freed: close the iterator cleanly instead of
+    // synchronously draining merges of geometry we are about to discard
+    if (job._settleIt) { if (job._settleIt.return) { try { job._settleIt.return(); } catch (e) {} } job._settleIt = null; }
     job._settleStep = null; job._settleG = null;
     // its children first (built ones are freed; queued ones simply leave: the
     // parent's next run queues them again)

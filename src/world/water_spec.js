@@ -116,6 +116,8 @@
   const rowA = new Float32Array(N_PACK * 4);   // m, per row, before a surface's multipliers
   const rowTail = new Float32Array(N_PACK * 4);// slope variance of rows i..end (unresolved tail)
   const rowK = new Float32Array(N_WAVES * 4);  // kx, kz, omega, phase (the wind rows turn)
+  const rowDirX = new Float32Array(N_GEO);     // precomputed r[0] * r[2] for CPU evalSum
+  const rowDirZ = new Float32Array(N_GEO);     // precomputed r[1] * r[2] for CPU evalSum
   const waveCtl = new THREE.Vector4(Q_MAX, 0.05, 0.5, 0);   // x Gerstner Q, y mesh spacing per metre, z mesh spacing floor
   const waveSum = new THREE.Vector2(0.14, 0.3);         // summed amplitude: swell rows, wind rows
   const waveRough = new THREE.Vector4(0.01, 0, 6, 0);   // x base unresolved slope variance, y whitecap 0..1, z wind m/s
@@ -184,7 +186,9 @@
         sW += a;
       }
       rowA[i] = a;
-      rowK[i * 4] = r[0] * r[2]; rowK[i * 4 + 1] = r[1] * r[2]; rowK[i * 4 + 2] = r[3]; rowK[i * 4 + 3] = r[4];
+      const kx = r[0] * r[2], kz = r[1] * r[2];
+      rowK[i * 4] = kx; rowK[i * 4 + 1] = kz; rowK[i * 4 + 2] = r[3]; rowK[i * 4 + 3] = r[4];
+      if (i < N_GEO) { rowDirX[i] = kx; rowDirZ[i] = kz; }
       res += 0.5 * (r[2] * a) * (r[2] * a);
     }
     // Cox-Munk: the total mean-square slope of a wind sea. What the rows do
@@ -221,6 +225,7 @@
     waveRough.set(0.5 * un + 0.0006, WIND.cap01, U, 0);
   }
 
+  let _specT = -1e9, _specSpd = -1, _specDx = 0, _specDz = 0;
   function windTick() {
     const tNow = (typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.001;
     const stamp = CBZ.now || Math.floor(tNow * 120);
@@ -240,7 +245,11 @@
     windDirShade.set(sx, sz);
     WIND.speed += (_wt.speed - WIND.speed) * ks;
     WIND.w01 = Math.max(0, Math.min(1, WIND.speed / 24));
-    computeSpectrum();
+    const dirDot = sx * _specDx + sz * _specDz;
+    if (Math.abs(WIND.speed - _specSpd) > 0.02 || dirDot < 0.9999 || tNow - _specT >= 0.25) {
+      _specT = tNow; _specSpd = WIND.speed; _specDx = sx; _specDz = sz;
+      computeSpectrum();
+    }
     tierCtl();
     return WIND;
   }
@@ -589,7 +598,7 @@
       if (lod <= 0) break;                    // rows are sorted long -> short
       const a = rowAmp(i, C, fs) * lod;
       if (!(a > 1e-7)) continue;
-      const th = r[0] * r[2] * px + r[1] * r[2] * pz - r[3] * t + r[4];
+      const th = rowDirX[i] * px + rowDirZ[i] * pz - r[3] * t + r[4];
       const s = Math.sin(th), c = Math.cos(th);
       h += a * s;
       dx += Q * a * r[0] * c; dz += Q * a * r[1] * c;
@@ -1028,15 +1037,27 @@
   // R-infinity of clear sea water (0.33 bb / (a + bb)), see cbzWaterShade
   const BODY_RINF = [0.33 * 0.010 / 0.460, 0.33 * 0.012 / 0.102, 0.33 * 0.013 / 0.073];
 
-  let sceneStamp = -1, pickT = 0;
+  let sceneStamp = -1, pickT = 0, _inlandEnvT = -1e9;
   function sceneTick() {
     const stamp = CBZ.now || Math.floor((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.12);
     if (stamp === sceneStamp) return;
     sceneStamp = stamp;
     windTick();
     if (inlandAll.length > MAX_INLAND && ++pickT % 90 === 0) inlandPick();
-    if (CBZ.seaShown !== false || !(++foamWait & 3)) gatherFoam();          // (behind the houses, core/drawpack.js: now and then, for when he turns the corner)
-    gatherFlow();
+    const cam = CBZ.camera;
+    const inland = !!(cam && cam.position && CBZ.waterField && typeof CBZ.waterField.coastAt === "function" &&
+      CBZ.waterField.coastAt(cam.position.x, cam.position.z) > 200);
+    if (inland) {
+      const nowMs = CBZ.now || (typeof performance !== "undefined" ? performance.now() : Date.now());
+      if (nowMs - _inlandEnvT >= 100) {
+        _inlandEnvT = nowMs;
+        gatherFoam();
+        gatherFlow();
+      }
+    } else {
+      if (CBZ.seaShown !== false || !(++foamWait & 3)) gatherFoam();          // (behind the houses, core/drawpack.js: now and then, for when he turns the corner)
+      gatherFlow();
+    }
     gatherSky();
     lightTick();
   }
@@ -4332,9 +4353,14 @@
     return mat;
   };
   function driveSelf() {
+    if (!selfDriven.length) return;
+    const g = CBZ.game;
+    const waterOn = !CBZ.waterModeOn || CBZ.waterModeOn();
     for (let i = 0; i < selfDriven.length; i++) {
       const m = selfDriven[i];
-      if (m && m.userData && m.userData.waterUniforms) CBZ.waterDriveCommonUniforms(m.userData.waterUniforms);
+      if (!m || !m.userData || !m.userData.waterUniforms) continue;
+      if (m.userData.waterMode === "water-v4-pool" && !waterOn && g && g.mode !== "city" && g.mode !== "archipelago" && g.mode !== "title") continue;
+      CBZ.waterDriveCommonUniforms(m.userData.waterUniforms);
     }
   }
   if (CBZ.onAlways) CBZ.onAlways(93.6, driveSelf);

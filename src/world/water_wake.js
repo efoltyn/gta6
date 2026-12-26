@@ -1376,21 +1376,25 @@
       crownClearAll();
       return;
     }
-    // Deep inland downtown (>180 m from sea, below rooftop height, dry street)
+    // Deep inland downtown (>220 m from sea, below rooftop/tower height, dry street)
     // or high-altitude flight (>380 m): skip scanning every hull/swimmer/animal
     // for sub-pixel ocean spray/foam wakes.
     const _wCam = CBZ.camera && CBZ.camera.position;
-    if (_wCam) {
+    const _wMode = CBZ.game && CBZ.game.mode;
+    const _wIsland = !!(CBZ.islandModeOn && _wMode && CBZ.islandModeOn(_wMode)) || _wMode === "archipelago";
+    const _wSurge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+    const _wInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
+    if (_wCam && !_wIsland && !_wSurge && !_wInBoat) {
       const _highAir = !!(CBZ.player && CBZ.player._aircraft && _wCam.y > 380);
-      const _inlandDry = !_highAir && _wCam.y < 32 && CBZ.waterField &&
+      const _inlandDry = !_highAir && _wCam.y < 220 && CBZ.waterField &&
         typeof CBZ.waterField.coastAt === "function" &&
-        CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 180 &&
+        CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 220 &&
         !(CBZ.cityWaterAt && CBZ.cityWaterAt(_wCam.x, _wCam.z));
       if ((_highAir || _inlandDry) && count === 0) return;
     }
     // Nearer the sea, and houses between it and him (core/drawpack.js: no water in the last picture):
     // the wakes go on, a stride at a time.
-    if (CBZ.seaShown === false && _wCam && _wCam.y < 32 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 40) {
+    if (CBZ.seaShown === false && !_wIsland && !_wSurge && !_wInBoat && _wCam && _wCam.y < 220 && CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_wCam.x, _wCam.z) > 40) {
       _hidBank += dt || 0;
       if (frameSeq % 3) return;
       dt = _hidBank;

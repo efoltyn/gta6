@@ -25,7 +25,8 @@
   const THREE=window.THREE,JAILS=F.prisons=[],g=C.game,H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,ZERO=new THREE.Matrix4().makeScale(0,0,0),m4=new THREE.Matrix4();
   // (a coil of wire is a ribbon seen from both sides: a third of the triangles of a bar)
   const strip=(k,a,b,c,d)=>{const q=new THREE.BufferGeometry();q.setAttribute("position",new THREE.Float32BufferAttribute([...a,...b,...c,...a,...c,...d,...a,...c,...b,...a,...d,...c],3));q.setAttribute("uv",new THREE.Float32BufferAttribute(new Float32Array(24),2));q.computeVertexNormals();k.put("steel",q);};
-  const inst=(A,geo,n,name,mat)=>{const m=new THREE.InstancedMesh(geo,mat||new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),n);m.name=name;m.castShadow=C.deviceClass!=="phone";m.receiveShadow=true;m.frustumCulled=false;m.userData.dynamic=true;A.add(m);return m;};
+  const vcMat=()=>F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true})));
+  const inst=(A,geo,n,name,mat)=>{const m=new THREE.InstancedMesh(geo,mat||vcMat(),n);m.name=name;m.castShadow=C.deviceClass!=="phone";m.receiveShadow=true;m.frustumCulled=false;m.userData.dynamic=true;A.add(m);return m;};
   F.prison=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+at.z,L=O.mats(),shell=new THREE.Group(),K=new O.Frame(shell,X,0,Z,0),out=new O.Frame(A.root,X,0,Z,0),P=PLAN,geoOf=(M,draw)=>{const k=new O.Frame(new THREE.Group(),0,0,0,0);draw(k);return F.finishPaint(k,M,{}).children[0].geometry;};
@@ -45,6 +46,7 @@
       m4.makeRotationY(s.ax?0:Math.PI/2).setPosition(X+s.x,0,Z+s.z);s.k=s.gate?ng++:nw++;(s.gate?J.gate:J.wall).setMatrixAt(s.k,m4);if(!s.gate)J.body.setMatrixAt(s.k,m4);s.up=true;
       s.col={minX:X+s.x-(s.ax?len/2:.42),maxX:X+s.x+(s.ax?len/2:.42),minZ:Z+s.z-(s.ax?.42:len/2),maxZ:Z+s.z+(s.ax?.42:len/2),y0:0,y1:W,ref:null,veh:s.gate?J.gate:J.wall};if(C.colliderAdd)C.colliderAdd(s.col);else C.colliders.push(s.col);
     });
+    for(const q of [J.wall,J.body,J.gate,J.doors]){q.computeBoundingSphere();q.frustumCulled=true;}
     // ---- the towers: a shaft set back off the wall, a deck over it, a cabin of glass, a light on its roof
     const tower=(x,z)=>{const ox=x-(Math.abs(x)>=P.w?Math.sign(x)*1.9:0),oz=z-(Math.abs(z)>=P.d?Math.sign(z)*1.9:0),H=W+1.5;panel(ox,H/2,oz,2.6,H,2.6);K.cyl("dark",ox,H+.11,oz,3.3,3.3,.22,8);K.cyl("steel",ox,H+.7,oz,1.95,1.95,1,8);K.cyl("glass",ox,H+1.9,oz,1.9,1.9,1.35,8);K.cyl("dark",ox,H+2.75,oz,2.3,2.3,.3,8);K.cyl("concB",ox,H+3.2,oz,.3,2.3,.7,8);for(let i=0;i<8;i++){const a=(i+.5)*Math.PI/4,b=a+Math.PI/4;K.bar("steel",ox+Math.cos(a)*3.1,H+1.28,oz+Math.sin(a)*3.1,ox+Math.cos(b)*3.1,H+1.28,oz+Math.sin(b)*3.1,.03,.03);}K.solid(ox-1.3,ox+1.3,oz-1.3,oz+1.3,0,H+3);return[ox,oz];};
     for(const [x,z] of [[-30,-14],[30,-14],[-30,46],[30,46],[-44,92],[44,92]])tower(x,z);

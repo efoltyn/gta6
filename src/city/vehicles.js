@@ -272,7 +272,7 @@
     // the existing suspension query—no second transform writer, no cosmetic
     // wheel offset, and ramps/moving decks below can still raise the result.
     const A = CBZ.city && CBZ.city.arena;
-    if (g.mode === "city" && (!CBZ.CONFIG || CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false) && A && A.vehicleSurfaceY) {
+    if (g.mode === "city" && (!CBZ.CONFIG || CBZ.CONFIG.CITY_STREET_REALISM_V1 !== false) && A && A.vehicleSurfaceY && A.vehicleSurfaceY !== A.groundHeightAt && !(CBZ.floorAt && CBZ.floorAt._solid)) {
       const surface = +A.vehicleSurfaceY(x, z);
       if (Number.isFinite(surface)) b = Math.max(b, surface);
     }
@@ -8475,12 +8475,16 @@
   //      Cars can no longer phase through each other; a fast impact WRECKS the
   //      AI cars (spin off-rails, smoke, lose control) and dramatically shakes
   //      the screen. The player keeps the wheel but loses most of their speed. ----
-  function carVel(car) {
+  const _cvOut = { x: 0, z: 0 };
+  function carVel(car, out) {
+    const o = out || _cvOut;
     if (car && Number.isFinite(car.vx) && Number.isFinite(car.vz) && (Math.abs(car.vx) + Math.abs(car.vz)) > 0.01) {
-      return { x: car.vx, z: car.vz };
+      o.x = car.vx; o.z = car.vz;
+      return o;
     }
     const v = car ? car.v || 0 : 0, h = car ? car.heading || 0 : 0;
-    return { x: Math.sin(h) * v, z: Math.cos(h) * v };
+    o.x = Math.sin(h) * v; o.z = Math.cos(h) * v;
+    return o;
   }
   /* ================= THE CRASH ============================================
      city/crashphys.js decides who leaves how fast, how deep the metal goes and
@@ -12273,8 +12277,13 @@
     // how fast the obstacle is moving AWAY along our heading (crossing traffic
     // and oncoming cars project to ~0 → we brake instead of matching "speed")
     const ov = carVel(best);
-    return { v: Math.max(0, ov.x * fx + ov.z * fz), gap: _caBg, car: best, along: _caAlong };
+    _caOut.v = Math.max(0, ov.x * fx + ov.z * fz);
+    _caOut.gap = _caBg;
+    _caOut.car = best;
+    _caOut.along = _caAlong;
+    return _caOut;
   }
+  const _caOut = { v: 0, gap: 0, car: null, along: 0 };
 
   /* MAY A CAR AT A STOP SIGN PULL OUT? Nothing in the junction box, and
      nothing on the through street coming at it inside 30 m (about two

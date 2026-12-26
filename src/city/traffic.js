@@ -748,6 +748,7 @@
   // ---- behaviour + density tick (order 36.5: after lights, before AI 37) --
   let beh = 0;
   CBZ.onThird(36.5, function (dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     // (no streets in force, the open sea between the isles: let go of the last)
     const A = streetArena(); if (!A) { lastArena = null; return; }
     const ring = CBZ.trafficRing ? CBZ.trafficRing() : null;
@@ -798,7 +799,8 @@
     // a slice of cars each frame so it scales to a big pool.
     const cars = CBZ.cityCars;
     if (!cars.length) return;
-    const SLICE = 22;
+    const SLICE = 7;
+    const _plp = CBZ.player && CBZ.player.pos;
     for (let k = 0; k < SLICE; k++) {
       beh = (beh + 1) % cars.length;
       const c = cars[beh];
@@ -819,6 +821,7 @@
       // a driver fleeing gunfire (vehicles.js _panicT) leans on the horn the whole way
       if ((c._panicT || 0) > 0 && c.honkCD <= 0 && Math.random() < 0.55) honkAt(c);
       if (c.wreckT > 0 || c.turning || c.pullover || c._routeDrive || (c.npcDriver && c.roadRageTarget)) { c.blockedT = 0; continue; }
+      if (_plp && c.pos) { const dx = c.pos.x - _plp.x, dz = c.pos.z - _plp.z; if (dx * dx + dz * dz > 160 * 160) continue; }
 
       const slice = cars.length > SLICE ? cars.length / SLICE : 1;
       const RS = CBZ.road;
@@ -1623,9 +1626,12 @@
     if (g.elapsed + 0.001 < emgLastElapsed) CBZ.cityEmergencyReset();
     emgLastElapsed = g.elapsed;
 
+    const emgNoSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
     // dispatch scan (cheap, ~ every 1.5s)
-    emgScanT -= dt;
-    if (emgScanT <= 0) { emgScanT = 1.5; dispatchScan(); }
+    if (!emgNoSim) {
+      emgScanT -= dt;
+      if (emgScanT <= 0) { emgScanT = 1.5; dispatchScan(); }
+    }
 
     // a unit at its station that was taken (you drove it off) or wrecked is
     // nobody's to dispatch: an ordinary stolen truck from then on
@@ -1674,6 +1680,7 @@
         continue;
       }
       flashBeacon(e, dt);
+      if (emgNoSim) continue;
       // wail the siren on a long cooldown while en route (one-shot in the bank)
       e.siren -= dt;
       if (e.state === "drive" && e.siren <= 0) {

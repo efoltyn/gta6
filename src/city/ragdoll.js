@@ -876,7 +876,9 @@
     // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
     const small = !!s.ch && eye(s.ch) < (PHONE ? 22 : 12);
     const fast = s.nW ? 0.12 / (Math.hypot(v[0], v[2]) + 0.1) : 1;       // (never so far in one that a partition is behind him)
-    const n = 2 * Math.ceil(dt / (s.clear && !s.wet && s.wallT <= 0 ? Math.min(HAIR, fast) : small || s.calm > 0.25 ? HLIE : HMAX) / 2), h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
+    let n = 2 * Math.ceil(dt / (s.clear && !s.wet && s.wallT <= 0 ? Math.min(HAIR, fast) : small || s.calm > 0.25 ? HLIE : HMAX) / 2);
+    if (n > 6) n = 6;
+    const h = dt / n, h2 = h * h, hh = dt * 0.5, G = GRAV();
     // the current he is in (a river, a flood, the water behind a wave)
     let cux = 0, cuz = 0;
     if (s.wet) {
@@ -1834,14 +1836,14 @@
     const live = allowed();
     const nSlots = slots.length;
     if (!nSlots) return;
-    const t0 = PHONE ? performance.now() : 0;
-    const budget = PHONE ? 4 : Infinity; let late = -1;
+    const t0 = performance.now();
+    const budget = PHONE ? 4 : 3; let late = -1, stepped = 0;
     for (let k = 0; k < nSlots; k++) {
-      const i = PHONE ? (_ragCursor + k) % nSlots : k;
+      const i = (_ragCursor + k) % nSlots;
       const s = slots[i];
       if (!s.used) continue;
       // out of time this frame: he is owed it, and has it next frame, first
-      if (PHONE && !s.asleep && (performance.now() - t0) >= budget) { s.owed = Math.min(0.05, s.owed + dt); if (late < 0) late = i; continue; }
+      if (stepped > 0 && !s.asleep && (performance.now() - t0) >= budget) { s.owed = Math.min(0.05, s.owed + dt); if (late < 0) late = i; continue; }
       if (!live && !s.anyMode) { releaseSlot(s); continue; }
       const t = s.ped;
       if (!t) { releaseSlot(s); continue; }
@@ -1859,7 +1861,7 @@
         else { s.asleep = false; s.still = 0; }
       }
       waterProbe(s);
-      if (!s.asleep) { solve(s, dt + s.owed); s.owed = 0; }
+      if (!s.asleep) { solve(s, dt + s.owed); s.owed = 0; stepped++; }
       else {
         if (s.wet) bobAsleep(s);
         if (s.liftN > 0) { s.liftN--; moveAll(s, 0, s.lift, 0); }

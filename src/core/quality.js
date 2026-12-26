@@ -415,11 +415,21 @@
      seconds it waits for such a one, and what is asked for meanwhile is one change with it. Nothing is judged before it is made. */
   let resize = null, stepWas = 0, stepAt = 0;
   const RESIZE_WAIT = 4000;
-  function resizeSoon(settleMs) { if (resize) resize.ms = settleMs; else resize = { t: performance.now(), ms: settleMs }; }
+  function resizeSoon(settleMs) {
+    const m = machine(), want = Math.max(dynRes, PLAN.scaleFloor(m, qLevel));
+    const pr = PLAN.ratio(m, qLevel, want);
+    if (Math.abs(renderer.getPixelRatio() - pr) < 0.04) { CBZ.dynResScale = want; return; }
+    if (resize) resize.ms = settleMs; else resize = { t: performance.now(), ms: settleMs };
+  }
   function resizeTick() {
     const Q = resize, now = performance.now(), free = !CBZ.cardFree || CBZ.cardFree();
     const calm = free && !(CBZ.stepLoad && CBZ.stepLoad() > 0) && stepWas < 34 && !(+CBZ.frameWorkMs > 20);
-    if (!calm && now - Q.t < RESIZE_WAIT) return;
+    // Never force a Metal/ANGLE backbuffer reallocation on top of an active GPU
+    // queue in live play — wait until the card is free (or at least non-stalled).
+    if (!calm) {
+      if (!free && CBZ.game && CBZ.game.state === "playing" && !CBZ.cardUp) return;
+      if (now - Q.t < RESIZE_WAIT) return;
+    }
     resize = null; setRenderScale(); const t = performance.now() + Q.ms; if (!(qualitySettlingUntil > t)) qualitySettlingUntil = t;
   }
   /* NOT TO AND FRO. Thirty-one changes in a tour of 140 seconds (looks/tour/bl4), each 10 to 36 ms: a crowd came, the pixels
@@ -811,9 +821,9 @@
     // (pixels are spent at the floor, and also where they were shown not to be what is slow)
     const resSpent = atFloor || fps < 20 || held;
     if (_vBadRun >= 2 && qLevel > autoFloor && resSpent) {
-      // The lighter tier frees headroom, so hand back part of the shed
-      // resolution with it; the governor re-trims from there.
-      dynRes = Math.min(1, dynRes + 0.2);
+      // Keep the shed scale rather than bouncing dynRes back up and immediately
+      // re-triggering another backbuffer reallocation freeze; the headroom path
+      // returns pixels once frame rate recovers.
       qLevel--; applyQuality(); _good = 0; _vSpikeRun = 0; _vCool = 4; _vBadRun = 0;
       return;
     }

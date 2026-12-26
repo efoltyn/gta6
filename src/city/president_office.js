@@ -262,7 +262,7 @@
   // ============================================================
   let _roomRec = null, _roomAt = -1;
   function office() {
-    if (_roomRec && CLOCK - _roomAt < 1.0) return _roomRec;
+    if (_roomAt >= 0 && CLOCK - _roomAt < 1.0) return _roomRec;
     _roomAt = CLOCK;
     _roomRec = null;
     if (!CBZ.presidentInteriorRooms) return null;
@@ -3711,7 +3711,7 @@
       } catch (e) {}
     });
   }
-  let wasCity = false, runEl = 0;
+  let wasCity = false, runEl = 0, _poIdleAcc = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(38.785, function (dt) {
     if (!inCity()) {
       if (wasCity) {
@@ -3734,6 +3734,17 @@
     const el = g.elapsed || 0;
     if (el < runEl) SPAWN.sessionChecked = false;
     runEl = el;
+    const _poActive = seated() || WALKERS.length || GONE.length || CARS.length ||
+      GUEST.ped || GUEST.v || AIDE.ped || AIDE.out || M.ringing || M.onCall ||
+      M.later.length || READ.f || SPAWN.pending || !SPAWN.sessionChecked;
+    if (!_poActive) {
+      _poIdleAcc += dt;
+      if (_poIdleAcc < 1.0) return;
+      dt = Math.min(1.0, _poIdleAcc);
+      _poIdleAcc = 0;
+    } else if (_poIdleAcc) {
+      _poIdleAcc = 0;
+    }
     wire();
     wireZones();
 

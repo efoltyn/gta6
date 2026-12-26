@@ -1632,6 +1632,7 @@
     SH.gl = R.getContext(); SH.on = !!cardList() && CBZ.CONFIG.DRAW_PACK_SHEET !== false;
   }
   self.__cbzPack = ask;
+  self.__cbzPackActive = false;
   const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, soon: soonOne, free: freeGL, why: why, odd: oddOnes, missing: missing, fault: fault, stats: function () { return Object.assign({ standing: PG.parts, pages: PG.all.length, toStand: PG.wait.length, lists: LT.sets.size, shapes: LT.n, packets: LT.lets }, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
@@ -1646,11 +1647,12 @@
     };
     function frame(scene, cam, args) {
       if (V.on || scene !== CBZ.scene || !begin(cam)) {
-        if (!V.on) return draw.apply(this, args);
-        const keep = swapped.slice(), c = V.cam; putBack(); V.on = false;
+        if (!V.on) { self.__cbzPackActive = phone() || PG.all.length > 0 || LT.sets.size > 0; return draw.apply(this, args); }
+        const keep = swapped.slice(), c = V.cam; putBack(); V.on = false; self.__cbzPackActive = true;
         try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; again(keep); }
       }
-      try { return draw.apply(this, args); } finally { end(); }
+      self.__cbzPackActive = true;
+      try { return draw.apply(this, args); } finally { end(); self.__cbzPackActive = phone() || PG.all.length > 0 || LT.sets.size > 0; }
     }
   }
   function again(L) {

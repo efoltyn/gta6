@@ -1197,7 +1197,7 @@
   }
   function scopeApply(root) {
     scopeRestore();
-    feedCam.updateMatrixWorld(true);
+    feedCam.updateMatrixWorld();
     _scopeM.multiplyMatrices(feedCam.projectionMatrix, feedCam.matrixWorldInverse);
     _scopeFrustum.setFromProjectionMatrix(_scopeM);
     _scopeBudget = SCOPE_MEASURES; _scopeSeen = 0;
@@ -1420,10 +1420,10 @@
         if (key === undefined) { key = k; setActive(k); }
         if (k !== activeKey) continue;
         inView = true; auSeen = s;
-        // Keep nearby and large screens live even when the frame is busy.
+        // Keep only genuinely close / large readable screens at full rate when busy.
         const distance = Math.hypot(_camP.x - s.x, _camP.y - s.y, _camP.z - s.z);
         const pixels = CBZ.renderer.domElement.height * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
-        if (distance < 6 || pixels * Math.max(s.w, s.h) >= 96 * distance) close = true;
+        if (distance < 4 || pixels * Math.max(s.w, s.h) >= 180 * distance) close = true;
         const ch = s.channel % FEED_CHANNELS;
         if (usedCh.indexOf(ch) < 0) usedCh.push(ch);
       }
@@ -1440,15 +1440,19 @@
 
     const moveSpd = (CBZ.sight && CBZ.sight().speed) || 0;
     if (inView && usedCh.length && moveSpd < 6) {
-      // Slow only repeat renders of distant monitors. A fresh channel
-      // still renders on first sight and the phone feed is independent.
-      const busy = !close && CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 24;
-      feedT -= busy ? dt / 3 : dt;
+      // Slow or defer non-close monitor renders during heavy frames (both MP and solo),
+      // and space out initial !rtFreshCh renders so switching sites doesn't burst 6 RTs back-to-back.
+      const load = CBZ.stepLoad ? CBZ.stepLoad() : 0;
+      const busy = !close && (CBZ.frameWorkMs > 24 || load >= 2);
+      const veryBusy = !close && (CBZ.frameWorkMs > 30 || load >= 2);
+      feedT -= busy ? dt / 5 : dt;
       let pickCh = -1;
       for (let i = 0; i < usedCh.length; i++) if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }
-      if (pickCh >= 0 || feedT <= 0) {
+      const allowFresh = pickCh >= 0 && (!busy || feedT <= 0.15);
+      const allowRepeat = pickCh < 0 && feedT <= 0 && !veryBusy;
+      if (allowFresh || allowRepeat) {
         if (pickCh < 0) { pickCh = usedCh[chCursor % usedCh.length]; chCursor = (chCursor + 1) % usedCh.length; }
-        feedT = 1 / FEED_HZ;
+        feedT = busy ? 0.65 : 1 / FEED_HZ;
         renderChannel(pickCh);
       }
     }

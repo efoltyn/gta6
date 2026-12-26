@@ -432,7 +432,7 @@
        CBZ.endOf(o)                   where this pool ends for the eye as it stands now (whole metres; 0: nowhere). What is
                                       behind the point is the share of it that is gone at any distance
      The number itself reaches the shader a draw at a time (tools/three/build.mjs, __cbzSoft). */
-  const SOFT_FROM = CBZ.SOFT_FROM = 0.75, _soft = [0, 0, 0, 0];
+  const SOFT_FROM = CBZ.SOFT_FROM = 0.75, _soft = new Float32Array(4);
   self.__cbzSoft = function (o) {
     const c = CBZ.camera && CBZ.camera.matrixWorld.elements;
     if (c) { _soft[0] = c[12]; _soft[1] = c[13]; _soft[2] = c[14]; }

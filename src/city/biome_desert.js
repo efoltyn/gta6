@@ -1772,7 +1772,7 @@
       dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
     }
     scrubIM.instanceMatrix.needsUpdate = true; scrubIM.matrixAutoUpdate = false; scrubIM.userData.sceneryScale = true;
-    scrubIM.castShadow = true; root.add(scrubIM);
+    scrubIM.castShadow = false; root.add(scrubIM);
 
     const tumbleGeo = new THREE.IcosahedronGeometry(0.7, 1);
     const tumbleIM = new THREE.InstancedMesh(tumbleGeo, cmat(TUMBLE), 24 * SCAT);
@@ -1818,7 +1818,7 @@
       dummy.updateMatrix(); boneIM.setMatrixAt(bi, dummy.matrix);
     }
     boneIM.instanceMatrix.needsUpdate = true; boneIM.matrixAutoUpdate = false; boneIM.userData.sceneryScale = true;
-    boneIM.castShadow = true; root.add(boneIM);
+    boneIM.castShadow = false; root.add(boneIM);
     } // DESERT_PROP_SCATTER
 
     // (8: the buttes are ground, built with the erg: see THE BUTTES, EACH ITS OWN GROUND)

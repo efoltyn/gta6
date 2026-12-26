@@ -1109,6 +1109,7 @@
   // ========================================================================
 
   // ---- ticking: phase advancement (cheap — ledger is tiny, early-out when 0) --
+  const _tickRecs = [];
   CBZ.onUpdate(34.5, function (dt) {
     if (CBZ.game && CBZ.game.mode === "city") { stepHeaps(Math.min(0.1, +dt || 0.016)); if (ledger.size) relink(+dt || 0.016); }
     if (!CBZ.game || CBZ.game.mode !== "city") {
@@ -1138,7 +1139,8 @@
     stepTweens();                    // advance transition FX (a final rebuild's scaffold retracts even after the ledger empties)
     if (!ledger.size) return;
     const now = CBZ.paceTime ? CBZ.paceTime() : 0;
-    const recs = Array.from(ledger.values());
+    _tickRecs.length = 0;
+    ledger.forEach(function (r) { _tickRecs.push(r); });
     // A whole district heals in ONE tick after a load (or after a day-jump), and
     // each rebuild() otherwise builds its own O(city) membership Set. Count the
     // healed rows first — the ledger is at most a few hundred entries — and open
@@ -1146,10 +1148,11 @@
     // it. A frame of pure phase ticking must not pay an O(colliders) Set build,
     // and this ticker runs every frame for as long as any rubble exists.
     let healed = 0;
-    for (const rec of recs) if (!rec.held && now - rec.at >= T_REBUILT) healed++;
+    for (let i = 0; i < _tickRecs.length; i++) { const rec = _tickRecs[i]; if (!rec.held && now - rec.at >= T_REBUILT) healed++; }
     const owned = (healed > 1 && fastPurge()) ? reSetsBegin() : false;
     try {
-      for (const rec of recs) {
+      for (let i = 0; i < _tickRecs.length; i++) {
+        const rec = _tickRecs[i];
         if (!rec.held && now - rec.at >= T_REBUILT) {
           const w = townOf(rec);
           if (w === "here") rebuild(rec);

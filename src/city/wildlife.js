@@ -403,6 +403,13 @@
      stranded and started flying, and no clamp in this game may cross it. */
   const AGROUND_MIN_SUB = 0.5;
   function aquaticSurfY(x, z, t) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && CBZ.waterSeaY && CBZ.player && CBZ.player.pos) {
+      const dx = x - CBZ.player.pos.x, dz = z - CBZ.player.pos.z;
+      if (dx * dx + dz * dz > 100 * 100) {
+        const s = +CBZ.waterSeaY();
+        if (Number.isFinite(s)) return s;
+      }
+    }
     if (CBZ.citySeaHeightAt) {
       const s = +CBZ.citySeaHeightAt(x, z, t);
       if (Number.isFinite(s)) return s;
@@ -4304,7 +4311,7 @@
     if (CBZ.animalFight) CBZ.animalFight.look(dt);                     // (who minds whom, city/animal_fight.js)
     mmFrame++;                     // sea motion: one threat gather per frame
     venomTick(dt);                 // poison keeps draining after a venomous bite
-    herdT += dt; if (!far3 || mmFrame % 3 === 0) { updateHerds(Math.min(0.5, herdT)); herdT = 0; }               // live centroid + mean heading + herd alarm
+    herdT += dt; if (herdT >= 0.1) { updateHerds(Math.min(0.5, herdT)); herdT = 0; }               // live centroid + mean heading + herd alarm
     if (!wrapsOk) installWraps();  // retry until the combat hooks exist (idempotent)
     if (SHOT.win > 0) SHOT.win -= dt;   // repeated-gunshot window cools here
     // (the whole-list predator recount that used to run here is gone with
@@ -4337,13 +4344,24 @@
       if (a._farBank) { dt = Math.min(0.5, dt + a._farBank); a._farBank = 0; }
       if (P && grp.visible === false && own) {
         const fx = grp.position.x - P.x, fy = grp.position.y - (P.y || 0), fz = grp.position.z - P.z;
-        if (fx * fx + fy * fy + fz * fz > farW2) {
+        const calm = !a.dead && !(a.alarm > 0) && !((a._feedT || 0) > 0) && !a._defend && !(a._flinchT > 0) && !a._prey;
+        if (calm) {
+          a._farHidden = true;
+          a._wlBank = (a._wlBank || 0) + dt;
+          if (((i + mmFrame) & 7) !== 0) continue;
+          dt = Math.min(0.5, a._wlBank);
+        } else if (fx * fx + fy * fy + fz * fz > farW2) {
+          a._farHidden = true;
           a._wlBank = (a._wlBank || 0) + dt;
           if (((i + mmFrame) & 3) !== 0) continue;
           dt = Math.min(0.5, a._wlBank);
+        } else {
+          a._farHidden = false;
         }
+      } else {
+        a._farHidden = false;
       }
-      a._wlBank = 0;
+      if (a._wlBank) { dt = Math.min(0.5, dt + a._wlBank); a._wlBank = 0; }
       // THE SATIATION CLOCK runs out here, not inside the hunt: a fed predator
       // is deliberately a calm animal, and a calm animal LOD-freezes below —
       // ticking its cooldown in the hunt would mean the world's only way to get
@@ -4922,7 +4940,7 @@
         }
         tick(dt, waited ? Math.max(2, Math.round(dt / d0)) : 0);
         breedAcc += (dt && dt < 0.5 ? dt : 0.016);
-        if (breedAcc >= BREED_EVERY) { breedAcc = 0; breed(); }
+        if (breedAcc >= BREED_EVERY) { breedAcc = 0; if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) breed(); }
       });
     }
     if (opts && opts.populate) opts.populate(); else spawnAll();

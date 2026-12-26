@@ -127,15 +127,21 @@
     }
     function send(p, msg) {
       if (bpShedable(msg) && buffered(p) > BP_LIMIT) { bpDropped++; return; }
-      try { p.conn.send(JSON.stringify(msg)); } catch (e) {}
+      try {
+        if (p.conn.sendObj) p.conn.sendObj(msg);
+        else p.conn.send(JSON.stringify(msg));
+      } catch (e) {}
     }
     function broadcast(msg, exceptId) {
-      const str = JSON.stringify(msg);
+      let str = null;
       const shed = bpShedable(msg);
       players.forEach(function (p) {
         if (p.id === exceptId) return;
         if (shed && buffered(p) > BP_LIMIT) { bpDropped++; return; }
-        try { p.conn.send(str); } catch (e) {}
+        try {
+          if (p.conn.sendObj) p.conn.sendObj(msg);
+          else p.conn.send(str === null ? (str = JSON.stringify(msg)) : str);
+        } catch (e) {}
       });
     }
     function near(a, b) { return !!a.at && !!b.at && Math.abs(a.at[0] - b.at[0]) < 60 && Math.abs(a.at[2] - b.at[2]) < 60; }
@@ -214,6 +220,17 @@
         let m;
         try { m = JSON.parse(str); } catch (e) { return; }
         if (!m || typeof m.t !== "string") return;
+        handleMsg(m, str.length);
+      }
+
+      function messageObj(obj) {
+        if (dead || !obj || typeof obj.t !== "string") return;
+        const m = Object.assign({}, obj);
+        if (m.t === "ev" && m.e === "to" && m.d && typeof m.d === "object") m.d = Object.assign({}, m.d);
+        handleMsg(m, -1);
+      }
+
+      function handleMsg(m, rawLen) {
 
         if (!saidHello) {
           if (m.t !== "hello") { try { conn.close(); } catch (e) {} return; }
@@ -280,7 +297,7 @@
                 send(q, { t: "link", id: p.id, start: m.on, stop: !m.on });
                 if (m.on) send(p, { t: "link", id: q.id, start: true });
               });
-            } else if (p.direct && m.body && str.length <= 16384) {
+            } else if (p.direct && m.body && (rawLen >= 0 ? rawLen : JSON.stringify(m).length) <= 16384) {
               const q = players.get(m.to);
               if (q && q !== p && q.direct) send(q, { t: "link", id: p.id, body: m.body });
             }
@@ -337,7 +354,7 @@
         if (p) onLeave(p);
       }
 
-      return { message: message, gone: gone };
+      return { message: message, messageObj: messageObj, gone: gone };
     }
 
     return {
@@ -435,6 +452,13 @@
         try { return JSON.stringify(data); } catch (e) { return null; } })();
       if (str == null) return;
       if (sock.onmessage) try { sock.onmessage({ data: str }); } catch (e) { console.error("[rooms]", e); }
+    };
+    sock._inObj = function (m) {
+      if (sock.readyState === 3 || !m || !m.t) return;
+      if (sock.onmsgobj) try { sock.onmsgobj(m); } catch (e) { console.error("[rooms]", e); }
+      else if (sock.onmessage) {
+        try { sock.onmessage({ data: JSON.stringify(m) }); } catch (e) { console.error("[rooms]", e); }
+      }
     };
     sock._fail = function (why) {
       sock.reason = why || sock.reason || "The room could not be reached.";
@@ -539,45 +563,61 @@
   // with 15 followed by two nibbles for other ASCII. Each packet stands alone.
   const digits = "0123456789.,-[]";
   const codes = new Uint8Array(128).fill(15);
-  for (let i = 0; i < digits.length; i++) codes[digits.charCodeAt(i)] = i;
+  const digitCodes = new Uint8Array(digits.length);
+  for (let i = 0; i < digits.length; i++) {
+    const cc = digits.charCodeAt(i);
+    codes[cc] = i;
+    digitCodes[i] = cc;
+  }
   function packWorld(s) {
     if (s.length < 512 || s.length > 60000 || !s.startsWith('{"t":"world"')) return null;
     const bytes = new Uint8Array(s.length);
     bytes[0] = 1; bytes[1] = s.length >> 8; bytes[2] = s.length;
+    const limit = bytes.length * 2;
     let j = 6;
-    function put(n) {
-      if (j & 1) bytes[j >> 1] |= n; else bytes[j >> 1] = n << 4;
-      j++;
-    }
     for (let i = 0; i < s.length; i++) {
       const c = s.charCodeAt(i);
       if (c >= 128) return null;
-      put(codes[c]);
-      if (codes[c] === 15) {
-        if (j + 2 >= bytes.length * 2) return null;
-        put(c >> 4); put(c & 15);
+      const k = codes[c];
+      if (j & 1) bytes[j >> 1] |= k; else bytes[j >> 1] = k << 4;
+      j++;
+      if (k === 15) {
+        if (j + 2 >= limit) return null;
+        const hi = c >> 4, lo = c & 15;
+        if (j & 1) bytes[j >> 1] |= hi; else bytes[j >> 1] = hi << 4;
+        j++;
+        if (j & 1) bytes[j >> 1] |= lo; else bytes[j >> 1] = lo << 4;
+        j++;
       }
     }
-    return j < s.length * 2 - 2 ? bytes.subarray(0, (j + 1) >> 1) : null;
+    return j < limit - 2 ? bytes.subarray(0, (j + 1) >> 1) : null;
   }
   const worldDecoder = typeof TextDecoder === "function" && new TextDecoder();
+  const _unpackChars = new Uint8Array(60000);
   function unpackWorld(bytes) {
     if (!worldDecoder || bytes[0] !== 1 || bytes.length < 259 || bytes.length > 60000) return null;
     const size = bytes[1] * 256 + bytes[2];
     if (size > 60000 || size < 512 || size > (bytes.length - 3) * 2) return null;
+    const maxNib = bytes.length * 2;
     let j = 6;
-    function get() {
-      const b = bytes[j >> 1];
-      return j++ & 1 ? b & 15 : b >> 4;
-    }
-    const chars = new Uint8Array(size);
     for (let i = 0; i < size; i++) {
-      const k = get();
-      chars[i] = k < 15 ? digits.charCodeAt(k) : get() * 16 + get();
-      if (chars[i] > 127 || j > bytes.length * 2) return null;
+      let b = bytes[j >> 1];
+      const k = (j++ & 1) ? (b & 15) : (b >> 4);
+      let ch;
+      if (k < 15) {
+        ch = digitCodes[k];
+      } else {
+        b = bytes[j >> 1];
+        const hi = (j++ & 1) ? (b & 15) : (b >> 4);
+        b = bytes[j >> 1];
+        const lo = (j++ & 1) ? (b & 15) : (b >> 4);
+        ch = hi * 16 + lo;
+      }
+      if (ch > 127 || j > maxNib) return null;
+      _unpackChars[i] = ch;
     }
     if (((j + 1) >> 1) !== bytes.length) return null;
-    const s = worldDecoder.decode(chars);
+    const s = worldDecoder.decode(_unpackChars.subarray(0, size));
     return s.startsWith('{"t":"world"') ? s : null;
   }
 
@@ -741,10 +781,15 @@
     const relay = sock._relay = makeRelay({ name: name, direct: !!opts.direct, onRoster: opts.onRoster, maxPlayers: opts.maxPlayers });
     const handle = relay.join({
       send: function (str) { Promise.resolve().then(function () { sock._in(str); }); },
+      sendObj: function (obj) {
+        const copy = Object.assign({}, obj);
+        Promise.resolve().then(function () { sock._inObj(copy); });
+      },
       close: function () { sock._down(); },
       buffered: function () { return 0; },
     });
     sock.send = function (str) { handle.message(str); };
+    sock.sendObj = function (obj) { handle.messageObj(obj); };
     sock._up();
     return { relay: relay, handle: handle };
   }

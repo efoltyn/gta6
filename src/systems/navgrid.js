@@ -395,11 +395,20 @@
     const watch = opts && opts.watchColliders;
     coarseOver = (opts && opts.coarseOver != null) ? opts.coarseOver : Infinity;
     const now = CBZ.game ? (+CBZ.game.elapsed || 0) : 0;
+    const colChanged = watch && countStaticCols() !== builtCols;
+    const voidsChanged = (CBZ.navVoidsVersion || 0) !== builtVoids;
+    const moved = Math.abs(x - cx0) > keep || Math.abs(z - cz0) > keep;
+    let backstopDue = false;
+    if (now < builtT) backstopDue = true;
+    else if (now - builtT > REBUILD_BACKSTOP) {
+      if (watch || voidsChanged || countStaticCols() !== builtCols) backstopDue = true;
+      else builtT = now;
+    }
     const stale = !blocked || half !== reach
-      || Math.abs(x - cx0) > keep || Math.abs(z - cz0) > keep
-      || (watch && countStaticCols() !== builtCols)
-      || (CBZ.navVoidsVersion || 0) !== builtVoids
-      || now - builtT > REBUILD_BACKSTOP || now < builtT;
+      || moved
+      || colChanged
+      || voidsChanged
+      || backstopDue;
     if (stale && !job) startBuild(x, z, reach);
     if (job) pumpBuild(!blocked || watch);   // a slice per frame; the old window still serves
     return !!blocked;
@@ -619,12 +628,10 @@
       const id = _pq[qh++];
       if (id === v) break;
       const x = id % N, z = (id / N) | 0;
-      const nb = [x > j0 ? id - 1 : -1, x + 1 < j0 + COARSE && x + 1 < N ? id + 1 : -1, z > k0 ? id - N : -1, z + 1 < k0 + COARSE && z + 1 < N ? id + N : -1];
-      for (let q = 0; q < 4; q++) {
-        const w = nb[q];
-        if (w < 0 || blocked[w] || ccomp[w] !== L || _pp.has(w)) continue;
-        _pp.set(w, id); _pq[qt++] = w;
-      }
+      if (x > j0) { const w = id - 1; if (!blocked[w] && ccomp[w] === L && !_pp.has(w)) { _pp.set(w, id); _pq[qt++] = w; } }
+      if (x + 1 < j0 + COARSE && x + 1 < N) { const w = id + 1; if (!blocked[w] && ccomp[w] === L && !_pp.has(w)) { _pp.set(w, id); _pq[qt++] = w; } }
+      if (z > k0) { const w = id - N; if (!blocked[w] && ccomp[w] === L && !_pp.has(w)) { _pp.set(w, id); _pq[qt++] = w; } }
+      if (z + 1 < k0 + COARSE && z + 1 < N) { const w = id + N; if (!blocked[w] && ccomp[w] === L && !_pp.has(w)) { _pp.set(w, id); _pq[qt++] = w; } }
     }
     const out = [];
     if (!_pp.has(v)) return out;
@@ -711,7 +718,8 @@
           const next = base + DIRS[d + 2] * CSTEP, s = at(nc * 4);
           if (next >= vG[s]) continue;
           vG[s] = next; vFrom[s] = cur; vOut[s] = a; vIn[s] = b;
-          heapPush(nc * 4, next + Math.hypot(gj - nj, gk - nk) * CSTEP * HEUR_W);
+          const ax = gj > nj ? gj - nj : nj - gj, az = gk > nk ? gk - nk : nk - gk;
+          heapPush(nc * 4, next + (ax > az ? ax + 0.41421356237309515 * az : az + 0.41421356237309515 * ax) * CSTEP * HEUR_W);
           continue;
         }
         let m = 0;
@@ -745,7 +753,8 @@
           const s = at(ni);
           if (next >= vG[s]) continue;
           vG[s] = next; vFrom[s] = cur; vOut[s] = _ca[r]; vIn[s] = _cb[r];
-          heapPush(ni, next + Math.hypot(gj - nj, gk - nk) * CSTEP * HEUR_W);
+          const ax = gj > nj ? gj - nj : nj - gj, az = gk > nk ? gk - nk : nk - gk;
+          heapPush(ni, next + (ax > az ? ax + 0.41421356237309515 * az : az + 0.41421356237309515 * ax) * CSTEP * HEUR_W);
         }
       }
     }

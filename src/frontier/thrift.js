@@ -27,7 +27,7 @@
   const F=C&&C.frontier;
   if(!F||!window.THREE)return;
   const THREE=window.THREE,BIG=1.7,PHONE=C.deviceClass==="phone"||!!C.isMobileDevice,FAR=PHONE?62:125,NEAR=PHONE?20:40;     // drawn out to FAR metres for each metre of radius, never less than NEAR
-  const scale=new THREE.Vector3(),a=new THREE.Vector3(),q=new THREE.Quaternion();let pieces=0,off=0;
+  let pieces=0,off=0;
   F.thrift=lot=>{
     const g=lot.building&&lot.building.group;if(!g||!g.parent)return null;
     let L=g._cbzThrift;                                                                  // (on the house itself, and let go of with it: core/citystream.js letGo. In a table of its own it kept every piece of every town he had been to)
@@ -38,7 +38,7 @@
       if(o.userData&&(o.userData.dynamic||o.userData.streamJob))return;
       if(o.isMesh&&!o.isInstancedMesh&&!o._cbzInterior&&o.layers.mask){
         const s=o.geometry;if(s){if(!s.boundingSphere&&s.attributes.position&&s.attributes.position.array)s.computeBoundingSphere();
-          if(s.boundingSphere){o.matrixWorld.decompose(a,q,scale);const r=s.boundingSphere.radius*Math.max(scale.x,scale.y,scale.z);if(r>0&&r<BIG)L.list.push({o,was:o.layers.mask,d:Math.max(NEAR,r*FAR)});}}
+          if(s.boundingSphere){const e=o.matrixWorld.elements,r=s.boundingSphere.radius*Math.max(Math.hypot(e[0],e[1],e[2]),Math.hypot(e[4],e[5],e[6]),Math.hypot(e[8],e[9],e[10]));if(r>0&&r<BIG)L.list.push({o,was:o.layers.mask,d:Math.max(NEAR,r*FAR)});}}
       }
       for(const c of o.children)walk(c);
     };
@@ -53,7 +53,7 @@
   };
   function flats(A,eye){
     if(A!==flatA){for(const q of FLATS)q.o.layers.mask=q.was;FLATS.length=0;flatT=0;}   // (a new game: let go of the old world)
-    if((flatT-=.35)<=0){flatA=A;flatT=3;for(const o of A.root.children)if(o.isMesh&&FLAT.test(o.name)&&!FLATS.some(q=>q.o===o))FLATS.push({o,was:o.layers.mask});for(let i=FLATS.length-1;i>=0;i--)if(!FLATS[i].o.parent){FLATS[i].o.layers.mask=FLATS[i].was;FLATS.splice(i,1);}}
+    if((flatT-=.5)<=0){flatA=A;flatT=3;for(const o of A.root.children)if(o.isMesh&&FLAT.test(o.name)&&!FLATS.some(q=>q.o===o))FLATS.push({o,was:o.layers.mask});for(let i=FLATS.length-1;i>=0;i--)if(!FLATS[i].o.parent){FLATS[i].o.layers.mask=FLATS[i].was;FLATS.splice(i,1);}}
     flatOff=0;for(const q of FLATS){const m=F.thriftFlat(q.o,eye)<1.5?0:q.was;if(q.o.layers.mask!==m)q.o.layers.mask=m;if(!m)flatOff++;}
   }
   const WORKS=[];let worksOff=0,worksA=null;
@@ -64,17 +64,23 @@
   F.thriftStats=()=>({pieces,off,flats:FLATS.length,flatsOff:flatOff,works:WORKS.length,worksOff});
   let t=0;
   C.onUpdate&&C.onUpdate(41.95,dt=>{
-    if(C.game.mode!=="city"||(t-=dt)>0)return;t=.35;
+    if(C.game.mode!=="city"||(t-=dt)>0)return;t=.5;
     const A=C.city&&C.city.arena,p=C.camera&&C.camera.position;if(!A||!p||!F.layoutOf)return;
-    pieces=off=0;flats(A,p);works(A,p);
+    pieces=off=0;flats(A,p);works(A,p);let newLots=0;
     for(const T of F.towns||[]){
       if(!T.layout||Math.abs(p.x-T.x)>700||Math.abs(p.z-T.z)>700)continue;
       const lots=T._thrift||(T._thrift=[]);
-      if(lots.A!==A||lots.n!==A.lots.length+A.shopLots.length){lots.length=0;lots.A=A;lots.n=A.lots.length+A.shopLots.length;const R=T.layout.rect,s=new Set();for(const l of A.lots.concat(A.shopLots,A.homeLots||[]))if(l.cx>R.minX&&l.cx<R.maxX&&l.cz>R.minZ&&l.cz<R.maxZ&&!s.has(l)){s.add(l);lots.push(l);}}
+      if(lots.A!==A||lots.n!==A.lots.length+A.shopLots.length){lots.length=0;lots.A=A;lots.n=A.lots.length+A.shopLots.length;const R=T.layout.rect,s=new Set();for(const arr of [A.lots,A.shopLots,A.homeLots])if(arr)for(const l of arr)if(l.cx>R.minX&&l.cx<R.maxX&&l.cz>R.minZ&&l.cz<R.maxZ&&!s.has(l)){s.add(l);lots.push(l);}}
       for(const l of lots){
+        const g=l.building&&l.building.group;if(!g||!g.parent)continue;
+        const cached=g._cbzThrift&&g._cbzThrift.n===g.children.length;
+        if(!cached){if(newLots>=2)continue;newLots++;}
         const L=F.thrift(l);if(!L||!L.list.length)continue;
         const d=Math.hypot(Math.max(0,Math.abs(p.x-l.cx)-l.w/2),Math.max(0,Math.abs(p.z-l.cz)-l.d/2),p.y>12?p.y-6:0);
-        for(const s of L.list){const m=d>s.d?0:s.was;if(s.o.layers.mask!==m)s.o.layers.mask=m;pieces++;if(!m)off++;}
+        if(L._lastD!=null&&Math.abs(d-L._lastD)<5){pieces+=L.list.length;off+=L._lastOff||0;continue;}
+        L._lastD=d;let lo=0;
+        for(const s of L.list){const m=d>s.d?0:s.was;if(s.o.layers.mask!==m)s.o.layers.mask=m;pieces++;if(!m){off++;lo++;}}
+        L._lastOff=lo;
       }
     }
   });

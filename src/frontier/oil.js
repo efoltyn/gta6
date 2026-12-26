@@ -19,7 +19,7 @@
   if(!window.THREE)return;
   const THREE=window.THREE,FIELDS=F.oilFields=[],m4=new THREE.Matrix4(),q4=new THREE.Quaternion(),v3=new THREE.Vector3(),s3=new THREE.Vector3(1,1,1),AX=new THREE.Vector3(1,0,0),AY=new THREE.Vector3(0,1,0),q5=new THREE.Quaternion(),GONE=new THREE.Matrix4().makeScale(0,0,0);
   const one=(O,L,mats,draw)=>{const K=new O.Frame(new THREE.Group(),0,0,0,0);draw(K);return F.finishPaint(K,mats,{}).children[0].geometry;};
-  const inst=(A,g,n,name,cast)=>{const m=new THREE.InstancedMesh(g,new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}),n);m.name=name;m.castShadow=!!cast;m.receiveShadow=true;m.frustumCulled=false;m.userData.dynamic=true;A.root.add(m);return m;};
+  const inst=(A,g,n,name,cast)=>{const m=new THREE.InstancedMesh(g,F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}))),n);m.name=name;m.castShadow=!!cast;m.receiveShadow=true;m.frustumCulled=false;m.userData.dynamic=true;A.root.add(m);return m;};
   F.oilField=(A,town,at,jacks,PARKED)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+at.z,L=O.mats(),K=new O.Frame(A.root,X,0,Z,0),P=PLAN;
@@ -42,6 +42,7 @@
       // a pipe from every tank to the rack line
       K.cyl("steel",(x+(-39))/2,.55,z+P.tankR+.9,.16,.16,Math.abs(x+39),8,0,Math.PI/2);
     });
+    live.computeBoundingSphere();live.frustumCulled=true;
     for(const o of [-.45,0,.45]){K.cyl("steel",-39+o,.55,(P.rack[1]+30)/2,.15,.15,30-P.rack[1],8,Math.PI/2);}for(let z=P.rack[1]+4;z<30;z+=5)K.box("conc",-39,.2,z,1.5,.4,.3);
     // ---- the loading rack: a roof on posts, a walkway over the trucks, two arms
     { const [x,z]=P.rack;for(const a of [-1,1])for(const b of [-1,1]){K.box("steel",x+a*9.4,3,z+b*5,.26,6,.26);K.solid(x+a*9.4-.15,x+a*9.4+.15,z+b*5-.15,z+b*5+.15,0,6);}
@@ -73,7 +74,7 @@
     //  that turned into a cloud of real fire at 260 m. No haze on it: you see a flare before you see its field.)
     const fire=F.fireAt?F.fireAt(A,X,P.stack-.3,Z,7.4):null;
     if(fire){fire.name="flare";fire.material=fire.material.clone();fire.material.fog=false;fire.rotation.order="XZY";}      // (turned about itself first, then leaned by the wind)
-    const W={A,X,Z,J,N,base,beam,crank,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:190,c:0xff8a3c}):null};FIELDS.push(W);nod(W);
+    const W={A,X,Z,J,N,base,beam,crank,fire,off:new Uint8Array(N),tip:new Float32Array(N),t:0,light:C.bigFlame?C.bigFlame({x:X,y:P.stack+2,z:Z,r:190,c:0xff8a3c}):null};FIELDS.push(W);nod(W);for(const q of [base,beam,crank]){q.computeBoundingSphere();q.frustumCulled=true;}
   };
   function nod(W){
     for(let i=0;i<W.N;i++){

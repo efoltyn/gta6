@@ -808,7 +808,8 @@
         if (wrongBand || drifted || scaled || builtAge == null) {
           ped._rebodyT = (ped._rebodyT || 0) + dt;
           const offCam = camD2 < camFar2(ped);
-          if (!made && (offCam || ped._rebodyT > 90)) {
+          const busy = !CBZ.cardUp && ((CBZ.stepLoad && CBZ.stepLoad() >= 2) || CBZ.frameWorkMs > 20);
+          if (!made && (offCam || ped._rebodyT > 90) && (!busy || ped._rebodyT > 90)) {
             made++;
             if (rebody(ped, age)) { _stats.rebodies++; ped._rebodyT = 0; }
             else ped._rebodyT = 0;   // failed (no age support / no rig): don't spin

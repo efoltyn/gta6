@@ -2612,6 +2612,7 @@
   const KEY_ICONS = ["home", "mission", "town", "chopper", "seen", "hospital", "bank", "guns", "gas", "casino", "carlot", "food", "board", "lot", "land", "estate", "fort", "sealed"];
   if (CBZ.onAlways) CBZ.onAlways(96.2, function () {
     if (map.active || !CBZ.game || CBZ.game.state !== "playing" || CBZ.cardUp || AHEAD.rest-- > 0) return;
+    if (CBZ.frameWorkMs > 20 || (CBZ.stepLoad && CBZ.stepLoad() >= 1)) return;
     const l = CBZ.stepLoadStats ? CBZ.stepLoadStats().load : 0;
     const busyRoom = CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 20;
     if ((l > 1 || busyRoom) && (++AHEAD.n & 3)) return;       // (a crowded frame gives a quarter)

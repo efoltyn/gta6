@@ -1174,6 +1174,7 @@
     for (let k = 0; k < M.length; k++) { if (M[k]._hung) hang(M[k]); carAmong(M[k], footprint(M[k], _fp)); }
   }
   let carSalt = 1;
+  const _carEv = { byPlayer: false, by: null, car: null, fromX: 0, fromZ: 0, x: 0, z: 0 };
   function carAmong(c, F) {
     const sp = F.sp, look = sp > 0.4 ? Math.min(22, 1.5 + sp * 1.5) : 0;
     const mx = F.x + F.fx * look * 0.5, mz = F.z + F.fz * look * 0.5;
@@ -1182,7 +1183,10 @@
     const lx = F.fz, lz = -F.fx;                  // the car's left-right axis
     let knocked = 0, real = 0;
     // (a man driven somewhere in the back of a car has not run anybody over)
-    const ev = { byPlayer: !!c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)), by: c.player ? null : (c.npcDriver || null), car: null, fromX: F.x, fromZ: F.z, x: F.x, z: F.z };
+    const ev = _carEv;
+    ev.byPlayer = !!c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c));
+    ev.by = c.player ? null : (c.npcDriver || null);
+    ev.car = null; ev.fromX = F.x; ev.fromZ = F.z; ev.x = F.x; ev.z = F.z;
     const routineAi = willBrake(c);
     let aiAhead = false;
     const c0x = Math.floor((mx - R) / CELL), c1x = Math.floor((mx + R) / CELL), c0z = Math.floor((mz - R) / CELL), c1z = Math.floor((mz + R) / CELL);

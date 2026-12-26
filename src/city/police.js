@@ -585,7 +585,8 @@
   // an offender with real heat is chooseTarget's hunt, never a shoo.
   function findIssueNear(c) {
     let best = null, bd = 26;
-    for (const p of CBZ.cityPeds) {
+    const _pNear = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    for (const p of _pNear) {
       const d = Math.hypot(p.pos.x - c.pos.x, p.pos.z - c.pos.z);
       if (d >= bd) continue;
       if (p.dead) { if (!p._copSecured && (!CBZ.theDead || CBZ.theDead.lies(p))) { best = { kind: "corpse", ped: p }; bd = d; } continue; }
@@ -616,7 +617,8 @@
   // fields (peds.js owns the actual movement via cityFleeFrom's vetted heading).
   // fear is capped LOW — shooed, not terrorized (screams only fire at fear≥8).
   function disperse(cop, atX, atZ, kind) {
-    for (const p of CBZ.cityPeds) {
+    const _pNear = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    for (const p of _pNear) {
       if (p.dead || p.vendor || p.companion || p.controlled) continue;
       const dx = p.pos.x - atX, dz = p.pos.z - atZ;
       if (dx * dx + dz * dz > 56) continue;                      // ~7.5m scene radius
@@ -4138,7 +4140,8 @@
       const sc = (g.wanted | 0) * 30 - d * 0.5 + convictBias + (cur === pa ? STICKY : 0);
       if (sc > bestScore) { bestScore = sc; best = pa; bestPed = null; }
     }
-    for (const p of CBZ.cityPeds) {
+    const _pNear = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    for (const p of _pNear) {
       // already in restraints (the player's collar) = already in custody — a cop
       // hunting a zip-tied suspect would shoot the body you're delivering.
       if (p.dead || p.restraint || (p.npcWanted | 0) < 1) continue;
@@ -4250,7 +4253,7 @@
       if (c._inUnitSeat || c._exitingCar || (CBZ.moves && CBZ.moves.carBeat && CBZ.moves.carBeat(c))) {
         c.sees = false; c.curTarget = null; c.npcTarget = null; c.speed = 0; c.rage = null; continue;
       }
-      if (CBZ.deviceClass === "phone" && !c.sees && !c.gunstop && !c._post && !c._exitPt && !(c._radioT > 0) &&
+      if (!c.sees && !c.gunstop && !c._post && !c._exitPt && !(c._radioT > 0) &&
           !c._seizing && !c._arresting && !c._custodyJob && !c._pulling && !c.curTarget) {
         const cdx = c.pos.x - camx, cdz = c.pos.z - camz;
         if (cdx * cdx + cdz * cdz > 65 * 65 && ((frame + i) % 3) !== 0) {
