@@ -9520,7 +9520,8 @@
     let leanSkip = 0, leanIn = 0;
     // ---- THIS FRAME'S DECISION DEADLINE (see the block above the updater) ----
     // Read LIVE, so a ?cfg_ped_sim_budget_ms override flips it mid-session.
-    const _budgetMs = Number(CBZ.CONFIG.PED_SIM_BUDGET_MS) || 0;
+    const _rawBudgetMs = Number(CBZ.CONFIG.PED_SIM_BUDGET_MS) || 0;
+    const _budgetMs = (_rawBudgetMs > 0 && CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 24) ? Math.min(_rawBudgetMs, 1.4) : _rawBudgetMs;
     // An empty roster disables the budget rather than divide/modulo into it —
     // the math gate's stepSim runs this updater against whatever the world
     // built, and "no peds yet" is a legal state on the first frames.
@@ -9543,7 +9544,7 @@
         }
       }
       dt = dtFrame;              // a prior ped's compensated tick must not leak
-      p._poseHeld = null;        // cleared every frame; re-enabled below only for calm unarmed walking city peds
+      if (p._poseHeld !== null && p._poseHeld !== undefined) p._poseHeld = null;        // cleared only when set; re-enabled below only for calm unarmed walking city peds
       // a sleeper or a far record an owner put back on the roster himself (a
       // biome's resident re-registering, a family, a campaign): whole now
       if (p._dormant) { const rk = recIndex(p); if (rk >= 0) wakePed(p, rk, "owner", true); else p._dormant = false; }

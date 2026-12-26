@@ -177,8 +177,8 @@
   if (CFG.STATIC_MATRIX_FREEZE == null) CFG.STATIC_MATRIX_FREEZE = true;
 
   const P = THREE.Object3D.prototype;
-  const WIDE = 16;         // children before a parent is tracked at all
-  const MIN_HIDDEN = 8;    // hidden children before a swap is worth doing
+  const WIDE = 10;         // children before a parent is tracked at all
+  const MIN_HIDDEN = 5;    // hidden children before a swap is worth doing
   const COLD = 30;         // renders a not-worth-it parent waits before a re-look
 
   const wide = [];         // registered parents
@@ -227,7 +227,7 @@
     if (o._cbzWalk !== undefined || o.isLOD === true) return;
     const mw = new Float64Array(16), e = o.matrixWorld.elements;
     for (let k = 0; k < 16; k++) mw[k] = e[k];
-    o._cbzWalk = { list: [], real: null, n: 0, cold: 0, last: tick, mw: mw };
+    o._cbzWalk = { list: [], real: null, n: 0, cold: 0, last: tick, mw: mw, mwInit: false, stat: false, stamped: false };
     wide.push(o);
   }
   function discover(o) {
@@ -257,13 +257,28 @@
     // measured against the parent's world matrix as it stood when it was
     // last settled, so a change made between renders counts too
     const e = p.matrixWorld.elements, m = w.mw;
+    if (w.stat && w.mwInit && p.matrixAutoUpdate === false && p.matrixWorldNeedsUpdate === false &&
+        e[12] === m[12] && e[13] === m[13] && e[14] === m[14] &&
+        e[0] === m[0] && e[5] === m[5] && e[10] === m[10]) {
+      return;
+    }
     let moved = false;
     for (let k = 0; k < 16; k++) if (e[k] !== m[k]) { moved = true; m[k] = e[k]; }
+    w.mwInit = true;
     if (moved) {
-      const stamp = w.last;
-      for (let i = 0; i < real.length; i++) {
-        const c = real[i];
-        if (c.visible === false || c._cbzInList !== stamp) { c._cbzStaleWorld = true; stats.staleMarks++; }
+      if (w.stamped) {
+        const stamp = w.last;
+        for (let i = 0; i < real.length; i++) {
+          const c = real[i];
+          if (c.visible === false || c._cbzInList !== stamp) {
+            if (c._cbzStaleWorld !== true) { c._cbzStaleWorld = true; stats.staleMarks++; }
+          }
+        }
+      } else {
+        for (let i = 0; i < real.length; i++) {
+          const c = real[i];
+          if (c.visible === false && c._cbzStaleWorld !== true) { c._cbzStaleWorld = true; stats.staleMarks++; }
+        }
       }
     }
   }
@@ -296,6 +311,7 @@
     tick++;
     if (!seen.has(scene)) { seen.add(scene); discover(scene); }
     const t0 = performance.now();
+    const sceneVis = scene.visible !== false;
     let dropped = 0, kept = 0;
     for (let i = wide.length - 1; i >= 0; i--) {
       const p = wide[i], w = p._cbzWalk;
@@ -303,7 +319,12 @@
       if (w.cold > tick) continue;
       // where does it hang, and can this render reach it?
       let a = p, reach = p.visible !== false;
-      while (a.parent !== null && a.parent !== undefined) { a = a.parent; if (a.visible === false) reach = false; }
+      if (p.parent === scene) {
+        a = scene;
+        if (!sceneVis) reach = false;
+      } else {
+        while (a.parent !== null && a.parent !== undefined) { a = a.parent; if (a.visible === false) reach = false; }
+      }
       if (a !== scene) {
         // hangs under no scene, or under another scene nobody has rendered
         // for a long while: forget it (the registry must not keep an unbuilt
@@ -324,7 +345,14 @@
       if (list.length !== n) list.length = n;
       const hid = real.length - list.length;
       if (hid < MIN_HIDDEN) { list.length = 0; w.cold = tick + COLD; continue; }
-      for (let j = 0; j < n; j++) list[j]._cbzInList = tick;
+      const isStat = (p.matrixAutoUpdate === false && p.matrixWorldNeedsUpdate === false);
+      w.stat = isStat;
+      if (!isStat || !w.mwInit) {
+        for (let j = 0; j < n; j++) list[j]._cbzInList = tick;
+        w.stamped = true;
+      } else {
+        w.stamped = false;
+      }
       w.real = real; w.n = list.length;
       p.children = list;
       swapped.push(p);

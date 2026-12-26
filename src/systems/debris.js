@@ -3101,6 +3101,7 @@
   }
   function stepGrit(dt) {
     if (!grit) return;
+    if (!grit.moving.length && !grit.burning.length && !gritBoxes.length && (stepN & 3) !== 0) return;
     const mv = grit.moving;
     for (let i = mv.length - 1; i >= 0; i--) {
       const q = mv[i];
@@ -3167,14 +3168,16 @@
     // A slice of the pools is re-read each frame.
     {
       const V = grit.variants;
-      let n = PHONE ? 12 : 32;
-      while (n-- > 0 && V.length) {
-        if (gritScanV >= V.length) gritScanV = 0;
-        const v = V[gritScanV];
-        if (gritScanI >= v.slots.length) { gritScanI = 0; gritScanV++; continue; }
-        const q = v.slots[gritScanI++];
-        if (!q || q.dead || q.mv) continue;
-        if (!gritHeld(q)) gritWake(q);
+      if ((stepN & 3) === 0 && V.length) {
+        let n = PHONE ? 12 : 32;
+        while (n-- > 0) {
+          if (gritScanV >= V.length) gritScanV = 0;
+          const v = V[gritScanV];
+          if (gritScanI >= v.slots.length) { gritScanI = 0; gritScanV++; continue; }
+          const q = v.slots[gritScanI++];
+          if (!q || q.dead || q.mv) continue;
+          if (!gritHeld(q)) gritWake(q);
+        }
       }
       while (gritBoxes.length) {
         const B = gritBoxes.pop();
@@ -3350,14 +3353,18 @@
   function stepGlints(dt) {
     if (!glintSys) return;
     const S0 = glintSys;
+    if (!S0.pts.visible) return;
     const cam = CBZ.camera, r = CBZ.renderer;
     if (cam && cam.isPerspectiveCamera) {
       let h = 800;
       try { h = r && r.domElement ? r.domElement.height : (window.innerHeight || 800); } catch (e) {}
-      S0.pts.material.uniforms.uScale.value = h / (2 * Math.tan((cam.fov * Math.PI / 180) / 2));
+      if (S0._scaleH !== h || S0._scaleFov !== cam.fov) {
+        S0._scaleH = h; S0._scaleFov = cam.fov;
+        S0.pts.material.uniforms.uScale.value = h / (2 * Math.tan((cam.fov * Math.PI / 180) / 2));
+      }
     }
     S0.pts.material.uniforms.uLight.value = _glassLight.value;
-    let maxIdx = -1, maxNormIdx = -1;
+    let maxIdx = -1, maxNormIdx = -1, alive = 0;
     for (let i = 0; i < S0.n; i++) {
       const m = S0.motes[i];
       if (!m) continue;
@@ -3365,6 +3372,7 @@
       if (m.t >= m.life) {
         S0.motes[i] = null; S0.pos[i * 3 + 1] = -9999; S0.alpha[i] = 0; if (i > maxIdx) maxIdx = i; continue;
       }
+      alive++;
       if (!m.settled) {
         m.vy -= G * dt;
         const f = Math.max(0, 1 - 0.55 * dt);
@@ -3425,6 +3433,7 @@
       if (an.clearUpdateRanges) { an.clearUpdateRanges(); an.addUpdateRange(0, (maxNormIdx + 1) * 3); }
       an.needsUpdate = true;
     }
+    if (!alive) S0.pts.visible = false;
   }
   // Brief subtle pulverized-glass impact mist (NOT a big flour-bomb smoke cloud)
   function glassMist(x, y, z, power, dirV) {
@@ -4185,9 +4194,10 @@
     dt = Math.min(dt, 0.05);
     nowT += dt;
     stepN++; if (laterQ.length) runLater();
+    const frameT0 = (live.length || dirtyQ.length) ? performance.now() : 0;
     if (live.length) {
       const sub = dt > 0.025 ? 2 : 1, h = dt / sub;
-      const t0 = performance.now(), budget = PHONE ? 2.5 : 4.0;
+      const t0 = frameT0, budget = PHONE ? 1.2 : 1.5;
       let i = _liveCursor < live.length ? _liveCursor : live.length - 1;
       const todo = live.length;
       for (let done = 0; done < todo && live.length; done++) {
@@ -4212,8 +4222,12 @@
     // rebuild a few dirty rubble buckets, then drop the live meshes they now draw
     if (dirtyQ.length) {
       evictStatic();
-      const n = Math.min(dirtyQ.length, 3);
-      for (let i = 0; i < n; i++) rebuildBucket(dirtyQ.shift());
+      const maxRebuild = (performance.now() - frameT0 >= 1.5) ? 1 : 2;
+      const n = Math.min(dirtyQ.length, maxRebuild);
+      for (let i = 0; i < n; i++) {
+        if (i > 0 && performance.now() - frameT0 >= 1.5) break;
+        rebuildBucket(dirtyQ.shift());
+      }
       if (!dirtyQ.length) {
         for (const b of frozenPending) retire(b);
         frozenPending.length = 0;
@@ -4237,7 +4251,7 @@
       }
     }
     if (lateCols.length && (lateCols.length >= 64 || nowT - lateT > 0.5)) flushLateCols();
-    watchRubble();
+    if (disturbed.length || (stepN & 3) === 0) watchRubble();
     syncGlassUniforms();
     stepGrit(dt);
     stepGlints(dt);

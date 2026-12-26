@@ -11304,7 +11304,7 @@
       if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28) { materializeCar(c); builds++; } else lookWait.push(c);
     }
     sleepRing();                        // the fog can change with the quality tier / weather
-    const maxBuilds = (CBZ.deviceClass === "phone" && dt > 0.035) ? 0 : (CBZ.deviceClass === "phone" ? 1 : 2);
+    const maxBuilds = (dt > 0.035 || CBZ.frameWorkMs > 22) ? 0 : 1;
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
     const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft &&

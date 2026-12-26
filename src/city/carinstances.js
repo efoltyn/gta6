@@ -250,7 +250,7 @@
      instance-coloured variant). A pool born on the frame a car comes into
      view then links nothing. Stand-ins only: count 0, never added anywhere. */
   CBZ.carInstancesWarmObjects = function () {
-    const out = [], seenM = new Set(), seenDepthSide = new Set();
+    const out = [], seenM = new Set(), seenMat = new Set();
     const T = CBZ.cityCarTemplates ? CBZ.cityCarTemplates() : [];
     for (let i = 0; i < T.length; i++) {
       if (!T[i]) continue;
@@ -263,12 +263,12 @@
         if (sheetOn()) {
           const k = colored ? "" : classOf(m);
           const mat = k ? classMat(k) : m;
-          const side = mat.shadowSide != null ? mat.shadowSide : mat.side;
-          const wantCast = !seenDepthSide.has(side);
-          if (wantCast) seenDepthSide.add(side);
-          const sm = sheetMesh({ mat: mat, colored: colored || !!k, cast: wantCast }, 3);
-          sm.castShadow = wantCast;
-          sm.receiveShadow = !!o.receiveShadow;
+          const mk = (colored || !!k ? "1|" : "0|") + mat.uuid;
+          if (seenMat.has(mk)) return;
+          seenMat.add(mk);
+          const sm = sheetMesh({ mat: mat, colored: colored || !!k, cast: true }, 3);
+          sm.castShadow = true;
+          sm.receiveShadow = true;
           out.push(sm);
           return;
         }
@@ -276,6 +276,18 @@
         if (colored) im.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
         im.count = 0;
         out.push(im);
+      });
+    }
+    if (sheetOn()) {
+      CLASS.forEach(function (c, k) {
+        const mat = classMat(k);
+        const mk = "1|" + mat.uuid;
+        if (seenMat.has(mk)) return;
+        seenMat.add(mk);
+        const sm = sheetMesh({ mat: mat, colored: true, cast: true }, 3);
+        sm.castShadow = true;
+        sm.receiveShadow = true;
+        out.push(sm);
       });
     }
     return out;
@@ -300,7 +312,7 @@
      Who does not fit (a list of materials, corners with more to them than this) goes the old way, and so do a tablet and a
      desk. ?cfg_CAR_SHEET=0: all of them. */
   const SHEET_V = 17, ROW = 2048, PLACE_W = 384, WEIGH = 9000;      // bits of a corner's number; texels a row; places: 64 a row of six; corners taken in a frame
-  const AT = { u: { value: null }, d: null, end: 0, holes: [], of: new WeakMap(), all: new Set(), took: 0 }, ST = { u: { value: null }, d: null, free: [], end: 1, rows: new Set() };      // (place 0: nowhere)
+  const AT = { u: { value: null }, d: null, end: 0, holes: [], of: new WeakMap(), all: new Set(), took: 0 }, ST = { u: { value: null }, d: null, free: [], end: 1, dMin: 1e9, dMax: -1 };      // (place 0: nowhere)
   const sheetOn = function () { return !(CBZ.CONFIG && (CBZ.CONFIG.CAR_SHEET === false || CBZ.CONFIG.CAR_SHEET === "0")) && !!THREE.RGBAIntegerFormat && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && !!(CBZ.renderer && CBZ.renderer.capabilities && CBZ.renderer.capabilities.isWebGL2 || CBZ.deviceClass === "phone"); };
   function sheetTex(d, w, whole) {
     const t = whole ? new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAIntegerFormat, THREE.UnsignedIntType) : new THREE.DataTexture(d, w, d.length / 4 / w, THREE.RGBAFormat, THREE.FloatType);
@@ -456,10 +468,37 @@
   function placeOf(e) { let i = ST.free.pop(); if (i === undefined) { i = ST.end++; const rows = ST.d ? ST.d.length / 4 / PLACE_W : 0; if (ST.end > rows * 64) sheetGrow(ST, PLACE_W, Math.max(4, rows * 2), false); } e.place = i; e.shape.used++; writePlace(e); }
   function writePlace(e) {
     const m = e.m, d = ST.d, o = ((e.place >> 6) * PLACE_W + (e.place & 63) * 6) * 4; for (let r = 0; r < 3; r++) { d[o + r * 4] = m[r]; d[o + r * 4 + 1] = m[4 + r]; d[o + r * 4 + 2] = m[8 + r]; d[o + r * 4 + 3] = m[12 + r]; }
-    d[o + 12] = e.cr; d[o + 13] = e.cg; d[o + 14] = e.cb; d[o + 15] = e.shape.at; d[o + 16] = e.shape.scale; d[o + 17] = e.er; d[o + 18] = e.eg; d[o + 19] = e.eb; d[o + 20] = e.ro; d[o + 21] = e.me; d[o + 22] = e.en; d[o + 23] = e.mat.vertexColors ? e.shape.hue : 0; ST.rows.add(e.place >> 6);
+    d[o + 12] = e.cr; d[o + 13] = e.cg; d[o + 14] = e.cb; d[o + 15] = e.shape.at; d[o + 16] = e.shape.scale; d[o + 17] = e.er; d[o + 18] = e.eg; d[o + 19] = e.eb; d[o + 20] = e.ro; d[o + 21] = e.me; d[o + 22] = e.en; d[o + 23] = e.mat.vertexColors ? e.shape.hue : 0;
+    const row = e.place >> 6; if (row < ST.dMin) ST.dMin = row; if (row > ST.dMax) ST.dMax = row;
   }
-  // (once a frame, the rows that have changed)
-  function sendPlaces() { if (!ST.rows.size) return; ST.rows.forEach(function (r) { sheetSent(ST, PLACE_W, r * PLACE_W, PLACE_W); }); ST.rows.clear(); }
+  // (once a frame, ONE contiguous dirty row-band upload — avoids r187's per-row
+  // texSubImage2D loop and its 3 gl.getParameter(UNPACK_*) stalls)
+  function sendPlaces() {
+    if (ST.dMin > ST.dMax) return;
+    const dMin = ST.dMin, dMax = ST.dMax;
+    ST.dMin = 1e9; ST.dMax = -1;
+    const t = ST.u.value;
+    if (!t) return;
+    if (t._cbzNew) { t.clearUpdateRanges(); t.needsUpdate = true; return; }
+    const R = CBZ.renderer;
+    const props = R && R.properties && R.properties.get ? R.properties.get(t) : null;
+    const hTex = props && props.__webglTexture;
+    const gl = R && R.getContext ? R.getContext() : null;
+    const st = R && R.state;
+    if (hTex && gl && st && st.bindTexture && st.pixelStorei && st.unbindTexture) {
+      const rowFloats = PLACE_W * 4;
+      st.bindTexture(gl.TEXTURE_2D, hTex);
+      st.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+      st.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+      st.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+      st.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, dMin, PLACE_W, dMax - dMin + 1, gl.RGBA, gl.FLOAT, ST.d.subarray(dMin * rowFloats, (dMax + 1) * rowFloats));
+      st.unbindTexture();
+      return;
+    }
+    // Fallback for non-GL / mock renderers (r187 updateRanges assumes height=1 per range).
+    t.clearUpdateRanges(); t._cbzNew = true; t.needsUpdate = true;
+  }
   // it has moved: a pool of matrices is written again, a place on the sheet at once
   const moved = function (e) { if (e.pool.sheet) writePlace(e); else e.pool.dirty = true; };
   /* THE LIST IS KEPT, NOT WRITTEN AGAIN. All cars of a street are in one list, a megabyte of numbers, and it was

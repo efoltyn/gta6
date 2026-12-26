@@ -255,13 +255,13 @@
     const P=[],N=[],K=[];body.updateMatrixWorld(true);const inv=body.matrixWorld.clone().invert(),w=new THREE.Matrix4();
     body.traverse(o=>{
       if(!o.isMesh||!o.geometry||!o.geometry.attributes.position)return;const G=o.geometry,p=G.attributes.position,q=G.attributes.normal,ix=G.index,m=Array.isArray(o.material)?o.material[0]:o.material,vc=m&&m.vertexColors&&G.attributes.color;if(!m||m.visible===false||!q)return;
-      if(!G.boundingBox)G.computeBoundingBox();const b=G.boundingBox;w.multiplyMatrices(inv,o.matrixWorld);const sc=v.setFromMatrixScale(w),t=[(b.max.x-b.min.x)*sc.x,(b.max.y-b.min.y)*sc.y,(b.max.z-b.min.z)*sc.z].sort((a,c)=>a-c)[1];if(t<.09)return;
-      nm.getNormalMatrix(w);const n=ix?ix.count:p.count,c=m.color||{r:.5,g:.5,b:.5};
-      for(let i=0;i<n;i++){const j=ix?ix.getX(i):i;v.fromBufferAttribute(p,j);if(o.isSkinnedMesh)o.applyBoneTransform(j,v);v.applyMatrix4(w);P.push(v.x,v.y,v.z);v.fromBufferAttribute(q,j).applyMatrix3(nm).normalize();N.push(v.x*127,v.y*127,v.z*127);K.push(...[c.r*(vc?vc.getX(j):1),c.g*(vc?vc.getY(j):1),c.b*(vc?vc.getZ(j):1)].map(x=>Math.min(255,x*255)));}
+      if(!G.boundingBox)G.computeBoundingBox();const b=G.boundingBox;w.multiplyMatrices(inv,o.matrixWorld);const sc=v.setFromMatrixScale(w),sx=(b.max.x-b.min.x)*sc.x,sy=(b.max.y-b.min.y)*sc.y,sz=(b.max.z-b.min.z)*sc.z,t=sx<sy?(sy<sz?sy:sx<sz?sz:sx):(sx<sz?sx:sy<sz?sz:sy);if(t<.09)return;
+      nm.getNormalMatrix(w);const n=ix?ix.count:p.count,c=m.color||{r:.5,g:.5,b:.5},cr0=c.r,cg0=c.g,cb0=c.b;
+      for(let i=0;i<n;i++){const j=ix?ix.getX(i):i;v.fromBufferAttribute(p,j);if(o.isSkinnedMesh)o.applyBoneTransform(j,v);v.applyMatrix4(w);P.push(v.x,v.y,v.z);v.fromBufferAttribute(q,j).applyMatrix3(nm).normalize();N.push(v.x*127,v.y*127,v.z*127);const cr=vc?cr0*vc.getX(j):cr0,cg=vc?cg0*vc.getY(j):cg0,cb=vc?cb0*vc.getZ(j):cb0;K.push(cr>=1?255:cr*255,cg>=1?255:cg*255,cb>=1?255:cb*255);}
     });
     // (three thousand triangles close by. Out here a pixel is fourteen centimetres: corners within nine of each other are one)
-    const cell=.09,at=new Map(),id=i=>{const x=Math.round(P[i]/cell),y=Math.round(P[i+1]/cell),z=Math.round(P[i+2]/cell),q=(x+512)*1048576+(y+512)*1024+z+512;let c=at.get(q);if(!c)at.set(q,c=[0,0,0,0]);return c;},of=[];
-    for(let i=0;i<P.length;i+=3){const c=id(i);c[0]+=P[i];c[1]+=P[i+1];c[2]+=P[i+2];c[3]++;of.push(c);}
+    const invCell=1/.09,at=new Map(),of=[];
+    for(let i=0;i<P.length;i+=3){const px=P[i],py=P[i+1],pz=P[i+2],q=(Math.round(px*invCell)+512)*1048576+(Math.round(py*invCell)+512)*1024+Math.round(pz*invCell)+512;let c=at.get(q);if(!c)at.set(q,c=[0,0,0,0,0]);c[0]+=px;c[1]+=py;c[2]+=pz;c[3]++;of.push(c);}
     // Deduplicate the same triangle in any winding. Three cell IDs in
     // base at.size fit exactly in a JS integer for up to 200,000 cells.
     let w3=0;const seen=new Set(),base=at.size;let next=0;
@@ -271,14 +271,19 @@
       const x=a[4],y=b[4],z=d[4],lo=Math.min(x,y,z),hi=Math.max(x,y,z),mid=x+y+z-lo-hi;
       const k=base<=200000?(lo*base+mid)*base+hi:lo+","+mid+","+hi;
       if(seen.has(k))continue;seen.add(k);
-      for(let j=0;j<3;j++){const c=of[t+j],o=w3*3,q=(t+j)*3;P[o]=c[0]/c[3];P[o+1]=c[1]/c[3];P[o+2]=c[2]/c[3];for(let e=0;e<3;e++){N[o+e]=N[q+e];K[o+e]=K[q+e];}w3++;}}
+      for(let j=0;j<3;j++){const c=of[t+j],o=w3*3,q=(t+j)*3,ic=1/c[3];P[o]=c[0]*ic;P[o+1]=c[1]*ic;P[o+2]=c[2]*ic;N[o]=N[q];N[o+1]=N[q+1];N[o+2]=N[q+2];K[o]=K[q];K[o+1]=K[q+1];K[o+2]=K[q+2];w3++;}}
     P.length=N.length=K.length=w3*3;
     const G=new THREE.BufferGeometry();G.setAttribute("position",new THREE.BufferAttribute(new Float32Array(P),3));G.setAttribute("normal",new THREE.BufferAttribute(new Int8Array(N),3,true));G.setAttribute("color",new THREE.BufferAttribute(new Uint8Array(K),3,true));return G;
   }
   // a beast's far skin with what each corner needs to walk: how far down which leg it sits, and that leg's turn
+  const HERD_LEGS=["FL","FR","HL","HR"];
   function walker(T){
     C.beastMove.prepare(T.D);const G=C.beastKit.far(T),I=G.attributes.skinIndex.array,W=G.attributes.skinWeight.array,Y=G.attributes.position.array,n=G.attributes.position.count,D=T.D,B=C.beastKit.BONE,A=new Float32Array(n*2),off=(C.beastMove.GAITS[D.gait]||C.beastMove.GAITS.cow)[0].off;
-    ["FL","FR","HL","HR"].forEach((k,l)=>{const top=D.j[B[k][l<2?1:0]][1];for(let i=0;i<n;i++){let w=0;for(let j=0;j<4;j++)if(B[k].indexOf(I[i*4+j])>(l<2?0:-1))w+=W[i*4+j];if(w>.5){A[i*2]=Math.max(0,1-Y[i*3+1]/top)*D.legLen*.42;A[i*2+1]=off[l];}}});
+    let maxB=0;for(let l=0;l<4;l++){const bn=B[HERD_LEGS[l]];for(let s=l<2?1:0;s<bn.length;s++)if(bn[s]>maxB)maxB=bn[s];}
+    const tops=new Float32Array(4),mask=new Uint8Array(maxB+1);
+    for(let l=0;l<4;l++){const bn=B[HERD_LEGS[l]];tops[l]=D.j[bn[l<2?1:0]][1];for(let s=l<2?1:0;s<bn.length;s++)mask[bn[s]]|=1<<l;}
+    const legK=D.legLen*.42;
+    for(let i=0;i<n;i++){let w0=0,w1=0,w2=0,w3=0;const i4=i*4;for(let j=0;j<4;j++){const bi=I[i4+j],wt=W[i4+j],m=bi<=maxB?mask[bi]:0;if(m){if(m&1)w0+=wt;if(m&2)w1+=wt;if(m&4)w2+=wt;if(m&8)w3+=wt;}}const l=w3>.5?3:w2>.5?2:w1>.5?1:w0>.5?0:-1;if(l>=0){A[i*2]=Math.max(0,1-Y[i*3+1]/tops[l])*legK;A[i*2+1]=off[l];}}
     const g2=new THREE.BufferGeometry(),k=1/((C.WILDLIFE_SPECIES[T.id]||{}).scale||1),P=new Float32Array(Y);for(let i=0;i<P.length;i++)P[i]*=k;for(let i=0;i<A.length;i+=2)A[i]*=k;
     g2.setAttribute("position",new THREE.BufferAttribute(P,3));for(const a of["normal","color","uv"])if(G.attributes[a])g2.setAttribute(a,G.attributes[a]);g2.setAttribute("aLeg",new THREE.BufferAttribute(A,2));g2.setIndex(G.index);
     g2.setAttribute("aGo",new THREE.InstancedBufferAttribute(new Float32Array(POOL*2),2));g2.attributes.aGo.setUsage(THREE.DynamicDrawUsage);g2.userData.stride=D.legLen*k*1.35;return g2;
@@ -286,22 +291,35 @@
   const WM=new Map();
   function walkMat(map){let m=WM.get(map);if(m)return m;m=new THREE.MeshLambertMaterial({vertexColors:true,map:map||null,name:"frontier-far-herd"});
     m.onBeforeCompile=s=>{s.vertexShader="attribute vec2 aLeg;attribute vec2 aGo;\n"+s.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nfloat hp=6.2831853*(aGo.x+aLeg.y);transformed.x+=aLeg.x*cos(hp)*aGo.y;transformed.y+=aLeg.x*max(0.,-sin(hp))*.35*aGo.y;");};m.customProgramCacheKey=()=>"far-herd-2";WM.set(map,m);return m;}
-  let HM=null,_herdBakeCd=0;
+  let HM=null,_herdBakeCd=0,_pendingHerdBake=null;
+  function makeHerdKind(key,root,body){
+    const T=body.userData.farOf;
+    const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);
+    im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);
+    const k={im,n:0,chg:true,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};
+    KIND.set(key,k);return k;
+  }
   function herd(root,V,dt){
     const W=C.cityWildlife;if(!W||!W.length||!C.wildlifeStill)return;
     if(_herdBakeCd>0)_herdBakeCd--;
     for(const k of KIND.values())if(k){k.n=0;k.chg=false;}let made=false;const far=V.far+10,far2=far*far,e=C.camera.matrixWorld.elements,fx=-e[8],fz=-e[10];
     const netActive=!!(C.net&&C.net.active);
-    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=1)||C.frameWorkMs>14||(netActive&&C.frameWorkMs>=13)||_herdBakeCd>0);
+    const busyHerd=!C.cardUp&&((C.stepLoad&&C.stepLoad()>=1)||C.frameWorkMs>14||(netActive&&C.frameWorkMs>12)||_herdBakeCd>0);
+    if(_pendingHerdBake&&_pendingHerdBake.root!==root)_pendingHerdBake=null;
+    if(_pendingHerdBake&&!busyHerd){
+      const pb=_pendingHerdBake;_pendingHerdBake=null;made=true;if(!C.cardUp)_herdBakeCd=45;
+      const ex=KIND.get(pb.key);if(!ex||ex.im.parent!==root)makeHerdKind(pb.key,root,pb.body);
+    }
     for(let i=0;i<W.length;i++){
       const a=W[i],G=a.group;if(!G||a.external||a.dead||a.ridden||a.tamed||G.visible!==false||a.species.aquatic)continue;
       let k=KIND.get(a._farK||(a._farK=a.species.id));
       if(k===undefined||k&&k.im.parent!==root){
-        // Defer first-time herd mesh bake during busy frames and pace species bakes so a single species never causes a 38 ms hitch in play
-        if(made||busyHerd)continue;made=true;if(!C.cardUp)_herdBakeCd=20;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
+        // Defer first-time herd mesh bake during busy frames, split wildlifeStill vs mesh build across 2 frames, and pace species bakes by 45 frames
+        if(made||busyHerd||_pendingHerdBake)continue;made=true;let body=null;try{body=C.wildlifeStill(a);}catch(x){}
         if(!body){KIND.set(a._farK,null);continue;}
         const T=body.userData.farOf;if(T&&a._farK!==T.key){a._farK=T.key;k=KIND.get(T.key);if(k&&k.im.parent===root)continue;}
-        const im=T?new THREE.InstancedMesh(walker(T),walkMat(T.mat&&T.mat.map),POOL):new THREE.InstancedMesh(still(body),HM||(HM=new THREE.MeshLambertMaterial({vertexColors:true,name:"frontier-far-herd"})),POOL);im.name="a herd down the road";im.frustumCulled=false;im.userData.dynamic=true;im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);im.count=0;im.raycast=()=>{};root.add(im);k={im,n:0,chg:true,go:im.geometry.attributes.aGo||null,st:im.geometry.userData.stride};KIND.set(a._farK,k);}
+        if(!C.cardUp){_pendingHerdBake={key:a._farK,root,body};_herdBakeCd=2;continue;}
+        k=makeHerdKind(a._farK,root,body);}
       const p=G.position,dx=p.x-V.x,dz=p.z-V.z,d2=dx*dx+dz*dz;if(!k||k.n>=POOL||d2>far2||dx*fx+dz*fz<-20)continue;
       // (thought about every fourth frame out there: between two thoughts it walks on evenly)
       const f=a._farAt||(a._farAt={x:p.x,y:p.y,z:p.z,h:G.rotation.y}),r=Math.hypot(f.x-p.x,f.z-p.z)>6?1:Math.min(1,dt*7);let dh=G.rotation.y-f.h;dh=Math.atan2(Math.sin(dh),Math.cos(dh));if(k.go){const w=Math.hypot(p.x-f.x,p.z-f.z)*r,v=w/Math.max(dt,.004);f.go=((f.go||a.home.x*.37)+w/(k.st*G.scale.x))%64;f.up=(f.up||0)+((v>.12?1:0)-(f.up||0))*Math.min(1,dt*4);const g0=k.go.array[k.n*2],g1=k.go.array[k.n*2+1];if(Math.fround(f.go)!==g0||Math.fround(f.up)!==g1)k.chg=true;k.go.array[k.n*2]=f.go;k.go.array[k.n*2+1]=f.up;}f.x+=(p.x-f.x)*r;f.y+=(p.y-f.y)*r;f.z+=(p.z-f.z)*r;f.h+=dh*r;

@@ -336,6 +336,9 @@
   // arrays (no Vector3 traffic: this is the hot loop). Returns t or -1 and
   // writes the (unnormalized) face normal into `out`.
   let RX = null, RS = 3, RI = null, RIL = 0, TA = 0, TB = 0, TC = 0;
+  let LOX = 0, LOY = 0, LOZ = 0, LDX = 0, LDY = 0, LDZ = 0;
+  let WOX = 0, WOY = 0, WOZ = 0, WDX = 0, WDY = 0, WDZ = 0;
+  let _maxLocalT = 0;
   function bindGeo(g) {
     const pos = g.attributes.position;
     if (!pos || onCard(pos) || onCard(g.index)) return false;
@@ -347,27 +350,27 @@
   function triT(g, t, side, out) {
     prof.tri++;
     let ia, ib, ic;
-    if (RI) { ia = RI[t * 3]; ib = RI[t * 3 + 1]; ic = RI[t * 3 + 2]; } else { ia = t * 3; ib = ia + 1; ic = ia + 2; }
+    const t3 = t * 3;
+    if (RI) { ia = RI[t3]; ib = RI[t3 + 1]; ic = RI[t3 + 2]; } else { ia = t3; ib = t3 + 1; ic = t3 + 2; }
     TA = ia; TB = ib; TC = ic;
     ia = ia * RS + RIL; ib = ib * RS + RIL; ic = ic * RS + RIL;
     const ax = RX[ia], ay = RX[ia + 1], az = RX[ia + 2];
     const e1x = RX[ib] - ax, e1y = RX[ib + 1] - ay, e1z = RX[ib + 2] - az;
     const e2x = RX[ic] - ax, e2y = RX[ic + 1] - ay, e2z = RX[ic + 2] - az;
     const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x;
-    const dx = _ld.x, dy = _ld.y, dz = _ld.z;
-    let DdN = dx * nx + dy * ny + dz * nz, sign;
+    let DdN = LDX * nx + LDY * ny + LDZ * nz, sign;
     if (DdN > 0) { if (side === THREE.FrontSide) return -1; sign = 1; }
     else if (DdN < 0) { if (side === THREE.BackSide) return -1; sign = -1; DdN = -DdN; }
     else return -1;
-    const qx = _lo.x - ax, qy = _lo.y - ay, qz = _lo.z - az;
-    // d . (q x e2)
-    const DdQxE2 = sign * (dx * (qy * e2z - qz * e2y) + dy * (qz * e2x - qx * e2z) + dz * (qx * e2y - qy * e2x));
-    if (DdQxE2 < 0) return -1;
-    // d . (e1 x q)
-    const DdE1xQ = sign * (dx * (e1y * qz - e1z * qy) + dy * (e1z * qx - e1x * qz) + dz * (e1x * qy - e1y * qx));
-    if (DdE1xQ < 0 || DdQxE2 + DdE1xQ > DdN) return -1;
+    const qx = LOX - ax, qy = LOY - ay, qz = LOZ - az;
     const QdN = -sign * (qx * nx + qy * ny + qz * nz);
-    if (QdN < 0) return -1;
+    if (QdN < 0 || QdN > DdN * _maxLocalT) return -1;
+    // d . (q x e2)
+    const DdQxE2 = sign * (LDX * (qy * e2z - qz * e2y) + LDY * (qz * e2x - qx * e2z) + LDZ * (qx * e2y - qy * e2x));
+    if (DdQxE2 < 0 || DdQxE2 > DdN) return -1;
+    // d . (e1 x q)
+    const DdE1xQ = sign * (LDX * (e1y * qz - e1z * qy) + LDY * (e1z * qx - e1x * qz) + LDZ * (e1x * qy - e1y * qx));
+    if (DdE1xQ < 0 || DdQxE2 + DdE1xQ > DdN) return -1;
     out.set(nx, ny, nz);
     return QdN / DdN;
   }
@@ -388,9 +391,9 @@
   function accept(o, inst, mw, tLocalHitPoint, localN, matIdx, far, fa, fb, fc) {
     _wp.copy(tLocalHitPoint).applyMatrix4(mw);
     const d = _wp.distanceTo(_O);
-    if (d < 0.02 || d > far || (haveBest && d >= best.distance)) return;
+    if (d < 0.02 || d > far || (haveBest && d >= best.distance)) return false;
     const m = matOf(o, matIdx);
-    if (!solidMat(m)) return;
+    if (!solidMat(m)) return false;
     haveBest = true;
     best.distance = d; best.point.copy(_wp); best.object = o; best.material = m; best.instanceId = inst;
     _m3.getNormalMatrix(mw);
@@ -398,6 +401,7 @@
     if (best.normal.dot(_D) > 0) best.normal.negate();
     best.face.materialIndex = matIdx; best.face.normal.copy(best.normal);
     best.face.a = fa | 0; best.face.b = fb | 0; best.face.c = fc | 0;
+    return true;
   }
   const _m3 = new THREE.Matrix3();
 
@@ -418,16 +422,28 @@
     _inv.copy(_mw).invert();
     _lo.copy(_O).applyMatrix4(_inv);
     _ld.copy(_D).transformDirection(_inv);   // normalized local dir
-    // local distance scale: world distance = local t * |M * ld_unnormalized|... use points instead
-    const side = (matOf(o, 0) && matOf(o, 0).side) || THREE.FrontSide;
+    LOX = _lo.x; LOY = _lo.y; LOZ = _lo.z;
+    LDX = _ld.x; LDY = _ld.y; LDZ = _ld.z;
+    const me = _mw.elements;
+    const sc = Math.hypot(
+      me[0] * LDX + me[4] * LDY + me[8] * LDZ,
+      me[1] * LDX + me[5] * LDY + me[9] * LDZ,
+      me[2] * LDX + me[6] * LDY + me[10] * LDZ
+    );
+    const invSc = sc > 1e-9 ? 1 / sc : 0;
+    const m0 = matOf(o, 0);
+    const side = (m0 && m0.side) || THREE.FrontSide;
     const nt = g.index ? (g.index.count / 3) | 0 : (g.attributes.position.count / 3) | 0;
-    const farL = far * 4 + 10;
+    const farL = invSc > 0 ? ((haveBest ? best.distance : far) * invSc * 1.0001 + 1e-4) : (far * 4 + 10);
+    _maxLocalT = farL;
     if (nt <= BIG_TRIS) {
       for (let t = 0; t < nt; t++) {
         const tl = triT(g, t, side, _ln);
-        if (tl < 0 || tl > farL) continue;
-        _tp.copy(_lo).addScaledVector(_ld, tl);
-        accept(o, ent.inst, _mw, _tp, _ln, groupMatAt(g, t), far, TA, TB, TC);
+        if (tl < 0 || tl > _maxLocalT) continue;
+        _tp.set(LOX + LDX * tl, LOY + LDY * tl, LOZ + LDZ * tl);
+        if (accept(o, ent.inst, _mw, _tp, _ln, groupMatAt(g, t), far, TA, TB, TC) && invSc > 0) {
+          _maxLocalT = best.distance * invSc * 1.0001 + 1e-4;
+        }
       }
       return;
     }
@@ -436,42 +452,46 @@
     tg.stamp = (tg.stamp + 1) >>> 0;
     if (tg.stamp === 0) { tg.stamps.fill(0); tg.stamp = 1; }
     // 2D DDA in the grid's (a0, a1) plane over the local segment [0, farL]
-    const comp = function (v, a) { return a === 0 ? v.x : a === 1 ? v.y : v.z; };
-    const ou = comp(_lo, tg.a0), ow = comp(_lo, tg.a1), du = comp(_ld, tg.a0), dw = comp(_ld, tg.a1);
+    const ou = tg.a0 === 0 ? LOX : tg.a0 === 1 ? LOY : LOZ;
+    const ow = tg.a1 === 0 ? LOX : tg.a1 === 1 ? LOY : LOZ;
+    const du = tg.a0 === 0 ? LDX : tg.a0 === 1 ? LDY : LDZ;
+    const dw = tg.a1 === 0 ? LDX : tg.a1 === 1 ? LDY : LDZ;
     const side2 = tg.side;
     // clip the segment to the grid rect
     let t0 = 0, t1 = farL;
     const u0 = tg.m0, u1 = tg.m0 + tg.c0 * side2, w0 = tg.m1, w1 = tg.m1 + tg.c1 * side2;
-    if (Math.abs(du) < 1e-12) { if (ou < u0 || ou > u1) return; }
-    else { let a = (u0 - ou) / du, b = (u1 - ou) / du; if (a > b) { const s = a; a = b; b = s; } t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
-    if (Math.abs(dw) < 1e-12) { if (ow < w0 || ow > w1) return; }
-    else { let a = (w0 - ow) / dw, b = (w1 - ow) / dw; if (a > b) { const s = a; a = b; b = s; } t0 = Math.max(t0, a); t1 = Math.min(t1, b); }
+    const adu = du < 0 ? -du : du, adw = dw < 0 ? -dw : dw;
+    if (adu < 1e-12) { if (ou < u0 || ou > u1) return; }
+    else { let a = (u0 - ou) / du, b = (u1 - ou) / du; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
+    if (adw < 1e-12) { if (ow < w0 || ow > w1) return; }
+    else { let a = (w0 - ow) / dw, b = (w1 - ow) / dw; if (a > b) { const s = a; a = b; b = s; } if (a > t0) t0 = a; if (b < t1) t1 = b; }
     if (t0 > t1) return;
     let ci = Math.max(0, Math.min(side2 - 1, Math.floor((ou + du * t0 - u0) / tg.c0)));
     let cj = Math.max(0, Math.min(side2 - 1, Math.floor((ow + dw * t0 - w0) / tg.c1)));
     const si = du > 0 ? 1 : -1, sj = dw > 0 ? 1 : -1;
-    const tdI = Math.abs(du) > 1e-12 ? tg.c0 / Math.abs(du) : Infinity;
-    const tdJ = Math.abs(dw) > 1e-12 ? tg.c1 / Math.abs(dw) : Infinity;
-    let tmI = Math.abs(du) > 1e-12 ? ((u0 + (ci + (du > 0 ? 1 : 0)) * tg.c0) - ou) / du : Infinity;
-    let tmJ = Math.abs(dw) > 1e-12 ? ((w0 + (cj + (dw > 0 ? 1 : 0)) * tg.c1) - ow) / dw : Infinity;
+    const tdI = adu > 1e-12 ? tg.c0 / adu : Infinity;
+    const tdJ = adw > 1e-12 ? tg.c1 / adw : Infinity;
+    let tmI = adu > 1e-12 ? ((u0 + (ci + (du > 0 ? 1 : 0)) * tg.c0) - ou) / du : Infinity;
+    let tmJ = adw > 1e-12 ? ((w0 + (cj + (dw > 0 ? 1 : 0)) * tg.c1) - ow) / dw : Infinity;
+    const tgStart = tg.start, tgList = tg.list, tgStamps = tg.stamps, tgStamp = tg.stamp;
     let guard = 0;
     for (;;) {
       const c = ci * side2 + cj;
-      for (let k = tg.start[c]; k < tg.start[c + 1]; k++) {
-        const t = tg.list[k];
-        if (tg.stamps[t] === tg.stamp) continue;
-        tg.stamps[t] = tg.stamp;
+      const cEnd = tgStart[c + 1];
+      for (let k = tgStart[c]; k < cEnd; k++) {
+        const t = tgList[k];
+        if (tgStamps[t] === tgStamp) continue;
+        tgStamps[t] = tgStamp;
         const tl = triT(g, t, side, _ln);
-        if (tl < 0 || tl > farL) continue;
-        _tp.copy(_lo).addScaledVector(_ld, tl);
-        accept(o, ent.inst, _mw, _tp, _ln, groupMatAt(g, t), far, TA, TB, TC);
+        if (tl < 0 || tl > _maxLocalT) continue;
+        _tp.set(LOX + LDX * tl, LOY + LDY * tl, LOZ + LDZ * tl);
+        if (accept(o, ent.inst, _mw, _tp, _ln, groupMatAt(g, t), far, TA, TB, TC) && invSc > 0) {
+          _maxLocalT = best.distance * invSc * 1.0001 + 1e-4;
+        }
       }
       // a hit inside this cell ends the walk (cells further along are further away)
-      const tExit = Math.min(tmI, tmJ);
-      if (haveBest && best.object === o) {
-        _tp.copy(_lo).addScaledVector(_ld, tExit); _wp.copy(_tp).applyMatrix4(_mw);
-        if (_wp.distanceTo(_O) >= best.distance) return;
-      }
+      const tExit = tmI < tmJ ? tmI : tmJ;
+      if (haveBest && (invSc > 0 ? tExit * sc >= best.distance : (best.object === o && (_tp.set(LOX + LDX * tExit, LOY + LDY * tExit, LOZ + LDZ * tExit), _wp.copy(_tp).applyMatrix4(_mw), _wp.distanceTo(_O) >= best.distance)))) return;
       if (tExit > t1 || ++guard > 4 * side2 + 4) return;
       if (tmI < tmJ) { tmI += tdI; ci += si; if (ci < 0 || ci >= side2) return; }
       else { tmJ += tdJ; cj += sj; if (cj < 0 || cj >= side2) return; }
@@ -505,7 +525,7 @@
   function consider(ent, far) {
     if (ent.stamp === qStamp) return;
     ent.stamp = qStamp; prof.ent++;
-    if (!slabHit(ent, _O.x, _O.y, _O.z, _D.x, _D.y, _D.z, haveBest ? best.distance : far)) return;
+    if (!slabHit(ent, WOX, WOY, WOZ, WDX, WDY, WDZ, haveBest ? best.distance : far)) return;
     prof.slab++;
     if (!stillThere(ent)) return;
     testEntry(ent, far);
@@ -519,18 +539,20 @@
     if (!cur) { if (!building) startBuild(); return null; }   // first shot of a session: the index is on its way
     const l = Math.hypot(dx, dy, dz);
     if (!(l > 1e-9) || !(far > 0)) return null;
-    _O.set(ox, oy, oz); _D.set(dx / l, dy / l, dz / l);
+    WOX = ox; WOY = oy; WOZ = oz;
+    WDX = dx / l; WDY = dy / l; WDZ = dz / l;
+    _O.set(WOX, WOY, WOZ); _D.set(WDX, WDY, WDZ);
     haveBest = false;
     qStamp = (qStamp + 1) >>> 0;
     const big = cur.big;
     for (let i = 0; i < big.length; i++) consider(big[i], far);
     // DDA over the XZ cells the segment crosses (cells nearest first)
-    const adx = Math.abs(_D.x), adz = Math.abs(_D.z);
+    const adx = Math.abs(WDX), adz = Math.abs(WDZ);
     let cx = Math.floor(ox / CELL), cz = Math.floor(oz / CELL);
-    const sx = _D.x > 0 ? 1 : -1, sz = _D.z > 0 ? 1 : -1;
+    const sx = WDX > 0 ? 1 : -1, sz = WDZ > 0 ? 1 : -1;
     const tdx = adx > 1e-9 ? CELL / adx : Infinity, tdz = adz > 1e-9 ? CELL / adz : Infinity;
-    let tmx = adx > 1e-9 ? ((_D.x > 0 ? (cx + 1) * CELL - ox : ox - cx * CELL) / adx) : Infinity;
-    let tmz = adz > 1e-9 ? ((_D.z > 0 ? (cz + 1) * CELL - oz : oz - cz * CELL) / adz) : Infinity;
+    let tmx = adx > 1e-9 ? ((WDX > 0 ? (cx + 1) * CELL - ox : ox - cx * CELL) / adx) : Infinity;
+    let tmz = adz > 1e-9 ? ((WDZ > 0 ? (cz + 1) * CELL - oz : oz - cz * CELL) / adz) : Infinity;
     let t = 0, guard = 0;
     while (t <= far && guard++ < 512) {
       const a = cur.cells.get(key(cx, cz));

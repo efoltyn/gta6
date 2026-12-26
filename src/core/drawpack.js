@@ -243,6 +243,7 @@
   const held = (a) => (!a ? null : a._cbzPkIndex ? a._cbzPkArr : a._cbzGO && a._cbzGone ? null : a.array);
   const isPlain = (W) => { const e = W.elements; return e[0] === 1 && e[5] === 1 && e[10] === 1 && e[12] === 0 && e[13] === 0 && e[14] === 0 && e[1] === 0 && e[2] === 0 && e[4] === 0 && e[6] === 0 && e[8] === 0 && e[9] === 0; };
   const sameM = (a, e) => { for (let i = 0; i < 16; i++) if (a[i] !== e[i]) return false; return true; };
+  const copyM = (dst, src) => { for (let i = 0; i < 16; i++) dst[i] = src[i]; return dst; };
   const klass = (t) => { let k = 0; while (k < 6 && t >= THICK[k]) k++; return k; };
 
   /* A PIECE OF A HOUSE GOES WITH ITS HOUSE. Sills, cornices and rails of forty houses are one merged mesh with the benches of the
@@ -300,7 +301,7 @@
     }
     C.own = NOBODY; rec.C = C; rec.of = Int32Array.from(pC.subarray(0, n));      // (a pool's owner says himself how far his things are seen)
     rec.n = n; rec.k = -1; rec.epoch = -1;
-    rec.W = plain ? null : W.elements.slice();
+    rec.W = plain ? null : copyM(rec.wBuf || (rec.wBuf = new Float64Array(16)), W.elements);
     return true;
   }
 
@@ -371,7 +372,7 @@
     if (!X._cbzGO) keepIndex(X, J.P, J.x);
     rec.C = C; rec.D = J.D; rec.runs = runs; rec.of = of; rec.T = J.x.constructor; rec.attr = X; rec.ver = X.version; rec.pos = J.P; rec.pv = J.pv; rec.k = -1; rec.epoch = -1;
     rec.src = X._cbzPkIndex ? null : J.x;
-    rec.W = o.matrixWorld.elements.slice();
+    rec.W = copyM(rec.wBuf || (rec.wBuf = new Float64Array(16)), o.matrixWorld.elements);
     return true;
   }
 
@@ -962,7 +963,7 @@
      again all the while (seven of them open in Frontier, 24 Dec 2026). What joins is written straight into its place; a sheet that
      has grown too small is copied into a larger one by the card itself. */
   function growPage(P, n) {
-    let cap = Math.max(4096, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
+    let cap = Math.max(CBZ.deviceClass === "phone" ? 4096 : 16384, P.cap); while (cap < n) cap *= 2; cap = Math.min(cap, PAGE_MAX); const g = P.g, K = cardList(), gl = SH.gl, C = self.__cbzCard, cg = C && C.g, co = C && C.o; if (C) { C.g = g; C.o = null; }
     const put = (k, T, z, norm) => {
       const was = g.attributes[k], a = stays(new THREE.BufferAttribute(new T(cap * z), z, norm)); K.update(a, gl.ARRAY_BUFFER); a.array = none(T); a._cbzBuf = K.get(a).buffer;
       if (was && P.cap && K.get(was)) { gl.bindBuffer(gl.COPY_READ_BUFFER, K.get(was).buffer); gl.bindBuffer(gl.COPY_WRITE_BUFFER, a._cbzBuf); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.COPY_WRITE_BUFFER, 0, 0, P.cap * z * T.BYTES_PER_ELEMENT); gl.bindBuffer(gl.COPY_READ_BUFFER, null); gl.bindBuffer(gl.COPY_WRITE_BUFFER, null); freeGL(was); }
@@ -1125,14 +1126,14 @@
      were: when the table had grown and another shape joined it in the same picture, that one was all the card got, and every
      older shape was gone. Ranges are named only once the card has it (onUpdate), and no more after it was taken away.
      What nobody has drawn for half a minute gives its place to the next. */
-  const LROOM = 256;      // rows of it from the first (4,096 packets, 6 MB): it grew by doubling, in the middle of play, and each time went up whole
+  const LROOM = CBZ.deviceClass === "phone" ? 256 : 1024;      // rows of it from the first (4,096 phone / 16,384 desktop packets): it grew by doubling, in the middle of play, and each time went up whole
   /* THE TABLE LIES ON THE CARD AND NOWHERE ELSE: it was kept here as well, twelve megabytes, only to be sent again when it grew. A new
      shape is written straight into its rows; a table that is too small is copied into a larger one by the card. */
   function table(r, old, rows) {
     const R = CBZ.renderer, gl = SH.gl, T = new THREE.DataTexture(null, LW, r, THREE.RGBAIntegerFormat, THREE.UnsignedIntType); T.magFilter = T.minFilter = THREE.NearestFilter; T.generateMipmaps = false; T.name = "shapes";
     T.source.dataReady = false; T.onUpdate = function () { T._cbzUp = true; }; T.addEventListener("dispose", function () { T._cbzUp = false; }); T.needsUpdate = true; R.initTexture(T);
     const h = old && R.properties.get(old).__webglTexture; if (h) {
-      const was = gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, h, 0);
+      const was = (R.getRenderTarget && R.getRenderTarget() === null) ? null : gl.getParameter(gl.READ_FRAMEBUFFER_BINDING), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.READ_FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, h, 0);
       R.state.bindTexture(gl.TEXTURE_2D, R.properties.get(T).__webglTexture); gl.copyTexSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 0, 0, LW, rows); R.state.unbindTexture(); gl.bindFramebuffer(gl.READ_FRAMEBUFFER, was); gl.deleteFramebuffer(fb);
     }
     return T;
@@ -1281,15 +1282,24 @@
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "packer-sheets", order: 3, upload: false, ready: function () { return wanted(); }, make: function () {
     const a = (n) => new THREE.BufferAttribute(new Float32Array(3 * n), n), L = [];
     for (const k of [PLAIN, GLOW].concat(CBZ.roofDeckMaterial && CBZ.roofDeckMaterial().userData.stand || [])) { const g = new THREE.BufferGeometry(); g.setAttribute("position", a(3)); g.setAttribute("normal", a(4)); g.setAttribute("color", a(4)); for (const q of k.attrs) g.setAttribute(q[0], a(q[1])); const sm = new THREE.Mesh(g, k.mat()); L.push(sm); const smr = new THREE.Mesh(g, k.mat()); smr.receiveShadow = true; L.push(smr); }
+    const bxBase = CBZ.cmat ? CBZ.cmat(0xffffff) : new THREE.MeshLambertMaterial({ color: 0xffffff });
+    for (const [sg, smat, col] of [
+      [CBZ.shape.box(), CBZ.shape.mat(bxBase, false), true],
+      [CBZ.shape.pane(), CBZ.shape.paneMat(bxBase), false],
+      [CBZ.shape.tube(), CBZ.shape.mat(bxBase, true), true],
+    ]) {
+      const sim = new THREE.InstancedMesh(sg, smat, 1);
+      if (col) sim.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(3), 3);
+      sim.count = 0; sim.castShadow = true; sim.receiveShadow = true;
+      L.push(sim);
+    }
     if (!letsOn()) return L;
     const K = { CBZ_LOOK: "" }, H = { CBZ_LOOK: "", CBZ_HAIR: "" };
     for (const m of [{ side: 0 }, { side: 2 }, { side: 0, defines: { CBZ_SOFT: "" } }, { side: 0, map: WARM_MAP, alphaTest: 0.5 }, { side: 0, defines: K }, { side: 2, defines: K }, { side: 2, defines: H }, { side: 0, map: WARM_MAP, alphaTest: 0.5, defines: K }, { side: 0, map: WARM_MAP, defines: K }]) {
       L.push(letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, false, false));
-      if (!m.defines && !m.map && (m.side === 0 || m.side === 2)) {
-        const lm = letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, true, true);
-        lm.castShadow = true;
-        L.push(lm);
-      }
+      const lm = letMesh(Object.assign({ map: null, alphaTest: 0 }, m), { value: null }, true, true);
+      lm.castShadow = true;
+      L.push(lm);
     }
     return L;
   } });
@@ -1478,7 +1488,7 @@
   function moveMesh(rec, o) {
     _m4.fromArray(rec.W).invert(); _m5.multiplyMatrices(o.matrixWorld, _m4);
     const b = rec.C.b; for (let i = 0; i < b.length; i += 5) { _v.set(b[i], b[i + 1], b[i + 2]).applyMatrix4(_m5); b[i] = _v.x; b[i + 1] = _v.y; b[i + 2] = _v.z; }
-    rec.C.box = null; rec.W = o.matrixWorld.elements.slice(); rec.k = -1; rec.epoch = -1;      // (what moves is asked by its ball)
+    rec.C.box = null; rec.W = copyM(rec.wBuf || (rec.wBuf = new Float64Array(16)), o.matrixWorld.elements); rec.k = -1; rec.epoch = -1;      // (what moves is asked by its ball)
   }
   function tiny(o, g) {
     if (o.frustumCulled === false) return false;      // (its owner says its bounds are not to be gone by)
@@ -1526,7 +1536,7 @@
     if (rec === null) return false;
     if (rec === undefined) {
       if (!fit(im)) { im._cbzPk = null; return false; }
-      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1, sW: [], n: -1, W: undefined, xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(im.geometry) };
+      im._cbzPk = rec = { C: null, k: -1, fat: 0, want: 0, ver: -1, cv: -1, runs: 0, last: -99, sv: -1, sn: -1, sW: new Float64Array(16), hasSW: false, n: -1, W: undefined, wBuf: new Float64Array(16), xv: 0, epoch: -1, lim: 0, flim: 0, need: 0, pk: null, tri: tris(im.geometry) };
       im.addEventListener("dispose", gone);
       for (const k in im.geometry.attributes) if (im.geometry.attributes[k].isInstancedBufferAttribute) { (rec.x || (rec.x = [])).push(k); im.geometry._cbzPoolOf = im; }
     }
@@ -1539,7 +1549,7 @@
     const moved = rec.W ? !sameM(rec.W, im.matrixWorld.elements) : rec.W === undefined || !isPlain(im.matrixWorld);
     const fresh = moved || ver !== rec.ver || rec.n !== im.count;
     // (written again since the last look, not only still waiting to be divided)
-    if (fresh && (ver !== rec.sv || im.count !== rec.sn || !sameM(rec.sW, im.matrixWorld.elements))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; rec.sW = im.matrixWorld.elements.slice(); }
+    if (fresh && (ver !== rec.sv || im.count !== rec.sn || !rec.hasSW || !sameM(rec.sW, im.matrixWorld.elements))) { rec.runs = V.frame - rec.last <= 12 ? rec.runs + 1 : 1; rec.last = V.frame; rec.sv = ver; rec.sn = im.count; copyM(rec.sW, im.matrixWorld.elements); rec.hasSW = true; }
     else if (rec.runs && V.frame - rec.last > 90) rec.runs = 0;
     // (its shape among the others, one draw for all of them: the lists, above)
     let Z = null, shp = null; const few = im.count <= FEW || rec.runs >= HOT_AFTER || im.userData.packNear || im.userData.packAbove, key = LETS() ? listOf(im, rec) : null;
@@ -1551,7 +1561,7 @@
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
       if (fresh || rec.C || dressed || rec.epoch !== V.epoch || rec.lim !== V.limit || rec.flim !== V.flim) {
         if (gatherEach(rec, im, fresh || !!rec.C || dressed, Z !== null) < 0) { odd(im, "no size"); return !im.geometry.attributes.position.count; }      // (not one corner: nothing to draw)
-        rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : im.matrixWorld.elements.slice();
+        rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : copyM(rec.wBuf, im.matrixWorld.elements);
         rec.epoch = V.epoch; rec.lim = V.limit; rec.flim = V.flim;
       }
       if (!rec.k) { S.skipped++; return true; }

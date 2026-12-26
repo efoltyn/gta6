@@ -84,7 +84,7 @@
   const FEED_TINT = 0xc2d0dc;
   const PHONE_FEED_TINT = 0xeaf4f2;
   const SCREEN_GAP = 0.018;
-  const FEED_FAR_FULL = 120, FEED_FAR_MIN = 90, SCOPE_PAD = 18, SCOPE_MEASURES = 24;
+  const FEED_FAR_FULL = 80, FEED_FAR_MIN = 60, SCOPE_PAD = 18, SCOPE_MEASURES = 24;
 
   // ---- public buses -------------------------------------------------------
   CBZ.cctvCameras = CBZ.cctvCameras || [];
@@ -1440,22 +1440,26 @@
 
     const moveSpd = (CBZ.sight && CBZ.sight().speed) || 0;
     if (inView && usedCh.length && moveSpd < 6) {
-      // Slow or defer non-close monitor renders during heavy frames (both MP and solo),
+      // Slow or defer monitor renders during heavy frames (both MP and solo),
       // and space out initial !rtFreshCh renders so switching sites doesn't burst 6 RTs back-to-back.
       const load = CBZ.stepLoad ? CBZ.stepLoad() : 0;
       const netActive = !!(CBZ.net && CBZ.net.active);
-      const frameBusy = CBZ.frameWorkMs > 24 || (netActive && CBZ.frameWorkMs > 18);
+      const workMs = CBZ.frameWorkMs || 0;
+      const firing = !!(CBZ.fps && CBZ.fps.fireTimer > 0);
+      const frameBusy = workMs > 24 || (netActive && workMs > 18);
       const busy = frameBusy || (!close && load >= 2);
-      const veryBusy = !close && (CBZ.frameWorkMs > 30 || load >= 2 || (netActive && CBZ.frameWorkMs > 18));
+      const veryBusy = !close && (workMs > 30 || load >= 2 || (netActive && workMs > 18));
       feedT -= dt;
-      let pickCh = -1;
-      for (let i = 0; i < usedCh.length; i++) if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }
-      const allowFresh = pickCh >= 0 && (!busy || feedT <= 0.15);
-      const allowRepeat = pickCh < 0 && feedT <= 0 && !veryBusy;
-      if (allowFresh || allowRepeat) {
-        if (pickCh < 0) { pickCh = usedCh[chCursor % usedCh.length]; chCursor = (chCursor + 1) % usedCh.length; }
-        feedT = busy ? (close ? 1.0 : 2.0) : 1 / FEED_HZ;
-        renderChannel(pickCh);
+      if (workMs <= 24) {
+        let pickCh = -1;
+        for (let i = 0; i < usedCh.length; i++) if (!rtFreshCh[usedCh[i]]) { pickCh = usedCh[i]; break; }
+        const allowFresh = pickCh >= 0 && (!busy || feedT <= 0.15);
+        const allowRepeat = pickCh < 0 && feedT <= 0 && !veryBusy && !firing;
+        if (allowFresh || allowRepeat) {
+          if (pickCh < 0) { pickCh = usedCh[chCursor % usedCh.length]; chCursor = (chCursor + 1) % usedCh.length; }
+          feedT = netActive ? (close ? 2.0 : 4.0) : (busy ? (close ? 1.0 : 2.0) : 1 / FEED_HZ);
+          renderChannel(pickCh);
+        }
       }
     }
     applyOverlaysKeyed(n);

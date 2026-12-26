@@ -2207,7 +2207,8 @@
     // While airborne, BUILT metro HLOD already stands in for every building so
     // never force blocking urgent=true builds inside planTick (let workFrame
     // build stepped jobs smoothly without 400-576 ms flight freezes).
-    const URGENT_BUDGET_MS = CBZ.isMobileDevice ? 10 : 18;
+    const URGENT_BUDGET_MS = CBZ.isMobileDevice ? 3 : 4;
+    const frameBusy = !force && CBZ.frameWorkMs > 20;
     const urgentStart = performance.now();
     let urgentDone = 0;
     let soon = false;
@@ -2236,6 +2237,11 @@
       const sp = spillOf(j), mr = more(j), Vs = (VIEW + sp) * (VIEW + sp), Ss = (SOON + sp + mr) * (SOON + sp + mr);
       const isHold = held(j);
       if (!isHold && VIEW > 0 && !EYE.airborne && !inAircraft && (jobDist(j, EYE.x, EYE.z) < Vs || jobDist(j, P.pos.x, P.pos.z) < Vs)) {
+        if (frameBusy) {
+          urgentOverflow.push(j);
+          soon = true;
+          continue;
+        }
         if (inSteps(j) && CFG.STREAM_URGENT_STEPS !== false) {
           if (!stepping || stepping === j) {
             if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
@@ -2256,8 +2262,15 @@
           }
           continue;
         }
-        if (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS) {
-          bringIn(j, true);
+        if ((!stepping || stepping === j) && (urgentDone === 0 || performance.now() - urgentStart < URGENT_BUDGET_MS)) {
+          j._urgent = true;
+          if (!bringIn(j, false)) {
+            stepping = j;
+            soon = true;
+          } else if (stepping === j) {
+            stepping = null;
+          }
+          CBZ.streamStats.urgent = (CBZ.streamStats.urgent || 0) + 1;
           urgentDone++;
         } else {
           urgentOverflow.push(j);
@@ -2306,12 +2319,15 @@
     if (holds.length) holdsTick(dt || 1 / 60);
     const P0 = CBZ.player;
     const inAir = !!(P0 && P0._aircraft && P0.pos && P0.pos.y > 80);
-    const rawShare = Math.max(FRAME_MIN_MS, Math.min(FRAME_MAX_MS, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
-    const share = (stepping && stepping._urgent) ? FRAME_MAX_MS : inAir ? Math.min(rawShare, 2.5) : rawShare;
+    const maxShare = !CBZ.cardUp ? Math.min(FRAME_MAX_MS, 4.5) : FRAME_MAX_MS;
+    const netBusy = !!(CBZ.net && CBZ.net.active && CBZ.frameWorkMs > 18);
+    const rawShare = Math.max(FRAME_MIN_MS, Math.min(maxShare, (plan.soon ? RATE_SOON_MS : RATE_MS) * Math.max(0.001, dt || 1 / 60)));
+    let share = (stepping && stepping._urgent) ? maxShare : inAir ? Math.min(rawShare, 2.5) : rawShare;
+    if (netBusy) share = Math.min(share, 2.0);
     const freeOut = function () {
       if (plan.oi >= plan.out.length) return;
       const t1 = performance.now();
-      const outBudget = inAir ? 1.5 : OUT_MS;
+      const outBudget = (inAir || netBusy) ? Math.min(OUT_MS, 1.5) : OUT_MS;
       const maxOut = inAir ? 2 : 99;
       let outDone = 0;
       beginParkBatch();

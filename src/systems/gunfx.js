@@ -613,7 +613,7 @@
       tracer: false, col: 0, mm: 9, hit: undefined, phase: 0, snap: false, mine: false, tgtP: false,
       bx: 0, by: 0, bz: 0, nx: 0, ny: 0, nz: 0, obj: null, ground: false, mat: null, exact: false, surf: null, scol: undefined });
   }
-  let rdHead = 0;
+  let rdHead = 0, rdLive = 0;
   const belts = new WeakMap();
   let beltAnon = 0;
   // a city NPC's weapon name → the gun row in weapons/ballistics.js
@@ -744,6 +744,7 @@
     }
     if (len < 0.05) return null;
     const r = RD[rdHead]; rdHead = (rdHead + 1) % RD_CAP;
+    if (!r.on) rdLive++;
     r.on = true; r.ox = from.x; r.oy = from.y; r.oz = from.z;
     r.dx = dx / len; r.dy = dy / len; r.dz = dz / len;
     r.len = len; r.end = len; r.s = 0;
@@ -785,6 +786,13 @@
   const BACKSTOP = 70;                              // m past the mark a stray round is followed
   function backstop(r) {
     const x0 = r.ox + r.dx * r.len, y0 = r.oy + r.dy * r.len, z0 = r.oz + r.dz * r.len;
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (cam) {
+      const cdx = x0 - cam.x, cdy = y0 - cam.y, cdz = z0 - cam.z;
+      // strikeWorld discards hits > 160 m from cam; beyond 160 + BACKSTOP (230 m)
+      // even a round flying straight toward the lens cannot land inside 160 m.
+      if (cdx * cdx + cdy * cdy + cdz * cdz > (160 + BACKSTOP) * (160 + BACKSTOP)) return false;
+    }
     let best = BACKSTOP;
     r.obj = null; r.ground = false;
     // the walls (the LOS grid every shooter already tests its line against)
@@ -806,9 +814,14 @@
     const gAt = CBZ.groundAt;
     if (r.dy < -1e-4) {
       if (typeof gAt === "function") {
-        for (let t = 1.5; t < best; t += 1.5) {
+        for (let t = 3.0; t < best; t += 3.0) {
           const y = y0 + r.dy * t, gy = +gAt(x0 + r.dx * t, z0 + r.dz * t);
-          if (isFinite(gy) && y <= gy) { best = t; r.obj = null; r.ground = true; r.nx = 0; r.ny = 1; r.nz = 0; break; }
+          if (isFinite(gy) && y <= gy) {
+            const tm = t - 1.5;
+            const ym = y0 + r.dy * tm, gym = +gAt(x0 + r.dx * tm, z0 + r.dz * tm);
+            best = (isFinite(gym) && ym <= gym) ? tm : t;
+            r.obj = null; r.ground = true; r.nx = 0; r.ny = 1; r.nz = 0; break;
+          }
         }
       } else {
         const t = (y0 - 0.09) / -r.dy;
@@ -949,10 +962,12 @@
       r.ox + r.dx * s1, r.oy + r.dy * s1, r.oz + r.dz * s1, r.tracer, r.col, r.mm, dt);
   }
   function stepRounds(dt) {
-    if (!(dt > 0)) return;
-    for (let i = 0; i < RD_CAP; i++) {
+    if (rdLive <= 0 || !(dt > 0)) return;
+    let left = rdLive;
+    for (let i = 0; i < RD_CAP && left > 0; i++) {
       const r = RD[i];
       if (!r.on) continue;
+      left--;
       const s0 = r.s;
       r.s += r.v * dt;
       const s1 = Math.min(r.s, r.end);
@@ -965,18 +980,20 @@
       // updaters below). A stray going on to its backstop is the one that
       // stays live, and only once backstop() has found one.
       r.on = false;
+      rdLive--;
       if (r.phase === 0) {
         // it reached its mark
         if (r.hit === true) { if (r.tgtP) strikeYourRide(r); continue; }
-        if (r.hit === false && backstop(r)) { r.phase = 1; r.on = true; }
+        if (r.hit === false && backstop(r)) { r.phase = 1; r.on = true; rdLive++; }
         continue;
       }
       strikeWorld(r);
     }
   }
-  CBZ.roundsLive = function () { let n = 0; for (let i = 0; i < RD_CAP; i++) if (RD[i].on) n++; return n; };
+  CBZ.roundsLive = function () { return rdLive; };
   CBZ.roundsReset = function () {
     for (let i = 0; i < RD_CAP; i++) RD[i].on = false;
+    rdLive = 0;
     for (let i = liveFlashes.length - 1; i >= 0; i--) {
       const f = liveFlashes[i];
       f.spr.visible = false; flashPool.push(f.spr); f.actor = null; f.pl = -1;
@@ -2052,9 +2069,9 @@
       aClipI.array[c4] = _hClip[0]; aClipI.array[c4 + 1] = _hClip[1];
       aClipI.array[c4 + 2] = _hClip[2]; aClipI.array[c4 + 3] = _hClip[3];
       holeInst.count = instFill;
-      holeInst.instanceMatrix.needsUpdate = true;
-      aTileI.needsUpdate = true;
-      aClipI.needsUpdate = true;
+      markRange(holeInst.instanceMatrix, slot * 16, 16, instFill * 16);
+      markRange(aTileI, slot * 2, 2, instFill * 2);
+      markRange(aClipI, slot * 4, 4, instFill * 4);
       return holeInst;
     }
     // ---- mounted: project directly onto the struck mesh triangles (and any shut
@@ -2200,6 +2217,14 @@
     mounted.push({ root: parent, seq: seq, kind: kind, pieces: pieces, wx: _hp.x, wy: _hp.y, wz: _hp.z });
     return pieces[0].mesh;
   };
+  function markRange(attr, start, count, fullLen) {
+    if (!attr) return;
+    if (attr.addUpdateRange && attr.updateRanges && attr.clearUpdateRanges) {
+      if (attr.updateRanges.length > 32) { attr.clearUpdateRanges(); attr.addUpdateRange(0, fullLen); }
+      else attr.addUpdateRange(start, count);
+    }
+    attr.needsUpdate = true;
+  }
   function inScene(o) { while (o) { if (o === scene) return true; o = o.parent; } return false; }
   function mountAt(i, out) {
     const r = mounted[i];
@@ -2212,7 +2237,7 @@
   // is breached by carveHole or a window pane shatters so holes never float in air)
   CBZ.bulletHolesClearInBox = function (minX, maxX, minY, maxY, minZ, maxZ) {
     if (!holeInst || instFill <= 0) return 0;
-    let cleared = 0;
+    let cleared = 0, minS = instFill, maxS = -1;
     for (let i = 0; i < instFill; i++) {
       const y = slotPos[i * 3 + 1];
       if (y < -9000) continue;
@@ -2220,10 +2245,12 @@
       if (x >= minX && x <= maxX && y >= minY && y <= maxY && z >= minZ && z <= maxZ) {
         holeInst.setMatrixAt(i, HOLE_ZERO_M);
         slotPos[i * 3 + 1] = -9999;
+        if (i < minS) minS = i;
+        if (i > maxS) maxS = i;
         cleared++;
       }
     }
-    if (cleared) holeInst.instanceMatrix.needsUpdate = true;
+    if (cleared) markRange(holeInst.instanceMatrix, minS * 16, (maxS - minS + 1) * 16, instFill * 16);
     return cleared;
   };
   // Remove any mounted bullet holes attached to a specific mesh (e.g. a shattered car window)
@@ -2246,7 +2273,12 @@
   // wipe every pock (new run / world rebuild) — pools survive, marks don't
   CBZ.bulletHolesReset = function () {
     instFill = 0;
-    if (holeInst) holeInst.count = 0;
+    if (holeInst) {
+      holeInst.count = 0;
+      if (holeInst.instanceMatrix && holeInst.instanceMatrix.clearUpdateRanges) holeInst.instanceMatrix.clearUpdateRanges();
+    }
+    if (aTileI && aTileI.clearUpdateRanges) aTileI.clearUpdateRanges();
+    if (aClipI && aClipI.clearUpdateRanges) aClipI.clearUpdateRanges();
     for (let i = mounted.length - 1; i >= 0; i--) dropMounted(i);
   };
   // for the tools: how many marks of each surface are live
@@ -2284,13 +2316,20 @@
      NPC's kept riding his chest after he put the gun away (reAnchor). Now
      a round is retired before its strike is drawn (stepRounds), and nothing
      here can stop a flash going out. */
+  let _mhTick = 0;
   CBZ.onAlways(53.9, function (dt) {
     stepRounds(dt);
     // Keep projected mounted bullet holes glued to dented car panels and drop dead roots
     if (mounted.length && CBZ.surfaceDecal) {
+      _mhTick++;
+      let okRoot = null;
       for (let i = mounted.length - 1; i >= 0; i--) {
         const r = mounted[i];
-        if (!inScene(r.root)) { dropMounted(i); continue; }
+        if (!r.root || !r.root.parent) { dropMounted(i); continue; }
+        if (r.root !== okRoot && ((_mhTick + i) & 7) === 0) {
+          if (!inScene(r.root)) { dropMounted(i); continue; }
+          okRoot = r.root;
+        }
         for (let k = 0; k < r.pieces.length; k++) {
           const p = r.pieces[k];
           if (!p.d || !p.host) continue;
