@@ -1671,7 +1671,7 @@
       if (!o || skip.has(o)) return;
       if (o.name === "cbz-hidden-bin" || o.name === "local-inst-pools" || o.name === "local-inst-pools-late") return;
       const ud = o.userData;
-      if (ud && (ud.groundShaft || ud.terrain || ud.underlay)) return;
+      if (ud && ud.groundShaft) return;
       if (o.isMesh && o.visible && o.geometry && !o.isInstancedMesh) {
         const m = o.matrixWorld.elements;
         const dx = m[12] - h.x, dz = m[14] - h.z;
