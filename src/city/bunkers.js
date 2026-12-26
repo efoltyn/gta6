@@ -502,153 +502,82 @@
       };
     });
 
-    /* ---- THE STRIKE CONSOLE ------------------------------------------------
-       "Call a strike" without inventing a strike system. Every part of this is
-       already in the game and stays there:
-         the aimpoint   = fullmap.js's waypoint (CBZ.fullMap.waypoint())
-         the sortie     = city/strategic.js's CBZ.strategicCallStrike — a
-                          B-52 cell flown in by playerair.js's
-                          CBZ.cityStrikeFlight, the one strike flight
-         the impacts    = every Mk-82 a real store off its bay clip, through
-                          strategic.js's release and CBZ.detonate, once each
-         the verb + pill= this registry
-       Zero new bookkeeping, and the heat is the real cost: ordering a bombing
-       run out of a stolen command shelter is a five-star act.               */
-    I.registerZone({
-      id: "bunker-strike", thumb: "armed", kind: "bunkerstrike", radius: 2.6,
-      find: function (px, pz) {
-        if (!CBZ.strategicCallStrike) return null;
-        return nearestTok(strikeTokens, px, pz, 2.6);
-      },
-      options: [{
-        id: "bunkerstrike-call", slot: "e", bad: true,
-        canShow: function () { return !!waypoint(); },   // no waypoint: nothing to call it on
-        label: function () { return "Call in"; },
-        onSelect: function (t) {
-          /* AN ORDER NEEDS SOMEBODY WHO CAN GIVE IT. Tasking a bomber is the
-             purest "categorical, not numeric" power in the game and it stood
-             open to a man with a pistol. `siege` is the rung that opens it. */
-          const L = CBZ.cityLock ? CBZ.cityLock({ id: "bunker-strike", verb: "siege", label: "The strike console", orgs: ["army", "military"], wasOpen: true }) : { open: true };
-          if (!L.open) { if (CBZ.city && CBZ.city.note) CBZ.city.note(L.line, 3.2); return; }
-          const wp = waypoint();
-          if (!wp) {
-            if (CBZ.city && CBZ.city.note) CBZ.city.note("Open the map and mark the grid you want flattened.", 2.6);
-            return;
-          }
-          const ok = CBZ.strategicCallStrike({
-            x: wp.x, z: wp.z, count: 12, kind: "bomb",
-            heading: Math.atan2(wp.x - t.x, wp.z - t.z),   // the bomber runs in from here
-            byPlayer: true,
-          });
-          if (!ok) { if (CBZ.city && CBZ.city.note) CBZ.city.note("No sortie available.", 1.8); return; }
-          // ordering a bombing run is not a misdemeanour
-          if (CBZ.cityCrime) { try { CBZ.cityCrime(400, { x: wp.x, z: wp.z, type: "terrorism", instant: true }); } catch (e) {} }
-          if (CBZ.cityAddStars) { try { CBZ.cityAddStars(5, "Airstrike called on a civilian grid"); } catch (e) {} }
-        },
-      }],
-    });
-    if (I.describe) I.describe("bunkerstrike", function (t) {
-      const wp = waypoint();
-      return {
-        label: "Strike Console",
-        note: wp ? "Tasks a B-52 cell against your marked waypoint" : "Needs a map waypoint to task",
-      };
-    });
-
-    /* ---- THE NUCLEAR RELEASE CONSOLE ---------------------------------------
-       OWNER (2026-08-04): "they should be able to order a nuke on a place and
-       literally in the game, a B-2 should fly to that place and drop a nuke.
-       The same way that it works when you currently drop a nuke in pilot."
-
-       The console is one verb. Everything behind it already existed or is one
-       new seam in the file that owns bombers:
-         the aimpoint = fullmap.js's waypoint, the same one the strike console
-                        reads — never a second target picker
-         the sortie   = strategic.js's CBZ.strategicNuclearSortie, which CLAIMS
-                        the parked B-2, flies it here, and calls the same
-                        release the player's [B] key calls
-         the impact   = whatever that release does, which is nukeDetonate and
-                        the bus — this file contributes nothing to the physics
-         the verb     = this registry
-
-       WHY A RUNG ABOVE THE STRIKE CONSOLE. `siege` (an outfit) can task iron.
-       `vault` is the apex grant — the same authority that opens the nuclear
-       vault six metres away — and it is the only thing in this room that
-       should be able to order a city erased. The refusal LINE comes back from
-       the sortie itself, because every reason it can say no with is a fact
-       about the world (no bomber on the pad, no aircrew alive, a weapon
-       already in the air) rather than a cooldown, and the player has earned a
-       straight answer about which one it is.                                */
-    I.registerZone({
-      id: "bunker-nuke", thumb: "armed", kind: "bunkernuke", radius: 2.6,
-      find: function (px, pz) {
-        if (!CBZ.strategicNuclearSortie) return null;
-        return nearestTok(nukeTokens, px, pz, 2.6);
-      },
-      options: [{
-        id: "bunkernuke-release", slot: "e", bad: true,
-        canShow: function () { return true; },
-        label: function () { return waypoint() ? "Launch" : "Pick target & launch"; },
-        onSelect: function () {
-          const L = CBZ.cityLock ? CBZ.cityLock({ id: "bunker-nuke", verb: "vault", label: "The release console", orgs: ["army", "military"], wasOpen: true }) : { open: true };
-          if (!L.open) { note(L.line, 3.2); return; }
-          const launchAt = function (tx, tz, lbl) {
-            if (CBZ.strategicEnsureB2) { try { CBZ.strategicEnsureB2(); } catch (e) {} }
-            const res = CBZ.strategicNuclearSortie({ x: tx, z: tz, label: lbl || null, byPlayer: true });
-            if (!res || !res.ok) {
-              if (CBZ.city && CBZ.city.note) {
-                try { CBZ.city.note((res && res.why) || "No sortie available.", 2.8, { from: "Strategic Command", app: "messages" }); } catch (e) {}
-              }
-              return;
-            }
-            // Ordering it is the crime. The detonation bills its own terrorism
-            // charge when the weapon lands; this is the ORDER, and it is on you
-            // from the moment the bomber rolls — the same shape the conventional
-            // strike console already uses.
-            if (CBZ.cityCrime) { try { CBZ.cityCrime(400, { x: tx, z: tz, type: "terrorism", instant: true }); } catch (e) {} }
-            if (CBZ.cityAddStars) { try { CBZ.cityAddStars(5, "Nuclear release authorised"); } catch (e) {} }
-          };
-          const wp = waypoint();
-          if (wp) { launchAt(wp.x, wp.z, wp.label || null); return; }
-          if (CBZ.fullMap && CBZ.fullMap.pick) {
-            const R = CBZ.nukeRings ? CBZ.nukeRings() : null;
-            const rings = R ? [{ r: R.psi1, kind: "outer" }, { r: R.psi5, kind: "mid" }, { r: R.fireball, kind: "core" }]
-              : [{ r: 1100, kind: "mid" }, { r: 130, kind: "core" }];
-            CBZ.fullMap.pick({
-              title: "NUCLEAR RELEASE",
-              confirm: "Launch",
-              tone: "nuke",
-              rings: rings,
-              onPick: function (x, z) { launchAt(x, z, null); },
-            });
-            return;
-          }
-          note("Open the map and mark the grid.", 2.6);
-        },
-      }],
-    });
-    if (I.describe) I.describe("bunkernuke", function () {
-      const st = CBZ.strategicSortieState ? CBZ.strategicSortieState() : null;
-      let n;
-      if (st && st.active) n = "Nuclear sortie airborne";
-      else if (st && !st.bomber) n = "No bomber on the pad";
-      else if (st && !st.crew) n = "No aircrew on the base";
-      else n = waypoint() ? "Tasks the B-2 with one weapon" : "Opens the target board to task the B-2";
-      return { label: "Nuclear Release Console", note: n };
-    });
+    // The two consoles have separate authority and sorties. Both use the
+    // same map, including when a navigation pin already exists.
+    function consoleZone(nuclear) {
+      const tokens = nuclear ? nukeTokens : strikeTokens;
+      const id = nuclear ? "bunker-nuke" : "bunker-strike";
+      const kind = nuclear ? "bunkernuke" : "bunkerstrike";
+      const name = nuclear ? "Nuclear Release Console" : "Strike Console";
+      function nearby(px, pz) {
+        const t = nearestTok(tokens, px, pz, 2.6);
+        return t && Math.abs(CBZ.player?.pos?.y - t.y) < 2.5 ? t : null;
+      }
+      function available() { return nuclear ? CBZ.strategicNuclearSortie : CBZ.strategicCallStrike; }
+      function issue(t) {
+        const p = CBZ.player;
+        if (!t || !p?.pos || p.dead || p.driving || p._aircraft || CBZ.game?.mode !== "city" ||
+            CBZ.game.state !== "playing" || nearby(p.pos.x, p.pos.z) !== t) return "Return to the console";
+        if (!available()) return "No sortie available";
+        // Army ranks, including General, confer conventional orders only.
+        // Separate vault power and trusted cover still work at this console.
+        const lock = CBZ.cityLock?.({
+          id, verb: nuclear ? "vault" : "siege", label: name, wasOpen: true,
+          orgs: nuclear ? ["military"] : ["army", "military"],
+          have: nuclear && !!CBZ.cityDisguiseTrust?.("army"),
+        });
+        return lock && !lock.open ? lock.line || "Access denied" : "";
+      }
+      function select(t) {
+        const why = issue(t);
+        if (why) return note(why, 3.2);
+        const map = CBZ.fullMap;
+        const key = nuclear ? "nuke" : "strike";
+        const validateAt = (x, z) => Number.isFinite(x) && Number.isFinite(z) ? issue(t) : "Invalid coordinates";
+        let active = true;
+        const opened = map?.pick?.({
+          title: nuclear ? "NUCLEAR RELEASE" : "B-52 RAID", confirm: nuclear ? "Launch" : "Send",
+          coordinates: true, tone: nuclear ? "nuke" : "strike", at: map.waypoint?.("city"),
+          rings: CBZ.warroom?.rings?.(key), validateAt,
+          labelAt: (x, z) => CBZ.aerial?.locate?.(x, z) || "",
+          reviewAt: (x, z) => CBZ.warroom?.reviewStrike?.(null, x, z, nuclear ? "console" : "private") || name,
+          onCancel() { active = false; },
+          onPick(x, z, label) {
+            if (!active) return;
+            active = false;
+            const reason = validateAt(x, z);
+            if (reason) return note(reason);
+            if (nuclear) {
+              CBZ.strategicEnsureB2?.();
+              const result = CBZ.strategicNuclearSortie({ x, z, label: label || null, byPlayer: true });
+              if (!result?.ok) return note(result?.why || "No sortie available.", 2.8);
+            } else if (!CBZ.strategicCallStrike({
+              x, z, label, count: 12, kind: "bomb", heading: Math.atan2(x - t.x, z - t.z), byPlayer: true,
+            })) return note("No sortie available.", 1.8);
+            // These are unauthorized bunker orders. Charge only an accepted sortie.
+            CBZ.cityCrime?.(400, { x, z, type: "terrorism", instant: true });
+            CBZ.cityAddStars?.(5, nuclear ? "Nuclear release authorised" : "Airstrike called on a civilian grid");
+          },
+        });
+        if (!opened) { active = false; note("Map unavailable"); }
+      }
+      I.registerZone({
+        id, thumb: "armed", kind, radius: 2.6,
+        find: (px, pz) => available() ? nearby(px, pz) : null,
+        options: [{
+          id: nuclear ? "bunkernuke-release" : "bunkerstrike-call", slot: "e", bad: true,
+          label: () => nuclear ? "Nuke" : "Airstrike", onSelect: select,
+        }],
+      });
+      I.describe?.(kind, () => ({ label: name }));
+    }
+    consoleZone(false);
+    consoleZone(true);
 
     if (CBZ.cityLockRegister) { CBZ.cityLockRegister("bunker-armory"); CBZ.cityLockRegister("bunker-strike"); CBZ.cityLockRegister("bunker-nuke"); }
     _zonesWired = true;
   }
   function note(m, s) { if (CBZ.city && CBZ.city.note && m) { try { CBZ.city.note(m, s || 2.6); } catch (e) {} } }
-  // the ONE waypoint in the game (systems/fullmap.js) — never a second one
-  function waypoint() {
-    try {
-      const w = CBZ.fullMap && CBZ.fullMap.waypoint && CBZ.fullMap.waypoint();
-      return (w && isFinite(w.x) && isFinite(w.z)) ? w : null;
-    } catch (e) { return null; }
-  }
-
   // ============================================================
   //  THE BUILDER — one parameterized bunker: an earth-covered shelter
   //  behind a concrete headwall, an enclosed interior, a blast door and
@@ -1470,13 +1399,8 @@
     for (const m of mk) { k.box(m[0], 0.925, m[1], 0.07, 0.05, 0.05, m[2]); k.box(m[0], 0.957, m[1], 0.012, 0.03, 0.012, P.black); }
     k.box(0.9, 0.91, 0.55, 0.3, 0.02, 0.22, P.cream);                                   // a clipboard
     col(cx + 1.2, cx + 3.8, iz0 + 3.3, iz0 + 5.1, FY, FY + 0.95);
-    // THE MAP TABLE IS THE STRIKE CONSOLE. It is the one place in the world
-    // that can reach the B-2 without you being in its seat, which is what
-    // makes CBZ.strategicBombRun's documented "start one headlessly" seam a
-    // thing the PLAYER can touch and not just an API. No new machinery: the
-    // verb is one interaction option, the aimpoint is fullmap.js's existing
-    // waypoint, and the sortie itself is strategic.js's called run.
-    strikeTokens.push({ x: cx + 2.5, z: iz0 + 5.4, site: rec.name });
+    // The map table tasks the conventional B-52 raid.
+    strikeTokens.push({ x: cx + 2.5, y: FY, z: iz0 + 5.4, site: rec.name });
 
     /* THE NUCLEAR RELEASE CONSOLE — its own machine, on the other side of the
        room, because it is its own decision. city/interactions.js renders ONE
@@ -1506,7 +1430,7 @@
     k.box(0, 2.02, -0.452, 0.36, 0.05, 0.003, 0x9fd08a, "glow");
     k.box(0, 1.86, -0.452, 0.4, 0.04, 0.003, 0x9fd08a, "glow");
     col(nzX - 0.85, nzX + 0.85, nzZ - 0.7, nzZ + 0.7, FY, FY + 1.1);
-    nukeTokens.push({ x: nzX, z: nzZ + 1.0, site: rec.name });
+    nukeTokens.push({ x: nzX, y: FY, z: nzZ + 1.0, site: rec.name });
 
     const deskZ = iz0 + 1.9;
     for (const dxo of [-4.5, -1.5]) {

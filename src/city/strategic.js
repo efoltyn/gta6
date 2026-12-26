@@ -1658,6 +1658,7 @@
       mass: MASS[b.kind] || MASS.bomb, speed: s.speed,
     });
     b.landed = true;
+    b.onGround?.(s.x, s.z);
   }
 
   /* ==========================================================================
@@ -2449,8 +2450,12 @@
 
   function bomberAvailable(rec) {
     if (!rec || !rec.group || !rec.group.parent || rec.taken || rec._aiActive || rec.lost) return false;
-    const ud = rec.group.userData;
-    return rec.group.visible !== false || !!(ud && ud.fleetAsleep);
+    // viewscope temporarily hides distant aircraft between frames. A
+    // parked plane can still take orders while it is outside the camera.
+    if (rec.destroyed || rec.fuse > 0 || rec._armyHidden || rec._heldBy) return false;
+    const g = rec.group, v = g.userData?.unitVeh;
+    if (v?.dead || v?.vs?.wreck || v?.vs?.hp <= 0) return false;
+    return g.visible !== false || !!(g._cbzScopeHidden || g._cbzFarcullHid || g.userData?.fleetAsleep);
   }
   // A free trooper to fly it, by the same test aircraft.js applies before it
   // scrambles anyone: alive, not already crewing something, not otherwise busy.

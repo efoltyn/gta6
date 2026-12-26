@@ -122,9 +122,18 @@
   // answer comes back down the line
   function strike(key) {
     const Wr = W();
-    if (!Wr || !Wr.pick) return press(key);
-    const r = Wr.pick(key, { onPick: function (tg) { speak(said(press(key, { target: tg }))); } });
-    return r && r.ok ? { ok: true, line: "Show me where." } : r;
+    if (!Wr?.pick) return { ok:false, why:"Map unavailable." };
+    const r = Wr.pick(key, {
+      onPick: target => speak(said(press(key, { target }))),
+      onResult: result => speak(said(result)),
+    });
+    return r?.ok ? { ok:true, line:"" } : r;
+  }
+  function strikeChoices(country) {
+    const ch = [{ id:"strike", label:"Airstrike", run:() => strike("strike") }];
+    if (W()?.hasMeans?.("bomber",country)) ch.push({ id:"bomber", label:"Bomber strike", run:() => strike("bomber") });
+    if (W()?.bunkerChoices?.(country)?.length) ch.push({ id:"bunker", label:"Bunker strike", run:() => strike("bunker") });
+    return ch;
   }
   function emit(evt, payload) {
     const p = Pres();
@@ -260,6 +269,7 @@
       for (const name of facilities) out.push({ id: "facility:" + name, name, kind: "service" });
     }
     const me = us();
+    if (!me && CBZ.armyStrikeCountry?.("strike")) out.push({ id:"army-command", name:"Command", kind:"service" });
     if (me) {
       // the one who speaks for the crowd at your gate, while there is one
       callable().forEach(function (p) { if (p.kind === "crowd") out.push({ id: p.id, name: p.name, role: p.title, kind: "crowd" }); });
@@ -417,6 +427,8 @@
   function orderBy(id) {
     const S = SM();
     if (!S || !us() || !S.heads()[id]) return null;
+    const attempt = CBZ.presidentAttempt?.status(id);
+    if (attempt) return { id:"calloff", label:"Call off", run:() => CBZ.presidentAttempt.cancel(id) };
     if (S.out(id).some(function (o) { return o.state !== "back" && !o.result; })) return { id: "calloff", label: "Call them off", run: function () { return S.callOff(id) ? { ok: true, line: "I'm turning them around." } : { ok: false, why: "It's too late for that." }; } };
     // (every one of them: city/phone.js draws more than five as a list one scrolls)
     const page = function () {
@@ -424,15 +436,25 @@
       return ch.length ? { ok: false, pending: true, why: "Who?", choices: ch } : { ok: false, why: "Who?" };
     };
     const what = function (q) {
-      const o = q.gender === "f" ? "her" : "him", go = function (v) { return function () { const r = S.ask(id, q.id, v); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.line }; }; };
+      const o = q.gender === "f" ? "her" : "him";
+      const go = v => () => {
+        if (v === "kill" && CBZ.presidentAttempt) {
+          const r = CBZ.presidentAttempt.pick(id, q.id);
+          return r.ok ? { ok:true, line:"" } : r;
+        }
+        const r = S.ask(id, q.id, v);
+        return r.ok ? { ok:true, line:r.line } : { ok:false, why:r.line };
+      };
+      if (id === "bureau" || id === "cia") return go("detain")();
       return { ok: false, pending: true, why: "What do you want done?", choices: [{ id: "detain", label: "Arrest " + o, run: go("detain") }, { id: "kill", label: "Kill " + o, run: go("kill") }, { id: "no", label: "Cancel", run: function () { return { ok: true, line: "I didn't hear a name." }; } }] };
     };
-    return { id: "name", label: "Name target", run: page };
+    return { id:"name", label:(id === "bureau" || id === "cia") ? "Order an arrest" : "Name target", run:page };
   }
   // ...and you can ring the man himself while they are on the road
   function warnHim(id) {
-    const S = SM(), o = S && S.out().filter(function (q) { return q.pid === id && q.state !== "back" && !q.result && !q.warned; })[0];
-    return o ? { id: "warn", label: "Warn", run: function () { S.warn(id); return { ok: true, line: "Who is? ... I'm leaving." }; } } : null;
+    const pid = id.replace(/^land:/, "ruler:").replace(/^leader:/, "state:");
+    const S = SM(), o = S && S.out().filter(function (q) { return (q.pid === id || q.pid === pid) && q.state !== "back" && !q.result && !q.warned; })[0];
+    return o ? { id: "warn", label: "Warn", run: function () { S.warn(o.pid); return { ok: true, line: "Who is? ... I'm leaving." }; } } : null;
   }
 
   // what a person says when you ring him, and what you can say back; to a
@@ -442,7 +464,15 @@
     // A head of state and an ambassador are separate appointments. Larger
     // menus scroll, so adding an action must never displace an existing one.
     if (sm && (s.choices || []).some(c => c.id === "come")) sm.id = "ambassador";
-    s.choices = [warnHim(id), sm, orderBy(id)].filter(Boolean).concat(s.choices || []);
+    const order = orderBy(id);
+    const actions = [warnHim(id), sm];
+    if ((id === "bureau" || id === "cia") && order?.id !== "calloff" && CBZ.presidentAttempt?.available(id)) {
+      actions.push({ id:"attempt", label:"Assassinate", run() {
+        const result = CBZ.presidentAttempt.pick(id);
+        return result.ok ? { ok:true, line:"" } : result;
+      } });
+    }
+    s.choices = actions.concat(order, s.choices || []).filter(Boolean);
     return s;
   }
   function scriptOf(id) {
@@ -462,25 +492,28 @@
       return s;
     }
     const me = us(), Wr = W(), st = dissentStage();
+    if (id === "army-command") {
+      const country = !me && CBZ.armyStrikeCountry?.("strike");
+      return country && Wr ? { line:"Orders, General?", choices:strikeChoices(country) } : { line:"No answer.", choices:[] };
+    }
     if (id === "general" && me && Wr) {
       const foe = enemy();
       const ch = [];
       // the army is plotting: letting him go is the first thing on the line
       if (st >= 3) ch.push(resign("general"));
-      if (foe) ch.push({ id: "strike", label: "Airstrike", run: function () { return strike("strike"); } });
-      else {
+      ch.push(...strikeChoices(me));
+      if (!foe) {
         let cw = null;
         try { cw = Wr.canWar(); } catch (e) { cw = null; }
         if (cw && cw.ok) ch.push({ id: "war", label: "War on " + shortName(cw.foe), run: function () { return Wr.war({ foe: cw.foe }); } });
       }
       if (Wr.warheads && Wr.warheads() > 0) ch.push({ id: "nuke", label: "Nuke", run: function () { return strike("nuke"); } });
-      if (st >= 1 && ch.length < 3) ch.push({ id: "streets", label: "Clear streets", run: function () { return CBZ.dissent.crackdown(); } });
+      if (st >= 1) ch.push({ id: "streets", label: "Clear streets", run: function () { return CBZ.dissent.crackdown(); } });
       const line = st >= 3 ? "Yes?" : foe ? shortName(foe) + " is still fighting. Orders?" : "Go ahead, sir.";
-      const out = ch.slice(0, st >= 3 ? 3 : 2);
       const qw = quietWord("general");
-      if (qw && out.length < 3) out.push(qw);
-      if (st < 3) out.push(resign("general"));
-      return { line: line, choices: out };
+      if (qw) ch.push(qw);
+      if (st < 3) ch.push(resign("general"));
+      return { line, choices:ch };
     }
     if (id === "chief" && me) {
       const ch = [{ id: "ride", label: "Send the car", run: ride }];
@@ -730,7 +763,7 @@
     // Nomination calls are keyed to the vacant office, not to the caller.
     const speaker = o.id.startsWith("names:") && STAFF.find(s => s.role === o.role);
     const id = o.alt || (speaker && speaker.id) || o.id;
-    if (!o.unanswered && !CONV.choices.some(c => c.label === "Threaten")) {
+    if (!o.unanswered && o.id !== "army-command" && !CONV.choices.some(c => c.label === "Threaten")) {
       CONV.choices = CONV.choices.slice();
       CONV.choices.splice(Math.min(3, CONV.choices.length), 0, { id: "threaten", label: "Threaten", run() {
         delete PENDING[o.id];

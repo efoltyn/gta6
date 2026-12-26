@@ -193,7 +193,30 @@ setDay(d + 20); tick(6);
 console.log("fleet:", JSON.stringify(W.fleet()), "B-2 parked:", W.bombersOf("kesh", "b2").length);
 const b2 = W.bombersOf("kesh", "b2")[0];
 const b2pad = { x: Math.round(b2.pos.x), z: Math.round(b2.pos.z) };
-const br = W.bunkerStrike();
+// A named site must remain exactly that site. No fallback to a map pin
+// or a different enemy if the selected site has been breached or rebuilt.
+let board;
+CBZ.fullMap = { pick(o) { board = o; return true; } };
+let target;
+assert(W.pick("bunker", {onPick:t=>target=t}).ok);
+const chosen = board.targets.find(b => b.id === vb.id);
+assert(chosen);
+assert.equal(board.validateAt(chosen.x, chosen.z, chosen), "");
+assert(board.validateAt(chosen.x + 1, chosen.z, chosen));
+assert(board.validateAt(chosen.x, chosen.z, {...chosen, id:"old-site"}));
+board.onPick(chosen.x, chosen.z, chosen.label, chosen);
+assert.equal(target.bunkerId, vb.id);
+assert(!W.bunkerStrike({target:{...target,bunkerId:"old-site"}}).ok);
+// Distance culling changes rendering only. Wrecks remain unavailable.
+b2.group.visible = false;
+b2.group._cbzScopeHidden = true;
+assert(CBZ.strategicBomberAvailable(b2));
+b2.destroyed = true;
+assert(!CBZ.strategicBomberAvailable(b2));
+b2.destroyed = false;
+const br = W.bunkerStrike({target});
+b2.group._cbzScopeHidden = false;
+assert(br.ok, br.why);
 console.log("strike bunker ->", JSON.stringify(br), "mops left", W.fleet().mop, "from pad", JSON.stringify(b2pad));
 for (let i = 0; i < 400 && !(vb.breached) && CBZ.strategicSortieState().active; i++) {
   if (i % 12 === 0) { const s = CBZ.strategicSortieState(); console.log("  t=" + (i * 0.25).toFixed(0) + "s B-2 at", Math.round(s.x), Math.round(s.y), Math.round(s.z), s.phase, JSON.stringify(s.aimed)); }
@@ -222,6 +245,28 @@ console.log("\n--- 4. a called B-52 raid (the strike console's CBZ.strategicCall
   assert.equal(impacts, 18); assert.equal(hits.length, impacts); assert(worst < 2);
   console.log("mk82 detonations:", hits.length, "of", aims.length, "worst miss", worst.toFixed(1), "m, onImpact", impacts, "report:", JSON.stringify(report));
   console.log("strategicGrav", CBZ.strategicGrav, "bombs in the air now:", CBZ.strategicBombsInAir().length);
+}
+// Conventional bomber from an owned stand. Its stores, impact event
+// and nuclear stock must be independent from the previous flights.
+{
+  tick(30);
+  const initial = W.fleet(), n = detonations.length;
+  const before = events.filter(([e]) => e === "airstrike").length;
+  assert(W.pick("bomber").ok);
+  assert.equal(board.coordinates, true);
+  assert.match(board.reviewAt(-1200, -1200), /1 bomber, 4 bombs/);
+  board.onPick(-1200, -1200, "Test location");
+  const issue = events.filter(([e]) => e === "airstrike-ordered").at(-1)[1];
+  assert.equal(issue.bombs,4);
+  assert.equal(events.filter(([e]) => e === "airstrike").length,before);
+  for (let i=0; i<700 && !events.some(([e,p]) => e === "airstrike" && p.sortie === issue.sortie);i++) tick(0.2);
+  tick(2);
+  const arrivals = events.filter(([e,p]) => e === "airstrike" && p.sortie === issue.sortie);
+  assert.equal(arrivals.length,1);
+  assert.equal(detonations.slice(n).filter(b=>b.kind==="bomb").length,4);
+  assert.equal(W.fleet().warhead,initial.warhead);
+  assert.equal(W.fleet().mop,initial.mop);
+  console.log("PASS conventional bomber, four impacts, one bulletin, no strategic stores used");
 }
 // An intercepted mission never creates a strike story, even if its
 // original arrival time passes. Cut the sortie short before takeoff.

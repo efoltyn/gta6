@@ -750,7 +750,7 @@
     pending: function (kind) {
       if (FLEET.state === "ready") return 0;
       let n = 0;
-      (FLEET.stands || []).forEach(function (q) { if (q.s.kind === kind && !q.done && !q.s.scenery) n++; });
+      (FLEET.stands || planned()).forEach(function (q) { if (q.s.kind === kind && !q.done && !q.s.scenery) n++; });
       return n;
     },
     records: function () { return placed.slice(); },

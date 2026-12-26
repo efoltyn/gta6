@@ -702,6 +702,10 @@
     if (c === "w:more") { v.page = (v.page | 0) + 1; return { line: "" }; }
     if (c.indexOf("w:") === 0) { v.name = c.slice(2); v.step = "how"; return { line: "What do you want done?" }; }
     if (c === "h:no") return after("I didn't hear a name.");
+    if (c === "h:kill" && CBZ.presidentAttempt) {
+      const r = CBZ.presidentAttempt.pick(P.role, v.name);
+      return after(r.ok ? "" : r.why);
+    }
     if (c.indexOf("h:") === 0) return after((SM() && SM().ask(P.role, v.name, c.slice(2)) || {}).line || "Who?");
     if (c.indexOf("f:") === 0) {
       const k = c.slice(2), F = FAV[k];

@@ -23,7 +23,7 @@
 
 <!-- styles, split by concern -->
 <link rel="stylesheet" href="css/base.css">
-<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226">
+<link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224+career1226+freedom1226+command1226">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
 <link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
@@ -136,7 +136,14 @@ document.body.appendChild(b);}}catch(e){}})();
     <!-- The clear-waypoint affordance is a BUTTON, not a key legend: an iPad has
          no Space bar, so the only documented way to drop a waypoint did not
          exist there at all. fullmap.js relabels it "Clear waypoint" on touch. -->
-    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button><span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
+    <div class="fullmap-foot"><button id="fullMapKeyBtn" type="button" class="fullmap-keybtn" aria-expanded="false" aria-controls="fullMapLegend">Key</button>
+      <form id="fullMapCoords" autocomplete="off" hidden>
+        <label>X <input name="x" aria-label="X coordinate" spellcheck="false" enterkeyhint="next"></label>
+        <label>Z <input name="z" aria-label="Z coordinate" spellcheck="false" enterkeyhint="go"></label>
+        <button type="submit">Mark</button>
+      </form>
+      <select id="fullMapTargets" aria-label="Choose target" hidden></select>
+      <span id="fullMapReadout" hidden>No waypoint set</span><div class="fullmap-actions"><button id="fullMapLaunch" type="button" class="fullmap-launch" hidden>Launch Patriot</button><button id="fullMapClear" type="button" class="fullmap-clear" hidden>[Space] clear waypoint</button></div></div>
   </div>
 </div>
 <div id="waypointGuide" class="panel">
@@ -637,7 +644,7 @@ document.body.appendChild(b);}}catch(e){}})();
      television.js: every set in the game, its channel, its sound, switching it
      over; channels.js, programmes.js: what is on. Before world/lounge.js (the prison dayroom
      set) and every city/ room that hangs a TV. -->
-<script src="src/city/newsroom.js?v=res1224b+motion1226"></script>
+<script src="src/city/newsroom.js?v=res1224b+motion1226+command1226"></script>
 <script src="src/city/aerial.js?v=tv1223d+motion1226"></script>
 <script src="src/city/newsstudio.js?v=perf1224m+gov3"></script>
 <script src="src/city/television.js?v=air8"></script>
@@ -1151,7 +1158,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/escapeend.js?v=end1"></script>
 <script src="src/systems/runstats.js?v=end1"></script>
 <script src="src/systems/touch.js?v=one1224+sea1224d+motion1226"></script>
-<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226"></script>
+<script src="src/systems/touch_vehicle.js?v=war1226a+freedom1226+command1226"></script>
 <!-- THE WAY OUT of any seat (car, boat, cockpit, armor, saddle, chair, bed):
      CBZ.seatState/seatExit, the key pinned on the door, the one touch EXIT. -->
 <!-- where a floating touch button may go (the verb column, the way out): pure rect math -->
@@ -1567,7 +1574,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/unitmodels.js?v=spikes3b+career1226+wing1226"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
 <script src="src/city/parkpack.js?v=base1224"></script>
-<script src="src/city/island_military.js?v=racks1+career1226+dispatch1226+aviation1226+freedom1226"></script>
+<script src="src/city/island_military.js?v=racks1+career1226+dispatch1226+aviation1226+freedom1226+command1226"></script>
 <script src="src/city/biome_desert.js?v=r25a+safe1203+l3d1205+nat1206+nat3+gnd1209+front1221+sign1226+career1226"></script>
 <!-- Whoever is made at a base while he looks comes out of a tent or from behind a wall (city/comeout.js) -->
 <script src="src/city/comeout.js?v=base1224"></script>
@@ -1588,7 +1595,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- STRATEGIC LAYER part 1 — hardened bunkers (Fort Brandt command shelter
      w/ the nuclear vault + mountain/desert finds). Landmass order 40: after
      the military island (22) and both biome height fields (30/31). -->
-<script src="src/city/bunkers.js?v=word1223+nukerocket1213+mem1220l+career1226"></script>
+<script src="src/city/bunkers.js?v=word1223+nukerocket1213+mem1220l+career1226+command1226"></script>
 <!-- THE BIRD KIT (world/birdkit.js): every bird is this one kit — the herring
      gulls of the shark sim's pier, the wilderness crows, the farm chickens —
      each a species row of real measurements, posed in the vertex shader so a
@@ -1699,7 +1706,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
-<script src="src/city/factions.js?v=verbs2b+freedom1226"></script>
+<script src="src/city/factions.js?v=verbs2b+freedom1226+command1226"></script>
 <script src="src/city/gangs.js?v=sp1224a+acoustic1225+shops1226"></script>
 <script src="src/city/social.js?v=r51c"></script>
 <script src="src/city/realestate.js?v=more1223+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212+career1226+harbor1226+street1226"></script>
@@ -1836,7 +1843,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/vehicles.js?v=war1226a+jail4+tsn5-cab1+crash4+career1226+dispatch1226+raids1226+freedom1226+street1226+motion1226"></script>
 <script src="src/city/carinstances.js?v=perf1224r+nat3+front1221"></script>
 <script src="src/city/carparks.js?v=l3d2veh+aptflow1209+bagbody1210"></script>
-<script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226"></script>
+<script src="src/city/playerair.js?v=fixes63+fx1029+aviation1226+motion1226+command1226"></script>
 <script src="src/city/playeraircraft.js?v=war1226a+r42a+bang1222a+assist1212+fences1213+aircol1214+rubblephys1214+impact1220+mem1220i+front1221+fly1221+ditch1221e+jail5+low1+wall6+brk1224+brk2+q1+q2+chase1226+aviation1226+wing1226+dawn1226"></script>
 <!-- COCKPIT: diegetic aircraft interiors. Airframes author ZERO lines — the
      spec generator derives ~40 numbers from what already exists, taking the
@@ -2132,7 +2139,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/known.js?v=hunt1222"></script>
 <script src="src/city/manhunt.js?v=hunt1222"></script>
 <script src="src/city/hunted.js?v=hunt1222"></script>
-<script src="src/city/sentmen.js?v=hunt1222+career1226"></script>
+<script src="src/city/sentmen.js?v=hunt1222+career1226+command1226"></script>
 <!-- A ROLE IS A VERB: one data table of job-string -> verb (doctor patches you
      up, cook feeds you, dock hand puts you on the clock, courier hands you a
      run) plus one of streetProp-type -> verb (hydrant, meter, route board,
@@ -2284,13 +2291,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- sims-overhaul wave 1: drivable military hardware + smart team combat (self-contained, self-registering via CBZ.interactions) -->
 <!-- city/ammotruck.js: the truck with the crane that loads a launcher again (city/unitmodels.js builds it) -->
 <script src="src/city/ammotruck.js?v=mis1224c"></script>
-<script src="src/city/militaryvehicles.js?v=war1226a+brk1224+career1226+aviation1226+raids1226"></script>
+<script src="src/city/militaryvehicles.js?v=war1226a+brk1224+career1226+aviation1226+raids1226+command1226"></script>
 <!-- STRATEGIC LAYER part 2 — the B-2 (registers into the militaryvehicles
      seam above), the bunker-buster and the nuke. Conventional blasts use the
      wrapped explosion chain; the nuke uses impactbus's analytic field. -->
 <!-- the cluster and the fire bomb: rows of the ordnance table with a picture of their own (needs the bus, volfx, fuel_hazards) -->
 <script src="src/city/firebombs.js?v=crowds3"></script>
-<script src="src/city/strategic.js?v=crowds3+mem1220j+dispatch1226+chase1226+wing1226+motion1226"></script>
+<script src="src/city/strategic.js?v=crowds3+mem1220j+dispatch1226+chase1226+wing1226+motion1226+command1226"></script>
 <script src="src/city/squadai.js?v=perf1222h"></script>
 <script src="src/city/loyalty.js?v=more1223+range1226"></script>
 <!-- sims-overhaul wave 2: living economy + universal housing + place/scene spawning + mini-cities + racing + destruction (additive, feature-detected, self-flagged) -->
@@ -2463,7 +2470,7 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=clock1224-cab1+phone1226+career1226+raids1226+calls1226+dawn1226+motion1226"></script>
+<script src="src/city/phone_apps.js?v=clock1224-cab1+phone1226+career1226+raids1226+calls1226+dawn1226+motion1226+command1226"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
@@ -2568,7 +2575,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for over 1.5 s at a time. The window is 320 m around the player (peds stop
      drawing at 95 m), marked across frames so a rebuild is never a hitch. -->
 <script src="src/city/pednav.js?v=perf1222zj+chop1222"></script>
-<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226"></script>
+<script src="src/systems/fullmap.js?v=war1226a+sl1+slice1224+map1224-cab1+career1226+freedom1226+command1226"></script>
 
 <!-- cinematic death gore — shared by both games; loads before loop.js so its
      always-updater is in the sort -->
@@ -2854,13 +2861,13 @@ document.body.appendChild(b);}}catch(e){}})();
      details(), CBZ.cityGangs/cityGangById, CBZ.polity/regimes' govType, and
      CBZ.cityLedgerEntry/cityPoliceForceAdd — every one of those already live
      above. -->
-<script src="src/city/militia.js?v=word1223+freedom1226"></script>
+<script src="src/city/militia.js?v=word1223+freedom1226+command1226"></script>
 <!-- JOB GIVERS. The rule is binding: the generator picks the VERB, the WORLD
      supplies the specifics — never spawn a target for a contract, bind to the
      officeholder/lot/vehicle the simulation was already running. Loads last of
      this family: needs factions, mission, polity, officials, militaryvehicles,
      interactions and militia all present. -->
-<script src="src/city/contracts.js?v=clock1224"></script>
+<script src="src/city/contracts.js?v=clock1224+command1226"></script>
 <!-- P8: state/country wars — generalizes the gang-war machinery (declare/
      upkeep/decay, treasury-funded raids) to whole polities: counted
      matériel (soldiers/planes/missiles) per country, fronts at causeway
@@ -2880,7 +2887,7 @@ document.body.appendChild(b);}}catch(e){}})();
      carries which payload, prices, delivery days, each nation's starting
      fleet and warheads, bunker hardness. polwar.js seeds from it; warroom.js
      gates, sells and flies off it. -->
-<script src="src/city/arsenal_data.js?v=hair1224+fx1029+dawn1224"></script>
+<script src="src/city/arsenal_data.js?v=hair1224+fx1029+dawn1224+command1226"></script>
 <script src="src/city/polwar.js?v=own1223+war1223+base1223+man1222+war1222l"></script>
 <!-- P9: migration — policy per country (president legislates over
      LEGISLATE_DAYS days + an approval cost if unpopular; every other govType
@@ -3035,7 +3042,7 @@ document.body.appendChild(b);}}catch(e){}})();
      jail's transport). AFTER govcomplex.js (reads CBZ.govComplexes); every
      other read is feature-detected and lazily retried.
      Revert with ?cfg_PRESIDENCY_V1=0. -->
-<script src="src/city/presidency.js?v=office2+career1226+motion1226"></script>
+<script src="src/city/presidency.js?v=office2+career1226+motion1226+command1226"></script>
 <script src="src/city/politics.js?v=r49c+pop1209+city1213"></script>
 <!-- THE PRESIDENT'S WORLD (2026-09-27 rework) — no HUD strip, no mission
      list, no button console. In load order: the office (desk phone that rings
@@ -3057,7 +3064,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/president_staff.js?v=r49c"></script>
 <!-- who comes when the President calls, whether, and what is said: read by
      phone_apps.js (the question), president_office.js (the walk), president_staff.js -->
-<script src="src/city/president_meet.js?v=r49c+phone1226+career1226"></script>
+<script src="src/city/president_meet.js?v=r49c+phone1226+career1226+command1226"></script>
 <!-- the Vice President rings whoever he wants in the office, and one says no -->
 <script src="src/city/president_rings.js?v=r49c"></script>
 <!-- the others who rule a country, as people: on the telephone, on the steps, in the office -->
@@ -3087,7 +3094,8 @@ document.body.appendChild(b);}}catch(e){}})();
      strategic.js (the release, the B-2 sortie, the nuke) and the impact bus.
      Emits war/airstrike/nuke events on CBZ.presidency's bus. After
      presidency.js and president_staff.js; everything is read lazily. -->
-<script src="src/city/warroom.js?v=war1226a+base1223+raid1222+man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213+freedom1226+motion1226"></script>
+<script src="src/city/warroom.js?v=war1226a+base1223+raid1222+man1222+vp1222+borders1022-ph2+bld1122f-ph5+bld1123a+nukerocket1213+freedom1226+motion1226+command1226"></script>
+<script src="src/city/president_attempt.js?v=command1226"></script>
 <script src="src/city/frontline.js?v=war1226a+adar1222+man1222+war1222l+freedom1226"></script>
 <script src="src/city/frontvisit.js?v=man1222+phone1222b"></script>
 <script src="src/city/frontcamp.js?v=man1222+war1222h"></script>
@@ -3396,7 +3404,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/moves.js?v=war1226a"></script>
 <!-- a ruler has been shot: the flag, his soldiers, who comes after him, and who paid (src/frontier/ruler_dead.js) -->
 <script src="src/frontier/ruler_dead.js?v=war1226a+motion1226"></script>
-<script src="src/frontier/fort_adar.js?v=r48c+freedom1226"></script>
+<script src="src/frontier/fort_adar.js?v=r48c+freedom1226+command1226"></script>
 <!-- a country has fallen: its ruler led out, shot or running, soldiers of the other flag at the gate -->
 <script src="src/frontier/walls.js?v=war1225f+career1226"></script>
 <script src="src/frontier/state.js?v=war1225f+career1226"></script>

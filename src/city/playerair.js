@@ -327,12 +327,19 @@
   }
 
   // ============================================================ AIRSTRIKE =====
-  function strikeTarget() {
-    const wp = (CBZ.fullMap && CBZ.fullMap.waypoint) ? CBZ.fullMap.waypoint() : null;
-    if (wp && wp.x != null) return { x: wp.x, z: wp.z, label: wp.label || "waypoint" };
-    const P = player(); if (!P) return null;
-    const y = (CBZ.cam && CBZ.cam.yaw) || 0;
-    return { x: P.pos.x - Math.sin(y) * 34, z: P.pos.z - Math.cos(y) * 34, label: "your sights" };
+  // The hangar's private flight uses the same map as national orders.
+  // Only the confirmed flight can charge the player or start rearming.
+  function pickPrivateStrike() {
+    const W = CBZ.warroom;
+    return !!CBZ.fullMap?.pick({
+      title:"F-35 AIRSTRIKE", confirm:"Send", tone:"strike", coordinates:true,
+      rings:W?.rings("strike"),
+      labelAt:(x,z) => CBZ.aerial?.locate?.(x,z) || "",
+      validateAt:() => !canStrike() || player()?.dead ? "Jet unavailable" : strikeCD > 0 ? "Jet rearming" :
+        (g.cash || 0) + (g.cityBank || 0) < STRIKE_COST ? "Need " + money(STRIKE_COST) : "",
+      reviewAt:(x,z) => [money(STRIKE_COST), W?.reviewStrike?.(null,x,z,"private")].filter(Boolean).join(" · "),
+      onPick:(x,z,label) => CBZ.cityCallAirstrike({x,z,label}),
+    });
   }
 
   /* ==========================================================================
@@ -917,8 +924,8 @@
       return false;
     }
     if (strikeCD > 0) { note("Jet rearming · " + Math.ceil(strikeCD) + "s.", 2); return false; }
-    tgt = tgt || strikeTarget();
-    if (!tgt) { note("No target, set a waypoint [M] or aim at the ground.", 2.6); return false; }
+    if (!tgt) return pickPrivateStrike();
+    if (!Number.isFinite(tgt.x) || !Number.isFinite(tgt.z) || player()?.dead) return false;
     if (((g.cash || 0) + (g.cityBank || 0)) < STRIKE_COST) { note("An airstrike costs " + money(STRIKE_COST) + ".", 2.6); return false; }
     // your F-35: one jet, its two 2,000 lb JDAMs walked across the mark
     const f = strikeFlight({ x: tgt.x, z: tgt.z, jets: 1, bombs: 2, alt: 70, byPlayer: true, label: tgt.label || "" });

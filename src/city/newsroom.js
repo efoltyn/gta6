@@ -436,7 +436,7 @@
     const tag = d.sortie || (a && b ? "operation:" + a + ":" + b + ":" + nuclear + ":" + place : null);
     let h;
     if (ownOrder) {
-      const chief = d.byPlayer || a === nation().id || !from ? "President" : from + "’s president";
+      const chief = d.commander === "General" ? "General" : d.byPlayer || a === nation().id || !from ? "President" : from + "’s president";
       h = chief + (nuclear ? " orders nuclear strike on own people" : " orders airstrike on own people");
     } else if (domestic) {
       h = (nuclear ? "Nuclear strike" : "Airstrike") + " hits home territory";
@@ -476,7 +476,7 @@
     if (t === "sortie-lost") return push(d.kind === "nuke" ? "Nuclear bomber down" : "Bomber down", { kind:"breaking", rank:2, tag:d.sortie, cat:"WAR", look:"politics" });
     if (/^(?:nuke|nuclear|nuclear-(?:blast|strike|detonation)|nuke-(?:impact|detonation)|warhead-detonated)$/.test(t) ||
         /impact|explosion|detonat|blast/.test(t) && (d.ordnance === "nuke" || d.nuke)) return reportStrike(d, true);
-    if (/^(air-?strike|bombing)$/.test(t) && d.attacker && d.target) return reportStrike(d, false);
+    if (/^(air-?strike|bombing)$/.test(t) && d.attacker && (d.target || d.sortie)) return reportStrike(d, false);
     if (/cease-?fire|armistice|peace|war-?end|surrender/.test(t)) {
       const s = sidesOf(d);
       if (d.winner || d.loser) return push(polName(d.winner) + " wins the war with " + polName(d.loser), { kind: "breaking", cat: "WAR", look: "war", key: "warend:" + (d.id || d.winner + d.loser), hold: 600 });

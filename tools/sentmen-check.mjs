@@ -15,6 +15,7 @@
         be there first
      F. an arrest order on a man across town no longer happens in the same instant
      G. a save in the middle goes on from there
+     H. a named attempt through the presidential map, including Frontier
    Exit 0 = ok.
 ============================================================ */
 import { readFileSync } from "node:fs";
@@ -24,7 +25,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 let fails = 0, passes = 0;
 function ok(c, m) { if (c) { passes++; console.log("  ok " + m); } else { fails++; console.log("  FAIL " + m); } }
-const FILES = ["src/systems/roadgraph.js", "src/systems/brain.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/known.js", "src/city/manhunt.js", "src/city/hunted.js", "src/city/sentmen.js"];
+const FILES = ["src/systems/roadgraph.js", "src/systems/brain.js", "src/city/restrain.js", "src/city/custody.js", "src/city/orders.js", "src/city/known.js", "src/city/manhunt.js", "src/city/hunted.js", "src/city/sentmen.js", "src/city/president_attempt.js"];
 const SRC = FILES.map((f) => [f, readFileSync(path.join(ROOT, f), "utf8")]);
 class V3 { constructor(x = 0, y = 0, z = 0) { this.x = x; this.y = y; this.z = z; } set(x, y, z) { this.x = x; this.y = y; this.z = z; return this; } }
 const hyp = (a, b) => Math.hypot((a.pos || a).x - (b.pos || b).x, (a.pos || a).z - (b.pos || b).z);
@@ -61,7 +62,7 @@ function world(o) {
     govComplexes: [{ id: "agency", gate: { x: 402, z: 0 } }, { id: "capitol", gate: { x: 0, z: -330 } }], cityPoliceStation: () => ({ x: 322, z: -160 }), cityGangHQ: () => ({ x: -320, z: 240 }),
     leave: { unseen: (p, q) => { const d = Math.hypot(p.x - P.pos.x, p.z - P.pos.z); return d > 100 || (q && q.minDistance != null && d >= q.minDistance && !!W.dark); }, go: (b, q) => { b._leaving = true; W.left = (W.left || 0) + 1; return {}; } }, npcTransitionSafe: (x, z) => Math.hypot(x - P.pos.x, z - P.pos.z) > 60,
     boarding: { freeSeats: () => 3, board: (b, car) => { b._cbzSeat = { veh: car }; b.inCar = car; return true; }, alight: (b) => { b._cbzSeat = null; b.inCar = null; } },
-    cityKillPed: (p) => { if (!p.dead) { p.dead = true; p.hp = 0; } },
+    cityKillPed: (p, impact) => { if (!p.dead) { p.dead = true; p.hp = 0; p.impact = impact; } },
     cityPostNpc: (x, z, q) => mk("Man " + peds.length, x, z, { job: q.job, armed: !!q.armed, weapon: q.weapon || null }),
     cityUnpostNpc: (p) => { if (CBZ.custody && CBZ.custody.holds(p)) return false; const i = peds.indexOf(p); if (i >= 0) peds.splice(i, 1); W.removed.push(p.name); return true; },
     cityMakeCar: (x, z, h) => { const pos = new V3(x, 0, z), c = { pos, heading: h || 0, v: 0, group: { position: pos, rotation: { y: 0 }, parent: root } }; cars.push(c); return c; },
@@ -180,6 +181,184 @@ console.log("G. a save in the middle");
 {
   const W = world(), S = W.S; W.P.pos.set(-440, 0, -440); S.ask("police", "sen:s1", "detain"); W.secs(35); const st = JSON.parse(JSON.stringify(W.memory)), x = S._out[0].x, z = S._out[0].z;
   const Y = world({ memory: st }); Y.P.pos.set(-440, 0, -440); Y.secs(2); ok(Y.S.out().length === 1 && Y.S.out()[0].name === "Lena Ortiz" && Math.hypot(Y.S._out[0].x - x, Y.S._out[0].z - z) < 40, "loaded: they are still on the road, for her"); Y.until(() => !Y.S.out().length, 400); ok(Y.sms.length > 0, "and it ends: " + Y.sms[Y.sms.length - 1]);
+}
+console.log("H. a named attempt through the presidential map");
+function command(opts) {
+  const W = world(opts);
+  W.P.pos.set(-440, 0, -440);
+  W.like.bureau = 90;
+  W.trait = "loyal";
+  W.CBZ.fullMap = { pick(o) { W.map = o; return true; } };
+  W.command = W.CBZ.presidentAttempt;
+  W.find = id => W.map.targets.find(t => t.id === id);
+  W.choose = t => W.map.onPick(t.x, t.z, t.label, t);
+  return W;
+}
+{
+  const W = command(), A = W.command;
+  const okMap = A.pick(), t = W.find("sen:s1");
+  ok(okMap.picking && W.map.tone === "person" && !W.find("bureau") && t.label === "Lena Ortiz" && t.detail === "Senator" && t.z === -330,
+    "the Director can select a named senator at the Capitol, never themself");
+  ok(W.map.reviewAt(t.x,t.z,t).includes(t.label) && !W.map.validateAt(t.x,t.z,t) && W.map.validateAt(t.x,t.z,null)
+    && !W.S.out().length && !W.acts.length && !W.sms.length, "markers and review are inert and blank ground cannot be confirmed");
+  W.map.onCancel();
+  ok(!W.choose(t).ok && !W.S.book().length, "closing the map invalidates a stale callback");
+  A.pick(); W.people.find(q => q.id === t.id).sid = "replacement";
+  ok(W.map.validateAt(t.x,t.z,t) && !W.choose(t).ok && !A.status(), "the order never follows a changed office, even with an identical name");
+  A.pick(); W.people.find(q => q.id === "bureau").name = "New Director";
+  ok(!W.choose(t).ok && !A.status(), "a replaced Director cannot inherit confirmation");
+  A.pick(); W.out = true;
+  ok(!A.available() && !W.choose(t).ok && !A.status(), "losing the presidency during review blocks the order");
+}
+{
+  const W = command(), A = W.command;
+  W.like.bureau = 20;
+  A.pick(); const r = W.choose(W.find("sen:s1"));
+  ok(r.refused && !A.status() && !W.acts.length && W.sms.includes(r.line) && W.S.book()[0].how === "refused",
+    "the service can refuse and records the refusal without dispatching");
+}
+{
+  const W = command(), A = W.command;
+  const b = W.mk("Dale Morrow",150,160,{ _sid:"m1" });
+  A.pick(); const t = W.find("met:1"), result = W.choose(t);
+  ok(result.ok && !W.choose(t).ok && A.status().state === "forming" && !b.dead && !W.acts.length && !W.emits.some(e => e.d.news),
+    "one confirmation starts one team, with no death or TV report");
+  W.until(() => A.status()?.state === "there", 160);
+  ok(A.status()?.state === "there" && !b.dead && !W.acts.length && !W.emits.some(e => e.d.news),
+    "arrival alone also does not resolve the outcome");
+  W.until(() => !A.status(), 100);
+  ok(b.dead && W.acts.length === 1 && W.acts[0].verb === "kill" && W.S.book()[0].how === "killed",
+    "the offscreen attempt resolves on the actual person after travel and search");
+  ok(b.impact?.byPlayer === false, "a remote team does not register a personal gunshot from the President");
+  A.pick();
+  ok(!W.find("met:1"), "a recorded death removes an old contact from the next map");
+}
+{
+  const W = command(), A = W.command;
+  W.mk("Dale Morrow",150,160,{ _sid:"m1" });
+  const arrest = W.S.ask("bureau","sen:s1","detain");
+  A.pick(); const t = W.find("met:1");
+  ok(arrest.ok && !W.find("sen:s1") && W.choose(t).ok && A.cancel().ok && !A.status() &&
+    W.S.out().length === 1 && W.S.out()[0].id === arrest.id, "Call off only recalls this team and leaves the same service's arrest in place");
+}
+{
+  const W = command(), A = W.command;
+  const b = W.mk("Dale Morrow",150,160,{ _sid:"m1" });
+  W.CBZ.cityKillPed = () => false;
+  A.pick(); W.choose(W.find("met:1"));
+  W.until(() => !A.status(),200);
+  ok(!b.dead && !b._politicsOrder && !b._knownClaim && !W.acts.length && !W.sms.includes("It's done.") && W.S.book()[0].how === "lost",
+    "a refused death does not become a success or leave a claim");
+}
+{
+  const W = command(), A = W.command;
+  const b = W.mk("Dale Morrow",150,160,{ _sid:"m1" });
+  A.pick(); W.choose(W.find("met:1"));
+  W.until(() => A.status()?.state === "drive", 30);
+  b.pos.set(-350,0,140);
+  W.until(() => !A.status(),200);
+  ok(!b.dead && !W.acts.length && W.S.book()[0].how === "lost", "a moved target lives when the team arrives at the old address");
+}
+{
+  const W = command(), A = W.command;
+  const b = W.mk("Dale Morrow",150,160,{ _sid:"m1", restraint:{state:"cuffed"} });
+  A.pick();
+  ok(!W.find("met:1"), "a restrained contact is excluded");
+  b.restraint = null; A.pick(); W.choose(W.find("met:1"));
+  W.until(() => A.status()?.state === "drive", 30);
+  b.restraint = {state:"cuffed"};
+  W.until(() => !A.status(),200);
+  ok(!b.dead && !W.acts.length, "new custody interrupts an order on the road");
+}
+{
+  const W = command(), A = W.command;
+  const b = W.mk("Dale Morrow",150,160,{ _sid:"m1" });
+  W.P.pos.set(120,0,150);
+  W.CBZ.leave.unseen = () => false;
+  A.pick(); W.choose(W.find("met:1"));
+  W.until(() => !A.status(),200);
+  ok(!b.dead && !W.acts.length && W.S.book()[0].how === "lost", "no simulated kill in front of the player when the car could not appear");
+}
+{
+  const W = command(), A = W.command;
+  W.P.pos.set(120,0,-300);
+  A.pick(); W.choose(W.find("sen:s1")); W.secs(2); W.P.pos.set(20,0,-300);
+  const b = W.peds.find(p => p._sid === "s1");
+  const deployed = W.until(() => b?._knownClaim,200);
+  ok(deployed && W.one()?.men.some(p => p._order?.target === b) && A.cancel().ok,
+    "the same named attempt becomes a physical pursuit with a last chance to call it off");
+  W.secs(6);
+  ok(!b.dead && !b._knownClaim && !b._politicsOrder && !W.acts.length && !W.peds.some(p => p._order?.target === b),
+    "recall releases the hunt and leaves no delayed death or false attribution");
+}
+{
+  function mayor(W) {
+    const b = W.mk("June Park",150,160,{ _sid:"mayor-2", frontierMayor:2 });
+    W.CBZ.frontier = { realm:{ id:i=>"county-"+i, head:i=>i, yours:i=>false, short:i=>"Lake Town" },
+      towns:[null,null,{id:2,mayor:b}], mayors:[null,null,[b.name,"f"]], rulerDead:{ men:i=>4 } };
+    W.CBZ.warroom = { enemy:()=>"county-2" };
+    return b;
+  }
+  const W = command(), A = W.command, b = mayor(W);
+  W.like.bureau = 60; W.trait = null;
+  A.pick(); const t = W.find("ruler:2");
+  ok(t?.label === b.name && t.x === b.pos.x && t.z === b.pos.z && t.detail.includes("Lake Town") &&
+    W.choose(t).ok && W.one().body === b, "Frontier uses the live wartime ruler and a director willing to go after an enemy");
+  const c = W.S.chance(W.one());
+  W.CBZ.frontier.rulerDead.men = () => 0;
+  ok(W.S.chance(W.one()) > c, "the ruler's own detail affects the offscreen outcome");
+  W.secs(20);
+  const Y = command({memory:JSON.parse(JSON.stringify(W.memory))}), b2 = mayor(Y);
+  Y.secs(2);
+  ok(Y.one()?.body === b2, "a saved attempt rebinds to the ruler instead of inventing a new address");
+  Y.CBZ.frontier.under = { sheltered:() => true };
+  Y.until(() => !Y.command.status(), 150);
+  ok(!b2.dead && !Y.acts.length, "sheltering before arrival defeats the attempt");
+}
+{
+  const W = command(), A = W.command;
+  W.CBZ.cityDialogue = { contacts:()=>[{id:"old",name:"Emil Nott",sid:"old-sid"}] };
+  W.mk("Emil Nott",111,222,{_sid:"old-sid",_dormant:true});
+  W.CBZ.cityPersonXZ = () => ({x:154,z:231});
+  ok(!A.pick("police","nothing").ok && !W.map, "an absent preset cannot fall through to a different person");
+  ok(A.pick("police","met:old").ok && W.map.targets.length === 1 && W.map.targets[0].label === "Emil Nott" &&
+    W.map.at.x === 154 && W.map.at.z === 231 && !A.status(), "a phone preset opens on a single older contact at their current simulated coordinates");
+}
+{
+  const W = command(), A = W.command;
+  const b = W.mk("Isel Roy",20,70,{_sid:"guest"});
+  W.CBZ.stateVisit = { state:()=>({cid:"east",phase:"inside",guard:4}), ped:()=>b,
+    person:()=>({id:"state:east",kind:"state",name:b.name,title:"President",sid:b._sid,org:"east",notable:.9}) };
+  A.pick(); const t = W.find("state:east");
+  ok(t?.label === b.name && t.x === 20 && t.z === 70,"a visiting leader has one marker on the guest themselves");
+  b.inCar = true;
+  ok(!W.choose(t).ok && !W.S.out().length, "leaving the visit invalidates the selection");
+}
+{
+  const W = command(), A = W.command;
+  const senate = W.people.find(p => p.id === "sen:s1");
+  A.pick(); W.choose(W.find(senate.id));
+  W.until(() => A.status()?.state === "drive", 30);
+  senate.sid = "replacement";
+  W.until(() => !A.status(), 150);
+  ok(!W.acts.length && !W.S._dead.length && W.S.book()[0].how === "lost", "a replacement after dispatch is safe from a predecessor's order");
+}
+{
+  const W = command(), A = W.command;
+  W.CBZ.cityDialogue = { contacts:() => [{id:"px:8:12",name:"Lee Moore"}] };
+  W.mk("Lee Moore",280,270,{_roleSeedX:8,_roleSeedZ:12});
+  const old = W.mk("Lee Moore",130,160,{_roleSeedX:2,_roleSeedZ:3});
+  A.pick(); const t = W.find("met:px:8:12");
+  ok(t?.x === 130 && t.z === 160, "a contact without a ledger id keeps the original actor, even with a namesake");
+  old.dead = true;
+  ok(!W.choose(t).ok && !A.status(), "a namesake cannot inherit a dead contact's order");
+}
+{
+  const W = command();
+  W.like.bureau = 60; W.trait = null;
+  W.CBZ.presidentMeet._fear = () => 0;
+  ok(W.S.answer("bureau","gang:g1","kill").ok && !W.S.answer("bureau","sen:s1","kill").ok,
+    "a new Director accepts an organised crime target while refusing a political opponent");
 }
 console.log((fails ? "SENTMEN: " + fails + " FAILED, " : "SENTMEN: OK ") + passes + " passed");
 process.exit(fails ? 1 : 0);

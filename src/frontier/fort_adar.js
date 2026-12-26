@@ -66,7 +66,7 @@
   const M={recs:[],k:0,wait:0,taken:new Set()};
   function park(dt){
     if((M.wait-=dt)>0||M.k>=PARK.length||!C.citySpawnMilitaryUnit)return;M.wait=.8;const i=M.k++;if(M.taken.has(i))return;const [id,s]=PARK[i],w=toW(s.x,s.z),L=C.milModels&&C.milModels.load?C.milModels.load([id]):null,go=()=>{
-      let r=null;try{r=C.citySpawnMilitaryUnit(id,w.x,w.z,s.yaw||0,{hot:true,name:null,onReady:v=>{if(v&&!M.recs.some(q=>q.r===v))M.recs.push({r:v,i});}});}catch(e){}if(r&&r.pos&&!M.recs.some(q=>q.r===r))M.recs.push({r,i});};
+      let r=null;try{r=C.citySpawnMilitaryUnit(id,w.x,w.z,s.yaw||0,{hot:true,nation:"kesh",name:null,onReady:v=>{if(v&&!M.recs.some(q=>q.r===v))M.recs.push({r:v,i});}});}catch(e){}if(r&&r.pos&&!M.recs.some(q=>q.r===r))M.recs.push({r,i});};
     if(L&&L.then)L.then(go,()=>{});else go();
   }
   // out of sight again: what he took or wrecked stays his, and does not stand there again today
@@ -81,6 +81,7 @@
   // One of the gate soldiers watches the approach from outside the
   // restricted wire. Visitors can speak to him before crossing it.
   const POSTS=[{id:"sentry",x:249,z:7,fx:267,fz:4,units:["men*1"]},{id:"gate",x:214,z:9,fx:260,fz:4,units:["technical*1","men*5"]},{id:"hq",x:-110,z:-74,fx:-60,fz:-30,units:["men*5"]},{id:"pool",x:112,z:-66,fx:200,fz:0,units:["men*5"]},{id:"line",x:-96,z:84,fx:0,fz:140,units:["men*4"]}];
+  F.adarPosts=POSTS.filter(q=>q.id==="gate"||q.id==="hq"||q.id==="pool").map(q=>toW(q.x,q.z));
   const G={F:[],say:0,sayT:0,hot:0,in:0,emptyT:0,lost:0,day:-1};
   const today=()=>C.dayCount?C.dayCount()|0:0;
   function post(){

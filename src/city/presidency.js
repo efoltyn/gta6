@@ -1920,6 +1920,8 @@
       ["polwar.js makePeace -> endWar (reparations, armistice, approval)"]),
     strike: warButton("strike", "Order an airstrike", "canStrike",
       ["arsenal_data.js payloads.strike: strike jets (polwar mil.planes)", "playerair.js cityStrikeFlight: real jets from your air station", "strategic.js strategicRelease -> impactbus detonate -> structural.js", "polwar.js strikeOn (losses, front, fatigue)"]),
+    bomber: warButton("bomb", "Order a bomber strike", "canBomb",
+      ["A parked B-52 or B-2 takes off with conventional bombs."]),
     nuke: warButton("nuke", "Order a nuclear strike", "canNuke",
       ["arsenal_data.js payloads.nuke: a B-52 or a B-2 on its pad + mil.warheads", "strategic.js strategicSortie: the bomber takes off from its own pad", "nukefx.js + impactbus nuke row", "polwar.js nuclearStrike (surrender or retaliation)"]),
     bunker: warButton("bunkerStrike", "Strike a bunker", "canBunker",
@@ -1992,8 +1994,8 @@
     emitEvent("order", { key: key, ok: !!out.ok, why: out.why || "" });
     return out;
   }
-  const ACT_KEY = { taxup: "taxUp", taxdown: "taxDown" };
-  const WAR_KEYS = { war: 1, peace: 1, strike: 1, nuke: 1, bunker: 1 };
+  const ACT_KEY = { bomber:"strike", taxup: "taxUp", taxdown: "taxDown" };
+  const WAR_KEYS = { bomber:1, war: 1, peace: 1, strike: 1, nuke: 1, bunker: 1 };
 
   // ---- the room's verbs are its phones and its map ------------------------
   // The sitting head of state never sees a prompt at the door: the leaf slides
@@ -2020,13 +2022,6 @@
       const dx = pt.x - px, dz = pt.z - pz;
       return dx * dx + dz * dz < r * r ? { x: pt.x, y: (ROOM.floorY || 0) + 0.95, z: pt.z, kind: kind } : null;
     };
-    // the target board first; the order (and its answer) once a spot is chosen
-    const pickStrike = function (key, role) {
-      const W = CBZ.warroom;
-      const r = W && W.pick ? W.pick(key, { onPick: function (tg) { warAnswer(pressButton(key, { target: tg }), role); } })
-        : pressButton(key);
-      if (!r || !r.ok || !r.picking) warAnswer(r, role);
-    };
     /* THE ARMY IS COMMANDED FROM THE MAP (city/frontline.js order): attack, hold,
        withdraw, each once there are men out there to obey it. The General at the
        table says what it means; the wall and the blocks show it. */
@@ -2039,21 +2034,20 @@
         fn: function () { const w = war(); if (!w) return; warAnswer(CBZ.frontline.order(w.id, CBZ.warroom.nation(), what), "general"); warMapDirty = true; paintBoard(); },
       };
     };
-    const markMap = function () { if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} } };
-    /* THE WAR MAP SPEAKS IN THREE WORDS (owner, 2026-12-23: one word leads to the next): Strike / Front / Orders.
-         Strike -> Airstrike, Bomb (a known bunker: the one by the mark, the enemy leader's, the cell's once the Bureau has them;
-                  no B-2 or no MOPs and the General says so in one line), Mark (the point on the full map)
-         Front  -> where it is today and what they are doing there (only while there is a war), then Fly there
-                  (a Black Hawk to the nearest pad, and down behind our own line: city/frontvisit.js)
-         Orders -> Attack, Hold, Withdraw, each once there are men out there to obey it (city/frontline.js) */
+    // The table and the General use the same boards as a phone call.
     const strikes = [
-      { id: "pres-map-strike", label: "Airstrike", show: function () { return true; }, fn: function () { pickStrike("strike", "general"); } },
-      { id: "pres-map-bunker", label: "Bomb", show: function () { return !!(CBZ.warroom && CBZ.warroom.bunkerTarget()); }, fn: function () { warAnswer(pressButton("bunker"), "general"); } },
-      { id: "pres-map-mark", label: "Mark", show: function () { return !!(CBZ.fullMap && CBZ.fullMap.open); }, fn: markMap },
+      { id:"pres-map-strike", label:"Airstrike", show:() => true,
+        next:() => [
+          { id:"pres-map-jets", label:"F-35", fn:() => pickStrike("strike","general") },
+          { id:"pres-map-bomber", label:"Bomber", fn:() => pickStrike("bomber","general") },
+        ] },
+      { id:"pres-map-bunker", label:"Bunker strike", show:() => !!CBZ.warroom?.bunkerChoices().length, fn:() => pickStrike("bunker","general") },
+      { id:"pres-map-person", label:"Assassinate", show:() => !!attemptDirector(), fn:() => attemptOrder(attemptDirector()) },
+      { id:"pres-map-recall", label:"Call off", show:() => !!CBZ.presidentAttempt?.status(), fn:() => attemptOrder(CBZ.presidentAttempt?.status()?.role, true) },
     ];
     const orders = [tell("attack", "Attack"), tell("hold", "Hold"), tell("withdraw", "Withdraw")];
     const fly = { id: "pres-map-fly", label: "Fly there", show: function () { return !!(CBZ.frontVisit && CBZ.warroom && CBZ.warroom.enemy() && CBZ.frontVisit.state().phase == null); }, fn: function () { warAnswer(CBZ.frontVisit.call(), "general"); } };
-    const setOf = function (L) { return L.filter(function (w) { return w.show(); }).map(function (w) { return { id: w.id, label: w.label, fn: w.fn }; }); };
+    const setOf = function (L) { return L.filter(function (w) { return w.show(); }).map(function (w) { return { id:w.id, label:w.label, fn:w.fn, next:w.next }; }); };
     CBZ.interactions.registerZone({
       id: "pres-war-phone", kind: "preswarphone", radius: 1.6, prio: 14, thumb: true,
       find: function (px, pz) { return thing(ROOM.redPhones && ROOM.redPhones[0], 1.6, px, pz, "preswarphone"); },
@@ -2081,9 +2075,11 @@
       find: function (px, pz) { return thing(ROOM.mapPt, 1.7, px, pz, "preswarmap"); },
       options: [{
         id: "pres-map-strike-w", slot: "e", prio: 20, campaignSafe: true,
-        label: function () { return setOf(strikes).length > 1 ? "Strike" : "Airstrike"; },
-        onSelect: function () { if (setOf(strikes).length === 1) pickStrike("strike", "general"); },
-        next: function () { const L = setOf(strikes); return L.length > 1 ? L : null; },
+        label: "Strike", onSelect: function () {},
+        next: function () {
+          const rows = setOf(strikes);
+          return rows.length === 1 ? rows[0].next() : rows;
+        },
       }, {
         // THE FRONT (city/frontline.js): marked on your map, wherever it is today. Only while there is a war to go to.
         id: "pres-map-front", slot: "f", prio: 19, campaignSafe: true, label: "Front",
@@ -2103,6 +2099,25 @@
         CBZ.interactions.describe("preswarmap", function () { return { label: "", note: "" }; });
       } catch (e) {}
     }
+  }
+  function pickStrike(key, role, decided) {
+    const r = CBZ.warroom?.pick(key, { onPick(tg) {
+      const result = pressButton(key, { target:tg });
+      warAnswer(result, role);
+      decided?.(result);
+    } });
+    if (!r?.picking) warAnswer(r, role);
+  }
+  function attemptDirector() {
+    const A = CBZ.presidentAttempt;
+    if (!A || A.status()) return null;
+    return A.available("cia") ? "cia" : A.available("bureau") ? "bureau" : null;
+  }
+  function attemptOrder(role, callOff) {
+    const A = CBZ.presidentAttempt;
+    if (!role || !A) return;
+    const r = callOff ? A.cancel(role) : A.pick(role);
+    if (!r?.picking) warAnswer(r, role);
   }
   // the answer to a war order: the officer at the table says it over his
   // head if he is standing there, otherwise the voice on the line does
@@ -2250,11 +2265,11 @@
         const t = WR.target();
         const bk = WR.bunkerTarget();
         if (bk && bk.owner === WR.enemy() && gateOk("bunker")) return {
-          line: "Their leader is in his bunker" + sir + ". The B-2 can put two bunker busters in one hole.",
+          line: "We have a fix on their bunker" + sir + ". Shall I send the B-2?",
           key: "bunker", yes: "Strike", no: "Wait", ok: "The B-2 is rolling.", nope: "He'll stay down there.",
         };
         if (t && gateOk("strike")) return {
-          line: "I have a package on " + (t.label || "their capital") + sir + ". Two jets, six bombs. Say go.",
+          line: "The jets are ready" + sir + ". Where do you want them?",
           key: "strike", yes: "Strike", no: "Wait", ok: "Wheels up.", nope: "Holding.",
         };
       } else if (WR && gateOk("war")) {
@@ -2424,6 +2439,28 @@
         });
         // the wheel's Dismiss (city/president_staff.js: two lines, he walks)
         if (CBZ.presidentStaff && CBZ.presidentStaff.wire) CBZ.presidentStaff.wire(p, role);
+        const present = () => on() && !!seat() && !CONV && !p.dead && !p.ko && OFF.peds[role] === p && !visiting(role);
+        if (role === "bureau" || role === "cia") {
+          CBZ.interactions.registerFor(p, {
+            id:"pres-attempt-" + role, prio:24, campaignSafe:true,
+            label:() => CBZ.presidentAttempt?.status(role) ? "Call off" : "Assassinate",
+            canShow:() => present() && !!(CBZ.presidentAttempt?.available(role) || CBZ.presidentAttempt?.status(role)),
+            onSelect:() => attemptOrder(role, !!CBZ.presidentAttempt?.status(role)),
+          });
+        }
+        if (role === "general") {
+          CBZ.interactions.registerFor(p, {
+            id:"pres-strike", prio:24, campaignSafe:true, label:"Strike",
+            canShow:() => present() && !!CBZ.warroom?.pick,
+            onSelect:() => {},
+            next:() => {
+              const options = [{ id:"pres-airstrike", label:"Airstrike", fn:() => pickStrike("strike",role) }];
+              if (CBZ.warroom.hasMeans("bomber")) options.push({ id:"pres-bomber", label:"Bomber strike", fn:() => pickStrike("bomber",role) });
+              if (CBZ.warroom.bunkerChoices().length) options.push({ id:"pres-bunker-strike", label:"Bunker strike", fn:() => pickStrike("bunker",role) });
+              return options;
+            },
+          });
+        }
         // PROCUREMENT IS THE GENERAL'S (city/warroom.js, prices and days in
         // city/arsenal_data.js): his wheel is one verb per thing you can buy,
         // and he answers in one line. Talk stays his E.
@@ -2486,6 +2523,10 @@
       const live = CONV && CONV.role === role;
       CONV = null;
       if (!live || (choice !== "yes" && choice !== "no")) return;
+      if (choice === "yes" && (pr.key === "strike" || pr.key === "bunker" || pr.key === "nuke")) {
+        pickStrike(pr.key, role, r => remember(choice, r));
+        return;
+      }
       let r = { ok: false, why: "" };
       if (choice === "yes") {
         r = pressButton(pr.key, { quiet: true }) || r;
@@ -2496,6 +2537,9 @@
         // "decision" below and it costs this officer's loyalty
         sayPed(ped, pr.nope || "Understood.");
       }
+      remember(choice, r);
+    }
+    function remember(choice, r) {
       const PM = CBZ.politics;
       if (PM && typeof PM.act === "function") {
         try { PM.act("decision", { target: ped, by: "president", ideology: null, institution: role === "general" ? "Army" : role === "police" ? "Police" : role === "bureau" ? "FBI" : null, topic: pr.key, choice: choice, order: choice === "yes" ? pr.key : null, who: role }); } catch (e) {}

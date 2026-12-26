@@ -122,7 +122,7 @@
   function measureChrome(now) {
     if (!LAY || !map.active && !now || map.opening && !now) return;      // (opening: lookAgain does it)
     const r = cv.getBoundingClientRect(), out = [];
-    const sel = ".fullmap-titlechip, #fullMapClose, #fullMapZoom, #fullMapDiplomacy, #fullMapCountries, #fullMapKeyBtn, #fullMapReadout, .fullmap-actions, #fullMapLegend";
+    const sel = ".fullmap-titlechip, #fullMapClose, #fullMapZoom, #fullMapDiplomacy, #fullMapCountries, #fullMapKeyBtn, #fullMapReadout, #fullMapTargets, #fullMapCoords, .fullmap-actions, #fullMapLegend";
     root.querySelectorAll(sel).forEach(function (el) {
       if (el.hidden || !el.offsetParent && getComputedStyle(el).position !== "fixed") return;
       const b = el.getBoundingClientRect();
@@ -202,8 +202,10 @@
      way (Close/Cancel, Esc, M, the phone) is the cancel. No how-to text: a
      title, the place under the mark and how far it is from you, one button.
        map.pick({ title, confirm, rings:[{r, kind:"core"|"mid"|"outer"}],
-                  at:{x,z} (pre-placed, e.g. the enemy capital), labelAt(x,z),
-                  tone:"nuke"|"strike", onPick(x,z,label), onCancel() })
+                  at:{x,z}, labelAt(x,z), origin:{x,z}, minRange, range,
+                  coordinates:true OR targets:[{id,x,z,label,detail}],
+                  validateAt(x,z,item), reviewAt(x,z,item),
+                  tone:"nuke"|"strike"|"person", onPick(x,z,label,item), onCancel() })
        map.picking() -> the open session or null */
   let PICK = null;
   map.picking = function () { return PICK ? { x: PICK.x, z: PICK.z, label: PICK.label, title: PICK.title } : null; };
@@ -211,27 +213,101 @@
     if (PICK && PICK.labelAt) { try { return PICK.labelAt(x, z) || ""; } catch (e) {} }
     return "";
   }
-  function pickSet(x, z) {
-    const b = boundsFor("city");
-    if (!Number.isFinite(x) || !Number.isFinite(z)) return;
-    PICK.review = null;
-    PICK.x = Math.max(b.minX, Math.min(b.maxX, x));
-    PICK.z = Math.max(b.minZ, Math.min(b.maxZ, z));
-    PICK.label = pickLabel(PICK.x, PICK.z);
-    if (map.active) draw();
+  const coords = document.getElementById("fullMapCoords");
+  const targets = document.getElementById("fullMapTargets");
+  function setupPicker() {
+    if (coords) {
+      coords.hidden = !PICK?.coordinates;
+      coords.reset?.();
+    }
+    if (targets) {
+      targets.hidden = !PICK?.targets;
+      targets.textContent = "";
+      if (PICK?.targets) {
+        targets.add(new Option(PICK.ask || "Choose target", ""));
+        PICK.targets.forEach((t, i) => targets.add(new Option([t.label,t.detail].filter(Boolean).join(" · "), String(i))));
+      }
+    }
   }
-  function clearSelection() {
+  function pickSet(x, z, item, center) {
+    const P = PICK;
+    if (!P || !Number.isFinite(x) || !Number.isFinite(z)) return false;
+    if (P.targets && !item) {
+      // Require a real marker. The list disambiguates people sharing one location.
+      let nearest = (CBZ.touchMode ? 23 : 14) / (map.projection?.sc || 1);
+      for (const t of P.targets) {
+        const d = Math.hypot(t.x - x, t.z - z);
+        if (d < nearest) { item = t; nearest = d; }
+      }
+      if (!item) { clearSelection(); return false; }
+      x = item.x; z = item.z;
+    }
+    const b = boundsFor("city");
+    if (P.coordinates && (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ)) {
+      clearSelection("Outside the map"); return false;
+    }
+    P.review = null;
+    P.item = item || null;
+    P.x = Math.max(b.minX, Math.min(b.maxX, x));
+    P.z = Math.max(b.minZ, Math.min(b.maxZ, z));
+    P.label = item ? item.label : pickLabel(P.x, P.z);
+    P.error = P.validateAt?.(P.x, P.z, P.item) || "";
+    if (targets && P.targets) targets.selectedIndex = P.targets.indexOf(item) + 1;
+    if (coords?.elements && P.coordinates) {
+      coords.elements.x.value = String(+P.x.toFixed(2));
+      coords.elements.z.value = String(+P.z.toFixed(2));
+    }
+    if (center) {
+      map.view.ox = P.x; map.view.oz = P.z;
+      clampPan();
+    }
+    if (map.active) draw();
+    return true;
+  }
+  function clearSelection(error, editing) {
     if (!PICK) return clearWaypoint();
-    PICK.x = PICK.z = PICK.review = null;
+    PICK.x = PICK.z = PICK.review = PICK.item = null;
     PICK.label = "";
+    PICK.error = error || "";
+    if (PICK.coordinates && !error && !editing) coords?.reset?.();
+    if (targets && PICK.targets) targets.selectedIndex = 0;
     draw();
   }
+  targets?.addEventListener("change", () => {
+    const t = PICK?.targets?.[targets.selectedIndex - 1];
+    if (t) pickSet(t.x, t.z, t, true);
+    else if (PICK) clearSelection();
+  });
+  // Typed digits, minus, arrows and Space belong to the field, not game hotkeys.
+  for (const el of [targets, coords]) el?.addEventListener("keydown", e => {
+    if (e.key !== "Escape") e.stopPropagation();
+    if (e.key === "Enter" && e.target === coords?.elements?.x) {
+      e.preventDefault(); coords.elements.z.focus();
+    }
+  });
+  coords?.addEventListener("input", () => {
+    if (PICK?.coordinates && (PICK.x != null || PICK.error)) clearSelection(null, true);
+  }, true);
+  coords?.addEventListener("submit", e => {
+    e.preventDefault();
+    if (!PICK?.coordinates) return;
+    const parse = v => {
+      v = v.trim().replace("−","-").replace(",",".");
+      return /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)$/.test(v) ? Number(v) : NaN;
+    };
+    const x = parse(coords.elements.x.value), z = parse(coords.elements.z.value);
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return clearSelection("Enter X and Z");
+    document.activeElement?.blur();
+    pickSet(x, z, null, true);
+  });
   function pickConfirm() {
     if (!PICK || PICK.x == null) return false;
     const P = PICK;
+    P.error = P.validateAt?.(P.x, P.z, P.item) || "";
+    if (P.error) { P.review = null; draw(); return false; }
     // A change of borders or diplomatic status invalidates the review.
     if (P.reviewAt) {
-      const review = P.reviewAt(P.x, P.z);
+      const review = P.reviewAt(P.x, P.z, P.item) || P.label || P.title;
       if (!P.review || P.review !== review) {
         P.review = review;
         P.reviewTime = performance.now();
@@ -242,7 +318,7 @@
     }
     PICK = null;
     close();
-    if (P.onPick) { try { P.onPick(P.x, P.z, P.label); } catch (e) {} }
+    if (P.onPick) P.onPick(P.x, P.z, P.label, P.item);
     return true;
   }
   map.pick = function (o) {
@@ -254,15 +330,18 @@
       title: o.title || "TARGET", confirm: o.confirm || "Launch", ask: o.ask || "", rings: (o.rings || []).slice(),
       tone: o.tone || "nuke", labelAt: o.labelAt || null, onPick: o.onPick || null, onCancel: o.onCancel || null,
       x: null, z: null, label: "", reviewAt: o.reviewAt, review: null,
+      coordinates: !!o.coordinates && !o.targets, targets: o.targets || null, item: null,
+      validateAt: o.validateAt, error: "", origin: o.origin, range: o.range, minRange: o.minRange,
     };
+    setupPicker();
     if (atlasButton) atlasButton.hidden = true;
     if (o.at && isFinite(o.at.x) && isFinite(o.at.z)) pickSet(o.at.x, o.at.z);
-    if (!map.active && !open()) { PICK = null; return false; }
+    if (!map.active && !open()) { PICK = null; setupPicker(); return false; }
     pickFrame();
     draw();
     return true;
   };
-  map.pickSpot = function (x, z) { if (!PICK) return false; pickSet(x, z); return true; };   // (map.pickAt is the tooltip hit-test)
+  map.pickSpot = function (x, z) { return pickSet(x, z); };   // (map.pickAt is the tooltip hit-test)
   map.pickConfirm = pickConfirm;
 
   // ---- MAP_V2 (owner's overhaul flag) + the wanted-star read -----------------
@@ -400,7 +479,7 @@
     for (let i = 0; i < PICK.rings.length; i++) R = Math.max(R, PICK.rings[i].r || 0);
     const cx = PICK.x != null ? PICK.x : (pos ? pos.x : (b.minX + b.maxX) / 2);
     const cz = PICK.z != null ? PICK.z : (pos ? pos.z : (b.minZ + b.maxZ) / 2);
-    let span = Math.max(260, R * 2.6);
+    let span = Math.max(260, R * 2.6, Math.min(3600, (PICK.range || 0) * 2.2));
     if (pos && PICK.x != null) span = Math.max(span, Math.hypot(pos.x - cx, pos.z - cz) * 2.3);
     map.view.ox = cx; map.view.oz = cz;
     map.view.z = clampZoom(((f.y1 - f.y0) / span) / sc0);
@@ -682,6 +761,7 @@
     if (map.active) return true;
     map.opening = false;
     if (CBZ.game.state !== "playing" && CBZ.game.state !== "paused") return false;
+    if (!PICK && launcherContext() && CBZ.cityArmorPick?.()) return true;
     if (CBZ.simView && CBZ.simView.active && CBZ.setSimulationView) CBZ.setSimulationView(false);
     map.active = map.opening = true;
     // MUTUAL EXCLUSION with the phone(s): the map and a raised handset never
@@ -729,6 +809,7 @@
     if (atlas) atlasToggle(false,true);
     map.active = map.opening = false;
     if (PICK) { const P = PICK; PICK = null; if (P.onCancel) { try { P.onCancel(); } catch (e) {} } }
+    setupPicker();
     root.classList.remove("fullmap-picking");
     // (the chart it opened with, clean of marks, is the next picture already)
     const clean = BASE.on && mode() === "city" && ink.cv.width === cv.width; if (clean) { ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(ink.cv, 0, 0); }
@@ -838,6 +919,7 @@
   const PICK_TONE = {
     nuke:   { core: "rgba(255,236,170,.55)", mid: "rgba(255,120,40,.22)", outer: "rgba(255,70,40,.08)", line: "#ffb04a", cross: "#fff3d6" },
     go:     { core: "rgba(120,190,255,.5)", mid: "rgba(90,160,255,.2)", outer: "rgba(90,160,255,.08)", line: "#8ec5ff", cross: "#ffffff" },      // (a place to be driven to)
+    person: { line: "#90e5ff", cross: "#ffffff" },
     strike: { core: "rgba(255,150,60,.45)", mid: "rgba(255,120,40,.16)", outer: "rgba(255,90,40,.08)", line: "#ff9b3d", cross: "#fff3d6" },
   };
   function drawPickRings(x, z, p, rings, T, alphaMul) {
@@ -858,9 +940,27 @@
   function drawPick(p) {
     if (!PICK) return;
     const T = PICK_TONE[PICK.tone] || PICK_TONE.nuke;
+    if (PICK.origin && PICK.range) {
+      ctx.save();
+      ctx.setLineDash([7, 5]); ctx.lineWidth = 2;
+      for (const r of [PICK.minRange,PICK.range]) if (r > 0) {
+        ctx.strokeStyle = r === PICK.range ? "#a5e4ef" : "#ffa876";
+        ctx.beginPath(); ctx.arc(p.x(PICK.origin.x),p.z(PICK.origin.z),r*p.sc,0,Math.PI*2); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    if (PICK.targets) {
+      ctx.save();
+      ctx.strokeStyle = "#0c1d2b"; ctx.lineWidth = 2;
+      for (const t of PICK.targets) {
+        ctx.fillStyle = t === PICK.item ? "#fff" : T.line;
+        ctx.beginPath(); ctx.arc(p.x(t.x),p.z(t.z),6,0,Math.PI*2); ctx.fill(); ctx.stroke();
+      }
+      ctx.restore();
+    }
     // Live hover preview before clicking (desktop): shows exact blast radius
     // under the cursor so target placement is surgical instead of guesswork.
-    if (!CBZ.touchMode && map._cursor && !drag) {
+    if (!PICK.targets && !CBZ.touchMode && map._cursor && !drag) {
       const cx = map._cursor.x, cy = map._cursor.y;
       drawPickRings(cx, cy, p, PICK.rings, T, PICK.x == null ? 0.55 : 0.25);
       ctx.save();
@@ -4689,7 +4789,7 @@
     root.classList.toggle("hint-keep", !!(PICK || fireControl));
     if (launchBtn) {
       launchBtn.hidden = !fireControl && !PICK;
-      launchBtn.disabled = PICK ? PICK.x == null : !activeWaypoint("city");
+      launchBtn.disabled = PICK ? PICK.x == null || !!PICK.error : !activeWaypoint("city");
       const label = !PICK ? "Fire" : PICK.reviewAt && !PICK.review ? "Review" : PICK.confirm;
       if (launchBtn.textContent !== label) launchBtn.textContent = label;
     }
@@ -4752,12 +4852,12 @@
     const wp = activeWaypoint();
     const route = activeRoute();
     if (PICK) {
-      const pp = CBZ.player && CBZ.player.pos;
+      const pp = PICK.origin || CBZ.player?.pos;
       const d = PICK.x != null && pp ? Math.hypot(PICK.x - pp.x, PICK.z - pp.z) : 0;
       if (readout) {
         const distance = d >= 1000 ? (d / 1000).toFixed(1) + " km" : Math.round(d) + " m";
-        const line = PICK.x == null ? PICK.ask || "Select a target" : PICK.review || [PICK.label, distance].filter(Boolean).join(" · ");
-        readout.hidden = false;
+        const line = PICK.error || (PICK.x == null ? (PICK.targets ? "" : PICK.ask || "Select a target") : PICK.review || [PICK.label, distance].filter(Boolean).join(" · "));
+        readout.hidden = !line;
         if (readout.textContent !== line) readout.textContent = line;
       }
       if (legend && map._legendHTML !== "") { map._legendHTML = ""; legend.innerHTML = ""; }
@@ -5270,7 +5370,15 @@
         else atlasRefresh(atlas.page);
       }
       redraw += dt;
-      if (redraw >= 1 / 12) { redraw %= 1 / 12; draw(); }
+      if (redraw >= 1 / 12) {
+        redraw %= 1 / 12;
+        // A rolling launcher can cross its range limit or finish reloading.
+        if (PICK?.origin && PICK.x != null && PICK.validateAt) {
+          PICK.error = PICK.validateAt(PICK.x,PICK.z) || "";
+          if (PICK.error) PICK.review = null;
+        }
+        draw();
+      }
     }
     // ARRIVAL CLEARS THE PIN. A waypoint used to stand forever once reached:
     // the arrow and a "3m" chip kept pointing at your own feet until you

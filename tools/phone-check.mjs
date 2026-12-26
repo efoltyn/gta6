@@ -121,6 +121,7 @@ const CBZ = {
   warroom: {
     nation: () => "republic",
     enemy: () => enemy,
+    pick(key, options) { this.board = { key, options }; return { ok:true, picking:true }; },
     warheads: () => 0,
     nationAt: () => "republic",
     canWar: (opts) => enemy ? { ok: false, why: "We are already at war." } : { ok: true, foe: (opts && opts.foe) || "kesh", name: countries[(opts && opts.foe) || "kesh"].name },
@@ -184,7 +185,9 @@ step(3);
 conv = A.call("general");
 ok(conv && conv.choices.some((c) => c.id === "strike"), "at war the General offers an airstrike");
 r = A.choose("strike");
-ok(r && r.ok && pressed.includes("strike"), "the airstrike runs presidency.press('strike')");
+ok(r && r.ok && CBZ.warroom.board?.key === "strike" && !pressed.includes("strike"), "choosing Airstrike waits for a target");
+CBZ.warroom.board.options.onPick({ x:40, z:-20, src:"pick" });
+ok(pressed.includes("strike"), "confirmed airstrike runs presidency.press('strike')");
 step(3);
 A.call("leader:kesh");
 r = A.choose("peace");

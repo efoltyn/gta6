@@ -548,6 +548,7 @@
   //  fire through the city's ordnance with the rig's own muzzles and effects.
   // ============================================================
   let armor = null;          // the ground craft currently under player control, or null
+  let launcherBoard = null;  // belongs to one visit to this seat, never to the GPS route
   let _restoreChar = false;  // did we hide the player rig on board?
 
   // the battle-shaped hull record island_military.js built with the unit
@@ -596,6 +597,7 @@
   function driveArmor(rec) {
     if (!rec || !rec.group) return false;
     const P = CBZ.player; if (!P) return false;
+    closeLauncherBoard();
     armor = rec;
     rec.v = 0;
     rec.fireCD = 0;
@@ -634,6 +636,8 @@
     if (CBZ.cam) { CBZ.cam.yaw = rec.heading + Math.PI; CBZ.cam.pitch = 0.08; }
     rec._lastHeading = rec.heading;
     rec._ripple = null; rec._burst = null; rec._pendingLaunch = null; rec._autoBrake = false; rec._lock = 0;
+    rec._lastStrike = null;
+    _lastRefusal = _lHudMsg = ""; _lHudT = 0;
     // a launcher has what stands in its tubes, no more (city/ammotruck.js brings the rest)
     { const W0 = weaponOf(rec), R0 = rigOf(rec), k0 = fireMode(W0); if ((k0 === "patriot" || k0 === "mlrs") && R0 && typeof R0.left === "number") W0.ammo = R0.left; }
     // you, at the controls, are the crew: the hull shows its men at their posts
@@ -641,7 +645,7 @@
     if (veh && CBZ.cityUnitCrew) CBZ.cityUnitCrew(veh, true);
     if (rec.kind !== "tank" && CBZ.city && CBZ.city.note) {
       const m = fireMode(weaponOf(rec));
-      const ctrl = CBZ.touchMode ? "" : m === "patriot" || m === "mlrs" ? "[M] map · click to fire"
+      const ctrl = CBZ.touchMode ? "" : m === "patriot" || m === "mlrs" ? "[M] Target"
         : m === "cannon" ? "click to fire · [H] homing on/off" : m ? "click to fire" : "";
       note(vehName(rec) + (ctrl ? " · " + ctrl : ""), 3.4);
     }
@@ -654,6 +658,7 @@
   // (taken=true so it can't be re-boarded as a free prop), reading as abandoned.
   function exitArmor() {
     const rec = armor; armor = null;
+    closeLauncherBoard();
     hideLauncherHud();
     const P = CBZ.player;
     if (P) { P.driving = false; P._aircraft = null; }
@@ -822,7 +827,7 @@
     const W = weaponOf(rec), m = fireMode(W);
     if (m !== "patriot" && m !== "mlrs") return null;
     const veh = unitOf(rec), R = veh && veh.rig;
-    const wp = patriotWaypoint();
+    const wp = launcherTarget(rec);
     const tDist = wp && rec.pos ? Math.round(Math.hypot(wp.x - rec.pos.x, wp.z - rec.pos.z)) : null;
     const podLeft = R && typeof R.left === "number" ? R.left : (W ? W.ammo : 0);
     const reloading = !!rec._loading;
@@ -855,14 +860,15 @@
     _lastRefusal = "";
     const W = weaponOf(armor), m = fireMode(W);
     if (!m) return false;
-    const V0 = unitOf(armor); if (V0 && (V0.vs.firepower || armor.fuse > 0)) { note(armor.fuse > 0 ? "Get out!" : "The gun is dead.", 1.4); return false; }
-    if (W.ammo <= 0) {
-      if (m === "patriot" || m === "mlrs") flashLauncherHud(armor._loading ? "Loading" : "Empty", 2, true); else note("Out of rounds.", 1.6);
-      return false;
+    if (m === "patriot" || m === "mlrs") {
+      if (CBZ.fullMap?.picking?.()) return false;
+      const why = launcherIssue(armor, W);
+      if (why) { flashLauncherHud(why, 2, true); return false; }
+      return m === "patriot" ? firePatriot(armor, W) : fireMLRS(armor, W);
     }
+    const V0 = unitOf(armor); if (V0 && (V0.vs.firepower || armor.fuse > 0)) { note(armor.fuse > 0 ? "Get out!" : "The gun is dead.", 1.4); return false; }
+    if (W.ammo <= 0) { note("Out of rounds.", 1.6); return false; }
     if (armor._loading) { flashLauncherHud("Loading", 1.5, true); return false; }
-    if (m === "patriot") return firePatriot(armor, W);
-    if (m === "mlrs") return fireMLRS(armor, W);
     if (m === "cannon") return fireTank(armor, W);
     return fireGun(armor, W);
   };
@@ -912,7 +918,7 @@
   }
 
   // L-click fires whichever real weapon the commanded ground hull owns. A
-  // Patriot still refuses until the full map has one designated waypoint.
+  // Patriot opens its target board; HIMARS also has direct camera fire.
   addEventListener("mousedown", function (e) {
     if (e.button !== 0) return;
     if (!armedArmor(armor)) return;
@@ -1144,9 +1150,84 @@
 
   const _patriotMuzzle = new THREE.Vector3();
   function patriotWaypoint() {
+    // Only older maps lack a target board. On either current map a drive to
+    // the bank must never become an order to fire at the bank.
+    if (CBZ.fullMap?.pick) return null;
     try { return CBZ.fullMap && CBZ.fullMap.waypoint ? CBZ.fullMap.waypoint("city") : null; }
     catch (e) { return null; }
   }
+  function launcherTarget(rec) {
+    const current = launcherBoard && CBZ.fullMap?.picking?.();
+    if (current?.x != null) return current;
+    return rec?._pendingLaunch?.aim || rec?._pendingLaunch?.target || rec?._ripple?.aim || patriotWaypoint();
+  }
+  function closeLauncherBoard() {
+    if (!launcherBoard) return;
+    launcherBoard = null;
+    CBZ.fullMap?.close?.(false);
+  }
+  function minReach(W) { return Math.max(25, W.w.minRange || 0); }
+  function aimIssue(rec, W, x, z) {
+    if (!Number.isFinite(x) || !Number.isFinite(z)) return "Invalid coordinates";
+    const d = Math.hypot(x - rec.pos.x, z - rec.pos.z);
+    if (!Number.isFinite(d)) return "Invalid coordinates";
+    if (d < minReach(W) - 1e-6) return "Too close · minimum " + minReach(W) + " m";
+    if (d > W.w.range + 1e-6) return "Out of range · maximum " + W.w.range + " m";
+    return "";
+  }
+  // Recheck the crew, rack and rounds after review, while the truck is
+  // braking, and between rockets. One damaged tube mustn't start a new salvo.
+  function launcherIssue(rec, W, executing) {
+    const P = CBZ.player;
+    if (armor !== rec || !P?.driving || P.dead || P._vehicle || P._aircraft ||
+        !activeCtx() || !inWorld(rec) || weaponOf(rec) !== W) return "No driver";
+    const V = unitOf(rec), R = V?.rig;
+    if (!R?.canFire || !rec.group.parent || !V.you || !CBZ.cityFireMissileAt || CBZ.CONFIG?.PATRIOT_V1 === false) return "Launcher unavailable";
+    if (rec.destroyed || rec.fuse > 0 || V.dead || V.vs.wreck || V.vs.hp <= 0 || V.vs.firepower || W.off || R.dead || R.jammed) return "Launcher damaged";
+    if (rec._loading || R.loading || R.reT > 0) return "Loading";
+    if (!(R.left > 0 && W.ammo > 0)) return "Empty";
+    if (!executing && (rec._pendingLaunch || rec._ripple || rec.fireCD > 0)) return "Launcher busy";
+    return "";
+  }
+  CBZ.cityArmorPick = function () {
+    const rec = armor, W = weaponOf(rec), mode = fireMode(W), map = CBZ.fullMap;
+    if ((mode !== "mlrs" && mode !== "patriot") || !map?.pick || g.mode !== "city" || launcherBoard) return false;
+    const rocket = mode === "mlrs", board = {};
+    launcherBoard = board;
+    const row = CBZ.impact?.row?.(rocket ? "rocket227" : "patriot");
+    const blast = row ? row.radius * row.power : rocket ? 48 : 39.2;
+    const validateAt = function (x, z) {
+      if (launcherBoard !== board) return "Order canceled";
+      const b = map.boundsFor?.("city");
+      if (b && (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ)) return "Outside the map";
+      return launcherIssue(rec, W) || aimIssue(rec, W, x, z);
+    };
+    const opened = map.pick({
+      title: rocket ? "HIMARS" : "PATRIOT", confirm: "Launch", tone: "strike",
+      coordinates: true, origin: rec.pos, minRange: minReach(W), range: W.w.range,
+      at: rec._lastStrike, labelAt: (x, z) => CBZ.aerial?.locate?.(x, z) || "",
+      rings: [{ r: blast + (rocket ? 18 : 0), kind: "outer" }, { r: row?.radius || (rocket ? 16 : 14), kind: "core" }],
+      validateAt: validateAt,
+      reviewAt: function (x, z) {
+        const n = rocket ? Math.min(W.w.salvo || 6, W.ammo, rigOf(rec)?.left || 0) : 1;
+        const rounds = rocket ? n + (n === 1 ? " rocket" : " rockets") : "1 missile";
+        const location = CBZ.warroom?.reviewStrike?.(null, x, z, "truck") || CBZ.aerial?.locate?.(x, z);
+        return [rounds, location, Math.hypot(x - rec.pos.x, z - rec.pos.z) <= blast && "Inside blast area"].filter(Boolean).join(" · ");
+      },
+      onCancel: function () { if (launcherBoard === board) launcherBoard = null; },
+      onPick: function (x, z) {
+        if (launcherBoard !== board) return;
+        const why = validateAt(x, z);
+        launcherBoard = null;
+        if (why) { flashLauncherHud(why, 2, true); return; }
+        _lastRefusal = _lHudMsg = ""; _lHudT = 0;
+        const aim = { x: x, z: z, map: true };
+        if (rocket ? fireMLRS(rec, W, aim) : firePatriot(rec, W, { target: patriotTarget(aim) })) rec._lastStrike = aim;
+      },
+    });
+    if (!opened && launcherBoard === board) launcherBoard = null;
+    return opened;
+  };
   const _markCols = [];
   function patriotTarget(wp) {
     /* ASK THE SHELL FIRST. Resolving a designated point against COLLIDERS was
@@ -1227,8 +1308,8 @@
   }
   /* THE PATRIOT (units/vehicles/patriot_launcher.js: an M903 on its HEMTT,
      twelve PAC-3 MSE cells). It fires over the REAR, inside its traverse,
-     once the crew has the outriggers down and the launcher up, and at a mark
-     no closer than the interceptor's 400 m: rig.canFire says when, and the
+     once the crew has the outriggers down and the launcher up. The player's
+     rack traverses fully. The rig's canFire says when, and the
      round leaves the next loaded cell (rig.muzzleWorld) to the point the full
      map designates. */
   function patriotMark(rec, veh) {
@@ -1243,7 +1324,7 @@
   function firePatriot(rec, W, opts) {
     opts = opts || {};
     if (!rec || !CBZ.cityFireMissileAt) return false;
-    if (rec.fireCD > 0 && !opts.force) {
+    if (rec.fireCD > 0) {
       return false;
     }
     const veh = unitOf(rec);
@@ -1253,20 +1334,14 @@
       if (CBZ.fullMap && CBZ.fullMap.open) { try { CBZ.fullMap.open(); } catch (e) {} }
       return false;
     }
-    const R = veh.rig;
-    if (R && typeof R.left === "number" && R.left <= 0) {
-      flashLauncherHud("Empty", 2, true);
-      return false;
-    }
-    const dist = Math.hypot(target.x - rec.pos.x, target.z - rec.pos.z);
-    if (dist < 25) {
-      flashLauncherHud("Too close", 2, true);
-      return false;
-    }
+    const R = veh.rig, why = aimIssue(rec, W, target.x, target.z);
+    if (why) { flashLauncherHud(why, 2, true); return false; }
     // If still rolling, emplacing outriggers, raising the rack, or slewing
     // onto the target bearing: auto-brake smoothly and QUEUE the launch so the
     // missile fires automatically the instant the launcher finishes laying.
-    if (!opts.force && (Math.abs(rec.v || 0) > 0.35 || (R && R.canFire && !R.canFire(W.shot)))) {
+    // A map order always gets an aim tick. A raised rack may have been ready
+    // to launch in an entirely different direction at the previous mark.
+    if (!opts.laid && (opts.target || Math.abs(rec.v || 0) > 0.35 || !R.canFire(W.shot))) {
       rec._pendingLaunch = { kind: "patriot", target: { x: target.x, y: target.y, z: target.z }, W: W, t: 0 };
       rec._autoBrake = true;
       return true;
@@ -1274,7 +1349,7 @@
     const shot = takeShot(veh, W, veh.tgt);
     const from = muzzleOf(rec, veh, shot, _patriotMuzzle);
     const fired = CBZ.cityFireMissileAt(from.x, from.y, from.z, target, { byPlayer: true, site: "armor:patriot-map", dir: tubeDir(veh) });
-    if (!fired) { W.n--; return false; }
+    if (!fired) { W.n--; flashLauncherHud("Launch failed", 2, true); return false; }
     rigFire(veh, shot, from);
     W.ammo--;
     rec.fireCD = 1 / rof(W);
@@ -1287,21 +1362,21 @@
   function tubeDir(veh) { const R = veh && veh.rig; return R && R.tubeDirWorld ? R.tubeDirWorld(_td) : null; }
 
   // ROCKET ARTILLERY (units/vehicles/m270_mlrs.js: the M142 HIMARS, one
-  // six-round GMLRS pod). The pod lays on where you look (the map waypoint
-  // wins if one is set): bearing to the point, the elevation the rig works
+  // six-round GMLRS pod). The pod lays on the confirmed point or, in direct
+  // fire, where you look. Bearing to the point, the elevation the rig works
   // out from its range. A click RIPPLES the pod smoothly, each round onto
   // its own spot of a tight spread around the aim point (using building-aware
   // patriotTarget elevation), through the same lofted cityFireMissileAt flight
   // and detonate() the Patriot uses. An empty pod is swapped by the crane.
   const SPREAD = [[0, 0], [11, 5], [-9, 7], [5, -10], [-6, -8], [12, -4]];
   const MLRS_RIPPLE_GAP = 0.42;   // s between rockets in a player salvo (6 rockets in ~2.5 s)
-  function mlrsAimPoint(rec) {
+  function mlrsAimPoint(rec, W) {
     const wp = patriotWaypoint();
     if (wp) return { x: wp.x, z: wp.z, map: true };
     if (!CBZ.cam) return null;
     const yaw = CBZ.cam.yaw + Math.PI, pitch = CBZ.cam.pitch || 0;
     const up = 1 - Math.max(0, Math.min(1, pitch / 0.55));
-    const r = 120 + Math.pow(up, 1.5) * 1380;
+    const r = Math.max(minReach(W), 120 + Math.pow(up, 1.5) * 1380);
     return { x: rec.pos.x + Math.sin(yaw) * r, z: rec.pos.z + Math.cos(yaw) * r, map: false };
   }
   function mlrsMark(rec, veh, aim) {
@@ -1309,41 +1384,32 @@
     m.pos.set(aim.x, floorY(aim.x, aim.z), aim.z);
     veh.tgt = m;
   }
-  function beginMlrsRipple(rec, R, W, aim) {
+  function beginMlrsRipple(rec, W, aim) {
     rec._ripple = { t: 0, k: 0, aim: { x: aim.x, z: aim.z, map: !!aim.map }, W: W };
-    if (CBZ.cityCrime) { try { CBZ.cityCrime(200, { x: rec.pos.x, z: rec.pos.z, type: "missile-launch" }); } catch (e) {} }
   }
-  function fireMLRS(rec, W) {
+  function fireMLRS(rec, W, designation) {
     if (!rec || !CBZ.cityFireMissileAt) return false;
     if (rec._ripple || rec.fireCD > 0) return false;
     const veh = unitOf(rec), R = veh && veh.rig;
     if (!veh) return false;
-    if (R && typeof R.left === "number" && R.left <= 0) {
-      flashLauncherHud("Empty", 2, true);
-      return false;
-    }
-    const aim = mlrsAimPoint(rec);
+    const aim = designation || mlrsAimPoint(rec, W);
     if (!aim) return false;
-    const dist = Math.hypot(aim.x - rec.pos.x, aim.z - rec.pos.z);
-    if (dist < 25) {
-      flashLauncherHud("Too close", 2, true);
-      return false;
-    }
+    const why = aimIssue(rec, W, aim.x, aim.z);
+    if (why) { flashLauncherHud(why, 2, true); return false; }
     // Lock the current aim point immediately and auto-brake/lay the pod if not
     // yet stopped & aligned, so clicking Launch or L-Click NEVER silently fails.
-    if (Math.abs(rec.v || 0) > 0.4 || (R && R.canFire && !R.canFire(W.shot))) {
+    if (designation || Math.abs(rec.v || 0) > 0.4 || !R.canFire(W.shot)) {
       rec._pendingLaunch = { kind: "mlrs", aim: { x: aim.x, z: aim.z, map: !!aim.map }, W: W, t: 0 };
       rec._autoBrake = true;
       return true;
     }
-    beginMlrsRipple(rec, R, W, aim);
+    beginMlrsRipple(rec, W, aim);
     return true;
   }
   const _rk = new THREE.Vector3();
   function rippleStep(rec, veh) {
     const Rp = rec._ripple, W = Rp.W, R = veh.rig;
     const salvo = W.w.salvo || 6;
-    if ((R && typeof R.left === "number" && R.left <= 0) || W.ammo <= 0 || Rp.k >= salvo) { rec._ripple = null; rec._autoBrake = false; rec.fireCD = 0.8; return; }
     const off = SPREAD[Rp.k % SPREAD.length];
     const range = Math.hypot(Rp.aim.x - rec.pos.x, Rp.aim.z - rec.pos.z);
     const k = Rp.aim.map ? Math.max(0.45, Math.min(1.4, range / 600)) : Math.max(0.5, Math.min(2.0, range / 500));
@@ -1355,13 +1421,26 @@
     const from = muzzleOf(rec, veh, shot, _rk);
     const ok = CBZ.cityFireMissileAt(from.x, from.y, from.z, pt,
       { byPlayer: true, site: "armor:mlrs", fxKind: "rpg", dir: tubeDir(veh) });
-    if (!ok) { W.n--; Rp.t = 0.12; return; }            // pool full: the next tube waits a beat
+    if (!ok) {
+      W.n--; Rp.t = 0.12;                         // pool full: the next tube waits a beat
+      if ((Rp.retries = (Rp.retries || 0) + 1) >= 20) cancelLaunch(rec, "Launch failed");
+      return;
+    }
+    Rp.retries = 0;
     rigFire(veh, shot, from);
     W.ammo--;
     Rp.k++;
+    if (Rp.k === 1 && CBZ.cityCrime) { try { CBZ.cityCrime(200, { x: rec.pos.x, z: rec.pos.z, type: "missile-launch" }); } catch (e) {} }
     Rp.t = MLRS_RIPPLE_GAP;
     if (R && R.left <= 0) R.reT = 0;                    // nothing comes out of nowhere: the second truck brings it
+    if (Rp.k >= salvo || R.left <= 0 || W.ammo <= 0) { cancelLaunch(rec); rec.fireCD = 0.8; }
     if (CBZ.shake) { try { CBZ.shake(0.3); } catch (e) {} }
+  }
+
+  function cancelLaunch(rec, reason) {
+    rec._pendingLaunch = rec._ripple = null;
+    rec._autoBrake = false;
+    if (reason) flashLauncherHud(reason, 2, true);
   }
 
   CBZ.cityPatriotAudit = function () {
@@ -1378,7 +1457,7 @@
       flag: !CBZ.CONFIG || CBZ.CONFIG.PATRIOT_V1 !== false,
       trucks: trucks.length, tubes: tubes, visibleRounds: visibleRounds,
       commanding: !!(armor && armor.kind === "patriot"),
-      hasMapTarget: !!patriotWaypoint(), launches: flight ? flight.launches : 0,
+      hasMapTarget: !!launcherTarget(armor), launches: flight ? flight.launches : 0,
       impacts: flight ? flight.impacts : 0, sharedPool: !!(flight && flight.sharedPool),
     };
   };
@@ -1657,7 +1736,7 @@
     // the ground.) Same fail-safe the aircraft sim uses for P.dead.
     if (!P || !activeCtx() || !inWorld(rec) || P.dead) { exitArmor(); return; }
     // also bail if a sibling somehow grabbed the player for a car/plane
-    if (P._vehicle || P._aircraft) { armor = null; P.driving = false; return; }
+    if (P._vehicle || P._aircraft) { closeLauncherBoard(); cancelLaunch(rec); armor = null; P.driving = false; return; }
 
     const k = CBZ.keys || {};
     const T = rec._tune || armorTuning(rec);
@@ -1670,11 +1749,7 @@
     const V0 = unitOf(rec), stuck = !!V0 && (V0.vs.mobility || rec.fuse > 0); if (V0) { burn(rec, V0, dt); if (!(rec.fuse > 0)) hurtLook(rec, V0, dt); } if (rec._loading) { throttle = 0; rec.v = 0; } if (stuck) { throttle = 0; rec.v *= Math.max(0, 1 - dt * 3); }
     // Driving away manually cancels any queued launcher firing or active ripple
     // so rockets never fire sideways out of a stowing pod.
-    if (throttle !== 0 && (rec._pendingLaunch || rec._ripple || rec._autoBrake)) {
-      rec._pendingLaunch = null;
-      rec._ripple = null;
-      rec._autoBrake = false;
-    }
+    if (throttle !== 0 && (rec._pendingLaunch || rec._ripple || rec._autoBrake)) cancelLaunch(rec);
     if (throttle > 0) {
       if (rec.v < 0) rec.v += T.brake * dt;
       else rec.v += T.accel * dt * (1 - Math.min(0.7, rec.v / T.top));
@@ -1764,7 +1839,7 @@
       } else if (rig && rig.aimLauncher && mode === "mlrs") {
         const aim = rec._ripple ? rec._ripple.aim
           : (rec._pendingLaunch && rec._pendingLaunch.kind === "mlrs") ? rec._pendingLaunch.aim
-            : mlrsAimPoint(rec);
+            : mlrsAimPoint(rec, W);
         if (aim) {
           mlrsMark(rec, veh, aim);
           try { rig.aimLauncher(wrapA(Math.atan2(aim.x - rec.pos.x, aim.z - rec.pos.z) - rec.heading), 0, dt); } catch (e) {}
@@ -1795,33 +1870,19 @@
       }
     }
 
-    // Queued auto-launch for Patriot & HIMARS: fires automatically the moment
-    // the truck has stopped and the launcher finishes emplacing/slewing.
-    if (rec._pendingLaunch && veh) {
-      const pl = rec._pendingLaunch;
-      if (Math.abs(rec.v) < 0.35) {
-        pl.t += dt;
-        if (pl.kind === "patriot") {
-          const ok = !rig || !rig.canFire || rig.canFire(pl.W.shot) || (pl.t >= 2.8 && rig.jack >= 0.85 && rig.elev >= 0.5);
-          if (ok && !(rec.fireCD > 0)) {
-            rec._pendingLaunch = null;
-            rec._autoBrake = false;
-            firePatriot(rec, pl.W, { force: true, target: pl.target });
-          } else if (pl.t > 6) {
-            rec._pendingLaunch = null;
-            rec._autoBrake = false;
-          }
-        } else if (pl.kind === "mlrs") {
-          const ok = !rig || !rig.canFire || rig.canFire(pl.W.shot) || (pl.t >= 2.4 && !(rig.reT > 0) && rig.left > 0);
-          if (ok && !(rec.fireCD > 0) && !rec._ripple) {
-            rec._pendingLaunch = null;
-            rec._autoBrake = false;
-            beginMlrsRipple(rec, rig, pl.W, pl.aim);
-          } else if (pl.t > 6) {
-            rec._pendingLaunch = null;
-            rec._autoBrake = false;
-          }
-        }
+    // A timer can abort an order, never force a launch from a misaligned rack.
+    const order = rec._pendingLaunch || rec._ripple;
+    if (order) {
+      const target = order.aim || order.target;
+      const why = launcherIssue(rec, order.W, true) || aimIssue(rec, W, target.x, target.z);
+      if (why) cancelLaunch(rec, why);
+      else if (rec._pendingLaunch && Math.abs(rec.v) < 0.35) {
+        if (!(rec.fireCD > 0) && rig.canFire(W.shot)) {
+          rec._pendingLaunch = null;
+          rec._autoBrake = false;
+          if (order.kind === "patriot") firePatriot(rec, W, { laid: true, target: order.target });
+          else beginMlrsRipple(rec, W, order.aim);
+        } else if ((order.t += dt) > 9) cancelLaunch(rec, "Launcher obstructed");
       }
     }
 
@@ -1837,7 +1898,8 @@
     }
     if (rec._ripple && veh) {
       rec._ripple.t -= dt;
-      if (rec._ripple.t <= 0) rippleStep(rec, veh);
+      if (rec._ripple.t <= 0 && rig.canFire(W.shot)) rippleStep(rec, veh);
+      else if (rec._ripple.t < -3) cancelLaunch(rec, "Launcher obstructed");
     }
 
     if (rec.fireCD > 0) rec.fireCD = Math.max(0, rec.fireCD - dt);
@@ -1867,11 +1929,12 @@
   // ============================================================
   function teardown() {
     hideLauncherHud();
+    closeLauncherBoard();
     if (armor) {
       const P = CBZ.player;
       if (P) { P.driving = false; P._aircraft = null; }
       if (_restoreChar && CBZ.playerChar && CBZ.playerChar.group && P) CBZ.playerChar.group.visible = !P.dead;
-      armor._pendingLaunch = null; armor._autoBrake = false;
+      cancelLaunch(armor);
       try { restoreParkedCollider(armor); } catch (e) {}  // hull solidifies where the run left it
       armor = null; _restoreChar = false;
     }
