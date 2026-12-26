@@ -133,6 +133,17 @@
         else p.conn.send(JSON.stringify(msg));
       } catch (e) {}
     }
+    // All backlogged guests share one deadline. Never put a combat event
+    // or an ordered message on this timer.
+    const batches = new Set();
+    function flushBatches() {
+      for (const flush of batches) flush();
+      batches.clear();
+    }
+    function batch(flush, severe) {
+      if (!batches.size) setTimeout(flushBatches, severe ? 33 : 9);
+      batches.add(flush);
+    }
     function broadcast(msg, exceptId, preStr) {
       let str = preStr || null;
       const shed = bpShedable(msg);
@@ -142,7 +153,8 @@
         try {
           if (msg.t === "world" && p.conn.sendWorld) p.conn.sendWorld(msg);
           else if (p.conn.sendObj) p.conn.sendObj(msg);
-          else p.conn.send(str === null ? (str = JSON.stringify(msg)) : str);
+          else p.conn.send(str === null ? (str = JSON.stringify(msg)) : str,
+            msg.t === "state" && players.size >= 6 ? batch : undefined);
         } catch (e) {}
       });
     }
@@ -279,7 +291,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined, rideBytes: conn.rideBytes || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -555,7 +567,7 @@
     const full = s.slice(1).replace(tokenPattern, code => expansions[code.charCodeAt(0)]);
     return full.length < 900 && full.startsWith("{") ? full : null;
   }
-  function pair(firm, quick, take, canPack) {
+  function pair(firm, quick, take, canPack, congested) {
     let heard = false, n = 0, tries = 0, stopped = false; const got = new Set(), order = [];
     const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
     const timer = setInterval(hello, 250); hello();
@@ -610,14 +622,18 @@
     const flush = function () {
       if (!pending) return;
       const s = pending; pending = null;
-      quick(s); retry(s); firm(s);
+      // Only an unpaired flash takes this path. On a saturated uplink
+      // spare its third copy. All damage still gets the delayed retry.
+      quick(s);
+      if (!congested || !congested()) retry(s);
+      firm(s);
     };
     return {
-      send: function (s) {
+      send: function (s, batch) {
         if (!heard || (G.CBZ && G.CBZ.netQuick === false)) return firm(s);
         // Never fall back loose snapshots onto ordered firm when quick is open
         // but congested ("drop" is truthy); only fall back when quick returns false.
-        if (loose(s)) { if (!quick(s)) firm(s); return; }
+        if (loose(s)) { if (!quick(s, batch)) firm(s); return; }
         const small = canPack && canPack() && G.CBZ?.net?.tune?.eventBytes !== false;
         const copies = priority(s, small);
         if (copies) {
@@ -863,9 +879,9 @@
     return m.pd && m.cp && m.cr && at===bytes.length ? m : null;
   }
 
-  // One independent, exact on-foot sample. Positions and heading already
+  // One independent, exact player sample. Positions and heading already
   // travel in hundredths, speed in tenths. Keep the original JSON whenever
-  // the author adds a field, rides a vehicle, or exceeds this format.
+  // the author adds a field or exceeds the negotiated format.
   const FLAGS = ["cr", "dead", "aim", "ld", "q"];
   const STATE_KEYS = new Set(["t", "p", "h", "s", "hp", "w", "n", "id"].concat(FLAGS));
   function fits(v, scale, limit) {
@@ -873,42 +889,184 @@
     const i = Math.round(v * scale);
     return i >= -limit && i < limit && i / scale === v;
   }
-  function packState(s) {
-    if (s.length > 256 || !s.startsWith('{"t":"state"')) return null;
+  // The high bits of the flags byte carry the optional vehicle type.
+  // Include the model and paint every time so losses, a repaint or a seat
+  // change cannot leave somebody driving the previous vehicle.
+  const CAR_KEYS = new Set([...STATE_KEYS, "car", "cm", "cp"]);
+  const FLY_KEYS = new Set([...STATE_KEYS, "fly"]);
+  const CAR = 32, RAISED = 64, PLANE = 96, SHARED = 128;
+  const fixedSize = [0, 20, 24, 24];
+  const planeName = /^[a-zA-Z0-9_-]{1,64}$/;
+  function modelName(m) {
+    if (m && typeof m === "object" && !Array.isArray(m)) {
+      for (const k in m) if (m[k] !== null && typeof m[k] === "object") return null;
+      m = m.name;
+    }
+    return m === 0 || (typeof m === "string" && m.length <= 96) ? m : null;
+  }
+  function packState(s, rides) {
+    if (s.length > (rides ? 1024 : 256) || !s.startsWith('{"t":"state"')) return null;
     let a; try { a = JSON.parse(s); } catch (_) { return null; }
     if (!Array.isArray(a.p) || a.p.length !== 3 || !a.p.every(v => fits(v,100,2147483648)) ||
         !fits(a.h,100,32768) || !fits(a.s,10,32768) || !fits(a.hp,1,65536) || a.hp < 0 ||
         !fits(a.n,1,4294967296) || a.n < 0 ||
         ("id" in a && (!fits(a.id,1,65536) || a.id < 1)) ||
         (a.w !== 0 && (typeof a.w !== "string" || !/^[a-zA-Z0-9_-]{1,48}$/.test(a.w)))) return null;
-    for (const key in a) if (!STATE_KEYS.has(key)) return null;
-    let flags = 0;
+    let kind = 0, label = "", keys = STATE_KEYS;
+    if (rides && Array.isArray(a.car)) {
+      const c = a.car, name = modelName(a.cm);
+      if (name === null || c[0] !== name || (c.length !== 5 && c.length !== 6) ||
+          !fits(a.cp,1,16777216) || a.cp < 0 || !fits(c[1],100,2147483648) ||
+          !fits(c[2],100,2147483648) || !fits(c[3],100,2147483648) ||
+          !fits(c[4],10,32768) || (c.length === 6 && !fits(c[5],100,2147483648))) return null;
+      keys = CAR_KEYS; kind = c.length === 5 ? CAR : RAISED;
+      label = JSON.stringify(a.cm);
+      if (label.length > 768 || /[^\x20-\x7e]/.test(label)) return null;
+    } else if (rides && Array.isArray(a.fly)) {
+      const f = a.fly;
+      if (f.length !== 9 || typeof f[0] !== "string" || !planeName.test(f[0]) ||
+          !fits(f[8],1,32768)) return null;
+      for (let i = 1; i <= 3; i++) if (!fits(f[i],100,2147483648)) return null;
+      for (let i = 4; i <= 7; i++) if (!fits(f[i],1000,32768)) return null;
+      keys = FLY_KEYS; kind = PLANE; label = f[0];
+    }
+    for (const key in a) if (!keys.has(key)) return null;
+    let flags = kind;
     for (let i = 0; i < FLAGS.length; i++) {
       if (!(FLAGS[i] in a)) continue;
       if (a[FLAGS[i]] !== 1) return null;
       flags |= 1 << i;
     }
-    const bytes = new Uint8Array(26 + (a.w ? a.w.length : 0)), v = new DataView(bytes.buffer);
+    const at = 26 + (a.w ? a.w.length : 0);
+    // A driver generally shares x/z/heading with the car, a pilot shares
+    // xyz with the plane. Elide only values identical in this same packet.
+    const r = kind === PLANE ? a.fly : a.car;
+    if (kind && r[1] === a.p[0] && (kind === PLANE ?
+        r[2] === a.p[1] && r[3] === a.p[2] : r[2] === a.p[2] && r[3] === a.h)) flags |= SHARED;
+    const base = flags & SHARED ? at - 12 : at;
+    const end = base + fixedSize[kind >> 5];
+    const bytes = new Uint8Array(end + label.length), v = new DataView(bytes.buffer);
     // Marker 1 belongs to world snapshots. 2..50 also encode weapon length.
-    bytes[0] = 2 + bytes.length - 26; bytes[1] = flags;
+    bytes[0] = at - 24; bytes[1] = flags;
     v.setUint16(2,a.id || 0); v.setUint32(4,a.n);
     for (let i = 0; i < 3; i++) v.setInt32(8+i*4, Math.round(a.p[i]*100));
     v.setInt16(20,Math.round(a.h*100)); v.setInt16(22,Math.round(a.s*10)); v.setUint16(24,a.hp);
-    for (let i = 26; i < bytes.length; i++) bytes[i] = a.w.charCodeAt(i-26);
+    for (let i = 26; i < at; i++) bytes[i] = a.w.charCodeAt(i-26);
+    if (kind) {
+      if (!(flags & SHARED)) for (let i = 0; i < 3; i++) v.setInt32(at+4*i,Math.round(r[i+1]*100));
+      if (kind === PLANE) {
+        for (let i = 0; i < 4; i++) v.setInt16(base+12+i*2,Math.round(r[i+4]*1000));
+        v.setInt16(base+20,r[8]);
+      } else {
+        v.setInt16(base+12,Math.round(r[4]*10));
+        v.setUint32(base+14,a.cp);
+        if (kind === RAISED) v.setInt32(base+18,Math.round(r[5]*100));
+      }
+      v.setUint16(end-2,label.length);
+      for (let i = 0; i < label.length; i++) bytes[end+i] = label.charCodeAt(i);
+    }
     return bytes;
   }
   function unpackState(bytes) {
-    if (bytes.length < 26 || bytes.length > 74 || bytes[0] !== bytes.length - 24 || bytes[1] >= 32) return null;
+    if (bytes.length < 26 || bytes[0] < 2 || bytes[0] > 50) return null;
+    const kind = bytes[1] & 96, at = bytes[0] + 24, shared = bytes[1] & SHARED;
+    if (shared && !kind) return null;
+    const base = shared ? at - 12 : at, end = base + fixedSize[kind >> 5];
+    if (kind ? bytes.length <= end || bytes.length > end+768 : bytes.length !== at) return null;
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.length);
     let w = "";
-    for (let i = 26; i < bytes.length; i++) w += String.fromCharCode(bytes[i]);
+    for (let i = 26; i < at; i++) w += String.fromCharCode(bytes[i]);
     if (w && !/^[a-zA-Z0-9_-]+$/.test(w)) return null;
     const a = {t:"state", p:[v.getInt32(8)/100,v.getInt32(12)/100,v.getInt32(16)/100],
       h:v.getInt16(20)/100,s:v.getInt16(22)/10,hp:v.getUint16(24),w:w||0};
     for (let i = 0; i < FLAGS.length; i++) if (bytes[1] & (1 << i)) a[FLAGS[i]] = 1;
+    if (kind) {
+      if (v.getUint16(end-2) !== bytes.length-end) return null;
+      let label = "";
+      for (let i = end; i < bytes.length; i++) {
+        if (bytes[i] < 32 || bytes[i] > 126) return null;
+        label += String.fromCharCode(bytes[i]);
+      }
+      const first = shared ? a.p[0] : v.getInt32(at)/100;
+      const second = shared ? a.p[kind === PLANE ? 1 : 2] : v.getInt32(at+4)/100;
+      const third = shared ? (kind === PLANE ? a.p[2] : a.h) : v.getInt32(at+8)/100;
+      if (kind === PLANE) {
+        if (!planeName.test(label)) return null;
+        a.fly = [label,first,second,third,v.getInt16(base+12)/1000,v.getInt16(base+14)/1000,
+          v.getInt16(base+16)/1000,v.getInt16(base+18)/1000,v.getInt16(base+20)];
+      } else {
+        try { a.cm = JSON.parse(label); } catch (_) { return null; }
+        const name = modelName(a.cm);
+        a.cp = v.getUint32(base+14);
+        if (name === null || a.cp > 0xffffff) return null;
+        a.car = [name,first,second,third,v.getInt16(base+12)/10];
+        if (kind === RAISED) a.car.push(v.getInt32(base+18)/100);
+      }
+    }
     a.n = v.getUint32(4);
     if (v.getUint16(2)) a.id = v.getUint16(2);
     return JSON.stringify(a);
+  }
+
+  // One datagram, no inter-packet history. A nonzero length carries a
+  // full state. Zero introduces a length and change masks, one bit per
+  // byte relative to the preceding state in this same datagram.
+  function packGroup(parts, size) {
+    const out = new Uint8Array(size);
+    out[0] = 255;
+    let pos = 1, prev;
+    for (const part of parts) {
+      const start = pos;
+      if (prev) {
+        out[pos++] = 0; out[pos++] = part.length;
+        let mask = 0;
+        for (let i = 0; i < part.length && pos < start + part.length; i++) {
+          if (!(i & 7)) mask = pos++;
+          if (prev[i] !== part[i]) {
+            out[mask] |= 1 << (i & 7);
+            out[pos++] = part[i];
+          }
+        }
+      }
+      if (!prev || pos >= start + part.length) {
+        pos = start;
+        out[pos++] = part.length;
+        out.set(part, pos); pos += part.length;
+      }
+      prev = part;
+    }
+    return out.subarray(0,pos);
+  }
+  function unpackGroup(bytes) {
+    if (bytes.length > 1060 || bytes[0] !== 255) return null;
+    const states = [];
+    let prev;
+    for (let i = 1; i < bytes.length;) {
+      if (states.length >= 16) return null;
+      const size = bytes[i++];
+      let part;
+      if (size) {
+        if (i + size > bytes.length) return null;
+        part = bytes.subarray(i,i+size); i += size;
+      } else {
+        const len = bytes[i++];
+        if (!len || !prev) return null;
+        part = new Uint8Array(len);
+        let mask = 0;
+        for (let j = 0; j < len; j++) {
+          if (!(j & 7)) mask = bytes[i++];
+          if (mask & (1 << (j & 7))) part[j] = bytes[i++];
+          else if (j >= prev.length) return null;
+          else part[j] = prev[j];
+        }
+        if (i > bytes.length) return null;
+      }
+      const state = unpackState(part);
+      if (!state) return null;
+      states.push(state);
+      prev = part;
+    }
+    return states.length >= 2 ? states : null;
   }
 
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
@@ -916,15 +1074,47 @@
   function twoLines(c, take, guest, takeWorld) {
     // The guest advertises in PeerJS metadata. The owner acknowledges in
     // welcome, so a new guest joining an older room keeps sending strings.
+    let rides = !guest && c.metadata?.rideBytes === 1;
     let events = !guest && c.metadata?.eventBytes === 1;
     let compact = !guest && c.metadata && c.metadata.stateBytes === 1;
     const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
     const meta = !guest && c.metadata?.metaBytes === 1;
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
+    // The owner's uplink can carry over a thousand small state messages
+    // a second in an eight-player room. Combine independent samples only
+    // for a guest whose channel has stayed busy, never on an idle link.
+    const groups = !guest && c.metadata?.stateGroup === 1;
+    const pending = [];
+    let size = 1, busySince = -1, until = 0;
+    function flushState() {
+      if (!pending.length) return;
+      const bytes = pending.length === 1 ? pending[0] : packGroup(pending, size);
+      pending.length = 0; size = 1;
+      if (q.readyState === "open" && q.bufferedAmount <= 65536) {
+        try { q.send(bytes); } catch (_) { /* discardable movement */ }
+      }
+    }
+    function congested() {
+      if (busySince < 0 || q.bufferedAmount < 1400) return false;
+      const now = performance.now();
+      return now < until && now - busySince >= 200;
+    }
+    function queueState(data, batch) {
+      const now = performance.now();
+      if (q.bufferedAmount < 96) busySince = -1;
+      else if (busySince < 0) busySince = now;
+      if (busySince >= 0 && now - busySince >= 90) until = now + 700;
+      if (!pending.length && now >= until) return false;
+      if (size + data.length + 1 > 1060 || pending.length >= 16) flushState();
+      if (!pending.length) batch(flushState, congested());
+      pending.push(data);
+      size += 1 + data.length;
+      return true;
+    }
     const P = pair(function (s) {
       if (meta && G.CBZ.net?.tune?.metaBytes !== false) s = packMeta(s) || s;
       try { c.send(s); } catch (e) {}
-    }, function (s) {
+    }, function (s, batch) {
       if (!q || q.readyState !== "open") return false;
       const isWorld = s.charCodeAt(6) === 119 && s.startsWith('{"t":"world"');
       if (s.length > 60000) return isWorld ? "drop" : false;
@@ -933,7 +1123,9 @@
       if (q.bufferedAmount > (isWorld ? 12288 : 65536)) return "drop";
       try {
         const data = isWorld ? binary && G.CBZ.net?.tune?.worldBytes !== false && packWorld(s)
-          : compact && G.CBZ.net?.tune?.stateBytes !== false && packState(s);
+          : compact && G.CBZ.net?.tune?.stateBytes !== false && packState(s, rides && G.CBZ.net?.tune?.rideBytes !== false);
+        if (batch && groups && data && data.length <= 255 && !isWorld &&
+            G.CBZ.net?.tune?.stateGroup !== false && queueState(data, batch)) return true;
         q.send(data || s);
         return true;
       } catch (e) { return false; }
@@ -947,11 +1139,13 @@
           const welcome = JSON.parse(s);
           compact = welcome.stateBytes === 1;
           events = welcome.eventBytes === 1;
+          rides = welcome.rideBytes === 1;
         } catch (_) {}
       }
       take(s);
-    }, () => events);
+    }, () => events, congested);
     if (events) P.eventBytes = 1;
+    if (rides && compact) P.rideBytes = 1;
     // The host's loopback already supplies a world object and the guest
     // can deliver objects. Stay off the JSON path for negotiated rooms.
     if (binary && c.metadata.worldRows === 1) P.sendWorld = function (msg) {
@@ -982,6 +1176,11 @@
         if (typeof e.data === "string") P.quick(e.data);
         else if (e.data instanceof ArrayBuffer) {
           const bytes = new Uint8Array(e.data);
+          if (guest && compact && bytes[0] === 255) {
+            const states = unpackGroup(bytes);
+            if (states) for (const state of states) P.quick(state);
+            return;
+          }
           if (guest && bytes[0] === 0) {
             const m = unpackRows(bytes);
             if (m) {
@@ -1003,7 +1202,7 @@
       return P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false ? q.bufferedAmount : connBytes(c);
     };
     const stop = P.stop;
-    P.stop = function () { if (q) q.onopen = q.onmessage = null; stop(); };
+    P.stop = function () { pending.length = 0; if (q) q.onopen = q.onmessage = null; stop(); };
     P.close = function () { P.stop(); try { c.close(); } catch (e) {} };
     return P;
   }
@@ -1290,7 +1489,7 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1 } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1, rideBytes: 1, stateGroup: 1 } });
         let w = null;
         c.on("open", function () {
           done();
@@ -1353,7 +1552,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, twoLines }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, packGroup, unpackGroup, twoLines }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

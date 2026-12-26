@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=latency1226c";
+      s.src = SELFDIR + "rooms.js?v=latency1226d";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };

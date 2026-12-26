@@ -1,0 +1,103 @@
+// Simulate a congested host sending through the real room relay. Only
+// movement may wait. Every datagram must be independently decodable.
+import assert from "node:assert/strict";
+import vm from "node:vm";
+import {readFileSync} from "node:fs";
+import rooms from "../src/net/rooms.js";
+const state = (n,id,w="pistol") => ({t:"state",p:[6020+id,.14,-935.27],h:1.27,s:4.5,hp:190,w,aim:1,n,id});
+let seed=321,raw=0,total=0;
+function random(max) {
+  seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+  return Math.floor(seed/4294967296*max);
+}
+for(let j=0;j<300;j++){
+  const frames=[],parts=[];
+  let size=1;
+  for(let i=0,n=2+random(14);i<n;i++){
+    const m=state(1000+random(5000),i+1,["pistol",0,"SMG","Longname-2_2"][random(4)]);
+    m.p[2]=(random(300000)-150000)/100;
+    if(random(3)===0)m.fly=["b2_spirit",102,13,-18,.083,-.01,.998,0,137];
+    const data=rooms.packState(JSON.stringify(m),true);
+    if(size+1+data.length>1060)break;
+    size+=1+data.length;frames.push(m);parts.push(data);
+  }
+  const payload=rooms.packGroup(parts,size);
+  raw+=size;total+=payload.length;
+  assert(payload.length<=size);
+  assert.deepEqual(rooms.unpackGroup(payload).map(s=>JSON.parse(s)),frames);
+  assert.equal(rooms.unpackGroup(payload.subarray(0,-1)),null);
+}
+assert(total<raw);
+for(const malformed of [[255],[255,0],[255,0,32,0],[255,17,2],[255,255],Array(1100).fill(255)])
+  assert.equal(rooms.unpackGroup(Uint8Array.from(malformed)),null);
+console.log("300 self-contained mixed bundles,",raw,"->",total,"bytes");
+
+let now=0;
+const timers=[];
+const ctx={module:{exports:{}},ArrayBuffer,Uint8Array,DataView,TextDecoder,performance:{now:()=>now},
+  setInterval(){},clearInterval(){},setTimeout(fn,ms){timers.push({fn,ms});}};
+vm.runInNewContext(readFileSync(new URL("../src/net/rooms.js",import.meta.url),"utf8"),ctx);
+const R=ctx.module.exports;
+function peer(capable=true) {
+  const sent=[], firm=[], q={readyState:"open",bufferedAmount:120,send:s=>sent.push(s)};
+  const p=R.twoLines({metadata:{stateBytes:1,stateGroup:+capable,eventBytes:1},
+    peerConnection:{createDataChannel:()=>q},send:s=>firm.push(s)},()=>{},false);
+  p.quick("ok");sent.length=0;
+  return {p,sent,firm,q};
+}
+const relay=R.makeRelay({maxPlayers:8}),owner=relay.join({send(){},close(){}});
+owner.messageObj({t:"hello",name:"Owner"});
+const peers=Array.from({length:7},(_,i)=>peer(i!==6));
+function join(i) {
+  peers[i].handle=relay.join(peers[i].p);
+  peers[i].handle.messageObj({t:"hello",name:"Guest"+i});
+}
+function move(n){
+  now=n;owner.messageObj(state(now,1));
+}
+for(let i=0;i<4;i++)join(i);
+move(0);move(95);
+assert.equal(timers.length,0,"small rooms never wait");
+for(let i=4;i<7;i++)join(i);
+peers[4].q.bufferedAmount=0;
+move(100);move(188);
+assert.equal(timers.length,0);
+for(const p of peers)p.sent.length=p.firm.length=0;
+move(193);
+peers[1].handle.messageObj(state(194,3));
+assert.equal(timers.length,1,"all busy guests share a deadline");
+assert.equal(peers[4].sent.length,2);
+assert.equal(peers[6].sent.length,2);
+assert.equal(peers[0].sent.length,0);
+function fire(e) {
+  owner.messageObj(e==="shots"?{t:"ev",e,flash:1,l:[[0,"pistol"]],h:[]}:{t:"ev",e,to:2,dmg:5});
+}
+fire("pvp");
+assert.equal(peers[0].firm.length,1);
+assert.equal(peers[0].sent.length,1);
+const wake=timers.shift();assert.equal(wake.ms,9);wake.fn();
+const both=rooms.unpackGroup(peers[0].sent[1]).map(s=>JSON.parse(s).id);
+assert.deepEqual(both,[1,3]);
+assert.equal(peers[1].sent.length,1);
+assert.equal(peers[1].sent[0][0],8,"single sample has no extra header");
+timers.length=0;
+for (const {q} of peers)q.bufferedAmount=1700;
+move(310); move(321);
+const alarm=timers.shift();
+assert.equal(alarm.ms,33);
+const host=peers[0];
+const retries=()=>timers.filter(t=>t.ms===18).length;
+fire("shots"); await Promise.resolve();
+assert(host.sent.at(-1).startsWith("!p"));
+assert(host.firm.at(-1).startsWith("!p"));
+const before=retries();
+fire("shots");fire("pvp");
+assert(host.sent.at(-1).includes("\n!p"));
+assert.equal(retries(),before+1,"damage always gets its extra copy");
+host.p.stop();const count=host.sent.length;
+alarm.fn();
+assert.equal(host.sent.length,count,"a stopped channel sends nothing");
+for(const p of peers)p.q.bufferedAmount=0;
+timers.length=0;move(1500);
+assert.equal(timers.length,0,"ordinary delivery resumes when pressure clears");
+console.log("Room size, opt-in, pressure, single timer, combat bypass, close and recovery passed");
