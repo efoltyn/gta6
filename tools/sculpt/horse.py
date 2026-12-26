@@ -165,6 +165,9 @@ def body(h=.004, lo=(-.56, -.004, 0), hi=(1.03, 1.42, .21)):
     # ---- the head
     rows = [[*hp(q[0], q[1]), *hp(q[0], q[2]), q[3] * HL, q[4], q[5], q[6]] for q in HEAD]
     add(Sweep(rows, 5, cap=.55), .030)
+    # the gullet: up from the windpipe, in between the two halves of the jaw (or their back ends leave a ledge there)
+    add(rope([[.572, .985, 0], [.592, 1.050, 0], [.628, 1.092, 0], [.676, 1.112, 0]], [.030, .033, .032, .022]), .030)
+    G.soften(.0100, lambda x, y: ss(.095, .035, np.hypot(x - .625, y - 1.085)))
     H = lambda t, u, r, rise, rot=0., k=.016, cut=False: S(*hp(t, u), np.array(r) * HL, rise * HL, -51 + rot, k, cut)
     R = lambda P, r, rise, k=.012, cut=False: C([hp(*p) for p in P], np.array(r) * HL, np.array(rise) * HL, k, cut)
     H(.235, -.265, [.150, .160, .08], .026, 0, .014)                           # the great round cheek

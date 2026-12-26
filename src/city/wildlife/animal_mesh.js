@@ -38,7 +38,7 @@
         o.i = new Uint16Array(buf.slice(base + q.at.i, base + q.at.i + q.tri * 6));
         const P = new Float32Array(q.n * 3); for (let i = 0; i < P.length; i++) P[i] = q.lo[i % 3] + o.p[i] / 65535 * q.size[i % 3]; o.P = P;
       }
-      F.data = D; F.wait.splice(0).forEach(function (f) { f(D); });
+      F.data = D; F.points = H.points; F.wait.splice(0).forEach(function (f) { f(D); });
     }).catch(function (e) { console.error("animal " + name, e); });
     return F;
   }
@@ -166,7 +166,7 @@
             const X = nx * (by * cz - bz * cy) + ny * (cy * az - cz * ay) + nz * (ay * bz - az * by), Y = nx * (bz * cx - bx * cz) + ny * (cz * ax - cx * az) + nz * (az * bx - ax * bz), Z = nx * (bx * cy - by * cx) + ny * (cx * ay - cy * ax) + nz * (ax * by - ay * bx); nx = X; ny = Y; nz = Z;
           }
           const l = Math.hypot(nx, ny, nz) || 1; N[v * 3] = nx / l; N[v * 3 + 1] = ny / l; N[v * 3 + 2] = nz / l;
-          U[v * 2] = S.t[i * 2] / 65535; U[v * 2 + 1] = S.t[i * 2 + 1] / 65535; M[v * 3] = K_[nm]; if (S.s) { M[v * 3 + 1] = S.s[i * 2] / 255; M[v * 3 + 2] = S.s[i * 2 + 1] / 255; }
+          U[v * 2] = S.t[i * 2] / 65535; U[v * 2 + 1] = S.t[i * 2 + 1] / 65535; M[v * 3] = K_[nm] || 0; if (S.s) { M[v * 3 + 1] = S.s[i * 2] / 255; M[v * 3 + 2] = S.s[i * 2 + 1] / 255; }
           for (let k = 0; k < 4; k++) { const bn = S.b[i * 4 + k]; SI[v * 4 + k] = s ? FLIP[bn] : bn; SW[v * 4 + k] = S.w[i * 4 + k]; }
         }
         for (let i = 0; i < I.length; i += 3) { IX[x++] = v0 + I[i]; IX[x++] = v0 + I[i + (s ? 2 : 1)]; IX[x++] = v0 + I[i + (s ? 1 : 2)]; }
@@ -225,7 +225,7 @@
   };
   const FACES = ["none", "none", "star", "star", "strip", "blaze", "blaze", "snip", "starsnip", "bald"];
   const FACE = { none: [0, 0, 0], star: [1, 0, 0], strip: [.8, .35, 0], blaze: [1, 1, .6], snip: [0, 0, 1], starsnip: [1, 0, 1], bald: [1, 1.9, 1], collar: [0, 0, 0] };
-  const col = function (h) { const c = new THREE.Color(); c.setRGB(lin(h >> 16 & 255), lin(h >> 8 & 255), lin(h & 255)); return c; };
+  const col = function (h) { const c = new THREE.Color(); const r = lin(h >> 16 & 255), g = lin(h >> 8 & 255), b = lin(h & 255), y = (.3 * r + .59 * g + .11 * b) * .27; c.setRGB(r * .73 + y, g * .73 + y, b * .73 + y); return c; };      // (the game's own grade puts the colour back)
   function lin(v) { v /= 255; return v <= .04045 ? v / 12.92 : Math.pow((v + .055) / 1.055, 2.4); }
   function pickCoat(r, breed) {
     const T = { thoroughbred: "bay bay dark_bay dark_bay chestnut chestnut black grey", quarter: "sorrel sorrel chestnut bay buckskin palomino black roan dark_bay", mustang: "bay sorrel buckskin roan pinto black grey dark_bay chestnut palomino", arabian: "grey white bay chestnut black", paint: "pinto", draft: "bay black roan chestnut", pony: "pinto palomino chestnut bay buckskin black" }[breed] || "bay chestnut sorrel black grey palomino buckskin"; const L = T.split(" "); return L[Math.floor(r() * L.length)];
@@ -316,7 +316,7 @@
     "c *= mix( .62, 1., smoothstep( 0., .25, tip ) ); cbzGloss = .30 + .7 * L * L; diffuseColor.rgb = c; diffuseColor.a = 1.; }",
   ].join("\n");
   function material(kind, hair, U) {
-    const m = new THREE.MeshPhongMaterial({ specular: hair ? 0x3a3632 : 0x4a4540, shininess: hair ? 26 : 15, side: hair ? THREE.DoubleSide : THREE.FrontSide });
+    const m = new THREE.MeshPhongMaterial({ specular: hair ? 0x24211e : 0x211d19, shininess: hair ? 22 : 11, side: hair ? THREE.DoubleSide : THREE.FrontSide });
     if (hair) m.map = pic("hair.webp"); else { m.normalMap = pic(kind + "_n.webp"); m.normalScale.set(1, 1); }
     m.name = hair ? "sculpt-hair" : "sculpt-coat"; m.defines = hair ? { SCULPT_HAIR: 1 } : { SCULPT_SKIN: 1 };
     m.onBeforeCompile = function (sh) {
@@ -343,7 +343,7 @@
       uFace: { value: new THREE.Vector3(f[0], f[1], f[2]) }, uLegs: { value: new THREE.Vector4(l[0], l[1], l[2], l[3]) }, uHead: { value: new THREE.Vector4(N.poll[0], N.poll[1], N.hx[0], N.hu[0]) },
       uSeed: { value: ((spec.seed || 0) * .61803) % 7 }, uWet: { value: 0 }, uSway: { value: new THREE.Vector4(0, 0, 0, .004) }, uT: S,
     };
-    const M = rig.mesh; M.material = material(rig.T.sculpt, false, U); if (spec.race) M.material.shininess = 22;
+    const M = rig.mesh; M.material = material(rig.T.sculpt, false, U); if (spec.race) M.material.shininess = 17;
     if (rig.T.hair) {
       const h = rig.hair = new THREE.SkinnedMesh(rig.T.hair[0], material(rig.T.sculpt, true, U)); h.bindMode = "detached"; h.bind(M.skeleton, new THREE.Matrix4()); h.boundingSphere = rig.T.sphere; h.boundingBox = null; h.name = "hair"; h.scale.copy(M.scale); h.castShadow = true;
       rig.group.add(h); h.onBeforeRender = function () { S.value = performance.now() * .001 % 1000; };
@@ -392,5 +392,5 @@
   /* near and far shape */
   function lod(rig, far) { rig.mesh.geometry = rig.T.geo[far ? 1 : 0]; if (rig.hair) rig.hair.geometry = rig.T.hair[far ? 1 : 0]; }
 
-  CBZ.animalMesh = { KINDS: KINDS, BUILD: BUILD, COATS: COATS, FACES: FACES, template: template, dress: dress, pick: pick, lod: lod, file: file, bend: bend, wear: wear, silks: silks };
+  CBZ.animalMesh = { KINDS: KINDS, BUILD: BUILD, COATS: COATS, FACES: FACES, template: template, dress: dress, pick: pick, lod: lod, file: file, bend: bend, build: build, noise: noise, wear: wear, silks: silks };
 })();
