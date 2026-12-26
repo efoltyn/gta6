@@ -80,7 +80,7 @@
     T = {
       gaits: gs.map(function (g, i) { return { name: k + i, off: g.off, duty: g.duty, lift: g.lift * h / Kq }; }), trans: [],
       vMove: .05 * sqrt(h), turnMove: .3, turnF: 1.25 * sqrt(Kq) / sqrt(h), settleRate: 2.4 / sqrt(max(.3, h)), restLift: .05 * h / Kq, restStep: .1 * h / Kq,
-      passT: .32, reach: k === "elephant" ? .95 : k === "cat" ? 1.2 : k === "greyhound" ? 1.3 : 1.08,
+      passT: .32, reach: k === "elephant" ? .95 : k === "cat" ? 1.2 : k === "greyhound" ? 1.3 : k === "horse" ? 1.22 : 1.08,
       pick: function (G, v) {
         const F = v * v * fr; let i = G.gait || 0;
         while (i < gs.length - 1 && F > gs[i].up * 1.15) i++;
@@ -446,7 +446,7 @@
     if (st.sleep > .3) { ly = lerp(ly, D.lie === "cat" ? .3 : 1.15 * (st.side || 1), st.sleep); }
     st.look = ease(st.look, ly, c.lookYaw != null ? 6 : 2.6, dt); st.lookP = ease(st.lookP, lp, 4, dt);
     // the nod: up as the forehand comes down, against the stride (a rider's rein feels it)
-    const nod = (D.nod == null ? .06 : D.nod) * k.walk * k.mv * sin(2 * TAU * k.ph + 1.2) - .1 * k.run * cos(TAU * (k.ph - gather(st.G.mix)));
+    const nod = (D.nod == null ? .06 : D.nod) * k.walk * k.mv * sin(2 * TAU * k.ph + 1.2) - (D.runNod || .1) * k.run * cos(TAU * (k.ph - gather(st.G.mix)));
     // carriage
     const car = (D.carry || 0) * (1 - gr) + (.22 * st.up - (D.runNeck == null ? .22 : D.runNeck) * k.run - .5 * st.crouch) * (1 - gr) - 1.15 * st.gore - (c.low || 0);
     let n0 = car * .55 - gr * P.k * .62 - .5 * st.sleep, n1 = car * .3 - gr * P.k * .24 - .15 * st.sleep, n2 = car * .15 - gr * P.k * .14;

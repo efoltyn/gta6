@@ -71,7 +71,7 @@
       j: { pelvis: [-.315, .88], loin: [-.115, .86], chest: [.09, .86], n0: [.405, .805], n1: [0.4979, 0.9671], n2: [0.585, 1.073], head: [0.662, 1.165], blade: [.245, .93], S: [.395, .675], E: [.265, .57], C: [.30, .305], F: [.297, .11], hip: [-.335, .80], K: [-.25, .575], A: [-.432, .345], f: [-.42, .112] },
       zf: .088, zh: .094, footF: .350, footH: -.368, saddle: [.10, .952, .168], half: .166, belly: .50, length: .97, eye: [.7779, 1.2254, .0544, .0205], ear: [.672, 1.252, .048],
       tail: [[-.468, .925], [-.518, .79], [-.525, .62], [-.528, .44]],
-      move: { gait: "horse", lie: "horse", carry: -.10, grazeHead: 1.36, nod: .05, tailRun: .5, swish: 3, toe: .078, runNeck: .36, feet: "hoof" },
+      move: { gait: "horse", lie: "horse", carry: -.10, grazeHead: 1.36, nod: .05, runNod: .17, tailRun: .5, swish: 3, toe: .078, runNeck: .42, feet: "hoof" },
     },
   };
 
