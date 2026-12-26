@@ -226,8 +226,8 @@
 
   // ---------------------------------------------------------------- state
   const ST = { open: false, app: "home", tradeQty: 1, sSel: null, sPicker: false, sFilter: "Public", sIndustry: "", sReturn: 0,
-    callList: "", arrestTarget: null, scroll: { call: 0, news: 0, calls: 0, inmates: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
-    maxScroll: { news: 0, calls: 0, inmates: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    callList: "", arrestTarget: null, scroll: { call: 0, news: 0, calls: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
+    maxScroll: { news: 0, calls: 0, arrests: 0, social: 0, stocks: 0, zillow: 0, carvana: 0, cams: 0, rounds: 0 },
     zTab: "all", zSort: "asc", zSel: null, cTab: "cars", cSort: "asc", cSel: null,
     camTab: "owned", camId: null,
     hits: [], dirty: true, paintT: 0, toast: null, toastOk: false, toastUntil: 0, fpFrame: -9, frame: 0, buzzUntil: 0, ringT: 0, opens: 0, taps: 0 };
@@ -551,13 +551,6 @@
     list("rounds", rows);
   }
 
-  function marineText(q) {
-    if (!q) return "";
-    if (q.reported) return Number.isFinite(q.eta) ?
-      (q.eta > 0 ? "Patrol ETA " + Math.ceil(q.eta) + " s" : "Patrol nearby") : "Report received";
-    return q.calling ? "Calling police…" : q.canCall ? "Report pirate attack" : "Line unavailable";
-  }
-
   function drawHome() {
     const Ap = A();
     const un = Ap ? Ap.unread() : { news: 0, calls: 0, social: 0 };
@@ -675,7 +668,7 @@
   }
   function directoryRow(name, details, action, select, danger) {
     return function (y) {
-      const h = 94 + Math.max(0, details.length - 1) * 30;
+      const h = 64 + details.length * 30;
       font(25, "800"); ctx.fillStyle = danger ? C.red : C.blue; ctx.textAlign = "right"; ctx.textBaseline = "top";
       ctx.fillText(action, CW - 28, y + 16);
       const w = CW - 72 - ctx.measureText(action).width;
@@ -693,38 +686,29 @@
     else setApp("calls");
   }
   function drawDirectory() {
-    const Ap = A(), orders = ST.app === "arrests", target = ST.arrestTarget;
-    header(orders ? "Arrest orders" : "Jail visits", jailBack);
+    const Ap = A(), target = ST.arrestTarget;
+    header("Arrest orders", jailBack);
     const rows = [];
     const feedback = result => {
       ST.scroll[ST.app] = 0;
       showToast(result.msg, result.ok);
     };
     if (ST.toast) rows.push(y => drawToastBanner(y + 4) + 4);
-    if (orders && target) {
+    if (target) {
       rows.push(directoryRow(target.name, [target.title || "Contact"], "", null));
-      rows.push(directoryRow("Issue arrest order", ["Send police to detain this person"], "Confirm", () => {
+      rows.push(directoryRow("Issue arrest order", [], "Confirm", () => {
         ST.arrestTarget = null;
         feedback(Ap.orderArrest(target));
       }, true));
-      rows.push(directoryRow("Cancel", ["Return to the list"], "Back", jailBack));
+      rows.push(directoryRow("Cancel", [], "", jailBack));
       rows.forEach(r => r.col = 0);
-    } else if (orders) {
+    } else {
       const targets = Ap.jailTargets();
       if (!targets.length) rows.push(emptyRow("No eligible contacts."));
       for (const p of targets) rows.push(directoryRow(p.name, [p.title || "Contact"], "Select", () => {
         ST.arrestTarget = { id:p.id, name:p.name, title:p.title, sid:p.sid };
         ST.scroll.arrests = 0; ST.toast = null; ST.dirty = true;
       }));
-    } else {
-      const inmates = Ap.inmates();
-      if (!inmates.length) rows.push(emptyRow("No one in custody."));
-      for (const r of inmates) {
-        const access = CBZ.jailVisits.access(r);
-        const details = [r.facility?.name || "Jail"];
-        if (access?.msg) details.push(access.msg);
-        rows.push(directoryRow(r.name || "Unknown", details, "Visit", () => feedback(Ap.visitInmate(r.id))));
-      }
     }
     list(ST.app, rows);
   }
@@ -735,19 +719,21 @@
     const cs = Ap ? Ap.contacts() : [];
     const nMiss = Ap && Ap.missedCount ? Ap.missedCount() : 0;
     const rows = [];
-    const q = CBZ.pirateEmergency?.();
-    if (q) {
-      const ready = q.canCall && !q.calling && !q.reported;
-      lastMarine = marineText(q);
-      rows.push(directoryRow("Marine Police", [lastMarine], ready ? "Call" : "", ready ? () => {
-        if (Ap.callPolice()) dialTone();
-      } : null));
-    }
-    if (CBZ.jailVisits && Ap?.inmates) {
-      const count = Ap.inmates().length;
-      rows.push(directoryRow("Jail visits", [count ? count + " in custody" : "No one in custody"], "View", () => setApp("inmates")));
-      if (Ap.isPresident()) rows.push(directoryRow("Arrest orders", ["Choose a person to detain"], "View", () => setApp("arrests")));
-    }
+    const dial = r => { if (r?.dialing) dialTone(); if (r) ST.dirty = true; };
+    rows.push(sectionTitle("Contacts"));
+    cs.forEach(function (c) {
+      rows.push(function (y) {
+        const h = 84;
+        avatar(66, y + h / 2, 28, c.name, kindColor(c.kind));
+        font(29, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+        ctx.fillText(lines(c.name, CW - 170, 1)[0] || "", 112, y + h / 2);
+        if (c.pending || Ap.pending?.(c.id)) { ctx.fillStyle = C.green; ctx.beginPath(); ctx.arc(CW - 44, y + h / 2, 9, 0, Math.PI * 2); ctx.fill(); }
+        ctx.fillStyle = C.line; ctx.fillRect(112, y + h - 1, CW - 144, 2);
+        hit(0, y, CW, h, () => dial(Ap.call(c.id)), true, "Call " + c.name);
+        return h;
+      });
+    });
+    const nContacts = rows.length;
     if (log.length) {
       rows.push(function (y) {
         font(22, "700"); ctx.fillStyle = C.dim; ctx.textAlign = "left"; ctx.textBaseline = "top";
@@ -770,30 +756,14 @@
           ctx.fillText(e.when || "", CW - 32, y + 20);
           ctx.textAlign = "left";
           if (L.length) { font(23, "500"); ctx.fillStyle = e.missed ? "#ffd2cf" : C.dim; L.forEach(function (l, i) { ctx.fillText(l, 70, y + 54 + i * 30); }); }
-          else if (e.role) { font(22, "500"); ctx.fillStyle = C.dim; ctx.fillText(lines(e.role, CW - 150, 1)[0] || "", 70, y + 52); }
+          else if (e.role && e.id !== "police-dispatch") { font(22, "500"); ctx.fillStyle = C.dim; ctx.fillText(lines(e.role, CW - 150, 1)[0] || "", 70, y + 52); }
           ctx.fillStyle = C.line; ctx.fillRect(70, y + h - 1, CW - 102, 2);
-          if (e.callable) hit(0, y, CW, h, function () { const r = Ap.callBack(e.n); if (r) ST.dirty = true; }, true);
+          if (e.callable) hit(0, y, CW, h, function () { dial(Ap.callBack(e.n)); }, true);
           return h;
         });
       });
     }
-    const nLog = rows.length;
-    rows.push(sectionTitle("Contacts"));
-    if (!cs.length) rows.push(emptyRow("No one yet."));
-    cs.forEach(function (c) {
-      rows.push(function (y) {
-        const h = 96;
-        avatar(66, y + h / 2, 30, c.name, kindColor(c.kind));
-        font(29, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "top";
-        ctx.fillText(lines(c.name, CW - 170, 1)[0] || "", 112, y + 18);
-        if (c.role) { font(23, "500"); ctx.fillStyle = C.dim; ctx.fillText(lines(c.role, CW - 170, 1)[0] || "", 112, y + 54); }
-        if (c.pending || (Ap.pending && Ap.pending(c.id))) { ctx.fillStyle = C.green; ctx.beginPath(); ctx.arc(CW - 44, y + h / 2, 9, 0, Math.PI * 2); ctx.fill(); }
-        ctx.fillStyle = C.line; ctx.fillRect(112, y + h - 1, CW - 144, 2);
-        hit(0, y, CW, h, function () { const r = Ap.call(c.id); if (r) ST.dirty = true; }, true);
-        return h;
-      });
-    });
-    if (nLog) rows.forEach(function (r, i) { r.col = i < nLog ? 0 : 1; });
+    rows.forEach((r,i) => { r.col = i < nContacts ? 0 : 1; });
     list("calls", rows);
   }
 
@@ -816,8 +786,6 @@
   const TALL = { top: 400, bottom: 800, hang: 900, hangR: 46 }, SIDE = { top: WT + 14, bottom: WB - 10, hang: SHIFT + 424, hangR: 46 };
   function drawCall(c) {
     const Ap = A(), CALL = WIDE ? SIDE : TALL;
-    const marine = c.id === "marine-dispatch", q = marine && CBZ.pirateEmergency?.();
-    if (marine) lastMarine = marineText(q) + c.state;
     ctx.save(); if (WIDE) ctx.translate(0, -26);
     avatar(CW / 2, 149, 48, c.name, c.incoming ? C.green : "#2d6cdf");
     font(32, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
@@ -825,7 +793,7 @@
     font(21, "500"); ctx.fillStyle = C.dim;
     if (c.role) ctx.fillText(lines(c.role, CW - 60, 1)[0] || "", CW / 2, 245);
     const s = Math.floor(c.since || 0);
-    if (marine) ctx.fillText(c.state === "talk" ? "Dialing…" : q?.reported ? marineText(q) : "Call ended", CW / 2, 270);
+    if (c.dialing) ctx.fillText("Dialing…", CW / 2, 270);
     else ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 270);
     font(23, "600"); ctx.fillStyle = C.text;
     lines(c.reply || c.line, CW - 52, 3).forEach(function (l, i) { ctx.fillText(l, CW / 2, 303 + i * 27); });
@@ -2050,8 +2018,6 @@
     if (ctx.setTransform) ctx.setTransform(cvScale, 0, 0, cvScale, 0, 0);
     ST.hits.length = 0;
     lastClock = clockText();
-    // Taps repaint between ticks. Compare against what is actually on the glass.
-    lastMarine = "";
     const gr = ctx.createLinearGradient(0, 0, 0, CH);
     gr.addColorStop(0, C.bg1); gr.addColorStop(1, C.bg0);
     ctx.fillStyle = gr; ctx.fillRect(0, 0, CH, CH);
@@ -2060,12 +2026,13 @@
     const Ap = A();
     const conv = Ap ? Ap.conv() : null;
     const ring = Ap ? Ap.ringing() : null;
+    lastCall = conv?.state;
     if (!conv) ST.callList = "";
     if (conv) { syncCamFeed(null); drawCall(conv); }
     else if (ring) { syncCamFeed(null); drawIncoming(ring); }
     else if (ST.app === "news") { syncCamFeed(null); drawNews(); }
     else if (ST.app === "calls") { syncCamFeed(null); drawCalls(); }
-    else if (ST.app === "inmates" || ST.app === "arrests") { syncCamFeed(null); drawDirectory(); }
+    else if (ST.app === "arrests") { syncCamFeed(null); drawDirectory(); }
     else if (ST.app === "social" && CBZ.hollerScreen) CBZ.hollerScreen.draw(UI);
     else if (ST.app === "stocks") { syncCamFeed(null); drawStocks(); }
     else if (ST.app === "rounds") { syncCamFeed(null); drawRounds(); }
@@ -2370,7 +2337,7 @@
         const Ap = A();
         if (k === "p") close();
         else if (Ap && Ap.conv() && Ap.conv().state === "talk") { Ap.hangup(); paint(); }
-        else if (ST.app === "inmates" || ST.app === "arrests") { jailBack(); paint(); }
+        else if (ST.app === "arrests") { jailBack(); paint(); }
         else if (ST.app === "zillow" && ST.zSel) { ST.zSel = null; paint(); }
         else if (ST.app === "carvana" && ST.cSel) { ST.cSel = null; paint(); }
         else if (ST.app === "stocks" && (ST.sSel || ST.sPicker)) { marketHome(); paint(); }
@@ -2425,12 +2392,12 @@
   }
 
   // ---------------------------------------------------------------- the frame
-  let wasRinging = false, lastMarine = "";
+  let wasRinging = false, lastCall;
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     ST.frame++;
     ST.clock = (ST.clock || 0) + dt;
-    if (dialGain && !CBZ.pirateEmergency?.()?.calling) { dialGain.disconnect(); dialGain = null; }
+    if (dialGain && !A()?.conv()?.dialing) { dialGain.disconnect(); dialGain = null; }
     if (g.mode !== "city") {
       if (ST.open) close(false);
       if (VIEW) VIEW.visible = false;
@@ -2471,14 +2438,11 @@
     const moved = ST.app === "zillow" && ST.zSort === "nearest" && !ST.zSel && pos &&
       Math.hypot(pos.x - nearestX, pos.z - nearestZ) >= 1;
     ST.paintT += dt;
-    if (ST.app === "inmates" && ST.paintT > 1) ST.dirty = true;
+    if (ST.app === "calls" && ST.paintT > 1) ST.dirty = true;
     if (ST.app === "news" && CBZ.hollerScreen && CBZ.hollerScreen.work(dt)) ST.dirty = true;
     if (ST.app === "social" && CBZ.hollerScreen) { const HS = CBZ.hollerScreen, n = CBZ.holler ? CBZ.holler.changed() : 0; if (HS.work(dt) || n !== ST.hollerN || ST.paintT > 1 / HS.busy()) { ST.hollerN = n; ST.dirty = true; } }
     const conv = Ap?.conv();
-    const onMarineLine = conv?.id === "marine-dispatch";
-    const marine = onMarineLine || (ST.app === "calls" && !ring && !conv)
-      ? marineText(CBZ.pirateEmergency?.()) + (onMarineLine ? conv.state : "") : "";
-    if (marine !== lastMarine) ST.dirty = true;
+    if (conv?.state !== lastCall) ST.dirty = true;
     const live = !!(ST.app === "stocks" || ST.app === "rounds" || moved || ring || conv);
     const toastDone = !!(ST.toast && (ST.clock || 0) >= ST.toastUntil);
     if (toastDone) { ST.toast = null; ST.dirty = true; }

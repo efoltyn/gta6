@@ -87,6 +87,27 @@
     if(seen||C.cityLaw?.copWitness?.(x,z))C.netReport(r,heat,type,x,z);
     else C.cityTagWitnesses?.(x,z,heat,type,r);
   };
+  // A caller is not a suspect. Use the host's position for that player
+  // and the same finite fleet as a local phone call, never a crime sensor.
+  C.netCallPolice=()=>{
+    if(!net.guest()||g.mode!=="city")return false;
+    send(net.hostId,"callPolice",{});
+    return true;
+  };
+  net.onEv("callPolice",m=>{
+    if(!target(m.id))return;
+    const r=actor(m.id),p=coord(r);
+    if(!p||r.loading||r.dead||!Number.isFinite(p.x+p.z))return;
+    const now=performance.now();
+    if(now<(r._nextPoliceCall||0))return;
+    r._nextPoliceCall=now+1900;
+    if(C.cityWaterAt?.(p.x,p.z)){
+      const boat=C.cityCars?.find(b=>b?.pos && C.isMarineHull?.(b) &&
+        Math.hypot(b.pos.x-p.x,b.pos.z-p.z)<(b._hullSpec?.loa||10)*.6 &&
+        (b._deckRig?.contains?.(p.x,p.y,p.z)||Math.hypot(b.pos.x-p.x,b.pos.z-p.z)<5));
+      if(boat)C.marinePolice?.assist(boat);
+    } else C.cityPoliceDispatch?.(p.x,p.z);
+  });
   // A quiet drawer theft in a guest's view still needs a real witness in
   // the host's street. A tripped sensor can dispatch without identifying
   // the masked person, or add a location to an existing identified call.

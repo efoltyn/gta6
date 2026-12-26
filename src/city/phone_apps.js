@@ -165,13 +165,13 @@
      from a person. A missed call keeps what the caller wanted (PENDING,
      below) until it is answered or goes stale, and leaves one line to read
      ("Call me. It's Kesh."). Every row is a number you can ring. */
-  const MARINE = "marine-dispatch";
+  const POLICE = "police-dispatch"; // "police" is the commissioner, a separate person.
   const LOG = [];
   let LOG_SEQ = 0;
   function hourNow() { try { const h = CBZ.citySunHour ? +CBZ.citySunHour() : NaN; return isFinite(h) ? h : null; } catch (e) { return null; } }
   function logEntry(dir, who, text) {
     const last = LOG[LOG.length - 1];
-    if (who.id !== MARINE && last && last.dir === dir && last.name === who.name && last.text === clean(text || "") && CLOCK - last.t < 5) { last.t = CLOCK; return last; }
+    if (who.id !== POLICE && last && last.dir === dir && last.name === who.name && last.text === clean(text || "") && CLOCK - last.t < 5) { last.t = CLOCK; return last; }
     const e = { n: ++LOG_SEQ, dir: dir, id: who.id || null, alt: who.alt || null, name: clean(who.name), role: clean(who.role || ""),
       text: clean(text || ""), t: CLOCK, day: day(), hr: hourNow(), returned: dir !== "missed" };
     LOG.push(e);
@@ -254,7 +254,11 @@
      CALLS
      ======================================================================== */
   function contacts() {
-    const out = [];
+    const out = [{ id: POLICE, name: "Police", kind: "service" }];
+    if (CBZ.jailVisits) {
+      const facilities = new Set(inmates().map(facilityName));
+      for (const name of facilities) out.push({ id: "facility:" + name, name, kind: "service" });
+    }
     const me = us();
     if (me) {
       // the one who speaks for the crowd at your gate, while there is one
@@ -291,6 +295,7 @@
   }
   // Keep the jail directory tied to live custody records. A caller or a
   // missed message may still be on the phone after release or transfer.
+  function facilityName(r) { return r.facility?.name || "Jail"; }
   function inmates() {
     const records = CBZ.custody?.held?.() || [];
     return records.filter(r => r.agency !== "gang" && (r.status === "held" || r.status === "convicted"));
@@ -663,7 +668,7 @@
   function publicConv() {
     if (!CONV) return null;
     return {
-      id: CONV.id, name: CONV.name, role: CONV.role, line: CONV.line, incoming: !!CONV.incoming, state: CONV.state,
+      id: CONV.id, dialing: !!CONV.dialing && CONV.state === "talk", name: CONV.name, role: CONV.role, line: CONV.line, incoming: !!CONV.incoming, state: CONV.state,
       reply: CONV.reply || "", since: CLOCK - CONV.t0,
       choices: CONV.state === "talk" ? CONV.choices.map(function (c) { return { id: c.id, label: c.label }; }) : [],
     };
@@ -742,30 +747,47 @@
   function returned(id) {
     for (let i = 0; i < LOG.length; i++) if (LOG[i].dir === "missed" && LOG[i].id === id) LOG[i].returned = true;
   }
-  // The marine desk shares the ordinary line, log and hang-up control.
-  // The raid owns the connection time, losses of signal and dispatch.
-  function dialMarine() {
-    if (RINGING || CONV) return null;
+  // A single number. An active boarding owns its own two-second timer.
+  // Ordinary calls dispatch at connection, never just by opening Contacts.
+  function dialPolice() {
+    const p = CBZ.player;
+    if (RINGING || CONV || g.mode !== "city" || g.state !== "playing" || !p || p.dead || g.busted) return null;
     const q = CBZ.pirateEmergency?.();
-    if (!liveMarine(q) || !CBZ.pirateCallPolice?.()) return null;
-    const entry = logEntry("out", { id: MARINE, name: "Marine Police", role: "Calling" });
-    CONV = { id: MARINE, name: entry.name, role: "Emergency line", line: "Reporting a pirate attack",
-      choices: [], state: "talk", t0: CLOCK, entry };
+    const raid = !!(q?.canCall && CBZ.pirateCallPolice?.());
+    const entry = logEntry("out", { id: POLICE, name: "Police" });
+    const choices = [];
+    if (!raid && !q?.reported && isPresident() && jailTargets().length) {
+      choices.push({id:"patrol",label:"Send a patrol"}, {id:"orders",label:"Order an arrest"});
+    }
+    CONV = { id: POLICE, name: entry.name, role: "", line: choices.length ? "What do you need?" : "",
+      choices, state: "talk", t0: CLOCK, entry, raid, dialing: !choices.length };
     return publicConv();
   }
-  function liveMarine(q) {
-    return g.state === "playing" && g.mode === "city" && !CBZ.player?.dead && !g.busted &&
-      q?.canCall && !q.calling && !q.reported;
-  }
-  function checkMarine() {
-    const q = CBZ.pirateEmergency?.();
-    if (q?.calling && !q.reported) return;
-    const ok = !!q?.reported;
-    CONV.entry.role = ok ? "Position received" : "Call interrupted";
-    CONV.reply = ok ? "We have your position." : "Connection lost.";
-    CONV.state = "done";
-    CONV.endAt = CLOCK + END_HOLD;
-    if (ok) speak(CONV.reply);
+  function checkPolice() {
+    const p = CBZ.player, c = CONV, q = CBZ.pirateEmergency?.();
+    if (!c.dialing) return;
+    const connected = p?.pos && !p.dead && !g.busted && g.mode === "city" && g.state === "playing";
+    if (connected && (c.raid ? q?.calling && !q.reported : CLOCK - c.t0 < 2)) return;
+    let ok = false, reply = "Connection lost.";
+    if (connected && (c.raid || q?.reported)) {
+      ok = !!q?.reported;
+      if (ok) reply = Number.isFinite(q.eta) && q.eta > 0 ? "Patrol ETA " + Math.ceil(q.eta) + " s" : "We have your position.";
+    } else if (connected && q?.canCall && CBZ.pirateCallPolice?.()) {
+      // A raid began while the phone was ringing.
+      c.raid = true;
+      return;
+    } else if (connected) {
+      const {x, y, z} = p.pos;
+      const boat = p.driving && CBZ.isMarineHull?.(p._vehicle) ? p._vehicle :
+        CBZ.cityCars?.find(b => b?._deckRig?.active && CBZ.isMarineHull?.(b) && b._deckRig.contains?.(x,y,z));
+      const guest = CBZ.net?.guest?.();
+      ok = guest ? !!CBZ.netCallPolice?.() : boat ? !!CBZ.marinePolice?.assist(boat) :
+        !CBZ.cityWaterAt?.(x,z) && !!CBZ.cityPoliceDispatch?.(x,z);
+      reply = ok ? (guest ? "We have your position." : "A patrol is on the way.") : "No units available.";
+    }
+    c.entry.role = ok ? "Position received" : connected && !c.raid ? "No units available" : "Call interrupted";
+    c.reply = reply; c.state = "done"; c.endAt = CLOCK + END_HOLD;
+    speak(reply);
   }
   /* RING SOMEBODY. id is a contact, or a number from the log (who carries
      the name and title the log kept, so a caller who is not in Contacts,
@@ -773,14 +795,23 @@
      something and it still stands, that is what he says; if it is gone,
      he says so and you get his usual verbs. */
   function dial(id, who) {
-    if (id === MARINE) return dialMarine();
+    if (id === POLICE) return dialPolice();
     if (CONV && CONV.state === "talk") return publicConv();
     if (!id) return null;
     const c = contactById(id) || (who && who.alt ? contactById(who.alt) : null);
     const name = (who && who.name) || (c && c.name), role = (who && who.role) || (c && c.role) || "";
     if (!name) return null;
     let line = null, choices = [], onDrop = null, matter = false;
-    if (id.startsWith("booking:")) {
+    if (id.startsWith("facility:")) {
+      const facility = id.slice(9);
+      const here = inmates().filter(r => facilityName(r) === facility);
+      line = here.length ? "Who are you here to see?" : "They’re no longer here.";
+      choices = here.map(r => ({ id:"visit:" + r.id, label:"Visit " + r.name, run() {
+        if (!inmates().some(a => a.id === r.id && facilityName(a) === facility)) return {ok:false,why:"They’re no longer here."};
+        const result = visitInmate(r.id);
+        return {ok:result.ok,line:result.msg,why:result.msg};
+      } }));
+    } else if (id.startsWith("booking:")) {
       const current = booking(inmates().find(r => "booking:" + r.id === id));
       delete PENDING[id];
       line = current ? current.line : "That person is no longer in custody.";
@@ -839,6 +870,14 @@
     for (let i = 0; i < CONV.choices.length; i++) if (CONV.choices[i].id === choiceId) ch = CONV.choices[i];
     if (!ch && choiceId === "threaten") ch = CONV.choices.find(c => c.label === "Threaten");
     if (!ch) return null;
+    if (CONV.id === POLICE) {
+      if (ch.id === "orders") {
+        CONV = null;
+        return {ok:CBZ.phoneOpen("arrests")};
+      }
+      CONV.dialing = true; CONV.choices = []; CONV.line = ""; CONV.t0 = CLOCK;
+      return {ok:true};
+    }
     let r = null;
     try { r = ch.run ? ch.run() : { ok: true }; } catch (e) { r = { ok: false, why: "The line went dead." }; }
     if (ch.id === "mv-threaten" && r && r.pending) rememberThreat(CBZ.frontier.realm.id(+CONV.id.slice(5)));
@@ -855,12 +894,12 @@
   function hangup() {
     if (!CONV) return false;
     if (CONV.state === "talk") {
-      if (CONV.id === MARINE) {
-        checkMarine();
-        if (CONV.state === "talk") {
-          CBZ.pirateCancelCall?.();
-          CONV.entry.role = "Cancelled";
+      if (CONV.id === POLICE) {
+        if (CONV.raid) {
+          checkPolice();
+          if (CONV.state === "talk") CBZ.pirateCancelCall?.();
         }
+        if (CONV.state === "talk" && CONV.dialing) CONV.entry.role = "Cancelled";
       } else if (CONV.onDrop) { try { CONV.onDrop(); } catch (e) {} }
       else if (CONV.matter) keepPending(CONV.id, CONV.line, CONV.callbackChoices);
     }
@@ -1061,7 +1100,7 @@
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
-    if (CONV?.id === MARINE && CONV.state === "talk") checkMarine();
+    if (CONV?.id === POLICE && CONV.state === "talk") checkPolice();
     // A greeting without business used to end by itself. Leave a moment to
     // respond, then free the line even if the player put the phone away.
     if (CONV && CONV.state === "talk" && CONV.idleEnd && CLOCK >= CONV.idleEnd) hangup();
@@ -2198,7 +2237,7 @@
         const id = e.id || targetOfName(e.name);
         // a staffer you let go is not on the other end any more
         if (id && isStaff(id) && !staffPerson(id)) continue;
-        out.push({ n: e.n, dir: e.dir, id: id, name: e.name, role: e.role, text: e.text, when: whenText(e), missed: e.dir === "missed" && !e.returned, callable: id === MARINE ? !!liveMarine(CBZ.pirateEmergency?.()) : !!id });
+        out.push({ n: e.n, dir: e.dir, id: id, name: e.name, role: e.role, text: e.text, when: whenText(e), missed: e.dir === "missed" && !e.returned, callable: !!id });
       }
       return out;
     },
@@ -2207,7 +2246,7 @@
     pending: function (id) { const p = pendingFor(id); return p ? { line: p.line, choices: p.choices.map(function (c) { return c.label; }) } : null; },
     recents: function () { return LOG.filter(function (e) { return e.dir === "missed" || e.dir === "text"; }).reverse().map(function (e) { return { name: e.name, text: e.text, kind: e.dir }; }); },
     contacts: contacts, inmates, visitInmate, jailTargets, orderArrest, isPresident,
-    call: call, callPolice: dialMarine, choose: choose, hangup: hangup, conv: publicConv,
+    call: call, callPolice: dialPolice, choose: choose, hangup: hangup, conv: publicConv,
     ring: ring, ringing: ringing, answer: answer, decline: decline,
     unread: function () { const H = CBZ.holler, h = H ? H.unread().total : 0; return { news: UNREAD.news, calls: UNREAD.calls, social: h, total: UNREAD.news + UNREAD.calls + h + (RINGING ? 1 : 0) }; },
     // the country, for whoever posts about it (city/holler.js)

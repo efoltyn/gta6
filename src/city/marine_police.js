@@ -186,14 +186,25 @@
     for(const u of call.units)retire(u);
     call=null;remotes.length=0;
   }
-  function dispatch(target,raiders) {
-    if(call || g.state!=="playing" || g.mode!=="city" || !C.city?.arena?.root ||
+  function dispatch(target,raiders,assist=false) {
+    if(g.state!=="playing" || g.mode!=="city" || !C.city?.arena?.root ||
        !C.cityRegisterVehicle || !C.marineHulls?.build?.steps || !C.npcLife?.attach || !C.marineAutopilot || !C.cityPostNpc ||
        !afloat(target) || !C.isMarineHull?.(target) || !sea(target.pos.x,target.pos.z) ||
-       !Array.isArray(raiders) || !raiders.some(hostile))return false;
+       !Array.isArray(raiders) || (!assist && !raiders.some(hostile)))return false;
+    // Reuse a boat already coming to this caller. A later, confirmed
+    // boarding gives its officers targets and may justify a second unit.
+    if(call) {
+      if(call.target!==target || !call.units.some(u=>!u.claimed && afloat(u.boat)))return false;
+      if(!assist && call.assist){
+        call.raiders=raiders.slice();call.assist=false;
+        call.backup=raiders.filter(hostile).length>=5;
+        call.age=0;call.phase="responding";
+      }
+      return call.phase!=="returning";
+    }
     const r=station(target);
     if(!r)return false;
-    call={root:C.city.arena.root,target,raiders:raiders.slice(),units:[],phase:"responding",age:0,
+    call={root:C.city.arena.root,target,assist,raiders:raiders.slice(),units:[],phase:"responding",age:0,
       backup:raiders.filter(hostile).length>=5,shots:0,hits:0,rounds:[]};
     const first=launch(r);
     if(!first){clear();return false;}
@@ -303,7 +314,7 @@
     else {
       // Back off and flank if the deckhouse or a bystander masks the shot.
       const at=post(target);
-      if(dist(p,at)<r.offset+12 && u.age-(u.lastFire||0)>4 && u.age>(u.moveAfter||0)){
+      if(!call.assist && dist(p,at)<r.offset+12 && u.age-(u.lastFire||0)>4 && u.age>(u.moveAfter||0)){
         const h=bearing(r.nx,r.nz)+(u.flank||1)*.54,nx=sin(h),nz=cos(h);
         if(berth(target,h)<48 && lane(at.x+nx*(r.offset-8),at.z+nz*(r.offset-8),nx,nz,16,b)){
           r.nx=nx;r.nz=nz;
@@ -365,7 +376,7 @@
       aft=min(aft,max(-l,-z));
     }
     q.aft+=max(-dt*7,min(dt*7,aft-q.aft));
-    if(q.phase!=="returning" && (!q.raiders.some(hostile)||q.age>110)){
+    if(q.phase!=="returning" && (q.assist ? q.age>48 : !q.raiders.some(hostile)||q.age>110)){
       q.phase="returning";q.depart=q.age;q.rounds.length=0;
       for(const u of q.units)u.replan=0;
     }
@@ -399,19 +410,19 @@
       if(u.crew.some(able))working=true;
       if(range<65)close=true;
       if(dist(b.pos,u.route)>16 && dist(b.pos,C.player.pos)<270)back=false;
-      if(!returning && range<142)track(u,dt);
+      if(!returning && !q.assist && range<142)track(u,dt);
     }
     if(!working || returning && (back || q.age-q.depart>34))return clear();
-    if(!returning)q.phase=close?"engaging":"responding";
+    if(!returning)q.phase=close?(q.assist?"assisting":"engaging"):"responding";
   }
   function status(){
     if(!call)return null;
     const {phase,units,shots,hits}=call;
     const at=post(call.target),range=u=>dist(u.boat.pos,at);
     const best=units.filter(u=>afloat(u.boat)).sort((a,b)=>range(a)-range(b))[0]||units[0];
-    const eta=phase==="returning"?null:phase==="engaging"?0:max(1,Math.ceil((range(best)-65)/16));
+    const eta=phase==="returning"?null:phase==="engaging"||phase==="assisting"?0:max(1,Math.ceil((range(best)-65)/16));
     return {phase,eta,boat:best.boat,boats:units.map(u=>u.boat),crew:units.flatMap(u=>u.crew),shots,hits};
   }
-  C.marinePolice={dispatch,status,clear};
+  C.marinePolice={dispatch,assist:target=>dispatch(target,[],true),status,clear};
   C.onUpdate(12.76,step);
 })(window.CBZ,window.THREE);

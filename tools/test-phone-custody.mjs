@@ -70,8 +70,9 @@ function tap(word){
  const h=C._phoneHits().find(h=>h.word===word);assert(h,word+" in "+JSON.stringify(C._phoneHits()));
  assert(C._phoneTap(h.x+h.w/2,h.y+h.h/2));
 }
-tap("View Jail visits");tap("Visit Pat North");assert.deepEqual(visits,[1,1]);
-C.phoneOpen("calls");tap("View Arrest orders");tap("Select Jo West");
+assert(!C._phoneHits().some(h=>h.word==="View Jail visits"||h.word==="Call Island Prison"));
+tap("Call County Jail");tap("Visit Pat North");assert.deepEqual(visits,[1,1]);app.hangup();
+C.phoneOpen("calls");tap("Call Police");tap("Order an arrest");tap("Select Jo West");
 assert.equal(orders.length,0);
 staff.sid="vp-2";tap("Confirm Issue arrest order");assert.equal(orders.length,0);
 tap("Select Jo West");tap("Confirm Issue arrest order");assert.deepEqual(orders,["vp"]);

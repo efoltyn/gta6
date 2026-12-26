@@ -94,9 +94,9 @@ for(let n=0;n<(has('hostage')?85:has('call')||has('crew')||has('resist')?100:180
    assert(h,word);assert(C._phoneTap(h.x+h.w/2,h.y+h.h/2));
   };
   assert.equal(C._phoneState().app,'home');
-  assert(!C._phoneHits().some(h=>h.word==='Call police'||h.word==='Call Marine Police'));
+  assert(!C._phoneHits().some(h=>h.word==='Call police'||h.word==='Call Police'));
   tap('Calls');assert.equal(C._phoneState().app,'calls');assert(!C.pirateEmergency().calling);
-  tap('Call Marine Police');assert(C.pirateEmergency().calling);
+  tap('Call Police');assert(C.pirateEmergency().calling);
   call=t;
   if(has('hangup')){tap('Hang up');assert(!C.pirateEmergency().calling);}
   C.phoneClose();
