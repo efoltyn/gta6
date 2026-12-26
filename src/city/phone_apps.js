@@ -1833,6 +1833,13 @@
         });
       }
     }
+    // your horses (city/stable.js): a man brings one in a trailer
+    const ST = CBZ.stable;
+    if (ST) for (const h of ST.owned()) {
+      const at = ST.home(h.id), a = ST.actor(h.id), P = CBZ.player && CBZ.player.pos;
+      out.push({ id: "horse:" + h.id, kind: "stored", tab: "mine", storedKind: "horse", horse: h.id, name: h.name, badge: "HORSE", photo: ST.photo ? ST.photo(h.id) : null, price: ST.worth(h), owned: true,
+        sub: at ? at.name : a && P && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 60 ? "Beside you" : "Out" });
+    }
     return out;
   }
   function carvanaList(tab, sort) {
@@ -1935,6 +1942,7 @@
   }
   function carvanaSummon(item) {
     if (!item) return { ok: false, msg: "Not found." };
+    if (item.storedKind === "horse") { const m = CBZ.stable.send(item.horse); return { ok: !/costs/.test(m), msg: m }; }
     if (item.storedKind === "boat" && item.boatRec && CBZ.cityBoatyard && CBZ.cityBoatyard.locate) {
       CBZ.cityBoatyard.locate(item.boatRec);
       return { ok: true, msg: "Located " + item.name + " at Marina." };
