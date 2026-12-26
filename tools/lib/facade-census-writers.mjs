@@ -143,16 +143,34 @@ function staticRows(o) {
   // pack, core/studio.js; and none for a checkpoint guard shack on the base:
   // city/island_military.js has had none since the gate was rebuilt. Both stood
   // here as faults long after they were gone. 2026-12-22)
-  const aw = read("src/world/adminwing.js");
-  const awFixed = /the frame is a FRAME \(head, sill rail, jambs\)/.test(aw);
-  row("prison: admin quarters window", "world/adminwing.js (static audit)", { flat: 1 }, { cls: "real" }, awFixed ? 0 : 1,
-    awFixed ? "frame round the pane (was a slab 5 mm over it)" : "a frame SLAB 5 mm in front of the pane, same normal, covering it");
-  const bd = read("src/world/building_dress.js");
-  row("prison: exterior barred windows", "world/building_dress.js prisonFacade (static audit)", { painted: 1 }, { cls: "real" }, 0,
-    /prisonFacade/.test(bd) ? "barred reveal boxes on the solid perimeter wall (by design: no route out)" : "");
-  const cb = read("src/world/cellblock.js");
-  row("prison: cell windows", "world/cellblock.js (static audit)", { flat: 1 }, { cls: "real" }, /Z \+ 0\.015\)/.test(cb) ? 0 : 1,
-    /Z \+ 0\.015\)/.test(cb) ? "wired glass 15 mm off the wall face" : "wired glass plane 6 mm off the wall face, same normal");
+  // Check the builder statements, excluding historical descriptions of
+  // painted panes. Counts are fixture types except where the layout is explicit.
+  const code = file => read("src/world/" + file + ".js").replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, "").replace(/\s+/g, "");
+  const glazed = body => body.includes("pane.material.transparent=true") &&
+    /pane.material.opacity=0?\.\d+;/.test(body) && body.includes("pane.material.depthWrite=false");
+  const aw = code("adminwing"), admin = aw.slice(aw.indexOf("functionouterWindow("),aw.indexOf("outerWindow(true,"));
+  const cuts = [...aw.matchAll(/outerWindow\((true|false),[-.\d]+,([.\d]+),([.\d]+),([.\d]+)\)/g)];
+  const awOpen = cuts.length && cuts.every(m => +m[2]>0 && +m[4]>+m[3]) &&
+    admin.includes("section(start,lo);section(hi,end);") && admin.includes("section(lo,hi,0,sill);section(lo,hi,head,H);") &&
+    admin.includes("noBreach:true,y0:sill,y1:head") && glazed(admin);
+  row("prison: admin perimeter windows", "world/adminwing.js (static audit)", awOpen ? {real:cuts.length} : {flat:cuts.length || 1}, {cls:"-"}, 0,
+    awOpen ? "split perimeter with transparent security panes and height-banded colliders" : "missing split wall or glazing");
+  const bd = code("building_dress"), rb = code("roombuild");
+  const bay = rb.slice(rb.indexOf("functionwindowBay("),rb.indexOf("if(cfg.barredWindows"));
+  const barred = bay.includes("gaps.push([center-width/2,center+width/2])") &&
+    bay.includes("y0:0,y1:sill,blockLOS:true") && bay.includes("y0:head,y1:h,blockLOS:true") && glazed(bay) &&
+    rb.includes("CBZ.prisonWindowBays(") && rb.includes("windowBay(p,1.2,y-0.51,y+0.51)") &&
+    bd.includes("CBZ.prisonWindowBays(") && bd.includes("at(p+k*0.28,") && code("prisonwings").includes("barredWindows:true");
+  row("prison: exterior barred windows", "world/roombuild.js + building_dress.js (static audit)", barred ? {real:1} : {painted:1}, {cls:"-"}, 0,
+    barred ? "shared bay placement, gaps between opaque bands, transparent panes and exterior bars" : "missing bay cut, glazing or bars");
+  const cb = code("cellblock"), xs = /NWIN=\{xs:\[([^\]]+)\]/.exec(cb);
+  const cells = xs && xs[1].split(",").length * 2;
+  const cellOpen = cells && cb.includes("NWIN.tierY+NWIN.y-NWIN.h/2") && cb.includes("piece(at,hx-half,0,WH)") &&
+    cb.includes("piece(hx-half,hx+half,y,bd[0]);y=bd[1]") && cb.includes("if(north)cellWindow(c.x)") &&
+    cb.includes("map:t,transparent:true,depthWrite:false") && cb.includes("GLASS.push(g)");
+  const seat = /g.translate\(x,Y\+LIFT,Z\+([.\d]+)\)/.exec(cb);
+  row("prison: cell windows", "world/cellblock.js (static audit)", cellOpen ? {real:cells} : {flat:cells || 1}, {cls:"-"},
+    seat && +seat[1] > o.TOL ? 0 : 1, cellOpen ? "two tiers of wall gaps with clear wire glass" : "missing tier opening or clear glass");
   const ma = read("src/city/marina.js");
   const maRoom = /THE GROUND FLOOR IS A ROOM/.test(ma);
   row("marina: harbourmaster", "city/marina.js (static audit)", maRoom ? { real: 10 } : { flat: 1 }, { cls: maRoom ? "real" : "flat" }, 0,
@@ -193,7 +211,13 @@ export function estateRows(o, measure) {
     const rect = { minX: cx - def.hx, maxX: cx + def.hx, minZ: cz - def.hz, maxZ: cz + def.hz };
     const site = { id, def, rect, cx, cz, roads: [] };
     let out = null, err = null;
-    try { out = def.build({ root, rect, cx, cz, site, city: { roads: [] } }); } catch (e) { err = e; }
+    try { out = def.build({ root, rect, cx, cz, site, city: { roads: [] } });
+      if (out && typeof out.next === "function") {
+        let step = out.next();
+        while (!step.done) step = out.next();
+        out = step.value;
+      }
+    } catch (e) { err = e; }
     if (err || !out || !out.seat || !out.seat.b) { rows.push({ name: "estate: " + id, gen: "govcomplex.js", error: String(err && err.stack || "no seat").split("\n").slice(0, 3).join(" | ") }); continue; }
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
     rows.push(measure(E, "estate: " + id + " (the house + its dressing)", "govcomplex.js estateKit", out.seat.b, root));

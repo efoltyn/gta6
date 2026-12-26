@@ -768,10 +768,6 @@
       const tone = s.tone != null ? s.tone : 0x8a929c;
       // is `p` inside this elevation's door gap (plus a reveal either side)?
       const isDoorFace = s.door === f;
-      const clearOfDoor = function (p, half) {
-        if (!isDoorFace || s.dc == null) return true;
-        return Math.abs(p - s.dc) > (s.dw || 3.4) / 2 + half + 0.7;
-      };
       const at = function (p, offset, w, hgt, thick, color, opts) {
         // one call places a box on this elevation without the caller ever
         // knowing which axis it is on
@@ -791,17 +787,13 @@
       // symmetric about the centre, and any bay that lands on the doorway is
       // simply not built — the rhythm survives the gap, which is exactly how
       // a real elevation handles its entrance.
-      if (!s.quiet) {
-        const bays = Math.max(2, Math.min(4, Math.floor(span / 5.0)));
-        const step = span / (bays + 1);
-        // at a person's window height, not 3.6 m up: the rooms behind these
-        // walls have real ceilings (2.8-4.6 m) now, and a window has to sit
-        // under them
-        const wy = 1.9;
-        for (let b = 1; b <= bays; b++) {
-          const p = a0 + b * step;
-          if (!clearOfDoor(p, 0.7)) continue;
-          at(p, 0.05, 1.32, wy, 0.14, 0x161a20, { h: 1.14, cast: false });      // reveal
+      if (!s.quiet && CBZ.prisonWindowBays) {
+        const wy = s.windowY || 1.9;
+        for (const p of s.bays || CBZ.prisonWindowBays(a0, a1, isDoorFace ? s.dc : null, s.dw)) {
+          for (const k of [-1, 1]) {
+            at(p, 0.05, 1.32, wy + k * 0.54, 0.14, 0x323d48, { h: 0.06, cast: false });
+            at(p + k * 0.63, 0.05, 0.06, wy, 0.14, 0x323d48, { h: 1.02, cast: false });
+          }
           for (const k of [-1, 1])                                               // bars, proud of the reveal
             at(p + k * 0.28, 0.16, 0.075, wy, 0.075, 0x2a2f38, { h: 1.06, cast: false });
           at(p, 0.1, 1.5, wy - 0.66, 0.2, 0xa8b0b8, { h: 0.1, cast: false });     // sill

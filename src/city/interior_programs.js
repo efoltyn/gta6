@@ -6045,24 +6045,18 @@
     const bp = F.P(d - s * 1.55, l);
     presidentialPiece("bench", F.r, F.h, bp.x, bp.z, F.face(s, 0), { len: 0.9, back: false, tone: "exec" });
   }
-  // a sky-lit window unit drawn INTO a wall (the Oval's apse, where the curved
-  // wall stands clear of the facade): casing, glazing that reads as daylight,
-  // glazing bars, a stool. Built round a centre point with the wall's yaw.
-  function stateDrawnWindow(F, p, yaw, w, yb, yt) {
-    const b = F.h.b;
-    const mk = function (lx, lz, y0, y1, ww, dd, col, o) {
-      const m = b.lbox(p.x + Math.cos(yaw) * lx + Math.sin(yaw) * lz, F.Y + (y0 + y1) / 2, p.z - Math.sin(yaw) * lx + Math.cos(yaw) * lz,
-        ww, y1 - y0, dd, col, o || NOCAST);
-      if (m) m.rotation.y = yaw;
-      return m;
-    };
-    const g = mk(0, 0, yb, yt, w, 0.04, SP.sky, { emissive: SP.sky, ei: 0.42, cast: false });
-    if (g) F.lights++;
-    mk(0, 0.03, yb + 0.008, yt - 0.008, 0.05, 0.03, SP.cream);                  // centre bar (its ends clear of the glass's)
-    for (let i = 1; i < 4; i++) mk(0, 0.03, yb + (yt - yb) * i / 4 - 0.02, yb + (yt - yb) * i / 4 + 0.02, w - 0.014, 0.03, SP.cream);   // (their ends clear of the glass's)
-    for (const e of [-1, 1]) mk(e * (w / 2 + 0.07), 0.05, yb, yt, 0.14, 0.08, SP.cream);   // jambs, on the stool, under the head
-    mk(0, 0.05, yt, yt + 0.18, w + 0.28, 0.08, SP.cream);                        // head
-    mk(0, 0.10, yb - 0.05, yb, w + 0.3, 0.2, SP.cream);                          // stool
+  // The shell owns the glass, its frame, collision and breakage. Join
+  // adjacent lights of a sash and project the jambs from the room centre
+  // onto the curved wall. The two side windows need splayed reveals.
+  function ovalBays(wins) {
+    const bays = [];
+    for (const w of wins) {
+      const prev = bays[bays.length - 1];
+      if (prev && w.c - w.hw - prev.hi < 0.15 && Math.abs(prev.yb - w.yb) < 0.05 && Math.abs(prev.yt - w.yt) < 0.05)
+        prev.hi = w.c + w.hw;
+      else bays.push({ lo: w.c - w.hw, hi: w.c + w.hw, n: w.n, yb: w.yb, yt: w.yt, arc: [] });
+    }
+    return bays;
   }
 
   /* ========================================================================
@@ -6074,9 +6068,9 @@
      VESTIBULES: a straight axis-aligned passage from a gap in the facets to a
      door in the room's rectangular wall, so the leaf is an ordinary state
      door and the dead space between the curve and the rectangle is sealed.
-     Window facets are drawn as a sill, a head and a daylit window between.
+     Window facets are split on the lines to the actual facade jambs.
        ov.doors: [{ dir: "d+"|"d-"|"l+"|"l-", c, w, to }]   (c across the passage, `to` the wall line)
-       ov.windows: [phi, ...]                                (facet centre angles, radians)
+       ov.windows: shell lights in order across the facade
      ======================================================================== */
   function stateOval(F, ov) {
     const N = ov.n || 36, A = ov.A, B = ov.B, dc = ov.dc, lc = ov.lc;
@@ -6092,14 +6086,40 @@
       const q = (c - dc) / A; if (Math.abs(q) >= 1) return null;
       return { d: c, l: lc + (dir === "l+" ? 1 : -1) * B * Math.sqrt(1 - q * q) };
     };
-    const isWin = function (phi) {
-      for (let i = 0; i < (ov.windows || []).length; i++) {
-        let dphi = Math.abs(phi - ov.windows[i]) % (2 * Math.PI);
-        if (dphi > Math.PI) dphi = 2 * Math.PI - dphi;
-        if (dphi < Math.PI / N) return true;
+    const bays = ovalBays(ov.windows || []);
+    // Use the same low-iron pool as the Executive suite. A broken sash
+    // must not spawn a substitute room across this real opening.
+    for (const pane of b.windows || []) {
+      if (!pane || pane.external || pane.y <= F.Y || pane.y >= F.Y + H) continue;
+      const p = F.toF(pane.x - F.h.ox, pane.z - F.h.oz);
+      if (!bays.some(w => Math.abs(w.n - p.d) < 0.05 && p.l > w.lo && p.l < w.hi)) continue;
+      pane.kind = "view";
+      if (pane.win) pane.win.furnished = true;
+    }
+    function splitWindows(a, c, parts) {
+      const out = [];
+      for (const [u, v] of parts) {
+        const stops = [u, v];
+        if (Math.min(a.d, c.d) < dc) for (const w of bays) {
+          // A little extra width on the room side clears the wall thickness.
+          for (const edge of [w.lo - 0.22, w.hi + 0.22]) {
+            const side = p => (p.l - lc) * (dc - w.n) - (edge - lc) * (dc - p.d);
+            const x = side(a), y = side(c), t = x / (x - y);
+            if (t > u && t < v) stops.push(t);
+          }
+        }
+        stops.sort((x, y) => x - y);
+        for (let k = 1; k < stops.length; k++) {
+          const lo = stops[k - 1], hi = stops[k], p = lerp(a, c, (lo + hi) / 2);
+          const win = p.d < dc && bays.find(w => {
+            const l = lc + (p.l - lc) * (dc - w.n) / (dc - p.d);
+            return l > w.lo - 0.22 && l < w.hi + 0.22;
+          });
+          out.push([lo, hi, win]);
+        }
       }
-      return false;
-    };
+      return out;
+    }
     // one rotated box along a frame segment (a -> c), `off` metres toward the
     // ellipse centre, `dep` thick
     const seg = function (a, c, y0, y1, off, dep, colr, o) {
@@ -6171,50 +6191,63 @@
     let facets = 0;
     const trimSegs = [];
     for (let i = 0; i < N; i++) {
-      const p0 = (i / N) * Math.PI * 2, p1 = ((i + 1) / N) * Math.PI * 2, pm = (p0 + p1) / 2;
+      const p0 = (i / N) * Math.PI * 2, p1 = ((i + 1) / N) * Math.PI * 2;
       const A0 = surf(p0), C0 = surf(p1);
-      const win = isWin(pm);
       // the facet's drawn box: from WALL_INSET behind the chord (the plaster
       // skin is the face you see, 6 mm in front of the chord) to T behind it
       const wallOff = -(T + WALL_INSET) / 2, wallDep = T - WALL_INSET;
-      const parts = pieces(A0, C0);
-      for (let pi = 0; pi < parts.length; pi++) {
-        if (parts[pi][1] - parts[pi][0] < 0.02) continue;
-        const a = lerp(A0, C0, parts[pi][0]), c = lerp(A0, C0, parts[pi][1]);
-        const whole = parts.length === 1 && parts[0][0] === 0 && parts[0][1] === 1;
-        if (win && whole) {
-          const yb = ov.sill || 0.8, yt = Math.min(H - 0.5, ov.head || 3.1);
-          seg(a, c, 0, yb, wallOff, wallDep, col, OVAL_WALL);
-          seg(a, c, yt, H, wallOff, wallDep, col, OVAL_WALL);
-          // the window unit, on the inner face
-          const pa = F.P(a.d, a.l), pc = F.P(c.d, c.l), cc = F.P(dc, lc);
-          const vx = pc.x - pa.x, vz = pc.z - pa.z, L = Math.hypot(vx, vz);
-          let yaw = Math.atan2(-vz, vx);
-          // local +z of the unit must face the centre
-          if ((cc.x - (pa.x + pc.x) / 2) * Math.sin(yaw) + (cc.z - (pa.z + pc.z) / 2) * Math.cos(yaw) < 0) yaw += Math.PI;
-          stateDrawnWindow(F, { x: (pa.x + pc.x) / 2, z: (pa.z + pc.z) / 2 }, yaw, L - 0.16, yb, yt);
-          fseg("plaster", a, c, 0, yb, 0.003, 0.006, paint, true);
-          fseg("plaster", a, c, yt, H, 0.003, 0.006, paint, true);
-        } else {
-          const fm = seg(a, c, 0, H, wallOff, wallDep, col, OVAL_WALL);
-          facets++;
-          if (fm) {
-            // colliders every half metre along the facet: an ellipse is not a box
-            const pa = F.P(a.d, a.l), pc = F.P(c.d, c.l);
-            const L = Math.hypot(pc.x - pa.x, pc.z - pa.z), n = Math.max(1, Math.ceil(L / 0.5));
-            for (let k = 0; k < n; k++) {
-              const t = (k + 0.5) / n, x = pa.x + (pc.x - pa.x) * t, z = pa.z + (pc.z - pa.z) * t;
-              const cr = { minX: F.h.ox + x - 0.16, maxX: F.h.ox + x + 0.16, minZ: F.h.oz + z - 0.16, maxZ: F.h.oz + z + 0.16, y0: F.Y, y1: F.Y + H, ref: fm };
-              cols.push(cr);
-            }
+      for (const [u, v, win] of splitWindows(A0, C0, pieces(A0, C0))) {
+        const a = lerp(A0, C0, u), c = lerp(A0, C0, v);
+        const yb = win ? win.yb : H;
+        const fm = seg(a, c, 0, yb, wallOff, wallDep, col, OVAL_WALL);
+        fseg("plaster", a, c, 0, yb, 0.003, 0.006, paint, true);
+        if (win) {
+          if (!win.arc.length) win.arc.push(a);
+          win.arc.push(c);
+          seg(a, c, win.yt, H, wallOff, wallDep, col, OVAL_WALL);
+          fseg("plaster", a, c, win.yt, H, 0.003, 0.006, paint, true);
+          fseg("paint", a, c, yb - 0.07, yb, 0.045, 0.09, PAINT_WOOD);
+          fseg("paint", a, c, win.yt, win.yt + 0.12, 0.025, 0.05, PAINT_WOOD);
+        } else facets++;
+        if (fm) {
+          // The sill stops feet but leaves sight and shots to the shell glass.
+          const pa = F.P(a.d, a.l), pc = F.P(c.d, c.l);
+          const L = Math.hypot(pc.x - pa.x, pc.z - pa.z), n = Math.max(1, Math.ceil(L / 0.4));
+          for (let k = 0; k < n; k++) {
+            const t = (k + 0.5) / n, x = pa.x + (pc.x - pa.x) * t, z = pa.z + (pc.z - pa.z) * t;
+            cols.push({ minX: F.h.ox + x - 0.16, maxX: F.h.ox + x + 0.16, minZ: F.h.oz + z - 0.16, maxZ: F.h.oz + z + 0.16, y0: F.Y, y1: F.Y + yb, ref: fm });
           }
-          fseg("plaster", a, c, 0, H, 0.003, 0.006, paint, true);
         }
         // the finish on the inner face (skirting, a panelled dado with its
         // rail, a two-part cornice) waits for stateOut: whatever hangs on the
         // curve (the fireplace, the television) stops it
-        trimSegs.push({ a: a, c: c, win: win && whole });
+        trimSegs.push({ a: a, c: c, win: !!win });
       }
+    }
+    // Close the recess all the way to the shell. Its plan is a short
+    // arc and a straight outer edge, so a rectangular stool would stick
+    // through the adjacent wall. Batch all six horizontal faces together.
+    const verts = [], Three = window.THREE;
+    for (const w of bays) {
+      if (!w.arc.length) continue;
+      const left = { d: 0, l: w.lo }, right = { d: 0, l: w.hi };
+      for (const [edge, jamb] of [[w.arc[0], right], [w.arc[w.arc.length - 1], left]]) {
+        seg(edge, jamb, w.yb, w.yt, 0, 0.06, col, OVAL_WALL);
+      }
+      const ring = w.arc.concat(left, right).map(p => {
+        const q = F.P(p.d, p.l);
+        return new Three.Vector2(q.x, q.z);
+      });
+      for (const [a, b, c] of Three.ShapeUtils.triangulateShape(ring, [])) {
+        for (const i of [a, c, b]) verts.push(ring[i].x, F.Y + w.yb, ring[i].y);
+        for (const i of [a, b, c]) verts.push(ring[i].x, F.Y + w.yt, ring[i].y);
+      }
+    }
+    if (verts.length) {
+      const geo = new Three.BufferGeometry();
+      geo.setAttribute("position", new Three.Float32BufferAttribute(verts, 3));
+      geo.computeVertexNormals();
+      b.group.add(new Three.Mesh(geo, CBZ.cmat(PAINT_WOOD)));
     }
     F.late.push(function () {
       for (let i = 0; i < trimSegs.length; i++) {
@@ -7440,15 +7473,15 @@
 
     yield;
     // ---- THE OVAL
-    const N = 37, step = 2 * Math.PI / N;
+    const N = 37;
     stateOval(F, {
-      dc: dc, lc: lc, A: A, B: B, n: N, col: SP.cream, wains: SP.cream, sill: 0.75, head: Math.min(F.CL - 0.55, 3.2),
+      dc: dc, lc: lc, A: A, B: B, n: N, col: SP.cream, wains: SP.cream,
       doors: [
         { dir: "l+", c: dc, w: 1.2, to: lCor - ST_T / 2 },
         { dir: "d+", c: doorOO, w: 1.2, to: dOut - ST_T / 2 },
         { dir: "l-", c: doorST, w: 1.1, to: lOvS + ST_T / 2 },
       ],
-      windows: [Math.PI, Math.PI - 3 * step, Math.PI + 3 * step],
+      windows: stateWinsOn(F, "d0", lOvS, lCor),
     });
     // the rectangle's own walls, on the oval's side: plaster (the vestibules
     // between the curve and the doors look at them; behind the curve they are

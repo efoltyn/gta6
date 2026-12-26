@@ -73,7 +73,7 @@
       const K = new O.Frame(A.root, h.x, h.y, h.z, 0), q = h.pier, bx = q.x + q.dx * q.len * .5 - h.x + q.dz * (q.w / 2 - .45), bz = q.z + q.dz * q.len * .5 - h.z - q.dx * (q.w / 2 - .45), top = .4 - h.y;
       // the hut looks along the pier: its door and its counter towards the water
       const face = q.dx > 0 ? "x+" : q.dx < 0 ? "x-" : q.dz > 0 ? "z+" : "z-", X = face[0] === "x";
-      F.hut(K, { x: 0, z: 0, w: X ? 3 : 4, d: X ? 4 : 3, h: 2.6, face, at: -.9, dw: 1, dh: 2.1, wall: "blue", leaf: "plank", iron: "dark", floor: "plank", inside: "bare" });
+      F.hut(K, { x: 0, z: 0, w: X ? 3 : 4, d: X ? 4 : 3, h: 2.6, face, at: -.9, dw: 1, dh: 2.1, wall: "blue", leaf: "plank", iron: "dark", floor: "plank", inside: "bare",windows:[["front",.75,1.4,1.07,2.1]]});
       K.box("white", 0, 2.7, 0, X ? 3.7 : 4.7, .2, X ? 4.7 : 3.7);
       P.desk = { x: h.x + q.dx * 2.9 + q.dz * .9, z: h.z + q.dz * 2.9 - q.dx * .9 };
       // the pump: a cabinet, a hose, a drum beside it

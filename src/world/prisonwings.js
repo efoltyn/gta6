@@ -439,7 +439,11 @@
      ========================================================== */
   const rooms = [];
   function room(cfg) {
+    // Keep the sill above the dado. The kitchen cold store occupies the
+    // last bay on the west wall, so its second light is next to the door.
+    const windowY = Math.max(1.9, (cfg.fin?.dadoH || 0) + 0.69);
     CBZ.roomShell({
+      barredWindows: true, bays: cfg.bays, windowY,
       x0: cfg.x0, x1: cfg.x1, z0: cfg.z0, z1: cfg.z1, h: cfg.h,
       wall: cfg.wall, floor: cfg.fin && PD && PD.finish ? null : cfg.floor, skin: null,
       doors: [{ side: cfg.side, center: cfg.dc, width: cfg.dw }],
@@ -500,7 +504,7 @@
     if (PD && PD.shell) {
       try {
         PD.shell({ id: cfg.id, x0: cfg.x0, x1: cfg.x1, z0: cfg.z0, z1: cfg.z1, h: cfg.h,
-          door: cfg.side, dc: cfg.dc, dw: cfg.dw, tone: cfg.wall, face: cfg.side });
+          door: cfg.side, dc: cfg.dc, dw: cfg.dw, tone: cfg.wall, face: cfg.side, bays: cfg.bays, windowY });
       } catch (e) {}
     }
     rooms.push(cfg);
@@ -1055,7 +1059,7 @@
   /* KITCHEN. A prison this size feeds nine hundred men from one room, and
      that room is where every edged weapon in the yard comes from. The cage
      in the corner is the only reason it is on the map. */
-  room({ id: "kitchen", x0: 58, x1: 110, z0: 60, z1: 96, h: 7,
+  room({ id: "kitchen", bays: [67.2, 83], x0: 58, x1: 110, z0: 60, z1: 96, h: 7,
     wall: 0xb6bcc2, floor: 0x9aa2aa, side: "W", dc: 78, dw: 5,
     fin: { floor: "quarry", floorTint: 0xffffff, dado: 0xffffff, tile: 0xf1f0ea, dadoH: 2.0, rail: 0x9aa3ad,
       ceilingY: 4.2, ceiling: { kind: "slab", tint: 0xdfe1e0, lights: "vapor", nx: 10, nz: 7 } } });
@@ -1443,7 +1447,12 @@
     const LX0 = CX1 + 0.09, LX1 = LX0 + 1.4, LZ = CD0 - 0.08, LF = LZ - 0.05;
     const leafM = K.skin("steel", PANEL, 0.4), hw = K.skin("steel", 0x7d868f, 0.35);
     CBZ.colliders.push({ minX: CX1, maxX: LX1 + 0.02, minZ: LZ - 0.23, maxZ: LZ + 0.075, y0: 0, y1: CDH });
-    kb(leafM, (LX0 + LX1) / 2, (FL + 0.02 + CDH - 0.02) / 2, LZ, 1.4, CDH - 0.04 - FL, 0.1, UVC);
+    // Leave a real opening through the cold-store door's insulation.
+    const wx = LX0 + 0.85, bottom = FL + 0.02, top = CDH - 0.02;
+    kb(leafM, (LX0 + LX1) / 2, (bottom + 1.37) / 2, LZ, 1.4, 1.37 - bottom, 0.1, UVC);
+    kb(leafM, (LX0 + LX1) / 2, (top + 1.73) / 2, LZ, 1.4, top - 1.73, 0.1, UVC);
+    kb(leafM, (LX0 + wx - 0.18) / 2, 1.55, LZ, wx - 0.18 - LX0, 0.36, 0.1, UVC);
+    kb(leafM, (LX1 + wx + 0.18) / 2, 1.55, LZ, LX1 - wx - 0.18, 0.36, 0.1, UVC);
     for (const y of [0.46, 1.1, 1.8]) {                   // strap hinges: frame leaf, knuckle, strap (clear of the kick plate)
       kb(hw, CX1 + 0.025, y, LZ - 0.035, 0.05, 0.14, 0.012);
       kc(hw, CX1 + 0.05, y, LZ - 0.035, 0.02, 0.02, 0.14, 10);
@@ -1453,7 +1462,7 @@
     K.tube(LX1 - 0.2, 0.93, LF - 0.08, LX1 - 0.2, 1.17, LF - 0.08, 0.014, hw, NC);         // pull
     for (const y of [0.96, 1.14]) K.tube(LX1 - 0.2, y, LF, LX1 - 0.2, y, LF - 0.08, 0.009, hw, NC);
     zRod(new THREE.CylinderGeometry(0.03, 0.03, 0.04, 12), K.skin("steel", 0xa3261c, 0.5), LX1 - 0.1, 1.05, LZ + 0.07);   // inside release
-    kb(glassDk, LX0 + 0.85, 1.55, LZ, 0.36, 0.36, 0.104);                                  // vision window
+    kb(K.skin("glass", 0xb1c9d5), wx, 1.55, LZ, 0.36, 0.36, 0.024);                                  // vision window
     for (const s of [-1, 1]) {
       kb(trimM, LX0 + 0.85, 1.55 + s * 0.19, LF - 0.003, 0.4, 0.02, 0.006);
       kb(trimM, LX0 + 0.85 + s * 0.19, 1.55, LF - 0.003, 0.02, 0.36, 0.006);

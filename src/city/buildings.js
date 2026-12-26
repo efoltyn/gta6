@@ -324,9 +324,21 @@
     if (CBZ.deviceClass === "phone" || v === "all") return true;
     return !!(CBZ.renderer ? CBZ.renderer.capabilities && CBZ.renderer.capabilities.isWebGL2 && !CBZ.renderer.isWebGPURenderer : typeof WebGL2RenderingContext !== "undefined");
   }
+  // InstancedMesh owns its sector bounds. Its geometry stays a unit pane:
+  // r187 transforms that prototype once per instance for frustum tests and
+  // raycasts. A sector centre on the geometry transformed the town twice.
+  // Include every record even in pools that start dark or shattered.
+  function sectorSphere(recs) {
+    let x0 = Infinity, y0 = Infinity, z0 = Infinity, x1 = -Infinity, y1 = -Infinity, z1 = -Infinity;
+    for (const r of recs) {
+      x0 = Math.min(x0, r.x - r.hw); x1 = Math.max(x1, r.x + r.hw);
+      y0 = Math.min(y0, r.y - r.hh); y1 = Math.max(y1, r.y + r.hh);
+      z0 = Math.min(z0, r.z - r.hd); z1 = Math.max(z1, r.z + r.hd);
+    }
+    return new THREE.Sphere(new THREE.Vector3((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2),
+      Math.hypot(x1 - x0, y1 - y0, z1 - z0) / 2 + 0.01);
+  }
   function pooledIM(recs, mat) {
-    // per-pool geometry clone so the bounding sphere can be OURS: centred on
-    // the recs' true extents (+ the fattest pane half-span as margin).
     const turn = !!(CBZ.shape && CBZ.shape.pane) && packOn();      // (DRAW_PACK sends the sides that look at the camera)
     const geo = turn ? CBZ.shape.pane() : unitBox().clone(); if (turn) mat = turnedGlass(mat);
     // Panes are vertical sheets: their ±Y faces are millimetre top/bottom
@@ -342,18 +354,9 @@
       geo.setIndex(new THREE.BufferAttribute(kept, 1));
       geo.clearGroups();
     })();
-    let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9, span = 0;
-    for (const r of recs) {
-      if (r.x < nx) nx = r.x; if (r.x > xx) xx = r.x;
-      if (r.y < ny) ny = r.y; if (r.y > xy) xy = r.y;
-      if (r.z < nz) nz = r.z; if (r.z > xz) xz = r.z;
-      const s = Math.max(r.hw, r.hh, r.hd); if (s > span) span = s;
-    }
-    const cx = (nx + xx) / 2, cy = (ny + xy) / 2, cz = (nz + xz) / 2;
-    const rad = Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1;
-    geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(cx, cy, cz), rad);
     if (CBZ.softEdge) CBZ.softEdge(mat);              // (a pane dissolves into its house's far copy: core/sight.js)
     const im = new THREE.InstancedMesh(geo, mat, recs.length);
+    im.boundingSphere = sectorSphere(recs);
     im.instanceMatrix.setUsage(THREE.DynamicDrawUsage); im.instanceMatrix._cbzCalm = true;      // (written when one breaks: between that it may lie packed, core/heldpack.js)
     im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
     // Three r128 defaults InstancedMesh.frustumCulled to false. We built the
@@ -482,18 +485,8 @@
     if (CBZ.softEdge) CBZ.softEdge(m);                // (a sill dissolves before its 85 m: core/sight.js)
     bySect.forEach(function (recs) {
       const geo = three ? CBZ.shape.box().clone() : unitBox().clone(); if (three) geo._cbzHalf = 18;
-      let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9, span = 0;
-      for (const r of recs) {
-        if (r.x < nx) nx = r.x; if (r.x > xx) xx = r.x; if (r.y < ny) ny = r.y; if (r.y > xy) xy = r.y;
-        if (r.z < nz) nz = r.z; if (r.z > xz) xz = r.z;
-        const sp = Math.max(r.hw, r.hh, r.hd); if (sp > span) span = sp;
-      }
-      // Do NOT hand-set geo.boundingBox to the sector box: core/farcull.js reads
-      // geometry.boundingBox as the ONE-instance prototype extent (times maxS),
-      // which blew b.r up to 2-5 km and left floating white ghost window-grid
-      // skeletons over neighbourhoods after their building shells culled.
-      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2), Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1);
       const im = new THREE.InstancedMesh(geo, m, recs.length);
+      im.boundingSphere = sectorSphere(recs);
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i]; r.pool = im; r.inst = i;
         im.setMatrixAt(i, paneMatrix(r));
@@ -546,18 +539,9 @@
     kept.set(idx.subarray(24, 36), 12);    // +Z, -Z
     geo.setIndex(new THREE.BufferAttribute(kept, 1));
     geo.clearGroups();
-    let nx = 1e9, xx = -1e9, ny = 1e9, xy = -1e9, nz = 1e9, xz = -1e9, span = 0;
-    for (const r of recs) {
-      if (r.x < nx) nx = r.x; if (r.x > xx) xx = r.x;
-      if (r.y < ny) ny = r.y; if (r.y > xy) xy = r.y;
-      if (r.z < nz) nz = r.z; if (r.z > xz) xz = r.z;
-      const s = Math.max(r.hw, r.hh, r.hd); if (s > span) span = s;
-    }
-    geo.boundingSphere = new THREE.Sphere(
-      new THREE.Vector3((nx + xx) / 2, (ny + xy) / 2, (nz + xz) / 2),
-      Math.hypot(xx - nx, xy - ny, xz - nz) / 2 + span + 1);
     if (CBZ.softEdge) CBZ.softEdge(matM);
     const im = new THREE.InstancedMesh(geo, matM, recs.length);
+    im.boundingSphere = sectorSphere(recs);
     im.castShadow = false; im.receiveShadow = true; im.renderOrder = 0;
     im.frustumCulled = true;
     im.userData.masonryPool = true;    // non-empty userData → core/batch.js skips it
@@ -869,8 +853,8 @@
     pools.forEach(function (im) {
       if (!im || !im.instanceMatrix) return;
       const u = im.userData || {};
-      const bs = im.geometry && im.geometry.boundingSphere;
-      // Only use geometry.boundingSphere culling for real sector-sized pools
+      const bs = im.boundingSphere || im.geometry && im.geometry.boundingSphere;
+      // Only use boundingSphere culling for real sector-sized pools
       // (radius > 4 m). Unit-primitive world pools like cityInteriorGlow (1x1 plane,
       // radius 0.707 at origin) span the whole city and must NOT be skipped here!
       if (bs && bs.radius > 4.0 && !u.worldSpacePool && im.frustumCulled !== false) {
@@ -2322,8 +2306,8 @@
       let cap = 16;
       while (cap < needExtra) cap <<= 1;
       const geo = unitBox().clone();
-      geo.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1);
       const im = new THREE.InstancedMesh(geo, mat, cap);
+      im.boundingSphere = new THREE.Sphere();
       im.count = 0;
       im.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
       im.castShadow = false; im.receiveShadow = false; im.renderOrder = 1;
@@ -2337,6 +2321,7 @@
       while (newCap < P.recs.length + needExtra) newCap <<= 1;
       const oldIm = P.im;
       const newIm = new THREE.InstancedMesh(oldIm.geometry, mat, newCap);
+      newIm.boundingSphere = oldIm.boundingSphere.clone();
       newIm.instanceMatrix.array.set(oldIm.instanceMatrix.array.subarray(0, P.recs.length * 16));
       newIm.count = P.recs.length;
       newIm.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
@@ -2385,7 +2370,7 @@
     if (ly < P.minY) P.minY = ly; if (ly > P.maxY) P.maxY = ly;
     if (lz < P.minZ) P.minZ = lz; if (lz > P.maxZ) P.maxZ = lz;
     if (hs > P.maxS) P.maxS = hs;
-    const bs = P.im.geometry.boundingSphere;
+    const bs = P.im.boundingSphere;
     bs.center.set((P.minX + P.maxX) * 0.5, (P.minY + P.maxY) * 0.5, (P.minZ + P.maxZ) * 0.5);
     bs.radius = Math.hypot(P.maxX - P.minX, P.maxY - P.minY, P.maxZ - P.minZ) * 0.5 + P.maxS + 0.5;
 

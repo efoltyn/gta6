@@ -116,6 +116,8 @@ function makeEnv() {
     registerNoSpawnZone() {},
   };
   ctx.CBZ.mat = ctx.CBZ.cmat;
+  load("src/config.js");
+  load("src/core/prisonlazy.js");
   return { ctx, load, THREE, CBZ: ctx.CBZ };
 }
 
@@ -194,7 +196,33 @@ function openingsFromRecord(b) {
   }
   return out;
 }
-function judgeOpening(o, boxes) {
+// Merged trim and siding can have bounds spanning a whole elevation.
+// Confirm a suspected cover against the triangles on both sides of each
+// pane. Use the same 4x4 visibility fraction as the box test.
+function throughPane(T, root, f, p) {
+  const ray = new T.Raycaster(), point = new T.Vector3(), normal = new T.Vector3();
+  normal.set(f.ax === 0 ? f.sg : 0, 0, f.ax === 2 ? f.sg : 0);
+  const origin = new T.Vector3(), dir = new T.Vector3();
+  let clear = 0;
+  for (const u of [-.75, -.25, .25, .75]) for (const v of [-.75, -.25, .25, .75]) {
+    point.set(p.x + (f.ax === 2 ? u*p.hw : 0), p.y + v*p.hh, p.z + (f.ax === 0 ? u*p.hd : 0));
+    let blocked = false;
+    for (const sign of [-1, 1]) {
+      ray.set(origin.copy(point).addScaledVector(normal, sign < 0 ? 1 : -.46), dir.copy(normal).multiplyScalar(sign));
+      ray.far = 1.46;
+      blocked = ray.intersectObject(root, true).some(hit => {
+        const mesh = hit.object, m = Array.isArray(mesh.material) ? mesh.material[hit.face.materialIndex] : mesh.material;
+        if (!m || !m.visible || m.transparent) return false;
+        for (let q = mesh; q; q = q.parent) if (!q.visible) return false;
+        return true;
+      });
+      if (blocked) break;
+    }
+    if (!blocked) clear++;
+  }
+  return clear / 16;
+}
+function judgeOpening(o, boxes, T, root) {
   const f = o.f;
   const recess = (f.plane - o.outer) * f.sg;              // + = glass behind the face
   const W = o.t1 - o.t0, H = o.y1 - o.y0;
@@ -240,6 +268,11 @@ function judgeOpening(o, boxes) {
     vis = paneVisible(p0, nrm, boxes, 1.0, 0.09); A = 1;
   }
   vis = A ? vis / A : 0;
+  if (vis < .5 && o.panes.length && recess >= .045) {
+    let through = 0;
+    for (const p of o.panes) through += 4*(p.hw+p.hd)*p.hh*throughPane(T, root, f, p);
+    vis = through / A;
+  }
   const framed = (head ? 1 : 0) + (jl ? 1 : 0) + (jr ? 1 : 0) >= 2;
   // a storefront's glass meets the floor on its frame (no sill by design), and
   // an opening whose facade laid its own course under it is sat on that
@@ -427,7 +460,7 @@ function measureBuilt(THREE_, name, gen, b, root) {
   let recessSum = 0;
   const ex = [];
   for (const o of ops) {
-    const j = judgeOpening(o, boxes);
+    const j = judgeOpening(o, boxes, THREE_, b.group);
     wins[j.cls]++; recessSum += j.recess;
     // FC_BLOCK=1 -v: print what stands in front of the first covered opening
     if (process.env.FC_BLOCK && j.cls === "covered" && !ex.length) {

@@ -1685,6 +1685,36 @@
     rec.entablature = E0;
     return rec;
   }
+  // The two skins of the rotunda used to run unbroken behind a blue slab
+  // outside and a lit slab inside. Leave aligned holes through both skins.
+  // Jambs meet the radius at the pane edges, with solid sills and soffits.
+  function drumWindows(pen, glass, n, outer, inner, y, height, width, stone, lining, sash) {
+    const pitch = 2 * Math.PI / n, lo = y - height / 2, hi = y + height / 2;
+    const half = Math.min(width / 2, inner * Math.sin(pitch * 0.37));
+    const a = Math.asin(half / outer), b = Math.asin(half / inner);
+    const out = outer * Math.cos(a), back = inner * Math.cos(b);
+    const radius = out - Math.min(0.14, (out - back) / 2);
+    const outerPiers = [], innerPiers = [], trim = [];
+    for (let i = 0; i < n; i++) {
+      const t = i * pitch, ry = t + pitch / 2;
+      const pier = (r, gap) => new THREE.CylinderGeometry(r, r, height, 3, 1, true,
+        t - pitch / 2 + gap, pitch - 2 * gap).translate(0, y, 0);
+      outerPiers.push(pier(outer, a));
+      innerPiers.push(pier(inner, b));
+      const box = (u, v, d, w, h, depth) => new THREE.BoxGeometry(w, h, depth).translate(u, v, d).rotateY(ry);
+      for (const side of [-1, 1]) {
+        trim.push(box(side * (half - 0.025), y, (out + back) / 2, 0.05, height, out - back));
+      }
+      for (const edge of [lo, hi]) trim.push(box(0, edge, (out + back) / 2, 2 * half, 0.06, out - back));
+      const divisions = height > 3 ? 4 : 2;
+      for (let k = 1; k < divisions; k++) trim.push(box(0, lo + k * height / divisions, radius, 2 * half - 0.1, 0.04, 0.065));
+      trim.push(box(0, y, radius, 0.045, height - 0.06, 0.07));
+      glass.push(box(0, y, radius, 2 * half - 0.09, height - 0.05, 0.018));
+    }
+    pen.add(stone, merge(outerPiers));
+    pen.back(lining, merge(innerPiers));
+    pen.add(sash, merge(trim));
+  }
   /* ---- 7d. THE DOME --------------------------------------------------------
      Over the shell's centre, standing on its roof (b.h). Real scale for the
      building it crowns: o.R is the dome's springing radius (default 0.46 of
@@ -1698,7 +1728,7 @@
     if (!b || !b.group) return null;
     o = o || {};
     const STONE = o.stone || 0xe6e3d8, STONED = o.stoneD || 0xc9c4b4, CAP = o.cap || 0xf0ede4;
-    const SKIN = o.skin || 0xeceae3, RIB = o.rib || 0xd6d2c6, GLASS = 0x2a3440, BRONZE = o.bronze || 0xb99347;
+    const SKIN = o.skin || 0xeceae3, RIB = o.rib || 0xd6d2c6, BRONZE = o.bronze || 0xb99347;
     const INNER = o.inner || 0xe9e1cd, COFFER = o.coffer || 0xcfc4a8;
     const pen = Pen(b);
     const y0 = b.h;
@@ -1714,7 +1744,9 @@
     pen.add(CAP, ring(Rd - 0.05, SB + 0.05, y0 + 2.4, 64));
     // the drum wall
     const yC0 = y0 + 2.4, colH = o.colH || 8.4, yE = yC0 + colH, yE1 = yE + 1.2;
-    pen.add(STONE, tube(Rd, Rd, yE1 - (y0 + 1.6), y0 + 1.6, 64));
+    const winH = colH - 2.6, sill = yC0 + 1.0, head = sill + winH, winY = (sill + head) / 2;
+    pen.add(STONE, tube(Rd, Rd, sill - (y0 + 1.6), y0 + 1.6, 96));
+    pen.add(STONE, tube(Rd, Rd, yE1 - head, head, 96));
     yield;
     // peristyle
     const NC = 24, Rc = Rd + 1.35, cr = 0.42;
@@ -1724,23 +1756,17 @@
       pts.push({ x: Math.cos(a) * Rc, y: yC0, z: Math.sin(a) * Rc, ry: -a });
     }
     instances(b, columnGeo(cr, colH), STONE, pts, "civic-drum-columns");
-    // windows between the columns: dark glass in a stone architrave outside,
-    // lit panes on the inner wall (the rotunda's daylight)
-    const winH = colH - 2.6, winY = yC0 + 1.0 + winH / 2;
-    const glass = [], trim = [], lit = [], pil = [];
+    const glass = [], trim = [], pil = [];
+    drumWindows(pen, glass, NC, Rd, Ri, winY, winH, 1.5, STONE, INNER, BRONZE);
     for (let i = 0; i < NC; i++) {
       const a = ((i + 0.5) / NC) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), ry = Math.PI / 2 - a;
-      glass.push(bx(1.5, winH, 0.06, ca * (Rd + 0.02), winY, sa * (Rd + 0.02), ry));
       trim.push(bx(2.0, 0.3, 0.2, ca * (Rd + 0.08), winY + winH / 2 + 0.2, sa * (Rd + 0.08), ry));
       trim.push(bx(1.9, 0.18, 0.24, ca * (Rd + 0.1), winY - winH / 2 - 0.1, sa * (Rd + 0.1), ry));
-      lit.push(bx(1.4, winH - 0.2, 0.05, ca * (Ri + 0.02), winY, sa * (Ri + 0.02), ry));
       const b2 = (i / NC) * Math.PI * 2;
       pil.push(bx(0.8, colH + 1.0, 0.3, Math.cos(b2) * (Ri + 0.1), yC0 + (colH + 1.0) / 2 - 0.4, Math.sin(b2) * (Ri + 0.1), Math.PI / 2 - b2));
     }
     yield;
-    pen.add(GLASS, merge(glass));
     pen.add(CAP, merge(trim));
-    pen.glow(0xfff1d8, merge(lit), 0.55);
     pen.back(INNER, merge(pil));
     yield;
     // the entablature ring and the balustrade on it
@@ -1757,16 +1783,16 @@
     yield;
     // the attic: a plainer upper drum with pilasters and square lights
     const Ra = Rd - 0.25, yA1 = yE1 + 3.6;
-    pen.add(STONE, tube(Ra, Ra, yA1 - yE1, yE1, 64));
-    const at = [], atG = [];
+    const upperSill = yE1 + 1.3, upperHead = upperSill + 1.2;
+    pen.add(STONE, tube(Ra, Ra, upperSill - yE1, yE1, 96));
+    pen.add(STONE, tube(Ra, Ra, yA1 - upperHead, upperHead, 96));
+    drumWindows(pen, glass, NC, Ra, Ri, upperSill + 0.6, 1.2, 1.1, STONE, INNER, BRONZE);
+    const at = [];
     for (let i = 0; i < NC; i++) {
       const a = (i / NC) * Math.PI * 2, ry = Math.PI / 2 - a;
       at.push(bx(0.7, 3.2, 0.2, Math.cos(a) * (Ra + 0.08), yE1 + 1.8, Math.sin(a) * (Ra + 0.08), ry));
-      const a2 = ((i + 0.5) / NC) * Math.PI * 2;
-      atG.push(bx(1.1, 1.2, 0.06, Math.cos(a2) * (Ra + 0.02), yE1 + 1.9, Math.sin(a2) * (Ra + 0.02), Math.PI / 2 - a2));
     }
     pen.add(CAP, merge(at));
-    pen.add(GLASS, merge(atG));
     pen.add(CAP, tube(Ra + 0.7, Ra + 0.7, 0.4, yA1 - 0.4, 64));
     pen.add(CAP, ring(Ri, Ra + 0.7, yA1, 64));
     yield;
@@ -1798,7 +1824,7 @@
     const lp = [], lh = 3.4;
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; lp.push({ x: Math.cos(a) * (rEye + 0.1), y: yL0 + 0.4, z: Math.sin(a) * (rEye + 0.1) }); }
     instances(b, columnGeo(0.16, lh), CAP, lp, "civic-lantern-columns");
-    pen.add(GLASS, tube(rEye - 0.4, rEye - 0.4, lh, yL0 + 0.4, 24, false));
+    glass.push(tube(rEye - 0.4, rEye - 0.4, lh, yL0 + 0.4, 24, false));
     pen.add(CAP, tube(rEye + 0.45, rEye + 0.45, 0.5, yL0 + 0.4 + lh, 32, false));
     pen.add(CAP, ring(0, rEye + 0.45, yL0 + 0.4 + lh + 0.5, 32));
     const yLc = yL0 + 0.9 + lh;
@@ -1810,7 +1836,9 @@
     // ---- INSIDE: the drum's inner wall from the roof slab up, its cornice, the
     //      inner dome with coffer rings and a lit oculus at the lantern's eye
     const yIn0 = y0 - 0.2;
-    pen.back(INNER, tube(Ri, Ri, yS - yIn0, yIn0, 64));
+    pen.back(INNER, tube(Ri, Ri, sill - yIn0, yIn0, 96));
+    pen.back(INNER, tube(Ri, Ri, upperSill - head, head, 96));
+    pen.back(INNER, tube(Ri, Ri, yS - upperHead, upperHead, 96));
     const cor = new THREE.TorusGeometry(Ri - 0.2, 0.28, 6, 64); cor.rotateX(Math.PI / 2); cor.translate(0, yE - 0.2, 0);
     pen.add(COFFER, cor);
     const cor2 = new THREE.TorusGeometry(Ri - 0.25, 0.32, 6, 64); cor2.rotateX(Math.PI / 2); cor2.translate(0, yS - 0.1, 0);
@@ -1826,6 +1854,11 @@
     }
     const eye = new THREE.CircleGeometry(rEye - 0.35, 28); eye.rotateX(Math.PI / 2); eye.translate(0, iTop - 0.04, 0);
     pen.glow(0xfff4dc, eye, 0.9);
+    const panes = new THREE.Mesh(merge(glass), CBZ.cityViewGlassMat ? CBZ.cityViewGlassMat()
+      : new THREE.MeshLambertMaterial({ color: 0xd4e4ea, transparent: true, opacity: 0.13 }));
+    panes.name = "civic-dome-glass";
+    panes._cbzExterior = true;
+    b.group.add(panes);
     yield* pen.flushSteps("civic-dome");
     return { innerR: Ri, drumR: Rd, springing: yS, apex: yF + 2.4, eye: iTop, floorY: y0 };
   }

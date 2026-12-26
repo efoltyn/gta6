@@ -171,7 +171,7 @@
         [0.00, 0.95, 0.95, 0.00], [0.10, 0.92, 0.95, 0.00], [0.22, 0.85, 0.89, 0.00], [0.36, 0.75, 0.80, 0.00],
         [0.50, 0.68, 0.74, 0.01], [0.66, 0.64, 0.71, 0.02], [0.80, 0.605, 0.655, 0.02], [0.92, 0.592, 0.60, 0.00], [1.00, 0.594, 0.594, 0.00]] },
       cloth: { top: 0.97, bot: 1, mus: ARM_UP_MUS, musK: 0.40, rows: [
-        [0.00, 0.93, 0.95, 0.00], [0.10, 0.90, 0.95, 0.00], [0.24, 0.81, 0.89, 0.00], [0.45, 0.72, 0.79, 0.01], [0.65, 0.67, 0.74, 0.02],
+        [0.00, 0.93, 0.95, 0.00], [0.10, 0.90, 0.95, 0.00], [0.24, 0.86, 0.95, 0.00], [0.45, 0.80, 0.89, -0.012], [0.65, 0.72, 0.81, 0.02],
         [0.82, 0.64, 0.69, 0.01], [1.00, 0.63, 0.65, 0.00]] },
     },
     // THE WRIST: the crease is the hand's own wrist plus a hair (rx 0.34 /
@@ -184,7 +184,7 @@
         [0.00, 0.66, 0.66, 0.00], [0.05, 0.662, 0.661, 0.00], [0.14, 0.692, 0.682, 0.01], [0.24, 0.71, 0.71, 0.01], [0.42, 0.63, 0.66, 0.01],
         [0.62, 0.52, 0.60, 0.00], [0.82, 0.415, 0.55, 0.00], [0.94, 0.36, 0.52, 0.00], [1.00, 0.348, 0.508, 0.00]] },
       cloth: { top: 1, bot: 0.22, rows: [
-        [0.00, 0.70, 0.722, 0.00], [0.22, 0.72, 0.75, 0.01], [0.60, 0.62, 0.69, 0.00],
+        [0.00, 0.70, 0.722, 0.00], [0.22, 0.74, 0.775, 0.01], [0.76, 0.59, 0.68, 0.00],
         [0.90, 0.49, 0.635, 0.00], [0.965, 0.49, 0.635, 0.00], [1.00, 0.455, 0.60, 0.00]] },
     },
     /* THE THIGHS MEET (owner 2026-11-22: "middle crotch ... still looks like
@@ -228,10 +228,31 @@
         [0.00, 0.72, 0.75, 0.01], [0.10, 0.725, 0.77, -0.02], [0.28, 0.76, 0.83, -0.09],
         [0.46, 0.66, 0.72, -0.08], [0.64, 0.52, 0.57, -0.06], [0.82, 0.41, 0.47, -0.05], [1.00, 0.44, 0.50, 0.02]] },
       cloth: { top: 1, bot: 0.3, rows: [
-        [0.00, 0.832, 0.855, 0.00], [0.14, 0.828, 0.862, -0.01], [0.34, 0.815, 0.86, -0.03], [0.72, 0.74, 0.78, -0.02],
+        [0.00, 0.832, 0.855, 0.00], [0.14, 0.828, 0.862, -0.01], [0.40, 0.815, 0.86, -0.03], [0.84, 0.745, 0.79, -0.02],
         [1.00, 0.77, 0.80, 0.00]] },
     },
   };
+  // Cloth bunches on the flexor side (front of elbow, back of knee).
+  // The opposing lobes of each fold ride on separate bones, closing as
+  // they bend. Keep the pivot itself smooth. Use the existing loft rings
+  // and surface derivatives so lighting and crowd instances follow suit.
+  function clothRelief(kind, shorts, t, a) {
+    const front = Math.cos(a), side = 1 - front * front;
+    if (kind === "armUp") {
+      return (1 + front) * (0.030 * gss(t - 0.77 + 0.08 * side, 0.070)
+                          - 0.017 * gss(t - 0.85 + 0.07 * side, 0.046));
+    }
+    if (kind === "armLo") {
+      return 0.024 * (1 + front) * gss(t - 0.21 - 0.07 * side, 0.085)
+           + 0.065 * (0.65 + 0.35 * side) * gss(t - 0.76 + 0.05 * front, 0.082);
+    }
+    if (kind === "legUp") {
+      if (shorts) return 0.030 * gss(t - 0.86 + 0.035 * front, 0.043);
+      return 0.028 * (1 - front) * gss(t - 0.60 + 0.09 * side, 0.13);
+    }
+    return 0.026 * (1 - front) * gss(t - 0.13 - 0.06 * side, 0.079)
+         + 0.075 * (0.6 + 0.4 * front) * gss(t - 0.84 + 0.05 * side, 0.085);
+  }
   const _limbSh = Object.create(null);
   // the shape record of (kind, name): name = a table above, "+n" = its
   // definition level (LIMB_DEF). at(t) -> [rx, rz, cz, squareness] smoothly
@@ -246,6 +267,7 @@
     // starts at her slim elbow and is itself by the belly of the muscle)
     // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem)
     const cutAt = name.split("#"), hemK = cutAt[1] ? cutAt[1] / 100 : 1, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
+    const cloth = !/^(bare|hipBare)/.test(q[0]), shorts = /horts/.test(q[0]);
     const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * (T.musK || 1)]);
     const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : _exp(-d * d); };
@@ -253,7 +275,7 @@
       top: T.top, bot: T.bot, rows: r, hips: /^hip/.test(q[0]), smooth: !M.length,
       at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))) * (hemK === 1 ? 1 : lerpN(1, hemK, sm01(t / 0.8))); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
       mus: function (t, a) {
-        let v = 0;
+        let v = cloth ? clothRelief(kind, shorts, t, a) : 0;
         for (const m of M) {
           const d = (t - m[0]) / (t < m[0] ? m[1] : m[2]);
           if (d > 2.6 || d < -2.6) continue;

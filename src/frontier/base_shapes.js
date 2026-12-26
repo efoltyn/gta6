@@ -65,8 +65,17 @@
     const side=(z0,z1,out)=>{ // the wall with openings: door (only on the front) and windows
       const cut=(out<0?[[dx-dw,dx+dw,0,2.06]]:[]).concat((out<0?win:win.concat(win.map(v=>-v))).map(v=>[v-.52,v+.52,1.0,1.95])).sort((a,b)=>a[0]-b[0]);let a=-X;
       for(const [p,q,y0,y1] of cut){K.paint(wall,-.02);if(p-a>.02)K.box(a,0,z0,p,h,z1);if(y0>.01)K.box(p,0,z0,q,y0,z1);K.box(p,y1,z0,q,h,z1);a=q;}if(X-a>.02)K.box(a,0,z0,X,h,z1);
-      let s=-X;for(const [p,q,y0] of cut)if(y0<.01){K.solid(s,z0,p,z1,0,h);s=q;}K.solid(s,z0,X,z1,0,h);
-      for(const [p,q,y0] of cut)if(y0>.01){const o=(z0+z1)/2;K.paint("glass").glow(120);K.box(p,1.0,o-.015,q,1.95,o+.015);K.glow(0).fine().paint("white",-.12);for(const b of [p,(p+q)/2-.02,q-.04])K.box(b,1.0,o-.05,b+.04,1.95,o+.05);K.box(p,1.45,o-.04,q,1.49,o+.04);K.box(p-.06,.95,z0-.03,q+.06,1.016,z1+.03);K.fine(false);}
+      // The wall and its collision must agree at eye height. Keep the
+      // barred frames open in all three detail levels.
+      let start=-X;
+      for(const [p,q,lo,hi] of cut){
+        if(p>start)K.solid(start,z0,p,z1,0,h);
+        if(lo>0)K.solid(p,z0,q,z1,0,lo);
+        K.solid(p,z0,q,z1,hi,h);
+        start=q;
+      }
+      if(start<X)K.solid(start,z0,X,z1,0,h);
+      for(const [p,q,y0] of cut)if(y0>.01){const o=(z0+z1)/2;K.fine().paint("white",-.12);for(const b of [p,(p+q)/2-.02,q-.04])K.box(b,1.0,o-.05,b+.04,1.95,o+.05);K.box(p,1.45,o-.04,q,1.49,o+.04);K.box(p-.06,.95,z0-.03,q+.06,1.016,z1+.03);K.fine(false);}
     };
     side(-Z,-Z+t,-1);side(Z-t,Z,1);K.paint(wall,.02);for(const s of [-1,1]){const a=s<0?-X:X-t;K.box(a,0,-Z+t,a+t,h,Z-t);K.solid(a,-Z+t,a+t,Z-t,0,h);const g=[[s*X,h,-Z],[s*X,h+r,0],[s*X,h+r,0],[s*X,h,Z]],gi=g.map(q=>[q[0]-s*t,q[1],q[2]]);K.quad(...(s>0?g:g.slice().reverse()));K.quad(...(s>0?gi.slice().reverse():gi));}
     K.paint("tin",-.03).gable(-X,X,-Z,Z,h,r,.34);K.fine().paint("tin2");for(let q=-X;q<=X;q+=1.1)for(const s of [-1,1]){const y0=h-.34*r/Z+.13,y1=h+r+.13;K.quad(...(s<0?[[q+.05,y0,-Z-.34],[q-.05,y0,-Z-.34],[q-.05,y1,0],[q+.05,y1,0]]:[[q-.05,y0,Z+.34],[q+.05,y0,Z+.34],[q+.05,y1,0],[q-.05,y1,0]]));}K.fine(false);
@@ -78,7 +87,10 @@
       K.paint("black").tube(-X+1.1,0,.3,.24,.22,.85,8).tube(-X+1.1,.85,.3,.07,.07,h-.3,6);K.paint("wood").box(-X+.4,.68,1.2,-X+1.7,.74,2);for(const [a,b] of [[.45,1.25],[1.6,1.25],[.45,1.92],[1.6,1.92]])K.box(-X+a,0,b,-X+a+.05,.68,b+.05);
     }else{
       K.paint("wood").box(-.2,.72,.2,2.0,.78,1.3);for(const [a,b] of [[-.15,.25],[1.9,.25],[-.15,1.2],[1.9,1.2]])K.box(a,0,b,a+.05,.72,b+.05);K.paint("sheet").box(.1,.78,.4,.75,.785,.85).paint("drab").box(1.1,.78,.5,1.65,1.12,.9).paint("dark").box(1.18,.86,.49,1.42,1.02,.5);
-      K.paint("board").box(-.6,1.0,Z-t-.05,1.6,2.05,Z-t);K.paint(0xc9bd98).box(-.5,1.08,Z-t-.07,1.5,1.98,Z-t-.05);K.paint("red").box(.3,1.4,Z-t-.08,.36,1.46,Z-t-.07).box(.9,1.62,Z-t-.08,.96,1.68,Z-t-.07);
+      // The map belongs on the unbroken west wall, clear of the rear sash.
+      K.paint("board").box(-X+t,1,-.6,-X+t+.05,2.05,1.6);
+      K.paint(0xc9bd98).box(-X+t+.05,1.08,-.5,-X+t+.07,1.98,1.5);
+      K.paint("red").box(-X+t+.07,1.4,.3,-X+t+.08,1.46,.36).box(-X+t+.07,1.62,.9,-X+t+.08,1.68,.96);
       K.paint("steel").box(X-t-.55,0,-Z+t+.1,X-t,1.7,-Z+t+1.1);K.paint("dark").box(.7,.42,-.75,1.2,.47,-.25).box(.7,.47,-.75,1.2,.95,-.7);for(const [a,b] of [[.72,-.73],[1.14,-.73],[.72,-.3],[1.14,-.3]])K.box(a,0,b,a+.04,.42,b+.04);
     }
     K.fine(false).turn();
@@ -136,7 +148,7 @@
     K.part(1,"the wall",8,0,9,2,150);baskets(K,.05,.6,22.6,.6);K.part(2,"the wall",48,0,9,2,150);baskets(K,33.4,.6,57.95,.6);
     K.part(3,"the wall",0,24,12,2,150);baskets(K,.6,1.17,.6,46.83);K.part(4,"the wall",58,24,12,2,150);baskets(K,57.4,1.17,57.4,46.83);K.part(5,"the wall",29,48,14,2,150);baskets(K,.05,47.4,57.95,47.4);
     // the gate: a booth, a bar across the way in, two blocks to slow down for
-    K.part(6,"the gate",22,3,3,3,50);K.turn(21,3.6,0).paint("drab").box(-1.2,0,-1.1,1.2,1.05,1.1).paint("glass").glow(90).box(-1.17,1.05,-1.07,1.17,1.95,1.07,"tb").glow(0).paint("drab").box(-1.2,1.95,-1.1,1.2,2.45,1.1).paint("tin").box(-1.45,2.45,-1.35,1.45,2.56,1.35);K.solid(-1.2,-1.1,1.2,1.1,0,2.5);K.fine().paint("post");for(const a of [-1.2,-.03,1.14])for(const b of [-1.1,1.04])K.box(a,1.05,b,a+.06,1.95,b+.06);K.fine(false).turn();
+    K.part(6,"the gate",22,3,3,3,50);K.turn(21,3.6,0).paint("drab").box(-1.2,0,-1.1,1.2,1.05,1.1).box(-1.2,1.95,-1.1,1.2,2.45,1.1).paint("tin").box(-1.45,2.45,-1.35,1.45,2.56,1.35);K.solid(-1.2,-1.1,1.2,1.1,0,1.05).solid(-1.2,-1.1,1.2,1.1,1.95,2.56);K.paint("post");for(const a of [-1.2,-.03,1.14])for(const b of [-1.1,1.04])K.box(a,1.05,b,a+.06,1.95,b+.06);K.fine(false).turn();
     K.paint("post").box(23.0,0,.3,23.3,1.15,.6);for(let i=0;i<6;i++)K.paint(i%2?"white":"red").box(23.35+i*1.6,1.0,.4,24.95+i*1.6,1.1,.5);for(const [x,z] of [[25,-7],[31,-11]]){K.paint("concrete").box(x-1.2,0,z-.3,x+1.2,.8,z+.3).solid(x-1.2,z-.3,x+1.2,z+.3,0,.8);K.paint("red").box(x-1.21,.3,z-.31,x+1.21,.5,z+.31,"tb");}
     nest(K,36.2,4.6,0);
     K.part(7,"the barracks hut",13,36.5,7,3.4,70);hut(K,13,36.5,14,6,2.5,0,"board","bunks",1.1);
@@ -183,7 +195,17 @@
     // shelters of concrete
     for(const [n,x] of [[7,232],[8,262]]){K.part(n,"a shelter",x,84,11,8,320);K.paint("concrete",-.06).arch(x,74,96,20,7.4,10,1.0);K.solid(x-10,74,x-7.6,96,0,5).solid(x+7.6,74,x+10,96,0,5).solid(x-10,73.4,x+10,74.4,0,6.5);K.paint("concrete",-.12);back(K,x,9.4,6.9,74.2,8);}
     // the tower: a shaft, a cab of glass with a walk round it
-    K.part(9,"the control tower",136,92,6,20,150);K.turn(136,92,0);K.paint("concrete",.04).box(-2.4,0,-2.4,2.4,13,2.4);K.solid(-2.4,-2.4,2.4,2.4,0,13);K.paint("concrete",-.1).box(-3.9,13,-3.9,3.9,13.4,3.9);K.paint("glass").glow(150);for(let k=0;k<4;k++){const a=k*Math.PI/2,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a)),p=(r,u,y)=>[c*r-s*u*r,y,s*r+c*u*r],q=[p(3,-1,14.2),p(3.5,-1,16.4),p(3.5,1,16.4),p(3,1,14.2)];K.quad(...q).quad(...q.slice().reverse());}K.glow(0).paint("drab").box(-3,13.4,-3,3,14.2,3);K.paint("tin2").box(-3.9,16.4,-3.9,3.9,16.8,3.9);K.paint("steel").tube(0,16.8,0,.09,.05,4.5,6);K.paint("red").glow(255).box(-.12,21.3,-.12,.12,21.5,.12).glow(0);K.fine().paint("post");for(const s of [-1,1])for(const y of [13.9,14.4])K.box(-3.85,y,s*3.8-.03,3.85,y+.05,s*3.8+.03).box(s*3.8-.03,y+.06,-3.75,s*3.8+.03,y+.11,3.75);K.fine(false).turn();
+    K.part(9,"the control tower",136,92,6,20,150);K.turn(136,92,0);K.paint("concrete",.04).box(-2.4,0,-2.4,2.4,13,2.4);K.solid(-2.4,-2.4,2.4,2.4,0,13);K.paint("concrete",-.1).box(-3.9,13,-3.9,3.9,13.4,3.9);
+    K.paint("steel");
+    for(let k=0;k<4;k++){
+      const a=k*Math.PI/2,c=Math.round(Math.cos(a)),s=Math.round(Math.sin(a)),p=(r,u,y)=>[c*r-s*u*r,y,s*r+c*u*r];
+      for(const t of [-1,-.5,0,.5]){
+        const q=[p(3,t,14.2),p(3.5,t,16.4),p(3.5,t+.035,16.4),p(3,t+.035,14.2)];
+        K.quad(...q).quad(...q.slice().reverse());
+      }
+    }
+    K.paint("dark").box(-.8,14.2,-1.2,.8,14.83,-.55).paint("lamp").glow(180).box(-.55,14.83,-.85,.55,15.2,-.75);
+    K.glow(0).paint("drab").box(-3,13.4,-3,3,14.2,3);K.paint("tin2").box(-3.9,16.4,-3.9,3.9,16.8,3.9);K.paint("steel").tube(0,16.8,0,.09,.05,4.5,6);K.paint("red").glow(255).box(-.12,21.3,-.12,.12,21.5,.12).glow(0);K.fine().paint("post");for(const s of [-1,1])for(const y of [13.9,14.4])K.box(-3.85,y,s*3.8-.03,3.85,y+.05,s*3.8+.03).box(s*3.8-.03,y+.06,-3.75,s*3.8+.03,y+.11,3.75);K.fine(false).turn();
     K.part(10,"the operations house",143,58,8,6,160);hut(K,143,58,12,7,3,0,"concrete","office",1.2);
     // where the launchers stand: a round pad of tar each, a wall of earth behind it
     for(const [n,x] of [[11,364],[12,392],[13,420]]){K.part(n,"a launching pad",x,34,8,3,200);K.paint("tar",.1).layer(3);for(let k=0;k<8;k++){const p=q=>[x+Math.sin(q/16*6.2832)*9,0,38+Math.cos(q/16*6.2832)*9];K.quad([x,0,38],p(k*2),p(k*2+1),p(k*2+2),[0,1,0]);}K.layer(0);K.paint("dirt",-.05);const b=[[-14,0],[-12.35,3],[-10.9,3],[-8.9,0]];for(let i=0;i<3;i++)K.quad([x-11,b[i+1][1],38+b[i+1][0]],[x-11,b[i][1],38+b[i][0]],[x+11,b[i][1],38+b[i][0]],[x+11,b[i+1][1],38+b[i+1][0]]);for(const s of [-1,1]){const v=b.map(q=>[x+s*11,q[1],38+q[0]]);K.quad(...(s>0?v:v.slice().reverse()));}K.solid(x-11,38-13,x+11,38-10,0,3);}

@@ -1,0 +1,46 @@
+// Real desktop render path and touch cards, including appointment changes on a live card.
+import assert from "node:assert/strict";
+import {readFileSync} from "node:fs";
+import vm from "node:vm";
+const CBZ={game:{mode:"city",state:"playing"},CONFIG:{},cam:{yaw:0},player:{pos:{x:0,y:0,z:0}},onUpdate(){},onThirdDriving(){},onAlways(){}};
+const header={textContent:"",appendChild(){throw Error("unexpected extra label")}};
+const document={getElementById:id=>id==="interactName"?header:null};
+const source=readFileSync(new URL("../src/city/interactions.js",import.meta.url),"utf8");
+vm.runInNewContext(source.replace("CBZ.interactions = {","CBZ.interactions = {detectTail,"),{window:{CBZ},CBZ,document,addEventListener(){},console,performance:{now:()=>0}});
+const I=CBZ.interactions;
+I.register("ped",{id:"speak",slot:"e",label:"Talk",onSelect(){}});
+I.describe("ped",()=>({label:"Security",role:"Secret Service"}));
+const t={name:"Casey Walker",pos:{x:0,y:0,z:-1},job:"security"};
+const c={kind:"ped",layers:["ped"],t,d:1};
+function check(name) {
+  CBZ.touchMode=true;
+  assert.equal(I.cardOf(c).name,name,"touch");
+  assert.equal(I.titleOf(c),name,"wheel");
+  CBZ.touchMode=false;
+  I.detectTail(c,[{key:"e",label:"Talk",opt:{id:"speak"}}],I.ctx());
+  assert.equal(header.textContent,name,"desktop");
+}
+check("Casey Walker");
+vm.runInNewContext(readFileSync(new URL("../src/city/president_meet.js",import.meta.url),"utf8"),{window:{CBZ},console});
+t.job="Secret Service";t._sid=17;
+check("Casey Walker");
+const chief={sid:17,name:t.name}, member={sid:17,status:"sitting"};
+CBZ.game.presWorld={cabinet:{chief}};
+check("Casey Walker · Chief of Staff");
+chief.vacant=true;
+check("Casey Walker");
+CBZ.game.presWorld.politics={congress:{members:[member]}};
+t.name="Republican Leader Jordan Reed";t._congress=17;
+check("Jordan Reed · Senator");
+member.status="arrested";
+check("Jordan Reed");
+t._congress=null;t._sid=18;t.name="President Jordan Reed";
+CBZ.officials={officeOf:()=>({rec:{kind:"country"}}),titleFor:()=>"President"};
+check("Jordan Reed · President");
+t.name="Jordan Reed";t.dead=true;
+check("Jordan Reed");
+delete t.name;t.data={name:"Kai Gray"};
+check("Kai Gray");
+I.describe("vehicle",()=>({label:"Sedan, HIJACKABLE"}));
+assert.equal(I.titleOf({kind:"vehicle",layers:["vehicle"],t:{}}),"Sedan");
+console.log("PASS desktop, wheel and touch titles, appointment and dismissal, name variants and non-person labels");

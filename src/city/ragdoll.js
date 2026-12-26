@@ -577,6 +577,24 @@
   }
 
   /* ---- THE FLOOR ---- asked once a frame, where each part of him is */
+  // Furniture blocks a walking actor but has no walkable platform. Sample its
+  // upper face for each contact independently, so a chest can rest on a desk
+  // while a forearm drops past its lip. A round contact reaches the edge
+  // before its centre does. Never lift a limb that came in below the edge.
+  function furnitureTop(s, x, z, y, radius, ground) {
+    const W = s.W;
+    for (let i = 0; i < s.nTops; i++) {
+      const o = s.tops[i], top = W[o + 7];
+      if (top <= ground || y < top - 0.03) continue;
+      const dx = x - W[o], dz = z - W[o + 1], co = W[o + 2], si = W[o + 3];
+      const ex = Math.max(0, Math.abs(dx * co - dz * si) - W[o + 4]);
+      const ez = Math.max(0, Math.abs(dx * si + dz * co) - W[o + 5]);
+      const d2 = ex * ex + ez * ez;
+      if (!d2) ground = top;
+      else if (d2 < radius * radius) ground = Math.max(ground, top - radius + Math.sqrt(radius * radius - d2));
+    }
+    return ground;
+  }
   function floorScan(s, dt) {
     const x = s.x, C = s.cl;
     let vm = 0; for (let b = 0; b < NB; b++) vm = Math.max(vm, Math.abs(s.v[b * 3 + 1]));
@@ -585,13 +603,16 @@
        moved a centimetre from is not asked for again, except five times a
        second (the ground can go out from under anybody). */
     if (!s.rough) for (let i = s.nb; i < s.nf; i++) s.gy[i] = -1e9;
-    const keep = !s.fresh && s.calm > 0.1 && s.still > dt * 1.5, near = (i, wx, wz) => Math.abs(wx - s.gx[i]) + Math.abs(wz - s.gz[i]) < 0.01;
+    const keep = !s.nTops && !s.wasOnFurniture && !s.fresh && s.calm > 0.1 && s.still > dt * 1.5, near = (i, wx, wz) => Math.abs(wx - s.gx[i]) + Math.abs(wz - s.gz[i]) < 0.01;
+    s.wasOnFurniture = !!s.nTops;
     const same = keep && Math.abs(x[0] - s.gcx) + Math.abs(x[2] - s.gcz) < 0.01;
-    const g0 = same ? s.g0 : groundUnder(x[0], x[2], x[1] + 0.3);
+    const base = same ? s.g0 : groundUnder(x[0], x[2], x[1] + 0.3);
+    const g0 = s.nTops ? furnitureTop(s, x[0], x[2], x[1], 0, base) : base;
     if (!same) { s.gcx = x[0]; s.gcz = x[2]; }
     // the lie of the land under him: only a real slope tilts the push (a kerb or a stair is a step)
     let nx = 0, nz = 0;
-    if (!same && x[1] - g0 < 0.9 + vm * dt * 2) {
+    if (g0 > base) { s.ux = s.uz = 0; }
+    else if (!same && x[1] - g0 < 0.9 + vm * dt * 2) {
       const e = 0.32 * s.k + 0.05, y = x[1] + 0.3;
       const ax = groundUnder(x[0] - e, x[2], y), bx = groundUnder(x[0] + e, x[2], y), az = groundUnder(x[0], x[2] - e, y), bz = groundUnder(x[0], x[2] + e, y);
       const even = (a, b) => Math.abs(a + b - 2 * g0) < 0.05 + 0.15 * Math.abs(b - a) && Math.abs(b - a) < 2.4 * e;
@@ -615,6 +636,7 @@
       let g = kept ? s.gy[i] : groundUnder(wx, wz, wy + 0.3);
       // on steps a round thing meets the nosing before its middle is over it: his head was half inside the riser
       if (!kept && s.rough && (s.ux || s.uz)) { const q = 0.75 * s.cr[i], up = groundUnder(wx + s.ux * q, wz + s.uz * q, wy + 0.3) - 0.34 * s.cr[i]; if (up > g) g = up; }
+      if (s.nTops) g = furnitureTop(s, wx, wz, wy, s.cr[i], g);
       if (g > hi) hi = g;
       s.gy[i] = g;
       if (i < s.nb) off = Math.max(off, Math.abs((g - g0) * s.gn[1] + (wx - x[0]) * s.gn[0] + (wz - x[2]) * s.gn[2]));      // (how far from one plane)
@@ -626,7 +648,8 @@
     }
     s.fresh = false; s.rough = off > 0.035; s.nc = s.rough ? s.nf : s.nb;
     s.clear = low > 0.12 + vm * dt * 2;
-    s.g0 = g0;
+    s.g0 = base;
+    s.supportY = g0;   // for resting on an object, independent of the walkable ground
   }
   function floorPush(s, h) {
     const x = s.x, r = s.r, xo = s.xo, ro = s.ro, C = s.cl, nx = s.gn[0], ny = s.gn[1], nz = s.gn[2];
@@ -719,7 +742,7 @@
      kept on that side: round a corner, at a door's jamb, against a lamp post. */
   const WMAX = 28, WHITS = 48, _wa = [], _wc = [];
   function wallScan(s, dt) {
-    s.nW = 0;
+    s.nW = s.nTops = 0;
     if (!s.solid || !CBZ.queryCollidersNear) return;
     const x = s.x, v = s.v, r = 1.3 * s.k + 0.35 + Math.hypot(v[0], v[2]) * dt * 1.5, up = r + Math.abs(v[1]) * dt * 1.5;
     const put = function (c, base) {
@@ -727,6 +750,7 @@
       const lo = c.y0 == null ? -1e9 : base != null ? base : c.y0, hi = c.y1 == null ? 1e9 : c.y1;
       if (hi < x[1] - up || lo > x[1] + up) return;
       const W = s.W, o = s.nW++ * 8, yw = c.yaw || 0;
+      if (base == null && c.noStep && !c._car && c.y1 != null) s.tops[s.nTops++] = o;
       if (yw) { W[o] = c.cx; W[o + 1] = c.cz; W[o + 4] = c.hw; W[o + 5] = c.hd; }
       else { W[o] = (c.minX + c.maxX) * 0.5; W[o + 1] = (c.minZ + c.maxZ) * 0.5; W[o + 4] = (c.maxX - c.minX) * 0.5; W[o + 5] = (c.maxZ - c.minZ) * 0.5; }
       W[o + 2] = Math.cos(yw); W[o + 3] = Math.sin(yw); W[o + 6] = lo; W[o + 7] = hi;
@@ -870,8 +894,8 @@
     if (!(dt > 0)) return;
     dt = Math.min(dt, 0.05);
     const x = s.x, r = s.r, v = s.v, w = s.w, xo = s.xo, ro = s.ro, sk = s.k;
-    _sea = s.sea; floorScan(s, dt); _sea = false;
     s.solid = solidNear(s, dt); wallScan(s, dt);
+    _sea = s.sea; floorScan(s, dt); _sea = false;
     // small steps are for landing: a man in clear air, one who has as good as
     // stopped, and one whose head is a dozen pixels tall (twenty, on a phone) have no use for them
     const small = !!s.ch && eye(s.ch) < (PHONE ? 22 : 12);
@@ -889,7 +913,7 @@
     for (let k = 0; k < 2; k++) if (!s.on[s.tc[k] + 1] && Math.abs(s.ft[k] - FOOT_SLACK) > 0.002) { s.ft[k] += (FOOT_SLACK - s.ft[k]) * (1 - Math.exp(-7 * dt)); footAt(s, s.dim, k); }
     if (s.dyt > 0) s.dyt = Math.max(0, s.dyt - dt);
     const live = s.live && s.airT < 9;
-    const high = live && s.airT > 0.12 && x[1] - s.g0 > 1.5 * sk, soon = high && x[1] - s.g0 - 0.8 * sk < -v[1] * 0.2;
+    const high = live && s.airT > 0.12 && x[1] - s.supportY > 1.5 * sk, soon = high && x[1] - s.supportY - 0.8 * sk < -v[1] * 0.2;
     const kj = 1 - Math.exp(-(live || s.pin ? 6 : s.airT > 0.05 ? 1.6 : s.lain ? 4 + 8 * s.calm : 2.2) * h);          // flesh: a joint's own turning dies away
     const kn = 1 - Math.exp(-40 * h);                        // (hung from a shoulder a head on a loose neck went round and round, thirty degrees a frame, for as long as he was carried)
     const lie = Math.exp(-(1.2 + 7 * s.calm) * h), settle = Math.min(0.8, 0.30 * s.calm * s.calm), grip = Math.exp(-5 * h);
@@ -1029,7 +1053,7 @@
   function grit(s, sp, cm) {
     const GP = CBZ.gpuParticles; if (!GP || !GP.emit || (cm && (s.cx - cm.x) ** 2 + (s.cz - cm.z) ** 2 > 3600)) return;
     const k = Math.min(1, (sp - 5) / 15);
-    GP.emit("dust", { x: s.cx, y: s.g0 + 0.06, z: s.cz, n: Math.round(3 + 4 * k), r: 0.35, rUp: 0.04, vx: 0, vy: 0.12 + 0.2 * k, vz: 0, vr: 1.2 + 1.8 * k, life: 1.1 + 0.6 * k, size: 0.16, grow: 0.7 + 0.5 * k, color: 0x9a948a, op: 0.12 + 0.12 * k, drag: 3.2, buoy: 0 });
+    GP.emit("dust", { x: s.cx, y: s.supportY + 0.06, z: s.cz, n: Math.round(3 + 4 * k), r: 0.35, rUp: 0.04, vx: 0, vy: 0.12 + 0.2 * k, vz: 0, vr: 1.2 + 1.8 * k, life: 1.1 + 0.6 * k, size: 0.16, grow: 0.7 + 0.5 * k, color: 0x9a948a, op: 0.12 + 0.12 * k, drag: 3.2, buoy: 0 });
   }
   /* A MAN WHO WAS THROWN MEETS THE GROUND, OR A WALL, AT A SPEED: that speed is
      the injury (systems/trauma.js decides what it opens). A body shot or blown
@@ -1082,7 +1106,7 @@
          (carstrike.js rideUp) and nothing under a car goes up. Pushing his
          bones out of the car's shape as well would push them up through it. */
       s.press = 1;
-      const flat = Math.max(s.p[1], s.p[4], s.p[7], s.p[10], s.p[13]) - s.g0 < 0.5 * s.k;
+      const flat = Math.max(s.p[1], s.p[4], s.p[7], s.p[10], s.p[13]) - s.supportY < 0.5 * s.k;
       if (flat) { CS.measure(s, RAD); return; }
     }
     for (let it = 0; it < 12; it++) {
@@ -1109,7 +1133,7 @@
     if (s.press > 0) s.press = Math.max(0, s.press - dt * 3);
     if (s.corpseT > 0) s.corpseT -= dt;
     turn(s.r, TRK, 0, 1, 0);
-    const chest = s.x[1] + O[1] * (s.len[0] * 0.8 - s.com0) - s.g0, pel = s.cy - s.g0;
+    const chest = s.x[1] + O[1] * (s.len[0] * 0.8 - s.com0) - s.supportY, pel = s.cy - s.supportY;
     s.down = s.wet || s.corpseT > 0 || (chest < 0.34 * s.k && pel < 0.31 * s.k);        // (0.17 flat; an arm or a knee can be under him)
     s.airT = s.onN ? 0 : s.airT + dt;
     if (s.onT) s.floorT += dt;
@@ -1142,7 +1166,9 @@
       // in the water he swims; the rest of it is the swimmer's
       if (s.wet && s.life > 0.45) { intoWater(s); return; }
       // a living man does not wait to be still: once he is down and slow he starts to get up
-      if (((held || s.life > 2.2) && s.floorT > 0.25 && (Math.sqrt(e) < 0.9 || s.quiet)) || s.life > MAX_LIFE) liveHandoff(s);
+      // Let the limbs settle over the rim before get-up takes the pose.
+      const settleTime = s.supportY > s.g0 + 0.15 ? 0.78 : 0.25;
+      if (((held || s.life > 2.2) && s.floorT > settleTime && (Math.sqrt(e) < 0.9 || s.quiet)) || s.life > MAX_LIFE) liveHandoff(s);
       return;
     }
     /* PROPPED ON HIS OWN ARM, half up, or sat bolt upright between two of them:
@@ -1157,7 +1183,7 @@
       /* FACE DOWN WITH HIS SEAT IN THE AIR, folded over his own knees: nobody lies like that, his hips go over to one side
          and take the knees with them */
       const fold = chest < 0.42 * s.k && pel > 0.30 * s.k && !up, sd = fold ? (Math.abs(s.pushSd || 0) === 1 ? s.pushSd : (s.pushSd = rnd(s) < 0.5 ? -1 : 1)) : 0;
-      if (fold) for (const b of [0, 6, 7, 8, 9]) { const c = b * 3, h = Math.max(0, s.x[c + 1] - s.g0), q = 4.2 * sd * (1 + 0.25 * s.props); s.v[c] += -dz * q * h; s.v[c + 2] += dx * q * h; s.w[c] += dx * q; s.w[c + 2] += dz * q; }
+      if (fold) for (const b of [0, 6, 7, 8, 9]) { const c = b * 3, h = Math.max(0, s.x[c + 1] - s.supportY), q = 4.2 * sd * (1 + 0.25 * s.props); s.v[c] += -dz * q * h; s.v[c + 2] += dx * q * h; s.w[c] += dx * q; s.w[c + 2] += dz * q; }
       else for (let b = 0; b < 6; b++) {
         const c = b * 3, rx = s.x[c] - hx, ry = s.x[c + 1] - py, rz = s.x[c + 2] - hz, wx = dz * go, wz = -dx * go;
         s.w[c] += wx; s.w[c + 2] += wz; s.v[c] -= wz * ry; s.v[c + 1] += wz * rx - wx * rz; s.v[c + 2] += wx * ry;
@@ -1181,11 +1207,12 @@
       im: new Float64Array(10), ii: new Float64Array(30), iw: new Float64Array(60), len: new Float64Array(10), ja: new Float64Array(54), pl: new Float64Array(39),
       com0: 0.2, headR: 0.1,
       // where he meets the floor (contacts)
+      tops: new Uint16Array(WMAX), nTops: 0, wasOnFurniture: false,
       W: new Float64Array(WMAX * 8), nW: 0, wh: new Float64Array(WHITS * 4), nH: 0,
       nc: 0, nb: 0, nf: 0, rough: false, ux: 0, uz: 0, sunk: 0, cb: new Uint8Array(NC), cl: new Float64Array(NC * 3), cr: new Float64Array(NC), cm: new Float64Array(NC),
       gx: new Float64Array(NC), gy: new Float64Array(NC), gz: new Float64Array(NC), vn: new Float64Array(NC), on: new Uint8Array(NC), sl: new Float64Array(NC),
       tc: [0, 0], ft: [0, 0], dim: null, fresh: true, solid: true, gcx: 0, gcz: 0, nearWall: 0, tol: new Float64Array(9), tolN: 0,        // the heels' places in that list, the ankles, his measures
-      gn: [0, 1, 0], g0: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
+      gn: [0, 1, 0], g0: 0, supportY: 0, onN: 0, onT: 0, airT: 0, floorT: 0, calm: 0,
       // THE DYING BEAT: dyt runs down while the legs give; dyLat is which way
       // across him the blow went, dyFold how far they fold
       dyt: 0, dyMax: 0, dyLat: 0, dyFold: 1, rs: 1, slump: 0, drop: 0, hitV: 0, hitX: 0, hitZ: 0, v0x: 0, v0z: 0, again: false, second: false, whip: false, wgx: 0, wgz: 0, trunkOn: false,
@@ -1637,7 +1664,7 @@
   function restFit(s) {
     const ch = s.ch, g = s.ped && s.ped.group;
     if (!ch || !g) return;
-    writePose(s);
+    writePose(s, 1/60);
     rigWorld(g);
     angles(ch);
     _sea = s.sea; const low = deepestUnder(g, s.cy + 0.5, flatUnder(s)); _sea = false;
@@ -1786,7 +1813,30 @@
   }
 
   // the EXISTING rig, posed from the bones (assigned outright: a rig we own shows nothing else)
-  function writePose(s) {
+  // Use the same local floor plane and nearby furniture as the rigid solver.
+  // A panel hanging below a desktop slides around its edge. Projecting the
+  // whole garment to the top would stretch the cloth across empty space.
+  function clothContact(s, p) {
+    const n=s.gn;
+    const ground=s.g0-(n[0]*(p.x-s.x[0])+n[2]*(p.z-s.x[2]))/n[1];
+    if (!s.wet && p.y<ground+.004) {
+      const y=s.rough && ground-p.y>.10 ? groundUnder(p.x,p.z,p.y+.15) : ground;
+      p.y=Math.max(p.y,y+.004);
+    }
+    const W=s.W;
+    for(let j=0;j<s.nTops;j++) {
+      const k=s.tops[j], top=W[k+7]+.005;
+      if(p.y>=top || p.y<W[k+6]) continue;
+      const co=W[k+2], si=W[k+3], dx=p.x-W[k], dz=p.z-W[k+1];
+      const x=dx*co-dz*si, z=dx*si+dz*co;
+      const ex=W[k+4]+.005-Math.abs(x), ez=W[k+5]+.005-Math.abs(z);
+      if(ex<=0 || ez<=0) continue;
+      if(top-p.y<=Math.min(ex,ez)+.018) p.y=top;
+      else if(ex<ez) { const d=x<0?-ex:ex; p.x+=co*d; p.z-=si*d; }
+      else { const d=z<0?-ez:ez; p.x+=si*d; p.z+=co*d; }
+    }
+  }
+  function writePose(s, clothDt) {
     const ch = s.ch, grp = s.ped.group;
     if (!ch || !grp) return;
     const r = s.r, x = s.x;
@@ -1807,6 +1857,8 @@
     poseNode(r, P.la, 2, TRK); poseNode(r, P.ra, 3, TRK); poseNode(r, P.ll, 6, TRK); poseNode(r, P.rl, 7, TRK);
     poseNode(r, L.la, 4, 2); poseNode(r, L.ra, 5, 3); poseNode(r, L.ll, 8, 6); poseNode(r, L.rl, 9, 7);
     for (let n = 0; n < 2; n++) { const f = (n ? P.rl : P.ll).userData.foot; if (f) f.rotation.set(s.ft[n], 0, f.rotation.z * 0.85); }
+    if (clothDt && CBZ.drapeClothing && (ch._skirtMesh?.visible || ch._wornKit?.visible) && eye(ch) >= 6.5)
+      CBZ.drapeClothing(ch, s, clothDt, clothContact);
   }
   // the same turns as angles, for whoever has him next
   function angles(ch) {
@@ -1861,6 +1913,7 @@
         else { s.asleep = false; s.still = 0; }
       }
       waterProbe(s);
+      const clothDt = !s.asleep || s.liftN > 0 || s.wet ? Math.min(0.05, dt + s.owed) : 0;
       if (!s.asleep) { solve(s, dt + s.owed); s.owed = 0; stepped++; }
       else {
         if (s.wet) bobAsleep(s);
@@ -1868,7 +1921,7 @@
         t._ragActive = s.liftN > 0 || s.wet;           // (pedinstance.js: nothing about him changes now)
       }
       if (!s.used) continue;                         // a living man handed back to his rig (liveHandoff)
-      writePose(s);
+      writePose(s, clothDt);
       // the death cam orbits player.pos — follow the pelvis down the stairs
       if (s.isPlayer && CBZ.player && CBZ.player.pos) CBZ.player.pos.set(s.cx, s.live ? Math.max(s.g0, s.cy - s.hk) : s.cy, s.cz);
     }

@@ -176,7 +176,8 @@
       // what a man needs who looks after five cars: a bench along the back, a drum, a jack
       box("wood",q.x-9,.9,z1-.7,4.4,.08,.7);for(const e of [-2,0,2])box("wood",q.x-9+e,.45,z1-.7,.1,.9,.6);box("iron",q.x-9,1.7,z1-.34,3.8,.9,.05);for(let i=0;i<9;i++)box("steel",q.x-10.6+i*.4,1.7+.1*(i%3),z1-.3,.05,.34+.08*(i%2),.03);for(const e of [0,.7])K.cyl(e?"green":"iron",q.x+14+e*.2,.55,z1-.8-e,.29,.29,.88,12);}
     // the man at the gate has a hut with a window on the drive
-    {const q=P.gatehouse,x=q.x,z=q.z;box("white",x,1.4,z,q.w,2.8,q.d);box("tile",x,2.95,z,q.w+.9,.16,q.d+.9);box("tile",x,3.15,z,q.w*.6,.26,q.d*.6);box("pane",x,1.75,z-q.d/2-.02,2.6,1.0,.06);box("iron",x,1.2,z-q.d/2-.1,2.8,.08,.3);box("wood",x-q.w/2-.03,1.05,z+.6,.06,2.1,.95);box("lamp",x,2.6,z-q.d/2-.12,1.2,.1,.14);K.solid(x-q.w/2,x+q.w/2,z-q.d/2,z+q.d/2,0,3);F.lightAt?.(A,X+x,2.7,Z+z-q.d/2-1.4,0);}
+    {const q=P.gatehouse,x=q.x,z=q.z;F.hut(K,{x,z,w:q.w,d:q.d,h:2.87,face:"x-",at:.6,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"iron",floor:"stone",windows:[["left",0,2.6,1.25,2.25]]});
+      box("tile",x,2.95,z,q.w+.9,.16,q.d+.9);box("tile",x,3.15,z,q.w*.6,.26,q.d*.6);box("lamp",x,2.6,z-q.d/2-.12,1.2,.1,.14);F.lightAt?.(A,X+x,2.7,Z+z-q.d/2-1.4,0);}
     // ---- the court: gravel, a round of stone with an old tree in it
     F.patch?.(A.root,[{path:[[X+57,Z-30],[X+36,Z-30],[X+20,Z-25],[X+10,Z-14]],half:4.4},{x:X+P.court.x,z:Z+P.court.z,w:33,d:33},{path:[[X+12,Z+14],[X+18,Z+28],[X+20,Z+40]],half:6},{x:X+P.garage.x,z:Z+P.garage.z-9.6,w:P.garage.w+3,d:12},{path:[[X+18,Z+4],[X+35,Z+11]],half:1.9},{path:[[X+36,Z-28],[X+44,Z-36],[X+44,Z-41]],half:1.8}],"marl");
     {const q=P.court;K.cyl("stoneB",q.x,.26,q.z,4.1,4.2,.52,28);K.cyl("soil",q.x,.5,q.z,3.7,3.7,.08,28);K.solid(q.x-3.7,q.x+3.7,q.z-3.7,q.z+3.7,0,.52);for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;box("lamp",q.x+Math.cos(a)*3.2,.62,q.z+Math.sin(a)*3.2,.16,.16,.16);}F.lightAt?.(A,X+q.x,2.4,Z+q.z+3,0);}

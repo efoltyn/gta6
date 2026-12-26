@@ -52,12 +52,11 @@ const sliceReport={};
 function modePage(game,{home}){
   let html=indexSrc.replace('<title>Gang Life</title>',`<title>${game.name}</title>`);
   // Resolve the shared dev menu at build time, before even the first paint.
-  const intro=/<template id="frontierIntro">([^]*?)<\/template>([^]*?)<script id="chooseIntro">[^]*?<\/script>/;
+  const intro=/<template id="frontierIntro">([^]*?)<\/template>\s*<template id="cityIntro">([^]*?)<\/template>\s*<script id="chooseIntro">[^]*?<\/script>/;
   if(!intro.test(html))throw new Error("City intro markup changed");
   html=html.replace(intro,game.cbz?.FRONTIER?'$1':'$2');
   if(game.cbz?.FRONTIER){
-    html=html.replace('assets/app/icon-ganglife.png','assets/portal/frontier.jpg')
-      .replace('<b>The Executive</b>','<b>The Settler</b>');
+    html=html.replace('assets/app/icon-ganglife.png','assets/portal/frontier.jpg');
   }
   // HARNESS TRAP: set the mode before ANY game module, not merely config.js.
   // game.cbz: extra page switches set before any module (Stick City: STICK_LOOK)

@@ -630,7 +630,7 @@
     // the stash and dropped you on the pause card.
     // CBZ.presBookOpen (city/president_book.js): reading the briefing book
     // lets the mouse go so it can point at the page; the world keeps running.
-    if (!cam.locked && CBZ.game.state === "playing" && !(CBZ.surv && CBZ.surv.spectating) && !(CBZ.fullMap && CBZ.fullMap.active) && !CBZ.cityMenuOpen && !CBZ.invOpen && !CBZ.settingsOpen && !CBZ.presBookOpen && !(CBZ.cityCam && CBZ.cityCam.death) && !CBZ.game.busted && !(CBZ.game.mode === "city" && CBZ.player && CBZ.player.dead)) CBZ.setState("paused");
+    if (!cam.locked && CBZ.game.state === "playing" && !(CBZ.surv && CBZ.surv.spectating) && !(CBZ.fullMap && CBZ.fullMap.active) && !CBZ.cityMenuOpen && !CBZ.invOpen && !CBZ.settingsOpen && !CBZ.presBookOpen && !CBZ.presFolderOpen && !(CBZ.cityCam && CBZ.cityCam.death) && !CBZ.game.busted && !(CBZ.game.mode === "city" && CBZ.player && CBZ.player.dead)) CBZ.setState("paused");
     else if (cam.locked && CBZ.game.state === "paused") CBZ.setState("playing");
   });
   document.addEventListener("mousemove", (e) => {
@@ -2050,7 +2050,14 @@
     if (frontK > 0) { yaw += Math.PI * frontK; yawView += Math.PI * frontK; }
     const rightX = Math.cos(yaw), rightZ = -Math.sin(yaw);
     const fwdX = -Math.sin(yaw), fwdZ = -Math.cos(yaw);
-    const sK = TP ? shoulderK : 1;   // shoulder-swap ease; spent on the offsets below
+    // A narrow phone puts the street camera's shoulder offset directly
+    // over the movement stick. Centre the relaxed rig before both sweeps
+    // and aim a little lower so the swinging hands clear the thumb.
+    // Fade back to the room's own framing at the doorway.
+    const portrait = TP && CBZ.touchMode && CBZ.deviceClass === "phone" && camera.aspect < 1 &&
+      !tpPresent && !(CBZ.isADS && CBZ.isADS()) && !chuteState && !flat && !player.dead && !cam.close
+      ? (1 - sstep(0.72, 1, camera.aspect)) * (1 - sstep(0, 0.5, roomK)) * (1 - frontK) : 0;
+    const sK = TP ? shoulderK * (1 - 0.96 * portrait) : 1;
     let baseY = ty + (!TP && shoulder ? 0.08 : 0);
     /* THE PIVOT STAYS IN THE ROOM (owner: "in small rooms like elevators the
        camera can end up outside the room you're in"). The island frames the
@@ -2279,7 +2286,7 @@
       : 0;
     // the tier's pitch-BLIND look height — still the authored framing number,
     // now used as the input to the tilt solve rather than as the answer.
-    const lookYFlat = player.pos.y + (chuteState ? (chuteCanopy ? 3.45 : 0.92)
+    const lookYFlat = player.pos.y - 0.42 * portrait + (chuteState ? (chuteCanopy ? 3.45 : 0.92)
       : (inBed ? 0.22 : player.prone ? 0.62 : (player.crouch ? (TP ? 1.18 : 1.24) : (driving ? 1.9 : (shoulder ? (TP ? (tpLongLead ? 1.72 : TP.LOOK_Y) : 1.72) : (meleeFocus ? 1.52 : (TP ? TP.LOOK_Y : (surv ? 2.06 : 1.88))))))));
     let ltx, lty, ltz;
     if (CBZ.CONFIG.CAM_RDR2_ORBIT !== false && !chuteState) {

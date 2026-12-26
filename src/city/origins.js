@@ -157,7 +157,7 @@
   };
   // hard-wired to the registry's own keys (defect #5) — no second literal
   // id list to keep in sync when a 4th protagonist ships.
-  const IDS = Object.keys(ORIGINS).reduce(function (o, k) { o[k] = 1; return o; }, {});
+  const IDS = Object.keys(ORIGINS).reduce(function (o, k) { o[k] = 1; return o; }, Object.create(null));
   // RETIRED IDS (owner, 2026-08-03: "make them one"). The Hitman preset card
   // and The Contract campaign card were the same professional-hit fantasy on
   // one picker; `contract` survives carrying the hitman texture (motel, the
@@ -180,7 +180,7 @@
   //     startCash, nothing logged, nothing owned) is NOT protected — that
   //     player never really began, so they get the full opening scene.
   let legacyLedger = false;
-  (function peekLedger() {
+  function peekLedger() {
     let raw = null;
     try { raw = localStorage.getItem((CBZ.FRONTIER ? "CBZ_FRONTIER_WORLD_V2" : "CBZ_CITY_WORLD_V2")); } catch (e) { return; }
     if (!raw) return;
@@ -193,6 +193,7 @@
     // campaign.js's own boot sync covers them — same as `contract` always has.
     const savedOrigin = unalias(p.origin);
     if (p.originPlayed && IDS[savedOrigin]) {
+      if (CBZ.FRONTIER && g.cityOriginPicked) return; // a click during loading wins
       if (CBZ.game) CBZ.game.cityOrigin = savedOrigin;
       if (CBZ.setCityOrigin) CBZ.setCityOrigin(savedOrigin);   // picker sync only — no "picked" intent
       return;
@@ -206,7 +207,8 @@
       (p.criminalRecord && ((p.criminalRecord.arrests || 0) > 0 || (p.criminalRecord.charges || []).length > 0)) ||
       (p.assets && Object.keys(p.assets).length > 0);
     if (progressed) legacyLedger = true;
-  })();
+  }
+  if (!CBZ.FRONTIER) peekLedger();
 
   // ========================================================================
   // THE CHARACTER VAULT — GTA5-style three-protagonist persistence.
@@ -2371,6 +2373,31 @@
     IDS[PREV_ID] = 1;
   })();
 
+  // Frontier uses the shared ledger ids, including exec for the Settler.
+  // Its world scripts load later, so use the boot flag here. Prune the
+  // actual registry before the picker, vault, pause menu or U key consult it.
+  if (CBZ.FRONTIER) {
+    const stories = {
+      exec: ["The Settler", "Step off the coach in Juniper with $40."],
+      pilot: ["The Pilot", "Choose an aircraft and fly toward Juniper."],
+      president: ["The President", "Govern the Republic from the White House."],
+      hustler: ["The Courier", "Deliver parcels for cash in Juniper."],
+      debtor: ["The Debtor", "Pay off a loan in Cape Harbor."],
+      wick: ["The Hunted", "Survive a bounty on your head in Lantern Key."],
+    };
+    for (const id of Object.keys(ORIGINS)) {
+      if (id === PREV_ID) continue; // a real parked save, never a new story
+      if (!stories[id]) { delete ORIGINS[id]; delete IDS[id]; continue; }
+      const [name, blurb] = stories[id];
+      Object.assign(ORIGINS[id].meta, { name, blurb });
+      Object.assign(AXES.who[id], { name, blurb, title: name.slice(4) });
+    }
+    // The five composed starts did not exist at Gang City's early ledger
+    // peek. Waiting until now keeps a saved Pilot or President selected.
+    peekLedger();
+    if (!IDS[g.cityOrigin]) g.cityOrigin = "exec";
+  }
+
   // ---------------------------------------------------------------
   // dispatch + public contract
   // ---------------------------------------------------------------
@@ -2662,7 +2689,7 @@
       "<b style='letter-spacing:.6px'>SWITCH CHARACTER</b>" +
       (CBZ.touchMode ? "<button type='button' data-shut='1' style='min-height:44px;padding:0 16px;margin:-6px -6px 0 0;border:1px solid #333c4b;border-radius:22px;background:#171b22;color:inherit;font:inherit;cursor:pointer'>Close</button></div>"
         : "<span style='color:#8a93a3;font-size:12px'>[U] close</span></div>") + rows +
-      "<div style='margin-top:7px;color:#8a93a3;font-size:11px;font-weight:500'>Everyone keeps their own money, gear and record, the city is shared.</div>";
+      "<div style='margin-top:7px;color:#8a93a3;font-size:11px;font-weight:500'>Everyone keeps their own money, gear and record. The " + (CBZ.FRONTIER ? "country" : "city") + " is shared.</div>";
   }
 
   /* A PHONE HAS NO [U]. The way to another of your lives is on the pause card,
@@ -2691,7 +2718,7 @@
     if (w && w.originPlayed) cash[normOrigin(w.origin)] = w.cash;
     document.querySelectorAll("#originSelect .origin-btn").forEach(function (b) {
       const id = b.dataset.origin; if (id === "random") return;      // (its line says what was rolled)
-      let s = b.querySelector("span");
+      let s = b.querySelector(CBZ.FRONTIER ? "span:not(.story-place)" : "span");
       if (!s) { if (cash[id] == null) return; s = b.appendChild(document.createElement("span")); }
       s.textContent = cash[id] == null ? "" : moneyFmt(cash[id]);
     });

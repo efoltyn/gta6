@@ -25,13 +25,13 @@
        turned is a third air: a log rick at 45 degrees stopped you up to 2.3 m from its
        logs, and stood half a metre into the street it was set down beside. A turned
        footprint is two to five upright slabs, each as deep as the thing is there. */
-    const slabs=(px,pz,hw,hd,h)=>{
+    const slabs=(px,pz,hw,hd,h,base=0)=>{
       const c=Math.cos(ry),s=Math.sin(ry),X=hw*Math.abs(c)+hd*Math.abs(s),Z=hw*Math.abs(s)+hd*Math.abs(c);
-      if(Math.min(Math.abs(c),Math.abs(s))<.12)return K.solid(px-X,px+X,pz-Z,pz+Z,0,h);
+      if(Math.min(Math.abs(c),Math.abs(s))<.12)return K.solid(px-X,px+X,pz-Z,pz+Z,base,h);
       const m=Math.max(2,Math.min(5,Math.ceil(X/.6)));
       for(let i=0;i<m;i++){
         const u=X*((2*i+1)/m-1),e=[[(-hw-u*c)/-s,(hw-u*c)/-s],[(-hd-u*s)/c,(hd-u*s)/c]],lo=Math.max(...e.map(q=>Math.min(...q))),hi=Math.min(...e.map(q=>Math.max(...q)));
-        if(hi-lo>.12)K.solid(px+u-X/m,px+u+X/m,pz+lo,pz+hi,0,h);
+        if(hi-lo>.12)K.solid(px+u-X/m,px+u+X/m,pz+lo,pz+hi,base,h);
       }
     };
     const T={root:K.root,
@@ -43,7 +43,7 @@
       heap(k,a,b,R,h,q){set(k,F.lumps(R,h,R*(q||.8)).translate(a,-.04,b));},
       w(a,b){return{x:x+a*Math.cos(ry)+b*Math.sin(ry),z:z-a*Math.sin(ry)+b*Math.cos(ry)};},
       wall(p,hw,hd,h){slabs(p.x,p.z,hw,hd,h);},
-      solid(hw,hd,h){slabs(x,z,hw,hd,h);},
+      solid(hw,hd,h,base){slabs(x,z,hw,hd,h,base);},
     };
     return T;
   }
@@ -125,7 +125,12 @@
         T.put("stone",S.turned([[.62,.3],[.62,.5],[.44,.6],[.24,.82],[.2,1.2],[.3,1.38],[.72,1.5],[1.08,1.64],[1.12,1.72],[1.0,1.72],[.8,1.6],[0,1.6]],20));T.put("stone",S.turned([[.2,1.6],[.13,1.8],[.12,2.05],[.2,2.16],[.42,2.26],[.42,2.32],[.3,2.32],[0,2.26]],16));}
       T.cyl("water",0,1.67,0,.98,.03,20);T.cyl("water",0,2.42,0,.05,.4,8,0,0,.02);T.solid(2.5,2.5,.6);return 3;},
     // the lodge at the bottom of the hill: a striped barrier up, a man in it who writes your name down
-    gatehouse(T){T.box("stone",0,1.3,0,2.2,2.6,2.2);T.box("glass",0,1.7,1.12,1.5,.9,.03);T.box("roofD",0,2.66,0,2.7,.12,2.7);if(C.civicShapes)T.put("roofD",C.civicShapes.hipped(2.76,2.76,.3,.3,2.7,3.5));T.box("lampOn",0,2.5,1.15,.5,.1,.12);T.box("steel",1.9,.55,.4,.22,1.1,.22);for(let i=0;i<7;i++)T.box(i%2?"red":"white",1.9,1.2+i*.62,.4,.1,.62,.07);T.solid(1.15,1.15,2.6);return 1.9;},
+    gatehouse(T){
+      T.box("stone",0,.60,0,2.2,1.2,2.2);T.solid(1.1,1.1,1.2);
+      T.box("stone",0,2.41,0,2.2,.38,2.2);T.solid(1.1,1.1,2.72,2.22);
+      for(const a of [-1,1])for(const b of [-1,1])T.box("steel",a*1.01,1.71,b*1.01,.18,1.02,.18);
+      T.box("steel",0,1.21,1.12,2.2,.06,.23);
+      T.box("roofD",0,2.66,0,2.7,.12,2.7);if(C.civicShapes)T.put("roofD",C.civicShapes.hipped(2.76,2.76,.3,.3,2.7,3.5));T.box("lampOn",0,2.5,1.15,.5,.1,.12);T.box("steel",1.9,.55,.4,.22,1.1,.22);for(let i=0;i<7;i++)T.box(i%2?"red":"white",1.9,1.2+i*.62,.4,.1,.62,.07);return 1.9;},
     // what people live in down here: pallets, a tarp, a mattress
     shanty(T,o){for(const s of [-1,1])T.box(s>0?"plankB":"tin",s*1.25,.85,0,.05,1.7,2.1,s*.03);T.box("plank",0,.85,-1.05,2.5,1.7,.05);T.box("tin",.62,.85,1.05,1.25,1.7,.05);T.box(o.n%2?"tarp":"clC",0,1.82,0,3,.05,2.8,.04,.07,.03);T.box("cloth",-.45,.12,-.2,.95,.2,1.8,.1);for(let i=0;i<4;i++)T.box("dark",-1.1+i*.7,1.92,(i%2-.5)*1.6,.34,.12,.2,i);T.cyl("bucketM",1.7,.2,.9,.17,.36,10);T.solid(1.35,1.15,1.75);return 1.9;},
     // a house that burned: three corners of brick, a stair to nothing, black timbers

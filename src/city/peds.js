@@ -1118,6 +1118,9 @@
        a hex number: THREE does not know that colour and leaves it white, so the collector, the woman with the post,
        the maid and the man in the tuxedo all stood there in a white shirt and jeans. */
     let named = typeof opts.outfit === "string" && CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[opts.outfit] || null : null;
+    // A saved civilian outfit must not override the on-duty cast on the
+    // first frame (including the deferred/mobile rig and the named cut).
+    if (named && CBZ.cityDetailJob && CBZ.cityDetailJob(opts.job)) named = null;
     if (named && gender === "f" && CBZ.cityHerCut) named = CBZ.cityHerCut(named, opts.rigSeed != null ? opts.rigSeed : String(opts.name || opts.job || "").length * 7);      // (a suit on a woman is cut for one)
     const outfit = named && named.colors ? named.colors.torso : (typeof opts.outfit !== "string" && opts.outfit) || (demo && demo.shirt != null ? demo.shirt : pick(SHIRT, r()));
     // P9 MIGRATION: opts.skin is a direct override — a migrant arrival minted

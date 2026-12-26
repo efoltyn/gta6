@@ -252,6 +252,7 @@
   const brx = new Float32Array(CAP), brz = new Float32Array(CAP);
   const ashuf = new Float32Array(CAP);                                 // mob clock of the next shuffle
   const afr = new Int32Array(CAP);                                     // friends: who came together
+  const yieldUntil = new Float32Array(CAP);                           // signed by the chosen side of a passing runner
   const atmp = new Float32Array(CAP);                                  // temper 0..1
   const atrait = new Uint8Array(CAP);
   const acu = new Float32Array(CAP), acb = new Float32Array(CAP).fill(-1);      // in a fight of two crowds: how far along the front he is, how far behind it (-1: not in it)
@@ -294,7 +295,7 @@
     const i = m.G.add(x, floorAt(x, z), z, face || 0, -1, "idle", 0, 0, { aff: a || 0 });
     if (i < 0) return -1;
     agentsN++;
-    aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
+    yieldUntil[i] = 0; aph[i] = 0; asp[i] = 0; aact[i] = 0; atim[i] = 0; aclimb[i] = 0; acd[i] = 0; arig[i] = -1; agone[i] = 0; acb[i] = -1; aord[i] = -1; abod[i] = null;
     return i;
   }
   // the mob lets go of a person: the living go home (the row is freed), the
@@ -1056,6 +1057,9 @@
   // ---------------------------------------------------------------- the step
   // the contact hash: per mob, a grid over the mob's own bounds
   let GH = new Int32Array(4096), GN = new Int32Array(CAP);
+  // All neighbors see the same positions for a solve, including the ones
+  // whose turn happens to come last in the array.
+  const contactX = new Float32Array(CAP), contactZ = new Float32Array(CAP);
   function nearestMob(x, z, r) {
     let best = null, bd = (r || 1e9) * (r || 1e9);
     for (let i = 0; i < MOBS.length; i++) { const m = MOBS[i]; if (!m || m.gone) continue; const dx = m.centroid.x - x, dz = m.centroid.z - z, d = dx * dx + dz * dz; if (d < bd) { bd = d; best = m; } }
@@ -1735,6 +1739,59 @@
   }
   // how fast he runs: not everybody is twenty
   function runs(i) { return 3.2 + 2.1 * h01(i, 1, 114); }
+  // Sample once per crowd step. The velocity is the body's actual motion
+  // (a held stick against a wall should not clear a path through the crowd).
+  function runnerApproach(m, P, dt) {
+    const p = CBZ.player;
+    if (!P || p.dead || p.driving) { m._runner = null; return null; }
+    const r = m._runner || (m._runner = {px:P.x, pz:P.z});
+    const x = p.velX ?? p.moveX ?? (P.x - r.px) / dt, z = p.velZ ?? p.moveZ ?? (P.z - r.pz) / dt;
+    r.px = P.x; r.pz = P.z;
+    const s2 = x*x + z*z;
+    if (!(s2 > .16 && s2 < 225)) return null;
+    r.speed = Math.sqrt(s2); r.x = x/r.speed; r.z = z/r.speed;
+    return r;
+  }
+  function laneLoad(x, z, r, i) {
+    const gx = Math.floor((x-r.minX)/r.cs), gz = Math.floor((z-r.minZ)/r.cs);
+    if (gx < 0 || gz < 0 || gx >= r.gw || gz >= r.gd) return 0;
+    let n = 0;
+    for (let j = GH[gx + gz*r.gw]; j >= 0 && n < 5; j = GN[j]) if (j !== i) n++;
+    return n;
+  }
+  // A few people hear footsteps early, especially when the next row has
+  // already turned. Keep each choice for the pass, never move the rally slot.
+  function passRunner(i,m,P,r) {
+    if (aside[i] || (aact[i] && aact[i] !== ACT.cheer && aact[i] !== ACT.push) ||
+        S.panicT[i] > 0 || aclimb[i] > 0 || Math.abs(ay[i] - (P.y || 0)) > 1.4) return false;
+    const dx = ax[i]-P.x, dz = az[i]-P.z, ahead = dx*r.x + dz*r.z, across = dx*r.z - dz*r.x;
+    if (Math.abs(across)>1.65 || ahead > 5.5) return false;
+    const held = Math.abs(yieldUntil[i]) > m.t, hot = atmp[i];
+    if (ahead < (held ? -1.85 : -.2)) return false;
+    const behind = dx*Math.sin(ahd[i]) + dz*Math.cos(ahd[i]) > 0;
+    const lead = .38 + .23*h01(i,m.seed,209) - .13*hot + (behind ? 0 : .18) + .12*(m.alarm || 0);
+    if (ahead > .56 + r.speed*lead) {
+      // Just outside earshot: a neighbour a row back may already be moving.
+      if (!r.grid || ahead > .56 + r.speed*(lead+.15)) return false;
+      const x = Math.floor((ax[i]-r.x*.84-r.minX)/r.cs), z = Math.floor((az[i]-r.z*.84-r.minZ)/r.cs);
+      if (x < 0 || z < 0 || x >= r.gw || z >= r.gd) return false;
+      let j = GH[x+z*r.gw], guard = 0;
+      while (j >= 0 && (j===i || Math.abs(yieldUntil[j])<=m.t) && ++guard<8) j = GN[j];
+      if (j < 0 || guard>=8) return false;
+    }
+    let side = held ? Math.sign(yieldUntil[i]) : Math.sign(across);
+    if (!held && Math.abs(across)<.16) {
+      const left = r.grid ? laneLoad(ax[i]-.82*r.z,az[i]+.82*r.x,r,i) : 0;
+      const right = r.grid ? laneLoad(ax[i]+.82*r.z,az[i]-.82*r.x,r,i) : 0;
+      if (left !== right) side = left < right ? -1 : 1;
+      else if (Math.abs(across)<.09) side = h01(i,m.seed,210)<.5 ? -1 : 1;
+    }
+    if (ahead >= -.2) yieldUntil[i] = side*(m.t+.43+.15*hot);
+    r.face = Math.atan2(-dx,-dz);
+    const room = 1.04 - .24*hot + .10*(m.alarm || 0) - across*side;
+    r.step = ahead < -.2 ? 0 : side*Math.min(1.95,Math.max(0,room)*3.7);
+    return true;
+  }
   function stepAgents(m, dt) {
     const A = m.agents, n = A.length;
     const P = player();
@@ -1751,8 +1808,14 @@
       for (let k = 0; k < n; k++) {
         const i = A[k]; if (aact[i] === ACT.inside) continue;
         const c = ((((ax[i] - minX) / cs) | 0) + (((az[i] - minZ) / cs) | 0) * gw);
+        contactX[i] = ax[i]; contactZ[i] = az[i];
         GN[i] = GH[c]; GH[c] = i;
       }
+    }
+    const approach = runnerApproach(m,P,dt);
+    if (approach) {
+      approach.grid = useGrid; approach.minX = minX; approach.minZ = minZ;
+      approach.cs = cs; approach.gw = gw; approach.gd = gd;
     }
     m.frontContacts = 0;
     const L = m.line && !m.line.broken ? m.line : null;
@@ -1763,9 +1826,10 @@
       // THE STEP IS BANDED BY DISTANCE (every step inside 60 m, every 2nd to
       // 120, every 4th to 200, every 8th past it); a body standing at its slot
       // past 30 m sleeps on the slowest band. The GPU walks everyone between.
-      let ddt = dt;
+      let ddt = dt, close = true;
       if (P && arig[i] < 0) {
         const d2 = near2(ax[i], az[i]);
+        close = d2 < 36;
         let band = d2 > 40000 ? 7 : d2 > 14400 ? 3 : d2 > 3600 ? 1 : 0;
         if (band < 7 && d2 > 900 && asp[i] < 0.05 && aact[i] === 0 && S.panicT[i] <= 0 && S.dodgeT[i] <= 0 && m.t < ashuf[i]) {
           const qx = atx[i] - ax[i], qz = atz[i] - az[i];
@@ -1828,7 +1892,8 @@
       // holder steps briskly instead
       if (holds(arole[i]) && aact[i] !== ACT.flee && vmax > RUN_AT - 0.2) vmax = RUN_AT - 0.2;
       // the rig walks itself; its body IS this agent
-      if (arig[i] >= 0) { rigFollow(i, m, vmax); continue; }
+      const watching = approach && close && !dodging && passRunner(i,m,P,approach);
+      if (arig[i] >= 0) { rigFollow(i, m, vmax, watching ? approach : null); continue; }
       const ox0 = ax[i], oz0 = az[i];
       // ---- seek (arrive), slowed by how packed it is round them
       let dx = atx[i] - ax[i], dz = atz[i] - az[i];
@@ -1837,6 +1902,10 @@
       if (d > 0.08) {
         const v = Math.min(vmax, d * 1.1);
         vx = dx / d * v; vz = dz / d * v;
+      }
+      if (watching && approach.step) {
+        vx = .18*vx + approach.z*approach.step;
+        vz = .18*vz - approach.x*approach.step;
       }
       if (useGrid && aact[i] !== ACT.inside) {
         // density + separation in one pass over the 3x3 cells
@@ -1849,9 +1918,17 @@
             let j = GH[rx + rz * gw], guard = 0;
             while (j >= 0 && guard++ < 24) {
               if (j !== i) {
-                const qx = ax[i] - ax[j], qz = az[i] - az[j], q2 = qx * qx + qz * qz;
+                const qx = ox0 - contactX[j], qz = oz0 - contactZ[j], q2 = qx * qx + qz * qz;
                 if (q2 < 2.25) { near++; if (aact[j] === ACT.flee) nf++; }
-                if (q2 < SEP * SEP && q2 > 1e-6) { const q = Math.sqrt(q2), o = (SEP - q) / q; sx += qx * o; sz += qz * o; }
+                if (q2 < SEP * SEP) {
+                  if (q2 > 1e-6) {
+                    const q = Math.sqrt(q2), o = (SEP - q) / q;
+                    sx += qx * o; sz += qz * o;
+                  } else {
+                    const a = h01(Math.min(i,j),Math.max(i,j),211)*6.283185, dir = i < j ? SEP : -SEP;
+                    sx += Math.sin(a)*dir; sz += Math.cos(a)*dir;
+                  }
+                }
               }
               j = GN[j];
             }
@@ -1861,7 +1938,11 @@
         const rho = near / 7.07;
         const slow = clamp(1 - rho / 4.2, 0.12, 1);
         vx *= slow; vz *= slow;
-        ax[i] += sx * 0.5; az[i] += sz * 0.5;
+        const mag2 = sx*sx + sz*sz;
+        if (mag2 > 1e-8) {
+          const share = Math.min(.42, 1.6 * ddt / Math.sqrt(mag2));
+          ax[i] += sx * share; az[i] += sz * share;
+        }
         if (aside[i] === 0 && near > 9 && m.stage === "confront" && !m.bar) aact[i] = aact[i] || ACT.push;
         // PANIC IS SEEN: the people running past you are the news. A neighbour
         // bolting starts you with a chance that grows with how scared the
@@ -1876,6 +1957,31 @@
       // smooth the velocity (people do not turn on a pin)
       avx[i] += (vx - avx[i]) * Math.min(1, ddt * 4); avz[i] += (vz - avz[i]) * Math.min(1, ddt * 4);
       let nx = ax[i] + avx[i] * ddt, nz = az[i] + avz[i] * ddt;
+      // A passing shoulder slides sideways, along the lane chosen on approach.
+      // At rest only clear an overlap. Resolve before the fence and police line
+      // so a runner cannot push someone through a barrier.
+      let stepped = false;
+      if (P && !aside[i] && !CBZ.player.dead && !CBZ.player.driving &&
+          Math.abs(nx-P.x)<.82 && Math.abs(nz-P.z)<.82 && Math.abs(ay[i]-(P.y||0))<1.6) {
+        const px = nx-P.x, pz = nz-P.z, d2 = px*px+pz*pz;
+        if (d2 < .82*.82) {
+          const d = Math.sqrt(d2);
+          if (watching && approach.step) {
+            const side = Math.sign(approach.step), cross = (px*approach.z-pz*approach.x)*side;
+            const shift = side*Math.max(0,.72-cross)*.73;
+            nx += approach.z*shift; nz -= approach.x*shift;
+          } else if (d<.68) {
+            const dist = (.68-d)*.75;
+            nx += (d>.001 ? px/d : Math.sin(ahd[i]))*dist;
+            nz += (d>.001 ? pz/d : Math.cos(ahd[i]))*dist;
+          }
+          const mx = nx-ox0, mz = nz-oz0, maxStep = Math.max(3.45,vmax)*ddt;
+          if (mx*mx+mz*mz > maxStep*maxStep) {
+            const k = maxStep/Math.hypot(mx,mz); nx = ox0+mx*k; nz = oz0+mz*k;
+          }
+          stepped = true;
+        }
+      }
       // ---- the line: nobody walks through standing officers
       if (L && aside[i] === 0) {
         const s = (nx - L.cx) * L.nx + (nz - L.cz) * L.nz, along = Math.abs((nx - L.cx) * L.tx + (nz - L.cz) * L.tz);
@@ -1905,8 +2011,6 @@
       }
       // (running over racks, kerbs and one another: now and then one goes down and is up again)
       if (m.breached && aside[i] === 0 && asp[i] > 2.4 && m.stage !== "disperse" && h01(i, stepN, 153) < 0.0011 * (ddt / dt)) { ax[i] = nx; az[i] = nz; ST.knock(i, { lie: 0.2 + 1.2 * h01(i, stepN, 154) }); continue; }
-      // (they part round him who stands in their way)
-      if (P && aside[i] === 0) { const px = nx - P.x, pz = nz - P.z, d2 = px * px + pz * pz; if (d2 < 1.7 && d2 > 1e-4 && Math.abs(ay[i] - (P.y || 0)) < 1.6) { const d1 = Math.sqrt(d2), o = (1.3 - d1) * 0.5, s1 = avx[i] * pz - avz[i] * px > 0 ? 1 : -1; nx += (px / d1 * 0.6 + pz / d1 * s1 * 0.8) * o; nz += (pz / d1 * 0.6 - px / d1 * s1 * 0.8) * o; } }
       if (m.breached && aside[i] === 0 && m.bar && m.bar.gap) {
         // nobody walks through the wall beside it
         const G = m.bar.gap, s0 = (ox0 - G.x) * G.out.x + (oz0 - G.z) * G.out.z, s1 = (nx - G.x) * G.out.x + (nz - G.z) * G.out.z;
@@ -1922,9 +2026,13 @@
       }
       ax[i] = nx; az[i] = nz;
       if (dodging && holdish) { const mx = nx - ox0, mz = nz - oz0; brx[i] += mx; brz[i] += mz; arx[i] += mx; arz[i] += mz; }
-      const sp = Math.hypot(avx[i], avz[i]);
+      const sp = stepped || watching ? Math.hypot(nx-ox0,nz-oz0)/ddt : Math.hypot(avx[i], avz[i]);
       asp[i] = sp;
-      if (sp > 0.15) ahd[i] = Math.atan2(avx[i], avz[i]);
+      if (watching || (close && Math.abs(yieldUntil[i]) > m.t && !aact[i])) {
+        const look = watching ? approach.face : sp>.15 ? Math.atan2(avx[i],avz[i]) : faceOf(i,m);
+        const turn = look - ahd[i];
+        ahd[i] += clamp(Math.atan2(Math.sin(turn),Math.cos(turn)), -5*ddt, 5*ddt);
+      } else if (sp > 0.15) ahd[i] = Math.atan2(avx[i], avz[i]);
       else if (aact[i] === ACT.ring && m.fight) ahd[i] = Math.atan2(m.fight.x - ax[i], m.fight.z - az[i]);
       else if ((aact[i] === ACT.wait || aact[i] === ACT.cover) && (S.panicT[i] > 0 || m.fleeFrom || m.alarm > 0)) { const f = S.panicT[i] > 0 ? { x: S.fleeX[i], z: S.fleeZ[i] } : m.fleeFrom || { x: m.alarmX, z: m.alarmZ }; ahd[i] += (((Math.atan2(f.x - ax[i], f.z - az[i]) - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * (3 + 3 * h01(i, 9, 118))); }
       else if (m.stage === "rally" || m.hold || (m.bar && m.stage === "confront")) { const want = faceOf(i, m); ahd[i] += (((want - ahd[i] + Math.PI * 3) % (Math.PI * 2)) - Math.PI) * Math.min(1, ddt * 2); }
@@ -2235,7 +2343,7 @@
     }
     if (CBZ.cityUnpostNpc) { try { CBZ.cityUnpostNpc(ped); return; } catch (e) {} }
   }
-  function rigFollow(i, m, vmax) {
+  function rigFollow(i, m, vmax, pass) {
     const R = RIGS[arig[i]]; const ped = R && R.ped;
     if (!ped) { arig[i] = -1; return; }
     // YOU HIT ONE (or anybody did): his friends and the hot-headed answer
@@ -2323,6 +2431,16 @@
     if (m.bar && aside[i] === 0 && m.press > 0.5) {
       const sf = (ax[i] - m.at.x) * Math.sin(m.face) + (az[i] - m.at.z) * Math.cos(m.face) - advOf(m);
       if (sf > -3.5 && sf < 2.5) { m.frontContacts++; frontActs(i, m, L && !L.broken ? L : null, SIM_DT); }
+    }
+    // The near rig can turn its head before the shoulders (peds.js restLook)
+    // and strafe while watching the runner. Resume its own slot afterwards.
+    if (pass && !cov && !ped.rage && !ped.ragdoll && !ped._stormIn) {
+      let x = ax[i] + pass.z*pass.step*.55, z = az[i] - pass.x*pass.step*.55;
+      if (walled(m)) { const q = CBZ.perimeter.clampOut(x,z,_KO); x = q.x; z = q.z; }
+      if (!L || L.broken || lineSide(L,x,z) >= 1) {
+        ped.moveOrder = { x, z, speed:Math.abs(pass.step), stop:.09, face:pass.face, strafe:true, t:now() };
+        return;
+      }
     }
     // a standing order, refreshed every step: walk to the slot, then hold it
     // facing what the crowd faces (the brain does not wander off between)

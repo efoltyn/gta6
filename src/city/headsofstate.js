@@ -15,7 +15,7 @@
 
    State is plain data in the world's ledger (cityWorldEnsure().heads), saved with it.
    PUBLIC  CBZ.headsOfState = { of(cid), list(), say(cid, key, vars), mem(cid), feel(cid, d, what), body(cid, at, face),
-             partnerBody(cid, at, face), MANNERS }
+             partnerBody(cid, at, face), delegate(cid, role), delegateBody(cid, role, at, face), MANNERS }
              of -> { cid, sid, name, title, full, surname, gender, manner, country, seed, partner: { name, gender, kind } }
    LOAD    after city/officials.js, city/polity.js.
 ============================================================ */
@@ -89,6 +89,38 @@
       manner: MANNERS[(seed >>> 3) % 4], country: countryName(cid), uniform: /dictator|junta|military/.test(String(r.govType || "")) };
     m.name = H.name; H.partner = partnerOf(cid, H, m); return H;
   }
+  // Appointments belong to this administration. Never turn a messenger into
+  // the sovereign or write a new sid into the sovereign's personal history.
+  function delegate(cid, role) {
+    const r = rec(cid), holder = r && r.office && r.office.holder;
+    if (!holder || r.dissolved || (role !== "minister" && role !== "envoy")) return null;
+    const w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g;
+    const roster = w.stateDelegates || (w.stateDelegates = {}), slot = role + ":" + cid;
+    const key = "diplomat:" + slot + ":" + holder, seed = hash(key);
+    const personal = role === "envoy", title = personal ? "Special Envoy" : "Foreign Minister";
+    let q = roster[slot];
+    if (!q || q.holder !== holder) {
+      const gender = seed & 1 ? "f" : "m", staff = CBZ.presidentStaff;
+      const person = staff && staff.mint && staff.mint(key, gender, title.toLowerCase());
+      const name = person && person.name || (CBZ.cityMintName && CBZ.cityMintName(lcg(seed), gender));
+      if (!name) return null;
+      q = roster[slot] = { holder: holder, sid: person && person.sid || key, gender: gender, name: name };
+    }
+    return { cid: cid, country: countryName(cid), sid: q.sid, role: role, title: title, name: q.name,
+      gender: q.gender, seed: seed, surname: surname(q.name), full: title + " " + q.name, display: title + " " + surname(q.name),
+      manner: MANNERS[(seed >>> 3) % MANNERS.length], age: (personal ? 38 : 46) + ((seed >>> 9) % 21),
+      outfit: personal ? (seed & 128 ? "exec_suit" : "exec_navy") : "official_suit",
+      watch: personal ? (seed & 64 ? "patek" : "goldDress") : "steel" };
+  }
+  function delegateBody(cid, role, at, face) {
+    const D = delegate(cid, role); if (!D) return null;
+    const p = stand(D, D.seed, at, face, { job: D.title.toLowerCase(), name: D.name, age: D.age,
+      rigSeed: D.seed, outfit: D.outfit, wealth: role === "envoy" ? 0.99 : 0.79, src: "diplomat" });
+    if (!p) return null;
+    p.nation = cid; p._delegateOf = cid; p._delegateRole = role;
+    if (p.char && CBZ.wristwatch && CBZ.wristwatch.wear) safe(function () { CBZ.wristwatch.wear(p.char, D.watch); });
+    return p;
+  }
   function list() { const h = us(); return (CBZ.polity && CBZ.polity.list ? safe(function () { return CBZ.polity.list("country"); }, []) : []).filter(function (r) { return r && r.id && !(h && h.id === r.id) && !/_rebels_/.test(r.id); }).map(function (r) { return of(r.id); }).filter(Boolean); }
   function say(cid, key, v) {
     const H = of(cid), L = SAY[key]; if (!H || !L) return ""; const h = us(), P = H.partner, l = key === "partner" ? (P ? L[P.kind] : "") : L[H.manner];
@@ -105,5 +137,5 @@
   function body(cid, at, face) { const H = of(cid); if (!H) return null; const p = stand(H, H.seed, at, face, { job: H.uniform ? "chief of the general staff" : "visiting official" }); if (p) { p.nation = cid; p._headOf = cid; } return p; }
   function partnerBody(cid, at, face) { const H = of(cid), Q = H && H.partner; if (!Q) return null; const p = stand(Q, H.seed ^ 0x9e3779b9, at, face, { job: Q.kind === "spouse" ? "visiting official" : "staff assistant", hp: 100 }); if (p) { p.nation = cid; p._headPartner = cid; } return p; }
 
-  CBZ.headsOfState = { of: of, list: list, say: say, mem: mem, feel: feel, body: body, partnerBody: partnerBody, MANNERS: MANNERS, _hash: hash };
+  CBZ.headsOfState = { of: of, delegate: delegate, delegateBody: delegateBody, list: list, say: say, mem: mem, feel: feel, body: body, partnerBody: partnerBody, MANNERS: MANNERS, _hash: hash };
 })();

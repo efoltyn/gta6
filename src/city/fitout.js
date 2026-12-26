@@ -632,13 +632,12 @@
     // its sides through both. Every set hung in a room was a dark board: page, r94)
     if (key !== "glass" && key !== "set") {
       m.polygonOffset = true;
-      // Floor coverings sit over eager interior_programs shells (-1, -2); pull
-      // fit-out surfaces slightly closer so 12 mm overlays never z-fight at range.
-      const isFloor = key === "wood" || key === "carpet" || key === "tile" || key === "vinyl" ||
-        key === "checker" || key === "concrete" || key === "terrazzo" || key === "marble" ||
-        key === "parquet" || key === "rug" || key === "ceiling";
-      m.polygonOffsetFactor = isFloor ? -2 : -1;
-      m.polygonOffsetUnits = isFloor ? -4 : -2;
+      // One slope bias for every finish, including flat trim and decals.
+      // A one-pixel lead on parquet can bury the oval rug 8 mm above it
+      // at a shallow angle. Keep the extra step over the shell (-1,-2)
+      // in constant depth units only, independent of angle and resolution.
+      m.polygonOffsetFactor = -1;
+      m.polygonOffsetUnits = -3;
     }
     m.name = "fitout:" + key;
     m._shared = true;

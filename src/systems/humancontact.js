@@ -534,6 +534,17 @@
       if (alreadyDown) return;
       if ((P._kdGrace || 0) > 0 || (o.source && (o.e || 0) < T_DOWN + 0.6)) tier = STUMBLE;
     }
+    // The running controller already supplies the forward velocity. Adding
+    // it back as carry on every brush with a rank accelerates the runner
+    // through the next row, which then causes an even larger impact.
+    if (m === "city" && o.source && marcher(o.source) && tier < DOWN &&
+        (PV.x * nx + PV.z * nz) < 0) {
+      if (tier >= SHOVE) {
+        breakStride(tier === STUMBLE ? .19 : .09);
+        if (CBZ.shake && tier === STUMBLE) CBZ.shake(.035);
+      }
+      return;
+    }
     if (tier === BRUSH) {
       kick({ pos: P.pos, r: P.radius || 0.55 }, nx * dv * 0.5, nz * dv * 0.5);
       if (dv > 0.7) breakStride(0.12);
@@ -1047,11 +1058,21 @@
     if (ch && (ch.punchT > 0 || ch.kickT > 0)) a._bcTight = clock;
     return a._bcTight != null ? clock - a._bcTight : 9;
   }
+  // A marcher keeps the same shoulder width on changing from the 55 cm
+  // crowd grid to a full rig. Police, attackers and held actors keep the
+  // ordinary fighting clearance and planted mass.
+  function marcher(a) {
+    return a._mob && a.kind !== "cop" && !a._mobShield && !a._stormer &&
+      !a._bcSess && !a.restraint && !a.rage && a.state !== "fight" && !fightingYou(a);
+  }
   function separatePair(A, B, m, relax) {
     const ap = posOf(A), bp = posOf(B); if (!ap || !bp) return;
     let dx = bp.x - ap.x, dz = bp.z - ap.z;
     let min = radiusOf(A) + radiusOf(B);
     const pa = isPlayer(A), pb = isPlayer(B);
+    const passing = m === "city" && (pa ? marcher(B) : pb && marcher(A));
+    if (passing) min = Math.min(min,.615);
+    else if (m === "city" && A._mob && A._mob === B._mob && marcher(A) && marcher(B)) min = Math.min(min,.57);
     if ((m === "escape" || m === "city" || m === "archipelago") && (pa ? fightingYou(B) : (pb && fightingYou(A)))) min += FIGHT_GAP;
     /* IN A BLOW THE PARTS DECIDE, NOT THE BARREL. The root capsule is 72 cm
        across two men (88 for the player in a fight); a knee is thrown from
@@ -1140,7 +1161,12 @@
          a man who is after you still drives into you as before. */
       const he = pa ? B : A, stand = CBZ.player && !((CBZ.player.speed || 0) > 0.3) && !fightingYou(he) && !inFight;
       const mine = CBZ.protection && CBZ.protection.his && stand && CBZ.protection.his(he) ? 0.03 : 0.08;      // (not nothing: with a wall behind him he cannot give, and would stand in you)
-      if (stand) { if (pa) { wA = mine; wB = 1 - mine; } else { wB = mine; wA = 1 - mine; } }
+      if (passing && !inFight) {
+        // A rank yields to a passing shoulder. Repeated relaxation sweeps
+        // carry the remaining press into the next rank, not back to the camera.
+        const share = relax ? 0 : stand ? .015 : .13;
+        wA = pa ? share : 1-share; wB = 1-wA;
+      } else if (stand) { if (pa) { wA = mine; wB = 1 - mine; } else { wB = mine; wA = 1 - mine; } }
       else { if (pa) wA = Math.max(wA, 0.5); else wB = Math.max(wB, 0.5); }
       const s = wA + wB; wA /= s; wB /= s;
       blocks++;
@@ -2653,6 +2679,7 @@
           const hp = posOf(H);
           if (Math.abs((hp.y || 0) - (pp.y || 0)) > Y_BAND) continue;
           let min = radiusOf(P) + radiusOf(H);
+          if (m === "city" && marcher(H)) min = Math.min(min,.615);
           if ((m === "escape" || m === "city" || m === "archipelago") && fightingYou(H)) min += FIGHT_GAP;
           let dx = hp.x - pp.x, dz = hp.z - pp.z, d = Math.hypot(dx, dz);
           if (d >= min) continue;
@@ -2764,7 +2791,7 @@
     e._remote = R; e.pos = R.pos; e._bcMass = 0;
     return e;
   }
-  let cityAcc = 0;
+  let cityAcc = 0, contactAcc = 0, nearMarcher = false;
   function cityMeleeLive() {
     const ch = CBZ.playerChar, V = CBZ.verbs;
     if (ch && (ch.punchT > 0 || ch.kickT > 0 || ch.blockT > 0)) return true;
@@ -2792,13 +2819,17 @@
     const econ = CBZ.economyMode ? CBZ.economyMode() : (CBZ.game.mode === "city");
     if (!econ || CBZ.player.driving) return;
     if (CBZ.game.mode === "city" && !CBZ.city) return;
-    cityAcc += dt;
+    cityAcc += dt; contactAcc += dt;
     const hz = CBZ.qScale ? CBZ.qScale(12, 18) : 18;
     // Run every frame while in melee / fighting OR near corpses so 13-capsule
     // partPass() at @92 NEVER skips frames and lets bodies phase through corpses.
-    if (!cityMeleeLive() && !cityCorpseNearPlayer() && cityAcc < 1 / hz) return;
-    const step = Math.min(cityAcc, 0.12);
-    cityAcc = 0;
+    // At 18 Hz a sprint crosses almost half a metre per contact, enough to
+    // hit an entire row at once. Only switch cadence while passing a rank.
+    const between = cityAcc < 1 / hz && !cityMeleeLive() && !cityCorpseNearPlayer();
+    if (between && !(nearMarcher && CBZ.player.speed > .3)) return;
+    const step = Math.min(contactAcc, 0.12);
+    contactAcc = 0;
+    if (!between) { cityAcc = 0; nearMarcher = false; }
     const noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
     const plPos = CBZ.player && CBZ.player.pos;
     cityList.length = 0;
@@ -2806,6 +2837,12 @@
     for (let i = 0; i < roster.length; i++) {
       const p = roster[i];
       if (!p || p._spawnHidden || p._parked) continue;
+      // Between regular sweeps only resolve the few rows within reach.
+      if (between || p._mob) {
+        const close = p.pos && plPos && Math.abs(p.pos.x - plPos.x) < 2.5 && Math.abs(p.pos.z - plPos.z) < 2.5;
+        if (between && !close) continue;
+        if (p._mob && close && !p.dead && !p.culled) nearMarcher = true;
+      }
       if (noSim && plPos && p.pos) { const dx = p.pos.x - plPos.x, dz = p.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
       if (!p.dead && !p.culled && !p.inCar && !p._traversal &&
           !(CBZ.body && CBZ.body.busy(p))) cityList.push(p);
@@ -2814,6 +2851,7 @@
     for (let i = 0; i < cops.length; i++) {
       const c = cops[i];
       if (!c || c.dead || c._traversal || (CBZ.body && CBZ.body.busy(c))) continue;
+      if (between && plPos && c.pos && (Math.abs(c.pos.x-plPos.x)>2.5 || Math.abs(c.pos.z-plPos.z)>2.5)) continue;
       if (noSim && plPos && c.pos) { const dx = c.pos.x - plPos.x, dz = c.pos.z - plPos.z; if (dx * dx + dz * dz > 100) continue; }
       cityList.push(c);
     }

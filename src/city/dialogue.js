@@ -571,6 +571,14 @@
     intentOf: function (p) { const it = p ? castIntent(p) : null; return it ? it.id : null; },   // probe surface
     contacts: contacts,
     phoneAnswer: phoneAnswer,
+    phoneThreat: function (id) {
+      const rec = contacts().find(c => c.id === id);
+      if (!rec) return false;
+      const friend = !!rec.friend, p = contactPed(rec);
+      rec.friend = false; rec.pending = null; rec.declines++; rec.lastPingDay = day();
+      if (p) { const m = mem(p); m.friend = false; m.declines++; m.lastDay = day(); relShift(p, "threatened", 1); }
+      return friend;
+    },
   };
   CBZ.cityDialogueOpen = openDialogue;
 

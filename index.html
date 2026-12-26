@@ -32,7 +32,7 @@
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226">
 </head>
 <body class="campaign-build">
 <script>
@@ -266,40 +266,52 @@ document.body.appendChild(b);}}catch(e){}})();
 
     <!-- CITY mode -->
     <div class="mode-city-only">
+      <!-- Neither roster is interactive until the page chooses its world.
+           A standalone release ships just the chosen template's contents. -->
       <template id="frontierIntro">
         <div class="hub-kicker">SIXTEEN TOWNS    /    ONE LIFE</div>
         <div class="logo">FRONT<span class="z">IER</span></div>
-        <div class="sub">A coach puts you down by the road with forty dollars. It will be dark at eight.</div>
+        <div class="sub">From Juniper to Lantern Key, every road leads to a different life.</div>
+        <div class="origin-label">Choose your story</div>
+        <div id="originSelect" class="origin-select frontier-stories" aria-label="Choose your story">
+          <button class="origin-btn active" type="button" data-origin="exec"><b>The Settler</b><span class="story-place">Juniper with $40</span></button>
+          <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b><span class="story-place">Fly into Juniper</span></button>
+          <button class="origin-btn" type="button" data-origin="president"><b>The President</b><span class="story-place">Lead the Republic</span></button>
+          <button class="origin-btn" type="button" data-origin="hustler"><b>The Courier</b><span class="story-place">Run parcels in Juniper</span></button>
+          <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b><span class="story-place">Owe money in Cape Harbor</span></button>
+          <button class="origin-btn" type="button" data-origin="wick"><b>The Hunted</b><span class="story-place">Survive Lantern Key</span></button>
+        </div>
       </template>
-      <div class="hub-kicker">Open-world crime</div>
-      <div class="logo">GANG <span class="z">LIFE</span></div>
-      <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
+      <template id="cityIntro">
+        <div class="hub-kicker">Open-world crime</div>
+        <div class="logo">GANG <span class="z">LIFE</span></div>
+        <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
+        <!-- character-origin picker (systems/state.js wires it; city/origins.js
+             applies the pick at run-start). -->
+        <div class="origin-label">Choose your story</div>
+        <div id="originSelect" class="origin-select" aria-label="Choose your story">
+          <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
+          <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
+          <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
+          <button class="origin-btn" type="button" data-origin="racer"><b>The Racer</b></button>
+          <button class="origin-btn" type="button" data-origin="captain"><b>The Captain</b></button>
+          <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
+          <button class="origin-btn" type="button" data-origin="hustler"><b>The Hustler</b></button>
+          <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
+          <button class="origin-btn" type="button" data-origin="wick"><b>The Marked</b></button>
+          <button class="origin-btn" type="button" data-origin="barfly"><b>The Barfly</b></button>
+          <button class="origin-btn" type="button" data-origin="tenant"><b>The Tenant</b></button>
+          <button class="origin-btn origin-btn-roll" type="button" data-origin="random"><b>Roll The Dice</b><span id="originRollLine"></span></button>
+        </div>
+      </template>
       <script id="chooseIntro">
       (function(){
-        var intro=document.getElementById("frontierIntro");
-        if(document.body.classList.contains("frontier-boot")){
-          while(intro.nextElementSibling!==document.currentScript)intro.nextElementSibling.remove();
-          intro.replaceWith(intro.content);
-        }else intro.remove();
+        var frontier=document.getElementById("frontierIntro"), city=document.getElementById("cityIntro");
+        var page=document.body.classList.contains("frontier-boot")?frontier:city;
+        document.currentScript.before(page.content);
+        frontier.remove(); city.remove();
       })();
       </script>
-      <!-- character-origin picker (systems/state.js wires it; city/origins.js
-           applies the pick at run-start). -->
-      <div class="origin-label">Choose your story</div>
-      <div id="originSelect" class="origin-select" aria-label="Choose your story">
-        <button class="origin-btn origin-btn-contract" type="button" data-origin="contract"><b>The Hitman</b></button>
-        <button class="origin-btn active" type="button" data-origin="exec"><b>The Executive</b></button>
-        <button class="origin-btn" type="button" data-origin="pilot"><b>The Pilot</b></button>
-        <button class="origin-btn" type="button" data-origin="racer"><b>The Racer</b></button>
-        <button class="origin-btn" type="button" data-origin="captain"><b>The Captain</b></button>
-        <button class="origin-btn" type="button" data-origin="president"><b>The President</b></button>
-        <button class="origin-btn" type="button" data-origin="hustler"><b>The Hustler</b></button>
-        <button class="origin-btn" type="button" data-origin="debtor"><b>The Debtor</b></button>
-        <button class="origin-btn" type="button" data-origin="wick"><b>The Marked</b></button>
-        <button class="origin-btn" type="button" data-origin="barfly"><b>The Barfly</b></button>
-        <button class="origin-btn" type="button" data-origin="tenant"><b>The Tenant</b></button>
-        <button class="origin-btn origin-btn-roll" type="button" data-origin="random"><b>Roll The Dice</b><span id="originRollLine"></span></button>
-      </div>
       <!-- PILOT / CAPTAIN sub-selects: hidden unless that story is chosen;
            systems/state.js fills them from the live aircraft and hull
            registries, so a new airframe or boat appears with no edit here. -->
@@ -473,7 +485,7 @@ document.body.appendChild(b);}}catch(e){}})();
 ============================================================ -->
 
 <!-- 0. namespace + constants -->
-<script src="src/config.js?v=spikes3+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1"></script>
+<script src="src/config.js?v=spikes3+pop1209+debug1212+hd1220+mem1220j&frontier1220+guard1220+night1222a+sl1+stories1226"></script>
 <!-- the programs of the last visit, linked before the world asks for them (core/programbook.js): behind config.js, its book is on the way while the rest is read -->
 <script src="src/core/programbook.js?v=book1224b"></script>
 <!-- CITY SLICES (?slice=name|x,z,r): one piece of Gang City booted as its own world.
@@ -996,7 +1008,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=war1226a+ceil1210+duck1210+fa1221"></script>
+<script src="src/systems/camera.js?v=war1226a+ceil1210+duck1210+fa1221+portrait1226"></script>
 <script src="src/systems/physics.js?v=war1226a+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1118,7 +1130,7 @@ document.body.appendChild(b);}}catch(e){}})();
      thread cannot repaint during that). Must load BEFORE state.js, which
      shows it, and before the city modules that call CBZ.bootStep(). -->
 <script src="src/systems/bootprogress.js?v=perf1222x"></script>
-<script src="src/systems/state.js?v=crowds5+net1224"></script>
+<script src="src/systems/state.js?v=crowds5+net1224+stories1226"></script>
 <!-- AN APP GETS INTERRUPTED AND A TAB DOES NOT. WKWebView drops the WebGL
      context under memory pressure and hands it back later; three.js rebuilds
      its own GL resources, but nothing told the GAME, so a hundred survivors
@@ -2331,7 +2343,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- A MAN WITH WORK PITCHES IT AS YOU COME UP (no Talk verb): his line over
      his head, Take is the verb, walking off is the no. After the registry;
      contracts.js + phone.js read lazily. -->
-<script src="src/city/dialogue.js?v=more1223"></script>
+<script src="src/city/dialogue.js?v=more1223+phone1226"></script>
 <!-- THE STORE RACKET — rob-or-extort at every counter, protection as the
      conquerable territory layer, owner memory, and the NPC crews playing the
      same game. Loads after interactions/interact (registers its verbs), after
@@ -2441,12 +2453,12 @@ document.body.appendChild(b);}}catch(e){}})();
      people running real verbs, Holler is the social feed where a post is the
      act); phone.js draws it in 3D on a canvas screen and routes taps onto
      the glass. Also the city's one text sink (CBZ.cityPhoneNotify). -->
-<script src="src/city/phone_apps.js?v=clock1224-cab1"></script>
+<script src="src/city/phone_apps.js?v=clock1224-cab1+phone1226"></script>
 <script src="src/city/hardware.js?v=r49c+hot1222"></script>
 <!-- HOLLER: who says what about what happened, and what comes of what he says (holler.js); drawn on the phone (holler_screen.js) -->
 <script src="src/city/holler.js?v=news1223"></script>
 <script src="src/city/holler_screen.js?v=war1226a"></script>
-<script src="src/city/phone.js?v=war1226a+assist1212+city1213+front1221+fc1221+book1224+citysound1"></script>
+<script src="src/city/phone.js?v=war1226a+assist1212+city1213+front1221+fc1221+book1224+citysound1+phone1226"></script>
 <!-- YOUR ASSISTANT (city/assistant.js): the Assistant contact brings a car you
      own to the kerb near you (a real person drives it in on the road network,
      gets out, walks off) or your helicopter to the nearest pad (a pilot flies
@@ -2475,7 +2487,7 @@ document.body.appendChild(b);}}catch(e){}})();
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
      bank.js, housing.js, minicities.js, citytemplates.js and club.js — all
      already loaded above — so it goes last in the city block. -->
-<script src="src/city/origins.js?v=nat1222&frontier1220+front1221"></script>
+<script src="src/city/origins.js?v=nat1222&frontier1220+front1221+stories1226"></script>
 <!-- The one hitman pipe + the motel room HQ (wall of marks, gear case, the
      tiered ladder of marks) — activities' Crime doors and the campaign's
      merged opening both route through it. -->
@@ -3031,7 +3043,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/president_staff.js?v=r49c"></script>
 <!-- who comes when the President calls, whether, and what is said: read by
      phone_apps.js (the question), president_office.js (the walk), president_staff.js -->
-<script src="src/city/president_meet.js?v=r49c"></script>
+<script src="src/city/president_meet.js?v=r49c+phone1226"></script>
 <!-- the Vice President rings whoever he wants in the office, and one says no -->
 <script src="src/city/president_rings.js?v=r49c"></script>
 <!-- the others who rule a country, as people: on the telephone, on the steps, in the office -->
@@ -3093,7 +3105,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a rally the President calls, the Capitol march): the nearest are ordinary
      rigs, the rest one instanced fill, capped per device. -->
 <script src="src/city/crowd_rest.js?v=main1225"></script>
-<script src="src/city/mob.js?v=main1225+acoustic1225"></script>
+<script src="src/city/mob.js?v=main1225+acoustic1225+turn1226"></script>
 <script src="src/net/netcrowd.js?v=crowd1224"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's
@@ -3289,7 +3301,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/first_hour.js?v=more1223"></script>
 <script src="src/frontier/capital.js?v=sp1224e"></script>
 <script src="src/frontier/estate_rooms.js?v=ft1333"></script>
-<script src="src/frontier/estate_south.js?v=fw31"></script>
+<script src="src/frontier/estate_south.js?v=fw31+win1226"></script>
 <script src="src/frontier/renner.js?v=r45a"></script>
 <script src="src/frontier/renner_in.js?v=more1223"></script>
 <script src="src/frontier/renner_take.js?v=r49c-nb18"></script>
@@ -3307,32 +3319,32 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/realm.js?v=war1226a+dawn1224"></script>
 <script src="src/frontier/seats.js?v=war1226a+dawn1224"></script>
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
-<script src="src/frontier/base_shapes.js?v=towns1224"></script>
+<script src="src/frontier/base_shapes.js?v=towns1224+win1226"></script>
 <script src="src/frontier/town_bases.js?v=war1226a+dawn1224"></script>
 <script src="src/frontier/airports.js?v=air1224+dawn1+pieces1"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1"></script>
 <script src="src/frontier/mesas.js?v=war1226a"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
-<script src="src/frontier/street.js?v=sp1224e+sl1"></script>
+<script src="src/frontier/street.js?v=sp1224e+sl1+win1226"></script>
 <script src="src/frontier/street_hats.js?v=hats1"></script>
 <script src="src/frontier/harbour.js?v=spikes3+dawn1224+sea1224e+sl1"></script>
-<script src="src/frontier/marina.js?v=+sea1224e+sl1"></script>
-<script src="src/frontier/hulks.js?v=fake1223"></script>
-<script src="src/frontier/border.js?v=perf1224w+dawn1224+dawn1"></script>
-<script src="src/frontier/resort.js?v=fake1223"></script>
-<script src="src/frontier/carlots.js?v=nv1224b"></script>
-<script src="src/frontier/oil.js?v=sp1224e"></script>
-<script src="src/frontier/airstrip.js?v=sp1224e"></script>
+<script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226"></script>
+<script src="src/frontier/hulks.js?v=fake1223+win1226"></script>
+<script src="src/frontier/border.js?v=perf1224w+dawn1224+dawn1+win1226"></script>
+<script src="src/frontier/resort.js?v=fake1223+win1226"></script>
+<script src="src/frontier/carlots.js?v=nv1224b+win1226"></script>
+<script src="src/frontier/oil.js?v=sp1224e+win1226"></script>
+<script src="src/frontier/airstrip.js?v=sp1224e+win1226"></script>
 <script src="src/frontier/ski.js?v=fake1223"></script>
 <script src="src/frontier/sawmill.js?v=sp1224e"></script>
-<script src="src/frontier/prison.js?v=visit1224+jail4+wall6+visit2"></script>
+<script src="src/frontier/prison.js?v=visit1224+jail4+wall6+visit2+win1226"></script>
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->
 <script src="src/frontier/jail.js?v=visit1224+jail4+wall6+own1+visit2"></script>
 <!-- a pilot who can be rung from the yard, and what the prison does about it -->
 <script src="src/frontier/jail_heli.js?v=fly1224+jail5+low1+acoustic1225"></script>
 <!-- into the prison from outside: a visit, a colleague, a charge on the door; and whoever is held there -->
 <script src="src/frontier/jail_visit.js?v=visit1224+jail4+wall6+visit2"></script>
-<script src="src/frontier/port.js?v=sp1224e"></script>
+<script src="src/frontier/port.js?v=sp1224e+win1226"></script>
 <script src="src/frontier/dress.js?v=roofs1+sl1"></script>
 <script src="src/frontier/yards.js?v=sp1224e"></script>
 <script src="src/frontier/thrift.js?v=perf1224r"></script>
@@ -3379,7 +3391,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_wars.js?v=war1226a+war1223"></script>
 <!-- what countries do to each other: trade, a pact, a threat, war, peace; from his desk, by telephone, and by themselves -->
 <script src="src/frontier/town_arms.js?v=war1226a"></script>
-<script src="src/frontier/life.js?v=war1226a+dawn1224+air24+dawn1"></script>
+<script src="src/frontier/life.js?v=war1226a+dawn1224+air24+dawn1+stories1226"></script>
 <script src="src/frontier/far_bases.js?v=sp1224e+air24+dawn1"></script>
 <!-- a mayor's chair, a governor's, the President's (src/frontier/chair.js): after life.js, whose mayors it asks -->
 <script src="src/frontier/chair.js?v=war1226a"></script>

@@ -1019,6 +1019,20 @@
       ph.spin = -2.4 * (0.8 + 0.4 * power);
       return;
     }
+    // A solid desk is a finite surface. Launch the torso toward its near
+    // half and let each limb find the edge, or miss it. The old trajectory
+    // targeted the feet and locked the entire actor to a 1.2 m disc.
+    if (kind === "table" && mode() === "city" && CBZ.ragdollThrow && grappleSteps(a) && B.ch) {
+      const shove = S && S.verb === "shove", time = shove ? 0.38 : 0.48;
+      const reach = dist + (shove ? 0.37 : 0.57);
+      const speed = Math.min(7.5, reach / time) * Math.min(1.15, 0.85 + power * 0.15);
+      const gravity = CBZ.PHYS && CBZ.PHYS.G_ACTOR || G();
+      const rise = ctx.surfaceY + 0.16 - (B.pos.y + B.hipY);
+      const lift = Math.max(0, Math.min(6, rise / time + gravity * time * 0.5));
+      const tip = (shove ? 1.12 : 1.43) / time;
+      if (CBZ.ragdollThrow(a, { vx: dx * speed, vz: dz * speed, vy: lift,
+        wx: dz * tip, wz: -dx * tip, loose: 0.55 + 0.25 * power })) return;
+    }
     const own = !surface && kind !== "rail" && grappleSteps(a);
     if (own && CBZ.body.hit) {
       const p = CBZ.body.phys(a);

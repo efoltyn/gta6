@@ -1,20 +1,9 @@
 (function(C){
   "use strict";
   const F=C.frontier;if(!F)return;
-  // Three stories run here. The Executive's card is the Juniper start (Frontier
-  // saves are stamped "exec", so the id stays); the Pilot is Gang City's own
-  // airborne opening with its full aircraft list; the President wakes in the
-  // White House that stands there (nation.js: the country he governs); three more begin in a town each (nation.js F.lives).
-  // The other prologues require
-  // landmarks (the Apex, airport or cruise ship) that do not exist here.
+  // index.html chooses the roster before state.js wires any buttons.
+  // city/origins.js keeps the same save ids for the character switcher.
   C.CONFIG.CITY_HITMAN_CAMPAIGN=false;
-  const title=document.querySelector("#title .mode-city-only");
-  if(title){
-    for(const b of title.querySelectorAll("#originSelect .origin-btn")){
-      if(b.dataset.origin==="exec")b.querySelector("b").textContent="The Settler";
-      else if(b.dataset.origin!=="pilot"&&b.dataset.origin!=="president"&&!(F.lives&&F.lives[b.dataset.origin]!=null))b.style.setProperty("display","none","important");
-    }
-  }
   const survey=[
     ["Juniper East",236,-659,900,0],["Willow Corner",-241,-741,1800,1],["North Gate",42,-956,2300,2],
     ["Salt Flats West",2220,-658,1400,0],["Pinecrest Lodge",-42,-3070,3200,3],

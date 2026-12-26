@@ -39,6 +39,20 @@ function run(label) {
   const t0 = performance.now();
   ctx.CBZ.cityBuildBeach(city);
   const ms = performance.now() - t0;
+  const glass = root.getObjectByName("beach-tower-glass");
+  if (!glass || !glass.material.transparent) throw Error("The lifeguard station has opaque glass");
+  root.updateMatrixWorld(true);
+  // Trace the whole width and depth, staying clear of the mullion and door.
+  const T = ctx.THREE, pos = glass.geometry.attributes.position;
+  for (let i = 0; i < 2; i++) {
+    const bounds = new T.Box3();
+    for (let j = 0; j < 24; j++) bounds.expandByPoint(new T.Vector3().fromBufferAttribute(pos, i * 120 + j));
+    const center = bounds.getCenter(new T.Vector3());
+    for (const [x,z,dx,dz] of [[-2,0.72,1,0],[2,0.72,-1,0],[0.8,-1,0,1],[-0.8,3,0,-1]]) {
+      const ray = new T.Raycaster(center.clone().add(new T.Vector3(x,0,z)),new T.Vector3(dx,0,dz),0,4);
+      if (ray.intersectObject(glass).length < 2 || ray.intersectObject(root.getObjectByName("beach-structures")).length) throw Error("Blocked lifeguard window");
+    }
+  }
   const out = {};
   root.traverse((o) => {
     if (!o.isMesh || !o.geometry) return;

@@ -80,14 +80,28 @@
   // thousand of them in every picture, and three look-ups in a table for each were most of it (tools/three/build.mjs has the fields)
   const _box = new THREE.Box3();
   const _v = new THREE.Vector3();
-  CBZ.subtreeSphereMeasured = function (o) { return o._cbzView !== undefined; };
+  // Streaming attaches interiors after their shells. An old box must not
+  // reject the new contents, even in the fog check that precedes the frustum.
+  function cachedView(o) {
+    const b = o._cbzView;
+    if (!b || b.dyn) return b;
+    if (o.children.length !== b.kids || (b.iv != null && (o.instanceMatrix.version !== b.iv || o.count !== b.count))) {
+      o._cbzView = undefined;
+      return undefined;
+    }
+    const p = o.position, q = o.quaternion, s = o.scale;
+    if (p.x !== b.px || p.y !== b.py || p.z !== b.pz ||
+        q.x !== b.qx || q.y !== b.qy || q.z !== b.qz || q.w !== b.qw ||
+        s.x !== b.sx || s.y !== b.sy || s.z !== b.sz) b.dyn = true;
+    return b;
+  }
+  CBZ.subtreeSphereMeasured = function (o) { return cachedView(o) !== undefined; };
   CBZ.subtreeSphere = function (o) {
-    let b = o._cbzView;
-    // an InstancedMesh that re-wrote its matrices moved its own footprint;
-    // the version counter is the measurement's own receipt (farcull's trick).
-    if (b && b.iv != null && o.instanceMatrix && o.instanceMatrix.version !== b.iv) b = null;
+    let b = cachedView(o);
     if (b) return b;
     b = { x: 0, y: 0, z: 0, r: 0, px: o.position.x, py: o.position.y, pz: o.position.z, iv: null, dyn: false, loose: false, lit: false,
+      kids: o.children.length, count: o.count, qx: o.quaternion.x, qy: o.quaternion.y, qz: o.quaternion.z, qw: o.quaternion.w,
+      sx: o.scale.x, sy: o.scale.y, sz: o.scale.z,
       hasBox: false, minX: 0, minY: 0, minZ: 0, maxX: 0, maxY: 0, maxZ: 0 };
     try {
       if ((o.userData && o.userData.dynamic) || o.name === "cbz-hidden-bin") b.dyn = true;
@@ -115,17 +129,20 @@
           // hand-published a sector sphere keeps it (and keeps frustum-culling).
           if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
           const bb = o.geometry.boundingBox;
-          const protoR = bb
-            ? Math.hypot(bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z) * 0.5
-            : 2;
+          // Translations locate the prototype origin, often the foot of a
+          // tree. Bound its most distant corner, including any centre offset.
+          if (!bb || bb.isEmpty()) { b.dyn = true; return o._cbzView = b; }
+          const protoR = Math.hypot(Math.max(-bb.min.x, bb.max.x), Math.max(-bb.min.y, bb.max.y), Math.max(-bb.min.z, bb.max.z));
           const proto = Math.max(0.5, protoR * (maxS > 0 ? maxS : 1));
-          b.x = (mnx + mxx) / 2 + o.position.x;
-          b.y = (mny + mxy) / 2 + o.position.y;
-          b.z = (mnz + mxz) / 2 + o.position.z;
-          b.r = Math.hypot(mxx - mnx, mxy - mny, mxz - mnz) * 0.5 + proto;
-          b.minX = mnx + o.position.x - proto; b.maxX = mxx + o.position.x + proto;
-          b.minY = mny + o.position.y - proto; b.maxY = mxy + o.position.y + proto;
-          b.minZ = mnz + o.position.z - proto; b.maxZ = mxz + o.position.z + proto;
+          o.updateWorldMatrix(true, false);
+          _v.set((mnx + mxx) / 2, (mny + mxy) / 2, (mnz + mxz) / 2).applyMatrix4(o.matrixWorld);
+          b.x = _v.x; b.y = _v.y; b.z = _v.z;
+          b.r = (Math.hypot(mxx - mnx, mxy - mny, mxz - mnz) * 0.5 + proto) * o.matrixWorld.getMaxScaleOnAxis();
+          _box.min.set(mnx - proto, mny - proto, mnz - proto);
+          _box.max.set(mxx + proto, mxy + proto, mxz + proto);
+          _box.applyMatrix4(o.matrixWorld);
+          b.minX = _box.min.x; b.minY = _box.min.y; b.minZ = _box.min.z;
+          b.maxX = _box.max.x; b.maxY = _box.max.y; b.maxZ = _box.max.z;
           b.hasBox = true;
           b.iv = o.instanceMatrix.version;
         }
@@ -786,7 +803,7 @@
     if (isGrp && !o.children.length) return;
     const isInst = o.isInstancedMesh;
     if (isInst && !allowInst) return;
-    let b = o._cbzView;
+    let b = cachedView(o);
     if (hasReach && !isInst) {
       let cx = 0, cy = 0, cz = 0, r = -1;
       if (b && !b.dyn && !b.loose) { cx = b.x; cy = b.y; cz = b.z; r = b.r + PAD; }
@@ -831,13 +848,9 @@
       const q0 = performance.now();
       b = CBZ.subtreeSphere(o);
       _spent += performance.now() - q0;
-    } else if (b.iv !== null && o.instanceMatrix && o.instanceMatrix.version !== b.iv) {
-      b = CBZ.subtreeSphere(o);
     }
     if (b.dyn) return;
     if (b.loose && !(_occOn && o.userData && o.userData.bld && b.hasBox)) return;
-    const op = o.position;
-    if (op.x !== b.px || op.y !== b.py || op.z !== b.pz) { b.dyn = true; return; }   // it moved: an actor, not a building
     A.tested++;
     const bx = b.x, by = b.y, bz = b.z, nr = -(b.r + PAD);
     if (!b.loose &&

@@ -7,9 +7,8 @@
    1. THE AIR START (src/frontier/world.js CBZ.CITY.airStart): over land, nose
       toward Juniper, and nothing on the first stretch of the road is high
       enough to meet a helicopter at its opening 420 m or a jet at 1,750 m.
-   2. THE TITLE (src/frontier/life.js): the picker shows The Settler (the exec
-      card, relabelled) and The Pilot, hides every other story, and leaves the
-      story label and the aircraft list to systems/state.js.
+   2. THE TITLE (index.html) offers the Pilot from the first paint.
+      frontier-stories-check.mjs also exercises the live picker and switcher.
    3. EVERY GANG CITY AIRFRAME HAS A SOURCE IN FRONTIER: each name in
       state.js FALLBACK_PLANES either stands at Fort Brandt (the names are the
       unit manifest's, or strategic.js's "B-2 SPIRIT") or the catalog builds it
@@ -75,7 +74,7 @@ const isMil = (n) => /b-?2|spirit|f-?35|b-?52|ah-?64|uh-?60|a400|apache|black\s*
 const isHeli = (n) => /apache|black hawk|heli/i.test(n);
 
 // ---- 1. the air start -------------------------------------------------------
-ctx.CBZ = { FRONTIER: true, CITY: {}, CONFIG: {} };
+ctx.CBZ = { FRONTIER: true, CITY: {}, CONFIG: {}, steps: fn => fn };
 run(src("src/frontier/world.js"), "world.js");
 const F = ctx.CBZ.frontier, AS = ctx.CBZ.CITY.airStart;
 {
@@ -96,40 +95,12 @@ const F = ctx.CBZ.frontier, AS = ctx.CBZ.CITY.airStart;
 // ---- 2. the title -------------------------------------------------------------
 {
   const html = src("index.html");
-  const picker = html.slice(html.indexOf('id="originSelect"'), html.indexOf("</div>", html.indexOf('id="originSelect"')));
-  const el = (cls, id, extra) => Object.assign({ cls: cls || [], id: id || null, hidden: false, textContent: "", innerHTML: "",
-    style: { setProperty(k, v, p) { if (k === "display" && v === "none") this.owner.hidden = true; } } }, extra || {});
-  const all = [];
-  const add = (e) => { e.style.owner = e; all.push(e); return e; };
-  add(el(["origin-label"])); add(el(["origin-select"], "originSelect"));
-  const buttons = [...picker.matchAll(/data-origin="(\w+)"><b>([^<]*)<\/b>/g)].map((m) => {
-    const b = { textContent: m[2] };
-    return add(el(["origin-btn"], null, { dataset: { origin: m[1] }, inSelect: true, b, querySelector: (s) => (s === "b" ? b : null) }));
-  });
-  add(el(["origin-plane-wrap"], "originPlaneWrap")); add(el(["origin-label", "origin-sublabel"])); add(el(["origin-plane-wrap"], "originBoatWrap"));
-  const match = (e, sel) => {
-    const parts = sel.trim().split(/\s+/), last = parts[parts.length - 1];
-    if (parts.length > 1 && parts[0] === "#originSelect" && !e.inSelect) return false;
-    return last[0] === "#" ? e.id === last.slice(1) : e.cls.includes(last.slice(1));
-  };
-  const texts = { ".hub-kicker": el(), ".logo": el(), ".sub": el() };
-  const title = {
-    querySelector: (s) => texts[s] || all.find((e) => match(e, s)) || null,
-    querySelectorAll: (s) => all.filter((e) => s.split(",").some((one) => match(e, one))),
-  };
-  const document = { querySelector: (s) => (s === "#title .mode-city-only" ? title : null) };
-  ctx.document = document;
-  run(src("src/frontier/life.js"), "life.js");
-  const shown = buttons.filter((b) => !b.hidden).map((b) => b.dataset.origin);
-  ok(buttons.length >= 10, "(index.html's picker parsed: " + buttons.length + " stories)");
-  ok(JSON.stringify(shown) === JSON.stringify(["exec", "pilot"]), "Frontier shows exactly the Juniper start and the Pilot (" + shown.join(", ") + ")");
-  ok(buttons.find((b) => b.dataset.origin === "exec").b.textContent === "The Settler", "the exec card reads The Settler");
-  ok(buttons.find((b) => b.dataset.origin === "pilot").b.textContent === "The Pilot", "the Pilot card keeps its name");
-  ok(!all.find((e) => e.id === "originSelect").hidden && !all.filter((e) => e.cls.includes("origin-label")).some((e) => e.hidden),
-    "the story label, the aircraft label and the picker itself stay visible");
-  ok(!all.find((e) => e.id === "originPlaneWrap").hidden, "the aircraft list is not forced hidden (state.js shows it for the Pilot)");
-  ok(texts[".logo"].innerHTML.indexOf("FRONT") === 0, "(the rest of the Frontier title still applies)");
-  delete ctx.document;
+  const picker = html.match(/<template id="frontierIntro">([^]*?)<\/template>/)[1];
+  const cards = [...picker.matchAll(/data-origin="(\w+)"><b>([^<]*)<\/b>/g)];
+  ok(cards.map(m => m[1]).join() === "exec,pilot,president,hustler,debtor,wick", "Frontier has exactly its six starts");
+  ok(cards[0][2] === "The Settler" && cards[1][2] === "The Pilot", "Settler and Pilot keep their names and save ids");
+  ok(picker.includes("Choose your story") && picker.includes("FRONT<span"), "Frontier labels render before the game scripts");
+  ok(html.includes('id="originPlaneWrap"') && html.includes('id="originPlaneSelect"'), "the Pilot can choose an aircraft");
 }
 
 // ---- 3. every Gang City airframe has a source in Frontier --------------------
@@ -296,7 +267,7 @@ for (const name of FALLBACK.filter(isMil)) {
   const core = run("(function (CBZ, S) {\n" +
     "let introActiveFlag = false, introOptsCache = null, legacyLedger = false, pendingShared = null, pendingAir = null;\n" +
     "const g = S.g, applyLog = S.applyLog, IDS = S.IDS, ORIGIN_ALIASES = {}, PRESETS = { pilot: { who: 'pilot', where: 'airborne' } };\n" +
-    "const clearScene = function () {}, normOrigin = function (id) { return IDS[id] ? id : 'exec'; }, carryShared = function () {}, parkPreviousLife = function () {};\n" +
+    "const asLife = function () {}, clearScene = function () {}, normOrigin = function (id) { return IDS[id] ? id : 'exec'; }, carryShared = function () {}, parkPreviousLife = function () {};\n" +
     "const switchLedgerTo = S.switchLedgerTo, restorePos = S.restorePos, applyOrigin = S.applyOrigin, genericSafeSpawn = S.genericSafeSpawn, tryAirborne = S.tryAirborne;\n" +
     fnOf(ORIGINS_SRC, "applyOriginCore") + "\nreturn applyOriginCore; })", "origins.js:apply");
   const life = (save, frontier) => {

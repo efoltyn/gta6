@@ -3220,7 +3220,9 @@
     M.tex = canvasTexLive(M.CW, M.CH);
     M.tex.tex.anisotropy = 4;                  // read at a slant across the table: keep its print sharp
     // (the room's light runs about 15% over a lit colour: the sheet is printed to land as paper)
-    M.mat = new THREE.MeshLambertMaterial({ color: 0xdedede, map: M.tex.tex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    // The sheet already clears the board. A slope bias can pull the paper
+    // over the low unit markers when looking across it from a seat.
+    M.mat = new THREE.MeshLambertMaterial({ color: 0xdedede, map: M.tex.tex, polygonOffset: true, polygonOffsetUnits: -2 });
     // the printed face: one quad on the board, the sheet's top away from the head
     const c = Math.cos(yaw), s = Math.sin(yaw);
     const W = function (a, f) { return [at.x + a * c + f * s, y, at.z - a * s + f * c]; };

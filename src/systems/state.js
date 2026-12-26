@@ -476,6 +476,8 @@
   // OWN registry keys, so a tenth story is valid here the moment it registers.
   function normalize(id) {
     if (CBZ.cityOriginNormalize) return CBZ.cityOriginNormalize(id);
+    // The title is usable before the full origin registry has streamed in.
+    if (CBZ.FRONTIER) return originButtons.some(btn => btn.dataset.origin === id) ? id : "exec";
     return (id === "barfly" || id === "tenant") ? id : "exec";
   }
 

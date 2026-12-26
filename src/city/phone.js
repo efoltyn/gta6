@@ -741,31 +741,33 @@
   function drawCall(c) {
     const Ap = A(), CALL = WIDE ? SIDE : TALL;
     ctx.save(); if (WIDE) ctx.translate(0, -26);
-    avatar(CW / 2, 196, 70, c.name, c.incoming ? C.green : "#2d6cdf");
-    font(38, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
-    ctx.fillText(lines(c.name, CW - 60, 1)[0] || "", CW / 2, 284);
-    font(25, "500"); ctx.fillStyle = C.dim;
-    if (c.role) ctx.fillText(lines(c.role, CW - 60, 1)[0] || "", CW / 2, 330);
+    avatar(CW / 2, 149, 48, c.name, c.incoming ? C.green : "#2d6cdf");
+    font(32, "800"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "top";
+    ctx.fillText(lines(c.name, CW - 60, 1)[0] || "", CW / 2, 206);
+    font(21, "500"); ctx.fillStyle = C.dim;
+    if (c.role) ctx.fillText(lines(c.role, CW - 60, 1)[0] || "", CW / 2, 245);
     const s = Math.floor(c.since || 0);
-    ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 364);
+    ctx.fillText(c.state === "done" ? "Call ended" : (Math.floor(s / 60) + ":" + (s % 60 < 10 ? "0" : "") + (s % 60)), CW / 2, 270);
+    font(23, "600"); ctx.fillStyle = C.text;
+    lines(c.reply || c.line, CW - 52, 3).forEach(function (l, i) { ctx.fillText(l, CW / 2, 303 + i * 27); });
     ctx.restore();
     const ch = c.choices || [];
     // MORE THAN FIVE ARE A LIST (names to choose from): it scrolls between the clock and the hang-up. It used to be three
     // names a page and a button "More names"
     const key = ch.length > 5 ? c.id + "|" + ch.length + "|" + ch[0].id : ""; if (key !== ST.callList) { ST.callList = key; ST.scroll.call = 0; }
     if (key) listIn("call", CALL.top, ch.map(function (o) { const row = function (y) {
-      font(28, "700"); ctx.fillStyle = C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(lines(o.label, CW - 110, 1)[0] || "", 56, y + 38);
-      ctx.fillStyle = C.line; ctx.fillRect(56, y + 75, CW - 112, 2); hit(40, y, CW - 80, 76, function () { Ap.choose(o.id); ST.dirty = true; }, true); return 76; }; row.col = 1; return row; }), CALL.bottom);
+      font(28, "700"); ctx.fillStyle = o.label === "Threaten" ? "#ff938c" : C.text; ctx.textAlign = "left"; ctx.textBaseline = "middle"; ctx.fillText(lines(o.label, CW - 110, 1)[0] || "", 56, y + 38);
+      ctx.fillStyle = C.line; ctx.fillRect(56, y + 75, CW - 112, 2); hit(40, y, CW - 80, 76, function () { Ap.choose(o.id); ST.dirty = true; }, true, o.label); return 76; }; row.col = 1; return row; }), CALL.bottom);
     else if (ch.length) right(function () {
       const GAP = 16, band = CALL.bottom - CALL.top;
       const bh = Math.min(80, Math.floor((band - GAP * (ch.length - 1)) / ch.length));
       let y = CALL.top + Math.max(0, Math.floor((band - (bh * ch.length + GAP * (ch.length - 1))) / 2));
       ch.forEach(function (o) {
-        ctx.fillStyle = "rgba(255,255,255,.13)"; rr(48, y, CW - 96, bh, bh / 2); ctx.fill();
+        ctx.fillStyle = o.label === "Threaten" ? "rgba(254,82,72,.23)" : "rgba(255,255,255,.13)"; rr(48, y, CW - 96, bh, bh / 2); ctx.fill();
         font(bh < 64 ? 26 : 30, "700"); ctx.fillStyle = C.text; ctx.textAlign = "center"; ctx.textBaseline = "middle";
         ctx.fillText(lines(o.label, CW - 140, 1)[0] || "", CW / 2, y + bh / 2 + 1);
         const yy = y;
-        hit(48, yy, CW - 96, bh, function () { Ap.choose(o.id); ST.dirty = true; });
+        hit(48, yy, CW - 96, bh, function () { Ap.choose(o.id); ST.dirty = true; }, false, o.label);
         y += bh + GAP;
       });
     });
@@ -774,7 +776,7 @@
     ctx.save(); ctx.translate(CW / 2, CALL.hang); ctx.rotate(Math.PI * 0.75);
     ctx.fillStyle = "#fff"; rr(-26, -6, 52, 12, 5); ctx.fill(); rr(-28, -6, 12, 18, 5); ctx.fill(); rr(16, -6, 12, 18, 5); ctx.fill();
     ctx.restore();
-    hit(CW / 2 - 70, CALL.hang - 62, 140, 124, function () { Ap.hangup(); ST.dirty = true; });
+    hit(CW / 2 - 70, CALL.hang - 62, 140, 124, function () { Ap.hangup(); ST.dirty = true; }, false, "Hang up");
   }
   function drawIncoming(r) {
     const Ap = A();

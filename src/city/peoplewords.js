@@ -224,6 +224,14 @@
     // whoever gave him all he had is not asked again while he lies tied
     const tied = !held && !body && TIED_BY.some((k) => ids[k]); if (tied && t && t.robbed) { have.delete("ped-mug"); have.delete("ped-pickpocket"); }
     let P = held ? HAND : body || ko && !tied ? BODY : tied ? TIED : cand.gunpoint ? AIM : STREET;
+    // The target is already selected. Keep authorized security actions on
+    // this person's card, before Orders / Hurt can absorb them. Custody's
+    // own Execute and the hands and gunpoint plans still own their scenes.
+    const direct = [];
+    if (P === STREET || P === BODY && ko || P === TIED) {
+      pick("order-detain", have, direct);
+      if (!have.has("cu-execute")) pick("order-kill", have, direct);
+    }
     const have0 = have.get("rs-hand-grab") || null, quiet = [], hush = function (id) { const o = have.get(id); if (o) { have.delete(id); quiet.push(o); } };
     let hands = null; if (P === TIED) { hands = have.get("rs-hand-grab") || null; if (hands) have.delete("rs-hand-grab"); }
     if (held) {
@@ -256,6 +264,13 @@
     if (at >= 0) { const o = row[at].o, wanted = () => ((CBZ.game && CBZ.game.wanted) | 0) > 0;
       const rest = row.filter((n, i) => i !== at).concat(after.length > 1 ? { k: "rough", g: { id: "rough", word: ROUGH }, kids: after } : after);
       row[at] = { k: "cop-alibi", o: like(o, { next: () => wanted() ? rest.map((k) => behind(k, t, api, wanted)) : [] }) }; }
+    if (direct.length) {
+      // Keep the other choices reachable under their names. The harmful
+      // options come last and keep their own keys, never the tap-E alias.
+      const room = MAX - direct.length;
+      if (row.length > room) row = row.slice(0, room - 1).concat(named(row.slice(room - 1), api));
+      row.push(...direct);
+    }
     for (let i = 0; i < row.length; i++) out.push(top(row[i], cand, api, P));
     if (hands) { if (row.length < MAX) out.push(hands); else quiet.push(hands); }
     if (P === STREET && have0 && !row.some((n) => n.o === have0)) quiet.push(have0);        // (hold E takes him wherever his word stands)

@@ -62,7 +62,9 @@
       {K.box("lamp",x,7.2,z,3,.08,.4);for(const s of [-1,1])K.box("rust",x+s*1.1,7.71,z,.03,.95,.03);F.lightAt?.(A,x0+x+2,6,z0+z,0);K.box("wood",x-d/2+1.2,.9,z-5,.9,.1,4);for(const s of [-1,1])K.box("wood",x-d/2+1.2,.45,z-5+s*1.8,.7,.9,.1);K.box("red",x-d/2+1.1,.6,z+4,.8,1.2,1.6);for(let k=0;k<3;k++)K.cyl("rust",x-d/2+1.4+k*.7,.45,z+7,.29,.29,.88,12);K.cyl("dark",x-4,.35,z+6.4,.55,.55,.3,14);}
     });
     // ---- the hut with a glass top, the fuel, the sock, a cable drum table
-    { const [x,z]=P.hut;F.hut(K,{x,z,w:6,d:5,h:3,face:"x+",at:-1,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"dark",floor:"dark"});K.box("wood",x,3.1,z,6.6,.2,5.6);K.box("dark",x,4.1,z,3.4,1.8,3.4);K.box("wood",x,5.1,z,4.2,.18,4.2);K.box("dark",x+3.04,1.7,z+1.2,.05,1,1.6);K.cyl("steel",x-1.2,6.8,z,.04,.05,3.4,6);K.box("lamp",x+3.1,2.7,z-1,.1,.14,.7);F.lightAt?.(A,x0+x+4,3,z0+z-1,0);}
+    { const [x,z]=P.hut;F.hut(K,{x,z,w:6,d:5,h:3,face:"x+",at:-1,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"dark",floor:"dark",windows:[["front",1.2,1.6,1.2,2.2]]});K.box("wood",x,3.1,z,6.6,.2,5.6);K.box("white",x,3.48,z,3.4,.56,3.4);
+      for(const dx of [-1.62,0,1.62])for(const dz of [-1.62,0,1.62])if(dx||dz)K.box("dark",x+dx,4.39,z+dz,.12,1.26,.12);
+      K.box("dark",x+.76,3.95,z,.4,.38,1.4);K.box("wood",x,5.1,z,4.2,.18,4.2);K.cyl("steel",x-1.2,6.8,z,.04,.05,3.4,6);K.box("lamp",x+3.1,2.7,z-1,.1,.14,.7);F.lightAt?.(A,x0+x+4,3,z0+z-1,0);}
     { const [x,z]=P.pumps;K.cyl("white",x,1.5,z,1.05,1.05,4.4,18,Math.PI/2);for(const s of [-1,1])K.box("conc",x,.3,z+s*1.4,1.8,.6,.4);K.box("red",x-1.5,.8,z+2.8,.6,1.6,.5);K.box("red",x,1.6,z+2.22,1.2,.4,.02);K.solid(x-1.1,x+1.1,z-2.3,z+2.3,0,2.7);
       const list=C.fuelTanks||(C.fuelTanks=[]);if(!list.some(t=>t.A===A&&t.kind==="avgas"))list.push({A,x:x0+x,y:0,z:z0+z,r:1.3,h:2.8,hp:60,scale:.9,leak:true,kind:"avgas",blow(){}}); }
     F.finishPaint(K,M,{lamp:false,edge:false});

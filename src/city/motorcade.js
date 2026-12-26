@@ -402,7 +402,9 @@
       }
     } else {
       const state = role === "state" || role === "guest";      // (guest: another country's head of state, city/statevisit.js; he brings his own flags)
-      const name = state ? STATE_MODEL : SUV_MODEL, paint = state ? STATE_PAINT : SUV_PAINT;
+      // Ministry fleet blue, or a privately commissioned deep green saloon.
+      const name = role === "minister" ? "Voltra Ion" : state || role === "envoy" ? STATE_MODEL : SUV_MODEL;
+      const paint = role === "minister" ? 0x172942 : role === "envoy" ? 0x12392f : state ? STATE_PAINT : SUV_PAINT;
       if (CBZ.cityAddParkedCar) { try { c = CBZ.cityAddParkedCar(x, z, h, { modelName: name, color: paint, force: true }); } catch (e) { c = null; } }
       if (!c && CBZ.cityMakeCar) {
         let m = null;
@@ -419,7 +421,7 @@
       c.name = "State Car"; c.engineHp = STATE_HP; c.armor = STATE_ARMOR;
       if (CBZ.bulletproofCar) CBZ.bulletproofCar(c, true);
       if (role === "state") addFlags(c);
-    } else if (role !== "police") {
+    } else if (role !== "police" && role !== "minister" && role !== "envoy") {
       c.engineHp = SUV_HP; c.armor = SUV_ARMOR;
     }
     c._mcHp = c.engineHp == null ? 100 : c.engineHp;

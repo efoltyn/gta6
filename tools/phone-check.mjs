@@ -195,7 +195,7 @@ step(3);
 { let out = [], asked = null, warned = null; const N = ["Ann Lee", "Bo Dahl", "Cy Fox", "Di Moss", "Ed Poe"].map((n, i) => ({ id: "x" + i, name: n, title: "Senator", gender: i ? "m" : "f" }));
   CBZ.sentMen = { heads: () => ({ general: "army", cia: "cia" }), out: (r) => out.filter((o) => !r || o.role === r), names: () => N, ask: (role, id, verb) => { asked = role + " " + id + " " + verb; return verb === "kill" ? { ok: false, line: "Not this one, sir." } : { ok: true, line: "We'll pick her up." }; }, callOff: () => { const n = out.length; out = []; return n; }, warn: (id) => { warned = id; return true; } };
   const lab = (c) => (c && c.choices || []).map((x) => x.label), end = () => { if (A.conv()) A.hangup(); };
-  end(); let c = A.call("general"); ok(lab(c).length <= 5 && lab(c).includes("Name target") && lab(c)[lab(c).length - 1] === "Fire", "the General: five at most, the name among them, the resignation still there: " + lab(c).join(" / "));
+  end(); let c = A.call("general"); ok(lab(c).includes("Threaten") && lab(c).includes("Name target") && lab(c)[lab(c).length - 1] === "Fire", "the General: threats and names, the resignation still there: " + lab(c).join(" / "));
   end(); c = A.call("general"); A.choose("name"); c = A.conv(); ok(c && c.line === "Who?" && lab(c).length === 5 && lab(c)[3].startsWith("Di Moss"), "he asks who, all the names in one list: " + lab(c).join(" / ")); A.choose("who:x3"); ok(lab(A.conv()).join() === "Arrest him,Kill him,Cancel", "what you want done: " + lab(A.conv()).join(" / "));
   A.choose("kill"); ok(asked === "general x3 kill" && spoken[spoken.length - 1] === "Not this one, sir.", "he says no on the line: " + spoken[spoken.length - 1]);
   end(); out = [{ role: "general", pid: "rival", state: "drive", result: null, warned: false }]; c = A.call("general"); ok(lab(c).includes("Call them off"), "they are on the road: " + lab(c).join(" / ")); A.choose("calloff"); ok(!out.length, "called off"); end(); CBZ.sentMen = null; }
@@ -210,7 +210,7 @@ const miss = A.log().find((e) => e.dir === "missed" && e.name === "General Hale"
 ok(!!miss && miss.missed && miss.text === "Call me. It's Kesh." && miss.callable, "the missed call is in the log with his line (" + (miss && miss.text) + ")");
 ok(A.missedCount() >= 1 && A.unread().calls >= 1 && CBZ.cityPhoneChip().unread, "missed count, the Calls badge and the hotbar light are up");
 conv = A.callBack(miss.n);
-ok(conv && conv.line === "They hit first. I need orders." && conv.choices.map((c) => c.id).join() === "strike,hold", "calling back: he says what he wanted, his answers on the line (" + (conv && conv.line) + ")");
+ok(conv && conv.line === "They hit first. I need orders." && conv.choices.map((c) => c.id).join() === "strike,hold,threaten", "calling back: he says what he wanted, his answers on the line (" + (conv && conv.line) + ")");
 ok(!A.log().find((e) => e.n === miss.n).missed, "the missed call is returned");
 // the call screen: every answer clear of the hang-up, which sits alone at the bottom
 CBZ.phoneOpen("calls"); step(0.3);
@@ -314,6 +314,117 @@ ok(!CBZ._phoneHits().some(h=>h.word==='Buy'),'no buy private');tap('Route');ok(!
 ok(CBZ.cityOpenStock(priv.id),'direct private');ok(CBZ._phoneState().sFilter==='Private','direct private tab');
 CBZ.phoneClose();
 }
+}
+// Threats at the top level, including someone who has no offer for us.
+{
+  const load = f => vm.runInContext(readFileSync(path.join(root, f), "utf8"), win, {filename:f});
+  const dial = id => {
+    A.hangup();
+    const call = A.call(id);
+    ok(call && call.choices.filter(c => c.label === "Threaten").length === 1, id + " has one threat");
+    return call;
+  };
+  A.hangup();
+  CBZ.interactions = {register() {}};
+  load("src/city/dialogue.js");
+  const friend = {id:"jo", name:"Jo", friend:true, declines:0};
+  CBZ.game.cityContacts = [friend];
+  for (const wide of [false, true]) {
+    CBZ.touchMode = wide; win.innerHeight = wide ? 415 : 860;
+    if (wide) friend.pending = {kind:"job", title:"A job", pay:100};
+    dial("met:jo"); CBZ.phoneOpen("calls"); step(0.3);
+    const h = CBZ._phoneHits().find(h => h.word === "Threaten");
+    ok(h && (h.x > 500) === wide && CBZ._phoneTap(h.x+h.w/2, h.y+h.h/2), "tap threat " + wide);
+    ok(!friend.friend && !friend.pending && friend.declines === (wide ? 2 : 1), "friendship and offer lost");
+    ok((wide ? /again/ : /trusted/).test(A.conv().reply), "response reflects relationship");
+    A.hangup(); CBZ.phoneClose();
+  }
+  const gang = [{gstat:{loyalty:0.4}}];
+  CBZ.cityPlayerGangMembers = () => gang;
+  dial("crew"); ok(A.choose("threaten").ok && gang[0].gstat.loyalty === 0.25, "crew loyalty drops");
+  let standing = 50, provoked = false;
+  CBZ.cityGangStanding = () => standing; CBZ.cityGangAddStanding = (g, n) => standing += n;
+  CBZ.cityGangProvoke = () => provoked = true;
+  dial("gang:reds"); ok(A.choose("threaten").ok && provoked && standing === 35, "provoke once");
+  CBZ.cityGig = {};
+  dial("dispatch"); A.choose("threaten"); A.hangup();
+  ok(A.call("dispatch").line === "No answer.", "dispatch refuses another call"); A.hangup();
+  let dropped = 0;
+  A.ring({key:"incoming-test",id:"desk:crew",alt:"crew",name:"Al",line:"Are you there?",
+    choices:[{id:"yes",label:"Yes"}],onMissed:()=>dropped++});
+  for (let n=0; n<120 && A.ringing()?.name !== "Al"; n++) {
+    if (A.ringing()) A.decline();
+    step(1);
+  }
+  ok(A.answer()?.choices.map(c=>c.id).join() === "yes,threaten", "incoming choices");
+  ok(A.choose("threaten")?.ok && dropped === 1 && gang[0].gstat.loyalty === 0.1, "incoming alternate contact, matter resolved once");
+  A.hangup();
+  A.ring({key:"callback-test",id:"crew",name:"Joey",line:"Can we talk?",choices:[{id:"hold",label:"Hold"}]});
+  for (let n=0; n<120 && A.ringing()?.name !== "Joey"; n++) {
+    if (A.ringing()) A.decline();
+    step(1);
+  }
+  A.answer(); A.hangup();
+  ok(A.pending("crew")?.choices.join() === "Hold", "callback saves only the caller's business");
+  dial("crew"); ok(A.choose("threaten")?.ok && !A.pending("crew"), "threat resolves callback");
+  A.hangup();
+  CBZ.warroom.nation = () => "republic";
+  countries.republic.office.holder = "player";
+  load("src/city/president_meet.js");
+  const staff = CBZ.presidentStaff, before = staff.loyalty("chief");
+  dial("chief"); ok(A.choose("threaten").ok && staff.loyalty("chief") < before, "chief loses loyalty");
+  const memory = CBZ.presidentMeet.memory("chief");
+  ok(memory.wrong === "threat" && memory.fear === 22 && memory.like === -18, "chief remembers");
+  CBZ.game.cityWorld = {};
+  CBZ.cityWorldEnsure = () => CBZ.game.cityWorld;
+  CBZ.polwar = {capitalOf:id=>({id, cx:100, cz:100})};
+  load("src/city/headsofstate.js");
+  load("src/city/statevisit.js");
+  const SV = CBZ.stateVisit, H = CBZ.headsOfState;
+  const meeting = (id,cid) => {
+    const call = dial(id);
+    ok(call.choices.filter(c => c.id === "come").length === 1, "meeting separate from ambassador");
+    ok(A.choose("come")?.pending && A.conv().choices.map(c => c.label).join() === "My place,Your place,Neutral ground,Send your minister,Send your envoy", "location submenu");
+    ok(A.choose("meet-away")?.ok && SV.plan()?.cid === cid && dial(id).line === SV.reminder(cid), "meeting reminder for " + cid);
+    SV.stop();
+    dial(id); A.choose("come");
+    ok(A.choose("meet-home")?.ok && SV.plan()?.where === "home", "my place for " + cid);
+    SV.stop();
+  };
+  const counter = (id,cid) => {
+    const m = H.mem(cid);
+    ok(m.like === -10 && m.said.phoneThreat === day, "head remembers once " + cid);
+    dial(id); A.choose("come");
+    ok(A.choose("meet-home")?.pending && /threat/.test(A.conv().reply), "refusal after threat " + cid);
+    ok(A.choose("meet-minister")?.ok && SV.plan()?.role === "minister", "counteroffer " + cid);
+    SV.stop();
+  };
+  meeting("leader:veridia","veridia");
+  const prior = rels["republic|veridia"];
+  dial("leader:veridia");
+  ok(A.choose("threaten").ok && rels["republic|veridia"] === prior - 15, "diplomatic penalty");
+  counter("leader:veridia","veridia");
+  const F = CBZ.frontier = {places:Array.from({length:17},(_,i)=>["Town "+i,i*900,0]),
+    mayors:Array.from({length:17},(_,i)=>["Leader "+i,"f"]),seatFront:i=>({x:i*900,z:0})};
+  load("src/frontier/realm.js");
+  load("src/frontier/nation.js");
+  load("src/frontier/moves.js");
+  for (const state of F.nation().states) for (const t of state.towns)
+    countries[t.id] = {...t.start,id:t.id,name:t.name,kind:"city",office:{holder:"sid:"+t.id}};
+  const identity = CBZ.officials.identityOf;
+  CBZ.officials.identityOf = sid => sid?.startsWith("sid:") ? F.holder(sid.slice(4)) : identity(sid);
+  ok(A.contacts().filter(c=>c.id.startsWith("land:")).length === 16, "all Frontier neighbours");
+  for (let i=1; i<17; i++) {
+    const id = F.realm.id(i);
+    ok(H.of(id)?.name === F.realm.ruler(i).name && SV.canAsk(id), "Frontier head " + id);
+  }
+  meeting("land:1","frontier1");
+  const likes = F.realm.likes(0,1);
+  dial("land:1");
+  ok(A.choose("mv-threaten")?.pending && F.realm.likes(0,1) === likes - 14 && A.conv().choices[0].id === "mv-war", "Frontier keeps threat and war flow");
+  counter("land:1","frontier1");
+  dial("land:1");
+  ok(A.choose("threaten")?.ok && F.realm.likes(0,1) === likes - 28 && CBZ.game.cityWorld.realm.log.length === 1, "repeat threat cannot collect twice");
 }
 console.log((fails ? "FAIL" : "PASS") + " phone-check: " + passes + " passed, " + fails + " failed");
 process.exit(fails ? 1 : 0);

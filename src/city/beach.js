@@ -212,7 +212,7 @@
     if (this.baked) return this.baked;
     const a = gm.attributes, s = gm.boundingSphere;
     return { p: a.position.array, n: a.normal.array, c: a.color.array, i: gm.index.array,
-      s: new Float32Array([s.center.x, s.center.y, s.center.z, s.radius]) };
+      s: new Float64Array([s.center.x, s.center.y, s.center.z, s.radius]) };
   };
   Acc.prototype.build = function (name, mat, opts) {
     const B = this.baked;
@@ -314,7 +314,7 @@
        bakeSig), so a later visit takes last visit's arrays. Everything with a
        side effect (colliders, seats, platforms, the rng stream) still runs. */
     const BSIG = (CBZ.bakeSig && CBZ.bakeGet && CBZ._plateSig && shoreAt)
-      ? CBZ.bakeSig("beach_clean3|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
+      ? CBZ.bakeSig("beach_glazed4|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
       : null;
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
@@ -885,8 +885,9 @@
 
     // =====================================================================
     //  5) LIFEGUARD TOWERS — South Beach stations: stilts, a deck, a cabin
-    //  with a raked window band, a coloured roof, a ramp, a flag
+    //  with a glazed window band, a coloured roof, a ramp, a flag
     // =====================================================================
+    const towerGlass = new Acc();
     function tower(tx, pal, style) {
       const w = W(tx), dc = w - 15.5;            // cabin centre, 15.5 m above the waterline
       const tz = zOf(dc), ys = sandYd(tx, dc);
@@ -909,11 +910,19 @@
       // the cabin at the back: v -1.5 .. 0.4
       const cv0 = -1.5, cv1 = 0.35, cvm = (cv0 + cv1) / 2, cw = 2.6, cd = cv1 - cv0;
       A.box(tx, YD + 0.5, Z(cvm), cw, 1.0, cd, pal.body);                    // lower body
-      // window band: dark glass, the front face raked out at the top
-      A.box(tx, YD + 1.45, Z(cvm - 0.04), cw - 0.12, 0.9, cd - 0.12, C.glass);
-      A.box(tx, YD + 1.45, Z(cv1 + 0.06), cw + 0.02, 0.92, 0.05, C.glass, 0, 0.22);
-      for (const su of [-1, 1]) A.box(tx + su * (cw / 2), YD + 1.45, Z(cvm), 0.1, 0.9, cd + 0.05, pal.trim);
-      A.box(tx, YD + 1.45, Z(cvm), 0.08, 0.9, cd + 0.06, pal.trim);
+      // One glazed band with open sightlines across the cabin, including
+      // out of the two panes either side of the landward door.
+      const mid = YD + 1.45;
+      towerGlass.box(tx, mid, Z(cv1), cw - 0.08, 0.90, 0.022, C.glass);
+      for (const su of [-1, 1]) {
+        const x = tx + su * (cw / 2 - 0.04);
+        for (const v of [cv0, cv1]) A.box(x, mid, Z(v), 0.095, 0.9, 0.09, pal.trim);
+        towerGlass.box(x, mid, Z(cvm), 0.022, 0.9, cd - 0.08, C.glass);
+        towerGlass.box(tx + su * (cw + 0.8) / 4, mid, Z(cv0), (cw - 0.8) / 2, 0.9, 0.022, C.glass);
+        A.box(tx + su * 0.4, mid, Z(cv0), 0.075, 0.9, 0.09, pal.trim);
+      }
+      A.box(tx, mid, Z(cv1), 0.075, 0.9, 0.09, pal.trim);
+      A.box(tx, YD + 1.877, Z(cv0), 0.8, 0.04, 0.07, pal.trim);
       A.box(tx, YD + 2.0, Z(cvm), cw + 0.1, 0.22, cd + 0.1, pal.trim);          // header band
       // a door in the back face, onto the ramp landing
       A.box(tx, YD + 0.95, Z(cv0 - 0.01), 0.8, 1.85, 0.04, mul(pal.body, 0.82));
@@ -978,6 +987,8 @@
     }
     tower(X0 + 38, TOWER_PALETTES[0], 0);
     tower(X0 + 120, TOWER_PALETTES[1], 1);
+    const glassMat = CBZ.cityViewGlassMat ? CBZ.cityViewGlassMat() : CBZ.glass({opacity: 0.17});
+    root.add(towerGlass.build("beach-tower-glass", glassMat));
 
     // =====================================================================
     //  6) THE CONCESSION + TWO STALLS on the plaza

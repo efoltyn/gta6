@@ -375,15 +375,28 @@
   // President, the first thing he can say is "Come to my office"
   function script(id) {
     const s = scriptOf(id), sm = summon(id, id.indexOf("leader:") === 0 ? "Send me your ambassador" : null);
-    const L = [warnHim(id), sm, orderBy(id)].filter(Boolean).concat(s.choices || []);
-    // five fit under a thumb (city/phone.js drawCall): the quiet word makes room
-    // first, and the last one (letting him go) stays
-    while (L.length > 5) { let i = L.findIndex(function (c) { return c.id === "deal"; }); if (i < 0) i = L.length - 2; L.splice(i, 1); }
-    s.choices = L;
+    // A head of state and an ambassador are separate appointments. Larger
+    // menus scroll, so adding an action must never displace an existing one.
+    if (sm && (s.choices || []).some(c => c.id === "come")) sm.id = "ambassador";
+    s.choices = [warnHim(id), sm, orderBy(id)].filter(Boolean).concat(s.choices || []);
     return s;
   }
   function scriptOf(id) {
-    for (const B of CBZ.phoneBook || []) { let s = null; try { s = B.script(id); } catch (e) { s = null; } if (s) return s; }
+    for (const B of CBZ.phoneBook || []) {
+      let s;
+      try { s = B.script(id); } catch (e) { continue; }
+      if (!s) continue;
+      const F = CBZ.frontier, SV = CBZ.stateVisit;
+      if (/^land:\d+$/.test(id) && F && F.realm && SV && SV.meetingChoice) {
+        const cid = F.realm.id(+id.slice(5)), pl = SV.plan && SV.plan();
+        if (pl && pl.cid === cid && SV.reminder) s.line = SV.reminder(cid);
+        else {
+          const meeting = SV.meetingChoice(cid);
+          if (meeting) s.choices = [meeting].concat(s.choices || []);
+        }
+      }
+      return s;
+    }
     const me = us(), Wr = W(), st = dissentStage();
     if (id === "general" && me && Wr) {
       const foe = enemy();
@@ -452,8 +465,9 @@
       else ch.push({ id: "deal", label: "Offer a deal", run: function () { return deal(cid); } });
       // HE HIMSELF, at your house, at seven (city/statevisit.js); he can say no
       const SV = CBZ.stateVisit, pl = SV && SV.plan();
-      if (pl && pl.cid === cid) return { line: "We see each other at seven.", choices: ch.slice(0, 1) };
-      if (SV && SV.canAsk(cid)) ch.unshift({ id: "come", label: "Invite", run: function () { const r = SV.invite(cid); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.why }; } });
+      if (pl && pl.cid === cid) return { line: SV.reminder ? SV.reminder(cid) : "We see each other at seven.", choices: ch.slice(0, 1) };
+      if (SV && SV.meetingChoice) { const meeting = SV.meetingChoice(cid); if (meeting) ch.unshift(meeting); }
+      else if (SV && SV.canAsk(cid)) ch.unshift({ id: "come", label: "Invite", run: function () { const r = SV.invite(cid); return r.ok ? { ok: true, line: r.line } : { ok: false, why: r.why }; } });
       return { line: line, choices: ch };
     }
     if (id.indexOf("gang:") === 0) {
@@ -468,11 +482,7 @@
           if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(gid, 15);
           return { ok: true, line: "Fine. Stay off our blocks." };
         } },
-        { id: "threaten", label: "Threaten", run: function () {
-          if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(gid, 0.6);
-          if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(gid, -15);
-          return { ok: true, line: "You just made a mistake." };
-        } },
+        { id: "threaten", label: "Threaten", run: function () { return phoneThreat(id); } },
       ] };
     }
     if (id === "crew") {
@@ -547,6 +557,7 @@
     const me = us();
     if (!me || !CBZ.relations || !CBZ.relations.event) return { ok: false, why: "The line is dead." };
     const v = CBZ.relations.event(me, cid, "insult", 15);
+    rememberThreat(cid);
     const L = leaderOf(cid);
     emit("phone-call", { text: "President threatens " + (L ? L.display : shortName(cid)) + " by phone", with: cid, headline: "President threatens " + (L ? L.display : shortName(cid)) + " by phone" });
     if (v <= -85 && !enemy() && CBZ.polwar && CBZ.polwar.declareWar) {
@@ -554,7 +565,7 @@
       try { w = CBZ.polwar.declareWar(cid, me, {}); } catch (e) { w = null; }
       if (w) return { ok: true, line: "Then we settle it with guns." };
     }
-    return { ok: true, line: v <= -60 ? "You'll regret saying that." : "That's beneath you." };
+    return { ok: true, line: v <= -60 ? "You'll regret saying that." : v >= 15 ? "I thought we were friends. My cabinet will hear this." : "That's beneath you." };
   }
   const DEAL_COST = 20000;
   function deal(cid) {
@@ -598,9 +609,72 @@
       choices: CONV.state === "talk" ? CONV.choices.map(function (c) { return { id: c.id, label: c.label }; }) : [],
     };
   }
+  function rememberThreat(cid) {
+    const H = CBZ.headsOfState;
+    if (H && H.feel) H.feel(cid, -10, "phoneThreat");
+  }
+  // Short refusals run on the phone clock, specific to this life and number.
+  const refusals = new Map();
+  function phoneThreat(id) {
+    const F = CBZ.frontier;
+    if (/^land:\d+$/.test(id) && F && F.realm && F.moves) {
+      const m = F.moves.mine(), b = +id.slice(5), Q = F.realm;
+      if (m >= 0 && m !== b) {
+        const close = Q.likes(m, b) >= 30;
+        Q.sour(m, b, -14);
+        rememberThreat(Q.id(b));
+        if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
+        return { ok: true, line: close ? "So much for your word." : "My guards will be waiting." };
+      }
+    }
+    if (id.startsWith("leader:") && us()) return threaten(id.slice(7));
+    if (id.startsWith("gang:")) {
+      const gid = id.slice(5), s = CBZ.cityGangStanding ? CBZ.cityGangStanding(gid) : 0;
+      if (CBZ.cityGangProvoke) CBZ.cityGangProvoke(gid, 0.6);
+      if (CBZ.cityGangAddStanding) CBZ.cityGangAddStanding(gid, -15);
+      if (us() && Meet() && Meet().phoneThreat) Meet().phoneThreat(id);
+      return { ok: true, line: s >= 30 ? "After all we did for you? Stay off our blocks." : s <= -40 ? "We know where you live." : "You just made a mistake." };
+    }
+    if (id === "crew") {
+      let wavering = false;
+      for (const ped of crew()) {
+        const stats = CBZ.cityMemberStats ? CBZ.cityMemberStats(ped) : ped.gstat;
+        if (stats) { stats.loyalty = Math.max(0, stats.loyalty - 0.15); if (stats.loyalty < 0.35) wavering = true; }
+      }
+      return { ok: true, line: wavering ? "Keep talking. See who's still here tomorrow." : "We had your back. Remember that." };
+    }
+    const T = Meet(), reply = us() && T && T.phoneThreat && T.phoneThreat(id);
+    if (isStaff(id) && !reply && CBZ.presidentStaff && CBZ.presidentStaff.nudge) CBZ.presidentStaff.nudge(id, -14);
+    if (id.startsWith("met:") && CBZ.cityDialogue && CBZ.cityDialogue.phoneThreat) {
+      const friend = CBZ.cityDialogue.phoneThreat(id.slice(4));
+      return { ok: true, line: friend ? "I trusted you. Lose my number." : "Don't call me again." };
+    }
+    if (reply) return { ok: true, line: reply };
+    for (const [key, r] of refusals) if (r.until <= CLOCK || r.world !== g.cityWorld) refusals.delete(key);
+    if (id.startsWith("staff:") && F && F.realm && F.realm.stir) F.realm.stir(+id.slice(6), -4);
+    refusals.set(id, { world: g.cityWorld, until: CLOCK + 60 });
+    return { ok: true, line: id === "dispatch" ? "You're off my board. Try again later." :
+      id === "jet" ? "Ground crew's standing down. Call back when you're calm." :
+      id === "assistant" ? "Get your own car for a while." : isStaff(id) || id.startsWith("staff:") ? "I'll be taking my calls later, sir." : "I'm blocking your calls for a while." };
+  }
   function startConv(o) {
     CONV = { id: o.id, name: clean(o.name), role: clean(o.role || ""), line: clean(o.line), choices: o.choices || [], incoming: !!o.incoming,
       state: "talk", t0: CLOCK, reply: "", onDrop: o.onDrop || null, matter: !!o.matter };
+    // Decorate only the first menu. A target picker, a price or a war
+    // confirmation is a separate question. Keep the original for callbacks.
+    CONV.callbackChoices = CONV.choices;
+    // Nomination calls are keyed to the vacant office, not to the caller.
+    const speaker = o.id.startsWith("names:") && STAFF.find(s => s.role === o.role);
+    const id = o.alt || (speaker && speaker.id) || o.id;
+    if (!o.unanswered && !CONV.choices.some(c => c.label === "Threaten")) {
+      CONV.choices = CONV.choices.slice();
+      CONV.choices.splice(Math.min(3, CONV.choices.length), 0, { id: "threaten", label: "Threaten", run() {
+        delete PENDING[o.id];
+        if (o.onDrop) { try { o.onDrop(); } catch (e) {} }
+        return phoneThreat(id);
+      } });
+    }
+    if (!CONV.callbackChoices.length && CONV.choices.length) CONV.idleEnd = CLOCK + 12;
     if (!CONV.choices.length) { CONV.state = "done"; CONV.endAt = CLOCK + END_HOLD + (o.incoming ? 1 : 0); }
     speak(CONV.line);
     return publicConv();
@@ -638,6 +712,11 @@
         matter = true;
       }
     }
+    const refusal = refusals.get((who && who.alt) || id);
+    if (line == null && refusal && refusal.world === g.cityWorld && refusal.until > CLOCK) {
+      logEntry("out", { id, name, role, alt: who && who.alt });
+      return startConv({ id, name, role, line: "No answer.", unanswered: true });
+    }
     if (line == null) {
       const s = script((c && c.id) || id);
       line = (who && who.missed) ? handled() : s.line;
@@ -645,7 +724,7 @@
     }
     returned(id);
     logEntry("out", { id: id, alt: who && who.alt, name: name, role: role });
-    return startConv({ id: id, name: name, role: role, line: line, choices: choices, onDrop: onDrop, matter: matter });
+    return startConv({ id: id, alt: who && who.alt, unanswered: !c && !matter && !choices.length, name: name, role: role, line: line, choices: choices, onDrop: onDrop, matter: matter });
   }
   function call(id) { return dial(id, null); }
   // tap a row of the log
@@ -667,13 +746,15 @@
     if (!CONV || CONV.state !== "talk") return null;
     let ch = null;
     for (let i = 0; i < CONV.choices.length; i++) if (CONV.choices[i].id === choiceId) ch = CONV.choices[i];
+    if (!ch && choiceId === "threaten") ch = CONV.choices.find(c => c.label === "Threaten");
     if (!ch) return null;
     let r = null;
     try { r = ch.run ? ch.run() : { ok: true }; } catch (e) { r = { ok: false, why: "The line went dead." }; }
+    if (ch.id === "mv-threaten" && r && r.pending) rememberThreat(CBZ.frontier.realm.id(+CONV.id.slice(5)));
     const line = clean(said(r));
     // he said "Sir?": the line stays open on the same question
     // (and a man who wants something first puts two new answers under it)
-    if (r && r.pending) { CONV.reply = line; if (r.choices) { CONV.choices = r.choices; CONV.line = line; } speak(line); return { ok: false, line: line, result: r, pending: true }; }
+    if (r && r.pending) { CONV.reply = line; if (r.choices) { CONV.choices = CONV.callbackChoices = r.choices; CONV.line = line; } speak(line); return { ok: false, line: line, result: r, pending: true }; }
     CONV.state = "done"; CONV.reply = line; CONV.endAt = CLOCK + END_HOLD; CONV.result = r; CONV.onDrop = null;
     speak(line);
     emit("phone-call", { text: "Call with " + CONV.name + ": " + ch.label, with: CONV.id, choice: choiceId, ok: !!(r && r.ok) });
@@ -684,7 +765,7 @@
     if (!CONV) return false;
     if (CONV.state === "talk") {
       if (CONV.onDrop) { try { CONV.onDrop(); } catch (e) {} }
-      else if (CONV.matter) keepPending(CONV.id, CONV.line, CONV.choices);
+      else if (CONV.matter) keepPending(CONV.id, CONV.line, CONV.callbackChoices);
     }
     CONV = null;
     return true;
@@ -711,7 +792,7 @@
     delete PENDING[r.id];
     returned(r.id);
     logEntry("in", r);
-    return startConv({ id: r.id, name: r.name, role: r.role, line: r.line, choices: r.choices, incoming: true, onDrop: r.onMissed, matter: true });
+    return startConv({ id: r.id, alt: r.alt, name: r.name, role: r.role, line: r.line, choices: r.choices, incoming: true, onDrop: r.onMissed, matter: true });
   }
   // declined, or it rang out: a missed call, his line to read, his matter kept
   function decline() {
@@ -883,6 +964,9 @@
   function tick(dt) {
     dt = Math.min(0.25, Math.max(0, dt || 0));
     CLOCK += dt;
+    // A greeting without business used to end by itself. Leave a moment to
+    // respond, then free the line even if the player put the phone away.
+    if (CONV && CONV.state === "talk" && CONV.idleEnd && CLOCK >= CONV.idleEnd) hangup();
     // the conversation ends a beat after the last word
     if (CONV && CONV.state === "done" && CONV.endAt != null && CLOCK >= CONV.endAt) CONV = null;
     // ringing: one at a time, a gap between, unanswered = missed

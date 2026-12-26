@@ -72,9 +72,20 @@
   if (CBZ.CONFIG.ROOM_PLAN_V1 == null) CBZ.CONFIG.ROOM_PLAN_V1 = true;
 
   // ============================================================
-  //  SHELL (unchanged)
+  //  SHELL
   // ============================================================
   // cfg: { x0,x1,z0,z1, h, wall, floor, door:{side:'N|S|E|W', center, width} }
+  // The facade fitter and the wall builder use the same bays. A barred
+  // window admits light and sight while keeping the full collision boundary.
+  CBZ.prisonWindowBays = function (from, to, center, width) {
+    const bays = Math.max(2, Math.min(4, Math.floor((to - from) / 5)));
+    const centers = [];
+    for (let i = 1; i <= bays; i++) {
+      const p = from + i * (to - from) / (bays + 1);
+      if (center == null || Math.abs(p - center) > (width || 3.4) / 2 + 1.4) centers.push(p);
+    }
+    return centers;
+  };
   function roomShell(cfg) {
     const { x0, x1, z0, z1 } = cfg;
     const h = cfg.h || 6;
@@ -106,6 +117,25 @@
         const w2 = (d.width > 0 ? d.width : 3) / 2;
         gaps.push([Math.max(from, d.center - w2), Math.min(to, d.center + w2)]);
       }
+      function windowBay(center, width, sill, head) {
+        gaps.push([center - width / 2, center + width / 2]);
+        function piece(y, height, depth, tint, opts) {
+          return horizontal ? addBox(center, y, fixed, width, height, depth, tint, opts)
+            : addBox(fixed, y, center, depth, height, width, tint, opts);
+        }
+        piece(sill / 2, sill, T, wall, { solid: true, y0: 0, y1: sill, blockLOS: true });
+        piece((h + head) / 2, h - head, T, wall, { solid: true, y0: head, y1: h, blockLOS: true });
+        const pane = piece((sill + head) / 2, head - sill, 0.035, 0xa9c8d2,
+          { solid: true, y0: sill, y1: head, cast: false, receive: false });
+        pane.material.transparent = true;
+        pane.material.opacity = 0.28;
+        pane.material.depthWrite = false;
+      }
+      if (cfg.barredWindows && doors.length === 1 && doors[0].side === side) {
+        const y = cfg.windowY || 1.9;
+        for (const p of cfg.bays || CBZ.prisonWindowBays(from, to, doors[0].center, doors[0].width)) windowBay(p, 1.2, y - 0.51, y + 0.51);
+      }
+      if (cfg.windows) for (const w of cfg.windows) if (w.side === side) windowBay(w.center, w.width, w.sill, w.head);
       gaps.sort(function (a, b) { return a[0] - b[0]; });
       // `skin` re-skins the run through world/prisonkit.js (precast panels
       // with world-metre joints); prison rooms built at parse get it by

@@ -59,6 +59,15 @@
       "#presDock.reading button{min-width:96px}" +
       // on its side the spread fills the height and leaves the sides: the buttons stand in the right margin
       "@media (orientation:landscape){#presDock.reading{flex-direction:column;top:50%;bottom:auto;left:auto;right:calc(12px + env(safe-area-inset-right,0px));transform:translateY(-50%)}}" +
+      // Paperwork gets the reading margin, away from the print. A close
+      // button puts it back undecided, separate from both final decisions.
+      "body.pres-folder #touch,body.pres-folder #tExit,body.pres-folder #survVerbs,body.pres-folder #interact,body.pres-folder #cityHud,body.pres-folder #hotbar{display:none!important}" +
+      "#presDock.folder{inset:0;transform:none;justify-content:center;align-items:flex-end;padding:0 10px calc(14px + env(safe-area-inset-bottom,0px));gap:10px}" +
+      "#presDock.folder button{min-width:0;width:min(42vw,160px);padding:6px 10px;line-height:1.15;background:#1b303e}" +
+      "#presDock.folder button.bad{background:#742f32;border-color:#fcc2a4}" +
+      "#presDock.folder button.lead{background:#f1cd76;color:#201a0c;order:1}" +
+      "#presDock.folder button.defer{position:absolute;top:calc(12px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));width:46px;min-height:46px;font-size:26px}" +
+      "@media (orientation:landscape){#presDock.folder{padding:0 calc(12px + env(safe-area-inset-right,0px)) 0 0}#presDock.folder button{width:min(21vw,160px)}}" +
       // who was shot stands top right as well, 150 px down: on the second and third of these buttons. Under the last of them, then
       "@media (orientation:portrait){body.pres-dock-on #cityKillFeed{top:calc(64px + 60px * var(--pres-dock-n,5) + env(safe-area-inset-top,0px))!important}}" +
       // a question on screen has its own buttons; the phone menu is its own screen
@@ -104,6 +113,7 @@
     if (O && O.deskVerbs) { try { desk = O.deskVerbs() || []; } catch (e) { desk = []; } }
     for (const v of desk) out.push(v);
     const folderOpen = desk.some(function (v) { return /^fold-(yes|no|down)$/.test(v.id); });
+    if (folderOpen || CBZ.presFolderOpen) return { reading: true, folder: true, out: out };
     if (!folderOpen && Bk && Bk.canOpen && Bk.canOpen() && nearDesk(P, O)) out.push({ id: "bk-open", label: "Briefing", run: function () { Bk.open(); } });
     // Only offer Sit on the touch dock in standalone president_game (where sitting at the desk IS the view),
     // never cluttering Gang City's opening room with an extra floating pill.
@@ -159,11 +169,11 @@
   });
   function render() {
     syncSeatedCombat();
-    const on = !!CBZ.touchMode && g.mode === "city" && g.state === "playing" && !MV.open;
+    const on = (CBZ.touchMode || CBZ.presFolderOpen) && g.mode === "city" && g.state === "playing" && !MV.open;
     let r = on ? list() : { reading: false, out: [] }; desk = r.reading ? null : r.out.filter(function (a) { return !a.dim; });
     if (!r.reading) r = { reading: false, out: [] };
     const show = r.out.length > 0;
-    let f = (show ? "1" : "0") + (r.reading ? "R" : "") + "|";
+    let f = (show ? "1" : "0") + (r.folder ? "F" : r.reading ? "R" : "") + "|";
     for (const a of r.out) f += a.id + ":" + a.label + (a.lead ? "+" : "") + (a.bad ? "!" : "") + (a.dim ? "~" : "") + (a.ring ? "*" : "") + ";";
     if (f === fp) { acts = r.out; return; }
     fp = f;
@@ -171,6 +181,8 @@
     acts = r.out;
     el.classList.toggle("on", show);
     el.classList.toggle("reading", r.reading);
+    el.classList.toggle("folder", !!r.folder);
+    document.body.classList.toggle("pres-folder", !!r.folder);
     document.body.classList.toggle("pres-dock-on", show && !r.reading); if (show) document.documentElement.style.setProperty("--pres-dock-n", String(r.out.length));
     el.innerHTML = "";
     r.out.forEach(function (a, i) {
@@ -179,6 +191,9 @@
       b.setAttribute("data-i", String(i));
       b.className = (a.lead ? "lead " : "") + (a.bad ? "bad " : "") + (a.dim ? "dim " : "") + (a.ring ? "ring" : "");
       b.textContent = a.label;
+      if (a.id === "fold-down" && r.out.length > 1) {
+        b.classList.add("defer"); b.title = a.label; b.setAttribute("aria-label", a.label); b.textContent = "×";
+      }
       el.appendChild(b);
     });
   }
@@ -192,7 +207,7 @@
     render();
   });
   // paused, dead, the title: the update may not run, so the row is put away here
-  setInterval(function () { if (g.state !== "playing" && fp && fp[0] === "1") render(); }, 400);
+  setInterval(function () { if (g.state !== "playing" && fp && (fp[0] === "1" || fp[1] === "F")) render(); }, 400);
 
 
   /* ============================================================ THE MAP

@@ -135,11 +135,16 @@
     if (CBZ.protection && CBZ.protection.release) CBZ.protection.release(a);
   }
   // whoever is swinging at (or shooting) the man he guards
-  function attackerOf(t) {
+  function attackerOf(t, post, guard) {
     const lists = [CBZ.cityPeds, CBZ.cityCops];
     for (let k = 0; k < lists.length; k++) {
       const L = lists[k]; if (!L) continue;
-      for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && !q.dead && q.rage === t) return q; }
+      for (let i = 0; i < L.length; i++) {
+        const q = L[i];
+        if (!q || q.dead || (q.rage !== t && (!guard || q.rage !== guard))) continue;
+        if (post && (q === guard || !q.pos || hyp(q.pos.x, q.pos.z, post.x, post.z) > 8 || downed(q))) continue;
+        return q;
+      }
     }
     return null;
   }
@@ -164,7 +169,22 @@
       if (a._protUnit === "mansion" && CBZ.cityPeds && CBZ.cityPeds.indexOf(a) < 0) { clear(a); return; }
       o.t += dt || 0;
       // HOLD HERE: he keeps the spot you gave him (back to it if pushed off)
-      if (o.kind === "hold") { follow(a, o.spot, 0.7, dt); return; }
+      if (o.security && !worksForYou(a)) { clear(a); return; }
+      if (o.kind === "hold") {
+        if (o.secure) {
+          // Watch the approach. Engage an actual attacker, then return to the
+          // post instead of chasing the attacker across the city.
+          const foe = attackerOf(PA(), o.spot.pos, a);
+          if (foe) {
+            if (a.rage !== foe) { CBZ.protection?.release?.(a); a.rage = foe; a.state = "fight"; }
+            return;
+          }
+          if (a.rage) { a.rage = null; a.state = "idle"; }
+        }
+        follow(a, o.spot, 0.7, dt);
+        if (o.facing != null && a.group && a.state === "idle") a.group.rotation.y = o.facing;
+        return;
+      }
       const t = o.target;
       if (!t || t.dead) { if (o.kind === "attack" && !o.force) say(a, "Done."); clear(a); return; }
       if (o.kind === "detain") { detainStep(a, o, t, dt); return; }
@@ -412,6 +432,52 @@
     q.path = null; q.pause = 0; q._boardRun = false;
     LIVE.add(q);
     return true;
+  }
+  function securityMan(a) {
+    return !!(a && (a._protUnit || a.kind === "security" || stateBody(a) || CBZ.presidency?.serves?.(a) === "security"));
+  }
+  // A post on the guard's side of an entrance, offset from the doorway.
+  // Resolve only when the player opens Order, never once per frame.
+  function entrancePost(a) {
+    const p = a.pos;
+    let best = null, limit = 24;
+    function consider(door, gate) {
+      if (!door || !Number.isFinite(door.x) || !Number.isFinite(door.z) || Math.abs((p.y || 0) - (door.y || 0)) > 2) return;
+      const dx = p.x - door.x, dz = p.z - door.z, d = Math.hypot(dx, dz);
+      if (d > limit) return;
+      let nx = gate ? 0 : door.nx || 0, nz = gate ? 1 : door.nz || 0;
+      if (!nx && !nz) { nx = dx / (d || 1); nz = dz / (d || 1); }
+      if (dx * nx + dz * nz < 0) { nx = -nx; nz = -nz; }
+      const side = (dx * nz - dz * nx < 0 ? -1 : 1) * (gate ? 2.2 : 1.1);
+      const x = door.x + nx + side * nz, z = door.z + nz - side * nx;
+      if (CBZ.wallBetween?.(p.x, p.z, x, z, (p.y || 0) + 1)) return;
+      best = { x, y: p.y, z, facing: Math.atan2(door.x - x, door.z - z) };
+      limit = d;
+    }
+    const site = CBZ.presidency?.site?.();
+    consider(site?.security?.gate || site?.gate, true);
+    const lots = CBZ.city?.arena?.lots;
+    if (lots) for (const lot of lots) if (lot && !lot.demolished) consider(lot.building?.door, false);
+    return best;
+  }
+  function securityOrder(a, verb, entrance) {
+    if (!worksForYou(a) || !securityMan(a) || !able(a) || isKo(a) || a.restraint || a._custodyJob) return false;
+    const exec = function () {
+      if (a._order) clear(a);
+      const follows = verb === "come";
+      mark(a, follows ? "guard" : "hold", follows ? PA() : null);
+      const o = a._order;
+      o.security = true;
+      if (!follows) {
+        o.secure = verb === "go";
+        const p = entrance || a.pos;
+        o.spot = { pos: { x: p.x, y: p.y, z: p.z } };
+        o.facing = entrance ? entrance.facing : a.group?.rotation?.y;
+      }
+      return true;
+    };
+    if (CBZ.command?.issue) return CBZ.command.issue(PA(), a, verb, null, { game: "city", at: entrance, exec });
+    return exec();
   }
   // HOLD HERE / COME: the follower engine for a man walking with you
   // (boarding.js "wait" / "follow"), the _order spot for everyone else
@@ -1138,12 +1204,20 @@
       return false;
     };
     const busyOn = function (t) { return PF.target === t && PF.mode === "kill" && PF.askT == null; };       // (you were asked: the word is yours again)
-    I.register("ped", { id: "order-detain", prio: 69, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
-      canShow: function (t) { return markable(t) && lawHands(t) && !t.restraint && !t.vendor && t.kind !== "cop" && !(CBZ.custody && CBZ.custody.jobOf(t)); },
-      label: "Detain", onSelect: function (t) { order({ by: by(), verb: "detain", target: t }); } });
-    I.register("ped", { id: "order-kill", prio: 68, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
-      canShow: function (t) { return markable(t) && !busyOn(t); }, label: "Kill",
-      onSelect: function (t) { order({ by: by(), verb: "kill", target: t }); } });
+    function targetOrder(verb, label, prio, eligible) {
+      I.register("ped", { id: "order-" + verb, prio, harm: true, campaignSafe: true, forceYes: true, anyone: true, koOk: true,
+        label, canShow: eligible,
+        onSelect: function (t, ctx) {
+          // The card may outlive the target's reach or the guard's availability.
+          // Refresh only at dispatch, never on every pedestrian scan.
+          const p = CBZ.player && CBZ.player.pos;
+          if (!t || !p || !t.pos || t._iBout || (ctx && ctx.cuffed) || hyp(p.x, p.z, t.pos.x, t.pos.z) > I.REACH + 0.3) return;
+          PF.cache = null;
+          if (eligible(t)) order({ by: by(), verb, target: t });
+        } });
+    }
+    targetOrder("detain", "Detain", 69, (t) => markable(t) && lawHands(t) && !t.restraint && !t.vendor && t.kind !== "cop" && !(CBZ.custody && CBZ.custody.jobOf(t)));
+    targetOrder("kill", "Kill", 68, (t) => markable(t) && !busyOn(t));
     // BEAT HIM: fists, until he is down. Your own crew's work only.
     I.register("ped", { id: "order-beat", prio: 66, harm: true, campaignSafe: true, forceYes: true, anyone: true,
       canShow: function (t) { return markable(t) && !isKo(t) && crewHands(t) && !t.restraint && !(PF.target === t && PF.mode === "take"); }, label: function (t) { const w = t && (t.gender === "f" || t.female) ? "Beat her" : "Beat him"; return CBZ.cityVerbWord && CBZ.cityVerbWord.keep ? CBZ.cityVerbWord.keep(w) : w; },
@@ -1179,24 +1253,27 @@
         if (a._order && a._order.force) { tell(a, "back"); standDown(false); return; }
         tell(a, "back");
       } });
-    // HOLD HERE / COME: one of your men keeps a spot (a door, a corridor), or
-    // comes back to you. A MAN ON HIS OWN POST (the Mansion's gate, its wall
-    // walk) is already holding it, so his one decision is to leave it and
-    // walk with the President. Stand down sends him back: protection.js
-    // hands his body to this file while the order stands, and takes it back.
-    const posted = function (p) { return !!(p && !p.dead && p._protUnit === "mansion" && p._protRole !== "counter-sniper" && !p._order); };
-    // (a man of your own GANG is told where to stand by city/playergang.js:
-    // Come, Hold here, Guard the door, Sell here, Go home. The two below are
-    // for everybody else who works for you: hired security, a detail, a dog.)
+    // Security has a three-choice order menu. Other followers keep their
+    // immediate hold/come verbs, and playergang.js owns gang posts.
     const gangMan = function (p) { return !!(CBZ.cityPlayerGangIsMember && CBZ.cityPlayerGangIsMember(p)); };
+    const canOrder = p => !!(p && p.pos && !isKo(p) && !p.restraint && !p._custodyJob && able(p) && !gangMan(p) && securityMan(p) && on(p));
+    I.register("ped", { id: "order-security", prio: 85, forceYes: true, campaignSafe: true, anyone: true, head: true, thumb: true,
+      canShow: canOrder, label: "Order",
+      next: function (a) {
+        const entrance = entrancePost(a);
+        return [
+          { id: "security-hold", label: "Hold Here", head: true, canShow: canOrder, fn: () => securityOrder(a, "hold") },
+          { id: "security-follow", label: "Follow Me", head: true, canShow: canOrder, fn: () => securityOrder(a, "come") },
+          { id: "security-post", label: entrance ? "Guard Entrance" : "Secure Area", head: true, canShow: canOrder, fn: () => securityOrder(a, "go", entrance) },
+        ];
+      } });
     I.register("ped", { id: "order-hold", prio: 27, campaignSafe: true, anyone: true,
-      canShow: function (p) { return !isKo(p) && on(p) && !gangMan(p) && !posted(p) && !(p._order && p._order.kind === "hold") && !p._cbzWait && !p._cbzSeat; }, label: "Hold here",
+      canShow: function (p) { return !isKo(p) && on(p) && !gangMan(p) && !securityMan(p) && !(p._order && p._order.kind === "hold") && !p._cbzWait && !p._cbzSeat; }, label: "Hold here",
       onSelect: function (a) { tell(a, "hold"); } });
     I.register("ped", { id: "order-come", prio: 72, campaignSafe: true, anyone: true,
       canShow: function (p) {
-        if (!p || p.dead || isKo(p) || gangMan(p)) return false;
-        if ((p._order && p._order.kind === "hold") || (p._cbzWait && on(p))) return true;
-        return posted(p) && on(p);
+        if (!p || p.dead || isKo(p) || gangMan(p) || securityMan(p)) return false;
+        return !!((p._order && p._order.kind === "hold") || (p._cbzWait && on(p)));
       }, label: "Come",
       onSelect: function (a) { tell(a, "come"); } });
     // DISMISS: let one of your own people go (a crewman you recruited, a

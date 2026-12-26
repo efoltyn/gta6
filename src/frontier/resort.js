@@ -17,7 +17,7 @@
     const X=town.x+at.x,Z=town.z+at.z,L=O.mats(),K=new O.Frame(A.root,X,.4,Z,0);
     // the legs, the axle, the ticket hut, the ramp up to the cars, a rail round the staging
     for(const s of [-1,1]){for(const a of [-1,1])K.bar("white",a*7.5,0,s*3.4,0,CY,s*2.1,.55,.55);K.bar("white",-3.9,CY*.5,s*2.75,3.9,CY*.5,s*2.75,.3,.3);K.cyl("dark",0,CY,s*2.2,.9,.9,.5,16,Math.PI/2);}
-    K.cyl("dark",0,CY,0,.5,.5,5,14,Math.PI/2);F.hut(K,{x:10,z:-9,w:3,d:2.6,h:2.6,face:"z+",at:0,dw:.9,dh:2.1,wall:"teal",leaf:"plank",iron:"dark",floor:"plank"});K.box("cream",10,2.75,-9,3.6,.24,3.2);K.box("dark",10,1.5,-10.33,1.7,.9,.04);K.box("lamp",10,2.5,-10.4,2.4,.12,.1);
+    K.cyl("dark",0,CY,0,.5,.5,5,14,Math.PI/2);F.hut(K,{x:10,z:-9,w:3,d:2.6,h:2.6,face:"z+",at:0,dw:.9,dh:2.1,wall:"teal",leaf:"plank",iron:"dark",floor:"plank",windows:[["back",0,1.7,1.05,1.95]]});K.box("cream",10,2.75,-9,3.6,.24,3.2);K.box("lamp",10,2.5,-10.4,2.4,.12,.1);
     K.box("plank",0,.35,-1.5,7,.7,5);K.box("plank",-4.6,.17,-1.5,2.4,.34,3.4);K.plat(-3.5,3.5,-4,1,.7);K.plat(-5.8,-3.5,-3.2,.2,.35);for(const s of [-1,1])K.solid(s*7.5-.5,s*7.5+.5,-4,4,0,4);
     for(const s of [-1,1])for(let t=-15;t<=15;t+=2.5){K.box("white",s*16.4,.6,t,.08,1.2,.08);}for(const s of [-1,1]){K.box("white",s*16.4,1.18,0,.07,.07,31);K.box("white",s*16.4,.65,0,.05,.05,31);K.solid(s*16.4-.1,s*16.4+.1,-15.5,15.5,0,1.2);}for(let t=-16;t<=16;t+=2.5)K.box("white",t,.6,17.4,.08,1.2,.08);K.box("white",0,1.18,17.4,33,.07,.07);K.box("white",0,.65,17.4,33,.05,.05);K.solid(-16.4,16.4,17.3,17.5,0,1.2);
     F.finishPaint(K,{white:L.paint(0xd2cec2),dark:L.paint(0x2a2d31),teal:L.paint(0x2f7f82),cream:L.paint(0xd9cda8),lamp:L.glow(0xffe0a8,1),plank:L.paint(0x7f6c52)},{lamp:false});

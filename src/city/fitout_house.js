@@ -326,7 +326,15 @@
       const p = F.P(d, t);
       B.light(p.x, p.z, Object.assign({ kind: T.light, drop: 0.5, r: 4.6, i: 0.6, rect: loc(r), shade: look.accent }, o || {}));
     };
-    const rug = function (d, t, sd, st, col) { hb(d, fy + 0.006, t, sd, 0.012, st, col, { faces: 4 }); };
+    // Frontier's town seats and estates lay a smaller field on the border
+    // of the same rug. Separate their top faces so they cannot fight.
+    let lastRug = null;
+    const rug = function (d, t, sd, st, col) {
+      const inset = lastRug && lastRug.d === d && lastRug.t === t && sd <= lastRug.sd && st <= lastRug.st;
+      const lift = inset ? lastRug.lift + 0.003 : 0;
+      hb(d, fy + 0.006 + lift, t, sd, 0.012, st, col, { faces: 4 });
+      lastRug = { d, t, sd, st, lift };
+    };
     const art = function (r, w, a, y, wide, high, col) {
       if (winsOn(r, w).some(function (q) { return q.a1 > a - wide / 2 - 0.04 && q.a0 < a + wide / 2 + 0.04; })) return;        // (no print hangs across a window)
       rw(r, w, a, y, 0.015, wide, high, 0.03, 0x1d1b19);

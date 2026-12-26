@@ -133,15 +133,31 @@
         perimeter policy, and this building IS the perimeter now. Partitions
         deliberately do not.
      ========================================================== */
-  function outer(x, z, w, d) {
-    const m = addBox(x, H / 2, z, w, H, d, C_OUT, { solid: true, blockLOS: true });
+  function outer(x, z, w, d, low = 0, high = H) {
+    const m = addBox(x, (low + high) / 2, z, w, high - low, d, C_OUT,
+      { solid: true, blockLOS: true, y0: low, y1: high });
     if (m && m.userData && m.userData.collider) m.userData.collider.noBreach = true;
     return m;
   }
   const WIDE = AW.x1 - AW.x0, DEEP = AW.z1 - AW.z0;
-  outer((AW.x0 + AW.x1) / 2, AW.z0, WIDE, WT);                                     // north
+  // A glazed section retains the perimeter collider. Only the opaque
+  // parts of the wall block a sight ray.
+  function outerWindow(north, center, width, sill, head) {
+    const start = north ? AW.x0 : AW.z0, end = north ? AW.x1 : AW.z1;
+    const lo = center - width / 2, hi = center + width / 2;
+    const section = (a, b, y0, y1) => north
+      ? outer((a+b)/2, AW.z0, b-a, WT, y0, y1)
+      : outer(AW.x1, (a+b)/2, WT, b-a, y0, y1);
+    section(start, lo); section(hi, end);
+    section(lo, hi, 0, sill); section(lo, hi, head, H);
+    const pane = addBox(north ? center : AW.x1, (sill + head) / 2, north ? AW.z0 : center,
+      north ? width : 0.035, head - sill, north ? 0.035 : width, 0xa9c8d2,
+      { solid: true, noBreach: true, y0: sill, y1: head, cast: false, receive: false });
+    pane.material.transparent = true; pane.material.opacity = 0.28; pane.material.depthWrite = false;
+  }
+  outerWindow(true, 12.9, 3, 1.15, 2.45);
   outer(AW.x0, (AW.z0 + AW.z1) / 2, WT, DEEP);                                     // west
-  outer(AW.x1, (AW.z0 + AW.z1) / 2, WT, DEEP);                                     // east
+  outerWindow(false, -53.2, 1.8, 1.04, 2.44);
   // south: the cell block's own north wall closes x[-16,16]; only the
   // shoulders either side of it are ours.
   outer((AW.x0 + CB.x0) / 2, AW.z1, CB.x0 - AW.x0, WT);
@@ -429,13 +445,8 @@
   })();
 
   // ---- THE QUARTERS' WINDOW, in the building's north wall behind his bed.
-  //      Fixed pane behind real bars; the wall behind it is solid, so this is
-  //      a view and never a route. (It sat in "officeDress" for years although
-  //      the office has no north outside wall. The pane no longer glows: an
-  //      emissive window read as a lit panel at 3 a.m.)
+  //      The pane sits in the perimeter opening above.
   (function quartersWindow() {
-    const pane = addBox(12.9, 1.8, -63.62, 3.0, 1.3, 0.08, 0xbfe9f7, { cast: false });
-    pane.material.transparent = true; pane.material.opacity = 0.62;
     // the frame is a FRAME (head, sill rail, jambs) round the pane, not a slab
     // laid 5 mm over it (it hid the glass and fought it for the same pixels)
     addBox(12.9, 2.49, -63.6, 3.16, 0.08, 0.05, 0x3a3f46, { cast: false });
@@ -836,7 +847,6 @@
     // THE WINDOW + BLIND on the east wall (local +z = into the room)
     const wz = -53.2, W = 1.8, y0 = FL + 0.98, y1 = FL + 2.38;
     const B = new PD.Paint();
-    B.box(0, (y0 + y1) / 2, 0.004, W, y1 - y0, 0.008, 0x7f97a6);                    // the glass behind the slats
     for (const s of [-1, 1]) B.box(s * (W / 2 + 0.03), (y0 + y1) / 2, 0.03, 0.06, y1 - y0 + 0.12, 0.06, 0xc9cdd0);
     B.box(0, y1 + 0.03, 0.03, W + 0.12, 0.06, 0.06, 0xc9cdd0);
     B.box(0, y0 - 0.02, 0.07, W + 0.2, 0.035, 0.14, 0xd8d4c8);                       // sill

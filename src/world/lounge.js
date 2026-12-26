@@ -81,6 +81,7 @@
   // why is written at each site.
 
   roomShell({
+    barredWindows: true,
     x0: 19, x1: 29, z0: 30, z1: 44, h: 6,
     wall: 0x6b7480, floor: null, skin: null,
     door: { side: "W", center: 37, width: 3.4 },

@@ -28,7 +28,7 @@
     if(KIT)return KIT;const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return null;
     const L=O.mats(),K=new O.Frame(A.root,0,0,0,0),SOL=[];K.solid=(...v)=>{SOL.push(v);return{};};
     for(const s of [-1,1]){
-      F.hut(K,{x:-1.2,z:s*13.6,w:3.2,d:2.2,h:2.7,face:s>0?"z+":"z-",at:0,dw:.95,dh:2.1,wall:"wallB",leaf:"post",iron:"post",floor:"post"});K.box("glassB",-1.2,1.75,s*12.47,2.4,.95,.04);K.box("roofB",-1.2,2.78,s*13.4,3.8,.16,3);K.box("lampB",-1.2,2.67,s*12.3,1.6,.08,.16);
+      F.hut(K,{x:-1.2,z:s*13.6,w:3.2,d:2.2,h:2.7,face:s>0?"z+":"z-",at:0,dw:.95,dh:2.1,wall:"wallB",leaf:"post",iron:"post",floor:"post",windows:[["back",0,2.4,1.275,2.225]]});K.box("roofB",-1.2,2.78,s*13.4,3.8,.16,3);K.box("lampB",-1.2,2.67,s*12.3,1.6,.08,.16);
       K.box("yellow",GX,.6,s*12.1,.6,1.2,.6);K.solid(GX-.3,GX+.3,s*12.1-.3,s*12.1+.3,0,1.2);
       for(let k=0;k<4;k++){const x=-s*(s<0?13:9)-s*k*3.4;K.box(k%2?"whiteB":"redB",x,.42,s*12.6,2,.84,.5);K.solid(x-1,x+1,s*12.6-.25,s*12.6+.25,0,.85);}
       K.box("steelB",-9,.92,s*17.5,4.6,.08,1.3);for(const a of [-2,2])for(const b of [-.5,.5])K.box("post",-9+a,.45,s*17.5+b,.07,.9,.07);K.solid(-11.3,-6.7,s*17.5-.65,s*17.5+.65,0,.95);

@@ -59,11 +59,11 @@
   const count=i=>{const s=C.polity.stateOf(F.townId(i));return F.count(i,regard(i)-(reasons(i).some(q=>q[0]>0)?0:22),{mine:holds(seat(i)),gov:holds(s)});};      // (whom nobody knows nobody wants)
 
   // ---------------------------------------------------------------- he asks
-  const who=()=>{const p=P()&&P().pos;if(!p||!life()||rules()||!K.free())return-1;let b=-1,bd=4.4;for(const t of F.towns||[]){const m=mayor(t.id);if(!m||K.upset(m)||!K.level(m))continue;const d=hypot(m.pos.x-p.x,m.pos.z-p.z);if(d<bd){bd=d;b=t.id;}}return b;};
+  const who=()=>{const p=P()&&P().pos;if(!p||!life()||rules()||!K.free())return-1;let b=-1,bd=4.4;for(const t of F.towns||[]){const m=mayor(t.id);if(!m||booked(m)||K.upset(m)||!K.level(m))continue;const d=hypot(m.pos.x-p.x,m.pos.z-p.z);if(d<bd){bd=d;b=t.id;}}return b;};
   const said=(i,l,s)=>{const m=mayor(i);if(m&&l){m._faceT=2;K.say(m,l,s||max(2.6,1.3+l.length*.05));}};
   const HAVE=n=>"$"+round(n).toLocaleString("en-US");
   function rowsFor(i){
-    const t=T(i),m=mayor(i);if(!t||!m||S)return[];const d=day();
+    const t=T(i),m=mayor(i);if(!t||!m||S||booked(m))return[];const d=day();
     // (somebody else's soldiers are in the town: it is not his to give: realm.js)
     {const o=F.realm&&F.realm.of(i).over;if(o!=null&&!holds(seat(i)))return[{id:"chair-over",label:"Ask who rules",fn(){said(i,F.realm.short(o)+". I only sign what comes from there.");}}];}
     const after=(...L)=>F.then(m,L,{name:K.first(m.name),secs:25}),rename={id:"chair-name",label:"Rename town",fn(){if(F.renameVerb)F.renameVerb.onSelect(m);}};
@@ -85,7 +85,7 @@
   }
   K.TALKS.push({low:()=>true,who:()=>{const i=who(),m=i>=0?mayor(i):null;if(!m)return null;K.keys(m);return rowsFor(i).length?m:null;},name:()=>{const i=who();return i>=0?K.first(mayor(i).name):"";},set:()=>{const i=who();return i<0?[]:rowsFor(i);}});
   // is he offering that himself just now (life.js hangs "Rename" on him for everybody who has no other business with him)
-  F.chairTalks=p=>{const i=who();return i>=0&&mayor(i)===p&&rowsFor(i).some(r=>r.id==="chair-name");};
+  F.chairTalks=p=>{if(booked(p))return true;const i=who();return i>=0&&mayor(i)===p&&rowsFor(i).some(r=>r.id==="chair-name");};
   // (one is chosen in one's own time, the town comes at noon)
   function call(i,d,s){const t=T(i);t.s=s||"called";t.day=d;t.told=null;K.save();const q=spot(i);pin(q.x,q.z,name(i)+", at noon");}
 
@@ -97,8 +97,48 @@
     const m=t.mayor,s=F.seats&&F.seats[t.id],w=s&&s.lot&&s.built&&K.doorway(s.lot);if(!w||!m||m.dead||m._via||m._part||!m._dormant&&hypot(m.pos.x-q.x,m.pos.z-q.z)<45)return;
     if(F.rulerHome(t.id,{x:w.inside.x,z:w.inside.z,y:K.floor(w.inside.x,w.inside.z)},45))m._via={x:w.out.x,z:w.out.z,t:0};
   }
+  // The visitor and the man outside the hall are the same person. The chair must
+  // neither call him home mid-drive nor lend him to a vote while he is away.
+  let visit=null;
+  const booked=m=>!!visit&&visit.ped===m&&visit.world===g.cityWorld;
+  function reserve(i,travel){
+    const t=F.towns&&F.towns[i],m=t&&t.mayor,q=F.seatFront&&F.seatFront(i);
+    if(!m||!q||!m.pos||!E()||m.dead||m._stale||m._part||m._via||m.inCar||m._npcAttached||m._custody||C.custody?.holds?.(m)||K.upset(m)||
+       visit&&visit.world===g.cityWorld||S&&S.i===i||F.taken&&F.taken.now&&F.taken.now.i===i||
+       F.under&&F.under.sheltered(i)||F.realm&&F.realm.head(i)!==i)return null;
+    if(travel){
+      if(!K.offstage(m.pos))return null;
+      if(m._dormant&&C.cityPersonWake)C.cityPersonWake(m);
+    }else if(hypot(m.pos.x-q.x,m.pos.z-q.z)>5||!K.level(m)||m.group&&m.group.visible===false)return null;
+    if(m._dormant||K.gone(m))return null;
+    const saved={_recKeep:m._recKeep,_presGuest:m._presGuest,_headOf:m._headOf,_iOnly:m._iOnly,_in9:m._in9,_off9:m._off9};
+    const ticket=visit={ped:m,world:g.cityWorld,release(){
+      if(visit!==ticket)return;
+      visit=null;
+      if(ticket.world!==g.cityWorld)return;
+      const car=m._mcCar,k=C.motorcade&&C.motorcade.kit;
+      if(travel)C.presidentOffice?.walkCancel?.(m);
+      if(travel&&car&&k&&k.unseat)k.unseat(m,car.pos.x,car.pos.z);
+      Object.assign(m,saved);
+      if(m.group&&!m._dormant&&!m.collected)m.group.visible=true;
+      if(m.dead||m._custody||m.inCar||K.gone(m)||K.upset(m)||C.custody?.holds?.(m))return;
+      if(travel&&t.mayor===m&&F.rulerHome){
+        q.y=K.floor(q.x,q.z);
+        F.rulerHome(i,q,2);
+        m._recKeep=saved._recKeep;
+      }
+      E().free(m);
+    }};
+    m._chair=0;m._recKeep=true;
+    K.stand(m,travel?null:P().pos);
+    if(travel){m._headOf=F.realm.id(i);m._iOnly=true;if(m.group)m.group.visible=true;}
+    return ticket;
+  }
+  F.meetingHost=i=>reserve(i,false);
+  F.visitGuest=cid=>{const i=F.realm?F.realm.index(cid):-1;return i>0?reserve(i,true):{};};
   function attend(d){
     const p=P().pos,h=hour();for(const t of F.towns){
+      if(booked(t.mayor))continue;
       // he comes to the house: its ruler is at it by day, awake, and the only one of him (taken.js rulerHome)
       if(F.rulerHome&&F.seatFront&&!(F.taken&&F.taken.now&&F.taken.now.i===t.id)){const q=F.seatFront(t.id),dq=q?hypot(p.x-q.x,p.z-q.z):1e9;if(dq<190&&h>=7.5&&h<20.5){if((t._home=(t._home||0)-d)<=0){t._home=1.5;if(!F.rulerHome(t.id,q,45))comesOut(t,q);}}else if(dq>260&&t._home!=null){t._home=null;F.rulerRest(t.id);}}
       const m=mayor(t.id);if(!m||m._part||F.taken&&F.taken.now&&F.taken.now.i===t.id)continue;         // (he is on his way to somebody with something to say: city/wants.js)
@@ -113,8 +153,8 @@
   let S=null;                                                              // { i, t, ph, L: [{ p, x, z, yes, up }], n, k, me: he is the one they judge }
   const near=(q,r)=>{const p=P().pos;return hypot(p.x-q.x,p.z-q.z)<r;};
   function gather(i){
-    const q=spot(i),m=mayor(i);if(!m)return false;const f=m.group?m.group.rotation.y:0,c=count(i),phone=!!C.isMobileDevice,most=phone?9:13;
-    const near=(C.cityPeds||[]).filter(p=>p!==m&&E().fit(p)&&hypot(p.pos.x-q.x,p.pos.z-q.z)<75&&abs((p.pos.y||0)-(m.pos.y||0))<2.5).sort((a,b)=>hypot(a.pos.x-q.x,a.pos.z-q.z)-hypot(b.pos.x-q.x,b.pos.z-q.z)).slice(0,most);
+    const q=spot(i),m=mayor(i);if(!m||booked(m))return false;const f=m.group?m.group.rotation.y:0,c=count(i),phone=!!C.isMobileDevice,most=phone?9:13;
+    const near=(C.cityPeds||[]).filter(p=>p!==m&&!booked(p)&&E().fit(p)&&hypot(p.pos.x-q.x,p.pos.z-q.z)<75&&abs((p.pos.y||0)-(m.pos.y||0))<2.5).sort((a,b)=>hypot(a.pos.x-q.x,a.pos.z-q.z)-hypot(b.pos.x-q.x,b.pos.z-q.z)).slice(0,most);
     // too few in the street: they come round the corner, or out of nowhere one looks at
     for(let k=near.length;k<5;k++){const s=K.spot({x:q.x,y:m.pos.y||0,z:q.z},16,44,k*1.3+i*.7),p=s&&K.person(s,{k:"voter",seed:"voter:"+i+":"+k,gender:H(i,k,0xc42)<.5?"f":"m",outfit:"denim_jacket",aggr:.2});if(p)near.push(p);}
     if(!(near.length%2))near.pop();if(near.length<3)return false;const n=near.length,yes=max(c.pct>50?floor(n/2)+1:0,min(c.pct>50?n-1:floor(n/2),round(n*c.pct/100)));
@@ -187,7 +227,7 @@
 
   let acc=0,WAS=null,lived=0;
   C.onUpdate(48.2,dt=>{
-    if(CFG.FRONTIER_CHAIR===false||g.mode!=="city"||g.state&&g.state!=="playing"){return;}const w=g.cityWorld||null;if(w!==WAS){WAS=w;S=null;lived=0;}
+    if(CFG.FRONTIER_CHAIR===false||g.mode!=="city"||g.state&&g.state!=="playing"){return;}const w=g.cityWorld||null;if(w!==WAS){if(visit&&visit.world!==w)visit=null;WAS=w;S=null;lived=0;}
     if((acc+=dt||0)<.25)return;const d=acc;acc=0;lived+=d;const p=P();if(!p||!p.pos||!w||!F.towns||!F.towns.length||!C.polity||!E())return;const B=book();if(!B)return;
     if(S){step(d);return;}if(p.dead)return;attend(d);sheriff(d);if(lived<12)return;morning(B);higher(B);
     for(const k in B.t){const i=+k,t=B.t[k];if(t.s!=="called"&&t.s!=="recall")continue;const q=spot(i),h=hour(),dd=day();

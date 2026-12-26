@@ -989,6 +989,13 @@ workfront: { tint: true, build(M, B) {
     let W = own;
     if (!W || W.base !== base) { const g = base.clone(); g.morphAttributes = {}; g._shared = false; g.boundingSphere = base.boundingSphere.clone(); g.boundingSphere.radius += 0.45; if (W) W.g.dispose(); W = o.userData.own = { g, base, out: new Float32Array(low.length) }; }
     if (o.geometry !== W.g) { o.geometry = W.g; o.userData.pedInstSkip = true; }
+    // Drop lighting belonged to the folded coat, including its upper seams.
+    if (W.dropAge != null) {
+      W.g.attributes.normal.array.set(base.attributes.normal.array);
+      W.g.attributes.normal.needsUpdate = true;
+      W.dropAge = null;
+      W.lag.set(0, 0, 0);
+    }
     const calf = CBZ.clothOverCalf, p = W.g.attributes.position.array, p0 = base.attributes.position.array, out = W.out, w = ((ch.profile && ch.profile.legW) || 0.2) * 0.5, back = 1 - Math.exp(-9 * (dt || 0.016)); let left = 0;
     for (let n = 0; n < low.length; n++) {
       const c = low[n] * 3, x0 = p0[c], y = p0[c + 1], z0 = p0[c + 2]; let ax = 0, az = 0, bx = 0, bz = 0, rad = 0;

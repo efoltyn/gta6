@@ -27,6 +27,7 @@
   // Walls carry no skin: an untextured prison slab is what world/prisonlook.js
   // paints as running-bond block. The floor is laid by the finish kit below.
   roomShell({
+    barredWindows: true,
     x0: -29, x1: -19, z0: 6, z1: 22, h: 6,
     wall: 0x8a929c, floor: null, skin: null,
     door: { side: "E", center: 14, width: 3.4 },
@@ -1217,8 +1218,8 @@
       addBox(-19.35, y + h / 2 - 0.42 - i * 0.24, z - (w - 0.4 - rw) / 2, 0.02, 0.06, rw, 0xd8d2c4, { cast: false });
     }
   }
-  board(18.6, 2.6, 2.4, 1.4, 4, 0xc94d3a);
-  board(9.6, 2.5, 1.8, 1.0, 2, 0x3a6ea5);
+  board(20.1, 2.6, 2.4, 1.4, 4, 0xc94d3a);
+  board(8.1, 2.5, 1.8, 1.0, 2, 0x3a6ea5);
   (function clock() {
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16), CBZ.cmat(0xe6e9ed));
     c.position.set(-19.3, 3.45, 16.9); c.rotation.z = HALF; c.castShadow = false;

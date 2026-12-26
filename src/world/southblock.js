@@ -131,7 +131,7 @@
   // ============================================================
   //  WORKSHOP (south-west) — welding bay
   // ============================================================
-  roomShell({ x0: -42, x1: -24, z0: 58, z1: 80, h: 6, wall: 0x7c8590, floor: null, skin: null, door: { side: "E", center: 69, width: 4.2 } });
+  roomShell({ barredWindows: true, x0: -42, x1: -24, z0: 58, z1: 80, h: 6, wall: 0x7c8590, floor: null, skin: null, door: { side: "E", center: 69, width: 4.2 } });
   // FINISHES (2026-09-27): sealed slab, block walls with a painted dado, and a
   // hard ceiling at 5.2 m with industrial pendants: a shop keeps its height.
   if (FIN) FIN.finish({ x0: -41.75, x1: -24.25, z0: 58.25, z1: 79.75 }, {
@@ -192,7 +192,8 @@
   // ============================================================
   //  CHAPEL (south-east) — the quiet wing
   // ============================================================
-  roomShell({ x0: 24, x1: 42, z0: 58, z1: 80, h: 6.5, wall: 0xbfb6a4, floor: null, skin: null, door: { side: "W", center: 69, width: 4.2 } });
+  roomShell({ windows: [64.8, 73.2].map(center => ({ side: "E", center, width: 0.74, sill: 1.38, head: 3.82 })),
+    x0: 24, x1: 42, z0: 58, z1: 80, h: 6.5, wall: 0xbfb6a4, floor: null, skin: null, door: { side: "W", center: 69, width: 4.2 } });
   /* THE CHAPEL, REBUILT (2026-09-27). The pews ran EAST-WEST with the altar at
      the east wall — every seat faced the side wall — and they were a plank
      and a board, full-height colliders. The cross was two glowing yellow
@@ -200,7 +201,7 @@
      Now: warm VCT with a carpet runner up the aisle from the door, a 4.6 m
      ceiling with pendants, twelve pews in two banks FACING the altar, a
      draped altar table on a low dais, a plain wooden cross on the east wall,
-     and three tall narrow windows set into it. */
+     and two tall narrow windows set into it. */
   if (FIN) {
     FIN.finish({ x0: 24.25, x1: 41.75, z0: 58.25, z1: 79.75 }, {
       id: "chapel", floor: "vct", floorTint: 0xcbb99a,
@@ -233,11 +234,13 @@
   // the cross: oak, 2.0 x 1.0 m in 160 x 80 mm section, on the wall
   for (const c of [addBox(41.68, 2.7, 69, 0.08, 2.0, 0.16, 0x6b4a2a, { cast: false }),
     addBox(41.68, 3.15, 69, 0.08, 0.16, 1.0, 0x6b4a2a, { cast: false })]) if (K) K.skinBox(c, "wood", 0x6b4526, 1);
-  // three tall narrow windows in the east wall, clear leaded glass in a frame
+  // two tall narrow windows in the east wall, clear leaded glass in a frame
   for (let i = -1; i <= 1; i += 2) {
     const z = 69 + i * 4.2;
-    addBox(41.72, 2.6, z, 0.06, 2.6, 0.9, 0x3a3f46, { cast: false });                  // frame
-    addBox(41.68, 2.6, z, 0.02, 2.44, 0.74, 0x9fb4be, { cast: false });                // clear glass (it glowed at midnight)
+    for (const sign of [-1, 1]) {
+      addBox(41.72, 2.6 + sign * 1.26, z, 0.06, 0.08, 0.9, 0x3a3f46, { cast: false });
+      addBox(41.72, 2.6, z + sign * 0.41, 0.06, 2.44, 0.08, 0x3a3f46, { cast: false });
+    }
     for (const t of [-0.6, 0, 0.6]) addBox(41.665, 2.6 + t, z, 0.01, 0.02, 0.74, 0x3a3f46, { cast: false });
     addBox(41.665, 2.6, z, 0.01, 2.44, 0.02, 0x3a3f46, { cast: false });
   }
@@ -301,7 +304,7 @@
   // ============================================================
   //  INFIRMARY (east, lower) — beds + screens
   // ============================================================
-  roomShell({ x0: 26, x1: 42, z0: 88, z1: 104, h: 6, wall: 0xd7dde2, floor: null, skin: null, door: { side: "W", center: 96, width: 4.0 } });
+  roomShell({ barredWindows: true, x0: 26, x1: 42, z0: 88, z1: 104, h: 6, wall: 0xd7dde2, floor: null, skin: null, door: { side: "W", center: 96, width: 4.0 } });
   /* THE INFIRMARY, REBUILT (2026-09-27). Four beds stood in the middle of a
      6 m-high room, each with a grey board beside it as a "privacy screen",
      and a cabinet with a glowing blue rectangle stuck to it. A ward is beds
@@ -416,7 +419,7 @@
   // ============================================================
   //  LAUNDRY (west, lower) — steam, machines & carts
   // ============================================================
-  roomShell({ x0: -42, x1: -26, z0: 88, z1: 104, h: 6, wall: 0x8a929c, floor: null, skin: null, door: { side: "E", center: 96, width: 4.0 } });
+  roomShell({ barredWindows: true, x0: -42, x1: -26, z0: 88, z1: 104, h: 6, wall: 0x8a929c, floor: null, skin: null, door: { side: "E", center: 96, width: 4.0 } });
   if (FIN) FIN.finish({ x0: -41.75, x1: -26.25, z0: 88.25, z1: 103.75 }, {
     id: "laundry", floor: "slab", floorTint: 0xa3a8ac,
     doors: [{ side: "E", a0: 94, a1: 98 }], dado: 0x6b7784, dadoH: 1.4, base: 0x2b2d30,
@@ -721,7 +724,8 @@
   // grille on the wall line), and nothing a prison does not have stands in
   // front of it.
   // guard hut (small roofed booth)
-  roomShell({ x0: -22, x1: -14, z0: 116, z1: 124, h: 3.2, wall: 0x515a66, floor: null, skin: null, door: { side: "E", center: 120, width: 2.2 } });
+  roomShell({ windows: [{ side: "N", center: -18, width: 1.6, sill: 1.3, head: 2.2 }],
+    x0: -22, x1: -14, z0: 116, z1: 124, h: 3.2, wall: 0x515a66, floor: null, skin: null, door: { side: "E", center: 120, width: 2.2 } });
   if (FIN) FIN.finish({ x0: -21.75, x1: -14.25, z0: 116.25, z1: 123.75 }, {
     id: "gatehouse", floor: "vct", floorTint: 0xb8b6ae,
     doors: [{ side: "E", a0: 118.9, a1: 121.1 }], dado: 0x3f4751, dadoH: 1.1, base: 0x1d1f22,
@@ -746,13 +750,10 @@
       stat(new THREE.BoxGeometry(8.5, 0.22, 0.05), fas, -18, 3.45, 120 + s * 4.225, { cast: false });
       stat(new THREE.BoxGeometry(0.05, 0.22, 8.5), fas, -18 + s * 4.225, 3.45, 120, { cast: false });
     }
-    /* the hut's yard window, on its north face: tinted glass in a steel
-       frame over a concrete sill, the same pane on the inside face. It was a
-       glowing blue slab buried in the wall's own thickness. */
-    const gl = K.skin("steel", 0x141b22, 0.12), fr = K.skin("steel", 0x39424e), sill = K.skin("concrete", 0xa0a5aa);
+    // Two frame faces share the single recessed pane in the wall.
+    const fr = K.skin("steel", 0x39424e), sill = K.skin("concrete", 0xa0a5aa);
     for (const f of [-1, 1]) {
       const zf = f < 0 ? 115.75 - 0.012 : 116.25 + 0.012;
-      stat(new THREE.BoxGeometry(1.6, 0.9, 0.02), gl, -18, 1.75, zf, { cast: false });
       for (const s of [-1, 1]) {
         stat(new THREE.BoxGeometry(1.72, 0.06, 0.05), fr, -18, 1.75 + s * 0.48, zf + f * 0.01, { cast: false });
         stat(new THREE.BoxGeometry(0.06, 1.02, 0.05), fr, -18 + s * 0.83, 1.75, zf + f * 0.01, { cast: false });

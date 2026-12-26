@@ -476,6 +476,9 @@
     if (st.tie != null) d.colors.tie = st.tie;
     return d;
   }
+  // Everyone on the detail wears trousers. A longcoat from
+  // wornkit is a separate flared shell that joins the legs down to the knees.
+  const detailJob = CBZ.cityDetailJob = job => /\b(?:secret[ -]service|close[ -]protection)\b/i.test(job || "");
   function pinDetail() {
     pinSuitByName(CAT.warden, ["Charcoal 3-Piece Suit", "Charcoal Suit"]);
     pinSuitByName(CAT.president_suit, ["President Navy", "Navy Suit"]);
@@ -907,6 +910,12 @@
   function recolorRig(ch, c, rec, opts) {
     if (!ch || !ch.skinSlots || !c) return false;
     if (rec && ch.profile && ch.profile.child && grownOnly(rec)) { rec = CAT.kidhoodie || CAT.hoodie || null; if (rec) c = rec.colors; }
+    // Old network/save records may still supply the coat variant. Canonicalise
+    // before deriving meshes, paint and what the next client receives.
+    if (rec && rec.uniform === "detail") {
+      if (rec.worn) { rec = pinDetail(); c = rec.colors; }
+      if (ch._skirtMesh) ch._skirtMesh.visible = false;
+    }
     ch._wears = rec || null; ch._wearsIn = c;                 // (what he has on: net/networld.js dresses him the same on another player's machine)
     ch._dressN = (ch._dressN | 0) + 1;                      // (whoever is dressing him by pieces sees that somebody else has: peds.js THE TAILOR)
     const s = ch.skinSlots;
@@ -2588,13 +2597,12 @@
     return adultFitFor(spec);
   };
   function adultFitFor(spec) {
+    if (detailJob(spec.job)) return pinDetail();
     if (spec.kind === "cop" || spec.cop) return lawFit(spec);
     if (spec.gang && CAT["gang:" + spec.gang]) return crewFit(spec, Math.abs((spec.seed | 0) || 0));
     const seed = Math.abs((spec.seed | 0) || 0), title = spec.job || "";
     // (who is out for the night is dressed for it, whatever he is by day)
     const a = /clubgoer|club member|vip patron|club girl|out on the town/i.test(title) ? "nightlife" : spec.archetype || "";
-    // the ones beside the President: half of them have a coat over it
-    if (/secret service|close protection/i.test(title) && h32(seed, 311) % 2) return dressed("detail:coat", CAT.detail, { worn: "longcoat", wornHex: 0x17181c, colors: { gloves: 0x101114 } });
     if (/\bjudge\b|magistrate/i.test(title)) return tradeRecord("judge" + (isFem(spec) ? "f" : "m"), { name: "The Robe", tier: "law", who: "the bench", ink: "" }, { cut: "coat", torso: 0x17171a, collar: 0xf0ece0, tie: 1, legs: 0x17171a, foot: isFem(spec) ? "court" : "oxford", worn: "robe+jabot@f0ece0", wornHex: 0x1b1b1f, groom: { life: 4 } }, isFem(spec));
     // the desks that recruit and the men at the top wear their rank, not a jumper
     if (/desk sergeant/i.test(title)) return dressed("rank:sergeant", CAT.police, LAW_RANK.sergeant);
@@ -3356,6 +3364,9 @@
   function redressSoon(ped) {
     if (!ped || !ped.char || !CBZ.cityDressSteps) return redressPed(ped);
     if (atHim && atHim.ped === ped) atHim = null;                       // (somebody else by now: begin again)
+    // Pooled replacements can already be visible when a detail is assigned.
+    // Clear the previous occupant's dress before the next rendered frame.
+    if (detailJob(ped.job)) return redressPed(ped);
     if (changing.indexOf(ped) < 0) changing.push(ped);
   }
   CBZ.cityRedressSoon = redressSoon;
@@ -3387,7 +3398,9 @@
     // would take turns every sweep and the person would strobe. The plain
     // branch at the bottom is the guaranteed look, so fall straight to it.
     if (ped._outfitPinned) { plainRedress(ped, opts, true); return; }
-    if (ped._wornOutfit) { dressRig(ped.char, ped._wornOutfit.colors, ped._wornOutfit, opts); return; }
+    // A live posting outranks a civilian outfit carried over by a pool or
+    // transfer. The corpse swap below still belongs to the player.
+    if (ped._wornOutfit && !detailJob(ped.job)) { dressRig(ped.char, ped._wornOutfit.colors, ped._wornOutfit, opts); return; }
     const fit = fitOf(ped);
     if (ped.char._groomed && !(fit && fit.groom) && CBZ.charGroom) CBZ.charGroom(ped.char, null);      // (somebody else's body now: his own hair again)
     if (fit && fit.colors) { dressRig(ped.char, fit.colors, fit, opts); ped._castFit = fit.id; return; }
@@ -3464,7 +3477,7 @@
   // record (p._wornOutfit, set in finishSwap) outranks identity.
   function baseRecordOf(p) {
     if (!p) return null;
-    if (p._wornOutfit) return p._wornOutfit;
+    if (p._wornOutfit && (p.dead || !detailJob(p.job))) return p._wornOutfit;
     // AGE FIRST, same law as the casting hook: what a child is wearing is a
     // child's clothes, so the corpse-swap NAME and the formal-kit read can
     // never resolve to a badge, a tux or crew colors on a nine-year-old.
@@ -3475,6 +3488,7 @@
         sex: pedSex(p), age: pedAge(p), band: band,
       });
     }
+    if (detailJob(p.job)) return pinDetail();
     if (p.kind === "cop") return lawFit({ swat: p.swat, job: p.job, rank: p.copRank });
     if (p.gang && CAT["gang:" + p.gang]) return crewFit({ gang: p.gang, job: p.job, isBoss: p.isBoss, sex: pedSex(p) }, Math.abs(pedSeed(p) | 0));
     if (p.vendor || !(p.archetype === "vagrant" || p.archetype === "security")) { const sp = { job: p.job, archetype: p.archetype, vendor: p.vendor, sex: pedSex(p) }, n = Math.abs(pedSeed(p) | 0), t = tradeFit(sp, n); if (t) return t; if (p.vendor) return jobFit(p.job) || tradeFit(sp, n, "keeper of a shop"); }

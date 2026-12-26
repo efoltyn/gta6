@@ -1104,9 +1104,12 @@
     if (t && t.group && !t.dead && (t.kind || t.vendor) && !(CBZ.cityIsKnockedOut && CBZ.cityIsKnockedOut(t))) t._faceT = 0.45;
     under(pick, ctx);
 
-    const desc = (descs[pick.kind] && descs[pick.kind](t, ctx)) || { label: "", note: "" };
+    // A held person's status is separate from their office. Other ped descriptors
+    // include ordinary jobs and ranks, which shouldn't replace or repeat a name.
+    const desc = (!isPedCand(pick) || pick.kind === "pedheld") && descs[pick.kind] ? descs[pick.kind](t, ctx) : null;
+    const heading = cardName(pick, desc), role = desc && desc.role || "";
     // fingerprint = target + the resolved rows; rebuild DOM only on a real change
-    let fp = pick.kind + ":" + (pick.gunpoint ? "G" : "") + (t && t.name || "") + "/" + (desc.label || "") + "/" + (desc.role || "") + "|" +
+    let fp = pick.kind + ":" + (pick.gunpoint ? "G" : "") + heading + "/" + role + "|" +
       (rows[0] && rows[0].proposal || "") + ":" + (rows[0] && rows[0].standing ? rows[0].standing.score : "") + "|";
     for (const r of shown) fp += r.key + (r.hold ? "H" : "") + r.label + (r.bad ? "!" : "") + ";";
     if (CBZ.padActive && CBZ.padActive()) fp += "|pad";
@@ -1122,14 +1125,12 @@
       fingerprint = fp; dirty = false;
       // The verb card drops describe()'s "— HIJACKABLE" advertisement suffix:
       // the HIJACK row already says it, and the suffix broke the fourth wall.
-      // The header is WHO or WHAT you are facing: a person's name, then in
-      // muted type what he is (desc.role: a gang, "Officer", "Security").
       if (nameEl) {
-        nameEl.textContent = cardName(pick);
-        if (desc.role && nameEl.textContent) {
+        nameEl.textContent = heading;
+        if (role && nameEl.textContent) {
           const rs = document.createElement("span");
           rs.className = "iname-role";
-          rs.textContent = String(desc.role);
+          rs.textContent = String(role);
           nameEl.appendChild(rs);
         }
       }
@@ -1349,7 +1350,22 @@
     if (!cand) return []; const ctx = buildCtx(), r0 = resolveRows(cand, ctx), rows = r0 ? finishRows(cand, r0, ctx) : null; if (!rows) return [];
     return rows.filter((r) => r.opt && !r.alias && !r.opt.silent).slice(0, 3).map((r) => ({ opt: r.opt, label: r.proposal || r.label, bad: !!r.bad, key: r.hold ? "hold " + r.key : r.key }));
   }
-  const cardName = (cand) => unseen(roleTitle(cand)).replace(/\s*, \s*HIJACKABLE\s*$/i, "") || isPedCand(cand) && String(cand.t.name || cand.t.data && cand.t.data.name || "") || "";
+  // Names are stable across a tap, a walk-up and the wheel. The extra line of
+  // information is a current office, never a job inferred from someone's outfit.
+  function cardName(cand, desc) {
+    if (isPedCand(cand) && cand.t) {
+      const p = cand.t;
+      let name = String(p.name || p.data && p.data.name || "").trim();
+      // Congress hall actors (politics.js, transfer.js) carry yesterday's
+      // position in the name itself, even if they have since lost the seat.
+      if (p._congress) name = name.replace(/^(?:(?:Republican|Democratic) Leader|Senator)\s+/i, "");
+      const office = !p.dead && CBZ.officeTitle && CBZ.officeTitle(p);
+      if (office && name.toLowerCase().startsWith(office.toLowerCase() + " ")) name = name.slice(office.length).trim();
+      if (name) return office && name !== office ? name + " · " + office : name;
+      if (office) return office;
+    }
+    return unseen(roleTitle(cand, desc)).replace(/\s*, \s*HIJACKABLE\s*$/i, "");
+  }
   let named = null;                                                             // (whose card stood last: what follows from a word has his name too)
   function cardOf(cand) {
     if (!cand || !cand.t) return null; const H = CBZ.handVerbs, P = CBZ.player, t = cand.t;
@@ -1585,7 +1601,10 @@
      thumb like something a person asks, for whoever has the trade and the goods. */
   const THUMB = [];
   function trade(ctx) { for (let i = 0; i < THUMB.length; i++) { const o = THUMB[i]; if ((!o.role || ctx.role === o.role) && (!o.needsItem || hasItem(ctx, o.needsItem))) return true; } return false; }
-  function roleTitle(cand) { let d = null; try { d = descs[cand.kind] ? descs[cand.kind](cand.t, buildCtx()) : null; } catch (e) { d = null; } return d ? String(d.thumb || d.label || "") : ""; }
+  function roleTitle(cand, d) {
+    if (d == null) try { d = descs[cand.kind] && descs[cand.kind](cand.t, buildCtx()); } catch (e) { d = null; }
+    return d ? String(d.thumb || d.label || "") : "";
+  }
   /* WHO RUNS PAST A THING IS NOT TOLD ABOUT IT: a third of a second of standing, or of a slow walk, before a counter or a
      thing says a word (whoever asks him something may ask him while he runs). */
   const STAND = 0.33, SLOW = 2.4; let still = 0, wasX = NaN, wasZ = NaN;
@@ -1787,7 +1806,7 @@
     const ask = r && r.kind === "down" || asks && asks.desk ? null : asks;
     if (ask) { t = t || ask.t; set = set || []; }
     if (!t || ((!set || !set.length) && !ask)) { const W = gunUp && !inHands ? aimNear() || thing : thing; if (W && (W.last || W !== thing)) { H.dock.show(W.set, { name: W.name }); handDock = true; } else handsDockOff(); return; }
-    const nm = card ? card.name : inHands ? cardName({ t: t, kind: "pedheld", layers: ["pedheld"] }) : t.name || (t.data && t.data.name) || "";
+    const nm = card ? card.name : cardName({ t: t, kind: inHands ? "pedheld" : "ped", layers: ["ped"] });
     if (ask) { H.dock.show(ask.set, { name: ask.name, t: ask.t, off: ask.off }); handDock = true; return; }
     H.dock.show(set, { name: typeof nm === "string" ? nm : "", t: t, off: r ? r.off : undefined, low: !inHands && !!r && r.kind === "free" });
     handDock = true;
@@ -1806,8 +1825,9 @@
     hasSlot: hasSlot,
     _raw: function (c) { return gatedPool(c, buildCtx()).filter((o) => !o.speak).map((o) => o.id); },      // (a read, for tools)
     listOf: listOf, cardOf: cardOf, touchOn: touchOn, choose: choose, chosen: chosen, fireOn: fireOn,
-    // the card title of a candidate (who he is: city/roles.js titles a person)
+    // The wheel shares the person card. Things keep their full label here.
     titleOf: function (cand) {
+      if (isPedCand(cand)) return cardName(cand);
       if (!cand || !descs[cand.kind]) return "";
       let d = null; try { d = descs[cand.kind](cand.t, buildCtx()); } catch (e) { d = null; }
       return d ? String(d.label || "").replace(/\s*, \s*HIJACKABLE\s*$/i, "") : "";

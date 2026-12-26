@@ -19,7 +19,7 @@
      F.hut(K, o)                   a one-room hut on a Frame K that one walks into (port gate, airstrip office, oil control hut,
                                    border booths, prison gatehouse, the auction's pay hut, the ticket hut): four walls and the
                                    door's gap under its lintel, a floor, the door thrown open, a desk, a stove. The caller keeps
-                                   its roof, its windows and its lamp.
+                                   its roof and lamp. windows: [front|back|left|right, offset, width, sill, head] with offsets from the wall centre.
         o { x, z, w, d, h, face: "z-"|"z+"|"x-"|"x+" (the wall the door is in), at (the door's middle along it, from the hut's),
             dw, dh, y, wall (key of the walls), leaf (the door and the desk), iron (the stove), floor (key), inside: "office"|"bare" } */
 (function(C){
@@ -43,9 +43,35 @@
     const wx=(a,b)=>face==="z-"?x+a:face==="z+"?x+a:face==="x-"?x-D/2+b:x+D/2-b,wz=(a,b)=>face==="z-"?z-D/2+b:face==="z+"?z+D/2-b:z+a;
     const box=(k,a0,a1,b0,b1,y0,y1)=>{const cx=wx((a0+a1)/2,(b0+b1)/2),cz=wz((a0+a1)/2,(b0+b1)/2),la=a1-a0,lb=b1-b0;K.box(k,cx,y+(y0+y1)/2,cz,X?lb:la,y1-y0,X?la:lb);},
       sol=(a0,a1,b0,b1,y0,y1)=>{const p=wx(a0,b0),q=wx(a1,b1),r=wz(a0,b0),s=wz(a1,b1);K.solid(Math.min(p,q),Math.max(p,q),Math.min(r,s),Math.max(r,s),y+y0,y+y1);},
-      part=(a0,a1,b0,b1,y0,y1)=>{box(wall,a0,a1,b0,b1,y0,y1);sol(a0,a1,b0,b1,y0,y1+.2);};
-    part(-L/2,-L/2+t,0,D,0,h);part(L/2-t,L/2,0,D,0,h);part(-L/2+t,L/2-t,D-t,D,0,h);                         // the sides and the back
-    part(-L/2+t,at-dw/2,0,t,0,h);part(at+dw/2,L/2-t,0,t,0,h);part(at-dw/2,at+dw/2,0,t,dh,h);               // the front, the gap, the lintel
+      part=(a0,a1,b0,b1,y0,y1)=>{box(wall,a0,a1,b0,b1,y0,y1);sol(a0,a1,b0,b1,y0,y1===h?h+.2:y1);};
+    // Split both the mesh and the solids at the same jambs. An open window
+    // has a real reveal and a projecting sill, never an opaque painted pane.
+    function panel(name,side,edge){
+      const half=side?D/2:L/2-t, cuts=[];
+      if(name==="front")cuts.push([at-dw/2,at+dw/2,0,dh]);
+      for(const [where,mid,width,sill,head] of o.windows||[])if(where===name)
+        cuts.push([mid-width/2,mid+width/2,sill,head]);
+      const span=(draw,a,b,lo,hi,pad=0)=>{
+        if(b<=a||hi<=lo)return;
+        if(side)draw(edge-pad,edge+t+pad,D/2+a,D/2+b,lo,hi);
+        else draw(a,b,edge-pad,edge+t+pad,lo,hi);
+      };
+      const trim=(...q)=>box(iron,...q);
+      let from=-half;
+      for(const [a,b,lo,hi] of cuts.sort((a,b)=>a[0]-b[0])){
+        span(part,from,a,0,h); span(part,a,b,0,lo); span(part,a,b,hi,h);
+        if(lo>0){
+          span(trim,a-.06,b+.06,lo-.06,lo,.07);
+          span(trim,a-.05,b+.05,hi,hi+.05,.022);
+          for(const x of [a-.045,b])span(trim,x,x+.045,lo,hi,.022);
+          if(b-a>1.6)span(trim,(a+b)/2-.023,(a+b)/2+.023,lo,hi,-.065);
+        }
+        from=b;
+      }
+      span(part,from,half,0,h);
+    }
+    panel("left",true,-L/2); panel("right",true,L/2-t);
+    panel("back",false,D-t); panel("front",false,0);
     const f=[wx(-L/2+t,0),wx(L/2-t,D),wz(-L/2+t,0),wz(L/2-t,D)];box(floor,-L/2+t,L/2-t,0,D,0,.1);
     K.plat(Math.min(f[0],f[1]),Math.max(f[0],f[1]),Math.min(f[2],f[3]),Math.max(f[2],f[3]),y+.1);
     box(leaf,at-dw/2+.02,at-dw/2+.07,t,t+dw-.1,.1,dh);                                                       // (the door, thrown back against the jamb)

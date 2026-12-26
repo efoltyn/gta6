@@ -78,22 +78,60 @@
 
   // ---- the talk (city/president_meet.js hands it over) -----------------------------------------------------------------
   function cidOf(v) { return String(v.id).slice(6); }
-  function set(v) { if (!v.dem) { v.dem = demandsFor(cidOf(v)); v.i = 0; v.nos = 0; v.did = []; } return v; }
+  // A minister can sign a trade accord or negotiate an apology. A private
+  // emissary can restore a channel, but cannot commit the state to a war.
+  function set(v) {
+    if (v.dem) return v;
+    const id = cidOf(v), role = v.head?.role;
+    if (role === "envoy") v.dem = ["channel"];
+    else if (role === "minister") v.dem = [DEM.sorry.ok(id) ? "sorry" : DEM.trade.ok(id) ? "trade" : "channel"];
+    else if (v.away && CBZ.polwar?.activeWarFor?.(id)?.sides?.includes(seat()?.id)) v.dem = ["peace"];
+    else v.dem = demandsFor(id);
+    v.i = 0; v.nos = 0; v.did = [];
+    return v;
+  }
+  DEM.channel = {
+    ok: () => false, soft:1,
+    ask: () => "No cameras. Will you open a private line between our offices?",
+    opt: ["Open the line","Through staff","Decline"],
+    yes: function (c) {
+      const m = HS().mem(c);
+      m.channel = day();
+      if (m.said) delete m.said.phoneThreat;
+      move(c,"trade",7);
+    },
+    half: function (c) { move(c,"trade",3); },
+    no: function (c) { move(c,"insult",2); }
+  };
+  DEM.peace = {
+    ok: () => false,
+    ask: () => "Both armies are still fighting. Can we end this here?",
+    opt: ["Make peace","Keep talking","Walk away"],
+    yes: function (c) {
+      if (CBZ.polwar?.activeWarFor?.(c)?.sides?.includes(seat()?.id)) CBZ.polwar.makePeace(c);
+    },
+    half: function (c) { move(c,"trade",4); },
+    no: function (c) { move(c,"insult",7); }
+  };
   function hello(v) { set(v); const c = cidOf(v), H = HS(); v.step = v.dem.length ? "dem" : "yours"; return v.dem.length ? H.say(c, v.dem.length > 1 ? "first" : "only") + " " + DEM[v.dem[0]].ask(c) : H.say(c, "yours"); }
   function menu(v) {
     set(v); if (v.step === "root") v.step = v.i < v.dem.length ? "dem" : "yours"; let L = [];
     if (v.step === "dem") { const o = DEM[v.dem[v.i]].opt; L = [["d:yes", o[0]], ["d:half", o[1]], ["d:no", o[2]]]; }
     else if (v.step === "yours") L = v.slip && v.slip !== 1 ? [["y:vp", "Confront him"], ["y:ask", "Ask a favour"], ["bye", "End dinner"]] : [["y:ask", "Ask a favour"], ["bye", "End dinner"], ["l:detain", "Arrest him"]];
     else if (v.step === "wish") { const c = cidOf(v), m = HS().mem(c); L = [m.promise == null ? ["y:help", "Ask for refuge"] : null, ["y:money", "Ask for money"], ["y:none", "Cancel"]].filter(Boolean); }
-    const f = HS().of(cidOf(v)); return L.map(function (o) { return { id: o[0], label: f && f.gender === "f" ? o[1].replace(/ him$/, " her") : o[1] }; });
+    if (v.away && v.step === "yours") L = [["y:ask","Ask a favour"],["bye","End talks"]];
+    const f = v.head || HS().of(cidOf(v)); return L.map(function (o) { return { id: o[0], label: f && f.gender === "f" ? o[1].replace(/ him$/, " her") : o[1] }; });
   }
   function act(v, c, ped) {
     set(v); const id = cidOf(v), H = HS();
+    if (v.head?.role && (v.step !== "dem" || !/^d:(yes|half|no)$/.test(c))) return null;
     if (c.indexOf("d:") === 0) {
       let a = c.slice(2); const k = v.dem[v.i], D = DEM[k]; let line;
       // half way: he takes it, or he hears a no in it
-      if (a === "half" && like(id) < 30) { a = "no"; line = H.say(id, "nohalf"); }
+      if (k !== "peace" && k !== "channel" && a === "half" && like(id) < 30) { a = "no"; line = H.say(id, "nohalf"); }
       safe(function () { D[a](id); }); H.feel(id, FEEL[a] * (D.soft ? 0.8 : 1.3), a === "no" ? "no" : null); v.did.push(k + ":" + a); if (a === "no") v.nos++; line = line || H.say(id, v.last === a ? a + "2" : a); v.last = a; v.i++;
+      if (k === "peace") return {line:a === "yes" ? "The order goes out now." : a === "half" ? "Our offices will keep talking." : "Then there is no agreement.", end:true, how:"done"};
+      if (v.head?.role) return {line:k === "channel" && a === "yes" ? "The line opens tonight. Call us directly." : "I'll take your answer home.", end:true, how:"done"};
       // your own deputy has talked to him, and he lets it slip (city/statetrouble.js)
       const q = a !== "yes" && !v.slip && CBZ.stateTrouble ? CBZ.stateTrouble.vp(id) : null; if (q) { v.slip = q.name; line = q.slip; }
       // two times no, to somebody who had little patience with you: he gets up
@@ -113,12 +151,24 @@
   function ended(v, how) {
     const id = cidOf(v), H = HS(), h = v.head || (H && H.of(id)); if (!h || v.ended9) return;      // (v.head: who he was; if he is dead somebody else has his chair already)
     v.ended9 = how; const n = h.name + " of " + h.country;
+    if (v.away && (how === "stormed" || how === "walkedout")) {
+      move(id,"insult",9); H.feel(id,-10,"stormed");
+      news("Talks break down in " + v.venue, h.full + " and the President part without an agreement");
+      return;
+    }
     if (how === "stormed") { move(id, "insult", 14); H.feel(id, -10, "stormed"); news(h.name + " walks out of the President's house", h.country + ": \"This conversation is over\""); if (!has("mass", id)) later(1, { k: rel(seat() ? seat().id : "", id) < -10 ? "mass" : "recall", cid: id }); }
     else if (how === "kept" || how === "walkedout") { move(id, "insult", 8); H.feel(id, -10, "waited"); news(h.name + " waits for the President, and leaves", h.country); }
     else if (how === "detained") { move(id, "insult", 45); H.feel(id, -60, "held"); news("The President has his guest arrested", n); people({ all: -3, scandal: 10, groups: { nat: 5 } }); later(1, { k: "mass", cid: id, hard: 1 }); }
     else if (how === "died") died(id, h);
   }
-  function died(id, h) { const b = book(); if (b.dead === h.sid) return; b.dead = h.sid; move(id, "war", 60); news(h.full + " is dead", "He was the President's guest".replace("He", h.gender === "f" ? "She" : "He")); people({ all: -4, scandal: 12 }); later(1, { k: "war", cid: id, why: "guest" }); }
+  function died(id, h) { const b = book(); if (b.dead === h.sid) return; b.dead = h.sid;
+    if (h.role) {
+      move(id,"insult",40); HS().feel(id,-35,"lostDelegate");
+      news(h.full + " killed during talks", h.country + " recalls its delegation");
+      people({all:-3,scandal:10});
+      return;
+    }
+    move(id, "war", 60); news(h.full + " is dead", "He was the President's guest".replace("He", h.gender === "f" ? "She" : "He")); people({ all: -4, scandal: 12 }); later(1, { k: "war", cid: id, why: "guest" }); }
   function has(k, cid) { return book().next.some(function (n) { return n.k === k && n.cid === cid; }); }
 
   // ---- the next morning ------------------------------------------------------------------------------------------------

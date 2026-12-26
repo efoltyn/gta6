@@ -150,6 +150,8 @@ body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none
 #title .origin-select{
   display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; width:100%; margin:0;
 }
+#title .frontier-stories{grid-template-columns:repeat(3,minmax(0,1fr));}
+#title .frontier-stories .story-place{color:#c9d4da;}
 #title .origin-plane-select{display:flex; flex-wrap:wrap; gap:6px; justify-content:flex-start;}
 #title .origin-plane-wrap{width:100%; margin:0;}
 #title .role-btn, #title .origin-btn, #title .gg-map-btn, #title .origin-plane-btn{

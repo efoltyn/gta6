@@ -884,7 +884,7 @@
         wrap(c, clean(f.failed), 300, sy + 6, 190, 18, 3); c.restore();
       }
     } else if (f.state === "returned") {
-      stampBox(c, String(m.noVerb || "Returned").toUpperCase(), 380, sy - 40, -0.18, "#1d3f8a", 30);
+      stampBox(c, String(m.noVerb === "Veto" ? "Vetoed" : m.noVerb || "Returned").toUpperCase(), 380, sy - 40, -0.18, "#1d3f8a", 30);
     }
     if (f.memoTex) f.memoTex.needsUpdate = true; else f.memoTex = canvasTex(cv);
   }
@@ -1431,6 +1431,9 @@
   //  §6  THE FOLDERS.
   // ============================================================
   function addFolder(m) {
+    // An unsigned order can wait on the desk. Veto is a final refusal;
+    // preserve authored alternatives on crises, bills and reports.
+    if (!m.info && !m.noVerb && m.yes.label === "Sign" && m.no.label === "Send back") m.noVerb = "Veto";
     const f = { m: m, state: "closed", day: day(), mesh: null, blocked: null, failed: null };
     // (what is signed is carried off when the next one needs the place)
     for (let i = 0; i < M.folders.length && M.folders.length > FOLDERS_MAX; i++) { const q = M.folders[i]; if (q.state !== "closed" && q.state !== "open" && READ.f !== q) { dropFolder(q); M.folders.splice(i--, 1); } }
@@ -1470,6 +1473,7 @@
   function signFolder() {
     const f = READ.f;
     if (!f || f.state !== "open") return;
+    _btns = null;
     refreshBlocked(f);
     if (f.blocked) return;
     const r = decide(f.m, "yes", "folder");
@@ -1482,7 +1486,7 @@
   }
   function returnFolder() {
     const f = READ.f;
-    if (!f || f.state !== "open") return;
+    if (!f || f.state !== "open" || f.m.info || f.blocked) return;
     decide(f.m, "no", "folder");
     f.state = "returned";
     paintMemo(f);
@@ -1490,7 +1494,7 @@
   }
   function shutFolder() {       // close it back onto the pile, undecided
     const f = READ.f;
-    if (!f) return;
+    if (!f || f.state !== "open") return;
     f.state = "closed";
     endReading(false);
     layoutFolders();
@@ -1535,6 +1539,10 @@
   const READ = { f: null, t: 0, fpsWas: false, closing: false };
   function startReading(f) {
     READ.f = f; READ.t = 0; READ.closing = false;
+    CBZ.presFolderOpen = true;
+    if (!CBZ.touchMode && document.pointerLockElement && document.exitPointerLock) {
+      try { document.exitPointerLock(); } catch (e) {}
+    }
     const L = ROOM.L;
     // over the memo page (the right leaf of the spread), close enough to read
     const page = deskWorld(L.open.x + FW / 2 - 0.01, BLOTTER_TOP, L.open.z);
@@ -1549,12 +1557,12 @@
         READ.cine = false;
         if (READ.fpsWas && CBZ.setFPS) { try { CBZ.setFPS(true); } catch (e) {} }
         // the scene ended from outside (death, mode change): put the folder down
-        if (READ.f && READ.f.state === "open") { READ.f.state = "closed"; READ.f = null; layoutFolders(); }
+        if (READ.f && READ.f.state === "open") { READ.f.state = "closed"; READ.f = null; CBZ.presFolderOpen = false; layoutFolders(); }
       }, { keepBody: true });     // he reads it in his chair (moves_posture.js keeps the seat)
   }
   function endReading(quiet) {
     const f = READ.f;
-    READ.f = null; READ.closing = false;
+    READ.f = null; READ.closing = false; CBZ.presFolderOpen = false;
     if (READ.cine && CBZ.cineAbort) { READ.cine = false; try { CBZ.cineAbort(); } catch (e) {} }
     if (f && f.state === "open" && quiet) f.state = "closed";
   }
@@ -2115,6 +2123,7 @@
       } catch (e) { ped = null; }
       if (!ped) return false;
       ped.name = m.who.name; ped.nameKnown = true; ped.organization = "state";
+      if (m.who.sid) ped._sid = m.who.sid;
     }
     ped._iOnly = true;
     if (!m.visit) { ped._presOffice = true; ped._stateStaff = true; }
@@ -2957,7 +2966,7 @@
   // ============================================================
   //  §9  THE WORLD WRITES MATTERS. Every line reads the state as it is.
   // ============================================================
-  function whoOf(role) { const p = person(role); return { name: p.name, role: role }; }
+  function whoOf(role) { return person(role); }
   function foreignCaller() {
     const h = seatH();
     const mine = h ? h.id : "republic";
@@ -3002,7 +3011,7 @@
     if ((M.counts.attacks > 0 || M.counts.protests > 0) && btn("curfew").ok) out.push({
       id: "f:curfew:" + d, topic: "curfew", kind: "security", who: whoOf("police"),
       memo: { dept: "Metropolitan Police", subject: "A night curfew",
-        body: [attacksLine() + (M.counts.protests ? " Protests have reached the streets " + M.counts.protests + " times." : ""),
+        body: [attacksLine() + (M.counts.protests === 1 ? " There has been one street protest." : M.counts.protests ? " There have been " + M.counts.protests + " street protests." : ""),
           "A curfew clears the streets after dark. It applies to everyone, you included.",
           "Expect complaints. Expect fewer bodies."],
         rec: "Impose a night curfew in the capital." },
@@ -3012,7 +3021,7 @@
       if (btn("surge").ok) out.push({
         id: "f:surge:" + d, topic: "surge", kind: "security", who: whoOf("police"),
         memo: { dept: "Metropolitan Police", subject: "Police to the Mansion gate",
-          body: ["The cell has " + T.members + " people we can name" + (T.intel ? " and a safehouse we know." : ", and we do not know where they sleep."),
+          body: ["The cell has " + (T.members === 1 ? "one person" : T.members + " people") + " we can name" + (T.intel ? " and a safehouse we know." : ", and we do not know where they sleep."),
             T.armed ? "They are moving. The target is " + (T.target || "not known") + "." : "They have not moved yet. They will.",
             "A surge puts extra officers where the threat is."],
           rec: "Surge the police." },
@@ -3678,7 +3687,7 @@
       }, {
         id: "presfolder-no", hold: true, prio: 20,
         label: function (t) { return t.f.m.noVerb || verbWord(t.f.m.no.label, "Send back"); },
-        canShow: function (t) { return READ.f === t.f && t.f.state === "open" && !READ.closing && !t.f.m.info; },
+        canShow: function (t) { return READ.f === t.f && t.f.state === "open" && !READ.closing && !t.f.m.info && !t.f.blocked; },
         onSelect: function (t) { if (READ.f === t.f) returnFolder(); },
       }, {
         id: "presfolder-down", prio: 10,
@@ -3838,10 +3847,11 @@
     if (f) {
       if (f.state !== "open" || READ.closing) return out;
       refreshBlocked(f);
-      if (f.blocked) { out.push({ id: "fold-down", label: "Put down", run: shutFolder }); return out; }
-      out.push({ id: "fold-yes", label: verbWord(f.m.yes.label, f.m.info ? "File" : "Sign"), lead: true, run: signFolder });
-      if (!f.m.info) out.push({ id: "fold-no", label: f.m.noVerb || verbWord(f.m.no.label, "Send back"), bad: true, run: returnFolder });
-      out.push({ id: "fold-down", label: "Put down", run: shutFolder });
+      const same = fn => () => { if (READ.f === f && !READ.closing && seated()) fn(); };
+      if (f.blocked) { out.push({ id: "fold-down", label: "Put down", run: same(shutFolder) }); return out; }
+      out.push({ id: "fold-yes", label: verbWord(f.m.yes.label, f.m.info ? "File" : "Sign"), lead: true, run: same(signFolder) });
+      if (!f.m.info) out.push({ id: "fold-no", label: f.m.noVerb || verbWord(f.m.no.label, "Send back"), bad: true, run: same(returnFolder) });
+      out.push({ id: "fold-down", label: "Put down", run: same(shutFolder) });
       return out;
     }
     if (M.onCall || AIDE.talking) return out;
@@ -3922,6 +3932,7 @@
     },
     audit: audit,
     // harness hooks only
+    isSecretary: function (ped) { return !!ped && SEC.ped === ped; },
     _aide: AIDE, _M: M, _room: ROOM, _gateway: gateway, _answer: answer, _call: placeCall, _open: function () { openFolder(topFolder()); }, _sign: signFolder,
     _return: returnFolder, _issue: function () { M.folderDay = -1; issueFolders(); },
     _relocate: function () { const r = office(); return r ? relocateToDesk(r) : false; }, _chief: chiefVisit,

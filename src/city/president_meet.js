@@ -133,6 +133,61 @@
   const STAFF_TITLE = { vp: "Vice President", general: "General", chief: "Chief of Staff", bureau: "Bureau Director", police: "Police Commissioner", treasury: "Treasury Secretary",
     cia: "CIA Director", ss: "Secret Service Director", interior: "Interior Minister", press: "Press Secretary" };
   const STAFF = Object.keys(STAFF_TITLE);
+  // Read already-issued appointments only. Asking the cabinet or Congress
+  // to initialise here would mint people just by pointing at somebody.
+  CBZ.officeTitle = function (p) {
+    if (!p || p.dead || p.restraint || p._custody || p.detained || p.jailed || p.arrested) return null;
+    if (Number.isInteger(p.frontierMayor)) {
+      const i = p.frontierMayor, F = CBZ.frontier, t = F && F.towns && F.towns[i];
+      if (!t || t.mayor !== p || p._stale) return null;
+      const seat = F.townId && polGet(F.townId(i));
+      if (seat && (seat.dissolved || (seat.office && seat.office.holder === "player"))) return null;
+      const w = CBZ.cityWorldEnsure && CBZ.cityWorldEnsure(), r = w && w.realm && w.realm.r && w.realm.r[i];
+      if (r && r.gov && p.name !== r.gov[0]) return null;
+      return r && r.over != null ? "Governor" : "Mayor";
+    }
+    const office = CBZ.presidentOffice;
+    if (office && office.isSecretary && office.isSecretary(p)) return "Secretary";
+    const sid = p._sid || p._congress || p._bilFounder;
+    const post = p._presOfficer || p._presStaff;
+    if (!sid && !post && !p.isCompanyOwner) return null;
+    const S = g.presWorld, staff = S && S.staff;
+    if (S) {
+      for (const role of STAFF) {
+        const c = role === "press" ? staff && staff.press : S.cabinet && S.cabinet[role];
+        if (!c || c.dead || c.vacant) continue;
+        if (sid && c.sid ? sid === c.sid : role === post && p.name === c.name) return role === "vp" ? "VP" : STAFF_TITLE[role];
+      }
+      const congress = S.politics && S.politics.congress;
+      if (sid && congress && congress.members) {
+        const m = congress.members.find(function (r) { return r.sid === sid; });
+        if (m) return m.status !== "sitting" ? null : m.chamber === "house" ? "Representative" : "Senator";
+      }
+      const envoys = staff && staff.meet && staff.meet.envoys;
+      if (sid && p.nation && envoys && envoys[p.nation] && envoys[p.nation].sid === sid) {
+        const r = polGet(p.nation);
+        if (r && !r.dissolved) return "Ambassador";
+      }
+    }
+    if (p._delegateRole && p._delegateOf) {
+      const r = polGet(p._delegateOf), w = CBZ.cityWorldEnsure ? CBZ.cityWorldEnsure() : g;
+      const d = w && w.stateDelegates && w.stateDelegates[p._delegateRole + ":" + p._delegateOf];
+      if (d && d.sid === sid && r && !r.dissolved && r.office && d.holder === r.office.holder)
+        return p._delegateRole === "minister" ? "Foreign Minister" : "Special Envoy";
+      return null;
+    }
+    if (p.isCompanyOwner && CBZ.cityCompanies && CBZ.cityCompanies.coByOwnerPed) {
+      const co = CBZ.cityCompanies.coByOwnerPed(p);
+      if (co && co.owner === p) return "CEO";
+    }
+    if (!sid) return null;
+    if (g.billionaires && g.billionaires.founders && g.billionaires.founders.some(function (f) { return f.sid === sid; })) return "CEO";
+    const O = CBZ.officials, seat = O && O.officeOf && O.officeOf(sid);
+    if (!seat || !seat.rec || seat.rec.dissolved || !O.titleFor) return null;
+    if (seat.asDeputy && seat.rec.kind === "country") return "VP";
+    const title = O.titleFor(seat.rec);
+    return title && title !== "Official" ? (seat.asDeputy ? "Deputy " : "") + title : null;
+  };
   function person(id, kind, name, title, o) {
     return Object.assign({ id: id, kind: kind, name: name, title: title || "", gender: "m", sid: null, org: null, notable: 0.6, from: "town" }, o || {});
   }
@@ -529,6 +584,12 @@
   }
   // who is standing in front of you: himself, or the one he sent
   function faceOf(v) {
+    // A visiting delegation carries its own credentials. Looking up the
+    // country again can substitute its ruler for the visitor in the room.
+    if (v.head && v.id === "state:" + v.head.cid) {
+      const H = v.head;
+      return person(v.id, "state", H.name, H.title, { sid: H.sid, gender: H.gender, org: H.cid, notable: 0.95, role: null });
+    }
     const P = who(v.id);
     if (!P) return null;
     return v.sub ? Object.assign({}, P, { name: v.sub.name, gender: v.sub.gender, sid: v.sub.sid, title: v.sub.title, role: null, from: "town", stand: true, boss: P.name }) : P;
@@ -886,6 +947,21 @@
     people: people, who: who, answerFor: answerFor, ask: ask, pay: pay, declined: declined,
     visits: visits, expected: expected, due: due, place: place, faceOf: faceOf, bodyOf: bodyOf,
     hello: hello, menu: menu, act: act, talk: talk, ended: ended,
+    phoneThreat: function (id) {
+      const P = who(id);
+      if (!P) return null;
+      const friendly = like(P, world()) >= 65;
+      wrong(P.id, "threat", 18, 22);
+      if (P.role && PS() && PS().nudge) PS().nudge(P.role, -14);
+      const target = { kind: "person", _desc: 1, name: P.name, title: P.title, notable: P.notable };
+      safe(function () { Pol().act("threaten", { target: target, by: "self", quiet: P.notable < 0.6 }); });
+      if (P.kind === "press") return "That was on the record, President.";
+      if (P.kind === "crowd") return "I'm putting you on speaker. Let them all hear it.";
+      if (friendly) return "I stood up for you. I won't make that mistake again.";
+      if (fear(P, world()) >= 45) return "All right. Just leave my family out of this.";
+      if (P.role) return "I'm making a record of this call, sir.";
+      return "My lawyer will be in touch.";
+    },
     memory: function (id) { return id ? Object.assign({}, mem(id)) : M(); },
     trapped: trapped,
     audit: function () { return { people: people().length, coming: diary().map(function (v) { return v.id + ":" + v.state; }), trapped: +trapped().toFixed(2) }; },

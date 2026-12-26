@@ -155,7 +155,7 @@
      with `setMode(g.mode || "escape")`, so this is the whole mechanism. An
      unknown value is ignored rather than guessed at. */
   const MODES = { city: 1, escape: 1, survival: 1, gungame: 1, sharksim: 1, archipelago: 1 };
-  let startMode = CBZ.START_MODE;
+  let startMode = CBZ.START_MODE || (CBZ.FRONTIER ? "city" : null);
   try {
     const q = typeof location !== "undefined" && location.search
       && new URLSearchParams(location.search).get("mode");

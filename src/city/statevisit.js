@@ -47,16 +47,158 @@
   function unpost(p) { if (p && CBZ.cityUnpostNpc) safe(function () { CBZ.cityUnpostNpc(p); }); }
 
   // ---- whether he comes --------------------------------------------------------------------------------------------
-  function mood(cid) { const H = HS(); return rel(cid) + (H ? H.mem(cid).like || 0 : 0) * 0.6; }
-  function canAsk(cid) { return !!(seat() && !(CBZ.presGame && CBZ.presGame.on) && HS() && HS().of(cid) && !book().plan && !V.phase && !atWar(cid)); }
-  function at(h) { let d = (h - hour()) / 24; if (d < 1.4 / 24) d += 1; return now() + d; }      // (never sooner than an hour and a half)
-  function invite(cid) {
-    const H = HS(), b = book(); if (!canAsk(cid)) return { ok: false, why: b.plan || V.phase ? "One guest at a time." : "The line is dead." };
-    const m = H.mem(cid); if (mood(cid) < -45 || (m.visited != null && day() - m.visited < 2)) return { ok: false, why: H.say(cid, "refuse") };
-    const t = at(HOUR), today = t - now() < (24 - hour()) / 24; b.plan = { cid: cid, t: t, sid: H.of(cid).sid, asked: day() }; return { ok: true, line: H.say(cid, "accept") + (today ? " Tonight at seven." : " Tomorrow at seven.") };
+  // Travel is a concession. A pact makes a visit safer, but the two leaders
+  // may need very different things from it. Remember who made the last trip.
+  function country(id) { return CBZ.polity?.get?.(id); }
+  function realmIndex(id) { return CBZ.frontier?.realm?.index(id) ?? -1; }
+  function mood(cid) {
+    const R = CBZ.frontier?.realm, a = realmIndex(seat()?.id), b = realmIndex(cid);
+    const v = a >= 0 && b >= 0 ? R.likes(a, b) : rel(cid);
+    return v + (HS()?.mem(cid).like || 0) * 0.6;
+  }
+  function canAsk(cid) {
+    const h = seat(), i = realmIndex(cid);
+    return !!(h && h.id !== cid && !CBZ.presGame?.on && HS()?.of(cid) && !book().plan && !V.phase &&
+      (i < 0 || CBZ.frontier.realm.head(i) === i));
+  }
+  function at(h) { let d = (h - hour()) / 24; if (d < 1.4 / 24) d += 1; return now() + d; }
+  function war(id) { return CBZ.polwar?.activeWarFor?.(id); }
+  function conflict(a, b) { return atWar(b) || !!war(a)?.sides?.includes(b); }
+  function weight(id) {
+    const c = country(id), i = realmIndex(id), m = CBZ.polwar?.militaryOf?.(id);
+    const arms = i >= 0 && CBZ.frontier.moves?.power ? CBZ.frontier.moves.power(i)
+      : m ? ((m.soldiers || 0) + 15 * (m.planes || 0) + 8 * (m.missiles || 0)) * (0.6 + 0.4 * (m.readiness ?? .5)) : 300;
+    // Money buys access, but cannot make up for a much smaller alliance.
+    return Math.sqrt((100 + arms) * (0.28 + (c?.wealthLevel ?? .6) + Math.min(1, Math.max(0, c?.treasury ?? 50000) / 125000)));
+  }
+  function capital(id) {
+    const i = realmIndex(id), F = CBZ.frontier;
+    if (i > 0 && F.seatFront) {
+      const q = F.seatFront(i);
+      if (q) return { x:q.x, z:q.z, host:id, name:F.realm.short(i), hall:i };
+    }
+    const q = CBZ.polwar?.capitalOf?.(id);
+    if (!q || !Number.isFinite(q.cx + q.cz)) return null;
+    const name = country(q.id)?.name || country(id)?.name || id;
+    // Prefer a known public doorway to an arbitrary point at city centre.
+    let spot = {x:q.cx, z:q.cz}, best = 230;
+    for (const l of CBZ.city?.arena?.shopLots || []) {
+      const d = l.building?.door; if (!d) continue;
+      const dist = Math.hypot(d.x - q.cx, d.z - q.cz) + (l.kind === "cityhall" ? 0 : 85);
+      if (dist < best) { best = dist; spot = {x:d.x + 2.4 * (d.nx || 0), z:d.z + 2.4 * (d.nz || 0)}; }
+    }
+    return { ...spot, name, host:id };
+  }
+  function safeHost(id) {
+    const i = realmIndex(id), Q = CBZ.frontier?.realm;
+    return !war(id) && !country(id)?.dissolved && (i < 0 || (Q.head(i) === i && Q.calm(i) >= 25));
+  }
+  function neutral(a, b) {
+    const Q = CBZ.frontier?.realm;
+    const ids = Q ? Array.from({length:Q.N}, (_, i) => Q.id(i)) : (CBZ.polity?.list?.("country") || []).map(c => c.id);
+    let best = null, score = -Infinity;
+    for (const id of ids) {
+      if (id === a || id === b || (Q && !realmIndex(id)) || !safeHost(id) || /_rebels_/.test(id)) continue;
+      const ties = x => Q && realmIndex(x) >= 0 ? Q.likes(realmIndex(x), realmIndex(id)) : CBZ.relations?.get?.(x, id) || 0;
+      const x = ties(a), y = ties(b);
+      if (Math.min(x,y) < -24) continue;
+      const merit = Math.min(x, y) - Math.abs(x - y) * .65;
+      if (merit <= score) continue;
+      const place = capital(id); if (place) { best = place; score = merit; }
+    }
+    return best;
+  }
+  function balance(cid) {
+    if (!canAsk(cid)) return null;
+    const a = seat().id, m = HS().mem(cid), h = HS().of(cid), i = realmIndex(a), j = realmIndex(cid);
+    const Q = CBZ.frontier?.realm, both = i >= 0 && j >= 0, ratio = weight(a) / weight(cid);
+    const allies = m.ally != null || (both && Q.allied(i,j));
+    const trade = (both && CBZ.frontier.moves?.trades?.(i,j)) || book().deals?.some(d => d.cid === cid);
+    const recent = k => m.said?.[k] != null && day() - m.said[k] < 3;
+    const atOdds = conflict(a,cid), dangerous = atOdds || recent("phoneThreat") || recent("held") || recent("turned");
+    const trust = mood(cid) + (allies ? 12 : 0) + (trade ? 6 : 0);
+    const n = neutral(a,cid), theirs = capital(cid);
+    const channels = !shut() && !atOdds && trust > -65 && !!HS().delegate;
+    const options = { neutral:n && (atOdds || trust >= -55) ? n : null, minister:channels, envoy:channels };
+    let reason = "";
+    if (m.visited != null && day() - m.visited < 2) return { reason:"We just met. Give our offices two days.", options:{} };
+    if (dangerous || trust < -18) {
+      reason = atOdds ? "While our armies fight, only a third country will do." : recent("phoneThreat") ?
+        "After that threat? I won't set foot in your capital." : "Neither capital is safe for a summit right now.";
+      if (trust < -55 && !atOdds) options.neutral = null;
+    } else {
+      // A partner under pressure may need the stronger power's public backing.
+      // A peer who already travelled expects a return visit. Credible hosts
+      // can still offer talks when one side's capital is closed.
+      const exposed = !!war(cid), peer = ratio > .72 && ratio < 1.39;
+      const proud = h.manner === "stiff" || h.manner === "loud";
+      const owes = peer && m.lastHost === a && day() - m.visited < 12;
+      const owed = peer && m.lastHost === cid && day() - m.visited < 12;
+      const insists = ratio < (proud ? .83 : .67) && !exposed && trust < 66;
+      if (!shut() && !owes && !insists) options.home = true;
+      if (theirs && safeHost(cid) && !owed && (ratio < 1.48 || trust >= 52)) options.away = theirs;
+      reason = shut() ? "Your gates are closed. Let's meet elsewhere." :
+        owes ? "I travelled last time. Now it's your turn." :
+        insists ? "My cabinet expects your visit here first." :
+        owed ? "You travelled last time. Let me come to you." :
+        exposed ? "I can't guarantee your safety here. I can fly to you." :
+        !options.away ? "I need your public backing. Let me come to you." : "Where should we meet?";
+    }
+    return {reason, options};
+  }
+  const placesToMeet = {home:"My place", away:"Your place", neutral:"Neutral ground", minister:"Send your minister", envoy:"Send your envoy"};
+  function pin(p) {
+    const q = p.place; if (!q) return;
+    const label = "Talks · " + q.name;
+    if (CBZ.fullMap?.setWaypoint) CBZ.fullMap.setWaypoint(q.x, q.z, label, {exact:true});
+    else CBZ.citySetWaypoint?.(q.x, q.z, label);
+  }
+  function reminder(cid) {
+    const p = book().plan; if (!p || p.cid !== cid) return "";
+    if (p.place) return "Meet me in " + p.place.name + ". The location is on your map.";
+    return (p.role ? "My " + (p.role === "minister" ? "foreign minister" : "special envoy") + " will be there" : "I'll be there") +
+      (p.t - now() < (24 - hour()) / 24 ? " tonight at seven." : " tomorrow at seven.");
+  }
+  function propose(cid, where, expected) {
+    const h = HS()?.of(cid), b = book(), q = balance(cid);
+    if (!q || !h || (expected && h.sid !== expected)) return {ok:false, why:b.plan || V.phase ? "We already have a visit on the calendar." : "That invitation is no longer open."};
+    const option = q.options[where];
+    if (!option) {
+      const choices = [];
+      for (const k of ["home","away","neutral","minister","envoy"]) if (q.options[k]) {
+        const label = k === "neutral" ? "Meet in " + q.options[k].name : placesToMeet[k];
+        choices.push({id:"meet-"+k, label, run:()=>propose(cid,k,h.sid)});
+      }
+      if (!choices.length) return {ok:false,why:q.reason};
+      choices.push({id:"decline",label:"Another time",run:()=>({ok:true,line:"Another time, then."})});
+      return {ok:false,pending:true,why:where === "neutral" && !option ? "No neutral host has agreed. Try another venue." : q.reason,choices};
+    }
+    const role = where === "envoy" || where === "minister" ? where : null;
+    if (role && !HS().delegate(cid,role)) return {ok:false,why:"I have no one available to send."};
+    const place = typeof option === "object" ? option : null;
+    const plan = b.plan = {cid, sid:h.sid, asked:day(), by:seat().id, where, role, place, t:place ? now()+1 : at(HOUR)};
+    if (place) {
+      pin(plan);
+      tell(h.display + " will meet you in " + place.name + ". Get there within 24 hours. The meeting is marked on your map.");
+    }
+    CBZ.cityWorldCommit?.();
+    const line = place ? "I'll meet you in " + place.name + (where === "away" && place.hall ? ". Come in daylight, within 24 hours." : ". You have 24 hours.") : reminder(cid);
+    return {ok:true,line};
+  }
+  function invite(cid) { return propose(cid, "home"); }
+  function meetingChoice(cid) {
+    if (!canAsk(cid)) return null;
+    const sid = HS().of(cid).sid;
+    return {id:"come",label:"Let's meet",run:function () {
+      if (!canAsk(cid) || HS().of(cid).sid !== sid) return {ok:false,why:"That invitation is no longer open."};
+      const opts = balance(cid).options, venues = ["home","away","neutral"];
+      if (opts.minister) venues.push("minister","envoy");
+      return {ok:false,pending:true,why:"Where should we meet?",choices:venues.map(k =>
+        ({id:"meet-"+k,label:placesToMeet[k],run:()=>propose(cid,k,sid)}))};
+    }};
   }
   // who he is to the office's own books (city/president_meet.js)
-  function person(cid) { const H = HS() && HS().of(cid); return H ? { id: "state:" + cid, kind: "state", name: H.name, title: H.title, gender: H.gender, sid: H.sid, org: cid, notable: 0.95, from: "town", role: null } : null; }
+  function person(cid) { const H = V.head && V.cid === cid ? V.head : HS()?.of(cid); return H ? { id: "state:" + cid, kind: "state", name: H.name, title: H.title, gender: H.gender, sid: H.sid, org: cid, notable: 0.95, from: "town", role: null } : null; }
 
   // ---- the guard ----------------------------------------------------------------------------------------------------
   function small() { return !!CBZ.isMobileDevice || CBZ.deviceClass === "phone"; }
@@ -95,6 +237,7 @@
   /* ONE PATH FOR THE WHOLE EVENING: up the road, in at the gate, round the ring past the steps, and out again. Two places
      on it where they stop. */
   function makeWay(k) {
+    if (CBZ.frontier?.visitRoute) return CBZ.frontier.visitRoute(k);
     const from = farRoad(k), G = k.gateOut(1), ar = k.court("arr"), de = k.court("dep"); if (!from || !G || !ar || !de) return null; const r = k.roadRoute(from, G), out = k.roadRoute(G, from); if (!r || !r.pts || r.pts.length < 2) return null;
     const pts = r.pts.slice(), rad = r.radii.slice(); ar.pts.forEach(function (p) { pts.push(p); rad.push(8); }); de.pts.slice(7).forEach(function (p) { pts.push(p); rad.push(8); }); for (let i = 1; i < out.pts.length; i++) { pts.push(out.pts[i]); rad.push(out.radii[i] || 6); } rad[0] = 0; rad[rad.length - 1] = 0;
     const P = k.path(pts, rad), d = k.door(), g0 = k.projectS(P, G.x, G.z, 0, P.len * 0.75), sD = k.projectS(P, d.x, d.z, g0 + 20); return { P: P, gate: g0, stop: sD, end: P.len - 30, from: from };
@@ -103,12 +246,25 @@
     if (!k.seatIn(p, c, slot)) { unpost(p); return null; } if (slot === "driver") c.npcDriver = p; return p; }
   function bring(k) {
     const W = makeWay(k), H = HS(); if (!W) return false; V.P = W.P; V.from = W.from; V.shutT = 0; V.crowd = null; V.gate = W.gate; V.stop = W.stop; V.end = W.end; V.s = 14; V.v = 8; V.cars = []; V.crew = [];
-    for (let i = 0; i < FORM.length; i++) { const f = FORM[i], q = k.pathAt(V.P, V.s + f.off), c = k.spawnCar(f.role === "state" ? "guest" : f.role, q.x, q.z, q.h); if (!c) continue; c.parked = false; V.cars.push({ c: c, role: f.role, off: f.off }); k.poseCar(c, q, V.v); const d = seatMan(k, c, "driver", f.role === "police" ? { job: "police officer" } : { job: "chauffeur", armed: false }); if (d) V.crew.push(d); }
+    const role = V.head.role;
+    const convoy = role === "minister" ? FORM.slice(2) : role === "envoy" ? FORM.slice(2,3) : FORM;
+    for (let i = 0; i < convoy.length; i++) { const f = convoy[i], q = k.pathAt(V.P, V.s + f.off), c = k.spawnCar(f.role === "state" ? (role || "guest") : f.role, q.x, q.z, q.h); if (!c) continue; c.parked = false; V.cars.push({ c: c, role: f.role, off: f.off }); k.poseCar(c, q, V.v); const d = seatMan(k, c, "driver", f.role === "police" ? { job: "police officer" } : { job: "chauffeur", armed: false }); if (d) V.crew.push(d); }
     const S = stateCar(); if (!S) { gone(true); return false; }
     // his flags, not yours; and nothing goes through the glass
-    if (CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
-    if (CBZ.bulletproofCar) CBZ.bulletproofCar(S, true); S.engineHp = 420; S.armor = 0.35;
-    V.ped = H.body(V.cid, { x: S.pos.x + 2, z: S.pos.z }, 0); V.partner = H.partnerBody(V.cid, { x: S.pos.x + 3, z: S.pos.z }, 0);
+    if (role !== "envoy" && CBZ.flags && CBZ.flags.car) safe(function () { const D = S.dims || (S.group.userData && S.group.userData.vehicleDims) || {}, w = D.width || 2, l = D.length || 4.9, h = D.height || 1.45; for (let s = role ? 1 : -1; s <= 1; s += 2) CBZ.flags.car(S.group, { id: V.cid, x: s * w * 0.4, y: h * 0.55, z: l * 0.41 }); });
+    if (!role) {
+      if (CBZ.bulletproofCar) CBZ.bulletproofCar(S, true);
+      S.engineHp = 420; S.armor = 0.35;
+    }
+    // A Frontier ruler is the person normally at that town's front door.
+    // Reserve that person until the car leaves instead of creating a double.
+    const q = {x:S.pos.x + 2, z:S.pos.z};
+    if (!role && CBZ.frontier?.visitGuest) {
+      V.borrow = CBZ.frontier.visitGuest(V.cid);
+      if (!V.borrow) { gone(true); return false; }
+    }
+    V.ped = role ? H.delegateBody(V.cid, role, q, 0) : V.borrow?.ped || H.body(V.cid, q, 0);
+    V.partner = role ? null : H.partnerBody(V.cid, { x:S.pos.x + 3, z:S.pos.z }, 0);
     [V.ped, V.partner].forEach(function (p) { if (p) p._presGuest = true; });      // (one of yours for this evening: his button says "Shake hands", and not Tackle, Shove and Punch under it, city/interactions.js)
     if (!V.ped || !k.seatIn(V.ped, S, "rearR")) { gone(true); return false; } if (V.partner && !k.seatIn(V.partner, S, "rearL")) { unpost(V.partner); V.partner = null; } return true;
   }
@@ -145,9 +301,27 @@
     if ((V.look = (V.look || 0) - dt) <= 0) { V.look = 0.25; const C = CBZ.cityCars || [], q = k.pathAt(V.P, Math.min(V.P.len, lead + 14)); for (let i = 0; i < C.length; i++) { const c = C[i]; if (c && c.pos && c.ai && !c.player && !c._motorcade && hyp(c.pos, q) < 17) c.pullover = Math.max(c.pullover || 0, 2); } }
     return V.v === 0 && to - V.s < 0.6;
   }
+  function releaseGuest() {
+    if (V.borrow?.ped && V.ped === V.borrow.ped) V.ped = null;
+    V.borrow?.release?.();
+    V.borrow = null;
+  }
   function gone(hard) {
-    const k = K(); let left = 0; V.cars = V.cars.filter(function (q) { if (!k || !k.carLive(q.c)) return false; if (!hard && !unseen(q.c.pos.x, q.c.pos.z)) { left++; return true; } V.crew.concat([V.ped, V.partner]).forEach(function (p) { if (p && !p.dead && p.inCar === q.c) { k.unseat(p, q.c.pos.x, q.c.pos.z); unpost(p); p._off9 = true; } }); k.removeCar(q.c); return false; });
-    if (hard) [V.ped, V.partner].forEach(function (p) { if (p && !p.dead && !p._off9) unpost(p); }); return !left;
+    const k = K(), borrowed = V.borrow?.ped;
+    V.cars = V.cars.filter(function (q) {
+      if (!k || !k.carLive(q.c)) return false;
+      if (!hard && !unseen(q.c.pos.x, q.c.pos.z)) return true;
+      for (const p of V.crew.concat([V.ped, V.partner])) {
+        if (!p || p.inCar !== q.c) continue;
+        if (p === borrowed) { releaseGuest(); continue; }
+        if (!p.dead) { k.unseat(p, q.c.pos.x, q.c.pos.z); unpost(p); p._off9 = true; }
+      }
+      k.removeCar(q.c);
+      return false;
+    });
+    if (hard) for (const p of [V.ped, V.partner]) if (p && p !== borrowed && !p.dead && !p._off9) unpost(p);
+    if (!V.cars.length) releaseGuest();
+    return !V.cars.length;
   }
 
   // ---- the hand -----------------------------------------------------------------------------------------------------
@@ -170,9 +344,9 @@
     const p = V.ped; if (V.wired === p || !CBZ.interactions || !CBZ.interactions.registerFor) return; V.wired = p;
     CBZ.interactions.registerFor(p, { id: "sv-shake", offer: true, slot: "e", prio: 70, campaignSafe: true, forceYes: true, label: "Shake hands", canShow: function () { return V.phase === "greet" && !V.shake && V.fin == null && !V.hold9 && !p.dead && hyp(p.pos, CBZ.player.pos) < NEAR + 0.6; }, onSelect: function () { shake(); } });
   }
-  function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.met = true; const H = HS(), m = H.mem(V.cid); V.shake = { t: 0, T: 2.5, near: null, line: H.say(V.cid, m.met ? "greetAgain" : "greet") }; return true; }
+  function shake() { if (V.phase !== "greet" || V.shake || V.fin != null || !V.ped || V.ped.dead) return false; V.met = true; const H = HS(), m = H.mem(V.cid); V.shake = { t: 0, T: 2.5, near: null, line: V.head.role ? "Thank you for receiving me. I have a message from home." : H.say(V.cid, m.met ? "greetAgain" : "greet") }; return true; }
   function shaken() {
-    const H = HS(), h = H.of(V.cid), m = H.mem(V.cid); m.met = (m.met || 0) + 1; H.feel(V.cid, 6, "shook"); if (V.partner && !V.partner.dead) speak(V.ped, H.say(V.cid, "partner")); if (h) news("The President receives " + h.name + " of " + h.country, "A handshake on the steps"); V.fin = 2.4;
+    const H = HS(), h = V.head, m = H.mem(V.cid); if (!h.role) m.met = (m.met || 0) + 1; H.feel(V.cid, h.role ? 2 : 6, "shook"); if (V.partner && !V.partner.dead) speak(V.ped, H.say(V.cid, "partner")); if (h) news("The President receives " + h.name + " of " + h.country, "A handshake on the steps"); V.fin = 2.4;
   }
 
   // ---- in, and out again ---------------------------------------------------------------------------------------------
@@ -198,21 +372,130 @@
     if (q && !q.dead) { q._in9 = false; const s = k.carPoint(c, -1.9, -0.9); walk(q, s, tail(k, c).reverse().concat([s]), get(q, "rearL")); }
   }
   function end(why) {
-    const b = book(), m = V.cid && HS() ? HS().mem(V.cid) : null; if (V.cid && V.P) { if (m) m.visited = day(); b.done.push({ cid: V.cid, day: day(), how: why || V.how || "done", met: !!V.met }); if (b.done.length > 12) b.done.shift(); }
+    const b = book(), m = V.cid && HS() ? HS().mem(V.cid) : null; if (V.cid && V.P) { if (m && !V.head?.role) {
+        m.visited = day();
+        if (V.met) m.lastHost = b.plan?.by || seat()?.id;
+      }
+      b.done.push({ where:"home", role:V.head?.role || null, cid: V.cid, day: day(), how: why || V.how || "done", met: !!V.met }); if (b.done.length > 12) b.done.shift(); }
+    releaseGuest();
     b.plan = null; if (CBZ.motorcade && CBZ.motorcade.yieldCourt) CBZ.motorcade.yieldCourt(false); V.phase = V.cid = V.head = V.P = V.ped = V.partner = V.visit = V.wired = V.shake = V.fin = V.how = null; V.met = V.stands = V.hold9 = false; if (CBZ.stateTrouble) CBZ.stateTrouble.over(); V.cars = []; V.crew = []; V.told = {}; V.hold = V.tries = 0;
+  }
+
+  // Away from the Mansion the player travels to the agreed location. The
+  // persistent appointment owns only data. Never put live actors in the save.
+  let abroad = null;
+  function clearPin(p) {
+    const w = CBZ.fullMap?.waypoint?.("city");
+    if (w && p.place && w.label === "Talks · " + p.place.name && hyp(w,p.place)<1) CBZ.fullMap.clearWaypoint?.("city");
+  }
+  function freePoint(place) {
+    const list = [];
+    for (let k = 0; k <= 64; k++) {
+      const r = k ? 2.6 * Math.ceil(k/8) : 0, angle = k * Math.PI / 4;
+      const x = place.x + Math.sin(angle) * r, z = place.z + Math.cos(angle) * r;
+      if (CBZ.cityWaterAt?.(x,z)) continue;
+      const y = floorY(x,z);
+      if (!Number.isFinite(y)) continue;
+      list.length = 0;
+      const walls = CBZ.queryCollidersNear?.(x,z,1.4,list) || list;
+      if (walls.some(c => !c.disabled && (c.y1 ?? Infinity)>y+.18 && (c.y0 ?? -Infinity)<y+1.9 &&
+          c.minX<x+1 && c.maxX>x-1 && c.minZ<z+1 && c.maxZ>z-1)) continue;
+      return {x,y,z};
+    }
+    return null;
+  }
+  function dropAbroad() {
+    const A = abroad; if (!A) return;
+    abroad = null;
+    const p = A.ped;
+    if (A.v.ped) A.v.stop?.();
+    if (p._iopts) p._iopts = p._iopts.filter(o => o !== A.action);
+    p._presGuest = A.oldGuest;
+    if (A.borrow?.ped) A.borrow.release();
+    else if (!p.dead && !CBZ.custody?.holds?.(p)) {
+      if (CBZ.leave?.go) CBZ.leave.go(p,{tag:"statevisit",remove:unpost});
+      else unpost(p);
+    }
+  }
+  function finishAbroad(p, how) {
+    const b = book(); if (b.plan !== p) return;
+    const A = abroad, met = !!A?.started;
+    b.plan = null; clearPin(p);
+    if (A && (met || how === "died" || how === "detained")) CBZ.presidentMeet?.ended?.(A.v,how);
+    const h = HS()?.of(p.cid);
+    if (h?.sid === p.sid) {
+      const m = HS().mem(p.cid);
+      if (met) { m.visited = day(); m.lastHost = p.place.host; }
+      if (how === "missed") { HS().feel(p.cid,-8,"waited"); tell(h.display + " has left " + p.place.name + ". You missed the talks."); }
+      if (how === "off") tell("The talks in " + p.place.name + " have been called off.");
+    }
+    b.done.push({cid:p.cid,day:day(),where:p.where,host:p.place.host,met,how});
+    if (b.done.length>12) b.done.shift();
+    dropAbroad();
+    CBZ.cityWorldCommit?.();
+  }
+  function openTalk(A) {
+    if (A !== abroad || A.started || !A.action.canShow()) return;
+    A.started = true;
+    const p = A.plan, m = HS().mem(p.cid);
+    m.met = (m.met || 0) + 1;
+    HS().feel(p.cid, p.where === "away" ? 8 : 4, "attended");
+    news(A.v.head.display + " meets the President in " + p.place.name,
+      p.where === "neutral" ? "Talks on neutral ground" : "The President travelled for the meeting");
+    CBZ.presidentMeet.talk(A.v,A.ped,how=>{if (A === abroad) finishAbroad(p,how);});
+  }
+  function visitAbroad(p) {
+    const F = CBZ.frontier, h = HS()?.of(p.cid), you = CBZ.player, q = p.place;
+    if (seat()?.id !== p.by || h?.sid !== p.sid || !safeHost(q.host) ||
+        (p.where !== "neutral" && conflict(p.by,p.cid))) { finishAbroad(p,"off"); return; }
+    if (!abroad?.started && now() > p.t) { finishAbroad(p,"missed"); return; }
+    if (!you?.pos) return;
+    if (!abroad) {
+      if (hyp(you.pos,q)>105 || !CBZ.interactions?.registerFor || !CBZ.presidentMeet?.talk) return;
+      const hall = p.where === "away" && q.hall != null;
+      const pos = hall ? q : freePoint(q);
+      if (!pos) return;
+      const borrow = hall ? F.meetingHost(q.hall) : F?.visitGuest ? F.visitGuest(p.cid) : {};
+      if (!borrow) return;
+      const face = Math.atan2(you.pos.x-pos.x,you.pos.z-pos.z);
+      const ped = borrow.ped || HS().body(p.cid,pos,face); if (!ped) return;
+      if (!hall && borrow.ped) {
+        ped.pos.set(pos.x,pos.y,pos.z);
+        ped.group?.position?.copy(ped.pos);
+      }
+      const v = { id:"state:"+p.cid, head:h, state9:true, away:true, venue:q.name, met:true };
+      const A = abroad = {ped,borrow,plan:p,v,oldGuest:ped._presGuest};
+      ped._presGuest = true;
+      if (hyp(ped.pos,q)>3) { q.x=ped.pos.x; q.z=ped.pos.z; pin(p); }
+      A.action = { id:"sv-talk", slot:"e", prio:78, campaignSafe:true, offer:true, forceYes:true, label:"Begin talks",
+        canShow:()=>A===abroad && !A.started && !ped.dead && !CBZ.player?.driving && !!CBZ.player?.pos &&
+          hyp(CBZ.player.pos,ped.pos)<3.4 && Math.abs((CBZ.player.pos.y||0)-(ped.pos.y||0))<1.8,
+        onSelect:()=>openTalk(A) };
+      CBZ.interactions.registerFor(ped,A.action);
+      tell(h.display + " is waiting for you in " + q.name + ".");
+    }
+    const a = abroad.ped;
+    if (a.dead || CBZ.custody?.holds?.(a)) { finishAbroad(p,a.dead?"died":"detained"); return; }
+    const d = hyp(a.pos,you.pos);
+    if (d>10 && abroad.started) { finishAbroad(p,"walkedout"); return; }
+    if (d>150 || a._stale) { dropAbroad(); return; }
+    if (a.group && d<12) a.group.rotation.y = Math.atan2(you.pos.x-a.pos.x,you.pos.z-a.pos.z);
   }
 
   // ---- the evening ---------------------------------------------------------------------------------------------------
   function shut() { const O = CBZ.presidentOffice; return !!(O && O.shut && safe(function () { return O.shut(); }, null)); }
   function look(s) {                                                  // twice a second
-    const b = book(), p = b.plan, k = K(); if (!V.phase) {
+    const b = book(), p = b.plan, k = K();
+    if (abroad && abroad.plan !== p) dropAbroad();
+    if (p?.place) { visitAbroad(p); return; }
+    if (!V.phase) {
       if (V.guard.length) dropGuard();                              // (left standing when the evening was called off in front of your eyes)
-      if (!p || !k) return; const H = HS() && HS().of(p.cid), left = secs(p.t - now()); if (!H || H.sid !== p.sid || atWar(p.cid) || !seat()) { b.plan = null; return; }      // (somebody else sits in his chair now, or it is war, or you are not President)
-      if (left < -240) { b.plan = null; tell(H.display + " says another day, sir."); return; } if (left < 150) { V.phase = "ready"; V.t = 0; V.cid = p.cid; V.head = H; V.told = {}; if (CBZ.stateTrouble) CBZ.stateTrouble.begin(V); } return;
+      if (!p || !k) return; const H = HS() && HS().of(p.cid), left = secs(p.t - now()); if (!H || H.sid !== p.sid || atWar(p.cid) || !seat() || (p.by && p.by !== seat().id)) { b.plan = null; return; }      // (somebody else sits in his chair now, or it is war, or you are not President)
+      if (left < -240) { b.plan = null; tell(H.display + " says another day, sir."); return; } if (left < 150) { V.phase = "ready"; V.t = 0; V.cid = p.cid; V.head = p.role ? HS().delegate(p.cid,p.role) : H; V.told = {}; if (!V.head) { end("off"); return; } if (!p.role && CBZ.stateTrouble) CBZ.stateTrouble.begin(V); } return;
     }
-    const H = HS(), h = V.cid && H.of(V.cid); if (CBZ.stateTrouble) CBZ.stateTrouble.look(V, s);
+    const H = HS(), h = V.head; if (CBZ.stateTrouble && !h?.role) CBZ.stateTrouble.look(V, s);
     if (V.phase === "ready") {
-      if (!h || !p || !seat()) { dropGuard(true); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
+      if (!h || !p || !seat() || atWar(V.cid) || HS().of(V.cid)?.sid !== p.sid) { dropGuard(true); end("off"); return; } const left = secs(p.t - now()), free = CBZ.motorcade.yieldCourt(true); postGuard();
       if (!V.told.soon) { V.told.soon = 1; tell(h.display + " of " + h.country + " is on the way from the airport, sir. You are expected at the foot of the steps."); }
       if (left > 0) return; if (shut() || !free) { V.hold += s; if (V.hold > 150) { news(h.country + ": the visit is called off", "The President's house was shut"); H.feel(V.cid, -8, "shut"); dropGuard(true); end("shut"); } return; }
       V.hold = 0; if (bring(k)) { V.phase = "coming"; V.t = 0; } else if (++V.tries > 60) { tell(h.display + " has turned back at the airport, sir. There was no way through to us."); const G = V.guard; dropGuard(); end("road"); V.guard = G.filter(Boolean); } return;
@@ -246,12 +529,12 @@
 
   CBZ.stateVisit = {
     sendHome: sendHome, guest: function () { return V.phase && V.phase !== "off" && V.phase !== "back" ? V.head : null; },      // (for the crowd at the gate)
-    invite: invite, canAsk: canAsk, mood: mood, plan: function () { return book().plan || null; }, person: person, takeBack: takeBack, shake: shake,
-    cars: function () { return V.cars.length ? V.cars.map(function (q) { return q.c; }) : null; }, ped: function () { return V.ped; }, partner: function () { return V.partner; }, spot: function () { const k = K(), d = k && k.door(); return d ? { x: d.x, z: d.z - 4.2 } : null; },
-    state: function () { return { phase: V.phase, cid: V.cid, t: +V.t.toFixed(1), s: Math.round(V.s), gate: Math.round(V.gate || 0), stop: Math.round(V.stop || 0), v: +V.v.toFixed(1), cars: V.cars.length, guard: V.guard.filter(Boolean).length, stands: !!V.stands, met: !!V.met, hand: V.shake ? +(V.shake.t || 0).toFixed(2) : null, how: V.how || null }; },
+    meetingChoice, reminder, balance, invite: invite, canAsk: canAsk, mood: mood, plan: function () { return book().plan || null; }, person: person, takeBack: takeBack, shake: shake,
+    cars: function () { return V.cars.length ? V.cars.map(function (q) { return q.c; }) : null; }, ped: function () { return abroad?.ped || V.ped; }, partner: function () { return V.partner; }, spot: function () { const k = K(), d = k && k.door(); return d ? { x: d.x, z: d.z - 4.2 } : null; },
+    state: function () { return { phase: abroad ? (abroad.started ? "talking" : "abroad") : V.phase, cid: abroad?.plan.cid || V.cid, t: +V.t.toFixed(1), s: Math.round(V.s), gate: Math.round(V.gate || 0), stop: Math.round(V.stop || 0), v: +V.v.toFixed(1), cars: V.cars.length, guard: V.guard.filter(Boolean).length, stands: !!V.stands, met: !!V.met, hand: V.shake ? +(V.shake.t || 0).toFixed(2) : null, how: V.how || null }; },
     // for a film, and for whoever cannot wait until seven
     now: function (cid, s) { const b = book(), H = HS(), L = H.list(); cid = cid || (L[0] || {}).cid; if (!cid || !H.of(cid) || V.phase) return false; b.plan = { cid: cid, t: now() + (s == null ? 40 : s) / (secs(1) || 2880), sid: H.of(cid).sid, asked: day() }; return true; },
     _in: { leave: leave, walk: walk, speak: speak, news: news, tell: tell, unseen: unseen, hyp: hyp, door: function () { const k = K(); return k ? k.door() : null; }, hall: inside, book: book, safe: safe, unpost: unpost, shut: shut },
-    stop: function () { if (!V.phase) { book().plan = null; return; } dropGuard(true); gone(true); end("off"); }, _V: V,
+    stop: function () { if (book().plan?.place) { finishAbroad(book().plan,"off"); return; } if (!V.phase) { book().plan = null; return; } dropGuard(true); gone(true); end("off"); }, _V: V,
   };
 })();

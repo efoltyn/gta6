@@ -13,6 +13,31 @@
   const HWY=-700,SITES=F.capitals=[
     {id:"execmansion",name:"The White House",x:F.government.execmansion[0],gate:F.government.execmansion[1]+122,east:true,late:24},
     {id:"capitol",name:"The Capitol",x:F.government.capitol[0],gate:F.government.capitol[1]+112,east:false,late:23}];
+  // The avenue is a ribbon, outside the city's road graph. Join it from the
+  // highway itself, following its bends to an unseen stretch on either side.
+  F.visitRoute=k=>{
+    const gate=k.gateOut(1),door=k.door(),a=k.court("arr"),b=k.court("dep");
+    if(!gate||!door||!a||!b||!a.pts.length||b.pts.length<=7)return null;
+    const point=(x,dir)=>{
+      const p=F.wayPoint?F.wayPoint(0,x):{x,z:HWY,dx:1,dz:0};
+      return{x:p.x-dir*3*p.dz,z:p.z+dir*3*p.dx};
+    };
+    const unseen=q=>!C.leave||!C.leave.unseen||C.leave.unseen({x:q.x,y:0,z:q.z});
+    for(const dist of [320,410,240,475,175])for(const side of [1,-1]){
+      const at=(d,dir)=>point(gate.x+side*d,dir);
+      if(!unseen(at(dist,-side))||!unseen(at(dist-40,-side)))continue;
+      const pts=[],r=[],add=(q,bend=0)=>{pts.push(q);r.push(bend);};
+      for(let i=dist;i>30;i-=20)add(at(i,-side));
+      add({x:a.pts[0].x,z:HWY-side*3},11);
+      for(const q of a.pts)add(q,8);
+      for(const q of b.pts.slice(7))add(q,8);
+      add({x:b.pts[b.pts.length-1].x,z:HWY+side*3},11);
+      for(let i=dist%20+40;i<=dist;i+=20)add(at(i,side));
+      const P=k.path(pts,r),g0=k.projectS(P,gate.x,gate.z,0,P.len*.5);
+      return{P,gate:g0,stop:k.projectS(P,door.x,door.z,g0+20),end:P.len-30,from:pts[0]};
+    }
+    return null;
+  };
   F.capital=(A,sign)=>{
     const O=C.outskirts,L=O&&O.Frame&&O.mats();
     for(const s of SITES){
