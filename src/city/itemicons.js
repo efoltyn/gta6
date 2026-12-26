@@ -126,14 +126,30 @@
   let BAKED = null;                 // render key -> file, once the manifest lands
   function bakedOn() { return CBZ.deviceClass === "phone" && C.ITEM_ICONS_BAKED !== false; }
   function baked(k) { const f = BAKED && BAKED[k]; return f ? bakeUrl(f) : ""; }
-  if (bakedOn() && typeof fetch === "function") {
-    fetch(bakeUrl("index.json")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+  // A second GL context and its first readback can occupy a whole second
+  // during combat. Reuse the shipped studio photos in rooms. Missing keys
+  // still go through the normal desktop queue.
+  let requested = false, pendingIndex = null;
+  function roomPhotos() {
+    return CBZ.deviceClass !== "phone" && C.ITEM_ICONS_BAKED !== false &&
+      C.ITEM_ICONS_RENDERED === true && CBZ.net && (CBZ.net.joining || CBZ.net.active);
+  }
+  function loadPhotos() {
+    if (requested || typeof fetch !== "function") return;
+    requested = true;
+    pendingIndex = fetch(bakeUrl("index.json")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
       if (!m || !m.icons) return;
       BAKED = m.icons;
       if (typeof htmlCache === "object") for (const h in htmlCache) delete htmlCache[h];
       CBZ.itemIconVersion = (CBZ.itemIconVersion | 0) + 1;   // the hotbar and the bag repaint on it
-    }).catch(function () {});
+    }).catch(function () {}).then(function () { pendingIndex = null; });
   }
+  function roomPhoto(k) {
+    if (!roomPhotos()) return "";
+    loadPhotos();
+    return baked(k);
+  }
+  if (bakedOn()) loadPhotos();
   function rendersOn() {
     // On phones skip spinning up a second WebGLRenderer (~25-35 MB iOS Metal/ANGLE
     // context + renderbuffer overhead) and use the built-in crisp 2D sprite sheet.
@@ -1307,7 +1323,7 @@
   }
   function photo(kind, name, row, forceKind) {
     const k = renderKey(kind, name, row);
-    const uri = rcache[k];
+    const uri = roomPhoto(k) || rcache[k];
     if (uri !== undefined) return uri;
     queueShot(k, function () { return CBZ.itemAsset(name, row, forceKind ? { kind: forceKind } : null); });
     return "";
@@ -1339,9 +1355,28 @@
     armPump();
   }
   function pumpOne() {
+    // An icon can be requested before its index arrives. Bound the wait so
+    // an unavailable manifest cannot block the desktop fallback.
     const job = queue.shift();
     if (!job) return;
     busy = true;
+    if (roomPhotos()) {
+      loadPhotos();
+      if (pendingIndex) {
+        const pending = pendingIndex;
+        const resume = function () {
+          if (pendingIndex === pending) pendingIndex = null;
+          runJob(job);
+        };
+        Promise.race([pending, new Promise(resolve => setTimeout(resolve, 2000))]).then(resume);
+        return;
+      }
+    }
+    runJob(job);
+  }
+  function runJob(job) {
+    const url = roomPhoto(job.k);
+    if (url) { landed(job.k, url); return; }
     let obj = null;
     try { obj = job.build(); } catch (e) { obj = null; }
     if (!obj) { landed(job.k, ""); return; }
@@ -1362,7 +1397,7 @@
     photo: function (key, build) {
       const k = "$" + key;
       if (!rendersOn()) return baked(k);
-      const uri = rcache[k];
+      const uri = roomPhoto(k) || rcache[k];
       if (uri !== undefined) return uri;
       if (glDead) return "";
       queueShot(k, build);
@@ -1381,6 +1416,7 @@
     if (!on() || !rendersOn()) return;
     const go = function () {
       try {
+        if (roomPhotos()) { loadPhotos(); return; }
         if (!boot3()) return;
         if (CBZ.itemIconGun) { CBZ.itemIconGun("sidearm"); CBZ.itemIconGun("taser"); }
         if (CBZ.flashlightThumbnail) CBZ.flashlightThumbnail();
