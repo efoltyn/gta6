@@ -38,7 +38,10 @@ if (process.argv[2]) {
     const body = readFileSync(join(process.argv[2], slug + ".html"), "utf8");
     const top=body.indexOf('<div id="title"'), end=body.indexOf('<div id="pause"');
     assert(top>=0 && end>top);
-    checkMarkup(body.slice(top,end), slug === "frontier");
+    const title=body.slice(top,end);
+    checkMarkup(title, slug === "frontier");
+    assert.match(title, /class="title-actions"[^]*?id="portalHome"/);
+    assert.equal((body.match(/id="portalHome"/g)||[]).length,1);
     assert.doesNotMatch(body, /id="chooseIntro"|id="frontierIntro"|id="cityIntro"/);
   }
 }

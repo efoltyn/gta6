@@ -66,19 +66,19 @@ function modePage(game,{home}){
   const end=html.indexOf('</button>\n    </div>',begin);
   if(begin<0||end<begin)throw new Error('More Games markup moved; update product packaging');
   html=html.slice(0,begin)+`<div id="modeSelect" class="mode-select" hidden><button class="mode-btn active" type="button" data-mode="${game.mode}">${game.name}</button></div>`+html.slice(end+'</button>\n    </div>'.length);
+  // Keep portal navigation in the scrolling menu. A fixed overlay
+  // covered the first line of the logo and leaked into paused maps.
+  if(home){
+    const slot='</div><!-- /.title-actions -->';
+    if(!html.includes(slot))throw new Error('Title actions moved');
+    html=html.replace(slot,'<a href="./" id="portalHome"><span aria-hidden="true">‹</span> All games</a>'+slot);
+  }
   html=html.replace(/<!--[^]*?-->/g,'');
   if(!has('--no-prune')){
     const res=pruneHtmlForMode(html,game.mode,{sourceRoot:source});
     html=res.html;
     sliceReport[game.slug]={mode:game.mode,kept:res.kept.length,dropped:res.dropped.length,keptMB:+(res.keptBytes/1e6).toFixed(2),droppedMB:+(res.droppedBytes/1e6).toFixed(2)};
-    if(home){
-      html=html.replace('</body>',`<a href="./" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>\n<style>body.state-playing #portalHome{display:none}</style>\n</body>`);
-    }
     return {html,kept:new Set(res.kept)};
-  }
-  if(home){
-    // the portal build may point back at its own chart; the CrazyGames build may not (no cross-promotion)
-    html=html.replace('</body>',`<a href="./" id="portalHome" style="position:fixed;left:12px;top:10px;z-index:2147483000;font:700 13px/1 Fredoka,Arial,sans-serif;letter-spacing:.08em;color:#fff;text-decoration:none;background:rgba(4,20,36,.55);padding:8px 12px;border-radius:999px;border:1px solid rgba(255,255,255,.25)">◀ ALL GAMES</a>\n<style>body.state-playing #portalHome{display:none}</style>\n</body>`);
   }
   return {html,kept:null};
 }

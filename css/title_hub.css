@@ -108,6 +108,13 @@ body.mode-sharksim #title::before, body.mode-sharksim #title::after{display:none
   grid-area:actions; align-self:end; min-width:0;
   display:flex; flex-direction:column; align-items:stretch; gap:12px; padding-bottom:18px;
 }
+#title #portalHome{
+  display:flex; align-items:center; justify-content:center; gap:7px;
+  align-self:center; min-height:44px; min-width:124px; color:var(--hub-ink);
+  text-decoration:none; font-weight:600; font-size:14px;
+}
+#title #portalHome span{font:23px/1 Arial,sans-serif; color:var(--accent);}
+#title #portalHome:hover, #title #portalHome:focus-visible{color:var(--accent);}
 #title .mode-strip-label{grid-area:label;}
 #title .mode-select{grid-area:rail;}
 /* single-game pages (tools/build-web-release.mjs, build-disaster-page.mjs)
