@@ -8,7 +8,7 @@
                 finish: where the chequered line is (start on a closed track, the last point on an open one)
         digits  decimals of the clock, 2 or 3 (3)       unit "m" | "furlong", for a race of one lap (m)
      update({ time, lap, left, place, last, best, ahead, behind, note, tone, racers:{ key:{x,z,heading,place,out} } })
-        every frame. No place: he only watches. heading: forward is (cos h, sin h) in x, z. left: metres to go, shown when there is one lap.
+        every frame; place 0: not shown (yet). heading: forward is (cos h, sin h) in x, z. left: metres to go, shown when there is one lap.
         ahead, behind: the gap to that racer, seconds or words ("12 m")
      lights(n, green)   n of five red lamps, then green      say(text, tone, seconds)   one word across the road
      finish({ place, time, rows:[{ key, place, label, time, best, you }], note, hold })
@@ -113,7 +113,7 @@
     if (p === null) return;
     ASK.shift(); F.spec = null; F.pic = null; if (!p) return;
     F.pic = document.createElement("canvas"); F.pic.width = F.pic.height = 132;      // the head out of the head and shoulders
-    F.pic.getContext("2d").drawImage(p, 58, 22, 132, 132, 0, 0, 132, 132);
+    F.pic.getContext("2d").drawImage(p, 70, 25, 108, 108, 0, 0, 132, 132);
   }
   // a photograph that has come since: his discs are drawn anew
   function pictures() {
@@ -140,6 +140,29 @@
     return { w: B.w * k + 2 * pad, h: B.h * k + 2 * pad, k, turn: B.a, put(x, z, o) { o = o || []; o[0] = (x * B.c - z * B.s - B.x0) * k + pad; o[1] = (x * B.s + z * B.c - B.y0) * k + pad; return o; } };
   }
   function near(pts, p) { let b = 0, d = Infinity; pts.forEach((q, i) => { const e = (q[0] - p[0]) ** 2 + (q[1] - p[1]) ** 2; if (e < d) { d = e; b = i; } }); return b; }
+  /* THE WAY THEY RUN, in the map's own pixels: how far along it a racer is, and the point so far along. Its closed part
+     begins at the point `loop` (after a chute); -1: an open road. */
+  function way(P, loop) {
+    if (loop >= 0) P = P.concat([P[loop]]);
+    const u = [0]; for (let i = 1; i < P.length; i++) u[i] = u[i - 1] + Math.hypot(P[i][0] - P[i - 1][0], P[i][1] - P[i - 1][1]);
+    const len = u[u.length - 1], lap = loop < 0 ? 0 : len - u[loop];
+    return {
+      len, lap,
+      on(x, y) {                                    // -> how far along, and how far off it
+        let best = 0, off = Infinity;
+        for (let i = 1; i < P.length; i++) {
+          const a = P[i - 1], dx = P[i][0] - a[0], dy = P[i][1] - a[1], l = dx * dx + dy * dy, t = l ? clamp(((x - a[0]) * dx + (y - a[1]) * dy) / l, 0, 1) : 0;
+          const d = Math.hypot(a[0] + dx * t - x, a[1] + dy * t - y); if (d < off) { off = d; best = u[i - 1] + (u[i] - u[i - 1]) * t; }
+        }
+        return [best, off];
+      },
+      at(s) {
+        if (lap && s > len) s -= lap; if (!loop && s < 0) s += lap; s = Math.min(s, len);      // before the gate: behind it, in line
+        let i = 1; while (i < P.length - 1 && u[i] < s) i++;
+        const t = (s - u[i - 1]) / (u[i] - u[i - 1] || 1), a = P[i - 1], b = P[i]; return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+      },
+    };
+  }
   function layMap() {
     const css = getComputedStyle(ui.root), px = (n) => parseFloat(css.getPropertyValue(n)) || 0, T = R.track;
     R.size = px("--rh-disc"); const edge = R.size * 0.8, air = R.size * 1.4, F = R.fit = fit(T, px("--rh-mw") + 2 * air, px("--rh-mh") + 2 * air, edge + air), band = R.size * 0.36;
@@ -148,8 +171,11 @@
     const line = (pts, shut) => { x.beginPath(); pts.forEach((p, i) => { const q = F.put(p[0], p[1]); i ? x.lineTo(q[0], q[1]) : x.moveTo(q[0], q[1]); }); if (shut) x.closePath(); x.stroke(); };
     x.lineJoin = x.lineCap = "round";
     for (const [w, col] of [[band + 5, "rgba(8,11,16,.62)"], [band, "#eef2f7"]]) { x.lineWidth = w; x.strokeStyle = col; if (T.chute) line(T.chute); line(T.pts, T.closed); }
+    const off = (P, at) => P ? Math.hypot(P[near(P, at)][0] - at[0], P[near(P, at)][1] - at[1]) : Infinity, inChute = (at) => off(T.chute, at) < off(T.pts, at);
+    const flat = (P) => P.map((p) => F.put(p[0], p[1])), join = T.chute && T.start && inChute(T.start) ? near(T.pts, T.chute[T.chute.length - 1]) : -1;
+    R.way = join < 0 ? way(flat(T.pts), T.closed ? 0 : -1) : way(flat(T.chute.concat(T.pts.slice(join), T.pts.slice(0, join))), T.chute.length);
     const bar = (at, chequered) => {
-      const off = (P) => P ? Math.hypot(P[near(P, at)][0] - at[0], P[near(P, at)][1] - at[1]) : Infinity, down = off(T.chute) < off(T.pts), P = down ? T.chute : T.pts, shut = T.closed && !down;
+      const down = inChute(at), P = down ? T.chute : T.pts, shut = T.closed && !down;
       const i = near(P, at), n = P.length, a = F.put(...P[shut ? (i + n - 1) % n : Math.max(0, i - 1)]), b = F.put(...P[shut ? (i + 1) % n : Math.min(n - 1, i + 1)]), p = F.put(at[0], at[1]);
       x.save(); x.translate(p[0], p[1]); x.rotate(Math.atan2(b[1] - a[1], b[0] - a[0]));
       const s = Math.max(2, Math.round(band / 3.4)), rows = 5;
@@ -163,26 +189,42 @@
     if (end) bar(end, true);
     for (const r of R.racers) r.disc = null;
   }
-  const _p = [];
+  /* A BUNCH STRUNG OUT. Fourteen horses in fifty metres are one spot on a map: whoever would lie under another is moved
+     along the way until his edge shows, in the true order, you staying exactly where you are. */
+  function spread(L, at) {
+    const W = R.way, F = R.fit, gap = Math.min(0.55 * R.size, 0.24 * W.len / L.length), run = [];
+    for (const r of L) {
+      const p = F.put(at[r.key].x, at[r.key].z), [u, off] = W.on(p[0], p[1]);
+      if (off > R.size) { r.p = p; continue; }      // in the pits, off the course: where he is
+      run.push({ r, u, d: 0 });
+    }
+    if (!run.length) return;
+    const me = run.find((q) => q.r.key === R.me) || run[run.length >> 1];
+    for (const q of run) { q.d = q.u - me.u; if (W.lap && Math.abs(q.d) > W.lap / 2) q.d -= Math.sign(q.d) * W.lap; q.to = q.d; }
+    run.sort((a, b) => a.d - b.d || at[b.r.key].place - at[a.r.key].place);
+    const m = run.indexOf(me), room = (i) => gap * (i === m ? 1.35 : 1);
+    for (let i = m + 1; i < run.length; i++) run[i].to = Math.max(run[i].d, run[i - 1].to + room(i - 1));
+    for (let i = m - 1; i >= 0; i--) run[i].to = Math.min(run[i].d, run[i + 1].to - room(i + 1));
+    for (const q of run) { const o = q.to - q.d; q.r.aside = q.r.aside == null || q.r === me.r ? o : q.r.aside + (o - q.r.aside) * 0.35; q.r.p = W.at(q.u + q.r.aside); }
+  }
   function drawMap(at) {
     const x = R.pen, F = R.fit; x.clearRect(0, 0, F.w, F.h); x.drawImage(R.ground, 0, 0, F.w, F.h);
     const L = R.racers.filter((r) => at[r.key]).sort((a, b) => (a.key === R.me) - (b.key === R.me) || (at[b.key].place || 99) - (at[a.key].place || 99));
-    const spots = L.map((r, i) => {
-      const s = at[r.key], mine = r.key === R.me, d = R.size * (mine ? 1.45 : 1);
-      if (!r.disc) r.disc = disc(r, d, mine);
-      F.put(s.x, s.z, _p);
-      if (!R.track.closed && L.length === 2) {      // two on a straight road stand side by side
-        const k = F.w > F.h ? 1 : 0, o = at[L[1 - i].key], v = F.put(o.x, o.z, [])[k]; _p[k] += (_p[k] < v || _p[k] === v && mine ? -0.55 : 0.55) * R.size;
-      }
-      _p[0] = clamp(_p[0], d / 2, F.w - d / 2); _p[1] = clamp(_p[1], d / 2, F.h - d / 2);
-      if (mine && s.heading != null) {      // what he looks at, under everybody
-        const a = s.heading + F.turn, len = d * 1.75, g = x.createRadialGradient(_p[0], _p[1], d * 0.4, _p[0], _p[1], len);
-        g.addColorStop(0, "#ffb300"); g.addColorStop(0.45, "rgba(255,190,30,.8)"); g.addColorStop(1, "rgba(255,198,46,0)");
-        x.fillStyle = g; x.beginPath(); x.moveTo(_p[0], _p[1]); x.arc(_p[0], _p[1], len, a - 0.4, a + 0.4); x.fill();
-      }
-      return [_p[0] - d / 2, _p[1] - d / 2, d];
-    });
-    L.forEach((r, i) => { const [px, py, d] = spots[i]; x.globalAlpha = at[r.key].out ? 0.35 : 1; x.drawImage(r.disc, px, py, d, d); });
+    if (R.track.pts.length > 2) spread(L, at);
+    else {                                          // two on a straight road stand side by side, each on his own side of it
+      const k = F.w > F.h ? 1 : 0; for (const r of L) r.p = F.put(at[r.key].x, at[r.key].z);
+      const first = L.length === 2 && (L[0].p[k] < L[1].p[k] ? 0 : 1); if (L.length === 2) L.forEach((r, i) => { r.p[k] = (k ? F.h : F.w) / 2 + (i === first ? -0.62 : 0.62) * R.size; });
+    }
+    const me = L[L.length - 1];
+    if (me && me.key === R.me && at[me.key].heading != null) {      // what you look at, under everybody
+      const [px, py] = me.p, a = at[me.key].heading + F.turn, d = R.size * 1.45, len = d * 1.75, g = x.createRadialGradient(px, py, d * 0.4, px, py, len);
+      g.addColorStop(0, "#ffb300"); g.addColorStop(0.45, "rgba(255,190,30,.8)"); g.addColorStop(1, "rgba(255,198,46,0)");
+      x.fillStyle = g; x.beginPath(); x.moveTo(px, py); x.arc(px, py, len, a - 0.4, a + 0.4); x.fill();
+    }
+    for (const r of L) {
+      const mine = r.key === R.me, d = R.size * (mine ? 1.45 : 1), half = d / 2; if (!r.disc) r.disc = disc(r, d, mine);
+      x.globalAlpha = at[r.key].out ? 0.35 : 1; x.drawImage(r.disc, clamp(r.p[0], half, F.w - half) - half, clamp(r.p[1], half, F.h - half) - half, d, d);
+    }
     x.globalAlpha = 1;
   }
 
@@ -305,7 +347,10 @@
   function table() {
     const f = R.end; ui.root.classList.remove("home");
     const sig = JSON.stringify(f.rows || 0);
-    if (sig !== R.rows && f.hold !== 0) { clearTimeout(R.leaves); R.leaves = later(f.hold || 9, stop); }      // from the last news
+    if (sig !== R.rows && f.hold !== 0) {      // it stays its time, and four seconds past the last to come home
+      const t = performance.now(), end = R.until = R.until ? Math.max(R.until, t + 4000) : t + (f.hold || 9) * 1000;
+      clearTimeout(R.leaves); R.leaves = later((end - t) / 1000, stop);
+    }
     if (sig === R.rows || !f.rows || !f.rows.length) return;
     const T = ui.table, list = T.querySelector("ol"); ui.root.classList.add("table"); ui.root.style.setProperty("--rows", f.rows.length);
     write(T.querySelector("h3 span"), f.place == null ? R.title || "" : f.place + ordinal(f.place)); write(T.querySelector("h3 b"), f.place == null ? "" : R.title || ""); write(T.lastChild, f.note || "");

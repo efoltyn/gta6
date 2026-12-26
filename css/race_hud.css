@@ -2,7 +2,7 @@
    The box the map may fill (--rh-mw, --rh-mh), the size of a racer on it (--rh-disc) and the height of the place
    numeral (--rh-place) are read from here by the script. */
 #raceHud {
-  --rh-place: 138px; --rh-disc: 27px; --rh-mw: 210px; --rh-mh: 330px; --rh-side: 18px; --rh-top: 14px; --rh-fs: 30px;
+  --rh-place: 138px; --rh-disc: 31px; --rh-mw: 230px; --rh-mh: 370px; --rh-side: 18px; --rh-top: 14px; --rh-fs: 30px;
   --t: env(safe-area-inset-top, 0px); --r: env(safe-area-inset-right, 0px); --b: env(safe-area-inset-bottom, 0px); --l: env(safe-area-inset-left, 0px);
   position: fixed; inset: 0; z-index: 21; display: none; pointer-events: none; color: #fff; font: 600 16px/1 Oswald, "Arial Narrow", sans-serif;
 }
@@ -54,20 +54,21 @@
 #raceHud.home .rh-home { display: grid; }
 #raceHud.home .rh-place, #raceHud.home .rh-clock, #raceHud.table .rh-place, #raceHud.table .rh-clock, #raceHud.table .rh-map { display: none; }
 
-.rh-table { display: none; left: 50%; top: 50%; width: min(400px, 92vw); transform: translate(-50%, -54%); border-radius: 12px; overflow: hidden;
+/* high up, so that he sees his own car under it: he is still rolling */
+.rh-table { display: none; left: 50%; top: calc(84px + var(--t)); width: min(400px, 92vw); transform: translateX(-50%); border-radius: 12px; overflow: hidden;
   background: #0d1117e8; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); --rh-row: min(32px, calc((100vh - 120px) / var(--rows, 10))); }
 #raceHud.table .rh-table { display: block; animation: rhIn .3s cubic-bezier(.2, .8, .3, 1); }
-@keyframes rhIn { from { opacity: 0; transform: translate(-50%, -48%) scale(.96); } }
+@keyframes rhIn { from { opacity: 0; transform: translate(-50%, 24px) scale(.96); } }
 .rh-table h3 { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px 10px; font: 700 30px/1 Oswald, sans-serif; border-bottom: 2px solid #ffc62e; }
 .rh-table h3 b { font-size: 15px; font-weight: 500; color: #aeb9c7; }
 .rh-table ol { padding: 5px 0; }
-.rh-table li { display: grid; grid-template-columns: 22px 26px 1fr auto 78px; align-items: center; gap: 10px; height: var(--rh-row); padding: 0 16px; font-size: 16px; font-weight: 500; }
+.rh-table li { display: grid; grid-template-columns: 22px 26px 1fr auto minmax(74px, auto); align-items: center; gap: 10px; height: var(--rh-row); padding: 0 16px; font-size: 16px; font-weight: 500; }
 .rh-table li i { text-align: right; font-weight: 700; color: #8d99a8; }
 .rh-table li.m1 i { color: #ffc62e; } .rh-table li.m2 i { color: #dbe4ee; } .rh-table li.m3 i { color: #e99a5c; }
 .rh-table li em canvas { display: block; width: calc(var(--rh-row) - 4px) !important; height: calc(var(--rh-row) - 4px) !important; max-width: 26px; max-height: 26px; }
 .rh-table li span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 1.4; }
 .rh-table li small { font-size: 13px; color: #8d99a8; }
-.rh-table li b { grid-column: 5; text-align: right; font-weight: 600; }
+.rh-table li b { grid-column: 5; text-align: right; font-weight: 600; white-space: nowrap; }
 .rh-table li.you { background: #ffc62e; color: #14100a; }
 .rh-table li.you i, .rh-table li.you small { color: #14100a; }
 .rh-table > p { padding: 9px 16px 12px; font-size: 17px; text-align: center; color: #ffc62e; }
@@ -82,12 +83,13 @@ body.touch .rh-map { bottom: auto; top: calc(112px + var(--t)); }
   #raceHud { --rh-place: 92px; --rh-disc: 22px; --rh-mw: 128px; --rh-mh: 190px; --rh-side: 12px; --rh-top: 12px; --rh-fs: 24px; }
   body.touch .rh-call { top: calc(316px + var(--t)); }
   .rh-lamps i { width: 26px; height: 26px; }
+  body.touch .rh-table { top: calc(64px + var(--t)); --rh-row: min(30px, calc((58vh - 90px) / var(--rows, 10))); }
 }
 @media (max-height: 480px) {
   #raceHud { --rh-place: 84px; --rh-disc: 20px; --rh-mw: 210px; --rh-mh: 118px; --rh-side: 12px; --rh-top: 8px; --rh-fs: 22px; }
   body.touch .rh-place { top: calc(6px + var(--t)); left: calc(66px + var(--l)); flex-direction: row; align-items: center; }
-  body.touch .rh-map { top: calc(74px + var(--t)); }
-  .rh-table { transform: translate(-50%, -50%); }
+  body.touch .rh-map { top: calc(94px + var(--t)); }
+  .rh-table, body.touch .rh-table { top: calc(12px + var(--t)); background: #0d1117c4; --rh-row: min(30px, calc((100vh - 104px) / var(--rows, 10))); }
   .rh-lamps i { width: 24px; height: 24px; }
   .rh-table h3 { padding: 7px 14px 6px; font-size: 22px; }
   .rh-table > p { padding: 4px 14px 8px; }

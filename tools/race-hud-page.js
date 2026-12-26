@@ -26,7 +26,7 @@ window.raceHudFake = function (kind, opt) {
     let x, z, h; if (s < L) { x = s - L / 2; z = K.r + d; h = 0; } else { const t = (s - L) / K.r; x = L / 2 + Math.sin(t) * (K.r + d); z = Math.cos(t) * (K.r + d); h = -t; }
     return back ? { x: -x, z: -z, h: h + Math.PI } : { x, z, h };
   }
-  const pts = []; for (let s = 0; s <= (K.open ? K.dist : lap - 5); s += K.open ? 20 : 5) { const p = at(s, 0); pts.push([p.x, p.z]); }
+  const pts = []; for (let s = 0; s <= (K.open ? K.dist : lap - 5); s += K.open ? K.dist : 5) { const p = at(s, 0); pts.push([p.x, p.z]); }
   const track = { pts, closed: !K.open, start: pts[0] };
   if (K.chute) {                                        // the gate stands down the chute, on the back straight's own line
     const g = at(S0, 0), e = at(joins + 60, 0); track.start = [g.x, g.z]; track.finish = pts[0]; track.chute = [[g.x, g.z], [e.x, e.z]];
@@ -44,7 +44,7 @@ window.raceHudFake = function (kind, opt) {
     const pos = {}, my = run.findIndex((q) => q.i === K.me), gap = (q) => (q ? (kind === "sprint" ? Math.abs(Math.round(q.m - run[my].m)) + " m" : Math.abs(q.m - run[my].m) / K.v) : null);
     run.forEach((q, k) => { const p = at(S0 + q.m, 2 + (q.i * 5 % 7)); pos[q.r.key] = { x: p.x, z: p.z, heading: p.h, place: k + 1 }; });
     const m = run[my].m, done = Math.max(0, Math.floor(m / lap));
-    HUD.update({ time: t, lap: done + 1, left: dist - m, place: my + 1, last: done ? lap / K.v + done * 0.07 : null, best: done ? lap / K.v + 0.07 : null, ahead: gap(run[my - 1]), behind: gap(run[my + 1]), racers: pos });
+    HUD.update({ time: t, lap: done + 1, left: dist - m, place: my + 1, last: done ? lap / K.v + done * 0.07 : null, best: done ? lap / K.v + 0.07 : null, ahead: gap(run[my - 1]), behind: gap(run[my + 1]), note: opt.word, racers: pos });
     if (run.every((q) => home[q.i]) || home[K.me] && t > home[K.me] + 6) F.done || (F.done = true, HUD.finish({ place: my + 1, time: home[K.me], hold: 0, note: opt.note || (kind === "sprint" ? "Won $400" : ""), rows: run.map((q, k) => ({ key: q.r.key, place: k + 1, label: q.r.label, time: home[q.i] || "", you: q.i === K.me })) }));
     return { place: my + 1, m };
   }

@@ -75,14 +75,14 @@
     } else if (s.said) { s.said = 0; H.say("GO","go",1); }
     place(q,"me",q.player,q.playerM); place(q,"them",q.rival,q.rivalM);
     AT.me.place = lead ? 1 : 2; AT.them.place = lead ? 2 : 1;
-    H.update({ time:s.phase === "run" ? q.elapsed : 0, left:q.distance-q.playerM, place:AT.me.place, racers:AT,
+    H.update({ time:s.phase === "run" ? q.elapsed : 0, left:q.distance-q.playerM, place:s.phase === "run" ? AT.me.place : 0, racers:AT,
       ahead:lead ? null : gap, behind:lead ? gap : null });
   }
   function result(s, text, how) {
     const q = s.q, H = C.raceHud;
     if (H.on() !== "street") return;
     if (how === "void" || C.player.dead) { off = 2.5; H.say(text,"",2.5); return; }
-    const win = how === "win", d = Math.max(1,Math.round(Math.abs(q.playerM-q.rivalM))) + " m behind";
+    const win = how === "win", d = "+" + Math.max(1,Math.round(Math.abs(q.playerM-q.rivalM))) + " m";
     const row = (key,label,t,won) => ({ key, label, you:key === "me", place:won ? 1 : 2, time:t || (q.reason === "finish" ? d : "Off") });
     const me = row("me","You",q.playerTime,win), them = row("them",s.name,q.rivalTime,!win);
     H.finish({ place:me.place, time:q.playerTime || "", rows:win ? [me,them] : [them,me], note:text, hold:5 });
