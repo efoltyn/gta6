@@ -1279,7 +1279,7 @@
     }
 
     // ---- the gear: down for the ground and approach, up in the fight ----------------------
-    const gearDown = !air || (agl < 60 && spd < 110);
+    const gearDown = ctx?.flightGear ?? (!air || (agl < 60 && spd < 110));
     const gT = gearDown ? 0 : 1;
     R.gearUp = snap ? gT : clamp(R.gearUp + Math.sign(gT - R.gearUp) * dt / 8, 0, 1);
     const gu = R.gearUp, fold = gu < 0.6 ? gu / 0.6 : 1, shut = gu < 0.6 ? 0 : (gu - 0.6) / 0.4;

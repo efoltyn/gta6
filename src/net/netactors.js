@@ -566,14 +566,14 @@
     s.bank = a.z; s.pitch = a.x; s.heading = a.y;
     if (first) {
       const type = R.fly.type;
-      const profile = type === "single" ? "prop" : type === "narrowbody" || type === "b2_spirit" ? "airliner" :
+      const profile = type === "single" ? "prop" : type === "narrowbody" ? "airliner" : type === "b2_spirit" ? "spirit" :
         type === "f35" ? "jet" : type === "a400m" ? "cargo" : type === "b52" ? "bomber" : type;
       s.row = CBZ.cityWingRow?.(profile);
     }
     const row = s.row;
     const vs = row?.vstall || 20;
     if (first) s.gear = agl < 45 ? 1 : 0;
-    if (agl < 30 || (s.vy < -.5 && agl < Math.min(220,Math.max(-9*s.vy, v < vs*1.7 ? 160 : 0)))) s.gear = 1;
+    if (agl < 30 || (s.vy < -.5 && agl < Math.min(220,Math.max(-10*s.vy, v < vs*1.7 ? 160 : 0)))) s.gear = 1;
     else if (agl > 45 && (s.vy > .5 || agl > 240 || v >= vs*1.7 && s.vy >= 0)) s.gear = 0;
     s.flap = agl < 300 && v < vs*1.8 ? .65 : 0;
     s.lights = agl > 2 ? "on" : "nav"; s.landing = agl < 250;

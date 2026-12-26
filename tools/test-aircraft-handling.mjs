@@ -72,11 +72,27 @@ for(const type of ['single','turboprop','bizjet','narrowbody','widebody','b52','
   if(!ids.includes(type)&&type!=='loaded')check(c._afs.gear===0&&gear===0,type+' cruise gear');
   if(!ids.includes(type)&&type!=='loaded')check(C.cockpitFlightState(c,{}).gear===(type==='single'),type+' gear gauge');
   check(Math.abs(c.pos.y-500)<.01&&Math.abs(c.pos.z-2*speed)<.1,type+' stable trimmed cruise');
+  if(ids.includes(type)){
+    check(c.gearDown===false && !C.cockpitFlightState(c,{}).gear,type+' airborne start with gear up');
+    c=spawn({speed:65,alt:118,pitch:-.11});
+    run(60,1);
+    check(c._gearCmd===1 && !c.gearDown,type+' starts lowering on approach');
+    run(60,8.3);
+    check(c.pos.y>8 && c.gearDown && C.cockpitFlightState(c,{}).gear,type+' wheels locked before touchdown');
+    c=spawn({speed});run(30,2);
+  }
+  if(type==='b2_spirit'){
+    const st=c.group.userData.rig.state;
+    check(c.flightProfile==='spirit' && c.airClass==='airliner' && st.gearK<.01,'B-2 cruise gear and profile');
+    run(60,1.2,{e:true});
+    check(c.airspeed<speed-.75 && st.surfs.some(s=>s.split && s.o>.05),'split-flap yaw trades speed for drag');
+  }
   const turn=[];
   for(const hz of [24,30,60,120]){
     c=spawn({speed:type==='f35'?220:90});
     run(hz,1.5,{d:true},has('phone')?{x:1,y:0}:null);
     turn.push(c.heading);
+    if(type==='b2_spirit'||type==='a400m')check(Math.abs(c.group.userData.rig.state.lean.rotation.z)<.001,type+' canopy and camera bank together');
     check(c.heading<-.1&&c.roll>0&&c.pos.x<0,type+' right bank');
   }
   check(Math.max(...turn)-Math.min(...turn)<.003,type+' turn drift');
@@ -89,6 +105,7 @@ for(const type of ['single','turboprop','bizjet','narrowbody','widebody','b52','
   log(type,c.airClass,c.flightProfile||'-','takeoff m',rolls.map(fmt),'turn rad',turn.map(fmt),'gear',gear??'mil','brake m',fmt(c.pos.z));
 }
 check(rows.single<rows.turboprop && rows.turboprop<rows.bizjet && rows.bizjet<rows.narrowbody && rows.narrowbody<rows.widebody, 'wing classes');
+check(Math.abs(rows.b2_spirit-rows.narrowbody)>15 && rows.b2_spirit>rows.bizjet,'distinct flying wing');
 check(rows.loaded>1.3*rows.a400m && rows.b52>rows.f35*1.8,'heavy and loaded runs');
 for(const type of ['heli','vip','news','medical','police','uh60_black_hawk','ah64_apache']){
   const lift=[],fwd=[],land=[];

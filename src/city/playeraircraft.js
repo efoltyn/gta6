@@ -100,6 +100,9 @@
     bizjet:   { vmax: 255, thrust: 9.3, dragK: 0.000120, vstall: 37, vminfly: 30, vr: 47, wheel: 13, gacc: 12, rollMax: 0.75, rollRate: 1.80, rollGain: 5.0, turnK: 0.61, pitchMax: 0.55, pitchRate: 0.65, bleed: 9.8, autoLevel: 1.0, span: 20 },
     widebody: { vmax: 252, thrust: 8.3, dragK: 0.000110, vstall: 51, vminfly: 43, vr: 66, wheel: 31, gacc: 9,  rollMax: 0.54, rollRate: 0.78, rollGain: 3.5, turnK: 0.36, pitchMax: 0.34, pitchRate: 0.35, bleed: 9.8, autoLevel: 0.9, span: 56 },
     bomber:   { vmax: 238, thrust: 8.4, dragK: 0.000124, vstall: 48, vminfly: 40, vr: 63, wheel: 28, gacc: 9,  rollMax: 0.52, rollRate: 0.74, rollGain: 3.5, turnK: 0.36, pitchMax: 0.36, pitchRate: 0.36, bleed: 9.8, autoLevel: 0.9, span: 56 },
+    // Flying wing. The drag rudders trade speed for yaw and the
+    // flight computer settles the bank quickly when the stick centres.
+    spirit:   { vmax: 254, thrust: 8.9, dragK: .000112, vstall: 43, vminfly: 35, vr: 59, wheel: 23, gacc: 10, rollMax: .61, rollRate: .87, rollGain: 3.7, turnK: .38, pitchMax: .39, pitchRate: .39, bleed: 9.8, autoLevel: 1.35, span: 52.43, splitDrag: .32 },
     cargo:    { vmax: 204, thrust: 9.6, dragK: 0.000195, vstall: 42, vminfly: 34, vr: 54, wheel: 21, gacc: 11, rollMax: 0.64, rollRate: 1.20, rollGain: 4.3, turnK: 0.46, pitchMax: 0.46, pitchRate: 0.50, bleed: 9.8, autoLevel: 1.0, span: 42 },
     jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
     airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, wheel: 26, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
@@ -478,7 +481,8 @@
     if (unit === "b52") return "bomber";
     if (model === "single") return "prop";
     if (model === "bizjet" || model === "widebody" || model === "turboprop") return model;
-    if (model === "narrowbody" || rec.b2 || unit === "b2_spirit") return "airliner";
+    if (rec.b2 || unit === "b2_spirit") return "spirit";
+    if (model === "narrowbody") return "airliner";
     if (rec.flightKind === "privatejet") return "bizjet";
     if (rec.flightKind === "turboprop") return "turboprop";
     return craft.airClass;
@@ -554,7 +558,7 @@
       rotorRate: null,         // eased rotor spin rate (spin-up/spin-down)
     };
     craft.flightProfile = flightProfile(craft);
-    if (craft.flightProfile === "bomber") {
+    if (craft.flightProfile === "bomber" || craft.flightProfile === "spirit") {
       craft.airClass = "airliner";
       grp.userData.cockpitClass = "bomber";
     }
@@ -1021,9 +1025,12 @@
     // history at cruise, so the move from the apron is never a flight step.
     const ud = craft.group.userData;
     if (alt - gy >= 45 && CBZ.airframes && CBZ.airframes.poseGear) CBZ.airframes.poseGear(craft.group, 0);
-    if (ud && (ud.unitId === "f35" || ud.unitId === "b2_spirit") && ud.rig) {
-      if (ud.rig.settle) ud.rig.settle();
-      if (ud.setGear && alt - gy >= 25) ud.setGear(0);
+    if (ud && ["f35", "b2_spirit", "a400m", "b52"].includes(ud.unitId) && ud.rig) {
+      if (ud.rig.settle) ud.rig.settle({agl:alt - gy});
+      if (alt - gy >= 25) {
+        if (ud.setGear) ud.setGear(0);
+        else if (ud.rig.setGear) ud.rig.setGear(0);
+      }
     }
     return craft;
   };
@@ -2152,6 +2159,17 @@
   // RATES the flight model produces, flaps run out slow and low, props/fans
   // spool with the throttle, beacon on with the engines, strobes airborne,
   // landing lights low. City/airframes.js does the posing; this reads state.
+  // Allow time for wheel travel, including the nine-second flying wing.
+  // Use the prior command through the transition band to avoid cycling.
+  function gearTarget(craft, agl, prior) {
+    const row = WING_V2[craft.flightProfile || craft.airClass];
+    const vs = row ? row.vstall * Math.sqrt(1 + (craft.load || 0)) : 20;
+    const speed = craft.airspeed ?? craft.speed ?? 0;
+    const vertical = craft.vy || 0, descent = Math.max(0, -vertical);
+    if (craft.onGround || agl < 30 || (descent > .5 && agl < Math.min(220, Math.max(10 * descent, speed < vs * 1.7 ? 160 : 0)))) return 1;
+    if (agl > 45 && (vertical > .5 || agl > 240 || (speed >= vs * 1.7 && descent < .1))) return 0;
+    return prior ?? (agl < 45 ? 1 : 0);
+  }
   function animateAirframe(craft, agl, dt) {
     const grp = craft.group, ud = grp.userData;
     const AF = CBZ.airframes;
@@ -2168,7 +2186,17 @@
         _milDrive.thr = craft.kind === "heli" ? (craft.rotorRate || 0) / 30 : craft.thr || 0;
         _milDrive.agl = agl;
         _milDrive.speed = Math.abs(craft.speed || 0); _milDrive.vy = craft.vy || 0;
+        const wing = craft.kind !== "heli";
+        _milDrive.gear = wing ? (craft._gearCmd = gearTarget(craft, agl, craft._gearCmd)) : null;
         CBZ.milAirDrive(grp, _milDrive, dt);
+        const state = ud.rig?.state;
+        if (wing && state) {
+          const travel = state.gearK ?? (state.gearUp != null ? 1 - state.gearUp : state.gear);
+          if (typeof travel === "number") {
+            craft.gearDown = travel >= .99;
+            if (ud.setGear) ud.gearDown = travel;
+          }
+        }
       }
       return;
     }
@@ -2182,11 +2210,7 @@
     const C = WING_V2[craft.flightProfile || craft.airClass] || null;
     const vs = C ? C.vstall * Math.sqrt(1 + (craft.load || 0)) : 20;
     const as = craft.airspeed != null ? craft.airspeed : (craft.speed || 0);
-    // The civil actuator needs seven seconds. Use time to contact as well as
-    // approach speed and keep the gear tucked on a level airborne start.
-    const descent = Math.max(0, -(craft.vy || 0));
-    if (craft.onGround || agl < 30 || (descent > 0.5 && agl < Math.min(220, Math.max(9 * descent, as < vs * 1.7 ? 160 : 0)))) st.gear = 1;
-    else if (agl > 45 && ((craft.vy || 0) > 0.5 || agl > 240 || as >= vs * 1.7 && descent < 0.1)) st.gear = 0;
+    st.gear = gearTarget(craft, agl, st.gear);
     st.ail = Math.max(-1, Math.min(1, rr * 1.2 + (craft.roll || 0) * 0.4));
     st.elev = Math.max(-1, Math.min(1, pr * 1.5));
     st.rud = Math.max(-1, Math.min(1, craft.onGround ? hr * 1.2 : hr * 0.6));

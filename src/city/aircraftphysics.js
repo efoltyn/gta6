@@ -421,7 +421,10 @@
     let v = st.airspeed || 0;
     let pitch = st.pitch || 0, roll = st.roll || 0;
     const thrust = env.dead ? 0 : st.thr * C.thrust * (env.thrustMul != null ? env.thrustMul : 1);
-    const drag = C.dragK * v * v * (1 + (env.ramp || 0) * 0.5);
+    // A flying wing yaws by opening the split flaps on one side.
+    // Leave nosewheel steering and straight, trimmed cruise untouched.
+    const split = C.splitDrag && !onGround ? C.splitDrag * Math.abs(yIn) : 0;
+    const drag = C.dragK * v * v * (1 + (env.ramp || 0) * 0.5 + split);
     v += (thrust - drag) * dt / mass;
     v -= C.bleed * Math.sin(pitch) * dt;
     if (onGround) {

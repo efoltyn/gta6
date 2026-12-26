@@ -87,12 +87,13 @@
   }
   /* THE UNIT'S LOOK, one step (the battle's vehAnimate). `agl` is the flight's
      own height when somebody flies it, else measured. */
-  function animateUnit(veh, dt, agl) {
+  function animateUnit(veh, dt, agl, flightGear) {
     if (!veh || !(dt > 0)) return;
     if (veh.group && veh.group.userData.stood && CBZ.parkPack) CBZ.parkPack.wake(veh.group);      // (it moves: its own parts again)
     veh.stirT = CBZ.now || 0;
     const c = veh.actx;
     c.t += dt; c.dt = dt;
+    c.flightGear = flightGear;
     c.dead = !!veh.dead; c.wreck = !!veh.vs.wreck; c.burning = !!(veh.vs.burning || veh.burnT > 0);
     c.agl = agl != null ? agl : veh.pos.y - groundAt(veh.pos.x, veh.pos.z);
     c.speed = veh.ds.v; c.vy = veh.ds.vy || 0; c.yawRate = veh.ds.w || 0;
@@ -160,7 +161,7 @@
       // the player at the stick: the unit's rig reads the throttle and the
       // trigger off the flight instead of off a battle mission
       veh.flownBy = s.pilot || null;
-      animateUnit(veh, dt, s.agl);
+      animateUnit(veh, dt, s.agl, s.gear);
     };
     if (def.drive === "rotor") g.userData.rotorcraft = true;
     // first look: parked, the crew out, wheels down on the stand. An airframe

@@ -516,12 +516,8 @@
     ud.b2Ladder.scale.y = Math.max(0.001, e);
   });
 
-  // ---- FEEL STAMP — the moment the flight controller takes the B-2, shape
-  // the craft ONCE: the heavy/stable "airliner" WING_V2 row (fast, stately —
-  // vmax 105, low roll/pitch authority, strong auto-level: a strategic
-  // bomber, not a knife-fighter), a small defensive missile load, and the
-  // bomb magazine. Done from OUR file so the flight-model module (another
-  // agent's active surface) stays untouched.
+  // Keep the heavy aircraft class for the autopilot and HUD. The
+  // flying wing has its own handling row in playeraircraft.js.
   // A B-2 carries 80x Mk-82 or 16x 2000 lb-class. We fly the 2000 lb loadout,
   // so 16 iron + 4 of them swapped for guidance kits.
   const B2_BOMBS = 16, B2_MISSILES = 8, B2_JDAMS = 4, B2_NUKES = 3;
@@ -537,7 +533,8 @@
   CBZ.strategicEquipB2 = function (c) {
     if (!c || c._b2 || !isB2Rec(c.sourceRec)) return;
     c._b2 = true;
-    c.airClass = "airliner";                     // the heavy/stable row
+    c.airClass = "airliner";
+    c.flightProfile = "spirit";
     c.ammo = Math.min(c.ammo, B2_MISSILES);
     c.maxAmmo = B2_MISSILES;
     c.bombAmmo = B2_BOMBS;
@@ -575,7 +572,7 @@
         _bayOpen = Math.max(0, Math.min(1, _bayOpen));
         ud.setBay(_bayOpen);
       }
-      if (ud.setGear && !sorties.some(function (q) { return q.rec === activeB2; })) {
+      if (ud.setGear && c?._gearCmd == null && !sorties.some(function (q) { return q.rec === activeB2; })) {
         let gw = 1;
         if (c && c.pos) {
           const agl = c.pos.y - (CBZ.floorAt ? (CBZ.floorAt(c.pos.x, c.pos.z) || 0) : 0);

@@ -996,7 +996,7 @@
     const F = R.force;
     wantDoors(R, veh, ctx, _want);
     let bayT = (_want.bay || R.clock < R.bayHold) ? 1 : 0, gunT = (_want.gun || R.clock < R.gunHold) ? 1 : 0;
-    let gearT = agl < 8 && !dead ? 1 : 0;
+    let gearT = dead ? 0 : (ctx?.flightGear ?? (agl < 8 ? 1 : 0));
     if (F) {
       if (F.bay != null) bayT = F.bay; if (F.gun != null) gunT = F.gun; if (F.gear != null) gearT = F.gear;
       if (F.canopy != null) { R.canopyK = clamp(F.canopy, 0, 1); poseCanopy(R); }

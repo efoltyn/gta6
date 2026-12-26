@@ -1239,7 +1239,7 @@
     };
     const rig = {
       turret: null,
-      settle: function () { R.seeded = false; tick(R, true, 0, null); },
+      settle: function (o) { R.seeded = false; tick(R, true, 0, o && isFinite(o.agl) ? o : null); },
       muzzleWorld: function (out, shot) { return worldAt(R.nodes.ramp, 0, 1.2, -5.0, out); },
       fire: function () {},
       canFire: function () { return false; },
@@ -1662,7 +1662,13 @@
 
     // ---- the bank: the coordinated angle for this turn, a transport's 30 deg at most;
     //      the battle's own roll is replaced (the lean node takes the difference)
-    if (airborne && !dead) {
+    if (ctx?.flightGear != null) {
+      // The piloted aircraft already owns the complete attitude. Keep
+      // its deck, tied loads, camera and the remote hull on that frame.
+      R.bankRate = dt > 0 ? (g.rotation.z - R.bank) / dt : 0;
+      R.bank = g.rotation.z;
+      R.lean.rotation.z = R.lean.rotation.x = 0;
+    } else if (airborne && !dead) {
       const want = -clamp(Math.atan(spd * R.yawRate / G0), -0.52, 0.52);
       const b0 = R.bank;
       R.bank += (want - R.bank) * (snap ? 1 : Math.min(1, dt * 1.6));
@@ -1718,7 +1724,7 @@
       hinge(N.cdoor, A.x, -1.05 * rs);
     }
     // ---- gear: down parked, up into the sponsons and the nose bay in flight
-    const gearT = airborne || (dead && !R.crashed) ? 0 : 1;
+    const gearT = ctx?.flightGear ?? (airborne || (dead && !R.crashed) ? 0 : 1);
     R.gear = snap ? gearT : clamp(R.gear + Math.sign(gearT - R.gear) * dt / 6, 0, 1);
     const gs = smooth(0, 1, R.gear);
     N.gearL.position.y = NODES.gearL[1][1] + (1 - gs) * 1.25;
@@ -1726,7 +1732,7 @@
     N.gearN.position.y = NODES.gearN[1][1] + (1 - gs) * 0.95;
     N.gearN.rotation.x = -(1 - gs) * 0.35;
     // ---- flaps (drop setting on the run-in), ailerons, elevators, rudder
-    const flapT = airborne && (runIn || jumping || cdsRun) ? 0.30 : 0;
+    const flapT = airborne && (runIn || jumping || cdsRun || (ctx?.flightGear === 1 && spd < 95)) ? 0.30 : 0;
     R.flap = snap ? flapT : R.flap + clamp(flapT - R.flap, -dt * 0.08, dt * 0.08);
     const ailT = dead ? 0 : clamp(R.bankRate * 0.6 + (R.bank - (airborne ? -clamp(Math.atan(spd * R.yawRate / G0), -0.52, 0.52) : 0)) * 0.8, -0.35, 0.35);
     R.ail += (ailT - R.ail) * Math.min(1, dt * 6 + (snap ? 1 : 0));

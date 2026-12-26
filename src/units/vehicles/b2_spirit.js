@@ -1384,7 +1384,12 @@
     // ---- bank: the coordinated-turn angle, not the runtime's steer roll -------------
     const kB = snap ? 1 : Math.min(1, dt * 1.5);
     const bank0 = R.bank;
-    if (R.flying && !dead) R.bank += (clamp(-Math.atan(spd * R.yawRate / 9.81), -0.8, 0.8) - R.bank) * kB;
+    // The player controller banks the whole aircraft, including its
+    // camera. A second bank on the wing would roll the cockpit around
+    // the stationary pilot. AI still needs a bank inferred from its path.
+    const flown = g.userData.craft?.flightProfile === "spirit";
+    if (flown) R.bank = g.rotation.z;
+    else if (R.flying && !dead) R.bank += (clamp(-Math.atan(spd * R.yawRate / 9.81), -0.8, 0.8) - R.bank) * kB;
     else R.bank += (0 - R.bank) * kB;
     if (dt > 0) R.bankRate += ((R.bank - bank0) / dt - R.bankRate) * Math.min(1, dt * 4);
     R.lean.rotation.z = R.flying && !dead ? R.bank - g.rotation.z : 0;
@@ -1412,7 +1417,7 @@
       } else S.flaps[0].node.rotation.x = S.flaps[0].sgn * S.d;
     }
     // ---- gear: up above 25 m, down on the stand and on a slow, low approach ------------
-    const gearWant = R.crashed ? 0 : (agl > 25 || (R.flying && spd > 110) ? 0 : 1);
+    const gearWant = R.crashed ? 0 : (ctx?.flightGear ?? (agl > 25 || (R.flying && spd > 110) ? 0 : 1));
     if (snap) R.gearK = gearWant; else R.gearK += clamp(gearWant - R.gearK, -dt / 9, dt / 9);
     if (R.crashed) R.gearK = 0;
     // ---- bays: open for the run, hold after the release, then shut; index the launcher --
