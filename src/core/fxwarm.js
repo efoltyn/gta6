@@ -1512,7 +1512,9 @@
       if (!ready) { try { ready = !p.isReady || p.isReady() === true; } catch (e) { ready = true; } }
       if (!ready) return;
       MASK_WARM.inFlight = null;
-      if (!pilot) return;
+      // Give the driver's normal draw queue a frame between shader links,
+      // even in a chase. A completion poll and a fresh compile can contend.
+      return;
     }
     if (MASK_WARM.i >= MASK_WARM.list.length) return;
     const entry = MASK_WARM.list[MASK_WARM.i];
