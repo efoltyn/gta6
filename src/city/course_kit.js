@@ -29,7 +29,7 @@
 
   // ------------------------------------------------------------------ places
   const SITES = {
-    gang: { horse: { x: 750, z: -1750, q: 1 }, dog: { x: -1600, z: 880, q: 2 } },
+    gang: { horse: { x: 750, z: -1750, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
     frontier: { horse: { x: 660, z: -490, q: 2 }, dog: { x: 1660, z: -800, q: 0 } },
   };
   const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
@@ -177,7 +177,7 @@
     // a square or round member from a to b
     bar(ax, ay, az, bx, by, bz, t, hex, tt) { return this.rod(ax, ay, az, bx, by, bz, t * 0.7071, hex, 4, (tt || t) * 0.7071); }
     rod(ax, ay, az, bx, by, bz, r, hex, seg, r2, cap) {
-      seg = seg || 6; r2 = r2 == null ? r : r2; let dx = bx - ax, dy = by - ay, dz = bz - az; const l = Math.hypot(dx, dy, dz) || 1; dx /= l; dy /= l; dz /= l;
+      seg = seg || 6; r2 = r2 == null ? r : r2; let dx = bx - ax, dy = by - ay, dz = bz - az; const l = Math.hypot(dx, dy, dz); if (l < 1e-5) return this; dx /= l; dy /= l; dz /= l;
       let ux, uy, uz; if (Math.abs(dy) > 0.95) { ux = 1; uy = 0; uz = 0; } else { ux = -dz; uy = 0; uz = dx; const m = Math.hypot(ux, uz); ux /= m; uz /= m; }
       if (Math.abs(dy) > 0.95) { const k = ux * dx + uy * dy + uz * dz; ux -= dx * k; uy -= dy * k; uz -= dz * k; const m = Math.hypot(ux, uy, uz); ux /= m; uy /= m; uz /= m; }
       const wx = dy * uz - dz * uy, wy = dz * ux - dx * uz, wz = dx * uy - dy * ux, sq = seg === 4, n0 = this.n;
@@ -188,6 +188,8 @@
       if (cap !== false && l > 0.02 && r2 > 0.03) { const m = this.v(bx, by, bz, dx, dy, dz, hex); for (let k = 0; k < seg; k++) { const a = (k + (sq ? 0.5 : 0)) / seg * 2 * PI, i = this.v(bx + (ux * Math.cos(a) + wx * Math.sin(a)) * r2, by + (uy * Math.cos(a) + wy * Math.sin(a)) * r2, bz + (uz * Math.cos(a) + wz * Math.sin(a)) * r2, dx, dy, dz, hex); if (k) this.I.push(m, i - 1, i); if (k === seg - 1) this.I.push(m, i, m + 1); } }
       return this;
     }
+    // a wheel on an axle along z, its tyre and its hub
+    wheel(x, y, z, r, w, hub, tyre) { for (const f of [-1, 1]) { this.rod(x, y, z, x, y, z + f * w / 2, r, tyre || 0x1a1b1c, 16); this.rod(x, y, z, x, y, z + f * (w / 2 + 0.015), r * 0.55, hub, 12); } return this; }
     // turned on a lathe: prof [[r, y], ...] bottom to top; flat: a face to each side (a spire of eight sides)
     lathe(x, y, z, prof, seg, hex, flat, a0) {
       const C = Array.isArray(hex) ? k => hex[k % hex.length] : () => hex; a0 = a0 || 0;
@@ -212,8 +214,8 @@
       for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) {
         const a = at(i - 1, j), b = at(i + 1, j), c = at(i, j - 1), d = at(i, j + 1), g = at(i, j);
         const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - c[0], vy = d[1] - c[1], vz = d[2] - c[2];
-        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz) || 1;
-        this.v(g[0], g[1], g[2], nx / l, ny / l, nz / l, g[3], g[4], g[5]);
+        const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = Math.hypot(nx, ny, nz);
+        if (l < 1e-9) this.v(g[0], g[1], g[2], 0, 1, 0, g[3], g[4], g[5]); else this.v(g[0], g[1], g[2], nx / l, ny / l, nz / l, g[3], g[4], g[5]);
       }
       for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const p = n0 + j * (nu + 1) + i, q = p + nu + 1; this.I.push(p, p + 1, q + 1, p, q + 1, q); }
       return this;
@@ -249,7 +251,7 @@
   // ------------------------------------------------------------------ pictures
   const canvas = (w, h) => { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; };
   const texture = (w, h, paint, name, o) => {
-    const t = CBZ.lazyCanvasTexture ? CBZ.lazyCanvasTexture(w, h, paint, { name }) : (() => { const c = canvas(w, h); paint(c.getContext("2d"), w, h); return new THREE.CanvasTexture(c); })();
+    const t = CBZ.lazyCanvasTexture ? CBZ.lazyCanvasTexture(w, h, x => paint(x, w, h), { name }) : (() => { const c = canvas(w, h), it = paint(c.getContext("2d"), w, h); if (it && it.next) while (!it.next().done) {} return new THREE.CanvasTexture(c); })();
     t.name = name; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = PHONE ? 2 : 8; if (!o || o.repeat !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t;
   };
   const once = {}, keep = (k, f) => once[k] || (once[k] = f());
@@ -300,9 +302,9 @@
   strip("folk", 8.64, 0.95, 60, (x, W, H) => {                                           // a row of people seated, for whoever is far off
     for (let i = 0; i < 16; i++) { if (hash(i, 11) < 0.16) continue; const X = (i + 0.5) * W / 16 + hash(i, 1) * 8 - 4, y = 14 + hash(i, 2) * 5; x.fillStyle = COATS[(hash(i, 3) * COATS.length) | 0]; rnd(x, X - 14, y + 10, 28, H, [9, 9, 0, 0]); x.fillStyle = ["#c99a78", "#8a5d42", "#e0b594", "#6b4733"][(hash(i, 4) * 4) | 0]; x.beginPath(); x.arc(X, y, 8, 0, 7); x.fill(); x.fillStyle = hash(i, 5) < 0.6 ? HATS[(hash(i, 6) * HATS.length) | 0] : "#3a2a20"; x.beginPath(); x.ellipse(X, y - 5, hash(i, 5) < 0.6 ? 12 : 8, 5, 0, 0, 7); x.fill(); }
   });
-  const cutouts = () => keep("cut", () => texture(CW, CH, x => {
+  const cutouts = () => keep("cut", () => texture(CW, CH, function* (x) {
     x.clearRect(0, 0, CW, CH);
-    for (const k in CUT) { const c = CUT[k]; x.save(); x.beginPath(); x.rect(0, c.y0, CW, c.px); x.clip(); x.translate(0, c.y0); c.draw(x, CW, c.px); x.restore(); }
+    for (const k in CUT) { const c = CUT[k]; x.save(); x.beginPath(); x.rect(0, c.y0, CW, c.px); x.clip(); x.translate(0, c.y0); c.draw(x, CW, c.px); x.restore(); yield; }
   }, "course-cut"));
   // a run of a cut-out from a to b, standing up (up: another way it stands), h metres high or its own height
   Bag.prototype.cut = function (name, a, b, hex, h, up) {
@@ -318,6 +320,38 @@
     this.cut("leaf", [ax + nx, y, az + nz], [bx + nx, y, bz + nz], 0xffffff, h); this.cut("leaf", [bx - nx, y, bz - nz], [ax - nx, y, az - nz], 0xffffff, h); this.cut("leaf", [ax - nx, y, az - nz], [ax + nx, y, az + nz], 0xffffff, h); this.cut("leaf", [bx + nx, y, bz + nz], [bx - nx, y, bz - nz], 0xffffff, h);
     this.cut("leaf", [ax + nx, y + h - 0.05, az + nz], [bx + nx, y + h - 0.05, bz + nz], 0xffffff, w, [-nx * 2 / w, 0.04, -nz * 2 / w]); return this;
   };
+
+  /* Corrugated sheets side by side: o a corner, u the way they lie next to each other, v the way they run (length len), both of
+     length 1; n sheets. of(i) says of sheet i { hex, rust 0..1, skip, lift, len }; seen from both sides. */
+  const lerpHex = (a, b, k) => (mix(a >> 16, b >> 16, k) << 16) | (mix(a >> 8 & 255, b >> 8 & 255, k) << 8) | mix(a & 255, b & 255, k);
+  Bag.prototype.tin = function (o, u, v, n, len, of, w) {
+    w = w || 0.92; const N = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]], R = PHONE ? 4 : 6, nu = R * (PHONE ? 2 : 4), nv = 4;
+    for (let i = 0; i < n; i++) {
+      const q = of(i) || {}; if (q.skip) continue; const L = q.len || len, r0 = q.rust || 0;
+      for (const f of [0, 1]) this.sheet(nu, nv, (a, j, p) => {
+        const k = f ? 1 - a / nu : a / nu, b = j / nv, c = Math.cos(k * R * 2 * PI) * 0.028 + (q.lift || 0) * (1 - b) * (0.4 + k) + (i & 1 ? 0.006 : 0), x = i * w + k * (w + 0.05), y = b * L - (hash(i, 7) - 0.5) * 0.1;
+        p.x = o[0] + u[0] * x + v[0] * y + N[0] * c; p.y = o[1] + u[1] * x + v[1] * y + N[1] * c; p.z = o[2] + u[2] * x + v[2] * y + N[2] * c;
+        const e = clamp(r0 * (0.4 + 1.1 * Math.abs(b - 0.45) * 2) + (hash(i * 7 + Math.floor(k * R), 3) - 0.5) * 0.5 * r0, 0, 1); p.hex = lerpHex(q.hex || 0x9aa19e, hash(i, j) < 0.5 ? 0x8a4a28 : 0x6e3820, e);
+      });
+    }
+    return this;
+  };
+  // how much of the floodlight falls where: of(x, z) 0..1.1, for every corner drawn so far that the floodlights light
+  Bag.prototype.glow = function (of) { for (let i = 0; i < this.n; i++) if (this.K[i * 4 + 3] === LIT.flood) this.K[i * 4 + 3] = clamp(of(this.P[i * 3], this.P[i * 3 + 2]), 0.04, 1.1) * 128; return this; };
+  // a flat piece of land of any outline, with holes; its picture 4 m wide
+  Bag.prototype.land = function (outline, holes, y, hex) {
+    const V = p => new THREE.Vector2(p[0], p[1]), A = outline.map(V), H = holes.map(h => h.map(V)); if (THREE.ShapeUtils.isClockWise(A)) A.reverse(); for (const h of H) if (!THREE.ShapeUtils.isClockWise(h)) h.reverse();
+    const n0 = this.n; for (const p of [...A, ...H.flat()]) this.v(p.x, y, p.y, 0, 1, 0, hex, p.x / 4, -p.y / 4);
+    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(A, H)) this.I.push(n0 + a, n0 + c, n0 + b); return this;
+  };
+  /* A sign painted by hand: letters that do not stand quite straight, and paint that has come off in flakes. */
+  const hand = (x, str, X, Y, z, col, o) => {
+    o = o || {}; x.save(); x.font = `${o.weight || "bold"} ${z}px ${o.font || "'Arial Narrow', Arial, sans-serif"}`; x.fillStyle = col; x.textAlign = "left"; x.textBaseline = "middle";
+    const S = String(str), W = x.measureText(S).width, fit = o.max && W > o.max ? o.max / W : 1; let at = X - (o.align === "left" ? 0 : o.align === "right" ? W * fit : W * fit / 2);
+    for (let i = 0; i < S.length; i++) { const c = S[i], w = x.measureText(c).width * fit; x.save(); x.translate(at + w / 2, Y + (hash(i, z + S.length) - 0.5) * z * (o.wild || 0.07)); x.rotate((hash(i, z + 3) - 0.5) * (o.wild || 0.07)); x.scale(fit, 1 + (hash(i, z + 5) - 0.5) * 0.1); x.fillText(c, -w / fit / 2, 0); x.restore(); at += w; }
+    x.restore();
+  };
+  const flake = (x, w, h, col, n, seed) => { for (let i = 0; i < n; i++) { x.fillStyle = col[i % col.length]; const X = hash(i, seed) * w, Y = hash(i, seed + 1) * h, r = 1 + Math.pow(hash(i, seed + 2), 5) * h * 0.09; x.beginPath(); for (let k = 0; k < 7; k++) x.lineTo(X + Math.cos(k * 0.9) * r * (0.6 + hash(i, k) * 0.9), Y + Math.sin(k * 0.9) * r * (0.4 + hash(k, i) * 0.7)); x.fill(); } };
 
   // the signs of one venue on one sheet: add(w, h, paint) gives a place on it back
   class Signs {
@@ -345,24 +379,24 @@
     return this.at(x, y, z, ry || 0, b => b.quad([-w / 2, -h / 2, 0], [w / 2, -h / 2, 0], [w / 2, h / 2, 0], [-w / 2, h / 2, 0], hex == null ? 0xffffff : hex, uv));
   };
 
-  const dirtPicture = (kind) => keep("dirt" + kind, () => texture(1024, 1024, (x, W, H) => {
+  const dirtPicture = (kind) => keep("dirt" + kind, () => texture(1024, 1024, function* (x, W, H) {
     /* 8 m along the running and 4 m across. The harrow's teeth draw lines the way it is driven; the clods it leaves lie along
        them, and the hooves since then have broken a few. */
-    const sand = kind === "sand", base = sand ? [186, 160, 118] : [139, 104, 74];
+    const sand = kind === "sand", base = sand ? [204, 182, 142] : [139, 104, 74];
     x.fillStyle = `rgb(${base})`; x.fillRect(0, 0, W, H);
     for (let i = 0; i < 90; i++) { const r = 60 + hash(i, 1) * 150, X = hash(i, 2) * W, Y = hash(i, 3) * H, k = hash(i, 4) < 0.5; for (const [a, b] of [[0, 0], [W, 0], [-W, 0], [0, H], [0, -H]]) { const g = x.createRadialGradient(X + a, Y + b, 0, X + a, Y + b, r); g.addColorStop(0, k ? "rgba(60,38,20,.10)" : "rgba(255,226,180,.09)"); g.addColorStop(1, "rgba(0,0,0,0)"); x.fillStyle = g; x.fillRect(X + a - r, Y + b - r, 2 * r, 2 * r); } }
-    const teeth = sand ? 40 : 72;
+    const teeth = sand ? 62 : 72, soft = sand ? 0.4 : 1;
     for (let k = 0; k < teeth; k++) {
-      const Y = (k + 0.5 + (hash(k, 15) - 0.5) * 0.5) / teeth * H, p = hash(k, 5) * 6.28, wob = q => Math.sin(q / W * 2 * PI + p) * 2.4 + Math.sin(q / W * 6 * PI + p * 2) * 1.3 + Math.sin(q / W * 26 * PI + p * 3) * 0.7;
+      if (k % 12 === 0) yield; const Y = (k + 0.5 + (hash(k, 15) - 0.5) * 0.5) / teeth * H, p = hash(k, 5) * 6.28, wob = q => Math.sin(q / W * 2 * PI + p) * 2.4 + Math.sin(q / W * 6 * PI + p * 2) * 1.3 + Math.sin(q / W * 26 * PI + p * 3) * 0.7;
       // each tooth's line comes and goes, where the ground was softer or a clod rolled into it
-      for (let q = 0; q < W; q += 32) { const w = hash(k, q + 3), n = 0.25 + 0.75 * w; for (const [off, col, al, lw] of [[0, "48,28,14", 0.2, 4.4], [4, "255,224,178", 0.13, 3], [-3.6, "48,28,14", 0.07, 4]]) { x.strokeStyle = `rgba(${col},${al * n})`; x.lineWidth = lw * (0.7 + 0.5 * w); x.beginPath(); for (let e = 0; e <= 32; e += 8) x[e ? "lineTo" : "moveTo"](q + e, Y + off + wob(q + e)); x.stroke(); } }
+      for (let q = 0; q < W; q += 32) { const w = hash(k, q + 3), n = 0.25 + 0.75 * w; for (const [off, col, al, lw] of [[0, "48,28,14", 0.2, 4.4], [4, "255,224,178", 0.13, 3], [-3.6, "48,28,14", 0.07, 4]]) { x.strokeStyle = `rgba(${col},${al * n * soft})`; x.lineWidth = lw * (0.7 + 0.5 * w) * (sand ? 1.7 : 1); x.beginPath(); for (let e = 0; e <= 32; e += 8) x[e ? "lineTo" : "moveTo"](q + e, Y + off + wob(q + e)); x.stroke(); } }
     }
-    for (let i = 0; i < (sand ? 6200 : 13000); i++) { const X = hash(i, 6) * W, Y = hash(i, 7) * H, r = 0.7 + Math.pow(hash(i, 8), 4) * (sand ? 2.6 : 5.4); x.fillStyle = `rgba(40,24,12,${0.16 + hash(i, 9) * 0.22})`; x.beginPath(); x.ellipse(X + r * 0.4, Y + r * 0.55, r * 1.1, r * 0.8, 0, 0, 7); x.fill(); x.fillStyle = hash(i, 10) < 0.5 ? "rgba(214,178,132,.6)" : "rgba(168,128,92,.7)"; x.beginPath(); x.ellipse(X, Y, r, r * 0.75, 0, 0, 7); x.fill(); }
+    for (let i = 0; i < (sand ? 9000 : 13000); i++) { if (i % 1500 === 0) yield; const X = hash(i, 6) * W, Y = hash(i, 7) * H, r = 0.7 + Math.pow(hash(i, 8), 4) * (sand ? 2.6 : 5.4); x.fillStyle = `rgba(40,24,12,${0.16 + hash(i, 9) * 0.22})`; x.beginPath(); x.ellipse(X + r * 0.4, Y + r * 0.55, r * 1.1, r * 0.8, 0, 0, 7); x.fill(); x.fillStyle = hash(i, 10) < 0.5 ? "rgba(214,178,132,.6)" : "rgba(168,128,92,.7)"; x.beginPath(); x.ellipse(X, Y, r, r * 0.75, 0, 0, 7); x.fill(); }
     for (let i = 0; i < (sand ? 60 : 44); i++) { const X = hash(i, 11) * W, Y = hash(i, 12) * H, r = sand ? 3.2 : 8.5; x.fillStyle = "rgba(44,26,14,.34)"; if (sand) for (let k = 0; k < 4; k++) { x.beginPath(); x.arc(X + 4, Y - 5 + k * 3.4, 1.5, 0, 7); x.fill(); } x.beginPath(); x.arc(X, Y, r, 0.7, 5.6); x.arc(X - r * 0.1, Y, r * 0.55, 5.6, 0.7, true); x.fill(); x.strokeStyle = "rgba(255,226,184,.24)"; x.lineWidth = 1.4; x.beginPath(); x.arc(X - 1.4, Y - 1.4, r + 1.4, 2.2, 5.2); x.stroke(); }
   }, "course-" + kind));
-  const turfPicture = () => keep("turf", () => texture(512, 512, (x, W, H) => {
+  const turfPicture = () => keep("turf", () => texture(512, 512, function* (x, W, H) {
     x.fillStyle = "#6d7f42"; x.fillRect(0, 0, W, H);
-    for (let i = 0; i < 26000; i++) { const X = hash(i, 1) * W, Y = hash(i, 2) * H, a = hash(i, 3) * PI, l = 3 + hash(i, 4) * 6; x.strokeStyle = ["rgba(52,74,26,.42)", "rgba(136,154,82,.4)", "rgba(92,112,50,.5)", "rgba(168,166,98,.28)"][i & 3]; x.lineWidth = 1.1; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); }
+    for (let i = 0; i < 26000; i++) { if (i % 3000 === 0) yield; const X = hash(i, 1) * W, Y = hash(i, 2) * H, a = hash(i, 3) * PI, l = 3 + hash(i, 4) * 6; x.strokeStyle = ["rgba(52,74,26,.42)", "rgba(136,154,82,.4)", "rgba(92,112,50,.5)", "rgba(168,166,98,.28)"][i & 3]; x.lineWidth = 1.1; x.beginPath(); x.moveTo(X, Y); x.lineTo(X + Math.cos(a) * l, Y + Math.sin(a) * l); x.stroke(); }
   }, "course-turf"));
 
   // ------------------------------------------------------------------ materials
@@ -412,7 +446,7 @@
     redraw(key, paint) { if (key === this.key) return false; this.key = key; const x = this.c.getContext("2d"); x.save(); x.clearRect(0, 0, this.w, this.h); paint(x, this.w, this.h); x.restore(); this.t.needsUpdate = true; return true; }
   }
 
-  CBZ.courseKit = { SITES, Site, Oval, Bag, LIT, CUT, Signs, Board, skins, lit, texture, keep, hash, clamp, mix, smooth, PHONE, HAND, GROUND: 0.05 };
+  CBZ.courseKit = { SITES, Site, Oval, Bag, LIT, CUT, Signs, Board, skins, lit, texture, keep, hand, flake, lerpHex, hash, clamp, mix, smooth, PHONE, HAND, GROUND: 0.05 };
 })();
 
 /* ============================================================
@@ -456,6 +490,7 @@
       this.far = this.site.group("course-" + this.id);
       this.pave = new Bag();                                          // whatever is laid flat on the ground: one mesh of its own, for the whole venue
       yield* S.far(this, this.far); this.site.settle(); yield;
+      if (S.glow) this.pave.glow(S.glow);
       { const m = this.pave.mesh(this.M.pave, "course-" + this.id + "-paving", { cast: false }); if (m) { m.userData.terrain = true; this.far.add(m); m.updateMatrixWorld(true); } this.pave = new Bag(); } yield;
       yield* this.plant(); this.lampsUp(); this.farOn = true;
     }
@@ -481,7 +516,8 @@
     }
     *raise() {
       const G = new THREE.Group(); G.name = "course-near"; G.userData.dynamic = true;
-      yield* this.spec.near(this, G); return G;
+      try { yield* this.spec.near(this, G); } catch (e) { console.error("[course " + this.id + "]", e); }      // (what stands by then stays)
+      return G;
     }
     // ---- a frame
     tick(dt) {
@@ -593,7 +629,7 @@
       if (PHONE && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt) { const j = CBZ.sliceAt(B, now, { name: "course " + spec.id, gen, see: true, defer: true }); if (j) j.noFree = true; } else yield* c.build();
     }
   }
-  K.stand = city => CBZ.steps ? stand(city) : (() => { const it = stand(city); while (!it.next().done) {} })();
+  K.standSteps = stand; K.stand = city => CBZ.steps ? stand(city) : (() => { const it = stand(city); while (!it.next().done) {} })();
   K.all = all; K.Course = Course;
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) { const it = stand(city); while (!it.next().done) {} }, 24);
   CBZ.onUpdate?.(55.7, dt => { if (!g || g.mode !== "city" || !CBZ.player || !CBZ.player.pos) return; for (const c of all) c.tick(dt); });

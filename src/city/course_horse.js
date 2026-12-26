@@ -75,24 +75,17 @@
     // ---- the infield, and the grass bank down from the high side of the bends
     b.turf.in(H, B => {
       const n = 160, ring = []; for (let i = 0; i < n; i++) { O.local(i / n * O.lap, 0, q); ring.push([q.x, q.z]); }
-      fan(B, ring, [], O.y, 0xffffff);
+      B.land(ring, [], O.y, 0xffffff);
       const cut = O.s2 - 0.658 * R - 0.1;
       B.sheet(NS, 1, (i, j, o) => { const s = i / NS * O.lap, k = O.slope(s), d = W + (j ? 0 : 5 * clamp(k / 0.01, 0, 1)); O.local(i === NS ? 0 : s, d, q); o.x = q.x; o.z = q.z; o.y = G + (j ? k * W : 0); o.u = q.x / 4; o.v = -q.z / 4; o.hex = 0xe9eedd; if (s > cut && s < O.s2) { const e = clamp(1, 0, 1); O.local(s, W, q); o.x = q.x; o.z = q.z; o.y = G + O.slope(s) * W * e; } });
       // everything outside
       const out = []; for (let i = 0; i <= 150; i++) { const s = i / 150 * cut; O.local(s, W + 5 * clamp(O.slope(s) / 0.01, 0, 1), q); out.push([q.x, q.z]); }
       out.push([XB + CHUTE, -2 * R], [XB + CHUTE, -2 * R - W]); for (let i = 0; i <= 190; i++) { const s = mix(O.s2, O.lap, i / 190); O.local(s, W + 5 * clamp(O.slope(s) / 0.01, 0, 1), q); out.push([q.x, q.z]); }
-      const [x0, x1, z0, z1] = RECT; fan(B, [[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [out], G, 0xe3e6d2);
+      const [x0, x1, z0, z1] = RECT; B.land([[x0, z0], [x1, z0], [x1, z1], [x0, z1]], [out], G, 0xe3e6d2);
     });
     yield;
     C.lay(F, b, "ground"); yield;
   }
-  // a flat piece of any outline with holes, in turf
-  function fan(B, outline, holes, y, hex) {
-    const V = p => new THREE.Vector2(p[0], p[1]), A = outline.map(V), H = holes.map(h => h.map(V)); if (THREE.ShapeUtils.isClockWise(A)) A.reverse(); for (const h of H) if (!THREE.ShapeUtils.isClockWise(h)) h.reverse();
-    const n0 = B.n; for (const p of [...A, ...H.flat()]) B.v(p.x, y, p.y, 0, 1, 0, hex, p.x / 4, -p.y / 4);
-    for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(A, H)) B.I.push(n0 + a, n0 + c, n0 + b);
-  }
-
   /* THE RAIL. A white tube on posts that stand back from it and lean over to carry it, so that a horse on the rail has nothing
      to hit. in: the posts are on the infield's side. */
   function rail(C, b, s0, s1, d, back, o) {
@@ -446,7 +439,7 @@
     for (let i = 0; i <= STALLS; i++) { const z = GD0 + i * LANE; for (const x of [-0.08, -1.55, -3]) P.box(x, 1.42, z, 0.11, 2.6, 0.11, STEEL); P.box(-1.55, 1.12, z, 2.86, 1.06, 0.17, PAD2); P.box(-1.55, 1.12, z, 2.7, 0.06, 0.2, 0x154428); P.box(-1.55, 0.5, z, 2.9, 0.07, 0.07, STEEL); P.box(0.02, 1.5, z, 0.18, 1.7, 0.24, 0xf4f4ee); P.box(-1.55, 0.36, z, 2.9, 0.05, 0.36, 0x9da3a4); P.box(-3.02, 1.35, z, 0.16, 1.5, 0.22, PAD2); }
     for (const [x, y] of [[-0.08, 2.72], [-0.08, 3.3], [-3, 2.72], [-3, 3.1]]) P.box(x, y, (GD0 + z1) / 2, 0.14, 0.14, z1 - GD0 + 0.5, STEEL); for (let i = 0; i <= STALLS * 2; i++) { const z = GD0 + i * LANE / 2; P.bar(-0.08, i & 1 ? 2.72 : 3.3, z, -0.08, i & 1 ? 3.3 : 2.72, Math.min(z1, z + LANE / 2), 0.06, STEEL); } for (let i = 0; i <= STALLS; i += 2) P.box(-1.55, 2.72, GD0 + i * LANE, 3, 0.12, 0.12, STEEL); P.box(-1.5, 3.05, GD0 + STALLS * LANE / 2, 0.8, 0.5, 1.1, 0xc9c02a); P.rod(-1.5, 3.3, GD0 + STALLS * LANE / 2, -1.5, 3.62, GD0 + STALLS * LANE / 2, 0.09, 0xd86a1c, 8);
     for (let i = 0; i < STALLS; i++) { const z = GD0 + (i + 0.5) * LANE; S.board(0.02, 3.01, z, 0.5, 0.5, T.stall[i], PI / 2); S.board(-3.1, 2.92, z, 0.44, 0.44, T.stall[i], -PI / 2); for (const s of [-1, 1]) P.at(-3, 0, z + s * LANE / 2, s * 1.35 + (s > 0 ? PI : 0) * 0, B => B.box(0, 1.25, -s * 0.3, 0.07, 1.25, 0.56, PAD2)); }
-    for (const z of [GD0 - 0.75, z1 + 0.75]) { for (const x of [-0.6, -2.5]) { P.rod(x, 0.52, z - 0.13, x, 0.52, z + 0.13, 0.52, 0x1a1b1c, 18); P.rod(x, 0.52, z - 0.15, x, 0.52, z + 0.15, 0.26, 0xd8d8d2, 12); } P.box(-1.55, 0.72, z - Math.sign(z - 5) * 0.32, 2.9, 0.16, 0.14, STEEL); P.box(-1.55, 1.4, z - Math.sign(z - 5) * 0.32, 2.9, 0.1, 0.1, STEEL); } P.bar(-1.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 3.4, 0.14, STEEL); P.bar(-0.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.bar(-2.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.rod(-1.6, 0.05, z1 + 3.2, -1.6, 0.7, z1 + 3.2, 0.06, STEEL, 6);
+    for (const z of [GD0 - 0.75, z1 + 0.75]) { for (const x of [-0.6, -2.5]) { P.wheel(x, 0.52, z, 0.52, 0.27, 0xd8d8d2); } P.box(-1.55, 0.72, z - Math.sign(z - 5) * 0.32, 2.9, 0.16, 0.14, STEEL); P.box(-1.55, 1.4, z - Math.sign(z - 5) * 0.32, 2.9, 0.1, 0.1, STEEL); } P.bar(-1.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 3.4, 0.14, STEEL); P.bar(-0.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.bar(-2.6, 0.6, z1 + 0.6, -1.6, 0.5, z1 + 2.6, 0.1, STEEL); P.rod(-1.6, 0.05, z1 + 3.2, -1.6, 0.7, z1 + 3.2, 0.06, STEEL, 6);
     const grp = new THREE.Group(); grp.name = "course-gate"; grp.userData.dynamic = true; F.add(grp); C.lay(grp, b, "gate"); C.gateG = grp;
     const D = new K.Bag(); D.box(0, 0, 0.31, 0.09, 1.34, 0.6, PAD2); D.box(0.05, 0.42, 0.31, 0.03, 0.34, 0.5, 0xf4f4ee); D.box(0, -0.72, 0.31, 0.07, 0.1, 0.56, STEEL); D.box(0, 0.72, 0.31, 0.07, 0.08, 0.6, STEEL); const m = D.mesh(C.M.paint, "gate-doors"), im = new THREE.InstancedMesh(m.geometry, C.M.paint, STALLS * 2); im.name = "course-gate-doors"; im.castShadow = !PHONE; im.frustumCulled = false; im.userData.dynamic = true; grp.add(im); C.doors = im;
     C.gate = { id: null, open: 0, want: 0, off: 0, s: 0, t: 0 }; swing(C); yield;
@@ -573,11 +566,11 @@
     if (!CBZ.horses) return; const own = (CBZ.stable?.owned?.() || []).filter(r => r && r.breed !== "greyhound" && (r.where == null || /barn|track|course|downs|race/i.test(String(r.where)))), n = PHONE ? 3 : 6; C.home = [];
     for (let i = 0; i < Math.max(own.length ? Math.min(own.length, 8) : 0, n); i++) {
       const r = own[i], st = C.stalls[i < 8 ? i * 2 % SN + (i > 7 ? 1 : 0) : i]; if (!st) break; const H = CBZ.horses.make(r ? { breed: r.breed, coat: r.coat, sex: r.sex, seed: r.seed, marks: r.marks } : { breed: "thoroughbred", coat: ["bay", "chestnut", "dark_bay", "grey", "black", "bay"][i % 6], sex: i & 1 ? "mare" : "stallion", seed: 700 + i }); if (!H) break;
-      const w = C.site.w(st[0], st[1]), h = C.site.heading(st[2]); C.site.root.add(H.group); H.group.userData.dynamic = true; H.drive(0.016, { x: w[0], y: G + 0.04, z: w[1], heading: h, ground: G + 0.04 }); C.home.push({ H, x: w[0], z: w[1], h, rec: r }); yield;
+      const w = C.site.w(st[0], st[1]), h = C.site.heading(st[2]); C.site.root.add(H.group); H.group.userData.dynamic = true; H.drive(0.016, { x: w[0], y: G + 0.04, z: w[1], heading: h, ground: () => G + 0.04 }); C.home.push({ H, x: w[0], z: w[1], h, rec: r }); yield;
     }
   }
   function* machines(C, F) {
-    const mk = (name, fn) => { const b = C.bags(), g2 = new THREE.Group(); g2.name = name; g2.userData.dynamic = true; fn(b.p, b); F.add(g2); C.lay(g2, b, name); return g2; }, wheel = (P, x, z, r, w, hex) => { P.rod(x, r, z - w / 2, x, r, z + w / 2, r, 0x1a1b1c, 18); P.rod(x, r, z - w / 2 - 0.02, x, r, z + w / 2 + 0.02, r * 0.55, hex, 12); };
+    const mk = (name, fn) => { const b = C.bags(), g2 = new THREE.Group(); g2.name = name; g2.userData.dynamic = true; fn(b.p, b); F.add(g2); C.lay(g2, b, name); return g2; }, wheel = (P, x, z, r, w, hex) => P.wheel(x, r, z, r, w, hex);
     // a tractor, and the harrow it draws
     const tr = mk("tractor", P => { const R2 = 0x2c6e36, Y = 0xe6c23a; P.box(0.85, 1.12, 0, 1.9, 0.72, 0.72, R2); P.box(0.85, 1.5, 0, 1.8, 0.06, 0.66, R2); P.box(1.82, 1.05, 0, 0.08, 0.72, 0.66, 0x202422); for (let i = 0; i < 5; i++) P.box(1.87, 0.82 + i * 0.13, 0, 0.02, 0.05, 0.56, 0x555b58); P.box(-0.5, 0.95, 0, 1.3, 0.5, 0.8, R2); P.box(-0.55, 1.42, 0, 0.5, 0.14, 0.52, 0x202020); P.box(-0.82, 1.68, 0, 0.1, 0.5, 0.52, 0x202020); wheel(P, -0.75, 0.72, 0.82, 0.42, Y); wheel(P, -0.75, -0.72, 0.82, 0.42, Y); wheel(P, 1.35, 0.6, 0.45, 0.26, Y); wheel(P, 1.35, -0.6, 0.45, 0.26, Y); for (const s of [-1, 1]) { P.box(-0.75, 1.72, s * 0.72, 1.3, 0.06, 0.46, R2); P.bar(-1.15, 1.7, s * 0.55, -1.05, 2.75, s * 0.55, 0.07, 0x202422); P.bar(0.05, 1.45, s * 0.42, -0.1, 2.75, s * 0.55, 0.06, 0x202422); } P.box(-0.55, 2.78, 0, 1.4, 0.07, 1.3, R2); P.rod(1.1, 1.5, 0.22, 1.1, 2.3, 0.22, 0.04, 0x202422, 7); P.rod(0.1, 1.5, 0, -0.12, 1.72, 0, 0.02, 0x202020, 5); P.lathe(-0.14, 1.72, 0, [[0.17, 0], [0.19, 0.015], [0.17, 0.03], [0.15, 0.015], [0.17, 0]], 12, 0x202020);
       P.bar(-1.2, 0.6, 0, -3, 0.55, 0, 0.12, 0xb8472a); for (const x of [-3, -4.4]) P.box(x, 0.5, 0, 0.12, 0.12, 5.6, 0xb8472a); for (const z of [-2.7, -0.9, 0.9, 2.7]) P.box(-3.7, 0.5, z, 1.5, 0.1, 0.1, 0xb8472a); for (let i = 0; i < 22; i++) for (const x of [-3, -4.4]) P.bar(x, 0.46, -2.7 + i * 0.257 + (x < -4 ? 0.12 : 0), x - 0.16, 0.04, -2.7 + i * 0.257 + (x < -4 ? 0.12 : 0), 0.04, 0x8d9296); P.box(-4.95, 0.14, 0, 0.3, 0.18, 5.8, OAK); });
@@ -598,7 +591,7 @@
     const g = C.gate; if (!g) return;
     if (g.want && g.open < 3) { g.open += dt / 0.16; swing(C); } if (g.want) { g.t += dt; const dd = distOf(g.id); if (g.t > 9 && !dd.chute && g.off < 1) { g.off = Math.min(1, g.off + dt / 14); setGate(C); } }
     const s = C.state, total = OUT * 2 + C.oval.lap + 24, pace = 10.5; if (C.run < 0 && d < 500 && (!CBZ.derby || s && s.phase === "betting" && s.clock > total / pace + 6) && !(C.rest > C.t)) { C.run = 0; C.rest = C.t + total / pace + 70; } if (C.run >= 0) { C.run += dt * pace; for (const f of C.fleet) drive(C, f, clamp(C.run - f.k, 0, total)); if (C.run > total + 20) C.run = -1; }
-    if (d > 160) return; for (const o of C.home || []) o.H.drive(dt, { x: o.x, z: o.z, y: G + 0.04, heading: o.h, ground: G + 0.04, lookYaw: Math.sin(C.t * 0.3 + o.x) * 0.5 });
+    if (d > 160) return; for (const o of C.home || []) o.H.drive(dt, { x: o.x, z: o.z, y: G + 0.04, heading: o.h, ground: () => G + 0.04, lookYaw: Math.sin(C.t * 0.3 + o.x) * 0.5 });
   }
 
   // race-day clothes: linen, silk and a hat
