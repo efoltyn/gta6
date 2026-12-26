@@ -89,7 +89,7 @@ console.log("Player fire, NPC batching, host scope, duplicate suppression, playb
 // Motion lead requires a consistent heading and speed across both intervals.
 const path = n.track(true);
 for (let i = 0; i < 3; i++) path.push(i * 25, { x: i * 0.125, z: 0 });
-assert.equal(path.at(55).x, 0.395);
+assert.equal(path.at(55).x, 0.425);
 path.push(75, { x: 0.125, z: 0 });
 assert.equal(path.at(80).x, 0.1);
 path.push(100, { x: 0.125, z: 0 });

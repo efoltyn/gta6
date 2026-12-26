@@ -273,17 +273,66 @@
     }
     return res;
   }
+  const _fixCache = [], _zoneCache = [];
+  let _fzCacheGen = -99, _fzCacheX = 1e9, _fzCacheZ = 1e9, _fzCacheY = 1e9, _fzCacheYaw = 1e9;
+  let _fzCacheMode = "", _fzCacheDriving = false, _fzCacheGun = false, _fzCacheCuffed = false;
+  let _fzCacheSrcLen = -1, _fzCacheZoneLen = -1;
+  let _noPedsGen = -99, _noPedsVal = false, _noCopsVal = false;
   function gatherAt(qx, qz, ctx, out, far) {
     _gOut = out; _gQx = qx; _gQz = qz; _gCtx = ctx;
-    const city = g.mode === "city";
-    const noPeds = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length));
+    const mode = g.mode, city = mode === "city";
+    if (!far || _noPedsGen !== scanGen) {
+      _noPedsGen = scanGen;
+      _noPedsVal = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length));
+      _noCopsVal = _noPedsVal && !(CBZ.cityCops && CBZ.cityCops.length);
+    }
+    const noPeds = _noPedsVal, noCops = _noCopsVal;
+    const yaw = CBZ.cam ? CBZ.cam.yaw : 0;
+    const py = (ctx && ctx.pos && ctx.pos.y) || 0;
+    let useFzCache = false, fzMiss = false;
+    if (!far) {
+      let dyaw = Math.abs(yaw - _fzCacheYaw);
+      if (dyaw > Math.PI) dyaw = 2 * Math.PI - dyaw;
+      const dx = qx - _fzCacheX, dz = qz - _fzCacheZ;
+      if ((scanGen - _fzCacheGen) < 8 && dx * dx + dz * dz < 0.0625 && Math.abs(py - _fzCacheY) < 0.5 &&
+          dyaw < 0.05 && mode === _fzCacheMode && !!ctx.driving === _fzCacheDriving &&
+          !!ctx.gunDrawn === _fzCacheGun && !!ctx.cuffed === _fzCacheCuffed &&
+          sources.length === _fzCacheSrcLen && zones.length === _fzCacheZoneLen) {
+        useFzCache = true;
+      } else {
+        fzMiss = true;
+        _fixCache.length = 0; _zoneCache.length = 0;
+      }
+    }
     for (const s of sources) {
       if (!city && !s.islands) continue;
       if (s.driving !== undefined && !!s.driving !== ctx.driving) continue;
       if (far && (s.gunpoint || s.kind === "vehicle:inside")) continue;
-      if (noPeds && (s.id === "src-ped" || s.id === "src-vendor" || s.id === "src-corpse" || s.id === "src-vendor-gunpoint" || (s.id === "src-gunpoint" && !(CBZ.cityCops && CBZ.cityCops.length)))) continue;
+      if (s.fixture && !far) {
+        if (useFzCache) continue;
+        _gSrc = s; _gOut = _fixCache;
+        try { s.find(qx, qz, ctx, _push); } catch (e) { if (!city) islandFail(s, e); else throw e; }
+        _gOut = out;
+        continue;
+      }
+      if (noPeds && (s.id === "src-ped" || s.id === "src-vendor" || s.id === "src-corpse" || s.id === "src-vendor-gunpoint" || (s.id === "src-gunpoint" && noCops))) continue;
       _gSrc = s;
       try { s.find(qx, qz, ctx, _push); } catch (e) { if (!city) islandFail(s, e); else if (!far) throw e; }
+    }
+    if (!far) {
+      for (let i = 0; i < _fixCache.length; i++) {
+        const c = _fixCache[i];
+        if (dismissT > 0 && c.t === dismissedTarget) continue;
+        out.push(c);
+      }
+    }
+    if (useFzCache) {
+      for (let i = 0; i < _zoneCache.length; i++) {
+        const c = _zoneCache[i];
+        if (dismissT > 0 && c.t === dismissedTarget) continue;
+        out.push(c);
+      }
+      return;
     }
     for (const z of zones) {
       if (!city && !z.islands) continue;
@@ -295,7 +344,14 @@
       const d = Math.hypot(qx - tx, qz - tz);
       if (z.radius != null && d > z.radius) continue;
       if (walledOff(t, z.kind, ctx)) continue;
-      out.push({ t, d, kind: z.kind || "zone", layers: z.layers || [], base: z.prio || 0, gunpoint: false, zone: z, src: z, qx, qz });
+      const item = { t, d, kind: z.kind || "zone", layers: z.layers || [], base: z.prio || 0, gunpoint: false, zone: z, src: z, qx, qz };
+      if (fzMiss) _zoneCache.push(item);
+      out.push(item);
+    }
+    if (fzMiss && dismissT <= 0) {
+      _fzCacheGen = scanGen; _fzCacheX = qx; _fzCacheZ = qz; _fzCacheY = py; _fzCacheYaw = yaw;
+      _fzCacheMode = mode; _fzCacheDriving = !!ctx.driving; _fzCacheGun = !!ctx.gunDrawn; _fzCacheCuffed = !!ctx.cuffed;
+      _fzCacheSrcLen = sources.length; _fzCacheZoneLen = zones.length;
     }
   }
 

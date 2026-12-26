@@ -24,7 +24,7 @@
   "use strict";
   const C=window.CBZ;if(!C||!C.crowdGPU||!C.onAlways)return;const OWN=!C.FRONTIER;                          // (only those who stand somewhere)
   const g=C.game||(C.game={}),TAU=Math.PI*2,CAP=C.deviceClass==="phone"?120:220,_xz={x:0,z:0},wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
-  let L=null,ok=false,walkR=0,runR=0,idleR=.25,R=0,Rt=0,stamp=0,shown=0,cut=0,odd=false,seq=0;const want=[],EDGE=24;
+  let L=null,ok=false,walkR=0,runR=0,idleR=.25,R=0,Rt=0,stamp=0,shown=0,cut=0,odd=false,seq=0,_hasStands=false,_standsAge=15,_standsLen=-1;const want=[],EDGE=24;
   // six pixels of the screen he holds (a man of a metre seventy-five), never past the haze
   function reach(){
     if(!ok||g.mode!=="city")return 0;
@@ -71,8 +71,15 @@
   // peds.js, 95.5: whoever may be seen now is. 96: the bodies are drawn. Between them: who is left over
   C.onAlways(95.55,dt=>{
     const CG=C.crowdGPU,cam=C.camera;
-    if(g.mode!=="city"||!C.cityPeds||!cam){if(L&&shown){L.clear();shown=0;}ok=false;return;}
-    if(OWN&&!C.cityPeds.some(p=>p&&p._stands&&!p.dead)){if(shown){L.clear();shown=0;}return;}
+    if(g.mode!=="city"||!C.cityPeds||!cam){if(L&&shown){L.clear();shown=0;}ok=false;_hasStands=false;_standsAge=15;_standsLen=-1;return;}
+    if(OWN){
+      const P0=C.cityPeds;
+      if(_hasStands||P0.length!==_standsLen||++_standsAge>=15){
+        _standsAge=0;_standsLen=P0.length;_hasStands=false;
+        for(let i=0;i<P0.length;i++){const p=P0[i];if(p&&p._stands&&!p.dead){_hasStands=true;break;}}
+      }
+      if(!_hasStands){if(shown){L.clear();shown=0;}return;}
+    }
     if(!L){
       if(CG.ok&&!CG.ok())return;L=CG.layer({name:"far people",cap:CAP*3,parent:C.scene,maxDraw:320,kit:true});if(!L)return;
       const w=CG.clip("walk"),r=CG.clip("run"),i=CG.clip("idle");walkR=(w&&w.radPerM||4.4)/TAU;runR=(r&&r.radPerM||2.3)/TAU;idleR=1/(i&&i.period||4);

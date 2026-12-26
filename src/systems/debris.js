@@ -4287,10 +4287,11 @@
     if (!obj.parent && CBZ.scene) CBZ.scene.add(obj);
     const e = obj.matrixWorld.elements;
     const rec = { obj: obj, owner: o.owner || null, x: e[12], z: e[14], cols: [], perm: !!o.permanent };
+    const addCols = [];
     for (const c of o.cols || []) {
       if (!c || !(c.maxX > c.minX) || !(c.maxZ > c.minZ)) continue;
       c.debris = true; c.noBreach = true; c.debrisOwner = rec.owner;
-      try { if (CBZ.colliderAdd) CBZ.colliderAdd(c); else if (CBZ.colliders) CBZ.colliders.push(c); } catch (err) {}
+      addCols.push(c);
       rec.cols.push(c);
       // the next piece lands on its top
       if (c.y1 != null && isFinite(c.y1)) {
@@ -4302,6 +4303,10 @@
           }
         }
       }
+    }
+    if (addCols.length) {
+      if (typeof CBZ.colliderAddMany === "function") { try { CBZ.colliderAddMany(addCols); } catch (err) {} }
+      else { for (const c of addCols) { try { if (CBZ.colliderAdd) CBZ.colliderAdd(c); else if (CBZ.colliders) CBZ.colliders.push(c); } catch (err) {} } }
     }
     kept.push(rec);
     return rec;

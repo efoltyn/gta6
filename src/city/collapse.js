@@ -2709,8 +2709,11 @@
       else { for (const p of S.newPlats) CBZ.platforms.push(p); S.newPlats.length = 0; if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty(); }
     }
     if (S.newCols.length) {
-      for (const c of S.newCols) { try { if (CBZ.colliderAdd) CBZ.colliderAdd(c); else if (CBZ.colliders) CBZ.colliders.push(c); } catch (e) {} }
-      S.newCols.length = 0;
+      if (typeof CBZ.colliderAddMany === "function") { try { CBZ.colliderAddMany(S.newCols.splice(0)); } catch (e) {} }
+      else {
+        for (const c of S.newCols) { try { if (CBZ.colliderAdd) CBZ.colliderAdd(c); else if (CBZ.colliders) CBZ.colliders.push(c); } catch (e) {} }
+        S.newCols.length = 0;
+      }
     }
     flushMeshes(S);
   }
@@ -4533,9 +4536,10 @@
       const f = workHi.shift();
       n++;
       try {
-        // (a job that hands back its steps is run as far as the frame goes, and is first again in the next)
-        const g = f();
-        if (g && g.next) { let d = false; do d = g.next().done; while (!d && performance.now() - t0 < budget); if (!d) { workHi.unshift(f); break; } }
+        // (a job that hands back its steps — or IS a generator — is run as far
+        // as the frame goes, and resumes right where it yielded next frame)
+        const g = f && f.next ? f : f();
+        if (g && g.next) { let d = false; do d = g.next().done; while (!d && performance.now() - t0 < budget); if (!d) { workHi.unshift(g); break; } }
       } catch (e) { console.warn("[collapse] work", e); }
     }
     while (work.length && (n === 0 || performance.now() - t0 < budget)) {
@@ -5298,9 +5302,15 @@
     if (vel.y > 0) vel.y = 0;
     const real = B.chunks.filter(function (c) { return c.tris > 0; });
     if (real.length < 2 || S.disposed) {
-      workHi.push(function () {
+      workHi.push(function* () {
         footprint(S, B);
-        buildAll(B);
+        for (const p of B.parts) {
+          if (p.meshes) continue;
+          if (!p.gen) p.gen = partSteps(p);
+          yield* p.gen;
+          p.gen = null;
+          yield;
+        }
         if (B.g.parent) B.g.parent.remove(B.g);
         if (breakAt(S, real, poseOf(at, B.q, B.com), at, vel, mass)) { B.g.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); return; }
         B.g.updateMatrix();
@@ -5582,7 +5592,7 @@
       if (B.pos.y < -120) { droppers.splice(i, 1); if (B.g.parent) B.g.parent.remove(B.g); B.g.traverse(function (o) { if (o.isMesh && o.geometry) o.geometry.dispose(); }); continue; }
       B.g.position.copy(B.pos); B.g.quaternion.copy(B.q);
       if (!B.g.matrixAutoUpdate) { B.g.updateMatrix(); B.g.updateMatrixWorld(true); }
-      if (landed) { droppers.splice(i, 1); if (B.kept) keepBody(B); else { B.sure = true; B.cols2 = undefined; B.colG = null; if (baking.indexOf(B) < 0) baking.push(B); } }
+      if (landed) { droppers.splice(i, 1); B.sure = true; B.cols2 = undefined; B.colG = null; if (baking.indexOf(B) < 0) baking.push(B); }
     }
   }
   /* KEEP: the body is rubble where it lies. It is KEPT as it is (debris.js
@@ -5694,7 +5704,7 @@
       }
     }
 
-    function sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz) {
+    function* sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz) {
       // Sample edges & interior of vertical wall triangles every ~0.35 m so tall
       // solid piers stay contiguous without bridging open window cutouts
       const e0 = Math.hypot(bx - ax, by - ay, bz - az);
@@ -5704,6 +5714,7 @@
       for (let u = 0; u <= steps; u++) {
         const fu = u / steps;
         for (let v = 0; v <= steps - u; v++) {
+          if (++work > 260) { work = 0; yield; }
           const fv = v / steps, fw = 1 - fu - fv;
           addWallSample(
             ax * fu + bx * fv + cx * fw,
@@ -5764,6 +5775,7 @@
             for (let gx = gx0; gx <= gx1; gx++) {
               const tx = (gx + 0.5) * CELL;
               for (let gz = gz0; gz <= gz1; gz++) {
+                if (++work > 260) { work = 0; yield; }
                 const tz = (gz + 0.5) * CELL;
                 const w0 = ((bz - cz) * (tx - cx) + (cx - bx) * (tz - cz)) * invDet;
                 if (w0 < -0.005) continue;
@@ -5778,7 +5790,7 @@
           }
         } else if (slope < 0.52) {
           // Upright broken wall / steep leaning slab: horizontal blocker only (never a mid-air floor)
-          sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz); work += 12;
+          yield* sampleWallTri(ax, ay, az, bx, by, bz, cx, cy, cz);
         }
       }
     }
@@ -6158,6 +6170,7 @@
     // (a snapshot: a body settling, splitting or making room changes the list)
     _step.length = 0;
     for (let i = bodies.length - 1; i >= 0; i--) _step.push(bodies[i]);
+    let _splitsLeft = PHONE ? 2 : 4;
     for (let i = 0; i < _step.length; i++) {
       const B = _step[i];
       if (!B || B.dead || bodies.indexOf(B) < 0) continue;
@@ -6181,10 +6194,10 @@
       // a hard landing on anything that is not its own stump breaks it
       const multi = B.parts.length > 1 || B.chunks.length > 1;
       const brk = multi ? m.breakV : m.shatterV;
-      if (B.hard > brk && B.t > 0.05 && !B.pancaking) {
+      if (B.hard > brk && B.t > 0.05 && !B.pancaking && _splitsLeft > 0) {
         if (B.mass > 3) crushPeople(B, B.pos.x, B.pos.z, Math.max(2, B.radius * 0.7));
         if (B.parts.length > 1 && B.mass > 40) pall(S, B.pos.x, B.pos.y + B.lo.y, B.pos.z, Math.min(2.5, 0.8 + B.hard * 0.1), B.radius * 0.6);
-        if (multi || B.hard > m.shatterV) { split(B); continue; }
+        if (multi || B.hard > m.shatterV) { _splitsLeft--; split(B); continue; }
       }
       /* A STOREY'S WHOLE FRONT RAIL ON ONE PIECE. Outside the storeys that were
          hit a spandrel is not cut down its piers, so a piece one bay wide can
@@ -6192,7 +6205,7 @@
          leaning on the heap. It breaks where it first touches. */
       if (B.contact && B.t > 0.1 && B.parts.length < 2 && B.chunks.length < 4 && Math.max(B.hi.x - B.lo.x, B.hi.z - B.lo.z) > 9.5) { shatterBody(B); continue; }
       // a toppling mass that has gone over and is touching down comes apart as it lands
-      if (B.parts.length > 1 && B.contact && B.tilt > 0.62) { split(B); continue; }
+      if (B.parts.length > 1 && B.contact && B.tilt > 0.62 && _splitsLeft > 0) { _splitsLeft--; split(B); continue; }
       /* A BLOCK OF STOREYS NEVER COMES TO REST ON ITS RUBBLE. Upright and
          stopped on anything but its own standing stump (whose load path
          carries it, or crushes under it), a block of several storeys is a
@@ -6208,7 +6221,7 @@
       // half a minute it settles whatever it is doing, and bake() still
       // keeps it nowhere nothing holds it: it drops.
       const one = B.parts.length < 2;
-      if (B.t > 18 && !one) { split(B); continue; }
+      if (B.t > 18 && !one && _splitsLeft > 0) { _splitsLeft--; split(B); continue; }
       if (one && !B.onBody && (B.calm > 0.5 || (B.contact && B.t > 8 && B.v.lengthSq() < 1 && B.w.lengthSq() < 0.5) || (B.contact && B.t > 18))) { bake(B); continue; }
       if (one && B.t > 30) { bake(B); continue; }
       if (B.pos.y < -120) removeBody(B, false);
@@ -6701,7 +6714,6 @@
       grounded.length = 0;
     }
     // Drop / shatter every ungrounded piece (floating roof, sills, lintels) under gravity!
-    let _flN = 0;
     for (const c of floating) {
       leave(S, c, true);
       if (c.tris) {
@@ -6711,7 +6723,7 @@
         hold.updateMatrix(); hold.updateMatrixWorld(true);
         const at = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(S.L);
         shatterMeshes(S, hold.children.slice(), hold.matrix, at, null, 0.35, new THREE.Vector3(0, -1.5, 0), c.mass, hold);
-        if ((++_flN & 1) === 0) yield;
+        yield;
       }
     }
     if (!grounded.length) return 0;
@@ -7003,13 +7015,42 @@
           }
           if (job._fin === 1) {
             const _bt0 = performance.now();
-            let _didBake = 0, _remBake = false;
+            let _remBake = false;
             for (let bi = 0; bi < baking.length; ) {
               const b = baking[bi];
               if (b.S !== S) { bi++; continue; }
-              if (_didBake > 0 && performance.now() - _bt0 >= 12) { _remBake = true; break; }
-              buildAll(b); baking.splice(bi, 1); settleNow(b);
-              _didBake++;
+              let _partsDone = true;
+              for (const p of b.parts) {
+                if (p.meshes) continue;
+                if (!p.gen) p.gen = partSteps(p);
+                let q;
+                do { q = p.gen.next(); } while (!q.done && performance.now() - _bt0 < 12);
+                if (!q.done) { _partsDone = false; _remBake = true; break; }
+                p.gen = null;
+              }
+              if (!_partsDone) break;
+              if (!b.sure) {
+                if (!heldAt(b, null)) {
+                  baking.splice(bi, 1);
+                  drop(b);
+                  if (performance.now() - _bt0 >= 12) { _remBake = true; break; }
+                  continue;
+                }
+                b.sure = true;
+                b.g.updateMatrixWorld(true);
+              }
+              if (b.cols2 === undefined) {
+                if (!b.colG) b.colG = surfaceCols(b.g);
+                let q;
+                do { q = b.colG.next(); } while (!q.done && performance.now() - _bt0 < 12);
+                if (!q.done) { _remBake = true; break; }
+                b.colG = null;
+                b.cols2 = q.value;
+                if (performance.now() - _bt0 >= 12) { _remBake = true; break; }
+              }
+              baking.splice(bi, 1);
+              keepBody(b);
+              if (performance.now() - _bt0 >= 12) { _remBake = true; break; }
             }
             if (_remBake) continue;
             job._fin = 2; job._bsG = bakeStandingG(S);

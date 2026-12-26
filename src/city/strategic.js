@@ -2103,15 +2103,20 @@
         byPlayer: true, dirx: dx, dirz: dz, lot: hit, mass: kin.mass, speed: kin.speed,
       });
       if (penCE >= BUSTER_PEN_CE * 0.6) {              // it genuinely reached the load path
-        let fell = false;
-        if (CBZ.structure && CBZ.structure.forceCollapse) {
-          try { fell = !!CBZ.structure.forceCollapse(hit, { by: who() }); } catch (e) { fell = false; }
-        }
-        // landmark tier / no ledger loaded: the pre-migration teardown still
-        // applies, so a well-flown buster is never a dud (BLOCK LAW rule 2).
-        if (!fell && CBZ.cityDemolition && CBZ.cityDemolition.destroy) {
-          try { CBZ.cityDemolition.destroy(hit); } catch (e) {}
-        }
+        const byWho = who();
+        const collapseLot = function () {
+          if (hit.demolished) return;
+          let fell = false;
+          if (CBZ.structure && CBZ.structure.forceCollapse) {
+            try { fell = !!CBZ.structure.forceCollapse(hit, { by: byWho }); } catch (e) { fell = false; }
+          }
+          // landmark tier / no ledger loaded: the pre-migration teardown still
+          // applies, so a well-flown buster is never a dud (BLOCK LAW rule 2).
+          if (!fell && CBZ.cityDemolition && CBZ.cityDemolition.destroy) {
+            try { CBZ.cityDemolition.destroy(hit); } catch (e) {}
+          }
+        };
+        if (!(CBZ.impact && CBZ.impact.later && CBZ.impact.later("buster.collapse", collapseLot))) collapseLot();
       }
       return;
     }

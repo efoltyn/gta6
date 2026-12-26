@@ -406,9 +406,11 @@
     occStep = Math.hypot(cp.x - occCamX, cp.y - occCamY, cp.z - occCamZ);
     occCamX = cp.x; occCamY = cp.y; occCamZ = cp.z;
     { const q = cam.quaternion; occQx = q.x; occQy = q.y; occQz = q.z; occQw = q.w; }
-    // Above 75 m (flight / high overlook) buildings rarely occlude the skyline;
+    const _arena = CBZ.city.arena;
+    const _gY = typeof _arena.groundHeightAt === "function" ? Math.max(0, +_arena.groundHeightAt(cp.x, cp.z) || 0) : 0;
+    // Above 75 m AGL (flight / high overlook) buildings rarely occlude the skyline;
     // skip rasterization completely so aerial frames pay 0.00 ms.
-    if (cp.y > 75) return;
+    if (cp.y - _gY > 75) return;
     const t0 = performance.now();
     _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     occVP.set(_m.elements); occNow = true;
@@ -937,11 +939,12 @@
     _safeChecks = FOG_SAFE_PER_FRAME;
     for (let i = 0; i < nKids; i++) {
       const o = kids[i];
-      // A stream-job holds local-inst-pools (frustumCulled=false), poisoning the
-      // whole container as b.loose (and b.r > MAX_R -> b.dyn). Recurse into its
-      // building/block sub-groups instead, mirroring farcull.js judgeStreamChildren.
+      // Test the stream-job container first: an off-screen non-poisoned job
+      // hides as one subtree (just like R7). Only recurse into children when
+      // it stays visible (partially visible or poisoned b.loose/b.dyn).
       if (o.name === "stream-job") {
-        if (o.visible === false && !o._cbzScopeHidden) continue;
+        judgeOne(o, hasReach, true);
+        if (!o.visible) continue;
         const sch = o.children, nSch = sch.length;
         if (!nSch) continue;
         o.updateWorldMatrix(false, false);

@@ -756,10 +756,12 @@
     if (CBZ.cardUp || !g || g.state !== "playing") { flipNow(f); flipWait = 0; return; }
     if (f.sun.castShadow === f.want && f.also.every(function (a) { return a.to === a.from; })) { flip = null; flipWait = 0; return; }
     if (OPEN.length >= FLIP_FLIGHT) return;
-    if (CBZ.net && CBZ.net.active && dt > 0.020 && ++flipWait < 120) return;
+    const netActive = !!(CBZ.net && CBZ.net.active);
+    if (netActive && dt > 0.020 && ++flipWait < 120) return;
     flipWait = 0;
     if (f.i < f.list.length) {
-      const part = f.list.slice(f.i, f.i += FLIP_FLIGHT - OPEN.length);
+      const cap = netActive ? 1 : (FLIP_FLIGHT - OPEN.length);
+      const part = f.list.slice(f.i, f.i += Math.max(1, cap));
       asItWillBe(f, function () { askFor(r, sc, cam, part, f.lights); });
       return;
     }
@@ -1154,6 +1156,11 @@
   };
   function pumpLimits() {
     const mobile = !!CBZ.isMobileDevice;
+    if (CBZ.net && CBZ.net.active) {
+      return KHR
+        ? { issue: 1, flight: mobile ? 2 : 4, touch: 1, every: 1, wait: 0, bytes: mobile ? 256e3 : 512e3 }
+        : { issue: 1, flight: 2, touch: 1, every: mobile ? 4 : 2, wait: 45, bytes: mobile ? 256e3 : 512e3 };
+    }
     return KHR
       ? { issue: mobile ? 2 : 4, flight: mobile ? 4 : 8, touch: mobile ? 2 : 2, every: 1, wait: 0, bytes: mobile ? 1e6 : 4e6 }
       : { issue: 1, flight: 4, touch: 1, every: mobile ? 4 : 2, wait: 45, bytes: mobile ? 1e6 : 4e6 };
@@ -1281,7 +1288,9 @@
   }
   function pumpStep(dt) {
     const r = CBZ.renderer, L = pumpLimits(), C = PUMP.cost;
-    let t0 = performance.now(), n = 0;
+    const netActive = !!(CBZ.net && CBZ.net.active);
+    const budgetStart = performance.now(), budgetMs = 2.5;
+    let t0 = budgetStart, n = 0, didItem = false;
     // poll: what the driver has finished
     for (let i = PUMP.flight.length - 1; i >= 0; i--) {
       const f = PUMP.flight[i];
@@ -1291,13 +1300,16 @@
       if (done) { PUMP.flight.splice(i, 1); PUMP.touch.push(f.p); }
     }
     let t1 = performance.now(); C.poll += t1 - t0;
+    if (netActive && t1 - budgetStart >= budgetMs) return;
     // touch: the first-use questions, asked of a program that is already linked
     for (n = 0; n < L.touch && PUMP.touch.length; n++) {
       const p = PUMP.touch.shift();
       try { p.getUniforms(); if (p.getAttributes) p.getAttributes(); p.cbzLinked = true; } catch (e) {}
+      if (netActive && performance.now() - budgetStart >= budgetMs) break;
     }
     if (n > PUMP.peak.touch) PUMP.peak.touch = n;
     t0 = performance.now(); C.touch += t0 - t1;
+    if (netActive && t0 - budgetStart >= budgetMs) return;
     // a long frame is somebody else's: stay out of it (but never for ever)
     if (dt > 0.035 && ++PUMP.slowRun % 4) return;
     let s = PUMP.cur;
@@ -1326,7 +1338,7 @@
       s.reps += got;
       if (got > PUMP.peak.issue) PUMP.peak.issue = got;
       if (PUMP.flight.length > PUMP.peak.flight) PUMP.peak.flight = PUMP.flight.length;
-      if (got) PUMP.lastIssue = frameNo;
+      if (got) { PUMP.lastIssue = frameNo; didItem = true; }
       else s.state = s.def.upload === false || !CBZ.uploadSteps ? "draw" : "upload";
       t1 = performance.now(); s.ms.compile += t1 - t0; C.compile += t1 - t0; C.steps++;
     } else if (s.state === "upload") {
@@ -1342,11 +1354,13 @@
         if (!s.up) s.up = CBZ.uploadSteps(s.objs, { bytes: L.bytes, all: true, shared: true });
         step = s.up.next();
       } catch (e) { s.error = String(e && e.message || e); step = { done: true, value: 0 }; }
+      didItem = true;
       if (step.done) { s.bytes += step.value | 0; s.up = null; s.state = "draw"; }
       t1 = performance.now(); s.ms.upload += t1 - t0; C.upload += t1 - t0; C.steps++;
     }
     if (s.state === "draw") {
-      const drawDtCap = (CBZ.net && CBZ.net.active) ? 0.020 : 0.028;
+      if (netActive && (didItem || performance.now() - budgetStart >= budgetMs)) return;
+      const drawDtCap = netActive ? 0.020 : 0.028;
       if (PUMP.flight.length || PUMP.touch.length || dt > drawDtCap && ++PUMP.drawWait < 120) return;      // (a new pipeline costs its frame something: a quiet one)
       PUMP.drawWait = 0;
       let more = false; try { more = drawOne(s); } catch (e) { s.error = String(e && e.message || e); }

@@ -443,7 +443,7 @@
   // ---- own avatar state broadcast ------------------------------------------
   // 20–40 times a second in motion, four while idle
   // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
-  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 24, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, lead: 30, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
   let sendAcc = 0, lastPos = null, lastH = null, confirmStop = false, saidLast = null, saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };

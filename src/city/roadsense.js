@@ -37,7 +37,7 @@
   // ---- THE SENSE
   const lies = R.lies = (p) => !!(p.dead || (p.ko || 0) > 0 || p._needsMedic);
   const there = (p) => !!(p && p.pos && !p.inCar && !p._cbzSeat && !p._inTrunk && !p.collected && !p.culled && !p._carried);
-  const pool = [], _rsRem = []; let poolAt = -1, poolTick = -2, _rsFrame = 0;
+  const pool = [], _rsRem = []; let poolAt = -1, poolTick = -2, _rsFrame = 0, _rsRemAt = -1, _rsRemN = 0;
   // everybody on foot, refreshed every 2nd frame, in the order of x: a car looks only at those abreast of its way
   function people() {
     const s = stamp();
@@ -90,10 +90,30 @@
   CBZ.onUpdate(36.95, function (dt) {
     if (!CBZ.economyMode || !CBZ.economyMode()) return;
     _rsFrame++;
-    let remN = 0;
-    if (CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) { _rsRem.length = 0; CBZ.netRemoteList(_rsRem); remN = _rsRem.length; }
+    const rsStamp = stamp();
+    if (rsStamp !== _rsRemAt) {
+      _rsRemAt = rsStamp; _rsRemN = 0;
+      if (CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) { _rsRem.length = 0; CBZ.netRemoteList(_rsRem); _rsRemN = _rsRem.length; }
+    }
+    const remN = _rsRemN;
     const L = CBZ.cityCars || [], cam = CBZ.camera && CBZ.camera.position;
-    for (let i = 0; i < L.length; i++) { const c = L[i], v = c && c.v; if (!(v > 0.4) || c.dead || hasPlayer(c) || c._sleep || !c.pos) continue; if (cam && c.ai && c.road && !c.turning) { if (!nearEye(c.pos.x, c.pos.z, cam, remN, 180)) continue; if (((i + _rsFrame) % 3) !== 0 && !nearEye(c.pos.x, c.pos.z, cam, remN, 120)) continue; } const W = R.way(c); if (!W || v <= W.cap) continue; const n = Math.max(W.cap, v - 9 * (c._mul || 1) * dt), k = n / v; c.v = n; if (c.vx) c.vx *= k; if (c.vz) c.vz *= k; }
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i], v = c && c.v;
+      if (!(v > 0.4) || c.dead || hasPlayer(c) || c._sleep || !c.pos) continue;
+      const braking = !!(c._wayHit && c._way && v > c._way.cap);
+      if (cam && c.ai && c.road && !c.turning && !braking) {
+        if (!nearEye(c.pos.x, c.pos.z, cam, remN, 180)) continue;
+        if (!nearEye(c.pos.x, c.pos.z, cam, remN, 60)) {
+          if (((i + _rsFrame) % 3) !== 0) continue;
+        } else if (((i + _rsFrame) & 1) !== 0) {
+          continue;
+        }
+      }
+      const W = R.way(c);
+      if (!W || v <= W.cap) continue;
+      const n = Math.max(W.cap, v - 9 * (c._mul || 1) * dt), k = n / v;
+      c.v = n; if (c.vx) c.vx *= k; if (c.vz) c.vz *= k;
+    }
     siren(dt); outs(dt);
   });
 

@@ -535,7 +535,7 @@
     };
     const retry = function (s) {
       if (G.CBZ && G.CBZ.netTwice === false) return;
-      setTimeout(function () { if (!stopped) quick(s); }, 25);
+      setTimeout(function () { if (!stopped) quick(s); }, 18);
     };
     const flush = function () {
       if (!pending) return;

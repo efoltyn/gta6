@@ -688,6 +688,9 @@
     const sx = sunT ? sunT.x : (cam ? cam.x : 0);
     const sz = sunT ? sunT.z : (cam ? cam.z : 0);
     const camY = cam ? cam.y : 0;
+    const _arena = CBZ.city && CBZ.city.arena;
+    const _gY = (cam && _arena && typeof _arena.groundHeightAt === "function") ? Math.max(0, +_arena.groundHeightAt(cam.x, cam.z) || 0) : 0;
+    const camAgl = camY - _gY;
     for (let s = 0; s < sets.length; s++) {
       const set = sets[s];
       const md0 = gateOf(set);
@@ -714,7 +717,7 @@
         if (m.visible !== vis) m.visible = vis;
         m._eyeHid = eye;                    // (behind houses for the main eye: another camera has it, core/viewscope.js)
         if (m._wantCast && c) {
-          const wantSh = vis && camY < 90 && (Math.hypot(c.x - sx, c.z - sz) - c.r < shLim);
+          const wantSh = vis && camAgl < 90 && (Math.hypot(c.x - sx, c.z - sz) - c.r < shLim);
           if (m.castShadow !== wantSh) m.castShadow = wantSh;
         }
       }

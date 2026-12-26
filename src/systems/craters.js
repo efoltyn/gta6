@@ -76,11 +76,12 @@
       if (want > c.shaft.r + 0.75) {
         const keep = { x: c.shaft.x, z: c.shaft.z, gy: c.shaft.gy, seed: c.shaft.seed, surface: c.surface };
         const born = c.shaft.born;
-        c.shaft.dispose();
+        c.shaft.dispose(true);
         c.shaft = CBZ.groundShaft(keep.x, keep.z, {
           r: want, gy: keep.gy, seed: keep.seed, surface: keep.surface, bowl: true,
         });
         if (c.shaft) { c.shaft.born = born; c.shaft.crater = true; }
+        else if (CBZ.groundShaftKit && CBZ.groundShaftKit.syncMask) CBZ.groundShaftKit.syncMask();
         stats.widened++;
       }
       return c.shaft;
@@ -136,12 +137,13 @@
       if (!c.shaft || c.shaft._closed) continue;
       if (Math.hypot(x - c.shaft.x, z - c.shaft.z) > c.shaft.r) continue;
       const keep = { x: c.shaft.x, z: c.shaft.z, r: c.shaft.r, gy: c.shaft.gy, seed: c.shaft.seed };
-      c.shaft.dispose();
+      c.shaft.dispose(true);
       c.shaft = CBZ.groundShaft(keep.x, keep.z, {
         r: keep.r, depth: Math.max(1.0, keep.gy - b.y1), gy: keep.gy,
         seed: keep.seed, surface: c.surface, through: true,
       });
       if (c.shaft) { c.shaft.crater = true; c.shaft.penetrated = true; }
+      else if (CBZ.groundShaftKit && CBZ.groundShaftKit.syncMask) CBZ.groundShaftKit.syncMask();
       break;
     }
     return CBZ.breachBunker(b, x, z, R);

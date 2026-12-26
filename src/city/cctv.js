@@ -1405,7 +1405,7 @@
     if (!n) { deactivate(); for (let c = 0; c < FEED_CHANNELS; c++) rtFreshCh[c] = false; return; }
 
     // the building being watched = the nearest monitor the viewer can read
-    let inView = false, key = undefined, close = false;
+    let inView = false, key = undefined, close = false, minDist = Infinity;
     const usedCh = [];
     const camera = CBZ.camera;
     if (camera) {
@@ -1422,6 +1422,7 @@
         inView = true; auSeen = s;
         // Keep only genuinely close / large readable screens at full rate when busy.
         const distance = Math.hypot(_camP.x - s.x, _camP.y - s.y, _camP.z - s.z);
+        if (distance < minDist) minDist = distance;
         const pixels = CBZ.renderer.domElement.height * Math.abs(camera.projectionMatrix.elements[5]) * 0.5;
         if (distance < 3.0 || pixels * Math.max(s.w, s.h) >= 220 * distance) close = true;
         const ch = s.channel % FEED_CHANNELS;
@@ -1439,11 +1440,11 @@
     }
 
     const moveSpd = (CBZ.sight && CBZ.sight().speed) || 0;
-    if (inView && usedCh.length && moveSpd < 6) {
+    const netActive = !!(CBZ.net && CBZ.net.active);
+    if (inView && usedCh.length && moveSpd < 6 && (!netActive || minDist <= 25)) {
       // Slow or defer monitor renders during heavy frames (both MP and solo),
       // and space out initial !rtFreshCh renders so switching sites doesn't burst 6 RTs back-to-back.
       const load = CBZ.stepLoad ? CBZ.stepLoad() : 0;
-      const netActive = !!(CBZ.net && CBZ.net.active);
       const workMs = CBZ.frameWorkMs || 0;
       const firing = !!(CBZ.fps && CBZ.fps.fireTimer > 0);
       const netFreshBusy = netActive && workMs > 16;
@@ -1460,7 +1461,7 @@
         if (allowFresh || allowRepeat) {
           if (pickCh < 0) { pickCh = usedCh[chCursor % usedCh.length]; chCursor = (chCursor + 1) % usedCh.length; }
           if (netFreshBusy && !rtFreshCh[pickCh]) _netFreshCd = 0.5;
-          feedT = netActive ? (close ? 2.0 : 4.0) : (busy ? (close ? 1.0 : 2.0) : 1 / FEED_HZ);
+          feedT = netActive ? 6.0 : (busy ? (close ? 1.0 : 2.0) : 1 / FEED_HZ);
           renderChannel(pickCh);
         }
       }

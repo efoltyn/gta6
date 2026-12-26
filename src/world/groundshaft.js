@@ -1632,7 +1632,7 @@
     if (stair) h.grp.add(stair);
     h.grp.userData.groundShaft = true;
     root().add(h.grp);
-    h.dispose = function () { disposeShaft(h); };
+    h.dispose = function (noSync) { disposeShaft(h, noSync); };
     live.push(h);
     if (pub.indexOf(h) < 0) pub.push(h);
     stats.cut++;
@@ -1668,9 +1668,11 @@
     const R2 = (h.mouth * 0.97) * (h.mouth * 0.97);
     const box = new THREE.Box3();
     (function walk(o) {
-      if (!o || o.userData && o.userData.groundShaft) return;
-      if (skip.has(o)) return;
-      if (o.isMesh && o.visible && o.geometry) {
+      if (!o || skip.has(o)) return;
+      if (o.name === "cbz-hidden-bin" || o.name === "local-inst-pools" || o.name === "local-inst-pools-late") return;
+      const ud = o.userData;
+      if (ud && (ud.groundShaft || ud.terrain || ud.underlay)) return;
+      if (o.isMesh && o.visible && o.geometry && !o.isInstancedMesh) {
         const m = o.matrixWorld.elements;
         const dx = m[12] - h.x, dz = m[14] - h.z;
         if (dx * dx + dz * dz < R2 && m[13] > h.bottom && m[13] < h.gy + 16) {
@@ -1687,7 +1689,7 @@
     })(root());
   }
 
-  function disposeShaft(h) {
+  function disposeShaft(h, noSync) {
     if (h._closed) return;
     h._closed = true;
     if (h.hidden) { for (let i = 0; i < h.hidden.length; i++) h.hidden[i].visible = true; h.hidden = null; }
@@ -1698,7 +1700,7 @@
     detachCarving(h);
     let i = live.indexOf(h); if (i >= 0) live.splice(i, 1);
     i = pub.indexOf(h); if (i >= 0) pub.splice(i, 1);
-    syncMask();                 // the ground comes back the moment the record does not
+    if (!noSync) syncMask();    // the ground comes back the moment the record does not
   }
   CBZ.groundShaftClear = function (mode) {
     for (let i = live.length - 1; i >= 0; i--) if (!mode || live[i].mode === mode) disposeShaft(live[i]);

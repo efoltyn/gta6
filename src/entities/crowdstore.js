@@ -951,36 +951,98 @@
     return 0;
   }
   function ringOf(d, T) { for (let i = 0; i < RING_NAMES.length; i++) if (d <= T[RING_NAMES[i]]) return i; return 6; }
+  const _nukeQ = [];
+  function runNukeSlice(J, limit, budgetMs) {
+    const t0 = performance.now();
+    const prevGore = _gore.n;
+    _gore.n = 99;                             // no gore storm: the whole field goes at once
+    let done = false;
+    try {
+      let left = limit;
+      while (left > 0 && (!budgetMs || performance.now() - t0 < budgetMs)) {
+        while (J.gi < GROUPS.length) {
+          const G = GROUPS[J.gi];
+          if (!G || !G.lifeOn || !modeOk(G)) { J.gi++; J.k = -1; continue; }
+          if (J.k < 0) J.k = G.rows.length - 1;
+          if (J.k < 0) { J.gi++; continue; }
+          mw(G);
+          break;
+        }
+        if (J.gi >= GROUPS.length) { done = true; break; }
+        const G = GROUPS[J.gi];
+        const r = G.rows[J.k--];
+        if (J.k < 0) J.gi++;
+        const lf = S.life[r];
+        if ((lf !== ALIVE && lf !== HURT) || S.hide[r]) continue;
+        toWorld(G, r);
+        const d = Math.hypot(S.wx[r] - J.x, S.wz[r] - J.z);
+        const ri = ringOf(d, J.T);
+        if (ri >= 6) continue;
+        const u = h01(r, J.salt, 4);
+        let to = 0;
+        if (ri <= 3) to = DEAD;
+        else { const pk = lethal(d, J.fireR, J.T); to = u < pk ? DEAD : u < pk + (1 - pk) * (ri === 4 ? 0.8 : 0.45) ? HURT : 0; }
+        if (S.life[r] === HURT && to) to = DEAD;
+        if (to && casualty(r, to, "nuclear blast", J.ev)) {
+          if (to === DEAD) { J.dead++; J.E.rings[ri]++; } else J.hurt++;
+        }
+        left--;
+      }
+    } finally {
+      _gore.n = prevGore;
+    }
+    return done;
+  }
+  function drainNukes() {
+    if (!_nukeQ.length) return;
+    for (let qi = _nukeQ.length - 1; qi >= 0; qi--) {
+      const J = _nukeQ[qi];
+      if (runNukeSlice(J, J.perFrame, 2.0)) {
+        if (!J.visualOnly) {
+          panic(J.x, J.z, J.T.psi1 * 1.6, { secs: 20 });
+          J.E._draining = Math.max(0, (J.E._draining || 0) - 1);
+          J.E.t1 = CLOCK - 2;
+        }
+        _nukeQ.splice(qi, 1);
+      }
+    }
+  }
   function nuke(x, z, o) {
     o = o || {};
     const fireR = o.fireR > 0 ? o.fireR : 126;
     const T = rings(fireR);
+    const visualOnly = !!o.visualOnly;
     const E = newEvent("nuclear blast", x, z, null, { byPlayer: !!o.byPlayer, by: o.by || null });
     E.rings = [0, 0, 0, 0, 0, 0];
-    // the people who are no body and no row just now, by their homes (city/residents.js): some frames on, and then it is reported
-    if (CBZ.residents) { E.pending = true; CBZ.residents.fall(x, z, T.psi1, { fireR: fireR }, function (q) {
-      E.pending = false; E.t1 = CLOCK - 2; if (!(q.population > 0)) return;
-      E.est = q; E.city = q.town || null; if (!E.place) E.place = E.city;
-    }); }
+    if (visualOnly) {
+      E.closed = true;
+    } else if (CBZ.residents) {
+      // the people who are no body and no row just now, by their homes (city/residents.js): some frames on, and then it is reported
+      E.pending = true; CBZ.residents.fall(x, z, T.psi1, { fireR: fireR }, function (q) {
+        E.pending = false; E.t1 = CLOCK - 2; if (!(q.population > 0)) return;
+        E.est = q; E.city = q.town || null; if (!E.place) E.place = E.city;
+      });
+    }
     if (!E.place) E.place = o.place || null;
     const ev = { event: E, byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z };
-    const salt = SEQ++;
-    let dead = 0, hurt = 0;
-    _gore.n = 99;                             // no gore storm: the whole field goes at once
-    liveRows(function (r) {
-      const d = Math.hypot(S.wx[r] - x, S.wz[r] - z);
-      const ri = ringOf(d, T);
-      if (ri >= 6) return;
-      const u = h01(r, salt, 4);
-      let to = 0;
-      if (ri <= 3) to = DEAD;
-      else { const pk = lethal(d, fireR, T); to = u < pk ? DEAD : u < pk + (1 - pk) * (ri === 4 ? 0.8 : 0.45) ? HURT : 0; }
-      if (S.life[r] === HURT && to) to = DEAD;
-      if (to && casualty(r, to, "nuclear blast", ev)) { if (to === DEAD) { dead++; E.rings[ri]++; } else hurt++; }
-    });
-    panic(x, z, T.psi1 * 1.6, { secs: 20 });
-    E.t1 = CLOCK - 2;                          // report at once
-    return { dead: dead, hurt: hurt, rings: E.rings.slice(), event: E.id };
+    const maxImm = o.maxImmediate != null ? Math.max(0, o.maxImmediate | 0) : 12;
+    const J = {
+      x: x, z: z, fireR: fireR, T: T, E: E, ev: ev, salt: SEQ++,
+      visualOnly: visualOnly,
+      perFrame: visualOnly ? 8 : 64,
+      gi: 0, k: -1, dead: 0, hurt: 0,
+    };
+    const done = maxImm > 0 ? runNukeSlice(J, maxImm, 0) : false;
+    if (done) {
+      if (!visualOnly) {
+        panic(x, z, T.psi1 * 1.6, { secs: 20 });
+        E.t1 = CLOCK - 2;                          // report at once
+      }
+    } else {
+      if (!visualOnly) E._draining = (E._draining || 0) + 1;
+      _nukeQ.push(J);
+    }
+    return { dead: J.dead, hurt: J.hurt, rings: E.rings.slice(), event: E.id };
   }
 
   /* a round lands on a row: a head shot or a second hit kills; a body shot
@@ -1603,7 +1665,7 @@
     for (let i = 0; i < EVENTS.length; i++) {
       const E = EVENTS[i];
       if (E.closed) continue;
-      if (E.pending) continue;
+      if (E.pending || E._draining > 0) continue;
       const idle = CLOCK - E.t1;
       const M_dead = deadOf(E);
       // the first word needs two dead or five hurt (one killing is the
@@ -1637,27 +1699,51 @@
     L.begin();
     if (TAP) TAP(-1, G);
     const rows = G.rows;
+    const _look = S.look, _life = S.life, _hide = S.hide, _soft = S.soft, _rate = S.rate;
+    const _pnow = S.pnow, _phase = S.phase, _actT = S.actT, _slideT = S.slideT, _posT = S.posT;
+    const _x = S.x, _y = S.y, _z = S.z, _vx = S.vx, _vz = S.vz, _yaw = S.yaw, _turn = S.turn;
+    const _clip = S.clip, _scale = S.scale, _gear = S.gear, _girth = S.girth, _drawn = S.drawn;
+    const isBeat = !!G.beat;
     for (let k = 0; k < rows.length; k++) {
       const r = rows[k];
-      S.drawn[r] = 0;
-      if (S.look[r] < 0) continue;
+      _drawn[r] = 0;
+      const lk = _look[r];
+      if (lk < 0) continue;
       // (his own body is drawn: what the crowd drew of him thins out over it, entities/crowdgpu.js NOBODY CHANGES FORM AT ONCE)
-      const lf = S.life[r], how = S.hide[r] ? 2 : S.soft[r] > CLOCK ? 1 : 0;
-      let rate = S.rate[r];
-      let ph = S.pnow[r] === 1 ? S.phase[r] - now * rate : S.phase[r];
-      if (S.pnow[r] === 2) { const e = CLOCK - S.actT[r]; if (e * rate > 1.2) { ph = 1; rate = 0; } else ph = (e - now) * rate; }      // (once, by its own clock; and then he stays as he lies)
-      if (lf === DEAD) { if (how === 2) continue; const fly = S.slideT[r] > 0 ? Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) : 0, li = L.add(S.x[r] + S.vx[r] * fly, S.y[r], S.z[r] + S.vz[r] * fly, S.yaw[r], S.look[r], S.clip[r], ph, rate, S.scale[r], S.slideT[r] > 0 ? S.vx[r] : 0, S.slideT[r] > 0 ? S.vz[r] : 0, S.gear[r], 0, r, 0, S.girth[r]); if (li >= 0) LROW[li] = r; continue; }
-      let x = S.x[r], z = S.z[r], yaw = S.yaw[r], turn = S.turn[r];
-      if (turn) { const a = Math.min(0.15, Math.max(0, CLOCK - S.posT[r])); yaw += turn * a; turn *= (0.15 - a) / 0.15; }      // (cut in the middle of his turn: the rest of it)
-      if ((S.vx[r] !== 0 || S.vz[r] !== 0) && S.posT[r] > 0) {
-        // a moving body is written every few ticks (an owner's far band, this
-        // file's 10 Hz runners): draw it on along its velocity from when it
-        // was last written (the GPU carries on from here)
-        const age = Math.min(0.6, Math.max(0, CLOCK - S.posT[r]));
-        x += S.vx[r] * age; z += S.vz[r] * age; if (S.pnow[r] === 1) ph += age * rate;
-      } else if (G.beat && S.pnow[r] === 1) ph += Math.min(0.6, Math.max(0, CLOCK - S.posT[r])) * rate;
-      const li = L.add(x, S.y[r], z, yaw, S.look[r], S.clip[r], ph, rate, S.scale[r], S.vx[r], S.vz[r], S.gear[r], turn, r, how, S.girth[r]);
-      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, S.vx[r], S.vz[r], turn); }
+      const lf = _life[r], how = _hide[r] ? 2 : _soft[r] > CLOCK ? 1 : 0;
+      const pn = _pnow[r];
+      let rate = _rate[r];
+      let ph = pn === 1 ? _phase[r] - now * rate : _phase[r];
+      if (pn === 2) { const e = CLOCK - _actT[r]; if (e * rate > 1.2) { ph = 1; rate = 0; } else ph = (e - now) * rate; }      // (once, by its own clock; and then he stays as he lies)
+      if (lf === DEAD) {
+        if (how === 2) continue;
+        const sl = _slideT[r] > 0;
+        let fly = 0, dvx = 0, dvz = 0;
+        if (sl) {
+          const dtP = CLOCK - _posT[r];
+          fly = dtP <= 0 ? 0 : dtP >= 0.6 ? 0.6 : dtP;
+          dvx = _vx[r]; dvz = _vz[r];
+        }
+        const li = L.add(_x[r] + dvx * fly, _y[r], _z[r] + dvz * fly, _yaw[r], lk, _clip[r], ph, rate, _scale[r], dvx, dvz, _gear[r], 0, r, 0, _girth[r]);
+        if (li >= 0) LROW[li] = r;
+        continue;
+      }
+      let x = _x[r], z = _z[r], yaw = _yaw[r], turn = _turn[r];
+      const vx = _vx[r], vz = _vz[r];
+      const moving = (vx !== 0 || vz !== 0) && _posT[r] > 0;
+      if (turn || moving || (isBeat && pn === 1)) {
+        const dtP = CLOCK - _posT[r];
+        const age = dtP <= 0 ? 0 : dtP >= 0.6 ? 0.6 : dtP;
+        if (turn) { const a = age >= 0.15 ? 0.15 : age; yaw += turn * a; turn *= (0.15 - a) / 0.15; }      // (cut in the middle of his turn: the rest of it)
+        if (moving) {
+          // a moving body is written every few ticks (an owner's far band, this
+          // file's 10 Hz runners): draw it on along its velocity from when it
+          // was last written (the GPU carries on from here)
+          x += vx * age; z += vz * age; if (pn === 1) ph += age * rate;
+        } else if (isBeat && pn === 1) ph += age * rate;
+      }
+      const li = L.add(x, _y[r], z, yaw, lk, _clip[r], ph, rate, _scale[r], vx, vz, _gear[r], turn, r, how, _girth[r]);
+      if (li >= 0) { LROW[li] = r; if (TAP) TAP(r, G, x, z, yaw, vx, vz, turn); }
     }
     L.commit(cam && cam.isCamera ? cam : null);
     // who the GPU actually drew this cut: what they hold is drawn with them, never before them
@@ -1760,7 +1846,8 @@
     }
     else { dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; }
     hashAge += dt; _gore.n = 0;
-    if (!live && !EVENTS.length) return;
+    if (!live && !EVENTS.length && !_nukeQ.length) return;
+    if (_nukeQ.length) drainNukes();
     actAcc += dt;
     if (actAcc >= 0.1) { const d = actAcc; actAcc = 0; if (nAct) tickActive(d); }
     carPass();

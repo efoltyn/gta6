@@ -155,8 +155,14 @@
     V.ph = (window.innerHeight || 800) * p[5] / 2;
     V.far = CBZ.fitFar ? CBZ.fitFar() : 1e9; V.limit = 1e9;      // (only the city has far copies)
     // past the fog's end a thing is one flat patch of the fog's own colour (a little
-    // farther for a raised eye, whose air is thinner: core/sight.js reach)
-    const F = CBZ.scene && CBZ.scene.fog; V.fog = F && F.isFog && F.far > 0 ? F.far * 1.06 + Math.max(0, V.y) * 2 : 1e9;
+    // farther for a raised eye AGL, whose air is thinner: core/sight.js reach)
+    const F = CBZ.scene && CBZ.scene.fog;
+    let _gY = 0;
+    if (F && F.isFog && F.far > 0) {
+      const _arena = CBZ.city && CBZ.city.arena;
+      if (_arena && typeof _arena.groundHeightAt === "function") _gY = Math.max(0, +_arena.groundHeightAt(V.x, V.z) || 0);
+    }
+    V.fog = F && F.isFog && F.far > 0 ? F.far * 1.06 + Math.max(0, V.y - _gY) * 2 : 1e9;
     // A LENS THAT HAS HARDLY MOVED ASKS NOTHING. What was chosen holds until it has
     // turned HOLD or gone HOLD_M (what is chosen has that much to spare)
     V.th1 = Math.tan(Math.min(1.5, Math.atan(V.th) + HOLD)); V.tv1 = Math.tan(Math.min(1.5, Math.atan(V.tv) + HOLD)); V.sh1 = Math.sqrt(1 + V.th1 * V.th1); V.sv1 = Math.sqrt(1 + V.tv1 * V.tv1);
@@ -1630,7 +1636,7 @@
       S.hot++;
       let q = 0; if (rec.x) for (const k of rec.x) q += im.geometry.attributes[k].version;
       const dressed = (im.instanceColor && rec.cv !== im.instanceColor.version) || (rec.x && q !== rec.xv);
-      const ep = (!im.castShadow && (im.userData.packNear || im.userData.packAbove)) ? V.nonSunEp : V.epoch;
+      const ep = !im.castShadow ? V.nonSunEp : V.epoch;
       if (fresh || rec.C || dressed || rec.epoch !== ep || rec.lim !== V.limit || rec.flim !== V.flim) {
         if (gatherEach(rec, im, fresh || !!rec.C || dressed, Z !== null) < 0) { odd(im, "no size"); return !im.geometry.attributes.position.count; }      // (not one corner: nothing to draw)
         rec.C = null; rec.ver = ver; rec.n = im.count; rec.W = isPlain(im.matrixWorld) ? null : copyM(rec.wBuf, im.matrixWorld.elements);

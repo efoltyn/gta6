@@ -6925,13 +6925,14 @@
       const dYaw = Math.abs(camYaw - _retLastYaw), dPitch = Math.abs(camPitch - _retLastPitch);
       const dxC = cx - _retLastX, dyC = cy - _retLastY, dzC = cz - _retLastZ;
       const dPos2 = dxC * dxC + dyC * dyC + dzC * dzC;
-      const nearlyStill = dYaw < 0.015 && dPitch < 0.015 && dPos2 < 0.000225;
+      const passiveStill = dYaw < 0.002 && dPitch < 0.002 && dPos2 < 0.0025;
+      const nearlyStill = dYaw < 0.015 && dPitch < 0.015 && dPos2 < 0.0025;
       const bigMove = dYaw > 0.08 || dPitch > 0.08 || dPos2 > 0.0625;
       const stateChanged = _retFrame === 0 || fps.weapon !== _retLastW || isArmed !== _retLastArmed ||
         aimHeld !== _retLastAim || crossShow !== _retLastShow;
       const netActive = !!(CBZ.net && CBZ.net.active);
       const needScan = triggerHeld || stateChanged || bigMove ||
-        (crossShow && (netActive && nearlyStill ? (_retFrame % 3 === 0) : (_retFrame & 1) === 0));
+        (crossShow && ((passiveStill || (netActive && nearlyStill)) ? (_retFrame % 3 === 0) : (_retFrame & 1) === 0));
       _retFrame++;
 
       if (needScan) {

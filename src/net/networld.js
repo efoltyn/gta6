@@ -798,7 +798,7 @@
         continue;
       }
       if (P.dead && !P.lies && CBZ.bodyFall && now - P.deadAt > 350) {
-        if ((!P._fallTried || now >= P._fallRetryAt) && fallStarts < 2) {
+        if ((!P._fallTried || now >= P._fallRetryAt) && fallStarts < 1) {
           fallStarts++;
           P.group.position.set(q.x, q.y || 0, q.z);
           const started = !!CBZ.bodyFall.start(P, { dead: true, hold: true, force: 0, alreadyLying: now - P.deadAt > 5000 });

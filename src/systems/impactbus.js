@@ -1233,7 +1233,8 @@
     // frames only advance cursors through jobs whose shock time has arrived.
     // (a phone keeps far people as records off the roster: they are under it too, city/peds.js)
     // On MP guest, peds and cars are host-authoritative: skip those sweeps here.
-    if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
+    const isGuest = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    if (!isGuest) {
       const at = {}, each = CBZ.cityPersonsEach || function (fn) { (CBZ.cityPeds || []).forEach(function (p) { fn(p, false); }); };
       each(function (p, asleep) {
         if (!p || p.dead || !p.pos) return;
@@ -1251,9 +1252,18 @@
 
     // THE CROWDS (entities/crowdstore.js): every row inside the 5 psi ring
     // dies at once, the rest by the same lethality curve, counted by ring and
-    // reported with the city's own population under it
+    // reported with the city's own population under it. Time-sliced across
+    // frames so thousands of rows never stall the detonation frame.
     if (CBZ.crowds && CBZ.crowds.nuke) {
-      try { CBZ.crowds.nuke(x, z, { fireR: fireR, maxR: maxR, byPlayer: !!opts.byPlayer, by: typeof opts.by === "string" ? opts.by : null }); } catch (e) {}
+      try {
+        CBZ.crowds.nuke(x, z, {
+          fireR: fireR, maxR: maxR,
+          byPlayer: !!opts.byPlayer,
+          by: typeof opts.by === "string" ? opts.by : null,
+          visualOnly: isGuest,
+          maxImmediate: isGuest ? 8 : 12,
+        });
+      } catch (e) {}
     }
     if (CBZ.structure && CBZ.structure.radialTargets) {
       try { w.structures = CBZ.structure.radialTargets(x, y, z,

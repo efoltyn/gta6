@@ -1375,7 +1375,7 @@
     const o = e.src, m = o.material, p0 = e.pool;
     if (e.paint || !m || Array.isArray(m) || !matOk(m) || isPaint(m)) return false;
     if (p0.sheet && wearsPicture(m) !== wearsPicture(e.mat)) return false;
-    const plain = p0.sheet ? classOf(m) : ""; if (plain && plain === e.plain) { e.mat = m; e.env = m.envMap || null; plainNow(e); writePlace(e); return true; }      // (a lamp lit or out: only what its place says)
+    const plain = p0.sheet ? classOf(m) : ""; if (plain && plain === e.plain) { e.mat = m; e.env = m.envMap || null; if (plainNow(e)) writePlace(e); return true; }      // (a lamp lit or out: only what its place says)
     const key = (p0.sheet ? "S" : p0.geo.id) + "|" + (plain || "M" + m.id) + "|" + (p0.cast ? 1 : 0) + (p0.recv ? 1 : 0) + "|" + p0.order + "|" + (p0.neg ? "n" : "p");
     const p = pools.get(key);
     if (!p) {
@@ -1432,7 +1432,7 @@
       // 60 frames) back off to 120 frames.
       _rekeyMiss = false; _matSwap = false;
       const d2 = carDist2(c);
-      const deep = rec.mover ? (d2 < 900 || ((frame + i) & (d2 > 3600 ? 15 : d2 > 1296 ? 7 : 3)) === 0) : ((frame + i) & 31) === 0;
+      const deep = rec.mover ? (((frame + i) & (d2 > 3600 ? 15 : d2 > 1296 ? 7 : 3)) === 0 || !!rec.dirty || !!c._proxyDirty) : ((frame + i) & 31) === 0;
       if (!stillExact(rec, deep, d2)) {
         release(c);
         if (_rekeyMiss) {
