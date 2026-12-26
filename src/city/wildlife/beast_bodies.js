@@ -954,7 +954,7 @@
     snowshoe_hare: function () { return { key: "s", make: function () { return hare("snowshoe"); } }; },
     gorilla: function (r) { const s = r() < .5; return { key: "g" + s, make: function () { return gorilla(s); } }; },
   };
-  const SCULPT = { horse: "horse", zebra: "horse" };                     // sculpted ones: animal_mesh.js
+  const SCULPT = { horse: "horse", zebra: "horse", greyhound: "greyhound" };                     // sculpted ones: animal_mesh.js
   function build(id, ctx) {
     if (SNAKES[id]) return snakeBody(id);
     const S = SCULPT[id]; if (S) { const A = CBZ.animalMesh, look = A.pick(S, (ctx && ctx.rng) || Math.random, (ctx && ctx.horse) || (id === "zebra" ? { breed: "pony", coat: "zebra", marks: { face: "none", legs: [0, 0, 0, 0] } } : null)); return K.body(A.template(S, look), id, look); }
