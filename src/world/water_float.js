@@ -706,6 +706,7 @@
   // (onAlways 50), which read the result in the same frame.
   let scanT = 0;
   CBZ.onUpdate(38.6, function (dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     if (!on()) return;
     const g = CBZ.game;
     // Left every water world (or a teardown): drop every body properly —

@@ -882,6 +882,42 @@
   // built at load, hidden: core/fxwarm.js compiles the program at play start
   try { buildPools(); } catch (e) {}
 
+  // ---- heavy/nuke raymarched box frustum visibility (zero-alloc) -----------
+  const _vfFrustum = new THREE.Frustum(), _vfMat = new THREE.Matrix4(), _vfSph = new THREE.Sphere();
+  let _vfReady = false;
+  function prepFrustum() {
+    const cam = CBZ.camera;
+    if (!cam || !cam.projectionMatrix || !cam.matrixWorldInverse) { _vfReady = false; return; }
+    _vfMat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _vfFrustum.setFromProjectionMatrix(_vfMat);
+    _vfReady = true;
+  }
+  function isBoxVisible(bmin, bmax) {
+    if (!_vfReady) return true;
+    const cx = (bmin.x + bmax.x) * 0.5, cy = (bmin.y + bmax.y) * 0.5, cz = (bmin.z + bmax.z) * 0.5;
+    const hx = (bmax.x - bmin.x) * 0.5, hy = (bmax.y - bmin.y) * 0.5, hz = (bmax.z - bmin.z) * 0.5;
+    const r = Math.hypot(hx, hy, hz) * 1.2 + 6;
+    const cp = CBZ.camera && CBZ.camera.position;
+    if (cp) {
+      const dx = cp.x - cx, dy = cp.y - cy, dz = cp.z - cz;
+      if (dx * dx + dy * dy + dz * dz <= r * r) return true;
+    }
+    _vfSph.center.set(cx, cy, cz);
+    _vfSph.radius = r;
+    return _vfFrustum.intersectsSphere(_vfSph);
+  }
+  function openBox(x, y, z, hx, up, gy) {
+    _box.ceil = false;
+    _box.x0 = x - hx; _box.x1 = x + hx;
+    _box.z0 = z - hx; _box.z1 = z + hx;
+    _box.y0 = gy + 0.01;
+    _box.y1 = Math.max(_box.y0 + 0.6, gy + up + (y - gy));
+    return _box;
+  }
+  function isOpenAir(o) {
+    return !!((o && (o._impact || o.outdoor)) || (CBZ.camera && CBZ.camera.position && CBZ.camera.position.y > 75));
+  }
+
   /* ---- the room the effect is in --------------------------------------------- */
   const _rc = new THREE.Raycaster(), _ro = new THREE.Vector3(), _rd = new THREE.Vector3();
   function probe(x, y, z, dx, dy, dz, far) {
@@ -1040,7 +1076,10 @@
     const riseMax = (R0 * 1.35 + 0.45 * life) * st.riseMul;
     const W = windNow();
     const hx = Math.max(rsMax * 1.55, R0 * 2.8 * 1.55) + 1.6 + Math.hypot(W.x, W.z) * life * 0.28 + (wallHit ? R0 * (1.8 + st.jetPush) : 0);
-    const B = fitRoom(cx, cy, cz, hx, riseMax + rsMax * (1.35 + st.riseStretch * 0.4), gy);
+    const openAir = isOpenAir(o);
+    const B = openAir
+      ? openBox(cx, cy, cz, hx, riseMax + rsMax * (1.35 + st.riseStretch * 0.4), gy)
+      : fitRoom(cx, cy, cz, hx, riseMax + rsMax * (1.35 + st.riseStretch * 0.4), gy);
     if (wallHit) {
       if (nx > 0.5) { B.x0 = Math.max(B.x0, x + 0.46); B.x1 = Math.max(B.x1, B.x0 + Math.max(4.5, hx)); }
       else if (nx < -0.5) { B.x1 = Math.min(B.x1, x - 0.46); B.x0 = Math.min(B.x0, B.x1 - Math.max(4.5, hx)); }
@@ -1158,8 +1197,9 @@
     if (o.nrm) { const l = Math.hypot(o.nrm.x || 0, o.nrm.y || 0, o.nrm.z || 0); if (l > 1e-4) { nx = o.nrm.x / l; ny = o.nrm.y / l; nz = o.nrm.z / l; } }
     const wallHit = Math.abs(ny) < 0.65 && Math.hypot(nx, nz) > 0.5;
     const px = x + nx * R0 * (wallHit ? 0.22 : 0.15), py = cy + ny * R0 * 0.15, pz = z + nz * R0 * (wallHit ? 0.22 : 0.15);
-    const cu = probe(px, py + 0.2, pz, 0, 1, 0, R0 * 3);
-    const indoor = cu < R0 * 3 - 1e-3;
+    const openAir = isOpenAir(o);
+    const cu = openAir ? R0 * 3 : probe(px, py + 0.2, pz, 0, 1, 0, R0 * 3);
+    const indoor = !openAir && cu < R0 * 3 - 1e-3;
     s.live = true; s.t = 0; s.tF = 0; s.born = performance.now();
     s.life = s.life0 = life; s.R0 = R0; s.sc = sc; s.ts = ts; s.kg = kg;
     s.compact = compact; s.wallHit = wallHit; s.st = st;
@@ -1801,7 +1841,7 @@
     for (let i = 0; i < slots.length; i++) {
       const s = slots[i];
       if (!s.live) continue;
-      any = true;
+      if (!any) { any = true; prepFrustum(); }
       s.t += d;
       if (s.t >= s.life) {
         s.live = false; s.mesh.visible = false;
@@ -1809,7 +1849,7 @@
         continue;
       }
       if (s.kind === "blast") blastUniforms(s, s.t);
-      else if (s.kind === "heavy") { s.tF += d; heavyUniforms(s, s.t); }
+      else if (s.kind === "heavy") { s.tF += d; heavyUniforms(s, s.t); s.mesh.visible = isBoxVisible(s.U.uBoxMin.value, s.U.uBoxMax.value); }
       else {
         fireUniforms(s, s.t);
         // embers lofted off the flame

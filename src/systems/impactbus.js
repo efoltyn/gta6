@@ -1232,18 +1232,21 @@
     // Rich peds and cars are finite object rosters. Snapshot them once; later
     // frames only advance cursors through jobs whose shock time has arrived.
     // (a phone keeps far people as records off the roster: they are under it too, city/peds.js)
-    const at = {}, each = CBZ.cityPersonsEach || function (fn) { (CBZ.cityPeds || []).forEach(function (p) { fn(p, false); }); };
-    each(function (p, asleep) {
-      if (!p || p.dead || !p.pos) return;
-      const d = distance2D(asleep && CBZ.cityPersonXZ ? CBZ.cityPersonXZ(p, at) : p.pos, x, z);
-      if (d <= maxR) w.peds.push({ ref: p, d: d, at: nuclearShockArrival(d, fireR) });
-    });
-    const cars = CBZ.cityCars || [];
-    for (let i = 0; i < cars.length; i++) {
-      const cv = cars[i];
-      if (!cv || cv.dead || !cv.pos) continue;
-      const d = distance2D(cv.pos, x, z);
-      if (d <= maxR) w.cars.push({ ref: cv, d: d, at: nuclearShockArrival(d, fireR) });
+    // On MP guest, peds and cars are host-authoritative: skip those sweeps here.
+    if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) {
+      const at = {}, each = CBZ.cityPersonsEach || function (fn) { (CBZ.cityPeds || []).forEach(function (p) { fn(p, false); }); };
+      each(function (p, asleep) {
+        if (!p || p.dead || !p.pos) return;
+        const d = distance2D(asleep && CBZ.cityPersonXZ ? CBZ.cityPersonXZ(p, at) : p.pos, x, z);
+        if (d <= maxR) w.peds.push({ ref: p, d: d, at: nuclearShockArrival(d, fireR) });
+      });
+      const cars = CBZ.cityCars || [];
+      for (let i = 0; i < cars.length; i++) {
+        const cv = cars[i];
+        if (!cv || cv.dead || !cv.pos) continue;
+        const d = distance2D(cv.pos, x, z);
+        if (d <= maxR) w.cars.push({ ref: cv, d: d, at: nuclearShockArrival(d, fireR) });
+      }
     }
 
     // THE CROWDS (entities/crowdstore.js): every row inside the 5 psi ring
@@ -1354,7 +1357,7 @@
 
   function applyNuclearGlass(w, job) {
     if (!CBZ.cityShatter) return;
-    try { CBZ.cityShatter(w.x, w.z, job.d); } catch (e) {}
+    try { CBZ.cityShatter(w.x, w.z, job.d, { blast: true }); } catch (e) {}
   }
 
   function applyNuclearPlayer(w) {

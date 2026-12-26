@@ -775,6 +775,7 @@
         if (!flying || (CBZ.games._ticks & 3) === 0) {
           for (let i = animators.length - 1; i >= 0; i--) { try { if (animators[i](dt, animT) === false) animators.splice(i, 1); } catch (err) { animators.splice(i, 1); console.error("[gamepkg anim]", err); } }
         }
+        if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
         const px = P && P.pos ? P.pos.x : 0, pz = P && P.pos ? P.pos.z : 0;
         for (let li = 0; li < live.length; li++) {
           const L = live[li];

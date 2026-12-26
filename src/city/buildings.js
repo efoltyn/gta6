@@ -823,16 +823,20 @@
     if (CBZ.structure && CBZ.structure.extraLots && CBZ.structure.extraLots.length) lotLists.push(CBZ.structure.extraLots);
     if (lotLists.length) {
       const limX = hw + 28, limZ = hd + 28;
+      const maxR2 = limX * limX + limZ * limZ;
       for (let li = 0; li < lotLists.length; li++) {
         const lots = lotLists[li];
         for (let i = 0; i < lots.length; i++) {
           const lot = lots[i], ob = lot && lot.building;
-          if (!ob || ob === b || lot.demolished || ob._tornDown || isBuildingDown(lot, ob)) continue;
-          if (!isFinite(ob.ox) || !isFinite(ob.oz)) continue;
-          if (Math.abs(ob.ox - b.ox) > limX || Math.abs(ob.oz - b.oz) > limZ) continue;
+          if (!ob || ob === b) continue;
+          const ox = ob.ox, oz = ob.oz;
+          if (!isFinite(ox) || !isFinite(oz)) continue;
+          const dx = ox - b.ox, dz = oz - b.oz;
+          if (dx * dx + dz * dz > maxR2 || Math.abs(dx) > limX || Math.abs(dz) > limZ) continue;
+          if (lot.demolished || ob._tornDown || isBuildingDown(lot, ob)) continue;
           const oy = ob.yaw || (ob.group && ob.group.rotation ? ob.group.rotation.y : 0) || 0;
           neighbors.push({
-            ox: ob.ox, oz: ob.oz,
+            ox: ox, oz: oz,
             hw: Math.max(0.5, (ob.w || 10) * 0.5) + 0.35,
             hd: Math.max(0.5, (ob.d || 10) * 0.5) + 0.35,
             yaw: oy, co: Math.cos(oy), si: Math.sin(oy),

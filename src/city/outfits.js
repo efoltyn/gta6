@@ -1887,6 +1887,7 @@
     }
   }
   function lookTick(dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) { if (LK.who) lookEnd(); return; }
     const c = disguise();
     const P = CBZ.player, PA = CBZ.city && CBZ.city.playerActor;
     if (!c || !P || !P.pos || P.dead || P.driving || !PA) { if (LK.who) lookEnd(); return; }
@@ -3364,6 +3365,7 @@
     redressPed(ped);
   }
   if (CBZ.onUpdate) CBZ.onUpdate(34.85, function () {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     if (!atHim && !changing.length) return;
     const until = performance.now() + 2;
     do {
@@ -3879,6 +3881,7 @@
       _integRepaired++;
       try { applyPlayer(); } catch (e) {}
     }
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     const peds = CBZ.cityPeds || [], cops = CBZ.cityCops || [];
     const total = peds.length + cops.length;
     if (!total) { _integCur = 0; return; }
@@ -4054,12 +4057,13 @@
     if (_appliedId !== w.id) applyPlayer();
     // §DISGUISE: the close look and the breakers. Nothing to do unless you
     // wear somebody's uniform.
-    lookTick(dt);
+    const _noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    if (!_noSim) lookTick(dt);
     // COPS wear the painted uniform too (badge/belt/patches) — makeCop lives
     // in police.js, which we don't edit: a cheap throttled sweep dresses any
     // not-yet-painted cop rig through the same API. One pass per cop, ever
     // (the painted key sticks on the rig), and only when clothes.js is loaded.
-    if (CBZ.cityApplyClothes) {
+    if (!_noSim && CBZ.cityApplyClothes) {
       _copDressT -= dt;
       if (_copDressT <= 0) {
         _copDressT = 0.8;

@@ -1175,7 +1175,7 @@
   }
   if (CBZ.onUpdate) CBZ.onUpdate(35.2, function (dt) {
     if (!econ() || g.state !== "playing") return;
-    wireCareer();
+    if (!careerWired) wireCareer();
     careerTick(Math.min(0.1, dt || 0));
   });
 
@@ -2540,7 +2540,12 @@
     try { CBZ.citySay(v, l ? "That way! He's got my money." : "He's long gone.", null, { secs: 2.6, force: true }); } catch (e) {}
   }
 
-  function offenderCount() { let n = 0; for (const p of CBZ.cityPeds) if (!p.dead && (p.npcWanted | 0) >= 1) n++; return n; }
+  function offenderCount() {
+    let n = 0;
+    const peds = (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds;
+    if (peds) for (const p of peds) if (!p.dead && (p.npcWanted | 0) >= 1) n++;
+    return n;
+  }
 
   // damage a cop; killing one spikes player heat + drops the cop's gun
   CBZ.cityHurtCop = function (cop, dmg, imp) {
@@ -3100,13 +3105,19 @@
 
     const offenders = offenderCount() + carSuspects.length;
     const total = ambientWant + playerWant + Math.min(6, offenders);
-    const have = liveCops();
+    let have = 0, wantSwat = 0, ambHave = 0;
+    for (let _ci = 0; _ci < CBZ.cityCops.length; _ci++) {
+      const c = CBZ.cityCops[_ci];
+      if (!c || c.dead) continue;
+      if (!c._post) have++;
+      if (c.swat) wantSwat++;
+      if (c.ambient) ambHave++;
+    }
     if (have < total) {
       // escalation ramp: at higher stars, fill the new slot with a SWAT unit so
       // the force gets tougher AND bigger as your stars climb.
-      const wantSwat = liveSwat();
       const swatTarget = Math.round(playerWant * (SWAT_FRAC[Math.min(5, stars)] || 0));
-      const fillAmbient = liveAmbient() < ambientWant;          // patrol slot open?
+      const fillAmbient = ambHave < ambientWant;          // patrol slot open?
       // patrol fills are always regular beat cops; only player-response slots are
       // SWAT — and RESPONSE units wait out the call-in beat (patrol fills never do).
       if (fillAmbient) {

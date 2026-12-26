@@ -1170,8 +1170,13 @@
     if (live <= 0) return;
     const md = G_().mode; if (md && md !== "city" && md !== "archipelago") { _cars.length = 0; return; }
     const M = carList(); if (!M.length) return;
+    const _noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
     ensureHash();
-    for (let k = 0; k < M.length; k++) { if (M[k]._hung) hang(M[k]); carAmong(M[k], footprint(M[k], _fp)); }
+    for (let k = 0; k < M.length; k++) {
+      if (M[k]._hung) hang(M[k]);
+      if (_noSim && !M[k].player) continue;
+      carAmong(M[k], footprint(M[k], _fp));
+    }
   }
   let carSalt = 1;
   const _carEv = { byPlayer: false, by: null, car: null, fromX: 0, fromZ: 0, x: 0, z: 0 };
@@ -1187,7 +1192,8 @@
     ev.byPlayer = !!c.player && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c));
     ev.by = c.player ? null : (c.npcDriver || null);
     ev.car = null; ev.fromX = F.x; ev.fromZ = F.z; ev.x = F.x; ev.z = F.z;
-    const routineAi = willBrake(c);
+    const _noSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
+    const routineAi = !_noSim && willBrake(c);
     let aiAhead = false;
     const c0x = Math.floor((mx - R) / CELL), c1x = Math.floor((mx + R) / CELL), c0z = Math.floor((mz - R) / CELL), c1z = Math.floor((mz + R) / CELL);
     for (let cz = c0z; cz <= c1z; cz++) for (let cx = c0x; cx <= c1x; cx++) {
@@ -1246,7 +1252,7 @@
         rr = nx_;
       }
     }
-    if (aiAhead) {
+    if (aiAhead && !_noSim) {
       c.v = Math.abs(c.v || 0) < 0.6 ? 0 : (c.v || 0) * 0.35;
       if (c.stopT != null) c.stopT = Math.max(c.stopT, 2.0);
     }
@@ -1670,20 +1676,26 @@
     for (let j = 0; j < n; j++) {
       const G = GROUPS[(rr0 + j) % n];
       if (!G || G.frame || G.gone || !G.shown) continue;
+      if (!G.rows.length) {
+        if (G.dirty || G._hadDrawn) { G.dirty = false; G._hadDrawn = false; if (G.layer) G.layer.clear(); }
+        continue;
+      }
       // UNDER A HIDDEN PARENT (a venue the player is far from hides its
       // group): nothing of it can draw, so it is not cut (the speedway's
       // twelve thousand fans were walked every two seconds from across the map)
       if (hiddenUp(G)) { if (!G.hid) { G.hid = true; if (G.layer) G.layer.clear(); undrawn(G); } continue; }
       if (G.hid) { G.hid = false; G.dirty = true; }
       const age = CLOCK - G.lastCut;
-      const moved = c ? Math.hypot(c.x - G.cutX, c.z - G.cutZ) : 0;
+      const mdx = c ? c.x - G.cutX : 0, mdz = c ? c.z - G.cutZ : 0;
+      const moved2 = c ? (mdx * mdx + mdz * mdz) : 0;
       const fovNow = CBZ.camera && CBZ.camera.fov ? CBZ.camera.fov : 60;
       const fovJump = G.cutFov ? Math.abs(fovNow - G.cutFov) > 4 : false;
       const moving = G.own || G.moving || anyActive(G);
-      const want = moved > 8 ? true : G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved > 2.5 && age > 0.2) || (moved > 0.5 && age > 0.6) || age > 2;
+      const want = moved2 > 64 ? true : G.beat ? !CBZ.crowdGPU.beat || CBZ.crowdGPU.beat() || fovJump : fovJump || G.dirty && age > 0.05 || (moving && age >= G.cutDt - 0.02) || (moved2 > 6.25 && age > 0.2) || (moved2 > 0.25 && age > 0.6) || age > 2;
       if (!want) continue;
       if (G.rows.length > budget && did > 0 && age < 0.6 && !G.beat) continue;
       budget -= G.rows.length; did++;
+      G._hadDrawn = true;
       cut(G, null);
     }
     rr0 = n ? (rr0 + 1) % n : 0;
@@ -1729,12 +1741,23 @@
   }
 
   // ---------------------------------------------------------------- the frame
+  let _beatLag = false;
   function frame(dt) {
     /* On a phone this works on the crowd's beat (crowdgpu.js), the frame its walkers step: one frame in three
        to six, on the time that has really passed. (One step in three from the loop gives
        it and streetlife.js different frames, and never more than 0.15 s: people were cut a frame or two late.) */
     const CG = CBZ.crowdGPU;
-    if (CG && CG.time) { if (!CG.beat() && CBZ.game && CBZ.game.mode === "city") return; dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time(); }
+    if (CG && CG.time) {
+      if (CBZ.game && CBZ.game.mode === "city" && !CBZ.cardUp) {
+        if (CG.beat()) { _beatLag = true; return; }
+        if (!_beatLag) return;
+        _beatLag = false;
+      } else {
+        _beatLag = false;
+        if (!CG.beat() && CBZ.game && CBZ.game.mode === "city") return;
+      }
+      dt = Math.min(0.5, Math.max(0, CG.time() - CLOCK)); CLOCK = CG.time();
+    }
     else { dt = Math.min(0.25, Math.max(0, dt || 0)); CLOCK += dt; }
     hashAge += dt; _gore.n = 0;
     if (!live && !EVENTS.length) return;

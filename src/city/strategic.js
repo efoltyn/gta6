@@ -716,7 +716,7 @@
      instead of doubling the suffix. No element is created and no HUD doctrine
      is bent: this is the aircraft's own instrument line, in its own grammar. */
   const HUD_MARK = "  ✦";              // ✦ — this readout's own glyph
-  let _payFlash = 0, _payTag = "", _b2Legend = 0;
+  let _payFlash = 0, _payTag = "", _b2Legend = 0, _lastPayTxt = "";
   const bombCine = {
     active: false, snap: false, kills0: 0, kills: 0,
     released: 0, impacts: 0,
@@ -750,11 +750,18 @@
     const el = document.getElementById("cityFlightHud");
     if (!el || el.style.display === "none") return;
     const t = el.textContent || "";
-    if (t.indexOf(HUD_MARK) >= 0) return;   // drawHud did not run this frame
-    if (c) { el.textContent = t + payloadHudText(c); return; }
+    if (t === _lastPayTxt || t.indexOf(HUD_MARK) >= 0) return;   // drawHud did not run this frame
+    if (c) {
+      const next = t + payloadHudText(c);
+      if (next !== t) { _lastPayTxt = next; el.textContent = next; }
+      return;
+    }
     // NOT the B-2: the only thing worth saying here is why the bomb keys did
     // nothing, and only right after you pressed one (see the keydown handler).
-    if (_payFlash > 0 && _payTag) el.textContent = t + HUD_MARK + _payTag;
+    if (_payFlash > 0 && _payTag) {
+      const next = t + HUD_MARK + _payTag;
+      if (next !== t) { _lastPayTxt = next; el.textContent = next; }
+    }
   }
 
   // ---- the falling ordnance: shapes + pools live in weapons/munitions.js ---
@@ -1602,9 +1609,14 @@
     let t = null;
     try { t = b.seek(); } catch (e) { t = null; }
     if (!t) { b.seek = null; return; }                 // target died/left: go ballistic
+    if (b.sol && b._lastAimX != null) {
+      const dx = t.x - b._lastAimX, dy = (t.y || 0) - b._lastAimY, dz = t.z - b._lastAimZ;
+      if (dx * dx + dy * dy + dz * dz < 1.0) { b.reaim = REAIM; return; }
+    }
     bombAt(b, b.t, _bp);
     const gd = solveGuided(_bp.x, _bp.y, _bp.z, b.vx, _bp.vy, b.vz, t);
     if (!gd) { b.seek = null; return; }
+    b._lastAimX = t.x; b._lastAimY = t.y || 0; b._lastAimZ = t.z;
     b.x0 = _bp.x; b.y0 = _bp.y; b.z0 = _bp.z;
     b.vy = _bp.vy; b.vx = gd.vx; b.vz = gd.vz;
     b.t = 0; b.reaim = REAIM;

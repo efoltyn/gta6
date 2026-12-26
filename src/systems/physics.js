@@ -3439,6 +3439,8 @@
     return h > BODY_H ? h : BODY_H;
   }
   let _cdStamp = -1, _cdX = NaN, _cdY = NaN, _cdZ = NaN, _cdProne = false, _cdMount = null, _cdDuck = false, _cdCrouch = false, _cdForceProne = false;
+  let _pgX = NaN, _pgY = NaN, _pgZ = NaN, _pgCrouch = false, _pgProne = false, _pgMount = null;
+  let _pgColN = -1, _pgPlatN = -1, _pgStamp = -1, _pgCarGen = -1, _pgAge = 99;
   function ceilDuck() {
     const px = player.pos.x, py = player.pos.y, pz = player.pos.z;
     const pr = !!player.prone, mt = player._mountedAnimal || null;
@@ -4591,7 +4593,29 @@
     const nSub = (fdt !== dt) ? feelSubsteps(fdt, player.speed, player.vy) : 1;
     const subDt = fdt / nSub;
     let supportedCar = null;
-    for (let s = 0; s < nSub; s++) {
+    let _pgHit = false, _pgCanCache = false;
+    const _pgColsLen = CBZ.colliders ? CBZ.colliders.length : 0;
+    const _pgPlatsLen = CBZ.platforms ? CBZ.platforms.length : 0;
+    const _pgStampNow = CBZ._matrixOwnStamp != null ? CBZ._matrixOwnStamp : -1;
+    const _pgPreX = player.pos.x, _pgPreY = player.pos.y, _pgPreZ = player.pos.z;
+    const _pgMountNow = player._mountedAnimal || null;
+    if (velX === 0 && velZ === 0 && player.grounded && !player._rideCar && !chute &&
+        !keys[" "] && !(_carRide.launchT > 0) && !platDirty && !colDirty && !carStale &&
+        !player._traversal && !player._swim && !overview && !mapOpen && !cine &&
+        colCount === _pgColsLen && platCount === _pgPlatsLen) {
+      _pgCanCache = true;
+      if (_pgAge < 15 &&
+          _pgPreX === _pgX && _pgPreY === _pgY && _pgPreZ === _pgZ &&
+          !!player.crouch === _pgCrouch && !!player.prone === _pgProne &&
+          _pgMountNow === _pgMount &&
+          colCount === _pgColN && platCount === _pgPlatN &&
+          _pgStampNow === _pgStamp && _carGridGen === _pgCarGen) {
+        _pgHit = true;
+        _pgAge++;
+        player.vy = 0; player._fallPeak = 0;
+      }
+    }
+    for (let s = 0; s < nSub && !_pgHit; s++) {
       const px0 = player.pos.x, pz0 = player.pos.z, prevY = player.pos.y;
       let lvx = 0, lvz = 0;
       if (_carRide.launchT > 0) {
@@ -4710,6 +4734,20 @@
       }
 
       resolveCollisions(player.grounded ? 0 : airTuck);
+    }
+    if (!_pgHit) {
+      if (_pgCanCache && player.grounded && !supportedCar &&
+          player.pos.x === _pgPreX && player.pos.y === _pgPreY && player.pos.z === _pgPreZ &&
+          !platDirty && !colDirty && !carStale) {
+        _pgX = _pgPreX; _pgY = _pgPreY; _pgZ = _pgPreZ;
+        _pgCrouch = !!player.crouch; _pgProne = !!player.prone;
+        _pgMount = _pgMountNow;
+        _pgColN = colCount; _pgPlatN = platCount;
+        _pgStamp = _pgStampNow; _pgCarGen = _carGridGen;
+        _pgAge = 0;
+      } else {
+        _pgAge = 99;
+      }
     }
     if (player.grounded && supportedCar) {
       player._rideCar = supportedCar;

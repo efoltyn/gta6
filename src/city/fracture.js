@@ -328,35 +328,46 @@
     }
     return bs <= 0.5 ? best : null;
   }
+  let pendingFresh = false, pendingBudgeted = false;
   function drain() {
-    if (!pending.length || !CBZ.cityCarveWall || !CBZ.colliders || !CBZ.colliders.length) return;
-    if (!CBZ.game || CBZ.game.mode !== "city") return;
+    if (!pending.length || !CBZ.cityCarveWall || !CBZ.colliders || !CBZ.colliders.length) return false;
+    if (!CBZ.game || CBZ.game.mode !== "city") return false;
+    const t0 = performance.now();
     const todo = pending.splice(0, pending.length);
-    for (let i = 0; i < todo.length; i++) {
+    const retry = [];
+    let i = 0, hitBudget = false;
+    for (; i < todo.length; i++) {
       const h = todo[i];
       const pt = resolve(h);
       if (!pt) {
         h._tr = (h._tr || 0) + 1;
-        if (h._tr < 40) pending.push(h);    // city (or this slice) still building — retry
-        continue;
+        if (h._tr < 40) retry.push(h);    // city (or this slice) still building — retry
+      } else {
+        applying = true;
+        try {
+          // an opening that exists was already legal: replay it whatever the
+          // wall's thickness (a charge may have opened a pier)
+          const o = { search: 1.6, quiet: true, maxThick: 3.0 };
+          if (h.gw != null) { o.gapW = h.gw; o.v0 = h.v0; o.v1 = h.v1; o.storey = true; }
+          const rec = CBZ.cityCarveWall(pt.x, pt.y, pt.z, h.r || 1.2, o);
+          if (rec) adopt(rec, h.r || 1.2, true);
+        } catch (e) {}
+        applying = false;
       }
-      applying = true;
-      try {
-        // an opening that exists was already legal: replay it whatever the
-        // wall's thickness (a charge may have opened a pier)
-        const o = { search: 1.6, quiet: true, maxThick: 3.0 };
-        if (h.gw != null) { o.gapW = h.gw; o.v0 = h.v0; o.v1 = h.v1; o.storey = true; }
-        const rec = CBZ.cityCarveWall(pt.x, pt.y, pt.z, h.r || 1.2, o);
-        if (rec) adopt(rec, h.r || 1.2, true);
-      } catch (e) {}
-      applying = false;
+      if (performance.now() - t0 > DEFER_BUDGET_MS) { i++; hitBudget = true; break; }
     }
+    if (i < todo.length) {
+      for (let j = i; j < todo.length; j++) pending.push(todo[j]);
+    }
+    for (let j = 0; j < retry.length; j++) pending.push(retry[j]);
+    return hitBudget;
   }
   function applyOne(h) {
     if (!h || h.b == null || has(h)) return;
     const p = { b: h.b, face: h.face, u: h.u, v: h.v, r: h.r };
     if (h.gw != null) { p.gw = h.gw; p.v0 = h.v0; p.v1 = h.v1; }
     pending.push(p);
+    if (CBZ.net && CBZ.net.guest && CBZ.net.guest()) { pendingFresh = true; return; }
     drain();
   }
   function apply(led) {
@@ -377,13 +388,18 @@
     }
   }
 
-  function cleared() { live.length = 0; pending.length = 0; chew.clear(); deferQ.length = 0; lastT = -1e9; }
+  function cleared() { live.length = 0; pending.length = 0; pendingFresh = false; pendingBudgeted = false; chew.clear(); deferQ.length = 0; lastT = -1e9; }
 
   let acc = 0;
   if (CBZ.onUpdate) CBZ.onUpdate(8.6, function (dt) {
-    if (!pending.length || CBZ.game.mode !== "city") return;
-    acc += dt; if (acc < 0.5) return; acc = 0;
-    drain();
+    if (!pending.length || CBZ.game.mode !== "city") { pendingFresh = false; pendingBudgeted = false; return; }
+    if (!pendingFresh && !pendingBudgeted) {
+      acc += dt; if (acc < 0.5) return; acc = 0;
+    } else {
+      acc = 0;
+    }
+    pendingFresh = false;
+    pendingBudgeted = drain();
   });
   if (CBZ.onUpdate) CBZ.onUpdate(8.55, function () { if (deferQ.length) drainDefer(); });
 
@@ -409,7 +425,7 @@
       } catch (e) {}
     }
     if (CBZ.cityDustKick) { try { CBZ.cityDustKick(x, y, z, power); } catch (e) {} }
-    if (CBZ.cityShatter) { try { CBZ.cityShatter(x, z, 3.0 + r * 1.4); } catch (e) {} }
+    if (CBZ.cityShatter) { try { CBZ.cityShatter(x, z, 3.0 + r * 1.4, { blast: true }); } catch (e) {} }
   }
 
   const api = fractureBurst;

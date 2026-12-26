@@ -878,7 +878,10 @@
   };
   if (typeof CBZ.onUpdate === "function") {
     // the law runs wherever the economy does (Gang City and the islands)
-    CBZ.onUpdate(32.7, function (dt) { if (CBZ.economyMode()) L.frame(dt); });
+    CBZ.onUpdate(32.7, function (dt) {
+      if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
+      if (CBZ.economyMode()) L.frame(dt);
+    });
   }
 
   if (typeof module !== "undefined" && module.exports) module.exports = L;

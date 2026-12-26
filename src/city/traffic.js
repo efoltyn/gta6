@@ -1628,10 +1628,11 @@
     emgLastElapsed = g.elapsed;
 
     const emgNoSim = !!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim());
-    // dispatch scan (cheap, ~ every 1.5s)
+    if (emgNoSim && !emg.length && !parked.length && !stolenEmg.length) return;
+    // dispatch scan (cheap, ~ every 1.5s; 3.0s when calm)
     if (!emgNoSim) {
       emgScanT -= dt;
-      if (emgScanT <= 0) { emgScanT = 1.5; dispatchScan(); }
+      if (emgScanT <= 0) { emgScanT = (!emg.length && !(g.wanted | 0)) ? 3.0 : 1.5; dispatchScan(); }
     }
 
     // a unit at its station that was taken (you drove it off) or wrecked is
@@ -1649,7 +1650,7 @@
     }
     const cm = CBZ.camera ? CBZ.camera.matrixWorld.elements : null, dtF = dt;
     let _emgRemN = 0;
-    if (cm && CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) {
+    if (emg.length > 0 && cm && CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) {
       _emgRem.length = 0;
       CBZ.netRemoteList(_emgRem);
       _emgRemN = _emgRem.length;

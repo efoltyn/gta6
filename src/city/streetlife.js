@@ -2844,8 +2844,9 @@
     if (siteT > 1.5) { siteT = 0; ensureSites(P.x, P.z); didSite = true; }
     // the hour
     densT += dt;
+    let didMaint = false;
     if (densT > 4) {
-      densT = 0;
+      densT = 0; didMaint = true;
       const h = hourNow();
       HOUR = h;
       for (const s of SITES) if (s) refreshDensity(s, h);
@@ -2855,8 +2856,9 @@
     // population: the target over the streamed ring, spawn and despawn
     // (pace after boot so ensureSites and fillOn/spawnTick don't pile up on the same frame)
     popT += dt;
-    if (popT > 0.5 && !(spawnedOnce && didSite)) {
-      popT = 0;
+    const popGap = (spawnedOnce && target > 0 && liveRows >= target * 0.9) ? 1.0 : 0.5;
+    if (!didMaint && popT > popGap && !(spawnedOnce && didSite)) {
+      popT = 0; didMaint = true;
       refreshActive(P.x, P.z);
       let n = 0, far = -1, farD = 0, st = 0;
       for (let g = 0; g < gHi; g++) {
@@ -2909,7 +2911,7 @@
     // the hurt who crawled off and the dead the store keeps: out of our count;
     // a hurt body far off and unseen is taken away
     cleanT += dt;
-    if (cleanT > 3 && GS) {
+    if (!didMaint && cleanT > 3 && GS) {
       cleanT = 0;
       const L = GS.rows;
       for (let k = L.length - 1; k >= 0; k--) {

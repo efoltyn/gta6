@@ -918,9 +918,33 @@
   }
   CBZ.cityNukeFxAbort = endAllSequences;
 
+  // ---- cloud proxy frustum visibility (zero-alloc) -------------------------
+  const _nfFrustum = new THREE.Frustum(), _nfMat = new THREE.Matrix4(), _nfSph = new THREE.Sphere();
+  let _nfReady = false;
+  function prepCloudFrustum() {
+    const cam = CBZ.camera;
+    if (!cam || !cam.projectionMatrix || !cam.matrixWorldInverse) { _nfReady = false; return; }
+    _nfMat.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    _nfFrustum.setFromProjectionMatrix(_nfMat);
+    _nfReady = true;
+  }
+  function isCloudVisible(x0, y0, z0, x1, y1, z1, veilK) {
+    if (veilK > 0.001 || !_nfReady) return true;
+    const cx = (x0 + x1) * 0.5, cy = (y0 + y1) * 0.5, cz = (z0 + z1) * 0.5;
+    const r = Math.hypot((x1 - x0) * 0.5, (y1 - y0) * 0.5, (z1 - z0) * 0.5) * 1.15 + 16;
+    const cp = camPos();
+    if (cp) {
+      const dx = cp.x - cx, dy = cp.y - cy, dz = cp.z - cz;
+      if (dx * dx + dy * dy + dz * dz <= r * r) return true;
+    }
+    _nfSph.center.set(cx, cy, cz);
+    _nfSph.radius = r;
+    return _nfFrustum.intersectsSphere(_nfSph);
+  }
+
   function beginSequence(x, y, z, styleName, row, opts) {
     const P = STYLE[styleName] || STYLE.nuke;
-    if (!noise.done) noiseStep(null);          // under the whiteout: finish the atlas now
+    if (!noise.done) noiseStep(10);            // under the whiteout: finish slices over a few frames without stalling
     const slot = acquireSlot(styleName);
     if (!slot || !slot.mesh) return null;
     if (!slot.mesh.parent) scene.add(slot.mesh);
@@ -953,7 +977,7 @@
     U.uSmokeCool.value.set(P.smokeCool[0], P.smokeCool[1], P.smokeCool[2]);
     U.uDust.value.set(P.dust[0], P.dust[1], P.dust[2]);
     U.uSigma.value = P.sigma * (126 / Math.max(40, R)) * (styleName === "moab" ? 0.6 : 1);
-    slot.mesh.visible = true;
+    slot.mesh.visible = !!noise.tex;
 
     const fieldOwnsGlass = styleName === "nuke" && !!opts._carBlastId &&
       C.IMPACT_SHOCKWAVE !== false && !opts.noDamage;
@@ -1071,7 +1095,7 @@
     for (let i = L.pending.length - 1; i >= 0; i--) {
       if (t >= L.pending[i].t) {
         const p = L.pending.splice(i, 1)[0];
-        if (p.shatter != null && CBZ.cityShatter) { try { CBZ.cityShatter(L.x, L.z, p.shatter); } catch (e) {} }
+        if (p.shatter != null && CBZ.cityShatter) { try { CBZ.cityShatter(L.x, L.z, p.shatter, { blast: true }); } catch (e) {} }
       }
     }
 
@@ -1152,6 +1176,7 @@
     const ptop = Math.max(top, shellR ? (L.by - L.y) + shellR : 0, skirtR ? Math.max((S.skirtH || 0) * 2.3, S.pallH || 0) + 5 : 0, (S.ballY || 0) + ballR + 5);
     mesh.position.set(L.x + (px0 + px1) * 0.5, L.y - 2 + (ptop + 2) * 0.5, L.z + (pz0 + pz1) * 0.5);
     mesh.scale.set(px1 - px0, ptop + 2, pz1 - pz0);
+    mesh.visible = !!noise.tex && isCloudVisible(L.x + px0, L.y - 2, L.z + pz0, L.x + px1, L.y + ptop, L.z + pz1, L.veilK);
     L.box.min[0] = L.x + mx0; L.box.min[1] = L.y; L.box.min[2] = L.z + mz0;
     L.box.max[0] = L.x + mx1; L.box.max[1] = L.y + top; L.box.max[2] = L.z + mz1;
     const halfW = Math.max(mx1 - mx0, mz1 - mz0) * 0.5;
@@ -1193,6 +1218,8 @@
   function stepAllSequences(dt) {
     const act = activeSlots();
     if (!act.length) return;
+    if (!noise.done) noiseStep(10);
+    prepCloudFrustum();
     let maxFlash = 0, flashEarly = false, maxDust = 0, maxFall = 0;
     for (let i = 0; i < act.length; i++) {
       const slot = act[i];

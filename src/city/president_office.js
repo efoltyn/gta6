@@ -3726,6 +3726,7 @@
     }
     wasCity = true;
     if (g.state !== "playing") return;
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !seated() && !WALKERS.length && !CARS.length && !ROOM.root) return;
     dt = Math.min(0.1, dt || 0);
     CLOCK += dt;
     // A NEW RUN (mode.js zeroes the run clock): "you start at your desk" is

@@ -4196,14 +4196,17 @@
     stepN++; if (laterQ.length) runLater();
     const frameT0 = (live.length || dirtyQ.length) ? performance.now() : 0;
     if (live.length) {
+      const mpAct = !!(CBZ.net && CBZ.net.active);
       const sub = dt > 0.025 ? 2 : 1, h = dt / sub;
-      const t0 = frameT0, budget = PHONE ? 1.2 : 3.0;
-      let i = _liveCursor < live.length ? _liveCursor : live.length - 1;
+      const t0 = frameT0, budget = PHONE ? 1.2 : (mpAct ? 2.0 : 3.0);
+      if (_liveCursor < 0 || _liveCursor >= live.length) _liveCursor = live.length - 1;
+      let i = _liveCursor;
       const todo = live.length;
       for (let done = 0; done < todo && live.length; done++) {
         if (done > 0 && (done & 7) === 0 && (performance.now() - t0) >= budget) { _liveCursor = i; break; }
-        if (i >= live.length) i = live.length - 1;
+        if (i < 0 || i >= live.length) i = live.length - 1;
         const b = live[i];
+        if (!b) break;
         let r = 0;
         if (b.asleep) r = tickAsleep(b, dt);
         else {
@@ -4216,16 +4219,18 @@
         if (r === 1) { live.splice(i, 1); freeze(b); frozenPending.push(b); }
         else if (r === 2) { live.splice(i, 1); retire(b); }
         i = i > 0 ? i - 1 : live.length - 1;
-        if (done + 1 >= todo) _liveCursor = i;
+        if (done + 1 >= todo) _liveCursor = live.length ? i : 0;
       }
     }
     // rebuild a few dirty rubble buckets, then drop the live meshes they now draw
     if (dirtyQ.length) {
       evictStatic();
-      const maxRebuild = (performance.now() - frameT0 >= 2.5) ? 1 : 3;
+      const mpAct = !!(CBZ.net && CBZ.net.active);
+      const rbLimit = mpAct ? 2.0 : 2.5;
+      const maxRebuild = (performance.now() - frameT0 >= rbLimit) ? 1 : (mpAct ? 2 : 3);
       const n = Math.min(dirtyQ.length, maxRebuild);
       for (let i = 0; i < n; i++) {
-        if (i > 0 && performance.now() - frameT0 >= 2.5) break;
+        if (i > 0 && performance.now() - frameT0 >= rbLimit) break;
         rebuildBucket(dirtyQ.shift());
       }
       if (!dirtyQ.length) {

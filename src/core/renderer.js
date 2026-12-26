@@ -1067,6 +1067,7 @@
     if (p && p._aircraft && cam && cam.position && cam.position.y > 140) return;
     const moving = !!(p && ((p.speed || 0) > 0.08 || Math.abs(p.vy || 0) > 0.08 || p.driving));
     const mob = !!CBZ.isMobileDevice;
+    const mpDesktop = !!(CBZ.net && CBZ.net.active && !mob);
     const lowGpu = !!CBZ.lowPowerGPU;
     const q = CBZ.qualityLevel != null ? CBZ.qualityLevel : 2;
     // 2) Light-space texel snapping is owned exclusively by core/lights.js
@@ -1076,25 +1077,30 @@
     const brN = CBZ.cityBreaches ? CBZ.cityBreaches.length : 0;
     const breachedNow = brN !== lastShadowBreachN;
     const cx = p && p.pos ? p.pos.x : 0, cz = p && p.pos ? p.pos.z : 0;
-    const playerShift = !Number.isFinite(lastShadowCamX) || Math.hypot(cx - lastShadowCamX, cz - lastShadowCamZ) > 0.8;
+    const shiftThresh = mpDesktop ? 2.5 : 0.8;
+    const playerShift = !Number.isFinite(lastShadowCamX) || Math.hypot(cx - lastShadowCamX, cz - lastShadowCamZ) > shiftThresh;
     const jumped = !Number.isFinite(lastShadowCamX) || Math.hypot(cx - lastShadowCamX, cz - lastShadowCamZ) > 12;
     let hz;
     if (CBZ.deviceClass === "phone") hz = moving ? 3 : 1;
     else if (mob) hz = moving ? 6 : 1.5;
+    else if (mpDesktop) hz = moving ? 4 : 0.5;
     else if (!lowGpu && q >= 4) hz = moving ? 8 : 1.5;
     else if (q >= 3) hz = moving ? 6 : 1.5;
     else hz = moving ? 5 : 1;
-    const minGap = CBZ.deviceClass === "phone" ? 10 : (q >= 3 ? 4 : 6);
+    const minGap = CBZ.deviceClass === "phone" ? 10 : (mpDesktop ? 8 : (q >= 3 ? 4 : 6));
     const interval = 1000 / hz;
     const now = typeof performance !== "undefined" ? performance.now() : Date.now();
     if (!shadowForce && !breachedNow && !jumped && (now - lastShadowMs < interval || (shadowFrame - lastShadowFrame) < minGap)) return;
     const sunPos = CBZ.sun.position;
+    const sunT = CBZ.sun.target && CBZ.sun.target.position;
+    const sunRelX = sunT ? sunPos.x - sunT.x : sunPos.x;
+    const sunRelY = sunT ? sunPos.y - sunT.y : sunPos.y;
+    const sunRelZ = sunT ? sunPos.z - sunT.z : sunPos.z;
     const sunAng = Number.isFinite(CBZ.sunAngle) ? CBZ.sunAngle : 0;
+    const dsx = sunRelX - lastShadowSunX, dsy = sunRelY - lastShadowSunY, dsz = sunRelZ - lastShadowSunZ;
     const sunMoved = !Number.isFinite(lastShadowSunX) ||
-      Math.abs(sunPos.x - lastShadowSunX) > 0.15 ||
-      Math.abs(sunPos.y - lastShadowSunY) > 0.15 ||
-      Math.abs(sunPos.z - lastShadowSunZ) > 0.15 ||
-      Math.abs(sunAng - lastShadowSunAng) > 0.003;
+      (dsx * dsx + dsy * dsy + dsz * dsz) > 0.5625 ||
+      Math.abs(sunAng - lastShadowSunAng) > 0.005;
     if (!moving && !playerShift && !breachedNow && !shadowForce && !shadowDirty && !sunMoved) return;
     if (shadowForce || breachedNow || shadowDirty || playerShift || sunMoved || now - lastShadowMs >= interval) {
       renderer.shadowMap.needsUpdate = true;
@@ -1102,7 +1108,7 @@
       shadowForce = false;
       lastShadowMs = now;
       lastShadowFrame = shadowFrame;
-      lastShadowSunX = sunPos.x; lastShadowSunY = sunPos.y; lastShadowSunZ = sunPos.z;
+      lastShadowSunX = sunRelX; lastShadowSunY = sunRelY; lastShadowSunZ = sunRelZ;
       lastShadowSunAng = sunAng;
       lastShadowCamX = cx; lastShadowCamZ = cz;
       lastShadowBreachN = brN;

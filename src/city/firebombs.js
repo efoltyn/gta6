@@ -44,10 +44,11 @@
     const at = function (u, w) { const v = (rnd() - 0.5) * w; return [x + d.x * u + d.z * v, z + d.z * u - d.x * v]; };
     if (CBZ.cityWince) CBZ.cityWince(x, z, 9, 130, 4);
     if (CBZ.cityEvent) for (const k of [0, 1]) later(k * 0.75, function () { const p = at((k ? 0.5 : 0) * LEN, 0); CBZ.cityEvent("explosion", { x: p[0], z: p[1], panic: 16, byPlayer: !!o.byPlayer, cause: "fire" }); });
-    const balls = PHONE ? 3 : 6;
+    const mpAct = !!(CBZ.net && CBZ.net.active);
+    const balls = (PHONE || mpAct) ? 3 : 6;
     for (let k = 0; k < balls; k++) {
       const a = (k + 0.5) / balls;
-      later(a * fast, function () { const p = at((a - 0.35) * LEN, 5), gy = floor(p[0], p[1]), R = (PHONE ? 10 : 8) * (0.85 + 0.3 * rnd()); if (A && A.ball) A.ball(p[0], gy + 1.6, p[1], R, { floorY: gy, life: 6 + 2 * rnd(), vel: { x: d.x * 11, y: 0, z: d.z * 11 }, velDrag: 1.6 }); });
+      later(a * fast, function () { const p = at((a - 0.35) * LEN, 5), gy = floor(p[0], p[1]), R = ((PHONE || mpAct) ? 10 : 8) * (0.85 + 0.3 * rnd()); if (A && A.ball) A.ball(p[0], gy + 1.6, p[1], R, { floorY: gy, life: 6 + 2 * rnd(), vel: { x: d.x * 11, y: 0, z: d.z * 11 }, velDrag: 1.6 }); });
     }
     const n = PHONE ? 8 : 15;
     for (let k = 0; k < n; k++) {
@@ -110,7 +111,8 @@
     _lastFbMs = nowMs;
     const h = raw > 1.0 ? Math.min(0.5, wdt) : Math.min(0.5, Math.max(0, raw));
     clock += h; if (COLS.length) columns(h); if (LIT.length) burning(h); if (!Q.length) return; let n = 0;
-    for (let i = 0; i < Q.length && n < 12; i++) if (Q[i].t <= clock) { const q = Q.splice(i--, 1)[0]; n++; try { q.fn(); } catch (e) { console.error("[firebombs]", e); } }
+    const cap = (CBZ.net && CBZ.net.active) ? 3 : 8;
+    for (let i = 0; i < Q.length && n < cap; i++) if (Q[i].t <= clock) { const q = Q.splice(i--, 1)[0]; n++; try { q.fn(); } catch (e) { console.error("[firebombs]", e); } }
   });
   if (CBZ.onReset) CBZ.onReset(function () { Q.length = 0; LIT.length = 0; _lastFbMs = 0; for (const c of COLS) if (CBZ.airFire) CBZ.airFire.column(c.key, 0, 0, 0, 0); COLS.length = 0; });
   CBZ.fireBombs = { pending: function () { return Q.length; } };

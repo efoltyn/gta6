@@ -131,8 +131,17 @@
      projection matrix, and forces a shadow refresh so the old projection can
      never linger for a cadence interval after a mode switch. */
   let _half = SC0, _far = 260;
+  const MP_DESKTOP_SHADOW_HALF = 76;
+  function mpShadowCap() {
+    return (CBZ.net && CBZ.net.active && !CBZ.isMobileDevice && CBZ.game && CBZ.game.mode === "city") ? MP_DESKTOP_SHADOW_HALF : 0;
+  }
   function setShadowFrustum(half, far) {
     half = Math.max(12, +half || _half);
+    const cap = mpShadowCap();
+    if (cap && half > cap) {
+      half = cap;
+      far = half * 2.6 + 40;
+    }
     far = Math.max(half * 2 + 20, +far || _far);
     const near = Math.max(10, 170 - half * 1.4);
     const cam = sun.shadow.camera;

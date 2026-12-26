@@ -675,9 +675,10 @@
       // (WHAT IT IS ON THE SCREEN, NOT HOW WIDE IT STANDS: a water tower thirty metres high, a church, a school
       // are not 22 m across, and stood there at once from 520 m, twenty points tall. A thing goes when it is
       // under two points, whoever is resident out to the end of the air; what is indoors goes at 520)
+      const highAir = P.y > 120;
       const small = b.r < 22 && (CBZ.FRONTIER || b.tall > 14) && nm !== "hmRoom" && nm !== "cityMotel" && nm !== "casino-fixtures" && nm !== "harbour-office-fitout" && nm !== "breakable-glass" && nm !== "house-numbers" && nm.indexOf("bunker-") !== 0;
-      if (small) R = Math.min(P.end || R, Math.max(RB, 520, sizeOf(b) * pointsAt() / 2));
-      else if (isTinyOrIndoor) R = Math.min(R, Math.max(RB, 520));
+      if (small) R = Math.min(P.end || R, Math.max(highAir ? Math.min(RB, 360) : Math.max(RB, 520), sizeOf(b) * pointsAt() / 2));
+      else if (isTinyOrIndoor) R = Math.min(R, highAir ? Math.min(RB, 300) : Math.max(RB, 520));
       else if (b.r <= 120) R = Math.min(R, Math.max(1800, b.r * 24));
       else R = Math.min(R, Math.max(3600, b.r * 20));
     }
