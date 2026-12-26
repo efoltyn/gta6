@@ -42,7 +42,9 @@
     "    q += (R * aC.x + U * aC.y) * r;",
     "    a *= smoothstep(0.0, 0.07, u) * pow(1.0 - u, 1.15) * 0.62;",
     "  } else if (aK < 1.5) {",                                // the heart
-    "    u = aI; float r = uRad * (0.74 - 0.46 * u) * w; q += d * (0.01 + 0.24 * L * u); q += (R * aC.x + U * aC.y) * r; a *= 0.55 - 0.25 * u;",
+    "    u = aI; float r = uRad * (0.81 - 0.44 * u) * w * (0.63 + 0.37 * p);",
+    "    q += d * (-0.13 + (0.18 + 0.25 * L) * u); q += (R * aC.x + U * aC.y) * r;",
+    "    a *= (0.86 - 0.52 * u) * (0.67 + 0.33 * p);",
     "  } else {",                                              // its light on the road
     "    vec3 f = normalize(vec3(d.x, 0.0, d.z)); vec3 s = vec3(-f.z, 0.0, f.x);",
     "    q = vec3(m.x, uY + 0.035, m.z) + f * (0.9 + aC.y * 2.3) + s * aC.x * 1.7; a = 0.5 * (uP.x + uP.y) * w;",
@@ -62,7 +64,10 @@
     "    c = mix(vec3(1.50, 0.66, 0.16), vec3(1.30, 0.21, 0.012), smoothstep(0.05, 0.38, vU));",
     "    c = mix(c, vec3(0.55, 0.055, 0.006), smoothstep(0.45, 1.0, vU)) * (0.86 + 0.28 * vH);",
     "    a = g * vA;",
-    "  } else if (vK < 1.5) { c = mix(vec3(0.55, 0.95, 2.10), vec3(0.04, 0.20, 1.60), smoothstep(0.04, 0.50, dot(vC, vC))); a = g * vA; }",
+    "  } else if (vK < 1.5) {",
+    "    vec3 core = mix(vec3(0.41, 0.78, 1.90), vec3(1.65, 1.30, 0.68), smoothstep(0.18, 0.81, vU));",
+    "    c = mix(core, vec3(0.065, 0.23, 1.45), smoothstep(0.05, 0.55, dot(vC, vC))); a = g * vA;",
+    "  }",
     "  else { c = vec3(1.00, 0.24, 0.035); a = g * g * vA * (0.05 + 0.40 * uNight); }",
     "  if (a < 0.004) discard;",
     "  gl_FragColor = vec4(c, a);",
@@ -88,8 +93,12 @@
     return o;
   }
   function set(o, l, r, dt, y) {
-    if (!o) return; const u = o.material.uniforms, on = l > 0.02 || r > 0.02; if (o.visible !== on) o.visible = on; if (!on) return;
-    u.uT.value = (u.uT.value + (dt || 0)) % 97; u.uP.value.set(l, r); u.uY.value = y || 0; u.uNight.value = Math.max(0, Math.min(1, CBZ.nightAmount || 0));
+    if (!o) return;
+    const u = o.material.uniforms, on = l > .02 || r > .02;
+    o.visible = on;
+    u.uP.value.set(on ? l : 0, on ? r : 0);
+    if (!on) return;
+    u.uT.value = (u.uT.value + (dt || 0)) % 97; u.uY.value = y || 0; u.uNight.value = Math.max(0, Math.min(1, CBZ.nightAmount || 0));
   }
   CBZ.carFlame = { make: make, set: set, LONG: LONG, RAD: RAD, VS: VS, FS: FS };
 })();

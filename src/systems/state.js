@@ -496,7 +496,7 @@
   // at run-start (loading Fort Brandt's fleet if the pick stands there) and
   // matches case-insensitively, so a drift here costs a fallback to another
   // airframe rather than a crash.
-  const FALLBACK_PLANES = ["B-2 SPIRIT", "B-52", "F-35", "AH-64 Apache", "UH-60 Black Hawk", "A400M", "Airliner", "Private Jet"];
+  const FALLBACK_PLANES = ["B-2 SPIRIT", "B-52", "F-35", "AV-8B Harrier II", "F-16 Fighting Falcon", "F-15 Eagle", "Rafale", "AH-64 Apache", "UH-60 Black Hawk", "A400M", "Airliner", "Private Jet"];
 
   // ONE SUB-SELECT, TWO STORIES. The pilot picks an airframe and the captain
   // picks a hull (owner, 2026-08-12: "captain like pilot should let me select

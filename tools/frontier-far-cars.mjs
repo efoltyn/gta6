@@ -75,10 +75,21 @@ for(const m of models){
   const hood=!m.make&&C.carBody.hoods.get(C.cityInferCarStyle(m))?.cut.front;
   const keep=new Set([0,C1.length-1]);
   if(hood){
-    for(const z of [hood.z0,hood.z1]){
-      const i=C1.findIndex(c=>c.z>=z);if(i>0)keep.add(z===hood.z0?i-1:i);
-    }
+    const a=C1.findIndex(c=>c.z>=hood.z0)-1,b=C1.findIndex(c=>c.z>=hood.z1);
+    if(a>=0)keep.add(a);
+    if(b>0)keep.add(b);
     for(const c of C1)if(c.z>=hood.z0-CELL&&c.z<=hood.z1+CELL)c.yb=c.yt;
+    // Preserve a curved bonnet. The wing, scoops and ducts of a very low car
+    // can otherwise consume all the remaining stations before this bend.
+    if(a>=0&&b>a){
+      let bend=.045,key=-1;
+      for(let i=a+1;i<b;i++){
+        const t=(C1[i].z-C1[a].z)/(C1[b].z-C1[a].z);
+        const e=Math.abs(C1[i].yt-C1[a].yt-(C1[b].yt-C1[a].yt)*t);
+        if(e>bend){bend=e;key=i;}
+      }
+      if(key>0)keep.add(key);
+    }
   }
   // Spend the same station budget on the worst remaining bend anywhere along the car.
   // Recursing tail first could use all sixteen before it reached the windscreen.

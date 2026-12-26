@@ -11,7 +11,7 @@ const root=new T.Group();C.scene.add(root);C.city.arena={root};
 const N=C.net;N.active=true;
 const tick=C.always.find(a=>a.order===46.2).fn;
 const post=C.always.find(a=>a.order===52.1).fn;
-let sent;N.send=m=>{sent=m;};
+let sent;N.send=m=>{if(m.fly) sent=m;};
 const state=N._handlers.state.find(f=>f.toString().includes("getR("));
 const leave=N._handlers.leave.find(f=>f.toString().includes("dropCar("));
 assert.ok(tick&&state&&leave);
@@ -32,7 +32,8 @@ function inspect(r){
 const result=[];
 for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"],
   [13,"a400m","a400m"],[14,"b52","b52"],[15,"heli-ah64_apache","ah64_apache"],
-  [16,"heli-uh60_black_hawk","uh60_black_hawk"]]){
+  [16,"heli-uh60_black_hawk","uh60_black_hawk"],
+  [30,"f35","f35"],[31,"harrier","harrier"],[32,"f16","f16"],[33,"f15","f15"],[34,"rafale","rafale"]]){
   const r=send(id,wire,id*10);
   const times=[];let first,full;
   for(let i=0;i<160;i++){
@@ -48,7 +49,10 @@ for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"],
   if(!baseline){
     assert.equal(final.model,model);
     assert.equal(final.crew,true);
-    assert.ok(final.triangles>8000);
+    if (["harrier","f15","f16","rafale"].includes(model)) {
+      assert.ok(r.carVis.userData.rig.state.stores.length===4);
+      assert.ok(final.triangles>6500 && final.triangles<18000);
+    } else assert.ok(final.triangles>8000);
     assert.ok(first.triangles>0);
     assert.ok(r.carVis.parent===root&&root.children.length===1);
     assert.equal(r.at.x,id*10);assert.equal(r.at.y,730);
@@ -75,7 +79,19 @@ for(const [id,wire,model] of [[11,"jet","f35"],[12,"b2_spirit","b2_spirit"],
     }
     post(.1);
     assert.equal(sent.fly.length,9);
-    assert.equal(sent.fly[0],heli ? wire : model);
+    assert.equal(sent.fly[0],model==="harrier" ? "harrier_e00" : heli ? wire : model);
+    if (C.isFighterUnit(model) && wire!=="jet") {
+      const original=r.carVis, history=r.fly.motion;
+      for(const power of [1,.45,0]){
+        Object.assign(C.player._aircraft,{thr:power,afterburner:power,vector:power});
+        post(.1);
+        state({id,n:n+=25,p:[id*10,730,20],fly:sent.fly,hp:200});
+        for(let i=0;i<24;i++)tick(1/60);
+        assert.ok(r.carVis===original && r.fly.motion===history,"reloaded "+sent.fly[0]+" "+r.fly.type);
+        const command=model==="harrier"?gs.vector:gs.abK;
+        assert.ok(Math.abs(command-power)<.04,model+" exhaust "+command+" at "+power);
+      }
+    }
     if(model==="b2_spirit"){
       const wanted=r.carVis.quaternion.clone().multiply(lean.quaternion);
       const received=new T.Quaternion().fromArray(sent.fly,4).normalize();

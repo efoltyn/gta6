@@ -349,7 +349,118 @@
       x, yBot, 0, 0, 0, Math.PI / 2);
   }
 
-  // per-instance: fresh afterburner plume + a glowing nozzle throat
+  // ---- nation flags (low-visibility toned) ---------------------------------------------
+  const FLAGM = Object.create(null);
+  function flagMat(id, design) {
+    if (FLAGM[id] !== undefined) return FLAGM[id];
+    const THREE = window.THREE, F = CBZ.flags;
+    let m = null;
+    try {
+      const d = design || (F && F.designFor ? F.designFor(id) : null);
+      if (THREE && F && F.paint && d && typeof document !== "undefined") {
+        const c = document.createElement("canvas"); c.width = 160; c.height = 100;
+        const g = c.getContext && c.getContext("2d");
+        if (g) {
+          F.paint(g, d, 160, 100, { grain: false });
+          const t = new THREE.CanvasTexture(c);
+          if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
+          // toned toward the coating, the way a stealth jet wears its insignia
+          m = new THREE.MeshLambertMaterial({ map: t, color: 0xb4b6b8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
+          m._shared = true;
+        }
+      }
+    } catch (e) { m = null; }
+    return (FLAGM[id] = m);
+  }
+
+  // Military turbojet exhausts, local axis -Z. One draw for all the hot
+  // gas on either a single or a twin. The shock cells are built *inside*
+  // the plume in the same normalized length space. The F-35's old four
+  // separate lights inherited a 7x stretch on their offsets and ended
+  // ~22 m behind a 7 m tailpipe flame.
+  const exhausts = new Map();
+  function exhaustShapes(offset, radius) {
+    const key = offset + "/" + radius;
+    if (exhausts.has(key)) return exhausts.get(key);
+    // [distance, radius, linear RGB, optional opacity]. Vertex alpha
+    // preserves Mach cells against a bright sky and fades the tail.
+    function lathe(surfaces, alpha) {
+      const pos = [], col = [], idx = [], sides = 16;
+      for (const x of (offset ? [-offset, offset] : [0])) for (const rings of surfaces) {
+        for (let i = 0; i < rings.length; i++) {
+          const [d, r, red, green, blue] = rings[i], base = pos.length / 3;
+          for (let j = 0; j < sides; j++) {
+            const a = j * TAU / sides;
+            const turbulence = alpha ? d * Math.sin(a * 3 + d * 44) : 0;
+            const w = radius * r * (1 + .113 * turbulence);
+            pos.push(x + w * Math.cos(a), w * Math.sin(a), -d - .015 * turbulence);
+            col.push(red, green, blue); if (alpha) col.push(rings[i][5]);
+            if (i > 0) {
+              const p = base + j, q = base + (j + 1) % sides;
+              idx.push(p - sides, p, q - sides, q - sides, p, q);
+            }
+          }
+        }
+      }
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+      geo.setAttribute("color", new THREE.Float32BufferAttribute(col, alpha ? 4 : 3));
+      geo.setIndex(idx); geo.computeVertexNormals(); geo.computeBoundingSphere(); geo._shared = true;
+      return geo;
+    }
+    const tail = lathe([
+      // Soft outer skirt, then the hot layer. These are translucent
+      // nested surfaces in one draw, including on the twin-engine jets.
+      [[0, .96, .21, .12, .97, .33], [.065, 1.04, .33, .19, .98, .36],
+       [.24, .95, .73, .165, .47, .24], [.55, .81, .93, .21, .03, .12], [1, .42, 1, .13, .05, 0]],
+      [[0, .83, .34, .26, 1, .8], [.102, .80, .69, .19, .77, .69],
+       [.23, .735, 1, .278, .25, .61], [.388, .596, .94, .19, .057, .5],
+       [.55, .537, 1, .251, .045, .32], [.74, .396, 1, .26, .025, .17], [.95, .19, .88, .17, .026, 0]],
+      // Weakening expansion and compression waves in the exhaust.
+      [[0,.638,1,.72,.6,.94],[.06,.456,1,.421,.235,.91],
+       [.121,.508,1,.931,.753,.91],[.215,.263,1,.33,.086,.74],
+       [.307,.382,1,.834,.443,.77],[.415,.201,1,.26,.052,.52],
+       [.498,.29,1,.649,.285,.548],[.59,.137,1,.247,.019,.34],
+       [.68,.19,1,.521,.14,.237],[.825,.071,.98,.192,.034,0]],
+      [[0,.351,1,.85,.75,.95],[.115,.29,1,.981,.86,.849],
+       [.19,.16,1,.48,.26,.72],[.292,.21,1,.926,.69,.676],[.4,.116,1,.41,.09,.5],
+       [.49,.138,1,.86,.57,.38],[.63,.088,1,.51,.14,.138],[.771,.04,1,.2,.03,0]]
+    ], true);
+    // A recessed flame holder with a dark hub and two annular gutters.
+    const throat = lathe([[[0, .9, .15, .14, .16], [0, .78, .34, .26, .24],
+      [0, .7, .95, .85, .71], [0, .59, .55, .35, .28], [0, .46, .87, .61, .4],
+      [0, .26, .43, .27, .24], [0, 0, .2, .16, .13]]]);
+    const shapes = { tail, throat };
+    exhausts.set(key, shapes);
+    return shapes;
+  }
+  function burner(parent, name, offset, y, z, radius) {
+    const shapes = exhaustShapes(offset, radius);
+    const ab = new THREE.Mesh(shapes.tail, new THREE.MeshBasicMaterial({
+      vertexColors: true, transparent: true, opacity: 0, depthWrite: false, toneMapped: false }));
+    const glow = new THREE.Mesh(shapes.throat, new THREE.MeshBasicMaterial({ vertexColors: true, color: 0x211f21 }));
+    glow.name = name + "-throat"; glow.position.set(0, y, z + .77 * radius);
+    ab.name = name + "-afterburner"; ab.position.set(0, y, z); ab.visible = false;
+    ab.userData.fx = ab.userData.noHit = true;
+    parent.add(ab, glow);
+    return { ab, glow, radius };
+  }
+  function driveBurner(state, ctx, dt, dead, mission) {
+    const e = state.engine, ab = e.ab, t = state.clock;
+    const off = dead || !ctx || ctx.parked || ctx.wreck;
+    const power = off ? 0 : clamp(+ctx.throttle || 0, 0, 1);
+    const requested = off ? 0 : ctx.afterburner != null ? clamp(+ctx.afterburner || 0, 0, 1)
+      : mission || power > .90 ? 1 : 0;
+    // Cut flame immediately on closing the detent. Reheat builds over
+    // a fraction of a second even during a takeoff roll on the runway.
+    const k = state.abK = requested ? Math.min(requested, state.abK + dt * 4) : 0;
+    const dry = power * power * power;
+    e.glow.material.color.setRGB(.03 + .38 * dry + .95 * k, .028 + .075 * dry + .71 * k, .031 + .012 * dry + .43 * k);
+    ab.visible = k > .002;
+    ab.material.opacity = k * .89;
+    if (ab.visible) ab.scale.z = e.radius * (2 + k * 10) * (1 + .034 * Math.sin(t * 41) + .019 * Math.sin(t * 73));
+  }
+
   // =====================================================================
   //  3. RUNTIME
   // =====================================================================
@@ -424,7 +535,7 @@
   };
 
   CBZ.milAir = {
-    kit: { loft: loft, wing: wing, annulus: annulus, planAt: planAt, xf: xf, xm: xm, mir: mir, box: box, cylX: cylX, cylZ: cylZ,
+    kit: { flagMat: flagMat, burner: burner, driveBurner: driveBurner, loft: loft, wing: wing, annulus: annulus, planAt: planAt, xf: xf, xm: xm, mir: mir, box: box, cylX: cylX, cylZ: cylZ,
       sph: sph, rod: rod, wheel: wheel, rnd: rnd, merge: merge, mergeStatic: mergeStatic, missile: missile, pod: pod, pylon: pylon },
   };
 })();

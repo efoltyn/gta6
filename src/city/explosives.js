@@ -11,11 +11,10 @@
      Select the charge on the hotbar (or [B]) and the brick is in your hand.
      Look at a wall, a door, a car, a person or the ground within reach: a
      ghost of the brick lies flush on it. HOLD the use input (click / FIRE /
-     the pad trigger) and the hand presses it on. Nothing in reach: a press
-     THROWS it instead (owner: "grabbable and throwable"), and it sticks to
+     the pad trigger) and the hand presses it on. Tap or release with no
+     surface in reach to throw it. The flying brick sticks to
      whatever it lands on. Once a charge is out the DETONATOR has its own
      hotbar cell; in your hand, a squeeze of its lever sends every charge.
-     The phone's DEMOLITION card (city/phone.js) keeps its DETONATE too.
 
    THE CHARGE HAS A MASS (systems/breach.js). One brick is 5 lb, which is the
    US Army row for a hole ONE MAN can move through; a charge STUCK to something
@@ -67,9 +66,6 @@
     // it costs to open them.
     lb: 5,
     maxPlanted: 5,      // the remote only tracks five charges
-    carReach: 3.4,      // how close a car must be to take a sticky charge
-    wallReach: 2.6,     // forward probe depth for facade plants
-    bodyReach: 2.2,     // how close a PERSON must be to take one on the back
     throwSpeed: 13,     // m/s off the hand when you throw instead of plant
   };
 
@@ -130,16 +126,18 @@
   //   det (countdown once the signal's sent, null otherwise) }
   const planted = [];
   const _v = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _n = new THREE.Vector3();
-  const _actorScratch = [];                     // reused roster buffer (no per-plant alloc)
-  const _probe = { x: 0, y: 0, z: 0 };           // reused flight depenetration probe
 
   function chargeWorldPos(ch, out) {
-    if ((ch.car || ch.body) && ch.mesh && ch.mesh.parent) { ch.mesh.getWorldPosition(out); return out; }
+    if ((ch.car || ch.machine || ch.body) && ch.mesh.parent) {
+      ch.mesh.getWorldPosition(out);
+      ch.x = out.x; ch.y = out.y; ch.z = out.z;
+      return out;
+    }
     out.set(ch.x, ch.y, ch.z); return out;
   }
 
   function removeCharge(ch) {
-    if (ch.door) ch.door._charge = false;
+    if (ch.door) ch.door._charge = planted.some(other => other !== ch && other.door === ch.door);
     if (ch.mesh && ch.mesh.parent) ch.mesh.parent.remove(ch.mesh);
     const i = planted.indexOf(ch);
     if (i >= 0) planted.splice(i, 1);
@@ -152,15 +150,16 @@
     return { x: -Math.sin(yaw), z: -Math.cos(yaw) };
   }
 
-  // shared tail for every plant/throw path: pay for the charge, register it,
-  // and report. Pulled out so the person-stick branch above can return early
-  // without duplicating the bookkeeping.
-  function finishPlant(ch, msg) {
+  // Pay and report once on release. Landing uses the same seat as a hand
+  // placement without spending a second brick or moving the player's arm.
+  function finishPlant(ch) {
     const e = econ();
     if (!(e && e.take && e.take(C4.item, 1))) { removeCharge(ch); return; }   // count raced to zero — eat the press
+    ch.mesh.userData.c4Placed = true;
+    ch.mesh.traverse(o => { o.userData.mover = true; });  // keep its meshes out of the static surface index
     planted.push(ch);
     syncHud();
-    if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim(true); // reach-and-press pose, not a punch sound
+    if (!ch.fly && CBZ.fpsPunchAnim) CBZ.fpsPunchAnim(true); // reach-and-press pose, not a punch sound
     // kneeling on a bumper wiring a bomb is NOT subtle — witnesses report it
     const wp = chargeWorldPos(ch, _v);
     if (CBZ.cityCrime && g.mode === "city") CBZ.cityCrime(50, { x: wp.x, z: wp.z, type: "planting-explosives" });
@@ -179,32 +178,38 @@
     if (!pl || !P || !e || !c4Live()) return false;
     if (count() <= 0 || planted.length >= C4.maxPlanted) return false;
     const ch = { mesh: buildMesh(), car: null, body: null, wall: null, fly: null, x: 0, y: 0, z: 0, det: null, blink: rng() };
+    seat(ch, pl, true);
+    finishPlant(ch);
+    return planted.indexOf(ch) >= 0;
+  }
+
+  function seat(ch, pl, byHand) {
+    ch.fly = null;
+    ch.x = pl.pos.x; ch.y = pl.pos.y; ch.z = pl.pos.z;
     _nn.set(pl.normal.x, pl.normal.y, pl.normal.z).normalize();
     _v.set(pl.pos.x, pl.pos.y, pl.pos.z);
     // a random turn about the normal so two bricks never look stamped
     _q.setFromAxisAngle(_nn, rng() * 6.2832);
     ch.mesh.quaternion.setFromUnitVectors(_up, _nn).premultiply(_q);
-    const host = ((pl.stick === "car" || pl.stick === "body") && pl.ref && pl.ref.group) ? pl.ref : null;
+    const host = ((pl.stick === "car" || pl.stick === "machine" || pl.stick === "body") && pl.ref && pl.ref.group) ? pl.ref : null;
     if (host) {
-      host.group.updateMatrixWorld(true);
+      if (pl.stick === "car" && host._proxy && CBZ.carInstances) CBZ.carInstances.release(host);
+      host.group.updateWorldMatrix(true, false);
       host.group.worldToLocal(_v);
       ch.mesh.position.copy(_v);
       host.group.getWorldQuaternion(_q).invert();
       ch.mesh.quaternion.premultiply(_q);
       host.group.add(ch.mesh);
-      if (pl.stick === "car") ch.car = host; else ch.body = host;
+      ch[pl.stick] = host;
     } else {
-      ch.x = _v.x; ch.y = _v.y; ch.z = _v.z;
       ch.mesh.position.copy(_v);
       // a wall or a door is a CONTACT charge (breach.js opens what it is stuck
       // to); a brick on the floor is not
       if (pl.stick === "wall") ch.wall = { x: _nn.x, y: _nn.y, z: _nn.z };
       if (pl.stick === "wall") { ch.door = streetDoor(pl.ref, _v.x, _v.y, _v.z); if (ch.door) ch.door._charge = true; }
-      if (CBZ.scene) CBZ.scene.add(ch.mesh);
+      if (CBZ.scene && ch.mesh.parent !== CBZ.scene) CBZ.scene.add(ch.mesh);
     }
-    if (pl.stick !== "ground") tape(ch.mesh, pl.stick === "body" ? 0.10 : 0.19);
-    finishPlant(ch, null);
-    return planted.indexOf(ch) >= 0;
+    if (byHand && pl.stick !== "ground") tape(ch.mesh, pl.stick === "body" ? 0.10 : 0.19);
   }
   /* TWO STRIPS OF TAPE over it, their ends pressed flat on whatever it hangs on. */
   let tapeMat = null; const tapes = {};
@@ -250,78 +255,59 @@
   // distinction between a satchel charge and a bomb lying on the floor.
   function tryThrow() {
     const P = CBZ.player, e = econ();
-    if (!P || !e || !c4Live()) return false;
+    if (!P || !P.pos || P.dead || P.driving || !e || !c4Live()) return false;
     if (count() <= 0 || planted.length >= C4.maxPlanted) return false;
     const f = aimFwd();
-    // DOWN-positive pitch: cam.pitch in third person, -fps.fp in first
-    const pitch = (CBZ.fps && CBZ.fps.active) ? -(CBZ.fps.fp || 0) : ((CBZ.cam && CBZ.cam.pitch) || 0);
+    const pitch = CBZ.fps?.active ? -(CBZ.fps.fp || 0) : (CBZ.cam?.pitch || 0);
     const h = CBZ.playerChar?.stature || 1, strength = CBZ.careerBuild?.stats().strength || 1;
-    const speed = C4.throwSpeed * strength;
-    const ch = { mesh: buildMesh(), car: null, body: null, wall: null, x: 0, y: 0, z: 0, det: null, blink: rng(),
-                 fly: { vx: f.x * speed, vy: Math.sin(-pitch) * speed + 2.2 * strength, vz: f.z * speed, t: 0 } };
-    ch.x = P.pos.x + f.x * 0.6 * h; ch.y = (P.pos.y || 0) + 1.45 * h; ch.z = P.pos.z + f.z * 0.6 * h;
+    const speed = C4.throwSpeed * strength, horizontal = speed * Math.cos(pitch);
+    const v = P.vel || P; // same running carry as the other thrown items
+    const vx = f.x * horizontal + (Number.isFinite(v.vx) ? .6 * v.vx : 0);
+    const vz = f.z * horizontal + (Number.isFinite(v.vz) ? .6 * v.vz : 0);
+    const ch = { mesh: buildMesh(), car: null, body: null, wall: null, det: null, blink: rng(),
+      x: P.pos.x, y: (P.pos.y || 0) + 1.45 * h, z: P.pos.z,
+      fly: { vx, vy: -Math.sin(pitch) * speed + 2.2 * strength, vz, t: 0 } };
     ch.mesh.position.set(ch.x, ch.y, ch.z);
     if (CBZ.scene) CBZ.scene.add(ch.mesh);
-    finishPlant(ch, null);
-    return planted.indexOf(ch) >= 0;
+    finishPlant(ch);
+    if (planted.indexOf(ch) < 0) return false;
+    // Check the reach from shoulder to palm too. Spawning at the end of
+    // the arm let a tap throw through a closed door at touching distance.
+    travel(ch, f.x * .55 * h, 0, f.z * .55 * h, 0, 0);
+    return true;
   }
   CBZ.cityC4Throw = tryThrow;
 
-  // integrate a thrown brick until it touches something, then stick it there
-  function stepFlight(ch, dt) {
-    const fl = ch.fly;
-    fl.t += dt;
-    fl.vy -= 18 * dt;                                   // heavier arc than a frag: it is a brick
-    const nx = ch.x + fl.vx * dt, ny = ch.y + fl.vy * dt, nz = ch.z + fl.vz * dt;
-    // a body it brushes takes it (the sticky-bomb throw)
-    if (CBZ.worldActors) {
-      const list = CBZ.worldActors(_actorScratch);
-      for (let i = 0; i < list.length; i++) {
-        const a = list[i];
-        const ap = CBZ.actorPos ? CBZ.actorPos(a) : (a.pos || (a.group && a.group.position));
-        if (!ap || !a.group) continue;
-        const dx = ap.x - nx, dz = ap.z - nz, dy = (ap.y || 0) + 1.0 - ny;
-        if (dx * dx + dz * dz + dy * dy > 0.55 * 0.55) continue;
-        _actorScratch.length = 0;
-        _v.set(nx, ny, nz);
-        a.group.updateMatrixWorld(true);
-        a.group.worldToLocal(_v);
-        ch.mesh.position.copy(_v);
-        if (ch.mesh.parent) ch.mesh.parent.remove(ch.mesh);
-        a.group.add(ch.mesh);
-        ch.body = a; ch.fly = null;
-        return;
-      }
-      _actorScratch.length = 0;
-    }
-    // a wall it hits takes it: run the same depenetration the player uses and
-    // see whether the world pushed back
-    _probe.x = nx; _probe.z = nz;
-    if (CBZ.collide) CBZ.collide(_probe, 0.12, ny - 0.1, ny + 0.1);
-    const pushed = Math.hypot(_probe.x - nx, _probe.z - nz) > 0.01;
-    const floor = (CBZ.floorAt ? CBZ.floorAt(nx, nz) : 0) || 0;
-    const half = (ch.mesh.userData.thick || 0.076) / 2;
-    if (pushed || ny <= floor + half || fl.t > 6) {
-      // LANDS FLUSH: its face (+Y) turned to the surface normal, its centre
-      // half a thickness off it — the wall the probe pushed back from, or
-      // the floor — and a random turn about that normal.
-      if (pushed) _nn.set(_probe.x - nx, 0, _probe.z - nz).normalize();
-      else _nn.set(0, 1, 0);
-      _q.setFromAxisAngle(_nn, rng() * 6.2832);
-      ch.mesh.quaternion.setFromUnitVectors(_up, _nn).premultiply(_q);
-      ch.x = pushed ? _probe.x - _nn.x * (0.12 - half) : nx;
-      ch.y = pushed ? Math.max(floor + half, ny) : floor + half;
-      ch.z = pushed ? _probe.z - _nn.z * (0.12 - half) : nz;
-      ch.mesh.position.set(ch.x, ch.y, ch.z);
-      // A THROWN charge that stuck to a WALL is still a contact charge — that
-      // is what "stuck to it" means. One that came to rest on the floor is not.
-      if (pushed) ch.wall = { x: 0, y: 0, z: 0, thrown: true };
-      ch.fly = null;
+  function travel(ch, dx, dy, dz, dt, lag) {
+    const len = Math.hypot(dx, dy, dz);
+    if (len < 1e-9) return;
+    _n.set(dx, dy, dz).multiplyScalar(1 / len);
+    const hit = CBZ.heldItem?.surface?.(ch, _n, len, dt, lag);
+    if (hit) {
+      seat(ch, CBZ.heldItemModel.placement(hit, len + .0001), false);
       return;
     }
-    ch.x = nx; ch.y = ny; ch.z = nz;
-    ch.mesh.position.set(nx, ny, nz);
+    ch.x += dx; ch.y += dy; ch.z += dz;
+    ch.mesh.position.set(ch.x, ch.y, ch.z);
     ch.mesh.rotation.x += dt * 6; ch.mesh.rotation.z += dt * 4;
+  }
+
+  // Exact constant-acceleration endpoints. Split long frames so a chord
+  // stays within a few millimetres of the arc. Each chord is swept, so
+  // thin panels and moving vehicles cannot slip between point probes.
+  function stepFlight(ch, dt) {
+    const fl = ch.fly;
+    for (let left = dt; left > 1e-8 && ch.fly;) {
+      const h = Math.min(left, .04);
+      travel(ch, fl.vx * h, (fl.vy - 9 * h) * h, fl.vz * h, h, left);
+      fl.vy -= 18 * h; fl.t += h; left -= h;
+      if (!ch.fly) return;
+      const floor = CBZ.floorAt ? CBZ.floorAt(ch.x, ch.z, ch.y) || 0 : 0;
+      // Fallback for modes with just a terrain sampler and no surface index.
+      if (ch.y <= floor || fl.t > 12) {
+        seat(ch, { stick: "ground", normal: _up, pos: { x: ch.x, y: floor + (ch.mesh.userData.thick || .076) / 2, z: ch.z } }, false);
+      }
+    }
   }
 
   // ---- DETONATE: every planted charge, rippled 0.12s apart so a daisy-chain
@@ -380,7 +366,7 @@
 
   function boom(ch) {
     const p = chargeWorldPos(ch, _v);
-    const stuck = !!(ch.wall || ch.car || ch.body), door = ch.door && !ch.door.demolished ? ch.door : null;
+    const stuck = !!(ch.wall || ch.car || ch.machine || ch.body), door = ch.door && !ch.door.demolished ? ch.door : null;
     removeCharge(ch);
     if (!c4Live()) return;
     // a satellite consumed by a det-cord cluster already went off inside the
@@ -396,6 +382,16 @@
        defeats a registered target (a prison door, a vault) or carves an
        opening sized by the charge. Outside city it is also the whole boom,
        because the city-only fan-out below is skipped there. */
+    if (ch.machine && !ch.machine.destroyed) {
+      const m = ch.machine, craft = m.group.userData.craft;
+      const damage = 260 * (ch.lb || C4.lb) / C4.lb;
+      if (craft && CBZ.airCraftDamage) CBZ.airCraftDamage(craft, damage, p.x, p.z);
+      else if (m.civilian && CBZ.cityDamageCivilAircraft) CBZ.cityDamageCivilAircraft(m, damage, p, { byPlayer: true });
+      else if (CBZ.strike?.hardware && CBZ.blastLaw) {
+        const W = CBZ.blastLaw.lbToKg(ch.lb || C4.lb);
+        CBZ.strike.hardware(p, W, CBZ.strike.numbers("c4", { W }), { attachedMachine: m });
+      }
+    }
     if (CBZ.contactBreach) {
       const res = CBZ.contactBreach(p.x, p.y, p.z, {
         lb: ch.lb || C4.lb, contact: stuck, byPlayer: true,
@@ -487,7 +483,7 @@
 
   CBZ.cityC4Detonate = detonateAll;
 
-  // ---- per-frame: hold-to-detonate timer, LED blink, ripple countdown, and
+  // ---- per-frame: flight, LED blink, ripple countdown, and
   // the fresh-run reset (same g.elapsed-rewind trick the grenades use). ----
   let _lastElapsed = 0, _blink = 0;
   CBZ.onAlways(53.7, function (dt) {
@@ -501,34 +497,30 @@
     _blink += dt;
     for (let i = planted.length - 1; i >= 0; i--) {
       const ch = planted[i];
+      // A delayed signal does not freeze a tumbling charge in midair.
+      if (ch.fly) stepFlight(ch, ch.det != null ? Math.min(dt, ch.det) : dt);
+      const host = ch.car || ch.machine || ch.body;
+      if (host) {
+        if (!ch.mesh.parent || !host.group?.parent || ch.mesh.parent !== host.group) {
+          // Streaming may have recycled the group already. Keep the last
+          // world transform, never its now-parentless local coordinates.
+          if (ch.lastRotation) ch.mesh.quaternion.copy(ch.lastRotation);
+          ch.mesh.position.set(ch.x, ch.y, ch.z);
+          if (CBZ.scene) CBZ.scene.add(ch.mesh);
+          ch.body = ch.car = ch.machine = null;
+          const floor = CBZ.floorAt?.(ch.x, ch.z, ch.y) || 0;
+          if (ch.y > floor + .05) ch.fly = { vx: 0, vy: 0, vz: 0, t: 0 };
+        } else {
+          chargeWorldPos(ch, _v);
+          ch.mesh.getWorldQuaternion(ch.lastRotation || (ch.lastRotation = new THREE.Quaternion()));
+        }
+      }
       if (ch.det != null) {
         ch.det -= dt;
         const armed = ch.mesh.userData.led;
         if (armed) armed.visible = (_blink * 9 % 1) < 0.6;
         if (ch.det <= 0) boom(ch);
         continue;
-      }
-      // a brick still in the air integrates until it touches something
-      if (ch.fly) { stepFlight(ch, dt); continue; }
-      // the man wearing it went down / got culled — re-seat it where he fell so
-      // the charge is still a real object in the world (same rule as the car)
-      if (ch.body && (!ch.mesh.parent || !ch.body.group || !ch.body.group.parent)) {
-        chargeWorldPos(ch, _v);
-        ch.x = _v.x; ch.y = _v.y; ch.z = _v.z;
-        if (ch.mesh.parent) ch.mesh.parent.remove(ch.mesh);
-        ch.mesh.position.set(_v.x, _v.y, _v.z);
-        if (CBZ.scene) CBZ.scene.add(ch.mesh);
-        ch.body = null;
-      }
-      // a charge stuck to a car that got fully torn down rides nothing — re-seat
-      // it as a static at its last world position so the boom still lands
-      if (ch.car && (!ch.mesh.parent || ch.car.dead && !ch.car.group.parent)) {
-        chargeWorldPos(ch, _v);
-        ch.x = _v.x; ch.y = _v.y; ch.z = _v.z;
-        if (ch.mesh.parent) ch.mesh.parent.remove(ch.mesh);
-        ch.mesh.position.set(_v.x, _v.y, _v.z);
-        if (CBZ.scene) CBZ.scene.add(ch.mesh);
-        ch.car = null;
       }
       const led = ch.mesh.userData.led;
       if (led) led.visible = (_blink * 1.6 % 1) < 0.25;   // slow idle blink

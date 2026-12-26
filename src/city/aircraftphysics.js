@@ -408,7 +408,63 @@
   function planeStep(st, inp, dt, env, C) {
     return flightStep(planeTick, st, inp, dt, env, C);
   }
+  // Harrier. A vertical-speed hold uses the thrust left after accelerating
+  // forward. Feed lift back to the wing as it picks up airspeed. Reversing
+  // the transition deploys the speed brakes before the nozzles swing down.
+  function vectorTick(st, inp, dt, env, C) {
+    const ground = env.onGround && (env.agl || 0) < .015;
+    const auth = env.authority ?? 1;
+    const up = clamp1(inp.thr), forward = -clamp1(inp.pitch) * auth;
+    const side = clamp1(inp.roll + inp.yaw) * auth;
+    const approach = (x, to, rate) => x + Math.max(-rate * dt, Math.min(rate * dt, to - x));
+    const start = st.hover && ground && up <= 0;
+    const v = st._vtReverse ? -st.airspeed : st.airspeed || 0;
+    const wing = Math.min(1, Math.max(0, v / (C.vstall * 1.24))) ** 2;
+    const transition = !st.hover;
+    // Nozzle angle leads wing lift during acceleration. On the way back
+    // start rotating before lift falls off, leaving time for the actuators.
+    const demand = transition ? .67 * (1 - wing) :
+      Math.min(1, Math.max(0, (C.vstall * 2 - v) / C.vstall));
+    st.vector = approach(st.vector ?? 0, demand, .72);
+    const angle = st.vector * Math.PI / 2;
+    const turn = -side * (.86 - .45 * wing);
+    st.yawRate = ground && Math.abs(v) < .5 ? 0 : turn;
+    st.heading = (st.heading || 0) + st.yawRate * dt;
+    st.pitch = approach(st.pitch || 0, (ground ? 0 : -.18 * forward * (1 - wing)), .84);
+    st.roll = approach(st.roll || 0, ground ? 0 : side * (.11 + .34 * wing), 1.25);
+    const climb = up < 0 ? -Math.min(8, 1.45 + (env.agl || 0) * .28) : up * 10;
+    const vy = st.vy || 0, needed = 9.81 * (1 - wing);
+    const accWant = Math.max(-6, Math.min(5, (climb - vy) * 2.3));
+    const full = C.thrust * (env.thrustMul ?? 1);
+    const upMax = full * Math.sin(angle) * Math.cos(st.pitch) * Math.cos(st.roll);
+    const target = start ? 0 : transition ? 1 : Math.max(.1, Math.min(1, (needed + accWant) / Math.max(1, upMax)));
+    st.thr = approach(st.thr || 0, target, 1.65);
+    const thrust = full * st.thr;
+    // The wings retain ordinary pitch authority during the handover.
+    // The controller cannot create lift after damage or while spooling up.
+    const acc = Math.min(accWant, st.thr * upMax + 5 * wing - needed);
+    st.vy = ground ? Math.max(0, vy + acc * dt) : vy + acc * dt;
+    let speed;
+    if (transition) speed = Math.max(0, v + (thrust * Math.cos(angle) - C.dragK * v * v) * dt);
+    else {
+      // Speed brakes above wing speed. At walking speed the jet leans
+      // into an input, and eases to station keeping on release.
+      const want = ground ? 0 : forward * (forward < 0 ? 6 : 17);
+      speed = approach(v, want, 3.2 + wing * 9 + (v > 60 ? Math.min(20, (v - 60) * .09) : 0));
+    }
+    st._vtReverse = speed < 0;
+    st.airspeed = Math.abs(speed);
+    st.vx = Math.sin(st.heading) * speed;
+    st.vz = Math.cos(st.heading) * speed;
+    st.sag = 0; st.stalled = false;
+    return st;
+  }
   function planeTick(st, inp, dt, env, C) {
+    if (C.vtol) {
+      if (!env.dead && (st.hover || st.vector > .001 && (!env.onGround || env.agl > .015))) return vectorTick(st, inp, dt, env, C);
+      st.vector = 0;
+      st._vtReverse = false;
+    }
     const mass = 1 + (env.load || 0);
     const vr = C.vr * Math.sqrt(mass);
     const auth = env.authority != null ? env.authority : 1;
@@ -420,7 +476,15 @@
     // airspeed: engine against drag, a climb bleeds it, a dive builds it
     let v = st.airspeed || 0;
     let pitch = st.pitch || 0, roll = st.roll || 0;
-    const thrust = env.dead ? 0 : st.thr * C.thrust * (env.thrustMul != null ? env.thrustMul : 1);
+    // Dry power ends at the detent. Thrust, cockpit annunciation and
+    // nozzle effects all read the same burner demand, even on the runway.
+    let rated = st.thr;
+    if (C.burner) {
+      const hot = !env.dead && (env.thrustMul ?? 1) > .45;
+      st.afterburner = hot ? Math.max(0, (st.thr - .88) / .12) : 0;
+      rated = Math.min(1, st.thr / .88) * (1 - C.burner) + C.burner * st.afterburner;
+    }
+    const thrust = env.dead ? 0 : rated * C.thrust * (env.thrustMul != null ? env.thrustMul : 1);
     // A flying wing yaws by opening the split flaps on one side.
     // Leave nosewheel steering and straight, trimmed cruise untouched.
     const split = C.splitDrag && !onGround ? C.splitDrag * Math.abs(yIn) : 0;

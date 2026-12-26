@@ -11,8 +11,8 @@
 
      charge     hold the use input ~0.5 s with a surface in reach: the hand
                 presses the brick flush onto the wall / door / car / ground
-                you are looking at. Nothing in reach: nothing happens (the
-                ghost on the surface is how you know it will stick).
+                you are looking at. A tap throws it, as does releasing
+                without a surface in reach.
      detonator  appears as its own cell once a charge is out; squeeze = every
                 placed charge goes.
      grenade    hold = the pin comes out and the hand winds up; release =
@@ -128,16 +128,19 @@
     if (world.floorAt && d.y < -0.02) {
       const step = 0.08;
       let prev = 0;
-      for (let t = step; t <= reach + 1e-6; t += step) {
-        if (best && t >= best.dist) break;
+      // Include a final short interval, even when the entire movement in
+      // this frame is shorter than one step.
+      const end = best ? Math.min(best.dist, reach) : reach;
+      while (prev < end) {
+        const t = Math.min(end, prev + step);
         const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-        const f = world.floorAt(x, z) || 0;
+        const f = world.floorAt(x, z, o.y) || 0;
         if (y <= f) {
           // refine between prev and t by bisection
           let a = prev, b2 = t;
           for (let k = 0; k < 8; k++) {
             const m = (a + b2) / 2;
-            if (o.y + d.y * m <= (world.floorAt(o.x + d.x * m, o.z + d.z * m) || 0)) b2 = m; else a = m;
+            if (o.y + d.y * m <= (world.floorAt(o.x + d.x * m, o.z + d.z * m, o.y) || 0)) b2 = m; else a = m;
           }
           best = { kind: "ground", dist: b2, normal: { x: 0, y: 1, z: 0 }, ref: null };
           break;
@@ -154,7 +157,7 @@
      The brick's thin axis (local +Y) is laid along the surface normal and
      its centre sits half a thickness off the surface, so it is flush: not
      floating, not sunk. Beyond reach, or no hit: null. */
-  const STICK = { wall: "wall", door: "wall", car: "car", ground: "ground", person: "body" };
+  const STICK = { wall: "wall", door: "wall", car: "car", machine: "machine", ground: "ground", person: "body" };
   function placement(hit, reach) {
     reach = reach || REACH;
     if (!hit || !hit.point || !hit.normal) return null;

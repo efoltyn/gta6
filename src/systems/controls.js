@@ -119,6 +119,7 @@
     if (CBZ.cityChuteState && CBZ.cityChuteState()) return "chute";
     const craft = P._aircraft;
     if (craft && CBZ.airFlown && CBZ.airFlown(craft)) return "";      // its crew flies you: nothing to learn
+    if (craft?.flightProfile === "harrier") return "harrier";
     if (craft) return craft.kind === "heli" ? "heli" : CBZ.cityIsFighter && CBZ.cityIsFighter(craft) ? "fighter" : "plane";
     if (CBZ.cityPaxRiding && CBZ.cityPaxRiding()) return "pax";
     if (P.driving && P._vehicle) {
@@ -356,6 +357,25 @@
 
   // THE FIGHTER: the same stick, and a trigger that knows how far off he is
   // (playeraircraft.js cityAircraftTrigger). Two lines more than the aeroplane.
+  C.declare("harrier", {
+    title: "Harrier jump jet",
+    rows: [
+      ["J", "Switch between hover and forward flight"],
+      ["Space / Ctrl", "Climb / descend in hover, throttle in flight"],
+      ["W / S", "Move forward / back in hover, pitch in flight"],
+      ["A / D", "Turn in hover, bank in flight"],
+      ["Click / X", "Fire / flares"],
+      ["V / F", "Cockpit view / exit"],
+    ],
+    touchRows: [
+      ["FLY / HOVER", "Change nozzle direction"],
+      ["▲ / ▼", "Climb / descend in hover, throttle in flight"],
+      ["STICK", "Move and turn in hover, pitch and bank in flight"],
+      ["FIRE / FLARES", "Fire weapons / release flares"],
+    ],
+    note: "Hold Space to lift off. Release to hover. Press J to accelerate. Switch back early to slow down for landing.",
+    touchNote: "Hold ▲ to lift off. Release to hover. Tap FLY to accelerate. Tap HOVER well before the pad.",
+  });
   C.declare("fighter", {
     title: "Fighter",
     rows: [
@@ -373,8 +393,8 @@
       ["FIRE", "Hold: the gun. Red square far off: a missile"],
       ["FLARES", "The small button over it, when a missile is behind you"],
     ],
-    note: "Put the cross in the ring and hold. A hard turn costs speed.",
-    touchNote: "Put the cross in the ring and hold. A hard turn costs speed.",
+    note: "Full throttle lights the afterburner. Reduce power to cut it. A hard turn costs speed.",
+    touchNote: "Full throttle lights the afterburner. Reduce power to cut it. A hard turn costs speed.",
   });
 
   C.declare("heli", {

@@ -71,6 +71,7 @@
      is building (makeProcedural); a body that passes `seatLayout` explicitly
      wins over this table. */
   const KIND_BY_STYLE = {
+    kestrel: "coupe2", vortice: "coupe2", aurore: "coupe2",
     saetta: "coupe2", lido: "coupe2", obelisk: "state4", massiv: "rover4",
     ferrari: "coupe2", enzo: "coupe2", aventador: "coupe2", veyron: "coupe2",
     porsche: "coupe4", muscle: "coupe4", lowrider: "coupe4",

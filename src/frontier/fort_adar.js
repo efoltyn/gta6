@@ -62,7 +62,7 @@
   // ---- what stands on it ------------------------------------------------------------------------------------------------
   const you=()=>C.player&&C.player.pos&&!C.player.dead?C.player.pos:null,far=p=>Math.hypot(p.x-X,p.z-Z);
   const stand=(k,r,n)=>P.stands.filter(s=>s.kind===k&&(r==null||s.rank===r)&&!s.shelter)[n||0];
-  const PARK=[["f35",stand("fighter",null,0)],["f35",stand("fighter",null,1)],["stryker_apc",stand("apc","B",0)],["stryker_apc",stand("apc","B",1)],["technical",stand("luv","B",0)],["technical",stand("luv","B",1)],["shahed_launcher",stand("ifv","B",0)],["m35_truck",stand("truck","C",0)]].filter(q=>q[1]);
+  const PARK=[["f35",stand("fighter",null,0)],["harrier",stand("fighter",null,1)],["stryker_apc",stand("apc","B",0)],["stryker_apc",stand("apc","B",1)],["technical",stand("luv","B",0)],["technical",stand("luv","B",1)],["shahed_launcher",stand("ifv","B",0)],["m35_truck",stand("truck","C",0)]].filter(q=>q[1]);
   const M={recs:[],k:0,wait:0,taken:new Set()};
   function park(dt){
     if((M.wait-=dt)>0||M.k>=PARK.length||!C.citySpawnMilitaryUnit)return;M.wait=.8;const i=M.k++;if(M.taken.has(i))return;const [id,s]=PARK[i],w=toW(s.x,s.z),L=C.milModels&&C.milModels.load?C.milModels.load([id]):null,go=()=>{

@@ -458,24 +458,27 @@
   // high-bypass turbofan: lip at (x, y, z), fan radius r, nacelle length len
   function turbofan(C, o, idx) {
     const r = o.r, L = o.len, x = o.x, y = o.y, z = o.z;
-    const outer = [[r * 0.90, 0], [r * 0.98, -0.05 * r], [r * 1.04, -0.22 * r], [r * 1.07, -0.7 * r], [r * 1.06, -L * 0.45],
+    const outer = [[r * 0.985, -0.05 * r], [r * 1.04, -0.22 * r], [r * 1.07, -0.7 * r], [r * 1.06, -L * 0.45],
       [r * 1.0, -L * 0.62], [r * 0.9, -L * 0.74], [r * 0.82, -L * 0.78]];
     const lip = [[r * 0.84, -0.14 * r], [r * 0.88, -0.02 * r], [r * 0.93, 0.0], [r * 0.985, -0.05 * r]];
-    const duct = [[r * 0.84, -0.14 * r], [r * 0.83, -0.5 * r], [r * 0.8, -0.62 * r]];
+    // Interior surfaces face the airflow. Carry the liner all the way
+    // to the fan backing plate, and meet the lip at its exact radius.
+    const duct = [[r * .8, -.72 * r - .02], [r * .83, -.5 * r], [r * .84, -.14 * r]];
     const core = [[r * 0.6, -L * 0.74], [r * 0.6, -L * 0.8], [r * 0.54, -L * 0.9], [r * 0.42, -L]];
     const plug = [[r * 0.34, -L * 0.99], [r * 0.3, -L * 1.03], [r * 0.14, -L * 1.13], [0.001, -L * 1.16]];
     const xfp = function (g) { return g.translate(x, y, z); };
     C.put("all", o.key || "paint", xfp(KT.lathe(outer, 32)));
     C.put("all", "bare", xfp(KT.lathe(lip, 32)));
-    C.put("all", "inlet", xfp(KT.lathe(duct, 28)));
+    C.put("all", "inlet", xfp(KT.lathe(duct, 32)));
     C.put("all", "metal", xfp(KT.lathe(core, 24)));
     C.put("all", "dark", xfp(KT.lathe(plug, 20)));
     // the exhaust annulus you look into from behind
-    C.put("all", "inlet", xfp(KT.lathe([[r * 0.8, -L * 0.77], [r * 0.62, -L * 0.77]], 28)));
+    C.put("all", "inlet", xfp(KT.lathe([[r * .82, -L * .78], [r * .78, -L * .75], [r * .59, -L * .75]], 32)));
+    C.put("all", "inlet", xfp(KT.lathe([[r * .42, -L], [r * .39, -L * .995], [r * .32, -L * .995]], 24)));
     // fan face: spinner + blades on a mover that spins with N1
     const P = parts();
     P.put("blade", KT.lathe([[0.001, 0.12 * r], [r * 0.14, 0.02 * r], [r * 0.26, -0.18 * r], [r * 0.3, -0.3 * r]], 18));
-    C.put("all", "inlet", KT.lathe([[r * 0.3, -0.3 * r - 0.02], [r * 0.8, -0.3 * r - 0.02]], 28).translate(x, y, z - 0.42 * r));
+    C.put("all", "inlet", KT.lathe([[0, -0.3 * r - 0.02], [r * 0.8, -0.3 * r - 0.02]], 32).translate(x, y, z - 0.42 * r));
     const nb = o.blades || 22;
     for (let i = 0; i < nb; i++) {
       const a = i / nb * TAU;

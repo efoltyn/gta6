@@ -845,7 +845,7 @@
       // A SCRAMBLE IS A FIGHTER. Fort Brandt's apron is NPC War's units: the
       // F-35A goes; the B-52H and the A400M are not strike fighters.
       const uid = v.unitId || (v.group.userData && v.group.userData.unitId);
-      if (kind === "plane" && (v.cargoLifter || (uid && uid !== "f35"))) continue;
+      if (kind === "plane" && (v.cargoLifter || (uid && !CBZ.isFighterUnit?.(uid) && uid !== "f35"))) continue;
       if (kind === "heli" && (!v.group.userData || typeof v.group.userData.unitDrive !== "function")) continue;
       if (!boardOn()) return v;                      // flag off: the original first-free answer
       // the gunship response scrambles an ATTACK helicopter when one is free;
@@ -3684,7 +3684,7 @@
     function plume(j, power) {
       // control surfaces follow the airframe, the nozzle glows with the
       // burner, the gear folds away once it is off the runway
-      if (CBZ.milAirDrive) { _jetDrive.thr = power; _jetDrive.agl = j.pos.y; _jetDrive.speed = Math.abs(j.speed || 0); CBZ.milAirDrive(j.group, _jetDrive, dt); }
+      if (CBZ.milAirDrive) { _jetDrive.thr = Math.min(1, power); _jetDrive.afterburner = j.phase === "dogfight" ? j.fly?.afterburner : undefined; _jetDrive.agl = j.pos.y; _jetDrive.speed = Math.abs(j.speed || 0); CBZ.milAirDrive(j.group, _jetDrive, dt); }
       if (!j.burn) return;
       if (CBZ.setRocketPlume && j.burn.userData && j.burn.userData.rocketPlume) {
         CBZ.setRocketPlume(j.burn, power, j.life, 1.35, 1.15);
@@ -3742,7 +3742,8 @@
     }
     turnTick(dt);
     function flyPilot(j, foe, dt) {
-      const A = CBZ.aeroPhysics, C = CBZ.cityWingRow && CBZ.cityWingRow("jet"); if (!CBZ.airPilot || !A || !A.planeStep || !C) return null;
+      const id = j.group.userData.unitId;
+      const A = CBZ.aeroPhysics, C = CBZ.cityWingRow && (CBZ.cityWingRow(id) || CBZ.cityWingRow("jet")); if (!CBZ.airPilot || !A || !A.planeStep || !C) return null;
       const st = j.fly || (j.fly = { airspeed: Math.max(90, j.speed), thr: 1, heading: j.heading, pitch: j.pitch || 0, roll: j.roll || 0 });
       const M = j.mind || (j.mind = CBZ.airPilot.make(j.skill, (j.pos.x * 7 + j.pos.z * 13 + jetNo * 101) | 0));
       const here = groundUnder(j.pos.x, j.pos.z);
@@ -4047,7 +4048,7 @@
         speed: j.speed || 0, phase: j.phase, ammo: j.ammo || 0,
         mode: j.mind && j.phase === "dogfight" ? j.mind.mode : null, lock: j.mind && j.ammo > 0 && j.missileCD < 1 ? j.mind.lock || 0 : 0, pilot: j.mind && CBZ.airPilot ? CBZ.airPilot.name(j.mind) : null,
         dist: Math.hypot(dx, dy, dz), hp: j.hp, maxHp: j.maxHp,
-        label: "F-35",
+        label: j.sourceRec?.model?.name || "F-35",
       });
     }
     if (heli && !heli.downed && heli.pos && heli.phase !== "board" && heli.phase !== "spool") {

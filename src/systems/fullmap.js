@@ -4511,7 +4511,7 @@
           ctx.lineTo(-2.4, 3.2); ctx.lineTo(-8, 5); ctx.closePath();
           ctx.fill(); ctx.stroke();
           ctx.restore();
-          if (ICONS_V2()) pickAdd(mx, mz, 11, "fighter", "F-35 Fighter", "Air intercept (" + fj.phase + ")", fj.x, fj.z);
+          if (ICONS_V2()) pickAdd(mx, mz, 11, "fighter", fj.label || "Fighter", "Air intercept (" + fj.phase + ")", fj.x, fj.z);
         }
         for (let k = 0; k < th.missiles.length; k++) {
           const ms = th.missiles[k];

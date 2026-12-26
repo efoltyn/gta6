@@ -68,13 +68,23 @@
 
   // ---- IT GOES -----------------------------------------------------------------------------
   function step(car, dt) {
-    const s = state(car), r = run(car), fx = car._modFx && car._modFx.booster, F = fx && fx.userData.flames; if (!s) { r.thr = 0; car._lift = car._liftUp = 0; return false; }
-    if (s.fuel <= 0 || s.hp <= 0 || car._husk) r.held = false; if (r.wild > 0) { r.wild -= dt; r.held = s.fuel > 0; }
+    const s = state(car), r = run(car), fx = car._modFx && car._modFx.booster, F = fx && fx.userData.flames;
+    // Shutting a valve has a short tail. An empty tank or a lost bell
+    // cannot keep pushing the car, burning pedestrians or lighting the road.
+    if (!s || s.fuel <= 0 || s.hp <= 0 || car._husk) {
+      r.held = false; r.wild = r.thr = car._lift = 0;
+      car._liftUp = Math.max(0, (car._liftUp || 0) - dt * .7);
+      if (F?.[0]) CBZ.carFlame?.set(F[0], 0, 0, dt, 0);
+      smoke(car, r, 0, dt);
+      return car._liftUp > 0;
+    }
+    if (r.wild > 0) { r.wild -= dt; r.held = r.wild > 0; }
     r.thr += clamp((r.held ? 1 : 0) - r.thr, -dt / 0.18, dt / 0.28);                        // it comes up in a quarter of a second
     r.t += dt; const one = s.hp < 0.5 ? 0.55 : 1;                                            // (a bell knocked shut: half of it, and from one side)
     // the last kilo and a half comes in gulps: it coughs, and the push coughs with it
-    const low = s.fuel < 0.06, n0 = Math.floor(r.t * 13), cough = low && ((n0 * 7919) % 13) / 13 < 0.45 ? 0.22 : 1, thr = r.thr * cough;
-    if (thr > 0.02) {
+    const low = s.fuel < 0.06, n0 = Math.floor(r.t * 13), cough = low && ((n0 * 7919) % 13) / 13 < 0.45 ? 0.22 : 1;
+    const thr = Math.min(r.thr * cough, s.fuel * R.full / Math.max(.00001, R.flow * one * dt));
+    if (thr > 0) {
       const d = dims(car), m = CBZ.carKg ? CBZ.carKg(car) : 1500, h = car.heading || 0; D2.wb = d.wheelbase || (d.length || 4.6) * 0.6; D2.tail = Math.max(0.5, (d.length || 4.6) / 2 - D2.wb / 2 + 0.3); D2.h = 0.55; D2.y = 0.34; D2.hang = R.dry + s.fuel * R.full; CP.push(m, thr * one, D2, _o);
       const dv = _o.a * dt; car.v = (car.v || 0) + dv; car.vx = (car.vx || 0) + Math.sin(h) * dv; car.vz = (car.vz || 0) + Math.cos(h) * dv;
       if (one < 1) { car.heading = h + (car._rocketSide || 1) * 0.55 * thr * dt; car._yawRate = (car._yawRate || 0) + (car._rocketSide || 1) * 1.1 * thr * dt; }
@@ -83,10 +93,17 @@
       car._liftUp = (car._liftUp || 0) + (up - (car._liftUp || 0)) * Math.min(1, dt * 3.2);
       r.burnT -= dt; if (r.burnT <= 0 && thr > 0.3) { r.burnT = 0.1; scorch(car, thr); }
       r.sndT -= dt; if (r.sndT <= 0) { r.sndT = 0.34; sfx("fire", { volume: 0.7 * thr, pitch: 0.55 }); sfx("whoosh", { volume: 0.5 * thr, pitch: 0.6 }); if (CBZ.brain && CBZ.brain.perception) CBZ.brain.perception.noise(car.pos.x, car.pos.z, 110, "rocket", car.player && CBZ.city ? CBZ.city.playerActor : null); if (car.player && CBZ.shake) CBZ.shake(0.09 * thr); }
-      if (s.fuel <= 0) { r.held = false; sfx("steam", { volume: 0.4 }); }
+      if (s.fuel < 1e-9) {
+        s.fuel = 0; r.thr = r.wild = 0; r.held = false;
+        sfx("steam", { volume: .4 });
+      }
     } else { car._lift = 0; car._liftUp = Math.max(0, (car._liftUp || 0) - dt * 0.7); }
-    if (F && F[0] && CBZ.carFlame) { const side = one < 1 ? (car._rocketSide || 1) : 0; CBZ.carFlame.set(F[0], side > 0 ? 0 : thr, side < 0 ? 0 : thr, dt, car.pos.y || 0); }
-    smoke(car, r, thr, dt);
+    const flame = s.fuel > 0 ? thr : 0;
+    if (F?.[0] && CBZ.carFlame) {
+      const side = one < 1 ? (car._rocketSide || 1) : 0;
+      CBZ.carFlame.set(F[0], side > 0 ? 0 : flame, side < 0 ? 0 : flame, dt, car.pos.y || 0);
+    }
+    smoke(car, r, flame, dt);
     return r.thr > 0.001 || r.held || car._liftUp > 0;
   }
 
@@ -117,17 +134,27 @@
   }
 
   // ---- WHO LIGHTS IT -----------------------------------------------------------------------------
-  let key = false, latch = false, was = false, glass = false;          // (glass: BOOST on a phone, systems/touch_vehicle.js)
+  let key = false, latch = false, controlled = null, glass = false;          // (glass: BOOST on a phone, systems/touch_vehicle.js)
   const mine = () => { const P = CBZ.player, c = P && P.driving && P._vehicle; return c && state(c) && !P.dead && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(c)) ? c : null; };
   if (typeof addEventListener === "function") {
     addEventListener("keydown", function (e) { if (e.key === "Shift" && !e.repeat && !CBZ.cityMenuOpen) key = true; });
-    addEventListener("keyup", function (e) { if (e.key === "Shift") key = false; }); addEventListener("blur", function () { key = false; });
+    addEventListener("keyup", function (e) { if (e.key === "Shift") key = false; }); addEventListener("blur", function () { key = glass = latch = false; });
   }
   // (before the car's own controller, order 11: the push is part of that step)
   if (CBZ.onUpdate) CBZ.onUpdate(10.9, function (dt) {
     if (g.mode !== "city" || g.state !== "playing") return; if (!wrapped) wrap(); const c = mine();
-    if (c) { if (latch && kg(c) <= 0) latch = false; const want = key || latch || glass; if (want || was) on(c, want); was = want; } else latch = was = false;          // (only what you do yourself: a driver of yours has his own hand on it)
-    for (let i = list.length - 1; i >= 0; i--) { const car = list[i]; if (!car.group || !car.group.parent || car._scrapped || !step(car, dt)) { car._lift = 0; const r = car._rocket; if (r) { r.thr = 0; r.held = false; if (r.sm) { CBZ.smokeTrail.shared().close(r.sm); r.sm = null; } } list.splice(i, 1); } }
+    if (controlled && controlled !== c) {
+      on(controlled, false);
+      controlled = null;
+      glass = latch = false;
+    }
+    if (c) {
+      if (latch && kg(c) <= 0) latch = false;
+      const want = key || latch || glass;
+      if (want || controlled === c) on(c, want);
+      controlled = want ? c : null;
+    }
+    for (let i = list.length - 1; i >= 0; i--) { const car = list[i]; if (!car.group || !car.group.parent || car._scrapped || !step(car, dt)) { car._lift = 0; const r = car._rocket; if (r) { r.thr = 0; r.held = false; const f = car._modFx?.booster?.userData.flames?.[0]; if (f) CBZ.carFlame?.set(f, 0, 0, dt, 0); if (r.sm) { CBZ.smokeTrail.shared().close(r.sm); r.sm = null; } } list.splice(i, 1); } }
   });
   function wire() {
     const I = CBZ.interactions; if (wire.done || !I || !I.register) return; wire.done = true;

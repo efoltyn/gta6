@@ -186,3 +186,293 @@
     },
   };
 })();
+
+/* The limited production coupes use the same shell, lamp, opening panel and
+   cabin pipeline as the Saetta. Section heights and lengths are in playercars.
+   The bench combines the coachwork here by material before cars enter traffic. */
+(function () {
+  "use strict";
+  const C = window.CBZ, K = C && C.carBench, T = window.THREE;
+  if (!K || !C.carBody || !T) return;
+  const { P, Bench, V, add, lerp, ease, phone } = K;
+  const front = [0, 0, 1], rear = [0, 0, -1], up = [0, 1, 0];
+  const versions = {
+    kestrel: {
+      voice: "v12", plateY: 0.455,
+      cabin: {
+        seat: [1.64, 0.94, 0.56], insert: [1.92, 1.46, 0.99], wood: [1.08, 0.53, 0.26],
+        tone: { door: [1.23, 0.77, 0.52], dash: [0.49, 0.34, 0.24], head: [2.05, 1.86, 1.52] },
+        seam: [2.01, 1.64, 1.04], badge: { sides: 8, tone: [1.87, 1.51, 0.88] },
+      },
+      lamp: { z0: 1.93, z1: 2.28, b0: 7, b1: 9, oval: true },
+      vent: { z0: 0.58, z1: 0.94, b0: 6, b1: 6 },
+    },
+    vortice: {
+      voice: "sports", plateY: 0.44,
+      cabin: {
+        radio: true, seat: [0.41, 0.42, 0.43], insert: [0.74, 0.77, 0.79], seam: [1.6, 1.92, 0.31],
+        tone: { door: [0.52, 0.56, 0.55], dash: [0.34, 0.36, 0.38], head: [0.62, 0.65, 0.66] },
+        badge: { sides: 3, tone: [1.6, 1.92, 0.31] },
+      },
+      lamp: { z0: 1.82, z1: 2.12, b0: 7, b1: 9 },
+      vent: { z0: -0.87, z1: -0.51, b0: 5, b1: 6 },
+    },
+    aurore: {
+      voice: "hyper", plateY: 0.414,
+      cabin: {
+        seat: [1.93, 1.88, 1.74], insert: [0.32, 1.21, 1.23], seam: [0.43, 1.82, 1.81],
+        tone: { door: [0.49, 1.04, 1.04], dash: [0.38, 0.49, 0.55], head: [1.82, 1.86, 1.85] },
+        badge: { sides: 4, tone: [0.38, 1.89, 1.88] },
+      },
+      lamp: { z0: 2.03, z1: 2.31, b0: 7, b1: 9 },
+      vent: { z0: -0.815, z1: -0.375, b0: 5, b1: 6, oval: true },
+    },
+  };
+
+  function body(S, style, version) {
+    const gt = style === "kestrel", track = style === "vortice", half = S.L * 0.5;
+    S.holes = [version.lamp, version.vent];
+    S.sillPaint = true;
+    S.soft = !track;
+    S.round = gt;
+    S.crisp = track;
+    // End the opening before the fascia starts curving back into the wings.
+    S.hoodXk = gt ? 0.68 : 0.55;
+    S.hoodLip = 0.57;
+    S.engineLip = 0.45;
+    S.hoodKeys = gt ? [[1.28, 0.843], [1.83, 0.81], [2.19, 0.738]]
+      : track ? [[1.32, 0.809], [1.67, 0.696], [2.04, 0.535]]
+      : [[1.51, 0.815], [1.93, 0.731], [2.28, 0.62]];
+    S.beltKeys = gt ? [[-1.28, 0.935], [-0.18, 0.848]]
+      : track ? [[-1.34, 0.886], [-0.60, 0.79], [0.28, 0.72]]
+      : [[-1.35, 0.944], [-0.65, 0.875], [0.11, 0.769]];
+    // The GT already has dense arch stations beside the first two hood keys.
+    S.extraStations = (gt && phone ? S.hoodKeys.slice(2) : S.hoodKeys).concat(S.beltKeys).map(([z]) => z);
+    // Keep each arch above the tyre. Draw the bottom of each door in under
+    // the shoulder, most pronounced on the track car's high side ducts.
+    S.sculpt = (z, p, q) => {
+      const waist = ease(1 - Math.abs(z) / 1.1) * (1 - q.a);
+      p[P.F][0] -= waist * (gt ? 0.018 : track ? 0.075 : 0.057);
+      p[P.R][0] += waist * (track ? 0.025 : 0.01);
+      if (q.a) {
+        for (let i = P.F; i <= P.G0; i++) p[i][1] = Math.max(p[i][1], p[i - 1][1] + 0.009);
+      }
+    };
+    // Bow confined to the overhangs. Neither doors nor arches need to slide.
+    S.sweep = (x, z) => {
+      const width = Math.abs(x);
+      if (z > half - 0.57) return -(track ? 0.34 : gt ? 0.19 : 0.27) * width * width * ease((z - half + 0.57) / 0.57);
+      if (z < 0.45 - half) return (track ? 0.09 : gt ? 0.18 : 0.32) * width * width * ease((0.45 - half - z) / 0.45);
+      return 0;
+    };
+    for (const d of S.doors) {
+      if (track) d.up = { y: 0.73, z: -0.1, a: 1.13, r: 0.23 };
+      else if (!gt) d.up = { y: 0.46, z: -0.13, a: 0.72, r: 0.61 };
+    }
+  }
+
+  // A dark recess, bright projector cups and a separate running light.
+  function headlamp(B, S, sec, side, version, M, A) {
+    const { out, at } = K.pocket(B, S, sec, side, version.lamp, 0.076, {
+      wall: M.trim, floor: A.deep, rim: A.graphite, paint: M.paint, lens: phone ? null : K.lens(),
+    });
+    const gt = version === versions.kestrel, track = version === versions.vortice;
+    const project = (u, v, r) => {
+      const o = at(u, v, -0.038), n = phone ? 8 : 16;
+      B.lathe(A.chrome, o, out, [[r, -0.02], [r * 1.06, 0.009], [r * 0.83, 0.013]], n);
+      B.disc(M.front, add(o, out, 0.009), out, r * 0.81, n, 0.012);
+    };
+    if (gt) {
+      project(0.015, 0, 0.062);
+      const arc = [];
+      for (let i = 0; i <= 12; i++) {
+        const a = i / 12 * 4.85 - 0.85;
+        arc.push(at(0.015 + 0.091 * Math.sin(a), 0.087 * Math.cos(a), -0.014));
+      }
+      for (let i = 1; i < arc.length; i++) B.ribbon(M.front, arc[i - 1], arc[i], 0.012, out);
+    } else if (track) {
+      project(-0.058, 0.045, 0.031);
+      for (const d of [-0.034, 0.033]) {
+        const elbow = at(0.084 + d, -0.05, -0.009);
+        B.bar(M.front, at(-0.087 + d, -0.094, -0.011), elbow, 0.016, 0.007, out);
+        B.bar(M.front, elbow, at(0.028 + d, 0.102, -0.011), 0.017, 0.008, out);
+      }
+    } else {
+      for (let i = -1; i <= 1; i++) project(-0.042, i * 0.064, 0.026);
+      B.bar(M.front, at(0.041, -0.11, -0.011), at(0.082, 0.11, -0.01), 0.021, 0.009, out);
+    }
+  }
+
+  // Each opening is in a fixed panel between an arch and a moving door.
+  function sidework(B, S, sec, s, version, M, A) {
+    const gt = version === versions.kestrel, track = version === versions.vortice;
+    const { at, out } = K.pocket(B, S, sec, s, version.vent, gt ? 0.066 : 0.116,
+      { wall: A.graphite, floor: A.deep, paint: M.paint, rim: gt ? A.chrome : M.trim });
+    const blades = gt ? 3 : track ? 2 : 1;
+    for (let j = 0; j < blades; j++) {
+      const y = (j - (blades - 1) / 2) * (gt ? 0.033 : 0.094);
+      B.bar(track ? M.paint : A.chrome, at(-0.15, y, -0.017), at(0.155, y + 0.022, -0.02), gt ? 0.009 : 0.021, 0.036, out);
+    }
+    const fore = S.axles[0] - S.wheelR - 0.065, aft = S.axles[1] + S.wheelR + 0.065;
+    const edge = (z) => V(s * sec(z).pts[P.R][0], S.yB + 0.057, z);
+    const side = [s, 0, 0];
+    const rail = [fore, fore * 0.52, 0, aft * 0.5, aft].map(edge);
+    for (let i = 1; i < rail.length; i++) {
+      B.bar(gt ? A.chrome : A.graphite, rail[i - 1], rail[i], gt ? 0.02 : 0.067, 0.064, side);
+    }
+    if (track) {
+      const foot = rail[4];
+      const tip = V(foot[0] + 0.031 * s, S.yB + 0.249, foot[2] + 0.02);
+      B.tri(A.graphite, tip, add(foot, side, 0.032), add(rail[3], side, 0.032), side);
+      B.bar(M.paint, tip, add(rail[3], side, 0.032), 0.014, 0.009, side);
+    }
+    // Streamlined mirror on a short stalk at the base of the screen.
+    const z = S.doors[0].z1 - 0.071, p = sec(z).pts[P.S];
+    const foot = V(s * (p[0] - 0.022), p[1], z);
+    const end = add(foot, [s * 0.14, 0.119, -0.045]);
+    B.bar(A.graphite, foot, end, 0.049, 0.022, up);
+    const left = add(end, [-0.045 * s, 0, 0]), right = add(end, [0.148 * s, 0.01, -0.023]);
+    B.bar(track ? A.graphite : M.paint, left, right, 0.102, 0.069, up);
+    B.bar(A.chrome, add(left, rear, 0.054), add(right, rear, 0.054), 0.006, 0.048, up);
+  }
+
+  // Lay the light bars, intakes, grille and diffuser on the same curved end
+  // strips as the shell. Using short chords keeps the ends out of the paint.
+  function ends(B, S, version, M, A) {
+    const gt = version === versions.kestrel, track = version === versions.vortice;
+    const half = S.L * 0.5;
+    function surface(dir) {
+      return (x, y, d) => V(x, y, dir * (half + d) + S.sweep(x, dir * half));
+    }
+    const nose = surface(1), tail = surface(-1);
+    const band = (at, mat, lo, hi, start, end) => {
+      const n = Math.ceil((end - start) / 0.108);
+      for (let i = 0; i < n; i++) {
+        const a = lerp(start, end, i / n), b = lerp(start, end, (i + 1) / n);
+        B.quad(mat, at(a, lo(a), 0.006), at(b, lo(b), 0.006), at(b, hi(b), 0.006), at(a, hi(a), 0.006), at === nose ? front : rear);
+      }
+    };
+    const w = gt ? 0.47 : track ? 0.758 : 0.637;
+    const ymin = gt ? 0.247 : track ? 0.145 : 0.181;
+    const lo = (x) => ymin + (gt ? 0.063 : 0.028) * Math.pow(x / w, 4);
+    const hi = (x) => gt ? 0.54 - 0.04 * (x / w) ** 2 :
+      track ? 0.342 + 0.048 * Math.abs(x / w) : 0.408 - 0.081 * (x / w) ** 2;
+    band(nose, A.deep, lo, hi, -w, w);
+    // Slats stand proud of the radiator. Each front end has a different section.
+    const count = phone ? 4 : 8;
+    for (let i = -count; i <= count; i++) {
+      const x = i * w / (count + 0.55);
+      B.bar(gt ? A.chrome : A.graphite, nose(x, lo(x), 0.018), nose(x, hi(x), 0.018), gt ? 0.012 : 0.019, 0.02, front);
+    }
+    const split = S.yB + S.noseLift - 0.008;
+    const lampY = gt ? 0.679 : track ? 0.622 : 0.586;
+    const light = (x) => lampY + (gt ? 0.026 : track ? 0.076 : 0.039) * Math.pow(x / 0.65, 2);
+    const tw = gt ? 0.65 : track ? 0.808 : 0.64;
+    band(tail, A.deep, () => 0.265, (x) => light(x) + 0.055, -tw, tw);
+    for (const s of [1, -1]) {
+      const end = track ? 0.78 : gt ? 0.715 : 0.685;
+      for (let j = 0; j < 6; j++) {
+        const a = s * j * end / 6, b = s * (j + 1) * end / 6;
+        B.bar(A.graphite, nose(a, split, 0.006), nose(b, split, 0.006), track ? 0.144 : 0.079, 0.027, up);
+        if (gt && j < 4) {
+          const a = s * j * w / 4, b = s * (j + 1) * w / 4;
+          for (const f of [lo, hi]) B.bar(A.chrome, nose(a, f(a), 0.021), nose(b, f(b), 0.021), 0.016, 0.011, front);
+        }
+        const x = s * j * tw / 6, z = s * (j + 1) * tw / 6;
+        B.bar(A.graphite, tail(x, 0.223, 0.006), tail(z, 0.223, 0.006), 0.126, 0.088, up);
+        if (j % 2) B.bar(A.graphite, tail(x, 0.251, 0.061), tail(x, 0.117, -0.236), 0.019, 0.115, up);
+        if (!gt && (!track || j > 1)) {
+          B.bar(M.tail, tail(x, light(x), 0.023), tail(z, light(z), 0.023), track ? 0.039 : 0.025, 0.012, rear);
+        }
+      }
+      if (gt) {
+        B.bar(A.chrome, nose(s * w, lo(w), 0.021), nose(s * w, hi(w), 0.021), 0.016, 0.011, front);
+        for (const x of [0.38, 0.551]) {
+          const o = tail(s * x, 0.639, 0.033);
+          B.lathe(M.tail, o, rear, [[0.063, -0.019], [0.067, 0.003], [0.048, 0.01]], phone ? 12 : 20);
+          B.disc(A.graphite, o, rear, 0.046, 12);
+        }
+      } else if (track) {
+        B.bar(M.paint, nose(s * 0.315, lo(0.315), 0.034), nose(s * 0.485, hi(0.485), 0.027), 0.044, 0.058, front);
+        B.bar(M.tail, tail(s * tw, light(tw), 0.021), tail(s * 0.61, 0.511, 0.022), 0.023, 0.012, rear);
+      } else {
+        B.bar(A.chrome, nose(s * 0.23, lo(0.23), 0.021), nose(s * 0.084, hi(0.084), 0.021), 0.032, 0.029, front);
+      }
+      // Rolled steel tips with a recessed bore and a separate inner surface.
+      const pipes = gt ? [0.414, 0.534] : track ? [0.357] : [0.447];
+      for (const x of pipes) {
+        const o = tail(s * x, track ? 0.477 : 0.35, 0.057);
+        const r = gt ? 0.048 : 0.071, n = phone ? 10 : 18;
+        B.lathe(A.chrome, o, rear, [[r, -0.057], [r, 0], [r - 0.009, 0.002], [r - 0.009, -0.027]], n);
+        B.disc(A.deep, add(o, rear, -0.025), rear, r - 0.009, n);
+      }
+    }
+  }
+
+  function airfoil(B, S, sec, M, A) {
+    // Mount behind the rear hatch so its hinges and aero supports can coexist.
+    const z = -S.L * 0.5 + 0.18, y = sec(z).pts[P.RC][1] + 0.229;
+    for (const s of [-1, 1]) {
+      const x = s * 0.601;
+      B.bar(A.graphite, V(x, sec(z).pts[P.G0][1] - 0.025, z + 0.03), V(x, y, z), 0.113, 0.033, [s, 0, 0]);
+      B.bar(M.paint, V(s * 0.947, y - 0.062, z + 0.155), V(s * 0.947, y + 0.018, z - 0.173), 0.013, 0.13, up);
+    }
+    B.bar(A.graphite, V(-0.947, y, z), V(0.947, y, z), 0.254, 0.032, [0, 1, 0.17]);
+    B.bar(M.paint, V(-0.94, y + 0.034, z - 0.13), V(0.94, y + 0.034, z - 0.13), 0.02, 0.024, up);
+  }
+
+  // Extra cockpit pieces only exist in the near cabin. Keep the wheel and
+  // working dial needles of the regular cockpit unobstructed.
+  function cockpit(I, version) {
+    const B = new Bench(), root = new T.Group(), gt = version === versions.kestrel, track = version === versions.vortice;
+    const accent = K.dye(gt ? 0xd4a454 : track ? 0xc3de18 : 0x16c2cf), ink = K.dye(0x131618);
+    const y = I.dashTopY - 0.109, z = I.dashFaceZ - 0.035;
+    for (const d of I.cluster.dials) {
+      B.lathe(accent, V(d.x, d.y, d.z - 0.004), rear, [[d.r * 1.1, 0], [d.r * 1.04, 0.01]], phone ? 12 : 24);
+    }
+    if (track) {
+      for (const seat of I.seatLayout.seats) for (const sign of [-1, 1]) {
+        const shoulder = V(seat.x + sign * 0.115, seat.cushionY + 0.478, seat.z - 0.22);
+        const buckle = V(seat.x + sign * 0.031, seat.cushionY + 0.07, seat.z - 0.11);
+        B.bar(accent, shoulder, buckle, 0.041, 0.008, front);
+      }
+      for (let j = -2; j <= 2; j++) {
+        const x = j * 0.037;
+        B.bar(ink, V(x, y, z + 0.016), V(x, y + 0.024, z - 0.012), 0.027, 0.014, up);
+        B.bar(accent, V(x - 0.01, y + 0.023, z - 0.02), V(x + 0.01, y + 0.023, z - 0.02), 0.008, 0.007, up);
+      }
+    } else if (gt) {
+      const o = V(-0.315, y + 0.02, z);
+      B.lathe(accent, o, rear, [[0.046, -0.023], [0.048, 0.005], [0.041, 0.008]], 16);
+      B.disc(ink, o, rear, 0.041, 16);
+      for (const [dx, dy] of [[0.033, 0.012], [-0.017, 0.018]]) B.bar(accent, add(o, rear, 0.005), add(o, [dx, dy, -0.005]), 0.004, 0.003, rear);
+    } else {
+      for (const s of [-1, 1]) {
+        const wheel = I.wheel;
+        B.bar(accent, V(wheel.x + s * 0.109, wheel.y + 0.053, wheel.z + 0.049),
+          V(wheel.x + s * 0.077, wheel.y - 0.022, wheel.z + 0.049), 0.028, 0.01, rear);
+      }
+    }
+    B.hang(root);
+    return root;
+  }
+
+  for (const [style, version] of Object.entries(versions)) {
+    C.carHero[style] = {
+      plateY: version.plateY, cabin: version.cabin, voice: version.voice,
+      pit: I => cockpit(I, version),
+      spec: S => body(S, style, version),
+      dress(root, S, loft, M) {
+        const B = new Bench();
+        const A = { deep: phone ? M.trim : K.matte(0x07090a), graphite: K.lacquer(0x13171c), chrome: K.metal(0xbec6d1) };
+        for (const s of [1, -1]) {
+          headlamp(B, S, loft.section, s, version, M, A);
+          sidework(B, S, loft.section, s, version, M, A);
+        }
+        ends(B, S, version, M, A);
+        if (style === "vortice") airfoil(B, S, loft.section, M, A);
+        B.hang(root);
+      },
+    };
+  }
+})();

@@ -59,6 +59,9 @@
        metalOf): the Saetta is a tub of carbon, and what it does not take the wall gives back
        to whoever sits in it; the Lido is a skin of aluminium over four tubes; the Obelisk
        is long and has a metre and a half of hood to spend; the Massiv folds the other one */
+    kestrel: { own: true, kg: 1650, h: 0.46, t: 1.68, K: 1.18, b: 0.47 },
+    vortice: { own: true, kg: 1175, h: 0.40, t: 1.72, K: 1.52, b: 0.40 },
+    aurore:  { own: true, kg: 1780, h: 0.43, t: 1.74, K: 1.60, b: 0.44 },
     saetta:  { own: true, kg: 1290, h: 0.42, t: 1.72, K: 1.45, b: 0.42 },
     lido:    { own: true, kg: 1090, h: 0.48, t: 1.38, K: 0.60, b: 0.46, bare: true },
     obelisk: { own: true, kg: 2750, h: 0.60, t: 1.73, K: 1.25, b: 0.52 },

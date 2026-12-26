@@ -152,7 +152,10 @@
   const CLASS = {
     super:    { wf: 0.43, drive: 0.30, rs: 0.50, iz: 0.86, h: 0.44, t: 1.64, mu: 1.09 },   // mid-engine, rear-biased AWD
     sports:   { wf: 0.46, drive: 0.15, rs: 0.51, iz: 0.92, h: 0.47, t: 1.60 },
-    // the four that are one of a kind (playercars.js FEEL dyn)
+    // Limited production chassis. Front and rear torque split, yaw inertia and axle loads.
+    kestrel:  { wf: 0.51, drive: 0, rs: 0.53, iz: 1.01, h: 0.46, t: 1.68, mu: 1.05 },
+    vortice:  { wf: 0.41, drive: 0, rs: 0.48, iz: 0.76, h: 0.40, t: 1.72, mu: 1.17 },
+    aurore:   { wf: 0.44, drive: 0.38, rs: 0.51, iz: 0.93, h: 0.43, t: 1.74, mu: 1.12 },
     arrow:    { wf: 0.42, drive: 0.22, rs: 0.50, iz: 0.80, h: 0.41, t: 1.72, mu: 1.15 },   // the engine in one's back, nothing at the ends: it turns when one thinks of it
     roadster: { wf: 0.50, drive: 0.0, rs: 0.52, iz: 0.94, h: 0.47, t: 1.38, noAbs: true },   // 1961: a live axle, and brakes that lock
     state:    { wf: 0.51, drive: 0.0, rs: 0.60, iz: 1.30, h: 0.60, t: 1.73 },

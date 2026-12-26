@@ -217,6 +217,19 @@
     for (let i = 0; i < names.length; i++) if (names[i] !== "position" && ignore.indexOf(names[i]) < 0) { others.push(geo.attributes[names[i]]); K += geo.attributes[names[i]].itemSize; }
     const NA = geo.attributes.normal && ignore.indexOf("normal") < 0 ? geo.attributes.normal : null;
     const CA = geo.attributes.color && ignore.indexOf("color") < 0 ? geo.attributes.color : null;
+    // Compare in shader units. A normalized Int8 normal has length ~127
+    // in storage and a normalized Uint8 colour has up to 255 per channel.
+    function range(a) {
+      if (!a || !a.normalized) return 1;
+      const x = a.array;
+      return x instanceof Int8Array ? 127 : x instanceof Uint8Array ? 255 :
+        x instanceof Int16Array ? 32767 : x instanceof Uint16Array ? 65535 : 1;
+    }
+    const nd = 1 / (range(NA) * range(NA)), cd = 1 / range(CA);
+    function normalDot(a, b) {
+      const n = NA.array;
+      return (n[a * 3] * n[b * 3] + n[a * 3 + 1] * n[b * 3 + 1] + n[a * 3 + 2] * n[b * 3 + 2]) * nd;
+    }
     // every other keyed attribute (uv of a textured material...) must match exactly to re-home
     const strict = [];
     for (let i = 0; i < others.length; i++) if (others[i] !== NA && others[i] !== CA) strict.push(others[i]);
@@ -402,13 +415,12 @@
         const b = wedgeSrc[wv];
         let d = 0, ok = true;
         if (NA) {
-          const n = NA.array;
-          const dot = n[a * 3] * n[b * 3] + n[a * 3 + 1] * n[b * 3 + 1] + n[a * 3 + 2] * n[b * 3 + 2];
+          const dot = normalDot(a, b);
           if (dot < SEAM_NORMAL_DOT) ok = false; else d += 1 - dot;
         }
         if (ok && CA) {
           const c = CA.array, s = CA.itemSize;
-          for (let k = 0; k < Math.min(3, s); k++) { const e = Math.abs(c[a * s + k] - c[b * s + k]); if (e > SEAM_COLOR_TOL) { ok = false; break; } d += e; }
+          for (let k = 0; k < Math.min(3, s); k++) { const e = Math.abs(c[a * s + k] - c[b * s + k]) * cd; if (e > SEAM_COLOR_TOL) { ok = false; break; } d += e; }
         }
         for (let j = 0; ok && j < strict.length; j++) {
           const at = strict[j], s = at.itemSize, arr = at.array;
@@ -447,6 +459,10 @@
       mapFrom.length = 0; mapTo.length = 0;
       for (let i = 0; i < sh.length; i++) {
         const wu = wedgeAt(sh[i], u), wv = wedgeAt(sh[i], v);
+        // A collapse can stretch the narrow curved return of a fender
+        // across the bonnet, even with the face plane unchanged. Reject
+        // side-facing shading normals on those upward-facing triangles.
+        if (NA && normalDot(wedgeSrc[wu], wedgeSrc[wv]) < 0.35) return -1;
         let j = mapFrom.indexOf(wu);
         if (j < 0) { mapFrom.push(wu); mapTo.push(wv); } else if (mapTo[j] !== wv) return -1;
       }

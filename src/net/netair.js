@@ -83,11 +83,11 @@
       if (m.id !== net.hostId || !(C.netWanted?.(net.id) >= 5)) return;
     } else {
       const r = C.netRemoteActor?.(m.id), p = flying(r, now);
-      if (!p || (r.fly.type !== "jet" && r.fly.type !== "f35")) return;
+      if (!p || (r.fly.type !== "jet" && r.fly.type !== "f35" && !C.isFighterUnit?.(r.fly.type))) return;
       const ms = Math.abs(p.n - m.n);
       if (!(ms <= 350) || Math.hypot(x-p.x,y-p.y,z-p.z) > 18 + ms * 0.48 ||
           Math.abs(speed - 1000 - p.v) > 85) return;
-      // The F-35 fires along local +Z. Leave room for bank, network
+      // Fighters fire along local +Z. Leave room for bank, network
       // jitter and the built-in lead assist, but never a shot backwards.
       const [a,b,d,w] = r.fly.q;
       const dot = 2*(a*d+b*w)*vx + 2*(b*d-a*w)*vy + (1-2*(a*a+b*b))*vz;

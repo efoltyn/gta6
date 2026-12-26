@@ -10,8 +10,9 @@ C.studio ||= {}; C.studio.root = "src/";
 C.army.io.text = async rel => readFileSync(process.cwd() + "/src/" + rel,"utf8");
 C.loopHold = true; C.game.mode = "city";
 C.city.arena = {root:new G.THREE.Group()}; C.scene.add(C.city.arena.root);
-const fighter = arg("fighter"), id = fighter ? "f35" : "b2_spirit";
-const label = fighter ? "F-35A LIGHTNING II" : "B-2 SPIRIT";
+const variant = ["harrier","f15","f16","rafale"].find(arg);
+const fighter = !!variant || arg("fighter"), id = variant || (fighter ? "f35" : "b2_spirit");
+const label = variant ? {harrier:"AV-8B Harrier II",f15:"F-15 Eagle",f16:"F-16 Fighting Falcon",rafale:"Rafale"}[id] : fighter ? "F-35A LIGHTNING II" : "B-2 SPIRIT";
 // Observe the real template generator without changing its return value.
 const ms = () => Number(process.hrtime.bigint()) / 1e6;
 const costs = [];
@@ -51,7 +52,7 @@ G.print("pilot", {id, direct:arg("direct"), pieces:costs.length, maxPiece:Math.m
   pos:[state.px,state.py,state.pz], fighter:C.cityIsFighter(craft), ammo:craft.ammo, bombs:craft.bombAmmo, errors:G.errors.slice(0,2)});
 assert.equal(craft.airClass, fighter ? "jet" : "airliner");
 assert.equal(C.cityIsFighter(craft), fighter);
-assert.equal(craft.ammo, fighter ? 24 : 8);
+assert.equal(craft.ammo, variant ? 4 : fighter ? 24 : 8);
 if (!fighter) {
   assert.equal(craft.bombAmmo,16);
   craft.bombAmmo--;
@@ -59,6 +60,10 @@ if (!fighter) {
   assert.equal(craft.bombAmmo,15, "first update may not replenish a released bomb");
 }
 assert.equal(state.gearK,0);
-assert.deepEqual([state.px,state.py,state.pz],[x,130,z]);
+if (variant) {
+  assert.equal(craft.flightProfile, variant);
+  assert.deepEqual(Array.from(craft.pos.toArray()),[x,130,z]);
+  assert.ok(!craft.hover);
+} else assert.deepEqual([state.px,state.py,state.pz],[x,130,z]);
 assert.ok(u.pilot.visible && !craft.onGround);
 assert.equal(G.errors.length,0);

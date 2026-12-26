@@ -27,6 +27,21 @@ head("The fire itself");
   c.mods.booster.fuel = 0.05; const P = []; run(0.35, () => P.push(F[0].material.uniforms.uP.value.x)); ok("the last of the fuel comes in gulps", Math.min(...P) < 0.4 && Math.max(...P) > 0.8, f(Math.min(...P)) + " to " + f(Math.max(...P))); RK.on(c, false); run(0.8); ok("and it is out again", F[0].visible === false);
   c.mods.booster.fuel = 1; RK.bent(c, "rear", 0.2); RK.on(c, true); run(0.4); const u = F[0].material.uniforms.uP.value; ok("one bell knocked shut: one fire", (u.x > 0.8) !== (u.y > 0.8), f(u.x) + " and " + f(u.y)); clear(); }
 
+head("Ignition and shutdown");
+{
+  const c = put("Bison Stampede"); CBZ.cityApplyCarMod(c, "booster"); drive(c, 15);
+  const flame = c._modFx.booster.userData.flames[0], power = flame.material.uniforms.uP.value;
+  RK.hold(true); run(.35);
+  ok("touch ignition", flame.visible && RK.burning(c));
+  P.driving=false; P._vehicle=null; run(.26);
+  ok("exit releases the old control", !flame.visible && !RK.burning(c) && power.lengthSq()===0);
+  drive(c); RK.on(c,true); run(.36);
+  c.mods.booster.fuel=.00001; RK.step(c,dt); const v=c.v;
+  RK.step(c,dt);
+  ok("empty tank gives no further impulse, flame or road light", c.v===v && !flame.visible && !RK.burning(c) && !power.lengthSq());
+  RK.fill(c); RK.on(c,true); RK.step(c,.3); c._husk=true; RK.step(c,dt);
+  ok("wreck stays cold", !flame.visible && !RK.burning(c)); clear();
+}
 head("What stands behind it");
 { const c = put("Bison Stampede"); CBZ.cityApplyCarMod(c, "booster"); const man = (x, z) => { const p = { hp: 100, dead: false, pos: new V(x, 0, z) }; CBZ.cityPeds.push(p); return p; }, L = c.dims.length / 2, a = man(0.3, -L - 2), b = man(0, -L - 11), d = man(3, -L - 1.5), e = man(0, L + 1.5), foll = put("Bison Vista", 0, -L - 5); foll.engineHp = 100; c.v = 0; CBZ.cityCarIgnite = (q) => lit.push(q); const pud = []; CBZ.fuelHazards && 0; RK.on(c, true); const z0 = c.pos.z; for (let i = 0; i < 150; i++) { CBZ.now = now += 16.7; W.update(10.9, dt); c.pos.z = z0; c.v = 0; } ok("two metres behind: burnt, and thrown back", a.hp <= 0 && burnt.some((q) => q[0] === a && q[2].fling > 0 && q[2].dir.z < 0), f(a.hp, 0) + " left"); ok("eleven metres behind, beside it, in front of it: nothing", b.hp === 100 && d.hp === 100 && e.hp === 100, [b.hp, d.hp, e.hp].join(" ")); ok("the car that follows burns", foll.engineHp < 90 && lit.includes(foll), f(foll.engineHp, 0) + " of its engine"); void pud; clear(); }
 

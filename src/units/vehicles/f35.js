@@ -623,14 +623,6 @@
       const parts = K.missile(AIM.len, AIM.r);
       G.aim = store(parts, function (x, y, z) { return RGB(z > AIM.len / 2 - 0.42 ? 0xbfc2c4 : (z > 0.55 && z < 0.62 ? C.aimBand : C.aim)); });
     }
-    // the afterburner: an outer envelope, a hot core, four shock diamonds (aft = -Z)
-    {
-      const o = new THREE.ConeGeometry(0.5, 1, 16, 1, true); o.translate(0, 0.5, 0); o.rotateX(-PI / 2);
-      const c = new THREE.ConeGeometry(0.28, 0.62, 12, 1, true); c.translate(0, 0.31, 0); c.rotateX(-PI / 2);
-      const d = new THREE.SphereGeometry(0.16, 8, 6); d.scale(1, 1, 2.2);
-      G.abOuter = o; G.abCore = c; G.abDia = d; o._shared = c._shared = d._shared = true;
-      G.glow = new THREE.CircleGeometry(0.40, 20); G.glow.rotateY(PI); G.glow._shared = true;
-    }
     // the fin flags: a quad on the outer face of each fin (hoist forward)
     G.flag = [];
     yield;
@@ -656,30 +648,6 @@
     for (const k in M) M[k]._shared = true;
     TPL = { G: G, M: M, NODES: NODES };
     return TPL;
-  }
-
-  // ---- nation flags (low-visibility toned) ---------------------------------------------
-  const FLAGM = Object.create(null);
-  function flagMat(id, design) {
-    if (FLAGM[id] !== undefined) return FLAGM[id];
-    const THREE = window.THREE, F = CBZ.flags;
-    let m = null;
-    try {
-      const d = design || (F && F.designFor ? F.designFor(id) : null);
-      if (THREE && F && F.paint && d && typeof document !== "undefined") {
-        const c = document.createElement("canvas"); c.width = 160; c.height = 100;
-        const g = c.getContext && c.getContext("2d");
-        if (g) {
-          F.paint(g, d, 160, 100, { grain: false });
-          const t = new THREE.CanvasTexture(c);
-          if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-          // toned toward the coating, the way a stealth jet wears its insignia
-          m = new THREE.MeshLambertMaterial({ map: t, color: 0xb4b6b8, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2 });
-          m._shared = true;
-        }
-      }
-    } catch (e) { m = null; }
-    return (FLAGM[id] = m);
   }
 
   // =====================================================================
@@ -731,21 +699,13 @@
     for (let i = 0; i < 8; i++) sdb.setMatrixAt(i, _m.makeTranslation(sdbPos[i][0], sdbPos[i][1], sdbPos[i][2]));
     sdb.frustumCulled = false; sdb.castShadow = false; body.add(sdb);
     // ---- the afterburner and the nozzle throat ------------------------------------------
-    const abOuterM = new THREE.MeshBasicMaterial({ color: 0xff8a3a, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide });
-    const abCoreM = new THREE.MeshBasicMaterial({ color: 0xfff1c8, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false });
-    const glowM = new THREE.MeshBasicMaterial({ color: 0x140c08 });
-    const ab = new THREE.Group(); ab.name = "f35a-afterburner"; ab.position.set(0, DIM.nozY, -7.62); body.add(ab);
-    mesh(G.abOuter, abOuterM, ab, false); mesh(G.abCore, abCoreM, ab, false);
-    const dias = [];
-    for (let i = 0; i < 4; i++) { const d = mesh(G.abDia, abCoreM, ab, false); d.position.z = -0.9 - i * 0.75; dias.push(d); }
-    ab.visible = false;
-    const glow = mesh(G.glow, glowM, body, false); glow.position.set(0, DIM.nozY, -7.24);
+    const engine = CBZ.milAir.kit.burner(body, "f35a", 0, DIM.nozY, -7.62, .47);
     // ---- fin flags ------------------------------------------------------------------------
     const flags = G.flag.map(function (g) { const f = new THREE.Mesh(g, M.vc); f.visible = false; f.castShadow = false; body.add(f); return f; });
 
     const R = {
       group: root, body: body, nodes: N, lamps: lamps, aims: aims, jdams: jdams, sdb: sdb, sdbPos: sdbPos, sdbOrder: sdbOrder,
-      ab: ab, abOuterM: abOuterM, abCoreM: abCoreM, dias: dias, glowM: glowM, flags: flags,
+      engine, ab: engine.ab, glowM: engine.glow.material, flags: flags,
       clock: 0, px: 0, py: 0, pz: 0, h0: 0, r0: 0, p0: 0, vx: 0, vy: 0, vz: 0, seeded: false,
       cr: 0, cp: 0, cy: 0, bay: 0, gunDoor: 0, gearK: 1, abK: 0, canopyK: 0, rec: 0, bayHold: -1, gunHold: -1,
       nA: 0, nJ: 0, nS: 0, nG: 0, load: null, veh: null, dead: false, broken: false,
@@ -754,6 +714,10 @@
     };
     const rig = {
       turret: null,
+      setGear(k) {
+        R.gearK = clamp(+k || 0, 0, 1);
+        poseGear(R);
+      },
       settle: function () { R.seeded = false; tick(R, true, 0, null, null); },
       muzzleWorld: function (out, shot) { return muzzle(R, out, shot); },
       fire: function (shot) { fire(R, shot); },
@@ -766,7 +730,7 @@
       mark: function (nation, ground, side) {
         const design = side && side.flag || null;
         const id = nation || (side && side.flagId) || null;
-        const m = id || design ? flagMat(String(id || "flag"), design) : null;
+        const m = id || design ? CBZ.milAir.kit.flagMat(String(id || "flag"), design) : null;
         for (let i = 0; i < flags.length; i++) { flags[i].material = m || M.vc; flags[i].visible = !!m; }
         return !!m;
       },
@@ -960,6 +924,10 @@
   }
   const _want = { bay: false, gun: false };
 
+  function poseGear(R) {
+    R.nodes.gear.visible = R.gearK > 0.02;
+    R.nodes.gear.scale.y = Math.max(0.02, R.gearK);
+  }
   // the canopy swings up about its front hinge, eased like a strut does
   function poseCanopy(R) {
     const k = R.canopyK, e = k * k * (3 - 2 * k);
@@ -1015,8 +983,7 @@
     for (let i = 0; i < 2; i++) { R.aims[i].visible = showStores && i >= R.nA; R.jdams[i].visible = showStores && R.load !== "sdb" && i >= R.nJ; }
     R.sdb.visible = showStores && R.load !== "jdam" && R.nS < 8;
     N.gunDoor.rotation.x = -1.2 * R.gunDoor;
-    N.gear.visible = R.gearK > 0.02;
-    N.gear.scale.y = Math.max(0.02, R.gearK);
+    poseGear(R);
     // ---- control surfaces ---------------------------------------------------------------
     if (!dead || !R.broken) {
       const ail = -0.35 * R.cr, pit = 0.30 * R.cp, yaw = -0.4 * R.cy;
@@ -1024,24 +991,10 @@
       N.stabL.rotation.x = pit + ail * 0.4; N.stabR.rotation.x = -pit + ail * 0.4;
       N.rudL.rotation.x = yaw; N.rudR.rotation.x = yaw;
     }
-    // ---- the engine: the nozzle throat glows with power, afterburner in a climb or going home.
-    // The player at the stick (a city host's flight, veh.flownBy) lights it
-    // with his own throttle: the last tenth of the travel is the burner
-    // detent, and on the ground at idle the throat barely glows.
-    const you = !!(veh && veh.flownBy === "player");
-    const pthr = you ? clamp(ctx && ctx.throttle != null ? +ctx.throttle || 0 : 0, 0, 1) : 0;
-    const climbing = ctx && ctx.air && (ctx.gamma > 0.12 || (veh && veh.egress));
-    const abT = !dead && (you ? pthr > 0.9 && agl > 0.5 : climbing) ? 1 : 0;
-    R.abK += clamp(abT - R.abK, -dt * 1.5, dt * 2.5);
-    const thr = dead ? 0 : (you ? 0.12 + 0.6 * pthr + 0.28 * R.abK : (ctx && ctx.air ? 0.55 + 0.45 * R.abK : 0.15));
-    R.glowM.color.setRGB(0.06 + 0.8 * thr * thr, 0.03 + 0.38 * thr * thr * thr, 0.02 + 0.1 * R.abK);
-    R.ab.visible = R.abK > 0.03;
-    if (R.ab.visible) {
-      const fl = 0.93 + 0.07 * Math.sin(R.clock * 41) + 0.03 * Math.sin(R.clock * 73);
-      R.ab.scale.set(1, 1, (2.5 + 4.5 * R.abK) * fl);
-      R.abOuterM.opacity = 0.35 * R.abK; R.abCoreM.opacity = 0.75 * R.abK;
-      for (let i = 0; i < R.dias.length; i++) R.dias[i].scale.set(1, 1, 1 / Math.max(0.5, R.ab.scale.z) * 2.2);
-    }
+    // Mission AI can request reheat in a climb. The city flight's actual
+    // detent always takes precedence, including ground rolls and remote jets.
+    const climb = ctx && ctx.air && !(veh && veh.flownBy) && (ctx.gamma > .12 || (veh && veh.egress));
+    CBZ.milAir.kit.driveBurner(R, ctx, dt, dead, climb);
     // ---- the gun's kick -----------------------------------------------------------------
     R.rec = Math.max(0, R.rec - dt * 12);
     // ---- fallers: stores off their racks --------------------------------------------------

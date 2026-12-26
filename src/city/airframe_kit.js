@@ -485,7 +485,10 @@
   // profile [[r, z]...] revolved about the Z axis (front = larger z first)
   function lathe(profile, seg, phiStart, phiLen) {
     const pts = profile.map(function (p) { return new THREE.Vector2(Math.max(0, p[0]), p[1]); });
-    const g = new THREE.LatheGeometry(pts, seg || 24, phiStart || 0, phiLen || TAU);
+    // Three winds an outside shell from -Y to +Y. Our station lists
+    // run nose to tail (+Z to -Z). Feed them tail first so an opaque
+    // cowling actually covers its fans, even with back-face culling.
+    const g = new THREE.LatheGeometry(pts.reverse(), seg || 24, phiStart || 0, phiLen || TAU);
     g.rotateX(Math.PI / 2);                   // lathe axis +Y → +Z
     g.computeVertexNormals();
     return g;

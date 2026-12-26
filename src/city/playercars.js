@@ -89,6 +89,7 @@
     muscle: "Bison Stampede",
     lowrider: "Bison Eldorado",
     "tesla-s": "Voltra Surge",
+    kestrel: "Albion Kestrel", vortice: "Falcone Vortice", aurore: "Vitesse Aurore",
     saetta: "Falcone Saetta", lido: "Falcone Lido", obelisk: "Albion Obelisk", massiv: "Adler Massiv",
     vista: "Bison Vista", kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
@@ -148,7 +149,10 @@
     muscle:     { class: "muscle", accel: 1.14, top: 1.10, turn: 0.92, grip: 0.88, brake: 0.95, drift: 1.35, roll: 0.7 },
     lowrider:   { class: "lowrider", accel: 0.92, top: 0.96, turn: 0.90, grip: 0.92, brake: 0.92, drift: 1.2, roll: 1.1 },
     "tesla-s":  { class: "sports", accel: 1.20, top: 1.08, turn: 1.04, grip: 1.10, brake: 1.05, drift: 0.9, roll: 0.5 },
-    // nothing is quicker into a bend or out of it, and nothing tells one sooner when that was enough
+    // Kestrel steers on throttle, Vortice brakes late, Aurore pulls hardest in a straight line.
+    kestrel:    { class: "super", dyn: "kestrel", wb: 2.88, accel: 1.27, top: 1.34, turn: 1.07, grip: 1.14, brake: 1.14, drift: 1.16, roll: 0.43 },
+    vortice:    { class: "super", dyn: "vortice", wb: 2.66, accel: 1.36, top: 1.32, turn: 1.26, grip: 1.30, brake: 1.30, drift: 0.91, roll: 0.28 },
+    aurore:     { class: "super", dyn: "aurore", wb: 2.85, accel: 1.44, top: 1.49, turn: 1.09, grip: 1.22, brake: 1.19, drift: 0.78, roll: 0.37 },
     saetta:     { class: "super", dyn: "arrow", wb: 2.72, accel: 1.30, top: 1.30, turn: 1.20, grip: 1.24, brake: 1.20, drift: 0.82, roll: 0.25 },
     // thin tyres, drums behind them, three hundred horses: it is steered with the right foot
     lido:       { class: "sports", dyn: "roadster", wb: 2.40, accel: 0.92, top: 0.86, turn: 1.06, grip: 0.80, brake: 0.76, drift: 1.55, roll: 0.95 },
@@ -781,6 +785,9 @@
     "tesla-s":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
     "tesla-3":  { metalness: 0.56, roughness: 0.30, envMapIntensity: 1.15 },
     vista:      { metalness: 0.42, roughness: 0.40, envMapIntensity: 0.9 },    // washed on Sundays, some Sundays
+    kestrel:    { metalness: 0.49, roughness: 0.21, envMapIntensity: 1.29 },
+    vortice:    { metalness: 0.37, roughness: 0.16, envMapIntensity: 1.12 },
+    aurore:     { metalness: 0.59, roughness: 0.13, envMapIntensity: 1.44 },
     saetta:     { metalness: 0.68, roughness: 0.12, envMapIntensity: 1.55 },
     lido:       { metalness: 0.44, roughness: 0.12, envMapIntensity: 1.40 },   // cellulose, sprayed and flatted by one man
     obelisk:    { metalness: 0.60, roughness: 0.07, envMapIntensity: 1.65 },   // one looks into it, not at it
@@ -2151,6 +2158,22 @@
                    tum: 0.76, rcN: 0.40, rcT: 0.30, bulge: 0.05, tuck: 0.02, doors: 1, sgR: -2.00, rows: 1,
                    hoodC: 0.04, roofC: 0.055, winF: 0.45, winR: 0.8, eTN: 0.06, eTT: 0.03, roll: 0.05,
                    fp: 0.04, cl: 0.006, lid: "engine" },
+    // The front-engined GT sits far back on its wheelbase. The other two need space for engines behind their seats.
+    kestrel:     { L: 4.94, W: 1.96, FO: 0.95, WB: 2.88, R: 0.365, WW: 0.29, gap: 0.036, yB: 0.128, nL: 0.05, tL: 0.115,
+                   cowl: -1.07, rf: -1.84, rr: -2.40, deck: -3.24, yN: 0.625, yC: 0.865, yD: 0.925, yT: 0.84, roof: 1.285, cwD: 0.046,
+                   tum: 0.79, rcN: 0.165, rcT: 0.18, bulge: 0.021, tuck: 0.044, doors: 1, sgR: -2.73, rows: 1,
+                   hoodC: 0.065, roofC: 0.064, winF: 0.40, winR: 0.54, eTN: 0.07, eTT: 0.08, roll: 0.075,
+                   fp: 0.04, cl: 0.007, lid: "boot", seats: "coupe2" },
+    vortice:     { L: 4.66, W: 2.04, FO: 1.01, WB: 2.66, R: 0.36, WW: 0.31, gap: 0.027, yB: 0.097, nL: 0.025, tL: 0.09,
+                   cowl: -0.32, rf: -1.16, rr: -1.84, deck: -2.86, yN: 0.41, yC: 0.75, yD: 0.855, yT: 0.805, roof: 1.13, bgR: -2.31, cwD: 0.035,
+                   tum: 0.70, rcN: 0.105, rcT: 0.085, bulge: 0.02, tuck: 0.082, doors: 1, sgR: -1.99, rows: 1,
+                   hoodC: 0.036, roofC: 0.034, winF: 0.24, winR: 0.56, eTN: 0.09, eTT: 0.045, roll: 0.08,
+                   fp: 0.085, cl: 0.012, lid: "engine", seats: "coupe2" },
+    aurore:      { L: 5.12, W: 2.08, FO: 1.02, WB: 2.85, R: 0.375, WW: 0.325, gap: 0.032, yB: 0.108, nL: 0.045, tL: 0.09,
+                   cowl: -0.54, rf: -1.57, rr: -2.18, deck: -3.50, yN: 0.49, yC: 0.805, yD: 0.88, yT: 0.72, roof: 1.205, bgR: -2.50, cwD: 0.044,
+                   tum: 0.735, rcN: 0.205, rcT: 0.23, bulge: 0.026, tuck: 0.094, doors: 1, sgR: -2.42, rows: 1,
+                   hoodC: 0.045, roofC: 0.07, winF: 0.50, winR: 0.85, eTN: 0.09, eTT: 0.095, roll: 0.065,
+                   fp: 0.063, cl: 0.008, lid: "engine", glassRoof: true, seats: "coupe2" },
     // the Saetta (city/carsaetta.js): the cabin a drop between four wheels, hips over the
     // rear ones, one pane from the brow of the roof to the tail with the engine under it
     saetta:      { L: 4.74, W: 2.05, FO: 1.08, WB: 2.72, R: 0.36, WW: 0.31, gap: 0.026, yB: 0.095, nL: 0.03, tL: 0.10,
@@ -2219,6 +2242,7 @@
   };
   const BODY_COLOR = {
     "tesla-s": 0xd1262f, "tesla-3": 0x67717b, "tesla-x": 0x185bd6, "tesla-y": 0x1470e3,
+    kestrel: 0xcf6734, vortice: 0xc6e726, aurore: 0x059da7,
     saetta: 0x1337c4, lido: 0x6d1016, obelisk: 0x101f1c, massiv: 0x3c4334,
     vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
@@ -2638,11 +2662,11 @@
     }
     // wheels: tucked into the arches (the tyre's outer face 2 cm inside the fender)
     const rimStyle = CBZ.carParts ? CBZ.carParts.rimStyleFor(style) : "sport5";
-    const calMat = /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv/.test(style)
+    const calMat = /ferrari|enzo|aventador|veyron|porsche|muscle|saetta|massiv|vortice|kestrel|aurore/.test(style)
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
-      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66 })[style] || 0.67;
+      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70, vortice: 0.75, aurore: 0.74, kestrel: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66 })[style] || 0.67;
     const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     yield;
     placeWheels(root, S, rimStyle, calMat, rf);
@@ -2687,7 +2711,7 @@
       // fine grids (4-5 cm): the lamps and intakes are LAID ON these, so a
       // coarse grid's chord error would sink them into the curved corners
       fz: grid ? grid.fz : CBZ.carBody.faceGrid(B, 1, 25, 19), rz: grid ? grid.rz : CBZ.carBody.faceGrid(B, -1, 25, 19),
-      sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta)$/.test(style),
+      sport: /^(porsche|ferrari|enzo|aventador|veyron|saetta|vortice|aurore|kestrel)$/.test(style),
       lines: grid ? grid.lines : CBZ.carBody.lines(B, 32),
       doors: S.doors.map((d) => [d.z0, d.z1, d.side]),
       // the opening lid (carbody.js cutLid): anything laid on the deck or the

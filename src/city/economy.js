@@ -516,7 +516,7 @@
     { name: "Voltra Halo",     brand: "voltra", maker: "VLT",  value: 39000, rarity: 0.78, color: 0x1470e3, s: 1.04, body: "suv",    detailStyle: "tesla-y", designStyle: "halo" },
     { name: "Adler Kanzler",   brand: "adler", maker: "VLT",   value: 88000, rarity: 0.88, color: 0x18213c, s: 1.1,  body: "sedan",  detailStyle: "kanzler", designStyle: "kanzler",
       paints: [[0x18213c, 50], [0x0e0f12, 28], [0x14281f, 7], [0x3a1016, 7], [0x5c6166, 8]] },     // (what it is ordered in: deep blue, then black),
-    /* FOUR THERE IS ONE OF. They cost what a house costs. `single`: nobody meets two of a kind
+    /* LIMITED EDITIONS. They cost what a house costs. `single`: nobody meets two of a kind
        (pickCar below, and the kerb does not grow them: vehicles.js parkedModelAt); one stands in the
        GRAND MARQUE, one in a rich man's yard, and once in a long while one drives past. */
     { name: "Adler Massiv",    brand: "adler", maker: "VLT",   value: 185000, rarity: 0.984, color: 0x3c4334, s: 1.16, body: "suv",    detailStyle: "massiv", designStyle: "massiv", single: true,
@@ -535,6 +535,13 @@
     { name: "Falcone Rondine", brand: "falcone", maker: "VLT", value: 72000, rarity: 0.96, color: 0xffd451, s: 0.94, body: "coupe",  detailStyle: "ferrari", designStyle: "rondine" },
     { name: "Falcone Tempesta", brand: "falcone", maker: "VLT", value: 86000, rarity: 0.975, color: 0xe02025, s: 0.96, body: "coupe", detailStyle: "enzo", designStyle: "tempesta" },
     { name: "Vitesse Millenne", brand: "vitesse", maker: "VLT", value: 99000, rarity: 0.99, color: 0x202225, s: 0.97, body: "coupe", detailStyle: "veyron", designStyle: "millenne" },
+    // Append to keep saved catalogue indices stable. Rare stock also appears at wealthy homes.
+    { name: "Albion Kestrel", brand: "albion", maker: "VLT", value: 1125000, rarity: 0.997, color: 0xcf6734, s: 1, body: "coupe", detailStyle: "kestrel", designStyle: "kestrel", single: true,
+      specLine: "Front V12 · Rear-wheel drive", paints: [[0xcf6734, 48], [0x103128, 27], [0x7c1e1e, 15], [0xe6dbc8, 10]] },
+    { name: "Falcone Vortice", brand: "falcone", maker: "VLT", value: 1850000, rarity: 0.998, color: 0xc6e726, s: 0.97, body: "coupe", detailStyle: "vortice", designStyle: "vortice", single: true,
+      specLine: "Mid V8 · Track suspension", paints: [[0xc6e726, 48], [0xff4822, 24], [0xeaedf1, 16], [0x151f26, 12]] },
+    { name: "Vitesse Aurore", brand: "vitesse", maker: "VLT", value: 3250000, rarity: 0.9995, color: 0x059da7, s: 1, body: "coupe", detailStyle: "aurore", designStyle: "aurore", single: true,
+      specLine: "Mid V12 · All-wheel drive", paints: [[0x059da7, 45], [0x082d5e, 25], [0x761648, 16], [0xbeb9ae, 14]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full

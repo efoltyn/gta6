@@ -104,7 +104,12 @@
     // flight computer settles the bank quickly when the stick centres.
     spirit:   { vmax: 254, thrust: 8.9, dragK: .000112, vstall: 43, vminfly: 35, vr: 59, wheel: 23, gacc: 10, rollMax: .61, rollRate: .87, rollGain: 3.7, turnK: .38, pitchMax: .39, pitchRate: .39, bleed: 9.8, autoLevel: 1.35, span: 52.43, splitDrag: .32 },
     cargo:    { vmax: 204, thrust: 9.6, dragK: 0.000195, vstall: 42, vminfly: 34, vr: 54, wheel: 21, gacc: 11, rollMax: 0.64, rollRate: 1.20, rollGain: 4.3, turnK: 0.46, pitchMax: 0.46, pitchRate: 0.50, bleed: 9.8, autoLevel: 1.0, span: 42 },
-    jet:      { vmax: 420, thrust: 13,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
+    // Thrust is the full rating. The last part of throttle opens the burner.
+    harrier:  { vmax: 295, thrust: 14.7, dragK: .000145, vstall: 35, vminfly: 28, vr: 45, wheel: 9, gacc: 13, rollMax: .98, rollRate: 2.9, rollGain: 5.6, turnK: .70, pitchMax: .78, pitchRate: .99, bleed: 9.8, autoLevel: 1.2, span: 9.25, corner: 140, cornerK: 1.05, turnBleed: 26, fight: 104, vtol: true },
+    f16:      { vmax: 470, thrust: 14.6, burner: .30, dragK: .000060, vstall: 43, vminfly: 35, vr: 53, wheel: 10, gacc: 14, rollMax: 1.17, rollRate: 4.7, rollGain: 8, turnK: .83, pitchMax: .92, pitchRate: 1.17, bleed: 9.8, autoLevel: .74, span: 9.96, corner: 202, cornerK: 1.14, turnBleed: 24, fight: 154 },
+    f15:      { vmax: 535, thrust: 16.8, burner: .34, dragK: .000054, vstall: 48, vminfly: 39, vr: 62, wheel: 13, gacc: 15, rollMax: 1.1, rollRate: 3.1, rollGain: 6, turnK: .72, pitchMax: 1, pitchRate: 1.01, bleed: 9.8, autoLevel: .78, span: 13.05, corner: 248, cornerK: 1.13, turnBleed: 20, fight: 177 },
+    rafale:   { vmax: 451, thrust: 14.9, burner: .29, dragK: .000068, vstall: 38, vminfly: 31, vr: 51, wheel: 10, gacc: 14, rollMax: 1.16, rollRate: 4.0, rollGain: 7.5, turnK: .89, pitchMax: .95, pitchRate: 1.2, bleed: 9.8, autoLevel: .9, span: 10.9, corner: 174, cornerK: 1.16, turnBleed: 28, fight: 131 },
+    jet:      { vmax: 420, thrust: 13, burner: .26,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, autoLevel: 0.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
     airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, wheel: 26, gacc: 9,  rollMax: 0.60, rollRate: 0.95, rollGain: 4, turnK: 0.42, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, autoLevel: 1.0, span: 34 },
   };
   CBZ.cityWingRow = function (cls) { return WING_V2[cls] || null; };      // (the enemy flies the same aeroplane: city/aircraft.js flyPilot)
@@ -477,6 +482,7 @@
     const rec = craft.sourceRec || {}, ud = craft.group.userData;
     const unit = rec.unitId || ud.unitId, model = ud.airframe || rec.airframeType;
     if (craft.kind === "heli") return ROTOR[unit] ? unit : ROTOR[model] ? model : "heli";
+    if (CBZ.isFighterUnit?.(unit) && unit !== "f35") return unit;
     if (unit === "a400m" || rec.cargoLifter) return "cargo";
     if (unit === "b52") return "bomber";
     if (model === "single") return "prop";
@@ -558,6 +564,13 @@
       rotorRate: null,         // eased rotor spin rate (spin-up/spin-down)
     };
     craft.flightProfile = flightProfile(craft);
+    // Visible external rails are finite and stay spent across reboarding.
+    const stores = grp.userData.rig?.state?.stores;
+    if (armed && CBZ.isFighterUnit?.(udC.unitId) && udC.unitId !== "f35" && Array.isArray(stores)) {
+      craft.maxAmmo = stores.length;
+      craft.ammo = stores.filter(o => o.visible).length;
+    }
+    if (craft.flightProfile === "harrier") { craft.hover = true; craft.vector = 1; }
     if (craft.flightProfile === "bomber" || craft.flightProfile === "spirit") {
       craft.airClass = "airliner";
       grp.userData.cockpitClass = "bomber";
@@ -1006,6 +1019,7 @@
     // at a dead stop: stalled, nose falling, the stick mush for the first ten
     // seconds. Hand the wing the speed it was given; a null throttle is seeded
     // by flyWing to the setting that holds that speed level.
+    if (craft.flightProfile === "harrier" && spd > WING_V2.harrier.vr) { craft.hover = false; craft.vector = 0; }
     craft.airspeed = spd; craft.thr = null; craft.sag = 0;
     craft.onGround = false; craft._down = false; craft.stalled = false; craft._roof = null;
     const cp = Math.cos(pitch);
@@ -1025,7 +1039,7 @@
     // history at cruise, so the move from the apron is never a flight step.
     const ud = craft.group.userData;
     if (alt - gy >= 45 && CBZ.airframes && CBZ.airframes.poseGear) CBZ.airframes.poseGear(craft.group, 0);
-    if (ud && ["f35", "b2_spirit", "a400m", "b52"].includes(ud.unitId) && ud.rig) {
+    if (ud && (CBZ.isFighterUnit?.(ud.unitId) || ["b2_spirit", "a400m", "b52"].includes(ud.unitId)) && ud.rig) {
       if (ud.rig.settle) ud.rig.settle({agl:alt - gy});
       if (alt - gy >= 25) {
         if (ud.setGear) ud.setGear(0);
@@ -1678,6 +1692,8 @@
       // a unit airframe re-poses its crew off that (the Black Hawk's door
       // gunners leave their guns with the pilots)
       if (craft.group.userData.unitDrive && CBZ.milAirDrive) {
+        _milExit.afterburner = 0;
+        _milExit.vector = craft.vector;
         _milExit.agl = Math.max(0, craft.pos.y - floorY(craft.pos.x, craft.pos.z) - (craft.groundOffset || 0));
         try { CBZ.milAirDrive(craft.group, _milExit, 1 / 60); } catch (e) {}
       }
@@ -1916,7 +1932,7 @@
     const m = ud0.muzzle;
     let mx, my, mz;
     const lp = ud0.rig && CBZ.milAirPoint ? CBZ.milAirPoint(craft.group, "rail", craft.maxAmmo - craft.ammo, _railPt) : null;
-    if (lp) { mx = lp.x; my = lp.y; mz = lp.z; if (CBZ.milAirFire) CBZ.milAirFire(craft.group, "rail", craft.maxAmmo - craft.ammo); }
+    if (lp) { mx = lp.x; my = lp.y; mz = lp.z; }
     else if (m) { const wp = m.getWorldPosition(new THREE.Vector3()); mx = wp.x; my = wp.y; mz = wp.z; }
     else { mx = craft.pos.x; my = craft.pos.y; mz = craft.pos.z; }
     // forward dir from heading + pitch (the craft's nose vector)
@@ -1957,6 +1973,7 @@
         } catch (e) {}
       } else if (CBZ.cityExplosion) { try { CBZ.cityExplosion(tx, tz, { power: 1.4, radius: 8, byPlayer: true }); } catch (e) {} }
     }
+    if (lp && CBZ.milAirFire) CBZ.milAirFire(craft.group, "rail", craft.maxAmmo - craft.ammo);
     craft.ammo--;
     craft.fireCD = FIRE_CD;
     if (CBZ.shake) { try { CBZ.shake(0.35); } catch (e) {} }
@@ -2113,6 +2130,16 @@
     CBZ.cityAircraftTrigger(true);
   });
   addEventListener("mouseup", function (e) { if (e.button === 0) CBZ.cityAircraftTrigger(false); });
+  CBZ.cityToggleVector = function () {
+    const craft = _aircraftFlying();
+    if (!activeCtx() || craft?.flightProfile !== "harrier" || craft.lost || craft.hp <= 0 || craft.slide) return false;
+    craft.hover = !craft.hover;
+    return true;
+  };
+  addEventListener("keydown", function (e) {
+    if (!e.repeat && !e.metaKey && !e.ctrlKey && (e.key === "j" || e.key === "J") && !CBZ.phoneIsOpen?.() &&
+        !e.target?.isContentEditable && !/^(INPUT|TEXTAREA)$/.test(e.target?.tagName)) CBZ.cityToggleVector();
+  });
   addEventListener("keydown", function (e) { if (!e.repeat && (e.key === "x" || e.key === "X") && activeCtx() && _aircraftFlying()) CBZ.cityAircraftFlare(); });
 
   // ============================================================
@@ -2166,7 +2193,7 @@
     const vs = row ? row.vstall * Math.sqrt(1 + (craft.load || 0)) : 20;
     const speed = craft.airspeed ?? craft.speed ?? 0;
     const vertical = craft.vy || 0, descent = Math.max(0, -vertical);
-    if (craft.onGround || agl < 30 || (descent > .5 && agl < Math.min(220, Math.max(10 * descent, speed < vs * 1.7 ? 160 : 0)))) return 1;
+    if (craft.onGround || (craft.hover && speed < 70) || agl < 30 || (descent > .5 && agl < Math.min(220, Math.max(10 * descent, speed < vs * 1.7 ? 160 : 0)))) return 1;
     if (agl > 45 && (vertical > .5 || agl > 240 || (speed >= vs * 1.7 && descent < .1))) return 0;
     return prior ?? (agl < 45 ? 1 : 0);
   }
@@ -2184,6 +2211,8 @@
       if (CBZ.milAirDrive && ud && ud.unitDrive) {
         // Advance a military rotor once per frame, at its spun-up rate.
         _milDrive.thr = craft.kind === "heli" ? (craft.rotorRate || 0) / 30 : craft.thr || 0;
+        _milDrive.vector = craft.vector;
+        _milDrive.afterburner = craft.afterburner;
         _milDrive.agl = agl;
         _milDrive.speed = Math.abs(craft.speed || 0); _milDrive.vy = craft.vy || 0;
         const wing = craft.kind !== "heli";
@@ -3030,8 +3059,10 @@
     // a plane handed over in the air (airborne starts, a bomber's first frame)
     // gets the throttle that holds the speed it already has, not idle
     if (craft.thr == null) {
-      craft.thr = craft.onGround ? 0
-        : Math.min(1, C.dragK * (1 + ramp * 0.5) * craft.airspeed * craft.airspeed / C.thrust);
+      const rated = Math.min(1, C.dragK * (1 + ramp * .5) * craft.airspeed ** 2 / C.thrust);
+      // Inverse of the dry/afterburner power curve for a level start.
+      craft.thr = craft.onGround ? 0 : craft.hover ? 9.81 / C.thrust : !C.burner ? rated :
+        rated <= 1 - C.burner ? .88 * rated / (1 - C.burner) : 1 - .12 * (1 - rated) / C.burner;
     }
 
     const inp = _wingIn;
@@ -3046,13 +3077,13 @@
     // ONE THUMB FLIES, THE OTHER FIRES: nobody has a third for the throttle. In a fight,
     // on glass, hands off the power buttons, the engine keeps the speed that turns best
     // while you turn and gives everything when you do not.
-    if (ax && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
+    if (ax && !craft.hover && !inp.thr && fighter(craft) && !craft.onGround && CBZ.cityInDogfight()) { const hard = Math.abs(inp.roll) > 0.55, v = craft.airspeed || 0; inp.thr = hard ? (v > C.corner + 35 ? -1 : v < C.corner + 5 ? 1 : 0) : (craft.thr < 0.98 ? 1 : 0); if (hard && v > C.corner + 35 && craft.thr < 0.12) inp.thr = 0; }
 
     /* A THUMB IS LATE AND SHAKES. Within fifteen degrees of where the rounds have to go, and nearer than 900 m, the
        nose goes there by itself a little, the more the nearer it is; pull away and it lets you. (Measured with a
        beginner's thumb against three rookies, ninety seconds: two and a half of them come down. In a close fight
        without it 0.6: his gun never hit anybody.) */
-    if (ax && fighter(craft) && !craft.onGround && !(craft.hp <= 0)) {
+    if (ax && !craft.hover && fighter(craft) && !craft.onGround && !(craft.hp <= 0)) {
       const Ld = leadOf(craft); if (Ld && Ld.d < 950 && Ld.off < 0.3) {
         const k = 0.7 * (1 - Ld.off / 0.3), lx = Ld.x - craft.pos.x, lz = Ld.z - craft.pos.z, cl = clamp1of; let dh = Math.atan2(lx, lz) - craft.heading; while (dh > Math.PI) dh -= 2 * Math.PI; while (dh < -Math.PI) dh += 2 * Math.PI;
         const wr = cl(-dh * 4), wp = cl((Math.atan2(Ld.y - craft.pos.y, Math.hypot(lx, lz)) - craft.pitch) * 4), away = inp.roll * wr < -0.25 && Math.abs(inp.roll) > 0.7;
@@ -3078,8 +3109,13 @@
 
     // engine visuals: burner glow + throttle-driven plume
     const ud = craft.group.userData;
-    if (ud.burn) ud.burn.scale.z = dead ? 0.02 : 1.2 + Math.sin(craft.rotorSpin += dt * 24) * 0.5 + (inp.thr > 0 ? 0.6 : 0);
-    powerJetPlumes(ud, dead ? 0 : 0.08 + craft.thr * 0.92, craft.rotorSpin, 1.55, 0.92);
+    // Legacy plume hooks must go cold too. Bypass every civilian nacelle.
+    if (!ud.unitDrive && (ud.burn || ud.plume)) {
+      const burn = craft.afterburner || 0;
+      craft.rotorSpin += dt * 24;
+      if (ud.burn) { ud.burn.visible = burn > 0; ud.burn.scale.z = burn * (1.4 + Math.sin(craft.rotorSpin) * .12); }
+      powerJetPlumes(ud, burn, craft.rotorSpin, 1.55, .92);
+    }
     // legacy throttle field kept in the old m/s scale for HUD/exit paths
     craft.throttle = JET_MIN + craft.thr * (JET_MAX - JET_MIN);
   }
@@ -3386,6 +3422,7 @@
       if (base) {
         const bx = base.x, bz = base.z;
         if (Math.hypot(craft.pos.x - bx, craft.pos.z - bz) < 8 && (base.y == null || Math.abs(craft.pos.y - restOf(craft) - base.y) < 2)) {
+          rearmRig(craft);
           craft.ammo = craft.maxAmmo; craft.gun = GUN_ROUNDS; craft.flares = FLARE_BURSTS;
         }
       }
@@ -3587,7 +3624,7 @@
       el.style.borderColor = "rgba(255,68,54,0.85)";
       el.style.color = "#ffd5cc";
     } else if (rwr && rwr.jets > 0) {
-      warning += "  ▲" + rwr.jets + " F-35";
+      warning += "  ▲" + rwr.jets + (rwr.jets > 1 ? " JETS" : " JET");
       el.style.borderColor = "rgba(255,140,70,0.55)";
       el.style.color = "#cfe6ff";
     } else {
@@ -3598,7 +3635,8 @@
     // No craft-name/ALT/SPD/MISSILES/HP label wall across the playfield.
     el.textContent = "↥" + alt.toFixed(0) + "m  ›" + (craft.speed || 0).toFixed(0) +
       (craft.armed === false ? "" : "  ◉" + craft.ammo + "/" + craft.maxAmmo + (fighter(craft) ? "  ▮" + craft.gun : "") + "  ✺" + craft.flares) +
-      "  ♥" + hpPct + "%" + warning;
+      "  ♥" + hpPct + "%" + (craft.afterburner > .04 ? "  AB" : "") +
+      (craft.flightProfile === "harrier" && !CBZ.touchMode ? "  [J] " + (craft.hover ? (craft.speed > 24 ? "BRAKING" : "HOVER") : "FLIGHT") : "") + warning;
   }
   function hideHud() { if (_hudEl) _hudEl.style.display = "none"; if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; hideRwr(); }
 

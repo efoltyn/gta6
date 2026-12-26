@@ -440,6 +440,7 @@
                    : ico("tvThrUp", "Throttle up", ICON.up, "tv-go") + ico("tvThrDn", "Throttle down", ICON.down, "")) +
         '<button type="button" id="tvFire" class="tvbtn tv-fire" aria-label="Fire" style="display:none">' + (next === "wing" ? WING_FIRE : FIRE_SVG) + '<span id="tvAmmo" class="tvAmmo"></span></button>' +
         ico("tvBomb", "Release", ICON.bomb, "tv-round tv-bomb") +
+        (heli ? "" : pill("tvVector", "FLY", "tv-sm")) +
         '<button type="button" id="tvFlare" class="tvbtn tv-ico tv-round tv-flare" aria-label="Flares">' + ICON.flare + '<span id="tvFlareN" class="tvAmmo"></span></button>' +
         '<div id="tvStores" class="tv-stores" style="display:none"></div>';
     } else if (next === "chute") {
@@ -481,6 +482,7 @@
     if (q("tvThrUp")) holdBtn(q("tvThrUp"), " ");
     if (q("tvThrDn")) holdBtn(q("tvThrDn"), "control");
     if (q("tvBomb")) holdFn(q("tvBomb"), (down) => { if (CBZ.strategicBombHold) CBZ.strategicBombHold(down); });
+    if (q("tvVector")) tapBtn(q("tvVector"), () => CBZ.cityToggleVector?.());
     if (q("tvFlare")) tapBtn(q("tvFlare"), () => { if (CBZ.cityAircraftFlare) CBZ.cityAircraftFlare(); });
     if (q("tvFire")) {
       // the fighter's trigger is held (its cannon) or tapped (a missile): playeraircraft.js cityAircraftTrigger decides which
@@ -852,7 +854,7 @@
     const els = {
       pwrUp: q(heli ? "tvUp" : "tvThrUp"), pwrDn: q(heli ? "tvDown" : "tvThrDn"),
       fire: q("tvFire"), view: q("tvView"),
-      bomb: q("tvBomb"), stores: q("tvStores"), dial: dial, flare: q("tvFlare"),
+      vector: q("tvVector"), bomb: q("tvBomb"), stores: q("tvStores"), dial: dial, flare: q("tvFlare"),
     };
     // THE BOMBER IS THE CONTEXT, not the aircraft: only the B-2 has a bay
     // (strategic.js answers [B] in anything else with NO BOMB BAY), so the
@@ -863,11 +865,16 @@
       pwrUp: 1, pwrDn: 1, dial: 1, exit: 1,
       fire: !!(craft && craft.armed !== false),
       view: !!els.view,
+      vector: !!els.vector && craft?.flightProfile === "harrier",
       bomb: !!(stores && CBZ.strategicBombHold),
       flare: !!(craft && craft.armed !== false && !craft.civilian && CBZ.cityAircraftFlare && CBZ.airFight),
       stores: !!(stores && stores.length),
     };
     for (const id in els) if (id !== "dial") show(els[id], present[id]);
+    if (present.vector) {
+      const label = craft.hover ? "FLY" : "HOVER";
+      if (els.vector.textContent !== label) els.vector.textContent = label;
+    }
     if (present.stores) paintStores(els.stores, stores, pay);
     const L = CBZ.touchLayout;
     if (!L || !L.flightDeck) return;
@@ -1134,7 +1141,7 @@
       // readout stay linear and TRUE — only the SCALE is grand. FLIGHT_GAUGES_
       // DERIVED=false still reverts to the old fixed 40/90 fallback.
       const cap = derived && craft.perfVmax ? Math.max(1000, craft.perfVmax * 1.25) : (mode === "heli" ? 40 : 90);
-      const key = Math.round(spd), sub = "ALT " + alt + (warn ? " !" : ""), hk = hpKey();
+      const key = Math.round(spd), sub = (craft.afterburner > .04 ? "AB " : craft.hover ? (spd > 24 ? "BRAKE " : "HOV ") : "ALT ") + alt + (warn ? " !" : ""), hk = hpKey();
       if (key !== lastSpeed || sub !== lastSub || hk !== lastHp) {
         lastSpeed = key; lastSub = sub; lastHp = hk;
         drawDial(spd, cap, "SPD", sub, warn);
@@ -1163,6 +1170,7 @@
     V("car-pods", { ctx: "drive", key: "LMB", hook: "carPods" }); W("car-pods", "#tvFire");
     V("horn", { ctx: "drive", key: "H", hook: null }); W("horn", "#tvHorn");
     V("heli-collective", { ctx: "heli", key: "Space/Ctrl", hook: null }); W("heli-collective", "#tvUp/#tvDown");
+    V("wing-vector", { ctx: "wing", key: "J", hook: "cityToggleVector" }); W("wing-vector", "#tvVector");
     V("wing-throttle", { ctx: "wing", key: "Space/Ctrl", hook: null }); W("wing-throttle", "#tvThrUp/#tvThrDn");
     V("air-missile", { ctx: "air", key: "LMB", hook: "cityAircraftFireMissile" }); W("air-missile", "#tvFire");
     V("air-gun", { ctx: "wing", key: "G / LMB hold", hook: "cityAircraftTrigger" }); W("air-gun", "#tvFire");

@@ -326,10 +326,16 @@
     R.driving = !!(m.car || m.fly);
     if (!m.fly && R.fly) { R.fly = null; dropCar(R); R.carWay.clear(); }
     if (m.fly) {
-      if (!R.fly || R.fly.type !== m.fly[0]) {
+      // A throttle change must never reset the prediction history or
+      // cause another model to load. Old peers send just the model ID.
+      const label = String(m.fly[0]);
+      const cue = /_e[0-9a-f]{2}$/.test(label) ? parseInt(label.slice(-2), 16) : null;
+      const type = cue == null ? label : label.slice(0, -4);
+      if (!R.fly || R.fly.type !== type) {
         dropCar(R); R.carWay.clear();
-        R.fly = { type: String(m.fly[0]), motion: airTrack() };
+        R.fly = { type, motion: airTrack() };
       }
+      R.fly.engine = cue;
       R.fly.q = m.fly.slice(4, 8); R.fly.up = performance.now();
       R.fly.motion.push(m.n, m.fly, R.carWay.last());
       if (CBZ.player?._aircraft && net.tune.flightPredict !== false && !R.loading && !R.dead &&
@@ -437,6 +443,7 @@
   let airUntil = 0;
   function militaryId(type) {
     if (type === "jet" || type === "f35") return "f35";
+    if (CBZ.isFighterUnit?.(type)) return type;
     if (type === "heli-ah64_apache") return "ah64_apache";
     if (type === "heli-uh60_black_hawk") return "uh60_black_hawk";
     return type === "b2_spirit" || type === "a400m" || type === "b52" ? type : null;
@@ -445,6 +452,7 @@
   // under the sight. One shared 3D mesh per type, nose +Z like the real unit.
   const approachDims = {
     b2_spirit: [52.43,20.9,5.18], f35: [10.7,15.67,4.38],
+    harrier: [9.25,14.12,3.55], f16: [9.96,15.03,4.88], f15: [13.05,19.43,5.63], rafale: [10.9,15.3,5.3],
     b52: [56.4,48.5,12.4], a400m: [42.4,45.1,14.7],
     ah64_apache: [14.63,17.73,4.95], uh60_black_hawk: [16.36,19.76,5.13],
   };
@@ -580,6 +588,11 @@
     const power = heli ? (agl < 1.4 && v < 1 && Math.abs(s.vy)<.2 ? .33 : 1)
       : Math.min(1,.12 + .78*v/(row?.vmax || 210) + Math.min(.3,Math.max(0,s.vy*.02)));
     s.power = s.thr = first ? power : s.power + (power-s.power)*Math.min(1,dt*2.5);
+    const engine = R.fly.engine;
+    if (engine != null) s.power = s.thr = (engine & 15) / 15;
+    s.vector = R.fly.type === "harrier" ? (engine >> 4) / 15 : 0;
+    if (s.vector > .2) s.gear = 1;
+    s.afterburner = R.fly.type === "harrier" ? 0 : (engine >> 4) / 15;
     s.rotor = heli ? s.power*30/28 : false;
     return s;
   }

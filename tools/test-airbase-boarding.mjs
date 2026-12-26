@@ -9,7 +9,7 @@ const A=C.city.arena={root:new T.Group(),minX:-5000,maxX:5000,minZ:-5000,maxZ:50
 C.scene.add(A.root);
 const unit=process.env.UNIT||(process.argv.includes("--apache")?"ah64_apache":"f35");
 for(const file of ["unitkit","manifest","kit/vehicle","kit/hull","kit/loft","vehicles/"+unit]){
-  const path="src/units/"+file+".js";
+  const path=file==="vehicles/"+unit ? "src/"+C.unitKit.fileOf(unit) : "src/units/"+file+".js";
   if(fs.existsSync(path))vm.runInThisContext(fs.readFileSync(path,"utf8"),{filename:path});
 }
 if(process.argv.includes("--profile"))for(const [owner,key] of [[C.unitKit.get(unit),"build"],[C,"floorAt"],[C,"cityDustKick"],[C,"colliderAdd"],[C.flags,"designFor"]])if(owner?.[key]){ const f=owner[key];owner[key]=function(...args){const now=performance.now();try{return f.apply(this,args);}finally{G.print(key,performance.now()-now);}};}const t0=performance.now();
@@ -30,7 +30,7 @@ rec.group.traverse(o=>{
   for(const x of pos.array)hash=(Math.imul(hash,31)+Math.round(x*1e5))|0;
 });
 G.print("geometry",JSON.stringify({parts,vertices,hash,dims:rec.aircraftDims,hull:[rec.colliderW,rec.colliderL],hp:rec.unit?.veh?.hp}));
-if(process.env.UNIT)process.exit(0);
+if(process.env.UNIT && !C.isFighterUnit(unit))process.exit(0);
 const watch=C.cityStaffPosts().find(p=>p.venue==="airfield-watch");
 assert.ok(watch);
 P.pos.set(103,0,202);

@@ -153,7 +153,8 @@
     tank: ["m1_abrams"], ifv: ["bradley_ifv"], apc: ["stryker_apc"],
     luv: ["hmmwv"], luvPool: ["jltv", "maxxpro_mrap"],
     truck: ["fmtv", "ammo_truck", "m35_truck"], mlrs: ["m270_mlrs"], patriot: ["patriot_launcher"],
-    fighter: ["f35"], attackHeli: ["ah64_apache"], heli: ["uh60_black_hawk"], drone: ["mq9_reaper"],
+    // First three stands are bunkers, then a hangar. Keep the jump jet in open sky.
+    fighter: ["f35", "f16", "rafale", "f35", "harrier", "f15", "rafale", "f16", "f35"], attackHeli: ["ah64_apache"], heli: ["uh60_black_hawk"], drone: ["mq9_reaper"],
     bomber: ["b52"], cargo: ["a400m"],
   };
   function unitForStand(s, n) {

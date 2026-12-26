@@ -117,6 +117,10 @@
   }
   CBZ.cityUnitCrew = crewAboard;
 
+  // Title choices and remote poses arrive before the lazy unit manifest.
+  CBZ.isFighterUnit = function (id) {
+    return id === "f35" || id === "harrier" || id === "f16" || id === "f15" || id === "rafale";
+  };
   const SHAPES = Object.create(null);
   function unitBuild(id, o) {
     o = o || {};
@@ -161,6 +165,8 @@
       // the player at the stick: the unit's rig reads the throttle and the
       // trigger off the flight instead of off a battle mission
       veh.flownBy = s.pilot || null;
+      veh.actx.vector = s.vector;
+      veh.actx.afterburner = s.afterburner;
       animateUnit(veh, dt, s.agl, s.gear);
     };
     if (def.drive === "rotor") g.userData.rotorcraft = true;

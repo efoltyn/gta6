@@ -21,6 +21,30 @@ for (const id of ids) {
   g.updateMatrixWorld(true);
   const rig = AF.rig(g), cabin = AF.cabin(g), floor = cabin.floorTop;
   const hull = rig.meta.body;
+  // A double-sided test would hide an inside-out nacelle. Leave materials
+  // at their actual runtime side and probe each outer shell from outside.
+  const radius = {bizjet:.56,narrowbody:.98,widebody:1.52}[id];
+  if (radius) {
+    assert.equal(rig.fans.length,2);
+    const paint=[], blades=[];
+    g.traverseVisible(o=>{
+      if (!o.isMesh) return;
+      if (o.userData.mk==='paint') paint.push(o);
+      if (o.userData.mk==='blade') blades.push(o);
+    });
+    for (const fan of rig.fans) {
+      const at = fan.getWorldPosition(v());
+      const sign = Math.sign(at.x);
+      for(const station of [0,.9,1.85,2.53]) for(const dy of [-.54,0,.54]){
+        const origin=at.clone().addScaledVector(v(2*sign,dy,-station),radius);
+        const hit=ray(paint,origin,v(-sign,0,0),1.35*radius);
+        assert.ok(hit && hit.face.normal.x*sign>.5,id+' exposed core at '+station);
+      }
+      const face=ray(blades,at.clone().addScaledVector(v(.05,0,2),radius),aft,2.25*radius);
+      assert.ok(face && face.distance<2*radius,id+' missing spinner');
+    }
+    print(id,'both nacelles passed 24 exterior rays and two front spinner checks');
+  }
   let previous = Infinity;
   for (let i = 0; i <= hull.last * 60; i++) {
     const z = hull.st(i / 60).z;

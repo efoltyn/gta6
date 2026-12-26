@@ -157,6 +157,7 @@
     const k = kindOf(id);
     if (k !== "species" && k !== "vehicle") return null;
     if (!manifest()[id]) return null;             // only manifest units have files
+    if (manifest()[id].file) return manifest()[id].file;  // several variants can share one script
     return "units/" + (k === "species" ? "species" : "vehicles") + "/" + id + ".js";
   }
   function loadOne(id) {

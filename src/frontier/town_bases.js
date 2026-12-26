@@ -144,7 +144,7 @@
   function mend(b){if(b.fell===today())return;for(let m=0;m<b.size;m++)for(const p of S[MOD[m]].parts)if(has(b.hurt[m],p.id)){if(F.realm&&F.realm.pay&&!safe(()=>F.realm.pay(b.i,p.hp*40,"repairs"),false))return;b.hurt[m]=off(b.hurt[m],p.id);delete b.hp[m][p.id];dirty=true;keep();return;}}
 
   // ---- the machines, close by ---------------------------------------------------------------------------------------------------
-  const REAL=[{16:["m35_truck",37.5,14,0],17:["hmmwv",42.5,14,0]},{16:["uh60_black_hawk",110,42,0],17:["stryker_apc",64,34,Math.PI],18:["stryker_apc",70,34,Math.PI],19:["technical",76,34,Math.PI],20:["fmtv",82,34,Math.PI]},{16:["f35",178,92,0],17:["f35",206,92,0],18:["f35",290,90,0]}];
+  const REAL=[{16:["m35_truck",37.5,14,0],17:["hmmwv",42.5,14,0]},{16:["uh60_black_hawk",110,42,0],17:["stryker_apc",64,34,Math.PI],18:["stryker_apc",70,34,Math.PI],19:["technical",76,34,Math.PI],20:["fmtv",82,34,Math.PI]},{16:["f16",178,92,0],17:["rafale",206,92,0],18:["f15",290,90,0]}];
   const heading=(b,yaw)=>{const s=Math.sin(yaw),c=Math.cos(yaw);return Math.atan2(b.ux*s+b.vx*c,b.uz*s+b.vz*c);};
   let parkT=0;
   /* WORK FOR LATER, a few milliseconds a step (core/loop.js). A lorry with its paint was 71 ms in the step it was wanted in, the first

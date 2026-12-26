@@ -538,7 +538,7 @@
       const c = P._aircraft, F = CBZ.airframes, rig = F && F.rig(c.group), r3 = function (v) { return Math.round(v * 1000) / 1000; };
       const unit = c.group.userData?.unitId || c.sourceRec?.unitId;
       const type = c._b2 || unit === "b2_spirit" ? "b2_spirit" :
-        unit === "f35" || unit === "a400m" || unit === "b52" ? unit :
+        CBZ.isFighterUnit?.(unit) || unit === "f35" || unit === "a400m" || unit === "b52" ? unit :
         unit === "ah64_apache" || unit === "uh60_black_hawk" ? "heli-" + unit :
         rig ? rig.id : c.kind === "heli" ? "heli-civil" : c.airClass || "single";
       // The bomber banks its wing on a pivot under the flight root. Send
@@ -548,7 +548,12 @@
       // prediction both use +Z, so send the body attitude, not the stand.
       const body = lean || (rig && rig.noseX && rig.inner);
       const q = body ? (wingPose || (wingPose = root.clone())).multiplyQuaternions(root, body.quaternion) : root;
-      m.fly = [type, r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
+      // Optional two-nibble engine cue on the bounded plane label. Keep
+      // the binary nine-field pose and its metre/second speed untouched.
+      const cue = type === "harrier" ? c.vector : c.afterburner;
+      const code = (Math.round(Math.min(1, cue || 0) * 15) << 4) | Math.round(Math.min(1, c.thr || 0) * 15);
+      const wire = (type === "harrier" || code >= 16) ? type + "_e" + code.toString(16).padStart(2, "0") : type;
+      m.fly = [wire, r100(c.pos.x), r100(c.pos.y), r100(c.pos.z), r3(q.x), r3(q.y), r3(q.z), r3(q.w), Math.round(c.speed || 0)];
     }
     return m;
   }

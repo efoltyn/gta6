@@ -1844,7 +1844,7 @@
     const pick = ++planePick, M = CBZ.milModels;
     if (g.cityOrigin !== "pilot" || !M || !M.prepare || !M.load) return;
     const spec = airBuildSpec(name), id = spec && spec.unitId;
-    if (id !== "f35" && id !== "b2_spirit") return;
+    if (!CBZ.isFighterUnit?.(id) && id !== "b2_spirit") return;
     function current() { return pick === planePick && g.cityOrigin === "pilot"; }
     M.load([id]).then(function () {
       if (!current() || !M.has(id)) return;
@@ -1995,7 +1995,7 @@
     return String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "");
   }
   function isMilitaryAirPick(name) {
-    return /b-?2|spirit|f-?35|b-?52|ah-?64|uh-?60|a400|apache|black\s*hawk/i.test(String(name || ""));
+    return /b-?2|spirit|f-?(?:35|15|16)|harrier|rafale|b-?52|ah-?64|uh-?60|a400|apache|black\s*hawk/i.test(String(name || ""));
   }
   // does this map park the chosen airframe where a loader will bring it from?
   function mapParksAirPick(name) {
@@ -2009,6 +2009,10 @@
   function airBuildSpec(name) {
     if (isMilitaryAirPick(name)) {
       const M = CBZ.milModels, ids = ["b2_spirit"], n = normAirName(name);
+      if (/^(av8b)?harrier(ii)?$/.test(n)) return { unitId: "harrier" };
+      if (/^f16(fightingfalcon)?$/.test(n)) return { unitId: "f16" };
+      if (/^f15(eagle)?$/.test(n)) return { unitId: "f15" };
+      if (n === "rafale") return { unitId: "rafale" };
       if (/^f35a?(lightningii|lightning2)?$/.test(n)) return { unitId: "f35" };
       if (/^b2a?(spirit)?$/.test(n)) return { unitId: "b2_spirit" };
       if (M && M.unitOf) Object.keys(M).forEach(function (k) { const id = M.unitOf(k); if (id) ids.push(id); });

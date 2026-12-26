@@ -405,10 +405,15 @@
     if (!MT || !(W > 0) && !(N.f && N.f.pen > 0)) return 0;
     const reach = Math.max(N.R, 12 * cbrt(W));
     const M = CBZ.micro;
+    // A charge attached to a specific panel also works on collider-free
+    // aircraft and machines whose parking box came off when they moved.
+    const direct = opts.attachedMachine;
     const list = M && M.queryColliders ? M.queryColliders(at.x, at.z, reach, _hq) : (CBZ.colliders || []);
+    const seat = direct && { minX: at.x, maxX: at.x, minZ: at.z, maxZ: at.z, y1: at.y, ref: direct.group };
     let n = 0;
-    for (let i = 0; i < list.length; i++) {
-      const c = list[i], g = c && c.ref;
+    for (let i = seat ? -1 : 0; i < list.length; i++) {
+      const c = i < 0 ? seat : list[i], g = c && (c.ref || c.veh);
+      if (i >= 0 && direct && g === direct.group) continue;
       const ud = g && g.userData;
       const kind = ud && (ud.hwKind || ud.milKind);
       if (!kind || ud.wrecked) continue;
@@ -421,7 +426,7 @@
       let th = null;
       // a direct hit on THIS machine: the round's own penetration
       if (opts.struck && opts.struck.c === c && N.f) th = { pen: N.f.pen, beh: N.f.beh };
-      else th = MT.blastOn(W, d);
+      else th = MT.blastOn(W, i < 0 ? 0 : d);
       if (!th) continue;
       const p = th.pen * (0.85 + Math.random() * 0.3);
       if (p <= sk.plate) continue;

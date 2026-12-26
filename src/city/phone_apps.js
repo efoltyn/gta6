@@ -1556,6 +1556,10 @@
     { id: "air:turboprop",       airframeType: "turboprop",  unitId: null,             name: "King Air Turboprop",   price: 1200000,  sub: "Twin-prop regional aircraft" },
     { id: "air:uh60_black_hawk", airframeType: null,         unitId: "uh60_black_hawk",name: "UH-60 Black Hawk",     price: 1800000,  sub: "Military assault utility helicopter" },
     { id: "air:bizjet",          airframeType: "bizjet",     unitId: null,             name: "Gulfstream G650 Jet",  price: 2400000,  sub: "Long-range private business jet" },
+    { id: "air:harrier",         airframeType: null,         unitId: "harrier",        name: "AV-8B Harrier II",      price: 2650000,  sub: "Jump jet · vertical takeoff and hover" },
+    { id: "air:f16",             airframeType: null,         unitId: "f16",            name: "F-16 Fighting Falcon",  price: 2850000,  sub: "Light fighter · fastest roll" },
+    { id: "air:rafale",          airframeType: null,         unitId: "rafale",         name: "Rafale",                price: 3650000,  sub: "Delta wing · tight turns at low speed" },
+    { id: "air:f15",             airframeType: null,         unitId: "f15",            name: "F-15 Eagle",            price: 4100000,  sub: "Twin-engine interceptor · highest top speed" },
     { id: "air:f35",             airframeType: null,         unitId: "f35",            name: "F-35A Lightning II",   price: 3000000,  sub: "5th-gen stealth strike fighter" },
     { id: "air:ah64_apache",     airframeType: null,         unitId: "ah64_apache",    name: "AH-64 Apache Gunship", price: 3400000,  sub: "Heavy attack helicopter" },
     { id: "air:a400m",           airframeType: null,         unitId: "a400m",          name: "A400M Atlas Cargo",    price: 4500000,  sub: "4-prop military airlifter" },
@@ -1606,7 +1610,7 @@
         photo: cp.photo,
         photoFallback: cp.photoFallback,
         price: c.value | 0,
-        sub: (c.maker || "Street") + " · " + (c.body || "sedan"),
+        sub: c.specLine || (c.maker || "Street") + " · " + (c.body || "sedan"),
         color: c.color,
       });
     }

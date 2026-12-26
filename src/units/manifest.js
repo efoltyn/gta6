@@ -110,6 +110,10 @@
     ah64_apache: V("AH-64 Apache", "AH-64 Apaches", "air", ["city/mil_air.js"]),
     uh60_black_hawk: V("UH-60 Black Hawk", "UH-60 Black Hawks", "air", ["city/mil_air.js"]),
     f35: V("F-35", "F-35s", "air", ["city/mil_air.js"]),
+    harrier: fighter("AV-8B Harrier II", "Harriers"),
+    f16: fighter("F-16 Fighting Falcon", "F-16s"),
+    f15: fighter("F-15 Eagle", "F-15s"),
+    rafale: fighter("Rafale", "Rafales"),
     mq9_reaper: V("MQ-9 Reaper", "MQ-9 Reapers", "air", ["city/mil_air.js"]),
     b52: V("B-52", "B-52s", "air", ["city/mil_air.js"]),
     b2_spirit: V("B-2 Spirit", "B-2 Spirits", "air", []),            // draws itself (units/vehicles/b2_spirit.js)
@@ -124,5 +128,8 @@
   // a vehicle row: `domain` ground|air, `needs` engine files its build uses.
   // A group of vehicles is a platoon (4 tanks) / troop / flight: left to the
   // unit file (`group`), never invented here.
+  function fighter(name, plural) {
+    return Object.assign(V(name, plural, "air", ["city/mil_air.js"]), { file: "units/vehicles/fighters.js" });
+  }
   function V(name, plural, domain, needs) { return { kind: "vehicle", name: name, plural: plural, domain: domain, needs: needs }; }
 })();
