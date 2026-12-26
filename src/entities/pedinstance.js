@@ -1546,7 +1546,7 @@
   function syncInstancedAll(r) {
     const g = r && r.group;
     if (!g) return false;
-    if (r.selfDrawn || r.parked || r.loose.length > 0 || ((g.isMesh || g.isLine || g.isPoints || g.isSprite || g.isLight || g.isLOD) && (g.layers.mask & 1) !== 0)) {
+    if (r.selfDrawn || r.parked || r.loose.length > 0 || ((g.isMesh || g.isLine || g.isPoints || g.isSprite || g.isLight || g.isLOD) && (g.layers.mask & ~HIDE_MASK) !== 0)) {
       g._cbzInstancedAll = false;
       r._allQAt = r.qAt;
       return false;
@@ -1558,7 +1558,7 @@
     while (st.length) {
       const o = st.pop();
       if (o.visible === false) continue;
-      if ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & 1) !== 0) {
+      if ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0) {
         ok = false; break;
       }
       const ch = o.children;
@@ -1579,7 +1579,7 @@
       const o = st.pop();
       if (o.visible === false) continue;
       if (o._wset) {                                        // (a wound is drawn by the wounds' own sets: systems/wounds.js)
-        if (o.children.length > 0 || ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & 1) !== 0)) hasOtherLayer0 = true;
+        if (o.children.length > 0 || ((o.isMesh || o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0)) hasOtherLayer0 = true;
         continue;
       }
       if (o.matrixAutoUpdate) o.updateMatrix();
@@ -1595,7 +1595,7 @@
         if (o.layers.mask === HIDE_MASK) o.layers.mask = 1;
       }
       if (o.isMesh) _parts.push(o);
-      else if ((o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & 1) !== 0) hasOtherLayer0 = true;
+      else if ((o.isLine || o.isPoints || o.isSprite || o.isLight || o.isLOD) && (o.layers.mask & ~HIDE_MASK) !== 0) hasOtherLayer0 = true;
       if (rig.q) rig.q.push(o);
       const ch = o.children;
       for (let i = 0; i < ch.length; i++) st.push(ch[i]);

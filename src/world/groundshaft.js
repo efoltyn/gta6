@@ -2142,9 +2142,10 @@
           if (rigs.indexOf(p) >= 0) return;
         }
         const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-        // masked unless it opted out (#define) or has no fog chunks to carry it
+        // masked unless it opted out (#define), has no fog chunks, or is not a cut surface
         if (!mat) return;
-        if (mat.fog !== false && !(mat.defines && mat.defines.CBZ_NOMASK)) return;
+        const cutOk = typeof globalThis.__cbzIsCutSurface !== "function" || globalThis.__cbzIsCutSurface(o, mat);
+        if (mat.fog !== false && !(mat.defines && mat.defines.CBZ_NOMASK) && cutOk) return;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
         if (box.max.y - box.min.y > 3) return;

@@ -488,6 +488,7 @@
           if (cell && lensNearList(cell, cx, cy, cz, R)) return true;
         }
       }
+      if (lensNearList(CBZ.carSleepList, cx, cy, cz, R)) return true;
       return false;
     }
     return lensNearList(CBZ.cityCars, cx, cy, cz, R);

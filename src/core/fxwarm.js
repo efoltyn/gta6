@@ -1441,6 +1441,12 @@
     const prevFFProp = mp ? mp._cbzFF : undefined;
     const prevUL = mp ? mp.uniformsList : undefined;
     const prevULV = mp ? mp._cbzULV : undefined;
+    const prevUnif = mp ? mp.uniforms : undefined;
+    const prevFog = mp ? mp.fog : undefined;
+    const prevEnv = mp ? mp.environment : undefined;
+    const prevEnvMap = mp ? mp.envMap : undefined;
+    const prevEnvRot = mp ? mp.envMapRotation : undefined;
+    const prevLightsV = mp ? mp.lightsStateVersion : undefined;
     const prevFF = globalThis.__cbzFragFlags | 0;
     globalThis.__cbzFragFlags = prevFF | 1;
     asking++;
@@ -1453,11 +1459,17 @@
       STAND_IN._lights = null; STAND_IN._objs = null;
       asking--;
       globalThis.__cbzFragFlags = prevFF;
-      if (mp && prevProg !== undefined) {
+      if (mp) {
         mp.currentProgram = prevProg;
         mp._cbzFF = prevFFProp;
         mp.uniformsList = prevUL;
         mp._cbzULV = prevULV;
+        mp.uniforms = prevUnif;
+        mp.fog = prevFog;
+        mp.environment = prevEnv;
+        mp.envMap = prevEnvMap;
+        mp.envMapRotation = prevEnvRot;
+        mp.lightsStateVersion = prevLightsV;
       }
     }
     if (MASK_WARM.i >= MASK_WARM.list.length) MASK_WARM.done = true;

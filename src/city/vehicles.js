@@ -4465,6 +4465,7 @@
       });
     }
     CBZ.cityCars.length = 0;
+    CBZ.carGrid = null; CBZ.carSleepList = null;
     for (const c of keep) CBZ.cityCars.push(c);
     // burnt-out hulks go with the fleet — the array is a ledger of records
     // this pass has just torn down, and a stale entry would let the eviction
@@ -11368,7 +11369,7 @@
   const CARAHEAD_GRID = true;      // default ON (proven peds/crowd pattern; candidate-complete)
   const CAR_AHEAD_CELL = 12;       // cell ≈ a couple of car lengths; query pads to cover `look`
   let _carGrid = null;
-  const _carGridActive = [];
+  const _carGridActive = [], _carGridSleep = [];
   function _carVec(c) { return c.pos; }
   function rebuildCarGrid() {
     if (!CARAHEAD_GRID) return;
@@ -11377,13 +11378,16 @@
     // bucket active non-sleeping cars carAhead would otherwise scan.
     const cars = CBZ.cityCars;
     _carGridActive.length = 0;
+    _carGridSleep.length = 0;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (!c || c._sleep || !c.pos) continue;
+      if (!c || !c.pos) continue;
+      if (c._sleep) { _carGridSleep.push(c); continue; }
       _carGridActive.push(c);
     }
     _carGrid.rebuild(_carGridActive, _carVec);
     CBZ.carGrid = _carGrid;
+    CBZ.carSleepList = _carGridSleep;
   }
 
   /* ---- BODIES NEAR A CAR (runOver + the brake-for-a-pedestrian scan) ------

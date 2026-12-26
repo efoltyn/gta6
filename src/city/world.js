@@ -421,6 +421,7 @@
         g.computeBoundingSphere();
         const med = new THREE.Mesh(g, medMat);
         med.name = "avenue-medians";
+        med.userData.terrain = true;
         med.castShadow = false; med.receiveShadow = true; med.matrixAutoUpdate = false; med.updateMatrix(); root.add(med);
       }
     }

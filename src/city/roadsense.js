@@ -250,6 +250,10 @@
           if (_enterBlocks(cell[i], c, r, J, h, hx, A, own, dist, far_, alongJ)) return "full";
         }
       }
+      const SL = CBZ.carSleepList;
+      if (SL) for (let i = 0; i < SL.length; i++) {
+        if (_enterBlocks(SL[i], c, r, J, h, hx, A, own, dist, far_, alongJ)) return "full";
+      }
       return null;
     }
     const L = CBZ.cityCars;
