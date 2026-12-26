@@ -171,7 +171,7 @@
     F.yaw -= r * dt; if (CBZ.cam) CBZ.cam.yaw -= r * dt; const lean = Math.atan(max(F.vf, 4) * r / G); F.bank += (lean - F.bank) * ease(3.2, dt);
     // the speed it has over the speed its brakes want is lift, and what is missing is sink
     if (up > 0.02) F.vf += (goal - F.vf) * ease(0.75, dt); const sink = 4.3 - 1.3 * F.flare + 3.0 * front + 5.5 * (1 / max(0.45, cos(F.bank)) - 1) - 0.62 * (F.vf - goal), stalled = F.flare > 0.93 && F.vf < 5.4; F.stall = stalled ? min(1, (F.stall || 0) + dt * 0.5) : max(0, (F.stall || 0) - dt * 1.5);
-    const w = wind(), tx = sin(F.yaw) * F.vf * up + w.x * 0.5, tz = cos(F.yaw) * F.vf * up + w.z * 0.5, ty = -max(-0.6, sink + 4.5 * F.stall);
+    const w = wind(), tx = sin(F.yaw) * F.vf * up + w.x * up, tz = cos(F.yaw) * F.vf * up + w.z * up, ty = -max(-0.6, sink + 4.5 * F.stall);
     if (up < 1) {      // it opens: from the speed he falls at down to its own, never harder than about four g
       const vt = mix(VT, 5.4, Math.pow(sm(F.opening), 0.55)), v = hypot(F.vx, P.vy, F.vz), a = min(G * (v / vt) * (v / vt), 40), d = a / max(1, v); F.vx -= F.vx * d * dt; F.vz -= F.vz * d * dt; P.vy += (-G - P.vy * d) * dt;
     }
@@ -179,7 +179,7 @@
     F.tilt += (clamp((goal - F.vf) * 0.055, -0.4, 0.4) * up + 0.05 * sin(F.t * 1.3) * (1 - up) - F.tilt) * ease(2.6, dt); P._fallPeak = max(0, -P.vy);
   }
   const _w = { x: 0, z: 0 };
-  function wind() { let w = null; try { w = CBZ.weatherWind && CBZ.weatherWind(); } catch (e) {} _w.x = w && isFinite(w.x) ? w.x : 0; _w.z = w && isFinite(w.z) ? w.z : 0; return _w; }
+  function wind() { let w = null; try { w = CBZ.weatherWind && CBZ.weatherWind(); } catch (e) {} const v = w && isFinite(w.speed) ? min(14, +w.speed) / (hypot(w.x, w.z) || 1) : 0; _w.x = v ? w.x * v : 0; _w.z = v ? w.z * v : 0; return _w; }
 
   /* ================= THE PILOTLESS MACHINE ================= */
   const ghosts = [];
@@ -368,7 +368,8 @@
     if (CBZ.CONFIG.BAILOUT_WATER_LANDING !== false && openWater && P.pos.y <= max(seaY + 0.45, 0.12)) { const sink = min(prevVy || -(P._chuteTouchVy || 0) || 0, -2.5); endFall(false); P.grounded = false; P.vy = sink; return; }
     const solid = P.grounded && !(openWater && P.pos.y <= 0.15);
     if (F.t > 0.15 && (solid || (!openWater && P.pos.y <= surfY + 0.08))) {
-      const hung = F.phase === "canopy", hit = max(-prevVy, P._chuteTouchVy || 0, P._fallPeak || 0); if (!(P.pos.y > surfY && P.pos.y <= surfY + 0.1)) P.pos.y = surfY;
+      // (belly first in the suit the ground takes the speed forward as well)
+      const hung = F.phase === "canopy", hit = max(-prevVy, P._chuteTouchVy || 0, P._fallPeak || 0, hung ? 0 : hypot(F.vx, F.vz) * 0.65); if (!(P.pos.y > surfY && P.pos.y <= surfY + 0.1)) P.pos.y = surfY;
       endFall(true);
       if (hit > (hung ? 10 : 11)) {
         const dead = hit >= 24; if (g.mode !== "city" && CBZ.hurtWorldPlayer) { try { CBZ.hurtWorldPlayer(dead ? 9999 : max(8, ((hit - 9) / 15) * 120), P.pos.x, P.pos.z, "fell without a parachute"); } catch (e) {} }

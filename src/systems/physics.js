@@ -1202,6 +1202,15 @@
     return (c.maxX - c.minX) < 0.2 || (c.maxZ - c.minZ) < 0.2;
   }
   function stepless(c) { return c.noStep || thinBlade(c); }
+  /* A box nobody gave a height (some 1,500 posts, kiosks and counters in Gang City) is as high as a man can get on foot. It
+     is not a column into the sky: a parachute hit a lamp post at 570 m. What it stands for says how high, twelve metres at least. */
+  function openTop(c) {
+    if (c._openTop != null) return c._openTop;
+    const x = (c.minX + c.maxX) / 2, z = (c.minZ + c.maxZ) / 2; let t = (CBZ.floorAt ? +CBZ.floorAt(x, z) || 0 : 0) + 12; const m = c.ref;
+    if (m && m.isMesh && m.geometry && !m.isInstancedMesh) { try { if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); const y = _openBox.copy(m.geometry.boundingBox).applyMatrix4(m.matrixWorld).max.y; if (y > t && y < 1e4) t = y + 0.5; } catch (e) {} }
+    return (c._openTop = t);
+  }
+  const _openBox = new THREE.Box3();
   const MAX_PASSES = 4;
   const CT_MAX = 16, NEAR_MAX = 32;
   const PEN_EPS = 1e-4;                  // 0.1 mm: below this a contact is resolved
@@ -1258,7 +1267,7 @@
             const effFeet = thinBlade(c) ? (feetY - STEP_SOLID)
               : (c.noStep ? (feetY - STEP_SOLID + tuck) : feetY);
             if (headY <= cY0 || effFeet >= c.y1) continue;
-          }
+          } else if (feetY > 12 && feetY > openTop(c)) continue;
           if (!(x >= c.minX - reach && x <= c.maxX + reach && z >= c.minZ - reach && z <= c.maxZ + reach)) continue;
           if (nn < NEAR_MAX) _near[nn++] = c; else over = true;
           if (!(x >= c.minX - radius && x <= c.maxX + radius && z >= c.minZ - radius && z <= c.maxZ + radius)) continue;
