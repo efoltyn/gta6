@@ -140,7 +140,7 @@
   // what you own and no horse is wearing, on the trees and pegs of the tack room
   function hangTack(H) {
     const F = H.F, G = H.gear = new THREE.Group(), T = CBZ.tackShop, room = S.room(), x0 = -H.at.L / 2, w = KINDS[H.k].tack, c = x0 + w / 2, L = Object.keys(room).filter((k) => room[k] > 0 && T.ITEMS[k]), of = (s) => L.filter((k) => T.ITEMS[k].slot === s);
-    of("saddle").slice(0, 4).forEach((id, i) => { const m = T.saddleMesh(id); m.position.set(c + (i < 2 ? -.62 : .62), (i % 2 ? .75 : 1.6) + .16, D - .5); m.rotation.y = PI / 2; G.add(m); }); of("bridle").slice(0, 4).forEach((id, i) => { const m = T.bridleMesh(id); m.position.set(x0 + w + .02, 1.94, .95 + i * .5); m.rotation.y = -PI / 2; G.add(m); }); of("pad").slice(0, 4).forEach((id, i) => { const m = T.foldMesh(id, .5, .09, .42); m.position.set(x0 + .5, .7 + i * .095, 1.3); G.add(m); });
+    of("saddle").slice(0, 4).forEach((id, i) => { const m = T.saddleMesh(id); m.position.set(c + (i < 2 ? -.62 : .62), (i % 2 ? .75 : 1.6) + .16, D - .5); m.rotation.y = PI / 2; G.add(m); }); of("bridle").slice(0, 4).forEach((id, i) => { const m = T.bridleMesh(id); m.position.set(x0 + w - .22, 1.94, .95 + i * .5); m.rotation.y = PI; G.add(m); }); of("pad").slice(0, 4).forEach((id, i) => { const m = T.foldMesh(id, .5, .09, .42); m.position.set(x0 + .5, .7 + i * .095, 1.3); G.add(m); });
     G.position.set(F.ox, F.oy, F.oz); G.rotation.y = F.ry; H.root.add(G);
   }
   function empty(H) { for (const q of H.horses.splice(0)) q.b.dispose(); if (H.gear) { H.root.remove(H.gear); H.gear = null; } }
@@ -196,7 +196,7 @@
     if (!wired && CBZ.cityPlots && CBZ.cityPlots.addPanelSection) { wired = true; CBZ.cityPlots.addPanelSection(section); }
     const I = CBZ.interactions; if (!I || !I.registerFixtures || wire.done) return; wire.done = true; const L = [], asIs = (s) => { const V = CBZ.cityVerbWord; if (V && V.keep) V.keep(s); return s; }, his = (s) => !!(s.h && !s.h.not), T = () => CBZ.tackShop;
     const beside = (s) => { const P = CBZ.player.pos; return S.owned().filter((h) => h.where === "out" && S.actor(h.id) && !S.actor(h.id).ridden).map((h) => [h, Math.hypot(S.actor(h.id).pos.x - P.x, S.actor(h.id).pos.z - P.z)]).filter((q) => q[1] < 14).sort((a, b) => a[1] - b[1]).map((q) => q[0])[0]; };
-    const wearing = (h, slot) => { const have = Object.keys(S.room()).filter((k) => S.has(k) && T().ITEMS[k] && T().ITEMS[k].slot === slot).slice(0, h.tack[slot] ? 2 : 3).map((k) => ({ id: "stall-on-" + k, label: asIs(T().ITEMS[k].label), fn: () => S.equip(h.id, slot, k) })); if (h.tack[slot]) have.push({ id: "stall-off-" + slot, label: "Take off", fn: () => S.equip(h.id, slot, null) }); return have; };
+    const wearing = (h, slot) => { const have = Object.keys(S.room()).filter((k) => S.has(k) && T().ITEMS[k] && T().ITEMS[k].slot === slot).slice(0, h.tack[slot] ? 2 : 3).map((k) => ({ id: "stall-on-" + k, label: asIs(T().ITEMS[k].name), fn: () => S.equip(h.id, slot, k) })); if (h.tack[slot]) have.push({ id: "stall-off-" + slot, label: "Take off", fn: () => S.equip(h.id, slot, null) }); return have; };
     I.registerFixtures({ id: "home-stall", kind: "home-stall", prio: 9, thumb: true,
       list: (c, x, z) => { L.length = 0; for (const H of LOTS.values()) if (Math.hypot(H.cx - x, H.cz - z) < 24 && own(H.lot)) for (const s of H.stalls) if (Math.hypot(s.x - x, s.z - z) < 4.6 && (his(s) || beside(s))) L.push(s); return L.length ? L : null; },
       reach: () => 3.4, dot: () => .72, name: (s) => (his(s) ? s.h.name : "Empty stall"),

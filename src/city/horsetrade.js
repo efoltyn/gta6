@@ -59,18 +59,28 @@
   }
 
   /* ---- THE DEAL ------------------------------------------------------------ */
-  function named(r) {
-    let s = null; try { s = window.prompt ? window.prompt("Name " + (r.sex === "mare" ? "her" : "him"), /^No\. /.test(r.name) ? "" : r.name) : null; } catch (e) {}
-    s = String(s || "").replace(/[<>]/g, "").trim().slice(0, 24); return s || (/^No\. /.test(r.name) ? S.roll({ breed: "mustang", seed: r.seed, sex: r.sex }).name : r.name);
+  // the brass plate off its halter, for you to write on. Enter keeps the name on it
+  let plate = null;
+  const unplate = () => { if (plate) { plate.remove(); plate = null; } };
+  function rename(h) {
+    if (typeof document === "undefined" || !document.body || !document.body.appendChild) return; unplate();
+    const f = plate = document.createElement("form"), i = document.createElement("input"), screw = "radial-gradient(circle at 40% 35%,#fff2c4 0 1px,#8a6420 2px 3px,transparent 4px)";
+    f.style.cssText = "position:fixed;left:50%;bottom:24%;transform:translateX(-50%);z-index:70;padding:15px 34px;border-radius:9px;border:1px solid #6d4c14;background:" + screw + " 8px 50%/12px 12px no-repeat," + screw + " calc(100% - 8px) 50%/12px 12px no-repeat,linear-gradient(170deg,#f0d488,#c99b45 45%,#e6c574 70%,#a87a2c);box-shadow:0 6px 22px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.6)";
+    i.style.cssText = "width:min(340px,62vw);border:0;outline:0;background:transparent;text-align:center;font:700 27px Georgia,serif;color:#33210b;text-shadow:0 1px 0 rgba(255,240,190,.75);caret-color:#33210b";
+    Object.assign(i, { type: "text", maxLength: 22, value: h.name, autocomplete: "off", spellcheck: false }); i.setAttribute("aria-label", "Name"); f.appendChild(i); document.body.appendChild(f);
+    const keepIt = () => { if (plate !== f) return; const s = i.value.replace(/[<>]/g, "").trim(); unplate(); if (!s || !S.get(h.id)) return; h.name = s; const a = S.actor(h.id); if (a) a.petName = s; S.keep(); };
+    for (const k of ["keydown", "keyup", "keypress"]) i.addEventListener(k, (e) => { e.stopPropagation(); if (k === "keydown" && e.key === "Escape") { i.value = h.name; keepIt(); } });
+    f.addEventListener("submit", (e) => { e.preventDefault(); keepIt(); }); i.addEventListener("blur", keepIt);
+    if (document.exitPointerLock) { try { document.exitPointerLock(); } catch (e) {} } i.focus(); i.select();
   }
   function buy(d, key, name) {
     const e = find(d, key); if (!e) return null;
     if (!S.pay(e.ask)) { note("You have " + usd((g.cash || 0) + (g.cityBank || 0)) + ".", 2.4); return null; }
-    const wild = d.kind === "adopt", rec = Object.assign({}, e.rec, { name: name || named(e.rec) });
+    const wild = d.kind === "adopt", rec = Object.assign({}, e.rec, { name: name || (wild ? S.roll({ breed: "mustang", seed: e.rec.seed, sex: e.rec.sex }).name : e.rec.name) });
     S.book().sold[key] = today();
     const h = S.add(rec, wild ? "adopted" : "bought"); S.equip(h.id, "bridle", "bridle_halter", true); lead(d, h, key);
     if (CBZ.sfx) CBZ.sfx("coin"); if (CBZ.city && CBZ.city.addRespect && e.ask > 40000) CBZ.city.addRespect(8);
-    note(h.name + " is yours, by the gate." + (wild ? " Feed " + (h.sex === "mare" ? "her" : "him") + " first, ride later." : ""), 5); return h;
+    note(h.name + " is yours, by the gate." + (wild ? " Feed " + (h.sex === "mare" ? "her" : "him") + " first, ride later." : ""), 5); if (!name) rename(h); return h;
   }
   // out of the pen and onto the road: whoever stood in the pen is the one who stands at the gate
   function lead(d, h, key) { const s = d.shows.find((q) => q.key === key), at = d.gate; if (s) drop(d, s); const a = S.bringOut(h.id, at.x, at.z); if (a) { a.stay = true; if (a.group) a.group.rotation.y = 0; } h.where = "out"; h.at = { x: at.x, z: at.z }; }
@@ -203,7 +213,7 @@
     }
     trialTick(dt);
   });
-  if (CBZ.onReset) CBZ.onReset(() => { trial = null; for (const d of DEALERS.values()) shut(d); });
+  if (CBZ.onReset) CBZ.onReset(() => { trial = null; unplate(); for (const d of DEALERS.values()) shut(d); });
 
   /* ---- AT THE RAIL ---------------------------------------------------------- */
   function wire() {

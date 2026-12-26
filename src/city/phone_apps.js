@@ -1836,9 +1836,9 @@
     // your horses (city/stable.js): a man brings one in a trailer
     const ST = CBZ.stable;
     if (ST) for (const h of ST.owned()) {
-      const at = ST.home(h.id), a = ST.actor(h.id), P = CBZ.player && CBZ.player.pos;
-      out.push({ id: "horse:" + h.id, kind: "stored", tab: "mine", storedKind: "horse", horse: h.id, name: h.name, badge: "HORSE", photo: ST.photo ? ST.photo(h.id) : null, price: ST.worth(h), owned: true,
-        sub: at ? at.name : a && P && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 60 ? "Beside you" : "Out" });
+      const at = ST.home(h.id), a = ST.actor(h.id), P = CBZ.player && CBZ.player.pos, pic = CBZ.cityMugshotSoon ? CBZ.cityMugshotSoon({ beast: { breed: h.breed, coat: h.coat, sex: h.sex, seed: h.seed, marks: h.marks, tack: { bridle: h.tack.bridle } } }, { w: 296, h: 184 }) : false;
+      out.push({ id: "horse:" + h.id, kind: "stored", tab: "mine", storedKind: "horse", horse: h.id, name: h.name, badge: "HORSE", photo: pic || null, pending: pic === null, price: ST.worth(h), owned: true, him: h.sex === "mare" ? "her" : "him", at: at, tag: at ? "STABLED" : "OUT",
+        sub: (at ? at.name : a && P && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 60 ? "Beside you" : "Out") + ". " + ST.status(h.id) + "." });
     }
     return out;
   }

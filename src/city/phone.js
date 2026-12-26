@@ -1703,7 +1703,7 @@
     if (ST.cSel && Ap && Ap.carvanaList) {
       header("Carvana", function () { ST.cSel = null; ST.scroll.carvana = 0; ST.dirty = true; });
       drawWalletStrip("Funds " + fmt(w.total), pl.garages.length + " Garages · " + pl.hangars.length + " Hangars", "#6be6ff");
-      const all = Ap.carvanaList("all");
+      const all = Ap.carvanaList("all").concat(Ap.carvanaList("mine").filter(function (x) { return x.horse; }));
       let item = null;
       for (let i = 0; i < all.length; i++) if (all[i].id === ST.cSel) { item = all[i]; break; }
       if (!item) { ST.cSel = null; ST.dirty = true; return; }
@@ -1732,7 +1732,10 @@
       });
       rows.push(function (y) {
         let h = 0;
-        if (item.kind === "boat") {
+        if (item.horse) {
+          h += drawActionBtn(y + h, "Bring " + item.him + " here  " + fmt(CBZ.stable.HAUL), "#1f9d55", "#fff", function () { const r = Ap.carvanaSummon(item); showToast(r.msg, r.ok); }, true);
+          if (item.at) h += drawActionBtn(y + h, "Show the stable", "#0f62fe", "#fff", function () { const r = Ap.gps(item.at.x, item.at.z, item.at.name); showToast(r && r.msg || item.at.name, true); }, true);
+        } else if (item.kind === "boat") {
           h += drawActionBtn(y + h, (item.owned ? "Locate At Berth" : "Buy & Berth at Marina  " + fmt(item.price)), "#00a8c6", "#fff", function () {
             const r = Ap.carvanaBuy(item.id, "here");
             showToast(r.msg, r.ok);
@@ -1790,7 +1793,8 @@
         // Crisp left studio vehicle thumbnail
         const tx = 28, ty = y + 14, tw = 148, th = 92;
         drawThumbBox(tx, ty, tw, th, 11, it.photo, it.photoFallback, it.badge, false);
-        if (it.kind === "stored") drawMicroTag(tx + 6, ty + th - 26, "STORED", "rgba(0,168,198,0.92)");
+        if (it.pending) again();
+        if (it.kind === "stored") drawMicroTag(tx + 6, ty + th - 26, it.tag || "STORED", "rgba(0,168,198,0.92)");
         else if (it.owned) drawMicroTag(tx + 6, ty + th - 26, "OWNED", "rgba(43,182,115,0.92)");
         // Right text column
         const rx = tx + tw + 14, rw = CW - 30 - rx;
@@ -1801,7 +1805,7 @@
         const name = lines(it.name, rw, 2);
         name.forEach((l, i) => ctx.fillText(l, rx, y + (name.length === 1 ? 62 : 49) + i * 26));
         hit(18, y + 6, CW - 36, h - 12, function () {
-          if (it.kind === "stored") {
+          if (it.kind === "stored" && !it.horse) {
             const r = Ap.carvanaSummon(it);
             showToast(r.msg, r.ok);
           } else {

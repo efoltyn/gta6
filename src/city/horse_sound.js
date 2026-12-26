@@ -11,6 +11,7 @@
      gate(x, z)                    the stalls spring open, and the bell
      bugle(x, z)                   the call to the post
      crack(x, z)                   a whip
+     whistle(x, z)                 two fingers in the mouth: up, then over and up again
 ============================================================ */
 (function () {
   "use strict";
@@ -70,5 +71,11 @@
       const q = c.createGain(); q.gain.value = .22; o2.connect(q); q.connect(lp); o.connect(lp); lp.connect(a); a.connect(g); for (const s of [o, o2, vb]) { s.start(t); s.stop(t + e + .04); } t += d; }
   }
   function crack(x, z) { const c = ctxOf(), g = c && ear(c, x, z, 6, 70, .22); if (!g) return; const t = c.currentTime, n = air(c), f = c.createBiquadFilter(), a = c.createGain(); f.type = "highpass"; f.frequency.value = 1500; a.gain.setValueAtTime(1, t); a.gain.exponentialRampToValueAtTime(.001, t + .05); n.connect(f); f.connect(a); a.connect(g); n.start(t, R()); n.stop(t + .06); }
-  CBZ.horseSound = { step: step, voice: voice, gate: gate, bugle: bugle, crack: crack };
+  function whistle(x, z) {
+    const c = ctxOf(), g = c && ear(c, x, z, 8, 200, .20); if (!g) return; const t = c.currentTime + .02, o = c.createOscillator(), a = c.createGain(), n = air(c), f = c.createBiquadFilter(), b = c.createGain(), F = [[0, 1250], [.09, 2350], [.26, 2420], [.33, 1500], [.40, 1480], [.52, 2650], [.78, 2720], [.86, 2300]];
+    for (const q of [o.frequency, f.frequency]) { q.setValueAtTime(F[0][1], t); for (const [d, h] of F.slice(1)) q.linearRampToValueAtTime(h, t + d); }
+    for (const [d, v] of [[0, 0], [.04, .8], [.27, .75], [.34, .12], [.42, .3], [.53, 1], [.76, .8], [.88, 0]]) d ? a.gain.linearRampToValueAtTime(v, t + d) : a.gain.setValueAtTime(v, t);
+    f.type = "bandpass"; f.Q.value = 6; b.gain.value = .5; n.connect(f); f.connect(b); b.connect(a); o.connect(a); a.connect(g); for (const q of [o, n]) { q.start(t); q.stop(t + .9); }
+  }
+  CBZ.horseSound = { step: step, whistle: whistle, voice: voice, gate: gate, bugle: bugle, crack: crack };
 })();
