@@ -1625,7 +1625,7 @@
         if (up) sp++;
         if (!rec) continue;
       }
-      let b = o; if (!moves[i]) { b = o.parent; for (let q; b !== rig.group && ((q = at.get(b)) === undefined || !moves[q]);) b = b.parent; }
+      let b = o; if (!moves[i]) { b = o.parent; for (let q; b && b !== rig.group && ((q = at.get(b)) === undefined || !moves[q]);) b = b.parent; if (!b) return false; }
       if (moves[i]) { if (rec.L) _rel.copy(rec.L); else _rel.identity(); }
       else if (rec.L) _rel.multiplyMatrices(_down[i], rec.L); else _rel.copy(_down[i]);
       const e = _rel.elements, q = k * 12;
