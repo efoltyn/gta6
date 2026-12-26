@@ -2347,8 +2347,10 @@
       newIm.userData.breakableGlassPool = true;
       for (let i = 0; i < P.recs.length; i++) P.recs[i].pool = newIm;
       if (oldIm.parent) oldIm.parent.remove(oldIm);
-      // Do NOT dispose oldIm.geometry — newIm owns it now.
-      oldIm.geometry = null;
+      // A queued stream job can reattach a retired batch after this removal.
+      // Retire its instances and keep the shared geometry valid for traversal.
+      oldIm.visible = false;
+      oldIm.count = 0;
       if (oldIm.dispose) { try { oldIm.dispose(); } catch (e) {} }
       group.add(newIm);
       P.im = newIm;
