@@ -139,7 +139,7 @@
   const ASK_EVERY = 128;       // boxes or triangles of a big mesh between two looks at the clock: one mesh may take several frames
 
   /* ---- the lens of this frame ------------------------------------------- */
-  const V = { on: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
+  const V = { on: false, stand: false, lets: false, shadow: false, frame: 0, x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: -1, rx: 1, ry: 0, rz: 0, ux: 0, uy: 1, uz: 0,
     th: 1, sh: 1, tv: 1, sv: 1, th2: 1, sh2: 1, tv2: 1, sv2: 1, th1: 1, sh1: 1, tv1: 1, sv1: 1, epoch: 0, nonSunEp: 0, ex: 1e9, ey: 0, ez: 0, efx: 0, efy: 0, efz: 0, eux: 0, euy: 0, euz: 0, eph: 0, oc: null, eoc: -1, ph: 700, sun: false, sx: 0, sz: 0, sr: 0, far: 1e9, limit: 1e9, fog: 1e9, flim: 1e9, efog: 0 };
   const S = { frame: 0, asked: 0, skipped: 0, pools: 0, meshes: 0, hot: 0, clusters: 0, behind: 0, repacks: 0, bytes: 0, sent: 0, whole: 0, ms: 0, built: 0, buildMs: 0, waiting: 0, waited: 0 };
 
@@ -659,10 +659,11 @@
   function shadowed(draw, self, args) {
     const M = CBZ.renderer.shadowMap;
     if (!V.on || !V.sun || !(M.needsUpdate || M.autoUpdate)) { CAST.length = 0; return draw.apply(self, args); }
-    const was = [];
+    const was = [], prevStandF = globalThis.__cbzStandF;
+    V.shadow = true; globalThis.__cbzStandF = -1;
     for (let i = 0; i < CAST.length; i += 3) { const rec = CAST[i], g = CAST[i + 1]; if (!rec.C || g._cbzPk !== rec) continue; was.push(g, g.index, g.drawRange.count); g.index = castIndex(rec); g.drawRange.count = rec.sk; }
     CAST.length = 0; const parts = sheetsCast(was); listsCast(was, parts);
-    try { return draw.apply(self, args); } finally { for (let i = 0; i < was.length; i += 3) { was[i].index = was[i + 1]; was[i].drawRange.count = was[i + 2]; } for (let i = 0; i < parts.length; i++) parts[i].castShadow = true; for (const P of PG.all) P.mesh.castShadow = false; LT.sets.forEach((Z) => { Z.mesh.castShadow = false; }); }
+    try { return draw.apply(self, args); } finally { V.shadow = false; globalThis.__cbzStandF = prevStandF; for (let i = 0; i < was.length; i += 3) { was[i].index = was[i + 1]; was[i].drawRange.count = was[i + 2]; } for (let i = 0; i < parts.length; i++) parts[i].castShadow = true; for (const P of PG.all) P.mesh.castShadow = false; LT.sets.forEach((Z) => { Z.mesh.castShadow = false; }); }
   }
   // the sheets throw the shadows of what stands on them: one draw for each, and none for the parts
   function sheetsCast(was) {
@@ -940,7 +941,7 @@
       if (!lazy && (!R.p || !R.n || g.index && !R.x || o.material.vertexColors && !R.c)) { o._cbzSt = { again: V.frame + 1800 }; return false; }      // (the card alone has it: later, perhaps)
       o._cbzSt = R; PG.wait.push(R); return false;
     }
-    if (q.page) { if (same(q, o, g)) { const P = q.page; if (P.no === V.frame || !linked(P.mesh)) return false; q.seen = P.want = V.frame; return true; } leave(q); return false; }
+    if (q.page) { if (same(q, o, g)) { const P = q.page; if (P.no === V.frame || !linked(P.mesh)) { q.ok = false; return false; } q.seen = P.want = V.frame; q.ok = !q.old && o.matrixAutoUpdate === false && o.matrixWorldNeedsUpdate === false; return true; } leave(q); return false; }
     if (q.again && V.frame > q.again) o._cbzSt = undefined;
     return false;
   }
@@ -964,6 +965,7 @@
     return true;
   }
   function leave(q, quiet) {
+    q.ok = false; q.p = null;
     const P = q.page; if (!P) return; q.page = null; P.parts.delete(q); PG.parts--; if (q.have) P.dirty = true;
     P.csig = null; holeIn(P, q.at, q.n); const L = q.g._cbzStands, i = L ? L.indexOf(q) : -1; if (i >= 0) L.splice(i, 1);
     const o = q.o; if (o._cbzOnStand === q) o._cbzOnStand = null; if (o._cbzSt === q) { if (quiet) o._cbzSt = undefined; else { o._cbzStN = (o._cbzStN || 0) + 1; o._cbzSt = o._cbzStN > 2 ? null : { again: V.frame + AGAIN }; } }
@@ -1043,7 +1045,7 @@
     const flip = o.matrixWorld.determinant() < 0;
     for (let t = 0; t < nt; t++) { let a = R.x ? R.x[t * 3] : t * 3, b = R.x ? R.x[t * 3 + 1] : t * 3 + 1, c = R.x ? R.x[t * 3 + 2] : t * 3 + 2; if (flip) { const s = b; b = c; c = s; } RX[faces(P3, a * 3, b * 3, c * 3)].push(at + a, at + b, at + c); }
     const X = new PAGE_IDX(nt * 3), run = new Uint32Array(ANY + 2); let w = 0; for (let k = 0; k <= ANY; k++) { X.set(RX[k], w); w += RX[k].length; run[k + 1] = w; RX[k].length = 0; }
-    const q = { o: o, g: g, m: m, recv: o.receiveShadow, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, W: e.slice(), page: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame - 1, ep: -1, old: false };      // (seen: not in this picture yet, he may just have been hidden)
+    const q = { o: o, g: g, m: m, recv: o.receiveShadow, mv: m.version, P: A.position, pv: A.position.version, X0: g.index, kind: kind, own: own, r: m.color.r, gr: m.color.g, bl: m.color.b, er: own ? 0 : m.emissive.r * m.emissiveIntensity, eg: own ? 0 : m.emissive.g * m.emissiveIntensity, eb: own ? 0 : m.emissive.b * m.emissiveIntensity, ei: m.emissiveIntensity || 0, W: e.slice(), page: P, p: P, at: at, n: n, X: X, run: run, box: box, x: cx, y: cy, z: cz, rad: Math.hypot(box[3] - box[0], box[4] - box[1], box[5] - box[2]) / 2, have: 0, need: 0, seen: V.frame - 1, ep: -1, old: false, ok: false };      // (seen: not in this picture yet, he may just have been hidden)
     o._cbzSt = q; o._cbzOnStand = q; P.parts.add(q); P.box.expandByPoint(_v.set(box[0], box[1], box[2])).expandByPoint(_v.set(box[3], box[4], box[5])); PG.parts++; P.dirty = true;
     if (!g._cbzStands) { g._cbzStands = []; g.addEventListener("dispose", function () { for (const p of g._cbzStands.slice()) { p.old = true; leave(p, true); } }); }
     g._cbzStands.push(q);
@@ -1127,7 +1129,7 @@
     }
   }
   // core/batch.js cuts a hole into a merged wall, or a house out of a street: the corners here are no longer his
-  CBZ.standChanged = function (g) { const L = g && g._cbzStands; if (L) for (const q of L) q.old = true; };
+  CBZ.standChanged = function (g) { const L = g && g._cbzStands; if (L) for (const q of L) { q.old = true; q.ok = false; } };
 
   /* ---- MANY SHAPES IN ONE DRAW -----------------------------------------------
      A pool is one shape many times over, and one draw. But forty people are seventy shapes (a shoe, a sleeve, a head of hair:
@@ -1685,7 +1687,14 @@
     if (cam.parent === null) cam.updateMatrixWorld();
     if (SH.need) growSheet();
     if (PL.src.length) PL.pools.forEach((q) => { if (q.im.parent !== CBZ.scene) CBZ.scene.add(q.im); });
-    V.on = true; V.cam = cam; V.frame++; V.stand = STAND(); V.lets = LETS(); poolMs = 0; S.waited = 0; lens(cam); if (PL.src.length) plainAsk(); takeTurns(); takeOn(); if ((V.frame & 255) === 7) { tidy(); letsTidy(); }
+    V.on = true; V.cam = cam; V.frame++; V.stand = STAND(); V.lets = LETS(); V.shadow = false; poolMs = 0; S.waited = 0; lens(cam); if (PL.src.length) plainAsk(); takeTurns(); takeOn(); if ((V.frame & 255) === 7) { tidy(); letsTidy(); }
+    // Keep q.ok in sync with page program link state (O(pages), avoids stale inline STAND skips)
+    for (let i = 0; i < PG.all.length; i++) {
+      const P = PG.all[i], ok = linked(P.mesh);
+      if (!ok && P.ok !== false) { P.ok = false; P.parts.forEach((q) => { q.ok = false; }); }
+      else if (ok && P.ok === false) P.ok = true;
+    }
+    globalThis.__cbzStandF = (V.stand && !V.shadow && !API.leave) ? V.frame : -1;
     S.frame = V.frame; S.asked = S.skipped = S.pools = S.meshes = S.hot = S.clusters = S.behind = S.repacks = S.bytes = S.sent = S.whole = 0;
     return true;
   }
@@ -1729,7 +1738,7 @@
     if (f !== null) { if (++AU.bad < 90) return; const k = (o.name || o.type) + ": " + f; if (!AU.said.has(k) && AU.said.size < 40) { AU.said.add(k); let p = o.parent, up = ""; for (let i = 0; p && i < 3; i++, p = p.parent) up += " < " + (p.name || p.type); missing.push(k + up); console.warn("[missing in view] " + k + up); } }
     AU.o = null; AU.bad = 0; AU.due = V.frame + 6; AU.skip = 1 + (Math.imul(V.frame, 0x9E3779B1) >>> 8) % Math.max(1, S.asked);
   }
-  function end() { putBack(); if (V.on) watch(); V.on = false; V.cam = null; }
+  function end() { putBack(); if (V.on) watch(); V.on = false; V.shadow = false; V.cam = null; globalThis.__cbzStandF = -1; }
   // (three calls this once a picture, when everything in it has been asked and nothing is drawn yet)
   function between(R) {
     const M = R && R.shadowMap, f = M && M.render; if (!f || M._cbzSheet) return;
@@ -1739,6 +1748,7 @@
   }
   self.__cbzPack = ask;
   self.__cbzPackActive = false;
+  globalThis.__cbzStandF = -1;
   const API = CBZ.drawPack = { leave: null, tune: TUNE, begin: begin, end: end, pack: pack, let: letGo, soon: soonOne, free: freeGL, why: why, odd: oddOnes, missing: missing, fault: fault, stats: function () { return Object.assign({ standing: PG.parts, pages: PG.all.length, toStand: PG.wait.length, lists: LT.sets.size, shapes: LT.n, packets: LT.lets }, S); }, view: V };
 
   // round the renderer's own frame. A picture taken inside it (a mirror) gets the whole of everything
@@ -1754,8 +1764,8 @@
     function frame(scene, cam, args) {
       if (V.on || scene !== CBZ.scene || !begin(cam)) {
         if (!V.on) { self.__cbzPackActive = phone() || PG.all.length > 0 || LT.sets.size > 0; return draw.apply(this, args); }
-        const keep = swapped.slice(), c = V.cam; putBack(); V.on = false; self.__cbzPackActive = true;
-        try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; again(keep); }
+        const keep = swapped.slice(), c = V.cam, prevStandF = globalThis.__cbzStandF; putBack(); V.on = false; globalThis.__cbzStandF = -1; self.__cbzPackActive = true;
+        try { return draw.apply(this, args); } finally { V.on = true; V.cam = c; globalThis.__cbzStandF = prevStandF; again(keep); }
       }
       self.__cbzPackActive = true;
       try { return draw.apply(this, args); } finally { end(); self.__cbzPackActive = phone() || PG.all.length > 0 || LT.sets.size > 0; }

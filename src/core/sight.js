@@ -390,6 +390,7 @@
   };
 
   CBZ.sightPublish = function () {
+    _softF = -1;
     CBZ.sight();
     track();
     const e = U.cbzSightEye.value;
@@ -432,18 +433,34 @@
        CBZ.endOf(o)                   where this pool ends for the eye as it stands now (whole metres; 0: nowhere). What is
                                       behind the point is the share of it that is gone at any distance
      The number itself reaches the shader a draw at a time (tools/three/build.mjs, __cbzSoft). */
-  const SOFT_FROM = CBZ.SOFT_FROM = 0.75, _soft = new Float32Array(4);
+  const SOFT_FROM = CBZ.SOFT_FROM = 0.75, _soft = new Float32Array(4), _softZero = new Float32Array(4);
+  let _softF = -1, _softCam = null, _softY = 0;
+  function softSync() {
+    const cam = CBZ.camera;
+    if (!cam) { _softCam = null; return false; }
+    const rf = CBZ.renderer && CBZ.renderer.info && CBZ.renderer.info.render ? CBZ.renderer.info.render.frame : -1;
+    if (cam !== _softCam || rf < 0 || rf !== _softF) {
+      const c = cam.matrixWorld.elements;
+      _soft[0] = c[12]; _soft[1] = _softY = c[13]; _soft[2] = c[14];
+      _softCam = cam; _softF = rf;
+    }
+    return true;
+  }
   self.__cbzSoft = function (o) {
-    const c = CBZ.camera && CBZ.camera.matrixWorld.elements;
-    if (c) { _soft[0] = c[12]; _soft[1] = c[13]; _soft[2] = c[14]; }
-    _soft[3] = CBZ.endOf(o); return _soft;
+    const u = o.userData;
+    if (!u || (!u.drawDist && !u.softEnd && !u.packFar && !u.drawAir)) return _softZero;
+    softSync();
+    _soft[3] = CBZ.endOf(o);
+    return _soft;
   };
   CBZ.endOf = function (o) {
-    const u = o.userData; let d = u && +u.drawDist > 0 ? +u.drawDist : 0; if (u && u.softEnd > 0 && !(d > 0 && d < u.softEnd)) d = u.softEnd;
-    if (u && u.packFar) { const f = CBZ.fitFar(); if (f < 1e8 && !(d > 0 && d < f)) d = f; }
+    const u = o.userData;
+    if (!u || (!u.drawDist && !u.softEnd && !u.packFar && !u.drawAir)) return 0;
+    let d = +u.drawDist > 0 ? +u.drawDist : 0; if (u.softEnd > 0 && !(d > 0 && d < u.softEnd)) d = u.softEnd;
+    if (u.packFar) { const f = CBZ.fitFar(); if (f < 1e8 && !(d > 0 && d < f)) d = f; }
     d = Math.ceil(d);
-    const A = u && u.drawAir; if (!A || !CBZ.camera) return d;
-    const y = CBZ.camera.matrixWorld.elements[13]; if (!(y > A[0])) return d;
+    const A = u.drawAir; if (!A || !CBZ.camera) return d;
+    const y = (CBZ.renderer && CBZ.renderer.info && CBZ.renderer.info.render && CBZ.camera === _softCam && CBZ.renderer.info.render.frame === _softF) ? _softY : CBZ.camera.matrixWorld.elements[13]; if (!(y > A[0])) return d;
     const t = Math.floor(Math.min(1, (y - A[0]) / (A[1] - A[0])) * 64) / 64, a = Math.min(d || 1e9, S.reach || 2500);
     return Math.max(1, Math.round(a + (Math.min(a, A[1] * 0.98) - a) * t)) + Math.min(t, 63 / 64);      // (in steps of two metres: whoever keeps a list by it makes it anew for each)
   };

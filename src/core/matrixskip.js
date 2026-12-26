@@ -243,6 +243,7 @@
   const WIDE = 10;         // children before a parent is tracked at all
   const MIN_HIDDEN = 5;    // hidden children before a swap is worth doing
   const COLD = 30;         // renders a not-worth-it parent waits before a re-look
+  const COLD_STATIC = 180; // static parents with < MIN_HIDDEN wait longer before rescanning
 
   const wide = [];         // registered parents
   const swapped = [];      // parents whose `children` is the compact list right now
@@ -481,7 +482,7 @@
       }
       if (oldLen !== n) list.length = n;
       const hid = rlen - n;
-      if (hid < MIN_HIDDEN) { if (n !== 0) list.length = 0; w.cold = curTick + COLD; i++; continue; }
+      if (hid < MIN_HIDDEN) { if (n !== 0) list.length = 0; w.cold = curTick + (isStat ? COLD_STATIC : COLD); i++; continue; }
       w.stat = isStat;
       w.stamped = doStamp;
       w.real = real; w.n = n;

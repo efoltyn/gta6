@@ -11865,8 +11865,13 @@
       // Bucketed lookup (roadrules.js), so per car per frame is cheap.
       let offJ = null;
       if (offGrid && !it && CBZ.roadJunctionAt) {
-        const J = CBZ.roadJunctionAt(c.pos.x, c.pos.z, 0);
-        if (J && ofRoad(J, r)) offJ = J;
+        if (c._offJR === r && c._offJ === null && ((_vframe + _ci) & 3) !== 0) {
+          offJ = null;
+        } else {
+          const J = CBZ.roadJunctionAt(c.pos.x, c.pos.z, 0);
+          offJ = (J && ofRoad(J, r)) ? J : null;
+          c._offJ = offJ; c._offJR = r;
+        }
       }
       const distToInt = !it ? 1e9 : (r.vertical ? (it.z - c.pos.z) * c.dirSign : (it.x - c.pos.x) * c.dirSign);
       const red = !(it && it.noSignal) && CBZ.cityIsRed(r.vertical);   // (a bend has no lights)
@@ -11899,14 +11904,17 @@
       const hCross = it && it.hx != null ? (r.vertical ? it.hz : it.hx) : A.ROAD / 2;
       let stopBack = CBZ.cityStopPoint(hCross, Math.max(1.8, Math.min(3.0, 0.16 * A.ROAD)), halfLen);
       if (CBZ.roadJunctionAt && it) {
-        try {
-          const J = CBZ.roadJunctionAt(it.x, it.z);
-          if (J) {
-            const h = r.vertical ? J.hb : J.ha;
-            const xw = Math.max(1.8, Math.min(3.0, 0.16 * 2 * (r.vertical ? J.ha : J.hb)));
-            stopBack = CBZ.cityStopPoint(h, xw, halfLen);
-          }
-        } catch (e) {}
+        let J = it._cbzJ;
+        if (!it._cbzJDone) {
+          it._cbzJDone = true;
+          try { J = CBZ.roadJunctionAt(it.x, it.z) || null; } catch (e) { J = null; }
+          it._cbzJ = J;
+        }
+        if (J) {
+          const h = r.vertical ? J.hb : J.ha;
+          const xw = Math.max(1.8, Math.min(3.0, 0.16 * 2 * (r.vertical ? J.ha : J.hb)));
+          stopBack = CBZ.cityStopPoint(h, xw, halfLen);
+        }
       }
       // the look-ahead is measured from the STOP POINT, not the junction
       // centre. It used to be stopGap + 5 + ... = 11.5 m at a standstill,
@@ -11952,7 +11960,17 @@
       const stopsAtRed = red && !c._late && it && distToInt > stopBack - 1 && (!c.reckless || c.driver.aggr < 0.8);
       if (!A.noGrid && !panicking && !stopsAtRed && CBZ.road && CBZ.roadJunctionAt && !(it && it.noSignal)) {
         const reach = 14 + c.v * c.v / 5; let J = it ? (distToInt > 0 && distToInt - stopBack < reach ? boxOf(A, it) : null) : offJ;
-        for (let s = 13; !J && !it && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && ofRoad(q, r)) J = q; }
+        if (!J && !it) {
+          const _sameR = c._nextJR === r && c._nextJDir === c.dirSign;
+          const _cj = _sameR ? c._nextJ : undefined;
+          const _cjBar = _cj ? ((r.vertical ? _cj.z - c.pos.z : _cj.x - c.pos.x) * c.dirSign - (r.vertical ? _cj.hb : _cj.ha) - 1.4 - halfLen) : 0;
+          if (_sameR && _cj !== undefined && (((_vframe + _ci) & 3) !== 0) && (_cj === null || (_cjBar > 3 && _cjBar < reach + 13))) {
+            J = _cj;
+          } else {
+            for (let s = 13; !J && s < reach + 13; s += 13) { const q = CBZ.roadJunctionAt(c.pos.x + (r.vertical ? 0 : c.dirSign * s), c.pos.z + (r.vertical ? c.dirSign * s : 0), 0); if (q && ofRoad(q, r)) J = q; }
+            c._nextJ = J || null; c._nextJR = r; c._nextJDir = c.dirSign;
+          }
+        }
         const dJ = J ? (r.vertical ? J.z - c.pos.z : J.x - c.pos.x) * c.dirSign : -1, bar = !J ? 0 : it ? distToInt - stopBack : dJ - (r.vertical ? J.hb : J.ha) - 1.4 - halfLen;
         if (J && dJ > 0 && bar < reach) {
           if (!CBZ.road.first(c, J, planAt(c, A, J, dJ, offGrid), bar)) {
@@ -11988,8 +12006,17 @@
          and plants the sign). A calm driver comes to a full stop with his
          bumper at the bar, counts a beat, and goes; a reckless one rolls it. */
       if (A.noGrid && !panicking && CBZ.roadJunctionAt && (!c.reckless || c.driver.aggr < 0.8) && c.pullover !== 4) {
-        const sfx = r.vertical ? 0 : c.dirSign, sfz = r.vertical ? c.dirSign : 0;
-        const SJ = CBZ.roadJunctionAt(c.pos.x + sfx * 13, c.pos.z + sfz * 13, 0);
+        const _sameSR = c._nextSR === r && c._nextSDir === c.dirSign;
+        const _csj = _sameSR ? c._nextSJ : undefined;
+        const _csjBar = _csj ? ((r.vertical ? _csj.z - c.pos.z : _csj.x - c.pos.x) * c.dirSign - (r.vertical ? _csj.hb : _csj.ha) - 1.6 - halfLen) : 0;
+        let SJ;
+        if (_sameSR && _csj !== undefined && (((_vframe + _ci) & 3) !== 0) && (_csj === null || Math.abs(_csjBar) > 3)) {
+          SJ = _csj;
+        } else {
+          const sfx = r.vertical ? 0 : c.dirSign, sfz = r.vertical ? c.dirSign : 0;
+          SJ = CBZ.roadJunctionAt(c.pos.x + sfx * 13, c.pos.z + sfz * 13, 0) || null;
+          c._nextSJ = SJ; c._nextSR = r; c._nextSDir = c.dirSign;
+        }
         // (a signalled crossing is the lights' business, above)
         if (SJ && (SJ.a === r || SJ.b === r) && !(A.signalAt && A.signalAt(SJ.x, SJ.z))) {
           if (SJ !== c._stopJ) {

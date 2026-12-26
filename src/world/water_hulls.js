@@ -3964,8 +3964,8 @@
     if (CBZ.onUpdate) {
       let tries = 0, done = false;
       CBZ.onUpdate(99.9, function () {
-        if (done) return;
-        if (pushEconomy() || ++tries > 240) done = true;
+        if (done) return CBZ.UNHOOK;
+        if (pushEconomy() || ++tries > 240) { done = true; return CBZ.UNHOOK; }
       });
     }
   }

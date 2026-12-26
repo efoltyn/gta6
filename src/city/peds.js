@@ -9015,17 +9015,23 @@
     // cleanly through; anywhere else the kernel still steers round furniture.)
     let atDoor = false;
     if (lod < 2 && !order && !routed && cmdSpd > 0 && CBZ.bodyDoors && CBZ.bodyDoors.near) {
-      const near = CBZ.bodyDoors.near(ped.pos.x, ped.pos.z, 4.2, _doorNear);
-      const ctrlPath = !!(ped.controlled && ped.path && ped.path.length);
-      for (let i = 0; i < near.length && !atDoor; i++) {
-        const c = near[i];
-        if (c.y0 != null && Math.abs(c.y0 - (ped.pos.y || 0)) > 1.6) continue;
-        const dcx = (c.minX + c.maxX) * 0.5 - ped.pos.x, dcz = (c.minZ + c.maxZ) * 0.5 - ped.pos.z;
-        if (Math.hypot(dcx, dcz) >= 4.2) continue;
-        if (ctrlPath) { atDoor = true; break; }
-        if (CBZ.bodyDoors.passable && CBZ.bodyDoors.passable(ped, c) && (dcx * dx + dcz * dz) > -0.25) {
-          atDoor = true;
+      const _dMask = lod === 0 ? 1 : 3;
+      if (ped._atDoor || ped._atDoor === undefined || (((ped._tick | 0) + (ped.slice | 0)) & _dMask) === 0) {
+        const near = CBZ.bodyDoors.near(ped.pos.x, ped.pos.z, 4.2, _doorNear);
+        const ctrlPath = !!(ped.controlled && ped.path && ped.path.length);
+        for (let i = 0; i < near.length && !atDoor; i++) {
+          const c = near[i];
+          if (c.y0 != null && Math.abs(c.y0 - (ped.pos.y || 0)) > 1.6) continue;
+          const dcx = (c.minX + c.maxX) * 0.5 - ped.pos.x, dcz = (c.minZ + c.maxZ) * 0.5 - ped.pos.z;
+          if (Math.hypot(dcx, dcz) >= 4.2) continue;
+          if (ctrlPath) { atDoor = true; break; }
+          if (CBZ.bodyDoors.passable && CBZ.bodyDoors.passable(ped, c) && (dcx * dx + dcz * dz) > -0.25) {
+            atDoor = true;
+          }
         }
+        ped._atDoor = atDoor;
+      } else {
+        atDoor = ped._atDoor;
       }
     }
     if (atDoor || routed) ped._combatFace = null;
@@ -9538,6 +9544,12 @@
     const _budgetMs = (_rawBudgetMs > 0 && _mpActive && (CBZ.frameWorkMs || 0) > 10) ? Math.min(_rawBudgetMs, 1.0) : _rawBudgetMs;
     const _pedHostMP = !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList);
     if (_pedHostMP) { _pedRemotes.length = 0; CBZ.netRemoteList(_pedRemotes); }
+    const _rLen = _pedHostMP ? _pedRemotes.length : 0;
+    let _r0x = 0, _r0z = 0, _r0Ok = false;
+    if (_rLen === 1) {
+      const _rr0 = _pedRemotes[0], _rq0 = _rr0 && (_rr0.pos || (_rr0.group && _rr0.group.position));
+      if (_rq0) { _r0x = _rq0.x; _r0z = _rq0.z; _r0Ok = true; }
+    }
     const _buildNear = !!(P0 && P0.pos);
     const _ppx = _buildNear ? P0.pos.x : 0, _ppz = _buildNear ? P0.pos.z : 0;
     const _nearR2 = pool ? farHotD2 : hideD2;
@@ -9576,6 +9588,7 @@
         }
       }
       dt = dtFrame;              // a prior ped's compensated tick must not leak
+      const _wasPoseHeld = p._poseHeld === false;
       if (p._poseHeld !== null && p._poseHeld !== undefined) p._poseHeld = null;        // cleared only when set; re-enabled below only for calm unarmed walking city peds
       // a sleeper or a far record an owner put back on the roster himself (a
       // biome's resident re-registering, a family, a campaign): whole now
@@ -10036,12 +10049,19 @@
       // rate (moveStride = 1) so distant runners never hitch or stutter. Only
       // strictly behind-camera quiet peds (4x) and off-screen (!vis, 6-8x) stride.
       let _nearRemote = false;
-      if (_pedHostMP && _pedRemotes.length && d2 > 36 * 36) {
-        for (let _ri = 0; _ri < _pedRemotes.length; _ri++) {
-          const _rr = _pedRemotes[_ri], _rq = _rr && (_rr.pos || (_rr.group && _rr.group.position));
-          if (!_rq) continue;
-          const _rdx = p.pos.x - _rq.x, _rdz = p.pos.z - _rq.z;
-          if (_rdx * _rdx + _rdz * _rdz <= 36 * 36) { _nearRemote = true; break; }
+      if (_rLen && d2 > 36 * 36) {
+        if (_rLen === 1) {
+          if (_r0Ok) {
+            const _rdx = p.pos.x - _r0x, _rdz = p.pos.z - _r0z;
+            if (_rdx * _rdx + _rdz * _rdz <= 36 * 36) _nearRemote = true;
+          }
+        } else {
+          for (let _ri = 0; _ri < _rLen; _ri++) {
+            const _rr = _pedRemotes[_ri], _rq = _rr && (_rr.pos || (_rr.group && _rr.group.position));
+            if (!_rq) continue;
+            const _rdx = p.pos.x - _rq.x, _rdz = p.pos.z - _rq.z;
+            if (_rdx * _rdx + _rdz * _rdz <= 36 * 36) { _nearRemote = true; break; }
+          }
         }
       }
       const _distVisStride = (!_nearRemote && quiet && !p.armed && !p.rage && !p.companion && !p.recruited && !p._phys && !p.controlled && !p.npcTarget && p.state !== "fight" && p.state !== "flee")
@@ -10049,7 +10069,8 @@
         : 1;
       const moveStride = (vis && !hiddenPose) ? _distVisStride : (vis ? (quiet ? (d2 > 20 * 20 ? 4 : 2) : (hard && d2 > 20 * 20 && !isPlayerish(p.rage)) ? 2 : 1) : (d2 > 48 * 48 ? 8 : 6));
       if (moveStride > 1 && vis && !hiddenPose) between(p, moveStride);
-      if (moveStride === 1 || (_tick + p.slice) % moveStride === 0) {
+      const _movedThisFrame = (moveStride === 1 || (_tick + p.slice) % moveStride === 0);
+      if (_movedThisFrame) {
         // motor LOD (CBZ.moves): on screen and near = full (avoidance), drawn
         // or important = no avoidance, the unseen mass = bare integration
         move(p, dt * moveStride, visAnim, (near && vis && !hiddenPose) ? 0 : (vis || active) ? 1 : 2, d2);
@@ -10149,7 +10170,12 @@
       // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)
       // strictly for calm, alive, unarmed walking city peds with no prop/phone/car/wound/combat.
       // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
-      if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
+      if (_wasPoseHeld && !_movedThisFrame && vis &&
+          !p.dead && !(p.ko > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
+          !p.reportState && !p._onCall && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
+          !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
+        p._poseHeld = false;
+      } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
           !p._phoneProp && !p._vt && !p.inCar && !p._ragActive &&
           !p.controlled && !p._traversal && !p.reportState && !p._onCall &&
           !(p.posePoint > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&

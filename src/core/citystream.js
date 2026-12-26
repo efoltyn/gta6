@@ -1489,16 +1489,27 @@
       try { if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [it.o]); } catch (e) {}
     }
   }
+  function isIdentityMat(m) {
+    const e = m.elements;
+    return e[0] === 1 && e[1] === 0 && e[2] === 0 && e[3] === 0 &&
+           e[4] === 0 && e[5] === 1 && e[6] === 0 && e[7] === 0 &&
+           e[8] === 0 && e[9] === 0 && e[10] === 1 && e[11] === 0 &&
+           e[12] === 0 && e[13] === 0 && e[14] === 0 && e[15] === 1;
+  }
   function settleAttach(job) {
     if (job.los && CBZ.losBlockers) {
       for (const it of job.objs || []) if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
-      for (const it of job.objs || []) if (it.o) it.o.updateWorldMatrix(true, true);      // (a ray may meet it before a frame is drawn)
+      for (const it of job.objs || []) if (it.o) it.o.updateWorldMatrix(true, true, !!(it.parent && !isIdentityMat(it.parent.matrixWorld)));      // (a ray may meet it before a frame is drawn)
       for (const m of job.los) { if (CBZ.losAdd) CBZ.losAdd(m); else CBZ.losBlockers.push(m); }
       job.los = null;
     }
     for (const it of job.objs || []) {
       if (it.o) jobOfTop.set(it.o, job);
-      if (it.parent && it.o && !it.o.parent) it.parent.add(it.o);
+      if (it.parent && it.o && !it.o.parent) {
+        it.parent.add(it.o);
+        if (!isIdentityMat(it.parent.matrixWorld)) it.o.updateWorldMatrix(true, true, true);
+        else if (it.o.matrixWorldNeedsUpdate) it.o.updateMatrixWorld(false);
+      }
       try { if (CBZ.shaderQueue) CBZ.shaderQueue(it.o, { full: true }); } catch (e) {}
       try { if (CBZ.farcullAdopt) CBZ.farcullAdopt(it.o); } catch (e) {}
       try { if (CBZ.metroBuiltOnAttach) CBZ.metroBuiltOnAttach(it.o); } catch (e) {}

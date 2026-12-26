@@ -1460,12 +1460,13 @@
       // real one can chain through once it lands (re-wrap on first frame).
       let done = false;
       CBZ.onUpdate(38.7, function () {
-        if (done) return;
+        if (done) return CBZ.UNHOOK;
         const o = CBZ.cityDeathReset;
         if (typeof o === "function" && !o._armorWrapped) {
           const w = function () { const r = o.apply(this, arguments); try { clearPlayerArmor(); } catch (e) {} return r; };
           w._armorWrapped = true; w._armorOrig = o;
           CBZ.cityDeathReset = w; done = true;
+          return CBZ.UNHOOK;
         }
       });
     }

@@ -6,6 +6,8 @@
   "use strict";
   const CBZ = window.CBZ;
   const g = CBZ.game;
+  // Return CBZ.UNHOOK from any onUpdate / onAlways callback to auto-remove it.
+  if (CBZ.UNHOOK === undefined) CBZ.UNHOOK = Object.freeze ? Object.freeze({}) : {};
 
   // Sort once so update order is deterministic: by order, ties by registration
   // sequence (config.js) — the same result as the stable sort by order this
@@ -124,6 +126,7 @@
     const pStagOn = (CBZ.deviceClass === "phone" || !!(CBZ.net && CBZ.net.active)) && g.mode === "city" && (!CBZ.CONFIG || CBZ.CONFIG.PHONE_AMBIENT_STAGGER !== false);
     const pVeh = pStagOn && !!(CBZ.player && (CBZ.player.driving || CBZ.player._aircraft));
     if (pStagOn) phoneStagFrame++;
+    let _unhookAny = false;
     for (let ui = 0, un = ups.length; ui < un; ui++) {
       const u = ups[ui];
       let udt = dt;
@@ -139,7 +142,12 @@
           udt = Math.min(0.15, dt + u._dtBank); u._dtBank = 0;
         }
       }
-      try { u.fn(udt); } catch (err) { console.error("[updater]", err); }
+      try { if (u.fn(udt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { console.error("[updater]", err); }
+    }
+    if (_unhookAny) {
+      let w = 0;
+      for (let r = 0; r < ups.length; r++) if (!ups[r]._unhook) ups[w++] = ups[r];
+      ups.length = w;
     }
   }
 
@@ -156,13 +164,18 @@
   let firsts = 0;
   // true when every entry of the list has been called in this pass
   function inTurn(list, until, dt) {
+    let _unhookAny = false;
     for (let i = 0; i < list.length; i++) {
       const u = list[i];
       if (u._first === first.n) continue;
-      if (performance.now() > until) return false;
+      if (performance.now() > until) {
+        if (_unhookAny) { let w = 0; for (let r = 0; r < list.length; r++) if (!list[r]._unhook) list[w++] = list[r]; list.length = w; }
+        return false;
+      }
       u._first = first.n;
-      try { u.fn(dt); } catch (err) { console.error("[first]", err); }
+      try { if (u.fn(dt) === CBZ.UNHOOK) { u._unhook = true; _unhookAny = true; } } catch (err) { console.error("[first]", err); }
     }
+    if (_unhookAny) { let w = 0; for (let r = 0; r < list.length; r++) if (!list[r]._unhook) list[w++] = list[r]; list.length = w; }
     return true;
   }
 
@@ -394,8 +407,14 @@
     }
 
     const alws = CBZ.always;
+    let _alwUnhook = false;
     for (let ai = 0, an = alws.length; ai < an; ai++) {
-      try { alws[ai].fn(dt); } catch (err) { console.error("[always]", err); }
+      try { if (alws[ai].fn(dt) === CBZ.UNHOOK) { alws[ai]._unhook = true; _alwUnhook = true; } } catch (err) { console.error("[always]", err); }
+    }
+    if (_alwUnhook) {
+      let w = 0;
+      for (let r = 0; r < alws.length; r++) if (!alws[r]._unhook) alws[w++] = alws[r];
+      alws.length = w;
     }
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);

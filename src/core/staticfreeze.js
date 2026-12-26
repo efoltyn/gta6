@@ -78,6 +78,7 @@
       return true;
     };
     const baseUMW = THREE.Object3D.prototype.updateMatrixWorld;
+    const prevMw = new THREE.Matrix4();
     const isFrozenSelf = function (o) {
       const ud = o.userData;
       return (
@@ -92,17 +93,42 @@
         o.updateMatrixWorld === baseUMW
       );
     };
-    const walk = function (o) {
-      if (!own(o)) return 0; // bit 0: frozen, bit 1: dirty, bit 2: hasHidden
-      const kids = o.children;
-      let allFrozen = true, anyDirty = false, anyHidden = (o.visible === false);
-      for (let i = 0; i < kids.length; i++) {
-        const kr = walk(kids[i]);
-        if ((kr & 1) === 0) allFrozen = false;
-        if ((kr & 2) !== 0) anyDirty = true;
-        if ((kr & 4) !== 0) anyHidden = true;
+    const isCleanHiddenBin = function (o) {
+      return (
+        o.visible === false &&
+        o.matrixAutoUpdate === false &&
+        o.matrixWorldNeedsUpdate === false &&
+        o._cbzStaleWorld !== true
+      );
+    };
+    // Multiply a static node's world matrix top-down after own() bakes its local
+    // matrix (which sets matrixWorldNeedsUpdate = true). Returns [childValid, childForce].
+    const syncStaticWorld = function (o, parentValid, parentForce, selfFrozen, allowMul) {
+      if (!parentValid) return 0; // bit 0: childValid, bit 1: childForce
+      if (selfFrozen) {
+        const needMul = allowMul && (o.matrixWorldNeedsUpdate === true || o._cbzStaleWorld === true || parentForce);
+        if (needMul) {
+          let changed = true;
+          if (o.matrixWorldAutoUpdate === true) {
+            const hasKids = o.children.length > 0;
+            if (hasKids) prevMw.copy(o.matrixWorld);
+            if (o.parent === null) o.matrixWorld.copy(o.matrix);
+            else o.matrixWorld.multiplyMatrices(o.parent.matrixWorld, o.matrix);
+            if (hasKids && prevMw.equals(o.matrixWorld)) changed = false;
+          } else {
+            changed = false;
+          }
+          o.matrixWorldNeedsUpdate = false;
+          if (o._cbzStaleWorld === true) o._cbzStaleWorld = false;
+          return changed ? 3 : 1;
+        }
+        if (o.matrixWorldNeedsUpdate === true || o._cbzStaleWorld === true || parentForce) return 0;
+        return 1;
       }
-      const selfFrozen = isFrozenSelf(o);
+      if (!o.matrixAutoUpdate && !o.matrixWorldNeedsUpdate && o._cbzStaleWorld !== true && !parentForce) return 1;
+      return 0;
+    };
+    const stampNode = function (o, allFrozen, anyDirty, anyHidden, selfFrozen) {
       const selfDirty = (o.matrixWorldNeedsUpdate === true || o._cbzStaleWorld === true);
       const subFrozen = allFrozen && selfFrozen;
       const subDirty = anyDirty || selfDirty;
@@ -111,13 +137,41 @@
       //  - AND either the whole subtree is already clean (!subDirty), OR o itself has
       //    matrixWorldNeedsUpdate === true with no hidden descendants (so frame 1 will NOT
       //    skip o and will force-update and clean every descendant before frame 2 skips o).
-      if (subFrozen && kids.length > 0 && (!subDirty || (o.matrixWorldNeedsUpdate === true && !anyHidden))) {
+      if (subFrozen && o.children.length > 0 && (!subDirty || (o.matrixWorldNeedsUpdate === true && !anyHidden))) {
         o._cbzSubtreeFrozen = true;
       } else if (o._cbzSubtreeFrozen === true) {
         o._cbzSubtreeFrozen = false;
       }
       return (subFrozen ? 1 : 0) | (subDirty ? 2 : 0) | (anyHidden ? 4 : 0);
     };
+    const walk = function (o, parentValid, parentForce) {
+      // Permanent invisible dead bin (batch.js / localinst.js): treat a clean frozen
+      // bin as frozen & clean (bit 0 = 1, bit 1 = 0, bit 2 = 0) instead of poisoning
+      // every building, stream-job, and arena.root to _cbzSubtreeFrozen = false.
+      if (o !== root && o.name === "cbz-hidden-bin") {
+        skipped++;
+        if (parentValid && parentForce && o.matrixWorldAutoUpdate === true) {
+          o.updateWorldMatrix(false, true, true);
+        }
+        return isCleanHiddenBin(o) ? 1 : 0;
+      }
+      if (!own(o)) return 0; // bit 0: frozen, bit 1: dirty, bit 2: hasHidden
+      const selfFrozen = isFrozenSelf(o);
+      const allowMul = !only || only.has(o) || parentForce;
+      const wf = syncStaticWorld(o, parentValid, parentForce, selfFrozen, allowMul);
+      const childValid = (wf & 1) !== 0, childForce = (wf & 2) !== 0;
+      const kids = o.children;
+      let allFrozen = true, anyDirty = false, anyHidden = (o.visible === false);
+      for (let i = 0; i < kids.length; i++) {
+        const kr = walk(kids[i], childValid, childForce);
+        if ((kr & 1) === 0) allFrozen = false;
+        if ((kr & 2) !== 0) anyDirty = true;
+        if ((kr & 4) !== 0) anyHidden = true;
+      }
+      return stampNode(o, allFrozen, anyDirty, anyHidden, selfFrozen);
+    };
+    if (root.parent !== null) root.parent.updateWorldMatrix(true, false);
+    const rootValid = (root.parent === null || (root.parent.matrixWorldNeedsUpdate === false && root.parent._cbzStaleWorld !== true));
     if (only) {
       for (const o of only) {
         if (!o || o.name === "cbz-hidden-bin") continue;
@@ -128,14 +182,50 @@
         if (blocked) { skipped++; continue; }
         own(o);
       }
+      if (own(root)) {
+        const selfFrozen = isFrozenSelf(root);
+        const allowMul = only.has(root);
+        const wf = syncStaticWorld(root, rootValid, false, selfFrozen, allowMul);
+        const childValid = (wf & 1) !== 0, childForce = (wf & 2) !== 0;
+        const kids = root.children;
+        let allFrozen = true, anyDirty = false, anyHidden = (root.visible === false);
+        for (let i = 0; i < kids.length; i++) {
+          const kr = walk(kids[i], childValid, childForce);
+          if ((kr & 1) === 0) allFrozen = false;
+          if ((kr & 2) !== 0) anyDirty = true;
+          if ((kr & 4) !== 0) anyHidden = true;
+        }
+        stampNode(root, allFrozen, anyDirty, anyHidden, selfFrozen);
+      }
     } else if (own(root)) {
-      for (const c of root.children.slice()) { walk(c); if (tired()) { yield; tired(true); } }
+      const selfFrozen = isFrozenSelf(root);
+      const wf = syncStaticWorld(root, rootValid, false, selfFrozen, true);
+      const childValid = (wf & 1) !== 0, childForce = (wf & 2) !== 0;
+      const kids = root.children.slice();
+      let allFrozen = true, anyDirty = false, anyHidden = (root.visible === false);
+      for (let i = 0; i < kids.length; i++) {
+        const kr = walk(kids[i], childValid, childForce);
+        if ((kr & 1) === 0) allFrozen = false;
+        if ((kr & 2) !== 0) anyDirty = true;
+        if ((kr & 4) !== 0) anyHidden = true;
+        if (tired()) { yield; tired(true); }
+      }
+      if (allFrozen) {
+        const cur = root.children;
+        if (cur.length !== kids.length) allFrozen = false;
+        else { for (let i = 0; i < cur.length; i++) if (cur[i] !== kids[i]) { allFrozen = false; break; } }
+      }
+      stampNode(root, allFrozen, anyDirty, anyHidden, selfFrozen);
     }
     // the scene itself: identity forever. Freezing it stops the per-frame
     // scene.updateMatrix() that would otherwise force-cascade the whole graph.
     if (CBZ.scene && CBZ.scene.matrixAutoUpdate) {
       CBZ.scene.updateMatrix();
       CBZ.scene.matrixAutoUpdate = false;
+      if (CBZ.scene.parent === null && CBZ.scene.matrixWorldAutoUpdate === true) {
+        CBZ.scene.matrixWorld.copy(CBZ.scene.matrix);
+        CBZ.scene.matrixWorldNeedsUpdate = false;
+      }
     }
     CBZ.freezeStats = { frozen, skipped };
     return CBZ.freezeStats;

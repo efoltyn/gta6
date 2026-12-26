@@ -1683,7 +1683,7 @@
     yield;
     // THE DESIGN: intact loads, then capacity = safety factor x load. The
     // factor drops on a storey that is mostly glass: the soft storey.
-    loads(S, true);
+    yield* loadsG(S, true);
     yield;
     // anything the building drew that the design could not find a way to
     // hold (a sign on a stalk, a lantern off a bracket) stays where it was
@@ -6641,7 +6641,8 @@
      ground-connected chunks may remain standing. Floating pieces of roof,
      upper-storey windowsills, or tiny isolated slivers on a condemned building
      are NEVER frozen in mid-air: they shatter/fall to the ground under gravity. */
-  function bakeStanding(S) {
+  function bakeStanding(S) { const g = bakeStandingG(S); let q; do q = g.next(); while (!q.done); return q.value || 0; }
+  function* bakeStandingG(S) {
     const left = S.chunks.filter(function (c) { return c.standing && c.tris; });
     if (!left.length) return 0;
     // Level-by-level vertical support path from non-undermined ground-floor chunks (s === 0).
@@ -6700,6 +6701,7 @@
       grounded.length = 0;
     }
     // Drop / shatter every ungrounded piece (floating roof, sills, lintels) under gravity!
+    let _flN = 0;
     for (const c of floating) {
       leave(S, c, true);
       if (c.tris) {
@@ -6709,6 +6711,7 @@
         hold.updateMatrix(); hold.updateMatrixWorld(true);
         const at = new THREE.Vector3(c.cx, c.cy, c.cz).applyMatrix4(S.L);
         shatterMeshes(S, hold.children.slice(), hold.matrix, at, null, 0.35, new THREE.Vector3(0, -1.5, 0), c.mass, hold);
+        if ((++_flN & 1) === 0) yield;
       }
     }
     if (!grounded.length) return 0;
@@ -6720,7 +6723,7 @@
       (S.D.root || CBZ.scene).add(g);
       // Exact visible-triangle colliders for the standing stump so blasted window
       // openings and missing corners never act as invisible floors
-      let cols = meshSurfaceCols(g);
+      let cols = yield* surfaceCols(g);
       if (!cols || !cols.length) {
         cols = [];
         for (const c of grounded) {
@@ -6970,7 +6973,7 @@
         const standing = S.standingMass / Math.max(1e-6, S.totalMass);
         // Once the condemned building has mostly collapsed, release ANY remaining
         // isolated roof pieces, upper sills, or lone narrow piers through the physics solver!
-        if ((standing < 0.08 || job.t > 6.5) && S.standingCount > 0) {
+        if (!job._fin && (standing < 0.08 || job.t > 6.5) && S.standingCount > 0) {
           detach(S, S.chunks.filter(c => c.standing), true);
           continue;
         }
@@ -6983,25 +6986,45 @@
           if (!job.quiet) { try { if (CBZ.sfx) { CBZ.sfx("collapse"); CBZ.sfx("rumble", { delay: 0.35 }); } if (CBZ.shake) CBZ.shake(Math.min(4.5, 1.6 + S.h * 0.055)); } catch (e) {} }
         }
         const waiting = baking.some(function (b) { return b.S === S; });
-        if ((standing < 0.02 && !mine && !waiting) || job.t > 30) {
-          // Strip remaining building colliders & platforms BEFORE settling bodies/standing
-          // rubble so falling debris never settles onto disappearing upper-floor colliders.
-          runSurgery(S, Infinity);
-          stripStructureColliders(S, false);
-          flushWorld(S, true);
-          // anything still moving settles where it is, the lowest first (so
-          // what lies on it finds its rubble), and only where something holds
-          // it (bake() drops the rest); what still waits on its picture is
-          // finished now, before the structure it copies from goes
-          const mineB = bodies.filter(function (b) { return b.S === S; })
-            .sort(function (a, b) { return (a.pos.y + a.lo.y) - (b.pos.y + b.lo.y); });
-          for (const b of mineB) bake(b);
-          for (const b of baking.slice()) if (b.S === S) { buildAll(b); baking.splice(baking.indexOf(b), 1); settleNow(b); }
-          bakeStanding(S);
+        if (job._fin || (standing < 0.02 && !mine && !waiting) || job.t > 30) {
+          // Time-slice finalize (surgery -> baking bodies -> standing rubble) so a
+          // large skyscraper finishing collapse never freezes one frame for seconds.
+          if (!job._fin) {
+            runSurgery(S, 12);
+            if (S.surgI < S.surgQ.length) continue;
+            // Strip remaining building colliders & platforms BEFORE settling bodies/standing
+            // rubble so falling debris never settles onto disappearing upper-floor colliders.
+            stripStructureColliders(S, false);
+            flushWorld(S, true);
+            const mineB = bodies.filter(function (b) { return b.S === S; })
+              .sort(function (a, b) { return (a.pos.y + a.lo.y) - (b.pos.y + b.lo.y); });
+            for (const b of mineB) bake(b);
+            job._fin = 1;
+          }
+          if (job._fin === 1) {
+            const _bt0 = performance.now();
+            let _didBake = 0, _remBake = false;
+            for (let bi = 0; bi < baking.length; ) {
+              const b = baking[bi];
+              if (b.S !== S) { bi++; continue; }
+              if (_didBake > 0 && performance.now() - _bt0 >= 12) { _remBake = true; break; }
+              buildAll(b); baking.splice(bi, 1); settleNow(b);
+              _didBake++;
+            }
+            if (_remBake) continue;
+            job._fin = 2; job._bsG = bakeStandingG(S);
+          }
+          if (job._fin === 2 && job._bsG) {
+            const _st0 = performance.now();
+            let _q;
+            do { _q = job._bsG.next(); } while (!_q.done && performance.now() - _st0 < 12);
+            if (!_q.done) continue;
+            job._bsG = null;
+          }
           if (!job.grounded) { job.grounded = true; try { if (job.onGround) job.onGround(job); } catch (e) {} }
           flushWorld(S, true);
           dispose(S, false);
-          job.phase = 2; job.t = 0;
+          job.phase = 2; job.t = 0; job._fin = 0;
         }
         continue;
       }
@@ -7105,7 +7128,7 @@
       // (a phone puts the load path off to the next frame when this one is full, twice at most)
       // (nor while a hole is still being cut in it: the two together were the worst frames of a tower)
       if (S.active > 0 && S.tick >= TICK && !(S.acts.length && S.tick < 0.7) && (!PHONE || S.tick > TICK + 0.07 || performance.now() - frameT0 < 2)) {
-        const G = S.loadG || (S.loadG = loadsG(S, false)), t0 = performance.now(), ms = S.condemned || S.job ? 1e9 : PHONE ? 1.5 : 3;
+        const G = S.loadG || (S.loadG = loadsG(S, false)), t0 = performance.now(), ms = PHONE ? 1.5 : (S.condemned || S.job) ? 8 : 3;
         let over = true;
         try { while (!(over = G.next().done) && performance.now() - t0 < ms); } catch (e) { console.warn("[collapse] loads", e); }
         if (over) {
