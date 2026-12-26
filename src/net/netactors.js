@@ -184,9 +184,11 @@
   function airTrack() {
     const orientation = new THREE.Quaternion(), previous = new THREE.Quaternion();
     const out = { x: 0, y: 0, z: 0, q: new THREE.Quaternion() };
-    let vx = 0, vy = 0, vz = 0, step = 0, coast = 0, turn = 0, lead = 0;
+    const velocity = new THREE.Vector3(), bend = new THREE.Vector3();
+    const angular = new THREE.Vector3(), rate = new THREE.Vector3();
+    let vx = 0, vy = 0, vz = 0, phase = 0, stableMs = 0, speed = 0, lead = 0, turn = 0;
     return {
-      // Interceptors consume world velocity in metres per second.
+      // Interceptors consume measured world velocity in metres per second.
       get vx() { return vx * 1000; },
       get vy() { return vy * 1000; },
       get vz() { return vz * 1000; },
@@ -194,40 +196,86 @@
         previous.copy(orientation);
         orientation.fromArray(f, 4).normalize();
         if (!Number.isFinite(orientation.w)) orientation.copy(previous);
-        const ms = p && n - p.n;
-        lead = coast = turn = 0;
-        if (ms >= 8 && ms <= 180) {
-          const dx = (f[1] - p.x) / ms, dy = (f[2] - p.y) / ms, dz = (f[3] - p.z) / ms;
-          const speed = Math.hypot(dx, dy, dz); // metres per millisecond
-          // Accept climbs even when forward speed is zero. Break the
-          // track at a teleport, a sudden stop, or an invalid sample.
-          if (speed <= 0.52 && !(f[8] === 0 && p.v > 5)) {
-            const old = Math.hypot(vx, vy, vz);
-            if (speed > 0.025 && Math.abs(old - speed) < speed * 0.12 &&
-                dx * vx + dy * vy + dz * vz > 0.99 * speed * old) {
-              // A short lead only on a stable flight path. At most 2.4 m.
-              lead = Math.min(18, 2.4 / speed);
-            }
-            vx = dx; vy = dy; vz = dz;
-            coast = speed ? Math.min(125, 24 / speed) : 0;
-            step = ms;
-            const angle = previous.angleTo(orientation);
-            // Extrapolate a short arc only. Ignore quaternion quantization,
-            // and never carry a bank past 10 degrees or a discontinuity.
-            if (angle > 0.002 && angle < ms * 0.006) turn = Math.min(55, 0.174 * ms / angle);
-            return;
-          }
+        const ms = p ? n - p.n : 0;
+        const dx = ms && (f[1] - p.x) / ms, dy = ms && (f[2] - p.y) / ms, dz = ms && (f[3] - p.z) / ms;
+        const observed = Math.hypot(dx, dy, dz), air = f[8] * 0.001; // m/ms
+        const valid = ms >= 8 && ms <= 330 && observed <= 0.52 && !(f[8] === 0 && p.v > 5);
+        if (valid && ms <= 180) { vx = dx; vy = dy; vz = dz; }
+        else vx = vy = vz = 0;
+
+        // A dropped update can leave a long gap. Only bridge it for a plane
+        // still flying in the same direction at a credible, steady airspeed.
+        const aligned = observed > 0.015 && dx * velocity.x + dy * velocity.y + dz * velocity.z > 0.97 * observed * speed;
+        const steady = valid && aligned && air > 0.025 && air < 0.35 && observed > air * 0.22 &&
+          observed < air * (ms > 180 ? 1.15 : 2.8) && Math.abs(f[8] - p.v) < f[8] * 0.18 && !/^heli/.test(f[0]);
+        bend.set(0, 0, 0);
+        // A small teleport can pass the global speed limit yet be impossible
+        // along the previous track. Snap the draw pose, preserving telemetry.
+        const jump = stableMs && ((observed - air) * ms >= 10 || (observed > 0.06 && !aligned) || f[8] < 5);
+        if (!valid || jump || (ms > 180 && !steady)) {
+          speed = phase = stableMs = lead = turn = 0;
+          velocity.set(0, 0, 0);
+          angular.set(0, 0, 0);
+          rate.set(0, 0, 0);
+          return;
         }
-        vx = vy = vz = 0;
+
+        const stableSpeed = Math.abs(speed - observed) < observed * 0.12;
+        speed = steady ? air : observed;
+        lead = aligned && (steady || stableSpeed) ? Math.min(18, 2.4 / speed) : 0;
+        stableMs = steady ? Math.min(180, stableMs + ms) : 0;
+        velocity.set(dx, dy, dz);
+        let step = ms;
+        if (steady) {
+          // A busy sender advances physics and timestamps packets at different
+          // instants. Recover the physics step from distance / airspeed, then
+          // decay the timing residual without adding a render-frame delay.
+          step = Math.max(8, ms * observed / air);
+          phase = Math.max(-30, Math.min(30, (phase + ms - step) * Math.exp(-ms / 50)));
+          // planeStep flies down local +Z. Use the nose for a coordinated
+          // turn only when it matches travel, otherwise follow displacement.
+          velocity.set(0, 0, 1).applyQuaternion(orientation);
+          if (velocity.x * dx + velocity.y * dy + velocity.z * dz > observed * 0.997) {
+            bend.set(0, 0, 1).applyQuaternion(previous);
+            bend.subVectors(velocity, bend).multiplyScalar(air / step);
+            if (bend.lengthSq() > air * air * 0.002 ** 2) bend.set(0, 0, 0);
+            velocity.multiplyScalar(air);
+          } else velocity.set(dx, dy, dz).multiplyScalar(air / observed);
+        } else phase = 0;
+
+        // Local quaternion delta gives the half-angle rate for a short arc.
+        // Resolve q/-q before filtering. A single tap or roll reversal gives
+        // much less evidence for a sustained bank than two matching samples.
+        previous.conjugate().multiply(orientation);
+        const roll = rate.z;
+        rate.set(previous.x, previous.y, previous.z).multiplyScalar((previous.w < 0 ? -1 : 1) / step);
+        if (rate.lengthSq() < 0.003 ** 2) {
+          angular.lerp(rate, steady ? 1 - Math.exp(-step / 40) : 1);
+          if (roll * rate.z < 0.2 * Math.max(roll * roll, rate.z * rate.z)) angular.z *= Math.min(0.65, step / 75);
+          turn = Math.min(steady ? 125 : 55, (steady ? 0.18 : 0.087) / angular.length());
+        } else {
+          angular.set(0, 0, 0);
+          rate.set(0, 0, 0);
+          turn = 0;
+        }
       },
       at(t, p, transit) {
-        // Only extend an established track. Keep the same hard limits on
-        // angular prediction and travel across a gap or a dropped sample.
-        const extra = lead && transit > 0 ? Math.max(lead, Math.min(80, transit * 0.42)) : lead;
-        const age = Math.max(0, t - p.n + extra), dt = Math.min(age, coast);
-        out.x = p.x + vx * dt; out.y = p.y + vy * dt; out.z = p.z + vz * dt;
-        if (turn) out.q.slerpQuaternions(previous, orientation, 1 + Math.min(age, turn) / step).normalize();
-        else out.q.copy(orientation);
+        // Half the reciprocal clock sum estimates one-way transit. Grow
+        // the coast budget only as a timed track earns confidence. Keep
+        // the old 24 m limit without timing and cap timed travel at 60 m.
+        const timed = stableMs && transit > 0;
+        const extra = timed ? Math.min(180, 0.5 * transit) : lead;
+        const age = Math.max(0, t - p.n + extra + phase);
+        const max = timed ? 60 : 24;
+        const dt = Math.min(age, timed ? Math.min(420, 220 + extra + stableMs) : 125, max / speed);
+        const k = 0.4 * dt * dt; // damp acceleration as pilot input can change
+        const x = velocity.x * dt + bend.x * k;
+        const y = velocity.y * dt + bend.y * k;
+        const z = velocity.z * dt + bend.z * k;
+        const d2 = x * x + y * y + z * z, scale = d2 > max * max ? max / Math.sqrt(d2) : 1;
+        out.x = p.x + x * scale; out.y = p.y + y * scale; out.z = p.z + z * scale;
+        const h = Math.min(age, turn);
+        out.q.set(angular.x * h, angular.y * h, angular.z * h, 1).normalize().premultiply(orientation);
         return out;
       },
     };
