@@ -117,7 +117,7 @@
   function next(D) {
     const T = PH[D.id];
     if (D.phase === "betting") {
-      prices(D, 1); D.phase = "post"; D.clock = T.post; if (CBZ.betSlip && CBZ.betSlip.isOpen() && slipOn === D) CBZ.betSlip.close();
+      prices(D, 1); D.phase = "post"; D.clock = T.post; if (!D.dogs && CBZ.horseSound) { const w = D.C.winners || D.C.gate.post(0, {}); CBZ.horseSound.bugle(w.x, w.z); } if (CBZ.betSlip && CBZ.betSlip.isOpen() && slipOn === D) CBZ.betSlip.close();
       const me = D.runners.find((q) => q.mine); if (me) note(me.ride ? "Riders up. " + me.name + " is number " + me.num + ". Get on him in the paddock." : me.name + " goes to the post. " + me.jockey + " rides.", 5);
     } else if (D.phase === "post") start(D);
     else if (D.phase === "racing") { const L = D.run.finishers, q = L[1] ? (L[1].time - L[0].time) * L[1].v : 9; D.photo = q < .45; if (D.photo) { D.phase = "photo"; D.clock = T.photo; } else official(D); }
@@ -188,7 +188,7 @@
         const s = R.gateS + r.p, win = D.phase === "official" && D.run.finishers[0] === r && C.winners && D.clock < PH[D.id].official - 9;
         if (win) { if (!a.home) { a.home = true; a.h = C.winners.heading; } put(a, dt, C.winners.x, C.winners.y, C.winners.z, a.h, { alert: .6 }); a.H.urge = 0; continue; }
         if (D.phase === "official" && D.clock < PH[D.id].official - 9) { a.H.group.visible = false; continue; }
-        C.at(s, r.d, _a); const vd = (r.d - (a.d0 == null ? r.d : a.d0)) / Math.max(.001, dt); a.d0 = r.d; a.dh = lerp(a.dh || 0, Math.atan2(clamp(vd, -2, 2), Math.max(4, r.v)), Math.min(1, dt * 5)); a.H.urge = r.done ? .15 : r.urge; if (r.whip > .6) a.H.whip = 1; put(a, dt, _a.x, _a.y, _a.z, _a.heading + a.dh, { alert: r.v < 2 ? .8 : 0 });
+        C.at(s, r.d, _a); const vd = (r.d - (a.d0 == null ? r.d : a.d0)) / Math.max(.001, dt); a.d0 = r.d; a.dh = lerp(a.dh || 0, Math.atan2(clamp(vd, -2, 2), Math.max(4, r.v)), Math.min(1, dt * 5)); a.H.urge = r.done ? .15 : r.urge; if (r.whip > .6) { a.H.whip = 1; if (CBZ.horseSound && !a.cr) CBZ.horseSound.crack(_a.x, _a.z); a.cr = true; } else a.cr = false; put(a, dt, _a.x, _a.y, _a.z, _a.heading + a.dh, { alert: r.v < 2 ? .8 : 0 });
       }
     }
     if (D.riding) ride(D, dt);
@@ -219,7 +219,7 @@
         : [n(by[0]) + " by " + how + ", then " + n(by[1]) + " and " + n(by[2] || by[1]) + ".", "The favourite, " + fav.name + ", is " + (fr.place < 4 ? "right there in " + th[fr.place] : th[fr.place] + " and has it to do") + ".", n(by[1]) + (gap < 1 ? " keeps " + n(by[0]) + " honest." : " chases, " + how + " back."), "Last of them is " + n(last) + ", " + Math.round(L(by[0], last)) + " lengths off it."][(D.nCall + D.no) % 4];
     } D.call = s;
   }
-  function bang(D) { if (CBZ.sfx) try { CBZ.sfx("gate"); } catch (e) {} void D; }
+  function bang(D) { const H = CBZ.horseSound; if (H) { D.C.gate.post(0, _a); H.gate(_a.x, _a.z); } }
 
   // ================================================================ YOU, ON HIS BACK
   function canMount(D) { const me = D.runners.find((q) => q.mine && q.ride), a = me && D.actors && D.actors[me.num - 1]; return a && !D.riding && D.phase === "post" ? a : null; }
