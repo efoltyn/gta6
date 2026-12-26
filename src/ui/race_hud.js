@@ -110,9 +110,10 @@
     if (id) FACES.set(id, F); ASK.push(F); return F;
   }
   function sitting() {
-    const F = ASK[0], p = CBZ.cityMugshotSoon ? CBZ.cityMugshotSoon(F.spec, { w: 256, h: 256, frame: "bust", clear: true }) : false;
+    const F = ASK[0], beast = !!(F.spec && F.spec.beast),            // (an animal's picture is his head already)
+      p = CBZ.cityMugshotSoon ? CBZ.cityMugshotSoon(F.spec, beast ? { w: 132, h: 132, clear: true } : { w: 256, h: 256, frame: "bust", clear: true }) : false;
     if (p === null) return;
-    ASK.shift(); F.spec = null; F.pic = null; if (!p) return;
+    ASK.shift(); F.spec = null; F.pic = null; if (!p) return; if (beast) { F.pic = p; return; }
     F.pic = document.createElement("canvas"); F.pic.width = F.pic.height = 132;      // the head out of the head and shoulders
     F.pic.getContext("2d").drawImage(p, 70, 25, 108, 108, 0, 0, 132, 132);
   }

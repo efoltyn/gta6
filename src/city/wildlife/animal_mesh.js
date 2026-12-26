@@ -71,7 +71,7 @@
       j: { pelvis: [-.315, .88], loin: [-.115, .86], chest: [.09, .86], n0: [.405, .805], n1: [0.4979, 0.9671], n2: [0.585, 1.073], head: [0.662, 1.165], blade: [.245, .93], S: [.395, .675], E: [.265, .57], C: [.30, .305], F: [.297, .11], hip: [-.335, .80], K: [-.25, .575], A: [-.432, .345], f: [-.42, .112] },
       zf: .088, zh: .094, footF: .350, footH: -.368, saddle: [.10, .952, .168], half: .166, belly: .50, length: .97, eye: [.7779, 1.2254, .0544, .0205], ear: [.672, 1.252, .048],
       tail: [[-.468, .925], [-.518, .79], [-.525, .62], [-.528, .44]],
-      move: { gait: "horse", lie: "horse", carry: -.10, grazeHead: 1.36, nod: .05, tailRun: .5, swish: 3, toe: .078, runNeck: .36, feet: "hoof" },
+      move: { gait: "horse", lie: "horse", carry: -.10, grazeHead: 1.36, nod: .05, runNod: .17, tailRun: .5, swish: 3, toe: .078, runNeck: .42, feet: "hoof" },
     },
   };
 
@@ -111,7 +111,7 @@
       if (o.belly) y -= o.belly * body * ss(.62, .50, y) * ss(-.35, -.1, x) * ss(.3, .1, x);
       if (o.crest) { const c = nk * o.crest; x -= c * .7 * ss(0, .25, y - x - .45); y += c * ss(0, .25, y - x - .45); }
       if (o.neck) { const c = nk * o.neck, m = .80 * x + .45 - y; x += m * c * .28; y -= m * c * .35; }
-      if (o.bone) { const f = x > .05, c = along(f ? LEGLINE.f : LEGLINE.h, y), zc = (f ? .088 : .094) * (z < 0 ? -1 : 1), k = leg * o.bone; x = c + (x - c) * (1 + k); z = zc + (z - zc) * (1 + k); if (leg > .6 && Math.abs(z) < .008) z = .008 * (z < 0 ? -1 : 1); }
+      if (o.bone) { const f = x > .05, c = along(f ? LEGLINE.f : LEGLINE.h, y), zc = (f ? .088 : .094) * (z < 0 ? -1 : 1), k = leg * o.bone * ss(0, .035, A); x = c + (x - c) * (1 + k); z = zc + (z - zc) * (1 + k); }
       if (hd > 0) {
         const px = x - N.j.head[0], py = y - N.j.head[1], t = (px * N.hx[0] + py * N.hx[1]) / N.hl, u = (px * N.hu[0] + py * N.hu[1]) / N.hl; let dt = t * (o.head || 0), du = 0;
         if (o.dish) du = -o.dish * 2.2 * Math.exp(-Math.pow((t - .5) / .2, 2)) * ss(-.05, .12, u);
