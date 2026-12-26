@@ -1380,7 +1380,7 @@
      globalThis.__cbzFragFlags |= 1. Only cut surfaces compile a masked variant,
      and this gentle post-boot pass queues those ~15-25 unique visible programs
      while OPEN.length < 2 so Drop #1 hits zero synchronous compiles. */
-  const MASK_WARM = { mode: "", lightSig: "", list: null, i: 0, done: false, slowRun: 0 };
+  const MASK_WARM = { mode: "", lightSig: "", list: null, i: 0, done: false, slowRun: 0, inFlight: null, pollTick: 0 };
   function collectCutSurfaces(sc) {
     const isCut = globalThis.__cbzIsCutSurface;
     if (typeof isCut !== "function") return [];
@@ -1410,12 +1410,21 @@
     return out;
   }
   function maskWarmStep(dt) {
-    if (!LAZY || CBZ.cardUp || OPEN.length >= 2) return;
+    if (!LAZY || CBZ.cardUp || playFrames < 180 || PUMP.cur || OPEN.length > 0 || dt >= 0.025) return;
     if (typeof globalThis.__cbzIsCutSurface !== "function") return;
+    if (MASK_WARM.inFlight) {
+      if (((++MASK_WARM.pollTick) & 3) !== 0) return;
+      const p = MASK_WARM.inFlight;
+      let ready = !p.program || p.cbzLinked === true;
+      if (!ready) { try { ready = !p.isReady || p.isReady() === true; } catch (e) { ready = true; } }
+      if (!ready) return;
+      MASK_WARM.inFlight = null;
+      return;
+    }
     const r = CBZ.renderer, sc = CBZ.scene, cam = CBZ.camera, g = CBZ.game;
     if (!r || !r.isWebGLRenderer || !sc || !sc.fog || !cam || !g || g.state !== "playing") return;
     const netActive = !!(CBZ.net && CBZ.net.active);
-    if (netActive && dt > 0.025 && ++MASK_WARM.slowRun % 4) return;
+    if (netActive && ++MASK_WARM.slowRun % 4) return;
     const mode = g.mode || "?";
     if (!cachedLights) {
       if (CBZ.lightPinApply) { try { CBZ.lightPinApply(); } catch (e) {} }
@@ -1428,11 +1437,11 @@
       MASK_WARM.lightSig = lightSig;
       MASK_WARM.list = collectCutSurfaces(sc);
       MASK_WARM.i = 0;
+      MASK_WARM.inFlight = null;
       MASK_WARM.done = MASK_WARM.list.length === 0;
       return;
     }
     if (MASK_WARM.done || MASK_WARM.i >= MASK_WARM.list.length) { MASK_WARM.done = true; return; }
-    const t0 = performance.now();
     const entry = MASK_WARM.list[MASK_WARM.i++];
     if (!entry || !entry.obj || !entry.mat) return;
     const mm = entry.mat;
@@ -1454,6 +1463,11 @@
       STAND_IN.fog = sc.fog; STAND_IN.environment = sc.environment; STAND_IN.background = sc.background;
       STAND_IN._lights = cachedLights; STAND_IN._objs = [entry.obj];
       compileFrom(r, cam, STAND_IN._objs, {});
+      const newProg = mp ? mp.currentProgram : null;
+      if (newProg && newProg !== prevProg && newProg.program && newProg.cbzLinked !== true) {
+        MASK_WARM.inFlight = newProg;
+        MASK_WARM.pollTick = 0;
+      }
       try { const gl = r.getContext(); if (gl && gl.flush) gl.flush(); } catch (e) {}
     } finally {
       STAND_IN._lights = null; STAND_IN._objs = null;
@@ -1473,7 +1487,6 @@
       }
     }
     if (MASK_WARM.i >= MASK_WARM.list.length) MASK_WARM.done = true;
-    if (netActive && performance.now() - t0 >= 2.5) return;
   }
   CBZ.onAlways(1.3, function (dt) {
     const g = CBZ.game, r = CBZ.renderer, cfg = CBZ.CONFIG || {};

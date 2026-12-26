@@ -167,7 +167,7 @@ const PATCHES = [
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n",
     "\t\tthis._normalizationScale = array !== undefined ? getNormalizationScale( array ) : undefined;\n\t\t" + ["_cbzArr", "_cbzSeen", "_cbzUploadCb", "_cbzUploaded", "_cbzGone", "_cbzGO", "_cbzPrevCb", "_cbzOn", "_cbzTurn",
       "_cbzBytes", "_cbzHv", "_cbzHeld", "_cbzDrop", "_cbzZ", "_cbzFresh", "_cbzWas", "_cbzQ", "_cbzQn", "_cbzSheet", "_cbzKeep", "_cbzPack", "_cbzBuf", "_cbzNoPack", "_cbzPkIndex", "_cbzAsk", "_cbzN",
-      "_cbzBO", "_cbzAK", "_cbzBD", "_cbzIdxF", "_cbzIdxV"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferAttribute: one shape"],
+      "_cbzBO", "_cbzAK", "_cbzBD"].map((k) => "this." + k + " = ").join("") + "undefined;\n", 1, "BufferAttribute: one shape"],
   ["build/three.core.js",
     { of: "class InterleavedBuffer {", text: "\t\tthis.uuid = generateUUID();\n" },
     "\t\tthis.uuid = generateUUID();\n\t\tthis._cbzBO = this._cbzAK = this._cbzBD = undefined;\n", 1, "InterleavedBuffer: one shape (WebGLAttributes slot)"],
@@ -787,16 +787,13 @@ function _cbzQuatCb() { this._e.setFromQuaternion( this, undefined, false ); }
   ["build/three.module.js",
     "\t\t\trenderItem.material = material;\n\t\t\trenderItem.materialVariant = materialVariant( object );\n",
     "\t\t\trenderItem.material = material;\n\t\t\trenderItem.programId = _pId;\n\t\t\trenderItem.materialId = material.id;\n\t\t\trenderItem.materialVariant = materialVariant( object );\n", 1, "getNextRenderItem(reuse): store programId + materialId"],
-  // ---- ROUND 11: DUMMY LIGHT CONSTANT VIEW POS + INDEX UPDATE SKIP ON VAO HIT ----
+  // ---- ROUND 11: DUMMY LIGHT CONSTANT VIEW POS ----
   ["build/three.module.js",
     "\t\t\t} else if ( light.isSpotLight ) {\n\n\t\t\t\tconst uniforms = state.spot[ spotLength ];\n\n\t\t\t\tuniforms.position.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tuniforms.position.applyMatrix4( viewMatrix );\n\n\t\t\t\tuniforms.direction.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tvector3.setFromMatrixPosition( light.target.matrixWorld );\n\t\t\t\tuniforms.direction.sub( vector3 );\n\t\t\t\tuniforms.direction.transformDirection( viewMatrix );\n\n\t\t\t\tspotLength ++;\n",
     "\t\t\t} else if ( light.isSpotLight ) {\n\n\t\t\t\tconst uniforms = state.spot[ spotLength ];\n\n\t\t\t\tif ( uniforms.color.r === 0 && uniforms.color.g === 0 && uniforms.color.b === 0 ) { // CBZ: constant dummy spot light skips uniform3fv IPC\n\n\t\t\t\t\tuniforms.position.set( 0, - 4000, 0 );\n\t\t\t\t\tuniforms.direction.set( 0, 1, 0 );\n\n\t\t\t\t} else {\n\n\t\t\t\t\tuniforms.position.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\t\tuniforms.position.applyMatrix4( viewMatrix );\n\n\t\t\t\t\tuniforms.direction.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\t\tvector3.setFromMatrixPosition( light.target.matrixWorld );\n\t\t\t\t\tuniforms.direction.sub( vector3 );\n\t\t\t\t\tuniforms.direction.transformDirection( viewMatrix );\n\n\t\t\t\t}\n\n\t\t\t\tspotLength ++;\n", 1, "WebGLLights.setupView: constant black dummy SpotLight"],
   ["build/three.module.js",
     "\t\t\t} else if ( light.isPointLight ) {\n\n\t\t\t\tconst uniforms = state.point[ pointLength ];\n\n\t\t\t\tuniforms.position.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\tuniforms.position.applyMatrix4( viewMatrix );\n\n\t\t\t\tpointLength ++;\n",
     "\t\t\t} else if ( light.isPointLight ) {\n\n\t\t\t\tconst uniforms = state.point[ pointLength ];\n\n\t\t\t\tif ( uniforms.color.r === 0 && uniforms.color.g === 0 && uniforms.color.b === 0 ) { // CBZ: constant dummy point light skips uniform3fv IPC\n\n\t\t\t\t\tuniforms.position.set( 0, - 4000, 0 );\n\n\t\t\t\t} else {\n\n\t\t\t\t\tuniforms.position.setFromMatrixPosition( light.matrixWorld );\n\t\t\t\t\tuniforms.position.applyMatrix4( viewMatrix );\n\n\t\t\t\t}\n\n\t\t\t\tpointLength ++;\n", 1, "WebGLLights.setupView: constant black dummy PointLight"],
-  ["build/three.module.js",
-    "\t\tif ( updateBuffers ) saveCache( object, geometry, program, index );\n\n\t\tif ( index !== null ) {\n\n\t\t\tattributes.update( index, gl.ELEMENT_ARRAY_BUFFER );\n\n\t\t}\n",
-    "\t\tif ( updateBuffers ) saveCache( object, geometry, program, index );\n\n\t\tif ( index !== null ) {\n\n\t\t\tif ( updateBuffers || index._cbzIdxF !== _cbzCard.t || index._cbzIdxV !== index.version ) { // CBZ: skip redundant index update on VAO hit\n\n\t\t\t\tattributes.update( index, gl.ELEMENT_ARRAY_BUFFER );\n\t\t\t\tindex._cbzIdxF = _cbzCard.t;\n\t\t\t\tindex._cbzIdxV = index.version;\n\n\t\t\t}\n\n\t\t}\n", 1, "WebGLBindingStates.setup: skip redundant index update on VAO hit"],
   // 8a) renderObjects inlined layer mask
   ["build/three.module.js",
     "\t\t\t\tif ( object.layers.test( camera.layers ) ) {\n",

@@ -1740,7 +1740,9 @@
     const cnt = im.count;
     if (!cnt) return true;
     if (im.boundingSphere === null) im.computeBoundingSphere();      // (three sorts by it, and rays start with it: measured on the whole pool, before the swap)
-    const M = im.instanceMatrix, ver = M.version;
+    const M = im.instanceMatrix;
+    if (M && M._cbzPack) return false;
+    const ver = M.version;
     S.whole += cnt * rec.tri;
     // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
     V.limit = Math.min(u.packFar ? V.far : 1e9, (u.drawAir || u.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : u.drawDist || 1e9);
