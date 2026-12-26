@@ -4,7 +4,7 @@
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
 <script src="src/core/nozoom.js?v=nz1121"></script>
-<script src="src/core/phoneprompts.js?v=pp1217b"></script>
+<script src="src/core/phoneprompts.js?v=pp1217b+frboot"></script>
 
 <meta name="apple-mobile-web-app-capable" content="yes" />
 <meta name="mobile-web-app-capable" content="yes" />
@@ -20,13 +20,13 @@
 <link rel="stylesheet" href="css/hud.css?v=map2+nukerocket1213+trunkped1214+fix1214+front1221+map1224">
 <link rel="stylesheet" href="css/survival_hud.css?v=pace1015">
 <link rel="stylesheet" href="css/screens.css?v=answers1224">
-<link rel="stylesheet" href="css/shark_title.css?v=thumb1222b">
-<link rel="stylesheet" href="css/mobile.css?v=answers1224+thumb1222b+front1221">
+<link rel="stylesheet" href="css/shark_title.css?v=thumb1222b+frboot">
+<link rel="stylesheet" href="css/mobile.css?v=answers1224+thumb1222b+frboot+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=one1224">
 <link rel="stylesheet" href="css/campaign.css?v=answers1224">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
-<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b">
+<link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot">
 <meta name="description" content="Five islands kilometres apart on one sea: real shops, banks with vaults, police, hotels, night, and people who react to what they see. Fly or sail between them.">
 <script>window.CBZ=Object.assign(window.CBZ||{},{"START_MODE":"archipelago"});</script>
 </head>
@@ -48,6 +48,11 @@
 (function(){try{var C=window.CBZ||{},m=null;
 try{m=new URLSearchParams(location.search).get("mode");}catch(e){}
 if(!m)m=C.START_MODE;
+if(C.FRONTIER || new URLSearchParams(location.search).get("frontier")==="1"){
+  document.body.classList.add("frontier-boot");
+  document.title="Frontier";
+  if(!m)m="city";
+}
 if(!m){try{m=localStorage.getItem("cbz.hub.last");}catch(e){}}
 var cls={city:["mode-city"],survival:["mode-survival"],gungame:["mode-gungame"],sharksim:["mode-survival","mode-sharksim"],archipelago:["mode-survival","mode-archipelago"],escape:[]}[m];
 if(!cls)return;
@@ -231,9 +236,11 @@ document.body.appendChild(b);}}catch(e){}})();
 
     
     <div class="mode-city-only">
+      
       <div class="hub-kicker">Open-world crime</div>
       <div class="logo">GANG <span class="z">LIFE</span></div>
       <div class="sub">Make money any way you can. Cops escalate to five stars.</div>
+      
       
       <div class="origin-label">Choose your story</div>
       <div id="originSelect" class="origin-select" aria-label="Choose your story">
