@@ -260,8 +260,8 @@
       topW: [[-0.5, 0.30], [0.05, 0.32], [0.3, 0.26], [0.5, 0.14]],
       wide: 0.94, heelR: 0.07, heelP: 2.8, toeR: 0.30, toeP: 1.35,
       sole: { heel: 0.36, fore: 0.07, spring: 0.03, welt: 0.03, arch: 0.13, color: 0x3a2616, n: 7 },
-      shaft: [1.72, 0.50, 0.36], scallop: 0.14, tabs: true,
-      hem: 1.38, tuck: true, flex: [-0.08, 0.14],
+      shaft: [2.50, 0.53, 0.40], scallop: 0.26, tabs: true,            // (a foot high: half way up the calf)
+      hem: 2.04, tuck: true, flex: [-0.08, 0.14],
     },
     // a jockey's: thin as a glove, up to the knee, a brown top
     jockey: {
@@ -333,6 +333,18 @@
     flipflop: { foot: 0.08, footbed: 0x26272b, straps: "thong", hem: 0.84, flex: [-0.35, 0.85] },
     bare: { foot: 0, hem: 0.80, flex: [-0.35, 0.85] },
   };
+  /* BOOTS WITH WORK IN THEM: the cowboy boot again, with `art` on it (buildArt): shaft: its own colour;
+     rows: stitching, one colour a row; inlay "rose" | "star" | "shoe"; toe: a tip of other hide (metal: a
+     silver one); croc: the foot is scales; low: a roper's short shaft and flat heel. */
+  const bootOf = (id, art, more) => { STYLES[id] = Object.assign({}, STYLES.cowboy, { art: art }, more); STYLES[id].sole = Object.assign({}, STYLES.cowboy.sole, more && more.sole); };
+  bootOf("boot_roper", { rows: [0xb98a4a] }, { shaft: [2.05, 0.51, 0.38], scallop: 0.10, toeR: 0.20, toeP: 1.9, hem: 1.62, sole: { heel: 0.24, arch: 0.06, color: 0x1c1917 } });
+  bootOf("boot_work", { shaft: 0x7a5a38, rows: [0xd8c49a, 0xd8c49a] }, { toeR: 0.21, toeP: 2.0 });
+  bootOf("boot_stitch", { shaft: 0x2f3f52, rows: [0xe6d7b4, 0xc9763a, 0xe6d7b4, 0x7aa0b8], bug: 0xe6d7b4 });
+  bootOf("boot_red", { shaft: 0x7a1f1f, rows: [0xf0e4c8, 0x1a1412, 0xf0e4c8], inlay: "shoe", ink: 0xf0e4c8, toe: 0x7a1f1f, bug: 0xf0e4c8 });
+  bootOf("boot_rose", { shaft: 0x15110f, rows: [0xb9893c, 0xb9893c], inlay: "rose", ink: 0xa8252f, bug: 0xb9893c });
+  bootOf("boot_star", { shaft: 0x1f3357, rows: [0xf0ece0, 0xa32a2a, 0xf0ece0], inlay: "star", ink: 0xf0ece0, bug: 0xf0ece0 });
+  bootOf("boot_croc", { shaft: 0x3a2214, rows: [0xb9893c, 0x6d4a2a, 0xb9893c], croc: 1 });
+  bootOf("boot_silver", { shaft: 0x100e0d, rows: [0x9aa0a8, 0x9aa0a8, 0x9aa0a8], inlay: "rose", ink: 0xb6bac1, croc: 1, toe: 0xb6bac1, metal: 1, heel: 0xb6bac1 });
   for (const k in STYLES) STYLES[k].id = k;
   /* A FOOT OF EACH KIND: who has one boot, and who found the other in a bin.
      [right, left], each a style and the colour it has instead of the outfit's
@@ -443,7 +455,7 @@
       if (st.tabs && !far) {
         for (const sx of [-1, 1]) {
           const x = sx * (hx * 1.03 + 0.012);
-          band(tr, [[x, top - 0.28, cz], [x, top + 0.10, cz]], [[sx, 0, 0], [sx, 0, 0]], [[0, 0, 1], [0, 0, 1]], 0.05, 0.025);
+          band(tr, [[x, top - 0.26, cz], [x, top + 0.05, cz]], [[sx, 0, 0], [sx, 0, 0]], [[0, 0, 1], [0, 0, 1]], 0.05, 0.025);
         }
       }
     }
@@ -526,6 +538,7 @@
       trim: tr.I.length ? tr.geo("shoe-sole~" + st.id + "~" + lod) : null,
       trimColor: st.sole.color,
       skin: null,
+      art: st.art && !far ? buildArt(st) : null,
     };
   }
   // open styles: the slot (painted) is the straps; the sole is trim; the foot is skin
@@ -600,6 +613,40 @@
       skin: foot.geo("foot~" + side + "~" + lod + "~" + lift),
     };
   }
+  /* THE WORK ON A BOOT, one mesh with its own colours laid on the leather: what the shaft is made of, rows of
+     stitching round a flame before and behind, roses let into it, a stitched bug on the instep, a tip on the toe. */
+  function buildArt(st) {
+    const A = st.art, P = [], C = [], I = [], cz = ANKLE_Z, top = st.shaft[0], hx = st.shaft[1] * SHAFT_X, hz = st.shaft[2] * SHAFT_Z, y2 = Math.min(top - 0.3, st.hem + 0.02), sc = st.scallop || 0;
+    const put = (p, hex, k) => { k = k || 1; P.push(p[0], p[1], p[2]); C.push(Math.min(1, (hex >> 16 & 255) / 255 * k), Math.min(1, (hex >> 8 & 255) / 255 * k), Math.min(1, (hex & 255) / 255 * k)); return P.length / 3 - 1; };
+    const quad = (a, b, c, d, n) => { const v = (i, j) => P[i * 3 + j], u = [0, 1, 2].map((j) => v(b, j) - v(a, j)), w = [0, 1, 2].map((j) => v(d, j) - v(a, j)), x = (u[1] * w[2] - u[2] * w[1]) * n[0] + (u[2] * w[0] - u[0] * w[2]) * n[1] + (u[0] * w[1] - u[1] * w[0]) * n[2]; if (x >= 0) I.push(a, b, d, b, c, d); else I.push(a, d, b, b, d, c); };
+    // on the shaft: th round it from the front, y up it, off proud of it
+    const kOf = (y) => (y < 0.85 ? lerp(0.80, 0.86, clamp01((y - 0.55) / 0.30)) : y < y2 ? lerp(0.86, 0.97, (y - 0.85) / (y2 - 0.85)) : y < top - 0.12 ? lerp(0.97, 1.01, (y - y2) / (top - 0.12 - y2)) : lerp(1.01, 1.05, clamp01((y - top + 0.12) / 0.08)));
+    const on = (th, y, off) => { const k = kOf(y), sn = Math.sin(th), c = Math.cos(th), n = nrm([sn / hx, 0, c / hz]); return { p: [hx * k * spow(sn, 0.8) + n[0] * off, y, cz + hz * (k + 0.03 * (1 - k) / 0.2) * spow(c, 0.8) + n[2] * off], n }; };
+    const lip = (th) => top - sc * Math.pow(Math.abs(Math.cos(th)), 3);
+    // on the foot: z along it, th over it (0 and PI the two sides, PI/2 the top)
+    const foot = (z, th, off) => { const S = upperSec(st, z), q = secPt(S, th, [0, 0, 0]), r = secPt(S, th + 0.02, [0, 0, 0]), t = upperSec(st, z + 0.02), v = secPt(t, th, [0, 0, 0]), a = [r[0] - q[0], r[1] - q[1], r[2] - q[2]], b = [v[0] - q[0], v[1] - q[1], v[2] - q[2]]; let n = nrm([a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]); if (n[0] * Math.cos(th) + n[1] * Math.sin(th) < 0) n = [-n[0], -n[1], -n[2]]; return { p: [q[0] + n[0] * off, q[1] + n[1] * off, q[2] + n[2] * off], n }; };
+    const cord = (Q, w, hex) => { let a0 = -1, b0 = -1; Q.forEach((q, i) => { const a = Q[Math.max(0, i - 1)].p, b = Q[Math.min(Q.length - 1, i + 1)].p, t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], s = nrm([q.n[1] * t[2] - q.n[2] * t[1], q.n[2] * t[0] - q.n[0] * t[2], q.n[0] * t[1] - q.n[1] * t[0]]), k = i & 1 ? 1.08 : 0.80, x = put([q.p[0] - s[0] * w, q.p[1] - s[1] * w, q.p[2] - s[2] * w], hex, k), y = put([q.p[0] + s[0] * w, q.p[1] + s[1] * w, q.p[2] + s[2] * w], hex, k); if (i) quad(a0, b0, y, x, q.n); a0 = x; b0 = y; }); };
+    const skin = (f, U, V, hex, wrap) => { const id = []; for (let i = 0; i <= U; i++) { const r = []; for (let j = 0; j <= V; j++) { const q = f(i / U, j / V); r.push(put(q.p, q.hex != null ? q.hex : hex, q.k)); if (i && j) quad(id[i - 1][j - 1], r[j - 1], r[j], id[i - 1][j], q.n); } id.push(r); } void wrap; };
+    if (A.shaft != null) skin((u, v) => { const th = u * Math.PI * 2, y = lerp(0.94 + 0.10 * Math.cos(th), lip(th), v), q = on(th, y, 0.006); q.k = v < 0.02 || v > 0.93 ? 0.72 : 1; return q; }, 32, 12, A.shaft);
+    for (const s of [-1, 1]) cord(Array.from({ length: 9 }, (_, i) => on(s * Math.PI / 2, lerp(0.70, lip(s * Math.PI / 2) + 0.02, i / 8), 0.016)), 0.016, A.rows[0]);
+    const H = top - 0.98;                             // (the flame: nested rows, a point at the top, a waist, a round foot)
+    (A.rows || []).forEach((hex, j) => { for (const back of [0, Math.PI]) { const k = 1 - j * 0.20, Q = []; for (let i = 0; i <= 30; i++) { const u = i / 30 * 2 - 1, e = Math.abs(u), w = Math.sin(Math.PI * Math.pow(1 - e, 0.72)) * (1.16 * k) + 0.05, y = 1.04 + j * 0.10 + H * k * (0.92 * Math.pow(1 - e, 0.9) - 0.13 * Math.sin(Math.PI * 2 * (1 - e))); Q.push(on(back + Math.sign(u) * w * (u ? 1 : 0), Math.min(y, lip(back) - 0.07 - j * 0.12), 0.013)); } cord(Q, 0.0100, hex); } });
+    const patch = (th, y, pts, hex, k) => { const c = on(th, y, 0.030), m = put(c.p, hex, (k || 1) * 1.12), id = pts.map(([a, b]) => put(on(th + a, y + b, 0.021).p, hex, k)); for (let i = 0; i < id.length; i++) { const a = id[i], b = id[(i + 1) % id.length]; quad(m, a, b, b, c.n); } };
+    const rosette = (th, y, r) => { for (let i = 0; i < 5; i++) { const g = i / 5 * 6.283 + 0.3; patch(th + Math.cos(g) * r * 1.5, y + Math.sin(g) * r * 0.62, Array.from({ length: 7 }, (_, q) => [Math.cos(q * 0.898) * r * 1.25, Math.sin(q * 0.898) * r * 0.52]), A.ink, 0.86 + 0.07 * i); } patch(th, y, Array.from({ length: 6 }, (_, q) => [Math.cos(q * 1.047) * r * 0.7, Math.sin(q * 1.047) * r * 0.3]), A.ink, 1.25); };
+    const leaf = (th, y, a, l) => patch(th + Math.cos(a) * l, y + Math.sin(a) * l * 0.42, [[-1, 0], [-0.3, 0.34], [1, 0], [-0.3, -0.34]].map(([u, v]) => [(u * Math.cos(a) - v * Math.sin(a)) * l, (u * Math.sin(a) + v * Math.cos(a)) * l * 0.42]), A.metal ? 0x8f959d : 0x2f6a3e);
+    for (const b of [0, Math.PI]) {
+      if (A.inlay === "rose") { rosette(b, 1.72, 0.150); for (const [a, l] of [[0.6, 0.34], [2.5, 0.34], [3.9, 0.32], [5.5, 0.32]]) leaf(b, 1.72, a, l); rosette(b, 1.28, 0.085); rosette(b + Math.PI / 2, 1.95, 0.110); for (const a of [1.57, 4.71]) leaf(b + Math.PI / 2, 1.95, a, 0.30); }
+      if (A.inlay === "star") for (const [th, y, r] of [[b, 1.70, 0.62], [b + Math.PI / 2, 2.0, 0.36]]) patch(th, y, Array.from({ length: 10 }, (_, i) => { const g = i / 10 * 6.283 + 1.571, q = i & 1 ? 0.42 : 1; return [Math.cos(g) * r * q, Math.sin(g) * r * q * 0.42]; }), A.ink);
+      if (A.inlay === "shoe") { cord(Array.from({ length: 15 }, (_, i) => { const g = (i / 14 - 0.5) * 4.9 - 1.571; return on(b + Math.cos(g) * 0.42, 1.72 + Math.sin(g) * 0.21, 0.017); }), 0.030, A.ink); rosette(b, 1.72, 0.055); }      // (a horseshoe)
+    }
+    // the foot: scales, the tip, the bug
+    if (A.croc) skin((u, v) => { const z = lerp(-0.49, A.metal ? 0.42 : 0.485, u), th = lerp(-0.18, Math.PI + 0.18, v), q = foot(z, th, 0.010), i = Math.round(u * 34), j = Math.round(v * 26); q.k = (i % 3 === 0 || (j + (Math.floor(i / 3) & 1)) % 3 === 0) ? 0.45 : 1.12; q.p[1] += q.k > 1 ? 0.006 : 0; return q; }, 34, 26, A.shaft != null ? A.shaft : 0x3a2214);
+    if (A.toe != null) skin((u, v) => { const th = lerp(-0.2, Math.PI + 0.2, v), z = lerp(A.metal ? 0.395 : 0.27 + 0.09 * Math.abs(Math.cos(th)), 0.492, u), q = foot(z, th, A.metal ? 0.020 : 0.010); q.k = A.metal ? 0.8 + 0.35 * Math.pow(Math.sin(th), 2) - (u < 0.05 ? 0.3 : 0) : u < 0.08 ? 0.6 : 1; return q; }, 8, 14, A.toe);
+    if (A.heel != null) skin((u, v) => { const th = lerp(-0.5, 0.5, u) * 3.6 + Math.PI, S = 0.262, y = lerp(0.03, 0.30, v); return { p: [Math.sin(th) * S * 0.92, y, -0.30 + Math.cos(th) * 0.225], n: [Math.sin(th), 0, Math.cos(th)], k: v < 0.1 || v > 0.9 ? 0.7 : 0.9 + 0.2 * Math.abs(Math.sin(u * 9)) }; }, 16, 4, A.heel);
+    if (A.bug != null) for (const w of [0, 1]) cord(Array.from({ length: 17 }, (_, i) => { const u = i / 16 * 2 - 1, e = Math.abs(u); return foot(0.30 - w * 0.045 - 0.15 * Math.pow(e, 1.5) + 0.045 * Math.cos(u * 9.4), Math.PI / 2 + u * (1.0 - w * 0.16), 0.012); }), 0.0075, A.bug);
+    const g = new THREE.BufferGeometry(), n = P.length / 3, f = new Uint8Array(n * 4); for (let i = 0; i < n; i++) f[i * 4 + 3] = 128;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(C), 3)); g.setAttribute("bodyFx", new THREE.BufferAttribute(f, 4, true)); g.setIndex(I); g.computeVertexNormals(); g.computeBoundingSphere(); g.name = "shoe-art~" + st.id; g._shared = true; g.userData._shared = true; return g;
+  }
   const GEO = Object.create(null);
   (CBZ.heldShelves = CBZ.heldShelves || []).push(GEO);        // (core/heldpack.js: what waits here unread is packed)
   function geometry(style, lod, side) {
@@ -615,6 +662,12 @@
   function trimMat(hex) { const f = CBZ.bodyMat || CBZ.cmat; return f ? f(hex) : new THREE.MeshLambertMaterial({ color: hex }); }
 
   // ------------------------------------------------------------ fitting
+  // what is stitched on it (a boot of the western store's), or nothing
+  function artOn(m, G) {
+    let a = m.userData.art; if (!G.art) { if (a) a.visible = false; return; }
+    if (!a) { a = m.userData.art = new THREE.Mesh(G.art, CBZ.wornKit ? CBZ.wornKit.material(true, null) : new THREE.MeshLambertMaterial({ vertexColors: true })); a.name = "shoe_art"; a.receiveShadow = true; m.add(a); }
+    a.geometry = G.art; a.visible = true;
+  }
   /* Put `style` on a leg character.js built (leg.userData.foot is the ankle
      pivot group, foot.userData.dims its size). Reuses the slot mesh if there
      is one, so skinSlots.shoes / leg.userData.cap keep their identity. */
@@ -647,6 +700,7 @@
       if (!sk) { sk = new THREE.Mesh(G.skin, trimMat(skin)); sk.name = "shoe_foot"; sk.castShadow = false; sk.receiveShadow = true; m.add(sk); m.userData.skinFoot = sk; }
       sk.geometry = G.skin; sk.material = trimMat(skin); sk.visible = true;
     } else if (sk) sk.visible = false;
+    artOn(m, G);
     foot.userData.flex = st.flex.slice();
     foot.userData.style = st.id;
     // THE LEG ENDS INSIDE THE SHOE: bare skin at the ankle pivot, a trouser
@@ -767,6 +821,7 @@
       m.geometry = G.upper;
       if (m.userData.trim && G.trim) m.userData.trim.geometry = G.trim;
       if (m.userData.skinFoot && G.skin) m.userData.skinFoot.geometry = G.skin;
+      artOn(m, G);
     }
   }
 
