@@ -56,7 +56,7 @@
   const THREE = window.THREE;
   const g = CBZ.game;
   const RACE = CBZ.race || {};
-  if (!RACE.session || !RACE.physics || !RACE.car || !RACE.core || !RACE.ai) return;
+  if (!RACE.session || !RACE.physics || !RACE.car || !RACE.core || !RACE.ai || !CBZ.raceHud) return;
   const RC = RACE.core, D = RC.DIMS;
 
   const FIELD = 10, LAPS = 5, HOME_SLOT = 5, HOME_NUMBER = 17;
@@ -77,7 +77,7 @@
     hz: [], hzT: 0,          // people on the racing surface, as {s, u} for the drivers
     onGrid: false,           // every car is in its grid box and nothing has moved
     live: false,             // the field is being stepped with nobody at the wheel
-    stepped: -1, frame: 0, poseT: 0, pylonT: 0, lampsT: 0, lastLit: 0, green: false,
+    stepped: -1, frame: 0, poseT: 0, pylonT: 0,
   };
 
   /* the start-light tone (880 Hz a lamp, 1320 Hz the green), on the game's one audio context */
@@ -158,18 +158,19 @@
         field: FIELD, laps: LAPS, playerSlot: HOME_SLOT, playerNumber: HOME_NUMBER, coolPlayer: false,
         on: {
           lights(n, green) {
-            F.lastLit = n; F.green = green; F.lampsT = green ? 1.4 : 0;
             const st = sw.stadium; if (st.venue) st.venue.setLights(n, green);
+            CBZ.raceHud.lights(n, green);
             if (n || green) beep(green);
           },
-          flash(text) { hudFlash(text); },
+          flash: say,
           finish(e, place) {
             const pay = SEASON() ? SEASON().flag(place) : 0;
+            CBZ.raceHud.finish({ place, time: e.finishT, rows: rows(F.ses), note: pay ? "+$" + pay.toLocaleString("en-US") : "" });
             if (pay && place && !F.told && CBZ.phoneNotify && CBZ.game.cityOrigin === "racer" && (g.cash || 0) >= 1200) { F.told = true; setTimeout(function () { try { CBZ.phoneNotify({ app: "messages", from: "Dale", text: "That's a car, that money. Go and see the dealer. You can't take number 17 home.", priority: 2 }); } catch (e) {} }, 14000); }
           },
         },
       });
-      F.ses.on.results = function (order) { if (SEASON()) SEASON().results(order); };
+      F.ses.on.results = function (order) { if (F.ses.me && F.ses.me.finishT) CBZ.raceHud.finish({ rows: rows(F.ses) }); if (SEASON()) SEASON().results(order); };
       F.ses.setPlayer(-1);
       F.ses.layGrid();
       F.fx = RACE.car.createFx(THREE, root, { quality: sw.QUALITY });
@@ -202,7 +203,7 @@
       if (!rec) { visual.dispose(); return; }
       rec._raceCar = true; rec._raceEntry = e; rec.owned = true; rec.stolen = false;
       rec._raceHelm = helm;
-      const fc = { e, visual, rec, view };
+      const fc = { e, visual, rec, view, paint: F._buildLiv[e.i].base }; faceOf(e.name);
       F.cars.push(fc);
       pose(fc, 0, false);
       return;
@@ -259,7 +260,7 @@
     if (F.fx) { F.fx.dispose(); F.fx = null; }
     dropStaff();
     F.cars = []; F.board = null; F.ses = null; F.built = false; F.onGrid = false; F.live = false;
-    hudShow(false);
+    CBZ.raceHud.stop();
   }
   const byRec = (rec) => { for (const fc of F.cars) if (fc.rec === rec) return fc; return null; };
 
@@ -369,7 +370,7 @@
       if (F.onGrid && S.phase === "idle" && atGridBox(e)) {
         const R = SEASON(), kind = R ? R.may() : "race";
         if (kind === "out") R.words("That's Keane's car now.", "Out you get. I'm sorry.");
-        else { if (R) R.deal(S); S.begin(); F.onGrid = false; hudShow(true); pose(fc, 0, false); behind(fc); if (R) R.go(kind); }
+        else { if (R) R.deal(S); show(kind); S.begin(); F.onGrid = false; pose(fc, 0, false); behind(fc); if (R) R.go(kind); }
       }
     }
     HIN.steer = clamp(steer, -1, 1);
@@ -407,7 +408,7 @@
     else if (S.phase === "race") { if (R) R.results(S.standings()); S.abandon(); F.live = true; }
     else if (S.phase === "done") F.live = true;
     S.setPlayer(-1);
-    hudShow(false);
+    CBZ.raceHud.stop();
     poseAll(0);
   }
 
@@ -417,7 +418,7 @@
   function behind(fc) { if (fc && CBZ.cam) { CBZ.cam.yaw = (fc.rec.heading || 0) + Math.PI; CBZ.cam.pitch = 0.17; } }
   // a race is about to start or on, with him in it: nothing is laid over it (systems/controls.js asks; nobody had
   // answered since the race moved out of its own page)
-  CBZ.raceLive = function () { const S = F.ses, P = CBZ.player; return F.wantSeat > 0 || !!(S && S.me && P && P.driving && P._vehicle && P._vehicle._raceCar && (S.phase === "grid" || S.phase === "race")); };
+  CBZ.raceLive = function () { const S = F.ses, P = CBZ.player; return F.wantSeat > 0 || !!(S && P && P.driving && P._vehicle && P._vehicle._raceCar && (F.onGrid || CBZ.raceHud.on() || S.phase === "grid" || S.phase === "race")); };
 
   /* AND AGAIN. He has brought her round and stands before the line: the others are in
      their boxes when the light comes back. (They could only line up while nobody saw it:
@@ -426,9 +427,9 @@
     F.lineT = -6;
     const lay = function () {
       const S = F.ses, R = SEASON(); if (!S || !S.me || S.phase !== "done") return;
-      if (R) R.deal(S); S.begin(); F.onGrid = false;
+      if (R) R.deal(S); show("race"); S.begin(); F.onGrid = false;
       for (const fc of F.cars) { fc.visual.reset(); if (fc.rec._fuelCap != null) fc.rec._fuel = fc.rec._fuelCap; }
-      poseAll(0); behind(byRec(CBZ.player && CBZ.player._vehicle)); hudShow(true); if (R) R.go("race");
+      poseAll(0); behind(byRec(CBZ.player && CBZ.player._vehicle)); if (R) R.go("race");
     };
     if (CBZ.cityCurtain) CBZ.cityCurtain(lay); else lay();
   }
@@ -511,7 +512,7 @@
         F.board=S.board(st);
       }
     }
-    hudTick(dt, inRace);
+    shown(dt, inRace);
   });
 
   /* what the venue's lights, flags and crowd read (island_speedway.js) */
@@ -536,88 +537,56 @@
   function seatOnGrid() { F.wantSeat = 30; return true; }
   CBZ.speedwayRace = { F, helm, buildField, dropField, seatOnGrid, strikes, hazards, HOME_SLOT, LAPS };
 
-  // ---- the HUD: the position chip, the five lamps, a word at the flag ------------------
-  let hud = null, flashT = 0;
-  function hudBuild() {
-    if (hud || typeof document === "undefined" || !document.body) return hud;
-    const st = document.createElement("style");
-    st.textContent =
-      "#swRace{position:fixed;left:50%;top:calc(9px + env(safe-area-inset-top,0px));transform:translateX(-50%);z-index:21;pointer-events:none;display:none;text-align:center;color:#fff;font:700 13px/1.1 system-ui,sans-serif;font-variant-numeric:tabular-nums}" +
-      "#swRace.on{display:block}" +
-      "#swRace .chip{margin:auto;width:222px;overflow:hidden;border-radius:5px;background:rgba(13,18,25,.9);box-shadow:0 3px 9px rgba(0,0,0,.2)}" +
-      "#swRace .split,#swRace .rival{display:flex;align-items:center;justify-content:space-between;gap:6px;padding:5px 9px;white-space:nowrap}" +
-      "#swRace .split{font-size:14px;border-top:3px solid #5ad59f;background:#161d28}#swRace.yellow .split{border-color:#ffd555}" +
-      "#swRace .pos{font-size:17px;color:#fff}#swRace .lap{color:#d0dce5}#swRace .rival{font-size:12px;font-weight:600;color:#cddeeb;border-top:1px solid #39414d}" +
-      "#swRace .rival b{font-weight:700;color:white}#swRace .rival.off{display:none}#swRace .pace{font-size:11px;font-weight:750;color:#f9d27e;padding:5px;background:#212c39;letter-spacing:.05em}" +
-      "@media(max-width:600px){#swRace{left:max(54%,calc(144px + min(20vw,84px)))}#swRace .chip{width:min(40vw,168px)}#swRace .split,#swRace .rival{font-size:11px;padding:4px 6px}#swRace .pos{font-size:14px}#swRace .pace{font-size:10px;padding:4px 2px}}" +
-      "#swRace .lamps{display:none;justify-content:center;gap:10px;margin-top:10px;padding:10px 14px;border-radius:14px;background:rgba(0,0,0,.55)}" +
-      "#swRace .lamps.on{display:inline-flex}" +
-      "#swRace .lamps i{width:28px;height:28px;border-radius:50%;background:#1b1d22;box-shadow:inset 0 0 0 3px #2a2d33}" +
-      "#swRace .lamps i.r{background:#ff2a1f;box-shadow:0 0 18px #ff2a1f}" +
-      "#swRace .lamps i.g{background:#27e06b;box-shadow:0 0 18px #27e06b}" +
-      "#swRace .word{display:block;margin-top:14px;font-size:clamp(34px,7vw,64px);opacity:0;transition:opacity .25s;text-shadow:0 4px 24px rgba(0,0,0,.7)}" +
-      "#swRace .word.on{opacity:1}" +
-      "@media(max-width:600px){#swRace .lamps{box-sizing:border-box;width:min(40vw,168px);justify-content:space-between;gap:0;padding:7px 9px;margin-top:6px;border-radius:8px}#swRace .lamps i{width:min(5.2vw,22px);height:min(5.2vw,22px)}#swRace .word{font-size:22px}}";
-    document.head.appendChild(st);
-    hud = document.createElement("div");
-    hud.id = "swRace";
-    const row=dir=>'<div class="rival '+dir+'"><b></b><span></span></div>';
-    hud.innerHTML='<div class="chip"><div class="split"><b class="pos"></b><span class="lap"></span></div>'+
-      row("ahead")+row("behind")+'<div class="pace"></div></div><div class="lamps"><i></i><i></i><i></i><i></i><i></i></div><b class="word"></b>';
-    hud._pace=hud.querySelector(".pace");
-    for(const k of ["ahead","behind"]){
-      const row=hud.querySelector("."+k);
-      hud[k]={row,name:row.querySelector("b"),gap:row.querySelector("span")};
+  // ---- what the race shows (ui/race_hud.js) --------------------------------------------
+  /* his rivals, as the title's own editor writes a person down (entities/player.js): build, skin, hair, its colour,
+     beard, eyes, their shape, nose, frame; and how old */
+  const LOOKS = {
+    Harlan: [0, 1, 0, 5, 2, 4, 0, 1, 0, 47], Okafor: [0, 10, 1, 0, 3, 0, 0, 2, 0, 34], Brandt: [0, 1, 2, 4, 1, 4, 1, 0, 0, 31],
+    Castillo: [0, 6, 0, 0, 4, 0, 0, 1, 0, 29], Kessler: [0, 0, 0, 2, 0, 5, 2, 1, 0, 38], Lindqvist: [0, 0, 9, 4, 0, 4, 1, 0, 0, 33],
+    Marchetti: [0, 4, 3, 0, 1, 1, 0, 2, 0, 41], Pryce: [0, 2, 0, 6, 5, 4, 2, 1, 0, 61], Tanaka: [0, 3, 2, 0, 0, 0, 2, 0, 0, 27],
+    Doyle: [0, 0, 3, 3, 5, 3, 0, 1, 0, 36], Keane: [0, 1, 1, 2, 1, 2, 0, 1, 0, 30],
+  };
+  function faceOf(name) {
+    const a = LOOKS[name], look = a && CBZ.playerLookOptions && CBZ.playerLookOptions(a.slice(0, 9)), cat = CBZ.cityOutfitCatalog && CBZ.cityOutfitCatalog();
+    return look ? CBZ.raceHud.face(Object.assign(look, { playerLook: a.slice(0, 9), age: a[9], outfit: cat && cat.racer }), "bullring:" + name) : null;
+  }
+  const say = (text, kind) => { if (kind === "yellow" || kind === "green") CBZ.raceHud.say(text, kind === "yellow" ? "warn" : "green"); };
+  let rowsT = 0;
+  function show(kind) {
+    const sw = SW(), S = F.ses, o = RC.outline(0, 6), pts = [], R = SEASON() && SEASON().state(), c = sw.toCity(RC.frame(0).x, RC.frame(0).z);
+    for (let i = 0; i < o.length; i += 2) { const p = sw.toCity(o[i], o[i + 1]); pts.push([p.x, p.z]); }
+    CBZ.raceHud.start({
+      id: "bullring", title: "Bullring · " + (kind === "practice" ? "Practice" : R && R.heat < 2 ? "Heat " + (R.heat + 1) : "Final"), laps: LAPS, me: S.me.i,
+      track: { pts, closed: true, start: [c.x, c.z] },
+      racers: F.cars.map((fc) => ({ key: fc.e.i, label: fc.e.name, num: fc.e.number, color: fc.paint,
+        face: fc.e.player ? CBZ.raceHud.face({ ped: CBZ.city.playerActor, rig: CBZ.playerChar }) : faceOf(fc.e.name) })),
+    });
+  }
+  // the order at the flag: the winner's time, then how far behind; a car still out there has nothing yet
+  function rows(S) {
+    return S.board().rows.map((r) => ({ key: r.slot, place: r.place, label: r.name, you: r.slot === (S.me && S.me.i), best: r.best || 0,
+      time: !r.finish ? "" : r.place === 1 ? r.finish : r.gap }));
+  }
+  function gap(S, e) {
+    if (!e) return null;
+    const laps = Math.floor(Math.abs(e.car.lapS - S.me.car.lapS) / D.L);
+    return laps ? laps + " lap" : S.interval(S.me, e);
+  }
+  const AT = {};
+  function shown(dt, inRace) {
+    const HUD = CBZ.raceHud, S = F.ses;
+    if (!HUD.on() || HUD.on() !== "bullring") return;
+    if (!inRace || !S || !S.me || S.phase === "idle") return HUD.stop();
+    const order = S.standings(), me = S.me, car = me.car, tyre = car.wheels[1];
+    for (const fc of F.cars) {
+      const a = AT[fc.e.i] || (AT[fc.e.i] = {});
+      a.x = fc.rec.pos.x; a.z = fc.rec.pos.z; a.heading = Math.PI / 2 - fc.view.yaw; a.place = fc.e.place;
     }
-    document.body.appendChild(hud);
-    hud._pos = hud.querySelector(".pos"); hud._lap = hud.querySelector(".lap");
-    hud._lamps = hud.querySelector(".lamps"); hud._lampEls = Array.from(hud.querySelectorAll(".lamps i"));
-    hud._word = hud.querySelector(".word");
-    return hud;
-  }
-  function hudShow(on) {
-    const h = on ? hudBuild() : hud;
-    if (h) h.classList.toggle("on", !!on);
-  }
-  function hudFlash(text) {
-    const h = hudBuild(); if (!h) return;
-    h._word.textContent = text; h._word.classList.add("on"); flashT = 2.6;
-  }
-  let hudAcc = 0;
-  function hudTick(dt, inRace) {
-    if (!hud) return;
-    const S = F.ses;
-    const racing = inRace && S && S.me && (S.phase === "grid" || S.phase === "race" || flashT > 0);
-    hud.classList.toggle("on", !!racing);
-    if (!racing) return;
-    if (flashT > 0) { flashT -= dt; if (flashT <= 0) hud._word.classList.remove("on"); }
-    if (F.lampsT > 0) F.lampsT -= dt;
-    const showLamps = S.phase === "grid" || F.lampsT > 0;
-    hud._lamps.classList.toggle("on", showLamps);
-    if (showLamps) hud._lampEls.forEach((l, i) => { l.className = F.green ? "g" : (i < F.lastLit ? "r" : ""); });
-    hudAcc += dt;
-    if (hudAcc < 1 / 8) return;
-    hudAcc = 0;
-    const order=S.standings(), me=S.me, car=me.car;
-    hud.classList.toggle("yellow",!!S.caution);
-    function rival(part,e,ahead) {
-      part.row.classList.toggle("off",!e);
-      if (!e) return;
-      const dt=S.interval(me,e), prefix=ahead?"−":"+";
-      const laps=Math.floor(Math.abs(e.car.lapS-car.lapS)/D.L);
-      part.name.textContent=e.place+"   #"+e.number+"  "+e.name;
-      part.gap.textContent=laps ? prefix+laps+" LAP" : dt!==null ? prefix+dt.toFixed(2) : ahead ? "AHEAD" : "BEHIND";
-    }
-    rival(hud.ahead,order[me.place-2],true);
-    rival(hud.behind,order[me.place],false);
-    const tire=car.wheels[1], lap=car.lastLap;
-    hud._pace.textContent=car.pit && !car.pit.done ? "TIRES   "+car.pit.seconds.toFixed(1)+" s" :
-      car.trackCut ? "INVALID LAP" : S.caution ? "CAUTION" :
-      S.phase==="grid" ? "GRID   #"+me.number : tire.temp>108 ? "RF   "+Math.round(tire.temp)+"°C" :
-      car.draft>.35 && car.speed>20 ? "DRAFT   "+Math.round(car.draft*100)+"%" :
-      lap ? "LAST   "+lap.toFixed(3)+" s" : "GEAR   "+(car.gear<0?"R":car.gear);
-
-    hud._pos.textContent = "P" + S.me.place + "/" + FIELD;
-    hud._lap.textContent = "LAP " + clamp(S.me.car.lap + 1, 1, LAPS) + "/" + LAPS;
+    const pit = car.pit && !car.pit.done;
+    HUD.update({ time: me.finishT || S.raceT, lap: car.lap + 1, place: me.place, last: car.lastLap, best: car.bestLap,
+      ahead: gap(S, order[me.place - 2]), behind: gap(S, order[me.place]), racers: AT,
+      note: pit ? "Tires " + car.pit.seconds.toFixed(1) : car.trackCut ? "Lap does not count" : S.caution ? "Caution" : tyre.temp > 108 ? "Right front " + Math.round(tyre.temp) + "°C" : car.draft > 0.35 && car.speed > 20 ? "Draft" : "",
+      tone: car.trackCut || tyre.temp > 108 ? "bad" : S.caution ? "warn" : "" });
+    if (me.finishT && S.phase === "race" && (rowsT -= dt) <= 0) { rowsT = 0.5; HUD.finish({ rows: rows(S) }); }
   }
 })();

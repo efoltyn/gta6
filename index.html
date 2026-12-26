@@ -30,7 +30,8 @@
 <link rel="stylesheet" href="css/mobile.css?v=answers1224+thumb1222b+frboot+front1221">
 <link rel="stylesheet" href="css/inventory.css?v=haskbd1014">
 <link rel="stylesheet" href="css/city.css?v=one1224">
-<link rel="stylesheet" href="css/campaign.css?v=answers1224+street1226">
+<link rel="stylesheet" href="css/race_hud.css?v=rh1226">
+<link rel="stylesheet" href="css/campaign.css?v=rh1226">
 <link rel="stylesheet" href="css/interact_touch.css?v=answers1224">
 <link rel="stylesheet" href="css/title_hub.css?v=thumb1222b+frboot+stories1226+career1226+freedom1226b">
 <link rel="stylesheet" href="css/gunsmith.css?v=range1226">
@@ -1529,7 +1530,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/race/race_session.js?v=cm1222+freedom1226"></script>
 <script src="src/race/race_car.js?v=r187a"></script>
 <script src="src/city/island_speedway.js?v=nv1223e+sites3+gnd1209+freedom1226"></script>
-<script src="src/city/speedway_race.js?v=cm1222+citysound1+freedom1226"></script>
+<!-- what every race shows while it runs: place, time, lap, the track with everybody's face on it -->
+<script src="src/ui/race_hud.js?v=rh1226"></script>
+<script src="src/city/speedway_race.js?v=rh1226"></script>
 <!-- six race days, nine drivers, and whose car it is (city/race_season.js) -->
 <script src="src/city/race_season.js?v=r49c+freedom1226"></script>
 <!-- CIVIL AIRFRAMES. The loft/aerofoil/lathe kit and every civil aircraft
@@ -2126,7 +2129,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carcluster.js?v=war1226a"></script>
 <script src="src/city/interact.js?v=office2+regbag1208+copcar1209+vbag1209+aptflow1209+bagbody1210+trunkped1214+fix1214+front1220-nb10+freedom1226"></script>
 <script src="src/city/street_course.js?v=street1226"></script>
-<script src="src/city/street_race.js?v=street1226"></script>
+<script src="src/city/street_race.js?v=rh1226"></script>
 <!-- ORDERS ABOUT SOMEONE ELSE (the principal seat): Attack / Guard / Tail /
      Stand down on anyone who works for you. Registers into interactions. -->
 <script src="src/city/orders.js?v=answers1224+career1226"></script>
@@ -2446,7 +2449,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- 4d-4. GIG + CRIMINAL ECONOMY: player gig loops + own-a-company + NPC drivers -->
 <script src="src/city/gigs.js?v=fw31-nb22"></script>
 <script src="src/city/giglife.js?v=fl2303+civ3"></script>
-<script src="src/city/hud.js?v=lands1224+word1222+aptflow1209+bagbody1210+lands1224+street1226"></script>
+<script src="src/city/hud.js?v=rh1226"></script>
 <!-- drinking/tipsy system (a sibling agent's file — provides CBZ.cityDrink;
      loads after shops.js/hud so it can hook the same HUD/economy surface) -->
 <script src="src/city/drinking.js?v=isleopen1022"></script>
