@@ -55,7 +55,7 @@
     if (POOL[kind]) return POOL[kind]; const L = [], used = new Set(), B = CBZ.horses.BREEDS;
     if (kind === "dog") { const r = dice(4021); DOGN.forEach(function (n, i) { const b = () => clamp((r() + r() + r()) / 2 - .25, 0, 1); L.push({ name: n, breed: "greyhound", coat: ["brindle", "black", "brindle", "fawn", "blue", "white", "red"][(r() * 7) | 0], seed: 900 + i, sex: r() < .5 ? "dog" : "bitch", q: { top: 19 * (.965 + .07 * b()), accel: 9 * (.85 + .3 * b()), wind: .3 + .5 * b(), heart: b() }, style: "EPS"[(r() * 3) | 0] }); }); }
     else {
-      const breeds = kind === "stock" ? ["quarter", "paint", "mustang", "arabian"] : kind === "draft" ? ["draft"] : ["thoroughbred"], n = kind === "stock" ? 34 : kind === "draft" ? 14 : 84;
+      const breeds = kind === "stock" ? ["quarter", "paint", "mustang", "arabian"] : kind === "draft" ? ["draft"] : ["thoroughbred"], n = kind === "stock" ? 72 : kind === "draft" ? 14 : 84;
       for (let i = 0; i < n; i++) { const rec = CBZ.stable.roll({ breed: breeds[i % breeds.length], seed: 5000 + i * 37 + kind.length * 911, ages: [3, kind === "horse" ? 6 : 10], lift: kind === "horse" ? .1 : 0 }); if (used.has(rec.name)) rec.name = rec.name + (rec.sex === "mare" ? " Lass" : " Boy"); used.add(rec.name); const r = dice(rec.seed); L.push(Object.assign(rec, { q: CBZ.stable.real(rec, true), style: "EPPS"[(r() * 4) | 0], silks: silks(r) })); }
     }
     for (const x of L) x.t = S.solo(x.q, kind === "dog" ? 480 : 1207, kind === "dog"); L.sort((a, b) => b.t - a.t); L.forEach((x, i) => { x.rank = i / (L.length - 1); }); void B; return (POOL[kind] = L);
@@ -81,9 +81,9 @@
   function card(D) {
     const C = D.C, L = CLASS[D.id], r = dice(D.no * 131 + (D.dogs ? 7 : 3)), mine = D.entry && !D.dogs ? CBZ.stable.get(D.entry.rec) : null, per = L.length, no = (D.no - 1) % per + 1; let c = L[(D.no - 1) % per];
     if (mine) c = classFor(mine); else if (D.entry) D.entry = null;
-    const dists = C.distances.filter((d) => !c.dist || c.dist.indexOf(d.id) >= 0), dist = dists.length ? dists[(r() * dists.length) | 0] : C.distances[0], all = poolOf(D.id, c), n = Math.min(D.dogs ? 6 : 10, C.gate.stalls || 6), size = D.dogs ? n : clamp(7 + ((r() * 4) | 0), 5, n);
+    const dists = C.distances.filter((d) => !c.dist || c.dist.indexOf(d.id) >= 0), dist = dists.length ? dists[(r() * dists.length) | 0] : C.distances[0], kin = c.breeds ? (mine ? mine.breed : c.breeds[(r() * c.breeds.length) | 0]) : null, all = poolOf(D.id, c).filter((x) => !kin || x.breed === kin), n = Math.min(D.dogs ? 6 : 10, C.gate.stalls || 6), size = D.dogs ? n : clamp(7 + ((r() * 4) | 0), 5, n);
     // horses of a kind: those nearest one mark on the ladder (yours, when he is in it)
-    const rank = mine ? clamp(D.entry.rank, 0, 1) : lerp(c.lo, c.hi, .12 + .76 * r()), field = [], from = all.filter((x) => !(x.rest > D.no)).sort((x, y) => Math.abs(x.rank - rank) - Math.abs(y.rank - rank)).slice(0, Math.max(size + 3, Math.round(size * 1.9)));
+    const at = Math.round(lerp(c.lo, c.hi, .12 + .76 * r()) * (all.length - 1)), mark = mine ? S.solo(CBZ.stable.real(mine), 1207, false) : all[at].t, field = [], from = all.slice().sort((x, y) => Math.abs(x.t - mark) - Math.abs(y.t - mark)).slice(0, Math.max(size + 3, Math.round(size * 1.9)));
     while (field.length < size - (mine ? 1 : 0) && from.length) field.push(from.splice((r() * from.length) | 0, 1)[0]);
     if (mine) field.push(Object.assign({}, mine, { q: CBZ.stable.real(mine), style: mine.stats.wind > .6 ? "S" : mine.stats.accel > .6 ? "E" : "P", silks: mine.silks || D.entry.silks, mine: true }));
     for (let i = field.length - 1; i > 0; i--) { const j = (r() * (i + 1)) | 0; [field[i], field[j]] = [field[j], field[i]]; }
@@ -94,8 +94,10 @@
       C.gate.post(i, post); const skill = ride ? .5 : j ? j[1] : .5;
       return { num: i + 1, name: x.name, breed: x.breed, coat: x.coat, sex: x.sex, seed: x.seed, marks: x.marks, silks: x.silks, jockey: ride ? "You" : j ? j[0] : "", mine: mineHere, ride: ride, rec: x, last: lastRuns(x, r), sim: Object.assign({ num: i + 1, style: x.style, skill: skill, d: post.d != null ? post.d : 1.5 + i * (C.laneW || 1.45) }, x.q), odds: 2, frac: "1-1", ml: "1-1", place: 0, s: 0, d: 0, scratched: false };
     });
+    // the better ones carry more lead, so that it is a race
+    const tops = D.runners.map((q) => q.sim.top).sort((a, b) => a - b), mid = tops[tops.length >> 1], load = c.breeds ? .55 : .25; for (const q of D.runners) q.sim.top += (mid - q.sim.top) * load;
     const ch = S.chances({ m: dist.m, field: D.runners.map((q) => q.sim), dogs: D.dogs }), handle = (D.dogs ? 7000 : 60000 + c.purse * .9) * (.8 + .5 * r());
-    D.race = { no: no, name: raceName(D, c, r), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
+    D.race = { no: no, name: raceName(D, c, r, kin), distance: dist.name, dist: dist.id, m: dist.m, gateS: dist.gateS, laps: dist.laps || 1, purse: c.purse, cls: c.name, fee: c.fee || 0, id: c.id };
     D.book = S.pools(ch, handle, r); D.runners.forEach((q, i) => { q.ml = S.frac(.84 / D.book.line[i]); }); prices(D, 0);
     D.phase = "betting"; D.clock = PH[D.id].betting; D.result = D.payouts = null; D.photo = false; D.run = null; D.call = ""; C.gate.place(dist.id); if (C.gate.close) C.gate.close(); if (C.crowd) C.crowd(.15);
   }
@@ -104,7 +106,7 @@
     const k = rankOf(rec, "horse"); return k > .9 ? L.find((c) => c.id === "derby") : k > .76 ? L.find((c) => c.id === "stakes") : k > .52 ? L.find((c) => c.id === "allow") : k > .28 ? L.find((c) => c.id === "claim") : L.find((c) => c.id === "maiden");
   }
   const HON = ["Copper Creek", "Silver Spur", "Old Mill", "Governor's", "Founders", "Harvest", "Long Meadow", "Lone Pine", "Bluebonnet", "River Road"];
-  const raceName = (D, c, r) => (c.id === "stakes" ? HON[(r() * HON.length) | 0] + " Stakes" : c.id === "derby" ? "The " + D.C.name.split(" ")[0] + " Derby" : c.name);
+  const raceName = (D, c, r, kin) => (kin && c.id === "stock" ? CBZ.horses.BREEDS[kin].name + " Race" : c.id === "stakes" ? HON[(r() * HON.length) | 0] + " Stakes" : c.id === "derby" ? "The " + D.C.name.split(" ")[0] + " Derby" : c.name);
   // the last three times out, as the programme has them
   function lastRuns(x, r) { if (x.mine) return (x.runs || []).slice(-3).join(" ") || "first run"; const k = x.q ? .5 - (x.rank || .5) * .25 : .5; return [0, 0, 0].map(() => 1 + Math.floor(clamp(r() * r() * 9 * (k + .7), 0, 8))).join(" "); }
   function prices(D, k) {
@@ -284,7 +286,7 @@
   }
   function enter(id, recId, o) {
     const D = dayOf(id), h = CBZ.stable.get(recId); if (!D || !h) return false; o = o || {};
-    D.entry = { rec: h.id, name: h.name, ride: !!o.ride, jockey: o.jockey || null, rank: rankOf(h, h.breed === "thoroughbred" ? "horse" : h.breed === "draft" ? "draft" : "stock"), silks: h.silks || (h.silks = silks(dice(h.seed + 99))), paid: o.paid || 0 };
+    D.entry = { rec: h.id, name: h.name, ride: !!o.ride, jockey: o.jockey || null, silks: h.silks || (h.silks = silks(dice(h.seed + 99))), paid: o.paid || 0 };
     // into the race that is taking bets, if nobody has money on it yet; else the one after
     if (D.phase === "betting" && !D.tickets.length) { clear(D); const k = Math.max(45, D.clock); card(D); D.clock = k; D.entry.at = D.no; } else D.entry.at = D.no + 1; return true;
   }
