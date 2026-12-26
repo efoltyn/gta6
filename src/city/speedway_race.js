@@ -570,12 +570,12 @@
   function gap(S, e) {
     if (!e) return null;
     const laps = Math.floor(Math.abs(e.car.lapS - S.me.car.lapS) / D.L);
-    return laps ? laps + " lap" : S.interval(S.me, e);
+    return laps ? laps + (laps > 1 ? " laps" : " lap") : S.interval(S.me, e);
   }
   const AT = {};
   function shown(dt, inRace) {
     const HUD = CBZ.raceHud, S = F.ses;
-    if (!HUD.on() || HUD.on() !== "bullring") return;
+    if (HUD.on() !== "bullring") return;
     if (!inRace || !S || !S.me || S.phase === "idle") return HUD.stop();
     const order = S.standings(), me = S.me, car = me.car, tyre = car.wheels[1];
     for (const fc of F.cars) {

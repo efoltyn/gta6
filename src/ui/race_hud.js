@@ -192,7 +192,7 @@
   /* A BUNCH STRUNG OUT. Fourteen horses in fifty metres are one spot on a map: whoever would lie under another is moved
      along the way until his edge shows, in the true order, you staying exactly where you are. */
   function spread(L, at) {
-    const W = R.way, F = R.fit, gap = Math.min(0.55 * R.size, 0.24 * W.len / L.length), run = [];
+    const W = R.way, F = R.fit, gap = Math.min(0.7 * R.size, 0.26 * W.len / L.length), run = [];
     for (const r of L) {
       const p = F.put(at[r.key].x, at[r.key].z), [u, off] = W.on(p[0], p[1]);
       if (off > R.size) { r.p = p; continue; }      // in the pits, off the course: where he is

@@ -54,11 +54,11 @@
 #raceHud.home .rh-home { display: grid; }
 #raceHud.home .rh-place, #raceHud.home .rh-clock, #raceHud.table .rh-place, #raceHud.table .rh-clock, #raceHud.table .rh-map { display: none; }
 
-/* high up, so that he sees his own car under it: he is still rolling */
-.rh-table { display: none; left: 50%; top: calc(84px + var(--t)); width: min(400px, 92vw); transform: translateX(-50%); border-radius: 12px; overflow: hidden;
+/* beside the road, not over it: he is still rolling. A phone has no beside: high up, over the car */
+.rh-table { display: none; left: calc(var(--rh-side) + var(--l)); top: calc(84px + var(--t)); width: min(380px, 92vw); border-radius: 12px; overflow: hidden;
   background: #0d1117e8; box-shadow: 0 14px 44px rgba(0, 0, 0, .5); --rh-row: min(32px, calc((100vh - 120px) / var(--rows, 10))); }
 #raceHud.table .rh-table { display: block; animation: rhIn .3s cubic-bezier(.2, .8, .3, 1); }
-@keyframes rhIn { from { opacity: 0; transform: translate(-50%, 24px) scale(.96); } }
+@keyframes rhIn { from { opacity: 0; translate: 0 22px; } }
 .rh-table h3 { display: flex; align-items: baseline; justify-content: space-between; padding: 12px 16px 10px; font: 700 30px/1 Oswald, sans-serif; border-bottom: 2px solid #ffc62e; }
 .rh-table h3 b { font-size: 15px; font-weight: 500; color: #aeb9c7; }
 .rh-table ol { padding: 5px 0; }
@@ -78,6 +78,7 @@
 body.touch .rh-place { bottom: auto; top: calc(60px + var(--t)); left: calc(10px + var(--l)); flex-direction: column; align-items: flex-start; }
 body.touch .rh-near { padding: 0 0 0 4px; font-size: 14px; }
 body.touch .rh-near span { display: none; }
+body.touch .rh-table { left: 50%; transform: translateX(-50%); }
 body.touch .rh-map { bottom: auto; top: calc(112px + var(--t)); }
 @media (max-width: 600px) {
   #raceHud { --rh-place: 92px; --rh-disc: 22px; --rh-mw: 128px; --rh-mh: 190px; --rh-side: 12px; --rh-top: 12px; --rh-fs: 24px; }
