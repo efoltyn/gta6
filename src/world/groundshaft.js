@@ -2136,7 +2136,7 @@
       for (let i = 0; i < peds.length; i++) if (peds[i] && peds[i].group) rigs.push(peds[i].group);
       if (CBZ.playerChar && CBZ.playerChar.group) rigs.push(CBZ.playerChar.group);
       root().traverse(function (o) {
-        if (!o.isMesh || !o.visible || !o.geometry || !o.material) return;
+        if (!o.isMesh || !o.visible || !o.geometry || !o.material || (o.layers.mask & 1) === 0) return;
         for (let p = o; p; p = p.parent) {
           if (p.userData && p.userData.groundShaft) return;
           if (rigs.indexOf(p) >= 0) return;
