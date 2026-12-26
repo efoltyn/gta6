@@ -165,6 +165,7 @@
   API.standing=(key,n)=>{const W=book(),q=W&&W[key];if(!q)return false;const [i,b]=both(key);return n<cut(i,b).length*q.d&&!(q.hit||[]).includes(n);};
   let hooked=0;
   if(C.onUpdate)C.onUpdate(41.99,dt=>{
+    if(!C.FRONTIER)return;
     if(C.game&&C.game.mode!=="city")return;if(!hooked&&C.cityExplosion){hooked=1;const was=C.cityExplosion;C.cityExplosion=function(x,z,o){const v=was.apply(this,arguments),w=o&&o.power||1;if(!(o&&(o.noDamage||o.airburst))&&w>=.8&&(!(o&&o.y>0)||o.y<F.height(x,z)+13))strike(x,z,1.6+2.2*w);return v;};}
     if((acc+=dt||0)>1){acc=0;look();}
     if(due.length){const [d,id,k,r,up,hit,by,sig]=due.shift(),e=LIVE.get(id);if(e)drop(e);const g=raise(id,k,r.S,up,hit,by,sig),n={g,k,S:r.S,up,hit,sig,cols:null};LIVE.set(id,n);solid(n,d<430);}

@@ -39,13 +39,42 @@
   const there = (p) => !!(p && p.pos && !p.inCar && !p._cbzSeat && !p._inTrunk && !p.collected && !p.culled && !p._carried);
   const pool = [], _rsRem = []; let poolAt = -1, poolTick = -2, _rsFrame = 0, _rsRemAt = -1, _rsRemN = 0;
   // everybody on foot, refreshed every 2nd frame, in the order of x: a car looks only at those abreast of its way
+  const PEOPLE_MAX_R2 = 200 * 200;
+  function _addPeopleList(L, cam, remN) {
+    if (!L) return;
+    for (let i = 0; i < L.length; i++) {
+      const p = L[i];
+      if (!there(p)) continue;
+      if (cam) {
+        const px = p.pos.x, pz = p.pos.z;
+        const dx = px - cam.x, dz = pz - cam.z;
+        if (dx * dx + dz * dz > PEOPLE_MAX_R2) {
+          let nearRem = false;
+          for (let r = 0; r < remN; r++) {
+            const rr = _rsRem[r], q = rr && (rr.pos || (rr.group && rr.group.position));
+            if (q) { const rx = px - q.x, rz = pz - q.z; if (rx * rx + rz * rz <= PEOPLE_MAX_R2) { nearRem = true; break; } }
+          }
+          if (!nearRem) continue;
+        }
+      }
+      pool.push(p);
+    }
+  }
   function people() {
     const s = stamp();
     if (s === poolAt) return pool;
     const anyNow = !!((CBZ.cityPeds && CBZ.cityPeds.length) || (CBZ.cityCops && CBZ.cityCops.length) || (CBZ.cityMedics && CBZ.cityMedics.length) || (CBZ.player && CBZ.player.pos && !CBZ.player.driving && !CBZ.player._aircraft));
     if (poolAt >= 0 && (_rsFrame - poolTick) < 2 && (pool.length > 0) === anyNow) { poolAt = s; return pool; }
     poolAt = s; poolTick = _rsFrame; pool.length = 0;
-    for (const L of [CBZ.cityPeds, CBZ.cityCops, CBZ.cityMedics]) if (L) for (let i = 0; i < L.length; i++) if (there(L[i])) pool.push(L[i]);
+    if (s !== _rsRemAt) {
+      _rsRemAt = s; _rsRemN = 0;
+      if (CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) { _rsRem.length = 0; CBZ.netRemoteList(_rsRem); _rsRemN = _rsRem.length; }
+    }
+    const cam = CBZ.camera && CBZ.camera.position;
+    const remN = _rsRemN;
+    _addPeopleList(CBZ.cityPeds, cam, remN);
+    _addPeopleList(CBZ.cityCops, cam, remN);
+    _addPeopleList(CBZ.cityMedics, cam, remN);
     const P = CBZ.player; if (P && P.pos && !P.driving && !P._aircraft) pool.push(P);
     const n = pool.length;
     if (n > 1) {
@@ -182,10 +211,56 @@
   // everybody with a siren on, this frame: the ambulances and fire engines on their way, and whoever is after somebody (city/police.js)
   const wail = []; let wailAt = -1; function sirens() { const s = stamp(); if (wailAt === s) return wail; wailAt = s; wail.length = 0; const U = CBZ.cityEmergencyUnits ? CBZ.cityEmergencyUnits() : null, Q = CBZ.cityPursuers ? CBZ.cityPursuers() : null; if (U) for (const e of U) if (e && e.state === "drive" && !e.dead && e.pos) wail.push(e); if (Q) for (const c of Q) if (c && c._unitResp && !c.dead && c.pos && Math.abs(c.v || 0) > 5) wail.push(c); return wail; }
   R.coming = function (J, but) { for (const e of sirens()) { if (e === but) continue; const fx = Math.sin(e.heading), fz = Math.cos(e.heading), dx = J.x - e.pos.x, dz = J.z - e.pos.z, a = dx * fx + dz * fz; if (a > -(J.hx || 9) - 5 && a < 14 + Math.max(8, e.v || 0) * 3.2 && Math.abs(dx * fz - dz * fx) < 14) return e; } return null; };
+  function _enterBlocks(o, c, r, J, h, hx, A, own, dist, far_, alongJ) {
+    if (o === c || !o.pos || (o.dead && !o._husk) || o._heldBy) return false;
+    if (o._round && o.road === r && o.dirSign === -c.dirSign) {
+      const b = (alongOf(r, o.pos) - A.a) * c.dirSign;
+      return b > 0 && b < dist + hx * 2 + 16;          // (he comes towards me round something, on my side of the line: he first)
+    }
+    if (Math.abs(o.v || 0) > 1.4) return false;
+    const ho = half(o);
+    if (Math.abs(latOf(r, o.pos) - own) > h.w + ho.w) return false;
+    const a = (alongOf(r, o.pos) - A.a) * c.dirSign;
+    if (a > h.l && a - ho.l < far_ && a + ho.l > dist - hx) {
+      if (Math.abs(alongOf(r, o.pos) - alongJ) < hx + 1 && o.ai && o.road && !!o.road.vertical !== !!r.vertical && !stands(o)) return false;
+      return true;
+    }
+    return false;
+  }
   R.enter = function (c, J, dist) {
-    if (R.coming(J, c)) return "siren"; const r = c.road, h = half(c), hx = (r.vertical ? J.hz : J.hx) || (r.w || 18) / 2, A = axis(c), W = R.way(c); if (W && W.p && W.down && W.d < dist + hx + 3 && W.d > Math.max(1.5, dist - hx - h.l - 1)) return "body";
-    const L = CBZ.cityCars, own = c._round && c._prevLane != null ? c._prevLane : c.lane, far_ = dist + hx + h.l * 2 + 1.6; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || (o.dead && !o._husk) || o._heldBy) continue; if (o._round && o.road === r && o.dirSign === -c.dirSign) { const b = (alongOf(r, o.pos) - A.a) * c.dirSign; if (b > 0 && b < dist + hx * 2 + 16) return "full"; continue; }          // (he comes towards me round something, on my side of the line: he first)
-      if (Math.abs(o.v || 0) > 1.4) continue; const ho = half(o); if (Math.abs(latOf(r, o.pos) - own) > h.w + ho.w) continue; const a = (alongOf(r, o.pos) - A.a) * c.dirSign; if (a > h.l && a - ho.l < far_ && a + ho.l > dist - hx) { if (Math.abs(alongOf(r, o.pos) - alongOf(r, J)) < hx + 1 && o.ai && o.road && !!o.road.vertical !== !!r.vertical && !stands(o)) continue; return "full"; } } return null;
+    if (R.coming(J, c)) return "siren";
+    const r = c.road, h = half(c), hx = (r.vertical ? J.hz : J.hx) || (r.w || 18) / 2, A = axis(c), W = R.way(c);
+    if (W && W.p && W.down && W.d < dist + hx + 3 && W.d > Math.max(1.5, dist - hx - h.l - 1)) return "body";
+    const own = c._round && c._prevLane != null ? c._prevLane : c.lane;
+    const far_ = dist + hx + h.l * 2 + 1.6;
+    const alongJ = alongOf(r, J);
+    const G = CBZ.carGrid;
+    if (G) {
+      const d = c.dirSign;
+      const maxA = Math.max(dist + hx * 2 + 16, far_) + 8;
+      const hwR = (r.w || 18) * 0.5 + 8;
+      const latLo = Math.min(-hwR, own - h.w - 5), latHi = Math.max(hwR, own + h.w + 5);
+      const a0 = d > 0 ? A.a - 8 : A.a - maxA, a1 = d > 0 ? A.a + maxA : A.a + 8;
+      const x0 = r.vertical ? r.x + latLo : a0, x1 = r.vertical ? r.x + latHi : a1;
+      const z0 = r.vertical ? a0 : r.z + latLo, z1 = r.vertical ? a1 : r.z + latHi;
+      const gx0 = G.cellIndex(x0), gx1 = G.cellIndex(x1), gz0 = G.cellIndex(z0), gz1 = G.cellIndex(z1);
+      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+        const cell = G.bucket(gx, gz); if (!cell) continue;
+        for (let i = 0; i < cell.length; i++) {
+          if (_enterBlocks(cell[i], c, r, J, h, hx, A, own, dist, far_, alongJ)) return "full";
+        }
+      }
+      const SL = CBZ.carSleepList;
+      if (SL) for (let i = 0; i < SL.length; i++) {
+        if (_enterBlocks(SL[i], c, r, J, h, hx, A, own, dist, far_, alongJ)) return "full";
+      }
+      return null;
+    }
+    const L = CBZ.cityCars;
+    for (let i = 0; i < L.length; i++) {
+      if (_enterBlocks(L[i], c, r, J, h, hx, A, own, dist, far_, alongJ)) return "full";
+    }
+    return null;
   };
   // room in the lane he would turn into
   R.exit = function (road, lane, dir, x, z, c) { const L = CBZ.cityCars, h = half(c), a0 = alongOf(road, { x: x, z: z }); for (let i = 0; i < L.length; i++) { const o = L[i]; if (o === c || !o.pos || (o.dead && !o._husk) || Math.abs(o.v || 0) > 1.4) continue; const ho = half(o); if (Math.abs(latOf(road, o.pos) - lane) > h.w + ho.w) continue; const a = (alongOf(road, o.pos) - a0) * dir; if (a > -2 && a - ho.l < h.l + 1.5) return false; } const P = people(); for (let i = 0; i < P.length; i++) { if (!lies(P[i])) continue; const a = (alongOf(road, P[i].pos) - a0) * dir; if (a > -2 && a < h.l + 4 && Math.abs(latOf(road, P[i].pos) - lane) < h.w + 0.8) return false; } return true; };
@@ -384,13 +459,39 @@
   const _via = { x: 0, z: 0 };
   const parked = []; let parkedAt = -1;          // cars that stand, by x; made once a frame, when somebody asks
   function standing() { const t = stamp(); if (parkedAt === t) return parked; parkedAt = t; parked.length = 0; const L = CBZ.cityCars || []; for (let i = 0; i < L.length; i++) { const c = L[i]; if (c && c.pos && !c._heldBy && !c._sleep && Math.abs(c.v || 0) < 1.2) parked.push(c); } parked.sort((a, b) => a.pos.x - b.pos.x); return parked; }
+  const _viaCars = [];
   function via(p, x, z) {
-    let dx = x - p.pos.x, dz = z - p.pos.z; const dd = Math.hypot(dx, dz); if (dd < 0.05) return null; if (dd > 9) { dx *= 9 / dd; dz *= 9 / dd; } const L = standing(), x0 = Math.min(p.pos.x, p.pos.x + dx) - 5, x1 = Math.max(p.pos.x, p.pos.x + dx) + 5; let lo = 0, hi = L.length; while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
-    let bt = 1, hit = null; for (let i = lo; i < L.length && L[i].pos.x <= x1; i++) { const c = L[i]; if (Math.abs(c.pos.z - p.pos.z) > 15 || Math.abs((c.pos.y || 0) - (p.pos.y || 0)) > 2 || c === p.inCar) continue; const t = cut(c, p.pos.x, p.pos.z, dx, dz, 0.35); if (t < bt) { bt = t; hit = c; } }
-    if (!hit) { p._viaC = null; return null; } const h = half(hit), s = Math.sin(hit.heading || 0), k = Math.cos(hit.heading || 0), rx = p.pos.x - hit.pos.x, rz = p.pos.z - hit.pos.z, over = Math.max(Math.abs(rx * s + rz * k) - h.l, Math.abs(rx * k - rz * s) - h.w), m = over > 0.35 ? 0.35 : over > 0.02 ? 0.01 : -0.3;          // (he may be up against it already)
+    let dx = x - p.pos.x, dz = z - p.pos.z; const dd = Math.hypot(dx, dz); if (dd < 0.05) return null; if (dd > 9) { dx *= 9 / dd; dz *= 9 / dd; }
+    const px = p.pos.x, pz = p.pos.z, py = p.pos.y || 0;
+    const x0 = Math.min(px, px + dx) - 5, x1 = Math.max(px, px + dx) + 5;
+    let L, lo = 0, hi = 0;
+    const G = CBZ.carGrid;
+    if (G) {
+      _viaCars.length = 0;
+      const gx0 = G.cellIndex(x0), gx1 = G.cellIndex(x1 + 3);
+      const gz0 = G.cellIndex(pz - 15), gz1 = G.cellIndex(pz + 15);
+      for (let gx = gx0; gx <= gx1; gx++) for (let gz = gz0; gz <= gz1; gz++) {
+        const cell = G.bucket(gx, gz); if (!cell) continue;
+        for (let i = 0; i < cell.length; i++) {
+          const c = cell[i];
+          if (!c || !c.pos || c._heldBy || Math.abs(c.v || 0) >= 1.2) continue;
+          const cx = c.pos.x;
+          if (cx < x0 || cx > x1 + 3 || Math.abs(c.pos.z - pz) > 15 || Math.abs((c.pos.y || 0) - py) > 2 || c === p.inCar) continue;
+          _viaCars.push(c);
+        }
+      }
+      if (!_viaCars.length) { p._viaC = null; return null; }
+      L = _viaCars; lo = 0; hi = _viaCars.length;
+    } else {
+      L = standing(); lo = 0; hi = L.length;
+      while (lo < hi) { const m = (lo + hi) >> 1; if (L[m].pos.x < x0) lo = m + 1; else hi = m; }
+      hi = L.length;
+    }
+    let bt = 1, hit = null; for (let i = lo; i < hi; i++) { const c = L[i]; if (c.pos.x > x1) { if (G) continue; break; } if (!G && (Math.abs(c.pos.z - pz) > 15 || Math.abs((c.pos.y || 0) - py) > 2 || c === p.inCar)) continue; const t = cut(c, px, pz, dx, dz, 0.35); if (t < bt) { bt = t; hit = c; } }
+    if (!hit) { p._viaC = null; return null; } const h = half(hit), s = Math.sin(hit.heading || 0), k = Math.cos(hit.heading || 0), rx = px - hit.pos.x, rz = pz - hit.pos.z, over = Math.max(Math.abs(rx * s + rz * k) - h.l, Math.abs(rx * k - rz * s) - h.w), m = over > 0.35 ? 0.35 : over > 0.02 ? 0.01 : -0.3;          // (he may be up against it already)
     let best = 1e9, ok = false, bq = -1;          // (one way round takes the corner close, the other a stride wider: they do not meet on it)
-    for (let q = 0; q < 4; q++) { const ua = q & 1 ? 1 : -1, ul = q & 2 ? 1 : -1, ox = s * ua * h.l + k * ul * h.w, oz = k * ua * h.l - s * ul * h.w, e = ox * dz - oz * dx > 0 ? 1.3 : 0.55, a = ua * (h.l + e), l = ul * (h.w + e), cx = hit.pos.x + s * a + k * l, cz = hit.pos.z + k * a - s * l, d = Math.hypot(cx - p.pos.x, cz - p.pos.z); if (d < 0.35 || cut(hit, p.pos.x, p.pos.z, cx - p.pos.x, cz - p.pos.z, m) < 1) continue; let w = d + Math.hypot(x - cx, z - cz) + (cut(hit, cx, cz, x - cx, z - cz, 0.35) < 1 ? 3 : 0) - (p._viaC === hit && p._viaQ === q ? 1.5 : 0);
-      for (let i = lo; i < L.length && L[i].pos.x <= x1 + 3; i++) if (L[i] !== hit && cut(L[i], cx, cz, 0.01, 0, 0.2) < 1) { w += 40; break; }          // (another car stands bumper to bumper there: not through)
+    for (let q = 0; q < 4; q++) { const ua = q & 1 ? 1 : -1, ul = q & 2 ? 1 : -1, ox = s * ua * h.l + k * ul * h.w, oz = k * ua * h.l - s * ul * h.w, e = ox * dz - oz * dx > 0 ? 1.3 : 0.55, a = ua * (h.l + e), l = ul * (h.w + e), cx = hit.pos.x + s * a + k * l, cz = hit.pos.z + k * a - s * l, d = Math.hypot(cx - px, cz - pz); if (d < 0.35 || cut(hit, px, pz, cx - px, cz - pz, m) < 1) continue; let w = d + Math.hypot(x - cx, z - cz) + (cut(hit, cx, cz, x - cx, z - cz, 0.35) < 1 ? 3 : 0) - (p._viaC === hit && p._viaQ === q ? 1.5 : 0);
+      for (let i = lo; i < hi; i++) { const o = L[i]; if (o.pos.x > x1 + 3) { if (G) continue; break; } if (o !== hit && cut(o, cx, cz, 0.01, 0, 0.2) < 1) { w += 40; break; } }          // (another car stands bumper to bumper there: not through)
       if (w < best) { best = w; bq = q; _via.x = cx; _via.z = cz; ok = true; } }
     p._viaC = ok ? hit : null; p._viaQ = bq; return ok ? _via : null;
   }

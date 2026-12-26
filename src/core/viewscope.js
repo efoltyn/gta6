@@ -425,9 +425,10 @@
     { const q = cam.quaternion; occQx = q.x; occQy = q.y; occQz = q.z; occQw = q.w; }
     const _arena = CBZ.city.arena;
     const _gY = typeof _arena.groundHeightAt === "function" ? Math.max(0, +_arena.groundHeightAt(cp.x, cp.z) || 0) : 0;
-    // Above 75 m AGL (flight / high overlook) buildings rarely occlude the skyline;
+    const _agl = cp.y - _gY;
+    // Above 75 m AGL (high-altitude flight) buildings rarely occlude the skyline;
     // skip rasterization completely so aerial frames pay 0.00 ms.
-    if (cp.y - _gY > 75) return;
+    if (_agl > 75) return;
     const t0 = performance.now();
     _m.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     occVP.set(_m.elements); occNow = true;
@@ -442,7 +443,7 @@
     const hasBreaches = !!(breaches && breaches.length);
 
     let nCand = 0, minScore = -1, minIdx = -1;
-    const maxDist2 = 260 * 260;
+    const maxDist = 260, maxDist2 = maxDist * maxDist;
     for (let i = 0; i < shells.length; i++) {
       const b = shells[i];
       if (!b || !b.group || !b.group.parent || b.group.visible === false) continue;

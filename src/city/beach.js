@@ -1748,7 +1748,7 @@
 
   CBZ.onUpdate(36.9, function (dt) {
     if (g.mode !== "city" || !built) return;
-    populate();
+    if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) populate();
     for (const L of loot) {
       if (!L.looted) continue;
       L.t -= dt;

@@ -2136,15 +2136,16 @@
       for (let i = 0; i < peds.length; i++) if (peds[i] && peds[i].group) rigs.push(peds[i].group);
       if (CBZ.playerChar && CBZ.playerChar.group) rigs.push(CBZ.playerChar.group);
       root().traverse(function (o) {
-        if (!o.isMesh || !o.visible || !o.geometry || !o.material) return;
+        if (!o.isMesh || !o.visible || !o.geometry || !o.material || (o.layers.mask & 1) === 0) return;
         for (let p = o; p; p = p.parent) {
           if (p.userData && p.userData.groundShaft) return;
           if (rigs.indexOf(p) >= 0) return;
         }
         const mat = Array.isArray(o.material) ? o.material[0] : o.material;
-        // masked unless it opted out (#define) or has no fog chunks to carry it
+        // masked unless it opted out (#define), has no fog chunks, or is not a cut surface
         if (!mat) return;
-        if (mat.fog !== false && !(mat.defines && mat.defines.CBZ_NOMASK)) return;
+        const cutOk = typeof globalThis.__cbzIsCutSurface !== "function" || globalThis.__cbzIsCutSurface(o, mat);
+        if (mat.fog !== false && !(mat.defines && mat.defines.CBZ_NOMASK) && cutOk) return;
         if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
         box.copy(o.geometry.boundingBox).applyMatrix4(o.matrixWorld);
         if (box.max.y - box.min.y > 3) return;

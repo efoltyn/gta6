@@ -1249,8 +1249,18 @@
   let occAcc = 0;
   function sweepDrift(dt) {
     if (!CBZ.waterOccupants) return;
+    const cam = CBZ.camera && CBZ.camera.position;
+    const P = CBZ.player;
+    const inWater = !!(P && ((CBZ.citySwimming && CBZ.citySwimming()) || P._aquaticMount || (P._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(P._vehicle))));
+    const wMode = CBZ.game && CBZ.game.mode;
+    const island = !!(CBZ.islandModeOn && wMode && CBZ.islandModeOn(wMode)) || wMode === "archipelago";
+    const surge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+    const farInland = !!(cam && !inWater && !island && !surge && (
+      cam.y > 40 ||
+      (CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > 120)
+    ));
     occAcc += dt;
-    if (occAcc < 0.10) return;
+    if (occAcc < (farInland ? 1.0 : 0.10)) return;
     const step = occAcc;
     occAcc = 0;
     let list;

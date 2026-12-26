@@ -2356,6 +2356,7 @@
      Math.hypot calls. */
   if (CBZ.onUpdate) {
     CBZ.onUpdate(47.2, function (dt) {
+      if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
       if (!(dt > 0)) return;
       FRAME++;
       installWrap();

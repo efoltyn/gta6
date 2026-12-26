@@ -920,7 +920,7 @@
       for (const k in g.attributes) { const q = g.attributes[k]; if (q.isInstancedBufferAttribute && (q.meshPerAttribute !== 1 || !q.array || (g._cbzPoolOf && g._cbzPoolOf !== o))) return "carries " + k + " per instance, and shares it"; }
       return null;
     }
-    return !o.isMesh || o.isSkinnedMesh || o.isBatchedMesh || g.isInstancedBufferGeometry ? "not a plain mesh" : !g.index ? "no index" : !g.attributes.position ? "no corners" : g.groups && g.groups.length ? "several materials" : null;
+    return !o.isMesh || o.isSkinnedMesh || o.isBatchedMesh || g.isInstancedBufferGeometry ? "not a plain mesh" : !g.index ? "no index" : !g.attributes.position ? "no corners" : g.groups && g.groups.length && Array.isArray(o.material) ? "several materials" : null;
   }
   const fit = (o) => why(o) === null;
 
@@ -939,7 +939,7 @@
              picture and draws itself; it is taken on again a while later, and not a third time.
      Another camera, a mirror, a tablet and a desk draw the parts themselves. ?cfg_DRAW_PACK_STAND=0: nobody is taken on. */
   const STAND_U32 = CBZ.deviceClass !== "phone" && !CBZ.isMobileDevice && !(CBZ.renderer && CBZ.renderer.isWebGPURenderer) && (CBZ.renderer && CBZ.renderer.capabilities ? !!CBZ.renderer.capabilities.isWebGL2 : typeof WebGL2RenderingContext !== "undefined");
-  const PAGE = STAND_U32 ? 384 : 192, PAGE_IDX = STAND_U32 ? Uint32Array : Uint16Array, PAGE_MAX = STAND_U32 ? 262144 : 65535, PART_MAX = STAND_U32 ? 12000 : 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
+  const PAGE = STAND_U32 ? 384 : 192, PAGE_IDX = STAND_U32 ? Uint32Array : Uint16Array, PAGE_MAX = STAND_U32 ? 262144 : 65535, PART_MAX = STAND_U32 ? 32768 : 4000, AGAIN = 300, FORGET = 5400, CALM = 120;
   const PG = { by: new Map(), all: [], wait: [], mat: null, parts: 0 };
   const PICS = ["map", "alphaMap", "aoMap", "emissiveMap", "lightMap", "envMap", "specularMap", "bumpMap", "normalMap", "displacementMap", "gradientMap"], OWN = Object.prototype.hasOwnProperty;
   /* THE KINDS OF SHEET. plain; glow: a plain colour that also shines by itself (a lamp's box, a lit sign's edge), its light a
@@ -1740,7 +1740,9 @@
     const cnt = im.count;
     if (!cnt) return true;
     if (im.boundingSphere === null) im.computeBoundingSphere();      // (three sorts by it, and rays start with it: measured on the whole pool, before the swap)
-    const M = im.instanceMatrix, ver = M.version;
+    const M = im.instanceMatrix;
+    if (M && M._cbzPack) return false;
+    const ver = M.version;
     S.whole += cnt * rec.tri;
     // (drawDist: how far its owner wants it seen. The pool is judged by its nearest corner, core/instcull.js; here each cluster is)
     V.limit = Math.min(u.packFar ? V.far : 1e9, (u.drawAir || u.softEnd) && CBZ.endOf ? Math.ceil(CBZ.endOf(im) / 32) * 32 || 1e9 : u.drawDist || 1e9);

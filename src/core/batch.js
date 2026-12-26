@@ -1626,6 +1626,7 @@
                 bin.name = "cbz-hidden-bin";
                 bin.visible = false;
                 bin.matrixAutoUpdate = false;
+                bin.matrixWorldNeedsUpdate = false;
                 bin.matrixWorld.copy(par.matrixWorld);
                 par._cbzHiddenBin = bin;
                 par.add(bin);
@@ -3152,6 +3153,7 @@
                 bin.name = "cbz-hidden-bin";
                 bin.visible = false;
                 bin.matrixAutoUpdate = false;
+                bin.matrixWorldNeedsUpdate = false;
                 bin.matrixWorld.copy(par.matrixWorld);
                 par._cbzHiddenBin = bin;
                 par.add(bin);

@@ -1040,9 +1040,21 @@
   const BODY_RINF = [0.33 * 0.010 / 0.460, 0.33 * 0.012 / 0.102, 0.33 * 0.013 / 0.073];
 
   let sceneStamp = -1, pickT = 0, _inlandEnvT = -1e9;
+  function seaHiddenFarInland() {
+    if (CBZ.seaShown !== false) return false;
+    const cam = CBZ.camera && CBZ.camera.position;
+    if (!cam) return false;
+    const mode = CBZ.game && CBZ.game.mode;
+    if ((CBZ.islandModeOn && mode && CBZ.islandModeOn(mode)) || mode === "archipelago") return false;
+    if (CBZ.waterSurge && CBZ.waterSurge() > 0.5) return false;
+    const P = CBZ.player;
+    if (P && ((CBZ.citySwimming && CBZ.citySwimming()) || P._aquaticMount || (P._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(P._vehicle)))) return false;
+    return cam.y > 40 || (CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(cam.x, cam.z) > 150);
+  }
   function sceneTick() {
     const stamp = CBZ.now || Math.floor((typeof performance !== "undefined" ? performance.now() : Date.now()) * 0.12);
     if (stamp === sceneStamp) return;
+    if (seaHiddenFarInland()) { _inlandEnvT = -1e9; return; }
     sceneStamp = stamp;
     windTick();
     if (inlandAll.length > MAX_INLAND && ++pickT % 90 === 0) inlandPick();
@@ -1794,6 +1806,11 @@
   // Per-frame driver for any sea material's uniform block.
   CBZ.waterDriveCommonUniforms = function (u) {
     if (!u) return;
+    // Skip per-frame specular/wave uniform updates when the sea is hidden and
+    // camera is far inland; resumes immediately the frame seaShown flips true
+    // or the camera approaches water. Always runs at least once for init.
+    if (u._cbzDrivenOnce && seaHiddenFarInland()) return;
+    u._cbzDrivenOnce = true;
     sceneTick();
     if (u.uSeaTime) u.uSeaTime.value = CBZ.waterClock();
     if (u.uImpLive) u.uImpLive.value = CBZ.waterImpulsesLive(u.uSeaTime ? u.uSeaTime.value : undefined) ? 1 : 0;

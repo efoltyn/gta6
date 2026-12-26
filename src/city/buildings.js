@@ -309,7 +309,7 @@
   // core/farcull.js can drop far cells wholesale at low tiers. Dozens of draw
   // calls city-wide instead of tens of thousands of meshes.
   const GLASS_SECT = 320;
-  function sectorKey(r) { const s = (CBZ.deviceClass === "phone") ? GLASS_SECT : (packOn() ? 768 : GLASS_SECT); return Math.floor(r.x / s) + "," + Math.floor(r.z / s); }
+  function sectorKey(r) { const s = (CBZ.deviceClass === "phone") ? GLASS_SECT : (packOn() ? 1536 : GLASS_SECT); return Math.floor(r.x / s) + "," + Math.floor(r.z / s); }
   // the pools' own glass on a phone, a shade like its original in all else, and dimmed with it at night (selfLit)
   const _turned = new Map();
   function turnedGlass(m) {
@@ -474,7 +474,7 @@
     if (!root || root === CBZ.scene) root = arenaRoot();
     if (!root) return;
     const bySect = new Map();
-    const TRIM_SECT = packOn() ? (CBZ.deviceClass === "phone" ? 192 : 512) : 48;      // (DRAW_PACK sends bar by bar, core/drawpack.js: small sectors only cost draws)
+    const TRIM_SECT = packOn() ? (CBZ.deviceClass === "phone" ? 192 : 1024) : 48;      // (DRAW_PACK sends bar by bar, core/drawpack.js: small sectors only cost draws)
     for (const r of batch) {
       const k = Math.floor(r.x / TRIM_SECT) + "," + Math.floor(r.z / TRIM_SECT);
       let a = bySect.get(k); if (!a) { a = []; bySect.set(k, a); } a.push(r);

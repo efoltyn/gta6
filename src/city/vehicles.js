@@ -4465,6 +4465,7 @@
       });
     }
     CBZ.cityCars.length = 0;
+    CBZ.carGrid = null; CBZ.carSleepList = null;
     for (const c of keep) CBZ.cityCars.push(c);
     // burnt-out hulks go with the fleet — the array is a ledger of records
     // this pass has just torn down, and a stale entry would let the eviction
@@ -11368,7 +11369,7 @@
   const CARAHEAD_GRID = true;      // default ON (proven peds/crowd pattern; candidate-complete)
   const CAR_AHEAD_CELL = 12;       // cell ≈ a couple of car lengths; query pads to cover `look`
   let _carGrid = null;
-  const _carGridActive = [];
+  const _carGridActive = [], _carGridSleep = [];
   function _carVec(c) { return c.pos; }
   function rebuildCarGrid() {
     if (!CARAHEAD_GRID) return;
@@ -11377,12 +11378,16 @@
     // bucket active non-sleeping cars carAhead would otherwise scan.
     const cars = CBZ.cityCars;
     _carGridActive.length = 0;
+    _carGridSleep.length = 0;
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i];
-      if (!c || c._sleep || !c.pos) continue;
+      if (!c || !c.pos) continue;
+      if (c._sleep) { _carGridSleep.push(c); continue; }
       _carGridActive.push(c);
     }
     _carGrid.rebuild(_carGridActive, _carVec);
+    CBZ.carGrid = _carGrid;
+    CBZ.carSleepList = _carGridSleep;
   }
 
   /* ---- BODIES NEAR A CAR (runOver + the brake-for-a-pedestrian scan) ------
@@ -11418,6 +11423,7 @@
     try { CBZ.worldActors(_worldCast); } catch (e) { _worldCast.length = 0; }
     return _worldCast;
   }
+  const _pedBodyList = [];
   let _bodyFrame = -1;
   function bodyGrids() {
     const st = CBZ._matrixOwnStamp || 0;
@@ -11427,8 +11433,14 @@
     if (!_pedBodyGrid) _pedBodyGrid = CBZ.makeGrid(BODY_CELL);
     const _mpHost = !!(CBZ.net && CBZ.net.isHost && CBZ.net.isHost());
     const peds = (!_mpHost && g.mode === "city" && CBZ.cityPedsNear && CBZ.cityPedsNear()) || castRoster();
-    for (let i = 0; i < peds.length; i++) peds[i]._vgi = i;
-    _pedBodyGrid.rebuild(peds, _bodyVec);
+    _pedBodyList.length = 0;
+    for (let i = 0; i < peds.length; i++) {
+      const p = peds[i];
+      if (!p || p._parked || p._dormant || p.inCar || (!p.pos && !(p.group && p.group.position))) continue;
+      p._vgi = i;
+      _pedBodyList.push(p);
+    }
+    _pedBodyGrid.rebuild(_pedBodyList, _bodyVec);
   }
   // The wildlife index is built only on a frame that actually sweeps for
   // animals, and only holds the ones a sweeping car can reach: runOver sweeps
@@ -11545,7 +11557,7 @@
      signals, the downtown grid) is the city's, and a car outside the city
      never has a lane. So the pass runs in every vehicle world over that
      world's own records, and the lane half is reached only in the city. */
-  let _guestFastCache = false, _guestCarsN = -1, _guestWakeX = NaN, _guestWakeZ = NaN, _guestWakeBank = 0;
+  let _guestFastCache = false, _guestCarsN = -1, _guestWakeX = NaN, _guestWakeZ = NaN, _guestWakeBank = 0, _hostWakeBank = 0;
   CBZ.onUpdate(37, function (dt) {
     if (!CBZ.vehicleModeOn(g.mode)) return;
     const cityWorld = g.mode === "city";
@@ -11595,7 +11607,23 @@
         _guestWakeX = camx; _guestWakeZ = camz; _guestWakeBank = 0;
       }
     } else {
-      wakeSlice(camx, camz, dt);
+      const _P = CBZ.player;
+      const _pSpeed2 = _P
+        ? (_P.driving && _P._vehicle
+            ? ((_P._vehicle.v || 0) * (_P._vehicle.v || 0))
+            : ((_P.vx || 0) * (_P.vx || 0) + (_P.vz || 0) * (_P.vz || 0)))
+        : 0;
+      const _inCombat = !!(_P && ((_P._fighting || 0) > 0 || (_P._combatT || 0) > 0));
+      if (_pSpeed2 < 64 && !_inCombat) {
+        _hostWakeBank += dt;
+        if ((_vframe & 1) === 0) {
+          wakeSlice(camx, camz, _hostWakeBank);
+          _hostWakeBank = 0;
+        }
+      } else {
+        wakeSlice(camx, camz, dt + _hostWakeBank);
+        _hostWakeBank = 0;
+      }
     }
     // THE DOWNTOWN GRID BOX (one road width of margin). Inside it the (N+1)^2
     // intersection grid — its signals, its stop lines, its turning — is the

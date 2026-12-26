@@ -43,7 +43,16 @@
   function pushNear(list, x, z, test, push) {
     _near.length = 0;
     if (!list) return;
-    for (const p of list) { if (!test(p)) continue; const d = dist(p, x, z); if (d < REACH) _near.push({ p: p, d: d }); }
+    const maxR2 = REACH * REACH;
+    for (let i = 0; i < list.length; i++) {
+      const p = list[i];
+      if (!p || p.dead || !p.pos) continue;
+      const dx = p.pos.x - x, dz = p.pos.z - z;
+      const d2 = dx * dx + dz * dz;
+      if (d2 >= maxR2) continue;
+      if (!test(p)) continue;
+      _near.push({ p: p, d: Math.sqrt(d2) });
+    }
     _near.sort((a, b) => a.d - b.d);
     for (let i = 0; i < _near.length && i < 5; i++) push(_near[i].p, _near[i].d);
   }
@@ -91,13 +100,17 @@
   // the ped you're "pointing your gun at": in the forward cone, close-ish
   function aimedPed(px, pz) {
     const y = CBZ.cam ? CBZ.cam.yaw : 0, fx = -Math.sin(y), fz = -Math.cos(y);
-    let best = null, bd = 7, bestDot = 0.55;
+    let best = null, bestDot = 0.55;
     const scan = (list) => {
       if (!list) return;
-      for (const p of list) {
-        if (!p || p.dead || p.vendor || p === g.cityHostage || p.hostage || isChildPed(p) || isKo(p) || inClosedTrunk(p)) continue;
-        const dx = p.pos.x - px, dz = p.pos.z - pz, d = Math.hypot(dx, dz);
-        if (d > bd || d < 0.4) continue;
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        if (!p || p.dead || !p.pos) continue;
+        const dx = p.pos.x - px, dz = p.pos.z - pz;
+        const d2 = dx * dx + dz * dz;
+        if (d2 > 49 || d2 < 0.16) continue;
+        if (p.vendor || p === g.cityHostage || p.hostage || isChildPed(p) || isKo(p) || inClosedTrunk(p)) continue;
+        const d = Math.sqrt(d2);
         const dot = (dx / d) * fx + (dz / d) * fz;
         if (dot > bestDot) { bestDot = dot; best = p; }
       }

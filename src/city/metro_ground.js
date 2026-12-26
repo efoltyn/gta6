@@ -1177,6 +1177,9 @@
       if (R.axis === "x") item(6, R.a0, R.a1, R.at - RAIL.toe, R.at + RAIL.toe, fn); else item(6, R.at - RAIL.toe, R.at + RAIL.toe, R.a0, R.a1, fn);
     }
     growBB();                       // the buckets wait for the first question inside it
+    S.bounds = (BB.minX <= BB.maxX && BB.minZ <= BB.maxZ)
+      ? { minX: BB.minX - 2, maxX: BB.maxX + 2, minZ: BB.minZ - 2, maxZ: BB.maxZ + 2 }
+      : null;
     S.heightAt = function (x, z) { return probe(x, z); };
     S.kindAt = function (x, z) { probe(x, z); return K; };
     S.ribbonAt = function (x, z) { probe(x, z); return RIB; };

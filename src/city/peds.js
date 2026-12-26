@@ -105,36 +105,62 @@
   };
   const _nbrD2 = new Float32Array(8);
   const _nbrO = new Array(8).fill(null);   // nearest live on-foot bodies, for CBZ.moves avoidance
+  // Flat Int32Array spatial hash with touched-bucket clearing (replaces Map-based
+  // makeGrid rebuild churn in rebuildPedGrid / _collect / gatherNbrs).
+  const PG_TBL = 1 << 13, PG_MASK = PG_TBL - 1, PG_INV = 1 / CELL;
+  const _pgHead = new Int32Array(PG_TBL).fill(-1);
+  const _pgUsed = new Int32Array(PG_TBL);
+  const _pgBStamp = new Int32Array(PG_TBL);
+  let _pgUsedN = 0, _pgQid = 1;
+  let _pgNext = new Int32Array(256);
   function _pedVec(p) { return p.pos; }
   function rebuildPedGrid() {
-    if (!_pedGrid && CBZ.makeGrid) _pedGrid = CBZ.makeGrid(CELL);
+    if (!_pedGrid && CBZ.makeGrid) _pedGrid = true;
     // No spatialgrid.js → no index → every consumer must stay on its linear
     // path. Latched once per frame so a mid-frame flag flip can never leave
     // half the crowd reading an index the other half didn't build.
     _scanOn = !!_pedGrid && !!(CBZ.CONFIG && CBZ.CONFIG.PED_SCAN_GRID);
     if (!_pedGrid) return;
+    for (let i = 0; i < _pgUsedN; i++) _pgHead[_pgUsed[i]] = -1;
+    _pgUsedN = 0;
     _pedGridList.length = 0;
+    const peds = CBZ.cityPeds;
+    const pLen = peds.length;
+    if (_pgNext.length < pLen) _pgNext = new Int32Array(Math.max(pLen + 128, _pgNext.length * 2));
     if (!_scanOn) {
-      const peds = CBZ.cityPeds;
-      for (let i = 0; i < peds.length; i++) {
+      for (let i = 0; i < pLen; i++) {
         const p = peds[i];
-        if (!p.dead && !p.inCar && !p._parked && !p._dormant && p.enterT <= 0) _pedGridList.push(p);
+        if (!p || p.dead || p.inCar || p._parked || p._dormant || p.enterT > 0 || !p.pos) continue;
+        const idx = _pedGridList.length;
+        _pedGridList.push(p);
+        const cx = Math.floor(p.pos.x * PG_INV) | 0;
+        const cz = Math.floor(p.pos.z * PG_INV) | 0;
+        const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
+        const prev = _pgHead[k];
+        if (prev < 0) _pgUsed[_pgUsedN++] = k;
+        _pgNext[idx] = prev;
+        _pgHead[k] = idx;
       }
-      _pedGrid.rebuild(_pedGridList, _pedVec);
       return;
     }
     _rageList.length = 0;
     _gangList.length = 0;
-    const peds = CBZ.cityPeds;
-    for (let i = 0; i < peds.length; i++) {
+    for (let i = 0; i < pLen; i++) {
       const p = peds[i];
-      if (p._parked || p._dormant) continue;
+      if (!p || p._parked || p._dormant || !p.pos) continue;
       p._gi = i;                     // cityPeds order — the tie-break a linear scan got for free
+      const idx = _pedGridList.length;
       _pedGridList.push(p);          // EVERY body: consumers filter, the index does not
       if (p.rage) _rageList.push(p);
       if (p.kind === "gang") _gangList.push(p);
+      const cx = Math.floor(p.pos.x * PG_INV) | 0;
+      const cz = Math.floor(p.pos.z * PG_INV) | 0;
+      const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
+      const prev = _pgHead[k];
+      if (prev < 0) _pgUsed[_pgUsedN++] = k;
+      _pgNext[idx] = prev;
+      _pgHead[k] = idx;
     }
-    _pedGrid.rebuild(_pedGridList, _pedVec);
   }
   // How many cells each side cover a radius query. A cell spans [CELL*g,
   // CELL*g+CELL), so visiting g-C..g+C guarantees CELL*C metres of coverage in
@@ -152,11 +178,17 @@
     buf.length = 0;
     if (!_pedGrid) return false;
     const C = _cellR(radius, margin);
-    const gx = _pedGrid.cellIndex(x), gz = _pedGrid.cellIndex(z);
+    const gx = Math.floor(x * PG_INV) | 0, gz = Math.floor(z * PG_INV) | 0;
+    let qid = (_pgQid = (_pgQid + 1) | 0);
+    if (qid === 0) { _pgBStamp.fill(0); qid = _pgQid = 1; }
     for (let cx = gx - C; cx <= gx + C; cx++) for (let cz = gz - C; cz <= gz + C; cz++) {
-      const cell = _pedGrid.bucket(cx, cz); if (!cell) continue;
-      for (let i = 0; i < cell.length; i++) {
-        const p = cell[i];
+      const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
+      if (_pgBStamp[k] === qid) continue;
+      _pgBStamp[k] = qid;
+      let idx = _pgHead[k];
+      while (idx >= 0) {
+        const p = _pedGridList[idx];
+        idx = _pgNext[idx];
         let at = buf.length;
         buf.push(p);
         while (at > 0 && buf[at - 1]._gi > p._gi) { buf[at] = buf[at - 1]; at--; }
@@ -6319,7 +6351,7 @@
   }
 
   // (whoever poses the arm himself, an airport's traveller reading his: held there for this frame)
-  CBZ.cityPhoneInHand = function (ped) { const ph = ped && ped.char ? phoneOf(ped) : null; if (ph) { ph.visible = true; ped._phoneFrame = frame; } return ph; };
+  CBZ.cityPhoneInHand = function (ped) { const ph = ped && ped.char ? phoneOf(ped) : null; if (ph) { ph.visible = true; ped._phoneFrame = frame; if (ped.group) ped.group._cbzInstancedAll = false; } return ph; };
 
   // HEAD YAW IS A SHARED CHANNEL. systems/reactions.js (hyOff) and
   // systems/facial.js (addYaw) both ADD their offset and subtract the same
@@ -7727,11 +7759,17 @@
   function gatherNbrs(ped, withPlayer, skip) {
     let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
     if (_pedGrid) {
-      const gx = _pedGrid.cellIndex(ped.pos.x), gz = _pedGrid.cellIndex(ped.pos.z);
+      const gx = Math.floor(ped.pos.x * PG_INV) | 0, gz = Math.floor(ped.pos.z * PG_INV) | 0;
+      let qid = (_pgQid = (_pgQid + 1) | 0);
+      if (qid === 0) { _pgBStamp.fill(0); qid = _pgQid = 1; }
       for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
-        const cell = _pedGrid.bucket(cx, cz); if (!cell) continue;
-        for (let i = 0; i < cell.length; i++) {
-          const o = cell[i];
+        const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
+        if (_pgBStamp[k] === qid) continue;
+        _pgBStamp[k] = qid;
+        let idx = _pgHead[k];
+        while (idx >= 0) {
+          const o = _pedGridList[idx];
+          idx = _pgNext[idx];
           // (the man he is going FOR is a goal, not an obstacle to pass)
           if (o === ped || o === ped.rage || o === skip || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
           const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz;
@@ -9565,11 +9603,21 @@
     const _deadline = _budgetOn ? simNow() + _budgetMs : 0;
     // The roster can shrink under a cursor parked past its new end (crowd.js
     // recycles pooled rigs); a stale cursor must wrap, never index nothing.
-    if (_simCursor >= peds.length) _simCursor = 0;
+    const _pedsLen = peds.length;
+    const _framePrev = frame - 1;
+    const _nearBudD2 = CBZ.deviceClass === "phone"
+      ? ((P0 && P0.driving) ? 20 * 20 : 26 * 26)
+      : (_mpActive ? 34 * 34 : ANIM_D2);
+    if (_simCursor >= _pedsLen) _simCursor = 0;
     const _budFrom = _budgetOn ? _simCursor : 0;
     let _budOver = false, _budStop = 0, _budDone = 0;
-    for (let i = 0; i < peds.length; i++) {
-      const p = peds[i]; if (p._on && p._on.on) walkBack(p);
+    for (let i = 0; i < _pedsLen; i++) {
+      const p = peds[i];
+      if (p._parked) {
+        if (p._phoneProp && p._phoneProp.visible && p._phoneFrame !== _framePrev) p._phoneProp.visible = false;
+        continue;     // pooled crowd-promotion ped waiting off-map; not in play
+      }
+      if (p._on && p._on.on) walkBack(p);
       // a body in the lean far record sits out until his next stagger tick
       // (not one field of him is read: see THE LEAN FAR RECORD)
       if (leanOn) {
@@ -9625,9 +9673,6 @@
           // WATCH rather than glimpse. camx/camz are this frame's camera, taken
           // before anything moved.
           const bdx = p.pos.x - camx, bdz = p.pos.z - camz;
-          const _nearBudD2 = CBZ.deviceClass === "phone"
-            ? ((CBZ.player && CBZ.player.driving) ? 20 * 20 : 26 * 26)
-            : (_mpActive ? 34 * 34 : ANIM_D2);
           if (bdx * bdx + bdz * bdz < _nearBudD2) decide = true;
         }
       }
@@ -9641,8 +9686,7 @@
       // for the whole crowd: a body that has never dialed carries no field.
       // The mesh is never destroyed here — it is the same group we show again
       // next time, and the rig-disposal traversal collects it with the body.
-      if (p._phoneProp && p._phoneProp.visible && p._phoneFrame !== frame - 1) p._phoneProp.visible = false;
-      if (p._parked) continue;     // pooled crowd-promotion ped waiting off-map; not in play
+      if (p._phoneProp && p._phoneProp.visible && p._phoneFrame !== _framePrev) p._phoneProp.visible = false;
       // A live-spawned rig stays suppressed until its moving position is safely
       // outside the padded camera view. It may simulate while hidden, so when
       // the player later turns around they find a person already living there,

@@ -2194,12 +2194,13 @@
   }
   let _scFrame = 0, _scBank = 0;
   CBZ.onUpdate(47.3, function (dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     const _cam = CBZ.camera && CBZ.camera.position;
     const _scMode = CBZ.game && CBZ.game.mode;
     const _scIsland = !!(CBZ.islandModeOn && _scMode && CBZ.islandModeOn(_scMode)) || _scMode === "archipelago";
     const _scSurge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
     const _scInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
-    const _inlandOrAir = _cam && !_scIsland && !_scSurge && !_scInBoat && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) ||
+    const _inlandOrAir = _cam && !_scIsland && !_scSurge && !_scInBoat && ((CBZ.player && CBZ.player._aircraft && _cam.y > 80) || (CBZ.seaShown === false && _cam.y > 40) ||
       (_cam.y < 220 && CBZ.waterField &&
        typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > (CBZ.seaShown === false ? 40 : 220)));      // (no water in the last picture: core/drawpack.js)
     if (_inlandOrAir) {
@@ -2823,8 +2824,24 @@
   //  §8. THE TICK. Order 37.9 — before water_buoyancy's own pass (38.5, which
   //  only ever walks cityCars) and before the stability post-pass (38.7).
   // ============================================================
+  let _sc37Frame = 0, _sc37Bank = 0;
   CBZ.onUpdate(37.9, function (dt) {
-    dt = clamp(num(dt, 0.016), 0.001, 0.05);
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
+    const _cam = CBZ.camera && CBZ.camera.position;
+    const _scMode = CBZ.game && CBZ.game.mode;
+    const _scIsland = !!(CBZ.islandModeOn && _scMode && CBZ.islandModeOn(_scMode)) || _scMode === "archipelago";
+    const _scSurge = !!(CBZ.waterSurge && CBZ.waterSurge() > 0.5);
+    const _scInBoat = !!(CBZ.player && (CBZ.player._aquaticMount || (CBZ.player._vehicle && CBZ.isMarineHull && CBZ.isMarineHull(CBZ.player._vehicle))));
+    const _farHidden = CBZ.seaShown === false && _cam && !_scIsland && !_scSurge && !_scInBoat && (
+      _cam.y > 40 ||
+      (CBZ.waterField && typeof CBZ.waterField.coastAt === "function" && CBZ.waterField.coastAt(_cam.x, _cam.z) > 120)
+    );
+    if (_farHidden) {
+      _sc37Bank += num(dt, 0.016);
+      if ((++_sc37Frame & 3) !== 0) return;
+      dt = _sc37Bank; _sc37Bank = 0;
+    } else if (_sc37Bank > 0) { dt = num(dt, 0.016) + _sc37Bank; _sc37Bank = 0; }
+    dt = clamp(num(dt, 0.016), 0.001, _farHidden ? 0.1 : 0.05);
     if (falling.length) tickFalling(dt);     // men in the air outlive the hull they left
     if (!craft.length) { if (lineSeg && lineSeg.visible) lineSeg.visible = false; return; }
     threatT -= dt;

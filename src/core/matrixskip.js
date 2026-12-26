@@ -578,8 +578,11 @@
   const add0 = P.add, attach0 = P.attach, remove0 = P.remove, clear0 = P.clear, copy0 = P.copy, trav0 = P.traverse;
   const gobp0 = P.getObjectByProperty, gosbp0 = P.getObjectsByProperty;
   P.add = function (object) {
-    if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
-    else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
+    const _cleanBin = arguments.length === 1 && object && object.name === "cbz-hidden-bin" && object.visible === false && object.matrixAutoUpdate === false && object.matrixWorldNeedsUpdate === false && object._cbzStaleWorld !== true;
+    if (!_cleanBin) {
+      if (this._cbzSubtreeFrozen === true) unfreezeUp2(this);
+      else if (this.parent !== null && this.parent !== undefined && this.parent._cbzSubtreeFrozen === true) unfreezeUp2(this.parent);
+    }
     if (swapping) unswap(this);
     const n = arguments.length;
     if (n === 1) {

@@ -120,6 +120,7 @@
   function watched(j){if(j.shown||j.k!=="scout"||!C.quad||!near(B[j.i].x,B[j.i].z,520))return;j.shown=true;const f=from(j.a,j.i);j.fly=C.quad.send({kind:"scout",from:f,to:{x:B[j.i].x,z:B[j.i].z},by:Q.id(j.a),alt:46,stay:26,done(how){j.fly=null;j.t=0;j.down=how==="down";}});}
   let acc=0,last=-1;
   C.onUpdate&&C.onUpdate(41.998,dt=>{
+    if(!C.FRONTIER)return;
     if(!C.game||C.game.mode!=="city"||C.game.state!=="playing")return;own(dt);if(saidT>0&&(saidT-=dt)<=0&&said){const w=list(said.L);if(w&&C.city&&C.city.note)C.city.note(short(said.i)+": "+w+". On the map.",3.2);said=null;save();}
     if((acc+=dt||0)<.5)return;const s=acc;acc=0;const d=day();if(d!==last){if(last>=0)daily();last=d;}
     for(const j of JOBS.slice()){if(j.left>0)continue;if(j.fly)continue;watched(j);if(j.fly)continue;if((j.t-=s)>0)continue;if(j.k==="scout"){JOBS.splice(JOBS.indexOf(j),1);if(j.down){if(Q.yours(j.i))tell("The drone they sent over us is lying in the grass.");continue;}pictures(j);}else if(j.left==null)arrive(j);}

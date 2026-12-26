@@ -408,6 +408,7 @@
   // ---- HOME LIFE TICK ------------------------------------------------------
   let tick = 0, reactCD = 0, clock = 0, porchCD = 14;
   CBZ.onUpdate(36.2, function (dt) {
+    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
     if (g.mode !== "city") return;
     buildPools();
     castFamilies();
