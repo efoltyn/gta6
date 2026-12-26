@@ -151,9 +151,20 @@
     else if (meta.gun || meta.melee) { econ.add(it, 1); CBZ.cityGiveWeapon(it); }
     else if (meta.rounds) { CBZ.cityAddAmmo(meta.rounds * n); CBZ.city.note("+" + (meta.rounds * n) + " ammo", 1.4); }
     else if (meta.armor) {
-      if (CBZ.cityEquipArmor) CBZ.cityEquipArmor("softVest");
-      CBZ.player._armor = Math.min(100, Math.max(CBZ.player._armor || 0, meta.armor));
-      CBZ.city.note("Body Armor on (+" + meta.armor + ")", 1.6);
+      const kit = meta.kit || "softVest";
+      if (CBZ.cityArmorUpgrade?.(kit) && CBZ.cityEquipArmor(kit)) {
+        CBZ.city.note(it + " on · " + Math.round(CBZ.player._armor) + " armor", 1.6);
+      } else {
+        econ.add(it, 1);
+        CBZ.city.note("Spare " + it + " in the bag", 1.6);
+      }
+    }
+    else if (meta.tag === "clothing" && meta.visualId && CBZ.cityGrantItem) {
+      // A small town's counter gives the same wardrobe entry as a city rack.
+      econ.add(it, n);
+      if (CBZ.cityGrantItem(meta.visualId) && CBZ.cityWear?.(meta.visualId)) {
+        CBZ.city.note("Wearing " + it, 1.4);
+      } else CBZ.city.note(it + " in the bag", 1.4);
     }
     else if (meta.tag === "wearable") {
       // OWN it first, THEN wear it: a boutique / jeweller / barber counter puts
@@ -1671,6 +1682,7 @@
   const SORTS = {
     Drugs: ["Weed", "Pills"],
     Food: {
+      Pets: ["Dog Food", "Fresh Meat"],
       Drink: { "": ["Water"], Coffee: ["Coffee", "Milk"], Soda: ["Soda", "Energy Drink"] },
       Eat: { Fruit: ["Apple", "Banana", "Orange"], Snacks: { "": ["Chips", "Beef Jerky"], Sweets: ["Candy Bar", "Gum"] },
         Food: { "": ["Sandwich"], Hot: { "": ["Hotdog", "Burger"], Sides: ["Pizza Slice", "Fries"] }, Groceries: ["Bread", "Canned Beans", "Cereal"] } } },

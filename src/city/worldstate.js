@@ -339,6 +339,8 @@
     w.cityGunMods = copy(g.cityGunMods);
     w.cityGunParts = Array.isArray(g.cityGunParts) ? g.cityGunParts.slice() : [];
     CBZ.cityGunShopExcludeTrials?.(w);
+    w.wornArmor = CBZ.cityArmorSave?.() || null;
+    CBZ.animalCare?.save(w);
   }
   function walletIn(w) {
     restoreParts(w);
@@ -366,6 +368,8 @@
     } else if (restoreWeapon && CBZ.cityGiveWeapon) {
       CBZ.cityGiveWeapon(restoreWeapon);     // migrate legacy single-name saves
     }
+    CBZ.cityArmorLoad?.(w.wornArmor);
+    CBZ.animalCare?.load(w);
   }
 
   function commit() {

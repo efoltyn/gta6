@@ -137,7 +137,7 @@
   function loadPhotos() {
     if (requested || typeof fetch !== "function") return;
     requested = true;
-    pendingIndex = fetch(bakeUrl("index.json")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
+    pendingIndex = fetch(bakeUrl("index.json?v=shops1226")).then(function (r) { return r.ok ? r.json() : null; }).then(function (m) {
       if (!m || !m.icons) return;
       BAKED = m.icons;
       if (typeof htmlCache === "object") for (const h in htmlCache) delete htmlCache[h];
@@ -1149,7 +1149,7 @@
     snackbar: "meal", energycan: "drink", pruno: "drink", blister: "pill", cashroll: "cash",
     goldtooth: "tooth", tattoo: "tool", lighter: "drink",
     banana: "produce", orange: "produce", waterbottle: "drink", sodacan: "drink", coffeecup: "drink",
-    sandwich: "bread", chipbag: "fries", jerky: "meal", gum: "meal", milk: "drink", cereal: "meal",
+    sandwich: "bread", chipbag: "fries", dogfood: "bone", meatpack: "meat", jerky: "meal", gum: "meal", milk: "drink", cereal: "meal",
     hotdog: "meal", motoroil: "drink", gascan: "ammo", batteries: "pill", newspaper: "parcel",
     firstaid: "medkit", ducttape: "tool", flashlight: "tool", eguitar: "pouch", aguitar: "pouch",
     amp: "pouch", flattv: "laptop", toolbox: "ammo", camera: "phone", console: "phone", boombox: "pouch",
@@ -1317,6 +1317,11 @@
   // first one asked for and handed that picture to all four.
   const BY_NAME = { gun: 1, melee: 1, tool: 1, pick: 1, crowbar: 1, shovel: 1, ladder: 1, quad: 1, wingsuit: 1, chute: 1, drug: 1 };
   function renderKey(kind, name, row) {
+    // A suit's cloth colour alone cannot distinguish a double-breasted
+    // jacket from a two-piece or a tux in the same navy.
+    if ((kind === "top" || kind === "outer") && /^(suit_\d+|dress_\w+|sundress\w*|varsity_cream|chore_indigo)$/.test(row?.visualId)) {
+      return "garment|" + row.visualId;
+    }
     if (kind === "gun") return "gun|" + String((row && row.gun) || name || "").toLowerCase();
     if (BY_NAME[kind]) return kind + "|" + String(name || "").toLowerCase();
     return toneKey(kind, name, row).k;
@@ -1476,6 +1481,8 @@
     [/^coffee$|cup of coffee/, "coffeecup"],
     [/sandwich|\bsub\b|hoagie/, "sandwich"],
     [/^chips$|crisps|bag of chips/, "chipbag"],
+    [/^dog food$/, "dogfood"],
+    [/^fresh meat$/, "meatpack"],
     [/jerky/, "jerky"],
     [/^gum$|chewing gum/, "gum"],
     [/^milk$|milk carton/, "milk"],
@@ -1727,14 +1734,13 @@
     if (row.place) return { id: "place", label: "Place", hint: "set it down here" };
     if (row.bandage) return { id: "bandage", label: "Bandage", hint: "wrap a bleeding wound" };
     if (row.medkit) return { id: "heal", label: "Patch up", hint: "+" + row.medkit + " hp" };
-    if (row.armor) return { id: "armor", label: "Strap on", hint: "+" + row.armor + " armor" };
+    if (row.armor) return { id: "armor", label: "Strap on", hint: row.armor + " armor" };
     if (row.rounds) return { id: "ammo", label: "Load", hint: "+" + row.rounds + " rounds" };
     if (row.missiles) return { id: "ammo", label: "Rearm", hint: "+" + row.missiles + " missiles" };
     if (row.ordnance) return { id: "arm", label: "Arm", hint: "aircraft ordnance" };
     if (row.tag === "wearable" || row.tag === "clothing" || row.tag === "jewelry") {
       return { id: "wear", label: "Wear", hint: (row.slot || "fit") + (row.drip ? " · +" + row.drip + " drip" : "") };
     }
-    if (row.dogfeed) return { id: "feed", label: "Feed", hint: "to an animal" };
     if (row.tag === "drug") return { id: "deal", label: "Deal", hint: "sell to a dealer" };
     // a HIDE is wearable (city/pelts.js — hood + mantle) and STILL sells; the
     // verb toggles, the hint keeps the fence price visible so the hunt economy
@@ -1811,11 +1817,15 @@
       }
       case "armor": {
         const P = CBZ.player; if (!P) return false;
-        if ((P._armor || 0) >= 100) { note("Already plated up."); return false; }
+        const kit = row.kit || "softVest";
+        if (!CBZ.cityEquipArmor || !CBZ.cityArmorUpgrade?.(kit)) {
+          note("Keep this vest as a spare.");
+          return false;
+        }
         if (!E.take(name, 1)) return false;
-        P._armor = Math.min(100, (P._armor || 0) + (row.armor || 60));
+        if (!CBZ.cityEquipArmor(kit)) { E.add(name, 1); return false; }
         if (CBZ.sfx) CBZ.sfx("equip");
-        note("Vest on (+" + (row.armor || 60) + " armor).");
+        note("Vest on · " + Math.round(P._armor) + " armor");
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
         return true;
       }
@@ -1835,7 +1845,7 @@
         // wardrobe — peltWearItem answers true only for hide rows, so shirts
         // and chains fall through to outfits.js untouched.
         if (CBZ.peltWearItem && CBZ.peltWearItem(name)) return true;
-        if (CBZ.cityWear) { try { CBZ.cityWear(name); return true; } catch (e) {} }
+        if (row.visualId && CBZ.cityWear && CBZ.cityGrantItem?.(row.visualId)) return !!CBZ.cityWear(row.visualId);
         if (E.equip && E.equip(name)) { note("Wearing " + name + "."); return true; }
         return false;
       case "fuel": {
@@ -1856,9 +1866,12 @@
       case "place":
         if (CBZ.cityInventory && CBZ.cityInventory.placeChest) return !!CBZ.cityInventory.placeChest({});
         return false;
-      case "feed":
-        note("Offer it to an animal, walk up and use it there.");
+      case "feed": {
+        const animal = CBZ.animalFeedTarget?.(name);
+        if (animal && CBZ.animalFeed) return CBZ.animalFeed(animal, name);
+        note("Face a nearby animal that eats " + name + ".");
         return false;
+      }
       case "deal":
         note("Sell " + name + " to a dealer, not for using.", 1.4);
         return false;

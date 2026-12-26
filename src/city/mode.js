@@ -1245,6 +1245,8 @@
       if (CBZ.cam) { CBZ.cam.yaw = CBZ.playerChar.group.rotation.y + Math.PI; CBZ.cam.pitch = CBZ.CITY_TP ? CBZ.CITY_TP.PITCH : 0.06; }
       if (CBZ.resetZoom) CBZ.resetZoom();
       if (CBZ.cityDeathReset) CBZ.cityDeathReset();
+      // The player rig has just been rebuilt and the death reset strips it.
+      if (game.cityWorld?.wornArmor) CBZ.cityArmorLoad?.(game.cityWorld.wornArmor);
       // ORIGIN: grants + ledger selection land here. The legacy one-time scene
       // may temporarily reposition a fresh character, and a returning one may
       // restore lastPos; the explicit airport preference is reapplied below and

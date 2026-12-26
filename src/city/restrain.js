@@ -153,7 +153,8 @@
     // hands are tied: whatever they were holding hits the pavement, unless the
     // officer bags it (city/custody.js: `seize` keeps it as evidence)
     if (ped.armed && ped.weapon && CBZ.cityDropWeapon && !(opts && opts.seize)) {
-      CBZ.cityDropWeapon(ped.pos.x, ped.pos.z, ped.weapon, 12, { y: ped.pos.y });
+      CBZ.cityDropWeapon(ped.pos.x, ped.pos.z, ped.weapon, ped.ammo ?? 12, { y: ped.pos.y });
+      ped.ammo = 0;
     }
     ped.armed = false; ped.weapon = null;
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);

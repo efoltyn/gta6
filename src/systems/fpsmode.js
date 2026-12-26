@@ -6240,6 +6240,30 @@
     if (i === fps.weapon) syncAmmo();
     setAmmoHud();
   };
+  // A recovered gun carries its own load. Never grant the shop's prefilled
+  // slot, and never cancel a reload / switch guns just to take spare rounds.
+  CBZ.fpsRecoverWeapon = function (id, count) {
+    const i = weaponIndex(id);
+    if (i < 0 || !Number.isSafeInteger(count) || count < 0 || WEAPONS[i].holdClass === "melee") return null;
+    if (!CBZ.hasWeapon(id)) {
+      const mag = Math.min(count, magOf(i));
+      fps.rounds[i] = mag;
+      fps.reserves[i] = count - mag;
+      const active = fps.weapon, remaining = fps.reloading;
+      CBZ.unlockWeapon(id, { select: !CBZ.hasWeapon(CBZ.currentWeaponId) });
+      // Inventory change normally aborts reload when selecting a new slot.
+      if (remaining > 0 && fps.weapon === active && i !== active) {
+        fps.reloading = remaining;
+        setAmmoHud();
+      }
+      return { id, first: true, count };
+    }
+    const guns = CBZ.ballistics?.GUN, active = CBZ.currentWeaponId;
+    const cart = guns?.[id]?.cart;
+    const slot = cart && CBZ.hasWeapon(active) && guns[active]?.cart === cart ? active : id;
+    if (count) CBZ.fpsAddAmmo(count, slot);
+    return { id: slot, first: false, count };
+  };
   CBZ.fpsActive = function () { return fps.active; };
   CBZ.fpsSetActive = codeSetView;                     // programmatic FP enter/exit (holds until the hands change)
   // ---- gamepad + weapon-mod hooks ----

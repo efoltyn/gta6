@@ -61,7 +61,7 @@
     helmet:       { id: "helmet",       name: "Ballistic Helmet", slot: "head", pts: 25, headFrac: 0.25, color: 0x1b1e24 },
   };
   CBZ.ARMOR_KITS = ARMOR_KITS;
-  function kit(id) { return id && ARMOR_KITS[id] ? ARMOR_KITS[id] : null; }
+  function kit(id) { return typeof id === "string" && Object.hasOwn(ARMOR_KITS, id) ? ARMOR_KITS[id] : null; }
 
   // default absorb/headFrac when nothing is equipped (mirrors death.js fallbacks)
   const BASE_ABSORB = 0.7, BASE_HEADFRAC = 0.45;
@@ -1279,36 +1279,85 @@
     _pMeshes = null;
   }
   // (re)mirror the player's worn kit as meshes — strip then mount from _armorKit.
-  function syncPlayerMesh() {
+  function syncPlayerMesh(preview) {
     unmountPlayer();
     const P = CBZ.player; if (!P || !P._armorKit) return;
     const an = playerAnchors();
     if (!an) return;
     const out = [];
-    if (P._armorKit.chest) mountKitMeshes(an, P._armorKit.chest, out);
-    if (P._armorKit.head)  mountKitMeshes(an, P._armorKit.head, out);
+    const fit = kit(preview);
+    const chest = fit?.slot === "chest" ? fit.id : P._armorKit.chest;
+    const head = fit?.slot === "head" ? fit.id : P._armorKit.head;
+    if (chest) mountKitMeshes(an, chest, out);
+    if (head) mountKitMeshes(an, head, out);
     if (out.length) _pMeshes = out;
   }
-  CBZ.cityArmorPlayerResync = syncPlayerMesh;
+  CBZ.cityArmorPlayerResync = () => syncPlayerMesh();
+  // A fitting swaps only meshes. Damage, saves and other players read
+  // the purchased slots and never the item on trial.
+  CBZ.cityArmorTryOn = id => syncPlayerMesh(id);
 
-  // ---- equip a kit on the player: set the slot, recompute pool/fractions,
-  //      mount the visible mesh. Pool is RAISED to the equipped total (a fresh
-  //      vest is full) but never lowered (a half-spent vest you re-mount keeps
-  //      its wear). Returns true on a real equip.
-  CBZ.cityEquipArmor = function (kitId) {
-    const P = CBZ.player; if (!P) return false;
-    const k = kit(kitId); if (!k) return false;
-    if (!P._armorKit) P._armorKit = { chest: null, head: null };
-    if (k.slot === "chest") P._armorKit.chest = k.id;
-    else if (k.slot === "head") P._armorKit.head = k.id;
-    const max = kitPts(P._armorKit);
-    P._armorMax = max;
-    P._armor = Math.max(P._armor || 0, max);               // a fresh kit tops you up
+  // Each piece keeps its own wear. The HUD still draws the aggregate.
+  function publishKit(P) {
+    const left = P._armorLeft;
+    P._armorMax = kitPts(P._armorKit);
+    P._armor = left.head + left.chest;
     P._armorAbsorb = kitAbsorb(P._armorKit);
     P._armorHeadFrac = kitHeadFrac(P._armorKit);
     syncPlayerMesh();
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+    CBZ.cityHudDirty?.();
+  }
+  CBZ.cityArmorUpgrade = function (id) {
+    const P = CBZ.player, k = kit(id);
+    if (!P || !k) return false;
+    const worn = kit(P._armorKit?.[k.slot]);
+    if (!worn || worn.pts < k.pts) return true;
+    return worn.id === id && P._armorLeft?.[k.slot] < k.pts;
+  };
+  CBZ.cityEquipArmor = function (id) {
+    const P = CBZ.player, k = kit(id);
+    if (!P || !k) return false;
+    if (!P._armorKit) P._armorKit = { chest: null, head: null };
+    if (!P._armorLeft) P._armorLeft = { chest: 0, head: 0 };
+    P._armorKit[k.slot] = id;
+    P._armorLeft[k.slot] = k.pts;
+    publishKit(P);
     return true;
+  };
+  CBZ.cityArmorHit = function (amount, headshot) {
+    const P = CBZ.player, slot = headshot ? "head" : "chest";
+    const k = kit(P?._armorKit?.[slot]), left = P?._armorLeft;
+    if (!k || !left || !(amount > 0)) return 0;
+    const soaked = Math.min(left[slot], amount * (headshot ? 1 - k.headFrac : k.absorb));
+    left[slot] -= soaked;
+    P._armor = left.head + left.chest;
+    if (left[slot] <= 0) {
+      P._armorKit[slot] = null;
+      if (P._armor <= 0) CBZ.cityArmorBroke();
+      else {
+        publishKit(P);
+        CBZ.city?.note?.(k.name + " broken", 1.4);
+      }
+    }
+    return soaked;
+  };
+  CBZ.cityArmorSave = function () {
+    const P = CBZ.player;
+    if (!P || P.dead || !(P._armor > 0) || !P._armorLeft) return null;
+    return { ...P._armorKit, remaining: { ...P._armorLeft } };
+  };
+  CBZ.cityArmorLoad = function (record) {
+    const P = CBZ.player;
+    if (!P) return;
+    clearPlayerArmor();
+    if (!record?.remaining) return;
+    for (const slot of ["chest", "head"]) {
+      const k = kit(record[slot]), pts = record.remaining[slot];
+      if (k?.slot !== slot || !Number.isFinite(pts) || pts <= 0) continue;
+      P._armorKit[slot] = k.id;
+      P._armorLeft[slot] = Math.min(k.pts, pts);
+    }
+    publishKit(P);
   };
 
   // ---- the vest is spent: unmount the prop (it visibly comes off) + flash a
@@ -1318,6 +1367,7 @@
     const P = CBZ.player; if (!P) return;
     P._armor = 0; P._armorMax = 0;
     P._armorKit = { chest: null, head: null };
+    P._armorLeft = { chest: 0, head: 0 };
     P._armorAbsorb = BASE_ABSORB; P._armorHeadFrac = BASE_HEADFRAC;
     unmountPlayer();
     if (CBZ.city && CBZ.city.note) CBZ.city.note("ARMOR GONE", 1.8);
@@ -1373,9 +1423,11 @@
     const took = [];
     for (let i = 0; i < body._armorLoot.length; i++) {
       const id = body._armorLoot[i];
-      if (kit(id) && CBZ.cityEquipArmor(id)) took.push(id);
+      if (CBZ.cityArmorUpgrade(id) && CBZ.cityEquipArmor(id)) took.push(id);
     }
+    if (!took.length) return null;
     body._armorLoot = null;
+    body._armorTaken = true;
     // the corpse's worn vest mesh comes OFF — it's on you now
     if (body._armorMeshes) { for (let i = 0; i < body._armorMeshes.length; i++) releaseMesh(body._armorMeshes[i]); body._armorMeshes = null; }
     if (took.length) {
@@ -1444,6 +1496,7 @@
     const P = CBZ.player; if (!P) return;
     P._armor = 0; P._armorMax = 0;
     P._armorKit = { chest: null, head: null };
+    P._armorLeft = { chest: 0, head: 0 };
     P._armorAbsorb = BASE_ABSORB; P._armorHeadFrac = BASE_HEADFRAC;
     unmountPlayer();
   }

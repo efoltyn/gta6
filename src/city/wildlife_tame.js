@@ -353,17 +353,7 @@
   //  FEEDING / TAMING — predators take hunted MEAT, herbivores any food.
   // ============================================================
   function isPredator(sp) {
-    return CBZ.predatorEats ? CBZ.predatorEats(sp) : (sp.danger || 0) >= 0.3;
-  }
-  function feedItemFor(sp) {
-    const econ = CBZ.cityEcon, inv = g.cityInv || {};
-    if (!econ || !econ.ITEMS) return null;
-    for (const k in inv) {
-      if ((inv[k] | 0) <= 0) continue;
-      const it = econ.ITEMS[k]; if (!it) continue;
-      if (isPredator(sp) ? it.meat : (it.tag === "food" || it.meat)) return k;
-    }
-    return null;
+    return CBZ.animalCare.meatOnly(sp);
   }
   function feedsNeeded(sp) {
     if (sp.id === "polar_bear") return 10;
@@ -371,15 +361,13 @@
     return 2 + Math.round((sp.danger || 0) * 3) + ((sp.scale || 1) >= 1.2 ? 1 : 0);
   }
   CBZ.wildlifeFeedsNeeded = feedsNeeded;
-  function tameFeed(a) {
-    if (a.dead || a.tamed || a._seizing || a._seizedBy) return;
-    const sp = a.species, item = feedItemFor(sp);
-    if (!item) { note(isPredator(sp) ? "It only wants MEAT, hunt some first." : "You need food to offer.", 2); return; }
-    const econ = CBZ.cityEcon;
-    if (econ && econ.take) econ.take(item, 1);
-    a.feeds = (a.feeds || 0) + 1;
+  CBZ.cityWildlifeFeed = function (a, item) {
+    if (!item || CBZ.animalFeedChoice(a, item) !== item || !CBZ.cityEcon.take(item, 1)) return false;
+    const sp = a.species;
     CBZ.wildlifeCalm(a);
-    if (CBZ.wildlifeTraits && CBZ.wildlifeTraits.feed) { try { CBZ.wildlifeTraits.feed(a, 0.25); } catch (e) {} }
+    CBZ.animalCare.nourish(a, item);
+    if (a.tamed) return true;
+    a.feeds = (a.feeds || 0) + 1;
     const need = feedsNeeded(sp);
     if (a.feeds >= need) {
       a.tamed = true; a.petName = NAMES[(Math.random() * NAMES.length) | 0];
@@ -391,7 +379,8 @@
     } else {
       note("The " + sp.name + " takes the " + item + "… (" + a.feeds + "/" + need + ")", 2);
     }
-  }
+    return true;
+  };
 
   // PETTING A WILD ANIMAL. Trust is food first: one that has never eaten
   // from your hand will not be touched (prey bolts, a fighter turns on you).
@@ -1644,6 +1633,8 @@
     const best = { target: null, kind: null, d: biteAcquireRange(a) * 1.6 };
     const list = animals();
     for (let i = 0; i < list.length; i++) considerBiteTarget(list[i], "animal", mouth, best.d, best);
+    // Guest mounts can hunt local fish, never the host's people or craft.
+    if (g.mode === "city" && CBZ.net?.noSim?.()) return best;
     const peds = CBZ.cityPeds || [];
     for (let i = 0; i < peds.length; i++) considerBiteTarget(peds[i], "ped", mouth, best.d, best);
     const cops = CBZ.cityCops || [];
@@ -1823,6 +1814,7 @@
 
   function damageBiteTarget(a, target, kind) {
     if (!target || target.dead) return false;
+    if (g.mode === "city" && CBZ.net?.noSim?.() && (kind !== "animal" || !CBZ.animalCare.personal(target))) return false;
     // LIVE SIZE, not the species constant — the same correction liveScale()
     // exists for. Everything below (the knockback, the splash, the shake, the
     // jaw width) is about the body that is actually in the water right now,
@@ -4905,14 +4897,14 @@
       const sp = a.species;
       const baby = a.grow != null ? "baby " : "";
       if (a.ridden) return { label: "Riding " + (a.petName || sp.name), note: "hold on" };
-      if (a.tamed) return { label: "" + a.petName + " the " + baby + sp.name, note: rideDef(sp) ? (a.grow != null ? "too young to ride" : "your loyal mount") : "your companion" };
+      if (a.tamed) return { label: "" + a.petName + " the " + baby + sp.name, note: CBZ.animalCare.status(a) + (rideDef(sp) && a.grow != null ? " · too young to ride" : "") };
       if (sp.aquatic && rideDef(sp)) return {
         label: (a.legendary ? "★ " : "") + "A " + baby + sp.name,
         note: a.grow != null ? "too young to ride" : "tap/press the animal to ride",
       };
       return {
         label: (a.legendary ? "★ " : "") + "A " + baby + sp.name,
-        note: feedItemFor(sp) ? ("hold food out to tame (" + (a.feeds || 0) + "/" + feedsNeeded(sp) + ")") : (isPredator(sp) ? "tameable, bring MEAT" : "tameable, bring food"),
+        note: CBZ.animalFeedChoice(a) ? ("Trust " + Math.floor(a.feeds || 0) + "/" + feedsNeeded(sp)) : (isPredator(sp) ? "Offer meat" : "Offer fruit or bread"),
       };
     });
     // the affection layer ANSWERS: it nuzzles back (and a dog's tail says it out loud). No new FX: one flag the beat
@@ -4928,9 +4920,9 @@
     // FEED & TAME (wild) / FEED (tamed heal) — hold E
     I.register("animal", {
       id: "animal-tame", slot: "e", hold: true, prio: 20,
-      canShow: function (a) { return !a.ridden && !a.tamed && !a.dead && !a._seizing && !a._seizedBy && !!feedItemFor(a.species); },
-      label: a => "Feed " + Math.floor(a.feeds || 0) + "/" + feedsNeeded(a.species),
-      onSelect: function (a) { tameFeed(a); },
+      canShow: function (a) { return !a.ridden && !a.tamed && !a.dead && !a._seizing && !a._seizedBy && !!CBZ.animalFeedChoice(a); },
+      label: a => "Offer " + CBZ.animalFeedChoice(a),
+      onSelect: a => CBZ.animalFeed(a),
     });
     // PET a WILD one: only an animal that has eaten from your hand lets you
     // touch it, and then the touch is part of winning it over.
@@ -4996,15 +4988,9 @@
     // FEED a tamed animal: it eats whenever you offer (heals it if hurt)
     I.register("animal", {
       id: "animal-feed", slot: "k", prio: 14,
-      canShow: function (a) { return a.tamed && !a.ridden && !!feedItemFor(a.species); },
-      label: "Feed",
-      onSelect: function (a) {
-        const item = feedItemFor(a.species); if (!item) return;
-        if (CBZ.cityEcon && CBZ.cityEcon.take) CBZ.cityEcon.take(item, 1);
-        a.hp = Math.min(a.maxHp, a.hp + Math.round(a.maxHp * 0.25));
-        a._petCheckIn = 1; a._beatT = 0;
-        if (CBZ.wildlifeTraits && CBZ.wildlifeTraits.feed) { try { CBZ.wildlifeTraits.feed(a, 0.25); } catch (e) {} }
-      },
+      canShow: function (a) { return a.tamed && !a.ridden && !!CBZ.animalFeedChoice(a); },
+      label: a => "Feed " + CBZ.animalFeedChoice(a),
+      onSelect: a => CBZ.animalFeed(a),
     });
   }
 

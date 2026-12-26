@@ -95,8 +95,8 @@
   // 760k was the first cut: a gas station alone hit ~750k triangles, and with
   // three stores live on a strip that is a frame a phone cannot draw. With the
   // shelf LOD (half the round segments) 420k faces about as many units as the
-  // old 760k did; phones and low-power GPUs cap at 150k.
-  const TRI_BUDGET = isLow ? 150000 : 420000;
+  // old 760k did; phones and low-power GPUs target 110k.
+  const TRI_BUDGET = isLow ? 110000 : 420000;
 
   /* ---- THE PLAN, PER TRADE ------------------------------------------------
      walls     which side walls get a run of bays (+1 / -1 on the tangent)
@@ -140,7 +140,7 @@
   // counter's hot case, the coffee station; everything else on the boards.
   // (Hot food and a poured coffee with no warmer / station to stand in are
   // not shelf goods: they stay on the counter's menu.)
-  const COLD = { Soda: 1, "Energy Drink": 1, Water: 1, Milk: 1, Sandwich: 1 };
+  const COLD = { "Fresh Meat": 1, Soda: 1, "Energy Drink": 1, Water: 1, Milk: 1, Sandwich: 1 };
   const HOT = { Burger: 1, Hotdog: 1, "Pizza Slice": 1, Fries: 1 };
   const BREW = { Coffee: 1 };
   /* ---- FIXTURE DIMENSIONS (metres, above the finished floor) --------------- */
@@ -474,6 +474,36 @@
     return out;
   }
 
+  // The ledge stands just inside an actual pane. Choose a span in the
+  // door frame, not world X (towns can rotate the entire building).
+  const WINDOW_TRADES = {
+    store: 0x366954, food: 0x9d4839, pharmacy: 0x347965, gas: 0xa53434,
+    hardware: 0xa4582b, electronics: 0x254453, eyewear: 0x4b4142, clothing: 0x432e26,
+    boutique: 0x342734, pawn: 0x67503c, security: 0x364352, transit: 0x384458,
+  };
+  function windowCase(plan, b) {
+    const F = plan.F, accent = WINDOW_TRADES[plan.kind];
+    if (!accent || !b.shopBays || plan.tables.length || F.Bi < 6) return null;
+    const dir = F.along ? F.tz : F.tx;
+    const d0 = F.wt + 0.12, d1 = d0 + 0.62;
+    for (const bay of b.shopBays) {
+      if (bay[2] > 0.86 || bay[3] < 1.42) continue;
+      // Keep the door swing, a metre in front for the shopper, corner
+      // fittings and a continuous aisle to the register free.
+      const a = dir > 0 ? bay[0] : -bay[1], z = dir > 0 ? bay[1] : -bay[0];
+      const lo = Math.max(a + 0.12, -F.Ti + 1.35, z > 0 ? 1.95 : -Infinity);
+      const hi = Math.min(z - 0.12, F.Ti - 1.35, a < 0 ? -1.95 : Infinity);
+      if (hi - lo < 1.25) continue;
+      const l = (lo + hi) / 2, len = Math.min(2.48, hi - lo);
+      let ok = true;
+      for (const u of [l-len/2, l, l+len/2]) for (const v of [d0, d1, d1+1.02]) {
+        if (!b.clearFloorPoint(F.x(v, u), F.z(v, u), 0.09)) ok = false;
+      }
+      if (ok) return { d0, d1, l, len, accent };
+    }
+    return null;
+  }
+
   function planLot(lot) {
     const e = econ(), b = lot && lot.building;
     if (!e || !b) return null;
@@ -560,6 +590,7 @@
     }
     }
 
+    if (!FX) plan.window = windowCase(plan, b);
     layoutBoards(plan);
     if (!plan.boards.length && !plan.cooler) return null;
     stockShelves(plan, stock);
@@ -575,6 +606,10 @@
     if (plan.coffee) R(plan.coffee.d0, plan.coffee.d1, plan.coffee.s * F.Ti, plan.coffee.s * (F.Ti - 0.7), true);
     for (const g of plan.lanes) R(g.d0, g.d1, g.c - GOND.half - 0.02, g.c + GOND.half + 0.02, false);
     for (const t of plan.tables) R(t.d0, t.d1, t.c - TABLE.wid / 2, t.c + TABLE.wid / 2, false);
+    if (plan.window) {
+      const v = plan.window;
+      R(v.d0, v.d1 + 0.86, v.l - v.len/2, v.l + v.len/2, false);
+    }
     if (b.group) RECTS.set(b.group, plan.rects);
 
     refreshWorld(plan);
@@ -614,6 +649,15 @@
     for (const t of plan.tables || []) {
       board(plan, { kind: "table", d: (t.d0 + t.d1) / 2, l: t.c + t.fd * (TABLE.wid / 2 - 0.04), ax: "in", len: TABLE.len - 0.12,
         fd: t.fd, sd: TABLE.wid - 0.16, y: FY + TABLE.top, clr: 0.5, level: REAL_LEVEL });
+    }
+    // Open both sides so the same stock can be seen through the window
+    // and taken from the aisle. Ticket strips are on the aisle side.
+    if (plan.window) {
+      const v = plan.window;
+      for (let k = 0; k < 2; k++) board(plan, {
+        kind: "window", d: v.d1, l: v.l, ax: "tan", fd: 1, len: v.len - 0.1,
+        sd: 0.54, y: FY + (k ? 0.91 : 0.43), clr: k ? 0.58 : 0.41, level: k,
+      });
     }
     // the cooler's shelves
     if (plan.cooler) {
@@ -666,6 +710,11 @@
     return null;
   }
   // one block of `n` facings starting at t0 (board-centred t), `rows` deep
+  function columnHeight(bo, name, fit) {
+    if (fit.h >= 0.04 || LOOSE[name]) return 1;
+    const cap = isLow ? 2 : fit.h < 0.02 ? 6 : 4;
+    return Math.max(1, Math.min(cap, Math.floor((Math.min(bo.clr, 0.16) - 0.01) / (fit.h + 0.001))));
+  }
   function placeBlock(plan, bo, t0, name, fit, n, rows) {
     const F = plan.F, yaw0 = faceYaw(F, bo) + fit.turn;
     for (let u = 0; u < n; u++) {
@@ -673,7 +722,7 @@
       // a FLAT thing (a candy bar, a pack of gum, a blister strip) is stacked
       // the way a shop stacks it, so a block of them reads from the aisle;
       // the units run top-front first, which is the one a hand takes
-      const stack = fit.h < 0.04 && !LOOSE[name] ? Math.max(1, Math.min(fit.h < 0.02 ? 6 : 4, Math.floor((Math.min(bo.clr, 0.16) - 0.01) / (fit.h + 0.001)))) : 1;
+      const stack = columnHeight(bo, name, fit);
       const units = [];
       for (let r = 0; r < rows; r++) {
         const p = boardPt(F, bo, tc, 0.014 + fit.fd / 2 + r * (fit.fd + GAP));
@@ -716,16 +765,22 @@
         const name = names[ptr % names.length];
         const P = protoOf(name), fit = fitOn(P, bo);
         if (!fit || fit.fw + GAP > end - pos || (had[name] | 0) >= cap) { ptr++; misses++; continue; }
-        misses = 0;
         const target = 0.26 + 0.34 * hash01(bi * 3.7 + pos, bo.y + seed, 0x2c9d);
         let n = Math.max(1, Math.round(target / (fit.fw + GAP)));
         if (fit.fw > 0.25) n = Math.min(n, 2);
         n = Math.min(n, Math.floor((end - pos) / (fit.fw + GAP)));
         if (fit.fw < 0.05) n = Math.min(n, 8);           // (a tray of the little things, not a metre of them)
         if (n < 1) { ptr++; misses++; continue; }
-        const rows = rowsFor(fit, bo, fit.fw < 0.05 ? Math.min(2, rowCap) : rowCap);
+        const rows = isLow ? 1 : rowsFor(fit, bo, rowCap);
+        // Reserve the whole facing before drawing it. A final stack of
+        // blister packs used to overrun a phone's budget by thousands.
+        const per = rows * columnHeight(bo, name, fit), k = share || 1;
+        n = Math.min(n, Math.floor((TRI_BUDGET * k - plan.tris) / (P.tris * per)),
+          Math.floor((UNIT_BUDGET * k - plan.units) / per));
+        if (n < 1) { ptr++; misses++; continue; }
+        misses = 0;
         placeBlock(plan, bo, pos, name, fit, n, rows);
-        had[name] = (had[name] | 0) + plan.slots.slice(-n).reduce(function (a, q) { return a + q.units.length; }, 0);
+        had[name] = (had[name] | 0) + n * per;
         pos += n * (fit.fw + GAP) + 0.03;
         ptr++;
       }
@@ -768,8 +823,9 @@
     const coolBoards = plan.boards.filter(function (bo) { return bo.kind === "cool"; })
       .sort(function (a, c) { return Math.abs(a.level - 2.4) - Math.abs(c.level - 2.4); });
     if (cold.length && coolBoards.length) {
+      seedBoards(plan, coolBoards, cold);
       fillBoards(plan, coolBoards, cold, 2, 7, 0.3);        // (a third of the store's budget at most)
-      for (const n of cold) used.add(n);
+      for (const sl of plan.slots) used.add(sl.name);
     }
     // the hot case on the counter: two tiers, three a tier
     if (plan.warmer) {
@@ -780,7 +836,7 @@
         const l = W.l + (col - 1) * 0.26, d = W.d + 0.02;
         newSlot(plan, name, null, [{ lx: F.x(d, l), ly: W.top + (tier ? 0.252 : 0.05), lz: F.z(d, l), yaw: Math.atan2(-F.inx, -F.inz) }]).clr = 0.17;
       }
-      for (const n of hot) used.add(n);
+      for (let i = 0; i < Math.min(6, hot.length); i++) used.add(hot[i]);
     }
     // the coffee station: a row of cups by the brewer
     if (plan.coffee) {
@@ -797,10 +853,10 @@
     // everything else down the boards: the tables first (a phone shop's
     // handsets), then eye level, then the levels either side of it, the deck
     // and the top board last — the budget runs out up there, not mid-aisle.
-    const dry = names.filter(function (n) { return !used.has(n) && !COLD[n] && !HOT[n] && !BREW[n]; });
-    // (a cold product with no cooler to stand in goes on a board like the rest)
-    if (!coolBoards.length) for (const n of cold) if (!used.has(n)) dry.push(n);
-    const RANK = { wall: [3, 1, 0, 2, 4], gond: [3, 1, 0, 2], cap: [2, 1, 0] };
+    // A shop without a warmer or coffee counter still sells its full menu.
+    // Only remove products that actually got a facing on a dedicated fixture.
+    const dry = names.filter(function (n) { return !used.has(n); });
+    const RANK = { window: [1, -2], wall: [3, 1, 0, 2, 4], gond: [3, 1, 0, 2], cap: [2, 1, 0] };
     const pool = plan.boards.filter(function (bo) { return bo.kind !== "cool"; });
     pool.sort(function (a, c) {
       const ra = a.kind === "table" ? -1 : (RANK[a.kind] || [])[a.level], rc = c.kind === "table" ? -1 : (RANK[c.kind] || [])[c.level];
@@ -815,6 +871,12 @@
   function refreshWorld(plan) {
     const w0 = plan.toWorld(0, 0, 0);
     plan.cx = w0.x; plan.cz = w0.z;
+    // Cache a local floor test once per transform. Touch targeting used to
+    // reach through the front glass and even through the floor above.
+    const b = plan.lot.building;
+    if (b.group?.matrixWorld && b.w && b.d) {
+      plan.fromWorld = new THREE.Matrix4().copy(b.group.matrixWorld).invert();
+    }
     const F = plan.F;
     for (let i = 0; i < plan.boards.length; i++) {
       const bo = plan.boards[i], c = boardPt(F, bo, 0, bo.sd / 2), w = plan.toWorld(c.x, bo.y, c.z);
@@ -912,6 +974,19 @@
      ============================================================ */
   function drawFixtures(plan, kit) {
     const F = plan.F, FY = plan.FY;
+    if (plan.window) {
+      const v = plan.window, mid = (v.d0 + v.d1) / 2;
+      // Oak deck, recessed plinth, side stanchions, enamel band and
+      // underside lighting. Shared fixture materials keep the draw count flat.
+      fbox(kit, F, "fix", mid, v.l, FY, 0.51, v.len - 0.12, 0.1, 0x292726);
+      fbox(kit, F, "fix", mid, v.l, FY + 0.1, 0.58, v.len - 0.04, 0.28, v.accent);
+      for (const s of [-1, 1]) {
+        fbox(kit, F, "fix", mid, v.l + s * (v.len / 2 - 0.025), FY + 0.43, 0.57, 0.045, 0.43, 0x534236);
+        fbox(kit, F, "fix", mid + s * 0.293, v.l, FY + 0.28, 0.009, v.len - 0.045, 0.028, 0xd7b479);
+      }
+      for (const y of [0.38, 0.86]) fbox(kit, F, "fix", mid, v.l, FY + y, 0.62, v.len, 0.05, 0xbc946b);
+      fbox(kit, F, "glow", v.d1 - 0.08, v.l, FY + 0.845, 0.048, v.len - 0.15, 0.015, COL.warmLight);
+    }
     // ---- wall bays ----
     for (let ri = 0; ri < plan.runs.length; ri++) {
       const r = plan.runs[ri], s = r.s, L = r.d1 - r.d0, dm = (r.d0 + r.d1) / 2, UD = WALL.deep;
@@ -1064,6 +1139,10 @@
     if (plan.cooler) add(plan.cooler.d0, plan.cooler.d1, plan.cooler.s * F.Ti, plan.cooler.s * (F.Ti - COOL.deep), COOL.h);
     if (plan.coffee) add(plan.coffee.d0, plan.coffee.d1, plan.coffee.s * F.Ti, plan.coffee.s * (F.Ti - 0.64), 0.92);
     for (const t of plan.tables || []) add(t.d0, t.d1, t.c - TABLE.wid / 2, t.c + TABLE.wid / 2, TABLE.top);
+    if (plan.window) {
+      const v = plan.window;
+      add(v.d0, v.d1, v.l - v.len/2, v.l + v.len/2, 0.91);
+    }
     return cols;
   }
 
@@ -1439,6 +1518,7 @@
      in reach (up to seven) is on the wheel (Q, or a tap on a phone): stood
      at a bay you can take anything on it. */
   const _altBy = new Map();
+  const handPoint = new THREE.Vector3();
   function nearestSlot(px, pz) {
     let best = null, bd = REACH;
     _altBy.clear();
@@ -1446,6 +1526,12 @@
       const p = S.live[i];
       if (!p.built) continue;
       if (Math.abs(p.cx - px) > 40 || Math.abs(p.cz - pz) > 40) continue;
+      if (p.fromWorld) {
+        const b = p.lot.building, y = CBZ.player?.pos?.y;
+        handPoint.set(px, Number.isFinite(y) ? y : 0, pz).applyMatrix4(p.fromWorld);
+        if (Math.abs(handPoint.x) >= b.w / 2 || Math.abs(handPoint.z) >= b.d / 2 ||
+            handPoint.y < p.FY - 1 || handPoint.y > p.FY + (b.FH || 3.2) - 0.24) continue;
+      }
       for (let k = 0; k < p.slots.length; k++) {
         const sl = p.slots[k];
         if (!(sl.held > 0) && onShelf(sl) <= 0) continue;
@@ -1622,14 +1708,14 @@
         },
         {
           id: "storegoods-take", slot: "e",
-          label: "Take",
+          label: function (t) { return t && t.name ? "Take " + fmt$(priceOf(t.name)) : "Take"; },
           canShow: function (t) { return !!(t && !t.pay && onShelf(t) > 0); },
           onSelect: function (t) { takeSlot(t); },
         },
         {
-          id: "storegoods-putback", slot: "e",
+          id: "storegoods-putback", slot: "j", thumb: true,
           label: "Put back",
-          canShow: function (t) { return !!(t && !t.pay && t.held > 0 && onShelf(t) <= 0); },
+          canShow: function (t) { return !!(t && !t.pay && t.held > 0 && t.plan.till?.holding(t)); },
           onSelect: function (t) { putBack(t); },
         },
       ].concat([0, 1, 2, 3, 4, 5, 6].map(function (i) {

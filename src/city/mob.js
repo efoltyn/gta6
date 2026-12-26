@@ -311,11 +311,10 @@
   }
   function dropOfficerWeapon(i, x, y, z, ped) {
     if (!CBZ.cityDropWeapon) return;
-    if (ped && ped._mobGunDropped) return;
-    if (CBZ.cityNearestDrop && CBZ.cityNearestDrop(x, z, 2.0, { y: y }) >= 0) return;
+    if (ped && (ped._mobGunDropped || ped._deathDropped || ped._dropPending)) return;
     const L = lineOf(i);
     const weap = (ped && ped.weapon) || ((L && (L.kind === "army" || L.kind === "guard")) ? "Rifle" : ((i & 3) === 0 ? "SMG" : "Pistol"));
-    const ammo = (ped && ped.ammo) || (weap === "Rifle" ? 30 : weap === "SMG" ? 45 : 24);
+    const ammo = ped?.ammo ?? (weap === "Rifle" ? 30 : weap === "SMG" ? 45 : 24);
     try { CBZ.cityDropWeapon(x, z, weap, ammo, { y: y, body: ped || null }); } catch (e) {}
     if (ped) ped._mobGunDropped = true;
   }
@@ -330,7 +329,9 @@
     const rp = !wasInst ? rigPed(i) : null;
     if (wasInst) dropAgentProp(i, S.fleeX[i], S.fleeZ[i]);   // the sign leaves the hands as they go down
     if (wasCop && life === ST.DEAD && m && (m.stage === "confront" || m.stage === "breach" || m.stage === "inside" || m.overrun || m.breached)) {
-      if (wasInst || !rp || !rp._mobGunDropped) dropOfficerWeapon(i, ax[i], ay[i], az[i], rp);
+      // rigFollow already handled the rig, then detached it and called
+      // noteDead. The same officer must not pay again as an instanced one.
+      if (aact[i] !== ACT.down) dropOfficerWeapon(i, ax[i], ay[i], az[i], rp);
       if (m.stage === "confront") { m.pressure += 1.2; m.anger = clamp(m.anger + 0.02, 0, 1); }
     }
     if (arig[i] >= 0) dropRig(i);

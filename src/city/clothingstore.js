@@ -61,7 +61,7 @@
 
   // ============================================================
   //  CATALOG → which visualIds hang on the runs vs ride a display form.
-  //  The forms show the "complete fit" anchors (the priciest jackets); the
+  //  The forms show complete looks selected by the shop and lot. The
   //  runs carry everything else, grouped by slot and sorted by colour so a
   //  run reads as a buyer's edit instead of a bin.
   // ============================================================
@@ -78,7 +78,7 @@
   }
   // what a TAILOR stocks: the cut pieces (lookOf's types), not the streetwear
   const TAILORED = { suit: 1, blazer: 1, tie: 1, bowtie: 1, collar: 1, trousers: 1 };
-  function partitionStock(tailor) {
+  function partitionStock(tailor, seed) {
     const e = econ();
     const list = (e && e.itemsByTag) ? e.itemsByTag("clothing") : [];
     const wall = [], jackets = [], tux = [];
@@ -94,10 +94,21 @@
       it._hue = hueOf(sp.color != null ? sp.color : 0x8a8f97);
       if (sp.slot === "jacket") jackets.push(it); else wall.push(it);
     }
-    // three heroes greet you (the priciest looks); every other jacket hangs
+    // Display complete, purchasable looks. The old jacket-only filter
+    // excluded every suit, because suits fill the outfit slot.
+    const edits = tailor ? [
+      ["suit_31","suit_29","suit_33"], ["suit_30","suit_34","suit_32"],
+    ] : [
+      ["suit_29","chore_indigo","dress_wine"], ["suit_31","varsity_cream","suit_33"],
+    ];
+    const forms = [];
+    for (const id of edits[seed < 0.5 ? 0 : 1]) {
+      const index = wall.findIndex(it => it.visualId === id);
+      if (index >= 0) forms.push(wall.splice(index, 1)[0]);
+    }
     jackets.sort(function (a, b) { return (e_buy(b.name) - e_buy(a.name)) || (a.name < b.name ? -1 : 1); });
-    const forms = jackets.slice(0, HERO_FORMS);
-    for (let i = HERO_FORMS; i < jackets.length; i++) wall.push(jackets[i]);
+    while (forms.length < HERO_FORMS && jackets.length) forms.push(jackets.shift());
+    wall.push(...jackets);
     wall.sort(function (a, b) {
       const ia = SLOT_ORDER.indexOf(a._slot), ib = SLOT_ORDER.indexOf(b._slot);
       const ra = ia < 0 ? 99 : ia, rb = ib < 0 ? 99 : ib;
@@ -121,14 +132,21 @@
                 legs: pc.legs != null ? pc.legs : (sp && sp.legsHex != null ? sp.legsHex : null),
                 shirt: 0xf1f2ec, neck: null, bow: false };
     const id = String(visualId || ""), paint = sp && sp.painted, slot = sp && sp.slot;
-    if (paint) {
+    if (paint === "suit" && CBZ.citySuitStyles?.[pr?.style]) {
+      const st = CBZ.citySuitStyles[pr.style];
+      L.type = "suit"; L.bow = !!st.tux; L.shirt = st.shirt || L.shirt;
+      L.neck = st.tie; L.legs = st.legs ?? (st.tux ? 0x14151a : tone(c, -0.08));
+      L.lapel = st.lapelCss?.startsWith("#") ? parseInt(st.lapelCss.slice(1), 16) : null;
+      L.db = st.db; L.vest = st.vest === true ? tone(c, -0.15) : st.vest;
+      L.square = st.square ?? !!(st.tux || st.vest || st.db || st.lapel === "shawl");
+    } else if (paint) {
       if (paint === "tuxedo" || /tux/i.test((sp && sp.label) || "")) { L.type = "suit"; L.bow = true; L.legs = L.legs != null ? L.legs : c; }
       else if (paint === "suit") { L.type = "suit"; L.neck = tone(c, -0.35); L.legs = L.legs != null ? L.legs : c; }
       else if (paint === "waiter") { L.type = "suit"; L.bow = true; L.legs = c; }
       else if (paint === "pilot") { L.type = "pilot"; L.neck = 0x1a1c24; }
       else if (paint === "hoodie") L.type = "hoodie";
       else if (paint === "puffer") L.type = "puffer";
-      else if (paint === "denim_jacket") L.type = "denim";
+      else if (paint === "denim_jacket" || paint === "chore") L.type = "denim";
       else if (paint === "varsity") L.type = "varsity";
       else if (/^tracksuit/.test(paint)) { L.type = "track"; L.legs = c; }
       else if (paint === "coveralls") { L.type = "coveralls"; L.legs = c; }
@@ -322,10 +340,13 @@
     if (t === "blazer" || t === "suit" || t === "chef") {
       if (t !== "chef") {
         put(k, P, cut("shirtV", CUT.shirtV, 0.006, 0), L.shirt, "solid", 0, 0, zf);
-        cutPair(k, P, "lapel", CUT.lapel, 0.008, 0.002, L.bow ? tone(c, 0.1) : lt, L.bow ? "gloss" : "solid", zf + 0.004);
+        cutPair(k, P, "lapel", CUT.lapel, 0.008, 0.002, L.lapel ?? (L.bow ? tone(c, 0.1) : lt), L.bow ? "gloss" : "solid", zf + 0.004);
         if (L.bow) put(k, P, cut("bowS", CUT.bow.map(function (p) { return [p[0] * 0.55, p[1] * 0.55 - 0.05]; }), 0.02, 0.003), 0x0b0c10, "solid", 0, 0, zf + 0.008);
         else if (L.neck != null) put(k, P, cut("tieS", CUT.tieF.map(function (p) { return [p[0] * 0.7, p[1] * 0.7 - 0.03]; }), 0.006, 0.002), L.neck, "solid", 0, 0, zf + 0.003);
-        for (let i = 0; i < 2; i++) bx(k, P, 0.012, -0.5 - i * 0.1, zf + 0.004, 0.016, 0.016, 0.006, tone(c, -0.45));
+        if (L.vest != null) bx(k, P, 0, -0.39, zf + 0.004, 0.105, 0.125, 0.006, L.vest);
+        if (L.square) bx(k, P, 0.13, -0.288, zf + 0.002, 0.065, 0.02, 0.004, L.shirt);
+        for (const x of L.db ? [-0.054, 0.054] : [0.012])
+          for (let i = 0; i < 2; i++) bx(k, P, x, -0.5 - i * 0.1, zf + 0.004, 0.016, 0.016, 0.006, tone(c, -0.45));
         for (const s of [-1, 1]) bx(k, P, s * 0.12, -0.62, zf + 0.001, 0.12, 0.02, 0.006, dk);   // pocket flaps
         bx(k, P, 0.13, -0.3, zf + 0.001, 0.08, 0.012, 0.005, dk);                             // breast welt
       } else {
@@ -429,7 +450,7 @@
      it shows a colour, not the thing you will be wearing. A dressed form is
      now the game's own body (CBZ.human.build, the rig every person in the
      city is) put through the one wear path the mirror uses on YOU
-     (CBZ.cityApplyComposite with this visualId), so the jacket on the form is
+     (cityDisplayGarment with this visualId), so the jacket on the form is
      the jacket's own atlas, lapels, shell and cuffs, on a real torso. It is
      finished as a display form: gloss white (or a tailor's dark) "skin", no
      face, no hair, standing on the steel plate and calf rod. Built once with
@@ -437,6 +458,34 @@
      the shared cache every body uses, so undress() lifts it out before it
      disposes the fixture buffers. Returns false (and the caller draws the old
      mannequin) wherever the rig or the wardrobe is not loaded. */
+  // Static mannequin sleeves and trouser legs share the same atlas. Bake
+  // the display pose once per group of compatible meshes on phones. The
+  // player's shared rig geometry and its texture stay untouched.
+  function batchCloth(S, root, cloth) {
+    const merge = THREE.BufferGeometryUtils?.mergeGeometries || THREE.BufferGeometryUtils?.mergeBufferGeometries;
+    if (!cloth || !merge) return;
+    const buckets = new Map();
+    root.traverseVisible(m => {
+      if (!m.isMesh || m.material !== cloth || m.children.length || m.isSkinnedMesh ||
+          !m.geometry.index || m.matrixWorld.determinant() <= 0) return;
+      const key = Object.keys(m.geometry.attributes).sort().join();
+      if (!buckets.has(key)) buckets.set(key, []);
+      buckets.get(key).push(m);
+    });
+    const inv = root.matrixWorld.clone().invert();
+    for (const parts of buckets.values()) {
+      if (parts.length < 3) continue;
+      const baked = parts.map(m => m.geometry.clone().applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, m.matrixWorld)));
+      const combined = merge(baked, false);
+      if (!combined) continue;
+      const model = new THREE.Mesh(combined, cloth);
+      model.castShadow = parts[0].castShadow;
+      model.receiveShadow = parts[0].receiveShadow;
+      root.add(model);
+      for (const m of parts) m.parent.remove(m);
+      (S.baked || (S.baked = [])).push(combined);
+    }
+  }
   const FORM_FEM = { dress: 1, sundress: 1, blouse: 1 };
   function dressedForm(S, parent, F, P, visualId, dark, seed) {
     if (!CBZ.human || !CBZ.human.build || !CBZ.cityApplyComposite || !CBZ.cityComposableSpec) return false;
@@ -450,7 +499,9 @@
         legs: 0x2a2d34, torso: 0xf1f2ec, collar: 0xf1f2ec, arms: 0xf1f2ec, shoes: 0x1c1d22 });
       // a shirt / tie / trousers piece is shown over the house basics: a white
       // shirt and charcoal trousers, the same base the mirror dresses you on
-      CBZ.cityApplyComposite(rig, { shirt: 0xf1f2ec, legs: 0x2a2d34, items: [visualId] });
+      const rec = CBZ.cityDisplayGarment?.(visualId);
+      if (rec && CBZ.cityRecolorRig) CBZ.cityRecolorRig(rig, rec.colors, rec);
+      else CBZ.cityApplyComposite(rig, { shirt: 0xf1f2ec, legs: 0x2a2d34, items: [visualId] });
     } catch (e) { return false; }
     const ch = rig, grp = ch.group;
     // a form has no face and no hair: the features and the hair go, the head
@@ -462,12 +513,13 @@
     if (P0.la) P0.la.rotation.z = 0.10;
     if (P0.ra) P0.ra.rotation.z = -0.10;
     if (bent && bent.userData && bent.userData.low) bent.userData.low.rotation.x = -0.9;
-    grp.userData.formRig = true;
+    grp.userData.formRig = true; grp.userData.visualId = visualId;
     // world placement: the kit frame x the fixture frame, the plate under the feet
     const M = new THREE.Matrix4().multiplyMatrices(F, P);
     M.decompose(grp.position, grp.quaternion, _s);
     grp.position.y += 0.016;
     grp.updateMatrixWorld(true);
+    if (PHONE && S.lot) batchCloth(S, grp, ch._clothesMat);
     parent.add(grp);
     (S.formRigs || (S.formRigs = [])).push(grp);
     return true;
@@ -573,7 +625,7 @@
       S.cols.push(r);
     };
 
-    const { wall, forms, tux } = partitionStock(S.tailor);
+    const { wall, forms, tux } = partitionStock(S.tailor, h01(cs.cx, cs.cz, "selection"));
     const darkForms = S.tailor || h01(cs.cx, cs.cz, "formtone") > 0.5;
     const looks = {};
     const lookFor = function (vid) { return looks[vid] || (looks[vid] = lookOf(vid)); };
@@ -655,8 +707,10 @@
     const heroSide = cs.heroSide || (h01(cs.cx, cs.cz, "heroes") < 0.5 ? -1 : 1);
     for (let i = 0; i < forms.length; i++) {
       const it = forms[i];
-      const lat = heroSide * Math.min(halfTan - 0.9, 1.4 + i * 1.1);
-      const depth = Math.max(2.15, walk + 0.5) + (i % 2) * 0.35;
+      // A narrow frontage gets a second row instead of stacked bodies.
+      const across = Math.max(1, Math.min(3, 1 + Math.floor((halfTan - 2.45) / 0.82)));
+      const lat = heroSide * Math.min(halfTan - 1.05, 1.4 + (i % across) * Math.min(1.1, (halfTan - 2.45) / Math.max(1, across - 1)));
+      const depth = Math.max(2.15, walk + 0.5) + Math.floor(i / across) * 1.1 + (i % 2) * 0.22;
       const p = L2(lat, depth), seed = h01(cs.cx + i, cs.cz, "form");
       const FP = xf(p.x, FF, p.z, (seed - 0.5) * 0.6);
       if (dressedForm(S, group, kit.F, FP, it.visualId, darkForms, seed)) formPlate(kit, FP);
@@ -764,6 +818,8 @@
       const PB = xf(bn.x, FF, bn.z, 0);
       bx(kit, PB, 0, 0.44, 0, BW - 0.2, 0.04, 0.36, FIN.oak, "gloss");
       for (const e of [-1, 1]) bx(kit, PB, e * (BW / 2 - 0.2), 0.21, 0, 0.04, 0.42, 0.3, 0x2a2622);
+      const seat = at((inner + part) / 2, back - 0.22);
+      S.bench = CBZ.propRegisterSeat?.(seat.x, FF, seat.z, yaw, "bench", S.lot, { cushion: 0.46, floorBelow: 0 });
       const hk = L2(inner, back - BD * 0.55);
       const PH = xf(hk.x, FF + 1.75, hk.z, faceYaw(-sgn, 0));
       bx(kit, PH, 0, 0, 0.025, 0.03, 0.03, 0.05, CHROME, "metal");
@@ -803,9 +859,9 @@
     S.winGroup = wg;
     root.add(wg);
     const wk = KIT.create().frame(cs.cx, 0, cs.cz, yaw);
-    const wlooks = [];
-    if (tux) wlooks.push(tux.visualId);
-    for (let i = 0; i < forms.length && wlooks.length < 2; i++) wlooks.push(forms[i].visualId);
+    // Both window styles remain on their rail for island and narrow
+    // stores that have no window plinths.
+    const wlooks = wall.filter(it => it.visualId === "suit_34" || it.visualId === "suit_30" || it.visualId === "suit_31" || it.visualId === "suit_32").slice(0, 2);
     const lat0 = Math.min(halfTan - 1.1, 2.1);
     let nWin = 0;
     // (an island shop's front walk runs along that glass: no window risers there)
@@ -817,8 +873,11 @@
         bx(wk, PR, 0, 0.14, 0, 1.1, 0.24, 0.9, FIN.mdf);                            // riser
         bx(wk, PR, 0, 0.03, 0, 1.12, 0.06, 0.92, 0x2a2622);                         // riser kick
         const WP = xf(0, 0.26, 0, (i === 0 ? 0.25 : -0.25), PR), wseed = h01(cs.cx, cs.cz, "win" + i);
-        if (dressedForm(S, wg, wk.F, WP, wlooks[i], darkForms, wseed)) formPlate(wk, WP);
-        else mannequin(wk, WP, lookFor(wlooks[i]), darkForms, wseed);
+        const it = wlooks[i], w = at(lat, depth);
+        if (dressedForm(S, wg, wk.F, WP, it.visualId, darkForms, wseed)) formPlate(wk, WP);
+        else mannequin(wk, WP, lookFor(it.visualId), darkForms, wseed);
+        S.slots.push(itemSlot(it, w.x, FF + 1.46, w.z, { mannequin: true, window: true }));
+        col(lat - 0.54, lat + 0.54, depth - 0.45, depth + 0.45, 1.9);
         // ceiling track + two spot heads aimed at the form (a lamp lens is the
         // one thing here that glows)
         const ty = CEIL - FF - 0.02;
@@ -840,6 +899,8 @@
   }
 
   function undress(S) {
+    if (S.bench) { CBZ.propUnregister?.([S.bench]); S.bench = null; }
+    if (S.baked) { for (const geo of S.baked) geo.dispose(); S.baked = null; }
     if (S.making) S.making.drop();
     // the dressed forms are real rigs on the shared body cache: lift them out
     // whole before the fixture buffers are disposed
@@ -878,9 +939,9 @@
   const HAND_MAX = 4;
   const NONE = [];
   // the store whose things are in your hands, and the look you walked in with
-  const HELD = { store: null, snap: null, get items() { const S = HELD.store; return S && S.ledger ? S.ledger.held : NONE; } };
+  const HELD = { store: null, get items() { const S = HELD.store; return S && S.ledger ? S.ledger.held : NONE; } };
   function priceOf(S, name) { return Math.round(e_buy(name) * (S && S.mult || 1)); }
-  function heldTotal() { let t = 0; for (const h of HELD.items) t += h.price; return t; }
+  function heldTotal() { return HELD.store?.ledger?.total() || 0; }
   function holding(vid) { for (const h of HELD.items) if (h.visualId === vid) return h; return null; }
   const owned = (s) => !!(CBZ.cityOwnsItem && CBZ.cityOwnsItem(s.visualId));
   function clerkOf(S) {
@@ -928,7 +989,6 @@
       onSteal: function () {
         if (CBZ.cityGrantItem) CBZ.cityGrantItem(h.visualId);
         if (h.tried && CBZ.cityWear) CBZ.cityWear(h.visualId);
-        HELD.snap = null;                 // what you walked out in is the look now
       },
     };
     return h;
@@ -938,7 +998,7 @@
     const S = slot.store;
     if (!S.ledger) S.ledger = ledgerFor(S, S.clerkOpts);
     if (!S.ledger) return;
-    if (HELD.store && HELD.store !== S) dropAll(false);
+    if (HELD.store && HELD.store !== S) dropAll();
     if (holding(slot.visualId)) return;
     if (HELD.items.length >= HAND_MAX) { note("Your hands are full.", 1.4); return; }
     HELD.store = S;
@@ -949,54 +1009,24 @@
     const h = holding(slot.visualId);
     if (!h || !HELD.store) return;
     HELD.store.ledger.release(h);
-    if (h.tried) {
-      const still = HELD.items.filter(function (o) { return o.tried; });
-      restoreLook();
-      for (const o of still) wearTrial(o);
-    }
+    if (h.tried) refreshTrial();
     if (!HELD.items.length) clearHeld();
   }
-
-  /* the look you walked in with, kept while you try things on: the owned
-     sets, the composite, the worn record */
-  function snapLook() {
-    if (HELD.snap) return;
-    HELD.snap = {
-      items: Object.assign({}, g.cityItemsOwned || {}),
-      outfits: Object.assign({}, g.cityOutfitsOwned || {}),
-      fit: g.cityFit ? { shirt: g.cityFit.shirt, legs: g.cityFit.legs, items: (g.cityFit.items || []).slice() } : null,
-      id: g.cityOutfitId || null, rec: g.cityWornOutfit || null,
-    };
-  }
-  function restoreLook() {
-    const s = HELD.snap;
-    if (!s) return;
-    g.cityItemsOwned = Object.assign({}, s.items);
-    g.cityOutfitsOwned = Object.assign({}, s.outfits);
-    if (s.fit) g.cityFit = { shirt: s.fit.shirt, legs: s.fit.legs, items: s.fit.items.slice() };
-    const plain = !s.rec || s.rec.id === "civvies" || s.id === "street" || s.id === "civvies" || s.id === "basics" || s.id === "hoodie";
-    if (plain || !CBZ.cityWearOutfit || !CBZ.cityWearOutfit(s.id)) {
-      if (s.fit && CBZ.citySetFitShirt) CBZ.citySetFitShirt(s.fit.shirt);
-    }
-    for (const h of HELD.items) h.tried = false;
-    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-  }
-  function wearTrial(h) {
-    if (CBZ.cityGrantItem) CBZ.cityGrantItem(h.visualId);
-    if (CBZ.cityWear) CBZ.cityWear(h.visualId);
-    h.tried = true;
+  function refreshTrial() {
+    CBZ.cityTrialGarments?.(HELD.items.filter(h => h.tried).map(h => h.visualId));
   }
   function tryOn() {
     if (!HELD.items.length) return;
-    snapLook();
-    for (const h of HELD.items) if (!h.tried) wearTrial(h);
+    for (const h of HELD.items) h.tried = true;
+    refreshTrial();
     if (CBZ.sfx) CBZ.sfx("cloth");
   }
-  function clearHeld() { HELD.store = null; HELD.snap = null; }
-  // down they go, back on the rack (the store went away, you died with them)
-  function dropAll(keepTried) {
+  function clearHeld() {
+    HELD.store = null;
+    CBZ.cityTrialGarments?.(null);
+  }
+  function dropAll() {
     const S = HELD.store;
-    if (!keepTried) restoreLook();
     if (S && S.ledger) S.ledger.dropAll();
     clearHeld();
   }
@@ -1022,9 +1052,9 @@
   function ledgerTick(dt) {
     const S = HELD.store;
     if (!S || !S.ledger) return;
-    const had = S.ledger.held.length;
+    // The player can also pay by talking to the clerk between these ticks.
     S.ledger.tick(dt);
-    if (had && !S.ledger.held.length) {
+    if (!S.ledger.held.length) {
       clearHeld();
       if (CBZ.cityWorldCommit) CBZ.cityWorldCommit();
     }
@@ -1050,20 +1080,25 @@
       id: "clothes-rack", kind: "clothes-rack", prio: 9, islands: true, thumb: true,
       list: function (ctx, px, pz) {
         _list.length = 0;
-        for (const S of STORES) if (S.dressed && S.near && inStore(S, px, pz)) for (const s of S.slots) _list.push(s);
+        for (const S of STORES) if (S.dressed && S.near && inStore(S, px, pz, 0)) {
+          for (const s of S.slots) _list.push(s);
+        }
         return _list.length ? _list : null;
       },
       reach: function (s) { return s.reach || RACK_REACH; },
       dot: function (s) { return s.dot || RACK_DOT; },
       name: function (s) {
         if (s.kind === "till") return HELD.items.length ? "Counter" : "";
-        if (mirrorish(s)) return "";
+        if (mirrorish(s)) return s.kind === "booth" ? "Fitting room" : "Mirror";
         return (s.label || s.name) + (owned(s) ? "" : "  " + fmt$(priceOf(s.store, s.name)));
       },
       verbs: [
         { id: "clothes-wear", slot: "e", prio: 5, label: "Wear", canShow: (s) => isItem(s) && owned(s) && !holding(s.visualId), onSelect: function (s) { if (CBZ.cityWear) CBZ.cityWear(s.visualId); } },
         { id: "clothes-take", slot: "e", prio: 5, label: "Take", canShow: (s) => isItem(s) && !owned(s) && !holding(s.visualId), onSelect: take },
         { id: "clothes-putback", slot: "e", prio: 5, label: "Put back", canShow: (s) => isItem(s) && !!holding(s.visualId), onSelect: putBack },
+        { id: "clothes-fit", slot: "e", prio: 6, label: "Try on",
+          canShow: s => isItem(s) && s.mannequin && !owned(s) && !holding(s.visualId)?.tried,
+          onSelect: s => { if (!holding(s.visualId)) take(s); if (holding(s.visualId)) tryOn(); } },
         { id: "clothes-tryon", slot: "e", prio: 6, label: "Try on",
           canShow: (s) => mirrorish(s) && HELD.store === s.store && HELD.items.some(function (h) { return !h.tried; }), onSelect: tryOn },
         // AT THE MIRROR, WHAT YOU OWN: each piece is a verb (put it on, take it
@@ -1086,13 +1121,17 @@
     const e = econ();
     const list = (e && e.itemsByTag) ? e.itemsByTag("clothing") : [];
     const fit = (CBZ.cityFitGet && CBZ.cityFitGet()) || { items: [] };
-    const wornSet = {}; (fit.items || []).forEach((id) => { wornSet[id] = true; });
+    const wornSet = {};
+    const current = g.cityWornOutfit;
+    if (current?.itemId) wornSet[current.itemId] = true;
+    else if (!current || current.composite || current.id === "street")
+      (fit.items || []).forEach(id => { wornSet[id] = true; });
     const rows = [];
     for (let i = 0; i < list.length; i++) {
       const it = list[i];
       if (!it || !it.visualId) continue;
       const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(it.visualId);
-      if (!sp || sp.painted) continue;                 // the tuxedo has its own verb
+      if (!sp || sp.painted === "tuxedo") continue;                 // the tuxedo has its own verb
       if (!(CBZ.cityOwnsItem && CBZ.cityOwnsItem(it.visualId))) continue;
       if (holding(it.visualId)) continue;              // on trial, not yours yet
       rows.push({ visualId: it.visualId, label: it.label, slot: sp.slot || "item", worn: !!wornSet[it.visualId] });
@@ -1103,7 +1142,7 @@
   let _mirAt = -1, _mir = [];
   function mirrorRows() {
     const now = CBZ.now || 0;
-    if (now - _mirAt < 250) return _mir;
+    if (_mirAt >= 0 && now - _mirAt < 250) return _mir;
     _mirAt = now; _mir = ownedRows();
     return _mir;
   }
@@ -1130,13 +1169,13 @@
       const rows = mirrorRows().slice(), W = [];
       for (const G of GROUPS) {
         const P = rows.filter((r) => G[1][r.slot] || (G[0] === "Accessories" && !GROUPS.some((H) => H[1][r.slot]))); if (!P.length) continue;
-        const parts = G[0] === "Top" ? [["Shirts", P.filter((r) => r.slot === "shirt")], ["Jackets", P.filter((r) => r.slot !== "shirt")]].filter((q) => q[1].length) : G[0] === "Accessories" ? [["Ties", P.filter((r) => r.slot === "neck")], ["Shoes and the rest", P.filter((r) => r.slot !== "neck")]].filter((q) => q[1].length) : [];
+        const parts = G[0] === "Top" ? [["Shirts", P.filter((r) => r.slot === "shirt")], ["Jackets", P.filter((r) => r.slot === "jacket")], ["Outfits", P.filter((r) => r.slot === "outfit")]].filter((q) => q[1].length) : G[0] === "Accessories" ? [["Ties", P.filter((r) => r.slot === "neck")], ["Shoes and the rest", P.filter((r) => r.slot !== "neck")]].filter((q) => q[1].length) : [];
         W.push(sub("clothes-group-" + G[0].toLowerCase(), G[0], P, parts));
       }
       return W;
     }
     out.push({ id: "clothes-change", slot: "e", prio: 5, label: "Change",
-      canShow: (s) => s.kind === "mirror" && !!mirrorRows().length, onSelect: () => {}, next: () => changeSet() });
+      canShow: (s) => (s.kind === "mirror" || s.kind === "booth") && !!mirrorRows().length, onSelect: () => {}, next: () => changeSet() });
     const tuxSlot = (S) => { const t = S.tux; return { store: S, name: t.name, visualId: t.visualId, label: tuxLabel(t) }; };
     out.push({ id: "clothes-tux", slot: "e", prio: 4,
       canShow: (s) => s.kind === "mirror" && !!(s.store && s.store.tux),
@@ -1197,7 +1236,7 @@
     if (S.built) {
       if (S.arena === arena && !isHostDown(S.lot, S.lot && S.lot.building)) return true;
       undress(S);
-      if (HELD.store === S) dropAll(false);
+      if (HELD.store === S) dropAll();
       S.built = false; S.lot = null; S.cs = null; S.tux = null; S.ledger = null;
       const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
       if (S.arena === arena) return false;
@@ -1281,7 +1320,7 @@
   const TOWN_MAKE_R = 150, TOWN_FREE_R = 230;
   let townScanT = 0, townArena = null;
   function dropTown(S, lot) {
-    if (HELD.store === S) dropAll(false);
+    if (HELD.store === S) dropAll();
     undress(S);
     S.built = false;
     const i = STORES.indexOf(S); if (i >= 0) STORES.splice(i, 1);
@@ -1348,7 +1387,7 @@
     return {
       store: S,
       dispose: function () {
-        if (HELD.store === S) dropAll(false);
+        if (HELD.store === S) dropAll();
         if (S.ledger && S.ledger.clerk && S.ledger.clerk.standDown) S.ledger.clerk.standDown();
         undress(S);
         S.built = false;
@@ -1366,7 +1405,7 @@
     townStores(dt, cityOn);
     if (!econOn) {
       for (const S of STORES) { if (S.group) S.group.visible = false; if (S.winGroup) S.winGroup.visible = false; S.near = false; }
-      if (HELD.items.length) dropAll(false);
+      if (HELD.items.length) dropAll();
       return;
     }
     if (!STORES.length) return;
@@ -1381,7 +1420,7 @@
         if (S.winGroup) S.winGroup.visible = false;
         S.near = false;
         if (down) {
-          if (HELD.store === S) dropAll(false);
+          if (HELD.store === S) dropAll();
           if (S.dressed || (S.cols && S.cols.length)) undress(S);
         }
         continue;
@@ -1405,7 +1444,7 @@
     // dead, or the store gone, it simply drops
     const H = HELD.store;
     if (H) {
-      if (P.dead || STORES.indexOf(H) < 0) dropAll(false);
+      if (P.dead || STORES.indexOf(H) < 0) dropAll();
       else ledgerTick(dt);
     }
     // the island clerks keep their own time (out in the doorway, back again)
@@ -1415,7 +1454,7 @@
     for (let i = STORES.length - 1; i >= 0; i--) {
       const S = STORES[i];
       if (!matchStoreHost(S, lot, b, realB)) continue;
-      if (HELD.store === S) dropAll(false);
+      if (HELD.store === S) dropAll();
       undress(S);
       S.built = false;
       if (S === CITY) { S.lot = null; S.cs = null; S.tux = null; S.ledger = null; }
@@ -1432,7 +1471,16 @@
   // and over the counter (city/shops.js): the cheapest he does not own yet, taken off its hanger for him
   (CBZ.counterGoods = CBZ.counterGoods || []).push(function (lot) {
     const S = lot && lot.kind === "clothing" ? storeOfLot(lot) : null, L = []; if (!S || !S.dressed || HELD.items.length) return null;
-    for (const s of S.slots) if (s.kind === "item" && !owned(s)) { const n = priceOf(S, s.name); L.push({ name: s.label || s.name, price: n, sell: function () { if ((CBZ.game.cash | 0) < n) return false; take(s); if (!holding(s.visualId)) return false; pay(S); return true; } }); }
+    const seen = new Set();
+    for (const s of S.slots) if (s.kind === "item" && !owned(s) && !seen.has(s.visualId)) {
+      seen.add(s.visualId);
+      const n = priceOf(S, s.name);
+      L.push({ name: s.label || s.name, price: n, sell: function () {
+        if ((CBZ.game.cash | 0) < n) return false;
+        take(s); if (!holding(s.visualId)) return false;
+        pay(S); return owned(s);
+      } });
+    }
     return L;
   });
   CBZ.cityClothingLot = function () { return (CITY.built && CITY.lot) || null; };
@@ -1457,8 +1505,9 @@
     if (!slot) return false;
     if (owned(slot)) { if (CBZ.cityWear) CBZ.cityWear(slot.visualId); return true; }
     take(slot);
+    if (!holding(slot.visualId)) return false;
     pay(best);
-    return true;
+    return owned(slot);
   };
   CBZ.cityClothingState = function () {
     if (!CITY.built) return null;
@@ -1474,7 +1523,7 @@
       mirror: (function () { const m = CITY.slots.find((s) => s.kind === "mirror"); return m ? { x: m.x, y: m.y, z: m.z } : null; })(),
       mirrorVerbs: (function () {
         const m = CITY.slots.find((s) => s.kind === "mirror"); if (!m) return [];
-        return mirrorVerbs().filter((v) => v.canShow(m)).map((v) => v.label(m));
+        return mirrorVerbs().filter((v) => v.canShow(m)).map((v) => typeof v.label === "function" ? v.label(m) : v.label);
       })(),
     };
   };
@@ -1497,7 +1546,7 @@
       windowForms: S._window | 0,            // street-facing forms behind the glass
       mannequins: (S._forms | 0) + (S._window | 0),
       runs: S._runs | 0, gondola: !!S._gondola, alcove: !!S._alcove,
-      hangers: items.length - (S._forms | 0), // garments on a rail (vs on a form)
+      hangers: items.filter(s => !s.mannequin).length, // garments on a rail (vs on a form)
       slots: S.slots.length, items: items.length, till: !!S.till, tailor: !!S.tailor,
       meshes: meshes, winMeshes: winMeshes, sprites: sprites,
       winVisible: !!(S.winGroup && S.winGroup.visible), stores: STORES.length,

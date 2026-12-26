@@ -340,7 +340,7 @@
     if (old.parent) old.parent.remove(old);
     if (old.geometry && old.geometry.dispose && !old.geometry._shared) old.geometry.dispose();
     if (old.material && old.material.dispose && !old.material._shared) old.material.dispose();
-    const prop = makeWeapon((CBZ.weaponIdFromName && CBZ.weaponIdFromName(d.weapon)) || d.weapon || "Pistol");
+    const prop = makeWeapon(CBZ.cityGunIdOf?.(d.weapon) || CBZ.weaponIdFromName?.(d.weapon) || d.weapon || "Pistol");
     prop.userData.transient = true; prop.userData._invPhysicalDrop = true;
     const physicalGun = !!(CBZ.weaponPhysics && CBZ.weaponPhysics.drop &&
       (!CBZ.CONFIG || CBZ.CONFIG.WEAPON_GROUND_PHYSICS !== false));

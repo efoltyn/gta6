@@ -128,6 +128,8 @@
     R._deadPosed = false;
     R._lastWepKey = "";
     attach(R.group);
+    if (R.garment) CBZ.cityRecolorRig?.(ch, R.garment.colors, R.garment);
+    if (R.displayArmor?.length) dressRemoteArmor(R, R.displayArmor);
   }
 
   function attach(group) {
@@ -136,6 +138,7 @@
   }
 
   function dropRig(R) {
+    if (R.armorForm) dressRemoteArmor(R, []);
     if (R.group && R.group.parent) R.group.parent.remove(R.group);
     R.ch = R.char = null; R.group = null; R._mass = 0;
   }
@@ -337,6 +340,57 @@
     R.weapon = wkey && wkey !== "fists" ? wkey : null;
     R.armed = !!R.weapon;
     R.aim = !!m.aim;   // holding a gun out (host turns this into NPC gunpoint fear)
+  });
+
+  // A reliable change event, independent of the movement cadence. The
+  // pose and appearance streams may arrive in either order on a new join.
+  // Cosmetic only. A remote outfit can never change health, drops or
+  // protection. Keep the render proxy apart from the hittable actor.
+  function dressRemoteArmor(R, ids) {
+    if (!R.ch || !CBZ.cityArmorDressPed) return;
+    const model = R.armorForm || { char: R.ch };
+    CBZ.cityArmorDressPed(model, ids);
+    R.armorForm = ids.length ? model : null;
+  }
+  const vestIds = [null, "softVest", "plateCarrier", "swatVest"];
+  let sentArmor = -1;
+  net.onEv?.("wornArmor", function (m) {
+    if (g.mode !== "city" || m.id === net.id || !net.players.has(m.id) ||
+        !Number.isInteger(m.k) || m.k < 0 || m.k > 7) return;
+    const R = getR(m.id);
+    if (R.armorCode === m.k) return;
+    R.armorCode = m.k;
+    R.displayArmor = [vestIds[m.k & 3], m.k & 4 ? "helmet" : null].filter(Boolean);
+    dressRemoteArmor(R, R.displayArmor);
+  });
+  CBZ.onAlways?.(52.16, function () {
+    if (!net.active || g.mode !== "city" || !net.players.size) { sentArmor = -1; return; }
+    const kit = CBZ.player?._armorKit;
+    const k = Math.max(0, vestIds.indexOf(kit?.chest)) | (kit?.head === "helmet" ? 4 : 0);
+    if (sentArmor === k) return;
+    net.sendEv({ e: "wornArmor", k });
+    sentArmor = k;
+  });
+  let lastWardrobe = -1, lastLook = "";
+  function resendWardrobe() { sentArmor = -1; lastWardrobe = -1; lastLook = ""; }
+  net.on("join", resendWardrobe);
+  net.on("welcome", resendWardrobe);
+  net.onEv?.("wardrobe", function (m) {
+    if (g.mode !== "city" || m.id === net.id || !net.players.has(m.id)) return;
+    const rec = CBZ.cityWardrobeDecode?.(m.look);
+    if (!rec) return;
+    const R = getR(m.id), key = JSON.stringify(m.look);
+    if (key === R.garmentKey) return;
+    R.garmentKey = key;
+    R.garment = rec;
+    if (R.ch) CBZ.cityRecolorRig?.(R.ch, rec.colors, rec);
+  });
+  if (CBZ.onAlways) CBZ.onAlways(52.15, function () {
+    if (!net.active || g.mode !== "city" || !net.players.size || !CBZ.cityWardrobeWire ||
+        !g.cityWornOutfit || CBZ.cityOutfitRev === lastWardrobe) return;
+    const look = CBZ.cityWardrobeWire(), key = JSON.stringify(look);
+    if (key !== lastLook) net.sendEv({ e: "wardrobe", look });
+    lastWardrobe = CBZ.cityOutfitRev; lastLook = key;
   });
 
   // Arrival may precede the unreliable pose sample, or the prop may

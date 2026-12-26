@@ -39,6 +39,36 @@ const list = wall.list({tap:true}, 0, -2);
 const counter = list.find(s => s.till), S = counter.store;
 const verb = id => wall.verbs.find(v => v.id === "gunwall-" + id);
 const mod = id => S.slots.find(s => s.modId === id);
+{
+  C.playerChar = C.human.build({build:"m"});
+  const forms = S.slots.filter(s => s.armor);
+  assert.equal(forms.length,3);
+  const count = () => {
+    let n = 0;
+    C.playerChar.group.traverse(o => { if (o.userData?.armorKind) n++; });
+    return n;
+  };
+  const vest = forms.find(s => s.kit === "plateCarrier"), cash = g.cash;
+  assert.ok(verb("fit-armor").canShow(vest));
+  verb("fit-armor").onSelect(vest);
+  assert.ok(count() > 0);
+  assert.equal(C.player._armor,0);
+  assert.equal(C.cityWorldCollect().wornArmor,null);
+  assert.equal(g.cash,cash);
+  verb("fit-armor").onSelect(vest);
+  assert.equal(count(),0);
+  verb("fit-armor").onSelect(vest);
+  verb("armor").onSelect(vest);
+  assert.ok(count() > 0);
+  assert.equal(C.player._armor,100);
+  assert.equal(g.cash,cash-vest.price);
+  assert.equal(C.cityWorldCollect().wornArmor.chest,"plateCarrier");
+  verb("armor").onSelect(vest);
+  assert.equal(g.cash,cash-vest.price);
+  C.cityArmorResetPlayer();
+  assert.equal(count(),0);
+  g.cash=cash;
+}
 assert.ok(S.longNames.includes("Tempest") && S.longNames.includes("Ranger"));
 assert.ok(S.pistolNames.includes("Kestrel"));
 assert.ok(verb("customize").canShow(counter));

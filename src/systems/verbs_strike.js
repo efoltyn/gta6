@@ -1715,8 +1715,8 @@
           CBZ.game && CBZ.game.mode === "city" && Math.random() < Math.min(0.85, 0.3 + 0.35 * E)) {
         const hp = ch.sockets && ch.sockets.rightHand ? ch.sockets.rightHand.getWorldPosition(_sa) : B.pos;
         try {
-          CBZ.cityDropWeapon(hp.x, hp.z, t.weapon, t.ammo || 12, { y: B.pos.y || 0 });
-          t.armed = false; t.weapon = null;
+          CBZ.cityDropWeapon(hp.x, hp.z, t.weapon, t.ammo ?? 12, { y: B.pos.y || 0 });
+          t.armed = false; t.weapon = null; t.ammo = 0;
           if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(t);
         } catch (e) { /* city drops not built */ }
       }

@@ -332,6 +332,16 @@
       g1.addColorStop(0, "rgba(0,0,0,0)"); g1.addColorStop(0.6, "rgba(0,0,0,0)");
       g1.addColorStop(1, rowName === "leg" || rowName === "arm" ? "rgba(0,0,0,0.10)" : "rgba(0,0,0,0.05)");
       ctx.fillStyle = g1; ctx.fillRect(X0, ry0, COLS.side[1], rh);  // cap stays flat-lit
+      // Tension folds on the inside bend of a sleeve and behind each knee.
+      // Bake the crease and its raised edge only into existing cloth. No
+      // extra meshes, uniforms or per-frame work, and bare skin stays clear.
+      if (rowName === "arm" || rowName === "leg") {
+        const arm = rowName === "arm", col = arm ? "front" : "back";
+        const y = arm ? 0.51 : 0.49;
+        poly(col, [[0.08,y-0.045],[0.89,y+0.006],[0.42,y+0.012]], "rgba(0,0,0,0.13)");
+        poly(col, [[0.08,y-0.046],[0.43,y+0.012],[0.31,y+0.014]], "rgba(255,255,255,0.07)");
+        poly(col, [[0.82,y+0.022],[0.14,y+0.044],[0.63,y+0.054]], "rgba(0,0,0,0.10)");
+      }
       ctx.restore();
     }
     return { rect, poly, dot, clear, clearPoly, fill, shade, limb: rowName === "arm" || rowName === "leg" };
@@ -377,6 +387,20 @@
       // (as far apart on a sleeve as on the chest: a quarter of an arm is a quarter as broad)
       for (const col of ["front", "back", "side"]) { const k = R.limb ? 3.2 : col === "side" ? 2.6 : 1, step = (kind === "chalk" ? 0.13 : 0.105) * k, w = (kind === "chalk" ? 0.016 : 0.012) * Math.min(k, 2);
         for (let x = step * 0.45; x < 1; x += step) R.rect(col, x, 0, w, 1, kind === "chalk" ? rgba(0xffffff, 0.16) : light); }
+    } else if (kind === "linen" || kind === "tweed") {
+      // Low contrast cross threads on flax, paired check on the tweed.
+      const check = kind === "tweed";
+      for (const col of ["front", "back", "side"]) {
+        const scale = R.limb || col === "side" ? 3 : 1;
+        for (let x = 0.04; x < 1; x += scale * (check ? 0.23 : 0.085)) {
+          R.rect(col, x, 0, 0.018 * scale, 1, rgba(0xffffff, check ? 0.10 : 0.05));
+          if (check) R.rect(col, x+0.035*scale, 0, 0.017*scale, 1, rgba(0,0.23));
+        }
+        for (let y = 0.055; y < 1; y += check ? 0.16 : 0.09) {
+          R.rect(col, 0, y, 1, 0.012, rgba(0xffffff, check ? 0.09 : 0.05));
+          if (check) R.rect(col, 0, y+0.026, 1, 0.012, rgba(0,0.19));
+        }
+      }
     } else if (kind === "windowpane") {
       for (const col of ["front", "back", "side"]) {
         for (let x = 0.12; x < 1; x += 0.26) R.rect(col, x, 0, 0.016, 1, light);
@@ -2161,6 +2185,32 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     return { out: 1, torso: 1, arms: 1, fp: 1, neck: { fp: 1, band: tone2(body, -0.18), open: 1 } };
   };
 
+  // Twill work coat with a corduroy collar, a chest patch and two
+  // oversized lower patch pockets. The stitching follows the pocket edges.
+  PAINT.chore = function (P, c) {
+    const T = P.T, A = P.A, body = c.torso, cord = c.collar, hem = TORSO_ROW.hem;
+    const dk = tone(body, -0.24), stitch = "#a89773";
+    T.fill(hx(body)); A.fill(hx(body));
+    T.rect("front", fx(-0.026), 0.06, 0.052, hem-0.06, dk);
+    for (let i = 0; i < 5; ++i) T.dot("front", fx(0), 0.16+i*0.15, 0.013, "#b49763");
+    for (const side of [-1,1]) {
+      T.poly("front", fpts([[0,0.11],[side*0.17,0],[side*0.29,0.16],[side*0.08,0.13]]), hx(cord));
+      const x = side < 0 ? -0.42 : 0.10;
+      T.rect("front", fx(x), 0.54, 0.32, 0.28, dk);
+      T.rect("front", fx(x+0.01), 0.56, 0.30, 0.25, tone(body, 0.04));
+      T.rect("front", fx(x), 0.56, 0.32, 0.009, stitch);
+    }
+    T.rect("front", fx(0.12), 0.23, 0.21, 0.19, dk);
+    T.rect("front", fx(0.12), 0.24, 0.21, 0.01, stitch);
+    T.rect("front", fx(0.16), 0.25, 0.015, 0.16, "#b49763");
+    hemBand(T, dk, hem, TORSO_ROW.hemH); hemBand(T, stitch, hem, 0.009);
+    for (const col of ["front","side","back"]) {
+      A.rect(col, 0, 0.9, 1, 0.10, hx(cord)); A.rect(col, 0, 0.9, 1, 0.014, stitch);
+    }
+    A.shade(); T.shade();
+    return { out: 1, torso: 1, arms: 1, fp: 1, neck: { fp: 1, band: cord, open: 1 } };
+  };
+
   // VARSITY — wool body, CONTRAST sleeves, snap placket, striped rib knit at
   // the collar, cuffs and hem. (No chest letter: that would be invented text.)
   PAINT.varsity = function (P, c) {
@@ -3353,7 +3403,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   // SKIN_KEYED: garments that show bare skin in the atlas (a tank's arms, a
   //   child's shins). The shared atlas can't know a wearer's tone unless the
   //   tone is part of the key — a handful of atlases, never one per rig.
-  const COLOR_KEYED = { dress: 1, sundress: 1, hoodie: 1, blouse: 1, onesie: 1, pyjamas: 1, school: 1, schoolgirl: 1, kidhoodie: 1 };
+  const COLOR_KEYED = { chore: 1, varsity: 1, dress: 1, sundress: 1, hoodie: 1, blouse: 1, onesie: 1, pyjamas: 1, school: 1, schoolgirl: 1, kidhoodie: 1 };
   const SKIN_KEYED = { wifebeater: 1, romper: 1, kidtee: 1, pinafore: 1, inmate_tank: 1 };
 
   // ============================================================
@@ -3408,6 +3458,13 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     { name: "Cabinet Charcoal",         body: 0x2c2f36, tie: 0x24405e, pattern: "solid", legs: 0x292c33, pin: "flag" },
     { name: "Staff Grey",               body: 0x5d6168, tie: 0x2b3d5c, pattern: "solid", legs: 0x585c63, boxy: true },
     { name: "Staff Black",              body: 0x1c1d22, tie: 0x3a3d44, pattern: "solid", legs: 0x1a1b20, boxy: true },
+    // Keep role-only indices 22–28 stable for existing worlds.
+    { name: "Sand Linen Suit", body: 0xc6b393, legs: 0xb5a384, shirt: 0xfaf5eb, tie: 0x64372c, pattern: "linen", square: true },
+    { name: "Forest Tweed Suit", body: 0x384738, legs: 0x344030, vest: 0x67553c, tie: 0x832d25, pattern: "tweed" },
+    { name: "Slate Chalk-Stripe Suit", body: 0x38475b, tie: 0x222738, pattern: "chalk", db: true, lapel: "peak" },
+    { name: "Ivory Waistcoat Suit", body: 0x343339, vest: 0xeee4cb, tie: 0x7e3345, lapel: "peak", pattern: "solid" },
+    { name: "Plum Velvet Tuxedo", body: 0x44213d, legs: 0x19171e, tux: true, lapel: "shawl", lapelCss: "#251622" },
+    { name: "Ivory Peak Tuxedo", body: 0xe9dfc7, legs: 0x19191f, tux: true, lapel: "peak", lapelCss: "#27252a", db: true },
   ];
   CBZ.citySuitStyles = SUIT_STYLES;                 // outfits.js reads names/indices
 
@@ -5252,6 +5309,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       { style: i, forcePaint: 1 });
   });
   // STREETWEAR / SERVICE / WORKWEAR full-looks
+  paintedLook("chore_indigo",  "chore", "Indigo Chore Coat", 5, 0x293d56, { colors: { torso: 0x293d56, collar: 0x594537 } });
+  paintedLook("varsity_cream", "varsity", "Cream Varsity Jacket", 8, 0xe3dbc3, { colors: { torso: 0xe3dbc3, collar: 0x164036 } });
+  paintedLook("dress_wine", "dress", "Wine Dress", 10, 0x682035, { colors: { torso: 0x682035 } });
   paintedLook("hoodie",       "hoodie",       "Hoodie",          4,  0x7a4a3a, { forcePaint: 1, colors: { torso: 0x7a4a3a } });
   paintedLook("hoodie_grey",  "hoodie",       "Grey Hoodie",     4,  0x4a4d54, { forcePaint: 1, colors: { torso: 0x4a4d54 } });
   paintedLook("hoodie_black", "hoodie",       "Black Hoodie",    5,  0x1c1d22, { forcePaint: 1, colors: { torso: 0x1c1d22 } });
@@ -5270,7 +5330,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
   [["dress_black", 0x1c1d22, "Black Dress"], ["dress_red", 0x8a1f28, "Red Dress"],
    ["dress_navy", 0x1c2438, "Navy Dress"], ["dress_emerald", 0x1d5a44, "Emerald Dress"],
    ["dress_white", 0xe9e7df, "White Dress"]].forEach(function (d) {
-    paintedLook(d[0], "dress", d[2], 9, d[1], { colors: { torso: d[1] } });
+    paintedLook(d[0], "dress", d[2], d[0] === "dress_emerald" || d[0] === "dress_white" ? 10 : 9, d[1], { colors: { torso: d[1] } });
   });
   // "Floral" was the name of the deleted dot field — see PAINT.sundress. The
   // print is a gingham check now, so the label says so (economy.js:264 carries
@@ -5284,7 +5344,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     paintedLook(b[0], "blouse", b[2], 4, b[1], { colors: { torso: b[1] } });
   });
 
-  function cityComposableSpec(visualId) { return COMP[visualId] || null; }
+  function cityComposableSpec(visualId) { return Object.hasOwn(COMP, visualId) ? COMP[visualId] : null; }
   CBZ.cityComposableSpec = cityComposableSpec;
 
   // ---- apply a composite recipe to a rig (idempotent) ----------------------

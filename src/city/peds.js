@@ -1076,7 +1076,7 @@
       this._seat = this._snitchTurn = this._vFaceAt = this._lawShotT = this._needsMedic = this._morgueInScene = this._emgClaimed = this._morgueKeep =
       this._called = this._morgueClaimed = this._turnRest = this.huntPlayer = this._interiorRobber = this._turning = this._orderWas =
       this.recruited = this.tagColor = this._stateStaff = this._presStaff = this._presOfficer = this._twPose = this.hunt = this._leaving =
-      this._mBoutO = this._champion = this._presCause = this._presByPlayer = this._campaignKilledByPlayer = this._deathDropped = this._morgueSeen =
+      this._mBoutO = this._champion = this._presCause = this._presByPlayer = this._campaignKilledByPlayer = this._deathDropped = this._gunDrop = this._morgueSeen =
       this._morgueDeathAt = this._panicCorpseSeen = this._morgueD2 = this._occupyMourned = this._nell = this._cast = this.frontierMayor =
       this._propSleepS = this._casinoVerbs = this._gWasPlay = this._clubDest = this._clubGoingIn = this._first = this._stands = this._firstRows =
       this._inCoverList = this._coverDone = this._bumHunter = this._bumKit = this._unmasked = this._lvlTitle = this._bumHunt = this._bumHp =
@@ -2451,7 +2451,8 @@
     if (CBZ.forex && CBZ.forex.reset) CBZ.forex.reset();   // M2: fresh city → FX rates back to their wealth-implied par values
     if (CBZ.billionaires && CBZ.billionaires.reset) CBZ.billionaires.reset();   // E8: fresh city → founders/holdings re-mint on the next tick
     if (CBZ.motorsport && CBZ.motorsport.reset) CBZ.motorsport.reset();   // E10: fresh city → teams/drivers re-mint on the next tick
-    CBZ.cityDrops.length = 0;
+    CBZ.citySalvage?.clear();
+    while (CBZ.cityDrops.length) removeDrop(CBZ.cityDrops.length - 1);
     // the homeless are carved out of the ped budget so the TOTAL stays flat
     // (perf: redistribute, never add). Deterministic from the seeded stream.
     const nVagrant = Math.min((CBZ.CITY && CBZ.CITY.vagrants) || 0, (n / 4) | 0);
@@ -2826,7 +2827,8 @@
     CBZ.cityPeds.length = 0;
     _corpseClear();            // the roster is gone; so is every body on it
     _coverList.length = 0;
-    CBZ.cityDrops.length = 0;
+    CBZ.citySalvage?.clear();
+    while (CBZ.cityDrops.length) removeDrop(CBZ.cityDrops.length - 1);
     if (CBZ.citySecurity) CBZ.citySecurity.length = 0;
     // the garrison's chain of command rebuilds with the world — badge zero
     // again, so the same seed stands the same unit up (determinism law).
@@ -4726,11 +4728,11 @@
     if (ped.valuables && ped.valuables.length) for (const v of ped.valuables) if (v) items.push(v);
     if (econ) {
       if (isCop) {
-        if (rng() < 0.55) items.push("Ammo Box");
+        // Recover rounds from the physical gun, not another roll on the body.
         if (rng() < 0.35) items.push(rng() < 0.5 ? "Phone" : "Wallet");
       } else {
         if (rng() < 0.6) items.push(econ.randomLoot(ped.wealth > 0.6 || ped.gang));
-        if (ped.gang) { items.push(rng() < 0.5 ? "Coke" : "Weed"); if (rng() < 0.4) items.push("Ammo Box"); }
+        if (ped.gang) items.push(rng() < 0.5 ? "Coke" : "Weed");
         if (rng() < 0.3) items.push(["Phone", "Wallet", "Cash Stack", "Sunglasses"][(rng() * 4) | 0]);
       }
     }
@@ -4769,7 +4771,7 @@
     // Disarm a knocked-out armed person when looting them: drop their weapon right beside them
     if (!ped.dead && ped.armed && ped.weapon) {
       const weap = ped.weapon;
-      dropWeapon(ped.pos.x, ped.pos.z, weap, ped.ammo || 24, { y: ped.pos.y, body: ped });
+      dropWeapon(ped.pos.x, ped.pos.z, weap, ped.ammo, { y: ped.pos.y, body: ped });
       ped.armed = false; ped.weapon = null; ped.ammo = 0;
       if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(ped); } catch (e) {} }
       got.push(weap);
@@ -4784,6 +4786,7 @@
     }
     if (CBZ.sfx) CBZ.sfx("loot");
     CBZ.city && CBZ.city.note((ped.dead ? "Looted body: $" : "Looted: $") + dl.cash + (got.length ? " + " + got.join(", ") : ""), 2);
+    if (ped._gunDrop) CBZ.citySalvage?.tryPickup(ped._gunDrop);
     return dl;
   };
   CBZ.cityLootBody = CBZ.cityLootCorpse;
@@ -4820,6 +4823,7 @@
 
   // ---- dropped weapons ----
   function dropWeapon(x, z, weapon, ammo, opts) {
+    if (g.mode === "city" && CBZ.citySalvage && CBZ.net?.noSim()) return null;
     opts = opts || {};
     const y = (typeof opts.y === "number" && isFinite(opts.y)) ? opts.y
       : (CBZ.floorAt ? CBZ.floorAt(x, z) : 0);
@@ -4834,7 +4838,7 @@
       // degrade.
       if (CBZ.itemAssetPickup) {
         try {
-          const wid = (CBZ.weaponIdFromName && CBZ.weaponIdFromName(weapon)) || weapon || "Pistol";
+          const wid = CBZ.cityGunIdOf?.(weapon) || CBZ.weaponIdFromName?.(weapon) || weapon || "Pistol";
           mesh = CBZ.itemAssetPickup(wid, { gun: wid }, { kind: "gun" });
         } catch (e) { mesh = null; }
         if (mesh) mesh.position.set(x, y + 0.004, z);
@@ -4846,22 +4850,31 @@
       mesh.userData.transient = true;
       pedArena().root.add(mesh);
     }
-    CBZ.cityDrops.push({
-      x, y, z, weapon: weapon || "Pistol", ammo: ammo || 24, t: 0, mesh,
-      body: opts.body || null,
-    });
+    const drop = {
+      x, y, z, weapon: weapon || "Pistol", ammo: CBZ.citySalvage?.rounds(weapon || "Pistol", ammo) ?? (ammo ?? 24),
+      t: 0, mesh, body: opts.body || null,
+    };
+    if (drop.body) drop.body._gunDrop = drop;
+    CBZ.cityDrops.push(drop);
+    return drop;
   }
   CBZ.cityDropWeapon = dropWeapon;
 
   function removeDrop(i) {
     const d = CBZ.cityDrops[i];
-    if (d) d._claimedBy = null;
+    if (d) { d._claimedBy = null; CBZ.citySalvage?.removed(d); }
     if (d && d._weaponBody && CBZ.weaponPhysics && CBZ.weaponPhysics.release) {
       CBZ.weaponPhysics.release(d._weaponBody);
     }
     if (d && d.mesh && d.mesh.parent) { d.mesh.parent.remove(d.mesh); if (d.mesh.geometry && !d.mesh.geometry._shared) d.mesh.geometry.dispose(); if (d.mesh.material && !d.mesh.material._shared) d.mesh.material.dispose(); }
     CBZ.cityDrops.splice(i, 1);
   }
+  CBZ.cityRemoveDrop = function (d) {
+    const i = CBZ.cityDrops.indexOf(d);
+    if (i < 0) return false;
+    removeDrop(i);
+    return true;
+  };
 
   // ---- damage helpers used by the NPC brain (NPC vs NPC / NPC vs cop / NPC vs player) ----
   function lawfulSecurityAct(att, tgt) {
@@ -5377,9 +5390,9 @@
     const claimer = opts && opts.ped;
     for (let i = 0; i < CBZ.cityDrops.length; i++) {
       const d = CBZ.cityDrops[i];
-      if (!d || d._taking) continue;
+      if (!d || d._taking || (claimer && d.ammo === 0)) continue;
       if (d._claimedBy && !d._claimedBy.dead && (!claimer || d._claimedBy !== claimer)) continue;
-      if (hasY && Math.abs((d.y || 0) - y0) >= 3.0) continue;
+      if (hasY && Math.abs((d.y || 0) - y0) >= 1.5) continue;
       const dd = (d.x - x) * (d.x - x) + (d.z - z) * (d.z - z);
       if (dd <= bd && (best < 0 || dd < bd)) { bd = dd; best = i; }
     }
@@ -5391,17 +5404,18 @@
   // grab frame. The drop is claimed at once so nobody else goes for it.
   function pedTakeDrop(ped, di, onTaken) {
     const d = CBZ.cityDrops[di];
-    if (!d || d._taking || !ped || ped.dead) return false;
+    if (!d || d._taking || d.ammo === 0 || !ped || ped.dead || CBZ.net?.noSim()) return false;
+    if (ped.pos && (Math.abs(ped.pos.y - d.y) >= 1.5 ||
+        CBZ.wallBetween?.(ped.pos.x, ped.pos.z, d.x, d.z, ped.pos.y + 0.8))) return false;
     d._taking = true;
     d._claimedBy = ped;
     ped._pickingUp = true;
     const took = function () {
       ped._pickingUp = false;
       d._claimedBy = null;
-      const j = CBZ.cityDrops.indexOf(d);
-      if (j >= 0) removeDrop(j);
-      if (ped.dead) return;
-      ped.armed = true; ped.weapon = d.weapon; ped.ammo = Math.max(d.ammo || 30, 30);
+      if (ped.dead) { d._taking = false; if (d.mesh) d.mesh.visible = true; return; }
+      if (!CBZ.cityRemoveDrop(d)) return;
+      ped.armed = true; ped.weapon = d.weapon; ped.ammo = d.ammo ?? 30;
       ped._holstered = false; ped._gunLowered = false; ped._gunHidden = false;
       if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(ped);
       if (CBZ.gunDiscipline && CBZ.gunDiscipline.trigger) CBZ.gunDiscipline.trigger(ped, "fired", 3);
@@ -6893,7 +6907,7 @@
     // ARM UP: pull its own gun, or grab a dropped one nearby, or commit to fists.
     if (!ped.armed && ped._pickingUp) return;      // his hand is on a gun already
     if (!ped.armed) {
-      const di = nearestDrop(ped.pos.x, ped.pos.z, 22);
+      const di = nearestDrop(ped.pos.x, ped.pos.z, 22, {ped, y:ped.pos.y});
       if (di >= 0) {
         const d = CBZ.cityDrops[di];
         // close enough to scoop it up; else walk onto it (loot state carries the walk)
@@ -7380,7 +7394,7 @@
     if (active && ped.aggr >= (B.crook || 0.72) && ped.attackCD <= 0 && ped.pause <= 0) {
       // 1) grab a dropped gun if unarmed
       if (!ped.armed) {
-        const di = nearestDrop(ped.pos.x, ped.pos.z, 18);
+        const di = nearestDrop(ped.pos.x, ped.pos.z, 18, {ped, y:ped.pos.y});
         if (di >= 0) { ped.state = "loot"; const d = CBZ.cityDrops[di]; ped.target.set(d.x, 0, d.z); return; }
       }
       const roll = rng();
@@ -10276,11 +10290,14 @@
     if (_budgetOn) _simCursor = (_budOver && _budStop < peds.length) ? _budStop : 0;
 
     // age out / pick up dropped weapons (player auto-grabs by walking over)
+    const viewers = CBZ.cityDrops.length ? CBZ.citySalvage?.viewers() : null;
     for (let i = CBZ.cityDrops.length - 1; i >= 0; i--) {
       const d = CBZ.cityDrops[i]; d.t += dt;
       if (d._taking) continue;           // a hand is already on it
       const P = CBZ.player;
-      if (!P.dead && !P.driving && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 1.5) {
+      if (CBZ.citySalvage) {
+        if (CBZ.citySalvage.tryPickup(d, viewers)) continue;
+      } else if (!P.dead && !P.driving && Math.abs(P.pos.y - d.y) < 1.5 && Math.hypot(P.pos.x - d.x, P.pos.z - d.z) < 1.5) {
         // TAKEN WITH A HAND (systems/verbs_pickup.js): the gun leaves the
         // ground in the hand; the weapon is yours on the grab frame
         d._taking = true;

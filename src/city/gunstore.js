@@ -1006,6 +1006,7 @@
     return S;
   }
   function disposeStore(S) {
+    if (tryingArmor?.store === S) endArmorFit();
     if (S && S.making) S.making.drop();
     if (S.bank && S.bank.job && !S.bank.job.done) S.bank.job.drop();
     if (!S || S.dead) return;
@@ -2014,6 +2015,18 @@
     { kit: "helmet",       label: "Combat Helmet",  price: 600 },
   ];
   function armorKit(id) { return (CBZ.ARMOR_KITS && CBZ.ARMOR_KITS[id]) || null; }
+  let tryingArmor = null;
+  function endArmorFit() {
+    if (!tryingArmor) return;
+    tryingArmor = null;
+    CBZ.cityArmorPlayerResync?.();
+  }
+  function tryArmor(s) {
+    if (s === tryingArmor) { endArmorFit(); return; }
+    if (!s?.armor || !CBZ.cityArmorTryOn || !CBZ.cityArmorUpgrade?.(s.kit)) return;
+    tryingArmor = s;
+    CBZ.cityArmorTryOn(s.kit);
+  }
   function armorPrice(spec) {
     const e = econ();
     const kit = armorKit(spec.kit);
@@ -2442,9 +2455,10 @@
     // ARMOR: a kit off the form, strapped on (armor.js's equip: the armor bar
     // and the mesh). Re-buyable to top your plate back up after it's been shot.
     if (s.armor) {
-      if (!CBZ.cityEquipArmor || !open) return;
+      if (!CBZ.cityEquipArmor || !open || !CBZ.cityArmorUpgrade?.(s.kit)) return;
       const price = armorPrice({ kit: s.kit, label: s.name, price: s.price });
       if (!CBZ.city.spend(price)) { CBZ.city.note(fmt$(price), 1.4); return; }
+      tryingArmor = null;
       CBZ.cityEquipArmor(s.kit);
       if (CBZ.sfx) CBZ.sfx("coin");
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -2584,7 +2598,9 @@
       },
       reach: function (s) { return s.reach || 3; },
       dot: function (s) { return s.dot || CASE_DOT; },
-      name: function (s) { return s.till ? "Gun counter" : s.gate ? (s.store.gate && !s.store.gate.open ? "Locked" : "") : s.name; },
+      name: function (s) {
+        if (s.armor) return s.name + " · " + armorKit(s.kit).pts + " armor";
+        return s.till ? "Gun counter" : s.gate ? (s.store.gate && !s.store.gate.open ? "Locked" : "") : s.name; },
       verbs: [
         { id: "gunwall-customize", slot: "e", thumb: true, prio: 7, label: "Customize",
           canShow: s => !!(s.till || s.bench) && !!CBZ.cityGunsmith && available(s.store), onSelect: customize },
@@ -2602,7 +2618,12 @@
           canShow: (s) => piece(s) && !s.sold && !s.held && glassUp(s) && !tillOpen(s) && handsFull(), onSelect: smash },
         { id: "gunwall-smash-held", prio: 2, bad: true, label: "Smash the glass",
           canShow: (s) => piece(s) && !s.sold && glassUp(s) && tillOpen(s) && handsFull(), onSelect: smash },
-        { id: "gunwall-armor", slot: "e", prio: 5, label: (s) => "Put on " + fmt$(priceOf(s)), canShow: (s) => !!s.armor && tillOpen(s), onSelect: buySlot },
+        { id: "gunwall-armor", slot: "e", prio: 5,
+          label: s => (CBZ.player?._armorKit?.[armorKit(s.kit).slot] === s.kit ? "Replace " : "Buy ") + fmt$(priceOf(s)),
+          canShow: s => !!s.armor && tillOpen(s) && CBZ.cityArmorUpgrade?.(s.kit), onSelect: buySlot },
+        { id: "gunwall-fit-armor", slot: "i", thumb: true, prio: 4,
+          label: s => s === tryingArmor ? "Take off" : "Try on",
+          canShow: s => !!s.armor && tillOpen(s) && CBZ.cityArmorUpgrade?.(s.kit), onSelect: tryArmor },
         ...[1,5].map(n => ({ id: "gunwall-car-bomb-" + n, slot: n === 1 ? "i" : "j", thumb: true, prio: 5,
           label: () => (n === 1 ? "Car bomb " : "5 car bombs ") + fmt$(econ().buyPrice("Car Bomb") * n),
           canShow: s => s.name === "C4 Charge" && tillOpen(s), onSelect: s => buyBombs(s, n) })),
@@ -2908,6 +2929,11 @@
   CBZ.onUpdate(37, function (dt) {
     const econMode = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityLive = econMode && !!(CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));
+    if (tryingArmor) {
+      const p = CBZ.player, s = tryingArmor;
+      if (!econMode || !p || p.dead || p.driving || !s.store.dressed || !tillOpen(s) ||
+          Math.hypot(p.pos.x - s.x, p.pos.y - s.y, p.pos.z - s.z) > 4.5) endArmorFit();
+    }
     if (cityLive) ensureCity();
     townStores(dt, cityLive);
     if (econMode) wireFixtures();

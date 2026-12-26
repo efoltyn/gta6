@@ -455,6 +455,23 @@
     } else if (top - leafTop > 0.004) {
       emitBox(E, f, t - W / 2, t + W / 2, leafTop - 0.03, top, s0, s1, FC);            // head stop
     }
+    // Beaded door stop on the street side, returning to the interior at
+    // the plaster line. Only the stationary jamb carries it. No member
+    // crosses the path of the moving leaf or fills a transom.
+    if (dr.depth > 0.12 && jTop > yb + 1.6) {
+      const metal = kind === "house" || kind === "townhouse" ? 0xb79863 :
+        kind === "office" || kind === "shop" ? 0x879197 : 0x645c51;
+      for (const s of [-1, 1]) {
+        const u = t + s * (W / 2 - cw * 0.46);
+        emitBox(E, f, u - 0.018, u + 0.018, yb, jTop, s1, -0.008, metal);
+        const edge = t + s * (W / 2 + 0.042);
+        emitBox(E, f, edge - 0.042, edge + 0.042, yb, top,
+          -2 * dr.depth - 0.039, -2 * dr.depth + 0.006, FC);
+      }
+      emitBox(E, f, t - W/2 - 0.084, t + W/2 + 0.084, top, top + 0.082,
+        -2 * dr.depth - 0.039, -2 * dr.depth + 0.006, FC);
+      out.push("casing");
+    }
     if (o.own) { numberAt(); return out; }
     // ---- the way up to it: a stone step, or a stoop with cheeks ----------------
     if (o.step !== false) {

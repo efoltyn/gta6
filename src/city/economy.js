@@ -50,6 +50,9 @@
     Supper:        { value: 8,   tag: "meal", heal: 75 },        // a plate at the landlady's table, eaten there (city/supper.js)
     "Candy Bar":   { value: 2,   tag: "food", heal: 10 },
     Chips:         { value: 2,   tag: "food", heal: 12 },
+    // Sealed pet supplies stay in the bag until deliberately offered.
+    "Dog Food":    { value: 7,   tag: "petfood", dogfeed: true },
+    "Fresh Meat":  { value: 12,  tag: "meat", meat: true, dogfeed: true },
     "Beef Jerky":  { value: 6,   tag: "food", heal: 18 },
     Gum:           { value: 1,   tag: "food", heal: 2 },
     Milk:          { value: 4,   tag: "food", heal: 16, drink: true },
@@ -240,7 +243,7 @@
     // blister strip of painkillers. Both heal through the same "Patch up" verb.
     "First Aid Kit": { value: 45, tag: "tool", medkit: 25 },
     Painkillers:   { value: 8,    tag: "tool", medkit: 10 },
-    "Body Armor":  { value: 400,  tag: "tool", armor: 60 },
+    "Body Armor":  { value: 400,  tag: "tool", armor: 50, kit: "softVest" },
     // --- B7: RESOURCES (harvested from city nodes — trees/rocks/scrap piles;
     // see systems/resources.js) + the two gathering TOOLS (bought/looted —
     // crafting is deleted). Hatchet/Pickaxe also carry melee:true/dmg so
@@ -346,15 +349,22 @@
     [16, "Brown Glen-Check Suit", 1700], [17, "Grey Windowpane Suit", 1700],
     [18, "Black Shawl Tuxedo", 2600], [19, "Midnight-Blue Tuxedo", 2900],
     [20, "White Dinner Jacket", 3200], [21, "Double-Breasted Peak Tuxedo", 3400],
+    // 22–28 are work uniforms, with their own acquisition paths.
+    [29, "Sand Linen Suit", 1450], [30, "Forest Tweed Suit", 1750], [31, "Slate Chalk-Stripe Suit", 2050],
+    [32, "Ivory Waistcoat Suit", 2350], [33, "Plum Velvet Tuxedo", 3600], [34, "Ivory Peak Tuxedo", 3950],
   ];
   const SUIT_HEX = [0x2c2f36, 0x1c2438, 0x53585f, 0x191a1f, 0x1b2236, 0x2b2e35, 0x1a2236, 0x2a2d34,
     0x2c2f36, 0x1c2438, 0x4a1c28, 0xae9468, 0x55582f, 0x5a1f2c, 0x7d9bb8, 0xe9e7df,
     0x6e5c44, 0x595d63, 0x16171c, 0x141a2e, 0xeae8e0, 0x16171c];
+  Object.assign(SUIT_HEX, {29:0xc6b393, 30:0x384738, 31:0x38475b, 32:0x343339, 33:0x44213d, 34:0xe9dfc7});
   SUIT_CAT.forEach(function (s) {
-    clothing("suit_" + s[0], "suit", s[0] >= 18 ? 26 : (s[0] >= 8 && s[0] <= 10 ? 18 : 14), s[2], s[1], SUIT_HEX[s[0]]);
+    clothing("suit_" + s[0], "suit", s[0] >= 33 || (s[0] >= 18 && s[0] <= 21) ? 26 : (s[0] === 30 || s[0] === 32 || (s[0] >= 8 && s[0] <= 10) ? 18 : 14), s[2], s[1], SUIT_HEX[s[0]]);
   });
 
   // ---- STREETWEAR / CASUAL full-looks (painted; slot outer/top) ----
+  clothing("chore_indigo", "outer", 5, 165, "Indigo Chore Coat", 0x293d56);
+  clothing("varsity_cream", "outer", 8, 335, "Cream Varsity Jacket", 0xe3dbc3);
+  clothing("dress_wine", "outer", 10, 355, "Wine Dress", 0x682035);
   clothing("hoodie",        "outer", 4,  90,  "Hoodie",          0x7a4a3a);
   clothing("hoodie_grey",   "outer", 4,  90,  "Grey Hoodie",     0x4a4d54);
   clothing("hoodie_black",  "outer", 5,  120, "Black Hoodie",    0x1c1d22);
@@ -412,23 +422,24 @@
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
     pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife", "Machete", "Sword", "Katana"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.
-    clothing:    ["Wingsuit", "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
+    clothing:    ["Indigo Chore Coat", "Cream Varsity Jacket", "Wine Dress", "Sand Linen Suit", "Forest Tweed Suit", "Slate Chalk-Stripe Suit", "Ivory Waistcoat Suit", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo",
+                  "Wingsuit", "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
                   "Bomber Jacket", "Silk Shirt", "Designer Jeans", "Loafers", "Designer Shades", "Fedora", "Designer Jacket",
                   "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Fur"],
-    boutique:    ["Silk Shirt", "Designer Jeans", "Bomber Jacket", "Loafers", "Designer Shades", "Fedora",
+    boutique:    ["Plum Velvet Tuxedo", "Ivory Peak Tuxedo", "Slate Chalk-Stripe Suit", "Ivory Waistcoat Suit", "Wine Dress", "Silk Shirt", "Designer Jeans", "Bomber Jacket", "Loafers", "Designer Shades", "Fedora",
                   "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Fur"],
     // THE SHELVED TRADES. Order is the counter menu's order (it lists the
     // first nine the shelves are NOT already standing) and the shelf planner's
     // priority (city/storegoods.js): the hot food first (the counter warmer),
     // the cold drinks (the cooler), then the dry goods down the bays.
-    food:        ["Burger", "Hotdog", "Pizza Slice", "Fries", "Sandwich", "Soda", "Water", "Coffee", "Energy Drink",
+    food:        ["Burger", "Hotdog", "Pizza Slice", "Fries", "Sandwich", "Fresh Meat", "Dog Food", "Soda", "Water", "Coffee", "Energy Drink",
                   "Bread", "Apple", "Banana", "Orange", "Canned Beans", "Chips", "Candy Bar"],
-    gas:         ["Hotdog", "Coffee", "Water", "Soda", "Energy Drink", "Milk", "Sandwich", "Chips", "Candy Bar", "Beef Jerky",
+    gas:         ["Hotdog", "Coffee", "Water", "Dog Food", "Fresh Meat", "Soda", "Energy Drink", "Milk", "Sandwich", "Chips", "Candy Bar", "Beef Jerky",
                   "Gum", "Banana", "Apple", "Cigarettes", "Lighter", "Newspaper", "Batteries", "Phone Charger",
                   "Motor Oil", "Gas Can", "Duct Tape", "Painkillers", "Bandage", "First Aid Kit", "Burner Phone", "Ammo Box"],
     // the corner store / grocer (the island's grocer and newsagent, and any
     // shell whose kind is "store"): groceries first, a little hardware last
-    store:       ["Water", "Soda", "Energy Drink", "Milk", "Bread", "Cereal", "Canned Beans", "Apple", "Banana", "Orange",
+    store:       ["Water", "Dog Food", "Fresh Meat", "Soda", "Energy Drink", "Milk", "Bread", "Cereal", "Canned Beans", "Apple", "Banana", "Orange",
                   "Sandwich", "Chips", "Candy Bar", "Beef Jerky", "Gum", "Coffee", "Cigarettes", "Lighter", "Newspaper",
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],

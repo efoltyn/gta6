@@ -2431,7 +2431,7 @@
     const night = (CBZ.nightAmount == null ? 0 : CBZ.nightAmount);
     // night-weighted rather than night-only: a daylight attack is possible and
     // rare, which is what makes the night ones land.
-    return Math.random() < 0.16 + night * 0.5;
+    return Math.random() < 0.16 + night * 0.5 + Math.max(0, (a.hunger || 0) - .75) * 1.25;
   }
   function loneEnough(p) {
     if (!p || p.dead || p.inCar || p.ko > 0 || p.isPlayer) return false;
@@ -2492,7 +2492,7 @@
     // A PERSON IS THE RARE ONE. Only looked for when no animal prey was found
     // (a wolf with a deer in front of it does not walk past it to reach a
     // pedestrian), and only under the whole gate above.
-    if (!best && !hsp.aquatic && npcHunts < NPC_HUNT_CAP && manEater(a, hsp)) {
+    if (!best && !hsp.aquatic && npcHunts < NPC_HUNT_CAP && !CBZ.net?.noSim?.() && manEater(a, hsp)) {
       const list = CBZ.cityPeds;
       let bp = null, bpd = NPC_HUNT_R * NPC_HUNT_R;
       if (list) {
@@ -4383,7 +4383,12 @@
            mode 2 = a fish picking at the water column
          Feeding at a carcass is not here: it is a real event and drops hunger
          outright through startFeed/endFeed. */
-      if (TRAITS && !a.dead) {
+      if (a.tamed && !a.dead && CBZ.animalCare) {
+        if (CBZ.animalCare.step(a, dt)) {
+          killAnimal(a, null, { cause: "starvation", by: { name: "Hunger" } });
+          continue;
+        }
+      } else if (TRAITS && !a.dead) {
         const grazing = (a.state === "graze" && (a._feedT || 0) <= 0 && !predSpecies(sp));
         TRAITS.tick(a, dt, grazing ? 1 : (sp.aquatic && !predSpecies(sp) ? 2 : 0));
       }
@@ -4484,7 +4489,11 @@
           gaitAnimate(a, dt);
           continue;
         }
-        if (CBZ.cityTameFollow) CBZ.cityTameFollow(a, dt);
+        if (a._careChew > 0 && !a.companionBusy) {
+          a._careChew = Math.max(0, a._careChew - dt);
+          landWalk(a, a.heading, 0, dt);
+          CBZ.predatorPose?.(a, SZ(a) >= 1.15 ? "maul" : "worry", (2.6 - a._careChew) * .55, .5, dt);
+        } else if (CBZ.cityTameFollow) CBZ.cityTameFollow(a, dt);
         if (a.snake) { a.moving = true; snakeAnimate(a, dt); }
         else if (LIVE()) gaitAnimate(a, dt);
         continue;

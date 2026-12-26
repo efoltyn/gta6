@@ -789,7 +789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/cuffedplayer.js?v=butt1022"></script>
 <script src="src/entities/verbposes.js?v=people1"></script>
 <script src="src/entities/meleeposes.js?v=war1226a"></script>
-<script src="src/systems/verbs_strike.js?v=war1226a+beach1207+fall1208+mem1220e+career1226"></script>
+<script src="src/systems/verbs_strike.js?v=war1226a+beach1207+fall1208+mem1220e+career1226+shops1226"></script>
 <script src="src/systems/wrestle.js?v=h2h1225"></script>
 <script src="src/entities/riflefight.js?v=h2h1225"></script>
 <script src="src/entities/bladefight.js?v=war1225f"></script>
@@ -1131,13 +1131,13 @@ document.body.appendChild(b);}}catch(e){}})();
      drops on the pavement. Needs THREE + actorweapons + materials, all
      above; resolves itemicons' seams lazily so order between the two does
      not matter. -->
-<script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b"></script>
+<script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226"></script>
 <!-- WHAT A THING IN YOUR BAG IS: one drawn pictogram per item KIND (so
      runtime registrations — species pelts/meat, the fishing catch, produce,
      C4 — are covered structurally), plus its verb and its worth. Loads
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
-<script src="src/city/itemicons.js?v=war1226a+front1220+book1224"></script>
+<script src="src/city/itemicons.js?v=war1226a+front1220+book1224+shops1226"></script>
 <script src="src/systems/hotbar_model.js?v=goods1022"></script>
 <script src="src/systems/helditem_model.js?v=smoke1224a"></script>
 <script src="src/systems/inventory.js?v=war1226a"></script>
@@ -1180,7 +1180,7 @@ document.body.appendChild(b);}}catch(e){}})();
      per-frame poll joins the updater sort; feeds the same CBZ.keys/CBZ.cam
      the keyboard + touch layers use. -->
 <script src="src/systems/gamepad.js?v=one1224"></script>
-<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225+career1226+range1226"></script>
+<script src="src/systems/fpsmode.js?v=war1226a+ride2+acoustic1225+career1226+range1226+shops1226"></script>
 <script src="src/systems/surfacehit.js?v=main1225+mem1220b+mem1220j"></script>
 <script src="src/systems/gunfx.js?v=mis1224+range1226"></script>
 <script src="src/systems/intimidate.js?v=big1225+jail4"></script>
@@ -1368,8 +1368,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=perf1224s+house1122"></script>
-<script src="src/city/buildings.js?v=sp1224e+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226"></script>
+<script src="src/city/facade_openings.js?v=perf1224s+house1122+shops1226"></script>
+<script src="src/city/buildings.js?v=sp1224e+impact1220b+mem1220k+mem1220l+glass1222+thin1222+riser1222-nb4+slide1224+map1224+career1226+shops1226"></script>
 <script src="src/city/helideck.js?v=fac2+roof1206+mrg1206"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1581,7 +1581,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- THE ONE BASE PLANNER + KIT (world/basekit.js): every military base's layout and its hangars, shelters, tower, fuel farm, HESCO. Before island_military (Fort Brandt is laid out by it). -->
 <script src="src/world/basekit.js?v=towns1224+sites3+step1220+mem1220b"></script>
 <!-- ONE ARMY (city/army.js): the door to NPC War's battle core, sim and unit kit. Only the API + loader ride the page; the unit files and the war engine load when a force or Fort Brandt's motor pool needs them. -->
-<script src="src/city/army.js?v=war1226a+career1226+dispatch1226"></script>
+<script src="src/city/army.js?v=war1226a+career1226+dispatch1226+shops1226"></script>
 <!-- ONE UNIT, BUILT FOR THE CITY (city/unitmodels.js): CBZ.milModels, the one path that builds a units/vehicles machine outside the battle (Fort Brandt, the player's F-35, the airbase, The Isles' army). After army.js (its loader), before island_military. -->
 <script src="src/city/unitmodels.js?v=spikes3b+career1226"></script>
 <!-- A parked launcher is one buffer a material until something moves it (city/parkpack.js) -->
@@ -1648,8 +1648,9 @@ document.body.appendChild(b);}}catch(e){}})();
      binds CBZ.wildlifeTraits once, at load); absent, the engine falls
      straight back to the species constant. -->
 <script src="src/city/wildlife_traits.js?v=indiv1"></script>
-<script src="src/city/wildlife.js?v=+sea1224f&frontier1220+fa1221"></script>
-<script src="src/city/wildlife_tame.js?v=more1223+fa1221"></script>
+<script src="src/city/wildlife.js?v=+sea1224f&frontier1220+fa1221+shops1226"></script>
+<script src="src/city/animalcare.js?v=shops1226"></script>
+<script src="src/city/wildlife_tame.js?v=more1223+fa1221+shops1226"></script>
 <!-- an animal is a solid body measured off its mesh, and it can jump -->
 <script src="src/city/animal_body.js?v=anim1225"></script>
 <!-- TWO ANIMALS MEET (CBZ.animalFight): what a bear does about a dog and the dog about the bear. wildlife.js and dogs.js ask its step() first. -->
@@ -1664,7 +1665,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/units/kit/loft.js?v=war1225a"></script>
 <script src="src/city/dogmodel.js?v=dog1122a"></script>
 <script src="src/city/dogbrain.js?v=dogs1009b+fa1221"></script>
-<script src="src/city/dogs.js?v=anim1225+copcar1209+sit1209b&frontier1220+fa1221+jaw1225"></script>
+<script src="src/city/dogs.js?v=anim1225+copcar1209+sit1209b&frontier1220+fa1221+jaw1225+shops1226"></script>
 <!-- 4d-5. FIGHTING — shared creature-combat (animal fight anims), trait-driven
      companion defense, and the walk-in Fight Arena venue (boxing/MMA/beast pit). -->
 <!-- THE ANGLE LAW loads first because it is the one thing all three biters
@@ -1675,7 +1676,7 @@ document.body.appendChild(b);}}catch(e){}})();
      position here is about readability, not load order. -->
 <script src="src/systems/bite_angles.js?v=biteangles1"></script>
 <script src="src/city/creature_combat.js?v=war1225a"></script>
-<script src="src/city/companions.js?v=r42b+fa1221"></script>
+<script src="src/city/companions.js?v=r42b+fa1221+shops1226"></script>
 <!-- IRONJAW ARENA. arena_venue.js is the BUILDING (raked bowl, concourse,
      vomitories, roof truss, light rig, jumbotron, instanced crowd);
      arena_fights.js is the FIGHT SURFACES + sim. Both only run at world build,
@@ -1699,10 +1700,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/adboard.js?v=word1223"></script>
 <script src="src/city/wallads.js?v=board1223+sign1226+career1226"></script>
-<script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224"></script>
-<script src="src/city/economy.js?v=war1226a+career1226+range1226"></script>
-<script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213+career1226"></script>
-<script src="src/city/outfits.js?v=war1226a+own1+blast1224+career1226"></script>
+<script src="src/city/mode.js?v=book1+l3d3tw+fall1208+airhz1220+mem1220m+front1221+mn2+book1224+shops1226"></script>
+<script src="src/city/economy.js?v=war1226a+career1226+range1226+shops1226"></script>
+<script src="src/city/clothes.js?v=war1226a+neck1213+armourhats1213+career1226+shops1226"></script>
+<script src="src/city/outfits.js?v=war1226a+own1+blast1224+career1226+shops1226"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
 <script src="src/entities/wornkit.js?v=war1226a+book1224+career1226"></script>
 <script src="src/city/hunger.js?v=hour1222"></script>
@@ -1713,12 +1714,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/wanted.js?v=blast1+r41d+copcar1209+floors1209-nb18+jail4+blast1224+career1226+range1226"></script>
 <script src="src/city/jurisdiction.js?v=career1226"></script>
 <script src="src/city/identity.js?v=perm1+pr4"></script>
-<script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226"></script>
+<script src="src/city/worldstate.js?v=r44b+pr4+mem1220h+mem1220m&frontier1220-nb10+range1226+shops1226"></script>
 <!-- THE ONE ORGANISATION LAYER. CBZ.factions.declare({id,ranks,wage,admission,bind})
      = a joinable, rankable, paying outfit. MUST precede gangs.js, careers.js,
      playergang.js, promotion.js, heists.js and militia.js — all declare at parse. -->
 <script src="src/city/factions.js?v=verbs2b"></script>
-<script src="src/city/gangs.js?v=sp1224a+acoustic1225"></script>
+<script src="src/city/gangs.js?v=sp1224a+acoustic1225+shops1226"></script>
 <script src="src/city/social.js?v=r51c"></script>
 <script src="src/city/realestate.js?v=more1223+r26c+house1122r3+sub1122b+aptflow1209+bagbody1210+assist1212+career1226"></script>
 <script src="src/city/view.js?v=war1226a+map1224"></script>
@@ -1726,7 +1727,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=main1225+ride3+acoustic1225+career1226+dispatch1226"></script>
+<script src="src/city/peds.js?v=main1225+ride3+acoustic1225+career1226+dispatch1226+shops1226"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1788,7 +1789,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/medics.js?v=r42b+floors1209+fix1214"></script>
 <script src="src/city/security.js?v=oh1222-forget-nb8"></script>
 <script src="src/city/vips.js?v=r50b+pr4+pop1209-nb18"></script>
-<script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226"></script>
+<script src="src/city/police.js?v=main1225+r41b+copcar1209+floors1209+copexit1213+helicrash1214+mem1220e2+crash1222-feet-nb5+brk1224+acoustic1225+career1226+dispatch1226+shops1226"></script>
 <script src="src/city/response_fleet.js?v=career1226+dispatch1226"></script>
 <script src="src/city/aircraftphysics.js?v=crash1224+fly1221+brk1224"></script>
 <script src="src/city/airfight.js?v=away1222a+chase1226"></script>
@@ -1999,12 +2000,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/metro_promote.js?v=r24b+bld1122g+l3d3m"></script>
 <script src="src/city/house_metro.js?v=r42a+l3d3m"></script>
 <script src="src/city/metro_walkin.js?v=r41a"></script>
-<script src="src/city/shops.js?v=war1226a+career1226+range1226"></script>
+<script src="src/city/shops.js?v=war1226a+career1226+range1226+shops1226"></script>
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
 <script src="src/city/shopfloor.js?v=perf1224c+glass1213b+fc1221+acoustic1225+range1226"></script>
-<script src="src/city/gunstore.js?v=main1225+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226"></script>
+<script src="src/city/gunstore.js?v=main1225+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226+shops1226"></script>
 <script src="src/city/gunsmith.js?v=range1226"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
@@ -2158,7 +2159,7 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.cityJobs (aigoals.js, below) is only ever read at RUN time.
      Revert with ?cfg_ROLE_VERBS=0 / ?cfg_OBJECT_VERBS=0. -->
 <script src="src/city/roleverbs.js?v=r49c+corpse1213"></script>
-<script src="src/city/restrain.js?v=board1223+fix1214+range1226"></script>
+<script src="src/city/restrain.js?v=board1223+fix1214+range1226+shops1226"></script>
 <!-- the trunk: a lid that opens, a body that rides in it (restrain.js's stow puts him there) -->
 <script src="src/city/cartrunk.js?v=fixes63"></script>
 <script src="src/city/carthings.js?v=r27a"></script>
@@ -2178,7 +2179,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/helditems.js?v=smoke1224a"></script>
 <script src="src/city/armored.js?v=fw31"></script>
 <script src="src/city/kill_replay.js?v=career1226+dispatch1226"></script>
-<script src="src/city/death.js?v=spikes3+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226"></script>
+<script src="src/city/death.js?v=spikes3+r26a+fall1208+corpse1213+blood1225a&frontier1220+sl1+career1226+dispatch1226+shops1226"></script>
 <script src="src/city/camera.js?v=deathcam1009"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e+career1226"></script>
 <script src="src/city/carstrike.js?v=people1+chop1222"></script>
@@ -2196,13 +2197,13 @@ document.body.appendChild(b);}}catch(e){}})();
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
 <script src="src/city/keepers.js?v=r49c+safe1203+fc1221-nb4+career1226"></script>
 <script src="src/city/pawnshop.js?v=perf1224r+ts3+fix1214+fc1221"></script>
-<script src="src/city/clothingstore.js?v=perf1224r+safe1203+fix1214+mem1220c+mem1220i+fc1221"></script>
+<script src="src/city/clothingstore.js?v=perf1224r+safe1203+fix1214+mem1220c+mem1220i+fc1221+shops1226"></script>
 <!-- THE SHOP FLOOR (city/storegoods.js): every generic store stands wall bays,
      gondola aisles, a cooler bank and its packaged goods for the few stores
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=sp1224a"></script>
+<script src="src/city/storegoods.js?v=sp1224a+shops1226"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -2255,7 +2256,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for who the fit-out puts on the sofa or in the bed, and for the lamps. -->
 <script src="src/city/household.js?v=census1224+career1226"></script>
 <script src="src/city/fitout_house.js?v=census1224+career1226"></script>
-<script src="src/city/fitout_work.js?v=more1223+safe1203+civ3"></script>
+<script src="src/city/fitout_work.js?v=more1223+safe1203+civ3+shops1226"></script>
 <script src="src/city/civic_rooms.js?v=clock1224"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
 <script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3+regbag1208"></script>
@@ -2448,7 +2449,7 @@ document.body.appendChild(b);}}catch(e){}})();
      (registration), citystaff (posts) and wildlife (the sea it sails on). -->
 <script src="src/city/yachts.js?v=slices1+city1213+slice1224+career1226"></script>
 <script src="src/city/seacrew.js?v=yacht1"></script>
-<script src="src/city/armor.js?v=cloth1224"></script>
+<script src="src/city/armor.js?v=cloth1224+shops1226"></script>
 <!-- Direct Prison Escape cast through Gang City's canonical painted wardrobe.
      Loaded after clothes/outfits/armor so the adapter only assigns roles; the
      shared garment and fit owners do every actual visual operation. -->
@@ -2473,7 +2474,7 @@ document.body.appendChild(b);}}catch(e){}})();
      pickups, chests you set down and fill by hand (verbs on the chest, no
      grid, no screen), cash bags, and the gun that leaves your hand when you
      die. Needs economy/worldstate/combat/fpsmode/death.js, loaded above. -->
-<script src="src/city/inventory.js?v=r49c"></script>
+<script src="src/city/inventory.js?v=r49c+shops1226"></script>
 <!-- THE PHONE: a real handset in your hand, one for every Gang City player.
      phone_apps.js is what it does (News is NEWS ONE's store, Calls are real
      people running real verbs, Holler is the social feed where a post is the
@@ -2507,7 +2508,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the EMS dispatcher that puts traffic.js's ambulance and medics.js's
      paramedic on the same scene. Needs peds.js, police.js, traffic.js,
      armor.js and interact.js — all above. -->
-<script src="src/city/morgue.js?v=r42b+fix1214-forget"></script>
+<script src="src/city/morgue.js?v=r42b+fix1214-forget+shops1226"></script>
+<script src="src/city/ammo_salvage.js?v=shops1226"></script>
 <script src="src/city/thedead.js?v=r42a"></script>
 <!-- character-origin scenes (title-screen picker payoff): needs mode.js,
      worldstate.js, wanted.js, outfits.js, combat.js, police.js, death.js,
@@ -2681,8 +2683,8 @@ document.body.appendChild(b);}}catch(e){}})();
      after the whole city block so every CBZ hook it wraps already exists -->
 <script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226f+range1226"></script>
 <script src="src/net/netair.js?v=chase1226"></script>
-<script src="src/net/netpersist.js?v=crowds8+net1224+range1226"></script>
-<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4+range1226"></script>
+<script src="src/net/netpersist.js?v=crowds8+net1224+range1226+shops1226"></script>
+<script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226+chase1226+climb4+range1226+shops1226"></script>
 <script src="src/net/networld.js?v=net94+net1224+career1226+latency1226c+chase1226"></script>
 <script src="src/net/netcases.js?v=career1226+chase1226"></script>
 <script src="src/net/netseen.js?v=seen1224+dispatch1226+chase1226+range1226"></script>
@@ -3134,7 +3136,7 @@ document.body.appendChild(b);}}catch(e){}})();
      a rally the President calls, the Capitol march): the nearest are ordinary
      rigs, the rest one instanced fill, capped per device. -->
 <script src="src/city/crowd_rest.js?v=main1225"></script>
-<script src="src/city/mob.js?v=main1225+acoustic1225+turn1226+career1226"></script>
+<script src="src/city/mob.js?v=main1225+acoustic1225+turn1226+career1226+shops1226"></script>
 <script src="src/net/netcrowd.js?v=crowd1224"></script>
 <!-- THE ORDER TO FIRE ON THE CROWD (city/fireorder.js): you in uniform, a
      crowd (mob.js in Gang City; the town hall on the islands), your officer's

@@ -131,17 +131,15 @@
   // What was this person carrying? Every armed actor in this codebase uses the
   // same three fields — `armed` / `weapon` / `ammo` (peds.js makePed,
   // police.js makeCop, power.js's detail off protection.js GEAR, militia,
-  // venue security). A cop spawned before ammo existed falls back to the
-  // number police.js used to hardcode at its own drop site.
+  // venue security). An absent counter falls back to one magazine.
+  // An explicit zero means he fired his last round.
   function carriedGun(a) {
     if (!a) return null;
     if (a.weapon) {
-      const ammo = (a.ammo != null && a.ammo > 0) ? (a.ammo | 0)
-        : (a.kind === "cop" ? 30 : 24);
-      return { name: a.weapon, ammo: ammo };
+      return { name: a.weapon, ammo: a.ammo };
     }
     // armed with no named weapon: the police roster is the only such shape.
-    if (a.armed && a.kind === "cop") return { name: a.swat ? "SMG" : "Pistol", ammo: 30 };
+    if (a.armed && a.kind === "cop") return { name: a.swat ? "SMG" : "Pistol", ammo: a.ammo };
     return null;
   }
 
@@ -178,16 +176,15 @@
     // V2 swaps the placeholder for the authored weapon model). Nothing new is
     // invented: this is the same pickup the player already walks over, and the
     // same one a live ped runs to grab (peds.js's "loot" state).
-    const gun = carriedGun(a);
+    const gun = a._mobGunDropped ? null : carriedGun(a);
     if (gun && CBZ.cityDropWeapon) {
-      CBZ.cityDropWeapon(x, z, gun.name, gun.ammo, { y: y, body: a });
-      dropsSpawned++;
+      const spawned = CBZ.cityDropWeapon(x, z, gun.name, gun.ammo, { y: y, body: a });
       // a DEATH drop belongs to the body, so it lives as long as the body does
       // (peds.js ages ordinary drops out at 30 s — a corpse held for minutes
       // must not be lying next to a gun that evaporated).
       const arr = CBZ.cityDrops;
-      const d = arr && arr[arr.length - 1];
-      if (d && d.x === x && d.z === z) { d.fromDeath = true; d.body = a; }
+      const d = spawned || (arr && arr[arr.length - 1]);
+      if (d && d.body === a) { d.fromDeath = true; dropsSpawned++; }
     }
     a.armed = false; a.weapon = null; a.ammo = 0;
     if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(a); } catch (e) {} }

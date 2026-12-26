@@ -105,6 +105,9 @@
 
   function charBlob() {
     const P = CBZ.player;
+    // Ensure the current paid fit is captured even on the first save
+    // before wardrobe's regular cityWorldCollect wrapper has been installed.
+    CBZ.cityWardrobeStamp?.();
     return {
       v: 1,
       name: net.name, role: net.role,
@@ -219,7 +222,10 @@
         g.cityOutfitsOwned = g.cityOutfitsOwned || {};
         for (const k in c.outfit.owned) g.cityOutfitsOwned[k] = true;
       }
-      if (c.outfit.id && CBZ.cityWearOutfit) CBZ.cityWearOutfit(c.outfit.id, { silent: true });
+      // cityWorldAdopt already hydrated the complete record. Applying
+      // just "suit" again here erased its cut and colour on every reconnect.
+      if (!(c.ledger?.cityWornOutfit && CBZ.cityWorldAdopt && CBZ.cityWardrobeHydrate) &&
+          c.outfit.id && CBZ.cityWearOutfit) CBZ.cityWearOutfit(c.outfit.id, { silent: true });
     }
     applyProps(c.props);
     if (Array.isArray(c.garage)) g.cityGarage = c.garage.slice();

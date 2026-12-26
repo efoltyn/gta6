@@ -4961,7 +4961,7 @@
   function doorLeafMat() { return _doorLeafMat || (_doorLeafMat = new THREE.MeshLambertMaterial({ color: 0x4a5560, emissive: 0x10161c, emissiveIntensity: 0.16 })); }
   let _doorRailMat = null;
   function doorRailMat() { return _doorRailMat || (_doorRailMat = new THREE.MeshLambertMaterial({ color: 0x6a7683 })); }
-  function doorVisionMat() { return _doorVisionMat || (_doorVisionMat = new THREE.MeshLambertMaterial({ color: 0xbfe9f7, emissive: 0x2f6f86, emissiveIntensity: 0.4, transparent: true, opacity: 0.55 })); }
+  function doorVisionMat() { return _doorVisionMat || (_doorVisionMat = new THREE.MeshLambertMaterial({ color: 0xb2ced4, emissive: 0x1d343a, emissiveIntensity: 0.16, transparent: true, depthWrite: false, opacity: 0.23 })); }
   function doorFrameMat() { return _doorFrameMat || (_doorFrameMat = new THREE.MeshLambertMaterial({ color: 0x21262d })); }
   function doorBarMat() { return _doorBarMat || (_doorBarMat = new THREE.MeshLambertMaterial({ color: 0xc8ccd2, emissive: 0x44484e, emissiveIntensity: 0.3 })); }
   // a derelict's door: old, dark, scuffed paint — one shared material for every abandoned building
@@ -4998,7 +4998,6 @@
     const cxD = localDoor.x + nx * inset, czD = localDoor.z + nz * inset;
     const hingeSign = (nx !== 0 ? nx : nz) >= 0 ? 1 : -1;   // deterministic jamb side
     const leaves = opts.double ? [{ side: hingeSign, w: dw / 2 }, { side: -hingeSign, w: dw / 2 }] : [{ side: hingeSign, w: dw }];
-    const outSgn = -1;                              // nx/nz is the INWARD normal
     const made = [];
     for (const L of leaves) {
       const lw = L.w;
@@ -5026,63 +5025,51 @@
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
         L.brass = brass;
-      } else if (opts.glazed) {
-        // a glazed leaf is a FRAME with glass in it, not a slab behind glass
-        const parts = [];
-        const addF = function (wid, hei, lat, yy) {
-          const g = new THREE.BoxGeometry(along ? slabT : wid, hei, along ? wid : slabT);
-          g.translate(lcx + tx * lat, yy, lcz + tz * lat);
-          parts.push(g);
-        };
-        addF(stile, dh, -(lw / 2 - stile / 2), 0);
-        addF(stile, dh, (lw / 2 - stile / 2), 0);
-        addF(lw - stile * 2, rail, 0, dh / 2 - rail / 2);
-        addF(lw - stile * 2, rail * 1.9, 0, -(dh / 2 - rail * 0.95));
-        const BGU = THREE.BufferGeometryUtils;
-        const merged = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(parts) : null;
-        if (merged) for (const g of parts) g.dispose();
-        leaf = new THREE.Mesh(merged || parts[0], doorFrameMat());
-        leaf.castShadow = false; pivot.add(leaf);
-        const gh = dh - rail - rail * 1.9, gy = (rail * 1.9 - rail) / 2;
-        const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.02 : lw - stile * 2, gh, along ? lw - stile * 2 : 0.02), doorVisionMat());
-        pane.position.set(lcx, gy, lcz); pane.renderOrder = 1; pivot.add(pane);
       } else {
-        // a solid leaf, a small vision light high in it, and stiles + rails
-        // (one merged mesh) on its street face: "a door", not "a slab"
-        leaf = new THREE.Mesh(new THREE.BoxGeometry(along ? slabT : lw, dh, along ? lw : slabT), opts.weathered ? derelictLeafMat() : doorLeafMat());
-        leaf.position.set(lcx, 0, lcz); leaf.castShadow = false; pivot.add(leaf);
-        const vw = lw * 0.5, vh = dh * 0.26;
-        // Keep the inset glass 2 cm off each side of the opaque leaf. At 1 cm
-        // it flickers against the door from across a square on a phone.
-        const vision = new THREE.Mesh(new THREE.BoxGeometry(along ? slabT + 0.04 : vw, vh, along ? vw : slabT + 0.04), doorVisionMat());
-        vision.position.set(lcx, dh * 0.2, lcz); vision.renderOrder = 1; pivot.add(vision);
-        const pt = 0.025, zo = slabT / 2 + pt / 2;
-        const parts = [];
-        const addPart = function (wid, hei, lat, yy) {
-          const g = new THREE.BoxGeometry(along ? pt : wid, hei, along ? wid : pt);
-          g.translate(lcx + tx * lat + nx * outSgn * zo, yy, lcz + tz * lat + nz * outSgn * zo);
-          parts.push(g);
-        };
-        addPart(stile, dh, -(lw / 2 - stile / 2), 0);
-        addPart(stile, dh, (lw / 2 - stile / 2), 0);
-        addPart(lw - stile * 2, rail, 0, dh / 2 - rail / 2);
-        addPart(lw - stile * 2, rail, 0, -(dh / 2 - rail / 2));
-        addPart(lw - stile * 2, rail * 0.85, 0, -dh * 0.06);
-        addPart(lw - stile * 2, dh * 0.12, 0, -(dh / 2 - rail - dh * 0.07));
-        const BGU = THREE.BufferGeometryUtils;
-        const merged = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(parts) : null;
-        if (merged) {
-          for (const g of parts) g.dispose();
-          const m = new THREE.Mesh(merged, doorRailMat()); m.castShadow = false; m.receiveShadow = true; pivot.add(m);
-          L.rails = m;
+        // Build around the opening. A continuous opaque leaf behind a vision
+        // panel used to tint the metal blue and block the view through it.
+        // The same cutout is used by the LOS mesh on either side of the door.
+        const glass = !!opts.glazed;
+        const vw = glass ? lw - stile * 2 : lw * 0.5;
+        const vh = glass ? dh - rail * 2.9 : dh * 0.26;
+        const gy = glass ? rail * 0.45 : dh * 0.2;
+        const sideW = (lw - vw) / 2, lower = (dh - vh) / 2 + gy, upper = dh - lower - vh;
+        // Packed door-local boxes keep the frame, edging and hardware to
+        // one mesh apiece even on the double doors of an office.
+        function part(a, lat, y, depth, w, h, d) {
+          a.push(lcx + tx * lat + nx * depth, y, lcz + tz * lat + nz * depth,
+            along ? d : w, h, along ? w : d);
         }
-      }
-      // a vertical push bar near the free edge, proud of the street face
-      // (a house door has its knob)
-      if (!KIT) {
-        const freeLat = -(lw - 0.12) * L.side;
-        const bar = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.05 : 0.04, dh * 0.4, along ? 0.04 : 0.05), doorBarMat());
-        bar.position.set(tx * freeLat + nx * outSgn * (slabT / 2 + 0.05), -0.02, tz * freeLat + nz * outSgn * (slabT / 2 + 0.05));
+        const frame = [];
+        for (const s of [-1, 1]) part(frame, s * (lw - sideW) / 2, 0, 0, sideW, dh, slabT);
+        part(frame, 0, (dh - upper) / 2, 0, vw, upper, slabT);
+        part(frame, 0, (lower - dh) / 2, 0, vw, lower, slabT);
+        leaf = new THREE.Mesh(mergedBoxGeometry(frame, frame.length / 6),
+          glass ? doorFrameMat() : opts.weathered ? derelictLeafMat() : doorLeafMat());
+        leaf.castShadow = false; leaf.receiveShadow = true; pivot.add(leaf);
+        const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.018 : vw, vh, along ? vw : 0.018), doorVisionMat());
+        pane.position.set(lcx, gy, lcz); pane.renderOrder = 1; pivot.add(pane);
+        if (!glass) {
+          const trim = [], lip = 0.038;
+          // A return on the glazing bead reads from both the street and the room.
+          for (const s of [-1, 1]) {
+            part(trim, s * (vw + lip) / 2, gy, 0, lip, vh, slabT + 0.034);
+            part(trim, 0, gy + s * (vh + lip) / 2, 0, vw + 2 * lip, lip, slabT + 0.034);
+          }
+          part(trim, 0, -dh * 0.36, 0, lw - 0.11, dh * 0.16, slabT + 0.016);
+          L.rails = new THREE.Mesh(mergedBoxGeometry(trim, trim.length / 6), doorRailMat());
+          L.rails.castShadow = false; L.rails.receiveShadow = true; pivot.add(L.rails);
+        }
+
+        // The old floating pull had no mounts and nothing on the inside.
+        // Clamp the standoffs to the free stile even on narrow double leaves.
+        const metal = [], lat = -(lw / 2 - Math.min(sideW / 2, 0.115)) * L.side;
+        for (const s of [-1, 1]) {
+          part(metal, lat, -0.02, s * (slabT / 2 + 0.076), 0.033, dh * 0.36, 0.036);
+          for (const j of [-1, 1]) part(metal, lat, -0.02 + j * dh * 0.143,
+            s * (slabT / 2 + 0.029), 0.032, 0.043, 0.058);
+        }
+        const bar = new THREE.Mesh(mergedBoxGeometry(metal, metal.length / 6), doorBarMat());
         bar.castShadow = false; pivot.add(bar);
       }
       L.pivot = pivot; L.leaf = leaf;
@@ -7391,6 +7378,20 @@
       FO.door(E, f, { t: backDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
       backDoor.x = ld.x; backDoor.z = ld.z; backDoor.nx = ld.nx; backDoor.nz = ld.nz;
+    }
+    // Panel each solid stall riser directly below the real shop pane. The
+    // timber / metal base and drip cap end at the piers. All four faces
+    // share the shell's instanced trim, including in rotated town blocks.
+    if (shopBays.length) {
+      const f = FACES[doorSide], enamel = shadeHex(color, 0.48);
+      const edge = h01b(0x721) < 0.44 ? 0xb99a66 : 0x768086;
+      for (const bay of shopBays) {
+        const a = bay[0] + 0.04, z = bay[1] - 0.04, y = bay[2];
+        if (z - a < 0.7 || y < 0.24) continue;
+        FO.box(E, f, a, z, 0.045, y - 0.085, -0.012, 0.045, enamel);
+        FO.box(E, f, a, z, y - 0.085, y - 0.055, -0.012, 0.077, edge);
+        FO.box(E, f, a + 0.07, z - 0.07, 0.078, y - 0.122, 0.045, 0.068, shadeHex(enamel, 1.24));
+      }
     }
     if (doorHole) {
       const f = FACES[doorSide];

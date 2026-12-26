@@ -166,6 +166,13 @@
   function hurtThreat(a, t, dmg) {
     if (!t || t.dead) return;
     var fx = a.pos.x, fz = a.pos.z;
+    if (t === CBZ.player) {
+      if (a._foodTarget === t) {
+        CBZ.cityAnimalStrikePlayer?.(a, dmg, "maul");
+        CBZ.animalCare.kill(a, t);
+      }
+      return;
+    }
     if (t.species) { // an animal threat
       if (CBZ.cityWildlifeHit) CBZ.cityWildlifeHit(t, { head: false, point: null }, { damage: dmg, by: a });
       else t.hp = (t.hp == null ? (t.maxHp || 50) : t.hp) - dmg;
@@ -176,7 +183,11 @@
     } else {
       t.hp = (t.hp == null ? (t.maxHp || 100) : t.hp) - dmg;
       if (t.hp <= 0 && CBZ.cityKillPed) {
-        CBZ.cityKillPed(t, { fromX: fx, fromZ: fz, force: 5 }, "mauled");
+        CBZ.cityKillPed(t, { fromX: fx, fromZ: fz, force: 5, attacker: a, byPlayer: false }, "mauled");
+        if (a._foodTarget === t) CBZ.animalCare.kill(a, t);
+      } else if (a._foodTarget === t) {
+        CBZ.cityStruck?.(a, t, false);
+        CBZ.cityPanicRaise?.(t.pos.x, t.pos.z, 1.4);
       } else {
         t.rage = t.rage || (CBZ.city && CBZ.city.playerActor);
         t.state = "fight";
@@ -336,7 +347,7 @@
 
     var list = CBZ.cityWildlife;
     var player = CBZ.player;
-    if (!list || !list.length || !player || !player.pos || player.dead) {
+    if (!list || !list.length || !player || !player.pos || player.dead || CBZ.net?.noSim?.()) {
       if (list) for (var k = 0; k < list.length; k++) {
         if (list[k] && list[k].tamed && list[k].companionBusy) release(list[k]);
       }
@@ -361,6 +372,15 @@
       var engaged = a.companionState && a.companionState !== "idle";
       if (a.group.visible === false && !engaged) { if (a.companionBusy) release(a); continue; }
 
+      var prey = CBZ.animalCare?.hunt(a, dt);
+      if (prey && CBZ.creatureFight) {
+        a.companionState = "hunt";
+        a.companionBusy = true;
+        a.companionTarget = null;
+        if (!a._seizing) CBZ.creatureFight(a, prey, dt, fightOpts(a, prey));
+        faceHeading(a);
+        continue;
+      }
       // Re-validate / re-scan the threat (staggered scan keeps it cheap).
       var t = a.companionTarget;
       if (t && !threatStillValid(a, t, ownerPos)) t = a.companionTarget = null;

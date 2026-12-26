@@ -3007,6 +3007,7 @@
     if (m._wRole === "bag") {
       let best = null, bd = 24 * 24;
       for (const d of CBZ.cityDrops || []) {
+        if (d._taking || d.ammo === 0 || Math.abs(m.pos.y - d.y) >= 1.5) continue;
         const dx = d.x - m.pos.x, dz = d.z - m.pos.z, dd = dx * dx + dz * dz;
         if (dd < bd) { bd = dd; best = d; }
       }
@@ -3095,6 +3096,7 @@
     if (bagger && CBZ.cityDrops && CBZ.cityDrops.length) {
       let best = null, bd = 30 * 30;
       for (const d of CBZ.cityDrops) {
+        if (d._taking || d.ammo === 0 || Math.abs(bagger.pos.y - d.y) >= 1.5) continue;
         const dx = d.x - bagger.pos.x, dz = d.z - bagger.pos.z, dd = dx * dx + dz * dz;
         if (dd < bd) { bd = dd; best = d; }
       }

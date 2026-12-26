@@ -117,7 +117,8 @@
     if (!root) return null;
     const role = o.role || (o.tamed ? "pet" : "stray");
     const breed = o.breed || pickBreed(role);
-    const rig = DM.build(breed, o.seed != null ? o.seed : (rng() * 1e9) | 0, o.coat);
+    const seed = o.seed != null ? o.seed : (rng() * 1e9) | 0;
+    const rig = DM.build(breed, seed, o.coat);
     const D = rig.dims, grp = rig.group;
     grp.position.set(o.x, groundY(o.x, o.z), o.z);
     const h0 = o.heading != null ? o.heading : rng() * TAU;
@@ -126,7 +127,7 @@
     const sp = speciesFor(D, role);
     const hp = Math.round(D.hp * (role === "k9" ? 1.2 : 1));
     const d = {
-      kind: "dog", role: role, breed: breed, rig: rig, group: grp, pos: grp.position, dims: D,
+      kind: "dog", role: role, breed: breed, _dogSeed: seed, rig: rig, group: grp, pos: grp.position, dims: D,
       name: o.name || (o.tamed ? NAMES[(rng() * NAMES.length) | 0] : ""),
       tamed: !!o.tamed, owner: o.tamed ? "player" : (o.owner || null), handler: o.handler || null,
       home: o.home || null, homeRadius: o.homeRadius || 10, gang: o.gang || null,
@@ -279,35 +280,24 @@
   // ============================================================
   //  FOOD, TRUST, ADOPTION
   // ============================================================
-  function haveFeed() {
-    const inv = g.cityInv || {}, items = CBZ.cityEcon?.ITEMS;
-    for (const k of ["Dog Treat", "Bone", "Beef Jerky", "Burger", "Hotdog"]) {
-      if (inv[k] > 0) return k;
+  function haveFeed() { return CBZ.animalCare?.dogFood(); }
+  CBZ.cityDogFeed = function (d, food) {
+    if (!food || CBZ.animalFeedChoice(d, food) !== food) return false;
+    const prev = d._lastFedT, trust = d.trust;
+    if (!d.tamed && !CBZ.dogBrain.feed(d, nowMs())) {
+      d.mood.sniff = 1; d.sniffT = 1.2; return false;
     }
-    for (const k in inv) if (inv[k] > 0 && items?.[k]?.meat) return k;
-    return null;
-  }
-  function consumeFeed() {
-    const f = haveFeed(); if (!f) return false;
-    const econ = CBZ.cityEcon;
-    if (econ && econ.take) econ.take(f, 1);
-    else { g.cityInv[f]--; if (g.cityInv[f] <= 0) delete g.cityInv[f]; }
-    return true;
-  }
-  function feed(d) {
-    if (!haveFeed()) return;
-    if (d.tamed) {
-      if (!consumeFeed()) return;
-      d.hp = Math.min(d.maxHp, d.hp + 18); d.loyalty = Math.min(1, d.loyalty + 0.1);
-      d.eatT = 2.2; d.wagBoost = 2; return;
+    if (!CBZ.cityEcon.take(food, 1)) {
+      d._lastFedT = prev; d.trust = trust; return false;
     }
-    // a dog that has just eaten turns its nose up: trust is earned over time
-    if (!CBZ.dogBrain.feed(d, nowMs())) { d.mood.sniff = 1; d.sniffT = 1.2; return; }
-    consumeFeed();
+    CBZ.animalCare.nourish(d, food);
+    if (d.tamed) d.loyalty = Math.min(1, d.loyalty + .1);
     d.eatT = 2.4; d.fleeT = 0; d.wagBoost = 1.2 + d.trust * 2;
-  }
+    return true;
+  };
+  function feed(d) { return CBZ.animalFeed(d); }
   function adopt(d) {
-    if (!CBZ.dogBrain.canAdopt(d)) return;
+    if (!CBZ.animalCare.personal(d) || d.brain || !CBZ.dogBrain.canAdopt(d)) return;
     d.tamed = true; d.role = "pet"; d.owner = "player"; d.loyalty = 0.8; d.trust = 1;
     d.name = d.name || NAMES[(rng() * NAMES.length) | 0];
     d.hp = d.maxHp; d.aggro = false; d.state = "wander"; d.home = null;
@@ -343,6 +333,7 @@
   // ============================================================
   function order(d, kind, t) {
     if (!d || d.dead || !d.tamed) return false;
+    if (CBZ.net?.noSim?.() && (kind === "guard" || kind === "attack" || kind === "sic" || kind === "go after")) return false;
     const P = CBZ.player && CBZ.player.pos;
     d.sitCmd = false; if (d._af && kind !== "attack" && kind !== "sic" && CBZ.animalFight) { CBZ.animalFight.release(d); d.state = "wander"; }
     switch (kind) {
@@ -397,7 +388,7 @@
     });
     I.describe && I.describe("dog", function (d) {
       return { label: d.name || d.breed || "Dog", note: d.role === "stray" ?
-        (d.trust >= 1 ? "Ready to adopt" : d.trust ? "Trust " + Math.round(d.trust * 100) + "% · Pet or feed" : "Offer meat, a burger or a treat") : "" };
+        (d.trust >= 1 ? "Ready to adopt" : d.trust ? "Trust " + Math.round(d.trust * 100) + "% · Pet or feed" : "Offer dog food, meat or a treat") : d.tamed ? CBZ.animalCare.status(d) : "" };
     });
     I.register("dog-call", { id:"dog-call", slot:"e", prio:25, label:"Call",
       canShow: dog => !dog.dead && dog.tamed,
@@ -418,14 +409,14 @@
       { id: "dog-sit", label: "Sit", when: function (d) { return !fighting(d) && !d.sit && !d.sitCmd && !d._order; }, fn: function (d) { d.sitCmd = true; d.goTo = null; } },
       { id: "dog-stay", label: "Stay", when: function (d) { return !!d.sitCmd && !d.sit; }, fn: function (d) { give(d, "hold"); } },
       { id: "dog-follow", label: "Follow", when: function (d) { return !!(d.sit || d._order) && !fighting(d); }, fn: function (d) { give(d, "follow"); } },
-      { id: "dog-guard", label: "Guard", when: function (d) { return !(d._order && d._order.kind === "guard"); }, fn: function (d) { give(d, "guard"); } },
+      { id: "dog-guard", label: "Guard", when: function (d) { return !CBZ.net?.noSim?.() && !(d._order && d._order.kind === "guard"); }, fn: function (d) { give(d, "guard"); } },
     ];
     const orderSet = function (d) { return ORDERS.filter(function (o) { return o.when(d); }).slice(0, 3).map(function (o) { return { id: o.id, label: o.label, fn: function () { o.fn(d); } }; }); };
     I.register("dog", { id: "dog-orders", prio: 15, canShow: function (d) { return mine(d) && orderSet(d).length > 0; }, label: "Orders", onSelect: function () {}, next: function (d) { return orderSet(d); } });
-    I.register("dog", { id: "dog-feed-own", prio: 12, canShow: function (d) { return mine(d) && !fighting(d) && !!haveFeed(); }, label: "Feed", onSelect: feed });
+    I.register("dog", { id: "dog-feed-own", prio: 12, canShow: function (d) { return mine(d) && (!fighting(d) || d._foodTarget) && !!haveFeed(); }, label: () => "Feed " + haveFeed(), onSelect: feed });
     I.register("dog", { id: "dog-pet-stray", prio: 21, canShow: function (d) { return !!(d && !d.tamed && !d.dead && d.role === "stray" && !hostile(d)); }, label: "Pet", onSelect: petStray });
-    I.register("dog", { id: "dog-feed", slot: "e", prio: 22, canShow: function (d) { return !!(d && !d.tamed && !hostile(d) && !CBZ.dogBrain.canAdopt(d) && haveFeed()); }, label: "Feed", onSelect: feed });
-    I.register("dog", { id: "dog-adopt", slot: "e", prio: 24, canShow: function (d) { return CBZ.dogBrain.canAdopt(d); }, label: "Adopt", onSelect: adopt });
+    I.register("dog", { id: "dog-feed", slot: "e", prio: 22, canShow: function (d) { return !!(d && !d.tamed && d.role === "stray" && !d.brain && !hostile(d) && !CBZ.dogBrain.canAdopt(d) && haveFeed()); }, label: () => "Offer " + haveFeed(), onSelect: feed });
+    I.register("dog", { id: "dog-adopt", slot: "e", prio: 24, canShow: function (d) { return CBZ.animalCare.personal(d) && !d.brain && CBZ.dogBrain.canAdopt(d); }, label: "Adopt", onSelect: adopt });
     return true;
   }
 
@@ -473,7 +464,7 @@
     if (a.kind === "cop") { if (CBZ.cityHurtCop) { try { CBZ.cityHurtCop(a, dmg, { fromX: d.pos.x, fromZ: d.pos.z, attacker: d, byPlayer: false }); } catch (e) {} } }
     else {
       a.hp = (a.hp == null ? (a.maxHp || 100) : a.hp) - dmg;
-      if (a.hp <= 0 && CBZ.cityKillPed) { try { CBZ.cityKillPed(a, { fromX: d.pos.x, fromZ: d.pos.z, force: 4, attacker: d, byPlayer: false }, "mauled"); } catch (e) {} return; }
+      if (a.hp <= 0 && CBZ.cityKillPed) { try { CBZ.cityKillPed(a, { fromX: d.pos.x, fromZ: d.pos.z, force: 4, attacker: d, byPlayer: false }, "mauled"); } catch (e) {} if (why === "hunger") CBZ.animalCare.kill(d, a); return; }
       if (CBZ.body && CBZ.body.hit) { try { CBZ.body.hit(a, { fromX: d.pos.x, fromZ: d.pos.z, force: 2 + impact * 3, knockdown: impact > 0.85 }); } catch (e) {} }
     }
     // HE ANSWERS IT: fight the dog or run (peds.js struck, sizeup.js)
@@ -495,7 +486,7 @@
   }
   function cruelty(d, killed) {
     // a dog that was going for you, or a K9 on you, is self-defence
-    if (d.aggro || (d._fight && (d._fight.t === PA() || d._fight.t === CBZ.player))) return;
+    if (d.aggro || d._foodTarget === CBZ.player || (d._fight && (d._fight.t === PA() || d._fight.t === CBZ.player))) return;
     const x = d.pos.x, z = d.pos.z;
     if (d.role === "k9") {
       if (CBZ.cityCrime) { try { CBZ.cityCrime(killed ? 110 : 70, { x: x, z: z, type: "assault-officer", instant: !!(d.handler && !d.handler.dead), law: true }); } catch (e) {} }
@@ -806,6 +797,9 @@
       return;
     }
     d.lieT = 0;
+    followOwner(d, dt, P);
+  }
+  function followOwner(d, dt, P) {
     if (PETS_ON() && CBZ.petFollow(d, dt, petOpts())) return;
     // without the shared follower: a plain heel
     if (d.sit) { faceTo(d, P.x, P.z, dt); return; }
@@ -983,7 +977,8 @@
   // ============================================================
   let _dgFrame = 0, _dgAirBank = 0;
   function tick(dt) {
-    if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim()) return;
+    const guest = CBZ.net?.noSim?.();
+    if (guest && !CBZ.net.guest?.()) return;
     if (!dt || dt > 0.5) dt = 0.05;
     const _pl0 = CBZ.player;
     if (_pl0 && _pl0._aircraft && _pl0.pos && _pl0.pos.y > 60) {
@@ -996,8 +991,8 @@
     }
     clock += dt;
     samplePlayer(dt);
-    if (!gangDogsDone && clock > 3) { try { spawnGangDogs(); } catch (e) { gangDogsDone = true; } }
-    if (g.mode === "city") k9Manager(dt);
+    if (!guest && !gangDogsDone && clock > 3) { try { spawnGangDogs(); } catch (e) { gangDogsDone = true; } }
+    if (!guest && g.mode === "city") k9Manager(dt);
     const P = CBZ.player && CBZ.player.pos;
     if (_pendingDogs.length && P && (_dgFrame & 15) === 0) wakePendingDogs(P);
     // drawn to the eye's fog (core/sight.js), measured from the eye
@@ -1011,6 +1006,9 @@
     _dgFrame++;
     for (let i = 0; i < dogs.length; i++) {
       const d = dogs[i], grp = d.group;
+      // A guest can care for a personal dog, but never runs guard, pack or
+      // police AI. A stray only needs to animate while taking the food.
+      if (guest && ((!d.tamed && !(d.eatT > 0)) || !CBZ.animalCare.personal(d))) continue;
       dt = dtFrame; if (d._on && d._on.on) CBZ.between.back(d);
       if (P && !d._grip && !(d.shakeT > 0) && !d.dead) {
         const fx = grp.position.x - P.x, fz = grp.position.z - P.z;
@@ -1045,8 +1043,15 @@
       if (d.wagBoost) d.wagBoost = Math.max(0, d.wagBoost - dt);
       d.mood.alert = 0; d.mood.aggr = 0; d.mood.fear = Math.max(0, d.mood.fear - dt * 0.8); d.mood.happy = 0; d.mood.sniff = 0;
       d.look = null; d.posture = null;
+      if (d.tamed && CBZ.animalCare?.step(d, dt)) { dogDie(d, null, { cause: "starvation" }, null); continue; }
       // eating: head down at the food, tail going
       if (d.eatT > 0) { d.mood.sniff = 1; d.mood.happy = 0.8; dogMove(d, 0, dt, false); animateDog(d, dt, P); continue; }
+      if (guest) {
+        endFight(d);
+        if (d.tamed && P) followOwner(d, dt, P);
+        animateDog(d, dt, P);
+        continue;
+      }
       // another animal: city/animal_fight.js has it
       if (d._af && CBZ.animalFight) { d.look = null; if (CBZ.animalFight.step(d, dt)) { d.fleeT = 0; d.state = "fight"; animateDog(d, dt, P); continue; } d.state = "wander"; }
       if (d.fleeT > 0) {
@@ -1055,7 +1060,12 @@
         animateDog(d, dt, P); continue;
       }
       if (d._seizedBy || d._jawHeld) { animateDog(d, dt, P); continue; }
-      if (typeof d.brain === "function") d.brain(d, dt, HANDS);                    // (somebody else thinks for it: src/frontier/packs.js)
+      const prey = d.tamed && CBZ.animalCare?.hunt(d, dt);
+      if (prey === CBZ.player && prey) {
+        huntPlayer(d, dt);
+        if (prey.dead) CBZ.animalCare.kill(d, prey);
+      } else if (prey) fightStep(d, prey, "hunger", dt);
+      else if (typeof d.brain === "function") d.brain(d, dt, HANDS);                    // (somebody else thinks for it: src/frontier/packs.js)
       else if (d.role === "pet") petBrain(d, dt);
       else if (d.role === "k9") k9Brain(d, dt);
       else if (d.role === "guard") guardBrain(d, dt);

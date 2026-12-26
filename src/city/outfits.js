@@ -856,7 +856,7 @@
      jumper its ribbed neck, a jacket its lapels and pocket flaps, trousers a belt; and
      where its sleeves end (entities/wornkit.js). Said once here, for every record. */
   const NECK_OF = { shirt: "shirtcollar", polo: "shirtcollar", check: "shirtcollar", braces: "shirtcollar", waist: "shirtcollar", work: "workfront", wind: "workfront", tee: "crewneck", knit: "crewneck", tunic: "standcollar", porter: "standcollar", boiler: "shirtcollar", suit: "suitfront", coat: "coatfront", robe: null, western: "shirtcollar", silk: "shirtcollar", frock: "shirtcollar", denimj: "shirtcollar", bomber: "standcollar", leathj: "peakfront", blazer: "suitfront", mesh: "crewneck" };
-  const NECK_ID = { police: "shirtcollar", precinct: "shirtcollar", sheriff: "shirtcollar", security: "shirtcollar", corrections: "shirtcollar", ranger: "shirtcollar", driver: "shirtcollar", pilot: "shirtcollar", mariner: "shirtcollar", mailman: "shirtcollar", busdriver: "shirtcollar", detective: "shirtcollar", office: "shirtcollar", teller: "shirtcollar", farmer: "shirtcollar", coveralls: "shirtcollar", janitor: "shirtcollar", housekeeping: "shirtcollar", ems: "standcollar", chef: "standcollar", chapel: "standcollar", scrubs: null, blouse: "shirtcollar", leather: "workfront", denim_jacket: "workfront", marshal: "shirtcollar", waiter: "shirtcollar", valet: "shirtcollar", bartender: "shirtcollar", tuxedo: "suitfront" };
+  const NECK_ID = { police: "shirtcollar", precinct: "shirtcollar", sheriff: "shirtcollar", security: "shirtcollar", corrections: "shirtcollar", ranger: "shirtcollar", driver: "shirtcollar", pilot: "shirtcollar", mariner: "shirtcollar", mailman: "shirtcollar", busdriver: "shirtcollar", detective: "shirtcollar", office: "shirtcollar", teller: "shirtcollar", farmer: "shirtcollar", coveralls: "shirtcollar", janitor: "shirtcollar", housekeeping: "shirtcollar", ems: "standcollar", chef: "standcollar", chapel: "standcollar", scrubs: null, blouse: "shirtcollar", leather: "workfront", denim_jacket: "workfront", chore: "workfront", varsity: "standcollar", graphic_tee: "crewneck", marshal: "shirtcollar", waiter: "shirtcollar", valet: "shirtcollar", bartender: "shirtcollar", tuxedo: "suitfront" };
   const SLEEVE_OF = { tee: "short", polo: "short", tunic: "short", frock: "short", braces: "roll", shirt: "short", tank: null, coat: "long", work: "long", check: "long", suit: "long", suit2: "long", knit: "long", cardi: "long", hood: "long", wind: "long", boiler: "long", porter: "long", western: "long", silk: "long", hoodie: "long", puffer: "long", varsity: "long", denimj: "long", bomber: "long", parka: "long", leathj: "long", blazer: "long", hoody: "long", blouse: "long", mesh: "long", crop: "short" };
   const hex6 = (h) => ("00000" + (h >>> 0).toString(16)).slice(-6);
   const dimHex = (h, k) => (Math.round((h >> 16 & 255) * k) << 16) | (Math.round((h >> 8 & 255) * k) << 8) | Math.round((h & 255) * k);
@@ -867,9 +867,15 @@
     let by = _fixed.get(rec); if (!by) _fixed.set(rec, by = new Map()); let F = by.get(key); if (F) return F;
     const c = rec.colors || {}, cut = c.cut, gang = String(rec.id).indexOf("gang:") === 0, none = rec.id === "homeless" || rec.id === "stage" || rec.id === "militant" || rec.tier === "kid" || rec.tier === "institution" || typeof rec.kit === "string" || rec.composite;
     let neck = none ? null : suit ? (rec.uniform === "exec" || gang ? "peakfront" : "suitfront") : cut ? (gang && cut === "tee" && !c.tr ? null : NECK_OF[cut] || null) : NECK_ID[rec.id] || null;
+    // Model the cut the atlas actually advertises. Peak lapels project
+    // higher, and a satin contrast facing stands out on a dinner jacket.
+    const style = suit && rec.style != null ? CBZ.citySuitStyles?.[rec.style] : null;
+    if (style?.lapel === "peak" && neck) neck = "peakfront";
     const dress = rec.id === "police" && c.rank === "chief"; if (dress) neck = "suitfront";
     if (rec.id === "comp") { const P0 = CBZ.cityClothesTex ? (CBZ.cityClothesTex(rec, ch) || {}).parts : null; neck = !P0 ? null : c.blazer >= 0 ? "suitfront" : c.bomber >= 0 ? "standcollar" : P0.neck && (P0.neck.collar || P0.neck.tie != null || P0.neck.bow != null) ? "shirtcollar" : "crewneck"; }
     let own = rec.id === "comp" ? (c.blazer >= 0 ? c.blazer : c.bomber >= 0 ? c.bomber : c.shirt) : suit || rec.id === "tuxedo" ? (key != null ? key : c.torso) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : rec.id === "waiter" ? 0xeceae4 : cut === "frock" || rec.id === "bartender" ? (c.collar != null ? c.collar : c.torso) : cut === "western" ? (c.collar != null ? c.collar : c.torso) : c.torso;
+    if (style?.lapelCss?.startsWith("#")) own = parseInt(style.lapelCss.slice(1), 16);
+    if (rec.id === "chore") own = c.collar;
     if (c.open) neck = null;
     if (cut === "suit2") { neck = "suitfront"; own = c.torso; }
     const worn = rec.worn, list = [];
@@ -890,9 +896,9 @@
        in metres. It was a tucked one with a skirt of its own colour tied on under it. */
     const parts = worn ? worn.split("+") : [], loose = parts.indexOf("longhem") >= 0 ? 0.100 : parts.indexOf("hem") >= 0 ? 0.062 : !worn && /^(hoody|tee|knit|cardi|tunic|jersey)$/.test(cut || "") && !c.skirtc && !c.skirt && !rec.duty && !none ? 0.050 : PP && PP.out && !rec.duty && !c.skirtc && !c.skirt ? 0.045 : 0;
     const rest = parts.filter((k) => k !== "hem" && k !== "longhem" && k !== "tails" && k !== "checktails"); if (rest.length) list.push(rest.join("+"));
-    let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse|comp)$/.test(rec.id) ? "long" : null;
+    let slv = none ? null : c.short ? "short" : cut ? ((cut === "shirt" || cut === "crop") && c.long ? "long" : cut === "waist" ? (c.rolled ? "roll" : "long") : gang && cut === "tee" && !c.tr ? null : SLEEVE_OF[cut] || null) : suit || /^(police|precinct|sheriff|security|corrections|ranger|driver|pilot|mariner|office|farmer|coveralls|leather|denim_jacket|varsity|chore|tactical|waiter|hunter|hiker|ski|ski_patrol|racer|groundcrew|ems|chef|marshal|detective|busdriver|cabincrew|blouse|comp)$/.test(rec.id) ? "long" : null;
     // (a dress shirt shows a finger's breadth of itself at the wrist)
-    const slvHex = cut === "suit" || suit ? 0xeceae4 : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : rec.id === "comp" ? own : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
+    const slvHex = rec.id === "chore" ? c.collar : cut === "suit" || suit ? (style?.shirt ?? 0xeceae4) : cut === "waist" ? (c.collar != null ? c.collar : 0xf2f0e8) : cut === "frock" ? (c.collar != null ? c.collar : c.torso) : rec.id === "comp" ? own : c.arms != null && cut !== "varsity" ? c.arms : c.torso;
     F = { worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, neck: hasNeck, loose, cuffs: [[slv, slvHex != null ? dimHex(slvHex, 0.92) : 0x808080]].concat(c.shorts ? [["shorts", dimHex(c.legs != null ? c.legs : 0x4a4a42, 0.95)]] : []) };
     by.set(key, F); return F;
   }
@@ -1489,17 +1495,28 @@
   function compSlot(id) { const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(id); return (sp && sp.slot) || null; }
   // is this composite a fully-painted special (tuxedo)? then it reads as that
   // catalog fit for perception/drip (the rope opens for the cloth alone).
-  function paintedSpecialOf(items) {
-    for (let i = 0; i < items.length; i++) { const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(items[i]); if (sp && sp.painted) return sp.painted; }
-    return null;
+  // One recipe for shop models, trials, owned fits and remote players. A
+  // painter (e.g. "suit") is shared by many separately priced garments.
+  function garmentRecord(id) {
+    const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(id);
+    if (!sp || !sp.painted) return null;
+    const base = CAT[sp.painted] || { id: sp.painted, tier: "fit", who: "you", price: 0 };
+    const rec = Object.assign({}, pinSuitStyle(base, styleFrom(sp)), sp.paintRec, {
+      itemId: id, name: sp.label, drip: sp.drip, forcePaint: 1,
+    });
+    const color = sp.color == null ? FIT_DEFAULT.shirt : sp.color;
+    rec.colors = Object.assign({ torso: color, collar: color, legs: JEAN, shoes: 0x2b2b2b },
+      base.colors, rec.colors);
+    if (rec.id === "suit" && CBZ.citySuitStyles?.[rec.style]?.tux) rec.formal = "tux";
+    if (rec.id === "varsity") rec.colors.arms = rec.colors.collar;
+    else if (sp.paintRec?.colors?.torso != null) rec.colors.arms = rec.colors.torso;
+    return rec;
   }
-  // build the synthetic WORN RECORD for the player's composite. id "civvies"
-  // so the perception machinery reads a plain civilian; drip = BASE + the sum
-  // of the composable drips, so the closet build can clear the club rope.
-  function fitRecord() {
-    const f = fit();
-    const special = paintedSpecialOf(f.items);
-    if (special && CAT[special]) return CAT[special];   // a tuxedo composite IS the catalog tux (formal kit + drip)
+  function fitRecord(f = fit()) {
+    for (let i = f.items.length - 1; i >= 0; i--) {
+      const look = garmentRecord(f.items[i]);
+      if (look) return look;
+    }
     let drip = 0; for (let i = 0; i < f.items.length; i++) drip += compDrip(f.items[i]);
     return {
       id: "civvies", name: f.items.length ? "Custom Fit" : "Street Clothes",
@@ -1513,6 +1530,14 @@
   // player-only kit: jail stripes hidden, the cop cap/badge ride the uniform —
   // mirrors entities/player.js applyPlayerRole so the two never fight: that
   // one owns jail roles, this one owns the city look, re-applied on re-entry).
+  // A trial is visual only. Game saves, access checks, respect, and
+  // police disguises keep reading the real outfit until the till settles.
+  let trial = null;
+  function effective() {
+    if (trial) return trial;
+    const w = worn();
+    return PLAIN_BASE[w.id] && plainCivvies() && !w.swiped && !w.itemId ? fitRecord() : w;
+  }
   let _appliedId = null;
   function applyPlayer() {
     const ch = CBZ.playerChar;
@@ -1522,13 +1547,7 @@
     // same-id re-dresses). Owner bug: the corner portrait showed a flat
     // blue/tan suit while the body wore pinstripe.
     CBZ.cityOutfitRev = (CBZ.cityOutfitRev || 0) + 1;
-    let w = worn();
-    // a plain-civvie base record means "wear the COMPOSITE" — dress from
-    // g.cityFit via cityApplyComposite (recolorRig routes rec.composite there).
-    // Catalog fits (uniforms/tux/gang/biz) carry their own record and win. A
-    // SWIPED fit (clothes taken off a body) carries real sampled colors — honor
-    // them, don't revert to your own composite.
-    if (PLAIN_BASE[w.id] && plainCivvies() && !w.swiped) w = fitRecord();
+    const w = effective();
     if (!ch || !ch.skinSlots || !dressRig(ch, w.colors, w)) return;
     const s = ch.skinSlots;
     paint(s.stripes, null, false);                                   // no city fit has jail stripes
@@ -1546,41 +1565,48 @@
 
   // ---- equip / remove a composable on the PLAYER (contract [B]) --------------
   function cityOwnsItem(id) {
-    if (!id) return false;
-    // a painted-special composite (tuxedo) is owned via the catalog outfit set
-    const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(id);
-    if (sp && sp.painted) return !!(ownedMap()[sp.painted]);
-    return !!itemsOwned()[id];
+    if (!id || !CBZ.cityComposableSpec?.(id)) return false;
+    // Only a garment with the same catalog id shares that entitlement.
+    // Owning "suit" no longer makes every cut, colour and tux free.
+    return itemsOwned()[id] === true || (CAT[id]?.id === id && ownedMap()[id] === true);
   }
   CBZ.cityOwnsItem = cityOwnsItem;
-  function cityGrantItem(id) {
-    if (!id) return false;
-    const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(id);
-    if (sp && sp.painted) { ownedMap()[sp.painted] = true; return true; }  // tux → the catalog owned set
+  CBZ.cityGrantItem = function (id) {
+    if (!id || !CBZ.cityComposableSpec?.(id)) return false;
+    if (CAT[id]?.id === id) ownedMap()[id] = true;
     itemsOwned()[id] = true;
     return true;
+  };
+  function layer(f, id) {
+    const slot = compSlot(id);
+    // An outfit covers the separates. Choosing a separate reveals the
+    // previous layers and replaces just its own slot.
+    f.items = f.items.filter(it => compSlot(it) !== slot && compSlot(it) !== "outfit");
+    f.items.push(id);
+    f.legs = JEAN;
+    for (const it of f.items) {
+      const part = CBZ.cityComposableSpec(it);
+      if (part?.legsHex != null) f.legs = part.legsHex;
+    }
   }
-  CBZ.cityGrantItem = cityGrantItem;
-  // wear an OWNED composable: slot-replace (one blazer, one neck, one shirt …),
-  // rebuild g.cityFit, re-dress + persist. A painted special (tuxedo) routes to
-  // the catalog wear path so it keeps its formal kit + drip.
+  function assemble(items, base) {
+    const f = { shirt: base.shirt, legs: base.legs, items: base.items.slice() };
+    for (const id of items) layer(f, id);
+    return fitRecord(f);
+  }
+  CBZ.cityDisplayGarment = function (id) {
+    return CBZ.cityComposableSpec?.(id) ? assemble([id], FIT_DEFAULT) : null;
+  };
+  CBZ.cityTrialGarments = function (items) {
+    if (!items?.length && !trial) return;
+    trial = items?.length ? assemble(items, fit()) : null;
+    applyPlayer();
+    if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+  };
   function cityWear(id) {
     if (!id) return false;
     if (!cityOwnsItem(id)) { CBZ.city && CBZ.city.note("You don't own that yet.", 1.4); return false; }
-    const sp = CBZ.cityComposableSpec && CBZ.cityComposableSpec(id);
-    // tuxedo + the 22 buyable painted SUITS. clothes.js mints one composable
-    // per SUIT_STYLES index carrying paintRec {style:N} — carry it through, or
-    // buying the Tan Suit puts you in whichever suit the rig id lands on.
-    if (sp && sp.painted && CAT[sp.painted]) return wearRecord(pinSuitStyle(CAT[sp.painted], styleFrom(sp)));
-    const f = fit();
-    const slot = compSlot(id);
-    // slot-replace: drop any existing item in the same slot, then add this one
-    f.items = f.items.filter(function (it) { return compSlot(it) !== slot; });
-    f.items.push(id);
-    // a white-pants item sets the legs color; reset legs to jean otherwise so
-    // taking the white pants off restores the default leg color.
-    f.legs = JEAN;
-    for (let i = 0; i < f.items.length; i++) { const s2 = CBZ.cityComposableSpec && CBZ.cityComposableSpec(f.items[i]); if (s2 && s2.legsHex != null) f.legs = s2.legsHex; }
+    layer(fit(), id);
     return wearFitAndPersist();
   }
   CBZ.cityWear = cityWear;
@@ -1618,6 +1644,12 @@
     // the HUD portrait rig and the player rig paint the identical garment.
     if (rec.id === "suit" && rec.style == null) rec = pinSuitStyle(rec, null);
     const before = CBZ.cityPlayerDrip ? (CBZ.cityPlayerDrip() | 0) : 0;
+    trial = null;
+    if (!rec.itemId && !rec.composite && g.cityFit?.items) {
+      // A deliberate switch to a uniform or street clothes takes the
+      // full look off. Keep any separates the wearer had underneath.
+      g.cityFit.items = g.cityFit.items.filter(id => compSlot(id) !== "outfit");
+    }
     g.cityWornOutfit = rec;
     g.cityOutfitId = rec.id;
     applyPlayer();
@@ -2012,10 +2044,34 @@
   // applyPlayer's PLAIN_BASE->composite substitution, so charpanel.js's portrait
   // dresses IDENTICALLY to the live body (a default player reads the composite
   // fit, not the raw grey 'street' base record). Falls back to the raw record.
-  CBZ.cityOutfitGetEffective = function () {
-    let w = worn();
-    if (w && PLAIN_BASE[w.id] && plainCivvies() && !w.swiped) w = fitRecord();
-    return w;
+  CBZ.cityOutfitGetEffective = effective;
+  // Send compact garment IDs, never executable outfit records or role
+  // permissions. The receiving rig resolves all details in its own catalog.
+  CBZ.cityWardrobeWire = function () {
+    const rec = effective();
+    if (rec.itemId) return [rec.itemId];
+    if (rec.composite) return rec.composite.items.slice();
+    for (const id in CAT) {
+      const entry = CAT[id];
+      if (entry === rec || (entry.id === rec.id && entry.name === rec.name && entry.style === rec.style)) return id;
+    }
+    if (rec.id === "suit" && rec.style != null) return ["suit_" + rec.style];
+    return rec.id;
+  };
+  CBZ.cityWardrobeDecode = function (code) {
+    if (typeof code === "string") {
+      if (code.length > 64 || !Object.hasOwn(CAT, code)) return null;
+      return pinSuitStyle(CAT[code], null);
+    }
+    if (!Array.isArray(code) || code.length > 8 || !CBZ.cityComposableSpec) return null;
+    const slots = new Set();
+    for (const id of code) {
+      if (typeof id !== "string" || id.length > 48) return null;
+      const slot = compSlot(id);
+      if (!slot || slots.has(slot)) return null;
+      slots.add(slot);
+    }
+    return assemble(code, FIT_DEFAULT);
   };
   CBZ.cityOutfitCatalog = function () { buildGangOutfits(); pinDetail(); return CAT; };
   CBZ.cityWearOutfit = function (id, opts) { buildGangOutfits(); return CAT[id] ? wearRecord(CAT[id], opts) : false; };
@@ -3755,7 +3811,8 @@
     const ledger = g.cityWorld;
     if (!ledger || ledger === _hydratedLedger) return;
     _hydratedLedger = ledger;
-    if (ledger.cityItemsOwned) g.cityItemsOwned = Object.assign({}, ledger.cityItemsOwned);
+    trial = null;
+    g.cityItemsOwned = Object.assign({}, ledger.cityItemsOwned || {});
     // FIX (found during the ledger-gap audit): this used to Object.assign INTO
     // the current ownedMap() (merge), so a fit bought by the OUTGOING
     // character stayed "owned" after switching to a different one — a real
@@ -3775,6 +3832,13 @@
     // incoming ledger never wore anything.
     g.cityWornOutfit = (ledger.cityWornOutfit && typeof ledger.cityWornOutfit === "object") ? ledger.cityWornOutfit : null;
     g.cityOutfitId = g.cityWornOutfit ? g.cityWornOutfit.id : null;
+    // Old saves grouped colourways by painter. Preserve the identifiable
+    // worn suit without granting the player the other cuts or role uniforms.
+    const old = g.cityWornOutfit;
+    if (!old?.itemId && old?.id === "suit" && !old.swiped && !old.uniform && ownedMap().suit) {
+      const id = "suit_" + (old.style | 0);
+      if (CBZ.cityComposableSpec?.(id)) itemsOwned()[id] = true;
+    }
     // always redress (body) here — a ledger swap changed SOMETHING (composite,
     // owned set, or the worn record itself), whether or not the current base
     // happens to be a "plain" one.

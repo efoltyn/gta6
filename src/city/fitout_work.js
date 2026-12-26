@@ -810,7 +810,7 @@
         occ.add(A.rect(-1.0, -0.5, 1.0, 5.0));                // the walk to the desk
       }
       // entrance mat, flat, in the aisle (eager residential foyer lays its own)
-      if (!foyerEager) box(B, A.x(0, 1.3), B.fy, A.z(0, 1.3), along ? 1.4 : 2.0, 0.012, along ? 2.0 : 1.4, 0x2b2d31);
+      if (!foyerEager) entranceRunner(B, A, isRes ? 0xb89b63 : 0x799092);
       if (deskLanded) {
         // THE FEATURE WALL behind reception: the lit band now hangs on something
         // the eager lobby stands the wall (with its lit band); this is its
@@ -1179,6 +1179,36 @@
     security: [0x49566b, 0x49a0c0, 0x5a6270],
   };
 
+  // The colour of the threshold binding carries into the upholstery.
+  function entranceRunner(B, F, accent) {
+    const y = B.fy, trim = 0x393635;
+    F.box(B, 0, 1.32, y, 1.94, 0.012, 1.27, trim);
+    F.box(B, 0, 1.32, y + 0.012, 1.82, 0.008, 1.15, 0x4a4847, { mat: "carpet" });
+    for (const s of [-1,1]) {
+      F.box(B, 0, 1.32 + s * 0.59, y + 0.012, 1.82, 0.008, 0.03, accent);
+      F.box(B, s * 0.925, 1.32, y + 0.012, 0.03, 0.008, 1.21, accent);
+    }
+  }
+  const SEATED_RETAIL = { store: 1, hardware: 1, eyewear: 1, electronics: 1, transit: 1,
+    gas: 1, security: 1, pharmacy: 1, pawn: 1, realtor: 1, postoffice: 1, dmv: 1 };
+  function waitingNook(B, F, occ, wt, Ti, fabric) {
+    // Reserve a clear 1.2 m approach in front of both seats. A narrow
+    // storefront can take a single chair, or leave the bay clear.
+    for (const count of [2, 1]) for (const s of [1, -1]) {
+      const span = count * 1.04 + 0.12;
+      for (let near = 2.05; near + span < Ti - 0.6; near += 0.5) {
+        const r = F.rect(s * near, wt + 0.14, s * (near + span), wt + 2.32);
+        if (!rectFree(B, occ, r, 0.09)) continue;
+        occ.add(r);
+        for (let i = 0; i < count; i++) {
+          const u = s * (near + 0.58 + i * 1.04), v = wt + 0.65;
+          B.furn("armchair", F.x(u,v), F.z(u,v), F.yaw(0,1), { len: 0.91, tone: { cloth: fabric } });
+        }
+        return;
+      }
+    }
+  }
+
   function planShop(B) {
     const b = B.b, I = B.info || {}, kind = I.kind || "store";
     const S = shellFull(B);
@@ -1334,7 +1364,8 @@
     }
 
     // entrance mat (the eager one sits in the aisle its own gate refuses)
-    box(B, F.x(0, 1.3), y, F.z(0, 1.3), along ? 1.2 : 1.9, 0.012, along ? 1.9 : 1.2, 0x2b2d31);
+    const accent = (CLAD[kind] || [0, 0xb49863])[1];
+    entranceRunner(B, F, accent);
 
     // ---- the counter, dressed (flagship trades keep theirs) ----
     if (K && !FLAG_COUNTER[kind]) {
@@ -1485,6 +1516,9 @@
     if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn);
     if (kind === "gym") { shopGymMirror(B, F, Ti, wt, Bi, inSg); shopGymMats(B, F, ept, along, halfIn); }
     if (kind === "hospital") shopWaiting(B, F, S, Ti, wt, occ);
+    if (!planned && SEATED_RETAIL[kind] && !b.gunstore && !b.jewelry) {
+      waitingNook(B, F, occ, wt, Ti, B.h(1, 3, 0x79) < 0.5 ? 0x53433b : accent);
+    }
     if (kind === "firestation") shopBayStripes(B, F, ept, along, halfIn, wt);
     // (a shop city/buildings.js actually built on a room plan: b.shopPlan)
     if (CBZ.shopRoomPlan && b.shopPlan && b.shopPlan.kind === kind) shopGunRooms(B, F, y, kind);

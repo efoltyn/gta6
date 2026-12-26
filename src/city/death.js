@@ -326,17 +326,16 @@
     // Bumps and medium-speed traffic impacts can hurt badly, but should not
     // turn a scrape into a WASTED screen. Truly catastrophic hits opt out.
     if (nonlethal) dmg = Math.min(dmg, Math.max(0, P.hp - 1));
-    // VISIBLE ARMOR (armor.js): the vest/plate/helmet you looted or bought eats
-    // part of the hit before flesh. Read the kit's published fractions (lower
-    // headFrac with a helmet); fall back to the legacy bare-scalar values when
-    // armor.js is absent. When the pool drains the prop is spent → it visibly
-    // comes off (cityArmorBroke flashes "ARMOR GONE").
-    const aF = headshot ? (P._armorHeadFrac != null ? P._armorHeadFrac : 0.45)
-                        : (P._armorAbsorb != null ? P._armorAbsorb : 0.7);
+    // Protect the part that was hit. The legacy scalar still belongs to
+    // modes which grant points without equipping an actual kit.
     if (P._armor > 0) {
-      const a = Math.min(P._armor, dmg * aF);
-      P._armor -= a; dmg -= a;
-      if (P._armor <= 0 && CBZ.cityArmorBroke) CBZ.cityArmorBroke();
+      if (CBZ.cityArmorHit && (P._armorKit?.chest || P._armorKit?.head)) {
+        dmg -= CBZ.cityArmorHit(dmg, headshot);
+      } else {
+        const a = Math.min(P._armor, dmg * (headshot ? 0.45 : 0.7));
+        P._armor -= a; dmg -= a;
+        if (P._armor <= 0 && CBZ.cityArmorBroke) CBZ.cityArmorBroke();
+      }
     }
     P.hp -= dmg;
     P._hurtT = 3.5;                     // pause regen briefly, then it ramps back

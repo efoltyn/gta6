@@ -894,7 +894,7 @@
     this.reactivity = this.reportState = this.reportT = this.reportTarget = this.robbed = this.skin = this.snitch = this.surrender = this.target =
     this.tweakT = this.valuables = this.vendor = this.vy = this.wealth = this.witnessSev = this._armorLoot = this._armorTaken = this._call =
     this._callAt = this._callBest = this._callStuck = this._callTry = this._callWay = this._clothesTaken = this._cornerT = this._coverT =
-    this._crewIn = this._cside = this._deathDropped = this._duty = this._exitingCar = this._eyeT = this._firedUponT = this._gunHidden =
+    this._crewIn = this._cside = this._deathDropped = this._gunDrop = this._duty = this._exitingCar = this._eyeT = this._firedUponT = this._gunHidden =
     this._gunLowered = this._holdFireT = this._hootT = this._inUnitSeat = this._iqSlot = this._lawMv = this._leaveT = this._lockSeek = this._lostYou =
     this._morgueClaimed = this._occCar = this._occSeat = this._patrolCar = this._postWas = this._pursuit = this._radioT = this._rbBar =
     this._rbForce = this._rbLeave = this._returned = this._roadblock = this._routeDrive = this._seizing = this._smoking = this._standByAt =
@@ -2623,7 +2623,7 @@
       else {
         if (cop._armorKit && cop._armorKit.length) cop._armorLoot = cop._armorKit.slice();
         if (CBZ.cityDropWeapon) {
-          CBZ.cityDropWeapon(cop.pos.x, cop.pos.z, cop.weapon || (cop.swat ? "SMG" : "Pistol"), 30, { y: cop.pos.y });
+          CBZ.cityDropWeapon(cop.pos.x, cop.pos.z, cop.weapon || (cop.swat ? "SMG" : "Pistol"), cop.ammo ?? 30, { y: cop.pos.y });
         }   // disarmed
         cop.armed = false; cop.weapon = null;
         if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
@@ -3913,7 +3913,7 @@
       // officer who can never drop his weapon again. Clear it where the other
       // corpse stamps are cleared, not in a comment somewhere.
       c._stopRefused = 0;        // a recycled record must not inherit a grudge
-      c._deathDropped = false; c._dropPending = false; c._morgueSeen = false;
+      c._deathDropped = false; c._gunDrop = null; c._dropPending = false; c._morgueSeen = false;
       c._morgueKeep = false; c._morgueClaimed = false; c._armorTaken = false;
       c._clothesTaken = false; c.collected = false; c.needsPickup = false;
       if (CBZ.cityArmorDressPed) {

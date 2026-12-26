@@ -695,6 +695,36 @@
   //  which is what makes `assetless` structurally 0 instead of aspirationally
   //  0. A kind may serve a hundred names; a name never gets its own row.
   // ============================================================
+  // Folded stock uses the same cut and palette as its full-size form.
+  function foldedSuit(g, C, cut) {
+    const cloth = S(cut.body), shirt = S(cut.shirt || 0xf4f2e9);
+    const tie = S(cut.tie || 0x151419), satin = cut.tux ? S(cut.lapelCss || 0x25242d) : C.sAL;
+    const button = S(0x231f20);
+    put(g, gRRect(0.238, 0.262, 0.012, 0.046), cloth, 0, 0, 0);
+    const front = (id, pts, y, mat) => put(g, gFlat(id, pts, 0.003), mat, 0, y, 0);
+    front("dressShirt", [[-0.062,-0.122],[0.062,-0.122],[0,0.043]], 0.046, shirt);
+    if (cut.vest) front("vest", [[-0.049,-0.097],[0,-0.018],[0.049,-0.097],[0.019,0.065],[-0.019,0.065]],
+      0.049, cut.vest === true ? C.sAS : S(cut.vest));
+    if (cut.tux) {
+      for (const s of [-1,1]) front("bow"+s,[[0,-0.098],[s*0.035,-0.114],[s*0.035,-0.074],[0,-0.089]],0.052,tie);
+      bx(g,tie,0.018,0.008,0.024,0,0.056,-0.093);
+    } else {
+      front("neckTie", [[-0.014,-0.118],[0.014,-0.118],[0.008,-0.097],[0.014,0.04],[0,0.053],[-0.014,0.04],[-0.008,-0.097]],0.049,tie);
+    }
+    for (const s of [-1,1]) {
+      const peak = cut.lapel === "peak";
+      front("notch"+s+peak, [[s*0.043,-0.12],[s*0.074,-0.098],[s*0.056,-0.085],
+        [s*0.079,peak?-0.102:-0.078],[s*0.008,0.06],[0,0.048]],0.052,satin);
+      bx(g, C.sAS, 0.048, 0.012, 0.195, s*0.09, 0.052, 0.023, 0, -s*0.032, 0);
+      if (/chalk|pinstripe|glen|windowpane/.test(cut.pattern)) {
+        for (let i = 0; i < 3; i++) bx(g, C.sAL, 0.002, 0.001, 0.186, s*(0.076+i*0.014), 0.0585, 0.023, 0, -s*0.032, 0);
+      }
+      if (cut.db || s === -1) for (let i = 0; i < 2; i++)
+        cy(g, button, 0.006, 0.006, 0.004, s*(cut.db ? 0.029 : 0.009), 0.048, 0.072+i*0.034,0,0,0,8);
+    }
+    if (cut.square) bx(g, shirt, 0.036, 0.003, 0.014, 0.089, 0.060, -0.023,0,0.1,0);
+  }
+
   const BUILD = {
 
     // ---- the hunt pays ---------------------------------------------------
@@ -1930,7 +1960,11 @@
       bx(g, S(0x1a1a1c), 0.050, 0.020, 0.004, 0, 0.030, -0.104);                           // the snap strap
       for (let i = 0; i < 2; i++) cy(g, S(0xc9ced4), 0.004, 0.004, 0.002, -0.030 + i * 0.060, 0.060, -0.005, Math.PI / 2, 0, 0, 8);
     },
-    top: function (g, C, name) {
+    top: function (g, C, name, row) {
+      if (row?.slot === "suit" && row.visualId?.startsWith("suit_")) {
+        const cut = CBZ.citySuitStyles?.[Number(row.visualId.slice(5))];
+        if (cut) { foldedSuit(g, C, cut); return; }
+      }
       const n = String(name || "").toLowerCase(), cloth = C.sA, dark = C.sAS, light = C.sAL;
       if (/\btie\b|bow tie/.test(n)) {                                                   // a tie, rolled, its tip out
         cy(g, cloth, 0.030, 0.030, 0.075, 0, 0.030, 0, 0, 0, Math.PI / 2, 18);
@@ -1951,17 +1985,34 @@
         bx(g, light, 0.070, 0.0008, 0.050, 0.030, H + 0.0004, 0.030);                    // the print
       }
     },
-    outer: function (g, C, name) {
+    outer: function (g, C, name, row) {
+      if (/^(dress_|sundress)/.test(row?.visualId)) {
+        put(g, gRRect(0.224, 0.24, 0.013, 0.033), C.sA, 0, 0, 0);
+        const band = S(0xbd9e60);
+        for (const s of [-1, 1]) {
+          bx(g, C.sAL, 0.054, 0.004, 0.126, s*0.062, 0.035, -0.048, 0, -s*0.52, 0);
+          for (let i = 1; i < 4; i++) bx(g, C.sAS, 0.005, 0.002, 0.085, s*i*0.029, 0.034, 0.064, 0, s*0.04*i, 0);
+        }
+        bx(g, C.sAS, 0.226, 0.041, 0.024, 0, 0.0205, 0.012);
+        bx(g, band, 0.033, 0.004, 0.023, 0, 0.043, 0.012);
+        return;
+      }
       const n = String(name || "").toLowerCase(), cloth = C.sA, dark = C.sAS, light = C.sAL, zip = S(0xc9ced4);
       const W = 0.250, L = 0.270, H = 0.050;
       put(g, gRRect(W, L, 0.016, H), cloth, 0, 0, 0);
       for (const s of [-1, 1]) bx(g, light, 0.055, 0.008, 0.190, s * 0.092, H + 0.004, 0.020, 0, s * 0.05, 0);
-      if (/hood/.test(n)) {
+      if (row?.visualId === "varsity_cream") {
+        for (const s of [-1,1]) {
+          bx(g, S(0x273a50), 0.052, 0.012, 0.199, s*0.091, H+0.009, 0.020);
+          for (const z of [0.077,0.093]) bx(g, cloth, 0.053, 0.002, 0.006, s*0.091, H+0.016, z);
+        }
+        for (let i = 0; i < 5; i++) cy(g, zip, 0.006, 0.006, 0.003, 0, H+0.0015, -0.088+i*0.044, 0,0,0,8);
+      } else if (/hood/.test(n)) {
         sh(g, cloth, 0.070, 0, H + 0.004, -L / 2 + 0.040, 1, 0.35, 0.75);              // the hood, folded back over
         bx(g, dark, 0.120, 0.004, 0.060, 0, H + 0.002, 0.080);                          // the kangaroo pocket
         for (const s of [-1, 1]) cy(g, S(0xf2f0ea), 0.0025, 0.0025, 0.060, s * 0.016, H + 0.006, -0.050, LZ, 0, 0, 6);   // the drawcords
       } else if (/suit|blazer|tux|dinner|coat/.test(n)) {                              // tailoring: lapels, buttons, a flap
-        for (const s of [-1, 1]) put(g, gFlat("lapel", [[0, 0], [0.060, 0.0], [0.020, 0.150], [0.0, 0.150]], 0.004), dark, s * 0.002, H, -L / 2 + 0.010).rotation.y = s > 0 ? 0 : Math.PI;
+        for (const s of [-1, 1]) put(g, gFlat("lapel"+s, [[0, 0], [s*0.060, 0.0], [s*0.020, 0.150], [0.0, 0.150]], 0.004), dark, s * 0.002, H, -L / 2 + 0.010);
         for (let i = 0; i < 2; i++) cy(g, S(0x1a1a1c), 0.006, 0.006, 0.003, 0.010, H + 0.002, 0.040 + i * 0.050, 0, 0, 0, 10);
         bx(g, dark, 0.050, 0.002, 0.004, -0.070, H + 0.001, 0.070);                     // the pocket flap
       } else {                                                                         // a zip jacket
@@ -2509,6 +2560,32 @@
         c.scale.set(1, 1, 0.8);
       }
       bx(g, ink, 0.090, 0.012, 0.002, 0, 0.190, 0.022);
+    },
+    // Sealed kibble pouch. Two-tone gussets, rolled seal and a bone
+    // emblem sized to read at shelf distance even on the lower shelf LOD.
+    dogfood: function (g) {
+      const ochre = S(0xefaa31), cream = S(0xffebbb), navy = S(0x20324b);
+      pw(g, navy, 0.169, 0.244, 0.085, 0, 0, 0, true);
+      pw(g, ochre, 0.171, 0.060, 0.087, 0, 0.033, 0, true);
+      bx(g, navy, 0.169, 0.012, 0.011, 0, 0.244, 0);
+      bx(g, cream, 0.078, 0.024, 0.006, 0, 0.155, 0.044, 0, 0, 0.22);
+      for (const a of [-1, 1]) for (const b of [-1, 1])
+        cy(g, cream, 0.014, 0.014, 0.006, a*0.037, 0.155 + a*0.008 + b*0.009, 0.044, LZ, 0, 0, 10);
+    },
+    // Refrigerated twin pack. White rim, two marbled cuts and a
+    // price sleeve. Opaque geometry avoids a clear film draw per pack.
+    meatpack: function (g) {
+      const pad = S(0xeee7db), red = S(0xa83a3c), fat = S(0xf2ae96);
+      bx(g, pad, 0.208, 0.023, 0.148, 0, 0.0115, 0);
+      for (const sign of [-1,1]) {
+        const x = sign*0.047;
+        const cut = cy(g, red, 0.044, 0.044, 0.019, x, 0.031, 0, 0, 0, 0, 12);
+        cut.scale.z = 1.43;
+        bx(g, fat, 0.006, 0.0015, 0.09, x-0.009, 0.041, 0, 0, 0.25, 0);
+        bx(g, fat, 0.005, 0.0015, 0.063, x+0.018, 0.041, 0, 0, -0.19, 0);
+      }
+      bx(g, S(0x264434), 0.212, 0.046, 0.036, 0, 0.023, 0.031);
+      bx(g, pad, 0.058, 0.002, 0.028, 0.061, 0.047, 0.031);
     },
     // BEEF JERKY: a stand-up pouch, black, the clear window showing the
     // strips, a zip across the top.
