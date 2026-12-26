@@ -1,6 +1,6 @@
 {
  "made": "2026-12-21T04:53:57.705Z",
- "count": 294,
+ "count": 297,
  "icons": {
   "$guard-torch": "6e339659b614.webp",
   "aguitar|11901554|9071162|6048300": "3e69696ef847.webp",
@@ -68,6 +68,7 @@
   "gun|deagle": "0e6bcdd51ee1.webp",
   "gun|glauncher": "d742ad355a73.webp",
   "gun|gun": "80de3e6fec3c.webp",
+  "gun|kestrel": "cb16ae9e2924.webp",
   "gun|lmg": "f60ba3ec9913.webp",
   "gun|m134_door": "80de3e6fec3c.webp",
   "gun|m240_coax": "80de3e6fec3c.webp",
@@ -76,6 +77,7 @@
   "gun|m2_50cal_rws": "80de3e6fec3c.webp",
   "gun|pistol": "80de3e6fec3c.webp",
   "gun|pkm": "80de3e6fec3c.webp",
+  "gun|ranger": "00ad41d97601.webp",
   "gun|revolver": "77973ecddb93.webp",
   "gun|rifle": "6e56564329b2.webp",
   "gun|shotgun": "dc7c20d5364a.webp",
@@ -83,6 +85,7 @@
   "gun|smg": "3884683677f1.webp",
   "gun|sniper": "35cb4749bee2.webp",
   "gun|taser": "a7ffc44e91a0.webp",
+  "gun|tempest": "7f73543972d8.webp",
   "gun|uzi": "a509d889581b.webp",
   "hacksaw|11901554|9071162|6048300": "8900defdbf50.webp",
   "handbag|11901554|9071162|6048300": "ae3aecca4700.webp",
