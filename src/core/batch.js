@@ -1293,7 +1293,7 @@
     const isPrison = !!(CBZ.prisonRoot && target === CBZ.prisonRoot);
     const v2 = !!(CBZ.CONFIG && CBZ.CONFIG.BATCH_V2);
     const wallBatch = !!CBZ.wallBatch && recurse;   // only the recursive city pass walls-batches
-    const losSet = new Set(CBZ.losBlockers || []);
+    const losSet = target._streamRefs || new Set(CBZ.losBlockers || []);
     // groups a collider points back at = props gameplay may SHOVE later
     // (knockable cans/cones/meters tip by writing the group transform); their
     // meshes must never bake into a static buffer. (v2 only — the old pass
@@ -1311,7 +1311,7 @@
     // /camera-occlusion reference. Keep every referenced mesh's identity.
     const refSet = new Set();
     if (!isRef) for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
-    for (const p of (CBZ.platforms || [])) if (p && p.ref) refSet.add(p.ref);
+    if (!target._streamRefs) for (const p of (CBZ.platforms || [])) if (p && p.ref) refSet.add(p.ref);
 
     // ---- CARVEABLE-WALL lookup (wall pass only) ----------------------------
     // A wall mesh is "carveable" if some collider that points at it matches the
@@ -2665,6 +2665,7 @@
       const exactBuckets = new Map();
       const walkM = function (o) {
         if (!o || o.visible === false) return;
+        if (o !== root && o.isGroup && refSet.has(o)) return;    // a knockable moves as a unit
         if (o.userData && (o.userData.dynamic || o.userData.mover || o.userData.adBoard || o.userData._anim || o.userData.noBatch || o.userData.glassPool || o.userData.terrain || o.userData.underlay)) return;
         if (o.name && skipNames.test(o.name)) return;
         if (o.isMesh && !o.isInstancedMesh && !o.isSkinnedMesh && !o.children.length && !refSet.has(o)) {
@@ -2853,11 +2854,13 @@
     // meshes inside building shells (bld:b) and _builder landmark subtrees
     // that the main flat-Lambert batcher left as hundreds of tiny 50-tri draws.
     try {
-      const refSet = new Set();
-      const cols = CBZ.colliders;
-      if (cols) for (let i = 0; i < cols.length; i++) if (cols[i] && cols[i].ref) refSet.add(cols[i].ref);
-      const los = CBZ.losBlockers;
-      if (los) for (let i = 0; i < los.length; i++) if (los[i]) refSet.add(los[i]);
+      // The follow-up must honour the same movable groups and floor refs as
+      // runSteps. Query the physics index instead of copying every city box.
+      const isRef = CBZ.colliderRefHas;
+      const refs = root._streamRefs || new Set(CBZ.losBlockers || []);
+      if (!isRef) for (const c of (CBZ.colliders || [])) if (c && c.ref) refs.add(c.ref);
+      if (!root._streamRefs) for (const p of (CBZ.platforms || [])) if (p && p.ref) refs.add(p.ref);
+      const refSet = isRef ? { has(o) { return refs.has(o) || isRef(o); } } : refs;
       // the pools follow this pass on every root that carries these groups
       // (city/mode.js, core/citystream.js: batch, then CBZ.instanceStaticUnder),
       // unless they are off or have already been over this root

@@ -514,7 +514,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=smoke1224c+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=crowds8+jail4"></script>
+<script src="src/core/citystream.js?v=crowds8+jail4+latency1226c"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -2676,10 +2676,10 @@ document.body.appendChild(b);}}catch(e){}})();
 
 <!-- multiplayer (host-your-own RP servers) — inert when offline/solo; loads
      after the whole city block so every CBZ hook it wraps already exists -->
-<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226"></script>
+<script src="src/net/net.js?v=net94+net1224+career1226+dispatch1226+latency1226c"></script>
 <script src="src/net/netpersist.js?v=crowds8+net1224"></script>
 <script src="src/net/netactors.js?v=crowds8+net1224+career1226+dispatch1226"></script>
-<script src="src/net/networld.js?v=net94+net1224+career1226"></script>
+<script src="src/net/networld.js?v=net94+net1224+career1226+latency1226c"></script>
 <script src="src/net/netcases.js?v=career1226"></script>
 <script src="src/net/netseen.js?v=seen1224+dispatch1226"></script>
 <script src="src/net/netvoice.js?v=crowds8+net1224"></script>
@@ -3289,22 +3289,22 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226"></script>
 <script src="src/core/losgrid.js?v=slices1+mem1220c+slice1224"></script>
-<script src="src/core/staticfreeze.js?v=r36a+lazyint1220"></script>
+<script src="src/core/staticfreeze.js?v=r36a+lazyint1220+latency1226c"></script>
 <script src="src/systems/settings.js?v=crowds5+debug1212+net1224"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
-<script src="src/core/batch.js?v=build1+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1"></script>
+<script src="src/core/batch.js?v=build1+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
      and registers its own window-load handler SECOND, so the static merge has
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=crowds5"></script>
-<script src="src/city/localinst.js?v=build1+nat3+lazyint1220+rule1220b"></script>
+<script src="src/city/localinst.js?v=build1+nat3+lazyint1220+rule1220b+latency1226c"></script>
 <script src="src/core/profile.js?v=street1009"></script>
 <script src="src/core/fxwarm.js?v=crowds5+mem1220d+mem1220e+mem1220j+book1224b+slice1224+net1224"></script>
 <script src="src/city/cctv.js?v=clock1224+mem1220l"></script>
-<script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224"></script>
+<script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224+latency1226c"></script>
 <script src="src/frontier/world.js?v=war1226a+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226"></script>
 <script src="src/frontier/far_roads.js?v=war1226a"></script>
 <script src="src/frontier/land.js?v=war1226b+sea1224d+jail4+ends1224+sl1+career1226"></script>

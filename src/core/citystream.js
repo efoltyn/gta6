@@ -1247,6 +1247,7 @@
     // half settled on a job being freed: close the iterator cleanly instead of
     // synchronously draining merges of geometry we are about to discard
     if (job._settleIt) { if (job._settleIt.return) { try { job._settleIt.return(); } catch (e) {} } job._settleIt = null; }
+    if (job._settleG) job._settleG._streamRefs = null;
     job._settleStep = null; job._settleG = null;
     // its children first (built ones are freed; queued ones simply leave: the
     // parent's next run queues them again)
@@ -1379,7 +1380,7 @@
     for (const it of (job.objs || []).slice()) {
       const L = []; it.o.traverse(function (c) { const g = c.geometry; if (g && g.attributes && ((g.attributes.position && g.attributes.position._cbzQ) || (g.attributes.normal && g.attributes.normal._cbzQn))) L.push(g); });
       for (const g of L) { if (job.state !== "parked") return; expandGeo(g); if (tired()) { yield; tired(true); } }
-      if (!job.fn && CBZ.isMobileDevice && CBZ.freeStaticArrays) { try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o]); } catch (e) {} }
+      if (!job.fn && CBZ.isMobileDevice && CBZ.freeStaticArrays) { try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o, { los: job.los }]); } catch (e) {} }
       if (job.state !== "parked") return;
     }
   }
@@ -1396,7 +1397,7 @@
     const deadCols = new Set(), deadPlats = new Set(), deadLos = new Set();
     for (const it of job.objs) {
       expandTree(it.o);
-      if (freeArrays) { try { CBZ.freeStaticArrays(it.o); } catch (e) {} }
+      if (freeArrays) { try { CBZ.freeStaticArrays(it.o, { los: job.los }); } catch (e) {} }
       if (it.parent) it.parent.add(it.o);
       collectDownFromObj(it.o, deadCols, deadPlats, deadLos);
       if (CBZ.farcullAdopt && !isStreamObjDown(it.o)) CBZ.farcullAdopt(it.o);
@@ -1450,6 +1451,16 @@
     if (L && own) for (let i = 0; i < own.length; i++) L.push(own[i]);
     try { fn(); } finally { if (L && own) L.length = n; }
   }
+  // One shared snapshot for a detached parcel's static, follow-up and
+  // instance passes. takeLos/sliceDropDetachedLos have already found its
+  // blockers. An immediate build never left the live lists.
+  function streamRefs(job, parked) {
+    const refs = new Set(job.los || (parked ? [] : CBZ.losBlockers || []));
+    // A platform overlapping a slice boundary can be in either list.
+    for (const p of (job.plats || [])) if (p && p.ref) refs.add(p.ref);
+    for (const p of (CBZ.platforms || [])) if (p && p.ref) refs.add(p.ref);
+    return refs;
+  }
   function* settleGroup(job) {
     // LATE CONTENT IS BATCHED LIKE BOOT CONTENT. What the job added under the
     // city root moves into one identity group, and that group gets the same
@@ -1466,7 +1477,8 @@
         if (isAirLandmark(job)) G.userData.keepFar = true;
         for (const it of mine) { if (it.o.parent) it.o.parent.remove(it.o); G.add(it.o); }
         job._settleG = G;
-        job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
+        if (CFG.BATCH_V2 && CBZ.colliderRefHas) G._streamRefs = streamRefs(job, false);
+        job.objs = mine.length === job.objs.length ? [] : job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
         job.objs.push({ o: G, parent: root });
         try { yield* CBZ.stepped(CBZ.batchStaticUnder, null, [G]); } catch (e) { console.error("[stream batch " + (job.name || "?") + "]", e); }
       }
@@ -1474,8 +1486,9 @@
   }
   function* settleInstAndSpill(job) {
     const G = job._settleG;
-    job._settleG = null;
     if (G && CBZ.instanceStaticUnder) try { yield* CBZ.stepped(CBZ.instanceStaticUnder, null, [G]); } catch (e) {}
+    if (G) G._streamRefs = null;
+    job._settleG = null;
     if (job.spill == null) { try { measureSpill(job); } catch (e) {} }
   }
   function* settleFreeze(job) {
@@ -1485,7 +1498,7 @@
       // what this job draws comes back first, as unpark() does for its own
       try { expandTree(it.o); } catch (e) {}
       yield;
-      try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o]); } catch (e) {}
+      try { yield* CBZ.stepped(CBZ.freeStaticArrays, null, [it.o, { los: job.los }]); } catch (e) {}
       try { if (CBZ.freezeStaticUnder) yield* CBZ.stepped(CBZ.freezeStaticUnder, null, [it.o]); } catch (e) {}
     }
   }
@@ -1786,7 +1799,8 @@
     const _noopRaycast = function () {};
     let losSet = null, colRefSet = null; const isRef = CBZ.colliderRefHas;      // (physics.js: whose box is it)
     if (cands && cands.length) {
-      const L = CBZ.losBlockers || [], C = CBZ.colliders || [];
+      // Until attachment the job's own raycast blockers are off the live list.
+      const L = (opts && opts.los) || CBZ.losBlockers || [], C = CBZ.colliders || [];
       if (L.length) { losSet = new Set(); for (let i = 0; i < L.length; i++) if (L[i]) losSet.add(L[i]); }
       if (tired()) { yield; tired(true); }
       if (C.length && !isRef) { colRefSet = new Set(); for (let i = 0; i < C.length; i++) if (C[i] && C[i].ref) colRefSet.add(C[i].ref); }
@@ -1898,10 +1912,10 @@
      surface left, but batchWallHide had no slice for a mesh that went down
      the inert path, so the drawn slab stayed across the stairwell in the
      merged buffer. OWNER (iPad, the Mansion): "there's this white floor in
-     the stairwell, and you have to walk through the floor". The job's own
-     entries are put back in the lists for the passes (walls path: hidden
-     originals with their own slices, LOS raycasts keep a mesh that is in the
-     graph) and taken out again after: the passes only read them. */
+     the stairwell, and you have to walk through the floor". Keep the same
+     mesh identities without putting absent buildings in the live grid. A
+     colliderRefHas() during a temporary append indexed the parked colliders,
+     then removing them forced the next query to reindex the entire city. */
   function batchPruned(job, root) {
     job._needsBatch = false;
     const mine = job.objs.filter(function (it) { return it.parent === root && it.o && !it.o.parent; });
@@ -1915,14 +1929,21 @@
     // array was already a 16-bit copy (seen on the phone profile: "[park
     // batch pruned -1,0]", the airport terminal). Unpack, merge, pack again.
     for (const it of mine) { expandTree(it.o); G.add(it.o); }
-    const lists = [[CBZ.losBlockers, job.los], [CBZ.colliders, job.cols], [CBZ.platforms, job.plats]];
+    const scoped = CFG.BATCH_V2 && CBZ.colliderRefSay && CBZ.colliderRefHas;
+    if (scoped) {
+      G._streamRefs = streamRefs(job, true);
+      for (const c of (job.cols || [])) if (c && c.ref) CBZ.colliderRefSay(c.ref);
+    }
+    // The original batcher also reads height and bounds from each box.
+    const lists = scoped ? [] : [[CBZ.losBlockers, job.los], [CBZ.colliders, job.cols], [CBZ.platforms, job.plats]];
     const back = [];
     for (const [L, own] of lists) if (L && own && own.length) { back.push([L, L.length]); for (let i = 0; i < own.length; i++) Array.prototype.push.call(L, own[i]); }
     try { CBZ.batchStaticUnder(G); } catch (e) { console.error("[park batch " + job.name + "]", e); }
     try { if (CBZ.instanceStaticUnder) CBZ.instanceStaticUnder(G); } catch (e) {}
     try { if (CBZ.freezeStaticUnder) CBZ.freezeStaticUnder(G); } catch (e) {}
     for (const [L, n] of back) L.length = n;
-    job.objs = job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
+    if (scoped) G._streamRefs = null;
+    job.objs = mine.length === job.objs.length ? [] : job.objs.filter(function (it) { return mine.indexOf(it) < 0; });
     job.objs.push({ o: G, parent: root });
   }
   // merge and pack up to `max` parked jobs; how many it did (0: none left)

@@ -144,10 +144,10 @@
 
     // reference sets — never touch a mesh some system reads (LOS raycasts,
     // collider/platform refs); identical policy to core/batch.js consider().
-    const losSet = new Set(CBZ.losBlockers || []);
+    const losSet = root._streamRefs || new Set(CBZ.losBlockers || []);
     const refSet = new Set(), isRef = CBZ.colliderRefHas || null;                      // (whose box: physics.js)
     if (!isRef) for (const c of (CBZ.colliders || [])) if (c && c.ref) refSet.add(c.ref);
-    for (const p of (CBZ.platforms || [])) if (p && p.ref) refSet.add(p.ref);
+    if (!root._streamRefs) for (const p of (CBZ.platforms || [])) if (p && p.ref) refSet.add(p.ref);
 
     function topGroupOf(m) {
       let o = m, prev = m;
@@ -174,6 +174,7 @@
     }
     function walk(o) {
       if (o.userData && (o.userData.dynamic || o.userData.mover)) return;  // whole live subtree — skip
+      if (o.isGroup && (isRef ? isRef(o) : refSet.has(o))) return;  // keep knockables attached
       if (o.isMesh) { if (isCandidate(o)) collect(o); return; }
       const kids = o.children ? o.children.slice() : [];
       for (let i = 0; i < kids.length; i++) walk(kids[i]);

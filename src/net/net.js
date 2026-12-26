@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=career1226";
+      s.src = SELFDIR + "rooms.js?v=latency1226c";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -346,12 +346,13 @@
         was = n;
       },
       time: function (driving) {
-        // Foot motion can bridge short gaps. Keep the full buffer on sparse
-        // world updates and retain the excess on very jittery connections.
+        // A stride can bridge up to 60 ms. Keep 1/5 of ordinary jitter and
+        // all excess, plus a small cushion on very consistent connections
+        // where a 30 ms head start would otherwise run ahead of the sender.
         const now = performance.now(), dt = Math.min(100, now - t0); t0 = now;
         const jitter = Math.min(late, 220);
         const want = behind || driving || !TUNE.predict ? iv * (behind || TUNE.behind) + jitter + TUNE.spare
-          : jitter - Math.min(24, jitter * 0.5) + Math.max(0, stride - 50) * TUNE.behind;
+          : Math.max(11 - jitter, jitter * 0.2, jitter - 50) + Math.max(0, stride - 50) * TUNE.behind;
         lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
         return now - (off || 0) - lag;
       },
@@ -359,7 +360,54 @@
     };
   };
   const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
+  // Estimate horizontal velocity once per accepted player update. s is the
+  // requested speed, so check it against actual travel before using it.
+  function readStride(k, a, p, prev) {
+    k.speed = k.lead = 0; k.steady = false;
+    // Keep braking distinct from speedless motion until the player has
+    // coasted to rest. Reset on a fresh stride or a break in the track.
+    if (!p || a.stop || p.stop || a.s > 0 || a.n - p.n > 125) k.brakingUntil = 0;
+    else if (p.s > 0) k.brakingUntil = a.n + 240;
+    if (!p || a.stop || p.stop) return;
+    const ms = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (ms < 10 || ms > 125 || !d || d > ms * 0.014) return;
+    let x = dx * 1000 / ms, z = dz * 1000 / ms;  // metres per second
+    if (prev && !prev.stop) {
+      const past = p.n - prev.n, u = p.x - prev.x, v = p.z - prev.z;
+      const length = Math.hypot(u, v);
+      // Never carry a prior direction through a sudden turn or long gap.
+      if (past >= 10 && past <= 125 && dx * u + dz * v > 0.96 * d * length) {
+        const speed = 1000 * d / ms, old = 1000 * length / past;  // metres per second
+        let estimate = speed;
+        if (a.s === 0 && a.n < k.brakingUntil) {
+          // After stick release the body coasts through a short braking arc.
+          estimate *= 0.74; k.lead = 20;
+        } else if (!a.s && speed < old * 0.65) {
+          estimate *= speed / old;
+        } else if (a.s > 0 && a.s === p.s && Math.abs(speed - a.s) < 1 && speed > old * 0.85 && speed < old * 1.5) {
+          // Confident stride. Cap the head start at 21 cm.
+          estimate = a.s; k.steady = true; k.lead = 210 / a.s;
+        } else if (a.s > 0 && a.s === p.s && speed < old * 0.8) {
+          // Still pushing but slowing quickly, e.g. colliding with a wall.
+          estimate = Math.max(0, 2 * speed - old);
+        } else if (speed > old * 1.2 && speed < a.s) {
+          estimate = Math.min(a.s, 2 * speed - old); k.lead = 20;
+        } else if (Math.abs(speed - old) < 3) {
+          k.steady = !a.s || Math.abs(speed - a.s) < 2;
+          k.lead = 180 / speed;
+          // Carried or strafing actors may have no speed hint. Use a
+          // longer baseline to reduce noise from centimetre quantization.
+          if (!a.s) { x = (a.x - prev.x) * 1000 / (ms + past); z = (a.z - prev.z) * 1000 / (ms + past); }
+        }
+        const scale = Math.min(estimate, 14) / speed;
+        x *= scale; z *= scale;
+      }
+    }
+    k.x = x; k.z = z; k.speed = Math.hypot(x, z);
+  }
   net.track = function (foot) {
+    const gait = foot ? { x: 0, z: 0, speed: 0, lead: 0, steady: false, brakingUntil: 0 } : null;
     const CAP = 14, q = new Array(CAP), out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 };
     let head = 0, len = 0, shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
     const at = function (i) { const j = head + i; return q[j >= CAP ? j - CAP : j]; };
@@ -375,6 +423,7 @@
       if (!slot) slot = q[idx] = { n: 0, x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, stop: false };
       slot.n = n; slot.x = x; slot.y = y || 0; slot.z = z;
       slot.h = h || 0; slot.s = s || 0; slot.v = v || 0; slot.stop = !!stop;
+      if (gait) readStride(gait, slot, len >= 2 && at(len - 2), len >= 3 && at(len - 3));
     }
     return {
       last: function () { return len ? at(len - 1) : null; },
@@ -386,20 +435,7 @@
       },
       at: function (T, dt) {
         const m = len; if (!m) return null;
-        // Advance the playback clock on steady strides. Apply it on both
-        // sides of the newest sample so early arrivals cannot undo the lead.
-        if (foot && TUNE.predict && TUNE.lead > 0 && m >= 3 && T >= at(m - 2).n) {
-          const end = at(m - 1), p = at(m - 2), prev = at(m - 3);
-          const span = end.n - p.n, ms = p.n - prev.n;
-          if (!end.stop && !p.stop && !prev.stop && span >= 10 && span <= 125 && ms >= 10 && ms <= 125) {
-            const dx = end.x - p.x, dz = end.z - p.z, u = p.x - prev.x, v = p.z - prev.z;
-            const dist = Math.hypot(dx, dz), length = Math.hypot(u, v);
-            if (dist <= span * 0.014 && dx * u + dz * v > 0.96 * dist * length &&
-                Math.abs(dist / span - length / ms) < 0.003) {
-              T += Math.min(TUNE.lead, 0.18 * span / dist);
-            }
-          }
-        }
+        if (gait && TUNE.predict && gait.lead && TUNE.lead > 0 && T >= at(m - 2).n) T += Math.min(TUNE.lead, gait.lead);
         let i = m - 1; while (i > 0 && at(i).n > T) i--;
         const a = at(i), b = i + 1 < m ? at(i + 1) : null, ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
         let x = a.x, y = a.y || 0, z = a.z, h = a.h || 0;
@@ -408,16 +444,10 @@
           const from = Math.max(a.n, b.n - 260), k = T <= from ? 0 : (T - from) / (b.n - from);
           x += (b.x - x) * k; y += ((b.y || 0) - y) * k; z += (b.z - z) * k; h += turnTo(h, b.h || 0) * k;
         } else if (foot && TUNE.predict) {
-          // Animation speed can be zero while carried or strafing. Use horizontal
-          // displacement only. Bound a wrong guess at a stop to half a metre.
-          if (!b && T > a.n && m > 1) {
-            const p = at(m - 2), span = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
-            const dist = Math.hypot(dx, dz);
-            if (!a.stop && !p.stop && span >= 10 && span <= 125 && dist > 0 && dist <= span * 0.014) {
-              const k = Math.min(T - a.n, 60) / span;
-              const scale = Math.min(k, 0.5 / dist);
-              x += dx * scale; z += dz * scale;
-            }
+          if (!b && T > a.n && gait.speed) {
+            // Bound even a missed stop to half a metre and 60 ms.
+            const k = Math.min(T - a.n, 60, 500 / gait.speed);
+            x += gait.x * k / 1000; z += gait.z * k / 1000;
           }
         } else if (ahead > 0) {
           const p = at(m - 2), k = ahead / Math.max(30, a.n - p.n);
@@ -427,7 +457,14 @@
         // teleports, respawns and transitions to other movement modes snap.
         if (foot && TUNE.predict && shown && dt > 0 && !a.stop) {
           const dx = x - out.x, dz = z - out.z, dist = Math.hypot(dx, dz);
-          const step = 16 * dt;
+          let speed = 16;
+          if (gait.steady && !b && dist < 0.55 && gait.speed > 0.2) {
+            // Walk off small errors near stride speed. A late packet should
+            // not pull a runner backwards for a single frame.
+            const extra = Math.max(2, (dist - gait.speed * dt) * 12);
+            speed = dx * gait.x + dz * gait.z < 0 && T - a.n < 80 ? 0 : Math.min(16, gait.speed + extra);
+          }
+          const step = speed * dt;
           if (dist > step && dist < 2) {
             x = out.x + dx * step / dist;
             z = out.z + dz * step / dist;

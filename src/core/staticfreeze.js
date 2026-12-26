@@ -54,8 +54,9 @@
   CBZ.freezeStaticUnder = CBZ.steps(function* (root, only) {
     if (!root || !(CBZ.CONFIG && CBZ.CONFIG.MATRIX_FREEZE)) return null;
     // groups a collider points at = things gameplay may shove around later
-    const liveGroups = new Set();
-    for (const c of (CBZ.colliders || [])) {
+    const isRef = CBZ.colliderRefHas;
+    const liveGroups = isRef ? { has(o) { return o.isGroup && isRef(o); } } : new Set();
+    if (!isRef) for (const c of (CBZ.colliders || [])) {
       if (c && c.ref && c.ref.isGroup) liveGroups.add(c.ref);
     }
     let frozen = 0, skipped = 0;

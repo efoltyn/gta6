@@ -128,7 +128,8 @@
     function send(p, msg) {
       if (bpShedable(msg) && buffered(p) > BP_LIMIT) { bpDropped++; return; }
       try {
-        if (p.conn.sendObj) p.conn.sendObj(msg);
+        if (msg.t === "world" && p.conn.sendWorld) p.conn.sendWorld(msg);
+        else if (p.conn.sendObj) p.conn.sendObj(msg);
         else p.conn.send(JSON.stringify(msg));
       } catch (e) {}
     }
@@ -139,7 +140,8 @@
         if (p.id === exceptId) return;
         if (shed && buffered(p) > BP_LIMIT) { bpDropped++; return; }
         try {
-          if (p.conn.sendObj) p.conn.sendObj(msg);
+          if (msg.t === "world" && p.conn.sendWorld) p.conn.sendWorld(msg);
+          else if (p.conn.sendObj) p.conn.sendObj(msg);
           else p.conn.send(str === null ? (str = JSON.stringify(msg)) : str);
         } catch (e) {}
       });
@@ -277,7 +279,7 @@
           const others = [];
           players.forEach(function (q) { if (q.id !== p.id) others.push({ id: q.id, name: q.name, role: q.role, look: q.look, body: q.body }); });
           send(p, {
-            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined,
+            t: "welcome", id: p.id, hostId: hostId, feat: FEAT, direct: !!opts.direct, stateBytes: conn.stateBytes || undefined, eventBytes: conn.eventBytes || undefined,
             server: {
               name: info.name, motd: info.motd, tags: info.tags,
               maxPlayers: maxPlayers, feat: FEAT,
@@ -517,31 +519,89 @@
   };
   // The single player tracer can overtake other reliable messages. Keep
   // the delayed extra copy for damage. NPC volleys stay on the ordered line.
-  function priority(s) {
+  function priority(s, small) {
     if (s.length >= 900 || !/"t":"ev"/.test(s)) return 0;
     if (/"e":"(pvp|hit|shot|blast|boom|drop)"/.test(s)) return 2;
+    if (small && /"e":"nhurt"/.test(s)) return 2;
     return /"e":"shots"/.test(s) && /"flash":1\b/.test(s) ? 1 : 0;
   }
-  function pair(firm, quick, take) {
+  // A hit and its tracer are sent on both channels, with a third copy
+  // for loss, so repeated JSON keys cost bandwidth three times. Preserve
+  // every coordinate and optional field. JSON.stringify escapes all raw
+  // control characters. LF/CR stay out of the table for the pair delimiter.
+  const fields = [
+    '"t":"ev"', '"e":"shots","flash":1,"l":[[0,', '"e":"pvp","to":',
+    '"e":"hit","to":', '"e":"nhurt","to":', ']],"h":[]', ',"dmg":',
+    ',"head":', ',"nl":', ',"k":', ',"c":', ',"p":[', ',"o":[', ',"id":',
+    ',"race":', ',"shot":', ',"fx":', ',"fz":', ',"reason":', ',"nid":',
+    ',"to":', ',"seq":', ',"normal":', ',"dir":', ',"at":', ',"heavy":',
+    ',"melee":', ',"w":', ',"v":'
+  ];
+  const tokens = Object.create(null), expansions = [];
+  fields.forEach(function (field, i) {
+    const code = i + 1 + (i >= 9 ? 1 : 0) + (i >= 11 ? 1 : 0);
+    tokens[field] = String.fromCharCode(code);
+    expansions[code] = field;
+  });
+  const fieldPattern = new RegExp(fields.join("|").replace(/\[/g, "\\["), "g");
+  const tokenPattern = /[\x01-\x09\x0b\x0c\x0e-\x1f]/g;
+  function packEvent(s) {
+    if (s.length >= 900 || /[\x00-\x1f]/.test(s)) return s;
+    const short = s.replace(fieldPattern, field => tokens[field]);
+    return short.length < s.length - 1 ? "~" + short : s;
+  }
+  function unpackEvent(s) {
+    if (s.length > 900) return null;
+    const full = s.slice(1).replace(tokenPattern, code => expansions[code.charCodeAt(0)]);
+    return full.length < 900 && full.startsWith("{") ? full : null;
+  }
+  function pair(firm, quick, take, canPack) {
     let heard = false, n = 0, tries = 0, stopped = false; const got = new Set(), order = [];
     const hello = function () { if (tries++ < 40) quick(heard ? "ok" : "hi"); if (heard || tries >= 40) { clearInterval(timer); } };
     const timer = setInterval(hello, 250); hello();
     // Old games treat the prefix as an opaque ID. Only pack after seeing
-    // the peer advertise support in one of its own event IDs.
-    let packs = false, pending = null;
-    const one = function (s) {
+    // the peer advertise support in metadata or one of its own event IDs.
+    let packs = false, pending = null, through = 0;
+    // A delayed ordered copy can arrive thousands of shots after quick.
+    // Keep only IDs ahead of a gap. If the two lines diverge
+    // by an entire window, wait for firm rather than evicting live IDs.
+    const ahead = new Set();
+    const one = function (s, ordered) {
       if (s.charCodeAt(0) !== 33) return take(s);                       // "!"
-      const i = s.indexOf("|"), k = s.slice(1, i); if (got.has(k)) return;
-      if (k[0] === "p") packs = true;
-      got.add(k); order.push(k); if (order.length > 400) got.delete(order.shift());
-      take(s.slice(i + 1));
+      const i = s.indexOf("|");
+      if (i < 2 || i > 18) return;
+      const k = s.slice(1, i), id = k[0] === "p" ? Number(k.slice(1)) : 0;
+      let body = s.slice(i + 1);
+      if (body[0] === "~") {
+        // A quick packet can beat welcome. Local support is enough to
+        // decode it, but sending still requires the peer's acknowledgement.
+        if (!canPack || !(body = unpackEvent(body))) return;
+      }
+      if (id > 0 && Number.isSafeInteger(id)) {
+        packs = true;
+        if (id <= through || ahead.has(id)) return;
+        if (id - through > 4096) {
+          if (!ordered) return;
+          // A failed send can leave a permanent gap. Firm is ordered,
+          // except that a tracer can follow its hit in the same message.
+          through = id - 2;
+          for (const n of ahead) if (n <= through) ahead.delete(n);
+        }
+        ahead.add(id);
+        while (ahead.delete(through + 1)) through++;
+      } else {
+        // Pre-packing peers use opaque IDs.
+        if (got.has(k)) return;
+        got.add(k); order.push(k); if (order.length > 400) got.delete(order.shift());
+      }
+      take(body);
     };
-    const once = function (s) {
+    const once = function (s, ordered) {
       // A literal newline cannot occur inside JSON.stringify output.
       const split = s[0] === "!" ? s.indexOf("\n!") : -1;
-      if (split < 0) return one(s);
-      one(s.slice(0, split));
-      one(s.slice(split + 1));
+      if (split < 0) return one(s, ordered);
+      one(s.slice(0, split), ordered);
+      one(s.slice(split + 1), ordered);
     };
     const retry = function (s) {
       if (G.CBZ && G.CBZ.netTwice === false) return;
@@ -558,24 +618,25 @@
         // Never fall back loose snapshots onto ordered firm when quick is open
         // but congested ("drop" is truthy); only fall back when quick returns false.
         if (loose(s)) { if (!quick(s)) firm(s); return; }
-        const copies = priority(s);
+        const small = canPack && canPack() && G.CBZ?.net?.tune?.eventBytes !== false;
+        const copies = priority(s, small);
         if (copies) {
-          s = "!p" + (++n) + "|" + s;
-          if (copies === 1 && packs && !(G.CBZ && G.CBZ.net && G.CBZ.net.tune && G.CBZ.net.tune.pack === false)) {
+          const join = pending && copies === 2 && /"e":"(pvp|hit)"/.test(s);
+          s = "!p" + (++n) + "|" + (small ? packEvent(s) : s);
+          if (join && s.length + pending.length < 900) {
+            s += "\n" + pending; pending = null;
+          } else if (pending) flush();
+          if (copies === 1 && (small || packs) && G.CBZ?.net?.tune?.pack !== false) {
             // The ray resolves synchronously after its tracer. A miss waits
             // only for this stack to unwind. Never hold the damage itself.
-            flush(); pending = s; Promise.resolve().then(flush); return;
+            pending = s; Promise.resolve().then(flush); return;
           }
-          if (pending && s.length + pending.length < 900 && /"e":"(pvp|hit)"/.test(s)) {
-            s += "\n" + pending; pending = null;
-          }
-          const copy = s;
           quick(s);
-          retry(copy);
+          retry(s);
         }
         firm(s);
       },
-      firm: once,
+      firm: function (s) { once(s, true); },
       quick: function (s) { if (!heard) { heard = true; quick("ok"); } if (s === "hi") quick("ok"); else if (s !== "ok") once(s); },
       stop: function () { stopped = true; pending = null; clearInterval(timer); },
       two: function () { return heard; },
@@ -644,6 +705,164 @@
     return s.startsWith('{"t":"world"') ? s : null;
   }
 
+  // Reliable appearance bursts share the same uplink as player actions.
+  // Give each packet its own 16 KiB LZ window seeded with common keys so
+  // even one new pedestrian is cheap. Keep PeerJS's string transport:
+  // ASCII JSON has no raw controls, so 0..31 can introduce a backreference.
+  // The seed and token layout are versioned together by metaBytes.
+  const META_PREFIX = '{"t":"ev","e":"meta","peds":[';
+  const META_SEED = META_PREFIX + '{"l":{"l":{"legs":,"torso":,"collar":,"arms":,"skin":,"hair":,"shoes":,' +
+    '"shortSleeve":true,"build":"m","hairStyle":"short","beard":"stubble"},"s":,"f":0},"i":,"nm":"",' +
+    '"o":,"s":,"c":0,"sw":0}],"cars":[{"i":,"m":"","p":}],"gone":[],"id":1}';
+  const META_MAX = 262144;
+  const metaTable = new Int32Array(4096);
+  function packMeta(s) {
+    if (!s.startsWith(META_PREFIX) || s.length > META_MAX || /[^\x20-\x7e]/.test(s)) return null;
+    const input = META_SEED + s;
+    let out = "#" + String.fromCharCode(s.length >>> 14, (s.length >>> 7) & 127, s.length & 127);
+    let start = META_SEED.length;
+    metaTable.fill(-1);
+    for (let i=0; i+3<input.length; i++) {
+      const word = input.charCodeAt(i) | input.charCodeAt(i+1)<<8 | input.charCodeAt(i+2)<<16 | input.charCodeAt(i+3)<<24;
+      const h = Math.imul(word, 0x9e3779b1) >>> 20, prev = metaTable[h], dist = i-prev;
+      metaTable[h] = i;
+      if (i < start || prev < 0 || dist > 16383) continue;
+      const limit = Math.min(162,input.length-i);
+      let n = 0;
+      while (n < limit && input.charCodeAt(prev+n) === input.charCodeAt(i+n)) n++;
+      if (n < 4) continue;
+      out += input.slice(start,i);
+      out += n < 35 ? String.fromCharCode(n-3, dist>>>7, dist&127)
+                    : String.fromCharCode(0, n-35, dist>>>7, dist&127);
+      start = i+n;
+    }
+    out += input.slice(start);
+    return out.length < s.length ? out : null;
+  }
+  function unpackMeta(s) {
+    if (!worldDecoder || s[0]!=="#" || s.length < 5 || s.length > META_MAX || /[^\x00-\x7f]/.test(s)) return null;
+    const size = s.charCodeAt(1)<<14 | s.charCodeAt(2)<<7 | s.charCodeAt(3);
+    if (size < s.length || size > META_MAX || size > (s.length-4)*41) return null;
+    const bytes = new Uint8Array(META_SEED.length + size);
+    let p = 0;
+    for (;p<META_SEED.length;p++) bytes[p]=META_SEED.charCodeAt(p);
+    for (let i=4; i<s.length;) {
+      const c = s.charCodeAt(i++);
+      if (c>=32) { bytes[p++]=c; continue; }
+      const n = c ? c+3 : s.charCodeAt(i++)+35;
+      if (i+2>s.length || p+n>bytes.length) return null;
+      const dist = s.charCodeAt(i++)<<7 | s.charCodeAt(i++);
+      if (!dist || dist>p) return null;
+      for (let j=0;j<n;j++,p++) bytes[p]=bytes[p-dist];
+    }
+    if (p!==bytes.length) return null;
+    const out = worldDecoder.decode(bytes.subarray(META_SEED.length));
+    return out.startsWith(META_PREFIX) ? out : null;
+  }
+
+  // The city sends three lists of grid-aligned rows. A mask names the
+  // columns that changed since the preceding row IN THIS SAME LIST, and
+  // a signed varint carries each difference. No packet depends on an ACK,
+  // a previous frame, or delivery order. Unrecognized shapes stay on v1.
+  const WORLD_KEYS = new Set(["t","n","pd","cp","cr","w","sky","day","id"]);
+  const ROW_LIMIT = 4096;
+  function packRows(m) {
+    if (!m || m.t !== "world" || !Array.isArray(m.pd) || !Array.isArray(m.cp) || !Array.isArray(m.cr) ||
+        m.pd.length + m.cp.length + m.cr.length > ROW_LIMIT ||
+        !Number.isInteger(m.n) || m.n < 0 || m.n > 0xffffffff) return null;
+    for (const k in m) if (!WORLD_KEYS.has(k)) return null;
+    const bytes = _packBuf;
+    let at = 2;
+    function put(v) {
+      let z = (v << 1) ^ (v >> 31);
+      while (z >= 128) { bytes[at++] = z | 128; z >>>= 7; }
+      bytes[at++] = z;
+    }
+    bytes[0] = 0; // 1 is packed JSON and 2..50 are on-foot samples.
+    bytes[1] = 0;
+    for (let i=0; i<4; i++) bytes[at++] = m.n >>> (i*8);
+    function field(v, scale, bit) {
+      if (v === undefined) return true;
+      if (!fits(v, scale, 1 << 26)) return false;
+      bytes[1] |= bit; put(Math.round(v * scale)); return true;
+    }
+    if (!field(m.w,1,1) || !field(m.sky,100,2) || !field(m.day,100000,4) || !field(m.id,1,8)) return null;
+    function rows(list, car) {
+      const len = car ? 5 : 7;
+      let id=0, x=0, z=0, h=0, s=0, flags=0, hp=100, y=0;
+      put(list.length);
+      for (const r of list) {
+        if (at > bytes.length - 36 || !Array.isArray(r) || (r.length !== len && r.length !== len+1)) return false;
+        const ni=r[0], nx=Math.round(r[1]*10), nz=Math.round(r[2]*10), nh=Math.round(r[3]*100), ns=Math.round(r[4]*10);
+        const nf=car?0:r[5], np=car?100:r[6], ny=r.length===len?0:Math.round(r[len]*20);
+        if (!Number.isInteger(ni) || ni<0 || ni>0xffffff || nx/10!==r[1] || nz/10!==r[2] ||
+            nh/100!==r[3] || ns/10!==r[4] || !Number.isInteger(nf) || !Number.isInteger(np) ||
+            (r.length>len && (!ny || ny/20!==r[len])) ||
+            Math.max(Math.abs(nx),Math.abs(nz),Math.abs(nh),Math.abs(ns),Math.abs(nf),Math.abs(np),Math.abs(ny))>0xffffff) return false;
+        let mask=0;
+        const tag=at++;
+        if (ni!==id+1) { mask|=1; put(ni-id); }
+        if (nx!==x) { mask|=2; put(nx-x); }
+        if (nz!==z) { mask|=4; put(nz-z); }
+        if (nh!==h) { mask|=8; put(nh-h); }
+        if (ns!==s) { mask|=16; put(ns-s); }
+        if (nf!==flags) { mask|=32; put(nf-flags); }
+        if (np!==hp) { mask|=64; put(np-hp); }
+        if (ny!==y) { mask|=128; put(ny-y); }
+        bytes[tag]=mask;
+        id=ni; x=nx; z=nz; h=nh; s=ns; flags=nf; hp=np; y=ny;
+      }
+      return true;
+    }
+    return rows(m.pd,false) && rows(m.cp,false) && rows(m.cr,true) ? bytes.subarray(0,at) : null;
+  }
+  function unpackRows(bytes) {
+    if (bytes[0]!==0 || bytes.length<9 || bytes.length>60000 || bytes[1]>15) return null;
+    let at=6, left=ROW_LIMIT;
+    function get() {
+      let v=0;
+      for (let shift=0;shift<=21;shift+=7) {
+        const b=bytes[at++];
+        v|=(b&127)<<shift;
+        if (b<128) return (v>>>1)^-(v&1);
+      }
+      at=bytes.length+1;
+      return 0;
+    }
+    const m={t:"world", n:(bytes[2]|bytes[3]<<8|bytes[4]<<16|bytes[5]<<24)>>>0};
+    if (bytes[1]&1) m.w=get();
+    if (bytes[1]&2) m.sky=get()/100;
+    if (bytes[1]&4) m.day=get()/100000;
+    if (bytes[1]&8) m.id=get();
+    function rows(car) {
+      const n=get();
+      if (n<0 || n>left || at+n>bytes.length) return null;
+      left-=n;
+      const list=new Array(n);
+      let id=0, x=0, z=0, h=0, s=0, flags=0, hp=100, y=0;
+      for(let j=0;j<n;j++) {
+        const k=bytes[at++];
+        if (car && (k&96)) return null;
+        id+= k&1 ? get() : 1;
+        if (k&2) x+=get();
+        if (k&4) z+=get();
+        if (k&8) h+=get();
+        if (k&16) s+=get();
+        if (k&32) flags+=get();
+        if (k&64) hp+=get();
+        if (k&128) y+=get();
+        if (at>bytes.length || id<0 || id>0xffffff ||
+            Math.max(Math.abs(x),Math.abs(z),Math.abs(h),Math.abs(s),Math.abs(flags),Math.abs(hp),Math.abs(y))>0xffffff) return null;
+        const r = car ? [id,x/10,z/10,h/100,s/10] : [id,x/10,z/10,h/100,s/10,flags,hp];
+        if (y) r.push(y/20);
+        list[j]=r;
+      }
+      return list;
+    }
+    m.pd=rows(false); m.cp=rows(false); m.cr=rows(true);
+    return m.pd && m.cp && m.cr && at===bytes.length ? m : null;
+  }
+
   // One independent, exact on-foot sample. Positions and heading already
   // travel in hundredths, speed in tenths. Keep the original JSON whenever
   // the author adds a field, rides a vehicle, or exceeds this format.
@@ -694,13 +913,18 @@
 
   /* A PeerJS connection with its second channel. "negotiated": both ends make it under one
      number, so PeerJS, which takes every announced channel for a connection, never sees it. */
-  function twoLines(c, take, guest) {
+  function twoLines(c, take, guest, takeWorld) {
     // The guest advertises in PeerJS metadata. The owner acknowledges in
     // welcome, so a new guest joining an older room keeps sending strings.
+    let events = !guest && c.metadata?.eventBytes === 1;
     let compact = !guest && c.metadata && c.metadata.stateBytes === 1;
     const binary = !guest && c.metadata && c.metadata.worldBytes === 1;
+    const meta = !guest && c.metadata?.metaBytes === 1;
     let q = null; try { q = c.peerConnection.createDataChannel("quick", { negotiated: true, id: 77, ordered: false, maxRetransmits: 0 }); } catch (e) {}
-    const P = pair(function (s) { try { c.send(s); } catch (e) {} }, function (s) {
+    const P = pair(function (s) {
+      if (meta && G.CBZ.net?.tune?.metaBytes !== false) s = packMeta(s) || s;
+      try { c.send(s); } catch (e) {}
+    }, function (s) {
       if (!q || q.readyState !== "open") return false;
       const isWorld = s.charCodeAt(6) === 119 && s.startsWith('{"t":"world"');
       if (s.length > 60000) return isWorld ? "drop" : false;
@@ -714,11 +938,33 @@
         return true;
       } catch (e) { return false; }
     }, function (s) {
+      if (guest && s[0] === "#") {
+        s = unpackMeta(s);
+        if (!s) return;
+      }
       if (guest && s.startsWith('{"t":"welcome"')) {
-        try { compact = JSON.parse(s).stateBytes === 1; } catch (_) {}
+        try {
+          const welcome = JSON.parse(s);
+          compact = welcome.stateBytes === 1;
+          events = welcome.eventBytes === 1;
+        } catch (_) {}
       }
       take(s);
-    });
+    }, () => events);
+    if (events) P.eventBytes = 1;
+    // The host's loopback already supplies a world object and the guest
+    // can deliver objects. Stay off the JSON path for negotiated rooms.
+    if (binary && c.metadata.worldRows === 1) P.sendWorld = function (msg) {
+      if (P.two() && q && q.readyState === "open" && G.CBZ.netQuick !== false &&
+          G.CBZ.net?.tune?.worldBytes !== false && G.CBZ.net?.tune?.worldRows !== false) {
+        if (q.bufferedAmount > 12288) return;
+        const data = packRows(msg);
+        if (data) {
+          try { q.send(data); return; } catch (_) {}
+        }
+      }
+      P.send(JSON.stringify(msg));
+    };
     if (compact) P.stateBytes = 1;
     P.compactReady = function () {
       return compact && binary && P.two() && q && q.readyState === "open" && q.bufferedAmount < 4096 &&
@@ -736,6 +982,15 @@
         if (typeof e.data === "string") P.quick(e.data);
         else if (e.data instanceof ArrayBuffer) {
           const bytes = new Uint8Array(e.data);
+          if (guest && bytes[0] === 0) {
+            const m = unpackRows(bytes);
+            if (m) {
+              if (!P.two()) P.quick("ok");
+              if (takeWorld) takeWorld(m);
+              else P.quick(JSON.stringify(m));
+            }
+            return;
+          }
           const s = bytes[0] >= 2 && compact ? unpackState(bytes) : guest && unpackWorld(bytes);
           if (s) P.quick(s);
         }
@@ -1035,11 +1290,11 @@
       const id = G.crypto && G.crypto.randomUUID ? "guest-" + G.crypto.randomUUID() : undefined;
       peer = new Peer(id, peerOpts());
       peer.on("open", function () {
-        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, stateBytes: 1 } });
+        const c = peer.connect("cbz-" + code, { reliable: true, metadata: { code: code, worldBytes: worldDecoder ? 1 : 0, worldRows: 1, metaBytes: worldDecoder ? 1 : 0, stateBytes: 1, eventBytes: 1 } });
         let w = null;
         c.on("open", function () {
           done();
-          w = sock._lines = twoLines(c, function (s) { sock._in(s); }, true);
+          w = sock._lines = twoLines(c, function (s) { sock._in(s); }, true, sock._inObj);
           sock.send = w.send;
           if (G.RTCPeerConnection && c.peerConnection && c.peerConnection.getConfiguration) try {
             const cfg = c.peerConnection.getConfiguration();
@@ -1098,7 +1353,7 @@
     ALPHABET: ALPHABET,
   };
 
-  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ packWorld, unpackWorld, packState, unpackState, twoLines }, API);
+  if (typeof module === "object" && module && module.exports) module.exports = Object.assign({ eventBytes: 1, packEvent, unpackEvent, metaBytes: 1, packMeta, unpackMeta, packRows, unpackRows, packWorld, unpackWorld, packState, unpackState, twoLines }, API);
   G.CBZ = G.CBZ || {};
   G.CBZ.rooms = API;
 })(typeof globalThis !== "undefined" ? globalThis : this);

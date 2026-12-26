@@ -165,7 +165,7 @@
   // out — and the guest already tolerates omissions (that is exactly how scoping
   // works), so NO apply-side change is needed. A standing crowd — which dominates a
   // packed plaza — collapses from 10Hz to ~0.5Hz per body. OFF → full rows = today.
-  const SENT = new Map();    // guest id -> Map(nid -> { len, v, t, c })
+  const SENT = new Map();    // guest id -> Map(nid -> { len, v, heal, c })
   const HEAL_MS = 2000;
   const RESEND_MS = 170;     // 2 redundant sends at 10 Hz after a change
   if (CBZ.netDelta === undefined) CBZ.netDelta = true;
@@ -182,6 +182,13 @@
     const v = prev.v;
     for (let i = 0; i < len; i++) v[i] = r[i];
   }
+  // Hundreds of parked cars used to refresh together, briefly blocking
+  // hits behind one large snapshot. Pull each first *unchanged* refresh
+  // forward by up to 360 ms in groups of 16 consecutive ids. Neighbors
+  // stay compact on the wire. This never holds a change or its resend.
+  function firstHeal(nid, now) {
+    return now + HEAL_MS - ((nid >>> 4) & 3) * 120;
+  }
   function deltaRows(rows, sm, now) {
     if (CBZ.netDelta === false) return rows;
     const out = [];
@@ -189,16 +196,18 @@
       const r = rows[j], nid = r[0], s = sm.get(nid);
       // (what has changed is said for 170 ms longer: 2 redundant sends at 10 Hz on the quick line)
       if (!s) {
-        const ns = { len: 0, v: new Array(r.length), t: now, c: now };
+        const ns = { len: 0, v: new Array(r.length), heal: firstHeal(nid, now), c: now };
         copyRow(ns, r);
         sm.set(nid, ns);
         out.push(r);
       } else if (rowDiff(s, r)) {
         copyRow(s, r);
-        s.t = now; s.c = now;
+        s.heal = firstHeal(nid, now); s.c = now;
         out.push(r);
-      } else if (now - s.t > HEAL_MS || now - s.c < RESEND_MS) {
-        s.t = now;
+      } else if (now - s.c < RESEND_MS) {
+        out.push(r);
+      } else if (now >= s.heal) {
+        s.heal = now + HEAL_MS;
         out.push(r);
       }
     }

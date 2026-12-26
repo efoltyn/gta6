@@ -64,6 +64,19 @@ ok(totalSent < 120 * 0.6, "delta cuts rows-on-wire vs full dump", totalSent + " 
 sm.delete(1);
 ok(deltaRows([[1, 5, 5, 0, 0, 0, 100]], sm, t + 100).length === 1, "scope re-entry re-sends a full row");
 
+// A plaza or car park can enter scope in one burst. Only unchanged
+// refreshes stagger. A movement or health transition cuts through at once.
+const parked = Array.from({length:256}, (_,i)=>[i+1,i+1,-5,0,0]);
+const seen = new Map(), counts = [];
+ok(deltaRows(parked, seen, 0).length===256 && deltaRows(parked, seen, 100).length===256,
+  "scope entry and first redundant update are immediate");
+for (let t=200; t<=2000; t+=100) counts.push(deltaRows(parked, seen, t).length);
+ok(Math.max(...counts)<=64 && counts.reduce((a,b)=>a+b,0)===256,
+  "first unchanged refresh spreads across packets, all within two seconds");
+parked[0][1] += 1;
+ok([2010,2110].every(t=>deltaRows(parked,seen,t).includes(parked[0])),
+  "new movement and its redundant send bypass stagger");
+
 // flag OFF -> full rows (revert == today)
 CBZ.netDelta = false;
 ok(deltaRows([[1, 5, 5, 0, 0, 0, 100], [2, 9, 9, 0, 0, 0, 100]], new Map(), t).length === 2, "CBZ.netDelta=false -> full rows (revert)");

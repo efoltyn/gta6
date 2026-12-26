@@ -104,3 +104,42 @@ assert.equal(sent.length, before + 1);
 frame();
 assert.equal(sent.length, before + 2);
 console.log("Idle recovery, real-time cadence and rate limiting during hit-stop passed.");
+
+// The same intended run speed can mean a sprint, a hard reversal or a
+// runner stuck at a wall. Only displacement can disambiguate the three.
+const runner = net.track(true);
+function pose(ms, x, speed, z = 0) {
+  runner.pushScalar(ms, x, 0, z, 0, speed, 0, false);
+}
+pose(0, 0, 8);
+pose(25, 0.2, 8);
+pose(50, 0.4, 8);
+assert.ok(runner.at(50).x > 0.55);
+assert.ok(runner.at(300).x <= 0.9);
+pose(75, 0.44, 8);
+assert.ok(runner.at(125).x <= 0.48);
+pose(100, 0.44, 8);
+assert.equal(runner.at(500).x, 0.44);
+pose(350, 0.44, 8);
+pose(375, 0.5, 8);
+assert.equal(runner.at(375).x, 0.5); // No inherited lead immediately after idle.
+pose(400, 0.63, 8);
+pose(425, 0.63, 8, 0.2);
+const corner = runner.at(450);
+assert.equal(corner.x, 0.63);
+assert.equal(corner.z, 0.4);
+pose(450, 0.63, 8, 0.05);
+assert.ok(runner.at(475).z < 0); // Reverse straight away.
+runner.clear();
+pose(0, 0, 6);
+pose(25, 0.15, 6);
+pose(50, 0.29, 0);
+pose(75, 0.39, 0);
+pose(100, 0.46, 0);
+assert.ok(runner.at(140).x > 0.46 && runner.at(140).x < 0.61);
+pose(125, 0.46, 0);
+assert.equal(runner.at(300).x, 0.46);
+runner.clear();
+pose(500, 10, 0);
+assert.equal(runner.at(600).x, 10);
+console.log("Wall contact, restart, corner, reversal, braking and track reset passed.");

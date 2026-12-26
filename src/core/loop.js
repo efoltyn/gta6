@@ -271,8 +271,25 @@
     const gl = cardGL(); if (gl) try { cardFence = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); gl.flush(); } catch (e) { cardFence = null; }
   }
 
-  function loop(t) {
-    cardLook();
+  function loop(t, simOnly) {
+    let displayGap = 0;
+    if (!simOnly && bridged) {
+      bridged = 0;
+      displayGap = Math.min(0.25, (Math.max(t, last) - beforeGap) / 1000);
+      // rAF timestamps describe a display frame and can precede the timer
+      // that just advanced the world. Present that state once, no second step.
+      if (t - last < 6 && canBridge()) {
+        cardLook();
+        const start = performance.now();
+        CBZ.sampleFPS(displayGap);
+        draw();
+        CBZ.frameWorkMs = performance.now() - start;
+        schedule();
+        return;
+      }
+      t = Math.max(t, last);
+    }
+    if (!simOnly) cardLook();
     if (pendingU.length || pendingA.length) settleFrameLists();
     /* LOOP HOLD (tools only — inert in play, undefined by default). While
        CBZ.loopHold is true the loop keeps scheduling itself but runs NOTHING:
@@ -319,7 +336,7 @@
     CBZ.wallDt = Math.min(realDt, 0.25);
     if (g.state === "playing") CBZ.droppedWorldTime = (CBZ.droppedWorldTime || 0) + Math.max(0, realDt - dt);
 
-    CBZ.sampleFPS(CBZ.wallDt);
+    if (!simOnly) CBZ.sampleFPS(displayGap || CBZ.wallDt);
 
     // time dilation: hit-stop wins, then slow-mo. Timers tick in real time.
     let scale = 1;
@@ -418,6 +435,7 @@
     }
     if (g.state !== "playing" || fixed) load = stepAvg = heavyT = easyT = 0;
     else weigh(performance.now() - step0, CBZ.wallDt);
+    if (simOnly) return;
     if (g.state === "playing" && piecesQ.length) pieces(work0);
 
     /* ---- THE ONE DRAW, AND THE ONE WAY TO TURN IT OFF -------------------
@@ -482,8 +500,44 @@
      there are not. `performance.now()` is passed by hand because rAF supplies
      the timestamp and setTimeout does not; without it `t` is undefined and
      every dt in the engine becomes NaN. */
+  // A busy compositor can withhold rAF for seconds while peer packets are
+  // still arriving. Leave ONE display callback pending and run only bounded
+  // simulation steps in the gap. Never issue another draw or count a timer
+  // as a presented frame. One timer follows the last completed draw, with
+  // no rearming per frame. Stop after a sustained freeze or when hidden.
+  // A/B via ?cfg_NET_STALL_TICKS=0.
+  const BRIDGE_MS = 75;
+  let bridgeTimer = null, bridgeDue = 0, bridged = 0, beforeGap = 0;
+  function canBridge() {
+    const n = CBZ.net;
+    return n && n.active && n.players && n.players.size && g.mode === "city" && g.state === "playing" &&
+      !CBZ.loopHold && !CBZ.drawHeld && !CBZ.cardUp && !document.hidden &&
+      !(CBZ.fixedStep && CBZ.fixedStep.on()) &&
+      !(CBZ.CONFIG && (CBZ.CONFIG.NET_STALL_TICKS === false || CBZ.CONFIG.RENDER_FRAMES === false));
+  }
+  function bridge() {
+    bridgeTimer = null;
+    if (!bridgeDue || !canBridge()) return;
+    const now = performance.now();
+    if (now >= bridgeDue) {
+      if (!bridged) beforeGap = last;
+      bridged++;
+      loop(now, true);
+      if (bridged >= 32 || !canBridge()) return;
+      bridgeDue = performance.now() + BRIDGE_MS;
+    }
+    bridgeTimer = setTimeout(bridge, Math.max(4, Math.ceil(bridgeDue - performance.now())));
+  }
   function schedule() {
-    if (!CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false) { requestAnimationFrame(loop); return; }
+    bridgeDue = 0;
+    if (!CBZ.CONFIG || CBZ.CONFIG.RENDER_FRAMES !== false) {
+      requestAnimationFrame(loop);
+      if (canBridge()) {
+        bridgeDue = performance.now() + BRIDGE_MS;
+        if (bridgeTimer === null) bridgeTimer = setTimeout(bridge, BRIDGE_MS);
+      }
+      return;
+    }
     setTimeout(function () { loop(performance.now()); }, 0);
   }
 
