@@ -171,7 +171,7 @@
      3. ON WATCH
      ========================================================== */
   // the work somebody has to look out for (systems/prisonwork.js job ids)
-  const WORK = { dig: 1, cover: 1, clear: 1, grille: 1, saw: 1, wire: 1, "wire-tie": 1 };
+  const WORK = { dig: 1, cover: 1, clear: 1, grille: 1, saw: 1, wire: 1, "wire-tie": 1, rope: 1 };
   const job = { x: null, z: null, idle: 9 };
   const ANG = 12, RAYS = 8, REACH = [2.6, 3.8, 5.2], FAR = [2.4, 5, 8.5, 13, 19];
   const _ray = [];
@@ -427,7 +427,7 @@
 
   function getDown(n, s, Y) {
     const q = at(n);
-    if (!n._runHome) n._runHome = { x: q.x, z: q.z };                 // where a new run finds him (entities/ai.js aiReset)
+    if (!n._runHome) n._runHome = s.home || { x: q.x, z: q.z };       // where a new run finds him (entities/ai.js aiReset)
     const A = { n: n, s: s, C: Y.C || null, sg: Y.sg, v: Y.v || null, key: Y.C || Y.v, ph: "down", t: 0, x0: q.x, z0: q.z, yaw0: at0(n), y0: q.y || 0, adv: 0, drag: -1, seenT: 0.3 };
     n._belly = A; bellies.push(A);
     n.pause = 0; s.neckTo = 0;
@@ -689,7 +689,8 @@
     }
   }
   function reset() {
-    for (const A of bellies.slice()) release(A, true);
+    // (entities/ai.js aiReset has already put everybody home; a man still in a hole goes there too)
+    for (const A of bellies.slice()) { release(A, true); const h = A.s.home; if (h) at(A.n).set(h.x, 0, h.z); }
     for (const n of CBZ.npcs || []) {
       if (n._stall) hush(n);
       if (n._pt) { pose(n, n._pt, null); stoop(n, n._pt, false); n._pt = null; }
@@ -723,7 +724,8 @@
       // the order they stand in holds: a man keeps his place until he goes
       for (let i = crew.length - 1; i >= 0; i--) if (!fit(crew[i]) || (crew[i].aiState !== "shadowPlayer" && crew[i].aiState !== "diversion" && !crew[i]._belly)) { const n = crew[i]; crew.splice(i, 1); if (n.char && !n._belly) { pose(n, rec(n), null); stoop(n, rec(n), false); rec(n).watch = null; if (n._stall) hush(n); } }
       const was = crew.length;
-      for (const n of CBZ.npcs || []) { if (n.aiState === "shadowPlayer" && fit(n) && crew.indexOf(n) < 0) { crew.push(n); back(rec(n)); } if (n._pt && n._pt.tell > 0) tells(n, n._pt); }
+      for (const n of CBZ.npcs || []) { if (n.aiState === "shadowPlayer" && fit(n) && crew.indexOf(n) < 0) { crew.push(n); back(rec(n)); if (!beyond(n)) rec(n).home = { x: at(n).x, z: at(n).z }; } if (n._pt && n._pt.tell > 0) tells(n, n._pt); }
+      for (const n of crew) if (!n._runHome && rec(n).home && beyond(n)) n._runHome = rec(n).home;      // over the wall by a rope
       if (crew.length > was && job.x != null) post();
     }
     if (bellies.length) bellyTick(dt);

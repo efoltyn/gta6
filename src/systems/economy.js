@@ -42,6 +42,7 @@
     Lockpick:          { value: 15, tag: "tools",     rarity: "uncommon" },
     "Handcuff Key":    { value: 20, tag: "tools",     rarity: "uncommon" },
     "Bedsheet Rope":   { value: 8,  tag: "tools",     rarity: "common" },
+    Sheet:             { value: 1,  tag: "tools",     rarity: "common" },        // off a linen cart; four make the rope (systems/prisonsheets.js)
     "Hacksaw Blade":   { value: 26, tag: "tools",     rarity: "rare" },
     "Wire Cutters":    { value: 24, tag: "tools",     rarity: "rare" },          // a chain-link fence, a strand at a time (systems/prisonwire.js)
     "Contraband Map":  { value: 18, tag: "tools",     rarity: "uncommon" },
