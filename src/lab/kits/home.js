@@ -9,10 +9,11 @@
      hour     day | night: night puts the sky out and the rooms' own light up
      plan     shack | cabin ... a hand-drawn plan is the caller's: `ownPlan` as JS (expr)
      rooms    bookroom,cellar,gym ...: the biggest rooms made these instead (CBZ.houseRooms: a mansion's, the Frontier's)
-     what     house | penthouse (w=27 d=27, the tower's plate: city/penthouse.js, its rooms by its own names) | storey (w=8 d=12: the
+     what     mansion (id=blackthorn: its main block, city/mansion_designs.js and the Frontier's) | house | penthouse (w=27 d=27, the tower's plate: city/penthouse.js, its rooms by its own names) | storey (w=8 d=12: the
               flats of a small block's first floor, rooms flat and flat#1)
 
    cams  kit:<room type>[#n][:corner]   stands in that corner (0..3) of the room at 1.62 m and looks across it
+         corner 4: just inside the front door, the way one comes in; 5: at the far end, looking back at it
          kit:all is not a cam; probe().data.rooms lists what there is.
    probe  rooms, draws and triangles of the fit-out by floor, ms to build, furniture seats/beds/mismatched */
 CBZ.lab.kit("home", {
@@ -21,7 +22,7 @@ CBZ.lab.kit("home", {
   files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js",
     "src/city/furniture.js", "src/city/propuse.js", "src/systems/pushables.js", "src/city/interior_programs.js", "src/city/fitout.js", "src/city/fitout_plans.js",
     "src/city/house_plan.js", "src/city/fitout_house.js", "src/city/penthouse.js", "src/city/television.js", "src/systems/stairs.js",
-    "src/core/texfree.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/mansion_rooms.js", "src/frontier/estate_rooms.js", "src/frontier/vane_rooms.js"],
+    "src/core/texfree.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/mansion_rooms.js", "src/frontier/estate_rooms.js", "src/frontier/vane_rooms.js", "src/city/outskirts_kit.js", "src/city/mansions.js", "src/city/mansion_designs.js", "src/frontier/mansion_designs.js"],
   params: { style: "brickhouse", w: "11", d: "12", storeys: "2", wealth: "0.5", at: "40,60" },
   duration: 0.1,
   setup: function (W, P) {
@@ -30,6 +31,10 @@ CBZ.lab.kit("home", {
     const root = new THREE.Group(); root.name = "labHome"; W.scene.add(root);
     const list = CBZ.facadeList ? CBZ.facadeList().map(function (f) { return f.id; }) : [];
     if (P.style && !(CBZ.facadeDef && CBZ.facadeDef(P.style))) throw new Error("no facade '" + P.style + "'; known: " + list.join(", "));
+    if (P.what === "mansion") {
+      const M = CBZ.mansions, D = (M.city || []).concat(M.frontier || []).filter(function (q) { return q.id === P.id; })[0]; if (!D) throw new Error("no mansion '" + P.id + "'");
+      const shown = M.show(D), E = shown.userData.E, b = E.blocks.main.b; W.scene.add(shown); W._home = { b: b, root: shown, pick: 0, plan: CBZ.cityHouse.furnish(b, E.rec.lot) }; at[0] = b.ox; at[1] = b.oz;
+    }
     if (P.what === "penthouse" || P.what === "storey") {
       const pent = P.what === "penthouse", y = pent ? 6.4 : 3.2, b = CBZ.cityMakeBuilding(root, at[0], at[1], w, d, 3, 0xcfc4b0, 1, { facade: "office", dress: P.style === "brickhouse" ? false : { style: P.style }, stairs: pent ? false : undefined }), rooms = []; let F;
       if (pent) { if (!CBZ.cityLiftPick) CBZ.cityLiftPick = function (q) { return { f: { nx: -1, nz: 0, px: -q.w / 2, pz: 0, tx: 0, tz: 1, span: q.d }, lat: -7 }; };      // (city/elevators.js stands the tower's lift off its middle)
@@ -47,7 +52,7 @@ CBZ.lab.kit("home", {
     if (P.rooms) { const of = P.rooms.split(","), L = []; plan.floors.forEach(function (fl) { fl.rooms.forEach(function (r) { if (!/hall|landing/.test(r.type)) L.push(r); }); }); L.sort(function (a, c) { return (c.d1 - c.d0) * (c.t1 - c.t0) - (a.d1 - a.d0) * (a.t1 - a.t0); }); of.forEach(function (n, i) { if (L[i]) L[i].type = n; }); }
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
     const t0 = performance.now(), live = [];
-    for (let k = 0; k < plan.floors.length; k++) { const L = CBZ.fitoutBuildNow(b, own ? own.pick : k); if (L && L.group) L.group.visible = true; live.push(L); }
+    for (let k = 0; k < plan.floors.length; k++) { const L = CBZ.fitoutBuildNow(b, own && own.pick ? own.pick : k); if (L && L.group) L.group.visible = true; live.push(L); }
     W._home = { b: b, plan: plan, root: root, live: live, ms: Math.round(performance.now() - t0) };
     root.traverse(function (o) { o.updateMatrixWorld(true); });
     /* The game's own daylight (core/lights.js KEY.day, core/gfx.js exposure), round this house: the stage's is paler, and its
@@ -62,7 +67,7 @@ CBZ.lab.kit("home", {
     });
     if (!night) { const f = new THREE.DirectionalLight(0x8a7f68, 0.34); f.position.set(at[0] - 30, -34, at[1] - 22); f.target.position.set(at[0], 6, at[1]); W.scene.add(f, f.target); f.target.updateMatrixWorld(true); }
     CBZ.nightAmount = night ? 1 : 0;
-    if (CBZ.player && CBZ.player.pos) CBZ.player.pos.set(at[0], plan.floors[0].y, at[1]);      // (the fit-out frees a house nobody is near)
+    if (CBZ.player && CBZ.player.pos) CBZ.player.pos.set(at[0] + (/penthouse|storey/.test(P.what) ? 0 : b.w / 2 + 2), plan.floors[0].y, at[1]);      // (the fit-out frees a house nobody is near)
     if (CBZ.camera) { CBZ.camera.position.set(at[0], plan.floors[0].y + 1.6, at[1]); CBZ.camera.updateMatrixWorld(true); }      // (and loose chairs are not drawn 65 m from the eye: the stage's stands at the origin)
     W.scene.background = new THREE.Color(night ? 0x0b0f1a : 0xb9cfe2);
     if (CBZ.renderer) CBZ.renderer.toneMappingExposure = 1.16 * (night ? 0.7 : 0.94);
@@ -75,6 +80,7 @@ CBZ.lab.kit("home", {
     const q = hits[+m[2] || 0]; if (!q) return null;
     const r = q.r, c = +m[3] || 0, e = 0.42, sd = c & 1, st = c & 2;
     const d0 = r.d0 + e, d1 = r.d1 - e, t0 = r.t0 + e, t1 = r.t1 - e;
+    if (c > 3) { const a = F.P(c === 4 ? r.d0 + 0.5 : r.d1 - 0.7, 0), z = F.P(c === 4 ? r.d1 : r.d0, c === 4 ? (r.t0 + r.t1) / 2 : 0), y = q.fl.y; return { pos: [H.b.ox + a.x, y + 1.62, H.b.oz + a.z], look: [H.b.ox + z.x, y + 1.15, H.b.oz + z.z], fov: 78 }; }
     const a = F.P(sd ? d1 : d0, st ? t1 : t0), z = F.P(sd ? d0 : d1, st ? t0 : t1), y = q.fl.y;
     return { pos: [H.b.ox + a.x, y + 1.62, H.b.oz + a.z], look: [H.b.ox + a.x * 0.35 + z.x * 0.65, y + 1.0, H.b.oz + a.z * 0.35 + z.z * 0.65], fov: 72 };
   },

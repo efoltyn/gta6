@@ -699,7 +699,7 @@
       const ex = (v) => (v < F.tLo + 0.35 ? F.tLo : v > F.tHi - 0.35 ? F.tHi : v), t0 = Math.min(a[1], b[1]), t1 = Math.max(a[1], b[1]), dT = Math.max(a[0], b[0]), rise = plan.tops[1] - plan.tops[0], n = Math.max(3, Math.round(rise / 0.172)), g = clamp((dT - Math.min(a[0], b[0])) / (n - 1), 0.25, 0.31);
       ST = { lane: [ex(t0), ex(t1)], open: wl[1] < (t0 + t1) / 2 ? 1 : -1, dS: dT - (n - 1) * g, dT: dT, g: g, n: n };
     }
-    plan.g = { hLo: -1, hHi: 1, fD: F.D };
+    plan.g = { hLo: -1, hHi: 1, fD: F.D }; plan.manner = E.rec.D.manner;
     plan.floors.forEach((fl, k) => { const c = R.ceil && (R.ceil[k] || R.ceil[R.ceil.length - 1]); if (c) { fl.ceilH = Math.min(c, plan.tops[k + 1] - 0.2 - plan.tops[k] - 0.06); fl.ceil = fl.y + fl.ceilH; } });
     for (const fl of plan.floors) {
       const k = fl.k, rows = R.r.filter((q) => q[0] === k), rs = [];

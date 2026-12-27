@@ -72,9 +72,9 @@
      P, so no builder has to say it twice (the island's rooms and the hideout's stalls did not, and threw). */
   function yawOf(F, dd, dt) { const p = F.P(0, 0), q = F.P(dd, dt), r = function (v) { return Math.round(v * 1e6) / 1e6 + 0; }; return Math.atan2(r(q.x - p.x), r(q.z - p.z)); }
   // a pen on a wall of such a frame: at (d, t), out toward (dd, dt), +x the way (ld, lt) runs
-  function penAt(B, F, d, t, dd, dt, ld, lt) {
+  function penAt(B, F, d, t, dd, dt, ld, lt, free) {
     const p = F.P(d, t), yaw = yawOf(F, dd, dt), q = F.P(d + (ld || 0), t + (lt || 0)), along = (q.x - p.x) * Math.cos(yaw) - (q.z - p.z) * Math.sin(yaw);
-    return pen(B, p.x, p.z, yaw, { m: along < -0.01 ? -1 : 1 });
+    return pen(B, p.x, p.z, yaw, { m: along < -0.01 ? -1 : 1, free: free });
   }
 
   /* ======================================================================== THE SHELL OF A ROOM */
@@ -125,6 +125,59 @@
         bk.pos.push(u, y, v); bk.nor.push(0, up, 0); bk.col.push(C[0], C[1], C[2]);
         const X = (u + B.ox) / sc, Z = (v + B.oz) / sc; if (o.turn) bk.uv.push(Z, X); else bk.uv.push(X, -Z);
       });
+    });
+  }
+  /* THE FLOOR OF AN ENTRANCE HALL, over R at y. bands: [[width, mat, tint] ...] from the wall in, each a frame;
+     field [mat, tint]; o.inlay { x, z, half, cols } a wheel of cut stone let into the field. All of it lies in one plane, nothing over anything. */
+  function laid(B, R, y, field, bands, o) {
+    o = o || {}; let q = { x0: R.x0, x1: R.x1, z0: R.z0, z1: R.z1 };
+    for (const b of bands || []) {
+      const w = b[0], i = { x0: q.x0 + w, x1: q.x1 - w, z0: q.z0 + w, z1: q.z1 - w }; if (i.x1 - i.x0 < 1 || i.z1 - i.z0 < 1) break;
+      slab(B, { x0: q.x0, x1: q.x1, z0: q.z0, z1: i.z0 }, y, b[1], b[2]); slab(B, { x0: q.x0, x1: q.x1, z0: i.z1, z1: q.z1 }, y, b[1], b[2]);
+      slab(B, { x0: q.x0, x1: i.x0, z0: i.z0, z1: i.z1 }, y, b[1], b[2]); slab(B, { x0: i.x1, x1: q.x1, z0: i.z0, z1: i.z1 }, y, b[1], b[2]); q = i;
+    }
+    const I = o.inlay; let hole = null; if (I) { const h = Math.min(I.half, I.x - q.x0, q.x1 - I.x, I.z - q.z0, q.z1 - I.z); if (h > 0.55) { hole = { x0: I.x - h, x1: I.x + h, z0: I.z - h, z1: I.z + h }; wheel(B, I.x, I.z, h, y, I.cols); } }
+    if (o.flags) flags(B, q, y, o.flags); else slab(B, q, y, field[0], field[1], { turn: o.turn, holes: hole ? B.holes(null).concat([hole]) : null });
+  }
+  // triangles in the floor's plane, whichever way round they come: tri([x, z], [x, z], [x, z], colour)
+  function inPlane(B, key, y, tris, draw) {
+    const bk = B.bucket(key), sc = SCALE[key] || 1, memo = {}; const C = function (c) { return memo[c] || (memo[c] = (B.paint || rgb)(c)); };
+    const fn = function () {
+      draw(function (a, b, c, col) {
+        const up = (b[1] - a[1]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[1] - a[1]) > 0, L = up ? [a, b, c] : [a, c, b], k = C(col), n = bk.pos.length / 3;
+        for (const p of L) { bk.pos.push(p[0], y, p[1]); bk.nor.push(0, 1, 0); bk.col.push(k[0], k[1], k[2]); bk.uv.push((p[0] + B.ox) / sc, -(p[1] + B.oz) / sc); } bk.idx.push(n, n + 1, n + 2);
+      });
+    }; fn.w = tris; fn.s = 9; B.later.push(fn);
+  }
+  // a wheel in a square of side 2h: an eight-pointed star, each point cut of a light and a dark half, two rings round it. cols { light, dark, ground, ring, line, corner }
+  function wheel(B, x, z, h, y, c) {
+    const P = function (r, a) { return [x + Math.cos(a) * r, z + Math.sin(a) * r]; }, R0 = h * 0.94, R1 = h * 0.83, R2 = h * 0.78, tip = h * 0.75, dip = h * 0.27, n = 32;
+    inPlane(B, "stone", y, 264, function (T) {
+      const ring = function (a, b, col) { for (let i = 0; i < n; i++) { const u = i / n * 2 * PI, v = (i + 1) / n * 2 * PI; T(P(a, u), P(a, v), P(b, v), col); T(P(a, u), P(b, v), P(b, u), col); } };
+      for (let q = 0; q < 4; q++) { const a = PI / 4 + q * PI / 2, k = [x + Math.sign(Math.cos(a)) * h, z + Math.sign(Math.sin(a)) * h], m = n / 4; for (let i = 0; i < m; i++) T(k, P(R0, a - PI / 4 + i / m * PI / 2), P(R0, a - PI / 4 + (i + 1) / m * PI / 2), c.corner);
+        const e = [x + Math.round(Math.cos(a + PI / 4)) * h, z + Math.round(Math.sin(a + PI / 4)) * h], k2 = [x + Math.sign(Math.cos(a + PI / 2)) * h, z + Math.sign(Math.sin(a + PI / 2)) * h], t = P(R0, a + PI / 4); T(k, e, t, c.corner); T(e, k2, t, c.corner); }
+      ring(R0, R1, c.ring); ring(R1, R2, c.line);
+      for (let i = 0; i < 8; i++) for (const s of [-1, 1]) {
+        const a = i * PI / 4, big = i % 2 ? 0.8 : 1, d = P(dip, a + s * PI / 8), t = P(tip * big, a), m = [0, 1, 2].map(function (j) { return P(R2, a + s * j * PI / 16); });
+        T([x, z], t, d, s > 0 ? c.light : c.dark); T(d, t, m[0], c.ground); T(d, m[0], m[1], c.ground); T(d, m[1], m[2], c.ground);
+      }
+    });
+  }
+  // flagstones in courses, no two of a size, each its own cut and tone, 9 mm of dark joint between: tones [hex ...]
+  function flags(B, R, y, tones) {
+    slab(B, R, y - 0.007, "stone", shade(tones[0], 0.5));
+    const alongX = R.x1 - R.x0 < R.z1 - R.z0, u0 = alongX ? R.z0 : R.x0, u1 = alongX ? R.z1 : R.x1, v0 = alongX ? R.x0 : R.z0, v1 = alongX ? R.x1 : R.z1, big = LOW ? 1.45 : 1, S = Math.round((R.x0 + R.z0 + B.ox) * 7), J = 0.0045;
+    inPlane(B, "stone", y, Math.round((u1 - u0) * (v1 - v0) / (0.49 * big * big) * 2), function (T) {
+      let u = u0, i = 0;
+      while (u1 - u > 0.02) {
+        let h = [0.48, 0.62, 0.74, 0.55][Math.floor(H(S, i, 0xF1A) * 4)] * big; if (u1 - u - h < 0.36) h = u1 - u; let v = v0, j = 0;
+        while (v1 - v > 0.02) {
+          let w = (0.5 + 0.62 * H(S + i, j, 0xF1B)) * big; if (v1 - v - w < 0.34) w = v1 - v;
+          const a = u + J, b = u + h - J, c = v + J, d = v + w - J, q = alongX ? [[c, a], [d, a], [d, b], [c, b]] : [[a, c], [b, c], [b, d], [a, d]], col = shade(tones[Math.floor(H(S + j, i, 0xF1C) * tones.length)], 0.93 + 0.12 * H(i, S + j, 0xF1D));
+          T(q[0], q[1], q[2], col); T(q[0], q[2], q[3], col); v += w; j++;
+        }
+        u += h; i++;
+      }
     });
   }
   // a moulding along a wall face, from lo to hi, broken at the gaps [[a0, a1]]
@@ -364,12 +417,12 @@
       x.fillStyle = "#1d1b1a"; x.beginPath(); x.arc(0.5, 0.42, 0.24, 0, 7); x.fill(); x.fillStyle = "#e2a13a"; x.beginPath(); x.arc(0.5, 0.42, 0.075, 0, 7); x.fill(); x.fillStyle = "#1d1b1a"; x.fillRect(0, 0.76, 1, 0.24); x.fillStyle = "#f3e6c4"; for (let i = 0; i < 8; i++) x.fillRect(0.12 + i * 0.097, 0.81, 0.066, 0.085); x.fillRect(0.2, 0.925, 0.6, 0.018);
     },
     function persian(x, r) {
-      x.fillStyle = "#6d1f1c"; x.fillRect(0, 0, 1, 1); const fr = function (a, c) { x.fillStyle = c; x.fillRect(a, a, 1 - 2 * a, 1 - 2 * a); };
-      fr(0.012, "#d9c79c"); fr(0.022, "#1f2c49"); for (let i = 0; i < 20; i++) for (const s of [0, 1, 2, 3]) { const t = (i + 0.5) / 20, a = 0.075; x.save(); x.translate(s === 0 ? t : s === 1 ? t : s === 2 ? a : 1 - a, s === 0 ? a : s === 1 ? 1 - a : t); x.rotate(PI / 4); x.fillStyle = i % 2 ? "#c9a25a" : "#a63a2c"; x.fillRect(-0.013, -0.013, 0.026, 0.026); x.fillStyle = "#efe0ba"; x.fillRect(-0.005, -0.005, 0.01, 0.01); x.restore(); }
-      fr(0.128, "#d9c79c"); fr(0.138, "#7e2622");
-      for (let i = 0; i < 260; i++) { const a = 0.16 + r() * 0.68, b = 0.16 + r() * 0.68; for (const e of [[a, b], [1 - a, b], [a, 1 - b], [1 - a, 1 - b]]) { x.fillStyle = pick(["#c9a25a", "#2b3d63", "#d9c79c", "#5a7a62"], (i * 0.37) % 1); x.beginPath(); x.ellipse(e[0], e[1], 0.008, 0.005, i, 0, 7); x.fill(); } }
-      for (const q of [[0.3, "#1f2c49"], [0.25, "#c9a25a"], [0.235, "#8f2d26"], [0.16, "#d9c79c"], [0.145, "#23365a"], [0.06, "#c9a25a"]]) { x.fillStyle = q[1]; x.beginPath(); for (let i = 0; i <= 48; i++) { const a = i / 48 * 6.2832, k = q[0] * (1 + 0.1 * Math.cos(a * 8)); x.lineTo(0.5 + Math.cos(a) * k, 0.5 + Math.sin(a) * k); } x.fill(); }
-      for (const e of [[0.14, 0.14, 0], [0.86, 0.14, 1], [0.86, 0.86, 2], [0.14, 0.86, 3]]) { x.save(); x.translate(e[0], e[1]); x.rotate(e[2] * PI / 2); x.fillStyle = "#1f2c49"; x.beginPath(); x.moveTo(0, 0); x.lineTo(0.2, 0); x.quadraticCurveTo(0.08, 0.08, 0, 0.2); x.fill(); x.fillStyle = "#c9a25a"; x.beginPath(); x.arc(0.055, 0.055, 0.025, 0, 7); x.fill(); x.restore(); }
+      x.fillStyle = "#5d2a24"; x.fillRect(0, 0, 1, 1); const fr = function (a, c) { x.fillStyle = c; x.fillRect(a, a, 1 - 2 * a, 1 - 2 * a); };
+      fr(0.012, "#d9c79c"); fr(0.022, "#2a3142"); for (let i = 0; i < 20; i++) for (const s of [0, 1, 2, 3]) { const t = (i + 0.5) / 20, a = 0.075; x.save(); x.translate(s === 0 ? t : s === 1 ? t : s === 2 ? a : 1 - a, s === 0 ? a : s === 1 ? 1 - a : t); x.rotate(PI / 4); x.fillStyle = i % 2 ? "#bb9a62" : "#954a3a"; x.fillRect(-0.013, -0.013, 0.026, 0.026); x.fillStyle = "#efe0ba"; x.fillRect(-0.005, -0.005, 0.01, 0.01); x.restore(); }
+      fr(0.128, "#d9c79c"); fr(0.138, "#6f3128");
+      for (let i = 0; i < 260; i++) { const a = 0.16 + r() * 0.68, b = 0.16 + r() * 0.68; for (const e of [[a, b], [1 - a, b], [a, 1 - b], [1 - a, 1 - b]]) { x.fillStyle = pick(["#bb9a62", "#38465f", "#d9c79c", "#5a7a62"], (i * 0.37) % 1); x.beginPath(); x.ellipse(e[0], e[1], 0.008, 0.005, i, 0, 7); x.fill(); } }
+      for (const q of [[0.3, "#2a3142"], [0.25, "#bb9a62"], [0.235, "#7d3a2e"], [0.16, "#d9c79c"], [0.145, "#33405a"], [0.06, "#bb9a62"]]) { x.fillStyle = q[1]; x.beginPath(); for (let i = 0; i <= 48; i++) { const a = i / 48 * 6.2832, k = q[0] * (1 + 0.1 * Math.cos(a * 8)); x.lineTo(0.5 + Math.cos(a) * k, 0.5 + Math.sin(a) * k); } x.fill(); }
+      for (const e of [[0.14, 0.14, 0], [0.86, 0.14, 1], [0.86, 0.86, 2], [0.14, 0.86, 3]]) { x.save(); x.translate(e[0], e[1]); x.rotate(e[2] * PI / 2); x.fillStyle = "#2a3142"; x.beginPath(); x.moveTo(0, 0); x.lineTo(0.2, 0); x.quadraticCurveTo(0.08, 0.08, 0, 0.2); x.fill(); x.fillStyle = "#bb9a62"; x.beginPath(); x.arc(0.055, 0.055, 0.025, 0, 7); x.fill(); x.restore(); }
       wool(x, r);
     },
     function kilim(x, r) {
@@ -397,15 +450,22 @@
   const DN = {}; DECOR.forEach(function (p, i) { DN[p.name] = i; });
   /* one picture of the canvas on a flat rectangle: about (lx, y, lz) in the pen's
      frame, facing out of the wall, or up (o.floor: w along x, h along z) */
+  // [place 0..1, place in the cell] along a rug `len` long and `short` wide: the border E keeps its width, and the field repeats, every other one mirrored, so that no medallion is drawn out
+  function fold(len, short, E) {
+    const b = E * short / len, F = 1 - 2 * b, m = Math.max(1, Math.round(F * len / ((1 - 2 * E) * short * 1.5))), n = Math.ceil(F * len / m / 0.8), L = [[0, 0], [b, E]];
+    for (let k = 0; k < m; k++) for (let i = 1; i <= n; i++) L.push([b + F * (k + i / n) / m, E + (1 - 2 * E) * (k & 1 ? 1 - i / n : i / n)]);
+    L.push([1, m & 1 ? 1 : 0]); return L;
+  }
   function print(f, cell, lx, y, lz, w, h, o) {
     o = o || {}; const B = f.B; if (!B.bucket) return; if (!decor()) { if (o.floor) f(lx, y - 0.002, lz, w, 0.004, h, 0x8a5a48, { faces: 4 }); else f(lx, y, lz - 0.002, w, h, 0.004, 0x5a7a9a, { faces: 16 }); return; }
     const bk = B.bucket("decal:decor"), i = typeof cell === "string" ? DN[cell] : cell, e = 0.004, u0 = (i % 4) / 4 + e, v1 = 1 - (i >> 2) / 4 - e, s = 0.25 - 2 * e, C = rgb(o.tint == null ? 0xffffff : o.tint), n = f.P(0, 1), z0 = f.P(0, 0), nx = n.x - z0.x, nz = n.z - z0.z;
     const nu = Math.max(1, Math.ceil(w / 0.8)), nv = Math.max(1, Math.ceil(h / 0.8));
     B.later.push(function () {
-      const U = [], V = []; for (let q = 0; q <= nu; q++) U.push(q / nu); for (let q = 0; q <= nv; q++) V.push(q / nv);
-      grid(bk, f.m < 0 ? U.reverse() : U, V, null, function (u, v) {
+      let U = [], V = []; if (o.hem) { const q = Math.min(w, h); U = fold(w, q, o.hem); V = fold(h, q, o.hem); } else { for (let q = 0; q <= nu; q++) U.push([q / nu, q / nu]); for (let q = 0; q <= nv; q++) V.push([q / nv, q / nv]); }
+      grid(bk, f.m < 0 ? U.reverse() : U, V, null, function (p0, q0) {
+        const u = p0[0], v = q0[0], tu = p0[1], tv = q0[1];
         const p = o.floor ? f.P(lx + (u - 0.5) * w, lz - (v - 0.5) * h) : f.P(lx + (u - 0.5) * w, lz); bk.pos.push(p.x, f.fy + y + (o.floor ? 0 : (v - 0.5) * h), p.z);
-        if (o.floor) bk.nor.push(0, 1, 0); else bk.nor.push(nx, 0, nz); bk.col.push(C[0], C[1], C[2]); bk.uv.push(u0 + (f.m < 0 && !o.floor ? 1 - u : u) * s, v1 - s + v * s);
+        if (o.floor) bk.nor.push(0, 1, 0); else bk.nor.push(nx, 0, nz); bk.col.push(C[0], C[1], C[2]); bk.uv.push(u0 + (f.m < 0 && !o.floor ? 1 - tu : tu) * s, v1 - s + tv * s);
       });
     });
   }
@@ -435,7 +495,7 @@
   function rug(B, x, z, sx, sz, kind, tint, lift) {
     const f = pen(B, x, z, 0), y = 0.013 + (lift || 0);
     f(0, y / 2, 0, sx, y, sz, shade(tint == null ? 0x8a6a50 : tint, 0.62), { faces: 51 });
-    print(f, kind, 0, y, 0, sx, sz, { floor: true, tint: tint == null || kind === "persian" || kind === "kilim" ? 0xffffff : mix(tint, 0xffffff, 0.12) });
+    print(f, kind, 0, y, 0, sx, sz, { floor: true, hem: kind === "persian" ? 0.138 : 0.075, tint: tint == null || kind === "persian" || kind === "kilim" ? 0xffffff : mix(tint, 0xffffff, 0.12) });
   }
 
   /* ======================================================================== FRONTS AND PULLS */
@@ -503,16 +563,30 @@
     // a bowl, with fruit in it unless it is somebody's keys
     bowl: function (f, lx, y, lz, s, o) {
       o = o || {}; const d = o.d || 0.28, col = o.col == null ? pick(GLAZE, H(s, 1, 0x11)) : o.col; f.stand({ lathe: "bowl", seg: LOW ? 9 : 13 }, lx, y, lz, d, d * 0.32, d, col); if (o.empty) return;
-      const F2 = [0xc9402c, 0xe08a2a, 0x8fa83c, 0xd9b23a]; for (let i = 0; i < 5; i++) { const a = i * 1.256 + s, r = i ? d * 0.24 : 0; f.put({ lathe: "orb", seg: 8 }, lx + Math.cos(a) * r, y + d * (i ? 0.29 : 0.38), lz + Math.sin(a) * r, 0.078, 0.074, 0.078, F2[(i + (s | 0)) % 4]); }
+      const F2 = [0xc9402c, 0xe08a2a, 0x8fa83c, 0xd9b23a]; for (let i = 0; i < 5; i++) { const a = i * 1.256 + s, r = i ? d * 0.24 : 0; f.put({ lathe: "orb", seg: LOW ? 5 : 6 }, lx + Math.cos(a) * r, y + d * (i ? 0.29 : 0.38), lz + Math.sin(a) * r, 0.078, 0.074, 0.078, F2[(i + (s | 0)) % 4]); }
     },
     vase: function (f, lx, y, lz, s, o) {
       o = o || {}; const h = o.h || 0.2, col = o.col == null ? pick(GLAZE, H(s, 2, 0x12)) : o.col; f.stand({ lathe: "vase", seg: LOW ? 8 : 11 }, lx, y, lz, h * 0.62, h, h * 0.62, col); if (o.empty) return;
       const c = pick(POSY, H(s, 3, 0x13)), n = LOW ? 5 : 9; for (let i = 0; i < n; i++) { const a = i * 2.4 + s, r = 0.03 + 0.09 * Math.sqrt(i / n), q = y + h * (1.5 + 0.35 * H(i, s, 0x14)); f.tube([[lx, y + h * 0.9, lz], [lx + Math.cos(a) * r * 0.5, y + h * 1.25, lz + Math.sin(a) * r * 0.5], [lx + Math.cos(a) * r, q, lz + Math.sin(a) * r]], 0.0028, 0x52703f, { seg: 3, open: true }); f.put({ lathe: "orb", seg: 6 }, lx + Math.cos(a) * r, q, lz + Math.sin(a) * r, 0.052, 0.036, 0.052, i % 3 ? c : shade(c, 1.15)); f.put({ round: 0.002 }, lx + Math.cos(a + 1) * r, y + h * 1.18, lz + Math.sin(a + 1) * r, 0.05, 0.004, 0.022, 0x5f7d48, { turn: -a }); }
     },
+    // a tall vase of cut flowers in full bloom, h the vase, half as wide again as it is high: a hall's table, a sideboard
+    flowers: function (f, lx, y, lz, s, o) {
+      o = o || {}; const h = o.h || 0.36, R = h * 0.95, n = o.n || (LOW ? 7 : 14), c = o.cols || pick([[0xf3ece0, 0xe7b8b0, 0xf6f1e8], [0xc9483f, 0xe9b9a8, 0xf3ece0], [0xf0e3c4, 0xe8a94a, 0xf6f1e8], [0xb9a3cf, 0xf3ece0, 0x7f86c4]], H(s, 6, 0x24));
+      f.stand({ lathe: "vase", seg: LOW ? 7 : 12 }, lx, y, lz, h * 0.66, h, h * 0.66, o.col == null ? pick(GLAZE, H(s, 7, 0x25)) : o.col);
+      const cup = function (d) { return FK.sheet("bloom" + d, LOW ? 6 : 9, 2, function (u, v) { const a = u * 2 * PI, r = v * (0.5 + 0.05 * Math.cos(a * 5)) * d; return [Math.cos(a) * r, (0.34 * v * v - 0.12) * d, Math.sin(a) * r, 0.62 + 0.38 * v]; }); };
+      const eye = function (d) { return FK.sheet("eye" + d, 6, 1, function (u, v) { const a = u * 2 * PI; return [Math.cos(a) * v * d * 0.17, (0.1 - 0.12 * v) * d, Math.sin(a) * v * d * 0.17, 1.1 - 0.4 * v]; }); };
+      const blade = function (l) { return FK.sheet("frond" + l, 2, 3, function (u, v) { const w = Math.sin(PI * Math.min(1, 0.12 + v * 0.88)) * 0.16; return [(u - 0.5) * 2 * w * l, (0.5 * v - 0.55 * v * v) * l, v * l, 0.8 + 0.4 * Math.abs(u - 0.5)]; }, { two: true }); };
+      for (let i = 0; i < n; i++) {
+        const a = i * 2.39996 + s, t = Math.sqrt((i + 0.4) / n), r = R * 0.8 * t, q = y + h * 0.96 + R * (1.02 - 0.72 * t * t) + 0.04 * H(i, s, 0x26), X = Math.cos(a), Z = Math.sin(a), d = Math.round((0.3 + 0.1 * H(s, i, 0x27)) * h * 50) / 50, col = c[(i * 7 + (s | 0)) % c.length];
+        if (i % 2 === 0 || !LOW) f.tube([[lx + X * 0.02, y + h * 0.9, lz + Z * 0.02], [lx + X * r * 0.55, (y + h + q) / 2, lz + Z * r * 0.55], [lx + X * r, q, lz + Z * r]], 0.0035, 0x4f6b3c, { seg: 3, open: true });
+        const G = function (g, k) { f.form(FK.pose(g, Z * t * 0.95, 0, -X * t * 0.95), lx + X * r, q, lz + Z * r, k); }; G(cup(d), col); G(eye(d), i % 3 ? shade(col, 0.8) : 0xe3b84c);
+      }
+      for (let i = 0; i < (LOW ? 4 : 9); i++) { const a = i * 2.1 + s; f.form(blade(Math.round(h * (0.7 + 0.3 * H(i, s, 0x28)) * 20) / 20), lx + Math.cos(a) * 0.03, y + h * 0.94 + 0.03 * (i % 3), lz + Math.sin(a) * 0.03, shade(0x4f6b3c, 0.85 + 0.35 * H(s, i, 0x29)), { turn: PI / 2 - a }); }
+    },
     mug: function (f, lx, y, lz, s, o) { const col = o && o.col != null ? o.col : pick(GLAZE, H(s, 4, 0x15)); f.stand({ lathe: "mug", seg: 9 }, lx, y, lz, 0.082, 0.095, 0.082, col); f.tube([[lx + 0.038, y + 0.075, lz], [lx + 0.066, y + 0.07, lz], [lx + 0.068, y + 0.035, lz], [lx + 0.038, y + 0.022, lz]], 0.005, col, { seg: 4, open: true }); if (!LOW) f.put({ cyl: 1, seg: 8 }, lx, y + 0.078, lz, 0.066, 0.002, 0.066, 0x4a2f1e); },
     books: function (f, lx, y, lz, s, o) { const n = Math.min((o && o.n) || 3, LOW ? 2 : 9); let q = y; for (let i = 0; i < n; i++) { const w = 0.24 - i * 0.02 - H(s, i, 0x16) * 0.03, h = 0.018 + H(s, i, 0x17) * 0.02, c = pick([0x7b2f2a, 0x2f4a6b, 0xd9d2c0, 0x3d5a3a, 0xa8672f, 0x2a2a2e], H(s, i, 0x18)), t = (H(s, i, 0x19) - 0.5) * 0.5; f.put({ round: 0.002 }, lx, q + h / 2, lz, w, h, w * 0.7, c, { turn: t }); if (!LOW) f.put({ round: 0 }, lx + 0.003 * Math.cos(t), q + h / 2, lz, w - 0.002, h * 0.72, w * 0.7 + 0.002, 0xece5d3, { turn: t }); q += h; } return q; },
     mags: function (f, lx, y, lz, s) { for (let i = 0; i < 3; i++) f.put({ round: 0.001 }, lx + 0.012 * i, y + 0.004 + i * 0.006, lz, 0.21, 0.005, 0.28, pick([0xb8483a, 0xe9e2d2, 0x2f4a6b, 0xd9a83a, 0x6f8577], H(s, i, 0x1a)), { turn: 0.2 + (H(s, i, 0x1b) - 0.5) * 0.9 }); },
-    candle: function (f, lx, y, lz, h, col) { f.stand({ lathe: "stick", seg: LOW ? 6 : 10 }, lx, y, lz, 0.09, h * 0.62, 0.09, col == null ? BRASS : col); f.post(lx, y + h * 0.8, lz, 0.021, h * 0.38, 0xf3ead2); f.post(lx, y + h + 0.004, lz, 0.002, 0.012, INK); },
+    candle: function (f, lx, y, lz, h, col) { f.stand({ lathe: "stick", seg: LOW ? 5 : 8 }, lx, y, lz, 0.09, h * 0.62, 0.09, col == null ? BRASS : col); f.post(lx, y + h * 0.8, lz, 0.021, h * 0.38, 0xf3ead2); f.post(lx, y + h + 0.004, lz, 0.002, 0.012, INK); },
     clock: function (f, lx, y, lz, col) { f.put({ round: 0.02 }, lx, y + 0.12, lz, 0.2, 0.24, 0.1, col); f.stand({ round: 0.006 }, lx, y, lz, 0.25, 0.025, 0.13, shade(col, 0.85)); f.disc(lx, y + 0.135, lz + 0.053, 0.15, 0.008, BRASS); f.disc(lx, y + 0.135, lz + 0.0585, 0.13, 0.004, 0xf4efe0); f(lx + 0.012, y + 0.15, lz + 0.063, 0.005, 0.042, 0.002, INK); f(lx - 0.022, y + 0.135, lz + 0.063, 0.05, 0.005, 0.002, INK); },
     photo: function (f, lx, y, lz, s) { const w = 0.12 + H(s, 5, 0x1c) * 0.05, h = w * 1.25, g = f.at(lx, lz, (H(s, 6, 0x1d) - 0.5) * 0.7, y); g.form(FK.panel(w, h, 0.014, { rail: 0.014, deep: 0.006, bev: 0.004, open: true }), 0, h / 2, 0, pick([BRASS, 0x7a5636, 0x23211f, 0xc9cdd1], H(s, 7, 0x1e))); print(g, pick([10, 10, 7, 1], H(s, 8, 0x1f)), 0, h / 2, 0.006, w - 0.02, h - 0.02); g.put({ round: 0 }, 0, h * 0.3, -0.03, 0.03, h * 0.6, 0.004, 0x23211f); },
     bottle: function (f, lx, y, lz, col, h, o) { h = h || 0.3; f.stand({ lathe: "bottle", seg: LOW ? 6 : 9 }, lx, y, lz, h * 0.25, h, h * 0.25, col); f.put({ cyl: 1, seg: LOW ? 6 : 9 }, lx, y + h * 0.32, lz, h * 0.253, h * 0.22, h * 0.253, (o && o.label) || 0xe9e0c6); },
@@ -533,10 +607,11 @@
   };
 
   /* ======================================================================== LIGHT FITTINGS */
-  /* kind pendant | bulb | dome | can | chandelier | lantern, hung from the
-     ceiling at building-local (x, z); false: not one of these (a shop's panels) */
+  /* kind pendant | bulb | dome | can | chandelier | lantern (o.size 1) | hoops (two rings of light) | paper (a
+     washi globe), hung from the ceiling at building-local (x, z); false: not one of these (a shop's panels) */
+  const HUNG = { pendant: 1, bulb: 1, dome: 1, can: 1, chandelier: 1, lantern: 1, hoops: 1, paper: 1 };
   function fitting(B, x, z, kind, o, glow) {
-    if (kind !== "pendant" && kind !== "bulb" && kind !== "dome" && kind !== "can" && kind !== "chandelier" && kind !== "lantern") return false;
+    if (!HUNG[kind]) return false;
     const top = B.ceil - B.fy, f = pen(B, x, z, 0); o = o || {}; const sh = o.shade == null ? 0xe9e2d2 : o.shade, metal = o.metal == null ? 0x34322f : o.metal;
     if (kind === "can") { f.put({ cyl: 0.94, seg: 16 }, 0, top - 0.005, 0, 0.12, 0.01, 0.12, 0xf2f1ec); f.put({ cyl: 1, seg: 14 }, 0, top - 0.0112, 0, 0.082, 0.002, 0.082, 0xfffaf0, { glow: true }); return true; }
     if (kind === "dome") {
@@ -547,10 +622,22 @@
     if (kind === "bulb") { f.put({ lathe: "disc", seg: 10 }, 0, top - 0.018, 0, 0.09, 0.036, 0.09, 0xf0ede4); f.post(0, top - dy / 2 - 0.02, 0, 0.007, dy, 0x2a2724); f.stand({ cyl: 0.8, seg: 8 }, 0, top - dy - 0.06, 0, 0.038, 0.055, 0.038, 0x2a2724); f.put({ form: FK.loft("bulb", [[-0.1, 0, 0], [-0.095, 0.03, 0.03], [-0.07, 0.058, 0.058], [-0.045, 0.056, 0.056], [-0.015, 0.03, 0.03], [0, 0.026, 0.026]], { seg: 10 }) }, 0, top - dy - 0.108, 0, 1, 1, 1, 0xfff0c4, { glow: true }); return true; }
     f.put({ lathe: "disc", seg: 14 }, 0, top - 0.02, 0, 0.13, 0.04, 0.13, metal);
     if (kind === "chandelier") { chandelier(f, top, dy, metal, o); return true; }
+    if (kind === "hoops") {
+      for (const q of [[o.wide || 1.1, 0, 0], [(o.wide || 1.1) * 0.62, 0.24, 0.12]]) {
+        const R = q[0] / 2, y = top - dy - q[1], n = LOW ? 14 : 26, L = [], G = []; for (let i = 0; i <= n; i++) { const a = i / n * 2 * PI; L.push([q[2] + Math.cos(a) * R, y, Math.sin(a) * R]); G.push([q[2] + Math.cos(a) * R, y - 0.02, Math.sin(a) * R]); }
+        f.tube(L, 0.016, metal, { seg: 4, open: true }); f.tube(G, 0.009, 0xfff3d8, { seg: 3, open: true, glow: true }); for (let i = 0; i < 3; i++) { const a = i * 2.094 + q[1] * 4; f.tube([[q[2] + Math.cos(a) * R, y, Math.sin(a) * R], [0, top - 0.03, 0]], 0.0025, metal, { seg: 3, open: true }); }
+      } return true;
+    }
+    if (kind === "paper") {
+      const w = o.wide || 0.62, h = w * 0.82, y = top - dy - h / 2, n = LOW ? 10 : 18, at = function (t) { return Math.sqrt(Math.max(0, 1 - t * t)) * 0.93 + 0.07; }; f.post(0, top - dy / 2, 0, 0.008, dy, 0x2a2724);
+      f.put({ form: FK.loft("washi" + w, (function () { const R = []; for (let i = 0; i <= 8; i++) { const t = -0.94 + 1.88 * i / 8, k = at(t) * w; R.push([t * h / 2, k, k]); } return R; })(), { seg: n }) }, 0, y, 0, 1, 1, 1, 0xead4a6, { glow: true });
+      for (let i = 0; i < 7; i++) { const t = -0.78 + 0.26 * i, k = at(t) * w / 2 + 0.003, L = []; for (let j = 0; j <= n; j++) L.push([Math.cos(j / n * 2 * PI) * k, y + t * h / 2, Math.sin(j / n * 2 * PI) * k]); f.tube(L, 0.0022, 0xb99a6a, { seg: 3, open: true }); }
+      for (const e of [-1, 1]) f.put({ cyl: 1, seg: 14 }, 0, y + e * h * 0.475, 0, w * 0.4, 0.03, w * 0.4, 0x2a211b); return true;
+    }
     if (kind === "lantern") {
-      const y = top - dy, w = 0.24, h = 0.38; f.post(0, top - dy / 2, 0, 0.014, dy, metal); for (const a of [-1, 1]) for (const b of [-1, 1]) f(a * w / 2, y - h / 2, b * w / 2, 0.014, h, 0.014, metal);
-      for (const e of [0, 1]) for (const a of [-1, 1]) { f(0, y - e * h, a * w / 2, w, 0.014, 0.014, metal); f(a * w / 2, y - e * h, 0, 0.014, 0.014, w, metal); } f.put({ form: FK.loft("lantop", [[0, 0.25, 0.25], [0.09, 0.05, 0.05], [0.1, 0, 0]], { e: 9, seg: 8, turn: 0.3927 }) }, 0, y + 0.05, 0, 1, 1, 1, metal);
-      for (const a of [-1, 1]) { f(0, y - h / 2, a * w / 2, w, h, 0.003, GLASSC, { glass: true }); f(a * w / 2, y - h / 2, 0, 0.003, h, w, GLASSC, { glass: true }); } for (let i = 0; i < 3; i++) { const a = i * 2.094; f.post(Math.cos(a) * 0.045, y - h * 0.62, Math.sin(a) * 0.045, 0.02, 0.13, 0xf3ead2); f.put({ lathe: "finial", seg: 6 }, Math.cos(a) * 0.045, y - h * 0.62 + 0.09, Math.sin(a) * 0.045, 0.022, 0.05, 0.022, 0xfff0c4, { glow: true }); } return true;
+      const z1 = o.size || 1, y = top - dy, w = 0.24 * z1, h = 0.38 * z1, t1 = 0.012 * z1 + 0.002; f.post(0, top - dy / 2, 0, 0.014, dy, metal); for (const a of [-1, 1]) for (const b of [-1, 1]) f(a * w / 2, y - h / 2, b * w / 2, t1, h, t1, metal);
+      for (const e of [0, 1]) for (const a of [-1, 1]) { f(0, y - e * h, a * w / 2, w, t1, t1, metal); f(a * w / 2, y - e * h, 0, t1, t1, w, metal); } f.put({ form: FK.loft("lantop" + z1, [[0, w + 0.01, w + 0.01], [0.09 * z1, 0.05, 0.05], [0.1 * z1, 0, 0]], { e: 9, seg: 8, turn: 0.3927 }) }, 0, y + 0.05 * z1, 0, 1, 1, 1, metal);
+      for (const a of [-1, 1]) { f(0, y - h / 2, a * w / 2, w, h, 0.003, GLASSC, { glass: true }); f(a * w / 2, y - h / 2, 0, 0.003, h, w, GLASSC, { glass: true }); } for (let i = 0; i < 3; i++) { const a = i * 2.094, r = 0.045 * z1; f.post(Math.cos(a) * r, y - h * 0.62, Math.sin(a) * r, 0.02, 0.13, 0xf3ead2); f.put({ lathe: "finial", seg: 6 }, Math.cos(a) * r, y - h * 0.62 + 0.09, Math.sin(a) * r, 0.022, 0.05, 0.022, 0xfff0c4, { glow: true }); } return true;
     }
     // a shade on its flex: cloth drum, enamel cone, opal globe, by the shade asked for
     f.post(0, top - dy / 2, 0, 0.007, dy, 0x2a2724); const y = top - dy, st = o.style || (((x * 31 + z * 17) | 0) & 1 ? "drum" : "cone");
@@ -565,14 +652,14 @@
     f.post(0, top - dy / 2, 0, 0.012, dy, col); f.stand({ lathe: "balus", seg: 12 }, 0, y, 0, 0.12, 0.46, 0.12, col); f.put({ lathe: "finial", seg: 10 }, 0, y - 0.05, 0, 0.08, 0.1, 0.08, col); f.stand({ lathe: "disc", seg: 12 }, 0, y + 0.44, 0, 0.13, 0.025, 0.13, col);
     const arm = function (a, r, y0, r0) {
       const c = Math.cos(a), s = Math.sin(a), p = function (q, h) { return [c * q, h, s * q]; }; f.tube([p(r0, y0 + 0.05), p(r * 0.3, y0 - 0.05), p(r * 0.62, y0 - 0.075), p(r * 0.9, y0 - 0.02), p(r, y0 + 0.055)], 0.0085, col, { seg: 5, open: true });
-      f.stand({ lathe: "bowl", seg: 9 }, c * r, y0 + 0.05, s * r, 0.075, 0.022, 0.075, col); f.post(c * r, y0 + 0.115, s * r, 0.02, 0.09, 0xf5eeda); f.put({ lathe: "finial", seg: 6 }, c * r, y0 + 0.188, s * r, 0.026, 0.058, 0.026, 0xfff2cc, { glow: true });
+      f.stand({ lathe: "bowl", seg: LOW ? 5 : 7 }, c * r, y0 + 0.05, s * r, 0.075, 0.022, 0.075, col); f.post(c * r, y0 + 0.115, s * r, 0.02, 0.09, 0xf5eeda); f.put({ lathe: "finial", seg: LOW ? 4 : 5 }, c * r, y0 + 0.188, s * r, 0.026, 0.058, 0.026, 0xfff2cc, { glow: true });
       if (g) for (const q of [[r, 0], [r * 0.62, -0.09]]) f(c * q[0], y0 + q[1], s * q[0], 0.018, 0.045, 0.018, 0xe6eef2, { shape: "oct" });
     };
     for (let i = 0; i < n; i++) arm(i / n * 2 * PI, R, y + 0.08, 0.03);
-    if (g) { const k = n / 2; for (let i = 0; i < k; i++) arm((i + 0.5) / k * 2 * PI, R * 0.55, y + 0.3, 0.03); for (let i = 0; i < n; i++) { const a0 = i / n * 2 * PI, a1 = (i + 1) / n * 2 * PI; for (let q = 1; q < 6; q += LOW ? 2 : 1) { const t = q / 6, a = a0 + (a1 - a0) * t; f(Math.cos(a) * R, y + 0.12 - Math.sin(t * PI) * 0.09, Math.sin(a) * R, 0.012, 0.02, 0.012, 0xeaf1f4, { shape: "oct" }); } } }
+    if (g) { const k = LOW ? 0 : Math.floor(n / 2); for (let i = 0; i < k; i++) arm((i + 0.5) / k * 2 * PI, R * 0.55, y + 0.3, 0.03); for (let i = 0; i < n; i++) { const a0 = i / n * 2 * PI, a1 = (i + 1) / n * 2 * PI; for (let q = 1; q < 6; q += LOW ? 2 : 1) { const t = q / 6, a = a0 + (a1 - a0) * t; f(Math.cos(a) * R, y + 0.12 - Math.sin(t * PI) * 0.09, Math.sin(a) * R, 0.012, 0.02, 0.012, 0xeaf1f4, { shape: "oct" }); } } }
   }
   // a rose of plaster round a fitting's hook
-  function rose(B, x, z, d, col) { const f = pen(B, x, z, 0), y = B.ceil - B.fy; (LOW ? [[1, 0.014], [0.45, 0.04]] : [[1, 0.012], [0.82, 0.026], [0.5, 0.036], [0.3, 0.05]]).forEach(function (q, i) { f.put({ cyl: 1.06, seg: LOW ? 12 : 22 }, 0, y - q[1] / 2, 0, d * q[0], q[1], d * q[0], i & 1 ? shade(col, 0.97) : col); }); const n = LOW ? 0 : 10; for (let i = 0; i < n; i++) { const a = i / n * 2 * PI; f.put({ lathe: "disc", seg: 6 }, Math.cos(a) * d * 0.33, y - 0.032, Math.sin(a) * d * 0.33, d * 0.14, 0.014, d * 0.05, col, { turn: -a }); } }
+  function rose(B, x, z, d, col) { const f = pen(B, x, z, 0), y = B.ceil - B.fy; (LOW ? [[1, 0.014], [0.45, 0.04]] : [[1, 0.014], [0.7, 0.032], [0.36, 0.048]]).forEach(function (q, i) { f.put({ cyl: 1.06, seg: LOW ? 12 : 18 }, 0, y - q[1] / 2, 0, d * q[0], q[1], d * q[0], i & 1 ? shade(col, 0.97) : col); }); const n = LOW ? 0 : 8; for (let i = 0; i < n; i++) { const a = i / n * 2 * PI; f.put({ lathe: "disc", seg: 5 }, Math.cos(a) * d * 0.33, y - 0.032, Math.sin(a) * d * 0.33, d * 0.14, 0.014, d * 0.05, col, { turn: -a }); } }
   // a lamp on a wall: a plate, an arm, a shade; it lights
   function sconce(f, lx, y, col, sh, o) { f.put({ round: 0.01 }, lx, y, 0.02, 0.07, 0.16, 0.016, col); f.tube([[lx, y - 0.03, 0.02], [lx, y - 0.05, 0.08], [lx, y - 0.01, 0.12], [lx, y + 0.03, 0.12]], 0.007, col, { seg: 5 }); f.stand({ lathe: "shade", seg: 12 }, lx, y + 0.03, 0.12, 0.15, 0.13, 0.15, sh == null ? 0xf1e6cc : sh, { mat: "uph" }); f.put({ cyl: 1, seg: 10 }, lx, y + 0.034, 0.12, 0.13, 0.002, 0.13, 0xfff3d8, { glow: true }); f.lamp(lx, y + 0.12, 0.25, Object.assign({ r: 2.2, i: 0.34 }, o || {})); }
 
@@ -801,7 +888,7 @@
   function peg(B, x, y, z, nx, nz, len, col) { const f = facing(B, x, y, z, nx, nz), c = col == null ? 0x3a3530 : col, L = len || 0.07; f.tube([[0, 0, 0], [0, -0.012, L * 0.55], [0, 0, L * 0.92], [0, 0.022, L]], 0.006, c, { seg: 6 }); f.put({ lathe: "bun", seg: 7 }, 0, 0.028, L, 0.018, 0.018, 0.018, c); f.disc(0, 0, 0.003, 0.034, 0.006, c); }
   // a coat on the peg at (x, y, z): it hangs from its loop, so the shoulders drop and the hem swings out in folds; o.long: a topcoat
   function coat(B, x, y, z, nx, nz, col, o) {
-    o = o || {}; const f = facing(B, x, y, z, nx, nz), L = o.long ? 1.05 : 0.8, n = LOW ? 14 : 24; peg(B, x, y, z, nx, nz, 0.075, o.peg);
+    o = o || {}; const f = facing(B, x, y, z, nx, nz), L = o.long ? 1.05 : 0.8, n = LOW ? 12 : 18; peg(B, x, y, z, nx, nz, 0.075, o.peg);
     const G = FK.sheet("coat" + (o.long ? 1 : 0) + "|" + n, n, 9, function (u, v) {
       const a = -u * 2 * PI, t = v, k = t > 0.93 ? 0.1 + (1 - t) * 1.2 : 0.185 + 0.045 * (1 - t) - 0.03 * Math.max(0, 1 - Math.abs(t - 0.52) * 4), c = Math.cos(a), s = Math.sin(a), fold = (1 - t) * 0.012 * Math.sin(a * 7 + 1), front = s > 0.2 && Math.abs(c) < 0.1 ? 0.78 : 1;
       return [c * (k + fold), (t - 1) * L, s * ((t > 0.93 ? 0.045 : 0.062 + 0.025 * (1 - t)) + fold), (0.8 + 0.2 * Math.max(0, s)) * front * (0.94 + 6 * fold)];
@@ -900,6 +987,36 @@
     for (let i = 0; i < 12; i++) { const a = i * PI / 6, L = i % 3 ? 0.025 : 0.045; f.put({ form: FK.pose(FK.shape({ round: 0 }, 0.007, d * L * 1.6, 0.002), 0, 0, -a) }, lx + Math.sin(a) * d * 0.36, y + Math.cos(a) * d * 0.36, 0.0515, 1, 1, 1, INK); }
     [[-1.05, 0.2, 0.011], [0.9, 0.3, 0.008]].forEach(function (q, i) { f.put({ form: FK.pose(FK.shape({ round: 0 }, q[2], d * q[1], 0.002), 0, 0, -q[0]) }, lx + Math.sin(q[0]) * d * q[1] / 2, y + Math.cos(q[0]) * d * q[1] / 2, 0.053 + i * 0.002, 1, 1, 1, INK); }); f.disc(lx, y, 0.057, 0.016, 0.004, BRASS);
   }
+  // a longcase clock against the pen's wall, 2.1 m: a plinth, a trunk with its door, a hood with the dial between two columns; o.top arch | swan | flat
+  function longClock(f, lx, col, o) {
+    o = o || {}; const M = { mat: "grain" }, dk = shade(col, 0.8), g = f.at(lx, 0);
+    g.put({ round: 0.006 }, 0, 0.05, 0.14, 0.5, 0.1, 0.28, dk, M); g(0, 0.27, 0.135, 0.44, 0.36, 0.25, col, M); g.form(FK.panel(0.36, 0.27, 0.014, { rail: 0.045, deep: 0.007, bev: 0.008, raise: !LOW }), 0, 0.275, 0.26, col, M); g.put({ round: 0.006 }, 0, 0.465, 0.137, 0.47, 0.035, 0.27, dk, M);
+    g(0, 0.95, 0.115, 0.32, 0.95, 0.2, col, M); g.form(FK.panel(0.24, 0.82, 0.016, { rail: 0.035, deep: 0.008, bev: 0.006 }), 0, 0.95, 0.214, dk, M); g.put({ round: 0.006 }, 0, 1.44, 0.137, 0.47, 0.035, 0.27, dk, M);
+    g.disc(0, 0.86, 0.226, 0.1, 0.006, BRASS); g(0, 1.08, 0.2255, 0.012, 0.4, 0.004, BRASS); g.put({ lathe: "knob", seg: 6 }, 0.095, 0.95, 0.24, 0.018, 0.018, 0.018, BRASS);
+    g(0, 1.7, 0.125, 0.4, 0.5, 0.23, col, M); g(0, 1.68, 0.2415, 0.33, 0.4, 0.004, 0x2a211a); wallClock(g.at(0, 0.232), 0, 1.68, 0.3, BRASS); for (const e of [-1, 1]) g.stand({ lathe: "col", seg: LOW ? 6 : 10 }, e * 0.195, 1.46, 0.245, 0.036, 0.46, 0.036, dk, M);
+    g.put({ round: 0.006 }, 0, 1.945, 0.137, 0.48, 0.035, 0.28, dk, M);
+    if (o.top !== "flat") { g.put({ form: FK.pose(FK.shape({ cyl: 1, seg: LOW ? 12 : 22 }, 0.34, 0.2, 0.34), PI / 2, 0, 0) }, 0, 1.955, 0.125, 1, 1, 1, col, M); for (const x of [-0.2, 0, 0.2]) { g.post(x, (x ? 1.975 : 2.135), 0.14, 0.03, 0.03, dk); g.put({ lathe: "orb", seg: 8 }, x, x ? 2.012 : 2.172, 0.14, 0.05, 0.05, 0.05, BRASS); } }
+    f.solid(lx - 0.25, lx + 0.25, 0, 0.28, 2.1);
+  }
+  /* a coat stand on the floor: a turned post on three bowed feet, six hooks above and a ring for umbrellas below. coats [colour ...] hang on it */
+  function coatStand(f, col, coats) {
+    const M = { mat: "grain" }, P = function (a, r, y) { return [Math.cos(a) * r, y, Math.sin(a) * r]; }, SG = { seg: LOW ? 3 : 5, mat: "grain" }; f.stand({ lathe: "post", seg: LOW ? 6 : 9 }, 0, 0.2, 0, 0.052, 1.56, 0.052, col, M); f.put({ lathe: "orb", seg: LOW ? 5 : 7 }, 0, 1.795, 0, 0.055, 0.06, 0.055, col, M);
+    for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.5; f.tube([P(a, 0.02, 0.42), P(a, 0.1, 0.3), P(a, 0.2, 0.12), P(a, 0.29, 0.018)], 0.016, col, SG); }
+    for (let i = 0; i < 6; i++) { const a = i * 1.047; f.tube([P(a, 0.02, 1.56), P(a, 0.1, 1.57), P(a, 0.16, 1.68), P(a, 0.2, 1.76).concat(0.012), P(a, 0.205, 1.775).concat(0.012)], 0.0085, col, { seg: LOW ? 3 : 4, open: true, mat: "grain" }); }
+    const L = []; for (let i = 0; i <= (LOW ? 10 : 14); i++) L.push(P(i / (LOW ? 10 : 14) * 2 * PI, 0.2, 0.55)); f.tube(L, 0.007, BRASS, { seg: 4, open: true }); for (let i = 0; i < 3; i++) f.tube([P(i * 2.094, 0.02, 0.55), P(i * 2.094, 0.2, 0.55)], 0.006, BRASS, { seg: 4 }); f.stand({ lathe: "dish", seg: LOW ? 7 : 12 }, 0, 0.19, 0, 0.34, 0.03, 0.34, BRASS);
+    if (!LOW) { const a = 1.3, q = P(a, 0.12, 0); f.tube([[q[0] * 1.2, 0.21, q[2] * 1.2], [q[0], 0.98, q[2]], [q[0] * 0.95, 1.05, q[2] * 0.95], [q[0] * 0.6, 1.08, q[2] * 0.6], [q[0] * 0.4, 1.04, q[2] * 0.4]], 0.009, 0x5a3a22, { seg: 6 }); f.put({ form: FK.shape({ cyl: 0.4, seg: 8 }, 0.07, 0.6, 0.07) }, q[0] * 1.08, 0.6, q[2] * 1.08, 1, 1, 1, 0x23262e); }
+    (coats || []).forEach(function (c, i) { const a = i * 2.094 + 0.52, p = f.P(Math.cos(a) * 0.045, Math.sin(a) * 0.045), n = f.P(Math.cos(a), Math.sin(a)), o = f.P(0, 0); coat(f.B, p.x, f.fy + 1.68, p.z, n.x - o.x, n.z - o.z, c, { long: !i }); });
+    f.solid(-0.24, 0.24, -0.24, 0.24, 1.8);
+  }
+  // a round table in the middle of a hall, 0.74 high on a turned pillar and four feet: flowers in the middle, a few things about them. top: a slab of stone, or the wood's own
+  function hallTable(f, d, col, s, o) {
+    o = o || {}; const M = { mat: "grain" }, n = LOW ? 18 : 34, top = f.at(0, 0, 0, 0.74);
+    f.put({ form: FK.loft("htop" + d, [[-0.018, 0, 0], [-0.018, d - 0.06, d - 0.06, { sharp: 1 }], [-0.004, d, d], [0.012, d, d], [0.018, d - 0.012, d - 0.012, { sharp: 1 }], [0.018, 0, 0]], { seg: n }) }, 0, 0.722, 0, 1, 1, 1, o.stone == null ? col : o.stone, { mat: o.stone == null ? "grain" : "stone" });
+    f.put({ cyl: 1, seg: n }, 0, 0.665, 0, d * 0.82, 0.08, d * 0.82, shade(col, 0.86), M); f.stand({ lathe: "balus", seg: LOW ? 9 : 16 }, 0, 0.2, 0, 0.22, 0.44, 0.22, col, M); f.put({ lathe: "bun", seg: LOW ? 9 : 16 }, 0, 0.17, 0, 0.26, 0.1, 0.26, col, M);
+    for (let i = 0; i < 4; i++) { const a = PI / 4 + i * PI / 2, P = function (r, y, w) { return [Math.cos(a) * r, y, Math.sin(a) * r, w]; }; f.tube([P(0.08, 0.2, 0.034), P(0.2, 0.17, 0.034), P(0.33, 0.08, 0.026), P(0.42, 0.028, 0.026)], 0.034, col, { seg: LOW ? 5 : 7, mat: "grain" }); }
+    dressed(top, d, s, o); f.solid(-d * 0.36, d * 0.36, -d * 0.36, d * 0.36, 0.76);
+  }
+  const dressed = function (f, d, s, o) { T.flowers(f, 0, 0, 0, s, { h: o.h || 0.4, col: o.vase }); T.books(f, d * 0.27, 0, d * 0.16, s, { n: 2 }); if (!LOW) T.photo(f, -d * 0.3, 0, d * 0.12, s + 2); T.bowl(f, -d * 0.12, 0, d * 0.34, s + 4, { d: 0.17, empty: true }); };
   // a dresser: cupboards under, the good plates on edge behind glass above
   // a rack for a guest's bag: two crossed frames on their pivots, three straps across the top (about the pen, 0.6 wide)
   function luggageRack(f, wd) {
@@ -930,7 +1047,7 @@
     picture: picture, print: print, mirror: mirror, rug: rug, DECOR: DN, front: front, pull: pull, cutTop: cutTop, bowlForm: bowlForm, tap: tap, things: T,
     fitting: fitting, chandelier: chandelier, rose: rose, sconce: sconce, kitchen: kitchen, wc: wc, paper: paper, basin: basin, mirrorCab: mirrorCab, barLight: barLight, tub: tub, riser: riser, shower: shower, towelRail: towelRail,
     radiator: radiator, vent: vent, fireplace: fireplace, toilet: toilet, vanity: vanity, nightstand: nightstand, tableLamp: tableLamp, drawTV: drawTV, drawLaptop: drawLaptop, frameArt: frameArt, coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: peg,
-    islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, dresser: dresser, luggageRack: luggageRack, bear: bear, toys: toys, toyBox: toyBox,
+    islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, longClock: longClock, coatStand: coatStand, hallTable: hallTable, laid: laid, dresser: dresser, luggageRack: luggageRack, bear: bear, toys: toys, toyBox: toyBox,
     shell: shell, panes: panes, lining: lining, leaf: leaf, face: face, mat: mat, hallWall: hallWall, open: open, HALLS: HALLS, shadeHex: shade, mixHex: mix, POSY: POSY, GLAZE: GLAZE,
   });
 })();

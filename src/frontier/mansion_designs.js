@@ -10,14 +10,14 @@
 (function (C) {
   "use strict";
   const M = C && C.mansions, F = C && C.frontier;
-  if (!M || !F) return;
+  if (!M || !F && !C.lab) return;      // (tools/lab looks at one without the country round it)
   const S = M.shade, L = M.frontier = [];
 
   /* ==================== BROKEN ANTLER ====================
      A ranch great house: a hall of logs open to its trusses on a skirt of fieldstone, a bunk of bedrooms to one side, the
      kitchen to the other; barn, stables, a corral, a windmill and a pond with a stage. */
   L.push({
-    id: "antler", name: "Broken Antler Ranch", address: "Broken Antler Road, Marigold", price: 18600000, beds: 4, baths: 4, sqft: 7200,
+    id: "antler", manner: "lodge", name: "Broken Antler Ranch", address: "Broken Antler Road, Marigold", price: 18600000, beds: 4, baths: 4, sqft: 7200,
     blurb: "A log and fieldstone great house with a hall 6 m high, gun room, 4 baths, barn, six loose boxes, corral, stock pond and four bays under the hay loft.",
     x: 2470, z: 968, q: 1, land: [-50, 50, -50, 50], gate: [8, -49, 6], main: { x: 0, z: 8, w: 16, d: 14, st: 1, fh: 6.6, door: "F", wall: ["logs", 0x9a6a40] },
     *build(E) {
@@ -71,7 +71,7 @@
      An alpine lodge, all of it under one broad roof with its gable to the road: fieldstone below, boards above, balconies cut
      with a pattern, and in the middle a hall two storeys high with a wall of glass to the mountain. */
   L.push({
-    id: "hochwald", name: "Hochwald Lodge", address: "Upper Pinecrest Road", price: 26500000, beds: 4, baths: 4, sqft: 9000,
+    id: "hochwald", manner: "lodge", name: "Hochwald Lodge", address: "Upper Pinecrest Road", price: 26500000, beds: 4, baths: 4, sqft: 9000,
     blurb: "A mountain lodge under one great roof: a hall 7 m high with a hearth and a glass gable, library, two stairs, 4 baths, sauna house with a plunge pool, ski barn with four bays and a helipad.",
     x: -360, z: -2832, q: 0, land: [-48, 48, -46, 46], gate: [0, -45, 5.4], main: { x: 0, z: 9, w: 12, d: 16, st: 1, fh: 7, door: "F", wall: [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]] },
     *build(E) {
@@ -121,7 +121,7 @@
      Desert modern: long walls of rammed earth that run on past the rooms into the sand, thin steel-edged roofs lying on them at
      three heights, a patio cut out of the middle, a book tower with a roof to watch the stars from. */
   L.push({
-    id: "ocotillo", name: "Ocotillo House", address: "Milepost 14, Salt Flats Road", price: 18200000, beds: 4, baths: 3, sqft: 7300,
+    id: "ocotillo", manner: "modern", name: "Ocotillo House", address: "Milepost 14, Salt Flats Road", price: 18200000, beds: 4, baths: 3, sqft: 7300,
     blurb: "Rammed-earth walls, a shaded patio, a library tower with a star deck, 3 baths, wine room, a dark-bottomed pool on the open desert, guest casita and a four-bay motor barn.",
     x: 2332, z: -1440, q: 3, land: [-48, 48, -46, 46], gate: [10, -45, 6], main: { x: 0, z: 4, w: 14, d: 14, st: 1, fh: 4.2, door: "F", wall: ["earth", 0xb9794f] },
     *build(E) {
@@ -176,7 +176,7 @@
      A house round a courtyard: limewashed walls, clay roofs that fall inward to an arcade on all four sides, a well in the
      middle, a gate-house of two storeys with a wall of bells over it. */
   L.push({
-    id: "sanysidro", name: "Hacienda San Ysidro", address: "Camino Real, Mesa Verde", price: 21400000, beds: 4, baths: 4, sqft: 9500,
+    id: "sanysidro", manner: "villa", name: "Hacienda San Ysidro", address: "Camino Real, Mesa Verde", price: 21400000, beds: 4, baths: 4, sqft: 9500,
     blurb: "A courtyard hacienda with an arcade on four sides, a great sala, library, 4 baths, bell wall, agave garden, horse ring with four boxes, tiled pool and a coach house for four.",
     x: 2760, z: 1832, q: 2, land: [-48, 48, -46, 46], gate: [0, -45, 5], main: { x: 0, z: -7, w: 18, d: 8, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xf0e4cc] },
     *build(E) {
@@ -232,7 +232,7 @@
      The light on the key and the keeper's house grown into a mansion: white clapboard, two storeys of veranda with sea-green
      shutters under a metal roof, a glazed passage to the old oil house, and out of its roof the tower with the lamp still lit. */
   L.push({
-    id: "lanternpoint", name: "Lantern Point Light", address: "1 Lighthouse Lane, Lantern Key", price: 34500000, beds: 4, baths: 4, sqft: 6100,
+    id: "lanternpoint", manner: "cottage", name: "Lantern Point Light", address: "1 Lighthouse Lane, Lantern Key", price: 34500000, beds: 4, baths: 4, sqft: 6100,
     blurb: "The old lighthouse and its keeper's house, two storeys of veranda on the water, a chart library under the tower, a sun roof, 4 baths, pool, boathouse, a dock and four garage bays.",
     x: 4700, z: 2010, q: 0, land: [-39, 39, -39, 39], gate: [-10, -38, 5.2], lane: [-16, 36, -80, -41], main: { x: -6, z: 3, w: 14, d: 10, st: 2, fh: 3.3, door: "F", wall: ["boards", 0xf3f1ea] },
     *build(E) {
@@ -298,7 +298,7 @@
      The house oil built: white stone, a portico of six columns the full height of it, a gilded dome on a drum of columns, and
      colonnades curving out to a guest house and the motor stable. The well that paid for it stands on the lawn. */
   L.push({
-    id: "whitlock", name: "Whitlock Hall", address: "1 Discovery Avenue, Salt Flats", price: 72000000, beds: 4, baths: 4, sqft: 10800,
+    id: "whitlock", manner: "palace", name: "Whitlock Hall", address: "1 Discovery Avenue, Salt Flats", price: 72000000, beds: 4, baths: 4, sqft: 10800,
     blurb: "An oil baron's palace in white stone under a gold dome: ballroom, dining for sixteen, library, 4 baths, colonnades to a guest house and a motor stable for five, tennis, pool temple and the first derrick, still standing.",
     x: 2000, z: -772, q: 2, land: [-50, 50, -50, 50], gate: [0, -49, 6], main: { x: 0, z: 9, w: 24, d: 14, st: 2, fh: 4.4, door: "F", wall: ["ashlar", 0xf2eee2] },
     *build(E) {
@@ -347,7 +347,7 @@
      A wine estate among its own rows: a long farmhouse of fieldstone behind a loggia of seven arches, an old square tower at one
      end and at the other the great barn where the barrels lie, all under clay. */
   L.push({
-    id: "marchetti", name: "Tenuta Marchetti", address: "Vineyard Lane, Orchard Row", price: 24800000, beds: 4, baths: 3, sqft: 9800,
+    id: "marchetti", manner: "villa", name: "Tenuta Marchetti", address: "Vineyard Lane, Orchard Row", price: 24800000, beds: 4, baths: 3, sqft: 9800,
     blurb: "A working vineyard with a stone farmhouse, a loggia of seven arches, a three-storey tower with a reading room, barrel hall, tasting room, 3 baths, vines, olives, pool and a cart shed for four cars.",
     x: -1574, z: 672, q: 0, land: [-50, 50, -50, 50], gate: [-6, -49, 5.4], main: { x: 0, z: 2, w: 24, d: 9, st: 2, fh: 3.4, door: "F", wall: ["rubble", 0xc9b48c] },
     *build(E) {
@@ -399,7 +399,7 @@
      What silver built: Second Empire in dark brick and pale stone, a curved mansard of patterned slate crested with iron, a tall
      entrance tower to one side of the door, a veranda, and a glasshouse. */
   L.push({
-    id: "harkness", name: "Harkness House", address: "100 Assay Street, Iron Pass Road", price: 28900000, beds: 4, baths: 4, sqft: 9100,
+    id: "harkness", manner: "victorian", name: "Harkness House", address: "100 Assay Street, Iron Pass Road", price: 28900000, beds: 4, baths: 4, sqft: 9100,
     blurb: "A mining magnate's house under a curved mansard: tower, panelled hall, card room, glasshouse, dining for sixteen, 4 baths, a carriage house with four bays, tennis lawn, pool and the first ore cart on its rails.",
     x: 1020, z: -2830, q: 0, land: [-49, 49, -49, 49], gate: [0, -48, 5.4], main: { x: 0, z: 8, w: 18, d: 14, st: 2, fh: 3.9, door: "F", wall: ["brick", 0x7a3f34] },
     *build(E) {
@@ -456,7 +456,7 @@
      What rich people by the sea call a cottage: cedar shingle gone silver over the walls and the roof alike, one great gambrel
      across the end of a long house, a round tower on the corner and a porch right round. */
   L.push({
-    id: "gull", name: "Gull Cottage", address: "88 Ocean Avenue, Cape Harbor", price: 38500000, beds: 4, baths: 3, sqft: 9200,
+    id: "gull", manner: "cottage", name: "Gull Cottage", address: "88 Ocean Avenue, Cape Harbor", price: 38500000, beds: 4, baths: 3, sqft: 9200,
     blurb: "A shingle cottage of nineteen rooms, as its first owner put it: living hall with an inglenook, a great room 16 m long, billiard room, corner tower, 3 baths, porches, grass tennis, pool and a carriage barn for four.",
     x: 72, z: 2632, q: 1, land: [-50, 50, -50, 50], gate: [12, -49, 5.4], main: { x: 0, z: 8, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["shake", 0x9a8f80] },
     *build(E) {
@@ -508,7 +508,7 @@
   });
 
   // the ground of each: level, bare, no town grows over it
-  if (F.reserved) for (const D of L) for (const [k, b] of [["", D.land], ["-lane", D.lane]]) if (b) {      // (lane: its own way to the road, past the gate)
+  if (F && F.reserved) for (const D of L) for (const [k, b] of [["", D.land], ["-lane", D.lane]]) if (b) {      // (lane: its own way to the road, past the gate)
     const T = D.q & 1, c = [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2], hx = (b[1] - b[0]) / 2 + 2, hz = (b[3] - b[2]) / 2 + 2, p = [[c[0], c[1]], [c[1], -c[0]], [-c[0], -c[1]], [-c[1], c[0]]][D.q];
     F.reserved.push({ id: "mansion-" + D.id + k, kind: "estate", name: D.name, x: D.x + p[0], z: D.z + p[1], r: Math.hypot(hx, hz), hx: T ? hz : hx, hz: T ? hx : hz, flat: 1 });
   }
