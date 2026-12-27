@@ -301,6 +301,7 @@
         for (let k = 0; k < H.ST; k++) { const w = m.wins.find((q) => q.s === f.s && q.k === k && q.style); F.windowStyle(ctx, f.s, k, (w && w.style) || m.style || "sash"); }
         if (f === H.df && H.doorHole()) holes.push(H.doorHole());
         H.skin(f, -0.2, H.rTop + H.PP, holes, m.col, 0.03);
+        F.shut(ctx, f, -99, 99, 99);                   // (a wall drawn without a window has none)
       }
     },
   });

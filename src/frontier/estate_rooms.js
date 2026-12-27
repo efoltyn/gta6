@@ -58,7 +58,7 @@
   };
   // a fire on one of the walls [[wall, along], ...] with its picture. `sit`: the sofas go before it, and their middle comes back
   const fire=(k,r,ws,sit,wide,high,ground,bars)=>{
-    const pic={free:true,over:(f,h)=>canvasOn(f,wide,high,ground,bars,Math.min(1,(h-.12)/high))},hearth=(w,a)=>{const n=r._keep.length,P=k.put(r,w,a,1.95,.76,.55,{noWin:true,tall:3});if(P&&sit&&Math.abs(P.a-a)>.06){r._keep.length=n;r._sg=null;return null;}return P;};
+    const pic=!wide?{free:true}:{free:true,over:(f,h)=>canvasOn(f,wide,high,ground,bars,Math.min(1,(h-.12)/high))},hearth=(w,a)=>{const n=r._keep.length,P=k.put(r,w,a,1.95,.76,.55,{noWin:true,tall:3});if(P&&sit&&Math.abs(P.a-a)>.06){r._keep.length=n;r._sg=null;return null;}return P;};
     if(!sit){for(const [w,a] of ws){const P=hearth(w,a);if(P){k.fireplace(r,w,P.a,pic);return P;}}return null;}
     for(const q of SETS)for(const [w,a] of ws){let P=null;const g=along(k,r,w,a,q.h,q.y-q.v,q.y+q.v,x=>P=hearth(w,x));if(!g)continue;k.fireplace(r,w,P.a,pic);r._keep.push(g.b);sofas(k,r,g.f,g.x,q.y,q);return Object.assign({w},g.f.P(g.x,q.y));}
     return null;
@@ -102,12 +102,15 @@
     // as long as the room lets it be, across the room or down it
     const m=mid(r);let c=null,X=false,l=0;for(let q=6.8;!c&&q>=1.7;q-=.75)for(const x of r.d1-r.d0>r.t1-r.t0+.5?[true,false]:[false,true])if(!c&&(c=settle(k,r,m.d,m.t,x?q/2+1.1:1.3,x?1.3:q/2+1.1,{most:1}))){X=x;l=q;}
     if(c){
-      const n=clamp(Math.floor((l-.5)/.75),2,7),at=(x,y)=>X?[c.d+x,c.t+y]:[c.d+y,c.t+x],B=(x,Y,y,a,h,b,col,o)=>{const p=at(x,y);k.hb(p[0],Y,p[1],X?a:b,h,X?b:a,col,o);},disc=(x,Y,y,w,h,col,o)=>{const p=at(x,y);round(k,p[0],Y,p[1],w,h,col,o);},chair=(nm,x,y,dx,dy)=>{const p=at(x,y);return furn(k,nm,p[0],p[1],X?dx:dy,X?dy:dx,{tone:k.tone});},rug=(a,b,col)=>k.rug(c.d,c.t,X?a:b,X?b:a,col);
-      rug(l+1.9,3.3,0x3a2a30);rug(l+1.6,3,0x7a3b34);B(0,k.fy+.74,0,l,.06,1.3,OAK,{mat:"grain"});B(0,k.fy+.66,0,l-.3,.1,1.06,shadeOf(k,OAK));for(const e of l>3?[-1,0,1]:[-1,1]){B(e*(l/2-.8),k.fy+.34,0,.16,.6,.5,OAK);B(e*(l/2-.8),k.fy+.03,0,.24,.06,.9,OAK);}const p=X?k.F.R(c.d-l/2,c.d+l/2,c.t-.65,c.t+.65):k.F.R(c.d-.65,c.d+.65,c.t-l/2,c.t+l/2);k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.77);
-      const lay=(x,y,end)=>{disc(x,k.fy+.776,y,.27,.012,0xf4f1ea,{seg:12});for(const s of [-1,1])B(x+(end?0:s*.17),k.fy+.776,y+(end?s*.17:0),end?.19:.018,.008,end?.018:.19,0xb9bdc0);};
-      for(let i=0;i<n;i++){const x=-l/2+.55+i*(l-1.1)/(n-1);for(const s of [-1,1]){chair("chair",x,s*.93,0,-s);lay(x,s*.44,0);disc(x+.13,k.fy+.86,s*.22,.055,.17,0xdfe8ea,{glass:true,seg:8});}}
-      seat(k,r,"head",chair("armchair",l/2+.72,0,-1,0));if(!X)stand(k,r,"stand",c.d-2.3,c.t+l/2-.4,1,.2);chair("chair",-l/2-.5,0,1,0);lay(l/2-.3,0,1);lay(-l/2+.3,0,1);
-      for(const e of l>4?[-1,1]:[0]){const q=at(e*l*.26,0);crown(k,q[0],q[1],1.05,k.ceil-1,8,5.5);disc(e*l*.26,k.fy+.84,0,.1,.14,BRASS);for(let i=0;i<3;i++)disc(e*l*.26+(i-1)*.12,k.fy+.9,0,.02,.26,0xf6efe0,{seg:6});}
+      const n=clamp(Math.floor((l-.5)/.75),2,7),at=(x,y)=>X?[c.d+x,c.t+y]:[c.d+y,c.t+x],chair=(nm,x,y,dx,dy)=>{const p=at(x,y);return furn(k,nm,p[0],p[1],X?dx:dy,X?dy:dx,{tone:k.tone});},rug=(a,b,col)=>k.rug(c.d,c.t,X?a:b,X?b:a,col);rug(l+1.9,3.3,0x3a2a30);rug(l+1.6,3,0x7a3b34);
+      // the table: a long top on turned pedestals, each on four feet, a stretcher through them; x along it, every place laid
+      const G={mat:"grain"},f=k.fp(c.d,c.t,X?0:1,X?1:0),T=f.at(0,0,0,.765),DK=shadeOf(k,OAK),o=Math.max(l/2-.8,l*.28);f.put({round:.016},0,.742,0,l,.046,1.3,OAK,G);f(0,.68,0,l-.3,.085,1.02,DK,G);f.put({round:.006},0,.634,0,l-.27,.018,1.05,OAK,G);f(0,.19,0,o*2,.07,.09,DK,G);
+      for(const e of l>3?[-1,0,1]:[-1,1]){const g=f.at(e*o,0);f.put({round:.012},e*o,.6,0,.3,.06,.8,OAK,G);g.stand({lathe:"balus",seg:14},0,.14,0,.23,.44,.23,OAK,G);for(const s of [-1,1])g.tube([[0,.24,s*.06],[0,.2,s*.2],[0,.08,s*.38],[0,.03,s*.5]],.036,OAK,{seg:7,mat:"grain"});}
+      T.put({round:.002},0,.003,0,l*.8,.006,.32,0xe4dac6,{mat:"uph"});const p=X?k.F.R(c.d-l/2,c.d+l/2,c.t-.65,c.t+.65):k.F.R(c.d-.65,c.d+.65,c.t-l/2,c.t+l/2);k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.77);
+      const lay=(x,z,turn)=>k.TH.place(T.at(x,z,turn),0,0,0,true);
+      for(let i=0;i<n;i++){const x=-l/2+.55+i*(l-1.1)/(n-1);for(const s of [-1,1]){chair("chair",x,s*.93,0,-s);lay(x,s*.45,s>0?Math.PI:0);}}
+      seat(k,r,"head",chair("armchair",l/2+.72,0,-1,0));if(!X)stand(k,r,"stand",c.d-2.3,c.t+l/2-.4,1,.2);chair("chair",-l/2-.5,0,1,0);for(const e of [-1,1])lay(e*(l/2-.24),0,-e*Math.PI/2);k.TH.vase(T,0,.006,0,k.salt+4,{h:.22});
+      for(const e of l>4?[-1,1]:[0]){const q=at(e*l*.26,0);crown(k,q[0],q[1],1.05,k.ceil-1,8,5.5);if(e)for(let i=0;i<3;i++)k.TH.candle(T,e*l*.26+(i-1)*.15,.006,0,i===1?.36:.3,BRASS);else for(const s of [-1,1])k.TH.candle(T,s*.3,.006,0,.3,BRASS);}
     }else over(k,m.d,m.t,{drop:.7,r:6});
     for(const w of ALL){const s=k.put(r,w,w==="front"?r.t0+1.7:null,2.2,.5,.6,{noWin:true});if(!s)continue;k.kit("credenza",s,{len:2.2,h:.88,deep:.48,n:4,tone:k.tone});bottles(k,r,w,s.a-.6,k.fy+.89,.7,.24);const q=k.at(r,w,s.a+.5,.27);round(k,q.d,k.fy+.97,q.t,.3,.16,0xc9cdd1);canvas(k,r,w,s.a,k.fy+1.85,1.5,.95,0x3a3028,[[0,-.1,.7,.6,0x7a4a34],[-.12,.05,.26,.34,0xd9b48e],[.3,-.3,.5,.2,0x9a8a5a]]);break;}
   };
@@ -151,17 +154,19 @@
     // the bed's head to the wall it was drawn on, else to the next with room for it and its two tables; a plain wall before one with a window
     const c=mid(r),L=2.1;let s=null,h=0;for(const [len,o] of [[3.4,{noWin:true,tall:1.6}],[3.4,{}],[3.04,{}]])for(const [w,a] of [["front",r.t0+3.1],["lo",null],["hi",null],["back",null]])if(!s&&(s=k.put(r,w,a,len,2.3,.8,o)))h=len/2-.27;
     if(s){const f=on(k,r,s.wall),x=s.a,wide=2*Math.min(2.1,x-f.lo-.1,f.hi-x-.1),dp=Math.min(2.9,f.deep-1),u=f.P(x,.2+L/2),p=k.F.P(u.d,u.t),v0=f.dir(0,-1),lot=k.plan.lot;f.rug(x,.45+dp/2,wide,dp,0x3f4a52);f.rug(x,.45+dp/2,wide-.3,dp-.3,0x9a8f7e);
-      const bd=f.furn("bed",x,.2+L/2,0,-1,{len:L,wide:2,tone:{linen:0xf0ece2,duvet:0x2f3f4a,frame:OAK}});if(lot&&lot.people&&bd&&bd.beds&&bd.beds[0])lot.people(k,r,"bed",{x:p.x,z:p.z,face:k.F.yaw(v0[0],v0[1]),bed:bd.beds[0]});k.B.loot(p.x,p.z,"mattress");k.rw(r,s.wall,x,k.fy+.8,.05,2.7,1.5,.09,0x4a3528);for(let i=0;i<5;i++)k.rw(r,s.wall,x-1.06+i*.53,k.fy+.95,.11,.48,1.1,.05,0x8a7a62);
-      for(const e of [-1,1]){const q=f.P(x+e*h,.36),v=k.F.P(q.d,q.t);k.hb(q.d,k.fy+.26,q.t,.44,.5,.5,OAK);k.FP.tableLamp(k.B,v.x,v.z,k.fy+.51,{r:3,i:.45,rect:k.loc(r)});}
+      const bd=f.furn("bed",x,.2+L/2,0,-1,{len:L,wide:2,tone:{linen:0xf0ece2,duvet:0x2f3f4a,frame:OAK}});if(lot&&lot.people&&bd&&bd.beds&&bd.beds[0])lot.people(k,r,"bed",{x:p.x,z:p.z,face:k.F.yaw(v0[0],v0[1]),bed:bd.beds[0]});k.B.loot(p.x,p.z,"mattress");
+      {const f=k.wp(r,s.wall,x).at(0,.012),G={mat:"grain"},W=0x4a3528;f(0,.76,.022,2.7,1.52,.044,W,G);f.put({round:.012},0,1.55,.05,2.82,.07,.12,W,G);for(const e of [-1,1]){f.stand({lathe:"post",seg:12},e*1.36,0,.06,.1,1.62,.1,W,G);f.stand({lathe:"finial",seg:10},e*1.36,1.62,.06,.09,.14,.09,BRASS);}for(let i=0;i<5;i++)f.put({form:C.forms.pose(C.forms.shape({soft:.03,crown:.02},.5,1.08,.07),0,0,0)},-1.04+i*.52,.94,.075,1,1,1,0x8a7a62,{mat:"uph"});}
+      for(const e of [-1,1]){const q=f.P(x+e*h,.36),v=k.F.P(q.d,q.t),w=f.dir(0,1),y=k.FP.nightstand(k.B,k.F,q.d,q.t,OAK,w[0],w[1]);k.FP.tableLamp(k.B,v.x,v.z,y,{r:3,i:.45,rect:k.loc(r)});}
       const b=f.box(x-.85,x+.85,2.4,3.1);if(f.deep>3.1+WAY&&k.free(r,b)){r._keep.push(b);f.furn("bench",x,2.75,0,1,{len:1.5,tone:k.tone});}}
     fire(k,r,[["hi",r.d0+2.6],["lo",null],["back",null],["front",null]],false,1.2,.8,0xc9b8a0,[[0,-.05,.4,.62,0x5a3a34],[0,.18,.2,.24,0xdcb894]]);
     pair(k,r,[["back",r.t1-2.3]].concat(glass(k,r).map(w=>[w,null])));
     for(const w of ["lo","hi","back","front"]){const q=k.put(r,w,w==="lo"?r.d1-1.8:null,1.6,.5,.7);if(q){k.kit("credenza",q,{len:1.6,h:.9,deep:.46,n:3,tone:k.tone});break;}}crown(k,c.d,c.t,1.1,k.ceil-.7,8,7);
   };
   R.wardrobe=(r,k)=>{
-    const m=mid(r),D=r.d1-r.d0>=r.t1-r.t0,c=settle(k,r,m.d,m.t,D?.8:.4,D?.4:.8,{way:1.42,most:0});if(c){const B=(x,Y,a,h,b,col)=>k.hb(c.d+(D?x:0),Y,c.t+(D?0:x),D?a:b,h,D?b:a,col);B(0,k.fy+.45,1.5,.9,.7,OAK);B(0,k.fy+.92,1.6,.04,.8,0xdfeaea);const p=k.F.R(c.d-(D?.8:.4),c.d+(D?.8:.4),c.t-(D?.4:.8),c.t+(D?.4:.8));k.B.solid(p.x0,p.x1,p.z0,p.z1,k.fy,k.fy+.94);for(let i=0;i<6;i++){const x=-.55+i*.22;round(k,c.d+(D?x:0),k.fy+.965,c.t+(D?0:x),.09,.03,i%2?BRASS:0xc9cdd1,{seg:10});B(x,k.fy+.95,.05,.02,.3,i%3?0x3a2a20:0x1d1f22);}}
-    const two=Math.min(r.d1-r.d0,r.t1-r.t0)>2.1;for(const w of D?["lo","hi"]:["front","back"]){const W=k.wallOf(r,w),n=Math.floor((W.hi-W.lo-.1)/1.4);let j=0;for(let i=0;i<n;i++){const s=k.put(r,w,W.lo+(W.hi-W.lo)*(i+.5)/n,1.3,.6,.8,{noWin:true,tall:2.3});if(s){k.kit("wardrobe",s,{len:1.3,h:2.3,deep:.58,tone:{wood:0xe4dccb}});j++;}}if(j&&!two)break;}
-    over(k,m.d,m.t,{kind:"dome",r:5});
+    // rails and drawers down the two long walls, as many bays as the doors leave; an island where there is a way all round it
+    const P=C.cityPenthouse.props,m=mid(r),D=r.d1-r.d0>=r.t1-r.t0,c=settle(k,r,m.d,m.t,D?.9:.43,D?.43:.9,{way:1.42,most:0}),two=Math.min(r.d1-r.d0,r.t1-r.t0)>2.1;if(c){const p=k.F.P(c.d,c.t);P.dressIsland(k.B,p.x,p.z,D?k.F.yaw(0,1):k.F.yaw(1,0),1.7);}
+    for(const w of D?["lo","hi"]:["front","back"]){const f=on(k,r,w);let s=null;for(let l=Math.min(5.7,f.hi-f.lo-.1);!s&&l>=1.6;l-=.95)s=k.put(r,w,null,l,.62,.75,{noWin:true,tall:2.4});if(!s)continue;const q=f.P(s.a,0),p=k.F.P(q.d,q.t),v=f.dir(0,1),len=D?s.R.d1-s.R.d0:s.R.t1-s.R.t0;P.wardrobeBays(k.B,p.x,p.z,k.F.yaw(v[0],v[1]),len);if(!two)break;}
+    for(const w of D?["front","back"]:["lo","hi"]){const s=k.put(r,w,null,.8,.08,.6,{noWin:true,tall:2});if(s){k.FP.mirror(k.wp(r,w),s.a,1.12,.72,1.8,{frame:"wood"});break;}}over(k,m.d,m.t,{kind:"dome",r:5});
   };
 
   // ---- the salon: a floor to dance on, a bar along the hill side, sofas to the water, a stage for four
@@ -197,5 +202,6 @@
     for(const w of ["front","back","lo","hi"])for(const q of k.winsOn(r,w)){const n=Math.max(3,Math.round((q.a1-q.a0)/.16)),y=k.fl.y-k.plan.tops[k.k]+(q.y0+q.y1)/2;for(let i=0;i<=n;i++)k.rw(r,w,q.a0+(q.a1-q.a0)*i/n,y,-.06,.022,q.y1-q.y0,.022,0x2a2d30);for(const e of [.25,.75])k.rw(r,w,(q.a0+q.a1)/2,q.y0+(q.y1-q.y0)*e,-.06,q.a1-q.a0,.03,.03,0x2a2d30);}
     over(k,c.d,c.t-.8,{kind:"strip",len:1.4,r:5});over(k,c.d,c.t+1,{kind:"strip",len:1.4,r:5});
   };
+  C.roomFit={settle,on,along,fire};                                                                      // (city/mansion_rooms.js places by them too)
   if(C.frontier)C.frontier.roomKit={mid,over,keep,furn,plant,round,crown,canvas,canvasOn,ship,bottles,seat,stand,OAK,DARK,BRASS,STEEL,PAPER};          // (the next house draws with the same hands: vane_rooms.js)
 })(window.CBZ);

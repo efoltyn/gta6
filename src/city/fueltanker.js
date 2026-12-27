@@ -137,8 +137,8 @@
     if (!M.steel) {
       M.cab = K && K.paintMat ? K.paintMat("tankerCab", 0xe6e8eb, { metalness: 0.35, roughness: 0.32, envMapIntensity: 0.95 })
         : new THREE.MeshStandardMaterial({ color: 0xe6e8eb, metalness: 0.35, roughness: 0.32 });
-      M.accent = K && K.paintMat ? K.paintMat("tankerAccent", 0xc41e1a, { metalness: 0.38, roughness: 0.30, envMapIntensity: 0.95 })
-        : new THREE.MeshStandardMaterial({ color: 0xc41e1a, metalness: 0.38, roughness: 0.30 });
+      // (a plain colour: as a second car paint it cost a draw and passed for the hood's own when the hood was cut)
+      M.accent = K && K.sharedMat ? K.sharedMat("tanker-accent", 0xc41e1a) : new THREE.MeshLambertMaterial({ color: 0xc41e1a });
       M.steel = new THREE.MeshStandardMaterial({ color: 0xd4dae0, metalness: 0.82, roughness: 0.22, envMapIntensity: 1.15 });
       M.steelRing = new THREE.MeshStandardMaterial({ color: 0x9fa7b0, metalness: 0.78, roughness: 0.34 });
       M.chrome = K && K.chromeMat ? K.chromeMat() : new THREE.MeshStandardMaterial({ color: 0xdfe4ea, metalness: 0.92, roughness: 0.14 });

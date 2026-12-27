@@ -2,10 +2,12 @@
 
    lab.html?kit=home&style=queenanne&w=11&d=12&storeys=2&wealth=0.5&at=40,60
      style    a facade id (default brickhouse)      w, d, storeys   the shell
+     name     the sign: "SEAVIEW INN", "MA'S BOARDING HOUSE", "DOCK ROW FLATS" plan what they name (city/house_plan.js useOf)
      wealth   0..1: poor under 0.36, rich from 0.64 (city/house_plan.js tierOf)
      at       the lot's place: every pick in the house is a hash of it, so another `at` is another house
      hour     day | night: night puts the sky out and the rooms' own light up
      plan     shack | cabin ... a hand-drawn plan is the caller's: `ownPlan` as JS (expr)
+     rooms    bookroom,cellar,gym ...: the biggest rooms made these instead (CBZ.houseRooms: a mansion's, the Frontier's)
      what     house | penthouse (w=52 d=34: city/penthouse.js, its rooms by its own names) | storey (w=8 d=12: the
               flats of a small block's first floor, rooms flat and flat#1)
 
@@ -18,7 +20,7 @@ CBZ.lab.kit("home", {
   files: ["src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js",
     "src/city/furniture.js", "src/city/propuse.js", "src/systems/pushables.js", "src/city/interior_programs.js", "src/city/fitout.js", "src/city/fitout_plans.js",
     "src/city/house_plan.js", "src/city/fitout_house.js", "src/city/penthouse.js", "src/city/television.js", "src/systems/stairs.js",
-    "src/frontier/estate_rooms.js", "src/frontier/vane_rooms.js"],
+    "src/core/texfree.js", "src/city/screens.js", "src/city/office_kit.js", "src/city/rec_kit.js", "src/city/mansion_rooms.js", "src/frontier/estate_rooms.js", "src/frontier/vane_rooms.js"],
   params: { style: "brickhouse", w: "11", d: "12", storeys: "2", wealth: "0.5", at: "40,60" },
   duration: 0.1,
   setup: function (W, P) {
@@ -37,9 +39,10 @@ CBZ.lab.kit("home", {
     if (P.ownPlan) lot.ownPlan = (new Function("CBZ", "return (" + P.ownPlan + ");"))(CBZ);
     const own = W._home, backDoor = own ? null : CBZ.cityHouse.backDoor ? CBZ.cityHouse.backDoor(w, d, st, 1, at[0], at[1], null, lot) : null;
     const b = own ? own.b : CBZ.cityMakeBuilding(root, at[0], at[1], w, d, st, 0xcfc4b0, 1, { facade: "office", dress: { style: P.style }, stairs: false, house: true, backDoor: backDoor });
-    lot.building = b; b.home = { id: "lab", name: "Lab house", price: 1, tier: 3 };
+    lot.building = b; if (P.name) b.name = P.name; b.home = { id: "lab", name: "Lab house", price: 1, tier: 3 };
     const plan = own ? own.plan : CBZ.cityHouse.furnish(b, lot);
     if (!plan) throw new Error("no plan for this shell");
+    if (P.rooms) { const of = P.rooms.split(","), L = []; plan.floors.forEach(function (fl) { fl.rooms.forEach(function (r) { if (!/hall|landing/.test(r.type)) L.push(r); }); }); L.sort(function (a, c) { return (c.d1 - c.d0) * (c.t1 - c.t0) - (a.d1 - a.d0) * (a.t1 - a.t0); }); of.forEach(function (n, i) { if (L[i]) L[i].type = n; }); }
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
     const t0 = performance.now(), live = [];
     for (let k = 0; k < plan.floors.length; k++) { const L = CBZ.fitoutBuildNow(b, own ? own.pick : k); if (L && L.group) L.group.visible = true; live.push(L); }
@@ -64,7 +67,7 @@ CBZ.lab.kit("home", {
   },
   frame: function (W) { return [W._home.root]; },
   cam: function (W, spec) {
-    const m = /^([a-zA-Z]+)(?:#(\d+))?(?::(\d))?$/.exec(spec), H = W._home, P = H.plan, F = P.F; if (!m) return null;
+    const m = /^([a-zA-Z]+\d*)(?:#(\d+))?(?::(\d))?$/.exec(spec), H = W._home, P = H.plan, F = P.F; if (!m) return null;
     const hits = [];
     P.floors.forEach(function (fl, k) { fl.rooms.forEach(function (r) { if (r.type === m[1]) hits.push({ r: r, fl: fl, k: k }); }); });
     const q = hits[+m[2] || 0]; if (!q) return null;

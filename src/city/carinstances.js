@@ -190,7 +190,7 @@
         if (m.visible === false) return true;                         // r128 never draws it
       }
       _found.push(o);
-    } else if (o.isPoints || o.isLine || o.isSprite || o.isLOD) return false;
+    } else if (o.isPoints || o.isLine || o.isSprite) return false;              // (a THREE.LOD, a yacht's cabins, is drawn as it stood when he left it)
     return kids(o);
   }
 

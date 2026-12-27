@@ -21,7 +21,7 @@
   const GEL = [0xeceeef, "gloss"], VINYL = [0xdcd8ce, "side"], PIPE = [0x2b3a4d, "side"], TEAK = [0x9a7148, "side"], CAULK = [0x1c1a18, "side"];
 
   function fit(root, M) {
-    const b = MK.bag();
+    const b = MK.bag({ lean: MK.few() });
     const f = { b: b, GEL: GEL, VINYL: VINYL, PIPE: PIPE, TEAK: TEAK };
 
     /* A MOTOR THAT HANGS ON THE TRANSOM. Its powerhead grows with its horsepower, its leg does not: 0.72 m from the
@@ -122,7 +122,7 @@
     };
 
     // ---- DECK HARDWARE ---------------------------------------------------
-    f.cleat = function (x, y, z, ry, k) { k = k || 1; b.push(x, y, z, 0, ry || 0); b.box("chrome", 0.045 * k, 0.008, 0.12 * k, 0, 0.004, 0, { r: 0.003 }); for (const s of [-1, 1]) b.rod("chrome", [0, 0, s * 0.03 * k], [0, 0.036 * k, s * 0.026 * k], 0.012 * k, 0.009 * k, 8); b.limb("chrome", [0, 0.04 * k, 0], [0, 0.05 * k, 0.088 * k], 0.012 * k, 0.006 * k, 8); b.limb("chrome", [0, 0.04 * k, 0], [0, 0.05 * k, -0.088 * k], 0.012 * k, 0.006 * k, 8); b.pop(); };
+    f.cleat = function (x, y, z, ry, k) { k = k || 1; b.push(x, y, z, 0, ry || 0); if (b.lean) { b.box("chrome", 0.03 * k, 0.03 * k, 0.17 * k, 0, 0.032 * k, 0, { r: 0 }); b.pop(); return; } b.box("chrome", 0.045 * k, 0.008, 0.12 * k, 0, 0.004, 0, { r: 0.003 }); for (const s of [-1, 1]) b.rod("chrome", [0, 0, s * 0.03 * k], [0, 0.036 * k, s * 0.026 * k], 0.012 * k, 0.009 * k, 8); b.limb("chrome", [0, 0.04 * k, 0], [0, 0.05 * k, 0.088 * k], 0.012 * k, 0.006 * k, 8); b.limb("chrome", [0, 0.04 * k, 0], [0, 0.05 * k, -0.088 * k], 0.012 * k, 0.006 * k, 8); b.pop(); };
     f.hatch = function (x, y, z, r, F) { b.lathe("black", [[r + 0.02, 0], [r + 0.02, 0.008], [r + 0.004, 0.014], [r, 0.01]], x, y, z, "y", { seg: 22 }); b.lathe(F || GEL, [[r, 0.006], [r * 0.94, 0.016], [r * 0.5, 0.02], [0, 0.021]], x, y, z, "y", { seg: 22 }); b.box("black", 0.03, 0.014, r * 0.7, x, y + 0.022, z, { r: 0.004 }); };
     // teak laid fore and aft with its black seams
     f.planks = function (w, d, x, y, z, o) { o = o || {}; b.box(o.F || TEAK, w, 0.026, d, x, y - 0.013, z, { r: 0.006 }); const n = Math.max(2, Math.round(w / (MK.few() ? 0.24 : 0.12))); for (let i = 0; i <= n; i++) b.box(CAULK, 0.008, 0.005, d - 0.05, x - w / 2 + 0.025 + (w - 0.05) * i / n, y, z, { r: 0 }); for (const s of [-1, 1]) b.box(CAULK, w - 0.05, 0.005, 0.008, x, y, z + s * (d / 2 - 0.025), { r: 0 }); };

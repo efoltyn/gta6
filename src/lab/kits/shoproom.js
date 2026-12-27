@@ -11,7 +11,7 @@
      storeys  default 1
      town     1 = declared as a town's shop
 
-     rooms    several at once, 60 m apart along x: kind:SIGN:WxD:town;kind:SIGN...
+     rooms    several at once, 60 m apart along x: kind:SIGN:WxD:town:storeys:facade;kind:SIGN...
 
    Cameras: at:x,y,z:lx,ly,lz in the shell's own frame, floor about 0.2; the
    street door is in the middle of the +z wall, or doort metres from it.
@@ -115,7 +115,7 @@ CBZ.lab.kit("shoproom", {
     const root = new window.THREE.Group(); W.scene.add(root); W._room = root;
     CBZ.game = CBZ.game || {}; CBZ.game.mode = "city";
     // rooms=kind:NAME:WxD[:town];...  each 60 m along x from the last; or the one room of shop, name, size, town
-    const list = P.rooms ? String(P.rooms).split(";").filter(Boolean).map(function (r) { const q = r.split(":"); return { shop: q[0], name: q[1], size: q[2], town: q[3], storeys: q[4], doort: P.doort }; })
+    const list = P.rooms ? String(P.rooms).split(";").filter(Boolean).map(function (r) { const q = r.split(":"); return { shop: q[0], name: q[1], size: q[2], town: q[3], storeys: q[4], style: q[5], doort: P.doort }; })
       : [{ shop: P.shop, name: P.name, size: P.size, town: P.town, storeys: P.storeys, style: P.style }];
     W._rooms = list.map(function (r, i) { return room(root, i * 60, r); });
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();

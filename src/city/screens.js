@@ -5,6 +5,7 @@
      CBZ.screens.box(name)         unit box, the picture upright on every face
      CBZ.screens.uv(name)          [u0, v0, u1, v1] on the sheet
      CBZ.screens.mat()             lit from inside (a display)
+     CBZ.screens.plain()           the same, for a mesh with no corner colours
      CBZ.screens.print()           lit by the room (a print, a painting)
      CBZ.screens.pick(x, z, set)   the picture for the desk at x, z
 
@@ -16,13 +17,14 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE) return;
-  const CW = 384, CH = 240, COLS = 4, ROWS = 12, MH = 96, W = CW * COLS, H = CH * ROWS + MH;
+  const CW = 384, CH = 240, COLS = 4, ROWS = 13, MH = 96, W = CW * COLS, H = CH * ROWS + MH;
   const CELLS = ["desk", "sheet", "mail", "doc", "chart", "map", "cctv", "net", "cam1", "cam2", "radar", "vitals", "bag", "film", "till", "atm",
     "slot0", "slot1", "slot2", "slot3", "art0", "art1", "art2", "art3", "pays", "login", "plan", "world", "slide", "depart", "wboard", "pins"];
   const TOPS = ["top0", "top1", "top2", "top3"];
   // name: [column, row, columns, rows]. "rlfelt" is a roulette layout, drawn for the 1.52 x 1.04 m of cloth it covers
   const MORE = { rlfelt: [0, 8, 2, 2], ticket: [2, 8, 1, 1], panel: [3, 8, 1, 1], scope: [2, 9, 1, 1], pump: [3, 9, 1, 1],
-    routes: [0, 10, 1, 1], eyechart: [1, 10, 1, 1], titles: [2, 10, 1, 1], decks: [3, 10, 1, 1], tote: [0, 11, 1, 1], circuit: [1, 11, 1, 1], dart: [2, 11, 0.625, 1], refract: [2.625, 11, 0.375, 1], news: [3, 11, 1, 1] };
+    routes: [0, 10, 1, 1], eyechart: [1, 10, 1, 1], titles: [2, 10, 1, 1], decks: [3, 10, 1, 1], tote: [0, 11, 1, 1], circuit: [1, 11, 1, 1], dart: [2, 11, 0.625, 1], refract: [2.625, 11, 0.375, 1], news: [3, 11, 1, 1],
+    pfd: [0, 12, 0.5, 1], nd: [0.5, 12, 0.5, 1], eicas: [1, 12, 0.5, 1], plotter: [1.5, 12, 1, 1], match: [2.5, 12, 1, 1], radio: [3.5, 12, 0.5, 0.5], sounder: [3.5, 12.5, 0.5, 0.5] };
   const SETS = {
     office: ["desk", "sheet", "mail", "doc", "sheet", "chart"],
     ops: ["map", "net", "chart", "cam1", "world", "sheet", "cam2"],
@@ -349,6 +351,61 @@
       text(g, "HARBOUR BRIDGE TO", 192, 84, "#141414", "800 24px Georgia, serif", "center"); text(g, "CLOSE FOR REPAIRS", 192, 108, "#141414", "800 24px Georgia, serif", "center");
       camView(g, 134, 118, 116, 84, 0, r); for (const x of [12, 260]) para(g, r, x, 122, 112, 14, 8, "#55534c", 3); para(g, r, 134, 210, 116, 3, 8, "#55534c", 3);
     },
+    // an aircraft's three displays are square: drawn 240 x 240 and squeezed into half a cell
+    pfd: function (g) {
+      g.scale(0.8, 1); box(g, "#050608", 0, 0, 240, 240); box(g, "#2f8ae0", 48, 34, 126, 74); box(g, "#8c5a28", 48, 108, 126, 72); box(g, "#ffffff", 48, 107, 126, 2);
+      for (let i = -3; i <= 3; i++) if (i) { const w = i % 2 ? 14 : 27, y = 108 - i * 19; box(g, "#ffffff", 111 - w, y - 1, w * 2, 2); if (!(i % 2)) { text(g, "10", 111 - w - 4, y + 4, "#ffffff", "700 11px sans-serif", "right"); text(g, "10", 111 + w + 4, y + 4, "#ffffff", "700 11px sans-serif"); } }
+      g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.arc(111, 112, 72, -2.5, -0.64); g.stroke(); g.fillStyle = "#ffd020"; g.beginPath(); g.moveTo(111, 42); g.lineTo(105, 52); g.lineTo(117, 52); g.fill();
+      for (const s of [-1, 1]) { box(g, "#ffd020", s < 0 ? 60 : 130, 105, 32, 6); box(g, "#ffd020", s < 0 ? 86 : 130, 105, 6, 13); } box(g, "#ffd020", 108, 105, 6, 6);
+      box(g, "#3c444c", 6, 34, 38, 146); box(g, "#3c444c", 178, 34, 42, 146); for (let i = 0; i < 7; i++) { const y = 48 + i * 20; text(g, String(180 - i * 10), 34, y + 4, "#ffffff", "11px sans-serif", "right"); box(g, "#ffffff", 37, y, 7, 1.5); text(g, String(2300 - i * 100), 216, y + 4, "#ffffff", "11px sans-serif", "right"); box(g, "#ffffff", 178, y, 6, 1.5); }
+      box(g, "#050608", 4, 97, 38, 22); text(g, "152", 38, 114, "#ffffff", "700 17px sans-serif", "right"); box(g, "#050608", 180, 97, 44, 22); text(g, "2000", 222, 114, "#ffffff", "700 17px sans-serif", "right"); text(g, "160", 24, 28, "#ff5ae0", "700 12px sans-serif", "center"); text(g, "3000", 200, 28, "#ff5ae0", "700 12px sans-serif", "center");
+      ["SPD", "LNAV", "VNAV"].forEach(function (t, i) { text(g, t, 70 + i * 41, 20, "#4af07a", "700 12px sans-serif", "center"); }); text(g, "29.92 IN", 200, 196, "#4af07a", "11px sans-serif", "center");
+      g.strokeStyle = "#ffffff"; g.lineWidth = 1.5; g.beginPath(); g.arc(111, 276, 82, -2.3, -0.84); g.stroke(); for (let i = -4; i <= 4; i++) { const a = -1.571 + i * 0.17; line(g, "#ffffff", 1.5, [[111 + Math.cos(a) * 82, 276 + Math.sin(a) * 82], [111 + Math.cos(a) * 74, 276 + Math.sin(a) * 74]]); if (i % 2 === 0) text(g, String(9 + i / 2), 111 + Math.cos(a) * 63, 280 + Math.sin(a) * 63, "#ffffff", "700 11px sans-serif", "center"); }
+      g.fillStyle = "#ffffff"; g.beginPath(); g.moveTo(111, 194); g.lineTo(106, 185); g.lineTo(116, 185); g.fill();
+    },
+    nd: function (g) {
+      g.scale(0.8, 1); box(g, "#050608", 0, 0, 240, 240); const cx = 120, cy = 196; g.strokeStyle = "#ffffff"; g.lineWidth = 1.5; g.beginPath(); g.arc(cx, cy, 146, -2.5, -0.64); g.stroke();
+      for (let i = -10; i <= 10; i++) { const a = -1.571 + i * 0.0873, l = i % 2 ? 5 : 10; line(g, "#ffffff", 1.5, [[cx + Math.cos(a) * 146, cy + Math.sin(a) * 146], [cx + Math.cos(a) * (146 - l), cy + Math.sin(a) * (146 - l)]]); if (i % 4 === 0) text(g, String(9 + i / 2), cx + Math.cos(a) * 127, cy + 4 + Math.sin(a) * 127, "#ffffff", "700 11px sans-serif", "center"); }
+      g.setLineDash([4, 5]); g.strokeStyle = "#8a949e"; g.beginPath(); g.arc(cx, cy, 73, -2.6, -0.54); g.stroke(); g.setLineDash([]); text(g, "20", cx + 60, cy - 50, "#8a949e", "10px sans-serif");
+      [[62, 116, 13, "#1f8a3a"], [76, 104, 10, "#d8b020"], [182, 150, 15, "#1f8a3a"]].forEach(function (q) { g.globalAlpha = 0.75; disc(g, q[3], q[0], q[1], q[2]); disc(g, q[3], q[0] + q[2] * 0.9, q[1] + 6, q[2] * 0.7); g.globalAlpha = 1; });
+      line(g, "#ff5ae0", 2.5, [[cx, cy], [cx, 128], [146, 92], [138, 60]]); [[cx, 128, "HARBR"], [146, 92, "LOWPT"]].forEach(function (q) { g.fillStyle = "#ffffff"; g.beginPath(); for (let i = 0; i < 8; i++) { const a = i * 0.785, d = i % 2 ? 2.4 : 7; g.lineTo(q[0] + Math.cos(a) * d, q[1] + Math.sin(a) * d); } g.fill(); text(g, q[2], q[0] + 10, q[1] + 4, "#ffffff", "11px sans-serif"); });
+      g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.moveTo(cx, cy - 10); g.lineTo(cx - 8, cy + 10); g.lineTo(cx + 8, cy + 10); g.closePath(); g.stroke();
+      text(g, "GS 158", 8, 18, "#ffffff", "12px sans-serif"); text(g, "TAS 164", 8, 33, "#ffffff", "12px sans-serif"); text(g, "HARBR", 232, 18, "#ff5ae0", "700 12px sans-serif", "right"); text(g, "12.4 NM", 232, 33, "#ffffff", "12px sans-serif", "right"); text(g, "VOR L", 8, 230, "#4af07a", "11px sans-serif"); text(g, "VOR R", 232, 230, "#4af07a", "11px sans-serif", "right");
+    },
+    eicas: function (g) {
+      g.scale(0.8, 1); box(g, "#050608", 0, 0, 240, 240);
+      [[0, 0.82, "86.4"], [1, 0.82, "86.2"], [2, 0.6, "612"], [3, 0.6, "608"]].forEach(function (q) {
+        const x = 42 + (q[0] % 2) * 76, y = 48 + (q[0] >> 1) * 76; g.fillStyle = "#39424b"; g.beginPath(); g.moveTo(x, y); g.arc(x, y, 28, 0, q[1] * 4.4); g.fill(); g.strokeStyle = "#ffffff"; g.lineWidth = 2; g.beginPath(); g.arc(x, y, 28, 0, 3.9); g.stroke(); g.strokeStyle = "#ff3a2a"; g.beginPath(); g.arc(x, y, 28, 3.9, 4.1); g.stroke();
+        line(g, "#ffffff", 2.5, [[x, y], [x + Math.cos(q[1] * 4.4) * 28, y + Math.sin(q[1] * 4.4) * 28]]); box(g, "#050608", x + 1, y - 25, 34, 16); g.strokeStyle = "#ffffff"; g.lineWidth = 1; g.strokeRect(x + 1, y - 25, 34, 16); text(g, q[2], x + 32, y - 12, "#ffffff", "700 13px sans-serif", "right");
+      });
+      text(g, "N1", 80, 15, "#5ad0ff", "11px sans-serif", "center"); text(g, "EGT", 80, 91, "#5ad0ff", "11px sans-serif", "center"); ["N2", "FF", "OIL P", "OIL T"].forEach(function (t, i) { const y = 172 + i * 18; text(g, t, 80, y, "#5ad0ff", "11px sans-serif", "center"); const v = [["92.1", "91.8"], ["2.41", "2.40"], ["48", "47"], ["96", "97"]][i]; text(g, v[0], 44, y, "#ffffff", "700 13px sans-serif", "center"); text(g, v[1], 118, y, "#ffffff", "700 13px sans-serif", "center"); });
+      box(g, "#39424b", 158, 10, 1, 220); [["GEAR", "DOWN", "#4af07a"], ["FLAP", "5", "#4af07a"], ["CABIN ALT", "1200", "#ffffff"], ["FUEL", "14.6", "#ffffff"], ["TAT", "+18c", "#ffffff"]].forEach(function (q, i) { text(g, q[0], 198, 26 + i * 44, "#5ad0ff", "11px sans-serif", "center"); text(g, q[1], 198, 44 + i * 44, q[2], "700 15px sans-serif", "center"); });
+    },
+    // two radios, one over the other: in use, standing by
+    radio: function (g) {
+      box(g, "#07090b", 0, 0, 192, 120); [["COM 1", "118.70", "121.50"], ["NAV 1", "110.30", "113.90"]].forEach(function (q, i) { const y = 10 + i * 56; text(g, q[0], 8, y + 10, "#8a949e", "10px sans-serif"); text(g, "STBY", 184, y + 10, "#8a949e", "10px sans-serif", "right"); text(g, q[1], 8, y + 37, "#4af07a", "700 25px monospace"); text(g, q[2], 184, y + 35, "#e8eef2", "700 20px monospace", "right"); }); box(g, "#2a3138", 0, 59, 192, 1.5);
+    },
+    // a boat's echo sounder: the bottom coming up, fish over it
+    sounder: function (g, r) {
+      box(g, "#0a2a66", 0, 0, 192, 120); const y = function (x) { return 88 - 20 * Math.sin(x / 58) - 6 * Math.sin(x / 17); }; for (let x = 0; x < 164; x += 2) { const b = y(x); box(g, "#c8281e", x, b, 2, 7); box(g, "#e8a020", x, b + 7, 2, 6); box(g, "#7a4a14", x, b + 13, 2, 120); if (r() < 0.6) box(g, "rgba(120,200,255,0.35)", x, r() * b, 2, 2); }
+      for (const p of [[40, 40], [92, 58], [120, 34]]) { g.strokeStyle = "#ffd84a"; g.lineWidth = 3; g.beginPath(); g.arc(p[0], p[1] + 14, 14, -2.4, -0.74); g.stroke(); } box(g, "#04122e", 164, 0, 28, 120); for (let i = 0; i < 5; i++) text(g, String(i * 5), 187, 13 + i * 25, "#dfe9f2", "10px sans-serif", "right"); text(g, "14.2", 6, 24, "#ffffff", "700 24px sans-serif"); text(g, "m", 60, 24, "#ffffff", "12px sans-serif");
+    },
+    // a chart plotter at the helm: the coast, the soundings, own boat and her track
+    plotter: function (g, r) {
+      box(g, "#cfe6f2", 0, 0, CW, CH); const land = function (c, k) { g.fillStyle = c; g.beginPath(); g.moveTo(0, 0); [[0, 128], [34, 118], [58, 92], [96, 84], [112, 52], [150, 40], [168, 0]].forEach(function (p) { g.lineTo(p[0] * k, p[1] * k); }); g.fill(); g.beginPath(); g.ellipse(212, 58, 24 * k * k, 15 * k * k, 0.5, 0, 7); g.fill(); g.beginPath(); [[288, 240], [262, 214], [232, 210], [206, 240]].forEach(function (p) { g.lineTo(p[0] + (p[0] - 247) * (k - 1), 240 - (240 - p[1]) * k); }); g.fill(); };
+      land("#a6cfe4", 1.42); land("#84b8d4", 1.2); land("#e6cf8c", 1); for (let i = 0; i < 26; i++) { const x = 20 + r() * 260, y = 100 + r() * 126; text(g, String((4 + r() * 26) | 0), x, y, "#4a6678", "8px sans-serif"); }
+      g.setLineDash([3, 4]); line(g, "#6a4a8a", 1.5, [[60, 236], [128, 172], [190, 128], [270, 84], [288, 20]]); g.setLineDash([]); for (const q of [["#c8281e", 118, 150], ["#1f8a3a", 150, 172], ["#c8281e", 178, 104], ["#1f8a3a", 212, 128]]) disc(g, q[0], q[1], q[2], 3.6);
+      line(g, "#d82a8a", 2, [[128, 172], [190, 128]]); g.save(); g.translate(128, 172); g.rotate(0.956); g.fillStyle = "#141c24"; g.beginPath(); g.moveTo(0, -11); g.lineTo(6, 8); g.lineTo(-6, 8); g.fill(); g.restore();
+      box(g, "#0d1722", 290, 0, 94, CH); [["DEPTH", "14.2", "m"], ["HEADING", "055", "deg"], ["TO MARK", "0.8", "nm"], ["WIND", "11", "kn"]].forEach(function (q, i) { const y = i * 60; text(g, q[0], 300, y + 17, "#7f94a8", "700 9px sans-serif"); text(g, q[1], 300, y + 47, "#ffffff", "700 27px sans-serif"); text(g, q[2], 376, y + 47, "#7f94a8", "10px sans-serif", "right"); if (i) box(g, "#24323f", 290, y, 94, 1); });
+    },
+    // the match on the television
+    match: function (g, r) {
+      box(g, "#26303c", 0, 0, CW, 78); for (let i = 0; i < 520; i++) box(g, ["#c8462e", "#e8e4da", "#2f4f8a", "#d8b04a", "#3a3f48", "#9a6a4a"][(r() * 6) | 0], r() * CW, 4 + r() * 56, 3, 3.5); box(g, "#101820", 0, 62, CW, 15); ["CITY POST", "HARBOUR ALE", "LOWPORT TYRES"].forEach(function (t, i) { text(g, t, 64 + i * 128, 74, ["#ffd84a", "#ffffff", "#7ad0ff"][i], "800 11px sans-serif", "center"); });
+      for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#3f8f3a" : "#4a9e43"; g.beginPath(); const a = function (k) { return 192 + (k - 4) * 58; }, b = function (k) { return 192 + (k - 4) * 104; }; g.moveTo(a(i), 77); g.lineTo(a(i + 1), 77); g.lineTo(b(i + 1), CH); g.lineTo(b(i), CH); g.fill(); }
+      line(g, "#eef4ea", 2, [[0, 84], [CW, 84]]); line(g, "#eef4ea", 2.5, [[250, 84], [312, 240]]); g.strokeStyle = "#eef4ea"; g.lineWidth = 2; g.beginPath(); g.ellipse(281, 152, 76, 27, 0, 0, 7); g.stroke();
+      [[60, 118, 0], [104, 146, 1], [150, 128, 0], [172, 178, 1], [196, 170, 0], [236, 110, 1], [262, 196, 0], [306, 134, 1], [340, 176, 0], [92, 206, 1], [30, 172, 0]].forEach(function (p, i) { const s = p[1] / 150, c = p[2] ? "#f2f2ee" : "#c8202a", l = i % 2 ? 4 : -3; g.fillStyle = "rgba(0,20,0,0.35)"; g.beginPath(); g.ellipse(p[0] + 7 * s, p[1], 10 * s, 2.4 * s, 0, 0, 7); g.fill(); line(g, "#5a3a28", 2.6 * s, [[p[0] - 1 * s, p[1] - 11 * s], [p[0] - l * s, p[1]]]); line(g, "#5a3a28", 2.6 * s, [[p[0] + 1 * s, p[1] - 11 * s], [p[0] + (l + 1) * s, p[1] - 1]]); box(g, p[2] ? "#1f2f6a" : "#f2f2ee", p[0] - 3.5 * s, p[1] - 14 * s, 7 * s, 5 * s); box(g, c, p[0] - 4 * s, p[1] - 24 * s, 8 * s, 11 * s); disc(g, "#8a5a3c", p[0], p[1] - 27 * s, 2.9 * s); }); disc(g, "#ffffff", 184, 181, 3.4);
+      box(g, "#0d1a2e", 14, 12, 150, 21); box(g, "#c8202a", 14, 12, 4, 21); text(g, "HAR", 24, 27, "#ffffff", "800 13px sans-serif"); box(g, "#ffffff", 58, 12, 44, 21); text(g, "2 - 1", 80, 27, "#0d1a2e", "800 13px sans-serif", "center"); text(g, "LOW", 107, 27, "#ffffff", "800 13px sans-serif"); text(g, "67", 157, 27, "#ffd84a", "800 13px sans-serif", "right");
+    },
   });
   const MARQ = [["DIAMOND SEVENS", "#8a0f1c", "#ffd76a"], ["RIVER QUEEN", "#0f4a8a", "#ffe9a8"], ["MIDNIGHT GOLD", "#4a1a72", "#ffcf5a"], ["LUCKY ORCHARD", "#16663a", "#fff08a"]];
 
@@ -366,7 +423,7 @@
     });
   }
 
-  let _tex = null, _mat = null, _print = null;
+  let _tex = null, _mat = null, _plain = null, _print = null;
   function tex() {
     if (_tex) return _tex;
     _tex = CBZ.lazyCanvasTexture(W, H, paint, { name: "screens" });
@@ -376,6 +433,8 @@
   }
   // (vertexColors on: a fixture kit's corners carry a tint; a plain mesh's box carries white)
   function mat() { if (!_mat) { _mat = new THREE.MeshBasicMaterial({ map: tex(), vertexColors: true }); _mat.name = "screens"; _mat._shared = true; } return _mat; }
+  // the same for a mesh that carries no corner colours
+  function plain() { if (!_plain) { _plain = new THREE.MeshBasicMaterial({ map: tex() }); _plain.name = "screens:plain"; _plain._shared = true; } return _plain; }
   function print() { if (!_print) { _print = new THREE.MeshLambertMaterial({ map: tex(), vertexColors: true }); _print.name = "screens:print"; _print._shared = true; } return _print; }
   function uv(name) {
     let i = CELLS.indexOf(name), y0, y1, x0, w = CW; const p = 1.5, q = MORE[name];
@@ -399,5 +458,5 @@
   }
   // a lamp's colour as it should look: an unlit vertex colour is brightened on its way to the glass, and a red LED came out pink
   function lamp(hex) { const f = function (v) { return Math.round(255 * Math.pow(v / 255, 2.2)); }; return (f(hex >> 16 & 255) << 16) | (f(hex >> 8 & 255) << 8) | f(hex & 255); }
-  CBZ.screens = { lamp: lamp, mat: mat, print: print, uv: uv, map: map, box: boxOf, pick: pick, SETS: SETS, names: CELLS.concat(TOPS, Object.keys(MORE)) };
+  CBZ.screens = { lamp: lamp, mat: mat, plain: plain, print: print, uv: uv, map: map, box: boxOf, pick: pick, SETS: SETS, names: CELLS.concat(TOPS, Object.keys(MORE)) };
 })();

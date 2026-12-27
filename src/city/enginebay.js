@@ -428,7 +428,7 @@
       K.cyl("M", 0x4d4038, [0.29, 0.66, -0.12], [0.29, 0.66, -0.02], 0.11, 0.12, 12, 1);           // turbo: hot side, cold side, the pipes
       K.cyl("M", 0xb4b8bc, [0.29, 0.66, 0.02], [0.29, 0.66, 0.13], 0.125, 0.09, 12, 3);
       K.tube("M", 0xb4b8bc, [[0.29, 0.76, 0.06], [0.33, 0.95, 0.20], [0.30, 0.90, 0.46], [0.26, 0.80, 0.66]], 0.042, 8, 3);
-      K.tube("D", 0x121314, [[0.29, 0.66, 0.13], [0.34, 0.68, 0.24], [0.36, 0.84, 0.10], [0.36, 0.92, -0.34]], 0.055, 8, 3);
+      K.tube("D", 0x121314, [[0.29, 0.66, 0.13], [0.33, 0.69, 0.27], [0.36, 0.88, 0.24], [0.36, 0.93, -0.34]], 0.050, 8, 3);
       K.tube("M", 0x5b4636, [[0.29, 0.60, -0.10], [0.33, 0.42, -0.30], [0.33, 0.20, -0.52]], 0.05, 7, 3);
       K.cyl("D", 0xd8d9d6, [-0.27, 0.22, 0.02], [-0.27, 0.48, 0.02], 0.055, 0.055, 9, 3);          // filters, air compressor, fuel pump
       K.cyl("D", 0x1c3f7c, [-0.27, 0.22, 0.16], [-0.27, 0.46, 0.16], 0.055, 0.055, 9, 3);
@@ -776,10 +776,12 @@
     // -- the engine, turned and scaled to the room between the wells
     const LA = Math.abs(zE - zA), XA = lowOver(zA, zE) - 0.015, len = E.across ? Z.W : Z.L, wid = E.across ? Z.L : Z.W;
     const yF = F.q.floor((zA + zE) / 2) + 0.01;
-    let k = clamp(Math.min(LA / len, XA * 2 / wid), 0.42, F.len > 1.05 && XA > 0.6 ? 1.26 : 1.12), zc = (zA + zE) / 2, yT = 9;
+    // (a tractor's engine is as long as it is: under a short hood its tail runs back beneath the cowl, and finish() ends it at the firewall)
+    const LE = F.bare ? Math.max(LA, 1.46) : LA;
+    let k = clamp(Math.min(LE / len, XA * 2 / wid), 0.42, F.len > 1.05 && XA > 0.6 ? 1.26 : 1.12), zc = (zA + zE) / 2, yT = 9;
     for (let it = 0; it < 3; it++) {
       const hl = len * k / 2, hw = wid * k / 2 * 0.55;
-      zc = lerp(zA + d * hl, zE - d * hl, E.across ? 0.6 : front ? 0.42 : 0.35);
+      zc = hl * 2 > LA && F.bare ? zE - d * hl : lerp(zA + d * hl, zE - d * hl, E.across ? 0.6 : front ? 0.42 : 0.35);
       yT = lid(0, zc, hw, hl * 0.9);
       const kh = (yT - yF) / Z.H;
       if (k > kh * 1.25) k = Math.max(0.42, kh * 1.25);                                            // a sump may stand in the tray's well, no deeper
@@ -1229,7 +1231,9 @@
       lid.add(L);
       H.recs.push({ mesh: L, base: base, skin: true, own: true });
       H.tris += base.length / 9;
-      if (m.material._bodyPaint || m.material._playerCarOwned || base.length > skinArea) { if (!paint || m.material._bodyPaint) { paint = m.material; H.paintOf = m; } if (m.material._bodyPaint || !innerSrc) innerSrc = { geo: g, base: base }; skinArea = base.length; }
+      // the lid's own paint is the biggest painted piece on it (a stripe across the hood is paint too, and is not the hood)
+      const size = base.length + (m.material._bodyPaint ? 2e9 : m.material._playerCarOwned ? 1e9 : 0);
+      if (size > skinArea) { skinArea = size; paint = m.material; H.paintOf = m; innerSrc = { geo: g, base: base }; }
     }
     if (!H.recs.length) return null;                                                               // nothing of this body is a hood
     H.paint = paint; gather(H, lid);
