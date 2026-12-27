@@ -392,7 +392,7 @@
             "    m = 1.0 - smoothstep(0.17 - mbPF, 0.17 + mbPF, abs(fract(b) - 0.5));\n" +
             "    diffuseColor.rgb *= 1.0 - 0.45 * m * mbPS;\n" +
             "  } else {\n" +
-            "    m = smoothstep(0.70 - mbPF, 0.70 + mbPF, mbN(vec3(X * 1.3, A * 1.3, 7.1)));\n" +
+            "    m = smoothstep(0.66, 0.80 + mbPF, mbN(vec3(X * 1.7, A * 1.7 + 0.4 * sin(X * 3.0), 7.1)));\n" +
             "    diffuseColor.rgb *= 1.0 - 0.85 * m * mbPS;\n" +
             "  }\n" +
             "}")

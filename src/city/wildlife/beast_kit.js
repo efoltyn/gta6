@@ -226,7 +226,9 @@
   }
 
   // ---------------------------------------------------------------- the weld
-  function weld(A, B, k, share) {
+  // thin: B is a slip of a thing (a tail) that stands in A as it is; only its
+  // light and its coat run into A's
+  function weld(A, B, k, share, thin) {
     // two passes: each run's points against the other as it was drawn
     const go = function (P, Q, out) {
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
@@ -236,11 +238,11 @@
         if (p0[0] < lo[0] || p0[0] > hi[0] || p0[1] < lo[1] || p0[1] > hi[1] || p0[2] < lo[2] || p0[2] > hi[2]) continue;
         const F = field(Q, p0[0], p0[1], p0[2]), d = F.d;
         if (d >= k) continue;
-        if (d < -0.9 * k) { v.in = true; continue; }
-        const h = 1 - Math.abs(d) / k, bulge = h * h * k / 4;
+        const deep = d < -0.9 * k, h = deep ? 0 : 1 - Math.abs(d) / k, bulge = h * h * k / 4;
+        if (deep && !thin) v.in = true;
         // on the other's side of the line where they cross, this skin rises to
         // the union too and then goes under it
-        const f = d >= 0 ? 1 : smooth(-0.8 * k, -0.2 * k, d), off = d >= 0 ? bulge : (-d + bulge) * f - 0.25 * k * (1 - f);
+        const f = d >= 0 ? 1 : smooth(-0.8 * k, -0.2 * k, d), off = thin || deep ? 0 : d >= 0 ? bulge : (-d + bulge) * f - 0.25 * k * (1 - f);
         const w = d >= 0 ? 0.5 * h : 1 - 0.5 * h;
         const R = Q.R, a = R[F.i], b = R[Math.min(R.length - 1, F.i + 1)];
         out.push([v, off, w, F.nx, F.ny, F.nz, mixW(a.wts, b.wts, F.f), d, [Q, F.ca, F.sa, lerp(a.t || 0, b.t || 0, F.f)]]);
@@ -254,7 +256,7 @@
       if (q[1] > (v.lift || 0) || q[1] < 0) { v.lift = q[1]; v.x = v.o[0] + nx / l * q[1]; v.y = v.o[1] + ny / l * q[1]; v.z = v.o[2] + nz / l * q[1]; }
       if (w > v.h) { v.h = w; v.on = q[8]; v.wn = [q[3], q[4], q[5]]; v.wts = mixW(v.r.wts, q[6], w * (J === JA ? share : 1)); }
       v.k = Math.max(v.k || 0, k);
-      if (q[7] < -0.75 * k) v.in = true;
+      if (q[7] < -0.75 * k && !thin) v.in = true;
     }
   }
   // points by the cell of a grid r wide; near(x, y, z, fn(point, share 0..1))
@@ -273,18 +275,18 @@
      hair, the mean of all the skin near by: no line where they cross.
      lists of points with x y z, nx ny nz, optionally fx fy fz (the hair) */
   function settle(lists) {
-    let r = 0; const pts = [], out = [];
-    for (const V of lists) for (const v of V) if (!v.in) { pts.push(v); if (v.k > r && v.h > 0) r = v.k; }
+    let r = 0; const pts = [], under = [], out = [];
+    for (const V of lists) for (const v of V) if (v.in) under.push(v); else { pts.push(v); if (v.k > r && v.h > 0) r = v.k; }
     if (!r) return;
     const near = grid(pts, r * 1.25);
-    for (const v of pts) if (v.h > 0) {
+    for (const v of pts.concat(under)) if (v.h > 0) {        // (what went under still ends the last triangles that show)
       const q = [0, 0, 0, 0, 0, 0, 0];
       near(v.x, v.y, v.z, function (o, w) {
         if (o.nx * v.nx + o.ny * v.ny + o.nz * v.nz < -0.1) return;
         q[0] += o.nx * w; q[1] += o.ny * w; q[2] += o.nz * w; q[6] += w;
         if (o.fx != null) { q[3] += o.fx * w; q[4] += o.fy * w; q[5] += o.fz * w; }
       });
-      out.push([v, q]);
+      if (q[6] > 0) out.push([v, q]);
     }
     for (const o of out) {
       const v = o[0], q = o[1], f = smooth(0, 0.3, v.h), l = Math.hypot(q[0], q[1], q[2]) || 1;
@@ -333,7 +335,7 @@
     const L = {}, names = [];
     for (const k in spec.runs) { const p = spec.runs[k]; if (!p || (lod && p.o.lod === 0)) continue; p.id = k; L[k] = lay(p, lod); names.push(k); normals(L[k]); }
     if (spec.bump) for (const k of names) for (const v of L[k].V) { const h = spec.bump(k, v, lod); if (h) { v.x += v.nx * h; v.y += v.ny * h; v.z += v.nz * h; } }
-    for (const w of spec.welds || []) if (L[w[0]] && L[w[1]]) weld(L[w[0]], L[w[1]], w[2], w[3] == null ? 1 : w[3]);
+    for (const w of spec.welds || []) if (L[w[0]] && L[w[1]]) weld(L[w[0]], L[w[1]], w[2], w[3] == null ? 1 : w[3], w[1] === "tail");
     const P = [], N = [], C = [], SI = [], SW = [], F = [], UV = [], ix = [];
     const pat = spec.pattern && spec.pattern.on;
     for (const k of names) {
