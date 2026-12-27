@@ -454,21 +454,22 @@
   }
 
   /* THE ROD IN THIRD PERSON is seated on the body and both hands go to it: the
-     right to the reel seat, the left to the butt at his belt. (Hung off the
-     wrist, two metres of rod would swing with every breath of the arm.) */
-  const ROD_SEAT = [-0.17, 1.10, 0.40], ROD_BUTT = -0.36;
+     right to the reel seat, the left ahead of the reel, the butt outside his
+     right hip (at his belt the left arm could only reach it through him). Hung
+     off the wrist, two metres of rod would swing with every breath of the arm. */
+  const ROD_SEAT = [-0.14, 1.12, 0.34], ROD_FORE = 0.13;
   function tpRod(ch, prop) {
     const g = ch.group, k = 1 / (g.scale.x || 1), up = CBZ.fishRodLift ? CBZ.fishRodLift() : 0;
     if (prop.parent !== g) { g.add(prop); prop.scale.setScalar(k); }
     prop.position.set(ROD_SEAT[0] * k, (ROD_SEAT[1] + 0.12 * Math.max(0, up)) * k, (ROD_SEAT[2] - 0.10 * Math.max(0, up)) * k);
-    prop.rotation.set(Math.PI / 2 - ROD_UP - up, 0, 0.10);
+    prop.rotation.set(Math.PI / 2 - ROD_UP - up, 0, -0.22);
     prop.visible = true;
     if (!CBZ.charArmTo) return;
     try {
       prop.updateWorldMatrix(true, false);
       if (CBZ.charArmTo.rest) { CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo.rest(ch, "l", 0); }
       CBZ.charArmTo(ch, prop.localToWorld(_hand.set(0, 0, 0)), "r", 1);
-      CBZ.charArmTo(ch, prop.localToWorld(_hand.set(0, ROD_BUTT, 0)), "l", 1);
+      CBZ.charArmTo(ch, prop.localToWorld(_hand.set(0, ROD_FORE, 0)), "l", 1);
       if (ch.setHandPose) { ch.setHandPose("r", "grip"); ch.setHandPose("l", "grip"); }
     } catch (e) {}
   }
