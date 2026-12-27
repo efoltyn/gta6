@@ -205,6 +205,7 @@
                       plaster: 2.5, subway: 0.45, brick: 0.61, terrazzo: 2.0, ceiling: 2.4,
                       // the finishes of a house of state (interior_programs.js THE FINISH):
                       //   marble   one 1.2 m tile = four 60 cm slabs, veined, 1 mm joints
+                      //   stone    the same, unjointed: worktops, mantels, sills
                       //   parquet  one 1.2 m tile of oak herringbone, 7 x 40 cm blocks
                       //   veneer   1.6 m of quarter-cut walnut/oak: panelling, doors, desks
                       //   paint    0.8 m of eggshell on joinery (casings, skirtings, mouldings)
@@ -213,10 +214,10 @@
                       //   oil      a 1.2 m canvas of brushed paint (the portraits)
                       //   uph      0.5 m of upholstery weave (sofas, chairs): a tight
                       //            basket weave, no folds, no figure
-                      marble: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5,
+                      marble: 1.2, stone: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5,
                       //   grain    0.9 m of furniture timber, pale: the vertex colour is the wood
                       grain: 0.9 };
-  const TEX_SIZE = { wood: 1024, brick: 512, concrete: 512, carpet: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
+  const TEX_SIZE = { wood: 1024, brick: 512, concrete: 512, carpet: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512 };
   const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
@@ -401,7 +402,9 @@
     // ---- THE FINISHES OF A HOUSE OF STATE ----------------------------------
     // All painted near-neutral: the vertex colour (the room's own tint) is the
     // stone, the stain or the paint, so one canvas serves every room.
-    marble: function (x, n) {                        // honed white marble, 60 cm slabs, grey veining
+    // honed white stone, grey veining: one slab (a worktop, a mantel), or laid
+    // as 60 cm slabs (a floor, a wall)
+    stone: function (x, n) {
       const r = rnd(301), q = n / 2;
       x.fillStyle = "#f1efea"; x.fillRect(0, 0, n, n);
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
@@ -426,7 +429,9 @@
         }
       }
       noise(x, n, 0, 0.03, 9000, 1.0, 302);
-      // the joints: a 1 mm hairline with its catch-light
+    },
+    marble: function (x, n) {
+      PAINT.stone(x, n); const q = n / 2;            // the joints: a 1 mm hairline with its catch-light
       x.fillStyle = "rgba(70,68,64,0.45)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
       x.fillStyle = "rgba(255,255,255,0.35)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q + 1, 0, 1, n); x.fillRect(0, k * q + 1, n, 1); }
     },
@@ -556,7 +561,7 @@
   // no UVs and lands on the flat-colour bucket too. One program for all.
   const FIT_NOISE =
     "float fitH(vec3 p){ p = mod(p, 512.0); p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\n" +
-    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);\n" +
+    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = clamp(x - i, 0.0, 1.0); f = f * f * (3.0 - 2.0 * f);\n" +
     "  return mix(mix(mix(fitH(i), fitH(i + vec3(1.0,0.0,0.0)), f.x), mix(fitH(i + vec3(0.0,1.0,0.0)), fitH(i + vec3(1.0,1.0,0.0)), f.x), f.y),\n" +
     "             mix(mix(fitH(i + vec3(0.0,0.0,1.0)), fitH(i + vec3(1.0,0.0,1.0)), f.x), mix(fitH(i + vec3(0.0,1.0,1.0)), fitH(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z); }\n" +
     "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";

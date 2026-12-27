@@ -817,7 +817,7 @@
     };
     // a table and its chairs, as near (d, t) as the room allows; a smaller one
     // where the one asked for does not fit. Returns { d, t, len } or null.
-    // Its chairs reach 0.65 past its edge. Where it would cut the room in two
+    // Its chairs reach 0.73 past its edge. Where it would cut the room in two
     // (`splits`) it is turned a quarter, or stands with one long side against a
     // wall and its chairs on the other; `must`: a dining room has its table,
     // whatever is behind it. (`along`: it lies along d.)
@@ -830,30 +830,22 @@
       };
       const RING = [[0, 0]];
       for (let q = 1; q <= 6; q++) RING.push([q, 0], [-q, 0], [0, q], [0, -q], [q, q], [-q, -q], [q, -q], [-q, q]);
-      for (let L = len; L >= 0.85; L -= 0.3) {
+      for (const cut of must ? [false, true] : [false]) for (let L = len; L >= 0.85; L -= 0.3) {
         const n = L >= 1.9 ? Math.min(seats, 6) : L >= 1.3 ? Math.min(seats, 4) : Math.min(seats, 2);
         for (const al of [alongD, !alongD]) {
-          const hx = al ? L / 2 + 0.05 : deep / 2 + 0.65, ht = al ? deep / 2 + 0.65 : L / 2 + 0.05;
+          const hx = al ? L / 2 + 0.05 : deep / 2 + 0.73, ht = al ? deep / 2 + 0.73 : L / 2 + 0.05;
           for (const o of RING) {
             const dd = d + o[0] * 0.25, tt = t + o[1] * 0.25, body = { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht };
-            if (free(r, body) && !splits(r, body)) return set(L, al, 0, n, dd, tt, body);
+            if (free(r, body) && (cut || !splits(r, body))) return set(L, al, 0, n, dd, tt, body);
           }
         }
         for (const al of [alongD, !alongD]) for (const side of [1, -1]) {
           const lo = al ? r.t0 : r.d0, hi = al ? r.t1 : r.d1, c = side > 0 ? lo + deep / 2 + 0.03 : hi - deep / 2 - 0.03, want = al ? d : t;
           for (let q = 0; q <= 24; q++) {
-            const a = want + (q & 1 ? 1 : -1) * Math.ceil(q / 2) * 0.25, c0 = c - (side > 0 ? deep / 2 : deep / 2 + 0.65), c1 = c + (side > 0 ? deep / 2 + 0.65 : deep / 2);
+            const a = want + (q & 1 ? 1 : -1) * Math.ceil(q / 2) * 0.25, c0 = c - (side > 0 ? deep / 2 : deep / 2 + 0.73), c1 = c + (side > 0 ? deep / 2 + 0.73 : deep / 2);
             const body = al ? { d0: a - L / 2 - 0.05, d1: a + L / 2 + 0.05, t0: c0, t1: c1 } : { d0: c0, d1: c1, t0: a - L / 2 - 0.05, t1: a + L / 2 + 0.05 };
-            if (free(r, body) && !splits(r, body)) return set(L, al, side, Math.max(1, n >> 1), al ? a : c, al ? c : a, body);
+            if (free(r, body) && (cut || !splits(r, body))) return set(L, al, side, Math.max(1, n >> 1), al ? a : c, al ? c : a, body);
           }
-        }
-      }
-      if (must) for (let L = len; L >= 0.85; L -= 0.3) {
-        const n = L >= 1.9 ? Math.min(seats, 6) : L >= 1.3 ? Math.min(seats, 4) : Math.min(seats, 2);
-        const hx = (alongD ? L : deep) / 2 + (n > 2 || !alongD ? 0.5 : 0.1), ht = (alongD ? deep : L) / 2 + (n > 2 || alongD ? 0.5 : 0.1);
-        for (const o of RING) {
-          const dd = d + o[0] * 0.25, tt = t + o[1] * 0.25;
-          if (free(r, { d0: dd - hx, d1: dd + hx, t0: tt - ht, t1: tt + ht })) return set(L, alongD, 0, n, dd, tt, { d0: dd - hx + 0.1, d1: dd + hx - 0.1, t0: tt - ht + 0.1, t1: tt + ht - 0.1 });
         }
       }
       return null;

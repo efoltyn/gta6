@@ -5005,7 +5005,7 @@
            lock are the ones every street door has. */
         const dxl = -tx * L.side, dzl = -tz * L.side, th = Math.atan2(-dzl, dxl);
         const hf = (Math.sin(th) * nx + Math.cos(th) * nz) >= 0 ? 1 : -1;
-        const GK = KIT.leafGeometry(lw - 0.012, dh, hf);
+        const GK = KIT.leafGeometry(lw - 0.004, dh, hf);
         leaf = new THREE.Mesh(GK.wood, CBZ.cmat(opts.paint != null ? opts.paint : 0x24503a));
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
@@ -7373,7 +7373,7 @@
       // the man posted inside it or a passer-by in the yard
       if (dr) { dr.back = true; dr.home = true; doorRecs.push(dr); }
       FO.door(E, f, { t: backDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
-        "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
+        "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1, inside: !opts.house });
       backDoor.x = ld.x; backDoor.z = ld.z; backDoor.nx = ld.nx; backDoor.nz = ld.nz;
     }
     // Panel each solid stall riser directly below the real shop pane. The
@@ -7410,7 +7410,7 @@
       }
       doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
-          number: doorKind === "derelict" ? null : houseNo,
+          number: doorKind === "derelict" ? null : houseNo, inside: !opts.house,
           frameCol: doorKind === "derelict" ? 0x2b2824 : (doorKind === "office" || doorKind === "shop" ? 0x24282d : shadeHex(color, 0.45)),
           numberOver: doorKind === "shop",
           stoneCol: WPAL.stone, cheekCol: shadeHex(color, 0.92),

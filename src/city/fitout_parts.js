@@ -160,7 +160,7 @@
     casing(f, G.a0, G.a1, low ? 0 : y0 + 0.02, Math.min(y1, ceil - fy - W - 0.02), col, kind); if (low) return;
     const mid = (G.a0 + G.a1) / 2, w = G.a1 - G.a0, ex = kind ? 0.03 : 0.012, out = kind ? 0.06 : 0.045;
     f.put({ round: 0.01 }, mid, y0 + 0.006, 0.012 + out / 2, w + 2 * W + 2 * ex, 0.03, out, col, { mat: "paint", free: true });
-    for (const q of G.items) f((q[0] + q[1]) / 2, y0 + 0.006, 0.02 - deep / 2, q[1] - q[0], 0.03, deep, o.tile ? 0xf4f2ec : col, { mat: o.tile ? "marble" : "paint", faces: 4, free: true });
+    for (const q of G.items) f((q[0] + q[1]) / 2, y0 + 0.006, 0.02 - deep / 2, q[1] - q[0], 0.03, deep, o.tile ? 0xf4f2ec : col, { mat: o.tile ? "stone" : "paint", faces: 4, free: true });
     f(mid, y0 - 0.009 - W * 0.45, 0.02, w + 2 * W, W * 0.9, 0.016, col, M);
   }
 
@@ -548,7 +548,7 @@
     f.post(0, top - dy / 2, 0, 0.007, dy, 0x2a2724); const y = top - dy, st = o.style || (((x * 31 + z * 17) | 0) & 1 ? "drum" : "cone");
     if (st === "globe") { f.stand({ cyl: 1, seg: 10 }, 0, y - 0.03, 0, 0.07, 0.05, 0.07, metal); f.put({ form: FK.loft("globe", (function () { const R = []; const n = LOW ? 10 : 16; for (let i = 0; i <= n; i++) { const a = -PI / 2 + i / n * PI, w = i % n ? Math.cos(a) * 0.26 : 0; R.push([Math.sin(a) * 0.13, w, w]); } return R; })(), { seg: LOW ? 18 : 28 }) }, 0, y - 0.15, 0, 1, 1, 1, 0xfbf1da, { glow: true }); return true; }
     if (st === "drum") { f.stand({ lathe: "drum", seg: 20 }, 0, y - 0.24, 0, 0.4, 0.23, 0.4, sh, { mat: "uph" }); for (const a of [0, PI / 2]) f.put({ round: 0 }, 0, y - 0.014, 0, 0.36, 0.004, 0.004, metal, { turn: a }); f.put({ cyl: 1, seg: 20 }, 0, y - 0.236, 0, 0.37, 0.003, 0.37, 0xfff3d8, { glow: true }); return true; }
-    f.stand({ cyl: 0.7, seg: 10 }, 0, y - 0.07, 0, 0.055, 0.08, 0.055, metal); f.stand({ lathe: "bell", seg: 20 }, 0, y - 0.24, 0, 0.36, 0.2, 0.36, sh); f.put({ cyl: 1, seg: 16 }, 0, y - 0.205, 0, 0.3, 0.003, 0.3, 0xfff3d8, { glow: true }); return true;
+    f.stand({ cyl: 0.7, seg: 10 }, 0, y - 0.07, 0, 0.055, 0.08, 0.055, metal); f.stand({ lathe: "bell", seg: 20 }, 0, y - 0.24, 0, 0.36, 0.2, 0.36, sh); f.put({ cyl: 1, seg: 16 }, 0, y - 0.2, 0, 0.25, 0.003, 0.25, 0xfff3d8, { glow: true }); return true;
   }
   /* A CHANDELIER on its rod: a turned stem, S-curved arms, a candle on each,
      drops on the grand one (o.grand). */
@@ -582,7 +582,7 @@
   function kitchen(B, U, F, plan, salt, vacant) {
     const k = plan.kitchen, s = k.behindBath ? plan.sB : plan.sK, tier = plan.tier || (/messy|student|dealer/.test(plan.tenant || "") || vacant ? "poor" : "mid"), Q = KIT[tier], hh = function (i) { return H(salt, i, 0xC17); };
     const f = penAt(B, F, 0, k.tEdge, 0, -s, 1, 0), ceil = B.ceil - B.fy, d0 = k.d0, d1 = k.d1;
-    const body = plan.body == null ? pick(Q.body, hh(3)) : plan.body, topC = pick(Q.top, hh(4)), pl = pick(Q.pull, hh(5)), st = Q.style, wood = !!WOODEN[body], bm = wood ? "grain" : "paint", tm = topC === 0xb58a58 ? "grain" : tier === "poor" ? null : "marble", metal = Q.metal, FR = { style: st, pull: pl, metal: metal, mat: bm };
+    const body = plan.body == null ? pick(Q.body, hh(3)) : plan.body, topC = pick(Q.top, hh(4)), pl = pick(Q.pull, hh(5)), st = Q.style, wood = !!WOODEN[body], bm = wood ? "grain" : "paint", tm = topC === 0xb58a58 ? "grain" : tier === "poor" ? null : "stone", metal = Q.metal, FR = { style: st, pull: pl, metal: metal, mat: bm };
     const Z = 0.58, rich = tier === "rich", poor = tier === "poor";
     // ---- the fridge
     const fx = d0 + 0.35, fh = poor ? 1.62 : 1.84, fc = rich ? body : poor ? 0xf1efe8 : hh(6) < 0.5 ? 0xc6cace : 0xefefeb;
@@ -627,7 +627,7 @@
     if (butler) { f.put({ round: 0.012 }, sx, 0.795, 0.6, sw + 0.03, 0.235, 0.06, PORC); f.form(bowlForm(sw - 0.05, 0.4, 0.2, 9, 0.022), sx, 0.905, 0.365, PORC); f(sx, 0.905, 0.14, sw, 0.03, 0.05, PORC); } else f.form(bowlForm(sw - 0.05, 0.33, 0.17, 7, 0.028), sx, y0, 0.31, poor ? 0xc3c8cb : 0xb3b9bd);
     f.put({ cyl: 1, seg: 10 }, sx, y0 - (butler ? 0.212 : 0.168), 0.33, 0.07, 0.006, 0.07, 0x6e7478); tap(f, sx, y0, butler ? 0.09 : 0.085, rich ? "bridge" : "swan", rich ? BRASS : CHROME);
     // ---- the wall behind, the units on it, the hood
-    f(b0 + bL / 2, (y0 + 1.5) / 2 + 0.01, 0.0075, bL, 0.56, 0.015, poor ? 0xf1ecdf : rich ? 0xf4f0e8 : pick([0xffffff, 0xdfe7e2, 0xe9e2d2, 0xc9d6d8], hh(10)), { mat: rich ? "marble" : "subway", faces: 16 });
+    f(b0 + bL / 2, (y0 + 1.5) / 2 + 0.01, 0.0075, bL, 0.56, 0.015, poor ? 0xf1ecdf : rich ? 0xf4f0e8 : pick([0xffffff, 0xdfe7e2, 0xe9e2d2, 0xc9d6d8], hh(10)), { mat: rich ? "stone" : "subway", faces: 16 });
     const W0 = 1.46, W1 = Math.min(2.2, ceil - 0.1), WD = 0.33, shelfy = !poor && hh(11) < 0.45;
     const units = function (a, b, open) {
       const L = b - a, m = (a + b) / 2; if (L < 0.28) return; const nn = Math.max(1, Math.round(L / 0.46)), dw = L / nn;
@@ -693,7 +693,7 @@
       g(0, 0.05, D / 2 - 0.03, w - 0.02, 0.1, D - 0.08, shade(col, 0.4)); g(0, 0.37, D / 2 - 0.01, w, 0.54, D - 0.02, shade(col, 0.92), { mat: bm }); for (const e of [-1, 1]) g(e * (w / 2 - 0.01), 0.72, D / 2 - 0.01, 0.02, 0.16, D - 0.02, col, { mat: bm }); g(0, 0.72, D - 0.03, w, 0.16, 0.02, col, { mat: bm });
       const st = { style: tier === "poor" ? "slab" : brass ? "raised" : "shaker", pull: "knob", metal: met, mat: bm }, n = Math.max(2, Math.round(w / 0.32)); for (let i = 0; i < n; i++) front(g, -w / 2 + (i + 0.5) * w / n, 0.45, D - 0.02, w / n, 0.7, col, Object.assign({}, st, { side: i % 2 ? -1 : 1, hy: 0.22 }));
     }
-    cutTop(g, -w / 2 - 0.012, w / 2 + 0.012, 0, D + 0.02, 0.8, y, hole, topC, tier === "poor" ? null : "marble"); g(0, y + 0.04, 0.012, w + 0.02, 0.08, 0.018, topC, { mat: tier === "poor" ? null : "marble" });
+    cutTop(g, -w / 2 - 0.012, w / 2 + 0.012, 0, D + 0.02, 0.8, y, hole, topC, tier === "poor" ? null : "stone"); g(0, y + 0.04, 0.012, w + 0.02, 0.08, 0.018, topC, { mat: tier === "poor" ? null : "stone" });
     g.form(bowlForm(bw, 0.3, 0.13, 2.4, 0.016), 0, y, 0.26, PORC); g.put({ cyl: 1, seg: 8 }, 0, y - 0.128, 0.26, 0.04, 0.006, 0.04, met); tap(g, 0, y, 0.075, brass ? "swan" : "pillar", met);
     g.stand({ lathe: "bottle", seg: 8 }, w / 2 - 0.07, y, 0.1, 0.055, 0.15, 0.055, 0xd9b48a); g.stand({ lathe: "mug", seg: 8 }, -w / 2 + 0.08, y, 0.1, 0.07, 0.1, 0.07, 0xdfe6e4); for (let i = 0; i < 2; i++) g.tube([[-w / 2 + 0.08, y + 0.03, 0.1], [-w / 2 + 0.055 + i * 0.045, y + 0.19, 0.09 + i * 0.015]], 0.004, i ? 0x4f8fb8 : 0xd8584a, { seg: 4 });
     return y;
@@ -759,17 +759,17 @@
      a beam) | mid (painted timber, tile slips) | rich (carved marble). Returns
      { shelf: the mantel's height, deep: how far the breast stands out, w } */
   function fireplace(f, lx, tier, o) {
-    o = o || {}; const ceil = f.B.ceil - f.B.fy, W = o.w || (tier === "rich" ? 1.8 : 1.5), D = o.breast === false ? 0.1 : 0.34, ow = tier === "rich" ? 0.96 : 0.84, oh = tier === "rich" ? 0.82 : 0.72, wall = o.wall == null ? 0xe9e4da : o.wall, st = o.style || (tier === "poor" ? "brick" : tier === "mid" ? "timber" : "marble"), M = st === "marble" ? "marble" : st === "brick" ? "brick" : "paint", C = o.col == null ? (st === "marble" ? 0xf4f1ea : st === "brick" ? 0xc9b7a6 : 0xf3f0e8) : o.col, g = lx ? f.at(lx, 0) : f, WM = st === "brick" ? { mat: "brick" } : { mat: "plaster" }, WC = st === "brick" ? C : wall;
+    o = o || {}; const ceil = f.B.ceil - f.B.fy, W = o.w || (tier === "rich" ? 1.8 : 1.5), D = o.breast === false ? 0.1 : 0.34, ow = tier === "rich" ? 0.96 : 0.84, oh = tier === "rich" ? 0.82 : 0.72, wall = o.wall == null ? 0xe9e4da : o.wall, st = o.style || (tier === "poor" ? "brick" : tier === "mid" ? "timber" : "marble"), M = st === "marble" ? "stone" : st === "brick" ? "brick" : "paint", C = o.col == null ? (st === "marble" ? 0xf4f1ea : st === "brick" ? 0xc9b7a6 : 0xf3f0e8) : o.col, g = lx ? f.at(lx, 0) : f, WM = st === "brick" ? { mat: "brick" } : { mat: "plaster" }, WC = st === "brick" ? C : wall;
     // the breast, open for the fire
     for (const e of [-1, 1]) g(e * (ow / 2 + (W - ow) / 4), ceil / 2, D / 2, (W - ow) / 2, ceil, D, WC, Object.assign({ faces: 19 }, WM)); g(0, (oh + ceil) / 2, D / 2, ow, ceil - oh, D, WC, Object.assign({ faces: 24 }, WM));
     const bk = { mat: "brick" }, soot = 0x5a4c44, fd = Math.max(0.26, D - 0.03); for (const e of [-1, 1]) g(e * (ow / 2 - 0.03), oh / 2, D - fd / 2 - 0.002, 0.06, oh, fd, soot, Object.assign({ faces: e < 0 ? 1 : 2 }, bk)); g(0, oh / 2, D - fd, ow, oh, 0.02, shade(soot, 0.7), Object.assign({ faces: 16 }, bk)); g(0, 0.02, D - fd / 2, ow, 0.03, fd, 0x2c2724, { faces: 4 }); g(0, oh - 0.012, D - fd / 2, ow, 0.02, fd, 0x14110f, { faces: 8 });
     // the hearth
-    g.put({ round: 0.008 }, 0, 0.022, D + 0.2, W + 0.12, 0.044, 0.42, st === "marble" ? 0xdcd6ca : st === "brick" ? 0xb39c8a : 0x4a4a4c, { mat: st === "brick" ? "brick" : "marble" });
+    g.put({ round: 0.008 }, 0, 0.022, D + 0.2, W + 0.12, 0.044, 0.42, st === "marble" ? 0xdcd6ca : st === "brick" ? 0xb39c8a : 0x4a4a4c, { mat: st === "brick" ? "brick" : "stone" });
     let shelf = 1.2;
     if (st === "brick") { shelf = 1.3; g.put({ round: 0.018 }, 0, shelf - 0.075, D + 0.1, W + 0.16, 0.15, 0.24, 0x6a4a30, { mat: "grain" }); for (const e of [-1, 1]) g.put({ round: 0.01 }, e * (W / 2 - 0.15), shelf - 0.22, D + 0.06, 0.12, 0.14, 0.14, 0x5d4029, { mat: "grain" }); }
     else {
       const pw = 0.19, x = ow / 2 + pw / 2 + 0.045, slip = st === "marble" ? 0x3b4a44 : pick([0x3f5b63, 0x7a3a30, 0x2f3f39, 0xd9d2c2], H(lx * 7 + (o.seed || 0), 2, 0xF1)); shelf = oh + 0.4;
-      g(0, oh + 0.025, D + 0.008, ow + 0.09, 0.05, 0.016, slip, { mat: st === "marble" ? "marble" : "subway" }); for (const e of [-1, 1]) g(e * (ow / 2 + 0.022), oh / 2, D + 0.008, 0.045, oh, 0.016, slip, { mat: st === "marble" ? "marble" : "subway" });
+      g(0, oh + 0.025, D + 0.008, ow + 0.09, 0.05, 0.016, slip, { mat: st === "marble" ? "stone" : "subway" }); for (const e of [-1, 1]) g(e * (ow / 2 + 0.022), oh / 2, D + 0.008, 0.045, oh, 0.016, slip, { mat: st === "marble" ? "stone" : "subway" });
       for (const e of [-1, 1]) {
         g.put({ round: 0.004 }, e * x, 0.12, D + 0.045, pw + 0.03, 0.155, 0.09, C, { mat: M }); g.form(FK.panel(pw, oh - 0.12, 0.065, { rail: 0.035, deep: 0.014, bev: 0.008, raise: st === "marble" }), e * x, 0.2 + (oh - 0.12) / 2, D, C, { mat: M });
         g.put({ round: 0.004 }, e * x, oh + 0.17, D + 0.045, pw + 0.02, 0.18, 0.09, C, { mat: M }); g.put({ form: FK.pose(FK.shape({ lathe: "disc", seg: 14 }, 0.12, 0.02, 0.12), PI / 2, 0, 0) }, e * x, oh + 0.17, D + 0.098, 1, 1, 1, C, { mat: M });
@@ -795,10 +795,10 @@
   function coat(B, x, y, z, nx, nz, col, o) {
     o = o || {}; const f = facing(B, x, y, z, nx, nz), L = o.long ? 1.05 : 0.8, n = LOW ? 14 : 24; peg(B, x, y, z, nx, nz, 0.075, o.peg);
     const G = FK.sheet("coat" + (o.long ? 1 : 0) + "|" + n, n, 9, function (u, v) {
-      const a = u * 2 * PI, t = v, k = t > 0.93 ? 0.1 + (1 - t) * 1.2 : 0.185 + 0.045 * (1 - t) - 0.03 * Math.max(0, 1 - Math.abs(t - 0.52) * 4), c = Math.cos(a), s = Math.sin(a), fold = (1 - t) * 0.012 * Math.sin(a * 7 + 1), front = s > 0.2 && Math.abs(c) < 0.1 ? 0.78 : 1;
+      const a = -u * 2 * PI, t = v, k = t > 0.93 ? 0.1 + (1 - t) * 1.2 : 0.185 + 0.045 * (1 - t) - 0.03 * Math.max(0, 1 - Math.abs(t - 0.52) * 4), c = Math.cos(a), s = Math.sin(a), fold = (1 - t) * 0.012 * Math.sin(a * 7 + 1), front = s > 0.2 && Math.abs(c) < 0.1 ? 0.78 : 1;
       return [c * (k + fold), (t - 1) * L, s * ((t > 0.93 ? 0.045 : 0.062 + 0.025 * (1 - t)) + fold), (0.8 + 0.2 * Math.max(0, s)) * front * (0.94 + 6 * fold)];
     });
-    f.form(FK.flip(G), 0, -0.05, 0.085, col, { mat: "uph" });
+    f.form(G, 0, -0.05, 0.085, col, { mat: "uph" });
     for (const e of [-1, 1]) { f.form(FK.loft("sleeve", [[-0.62, 0, 0], [-0.62, 0.078, 0.085, { z: 0.035, sharp: 1 }], [-0.55, 0.084, 0.09, { z: 0.03 }], [-0.3, 0.095, 0.1, { z: 0.012 }], [-0.05, 0.1, 0.105], [0, 0.05, 0.07], [0.012, 0, 0]], { seg: 9 }), e * 0.205, -0.13, 0.085, shade(col, 0.94), { mat: "uph" }); f.put({ round: 0.004 }, e * 0.095, -0.1 - L * 0.6, 0.166, 0.115, 0.032, 0.012, shade(col, 0.84), { mat: "uph" }); f.put({ form: FK.pose(FK.shape({ soft: 0.01 }, 0.06, 0.19, 0.016), 0.12, 0, e * 0.32) }, e * 0.058, -0.17, 0.145, 1, 1, 1, shade(col, 0.88), { mat: "uph" }); }
     f.put({ form: FK.loft("collar", [[-0.03, 0.17, 0.12, { sharp: 1 }], [0.03, 0.14, 0.09], [0.034, 0.1, 0.05], [0.005, 0.1, 0.05]], { seg: 12 }) }, 0, -0.045, 0.082, 1, 1, 1, shade(col, 0.82), { mat: "uph" }); for (let i = 0; i < 4; i++) f.put({ form: FK.pose(FK.shape({ cyl: 1, seg: 7 }, 0.022, 0.005, 0.022), PI / 2, 0, 0) }, 0.028, -0.28 - i * (L - 0.42) / 4, 0.158 + i * 0.006, 1, 1, 1, shade(col, 0.45));
   }
@@ -806,7 +806,7 @@
   function garment(B, x, y, z, wx, wz, col, o) {
     o = o || {}; const f = pen(B, x, z, Math.atan2(-wz, wx), { y: y }), L = o.len || 0.72, n = LOW ? 10 : 16;
     f.tube([[0, -0.045, 0], [0, 0, 0], [0.012, 0.022, 0], [0.026, 0.012, 0], [0.024, -0.002, 0]], 0.0025, 0x9a9690, { seg: 4 }); f.tube([[-0.2, -0.095, 0], [-0.1, -0.058, 0], [0, -0.045, 0], [0.1, -0.058, 0], [0.2, -0.095, 0]], 0.0085, o.hanger == null ? 0x8a6a48 : o.hanger, { seg: 5 });
-    f.form(FK.flip(FK.sheet("garm" + Math.round(L * 50) + "|" + n, n, 6, function (u, v) { const a = u * 2 * PI, c = Math.cos(a), s = Math.sin(a), k = v > 0.92 ? 0.07 + (1 - v) * 1.8 : 0.212 - 0.03 * v + 0.012 * (1 - v), fo = (1 - v) * 0.009 * Math.sin(a * 5); return [c * k, (v - 1) * L - (v > 0.92 ? (1 - v) * 0.5 : 0.04), s * (0.022 + 0.012 * (1 - v)) + fo * Math.sign(s), 0.82 + 0.18 * Math.abs(s) + 8 * fo]; })), 0, -0.04, 0, col, { mat: "uph" });
+    f.form(FK.sheet("garm" + Math.round(L * 50) + "|" + n, n, 6, function (u, v) { const a = -u * 2 * PI, c = Math.cos(a), s = Math.sin(a), k = v > 0.92 ? 0.07 + (1 - v) * 1.8 : 0.212 - 0.03 * v + 0.012 * (1 - v), fo = (1 - v) * 0.009 * Math.sin(a * 5); return [c * k, (v - 1) * L - (v > 0.92 ? (1 - v) * 0.5 : 0.04), s * (0.022 + 0.012 * (1 - v)) + fo * Math.sign(s), 0.82 + 0.18 * Math.abs(s) + 8 * fo]; }), 0, -0.04, 0, col, { mat: "uph" });
   }
   // a pair on the floor; o.boots
   function shoes(B, x, fy, z, nx, nz, col, o) {
@@ -850,7 +850,7 @@
   /* ======================================================================== WHAT STANDS ON ITS OWN (the pen's origin the middle of it, +z its front) */
   // a kitchen's island, len by 0.92: cupboards and drawers toward -z, a board back and an overhang for stools toward +z
   function islandUnit(f, len, o) {
-    o = o || {}; const Q = KIT[o.tier] || KIT.mid, body = o.body == null ? pick(Q.body, H(o.seed || 0, 3, 0xC19)) : o.body, topC = o.top == null ? Q.top[0] : o.top, wood = !!WOODEN[body], M = { mat: wood ? "grain" : "paint" }, g = f.at(0, 0, PI), n = Math.max(2, Math.round(len / 0.6)), w = len / n, tm = topC === 0xb58a58 ? "grain" : "marble";
+    o = o || {}; const Q = KIT[o.tier] || KIT.mid, body = o.body == null ? pick(Q.body, H(o.seed || 0, 3, 0xC19)) : o.body, topC = o.top == null ? Q.top[0] : o.top, wood = !!WOODEN[body], M = { mat: wood ? "grain" : "paint" }, g = f.at(0, 0, PI), n = Math.max(2, Math.round(len / 0.6)), w = len / n, tm = topC === 0xb58a58 ? "grain" : "stone";
     f(0, 0.05, -0.02, len - 0.1, 0.1, 0.52, shade(body, 0.35)); f(0, 0.49, -0.02, len, 0.78, 0.6, shade(body, 0.92), M);
     for (let i = 0; i < n; i++) { const x = -len / 2 + w * (i + 0.5); if (i % 2) { let y = 0.1; for (const q of [0.28, 0.28, 0.22]) { front(g, x, y + q / 2, 0.32, w, q, body, { style: Q.style, pull: Q.pull[0], metal: Q.metal, mat: M.mat }); y += q; } } else front(g, x, 0.49, 0.32, w, 0.78, body, { style: Q.style, pull: Q.pull[0], metal: Q.metal, mat: M.mat, side: i % 4 ? 1 : -1, hy: 0.25 }); }
     const m = Math.max(2, Math.round(len / 0.75)); for (let i = 0; i < m; i++) f.form(FK.panel(len / m - 0.01, 0.76, 0.016, { rail: 0.07, deep: 0.009, bev: 0.004 }), -len / 2 + (i + 0.5) * len / m, 0.49, 0.28, body, M);

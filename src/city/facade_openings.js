@@ -458,7 +458,8 @@
     // Beaded door stop on the street side, returning to the interior at
     // the plaster line. Only the stationary jamb carries it. No member
     // crosses the path of the moving leaf or fills a transom.
-    if (dr.depth > 0.12 && jTop > yb + 1.6) {
+    // (o.inside false: the rooms behind it case their own doors, city/fitout_house.js)
+    if (dr.depth > 0.12 && jTop > yb + 1.6 && o.inside !== false) {
       const metal = kind === "house" || kind === "townhouse" ? 0xb79863 :
         kind === "office" || kind === "shop" ? 0x879197 : 0x645c51;
       for (const s of [-1, 1]) {

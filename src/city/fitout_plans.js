@@ -386,7 +386,7 @@
     }
     FP.slab(B, whole, fy, L.floor[0], L.floor[1], { holes: holes, turn: U.alongX ? false : true });
     FP.slab(B, whole, ceil - 0.01, "plaster", L.ceil, { down: true, holes: up });
-    if (bt) { const p = F.P(bt.doorD, bt.tWall), w = bt.doorW || 0.96; B.box(p.x, fy + 0.007, p.z, F.wx(w, 0.13), 0.014, F.wz(w, 0.13), L.cls ? 0xe4ded2 : 0xb9a878, L.cls ? { mat: "marble" } : null); }
+    if (bt) { const p = F.P(bt.doorD, bt.tWall), w = bt.doorW || 0.96; B.box(p.x, fy + 0.007, p.z, F.wx(w, 0.13), 0.014, F.wz(w, 0.13), L.cls ? 0xe4ded2 : 0xb9a878, L.cls ? { mat: "stone" } : null); }
 
     // ---- THE KITCHEN, or a guest room's entry -------------------------------------
     if (kt) { FP.kitchen(B, U, F, plan, salt, vacant); if (!vacant && !kt.behindBath && kt.d1 > 2.4) FP.wallClock(L.pen(0, 0, 1, 0), sK * Math.min(0.95, Math.abs(plan.edgeK) - 0.2), Math.min(2.3, top - 0.25), 0.26, L.cls ? 0x3f6076 : 0x2a2a2c); }

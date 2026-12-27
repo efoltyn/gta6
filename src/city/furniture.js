@@ -153,10 +153,6 @@
 
   const HALF_PI = Math.PI / 2;
   const EPS_CUSHION = 0.02;          // 2cm — the audit's mismatch tolerance
-  // Minimum AIR between a display's rear face and its bezel. The old screen
-  // boxes touched or intersected the bezel by 0-10mm, which depth-fought after
-  // batching. Physical separation survives every material/batch path.
-  const SCREEN_GAP = 0.025;
 
   // ---- THE PALETTE — existing colour buckets ONLY (interior_programs.js's P
   // and buildings.js's roomKit furniture sets). Minting a new hex here would
