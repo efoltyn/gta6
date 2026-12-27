@@ -8191,6 +8191,8 @@
   const _lrP = new THREE.Vector3(), FLEX = [-0.35, 0.7];      // (FLEX: how far an ankle goes in a shoe that does not say)
   function legRootsFollow(ch) {
     if (!ch || !ch.body || !ch.parts || !ch.parts.ll || !ch.parts.rl || !ch.profile) return;
+    const back = ch._sp && CBZ.spine.locks(ch);
+    if (back) CBZ.spine.lock(ch);
     ch.body.updateMatrix();
     const hy = hipYOf(ch);
     for (let i = 0; i < 2; i++) {
@@ -8198,7 +8200,8 @@
       // (the pelvis's own turn against the chest, animChar: the hip joint on
       // the side of the leading leg goes forward with it)
       const pa = ch._pelvYaw || 0;
-      _lrP.set(pa ? sx * Math.cos(pa) : sx, hy + sx * (ch._pelvR || 0), pa ? -sx * Math.sin(pa) : 0).applyMatrix4(ch.body.matrix);
+      _lrP.set(pa ? sx * Math.cos(pa) : sx, sx * (ch._pelvR || 0), pa ? -sx * Math.sin(pa) : 0);
+      if (back) CBZ.spine.hip(ch, _lrP); else { _lrP.y += hy; _lrP.applyMatrix4(ch.body.matrix); }
       leg.position.copy(_lrP);
     }
     ch._legRootsMoved = true;
@@ -8220,6 +8223,7 @@
   }
   function lockCharacterHips(ch) {
     if (!ch || !ch.body) return;
+    if (ch._sp && CBZ.spine.locks(ch)) return CBZ.spine.lock(ch);        // hips and chest apart (entities/spine.js)
     const hy = hipYOf(ch);
     _hipPivot.set(0, hy, 0).applyEuler(ch.body.rotation);
     const nx = -_hipPivot.x;
@@ -9243,6 +9247,7 @@
     }
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0; ch._pelvR = 0;
+    if (ch._sp) CBZ.spine.tick(ch, dt);
     const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
     if (easing) armsEase(ch, dt);
