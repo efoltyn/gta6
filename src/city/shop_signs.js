@@ -149,7 +149,9 @@
     "    float ink = smoothstep( aa, - aa, d ), bar = smoothstep( aa, - aa, abs( p.y + hs.y - 0.085 ) - 0.016 ) * step( 0.5, sgF.w );\n" +
     "    vec3 c = mix( paint, sgE.rgb, bar ); c = mix( c, sgC.rgb, ink );\n" +
     "    float tube = 0.80 + 0.20 * cos( p.y / hs.y * 6.283 ), edge = smoothstep( 0.0, 0.09, in1 );\n" +
-    "    sgGlow = c * ( 0.12 + 1.9 * sgNight * tube * ( 0.72 + 0.28 * edge ) ) * ( 1.0 - onRim );\n" +
+    // (lit from behind, a pale sheet comes up just short of white and the coloured film on it lets through half as much, or the name drowns)
+    "    float gain = min( 1.9, 0.86 / max( max( c.r, c.g ), max( c.b, 0.05 ) ) ) * ( 1.0 - 0.6 * ink * step( dot( sgC.rgb, vec3( 0.3, 0.6, 0.1 ) ), dot( paint, vec3( 0.3, 0.6, 0.1 ) ) ) );\n" +
+    "    sgGlow = c * ( 0.12 + gain * sgNight * tube * ( 0.72 + 0.28 * edge ) ) * ( 1.0 - onRim );\n" +
     "    c *= 1.0 - 0.35 * exp( - max( in1 - rim, 0.0 ) / 0.012 );\n" +
     "    float s = in1 / rim; vec3 alu = vec3( 0.60, 0.61, 0.62 ) * ( s < 0.25 ? 1.12 : 0.92 );\n" +
     "    if ( s < 0.25 && px < 0.012 ) n = normalize( N + ( hs.x - abs( p.x ) < hs.y - abs( p.y ) ? T * sign( p.x ) : vec3( 0.0, sign( p.y ), 0.0 ) ) );\n" +
@@ -234,7 +236,7 @@
           .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize( ( viewMatrix * vec4( sgOut, 0.0 ) ).xyz );")
           .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += sgGlow;");
       };
-      m.customProgramCacheKey = function () { return "shop-sign-3"; };
+      m.customProgramCacheKey = function () { return "shop-sign-4"; };
       return m;
     };
     const m = make(false); let sheet = null;

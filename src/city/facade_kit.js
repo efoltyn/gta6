@@ -1539,10 +1539,10 @@
       if (!onFace || y0 > HH || y1 < 0 ||
           tC - tH > HW || tC + tH < -HW) {
         if (onFace && proud > deepest && proud < 6.5 &&
-            Math.abs(tC) < HW + 0.28 + tH && y0 < HH - 0.3 && y1 > 0.6) deepest = proud;   // what the jamb stands against, and no portal further out (its jambs stood free in it like two half-open doors); a step under 0.6 m is walked over, not framed
+            Math.abs(tC) < HW + 0.28 + tH && y0 < HH / 2 && y1 > 0.6) deepest = proud;   // what the jamb stands against, and no portal further out (its jambs stood free in it like two half-open doors); a step under 0.6 m is walked over, not framed
         return realDbox.apply(this, arguments);
       }
-      if (proud > deepest && proud < 6.5 && y1 > 0.6 && y0 < HH - 0.3) deepest = proud;      // (nor a porch roof over its head)
+      if (proud > deepest && proud < 6.5 && y1 > 0.6 && y0 < HH / 2) deepest = proud;      // (nor an eave over its head)
       if (tH * 2 > wallSpan && h > 0.5) { wallSpan = tH * 2; wallCol = col; }
       // ---- the box crosses the doorway: emit what is left of it ----------
       const t0 = tC - tH, t1 = tC + tH;
