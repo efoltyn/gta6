@@ -257,7 +257,7 @@
         for (const q of [["l", 0, -1], ["r", 0.5, 1]]) { const u = (me.dc + q[1]) % 1, off = u < 0.55 ? Math.sin(u / 0.55 * Math.PI) : 0; F.local(me, q[2] * (0.16 + 0.3 * off), 0.34 + 0.42 * off, 0.62 - 0.42 * off, _w); F.hand(me, q[0], _w.x, _w.y, _w.z, 1); }
       } else if (me.reach) {
         const r = me.reach, a = r.a, x = a ? a.pos.x : r.x, y = a ? a.pos.y + 1.12 : r.y + 0.1, z = a ? a.pos.z : r.z; r.t += dt; F.hand(me, "r", x, y, z, Math.sin(clamp(r.t / 0.9, 0, 1) * Math.PI)); me.yaw += clamp(wrap(Math.atan2(x - me.pos.x, z - me.pos.z) - me.yaw), -dt * 6, dt * 6); if (r.t > 0.9) me.reach = null;
-      } else if (me.under && F.jolt() > 0.12) { const k = Math.min(1, F.jolt() * 2.2); ch.body.rotation.x += 0.28 * k; me.group.updateMatrixWorld(true); F.local(me, -0.17, 1.42, 0.24, _w); F.hand(me, "l", _w.x, _w.y, _w.z, k); F.local(me, 0.17, 1.42, 0.24, _w); F.hand(me, "r", _w.x, _w.y, _w.z, k); }
+      } else if (me.under && F.jolt() > 0.12) { const k = Math.min(1, F.jolt() * 2.2); ch.body.rotation.x += 0.28 * k; me.group.updateMatrixWorld(true); F.local(me, -0.085, 1.66, 0.12, _w); F.hand(me, "l", _w.x, _w.y, _w.z, k); F.local(me, 0.085, 1.66, 0.12, _w); F.hand(me, "r", _w.x, _w.y, _w.z, k); }
     }
 
     // ============================================================ YOUR EYES

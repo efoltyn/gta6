@@ -446,8 +446,8 @@
     // and at a glancing angle sooner: a pixel out there covers so many metres of
     // water that a wave in it is a hatching pattern and not a wave
     "  float foot = dist * dist / (max(toCam.y, 1.5) * 620.0);",
-    "  float fA = 1.0 - smoothstep(9.0, 60.0, foot);",
-    "  float fB = 1.0 - smoothstep(2.0, 13.0, foot);",
+    "  float fA = 1.0 - smoothstep(4.0, 26.0, foot);",
+    "  float fB = 1.0 - smoothstep(0.8, 5.0, foot);",
     "  float fC = (1.0 - smoothstep(120.0, 900.0, dist)) * (1.0 - smoothstep(0.7, 4.0, foot));",
     "  float fD = (1.0 - smoothstep(25.0, 260.0, dist)) * (1.0 - smoothstep(0.2, 1.2, foot));",
     "  float fAll = 1.0 / (1.0 + dist * 0.00035);",
@@ -462,8 +462,8 @@
     "  vec3 R = reflect(-V, N);",
     // the waves too small to see still tip the mirror: it shows sky from higher up, and the sun as a long smear
     "  float lost = 1.0 - 0.5 * (fA + fB);",
-    "  R.y = abs(R.y) + 0.13 * lost;",
-    "  vec3 sky = mix(uSkyBot, uSkyTop, pow(R.y, uSkyExp));",
+    "  R.y = abs(R.y);",
+    "  vec3 sky = mix(uSkyBot, uSkyTop, pow(R.y + 0.13 * lost, uSkyExp));",
     // water body: deep colour, lifted by light scattered up through wave faces
     "  float sunUp = clamp(L.y, 0.0, 1.0);",
     "  float scat = pow(clamp(dot(N, L) * 0.5 + 0.5, 0.0, 1.0), 3.0);",
@@ -474,7 +474,7 @@
     "  vec3 col = mix(body, sky, F * mix(0.85, 1.0, shadow));",
     // sun: tight glitter plus a broad sheen, both shadowed
     "  float rl = max(dot(R, L), 0.0);",
-    "  float spec = pow(rl, 900.0) * 7.0 * (1.0 - lost) + pow(max(dot(normalize(vec3(R.x, R.y - 0.13 * lost, R.z)), L), 0.0), 60.0) * 0.5 * lost + pow(rl, 90.0) * 0.35 + pow(rl, 12.0) * 0.05;",
+    "  float spec = pow(rl, 900.0) * 7.0 * (1.0 - lost) + pow(rl, 90.0) * mix(0.35, 0.16, lost) + pow(rl, 12.0) * 0.05;",
     "  col += uSunCol * spec * shadow * mix(0.35, 1.0, fAll);",
     // surf: a white edge at the wall and broken bands washing in
     "  float fwid = fw + dist * 0.004;",

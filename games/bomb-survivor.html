@@ -162,7 +162,7 @@ if (WANT_AIRPORT) NEEDS.push("airport");
 
 CBZ.studio.need(NEEDS).then(function () {
 const CBZ = window.CBZ, THREE = window.THREE;
-CBZ.CONFIG = CBZ.CONFIG || {}; CBZ.CONFIG.RAGDOLL_ANY_MODE = true;       // (a man thrown by a blast is thrown, here too)
+CBZ.CONFIG = CBZ.CONFIG || {}; CBZ.CONFIG.RAGDOLL_ANY_MODE = true; CBZ.CONFIG.FURNISH_DETAIL = false;       // (a man thrown by a blast is thrown, here too)
 const el = function (id) { return document.getElementById(id); };
 function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
 function wrapPi(a) { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; }
@@ -358,8 +358,28 @@ function lamps() {
   dark = phase !== "title" && !(phase === "air" && air.t < 17) || !G.city.power();
   PANES.sky = CBZ.nightAmount = phase === "title" ? 0.7 : G.nightK; PANES.lit = !dark; CBZ.litAmount = dark ? 0 : 1;
 }
+/* WHAT IS TOO FAR OFF TO SEE. The sills on a house four kilometres behind the
+   tail and the road wheels of a tank on the far island are not sent to be
+   drawn; most of the first night is flown a long way from all of it. */
+let FAR = null, farT = 0; const INNER = { minX: TOWN_RECT.minX + 40, maxX: TOWN_RECT.maxX - 40, minZ: TOWN_RECT.minZ + 40, maxZ: TOWN_RECT.maxZ - 40 };      // (the rocks below the quay: only from the quay)
+function farOff(dt) {
+  if ((farT -= dt) > 0) return; farT = 0.35;
+  if (!FAR) {
+    const mid = function (r) { return { x: (r.minX + r.maxX) / 2, z: (r.minZ + r.maxZ) / 2, on: true, L: [], r: Math.hypot(r.maxX - r.minX, r.maxZ - r.minZ) / 2 }; };
+    FAR = { trim: mid(TOWN_RECT), rocks: mid(TOWN_RECT), base: mid(BASE_RECT), port: mid(PORT_RECT) };
+    CBZ.scene.traverse(function (o) {
+      if (/^(facade-trim|bombBollards|town-tactile)/.test(o.name)) FAR.trim.L.push(o);
+      else if (/^(bombRipRap|bombLadders)/.test(o.name)) FAR.rocks.L.push(o);
+      else if (/^(m1_abrams|fmtv|uh60|a400m|b52|ah64|airframe:|fort-brandt\/base-(hesco|containers))/.test(o.name) && !(o.parent && /^(m1_abrams|fmtv|uh60|a400m|b52|ah64|airframe:)/.test(o.parent.name)) && o.visible) {
+        let far = null; o.updateWorldMatrix(true, false); const e = o.matrixWorld.elements; far = inRect(BASE_RECT, e[12], e[14]) ? FAR.base : inRect(PORT_RECT, e[12], e[14]) ? FAR.port : null; if (far) far.L.push(o);
+      }
+    });
+  }
+  const c = cam.position, dark2 = phase === "ground" && gr.phase() !== "dawn";
+  for (const k in FAR) { const f = FAR[k], town = k === "trim" || k === "rocks", on = !(dark2 && k !== "trim" && !(k === "rocks" && !inRect(INNER, c.x, c.z))) && Math.hypot(c.x - f.x, c.y, c.z - f.z) < f.r + (town ? 1300 : 1000); if (on !== f.on) { f.on = on; for (const o of f.L) o.visible = on; } }
+}
 function frame(dt) {
-  pt += dt; lamps(); G.city.curtains(dark ? phase === "ground" && gr.phase() === "dawn" ? 0.35 : 1 : 0, PANES.sky, dt, phase === "air" ? 0.11 : phase === "ground" ? 0.06 : 9); G.snd.step(dt); G.snd.tick(dt);
+  pt += dt; farOff(dt); lamps(); G.city.curtains(dark ? phase === "ground" && gr.phase() === "dawn" ? 0.35 : 1 : 0, PANES.sky, dt, phase === "air" ? 0.11 : phase === "ground" ? 0.06 : 9); G.snd.step(dt); G.snd.tick(dt);
   if (phase === "title") title(dt);
   else if (phase === "air") {
     G.ctlFly.step(dt); air.step(dt); if (pt < 1.2) black.style.opacity = String(clamp(1.2 - pt, 0, 1));

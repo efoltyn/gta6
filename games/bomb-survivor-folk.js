@@ -27,7 +27,7 @@
     const THREE = G.THREE, CBZ = G.CBZ, clamp = G.clamp, wrap = G.wrapPi, fx = G.fx, C = G.city, K = G.plane, S = G.snd, micro = CBZ.micro, cam = CBZ.camera, MV = CBZ.moves, PHONE = !!CBZ.studio.touchDevice;
     const h01 = CBZ.hash01, rnd = Math.random, F = { all: [], civs: [], crews: [], fire: null, shelters: [], trapped: [], alarm: false, clear: false, t: 0, saved: 0, dug: 0 };
     const matV = new THREE.MeshLambertMaterial({ vertexColors: true }), _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _m = new THREE.Matrix4(), _s = new THREE.Vector3(), UP = new THREE.Vector3(0, 1, 0);
-    const D2 = function (a, x, z) { return Math.hypot(a.x - x, a.z - z); }, eye = function (p) { return Math.hypot(cam.position.x - p.x, cam.position.y - p.y, cam.position.z - p.z); };
+    const D2 = function (a, x, z) { return Math.hypot(a.x - x, a.z - z); }, eye = function (p) { return Math.hypot(cam.position.x - p.x, cam.position.y - (p.y || 0), cam.position.z - p.z); };
     function mesh(geo, parent, x, y, z) { const m = new THREE.Mesh(geo, matV); m.position.set(x || 0, y || 0, z || 0); m.castShadow = true; m.receiveShadow = true; (parent || CBZ.scene).add(m); return m; }
 
     // ============================================================ A PERSON
@@ -67,6 +67,7 @@
     function pose(a, dt) {
       const g = a.group; g.rotation.y = a.yaw; if (a.hidden) return false; const d = eye(a.pos); a.acc += dt; const n = d < 22 ? 1 : d < 55 ? 2 : d < 120 ? 4 : 9; a.lod = (a.lod + 1) % n; if (a.lod) return false;
       const sh = d < 38; if (sh !== a.shade) { a.shade = sh; (a.ms || (a.ms = parts(g))).forEach(function (m) { m.castShadow = sh; }); }      // (a man across the square has no shadow worth drawing him twice for)
+      const nr = d < (a.face ? 17 : 13); if (nr !== a.face) { a.face = nr; if (CBZ.human && CBZ.human.faceLod) CBZ.human.faceLod(a.char, nr); }      // (and no eyelashes)
       try { CBZ.animChar(a.char, a.sp, a.acc); } catch (e) {} a.adt = a.acc; a.acc = 0; if (d < 60) g.updateMatrixWorld(true); return d < 45;
     }
     F.pose = pose;

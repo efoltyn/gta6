@@ -302,7 +302,7 @@
         const T = plane.turret; top.rotation.y = T.top.yaw; tail.rotation.set(T.tail.pitch, T.tail.yaw, 0);
         if (rack.mesh && rackShown !== plane.rack) { rackShown = plane.rack; rack.mesh.count = Math.max(0, plane.rack); }
         const c = clamp(plane.char, 0, 1), L = clamp(plane.lit, 0, 1);
-        if (charNow !== c * 10 + L) { charNow = c * 10 + L; const k = 1 - c * 0.85; mat.color.setRGB(k, k, k); mat.emissive.setRGB(L * 0.30, L * 0.31, L * 0.33); }
+        if (charNow !== c * 10 + L) { charNow = c * 10 + L; const k = 1 - c * 0.85; mat.color.setRGB(k, k, k); mat.emissive.setRGB(L * 0.13, L * 0.135, L * 0.15); }
         if (plane.crew) crewStep(plane, dt);
       };
       plane.deck = function (on) {
@@ -409,7 +409,7 @@
       const b = new THREE.Mesh(F.body, mat); group.add(b);
       const discs = [-1, 1].map(function (s) { const p = new THREE.Mesh(P.prop, mat); p.position.set(s * 2.4, -0.02, -3.75); p.scale.setScalar(0.8); group.add(p); const d = new THREE.Mesh(P.disc, P.MAT.disc); d.position.set(s * 2.4, -0.02, -3.8); d.scale.setScalar(0.8); d.renderOrder = 7; group.add(d); return p; });
       let lit = -1;
-      const pl = { group: group, mat: mat, lit: 0, update: function (dt) { discs[0].rotation.z -= dt * 60; discs[1].rotation.z -= dt * 63; if (lit !== pl.lit) { lit = pl.lit; mat.emissive.setRGB(lit * 0.3, lit * 0.31, lit * 0.33); } } };
+      const pl = { group: group, mat: mat, lit: 0, update: function (dt) { discs[0].rotation.z -= dt * 60; discs[1].rotation.z -= dt * 63; if (lit !== pl.lit) { lit = pl.lit; mat.emissive.setRGB(lit * 0.13, lit * 0.135, lit * 0.15); } } };
       return pl;
     }
 
