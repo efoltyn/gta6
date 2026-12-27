@@ -7727,12 +7727,13 @@
         let top = 0.66;
         for (const op of openings) if (op.s === f.s && op.k === 0) top = Math.min(top, op.y0 - 0.12);
         if (top < 0.2) continue;
+        const turn = f.horiz ? 0.07 : 0;          // (one of two takes the corner, or a notch stood open in it)
         // from the wall face out (never sunk into it), corner to corner (and
         // round a back door: nobody steps over a plinth to get out)
         if (backDoor && backDoor.s === f.s) {
-          FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
-          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
-        } else FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, -f.span / 2 - turn, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + turn, 0, top, 0, 0.07, BASE);
+        } else FO.box({ dbox: dbox }, f, -f.span / 2 - turn, f.span / 2 + turn, 0, top, 0, 0.07, BASE);
       }
     }
     if (masonryTrim) {
