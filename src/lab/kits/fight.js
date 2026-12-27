@@ -79,7 +79,9 @@ CBZ.lab.kit("fight", {
       if (hair) c.hairStyle = hair;
       if (beard) c.beard = beard;
       const ch = CBZ.human.build(c);
-      try { CBZ.human.dress(ch, f[3]); } catch (e) { console.error("[fight dress]", e); }
+      // (a vest is a cut of cloth and no outfit of its own: asked for by that name he came in the bare white of the last)
+      const VEST = { tr: 1, cut: "tank", sheer: 1, torso: 0x73795c, arms: c.skin, collar: 0x73795c, legs: 0x3a4658, denim: 1, shoes: 0x2b2622, worn: "belt" };
+      try { if (f[3] === "tank" && CBZ.cityRecolorRig) CBZ.cityRecolorRig(ch, VEST, { id: "trade", trade: "vest", footwear: "work", colors: VEST }); else CBZ.human.dress(ch, f[3]); } catch (e) { console.error("[fight dress]", e); }
       return ch;
     }
     if (CBZ.playerChar && CBZ.playerChar.group) CBZ.playerChar.group.visible = false;

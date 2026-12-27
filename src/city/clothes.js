@@ -3824,14 +3824,16 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const R = rowPainter(ctx, parts.jacket ? "torso" : "jacket"), y0 = parts.jacket ? 1 - PANEL_T[1] : 0, h = parts.jacket ? PANEL_T[1] : 1;
     let hex = askedOnce(known, "leg", () => modalHex(ctx, "leg", "front", 0.04, 0.44, 0.03, 0.40)); if (hex == null) hex = c.legs != null ? c.legs | 0 : 0x39414f;
     const rect = (col, x, y, w, q, css) => R.rect(col, x, y0 + y * h, w, q * h, css), poly = (col, p, css) => R.poly(col, p.map((a) => [a[0], y0 + a[1] * h]), css);
-    const seam = tone(hex, -0.20), st = c.denim ? tone2(hex, 0.18) : null, stc = st == null ? tone(hex, -0.10) : hx(st), thin = 0.35 / (h * 100);
+    // (on a cloth with a weave every line is a shade: painted solid, the pockets and their seams wiped the camouflage off the seat)
+    const dim = (k) => parts.weave ? "rgba(0,0,0," + k.toFixed(2) + ")" : tone(hex, -k);
+    const seam = dim(0.20), st = c.denim ? tone2(hex, 0.18) : null, stc = st == null ? dim(0.10) : hx(st), thin = 0.35 / (h * 100);
     for (const col of ["front", "back", "side", "cap"]) rect(col, 0, 0, 1, 1, hx(hex));
     if (parts.weave) weaveOver(R, ctx, parts.weave, y0, h);
     for (const col of ["front", "back", "side"]) { rect(col, 0, 0.20, 1, thin * 2.4, seam); }
     rect("front", 0.495, 0.20, 0.010, 0.62, seam); poly("front", [[0.535, 0.22], [0.545, 0.22], [0.545, 0.62], [0.505, 0.80], [0.505, 0.76], [0.535, 0.60]], stc);
     for (const s of [0, 1]) { const m = (x) => (s ? 1 - x : x); poly("front", [[m(0.205), 0.22], [m(0.222), 0.22], [m(0.052), 0.72], [m(0.035), 0.72]], seam); if (st != null) poly("front", [[m(0.232), 0.22], [m(0.240), 0.22], [m(0.070), 0.74], [m(0.062), 0.74]], stc);
-      const x0 = s ? 0.60 : 0.14; for (const q of [[x0, 0.38, 0.26, thin * 2], [x0, 0.38, 0.010, 0.55], [x0 + 0.25, 0.38, 0.010, 0.55]]) rect("back", q[0], q[1], q[2], q[3], seam); for (const col of ["front", "back"]) rect(col, m(0.30) - 0.014, 0, 0.028, 0.23, tone(hex, -0.09)); }
-    rect("back", 0.495, 0.20, 0.010, 0.80, seam); rect("side", 0.485, 0.20, 0.03, 0.80, tone(hex, -0.12));
+      const x0 = s ? 0.60 : 0.14; for (const q of [[x0, 0.38, 0.26, thin * 2], [x0, 0.38, 0.010, 0.55], [x0 + 0.25, 0.38, 0.010, 0.55]]) rect("back", q[0], q[1], q[2], q[3], seam); for (const col of ["front", "back"]) rect(col, m(0.30) - 0.014, 0, 0.028, 0.23, dim(0.09)); }
+    rect("back", 0.495, 0.20, 0.010, 0.80, seam); rect("side", 0.485, 0.20, 0.03, 0.80, dim(0.12));
   }
   function buildSet(key, rec) {
     const cv = document.createElement("canvas");

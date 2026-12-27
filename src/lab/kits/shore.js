@@ -12,7 +12,7 @@
    run-up of each wave and the driver's cost. */
 CBZ.lab.kit("shore", {
   about: "a beach with a bay and a point: surf, swash and sand, and the surf's physics against its picture",
-  files: ["src/world/water_spec.js", "src/world/water_shore.js"],
+  files: ["src/world/water_spec.js", "src/world/sand_look.js", "src/world/water_shore.js"],
   params: { shelf: "island", rocks: 0 },
   depth: 0,
   duration: 8,
