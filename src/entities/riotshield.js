@@ -329,6 +329,7 @@
     P.needsUpdate = Nn.needsUpdate = U.needsUpdate = true; g.setDrawRange(0, Math.min(S.n, CAP) * (N - 1) * (N - 1) * 6);
   }
 
-  const RS = CBZ.riotShield = { KINDS, FORE, model, rec: recOf, lib, mark, lod, reshape, shaped, pieceGeo, pieceAt, at, matOf, step, armFrame };
+  const RS = CBZ.riotShield = { KINDS, FORE, model, rec: recOf, lib, mark, lod, reshape, shaped, pieceGeo, pieceAt, at, matOf, step, armFrame,
+    of: () => null, held: () => null };       // (nobody has one until entities/shieldarm.js is there)
 
 })();

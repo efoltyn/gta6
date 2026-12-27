@@ -1123,6 +1123,8 @@
       m = src.clone();
       m.userData = Object.assign({}, src.userData, { cbzBodyTwin: true });
       m.transparent = tr; m.depthTest = dt; m.depthWrite = dw;
+      // (drawn late, and still as solid as on the body: a suit's cloth keeps the name of its weave in its opacity, so a sleeve let the hand shine through)
+      if (tr && !src.transparent) m.defines = Object.assign({}, m.defines, { OPAQUE: "" });
       m._shared = m._cockpitShared = true;             // (a cabin taken down does not dispose of it)
       m.needsUpdate = true;
       per[key] = m;
