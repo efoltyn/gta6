@@ -100,8 +100,9 @@
     if(eye<240.0){
     t2=texture2D(uLandN,vec2(lp.x*0.8+lp.z*0.6,lp.z*0.8-lp.x*0.6)/11.0); if(eye<75.0)t1=texture2D(uLandN,lp.xz/3.1+0.61);
     if(eye<26.0){vec4 t0=texture2D(uLandN,lp.xz/0.83+0.17); diffuseColor.rgb*=1.0+((t0.b-0.5)*0.95+(t0.r-0.5)*0.64)*(1.0-smoothstep(6.0,26.0,eye))*(1.0-0.75*white);}
-    float tuft=smoothstep(0.46,0.66,t1.r*0.55+t1.b*0.45+(t2.r-0.5)*0.5), gap=smoothstep(0.60,0.42,t2.r*0.7+t1.r*0.3);
-    vec3 soil=vec3(0.215,0.165,0.105)*(0.8+0.4*t1.b);
+    float tuft=smoothstep(0.46,0.66,t1.r*0.55+t1.b*0.45+(t2.r-0.5)*0.5), gap=smoothstep(0.68,0.36,t2.r*0.7+t1.r*0.3);
+    // (dark ground has dark earth, and where it freezes it is grey: pale and ochre patches in it were camouflage)
+    vec3 soil=mix(vec3(0.200,0.160,0.102),vec3(0.158,0.140,0.108),min(1.0,landSnow*1.6))*(0.8+0.4*t1.b)*clamp(0.20+5.5*dot(diffuseColor.rgb,vec3(0.3,0.6,0.1)),0.0,1.0);
     diffuseColor.rgb=mix(diffuseColor.rgb,soil,grass*gap*(0.42*close+0.16*mid)*(0.5+bare));
     diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(1.20,1.12,0.86),vec3(0.66,0.76,0.62),tuft),grass*(0.75*close+0.12*mid));
     }

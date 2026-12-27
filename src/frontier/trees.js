@@ -91,8 +91,14 @@ if(uv.y<=0.667)objectNormal=normalize(objectNormal+0.55*normalize(vec3(toEye.x,0
 #if defined(USE_INSTANCING) && defined(USE_MAP)
 if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
 #endif`);};
-  // (the cards' back is lit as their front, and their cut edge is hard: no sorting)
-  const whole=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));};
+  /* (the cards' back is lit as their front, and their cut edge is hard: no sorting. One that is looked at along its edge is a smear
+     of leaves with a line down the crown beside it: it goes, leaf by leaf, and those across it are the tree) */
+  const whole=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"))
+    .replace("#include <alphatest_fragment>",`#ifdef USE_MAP
+if(vMapUv.y<=0.667){ vec3 cn=cross(dFdx(vViewPosition),dFdy(vViewPosition)); float side=abs(dot(cn,vViewPosition))/(length(cn)*length(vViewPosition)+1e-9);
+if(smoothstep(0.16,0.44,side)<fract(sin(dot(floor(vMapUv*vec2(46.0,110.0)),vec2(12.9898,78.233)))*43758.5453))discard; }
+#endif
+#include <alphatest_fragment>`);};
   /* EVERY TREE STANDS FROM THE START, AND FROM AFAR IT IS ITS OWN PICTURE. Past SWAP a tree was sixteen triangles, a paper cone or a
      faceted ball: from a plane the whole country was cones, and one saw each turn into a tree as one came down on it. Now the
      far one is the near one, painted from sixty-four sides when the world is made (world/treelod.js bake) and drawn on one
@@ -142,7 +148,7 @@ if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
   // (what stands high stands in the mountain's air: land.js. It moves no corner, so what is out of view is still left out)
   // (a kind that is painted has a material of its own; the solids share one)
   const nearOf=k=>{const t=FL[k]?k:"";if(own[t])return own[t];const m=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true,side:THREE.DoubleSide,name:"frontier-trees-near"+t});if(t){m.map=FL[k].map();m.alphaTest=.45;}leaf(m,false,t);C.sightFade&&C.sightFade(m,"near",{anchor:"instance",ball:true,swap:SWAP,band:BAND});return own[t]=m;};
-  const leaf=(m,seen,card)=>{F.highAir?.(m,sh=>{if(card){whole(sh);round(sh);}shaded(sh);},(seen?"frontier-trees-6":"frontier-wood-6")+(card?"c":""),seen);m.userData.cbzInstanceBounded=true;return m;};
+  const leaf=(m,seen,card)=>{F.highAir?.(m,sh=>{if(card){whole(sh);round(sh);}shaded(sh);},(seen?"frontier-trees-7":"frontier-wood-7")+(card?"c":""),seen);m.userData.cbzInstanceBounded=true;return m;};
   function lay(root,kind,geo,MAT,points,CELL,name){
     const cells=new Map(),out=[];for(const p of points){const k=Math.floor(p.x/CELL)+","+Math.floor(p.z/CELL);let a=cells.get(k);if(!a)cells.set(k,a=[]);a.push(p);}
     const q=new THREE.Object3D(),c=new THREE.Color(),wide=LOW[kind]?1:1.08;
@@ -242,7 +248,9 @@ if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
   // where they stand
   function*points(i){
     const L=F.layoutOf?.(i),W=L&&L.def.woods;if(!W)return null;
-    const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),noise=(x,z,f)=>F._landTest?F._landTest.S(0,x/f+.37,z/f+.11):.5,pts=[],rare=[];
+    const [,cx,cz]=F.places[i],H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5,phone=C.deviceClass==="phone",step=W.step*(phone?1.7:1),T=F._landTest,
+      // (two looks into the tile, turned against each other: one alone comes again every f metres, and groves stood in a chequer)
+      noise=(x,z,f)=>T?.5+(T.S(0,(x*.8+z*.6)/(f*2.3)+.37,(z*.8-x*.6)/(f*2.3)+.11)+T.S(0,(x*.39-z*.92)/(f*1.7)+.2,(z*.39+x*.92)/(f*1.7)+.7)-1)*.72:.5,pts=[],rare=[];
     const keep=L.lots.concat(L.dead),wide=W.kind==="oak"?2.6:0,off=LOW[W.kind]?13:17;                     // (flowers come up to the shoulder; a tree stands off it)
     // an orchard stands in lines
     if(W.rows){
@@ -279,9 +287,12 @@ if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
         pts.push({x:X,y:F.height(X,Z),z:Z,h:W.h[0]+(W.h[1]-W.h[0])*H(X,Z,0x5e),tint:.85+.3*H(X,Z,0x5f)});
       });}
     }
-    for(let gx=-W.reach;gx<=W.reach;gx+=step){yield;for(let gz=-W.reach;gz<=W.reach;gz+=step){
-      if(Math.hypot(gx,gz)>W.reach)continue;
+    const end=Math.ceil(W.reach*1.14/step)*step;
+    for(let gx=-end;gx<=end;gx+=step){yield;for(let gz=-end;gz<=end;gz+=step){
+      const r=Math.hypot(gx,gz)/W.reach;if(r>1.14)continue;
       const a=H(cx+gx,cz+gz,0x52),b=H(cz+gz,cx+gx,0x53),x=cx+gx+(a-.5)*step*1.5,z=cz+gz+(b-.5)*step*1.5;
+      // (it ends in bays and tongues and single trees: from the air one saw the circle it was drawn with)
+      if(r>.6&&r+.7*(noise(z,x,130)-.5)+.3*(H(z,x,0x59)-.5)>.97)continue;
       if(F.reservedAt?.(x,z,6)||sightOfSign(x,z))continue;
       const town=F.townReach(i,x,z)+L.def.level;                       // metres from the nearest street
       if(town<W.from||F.coast(x,z)<(W.shore||40)||F.clearance(x,z)<-W.inside)continue;

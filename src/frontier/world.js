@@ -400,7 +400,7 @@
     WHITE=0;
     if(north>0){
       const stand=smooth((.58-n)/.34);
-      if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.45+.5*stand),.62*north);}
+      if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.25+.45*stand),.72*north);}
       else{P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);col.lerp(P.sc,north);}
     }
     // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)

@@ -152,7 +152,7 @@ ${PHONE ? "" : `      float cr = 1.0 - smoothstep( 0.006, 0.022, px );
     float q = 1.0 - smoothstep( 0.10, 0.45, px ); vec3 e = cbzSnN( vec2( w.x / 1.9, w.y / 0.42 ) + 31.7 ), o = cbzSnN( w / vec2( 0.62, 0.47 ) + 5.9 );
     ice *= mix( 0.86, smoothstep( 0.20, 0.42, 0.62 * e.x + 0.18 * o.x + 0.45 * ice - 0.20 ), q );
     g = g * ( 1.0 - 0.85 * ice ) + ( e.yz * vec2( 0.012, 0.040 ) + o.yz * 0.030 ) * ice * q;
-    white = mix( white, mix( vec3( 0.23, 0.31, 0.38 ), vec3( 0.35, 0.41, 0.46 ), mix( 0.5, o.x, q ) ), ice );
+    white = mix( white, mix( vec3( 0.23, 0.31, 0.38 ), vec3( 0.35, 0.41, 0.46 ), mix( 0.5, o.x, q ) ), ice * mix( 0.45, 1.0, q ) );      // (from afar a sheen, not a blue cut-out)
   }
   cbzSnI = ice;
   alb = mix( alb, white, amount );

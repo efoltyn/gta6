@@ -42,12 +42,18 @@
 
   /* broken rock, looked at from in front, v its height: beds of uneven thickness, each in blocks that stand out or back a little
      and end in a step one could stand on; and all of it chipped, scoop against scoop with a sharp edge between, in three sizes */
-  let ROCK=null;
+  let ROCK=null,STONE=null;
+  const hash=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;},mod=(a,n)=>(a%n+n)%n,fade=t=>(t=t<0?0:t>1?1:t,t*t*(3-2*t));
+  const waves=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,p),j1=mod(j+1,p);return mix(mix(hash(i0,j0,s),hash(i1,j0,s),a),mix(hash(i0,j1,s),hash(i1,j1,s),a),b)-.5;};
+  // a picture of heights H and tones T that repeats: its slopes (r, g), its height (b), its tone (a)
+  function tile(N,H,T,steep){
+    const B=new Uint8Array(N*N*4),byte=v=>v<0?0:v>255?255:v;let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*steep);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*steep);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
+    return B;
+  }
   function rockTile(){
     if(ROCK)return ROCK;
-    const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),B=new Uint8Array(N*N*4),mod=(a,n)=>(a%n+n)%n,byte=v=>v<0?0:v>255?255:v,fade=t=>(t=t<0?0:t>1?1:t,t*t*(3-2*t));
-    const h=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;};
-    const vn=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,p),j1=mod(j+1,p);return mix(mix(h(i0,j0,s),h(i1,j0,s),a),mix(h(i0,j1,s),h(i1,j1,s),a),b)-.5;};
+    const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),h=hash,vn=waves;
     const BED=[0,.13,.21,.38,.47,.60,.76,.84,1],CUT=[[5,6,.42,1.5],[11,14,.20,1.6],[25,30,.09,1.7]];
     // the joints of every bed: where its blocks end
     const J=BED.slice(1).map((_,j)=>{const n=3+floor(h(j,0,70)*3),L=[];for(let i=0;i<n;i++)L.push((i+.2+.6*h(j,i,71))/n);return L;});
@@ -62,9 +68,26 @@
       });
       H[y*N+x]=z+.26*(vn(u,v,18,50)*1.1+vn(u,v,37,51)*.8+vn(u,v,79,52)*.55);T[y*N+x]=t+vn(u,v,6,55)*.6;
     }
-    let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
-    for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*560);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*560);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
-    return ROCK=B;
+    return ROCK=tile(N,H,T,560);
+  }
+  /* WHAT LIES LOOSE, AND ANY ROCK ONE COULD WALK UP, FROM ABOVE: stones of three sizes, one on the other, each with a flat side of its
+     own and a lean, and gravel between. (The beds of the cliff, laid flat, were a scribble.) */
+  function stoneTile(){
+    if(STONE)return STONE;
+    const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),SIZE=[[5,.34,1,.45],[11,.80,.56,.7],[25,1,.29,.9]];
+    for(let y=0;y<N;y++)for(let x=0;x<N;x++){
+      const u=x/N,v=y/N,U=u+waves(u,v,9,81)*.02,V=v+waves(u,v,9,82)*.02;let z=.10*waves(u,v,12,83)+.10*waves(u,v,53,84)-.05,t=-.10+.3*waves(u,v,30,85);
+      SIZE.forEach(([p,much,a,tone],c)=>{
+        const A=U*p,D=V*p,i=floor(A),j=floor(D),s=90+c*9;
+        for(let l=-1;l<2;l++)for(let k=-1;k<2;k++){
+          const mi=mod(i+k,p),mj=mod(j+l,p),ex=A-i-k-hash(mi,mj,s+1),ey=D-j-l-hash(mi,mj,s+2);if(ex*ex+ey*ey>.66||hash(mi,mj,s)>much)continue;const w=hash(mi,mj,s+3)*3.14,co=Math.cos(w),si=Math.sin(w),p1=ex*co+ey*si,p2=(ey*co-ex*si)*(1.1+.7*hash(mi,mj,s+4)),r=.38+.32*hash(mi,mj,s+5);
+          const q=max(Math.abs(p1),Math.abs(p2),(Math.abs(p1)+Math.abs(p2))*.76)/r;if(q>=1)continue;
+          const top=a*((.34+.42*hash(mi,mj,s+6))*min(1,(1-q)*3.4)+(hash(mi,mj,s+7)-.5)*.75*p1+(hash(mi,mj,s+8)-.5)*.75*p2)+.05*waves(u,v,41,86);if(top>z){z=top;t=(hash(mi,mj,s+7)-.5)*tone;}
+        }
+      });
+      H[y*N+x]=z;T[y*N+x]=t+.3*waves(u,v,6,87);
+    }
+    return STONE=tile(N,H,T,420);
   }
 
   C.rangeLand=function(host){
@@ -121,7 +144,7 @@
       }
       if(!(j&7))yield;
     }
-    PIC.R=rockTile();
+    PIC.R=rockTile();yield;PIC.S=stoneTile();
   }
   /* THE WOOD: to a line that the cold and the ground move, thinner and thinner below it, out of the chutes where the snow comes
      down, off loose stone and off what is too steep, in stands with clearings between. */
@@ -154,7 +177,7 @@ float rangeShade(vec3 p,float eye){
 }
 `};
   const DECL=`
-uniform sampler2D uRgA,uRgB,uRgC,uRgR;
+uniform sampler2D uRgA,uRgB,uRgC,uRgR,uRgS;
 vec3 rgN=vec3(0.0,1.0,0.0); vec3 rgLit=vec3(1.0,1.0,0.0); float rgHem=0.0;               // which way it faces; the sun it gets, the sky, snow on it; still the country's own ground
 // one size of the broken rock: seen from the side it faces to, never drawn down a face from above. o: how its beds lie (cos, sin) to
 // the great ones, which are level with bed. g: its slopes, r: its height and tone
@@ -164,8 +187,8 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
     if(wx>0.02){vec4 t=texture2D(uRgR,vec2(o.x*p.z+o.y*bed,o.x*bed-o.y*p.z)/s)-0.5;g+=a*vec3(0.0,o.y*t.r+o.x*t.g,o.x*t.r-o.y*t.g);r+=a*t.ba;}
     if(wx<0.98){vec4 t=texture2D(uRgR,vec2(o.x*p.x+o.y*bed,o.x*bed-o.y*p.x)/s+0.37)-0.5;g+=b*vec3(o.x*t.r-o.y*t.g,o.y*t.r+o.x*t.g,0.0);r+=b*t.ba;}
   }
-  // (what one could walk up lies in blocks: no bed runs through them)
-  if(up>0.02){vec4 t=texture2D(uRgR,p.xz/s+0.71)-0.5,q=s<50.0?texture2D(uRgR,vec2(p.z,-p.x)/(s*0.83)+0.23)-0.5:t.grba*vec4(-1.0,1.0,1.0,1.0);float c=k*up*0.72;g+=c*vec3(t.r-q.g,0.0,t.g+q.r);r+=c*(t.ba+q.ba);}
+  // (what one could walk up lies in stones, no bed runs through them. Every size is turned another way)
+  if(up>0.02){float a=cos(s),b=sin(s),c=k*up*(s>20.0?0.6:1.0);vec4 t=texture2D(uRgS,vec2(a*p.x-b*p.z,b*p.x+a*p.z)/s)-0.5;g+=c*vec3(a*t.r+b*t.g,0.0,a*t.g-b*t.r);r+=c*t.ba;}
 }
 `;
   const SKIN=`
@@ -209,8 +232,9 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
   vec3 Ns=N, snow=${V3(.43,.455,.485)}, lean=cbzDN*soil;
 #ifdef CBZ_SNOW
   if(sn>0.02){
-    // (the wind works it where it can stand; on a steep face it has slid, and is smooth)
-    float slid=smoothstep(0.30,0.70,st)*smoothstep(8.0,45.0,eye); vec3 sd=vec3(0.0); cbzSnow(snow,sd,lp,N,eye,1.0,0.0); snow=mix(snow,${V3(.43,.455,.485)}*(0.94+0.12*k1.r),0.6*slid*(1.0-cbzSnI)); cbzSnA=mix(cbzSnA,1.0,0.6*slid); Ns=normalize(N+(1.0-rk*0.5)*(1.0-0.70*slid)*sd); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
+    // (the wind works it where it can stand; on a steep face it has slid, and is smooth. Where the sun only skims it, light
+    // goes through the crests: they are no white lines on black)
+    float slid=smoothstep(0.30,0.70,st)*smoothstep(8.0,45.0,eye); vec3 sd=vec3(0.0); cbzSnow(snow,sd,lp,N,eye,1.0,0.0); snow=mix(snow,${V3(.43,.455,.485)}*(0.94+0.12*k1.r),0.6*slid*(1.0-cbzSnI)); cbzSnA=mix(cbzSnA,1.0,0.6*slid); Ns=normalize(N+(1.0-rk*0.5)*(1.0-0.70*slid)*mix(0.35,1.0,smoothstep(0.02,0.34,dot(N,uRgSun.xyz)))*sd); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
   }
 #endif
   base=mix(base,snow,sn)`+(host.same?"*(1.0+hem*landRim*vec3(0.62,0.56,0.46))":"")+`;
@@ -223,7 +247,7 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
   diffuseColor.rgb=base;
 }`+(host.over||"");
   function skin(opts){
-    const m=new THREE.MeshLambertMaterial(Object.assign({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts)),T={uRgA:texture("A",W5,D5),uRgB:texture("B",W10,D10),uRgC:texture("C",W20,D20,true),uRgR:texture("R",256,256,false,true)};
+    const m=new THREE.MeshLambertMaterial(Object.assign({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts)),T={uRgA:texture("A",W5,D5),uRgB:texture("B",W10,D10),uRgC:texture("C",W20,D20,true),uRgR:texture("R",256,256,false,true),uRgS:texture("S",256,256,false,true)};
     m.name="range-land";if(host.made)host.made(m);SHADE.uRgD.value=texture("D",W20,D20);SHADE.uRgE.value=texture("E",W20,D20);m.userData.pictures=T;
     return host.air(m,sh=>{
       if(sh.vertexShader.indexOf("#include <begin_vertex>")<0||sh.fragmentShader.indexOf("#include <normal_fragment_maps>")<0)return;
