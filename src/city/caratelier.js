@@ -20,6 +20,7 @@
      over    the skin seen from above: a point at x, z and which way it faces
      polish  the skin faces along the car as its lines say, not as the nearest corners do: no pleats in what it mirrors
      sign    a disc, a number: a flat drawing laid on the skin
+     script  a name in one bent wire, letter by letter
      room    a cabin's table, for whichever of the two readers there is
 
    Metres; +z nose, y from the road, +x left.
@@ -220,14 +221,15 @@
   /* HULL: a sculpt (city/carbody.js) out of lines along the car. sill, low, hip, sho: its half widths from the road up;
      yLow, yHip: how high the middle two lie; inn: how far the edge of hood and glass lies inside the shoulder; rise: how much
      higher the shoulder stands than that edge; vale, crown: how deep the hood sinks beside it and how high its middle
-     comes up again. tuck: from here on forward the chin draws in; hood: where the hood begins; nar: how much the roof tapers aft */
+     comes up again. tuck: from here on forward the chin draws in; hood: where the hood begins; nar: how much the roof tapers aft; flush: behind here no
+     rubber lies between glass and shoulder */
   function hull(F) {
     return function (z, p, q) {
       const free = 1 - q.a, flat = 1 - q.g, ease = K.ease, top = q.ye + F.rise(z); p[P.Lip][0] = F.sill(z) - 0.045 * free - 0.012; p[P.R][0] = F.sill(z) - 0.012 * free; p[P.F][0] = F.low(z); p[P.M][0] = F.hip(z); p[P.S][0] = F.sho(z);
       if (z > F.tuck) p[P.R][1] = lerp(p[P.R][1], p[P.Lip][1] + 0.045, ease((z - F.tuck) / 0.15) * free);
       p[P.S][1] = top; p[P.F][1] = Math.max(F.yLow(z), p[P.R][1] + 0.02); p[P.M][1] = clamp(F.yHip(z), p[P.F][1] + 0.02, top - 0.03);
       if (q.a > 0) { const b = p[P.Lip][1], t = [0.014, 0.030, 0.048, 0.070]; p[P.R][1] = lerp(p[P.R][1], b + t[0], q.a); for (let i = 1; i < 4; i++) p[P.R + i][1] = Math.max(p[P.R + i][1], b + t[i]); }
-      const g0 = F.sho(z) - F.inn(z), k = g0 / Math.max(0.2, p[P.G0][0]) * (1 - (F.nar || 0) * ease((0.05 - z) / 1.9) * q.g); p[P.G0][0] = g0; for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k; p[P.G0b][0] = g0 - 0.008;
+      const g0 = F.sho(z) - F.inn(z), k = g0 / Math.max(0.2, p[P.G0][0]) * (1 - (F.nar || 0) * ease((0.05 - z) / 1.9) * q.g); p[P.G0][0] = g0; for (let i = P.G0b; i <= P.R2; i++) p[i][0] *= k; p[P.G0b][0] = g0 - 0.008; if (z < F.flush) { p[P.G0b][0] = g0 - 0.001; p[P.G0b][1] = q.ye + 0.001; }
       if (z > F.hood && flat > 0) { const v = F.vale(z) * flat, c = F.crown(z), X = [[0.84, 0.35], [0.62, 0.90], [0.34, 1.0], [0, 0.72]]; for (let i = 0; i < 4; i++) { const o = p[P.G1 + i]; o[0] = lerp(o[0], g0 * X[i][0], flat); o[1] = q.ye + (0.010 + c * (1 - X[i][0] * X[i][0])) * flat - v * X[i][1] + (o[1] - q.ye) * q.g; } p[P.G0b][0] = lerp(p[P.G0b][0], g0 - 0.030, flat); p[P.G0b][1] = lerp(p[P.G0b][1], q.ye + 0.006 - v * 0.10, flat); }
     };
   }
@@ -244,12 +246,20 @@
         // round the car: at a corner of the section the mean of the two sides, or one of them where it is meant to be sharp
         if (j > P.R && j < P.RC) {
           const sg = p[i] + o[0] < 0 ? -1 : 1, face = (k) => Math.atan2(a[k][0] - a[k + 1][0], a[k + 1][1] - a[k][1]), wide = (k) => Math.hypot(a[k][0] - a[k + 1][0], a[k + 1][1] - a[k][1]), lo = face(j - 1), hi = face(j), is = Math.atan2(n[i + 1], n[i] * sg), l0 = wide(j - 1), l1 = wide(j);
-          if (l0 > 1e-4 && l1 > 1e-4 && Math.abs(hi - lo) < 1.6 && is > Math.min(lo, hi) - 0.1 && is < Math.max(lo, hi) + 0.1) { const f = Math.abs(hi - lo) < 1e-3 ? 0.5 : (is - lo) / (hi - lo), w = f < 0.06 ? lo : f > 0.94 ? hi : (lo * l0 + hi * l1) / (l0 + l1); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w); }
+          if (z < S.even && j >= P.S && j <= P.G0b) {                            // (S.even: from here back the glasshouse grows out of the shoulder without an edge)
+            const L = j === P.S ? [6, 7] : [7, 9], w0 = wide(L[0]), w1 = wide(L[1]), w = (face(L[0]) * w0 + face(L[1]) * w1) / (w0 + w1 + 1e-6); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w);
+          } else if (l0 > 1e-4 && l1 > 1e-4 && Math.abs(hi - lo) < 1.6 && is > Math.min(lo, hi) - 0.1 && is < Math.max(lo, hi) + 0.1) { const f = Math.abs(hi - lo) < 1e-3 ? 0.5 : (is - lo) / (hi - lo), w = f < 0.06 ? lo : f > 0.94 ? hi : (lo * l0 + hi * l1) / (l0 + l1); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w); }
         }
+        else if (j === P.RC && n[i + 1] > 0.8) n[i] = 0;                        // (no ridge down the middle)
         const dz = 1 + (sw(x + dx * 0.02, z + 0.02) - sw(x - dx * 0.02, z - 0.02)) / 0.04, sx = p[i] + o[0] < 0 ? -1 : 1, nz = -(n[i] * sx * dx + n[i + 1] * dy) / dz, l = Math.hypot(n[i], n[i + 1], nz); if (l < 0.2) continue; n[i] /= l; n[i + 1] /= l; n[i + 2] = nz / l;
       }
       g.attributes.normal.needsUpdate = true;
     });
+  }
+  // which way the skin looks at (z, t) with its corners rounded for the light as polish does it
+  function soft(S, sec, s) {
+    const turn = (p, k) => { const f = (i) => Math.atan2(p[i][0] - p[i + 1][0], p[i + 1][1] - p[i][1]), w = (i) => Math.hypot(p[i][0] - p[i + 1][0], p[i + 1][1] - p[i][1]) + 1e-6; return k >= P.RC ? HP : (f(k - 1) * w(k - 1) + f(k) * w(k)) / (w(k - 1) + w(k)); }, at = skinAt(S, sec, s).at;
+    return (z, t) => { const p = sec(z).pts, k = clamp(Math.floor(t), P.F, P.RC - 1), a = lerp(turn(p, k), turn(p, k + 1), t - k), b = at(z - 0.02, t), c = at(z + 0.02, t), x = Math.cos(a) * s, y = Math.sin(a); return unit([x, y, -(x * (c[0] - b[0]) + y * (c[1] - b[1])) / (c[2] - b[2])]); };
   }
   /* SIGN: drawings laid on the skin a little proud of it. at: "side" (z, y the middle of it) or "top" (z, x). L: [material, ring] one
      over the other, in metres, as one reads them: u to the right, v up. A sign on top reads from the end it lies at. */
@@ -261,6 +271,10 @@
       panel(B, mat, ring, null, on, at === "side" ? [s, 0.25, 0] : [0, 1, 0], 0.07);
     });
   }
+  /* SCRIPT. at(x, y): where a point of the line of writing lies, x to the left as one stands before it; h the height of a capital */
+  const LETTER = { M: [[[0, 0], [0.1, 1], [0.5, 0.2], [0.9, 1], [1, 0]]], a: [[[1, 0.55], [0.6, 0.62], [0.1, 0.4], [0.15, 0.05], [0.6, 0], [1, 0.3], [1, 0.6], [1.05, 0]]], r: [[[0.2, 0], [0.25, 0.6], [0.3, 0.35], [0.7, 0.62], [0.95, 0.55]]], t: [[[0.5, 0.95], [0.4, 0.15], [0.7, 0], [0.95, 0.1]], [[0.1, 0.62], [0.95, 0.62]]],
+    o: [[[0.5, 0.62], [0.1, 0.35], [0.4, 0], [0.9, 0.2], [0.8, 0.55], [0.5, 0.62]]], n: [[[0.15, 0], [0.2, 0.6], [0.25, 0.35], [0.7, 0.62], [0.9, 0.4], [0.95, 0]]], e: [[[0.15, 0.32], [0.9, 0.36], [0.65, 0.62], [0.2, 0.45], [0.2, 0.08], [0.6, 0], [0.95, 0.12]]], i: [[[0.45, 0.6], [0.4, 0.1], [0.65, 0]], [[0.52, 0.84], [0.54, 0.92]]], d: [[[0.95, 0.5], [0.55, 0.62], [0.1, 0.35], [0.35, 0], [0.8, 0.15], [1.05, 1.0]], [[0.97, 0.6], [0.92, 0.1], [1.1, 0]]] };
+  function script(B, mat, word, at, h, up) { const W = (c) => h * (c === "M" ? 1.06 : c === "i" ? 0.44 : 0.70), gap = h * 0.235; let x = ([...word].reduce((a, c) => a + W(c) + gap, 0) - gap) / 2; for (const c of word) { const w = W(c); for (const L of LETTER[c] || []) rod(B, mat, L.map((q) => at(x - q[0] * w, q[1] * h)), h * 0.125, { n: L.length * 3, k: 4, up: up }); x -= w + gap; } }
   const round = (r, n) => { const o = []; for (let i = 0; i < n; i++) { const t = i / n * 6.28319; o.push([Math.cos(t) * r, Math.sin(t) * r]); } return o; };
   /* ROOM: a cabin is written as stuffs, [colour, what it is] (playercars.js, THE ROOMS). The reader that came before that one
      wants strengths of light by the same names; it is handed those until it is gone. */
@@ -269,5 +283,5 @@
     return () => (CBZ.cabinDay ? R : old || (old = { tone: { struct: q(R.low, 1.5), door: q(R.door), dash: q(R.top, 1.5), carpet: q(R.carpet, 1.5), belt: q(R.belt), head: q(R.head), leather: q(R.hide, 1.4), trim: q(R.band), chrome: q(R.metal, 2.6) }, seat: q(R.hide), insert: q(R.insert), seam: q(R.thread), badge: { tone: q(R.badge.tone), sides: R.badge.sides }, radio: R.mid === "bare" || R.mid === "radio", low: true, gate: R.gate }));
   }
 
-  CBZ.carAtelier = { hull: hull, spline: spline, over: over, polish: polish, sign: sign, disc: round, room: room, bulkhead: bulkhead, wipers: wipers, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  CBZ.carAtelier = { hull: hull, spline: spline, over: over, polish: polish, soft: soft, sign: sign, script: script, disc: round, room: room, bulkhead: bulkhead, wipers: wipers, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();

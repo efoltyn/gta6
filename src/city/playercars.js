@@ -2303,9 +2303,9 @@
                    hoodC: 0.040, roofC: 0.075, winF: 0.30, winR: 0.55, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
                    fp: 0, cl: 0.0, lid: "boot", ant: false, fuel: false, seats: "coupe2" },
     // the Meridian (city/carmeridian.js): open above two chairs; its hoop, its buttresses and the panel between are its own
-    meridian:    { L: 4.86, W: 2.00, FO: 0.95, WB: 2.90, R: 0.365, WW: 0.285, gap: 0.028, yB: 0.130, nL: 0.050, tL: 0.110,
-                   cowl: -1.10, rf: -1.72, rr: -2.56, deck: -2.50, yN: 0.625, yC: 0.905, yD: 0.925, yT: 0.865, roof: 1.285, cwD: 0.050,
-                   tum: 0.76, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -2.54, rows: 1,
+    meridian:    { L: 4.86, W: 2.00, FO: 0.95, WB: 2.90, R: 0.365, WW: 0.285, gap: 0.028, yB: 0.130, nL: 0.050, tL: 0.145,
+                   cowl: -1.10, rf: -1.72, rr: -3.44, deck: -3.38, bgR: -2.48, yN: 0.625, yC: 0.905, yD: 0.925, yT: 0.865, roof: 1.285, cwD: 0.050,
+                   tum: 0.76, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -3.42, rows: 1,
                    hoodC: 0.045, deckC: 0.040, roofC: 0.030, winF: 0.34, winR: 0.3, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
                    fp: 0, cl: 0.0, lid: "boot", ant: false, fuel: false, seats: "coupe2" },
     // -- muscle: long hood, short deck, blunt nose --

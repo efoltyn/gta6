@@ -24,7 +24,7 @@
     yLow: flow([[-2.23, 0.45], [-1.70, 0.46], [-1.19, 0.49], [-0.40, 0.38], [0.30, 0.36], [0.72, 0.385], [1.31, 0.46], [1.90, 0.36], [2.23, 0.33]]), yHip: flow([[-2.23, 0.63], [-1.70, 0.695], [-1.19, 0.71], [-0.40, 0.63], [0.30, 0.625], [0.72, 0.665], [1.31, 0.67], [1.90, 0.50], [2.23, 0.41]]),
     inn: flow([[-2.23, 0.060], [-1.80, 0.120], [-1.30, 0.150], [-0.75, 0.080], [-0.20, 0.042], [0.40, 0.050], [0.90, 0.100], [1.31, 0.150], [1.75, 0.146], [2.23, 0.080]]),
     rise: flow([[-2.23, -0.010], [-1.60, 0.018], [-1.10, 0.012], [-0.60, -0.020], [-0.05, -0.036], [0.45, -0.030], [0.90, 0.010], [1.31, 0.032], [1.75, 0.018], [2.23, -0.030]]),
-    vale: flow([[0.45, 0.000], [0.85, 0.016], [1.31, 0.030], [1.75, 0.022], [2.23, 0.000]]), crown: (z) => 0.044 + 0.014 * ease((z - 1.7) / 0.5), tuck: 1.70, hood: 0.46, nar: 0.10,
+    vale: flow([[0.45, 0.000], [0.85, 0.016], [1.31, 0.030], [1.75, 0.022], [2.23, 0.000]]), crown: (z) => 0.044 + 0.014 * ease((z - 1.7) / 0.5), tuck: 1.70, hood: 0.46, nar: 0.10, flush: -0.78,
   });
   const sweep = (x, z) => (z > 1.72 ? -0.175 * Math.pow(Math.abs(x) / 0.48, 2) * ease((z - 1.72) / 0.51) : z < -1.96 ? 0.055 * Math.pow(Math.abs(x) / 0.69, 2.4) * ease((-1.96 - z) / 0.27) : 0);
   const LAMP = { b0: 7, b1: 8, z0: 1.590, z1: 2.000, oval: true }, GILL = { b0: 5, b1: 5, z0: 0.600, z1: 0.800 }, GILR = { b0: 5, b1: 5, z0: -1.860, z1: -1.680 };
@@ -50,7 +50,7 @@
   }
   /* ---- A LAMP and a small one before it, in a silver tub under a blister of plastic; that is held by fourteen screws. */
   function lamp(B, S, sec, M, C, s) {
-    const L = pocket(B, S, sec, s, LAMP, 0.070, { wall: C.silver, floor: C.silver, lens: C.lens, rim: C.bright, paint: M.paint }), look = unit([s * 0.05, 0.10, 1]), n = phone ? 12 : 26;
+    const L = pocket(B, S, sec, s, LAMP, 0.070, { wall: C.silver, floor: C.silver, lens: C.lens, rim: C.bright, paint: M.paint, face: A.soft(S, sec, s) }), look = unit([s * 0.05, 0.10, 1]), n = phone ? 12 : 26;
     for (const [u, v, r, h] of phone ? [[-0.045, 0, 0.068, -0.046]] : [[-0.060, 0, 0.070, -0.048], [0.098, 0.006, 0.040, -0.052]]) { const o = L.at(u, v, h); B.lathe(C.bright, o, look, [[r * 0.72, -0.045], [r, -0.006], [r * 1.10, 0.010], [r * 1.07, 0.022], [r * 0.92, 0.026]], n); B.lathe(M.front, o, look, [[r * 0.93, 0.022], [r * 0.66, 0.038], [r * 0.3, 0.045], [0, 0.046]], n); }
     if (!phone) for (let i = 0; i < L.edge.length; i += 2) { const q = add(mixV(L.edge[i], L.c, 0.055), L.out, 0.0055); B.disc(C.steel, q, L.out, 0.0042, 6, 0.0018); }
   }
@@ -74,7 +74,7 @@
       const e = [[H.z0, 5.0], [H.z0, 5.5], [H.z0, 6.0]]; A.rail(B, C.bright, S, sec, s, e, [0.007, 0.004], { n: 8, k: 4 }); A.rail(B, C.bright, S, sec, s, e.map((q) => [H.z1, q[1]]), [0.007, 0.004], { n: 8, k: 4 });
     }
     // three slots in the pillar let the used air out of the room; the metal behind each stands up a little
-    for (let i = 0; i < 3; i++) { const z = -0.880 - i * 0.056, q = [[-0.030, 0.055], [-0.014, 0.055], [0.030, -0.055], [0.014, -0.055]].map((q) => [s > 0 ? q[0] : -q[0], q[1]]); A.sign(B, S, sec, s, "side", z, 0.950 - i * 0.005, [[C.deep, q]], 0.004); if (!phone) A.rod(B, M.paint, [0.055, 0.02, -0.02, -0.055].map((v) => { const zz = z - 0.0215 + v * 0.40, t = A.tOf(sec, zz, 0.950 - i * 0.005 + v); return add(sk.at(zz, t), sk.out(zz, t), 0.004); }), [0.013, 0.012], { n: 6, k: 6 }); }
+    for (let i = 0; i < 3; i++) { const z = -0.880 - i * 0.056, q = [[-0.030, 0.055], [-0.014, 0.055], [0.030, -0.055], [0.014, -0.055]].map((q) => [s > 0 ? q[0] : -q[0], q[1]]); A.sign(B, S, sec, s, "side", z, 0.936 - i * 0.005, [[C.deep, q]], 0.004); if (!phone) A.rod(B, M.paint, [0.055, 0.02, -0.02, -0.055].map((v) => { const zz = z - 0.0215 + v * 0.40, t = A.tOf(sec, zz, 0.936 - i * 0.005 + v); return add(sk.at(zz, t), sk.out(zz, t), 0.004); }), [0.013, 0.012], { n: 6, k: 6 }); }
     // a mirror like a bullet
     { const z = 0.560, w = sec(z).pts, o = V(s * (w[P.S][0] - 0.010), w[P.S][1] + 0.098, z); A.rod(B, C.bright, [V(o[0] - s * 0.012, w[P.S][1] - 0.002, z + 0.02), V(o[0] - s * 0.006, w[P.S][1] + 0.05, z + 0.008), o], [0.020, 0.010], { n: 5, k: 6, up: [0, 0, 1] }); B.lathe(M.paint, o, [0, 0, 1], [[0.045, -0.026], [0.048, -0.010], [0.043, 0.022], [0.027, 0.052], [0.010, 0.068], [0, 0.071]], phone ? 8 : 20); B.lathe(C.bright, o, [0, 0, -1], [[0.048, 0.020], [0.049, 0.028], [0.043, 0.030]], phone ? 8 : 20); B.disc(C.mirror, V(o[0], o[1], z - 0.027), [0, 0, -1], 0.043, phone ? 8 : 20); }
     // the filler: a hand wide, a lever one hits
@@ -95,7 +95,7 @@
     }
     { const L = [at(-0.052, 0.560, 0.002), at(-0.040, 0.560, 0.026), at(0.040, 0.560, 0.026), at(0.052, 0.560, 0.002)]; A.rod(B, C.bright, L, 0.012, { n: 8, k: 6 }); A.rod(B, C.bright, [at(-0.120, 0.512, 0.004), at(-0.105, 0.520, 0.030), at(0.105, 0.520, 0.030), at(0.120, 0.512, 0.004)], [0.026, 0.016], { n: 10, k: 6, up: back }); }
     // who made it, in bright letters bent by hand
-    if (!phone) { const T = { M: [[[0, 0], [0.1, 1], [0.5, 0.2], [0.9, 1], [1, 0]]], a: [[[1, 0.55], [0.6, 0.62], [0.1, 0.4], [0.15, 0.05], [0.6, 0], [1, 0.3], [1, 0.6], [1.05, 0]]], r: [[[0.2, 0], [0.25, 0.6], [0.3, 0.35], [0.7, 0.62], [0.95, 0.55]]], t: [[[0.5, 0.95], [0.4, 0.15], [0.7, 0], [0.95, 0.1]], [[0.1, 0.62], [0.95, 0.62]]], o: [[[0.5, 0.62], [0.1, 0.35], [0.4, 0], [0.9, 0.2], [0.8, 0.55], [0.5, 0.62]]], n: [[[0.15, 0], [0.2, 0.6], [0.25, 0.35], [0.7, 0.62], [0.9, 0.4], [0.95, 0]]] }; let x = 0.170; for (const ch of "Maratona") { const w = ch === "M" ? 0.036 : 0.024; for (const L of T[ch]) A.rod(B, C.bright, L.map((q) => at(x - q[0] * w, 0.694 + q[1] * 0.034, 0.005)), 0.0042, { n: L.length * 3, k: 4, up: back }); x -= w + 0.008; } }
+    if (!phone) A.script(B, C.bright, "Maratona", (x, y) => at(x, 0.694 + y, 0.005), 0.034, back);
     // under the cut: a tray of bare metal
     B.quad(C.dark, V(-0.60, 0.236, zT + 0.03), V(0.60, 0.236, zT + 0.03), V(0.66, 0.150, -1.62), V(-0.66, 0.150, -1.62), [0, -1, 0]); plate(B, S, sec, C, 1, "top", -1.780, 0.0, 0.66);
   }
@@ -138,7 +138,7 @@
   let set = null, slim = null;
   function mats(trim) {
     if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1b1e22), dark: K.matte(0x0b0c0e), rubber: K.matte(0x101113), hide: K.matte(0x2e180c), bright: K.metal(0xcfd4d8), steel: K.metal(0x9ba0a5), gold: K.metal(0xc79a3e), mirror: K.metal(0x9fb0bf), heat: K.metal(0x8a7d72), silver: K.lacquer(0xaab2b8), cream: K.lacquer(0xe9dfc2), white: K.lacquer(0xf0eee6), ink: K.lacquer(0x0b0b0d), enamel: K.lacquer(0x7a0d10), amber: K.lacquer(0xc05a08), fire: K.lacquer(0xb0120f), inkball: K.dye(0x0b0b0d), lens: K.lens() };
-    if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, gold: set.bright, steel: set.bright }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = trim; return slim;
+    if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, gold: set.bright, steel: set.bright, heat: set.bright, mirror: set.bright, fire: set.enamel }); if (trim) slim.deep = slim.rib = slim.dark = slim.rubber = trim; return slim;
   }
   // blue cloth, black crackle, bare aluminium: nothing that weighs
   const room = A.room({ chair: "shell", short: 0.52, fill: "pleat", hide: [0x2c4468, "cloth"], insert: [0x34507a, "cloth"], back: [0xa9adb2, "metal"], thread: [0x8fa3bf, "thread"], pipe: [0x14161a, "hide"], top: [0x16171a, "plastic"], low: [0x1c1e22, "plastic"], band: [0x24262a, "plastic"],
@@ -147,12 +147,12 @@
   CBZ.carHero.maratona = {
     wheel: wheel, motor: { kind: "v12c" }, pit: (I) => pit(I, mats()), voice: "spyder", plateY: 0.415, handles: true, get cabin() { return room(); },
     spec: function (S, b) {
-      S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.86; S.hoodLip = 0.40; S.lidCut = { y: 0.470, x: 0.300 }; S.trackHalf = 0.844 - 0.022 - b.WW / 2; S.wipers = false; S.sillPaint = true;
+      S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.86; S.hoodLip = 0.40; S.lidCut = { y: 0.470, x: 0.300 }; S.trackHalf = 0.844 - 0.022 - b.WW / 2; S.wipers = false; S.sillPaint = true; S.even = -0.770;
       S.hoodKeys = [[1.31, 0.768], [1.75, 0.688], [2.05, 0.572]]; S.beltKeys = [[-0.20, 0.800], [-0.70, 0.822], [-1.19, 0.838]]; S.deckKeys = [[-2.10, 0.752]];
       S.holes = [LAMP, GILL, GILR]; S.extraStations = phone ? [-2.12, -1.0, 0.0, 1.95, 2.10] : A.arches(S).concat([-2.18, -2.12, -2.05, -1.95, -1.62, -0.65, -0.50, -0.35, -0.10, 0.05, 0.20, 0.30, 0.55, 0.70, 0.85, 1.74, 1.82, 1.90, 2.05, 2.11, 2.16, 2.20]);
     },
     dress: function (root, S, loft, M) {
-      const C = mats(M.trim), B = new Bench(), sec = loft.section; A.twoTone(root, (x, y, z) => z - 2.115 - 0.16 * x * x, C.cream);
+      const C = mats(M.trim), B = new Bench(), sec = loft.section; A.twoTone(root, (x, y, z) => z - 2.100 + 0.42 * x * x, C.cream);
       nose(B, S, sec, M, C); hood(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } tail(B, S, sec, M, C); A.bulkhead(B, S, sec, C.dark); A.wipers(B, S, sec, C.dark); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },
