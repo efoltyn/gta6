@@ -111,7 +111,9 @@
   function itemMesh(name) {
     let m = itemCache.get(name);
     if (m) return m;
-    try { m = CBZ.itemAssetPickup ? CBZ.itemAssetPickup(name, { item: name }, {}) : null; } catch (e) { m = null; }
+    const R = CBZ.shiftRoom;
+    if (/^block keys$/i.test(name) && R && R.mesh && R.mesh.keys) { m = copyOf(R.mesh.keys); m.visible = true; }      // the very ring off the hook
+    else try { m = CBZ.itemAssetPickup ? CBZ.itemAssetPickup(name, { item: name }, {}) : null; } catch (e) { m = null; }
     if (!m) m = new THREE.Mesh(box(0, 0, 0, 0.05, 0.02, 0.12), mat());
     const B = new THREE.Box3().setFromObject(m), S = new THREE.Vector3(), C = new THREE.Vector3();
     B.getSize(S); B.getCenter(C);

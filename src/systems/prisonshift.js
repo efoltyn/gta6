@@ -92,9 +92,10 @@
     S.tossed = null; S.q.length = 0; S.qT = 0; S.book = 0; S.dummy = null; S.dayRec = 0; S.best = ""; S.worst = ""; S.t = 0; S.rapped = null;
     S.relief = null; S.pockets = null; S.fightCD = 0; S.alarm = null; S.wordSaid = false; S.lateT = 0; S.returned = { keys: false, radio: false, spray: false };
     S.dayWrites = 0; S.daySearch = 0; S.helpT = 0; S.roll = 0; S.nagD = false; S.open = null; S.tucked = false; S.tuckT = 0; S.answer = null; S.racking = null; S.punching = false;
-    S.walk = null; S.stolen = null; S.radioGone = false; S.ever = false; S.buzz = 0; S.deaf = 0; S.levT = 0; S.stripes = false; S.over = false;
+    S.walk = null; S.stolen = null; S.radioGone = false; S.ever = false; S.buzz = 0; S.deaf = 0; S.levT = 0; S.brewN = 0; S.jumpT = 0; S.stripes = false; S.over = false;
   }
-  function good(n, why, line) { S.rec += n; S.dayRec += n; if (why) S.best = why; if (CBZ.warden && CBZ.warden.officer && n >= 2) CBZ.warden.officer(1, null); if (line) radioIn(line); }
+  // (a day is worth ten at the most: nobody is made on one good morning)
+  function good(n, why, line) { n = Math.min(n, Math.max(0, 10 - S.dayRec)); S.rec += n; S.dayRec += n; if (why) S.best = why; if (CBZ.warden && CBZ.warden.officer && n >= 2) CBZ.warden.officer(1, null); if (line) radioIn(line); }
   function bad(n, why, line) { S.rec -= n; S.dayRec -= n; if (why) S.worst = why; if (CBZ.warden && CBZ.warden.officer) CBZ.warden.officer(-1, null); if (line) radioIn(line); }
 
   /* ---------------- voices ----------------
@@ -134,6 +135,7 @@
     if (!p || p.dead || (p.stun || 0) > 0 || (p.captureState && p.captureState !== "normal")) return false;
     if (K && K.busy(p)) return false;
     if (V && V.pickupOf && V.pickupOf(p)) return false;
+    const C = V && V.touchOf ? V.touchOf(p) : null; if (C && !C.sustain) return false;      // (a hand resting on a wall is not a job)
     return !(V && V.busy && V.busy(p));
   }
   // a hand on a thing. (CBZ.verbs.touch runs fn itself when it cannot play, so fn runs once either way.)
@@ -209,7 +211,7 @@
     const hasKm = !!km && cells.some(function (c) { return menIn(c)[0] === km; });
     const wantDummy = R && cells.length > 6 && (hasKm || (S.lastDummy !== S.day - 1 && (S.day === 2 && !(S.lastDummy > 0) ? true : Math.random() < 0.5)));
     if (wantDummy) {
-      const L = cells.map(function (c) { const n = menIn(c)[0]; return { c: c, n: n, w: (n === km ? 9 : 0) + ((n.personality && n.personality.nerve) || 0.5) + Math.random() * 0.5 - (n.isLeader ? 1 : 0) - (n.role === "merchant" || n.role === "dealer" ? 1 : 0) }; });
+      const L = cells.map(function (c) { const n = menIn(c)[0]; return { c: c, n: n, w: (n === km ? 9 : 0) - (n._psRan || 0) + ((n.personality && n.personality.nerve) || 0.5) + Math.random() * 0.5 - (n.isLeader ? 1 : 0) - (n.role === "merchant" || n.role === "dealer" ? 1 : 0) }; });
       L.sort(function (a, b) { return b.w - a.w; });
       const o = L[0], h = hideSpot();
       if (o && h && R.dummy.show(o.c)) {
@@ -217,7 +219,7 @@
         S.lastDummy = S.day; S.dummy = { cell: o.c, n: n, found: false, passed: false, t: 0 };
         if (CBZ.rest.up) { try { CBZ.rest.up(n, true); } catch (e) {} }
         if (CBZ.rest.unclaim) CBZ.rest.unclaim(n, "_restBed"); n._restBed = null;
-        n._shiftGone = true; n.pause = 0;
+        n._shiftGone = true; n.pause = 0; n._psRan = (n._psRan || 0) + 1;
         n._sm = { k: "hide", x: h.x, z: h.z, t: 0 };
         n.group.position.set(h.x, 0, h.z); if (CBZ.bodyTeleported) CBZ.bodyTeleported(n);
         if (n.target) n.target.set(h.x, 0, h.z);
@@ -238,25 +240,31 @@
       if (S.day > 1) S.events.push({ h: 15 + Math.random() * 0.6, fn: M.informant });
     }
   }
-  /* SOMEWHERE TO LIE UP: open ground with something his height against it,
-     well off the block gate. Read off the yard's own colliders, once. */
+  /* SOMEWHERE TO LIE UP: on the ground hard against something his height,
+     well off the block gate and out of chow. Read off the yard's own
+     colliders, once. */
   let HIDES = null;
   function hides() {
     if (HIDES) return HIDES;
     HIDES = [];
     const N = CBZ.navGrid, L = CBZ.colliders || [];
-    const hit = function (x, z, r, tall) {
-      for (let i = 0; i < L.length; i++) { const c = L[i]; if (!c || (c.y0 != null && c.y0 > 0.8) || (c.y1 != null && c.y1 < (tall ? 1.1 : 0.15))) continue; if (c.maxX > x - r && c.minX < x + r && c.maxZ > z - r && c.minZ < z + r) return true; }
+    const solid = function (x, z, r) {
+      for (let i = 0; i < L.length; i++) { const c = L[i]; if (!c || (c.y0 != null && c.y0 > 0.9) || (c.y1 != null && c.y1 < 0.15)) continue; if (c.maxX > x - r && c.minX < x + r && c.maxZ > z - r && c.minZ < z + r) return true; }
       return false;
     };
-    for (let x = -40; x <= 40; x += 2.5) for (let z = 8; z <= 50; z += 2.5) {
-      const h = CBZ.hash01 ? CBZ.hash01(x, z, 4177) : 0.5;
-      if (h > 0.6 || hit(x, z, 0.5, false) || !hit(x, z, 0.95, true)) continue;
-      if (N && N.standable && !N.standable(x, z)) continue;
-      const ps = CBZ.navGrid && x > -30 && x < -18 && z > 5 && z < 23; if (ps) continue;        // not in chow
-      HIDES.push({ x: x, z: z });
-      if (HIDES.length > 24) return HIDES;
+    const open = function (x, z) {
+      if (Math.abs(x) > 41 || z < 9 || z > 51 || (x > -31 && x < -17 && z < 24)) return false;
+      for (let i = 0; i < HIDES.length; i++) if (Math.hypot(HIDES[i].x - x, HIDES[i].z - z) < 4) return false;
+      return !solid(x, z, 0.4) && (!N || !N.standable || N.standable(x, z));
+    };
+    for (let i = 0; i < L.length && HIDES.length < 24; i++) {
+      const c = L[i], w = c.maxX - c.minX, d = c.maxZ - c.minZ, mx = (c.minX + c.maxX) / 2, mz = (c.minZ + c.maxZ) / 2;
+      if ((c.y0 != null && c.y0 > 0.5) || (c.y1 != null && c.y1 < 1.0) || Math.max(w, d) < 0.7 || mz < 6 || mz > 53 || Math.abs(mx) > 44) continue;
+      // the far side of it from the gate first
+      const P4 = [[mx, c.maxZ + 0.6], [mx < 0 ? c.minX - 0.6 : c.maxX + 0.6, mz], [mx < 0 ? c.maxX + 0.6 : c.minX - 0.6, mz], [mx, c.minZ - 0.6]];
+      for (let k = 0; k < 4; k++) if (open(P4[k][0], P4[k][1])) { HIDES.push({ x: P4[k][0], z: P4[k][1] }); break; }
     }
+    if (HIDES.length < 3) [[-39, 47], [39, 47], [-39, 30], [39, 30]].forEach(function (q) { if (open(q[0], q[1])) HIDES.push({ x: q[0], z: q[1] }); });
     return HIDES;
   }
   function hideSpot() { const H = hides(); return H.length ? pick(H) : null; }
@@ -698,7 +706,7 @@
      worth being seen with. Men do not start things in front of two uniforms. */
   function partner() { const L = CBZ.guards || []; for (let i = 0; i < L.length; i++) if (L[i]._shift && L[i]._shift.k === "partner" && alive(L[i])) return L[i]; return null; }
   function askAlong(gd) {
-    if (!free() || S.phase !== "day" || partner()) return;
+    if (!free() || S.phase !== "day" || partner() || !order(2)) return;
     me("Walk with me.", 1.4);
     const busyMan = gd._duty || gd._yardCase || gd._escort || gd.hunt > 0 || gd._shift;
     later(0.9, function () {
@@ -711,6 +719,9 @@
       gd._duty = null; gd.investigate = null; gd._shift = { k: "partner", t: 0, max: 80 + Math.random() * 30 };
     });
   }
+  // one word at a time: a thing you said gets its answer before you say the next
+  let ORDT = -9;
+  function order(secs) { if (S.t < ORDT && ORDT - S.t < 5) return false; ORDT = S.t + (secs || 1.5); return true; }
   function sendBack(gd) { if (!gd._shift || gd._shift.k !== "partner") return; me("I'm good. Go ahead.", 1.6); release(gd); }
   /* NO KEYS: the man at the board in control can see you standing at a door,
      and after he has looked at you for a while he opens it. */
@@ -758,10 +769,10 @@
     else if (d <= -3) L.push([sg, "I've had men last a week. Not many.", 2.8]);
     else L.push([sg, pick(["See you at five.", "Same time tomorrow.", "Go home."]), 1.8]);
     if (E.length && (S.rec < 2 || S.hist.bribes || Math.random() < 0.4)) {
-      L.push([sg, "Pockets. All of it.", 2.4, function () { S.pockets = { asked: true, t: 0 }; }]);
+      L.push([sg, "Pockets. All of it.", 2.4, function () { if (held().length) S.pockets = { asked: true, t: 0 }; }]);
     }
     if (S.rec <= -7) L.push([sg, "Leave the badge too. You're done.", 3, function () { S.over = true; later(2.6, function () { finish(false, "fired"); }); }]);
-    else if (S.day >= 3 && S.rec >= 14) L.push([sg, "Warden wants you in stripes.", 2.8, function () { S.stripes = true; }]);
+    else if (S.day >= 3 && S.rec >= 22) L.push([sg, "Warden wants you in stripes.", 2.8, function () { S.stripes = true; }]);
     script(L);
   }
   function pocketsTick(dt) {
@@ -966,7 +977,7 @@
 
   CBZ.prisonShift = {
     state: S, on: function () { return on() && S.on; },
-    hasKeys: hasKeys, hunting: function () { return !!(S.on && S.alarm); }, partner: partner, askAlong: askAlong, sendBack: sendBack,
+    hasKeys: hasKeys, hunting: function () { return !!(S.on && S.alarm); }, order: order, partner: partner, askAlong: askAlong, sendBack: sendBack,
     takesCount: takesCount, holdDoors: holdDoors, guardStep: guardStep,
     permits: function (c) { return !!(S.on && c && (S.open === c || (S.dummy && S.dummy.found && S.dummy.cell === c) || S.racking || (S.phase === "day" && c._keyed))); },
     good: good, bad: bad, later: later, say: say, me: me, radioIn: radioIn, radioOut: radioOut, ring: ring, script: script,
