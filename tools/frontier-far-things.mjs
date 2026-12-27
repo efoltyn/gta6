@@ -8,6 +8,7 @@
 // in whole five centimetres about its middle, with a colour a triangle.
 // Run it again after changing one of their builders, or a town (the page says so on its console when one has moved):
 //     node tools/frontier-far-things.mjs
+//     node tools/frontier-far-things.mjs pieces "place Ke"    writes nothing: only what has that in its name, and what it is made of
 //     node tools/frontier-far-things.mjs city      Gang City's ten seats of government: src/city/far_things.js
 import { farGround } from "./lib/far-ground.mjs";
 import fs from "node:fs";
@@ -30,9 +31,9 @@ C.addLandmass = (fn, at) => LAND.push([file, at, fn]);
 C.pacer = () => () => false; C.lazyCanvasTexture = () => Object.assign(new THREE.CanvasTexture(canvas()), { _cbzRelease() {}, _cbzUse() {} });
 C.waterPoolMaterial = () => new THREE.MeshLambertMaterial({ color: 0x1d5f74 });
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff }); C.rng = C.rand = () => 0.5;
-const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", "src/world/fuel_station.js", "src/systems/meshcollider.js", "src/systems/stairs.js", ...(GC ? ["src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/systems/airports.js"] : []),
-  ...("airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen townkit pools compoundkit roof_house buildings_civic govcomplex militantcamp militants props" + (GC ? " rng assets placement cityground houselot shopplans lodging settlements streetkit villagekit minicities countries biome_desert biome_farmland biome_forest farm_town_works island_airport airport_capeharbor airframes airside lowport_harbour kingsport_docks" : "")).split(" ").map((f) => "src/city/" + f + ".js"),
-  ..."world land trees towns first_hour capital estate_south estate_west vane renner places street harbour hulks border resort carlots oil airstrip ski sawmill prison port dress yards thrift".split(" ").map((f) => "src/frontier/" + f + ".js")]);
+const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", "src/world/fuel_station.js", "src/world/propkit.js", ...page.match(/src\/world\/propmodels\w*\.js/g), "src/systems/meshcollider.js", "src/systems/stairs.js", ...(GC ? ["src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/systems/airports.js"] : []),
+  ...("airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen townkit pools compoundkit roof_house buildings_civic govcomplex militantcamp militants props railstock" + (GC ? " rng assets placement cityground houselot shopplans lodging settlements streetkit villagekit minicities countries biome_desert biome_farmland biome_forest farm_town_works island_airport airport_capeharbor airframes airside lowport_harbour kingsport_docks" : "")).split(" ").map((f) => "src/city/" + f + ".js"),
+  ..."world land trees towns first_hour capital estate_south estate_west vane renner places street harbour hulks border resort carlots oil airstrip ski sawmill prison port dress yards thrift sites sites_farm sites_civic sites_road sites_high sites_shore".split(" ").map((f) => "src/frontier/" + f + ".js")]);
 for (const f of [...new Set(listed)]) if (want.has(f) && !(GC && /^src\/frontier/.test(f)) || /^src\/city\/facades\//.test(f)) load(f);
 const F = C.frontier || {}; C.floorAt = GC ? () => 0 : (x, z) => F.height(x, z);
 const root = new THREE.Group(), A = { root, lots: [], shopLots: [], homeLots: [], abandonedLots: [], elevatorLots: [], fireEscapeLots: [], roads: [], regions: [], waterBodies: [], _authoredSurfaceBounds: [], center: { x: 0, z: -700 }, minX: -156, maxX: 156, minZ: -804, maxZ: -596 }, jobs = [];
@@ -50,6 +51,7 @@ const body = (b) => { const w = new THREE.Color().setHex((b.skin && b.skin.hex !
 const OUT = [], WALL = (s) => s[1] >= 1.8 && s[2] >= 2.6, TALL = (s, b) => b[4] - b[1] >= 1.5 && !(s[2] > 30 && s[0] < 1) && (s[0] >= .5 && s[1] >= 1.6 && s[2] >= 2.6 || s[1] >= 3 || s[2] > 7 && s[0] > .5);      // (of a street: no bank of snow, no boardwalk, no wire)
 // what `run` adds to the world, as one thing: its name (the streamer's own), its middle, its triangles
 function take(name, x, z, run, o = {}) {
+  if (process.argv[2] === "pieces" && process.argv[3] && !name.includes(process.argv[3])) return 0;
   const was = new Set(root.children), at = SHELLS.length; try { run(); } catch (e) { bad.push(name + ": " + String(e.stack || e).split("\n").slice(0, 2).join(" ").slice(0, 160)); }
   const G = new THREE.Group(), mine = root.children.filter((c) => !was.has(c)); for (const c of mine) { root.remove(c); G.add(c); }
   for (const b of SHELLS.slice(at)) G.add(body(b));
@@ -91,6 +93,8 @@ for (const j of jobs.slice()) {
   else if (/^dead shop/.test(j.name)) take(j.name, x, z, run, { big: WALL });
   else if (/^town lot/.test(j.name)) { const L = A.lots.find((l) => l.building && l.building.fuelStation && Math.abs(l.cx - x) < 20 && Math.abs(l.cz - z) < 20); if (L) take(j.name, x, z, run, { big: WALL }); }
 }
+// the places in and between the towns (src/frontier/sites.js): their outside, without what stands in their rooms
+if (F.sitesStand) { const n = jobs.length; F.sitesStand(A); for (const j of jobs.slice(n)) if (/^place /.test(j.name)) take(j.name, Math.round((j.rect.minX + j.rect.maxX) / 2), Math.round((j.rect.minZ + j.rect.maxZ) / 2), () => { for (const f of [].concat(j.fn)) f(); }); }
 const land = (f) => LAND.filter((l) => l[0].endsWith("/" + f + ".js"));
 for (const id of Object.keys(F.government || {})) { const keep = F.government; F.government = { [id]: keep[id] }; const [x, z] = keep[id]; take("gov site " + id, x, z, () => land("govcomplex")[0][2](A), { least: 12, reach: 190, outline: true }); F.government = keep; }
 if (GC) {
