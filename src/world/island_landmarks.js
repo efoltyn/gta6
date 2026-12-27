@@ -72,6 +72,7 @@
       else if (m.kind === "chapel") { b(m.x, m.z, 8, 15, m.y - 4, m.y + 6.6, LIME, TILE); b(m.x, m.z + 9, 4, 4, m.y, m.y + 13.5, LIME, TILE); }
       else if (m.kind === "stilts") for (const h of huts(m)) b(h.x, h.z, 7.4, 7.4, m.y + 0.2, m.y + 5.0, THATCH, THATCH);
     }
+    if (CBZ.islesSea && CBZ.islesSea.pierFar) for (const q of CBZ.islesSea.pierFar(T)) out.push(q);
     return out;
   }
   function smoke(T) {
@@ -93,14 +94,16 @@
   function deck(x0, x1, z0, z1, top, ramp) { const p = { minX: x0, maxX: x1, minZ: z0, maxZ: z1, top: top }; if (ramp) p.ramp = ramp; CBZ.platforms.push(p); return p; }
   // a flight from a deck's edge at height Y down to wherever the ground
   // comes up to meet it, going `dir` along `axis`
-  function flight(K, T, x, z, Y, axis, dir, w, c, parapet) {
-    const RUN = 0.32, RISE = 0.175, ux = axis === "x" ? dir : 0, uz = axis === "z" ? dir : 0;
+  // (o: {run, rise} for a steeper one, {end}: the height it stops at if the
+  // ground has not come up by then, {thin}: open treads on strings)
+  function flight(K, T, x, z, Y, axis, dir, w, c, parapet, o) {
+    const RUN = o && o.run || 0.32, RISE = o && o.rise || 0.175, END = o && o.end != null ? o.end : -1e9, ux = axis === "x" ? dir : 0, uz = axis === "z" ? dir : 0;
     let n = 0;
-    for (; n < 140; n++) { const g = T.groundAt(x + ux * (n + 1) * RUN, z + uz * (n + 1) * RUN); if (g >= Y - (n + 1) * RISE - 0.05) break; }
+    for (; n < 140; n++) { const g = T.groundAt(x + ux * (n + 1) * RUN, z + uz * (n + 1) * RUN); if (g >= Y - (n + 1) * RISE - 0.05 || Y - (n + 1) * RISE <= END + 0.02) break; }
     n = Math.max(1, n + 1);
     for (let i = 0; i < n; i++) {
       const cx = x + ux * (i + 0.5) * RUN, cz = z + uz * (i + 0.5) * RUN, top = Y - (i + 1) * RISE;
-      const g = Math.min(T.groundAt(cx, cz), top) - 0.5, h = Math.max(0.3, top - g);
+      const g = Math.min(T.groundAt(cx, cz), top) - 0.5, h = o && o.thin ? 0.16 : Math.max(0.3, top - g);
       K.box(cx, top - h / 2, cz, axis === "x" ? RUN : w, h, axis === "x" ? w : RUN, i & 1 ? c : [c[0] * 0.93, c[1] * 0.93, c[2] * 0.93]);
     }
     const L = n * RUN, ex = x + ux * L, ez = z + uz * L, y1 = Y - n * RISE;
@@ -447,20 +450,25 @@
       else if (m.kind === "stacks") yield* stacks(T, m, ctx); else if (m.kind === "chapel") chapel(T, m, ctx);
       yield 0;
     }
+    // where the ferry lies (world/isles_sea.js)
+    if (CBZ.islesSea && CBZ.islesSea.pier) { CBZ.islesSea.pier(T, ctx); yield 0; }
     if (ctx.lamps.length && CBZ.isleLamps) CBZ.isleLamps(ctx.lamps, ctx.root);
     return ctx;
   }
   // joining the world with its island: what is registered, not drawn
   function attach(ctx) {
     if (!ctx || ctx.on) return; ctx.on = true;
-    for (const s of ctx.seats) if (CBZ.propRegisterSeat) CBZ.propRegisterSeat(s.x, s.y, s.z, s.face, "bench", null, { cushion: s.h });
-    for (const b of ctx.beds) if (CBZ.propRegisterBed) CBZ.propRegisterBed(b.x, b.y, b.z, b.hx, b.hz, b.len, b.top, b.kind, null);
+    ctx.props = [];
+    for (const s of ctx.seats) if (CBZ.propRegisterSeat) ctx.props.push(CBZ.propRegisterSeat(s.x, s.y, s.z, s.face, "bench", null, { cushion: s.h }));
+    for (const b of ctx.beds) if (CBZ.propRegisterBed) ctx.props.push(CBZ.propRegisterBed(b.x, b.y, b.z, b.hx, b.hz, b.len, b.top, b.kind, null));
     ctx.climbs = CBZ.climb && CBZ.climb.add ? ctx.ladders.map(function (l) { return CBZ.climb.add(Object.assign({ mode: MODE }, l)); }) : [];
     LIVE.ctx = ctx;
   }
   function drop(ctx) {
     if (!ctx || !ctx.on) return; ctx.on = false;
     if (CBZ.climb && CBZ.climb.remove) for (const l of ctx.climbs || []) CBZ.climb.remove(l);
+    if (ctx.props && CBZ.propUnregister) CBZ.propUnregister(ctx.props);
+    ctx.props = null; ctx.climbs = null;
     if (LIVE.ctx === ctx) LIVE.ctx = null;
   }
 

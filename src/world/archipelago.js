@@ -119,7 +119,7 @@
         terrain: null, far: null, farMat: null, ready: { value: 0 }, refined: false,
         job: null, arena: null, state: "far", t: 0 };
     });
-    return { name: M.name || "", view: v, spawn: spawn, isles: isles };
+    return { name: M.name || "", view: v, spawn: spawn, isles: isles, origin: { x: +o.x || 0, z: +o.z || 0 } };
   }
   function islandOpts(I, extra) {
     return Object.assign({ id: I.id, cx: I.x, cz: I.z, R: I.R, seed: I.def.seed | 0, style: I.def.style || "harbour",
@@ -136,6 +136,9 @@
       if (I.arena) return I.arena.groundHeightAt(x, z);
       if (I.terrain) return I.terrain.groundAt(x, z);
     }
+    // the small places between them (world/isles_wild.js)
+    const w = CBZ.islesWild ? CBZ.islesWild.groundAt(x, z) : null;
+    if (w != null) return w;
     return -DEEP;
   }
   CBZ.registerGroundBase(MODE, groundAt);
@@ -717,9 +720,14 @@
     ST.root.name = "archipelago";
     CBZ.scene.add(ST.root);
     buildSea(ST.map.view);
+    // every island as data first, then what lies between them and what sails
+    // there: a pier's timetable and a gull's roost are read off all of them
+    for (const I of ST.isles) if (!I.terrain) I.terrain = lightTerrain(I);
+    if (CBZ.islesWild) { try { CBZ.islesWild.boot(ST.root, ST.map.origin, ST.sea); } catch (e) { console.error("[isles wild]", e); } }
+    if (CBZ.islesSea) { try { CBZ.islesSea.boot(ST.root, ST.isles, ST.map.origin); } catch (e) { console.error("[isles sea]", e); } }
     let spawnI = ST.isles.find(function (I) { return I.id === ST.map.spawn; }) || ST.isles[0];
     if (!spawnI) { ST.built = true; return; }
-    // the spawn island, whole (its terrain phase comes with it)
+    // the spawn island, whole
     spawnI.job = CBZ.islandBuild(islandOpts(spawnI));
     spawnI.job.finish();
     if (spawnI.job.arena) {
@@ -731,7 +739,7 @@
       ST.workMs = Math.max(1500, (spawnI.job.ms + performance.now() - a0) * 0.7);
       spawnI.arena = spawnI.job.arena;
       // (its terrain record is the terrain PHASE, like every island's, made
-      // in the loop below: the build's own record carries the island's root
+      // above: the build's own record carries the island's root
       // and its generator's whole scope, so keeping it here kept the spawn
       // island's every array alive after it was dropped behind you: 235 MB
       // on a phone, the first flight off Port Royal)
@@ -740,9 +748,8 @@
       { const it = oneCopySteps(spawnI.arena.root); for (let r = it.next(); !r.done; r = it.next()) {} }
       if (CBZ.texFreeSweepNow) { try { CBZ.texFreeSweepNow(); } catch (e) {} }
     } else { spawnI.job = null; }
-    // every other island as data, and every far form
+    // every far form
     for (const I of ST.isles) {
-      if (!I.terrain) I.terrain = lightTerrain(I);
       if (!I.terrain) continue;
       try {
         const geo = I.arena ? farGeometry(I.terrain, realBlocks(I.arena), realTrees(I.arena)) : farGeometry(I.terrain, planBlocks(I.terrain), planTrees(I.terrain));
@@ -765,6 +772,8 @@
     if (clearPeople && CBZ.clearSurvivorBots) { try { CBZ.clearSurvivorBots(); } catch (e) {} }
     // the islands' people leave with the islands (the next mode stands its own)
     if (CBZ.islandPeople) { try { CBZ.islandPeople.leave(); } catch (e) { console.error("[archipelago people leave]", e); } }
+    if (CBZ.islesSea) { try { CBZ.islesSea.leave(); } catch (e) { console.error("[isles sea leave]", e); } }
+    if (CBZ.islesWild) { try { CBZ.islesWild.leave(); } catch (e) { console.error("[isles wild leave]", e); } }
     const P = CBZ.player;
     if (P && P._aircraft && P._aircraft._world === MODE && CBZ.cityPlayerAircraftExit) { try { CBZ.cityPlayerAircraftExit(); } catch (e) {} }
     if (P && P.driving && P._vehicle && P._vehicle._world === MODE && CBZ.cityExitVehicle) { try { CBZ.cityExitVehicle(); } catch (e) {} }
@@ -878,13 +887,15 @@
         I.ready.value = Math.min(1, I.t / FADE_S);
         if (I.ready.value >= 1) { I.state = "near"; if (I.far) I.far.visible = false; cover(I, false); }
       } else if (I.state === "near") {
-        if (shore > V.drop && I !== ST.active) {
+        // (never one you are heading at: built early for a fast approach, it
+        // was dropped at once for being past the drop line, then built again)
+        if (shore > V.drop && I !== ST.active && !want) {
           if (mobile) { dropNear(I); dropping = true; } else beginDrop(I);
         }
       } else if (I.state === "fadeOut") {
         I.t += fdt;
         I.ready.value = Math.max(0, 1 - I.t / FADE_S);
-        if (shore < V.drop * 0.9) { I.state = "fadeIn"; I.t = I.ready.value * FADE_S; }
+        if (shore < V.drop * 0.9 || want) { I.state = "fadeIn"; I.t = I.ready.value * FADE_S; }
         else if (I.ready.value <= 0) { dropNear(I); dropping = true; }
       }
     }
@@ -1031,8 +1042,10 @@
   CBZ.onAlways(93.5, function () {
     if (!ST.built || g.mode !== MODE) return;
     const V = ST.map.view;
-    if (CBZ.scene.fog) { CBZ.scene.fog.near = V.fogNear; CBZ.scene.fog.far = V.fogFar; }
-    if (CBZ.setFarAir) CBZ.setFarAir(FAR_A, FAR_L, AIR_D0, AIR_D1);
+    // (a squall or a fog bank round you closes it in: world/isles_weather.js)
+    const HZ = CBZ.islesWeather && CBZ.islesWeather.air, hk = HZ ? HZ.far / 5600 : 1;
+    if (CBZ.scene.fog) { CBZ.scene.fog.near = V.fogNear * hk; CBZ.scene.fog.far = V.fogFar * hk; }
+    if (CBZ.setFarAir) CBZ.setFarAir(FAR_A, HZ ? HZ.L : FAR_L, AIR_D0 * (0.02 + 0.98 * hk), AIR_D1 * (0.02 + 0.98 * hk));
     // (the DIRECTION is the clock's: survival.js aimed the sun, or the moon
     // after dark, at the island in force; the same aim is carried over to you)
     const P = CBZ.player, T = CBZ.sunTarget;
@@ -1066,6 +1079,7 @@
       build();
       if (CBZ.fx) CBZ.fx.clear();
       if (CBZ.clearGore) CBZ.clearGore();
+      if (CBZ.islesWeather) CBZ.islesWeather.reset();
       const surv = CBZ.surv;
       // the island in force (the spawn island on a fresh world); a new
       // stats object is how the island machines know a run began

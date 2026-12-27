@@ -7037,7 +7037,9 @@
           const n = CBZ.lightsOnAmount ? CBZ.lightsOnAmount() : (CBZ.nightAmount || 0);
           // a flash every 6 s once it is dark enough to need one
           const t = (CBZ.now || 0) / 1000;
-          const flash = n > 0.25 ? Math.max(0, 1 - Math.abs(((t % 6) / 6) - 0.5) * 12) : 0;
+          // (each of the Isles has a light of its own, world/isles_lights.js: the lens burns when its beam comes round)
+          const own = CBZ.isleBeaconAt ? CBZ.isleBeaconAt(lh.x, lh.z) : null;
+          const flash = own != null ? own : n > 0.25 ? Math.max(0, 1 - Math.abs(((t % 6) / 6) - 0.5) * 12) : 0;
           const k = Math.min(1, n * 0.6 + flash);
           if (Math.abs(k - lastK) < 0.01) return;
           lastK = k;

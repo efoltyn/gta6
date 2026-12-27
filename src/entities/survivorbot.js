@@ -635,6 +635,11 @@
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
     shelve(b);
   }
+  // one of them, gone with the boat he was in (world/isles_sea.js)
+  CBZ.dropSurvivorBot = function (b) {
+    const i = CBZ.bots.indexOf(b); if (i < 0) return false;
+    dropBot(b); CBZ.bots.splice(i, 1); return true;
+  };
   CBZ.clearSurvivorBots = function () {
     for (const b of CBZ.bots) dropBot(b);
     CBZ.bots.length = 0;
