@@ -370,8 +370,8 @@ console.log("COCKPIT (the pilot's hands on stick / yoke / throttle)");
 console.log("DRIVING (hands on the rim through full lock)");
 {
   const PC = read("src/city/playercars.js");
-  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + cut("  const WHEEL_POSE =", "  /* shadeCabin", PC) + "return CBZ.carCabinHands;";
-  const make = vm.runInContext("(function(){" + src + "})()", ctx);
+  const src = "const THREE = window.THREE; const CBZ = window.CBZ;" + cut("  const DRIVER_MATS =", "  /* shadeCabin", PC) + "return { make: CBZ.carCabinHands, rimGrasp };";
+  const { make, rimGrasp } = vm.runInContext("(function(){" + src + "})()", ctx);
   // the cabin dresses itself off the live body (fphands.dressOf), never off
   // the rig's painted atlas materials: a sleeved body, then the colours checked
   const flat = (hex) => [{ material: new T.MeshLambertMaterial({ color: hex }) }];
@@ -380,11 +380,22 @@ console.log("DRIVING (hands on the rim through full lock)");
   const hands = make(0.18);
   const spin = new T.Group(); spin.add(hands);
   const S = [new T.Vector3(-0.20, 0.04, -0.50), new T.Vector3(0.20, 0.04, -0.50)];
-  let minD = 9;
+  for (const [R, tube] of [[0.17, 0.017], [0.18, 0.024], [0.19, 0.024], [0.225, 0.024]]) {
+    const G = rimGrasp(H, R, tube, H.bodyHandK()), far = 1000 * Math.max(...G.contacts.tips.map(Math.abs), Math.abs(G.contacts.thumb)), deep = G.rest.deep;
+    check(far < 3 && deep < 2.5, `rim ${R}/${tube}: every finger lies on the tube (worst ${far.toFixed(1)} mm off, the palm ${deep.toFixed(1)} mm in)`);
+  }
+  let minD = 9, wrist = 0;
   for (let st = -1; st <= 1.0001; st += 0.1) {
     spin.rotation.z = -st * 1.55; spin.updateMatrix();
     hands.userData.tick(spin, S);
     const arms = hands.userData.arms.children;
+    hands.children.forEach((h, i) => {
+      const p = arms[i].userData.parts;
+      const v = F.wristOf(h.userData.side, p.fore.position, p.elbow.position, h.quaternion, null).viol * DEG;
+      wrist = Math.max(wrist, v);
+      check(v < 3, `wheel ${st.toFixed(1)}: the ${h.userData.side > 0 ? "right" : "left"} wrist is in its range (${v.toFixed(1)} deg past)`);
+      check(h.position.distanceTo(p.fore.position) < 1e-6, `wheel ${st.toFixed(1)}: the hand is on its forearm`);
+    });
     // arm 0 is the driver's RIGHT (-X), arm 1 the left
     const seg = (a) => { const f = a.userData.parts.fore; const w = f.position.clone(); const e = new T.Vector3(0, 0, 1).applyQuaternion(f.quaternion).multiplyScalar(f.scale.z).add(w); return { W: arr(w), E: arr(e) }; };
     const R = seg(arms[0]), L = seg(arms[1]);
@@ -396,7 +407,7 @@ console.log("DRIVING (hands on the rim through full lock)");
     check(d > RAD_BELLY * 2 * 1.08, `wheel ${st.toFixed(1)}: forearms clear (${d.toFixed(3)})`);
     minD = Math.min(minD, d);
   }
-  console.log(`  closest forearm approach through lock-to-lock ${minD.toFixed(3)} m`);
+  console.log(`  closest forearm approach through lock-to-lock ${minD.toFixed(3)} m, wrists ${wrist.toFixed(1)} deg past their range`);
   const P0 = hands.userData.arms.children[0].userData.parts;
   check(!P0.fore.material.map && P0.fore.material.color.getHex() === 0x223344, "wheel: the forearm wears the body's sleeve colour, flat (no atlas)");
   check(P0.elbow.material.color.getHex() === 0x223344 && P0.upper.material.color.getHex() === 0x223344, "wheel: elbow + upper arm wear the shirt");

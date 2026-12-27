@@ -3143,7 +3143,7 @@
       live.spin = steer ? (steer.getObjectByName("cabin_steer_spin") || null) : null;
       if (live.spin && CBZ.carCabinHands && ch && ch.skinSlots) {
         // dressed off the live body by fphands.dressOf (playercars.js)
-        live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r);
+        live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube);
         live.spin.add(live.hands);
         // the ARMS hang off the steer group: the rim turns, the shoulders do not
         if (live.hands.userData.arms && live.spin.parent) live.spin.parent.add(live.hands.userData.arms);

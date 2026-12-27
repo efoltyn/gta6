@@ -879,6 +879,7 @@
     if (!HAND_MATS.skin) {
       ["skin", "fore", "upper"].forEach(function (k) {
         const m = new THREE.MeshLambertMaterial({ color: 0xd2a68c });
+        if (CBZ.lookMat) CBZ.lookMat(m);
         m._cockpitShared = true;              // one set for every cockpit: never disposed
         HAND_MATS[k] = m;
       });

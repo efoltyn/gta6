@@ -1854,7 +1854,7 @@
                    line, how hard]; without them `palm` is drawn onto `at`
        from        the way it comes in from (mm, caller's space)
        bore, trigger   a firing hand: which way the barrel points, the blade's face
-       thumb       "along" (forward beside the gun, along `bore`) | "wrap" | "over" | "face" | "rim"
+       thumb       "along" (forward beside the gun, along `bore`, or along `lay`) | "wrap" | "over" | "face" | "rim"
        flat        it lies on the fingers: they may be all but straight */
   const _gM = new THREE.Matrix4(), _gX = new THREE.Vector3(), _gY = new THREE.Vector3(), _gZ = new THREE.Vector3(), _gv = new THREE.Vector3();
   function feeler(spec, q, near) {
@@ -2137,7 +2137,7 @@
     };
     const thumb = function () {
       const own = []; for (let i = first; i < 4; i++) for (let j = 0; j < 3; j++) own.push(boneCap(fing[i].C, j, 9 * FINGERS[i].r / 0.0094));
-      const b = spec.bore ? dirH(spec.bore) : null, want = spec.thumb === "along" && b ? [b, b] : [lie[1], lie[2]].map(unit3);
+      const b = spec.lay || spec.bore ? dirH(spec.lay || spec.bore) : null, want = spec.thumb === "along" && b ? [b, b] : [lie[1], lie[2]].map(unit3);
       th = layThumb(F, own, lie, want).C;
     };
     closeAll(); thumb(); closeAll();
@@ -2235,13 +2235,15 @@
     const heading = V3(side * Math.sin(yaw) * Math.cos(rise), Math.sin(rise), -Math.cos(yaw) * Math.cos(rise)), n = V3().crossVectors(heading, axis).multiplyScalar(side).normalize();
     return { heading: heading, n: n };
   }
-  // how far down the grip's front the trigger guard comes, from the grip's top (gun units; null: nothing is there)
+  // how far down the grip's front the trigger guard comes, from the grip's top (gun units; null: nothing is there, or no
+  // guard: a bullpup's hand guard goes down past the whole hand)
+  const GUARD_LOW = 62;
   function guardUnder(h, solids, s) {
     if (!solids || !h.trigger) return null;
     const R = h.rake || 0, c = Math.cos(R), off = h.gripD * 0.5 / c + 5 * s, z = h.at[1] - off;
     for (let y = h.at[0] - 95 * s, i = 0; i < 60 && y < h.trigger[0]; i++) {
       const d = solidsSdf(solids, 0, y, z);
-      if (d < 0.4 * s) return (h.at[0] - y) * c - off * Math.sin(R);
+      if (d < 0.4 * s) { const u = (h.at[0] - y) * c - off * Math.sin(R); return u < GUARD_LOW * s ? u : null; }
       y += Math.max(d, 0.4 * s);
     }
     return null;
