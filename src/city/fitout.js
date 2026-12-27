@@ -1660,9 +1660,10 @@
       // chairs and stools (and a desk's own chair, a table's ring) are loose
       if (!(o && o.loose === false)) oo.loose = looseHost();
       if (o) for (const k in o) if (oo[k] === undefined) oo[k] = o[k];
-      let r = null;
+      let r = null; const was = whole; whole = true;        // (a desk is not left hanging over legs that were let go)
       const yy = o && o.atY != null ? o.atY : fy;           // a piece on a sill or a worktop
       try { r = name === "lamp" ? F.lamp(x, yy, z, oo) : F[name](x, yy, z, yaw || 0, oo); } catch (e) { r = null; }
+      whole = was;
       if (r) {
         pieces.push({ tag: name, x: x, z: z, w: r.w, d: r.d, yaw: yaw || 0 });
         // (a loose piece is drawn by its pool, not here: a seat's worth of shade under it)

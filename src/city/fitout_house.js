@@ -1439,14 +1439,7 @@
         }
       }
       if (!r.ens && !r.endBath) { const q = want(0.66, 0.5, 0.6, { noWin: true }); if (q) { vanityOn(r, q.wall, q.a, 0.52); FP.towelRail(wp(r, q.wall), q.a + (q.a + 0.75 < wallOf(r, q.wall).hi ? 0.5 : -0.5), 1.05, 0.36, pick([0xf2efe6, 0xc9d3cf, 0xd8c9b4], 61)); } }
-      // the rack: two crossed frames on their pivots, three straps across the top
-      { const q = want(0.66, 0.46, 0.5);
-        if (q) B.whole(function () {
-          const f = pp(q), wd = shade(look.wood, 0.85), M = { mat: "grain" };
-          for (const e of [-1, 1]) for (const c of [-1, 1]) f.tube([[e * (0.27 - (c > 0 ? 0.022 : 0)), 0, -c * 0.19], [e * (0.27 - (c > 0 ? 0.022 : 0)), 0.47, c * 0.19]], 0.013, wd, Object.assign({ seg: 5 }, M));
-          for (const c of [-1, 1]) f.bar(0, 0.475, c * 0.19, 0.6, 0.028, wd); for (const e of [-0.19, 0, 0.19]) f(e, 0.487, 0, 0.055, 0.006, 0.4, 0x3a2a20);
-          f.solid(-0.3, 0.3, -0.21, 0.21, 0.5);
-        }); }
+      { const q = want(0.66, 0.46, 0.5); if (q) FP.luggageRack(pp(q), shade(look.wood, 0.85)); }
       if (CBZ.deviceClass !== "phone") { const q = want(0.62, 0.06, 0.5, { noWin: true }); if (q) B.whole(function () { coatRail(r, q.wall, q.a, fy + 1.66, 0.56, 4, []); }); }
     };
     const R_guest = function (r, idx) {

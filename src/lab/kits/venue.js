@@ -5,6 +5,8 @@
      floors  which storeys are fitted out (default 0)
      shell   0 hides the shell, so the rooms are seen from outside
      cut     metres: nothing above this height is drawn (a look down into it)
+     cam kit:a,v[,y]>a,v[,y]   from one place to another in the plan's own metres (a across the front, v in from the door),
+             y over the floor of the first storey fitted out
      sheet   1 stands the venue's painted sign sheets in a row at x = 100 */
 (function () {
 // where the lift will stand, in the plan's own metres (a across the front, v in from the door)
@@ -17,7 +19,7 @@ CBZ.lab.kit("venue", {
   about: "a venue (cinema, hotel, church, ...) with its rooms; probe counts its draws and triangles",
   uses: ["street"],
   files: ["src/systems/stairs.js", "src/city/elevators.js", "src/city/interiorlight.js", "src/city/facade_openings.js", "src/city/buildings.js", "src/city/facade_kit.js", "src/city/facades/*.js", "src/city/furniture.js", "src/city/fitout.js",
-    "src/city/economy.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js", "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js", "src/city/venues.js", "src/city/venue_*.js"],
+    "src/city/economy.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js", "src/city/television.js", "src/city/storefixtures.js", "src/city/office_kit.js", "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js", "src/city/venues.js", "src/city/venue_*.js"],
   params: { kind: "cinema" },
   duration: 0.3,
   setup: function (W, P) {
@@ -27,7 +29,7 @@ CBZ.lab.kit("venue", {
     const lots = [], env = { root: root, city: { shopLots: [], lots: lots }, lots: lots, district: "island" };
     const it = V.raise(env, { kind: P.kind, x: 0, z: 0, w: +P.w || 0, d: +P.d || 0, storeys: +P.storeys || 0, side: P.door != null ? +P.door : 1, reach: P.reach != null ? +P.reach : null });
     let r = it.next(); while (!r.done) r = it.next();
-    W._venue = r.value; W._root = root;
+    W._venue = r.value; W._root = root; W._floors = P.floors;
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
     W._rooms = [];
     const b = r.value && r.value.b;
@@ -40,12 +42,18 @@ CBZ.lab.kit("venue", {
     if (+P.cut) { const pl = [new THREE.Plane(new THREE.Vector3(0, -1, 0), +P.cut)]; root.traverse(function (o) { if (o.isMesh) o.material = [].concat(o.material).map(function (m) { const c = m.clone(); c.clippingPlanes = pl; return c; })[0]; }); if (CBZ.renderer) CBZ.renderer.localClippingEnabled = true; }
   },
   frame: function (W) { return [W._root]; },
+  cam: function (W, name) {
+    const v = W._venue, plan = v && v.lot.building._civicRoom, m = /^([-\d.]+),([-\d.]+)(?:,([-\d.]+))?>([-\d.]+),([-\d.]+)(?:,([-\d.]+))?$/.exec(name || ""); if (!m || !plan) return null;
+    const F = plan.F, k = +String(W._floors || "0").split(",")[0], y = v.b.floorTops && v.b.floorTops[k] != null ? v.b.floorTops[k] : (v.b.FH || 3.2) * k, at = function (a, q, h) { return [F.X(+a, +q), y + +h, F.Z(+a, +q)]; };
+    return { pos: at(m[1], m[2], m[3] || 1.62), look: at(m[4], m[5], m[6] || 1), fov: 72 };
+  },
   probe: function (W) {
     let draws = 0, tris = 0;
     W._root.traverse(function (o) { if (o.isMesh && o.geometry && o.geometry.attributes.position) { draws++; const g = o.geometry; tris += (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
+    let rd = 0, rt = 0; for (const g of W._rooms) g.traverse(function (o) { if (o.isMesh && o.geometry && o.geometry.attributes.position) { rd++; const q = o.geometry; rt += (q.index ? q.index.count : q.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1); } });
     const v = W._venue, b = v && v.b;
     const plan = v && v.lot.building._civicRoom;
-    return { ok: !!v, summary: (v ? v.lot.building.name : "nothing raised") + ": " + draws + " draws, " + Math.round(tris) + " tris, rooms " + W._rooms.length + (plan ? "" : ", NO PLAN") + lift(b, plan) + (b && b.colliders ? ", " + b.colliders.length + " colliders" : ""),
+    return { ok: !!v, summary: (v ? v.lot.building.name : "nothing raised") + ": " + draws + " draws, " + Math.round(tris) + " tris, rooms " + W._rooms.length + " (" + rd + " draws, " + Math.round(rt) + " tris)" + (plan ? "" : ", NO PLAN") + lift(b, plan) + (b && b.colliders ? ", " + b.colliders.length + " colliders" : ""),
       data: { draws: draws, tris: Math.round(tris), h: b && b.h, vendor: v && v.lot.building.vendorSpot } };
   },
 });

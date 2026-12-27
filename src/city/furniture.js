@@ -811,6 +811,7 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     let high = 0.95;
     const hz = L / 2 + 0.045, HS = { solid: true, band: [0, 0.93] };
     if (!D) p.put(0, 0.12, L / 2 + 0.06, W + 0.10, 0.83, 0.12, P.head, { solid: true, band: [0, 0.95] });
+    else if (opts.head === false) high = 0.62;                       // (its head is the wall's own: a hotel's)
     else if (st === "uph") {
       high = 1.16; const n = Math.max(4, Math.round(W / 0.17)), w = (W + 0.06) / n;
       p.put(0, 0.1, hz + 0.02, W + 0.06, 1.05, 0.05, dim(hc, 0.75), cl(Object.assign({ round: 0.015 }, HS)));
