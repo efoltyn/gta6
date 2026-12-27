@@ -117,8 +117,43 @@
     _p.set(H.x, H.y, H.z); n.localToWorld(_p);
     const S = CBZ.charArmTo;
     if (!S) return;
-    if (H.ex || H.ey || H.ez) { if (!S.wrist) { S(ch, _p, side, k); return; } ch.body.updateWorldMatrix(true, false); ch.body.getWorldQuaternion(_q); _e.set(H.ex, H.ey, H.ez).applyQuaternion(_q); S.wrist(ch, _p, side, _e, k); }
-    else S(ch, _p, side, k);
+    if (S.wrist && (H.ex || H.ey || H.ez)) own(ch, H, side, k, S); else S(ch, _p, side, k);
+  }
+  /* A HAND ON HIS OWN BODY IS IN THE SAME PLACE EVERY FRAME. The exact arm
+     (charArmTo.wrist: the crease on the spot, the elbow walked round until it is
+     out of his chest) costs a third of a millisecond, and a blizzard has ninety
+     people with their arms round themselves. So it is worked out now and then,
+     six arms a frame at most between all of them, kept on him, and eased to; the
+     first one starts from what the last of his build found. */
+  const BOOK = new Map(), _sq = new THREE.Quaternion();
+  let stamp = -1, left = 0, solved = 0;
+  const memo = () => ({ f: -1, x: 0, y: 0, z: 0, has: false, wait: 0, n: 0, q: new THREE.Quaternion(), pz: 0, e: 0, at: 0 });
+  function own(ch, H, side, k, S) {
+    const part = side === "l" ? ch.parts.la : ch.parts.ra, low = part && part.userData.low;
+    if (!low) return;
+    const mem = ch._svMem || (ch._svMem = { l: memo(), r: memo() }), M = mem[side], now = CBZ.now || 0;
+    if (M.f !== H.f || Math.abs(M.x - H.x) + Math.abs(M.y - H.y) + Math.abs(M.z - H.z) > 0.09) {
+      M.f = H.f; M.x = H.x; M.y = H.y; M.z = H.z; M.n = 0; M.wait = 0;
+      M.key = Math.round((ch.profile && ch.profile.armUp || 0) * 1000) + side + H.f + "," + Math.round(H.x * 20) + "," + Math.round(H.y * 20) + "," + Math.round(H.z * 20);
+      const B = BOOK.get(M.key); M.has = !!B;
+      if (B) { M.q.copy(B.q); M.pz = B.pz; M.e = B.e; }
+    }
+    if (now !== stamp) { stamp = now; left = 6; }
+    M.wait -= Math.min(200, Math.abs(now - M.at)); M.at = now;
+    if (M.wait <= 0 && (left > 0 || !M.has)) {
+      left--; solved++;
+      ch.body.updateWorldMatrix(true, false); ch.body.getWorldQuaternion(_q); _e.set(H.ex, H.ey, H.ez).applyQuaternion(_q);
+      _sq.copy(part.quaternion); const pz = part.position.z, x = low.rotation.x, y = low.rotation.y, z = low.rotation.z;
+      if (S.wrist(ch, _p, side, _e, 1) != null) {
+        M.q.copy(part.quaternion); M.pz = part.position.z; M.e = low.rotation.x; M.has = true;
+        // (settled into it: once a second will do. On his way down into it the back is still moving)
+        if (++M.n > 6) { M.wait = 800 + 500 * ((ch._svP || 0) % 1); let B = BOOK.get(M.key); if (!B) { if (BOOK.size > 200) BOOK.clear(); BOOK.set(M.key, B = { q: new THREE.Quaternion() }); } B.q.copy(M.q); B.pz = M.pz; B.e = M.e; } else M.wait = 90;
+      }
+      part.quaternion.copy(_sq); part.position.z = pz; low.rotation.set(x, y, z);
+    }
+    if (!M.has) return;
+    part.quaternion.slerp(M.q, k); part.position.z += (M.pz - part.position.z) * k;
+    low.rotation.set(low.rotation.x + (M.e - low.rotation.x) * k, low.rotation.y * (1 - k), low.rotation.z * (1 - k));
   }
 
   // ---- the poses --------------------------------------------------------------
@@ -337,6 +372,7 @@
     ch._svLk = 0;
   };
   bodyPose.names = Object.keys(W);
+  bodyPose.audit = () => ({ armsSolved: solved, kept: BOOK.size });
   CBZ.bodyPose = bodyPose;
 
   // ============================================================
@@ -450,8 +486,8 @@
      and he has it back (ch._svU 0..1 through it) */
   row("svStumble", function (ch, dt) { const u = ch._svU || 0, k = 1 - u, a = Math.sin(u * 13) * k; both(ch, dt, 18, -1.15 * k - 0.6 * a, 0, 0.55 * k + 0.12, -0.35 - 0.3 * u, -1.35 * k + 0.6 * a, 0, -0.65 * k - 0.12, -0.35 - 0.3 * u); }, function (ch, dt, v, o) { const u = ch._svU || 0, e = Math.sin(Math.min(1, u * 1.6) * PI) * (1 - 0.4 * u); o.f = 0.16 + 0.75 * e; o.s = Math.sin(u * 9) * 0.10 * (1 - u); o.n = -0.25 * e; });
   // OUT OF BREATH: bent, the hands on the knees, the back going up and down
-  const kneeL = onto(HL, "l", THIGHR, 0.05, -0.52, 0.13, 0.55, 1, -0.1), kneeR = onto(HR, "r", THIGHL, -0.05, -0.52, 0.13, -0.55, 1, -0.1);
-  row("svBlown", function () {}, function (ch, dt, v, o) { const q = wave(ch, 5.6, 1); o.f = 0.86 + q * 0.035; o.n = -0.18 + q * 0.06 + Math.max(0, wave(ch, 0.5, 0.35)); o.l = kneeL; o.r = kneeR; }, { carry: false });
+  const kneeL = onto(HL, "l", THIGHR, 0.05, -0.33, 0.15, 0.75, 1, 0.1), kneeR = onto(HR, "r", THIGHL, -0.05, -0.33, 0.15, -0.75, 1, 0.1);
+  row("svBlown", function () {}, function (ch, dt, v, o) { const q = wave(ch, 5.6, 1); o.f = 0.98 + q * 0.035; o.n = -0.30 + q * 0.06 + Math.max(0, wave(ch, 0.5, 0.35)); o.l = kneeL; o.r = kneeR; }, { carry: false });
   // GOING BACKWARDS, somebody by the wrists (ch._svL / _svR), all his weight in it
   row("svDrag", function (ch, dt) { if (!ch._svL) both(ch, dt, 10, -0.75, 0, 0.04, -0.12, -0.75, 0, -0.04, -0.12); }, function (ch, dt, v, o) { const q = Math.abs(Math.sin(ch.phase || 0)); o.f = 0.66 - 0.14 * q; o.n = -0.10; o.y = wave(ch, 0.9, 0.5); o.l = toL; o.r = toR; });
   // BENT TO SOMETHING on the ground and putting his back into it (ch._svL / _svR: where the hands are)

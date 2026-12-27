@@ -42,7 +42,7 @@
     { cut: "wind", torso: 0xb5752c, accent: 0x2b2f36, legs: SLATE, foot: "sneaker", shoes: 0x2f3136, n: 3 },
     // who was at work when it came
     { cut: "boiler", torso: 0x3b566e, accent: 0xc9b48a, legs: 0x3b566e, wear: 1, foot: "work", hat: "beanie:fisher", hatHex: 0x2a3440, n: 4 },              // the boats
-    { cut: "work", torso: 0x6b5236, accent: 0x8a7a58, collar: 0xe4e1d8, legs: 0x4a4334, wear: 1, foot: "work", worn: "hivest", n: 4 },                       // the dock
+    { cut: "shirt", long: 1, torso: 0x6b5a44, legs: 0x4a4334, wear: 1, foot: "work", worn: "hivest", n: 4 },                                         // the dock: the vest goes over a shirt (a work jacket is thicker than it is)
     { cut: "shirt", long: 1, torso: 0xc9d2da, accent: 0x6a86a8, stripe: 1, legs: SLATE, foot: "oxford", worn: "belt", n: 5 },                             // the office
     { cut: "shirt", torso: 0x7d95a8, legs: 0x3a3d44, foot: "loafer", worn: "bibapron", wornHex: 0x2f4a36, n: 3 },                                         // the shop
     { cut: "suit", torso: 0x3a4456, accent: 0x7a2432, collar: 0xecebe6, legs: 0x3a4456, foot: "oxford", n: 2 },
@@ -65,7 +65,7 @@
     { cut: "tunic", torso: 0x4f8a9a, accent: 0xe8e4da, legs: 0x2c4a5a, foot: "sneaker", shoes: WHITE, worn: "pass", n: 4 },                                // the clinic
     { cut: "blazer", torso: 0x46536a, collar: 0xecebe6, legs: 0x2a2d34, leg: "slim", foot: "court", n: 4 },                                               // the office
     { cut: "shirt", torso: 0x5a7a86, legs: SLATE, foot: "slipon", worn: "bibapron", wornHex: 0xc9bd9e, n: 3 },                                            // the shop
-    { cut: "work", torso: 0x46648a, accent: 0xc9b48a, collar: 0xe8e4da, legs: 0x3a4658, denim: 1, foot: "work", worn: "hivest", n: 2 },                    // the dock
+    { cut: "shirt", long: 1, torso: 0x46648a, legs: 0x3a4658, denim: 1, foot: "work", worn: "hivest", n: 2 },                                        // the dock
     { cut: "frock", torso: 0x5a6a86, collar: 0xe2dccb, legs: 0x2a2326, foot: "slipon", old: 1, n: 3 },
   ];
   const BARE = (V) => !!(V.shorts || V.open || /^(slip|sundr|mesh|blouse|crop|tank|jersey|frock)$/.test(V.cut));

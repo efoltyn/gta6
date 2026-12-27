@@ -367,7 +367,7 @@
         const th = threat(b);
         if (C.T > a.dirT) { a.dirT = C.T + 0.8; heading(b, a); }
         if (th > 0.92 && !L.bond && a.t > 1.5) { stop(b, true); return true; }          // (he lets go of him and runs)
-        if (a.t > 1.2 && (th < 0.24 || a.gone > 13 || a.stuck > 1)) {
+        if (a.t > 1.2 && (th < 0.26 || a.gone > 8.5 || a.stuck > 1)) {
           start(o, "sit", { pose: "hurt", till: C.T + 20, sayT: C.T + 4, by: b });
           start(b, "beside", { who: o, tend: true, need: 1.8 + 1.4 * L.seed });
         }
@@ -1507,7 +1507,7 @@
     }
     for (let i = sheets.length - 1; i >= 0; i--) { const s = sheets[i]; if (s.o.culled || Math.hypot(s.o.pos.x - (s.px == null ? (s.px = s.o.pos.x) : s.px), s.o.pos.z - (s.pz == null ? (s.pz = s.o.pos.z) : s.pz)) > 0.7) { drop(s.m); s.o._sheet = null; sheets.splice(i, 1); } }
   }
-  CBZ.onUpdate(22.9, function (dt) { if (on() && CBZ.bots.length) frame(dt); });
+  CBZ.onUpdate(22.9, function (dt) { if (on() && CBZ.bots.length) frame(dt); else if (CBZ.playerChar && CBZ.playerChar._svMine) mineOff(); });
 
   CBZ.survLife = {
     begin: begin, think: think, own: own, pace: pace, dress: dress, look: look, knocked: knocked, died: died, clean: clean, reset: reset,
