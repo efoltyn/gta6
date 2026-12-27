@@ -245,8 +245,8 @@
         const h = hitShark(_w, f.p);
         if (h >= 0 && was + Math.max(0, h - dryK) * seg < reach) {        // it still had something left when it got there
           _w.lerp(f.p, h); f.on = false;
-          if (f.kind) { hurtShark(0.075, _w.x, _w.y, _w.z, "harpooned from a boat"); tieBarrel(f.from); sfxAt("hit", _w.x, _w.z, 0.8); W.irons = (W.irons || 0) + 1; }
-          else { hurtShark(0.034, _w.x, _w.y, _w.z, "shot by the harbor patrol"); W.shotHits = (W.shotHits || 0) + 1; }
+          if (f.kind) { hurtShark(0.055, _w.x, _w.y, _w.z, "harpooned from a boat"); tieBarrel(f.from); sfxAt("hit", _w.x, _w.z, 0.8); W.irons = (W.irons || 0) + 1; }
+          else { hurtShark(0.024, _w.x, _w.y, _w.z, "shot by the harbor patrol"); W.shotHits = (W.shotHits || 0) + 1; }
         }
       }
       if (f.t > 4 || f.p.y < -40) f.on = false;
@@ -384,7 +384,8 @@
           // which side it came from is the side it is put back on
           const L = Math.sqrt(L2), sx = ez / L, sz = -ex / L, side = (SH.x - SH.vx * 0.25 - a.x) * sx + (SH.z - SH.vz * 0.25 - a.z) * sz > 0 ? 1 : -1;
           const push = r - (nx * sx + nz * sz) * side;
-          net.strain += SH.v * SH.len * dt * 0.16; net.bow[i] = net.bow[i + 1] = clamp(net.bow[i] - side * dt * 6, -1.3, 1.3);
+          net.strain += Math.max(SH.v, push / Math.max(dt, 0.004)) * SH.len * dt * 0.16;     // how hard it is pressing, not how far it gets
+          net.bow[i] = net.bow[i + 1] = clamp(net.bow[i] - side * dt * 6, -1.3, 1.3);
           if (SH.len > 8.5 || (SH.len > 3.6 && net.strain > 5.5)) {        // it goes through: a hole you can swim people out of
             for (let j = Math.max(0, i - 2); j <= Math.min(n - 1, i + 3); j++) net.torn[j] = 1;
             net.strain = 0; W.netTorn = (W.netTorn || 0) + 1; sfxAt("whoosh", a.x, a.z, 0.8); splash(a.x, a.z, 120, 5); SH.a._dragT = 0.5; SH.a._dragK = 3;
@@ -394,7 +395,7 @@
           const S = SH.a, mx = sx * side * push, mz = sz * side * push;
           S.pos.x += mx; S.pos.z += mz; const P = CBZ.player; if (P && P.pos) { P.pos.x += mx; P.pos.z += mz; }
           if (S._waterMove) { S._waterMove.x += mx; S._waterMove.z += mz; }
-          S._dragT = 0.12; S._dragK = 7; W.netHeld = (W.netHeld || 0) + dt;
+          S._dragT = 0.12; S._dragK = 21 / Math.max(3, SH.len); W.netHeld = (W.netHeld || 0) + dt;
           break;
         }
       }
@@ -525,7 +526,7 @@
       const p = seaPoint(BD.bearing + (T.marks - 2) * 0.17, 34, 4); x = p.x; z = p.z; sp = 8; arr = 2.5; T.setting = true;
       if (Math.hypot(x - rec.pos.x, z - rec.pos.z) < 5) { T.dw = (T.dw || 0) + dt; sp = 0.3; if (T.dw > 2) { T.dw = 0; T.marks--; T.setting = T.marks > 0; const st = (rec._hullSpec.loa || 7) * 0.55; dropDrum(rec.pos.x - Math.sin(rec.heading) * st, rec.pos.z - Math.cos(rec.heading) * st); } }
     } else {
-      if (since > 85) T.st = "home";
+      if (since > 85 || T.t > (hunter ? 130 : 165) && !see) T.st = "home";      // nothing for a while, or low on fuel and nothing in sight
       // keep off it and abeam of it while it is up; go to where it was; then circle out from there
       const lead = see ? 0.8 : 0; let px = T.kx + (see ? SH.vx * lead : 0), pz = T.kz + (see ? SH.vz * lead : 0);
       const keep = hunter ? 9 + SH.len * 0.3 : 15 + SH.len * 0.6, out = see || since < 5 ? keep : Math.min(60, 12 + since * 1.1);
@@ -595,6 +596,8 @@
     if (b && b !== W.lastBy) { W.tell = BD.t - (W.tellT || -99) < 9 ? (W.tell || 0) + 1 : 1; W.tellT = BD.t; W.lastBy = b; }
     if (!sure && (W.tell || 0) < 2) return;                  // one person saying shark is one person
     W.lastSure = BD.t; W.rec.len = Math.max(W.rec.len || 0, +SH.len.toFixed(1)); W.rec.name = nameOf(SH.len);
+    _p.set(x, 0, z); if (!BD.inTown(_p) || BD.off(_p) > 48) return;       // out there is the boats' business, not the beach's
+    W.nearT = BD.t;
     const G0 = BD.slots[0].who;
     if (BD.flag === "green" || BD.flag === "yellow") BD.flag = "purple";
     if (G0 && !G0.dead && G0._coast && G0._coast.act === "tower" && G0._coastOwn && BD.t - (W.blowT || -99) > 14) { W.blowT = BD.t; BD.whistleT = 2.2; BD.call(G0, 135, x, z, "whistle"); }
@@ -605,29 +608,33 @@
     if (b) b._townT = BD.t;
     if (!n) { W.missing = (W.missing || 0) + 1; W.missT = BD.t + 20; return; }        // nobody saw. Somebody will not come back.
     W.heat++; W.heatT = W.heatT || BD.t; W.lastSure = BD.t; W.rec.len = Math.max(W.rec.len || 0, +SH.len.toFixed(1)); W.rec.name = nameOf(SH.len);
-    onSighting(null, x, z, true); W.shutT = W.shutT || BD.t + 3.5;
+    onSighting(null, x, z, true);
+    _p.set(x, 0, z); if (!BD.inTown(_p)) return;             // round the back of the island: the harbor hears, the town beach stays open
+    W.attT = BD.t; W.shutT = W.shutT || BD.t + 3.5;
   }
   function decide(dt) {
-    const quiet = BD.t - Math.max(BD.seenT, W.lastSure);
+    // the beach goes by what comes near the beach. A town living on its summer
+    // does not stay shut because a boat a mile out still has a fin in sight.
+    const quiet = BD.t - W.nearT, bitten = BD.t - W.attT;
     if (W.missT && BD.t > W.missT) { W.missT = 0; if (BD.flag === "green") { BD.flag = "yellow"; W.cool = BD.t; } }
     if (W.shutT && BD.t > W.shutT) {
       W.shutT = 0;
-      if (!BD.closed) { BD.closed = true; W.rec.closed = (W.rec.closed || 0) + 1; BD.crowd = 24; }         // (the coves round the back still have theirs)
-      BD.flag = "red"; W.closeFor = Math.min(100, 40 + W.heat * 12);
+      if (!BD.closed) { BD.closed = true; W.rec.closed = (W.rec.closed || 0) + 1; }        // (the coves round the back still have theirs)
+      BD.flag = "red"; W.closeFor = Math.min(75, 32 + W.heat * 7);
     }
-    if (BD.closed && quiet > W.closeFor) {
+    if (BD.closed && bitten > W.closeFor && (quiet > 12 || bitten > W.closeFor * 1.7)) {
       // open again, some days wiser: fewer of them, and nobody far out
-      BD.closed = false; BD.flag = "yellow"; W.cool = BD.t; W.opened = (W.opened || 0) + 1; BD.crowd = Math.max(24, 40 - W.heat * 4); if (W.heat >= 2) net.on = true;
-    } else if (!BD.closed && BD.flag === "purple" && quiet > 32) { BD.flag = "yellow"; W.cool = BD.t; }
-    else if (BD.flag === "yellow" && BD.t - W.cool > 55 + W.heat * 35 && quiet > 40) BD.flag = "green";
+      BD.closed = false; BD.flag = "yellow"; W.cool = BD.t; W.opened = (W.opened || 0) + 1; BD.crowd = Math.max(18, 28 - W.heat * 2); if (W.heat >= 2) net.on = true;
+    } else if (!BD.closed && BD.flag === "purple" && quiet > 18) { BD.flag = "yellow"; W.cool = BD.t; }
+    else if (BD.flag === "yellow" && BD.t - W.cool > 45 + Math.min(4, W.heat) * 15 && quiet > 30) BD.flag = "green";
     // the tower is not left empty: a relief walks on, once it is quiet
     if (quiet > 12) for (let i = 0; i < 2; i++) { const w = BD.slots[i].who; if (w && !w.dead) continue; if ((W.reliefT = (W.reliefT || 0) + dt) > 14) { W.reliefT = 0; const e = BD.entry(); BD.dressed("guard", function () { const b = CBZ.spawnSurvivorBotAt(e.x, e.z); if (b) b._guard = true; }); } break; }
     // the answer, a step at a time, and only while somebody still thinks you are here
     const hot = BD.t - W.lastSure < 70;
-    if (hot && W.heat >= 1 && !ANSWER.patrol && BD.t - W.heatT > 14 && BD.t - (W.patrolBack || -99) > 45 && (W.patrols || 0) < 3) launch("patrol");
+    if (hot && W.heat >= 1 && !ANSWER.patrol && BD.t - W.heatT > 14 && BD.t - (W.patrolBack || -99) > 55) launch("patrol");
     if (ANSWER.patrol && W.heat >= 2 && !W.linesOut && drums.length === 0) { W.linesOut = true; ANSWER.patrol.T.marks = 3; }
     if (hot && W.heat >= 2 && !drone.userData.s.on && drone.userData.s.wreck <= 0 && BD.t > (drone.userData.s.again || 0) && (W.droneDown || 0) < 2) { const T = CBZ.sharkSeaScene.tower; drone.position.set(T.x + 5, BD.ground(T.x + 5, T.z) + 0.2, T.z); Object.assign(drone.userData.s, { on: true, t: 0, vx: 0, vz: 0, kx: null, kz: null, told: false }); W.drones = (W.drones || 0) + 1; }
-    if (hot && (W.heat >= 3 || W.sunk > 0 && W.heat >= 1) && !ANSWER.hunter && BD.t - (W.hunterBack || -99) > 60 && (W.hunters || 0) < 3) launch("hunter");
+    if (hot && (W.heat >= 3 || W.sunk > 0 && W.heat >= 1) && !ANSWER.hunter && BD.t - (W.hunterBack || -99) > 90) launch("hunter");
     for (const k in ANSWER) {                                 // came with a crew, and is drifting without one
       const r = ANSWER[k]; if (!r || r.crew.length || r._climb && r._climb.length || r._lost.some(function (b) { return b && !b.dead; })) { if (r) r.T.empty = 0; continue; }
       if ((r.T.empty = (r.T.empty || 0) + dt) > 18) { ANSWER[k] = null; W[k + "Back"] = BD.t; r.drive = r.crewPose = null; onLost(r); (W.adrift = W.adrift || []).push(r); }
@@ -708,14 +715,14 @@
   BD.onStart = function () {
     for (const k in W) if (k !== "flagMat") delete W[k];
     town = readTown();
-    Object.assign(W, { heat: 0, tell: 0, hoist: 1, lastSure: -99, cool: 0, sunk: 0, markT: -99, closeFor: 80, rec: { name: null, len: 0, dead: 0, hurt: 0, boats: 0, closed: 0, scar: false } });
+    Object.assign(W, { heat: 0, tell: 0, hoist: 1, lastSure: -99, nearT: -99, attT: -99, cool: 0, sunk: 0, markT: -99, closeFor: 80, rec: { name: null, len: 0, dead: 0, hurt: 0, boats: 0, closed: 0, scar: false } });
     build();
     fly.forEach(function (f) { f.on = false; }); toss.b = null; barrels.length = drums.length = 0; ANSWER.patrol = ANSWER.hunter = null;
     net.on = false; net.up = 0; net.strain = 0; if (net.torn) net.torn.fill(0); Object.assign(drone.userData.s, { on: false, wreck: 0, again: 0 }); drone.visible = false;
     // they remember. A beach that lost people to one of you opens warier.
     const last = town && town.dead ? town.dead : 0;
     if (last) {
-      BD.flag = "yellow"; BD.crowd = Math.max(28, 40 - last);
+      BD.flag = "yellow"; BD.crowd = Math.max(18, 28 - last);
       let less = Math.min(40, 10 + last * 4);                  // the ones who read about it and stayed home
       for (const b of CBZ.bots) if (less > 0 && b._coast && b._coast.job === "stroll" && !b._aboard && BD.inTown(b.pos)) { less--; BD.gone(b, true); }
     }

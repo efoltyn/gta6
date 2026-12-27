@@ -531,8 +531,13 @@
     const home = b._lostOf;
     if (home) {
       if (b.armed) { b.armed = false; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); }
-      if (home.dead || home._capsized || home._lost.indexOf(b) < 0) { b._lostOf = null; know(c, b.pos.x, b.pos.z, false); setSt(c, off(b.pos) < 90 ? "flee" : "still"); }
-      else { go(b, home.pos.x, home.pos.z, SH.a && sees(b, c) ? "panic" : "move", 1); return true; }
+      if (home.dead || home._capsized || home._lost.indexOf(b) < 0) { b._lostOf = null; c.wave = 0; know(c, b.pos.x, b.pos.z, false); setSt(c, off(b.pos) < 90 ? "flee" : "still"); }
+      else if (Math.hypot(home.pos.x - b.pos.x, home.pos.z - b.pos.z) > 42 && !(SH.a && sees(b, c))) {
+        // she has run off without him: no sense chasing her. He treads water,
+        // keeps her in sight, and waves in spells until she turns round
+        stay(b, home.pos.x, home.pos.z); c.wave = (BD.t * 0.17 + c.react) % 1 < 0.6 ? 1 : 0; return true;
+      }
+      else { c.wave = 0; go(b, home.pos.x, home.pos.z, SH.a && sees(b, c) ? "panic" : "move", 1); return true; }
     }
     // heard anything?
     for (let i = 0; i < BD.calls.length; i++) {
@@ -649,7 +654,7 @@
       stay(b, c.kx, c.kz);
       const town = inTown(b.pos);
       if (BD.closed && town && c.t > 6 + c.nerve * 10) { setSt(c, "leave"); return true; }
-      if (!(BD.closed && town) && BD.t - c.kt > 16 + (1 - c.nerve) * 26 && (!town || BD.flag !== "red" && BD.flag !== "purple")) {
+      if (!(BD.closed && town) && BD.t - c.kt > (town ? 10 + (1 - c.nerve) * 16 : 6 + (1 - c.nerve) * 12) && (!town || BD.flag !== "red" && BD.flag !== "purple")) {
         c.called = c.asked = false; c.own1 = false; c.note = 0;
         if (c.scar || c.slot && !allowed(c.job, c.slot)) { if (c.slot && c.slot.who === b) c.slot.who = null; c.job = null; c.slot = null; }
         setSt(c, "calm");
@@ -719,9 +724,9 @@
       c.sw = (c.sw || 0) - dt;
       const there = c.gx == null || Math.hypot(c.gx - b.pos.x, c.gz - b.pos.z) < 1.2, dry = c.scar || inTown(b.pos) && (BD.closed || BD.flag === "red" || BD.flag === "purple");
       if (dry && c.gd > -1) c.sw = 0;
-      if (there && !c.held) { c.held = true; c.sw = Math.min(c.sw, c.gd > 9 ? 1.5 : 3 + rnd() * 8); }
+      if (there && !c.held) { c.held = true; c.sw = Math.min(c.sw, c.gd > 9 ? 1.5 + rnd() * 3 : c.gd > 0 ? 8 + rnd() * 14 : 3 + rnd() * 7); }
       if (c.sw <= 0) {
-        const u = rnd(), o = angOf(b.pos);
+        const o = angOf(b.pos), u = inTown(b.pos) ? rnd() : 0.16 + rnd() * 0.84;      // the coves are for swimming, there is nothing else there
         c.gd = dry || u < 0.42 ? -1.6 - rnd() * 9 : u < 0.76 ? 1 + rnd() * 6 : (inTown(b.pos) && BD.flag !== "green" ? 4 : 9) + rnd() * 7;
         const p = BD.point(o + (rnd() - 0.5) * 0.3, c.gd); c.gx = p.x; c.gz = p.z; c.held = false; c.sw = 26;
       }
@@ -1108,7 +1113,7 @@
       if (CBZ.charArmTo) CBZ.charArmTo(ch, _v, "r", k); b._poseHeld = false; return;
     }
     let want = null, w = 0;
-    if (c.wave && (c.st === "warn" || c.st === "spent" || c.st === "hurt")) {
+    if (c.wave && (c.st === "warn" || c.st === "spent" || c.st === "hurt" || b._lostOf)) {
       const q = Math.sin(BD.t * 6.5 + c.react * 9); TW.set(POSE.stand);
       TW[LAX] = -2.9; TW[RAX] = -2.9; TW[LAZ] = 0.32 + q * 0.34; TW[RAZ] = -0.32 + q * 0.34; TW[EL] = TW[ER] = -0.25; want = TW; w = 1;
     } else if (c.wind > 0 && b.speed < 0.3) { c.wind -= dt; want = POSE.winded; w = 1; if (ch.body) ch.body.rotation.x += (0.7 + Math.sin(BD.t * 5.5) * 0.05 - ch.body.rotation.x) * c.aw; }
@@ -1284,7 +1289,7 @@
         c.ph = (c.ph || 0) + 5.5 * dt; const s = Math.sin(c.ph);                     // kneeling, both arms together
         T.set(POSE.reach); T[KL] = T[KR] = 1.9; T[LLX] = T[RLX] = -0.35; T[BX] = 0.55 + s * 0.25; T[LAX] = T[RAX] = -0.9 - s * 0.9; T[LAZ] = 0.4; T[RAZ] = -0.4; T[EL] = T[ER] = -0.3; pose(h, T, 12, dt);
         carryVictim(R, B.x + fx * (0.6 - hh), B.y + 0.17, B.z + fz * (0.6 - hh), B.yaw, Math.PI / 2 + B.pitch, dt);
-        if (depthAt(B.x, B.z) < 0.55) { dropBoard(c); h.pos.y = ground(h.pos.x, h.pos.z); own(h, 0.6); next("drag"); }
+        if (depthAt(B.x, B.z) < 0.55) { dropBoard(c); own(h, 0.6); next("drag"); }      // off the board onto his feet, eased down by place()
         break;
       }
       case "reach":                                          // a friend, swimming back out to him
@@ -1444,12 +1449,19 @@
   // ============================================================
   /* shark_sim.js restock(): how many the beach holds today, and where the
      next one walks on from: the top of the sand, somewhere you are not. */
-  BD.want = function () { return BD.crowd == null ? 40 : BD.crowd; };
+  let shortTown = 0;
+  BD.short = function () {                                   // people missing, from the town beach and from the coves, each on its own count
+    let t = 0, c = 0; const L = CBZ.bots;
+    for (let i = 0; i < L.length; i++) { const b = L[i]; if (b.dead || b._aboard || b._guard) continue; if (inTown(b.pos)) t++; else c++; }
+    shortTown = Math.max(0, (BD.closed ? 0 : BD.crowd) - t);
+    return shortTown + Math.max(0, BD.COVES - c);
+  };
+  BD.COVES = 18;
   BD.entry = function () {
     const cam = CBZ.camera && CBZ.camera.position;
     for (let i = 0; i < 8; i++) {
       // a shut beach gets nobody; somebody is always walking down to one of the coves
-      const a = BD.closed || rnd() < 0.3 ? BD.bearing + 1.25 + rnd() * 3.7 : PIER - 0.5 + rnd() * 1.1, r = A.radius * 0.97, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
+      const a = shortTown <= 0 ? BD.bearing + 1.25 + rnd() * 3.7 : PIER - 0.5 + rnd() * 1.1, r = A.radius * 0.97, x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
       if (!cam || Math.hypot(cam.x - x, cam.z - z) > 45 || i === 7) return { x: x, z: z };
     }
   };
@@ -1460,7 +1472,7 @@
     buildThings(); buildBinos(); layOut();
     if (binoM.parent) binoM.parent.remove(binoM);
     G.visible = true;
-    Object.assign(BD, { on: true, t: 0, flag: "green", closed: false, rescue: null, seenT: -99, whistleT: 0, stats: {}, crowd: 40, flagJob: null });
+    Object.assign(BD, { on: true, t: 0, flag: "green", closed: false, rescue: null, seenT: -99, whistleT: 0, stats: {}, crowd: 28, flagJob: null });
     BD.calls.length = 0; leavers.length = 0; callN = 0; SH.a = null; SH.vx = SH.vz = 0; BD.killedBy = null;
     Object.assign(BALL, { mode: "off", to: null, by: null, fetch: null, rally: 0, best: 0 }); BALL.p.set(BD.ballC.x, ground(BD.ballC.x, BD.ballC.z) + 0.13, BD.ballC.z);
     // everybody is already where they would be: this has been going on all morning

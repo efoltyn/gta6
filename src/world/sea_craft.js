@@ -788,6 +788,7 @@
       return;
     }
     if (S === "flee") { fleeTick(rec, dt); return; }
+    if (S === "watch" && rec._rescue && rescueTick(rec, dt)) { rec.moodT -= dt; if (rec.moodT <= 0) rec.mood = "calm"; return; }
     if (S === "watch") {
       // a big hull stops to look: throttle off, drifting, everyone at the rail
       if (rec.anchored) moveAnchored(rec, dt); else moveDrifting(rec, dt);
@@ -955,11 +956,15 @@
     return { x: rec.pos.x + ax * L, z: rec.pos.z + az * L };
   }
   function fleeTick(rec, dt) {
-    rec.fleeT += dt; rec.moodT -= dt;
+    rec.fleeT += dt; rec.moodT -= dt; rec.seenT += dt;        // (spotTick puts it back to 0 each time the fin shows)
     if (!rec.fleeWp || (rec.fleeT % 2) < dt) rec.fleeWp = fleeTarget(rec);
     const top = topOf(rec);
     const d = steer(rec, dt, rec.fleeWp.x, rec.fleeWp.z, top * 0.95, 2);
-    if (rec.moodT <= 0 || d < 4) calm(rec);
+    /* RUNNING, WITH ONE OF HERS STILL IN THE WATER. Once the fin is out of
+       sight some skippers put the wheel over in seconds, and some need the
+       whole run before they can make themselves look back. */
+    const left = rec._lost && rec._lost.length && rec.seenT > 2.5 + h01(num(rec._seed, 1), 7.7) * 13;
+    if (rec.moodT <= 0 || d < 4 || left) calm(rec);
   }
   function calm(rec) {
     rec.mood = "calm"; rec.moodT = 0; rec.fleeWp = null;
@@ -971,9 +976,10 @@
   /* AN ALARM IN THE WATER: a boat hit, a man thrown in, a hull going into a
      mouth. Every crewed hull in earshot hears it, and the ones close enough
      to see run. */
-  function alarmAt(x, z, r, attacked) {
+  function alarmAt(x, z, r, attacked, own) {
     for (let i = 0; i < craft.length; i++) {
       const c = craft[i];
+      if (c === own) continue;
       const d = Math.hypot(c.pos.x - x, c.pos.z - z);
       if (d < r && c.crew.length) alarm(c, x, z, attacked && d < r * 0.5, null, d);
     }
@@ -1002,9 +1008,19 @@
     const reach = num(rec._hullSpec.beam, 2) * 0.5 + 1.4;
     for (let i = L.length - 1; i >= 0; i--) {
       const b = L[i];
-      if (!b || b.dead || b._aboard || !b.swim) { if (!b || b.dead || b._aboard) L.splice(i, 1); continue; }
+      // (still in the air off her rail he is `_aboard` with `_overboard` set: he
+      // is not back, he has not landed. Struck off here, nobody ever came for him)
+      const back = b && b._aboard && !b._overboard;
+      if (!b || b.dead || b._aboard || !b.swim) {
+        // on his own feet in the shallows or up on the sand: nobody to go back for
+        if (b && !b.dead && !b._aboard && !b._overboard) b._footN = num(b._footN, 0) + 1;
+        if (!b || b.dead || back || b._footN > 8) { L.splice(i, 1); if (b) { b._footN = 0; if (b._lostOf === rec) b._lostOf = null; } }
+        continue;
+      }
+      b._footN = 0;
       const d = Math.hypot(b.pos.x - rec.pos.x, b.pos.z - rec.pos.z);
-      if (!ok || d > 70) { L.splice(i, 1); continue; }
+      if (!ok || d > 260) { L.splice(i, 1); if (b._lostOf === rec) b._lostOf = null; continue; }
+      if (d > 45) continue;                                    // too far to swim for: he looks after himself until she comes
       if (b.panicT > 0 && rec.mood === "flee" && !rec.drive) continue;           // everyone is running; so is he
       if (d < reach) {
         const s = freeSeat(rec);
@@ -1038,7 +1054,8 @@
     if (!b) { rec._rescue = null; return false; }
     rec.anchored = false; rec.holdT = 0; rec.lines = false;
     if (bd < 5 || rec._ringO) { moveDrifting(rec, dt); return true; }     // way off while he is on the line
-    steer(rec, dt, b.pos.x, b.pos.z, Math.min(2.4, Math.sqrt(2 * 0.6 * Math.max(0, bd - 4)) + 0.3), 4);
+    // back at a run, and the way off her long before she reaches him
+    steer(rec, dt, b.pos.x, b.pos.z, Math.min(topOf(rec) * 0.6, Math.sqrt(2 * 0.45 * Math.max(0, bd - 5)) + 0.3), 4);
     return true;
   }
 
@@ -1348,8 +1365,11 @@
     AUDIT.overboard++;
     if (rec._lost && rec._lost.indexOf(b) < 0) rec._lost.push(b);
     b._lostOf = rec;                      // coast_people.js: he swims for her, not for the beach
-    // a man going in off a boat is heard across the water
-    alarmAt(rec.pos.x, rec.pos.z, 70, o.cause !== "fall" && o.cause !== "heel");
+    // a man going in off a boat is heard across the water. (His own boat is not
+    // told to run from the splash: she turns for him, and if something put him in
+    // there, that hit has already told her)
+    alarmAt(rec.pos.x, rec.pos.z, 70, o.cause !== "fall" && o.cause !== "heel", rec);
+    if (rec._lost && rec.mood !== "flee") { rec._rescue = true; honk(rec); }
     return F;
   }
   function tickFalling(dt) {

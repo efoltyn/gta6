@@ -472,7 +472,7 @@
       // how many the beach holds today, and where they walk on from, is the
       // town's business (world/coast_people.js): a shut beach stays empty
       const BD = CBZ.beachDay && CBZ.beachDay.on ? CBZ.beachDay : null;
-      let want = (BD ? BD.want() : 40) - liveBots();
+      let want = BD ? BD.short() : 40 - liveBots();
       want = Math.min(BD ? 1 : 3, want);
       for (let i = 0; i < want; i++) {
         if (BD) { const e = BD.entry(); CBZ.spawnSurvivorBotAt(e.x, e.z); continue; }
