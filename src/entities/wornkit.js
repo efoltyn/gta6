@@ -274,11 +274,15 @@
   function vest(M, B, o) {
     const S = B.S, m = B.m, N = o.cols || 34, R = o.rows || (o.rolls ? o.rolls * 4 : o.bands ? 25 : 14), y0 = S.pTop - o.down * m, y1 = S.yN - 0.012 * m, rows = [];
     const half = (y) => (y > S.shoulderY - 0.3 * S.R ? 1 - 0.35 * sm01((y - S.shoulderY + 0.3 * S.R) / (y1 - S.shoulderY + 0.3 * S.R)) : 1);
+    // (over a jacket it lies on the jacket, wherever that stands off him: the widest of it a hand's breadth up and down)
+    const under = o.rolls && clothOf(B).over ? clothOf(B) : null, lies = (y, th) => { let q = B.reach(y, th); if (under && y < S.shoulderY - 0.06 * m) for (const d of [-0.03, 0, 0.03]) { const h = under.ray(y + d * m, th); if (h - 0.012 * m > q) q = h - 0.012 * m; } return q; };
+    // (down in a channel: flat at the zip, thin under the arm, drawn into small puckers along the seam)
+    const puff = (pad, roll, k, r) => pad * roll * sm01(Math.min(k, N - k) / 2.6) + (1 - roll) * 0.0035 * Math.sin(k * 2.3 + r * 1.7) * sm01(Math.min(k, N - k) / 2);
     for (let r = 0; r <= R; r++) {
-      const t = r / R, yR = lerp(y0, y1, t), row = [], roll = o.rolls ? Math.pow(Math.abs(Math.sin(Math.PI * o.rolls * t)), 0.55) : 0, g = lerp(o.gap[1], o.gap[0], t);
+      const t = r / R, yR = lerp(y0, y1, t), row = [], roll = o.rolls ? Math.pow(Math.abs(Math.sin(Math.PI * o.rolls * t)), 0.72) : 0, g = lerp(o.gap[1], o.gap[0], t);
       for (let k = 0; k <= N; k++) {
-        const th = lerp(g, TAU - g, k / N), y = o.point ? yR - o.point * m * Math.pow(1 - t, 3) * Math.max(0, 1 - Math.abs(Math.abs(Math.atan2(Math.sin(th), Math.cos(th))) - 0.22) / 0.55) : yR, edge = k === 0 || k === N, q = (o.point && y < S.pTop + 0.02 * m ? Math.max(B.reach(y, th), waistR(B, y, th) + 0.012) : B.reach(y, th)) + (o.off + (o.pad || 0) * roll) * m * half(y) - (r === 0 ? 0.012 * m : 0), dip = y > S.shoulderY ? S.tf * Math.pow(Math.max(0, Math.cos(th)), 1.5) * sm01((y - S.shoulderY) / (y1 - S.shoulderY)) : 0;
-        row.push([Math.sin(th) * q, y - dip, Math.cos(th) * q + (y > S.shoulderY ? S.nZc * sm01((y - S.shoulderY) / (y1 - S.shoulderY)) * 0.5 : 0), edge && o.zip != null ? o.zip : o.bands && ((t > 0.16 && t < 0.24) || (t > 0.36 && t < 0.44)) ? o.bands : dim(o.hex, (o.rolls ? 0.72 + 0.28 * roll : o.web && r > 1 && r < R - 4 ? (r & 1 ? 0.74 : 1.08) : 0.95 + 0.05 * hash(k * 7 + r, 2)) * (0.97 + 0.03 * hash(k, 5))), o.rolls ? 0.15 : 0.45, o.rolls ? 0.35 * (1 - roll) : 0]);
+        const th = lerp(g, TAU - g, k / N), y = o.point ? yR - o.point * m * Math.pow(1 - t, 3) * Math.max(0, 1 - Math.abs(Math.abs(Math.atan2(Math.sin(th), Math.cos(th))) - 0.22) / 0.55) : yR, edge = k === 0 || k === N, q = (o.point && y < S.pTop + 0.02 * m ? Math.max(B.reach(y, th), waistR(B, y, th) + 0.012) : lies(y, th)) + (o.off + (o.pad ? puff(o.pad, roll, k, r) * (1 - 0.4 * Math.sin(th) * Math.sin(th)) : 0)) * m * half(y) - (r === 0 ? 0.012 * m : 0), dip = y > S.shoulderY ? S.tf * Math.pow(Math.max(0, Math.cos(th)), 1.5) * sm01((y - S.shoulderY) / (y1 - S.shoulderY)) : 0;
+        row.push([Math.sin(th) * q, y - dip, Math.cos(th) * q + (y > S.shoulderY ? S.nZc * sm01((y - S.shoulderY) / (y1 - S.shoulderY)) * 0.5 : 0), edge && o.zip != null ? o.zip : o.bands && ((t > 0.16 && t < 0.24) || (t > 0.36 && t < 0.44)) ? o.bands : dim(o.hex, (o.rolls ? 0.80 + 0.20 * roll : o.web && r > 1 && r < R - 4 ? (r & 1 ? 0.74 : 1.08) : 0.95 + 0.05 * hash(k * 7 + r, 2)) * (0.97 + 0.03 * hash(k, 5))), o.rolls ? 0.15 : 0.45, o.rolls ? 0.35 * (1 - roll) : 0]);
       }
       rows.push(row);
     }
@@ -287,7 +291,7 @@
     if (C && C.ok) {
       const yj = S.shoulderY - 0.17 * m; for (let k = 0; k <= N; k++) {
         let s = 0.03 * m; const T = lerp(o.gap[1], o.gap[0], 0.8), at = (r) => rows[r][k], th0 = lerp(T, TAU - T, k / N); while (s < 0.5 && C.at(th0, s, 0)[1] > yj) s += 0.012;
-        for (let r = 0; r <= R; r++) { const y = lerp(y0, y1, r / R); if (y <= yj) continue; const t = (y - yj) / (y1 - yj), g = lerp(o.gap[1], o.gap[0], r / R), p = C.at(lerp(g, TAU - g, k / N), lerp(s, 0.022 * m, t), (o.off + 0.005) * m), q = at(r), w = sm01(t / 0.3); for (let j = 0; j < 3; j++) q[j] = lerp(q[j], p[j], w); }
+        for (let r = 0; r <= R; r++) { const y = lerp(y0, y1, r / R); if (y <= yj) continue; const t = (y - yj) / (y1 - yj), g = lerp(o.gap[1], o.gap[0], r / R), p = C.at(lerp(g, TAU - g, k / N), lerp(s, 0.022 * m, t), (o.rolls ? 0.010 + (o.pad || 0) * Math.pow(Math.abs(Math.sin(Math.PI * o.rolls * r / R)), 0.72) * (1 - 0.7 * t) * sm01(Math.min(k, N - k) / 2.6) : o.off + 0.005) * m, !!under), q = at(r), w = sm01(t / 0.3); for (let j = 0; j < 3; j++) q[j] = lerp(q[j], p[j], w); }
       }
     }
     // the collar stands
@@ -877,7 +881,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     // leather through the loops, a buckle in front
     belt: { build(M, B) { const m = B.m, S = B.S; beltOf(M, B, 0x33241a, 0.019); const z = waistR(B, S.pTop - 0.012 * m, 0) + 0.016, y = S.pTop - 0.012 * m, w = 0.024 * m, h = 0.021 * m; for (const [a, b] of [[[-w, y + h, z], [w, y + h, z]], [[-w, y - h, z], [w, y - h, z]], [[-w, y - h, z], [-w, y + h, z]], [[w, y - h, z], [w, y + h, z]], [[-w, y, z + 0.003], [w * 0.7, y, z + 0.003]]]) bar(M, a, b, 0.007 * m, 0.007 * m, 0xb9a878); } },
     // ---- the crews (tint: made in white, worn in the crew's colour) ----
-    gilet: { tint: true, build(M, B) { vest(M, B, { hex: 0xffffff, rolls: 6, off: 0.020, pad: 0.032, down: 0.045, gap: [0.03, 0.03], zip: 0x2a2a2a, collar: true }); } },
+    gilet: { tint: true, build(M, B) { vest(M, B, { hex: 0xffffff, rolls: 8, off: 0.020, pad: 0.017, down: 0.060, gap: [0.03, 0.03], zip: 0x2a2a2a, collar: true, cloth: true }); } },
     longcoat: { tint: true, build(M, B) { skirts(M, B, { shell: 1, openX: 0.195, hex: 0xffffff, len: 0.62, flare: 0.075, off: 0.85, gap: 0.42, shut: 0.24, torn: 0, seed: 3, dirt: 0 }); } },
     // a boss's: the same coat, and a fur collar out to the shoulders
     furcoat: { tint: true, build(M, B) {
@@ -1183,7 +1187,7 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
     if (still && left < 0.004) { stiff(o); return; }
     W.g.attributes.position.needsUpdate = true;
   }
-  const SEWN = /fringe|hood|pin|straps|collar|neck|front|tie|bow\b|robe|longcoat|furcoat|chain|pass|steth|loupe|camera|tape|whistle|labcoat/;
+  const SEWN = /gilet|fringe|hood|pin|straps|collar|neck|front|tie|bow\b|robe|longcoat|furcoat|chain|pass|steth|loupe|camera|tape|whistle|labcoat/;
   function geometry(ch, kind, seated) {
     const K = KINDS[kind], B = K && bodyOf(ch);
     if (!B) return null;
