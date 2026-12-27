@@ -802,22 +802,34 @@
     // glassware stack and a till on the worktop
     for (let i = 0; i < 8; i++) k.cyl(-L / 2 + 0.25 + (i % 4) * 0.09, 0.99 + Math.floor(i / 4) * 0.13, 0.33, 0.035, 0.028, 0.12, 0xdcecf2, "glass", 0, 0, 0, 8);
     k.box(L / 2 - 0.35, 1.02, 0.3, 0.32, 0.16, 0.26, 0x1c1e22, "gloss");
-    k.box(L / 2 - 0.35, 1.18, 0.33, 0.28, 0.18, 0.02, 0x2e4a66, "glow", -0.3);
+    k.pill(L / 2 - 0.35, 1.19, 0.33, 0.31, 0.21, 0.018, 0x101215, "gloss", -0.3, 2, 0.01); k.box(L / 2 - 0.35, 1.1935, 0.3405, 0.28, 0.18, 0.003, CBZ.screens ? "till" : 0x2e4a66, CBZ.screens ? "screen" : "glow", -0.3);
   }
-  // a bar stool: five-star base, gas column, foot ring, round cushion. seatY
+  // a bar stool: spun base, column, foot ring on three spokes, a buttoned round
+  // cushion with its welt; o.back adds the low curved back (behind = -z). seatY
   // is the cushion TOP (propuse's declared number).
   function barStool(k, x, z, seatY, o) {
     o = o || {};
-    const metal = o.metal || 0x2a2c30, pad = o.pad || 0x3a1e1a;
-    k.cyl(x, 0.015, z, 0.2, 0.22, 0.03, metal, "metal", 0, 0, 0, 10);
-    k.cyl(x, (seatY - 0.08) / 2, z, 0.025, 0.03, seatY - 0.08, 0xc9ced4, "metal");
-    k.torus(x, seatY * 0.4, z, 0.17, 0.011, 0xc9ced4, "metal", Math.PI / 2, 0, 0, null, 12);
-    for (let i = 0; i < 4; i++) {
-      const a = i * Math.PI / 2;
-      k.box(x + Math.cos(a) * 0.085, seatY * 0.4, z + Math.sin(a) * 0.085, 0.17, 0.012, 0.012, 0xc9ced4, "metal", 0, -a, 0);
+    const CH = 0xc9ced4, pad = o.pad || 0x3a1e1a, sg = CBZ.isMobileDevice ? 12 : 22, yr = seatY * 0.4;
+    k.lathe(x, 0, z, [[0.215, 0], [0.218, 0.008], [0.205, 0.016], [0.1, 0.03], [0.045, 0.05], [0.032, 0.085], [0.03, 0.13]], o.metal && o.metal !== 0x2a2c30 ? o.metal : CH, "metal", sg);
+    k.cyl(x, (seatY - 0.09) / 2, z, 0.024, 0.024, seatY - 0.1, CH, "metal", 0, 0, 0, sg >> 1);
+    k.torus(x, yr, z, 0.17, 0.011, CH, "metal", Math.PI / 2, 0, 0, null, sg);
+    for (let i = 0; i < 3; i++) { const a = i * Math.PI * 2 / 3 + Math.PI / 6; k.cyl(x + Math.cos(a) * 0.095, yr, z + Math.sin(a) * 0.095, 0.007, 0.007, 0.15, CH, "metal", 0, -a, Math.PI / 2, 6); }
+    k.lathe(x, seatY - 0.09, z, [[0.03, 0], [0.075, 0.004], [0.15, 0.018], [0.172, 0.03]], 0x1c1d20, "metal", sg);
+    k.lathe(x, seatY - 0.068, z, [[0.16, 0], [0.183, 0.006], [0.192, 0.022], [0.19, 0.04], [0.176, 0.056], [0.13, 0.066], [0.06, 0.068], [0.012, 0.064], [0, 0.063]], pad, "gloss", sg);
+    k.torus(x, seatY - 0.026, z, 0.19, 0.0035, CH, "metal", Math.PI / 2, 0, 0, null, sg);
+    if (!o.back) return;
+    // the back: one upholstered pad bent round the sitter, 6 cm thick, closed and rounded at both ends
+    const nA = CBZ.isMobileDevice ? 10 : 22, nC = CBZ.isMobileDevice ? 8 : 14, P = [], U = [], I = [];
+    for (let i = 0; i <= nA; i++) {
+      const t = i / nA * 2 - 1, a = t * 1.02, end = Math.max(0.02, Math.sqrt(1 - Math.pow(Math.max(0, (Math.abs(t) - 0.74) / 0.26), 2)));
+      for (let j = 0; j <= nC; j++) { const b = j / nC * Math.PI * 2, c = Math.cos(b), s1 = Math.sin(b), rr = 0.182 + Math.sign(c) * Math.pow(Math.abs(c), 0.6) * 0.03 * (0.45 + 0.55 * end), y = Math.sign(s1) * Math.pow(Math.abs(s1), 0.6) * 0.1 * (0.35 + 0.65 * end) * (Math.abs(t) === 1 ? 0.6 : 1); P.push(Math.sin(a) * rr, y, -Math.cos(a) * rr); U.push(0, 0); }
     }
-    k.cyl(x, seatY - 0.06, z, 0.12, 0.1, 0.04, metal, "metal", 0, 0, 0, 10);
-    k.cyl(x, seatY - 0.03, z, 0.19, 0.19, 0.06, pad, "solid", 0, 0, 0, 12);
+    for (let i = 0; i < nA; i++) for (let j = 0; j < nC; j++) { const a = i * (nC + 1) + j, b = a + nC + 1; I.push(a, a + 1, b, b, a + 1, b + 1); }
+    for (const e of [0, nA]) { const o1 = e * (nC + 1), c = P.length / 3; let q = [0, 0, 0]; for (let j = 0; j < nC; j++) for (let d = 0; d < 3; d++) q[d] += P[(o1 + j) * 3 + d] / nC; P.push(q[0], q[1], q[2]); U.push(0, 0); for (let j = 0; j < nC; j++) e ? I.push(o1 + j, o1 + j + 1, c) : I.push(o1 + j + 1, o1 + j, c); }
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); pg.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); pg.setIndex(I); pg.computeVertexNormals();
+    k.push(pg, pad, "gloss", x, seatY + 0.18, z - 0.012);
+    for (const e of [-1, 1]) k.cyl(x + e * 0.1, seatY + 0.16, z - 0.2, 0.02, 0.02, 0.008, CH, "metal", Math.PI / 2, 0, e * 0.5, 14);
+    for (const e of [-1, 1]) k.tube([[x + e * 0.1, seatY - 0.075, z - 0.13], [x + e * 0.108, seatY - 0.05, z - 0.21], [x + e * 0.104, seatY + 0.03, z - 0.222], [x + e * 0.1, seatY + 0.13, z - 0.212], [x + e * 0.1, seatY + 0.17, z - 0.196]], 0.009, CH, "metal", 14, 8);
   }
   CBZ.cityVenueFixtures = { backBar: backBar, barStool: barStool, BOTTLES: BOTTLES };
 

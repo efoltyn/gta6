@@ -224,7 +224,7 @@
   const M = {
     stone: 0xd6d2c4, stoneD: 0xb8b3a3, stoneDk: 0x8f8b7d, marble: 0xe6e3d8,
     paving: 0x9a9a94, concrete: 0xa8aaa6, concreteD: 0x86888a, asphalt: 0x33373b,
-    lawn: 0x55693b, lawnD: 0x46583a, hedge: 0x33512f, gravel: 0x7d7767,
+    lawn: 0x55693b, lawnD: 0x46583a, gravel: 0x7d7767,
     dirt: 0x7f6a4c, water: 0x2f6f9e, pool: 0x3fa4c8, paint: 0xd8d8c8,
     steel: 0x5a6068, steelD: 0x3c4046, fence: 0x9aa0a6, fenceP: 0x6a7077,
     dark: 0x202327, warn: 0xd4a017, red: 0xb43a32, glassSteel: 0x39444f,
@@ -459,14 +459,11 @@
   // walk AROUND — the parterre's paths are the 0.8 m gaps and the 9 m aisles
   // between rows, which is the whole point of a parterre. These were the
   // solidityAudit's undecided "gov:hedge" row (99 of them, 0 colliders); the
-  // decision is SOLID, noCam (a camera may look through foliage), measured
-  // per instance off the drawn InstancedMesh by systems/meshcollider.js so
-  // the box can never drift from the hedge. Park hedges stay brushable
-  // decoys — those line public walks where a chase must not snag.
-  function hedges(root, geo, pts, yFn) {
-    const im = repeat(root, geo, M.hedge, pts, yFn);
-    if (im && CBZ.solidFromMesh) CBZ.solidFromMesh(im, { noCam: true, ref: null, tag: "gov-hedge" });
-    return im;
+  // decision is SOLID, noCam (a camera may look through foliage). Park hedges
+  // stay brushable decoys — those line public walks where a chase must not snag.
+  function hedges(root, w, h, d, pts) {
+    CBZ.houseSkin.garden(root, "gov:hedge", function (grow) { for (const p of pts) grow.hedge([p.x - w / 2, p.z], [p.x + w / 2, p.z], 0, h, { w: d, green: 2 }); });
+    for (const p of pts) col(p.x, p.z, w, d, 0, h).noCam = true;
   }
 
   /* ====================================================================
@@ -2395,8 +2392,8 @@
      kerb or the slab it names, and the node check in the commit measures it.
      ==================================================================== */
   const EST = {
-    iron: 0x1c1f23, gilt: 0xb99347, kerb: 0xc2beb3, hedge: 0x2d4a29, hedgeD: 0x274225,
-    topiary: 0x315530, urn: 0xcfc8b8, bark: 0x6b5a48,
+    iron: 0x1c1f23, gilt: 0xb99347, kerb: 0xc2beb3,
+    urn: 0xcfc8b8, bark: 0x6b5a48,
   };
   // what a tier gets when its spec does not say
   const EST_TIER = {
@@ -2643,57 +2640,40 @@
     run("e", v0, v1, u1 + 0.15, false);
     run("w", v0, v1, u0 - 0.15, false);
   }
-  // a clipped hedge: a box whose top edges are rounded off (an extruded
-  // rounded profile), unit size, instanced with per-run length/height/depth
-  let _hedgeG = null;
-  function hedgeGeo() {
-    if (_hedgeG) return _hedgeG;
-    const sh = new THREE.Shape(), r = 0.16;
-    sh.moveTo(-0.5, 0); sh.lineTo(0.5, 0); sh.lineTo(0.5, 1 - r);
-    sh.quadraticCurveTo(0.5, 1, 0.5 - r, 1); sh.lineTo(-0.5 + r, 1);
-    sh.quadraticCurveTo(-0.5, 1, -0.5, 1 - r); sh.lineTo(-0.5, 0);
-    const g = new THREE.ExtrudeGeometry(sh, { depth: 1, bevelEnabled: false, curveSegments: 4 });
-    g.translate(0, 0, -0.5);
-    g.rotateY(Math.PI / 2);                 // the run is local +x, the profile across z
-    g.computeVertexNormals();
-    return (_hedgeG = g);
-  }
-  // hedge runs: list of {u0, v0, u1, v1, h, w} (axis-aligned); collected, then one draw
-  function hedgeRuns(F, runs, hex) {
-    const items = [];
-    for (const r of runs) {
-      const alongU = Math.abs(r.u1 - r.u0) >= Math.abs(r.v1 - r.v0);
-      const len = alongU ? Math.abs(r.u1 - r.u0) : Math.abs(r.v1 - r.v0);
-      if (len < 0.3) continue;
-      const q = F.p((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2);
-      items.push({ x: q.x, y: 0, z: q.z, ry: F.rot + (alongU ? 0 : Math.PI / 2), sx: len, sy: r.h, sz: r.w });
-      F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : r.w, alongU ? r.w : len, 0, r.h);
-    }
-    instances(F.root, hedgeGeo(), cm(hex || EST.hedge), items);
+  // hedge runs: list of {u0, v0, u1, v1, h, w} (axis-aligned)
+  function hedgeRuns(F, runs, green) {
+    CBZ.houseSkin.garden(F.root, "est-hedge", function (grow) {
+      for (const r of runs) {
+        const alongU = Math.abs(r.u1 - r.u0) >= Math.abs(r.v1 - r.v0);
+        const len = alongU ? Math.abs(r.u1 - r.u0) : Math.abs(r.v1 - r.v0);
+        if (len < 0.3) continue;
+        const a = F.p(r.u0, r.v0), b = F.p(r.u1, r.v1);
+        grow.hedge([a.x, a.z], [b.x, b.z], 0, r.h, { w: r.w, green: green });
+        F.col((r.u0 + r.u1) / 2, (r.v0 + r.v1) / 2, alongU ? len : r.w, alongU ? r.w : len, 0, r.h);
+      }
+    });
   }
   let _urnG = null;
-  function urnGeos() {
+  function urnGeo() {
     if (_urnG) return _urnG;
     const urn = mergeGeos([
       (function () { const g = new THREE.BoxGeometry(0.8, 0.5, 0.8); g.translate(0, 0.25, 0); return g; })(),
       (function () { const g = new THREE.BoxGeometry(0.9, 0.08, 0.9); g.translate(0, 0.54, 0); return g; })(),
       lathe([[0, 0.58], [0.26, 0.58], [0.26, 0.64], [0.14, 0.72], [0.12, 0.84], [0.3, 0.94], [0.44, 1.12], [0.47, 1.3], [0.52, 1.34], [0.52, 1.4], [0.4, 1.4], [0, 1.36]], 18),
     ]);
-    const shrub = new THREE.SphereGeometry(0.46, 12, 9); shrub.translate(0, 1.66, 0);
-    return (_urnG = { urn: urn, shrub: shrub });
+    return (_urnG = urn);
   }
   function urns(F, pts) {
     if (!pts.length) return;
-    const G = urnGeos(), W = pts.map(function (p) { return F.p(p[0], p[1]); });
-    repeat(F.root, G.urn, EST.urn, W, function () { return 0; });
-    repeat(F.root, G.shrub, EST.topiary, W, function () { return 0; });
+    const W = pts.map(function (p) { return F.p(p[0], p[1]); });
+    repeat(F.root, urnGeo(), EST.urn, W, function () { return 0; });
+    CBZ.vegetationKit.shrubs(F.root, "ball", W.map(function (w, i) { return [w.x, 1.30, w.z, i * 1.7, 0.96]; }), null, true);
     for (const w of W) col(w.x, w.z, 0.8, 0.8, 0, 1.4);
   }
   function topiary(F, pts) {
     if (!pts.length) return;
-    const g = new THREE.ConeGeometry(0.42, 1.5, 12); g.translate(0, 0.75, 0);
     const W = pts.map(function (p) { return F.p(p[0], p[1]); });
-    repeat(F.root, g, EST.topiary, W, function () { return 0; });
+    CBZ.vegetationKit.shrubs(F.root, "cone", W.map(function (w, i) { return [w.x, 0, w.z, i * 1.3, 0.95]; }), null, true);
     for (const w of W) col(w.x, w.z, 0.6, 0.6, 0, 1.5);
   }
   /* WHERE A SEAT OF GOVERNMENT HAS ITS TREES, before it is built and after: a phone builds the Capitol when its player comes
@@ -2746,7 +2726,7 @@
   }
   function siteTreeSize(x, z) { return 0.92 + h01(x, z, 0x7e5) * 0.22; }
   function farSiteTrees(city, site, def) {
-    if (!CBZ.farStand || !CBZ.farStand.wanted() || !city.root) return;
+    if (!CBZ.farStand || !CBZ.farStand.wanted() || !city.root || !CBZ.vegetationKit) return;
     const spec = def.id === "execmansion" ? MANSION_ESTATE : def.id === "governor" ? GOVERNOR_ESTATE : def.estate || null;
     const c = { rect: site.rect, cx: site.cx, cz: site.cz, root: city.root };
     let pts = null, F = estateFrame(c, 1);
@@ -2757,8 +2737,8 @@
       pts = estateTrees(spec, v1 == null ? Object.assign(T, { allee: false }) : T, v1, F.hv, spec.driveW || 11);
     }
     const far = [], put = function (x, z, y, big) {
-      const sc = siteTreeSize(x, z);
-      far.push({ x: x, y: y, z: z, h: (big ? 3.6 : 2.7) * sc, top: (big ? 9.2 : 6.9) * sc, r: (big ? 2.9 : 2.1) * sc, bole: (big ? 0.22 : 0.2) * sc, conifer: true, hex: 0x5a8a45, ry: h01(x, z, 0x7e6) * 6.283 });
+      const sc = siteTreeSize(x, z), PT = CBZ.vegetationKit.planted(big ? "big" : "street");
+      far.push({ x: x, y: y, z: z, h: PT.seat * sc, top: (PT.seat + PT.h) * sc, r: PT.r * sc, bole: PT.bole * sc, conifer: false, hex: PT.hex[0], ry: h01(x, z, 0x7e6) * 6.283 });
     };
     for (const p of pts || []) { const q = F.p(p[0], p[1]); put(q.x, q.z, YP, true); }
     if (def.id === "defence") for (const sx of [-1, 1]) for (const sz of [-1, 1]) put(c.cx + sx * COURT, c.cz + sz * COURT, YP, false);
@@ -2769,19 +2749,11 @@
   // TREES from the shared vegetation kit (leaf-card crowns, painted bark) —
   // the same trees the streets use, instanced, each with a trunk collider.
   function trees(F, pts, big, opts) {
-    if (!pts.length || !CBZ.treeTrunkGeo || !CBZ.treeCrownGeo) return 0;
-    opts = opts || {};
     const VK = CBZ.vegetationKit;
-    let trunk = null, crown = null;
-    try {
-      trunk = CBZ.treeTrunkGeo({ rTop: 0.14, rBase: 0.24, h: big ? 4.2 : 3.2, seg: 8, roots: 5, rise: 0.2, dip: 0.04, spread: 1.8, flare: 1.4, uvRepeat: 3, site: "estate" });
-      crown = CBZ.treeCrownGeo({ tiers: 3, r: big ? 2.9 : 2.1, h: big ? 5.6 : 4.2, seg: 8, taper: 0.72, site: "estate", leaf: !!VK, cards: 18 });
-    } catch (e) { return 0; }
-    if (!trunk || !crown) return 0;
-    const tm = VK ? VK.material("wood", 0x8c6a48) : cm(EST.bark);
-    const leaf = VK && VK.leaves ? VK.leaves(crown, 0x5a8a45) : null; if (leaf) crown = leaf.geometry;
-    const crm = leaf ? leaf.material : VK ? VK.material("foliage", 0x5a8a45) : cm(0x3f6e38);
-    const ti = [], ci = [], feet = [], base = big ? 3.6 : 2.7, baseY = opts.y != null ? opts.y : YP;
+    if (!pts.length || !VK || !VK.planted) return 0;
+    opts = opts || {};
+    const PT = VK.planted(big ? "big" : "street"), trunk = PT.wood, tm = VK.material("wood", PT.bark), leaf = VK.leaves(PT.crown, PT.hex[0]), crown = leaf.geometry, crm = leaf.material;
+    const ti = [], ci = [], feet = [], base = PT.seat, baseY = opts.y != null ? opts.y : YP;
     for (const p of pts) {
       const q = F.p(p[0], p[1]);
       const sc = siteTreeSize(q.x, q.z), ry = h01(q.x, q.z, 0x7e6) * 6.283;
@@ -3686,6 +3658,8 @@
     // ---- THE GROUND ------------------------------------------------------
     const padM = pad(root, c.rect, M.lawn, spec.name || (c.site && c.site.id) || "estate", "lawn");
     layout.pad = padM ? padM.name : null;
+    // (this pad IS the lawn one walks on: laid at YP, feet hung 4 cm over it between the stripes)
+    if (padM) { padM.position.y = YG - 0.008; padM.updateMatrix(); }
     // clipped lawn: mown stripes running from the house to the gate
     if (spec.stripes !== false) {
       const SW = 6.0;
@@ -3901,8 +3875,8 @@
       for (const P of PT) far = Math.min(far, P.v - 1.3);
       if (far < backV - 7) for (const s of [-1, 1]) hard("sett", s > 0 ? flank0 : -flank1, far, s > 0 ? flank1 : -flank0, backV - 7, YS);
     }
-    hedgeRuns(F, hedgeList, EST.hedge);
-    hedgeRuns(F, lowList, EST.hedgeD);
+    hedgeRuns(F, hedgeList, 0);
+    hedgeRuns(F, lowList, 2);
     topiary(F, topi);
 
     yield;
@@ -4418,7 +4392,8 @@
     // ---- the vehicle lane's west edge: a planter from the wall to the lane
     const planterZ = gz - 2.0;
     box(root, cx - 9.4, 0.45, planterZ, 7.2, 0.9, 0.8, M.stoneD);
-    box(root, cx - 9.4, 0.93, planterZ, 7.0, 0.08, 0.6, M.hedge, { cast: false });
+    box(root, cx - 9.4, 0.91, planterZ, 7.0, 0.04, 0.6, 0x2b2118, { cast: false });
+    { const bed = []; for (let i = 0; i < 8; i++) bed.push([cx - 12.6 + i * 0.91, 0.88, planterZ + (i & 1 ? 0.06 : -0.06), i * 2.1, 0.92, 0.72, 0.74]); CBZ.vegetationKit.shrubs(root, "bush", bed); }
     col(cx - 9.4, planterZ, 7.2, 0.8, 0, 0.95);
     // the return to the wall, flush to the west pier so the planter's end is not a doorway
     box(root, cx - 12.6, 0.45, gz - 1.0, 0.8, 0.9, 2.0, M.stoneD);
@@ -5818,7 +5793,7 @@
           { u0: 90, v0: 10.6, u1: 138, v1: 10.6, h: 0.9, w: 0.75 },
           { u0: -64.5, v0: -20, u1: -64.5, v1: -10, h: 0.9, w: 0.75 },
           { u0: 102.5, v0: -20, u1: 102.5, v1: -10, h: 0.9, w: 0.75 },
-        ], EST.hedge);
+        ], 0);
         trees(wF, SITE_TREES.agency(), true, { site: "agency" });
         yield;
         // the antenna farm along the north fence, west of the annex: three
@@ -6203,7 +6178,7 @@
         // the stock the money pretends to come from
         const hedge = [];
         for (let i = 0; i < 13; i++) hedge.push({ x: cx - 80 + i * 6.2, z: cz - 78 });
-        hedges(root, bg(5.4, 1.6, 1.6), hedge, function () { return 0.8; });
+        hedges(root, 5.4, 1.6, 1.6, hedge);
         return { gate: { x: R.minX, z: cz }, seat: main };
       },
     },
@@ -6642,7 +6617,7 @@
           apron: { x: cx + 34, z: APRON_Z, r: 26 },
           strip: { x: cx, z: STRIP_Z, len: STRIP_L, w: STRIP_W },
           office: { x: cx + 38, z: Z(-8) },
-          board: { x: cx + 5.5, z: Z(69) },           // the for-sale board by the gate
+          board: { x: cx + 5.5, z: Z(69) },           // the yard's sign by the gate (city/cashstore.js)
           // WHICH WAY IS OUT. The unit vector from the yard toward the gate:
           // anything that wants to stand outside and look in (a camera, a
           // parked truck, a spawn) reads this instead of assuming a compass.

@@ -48,7 +48,8 @@
       const H = HP.begin(ctx, F);
       const FH = H.FH, ST = H.ST, rTop = H.rTop, df = H.df;
       const set = H.pick(0x7c01, SETS);
-      const body = H.tint(set[0], 0.08), trim = set[1], slate = set[2];
+      const body = H.tint(set[0], 0.08), trim = H.aged(set[1], 0.8), slate = set[2];
+      const mat = ((body >> 16) & 255) - (body & 255) > 0x28 && H.hash(0x7c10) < 0.7 ? "brick" : "stucco";
       const bodyD = HP.shade(body, 0.86), trimD = HP.shade(trim, 0.88);
       const iron = 0x26282a;
       const glass = F.glass(ctx, 0x1b232b);
@@ -56,7 +57,7 @@
       const SK = 0.06;
       const tall = ST >= 6;
 
-      H.publish({ body: body, trim: trim, roof: slate, flat: false });
+      H.publish({ body: body, trim: trim, roof: slate, flat: false, mat: mat, wear: H.wear });
 
       // ---- THE OPENINGS ---------------------------------------------------------
       const holes = [];
@@ -70,15 +71,20 @@
           for (const op of row) holes.push(op);
         }
       }
+      H.hang(holes);
 
       // ---- THE WALLS ----------------------------------------------------------------
       const corH = HP.clamp(FH * 0.24, 0.6, 1.0);            // the cornice's depth on the wall
       const wallTop = rTop + 0.05;
-      H.skinAll(0.45, wallTop, holes, body, SK);
-      // a channelled (rusticated) ground storey
-      for (const f of H.faces) H.courses(f, 0.45, FH - 0.2, holes, 0.36, 0.05, SK + 0.015, bodyD, { o0: SK - 0.01 });
-      H.belt(-0.3, 0.45, holes, SK + 0.07, HP.shade(body, 0.7));
-      H.belt(0.45, 0.55, holes, SK + 0.09, trimD);
+      if (ST >= 2) { H.skinAll(0.55, FH - 0.05, holes, H.free ? HP.shade(body, 0.7) : body, SK, { mat: "stucco", foot: true, eave: false }); H.skinAll(FH - 0.05, wallTop, holes, body, SK, { mat: mat, foot: false, eave: true }); }
+      else H.skinAll(0.55, wallTop, holes, body, SK, { mat: mat, foot: true, eave: true });
+      // a rusticated ground storey: courses of dressed stone, the joint sunk between them
+      const cH = (FH - 0.62) / Math.max(4, Math.round((FH - 0.62) / 0.36));
+      for (const f of H.faces) {
+        if (H.free && ST >= 2) H.courses(f, 0.56 - cH, FH - 0.06, holes, cH, cH - 0.03, SK + 0.028, body, { o0: SK, alt: HP.shade(body, 0.965) });
+        else H.courses(f, 0.45, FH - 0.2, holes, 0.36, 0.05, SK + 0.015, bodyD, { o0: SK - 0.01 });
+      }
+      H.foundation(holes, { top: 0.48, proj: SK + 0.07, skin: SK, col: HP.mix(HP.shade(body, 0.75), 0x8a857a, 0.4), mat: "stone", ledge: trimD });
       for (let k = 1; k < ST; k++) {
         H.belt(k * FH - 0.05, k * FH + 0.13, holes, SK + 0.07, trim);
         H.belt(k * FH + 0.13, k * FH + 0.19, holes, SK + 0.04, trimD);
@@ -93,7 +99,7 @@
           sill: { h: 0.09, proj: 0.1, over: 0.06, col: trim } });
         if (!tall || op.k === 0) for (const sg of [-1, 1]) {             // the sill's consoles
           const t = sg < 0 ? op.t0 - 0.06 : op.t1 + 0.06;
-          H.fb(f, t - 0.05, t + 0.05, op.y0 - 0.38, op.y0 - 0.13, SK - 0.01, SK + 0.08, trim);
+          H.mb(f, t - 0.05, t + 0.05, op.y0 - 0.38, op.y0 - 0.13, SK - 0.01, SK + 0.08, trim);
         }
       }
 
@@ -108,8 +114,16 @@
           const t = -f.span / 2 + 0.25 + (f.span - 0.5) * i / n;
           for (const sg of [-1, 1]) {
             const tt = t + sg * 0.11;
-            H.fb(f, tt - 0.045, tt + 0.045, rTop - 0.22 - corH * 0.55, rTop - 0.22, SK, SK + 0.14, trim);
-            H.fb(f, tt - 0.045, tt + 0.045, rTop - 0.22 - corH * 0.25, rTop - 0.22, SK, SK + cd * 0.75, trim);
+            const y1 = rTop - 0.22, hB = corH * 0.55, dB = cd * 0.75;
+            if (H.free) {
+              // a scroll sawn from a plank: deep under the eave, a foot down the wall
+              const pr = [[0, y1], [dB, y1], [dB, y1 - 0.07], [dB * 0.62, y1 - hB * 0.42], [0.13, y1 - hB * 0.66], [0.1, y1 - hB], [0, y1 - hB]], sd = f.horiz ? [1, 0, 0] : [0, 0, 1];
+              for (const e of [-1, 1]) { const Q = pr.map(function (q) { return H.at(f, tt + e * 0.045, q[1], SK + q[0]); }), d = sd.map(function (v) { return v * e; }); H.mesh.poly([Q[0], Q[1], Q[2], Q[3], Q[4]], d, trim, 0.92); H.mesh.poly([Q[0], Q[4], Q[5], Q[6]], d, trim, 0.92); }
+              for (let q = 1; q < 6; q++) H.mesh.poly([H.at(f, tt - 0.045, pr[q][1], SK + pr[q][0]), H.at(f, tt + 0.045, pr[q][1], SK + pr[q][0]), H.at(f, tt + 0.045, pr[q + 1][1], SK + pr[q + 1][0]), H.at(f, tt - 0.045, pr[q + 1][1], SK + pr[q + 1][0])], [H.nrm(f)[0], -0.4, H.nrm(f)[2]], trim, q % 2 ? 1 : 0.94);
+            } else {
+              H.fb(f, tt - 0.045, tt + 0.045, y1 - hB, y1, SK, SK + 0.14, trim);
+              H.fb(f, tt - 0.045, tt + 0.045, y1 - corH * 0.25, y1, SK, SK + dB, trim);
+            }
           }
         }
       }
@@ -146,7 +160,7 @@
             for (let i = 0; i <= n; i++) {
               const a = (sx ? rect.z0 : rect.x0) + len * i / n;
               const x = sx ? (sg < 0 ? rect.x0 : rect.x1) : a, z = sx ? a : (sg < 0 ? rect.z0 : rect.z1);
-              H.ab(x - 0.02, x + 0.02, yU + 0.14, yU + (i % 2 ? 0.5 : 0.62), z - 0.02, z + 0.02, iron);
+              if (H.free) H.mesh.tube([x, yU + 0.14, z], [x, yU + (i % 2 ? 0.52 : 0.68), z], 0.016, i % 2 ? 0.016 : 0.003, iron, 4); else H.ab(x - 0.02, x + 0.02, yU + 0.14, yU + (i % 2 ? 0.5 : 0.62), z - 0.02, z + 0.02, iron);
             }
             const x = sx ? (sg < 0 ? rect.x0 : rect.x1) : (rect.x0 + rect.x1) / 2, z = sx ? (rect.z0 + rect.z1) / 2 : (sg < 0 ? rect.z0 : rect.z1);
             H.ab(x - (sx ? 0.025 : len / 2), x + (sx ? 0.025 : len / 2), yU + 0.4, yU + 0.44, z - (sx ? len / 2 : 0.025), z + (sx ? len / 2 : 0.025), iron);
@@ -174,6 +188,7 @@
         if (!ctx.grid && H.unit >= 11) {
           const bw = HP.clamp(H.unit * 0.24, 2.6, 4.0), by = r.top - 0.6;
           H.ab(-bw / 2, bw / 2, by, by + 1.7, -bw / 2, bw / 2, body);
+          for (const n of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const h = bw / 2 + 0.006, a = n[0] ? [n[0] * h, -h] : [-h, n[1] * h], b = n[0] ? [n[0] * h, h] : [h, n[1] * h]; H.cover([[a[0], by, a[1]], [b[0], by, b[1]], [b[0], by + 1.7, b[1]], [a[0], by + 1.7, a[1]]], [n[0], 0, n[1]], mat, body, { bare: true }); }
           for (const sx of [-1, 1]) {
             H.ab(sx * bw / 2 - 0.05, sx * bw / 2 + 0.05, by + 0.5, by + 1.4, -bw * 0.3, bw * 0.3, glass);
             H.ab(-bw * 0.3, bw * 0.3, by + 0.5, by + 1.4, sx * bw / 2 - 0.05, sx * bw / 2 + 0.05, glass);
@@ -192,6 +207,8 @@
         }
       }
 
+      H.downpipes(SK, { y: rTop - 0.24, col: HP.shade(iron, 1.4) });
+      H.utilities(SK);
       entrance();
       function entrance() {
       // ---- THE ENTRANCE: pilasters, a bracketed hood, a stone stoop -------------------
@@ -207,6 +224,7 @@
           H.fb(df, t - 0.06, t + 0.06, hy - 0.55, hy, SK, SK + 0.2, trim);
           H.fb(df, t - 0.06, t + 0.06, hy - 0.2, hy, SK, SK + 0.75, trim);
         }
+        H.doorstep(SK, { side: -H.sign(0x7c04), clear: 0.4, matO: 0.02, potClear: 0.66 });
       }
       }
     },

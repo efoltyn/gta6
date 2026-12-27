@@ -42,10 +42,10 @@
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
 
-  // A POINTED HEAD in three courses: each a box narrower than the last,
-  // the stepped profile of a lancet's two arcs meeting at a point. Cheaper
-  // than F.arch (no imposts) and it is drawn twice per window.
+  // A POINTED HEAD filled in: true arcs where the host lays slanted stone, else
+  // three courses of box, each narrower than the last.
   function point(ctx, F, f, t, y, W, rise, proj, col) {
+    if (F.lunette(ctx, f, t, y, W, rise, proj, col, "pointed")) return;
     for (let i = 0; i < 3; i++) {
       const u = (i + 0.5) / 3;
       F.box(ctx, f, t, y + u * rise, Math.max(0.1, W * (1 - u * 0.82)), rise / 3 + 0.02, proj, col);
@@ -56,7 +56,9 @@
     label: "Gothic Revival",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — unreinforced masonry with buttresses.
     structure: "masonry",
+    skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
+    canopy: false,
     window: "lancet",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;
@@ -96,8 +98,9 @@
 
         // ---- the openings, storey by storey, and the skin round them ----
         const holes = [];
+        const pointed = (k) => k === 0 || k === ST - 1;
         for (let k = 0; k < ST; k++) {
-          const S = F.storey(ctx, k, Math.min(1.0, FH * 0.3), FH - 0.46);
+          const S = F.storey(ctx, k, Math.min(1.0, FH * 0.3), FH - (pointed(k) ? 0.80 : 0.46));      // (the arch over a pointed one stays under the string)
           for (const b of bays) {
             if (k === 0 && isDoor && Math.abs(b.t) < DW / 2 + 1.0 + ww / 2) continue;   // the portal's bay
             // the rose (or the portal's gable) owns the centre of storey 1
@@ -113,8 +116,15 @@
         // the attic); the storeys between take a square label mould, the way
         // a collegiate or commercial gothic block heads its office floors.
         for (const h of holes) {
-          const W = h.t1 - h.t0, rise = Math.min(W * 0.75, FH * 0.3);
-          if (h.k === 0 || h.k === ST - 1) {
+          const W = h.t1 - h.t0;
+          if (pointed(h.k) && ctx.loft) {
+            // the arch: a ring of cut stones, the head under it filled with a stone tympanum and its eye
+            const rise = Math.min(W * 0.8, FH - 0.04 - (h.y1 - h.k * FH) - 0.17);
+            F.voussoirs(ctx, f, h.t, h.y1, W, rise, 0.17, SKIN + 0.09, LIGHT, "pointed");
+            point(ctx, F, f, h.t, h.y1, W, rise, SKIN + 0.02, F.shade(STONE, 0.9));
+            if (!ctx.lite) { F.round(ctx, f, h.t, h.y1 + rise * 0.44, 0.1, 0.05, SKIN + 0.05, LIGHT); F.round(ctx, f, h.t, h.y1 + rise * 0.44, 0.1, 0, SKIN + 0.035, F.shade(STONE, 0.35)); }
+          } else if (pointed(h.k)) {
+            const rise = Math.min(W * 0.75, FH * 0.3);
             point(ctx, F, f, h.t, h.y1, W + 0.24, rise + 0.1, SKIN + 0.05, LIGHT);     // the stone ring
             point(ctx, F, f, h.t, h.y1 - 0.02, W - 0.1, rise - 0.08, SKIN + 0.07, GLASS);   // the glazed point
             F.box(ctx, f, h.t, h.y1 + rise + 0.14, 0.22, 0.12, SKIN + 0.1, LIGHT);   // the hood apex
@@ -140,14 +150,15 @@
           F.rib(ctx, f, tt, s2, H + 0.5, BW * 0.9, BUTT * 0.4, STONE);
           // the weathering at each set-off: a sloped run of two courses
           for (const [y, p0, p1] of [[s1, BUTT, BUTT * 0.66], [s2, BUTT * 0.66, BUTT * 0.4]]) {
-            F.box(ctx, f, tt, y + 0.08, BW + 0.06, 0.16, p0, LIGHT);
-            F.box(ctx, f, tt, y + 0.22, BW + 0.02, 0.14, (p0 + p1) / 2, LIGHT);
+            F.box(ctx, f, tt, y - 0.03, BW + 0.08, 0.1, p0 + 0.05, LIGHT);          // the drip
+            F.weather(ctx, f, tt, y + 0.02, y + 0.42, BW + 0.02, p0 + 0.02, p1, STONE);
           }
           // the pinnacle on the buttress head
           if (!grid) {
             const py = H + 0.5;
             F.box(ctx, f, tt, py + 0.55, 0.38, 1.1, BUTT * 0.32, STONE, BUTT * 0.04);
-            for (let s = 0; s < 3; s++) F.box(ctx, f, tt, py + 1.15 + s * 0.22, 0.3 - s * 0.08, 0.24, Math.max(0.06, BUTT * 0.26 - s * 0.06), LIGHT, BUTT * 0.07 + s * 0.03);
+            if (ctx.loft) { F.box(ctx, f, tt, py + 1.13, 0.46, 0.08, BUTT * 0.32 + 0.08, LIGHT); F.spike(ctx, f, tt, py + 1.17, 0.34, 1.0, BUTT * 0.32, LIGHT); }
+            else for (let s = 0; s < 3; s++) F.box(ctx, f, tt, py + 1.15 + s * 0.22, 0.3 - s * 0.08, 0.24, Math.max(0.06, BUTT * 0.26 - s * 0.06), LIGHT, BUTT * 0.07 + s * 0.03);
           }
         }
 
@@ -157,6 +168,13 @@
           const R = Math.min(1.5, (S.head - S.sill) * 0.55 + 0.2, step * 0.45);
           const cy = (S.sill + S.head) / 2 + 0.1;
           // the wheel: five courses of a circle, stone ring behind, glass in front
+          if (F.round(ctx, f, 0, cy, R, 0.2, SKIN + 0.12, LIGHT)) {
+            F.round(ctx, f, 0, cy, R, 0, SKIN + 0.03, GLASS);
+            for (let i = 0; i < 8; i++) { const q = Math.PI * i / 4 + Math.PI / 8; F.beam(ctx, f, 0.16 * Math.cos(q), cy + 0.16 * Math.sin(q), R * Math.cos(q), cy + R * Math.sin(q), 0.08, 0.1, LIGHT, SKIN); }
+            F.round(ctx, f, 0, cy, R * 0.52, 0.07, SKIN + 0.09, LIGHT);
+            F.round(ctx, f, 0, cy, 0.2, 0, SKIN + 0.13, LIGHT);
+            continue;
+          }
           for (let i = 0; i < 5; i++) {
             const u = (i - 2) / 2.5;
             const hw = Math.sqrt(Math.max(0, 1 - u * u));
@@ -184,17 +202,18 @@
           const pj = 0.18 + i * 0.12;
           const col = i === 1 ? DARK : (i === 0 ? STONE : LIGHT);
           for (const sg of [-1, 1]) F.rib(ctx, f, sg * (hw + 0.13), 0, spring, 0.26, pj, col);
-          point(ctx, F, f, 0, spring, hw * 2 + 0.52, portRise + i * 0.18, pj, col);
+          if (!F.voussoirs(ctx, f, 0, spring, hw * 2, portRise + i * 0.26, 0.26, pj, col, "pointed")) point(ctx, F, f, 0, spring, hw * 2 + 0.52, portRise + i * 0.18, pj, col);
         }
         // the tympanum: dark stone filling the arch over the door head
         point(ctx, F, f, 0, spring, DW + 0.32, portRise - 0.1, 0.12, DARK);
         // the gable hood over the orders, with a finial
         const gw = DW + 1.3, gy = spring + portRise * 0.55, gh = portRise + 0.3;
-        for (let s = 0; s < 4; s++) {
+        if (ctx.loft) F.gable(ctx, f, 0, spring + 0.1, DW + 2.7, Math.min(portRise + 1.5, H + 1.2 - spring), 0.14, STONE, LIGHT, 0.7, 0.4);
+        else for (let s = 0; s < 4; s++) {
           const u = (s + 0.5) / 4;
           F.box(ctx, f, 0, gy + u * gh, gw * (1 - u * 0.85), gh / 4 + 0.02, 0.52, LIGHT);
         }
-        F.box(ctx, f, 0, gy + gh + 0.25, 0.2, 0.5, 0.56, LIGHT);
+        if (!ctx.loft) F.box(ctx, f, 0, gy + gh + 0.25, 0.2, 0.5, 0.56, LIGHT);
       }
 
       // ============================================================

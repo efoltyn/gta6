@@ -347,6 +347,62 @@
     return R;
   }
 
+  /* ---- A SHOP'S BACK DOOR ------------------------------------------------------
+     Asked before the shell stands (city/buildings.js opts.backDoor as a function:
+     q = { w, d, wt, ox, oz, FH, storeys, stairs, localDoor, air(face) or null }).
+     Returns { lat, lat0, lat1, kind, clear, room } or null: a shop has a door in
+     its back wall only where the floor inside leads to it.
+       a planned shop   (guns, pawn, clothing) in line with its back room's own
+                        door, when that room runs to the shell's back wall
+       a stocked shop   into the stockroom city/fitout_work.js builds in the back
+                        corner; `room` { s, li, deep } is where, decided here
+       a diner, a bar   into the kitchen end of the staff's floor, in a lane
+                        round the counter
+     `clear` (building-local) is floor nothing may stand on. */
+  const REAR = { guns: "plan", pawn: "plan", clothing: "plan", store: "stock", electronics: "stock", hardware: "stock", pharmacy: "stock", gym: "stock", barber: "stock", eyewear: "stock", food: "lane", bar: "lane", liquor: "lane" };
+  const REAR_SIDE = { barber: 1, pharmacy: 1, gym: -1 };       // (the other side wall is the trade's own fittings)
+  function rear(kind, q, town) {
+    const how = REAR[kind], dr = q.localDoor;
+    if (!how || (q.storeys | 0) >= 5 || (how === "lane" && q.storeys > 1)) return null;
+    if (q.air && q.air(q.doorSide ^ 1) < 1.2) return null;       // (no way out of it)
+    const inx = dr.nx, inz = dr.nz, tx = -inz, tz = inx, along = Math.abs(inx) > 0.5;
+    const halfIn = (along ? q.w : q.d) / 2, halfTan = (along ? q.d : q.w) / 2, Ti = halfTan - q.wt, Bi = 2 * halfIn - q.wt, T = 0.12;
+    const rect = function (u0, v0, u1, v1) {
+      const a = [inx * (v0 - halfIn) + tx * u0, inz * (v0 - halfIn) + tz * u0], c = [inx * (v1 - halfIn) + tx * u1, inz * (v1 - halfIn) + tz * u1];
+      return { x0: Math.min(a[0], c[0]), x1: Math.max(a[0], c[0]), z0: Math.min(a[1], c[1]), z1: Math.max(a[1], c[1]) };
+    };
+    const out = function (u, clear, room) { if (clear) { clear.levels = [0]; clear.room = !!room; } return { lat: u, lat0: u, lat1: u, kind: "service", clear: clear || null, room: room || null }; };
+    // the shell as it will be: its stair core stands in a back corner
+    const b = { w: q.w, d: q.d, wt: q.wt, ox: q.ox, oz: q.oz, FH: q.FH, localDoor: dr, shaftRects: [], keepRects: [], townShop: !!town };
+    let core = 0;
+    if (q.storeys >= 2 && q.stairs !== false && CBZ.cityStairPlan) {
+      const st = CBZ.cityStairPlan(b);
+      if (st) { b.shaftRects.push(st.rect); b.keepRects.push(st.mouth); core = ((st.rect.x0 + st.rect.x1) * tx + (st.rect.z0 + st.rect.z1) * tz) > 0 ? 1 : -1; }
+    }
+    if (how === "plan") {
+      const P = CBZ.shopRoomPlan ? CBZ.shopRoomPlan(b, kind) : null;
+      if (!P) return null;
+      if (P.backWall) {
+        // a hall behind the back room: the end of the staff's side hall, where no stair stands
+        const u = halfTan - 1.7;
+        if (!P.wallB || u - 1 < P.ub + T || hits(cores(b, P), u - 0.95, u + 0.95, P.vEnd, Bi, 0.1)) return null;
+        return out(u, rect(u - 0.95, Bi - 1.6, u + 0.95, Bi));
+      }
+      if (P.ub - P.ua < 6.2) return null;                        // (narrower, the door takes the rear wall's shelving)
+      return out(Math.min(P.ub - 0.95, halfTan - 1.5));
+    }
+    const s = REAR_SIDE[kind] || (core ? -core : (CBZ.hash01(q.ox, q.oz, 0x5d1) < 0.5 ? -1 : 1));
+    if (s === core) return null;
+    const W = how === "stock" ? Math.max(2.4, Math.min(3.4, Ti - 3.29)) : 2.2, li = Ti - W, deep = how === "stock" ? 2.6 : 3.7;
+    const lane = how === "stock" ? li - 0.74 : li;                // (a counter keeps 0.3 m off reserved floor, the staff 1.04 off the room's wall)
+    const clear = rect(s * lane, Bi - deep - 0.24, s * Ti, Bi);
+    b.keepRects.push(clear);
+    // the counter the caller will stand (its own sum) must still be a counter
+    const c = CBZ.cityFitCounter(b, inx, inx * (halfIn - 2.8), inz * (halfIn - 2.8), along ? 0.8 : Math.min(q.w - 2, 4.5), along ? Math.min(q.d - 2, 4.5) : 0.8);
+    if ((along ? c.cd : c.cw) < 2.4) return null;
+    return out(s * Math.min(how === "stock" ? li + 1.05 : Ti - 1.1, halfTan - 1.5), clear, how === "stock" ? { s: s, li: li, deep: deep } : null);
+  }
+
   /* ---- EVERYTHING EAGER BEHIND THE WALLS -------------------------------------
      Called once per shop by city/buildings.js. Returns what it stood. */
   function backOfHouse(b, P) {
@@ -376,10 +432,9 @@
       if (P.backWall) out.racks += rackRows(b, P, { u0: P.ua, u1: P.ub, v0: rearV0, v1: Math.min(rearV1, rearV0 + 5.6) }, L, C, { cap: 6 });
     } else if (kind === "security") {
       // what the building is (city/towngen.js b.secVariant): a firm that sells
-      // its kit, a sheriff's office with its cells, or an authority's front office
+      // its kit, or an authority's front office (a law office: city/lawoffice.js)
       const vt = b.secVariant || "firm";
-      if (vt === "sheriff") { cells(b, P, L); noticeBoard(b, P, L); gunCabinet(b, P, L); frontDesk(b, P, L); }
-      else { out.monitors = monitorWall(b, P, L); cage(b, P, L); if (vt === "firm") displayCase(b, P, L); }
+      out.monitors = monitorWall(b, P, L); cage(b, P, L); if (vt === "firm") displayCase(b, P, L);
       // the firm's stores: racking down the hall beside the office and across the back
       if (A) out.racks += rackRows(b, P, A, L, C, { cap: 8 });
       if (P.backWall) out.racks += rackRows(b, P, { u0: -P.Ti + 0.5, u1: P.ub, v0: rearV0, v1: rearV1 }, L, C, { cap: 12 });
@@ -392,7 +447,7 @@
       // shelving down the rear wall, clear of the safe's corner, and on the
       // partition's own back, clear of the door and its open leaf
       const v0 = P.SD + T, v1 = v0 + P.BD;
-      out.racks += shelfRun(b, P, L, P.ua + (kind === "pawn" ? 1.5 : 0.3), P.ub - 0.3, v1 - 0.27, -1, C);
+      out.racks += shelfRun(b, P, L, P.ua + (kind === "pawn" ? 1.5 : 0.3), P.rear ? P.rear.u - 1.05 : P.ub - 0.3, v1 - 0.27, -1, C);
       out.racks += shelfRun(b, P, L, P.ua + 0.3, P.gateU - P.gateW / 2 - 1.3, v0 + 0.27, 1, C);
     }
     return out;
@@ -523,137 +578,12 @@
     lay(b, grp, P, "Bandage", u, at(1.32), fy, face);
     if (grp.children.length) b.group.add(grp);
   }
-  /* A SHERIFF'S OFFICE is the same front office with the law's furniture: a
-     deputy at the desk, the wanted board on the wall, the long guns locked in
-     a steel cabinet behind him, and through the steel door the holding cells
-     along the back wall: barred fronts with a barred door, a steel bunk and a
-     steel toilet in each. (It was a hall of gondolas of pistols.) */
-  function cells(b, P, L) {
-    const T = P.T, v1 = P.SD + T + P.BD, y = L.y0, STL = 0x4a4f55, BAR = 0x3b4048;
-    const CW = 2.4, CDP = Math.min(2.7, P.BD - 1.4);
-    if (CDP < 1.9) return 0;
-    // the cells from the side away from the steel door, leaving its way clear
-    const uEnd = P.gateU - P.gateW / 2 - 1.1;
-    const n = Math.max(0, Math.min(3, Math.floor((uEnd - P.ua) / CW)));
-    const vf = v1 - CDP;                                     // the barred front
-    for (let i = 0; i < n; i++) {
-      const u0 = P.ua + i * CW, u1 = u0 + CW, um = (u0 + u1) / 2;
-      // the wall between this cell and the next (the last one's is a barred end)
-      if (i < n - 1) ubox(b, P, u1, (vf + v1) / 2, 0.12, CDP, y, L.top, 0xb9b6ae, { cast: false, solid: true, los: true });
-      else {
-        for (let k = 1; k < 18; k++) ubox(b, P, u1, vf + (CDP * k) / 18, 0.022, 0.022, y + 0.05, y + 2.25, BAR, { cast: false });
-        ubox(b, P, u1, (vf + v1) / 2, 0.05, CDP, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
-        ubox(b, P, u1, (vf + v1) / 2, 0.05, CDP, y + 2.25, y + 2.32, BAR, { cast: false });
-      }
-      // the barred front: rails top and bottom, bars every 12 cm, split around a real swinging cell door
-      const du = um + 0.35, dw = 0.9, d0 = du - dw / 2, d1 = du + dw / 2;
-      ubox(b, P, um, vf, CW, 0.06, y + 2.25, y + 2.32, BAR, { cast: false });
-      if (d0 - u0 > 0.04) ubox(b, P, (u0 + d0) / 2, vf, d0 - u0, 0.06, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
-      if (u1 - d1 > 0.04) ubox(b, P, (d1 + u1) / 2, vf, u1 - d1, 0.06, y, y + 0.06, BAR, { cast: false, solid: true, y0: y, y1: y + 2.3 });
-      for (let k = 1; k < 20; k++) {
-        const bu = u0 + (CW * k) / 20;
-        if (bu > d0 - 0.03 && bu < d1 + 0.03) continue;
-        ubox(b, P, bu, vf, 0.022, 0.022, y + 0.06, y + 2.25, BAR, { cast: false });
-      }
-      ubox(b, P, d0, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
-      ubox(b, P, d1, vf, 0.05, 0.05, y + 0.06, y + 2.25, STL, { cast: false });
-      const D = CBZ.cityUnitDoors;
-      const runX = Math.abs(P.tx) > 0.5;
-      const dp = P.w(du, vf);
-      const col = {
-        minX: dp.x - (runX ? dw / 2 : 0.05), maxX: dp.x + (runX ? dw / 2 : 0.05),
-        minZ: dp.z - (runX ? 0.05 : dw / 2), maxZ: dp.z + (runX ? 0.05 : dw / 2),
-        y0: y, y1: y + 2.25, door: true,
-      };
-      if (CBZ.colliders) CBZ.colliders.push(col);
-      const swingSide = (runX ? Math.sign(-P.inz) : Math.sign(-P.inx)) || 1;
-      if (D && D.add) {
-        D.add({
-          id: "sheriff-cell:" + Math.round(dp.x * 10) + ":" + Math.round(dp.z * 10) + ":" + i,
-          label: "Holding Cell " + (i + 1),
-          x: dp.x, z: dp.z, floorY: y, col: col, b: b,
-          runX: runX, w: dw, h: 2.2, hex: STL, hinge: -1, side: swingSide,
-          root: b.group,
-          free: function () { return !!(CBZ.game && CBZ.game.career === "cop"); },
-          leaf: function (Lw, Hh) {
-            const grp = new THREE.Group();
-            const mS = new THREE.MeshLambertMaterial({ color: STL });
-            const mB = new THREE.MeshLambertMaterial({ color: BAR });
-            const mL = new THREE.MeshLambertMaterial({ color: 0x1c1e22 });
-            const addB = function (w, h, d, x, yy, z, m) {
-              const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-              mesh.position.set(x, yy, z); grp.add(mesh);
-            };
-            // outer stiles, top/mid/bottom rails, vertical bars, lock box
-            addB(0.04, Hh, 0.04, 0.02, Hh / 2, 0, mS);
-            addB(0.04, Hh, 0.04, Lw - 0.02, Hh / 2, 0, mS);
-            addB(Lw, 0.05, 0.04, Lw / 2, 0.04, 0, mS);
-            addB(Lw, 0.05, 0.04, Lw / 2, 1.07, 0, mS);
-            addB(Lw, 0.05, 0.04, Lw / 2, Hh - 0.03, 0, mS);
-            for (let bx = 0.12; bx < Lw - 0.08; bx += 0.115) addB(0.022, Hh - 0.08, 0.022, bx, Hh / 2, 0, mB);
-            addB(0.12, 0.18, 0.06, Lw - 0.09, 1.09, 0, mL);
-            return grp;
-          },
-        });
-      }
-      // a steel bunk on brackets along the side wall, a steel toilet in the back corner
-      const bu = u0 + 0.06 + 0.4;
-      ubox(b, P, bu, (vf + v1) / 2 + 0.2, 0.8, Math.min(2.0, CDP - 0.4), y + 0.42, y + 0.47, STL, { cast: false, solid: true, y0: y, y1: y + 0.47 });
-      ubox(b, P, bu, (vf + v1) / 2 + 0.2, 0.74, Math.min(1.9, CDP - 0.5), y + 0.47, y + 0.53, 0x5a6470, { cast: false });   // the mattress
-      for (const dv of [-0.7, 0.7]) ubox(b, P, u0 + 0.1, (vf + v1) / 2 + 0.2 + dv, 0.06, 0.06, y + 0.2, y + 0.42, STL, { cast: false });
-      const tu = u1 - 0.45;
-      ubox(b, P, tu, v1 - 0.3, 0.42, 0.5, y, y + 0.38, 0xc4c8cc, { cast: false, solid: true });
-      ubox(b, P, tu, v1 - 0.32, 0.36, 0.42, y + 0.38, y + 0.42, 0x9aa0a6, { cast: false });
-    }
-    if (n > 0) pushKeepClear(b, P, P.ua, P.ua + n * CW, vf - 0.06, v1, 0.22);
-    return n;
-  }
-  // the wanted board on the side wall by the door: cork in a frame, the posters pinned to it
-  function noticeBoard(b, P, L) {
-    const u = P.ub - 0.03, v = P.wt + 2.6, y = L.y0;
-    ubox(b, P, u, v, 0.03, 1.5, y + 1.15, y + 2.05, 0x3a2a1c);
-    ubox(b, P, u - 0.02, v, 0.012, 1.4, y + 1.2, y + 2.0, 0xa8865a);
-    for (let i = 0; i < 6; i++) {
-      const pv = v - 0.5 + (i % 3) * 0.5, py = y + 1.62 + (i < 3 ? 0.18 : -0.2);
-      ubox(b, P, u - 0.03, pv, 0.004, 0.3, py - 0.18, py + 0.18, i === 1 ? 0xe9dcc0 : 0xf1ece0, { cast: false });
-      ubox(b, P, u - 0.034, pv, 0.004, 0.18, py + 0.02, py + 0.13, 0x6a6258, { cast: false });   // the face on it
-    }
-  }
-  // the long guns locked in a steel cabinet on the partition behind the desk
-  function gunCabinet(b, P, L) {
-    const um = (P.cu0 + P.cu1) / 2, v = P.SD - 0.24, y = L.y0;
-    ubox(b, P, um, v, 1.2, 0.45, y, y + 1.9, 0x3b4048, { cast: false, solid: true });
-    pushKeepClear(b, P, um - 0.6, um + 0.6, v - 0.225, v + 0.225, 0.22);
-    ubox(b, P, um, v - 0.232, 1.1, 0.012, y + 0.12, y + 1.8, 0x2a3036, { cast: false });
-    for (let i = 0; i < 4; i++) ubox(b, P, um - 0.39 + i * 0.26, v - 0.215, 0.06, 0.02, y + 0.3, y + 1.6, 0x24201c, { cast: false });   // the stocks behind the mesh
-    ubox(b, P, um + 0.5, v - 0.245, 0.03, 0.02, y + 0.95, y + 1.15, 0xb4b8bd, { cast: false });                              // the handle
-  }
-  // the desk itself: he sits behind glass, with a hatch to speak and hand things through; the radio set stands by his hand, the
-  // night's papers before him, and beside the gun cabinet the drawers with everybody's name in them
-  function frontDesk(b, P, L) {
-    const y = 1.2, u0 = P.cu0 + 0.04, u1 = P.cu1 - 0.04, um = (u0 + u1) / 2, v = P.cv - P.CD / 2 + 0.1, back = P.cv + P.CD / 2 - 0.2, AL = 0x3b4048, G = { mat: caseGlass(), cast: false }, h = Math.min(0.32, (u1 - u0) / 5);
-    for (const [a, c] of [[u0, um - h], [um + h, u1]]) { if (c - a < 0.2) continue; ubox(b, P, (a + c) / 2, v, c - a - 0.03, 0.012, y + 0.03, y + 0.88, 0, G); for (const u of [a, c]) ubox(b, P, u, v, 0.035, 0.05, y, y + 0.92, AL, { cast: false }); ubox(b, P, (a + c) / 2, v, c - a, 0.05, y + 0.88, y + 0.92, AL, { cast: false }); ubox(b, P, (a + c) / 2, v, c - a, 0.05, y, y + 0.03, AL, { cast: false }); }
-    ubox(b, P, um, v, 2 * h, 0.012, y + 0.36, y + 0.88, 0, G); ubox(b, P, um, v, 2 * h, 0.05, y + 0.88, y + 0.92, AL, { cast: false }); ubox(b, P, um, v + 0.02, 2 * h - 0.06, 0.3, y, y + 0.012, 0x9aa0a6, { cast: false });       // the hatch and its tray
-    const r = um + (u1 - um) * 0.55; ubox(b, P, r, back, 0.42, 0.24, y, y + 0.17, 0x24272c, { cast: false }); ubox(b, P, r - 0.09, back + 0.122, 0.16, 0.006, y + 0.05, y + 0.12, 0x12161a, { cast: false }); ubox(b, P, r + 0.13, back + 0.125, 0.018, 0.006, y + 0.11, y + 0.128, 0x3ad06a, { emissive: 0x3ad06a, ei: 0.8, cast: false });
-    for (const k of [0.04, 0.09, 0.14, 0.19]) ubox(b, P, r + k - 0.02, back + 0.13, 0.024, 0.02, y + 0.04, y + 0.065, 0x8a9096, { cast: false }); ubox(b, P, r + 0.34, back, 0.1, 0.1, y, y + 0.03, 0x1c1e22, { cast: false }); ubox(b, P, r + 0.34, back, 0.018, 0.018, y + 0.03, y + 0.24, 0x5a5e66, { cast: false }); ubox(b, P, r + 0.34, back + 0.02, 0.045, 0.06, y + 0.22, y + 0.27, 0x1c1e22, { cast: false });
-    const q = um - (um - u0) * 0.5; for (let i = 0; i < 3; i++) ubox(b, P, q + i * 0.012, back - 0.04 + i * 0.008, 0.3, 0.22, y + i * 0.012, y + 0.011 + i * 0.012, [0xd8b870, 0xf2eedc, 0xe8e2cc][i], { cast: false }); ubox(b, P, q + 0.3, back - 0.02, 0.09, 0.09, y, y + 0.1, 0xb4432f, { cast: false });
-    if (P.cu0 - P.ua > 1.7) { const a = P.ua + 0.02, e = P.cu0 - 0.02, m = (a + e) / 2, rv = P.cv - P.CD / 2 + 0.05; ubox(b, P, m, rv, e - a, 0.08, L.y0 + 0.94, L.y0 + 1.0, 0x6b4a2a, { cast: false, solid: true, y0: L.y0, y1: L.y0 + 1.0 }); ubox(b, P, m, rv, e - a, 0.03, L.y0 + 0.12, L.y0 + 0.94, 0x7d5a38, { cast: false }); for (const u of [a + 0.04, m, e - 0.04]) ubox(b, P, u, rv, 0.07, 0.07, L.y0, L.y0 + 1.0, 0x5a3f26, { cast: false }); }
-    const c = um - 1.2, fv = P.SD - 0.27; if (c > P.ua + 0.4 && Math.abs(c - P.gateU) > P.gateW / 2 + 0.7) { ubox(b, P, c, fv, 0.9, 0.5, L.y0, L.y0 + 1.32, 0x7b828a, { cast: false, solid: true }); pushKeepClear(b, P, c - 0.45, c + 0.45, fv - 0.25, fv + 0.25, 0.22); for (let i = 0; i < 4; i++) { ubox(b, P, c, fv - 0.254, 0.86, 0.01, L.y0 + 0.05 + i * 0.315, L.y0 + 0.34 + i * 0.315, 0x8b9299, { cast: false }); ubox(b, P, c, fv - 0.27, 0.3, 0.02, L.y0 + 0.24 + i * 0.315, L.y0 + 0.26 + i * 0.315, 0xb9bec4, { cast: false }); ubox(b, P, c - 0.3, fv - 0.262, 0.1, 0.006, L.y0 + 0.22 + i * 0.315, L.y0 + 0.27 + i * 0.315, 0xf2eedc, { cast: false }); } }
-  }
-  // the walk-in half: the floors, the waiting chairs (a bench in a sheriff's
-  // office), the bench in the cage, a lamp behind the steel door
-  function fitSecurity(B, F, P, plane, vt) {
+  // the walk-in half: the floors, the waiting chairs, the bench in the cage,
+  // a lamp behind the steel door
+  function fitSecurity(B, F, P, plane) {
     const T = P.T, y = B.fy;
-    plane(P.ua + 0.3, P.wt + 0.3, P.ub - 0.3, P.SD - 0.3, vt === "sheriff" ? "wood" : "carpet", vt === "sheriff" ? 0xb08a5a : 0x46505c);
+    plane(P.ua + 0.3, P.wt + 0.3, P.ub - 0.3, P.SD - 0.3, "carpet", 0x46505c);
     plane(P.ua, P.SD + T, P.ub, P.SD + T + P.BD, "concrete", 0xb6b4ae);
-    if (vt === "sheriff") {
-      // the deputies' own desk, behind a rail, beside the counter: whoever writes sits there (city/stationlife.js)
-      if (P.cu0 - P.ua > 1.7) { const dv = P.cv + 0.05, du = P.ua + 0.42; B.furn("desk", F.x(du, dv), F.z(du, dv), F.yaw(1, 0), { len: 1.4, deep: 0.7 }); B.furn("chair", F.x(du + 0.78, dv), F.z(du + 0.78, dv), F.yaw(-1, 0), {}); }
-      const bv = P.wt + 1.6 + 1.0, bu = P.ua + 0.4;
-      B.furn("bench", F.x(bu, bv), F.z(bu, bv), F.yaw(1, 0), { len: 1.8 });
-      if (B.lamp) B.lamp(F.x((P.ua + P.ub) / 2, P.SD + T + 0.7), F.z((P.ua + P.ub) / 2, P.SD + T + 0.7), y + 2.6, { r: 4.0, i: 0.4 });
-      return;
-    }
     // three chairs against the side wall by the staff end, facing across the room, and a side table
     const cu = P.ub - 0.38;
     for (let i = 0; i < 3; i++) { const v = P.wt + 2.0 + i * 0.62; B.furn("chair", F.x(cu, v), F.z(cu, v), F.yaw(-1, 0), {}); }
@@ -743,7 +673,7 @@
     }
     else if (kind === "clothing") plane(P.ua, P.SD + T, P.ub, P.SD + T + P.BD, "vinyl", 0xd8d2c4);
     else if (kind === "guns") fitRange(B, F, P, K);
-    else if (kind === "security") fitSecurity(B, F, P, plane, (B.b && B.b.secVariant) || "firm");
+    else if (kind === "security") fitSecurity(B, F, P, plane);
   }
 
   /* THE JEWELLER. A deep carpet in the sales room with a brass-coloured
@@ -1032,7 +962,7 @@
     dbox(b, D, 0.9, v + 0.18, 0.22, 0.18, 1.24, 1.26, DARK);
     dbox(b, D, 0.9, v + 0.2, 0.03, 0.03, 1.26, 1.4, DARK);
     dbox(b, D, 0.9, v + 0.17, 0.56, 0.03, 1.38, 1.72, 0x16181b);
-    dbox(b, D, 0.9, v + 0.188, 0.52, 0.004, 1.4, 1.7, 0x86b7d8, { emissive: 0x86b7d8, ei: 0.4, cast: false });
+    dbox(b, D, 0.9, v + 0.188, 0.52, 0.004, 1.4, 1.7, 0x86b7d8, { emissive: 0x86b7d8, ei: 0.4, cast: false, screen: "sheet" });
     dbox(b, D, 0.9, v - 0.02, 0.44, 0.14, 1.24, 1.26, 0x2a2d31);
     dbox(b, D, 0.35, v + 0.05, 0.18, 0.22, 1.24, 1.3, 0x2a2d31);
     dbox(b, D, 0.35, v + 0.02, 0.06, 0.2, 1.3, 1.33, 0x3a3e44);
@@ -1135,6 +1065,6 @@
     }
   }
 
-  CBZ.shopPlans = { walls: walls, backOfHouse: backOfHouse, fit: fit, jewelry: jewelry, room: room, rangeBox: rangeBox, cores: cores,
+  CBZ.shopPlans = { walls: walls, backOfHouse: backOfHouse, fit: fit, jewelry: jewelry, room: room, rangeBox: rangeBox, cores: cores, rear: rear,
     dealer: dealer, dealerDesk: dealerDesk, fitDealer: fitDealer };
 })();

@@ -278,11 +278,26 @@
   let VIS_D2 = 95 * 95, SHADOW_D2 = 42 * 42;
   const CORPSE_VIS_D2 = 200 * 200;
   const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
+  /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is six pixels tall, two hundred metres at the most, and
+     three hundred while he looks through a scope or a glass. A phone let go of him at fifty-two and showed the
+     crowd's light copy, or nobody. In ten-metre steps, so a running lens does not move the band about. (A room of real players
+     keeps the tier's own.) */
+  let VIS_LOW = 95;
+  function glassOn() { return CBZ.camera.fov < 45 || !!(CBZ.fpsScoped && CBZ.fpsScoped()) || !!(CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()); }
+  function seeFar() {
+    let v = VIS_LOW; const cam = CBZ.camera;
+    if (cam && cam.fov > 0 && CBZ.CONFIG.STREET_WHOLE !== false && !(CBZ.net && CBZ.net.active)) {
+      const six = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / 6;
+      v = Math.max(v, Math.round((glassOn() ? 300 : Math.min(six, 200)) / 10) * 10);
+    }
+    if (v * v !== VIS_D2) VIS_D2 = v * v;
+  }
+  CBZ.pedVis = function () { return Math.sqrt(VIS_D2); };
   // core/quality.js publishes a tier LOD here; re-derive the squared cutoffs.
   CBZ.refreshPedLOD = function () {
     const lod = CBZ.pedLOD;
     if (!lod) return;
-    if (lod.vis != null) VIS_D2 = lod.vis * lod.vis;
+    if (lod.vis != null) { VIS_LOW = lod.vis; seeFar(); }
     if (lod.shadow != null) SHADOW_D2 = lod.shadow * lod.shadow;
   };
   /* THE DRAWN BAND, for every file that mints or removes a body. A rig is
@@ -448,6 +463,10 @@
   // real SURNAMES pool; exported below as CBZ.cityMintName so births.js can
   // mint a gendered first name and then graft on a parent's surname (the
   // dynasty rule) instead of a fresh random one.
+  /* A JOB IS NOT A NAME. Whoever is put into the world under the word for what he does ("Gate Sentry", "Hiker", "Bouncer") has
+     that job and a name of his own like everybody else. It comes off the place he stands on: one more draw from the stream he
+     was made with would deal everybody after him another hand. */
+  const JOBNAME = /^(?:the )?(?:(?:gate|desk|door|city|border|tower|base|club|bank|park|farm|port|night|store|shop|private|police|front) )?(guard|sentry|security|soldier|trooper|clerk|bouncer|doorman|ranger|hiker|hunter|farmhand|rancher|farmer|mechanic|drifter|biker|loner|prospector|wanderer|reinforcement|agent|officer|deputy|marshal|bartender|cook|waiter|vendor|driver|pilot|worker|attendant|lifeguard|medic|nurse|janitor|fisherman|docker|miner|skier|tourist|local|resident)( \d+)?$/i;
   function name(r, gender) {
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
     return CBZ.cityNamePair(pick(pool, r()), SURNAMES, (r() * SURNAMES.length) | 0);
@@ -1273,7 +1292,8 @@
     // rig was actually built from, so it can never drift out of sync with it.
     const _pf = ch && ch.profile;
     const legSpeedMul = (_pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1) * (elder ? 0.80 : 1);
-    const nm = opts.name || (demo && demo.name) || name(r, gender);
+    const trade = !!opts.name && JOBNAME.test(opts.name);
+    const nm = (!trade && opts.name) || (demo && demo.name) || name(trade ? CBZ.seedStream("name:" + opts.name + ":" + Math.round(x) + ":" + Math.round(z)) : r, gender);
     // Identity is read through the aim dossier / interaction UI. Never attach
     // a name, job, bounty or level board to a living person's skeleton.
     const tag = null;
@@ -2774,17 +2794,6 @@
     }
   }
 
-  function vendorName(lot) {
-    const t = {
-      guns: "Gunsmith", jewelry: "Jeweler", pawn: "Pawnbroker", gas: "Clerk", clothing: "Stylist", drugs: "Dealer",
-      food: "Cook", bar: "Bartender", bank: "Teller", hardware: "Clerk", gym: "Trainer", security: "Recruiter",
-      hospital: "Medic", barber: "Barber", electronics: "Clerk", pharmacy: "Pharmacist", carlot: "Salesman", realtor: "Realtor", chop: "Mechanic",
-      casino: "Pit Boss", raceway: "Race Marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
-      cityhall: "Clerk", airfield: "Handler", racepark: "Bookie",
-    };
-    return t[lot.kind] || "Owner";
-  }
-
   CBZ.clearCityPeds = function () {
     // the phone budget's sleepers are part of the roster being cleared
     if (CBZ.cityDormantReturn) CBZ.cityDormantReturn(true);
@@ -2863,7 +2872,7 @@
   function vendorPlaceSafe(x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0); }
   function postVendor(lot) {
     const b = lot.building, vs = b && b.vendorSpot; if (!vs) return null;
-    // the Ammu-Nation gunsmith (and the security firm) keep a gun behind the
+    // the Ammu-Nation gunsmith (and the security firm, and the law) keep a gun behind the
     // counter — of course. Robbing/downing them drops it for the taking. A
     // higher nerve makes them stand their ground rather than flee.
     const packsHeat = lot.kind === "guns" || lot.kind === "security";
@@ -2876,11 +2885,13 @@
     const ped = makePed(vs.x, vs.z, his, {
       rigSeed: ((Math.imul(Math.round(vs.x * 8), 73856093) ^ Math.imul(Math.round(vs.z * 8), 19349663)) + (lot._keeperNo | 0) * 7919) >>> 0,
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
-      name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3,
-      archetype: "merchant", job: vendorName(lot).toLowerCase(),
+      aggr: packsHeat ? 0.55 : 0.3, outfit: b.keeperWear || undefined,
+      archetype: "merchant", job: CBZ.shopKeeper ? CBZ.shopKeeper(lot).toLowerCase() : "clerk",
       armed: packsHeat, weapon: packsHeat ? (lot.kind === "guns" ? "Carbine" : "Pistol") : null,
     });
     if (packsHeat) { ped.nerve = 0.85; ped.ammo = 40; }
+    // (a country's own uniform: src/frontier/law.js)
+    if (CBZ.frontier && CBZ.frontier.lawDress && CBZ.cityLawOffice && CBZ.cityLawOffice(lot)) CBZ.frontier.lawDress(ped, CBZ.frontier.townOfLot(lot));
     ped.group.rotation.y = vs.face;
     const root = (pedArena() && pedArena().root) || CBZ.scene;
     root.add(ped.group);
@@ -3037,7 +3048,7 @@
   // the drawn band (pedLOD: 45 m on a phone) held to 1.6x while watched, and a
   // margin a fast car does not cross between two frames' wake tests (180 m floor
   // on desktop MP host, measured from both local player and every remote guest)
-  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, Math.sqrt(VIS_D2) * 1.6 + 4) : Math.max(180, Math.sqrt(VIS_D2) * 1.6 + 4); }
+  function recWakeM() { return CBZ.deviceClass === "phone" ? Math.max(76, VIS_LOW * 1.6 + 4, CBZ.FRONTIER ? Math.min(190, Math.sqrt(VIS_D2)) + 12 : 0) : Math.max(180, Math.min(150, Math.sqrt(VIS_D2)) * 1.6 + 4); }
   function recM() { return recWakeM() + 12; }
   const REC_ROUTE = 6, REC_RIG_REL_T = CBZ.deviceClass === "phone" ? 2 : 15;
   const REC_CLS_AMBIENT = 1, REC_CLS_POST = 2, REC_CLS_FAR = 3;
@@ -9568,7 +9579,7 @@
     } else {
       _airPedBank = 0;
     }
-    frame++;
+    frame++; seeFar(); const _glass = !!CBZ.camera && glassOn();
     // SCAN INDEX first (see the block at the top of the file). It has to lead the
     // frame because gunpointSweep is the first thing that asks it a question, and
     // nothing has moved yet at this point — so the index holds the same positions
@@ -9676,7 +9687,7 @@
         }
       }
       dt = dtFrame;              // a prior ped's compensated tick must not leak
-      const _wasPoseHeld = p._poseHeld === false;
+      const _wasPoseHeld = p._poseHeld != null;
       if (p._poseHeld !== null && p._poseHeld !== undefined) p._poseHeld = null;        // cleared only when set; re-enabled below only for calm unarmed walking city peds
       // a sleeper or a far record an owner put back on the roster himself (a
       // biome's resident re-registering, a family, a campaign): whole now
@@ -9914,17 +9925,31 @@
         !isPlayerish(p.rage) && !isPlayerish(p.mem) && !isPlayerish(p.npcTarget);
       // FAR-BAND STAGGER — only past preVisD2 (220+ m) on desktop so no nearby
       // invisible ped ever sleeps past their off-screen pre-reveal window.
-      const stagMinD2 = MOBILE_STAGGER ? VIS_D2 : preVisD2;
+      // (on a phone from the tier's own band, however far he is drawn; not whoever the scope is on)
+      const stagMinD2 = MOBILE_STAGGER ? Math.min(VIS_D2, VIS_LOW * VIS_LOW) : preVisD2;
+      const inGlass = _glass && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz > 0.93 * Math.sqrt(d2);
       // (`_quietT`: a house full of people who fight and search in rooms he is not in, city/president_storm.js: one
       // picture in three, on the time banked. The stamp runs out by itself.)
       const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
-      if (CBZ.CONFIG.PED_BRAIN_STAGGER && ((d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
+      // (the street's own, on a phone: past twenty-six metres every second or third picture, behind your back every fourth)
+      const strFar = MOBILE_STAGGER && p._street && d2 > 26 * 26 && (quiet || farHot);
+      // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
+      // second picture, every third past eight, every fourth behind your back. There are a hundred of them.)
+      const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
+      const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
+      if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        const every = muted ? 3 : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? 8 : 3));
+        const every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back ? 4 : d2 > 8 * 8 ? 3 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3));
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);
-        if (((i + frame) % every) !== 0) { p._dtBank = (p._dtBank || 0) + dt; continue; }
+        if (((i + frame) % every) !== 0) {
+          p._dtBank = (p._dtBank || 0) + dt;
+          // (not a joint of him moves in this picture, only his place: his body is slid along. It used to be
+          // worked out whole, fifty parts, in just the pictures he sits out)
+          if ((_wasPoseHeld || mobIn) && !p.dead && !(p.ko > 0) && !p.inCar && !p._ragActive && !p.weapon && !p.armed) p._poseHeld = true;
+          continue;
+        }
         if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }
         staggerEvery = every;
       } else if (p._dtBank) { dt += p._dtBank; p._dtBank = 0; }

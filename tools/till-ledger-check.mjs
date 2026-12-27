@@ -36,7 +36,7 @@ function world(seed) {
   vm.createContext(sb);
   let day = 0.125;                                   // dayTime: days since boot, 0 = sunrise (06:00)
   const C = sb.CBZ = { CONFIG: {}, CITY: {}, game: { mode: "city", state: "playing", cash: 0 }, now: 0, player: { pos: { x: 0, y: 0, z: 0 } },
-    onUpdate() {}, onAlways() {}, dayTime: () => day, hourSeconds: () => 120, PACE_DAY_SECONDS: 150, city: { arena: { shopLots: [], lots: [] }, note() {}, addCash() {}, big() {} } };
+    onUpdate() {}, onAlways() {}, onThirdDriving() {}, dayTime: () => day, hourSeconds: () => 120, PACE_DAY_SECONDS: 150, city: { arena: { shopLots: [], lots: [] }, note() {}, addCash() {}, big() {} } };
   const load = (f) => vm.runInContext(fs.readFileSync(path.join(ROOT, f), "utf8"), sb, { filename: f });
   load("src/core/seed.js"); load("src/city/economy.js"); load("src/city/shops.js");
   C.setHour = (h) => { day = (h - 6) / 24; C.now = day * 24 * 120 * 1000; C.citySunHour = () => ((h % 24) + 24) % 24; };

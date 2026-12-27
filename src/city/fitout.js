@@ -604,6 +604,7 @@
       m = new THREE.MeshLambertMaterial({ map: DECALS[key.slice(6)] || null, vertexColors: true, alphaTest: 0.5 });
     } else if (key === "flat" || key === "set") m = new THREE.MeshLambertMaterial({ vertexColors: true });
     else if (key === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
+    else if (key === "screen") return (MATS[key] = CBZ.screens.mat());
     else if (key === "glass") m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
     else {
       const baseSz = TEX_SIZE[key] || 256;
@@ -697,6 +698,7 @@
     const cols = [];
     const pieces = [];     // {tag, x, z, w, d} footprint ledger for planners
     const people = [];     // bodies this floor puts in its furniture (see B.person)
+    const extra = [];
     const screens = [];    // the glass of the televisions (B.tv), added at finish
     const ox = b.ox || 0, oz = b.oz || 0;
     // THE FLOOR'S GROUP exists from the first box, not from finish(): a LOOSE
@@ -739,8 +741,10 @@
       if (lv && lv.indexOf(floor.k) < 0 && lv.indexOf(floor.k + 1) < 0) continue;
       SHAFTS.push({ x0: sr[i].x0 - 0.1, x1: sr[i].x1 + 0.1, z0: sr[i].z0 - 0.1, z1: sr[i].z1 + 0.1 });
     }
+    // (a shop's way to its back door is kept on its own floor only, and by its
+    // stockroom itself where it opens into one: city/shopplans.js rear)
     for (let i = 0, kr = b.keepRects || []; i < kr.length; i++)
-      MOUTHS.push({ x0: kr[i].x0 - 0.1, x1: kr[i].x1 + 0.1, z0: kr[i].z0 - 0.1, z1: kr[i].z1 + 0.1 });
+      if (!kr[i].room && (!kr[i].levels || kr[i].levels.indexOf(floor.k) >= 0)) MOUTHS.push({ x0: kr[i].x0 - 0.1, x1: kr[i].x1 + 0.1, z0: kr[i].z0 - 0.1, z1: kr[i].z1 + 0.1 });
     function hits(L, x0, x1, z0, z1) {
       for (let i = 0; i < L.length; i++) {
         const R = L[i];
@@ -775,7 +779,8 @@
         if (SHAFTS.length && hits(SHAFTS, x - rx, x + rx, z - rz, z + rz)) return null;
         if (MOUTHS.length && h > 0.05 && hits(MOUTHS, x - rx, x + rx, z - rz, z + rz)) return null;
       }
-      const key = o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
+      const pic = CBZ.screens && o.screen ? CBZ.screens.uv(o.screen) : null;
+      const key = pic ? "screen" : o.glow ? "glow" : o.glass ? "glass" : (o.mat || "flat");
       const bk = bucket(key);
       const hw = w / 2, hh = h / 2, hd = d / 2;
       later.push(function () {
@@ -806,7 +811,8 @@
           bk.pos.push(px, py, pz);
           bk.nor.push(nx, ny, nz);
           bk.col.push(c[0], c[1], c[2]);
-          if (bk.tex) {
+          if (pic) bk.uv.push(su < 0 ? pic[0] : pic[2], sv < 0 ? pic[1] : pic[3]);
+          else if (bk.tex) {
             // world-scaled UVs: the texture keeps its real size on any box
             const wu = (px + ox) * ux + py * ua[1] + (pz + oz) * uz;
             const wv = (px + ox) * vx + py * va[1] + (pz + oz) * vz;
@@ -1268,7 +1274,10 @@
     const B = {
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
-      box: box, beam: beam, plane: plane, wall: wall, skin: skin, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
+      box: box, beam: beam, plane: plane, wall: wall, skin: skin,
+      // a mesh the caller made (a venue's painted boards), freed with the floor; a screen of any size (S.big: metres it is watched from)
+      own: function (m) { if (m) { FG.add(m); extra.push(m); } return m; },
+      screen: function (S) { screens.push(S); }, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,
       unitDoor: function (rec) {
         const D = CBZ.cityUnitDoors;
         if (!D || !D.add || !rec) return null;
@@ -1284,6 +1293,8 @@
       },
       fixture: function (x, z, o) { o = o || {}; fixture(x, z, o.kind || "panel", o, o.color == null ? 0xfff1d6 : o.color); },
       pieces: pieces,
+      // a piece of the office kit (city/office_kit.js) in this floor's group; the caller's solid() stands for it
+      kit: function (name, x, y, z, yaw, o) { return !!(CBZ.officeKit && CBZ.officeKit.put(FG, name, x, y, z, yaw, o)); },
       // SOMEBODY IN THE ROOM. spec {x, z (local), face, job, seat|bed (a propuse
       // record, e.g. B.furn("sofa").seats[0].rec), when: "day"|"night"|null,
       // opts}. Declared through citystaff.js (a real ped minted only while you
@@ -1441,7 +1452,7 @@
         const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
         for (let a = 0; a < n; a += 600) {
           const e = Math.min(n, a + 600);
-          if (key !== "glow") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
+          if (key !== "glow" && key !== "screen") bake(pos, nor, col, a, e, lit, fy, ceil, amb);
           if (small) for (let qi = a * 3; qi < e * 3; qi++) {
             const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
             const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
@@ -1457,7 +1468,7 @@
         geo.computeBoundingSphere();
         if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
-        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "glass";
+        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;
         if (key === "glass") m.renderOrder = 2;
@@ -1470,7 +1481,7 @@
       if (screens.length && CBZ.tv) {
         for (let i = 0; i < screens.length; i++) {
           const S = screens[i];
-          const m = CBZ.tv.screen(S.w, S.h, { kind: site.b && site.b.kind || "", ch: S.ch });
+          const m = CBZ.tv.screen(S.w, S.h, { kind: site.b && site.b.kind || "", ch: S.ch, big: S.big });
           if (!m) break;
           m.position.set(S.x, S.y, S.z);
           m.rotation.y = S.yaw;
@@ -1493,6 +1504,7 @@
       }
       // the loose pieces' colliders went live when they were placed: the
       // floor's ledger carries them so freeFloor takes them too
+      for (let i = 0; i < extra.length; i++) meshes.push(extra[i]);
       const out = { group: g, meshes: meshes, cols: looseCols.length ? cols.concat(looseCols) : cols, owner: OWNER,
         unitDoors: unitDoors, lights: lights.length, pieces: pieces.length, live: true, people: people.length };
       if (CBZ.losWalls && cols.length) CBZ.losWalls(out, cols);          // (whoever is in the next room is behind a wall: core/losgrid.js)

@@ -94,8 +94,7 @@
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
   const ROCK_GREY = 0x8c7d68;             // boulders
   const CACTUS    = 0x4f7a43;             // saguaro green
-  const SCRUB     = 0x8a8a4a;             // dry desert brush
-  const TUMBLE    = 0x9c8a55;             // tumbleweed
+  const SCRUB     = 0xb09f98;             // dry desert brush
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
   const BONE      = 0xe9e2cf;             // bleached bone
 
@@ -214,7 +213,8 @@
       // + General Store + boarding house, edges thin out to plain shacks.
       prefabs: {
         civic: [
-          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, opts: { retail: true }, lotKind: "shop" },
+          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, front: 14.5, lotKind: "shop",
+            opts: { retail: false, storefront: false, dress: { style: "lawoffice", mat: "clap", form: "front", body: 0x9c7d58, trim: 0x5d432c, roof: 0x7a6a58, laps: "seam" } } },
           { name: "BANK", storeys: 2, color: 0xb7a279, opts: { retail: true }, lotKind: "shop" },
         ],
         commercial: [
@@ -1563,6 +1563,14 @@
         const a = run[0] === _desertRoadMin ? _desertRoadMin : run[0];
         city.roads.push({ x: (a + run[1]) / 2, z: HWY_Z, vertical: false, len: run[1] - a,
           district: "highway", w: SPINE_W, lanesPerDir: 1, laneW: 3.6, rural: true, owner: "desert" });
+        /* THE DECK ITSELF, with the rest of the world's: it streams by its own chunks. (A phone laid it with the desert's
+           details, when somebody came near: long after the roads it meets had been finished without it, square ends and all.)
+           West of the town the road is the plan's Saltlands Highway, which comes in on a diagonal (city/highwaynet.js). */
+        CBZ.buildHighway(root, {
+          path: [{ x: a, z: HWY_Z }, { x: run[1], z: HWY_Z }],
+          width: SPINE_W, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt",
+          guardrail: false, elevated: false, registerRoads: false, heightAt: CBZ.terrainHeight,
+        });
       }
       /* MAIN STREET BEFORE THE TOWN IS BUILT. Dry Gulch writes its own street into the
          network when it is built, and a phone builds it when somebody comes near: until
@@ -1754,32 +1762,29 @@
     }
 
     // =====================================================================
-    //  6) DEAD SCRUB + TUMBLEWEEDS — instanced. Scrub = a small dome of
-    //     thin crossed quads (one icosa, flat-shaded olive). Tumbleweeds =
-    //     pale wireframe-ish spheres. Both ONE InstancedMesh each. No
+    //  6) DEAD SCRUB + TUMBLEWEEDS, one InstancedMesh each. No
     //     colliders (you brush right through dry brush).
     // =====================================================================
-    const scrubGeo = new THREE.IcosahedronGeometry(0.6, 0);
-    const scrubIM = new THREE.InstancedMesh(scrubGeo, cmat(SCRUB), 110 * SCAT);
+    const VK = CBZ.vegetationKit, scrub = VK.leaves(VK.shrub("scrub").geometry, SCRUB);
+    const scrubIM = new THREE.InstancedMesh(scrub.geometry, scrub.material, 110 * SCAT);
     for (let i = 0; i < 110 * SCAT; i++) {
       const sx = rr(MINX + 8, MAXX - 8), sz = rr(MINZ + 8, MAXZ - 8);
       const s = rr(0.5, 1.3); const rot = rng() * Math.PI;       // draw rng FIRST
       // Keep the instance count/rng stream stable, but hide any candidate that
       // lands on a shared protected footprint or one of the solid natural
       // claims above. This clears roads and landmark yards as well as town lots.
-      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) + 0.3, sz);
-      dummy.scale.set(s, s * 0.7, s); dummy.rotation.set(0, rot, 0);
+      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) - 0.03, sz);
+      dummy.scale.set(s, s * 0.8, s); dummy.rotation.set(0, rot, 0);
       dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
     }
     scrubIM.instanceMatrix.needsUpdate = true; scrubIM.matrixAutoUpdate = false; scrubIM.userData.sceneryScale = true;
     scrubIM.castShadow = false; root.add(scrubIM);
 
-    const tumbleGeo = new THREE.IcosahedronGeometry(0.7, 1);
-    const tumbleIM = new THREE.InstancedMesh(tumbleGeo, cmat(TUMBLE), 24 * SCAT);
+    const tumbleIM = new THREE.InstancedMesh(CBZ.propModel("tumbleweed"), CBZ.propMaterial(), 24 * SCAT);
     for (let i = 0; i < 24 * SCAT; i++) {
       const tx = rr(MINX + 10, MAXX - 10), tz = rr(MINZ + 10, MAXZ - 10);
       const s = rr(0.6, 1.1); const rx = rng() * Math.PI, ry = rng() * Math.PI, rz = rng() * Math.PI;   // draw rng FIRST
-      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0) + 0.6, tz);
+      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0) + 0.38 * s, tz);
       dummy.scale.set(s, s, s); dummy.rotation.set(rx, ry, rz);
       dummy.updateMatrix(); tumbleIM.setMatrixAt(i, dummy.matrix);
     }
@@ -1822,29 +1827,6 @@
     } // DESERT_PROP_SCATTER
 
     // (8: the buttes are ground, built with the erg: see THE BUTTES, EACH ITS OWN GROUND)
-
-    // =====================================================================
-    //  9) THE DESERT HIGHWAY EAST OF TOWN — the SPINE the motel and the
-    //     Overseas Highway hang off, from Dry Gulch's last street out to the
-    //     basin's far rim, laid by the shared highway kit. West of the town
-    //     the road is the plan's Saltlands Highway (city/highwaynet.js), which
-    //     comes in on a diagonal now. (The plane-and-dashes road this file
-    //     drew when the kit was absent, and the telephone poles it strung
-    //     along the old ruled line across the whole basin, are gone: the kit
-    //     is always there, and no road follows that line any more.)
-    // =====================================================================
-    const spineRuns = HAS_TOWN ? [[TOWN_SPINE_MAX, MAXX - 4]] : [[TOWN_SPINE_MIN, MAXX - 4]];
-    if (CBZ.buildHighway) {
-      for (const run of spineRuns) {
-        if (run[1] - run[0] < 1) continue;
-        CBZ.buildHighway(root, {
-          path: [{ x: run[0], z: HWY_Z }, { x: run[1], z: HWY_Z }],
-          width: SPINE_W, lanesPerDir: 1, median: false, laneW: 3.6, theme: "asphalt",
-          guardrail: false, elevated: false, rng: rng, registerRoads: false,
-          heightAt: CBZ.terrainHeight,
-        });
-      }
-    }
 
     // =====================================================================
     // 11) LANDMARKS — the WHY anchors. Built with cityMakeBuilding so the
@@ -1995,6 +1977,7 @@
         trkMat.polygonOffset = true; trkMat.polygonOffsetFactor = -2; trkMat.polygonOffsetUnits = -2;
         const trkMesh = new THREE.Mesh(trkGeo, trkMat);
         trkMesh.name = "desert-mine-track";
+        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(x, z) : 0) + 0.08; }, { name: "mine track", minX: ox - 2.75, maxX: ox + 2.75, minZ: tz0, maxZ: tz1 });
         trkMesh.receiveShadow = true;
         root.add(trkMesh);
         if (city && city.roads) {
@@ -2115,7 +2098,7 @@
       };
       // gas station / diner: a drifter + a mechanic
       ped(GAS_X - 4, HWY_Z + 12, { name: "Drifter", wealth: 0.15 });
-      ped(GAS_X + 26, HWY_Z + 16, { name: "Mechanic", job: "construction", wealth: 0.3 });
+      ped(GAS_X + 26, HWY_Z + 16, { name: "Mechanic", job: "mechanic", wealth: 0.3 });
       // motel: a biker hanging by the sign + a loner
       ped(MOTEL_X - 28, HWY_Z + 16, { name: "Biker", archetype: "mobster", wealth: 0.4, aggr: 0.6 });
       ped(MOTEL_X + 24, HWY_Z + 16, { name: "Loner", wealth: 0.2 });

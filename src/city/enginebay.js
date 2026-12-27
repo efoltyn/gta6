@@ -61,6 +61,7 @@
     "tesla-3": { kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m) ENGINE[st] = m.kind; }      // (a car with a file of its own says which, and may draw it: motor { kind, draw(K, stage), opt })
   const isRear = (k) => /^(flat6|mid)/.test(k || "");
   /* WHAT LIES UNDER WHICH LID. An engine behind the seats leaves a box in the nose; a body
      whose cover is at the back and whose engine stands in front (a Kaze, an Apex on the
@@ -525,6 +526,7 @@
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m && m.draw) { ENG[m.kind] = m; ENG_OF[m.kind] = [m.kind, m.opt || {}]; } }
   const sizes = new Map();
   function sizeOf(kind) {
     let S = sizes.get(kind); if (S) return S;
@@ -559,6 +561,13 @@
       const under = (x, y) => (F.box ? y : Math.min(y, F.top(x, z) - 0.009)), x3 = Math.min(xo - 0.05, F.wall(z));
       return [[xo, r], [xo, r - 0.02 * g], [xo - 0.036, under(xo - 0.036, r - 0.03 * g)], [x3, under(x3, y1)], [lw, under(lw, y1)], [lw, fl]];
     });
+    // on a phone a station that lies within 6 mm of the line past it is left out: a long bonnet has a dozen of them
+    if (PHONE) {
+      const keep = [0], n = Z.length - 1, edge = (i) => Math.abs(Z[i] - F.zMin) < 0.01 || Math.abs(Z[i] - F.zMax) < 0.01;
+      const straight = (a, b) => { for (let i = a + 1; i < b; i++) { const t = (Z[i] - Z[a]) / (Z[b] - Z[a]); if (edge(i) || sec[i].some((q, k) => Math.hypot(q[0] - lerp(sec[a][k][0], sec[b][k][0], t), q[1] - lerp(sec[a][k][1], sec[b][k][1], t)) > 0.006)) return false; } return true; };
+      for (let a = 0; a < n;) { let b = a + 1; while (b < n && straight(a, b + 1)) b++; keep.push(b); a = b; }
+      const z = keep.map((i) => Z[i]), q = keep.map((i) => sec[i]); Z.length = sec.length = 0; Z.push(...z); sec.push(...q);
+    }
     for (let i = 0; i + 1 < Z.length; i++) for (let k = 0; k < 5; k++) [1, -1].forEach(function (s) {
       const A = sec[i][k], B = sec[i][k + 1], C = sec[i + 1][k + 1], D = sec[i + 1][k];
       const up = k === 1 || k === 3;
@@ -609,7 +618,7 @@
       if (y1 - y0 < 0.012) return;
       K.cyl("T", WHITE, [x, y0, zt], [x, y1, zt], 0.088, 0.072, 14, 2);
       K.cyl("M", 0x2f3235, [x, y1, zt], [x, y1 + 0.006, zt], 0.04, 0.034, 10, 2);
-      for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.5; K.cyl("M", 0xb9b48a, [x + Math.cos(t) * 0.054, y1, zt + Math.sin(t) * 0.054], [x + Math.cos(t) * 0.054, y1 + 0.009, zt + Math.sin(t) * 0.054], 0.008, 0.007, 5, 2); }
+      if (!PHONE) for (let i = 0; i < 3; i++) { const t = i * 2.094 + 0.5; K.cyl("M", 0xb9b48a, [x + Math.cos(t) * 0.054, y1, zt + Math.sin(t) * 0.054], [x + Math.cos(t) * 0.054, y1 + 0.009, zt + Math.sin(t) * 0.054], 0.008, 0.007, 5, 2); }
     });
   }
 
@@ -914,7 +923,7 @@
      inside is the shell itself turned over (cutLid makes that one). */
   function buildUnder(F) {
     if (F.box) return null;
-    const K = new Kit(), U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
+    const K = new Kit(); const U = [-1, -0.985, -0.90, -0.86, -0.33, -0.29, -0.15, -0.11, 0.11, 0.15, 0.29, 0.33, 0.86, 0.90, 0.985, 1];
     const V = [0, 0.012, 0.09, 0.115, 0.46, 0.485, 0.575, 0.60, 0.87, 0.895, 0.988, 1];
     const rib = (u, v) => Math.abs(u) > 0.88 || (Math.abs(u) > 0.13 && Math.abs(u) < 0.31) || v < 0.10 || v > 0.88 || (v > 0.47 && v < 0.59);
     const depth = (u, v) => (Math.abs(u) > 0.999 || v < 0.001 || v > 0.999 ? 0.0 : Math.abs(u) > 0.98 || v < 0.02 || v > 0.98 ? 0.010 : rib(u, v) ? 0.042 : 0.020);
@@ -1213,6 +1222,7 @@
       g.applyMatrix4(_rel);
       const base = R.lid.car; for (let i = 0; i < base.length; i += 3) { base[i + 1] -= F.hinge.y; base[i + 2] -= F.hinge.z; }
       g.computeBoundingSphere();
+      { const W = m.material.userData && m.material.userData.tile && CBZ.carAtelier; if (W) { W.fix(m); W.fix(L); } }      // (woven stuff keeps its weave)
       L.castShadow = !!m.castShadow; L.receiveShadow = m.receiveShadow; L.renderOrder = m.renderOrder;
       lid.add(L);
       H.recs.push({ mesh: L, base: base, skin: true, own: true });
@@ -1317,6 +1327,7 @@
   function motorOf(kind, st) {
     const d = ENG_OF[kind]; if (!d) return null;
     const K = new Kit(), g = new THREE.Group(), Z = sizeOf(kind); K.push(-Z.cx, 0, -Z.cz); ENG[d[0]].draw(K, Math.min(st || 0, 2), d[1]); K.pop();
+    if (CBZ.isMobileDevice) { const M = K.ch.M, D = K.ch.D; for (const k of ["p", "n", "c"]) { for (const v of D[k]) M[k].push(v); D[k].length = 0; } }      // one draw on a phone
     for (const ch in K.ch) { const C = K.ch[ch]; if (!C.p.length) continue; if (st >= 3) for (let i = 0; i < C.c.length; i++) C.c[i] = C.c[i] * 0.14 + 0.012; const q = geoOf(C.p, C.n, C.c); q._shared = false; g.add(meshOf(q, ch === "M" ? matM() : matD(), "motor_" + ch)); }
     g.name = "motor"; g.userData.size = { w: Z.W, h: Z.H, l: Z.L }; return g;
   }

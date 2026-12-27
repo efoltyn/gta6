@@ -34,6 +34,8 @@
     this.c = Math.cos(this.ry); this.s = Math.sin(this.ry);
     this.bk = Object.create(null);
     this.cols = []; this.plats = [];
+    // a shape drawn once at nought for many places (an instance's): what it stands on is not here
+    this.shape = !!root && !root.parent && !root.children.length && !ox && !this.oy && !oz;
   }
   Frame.prototype.w = function (x, z) {        // local -> world [x, z]
     return [this.ox + x * this.c + z * this.s, this.oz - x * this.s + z * this.c];
@@ -48,7 +50,18 @@
   // is walked on at its drawn top: any such box sitting on y=0 and low enough
   // to step onto stands its own walk platform. Without it you walked every
   // apron, collar pad and back step 5-24 cm inside the concrete.
+  // So is any other piece broad enough to put a foot on, whatever it is called:
+  // named by five colours, a kerb of "concB", a step of "adobeDk", a stage of
+  // "wood" were still walked through at the shins.
   const PAVED = { conc: 1, concDk: 1, asphalt: 1, stone: 1, gravel: 1 };
+  const NOT_FLOOR = /water|glass|lamp|bulb|ember|glow|oil|neon/i;
+  function underfoot(key, y, h, w, d) {
+    const top = y + h / 2, thin = Math.min(w, d);
+    if (y - h / 2 > 0.05 || !(top > 0.02) || top > 0.46) return false;
+    if (PAVED[key]) return thin >= 0.12;
+    // (knee high and small is a crate or a seat, not a floor)
+    return !NOT_FLOOR.test(key) && thin >= 0.5 && Math.max(w, d) >= 0.8 && (top <= 0.3 || w * d >= 3);
+  }
   Frame.prototype.box = function (key, x, y, z, w, h, d, ry, rx, rz) {
     const K = CBZ.airfieldParts;
     const g = K ? K.box(w, h, d, 1) : new THREE.BoxGeometry(w, h, d);
@@ -56,11 +69,7 @@
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
     g.translate(x, y, z);
-    if (PAVED[key] && !rx && !rz && Math.abs(y - h / 2) < 0.03 && y + h / 2 <= 0.46 && Math.min(w, d) >= 0.12) {
-      const c = Math.abs(Math.cos(ry || 0)), sn = Math.abs(Math.sin(ry || 0));
-      const hx = (w * c + d * sn) / 2, hz = (w * sn + d * c) / 2;
-      if (!(c > 1e-3 && sn > 1e-3)) this.plat(x - hx, x + hx, z - hz, z + hz, y + h / 2);
-    }
+    if (!rx && !rz && !this.shape && underfoot(key, y, h, w, d)) this.plat(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y + h / 2, ry);
     return this.put(key, g);
   };
   Frame.prototype.cyl = function (key, x, y, z, rt, rb, h, seg, rx, rz, open) {
@@ -68,7 +77,16 @@
     if (rz) g.rotateZ(rz);
     if (rx) g.rotateX(rx);
     g.translate(x, y, z);
+    if (!rx && !rz && !open && !this.shape && rt >= 0.4 && underfoot(key, y, h, rt * 2, rt * 2)) this.round(x, z, rt, y + h / 2);
     return this.put(key, g);
+  };
+  // a round floor: strips across it, each as deep as the round is there
+  Frame.prototype.round = function (x, z, r, top) {
+    const n = Math.max(3, Math.min(9, Math.ceil(r / 0.6)));
+    for (let i = 0; i < n; i++) {
+      const a = -r + 2 * r * i / n, b = a + 2 * r / n, m = (a + b) / 2, k = Math.sqrt(Math.max(0, r * r - m * m));
+      this.plat(x + a, x + b, z - k, z + k, top);
+    }
   };
   // a square-section member from a to b
   Frame.prototype.bar = function (key, ax, ay, az, bx, by, bz, t, tt) {
@@ -79,6 +97,8 @@
     const K = CBZ.airfieldParts;
     return this.put(key, K.tube(ax, ay, az, bx, by, bz, r, seg || 8));
   };
+  // a finished thing (world/propmodels.js and its neighbours) at a place in the frame
+  Frame.prototype.prop = function (name, o, x, y, z, turn) { (this.things || (this.things = [])).push([name, o, x, y, z, turn || 0]); return this; };
   // an extruded profile: pts in the local XY plane (x along the wall, y up),
   // depth along +z from z0
   Frame.prototype.prism = function (key, pts, z0, depth, ry) {
@@ -140,9 +160,12 @@
     c.eyes = [X ? c.minX : c.minZ, X ? c.maxX : c.maxZ, this.oy + ya, this.oy + yb];
     return c;
   };
-  Frame.prototype.plat = function (x0, x1, z0, z1, top) {
-    const a = this.w(x0, z0), b = this.w(x1, z1);
-    const p = { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), top: this.oy + top };
+  // (ry: the piece's own turn. Not square to the world, it keeps its turned footprint, as a diagonal flight does: systems/stairs.js)
+  Frame.prototype.plat = function (x0, x1, z0, z1, top, ry) {
+    const m = this.w((x0 + x1) / 2, (z0 + z1) / 2), t = this.ry + (ry || 0), ux = Math.cos(t), uz = -Math.sin(t), hl = Math.abs(x1 - x0) / 2, hw = Math.abs(z1 - z0) / 2;
+    const ex = Math.abs(ux) * hl + Math.abs(uz) * hw, ez = Math.abs(uz) * hl + Math.abs(ux) * hw;
+    const p = { minX: m[0] - ex, maxX: m[0] + ex, minZ: m[1] - ez, maxZ: m[1] + ez, top: this.oy + top };
+    if (Math.abs(ux) > 1e-3 && Math.abs(uz) > 1e-3) p.obb = { cx: m[0], cz: m[1], ux: ux, uz: uz, hl: hl, hw: hw };
     if (CBZ.platforms) CBZ.platforms.push(p);
     this.plats.push(p);
     return p;
@@ -168,6 +191,8 @@
       delete this.bk[key];      // (merged: a town's people know the street's kit by a question of theirs, and with it lay every plank of it, 35 MB in one city)
       if (tired && tired()) { yield; tired(true); }
     }
+    for (const t of this.things || []) { const g = CBZ.propModel && CBZ.propModel(t[0], t[1] || {}); if (!g) continue; const m = new THREE.Mesh(g, CBZ.propMaterial()); m.position.set(t[2], t[3], t[4]); m.rotation.y = t[5]; m.castShadow = m.receiveShadow = true; m.name = t[0]; grp.add(m); }
+    this.things = null;
     grp.updateMatrixWorld(true);
     if (this._doors && this._doors.length && CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
       const D = CBZ.cityUnitDoors;
@@ -1301,11 +1326,7 @@
       const y = yF + 1.0 + r * 0.55;
       F.box("plank", 0, y, HD - 0.32, HW * 2 - 0.4, 0.04, 0.4);
       for (const sx of [-1, 1]) F.box("plankDk", sx * (HW - 0.35), y - 0.1, HD - 0.22, 0.04, 0.2, 0.04, 0, 0.7);
-      for (let k = 0; k < 9; k++) {
-        const x = -HW + 0.5 + k * (HW * 2 - 1.0) / 8;
-        if (r === 0) { F.cyl(k % 3 === 0 ? "jarR" : k % 3 === 1 ? "jarY" : "jarA", x, y + 0.11, HD - 0.32, 0.06, 0.06, 0.18, 8); F.cyl("lid", x, y + 0.21, HD - 0.32, 0.062, 0.062, 0.02, 8); }
-        else if (k % 2 === 0) F.cyl("basket", x, y + 0.1, HD - 0.32, 0.17, 0.13, 0.18, 10);
-      }
+      F.prop("preserves", { w: HW * 2 - 0.6, n: r }, 0, y + 0.02, HD - 0.32, Math.PI);
     }
     // the side walls: boarded to counter height, the +x one stops short of
     // the back to leave the way in
@@ -1319,28 +1340,7 @@
     for (let x = -HW + 0.25; x < HW; x += 0.35) F.box("plankDk", x, yF + 0.48, cz - 0.04, 0.05, 0.96, 0.03);
     F.box("plank", 0, yF + 0.98, cz + 0.12, HW * 2, 0.06, 0.6);
     F.solid(-HW, HW, -HD, cz + 0.42, 0, yF + 1.0);
-    const PROD = ["apple", "tomato", "corn", "squash", "apple", "peach"];
-    const ncr = 4;
-    for (let k = 0; k < ncr; k++) {
-      const x = -HW + 0.65 + k * (HW * 2 - 1.3) / (ncr - 1), z = cz - 0.25, y = yF + 1.0;
-      // a crate: four sides and a floor, tipped toward the road
-      const tilt = 0.32;
-      F.box("crate", x, y + 0.1, z, 0.7, 0.04, 0.5, 0, tilt);
-      F.box("crate", x, y + 0.18, z - 0.24, 0.7, 0.16, 0.03, 0, tilt);
-      F.box("crate", x, y + 0.24, z + 0.24, 0.7, 0.2, 0.03, 0, tilt);
-      for (const sx of [-1, 1]) F.box("crate", x + sx * 0.34, y + 0.2, z, 0.03, 0.2, 0.5, 0, tilt);
-      const kind = PROD[k % PROD.length];
-      for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-        const px = x - 0.24 + i * 0.16, pz = z - 0.13 + j * 0.13, py = y + 0.2 + j * 0.05;
-        if (kind === "corn") F.cyl("corn", px, py + 0.02, pz, 0.035, 0.03, 0.22, 6, Math.PI / 2 - 0.3);
-        else F.put(kind, (function () { const g = new THREE.IcosahedronGeometry(kind === "squash" ? 0.08 : 0.06, 0); g.translate(px, py + 0.04, pz); return g; })());
-      }
-    }
-    // the scale, the cash box, a paper-bag stack
-    F.box("steel", HW - 0.6, yF + 1.06, cz + 0.2, 0.3, 0.1, 0.25);
-    F.cyl("steel", HW - 0.6, yF + 1.17, cz + 0.2, 0.13, 0.15, 0.04, 12);
-    F.box("cash", -HW + 0.5, yF + 1.07, cz + 0.25, 0.3, 0.12, 0.2);
-    F.box("paper", -HW + 0.9, yF + 1.08, cz + 0.25, 0.25, 0.14, 0.18);
+    F.prop("farmCounter", { w: HW * 2 }, 0, yF + 1.01, cz + 0.12, Math.PI);
     // ---- the roof: a gable over the stand, eaves out over the counter
     {
       const rise = 1.0, run = HD + 0.6, len = Math.hypot(run, rise), ang = Math.atan2(rise, run), y0 = yF + EH;
@@ -1357,28 +1357,12 @@
     }
     // ---- out front: a chalk board on an easel, pumpkins, a bale
     {
-      const bx = -HW - 0.6, bz = -HD - 1.0;
-      F.box("chalk", bx, 0.85, bz, 0.6, 0.8, 0.03, 0.3, -0.12);
-      for (let r = 0; r < 4; r++) F.box("chalkTxt", bx + 0.01, 1.05 - r * 0.14, bz - 0.03, 0.4, 0.035, 0.005, 0.3, -0.12);
-      F.bar("plankDk", bx - 0.25, 0, bz + 0.12, bx - 0.25, 1.3, bz - 0.05, 0.04);
-      F.bar("plankDk", bx + 0.2, 0, bz + 0.25, bx + 0.2, 1.3, bz - 0.0, 0.04);
-      for (let k = 0; k < 5; k++) {
-        const px = HW - 0.3 - k * 0.45, pz = -HD - 0.6 - (k % 2) * 0.35, r = 0.16 + (k % 3) * 0.05;
-        const g = new THREE.SphereGeometry(r, 10, 7); g.scale(1, 0.78, 1); g.translate(px, r * 0.78, pz);
-        F.put("pumpkin", g);
-        F.cyl("stem", px, r * 1.56, pz, 0.02, 0.025, 0.08, 5);
-      }
-      F.box("hay", HW + 0.75, 0.25, -HD + 0.2, 0.95, 0.46, 1.2);
-      for (const k of [-1, 1]) F.box("twine", HW + 0.75, 0.25, -HD + 0.2 + k * 0.3, 0.97, 0.48, 0.03);
+      F.prop("easel", null, -HW - 0.6, 0, -HD - 1.0, Math.PI + 0.3).prop("pumpkins", null, HW - 0.7, 0, -HD - 0.75, 0.1).prop("bale", { n: 2 }, HW + 0.75, 0, -HD + 0.2, Math.PI / 2);
       F.solid(HW + 0.25, HW + 1.25, -HD - 0.4, -HD + 0.8, 0, 0.48);
     }
     const mats = {
       plank: L.paint(0x9a7650), plankDk: L.paint(0x5e4430), post: L.paint(0x5e4530), board: L.paint(0x8a6a48),
-      roof: L.corr(0x8a2f26), sign: L.paint(0xa33327), crate: L.paint(0xb08a5a), steel: L.steel(0xc0c4c8),
-      cash: L.paint(0x2c4a2e), paper: L.paint(0xc9a874), lid: L.paint(0xd4c9a8),
-      jarR: L.lam("jarR", 0xa8322c), jarY: L.lam("jarY", 0xd8a737), jarA: L.lam("jarA", 0xb8683a), basket: L.wood(0xb8935a),
-      apple: L.paint(0xb3261e), tomato: L.paint(0xd2412a), corn: L.paint(0xe6c34a), squash: L.paint(0xd9a033), peach: L.paint(0xe89a5a),
-      chalk: L.paint(0x22302a), chalkTxt: L.paint(0xe8e6dc), pumpkin: L.paint(0xc85a14), stem: L.paint(0x4f5a2a), hay: L.paint(0xc9ab55), twine: L.paint(0x6b5a3a),
+      roof: L.corr(0x8a2f26), sign: L.paint(0xa33327),
     };
     const grp = F.finish(mats, {});
     return { group: grp, frame: F, vendor: F.wp(0, yF, 0.3), front: F.wp(0, 0, -HD - 1.2), out: F.dir(0, -1), sign: F.wp(0, yF + EH + 0.35, -HD - 0.2) };
@@ -1641,13 +1625,10 @@
     }
     // ---- the track from the collar to the bin, an ore car on it
     for (let k = 0; k < 14; k++) F.box("timberDk", -1.5 - k * 0.5, 0.06, 0, 0.18, 0.08, 1.3);
-    for (const s of [-1, 1]) F.box("iron", -4.8, 0.13, s * 0.45, 7.0, 0.06, 0.05);
+    for (const s of [-1, 1]) { F.box("iron", -4.8, 0.106, s * 0.32, 7.0, 0.012, 0.075); F.box("iron", -4.8, 0.135, s * 0.32, 7.0, 0.05, 0.016); F.box("iron", -4.8, 0.168, s * 0.32, 7.0, 0.02, 0.042); }
     {
       const cx = -3.6;
-      F.box("ironDk", cx, 0.75, 0, 1.4, 0.7, 0.9);
-      F.box("ore", cx, 1.08, 0, 1.3, 0.08, 0.8);
-      for (let k = 0; k < 5; k++) F.put("ore", (function () { const g = new THREE.DodecahedronGeometry(0.16 + (k % 2) * 0.06, 0); g.translate(cx - 0.45 + k * 0.22, 1.18, (k % 2 ? 0.15 : -0.15)); return g; })());
-      for (const sx of [-1, 1]) for (const s of [-1, 1]) F.cyl("ironDk", cx + sx * 0.45, 0.3, s * 0.45, 0.16, 0.16, 0.06, 12, Math.PI / 2);
+      F.prop("oreTub", null, cx, 0.178, 0, Math.PI / 2);
       F.solid(cx - 0.75, cx + 0.75, -0.5, 0.5, 0, 1.2);
     }
     // ---- the tailings heap behind, pale spoil in a long ridge

@@ -300,7 +300,7 @@
           [cx - ux * hl + vx * b[0], cz - uz * hl + vz * b[0], b[1]],
         ];
         for (const i of [0, 2, 1, 0, 3, 2]) {
-          trailPos.push(P[i][0], 0.05, P[i][1]);
+          trailPos.push(P[i][0], 0.03, P[i][1]);
           trailCol.push(P[i][2].r, P[i][2].g, P[i][2].b);
         }
       }
@@ -1536,34 +1536,15 @@
     // ================================================================
     const campX = lakeX + lakeR + 32, campZ = lakeZ - 24;
     function tent(x, z, col) {
-      // Pitched ridge A-frame camp tent with timber ridge pole & dark doorway flap
-      const g = new THREE.Group();
-      const bodyGeo = new THREE.CylinderGeometry(1.55, 1.55, 3.0, 3, 1, false, Math.PI / 2);
-      bodyGeo.rotateZ(Math.PI / 2);
-      bodyGeo.scale(1, 0.92, 1);
-      const body = new THREE.Mesh(bodyGeo, mat(col));
-      body.position.y = 0.72; body.castShadow = true;
-      g.add(body);
-      const ridge = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 3.25, 6), towerWoodB);
-      ridge.rotation.z = Math.PI / 2; ridge.position.y = 2.08; g.add(ridge);
-      const door = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 1.35), mat(0x16191e));
-      door.rotation.y = Math.PI / 2; door.position.set(1.51, 0.68, 0); g.add(door);
+      const g = new THREE.Group(), body = new THREE.Mesh(CBZ.propModel("campTent", { hex: col }), CBZ.propMaterial()); body.castShadow = body.receiveShadow = true; g.add(body);
       g.position.set(x, 0, z); g.rotation.y = rng() * 6.28; root.add(g);
       if (CBZ.solidFromMesh) CBZ.solidFromMesh(body, { noCam: true, ref: null, tag: "forest-tent" });
     }
     tent(campX - 5, campZ - 3, 0xb5532e);
     tent(campX + 4, campZ + 4, 0x2e6db5);
     tent(campX - 2, campZ + 6, 0x4a7a32);
-    // fire ring (stones) + a small flame box
-    for (let i = 0; i < 8; i++) {
-      const a = (i / 8) * 6.28;
-      const s = new THREE.Mesh(rockGeo, mat(0x6a6a6a));
-      s.position.set(campX + Math.cos(a) * 1.5, 0.25, campZ + Math.sin(a) * 1.5);
-      s.scale.setScalar(0.35); root.add(s);
-    }
-    const fire = new THREE.Mesh(new THREE.ConeGeometry(0.6, 1.1, 6),
-      new THREE.MeshLambertMaterial({ color: 0xff7a18, emissive: 0xd24400, emissiveIntensity: 1.2 }));
-    fire.position.set(campX, 0.6, campZ); root.add(fire);
+    CBZ.propPool(root, "campfire", null, [[campX, 0, campZ, 0]], { cast: true });
+    if (CBZ.drumFire) CBZ.drumFire.at(root, campX, 0.08, campZ, 1.1);
     // (no caption floating 4 m over the fire: a campsite is read by its fire)
 
     // ================================================================

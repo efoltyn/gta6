@@ -1,162 +1,84 @@
 /* ============================================================
-   city/facades/plantation.js — "Antebellum": the Southern antebellum house,
-   1820-1860.
+   city/facades/plantation.js — "Plantation": the galleried house of the
+   river country and the islands.
 
-   WHAT IT IS (the references: maverickframe.com Antebellum Architecture,
-   hancockcountyhistoricalsociety.com "Double Gallery", Wikipedia "Oak Alley
-   Plantation", todayshomeowner.com "Antebellum Architectural Style"):
-     • strict SYMMETRY: a centred door, an equal number of evenly spaced
-       windows each side
-     • a broad DOUBLE GALLERY across the front — a deep (2.5-3 m) porch on
-       both floors, the upper one railed — carried on COLOSSAL columns that
-       run the full height to the entablature
-     • a big HIPPED roof that sweeps out over the gallery, with DORMERS
-     • TALL, floor-length double-hung windows with louvred SHUTTERS
-     • white or cream, black-green shutters, slate or standing-seam roof,
-       interior chimneys at the ends of the ridge
-
-   Built with the one carpentry in city/facades/house_parts.js.
+     • two storeys of deep gallery under one wide hip roof, on every side a
+       house can afford it, so the walls never see the sun
+     • spec.climate "river": white columns to the full height, dormers,
+       a belvedere; "island": square posts, X rails, a standing-seam roof
+     • tall windows to the floor, louvred shutters, a wide central door
+   Drawn with city/facades/estate_kit.js.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.registerFacade) return;
-
-  const WHITE = [0xeceae2, 0xe8e0cc, 0xe6dcb4, 0xefece6];
-  const SHUT = [0x26332b, 0x2a2f2c, 0x2f3a33];
-  const ROOF = [0x4d5358, 0x3d4247, 0x5a5650];
+  const WALLS = [0xe2ddcf, 0xe0cf9c, 0xd9ddd4, 0xe3d2c2], TROPIC = [0xe8d9a0, 0xb9d3cc, 0xe6bfa8, 0xe4e2d4], SHUT = [0x25402f, 0x2b4a57, 0x3c4a3a, 0x5a2f2a];
 
   CBZ.registerFacade("plantation", {
-    label: "Antebellum House",
+    label: "Plantation",
     structure: "timber",
     crownsRoof: true,
     ownDoor: true,
-    maxStoreys: 4,
+    maxStoreys: 3,
     build: function (ctx, F, spec) {
-      const HP = CBZ.HOUSE_PARTS;
-      if (!HP) return;
-      const H = HP.begin(ctx, F);
-      const FH = H.FH, ST = H.ST, rTop = H.rTop, df = H.df, S = df.span;
-      const white = spec && spec.body || H.pick(0x6b01, WHITE), whiteD = HP.shade(white, 0.88);
-      const shut = H.pick(0x6b02, SHUT), roof = H.pick(0x6b03, ROOF);
-      const shutOn = !(spec && spec.shutter === false);
-      const SK = 0.05;
-      const galOn = !H.noDoor && !H.driveIn && !ctx.grid && S >= 8;
-      const dep = HP.clamp(H.unit * 0.2, 2.2, 3.0);
-      const gST = Math.min(2, ST);                          // the gallery's storeys
-
-      H.publish({ body: white, trim: white, roof: roof, flat: false });
-
-      // ---- THE OPENINGS: tall, floor-length, symmetric ---------------------------
-      const holes = [];
-      const dh = H.doorHole();
-      if (dh) holes.push(dh);
-      for (const f of H.faces) {
-        for (let k = 0; k < ST; k++) {
-          const row = H.row(f, k, { per: f.s === df.s ? 2.5 : 3.0, w: 1.0, sill: 0.6, head: 2.72, odd: f.s === df.s, margin: Math.min(1.2, f.span * 0.09) });
-          for (const op of row) holes.push(op);
+      const EK = CBZ.greatHouse; if (!EK || !EK.house) return;
+      spec = spec || {};
+      const pk = (s, L) => L[Math.min(L.length - 1, (ctx.hash(s) * L.length) | 0)], P = EK.prof;
+      const isle = spec.climate ? spec.climate === "island" : ctx.hash(0x5101) < 0.4, body = spec.body || pk(0x5102, isle ? TROPIC : WALLS), white = spec.trim || 0xe6e2d6, roof = spec.roof || (isle ? 0x9aa5a6 : pk(0x5103, [0x565b60, 0x5e5349])), shut = spec.shut || pk(0x5104, SHUT);
+      const H = EK.house(ctx, { keep: spec && spec.keep, wall: body, roof: roof, win: "sash", frame: white, own: { lay: isle ? "clap" : "stucco", trim: white, rl: isle ? "seam" : "slate" } }), W = H.W, D = H.D, FH = H.FH, st = H.st, top = H.top, SK = H.SK, grand = W >= 15.5;
+      const g = spec.gallery || (grand ? 3.0 : Math.max(1.9, Math.min(2.4, W * 0.2))), wrap = spec.wrap != null ? spec.wrap : grand, sw = wrap ? g * 0.82 : 0, deck = 0.14;
+      H.set({ low: !grand, reach: { f: g + 0.9, r: sw + 0.8, l: sw + 0.8, b: wrap && spec.back !== false ? sw + 0.8 : 0.7 }, rise: 4 });
+      const bays = Math.max(3, Math.round(W / (grand ? 3.0 : 2.7))) | 1;
+      for (let k = 0; k < st; k++) {
+        const q = { w: 1.12, sill: 0.32, head: Math.min(FH - 0.42, 2.72), margin: 1.2 };
+        H.row("f", k, Object.assign({ n: bays }, q)); H.row("b", k, Object.assign({}, q, { n: bays - 1, sill: 0.6 })); H.row("l", k, Object.assign({}, q, { per: 3.1, sill: 0.6 })); H.row("r", k, Object.assign({}, q, { per: 3.1, sill: 0.6 }));
+      }
+      H.tint(spec.door || shut);
+      H.paint(function (S) {
+        const plate = top + 0.28, lay = isle || !grand ? "clap" : "stucco", X = W / 2 + sw, back = wrap && spec.back !== false, B = back ? -D - sw : -D, r = Math.max(0.17, Math.min(0.3, top / 24));
+        H.wall(-0.25, plate, lay, body, { rev: white }); H.ring(-0.25, P.base(0.55, 0.07), "brick", 0x9a6a54);
+        H.each(function (p) { S.surround(p, SK, 0.12, 0.045, white, { sill: p.k || p.f !== "f" ? true : null, hood: grand && p.f === "f" ? "flat" : null, consoles: false, frieze: 0.06, hoodD: 0.18 }); if (p.f !== "b" || grand) S.shutters(p, SK, shut, { off: 0.15, w: 0.44 }); });
+        for (const s of [-1, 1]) for (const c of [SK, -D - SK]) S.box(Math.min(s * (W / 2 + SK), s * (W / 2 + SK - 0.26)), Math.max(s * (W / 2 + SK), s * (W / 2 + SK - 0.26)), 0.3, plate - 0.3, c > 0 ? c : c - 0.05, c > 0 ? c + 0.05 : c, "plain", white, c > 0 ? "k" : "f");
+        // the galleries: outer edge, the house's side, the decks at every storey
+        const out = wrap ? (back ? [[-X, B], [-X, g], [X, g], [X, B]] : [[-X, -D], [-X, g], [X, g], [X, -D]]) : [[-W / 2, 0], [-W / 2, g], [W / 2, g], [W / 2, 0]];
+        const rects = wrap ? [[-X, X, 0, g], [-X, -W / 2, B, 0], [W / 2, X, B, 0]].concat(back ? [[-W / 2, W / 2, B, -D]] : []) : [[-W / 2, W / 2, 0, g]];
+        const e = 0.24, line = out.map((p) => [p[0] + (p[0] < 0 ? e : -e), p[1] === g ? g - e : p[1] === B && back ? B + e : p[1]]), closed = back, segs = [];
+        for (let i = 0; i < (closed ? 4 : 3); i++) segs.push([line[i], line[(i + 1) % 4]]);
+        for (let k = 0; k <= st; k++) {
+          const y = k === 0 ? deck : k === st ? plate - 0.02 : k * FH + 0.02;
+          for (const R of rects) { if (k < st) { S.box(R[0], R[1], k ? y - 0.05 : -0.25, y, R[2], R[3], k ? "boards" : "ashlar", k ? 0xa39a88 : 0xb9ab94, k ? "bflrk" : "k"); H.plat(R[0], R[1], R[2], R[3], y); } if (k) S.poly([[R[0], y - (k === st ? 0.16 : 0.3), R[2]], [R[1], y - (k === st ? 0.16 : 0.3), R[2]], [R[1], y - (k === st ? 0.16 : 0.3), R[3]], [R[0], y - (k === st ? 0.16 : 0.3), R[3]]], "boards", isle ? 0xbad0cd : 0xc4d4d3); }
+          if (k && k < st) S.sweep(out, y - 0.34, [[-0.3, 0], [0, 0], [0, 0.24], [0.05, 0.26], [0.05, 0.34], [-0.05, 0.345]], "plain", white, { closed: closed });
         }
-      }
-
-      // ---- THE ROOF: a hip sweeping over the gallery ----------------------------
-      const pitch = 0.55, eave = 0.5;
-      const base = H.eaveBase(pitch, eave);
-      const axis = df.horiz ? "x" : "z";
-      const rect = { x0: -H.W / 2, x1: H.W / 2, z0: -H.D / 2, z1: H.D / 2 };
-      if (galOn) {
-        if (df.s === 0) rect.z0 -= dep; else if (df.s === 1) rect.z1 += dep;
-        else if (df.s === 2) rect.x0 -= dep; else rect.x1 += dep;
-      }
-
-      // ---- THE WALLS: painted weatherboard -----------------------------------------
-      H.skinAll(0.4, base - 0.02, holes, white, SK);
-      for (const f of H.faces) H.courses(f, 0.4, base - 0.4, holes, 0.22, 0.025, SK + 0.016, whiteD);
-      H.belt(-0.3, 0.4, holes, SK + 0.08, HP.mix(0x8a4a36, white, 0.15));        // brick piers' plinth
-      H.cornerBoards(0.4, base - 0.02, 0.22, SK + 0.04, white);
-      H.belt(base - 0.45, base - 0.03, [], SK + 0.05, white);                     // the frieze board
-      for (let k = 1; k < ST; k++) H.belt(k * FH - 0.03, k * FH + 0.12, holes, SK + 0.035, white);
-
-      for (const op of holes) {
-        if (op.door) continue;
-        H.trim(op, { skin: SK, cw: 0.13, cp: 0.03, col: white, head: "cap", sill: { h: 0.06, proj: 0.06, over: 0.04, col: white },
-          shut: shutOn ? { col: shut, w: 0.5, louvre: true } : null });
-      }
-
-      // ---- THE DOUBLE GALLERY ----------------------------------------------------------
-      if (galOn) {
-        const t0 = -S / 2 - 0.02, t1 = S / 2 + 0.02;
-        const colTop = base - 0.55;
-        // the floors: a deck at grade and a railed gallery at each upper floor
-        H.fb(df, t0, t1, -0.3, H.DECK - 0.03, 0, dep, HP.mix(0x8a4a36, white, 0.2));
-        H.fb(df, t0, t1, H.DECK - 0.03, H.DECK, 0, dep + 0.03, 0x8f8a7e);
-        H.platF(df, t0, t1, 0, dep, H.DECK);
-        const n = Math.max(3, Math.round(S / 2.5) | 1);
-        const cr = HP.clamp(H.unit * 0.022, 0.2, 0.3);
-        const ts = [];
-        for (let i = 0; i <= n; i++) {
-          const t = t0 + cr + 0.1 + (t1 - t0 - 2 * cr - 0.2) * i / n;
-          if (Math.abs(t) < H.doorW / 2 + cr + 0.2) continue;
-          ts.push(t);
+        S.sweep(out.map((p) => p), plate - 0.62, [[-0.42, 0.0], [-0.06, 0], [-0.06, 0.2], [-0.02, 0.22], [-0.02, 0.6]], "plain", white, { closed: closed }); S.sweep(out, plate - 0.62, [[-0.42, 0.6], [-0.42, 0]], "plain", white, { closed: closed, open: true });
+        const sg = 0.7, rh = 0.95;
+        for (let q = 0; q < segs.length; q++) {
+          const p0 = segs[q][0], p1 = segs[q][1], l = Math.hypot(p1[0] - p0[0], p1[1] - p0[1]), ft = q === 1 && Math.abs(p0[1] - p1[1]) < 0.01, n = Math.max(1, Math.round(l / (grand ? 3.05 : 2.7))) | (ft ? 1 : 0);        // (a bay, not a post, before the door)
+          S.turn(p0[0], p0[1], Math.atan2(p1[1] - p0[1], p1[0] - p0[0]), function () {
+            const xs = [], front = ft; for (let i = 0; i <= n; i++) xs.push(l * i / n);
+            for (let i = q || !closed && q ? 1 : 0; i < xs.length - (closed && q === segs.length - 1 ? 1 : 0); i++) {
+              const x = xs[i]; if (isle) for (let k = 0; k < st; k++) { const y = k ? k * FH + 0.02 : deck, y2 = k === st - 1 ? plate - 0.62 : (k + 1) * FH - 0.32; S.box(x - 0.09, x + 0.09, y, y2, -0.09, 0.09, "plain", white, "bt"); S.box(x - 0.12, x + 0.12, y2 - 0.12, y2, -0.12, 0.12, "plain", white, "t"); S.box(x - 0.12, x + 0.12, y, y + 0.16, -0.12, 0.12, "plain", white, "b"); if (k === st - 1 || !S.low) for (const s of [-1, 1]) if (x + s * 0.5 > 0 && x + s * 0.5 < l) S.beam([x + s * 0.08, y2 - 0.5, 0], [x + s * 0.5, y2 - 0.03, 0], 0.05, 0.07, "plain", white); }
+              else S.column(x, 0, deck, plate - 0.62 - deck, r, white, { order: spec.order || "tuscan", seg: S.low ? 12 : 18 });
+              H.solid(x - 0.14, x + 0.14, 0, plate, -0.14, 0.14);
+            }
+            for (let k = 0; k < st; k++) for (let i = 0; i + 1 < xs.length; i++) {
+              const a = xs[i] + (isle ? 0.09 : r), b = xs[i + 1] - (isle ? 0.09 : r), y = k ? k * FH + 0.02 : deck; if (!k && (!isle || front && a < l / 2 + 0.6 && b > l / 2 - 0.6)) continue; if (b - a < 0.3) continue;
+              S.box(a, b, y + rh - 0.08, y + rh, -0.05, 0.05, "plain", white, "lr"); S.box(a, b, y + 0.09, y + 0.15, -0.03, 0.03, "plain", white, "lr"); H.solid(a, b, y, y + rh, -0.05, 0.05);
+              if (isle) { const z = Math.max(1, Math.round((b - a) / 1.3)); for (let j = 0; j < z; j++) { const u0 = a + (b - a) * j / z, u1 = a + (b - a) * (j + 1) / z; S.beam([u0, y + 0.14, 0.012], [u1, y + rh - 0.07, 0.012], 0.03, 0.05, "plain", white); S.beam([u0, y + rh - 0.07, -0.012], [u1, y + 0.14, -0.012], 0.03, 0.05, "plain", white); if (j) S.box(u0 - 0.03, u0 + 0.03, y + 0.1, y + rh - 0.07, -0.03, 0.03, "plain", white, "bt"); } }
+              else { const z = Math.round((b - a) / (S.low ? 0.24 : 0.15)); for (let j = 0; j < z; j++) { const u = a + (b - a) * (j + 0.5) / z; S.box(u - 0.016, u + 0.016, y + 0.14, y + rh - 0.07, -0.016, 0.016, "plain", white, "bt"); } }
+            }
+          });
         }
-        const po = dep - cr - 0.12;
-        for (const t of ts) {
-          H.columnF(df, t, po, H.DECK + 0.3, cr, colTop - H.DECK - 0.3 - 0.3, white, 14);
-          H.fb(df, t - cr - 0.08, t + cr + 0.08, H.DECK, H.DECK + 0.3, po - cr - 0.08, po + cr + 0.08, white);
-          H.fb(df, t - cr - 0.1, t + cr + 0.1, colTop - 0.3, colTop, po - cr - 0.1, po + cr + 0.1, white);
-          H.solidF(df, t - cr, t + cr, H.DECK, colTop, po - cr, po + cr);
-        }
-        // the entablature across the front and down the gallery's ends
-        H.fb(df, t0 - 0.1, t1 + 0.1, colTop, base - 0.03, dep - 0.42, dep + 0.06, white);
-        H.fb(df, t0 - 0.14, t1 + 0.14, base - 0.2, base - 0.03, dep - 0.42, dep + 0.12, whiteD);
-        for (const tt of [t0 - 0.1, t1 - 0.32]) H.fb(df, tt, tt + 0.42, colTop, base - 0.03, 0, dep, white);
-        // upper gallery floors with their balustrades
-        for (let k = 1; k < gST; k++) {
-          const y = k * FH;
-          H.fb(df, t0, t1, y - 0.25, y + 0.06, 0.0, dep - 0.12, white);
-          H.platF(df, t0, t1, 0, dep - 0.12, y + 0.06);
-          const all = [t0 + 0.05].concat(ts).concat([t1 - 0.05]);
-          for (let i = 0; i < all.length - 1; i++) {
-            const a = all[i] + cr + 0.04, b = all[i + 1] - cr - 0.04;
-            if (b - a > 0.3) H.rail(df, a, b, po, y + 0.06, 0.95, white, 0.14);
-          }
-        }
-        // the gallery's ceiling
-        H.fb(df, t0, t1, base - 0.06, base - 0.03, 0.02, dep - 0.42, HP.mix(0x9cbcc0, white, 0.4));
-      }
-
-      // ---- THE ROOF ---------------------------------------------------------------------------
-      const r = H.roof({ kind: "hip", axis: axis, rect: rect, base: base, pitch: pitch, step: 0.13, eave: eave,
-        roof: roof, roof2: HP.shade(roof, 0.9), soffit: white, fascia: white, fasciaH: 0.24, ridge: HP.shade(roof, 0.8), hipCaps: true });
-      // dormers on the front slope over the window bays
-      if (galOn) {
-        const front = holes.filter(function (h) { return h.s === df.s && h.k === ST - 1; });
-        const vcL = axis === "x" ? (rect.z0 + rect.z1) / 2 : (rect.x0 + rect.x1) / 2;
-        const Cr = (axis === "x" ? rect.z1 - rect.z0 : rect.x1 - rect.x0) / 2;
-        const picks = front.length >= 4 ? [front[1], front[front.length - 2]] : front.slice(0, 1);
-        if (front.length >= 5) picks.push(front[(front.length / 2) | 0]);
-        for (const op of picks) {
-          H.dormer(r, axis, df.out, (op.t0 + op.t1) / 2, 0.8, 1.05, { cheek: white, trim: white, roof: roof, roof2: HP.shade(roof, 0.9), glass: F.glass(ctx, 0x1c242c) },
-            { pitch: pitch, set: dep * 0.0 + 1.2, C: Cr, vc: vcL, dPitch: 0.9 });
-        }
-      }
-      // interior chimneys at the ends of the ridge
-      const A = (axis === "x" ? H.W : H.D) / 2;
-      for (const sg of [-1, 1]) {
-        const u = sg * A * 0.5;
-        H.chimney({ x: axis === "x" ? u : 0, z: axis === "x" ? 0 : u, w: 1.0, dp: 0.62, top: r.top + 0.7, brick: HP.mix(0x8a4a36, white, 0.1), cap: white, pots: 2 });
-      }
-
-      // ---- THE ENTRANCE ---------------------------------------------------------------------
-      H.doorColour(shut);
-      H.doorcase("pilaster", { col: white, skin: SK, w: 0.2, cap: whiteD, lamp: galOn ? null : { col: 0xffd9a0, side: 1 },
-        step: galOn ? null : { col: 0x9a958a, w: H.doorW + 1.0, d: 0.45 } });
-      if (galOn) {
-        // the stair from the gallery down to the walk
-        const sw = H.doorW + 1.4;
-        H.fb(df, -sw / 2, sw / 2, -0.3, H.DECK * 0.5, dep, dep + 0.35, 0x9a958a);
-        H.platF(df, -sw / 2, sw / 2, dep, dep + 0.35, H.DECK * 0.5);
-        if (ctx.lamp) { H.lamp(df, 0, base - 0.9, dep * 0.5, 0.14, 0xffd9a0); H.fb(df, -0.015, 0.015, base - 0.8, base - 0.05, dep * 0.5 - 0.015, dep * 0.5 + 0.015, 0x2a2a28); }
-      }
+        const sww = 3.1; H.steps(-sww / 2, sww / 2, g + 0.02, -0.03, deck, "slab", 0xc9bda6, {});
+        // one roof over all of it
+        const rect = [-X, X, B, g], hs = Math.min(X * 2, g - B) / 2, pit = isle ? 0.52 : 0.6, brk = hs * 0.4, steps = [[-0.55, 0.02], [brk, 0.02 + (brk + 0.55) * pit * 0.72], [spec.belvedere === false || !grand ? hs : hs * 0.72, 0]]; steps[2][1] = steps[1][1] + (steps[2][0] - brk) * pit * 1.25;
+        const lr = isle ? "seam" : "slate", ry = H.hip(plate, steps, lr, roof, { rect: rect, hips: EK.shade(roof, 1.2), soffit: white, fascia: white, gutter: EK.shade(white, 0.92), brackets: grand && !isle ? white : null, pair: false, bracketStep: 1.02, bracketH: 0.24, tails: isle ? white : null });
+        if (steps[2][0] < hs - 0.1) { const cw = hs - steps[2][0], L = X - steps[2][0], Q = cw; const f = [[-L, B + steps[2][0]], [L, g - steps[2][0]]]; S.balustrade([[f[0][0] + 0.2, f[1][1] - 0.2], [f[1][0] - 0.2, f[1][1] - 0.2], [f[1][0] - 0.2, f[0][1] + 0.2], [f[0][0] + 0.2, f[0][1] + 0.2]], ry, 0.85, white, { closed: true, bay: 2 }); H.cupola(0, (B + g) / 2, ry + 0.05, Math.min(2.8, Q * 1.4), { col: white, roofCol: roof, n: 4, square: true, h: 1.7, spire: 1.0, roofLay: lr, sink: 0.2, nx: 3, ny: 3 }); }
+        const y1 = plate + (0.55 + 1.5) * pit * 0.72; for (const x of W > 12 ? [-W * 0.3, 0, W * 0.3] : W > 8 ? [-W * 0.24, W * 0.24] : [0]) { H.dormer(x, y1, g - 1.5, { w: 1.35, h: 1.45, back: 2.6, trim: white, lay: "clap", col: body, roof: [lr, roof], pitch: 0.6, arch: isle ? 0 : 0.24, nx: 2, ny: 3 }); if (grand && back) { S.at2(-1, function () { H.dormer(x, y1, -B - 1.5, { w: 1.35, h: 1.45, back: 2.6, trim: white, lay: "clap", col: body, roof: [lr, roof], pitch: 0.6, nx: 2, ny: 3 }); }); } }
+        for (const s of grand ? [-1, 1] : [1]) S.chimney(s * W * 0.3, -D * 0.5, plate + 1, ry + (grand ? 1.7 : 1.1), 1.05, 0.7, "brick", 0x9a5f4a, { cap: 0xcdbfa6, pots: 2 });
+        if (!S.low) for (const x of [-W * 0.3, W * 0.3]) H.lamp(x, 2.6, g * 0.5, 0.08);
+      });
+      H.doorcase({ kind: grand ? "aedicule" : "plain", col: white, side: true, transom: 0.34, w: 0.16, pw: 0.26, ent: 0.2, lamps: true, ped: grand ? "flat" : null });
     },
   });
 })();

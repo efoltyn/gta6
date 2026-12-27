@@ -47,7 +47,7 @@
     Banana:        { value: 1,   tag: "food", heal: 12 },
     Orange:        { value: 2,   tag: "food", heal: 10 },
     Sandwich:      { value: 6,   tag: "food", heal: 30 },
-    Supper:        { value: 8,   tag: "meal", heal: 75 },        // a plate at the landlady's table, eaten there (city/supper.js)
+    Supper:        { value: 8,   tag: "meal", heal: 75, art: "supper" },        // a plate at the landlady's table, eaten there (city/supper.js)
     "Candy Bar":   { value: 2,   tag: "food", heal: 10 },
     Chips:         { value: 2,   tag: "food", heal: 12 },
     // Sealed pet supplies stay in the bag until deliberately offered.
@@ -57,6 +57,40 @@
     Gum:           { value: 1,   tag: "food", heal: 2 },
     Milk:          { value: 4,   tag: "food", heal: 16, drink: true },
     Cereal:        { value: 5,   tag: "food", heal: 26 },
+    // --- what each trade keeps (city/trades.js says who sells which). `art`
+    //     names the model in city/itemassets.js, so a new row can never fall
+    //     through a name pattern onto the parcel.
+    Croissant:     { value: 4,   tag: "food", heal: 18, art: "croissant" },
+    Doughnut:      { value: 2,   tag: "food", heal: 16, art: "doughnut" },
+    "Cherry Pie":  { value: 6,   tag: "food", heal: 26, art: "pie" },
+    Taco:          { value: 4,   tag: "food", heal: 26, art: "taco" },
+    Burrito:       { value: 9,   tag: "food", heal: 42, art: "burrito" },
+    "Noodle Soup": { value: 12,  tag: "food", heal: 48, art: "noodles" },
+    Chowder:       { value: 11,  tag: "food", heal: 44, art: "chowder" },
+    "Fried Fish":  { value: 10,  tag: "food", heal: 40, art: "friedfish" },
+    Gelato:        { value: 6,   tag: "food", heal: 18, art: "gelato" },
+    Fondue:        { value: 28,  tag: "food", heal: 60, art: "fondue" },
+    Pancakes:      { value: 8,   tag: "food", heal: 40, art: "pancakes" },
+    Tea:             { value: 3, tag: "food", heal: 6, drink: true, art: "tea" },
+    Milkshake:     { value: 5,   tag: "food", heal: 22, drink: true, art: "milkshake" },
+    Cheese:        { value: 14,  tag: "food", heal: 34, art: "cheese" },
+    Corn:          { value: 1,   tag: "food", heal: 8,  art: "corn" },
+    Tomato:        { value: 1,   tag: "food", heal: 6,  art: "tomato" },
+    Honey:         { value: 9,   tag: "food", heal: 14, art: "honey" },
+    Eggs:          { value: 4,   tag: "food", heal: 12, art: "eggs" },
+    Crab:          { value: 22,  tag: "food", heal: 36, art: "crab" },
+    Prawns:        { value: 16,  tag: "food", heal: 30, art: "prawns" },
+    Sausages:      { value: 9,   tag: "food", heal: 34, art: "sausages" },
+    Steak:         { value: 18,  tag: "meat", meat: true, dogfeed: true, art: "steak" },
+    "Fresh Fish":  { value: 14,  tag: "food", heal: 20, fish: true, wild: true, meat: true, art: "fish" },
+    // --- DRINK. `booze` is what it does to your head (city/drinking.js). Its
+    //     own tag, so the pocket that feeds you by itself never opens a bottle.
+    Beer:          { value: 4,   tag: "liquor", heal: 5, drink: true, booze: 1, art: "beer" },
+    "Six-Pack":    { value: 18,  tag: "liquor", opens: ["Beer", 6], art: "sixpack" },
+    "Red Wine":    { value: 16,  tag: "liquor", heal: 5, drink: true, booze: 2.5, art: "wine" },
+    Whiskey:       { value: 34,  tag: "liquor", heal: 3, drink: true, booze: 3.5, art: "whiskey" },
+    Vodka:         { value: 24,  tag: "liquor", heal: 3, drink: true, booze: 3.5, art: "vodka" },
+    Rum:           { value: 26,  tag: "liquor", heal: 3, drink: true, booze: 3.5, art: "rum" },
     // --- convenience goods: real things a counter sells that are not food.
     //     `fuel` is litres a can pours into the car you are in (city/fuel.js).
     Cigarettes:      { value: 9,  tag: "goods" },
@@ -67,10 +101,42 @@
     Letter:          { value: 0,  tag: "key" },              // somebody's own (city/carthings.js): worth nothing to anybody else
     "Duct Tape":     { value: 6,  tag: "goods" },
     // what ties a man's hands (city/restrain.js): tape and ties are used up, cuffs come back
-    "Zip Ties":      { value: 4,  tag: "goods" },
-    Handcuffs:       { value: 30, tag: "goods" },
+    "Zip Ties":      { value: 4,  tag: "goods", art: "zipties" },
+    Handcuffs:       { value: 30, tag: "goods", art: "handcuffs" },
     "Motor Oil":     { value: 9,  tag: "goods" },
     "Gas Can":       { value: 25, tag: "goods", fuel: 10 },
+    // the newsagent, the bookshop, the camera counter
+    Cigar:           { value: 12, tag: "goods", art: "cigar" },
+    Magazine:        { value: 6,  tag: "goods", art: "magazine" },
+    "Comic Book":    { value: 4,  tag: "goods", art: "comic" },
+    Paperback:       { value: 12, tag: "goods", art: "paperback" },
+    Hardcover:       { value: 28, tag: "goods", art: "hardback" },
+    "Road Map":      { value: 7,  tag: "goods", map: true, art: "roadmap" },
+    Postcard:        { value: 1,  tag: "goods", art: "postcard" },
+    Film:            { value: 14, tag: "goods", art: "film" },
+    "Photo Frame":   { value: 18, tag: "goods", art: "frame" },
+    // the barber's shelf, the beach
+    Comb:            { value: 3,  tag: "goods", art: "comb" },
+    Pomade:          { value: 14, tag: "goods", art: "pomade" },
+    Shampoo:         { value: 9,  tag: "goods", art: "shampoo" },
+    "Safety Razor":  { value: 16, tag: "goods", art: "razor" },
+    Sunscreen:       { value: 11, tag: "goods", art: "sunscreen" },
+    "Board Wax":     { value: 5,  tag: "goods", art: "boardwax" },
+    "Beach Towel":   { value: 22, tag: "goods", art: "towel" },
+    Carpet:          { value: 420, tag: "goods", art: "carpet" },
+    "Wool Blanket":  { value: 65, tag: "goods", art: "blanket" },
+    "Printed Cloth": { value: 24, tag: "goods", art: "printcloth" },
+    Perfume:         { value: 85, tag: "goods", art: "perfume" },
+    // the chandler, the feed store, the flying club
+    Rope:            { value: 24, tag: "goods", art: "hemprope" },
+    "Life Jacket":   { value: 65, tag: "goods", art: "lifejacket" },
+    Compass:         { value: 38, tag: "goods", art: "compass" },
+    Binoculars:      { value: 140, tag: "goods", art: "binoculars" },
+    Lantern:         { value: 32, tag: "goods", art: "lantern" },
+    "Work Gloves":   { value: 14, tag: "goods", art: "gloves" },
+    "Seed Packet":   { value: 3,  tag: "goods", art: "seeds" },
+    "Chicken Feed":  { value: 18, tag: "goods", art: "feedsack" },
+    Headset:         { value: 220, tag: "goods", art: "headset" },
     // --- weapons ---
     Pistol:        { value: 350,  tag: "weapon", gun: "pistol",  dmg: 34, rof: 0.32, ammo: 17 },
     Kestrel:       { value: 825,  tag: "weapon", gun: "kestrel",dmg: 33, rof: 0.128,ammo: 18 },
@@ -166,7 +232,7 @@
     "Iced Chain":    { value: 8500, tag: "wearable", slot: "chain",   drip: 22, blingLook: "chainIced" },
     // the grill's econ slot is "glasses" (it is a FACE piece) but it hangs on
     // the mouth — the declared look is what keeps it off the eyes.
-    "Diamond Grill": { value: 1800, tag: "wearable", slot: "glasses",drip: 12, blingLook: "grill" },
+    "Diamond Grill": { value: 1800, tag: "wearable", slot: "glasses",drip: 12, blingLook: "grill", art: "grill" },
     "Diamond Pinky": { value: 9000, tag: "wearable", slot: "ring",    drip: 20, blingLook: "ringPinky" },
     Fur:             { value: 6000, tag: "wearable", slot: "outer",   drip: 16 },
     // --- valuables (loot → fence at pawn) ---
@@ -182,9 +248,9 @@
     "Flat TV":         { value: 340, tag: "valuable" },
     "Guitar Amp":      { value: 190, tag: "valuable" },
     "Power Drill":     { value: 120, tag: "valuable" },
-    "Flowers":         { value: 14, tag: "goods" },            // for somebody in a hospital bed (city/hospital.js)
-    "Deadbolt":        { value: 90, tag: "goods" },          // fitted at your own flat's door (city/homedoor.js)
-    "Steel Door":      { value: 1200, tag: "goods" },
+    "Flowers":         { value: 14, tag: "goods", art: "flowers" },            // for somebody in a hospital bed (city/hospital.js)
+    "Deadbolt":        { value: 90, tag: "goods", art: "deadbolt" },          // fitted at your own flat's door (city/homedoor.js)
+    "Steel Door":      { value: 1200, tag: "goods", art: "steeldoor" },
     Toolbox:           { value: 90,  tag: "valuable" },
     Camera:            { value: 260, tag: "valuable" },
     "Game Console":    { value: 210, tag: "valuable" },
@@ -417,6 +483,7 @@
   // real grill (six teeth) — this row used to claim it did not and fall back to
   // the ring glint, which is why a $4,000 grill showed up as a dot on a hand.
   jewel("grill_diamond", "glasses", 12, 4000, "Six-Tooth Grill", "grill");
+  ITEMS["Six-Tooth Grill"].art = "grill";
 
   // (a word of the workshop stood on six price tags, "Gold Chain (Composable)": who carries one under its old name still has it)
   Object.entries({"Bomber Jacket (Composable)": "Black Bomber", "Tuxedo (Composable)": "Evening Tuxedo", "Gold Chain (Composable)": "Gold Curb Chain", "Iced Chain (Composable)": "Iced Curb Chain", "Diamond Ring (Composable)": "Solitaire Ring", "Diamond Grill (Composable)": "Six-Tooth Grill"}).forEach(function (q) { Object.defineProperty(ITEMS, q[0], { value: ITEMS[q[1]], enumerable: false }); });
@@ -437,64 +504,75 @@
   for (const [name,id,value,drip] of optical) ITEMS[name] = {value, drip, tag:"wearable",slot:"glasses",blingLook:"shades_"+id};
 
   const SHOP_STOCK = {
-    guns:        ["Pistol", "Kestrel", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "Tempest", "AK-47", "LMG", "Ranger", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
+    guns:        ["Pistol", "Kestrel", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "Tempest", "AK-47", "LMG", "Ranger", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Air-to-Ground Missile", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
-    pawn:        ["Lockpick", "Crowbar", "Burner Phone", "Knife", "Machete", "Sword", "Katana"],
+    pawn:        ["Electric Guitar", "Acoustic Guitar", "Camera", "Game Console", "Boombox", "Phone", "Laptop", "Power Drill", "Binoculars", "Knife", "Sword", "Lockpick", "Crowbar"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.
     clothing:    ["Indigo Chore Coat", "Cream Varsity Jacket", "Wine Dress", "Sand Linen Suit", "Forest Tweed Suit", "Slate Chalk-Stripe Suit", "Ivory Waistcoat Suit", "Plum Velvet Tuxedo", "Ivory Peak Tuxedo",
-                  "Wingsuit", "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
+                  "Snapback", "Beanie", "Hoodie", "Tee", "Tracksuit", "Cargo Pants", "Ripped Jeans", "Sneakers", "Jordans", "Sunglasses",
                   "Bomber Jacket", "Silk Shirt", "Designer Jeans", "Loafers", "Designer Shades", "Fedora", "Designer Jacket",
-                  "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Fur"],
+                  "Tailored Suit", "Velvet Blazer", "Dress Shoes"],
     boutique:    ["Plum Velvet Tuxedo", "Ivory Peak Tuxedo", "Slate Chalk-Stripe Suit", "Ivory Waistcoat Suit", "Wine Dress", "Silk Shirt", "Designer Jeans", "Bomber Jacket", "Loafers", "Designer Shades", "Fedora",
                   "Tailored Suit", "Velvet Blazer", "Dress Shoes", "Fur"],
     // THE SHELVED TRADES. Order is the counter menu's order (it lists the
     // first nine the shelves are NOT already standing) and the shelf planner's
     // priority (city/storegoods.js): the hot food first (the counter warmer),
     // the cold drinks (the cooler), then the dry goods down the bays.
-    food:        ["Burger", "Hotdog", "Pizza Slice", "Fries", "Sandwich", "Fresh Meat", "Dog Food", "Soda", "Water", "Coffee", "Energy Drink",
-                  "Bread", "Apple", "Banana", "Orange", "Canned Beans", "Chips", "Candy Bar"],
-    gas:         ["Hotdog", "Coffee", "Water", "Dog Food", "Fresh Meat", "Soda", "Energy Drink", "Milk", "Sandwich", "Chips", "Candy Bar", "Beef Jerky",
-                  "Gum", "Banana", "Apple", "Cigarettes", "Lighter", "Newspaper", "Batteries", "Phone Charger",
-                  "Motor Oil", "Gas Can", "Duct Tape", "Painkillers", "Bandage", "First Aid Kit", "Burner Phone", "Ammo Box"],
+    food:        ["Burger", "Hotdog", "Fries", "Pancakes", "Cherry Pie", "Sandwich", "Milkshake", "Soda", "Water", "Coffee"],
+    gas:         ["Hotdog", "Coffee", "Water", "Soda", "Energy Drink", "Milk", "Sandwich", "Doughnut", "Chips", "Candy Bar", "Beef Jerky",
+                  "Gum", "Banana", "Apple", "Dog Food", "Cigarettes", "Lighter", "Newspaper", "Road Map", "Batteries", "Phone Charger",
+                  "Motor Oil", "Gas Can", "Duct Tape", "Painkillers", "Bandage", "First Aid Kit", "Burner Phone"],
     // the corner store / grocer (the island's grocer and newsagent, and any
     // shell whose kind is "store"): groceries first, a little hardware last
-    store:       ["Water", "Dog Food", "Fresh Meat", "Soda", "Energy Drink", "Milk", "Bread", "Cereal", "Canned Beans", "Apple", "Banana", "Orange",
+    store:       ["Water", "Dog Food", "Fresh Meat", "Soda", "Energy Drink", "Milk", "Eggs", "Beer", "Bread", "Cereal", "Canned Beans", "Apple", "Banana", "Orange", "Tomato",
                   "Sandwich", "Chips", "Candy Bar", "Beef Jerky", "Gum", "Coffee", "Cigarettes", "Lighter", "Newspaper",
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
-    hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Lockpick", "Parachute", "Flashlight", "Batteries", "Duct Tape", "Zip Ties", "Power Drill", "Toolbox", "Hatchet",
-                  "Pickaxe", "Shovel", "Ladder", "FPV Drone", "Bat", "Gas Can", "Motor Oil", "First Aid Kit", "Medkit", "Bandage", "Water"],
-    electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "Game Console", "Speakers",
+    hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Flashlight", "Lantern", "Batteries", "Duct Tape", "Zip Ties", "Rope", "Work Gloves", "Power Drill", "Toolbox", "Hatchet",
+                  "Pickaxe", "Shovel", "Ladder", "Gas Can", "Motor Oil", "First Aid Kit"],
+    electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "FPV Drone", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
-    gym:         ["Water", "Energy Drink", "Banana", "Beef Jerky", "Bandage", "Painkillers", "Medkit"],
+    gym:         ["Water", "Energy Drink", "Banana", "Tee", "Tracksuit", "Sneakers", "Beach Towel"],
     // the chemist's: the medicine first (the dispensary), first aid, then the
     // drugstore's front of shop
-    pharmacy:    ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Water", "Soda", "Energy Drink", "Candy Bar", "Gum",
-                  "Sunglasses", "Batteries", "Phone Charger", "Lighter", "Newspaper"],
-    barber:      ["Sunglasses", "Earrings", "Snapback", "Beanie", "Fedora", "Designer Shades"],
+    pharmacy:    ["Painkillers", "Bandage", "First Aid Kit", "Medkit", "Shampoo", "Comb", "Sunscreen", "Water", "Soda", "Candy Bar",
+                  "Sunglasses", "Batteries", "Phone Charger", "Newspaper", "Magazine"],
+    barber:      ["Comb", "Pomade", "Shampoo", "Safety Razor"],
     // SHADES — the sunglass store. Everything it sells is a real pair of
     // glasses that goes on your face (slot "glasses"), cheapest first.
     eyewear:     ["Retro Frames", "Sunglasses", "Sport Wraps", "Aviators", "Designer Shades", ...optical.map(q=>q[0])].sort((a,b)=>ITEMS[a].value-ITEMS[b].value),
-    security:    ["Body Armor", "Ammo Box", "Pistol", "Bandage"],
+    // a private firm's front office. A sheriff's or a marshal's is the law's
+    // own and sells nothing (city/trades.js)
+    security:    ["Body Armor", "Baton", "Flashlight", "Handcuffs", "Deadbolt", "Steel Door"],
     // a boarding house's board: what the landlady hands over the office hatch
     // (the rooms are city/lodging.js's)
     lodging:     ["Coffee", "Sandwich"],
     // a motel clerk's side of the counter (the rooms are city/lodging.js's too)
     motel:       ["Coffee", "Soda", "Chips", "Candy Bar", "Newspaper"],
     bank:        [],
-    hospital:    ["Flowers", "Bandage", "Painkillers", "First Aid Kit", "Medkit", "Body Armor", "Water"],
+    hospital:    ["Flowers", "Bandage", "Painkillers", "First Aid Kit", "Medkit", "Water"],
     realtor:     [],
     chop:        [],
     casino:      [],
-    raceway:     ["Energy Drink", "Bandage", "Medkit"],
-    arena:       ["Hotdog", "Water", "Soda", "Energy Drink", "Chips", "Candy Bar", "Bandage", "Painkillers", "Medkit", "Body Armor"],
-    paintball:   ["Water", "Energy Drink", "Candy Bar", "Bandage", "Medkit"],
-    transit:     ["Hotdog", "Coffee", "Water", "Soda", "Energy Drink", "Sandwich", "Chips", "Candy Bar", "Gum", "Newspaper",
-                  "Phone Charger", "Burner Phone"],
+    raceway:     ["Hotdog", "Beer", "Soda", "Water", "Energy Drink", "Chips", "Candy Bar", "Snapback"],
+    arena:       ["Hotdog", "Beer", "Soda", "Water", "Energy Drink", "Chips", "Candy Bar"],
+    paintball:   ["Water", "Energy Drink", "Soda", "Candy Bar", "Chips"],
+    transit:     ["Hotdog", "Coffee", "Water", "Soda", "Energy Drink", "Sandwich", "Doughnut", "Chips", "Candy Bar", "Gum", "Newspaper", "Magazine",
+                  "Road Map", "Phone Charger"],
     cityhall:    [],
-    airfield:    ["Wingsuit", "Parachute", "Body Armor", "Medkit", "Air-to-Ground Missile", "Coffee", "Water", "Sandwich", "Candy Bar", "Newspaper"],
+    airfield:    ["Parachute", "Wingsuit", "Headset", "Aviators", "Road Map", "Coffee", "Water", "Sandwich", "Candy Bar", "Newspaper"],
     racepark:    [],
   };
+
+  // a trade's list, less what this game has no row for (the western pieces are
+  // registered by city/westernwear.js, long after this file)
+  function tradeStock(t) {
+    if (t._goods) return t._goods;
+    if (typeof t.stock === "string") return SHOP_STOCK[t.stock] || [];
+    const L = t.stock.filter(function (n) { return !!ITEMS[n]; });
+    if (L.length === t.stock.length) t._goods = L;
+    return L;
+  }
 
   // ---- car models with real values (chop-shop payouts + spawning) ----------
   // rarity 0 = everywhere, 1 = exotic. `s` = body length scale (visual variety).
@@ -508,11 +586,12 @@
   //             is a fleet-livery Vista)
   //   voltra  — the EV disruptor              (Ion / Halo / Surge / Nova /
   //             Colossus)
-  //   adler   — German precision marque       (Kanzler / 901 Turbo / Massiv)
+  //   adler   — German precision marque       (Kanzler / 901 Turbo / Massiv /
+  //             Schwinge)
   //   falcone — Italian exotic house          (Furia / Rondine / Tempesta /
   //             Saetta / Lido)
   //   vitesse — French hyper-luxury           (Millenne)
-  //   albion  — British coachbuilder          (Obelisk)
+  //   albion  — British coachbuilder          (Obelisk / Menhir / Spinnaker)
   // `detailStyle` still selects the playercars.js SILHOUETTE (those keys are
   // load-bearing across racing/modshop/net code); `designStyle` + `brand`
   // drive the carparts.js identity chain. `maker` ("KAI" = Kaido Motors for
@@ -561,6 +640,18 @@
       specLine: "Mid V8 · Track suspension", paints: [[0xc6e726, 48], [0xff4822, 24], [0xeaedf1, 16], [0x151f26, 12]] },
     { name: "Vitesse Aurore", brand: "vitesse", maker: "VLT", value: 3250000, rarity: 0.9995, color: 0x059da7, s: 1, body: "coupe", detailStyle: "aurore", designStyle: "aurore", single: true,
       specLine: "Mid V12 · All-wheel drive", paints: [[0x059da7, 45], [0x082d5e, 25], [0x761648, 16], [0xbeb9ae, 14]] },
+    { name: "Albion Menhir", brand: "albion", maker: "VLT", value: 620000, rarity: 0.9983, color: 0x2a1420, s: 1.2, body: "suv", detailStyle: "menhir", designStyle: "menhir", single: true,
+      specLine: "Twin-turbo V12 · Rear lounge", paints: [[0x2a1420, 34], [0x0c0d10, 26], [0x9aa39c, 22], [0x14304a, 18]] },
+    { name: "Albion Spinnaker", brand: "albion", maker: "VLT", value: 28000000, rarity: 0.9999, color: 0x0b3a48, s: 1.2, body: "coupe", detailStyle: "spinnaker", designStyle: "spinnaker", single: true,
+      specLine: "Coachbuilt drophead · V12 · Teak deck", paints: [[0x0b3a48, 46], [0x3b1016, 22], [0x10182e, 18], [0x1c3a28, 14]] },
+    { name: "Adler Schwinge", brand: "adler", maker: "VLT", value: 142000000, rarity: 0.99999, color: 0xb4b9be, s: 0.94, body: "coupe", detailStyle: "schwinge", designStyle: "schwinge", single: true,
+      specLine: "1955 · Chassis No. 2 · Straight eight", paints: [[0xb4b9be, 1]] },
+    { name: "Vitesse Couronne", brand: "vitesse", maker: "VLT", value: 4800000, rarity: 0.99995, color: 0x2f6fae, s: 1, body: "coupe", detailStyle: "couronne", designStyle: "couronne", single: true,
+      specLine: "Mid W16, four turbos · All-wheel drive", paints: [[0x2f6fae, 44], [0xcfd3d6, 22], [0x6a1220, 18], [0xd9b98a, 16]] },
+    { name: "Falcone Artiglio", brand: "falcone", maker: "VLT", value: 3600000, rarity: 0.99992, color: 0xd8341a, s: 0.97, body: "coupe", detailStyle: "artiglio", designStyle: "artiglio", single: true,
+      specLine: "Mid V8 hybrid · Track suspension", paints: [[0xd8341a, 46], [0xe6e8ea, 20], [0x0d3f3a, 18], [0xf0b400, 16]] },
+    { name: "Albion Halcyon", brand: "albion", maker: "VLT", value: 13000000, rarity: 0.99999, color: 0x4a0f1c, s: 1.05, body: "coupe", detailStyle: "halcyon", designStyle: "halcyon", single: true,
+      specLine: "Blown straight-eight · One was built", paints: [[0x4a0f1c, 100]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full
@@ -1746,7 +1837,12 @@
     itemsByTag,
     // equipped-outfit drip model
     SLOTS, equip, unequip, slotOf, isEquipped, outfit, resetOutfit, playerDrip,
-    stockFor(kind) { return SHOP_STOCK[kind] || []; },
+    /* what this counter sells: by its own sign where you have the shop
+       (city/trades.js), else by its kind */
+    stockFor(kind, lot) {
+      const t = lot && CBZ.shopTrade ? CBZ.shopTrade(lot, kind) : null;
+      return (t && tradeStock(t)) || SHOP_STOCK[kind] || [];
+    },
     streetPrice, recordSale, recordBuy, initMarket,
     rollCash, rollCashFor, rollValuables, rollWallet, pickCar, carByName, free: free, COMMON: COMMON,
     // --- living street market (supply & demand, per district) ---

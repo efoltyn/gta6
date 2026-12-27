@@ -538,7 +538,7 @@
   // other citytemplates.js shop entry).
   const COMMERCIAL_ITEMS = [
     { asset: "stall_market", w: 3 },
-    { name: "VILLAGE MARKET", storeys: 1, color: 0xa3653a, shopKind: "food", opts: RET, lotKind: "shop", w: 2 },
+    { name: "VILLAGE MARKET", storeys: 1, color: 0xa3653a, shopKind: "store", opts: RET, lotKind: "shop", w: 2 },
   ];
   // residential: mostly huts — hut_round the common home (double weight),
   // hut_square and shack_lean filling the rest.

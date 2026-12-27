@@ -744,18 +744,19 @@
     const t = c && c.target;
     if (t) { if (c._weSetBounty) { t.bounty = 0; t.bountyTag = null; } t._contractId = null; }
   }
-  function acceptContract(o) {
+  // `told`: somebody said it to your face (a desk), so the phone does not say it again
+  function acceptContract(o, told) {
     const t = stampTarget(o);
-    if (!t) { bNotify("Couldn't get a fix on the target. Check the board again later."); return null; }
+    if (!t) { if (!told) bNotify("Couldn't get a fix on the target. Check the board again later."); return null; }
     const dk = districtNameAt(t.pos.x, t.pos.z);
     contract = {
-      id: o.id, tag: o.tag, reward: (t.bounty | 0) || o.reward, target: t,
+      id: o.id, kind: o.kind, tag: o.tag, reward: (t.bounty | 0) || o.reward, target: t,
       targetName: t.name || o.tag, expireT: CBZ.now + 8 * 60 * 1000, pingT: 12,
       lastSeen: { x: t.pos.x, z: t.pos.z }, massive: !!o.massive, _weSetBounty: o._weSetBounty,
     };
     for (let i = bountyBoard.length - 1; i >= 0; i--) if (bountyBoard[i].id === o.id) bountyBoard.splice(i, 1);
     contractWaypoint(t);
-    bNotify("Contract accepted: " + contract.targetName + " (" + bMoney(contract.reward) + "), last seen in " + dk + ". The map ping refreshes as they move.");
+    if (!told) bNotify("Contract accepted: " + contract.targetName + " (" + bMoney(contract.reward) + "), last seen in " + dk + ". The map ping refreshes as they move.");
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return contract;
   }
@@ -796,9 +797,9 @@
     if (boardT <= 0) { boardT = 4; try { topUpBoard(); } catch (e) {} }
     const c = contract; if (!c) return;
     const t = c.target;
-    if (t && t.dead) {
-      // player kill ⇒ peds.js cleared the bounty as it paid; intact ⇒ rival got them
-      if ((t.bounty | 0) === 0) completeContract();
+    if (t && (t.dead || (t.bounty | 0) === 0)) {
+      // price gone ⇒ it was paid to you: he is dead (peds.js), or in a cell (restrain.js turnIn); intact ⇒ somebody else got him
+      if ((t.bounty | 0) === 0) { if (t.dead || t.restraint || t._custody || t._custodyExit) completeContract(); else failContract("nobody is looking for them any more"); }
       else { t.bounty = 0; t.bountyTag = null; failContract("someone else got to them first"); }
       return;
     }
@@ -837,6 +838,12 @@
       if (s > bs) { bs = s; best = o; }
     }
     return best ? acceptContract(best) : null;
+  };
+  // one offer off the board, by its id (a law office's desk, a bondsman: city/civic.js)
+  CBZ.cityContractTake = function (id) {
+    if (!bountiesOn() || contract) return null;
+    const o = bountyBoard.find(function (q) { return q.id === id; });
+    return o ? acceptContract(o, true) : null;
   };
   CBZ.cityContract = function () { return contract; };
   CBZ.cityContracts = function () { return bountyBoard.slice(); };

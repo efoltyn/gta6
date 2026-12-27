@@ -273,7 +273,7 @@
     sixlug:  { face: 0.40, lugs: 6, metal: "alloy", twoTone: true },
     steel:   { face: 0.30, lugs: 4, metal: "steel" },
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
-    wire:    { face: 0.02, lugs: 0, metal: "chrome", white: true },                              // (on whitewalls)
+    wire:    { face: 0.02, lugs: 0, metal: "chrome", band: [0.26, 0.66] },
     cover:   { face: 0.55, lugs: 0, metal: "steel" },                                             // a steel wheel under a plastic trim, silver once
     fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
     wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
@@ -282,7 +282,15 @@
     wire48:  { face: 0.10, lugs: 0, metal: "chrome", silver: true },                                  // the Lido's: four dozen spokes and an eared nut
     mono:    { face: 0.48, lugs: 5, metal: "alloy", twoTone: true, silver: true },                   // the Massiv's: five blocks one could stand on
   };
-  const SEG = () => (CBZ.isMobileDevice ? 30 : 40);             // sides to a tyre, its walls and the rim's lip
+  /* A car with a file of its own may bring its wheel: CBZ.carHero[style].wheel = the fields above and
+        name     what carparts.js rimStyleFor calls it
+        band     [a, b] a white ring on the sidewall, shares of its height up from the rim
+        bare     it draws what stands behind its spokes and its hub itself
+        hub, rise  the hub's share of the rim's radius, and how proud it stands, of the half width
+        barrel   the colour of the tunnel behind the spokes
+        draw(k)  k: acc R rr h t yF yH rHub s0 s1 barrel lathe spoke pt COL CH rgb phone */
+  for (const key in CBZ.carHero || {}) for (const w of [CBZ.carHero[key].wheel].concat(CBZ.carHero[key].wheels || [])) if (w && w.name) STYLE[w.name] = w;      // (wheels: others it can be ordered with, see swap)
+  const SEG_RIM = CBZ.isMobileDevice ? 30 : 40;             // sides to a tyre, its walls and the rim's lip
   const SEG_HUB = 10, SEG_ROTOR = 14;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
@@ -340,7 +348,6 @@
     const flankC = st.twoTone ? COL.pocket : mc, flankCh = st.twoTone ? CH.pocket : mch;
 
     // ---- TYRE ---------------------------------------------------------------
-    const SEG_RIM = SEG();
     tread(acc, R, g, h, SEG_RIM);
     // SIDEWALLS. Outboard, walked from the tread edge down to the bead (the
     // CCW order): a rounded shoulder (the sheen channel), the sidewall
@@ -363,7 +370,7 @@
     } else {
       out.push(pt(rr + 0.16 * s, 0.97 * h, Sd, CH.side));
     }
-    if (st.white) { const w = rgb(0xe9e6dd); out[3] = pt(rr + 0.66 * s, 1.00 * h, w, CH.side, true); out[4] = pt(rr + 0.26 * s, 1.00 * h, Sd, CH.side, true); }
+    if (st.band) { out[3] = pt(rr + st.band[1] * s, 1.00 * h, rgb(0xe9e4d6), CH.side, true); out[4] = pt(rr + st.band[0] * s, 1.00 * h, Sd, CH.side, true); if (out.length > 5) out.length = 5; }
     out.push(pt(rr * 1.05, 0.87 * h, Sd, CH.side));            // (behind the flange)
     lathe(acc, out, SEG_RIM);
     lathe(acc, [
@@ -375,7 +382,7 @@
     //      outside, over the lip, down the inside of the barrel) -------------
     const yF = rf_.yF;
     const barrelIn = rr * 0.95;
-    const barC = chrome ? COL.chrome : steel ? COL.steelDk : COL.alloyDk;
+    const barC = st.barrel ? rgb(st.barrel) : chrome ? COL.chrome : steel ? COL.steelDk : COL.alloyDk;
     const barCh = chrome ? CH.chrome : steel ? CH.satin : CH.dark;
     lathe(acc, [
       pt(rr * 1.06, 0.86 * h, lipC, lipCh),
@@ -390,7 +397,7 @@
     //      the step up to a dark hat. Spins with the wheel as a rotor does. ---
     const yR = rf_.yR, TT = rf_.T;
     const rOut = rr * 0.84, rIn = rr * 0.52, rHat = rr * 0.50, hatY = yR + 0.016;
-    lathe(acc, [
+    if (!st.bare) lathe(acc, [
       pt(barrelIn, yR - 0.034, COL.shield, CH.satin),
       pt(rOut, yR - TT, COL.rotorEdge, CH.rotor, true),
       pt(rOut, yR, COL.rotor, CH.rotor, true),
@@ -415,13 +422,13 @@
     lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr + 0.44 * s, -0.97 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
-    const rHub = rr * (S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
-    const rise = S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
+    const rHub = rr * (st.hub ? st.hub : S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
+    const rise = st.rise != null ? st.rise * h : S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
     const yH = yF + rise;                                 // hub face sits proud of the lip end: concave spokes
     const rCap = rHub * 0.5;
     const hubC = st.twoTone ? COL.pocket : mc, hubCh = st.twoTone ? CH.pocket : mch;
     const capCol = chrome ? COL.chrome : COL.cap, capCh = chrome ? CH.chrome : CH.gloss;
-    lathe(acc, [
+    if (!st.bare) lathe(acc, [
       pt(rHub, yH - 0.035, hubC, hubCh),
       pt(rHub * 0.97, yH + 0.004, hubC, hubCh, true),
       pt(rCap * 1.08, yH + 0.004, faceC, faceCh, true),       // a machined ring round the cap
@@ -450,7 +457,8 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (S === "blade") {
+    if (st.draw) st.draw({ acc: acc, R: R, rr: rr, h: h, t: t, yF: yF, yH: yH, rHub: rHub, s0: s0, s1: s1, barrel: barrelIn, lathe: lathe, spoke: spoke, pt: pt, COL: COL, CH: CH, rgb: rgb, phone: !!CBZ.isMobileDevice });
+    else if (S === "blade") {
       // ten blades in pairs, each twisted a little so the lit edge runs from hub to lip in a curve
       for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + (i & 1 ? 0.10 : -0.10); spoke(acc, { a0: a, a1: a + 0.34, r0: s0, r1: s1, w0: rr * 0.085, w1: rr * 0.15, yf0: yH, yf1: yF, t: t * 1.15, caps: false }, COL.pocket, CH.pocket); spoke(acc, { a0: a + 0.045, a1: a + 0.395, r0: s0 * 1.02, r1: s1, w0: rr * 0.026, w1: rr * 0.050, yf0: yH + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh); }
       const nut = [0.62, 0.42, 0.12]; lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
@@ -711,13 +719,16 @@
     return wheelMat._fb;
   }
 
+  // the same size of wheel in another style, on this one car
+  function swap(mesh, style) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], style, +p[3]); return true; } return false; }
   CBZ.carWheels = {
     STYLES: Object.keys(STYLE),
     wheelGeo: wheelGeo,
     caliperGeo: caliperGeo,
     wheelMat: wheelMat,
     // this one has lost its trim: the steel wheel that was under it (city/carvista.js)
-    steel: function (mesh) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], "steel", +p[3]); return true; } return false; },
+    steel: (mesh) => swap(mesh, "steel"),
+    swap: swap,
     tagSteer: tagSteer,
     steer: steerWheels,
   };

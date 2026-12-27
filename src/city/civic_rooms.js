@@ -65,7 +65,8 @@
   /* ==========================================================================
      THE FRAME
      ========================================================================== */
-  function frame(b) {
+  // hand: which way `a` runs (+-1), for a plan that chose it itself; else away from the stair
+  function frame(b, hand) {
     const dr = b && b.localDoor;
     if (!dr || dr.nx == null || !(b.w > 0) || !(b.d > 0)) return null;
     const inx = dr.nx, inz = dr.nz, tx = -inz, tz = inx;
@@ -82,7 +83,7 @@
     const st = pl(sw), mo = pl(b.stairPlan && b.stairPlan.mouth);
     let lf = null;
     for (const r of (b.shaftRects || [])) if (r !== sw) { lf = pl(r); break; }
-    const s = st && (st.u0 + st.u1) < 0 ? -1 : 1;
+    const s = hand || (st && (st.u0 + st.u1) < 0 ? -1 : 1);
     const flip = function (q) { return q ? { a0: min(s * q.u0, s * q.u1), a1: max(s * q.u0, s * q.u1), v0: q.v0, v1: q.v1 } : null; };
     return {
       b: b, inx: inx, inz: inz, tx: tx, tz: tz, along: along, halfIn: halfIn, halfTan: halfTan, wt: wt, s: s,
@@ -202,21 +203,26 @@
   CBZ.civicRoomEager = function (b, kind) {
     const Q = planOf(b, kind);
     if (!Q) return false;
-    if (b._civicFlags || !Q.flags || !CBZ.flags || !CBZ.flags.staff || !b.group || !window.THREE) return true;
+    if (Q.flags) standFlags(b, Q.F, Q.flags);
+    return true;
+  };
+  // the flags of a public room, on their staffs ([{a, v, kind: "city" | null}]
+  // in the plan's own terms): the game's own flags, so they are the nation's
+  function standFlags(b, F, list) {
+    if (b._civicFlags || !CBZ.flags || !CBZ.flags.staff || !b.group || !window.THREE) return;
     b._civicFlags = true;
-    const F = Q.F, y = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.012;
+    const y = ((Array.isArray(b.floorTops) && b.floorTops[0] != null) ? b.floorTops[0] : 0.14) + 0.012;
     const root = new window.THREE.Group();
     root.name = "civic-flags";
     b.group.add(root);
     if (CBZ.interiorTrackFixture) CBZ.interiorTrackFixture("civicflags:" + Math.round(b.ox || 0) + ":" + Math.round(b.oz || 0), b, root, null);
-    for (const f of Q.flags) {
+    for (const f of list) {
       const lx = F.X(f.a, f.v), lz = F.Z(f.a, f.v), wx = (b.ox || 0) + lx, wz = (b.oz || 0) + lz;
       let id = CBZ.flags.nationAt ? CBZ.flags.nationAt(wx, wz) : "republic";
       if (f.kind === "city") { try { const c = CBZ.polity && CBZ.polity.of ? CBZ.polity.of(wx, wz) : null; if (c && c.id) id = "city:" + c.id; } catch (e) {} }
       try { CBZ.flags.staff(root, { x: lx, y: y, z: lz, flyX: -F.inx, flyZ: -F.inz, id: id }); } catch (e) {}
     }
-    return true;
-  };
+  }
   // the storey over a hospital is its ward (a plate the ground plan fits);
   // the storeys over the other public buildings are city/civic_upper.js's.
   // Returns the fit-out program to declare for storey k of n, or null.
@@ -417,8 +423,7 @@
       L.box(mr, 0.05, 1.5, 0.05, 0.05, 0.1, C.grey); L.box(mr, 0.16, 1.5, 0.04, 0.04, 0.18, C.grey);   // the arm
       L.box(mr, 0.27, 1.38, 0.34, 0.28, 0.07, 0x2a2d31);
       L.box(mr, 0.308, 1.4, 0.3, 0.22, 0.004, 0x0c1620);
-      for (let i = 0; i < 3; i++) L.box(mr - 0.03, 0.311, 1.455 + i * 0.058, 0.2, 0.01, 0.002, [C.green, 0xe8c23a, 0x6fc3e8][i], { glow: true });   // traces
-      L.box(mr + 0.115, 0.311, 1.5, 0.045, 0.14, 0.002, 0xd8dde2, { glow: true });
+      if (CBZ.screens) L.box(mr, 0.311, 1.41, 0.29, 0.2, 0.002, 0x0c1620, { screen: "vitals" });
     }
   }
   /* A CUBICLE CURTAIN: the track on the ceiling and the cloth hanging from
@@ -453,7 +458,7 @@
     L.box(0, 0, 0.14, 0.66, 0.78, 0.5, C.red);
     for (let i = 0; i < 5; i++) { L.box(0, 0.255, 0.18 + i * 0.148, 0.6, 0.128, 0.012, 0xc8443c); L.box(0, 0.268, 0.235 + i * 0.148, 0.2, 0.018, 0.018, C.chrome); }
     L.box(0, 0, 0.92, 0.7, 0.03, 0.54, 0xe8e8e4);
-    L.box(-0.12, 0, 0.95, 0.34, 0.22, 0.3, 0x2a2d31); L.box(-0.12, 0.152, 1.0, 0.2, 0.12, 0.004, C.green, { glow: true });   // the defib
+    L.box(-0.12, 0, 0.95, 0.34, 0.22, 0.3, 0x2a2d31); L.box(-0.12, 0.152, 1.0, 0.2, 0.125, 0.004, C.green, { glow: true, screen: "vitals" });   // the defib
     for (const sr of [-0.24, 0.0]) L.box(sr, 0.16, 0.96, 0.07, 0.03, 0.06, 0xe8c23a);
     L.hcylF(0.36, 0, 0.5, 0.56, 0.12, 0x2f8f4f, { seg: 10 }); L.box(0.36, 0.3, 0.47, 0.05, 0.06, 0.06, C.chrome);          // oxygen
     L.box(-0.36, 0, 0.84, 0.03, 0.03, 0.4, C.chrome);                             // push handle
@@ -569,7 +574,7 @@
     for (let i = 0; i < n; i++) {
       const r = -len / 2 + (i + 0.5) * len / n;
       L.box(r, -0.02, 0.755, 0.2, 0.015, 0.16, C.dark); L.box(r, -0.02, 0.77, 0.03, 0.12, 0.03, C.dark);    // monitor foot
-      L.box(r, 0.0, 0.86, 0.5, 0.3, 0.03, C.dark); L.box(r, -0.017, 0.875, 0.46, 0.26, 0.004, C.screen, { glow: true });
+      L.box(r, 0.0, 0.86, 0.5, 0.3, 0.03, C.dark); L.box(r, -0.017, 0.875, 0.46, 0.26, 0.004, C.screen, { glow: true, screen: CBZ.screens && CBZ.screens.pick(L.a ? L.a(r, 0) : r, L.v ? L.v(r, 0) : 0, "office") });
       L.box(r, -0.24, 0.755, 0.4, 0.016, 0.13, 0x2a2d31);                         // keyboard
       L.box(r + 0.36, -0.2, 0.755, 0.06, 0.02, 0.1, 0x2a2d31);                    // mouse
     }
@@ -642,7 +647,7 @@
     // the operator's console
     const kr = xr + cs * 1.05;
     L.box(kr, 0.1, 0, 0.5, 1.0, 0.7, 0x55606e); L.box(kr, 0.1, 1.0, 0.56, 0.03, 0.76, 0x2a2d31);
-    L.box(kr, 0.2, 1.05, 0.5, 0.34, 0.05, C.dark); L.box(kr, 0.172, 1.07, 0.44, 0.3, 0.004, 0x3f8f6f, { glow: true });
+    L.box(kr, 0.2, 1.05, 0.5, 0.34, 0.05, C.dark); L.box(kr, 0.172, 1.07, 0.46, 0.29, 0.004, 0x3f8f6f, { glow: true, screen: "bag" });
     L.solid(kr - 0.25, -0.25, kr + 0.25, 0.45, 0, 1.05);
   }
   // a wall clock: a rim, a face, two hands (flat on the wall whose inner face is at f = 0)
@@ -760,7 +765,7 @@
     for (const e of [-0.64, 0.64]) L.box(sr + e, 1.3, 0, 0.05, 1.95, 0.08, C.steel);
     L.box(sr, 1.3, 1.9, 1.3, 0.05, 0.08, C.steel);
     L.box(sr, 0.75, 0, 0.9, 0.9, 0.5, 0x8a9098); L.box(sr, 0.75, 0.9, 0.96, 0.03, 0.56, 0x2a2d31);
-    L.box(sr, 0.8, 0.93, 0.5, 0.3, 0.04, C.dark); L.box(sr, 0.822, 0.945, 0.46, 0.26, 0.004, C.screen, { glow: true });
+    L.box(sr, 0.8, 0.93, 0.5, 0.3, 0.04, C.dark); L.box(sr, 0.822, 0.945, 0.46, 0.26, 0.004, C.screen, { glow: true, screen: "film" });
     L.solid(sr - 0.65, 0.5, sr + 0.65, 1.34, 0, 1.9);
   }
   // the locked drug cabinet and the pharmacy fridge (backs at f = 0)
@@ -853,7 +858,7 @@
     P.furn("chair", -Ti + 2.8, V1 - 1.1, -1, 0, { tone: "clinic" });
     { const O = P.at(-Ti + 0.5, V1 - 1.6, 1, 0);                 // the observations machine on its stand
       O.cyl(0, 0, 0, 0.5, 0.04, C.grey, { seg: 5 }); O.cyl(0, 0, 0.04, 0.04, 1.0, C.chrome, { seg: 8 });
-      O.box(0, 0, 1.04, 0.3, 0.24, 0.14, 0xe8eaec); O.box(0, 0.072, 1.07, 0.24, 0.16, 0.004, 0x0c1620); O.box(0, 0.075, 1.14, 0.16, 0.012, 0.002, C.green, { glow: true });
+      O.box(0, 0, 1.04, 0.3, 0.24, 0.14, 0xe8eaec); O.box(0, 0.072, 1.07, 0.24, 0.16, 0.004, 0x0c1620); O.box(0, 0.075, 1.075, 0.23, 0.15, 0.002, C.green, { glow: true, screen: "vitals" });
       O.box(0.12, 0, 0.7, 0.14, 0.2, 0.1, 0x2a2d31); }
     // ---- THE EMERGENCY FLOOR ------------------------------------------------
     finish(P, cL, V1 + T / 2, cR, Bi, "vinyl", 0xe3ecec, { mod: 3.0 });
@@ -927,7 +932,7 @@
     for (let i = 0; i < 3; i++) L.cyl(-0.2 + i * 0.1, 0.0, 0.9, 0.03, 0.3, [0x2f8f4f, 0x2f6fb0, 0xe8e8e8][i], { seg: 8 });       // flowmeter tubes
     L.cyl(0.2, 0.12, 0.87, 0.16, 0.24, 0xe8e2c8, { seg: 12 });                                                                    // the absorber canister
     L.box(0, -0.14, 1.4, 0.44, 0.32, 0.08, C.dark); L.box(0, -0.098, 1.42, 0.4, 0.28, 0.004, 0x0c1620);
-    for (let i = 0; i < 3; i++) L.box(-0.03, -0.095, 1.5 + i * 0.07, 0.3, 0.012, 0.002, [C.green, 0xe8c23a, 0x6fc3e8][i], { glow: true });
+    if (CBZ.screens) L.box(0, -0.095, 1.43, 0.39, 0.26, 0.002, 0x0c1620, { screen: "vitals" });
     L.beam(0.2, 0.2, 0.98, 0.5, 0.75, 0.9, 0.03, 0.03, 0x9fd0e8); L.beam(0.12, 0.2, 0.98, 0.42, 0.75, 0.92, 0.03, 0.03, 0x9fd0e8);   // the hoses
     L.solid(-0.33, -0.3, 0.33, 0.3, 0, 1.4);
   }
@@ -1140,12 +1145,46 @@
     L.cyl(0.85, 0.2, 0.77, 0.09, 0.2, 0xdfe9ee, { seg: 10 }); L.cyl(0.68, 0.24, 0.77, 0.06, 0.09, 0xeef4f6, { seg: 8 });
     L.solid(-1.1, -0.48, 1.1, 0.48, 0, 0.76);
   }
-  // a run of bars across a room (from r0 to r1 at depth f) with a real swinging barred cell door
-  function cellBars(L, r0, r1, f, doorR) {
-    const P = L.P, B = P.B, H = min(P.H - 0.04, 2.6), len = r1 - r0, rc = (r0 + r1) / 2;
+  /* A DOOR LEAF BUILT OF BOXES, one mesh: [w, h, d, x, y, z, colour] in a
+     leaf's own frame (x from the hinge, y up from the floor), and its panes
+     [w, h, d, x, y, z] in one more. For a unit door's `leaf`. */
+  let leafMat = null, paneMat = null;
+  const LEAVES = new Map();
+  function leafOf(boxes, panes) {
+    const THREE = window.THREE, key = JSON.stringify([boxes, panes || 0]);
+    let q = LEAVES.get(key);
+    if (!q) {
+      const merge = function (list) {
+        const pos = [], nor = [], col = [], idx = [], c = new THREE.Color();
+        for (const b of list) {
+          const g = new THREE.BoxGeometry(b[0], b[1], b[2]), n = pos.length / 3, P = g.attributes.position.array, N = g.attributes.normal.array;
+          c.setHex(b[6] == null ? 0xffffff : b[6]);
+          for (let i = 0; i < P.length; i += 3) { pos.push(P[i] + b[3], P[i + 1] + b[4], P[i + 2] + b[5]); nor.push(N[i], N[i + 1], N[i + 2]); col.push(c.r, c.g, c.b); }
+          for (const k of g.index.array) idx.push(k + n);
+          g.dispose();
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3)); g.setIndex(idx);
+        return g;
+      };
+      LEAVES.set(key, q = { solid: merge(boxes), pane: panes && panes.length ? merge(panes) : null });
+    }
+    if (!leafMat) { leafMat = new THREE.MeshLambertMaterial({ vertexColors: true }); paneMat = new THREE.MeshLambertMaterial({ color: 0xc4d8da, transparent: true, opacity: 0.3, depthWrite: false }); }
+    const G = new THREE.Group(), m = new THREE.Mesh(q.solid, leafMat);
+    m.castShadow = true; m.receiveShadow = true; G.add(m);
+    if (q.pane) G.add(new THREE.Mesh(q.pane, paneMat));
+    return G;
+  }
+  /* a run of bars across a room (from r0 to r1 at depth f) with a real
+     swinging barred door. o: label, id, head (the bars stop under a lintel
+     there; without it they are closed in to the ceiling), swing (1: into the
+     room behind them, +f; it opens toward -f without) */
+  function cellBars(L, r0, r1, f, doorR, o) {
+    o = o || {};
+    const P = L.P, B = P.B, H = o.head || min(P.H - 0.04, 2.6), len = r1 - r0, rc = (r0 + r1) / 2;
     const dw = 0.96, d0 = doorR - dw / 2, d1 = doorR + dw / 2;
     L.box(rc, f, H - 0.04, len, 0.07, 0.07, 0x4a525e);                                                          // continuous top rail
-    L.box(rc, f, H, len, P.H - H, 0.1, C.wall);                                                                 // closed in over the bars
+    if (!o.head) L.box(rc, f, H, len, P.H - H, 0.1, C.wall);                                                    // closed in over the bars
     const segBars = function (a, b) {
       if (b - a < 0.04) return;
       const m = (a + b) / 2, l = b - a;
@@ -1163,41 +1202,29 @@
     }
     for (const e of [-0.48, 0.48]) L.box(doorR + e, f, 0.04, 0.07, H - 0.08, 0.09, 0x3a424e);                   // the door's jambs
     if (B && B.unitDoor && window.THREE) {
-      const THREE = window.THREE;
       const a0 = L.a(doorR, f), v0 = L.v(doorR, f);
       const aR = L.a(doorR + 1, f), vR = L.v(doorR + 1, f);
-      const aOut = L.a(doorR, f - 1), vOut = L.v(doorR, f - 1);
+      const sw = o.swing || -1, aOut = L.a(doorR, f + sw), vOut = L.v(doorR, f + sw);
       const w0x = B.ox + P.X(a0, v0), w0z = B.oz + P.Z(a0, v0);
       let ux = P.X(aR, vR) - P.X(a0, v0), uz = P.Z(aR, vR) - P.Z(a0, v0);
       const uL = Math.hypot(ux, uz) || 1; ux /= uL; uz /= uL;
       const ox2 = P.X(aOut, vOut) - P.X(a0, v0), oz2 = P.Z(aOut, vOut) - P.Z(a0, v0);
-      const nx = -uz, nz = ux;
-      const swingSide = (ox2 * nx + oz2 * nz) >= 0 ? 1 : -1;
+      const swingSide = (ox2 * -uz + oz2 * ux) >= 0 ? 1 : -1;
       const hw = (Math.abs(ux) * dw + Math.abs(uz) * 0.14) / 2;
       const hd = (Math.abs(uz) * dw + Math.abs(ux) * 0.14) / 2;
       const col = { minX: w0x - hw, maxX: w0x + hw, minZ: w0z - hd, maxZ: w0z + hd, y0: P.fy, y1: P.fy + H, door: true };
       B.unitDoor({
-        id: "court-cell:" + Math.round(w0x * 10) + ":" + Math.round(w0z * 10) + ":" + Math.round(P.fy * 10),
-        label: "Holding Cell",
+        id: (o.id || "court-cell") + ":" + Math.round(w0x * 10) + ":" + Math.round(w0z * 10) + ":" + Math.round(P.fy * 10),
+        label: o.label || "Holding Cell",
         x: w0x, z: w0z, floorY: P.fy, col: col,
         dirX: ux, dirZ: uz, runX: Math.abs(ux) > 0.5,
         w: dw, h: H - 0.08, hex: 0x4a525e, hinge: -1, side: swingSide,
         free: function () { return !!(CBZ.game && CBZ.game.career === "cop"); },
         leaf: function (Lw, Hh) {
-          const grp = new THREE.Group();
-          const mS = new THREE.MeshLambertMaterial({ color: 0x3a424e });
-          const mB = new THREE.MeshLambertMaterial({ color: 0x5a626e });
-          const mL = new THREE.MeshLambertMaterial({ color: 0x2a2d33 });
-          const addB = function (w, h, d, x, yy, z, m) {
-            const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m);
-            mesh.position.set(x, yy, z); grp.add(mesh);
-          };
-          addB(0.05, Hh, 0.05, 0.025, Hh / 2, 0, mS);
-          addB(0.05, Hh, 0.05, Lw - 0.025, Hh / 2, 0, mS);
-          for (const yy of [0.04, 0.9, 1.8, Hh - 0.03]) addB(Lw, 0.05, 0.04, Lw / 2, yy, 0, mS);
-          for (let bx = 0.12; bx < Lw - 0.08; bx += 0.12) addB(0.024, Hh - 0.08, 0.024, bx, Hh / 2, 0, mB);
-          addB(0.14, 0.22, 0.08, Lw - 0.1, 1.05, 0, mL);
-          return grp;
+          const l = [[0.05, Hh, 0.05, 0.025, Hh / 2, 0, 0x3a424e], [0.05, Hh, 0.05, Lw - 0.025, Hh / 2, 0, 0x3a424e], [0.14, 0.22, 0.08, Lw - 0.1, 1.05, 0, 0x2a2d33]];
+          for (const yy of [0.04, 0.9, 1.8, Hh - 0.03]) l.push([Lw, 0.05, 0.04, Lw / 2, yy, 0, 0x3a424e]);
+          for (let bx = 0.12; bx < Lw - 0.08; bx += 0.12) l.push([0.024, Hh - 0.08, 0.024, bx, Hh / 2, 0, 0x5a626e]);
+          return leafOf(l);
         },
       });
     } else {
@@ -1282,7 +1309,7 @@
       if (w.shut) { L.box(0, -0.02, top + 0.16, w.w - 0.06, gh - top - 0.22, 0.01, 0xe6e2d6); for (let i = 0; i < 8; i++) L.box(0, -0.026, top + 0.2 + i * 0.1, w.w - 0.06, 0.012, 0.004, 0xc9c4b6); L.box(0, 0.2, top + 0.04, 0.26, 0.16, 0.02, 0x2a2d31); L.box(0, 0.211, top + 0.09, 0.2, 0.05, 0.002, C.red); }
       else {                                                                                                   // the clerk's side: a screen, a keyboard, a stamp rack
         L.box(-0.3, -0.26, top + 0.04, 0.18, 0.015, 0.14, C.dark); L.box(-0.3, -0.26, top + 0.055, 0.03, 0.1, 0.03, C.dark);
-        L.box(-0.3, -0.27, top + 0.13, 0.44, 0.28, 0.03, C.dark); L.box(-0.3, -0.288, top + 0.145, 0.4, 0.24, 0.004, C.screen, { glow: true });
+        L.box(-0.3, -0.27, top + 0.13, 0.44, 0.28, 0.03, C.dark); L.box(-0.3, -0.288, top + 0.145, 0.4, 0.24, 0.004, C.screen, { glow: true, screen: "till" });
         L.box(0.25, -0.24, top + 0.04, 0.36, 0.016, 0.13, 0x2a2d31); L.box(0.6, -0.2, top + 0.04, 0.16, 0.08, 0.1, 0x55606e);
       }
       L.solid(-w.w / 2, -0.38, w.w / 2, 0.48, 0, top + 0.02);
@@ -1354,7 +1381,7 @@
     witnessStand(P.at(ac - 3.25, benchV - 0.2, 0, -1));
     { const Rp = P.at(ac + 0.6, benchV - 1.25, 0, -1);                                                          // the court reporter: a small desk, the machine on its tripod
       Rp.box(0, 0, 0.7, 1.3, 0.04, 0.6, C.oak); for (const sr of [-1, 1]) Rp.box(sr * 0.6, 0, 0, 0.05, 0.7, 0.54, C.walnut); Rp.box(0, 0.27, 0.2, 1.2, 0.5, 0.03, C.walnut);
-      Rp.box(0.3, 0, 0.74, 0.36, 0.26, 0.03, C.dark); Rp.box(0.3, -0.017, 0.75, 0.32, 0.22, 0.004, C.screen, { glow: true });
+      Rp.box(0.3, 0, 0.74, 0.36, 0.26, 0.03, C.dark); Rp.box(0.3, -0.017, 0.75, 0.32, 0.22, 0.004, C.screen, { glow: true, screen: "doc" });
       Rp.furn("chair", -0.2, -0.7, 0, 1, { tone: "exec" });
       Rp.cyl(-0.75, -0.5, 0, 0.4, 0.03, 0x1c1d20, { seg: 3 }); Rp.cyl(-0.75, -0.5, 0.03, 0.03, 0.62, C.chrome, { seg: 6 }); Rp.box(-0.75, -0.5, 0.65, 0.3, 0.1, 0.22, 0x2a2d31);
       Rp.solid(-0.65, -0.3, 0.65, 0.3, 0, 0.74); }
@@ -1473,7 +1500,7 @@
       for (let i = 0; i <= n; i++) Tn.box(-len / 2 + i * 0.95, 0.32, 0, 0.03, 1.3, 0.64, 0x8a9098);
       for (let i = 0; i < n; i++) {
         const r = -len / 2 + (i + 0.5) * 0.95;
-        Tn.box(r, 0.16, 0.76, 0.5, 0.34, 0.04, C.dark); Tn.box(r, 0.183, 0.775, 0.46, 0.3, 0.004, C.screen, { glow: true }); Tn.box(r, 0.42, 0.76, 0.3, 0.016, 0.12, 0x2a2d31);
+        Tn.box(r, 0.16, 0.76, 0.5, 0.34, 0.04, C.dark); Tn.box(r, 0.183, 0.775, 0.46, 0.3, 0.004, C.screen, { glow: true, screen: CBZ.screens && ["desk", "mail", "login", "doc"][i % 4] }); Tn.box(r, 0.42, 0.76, 0.3, 0.016, 0.12, 0x2a2d31);
         Tn.cyl(r, 0.95, 0, 0.36, 0.03, C.chrome, { seg: 5 }); Tn.cyl(r, 0.95, 0.03, 0.04, 0.44, C.chrome, { seg: 8 }); Tn.cyl(r, 0.95, 0.47, 0.34, 0.06, 0x2a2d31, { seg: 12 });
       }
       Tn.solid(-len / 2, 0, len / 2, 0.62, 0, 1.3);
@@ -1606,12 +1633,13 @@
     shellOf: shellOf,
     // the drawing kit and the props, for the files that add plans
     kit: {
+      standFlags: standFlags,
       T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
       castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
       doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
       juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, counterWall: counterWall,
-      numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain,
+      numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain, cellBars: cellBars, leafOf: leafOf,
     },
   };
 })();

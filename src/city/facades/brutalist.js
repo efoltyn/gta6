@@ -55,6 +55,7 @@
     label: "Beton Brut",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS)
     structure: "concrete",
+    skin: { field: "concrete", trim: "concrete" },
     crownsRoof: true,
     // the window: a dark anodised frame deep in a concrete reveal, no sill
     window: "deep",

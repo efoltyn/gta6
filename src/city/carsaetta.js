@@ -326,6 +326,14 @@
       B.tri(A.graphite, tip, add(foot, side, 0.032), add(rail[3], side, 0.032), side);
       B.bar(M.paint, tip, add(rail[3], side, 0.032), 0.014, 0.009, side);
     }
+    // Streamlined mirror on a short stalk at the base of the screen.
+    const z = S.doors[0].z1 - 0.071, p = sec(z).pts[P.S];
+    const foot = V(s * (p[0] - 0.022), p[1], z);
+    const end = add(foot, [s * 0.14, 0.119, -0.045]);
+    B.bar(A.graphite, foot, end, 0.049, 0.022, up);
+    const left = add(end, [-0.045 * s, 0, 0]), right = add(end, [0.148 * s, 0.01, -0.023]);
+    B.bar(track ? A.graphite : M.paint, left, right, 0.102, 0.069, up);
+    B.bar(A.chrome, add(left, rear, 0.054), add(right, rear, 0.054), 0.006, 0.048, up);
   }
 
   // Lay the light bars, intakes, grille and diffuser on the same curved end
@@ -461,7 +469,6 @@
           headlamp(B, S, loft.section, s, version, M, A);
           sidework(B, S, loft.section, s, version, M, A);
         }
-        C.cityCarKit.addMirrors(root, loft.section, S.doors[0].z1 - 0.11, version === versions.vortice ? M.trim : M.paint, M.trim, 0.92, M.chrome);
         ends(B, S, version, M, A);
         if (style === "vortice") airfoil(B, S, loft.section, M, A);
         B.hang(root);

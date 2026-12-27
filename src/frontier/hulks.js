@@ -10,11 +10,11 @@
    from the fit-out that is already there:
         warehouse        "storage": rows of racks and cartons, a washroom
         block, tenement  "empty": bare floors on every floor, a stair
-        shop             "empty": one floor, a counter's worth of nothing
+        shop             "empty": one floor, a counter's worth of nothing, its front one of the town's own
    They are lots like the crew houses (places.js): the lot is data from the start, the shell is made when one is near and
    freed behind him. Nothing is drawn twice, and nothing stands in a town that one cannot walk into.
 
-     F.derelictPlan(lot, biome)    pure: what a dead lot is { kind, storeys, fh, color, prog, opts }
+     F.derelictPlan(lot)           pure: what a dead lot is { kind, storeys, fh, color, prog, opts }
      F.derelicts(A, town, lay)     every dead lot of the layout as a lot and a streamed job; returns how many
      F.hut(K, o)                   a one-room hut on a Frame K that one walks into (port gate, airstrip office, oil control hut,
                                    border booths, prison gatehouse, the auction's pay hut, the ticket hut): four walls and the
@@ -28,14 +28,13 @@
   if(!F)return;
   const H=(x,z,s)=>C.hash01?C.hash01(x,z,s):.5;
   const BRICKS=[0x6a3f31,0x5a3a30,0x74503c,0x54423a,0x5e4a40],WARE=[0x5b3c31,0x6b5a4c,0x4f4642],BLOCK=[0x8a5c4a,0x9a7a62,0x7f6a5c,0x8d8577,0x754a3c,0xa08a70];
-  const DESERT=[0x9a8258,0x8d7a5c,0xa08a66],COLD=[0x5a4238,0x64574c,0x4c4a48];
-  F.derelictPlan=(l,biome)=>{
-    const h=k=>H(l.cx+k*1.7,l.cz-k*2.3,0xc1),kind=l.hulk||"shop",flats={stairs:true,retail:false,storefront:false,dress:{style:"brick"}};
+  F.derelictPlan=l=>{
+    const h=k=>H(l.cx+k*1.7,l.cz-k*2.3,0xc1),kind=l.hulk,flats={stairs:true,retail:false,storefront:false,dress:{style:"brick"}};
     if(kind==="warehouse")return{kind,storeys:2,fh:4.3,color:WARE[Math.floor(h(2)*3)],prog:"storage",opts:Object.assign({fh:4.3},flats)};
     if(kind==="block")return{kind,storeys:3+Math.floor(h(1)*3),fh:3.2,color:BLOCK[Math.floor(h(2)*6)],prog:"empty",opts:flats};
     if(kind==="tenement")return{kind,storeys:3+(h(1)<.45?1:0),fh:3.2,color:BRICKS[Math.floor(h(2)*5)],prog:"empty",opts:flats};
-    const desert=biome==="desert",pal=desert?DESERT:COLD;
-    return{kind:"shop",storeys:1,fh:3.2,color:pal[Math.floor(h(3)*3)],prog:"empty",opts:{retail:true,stairs:false,dress:desert?{style:"mainstreet",flavor:"desert"}:{style:"brick"}}};
+    // a shop: dealt with the open ones on its street (towns.js fronts())
+    const f=l.front;return{kind:"shop",storeys:1,fh:f.fh,color:f.wall,prog:"empty",opts:Object.assign({reach:f.reach},f.opts),front:f};
   };
   F.hut=(K,o)=>{
     const x=o.x,z=o.z,w=o.w,d=o.d,h=o.h,y=o.y||0,t=o.t||.22,dw=o.dw||1.1,dh=o.dh||2.2,at=o.at||0,face=o.face||"z-",X=face[0]==="x",L=X?d:w,D=X?w:d,wall=o.wall,leaf=o.leaf||wall,iron=o.iron||leaf,floor=o.floor||wall;
@@ -93,11 +92,11 @@
   F.derelicts=(A,town,lay)=>{
     let n=0;
     for(const l of lay.dead){
-      const p=F.derelictPlan(l,lay.def.biome),w=l.w-1,d=l.d-1,dn=l.door.nx,dz=l.door.nz;
+      const p=F.derelictPlan(l),w=p.front?p.front.w:l.w-1,d=p.front?p.front.d:l.d-1,dn=l.door.nx,dz=l.door.nz;
       // the lot as a record, like a crew house: what far systems and the far copy read before the shell stands
       const bd={name:{warehouse:"Warehouse",block:"Walk-up block",tenement:"Tenement",shop:"Empty shop"}[p.kind],sign:p.color,w,d,side:l.doorSide,storeys:p.storeys,shop:false,derelict:true,
         door:{x:l.door.x+dn*1.6,z:l.door.z+dz*1.6,nx:dn,nz:dz},
-        far:{storeys:p.storeys,color:C.cityGradeHex?C.cityGradeHex(p.color):p.color,facade:"office",masonry:true,isHouse:false,roof:"flat",style:null,fh:p.fh}};
+        far:{storeys:p.storeys,color:C.cityGradeHex?C.cityGradeHex(p.color):p.color,facade:"office",masonry:true,isHouse:false,roof:p.front?p.front.roof:"flat",style:null,fh:p.fh}};
       const lot={cx:l.cx,cz:l.cz,w:l.w,d:l.d,kind:"vacant",district:"frontier"+town.id,town:town.name,grid:false,building:bd};
       l.lot=lot;A.lots.push(lot);n++;
       const raise=()=>{

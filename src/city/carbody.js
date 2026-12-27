@@ -310,7 +310,10 @@
         const by = top(rp[0]) + (i && dome ? dome * (1 - g) * sstep((z - S.zCowl + 0.02) / 0.3) * sstep((zN - z - 0.10) / 0.4) : 0);
         pts[P.G1 + i] = [rp[0], by + (rp[1] - by) * g];
       }
-      if (S.sculpt) { S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye }); return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch }; }
+      if (S.sculpt) S.sculpt(z, pts, { a: aAmt, g: g, W2: W2, yb: yb, ye: ye });
+      // the arch's inner wall ends under the skin: where the hood lies low between two high wings it stood out of it
+      if (inArch) pts[P.Wi][1] = Math.max(yb, Math.min(pts[P.Wi][1], upperY({ pts: pts }, pts[P.Wi][0]) - 0.02));
+      if (S.sculpt) return { pts: pts, g: g, z: z, hwLow: Math.max(pts[P.F][0], pts[P.M][0]), hwS: pts[P.S][0], yEdge: pts[P.G0][1], yB: yb, xG0: pts[P.G0][0], inArch: inArch };
       return { pts: pts, g: g, z: z, hwLow: hwLow, hwS: hwS, yEdge: ye, yB: yb, xG0: xG0, inArch: inArch };
     }
     return {
@@ -657,6 +660,11 @@
         lacc.dark.tri(ia, ic, ib, nn[0].map((v) => -v), nn[2].map((v) => -v), nn[1].map((v) => -v));
       }
     }
+    /* THE PILLAR BEHIND THE LAST SIDE GLASS HAS TWO SIDES. The skin is seen from outside only:
+       through the back window the far one was not there, and the roof stood on air. (A van,
+       whose blind wall is its hold, lines that itself.) */
+    const lined = !S.open && S.sideGlassR != null && S.sideGlassR < zRoofR + 0.45;
+    const blind = (s, b, m) => lined && (b === 9 || b === 10) && (m === "paint" || m === "paintU") && Math.min(secs[s].g, secs[s + 1].g) > 0.02 && (zs[s] + zs[s + 1]) / 2 < S.sideGlassR;
     for (let side = -1; side <= 1; side += 2) {
       for (let s = 0; s < NS - 1; s++) {
         if ((s & 7) === 7) yield;
@@ -668,10 +676,13 @@
           if (cellLid(s, b)) { lidCell(q, n, m === "paintU" ? "paint" : m); continue; }
           // the wells close toward the cabin too: a tyre never shows past the end of the dash
           if ((b === P.A || b === P.Wi) && (secs[s].inArch || secs[s + 1].inArch)) [[0, 2, 1], [0, 3, 2]].forEach((t) => { if (triArea2(q[t[0]], q[t[1]], q[t[2]]) > 1e-9) acc.under.tri(q[t[0]], q[t[1]], q[t[2]]); });
-          else if (b === P.Wi && zs[s] < S.zCowl && zs[s] > zDeck) quadDir(acc.under, q[0], q[1], q[2], q[3], [0, 1, 0]);      // (and the pan beside the cabin's floor)
           const dst = m === "glass" ? gPanes[glassPaneKey(s, b, side)] : acc[m];
           if (triArea2(q[0], q[1], q[2]) > 1e-9) dst.tri(q[0], q[1], q[2], n[0], n[1], n[2]);
           if (triArea2(q[0], q[2], q[3]) > 1e-9) dst.tri(q[0], q[2], q[3], n[0], n[2], n[3]);
+          if (blind(s, b, m)) for (const t of [[0, 2, 1], [0, 3, 2]]) {
+            const c = t.map((k) => { const f = n[k] || faceN(q[0], q[1], q[2]); return q[k].map((v, i) => v - f[i] * 0.022); });
+            if (triArea2(c[0], c[1], c[2]) > 1e-9) acc.trim.tri(c[0], c[1], c[2]);
+          }
         }
       }
     }
@@ -938,7 +949,7 @@
         const e = inw(a), f = inw(b);
         if (floorY < e[1] - 0.02) quadDir(acc.under, e, f, [f[0], floorY, f[2]], [e[0], floorY, e[2]], [side, 0, 0]);
         const c = V(s0, P.G1, side), dd = V(s1, P.G1, side);
-        if (!S.open) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);
+        if (!S.open && !(S.gull && zs[s0] < zRoofF - 1e-6)) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);      // (a gullwing takes the roof along: there is no header)
       }
       // BACKING behind the vertical shut lines: a black flange at the jamb's
       // depth, 3 cm into the opening, so looking straight into the gap finds
@@ -1179,11 +1190,11 @@
       const xy = (sideX(sec(z), y + h) - sideX(sec(z), y - h)) / (2 * h);
       const xz = (sideX(sec(z + h), y) - sideX(sec(z - h), y)) / (2 * h);
       const n = [side, -xy, -xz], l = Math.hypot(n[0], n[1], n[2]);
-      return { p: [side * x, y, z + (S.ends ? sw(x, z, y) : 0)], n: [n[0] / l, n[1] / l, n[2] / l] };
+      return { p: [side * x, y, z + sw(x, z, y)], n: [n[0] / l, n[1] / l, n[2] / l] };
     }
     // a point of the flat (or bowed) face of an end
     const facePt = (x, y, z, dz) => {
-      if (!S.ends) return { p: [x, y, z], n: [0, 0, dz] };
+      if (!S.sweep) return { p: [x, y, z], n: [0, 0, dz] };
       const e = 0.01, D = (a, b) => sw(a, z, b);
       return { p: [x, y, z + D(x, y)], n: unit([-(D(x + e, y) - D(x - e, y)) / (2 * e) * dz, -(D(x, y + e) - D(x, y - e)) / (2 * e) * dz, dz]) };
     };
@@ -1275,9 +1286,11 @@
       // -- COWL: the dark grille panel between the hood's rear edge and the
       //    windscreen, the full width of the glass
       const xc = sec(S.zCowl + 0.01).xG0 * 0.93, zc0 = S.zCowl + 0.006, zc1 = zH0 - 0.004;
-      const xs = range(-xc, xc, 0.1);
+      // (it runs out to a point under each A-pillar: cut off square it was a grey plate lying on the wing)
+      const xs = [-xc, -xc * 0.97].concat(range(-xc * 0.92, xc * 0.92, 0.1), [xc * 0.97, xc]);
+      const zcF = (x) => lerp(zc1, zc0 + 0.004, Math.pow(Math.abs(x) / xc, 5));
       for (let i = 0; i + 1 < xs.length; i++) {
-        const A = topPt(xs[i], zc0), B = topPt(xs[i + 1], zc0), C = topPt(xs[i + 1], zc1), D = topPt(xs[i], zc1);
+        const A = topPt(xs[i], zc0), B = topPt(xs[i + 1], zc0), C = topPt(xs[i + 1], zcF(xs[i + 1])), D = topPt(xs[i], zcF(xs[i]));
         const lift = (q) => q.p.map((v, k) => v + q.n[k] * OFF);
         const a = lift(A), b = lift(B), c = lift(C), d = lift(D);
         const f = faceN(a, b, c);
@@ -1287,7 +1300,7 @@
       // cowl slats: three thin lines across it read as a grille at 5 m
       for (let k = 1; k <= 2; k++) {
         const z = lerp(zc0, zc1, k / 3);
-        strip(range(-xc * 0.9, xc * 0.9, 0.1).map((x) => { const q = topPt(x, z); q.p[1] += 0.002; return q; }), 0.004);
+        strip(range(-xc * 0.8, xc * 0.8, 0.1).map((x) => { const q = topPt(x, z); q.p[1] += 0.002; return q; }), 0.004);
       }
     }
 

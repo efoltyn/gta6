@@ -34,6 +34,15 @@
       exits:[[d.x,d.z,d.nx,d.nz],...[-1,1].map(s=>{const w=(d.nx?l.d:l.w)/2;return[l.cx+tx*s*w,l.cz+tz*s*w,tx*s,tz*s];}),[l.cx-d.nx*l.w/2,l.cz-d.nz*l.d/2,-d.nx,-d.nz]]
         .map((q,k)=>({x:q[0],z:q[1],nx:q[2],nz:q[3],rear:k===3})).filter((q,k)=>{const x=q.x+q.nx*1.8,z=q.z+q.nz*1.8;return!k||!solid.some(o=>o!==l&&Math.abs(o.cx-x)<o.w/2+1&&Math.abs(o.cz-z)<o.d/2+1);}).filter((q,k,L)=>!q.rear||L.length<3),car};     // (from behind the house only when no side is free: nobody finds his way round two corners)
   };
+  // its place at the kerb is marked out for it: three lines and a sign on the pavement (K: the town's own kit, at x0, z0)
+  F.lawBay=(K,A,i,x0,z0)=>{
+    const p=F.lawPlan(i),q=p&&p.car;if(!q)return;const d=p.lot.door,s=Math.sin(q.face),c=Math.cos(q.face),o=(d.nx*c-d.nz*s)<0?-1:1,at=(a,b)=>[q.x+s*a+c*o*b,q.z+c*a-s*o*b];      // (a along the kerb, b out into the street)
+    const paved=F.layoutOf(i).lanes.some(l=>l.name===p.lot.street);
+    if(paved){const line=(a,b,w,l)=>{const [x,z]=at(a,b);K.box("clA",x-x0,.076,z-z0,w,.012,l,q.face);};line(0,1.22,.1,6.1);line(3,.02,2.5,.1);line(-3,.02,2.5,.1);}
+    const far=a=>{const [x,z]=at(a,-1.75);return Math.hypot(x-d.x,z-d.z);},[x,z]=at(far(3.3)>far(-3.3)?3.3:-3.3,-1.75),t=/POLICE/i.test(p.name)?"POLICE":"SHERIFF",f=Math.atan2(c*o,-s*o);
+    K.cyl("steel",x-x0,1.15,z-z0,.03,.03,2.3,8);K.solid(x-x0-.05,x-x0+.05,z-z0-.05,z-z0+.05,0,2.3);
+    F.board&&F.board(A,t+" ONLY",.62,.3,x+c*o*.04,2.08,z-s*o*.04,f,"#f2f0ea","#1d3a7a");
+  };
   F.lawAt=(x,z)=>{
     // whose ground it is, his police: nobody comes over a border for it (lands.js)
     if(F.lands){const i=F.lands.at(x,z);if(i===0||i===F.lands.KESH)return null;const p=i>0?F.lawPlan(i):null;if(i>0)return p;}
@@ -50,12 +59,14 @@
     return{x:(w||p).x,z:(w||p).z,name:p.name,sheriff:p,full:!w||mine(p,false).length+(RUNS.some(r=>r.p===p&&r.phase==="go")?2:0)>=OUT[Math.max(0,Math.min(5,stars|0))],
       lot:{cx:w?w.x-w.nx:l.cx,cz:w?w.z-w.nz:l.cz,building:{door:{x:p.x,z:p.z,nx:l.door.nx,nz:l.door.nz},h:4.2}}};
   };
-  /* EVERY COUNTRY ITS OWN POLICE: what they are called, the shirt, the trousers (the last: Kesh's, on the other side of the fence) */
-  const FORCE=[["Federal officer",0x3d5a8c,0x1b2a44],["Salt ranger",0xb9734f,0x4a3a30],["Valley warden",0x4d7a54,0x2d3a2e],["Constable",0x8fb4d4,0x26334a],["Harbour guard",0x23376b,0x16203c],["Gendarme",0x1f8a88,0x20303a],["Military police",0x5d6b75,0x24282c],["Oil police",0xd0a53a,0x1f1f20],
-    ["Territory ranger",0xa03038,0x1d1c1e],["Union marshal",0x7a2f3f,0x33302e],["Wells warden",0xd98a3c,0x27324f],["Bend watchman",0xa06a40,0x2a2522],["Port guard",0xe6e2d6,0x0f5f66],["Orchard warden",0x86a94c,0x4a4030],["City officer",0x6f63a8,0x272545],["Compact ranger",0x55632f,0x2e3222],["Island constable",0xcfd8dc,0x23405c],["Border soldier",0xc2a878,0x8a744c]],UNI=[];
-  function uniform(i){if(UNI[i])return UNI[i];const K=C.cityOutfitCatalog&&C.cityOutfitCatalog(),b=K&&K.sheriff,f=FORCE[i];if(!b||!f)return null;const d=f[2];return UNI[i]=Object.assign({},b,{name:f[0]+"'s uniform",capColor:d,colors:Object.assign({},b.colors,{torso:f[1],arms:f[1],collar:d,legs:d})});}
-  F.forceName=i=>FORCE[i]?FORCE[i][0]:"Deputy";
-  F.deputize=(c,st)=>{const i=(st.sheriff||st).town;c._office=i;c.job="sheriff's deputy";c.name=F.forceName(i);const u=uniform(i);if(u)c._wornOutfit=u;if(C.cityRedressPed){try{C.cityRedressPed(c);}catch(e){}}return c;};
+  /* EVERY COUNTRY ITS OWN POLICE: the shirt and the trousers of each (the last: Kesh's, on the other side of the fence).
+     What they are called is the sign over their door: a sheriff has deputies, everybody else has officers. */
+  const FORCE=[[0x3d5a8c,0x1b2a44],[0xb9734f,0x4a3a30],[0x4d7a54,0x2d3a2e],[0x8fb4d4,0x26334a],[0x23376b,0x16203c],[0x1f8a88,0x20303a],[0x5d6b75,0x24282c],[0xd0a53a,0x1f1f20],[0xa03038,0x1d1c1e],[0x7a2f3f,0x33302e],[0xd98a3c,0x27324f],[0xa06a40,0x2a2522],[0xe6e2d6,0x0f5f66],[0x86a94c,0x4a4030],[0x6f63a8,0x272545],[0x55632f,0x2e3222],[0xcfd8dc,0x23405c],[0xc2a878,0x8a744c]],UNI=[];
+  const rank=i=>{const p=F.places[i]&&F.lawPlan(i),t=p&&C.cityLawOffice&&C.cityLawOffice({kind:"security",name:p.name});return t?t.rank:"Officer";};
+  function uniform(i){if(UNI[i])return UNI[i];const K=C.cityOutfitCatalog&&C.cityOutfitCatalog(),b=K&&K.sheriff,f=FORCE[i];if(!b||!f)return null;const [s,d]=f;return UNI[i]=Object.assign({},b,{name:rank(i)+"'s uniform",capColor:d,colors:Object.assign({},b.colors,{torso:s,arms:s,collar:d,legs:d})});}
+  // the uniform alone (the one behind the desk: city/peds.js)
+  F.lawDress=(c,i)=>{const u=uniform(i);if(!u)return false;c._wornOutfit=u;if(C.cityRedressPed){try{C.cityRedressPed(c);}catch(e){}}return true;};
+  F.deputize=(c,st)=>{const i=(st.sheriff||st).town;c._office=i;c.job="sheriff's deputy";c._rankWord=rank(i);c.name=C.cityBadgeName?C.cityBadgeName(c):c._rankWord;F.lawDress(c,i);return c;};
   /* THE WAY OVER A TOWN'S STREETS from one place to another: its own lines and the
      highways through it, joined where one runs into the other; the shortest, kept to
      the right. Points {x, z}, or null.                                              */
