@@ -1737,6 +1737,7 @@
         hand.visible = T.vis; arm.visible = T.vis;
         if (!T.vis) continue;
         FPH.setPose(hand, T.curl);
+        FPH.wearBody(hand);
         _aW.set(T.x, T.y, T.z);
         shoulderVm(i, _aS);
         elbowFor(i, _aW, _aS, defaultPole(side, T.hook, _poleArr), FPH.bodyArmLens ? FPH.bodyArmLens(HAND_K, undefined, side) : ARM_FIST, _aE);
@@ -1884,6 +1885,7 @@
   let armDt = 0;
   function gunArm(i, hand, arm) {
     const k = armSolve(i, hand, armDt);
+    FPH.wearBody(hand);
     FPH.poseArm(arm, _aW, _aE, _aS, _aQ, k);
   }
   /* WHAT A WRIST CAN DO. The hand's angle off its forearm, decomposed the

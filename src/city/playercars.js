@@ -1977,6 +1977,7 @@
           r.roll = Math.max(RIM_ROLL[0], Math.min(RIM_ROLL[1], r.roll + Math.atan2(A.cross(B).dot(T), A.set(0, 0, 1).applyQuaternion(Q).addScaledVector(T, -A.dot(T)).dot(B))));
         }
         r.hand.position.copy(W); r.hand.quaternion.copy(Q);
+        FPH.wearBody(r.hand);
         FPH.poseArm(r.arm, W, E, S, Q, 1);
       }
     };

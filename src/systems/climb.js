@@ -172,12 +172,14 @@
     if (foot) foot.rotation.x += (-(th + k) + 0.08 - foot.rotation.x) * w;
   }
   /* A HAND SHUT ROUND A BAR (character.js charArmTo.plant): `world` its middle, _hn where
-     the back of the hand is, _hf the way the fingers go over it. */
+     the back of the hand is, _hf the way the fingers go over it. It opens as it leaves a rung
+     and shuts on the next (m: 0 on one .. 1 half way between). */
   const _hn = new THREE.Vector3(), _hf = new THREE.Vector3();
-  function armTo(ch, arm, world, w) {
+  function barHand(m) { return m > 0.4 ? "hold46" : m > 0.12 ? "hold34" : "grip"; }
+  function armTo(ch, arm, world, w, m) {
     const A = CBZ.charArmTo;
     if (!A || !A.plant) return;
-    if (w > 0.01) A.plant(ch, world, arm, _hn, _hf, w, "grip");
+    if (w > 0.01) A.plant(ch, world, arm, _hn, _hf, w, barHand(m || 0));
     else if (ch.setHandPose) ch.setHandPose(arm, "relaxed");
   }
   function onRung(L) { _hn.set(L.nx, 0, L.nz); _hf.set(0, 1, 0); }
@@ -230,9 +232,9 @@
       return _c;
     };
     if (hA > L.iMax) onStile(L, C.sRA); else onRung(L);
-    armTo(ch, "r", limb(hA, grip(hA) * C.sRA, 0, 0, 0.11 * _pa.m), w);
+    armTo(ch, "r", limb(hA, grip(hA) * C.sRA, 0, 0, 0.11 * _pa.m), w, _pa.m);
     if (hB > L.iMax) onStile(L, C.sLA); else onRung(L);
-    armTo(ch, "l", limb(hB, grip(hB) * C.sLA, 0, 0, 0.11 * _pb.m), w);
+    armTo(ch, "l", limb(hB, grip(hB) * C.sLA, 0, 0, 0.11 * _pb.m), w, _pb.m);
     // feet: the ankle over the rung, the ball of the foot on it; the floor
     // (index -1) is stood on a pace back from the rails
     legTo(ch, "ll", limb(fA, 0.12 * C.sLL, fA < 0 ? 0.22 : 0.10, fA < 0 ? 0.09 : 0.085, 0.10 * _pa.m), w);
@@ -806,7 +808,7 @@
         the body faces, and the "grip" curl.
      ================================================================ */
   const FP = { _plants: ["r", "l"].map(function (arm) { return { arm: arm, p: new THREE.Vector3(), w: 0, bk: new THREE.Vector3(), fg: new THREE.Vector3(), pose: "grip" }; }), dirX: 0, dirZ: 1, curl: "grip" };
-  function fpHold(i) { FP._plants[i].bk.copy(_hn); FP._plants[i].fg.copy(_hf); }
+  function fpHold(i, m) { const P = FP._plants[i]; P.bk.copy(_hn); P.fg.copy(_hf); P.pose = barHand(m || 0); }
   function fpSource() {
     const C = LIVE.get(PLAYER);
     if (!C || C.ph === "fall" || !(C.w > 0.05)) return null;
@@ -828,7 +830,7 @@
       };
       set(FP._plants[0].p, hA, 0.17 * C.sRA, _pa.m);
       set(FP._plants[1].p, hB, 0.17 * C.sLA, _pb.m);
-      onRung(L); fpHold(0); fpHold(1);
+      onRung(L); fpHold(0, _pa.m); fpHold(1, _pb.m);
     }
     FP._plants[0].w = FP._plants[1].w = C.w;
     return FP;

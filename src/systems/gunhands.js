@@ -1155,7 +1155,7 @@
   let blend = 0, drove = false;
   const seen = { pass: 0, drive: 0, why: "never ran" };
   const _sh = new THREE.Vector3(), _fwd = new THREE.Vector3();
-  const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3();
+  const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3(), _sp0 = new THREE.Vector3();
   function release(ch) {
     blend = 0;
     // hand the off hand back ONCE: a per-frame "relaxed" here fought every
@@ -1250,9 +1250,8 @@
         GH.lowReady(ch, prop);
         seen.why = "low ready";
       }
-      // where the solve put the gun (the support hand is on it there)
-      prop.updateWorldMatrix(true, false);
-      _m0.copy(prop.matrixWorld);
+      // where the solve has the support hand on the gun
+      GH.supportPoint(ch, prop, _sp0);
       /* OFF THE GROUND WITH THE HANDS. The cached hold knows nothing about
          the floor; entities/character.js gunGroundRest measures how far the
          drawn gun must come up to clear it and publishes the lift. Spend it
@@ -1275,15 +1274,13 @@
          (actorweapons.js seatBlended) and that turn can tip the stock 1-2 cm
          into the chest on a steep down-aim (gun-hold-check, aim-down). */
       gunOffBody(ch, prop, aimed, false);
-      /* THE SUPPORT HAND STAYS WHERE THE SOLVE PUT IT unless the gun really
-         moved (the trim is a fraction of a degree: the hand is still on the
-         gun). Only a stand-off off the chest re-lands it: a fresh solve from
-         here finds a worse local answer than the cached one. */
-      prop.updateWorldMatrix(true, false);
-      _tp.setFromMatrixPosition(prop.matrixWorld);
-      _t.setFromMatrixPosition(_m0);
-      if ((_tp.distanceTo(_t) > 0.012 || Math.abs(prop.userData._pumpDz || 0) > 0.002) && GH.specOf(prop) && GH.specOf(prop).sup) {
-        GH.supportPoint(ch, prop, _sp);
+      /* THE SUPPORT HAND STAYS WHERE THE SOLVE PUT IT unless its place on the
+         gun really moved: a stand-off off the chest, a barrel swung round
+         ahead of a body that is still turning. A fresh solve from here finds a
+         worse local answer than the cached one, so a trim of a fraction of a
+         degree leaves the hand alone. */
+      GH.supportPoint(ch, prop, _sp);
+      if ((_sp.distanceTo(_sp0) > 0.012 || Math.abs(prop.userData._pumpDz || 0) > 0.002) && spec.sup) {
         const floorY = floorUnder(_sp);
         const gap = GH.support(ch, prop, 1, 0, 3, floorY);
         if (gap != null && gap > GH.LANDED) { GH.supportLand(ch, prop, 1, GH.LANDED, 6, floorY); seen.slid = 1; }
@@ -1424,7 +1421,7 @@
   /* The hold is laid over the animated arms: while it is coming in (blend
      rising from 0 as the gun comes up) the arms travel there from where the
      animation had them this frame, instead of snapping. */
-  const _eq = new THREE.Quaternion(), _m0 = new THREE.Matrix4();
+  const _eq = new THREE.Quaternion();
   /* THE BARREL ON THE CROSSHAIR, WITHOUT RE-SOLVING THE ARM. The pitch table
      (gunHold.pitchNpc, 0.05 rad levels blended) and the camera's parallax
      leave the barrel a fraction of a degree off the aim; turn the gun about

@@ -95,8 +95,9 @@
      frame onto a trigger instead of round the grip. */
   const T_REST = [[-0.40, -0.46, -0.79], [-0.20, -0.50, -0.84], [-0.08, -0.46, -0.88]];
   const T_OPEN = [[-0.72, -0.22, -0.66], [-0.58, -0.14, -0.80], [-0.48, -0.08, -0.87]];
-  const T_FIST = [[-0.26, -0.72, -0.64], [0.50, -0.42, -0.76], [0.93, 0.02, -0.36]];
-  const FIST = [[1.50, 1.88, 1.10], [1.55, 1.90, 1.10], [1.57, 1.90, 1.10], [1.56, 1.88, 1.05]];
+  const T_FIST = [[-0.19, -0.60, -0.78], [0.62, -0.48, -0.62], [0.96, 0.08, -0.26]];
+  // (no two fingers curl alike: each shuts the gap the next one leaves, so nothing shows through a fist)
+  const FIST = [[1.56, 1.88, 0.92], [1.54, 1.92, 1.12], [1.61, 1.86, 0.76], [1.61, 1.88, 0.84]];
   const T_ALONG = [[-0.30, -0.72, -0.62], [-0.10, -0.30, -0.95], [-0.05, -0.16, -0.99]];
   const T_PINCH = [[-0.48, -0.55, -0.68], [-0.10, -0.62, -0.78], [0.10, -0.55, -0.83]];
   const POSES = {
@@ -942,8 +943,9 @@
   }
 
   // ------------------------------------------------------------ objects
-  /* A FIRST-PERSON HAND IS THE PLAYER'S OWN: the kind of hand, the skin, the glove and the ink his body has on now, asked
-     as it is drawn. `like`, the material it was made with, lends its render flags, and shows where there is no body. */
+  /* A FIRST-PERSON HAND IS THE PLAYER'S OWN: the kind of hand, the skin, the glove and the ink his body has on now. Whoever
+     poses a hand each frame dresses it there; one nobody poses is dressed as it is drawn, which shows from the next frame.
+     `like`, the material it was made with, lends its render flags, and shows where there is no body. */
   function playerKind() {
     const c = CBZ.playerChar, p = c && c.parts && c.parts.ra, m = p && p.userData && p.userData.cap;
     return m && m.userData.handKind || "man";
@@ -954,11 +956,9 @@
     const want = bodyHandMaterial(u.side, u.like) || u.like, cur = h.material;
     // (entities/tattoo.js puts its own twin over the one it found)
     if (cur !== want && !(cur && cur.userData && cur.userData.cbzFp && u.inkBase === want)) h.material = want;
+    if (CBZ.tattoo && CBZ.tattoo.fpSync) CBZ.tattoo.fpSync(h);
   }
-  function AS_DRAWN() {
-    wearBody(this);
-    if (CBZ.tattoo && CBZ.tattoo.fpSync) CBZ.tattoo.fpSync(this);
-  }
+  function AS_DRAWN() { wearBody(this); }
   function makeHand(side, pose, material) {
     const kind = playerKind(), m = new THREE.Mesh(handGeometry(side, pose, kind), material);
     m.name = side < 0 ? "fp_hand_l" : "fp_hand_r";
@@ -968,6 +968,7 @@
     m.userData.like = material;
     m.castShadow = false;
     m.onBeforeRender = AS_DRAWN;
+    wearBody(m);
     return m;
   }
   function setPose(hand, pose) {

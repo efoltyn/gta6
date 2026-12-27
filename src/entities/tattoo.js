@@ -1811,7 +1811,7 @@
       }
     }
     const tex = key ? ready("fphand", key) : null;
-    if (ch && CBZ.lookTex) CBZ.lookTex.wear(ch, "ink-fp" + mesh.id, tex ? "ink:fphand|" + key : null);
+    if (ch && CBZ.lookTex) CBZ.lookTex.wear(ch, mesh.userData.inkId || (mesh.userData.inkId = "ink-fp" + mesh.id), tex ? "ink:fphand|" + key : null);
     if (!tex) { if (mesh.material !== base) mesh.material = base; return; }
     const id = base.uuid + "|" + tex.userData.cbzInk;
     let m = FPM.get(id);

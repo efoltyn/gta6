@@ -969,6 +969,7 @@
       _hC[0] = _hF.x; _hC[1] = _hF.y; _hC[2] = _hF.z;
       e = FPH.math.clampFore(_hB, e, _hC, 0.75, 0.265 * k);
       _hE.set(e[0], e[1], e[2]);
+      FPH.wearBody(hand);
       FPH.poseArm(h.arm, _hW, _hE, _hS, _hQ, k);
     }
   }

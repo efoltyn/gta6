@@ -36,13 +36,17 @@ CBZ.lab.kit("fpgun", {
     W.guns = P.gun === "none" ? [] : String(P.gun).split(",");
     // (some guns are sold in the city only)
     if (W.guns.some(function (id) { const w = CBZ.weaponById(id); return w && w.cityOnly; })) CBZ.game.mode = "city";
-    if (W.guns.length && CBZ.unlockWeapon) CBZ.unlockWeapon(W.guns[0], { select: true });
-    CBZ.game.cityHolstered = CBZ.game.prisonHolstered = P.gun === "none";
-    const tp = P.view === "tp";
+    const tp = P.view === "tp", first = CBZ.weaponById(W.guns[0]), club = tp && first && first.melee;
+    if (W.guns.length && CBZ.unlockWeapon && !club) CBZ.unlockWeapon(W.guns[0], { select: true });
+    CBZ.game.cityHolstered = CBZ.game.prisonHolstered = !!club || P.gun === "none";
     if (tp) {
       CBZ.game.mode = "city";
-      const w = CBZ.weaponById(W.guns[0]);
-      if (w && w.melee) { CBZ.game.cityMeleeWeapon = W.guns[0]; CBZ.game.cityHolstered = true; }
+      if (club) CBZ.game.cityMeleeWeapon = W.guns[0];
+      // (his gun goes where the lens looks: over his right shoulder, as the game has it)
+      W.every(function () {
+        const y = CBZ.cam.yaw, p = CBZ.playerChar.group.position, c = CBZ.camera, s = Math.sin(y), k = Math.cos(y);
+        c.position.set(p.x + 2.4 * s + 0.45 * k, p.y + 1.75, p.z + 2.4 * k - 0.45 * s); c.lookAt(c.position.x - s, c.position.y - 0.06, c.position.z - k); c.updateMatrixWorld(true);
+      });
       if (P.walk) W.every(function () { CBZ.player.speed = 1.4; });
     }
     if (CBZ.setFPS) CBZ.setFPS(!tp);
@@ -67,7 +71,7 @@ CBZ.lab.kit("fpgun", {
   },
   probe: function (W) {
     const m = CBZ.fpsWeaponModels && CBZ.fpsWeaponModels[CBZ.fps.weapon], u = (m && m.userData) || {}, tri = function (o) { const g = o && o.geometry; return g ? Math.round((g.index ? g.index.count : g.attributes.position.count) / 3) : 0; };
-    const ms = W.ms.slice(10).sort(function (a, b) { return a - b; });
-    return { ok: !!CBZ.fps.active !== (W.P.view === "tp"), summary: "first person " + !!CBZ.fps.active + ", " + (CBZ.currentGun() ? CBZ.currentGun().id || CBZ.currentGun().key : "no gun") + "; firing hand " + tri(u.fpFire) + " triangles, support " + (u.fpSupport && u.fpSupport.visible ? tri(u.fpSupport) : "away") + "; a frame " + (ms[ms.length >> 1] || 0).toFixed(1) + " ms" };
+    const ms = W.ms.slice(10).sort(function (a, b) { return a - b; }), A = W.P.view === "tp" && CBZ.gunHandAudit && CBZ.gunHandAudit();
+    return { ok: !!CBZ.fps.active !== (W.P.view === "tp"), summary: "first person " + !!CBZ.fps.active + ", " + (CBZ.currentGun() ? CBZ.currentGun().id || CBZ.currentGun().key : "no gun") + "; firing hand " + tri(u.fpFire) + " triangles, support " + (u.fpSupport && u.fpSupport.visible ? tri(u.fpSupport) : "away") + "; a frame " + (ms[ms.length >> 1] || 0).toFixed(1) + " ms" + (A && A.gap != null ? "; " + (A.why || "both hands on it, the support palm " + (A.holdGap * 1000).toFixed(0) + " mm off") : "") };
   },
 });
