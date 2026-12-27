@@ -3099,18 +3099,17 @@
         const cur = st.ped.char.driveSteer || 0;
         st.ped.char.driveSteer = cur + (target - cur) * 0.18;
       }
-      if (!st.blob) continue;
       // a promoted seat shows its rig, not its blob; a seat somebody LEFT is
       // empty for good — the fact changed, so the glass must change with it.
-      // A promoted driver already had a visible body. Keep the seated model
-      // until his outfit finishes in the background, then swap in place. The
-      // street spawn gate otherwise waits for us to look away from his face.
-      const p = st.slot === "driver" && st.ped;
+      // A named crew has no placeholder mesh. Release the street spawn latch
+      // inside the cabin as soon as each rider's outfit is ready, even then.
+      const p = st.ped;
       if (on && p && !p.dead && p._spawnHidden && p.inCar === c && !st.gone &&
           p._npcAttached && !p._tailorJ && p.group?.parent === seatFrame(c)) {
         p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
         CBZ.npcLife?.syncAttached?.(p, .25);
       }
+      if (!st.blob) continue;
       const want = on && !st.gone && (!st.ped || !!(p && !p.dead && p._spawnHidden));
       if (st.blob.visible !== want) st.blob.visible = want;
     }
@@ -5536,7 +5535,6 @@
     let animated = false;
     if (wasSeated && !p.dead && !opts.crawl && CBZ.boardingAlight) {                        // (nobody steps down from a car on its roof)
       try {
-        if (opts.victim && p._spawnHidden) p._tailorJ?.finish?.();
         animated = CBZ.boardingAlight(p, c, slot, {
           onDone: opts.keepTarget ? fleeFromDoor : null,
           fast: !!opts.fast,
@@ -5544,6 +5542,14 @@
           leaveOpen: opts.leaveOpen !== false,
           exit: exitAt,
         });
+        // Detaching restores the pedestrian's visibility from before seating.
+        // Roadside crews can even board and step out in the same tick. Reveal
+        // them while the exit still has them inside the cabin, before aopen.
+        if (animated) {
+          p._spawnHidden = false; p._hidT = 0; p.group.visible = true;
+          showBoardingCar(c);
+          if (p._tailorJ && !p._tailorJ.done) p._tailorJ.finish?.();
+        }
       } catch (e) {}
     }
     if (!animated && opts.keepTarget) fleeFromDoor(p, c);
