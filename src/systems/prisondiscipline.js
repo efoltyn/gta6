@@ -78,7 +78,7 @@
 
   // capture.js, once he is behind his own door (or, at the top of the ladder, caught going over)
   S.filed = function (W, gd) {
-    if (!W || !S.plain() || S.busy()) return;
+    if (!W || !S.rec || !S.plain() || S.busy()) return;
     const rec = S.rec, before = rec.writeups.filter(upheld).length;
     const w = { t: W.t, line: charge(W), kind: W.kind, verdict: "pending", hours: 0, plea: "", W: W };
     rec.writeups.push(w);
@@ -385,6 +385,7 @@
   }
   function when(t) {
     const day = function (u) { return Math.floor((u + 6) / 24); }, d = day(t) - day(S.hours()), h = (t + 6) % 24;
+    if (d === 1 && h < 5) return h < 1 ? "at midnight" : "tonight, at " + S.clock(t);
     return d <= 0 ? "at " + S.hourWord(h) + (h >= 18 ? " tonight" : "") : (d === 1 ? "tomorrow" : S.weekday(t)) + " at " + S.clock(t);
   }
   // what comes to the door next: a meal, his hour out, or the end of it
@@ -427,28 +428,44 @@
      forgotten which way you spoke to him. */
   function hear(line, secs) { if (CBZ.speech && CBZ.speech.say) CBZ.speech.say(VOICE, line, { headY: 0, wall: true, ear: 9, force: true, secs: secs || 3.2 }); else if (CBZ.prisonSay) CBZ.prisonSay(VOICE, line, { force: true, secs: secs || 3.2 }); return secs || 3.2; }
   const SMALL = ["Slept?", "They count your steps, some of them. I count theirs.", "That's the wagon. Hear the one bad wheel?", "Last man in there sang. Not well."];
+  // his own story, a piece at a time, to a man who asks. It is not for sale and it does not come round twice
+  const TALE = [
+    ["Nobody asks that. Yeah. I'm all right.", 3],
+    ["Twenty-two years, March. First ten I was angry. Then I got tired of carrying it.", 4.4],
+    ["I had a boat. Eighteen foot. My brother sold it to pay the lawyer.", 4],
+    ["You get out, you eat a peach standing up, over a sink. That's all I'd do. Every day.", 4.6],
+    ["I was on your side of this pipe once. Man on mine talked me through it. So there you go.", 4.8],
+  ];
   function* pipe(ST) {
     const me = S.me, rec = S.rec, P = rec.pipe || (rec.pipe = { n: 0, bond: rec.tate === "warm" ? 1 : 0, owed: 0 });
     me.take().go([[PIPE.x, PIPE.wall + 0.72]], 1.1, PI); yield [me.at, 6];
     me.ch._custWall = { x: PIPE.x, z: PIPE.wall, nx: 0, nz: 1 }; me.pose = "custPipe"; yield 0.7;
     if (ST.bread) {
-      ST.bread = 0; P.bond++; P.owed++; S.sfx("cloth", PIPE, { ref: 3 }); yield 0.8;
-      yield hear(P.bond > 2 ? "You keep doing that, I'll owe you my name." : "That's bread. That's real bread. All right.", 3);
+      ST.bread = 0; P.bond++; P.owed++; P.fed = (P.fed || 0) + 1; S.sfx("cloth", PIPE, { ref: 3 }); yield 0.8;
+      yield hear(["That's bread. That's real bread. All right.", "Again? Eat your own supper, man.", "You keep doing that, I'll owe you my name."][Math.min(2, P.fed - 1)], 3);
     } else if (!P.n) {
       if (rec.tate === "cold") yield hear("I know that voice. Suit yourself, I said.", 3); else yield hear(rec.tate ? "That's you. From the bus. Tate." : "Somebody in two? I'm Tate. Been in here since " + S.weekday(S.hours() - 72) + ".", 3.4);
     } else if (!P.owed && P.bond < 1) yield hear(SMALL[P.n % SMALL.length]);
     P.n++;
     const at = { x: PIPE.x, y: 1.1, z: PIPE.wall + 0.3 };
-    for (let i = 0; i < 3 && S.held(); i++) {
-      const a = S.ask([{ verb: '"What do you know?"', at: at }, { verb: '"You all right in there?"', at: at }, { verb: "Get up", at: at, key: "r" }]);
-      yield [a, 14]; S.unask();
-      if (a.pick === 0) {
-        if (!P.owed && P.bond < 1) { yield hear("I know I'm hungry. Bring me your bread and ask me again.", 3.6); continue; }
+    let told = 0, hungry = false, dry = false;
+    for (let i = 0; i < 4 && S.held(); i++) {
+      const L = [];
+      if (!hungry && !dry) L.push(["know", '"What do you know?"']);
+      if (told < 2 && (P.asked || 0) < TALE.length) L.push(["him", P.asked ? '"Go on. I\'m listening."' : '"You all right in there?"']);
+      if (!L.length) { yield hear("Get some sleep. I'm not going anywhere.", 2.8); break; }
+      const a = S.ask(L.map(function (x) { return { verb: x[1], at: at }; }).concat([{ verb: "Get up", at: at, key: "r" }]));
+      yield [a, 14]; S.unask(); const what = a.pick >= 0 && L[a.pick] ? L[a.pick][0] : "";
+      if (what === "know") {
+        if (!P.owed && P.bond < 1) { hungry = true; yield hear("I know I'm hungry. Bring me your bread and ask me again.", 3.6); continue; }
         // (the one that is worth the most to a man in this cell comes first)
         if (P.bond >= 1 && !P.look && !(rec.grab < 0)) { P.look = 1; P.owed = Math.max(0, P.owed - 1); yield hear("Your officer wears his keys on the slot side. Watches your face till he sets the tray, then he looks at the tray.", 5.2); continue; }
         const f = S.fact(["cells", "grilles", "gate", "money", "cage", "map", "lights"]);
-        if (f) { P.owed = Math.max(0, P.owed - 1); if (!P.owed) P.bond = Math.max(1, P.bond) - (P.bond > 1 ? 0 : 1); yield hear(f, 4.6); } else yield hear("You've had all I've got.", 2.6);
-      } else if (a.pick === 1) { if (!P.asked) { P.asked = 1; P.bond++; } yield hear(P.bond > 1 ? "Better when somebody's home over there." : "Nobody asks that. Yeah. I'm all right.", 3.2); }
+        if (f) { P.owed = Math.max(0, P.owed - 1); if (!P.owed) P.bond = Math.max(1, P.bond) - (P.bond > 1 ? 0 : 1); yield hear(f, 4.6); } else { dry = true; yield hear("You've had all I've got.", 2.6); }
+      } else if (what === "him") {
+        const T = TALE[P.asked || 0]; P.asked = (P.asked || 0) + 1; told++; if (P.asked === 1 || P.asked === TALE.length) P.bond++;
+        yield hear(T[0], T[1]);
+      }
       else break;
     }
     me.pose = null; me.ch.lean = 0; yield 0.25; me.free();
@@ -492,7 +509,7 @@
     slot(false); leave(o);
     me.go([[SX - 1.2, 3.2], [BUNK.x + 0.1, 0.75]], 1.25, 0); yield [me.at, 9];
     const top = benchTop();
-    me.pose = null; me.sit({ x: BUNK.x, y: 0, z: BUNK.z + 0.3, face: 0, kind: "bench", cushion: top, floorBelow: 0, entry: { x: BUNK.x, z: 0.55 }, exit: { x: BUNK.x, z: 0.6 } }); me.ch.sitPose = "custEat"; me.hold = { o: T, x: 0, y: 0.23, z: 0.40 };
+    me.pose = null; me.sit({ x: BUNK.x, y: 0, z: BUNK.z + 0.3, face: 0, kind: "bench", cushion: top, floorBelow: 0, entry: { x: BUNK.x, z: 0.55 }, exit: { x: BUNK.x, z: 0.6 } }); me.ch.sitPose = "custEat"; me.hold = { o: T, x: 0, y: 0.23, z: 0.35 };
     yield [function () { return !me.busy(); }, 5];
     const keep = S.ask({ verb: "Save the bread for next door", at: { x: BUNK.x, y: 1.05, z: BUNK.z + 0.75 } });
     yield [keep, 6.5]; S.unask(); if (keep.pick >= 0) { ST.bread = 1; breadM.visible = false; S.sfx("cloth", BUNK, { ref: 3 }); yield 2.2; } else breadM.visible = false;
@@ -537,7 +554,7 @@
       if (near > 0.3) { if (Math.hypot(tate.pos.x - (CAGE.x1 + 1.0), tate.pos.z - player.pos.z) > 0.8) tate.go([[CAGE.x1 + 1.0, Math.max(-10.6, Math.min(-5, player.pos.z))]], 1.2, -PI / 2); tate.look = player; mesh.z = player.pos.z; }
       else if (tate.at()) { leg ^= 1; tate.look = null; tate.go([[tx, leg ? -5 : -10.8]], 1.05); }
     };
-    for (let said = 0; t < 34;) {
+    for (let said = 0; t < 34 && said < 3;) {
       const q = S.ask([{ verb: P.met ? "Talk to Tate" : "Go over to him", at: mesh, near: 2.0, key: "e" }]);
       yield function (dt) { pace(dt); return q() || t > 34; }; S.unask(); if (q.pick < 0) break;
       if (!P.met) { P.met = 1; P.bond++; tate.say(rec.tate === "cold" ? "So that's what you look like when you want company." : "So you've got a face.", 3); }
@@ -546,9 +563,13 @@
         me.take().go([[CAGE.x1 - 0.42, player.pos.z]], 1, PI / 2); yield [me.at, 3]; const z = player.pos.z; tate.go([[CAGE.x1 + 0.55, z]], 1, -PI / 2); yield [tate.at, 4];
         for (const A of [me, tate]) { const s = A === me ? 1 : -1; A.ch._custAt = { x: CAGE.x1, y: 0.86, z: z, fx: s, fz: 0 }; A.ch._custOut = 0.35; A.pose = "custSlot"; }
         yield 1.1; CBZ.econ.addItem("Handcuff Key", 1); S.sfx("click", player.pos, { ref: 3, volume: 0.5 }); me.pose = tate.pose = null; me.free(); tate.say("Fits every pair in here. I'm too old to run.", 3.6);
-      } else { const f = P.bond >= 1 || said ? S.fact() : ""; tate.say(f || (said ? "Hour goes quick, doesn't it." : "Look up. That's what it's for."), 4.2); said++; }
+      } else {
+        const f = said < 2 && P.bond >= 1 ? S.fact() : "";                 // (two things worth having in an hour, to a friend)
+        tate.say(f || (said ? "Hour goes quick, doesn't it." : "Look up. That's what it's for."), 4.2); said++; if (!f) said = 3;
+      }
       const s0 = t; yield function (dt) { pace(dt); return t - s0 > 3.4; };
     }
+    yield function (dt) { pace(dt); return t > 34; };                     // (the rest of it is his: the fence, the sky, the walk)
     player.hp = Math.min(player.maxHp || 100, (player.hp || 0) + 8);
     o.go([[cx, -12.4]], 1.3, 0); o.say("Time."); yield 2.2; S.setCustody(true); S.fade(1, 0.5); yield S.black;
     S.drop(tate); if (S.next(10) - S.hours() < 1) S.skipTo(S.next(10)); me.take(); S.put(SX, 3.4, PI, 0); S.hold(CELL); o.place(SX, FRONT + 0.9, PI, 0); S.fade(0, 0.8); S.sfx("door_close", { x: SX, z: FRONT }, { ref: 8 });

@@ -70,7 +70,10 @@
     this.id = id; this.ch = this.char = ch; this.group = ch.group; this.pos = ch.group.position; this.data = { name: "" };
     this.kind = ""; this.m = null; this.path = []; this.sp = 1.2; this.want = null; this.y = 0; this.pose = null; this.look = null; this.nk = 0;
     this.ride = null; this.hold = null; this.gs = 0; this.floorAt = null; this.seated = false;
+    this.at = there(this);
   }
+  // "is he where he was sent, facing how he was told": handed to a scene as a thing to wait on, so it carries its own man
+  function there(A) { return function () { return A.gone || !A.path.length && (A.want == null || Math.abs(wrap(A.want - A.group.rotation.y)) < 0.12); }; }
   Actor.prototype = {
     place: function (x, z, yaw, y) {
       if (this.src && !this.home) this.home = this.pos.clone();
@@ -84,7 +87,6 @@
     go: function (pts, sp, yaw) { this.path = pts.slice(); if (sp) this.sp = sp; this.want = yaw != null ? yaw : null; if (this.m) this.m.arrived = false; return this; },
     turn: function (yaw) { this.want = yaw; return this; },
     face: function (o) { const q = o.pos || o; this.want = Math.atan2(q.x - this.pos.x, q.z - this.pos.z); return this; },
-    at: function () { return this.gone || !this.path.length && (this.want == null || Math.abs(wrap(this.want - this.group.rotation.y)) < 0.12); },
     sit: function (spot, now) {
       this.path.length = 0; if (this.isMe) S.me.free(true);
       CBZ.moves.sit(this.isMe ? player : this, spot, { instant: !!now }); this.seated = true;
@@ -152,7 +154,7 @@
   for (const k of ["ch", "char"]) Object.defineProperty(me, k, { get: function () { return CBZ.playerChar; } });
   Object.defineProperty(me, "group", { get: function () { return CBZ.playerChar.group; } });
   Object.defineProperty(me, "pos", { get: function () { return player.pos; } });
-  Object.assign(me, { id: "me", isMe: true, kind: "", m: null, path: [], sp: 1.1, want: null, y: 0, pose: null, look: null, nk: 0, ride: null, hold: null, gs: 0, mine: false, seated: false, floorAt: null, data: { name: "" } });
+  Object.assign(me, { id: "me", isMe: true, kind: "", m: null, path: [], sp: 1.1, want: null, y: 0, pose: null, look: null, nk: 0, ride: null, hold: null, gs: 0, mine: false, seated: false, floorAt: null, data: { name: "" }, at: there(me) });
   function own() { player._doorArc = true; player._doorArcOwner = "jail"; player.vy = 0; player.crouch = false; player.sprint = false; }
   me.take = function () {
     if (!me.mine) {

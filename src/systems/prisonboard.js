@@ -41,6 +41,7 @@
     date: function () { const t = S.rec.board; return { board: true, lines: ["Your case comes before the", "Board on " + S.weekday(t) + ",", "at " + S.clock(t) + ".", "", "We will read your file from", "the day you arrived to the", "day we see you.", "", "What is in it is up to you."] }; },
     moved: function () { const t = S.rec.board; return { board: true, lines: ["Because of a write-up in", "your file, your hearing has", "been moved.", "", "The new date is " + S.weekday(t) + ",", "at " + S.clock(t) + "."] }; },
     denied: function () { const t = S.rec.board; return { board: true, lines: ["The Board voted not to", "release you at this time.", "", "You will be seen again on", S.weekday(t) + ", at " + S.clock(t) + "."] }; },
+    absent: function () { const t = S.rec.board; return { board: true, lines: ["You were called and did not", "come. The Board has put that", "in your file.", "", "You will be called again on", S.weekday(t) + ", at " + S.clock(t) + "."] }; },
     money: function () { return { lines: ["Forty on your books, like", "I said.", "", "Eat something that isn't", "out of a bag.", "", "D."], give: function () { if (CBZ.econ && CBZ.econ.addCigs) CBZ.econ.addCigs(14); if (CBZ.econ && CBZ.econ.addItem) CBZ.econ.addItem("Energy Bar", 2); } }; },
     turned: function () { return { lines: ["Drove two hours. They said", "you were in the hole and", "sent me home.", "", "I'll try again tomorrow.", "", "D."] }; },
     sent: function () { return { lines: ["I wrote to them. Two pages.", "I told them about the roof,", "and about Dad.", "", "Don't make me a liar.", "", "D."] }; },
@@ -131,19 +132,24 @@
   /* ==========================================================
      3. THE VISIT
      ========================================================== */
-  const BX = 76, GZ = 110, OFF = 0.95;
+  const BX = 76, GZ = 110, OFF = 0.70;
   let calls = [];                                                  // phones that are off the hook: { m, A, rest }
   function handset(f) { const V = CBZ.prisonVisitPhones; return V && V.sets[f > 0 ? 1 : 0] || null; }
   function lift(A, f) { const m = handset(f); if (m) { calls.push({ m: m, A: A }); A.ch.sitPose = "custPhone"; S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.6 }); } }
-  function hang() { for (const c of calls) { c.m.g.position.copy(c.m.at); c.m.g.quaternion.identity(); c.m.cord.visible = false; if (c.A.ch.sitPose === "custPhone") c.A.ch.sitPose = "custTable"; } if (calls.length) S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.8 }); calls = []; }
-  const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _t = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(1, 0, 0), -0.55), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0);
-  // the handset is in his fist and lies along his jaw, its cord back to the cradle
-  CBZ.onUpdate(41.62, function () {
+  function hang() { for (const c of calls) { c.m.g.position.copy(c.m.at); c.m.g.quaternion.identity(); c.m.cord.visible = false; if (CBZ.human && CBZ.human.phoneHold) CBZ.human.phoneHold.release(c.A.ch, "r"); if (c.A.ch.sitPose === "custPhone") c.A.ch.sitPose = "custTable"; } if (calls.length) S.sfx("click", { x: BX, z: GZ }, { ref: 3, volume: 0.8 }); calls = []; }
+  const _p = new THREE.Vector3(), _q = new THREE.Quaternion(), _d = new THREE.Vector3(), _up = new THREE.Vector3(0, 1, 0), _e = new THREE.Vector3(), _z = new THREE.Vector3(), _x = new THREE.Vector3(), _m = new THREE.Matrix4();
+  // the earpiece is at his ear and the rest of it runs down through his fist, its cord back to the cradle
+  CBZ.onUpdate(41.62, function (dt) {
     for (let i = 0; i < calls.length; i++) {
-      const c = calls[i], ch = c.A.ch; if (!ch || !CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _p)) continue;
-      c.k = Math.min(1, (c.k || 0) + 0.05); const G = c.m.g; G.position.lerpVectors(c.m.at, _p, c.k * c.k * (3 - 2 * c.k));
-      (ch.neck || ch.group).getWorldQuaternion(_q).multiply(_t); G.quaternion.slerp(_q, c.k);
-      const w = c.m.cord; w.visible = true; _d.set(0, -0.09, 0).applyQuaternion(G.quaternion).add(G.position); _p.copy(_d).sub(c.m.at); const L = Math.max(0.02, _p.length());
+      const c = calls[i], ch = c.A.ch; if (!ch || !ch.neck || !CBZ.charGripAt || !CBZ.charGripAt(ch, "r", _p)) continue;
+      const lobe = c.lobe || (c.lobe = CBZ.charHeadLandmarks ? CBZ.charHeadLandmarks(ch).lobe : [0.27, 0.30, -0.02]), side = ch.parts.ra.position.x >= 0 ? 1 : -1, G = c.m.g;
+      ch.neck.updateWorldMatrix(true, false);
+      _e.set(Math.abs(lobe[0]) * side, lobe[1], lobe[2]); ch.neck.localToWorld(_e); _z.set(0, lobe[1], lobe[2]); ch.neck.localToWorld(_z).sub(_e).normalize();   // (_z: in toward the head)
+      _d.copy(_e).sub(_p); _d.addScaledVector(_z, -_d.dot(_z)).normalize();                                                                                      // (_d: up the handset, palm to ear)
+      _x.crossVectors(_d, _z); _m.makeBasis(_x, _d, _z); _q.setFromRotationMatrix(_m); _e.addScaledVector(_d, -0.080).addScaledVector(_z, -0.034);
+      c.k = Math.min(1, (c.k || 0) + dt / 0.55); const u = c.k * c.k * (3 - 2 * c.k);
+      G.position.lerpVectors(c.m.at, u < 1 ? _p.lerp(_e, u) : _e, Math.min(1, u * 1.25)); G.quaternion.identity().slerp(_q, u);
+      const w = c.m.cord; w.visible = true; _e.set(0, -0.105, 0).applyQuaternion(G.quaternion).add(G.position); _p.copy(_e).sub(c.m.at); const L = Math.max(0.02, _p.length());
       w.position.copy(c.m.at).addScaledVector(_p, 0.5); w.quaternion.setFromUnitVectors(_up, _p.multiplyScalar(1 / L)); w.scale.set(1, L, 1);
     }
   });
@@ -171,8 +177,9 @@
     let watch = null; for (const v of CBZ.guards || []) if (v && v.post === "visitation") { watch = S.adopt(v); break; }
     if (!watch) watch = S.cast("o:visit", { name: "Officer Marsh" }); watch.place(BX + 5, GZ + 3.6, -PI / 2, 0); watch.y = 0;
     me.take(); S.put(BX + 2.6, GZ + 6.4, Math.atan2(-2.6, -5.4), 0); S.onEnd(hang); S.fade(0, 0.7);
-    let leg = 0, still = 0;
-    const pace = function (dt) { if (watch.gone) return; if (watch.at()) { if ((still += dt) > 2.4) { still = 0; leg ^= 1; watch.go([[BX + (leg ? -5.4 : 5.4), GZ + 3.4]], 1.05); } } };
+    let leg = 0, still = 0, tread = 0;
+    // up and down behind the stools; you hear him come before you see him
+    const pace = function (dt) { if (watch.gone) return; if (watch.gs > 0.3 && (tread -= dt * watch.gs) <= 0) { tread = 0.74; S.sfx("step", watch.pos, { ref: 3.2, volume: 0.9 }); } if (watch.at()) { if ((still += dt) > 2.4) { still = 0; leg ^= 1; watch.go([[BX + (leg ? -5.4 : 5.4), GZ + 3.4]], 1.05); } } };
     const near = function () { return !watch.gone && Math.abs(watch.pos.x - BX) < 2.5 && Math.abs(watch.pos.z - GZ) < 5; };
     const W = function (s) { return [function (dt) { pace(dt); return false; }, s]; };
     watch.say("Third window. Keep it short."); me.free();
@@ -223,9 +230,9 @@
       M.promised = q.pick === 0; rec.segThen = rec.seg; her.say(q.pick === 0 ? "Okay. Okay." : q.pick === 1 ? "At least that's honest." : "Right.", 2.4); if (q.pick === 1) M.trust += 0.3; yield W(2);
     }
     if (!over) {
-      watch.say("Time."); her.ch._custGlass = { x: BX, y: 1.24, z: GZ - 0.03, nx: 0, nz: -1 }; yield W(0.8);
-      const h = S.ask({ verb: "Put your hand on the glass", at: { x: BX, y: 1.24, z: GZ + 0.05 } }); yield [function (dt) { pace(dt); return h(); }, 6]; S.unask();
-      if (h.pick >= 0) { me.ch._custGlass = { x: BX, y: 1.24, z: GZ + 0.03, nx: 0, nz: 1 }; M.trust += 0.3; yield W(2.6); her.say(S.hours() > S.rec.board - 30 ? S.weekday(S.rec.board) + ". I'll be outside, if they let you." : "Tomorrow, if the car starts.", 3); yield W(2.4); me.ch._custGlass = null; }
+      watch.say("Time."); her.ch._custGlass = { x: BX, y: 1.18, z: GZ - 0.03, nx: 0, nz: -1 }; yield W(0.8);
+      const h = S.ask({ verb: "Put your hand on the glass", at: { x: BX, y: 1.18, z: GZ + 0.05 } }); yield [function (dt) { pace(dt); return h(); }, 6]; S.unask();
+      if (h.pick >= 0) { me.ch._custGlass = { x: BX, y: 1.18, z: GZ + 0.03, nx: 0, nz: 1 }; M.trust += 0.3; yield W(2.6); her.say(S.hours() > S.rec.board - 30 ? S.weekday(S.rec.board) + ". I'll be outside, if they let you." : "Tomorrow, if the car starts.", 3); yield W(2.4); me.ch._custGlass = null; }
       her.ch._custGlass = null;
     }
     save(); hang(); yield W(0.9); S.fade(1, 0.6); yield S.black; S.eye(false); me.rise(true); S.drop(her); back(from); S.fade(0, 0.7); yield 0.2;
@@ -264,7 +271,7 @@
     let o = S.adopt(gd); if (!o) return;
     const r = yield* fetch(o, "The Board's ready for you. Tuck your shirt in.", "Go with him", '"I\'m not going."');
     if (r < 0) return;
-    if (r === 0) { rec.board += 24; rec.mail.push("denied"); o.say("Your funeral."); yield 1.4; return; }
+    if (r === 0) { rec.board += 24; rec.mail.push("absent"); o.say("I'll tell them that."); yield 1.4; return; }
     S.setCustody(true); S.fade(1, 0.5); yield S.black;
     const P = PANEL.map(function (p, i) {
       const A = S.cast(p.id, p.o), c = R.chairs[i]; A.sit({ x: c.x, y: 0, z: c.z, face: 0, kind: "chair", cushion: c.cushion, floorBelow: 0 }, true);
@@ -308,7 +315,7 @@
     yield* vote(cap, V[0]); yield* vote(ab, V[2]); yield* vote(ch, V[1]);
     S.sfx("metal_hit", T, { ref: 3, volume: 0.35 });
     if (!yes) {
-      rec.denied++; rec.board = S.at(Math.floor(S.hours() / 24) + 1, 10); ch.say("Not this time. " + S.weekday(rec.board) + ", and bring us a better page.", 4); yield 3.4;
+      rec.denied++; rec.board = S.at(Math.floor(S.hours() / 24) + 1, 10); ch.say((V[1] ? "I'd have opened the gate. It takes two. " + S.weekday(rec.board) + "." : "Not this time. " + S.weekday(rec.board) + ", and bring us a better page."), 4); yield 3.4;
       S.fade(1, 0.6); yield S.black; S.eye(false); me.rise(true); S.folder(false); back(from); S.fade(0, 0.7); yield 0.2; return;
     }
     ch.say(rec.denied ? "You brought us a better page. Go home." : "Then it's done. Get your things.", 3.4); yield 3.0;
@@ -321,7 +328,7 @@
   /* ==========================================================
      5. THE CALENDAR: twice a second, what is due
      ========================================================== */
-  let acc = 0, cool = 0, wasState = "";
+  let acc = 0, cool = 0, wasState = "", fresh = false;
   CBZ.onUpdate(31.31, function (dt) {
     if ((acc += dt) < 0.5) return; const step = acc; acc = 0; cool = Math.max(0, cool - step);
     if (!S.plain() || !S.rec || !S.rec.mail) return;
@@ -332,10 +339,12 @@
     if (n > (rec.pushed || 0)) { rec.pushed = n; rec.segLast = now; if (rec.board - now < 60) { rec.board += 24; if (rec.mail.indexOf("date") < 0) rec.mail.push("moved"); } }
     // what she had left for him
     if (rec.dropAt && now >= rec.dropAt) { rec.dropAt = 0; if (CBZ.prisonDropOne) { const it = CBZ.prisonDropOne(M.trust >= 2 ? "Hacksaw Blade" : "Handcuff Key", -24, 0.3, 30, { speed: 0, up: 0 }); if (it && it.data) it.data.life = Infinity; } }
-    if (S.busy()) return;
+    // nobody is sent for on the heels of something else, and not in the hours he is being booked in
+    if (S.busy()) { cool = Math.max(cool, 25); if (S.now() === "arrival") fresh = true; return; }
+    if (fresh) { fresh = false; if (rec.visitAt < now + 1.5) rec.visitAt = S.next(14, now + 1.5); }
     if (!rec.noVisit && now >= rec.visitAt) {
       if (S.held()) { rec.turned = true; rec.visitAt += 24; rec.mail.push("turned"); return; }
-      if (now > rec.visitAt + 2.2) { rec.visitAt = S.next(14, now); rec.missed = true; return; }
+      if (now > rec.visitAt + 3) { rec.visitAt = S.next(14, now); rec.missed = true; return; }
     }
     if (now >= rec.board && (S.held() || now > rec.board + 3)) { rec.board += 24; rec.mail.push("moved"); return; }
     const due = now >= rec.board ? board : !rec.noVisit && now >= rec.visitAt ? visit : null;

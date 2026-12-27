@@ -119,8 +119,8 @@
     const I = intake(), R = I.R, bus = I.bus, port = I.port, C = R.counter, me = S.me, F = R.feet;
     // ---- the bus, waiting outside the gate
     CBZ.moves.stand(player, { instant: true });
-    S.fade(1, 0); port.reset(); bus.show(true); bus.put(BUS_X, BUS_FAR, PI); bus.door = bus.doorWant = 0;
-    S.onEnd(function () { bus.show(false); bus.door = bus.doorWant = 0; port.set(false); if (things) things.visible = false; if (tray) tray.visible = false; });
+    S.fade(1, 0); port.reset(0.3); bus.show(true); bus.put(BUS_X, BUS_FAR, PI); bus.door = bus.doorWant = 0;
+    S.onEnd(function () { bus.show(false); bus.door = bus.doorWant = 0; port.set(false); if (things) things.visible = false; });
     S.dress(CLOTHES);
     const drv = atWheel(S.cast("o:driver", { at: [0, 0, 0] }), bus);
     const o1 = S.cast("o:escort", { name: NAMES.escort, at: [BUS_X, BUS_FAR, 0] });
@@ -136,9 +136,8 @@
     if (CBZ.cam) CBZ.cam.yaw -= 0.18;
     S.fade(0, 1.6);
     c3.look = null; o1.look = c1;
-    yield 0.9;
-    port.set(true);
-    yield 1.3;
+    port.set(true);                                                  // (it is already on its way back when he looks up)
+    yield 1.2;
     // ---- the man across the aisle
     tate.look = player; tate.ch._custHead = -0.02; tate.say("First time?", 3);
     const his = function () { return { x: tate.pos.x, y: tate.pos.y + 1.28, z: tate.pos.z + 0.1 }; };
@@ -151,7 +150,7 @@
     };
     // ---- in, once there is room for it
     yield function () { reply(); return port.k > 0.66; };
-    const go = drive(bus, BUS_IN, 2.7);
+    const go = drive(bus, BUS_IN, 3.3);
     let warned = false;
     yield function (dt) {
       reply();

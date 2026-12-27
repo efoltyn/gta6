@@ -44,11 +44,42 @@
     return S ? { hip: S.hipY, sh: S.shoulderY, D: S.D, W: S.W } : { hip: -0.9, sh: 0, D: P.torsoD || 0.5, W: 0.8 };
   }
   function scaleOf(ch) { const u = ch.group && ch.group.userData; return u && u.humanScale || 0.7; }
+  /* SITTING, the chair has his arms: it draws them to its own rest every frame
+     before the pose runs (character.js), and a hand that only goes part of the
+     way each frame hangs in the air between the two, a hand's length off what
+     it is on. So a seated hand is smoothed by where it is GOING, in his own
+     frame (a seat on a bus moves), and is put there outright. */
+  const _l = new THREE.Vector3(), _ln = new THREE.Vector3(), _lf = new THREE.Vector3(), _gq = new THREE.Quaternion();
+  function seatedHand(ch, arm, rate, dt, shape) {
+    const G = ch.group, now = CBZ.game && CBZ.game.elapsed || 0, H = ch._cuH || (ch._cuH = { l: { p: new THREE.Vector3(), n: new THREE.Vector3(), f: new THREE.Vector3(), k: 0, at: -9 }, r: { p: new THREE.Vector3(), n: new THREE.Vector3(), f: new THREE.Vector3(), k: 0, at: -9 } }), s = H[arm];
+    G.getWorldQuaternion(_gq).invert();
+    _l.copy(_p); G.worldToLocal(_l); _ln.copy(_n).applyQuaternion(_gq); _lf.copy(_f).applyQuaternion(_gq);
+    if (now - s.at > 0.3 || now < s.at) {                               // (from wherever that hand is now)
+      s.k = 0; s.n.copy(_ln); s.f.copy(_lf);
+      if (CBZ.charGripAt && CBZ.charGripAt(ch, arm, s.p)) G.worldToLocal(s.p); else s.p.copy(_l);
+    }
+    s.at = now; s.k = Math.min(1, s.k + dt / 0.3);
+    const u = 1 - Math.exp(-(rate || 10) * dt); s.p.lerp(_l, u); s.n.lerp(_ln, u); s.f.lerp(_lf, u);
+    G.getWorldQuaternion(_gq);
+    _p.copy(s.p); G.localToWorld(_p); _n.copy(s.n).applyQuaternion(_gq).normalize(); _f.copy(s.f).applyQuaternion(_gq).normalize();
+    return CBZ.charArmTo.plant(ch, _p, arm, _n, _f, s.k * s.k * (3 - 2 * s.k), shape || "grip");
+  }
+  // his head, down or up by that much (seated, the chair is at it too: same cure)
+  function nod(ch, v, rate, dt) {
+    if (!ch.neck) return;
+    if (!ch.sitting) { ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, v, rate, dt); return; }
+    const now = CBZ.game && CBZ.game.elapsed || 0; if (ch._cuNt == null || now - ch._cuNt > 0.3 || now < ch._cuNt) ch._cuNod = ch.neck.rotation.x || 0;
+    ch._cuNt = now; ch.neck.rotation.x = ch._cuNod = damp(ch._cuNod, v, rate, dt);
+  }
   // a hand onto a WORLD point: n the way the palm looks away from, f the fingers
   function handTo(ch, arm, px, py, pz, nx, ny, nz, fx, fy, fz, rate, dt, shape) {
     const A = CBZ.charArmTo;
     if (!A || !A.plant || !ch.body) return false;
     ch.body.updateWorldMatrix(true, false);
+    if (ch.sitting) {
+      _p.set(px, py, pz); _n.set(nx, ny, nz).normalize(); _f.set(fx, fy, fz).normalize();
+      const q = seatedHand(ch, arm, rate, dt, shape); ch._ikPose = ch.sitPose || ch._ikPose || "grip"; ch._ikUsed = true; return q != null;
+    }
     const r = A.plant(ch, _p.set(px, py, pz), arm, _n.set(nx, ny, nz).normalize(), _f.set(fx, fy, fz).normalize(), 1 - Math.exp(-(rate || 10) * dt), shape || "grip");
     ch._ikPose = ch.pose || ch._ikPose || "grip";
     ch._ikUsed = true;
@@ -64,12 +95,12 @@
     _bn.set(nx, ny, nz).applyQuaternion(_q); _bf.set(fx, fy, fz).applyQuaternion(_q);
     return handTo(ch, arm, _bp.x, _bp.y, _bp.z, _bn.x, _bn.y, _bn.z, _bf.x, _bf.y, _bf.z, rate, dt, shape);
   }
-  function lean(ch, dt, x, nod, yaw) {
+  function lean(ch, dt, x, bow, yaw) {
     if (!ch.body) return;
     ch.lean = damp(ch.lean || 0, x, 9, dt);
     ch.body.rotation.x = ch.lean;
     if (yaw != null) ch.body.rotation.y = damp(ch.body.rotation.y || 0, yaw, 9, dt);
-    if (ch.neck && nod != null) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, nod, 9, dt);
+    if (bow != null) nod(ch, bow, 9, dt);
     if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
   }
   function arm(ch, k, dt, x, y, z, e, r) {
@@ -95,7 +126,7 @@
   own("custLap", ["twist"], function (ch, dt) {
     const m = dims(ch), t = clock(ch, dt), j = ch._custJolt || 0;
     for (const a of ["l", "r"]) { const s = sideOf(ch, a); handBody(ch, a, s * 0.10, m.hip + 0.22 + sin(t * 1.1) * 0.005 + j * 0.05, m.D * 0.5 + 0.22, s * 0.3, 0.6, 0.8, -s * 0.8, 0, 0.6, 10, dt); }
-    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, (ch._custHead == null ? 0.2 : ch._custHead) + j * 0.12, 6, dt);
+    nod(ch, (ch._custHead == null ? 0.2 : ch._custHead) + j * 0.12, 6, dt);
   });
 
   /* HANDS ON THE WALL. ch._custWall = { x, z, nx, nz }: a point on its face in
@@ -138,7 +169,8 @@
   own("custCounter", ["twist"], function (ch, dt) {
     const C = ch._custAt; if (!C) return;
     const t = clock(ch, dt), sg = ch._custSign, on = sg > 0 && sg < 1, rx = -C.fz, rz = C.fx, S = sideOf(ch, "r");
-    lean(ch, dt, on ? 0.20 : 0.10, on ? 0.42 : 0.12);
+    const low = Math.max(0, Math.min(0.62, (0.98 - (C.y - (ch.group.position.y || 0))) * 1.9));      // (a bunk is lower than a counter: he bends to it)
+    lean(ch, dt, (on ? 0.20 : 0.10) + low, on ? 0.42 : 0.12 + low * 0.3);
     const u = on ? -0.05 + 0.12 * sg : 0.12, v = on ? sin(t * 17) * 0.008 : 0, up = on ? 0.03 + abs(sin(t * 8.5)) * 0.006 : 0.012;
     const sr = S * (rx * 0 + 1);
     // his right is -x of his own frame: along r it is the same way whatever he faces
@@ -178,10 +210,10 @@
   function tableHands(ch, dt, write) {
     const C = ch._custAt; if (!C) return;
     const t = clock(ch, dt), rx = -C.fz, rz = C.fx, g = write ? 0.06 : 0.0;
+    lean(ch, dt, write ? 0.24 : ch._custLook === false ? 0.18 : 0.13, null); nod(ch, write || ch._custLook === false ? 0.40 : -0.06, 4, dt);
     handTo(ch, "l", C.x - rx * 0.16 + C.fx * 0.10, C.y + 0.014, C.z - rz * 0.16 + C.fz * 0.10, 0, 1, 0, C.fx * 0.7 + rx * 0.7, 0, C.fz * 0.7 + rz * 0.7, 8, dt, "plant");
     const wx = write ? sin(t * 3.1) * 0.05 : 0, wz = write ? sin(t * 15) * 0.006 : 0;
     handTo(ch, "r", C.x + rx * (0.13 + wx * 0.6) + C.fx * (0.10 + wz), C.y + 0.014 + g * 0.5, C.z + rz * (0.13 + wx * 0.6) + C.fz * (0.10 + wz), -rx * 0.2, 0.9, -rz * 0.2, C.fx * 0.8 - rx * 0.5, -0.1, C.fz * 0.8 - rz * 0.5, write ? 14 : 8, dt, write ? "grip" : "plant");
-    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, write || ch._custLook === false ? 0.42 : 0.04, 4, dt);
   }
   own("custTable", ["twist"], function (ch, dt) { tableHands(ch, dt, false); });
   own("custWrite", ["twist"], function (ch, dt) { tableHands(ch, dt, true); });
@@ -193,20 +225,22 @@
   own("custEat", ["twist"], function (ch, dt) {
     const m = dims(ch), t = clock(ch, dt), R = ch.faceRest, l = sideOf(ch, "l"), r = sideOf(ch, "r"); if (!R || !ch.neck) return;
     const u = (t * 0.46) % 1, e = u < 0.30 ? 0 : u < 0.52 ? (u - 0.30) / 0.22 : u < 0.68 ? 1 : 1 - (u - 0.68) / 0.32, k = e * e * (3 - 2 * e);
-    handBody(ch, "l", l * 0.24, m.hip + 0.26, m.D * 0.5 + 0.46, l, 0.1, 0, 0, 0, 1, 10, dt);
-    const M = headAt(ch, 0, R.mouthY, R.lipZ + 0.07), sc = u < 0.30 ? sin(u * 42) * 0.018 : 0;
-    handBody(ch, "r", r * 0.10 * (1 - k) + (M.x + r * 0.03) * k + sc, (m.hip + 0.34) * (1 - k) + (M.y - 0.02) * k, (m.D * 0.5 + 0.46) * (1 - k) + M.z * k, r * 0.7, 0.5, 0.3, -r * 0.7, 0.1 + 0.4 * k, 0.5 * (1 - k) - 0.3 * k, 13, dt);
     lean(ch, dt, 0.20, 0.34 - 0.10 * k);
+    handBody(ch, "l", l * 0.24, m.hip + 0.26, m.D * 0.5 + 0.36, l, 0.1, 0, 0, 0, 1, 10, dt);
+    const M = headAt(ch, 0, R.mouthY, R.lipZ + 0.07), sc = u < 0.30 ? sin(u * 42) * 0.018 : 0;
+    handBody(ch, "r", r * 0.10 * (1 - k) + (M.x + r * 0.03) * k + sc, (m.hip + 0.34) * (1 - k) + (M.y - 0.02) * k, (m.D * 0.5 + 0.36) * (1 - k) + M.z * k, r * 0.7, 0.5, 0.3, -r * 0.7, 0.1 + 0.4 * k, 0.5 * (1 - k) - 0.3 * k, 13, dt);
   });
   own("custPhone", ["twist"], function (ch, dt) {
-    const m = dims(ch), t = clock(ch, dt), R = ch.faceRest, r = sideOf(ch, "r"), C = ch._custAt; if (!R || !ch.neck) return;
-    const E = headAt(ch, r * 0.21 * (ch.profile && ch.profile.headSize || 0.6) / 0.6 * 1.45, R.mouthY + 0.13, 0.04);
-    handBody(ch, "r", E.x + r * 0.03, E.y - 0.05 + sin(t * 0.8) * 0.004, E.z + 0.03, r, 0.05, 0, 0, 0.95, 0.3, 11, dt);
-    // (or flat on the glass: ch._custGlass = { x, y, z, nx, nz }, nx/nz off it toward him)
+    const C = ch._custAt; if (!ch.neck) return;
+    // the left hand on the counter, or flat on the glass: ch._custGlass = { x, y, z, nx, nz }, nx/nz off it toward him
     const L = ch._custGlass;
-    if (L) { lean(ch, dt, 0.30, null); handTo(ch, "l", L.x + L.nx * 0.012, L.y, L.z + L.nz * 0.012, L.nx, 0, L.nz, 0, 1, 0, 7, dt, "plant"); }
+    lean(ch, dt, L ? 0.34 : 0.10, null); nod(ch, (L ? -0.18 : 0.02) + (ch._custHead || 0), 4, dt);
+    if (L) handTo(ch, "l", L.x + L.nx * 0.012, L.y, L.z + L.nz * 0.012, L.nx, 0, L.nz, 0, 1, 0, 7, dt, "plant");
     else if (C) handTo(ch, "l", C.x + C.fz * 0.14 + C.fx * 0.05, C.y + 0.014, C.z - C.fx * 0.14 + C.fz * 0.05, 0, 1, 0, C.fx * 0.8, 0, C.fz * 0.8, 8, dt, "plant");
-    if (ch.neck) { ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, 0.05 + (ch._custHead || 0), 4, dt); }
+    // the handset along his jaw: the rig's own telephone hold, eased up to it
+    const now = CBZ.game && CBZ.game.elapsed || 0; if (ch._cuEarT == null || now - ch._cuEarT > 0.3 || now < ch._cuEarT) ch._cuEar = 0;
+    ch._cuEarT = now; const k = ch._cuEar = Math.min(1, ch._cuEar + dt / 0.55);
+    if (CBZ.human && CBZ.human.phoneHold) { CBZ.human.phoneHold(ch, "ear", { arm: "r", k: k * k * (3 - 2 * k) }); ch._ikUsed = true; ch._ikPose = ch.sitPose || "custPhone"; }
   });
   // ch._custAt = the slot's sill and the way out through it; ch._custOut 0..1 how far his hands have gone
   own("custSlot", ["twist"], function (ch, dt) {

@@ -88,7 +88,7 @@
       return true;
     };
     man.interlock = { get open() { return !port.isShut() || port.want > 0; }, get t() { return port.k; }, setOpen: function () { port.set(false); } };
-    port.reset = function () { port.want = 0; port.k = 0; port.pend = false; place(); };
+    port.reset = function (k) { port.want = 0; port.k = k || 0; port.pend = false; place(); };
     function place() {
       for (let i = 0; i < port.leaves.length; i++) {
         const L = port.leaves[i], c = port.cols[i], x = L.x + L.s * port.k * 9.9;

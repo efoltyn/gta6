@@ -1549,15 +1549,15 @@
     // bolted pedestal stools, one each side, as near as a man needs to be to put his hand on the glass
     // (they were bolted a metre off the counter, out of reach of it and of the phone)
     for (const f of [-1, 1]) {
-      const sz = z + f * 0.95;
+      const sz = z + f * 0.70;
       stat(new THREE.CylinderGeometry(0.2, 0.2, 0.06, 16), stoolSeat, x, 0.43, sz, {});
       stat(new THREE.CylinderGeometry(0.035, 0.05, 0.4, 8), stoolPost, x, 0.2, sz, { cast: false });
       stat(new THREE.CylinderGeometry(0.16, 0.18, 0.02, 12), stoolPost, x, 0.01, sz, { cast: false });
     }
     if (CBZ.roomSeatAnchor) {
       try {
-        CBZ.roomSeatAnchor(x, 0, z - 0.95, 0, "stool", null, { cushion: 0.46, floorBelow: 0 });
-        CBZ.roomSeatAnchor(x, 0, z + 0.95, Math.PI, "stool", null, { cushion: 0.46, floorBelow: 0 });
+        CBZ.roomSeatAnchor(x, 0, z - 0.70, 0, "stool", null, { cushion: 0.46, floorBelow: 0 });
+        CBZ.roomSeatAnchor(x, 0, z + 0.70, Math.PI, "stool", null, { cushion: 0.46, floorBelow: 0 });
       } catch (e) {}
     }
   }
