@@ -488,6 +488,7 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/realtor_office.js',
   'src/city/storegoods.js',
   'src/city/dealership.js',
+  'src/city/fitout_parts.js',
   'src/city/fitout_plans.js',
   'src/city/fitout_block.js',
   'src/city/penthouse.js',

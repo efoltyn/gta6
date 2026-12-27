@@ -7368,7 +7368,7 @@
       const f = FACES[backDoor.s];
       const pt = FO.at(f, backDoor.t, 0, 0, 0, 0, 0);
       const ld = { x: pt[0], z: pt[2], nx: -localDoor.nx, nz: -localDoor.nz };
-      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, weathered: true });
+      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, weathered: true, home: true, paint: 0x4d5550 });
       // it swings for a body in its doorway (a house door's rule), not for
       // the man posted inside it or a passer-by in the yard
       if (dr) { dr.back = true; dr.home = true; doorRecs.push(dr); }

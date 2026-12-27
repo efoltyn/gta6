@@ -86,7 +86,8 @@
           lr += e * q.c[0]; lg += e * q.c[1]; lb += e * q.c[2];
         }
         const lamp = (0.3 + (lr + lg + lb) / 3) * ao, warm = lr > lb && lr > 0.001 ? Math.min(1, (lr - lb) / lr * (0.6 + 0.7 * Math.min(1, lr))) : 0.25;
-        day *= ao; const o = v * 4;
+        day *= ao; if (ny < -0.7) day *= 1.45;                  // (what looks down sees the lit floor: the street's light model has it nearly black)
+        const o = v * 4;
         fit[o] = Math.min(255, day * 127.5) | 0; fit[o + 1] = Math.min(255, lamp * 127.5) | 0; fit[o + 2] = (warm * 255) | 0; fit[o + 3] = 0;
       }
     };

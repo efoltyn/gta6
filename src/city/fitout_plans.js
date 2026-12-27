@@ -35,6 +35,8 @@
   if (!CBZ) return;
 
   function H(a, b, s) { return CBZ.hash01 ? CBZ.hash01(a, b, s) : 0.5; }
+  // what a home is built of: city/fitout_parts.js (this file adds its own to the table)
+  const FP = CBZ.fitoutProps || {};
 
   // ---- tenants --------------------------------------------------------------
   const TENANTS = [
@@ -238,105 +240,7 @@
     }
   }
 
-  const PORC = 0xf4f4f2, CHROME = 0xc9cdd1, STEEL = 0xb9bec4;
   const COATS = [0x2c3440, 0x4a3b2c, 0x3b4636, 0x5a2e2e, 0x7a6a50, 0x23262b];
-
-  /* WHAT HANGS BY THE DOOR AND WHAT STANDS UNDER IT. A coat was two blocks
-     of colour against the wall, a garment in a wardrobe a coloured board, a
-     shoe two bricks. These are the things, made of round prims in the
-     floor's own buckets (the builder's B.box o.shape), building-local:
-       coat     hung by its loop from a peg: the roll of the shoulders, a
-                body that widens to the hem, a sleeve down each side, the
-                collar, the button line, two pocket flaps
-       garment  on a wooden hanger on a rail: the hook, the hanger's bar,
-                the shoulders, the body
-       shoes    a pair side by side: the sole, the vamp over the toes, the
-                heel counter round the dark opening (boots: a shaft)
-     The frame is a wall's: (ux, uz) along it, (nx, nz) out of it (for a
-     pair of shoes: the way the toes point). Axis-aligned walls only. */
-  function axes(nx, nz) {
-    nx = Math.round(nx); nz = Math.round(nz);
-    return { nx: nx, nz: nz, ux: -nz, uz: nx, alongX: Math.abs(nz) > 0.5 };
-  }
-  // one prim placed `a` along the wall, `o2` out from it, sized (along, up, out)
-  function wprim(B, W, x, y, z, a, o2, la, h, lo, col, o) {
-    const px = x + W.ux * a + W.nx * o2, pz = z + W.uz * a + W.nz * o2;
-    o = o || {};
-    if (o.shape === "hcyl") {
-      // a barrel along the wall: the prim's own x turned onto the wall
-      return B.box(px, y, pz, la, h, lo, col, Object.assign({}, o, { yaw: W.alongX ? 0 : Math.PI / 2 }));
-    }
-    return B.box(px, y, pz, W.alongX ? la : lo, h, W.alongX ? lo : la, col, o);
-  }
-  function shadeC(hex, f) {
-    const r = Math.max(0, Math.min(255, (((hex >> 16) & 255) * f) | 0)), g = Math.max(0, Math.min(255, (((hex >> 8) & 255) * f) | 0)), b = Math.max(0, Math.min(255, ((hex & 255) * f) | 0));
-    return (r << 16) | (g << 8) | b;
-  }
-  // a peg on the wall at (x, y, z), sticking out `len`
-  function peg(B, W, x, y, z, len, col) {
-    const px = x + W.nx * len / 2, pz = z + W.nz * len / 2;
-    B.box(px, y, pz, len, 0.022, 0.022, col == null ? 0x3a3530 : col, { shape: "hcyl", seg: 8, yaw: W.alongX ? Math.PI / 2 : 0 });
-    B.box(x + W.nx * (len - 0.006), y + 0.008, z + W.nz * (len - 0.006), 0.03, 0.03, 0.03, col == null ? 0x3a3530 : col, { shape: "oct" });
-  }
-  // a coat hanging from the peg at (x, y, z) on a wall facing (nx, nz); o.long: a topcoat
-  function coat(B, x, y, z, nx, nz, col, o) {
-    o = o || {};
-    const W = axes(nx, nz), L = o.long ? 1.0 : 0.78, dk = shadeC(col, 0.72), lt = shadeC(col, 1.12);
-    const out = 0.085;                                    // the coat's middle off the wall
-    peg(B, W, x, y, z, 0.07, o.peg);
-    // the loop over the peg, the collar, the shoulders' roll
-    wprim(B, W, x, y - 0.035, z, 0, out - 0.02, 0.03, 0.06, 0.012, dk);
-    wprim(B, W, x, y - 0.075, z, 0, out, 0.15, 0.065, 0.115, dk, { shape: "cyl", seg: 10, taper: 1.15 });
-    wprim(B, W, x, y - 0.115, z, 0, out, 0.4, 0.085, 0.125, col, { shape: "hcyl", seg: 10 });
-    // the body, wider at the hem than at the chest
-    const top = y - 0.13, TP = 1.2;
-    wprim(B, W, x, top - L / 2, z, 0, out, 0.38, L, 0.12, col, { shape: "cyl", seg: 12, taper: TP, faces: 8 });
-    // the sleeves down its sides, narrower at the cuff
-    for (const s of [-1, 1]) wprim(B, W, x, y - 0.14 - 0.29, z, s * 0.205, out + 0.008, 0.085, 0.58, 0.095, lt, { shape: "cyl", seg: 8, taper: 0.88, faces: 8 });
-    // its front face at a height (the body flares toward the hem)
-    const front = function (yy) { return out + 0.06 * (1 + (TP - 1) * Math.max(0, Math.min(1, (top - yy) / L))); };
-    // the button line, the buttons and the pocket flaps on it
-    const b0 = top - 0.05, b1 = top - L + 0.1;
-    wprim(B, W, x, (b0 + b1) / 2, z, 0, (front(b0) + front(b1)) / 2, 0.016, b0 - b1, front(b1) - front(b0) + 0.006, dk);
-    for (let q = 0; q < 4; q++) { const yy = top - 0.09 - q * (L - 0.3) / 3; wprim(B, W, x, yy, z, 0.026, front(yy) + 0.004, 0.02, 0.02, 0.01, 0xd8d2c4, { shape: "hcyl", seg: 6 }); }
-    const py = top - L * 0.62;
-    for (const s of [-1, 1]) wprim(B, W, x, py, z, s * 0.1, front(py) + 0.003, 0.115, 0.028, 0.012, dk);
-  }
-  // a garment on a hanger on a rail at height y; (wx, wz) is the way its shoulders run
-  function garment(B, x, y, z, wx, wz, col, o) {
-    o = o || {};
-    const W = axes(-wz, wx), L = o.len || 0.72, dk = shadeC(col, 0.78);
-    // (axes(n) runs along (-n.z, n.x): handing it (-wz, wx) runs it along (wx, wz))
-    B.box(x, y + 0.025, z, 0.012, 0.05, 0.012, 0x9a9690, { shape: "cyl", seg: 6 });            // the hook over the rail
-    wprim(B, W, x, y - 0.02, z, 0, 0, 0.4, 0.024, 0.016, o.hanger == null ? 0x8a6a48 : o.hanger, { shape: "hcyl", seg: 6 });
-    wprim(B, W, x, y - 0.055, z, 0, 0, 0.4, 0.06, 0.055, col, { shape: "hcyl", seg: 8 });
-    wprim(B, W, x, y - 0.08 - L / 2, z, 0, 0, 0.38, L, 0.05, col, { shape: "cyl", seg: 10, taper: 1.1, faces: 8 });
-    wprim(B, W, x, y - 0.07, z, 0, 0, 0.12, 0.05, 0.058, dk, { shape: "cyl", seg: 8 });       // its collar
-  }
-  // a pair of shoes on the floor at (x, fy, z), the toes toward (nx, nz); o.boots
-  function shoes(B, x, fy, z, nx, nz, col, o) {
-    o = o || {};
-    const W = axes(nx, nz), dk = shadeC(col, 0.55), sole = o.sole == null ? 0x1c1b1a : o.sole;
-    for (const s of [-1, 1]) {
-      const a = s * 0.062;
-      wprim(B, W, x, fy + 0.011, z, a, 0, 0.098, 0.022, 0.275, sole, { shape: "cyl", seg: 10 });
-      wprim(B, W, x, fy + 0.046, z, a, 0.045, 0.088, 0.05, 0.17, col, { shape: "cyl", seg: 10, taper: 1.06 });
-      const hh = o.boots ? 0.22 : 0.075;
-      wprim(B, W, x, fy + 0.022 + hh / 2, z, a, -0.07, 0.084, hh, 0.11, col, { shape: "cyl", seg: 10 });
-      wprim(B, W, x, fy + 0.022 + hh + 0.002, z, a, -0.072, 0.062, 0.004, 0.082, dk, { shape: "cyl", seg: 8 });   // the opening
-    }
-  }
-  // a hook rail on the wall: a board with `n` pegs, centred at (x, y, z); returns the peg points
-  function hookRail(B, x, y, z, nx, nz, len, n, wood) {
-    const W = axes(nx, nz), out = [];
-    wprim(B, W, x, y, z, 0, 0.01, len, 0.09, 0.02, wood);
-    for (let i = 0; i < n; i++) {
-      const a = (i - (n - 1) / 2) * (len - 0.12) / Math.max(1, n - 1);
-      const p = { x: x + W.ux * a + W.nx * 0.02, y: y - 0.01, z: z + W.uz * a + W.nz * 0.02 };
-      out.push(p);
-    }
-    return out;
-  }
 
   // A POTTED PLANT is the kit's F.planter (one plant for every interior in
   // the game): a snake plant on a sill, a ficus in a living-room corner.
@@ -344,212 +248,8 @@
     return B.furn("planter", x, z, (Math.round(salt || 0) & 3) * Math.PI / 2,
       { atY: y, kind: big ? "tree" : "snake", s: big ? 0.82 : 0.55 });
   }
-  // A TABLE LAMP standing ON a surface at yb: turned base, stem, a drum shade
-  // that is CLOTH (lit by its own bulb's baked source, so it glows the way
-  // fabric does) and the bright mouth under it. The old one was a lit cube
-  // hovering 6 cm over a 4 cm puck: the floating white block beside the bed.
-  function tableLamp(B, x, z, yb, o) {
-    o = o || {};
-    const sh = o.shade == null ? 0xe9dfcc : o.shade, base = o.base == null ? 0x6a5a48 : o.base;
-    B.box(x, yb + 0.02, z, 0.13, 0.04, 0.13, base);
-    B.box(x, yb + 0.07, z, 0.08, 0.06, 0.08, base);
-    B.box(x, yb + 0.165, z, 0.016, 0.13, 0.016, 0x9a9690);
-    B.box(x, yb + 0.285, z, 0.28, 0.13, 0.28, sh);                                  // drum 0.22..0.35
-    B.box(x, yb + 0.37, z, 0.21, 0.04, 0.21, sh);                                   // crown 0.35..0.39
-    B.box(x, yb + 0.218, z, 0.25, 0.004, 0.25, 0xfff0d0, { glow: true, faces: 8 });  // the lit mouth
-    B.lamp(x, z, yb + 0.28, { r: o.r || 2.4, i: o.i == null ? 0.42 : o.i, rect: o.rect || undefined });
-  }
-  // A BEDSIDE TABLE whose drawer faces +d or +t (dirD/dirT = the room side):
-  // four short legs, a carcass, a drawer with a pull, a top that oversails.
-  // Returns the top's height.
-  function nightstand(B, F, d, t, col, dirD, dirT) {
-    const y = B.fy;
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      fbox(B, F, d + a * 0.17, y + 0.04, t + b * 0.15, 0.035, 0.08, 0.035, col);
-    fbox(B, F, d, y + 0.29, t, 0.4, 0.42, 0.36, col, { solid:true });                                // carcass 0.08..0.50
-    fbox(B, F, d, y + 0.51, t, 0.44, 0.02, 0.4, col);                                // top → 0.52
-    const fd = d + dirD * 0.186, ft = t + dirT * 0.186;
-    fbox(B, F, fd, y + 0.42, ft, dirD ? 0.012 : 0.36, 0.13, dirD ? 0.36 : 0.012, col);             // drawer
-    fbox(B, F, fd + dirD * 0.012, y + 0.42, ft + dirT * 0.012, dirD ? 0.012 : 0.1, 0.018, dirD ? 0.1 : 0.012, 0xb9b4aa);   // pull
-    return y + 0.52;
-  }
-  // A CLOSE-COUPLED WC against the wall at d = 0, facing +d, at lateral t:
-  // trap pedestal, a bowl with a narrower rounded front, a seat, the lid (up
-  // or down), the cistern and its flush plate. Real sizes: seat 0.40, 0.64
-  // projection off the wall, cistern top 0.82.
-  function toilet(B, F, t, lidUp) {
-    const y = B.fy;
-    fbox(B, F, 0.11, y + 0.61, t, 0.17, 0.4, 0.38, PORC);                // cistern 0.41..0.81
-    fbox(B, F, 0.11, y + 0.82, t, 0.19, 0.02, 0.4, 0xeeeeec);             // its lid
-    fbox(B, F, 0.11, y + 0.834, t, 0.07, 0.008, 0.07, CHROME);            // flush plate
-    fbox(B, F, 0.33, y + 0.13, t, 0.3, 0.26, 0.2, PORC);                  // trap pedestal
-    fbox(B, F, 0.36, y + 0.32, t, 0.34, 0.12, 0.36, PORC);                // bowl
-    fbox(B, F, 0.575, y + 0.32, t, 0.11, 0.12, 0.28, PORC);               // its rounded front
-    fbox(B, F, 0.41, y + 0.39, t, 0.44, 0.02, 0.35, 0xfafaf8);            // seat → 0.40
-    if (lidUp) fbox(B, F, 0.215, y + 0.61, t, 0.02, 0.4, 0.33, 0xfafaf8);
-    else fbox(B, F, 0.41, y + 0.41, t, 0.43, 0.02, 0.34, 0xf3f3f1);
-  }
-  // A VANITY against a wall along d at lateral tWall (its face), opening
-  // toward s: plinth, carcass, a pair of doors, a stone counter at 0.84, an
-  // inset basin (white rim, the bowl in shadow), a pillar tap.
-  function vanity(B, F, dC, tWall, s) {
-    const y = B.fy, tc = tWall + s * 0.23;
-    fbox(B, F, dC, y + 0.05, tc - s * 0.03, 0.56, 0.1, 0.38, 0x2a2a2a);            // plinth, set back
-    fbox(B, F, dC, y + 0.45, tc, 0.6, 0.7, 0.44, 0xeae9e4);                          // carcass 0.10..0.80
-    fbox(B, F, dC, y + 0.45, tc + s * 0.226, 0.586, 0.66, 0.012, 0xf5f5f1);          // doors
-    fbox(B, F, dC, y + 0.45, tc + s * 0.233, 0.004, 0.64, 0.004, 0x8e8e8a);          // their meeting line
-    for (const e of [-1, 1]) fbox(B, F, dC + e * 0.05, y + 0.68, tc + s * 0.24, 0.012, 0.1, 0.012, CHROME);
-    fbox(B, F, dC, y + 0.82, tc + s * 0.01, 0.63, 0.04, 0.47, 0xd6d2ca);             // counter → 0.84
-    fbox(B, F, dC, y + 0.845, tc + s * 0.03, 0.46, 0.01, 0.34, PORC);               // basin rim → 0.85
-    fbox(B, F, dC, y + 0.8505, tc + s * 0.035, 0.38, 0.001, 0.26, 0xc4c9ca);        // the bowl in shadow
-    fbox(B, F, dC, y + 0.94, tWall + s * 0.06, 0.035, 0.18, 0.035, CHROME);          // tap
-    fbox(B, F, dC, y + 1.02, tWall + s * 0.11, 0.03, 0.025, 0.1, CHROME);            // spout
-    fbox(B, F, dC + 0.05, y + 1.05, tWall + s * 0.06, 0.012, 0.012, 0.06, CHROME);   // lever
-  }
-  function frameArt(B, F, U, d, y, t, w, h, onDepthFace, faceSign, col) {
-    // a framed print hung on a wall: onDepthFace = the wall is at constant d
-    const bd = 0.03;
-    if (onDepthFace) {
-      fbox(B, F, d + faceSign * bd / 2, y, t, bd, h, w, 0x1d1b19);
-      fbox(B, F, d + faceSign * (bd + 0.003), y, t, 0.004, h - 0.08, w - 0.08, 0xf2eee6);
-      fbox(B, F, d + faceSign * (bd + 0.006), y, t, 0.004, h - 0.2, w - 0.2, col);
-    } else {
-      fbox(B, F, d, y, t + faceSign * bd / 2, w, h, bd, 0x1d1b19);
-      fbox(B, F, d, y, t + faceSign * (bd + 0.003), w - 0.08, h - 0.08, 0.004, 0xf2eee6);
-      fbox(B, F, d, y, t + faceSign * (bd + 0.006), w - 0.2, h - 0.2, 0.004, col);
-    }
-    // A skyline in relief, with ochre sky and two banks of buildings.
-    // Reuse the wall bucket instead of painting a unique texture per flat.
-    const print = function (u,v,a,b,layer,color) {
-      const out = faceSign * (.039 + layer*.002);
-      if (onDepthFace) fbox(B,F,d+out,y+v,t+u,.002,b,a,color);
-      else fbox(B,F,d+u,y+v,t+out,a,b,.002,color);
-    };
-    const width = w-.2, high = h-.2;
-    print(0,-high*.31,width,high*.38,0,shadeC(col,.56));
-    for (let i=0; i<6; i++) {
-      const h1 = high*(.1+.43*H(i,d+t,0xa85));
-      print(width*(i-2.5)/6,-high*.23+h1/2,width*.14,h1,1,shadeC(col, .47+.08*(i%3)));
-    }
-    print(-width*.27,high*.28,width*.09,high*.14,2,0xf0d198);
-    print(0,-high*.35,width,high*.3,2,0x31444f);
-  }
   const ART = [0x5a7a9a, 0xb87a4a, 0x3a5a4a, 0x9a4a4a, 0xc8a86a, 0x4a4a6a, 0x7a8a6a];
 
-  /* ========================================================================
-     THE KITCHEN RUN — a fitted kitchen, built the way one is: a plinth set
-     back for your toes, 600 carcasses with doors and a drawer line, a 40 mm
-     worktop at 0.92 that oversails the doors, a sink and a hob each CENTRED
-     on their own unit (the oven is under the hob), wall units at 1.50-2.20
-     with a chimney hood between them over the hob, tiled splashback, and a
-     fridge-freezer at the door end. Everything the old run did as one slab
-     with its sink and hob buried INSIDE the worktop (both boxes sat below the
-     worktop's top face, so neither was ever visible).
-     ======================================================================== */
-  function drawKitchen(B, U, F, plan, salt, vacant) {
-    const k = plan.kitchen, fy = B.fy, ceil = B.ceil;
-    const s = k.behindBath ? plan.sB : plan.sK;          // which party wall it hugs (+t side of the room = -s)
-    const tE = k.tEdge, tC = tE - s * 0.31;             // cabinet centre line
-    const d0 = k.d0, d1 = k.d1;
-    const body = [0x55606e, 0xe6e2da, 0x3c4a3c, 0x7a5a3e][(H(salt, 3, 0xC17) * 4) | 0];
-    const top = [0xd9d6cf, 0x2a2a2a, 0xb9aa90][(H(salt, 4, 0xC18) * 3) | 0];
-    const face = tC - s * 0.29;                          // the carcass front face
-    // ---- fridge-freezer by the door end --------------------------------------
-    const frD = d0 + 0.36;
-    fbox(B, F, frD, fy + 0.93, tC, 0.68, 1.86, 0.62, 0xdcdcda, { solid:true });
-    fbox(B, F, frD, fy + 1.24, face - s * 0.021, 0.66, 0.008, 0.004, 0x8a8a8a);          // freezer door split
-    for (const hy of [0.98, 1.5]) fbox(B, F, frD + 0.27, fy + hy, face - s * 0.0325, 0.025, hy < 1 ? 0.32 : 0.22, 0.025, 0x9a9a9a);
-    // ---- base units ------------------------------------------------------------
-    const b0 = d0 + 0.72, bL = Math.max(0.6, d1 - b0);
-    const n = Math.max(1, Math.floor(bL / 0.58)), uw = bL / n;
-    const unitC = function (i) { return b0 + uw * (i + 0.5); };
-    const sinkI = Math.min(n - 1, Math.max(0, Math.round(n * 0.35 - 0.5)));
-    let hobI = Math.min(n - 1, Math.max(0, Math.round(n * 0.8 - 0.5)));
-    if (hobI === sinkI && n > 1) hobI = sinkI === n - 1 ? n - 2 : n - 1;
-    const hasHob = hobI !== sinkI;                      // a one-unit run is a sink and a worktop
-    fbox(B, F, b0 + bL / 2, fy + 0.05, tC + s * 0.03, bL, 0.1, 0.52, 0x262626);           // plinth, 6 cm back
-    fbox(B, F, b0 + bL / 2, fy + 0.49, tC, bL, 0.78, 0.58, body, { solid:true });                         // carcasses 0.10..0.88
-    fbox(B, F, b0 + bL / 2, fy + 0.9, tC - s * 0.01, bL + 0.02, 0.04, 0.62, top);         // worktop → 0.92
-    for (let i = 0; i < n; i++) {
-      const uc = unitC(i), oven = i === hobI && hasHob;
-      if (oven) {
-        fbox(B, F, uc, fy + 0.8, face - s * 0.011, uw - 0.006, 0.1, 0.022, 0x1d1f22);                  // control strip
-        fbox(B, F, uc, fy + 0.43, face - s * 0.011, uw - 0.006, 0.6, 0.022, 0x2a2c30);                 // oven door
-        fbox(B, F, uc, fy + 0.45, face - s * 0.023, uw - 0.12, 0.34, 0.003, 0x0e0f10);                 // its window
-        fbox(B, F, uc, fy + 0.7, face - s * 0.045, uw - 0.14, 0.02, 0.02, STEEL);                     // bar handle
-        continue;
-      }
-      fbox(B, F, uc, fy + 0.79, face - s * 0.009, uw - 0.006, 0.14, 0.018, body);                     // drawer
-      fbox(B, F, uc, fy + 0.415, face - s * 0.009, uw - 0.006, 0.59, 0.018, body);                    // door
-      fbox(B, F, uc, fy + 0.8, face - s * 0.026, 0.16, 0.015, 0.015, STEEL);                          // drawer pull
-      fbox(B, F, uc + (i % 2 ? -1 : 1) * (uw / 2 - 0.05), fy + 0.6, face - s * 0.026, 0.015, 0.12, 0.015, STEEL);   // door pull
-    }
-    // sink: steel rim ON the worktop, the bowl in shadow, a gooseneck tap
-    const sinkD = unitC(sinkI);
-    fbox(B, F, sinkD, fy + 0.922, tC - s * 0.02, Math.min(0.56, uw - 0.04), 0.004, 0.46, STEEL);
-    fbox(B, F, sinkD, fy + 0.9245, tC - s * 0.03, Math.min(0.46, uw - 0.12), 0.001, 0.36, 0x5f666c);
-    fbox(B, F, sinkD, fy + 1.06, tE - s * 0.07, 0.035, 0.28, 0.035, CHROME);
-    fbox(B, F, sinkD, fy + 1.2, tE - s * 0.16, 0.03, 0.03, 0.2, CHROME);
-    fbox(B, F, sinkD, fy + 1.16, tE - s * 0.255, 0.028, 0.07, 0.028, CHROME);
-    // hob: ceramic glass on the worktop over the oven, four rings
-    const hobD = unitC(hobI);
-    if (hasHob) {
-      fbox(B, F, hobD, fy + 0.923, tC - s * 0.02, Math.min(0.58, uw - 0.02), 0.006, 0.51, 0x121314);
-      for (const a of [-1, 1]) for (const c2 of [-1, 1])
-        fbox(B, F, hobD + a * 0.13, fy + 0.9265, tC - s * 0.02 + c2 * 0.12, 0.17, 0.001, 0.17, 0x2c2d2f);
-    }
-    // splashback tile to the underside of the wall units
-    skinAt(B, U, F, "t", tE - s * 0.012, b0, d1, { side: -s, mat: "subway", tint: 0xffffff, h: 1.5, noSkirt: true });
-    // wall units either side of a chimney hood over the hob
-    const wu = function (ua, ub) {
-      if (ub - ua < 0.3) return;
-      const L = ub - ua, m = (ua + ub) / 2;
-      fbox(B, F, m, fy + 1.85, tE - s * 0.17, L, 0.7, 0.34, body);
-      const nn = Math.max(1, Math.round(L / 0.5)), dw = L / nn;
-      for (let i = 0; i < nn; i++) {
-        const c = ua + dw * (i + 0.5);
-        fbox(B, F, c, fy + 1.85, tE - s * 0.347, dw - 0.006, 0.68, 0.014, body);
-        fbox(B, F, c + (i % 2 ? -1 : 1) * (dw / 2 - 0.05), fy + 1.56, tE - s * 0.36, 0.015, 0.1, 0.015, STEEL);
-      }
-      fbox(B, F, m, fy + 1.497, tE - s * 0.3, L - 0.06, 0.006, 0.03, 0xfff3d8, { glow: true, faces: 8 });   // under-cabinet LED
-    };
-    if (hasHob) {
-      const hh = 0.32;
-      wu(b0, hobD - hh);
-      wu(hobD + hh, d1);
-      fbox(B, F, hobD, fy + 1.65, tE - s * 0.25, 0.6, 0.1, 0.5, STEEL);                  // hood canopy 1.60..1.70
-      fbox(B, F, hobD, (fy + 1.7 + ceil) / 2, tE - s * 0.14, 0.26, ceil - fy - 1.7, 0.26, STEEL);   // chimney
-    } else wu(b0, d1);
-    B.lamp(F.P(b0 + bL / 2, tE - s * 0.3).x, F.P(b0 + bL / 2, tE - s * 0.3).z, fy + 1.4, { r: 2.2, i: 0.35, color: 0xfff1d6 });
-    // life on the worktop
-    if (!vacant) {
-      const topY = fy + 0.92;
-      // the worktop things stand on the units that are NOT the sink or the hob
-      const free = [];
-      for (let i = 0; i < n; i++) if (i !== sinkI && !(hasHob && i === hobI)) free.push(i);
-      if (free.length) {
-        const kd = unitC(free[0]);
-        fbox(B, F, kd, topY + 0.01, tC + s * 0.08, 0.18, 0.02, 0.18, 0x2a2a2a);        // kettle base
-        fbox(B, F, kd, topY + 0.13, tC + s * 0.08, 0.16, 0.22, 0.15, 0xd8d8d6);        // kettle
-        fbox(B, F, kd, topY + 0.25, tC + s * 0.08, 0.1, 0.02, 0.1, 0x2a2a2a);          // lid
-        fbox(B, F, kd - 0.1, topY + 0.14, tC + s * 0.08, 0.03, 0.16, 0.05, 0x2a2a2a);  // handle
-      }
-      if (free.length > 1) {
-        const cd = unitC(free[free.length - 1]);
-        fbox(B, F, cd, topY + 0.01, tC - s * 0.05, 0.34, 0.02, 0.24, plan.wood);       // chopping board
-        fbox(B, F, cd + 0.12, topY + 0.1, tE - s * 0.1, 0.1, 0.2, 0.14, 0x3a2e24);     // knife block
-      }
-      if (plan.tenant === "messy" || plan.tenant === "student") {
-        for (let q = 0; q < 3; q++) fbox(B, F, sinkD - 0.04 + q * 0.03, fy + 0.93 + q * 0.022, tC - s * 0.03, 0.24, 0.02, 0.24, 0xefefef);   // dishes in the sink
-        if (hasHob) {
-          fbox(B, F, hobD + 0.13, topY + 0.05, tC - s * 0.14, 0.26, 0.09, 0.26, 0x3a3a3a);                 // a pan left on
-          fbox(B, F, hobD + 0.13, topY + 0.07, tC - s * 0.36, 0.03, 0.02, 0.2, 0x1a1a1a);                  // its handle, out over the front
-        }
-      }
-      // (no child's chair at the run's end: that is where the way into the room is)
-    }
-    B.light(F.P((d0 + d1) / 2, tC - s * 0.7).x, F.P((d0 + d1) / 2, tC - s * 0.7).z, { kind: "dome", r: 4.2, i: 0.55 });
-  }
   // a wooden high chair: splayed legs, a seat at 0.55, a back, a tray. LOOSE
   // (B.loose: a 5 kg chair you knock flat), drawn in its own frame: x across
   // (the frame's t), z toward the tray (+d), y from the floor (box centres)
@@ -605,7 +305,7 @@
     skinAt(B, U, F, "t", bt.tEdge - sB * 0.008, bt.d1 - 0.07 - shD - 0.02, bt.d1 - 0.07, { side: -sB, mat: "subway", tint: 0xffffff, h: 2.1, noSkirt: true });
     // WC against the corridor wall, 0.45 off the hall wall; paper beside it
     const wcT = tin + sB * 0.45;
-    toilet(B, F, wcT, H(U.n | 0, 5, 0x7C1) < 0.3);
+    FP.toilet(B, F, wcT, H(U.n | 0, 5, 0x7C1) < 0.3);
     fbox(B, F, 0.62, fy + 0.72, tin + sB * 0.03, 0.14, 0.02, 0.05, CHROME);
     fbox(B, F, 0.62, fy + 0.66, tin + sB * 0.07, 0.11, 0.11, 0.11, 0xf8f6f0);
     // shower: low tray, glass screen on a channel, mixer, riser, rain head
@@ -624,7 +324,7 @@
     // basin + mirror cabinet on the hall wall (inside), clear of the wider 0.96 m door
     const bnD = 0.88;
     if (Math.abs(bnD - bt.doorD) > 0.82) {
-      vanity(B, F, bnD, tin, sB);
+      FP.vanity(B, F, bnD, tin, sB);
       fbox(B, F, bnD, fy + 1.55, tin + sB * 0.06, 0.55, 0.7, 0.12, 0xe4e4e0);        // mirror cabinet
       fbox(B, F, bnD, fy + 1.55, tin + sB * 0.1215, 0.53, 0.68, 0.003, 0xaebbc2);    // its mirror door
       fbox(B, F, bnD, fy + 1.97, tin + sB * 0.05, 0.5, 0.05, 0.08, 0xd8d8d4);        // bar light
@@ -695,7 +395,7 @@
     fbox(B, F, 0.02, y0 + 2.23, 0, 0.05, 0.07, 1.32, 0xf2efe8);
 
     if (plan.bath) drawBath(B, U, F, plan, paint, vacant);
-    if (plan.kitchen) drawKitchen(B, U, F, plan, salt, vacant);
+    if (plan.kitchen) FP.kitchen(B, U, F, plan, salt, vacant);
     else if (U.hotel && plan.bath) {
       // A GUEST ROOM'S ENTRY: on the wall a flat's kitchen ran down, a dresser
       // under a mirror with the minibar in it and a lamp on it, and a
@@ -707,7 +407,7 @@
         fbox(B, F, dc, fy + 1.5, kT - s2 * 0.02, 0.9, 0.85, 0.025, 0x3a3026);                 // the mirror's frame
         fbox(B, F, dc, fy + 1.5, kT - s2 * 0.035, 0.82, 0.77, 0.004, 0xaebbc2);               // its glass
         const lp = F.P(dc + 0.35, kT - s2 * 0.25);
-        tableLamp(B, lp.x, lp.z, fy + 0.78, { r: 2.2, i: 0.34 });
+        FP.tableLamp(B, lp.x, lp.z, fy + 0.78, { r: 2.2, i: 0.34 });
         // Courtesy tray, water and tumblers on the guest-room dresser.
         const trayT = kT - s2*.24;
         fbox(B,F,dc-.18,fy+.79,trayT,.55,.02,.3,0x4b3930);
@@ -751,9 +451,9 @@
           // Keep the inside corner of the bedroom doorway clear. A stand
           // here can trap a body in the short gap before the wardrobe.
           if (s2 === sK && Math.abs(nt - plan.bedroom.gapT) < 1.02) continue;
-          const ty = nightstand(B, F, headD, nt, plan.wood, 1, 0);
+          const ty = FP.nightstand(B, F, headD, nt, plan.wood, 1, 0);
           const lp = F.P(headD - 0.04, nt);
-          tableLamp(B, lp.x, lp.z, ty, { rect: lit(plan.bedroom.d, D, tLo, tHi) });
+          FP.tableLamp(B, lp.x, lp.z, ty, { rect: lit(plan.bedroom.d, D, tLo, tHi) });
           if (s2 === 1) for (let q = 0; q < 3; q++)                                   // a stack of books, lying flat
             fbox(B, F, headD + 0.1, ty + 0.016 + q * 0.032, nt + (q - 1) * 0.012, 0.2 - q * 0.02, 0.03, 0.15 - q * 0.01, [0x7a2e2e, 0x2e4a7a, 0xc8b88a][q]);
         }
@@ -771,14 +471,14 @@
             B.loot(wp.x, wp.z, "closet");
         }
         // art over the bed
-        frameArt(B, F, U, plan.bedroom.d + 0.06, fy + 1.55, bed.t, Math.min(1.1, bed.wide), 0.7, true, 1, ART[(H(salt, 9, 0xA27) * ART.length) | 0]);
+        FP.frameArt(B, F, U, plan.bedroom.d + 0.06, fy + 1.55, bed.t, Math.min(1.1, bed.wide), 0.7, true, 1, ART[(H(salt, 9, 0xA27) * ART.length) | 0]);
       } else {
         // alcove bed: one bedside table and a lamp at the window end
         const nd = plan.nightstand, ntT = plan.edgeB - sB * 0.25;
         if (nd != null) {
-          const ty = nightstand(B, F, nd, ntT, plan.wood, 0, -sB);
+          const ty = FP.nightstand(B, F, nd, ntT, plan.wood, 0, -sB);
           const lp = F.P(nd, ntT + sB * 0.04);
-          tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36 });
+          FP.tableLamp(B, lp.x, lp.z, ty, { r: 2.2, i: 0.36 });
         }
       }
       // WHAT IS UNDER THE MATTRESS
@@ -830,7 +530,7 @@
         }
         // TV on a low console against the kitchen-side wall (past the kitchen run)
         const tvT = plan.edgeK - sK * 0.22;
-        drawTV(B, F.P(sofaD, tvT).x, F.P(sofaD, tvT).z, F.yaw(0, sB), Math.min(1.8, len), salt);
+        FP.drawTV(B, F.P(sofaD, tvT).x, F.P(sofaD, tvT).z, F.yaw(0, sB), Math.min(1.8, len), salt);
         B.light(F.P(sofaD, (sofaT + tvT) / 2).x, F.P(sofaD, (sofaT + tvT) / 2).z, { kind: "pendant", drop: 0.55, r: 4.5, i: 0.55, shade: plan.accent });
         // a floor lamp at the sofa's end, a plant in the corner
         const flD = sofaD + (len / 2 + 0.3);
@@ -848,13 +548,13 @@
           plant(B, pl.x, pl.z, fy, true, salt);
         }
         // art over the sofa
-        frameArt(B, F, U, sofaD, fy + 1.55, plan.edgeB - sB * 0.012, Math.min(1.2, len), 0.8, false, -sB, ART[(H(salt, 7, 0xA28) * ART.length) | 0]);
+        FP.frameArt(B, F, U, sofaD, fy + 1.55, plan.edgeB - sB * 0.012, Math.min(1.2, len), 0.8, false, -sB, ART[(H(salt, 7, 0xA28) * ART.length) | 0]);
         // a small table + 2 chairs by the kitchen when there is floor for it
         const dnD = L.d0 + 0.8;
         if (W2 >= 3.76 && sofaD - len / 2 - dnD > 1.3) {
           const tp = F.P(dnD, (tLo + tHi) / 2 + sK * 0.3);
           B.furn("table", tp.x, tp.z, F.yaw(0, 1), { len: 0.9, deep: 0.8, seats: 2, tone: { wood: plan.wood, cloth: plan.sofa } });
-          if (plan.tenant === "student") drawLaptop(B, tp.x, tp.z, fy + 0.745);
+          if (plan.tenant === "student") FP.drawLaptop(B, tp.x, tp.z, fy + 0.745);
           if (plan.tenant === "family") highChair(B, F, dnD + 0.68, (tLo + tHi) / 2 + sK * 0.3);      // at the table, on the sofa's side
         }
       } else {
@@ -864,7 +564,7 @@
         const chair = B.furn("armchair", ap.x, ap.z, F.yaw(0, -sB), { tone: { cloth: plan.sofa } });
         if (chair && chair.seats && chair.seats[0] && chair.seats[0].rec) U._sofaSeats = chair.seats.slice();
         const tp = F.P(sofaD, plan.edgeK - sK * 0.22);
-        drawTV(B, tp.x, tp.z, F.yaw(0, sB), 1.0, salt);
+        FP.drawTV(B, tp.x, tp.z, F.yaw(0, sB), 1.0, salt);
         B.light((ap.x + tp.x) / 2, (ap.z + tp.z) / 2, { kind: "dome", r: 4, i: 0.5 });
       }
     }
@@ -886,8 +586,8 @@
       // a pair of shoes by the door, the toes toward the bath wall, and a pair
       // of boots beside them in an ordinary home
       const toe = dirB(0, 1), sp = F.P(0.27, -sB * 0.3);
-      shoes(B, sp.x, fy, sp.z, toe.x, toe.z, 0x2a2420);
-      if (plan.tenant !== "student") { const bp = F.P(0.55, -sB * 0.3); shoes(B, bp.x, fy, bp.z, toe.x, toe.z, 0x6a3a22, { boots: true }); }
+      FP.shoes(B, sp.x, fy, sp.z, toe.x, toe.z, 0x2a2420);
+      if (plan.tenant !== "student") { const bp = F.P(0.55, -sB * 0.3); FP.shoes(B, bp.x, fy, bp.z, toe.x, toe.z, 0x6a3a22, { boots: true }); }
       if (plan.bath) {
         // a hook rail on the bath's hall wall between the front door and the
         // bath door (kept cleanly clear of the 0.96 m bathroom door casing)
@@ -895,12 +595,12 @@
         if (maxHookD >= 0.72) {
           const hookD = Math.min(0.85, maxHookD - 0.31);
           const face = plan.bath.tWall - sB * 0.06, n = dirB(0, -sB), rp = F.P(hookD, face);
-          const pegs = hookRail(B, rp.x, fy + 1.72, rp.z, n.x, n.z, Math.min(0.58, maxHookD - 0.22), 3, plan.wood);
+          const pegs = FP.hookRail(B, rp.x, fy + 1.72, rp.z, n.x, n.z, Math.min(0.58, maxHookD - 0.22), 3, plan.wood);
           const cc = COATS[(H(salt, 13, 0xC0A) * COATS.length) | 0];
-          coat(B, pegs[0].x, pegs[0].y, pegs[0].z, n.x, n.z, cc);
+          FP.coat(B, pegs[0].x, pegs[0].y, pegs[0].z, n.x, n.z, cc);
           const g = pegs[2];
           if (g) {
-            peg(B, axes(n.x, n.z), g.x, g.y, g.z, 0.07);
+            FP.peg(B, g.x, g.y, g.z, n.x, n.z, 0.07);
             B.box(g.x + n.x * 0.075, g.y - 0.07, g.z + n.z * 0.075, Math.abs(n.x) > 0.5 ? 0.012 : 0.16, 0.12, Math.abs(n.x) > 0.5 ? 0.16 : 0.012, plan.accent);
             B.box(g.x + n.x * 0.08, g.y - 0.29, g.z + n.z * 0.08, Math.abs(n.x) > 0.5 ? 0.08 : 0.3, 0.32, Math.abs(n.x) > 0.5 ? 0.3 : 0.08, plan.accent);
           }
@@ -959,7 +659,7 @@
         const count = Math.min(4,Math.floor((Math.abs(limit-end)+.04)/.087));
         for (let q=0; q<count; q++) {
           const pt = end-e*(q+.5)*.087, ch = top-fy-.04;
-          fbox(B,F,D-.13-(q&1)*.024,top-ch/2,pt,.028,ch,.09,q&1 ? shadeC(curtain,.84) : curtain);
+          fbox(B,F,D-.13-(q&1)*.024,top-ch/2,pt,.028,ch,.09,q&1 ? FP.shadeHex(curtain,.84) : curtain);
         }
       }
       if ((plan.tenant==="elder" || plan.tenant==="tidy") && hi-lo>.76) {
@@ -1166,34 +866,6 @@
     }
   });
 
-  // A TV ON A MEDIA CONSOLE facing `yaw`: a console on short legs with door
-  // fronts, and the game's one set (B.tv, city/television.js) standing on its
-  // foot ON the console, on whatever whoever lives here has on.
-  function drawTV(B, x, z, yaw, len) {
-    const fx = Math.round(Math.sin(yaw)), fz = Math.round(Math.cos(yaw));
-    const along = fx === 0;                      // screen spans x when it faces ±z
-    const w = Math.max(1.0, len), fy = B.fy, dp = 0.4;
-    const bx = function (u, y, v, su, h, sv, c, o) {    // u along the console, v toward the room
-      B.box(x + (along ? u : fx * v), y, z + (along ? fz * v : u), along ? su : sv, h, along ? sv : su, c, o);
-    };
-    for (const a of [-1, 1]) for (const b2 of [-1, 1]) bx(a * (w / 2 - 0.06), fy + 0.05, b2 * (dp / 2 - 0.05), 0.04, 0.1, 0.04, 0x1e1c1a);
-    bx(0, fy + 0.29, 0, w, 0.38, dp, 0x2e2a26, { solid:true });                                        // console 0.10..0.48
-    const nd = Math.max(2, Math.round(w / 0.5)), dw = w / nd;
-    for (let i = 0; i < nd; i++) {
-      bx(-w / 2 + dw * (i + 0.5), fy + 0.29, dp / 2 + 0.006, dw - 0.008, 0.34, 0.012, 0x36312c);
-      bx(-w / 2 + dw * (i + 0.5), fy + 0.42, dp / 2 + 0.018, 0.1, 0.012, 0.012, 0x8a8680);
-    }
-    const sw = w * 0.72;
-    const base = fy + 0.48;
-    if (B.tv) B.tv(x - fx * 0.02, z - fz * 0.02, yaw, { w: sw, mount: "stand", base: base });
-    bx(0, base + 0.03, 0.12, Math.min(0.8, sw * 0.6), 0.06, 0.09, 0x1c1d20);            // soundbar
-  }
-  function drawLaptop(B, x, z, y) {
-    B.box(x, y + 0.01, z, 0.34, 0.02, 0.24, 0x3a3a3e);
-    B.box(x, y + 0.13, z - 0.12, 0.34, 0.22, 0.012, 0x3a3a3e);
-    B.box(x, y + 0.13, z - 0.112, 0.3, 0.18, 0.003, 0x9ab8d8, { glow: true });
-  }
-
   /* ========================================================================
      "residential" — the corridor and every flat off it
      ======================================================================== */
@@ -1375,7 +1047,7 @@
      CATALOGUE DRAW VERBS (the owner's furnishing API draws these)
      ======================================================================== */
   if (CBZ.fitoutDraw) {
-    CBZ.fitoutDraw("tv", function (B, x, z, yaw) { drawTV(B, x, z, yaw, 1.6); });
+    CBZ.fitoutDraw("tv", function (B, x, z, yaw) { FP.drawTV(B, x, z, yaw, 1.6); });
     CBZ.fitoutDraw("plant", function (B, x, z) { plant(B, x, z, B.fy, true, x + z); });
     CBZ.fitoutDraw("rug", function (B, x, z, yaw) {
       const sw = Math.abs(Math.sin(yaw || 0)) > 0.7;
@@ -1386,10 +1058,8 @@
      (city/fitout_house.js draws a whole house out of the same kitchen run,
      WC, vanity, bedside table and lamp a flat is made of). frame(U) is the
      (d, t) frame every one of them is authored in. */
-  CBZ.fitoutProps = { plant: plant, drawTV: drawTV, drawLaptop: drawLaptop,
-    frame: frame, fbox: fbox, skinAt: skinAt, kitchen: drawKitchen, toilet: toilet, vanity: vanity,
-    drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf,
-    nightstand: nightstand, tableLamp: tableLamp, frameArt: frameArt, highChair: highChair,
-    coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: function (B, x, y, z, nx, nz, len, col) { peg(B, axes(nx, nz), x, y, z, len, col); },
-    PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS };
+  CBZ.fitoutProps = Object.assign(FP, {
+    plant: plant, frame: frame, fbox: fbox, skinAt: skinAt, drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf, highChair: highChair,
+    PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS,
+  });
 })();

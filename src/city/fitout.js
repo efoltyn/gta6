@@ -469,12 +469,12 @@
     grain: function (x, n) {                         // furniture timber, the grain up v: pale, so any wood is a tint of it
       x.fillStyle = "#efe9e0"; x.fillRect(0, 0, n, n);
       const r = rnd(327);
-      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.03 + r() * 0.09).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
+      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.015 + r() * 0.045).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
       for (let i = 0; i < 7; i++) {                  // the cathedral figure: a few long nested arches
         const cx = r() * n, w = 8 + r() * 12, y0 = r() * n, h = n * (0.4 + r() * 0.3);
-        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.10 - k * 0.014).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
+        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.06 - k * 0.009).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
       }
-      for (let i = 0; i < 500; i++) { x.fillStyle = "rgba(60,36,16,0.10)"; wrapFill(x, n, r() * n, r() * n, 0.8, 4 + r() * 12); }     // pores
+      for (let i = 0; i < 500; i++) { x.fillStyle = "rgba(60,36,16,0.07)"; wrapFill(x, n, r() * n, r() * n, 0.8, 4 + r() * 12); }     // pores
     },
     paint: function (x, n) {                         // eggshell on joinery: almost smooth, a faint brush lay
       x.fillStyle = "#f6f5f1"; x.fillRect(0, 0, n, n);
@@ -592,9 +592,10 @@
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
       .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying vec4 vFitL;\nvoid main() {")
       .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
+      // (and the sky's blue and the ground's brown, which the open street is lit by, are nearly out of it: a room's light has been round its own walls)
       // fitL (city/roomshade.js): day, lamp, warmth of this corner; w = 1, or no such attribute: evenly lit, as baked into its colour
       .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn * (vFitL.w > 0.5 ? vec3(1.0) : vFitL.y * 2.0 * mix(vec3(1.0), vec3(1.08, 0.86, 0.60), vFitL.z));")
-      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n\tif (vFitL.w < 0.5) { reflectedLight.indirectDiffuse *= vFitL.x * 2.0; reflectedLight.directDiffuse *= min(1.0, vFitL.x * 2.6); }");
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n\tif (vFitL.w < 0.5) { vec3 fitK = vec3(0.30, 0.59, 0.11); float fitA = dot(reflectedLight.indirectDiffuse, fitK) / max(0.004, dot(diffuseColor.rgb, fitK));\n\t\treflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * fitA * vec3(1.02, 1.0, 0.95), 0.7) * vFitL.x * 2.0; reflectedLight.directDiffuse *= min(1.0, vFitL.x * 2.6); }");
   }
   // the LOOSE pieces' material (chairs and stools in their instance pools):
   // white vertex colour like every fit-out bucket, the same surface program
@@ -1160,6 +1161,7 @@
     // read is a dark or pale object with a bright face, not a glowing cube.
     function fixture(x, z, kind, o, col) {
       o = o || {};
+      if (CBZ.fitoutProps && CBZ.fitoutProps.fitting && CBZ.fitoutProps.fitting(B, x, z, kind, o)) return;      // a home's, with its form (city/fitout_parts.js)
       if (kind === "panel") {                          // 600x600 LED lay-in panel in the T-bar grid
         box(x, ceil - 0.024, z, 0.62, 0.02, 0.62, 0xd2d4d2);
         box(x, ceil - 0.038, z, 0.56, 0.008, 0.56, 0xf8f8f3, { glow: true, faces: 8 });
@@ -1224,7 +1226,7 @@
       const lit = o && o.emissive != null && (o.ei == null || o.ei >= 0.34), FK = CBZ.forms, G = FK && o && (o.furnShape || o.mat || o.turn) ? FK.shape(o.furnShape || { round: 0 }, w, h, d) : null;
       if (G) {                                       // (its real form, city/forms.js, and what it is made of)
         if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
-        const key = lit ? "glow" : o.glass ? "glass" : (o.mat || "flat"), bk = bucket(key);
+        const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
         later.push(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); });
       } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
@@ -1289,7 +1291,7 @@
     }
     // world <-> local helpers the planners need
     const B = {
-      bucket: bucket, later: later, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
+      bucket: bucket, later: later, inCore: inCore, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
       box: box, beam: beam, plane: plane, wall: wall, skin: skin, light: light, lamp: lamp, furn: furn, solid: solid, loose: loose,

@@ -364,6 +364,56 @@
     }
     const G = seal(key, pos, nor, idx, ao); G.col = new Float32Array(col); return G;
   }
+  // the other hand of a form (its left for its right)
+  function flip(G) {
+    if (G._flip) return G._flip;
+    const pos = new Float32Array(G.pos), nor = new Float32Array(G.nor), idx = new Uint16Array(G.idx);
+    for (let i = 0; i < pos.length; i += 3) { pos[i] = -pos[i]; nor[i] = -nor[i]; }
+    for (let i = 0; i < idx.length; i += 3) { const q = idx[i + 1]; idx[i + 1] = idx[i + 2]; idx[i + 2] = q; }
+    const R = seal(null, pos, nor, idx, G.ao); if (G.col) R.col = G.col; R._flip = G; return (G._flip = R);
+  }
+  /* A FRAMED FRONT, w x h, its back on z = 0 and its face at z = t, about its
+     middle: a cupboard door, a run of panelling, a picture's frame.
+     o.rail the frame's width (o.foot, o.top the bottom and top ones), o.mid the
+     bars between fields, o.cols, o.rows (a number, or each row's share from the
+     foot up), o.deep how far a field is sunk, o.bev the slope down to it,
+     o.raise: the field stands up again in its middle; o.open: no field */
+  function panel(w, h, t, o) {
+    o = o || {};
+    const rail = o.rail || 0.06, foot = o.foot || rail, top = o.top || rail, mid = o.mid || rail, C = o.cols || 1, R = typeof o.rows === "object" ? o.rows : new Array(o.rows || 1).fill(1), deep = o.deep || 0.009, bev = o.bev == null ? 0.006 : o.bev;
+    const key = "pn" + [mm(w), mm(h), mm(t), mm(rail), mm(foot), mm(top), mm(mid), C, R.join("_"), mm(deep), mm(bev), o.raise ? 1 : 0, o.open ? 1 : 0].join("|"), had = CACHE.get(key); if (had) return had;
+    const pos = [], nor = [], idx = [], ao = [];
+    const quad = function (a, b, c, d, a0) {
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
+      let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1, k = pos.length / 3;
+      for (const p of [a, b, c, d]) { pos.push(p[0], p[1], p[2]); nor.push(nx / l, ny / l, nz / l); ao.push(a0); }
+      idx.push(k, k + 1, k + 2, k, k + 2, k + 3);
+    };
+    const flat = function (x0, x1, y0, y1, z, a) { if (x1 - x0 > 1e-5 && y1 - y0 > 1e-5) quad([x0, y0, z], [x1, y0, z], [x1, y1, z], [x0, y1, z], a); };
+    const slope = function (x0, x1, y0, y1, z0, X0, X1, Y0, Y1, z1, a) {
+      quad([x0, y0, z0], [x1, y0, z0], [X1, Y0, z1], [X0, Y0, z1], a); quad([x1, y0, z0], [x1, y1, z0], [X1, Y1, z1], [X1, Y0, z1], a);
+      quad([x1, y1, z0], [x0, y1, z0], [X0, Y1, z1], [X1, Y1, z1], a); quad([x0, y1, z0], [x0, y0, z0], [X0, Y0, z1], [X0, Y1, z1], a);
+    };
+    const X = w / 2, Y = h / 2, cw = (w - 2 * rail - (C - 1) * mid) / C, sum = R.reduce(function (a, b) { return a + b; }, 0), ch = h - foot - top - (R.length - 1) * mid;
+    quad([-X, -Y, t], [-X, -Y, 0], [X, -Y, 0], [X, -Y, t], 0.8); quad([X, -Y, t], [X, -Y, 0], [X, Y, 0], [X, Y, t], 0.85); quad([X, Y, t], [X, Y, 0], [-X, Y, 0], [-X, Y, t], 1); quad([-X, Y, t], [-X, Y, 0], [-X, -Y, 0], [-X, -Y, t], 0.85);
+    flat(-X, X, -Y, -Y + foot, t, 1); flat(-X, X, Y - top, Y, t, 1);
+    let y = -Y + foot;
+    R.forEach(function (q, j) {
+      const hh = ch * q / sum, y1 = y + hh; if (j < R.length - 1) flat(-X, X, y1, y1 + mid, t, 1);
+      for (let i = 0; i <= C; i++) { const a = i ? -X + rail + i * cw + (i - 1) * mid : -X, b = i === C ? X : i ? a + mid : -X + rail; flat(a, b, y, y1, t, 1); }
+      for (let i = 0; i < C; i++) {
+        const x0 = -X + rail + i * (cw + mid), x1 = x0 + cw, b = Math.min(bev, cw * 0.3, hh * 0.3);
+        slope(x0, x1, y, y1, t, x0 + b, x1 - b, y + b, y1 - b, t - deep, 0.78);
+        if (o.open) continue;
+        const r = Math.min(0.035, cw * 0.18, hh * 0.18);
+        if (!o.raise || r < 0.008) { flat(x0 + b, x1 - b, y + b, y1 - b, t - deep, 0.95); continue; }
+        const e = b + r * 0.35; slope(x0 + b, x1 - b, y + b, y1 - b, t - deep, x0 + e, x1 - e, y + e, y1 - e, t - deep, 0.86);
+        slope(x0 + e, x1 - e, y + e, y1 - e, t - deep, x0 + b + r, x1 - b - r, y + b + r, y1 - b - r, t - deep * 0.35, 0.96); flat(x0 + b + r, x1 - b - r, y + b + r, y1 - b - r, t - deep * 0.35, 1);
+      }
+      y = y1 + mid;
+    });
+    return seal(key, pos, nor, idx, ao);
+  }
   // as a mesh's geometry, about its own middle; shared, never freed
   function geo(G) {
     if (G._geo) return G._geo;
@@ -433,6 +483,9 @@
     bead: [[0, 0], [0.008, 0.003], [0.015, 0.012], [0.012, 0.022], [0.006, 0.028], [0, 0.03]],
   };
 
-  CBZ.forms = { loft: loft, tube: tube, bend: bend, sheet: sheet, pleat: pleat, shape: shape, join: join, quarter: quarter, pose: pose, plank: plank, drape: drape, books: books, geo: geo, emit: emit, moulding: moulding,
+  // is this colour a wood's? (what is painted has no figure in it)
+  function timber(c) { const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255; return r > g && g >= b && (r - b) > r * 0.2 && (r - g) < r * 0.5; }
+
+  CBZ.forms = { timber: timber, loft: loft, tube: tube, bend: bend, sheet: sheet, pleat: pleat, shape: shape, join: join, quarter: quarter, pose: pose, plank: plank, drape: drape, books: books, geo: geo, emit: emit, moulding: moulding, flip: flip, panel: panel,
     LATHE: LATHE, PROFILE: PROFILE, SEG: SEG, low: LOW, size: function () { return CACHE.size; } };
 })();
