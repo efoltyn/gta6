@@ -100,12 +100,8 @@
     lot.kind = shop.kind;
     lot.noBoard = true;                                 // (city/plots.js: nobody hawks it from the pavement)
     if (D.civic) lot.private = true;                    // the parish's, the trustees': not for sale at all
-    const lift = st >= 2 && CBZ.cityLiftPick && !D.noLift;
-    const plan0 = !lift && CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, r.kind) : null;
+    const plan = CBZ.civicRoomPlanLift ? CBZ.civicRoomPlanLift(b, r.kind, D.noLift ? 1 : st, D.lift) : null;
     lot.building = Object.assign({}, b, { shop: shop, name: D.name, sign: D.sign, side: side, door: door, venue: r.kind, trade: "venue-" + r.kind, keeperWear: D.wear || null });
-    // the lift's slot first where there is one: the plan is drawn round it
-    if (lift) { try { CBZ.cityLiftPick(lot.building, D.lift ? liftAt(b, D.lift) : null); } catch (e) { console.warn("[venue lift]", r.kind, e); } }
-    const plan = plan0 || (CBZ.civicRoomPlan ? CBZ.civicRoomPlan(lift ? lot.building : b, r.kind) : null);
     if (!plan) console.warn("[venue] no plan fits", r.kind, w, d);
     if (plan) {
       b._civicRoom = lot.building._civicRoom = plan;
@@ -129,11 +125,6 @@
     if (D.after) { try { D.after(lot, b, R, env); } catch (e) { console.error("[venue after]", r.kind, e); } }
     file(env, r, lot);
     return { b: b, lot: lot };
-  }
-  // the slot asked for a lift: on the wall opposite the stair's, v metres in from the door (the end of an upper corridor)
-  function liftAt(b, v) {
-    const F = CBZ.civicRooms && CBZ.civicRooms.kit.frame(b); if (!F) return null;
-    const x = F.X(-F.Ti, v), z = F.Z(-F.Ti, v); return F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
   }
   function file(env, r, lot) {
     if (!r.lot && env.lots) env.lots.push(lot);

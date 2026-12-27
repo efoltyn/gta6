@@ -107,10 +107,11 @@
      build is the fit-out. UPPER is the same for the storeys over a ground plan
      (city/civic_upper.js): { ok(b, kind, k, n, Q) -> bool, build(P, Q, B) }. */
   const EXTRA = Object.create(null), UPPER = Object.create(null);
+  const keyOf = function (b, kind) { return Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind; };
   function planOf(b, kind) {
     const type = TYPE[kind] || (EXTRA[kind] ? "extra" : null);
     if (!type || !b) return null;
-    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    const key = keyOf(b, kind);
     if (PLANS.has(key)) return PLANS.get(key);
     let P = null;
     try { P = makePlan(b, kind, type); } catch (e) { P = null; if (window.console) console.warn("[civic rooms] plan", kind, e); }
@@ -137,7 +138,7 @@
   const SHELLS = new Map();
   function upperShell(b, kind) {
     if (!b) return null;
-    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    const key = keyOf(b, kind);
     if (SHELLS.has(key)) return SHELLS.get(key);
     let P = null;
     try { const F = frame(b); P = F ? shellOf(F, kind, "upper") : null; } catch (e) { P = null; }
@@ -198,6 +199,37 @@
     return P;
   }
   CBZ.civicRoomPlan = function (b, kind) { return planOf(b, kind); };
+  /* THE LIFT, THEN THE ROOMS ROUND IT. A lift that goes up after the rooms are
+     drawn stands in one of them, so its place is asked for first: against a
+     side wall, `at` metres in from the door (the end of an upper corridor),
+     the wall opposite the stair's before the stair's own. A place this kind's
+     rooms cannot be drawn round, on the ground floor or on any of the n
+     storeys, is given up for the next one. Returns the ground plan. */
+  const LIFT_V = [11.5, 10.7, 12.3, 9.9, 13.1, 9.1, 13.9, 8.4];
+  CBZ.civicRoomPlanLift = function (b, kind, n, at) {
+    const ground = !!(TYPE[kind] || EXTRA[kind]), F = (ground || UPPER[kind]) && n >= 2 && CBZ.cityLiftPick && frame(b);
+    if (!F || F.lift) return planOf(b, kind);
+    const ud = b.group.userData, key = keyOf(b, kind);
+    const forget = function () { delete ud.liftPick; PLANS.delete(key); SHELLS.delete(key); };
+    const ask = function (e, v) {
+      forget();
+      const x = F.X(e * F.Ti, v), z = F.Z(e * F.Ti, v), want = F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
+      const got = CBZ.cityLiftPick(b, want);
+      return !!(got && got.f) && Math.abs(got.lat - want.lat) < 0.7 && (F.along ? got.f.nz * z : got.f.nx * x) > 0;
+    };
+    let fair = null;                                            // a place the ground floor takes and a storey over it does not
+    for (const e of [-1, 1]) for (const v of at ? [at].concat(LIFT_V) : LIFT_V) {
+      if (!ask(e, v)) continue;
+      const Q = ground ? planOf(b, kind) : upperShell(b, kind);
+      if (!Q) continue;
+      let all = true;
+      if (UPPER[kind]) for (let k = 1; k < n && all; k++) all = !!CBZ.civicRoomUpper(b, kind, k, n);
+      if (all) return ground ? Q : null;
+      fair = fair || [e, v];
+    }
+    if (fair) ask(fair[0], fair[1]); else forget();
+    return planOf(b, kind);
+  };
   /* WHAT STANDS AT WORLD BUILD: the flags, and they are the game's own
      (city/flags.js staff flags: the stand, the pole, the cloth in its folds,
      the right design for the nation or the city). Everything else is the
