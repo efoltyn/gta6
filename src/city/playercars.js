@@ -1369,7 +1369,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     A.grid(loop, bk.length - 1, function (i, j) {
       const S = bk[j], y = S[0] * bh, f = D + S[1];
       if (i < nc) { const c = cols[i], n = sewn(c, S[5]); return [c[0] * hw * S[3], y, f + bol * 1.25 * S[2] * c[1] - c[2] - n[0] - (1 - S[4]) * 0.02, Math.min(c[3], n[1])]; }
-      const r = i - nc < B.length, b = B[r ? i - nc : B.length * 2 - 1 - (i - nc)]; return [(r ? 1 : -1) * b[0] * hw * S[3], y, D + (b[1] * lean.k - D) * S[4], 0.8];
+      const r = i - nc < B.length, b = B[r ? i - nc : B.length * 2 - 1 - (i - nc)]; return [(r ? 1 : -1) * b[0] * hw * S[3], y, (S[4] < 1 ? f : D) - (D - b[1] * lean.k) * S[4], 0.8];      // (it thins toward its own front: toward a fixed plane the top would fold through itself)
     }, (i, j) => { const t = (bk[j][0] + bk[j + 1][0]) / 2; if (i >= nc - 1) return i === nc - 1 || i === loop - 1 ? stuffOf.b : back; const k = cols[i][4]; return t > topI && !(shell && t > 1.04 && t < 1.30) ? R.hide : k === "b" ? R.hide : stuffOf[k]; }, { wrap: true, M: bf, mid: (j) => [0, bk[j][0] * bh, 0], cap1: R.hide });
     const at = (x, y, z, rx, ry, rz) => bf.clone().multiply(mtx(x, y, z, rx, ry, rz));
     if (R.pipe && A.q) for (const e of [1, -1]) { const L = bk.filter((b) => b[0] >= 0.02).map((b) => { return [e * 0.955 * hw * b[3], b[0] * bh, D + b[1] + bol * 1.25 * b[2] * 0.74 + 0.002 - (1 - b[4]) * 0.02]; }); A.tube(L, 0.0035, R.pipe, { M: bf, n: 4 }); A.tube(st.slice(0, -1).map((b) => [s.x + e * 0.955 * hw * b[3], cy + b[1] + bol * b[2] * 0.74 + 0.002, s.z + b[0]]), 0.0035, R.pipe, { n: 4 }); }
