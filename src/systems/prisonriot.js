@@ -403,8 +403,11 @@
       return DUTY.hold(n, DOOR.x, z);
     } });
   }
+  // drop what no longer holds, in place
+  function prune(a, keep) { let k = 0; for (let i = 0; i < a.length; i++) if (keep(a[i])) a[k++] = a[i]; a.length = k; }
+  const lean = [];                                       // whoever has his shoulder in it just now
   function messTick(dt) {
-    const D = B.D, t = now() - B.t; B.men = B.men.filter(live);
+    const D = B.D, t = now() - B.t; prune(B.men, live);
     for (const r of R.men) if (r.st === "bar" && B.men.indexOf(r) < 0 && live(r)) B.men.push(r);
     if (D.permanent()) { fell(); return; }
     if (B.st === "gather") {
@@ -420,13 +423,13 @@
       else if (t > 14) abandon();
       return;
     }
-    const lean = B.men.filter((r) => DUTY.of(r.n, "brace") && flat(r.n, -20.42 - B.push * 0.9, 14) < 2.6), n = KIT.slots();
+    const n = KIT.slots(); lean.length = 0; for (const r of B.men) if (DUTY.of(r.n, "brace") && flat(r.n, -20.42 - B.push * 0.9, 14) < 2.6) lean.push(r);
     if (B.st === "stack" && n >= 6) B.st = "held";
     if (!B.men.length && !L) {                                          // nobody left behind it
       if (!(B.idle = B.idle || now()) || now() - B.idle < 12) return; D.wedge(false); B = null; return;
     }
     if (B.st === "push" && L) {
-      const w = L.g.filter((g) => flat(g, -18.5, 14) < 2.4).length; let h = 0; for (const r of lean) { h += 0.45 + 0.55 * Math.max(0, r.wind); r.wind -= dt * 0.016; }
+      let w = 0, h = 0; for (const g of L.g) if (flat(g, -18.5, 14) < 2.4) w++; for (const r of lean) { h += 0.45 + 0.55 * Math.max(0, r.wind); r.wind -= dt * 0.016; }
       // everybody at once, breathe, everybody at once
       const beat = Math.max(0, Math.sin((now() - B.t) * 2.3)); B.beat = beat;
       const v = beat * Math.max(0.05, 0.075 * w - 0.045 * h - 0.008 * n) - (1 - beat) * 0.010 * h;
@@ -502,7 +505,7 @@
     CBZ.guardStand(g, dt); CBZ.guardFaceTo(g, fx, fz, 0.01, dt); return d;
   }
   function lineTick(dt) {
-    L.g = L.g.filter((g) => { const ok = g.group && g.group.parent && !g.dead && !(g.ko > 0) && g._line && !g._yardCase && !g.tied && g.intimidMode !== "scared"; if (!ok) { release(g); if (g._rshield && (g.dead || !g.group || !g.group.parent)) KIT.shield(g, g.dead); } return ok; });
+    prune(L.g, (g) => { const ok = g.group && g.group.parent && !g.dead && !(g.ko > 0) && g._line && !g._yardCase && !g.tied && g.intimidMode !== "scared"; if (!ok) { release(g); if (g._rshield && (g.dead || !g.group || !g.group.parent)) KIT.shield(g, g.dead); } return ok; });
     // the squad comes over the wall in ones and twos and falls in
     if (L.g.length < q(4, 6) && now() > (L.more || 0)) { L.more = now() + 1.5; const k = officers()[0]; if (k && (k._reinf || k._lined === R.t0 || L.g.length < 3)) { L.g.push(k); enlist(k); order(); } }
     if (L.g.length < 2) { for (const g of L.g) release(g); L = null; R.lineAt = now() + 5; return; }

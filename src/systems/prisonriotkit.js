@@ -30,7 +30,7 @@
   const DUTY = CBZ.prisonDuty, now = DUTY.now, rng = DUTY.rng;
   const h01 = CBZ.hash01 || (() => 0.5);
   const V3 = (x, y, z) => new THREE.Vector3(x || 0, y || 0, z || 0), Q4 = () => new THREE.Quaternion();
-  const UP = V3(0, 1, 0), _x = V3(), _y = V3(), _z = V3(), _p = V3(), _m = new THREE.Matrix4(), _q = Q4(), _q2 = Q4(), _s = V3(1, 1, 1);
+  const UP = V3(0, 1, 0), _x = V3(), _y = V3(), _z = V3(), _p = V3(), _m = new THREE.Matrix4(), _q = Q4(), _q2 = Q4(), _s = V3(1, 1, 1), _a = V3(), _b = V3();   // (_a, _b: a piece's own up and across while it is posed)
 
   // the mess (world/cafeteria.js): inner faces, its door in the east wall, the floor
   const IN = { x0: -28.7, x1: -19.25, z0: 6.25, z1: 21.75 }, DOOR = { x: -19.25, out: -18.75, z: 14, z0: 12.3, z1: 15.7 }, FY = 0.06;
@@ -98,12 +98,12 @@
   function homeOf(P, out) {
     if (P.kind === "mattress") {
       const c = P.i % 2, r = (P.i / 2) | 0, lean = 0.13 + 0.012 * r, j = (h01(P.i, 3.7, 0x51a) - 0.5) * 0.05;
-      const Y = V3(j, Math.cos(lean), -Math.sin(lean));
-      basis(Y, V3(1, 0, 0), out.q);
+      const Y = _a.set(j, Math.cos(lean), -Math.sin(lean));
+      basis(Y, _b.set(1, 0, 0), out.q);
       out.p.set(-20.76 + c * 0.84 + j * 0.4, FY + 0.01, IN.z0 + 0.31 + r * 0.125).addScaledVector(Y.normalize(), ML / 2);
     } else {
-      const lean = 0.24, X = V3(Math.sin(lean), Math.cos(lean), 0);
-      basis(V3(0, 0, 1), X, out.q);
+      const lean = 0.24, X = _b.set(Math.sin(lean), Math.cos(lean), 0);
+      basis(_a.set(0, 0, 1), X, out.q);
       out.p.set(IN.x1 - 0.23 - P.i * 0.075, FY, 8.62 + P.i * 0.09).addScaledVector(X, TW / 2);
     }
     return out;
@@ -112,20 +112,20 @@
   function slotOf(P, k, out) {
     const back = k * 1.05;
     if (P.kind === "mattress") {
-      const lean = 0.10 + 0.30 * k + 0.03 * h01(P.i, 9.1, 0x51b), Y = V3(Math.sin(lean) * (1 - 2 * k), Math.cos(lean), 0.03 * (P.i % 2 ? 1 : -1));
-      basis(Y, V3(0, 0, 1), out.q);
+      const lean = 0.10 + 0.30 * k + 0.03 * h01(P.i, 9.1, 0x51b), Y = _a.set(Math.sin(lean) * (1 - 2 * k), Math.cos(lean), 0.03 * (P.i % 2 ? 1 : -1));
+      basis(Y, _b.set(0, 0, 1), out.q);
       out.p.set(DOOR.x - 0.20 - back * (0.85 + 0.3 * h01(P.i, 2.2, 0x51c)), FY + 0.01, DOOR.z0 + 0.43 + P.i * 0.847).addScaledVector(Y.normalize(), ML / 2);
     } else {
-      const lean = 0.16 - 0.5 * k, X = V3(Math.sin(lean), Math.cos(lean), 0);
-      basis(V3(0.10 * k * (P.i ? 1 : -1), 0, 1), X, out.q);
+      const lean = 0.16 - 0.5 * k, X = _b.set(Math.sin(lean), Math.cos(lean), 0);
+      basis(_a.set(0.10 * k * (P.i ? 1 : -1), 0, 1), X, out.q);
       out.p.set(DOOR.x - 0.50 - back, FY, 13.08 + P.i * 1.86).addScaledVector(X, TW / 2);
     }
     return out;
   }
   function floorOf(P, out) {
     const a = (h01(P.i, P.kind === "table" ? 4 : 1, 0x51d) - 0.5) * 0.9;
-    if (P.kind === "mattress") { basis(V3(-Math.cos(a), 0.02, Math.sin(a)), V3(Math.sin(a), 0, Math.cos(a)), out.q); out.p.set(DOOR.x - 1.30 - 0.35 * (P.i % 2), FY + MT / 2 + (P.i % 2 ? 0.05 : 0), 12.55 + P.i * 0.97); }
-    else { basis(V3(Math.sin(a) * 0.5, 0, 1), V3(-1, 0.03, 0), out.q); out.p.set(DOOR.x - 1.85, FY + 0.05 + 0.12 * P.i, 13.0 + P.i * 1.9); }
+    if (P.kind === "mattress") { basis(_a.set(-Math.cos(a), 0.02, Math.sin(a)), _b.set(Math.sin(a), 0, Math.cos(a)), out.q); out.p.set(DOOR.x - 1.30 - 0.35 * (P.i % 2), FY + MT / 2 + (P.i % 2 ? 0.05 : 0), 12.55 + P.i * 0.97); }
+    else { basis(_a.set(Math.sin(a) * 0.5, 0, 1), _b.set(-1, 0.03, 0), out.q); out.p.set(DOOR.x - 1.85, FY + 0.05 + 0.12 * P.i, 13.0 + P.i * 1.9); }
     return out;
   }
   const TO = { home: homeOf, slot: (P, o) => slotOf(P, pushK, o), floor: floorOf };
@@ -196,7 +196,7 @@
     if (d < 0.05) { dx = Math.sin(yaw); dz = Math.cos(yaw); d = 1; }
     P.fx = hx + dx / d * flat; P.fz = hz + dz / d * flat;
     _p.set(hx, FY + HAND, hz);
-    const Y = V3(hx - P.fx, HAND - 0.1, hz - P.fz), X = V3().crossVectors(Y, UP);
+    const Y = _a.set(hx - P.fx, HAND - 0.1, hz - P.fz), X = _b.crossVectors(Y, UP);
     basis(Y, X, out.q); out.p.set((hx + P.fx) / 2, FY + (HAND + 0.1) / 2, (hz + P.fz) / 2);
     return out;
   }
@@ -216,8 +216,8 @@
   function drop(P) { if (P.st === "drag" || P.st === "move") { letGo(P); begin(P, "move", 0.5, 0); P.a.to = "fall"; } else P.by = null; }
   function fallPose(P, out) {
     // where it is, let go of: flat on the floor under itself
-    const Y = V3(P.fx - P.m.position.x, 0, P.fz - P.m.position.z); if (Y.lengthSq() < 0.01) Y.set(0, 0, 1);
-    Y.multiplyScalar(-1); basis(Y, V3(Y.z, 0, -Y.x), out.q); out.p.set(P.a.p0.x, FY + (P.kind === "table" ? 0.05 : MT / 2), P.a.p0.z); return out;
+    const Y = _a.set(P.fx - P.m.position.x, 0, P.fz - P.m.position.z); if (Y.lengthSq() < 0.01) Y.set(0, 0, 1);
+    Y.multiplyScalar(-1); basis(Y, _b.set(Y.z, 0, -Y.x), out.q); out.p.set(P.a.p0.x, FY + (P.kind === "table" ? 0.05 : MT / 2), P.a.p0.z); return out;
   }
   function settle(P, st) { P.st = st; P.a = null; if (P.by) letGo(P); solid(P, st === "home" || st === "slot" || st === "floor"); P.at = now(); if (st === "slot" || st === "floor") sound(P.kind === "table" ? "metal_hit" : "thud", P.m.position.x, P.m.position.z, 0.7); }
   function movePieces(dt) {
