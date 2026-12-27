@@ -340,7 +340,7 @@
     saints: [
       { tr: 1, cut: "jersey", num: 23, torso: "$c", accent: WHITE, collar: BLACK, legs: JEANS, denim: 1, leg: "baggy", shoes: SNOW, hat: "bandana", worn: "longhem", wornHex: "$c", ink: "block" },
       { tr: 1, cut: "hoody", mark: 9, up: 1, torso: "$c", accent: WHITE, legs: BLACK, leg: "baggy", shoes: SNOW, hat: "hood:mask", hatHex: "$c", hatAcc: BLACK },
-      { tr: 1, cut: "tank", torso: SNOW, legs: JEANS, denim: 1, leg: "baggy", shoes: 0xc0392b, hat: "cornrows", hatHex: 0x17120f, worn: "boxers+chains", wornHex: "$c", ink: "block", groom: { teeth: "gold" } },
+      { tr: 1, cut: "tank", torso: SNOW, legs: JEANS, denim: 1, leg: "baggy", shoes: 0xc0392b, worn: "boxers+chains", wornHex: "$c", ink: "block", groom: { hair: "cornrows", teeth: "gold" } },
       { tr: 1, cut: "varsity", torso: "$c", accent: 0xe8e2d2, legs: BLACK, leg: "loose", shoes: SNOW, hat: "ballcap:back", hatHex: "$c", worn: "chain", sex: "m" },
       { tr: 1, cut: "crop", mark: 8, num: 7, torso: "$c", accent: WHITE, legs: JEANS, denim: 1, leg: "loose", shoes: SNOW, hat: "ballcap:snap", hatHex: "$c", worn: "chain", sex: "f", groom: { hair: "long" } }],
     // Blue Reapers: tracksuits, three stripes from the shoulder to the shoe
@@ -348,7 +348,7 @@
       { cut: "track", torso: "$c", accent: WHITE, legs: "$c", leg: "loose", shoes: SNOW, hat: "ballcap:back", hatHex: WHITE, hatAcc: "$c", worn: "chain" },
       { tr: 1, cut: "jersey", num: 32, torso: WHITE, accent: "$c", collar: BLACK, legs: DARKJEAN, denim: 1, leg: "baggy", shoes: "$c", hat: "durag", hatHex: "$c", worn: "longhem", wornHex: WHITE, ink: "block" },
       { cut: "track", torso: BLACK, accent: "$c", legs: BLACK, leg: "loose", shoes: SNOW, hat: "hood:mask", hatHex: "$c", hatAcc: "$c" },
-      { tr: 1, cut: "tee", mark: 13, torso: "$c", accent: WHITE, legs: 0xb8a070, shorts: 1, socks: WHITE, leg: "baggy", shoes: SNOW, hat: "cornrows", hatHex: 0x17120f, worn: "longhem+chain", ink: "block" }],
+      { tr: 1, cut: "tee", mark: 13, torso: "$c", accent: WHITE, legs: 0xb8a070, shorts: 1, socks: WHITE, leg: "baggy", shoes: SNOW, worn: "longhem+chain", ink: "block", groom: { hair: "cornrows" } }],
     // Corona Dorada: silk, open to the belt, over nothing but gold and ink
     kings: [
       { tr: 1, cut: "shirt", open: 1, print: 6, long: 1, torso: "$c", accent: 0x8a5a10, collar: 0x2a1c12, legs: 0xf0ebe0, leg: "slim", shoes: BLACK, foot: "loafer", worn: "hem+chains", shades: 1, ink: "trad" },
@@ -373,7 +373,7 @@
     // Goldhand Lords: black, and gold wherever it catches the light
     lords: [
       { tr: 1, cut: "bomber", num: 1, torso: BLACK, collar: BLACK, accent: "$c", legs: BLACK, leg: "slim", shoes: "$c", hat: "durag", hatHex: BLACK, worn: "chains", shades: 1, groom: { teeth: "gold" } },
-      { tr: 1, cut: "jersey", num: 1, torso: BLACK, accent: "$c", collar: "$c", legs: BLACK, leg: "baggy", shoes: "$c", hat: "cornrows", hatHex: 0x17120f, worn: "longhem", wornHex: BLACK, ink: "block", groom: { teeth: "gold" } },
+      { tr: 1, cut: "jersey", num: 1, torso: BLACK, accent: "$c", collar: "$c", legs: BLACK, leg: "baggy", shoes: "$c", worn: "longhem", wornHex: BLACK, ink: "block", groom: { hair: "cornrows", teeth: "gold" } },
       { cut: "hoodie", torso: "$c", legs: BLACK, shoes: BLACK, worn: "gilet", wornHex: BLACK, hat: "ballcap:snap", hatHex: BLACK, hatAcc: "$c" },
       { tr: 1, cut: "crop", long: 1, shine: 1, torso: "$c", accent: BLACK, legs: BLACK, legg: 1, leg: "legg", shoes: BLACK, foot: "combat", worn: "chains", sex: "f", groom: { hair: "pony", lip: 0x6a1a2a } }],
     // Bahia Sur: a check shirt shut at the top button only, wide pressed trousers, a rag low on the brow
@@ -2836,7 +2836,7 @@
       { cut: "hoody", mark: 10, up: 1, torso: 0x2a2c31, accent: 0xc9a13e, legs: 0x24344d, denim: 1, leg: "baggy", foot: "sneaker", shoes: 0xf0eee8, worn: "gilet", wornHex: 0x7a1f2a, hat: "hood", hatHex: 0x2a2c31 },
       { cut: "jersey", num: 34, torso: 0x5a3a8a, accent: 0xf0c23a, collar: 0x17181c, legs: 0x17181c, leg: "baggy", foot: "sneaker", shoes: 0xf0eee8, worn: "longhem", hat: "ballcap:snap", hatHex: 0x17181c },
       { cut: "bomber", torso: 0x3a4a32, collar: 0xf0ece0, accent: 0x20281a, legs: 0x3a5a86, denim: 1, leg: "baggy", foot: "work", shoes: 0xb8894a, worn: "bumbag", wornHex: 0x17181c, hat: "beanie", hatHex: 0x17181c },
-      { cut: "track", torso: 0x17181c, accent: 0xe8e6e0, legs: 0x17181c, leg: "loose", foot: "sneaker", shoes: 0xf0eee8, worn: "bumbag+chain", wornHex: 0x2f5a4a, hat: "cornrows", hatHex: 0x17120f },
+      { cut: "track", torso: 0x17181c, accent: 0xe8e6e0, legs: 0x17181c, leg: "loose", foot: "sneaker", shoes: 0xf0eee8, worn: "bumbag+chain", wornHex: 0x2f5a4a, groom: { hair: "cornrows" } },
       { cut: "tee", mark: 9, torso: 0xf0ece0, accent: 0x17181c, legs: 0x6b7076, leg: "baggy", foot: "sneaker", shoes: 0xc0392b, worn: "longhem+chain", hat: "ballcap:back", hatHex: 0xc0392b, groom: { teeth: "gold" } }], f: [
       { cut: "crop", mark: 13, torso: 0x17181c, accent: 0xe2478f, legs: 0x8a8d92, leg: "loose", foot: "sneaker", shoes: 0xf0eee8, worn: "bumbag", wornHex: 0xe2478f, hat: "ballcap:snap", hatHex: 0x17181c, groom: { hair: "pony" } },
       { cut: "hoody", mark: 11, torso: 0x5a3a8a, accent: 0xf0c23a, legs: 0x17181c, legg: 1, leg: "legg", foot: "sneaker", shoes: 0xf0eee8, worn: "hem", groom: { hair: "bun" } }] },

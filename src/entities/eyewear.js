@@ -606,6 +606,13 @@
     for (const q of [out.hair, out.hat]) for (let i = 0; i <= TURNS; i++) if (!q[i]) q[i] = Math.max(q[i - 1] || 0, q[i + 1] || 0);
     return out;
   }
+  /* A CLOTH WOUND CLOSE ROUND THE HEAD goes over the arms: from its edge on they lie under it. under: how far back that is (z, mm) */
+  function clothAt(rig, Fi) {
+    const A = Fi.arm, U = Fi.F.U, H = CBZ.headwear; let i = 1;
+    for (let z = A[0][2] - 4; z > 0; z--) { while (i < A.length - 1 && A[i][2] > z) i++; const a = A[i - 1], b = A[i], k = cl((a[2] - z) / Math.max(0.1, a[2] - b[2])); if (H.covers(rig, lerp(a[0], b[0], k) / U[0], lerp(a[1], b[1], k) / U[1], z / U[2])) return { under: z }; }
+    return null;
+  }
+  function tuck(P, Fi, z) { for (let i = 0; i < P.p.length; i += 3) P.p[i] -= (2 * Fi.t + 3.5) * sm((z + 5 - P.p[i + 2]) / 9); }
   function goggles(P, Fi, L, E, lies) {
     const F = Fi.F, foam = look("foam"), band = look("strap");
     // round the pane: over the top from the middle outward, down, and back in along the bottom
@@ -677,6 +684,7 @@
       if (SH.goggle) { goggles(P, Fi, L, E, lies); paneLens(G, Fi, glass, E); }
       else if (SH.rim.half) { halfFrame(P, Fi, L, E); if (E) paneLens(G, Fi, glass, E, true); else lensOf(G, Fi, glass, true); }
       else { if (SH.rim.wire) wireFrame(P, Fi, L); else plateFrame(P, Fi, L); lensOf(G, Fi, glass); }
+      if (lies && lies.under) tuck(P, Fi, lies.under);
       g = bake([P, G], Fi.F.U);
     }
     g.userData.eyewear = id; g.name = "eyewear-" + id + (far ? "-far" : "");
@@ -767,10 +775,10 @@ float ewNoise(vec3 x) { vec3 i = floor(x), f = fract(x); f = f * f * (3.0 - 2.0 
   function dress(rig, m) {
     const R = rig.faceRest, id = m.userData.eyewear, form = (R && R.form) || rig.headForm || "m", own = !R || R.id == null || (R.near && !R.mid), far = !own;
     if (own) {
-      const S = rig.head && rig.head.geometry && rig.head.geometry._cbzFace, who = R && R.id != null ? R.id : form, strap = !!SHAPES[STYLES[id].shape].goggle, hat = rig._hw && rig._hw.active;
-      const on = strap ? "|" + ((rig.skinSlots && rig.skinSlots.hair) || []).map((h) => h.geometry && h.geometry.uuid).join() + "|" + (hat ? hat.key : "") : "";
+      const S = rig.head && rig.head.geometry && rig.head.geometry._cbzFace, who = R && R.id != null ? R.id : form, strap = !!SHAPES[STYLES[id].shape].goggle, hat = rig._hw && rig._hw.active, cloth = !strap && hat && hat.group.visible && hat.cover && hat.cover.hide;
+      const on = cloth ? "|under " + hat.kind : strap ? "|" + ((rig.skinSlots && rig.skinSlots.hair) || []).map((h) => h.geometry && h.geometry.uuid).join() + "|" + (hat ? hat.key : "") : "";
       if (S && who !== form && !S.own["eyewear|" + id + on]) fit(id, who);      // (measured first: a piece of its own, character.js faceSoon)
-      m.geometry = S && who !== form ? S.get("eyewear|" + id + on, () => cut(id, who, false, strap ? wornOver(rig, fit(id, who)) : null)) : geometry(id, who); m.material = materials(id);
+      m.geometry = S && who !== form ? S.get("eyewear|" + id + on, () => cut(id, who, false, strap ? wornOver(rig, fit(id, who)) : cloth ? clothAt(rig, fit(id, who)) : null)) : geometry(id, who); m.material = materials(id);
     }
     else { m.geometry = geometry(id, form, true); m.material = crowdMat(); }
     m.userData.pedInstSkip = !far; m.renderOrder = far ? 0 : 2;        // (glass after the lashes and brows behind it, which are 1)

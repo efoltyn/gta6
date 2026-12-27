@@ -21,8 +21,8 @@
            box a painted mesh keeps in userData._cbzFlat) — exact box SDF;
      limb  the lofted arm / leg segments — CBZ.humanLimbHalfAt's elliptical
            section at that height, with the joint domes;
-     head  the analytic skull + neck + ears + nose headwear.js fits hats to
-           (CBZ.headwear._fit.Head), in the head's own frame;
+     head  the measured head of that form, with the column of its neck
+           (CBZ.human.headForms, faces.js), in the head's own frame;
      mesh  anything else (a torso that stops being a box) — closest-triangle
            signed distance, brute force over its triangles.
    The ATTACHMENT is sampled on its SURFACE, not just its vertices (a vest's

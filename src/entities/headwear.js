@@ -622,8 +622,7 @@
       return (lo + hi) / 2;
     }
     const skin = (a, y) => { const r = rho(a, y); return [Math.sin(a) * r, y, Math.cos(a) * r]; };
-    // the skin seen from the middle of the head, and how far out a point stands
-    function hit(d) { return out(0, MID, 0, d[0], d[1], d[2]); }
+    // out to the skin, seen from the middle of the head, and `off` over it
     function clear(p, off) {
       const dx = p[0], dy = p[1] - MID, dz = p[2], r = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-6, R = out(0, MID, 0, dx / r, dy / r, dz / r) + off;
       if (r >= R) return p;
@@ -686,7 +685,7 @@
     }
     // out as far as that cloth, if it is further in
     function over_(p, k) { const q = drape(p, k), a = p[0] * p[0] + (p[1] - MID) * (p[1] - MID) + p[2] * p[2], b = q[0] * q[0] + (q[1] - MID) * (q[1] - MID) + q[2] * q[2]; return a >= b ? p : q; }
-    const S = { form, id, T, ux, uz, L, out, n, rho, skin, jaw, nape, all, hit, clear, off, drape, over: over_, cloth: drapeMap, ear, top, brow: Y.brow.restY / UY, eye: Y.eye.y / UY, mouth: lip / UY };
+    const S = { ux, uz, n, rho, skin, jaw, all, clear, off, drape, over: over_, cloth: drapeMap, ear, top, brow: Y.brow.restY / UY, eye: Y.eye.y / UY, mouth: lip / UY };
     S.front = rho(0, S.brow + 20); S.back = rho(PI, S.ear.y);
     if (!own) Object.defineProperty(S, "own", { get: () => skullOf(form, true) }); else S.own = S;
     return (SKULLS[id] = S);
@@ -707,7 +706,6 @@
     cotton: { w: [0.55, 0, 0, 0], tile: 5, gloss: 0 },
     satin:  { w: [0.22, 0, 0, 0], tile: 5, gloss: 0.75 },
     felt:   { w: [0, 1, 0, 0], tile: 46, gloss: 0 },
-    suede:  { w: [0, 0.8, 0, 0], tile: 24, gloss: 0.1 },
     leather:{ w: [0, 0.75, 0, 0], tile: 15, gloss: 0.45 },
     shell:  { w: [0, 0.5, 0, 0], tile: 20, gloss: 0.30 },
     knit:   { w: [0, 0, 1, 0], tile: 11, gloss: 0 },
@@ -1788,27 +1786,6 @@
     knotted(P, S, PI, kn - 12, { lod: lod, role: "tail", off: 8, fab: FAB.cotton, size: 0.9, long: 60, lie: 16 });
     return { P, cover: { band: (a) => B(a) * UY, over: true } };
   }
-  /* HAIR IN ROWS, braided close to the scalp from the brow to the nape, the skin showing in the partings; its ends hang free */
-  function buildCornrows(lod, form) {
-    const S = skullOf(form), P = parts(), n = 10, L = Q(lod, 20, 9), wide = 68 * PI / 180;
-    const on = (b, f) => { const cb = Math.cos(b), d = [Math.sin(b), cb * Math.sin(f), cb * Math.cos(f)], r = S.hit(d); return [d[0] * r, MID + d[1] * r, d[2] * r]; };
-    for (let k = 0; k < n; k++) {
-      const c = (k - (n - 1) / 2) / ((n - 1) / 2), b0 = c * wide * 0.93, hw = wide / (n - 1) * 0.95 * 0.86, w = Math.abs(c);
-      const f0 = lerp(46, 60, w * w) * PI / 180 + (w > 0.8 ? 0.12 : 0), f1 = (lerp(212, 188, w) + 6 * lat(k, 2, 5)) * PI / 180, G = [], U = lod ? [-1, 0, 1] : [-1, -0.6, 0, 0.6, 1];
-      const mid = (t, u) => { const f = lerp(f0, f1, t), nip = Math.pow(Math.sin(PI * Math.min(0.5, 0.06 + t * 3)), 0.6) * (1 - 0.35 * sm01((t - 0.8) / 0.2)), b = b0 * (1 - 0.30 * sm01((t - 0.6) / 0.4)), p = on(b + u * hw * nip, f), q = S.n(p), h = 0.3 + 5.4 * nip * Math.sqrt(Math.max(0, 1 - u * u)) * (lod ? 1 : 0.94 + 0.10 * Math.sin(t * 60)); return S.over([p[0] + q[0] * h, p[1] + q[1] * h, p[2] + q[2] * h], 0.4); };
-      for (const u of U) { const row = []; for (let i = 0; i <= L; i++) row.push(mid(i / L, u)); G.push(row); }
-      // (the plait's weave runs down the row: the picture is turned)
-      const m = P("main"), turned = (b, rows, cols, wide) => { for (let i = 0; i < rows * cols; i++) { const x = m.uv[(b + i) * 2]; m.uv[(b + i) * 2] = Math.floor(i / cols) / (rows - 1) * wide; m.uv[(b + i) * 2 + 1] = x; } };
-      turned(sheet(m, S, G, OUTM, { fab: FAB.braid, sh: (i, j) => (j === 0 || j === U.length - 1 ? 0.62 : 1) }), U.length, L + 1, 0.5);
-      // what is left of it hangs free down the neck
-      if (w < 0.95) {
-        const e = mid(1, 0), a = Math.atan2(e[0], e[2]), len = 62 + 26 * lat(k, 7, 5), pts = [], nr = [], K = Q(lod, 7, 3), sd = Q(lod, 6, 4);
-        for (let i = 0; i <= K; i++) { const t = i / K, y = e[1] + 7 - len * t, p = S.drape([Math.sin(a) * 60, y, Math.cos(a) * 60], 0.6 + 7 * Math.sin(PI * Math.min(1, t * 0.8)) + 3 * lat(k, 9, 2) * t); pts.push(p); nr.push(V.norm([Math.sin(a), 0, Math.cos(a)])); }
-        turned(cord(m, S, pts, nr, (t) => 4.4 * Math.min(1, 0.55 + t * 3) * (1 - 0.42 * t), sd, { fab: FAB.braid, sh: (i) => 0.80 + 0.2 * Math.min(1, i / 2) }), sd + 1, K + 1, 1);
-      }
-    }
-    return { P, cover: { hide: true } };
-  }
   /* A TURBAN: a long cloth wound round, each turn laid over the last and pulled up to one side of the brow, then to the other,
      so the turns cross in front */
   function buildTurban(lod, form) {
@@ -2207,7 +2184,6 @@
     trapper: (l, f, v) => buildTrapper(l, f, v),
     flatcap: (l, f) => buildFlatcap(l, f),
     kerchief: (l, f) => buildKerchief(l, f),
-    cornrows: (l, f) => buildCornrows(l, f),
     beret: (l, f, v) => buildBeret(l, f, v),
     durag: (l, f) => buildDurag(l, f),
     bandana: (l, f, v) => buildBandana(l, f, v),
@@ -2438,7 +2414,7 @@
   const DEFAULTS = {
     ballcap: [0x22262e], peaked: [0x1b2233, 0x0e0f12], milcap: [0x44503a], fedora: [0x3b3a38, 0x151414], trilby: [0x5a5550, 0x1b1a19],
     cowboy: [0x8a6a44, 0x3a2615], bucket: [0x6b7152], sun: [0xe6d3a3, 0x3a2e24], campaign: [0x8a7752, 0x4a3218], hardhat: [0xe8c020],
-    jockey: [0xb3202a, 0xeeeae0], straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35], cornrows: [0x17120f],
+    jockey: [0xb3202a, 0xeeeae0], straw: [0xd6bd84, 0x3a2615], trapper: [0x4a3a2a, 0x9a8260], flatcap: [0x4a463e], kerchief: [0x7a2f35],
     beanie: [0x2a2d33], beret: [0x6a1a1e], durag: [0x121316], bandana: [0xa0282a], headband: [0xa0282a], turban: [0x1f3a6b],
     shemagh: [0xd9d2c0, 0x121212], hijab: [0x2b2d3a], hood: [0x2f3136], balaclava: [0x17181b], toque: [0xf4f2ec], firehat: [0x17181a, 0xd9b24a], tophat: [0x141518, 0x7a1b2c], plume: [0xd9b24a, 0xf0ece2], ballistic: [0x4a4d3a], pasgt: [0x4c5236], b6b47: [0x55593f, 0x3b3d2e], riot: [0x14161b], moto: [0x121417, 0xc02828], race: [0xe8e8e8, 0xc41e1e],
   };
@@ -2649,6 +2625,7 @@
     const D = drawList(entry, lod);
     for (const m of L.meshes) { const d = D.find((q) => q.role === m.userData.hatRole); if (d) dressed(rig, m, entry, d, L, lod); m.visible = !!d; }
     for (const d of D) if (!L.meshes.some((m) => m.userData.hatRole === d.role)) { const m = hatMesh(rig, entry, d, L, lod); L.group.add(m); L.meshes.push(m); }
+    if (L.tucked) for (const m of L.meshes) if (m.userData.hatRole === "tail") m.visible = false;
   }
   // character.js faceDress: he has another head on now, his own or a crowd's
   function faceDress(rig) {
@@ -2676,6 +2653,7 @@
     let perForm = byCover.get(cover);
     if (!perForm) byCover.set(cover, perForm = Object.create(null));
     if (perForm[ck]) return perForm[ck];
+    if (CBZ.cutFirst) CBZ.cutFirst(() => compressHair(geo, cover, form, k, tails, wide));      // (a piece of its own: character.js faceSoon)
     const unit = geo._cbzSize, pressed = unit ? compressHair(unit.geo, cover, form, 1, tails, wide) : null, cut = pressed ? null : cutForHat(geo, cover, k, tails), src = pressed || cut, out = new THREE.BufferGeometry();
     // a hat holds the hair still: no follow morphs on the compressed copy
     // (character.js hairFollowSync then keeps every influence at 0)
@@ -2835,10 +2813,17 @@
       if (low[a] > 1 || low[b] > 1 || low[c] > 1) { const o = sphGet(body, x + HC[0], y + HC[1], z + HC[2], true) + 0.0055 - r; if (o < 0.026 && o > q) { const at = (e) => (was[a * 3 + e] * u + was[b * 3 + e] * v + was[c * 3 + e] * w) / k - HC[e]; if (Math.hypot(at(0), at(1), at(2)) > r + o - 0.0055) q = o; } }
       if (q > 0 && q < 0.03) { if (q > up[a]) up[a] = q; if (q > up[b]) up[b] = q; if (q > up[c]) up[c] = q; }
     };
+    // (an ear's rim is a narrow thing: over it every corner, and a long triangle every four millimetres. The middle list has most of the
+    //  near one's triangles again)
+    for (let i = 0; i < n; i++) if (low[i] > 1) see(i, i, i, 1, 0, 0);
+    const done = new Set(), apart = (a, b) => (P[a * 3] - P[b * 3]) ** 2 + (P[a * 3 + 1] - P[b * 3 + 1]) ** 2 + (P[a * 3 + 2] - P[b * 3 + 2]) ** 2;
     for (const I of [g.index.array, g._cbzMid.index.array]) for (let t = 0; t < I.length; t += 3) {
-      const a = I[t], b = I[t + 1], c = I[t + 2]; if (low[a] + low[b] + low[c] < 2) continue;
+      const a = I[t], b = I[t + 1], c = I[t + 2], key = (a * 65536 + b) * 65536 + c; if (low[a] + low[b] + low[c] < 2 || done.has(key)) continue; done.add(key);
       if (a < b) see(a, b, b, 0.5, 0.5, 0); if (b < c) see(b, c, c, 0.5, 0.5, 0); if (c < a) see(c, a, a, 0.5, 0.5, 0); see(a, b, c, 1 / 3, 1 / 3, 1 / 3);      // (every edge once: its other triangle runs along it the other way)
-      if (low[a] > 1 || low[b] > 1 || low[c] > 1) for (let u = 0; u < 5; u++) for (let v = 0; v < 5 - u; v++) see(a, b, c, u / 4, v / 4, 1 - (u + v) / 4);      // (an ear's rim is a narrow thing)
+      if (low[a] < 2 && low[b] < 2 && low[c] < 2) continue;
+      // (from its shortest side to its far corner)
+      const ab = apart(a, b), bc = apart(b, c), ca = apart(c, a), o = ab <= bc && ab <= ca ? [a, b, c] : bc <= ca ? [b, c, a] : [c, a, b], wide = Math.sqrt(Math.min(ab, bc, ca)), m = Math.min(7, Math.ceil(Math.sqrt(Math.max(ab, bc, ca)) / 0.011)); if (m < 3) continue;
+      for (let v = 1; v < m; v++) { const f = v / m, w = Math.ceil(wide * (1 - f) / 0.011); for (let u = 0; u <= w; u++) see(o[0], o[1], o[2], (1 - f) * (1 - u / w), (1 - f) * u / w, f); }
     }
     // (nor out through the hat between two corners, where it goes in again over its band: down with the one that stands higher)
     const down = new Float32Array(n), high = (i) => { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], r = Math.sqrt(x * x + y * y + z * z); return r - skinAt(T, x / r, y / r, z / r); };
@@ -2945,7 +2930,7 @@
     const beard = S.beard || [];
     for (let i = 0; i < beard.length; i++) if (beard[i] && beard[i].isMesh) hwHide(beard[i], !!(cover && cover.hideBeard));
     if (beard.length && CBZ.human.beardFit) CBZ.human.beardFit(rig);
-    if (act) for (const m of act.meshes) if (m.userData.hatRole === "tail") m.visible = !longShown;
+    if (act) { act.tucked = longShown; for (const m of act.meshes) if (m.userData.hatRole === "tail") m.visible = !longShown; }
   }
 
   /* ---- WEARING --------------------------------------------------------- */
@@ -3156,6 +3141,8 @@
       const e = geometry(kind, form, variant, 1), R = { faceRest: { id: id, v2: true, near: true, mid: true } }; if (!e) return null; o = o || {};
       return { cover: e.cover, parts: drawList(e, 1).map((d) => ({ geo: onFace(R, e, d, baked(e, d, o, 1), 1), hex: SEE_THROUGH[d.role] || d.role === "accent2" ? 0x151a22 : d.how === "both" ? 0xffffff : roleHex(e.kind, d.how === "own" ? "main" : d.role, o) })) };
     },
+    // is something of what he wears on his head that way, seen from its middle (x, y, z in the head's units)?
+    covers: function (rig, x, y, z) { const L = rig._hw && rig._hw.active, s = L && L.group.visible && L.cover && L.cover.shell && L.cover.shell(false); return !!s && sphCell(s, x, y, z) < Infinity; },
     // for tools/headwear-check.mjs
     _fit: { HC, skull: skullOf, body: bodyMap },
   };
