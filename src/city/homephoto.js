@@ -80,10 +80,11 @@
   function box(lot) {
     const b = lot.building || {}, v = b.view || b, near = function (all, own) { return b.view && own ? Math.min(all, own * 1.25) : all; };
     const w = near(v.w || lot.w || 20, b.w), d = near(v.d || lot.d || 20, b.d), st = b.storeys || 1;
-    const h = b.view && b.view.h ? b.view.h : (b.h > 1 ? b.h : st * (b.FH || 3.2)) + (st <= 3 && lot.building ? Math.min(w, d) * 0.22 : 1.5);
+    const road = b.dressStyle === "chalet" && !b.view ? (outward(lot).x ? d : w) : 0;      // (one tall gable to the road, its ridge going back from it)
+    const h = road ? (b.h > 1 ? b.h : st * (b.FH || 3.2)) + road * 0.36 : b.view && b.view.h ? b.view.h : (b.h > 1 ? b.h : st * (b.FH || 3.2)) + (st <= 3 && lot.building ? Math.min(w, d) * 0.22 : 1.5);
     const x = b.view ? v.x : b.ox != null ? b.ox : b.x != null ? b.x : lot.cx, z = b.view ? v.z : b.oz != null ? b.oz : b.z != null ? b.z : lot.cz;
     const p = b.group && b.group.position ? b.group.position.y : 0;
-    return { x: x, y: p || ground(x, z, 0), z: z, w: w, d: d, h: lot.building ? h : 3, yaw: b.yaw || 0, low: st <= 4 };
+    return { x: x, y: p || ground(x, z, 0), z: z, w: w, d: d, h: lot.building ? h : 3, yaw: b.yaw || 0, low: st <= 4, back: road ? (outward(lot).x ? 1 : -1) : 0 };
   }
   const lens = new THREE.PerspectiveCamera(), pt = new THREE.Vector3();
   // o: { turn: radians round from the front, height: the lens over the ground, fov, near, far }
@@ -95,9 +96,9 @@
     const cy = Math.cos(q.yaw), sy = Math.sin(q.yaw), P = [];
     const put = function (lx, y, lz) { P.push([q.x + lx * cy + lz * sy, q.y + y, q.z - lx * sy + lz * cy]); };
     // the foot and the eaves at the corners, the ridge over the middle (a flat roof: the corners go all the way up)
-    const eaves = low ? q.h * 0.74 : q.h, along = q.w >= q.d;
+    const eaves = low ? q.h * 0.74 : q.h, along = q.back ? q.back > 0 : q.w >= q.d;
     for (const i of [-1, 1]) for (const j of [-1, 1]) { put(i * q.w / 2, 0, j * q.d / 2); put(i * q.w / 2, eaves, j * q.d / 2); }
-    for (const i of [-1, 1]) put(along ? i * q.w * 0.36 : 0, q.h, along ? 0 : i * q.d * 0.36);
+    for (const i of [-1, 1]) { const m = q.back ? 0.56 : 0.36; put(along ? i * q.w * m : 0, q.h, along ? 0 : i * q.d * m); }
     lens.fov = fov; lens.aspect = aspect || 1.6; lens.near = 0.1; lens.updateProjectionMatrix();
     const tv = Math.tan(fov * Math.PI / 360), th = tv * lens.aspect, look = [q.x, q.y + q.h * 0.42, q.z];
     let D = Math.hypot(q.w, q.d) / (2 * th * FILL_W) + Math.min(q.w, q.d) / 2, cam = null;
