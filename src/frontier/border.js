@@ -82,6 +82,7 @@
   }
   F.borderStands=C.steps(function*(A){for(const q of F.lands?F.lands.cross:[]){post(A,q.x,q.z,q.dx,q.dz,q.a,q.b);yield;}});
 
+  const SHEET=["sheetA","sheetB","sheetC","sheetE"],RUST={sheetA:0x6b4a38,sheetB:0x7c6a58,sheetC:0x5d4436,sheetE:0x6f665c},k9=d=>(d-15)%36===0;
   F.borderPost=(A,town,at)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;
     const X=town.x+at.x,Z=town.z+(at.z||0),L=O.mats(),K=new O.Frame(A.root,X,0,Z,0);
@@ -89,7 +90,9 @@
     for(const s of [-1,1]){
       for(let d=15;d<at.half;d+=6){
         const z=s*(d+3),y=Math.min(F.height(X,Z+s*d),F.height(X,Z+s*(d+6)),F.height(X,Z+z))-.4,h=4.4+.25*(H(X,Z+z,0xd1)-.5),top=y+h;
-        K.box(H(z,X,0xd2)<.6?"sheetA":"sheetB",0,y+h/2,z,.09,h,5.96);K.box("post",-.12,y+h/2+.2,s*d,.2,h+.5,.2);K.box("post",-.1,y+h*.55,z,.08,.12,5.9);
+        // (five sheets to a length, one lapped over the next, each rusted its own way; the folds pressed into them)
+        for(let k=0;k<5;k++){const u=z-2.4+k*1.2,r=H(u,X,0xd2),e=h+.16*(H(u,X,0xd3)-.5);K.box(SHEET[Math.floor(r*3.99)],k%2*.022,y+e/2,u,.05,e,1.24);if(C.deviceClass!=="phone")for(let q=0;q<3;q++)K.box(SHEET[Math.floor(r*3.99)]+"D",k%2*.022,y+e/2,u-.4+q*.4,.09,e-.06,.09);}
+        K.box("post",-.12,y+h/2+.2,s*d,.2,h+.5,.2);for(const q of [.14,.86])K.box("post",-.1,y+h*q,z,.08,.12,5.9);if(k9(d))K.box("whiteB",.075,y+h*.52,z,.02,.6,.9),K.box("redB",.09,y+h*.52+.2,z,.012,.12,.8);
         for(let k=0;k<4;k++)K.box("wire",(k%2-.5)*.34,top+.22+(k>1?.24:0),z,.025,.025,6.05);for(let k=0;k<5;k++){K.box("wire",0,top+.33,z-2.6+k*1.3,.5,.025,.025,.7,0,.6);K.box("wire",0,top+.33,z-2.2+k*1.3,.5,.025,.025,-.7,0,-.6);}
         K.solid(-.25,.25,z-3.05,z+3.05,y,top+.4);
       }
@@ -101,7 +104,8 @@
         K.box("roofB",px,y+9.45,z,4.2,.16,4.2);for(let k=0;k<17;k++)K.box("post",px+2,y+.4+k*.4,z+.9,.05,.05,.5);for(const q of [.65,1.15])K.box("post",px+2,y+3.55,z+q,.06,7.1,.06);for(const q of [.5,3.6,6.8])K.box("post",px+1.75,y+q,z+.9,.55,.06,.5);K.box("lampB",px+1.9,y+9.2,z,.24,.3,.5);K.solid(px-1.9,px+1.9,z-1.9,z+1.9,y,y+7);F.lightAt?.(A,X+px+3,6,Z+z,0);
       }
     }
-    F.finishPaint(K,{sheetA:L.paint(0x6b4a38),sheetB:L.paint(0x7c6a58),post:L.paint(0x3c3632),wire:L.paint(0x8f9294),deckB:L.paint(0x5b5147),wallB:L.paint(0x9a917d),roofB:L.paint(0x4a4e50),glassB:L.paint(0x22303a),dark:L.paint(0x1c1d1f),lampB:L.glow(0xfff0cf,1),yellow:L.paint(0xb98a24),whiteB:L.paint(0xcfccc2),redB:L.paint(0x97302a),greenB:L.paint(0x2f6a44),blueB:L.paint(0x2c4a7a),steelB:L.paint(0x6a7074)},{wire:false,lampB:false});
+    const RM={};for(const k in RUST){RM[k]=L.paint(RUST[k]);RM[k+"D"]=L.paint((RUST[k]&0xfefefe)-((RUST[k]>>3)&0x1f1f1f));}
+    F.finishPaint(K,{...RM,post:L.paint(0x3c3632),wire:L.paint(0x8f9294),deckB:L.paint(0x5b5147),wallB:L.paint(0x9a917d),roofB:L.paint(0x4a4e50),glassB:L.paint(0x22303a),dark:L.paint(0x1c1d1f),lampB:L.glow(0xfff0cf,1),yellow:L.paint(0xb98a24),whiteB:L.paint(0xcfccc2),redB:L.paint(0x97302a),greenB:L.paint(0x2f6a44),blueB:L.paint(0x2c4a7a),steelB:L.paint(0x6a7074)},{wire:false,lampB:false});
     for(let k=POSTS.length-1;k>=0;k--)if(POSTS[k].A===A&&POSTS[k].fence)POSTS.splice(k,1);                        // (the parcel can be raised again)
     const P=post(A,X,Z,1,0,town.id==null?1:town.id,F.lands?F.lands.KESH:1);if(P)P.fence=true;
   };
