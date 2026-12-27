@@ -5871,6 +5871,19 @@
   // (level: with the arm up to there; high: straight up. The round between the top and the side the arm goes to is pushed together: these leave it a third of its length, or it runs over itself)
   const TAKE = { level: [0.38, 0.08, 0.16, 0.27, 0.20], high: [0.34, 0.06, 0.10, 0.27, 0.08] };
   const RIBS = 0.62;
+  /* WITH THE ARM UP PAST THE HEAD the outline runs from the arm down into the flank (the broad
+     muscle of the back, the side seam of a shirt). OVERHEAD is that line, how far out from the
+     pivot by height (both in shoulder radii); what stands out past it is drawn in, what lies
+     inside it is drawn out, arm and trunk by the same rule. */
+  const OVERHEAD = pchip([-4.6, -3.2, -2.0, -1.1, -0.4, 0.3, 1.0, 1.6], [-0.37, -0.27, -0.10, 0.12, 0.42, 0.72, 0.92, 1.0]);
+  const _ov = [0, 0, 0];
+  // how far a point goes out (o: how far out it is, h: how high), and how that changes with the one and the other
+  function overhead(o, h, tilt) {
+    const v = _ov; v[0] = v[1] = v[2] = 0; if (h > 1.6 || h < -4.6 || o < -1.35) return v;
+    const a = h > -0.7 ? (h + 0.7) / 2.3 : (-0.7 - h) / 3.9, k = 0.85 * (1 - sm01(a)), dk = -0.85 * 6 * a * (1 - a) / (h > -0.7 ? 2.3 : -3.9), b = o + 1.35, m = b >= 1 ? 1 : sm01(b), dm = b >= 1 ? 0 : 6 * b * (1 - b);
+    const e = 0.02, O = OVERHEAD(h) + Math.max(0, h) * tilt, dO = (OVERHEAD(Math.min(1.6, h + e)) - OVERHEAD(Math.max(-4.6, h - e))) / (2 * e) + (h > 0 ? tilt : 0), g = O - o;
+    v[0] = k * m * g; v[1] = k * (dm * g - m); v[2] = m * (dk * g + k * dO); return v;
+  }
   // how a small shift of points E(x, y, z, out), d there, turns a slope n
   const _e0 = [0, 0, 0];
   function shiftTurn(E, x, y, z, d, nx, ny, nz, o, k) {
@@ -5894,7 +5907,7 @@
       if (a) { two[0] = d[0]; two[1] = d[1]; two[2] = d[2]; shiftTurn(E1, x, y, z, d, nx, ny, nz, two, 3); }
       const b = E2 && E2(x, y, z, d); if (b) { two[6] = d[0]; two[7] = d[1]; two[8] = d[2]; shiftTurn(E2, x, y, z, d, nx, ny, nz, two, 9); }
       const c = own && own(x, y, z, nx, ny, nz, two);
-      if (w < 0.002 && !a && !b && !c) continue;
+      if (w < 0.002 && !a && !b && !c && !(side && side * x > -1.35 * lim.R && y > -4.6 * lim.R)) continue;
       I.push(i); F.push(x, y, z, nx, ny, nz, w, (lim(x + e, y) - lim(x - e, y)) / (2 * e), (lim(x, y + e) - lim(x, y - e)) / (2 * e), 0, ...two);
     }
     const L = { g, i: new Uint16Array(I), f: new Float32Array(F), ox, oy }; if (share) ownSlopes(L, g, share);
@@ -5940,7 +5953,7 @@
     };
     const E2 = (x, y, z, o) => { const f = front(z), v = f <= 0 ? 0 : Math.min(1, f * (hang * gss(side * x + S.AX - cx, bx) * gss(y - cy, by) + paunch * gss(y - py, 9 * S.m))); o[0] = o[2] = 0; o[1] = v; return v > 0.01; };
     // (the arm goes with its sleeve; out of a top with none it goes alone. And where it hung before the edge of his shirt, front and back stood off it: they come down on the arm that leaves)
-    const none = !coat && sleeveless(sk), low = none ? 1.15 : sk === 1 ? 2.1 : 2.6, over = none ? 1.2 : sk === 1 ? 1.5 : 1.9, out = (x, y) => sm01((y / R + low) / over) * sm01((2.0 + side * x / R) / 1.3);
+    const none = !coat && sleeveless(sk), low = none ? 1.15 : sk === 1 ? 2.1 : 2.6, over = none ? 1.2 : sk === 1 ? 1.5 : 1.9, out = (x, y) => sm01((y / R + low) / over) * sm01((2.0 + side * x / R) / 1.3); out.R = R;
     const shell = coat || under;
     const close = (x, y, z, nx, ny, nz, o) => {
       const d = y / R, ax = side * x + S.AX, sd = z < 0 ? -1 : 1, Y = y + S.shoulderY;
@@ -5961,6 +5974,7 @@
     const F = L.f, I = L.i, P = g.attributes.position.array, N = g.attributes.normal.array, ox = L.ox, oy = L.oy, A = H.a;
     const X = arm ? H.Y : H.X, M = arm ? H.mA : H.m, G = arm ? H.gA : H.g, t = arm ? H.U : H.T, sg = arm ? -1 : 1;
     const x0 = X[0], x1 = X[1], x2 = X[2], m0 = M[0], m1 = M[1], m2 = M[2], g0 = G[0], g1 = G[1], g2 = G[2], t0 = t[0], t1 = t[1], t2 = t[2], c1 = H.c - 1, s1 = H.s * sg, c2 = H.c2 - 1, s2 = H.s2 * sg, iR = 1 / H.r, all = H.all, dn = H.dn, v0 = arm ? H.v[0] : 0, v1 = arm ? H.v[1] : iR;
+    const top = H.over, B = arm ? H.BA : H.B, b0 = B[0], b1 = B[1], b2 = B[2], b3 = B[3], u0 = B[4], u1 = B[5], u2 = B[6], u3 = B[7];
     for (let j = 0, o = 0, n = I.length; j < n; j++, o += 22) {
       let x = F[o], y = F[o + 1], z = F[o + 2], nx = F[o + 3], ny = F[o + 4], nz = F[o + 5]; const p = 0.45 - v0 * x - v1 * y, q = all + g0 * x + g1 * y + g2 * z + dn * (p <= 0 ? 0 : p >= 0.9 ? p - 0.45 : p * p / 1.8), lead = m0 * x + m1 * y + m2 * z, lim = F[o + 6] * A;
       if (f1 !== 0) { x += f1 * F[o + 10]; y += f1 * F[o + 11]; z += f1 * F[o + 12]; nx += f1 * F[o + 13]; ny += f1 * F[o + 14]; nz += f1 * F[o + 15]; }
@@ -5982,6 +5996,10 @@
           let den = 1 + ix * ux + iy * uy + iz * uz; if (den < 0.4) den = 0.4; const e = (rx * ux + ry * uy + rz * uz) / den;
           nx = rx - ix * e; ny = ry - iy * e; nz = rz - iz * e;
         }
+      }
+      if (top > 0) {
+        const vo = overhead((b0 * x + b1 * y + b2 * z + b3) * iR, (u0 * x + u1 * y + u2 * z + u3) * iR, H.tilt), s = top * vo[0] * H.r;
+        if (s !== 0) { const go = top * vo[1], gh = top * vo[2], e = (b0 * nx + b1 * ny + b2 * nz) / Math.max(0.12, 1 + go); x += b0 * s; y += b1 * s; z += b2 * s; nx -= e * (go * b0 + gh * u0); ny -= e * (go * b1 + gh * u1); nz -= e * (go * b2 + gh * u2); }
       }
       const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1), k = I[j] * 3;
       P[k] = x + ox; P[k + 1] = y + oy; P[k + 2] = z; N[k] = nx * l; N[k + 1] = ny * l; N[k + 2] = nz * l;
@@ -6016,12 +6034,14 @@
     for (let r = 0; r < 3; r++) H.U[r] = -(e[r * 4] * tx + e[r * 4 + 1] * ty + e[r * 4 + 2] * tz);
     const cs = c * e[5] - s * e[4], th = Math.acos(cs < -1 ? -1 : cs > 1 ? 1 : cs), bend = Math.max(0, -(G.userData.low ? G.userData.low.rotation.x : 0));
     H.a = Math.max(sm01((ang - 0.40) / 0.40), sm01((Math.hypot(tx, ty, tz) - 0.02) / 0.05)); H.elbow = sm01((bend - 0.45) / 1.5); H.up = sm01((th - 0.35) / 1.15); H.G = G;
+    const out = -side * e[4], B = H.B, C = H.BA; H.over = sm01((th - 1.75) / 0.65) * (1 - sm01((out - 0.28) / 0.42)); H.tilt = Math.max(0, out) / Math.max(0.3, -e[5]);
+    B[0] = side; B[5] = 1; C[0] = side * e[0]; C[1] = side * e[4]; C[2] = side * e[8]; C[3] = side * tx; C[4] = e[1]; C[5] = e[5]; C[6] = e[9]; C[7] = ty;      // (out and up, on the trunk and in the arm's own frame)
     const L = H.L; let k = Math.abs(tx - L[9]) + Math.abs(ty - L[10]) + Math.abs(tz - L[11]) + 0.5 * Math.abs(bend - L[12]); for (let i = 0; i < 9; i++) k += Math.abs(D[i] - L[i]);
     H.moved = k; if (k > 0.012) { for (let i = 0; i < 9; i++) L[i] = D[i]; L[9] = tx; L[10] = ty; L[11] = tz; L[12] = bend; }
     return H;
   }
   const fleshBody = (ch) => ({ ch, d2: 0, at: -1, parts: [], L: fleshArm(), R: fleshArm(), s: 0, s0: 0, v: 0, y: null, vy: 0, rest: 0 });
-  const fleshArm = () => ({ X: [1, 0, 0], Y: [1, 0, 0], m: [0, 0, 0], mA: [0, 0, 0], g: [0, 0, 0], gA: [0, 0, 0], T: [0, 0, 0], U: [0, 0, 0], L: new Float32Array(13).fill(9), r: 1, all: 0, dn: 0, v: [0, 0], c: 1, s: 0, c2: 1, s2: 0, a: 0, elbow: 0, up: 0, moved: 1, G: null });
+  const fleshArm = () => ({ X: [1, 0, 0], Y: [1, 0, 0], m: [0, 0, 0], mA: [0, 0, 0], g: [0, 0, 0], gA: [0, 0, 0], T: [0, 0, 0], U: [0, 0, 0], L: new Float32Array(13).fill(9), r: 1, all: 0, dn: 0, v: [0, 0], B: [1, 0, 0, 0, 0, 1, 0, 0], BA: [1, 0, 0, 0, 0, 1, 0, 0], over: 0, tilt: 0, c: 1, s: 0, c2: 1, s2: 0, a: 0, elbow: 0, up: 0, moved: 1, G: null });
   function fleshSeen(mesh, camera) {
     const p = mesh._cbzPelvRig, ch = p && p.ch; if (!ch || !ch.torsoShape || ch.torsoShape.kid || CBZ.CONFIG.CHAR_FLESH === false || (CBZ.camera && camera !== CBZ.camera) || !camera) return;
     const a = mesh.matrixWorld.elements, c = camera.matrixWorld.elements, dx = a[12] - c[12], dy = a[13] - c[13], dz = a[14] - c[14], d2 = dx * dx + dy * dy + dz * dz; if (d2 > FLESH.near * FLESH.near) return;

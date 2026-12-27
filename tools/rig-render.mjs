@@ -96,7 +96,7 @@ export function lookFor(spec, i, fit) {
 }
 export function dress(CBZ, ch, fit) {
   const [id, kit] = fit.split("+");
-  if (kit) { dress(CBZ, ch, id); CBZ.wornKit.wear(ch, kit); return; }
+  if (kit) { dress(CBZ, ch, id); if (CBZ.ARMOR_KITS && CBZ.ARMOR_KITS[kit]) CBZ.cityArmorDressPed({ char: ch }, [kit]); else CBZ.wornKit.wear(ch, kit); return; }      // (or armour: swat+swatVest)
   if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
   const rec = CBZ.cityOutfitCatalog()[fit];
@@ -116,7 +116,9 @@ function posed(ch, name, CBZ) {
   else if (name === "walk") { L.rotation.x = 0.34; lo(L, -0.25); R.rotation.x = -0.38; lo(R, -0.35); p.ll.rotation.x = -0.45; lo(p.ll, 0.15); p.rl.rotation.x = 0.36; lo(p.rl, 0.2); }
   else if (name === "arms") { L.rotation.z = 1.25; R.rotation.x = -1.35; R.rotation.z = -0.12; }
   else if (name === "sit") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.5; l.rotation.z -= s * 0.02; lo(l, 1.5); a.rotation.x = -0.55; lo(a, -0.75); } }
-  else if (name === "squat") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.75; l.rotation.z += s * 0.22; lo(l, 2.05); a.rotation.x = -1.35; lo(a, -0.3); } ch.body.rotation.x = 0.42; ch.model.position.y -= 0.40; }
+  else if (name === "squat") { for (const s of [1, -1]) { const l = s > 0 ? p.rl : p.ll, a = s > 0 ? R : L; l.rotation.x = -1.75; l.rotation.z += s * 0.22; lo(l, 2.05); if (l.userData.foot) l.userData.foot.rotation.x = -0.30; a.rotation.x = -1.35; lo(a, -0.3); }
+    const P = ch.profile, hy = p.ll.position.y; ch.body.rotation.x = 0.42; ch.body.position.y += hy * (1 - Math.cos(0.42)); ch.body.position.z -= hy * Math.sin(0.42);      // (about the hips)
+    ch.model.position.y -= P.legUp * (1 - Math.cos(1.75)) + P.legLo * (1 - Math.cos(0.30)); }
   else if (name === "stride") { p.ll.rotation.x = -0.62; lo(p.ll, 0.35); p.rl.rotation.x = 0.42; lo(p.rl, 0.35); L.rotation.x = 0.5; lo(L, -0.35); R.rotation.x = -0.5; lo(R, -0.45); }
   else if (name === "flex") { L.rotation.z = 1.45; lo(L, -1.9); R.rotation.x = -0.5; lo(R, -1.5); }
 }
