@@ -1095,8 +1095,7 @@
      still turning while a tool waits between polls, so "photograph the frame
      0.30 s after the volley" is otherwise "photograph whatever the load
      average left". freeze() cuts the chain and advance() becomes the only
-     clock. Same shape as battle.js's execute()/shotAudit() seam, and for the
-     same reason — a beat has to be CHOSEN, not sampled. */
+     clock: a beat has to be CHOSEN, not sampled. */
   let frozen = false, driving = false;
   function tick(dt) { if (frozen && !driving) return; stepTab(dt); }
 
