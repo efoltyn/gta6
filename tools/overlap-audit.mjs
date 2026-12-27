@@ -141,12 +141,11 @@ for (const k of ["outfits", "wardrobe"]) { try { if (W[k] && W[k].boot) W[k].boo
 
 // ---------------------------------------------------------------- body volume
 const _v = new T.Vector3(), _w = new T.Vector3(), _m = new T.Matrix4();
-const FIT = CBZ.headwear && CBZ.headwear._fit;
 const headSdfCache = new Map();
-function headSdf(form, neck) {
-  if (!FIT) return null;
+function headSdf(form, neck) {      // (the measured head of that form, faces.js; and the column of its neck)
+  const F = CBZ.human && CBZ.human.headForms && CBZ.human.headForms[form]; if (!F || !F.sdf) return null;
   let H = headSdfCache.get(form + !!neck);
-  if (!H) { H = FIT.Head(form, { ears: true, neck: !!neck, nose: true }); headSdfCache.set(form + !!neck, H); }
+  if (!H) { const C = F.column; H = { sdf: neck ? (x, y, z) => Math.min(F.sdf(x, y, z), y > 0.24 ? 1 : (Math.hypot(x / C[0], (z - C[2]) / C[1]) - 1) * Math.min(C[0], C[1])) : (x, y, z) => F.sdf(x, y, z) }; headSdfCache.set(form + !!neck, H); }
   return H;
 }
 function flatBoxParams(mesh) {
