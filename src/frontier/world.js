@@ -343,7 +343,7 @@
   const northOf=F.coldAt=(x,z)=>smooth((-F.climate(x,z).s-1615)/590);
   // what the place is given, however steep it is
   F.snowGiven=(x,z,h,gx,gz,flow,cold)=>{
-    const line=mix(330,55,cold)+110*(C.mtnGrain(x,z,190,61)-.5)-70*flow;if(h<line-120)return 0;
+    const line=mix(330,-50,cold)+110*(C.mtnGrain(x,z,190,61)-.5)-70*flow;if(h<line-120)return 0;
     const l=Math.hypot(gx,gz)+1e-4,sun=max(0,-gz/l),lee=-(gx*LEE[0]+gz*LEE[1])/l;return smooth((h-line-60*sun*(1-cold*.6)+45*lee+70)/140);
   };
   function snowLies(x,z,h,gx,gz,flow){
@@ -382,7 +382,7 @@
      F.height. Both colours are display sRGB values. */
   let PAL=null;
   const SUN=(()=>{const l=Math.hypot(-.36,.83,.43);return [-.36/l,.83/l,.43/l];})();
-  const _bare={v:0};
+  const _bare={v:0};let WHITE=0;
   function paint(col,x,z,y,n,slope,conc,hold,face,raw){       // raw: no rock and no snow line, the land skin (land.js) puts those on per pixel
     const P=PAL||(PAL={forest:new THREE.Color(0x3a4930),meadow:new THREE.Color(0x60703e),dry:new THREE.Color(0x8b7b53),
       dune:new THREE.Color(0xc8a874),beach:new THREE.Color(0xc4b08a),conifer:new THREE.Color(0x26332a),
@@ -396,15 +396,17 @@
     const sand=1-F.greenIsle(x,z);                                              // (Port Dawn lies off the desert, and rain falls on it)
     col.lerp(P.dry,smooth((east-1150+240*n)/460)*.85*sand);
     col.lerp(P.dune,smooth((east-1650)/380)*(.55+.45*n)*sand);
-    // the winter floor: snow on the open ground, the stands dark through it
+    // the winter floor: snow on the open ground, the stands dark through it. (raw: it is put on per pixel, land.js; what is painted is
+    // the ground under it, and WHITE says how much of it lies there)
+    WHITE=0;
     if(north>0){
       const stand=smooth((.58-n)/.34);
-      P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);
-      col.lerp(P.sc,north);
+      if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.45+.5*stand),.62*north);}
+      else{P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);col.lerp(P.sc,north);}
     }
     // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)
     const own=F.earthAt?F.earthAt(x,z):null;
-    if(own)col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),own.k*(.82+.3*n));
+    if(own){const k=own.k*(.82+.3*n);col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),k);WHITE*=1-min(1,k);}
     // the mountain: flank, treeline, rock, snow
     const m=smooth((y-18)/50);
     if(m>0){
@@ -412,7 +414,7 @@
       // forested flanks (the north's carry snow in their clearings) up to a
       // ragged treeline, bare alpine ground above it
       P.sc.copy(P.conifer).lerp(P.forest,smooth((n-.35)/.4)*(1-north*.6));
-      P.sc.lerp(P.winter,north*(raw?.35+.5*smooth((n-.38)/.3):smooth((n-.62)/.2)*.55));
+      if(!raw)P.sc.lerp(P.winter,north*smooth((n-.62)/.2)*.55);
       P.sc.lerp(P.alpine,smooth((y-150-110*n)/110));
       col.lerp(P.sc,m);
       if(!raw){
@@ -566,7 +568,7 @@
       if(coast(bx*step+200,bz*step+200)<-480)continue;
       yield;have.add(bx/20+","+bz/20);let under=false;
       if(drawn&&bx*step>=RX&&bz*step>=RZ&&bx*step<RX+RW&&bz*step<RZ+RD&&rugged((bx*step-RX)/PARCEL,(bz*step-RZ)/PARCEL))continue;                 // (range_land.js)
-      const pos=[], colors=[],uv=[];
+      const pos=[],colors=new Uint16Array(1764),uv=[];
       for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){
         const u=bx+i,v=bz+j,x=u*step,z=v*step,y=vertex(u,v);
         const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(u,v)*.1;
@@ -592,12 +594,12 @@
         // range rendered pastel. Gang City's ground and the alpine skin decode
         // through the same CBZ.groundLinear; the old paint here darkened by
         // hand instead (x0.45-0.73, x0.55-1.2) and the hues stayed neon.
-        if(y<-1){under=true;bedPaint(col,x,z,y);}
+        if(y<-1){under=true;WHITE=0;bedPaint(col,x,z,y);}
         if(C.groundLinear)C.groundLinear(col,col);
-        pos.push(x,y-.045,z);colors.push(col.r,col.g,col.b);uv.push(x/12,z/12);
+        pos.push(x,y-.045,z);colors.set([65535*min(1,col.r),65535*min(1,col.g),65535*min(1,col.b),65535*(1-WHITE)],(j*21+i)*4);uv.push(x/12,z/12);        // (a fourth: how bare it is of snow)
       }
       const g=new THREE.BufferGeometry();
-      for(const [k,p,n] of [["position",pos,3],["color",colors,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
+      for(const [k,p,n] of [["position",pos,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));g.setAttribute("color",new THREE.BufferAttribute(colors,4,true));
       g.setIndex(ix);g.computeVertexNormals();
       const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);
     }}
@@ -605,8 +607,8 @@
     // (the ground of the range between its trees and under its snow: the lowland's own at the foot, then grass, heath, stony ground)
     if(drawn)yield* F.rangeLand(A,{map:tex},(c,x,z,y)=>{
       const n=noise(x,z,185)*.62+noise(x,z,54)*.28+seed(floor(x/step),floor(z/step))*.1;paint(c,x,z,min(y,18),n,0,0,0,.8,true);
-      const k=smooth((y-16)/46);if(k>0){PAL.hill||=[0x5d683b,0x6d6547,0x7a7261].map(h=>new THREE.Color(h));const q=PAL.sc.copy(PAL.hill[0]).lerp(PAL.hill[1],smooth((y-95-100*n)/110)).lerp(PAL.hill[2],smooth((y-215-90*n)/130));c.lerp(q.lerp(PAL.winter,.4*northOf(x,z)*n),k);}
-      return c.multiplyScalar(.9+.16*n);
+      const k=smooth((y-16)/46),lies=WHITE*(1-smooth((y-20)/50));if(k>0){PAL.hill||=[0x5d683b,0x6d6547,0x7a7261].map(h=>new THREE.Color(h));c.lerp(PAL.sc.copy(PAL.hill[0]).lerp(PAL.hill[1],smooth((y-95-100*n)/110)).lerp(PAL.hill[2],smooth((y-215-90*n)/130)).lerp(PAL.dry,.35*northOf(x,z)),k);}
+      c.multiplyScalar(.9+.16*n);return lies;
     });
     yield;
     // (the ground's own colour under them, so the sand runs up into the rock without a line)
