@@ -37,7 +37,7 @@
    the portals' builds) this file makes no request at all. A test on
    localhost may point it at a counter of its own with
    ?counts=<a json on the same origin: {base, ns, now}>; the live namespace is
-   refused there. tools/test-playcounts.mjs is the check.
+   refused there.
 
    THE LIMIT of the service is 30 requests in 10 s for one address. All
    requests go through one line, one every GAP ms, the game on screen first.
@@ -281,16 +281,17 @@
     setInterval(function () {
       if (document.hidden) { held = 0; return; }
       const at = here(), menu = CBZ.menu && CBZ.menu.open() ? CBZ.menu : null;
+      if (!at.on) run = null;
+      else if (!run && at.game) { run = at.game; C.play(run); }
+      if (run && at.playing) C.beat(run);
       // a game's screen counts once it has stood there a moment: running the
       // arrow keys along the shelf opens none of them
-      held = at.game && at.game === last ? held + 1 : 0; last = at.game;
-      if (held === 2) C.view(at.game);
-      if (!at.on) run = null;
-      else if (!run) { run = at.game; if (run) C.play(run); }
-      if (run && at.playing) C.beat(run);
-      if (menu) C.menu(menu.order());
+      const game = run || at.game;
+      held = game && game === last ? held + 1 : 0; last = game;
+      if (held === 2) C.view(game);
+      if (menu) { C.menu(menu.order()); menu.paint(); }
     }, 1000);
-    if (CBZ.menu) CBZ.menu.paint();
+    if (CBZ.menu) { CBZ.menu.paint(); C.watch(CBZ.menu.paint); }
   }
 
   /* ---- WHICH GAME THIS PAGE IS, AND IS IT ON --------------------------
@@ -308,13 +309,15 @@
     // only its door: the game itself is index.html?president=... (city/president_game.js)
     "president.html": ["president", function () { return false; }],
   };
+  const OFFICE = /[?&]president=/.test(location.search);                      // (index.html as the President's office)
   const PAGE = PAGES[location.pathname.split("/").pop()];
   function here() {
     if (PAGE) { let on = false; try { on = !!PAGE[1](); } catch (e) {} return { game: PAGE[0], on: on, playing: on && !(CBZ.micro && CBZ.micro.paused) }; }
     const g = CBZ.game;
+    if (CBZ.stickLook) return { game: null };                                 // (Stick City is not one of the counted)
     if (CBZ.menu && CBZ.menu.open()) return { game: CBZ.menu.game(), on: false, playing: false };
     if (!g) return { game: null };
-    const game = CBZ.presGame && CBZ.presGame.on ? "president" : CBZ.stickLook ? null : g.mode === "city" && CBZ.FRONTIER ? "frontier" : g.mode;
+    const game = OFFICE ? "president" : g.mode === "city" && CBZ.FRONTIER ? "frontier" : g.mode;
     return { game: game, on: g.state === "playing" || g.state === "paused", playing: g.state === "playing" };
   }
 
