@@ -34,4 +34,13 @@ for (const [h, R] of [[4.4, 5], [3, 3], [9, 7]]) {
   near(P.width(P.from), h + R, "mouth"); near(P.width(P.to), h, "throat"); assert(P.from >= 7.2, "touches the lanes");
   let was = P.width(P.line); for (let v = P.line; v <= P.to; v += 0.05) { const w = P.width(v); assert(w <= was + 1e-9, "corner turns back"); was = w; }
 }
+// a bend's edges never fold back on themselves
+for (const [hw, st, ra, rb, lead] of [[H, H, 24.2, 24.2, 0], [{ half: 14.4, trav: 11.4, lanes: 3, laneW: 3.6, mid: 0.6 }, { half: 7, trav: 3.4, lanes: 1, laneW: 3.4, mid: 0 }, 18.5, 23, 0], [M, { half: 9, trav: 4.2, lanes: 1, laneW: 3.6, mid: 0 }, 29.3, 29.3, 40]]) {
+  const C = CBZ.roadJoins.bendLine({ x: 0, z: 0, a: { dx: 0, dz: -1 }, b: { dx: 1, dz: 0 }, ra, rb, lead }), P = endPlan({ L: C.L, over: 0, hw, st: { ...st, edge: st.trav + 0.05, foot: 0 } });
+  near(P.width(C.L), st.half, "bend ends at the other deck's width"); near(P.edge(C.L), st.trav + 0.05, "and on its edge line");
+  for (const side of [-1, 1]) for (let s = 0.5; s <= C.L; s += 0.5) {
+    const a = C.at(s - 0.5), b = C.at(s), q = (m, w) => [m[0] - m[3] * w * side, m[1] + m[2] * w * side], u = q(a, P.edge(s - 0.5)), v = q(b, P.edge(s));
+    assert((v[0] - u[0]) * b[2] + (v[1] - u[1]) * b[3] > 0, "a bend folds at " + s);
+  }
+}
 console.log("road joins: shapes hold");

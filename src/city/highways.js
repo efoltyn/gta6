@@ -537,6 +537,15 @@
     const S = rec.spec, gaps = [];
     if (!roads) return gaps;
     const own = new Set(rec.roads);
+    // (an airport writes its road's records itself: they lie on the deck and crossed it at every bend)
+    const ownLeg = function (r) {
+      return runs.some(function (run) {
+        const a = st[run.i0], b = st[run.i1], v = run.axis === "v";
+        if (!!r.vertical !== v || Math.abs(v ? r.x - a.x : r.z - a.z) > 2) return false;
+        const lo = v ? Math.min(a.z, b.z) : Math.min(a.x, b.x), hi = v ? Math.max(a.z, b.z) : Math.max(a.x, b.x), m = v ? r.z : r.x;
+        return Math.min(hi, m + r.len / 2) - Math.max(lo, m - r.len / 2) > r.len * 0.5;
+      });
+    };
     for (const run of runs) {
       const a = st[run.i0], b = st[run.i1];
       const vert = run.axis === "v";
@@ -546,7 +555,7 @@
       for (let k = 0; k < roads.length; k++) {
         const r = roads[k];
         if (own.has(r) || !r || r.len == null) continue;
-        if (!!r.vertical === vert) continue;                       // parallel: not a junction
+        if (!!r.vertical === vert || ownLeg(r)) continue;           // parallel, or this road's own next leg: not a junction
         const along = vert ? r.z : r.x;                            // where it meets our axis
         // a road whose deck edge meets our deck END (a T stem's end) counts too
         const reachEnd = (r.w || 18) / 2 + 3;
@@ -1068,8 +1077,8 @@
         const joined = lanes ? false : sd < -1e-6 ? D.jn : sd > 1e-6 ? D.jp : D.box && (D.jn || D.jp);
         const eo = S.isDirt || joined || D.end ? 1e4 : S.trav, ei = S.median && !S.isDirt && !joined && !D.end ? S.medHalf : 0;
         const la = S.isDirt ? [0, S.laneW, 0, half] : [joined ? 0 : S.medHalf, S.laneW, joined ? 0 : S.lanesPerDir, joined || D.span ? 0 : half];
-        // (in a side road's mouth the shoulder is driven on: as dark as the lanes)
-        const mouth = joined && !D.box && CBZ.roadJoins ? CBZ.roadJoins.worn : 1, dim = function (c) { return mouth === 1 ? c : (c || WHITE3).map(function (v) { return v * mouth; }); };
+        // (plain asphalt, where all drive: as dark as the worn lanes beside it)
+        const mouth = joined && !S.isDirt && CBZ.roadJoins ? CBZ.roadJoins.worn : 1, dim = function (c) { return mouth === 1 ? c : (c || WHITE3).map(function (v) { return v * mouth; }); };
         const xa = dim(ca), sa = dim(cb) || WHITE3;
         const aL = P3(a, L[0]), aR = P3(a, R[0]), bL = P3(b, L[1]), bR = P3(b, R[1]);
         C.deck.tri(aL, aR, bR, xa, true, [L[0], va, eo, ei], [R[0], va, eo, ei], [R[1], vb, eo, ei], la, xa || WHITE3, sa);

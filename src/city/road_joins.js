@@ -17,6 +17,11 @@
            Round corners and a stop bar where the side road has none of its own
            (a Frontier street has: frontier/land.js).
 
+     BEND  two decks end on one corner: the road goes round it, lines, wheel
+           paths, edge and all, and traffic with it.
+     NODE  three roads end on one corner (a town's street may be the third):
+           round corners, edge lines round them, a stop bar for whoever stops.
+
    The shapes are pure (CBZ.roadJoins.endPlan / teePlan: tools/road-joins-check.mjs).
    A deck asks here before it is laid (claim) and stops where the join begins, so
    the two never lie over each other. Only a town that a phone builds long after
@@ -30,7 +35,7 @@
   const CBZ = window.CBZ;
   if (!CBZ) return;
 
-  const LIFT = 0.016, LIP = 0.7, PAINT_UP = 0.012, NOSE_RISE = 2.2;
+  const NODE_R = 12, LIFT = 0.016, LIP = 0.7, PAINT_UP = 0.012, NOSE_RISE = 2.2;
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   const mix = function (a, b, t) { return a + (b - a) * t; };
   const smooth = function (t) { t = clamp(t, 0, 1); return t * t * t * (t * (t * 6 - 15) + 10); };
@@ -46,14 +51,13 @@
     const walk = foot ? Math.min(12, L * 0.3) : 0, Lt = L - walk;
     // (over a deck that is there already it can grow wider, not narrower)
     const W1 = Math.max(st.half, o.under || 0);
-    const edge1 = st.half - Math.min(0.45, st.half * 0.12);
+    const edge1 = st.edge || st.half - Math.min(0.45, st.half * 0.12);
     const t = function (s) { return smooth(s / Lt); };
     const laneAt = function (k, s) {
       return k < st.lanes ? mix(hw.mid + k * hw.laneW, st.mid + k * st.laneW, t(s)) : hw.mid + k * hw.laneW;
     };
     const P = {
       L: L, Lt: Lt, over: o.over, foot: foot ? Math.max(foot, W1 - st.half + 0.3) : 0,
-      joint: Lt * 0.62,
       width: function (s) { return s > L ? st.half : mix(hw.half, W1, t(s)); },
       edge: function (s) { return mix(hw.trav + 0.05, edge1, t(s)); },
       mid: function (s, a, b) { return mix(a, b, t(s)); },
@@ -106,6 +110,7 @@
   // a deck's own grey, against the highway's (highways.js KIND)
   function greyOf(rec) {
     const S = rec.spec, LK = CBZ.roadLook;
+    if (S.theme === "concrete") return 4.4;                                 // (the snow country's: off the pictures)
     return LK && S.lanesPerDir < 2 && S.route ? (LK.asphalt("country").tint & 255) / (LK.asphalt("highway").tint & 255) : 1;
   }
   function lengthOf(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z); return L; }
@@ -203,9 +208,98 @@
     return out;
   }
 
+  // does this join take the end of that deck, and how much of it
+  function cutOf(j, rec, end) { return (j.cuts || []).find(function (c) { return c.rec === rec && c.end === end; }) || null; }
+  /* DECKS THAT END ON ONE CORNER. arms: each with its way out from the corner O and how
+     far its deck's end lies past it. null: E's end is no such corner. */
+  function cornerOf(E, all) {
+    const arms = [{ rec: E.rec, end: E.end, dx: -E.dx, dz: -E.dz, past: 0, half: E.rec.half, E: E }];
+    let O = null; const taken = [];
+    for (const F of deckEnds(all)) {
+      if (F.rec === E.rec && F.end === E.end) continue;
+      if (F.busy) { taken.push(F); continue; }
+      const dot = E.dx * F.dx + E.dz * F.dz, vx = F.x - E.x, vz = F.z - E.z;
+      if (Math.abs(dot) < 0.05) {
+        const u = vx * E.dx + vz * E.dz, w = -(vx * F.dx + vz * F.dz);
+        if (Math.abs(u) > F.rec.half + 2 || Math.abs(w) > E.rec.half + 2) continue;
+        O = O || [E.x + E.dx * u, E.z + E.dz * u];
+      } else if (dot > -0.95 || Math.hypot(vx, vz) > 4) continue;
+      arms.push({ rec: F.rec, end: F.end, dx: -F.dx, dz: -F.dz, half: F.rec.half, E: F });
+    }
+    if (!O || arms.length > 3 || arms.some(function (a) { return a.rec.built && a.rec.townEnds; })) return null;
+    // (one that goes on narrower from there has a taper of its own)
+    if (taken.some(function (F) { return Math.hypot(F.x - O[0], F.z - O[1]) < E.rec.half + F.rec.half; })) return null;
+    // (a deck that runs through: that is a crossing, highways.js has it)
+    for (const rec of all) {
+      const P = rec.spec && rec.spec.path;
+      if (!P || arms.some(function (a) { return a.rec === rec; })) continue;
+      for (let i = 0; i + 1 < P.length; i++) if (segDist(O[0], O[1], P[i], P[i + 1]) < rec.half + 2) return null;
+    }
+    for (const a of arms) {
+      a.past = (a.E.x - O[0]) * -a.dx + (a.E.z - O[1]) * -a.dz;
+      // how far out the arm is its own: to its first bend, to the next road across it
+      const P = a.rec.spec.path, n = P.length, p = a.end ? P[n - 1] : P[0];
+      let free = 0;
+      for (let i = 1; i < n; i++) {
+        const q = a.end ? P[n - 1 - i] : P[i], l = Math.hypot(q.x - p.x, q.z - p.z);
+        if (l > 1 && ((q.x - p.x) * a.dx + (q.z - p.z) * a.dz) / l < 0.9999) break;
+        free = l;
+      }
+      free = (free - a.past) * 0.48;
+      for (const rec of all) {
+        const Q = rec.spec && rec.spec.path;
+        if (!Q || arms.some(function (b) { return b.rec === rec; })) continue;
+        for (let i = 0; i + 1 < Q.length; i++) {
+          const S = [Q[i], Q[i + 1]].map(function (q) { return [(q.x - O[0]) * a.dx + (q.z - O[1]) * a.dz, (q.x - O[0]) * -a.dz + (q.z - O[1]) * a.dx]; });
+          const near = S[0][1] * S[1][1] < 0 ? 0 : Math.min(Math.abs(S[0][1]), Math.abs(S[1][1])), s = Math.min(S[0][0], S[1][0]);
+          if (near < a.half + 2 && s > 0) free = Math.min(free, s - rec.half - 1);
+        }
+      }
+      a.free = free;
+    }
+    return { x: O[0], z: O[1], arms: arms };
+  }
+  function segDist(x, z, a, b) {
+    const dx = b.x - a.x, dz = b.z - a.z, t = clamp(((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1), 0, 1);
+    return Math.hypot(a.x + dx * t - x, a.z + dz * t - z);
+  }
+  /* A SHORT WIDE DECK LAID OVER THE END OF A LONG NARROW ONE (a fort's gate road): the narrow
+     one stops short of it and widens into it. */
+  let _laps = -1;
+  function laps(all) {
+    if (_laps === all.length) return; _laps = all.length;
+    const ends = deckEnds(all).filter(function (e) { return !e.busy; });
+    for (const N of ends) for (const W of ends) {
+      const P = W.rec.spec.path;
+      if (N.rec === W.rec || N.dx * W.dx + N.dz * W.dz < 0.99 || Math.hypot(N.x - W.x, N.z - W.z) > 4 || W.rec.half <= N.rec.half + 0.5 || P.length !== 2 || N.len < W.len + 60) continue;
+      if (N.rec.built && N.rec.townEnds) continue;
+      const wide = { rec: W.rec, end: 1 - W.end, dx: W.dx, dz: W.dz, half: W.rec.half, L: 0 }, L = 36, thin = { rec: N.rec, end: N.end, dx: -W.dx, dz: -W.dz, half: N.rec.half, L: W.len + L };
+      add({ kind: "bend", straight: L, x: W.x - W.dx * W.len, z: W.z - W.dz * W.len, dx: -W.dx, dz: -W.dz, hw: specOf(W.rec), rec: W.rec, end: wide.end, own: true, a: wide, b: thin, cuts: [wide, thin] });
+    }
+  }
+  function cornerJoin(E, all, heads) {
+    const C = cornerOf(E, all); if (!C) return null;
+    const A = C.arms, H = A[0].half;
+    const street = heads.find(function (h) { return Math.hypot(h.x - C.x, h.z - C.z) < H + 7 && A.every(function (a) { return a.dx * h.dx + a.dz * h.dz < 0.5; }); });
+    if (A.length === 2 && !street) {
+      if (Math.abs(A[0].dx * A[1].dx + A[0].dz * A[1].dz) > 0.05) return null;
+      if (A[1].rec.spec.lanesPerDir > A[0].rec.spec.lanesPerDir || (A[1].rec.spec.lanesPerDir === A[0].rec.spec.lanesPerDir && A[1].half > A[0].half)) A.reverse();
+      const a = A[0], b = A[1], R = a.half + 14, ra = Math.min(R, a.free), rb = Math.min(R, b.free);
+      if (Math.min(ra, rb) < 12) return null;
+      const lead = a.rec.spec.lanesPerDir > b.rec.spec.lanesPerDir ? clamp(a.free - ra, 0, 40) : 0;
+      a.L = ra + lead + a.past; b.L = rb + b.past;
+      return { kind: "bend", x: C.x, z: C.z, dx: -a.dx, dz: -a.dz, hw: specOf(a.rec), rec: a.rec, end: a.end, own: true, a: a, b: b, ra: ra, rb: rb, lead: lead, cuts: A };
+    }
+    if (A.length + (street ? 1 : 0) !== 3 || A.some(function (a) { return Math.abs(a.half - H) > 0.1 || a.rec.spec.median || a.rec.spec.lanesPerDir !== A[0].rec.spec.lanesPerDir; })) return null;
+    const D = H + NODE_R + 0.5;
+    if (A.some(function (a) { return a.free < D; })) return null;
+    for (const a of A) a.L = D + a.past;
+    return { kind: "node", x: C.x, z: C.z, dx: A[0].dx, dz: A[0].dz, hw: specOf(A[0].rec), rec: A[0].rec, end: A[0].end, own: true, arms: A, street: street || null, D: D, cuts: A };
+  }
+
   function add(j) {
     // (two streets may leave one place on opposite sides)
-    for (const o of list) if (Math.hypot(o.x - j.x, o.z - j.z) < 9 && (o.kind !== j.kind || o.dx * j.dx + o.dz * j.dz > -0.5)) return null;
+    for (const o of list) if (Math.hypot(o.x - j.x, o.z - j.z) < 9 && !(o.kind === "node" && j.kind === "tee") && (o.kind !== j.kind || o.dx * j.dx + o.dz * j.dz > -0.5)) return null;
     list.push(j); return j;
   }
   // the street a deck's end runs into, or { side: the one it ends on }
@@ -222,15 +316,33 @@
     if (st && st.cross && S.trav > st.half + 1) st = Object.assign({}, st, { half: S.trav + 0.45, lanes: S.lanes, laneW: S.laneW, mid: S.mid, x: E.x, z: E.z, yellow: S.median ? S.mid - 0.05 : 0.1, skirt: -2 });
     return st;
   }
+  // a join ends before the next side street's mouth begins
+  function clearOf(E, L, city) {
+    const H = E.rec.half, take = function (x, z, half) {
+      const s = (E.x - x) * E.dx + (E.z - z) * E.dz, v = Math.abs((x - E.x) * -E.dz + (z - E.z) * E.dx);
+      if (v < H + 7 && s - half - 7 > 15) L = Math.min(L, s - half - 7);
+    };
+    for (const h of frontierHeads()) take(h.x, h.z, h.half);
+    for (const r of (city && city.roads) || []) {
+      if (!r || !(r.len > 0) || r.elevated || r.chord || !!r.vertical === (Math.abs(E.dz) > 0.5)) continue;
+      const t = r.vertical ? clamp(E.z, r.z - r.len / 2, r.z + r.len / 2) : clamp(E.x, r.x - r.len / 2, r.x + r.len / 2);
+      take(r.vertical ? r.x : t, r.vertical ? t : r.z, (r.w || 12) / 2);
+    }
+    return L;
+  }
   /* A DECK ABOUT TO BE LAID (highways.js townEnds, asked more than once): does its end
      become a street? Then { L } metres of it are this file's. */
   function claim(rec, e, city) {
-    const had = list.find(function (j) { return j.kind === "end" && j.rec === rec && j.end === e.end; });
-    if (had) return had.own ? had : null;
+    const all = (CBZ.cityHighways && CBZ.cityHighways()) || [];
+    laps(all);
+    for (const j of list) { const c = cutOf(j, rec, e.end); if (c) return j.own ? c : null; }
     if (rec.built && rec.townEnds) return null;
-    const E = Object.assign({ rec: rec, len: e.L }, e), st = streetAt(E, city || world, frontierHeads());
+    const E = Object.assign({ rec: rec, len: e.L }, e), corner = cornerJoin(E, all, frontierHeads());
+    if (corner) return add(corner) ? cutOf(corner, rec, e.end) : null;
+    const st = streetAt(E, city || world, frontierHeads());
     if (!st || st.side || e.L < 4) return null;
-    return add({ kind: "end", x: E.x, z: E.z, dx: E.dx, dz: E.dz, hw: specOf(rec), st: st, rec: rec, L: e.L, end: e.end, own: true });
+    const L = clearOf(E, e.L, city || world), cut = { rec: rec, end: e.end, L: L };
+    return add({ kind: "end", x: E.x, z: E.z, dx: E.dx, dz: E.dz, hw: specOf(rec), st: st, rec: rec, L: L, end: e.end, own: true, cuts: [cut] }) ? cut : null;
   }
   function find(late, city) {
     const all = (CBZ.cityHighways && CBZ.cityHighways()) || [], F = CBZ.frontier;
@@ -238,9 +350,9 @@
     const heads = frontierHeads(), ends = deckEnds(all).sort(function (a, b) { return b.rec.half - a.rec.half; });      // (of two decks laid over each other the wide one shows)
 
     for (const E of ends) {
-      if (E.busy || list.some(function (j) { return j.rec === E.rec && j.end === E.end; })) continue;
+      if (E.busy || list.some(function (j) { return cutOf(j, E.rec, E.end); })) continue;
       const S = specOf(E.rec), st = streetAt(E, city, heads);
-      if (st && !st.side) { put({ kind: "end", x: E.x, z: E.z, dx: E.dx, dz: E.dz, hw: S, st: st, rec: E.rec, L: Math.min(45, E.len * 0.45), end: E.end }); continue; }
+      if (st && !st.side) { put({ kind: "end", x: E.x, z: E.z, dx: E.dx, dz: E.dz, hw: S, st: st, rec: E.rec, L: Math.min(45, E.len * 0.45), end: E.end, cuts: [{ rec: E.rec, end: E.end, L: 0 }] }); continue; }
       // onto the side of another deck, or of a street that runs past
       const side = besideDeck(E, all);
       if (side) {
@@ -265,9 +377,9 @@
       });
       if (!best) continue;
       // back along the street to the highway's middle
-      const k = best.off / best.out;
+      const k = best.off / best.out, node = list.some(function (o) { return o.kind === "node" && o.street === h; });
       put({ kind: "tee", x: h.x - h.dx * k, z: h.z - h.dz * k, ux: best.ax ? 0 : 1, uz: best.ax ? 1 : 0, dx: h.dx, dz: h.dz,
-        main: { trav: 7.2, half: 10.2, open: best.corner, tone: 1 }, st: h, R: h.foot ? 5 : 3.4, name: h.name });
+        main: { trav: 7.2, half: 10.2, open: best.corner && !node, node: node, tone: 1 }, st: h, R: h.foot ? 5 : 3.4, name: h.name });
     }
 
     // any other road whose record runs onto a deck's side
@@ -515,12 +627,14 @@
   }
 
   function layEnd(j, B) {
-    const hw = j.hw, st = j.st, S = j.rec.spec, T = look(), L = j.L, own = j.own;
-    const plan = endPlan({ L: L, over: st.track ? 1.5 : 3 + st.skirt, under: own ? 0 : hw.half, hw: hw,
-      st: { half: st.half, lanes: st.lanes, laneW: st.laneW, mid: st.mid || 0, foot: st.foot, cross: st.cross } });
+    const hw = j.hw, S = j.rec.spec, T = look(), own = j.own, bend = j.kind === "bend", B2 = bend ? specOf(j.b.rec) : null;
+    const st = bend ? { half: B2.half, edge: B2.trav + 0.05, lanes: B2.lanes, laneW: B2.laneW, mid: B2.mid, foot: 0, yellow: B2.median ? B2.mid - T.w / 2 : 0.1, skirt: 0, y: 0, deck: true } : j.st;
+    const curve = bend ? bendLine(j) : null, L = bend ? curve.L : j.L;
+    const plan = endPlan({ L: L, over: bend ? 0 : st.track ? 1.5 : 3 + st.skirt, under: own ? 0 : hw.half, hw: hw,
+      st: { half: st.half, edge: st.edge, lanes: st.lanes, laneW: st.laneW, mid: st.mid || 0, foot: st.foot, cross: st.cross } });
     // the middle: from the deck's line onto the street's, wherever that starts
-    const back = [j.x - j.dx * L, j.z - j.dz * L], off = (st.x - j.x) * -j.dz + (st.z - j.z) * j.dx, hx = st.dx, hz = st.dz, S1 = [j.x - j.dz * off, j.z + j.dx * off];
-    const mid = function (s) {
+    const back = [j.x - j.dx * L, j.z - j.dz * L], off = bend ? 0 : (st.x - j.x) * -j.dz + (st.z - j.z) * j.dx, hx = st.dx, hz = st.dz, S1 = [j.x - j.dz * off, j.z + j.dx * off];
+    const mid = bend ? curve.at : function (s) {
       if (s <= 0) return [back[0] + j.dx * s, back[1] + j.dz * s, j.dx, j.dz];
       if (s >= L) return [S1[0] + hx * (s - L), S1[1] + hz * (s - L), hx, hz];
       const t = s / L, t2 = t * t, t3 = t2 * t, a = 2 * t3 - 3 * t2 + 1, b = t3 - 2 * t2 + t, c = 3 * t2 - 2 * t3, d = t3 - t2;
@@ -535,55 +649,54 @@
     const SN = j.rec.stations, total = SN && SN.length ? SN[SN.length - 1].s : 0;
     const deck = function (s, lat) {
       const p = at(s, lat);
-      if (j.rec.yAt && total) return j.rec.yAt({ x: p[0], z: p[1], nx: 0, nz: 0, e: 0, s: j.end ? total - L + s : L - s }, 0);
+      if (bend && !S.heightAt) return mix(S.deckY, j.b.rec.spec.deckY, smooth(s / L));
+      if (!bend && j.rec.yAt && total) return j.rec.yAt({ x: p[0], z: p[1], nx: 0, nz: 0, e: 0, s: j.end ? total - L + s : L - s }, 0);
       return (S.heightAt ? S.heightAt(p[0], p[1]) : 0) + S.deckY;
     };
     const end = L + plan.over, street = function (lat) { const p = at(end, lat); return Math.max(groundAt(p[0], p[1]), st.y) + 0.006; };
     const yMid = street(0), yRim = street(st.half * 0.9);
     const y = function (s, lat) {
       const base = deck(Math.min(s, L), lat) + (own ? 0.003 : mix(0.002, LIFT, clamp(s / 1.2, 0, 1)));
-      if (s <= L) return base;
+      if (s <= L || bend) return base;
       return mix(base, mix(yMid, yRim, Math.min(1, Math.abs(lat) / st.half)), smooth((s - L) / plan.over));
     };
     const K = Layer(B, at, y), noseY = 0.13;
     // from the highway's grey to the street's over the whole length
-    const to = streetTone(st, j.x, j.z) / WORN, grey = greyOf(j.rec);
+    const to = bend ? greyOf(j.b.rec) : streetTone(st, j.x, j.z) / WORN, grey = greyOf(j.rec);
     const age = function (s, p) {
       const t = clamp(s / L + (noise(p[0] * 0.22, p[2] * 0.22) - 0.5) * 0.3 * Math.min(1, s / 6, Math.max(0, L - s) / 6), 0, 1);
-      return mix(grey, to, t * t * (3 - 2 * t));
+      return grey * Math.pow(to / grey, t * t * (3 - 2 * t));               // (by ratio: snow-white concrete goes down to asphalt evenly)
     };
     const plain = function (s, p) { return age(s, p) * WORN * (0.97 + 0.06 * noise(p[0] * 0.9, p[2] * 0.9)); };
     // the shoulder's asphalt nobody drove on, as far as there is one
-    const rim = function (s, p) { return mix(age(s, p), plain(s, p), smooth(s / plan.Lt)); };
-    // the travelled lanes keep the highway's wear as far as the joint
-    const J = plan.joint, lane = [hw.mid, hw.laneW, hw.lanes, 0], K5 = [-1, -0.5, 0, 0.5, 1];
+    const rim = bend ? age : function (s, p) { return mix(age(s, p), plain(s, p), smooth(s / plan.Lt)); };
+    // the wheel paths run on to the one joint there is, at the street's end
+    const lane = [hw.mid, hw.laneW, hw.lanes, 0], K5 = [-1, -0.5, 0, 0.5, 1];
     const gravel = function (s) { return plan.foot ? 3 * smooth((s - plan.Lt) / 3) : 0; };       // no gravel beside a kerb
-    const first = own ? -0.2 : 0, rows = stations(first, L, 1.5, [0, 1.2, J, plan.Lt]);
-    K.sheet(rows.filter(function (s) { return s <= J + 1e-6; }), function (s) { const e = plan.edge(s); return K5.map(function (k) { return [k * e, 0]; }); }, age, lane);
-    K.sheet(rows.filter(function (s) { return s >= J - 1e-6; }), function (s) { const w = plan.width(s), e = plan.edge(s); return K5.map(function (k) { return [k * e, w - Math.abs(k * e) + gravel(s)]; }); }, plain);
+    const first = own ? -0.2 : 0, half = L / 2, rows = stations(first, L + (bend ? 0.2 : 0), bend ? 1 : 1.5, [0, 1.2, half, plan.Lt, L]);
+    const paths = function (s) { const e = plan.edge(s); return K5.map(function (k) { return [k * e, 0]; }); };
+    if (bend) { K.sheet(rows.filter(function (s) { return s <= half + 1e-6; }), paths, age, lane); K.sheet(rows.filter(function (s) { return s >= half - 1e-6; }), paths, age, [B2.mid, B2.laneW, B2.lanes, 0]); }
+    else K.sheet(rows, paths, age, lane);
     for (const side of [-1, 1]) K.sheet(rows, function (s) {
       const w = plan.width(s), e = plan.edge(s), g = gravel(s), sh = w - e - T.w / 2 - g, p = at(s, side * (w + LIP));
       return [[side * e, w - e + g, 0, sh], [side * mix(e, w, 0.5), (w - e) / 2 + g, 0, sh], [side * w, g, 0, sh], [side * (w + LIP), g - 0.9, (S.heightAt ? S.heightAt(p[0], p[1]) : 0) - 0.02 - y(s, side * (w + LIP)), sh, true]];
     }, rim);
     // on over the street's first metres, a track's asphalt breaking off into it
     const on = stations(L, end, 0.7), fade = function (s) { return st.track ? mix(3, -1, (s - L) / plan.over) : FAR - 1; };
-    K.sheet(on, function (s) { const w = st.half - 0.03; return K5.map(function (k) { return [k * w, fade(s)]; }); }, plain);
-
-    if (S.theme !== "asphalt") K.joint(0.1, hw.half - 0.3);
-    K.joint(J, plan.width(J) - 0.35);
-    if (!st.track) K.joint(end - 0.08, st.half - 0.3);
+    if (!bend) K.sheet(on, function (s) { const w = st.half - 0.03; return K5.map(function (k) { return [k * w, fade(s)]; }); }, st.track ? plain : age, st.track ? null : lane);
+    if (!st.track && !bend) K.joint(end - 0.08, st.half - 0.3);
     // ---- lines (from a little before: the deck's own stop on a two metre step)
-    const dbl = hw.median ? hw.mid - T.w / 2 : (CBZ.roadLook ? (CBZ.roadLook.gapDouble + T.w) / 2 : 0.1), stop = st.cross ? L - 3 : st.yellow ? end : L - 8;
+    const dbl = hw.median ? hw.mid - T.w / 2 : (CBZ.roadLook ? (CBZ.roadLook.gapDouble + T.w) / 2 : 0.1), stop = bend ? L + 2.2 : st.cross ? L - 3 : st.yellow ? end : L - 8, step = bend ? 1 : 2;
     for (const side of [-1, 1]) {
-      K.stripe(-2.2, plan.foot ? plan.Lt + 1 : st.cross ? L - 3 : plan.Lt, function (s) { return side * plan.edge(s); }, T.w, T.white);
-      K.stripe(-2.2, stop, function (s) { return side * plan.mid(s, dbl, st.yellow || 0.1); }, T.w, T.yellow);
+      K.stripe(-2.2, bend ? L + 2.2 : plan.foot ? plan.Lt + 1 : st.cross ? L - 3 : plan.Lt, function (s) { return side * plan.edge(s); }, T.w, T.white, step);
+      K.stripe(-2.2, stop, function (s) { return side * plan.mid(s, dbl, st.yellow || 0.1); }, T.w, T.yellow, step);
       for (let k = 1; k < Math.max(hw.lanes, st.lanes); k++) {
         const sp = plan.laneSpan(k); if (!sp) continue;
         for (let s = sp[0] + 1; s + T.dash <= sp[1]; s += T.cycle) K.stripe(s, s + T.dash, function (q) { return side * plan.lane(k, q); }, T.w, T.white, 1.5);
       }
     }
     // the lanes the street has not: whoever drives toward it is sent in
-    for (let k = st.lanes; k < hw.lanes; k++) for (const s of [-16, 1.5]) if (L > 8) K.arrow(s, plan.lane(k, 0) + hw.laneW / 2, 1);
+    if (!bend) for (let k = st.lanes; k < hw.lanes; k++) for (const s of [-16, 1.5]) if (L > 8) K.arrow(s, plan.lane(k, 0) + hw.laneW / 2, 1);
     if (st.cross) { const a = 0.35, b = plan.edge(L) - 0.3; K.stripe(L - 1.8, L - 1.35, function () { return (a + b) / 2; }, b - a, T.white); }
     // ---- pavement
     if (plan.foot) {
@@ -610,7 +723,7 @@
     const sx = j.dx / run, sz = j.dz / run;                                 // one metre out is this far along the street
     const at = function (v, lat) { return [j.x + sx * v + j.ux * lat, j.z + sz * v + j.uz * lat]; };
     // (a Frontier street brings its own round kerbs to the deck's edge, its lines and its bar, which this stops short of)
-    const drawn = st.painted, from = M.open ? -0.6 : M.street ? Math.min(M.kit ? M.half - 0.4 : M.half * 0.45, M.ends - 1.5) : M.trav;
+    const drawn = st.painted, from = M.node ? M.half - 0.1 : M.open ? -0.6 : M.street ? Math.min(M.kit ? M.half - 0.4 : M.half * 0.45, M.ends - 1.5) : M.trav;
     const plan = teePlan({ h: st.half, R: j.R, from: from, line: drawn ? M.half : M.trav + 0.15, to: drawn ? M.half + j.R + 0.3 : M.half + (st.paved ? 7 : 5.5) });
     const E = plan.to, own = function (v, lat) { const p = at(v, lat); return groundAt(p[0], p[1]); };
     const y0 = Math.max(own(M.open ? from : M.half - 0.1, 0), 0.03), yE = [0, 0.5, 0.95].map(function (k) { return Math.max(own(E, k * st.half), st.y || 0) + 0.006; });
@@ -659,20 +772,111 @@
     }
     j.plan = plan;
   }
+  // round the corner of a bend: s along the middle, 0 at the first deck
+  function bendLine(j) {
+    if (j.straight) return { L: j.straight, at: function (s) { return [j.x + j.dx * s, j.z + j.dz * s, j.dx, j.dz]; } };
+    const a = j.a, b = j.b, P0 = [j.x + a.dx * j.ra, j.z + a.dz * j.ra], P2 = [j.x + b.dx * j.rb, j.z + b.dz * j.rb], arc = Math.abs(j.ra - j.rb) < 1, N = 60, pts = [];
+    for (let i = 0; i <= N; i++) {
+      const t = i / N, th = t * Math.PI / 2, u = arc ? 1 - Math.sin(th) : (1 - t) * (1 - t), v = arc ? 1 - Math.cos(th) : t * t;
+      pts.push([j.x + a.dx * j.ra * u + b.dx * j.rb * v, j.z + a.dz * j.ra * u + b.dz * j.rb * v, j.lead + 0]);
+    }
+    for (let i = 1; i <= N; i++) pts[i][2] = pts[i - 1][2] + Math.hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]);
+    const L = pts[N][2];
+    const tan = function (i) { if (i <= 0) return [-a.dx, -a.dz]; if (i >= N) return [b.dx, b.dz]; const p = pts[i - 1], q = pts[i + 1], l = Math.hypot(q[0] - p[0], q[1] - p[1]); return [(q[0] - p[0]) / l, (q[1] - p[1]) / l]; };
+    return { L: L, pts: pts, at: function (s) {
+      if (s <= j.lead) return [P0[0] + a.dx * (j.lead - s), P0[1] + a.dz * (j.lead - s), -a.dx, -a.dz];
+      if (s >= L) return [P2[0] + b.dx * (s - L), P2[1] + b.dz * (s - L), b.dx, b.dz];
+      let i = 0; while (pts[i + 1][2] < s) i++;
+      const t = (s - pts[i][2]) / (pts[i + 1][2] - pts[i][2]), p = tan(i), q = tan(i + 1), dx = mix(p[0], q[0], t), dz = mix(p[1], q[1], t), l = Math.hypot(dx, dz);
+      return [mix(pts[i][0], pts[i + 1][0], t), mix(pts[i][1], pts[i + 1][1], t), dx / l, dz / l];
+    } };
+  }
+  // cars take a bend on its own line (highwaynet.js), never the corner that is no longer there
+  function tellTraffic(j, city) {
+    if (!CBZ.highwayAddBend || j.straight) return;
+    const roadOf = function (a) {
+      const x = j.x + a.dx * (j.lead + 34), z = j.z + a.dz * (j.lead + 34), v = Math.abs(a.dz) > 0.5;
+      return ((city && city.roads) || []).find(function (r) { return r && r.len > 0 && !r.chord && !r.noTraffic && !!r.vertical === v && Math.abs(v ? r.x - x : r.z - z) < 1.5 && Math.abs(v ? r.z - z : r.x - x) < r.len / 2 + 6; });
+    };
+    const a = roadOf(j.a), b = roadOf(j.b), P = [], C = bendLine(j);
+    for (let i = 0; i <= 12; i++) { const p = C.at(j.lead + (C.L - j.lead) * i / 12); P.push({ x: p[0], z: p[1] }); }
+    if (a && b) CBZ.highwayAddBend(a, b, P, Math.sqrt(3.2 * Math.min(j.ra, j.rb)));
+  }
+
+  function layNode(j, B) {
+    const S = j.rec.spec, hw = j.hw, H = hw.half, E = hw.trav + 0.05, R = NODE_R, D = j.D, T = look(), Q = H + R, grey = greyOf(j.rec);
+    const ways = j.arms.concat(j.street ? [{ dx: Math.round(j.street.dx), dz: Math.round(j.street.dz), street: true }] : []);
+    const way = function (x, z) { return ways.find(function (w) { return w.dx * x + w.dz * z > 0.9; }); };
+    const Y = S.deckY + 0.003, y = function (s, lat) { const p = cur(s, lat); return Y + (S.heightAt ? S.heightAt(p[0], p[1]) : 0); };
+    let cur = null;
+    const through = j.arms.find(function (a) { const o = way(-a.dx, -a.dz); return o && !o.street; });
+    const bar = H + 3.2, lane = [hw.mid, hw.laneW, hw.lanes, 0], dbl = ((CBZ.roadLook ? CBZ.roadLook.gapDouble : 0.1) + T.w) / 2;
+    const worn = function (s, p) { return grey * (0.97 + 0.06 * noise(p[0] * 0.3, p[2] * 0.3)); }, plain = function (s, p) { return worn(s, p) * WORN; };
+    const drop = -(S.deckY + 0.02);
+    for (const a of j.arms) {
+      const nx = -a.dz, nz = a.dx, on = through && (a === through || a.dx * through.dx + a.dz * through.dz < -0.9);
+      cur = function (s, lat) { return [j.x + a.dx * s + nx * lat, j.z + a.dz * s + nz * lat]; };
+      const K = Layer(B, cur, y), turn = Q - R / Math.SQRT2, end = D + 0.2, K5 = [-1, -0.5, 0, 0.5, 1];
+      const mid = function () { return K5.map(function (k) { return [k * hw.trav, 0]; }); };
+      const far = function () { return K5.map(function (k) { return [k * hw.trav, 20]; }); };
+      if (on) K.sheet(stations(H, end, 3), mid, worn, lane);
+      else { K.sheet(stations(H, bar, 1.6), far, plain); K.sheet(stations(bar, end, 3), mid, worn, lane); }
+      for (const side of [-1, 1]) {
+        const n = way(nx * side, nz * side), round = n && !n.street;
+        const edge = function (s) { return !round || s >= Q ? H : s <= turn ? s : Q - Math.sqrt(R * R - (Q - s) * (Q - s)); };
+        const to = function (s, l) { return !round || s >= Q ? H - l : Math.max(0, Math.hypot(Q - s, Q - l) - R); };
+        const strip = function (lip) { return function (s) {
+          const w = edge(s), m = mix(hw.trav, w, 0.5), sh = round && s < Q ? 0 : H - E - T.w / 2, C = [[side * hw.trav, to(s, hw.trav), 0, sh], [side * m, to(s, m), 0, sh], [side * w, lip ? 0 : to(s, w), 0, sh]];
+          if (lip) { const f = round && s < Q ? (Q - s) / R : 0, g = Math.sqrt(Math.max(0, 1 - f * f)); C.push([side * (w + LIP * Math.max(0.7, g)), -0.9, drop, sh, true]); }
+          return C;
+        }; };
+        const shade = function (s, p) { return mix(plain(s, p), worn(s, p), round ? smooth((s - Q + 3) / 3) : 1); };
+        if (round) { K.sheet(stations(H, turn, 0.7), strip(false), plain); K.sheet(stations(turn, end, 0.8, [Q]), strip(true), shade); }
+        else K.sheet(stations(H, end, 3), strip(true), shade);
+        // the edge line, round the corner as far as half way: the other arm brings the rest
+        const r = Q - E, from = round ? Q - r / Math.SQRT2 : H;
+        K.stripe(from, D + 2.2, function (s) { return side * (!round || s >= Q ? E : Q - Math.sqrt(Math.max(0, r * r - (Q - s) * (Q - s)))); }, T.w, T.white, 0.8);
+      }
+      if (on) continue;
+      for (const side of [-1, 1]) {
+        K.stripe(bar + 0.6, D + 2.2, function () { return side * dbl; }, T.w, T.yellow);
+        for (let k = 1; k < hw.lanes; k++) K.stripe(bar + 0.6, D, function () { return side * (hw.mid + k * hw.laneW); }, T.w, T.white);
+      }
+      K.stripe(bar, bar + 0.6, function () { return -(0.3 + E - 0.3) / 2; }, E - 0.6, T.white);       // (he keeps right: n is his left)
+    }
+    // the middle, laid along the side nothing leaves from
+    const a = through || j.arms.find(function (q) { return !way(-q.dz, q.dx) || !way(q.dz, -q.dx); }) || j.arms[0], nx = -a.dz, nz = a.dx;
+    cur = function (s, lat) { return [j.x + a.dx * s + nx * lat, j.z + a.dz * s + nz * lat]; };
+    const K = Layer(B, cur, y), rows = stations(-H, H, 2.6);
+    K.sheet(rows, function () { return [-1, -0.5, 0, 0.5, 1].map(function (k) { return [k * hw.trav, through ? 0 : 20]; }); }, through ? worn : plain, through ? lane : null);
+    for (const side of [-1, 1]) {
+      const open = !!way(nx * side, nz * side), sh = H - E - T.w / 2;
+      K.sheet(rows, function () { const C = [[side * hw.trav, open ? 20 : H - hw.trav, 0, open ? 0 : sh], [side * H, open ? 20 : 0, 0, open ? 0 : sh]]; if (!open) C.push([side * (H + LIP), -0.9, drop, sh, true]); return C; }, open ? plain : worn);
+      const s0 = way(-a.dx, -a.dz) && way(-a.dx, -a.dz).street ? 3 - H : -H;
+      if (!open) K.stripe(s0, H, function () { return side * E; }, T.w, T.white);
+      if (through) {
+        K.stripe(-D - 2.2, D + 2.2, function () { return side * dbl; }, T.w, T.yellow);
+        for (let k = 1; k < hw.lanes; k++) for (let s = -D + 1; s + T.dash < D; s += T.cycle) K.stripe(s, s + T.dash, function () { return side * (hw.mid + k * hw.laneW); }, T.w, T.white);
+      }
+    }
+    j.plan = { L: D, D: D };
+  }
   /* A highway as one sees it from far off, painted on the land (frontier/far_roads.js):
      [x, z, x, z, half] by pieces. Where a join narrows it the picture must too: it lay on
      the sand on both sides of the taper, as wide as the deck had been. */
   function picture(rec) {
     const P = rec.spec.path.map(function (p) { return [p.x, p.z]; }), out = [];
     for (const j of list) {
-      if (j.kind !== "end" || j.rec !== rec || !j.own || !j.at) continue;
-      const Q = j.end ? P : P.slice().reverse();
-      for (let left = j.L; left > 0 && Q.length > 1;) {
+      for (const cut of j.own && j.plan ? (j.cuts || []).filter(function (c) { return c.rec === rec; }) : []) {
+      const Q = cut.end ? P : P.slice().reverse();
+      for (let left = cut.L; left > 0 && Q.length > 1;) {
         const a = Q[Q.length - 2], b = Q[Q.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
         if (l <= left) { Q.pop(); left -= l; } else { Q[Q.length - 1] = [b[0] + (a[0] - b[0]) * left / l, b[1] + (a[1] - b[1]) * left / l]; left = 0; }
       }
-      P.length = 0; for (const q of j.end ? Q : Q.slice().reverse()) P.push(q);
-      for (let s = 0; s < j.L; s += 3) { const a = j.at(s, 0), b = j.at(Math.min(j.L, s + 3), 0); out.push([a[0], a[1], b[0], b[1], Math.max(1, j.plan.width(s + 3) - 0.9)]); }
+      const kept = cut.end ? Q.slice() : Q.slice().reverse(); P.length = 0; for (const q of kept) P.push(q);
+      if (j.kind === "node") out.push([j.x, j.z, j.x + cut.dx * j.D, j.z + cut.dz * j.D, rec.half]);
+      else if (cut === j.cuts[0]) for (let s = 0, L = j.plan.L; s < L; s += 3) { const a = j.at(s, 0), b = j.at(Math.min(L, s + 3), 0); out.push([a[0], a[1], b[0], b[1], Math.max(1, j.plan.width(s + 3) - 0.9)]); }
+      }
     }
     for (let i = 1; i < P.length; i++) out.push([P[i - 1][0], P[i - 1][1], P[i][0], P[i][1], rec.half]);
     return out;
@@ -682,11 +886,11 @@
     const root = city && city.root, M = mats(), joins = list.filter(function (j) { return !j.laid; });
     if (!joins.length || !root || !M || !window.THREE) return;
     const B = NEW();
-    for (const j of joins) { j.laid = true; try { (j.kind === "end" ? layEnd : layTee)(j, B); } catch (e) { console.error("[road joins]", e); } }
+    for (const j of joins) { j.laid = true; try { (j.kind === "tee" ? layTee : j.kind === "node" ? layNode : layEnd)(j, B); if (j.kind === "bend") tellTraffic(j, city); } catch (e) { console.error("[road joins]", e); } }
     const L = CBZ.streetKit && CBZ.streetKit.look ? CBZ.streetKit.look(window.THREE) : null;
     for (const m of [B.road.mesh(M.road, "road joins"), B.line.mesh(M.line, "road join lines"), L && B.foot.mesh(L.footMat, "road join pavement"), L && B.kerb.mesh(L.kerbMat, "road join kerbs")]) if (m) root.add(m);
   }
-  function reset(city) { list = []; _heads = null; cells = new Map(); floor = []; done = false; world = city || null; }
+  function reset(city) { list = []; _heads = null; _laps = -1; cells = new Map(); floor = []; done = false; world = city || null; }
   function run(city) {
     world = city || world; done = true;
     if (CBZ.cityHighways) { find(false, world); lay(world); }
@@ -719,5 +923,5 @@
     };
   }
 
-  CBZ.roadJoins = { list: function () { return list; }, claim: claim, late: late, picture: picture, endPlan: endPlan, teePlan: teePlan, worn: WORN, heightAt: floorAt };
+  CBZ.roadJoins = { list: function () { return list; }, claim: claim, late: late, picture: picture, endPlan: endPlan, teePlan: teePlan, bendLine: bendLine, worn: WORN, heightAt: floorAt };
 })();
