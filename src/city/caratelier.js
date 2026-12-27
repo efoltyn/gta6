@@ -11,7 +11,7 @@
      port    a hole of any shape in the body's side: a lamp, a mouth for air
      rod     a round, oval or half-round bar bent along points
      rail    the same along the body: points are [z, point of the section]
-     end     the nose or the tail as one curved skin; mouth: an opening in it; lip: the blade under it
+     end     the nose or the tail as one curved skin; mouth: an opening in it; lip: the blade under it; skirt: the one along the sill
      foil    a wing out of profiles
      quilt   hide sewn in diamonds on a surface
      twoTone a second colour on the shell, behind a line drawn on its side
@@ -136,6 +136,14 @@
     for (const [a, b, d] of [[0, 1, 1], [1, 3, 0], [3, 4, -1]]) B.skin(mat, R.map((r) => r.slice(a, b + 1)), (q) => [d ? 0 : q[0], d, d ? 0 : 1]); rod(B, edge, R.slice(2, -2).map((r) => add(mixV(r[0], r[1], 0.93), [0, 0.003, 0])), 0.0045, { n: thin ? 12 : 30, k: 4 });
   }
 
+  /* THE SKIRT between the wheels: a shelf that comes out toward the rear one, from a to b metres, its last foot turned
+     up by o.up; o.at: the point of the section it hangs from; o.edge: a thread of another stuff along it */
+  function skirt(B, S, sec, s, mat, a, b, o) {
+    o = o || {}; const z0 = S.axles[0] - S.wheelR - 0.060, z1 = S.axles[1] + S.wheelR + 0.060, i = o.at == null ? P.Lip : o.at, n = thin ? 3 : 10, R = [];
+    for (let k = 0; k <= n; k++) { const t = k / n, z = lerp(z0, z1, t), p = sec(z).pts, x = p[i][0], y = p[P.C0][1] + 0.004, w = lerp(a, b, t * t * (3 - 2 * t)), u = (o.up || 0) * Math.pow(Math.max(0, (t - 0.80) / 0.20), 2); R.push([V(s * (x - 0.05), y, z), V(s * (x + w - 0.005), y + u, z), V(s * (x + w), y + u + 0.008, z), V(s * (x + w - 0.007), y + u + 0.017, z), V(s * (x - 0.002), y + 0.046, z)]); }
+    B.skin(mat, R, (q) => [s * 0.6, q[1] > sec(q[2]).pts[P.C0][1] + 0.012 ? 1 : -1, 0]); if (o.edge && !thin) rod(B, o.edge, R.map((r) => r[2]), 0.0060, { raw: true, k: 5 });
+  }
+
   /* FOIL: a wing. secs: [{ o: its leading edge, c: how deep it is, t: how thick, a: how it is tilted (radians, tail up), up }] from
      tip to tip; the profile is flat below. */
   function foil(B, top, low, secs, k) {
@@ -246,5 +254,5 @@
     for (const s of [1, -1]) for (let i = 0; i + 1 < top.length; i++) { const a = top[i], b = top[i + 1]; if (Math.abs(a[0] - b[0]) > 1e-4) B.quad(mat, V(s * a[0], a[1], z), V(s * b[0], b[1], z), V(s * b[0], y0, z), V(s * a[0], y0, z), [0, 0, -1]); }
   }
 
-  CBZ.carAtelier = { bulkhead: bulkhead, mirror: mirror, arm: arm, nut: nut, cup: cup, tip: tip, jamb: jamb, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, port: port, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  CBZ.carAtelier = { bulkhead: bulkhead, mirror: mirror, arm: arm, nut: nut, cup: cup, tip: tip, jamb: jamb, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, port: port, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, skirt: skirt, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();

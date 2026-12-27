@@ -88,7 +88,7 @@
     comb(B, C.rib, [r[0], r[1], r[2], R[2], R[1], R[0]].map((p) => [p[0], p[1]]), K.phone ? 0.060 : 0.018, 0.004, (p) => V(p[0], p[1], H.z0 + 0.03), 0, [0, 0, 1]);
     { const a = inn(mixV(f[0], f[2], 0.52), 0.030, -0.02), b = inn(mixV(r[0], r[2], 0.50), 0.045, 0.02); B.bar(C.carbon, a, b, 0.090, 0.010, [0, 1, 0]); B.bar(C.accent, add(a, [s * 0.046, 0.006, 0]), add(b, [s * 0.046, 0.006, 0]), 0.004, 0.004, [0, 1, 0]); }
     // the skirt: a shelf that comes out toward the rear wheel, and its last foot turned up
-    { const R = steps(0.86, -1.00, thin ? 4 : 12).map((z) => { const a = q(z, P.R), y = p0(sec, z), o = 0.018 + 0.034 * ease((0.2 - z) / 1.1), u = 0.050 * Math.pow(Math.max(0, (-0.62 - z) / 0.38), 2); return [V(a[0] - s * 0.050, y - 0.004, z), V(a[0] + s * (o - 0.006), y - 0.004 + u, z), V(a[0] + s * o, y + 0.004 + u, z), V(a[0] + s * (o - 0.008), y + 0.012 + u, z), V(a[0] - s * 0.004, y + 0.046, z)]; }); B.skin(C.carbon, R, (e) => [s * 0.6, 0.9, 0]); if (!thin) B.skin(C.carbon, R.map((r) => r.slice(0, 2)), () => [0, -1, 0]); if (!thin) A.rod(B, C.accent, R.map((r) => r[2]), 0.0055, { raw: true, k: 5 }); }
+    A.skirt(B, S, sec, s, C.carbon, 0.018, 0.052, { at: P.R, up: 0.050, edge: C.accent });
     for (const d of S.doors) if (d.side === s) for (const z of [d.z0, d.z1]) A.jamb(B, S, sec, s, z, C.deep);
   }
   const p0 = (sec, z) => sec(z).pts[P.C0][1];
@@ -308,13 +308,6 @@
   const net = (cell) => (phone ? 0 : cell), soft = (L, r, n) => (phone ? L : round(L, r, n));
   const steps = (a, b, n) => { const L = []; for (let i = 0; i <= n; i++) L.push(lerp(a, b, i / n)); return L; };
 
-  // the skirt between the wheels: a shelf that comes out toward the rear one
-  function skirt(B, S, sec, s, mat, a, b, edge) {
-    const z0 = S.axles[0] - S.wheelR - 0.060, z1 = S.axles[1] + S.wheelR + 0.060, y = S.yB + 0.006;
-    const R = steps(z0, z1, phone ? 3 : 8).map((z, i, L) => { const x = sec(z).pts[P.Lip][0], o = lerp(a, b, ease(i / (L.length - 1))); return [V(s * (x - 0.05), y, z), V(s * (x + o - 0.004), y, z), V(s * (x + o), y + 0.007, z), V(s * (x + o - 0.006), y + 0.016, z), V(s * (x + 0.006), y + 0.044, z)]; });
-    B.skin(mat, R, (q) => [s * 0.6, q[1] > y + 0.008 ? 1 : -1, 0]);
-    if (edge) A.rod(B, edge, R.map((r) => r[2]), 0.006, { raw: true, k: 5 });
-  }
   // where the bumpers meet the wings, the flap of the tank, rubber in the doors' gaps
   function gaps(B, S, sec, M, C, s, tank) {
     const [zF, zR] = S.axles, r = S.wheelR, seam = (path) => K.seam(B, S, sec, M, C, s, path);
@@ -365,7 +358,7 @@
       if (!phone) K.comb(B, C.rib, L.map((q) => [q[0], q[1] * 0.20]), 0.0125, 0.0026, (q) => H.on(q[0], q[1] / 0.20, -0.030), 0, H.out);
       // one blade of steel out of the vent and along the wing to the door
       const T = A.skinAt(S, sec, s), t = (z) => A.tOf(sec, z, 0.735); A.rod(B, C.bright, [0.918, 0.82, 0.70, 0.60, 0.535, 0.482].map((z) => add(T.at(z, t(z)), T.out(z, t(z)), z > 0.62 ? 0.002 : 0.004)), (k) => [0.024 - 0.012 * k, 0.010 - 0.005 * k], { n: 16, k: 6, up: (k) => T.out(lerp(0.918, 0.482, k), t(0.7)) });
-      skirt(B, S, sec, s, C.graphite, 0.006, 0.020, C.bright); gaps(B, S, sec, M, C, s, -1); mirror(B, S, sec, M, C, s, {});
+      A.skirt(B, S, sec, s, C.graphite, 0.006, 0.020, { edge: C.bright }); gaps(B, S, sec, M, C, s, -1); mirror(B, S, sec, M, C, s, {});
     },
     tail(B, S, sec, M, C) {
       const zT = -S.L / 2, f = (x) => zT + S.sweep(x, zT), at = (x, y, d) => V(x, y, f(x) - (d || 0)), n = phone ? 1 : 4, lay = (mat, L, d) => A.panel(B, mat, L, null, (q) => at(q[0], q[1], d), rear, [0.10, 0.4]);
@@ -418,7 +411,7 @@
       if (!phone) K.comb(B, C.rib, L.map((q) => [q[0], q[1] * 0.40]), 0.021, 0.0036, (q) => H.on(q[0], q[1] / 0.40, -0.070), 0, H.out);
       for (const v of [0.34, 0.64]) A.rod(B, M.paint, [-0.536, -0.64, -0.75, -0.846].map((z) => H.on(z, v + (z + 0.536) * 0.20, -0.008)), [0.014, 0.050], { n: 8, k: 6, up: H.out, square: 4 });
       A.rod(B, C.graphite, H.edge, 0.0075, { closed: true, raw: true, k: 5, up: H.out });
-      skirt(B, S, sec, s, C.graphite, 0.040, 0.085, M.paint); gaps(B, S, sec, M, C, s, 1); mirror(B, S, sec, M, C, s, { shell: C.graphite, h: 0.044, w: 0.098, e: 0.56, d: 0.10 });
+      A.skirt(B, S, sec, s, C.graphite, 0.040, 0.085, { edge: M.paint }); gaps(B, S, sec, M, C, s, 1); mirror(B, S, sec, M, C, s, { shell: C.graphite, h: 0.044, w: 0.098, e: 0.56, d: 0.10 });
       // the skirt's own fin before the rear wheel
       { const z = S.axles[1] + S.wheelR + 0.075, x = sec(z).pts[P.Lip][0] + 0.070, F = [[z, S.yB + 0.012], [z + 0.004, S.yB + 0.190], [z + 0.050, S.yB + 0.200], [z + 0.230, S.yB + 0.012]]; for (const d of [1, -1]) B.poly(C.graphite, F, null, (q) => V(s * (x + d * 0.004), q[1], q[0]), [s * d, 0, 0]); A.rod(B, M.paint, F.slice(1).map((q) => V(s * x, q[1], q[0])), 0.008, { raw: true, k: 5 }); }
     },
@@ -481,7 +474,7 @@
       // steel along the edge the air meets first, and one leaf in the mouth
       A.rod(B, C.bright, [[-0.560, 0.862], [-0.440, 0.560], [-0.388, 0.250], [-0.470, 0.105], [-0.630, 0.098]].map((q) => H.on(q[0], q[1], 0.001)), (t) => 0.006 + 0.010 * Math.sin(Math.PI * t), { n: 20, k: 7, up: H.out });
       A.rod(B, M.paint, [[-0.450, 0.300], [-0.600, 0.430], [-0.790, 0.600]].map((q) => H.on(q[0], q[1], -0.022)), (t) => [0.012, 0.055 - 0.020 * t], { n: 10, k: 6, up: H.out, square: 3 });
-      skirt(B, S, sec, s, C.graphite, 0.016, 0.050, C.bright); gaps(B, S, sec, M, C, s, 1); mirror(B, S, sec, M, C, s, { e: 0.86, h: 0.048, taper: 0.22 });
+      A.skirt(B, S, sec, s, C.graphite, 0.016, 0.050, { edge: C.bright }); gaps(B, S, sec, M, C, s, 1); mirror(B, S, sec, M, C, s, { e: 0.86, h: 0.048, taper: 0.22 });
     },
     tail(B, S, sec, M, C) {
       const E = A.end(S, sec, -1, 0.060), n = phone ? 1 : 4, hollow = soft(both([[0, 0.496], [0.440, 0.502], [0.610, 0.526], [0.656, 0.580], [0.600, 0.634], [0.400, 0.654], [0, 0.664]]), [0, 0.06, 0.05, 0.05, 0.05, 0.06, 0, 0.06, 0.05, 0.05, 0.05, 0.06], n), low = soft(both([[0, 0.214], [0.540, 0.216], [0.618, 0.254], [0.590, 0.342], [0.420, 0.366], [0.250, 0.336], [0, 0.332]]), [0, 0.03, 0.04, 0.05, 0.05, 0.04, 0, 0.04, 0.05, 0.05, 0.04, 0.03], n), th = (L) => L.map((q) => E.of(q[0], q[1]));
