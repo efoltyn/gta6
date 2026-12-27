@@ -508,7 +508,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=smoke1224c+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
-<script src="src/core/citystream.js?v=now1227d+jail4+latency1226c+climb4"></script>
+<script src="src/core/citystream.js?v=real1227c+jail4+latency1226c+climb4"></script>
 <script src="src/core/seed.js?v=w09290242x"></script>
 <!-- THE MODE CAPABILITY BUS (CBZ.modeHas / worldActors / blastWorldActors).
      Turns "is this the city?" into "may I vault / may I blow up here?", so the
@@ -1035,7 +1035,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/reality.js?v=support1"></script>
 <script src="src/systems/npcgrid.js?v=scale2"></script>
-<script src="src/systems/camera.js?v=real1227e+ceil1210+duck1210+fa1221+portrait1226+career1226+dawn1226+street1226"></script>
+<script src="src/systems/camera.js?v=real1227c+ceil1210+duck1210+fa1221+portrait1226+career1226+dawn1226+street1226"></script>
 <script src="src/systems/physics.js?v=real1227e+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
@@ -1536,14 +1536,14 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- the floor plan of a block of flats (halls, lift, stair door, flats): read
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=sweep1222e"></script>
-<script src="src/city/interiorlight.js?v=board-101b+impact1220b"></script>
+<script src="src/city/interiorlight.js?v=real1227c+impact1220b"></script>
 <script src="src/city/citynav.js?v=r42a+l3d3tw"></script>
 <script src="src/city/fracture.js?v=big1225"></script>
 <script src="src/city/ruin.js?v=war1225f"></script>
 <script src="src/city/demolition.js?v=real1227+raid1222+r24b+rubblecol1214+rubblephys1214+mem1220l"></script>
 <!-- what a lift landing looks like: the car, the surround, the panel (elevators.js draws with it) -->
 <script src="src/city/lift_cab.js?v=1"></script>
-<script src="src/city/elevators.js?v=now1227d+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k+mem1220l"></script>
+<script src="src/city/elevators.js?v=real1227c+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k+mem1220l"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=whole-people"></script>
 <script src="src/city/exec_office.js?v=perf1222ze+city1213"></script>
@@ -1858,7 +1858,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/systems/casttraits.js?v=brainmoves1"></script>
 <!-- who is one of his own (city/ownhouse.js): before the street's brain -->
 <script src="src/city/ownhouse.js?v=oh1222"></script>
-<script src="src/city/peds.js?v=now1227d+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226"></script>
+<script src="src/city/peds.js?v=real1227c+ride3+acoustic1225+career1226+dispatch1226+shops1226+raids1226+freedom1226+motion1226"></script>
 <!-- THE STREET AS A CONFIGURATION OF CBZ.brain: bystanders become witnesses
      (social.crime), react on their own delay through threat.respond, gangs
      retaliate proportionally and rout on brain morale, gang standing is
@@ -1875,7 +1875,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Occupied structures: floors, a role per floor, access control, boss/VIP
      placement. After peds.js (uses the ped factory + the guard primitive) and
      after interior_programs.js. This is what puts a boss on the top floor. -->
-<script src="src/city/occupy.js?v=sp1224a+floors1209+mem1220l"></script>
+<script src="src/city/occupy.js?v=real1227c+floors1209+mem1220l"></script>
 <!-- CHILDHOOD: age bands, the growth curve, child proportions and gait. After
      peds.js (the ped factory) and after the character rig it extends. Without
      this tag children get correct proportions but never grow. -->
@@ -2151,8 +2151,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- city/shopfloor.js: what every counter shop shares (the clerk, the till of
      goods in your hands not yet paid for, hot goods, the islands' shop rooms
      and showcase glass). Before gunstore.js, jewelry.js, pawnshop.js. -->
-<script src="src/city/shopfloor.js?v=arms1227c+glass1213b+fc1221+acoustic1225+range1226"></script>
-<script src="src/city/gunstore.js?v=now1227d+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226+shops1226"></script>
+<script src="src/city/shopfloor.js?v=real1227c+glass1213b+fc1221+acoustic1225+range1226"></script>
+<script src="src/city/gunstore.js?v=real1227c+ts3+regbag1208+cash1210+mem1220e+front1220+fc1221+career1226+range1226+shops1226"></script>
 <script src="src/city/gunsmith.js?v=range1226+freedom1226"></script>
 <!-- city/realtor_office.js: the estate agent's office (CBZ.realtorPlan for
      city/buildings.js's counter and agent, CBZ.realtorOffice.furnish for the
@@ -2217,7 +2217,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- missile lock-on squares + homing hand-off. After fpsmode/weapons (whose
      fire paths it feeds). Revert: CBZ.CONFIG.WEAPON_LOCKON = false. -->
 <script src="src/systems/lockon.js?v=dog1222e"></script>
-<script src="src/city/jewelry.js?v=arms1227+ts3+fc1221+freedom1226"></script>
+<script src="src/city/jewelry.js?v=real1227c+ts3+fc1221+freedom1226"></script>
 <!-- A SHEET OF PAPER SOMEBODY HANDS YOU (CBZ.cityPaper): the job a man wrote
      down, a manager's ledger, a race card, a ticket. What is left of a list
      in the world; drawn here, held up through CBZ.hmHold. -->
@@ -2347,8 +2347,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
      bank.js (CBZ.cityVaultOpenBy) and interact.js (the registry). -->
 <script src="src/city/keepers.js?v=r49c+safe1203+fc1221-nb4+career1226"></script>
-<script src="src/city/pawnshop.js?v=perf1224r+ts3+fix1214+fc1221+freedom1226"></script>
-<script src="src/city/clothingstore.js?v=board-101b+safe1203+fix1214+mem1220c+mem1220i+fc1221+shops1226+motion1226"></script>
+<script src="src/city/pawnshop.js?v=real1227c+ts3+fix1214+fc1221+freedom1226"></script>
+<script src="src/city/clothingstore.js?v=real1227c+safe1203+fix1214+mem1220c+mem1220i+fc1221+shops1226+motion1226"></script>
 <!-- YOUR HORSES: the book of them (stable.js) and the catalogue of saddles, pads and bridles (tackshop.js). -->
 <script src="src/city/stable.js?v=horse1226"></script>
 <script src="src/city/tackshop.js?v=horse1226"></script>
@@ -2356,7 +2356,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- THE WESTERN STORE: horses for sale and for adoption (horsetrade.js), the building, its pens and the county yard (outfitter.js), what is on its shelves (outfitter_goods.js). -->
 <script src="src/city/horsetrade.js?v=horse1226"></script>
 <script src="src/city/outfitter.js?v=roads-99"></script>
-<script src="src/city/outfitter_goods.js?v=horse1226"></script>
+<script src="src/city/outfitter_goods.js?v=real1227c"></script>
 <!-- A STABLE AT YOUR HOUSE (homestable.js): ordered at the address post, stood where the lot has room; your horses look out of it. -->
 <script src="src/city/homestable.js?v=roads-look3"></script>
 <!-- ITS PAPERS (horse_papers.js): you write the name yourself, choose your racing colours, enter it in a race -->
@@ -2366,7 +2366,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      near you, plus its real catalog stock as the real item models, buyable
      where they stand. After shops.js (it calls CBZ.cityShopAcquire), itemassets.js (the
      models), interactions.js (the verbs) and worldmap.js (addLandmass). -->
-<script src="src/city/storegoods.js?v=now1227d+shops1226+motion1226"></script>
+<script src="src/city/storegoods.js?v=real1227c+shops1226+motion1226"></script>
 <!-- THE CAR DEALER (city/dealership.js): the cars on a dealer's floor are its
      stock, each with its price on a sticker in the windscreen, bought (or
      financed) standing at it. After buildings.js (CBZ.cityShowroomCars),
@@ -2421,7 +2421,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
 <script src="src/city/roomshade.js?v=shade1"></script>
-<script src="src/city/fitout.js?v=board-101b+book1224+career1226+harbor1226"></script>
+<script src="src/city/fitout.js?v=real1227c+book1224+career1226+harbor1226"></script>
 <script src="src/city/fitout_parts.js?v=parts1"></script>
 <script src="src/city/fitout_plans.js?v=real1227+harbor1226"></script>
 <script src="src/city/fitout_block.js?v=real1227+harbor1226"></script>
@@ -2474,7 +2474,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/empire.js?v=real1227+chop1222"></script>
 <script src="src/city/construction.js?v=news0930+mem1220c"></script>
 <script src="src/city/companies.js?v=fallstay1-ph7+city1213+mem1220n"></script>
-<script src="src/city/citystaff.js?v=visit1224+visit2"></script>
+<script src="src/city/citystaff.js?v=real1227c+visit2"></script>
 <script src="src/city/playergang.js?v=more1223+freedom1226"></script>
 <!-- WHO HOLDS A BLOCK, SPRAYED ON ITS WALL (city/turftags.js): the set's letters in
      its colour on the front of every building it claims. Reads the lot record
@@ -3268,7 +3268,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      the Mansion when the republic falls. Security (the detail, the gate
      checkpoint, counter-snipers, the panic protocol) lives in protection.js. -->
 <script src="src/city/desk_handset.js?v=1"></script>
-<script src="src/city/president_office.js?v=real1227e+odoor1222b+citysound1+career1226+motion1226"></script>
+<script src="src/city/president_office.js?v=real1227c+odoor1222b+citysound1+career1226+motion1226"></script>
 <script src="src/city/motorcade.js?v=real1227+gov3+career1226"></script>
 <!-- THE PRESIDENT'S PEOPLE: the office comes staffed; Dismiss is on the
      person (or "I need your resignation" by phone) and costs news, approval,
@@ -3327,7 +3327,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- a street lamp lights the wall behind it: one mesh for all of them (city/lampwall.js) -->
 <script src="src/city/lampwall.js?v=smoke1224c"></script>
 <script src="src/city/perimeter.js?v=crowds2"></script>
-<script src="src/city/president_public.js?v=arms1227d"></script>
+<script src="src/city/president_public.js?v=real1227c"></script>
 <script src="src/city/president_show.js?v=r49c"></script>
 <!-- THE COUNTRY TURNS ON ITS PRESIDENT, AND YOU SEE IT COMING (city/dissent.js):
      unrest, an organised movement with a leader, generals meeting, troops
@@ -3526,7 +3526,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/world/street_furniture.js?v=real1227+dts3+arm1226+career1226+dawn1226"></script>
 <script src="src/world/world_grime.js?v=detail1"></script>
 <script src="src/world/building_dress.js?v=real1227e+bld1122b+roof1206+career1226"></script>
-<script src="src/core/farcull.js?v=big1225+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
+<script src="src/core/farcull.js?v=real1227c+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226+dawn1226"></script>
 <script src="src/core/losgrid.js?v=slices1+mem1220c+slice1224"></script>
@@ -3535,7 +3535,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
 <script src="src/core/wallskin.js?v=skin1"></script>
-<script src="src/core/batch.js?v=board-101b+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
+<script src="src/core/batch.js?v=real1227c+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder

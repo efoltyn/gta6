@@ -269,7 +269,7 @@
      and traffic read it everywhere; a re-run takes its own old copies out
      first so nothing is registered twice. */
   const DATA_BUSES = { regions: 1, roads: 1, waterBodies: 1, noSpawn: 1, frontierRoads: 1, frontierLandmarks: 1, _biomeBlendSpecs: 1 };
-  const OWN_BUSES = { colliders: 1, platforms: 1, losBlockers: 1, streamJobs: 1, updaters: 1, always: 1 };
+  const OWN_BUSES = { colliders: 1, platforms: 1, losBlockers: 1, streamJobs: 1, updaters: 1, always: 1, atCut: 1 };
   const moduleBuses = [];
   CBZ.streamBus = function (arr, name) { if (Array.isArray(arr) && moduleBuses.indexOf(arr) < 0) { moduleBuses.push(arr); arr._busName = name || "module"; } };
   // a registry that is not a plain list (city/placement.js's cell hash) says
@@ -324,7 +324,7 @@
     // away, in its own frame.
     if (stepping && stepping !== job && stepping.state === "building" && !(opt && opt.quiet)) {
       if (CFG.STREAM_STEP_CHECKPOINT === false) { const st = stepping; while (!stepJob(st)) {} settle(st); stepping = null; }
-      else checkpoint(stepping);
+      else if (!stepping._even) checkpoint(stepping);       // (once: a second job's own steps would each be pooled apart by it)
     }
     const root = cityRoot(), scene = CBZ.scene;
     // what is already pending pools up now, so the job's pools hold only its own panes
@@ -455,6 +455,7 @@
   }
   function stepJob(job) {
     if (job.stepI == null) stepBegin(job);
+    job._even = false;
     const A = job._acc;
     const L = CBZ.losBlockers, l0 = L ? L.length : 0;
     const first = job.stepI === 0;
@@ -500,7 +501,7 @@
     stepRejoin(A);
     stepAdd(A, capture(job, function () {}, { noPre: true }));
     job.ms = A.ms;
-    stepHold(A, l0);
+    stepHold(A, l0); job._even = true;
     CBZ.streamStats.checkpoints = (CBZ.streamStats.checkpoints || 0) + 1;
   }
 
@@ -2482,17 +2483,26 @@
   // Force-build any queued/parked jobs covering (x, z) within radius r — used
   // by Pilot origin so picking a Fort Brandt jet/bomber or airport aircraft
   // always builds its base even when switching from another part of the map.
-  CBZ.streamEnsurePoint = function (x, z, r) {
-    const rad = Math.max(100, Number(r) || 400), r2 = rad * rad;
+  // The nearest first, of those equally near the smallest (the house he stands in, before the quarter it is in), what a job
+  // brings with it too; ms: nothing larger than a parcel is begun after that. And who is set down somewhere
+  // (city/fitout.js) has the few metres round him this way: the frames bring a parcel in at 4.5 ms each, and he stood
+  // half a second and more on bare ground where a house should be.
+  CBZ.streamEnsurePoint = function (x, z, r, ms) {
+    const rad = r > 0 ? +r : 400, r2 = rad * rad, t0 = performance.now(), had = new Set();
     let built = 0;
-    for (const j of jobs) {
-      if (j.state === "built") continue;
-      if (jobDist(j, x, z) <= r2) {
-        while (!bringIn(j, false)) {}
-        built++;
+    for (;;) {
+      let best = null, bd = Infinity, bs = 0;
+      for (const j of jobs) {
+        if (j.state === "built" || had.has(j)) continue;
+        const d = jobDist(j, x, z), q = j.rect, s = (q.maxX - q.minX) * (q.maxZ - q.minZ);
+        if (d <= r2 && (d < bd || d === bd && s < bs)) { bd = d; bs = s; best = j; }
       }
+      if (!best || built && ms > 0 && !(bs < 2e4) && performance.now() - t0 > ms) return built;
+      had.add(best);
+      while (!bringIn(best, false)) {}
+      if (stepping === best) stepping = null;
+      built++;
     }
-    return built;
   };
   // (a scattered builder: the distance to its nearest cell)
   function jobDist(j, x, z) {

@@ -3538,7 +3538,7 @@
     Pp.pos.set(standX, rec.floorY + 0.02, standZ);
     Pp.vy = 0; Pp.grounded = true;
     if (Pp._phys) { Pp._phys.air = false; Pp._phys.vx = Pp._phys.vz = Pp._phys.vy = 0; }
-    if (CBZ.fitoutHere) { try { CBZ.fitoutHere(Pp.pos); } catch (e) {} }                 // (his office stands before he sees it)
+    if (CBZ.roomHere) { try { CBZ.roomHere(Pp.pos); } catch (e) {} }                 // (his office stands before he sees it)
     const ch = CBZ.playerChar;
     if (ch && ch.group) { ch.group.position.copy(Pp.pos); ch.group.rotation.y = sp.heading; }
     if (CBZ.cam) { CBZ.cam.yaw = sp.heading + Math.PI; CBZ.cam.pitch = presGame ? 0.16 : 0.08; }

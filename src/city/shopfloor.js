@@ -681,11 +681,18 @@
     S.off = CBZ.houseOff ? CBZ.houseOff(shell ? b : null, shell ? b.ox : S.cx, shell ? b.oz : S.cz) : 0;
     return S.off < FAR + 2 ? 2 : S.off < FAR + 8 + (CBZ.roomLead ? CBZ.roomLead() : 0) && !fly ? 1 : 0;
   }
-  // (city/fitout.js asks whoever has a part in a room before it clears the glass)
-  function part(list) {
+  // (city/fitout.js asks whoever has a part in a room before it clears the glass, and has it done at once when he is set
+  // down in there: dress(S, now), the shop's own; look(): the towns' shops, which are on no list till one is near them)
+  function part(list, dress, look) {
+    const all = typeof list === "function" ? list : function () { return list; };
+    const of = function (S, b) { const h = S.lot && S.lot.building; return !!(h && b && (h === b || h.group && h.group === b.group)); };
     if (CBZ.roomPart) CBZ.roomPart(function (b) {
-      for (const S of list) { const h = S.lot && S.lot.building; if (h && (h === b || h.group && h.group === b.group)) return S.making ? 2 : !S.dressed && !S.dead; }
+      for (const S of all()) if (of(S, b)) return S.making ? 2 : !S.dressed && !S.dead;
       return false;
+    }, function (p, b, lot, k) {
+      if (k > 0) return;
+      if (look && lot && lot.town) look();
+      for (const S of all()) if (!S.dead && !S.dressed && (b ? of(S, b) : S.inStore && S.inStore(p.x, p.z))) { S.off = 0; dress(S, true); if (S.dressed && S.group) S.group.visible = true; }
     });
   }
   function dropCols(cols) {
