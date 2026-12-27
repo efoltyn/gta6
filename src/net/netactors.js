@@ -667,7 +667,10 @@
         } else if (CBZ.animChar || (CBZ.gait && CBZ.gait.share)) {
           const cam = CBZ.camera && CBZ.camera.position || (CBZ.player && CBZ.player.pos);
           const dx = cam ? s.x - cam.x : 0, dz = cam ? s.z - cam.z : 0;
-          if (dx * dx + dz * dz > 400 && CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, s.s || 0, dt, true);
+          R.ch.crouch = R.crouch;
+          // Crossing back inside 20 m must give the borrowed stride back.
+          // share(false) blends from that pose and replants both feet here.
+          if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, s.s || 0, dt, dx * dx + dz * dz > 400);
           else if (CBZ.animChar) CBZ.animChar(R.ch, s.s || 0, dt);
         }
         // (a gun in his hand is held up, as anybody's is who means to use it)

@@ -114,6 +114,9 @@
     return LK && S.lanesPerDir < 2 && S.route ? (LK.asphalt("country").tint & 255) / (LK.asphalt("highway").tint & 255) : 1;
   }
   function lengthOf(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z); return L; }
+  // the roads that stand (one the streamer has freed is a record only, till its builder runs again)
+  const freed = function (o) { return !!(CBZ.streamFreed && CBZ.streamFreed(o)); };
+  function decks() { return ((CBZ.cityHighways && CBZ.cityHighways()) || []).filter(function (r) { return !freed(r.group); }); }
   function squares(S) {
     const P = S.path, out = [];
     if (!S.smooth && !S.isDirt) for (let i = 1; i + 1 < P.length; i++) {
@@ -346,7 +349,7 @@
   /* A DECK ABOUT TO BE LAID (highways.js townEnds, asked more than once): does its end
      become a street? Then { L } metres of it are this file's. */
   function claim(rec, e, city) {
-    const all = (CBZ.cityHighways && CBZ.cityHighways()) || [];
+    const all = decks();
     laps(all);
     for (const j of list) { const c = cutOf(j, rec, e.end); if (c) return j.own ? c : null; }
     if (rec.built && rec.townEnds) return null;
@@ -369,7 +372,7 @@
   }
   // will this end get a mouth onto the side of another road (find, below)? Then the deck runs up to it as it is
   function mouth(rec, e, city) {
-    const E = Object.assign({ rec: rec, len: e.L }, e), side = besideDeck(E, (CBZ.cityHighways && CBZ.cityHighways()) || []);
+    const E = Object.assign({ rec: rec, len: e.L }, e), side = besideDeck(E, decks());
     // (a wide road gets no mouth laid, but one that stops at the other's edge keeps its own lanes up to it: "lanes")
     if (side) return !nearCut(rec, E) && !nearCut(side.rec, E) && (rec.spec.lanesPerDir < 2 || (Math.hypot(E.x - side.x, E.z - side.z) > side.rec.half - 3 && "lanes"));
     const st = streetAt(E, city || world, frontierHeads());
@@ -378,7 +381,7 @@
   /* Is this crossing of two records only a road that goes round a corner? (roadrules.js: a
      bend has no crossings, no stop bars, nobody to give way to.) */
   function isBend(x, z) {
-    const all = (CBZ.cityHighways && CBZ.cityHighways()) || [], near = function (p) { return Math.hypot(p.x - x, p.z - z) < 6; };
+    const all = decks(), near = function (p) { return Math.hypot(p.x - x, p.z - z) < 6; };
     for (const j of list) if (near(j)) { if (j.kind === "bend") return true; if (j.kind === "node") return false; }
     for (const rec of all) for (const i of squares(rec.spec)) if (near(rec.spec.path[i])) {
       return !all.some(function (o) { const P = o.spec.path; return o !== rec && P.some(function (p, k) { return k && segDist(x, z, P[k - 1], p) < o.half + 1; }); });
@@ -389,7 +392,7 @@
   function drawn(x, z) {
     const near = function (p) { return Math.hypot(p.x - x, p.z - z) < 6; };
     return list.some(function (j) { return (j.kind === "bend" || j.kind === "node") && near(j); })
-      || ((CBZ.cityHighways && CBZ.cityHighways()) || []).some(function (rec) { return squares(rec.spec).some(function (i) { return near(rec.spec.path[i]); }); });
+      || decks().some(function (rec) { return squares(rec.spec).some(function (i) { return near(rec.spec.path[i]); }); });
   }
   // how round a mouth may be to either side: it leaves the deck's own joins alone
   function rounds(side, half) {
@@ -404,7 +407,7 @@
     return R;
   }
   function find(late, city) {
-    const all = (CBZ.cityHighways && CBZ.cityHighways()) || [], F = CBZ.frontier;
+    const all = decks(), F = CBZ.frontier;
     const put = function (j) { add(j); };
     const heads = frontierHeads(), ends = deckEnds(all).sort(function (a, b) { return b.rec.half - a.rec.half; });      // (of two decks laid over each other the wide one shows)
 
@@ -415,11 +418,11 @@
       // onto the side of another deck, or of a street that runs past
       const side = besideDeck(E, all);
       if (side) {
-        if (S.lanes < 2 && !nearCut(E.rec, E) && !nearCut(side.rec, E)) put({ kind: "tee", x: side.x, z: side.z, ux: side.ux, uz: side.uz, dx: -E.dx, dz: -E.dz,
+        if (S.lanes < 2 && !nearCut(E.rec, E) && !nearCut(side.rec, E)) put({ kind: "tee", roads: [E.rec, side.rec], x: side.x, z: side.z, ux: side.ux, uz: side.uz, dx: -E.dx, dz: -E.dz,
           main: { trav: side.rec.spec.trav, half: side.rec.half, tone: greyOf(side.rec) }, st: { half: S.half, foot: 0, yellow: 0.1, paved: true, line: S.half - S.trav, deck: true, tone: greyOf(E.rec) }, R: 7, rounds: rounds(side, S.half) });
       } else if (st && st.side) {
         const r = st.side, hz = !r.vertical, half = (r.w || 12) / 2;
-        put({ kind: "tee", x: hz ? E.x : r.x, z: hz ? r.z : E.z, ux: hz ? 1 : 0, uz: hz ? 0 : 1, dx: -E.dx, dz: -E.dz,
+        put({ kind: "tee", roads: [E.rec], x: hz ? E.x : r.x, z: hz ? r.z : E.z, ux: hz ? 1 : 0, uz: hz ? 0 : 1, dx: -E.dx, dz: -E.dz,
           main: { trav: half - 0.4, half: half, street: true, kit: !!r.kit && !r.track, ends: Math.abs(hz ? E.z - r.z : E.x - r.x) }, st: { half: S.half, foot: 0, yellow: S.median ? 0 : 0.1, paved: true, line: S.half - S.trav, deck: true, mid: S.mid, tone: greyOf(E.rec) }, R: 7 });
       }
     }
@@ -504,6 +507,13 @@
     const x0 = Math.floor(Math.min(a[0], b[0], c[0]) / CELL), x1 = Math.floor(Math.max(a[0], b[0], c[0]) / CELL);
     const z0 = Math.floor(Math.min(a[2], b[2], c[2]) / CELL), z1 = Math.floor(Math.max(a[2], b[2], c[2]) / CELL);
     for (let i = x0; i <= x1; i++) for (let j = z0; j <= z1; j++) { const k = cellKey(i, j), q = cells.get(k); if (q) q.push(id); else cells.set(k, [id]); }
+  }
+  function drop(j) {
+    if (!j.floor) return;
+    const gone = function (id) { return id >= j.floor[0] && id < j.floor[1]; };
+    cells.forEach(function (q, k) { if (q.some(gone)) cells.set(k, q.filter(function (id) { return !gone(id); })); });
+    for (let i = j.floor[0]; i < j.floor[1]; i++) floor[i] = null;
+    j.floor = null;
   }
   function floorAt(x, z) {
     const q = cells.get(cellKey(Math.floor(x / CELL), Math.floor(z / CELL)));
@@ -947,9 +957,15 @@
     const root = city && city.root, M = mats(), joins = list.filter(function (j) { return !j.laid; });
     if (!joins.length || !root || !M || !window.THREE) return;
     const B = NEW();
-    for (const j of joins) { j.laid = true; try { (j.kind === "tee" ? layTee : j.kind === "node" ? layNode : layEnd)(j, B); if (j.kind === "bend") tellTraffic(j, city); } catch (e) { console.error("[road joins]", e); } }
+    for (const j of joins) { j.laid = true; const f0 = floor.length; try { (j.kind === "tee" ? layTee : j.kind === "node" ? layNode : layEnd)(j, B); if (j.kind === "bend") tellTraffic(j, city); } catch (e) { console.error("[road joins]", e); } j.floor = [f0, floor.length]; }
     const L = CBZ.streetKit && CBZ.streetKit.look ? CBZ.streetKit.look(window.THREE) : null;
-    for (const m of [B.road.mesh(M.road, "road joins"), B.line.mesh(M.line, "road join lines"), L && B.foot.mesh(L.footMat, "road join pavement"), L && B.kerb.mesh(L.kerbMat, "road join kerbs")]) if (m) root.add(m);
+    for (const m of [B.road.mesh(M.road, "road joins"), B.line.mesh(M.line, "road join lines"), L && B.foot.mesh(L.footMat, "road join pavement"), L && B.kerb.mesh(L.kerbMat, "road join kerbs")]) if (m) { root.add(m); for (const j of joins) j.mesh = j.mesh || m; }
+  }
+  const recsOf = function (j) { return [j.rec].concat(j.roads || [], (j.cuts || []).map(function (c) { return c.rec; })).filter(Boolean); };
+  // a road is laid anew (highways.js): what was joined to the old one is found again
+  function forget(rec) {
+    list = list.filter(function (j) { if (recsOf(j).indexOf(rec) < 0 || (!j.own && j.mesh && !freed(j.mesh))) return true; drop(j); return false; });
+    _laps = -1;
   }
   function reset(city) { list = []; _heads = null; _laps = -1; cells = new Map(); floor = []; done = false; world = city || null; }
   function run(city) {
@@ -958,7 +974,12 @@
   }
 
   // a street has been laid since (city/towngen.js), or another deck
-  function late() { if (!done) return; find(true, world); lay(world); }
+  function late() {
+    if (!done) return;
+    // a join that went with a freed district, while its roads stand, is laid again
+    for (const j of list) if (j.laid && j.mesh && freed(j.mesh) && !recsOf(j).some(function (r) { return freed(r.group); })) { drop(j); j.laid = false; j.mesh = null; }
+    find(true, world); lay(world);
+  }
 
   // Gang City: before the decks are drawn (97.5), and after
   if (CBZ.addLandmass) {
@@ -984,5 +1005,5 @@
     };
   }
 
-  CBZ.roadJoins = { list: function () { return list; }, claim: claim, corners: corners, mouth: mouth, isBend: isBend, drawn: drawn, late: late, picture: picture, endPlan: endPlan, teePlan: teePlan, bendLine: bendLine, worn: WORN, heightAt: floorAt };
+  CBZ.roadJoins = { list: function () { return list; }, claim: claim, corners: corners, mouth: mouth, isBend: isBend, drawn: drawn, late: late, forget: forget, picture: picture, endPlan: endPlan, teePlan: teePlan, bendLine: bendLine, worn: WORN, heightAt: floorAt };
 })();
