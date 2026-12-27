@@ -128,6 +128,7 @@
     if (r && (deck || deck === null || r.district !== "highway")) { way.on = true; runs(r, x, z, A.ROAD || 18, way); return deck === "dirt" && r.district === "highway" ? "dirt" : ofRoad(r); }
     if (deck) return deck; if (T) return T.yard;
     if (B.FRONTIER && B.frontier && B.frontier.height && B.frontier.climate) return country(B, B.frontier, x, z);
+    if (B.cityBeachSandAt && B.cityBeachSandAt(x, z) || B.shoreSandAt && B.shoreSandAt(x, z) >= 0) return "sand";
     const b = B.cityBiomeAt ? B.cityBiomeAt(x, z) : "city"; if (COUNTRY[b] === "snow" && onRun(B, x, z)) return "packed"; if (COUNTRY[b]) return COUNTRY[b];
     if (/^city|annex/.test(b)) { const L = A.lots || []; for (let i = 0; i < L.length; i++) { const l = L[i]; if (l && Math.abs(x - l.cx) < (l.w || 20) / 2 && Math.abs(z - l.cz) < (l.d || 20) / 2) return PARK.test(l.kind || "") ? "grass" : "asphalt"; } }
     return "asphalt";                                                                     // squares, car parks, runways, a quay
@@ -177,11 +178,13 @@
     return o;
   }
   /* HOW FIRM IT IS, for whoever sinks into it (systems/ground_marks.js), slides on it (city/snowboard.js).
-     sand: 1 the packed windward side, 0 a fresh slip face. snow: 0 powder, .45 settled, .75 packed by the
+     sand: 1 the packed windward side and where the sea has been, 0 a fresh slip face. snow: 0 powder, .45 settled, .75 packed by the
      wind, .88 a groomed run or a driven street, 1 ice. slope in radians. */
   function firm(kind, x, z, y, slope) {
     const B = C(); slope = slope || 0;
     if (kind === "sand") {
+      // (by the sea: a foot leaves its whole sole where a wave has been, and a hole with no shape in the dry sand above)
+      const w = B && B.shoreSandAt ? B.shoreSandAt(x, z) : -1; if (w >= 0) return .42 + .58 * w;
       let f = 1 - ss(.349, .524, slope); const D = B && B.dunes; if (D && D.at) { const d = D.at(x, z); if (d && Math.abs(d.d) < 3) f *= .5; } return f;
     }
     if (kind === "snow" || kind === "packed" || kind === "ice") {

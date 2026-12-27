@@ -438,7 +438,7 @@
     wadi: [0.72, 0.63, 0.47], gravel: [0.62, 0.55, 0.44], salt: [0.87, 0.86, 0.81],
     rock: [0.42, 0.36, 0.29], sea: [0.30, 0.36, 0.40],
   };
-  const _tone = [0.8, 0.7, 0.5];
+  const _tone = [0.8, 0.7, 0.5], _lay = [0, 0, 0];
   function toneAt(x, z, biome) {
     const L = levelsOf();
     if (L && L.length) {
@@ -450,9 +450,9 @@
         if (!col) break;
         const kk = Math.round((x - ox) / c) + lv.ring, jj = Math.round((z - oz) / c) + lv.ring;
         if (kk < 0 || jj < 0 || kk >= lv.vn || jj >= lv.vn) continue;
-        const t = jj * lv.vn + kk, o = t * 3, a = col.array, sw = lv.mesh.geometry.attributes.sandW, C = W.desert.SAND;
-        const w = sw && C ? sw.array[t * 2] : 0, k = w * (sw ? sw.array[t * 2 + 1] : 1);
-        for (let i = 0; i < 3; i++) _tone[i] = a[o + i] * (1 - w) + (C ? C[i] : 0) * k;
+        const t = jj * lv.vn + kk, o = t * 3, a = col.array, sw = lv.mesh.geometry.attributes.sandW.array, w = sw[t * 2], k = w * sw[t * 2 + 1], N = lv.mesh.geometry.attributes.normal.array;
+        W.desert.sandTint(x, lv.mesh.geometry.attributes.position.array[o + 1], z, Math.hypot(N[o], N[o + 2]) / Math.max(0.1, N[o + 1]), _lay);
+        for (let i = 0; i < 3; i++) _tone[i] = a[o + i] * (1 - w) + _lay[i] * k;
         return _tone;
       }
     }

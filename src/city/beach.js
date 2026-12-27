@@ -409,10 +409,10 @@
       },
     };
     if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return PROF.ground(x, z); }, { name: "city-beach" });
-    // (loose sand under a foot at out.y: not the boardwalk, the plaza or a deck over it)
-    CBZ.cityBeachSandAt = function (x, z, out) {
-      const d = minZ - z, y = PROF.ground(x, z);
-      return y > 0 && d > BWK.d1 && Math.abs(out.y - y) < 0.2 && !crossBump(x, d) && !(x > PLAZA.x0 && x < PLAZA.x1 && d < PLAZA.d1) ? 1 : 0;
+    // (its sand: not the boardwalk, the plaza or the mats laid over it)
+    CBZ.cityBeachSandAt = function (x, z) {
+      const d = minZ - z;
+      return PROF.ground(x, z) > 0 && d > BWK.d1 && !crossBump(x, d) && !(x > PLAZA.x0 && x < PLAZA.x1 && d < PLAZA.d1);
     };
 
     const solid = function (x0, x1, z0, z1, ref, y0, y1, extra) {

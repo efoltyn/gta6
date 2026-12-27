@@ -13,7 +13,7 @@
      THE SWASH   each of those waves sends a sheet of water up the sand that
                  stops, drains back and leaves foam, a shining wet band and
                  a damp one. It is painted by the ground's own material.
-     THE SAND    grain, wind ripples, treading, the wrack line.
+     THE SAND    world/sand_look.js, in the shore's own colour; the wrack line.
 
    The surf is part of the sea's surface: world/water_spec.js adds it in the
    vertex program, in the pixel's normal and in surfaceEval(), so what is
@@ -34,7 +34,6 @@
      CBZ.shoreLand(mat, opts)     the country behind it, cut where the strip begins
      CBZ.shoreTide(mat, opts)     weed, barnacles and wet on stone and timber in the sea
      CBZ.shoreStone(x, z)         a stone stands here: white water round it
-     CBZ.sandGLSL(), sandUniforms(u)     the sand alone, for a desert's own program
 ============================================================ */
 (function () {
   "use strict";
@@ -377,16 +376,12 @@
     return F.d > 900 ? NaN : Math.max(0, -beachY(F.d, F.e0));
   };
 
-  /* Loose sand under a foot at height out.y, 0..1 (world/sandprints.js).
-     out.wet: how packed the last waves left it; out.life: seconds a mark in it
-     lasts (where the sheets run, till one of the next). */
-  CBZ.shoreSandAt = function (x, z, out) {
+  /* Is that the beach's sand (city/groundgrip.js asks)? How wet the last waves left it, 0..1, or -1: it is not. */
+  CBZ.shoreSandAt = function (x, z) {
     const F = shoreAt(x, z, _s), s = -F.d;
-    if (!(s > -0.4) || s > (cur.strip ? IN1 : 16) || beachK(F.e0) < 0.6 || (cur.strip && out.y > cur.seaY + beachY(F.d, F.e0) + 0.45)) return 0;
+    if (!cur || !(s > -0.4) || s > (cur.strip ? IN1 : 16) || beachK(F.e0) < 0.6) return -1;
     const run = Math.max(0.6, U.uShoreW.value.y * U.uShoreW.value.z);
-    out.wet = 1 - smooth(run * 0.8, run * 1.4, s);
-    out.life = s < run ? 4 + 2.2 * T * s / run : 230 - 110 * out.wet;
-    return 1;
+    return 1 - smooth(run * 0.8, run * 1.4, s);
   };
 
   /* ============================================================
@@ -479,6 +474,24 @@
   CBZ.shoreCalmAt = function (x, z) {
     const F = shoreAt(x, z, _s);
     return F.d > 60 ? 1 : 1 - Math.min(1, F.ex * 1.6) * (1 - smooth(6, 60, F.d)) * 0.62 - Math.min(1, F.ex * 1.6) * (1 - smooth(-1, 7, F.d)) * 0.28;
+  };
+
+  /* Seconds till a sheet of the wash next comes over a spot of beach, Infinity: none
+     of the next eight waves sends one so far. (the fronts of cbzSwash, asked the other
+     way round: systems/ground_marks.js lets a wave take the footprints) */
+  CBZ.shoreWashIn = function (x, z) {
+    const F = shoreAt(x, z, _s), s = -F.d;
+    if (!cur || s > IN1 || beachK(F.e0) < 0.6) return Infinity;
+    const W = U.uShoreW.value, N = CBZ.sandLook.noise, px = x - F.nx * F.d, pz = z - F.nz * F.d, th = sfTheta(0, sfLag(px, pz), CBZ.waterClock()), n0 = Math.floor(th), a0 = (th - n0) * T, gb = 9.81 * W.w;
+    const run = W.y * W.z * (U.uShoreL.value.z + (1 - U.uShoreL.value.z) * Math.min(1, F.ex * 1.2)) * (0.72 + 0.56 * N(px * 0.088, pz * 0.088));
+    for (let i = 0; i < 8; i++) {
+      const n = n0 + i, hn = fract(n * 0.61803) * 47, b1 = Math.abs(N(px * 0.42 + hn, pz * 0.42 + hn) * 2 - 1), b2 = Math.abs(N(x * 1.3 - hn, z * 1.3 - hn) * 2 - 1);
+      const Xm = Math.max(0.05, run * sfAmp(n, px, pz) * (0.80 + 0.50 * b1) + 0.42 * (b2 - 0.4));
+      if (Xm <= s) continue;
+      const at = Math.sqrt(2 * Xm / gb) * (1 - Math.sqrt(Math.max(0, 1 - Math.max(0, s) / Xm))) - a0 + i * T;
+      if (at > 0) return at;
+    }
+    return Infinity;
   };
 
   let _glsl = null;
@@ -608,186 +621,45 @@
   /* ============================================================
      THE SAND
      ============================================================ */
-  /* Four tiles, built once. GRAIN (0.9 m): R the grains' light and dark, G the
-     dark minerals and shell bits. RIPPLES (3 m): RG the slopes of wind ripples,
-     which are band-passed noise and so fork, stop and wander as real ones do,
-     B how much sky a spot sees. TREAD (4 m), the same three of sand people have
-     walked over: loose sand slumps, so a foot leaves a soft pit with a rim.
-     WRACK (2.2 m): what the sea leaves at the top of its reach. R the order in
-     which each strand turns up as the line thickens, G what it is (weed, dry
+  /* What dry sand looks like is world/sand_look.js. By the sea it is shell and
+     quartz, paler and greyer than a desert's, trodden by whoever came to swim,
+     and under water the waves lay its ripples, along the beach. */
+  // a wind ripple's picture turned to lie across e. The bearing goes by sixteenths of a turn (a tile turned a little at every pixel shears), and where two trains meet they join along a ragged line
+  const SHORE_SAND = [
+    "#ifndef CBZ_SHORE_SAND",
+    "#define CBZ_SHORE_SAND",
+    "vec2 cbzBedRipples(vec2 p, vec2 e, vec2 dx, vec2 dy) {",
+    "  float n = cbzSdN(p * 0.53 + 7.7), a = atan(e.y, e.x) * 2.5464791 + (n - 0.5) * 0.9, k = floor(a), f = smoothstep(0.38, 0.62, a - k); vec2 s = vec2(0.0), q = p + (vec2(n, cbzSdN(p * 0.11)) - 0.5) * vec2(0.4, 1.3);",
+    "  for (int i = 0; i < 2; i++) {",
+    "    float w = i == 0 ? 1.0 - f : f; if (w <= 0.0) continue;",
+    "    float b = (k + float(i)) * 0.3926991; vec2 c = vec2(cos(b), sin(b)); mat2 M = mat2(c.x, -c.y, c.y, c.x);",
+    "    s += w * ((textureGrad(uSandT, M * q / 4.8 + fract(mod(k + float(i), 16.0) * vec2(0.37, 0.61)), M * dx / 4.8, M * dy / 4.8).rg - 0.5) * M);",
+    "  }",
+    "  return s;",
+    "}",
+    /* wp: where; eye: metres to the lens; fp: metres a pixel covers; rip, tread: how rippled, how trodden it may be, 0..1; under: under water, 0..1; e: which way the waves come
+       mul multiplies the sand's own colour (mean 1), sl is the slope it adds */
+    "void cbzShoreSand(vec3 wp, float eye, float fp, float rip, float tread, float under, vec2 e, out vec3 mul, out vec2 sl) {",
+    "  vec2 p = wp.xz, dx = dFdx(p), dy = dFdy(p); float tk = tread * cbzTrodden(p), here = rip * (1.0 - 0.85 * tk) * smoothstep(0.25, 0.6, cbzSdN(p * 0.19 + 3.3));",
+    "  mul = vec3(1.0 + 0.10 * (cbzSdN(p * 0.11) - 0.5) + 0.07 * (texture2D(uSandT, wp.zx / 83.0 + 0.2).b - 0.5));",
+    "  sl = cbzSandLie(mul, wp, vec3(0.0, 1.0, 0.0), eye, texture2D(uSandT, p / 710.0).b, 0.0, 0.0, here * (1.0 - under));",
+    "  if (under > 0.0) sl += cbzBedRipples(p, e, dx, dy) * (0.9 * here * under * (1.0 - smoothstep(0.03, 0.13, fp)));",
+    "  sl += cbzSandTrod(mul, p, fp, (0.22 + 0.78 * tk) * max(tread, 0.25));",
+    "}",
+    "#endif",
+  ].join("\n");
+  const sandGLSL = function () { return CBZ.sandLook.decl + CBZ.sandLook.trod().glsl + SHORE_SAND; };
+  const sandUniforms = function (u) { return CBZ.sandLook.ready, Object.assign(u, CBZ.sandLook.uniforms, CBZ.sandLook.trod().uniforms); };
+
+  /* THE WRACK (2.2 m): what the sea leaves at the top of its reach. R the order
+     in which each strand turns up as the line thickens, G what it is (weed, dry
      straw, shell), B its roundness, A the same order for its shade on the sand. */
-  let grainTex = null, ripTex = null, treadTex = null, wrackTex = null;
-  function hash3(x, y, s) {
-    let h = (Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263) + Math.imul(s | 0, 1442695041)) | 0;
-    h = Math.imul(h ^ (h >>> 13), 1274126177); h ^= h >>> 16;
-    return (h >>> 0) / 4294967296;
-  }
-  function tileTex(data, N, name) {
-    const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true;
-    let an = 1;
-    try { an = CBZ.renderer ? CBZ.renderer.capabilities.getMaxAnisotropy() : 1; } catch (e) {}
-    t.anisotropy = Math.min(CBZ.deviceClass === "phone" ? 2 : 6, an);
-    t.name = name; t.needsUpdate = true;
-    return t;
-  }
-  CBZ.sandGrain = function () {
-    if (grainTex) return grainTex;
-    const N = 256, a = new Float32Array(N * N), D = new Uint8Array(N * N * 4);
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const c = hash3(x, y, 3) - 0.5, e = hash3(x >> 1, y >> 1, 5) - 0.5, g = hash3(x >> 2, y >> 2, 9) - 0.5;
-      a[y * N + x] = c * 0.62 + e * 0.5 + g * 0.22;
-    }
-    for (let i = 0; i < N * N; i++) {
-      const r = hash3(i, 7, 21);
-      const dark = r < 0.022 ? 0.5 + 0.5 * hash3(i, 8, 2) : 0, pale = r > 0.986 ? 0.6 + 0.4 * hash3(i, 9, 2) : 0;
-      D[i * 4] = Math.max(0, Math.min(255, Math.round(127.5 + a[i] * 170)));
-      D[i * 4 + 1] = Math.round(dark * 255); D[i * 4 + 2] = Math.round(pale * 255); D[i * 4 + 3] = 255;
-    }
-    return (grainTex = tileTex(D, N, "sand-grain"));
-  };
-  // slopes and open sky of a height tile (m)
-  function reliefTex(h, N, px, k, sky, name) {
-    const M = N - 1, D = new Uint8Array(N * N * 4), enc = function (v) { return Math.max(0, Math.min(255, Math.round(127.5 + v * 127.5 / k))); };
-    // the ground's level round a spot: what lies under it is in shade
-    const R = Math.max(2, Math.round(sky / px)), a = new Float32Array(N * N), b = new Float32Array(N * N);
-    for (let y = 0; y < N; y++) { let q = 0; for (let x = -R; x <= R; x++) q += h[y * N + (x & M)]; for (let x = 0; x < N; x++) { a[y * N + x] = q / (2 * R + 1); q += h[y * N + ((x + R + 1) & M)] - h[y * N + ((x - R) & M)]; } }
-    for (let x = 0; x < N; x++) { let q = 0; for (let y = -R; y <= R; y++) q += a[(y & M) * N + x]; for (let y = 0; y < N; y++) { b[y * N + x] = q / (2 * R + 1); q += a[((y + R + 1) & M) * N + x] - a[((y - R) & M) * N + x]; } }
-    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-      const i = y * N + x;
-      D[i * 4] = enc((h[y * N + ((x + 1) & M)] - h[y * N + ((x + M) & M)]) / (2 * px));
-      D[i * 4 + 1] = enc((h[((y + 1) & M) * N + x] - h[((y + M) & M) * N + x]) / (2 * px));
-      D[i * 4 + 2] = Math.max(0, Math.min(255, Math.round(170 + 85 * Math.tanh((h[i] - b[i]) / sky * 7)))); D[i * 4 + 3] = 255;
-    }
-    return tileTex(D, N, name);
-  }
-  // smooth noise on a tile, `per` lumps across it, added to h
-  function lumps(h, N, per, amp, seed) {
-    const g = new Float32Array(per * per), W = new Float32Array(N), I = new Int32Array(N);
-    for (let i = 0; i < per * per; i++) g[i] = hash3(i, seed, 40) - 0.5;
-    for (let x = 0; x < N; x++) { const u = x / N * per, a = u - Math.floor(u); I[x] = Math.floor(u); W[x] = a * a * (3 - 2 * a); }
-    for (let y = 0; y < N; y++) {
-      const j = I[y] * per, j1 = (I[y] + 1) % per * per, f = W[y];
-      for (let x = 0; x < N; x++) {
-        const i = I[x], i1 = (i + 1) % per, w = W[x], t = g[j + i] * (1 - w) + g[j + i1] * w, u = g[j1 + i] * (1 - w) + g[j1 + i1] * w;
-        h[y * N + x] += amp * (t + (u - t) * f);
-      }
-    }
-  }
-  CBZ.sandRipples = function () {
-    if (ripTex) return ripTex;
-    const N = 256, M = N - 1, px = 3 / N, h = new Float32Array(N * N), ct = new Float32Array(N), st = new Float32Array(N);
-    for (let i = 0; i < N; i++) { ct[i] = Math.cos(i / N * TAU); st[i] = Math.sin(i / N * TAU); }
-    // waves of about 12 cm whose bearings spread a little either way
-    const n = 44;
-    for (let k = 0; k < n; k++) {
-      const lam = 0.105 + 0.05 * hash3(k, 1, 1), a = (hash3(k, 2, 1) + hash3(k, 3, 1) - 1) * 0.42, f = 3 / lam;
-      const kx = Math.round(Math.sin(a) * f), ky = Math.round(Math.cos(a) * f), ph = hash3(k, 4, 1) * TAU, c = Math.cos(ph), s = Math.sin(ph);
-      for (let y = 0; y < N; y++) {
-        let q = (ky * y) & M;
-        for (let x = 0; x < N; x++) { h[y * N + x] += ct[q] * c - st[q] * s; q = (q + kx) & M; }
-      }
-    }
-    // a ripple has a long back and a short lee
-    for (let i = 0; i < N * N; i++) { const v = h[i] / Math.sqrt(n * 0.5); h[i] = 0.0052 * (Math.tanh(v * 0.9) + 0.18 * v * v * Math.exp(-0.3 * v * v)); }
-    return (ripTex = reliefTex(h, N, px, 0.8, 0.06, "sand-ripples"));
-  };
-  CBZ.sandTread = function () {
-    if (treadTex) return treadTex;
-    const N = CBZ.deviceClass === "phone" ? 256 : 512, M = N - 1, px = 4 / N, h = new Float32Array(N * N);
-    let seed = 0;
-    const rnd = function () { return hash3(++seed, 5, 31); };
-    lumps(h, N, 9, 0.034, 1); lumps(h, N, 19, 0.026, 2); lumps(h, N, 43, 0.012, 3);
-    // nothing in loose sand has an outline: every edge crumbles its own way
-    const w = new Float32Array(N * N);
-    lumps(w, N, 23, 0.9, 5); lumps(w, N, 53, 0.9, 6); lumps(w, N, 117, 0.6, 7);
-    // one foot: a pit longer than wide, deepest under the heel and the ball, sand pushed up round it and more of it behind
-    function foot(cx, cy, a, age, deep) {
-      const L = (0.125 + 0.035 * rnd()) / px, W = (0.058 + 0.050 * age) / px, c = Math.cos(a), s = Math.sin(a), R = Math.ceil(L * 2), dep = deep * (1 - 0.6 * age), soft = 0.42 + 0.5 * age;
-      const side = (rnd() - 0.5) * 0.9, rough = 0.35 + 0.45 * age;
-      for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) {
-        const p = (u * c + v * s) / L, q = (-u * s + v * c) / (W * (1 + 0.18 * p));
-        let e = Math.sqrt(p * p * p * p * 0.6 + p * p * 0.4 + q * q);
-        if (e > 2.4) continue;
-        const i = ((Math.round(cy) + v) & M) * N + ((Math.round(cx) + u) & M);
-        e *= 1 + w[i] * rough;
-        const in1 = 1 - smooth(1 - soft, 1 + soft, e), floor = -dep * (0.80 + 0.20 * Math.cos(p * 6.0));
-        const rim = dep * 0.42 * Math.exp(-(e - 1.45) * (e - 1.45) * 4) * Math.max(0, 1 - 0.5 * p + side * q);
-        h[i] += (floor - h[i] * 0.7) * in1 + rim * (1 - in1);
-      }
-    }
-    // old ones everywhere, slumped; then a few lines of people walking
-    for (let k = 0; k < 210; k++) foot(rnd() * N, rnd() * N, rnd() * TAU, 0.45 + 0.55 * rnd(), 0.052);
-    for (let k = 0; k < 9; k++) {
-      let x = rnd() * N, y = rnd() * N, a = rnd() * TAU; const age = 0.5 * rnd(), n = 4 + Math.floor(rnd() * 4), st = (0.62 + 0.16 * rnd()) / px;
-      for (let i = 0; i < n; i++) { const o = (i & 1 ? 1 : -1) * 0.085 / px; foot(x - Math.sin(a) * o, y + Math.cos(a) * o, a + (i & 1 ? 0.12 : -0.12), age, 0.040); x += Math.cos(a) * st; y += Math.sin(a) * st; a += (rnd() - 0.5) * 0.14; }
-    }
-    lumps(h, N, 97, 0.004, 4);
-    return (treadTex = reliefTex(h, N, px, 1.0, 0.12, "sand-tread"));
-  };
-  /* What lies where the sand is thin. STONES (2 m): pebbles and cobbles half
-     sunk in the ground, RG their slopes, B the sky a spot sees, A 0 for the
-     ground between them and 0.35..1 for a stone, by its shade. CRUST (5 m):
-     ground that dried out and cracked into plates a metre across, RG the slopes
-     of the ridges pushed up along the joints, B how near a joint, A the plate's
-     own tone. */
-  let stoneTex = null, crustTex = null;
-  CBZ.sandStones = function () {
-    if (stoneTex) return stoneTex;
-    const N = CBZ.deviceClass === "phone" ? 256 : 512, M = N - 1, px = 2 / N, h = new Float32Array(N * N), who = new Uint8Array(N * N);
-    let seed = 0;
-    const rnd = function () { return hash3(++seed, 23, 61); };
-    lumps(h, N, 7, 0.012, 11); lumps(h, N, 31, 0.006, 12); lumps(h, N, 90, 0.004, 13);
-    for (let k = 0; k < 1500; k++) {
-      const R = (0.006 + 0.050 * Math.pow(rnd(), 5)) / px, cx = rnd() * N, cy = rnd() * N, a = rnd() * TAU, c = Math.cos(a), s = Math.sin(a), flat = 0.62 + 0.3 * rnd();
-      const p1 = rnd() * TAU, p2 = rnd() * TAU, p3 = rnd() * TAU, tx = (rnd() - 0.5) * 0.7, ty = (rnd() - 0.5) * 0.7, tone = 90 + Math.floor(165 * rnd()), B = Math.ceil(R * 1.5), rise = R * px * (0.45 + 0.35 * rnd()), lie = h[(Math.floor(cy) & M) * N + (Math.floor(cx) & M)] - rise * 0.25;
-      for (let v = -B; v <= B; v++) for (let u = -B; u <= B; u++) {
-        const p = (u * c + v * s) / R, q = (-u * s + v * c) / (R * flat), r = Math.sqrt(p * p + q * q);
-        if (r > 1.5) continue;
-        // broken stone: an outline with corners, a top that is a few flat faces
-        const t = Math.atan2(q, p), e = r / (1 + 0.13 * Math.sin(2 * t + p1) + 0.10 * Math.sin(3 * t + p2) + 0.06 * Math.sin(5 * t + p3));
-        if (e >= 1) continue;
-        const y = lie + rise * Math.min(1, (1 - e) * 3.2) * (0.86 + tx * p * 0.5 + ty * q * 0.5), i = ((Math.round(cy) + v) & M) * N + ((Math.round(cx) + u) & M);
-        if (y > h[i]) { h[i] = y; who[i] = tone; }
-      }
-    }
-    stoneTex = reliefTex(h, N, px, 1.2, 0.03, "sand-stones");
-    const D = stoneTex.image.data;
-    for (let i = 0; i < N * N; i++) D[i * 4 + 3] = who[i];
-    return stoneTex;
-  };
-  CBZ.sandCrust = function () {
-    if (crustTex) return crustTex;
-    const N = CBZ.deviceClass === "phone" ? 256 : 512, px = 5 / N, h = new Float32Array(N * N), bx = new Float32Array(N * N), by = new Float32Array(N * N), joint = new Float32Array(N * N), tone = new Uint8Array(N * N);
-    lumps(bx, N, 11, 0.55, 21); lumps(by, N, 11, 0.55, 22); lumps(bx, N, 37, 0.22, 23); lumps(by, N, 37, 0.22, 24);
-    lumps(h, N, 9, 0.010, 25); lumps(h, N, 60, 0.006, 26); lumps(h, N, 140, 0.004, 27);
-    // how far a spot is from the joint between its plate and the next, `per` plates across the tile
-    function plates(per, salt, put) {
-      const X = new Float32Array(per * per), Y = new Float32Array(per * per);
-      for (let i = 0; i < per * per; i++) { X[i] = 0.12 + 0.76 * hash3(i, salt, 51); Y[i] = 0.12 + 0.76 * hash3(i, salt, 52); }
-      for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
-        const i = y * N + x, gx = x / N * per + bx[i] * per / 5, gy = y / N * per + by[i] * per / 5, cx = Math.floor(gx), cy = Math.floor(gy);
-        let d1 = 9, d2 = 9, id = 0;
-        for (let v = -1; v <= 1; v++) for (let u = -1; u <= 1; u++) {
-          const j = ((cy + v + per * 2) % per) * per + (cx + u + per * 2) % per, ex = cx + u + X[j] - gx, ey = cy + v + Y[j] - gy, d = Math.sqrt(ex * ex + ey * ey);
-          if (d < d1) { d2 = d1; d1 = d; id = j; } else if (d < d2) d2 = d;
-        }
-        put(i, (d2 - d1) * 0.5 / per * 5, id);
-      }
-    }
-    plates(5, 1, function (i, e, id) { joint[i] = Math.exp(-(e / 0.030) * (e / 0.030)); h[i] += 0.022 * joint[i] + 0.010 * Math.exp(-e / 0.11); tone[i] = 60 + Math.floor(195 * hash3(id, 3, 53)); });
-    plates(19, 2, function (i, e) { const f = Math.exp(-(e / 0.012) * (e / 0.012)); h[i] -= 0.004 * f; joint[i] = Math.max(joint[i], 0.35 * f); });
-    crustTex = reliefTex(h, N, px, 0.9, 0.05, "sand-crust");
-    const D = crustTex.image.data;
-    for (let i = 0; i < N * N; i++) { D[i * 4 + 2] = Math.round(joint[i] * 255); D[i * 4 + 3] = tone[i]; }
-    return crustTex;
-  };
+  let wrackTex = null;
   CBZ.shoreWrack = function () {
     if (wrackTex) return wrackTex;
     const N = 512, M = N - 1, px = 2.2 / N, rank = new Float32Array(N * N).fill(1), shade = new Float32Array(N * N).fill(1), tone = new Float32Array(N * N), top = new Float32Array(N * N);
     let seed = 0;
-    const rnd = function () { return hash3(++seed, 17, 77); };
+    const rnd = function () { return CBZ.sandLook.dice(++seed, 17, 77); };
     function dab(x, y, r, rk, tn, R) {
       for (let v = -Math.ceil(R); v <= R; v++) for (let u = -Math.ceil(R); u <= R; u++) {
         const e = Math.sqrt(u * u + v * v), i = ((Math.round(y) + v) & M) * N + ((Math.round(x) + u) & M);
@@ -822,70 +694,7 @@
     for (let k = 0; k < 240; k++) strand(rnd() * N, rnd() * N, 0.10 + 0.88 * Math.sqrt(rnd()));
     const D = new Uint8Array(N * N * 4);
     for (let i = 0; i < N * N; i++) { D[i * 4] = rank[i] * 255; D[i * 4 + 1] = tone[i] * 255; D[i * 4 + 2] = top[i] * 255; D[i * 4 + 3] = shade[i] * 255; }
-    return (wrackTex = tileTex(D, N, "shore-wrack"));
-  };
-
-  /* cbzSand(p, fp, rip, tread, dirR, mul, sl): dry or wet sand at world p.
-       fp        the pixel's footprint (m): every scale finer than it is its mean
-       rip/tread 0..1 how rippled, how trodden it may be here
-       dirR      the bearing the ripples lie across
-     mul multiplies the sand's own colour (mean 1), sl is slope to add. */
-  const SAND_GLSL = [
-    "#ifndef CBZ_SAND",
-    "#define CBZ_SAND",
-    "uniform sampler2D uSandGrain;",
-    "uniform sampler2D uSandRipple;",
-    "uniform sampler2D uSandTread;",
-    "float cbzSdH(vec2 p) { p = mod(p, 289.0); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
-    "float cbzSdN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
-    "  return mix(mix(cbzSdH(i), cbzSdH(i + vec2(1.0, 0.0)), f.x), mix(cbzSdH(i + vec2(0.0, 1.0)), cbzSdH(i + vec2(1.0, 1.0)), f.x), f.y); }",
-    // the ragged line between sand and grass
-    "float cbzFray(vec2 p) { return cbzSdN(p * 0.45) * 0.45 + cbzSdN(p * 2.1) * 0.35 + cbzSdN(p * 9.0) * 0.20; }",
-    // wind ripples whose crests lie across e. Their bearing goes by sixteenths of a turn (a tile turned a little at every pixel shears), and where two trains meet they join along a ragged line
-    "vec3 cbzRip(vec2 p, vec2 e, float n, vec2 dx, vec2 dy) {",
-    "  float a = atan(e.y, e.x) * 2.5464791 + (n - 0.5) * 0.9, k = floor(a), f = smoothstep(0.38, 0.62, a - k); vec3 s = vec3(0.0);",
-    "  for (int i = 0; i < 2; i++) {",
-    "    float w = i == 0 ? 1.0 - f : f; if (w <= 0.0) continue;",
-    "    float b = (k + float(i)) * 0.3926991; vec2 c = vec2(cos(b), sin(b)); mat2 M = mat2(c.y, c.x, -c.x, c.y);",
-    "    vec3 r = textureGrad(uSandRipple, M * p + fract(mod(k + float(i), 16.0) * vec2(0.37, 0.61)), M * dx, M * dy).xyz;",
-    "    s += w * vec3((r.xy * 1.6 - 0.8) * M, r.z - 0.667);",
-    "  }",
-    "  return s;",
-    "}",
-    "void cbzSand(vec2 p, float fp, float rip, float tread, vec2 dirR, out vec3 mul, out vec2 sl) {",
-    "  vec2 dpx = dFdx(p) / 3.0, dpy = dFdy(p) / 3.0;",
-    "  float n9 = cbzSdN(p * 0.11), n2 = cbzSdN(p * 0.53 + 7.7), n1 = cbzSdN(p * 2.3 - 3.1);",
-    "  vec4 g = texture2D(uSandGrain, p * 1.111), g2 = texture2D(uSandGrain, mat2(0.8, -0.6, 0.6, 0.8) * p * 0.37 + 0.31);",
-    "  float near = 1.0 - smoothstep(0.004, 0.030, fp), mid = 1.0 - smoothstep(0.02, 0.12, fp);",
-    "  float v = 1.0 + (g.r - 0.5) * 0.62 * near + (g2.r - 0.5) * 0.34 * mid;",
-    "  v *= 1.0 + 0.10 * (n9 - 0.5) + 0.09 * (n2 - 0.5) + 0.08 * (n1 - 0.5) * mid;",
-    "  mul = vec3(v);",
-    "  mul = mix(mul, vec3(0.30, 0.27, 0.25), g.g * 0.8 * near);",
-    "  mul = mix(mul, vec3(1.45, 1.5, 1.6), g.b * 0.7 * near);",
-    "  sl = vec2(0.0);",
-    "  float far = 1.0 - smoothstep(0.03, 0.13, fp);",
-    "  if (far > 0.0) {",
-    "    float w = smoothstep(0.22, 0.58, n9 * 0.65 + n2 * 0.35);",      // where people walk, and where the wind has the sand to itself
-    "    float tk = tread * w, rk = rip * (1.0 - 0.85 * tk) * smoothstep(0.25, 0.6, cbzSdN(p * 0.19 + 3.3));",
-    "    vec3 r = cbzRip((p + (vec2(n9, cbzSdN(p * 0.11 + 50.0)) - 0.5) * 1.3 + (vec2(n2, n1) - 0.5) * vec2(0.22, 0.05)) / 3.0, dirR, n2, dpx, dpy);",
-    "    sl = r.xy * rk;",
-    // two lots of prints at odds with each other, so that no tile shows; where few people go the ground still has its lumps
-    "    vec3 a = texture2D(uSandTread, p / 4.0).xyz, b = texture2D(uSandTread, mat2(0.6, 0.8, -0.8, 0.6) * p / 5.3 + 0.37).xyz;",
-    "    float k1 = 0.22 + 0.78 * tk, k2 = k1 * smoothstep(0.35, 0.65, n1 * 0.4 + n2 * 0.6); k1 *= 1.0 - 0.75 * k2; k1 *= max(tread, 0.25);",
-    "    k2 *= max(tread, 0.25);",
-    "    sl += (a.xy * 2.0 - 1.0) * k1 + mat2(0.6, -0.8, 0.8, 0.6) * (b.xy * 2.0 - 1.0) * k2;",
-    "    sl *= far;",
-    // the bottom of a print is in its own shade
-    "    mul *= 1.0 + far * ((a.z - 0.667) * 0.95 * k1 + (b.z - 0.667) * 0.95 * k2 + r.z * 0.5 * rk);",
-    "  }",
-    "}",
-    "#endif",
-  ].join("\n");
-  CBZ.sandGLSL = function () { return SAND_GLSL; };
-  CBZ.sandUniforms = function (u) {
-    u.uSandGrain = { value: CBZ.sandGrain() };
-    u.uSandRipple = { value: CBZ.sandRipples() }; u.uSandTread = { value: CBZ.sandTread() };
-    return u;
+    return (wrackTex = CBZ.sandLook.tile(D, N, "shore-wrack"));
   };
 
   /* THE CHART OF A COUNTRY'S SEA, one coarse picture of all of it. o: signed(x, z)
@@ -973,87 +782,6 @@
     return C;
   };
 
-  /* OPEN SAND: dunes and flats far from any sea. Wraps a Lambert's or a Phong's
-     program (and any hook it already has). opts:
-       sand            [r, g, b] linear; without it the material keeps its colour
-       wind            [x, z] the way it blows
-       ripple, tread, lumps   0..1
-       weight, tone    GLSL: how much of the ground here is sand, 0..1, and how
-                       light it lies, asked once the material's own colour is
-                       in diffuseColor
-     A face as steep as sand can lie is a slip face: no ripples, tongues of
-     sand down it. */
-  CBZ.sandSkin = function (mat, opts) {
-    opts = opts || {};
-    const S0 = opts.sand, W = opts.wind || [0.83, 0.55], wl = Math.hypot(W[0], W[1]) || 1, num = function (v, d) { return v == null ? d : v; };
-    const own = CBZ.sandUniforms({
-      uDsSand: { value: new THREE.Vector4(S0 ? S0[0] : 1, S0 ? S0[1] : 1, S0 ? S0[2] : 1, S0 ? 1 : 0) },
-      uDsWind: { value: new THREE.Vector2(W[0] / wl, W[1] / wl) },
-      uDsK: { value: new THREE.Vector4(num(opts.ripple, 0.7), num(opts.tread, 0.3), num(opts.lumps, 1), num(opts.spark, 1)) },
-    });
-    mat.userData.sandSkin = own;
-    chain(mat, "cbzOpenSand1" + (opts.weight || "") + (opts.tone || ""), function (sh) {
-      Object.assign(sh.uniforms, own);
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vDsW;\nvarying vec3 vDsN;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\n vDsW = (modelMatrix * vec4(transformed, 1.0)).xyz; vDsN = mat3(modelMatrix) * objectNormal;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec3 vDsW;\nvarying vec3 vDsN;\nuniform vec4 uDsSand;\nuniform vec2 uDsWind;\nuniform vec4 uDsK;\n" + SAND_GLSL + "\n" + [
-          "float dsK = 0.0, dsFp = 0.01; vec2 dsSl = vec2(0.0);",
-          // tongues of loose sand down a fall line d: (how far out of the face, how that changes across it)
-          "vec2 dsTongues(vec2 p, vec2 d, float n) {",
-          "  float a = atan(d.y, d.x) * 2.5464791 + (n - 0.5) * 0.7, k = floor(a), f = smoothstep(0.35, 0.65, a - k); vec2 s = vec2(0.0);",
-          "  for (int i = 0; i < 2; i++) {",
-          "    float b = (k + float(i)) * 0.3926991; vec2 c = vec2(cos(b), sin(b)), q = vec2(dot(p, vec2(-c.y, c.x)) * 1.35, dot(p, c) * 0.13) + k * 3.7 + float(i) * 3.7;",
-          "    float v = cbzSdN(q) * 0.7 + cbzSdN(q * vec2(2.7, 1.9) + 5.0) * 0.3, v2 = cbzSdN(q + vec2(0.12, 0.0)) * 0.7 + cbzSdN((q + vec2(0.12, 0.0)) * vec2(2.7, 1.9) + 5.0) * 0.3;",
-          "    s += (i == 0 ? 1.0 - f : f) * vec2(v - 0.5, (v2 - v) / 0.12);",
-          "  }",
-          "  return s;",
-          "}",
-          "vec3 dsN3(vec2 p) { float a = cbzSdN(p), b = cbzSdN(p + vec2(0.15, 0.0)), c = cbzSdN(p + vec2(0.0, 0.15)); return vec3(a - 0.5, (vec2(b, c) - a) / 0.15); }",
-        ].join("\n"))
-        .replace("#include <alphamap_fragment>", [
-          "{",
-          "  dsK = " + (opts.weight ? "clamp(" + opts.weight + ", 0.0, 1.0)" : "1.0") + ";",
-          "  vec2 p = vDsW.xz; dsFp = max(max(length(dFdx(vDsW)), length(dFdy(vDsW))), 0.0005);",
-          "  if (dsK > 0.002) {",
-          "    vec3 N = normalize(vDsN); vec2 g = -N.xz / max(N.y, 0.2); float st = length(g), lee = smoothstep(0.46, 0.58, st);",
-          "    vec3 mul; cbzSand(p, dsFp, uDsK.x * (1.0 - lee), uDsK.y * (1.0 - lee), uDsWind - g * 0.55, mul, dsSl);",
-          // the wind's own unevenness: soft lumps a stride and a room across, drawn out across the wind
-          "    vec2 w = uDsWind, q = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)) * 0.45); float k1 = 1.0 - smoothstep(0.35, 1.1, dsFp), k2 = 1.0 - smoothstep(1.4, 4.5, dsFp);",
-          "    vec3 l1 = k1 > 0.0 ? dsN3(q * 0.37 + 3.0) : vec3(0.0), l2 = k2 > 0.0 ? dsN3(q * 0.085 + 9.0) : vec3(0.0);",
-          "    vec2 ls = l1.yz * vec2(1.0, 0.45) * (0.37 * 0.16 * k1) + l2.yz * vec2(1.0, 0.45) * (0.085 * 0.5 * k2);",
-          "    dsSl += (w * ls.x + vec2(-w.y, w.x) * ls.y) * uDsK.z * (1.0 - 0.7 * lee);",
-          "    if (lee > 0.0) {",
-          "      vec2 d = g / st, tg = dsTongues(p, d, cbzSdN(p * 0.21)); float kt = lee * (1.0 - smoothstep(0.12, 0.8, dsFp));",
-          "      dsSl += vec2(-d.y, d.x) * (tg.y * 0.10 * kt); mul *= 1.0 + tg.x * 0.10 * lee * (1.0 - smoothstep(0.5, 2.5, dsFp));",
-          "    }",
-          "    vec3 c = mix(diffuseColor.rgb, uDsSand.rgb, uDsSand.a)" + (opts.tone ? " * (" + opts.tone + ")" : "") + ";",
-          // coarse dark grains gather where the wind drops them, pale fine ones on the backs
-          "    c *= mix(vec3(0.975, 0.964, 0.952), vec3(1.020, 1.023, 1.028), smoothstep(0.25, 0.75, cbzSdN(p * 0.021) * 0.6 + cbzSdN(p * 0.006 + 4.0) * 0.4));",
-          "    diffuseColor.rgb = mix(diffuseColor.rgb, c * mul, dsK); dsSl *= dsK;",
-          "  }",
-          "}",
-          "#include <alphamap_fragment>",
-        ].join("\n"))
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize(normal + (viewMatrix * vec4(-dsSl.x, 0.0, -dsSl.y, 0.0)).xyz);")
-        .replace("#include <tonemapping_fragment>", [
-          "#if NUM_DIR_LIGHTS > 0",
-          // here and there a grain's own face throws the sun back
-          "if (dsK > 0.5 && dsFp < 0.03) {",
-          "  float c = exp2(floor(log2(max(dsFp, 0.0015)))); vec2 q = floor(vDsW.xz / c); float h = cbzSdH(q + 11.0);",
-          "  if (h > 0.990) {",
-          "    vec3 m = normalize(vec3(cbzSdH(q + 3.3) - 0.5, 0.55, cbzSdH(q + 7.9) - 0.5)), H = normalize((vec4(directionalLights[0].direction + normalize(vViewPosition), 0.0) * viewMatrix).xyz);",
-          "    gl_FragColor.rgb += directionalLights[0].color * smoothstep(0.985, 0.999, dot(m, H)) * uDsK.w * dsK * 0.28 * (1.0 - smoothstep(0.004, 0.03, dsFp));",
-          "  }",
-          "}",
-          "#endif",
-          "#include <tonemapping_fragment>",
-        ].join("\n"));
-    });
-    return mat;
-  };
-
   /* THE SWASH, on the ground. s: metres up the beach from the still waterline
      (from the ground's own height: water runs further up a low place). Of the
      last four waves, where is the sheet each of them sent, and what have they
@@ -1112,12 +840,12 @@
   CBZ.shoreGround = function (mat, opts) {
     opts = opts || {};
     const mixed = !!opts.grass, strip = !!opts.strip, co = opts.coast, S0 = opts.sand || [0.4, 0.33, 0.23], G0 = opts.grass || [0, 0, 0];
-    const own = CBZ.sandUniforms({
+    const own = sandUniforms({
       uShSand: { value: new THREE.Vector3(S0[0], S0[1], S0[2]) }, uShGrass: { value: new THREE.Vector4(G0[0], G0[1], G0[2], opts.grass ? 1 : 0) },
       uWrack: { value: CBZ.shoreWrack() },
       uSandK: { value: new THREE.Vector4(opts.ripple == null ? 0.7 : opts.ripple, opts.tread == null ? 0.8 : opts.tread, opts.wrack == null ? 1 : opts.wrack, opts.bed == null ? 1 : opts.bed) },
     });
-    chain(mat, "cbzShore5" + (mixed ? "m" : "") + (strip ? "s" : "") + (co ? co.join() : ""), function (sh) {
+    chain(mat, "cbzShore6" + CBZ.sandLook.key + (mixed ? "m" : "") + (strip ? "s" : "") + (co ? co.join() : ""), function (sh) {
       Object.assign(sh.uniforms, CBZ.waterLightUniforms(), U, own);
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vShW;" + (strip ? "\nattribute vec3 iTile;\n" + CBZ.shoreGLSL() + "\nvec3 shT;\nuniform float uShoreY;" : ""))
@@ -1135,7 +863,7 @@
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\n" + (mixed ? "#define SH_MIXED\n" : "") + (strip ? "#define SH_STRIP\n" : "") +
           "varying vec3 vShW;\nuniform float uShoreT;\nuniform float uShoreY;\nuniform float uShoreMark;\nuniform vec4 uSandK;\nuniform vec3 uShSand;\nuniform vec4 uShGrass;\nuniform sampler2D uWrack;\n" +
-          CBZ.waterShadeBaseGLSL() + "\n" + CBZ.shoreGLSL() + "\n" + SAND_GLSL + "\n" + SWASH_GLSL + "\n" +
+          CBZ.waterShadeBaseGLSL() + "\n" + CBZ.shoreGLSL() + "\n" + sandGLSL() + "\n" + SWASH_GLSL + "\n" +
           "float shK = 0.0, shFilm = 0.0, shWet = 0.0, shFoam = 0.0, shFp = 0.01, shUp = 0.0; vec2 shSl = vec2(0.0);")
         .replace("#include <alphamap_fragment>", [
           "{",
@@ -1174,7 +902,7 @@
           // what a flood stood on, or a drawdown laid bare
           "  float mk = 1.0 - smoothstep(-0.25, 0.0, gy - uShoreMark); shWet = max(shWet, mk); damp = max(damp, mk);",
           "  float under = smoothstep(0.0, -1.5, shUp), soak = max(damp * 0.72, shWet);",
-          "  vec3 mul; cbzSand(vShW.xz, shFp, uSandK.x * mix(0.20 * (1.0 - 0.85 * shWet), 0.5, under), uSandK.y * (1.0 - damp), normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
+          "  vec3 mul; cbzShoreSand(vShW, shD, shFp, uSandK.x * mix(1.0 - 0.95 * max(shWet, damp * 0.8), 0.5, under), uSandK.y * (1.0 - damp), under, normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
           "  mul = mix(mul, vec3(1.0) + (mul - 1.0) * 0.45, soak);",
           "  shSl *= mix(1.0, 0.16, shWet * (1.0 - under)) * shK;",
           // water in the pores: darker and a little redder, and the grain goes quiet
@@ -1221,6 +949,7 @@
           "  float sp = cbzGGX(max(dot(N, H), 0.0), m * m) * cbzSchlick(max(dot(V, H), 0.05)) * max(dot(N, uGlintDir), 0.0) / 0.35;",
           "  gl_FragColor.rgb = mix(gl_FragColor.rgb, cbzSky(reflect(-V, N), m), F0 * gloss);",
           "  gl_FragColor.rgb += uGlintRad * min(sp, 6.0) * gloss * 0.35;",
+          "  if (shWet < 0.5) gl_FragColor.rgb += min(lit, vec3(3.0)) * cbzSandGlint(vShW.xz, shFp, H) * (shK * (1.0 - 2.0 * shWet));",
           "  if (shFoam > 0.01) { vec4 fo = cbzFoamLook(vShW.xz * 1.6, shFoam, Ng, shFp, uShoreT); fo.rgb /= max(uKeyRad * max(dot(Ng, uKeyDir), 0.0) + uSkyAmb * (0.55 + 0.45 * Ng.y), vec3(0.02)); gl_FragColor.rgb = mix(gl_FragColor.rgb, lit * min(fo.rgb, vec3(1.0)), fo.a * shK * over); }",
           "}",
           "#include <tonemapping_fragment>",
@@ -1362,15 +1091,15 @@
   };
   const NOB = new THREE.Vector4(0, 0, 1, 1);
   CBZ.shoreLand = function (mat, opts) {
-    const S0 = (opts && opts.sand) || [0.4, 0.33, 0.23], own = CBZ.sandUniforms({ uShSand: { value: new THREE.Vector3(S0[0], S0[1], S0[2]) } });
-    chain(mat, "cbzCoast2", function (sh) {
+    const S0 = (opts && opts.sand) || [0.4, 0.33, 0.23], own = sandUniforms({ uShSand: { value: new THREE.Vector3(S0[0], S0[1], S0[2]) } });
+    chain(mat, "cbzCoast3" + CBZ.sandLook.key, function (sh) {
       Object.assign(sh.uniforms, U, strips, FAR, own, { uPixAng: CBZ.waterLightUniforms().uPixAng });
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vShW;")
         .replace("#include <project_vertex>", "#include <project_vertex>\n vShW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = sh.fragmentShader
         .replace("#include <common>", "#include <common>\nvarying vec3 vShW;\nuniform float uPixAng;\nuniform vec4 uStripB;\nuniform vec3 uShSand;\nuniform sampler2D uSeaLandMask;\nuniform vec4 uSeaLandBounds;\nuniform float uSeaRamp;\n" +
-          CBZ.shoreGLSL() + "\n" + SAND_GLSL + "\nvec2 shSl = vec2(0.0);")
+          CBZ.shoreGLSL() + "\n" + sandGLSL() + "\nvec2 shSl = vec2(0.0);")
         .replace("#include <alphamap_fragment>", [
           "{",
           "  vec2 p = vShW.xz; vec4 F = cbzShoreAt(p); float e0 = cbzShE0;",
@@ -1386,7 +1115,7 @@
           "    vec3 E = cameraPosition - vShW; float D = length(E), fp = max(D * uPixAng / max(E.y / D, 0.08), 0.0005);",
           "    float n = cbzFray(p), aw = 0.05 + min(0.4, fp), w = (-F.x - " + gn(IN1 + 0.5) + ") / 12.0 + (cbzSdN(p * 0.045) - 0.5) * 0.7 * smoothstep(" + gn(IN1) + ", " + gn(IN1 + 6) + ", -F.x);",
           "    float k = bk * (1.0 - smoothstep(n - aw, n + aw, w * 1.4 - 0.2));",
-          "    vec3 mul; cbzSand(p, fp, 0.16, 0.45, normalize(F.yz + vec2(0.35, 0.1)), mul, shSl);",
+          "    vec3 mul; cbzShoreSand(vShW, D, fp, 0.6, 0.45, 0.0, vec2(1.0, 0.0), mul, shSl);",
           "    diffuseColor.rgb = mix(diffuseColor.rgb, uShSand * mul, k); shSl *= k;",
           "  }",
           "}",

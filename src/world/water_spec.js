@@ -1591,7 +1591,7 @@
     "    float lit = 1.0, sky2 = 1.0, lod = log2(fp + 0.001);",
     "    if (fp < 0.06 && dot(cbzBedR, cbzBedR) > 0.0) {",
     "      vec2 q = vec2(bp.x * cbzBedR.y - bp.y * cbzBedR.x, dot(bp, cbzBedR)) + (vec2(cbzSNoise(bp * 0.53 + 7.7), cbzSNoise(bp * 0.11)) - 0.5) * 1.6;",
-    "      vec2 r = textureLod(uCaustic, q / 3.0, max(0.0, lod + 6.4)).ba;",
+    "      vec2 r = textureLod(uCaustic, q / 4.8, max(0.0, lod + 5.74)).ba;",
     "      float rk = 0.4 * smoothstep(0.25, 0.6, cbzSNoise(bp * 0.19 + 3.3)) * (1.0 - smoothstep(0.03, 0.06, fp)), rs = (r.x * 1.6 - 0.8) * rk;",
     "      lit = max(0.0, 1.0 - rs * dot(L.xz, cbzBedR) / max(0.25, L.y)) * inversesqrt(1.0 + rs * rs); sky2 = 1.0 + (r.y - 0.667) * 0.9 * rk;",
     "    }",
@@ -2182,7 +2182,7 @@
      square metre of surface falls on the bed as a net of bright lines with dim
      rooms between. Rays are sent down through two different patches of ripples
      and counted where they land: R and G hold the two nets (light / 6, mean 1).
-     B and A are sand ripples (world/water_shore.js), slope and open sky, for
+     B and A are sand ripples (world/sand_look.js), slope and open sky, for
      the bed a sheet of water has to imagine under itself. */
   let causticTex = null;
   CBZ.waterCausticTexture = function () {
@@ -2212,8 +2212,14 @@
       for (let i = 0; i < N * N; i++) { D[i] = Math.min(6, D[i] * per); sum += D[i]; }
       for (let i = 0; i < N * N; i++) data[i * 4 + c] = Math.min(255, Math.round(D[i] * N * N / sum * 42.5));
     }
-    const rip = CBZ.sandRipples().image.data;
-    for (let i = 0; i < N * N; i++) { data[i * 4 + 2] = rip[i * 4 + 1]; data[i * 4 + 3] = rip[i * 4 + 2]; }
+    // (that picture's waves run along its rows, and here they lie across: read turned. Their height is their slope, summed)
+    const rip = CBZ.sandLook.bytes(), H = new Float32Array(N);
+    for (let x = 0; x < N; x++) {
+      let h = 0, m = 0;
+      for (let y = 0; y < N; y++) { const g = rip[(x * N + y) * 4] / 127.5 - 1; data[(y * N + x) * 4 + 2] = Math.round(127.5 + 62 * g); H[y] = h += g; m += h / N; }
+      const drift = h / N;
+      for (let y = 0; y < N; y++) data[(y * N + x) * 4 + 3] = Math.max(0, Math.min(255, Math.round(170 + 44 * (H[y] - m - drift * (y - N / 2)))));
+    }
     causticTex = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
     causticTex.wrapS = causticTex.wrapT = THREE.RepeatWrapping;
     causticTex.magFilter = THREE.LinearFilter;

@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 456
+     Natural Disaster Survival, standing alone: index.html minus the 455
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -479,6 +479,7 @@ document.body.appendChild(b);}}catch(e){}})();
      that puts rockscliffs.js's fractured boulders on the mountains one can walk on.
      MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale). -->
 <!-- What snow and sand are, and the shape of the dunes, both worlds: read by city/biome_desert.js, textures_surface.js, frontier/ and the ground's own skin below. -->
+<script src="src/world/sand_look.js?v=sand1227b"></script>
 <script src="src/world/snow_look.js?v=sand1227b"></script>
 <!-- mountains carved by water, ice and rockfall, their skin and their drawing: Frontier's Frostback Range and Gang City's Mercy Range -->
 <script src="src/world/mountain_carve.js?v=mtn1227"></script>

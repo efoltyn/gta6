@@ -13,14 +13,10 @@
    read MAP.groundAt, so the shape below is real cover, not paint.
 
    FOUR FORMS, ONE WINDOW.
-     dune   SAND. Real dune morphology from one wind. Transverse ridges every
-            ~118 m whose crest line bends into barchanoid crescents (horns
-            trailing DOWNWIND, cusps between them), and where the sand supply
-            runs low the ridge breaks into separate BARCHANS with flat lag
-            pans between. Each dune has a long windward (stoss) slope at
-            ~11.5 deg that steepens over the brink, a SHARP crest, and a
-            slip face at the angle of repose, 32 deg, ending in a small
-            avalanche apron. Crest heights run 2.5-12 m.
+     dune   SAND. The game's own dunes (world/dunes.js), the little ones: crescents
+            with their horns down the wind, some alone on the flat, most of them
+            run together into a scalloped line. A long back, a brink as sharp as
+            a fold, a slip face at the angle of repose. One to four metres high.
      drift  SNOW. The same wind making softer forms: lower drifts with a
             rounded brink and a 26 deg lee over a long swell, plus drift
             tails in the lee of every rock and wall (ground.js drift()).
@@ -152,7 +148,7 @@ function foldSeg(ax, az, bx, bz, fn) {
    toward so the horizon matches the window. */
 const ERG_PAL = {
   sand:   { form: "dune",  surface: "sand", sand: 0xb08a5c, crest: 0xbd986a, trough: 0x9a774e, slip: 0xb38e60, pan: 0x927c5e,
-            amp: 0.4, tint: null, tuft: 0x9a8a5a, tufts: 0, rough: 0.96 },
+            amp: 0.5, tint: null, tuft: 0x9a8a5a, tufts: 0, rough: 0.96 },
   snow:   { form: "drift", surface: "snow", sand: 0xe4e9ee, crest: 0xf4f7fa, trough: 0xd1d9e1, slip: 0xc7d3df, pan: 0xd6dce1,
             amp: 1, tint: [0.88, 0.91, 0.94], tuft: 0x857e6c, tufts: 160, rough: 0.72 },
   grass:  { form: "roll",  surface: "grass", sand: 0x6c8744, crest: 0x7a9650, trough: 0x5c763a, slip: 0x6c8744, pan: 0x8b8758,
@@ -184,13 +180,13 @@ function duneWeight(x, z) {
   return 1 - t * t * (3 - 2 * t);
 }
 
-/* ---- THE DUNE: one crest k at along-wind coordinate u, across-wind v. ----
+/* ---- THE DRIFT: one crest k at along-wind coordinate u, across-wind v. ----
    The crest's height comes from the sand supply along it; low supply turns a
    ridge into a chain of crescents (barchans), high supply into a transverse
    ridge with only a sinuous crest. Module scratch (no allocation per call:
    this runs on every terrain-sight sample). */
 let _cH = 0, _cU = 0;
-function duneCrest(k, v, amp, snow) {
+function duneCrest(k, v, amp) {
   // supply: this crest's own run, over a regional field — part of the
   // window is a barchan field, part a train of transverse ridges
   const loc = vn2(v * 0.0052 + k * 3.7, k * 0.61, 41), reg = vn2(k * 0.18, v * 0.0017, 39);
@@ -199,7 +195,7 @@ function duneCrest(k, v, amp, snow) {
   let t = v / Lb + hash2(k, 3, 47); t -= Math.floor(t);
   const c = Math.pow(Math.sin(Math.PI * t), 0.7);
   let iso = 1.35 - 1.7 * S; iso = iso < 0 ? 0 : iso > 1 ? 1 : iso;
-  const H = (snow ? 1.2 + 4 * S : 2 + 6 * S) * (1 - iso + iso * c) * amp;
+  const H = (1.2 + 4 * S) * (1 - iso + iso * c) * amp;
   const warp = (vn2(v * 0.008 + k * 5.1, k * 0.3, 17) - 0.5) * 44 + (vn2(v * 0.03, k * 0.7 + 1, 29) - 0.5) * 9;
   _cH = H;
   _cU = k * DUNE.lam + warp + (1 - c) * (6 + 14 * iso);
@@ -210,8 +206,8 @@ function duneCrest(k, v, amp, snow) {
    interpolation: the ground function every sight line samples every 3 m
    costs ~60 ns instead of ~1 us. Off the table it computes directly. */
 function duneTable() {
-  const P = DUNE.pal, snow = P.form === "drift", amp = P.amp == null ? 1 : P.amp;
-  const key = DUNE.cx + "," + DUNE.cz + "," + P.form + "," + amp + "," + DUNE.phase;
+  const P = DUNE.pal, amp = P.amp == null ? 1 : P.amp;
+  const key = DUNE.cx + "," + DUNE.cz + "," + amp + "," + DUNE.phase;
   if (DUNE.tab && DUNE.tab.key === key) return DUNE.tab;
   const u0 = DUNE.cx * DUNE.wx + DUNE.cz * DUNE.wz - DUNE.phase, v0 = -DUNE.cx * DUNE.wz + DUNE.cz * DUNE.wx;
   const R = DUNE.half * 1.5;
@@ -219,23 +215,43 @@ function duneTable() {
   const vMin = Math.floor(v0 - R), nV = Math.ceil(2 * R) + 2;
   const H = new Float32Array(nK * nV), U = new Float32Array(nK * nV);
   for (let a = 0; a < nK; a++) for (let b = 0; b < nV; b++) {
-    duneCrest(k0 + a, vMin + b, amp, snow);
+    duneCrest(k0 + a, vMin + b, amp);
     H[a * nV + b] = _cH; U[a * nV + b] = _cU;
   }
-  return (DUNE.tab = { key: key, k0: k0, nK: nK, vMin: vMin, nV: nV, H: H, U: U, snow: snow, amp: amp });
+  return (DUNE.tab = { key: key, k0: k0, nK: nK, vMin: vMin, nV: nV, H: H, U: U, amp: amp });
 }
 function crestAt(T, k, v) {
   const a = k - T.k0, fb = v - T.vMin, b = Math.floor(fb);
-  if (a < 0 || a >= T.nK || b < 0 || b >= T.nV - 1) { duneCrest(k, v, T.amp, T.snow); return; }
+  if (a < 0 || a >= T.nK || b < 0 || b >= T.nV - 1) { duneCrest(k, v, T.amp); return; }
   const t = fb - b, i = a * T.nV + b;
   _cH = T.H[i] + (T.H[i + 1] - T.H[i]) * t;
   _cU = T.U[i] + (T.U[i + 1] - T.U[i]) * t;
 }
 const DS = { h: 0, lee: 0, crest: 0, trough: 0, frac: 0 };     // the last sample's anatomy
-function duneShape(x, z, amp, snow) {
+const _dl = { h: 0, d: 0, c: 0, m: 0 };
+function anatomy(h, H, d, lee) {
+  DS.lee = lee;
+  DS.crest = Math.exp(-Math.abs(d) / (d > 0 ? 2.5 : 6));
+  DS.trough = h < 0.6 ? 1 - h / 0.6 : 0;
+  DS.frac = h / Math.max(0.5, H);
+}
+// (a battlefield's are smaller than a desert's and closer together: rows some seventy metres apart)
+const LOW = 0.62;
+function lowDune(u, v, amp) {
+  const h = CBZ.dunes.low(u / LOW, v / LOW, amp, _dl) * LOW;
+  _dl.d *= LOW; _dl.c *= LOW;
+  return h;
+}
+function duneShape(x, z, amp) {
+  const u = x * DUNE.wx + z * DUNE.wz - DUNE.phase, v = -x * DUNE.wz + z * DUNE.wx, h = lowDune(u, v, amp);
+  anatomy(h, _dl.c, _dl.d, _dl.d > 0 && _dl.d * CBZ.dunes.TS < _dl.c ? 1 : 0);
+  // (so that no flat is a perfect plane: a low lump, and the base level)
+  return h - 2.8 + (vn2(x * 0.045, z * 0.045, 53) - 0.5) * 0.5;
+}
+function driftShape(x, z) {
   const u = x * DUNE.wx + z * DUNE.wz - DUNE.phase, v = -x * DUNE.wz + z * DUNE.wx;
   const k0 = Math.floor(u / DUNE.lam);
-  const TL = snow ? 0.53 : 0.6249;                 // tan(26 deg) snow lee, tan(32 deg) angle of repose
+  const TL = 0.53;                                 // tan(26 deg)
   const T = duneTable();
   let best = 0, bH = 1, bdu = 1e9, blee = 0;
   for (let k = k0 - 1; k <= k0 + 1; k++) {
@@ -250,23 +266,18 @@ function duneShape(x, z, amp, snow) {
       const t = 1 + du / Lw;
       h = H * t * t * (1.55 - 0.55 * t);            // the stoss: concave foot, convex brink
     } else {
-      const rc = snow ? 3 : 0.35;                    // sand breaks sharp; snow rounds over
+      const rc = 3;                                  // (snow rounds over)
       const lin = du < rc ? H - du * du * TL / (2 * rc) : H - TL * (du - rc * 0.5);
-      const a0 = H * 0.1;                            // the avalanche apron at the toe
+      const a0 = H * 0.1;                            // the apron at the toe
       h = lin > a0 ? lin : a0 * Math.exp((lin - a0) / a0);
       if (h < 0.02) continue;
       lee = lin > a0 ? 1 : Math.max(0, lin / a0);
     }
     if (h > best) { best = h; bH = H; bdu = du; blee = lee; }
   }
-  DS.lee = blee;
-  DS.crest = Math.exp(-Math.abs(bdu) / (bdu > 0 ? 2.5 : 6));
-  DS.trough = best < 0.6 ? 1 - best / 0.6 : 0;
-  DS.frac = best / Math.max(0.5, bH);
+  anatomy(best, bH, bdu, blee);
   // so no slope is a perfect plane: a low cross-lump, and the base level
-  const lump = (vn2(x * 0.045, z * 0.045, 53) - 0.5) * 0.5;
-  const swell = snow ? (vn2(x * 0.0034, z * 0.0034, 59) - 0.5) * 2 : 0;
-  return best - (snow ? 1.6 : 2.8) + lump + swell;
+  return best - 1.6 + (vn2(x * 0.045, z * 0.045, 53) - 0.5) * 0.5 + (vn2(x * 0.0034, z * 0.0034, 59) - 0.5) * 2;
 }
 function rollShape(x, z, amp) {
   DS.lee = 0; DS.crest = 0; DS.trough = 0;
@@ -286,33 +297,41 @@ function duneDetail(x, z) {
   const amp = P.amp == null ? 1 : P.amp;
   let h;
   if (P.form === "roll") h = rollShape(x, z, amp);
-  else h = duneShape(x, z, amp, P.form === "drift");
+  else h = P.form === "drift" ? driftShape(x, z) : duneShape(x, z, amp);
   DS.h = h * w;
   return DS.h;
 }
-/* CREST LINES, for the blowing sand: every crest over 2.5 m inside the box,
-   walked along its length. */
+/* CREST LINES, for the blowing sand: the tall crests inside the box, walked
+   along their length. */
 function duneCrests(cx, cz, hx, hz, step) {
   const out = [];
   if (!DUNE.pal || DUNE.pal.form === "roll") return out;
-  const P = DUNE.pal, snow = P.form === "drift";
+  const P = DUNE.pal, amp = P.amp == null ? 1 : P.amp;
   const u0 = cx * DUNE.wx + cz * DUNE.wz - DUNE.phase, v0 = -cx * DUNE.wz + cz * DUNE.wx;
   const R = Math.max(hx, hz);
-  for (let k = Math.floor((u0 - R) / DUNE.lam) - 1; k <= Math.floor((u0 + R) / DUNE.lam) + 1; k++) {
-    for (let v = v0 - R; v <= v0 + R; v += step) {
-      duneCrest(k, v, P.amp == null ? 1 : P.amp, snow);
-      if (_cH < (snow ? 1.6 : 2.5)) continue;
-      const cu = _cU + DUNE.phase, x = cu * DUNE.wx - v * DUNE.wz, z = cu * DUNE.wz + v * DUNE.wx;
-      if (Math.abs(x - cx) > hx || Math.abs(z - cz) > hz) continue;
-      // on a turned field the crests are the kept half's, twice (the far
-      // half's own crest train is not the ground there any more)
-      if (FOLD.ground && (x - FOLD.cx) * FOLD.src < FOLD.seam) continue;    // the blend band has no clean crest
-      out.push({ x: x, z: z, y: MAP_GROUND(x, z), h: _cH });
-      if (FOLD.ground) {
-        const mx = 2 * FOLD.cx - x, mz = 2 * FOLD.cz - z;
-        if (Math.abs(mx - cx) <= hx && Math.abs(mz - cz) <= hz) out.push({ x: mx, z: mz, y: MAP_GROUND(mx, mz), h: _cH });
-      }
+  const put = function (cu, v, H) {
+    const x = (cu + DUNE.phase) * DUNE.wx - v * DUNE.wz, z = (cu + DUNE.phase) * DUNE.wz + v * DUNE.wx;
+    if (Math.abs(x - cx) > hx || Math.abs(z - cz) > hz) return;
+    // on a turned field the crests are the kept half's, twice (the far
+    // half's own crest train is not the ground there any more)
+    if (FOLD.ground && (x - FOLD.cx) * FOLD.src < FOLD.seam) return;    // the blend band has no clean crest
+    out.push({ x: x, z: z, y: MAP_GROUND(x, z), h: H });
+    if (FOLD.ground) {
+      const mx = 2 * FOLD.cx - x, mz = 2 * FOLD.cz - z;
+      if (Math.abs(mx - cx) <= hx && Math.abs(mz - cz) <= hz) out.push({ x: mx, z: mz, y: MAP_GROUND(mx, mz), h: H });
     }
+  };
+  if (P.form === "drift") {
+    for (let k = Math.floor((u0 - R) / DUNE.lam) - 1; k <= Math.floor((u0 + R) / DUNE.lam) + 1; k++) {
+      for (let v = v0 - R; v <= v0 + R; v += step) { duneCrest(k, v, amp); if (_cH >= 1.6) put(_cU, v, _cH); }
+    }
+    return out;
+  }
+  // (a brink lies where one step down the wind is still on the back and the next is past it)
+  for (let v = v0 - R; v <= v0 + R; v += step) for (let u = u0 - R, was = 1; u <= u0 + R; u += 4) {
+    lowDune(u, v, amp);
+    if (was <= 0 && _dl.d > 0 && _dl.d < 5 && _dl.c >= 1.8) put(u - _dl.d / Math.sqrt(1 - _dl.m * _dl.m), v, _dl.c);
+    was = _dl.d;
   }
   return out;
 }
@@ -526,6 +545,7 @@ function ergSurfaceGLSL(form, surface) {
     "  diffuseColor.rgb = pow(col, vec3(1.72)) * 1.04;\n" +
     tail;
 }
+const ERG_FLAT = [1e4, 2e4];    // this whole basin is low ground: gravel lies bare on any flat of it
 let ERG_CANOPY = null;      // the forest's canopy-cover texture (forest.js fills it)
 function ergMaterial(P) {
   // PER-PIXEL, LAMBERT-BRIGHT: Phong lights per fragment (so the ripples
@@ -572,7 +592,7 @@ function ergMaterial(P) {
       turfOn ? "turf = groundTurf(vEW.xz, dist, 0.35);" : "turf = vec3(0.92 + 0.16 * egN(rel * 0.043) + 0.08 * (egN(vEW.xz * 0.6) - 0.5) * kF);");
     sh.fragmentShader = "varying vec4 vED;\nvarying vec3 vEW;\nuniform vec2 uC;\nuniform vec2 uW;\nuniform vec2 uF;\n" +
       "uniform sampler2D uCanopy;\nuniform vec4 uCanopyR;\nuniform vec4 uParcel;\nuniform sampler2D uParcelT;\n" +
-      ERG_GLSL + "\n" + (surface === "sand" ? ergPaintGLSL() : "") +
+      ERG_GLSL + "\n" +
       // grid line (i, j) of the parcels, pushed: the texel's B is the column's push, A the row's
       "vec2 pEdge(vec2 ij) { vec4 t = texture2D(uParcelT, (clamp(ij + 8.0, 0.0, 15.0) + 0.5) / 16.0);\n" +
       "  return ij * uParcel.yz + (vec2(t.b, t.a) - 0.5) * uParcel.w * uParcel.yz; }\n" +
@@ -580,14 +600,6 @@ function ergMaterial(P) {
       sh.fragmentShader
         .replace("void main() {", "void main() {\n  float vSpark = 0.0; float vShade = 1.0;")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + surf)
-        /* the skin's own colours (crest, trough) survive only as a ratio on top
-           of the world's paint, and even that fades out over the last 300 m, so
-           from the air there is no square */
-        .replace("#include <alphamap_fragment>", (surface === "sand" ?
-          "{ float e = smoothstep(" + (DUNE.R0 * 0.45).toFixed(1) + ", " + (DUNE.R1 - 40).toFixed(1) + ", length(vEW.xz - uC));" +
-          " vec3 rel = clamp(diffuseColor.rgb / " + (function () { const c = new THREE.Color((DUNE.pal || ERG_PAL.sand).sand); return "vec3(" + c.r.toFixed(4) + "," + c.g.toFixed(4) + "," + c.b.toFixed(4) + ")"; })() + ", 0.6, 1.4);" +
-          " diffuseColor.rgb = ergPaint(" + ergSandBase(DUNE.pal || ERG_PAL.sand) + ", vEW.xz) * mix(mix(vec3(1.0), rel, 0.3), vec3(1.0), e); }\n" : "") +
-          "#include <alphamap_fragment>")
         // dappled shade is light the canopy took away: it darkens what the sun
         // and sky put on the floor, both
         .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" +
@@ -595,38 +607,10 @@ function ergMaterial(P) {
         .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);\n#include <tonemapping_fragment>");
   };
   mat.customProgramCacheKey = function () { return "npcwar-erg7-" + form + "-" + surface + (turfOn ? "t" : ""); };
-  if (surface === "sand" && CBZ.sandSkin) CBZ.sandSkin(mat, { wind: [DUNE.wx, DUNE.wz], ripple: 0.4, tread: 0.3 });
+  if (surface === "sand") CBZ.sandLook.dress(mat, { flat: ERG_FLAT });
   if (CBZ.battleGround) CBZ.battleGround.patchTerrain(mat);
   return mat;
 }
-/* THE DESERT'S PAINT, one function for every sand ground mesh (the world's
-   plane AND the battlefield's own skin), so the two cannot differ in tone. */
-function ergPaintGLSL() {
-  return "float ergH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n" +
-    "float ergN(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);" +
-    " return mix(mix(ergH(i), ergH(i + vec2(1.0, 0.0)), f.x), mix(ergH(i + vec2(0.0, 1.0)), ergH(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
-    "float ergF(vec2 p) { float a = 0.5, s = 0.0; for (int k = 0; k < 4; k++) { s += a * ergN(p); p = p * 2.03 + vec2(17.0, 9.0); a *= 0.5; } return s / 0.9375; }\n" +
-    "vec3 ergPaint(vec3 sc, vec2 w) {" +
-        " vec2 wp = w + 260.0 * (vec2(ergF(w * 0.0014), ergF(w * 0.0014 + 31.0)) - 0.5);" +
-    " float big = ergF(wp * 0.0008 + 5.0);" +
-    " float pav = smoothstep(0.42, 0.66, big);" +
-    " float dn = 1.0 - smoothstep(0.36, 0.5, big);" +
-    " float saw = fract((wp.x * 0.83 + wp.y * 0.55) / 90.0 + 3.0 * ergF(w * 0.0026));" +
-    " float duneL = mix(0.96, 1.05, smoothstep(0.0, 0.7, saw)) - 0.07 * smoothstep(0.7, 0.8, saw) * (1.0 - smoothstep(0.9, 1.0, saw));" +
-    " float wash = 1.0 - smoothstep(0.0, 0.035, abs(ergF(wp * 0.0022 + 9.0) * 2.0 - 1.0));" +
-    " float trk = 0.0;" +
-    " for (int k = 0; k < 3; k++) { float a = 0.5 + float(k) * 1.13; vec2 d = vec2(cos(a), sin(a));" +
-    "   float c = dot(w, vec2(-d.y, d.x)) + 55.0 * ergN(vec2(dot(w, d) * 0.0018, float(k) * 7.0)) + float(k) * 211.0;" +
-    "   float per = 1300.0 + float(k) * 470.0; float q = abs(fract(c / per) - 0.5) * per;" +
-    "   trk = max(trk, (1.0 - smoothstep(1.5, 4.5, abs(q - 6.0))) * step(0.35, ergN(vec2(floor(c / per) * 3.1, dot(w, d) * 0.0006)))); }" +
-    " sc *= mix(1.0, duneL, dn);" +
-    " sc = mix(sc, sc * vec3(0.8, 0.78, 0.76), pav * (0.5 + 0.5 * ergF(w * 0.017)));" +
-    " sc = mix(sc, sc * vec3(1.08, 1.07, 1.05), wash * 0.6);" +
-    " sc = mix(sc, sc * vec3(1.14, 1.13, 1.1), trk);" +
-    " sc *= 0.95 + 0.1 * ergF(w * 0.06);" +
-    " return sc; }\n";
-}
-function ergSandBase(P) { const c = new THREE.Color(P.sand); return "vec3(" + [c.r * 0.9, c.g * 0.895, c.b * 0.88].map(function (v) { return v.toFixed(4); }).join(",") + ")"; }
 /* THE SKIN IS THE GROUND. Until this wave the men stood on the analytic
    height function and the eye saw a mesh sampled from it every 2-4 m: two
    different surfaces. Between vertices the triangles cut every corner, so on
@@ -832,33 +816,18 @@ function ergSkin(world) {
       sh.vertexShader = "varying vec3 vHoleW;\n" + sh.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\nvHoleW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "varying vec3 vHoleW;\nuniform vec3 uHole;\nuniform vec2 uHoleW;\n" +
-        ergPaintGLSL() +
         sh.fragmentShader.replace("void main() {",
         "void main() {\n { vec2 d = vHoleW.xz - uHole.xy; vec2 q = vec2(dot(d, uHoleW), dot(d, vec2(-uHoleW.y, uHoleW.x)));\n" +
         "   if (abs(q.x) < uHole.z && abs(q.y) < uHole.z) discard; }")
-        // the erg beyond the skin wears the skin's sand, so the rim has no seam
         // (the salt pan and the mountains past the dune ring keep their own)
         .replace("#include <color_fragment>", "#include <color_fragment>\n" +
           "diffuseColor.rgb *= mix(vec3(0.9, 0.78, 0.65), vec3(1.0), smoothstep(2650.0, 2900.0, length(vHoleW.xz)));" +
-          // ON THE SAND THE WHOLE BASIN IS SAND. The desert world's own floor is
-          // painted in patches (a salt pan, a dry sea bed, an orange plain) and
-          // from an aircraft those read as flat coloured polygons. Everything
-          // below the mountains wears the erg's sand, mottled at the scale of
-          // kilometres so it is not one flat tone; the mountains are the same stone, darker.
-          (P.surface === "sand" ? "\n{ float mt = smoothstep(20.0, 150.0, vHoleW.y);" +
-            " vec3 sc = vec3(" + (function () { const c = new THREE.Color(P.sand); return [c.r * 0.9, c.g * 0.895, c.b * 0.88].map(function (v) { return v.toFixed(4); }).join(","); })() + ");" +
-            /* THE DESERT OF 1991, FROM THE AIR. Southern Iraq and Kuwait are
-               not a postcard of dunes: a flat pale plain to the haze, nothing
-               standing on it. What the gun-camera film shows is tone and
-               tracks: broad faint patches of darker gravel, low sand ripples
-               you only just see, a few pale dry washes, and the long straight
-               scars of vehicle tracks crossing each other. Barren, not blank. */
-            " sc = ergPaint(sc, vHoleW.xz);" +
-            " diffuseColor.rgb = mix(sc, sc * vec3(0.8, 0.79, 0.8), mt); }" : "") +
           (P.tint ? "\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(" + P.tint.map(function (v) { return v.toFixed(3); }).join(",") +
             "), 0.82 * (1.0 - smoothstep(2650.0, 2900.0, length(vHoleW.xz))));" : ""));
     };
     T.material.needsUpdate = true;
+    // on the sand the whole basin is that sand, so the skin's rim has no seam; the mountains are the same stone, darker
+    if (P.surface === "sand") CBZ.sandLook.dress(T.material, { flat: ERG_FLAT, tone: "mix(vec3(1.0), vec3(0.8, 0.79, 0.8), smoothstep(20.0, 150.0, vSandP.y))" });
   }
   // THE CITY LEAVES THE HORIZON. The desert world is a basin with a 200-tower
   // downtown in the middle of it, and from the erg every low shot framed a
