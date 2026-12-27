@@ -18,8 +18,8 @@
 
    SIXTEEN HERITAGES, each a coherent look with real variation inside it —
    a skin RANGE (neighbouring groups overlap, as they do in life), hair colour
-   + style odds, bald odds, facial-hair odds, eye colours, nose / lips / lid
-   weights, grey-hair odds, tattoo odds + which INK SETS, and how likely the
+   + style odds, bald odds, facial-hair odds, eye colours, a measured face of
+   its own (entities/faces.js), grey-hair odds, tattoo odds + which INK SETS, and how likely the
    jumpsuit top is tied at the waist over a tank (the only way arm ink shows).
    The weights are the shape of a US state prison's men: ~33% Black, ~30%
    White, ~24% Hispanic, ~4% Asian, and the rest.
@@ -80,9 +80,9 @@
   // ---- the catalogue -------------------------------------------------------
   // car      the yard car he rides with (one of CARS)
   // weight   share of the anonymous crowd (US state-prison shape, men only; sums to 100)
-  // skins    the RANGE — every roll picks one, so brothers still differ. The
-  //          game's exposure lifts every tone ~a stop, so ranges start darker
-  //          than the hex suggests.
+  // skins    the RANGE — every roll picks one, so brothers still differ. As
+  //          skin is measured: pale is pink, olive is yellowest in the middle,
+  //          the darkest is nearly without colour. (They were all one orange.)
   // hair     colour pool; styles: weighted character.js HAIR_STYLES ids
   // bald     odds of a shaved head (no hair mesh at all)
   // beard    odds per facial-hair style (character.js c.beard), first hit wins
@@ -90,115 +90,127 @@
   // ink      odds of tattoos at all; sets: which ink set when inked
   // tank     odds the jumpsuit top is tied at the waist over a tank (bare arms)
   // eyes     weighted eye colours (names from CBZ.human.eyeColours)
-  // nose     weights for [narrow, medium, broad] (character.js head variants)
-  // lips     odds of fuller lips
-  // lids     weights for [round, almond, hooded/monolid] (character.js c.eyeShape)
+  // her      which row of HERS a woman's hair comes from
+  // The face itself (nose, lips, lids, jaw) is entities/faces.js: a measured
+  // face per heritage and sixty-one brothers and sisters of it (look.face).
   const BLACKHAIR = [0x141010, 0x1a120c, 0x0d0b0a];
   const H = {
     // ---------------------------------------------------------------- BLACK CAR
     black: { name: "Black", car: "black", weight: 29,
-      skins: [0x8a5e3e, 0x7a5236, 0x6b4a32, 0x5a3c28, 0x4a3020, 0x3c2618, 0x2e1c12],
-      hair: BLACKHAIR, styles: [["buzz", 5], ["short", 2], ["crop", 2], ["curly", 2], ["afro", 1], ["locs", 1.5]],
+      skins: [0x875f46, 0x78533d, 0x6b4a37, 0x583d2e, 0x473126, 0x38271f, 0x2a1d18],
+      hair: BLACKHAIR, styles: [["buzz", 5], ["short", 2], ["crop", 2], ["curly", 2], ["afro", 1], ["locs", 1.5]], her: "coily",
       bald: 0.20, beard: { full: 0.20, goatee: 0.28, moustache: 0.06, stubble: 0.15 }, grey: 0.07,
       ink: 0.50, sets: [["block", 3], ["script", 3], ["chest", 2], ["teardrop", 1], ["web", 0.5]], tank: 0.38,
-      eyes: [["dark", 8], ["brown", 2]], nose: [1, 3, 6], lips: 0.70, lids: [4, 5, 1] },
+      eyes: [["dark", 8], ["brown", 2]] },
     caribbean: { name: "Afro-Caribbean (Jamaican / Haitian)", car: "black", weight: 4,
-      skins: [0x6b4a32, 0x5a3c28, 0x4a3020, 0x3c2618, 0x2e1c12, 0x241610],
-      hair: BLACKHAIR, styles: [["locs", 5], ["buzz", 3], ["short", 2], ["afro", 1], ["curly", 1]],
+      skins: [0x6b4a37, 0x583d2e, 0x473126, 0x38271f, 0x2a1d18, 0x231611],
+      hair: BLACKHAIR, styles: [["locs", 5], ["buzz", 3], ["short", 2], ["afro", 1], ["curly", 1]], her: "coily",
       bald: 0.10, beard: { full: 0.28, goatee: 0.18, stubble: 0.18 }, grey: 0.06,
       ink: 0.35, sets: [["script", 3], ["block", 1], ["chest", 1]], tank: 0.35,
-      eyes: [["dark", 8], ["brown", 2]], nose: [1, 3, 6], lips: 0.72, lids: [4, 5, 1] },
+      eyes: [["dark", 8], ["brown", 2]] },
     // ---------------------------------------------------------------- WHITE CAR
     white: { name: "White", car: "white", weight: 25,
-      skins: [0xeebd98, 0xf5d3b3, 0xf0c39a, 0xe8c39a, 0xe8b58c, 0xe8b096, 0xd9b08e],
+      skins: [0xe6beae, 0xeeccbf, 0xe9c4b5, 0xe7c1b2, 0xe0b6a4, 0xdeb3a0, 0xdbae9a],
       hair: [0x4a3526, 0x2a2018, 0x7a4a2e, 0x8f7350, 0x7a3f24, 0x8c7a68, 0x5a4636],
-      styles: [["short", 4], ["crop", 3], ["buzz", 4], ["long", 1], ["pony", 0.4]],
+      styles: [["short", 4], ["crop", 3], ["buzz", 4], ["long", 1], ["pony", 0.4]], her: "wavy",
       bald: 0.18, beard: { full: 0.22, goatee: 0.20, stubble: 0.22, moustache: 0.08 }, grey: 0.10,
       ink: 0.55, sets: [["web", 2], ["script", 2], ["blackwork", 1.5], ["teardrop", 0.5]], tank: 0.40,
-      eyes: [["brown", 3], ["hazel", 2], ["blue", 3], ["green", 1.5], ["grey", 1]], nose: [4, 5, 1], lips: 0.15, lids: [3, 6, 1] },
+      eyes: [["brown", 3], ["hazel", 2], ["blue", 3], ["green", 1.5], ["grey", 1]] },
     easteuro: { name: "Eastern European", car: "white", weight: 5,
-      skins: [0xeebd98, 0xf0c39a, 0xecc6a3, 0xe8b58c, 0xf5d3b3],
-      hair: [0x4a3526, 0x2a2018, 0x8c7a68, 0x8f7350, 0x6a5a48], styles: [["buzz", 5], ["short", 2], ["crop", 1]],
+      skins: [0xe5bfad, 0xe8c4b4, 0xe9c6b6, 0xdfb7a3, 0xedccbe],
+      hair: [0x4a3526, 0x2a2018, 0x8c7a68, 0x8f7350, 0x6a5a48], styles: [["buzz", 5], ["short", 2], ["crop", 1]], her: "straight",
       bald: 0.32, beard: { stubble: 0.35, goatee: 0.08, full: 0.06 }, grey: 0.10,
       ink: 0.75, sets: [["vory", 4], ["web", 1]], tank: 0.55,
-      eyes: [["blue", 4], ["grey", 3], ["green", 2], ["brown", 2], ["hazel", 1]], nose: [3, 6, 1], lips: 0.10, lids: [3, 6, 1] },
+      eyes: [["blue", 4], ["grey", 3], ["green", 2], ["brown", 2], ["hazel", 1]] },
     // ----------------------------------------------------------- SOUTH (SUR) CAR
     latino: { name: "Mexican-American", car: "south", weight: 11,
-      skins: [0xe0b48e, 0xd9a983, 0xd8a177, 0xc08a5a, 0xb5825a, 0xb67b52, 0xa87049],
-      hair: [0x121315, 0x1a120c, 0x0d0b0a], styles: [["buzz", 7], ["short", 2], ["crop", 2], ["curly", 0.5]],
+      skins: [0xdbb59d, 0xd4aa90, 0xcfa388, 0xba8b6f, 0xb18366, 0xad7e62, 0xa07357],
+      hair: [0x121315, 0x1a120c, 0x0d0b0a], styles: [["buzz", 7], ["short", 2], ["crop", 2], ["curly", 0.5]], her: "wavy",
       bald: 0.42, beard: { goatee: 0.38, moustache: 0.20, stubble: 0.15 }, grey: 0.05,
       ink: 0.88, sets: [["chicano", 5], ["dots", 1], ["teardrop", 1], ["script", 1]], tank: 0.62,
-      eyes: [["dark", 3], ["brown", 5], ["hazel", 2], ["amber", 1]], nose: [2, 5, 3], lips: 0.30, lids: [3, 6, 1] },
+      eyes: [["dark", 3], ["brown", 5], ["hazel", 2], ["amber", 1]] },
     centralam: { name: "Central American (Salvadoran / Guatemalan / Honduran)", car: "south", weight: 4,
-      skins: [0xc08a5a, 0xb67b52, 0xa87049, 0x9c6a45, 0x8a5a3a],
-      hair: [0x0d0b0a, 0x121315, 0x141010], styles: [["buzz", 5], ["short", 3], ["crop", 2]],
+      skins: [0xba8b6f, 0xad7e62, 0xa07358, 0x976b51, 0x845c45],
+      hair: [0x0d0b0a, 0x121315, 0x141010], styles: [["buzz", 5], ["short", 3], ["crop", 2]], her: "straight",
       bald: 0.28, beard: { goatee: 0.22, moustache: 0.18, stubble: 0.15 }, grey: 0.04,
       ink: 0.60, sets: [["script", 2], ["chicano", 2], ["dots", 2], ["teardrop", 0.5]], tank: 0.50,
-      eyes: [["dark", 6], ["brown", 4]], nose: [2, 5, 3], lips: 0.35, lids: [2, 6, 2] },
+      eyes: [["dark", 6], ["brown", 4]] },
     carlatino: { name: "Caribbean Latino (Puerto Rican / Dominican / Cuban)", car: "south", weight: 4,
-      skins: [0xe8c39a, 0xd9a983, 0xc08a5a, 0xa87049, 0x8a5e3e, 0x7a5236, 0x5a3c28],
-      hair: [0x0d0b0a, 0x1a120c, 0x2a2018, 0x3a2a1e], styles: [["curly", 5], ["short", 3], ["crop", 2], ["buzz", 2], ["afro", 0.6]],
+      skins: [0xe4c3af, 0xd4aa90, 0xba8b6f, 0xa07357, 0x885f46, 0x78533d, 0x583d2e],
+      hair: [0x0d0b0a, 0x1a120c, 0x2a2018, 0x3a2a1e], styles: [["curly", 5], ["short", 3], ["crop", 2], ["buzz", 2], ["afro", 0.6]], her: "curls",
       bald: 0.12, beard: { goatee: 0.32, full: 0.15, stubble: 0.20, moustache: 0.06 }, grey: 0.06,
       ink: 0.60, sets: [["script", 3], ["chicano", 1], ["web", 1], ["block", 1]], tank: 0.45,
-      eyes: [["brown", 5], ["dark", 4], ["hazel", 2], ["green", 0.5]], nose: [2, 5, 3], lips: 0.45, lids: [3, 6, 1] },
+      eyes: [["brown", 5], ["dark", 4], ["hazel", 2], ["green", 0.5]] },
     // ---------------------------------------------------------------- PAISA CAR
     mexican: { name: "Mexican national (Paisa)", car: "paisa", weight: 5,
-      skins: [0xc08a5a, 0xb67b52, 0xb5825a, 0xa87049, 0x9c6a45, 0x8a5a3a],
-      hair: [0x0d0b0a, 0x141010, 0x1a120c], styles: [["short", 5], ["crop", 3], ["buzz", 2]],
+      skins: [0xba8b6f, 0xad7e62, 0xb28366, 0xa07358, 0x976b51, 0x845c45],
+      hair: [0x0d0b0a, 0x141010, 0x1a120c], styles: [["short", 5], ["crop", 3], ["buzz", 2]], her: "wavy",
       bald: 0.06, beard: { moustache: 0.45, stubble: 0.18, goatee: 0.10 }, grey: 0.12,
       ink: 0.25, sets: [["paisa", 4], ["script", 1]], tank: 0.30,
-      eyes: [["dark", 6], ["brown", 4]], nose: [2, 4, 4], lips: 0.30, lids: [2, 6, 2] },
+      eyes: [["dark", 6], ["brown", 4]] },
     // ---------------------------------------------------------------- ASIAN CAR
     eastasian: { name: "East Asian (Chinese / Korean / Japanese)", car: "asian", weight: 1.5,
-      skins: [0xf5d3b3, 0xf0d0a8, 0xe8c39a, 0xe0b894, 0xd9b08e],
-      hair: [0x0d0b0a, 0x121315], styles: [["short", 3], ["crop", 3], ["buzz", 2]],
+      skins: [0xe9ceba, 0xe9ceba, 0xe2c4ad, 0xdcb9a0, 0xd6b196],
+      hair: [0x0d0b0a, 0x121315], styles: [["short", 3], ["crop", 3], ["buzz", 2]], her: "straight",
       bald: 0.05, beard: { stubble: 0.12, goatee: 0.08, moustache: 0.04 }, grey: 0.06,
       ink: 0.40, sets: [["sleeve", 4], ["script", 1]], tank: 0.30,
-      eyes: [["dark", 7], ["brown", 3]], nose: [3, 5, 2], lips: 0.15, lids: [1, 3, 6] },
+      eyes: [["dark", 7], ["brown", 3]] },
     seasian: { name: "Southeast Asian (Vietnamese / Cambodian / Laotian / Hmong)", car: "asian", weight: 1.5,
-      skins: [0xd9aa7c, 0xd0a070, 0xc4925f, 0xb5825a, 0xa87049],
-      hair: [0x0d0b0a, 0x121315, 0x141010], styles: [["short", 3], ["crop", 3], ["buzz", 3]],
+      skins: [0xd2ab8f, 0xcba183, 0xbf9374, 0xb08465, 0x9f7456],
+      hair: [0x0d0b0a, 0x121315, 0x141010], styles: [["short", 3], ["crop", 3], ["buzz", 3]], her: "straight",
       bald: 0.08, beard: { stubble: 0.12, goatee: 0.10, moustache: 0.08 }, grey: 0.04,
       ink: 0.60, sets: [["yant", 3], ["sleeve", 2], ["script", 2], ["dots", 1]], tank: 0.45,
-      eyes: [["dark", 7], ["brown", 3]], nose: [2, 5, 3], lips: 0.30, lids: [1, 4, 5] },
+      eyes: [["dark", 7], ["brown", 3]] },
     filipino: { name: "Filipino", car: "asian", weight: 1,
-      skins: [0xd4a77a, 0xc99a68, 0xb88a5a, 0xb5825a, 0xa87a4f],
-      hair: [0x0d0b0a, 0x121315, 0x1a120c], styles: [["short", 4], ["crop", 3], ["buzz", 2], ["curly", 0.5]],
+      skins: [0xd0a78b, 0xc69a7c, 0xb68a6b, 0xb08365, 0xa77a5c],
+      hair: [0x0d0b0a, 0x121315, 0x1a120c], styles: [["short", 4], ["crop", 3], ["buzz", 2], ["curly", 0.5]], her: "straight",
       bald: 0.08, beard: { stubble: 0.14, goatee: 0.14, moustache: 0.10 }, grey: 0.05,
       ink: 0.55, sets: [["batok", 3], ["script", 2], ["tribal", 1]], tank: 0.45,
-      eyes: [["dark", 7], ["brown", 3]], nose: [2, 5, 3], lips: 0.35, lids: [2, 5, 3] },
+      eyes: [["dark", 7], ["brown", 3]] },
     // --------------------------------------------------------------- THE OTHERS
     native: { name: "Native American", car: "others", weight: 2.5,
-      skins: [0xc4835a, 0xb06f48, 0xa8683f, 0x9c5f3c, 0x8a5236],
-      hair: [0x0d0b0a, 0x141010], styles: [["long", 4], ["pony", 4], ["short", 2], ["buzz", 1]],
+      skins: [0xb9876d, 0xa4745b, 0x9c6d55, 0x91644d, 0x805643],
+      hair: [0x0d0b0a, 0x141010], styles: [["long", 4], ["pony", 4], ["short", 2], ["buzz", 1]], her: "straight",
       bald: 0.04, beard: { stubble: 0.10, moustache: 0.05 }, grey: 0.08,
       ink: 0.40, sets: [["script", 2], ["chest", 2], ["web", 1], ["dots", 1]], tank: 0.35,
-      eyes: [["dark", 6], ["brown", 4]], nose: [1, 4, 5], lips: 0.20, lids: [2, 5, 3] },
+      eyes: [["dark", 6], ["brown", 4]] },
     islander: { name: "Pacific Islander (Samoan / Tongan / Hawaiian)", car: "others", weight: 1.5,
-      skins: [0xbc855a, 0xb0784e, 0xa87049, 0x9c6a45, 0x8a5a3a],
-      hair: [0x0d0b0a, 0x141010], styles: [["buzz", 3], ["short", 3], ["crop", 2], ["bun", 1.5], ["curly", 2]],
+      skins: [0xb6876b, 0xa97a5e, 0xa17358, 0x986b52, 0x855c45],
+      hair: [0x0d0b0a, 0x141010], styles: [["buzz", 3], ["short", 3], ["crop", 2], ["bun", 1.5], ["curly", 2]], her: "curls",
       bald: 0.12, beard: { goatee: 0.30, full: 0.22, stubble: 0.20 }, grey: 0.05,
       ink: 0.88, sets: [["tribal", 1]], tank: 0.72,
-      eyes: [["dark", 6], ["brown", 4]], nose: [1, 3, 6], lips: 0.55, lids: [3, 5, 2] },
+      eyes: [["dark", 6], ["brown", 4]] },
     mideast: { name: "Middle Eastern", car: "others", weight: 1.5,
-      skins: [0xe0c09a, 0xdcb691, 0xd0b08a, 0xc9a27a, 0xb58a62],
-      hair: [0x0d0b0a, 0x1a120c, 0x2a2018], styles: [["short", 4], ["crop", 2], ["buzz", 2], ["curly", 1]],
+      skins: [0xe1bea9, 0xdbb59d, 0xd6ad93, 0xcca084, 0xb6896b],
+      hair: [0x0d0b0a, 0x1a120c, 0x2a2018], styles: [["short", 4], ["crop", 2], ["buzz", 2], ["curly", 1]], her: "wavy",
       bald: 0.15, beard: { full: 0.50, stubble: 0.30, goatee: 0.08 }, grey: 0.08,
       ink: 0.12, sets: [["script", 1]], tank: 0.15,
-      eyes: [["brown", 5], ["dark", 3], ["hazel", 2], ["green", 1]], nose: [2, 5, 3], lips: 0.20, lids: [3, 6, 1] },
+      eyes: [["brown", 5], ["dark", 3], ["hazel", 2], ["green", 1]] },
     southasian: { name: "South Asian", car: "others", weight: 1,
-      skins: [0xc49870, 0xb5825a, 0xa87049, 0x9c6a45, 0x8a5a3a, 0x7a4a2e, 0x6b4028],
-      hair: [0x0d0b0a, 0x141010], styles: [["short", 4], ["crop", 2], ["buzz", 2], ["curly", 0.5]],
+      skins: [0xc39878, 0xaf8464, 0x9e7455, 0x956d4f, 0x825d43, 0x704e39, 0x624432],
+      hair: [0x0d0b0a, 0x141010], styles: [["short", 4], ["crop", 2], ["buzz", 2], ["curly", 0.5]], her: "wavy",
       bald: 0.10, beard: { full: 0.38, stubble: 0.30, moustache: 0.18 }, grey: 0.08,
       ink: 0.15, sets: [["script", 1]], tank: 0.20,
-      eyes: [["dark", 6], ["brown", 3], ["hazel", 1]], nose: [2, 5, 3], lips: 0.25, lids: [3, 6, 1] },
+      eyes: [["dark", 6], ["brown", 3], ["hazel", 1]] },
     mixed: { name: "Mixed race", car: "others", weight: 2.5,
-      skins: [0xe0b48e, 0xd9a983, 0xc08a5a, 0xa87049, 0x8a5e3e, 0x7a5236, 0x6b4a32],
-      hair: [0x0d0b0a, 0x1a120c, 0x2a2018, 0x4a3526], styles: [["curly", 4], ["short", 3], ["buzz", 3], ["crop", 2], ["afro", 1], ["locs", 0.5]],
+      skins: [0xdbb59d, 0xd4aa90, 0xba8b6f, 0xa07358, 0x885f46, 0x77533d, 0x6b4a36],
+      hair: [0x0d0b0a, 0x1a120c, 0x2a2018, 0x4a3526], styles: [["curly", 4], ["short", 3], ["buzz", 3], ["crop", 2], ["afro", 1], ["locs", 0.5]], her: "curls",
       bald: 0.14, beard: { goatee: 0.24, stubble: 0.20, full: 0.12 }, grey: 0.05,
       ink: 0.50, sets: [["script", 3], ["block", 1], ["web", 1], ["sleeve", 1], ["chest", 1]], tank: 0.40,
-      eyes: [["brown", 5], ["dark", 3], ["hazel", 2], ["green", 0.6], ["amber", 0.6]], nose: [2, 5, 3], lips: 0.45, lids: [3, 6, 1] },
+      eyes: [["brown", 5], ["dark", 3], ["hazel", 2], ["green", 0.6], ["amber", 0.6]] },
   };
+  // a woman's hair, by how it grows; a child's (nobody under eighteen is bald, bearded, grey or inked)
+  const HERS = {
+    straight: [["long", 5], ["pony", 3], ["bob", 3], ["bun", 2], ["crop", 0.5]],
+    wavy: [["long", 5], ["pony", 3], ["bob", 2.5], ["bun", 2], ["curly", 1.5], ["crop", 0.6]],
+    curls: [["curly", 5], ["long", 2], ["pony", 2], ["bun", 2], ["bob", 1], ["afro", 0.7]],
+    coily: [["afro", 2], ["locs", 2], ["curly", 3], ["bun", 3], ["pony", 1.5], ["bob", 1.2], ["long", 1], ["crop", 0.8]],
+  };
+  const GIRL = { coily: [["pigtail", 3], ["bun", 2], ["afro", 1.5], ["curly", 2]], curls: [["curly", 3], ["pony", 2], ["pigtail", 2], ["bun", 1]], any: [["pigtail", 2], ["pony", 3], ["bob", 3], ["long", 2]] };
+  const BOY = { coily: [["buzz", 4], ["crop", 2], ["afro", 1], ["curly", 1.5]], any: [["crop", 4], ["short", 4], ["buzz", 1]] };
+  /* SKIN for whoever is only a colour (a far crowd, a face in the stands): fair
+     to dark, one ramp for every file that used to keep a list of its own. */
+  const SKIN_TONES = [0xedccbe, 0xe8c4b4, 0xe5bfad, 0xdfb7a3, 0xd6aa92, 0xcc9e84, 0xba8b6f, 0xa27459, 0x845c45, 0x6b4937, 0x4e362a, 0x39271f];
   const IDS = Object.keys(H);
   let totalW = 0;
   for (let i = 0; i < IDS.length; i++) totalW += H[IDS[i]].weight;
@@ -255,36 +267,39 @@
     const a = [hex >> 16 & 255, hex >> 8 & 255, hex & 255], b = [g >> 16 & 255, g >> 8 & 255, g & 255];
     return (Math.round(a[0] + (b[0] - a[0]) * t) << 16) | (Math.round(a[1] + (b[1] - a[1]) * t) << 8) | Math.round(a[2] + (b[2] - a[2]) * t);
   }
-  function rollFrom(id, r) {
-    const d = H[id];
+  /* o.build "f" / o.age: a woman has her own cuts and no beard; under eighteen
+     nobody is bald, bearded, grey or inked; past forty the grey comes with the
+     years. Neither given: a man of the yard, his grey head telling his age. */
+  function rollFrom(id, r, o) {
+    const d = H[id], fem = !!o && o.build === "f", age = o && o.age != null && isFinite(o.age) ? +o.age : null, kid = age != null && age < 18, man = !fem && !kid;
+    const styles = kid ? (fem ? GIRL : BOY)[d.her] || (fem ? GIRL : BOY).any : fem ? HERS[d.her] : d.styles;
     const look = {
       heritage: id,
       yardCar: d.car,
       skin: pick(d.skins, r()),
       hair: pick(d.hair, r()),
-      hairStyle: pickW(d.styles, r()),
-      bald: r() < d.bald,
+      hairStyle: pickW(styles, r()),
+      bald: r() < d.bald && man && !(age < 24),
       beard: null, ink: "", tank: false,
     };
     // facial hair: one style at most, odds independent per style, first hit wins
-    const bk = Object.keys(d.beard);
-    for (let i = 0; i < bk.length; i++) if (r() < d.beard[bk[i]]) { look.beard = bk[i]; break; }
-    if (r() < d.ink) look.ink = pickW(d.sets, r());
+    const bk = Object.keys(d.beard); let beard = null;
+    for (let i = 0; i < bk.length; i++) if (r() < d.beard[bk[i]]) { beard = bk[i]; break; }
+    if (r() < d.ink * (fem ? 0.4 : 1)) look.ink = pickW(d.sets, r());
     look.tank = r() < d.tank;
-    // FEATURES (character.js reads c.eye / c.nose / c.lips / c.eyeShape)
     const EC = (CBZ.human && CBZ.human.eyeColours) || null;
     const eyeName = d.eyes ? pickW(d.eyes, r()) : null;
     if (EC && eyeName && EC[eyeName] != null) look.eye = EC[eyeName];
-    const nw = d.nose || [1, 2, 1];
-    look.nose = pickW([[0, nw[0]], [1, nw[1]], [2, nw[2]]], r());
-    look.lips = r() < (d.lips || 0);
-    const lw = d.lids || [3, 6, 1];
-    look.eyeShape = pickW([[0, lw[0]], [1, lw[1]], [2, lw[2]]], r());
+    // whose face: which of the sixty-one of his heritage (entities/faces.js). Three draws, as his nose, lips
+    // and lids took, so that every man who had a name before keeps his hair and his ink
+    look.face = Math.min(60, (r() * 61) | 0); r(); r();
     // the old-timers: the hair goes grey (character.js tones the brows and a
-    // stubble off c.hair, so they follow). Drawn last to keep the stream above.
-    const gr = r(), gs = r();
-    if (gr < (d.grey || 0)) look.hair = greyOf(look.hair, gs);
-    if (look.beard === "full" && (gs * 7) % 1 < 0.55) look.beard = "boxed";      // (half of them keep it short)
+    // stubble off c.hair, so they follow)
+    const gr = r(), gs = r(), grey = age == null ? (d.grey || 0) : age < 38 ? 0 : Math.min(0.9, (age - 36) / (fem ? 60 : 32));
+    if (gr < grey) { look.hair = greyOf(look.hair, gs); if (age == null) look.years = gs < 0.4 ? 1 : 2; }
+    if (beard === "full" && (gs * 7) % 1 < 0.55) beard = "boxed";      // (half of them keep it short)
+    if (man && !(age < 20)) look.beard = beard;
+    if (kid) look.ink = "";
     return look;
   }
   function heritageRoll(id, rng, over) {
@@ -293,7 +308,7 @@
     const alias = id && ALIAS[id];
     if (alias) id = alias.as;
     if (!id || !H[id]) id = rollId(r());
-    const look = rollFrom(id, r);
+    const look = rollFrom(id, r, over);
     if (alias) Object.assign(look, alias.over);
     if (over) Object.assign(look, over);
     if (inkSeed && look.inkSeed == null) look.inkSeed = inkSeed;
@@ -377,6 +392,7 @@
   CBZ.HERITAGE_NAMES = NAMES;
 
   CBZ.HERITAGE = H;
+  CBZ.SKIN_TONES = SKIN_TONES;
   CBZ.HERITAGE_IDS = IDS;
   CBZ.HERITAGE_CARS = CARS;
   CBZ.heritageCar = heritageCar;

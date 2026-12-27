@@ -1540,7 +1540,7 @@
     const str = (c.hairStyle || "") + "|" + (c.beard || "") + "|" + (c.heritage || "");
     let h = 0;
     for (let i = 0; i < str.length; i++) h = (h * 31 + str.charCodeAt(i)) | 0;
-    return h ^ ((c.eye | 0) * 7) ^ ((c.nose | 0) << 9) ^ ((c.eyeShape | 0) << 13) ^ (c.bodySeed | 0);
+    return h ^ ((c.eye | 0) * 7) ^ ((c.face | 0) << 9) ^ (c.bodySeed | 0);
   }
   function physiqueOf(c) {
     if (c.physique && PHYSIQUE[c.physique]) return c.physique;
@@ -1892,7 +1892,7 @@
     const h = hashN(skinHex ^ bodySalt(c), hairHex ^ 0x3b1), L = lumOf(skinHex), q = (h >>> 9) % 10;
     const her = c.heritage || (L < 0.42 ? (q < 7 ? "black" : "caribbean") : L < 0.56 ? ["carlatino", "southasian", "mixed", "islander", "latino"][q >> 1] : L < 0.68 ? ["latino", "mexican", "mideast", "southasian", "filipino"][q >> 1] : lumOf(hairHex) < 0.16 && q < 3 ? ["eastasian", "latino", "mideast"][q] : q < 8 ? "white" : "easteuro");
     const weight = { slim: -1, athletic: 0, muscular: 0, big: 1, stocky: 1, heavy: 1 + (h >>> 16 & 1), obese: 2 }[P.physique], lean = weight != null ? weight : [0, 0, -1, 0, 1][(h >>> 16) % 5];
-    return FC.idOf({ form, heritage: her, seed: c.face != null ? (c.face | 0) % 61 : (h >>> 20) % 61, weight: lean, years: c.age >= 55 ? 2 : c.age >= 38 ? 1 : 0, paint: form !== "f" ? 0 : c.lip != null ? 2 + (lumOf(c.lip) < 0.22 ? 1 : 0) : [0, 0, 1, 1, 1, 2][(h >>> 5) % 6] });
+    return FC.idOf({ form, heritage: her, seed: c.face != null ? (c.face | 0) % 61 : (h >>> 20) % 61, weight: lean, years: c.years != null ? c.years | 0 : c.age >= 55 ? 2 : c.age >= 38 ? 1 : 0, paint: form !== "f" ? 0 : c.lip != null ? 2 + (lumOf(c.lip) < 0.22 ? 1 : 0) : [0, 0, 1, 1, 1, 2][(h >>> 5) % 6] });
   }
   const formId = (form) => FC.idOf({ form: HEAD_FORMS[form] ? form : "m", heritage: "white", seed: 61 });
   /* A NEAR FACE IS ONE PERSON'S OWN: a megabyte and a half on the card, with all
@@ -5720,13 +5720,13 @@
     const le = new THREE.Mesh(ball, em), re = new THREE.Mesh(ball, em);      // (le at -x)
     le.matrixAutoUpdate = re.matrixAutoUpdate = false;                       // (facePose writes them: a true ball in a head drawn narrow, faces.js ballAt)
     FC.ballAt(le.matrix, K, -1, 0, -EYE_DOWN); FC.ballAt(re.matrix, K, 1, 0, -EYE_DOWN);
-    le.name = re.name = "eye";
+    le.name = re.name = "eye"; le.matrixWorldNeedsUpdate = re.matrixWorldNeedsUpdate = true;
     const brow = new THREE.Mesh(E ? E.brow() : _noFace, browMat(c.brow != null ? c.brow : browTone(hairHex, skinHex)));
     const lashes = new THREE.Mesh(E ? E.lash() : _noFace, browMat(LASH));
     brow.name = "brow"; lashes.name = "lashes"; brow.renderOrder = lashes.renderOrder = 1; brow.onBeforeRender = faceSeen;
     // the teeth and the tongue: there only while the mouth is open
     const teethM = cmat(0xffffff, { vc: true }), teethUp = new THREE.Mesh(teethGeometry(form, false), teethM), teethLow = new THREE.Mesh(teethGeometry(form, true), teethM);
-    teethUp.name = teethLow.name = "teeth"; teethUp.visible = teethLow.visible = false; teethUp.position.z = FC.teethZ(K); teethLow.matrixAutoUpdate = false;
+    teethUp.name = teethLow.name = "teeth"; teethUp.visible = teethLow.visible = false; teethUp.position.z = FC.teethZ(K); FC.jawTurn(teethLow.matrix, K, 0).multiply(_jawM.makeTranslation(0, 0, FC.teethZ(K))); teethLow.matrixAutoUpdate = false; teethLow.matrixWorldNeedsUpdate = true;
     eyesNear.add(le, re, brow, lashes, teethUp, teethLow);
     const farEyes = new THREE.Mesh(crowdEyes(lumOf(eyeHex) > 0.33), cmat(0xffffff, { vc: true }));
     farEyes.name = "farEyes"; FC.eyesAt(farEyes, FC.solve(FC.midOf(faceId)));
