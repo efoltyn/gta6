@@ -334,7 +334,13 @@
     return out;
   }
 
+  // (no herd begins inside the walls of a great house: set down by the nearer side of them)
   function regionPoint(reg, r) {
+    const p = regionPoint0(reg, r), L = CBZ.mansionLand && CBZ.mansionLand(p.x, p.z, 14);
+    if (L) p.x = p.x < (L.minX + L.maxX) / 2 ? L.minX - 16 : L.maxX + 16;
+    return p;
+  }
+  function regionPoint0(reg, r) {
     // a random point comfortably inside a region (rect or circle)
     if (reg.kind === "circle") {
       const a = r() * Math.PI * 2, rad = Math.sqrt(r()) * Math.max(4, reg.r - 14);
@@ -1005,7 +1011,7 @@
     }
   }
 
-  function seedIndividuals(sp, count) {
+  function* seedIndividuals(sp, count) {
     // place `count` individuals of a species, clustered into herds of the
     // species' NATURAL size. Herd size is a per-species TRAIT (how they group);
     // `count` is set by the ratio system (how many exist). The two are
@@ -1039,6 +1045,7 @@
          THAT is the species to leave out rather than freeze in place. */
       if (!anchor) { if (!sp.aquatic || ++dry >= 3) return placed; continue; }
       const herd = sizes[s]; s++;
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield;      // (between two herds: stockSteps)
       const hr = newHerd(sp);            // this cluster moves & panics as ONE unit
       // A SCHOOL IS BORN TOGETHER: it used to be scattered over +-30 m like a
       // pod, which is the 70 m "school" of fish 8 m apart the sea opened with.
@@ -1155,7 +1162,7 @@
      plan, carrying capacity) follows automatically. 1 = the city. */
   let densityK = 1;
 
-  function spawnAll() {
+  function* spawnAll() {
     const S = CBZ.WILDLIFE_SPECIES || {};
     // bucket non-legendary species by biome
     const buckets = {};
@@ -1163,7 +1170,7 @@
     for (const biome in buckets) {
       const target = Math.round(DENSITY * densityK * (BIOME_SHARE[biome] || 0.15));
       const counts = planBiome(buckets[biome], target);
-      for (const sp of buckets[biome]) seedIndividuals(sp, counts[sp.id] || 1);
+      for (const sp of buckets[biome]) yield* seedIndividuals(sp, counts[sp.id] || 1);
     }
     // LEGENDARY — the incredibly rare ones. Exactly ONE each, deep in range.
     for (const id in S) {
@@ -1173,6 +1180,7 @@
       else { const regs = biomeRegions(sp.biome); if (!regs.length) continue; pt = regionPoint(regs[(rng() * regs.length) | 0], rng); }
       if (!pt) continue;
       const a = makeActor(sp, pt.x, pt.z); a.legendary = true;
+      if (CBZ.sliceLate && CBZ.sliceLate()) yield;
     }
   }
 
@@ -4904,7 +4912,9 @@
       biome regions to place it in. So the disaster arena gets its sea life and
       no deer, without a single species row or a mode flag.
      ============================================================ */
-  function stockWildlife(city, opts) {
+  // (in steps, a few herds each: the thousand animals of a country were all made in the one frame that reached it, 100 ms)
+  function stockWildlife(city, opts) { const it = stockSteps(city, opts); let r; do r = it.next(); while (!r.done); return r.value; }
+  function* stockSteps(city, opts) {
     /* TWO WAYS TO SAY NO, because only one of them was reachable. CBZ.WILDLIFE
        has always been the master switch and there is no URL path to it — it is
        not a CONFIG key, so `?cfg_...` cannot set it and every headless tool
@@ -5010,7 +5020,7 @@
         if (breedAcc >= BREED_EVERY) { breedAcc = 0; if (!(CBZ.net && CBZ.net.noSim && CBZ.net.noSim())) breed(); }
       });
     }
-    if (opts && opts.populate) opts.populate(); else spawnAll();
+    if (opts && opts.populate) opts.populate(); else yield* spawnAll();
     recordCaps();                 // each herd's seeded size = its carrying capacity
     return arena;
   }
@@ -5082,7 +5092,9 @@
   //  continent shoreline exist. Aquatic spawn validation therefore reads the
   //  exact final coast, not an incomplete region list.
   // ============================================================
-  CBZ.addLandmass(function (city) { stockWildlife(city, null); return null; }, 98);
+  const stock = function (city) { stockWildlife(city, null); return null; };
+  stock.steps = function (city) { return stockSteps(city, null); };
+  CBZ.addLandmass(stock, 98);
 
   // ============================================================
   //  CARS HIT ANIMALS (CBZ.CONFIG.WILDLIFE_CAR_IMPACT)

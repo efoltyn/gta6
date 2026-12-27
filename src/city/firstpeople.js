@@ -278,12 +278,11 @@
   /* THE THING ITSELF: a paper parcel on a string. He holds it, you carry it, it stands on the step */
   let BOX = null, HELD = null;                                            // the mesh; whose hand it is in
   function parcel() {
-    const THREE = window.THREE; if (BOX || !THREE || !CBZ.handCarry) return BOX; const ink = function (h) { return CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }); };
-    BOX = new THREE.Group(); BOX.name = "errand-parcel"; const add = function (w, h, d, c, x, y, z) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ink(c)); m.position.set(x, y, z); m.castShadow = true; BOX.add(m); };
-    add(0.13, 0.2, 0.3, 0x9c7c55, 0, -0.17, 0); add(0.134, 0.204, 0.008, 0xe6ddc8, 0, -0.17, 0); add(0.134, 0.008, 0.304, 0xe6ddc8, 0, -0.17, 0); add(0.006, 0.07, 0.006, 0xe6ddc8, 0, -0.035, 0.02); add(0.006, 0.07, 0.006, 0xe6ddc8, 0, -0.035, -0.02); return BOX;
+    if (BOX || !CBZ.handCarry || !CBZ.itemCarried) return BOX;
+    BOX = CBZ.itemCarried("wrapped"); if (BOX) BOX.name = "errand-parcel"; return BOX;
   }
   function carry(ch) { if (HELD === ch) return; if (HELD) CBZ.handCarry(HELD, null); HELD = null; if (!parcel()) return; if (!ch) { if (BOX.parent) BOX.parent.remove(BOX); return; } if (CBZ.handCarry(ch, BOX, "l")) HELD = ch; }
-  function putDown(q) { if (!BOX) return; const A = CBZ.city && CBZ.city.arena; carry(null); if (!A || !A.root) return; BOX.scale.setScalar(1); BOX.position.set(q.x, floor(q.x, q.z) + 0.27, q.z); BOX.rotation.set(0, 0.4, 0); A.root.add(BOX); }
+  function putDown(q) { if (!BOX) return; const A = CBZ.city && CBZ.city.arena; carry(null); if (!A || !A.root) return; BOX.scale.setScalar(1); BOX.position.set(q.x, floor(q.x, q.z) + BOX.userData.foot, q.z); BOX.rotation.set(0, 0.4, 0); A.root.add(BOX); }
   // (both hands are needed for a gun, a wheel or a fight)
   function hands() { const p = P(), ch = CBZ.playerChar; if (!onIt() || M.live.stageId() !== "there") return; const busy = p.driving || p.dead || (p._fighting || 0) > 0 || !!(CBZ.cityHasGun && CBZ.cityHasGun()); if (busy) { if (HELD === ch) carry(null); } else if (HELD !== ch) carry(ch); }
   // (he paid what the man owed: every parcel is worth twenty more to him, city/workoff.js)

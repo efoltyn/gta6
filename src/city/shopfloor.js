@@ -666,7 +666,7 @@
       finish: function () { if (J) J.finish(); },
       drop: function () { if (J) J.drop(); try { it.return(); } catch (e) {} S.making = null; if (S.cols) S.cols.length = 0; },
     };
-    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
+    if (!now && CBZ.inPieces) J = CBZ.inPieces(it, { name: "shop", near: true, ms: function () { const l = CBZ.stepLoad ? CBZ.stepLoad() : 0; return S.off < 7 ? 6 : l > 1 ? 1.2 : l ? 2 : 3.5; } });
     else while (!it.next().done) { /* at once */ }
   }
   function wall(S, c) {

@@ -2669,45 +2669,21 @@
       pen.box("yellow", 3.7, 0.012, 0.1, wx, 0.1, wz - 1.85);
       pen.box("frame", 0.12, 1.6, 0.12, wx + 2.3, 0.8, wz - 1.6);
       pen.box("frame", 0.6, 0.4, 0.12, wx + 2.3, 1.75, wz - 1.6);
-      pen.box("screen", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
+      pen.screen("depart", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
     }
-    // ---- THE MACHINES: two forklifts and a cargo tug
-    const fork = function (x, z, yaw) {
-      pen.push(x, 0, z, yaw);
-      pen.box("orange", 1.15, 0.9, 2.0, 0, 0.75, -0.2);                             // body and counterweight
-      pen.box("dark", 1.12, 0.5, 0.5, 0, 0.75, -1.1);
-      pen.box("pad", 0.5, 0.12, 0.5, 0, 1.25, -0.35);                                // the seat
-      pen.box("pad", 0.5, 0.45, 0.1, 0, 1.5, -0.6);
-      for (const s of [-1, 1]) {
-        pen.box("dark", 0.06, 1.2, 0.06, s * 0.5, 1.8, 0.45); pen.box("dark", 0.06, 1.2, 0.06, s * 0.5, 1.8, -0.85);   // the overhead guard's legs
-        for (const wz of [0.55, -0.85]) pen.cyl("rubber", 0.3, 0.3, 0.22, s * 0.52, 0.3, wz, 12, 0, Math.PI / 2);
-        pen.box("steel", 0.1, 2.8, 0.12, s * 0.36, 1.45, 0.95);                       // the mast
-        pen.box("steel", 0.12, 0.05, 1.1, s * 0.3, 0.12, 1.6);                         // the forks
-      }
-      pen.box("dark", 1.12, 0.06, 1.42, 0, 2.42, -0.2);
-      pen.box("steel", 0.9, 0.5, 0.06, 0, 0.5, 1.05);                                 // the carriage
-      pen.box("steel", 0.06, 0.6, 0.08, 0.15, 1.6, 0.15);                              // the levers
-      pen.pop();
-      cols.push([x, z, 1.4, 2.6, yaw, 0, 2.4]);
-    };
-    fork(-W / 2 + 10, 1.0, Math.PI / 2);
-    fork(dd.length ? dd[dd.length - 1] + 12 : W / 4, zL + 8.5, Math.PI);
-    { yield* rest();
-      const tx = S.airDoors.length > 2 ? (S.airDoors[1] + S.airDoors[2]) / 2 : W / 4, tz = zA - 5.0;
-      pen.push(tx, 0, tz, Math.PI / 2);
-      pen.box("yellow", 1.4, 0.75, 2.6, 0, 0.6, 0);
-      pen.box("dark", 1.3, 0.9, 0.9, 0, 1.4, -0.6);
-      pen.box("glass", 1.25, 0.6, 0.02, 0, 1.55, -0.14);
-      for (const s of [-1, 1]) for (const wz of [-0.8, 0.8]) pen.cyl("rubber", 0.3, 0.3, 0.25, s * 0.68, 0.3, wz, 12, 0, Math.PI / 2);
-      pen.box("dark", 0.3, 0.2, 0.3, 0, 0.45, 1.4);
-      pen.pop();
-      cols.push([tx, tz, 2.6, 1.5, 0, 0, 1.9]);
+    // ---- THE MACHINES (city/apronkit.js): two forklifts and a cargo tractor
+    const stand = function (rig, x, z, yaw, w, d, y1) { rig.grp.position.set(x, 0.06, z); rig.grp.rotation.y = yaw; g.add(rig.grp); cols.push([x, z, w, d, yaw, 0, y1]); };
+    const AB = CBZ.airsideBodies;
+    if (AB) {
+      stand(AB.forklift(0xd2661c), -W / 2 + 10, 1.0, Math.PI / 2, 1.3, 2.7, 2.4);
+      stand(AB.forklift(0xd2661c), dd.length ? dd[dd.length - 1] + 12 : W / 4, zL + 8.5, Math.PI, 1.3, 2.7, 2.4);
+      stand(AB.tractor(0xe0b020), S.airDoors.length > 2 ? (S.airDoors[1] + S.airDoors[2]) / 2 : W / 4, zA - 5.0, Math.PI / 2, 1.5, 2.7, 1.9);
     }
     const HM = { slab: P.concreteMat(0x6a6b6a), conc: P.concreteMat(0x8a8780), frame: P.steelMat(0x4c535a), steel: P.steelMat(0x8c9298),
       rack: P.steelMat(0x2d5b8c), orange: cmat(0xd2661c), pallet: P.woodMat(0x9a7a52), carton: cmat(0xa9865a), wrap: cmat(0xc9cfd3),
       drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
       uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
-      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }) };
+      door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }), pic: CBZ.screens ? CBZ.screens.mat() : null };
     for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
     return plats;
   });
@@ -2720,25 +2696,28 @@
     grp.name = "ulds";
     const body = prism([[-0.78, 0], [0.78, 0], [0.78, 1.53], [-0.4, 1.53], [-1.23, 1.0], [-1.23, 0.0]], 1.53);
     body.translate(0, 0, -0.765);
-    const dolly = mergeGeos([
-      put(boxM(2.6, 0.12, 1.9, 1), 0, 0.5, 0),
-      put(new THREE.BoxGeometry(2.7, 0.05, 0.05), 0, 0.6, 0.95),
-      put(new THREE.BoxGeometry(2.7, 0.05, 0.05), 0, 0.6, -0.95),
-      put(new THREE.BoxGeometry(0.9, 0.08, 0.1), 1.75, 0.4, 0),
-    ]);
-    const wheelsG = [];
-    for (const wx of [-0.95, 0.95]) for (const wz of [-0.8, 0.8]) wheelsG.push(put(new THREE.CylinderGeometry(0.2, 0.2, 0.15, 10), wx, 0.2, wz, 0, Math.PI / 2));
-    const wg = mergeGeos(wheelsG);
+    // the dolly: a ladder frame with rollers across it, four stops, a front axle that turns under its tow bar; the container's own frame and doors
+    const MK = CBZ.machine, few = MK.few(), b = MK.bag({ lean: few }), GRY = [0x6c737a, "satin"], bar = function (w, h, d, x, y, z, F) { b.box(F || GRY, w, h, d, x, y, z, { r: 0 }); };
+    for (const s of [-1, 1]) { bar(2.6, 0.13, 0.07, 0, 0.485, s * 0.915); bar(0.07, 0.13, 1.76, s * 1.265, 0.485, 0); bar(0.1, 0.14, 1.3, s * 0.95, 0.37, 0, "castDk"); for (const z of [-0.62, 0.62]) bar(0.035, 0.1, 0.24, s * 1.27, 0.6, z, "yellow"); }
+    for (const z of [-0.3, 0.3]) bar(2.46, 0.09, 0.05, 0, 0.46, z); for (let i = 0, n = few ? 6 : 11; i < n; i++) b.cyl("alloy", 0.034, 1.72, -1.1 + 2.2 * i / (n - 1), 0.525, 0, "z", { seg: 6 });
+    b.cyl("castDk", 0.3, 0.05, 0.95, 0.43, 0, "y", { seg: 12 });
+    for (const x of [-0.95, 0.95]) for (const s of [-1, 1]) { b.push(x, 0.2, s * 0.8, s * Math.PI / 2); b.lathe("rubber", [[0, -0.07], [0.18, -0.07], [0.2, -0.05], [0.2, 0.05], [0.18, 0.07], [0.11, 0.07]], 0, 0, 0, "y", { seg: few ? 26 : 16 }); b.lathe("white", [[0.115, 0.068], [0.09, 0.035], [0, 0.05]], 0, 0, 0, "y", { seg: few ? 26 : 12 }); b.pop(); }
+    for (const s of [-1, 1]) b.bar(GRY, [1.0, 0.36, s * 0.24], [2.1, 0.36, s * 0.03], 0.06, 0.05, 0); b.torus("steel", 0.06, 0.018, 2.18, 0.36, 0, "y", { seg: 10 });
+    const dolly = b.geometry(""), t = MK.bag({ lean: few }), z = 0.775, post = function (x0, y0, x1, y1) { for (const s of [-1, 1]) t.bar("alloy", [x0, y0, s * z], [x1, y1, s * z], 0.05, 0.03, 0); };
+    post(-1.23, 0.02, 0.78, 0.02); post(0.78, 0, 0.78, 1.53); post(0.78, 1.51, -0.4, 1.51); post(-0.4, 1.53, -1.23, 1.0); post(-1.23, 1.0, -1.23, 0);
+    for (const q of [[0.79, 0.02], [0.79, 1.51], [-0.4, 1.54], [-1.24, 1.0], [-1.24, 0.02]]) t.box("alloy", 0.045, 0.05, 1.55, q[0], q[1], 0, { r: 0 });
+    for (const y of [0.4, 0.78, 1.16]) t.box("steel", 0.02, 0.05, 1.5, 0.795, y, 0, { r: 0 }); for (const s of [-0.38, 0.38]) t.box("black", 0.012, 1.44, 0.05, 0.795, 0.76, s, { r: 0 }); t.box("white", 0.012, 0.3, 0.42, 0.797, 0.97, 0, { r: 0 });
+    for (const s of [-1, 1]) t.box("white", 0.5, 0.2, 0.012, 0.36, 1.3, s * 0.772, { r: 0 });
     const list = pts.map(function (p) { return [p[0], p[1], "w", 0, p[2] || 0]; });
-    grp.add(instanceAt(dolly, cmat(0x6c737a), list, 0));
-    grp.add(instanceAt(wg, cmat(0x17191c), list, 0));
+    grp.add(instanceAt(dolly, MK.hardMat(), list, 0));
     const withBox = [];
     for (const p of pts) if (p[3] !== 0) withBox.push([p[0], p[1], "w", 0.62, p[2] || 0]);
     const tones = [0xb9bfc5, 0xc9ccce, 0xa8aeb4];
-    for (let t = 0; t < tones.length; t++) { yield* rest();
-      const part = withBox.filter(function (_, i) { return i % tones.length === t; });
-      if (part.length) grp.add(instanceAt(body, P.cladMat(tones[t]), part, null));
+    for (let k = 0; k < tones.length; k++) { yield* rest();
+      const part = withBox.filter(function (_, i) { return i % tones.length === k; });
+      if (part.length) grp.add(instanceAt(body, P.cladMat(tones[k]), part, null));
     }
+    if (withBox.length) grp.add(instanceAt(t.geometry(""), MK.hardMat(), withBox, null));
     parent.add(grp);
     // solid, and stood on where drawn: the dolly deck (top 0.56) and the
     // container's flat top (2.15; local x -0.4..0.78 of its -1.23..0.78)
@@ -4186,22 +4165,9 @@
   /* TRAFFIC CONES + WHEEL CHOCKS: instanced. */
   P.cones = function (parent, pts) {
     if (!pts.length) return null;
-    const body = new THREE.CylinderGeometry(0.035, 0.16, 0.7, 10, 1, true);
-    body.translate(0, 0.37, 0);
-    const base = new THREE.BoxGeometry(0.38, 0.03, 0.38);
-    base.translate(0, 0.015, 0);
-    const bands = mergeGeos([
-      put(new THREE.CylinderGeometry(0.078, 0.101, 0.1, 10, 1, true), 0, 0.5, 0),
-      put(new THREE.CylinderGeometry(0.118, 0.138, 0.08, 10, 1, true), 0, 0.27, 0),
-    ]);
-    const list = pts.map(function (p) { return [p[0], p[1], "w", 0.05, 0]; });
-    const out = [];
-    for (const spec of [[body, 0xf0561c], [base, 0x1d1f22], [bands, 0xeef0f2]]) {
-      if (!spec[0]) continue;
-      const im = instanceAt(spec[0], cmat(spec[1]), list, 0.05);
-      parent.add(im); out.push(im);
-    }
-    return out;
+    const im = instanceAt(CBZ.propModel("cone"), CBZ.propMaterial(), pts.map(function (p) { return [p[0], p[1], "w", 0.05, p[0] * 1.7 + p[1]]; }), 0.05);
+    parent.add(im);
+    return [im];
   };
   P.chocks = function (parent, pts) {
     if (!pts.length) return null;
@@ -4403,7 +4369,7 @@
       const gapA = st.x - st.w / 2 - 0.2, gapB = st.x + st.w / 2 + 0.2;
       white.push(put(new THREE.BoxGeometry(W - 0.6, 0.45, 0.12), cx, MY - 0.2, zm - 0.3));
       const railSegs = W >= 80
-        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 2.8], [st.x + 7 + 2.8, x1 - 0.3]]
+        ? [[x0 + 0.3, gapA], [gapB, st.x + 7 - 1.85], [st.x + 7 + 1.85, x1 - 0.3]]
         : [[x0 + 0.3, gapA], [gapB, x1 - 0.3]];
       for (const seg of railSegs) { yield* rest();
         if (seg[1] - seg[0] < 0.2) continue;
@@ -4671,7 +4637,9 @@
         x.fillText(txt, Wc / 2, Hc / 2 + 4);
       }, true);
       tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-      const q = new THREE.PlaneGeometry(Math.min(W * 0.5, txt.length * 1.6), Math.min(W * 0.5, txt.length * 1.6) * 96 / 1024);
+      // (the capitals are half the sheet high: they fill two thirds of the fascia)
+      const nw = Math.min(W * 0.5, RT * 1.25 * 1024 / 96);
+      const q = new THREE.PlaneGeometry(nw, nw * 96 / 1024);
       q.translate(cx, yTop(rz1) - RT / 2, rz1 + 0.17);
       const m = new THREE.MeshLambertMaterial({ map: tex, transparent: true, alphaTest: 0.2, emissive: 0xffffff, emissiveMap: tex });
       P.glow(m, 0.2, 0.9, root);
@@ -4940,7 +4908,6 @@
       for (const p of res.plats || []) {
         plat(bx + p[0] * c + p[1] * s, bz - p[0] * s + p[1] * c, p[2], p[3], p[4], (byaw || 0) + (p[5] || 0), null, p[6]);
       }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     }
     ap.placeCols = placeCols;
@@ -5208,7 +5175,7 @@
         const jb = yield* P.jetBridge.steps(F, o, root);
         if (b.group) { F.remove(b.group); b.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); b.group = null; }
         if (b.glassRecs && CBZ.cityGlassRelease) CBZ.cityGlassRelease(b.glassRecs);
-        for (const c of b.cols) { const k = CBZ.colliders.indexOf(c); if (k >= 0) CBZ.colliders.splice(k, 1); }
+        CBZ.colliderRemoveMany(b.cols);
         for (const p of b.plats) { const k = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (k >= 0) CBZ.platforms.splice(k, 1); }
         b.cols = []; b.plats = [];
         b.group = jb.group;
@@ -5219,7 +5186,6 @@
         solid(jb.rotundaCol.x, jb.rotundaCol.z, jb.rotundaCol.w, jb.rotundaCol.d, 0, jb.rotundaCol.h, 0, b.cols);
         b.jb = jb;
         b.docked = dock;
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       });
       yield* b.build.steps(!!b.gate.occupant, b.gate.parkedGroup ? doorOf(b.gate.parkedGroup) : null);
       ap.bridges.push(b);

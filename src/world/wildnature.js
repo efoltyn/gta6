@@ -13,13 +13,11 @@
    DRAW-CALL DISCIPLINE (owner rule #4 — the game is ~1000-NPC draw-call
    bound): EVERYTHING here is THREE.InstancedMesh. Thousands of trees cost
    ~6-7 draw calls total, not thousands of meshes:
-     • conifer   = 1 rooted-trunk IM + 1 three-whorl cone crown IM
-     • broadleaf = 1 rooted-trunk IM + 1 wide two-whorl cone crown IM
-     • birch     = 1 rooted-trunk IM + 1 narrow two-whorl cone crown IM
+     • conifer   = 1 rooted-trunk IM + 1 spruce crown IM
+     • broadleaf = 1 rooted-trunk IM + 1 wide leafy crown IM
+     • birch     = 1 rooted-trunk IM + 1 narrow, airy crown IM
      • snag      = 1 rooted bare-trunk IM (NO crown — a dead/burned tree
                    silhouette, the 4th species; cheaper than the others)
-     • rocks     = REMOVED (WILD_ROCK_SCATTER, default false — see the block
-                   above the geometry; the rng draws are kept)
      • grass     = NONE. The loose grass tufts (3-quad cross-billboards)
                    were deleted with every other loose blade in the game
                    (owner, 2026-12: "I don't think we need any of those
@@ -28,8 +26,7 @@
                    crow's home moves.
    Every crown and every trunk comes out of world/treeaudit.js §2's ONE tree
    grammar, so a species here differs from a species anywhere else in the
-   game by taper / tier count / colour — never by belonging to a different
-   family of solid.
+   game by its proportions and colour.
    Per-instance scale + colour variation via instanceColor on a white-based
    MeshLambertMaterial (one material per mesh — colour never costs a draw
    call). frustumCulled=false on every InstancedMesh (r128's per-object
@@ -76,12 +73,6 @@
   // shared white-based materials (tinted per-instance via instanceColor). One
   // material per InstancedMesh keeps every species at a single draw call. They
   // are flagged _shared so a mode swap / dispose pass never frees them.
-  function whiteMat(flat) {
-    const m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: false, flatShading: !!flat });
-    m._shared = true;
-    return m;
-  }
-
   let _built = false;
 
   // ============================================================
@@ -152,107 +143,27 @@
 
     const haveTerrain = !!CBZ.terrainHeight;
 
-    // TREES_V2 — the tree connection law (config.js + world/treeaudit.js).
-    // The old builder set every trunk base at the CENTRE terrain sample with
-    // zero sink, so on relief slopes (normal.y down to 0.6 ≈ 53°) the
-    // DOWNHILL edge of the trunk hovered in the air. V2 seats each trunk
-    // below the LOWEST sample under its footprint (position drops, the
-    // trunk's Y-scale grows by the same amount — everything above ground is
-    // byte-identical) and registers every planted part so CBZ.treeAudit()
-    // proves the whole backdrop forest obeys the law. No new rng draws —
-    // seat depth is a pure function of terrain (determinism intact).
-    const TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
+    // Each trunk is seated below the LOWEST ground under its foot (its Y-scale
+    // grows by as much, so what shows above ground is unchanged) and every
+    // planted part is registered, so CBZ.treeAudit() can prove it.
     const SEAT = 0.35;                               // embed margin below the downhill sample
-    if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("wildnature");
+    if (CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("wildnature");
 
     // ============================================================
     //  GEOMETRY — unit-sized, base at y=0 so per-instance Y-scale grows
     //  upward (exactly the biome_forest pattern). Low radial segment counts
     //  keep the instanced geo cheap.
     //
-    //  ONE TREE GRAMMAR (world/treeaudit.js §2). OWNER: "there's a type of
-    //  tree that's this weird geometric shit with a very thin trunk... that
-    //  type sucks. Then we have the type that has two cones... that needs to
-    //  replace the other trees in the game."
-    //
-    //  THIS FILE SHIPPED BOTH TYPES AT ONCE, which is why the wilderness read
-    //  as two unrelated forests overlaid. The conifer was already a layered
-    //  cone stack (the good one); the BROADLEAF and the BIRCH shared a single
-    //  squashed IcosahedronGeometry — 20 flat facets on a stick, and in the
-    //  birch's case a stick tapering 0.16 -> 0.11 which, under a per-instance
-    //  trunk scale of 0.6-1.1, is a 19-35 cm bole holding up a 13 m tree:
-    //  the "very thin trunk" verbatim. Both crowns are now cone stacks out of
-    //  the shared factory, distinguished by TAPER and TIER COUNT rather than
-    //  by belonging to a different geometry family, and the birch bole goes
-    //  to 0.26/0.17 (31-57 cm) — still the slender species, no longer a wire.
-    //  The crowns are authored INSIDE THE OLD UNIT
-    //  ENVELOPE (y[0.13,0.97], radius 0.51) so not one line of the placement
-    //  loop moves and CBZ.treeAudit()'s chain sees the same overlaps.
+    //  Leaf-card crowns and barked, rooted boles from world/vegetation.js.
+    //  The broadleaf and birch crowns are authored y[0.13,0.97] in unit space.
     // ============================================================
-    const GRAM = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_ONE_GRAMMAR !== false && CBZ.treeCrownGeo);
-    // THE REAL TREE: leaf-card crowns and barked boles from world/vegetation.js
     const VKIT = CBZ.vegetationKit;
-    const LEAF = !!(GRAM && VKIT && VKIT.customCrown);
-    function trunkOf(rTop, rBase, roots, spread) {
-      if (CBZ.treeTrunkGeo) {
-        return CBZ.treeTrunkGeo({ rTop: rTop, rBase: rBase, h: 1, seg: 5,
-          roots: roots, rootSeg: 3, spread: spread, site: "wildnature" });
-      }
-      const g = new THREE.CylinderGeometry(rTop, rBase, 1, 5);
-      g.translate(0, 0.5, 0);
-      return g;
-    }
-
-    // conifer: tapered trunk + a STACK of 3 cones baked into one crown geo
-    // (so a layered fir is still a single instanced draw call).
-    const trunkConGeo = trunkOf(0.16, 0.34, 3, 2.3);
-    const coniferCrownGeo = (function () {
-      // The factory's tier ladder reproduces the hand-authored stack that used
-      // to live here (0.62/0.48/0.30 radii over 0.55/0.48/0.40 heights) to
-      // within a rounding step at taper 0.73 — same envelope, same 3 whorls,
-      // one fewer copy of the layer table in the codebase.
-      if (GRAM) return CBZ.treeCrownGeo({ tiers: 3, r: 0.62, h: 1.18, seg: 6, taper: 0.73, site: "wildnature", leaf: LEAF });
-      const parts = [];
-      // three stacked cones, widest at the bottom — a fir silhouette in unit space
-      const layers = [
-        { y: 0.00, r: 0.62, h: 0.55 },
-        { y: 0.42, r: 0.48, h: 0.48 },
-        { y: 0.78, r: 0.30, h: 0.40 },
-      ];
-      for (const L of layers) {
-        const c = new THREE.ConeGeometry(L.r, L.h, 6);
-        c.translate(0, L.y + L.h / 2, 0);
-        parts.push(c);
-      }
-      const BGU = THREE.BufferGeometryUtils;
-      const merge = BGU && BGU.mergeBufferGeometries && BGU.mergeBufferGeometries.bind(BGU);
-      if (merge) { const g = merge(parts, false); if (g) return g; }
-      // fallback (BufferGeometryUtils absent): single tall cone
-      const f = new THREE.ConeGeometry(0.6, 1.2, 6); f.translate(0, 0.6, 0); return f;
-    })();
-
-    // broadleaf: tapered trunk + a FULL two-whorl crown (fat taper 0.72 — a
-    // broad warm canopy, the widest thing on the hillside).
-    const trunkBroadGeo = trunkOf(0.22, 0.40, 4, 2.4);
-    // birch: a pale bole (no longer spaghetti) under a NARROW, airy two-whorl
-    // crown (taper 0.58, a smaller radius) — the accent tree stays the accent
-    // tree, it just stops being a different species of geometry.
-    const trunkBirchGeo = trunkOf(0.17, 0.26, 3, 2.2);
-    const LEGACY_CROWN = (function () {
-      const g = new THREE.IcosahedronGeometry(0.6, 0);
-      g.scale(1, 0.82, 1);
-      g.translate(0, 0.55, 0);
-      if (CBZ.treeGrammarLegacy) { CBZ.treeGrammarLegacy("wildnature"); CBZ.treeGrammarLegacy("wildnature"); }
-      return g;
-    });
-    // authored in the blob's exact unit envelope: y0 0.13, height 0.84, max
-    // radius 0.51 == IcosahedronGeometry(0.6).scale(1,0.82,1)+0.55
-    const broadCrownGeo = GRAM
-      ? CBZ.treeCrownGeo({ tiers: 2, r: 0.51, h: 0.84, y0: 0.13, seg: 7, taper: 0.72, site: "wildnature", leaf: LEAF, seed: 1 })
-      : LEGACY_CROWN();
-    const birchCrownGeo = GRAM
-      ? CBZ.treeCrownGeo({ tiers: 2, r: 0.44, h: 0.86, y0: 0.13, seg: 6, taper: 0.58, site: "wildnature", leaf: LEAF, seed: 2, n: 3, cards: 5 })
-      : broadCrownGeo;
+    const trunkOf = function (rTop, rBase, roots, spread) {
+      return CBZ.treeTrunkGeo({ rTop: rTop, rBase: rBase, h: 1, seg: 5, roots: roots, rootSeg: 3, spread: spread, site: "wildnature" });
+    };
+    const trunkConGeo = trunkOf(0.16, 0.34, 3, 2.3), coniferCrownGeo = CBZ.treeCrownGeo({ tiers: 3, r: 0.62, h: 1.18, site: "wildnature" });
+    const trunkBroadGeo = trunkOf(0.22, 0.40, 4, 2.4), broadCrownGeo = CBZ.treeCrownGeo({ r: 0.51, h: 0.84, y0: 0.13, site: "wildnature", seed: 1 });
+    const trunkBirchGeo = trunkOf(0.17, 0.26, 3, 2.2), birchCrownGeo = CBZ.treeCrownGeo({ r: 0.44, h: 0.86, y0: 0.13, site: "wildnature", seed: 2, n: 3, cards: 5 });
 
     // SNAG (4th species) — a bare, gnarled dead/burned trunk with a couple of
     // stub branches baked into ONE geo (still a single instanced draw call,
@@ -312,33 +223,14 @@
       return trunk;   // fallback (BufferGeometryUtils absent): plain bare trunk
     })();
 
-    // ---- WILDERNESS BOULDERS: GONE (WILD_ROCK_SCATTER, default false) -----
-    // OWNER: "in the wilderness, there are little green and little gray rocks
-    // — these little geometric things. Get rid of those. Those are stupid
-    // too. You can have small rocks, but not these, like, boulders."
-    // This was 2100 unit icosahedra scaled 0.5-2.9 m and tinted grey — the
-    // exact object described, and the same class of clutter DESERT_ROCK_SCATTER
-    // already deleted from the basin. THE RNG DRAWS STAY (the dead-draw
-    // pattern): every candidate is still drawn and every accepted rock still
-    // consumes its four transform draws, because this is a SHARED seeded
-    // stream — dropping the loop would re-deal every tree and bird home in
-    // the whole backdrop for a reason unrelated to the ask.
-    // What goes is the geometry. Flip the flag true and the field returns.
-    // NO SMALL-ROCK REPLACEMENT HERE ON PURPOSE: this scatter only ever lands
-    // on the un-walkable backdrop relief (groundY > 0.5), so a boot-sized
-    // stone out there is a triangle nobody can ever stand next to. The small
-    // stones go where the player actually walks — city/biome_forest.js and
-    // the backcountry in city/continent.js.
-    const ROCKS = !!(CBZ.CONFIG && CBZ.CONFIG.WILD_ROCK_SCATTER === true);
-    const rockGeo = ROCKS ? new THREE.IcosahedronGeometry(1, 0) : null;
-
     // ============================================================
     //  SCATTER — grid-jitter over the wilderness window. For each candidate:
     //  reject if inside the playfield AABB, reject water (groundY<0.3), reject
     //  flat playable ground (groundY<0.5 — only the backdrop relief qualifies),
     //  reject steep cliffs (normal.y<0.6). Survivors are sorted into species.
     // ============================================================
-    const conifers = [], broadleaves = [], birches = [], snags = [], rockList = [];
+    const conifers = [], broadleaves = [], birches = [], snags = [];
+    let stones = 0;      // the deleted boulders, counted for their dead draws
     let tufts = 0;       // the deleted grass tufts, counted for their dead draws
     const STEP = V3 ? 48 : 26;                        // grid pitch (jittered)
     const J = STEP * 0.62;                            // jitter amplitude
@@ -394,13 +286,10 @@
         const tuftOK = V3 ? (hit.alt < 0.5 && rng() < 0.30 + hit.dens * 0.40)
           : (y < 14 && rng() < 0.55);
         if (tuftOK && tufts < CAP_GRASS) { rng(); rng(); tufts++; }
-        // ROCKS — sparse, more on steeper ground; V3 adds altitude scree
-        // (rockfields climb PAST the treeline where trees no longer root).
+        // (and the boulders that were here: the same, their draws alone)
         const rockP = V3 ? (0.045 + hit.alt * 0.10 + (hit.ny < 0.78 ? 0.05 : 0))
           : (hit.ny < 0.78 ? 0.10 : 0.045);
-        if (rng() < rockP && rockList.length < CAP_ROCKS) {
-          rockList.push({ x, z, y, s: 0.5 + rng() * 2.4, rot: rng() * 6.28, tilt: (rng() - 0.5) * 0.5 });
-        }
+        if (rng() < rockP && stones < CAP_ROCKS) { rng(); rng(); rng(); stones++; }
 
         // TREES — legacy: keep probability rises with elevation. V3: the
         // moisture/clearing density field decides (0 above the treeline).
@@ -504,7 +393,7 @@
       list.sort(function (a, b) { return h(a) - h(b); });
     }
     lodShuffle(conifers, 101); lodShuffle(broadleaves, 102); lodShuffle(birches, 103);
-    lodShuffle(snags, 104); lodShuffle(rockList, 105);
+    lodShuffle(snags, 104);
 
     // ============================================================
     //  BUILD the InstancedMeshes. Helper builds one species (trunk + crown)
@@ -515,42 +404,30 @@
     function buildSpecies(list, trunkGeo, crownGeo, opts) {
       const N = list.length;
       if (!N) return;
-      const trunkMat = LEAF ? VKIT.material("wood") : whiteMat(false);
-      const lf = LEAF && crownGeo.userData.leafCards && VKIT.leaves ? VKIT.leaves(crownGeo) : null; if (lf) crownGeo = lf.geometry;
-      const crownMat = lf ? lf.material : LEAF && crownGeo.userData.leafCards ? VKIT.material("foliage") : whiteMat(false);
+      const trunkMat = VKIT.material("wood"), lf = VKIT.leaves(crownGeo), crownMat = lf.material; crownGeo = lf.geometry;
       const trunkIM = new THREE.InstancedMesh(trunkGeo, trunkMat, N);
       const crownIM = new THREE.InstancedMesh(crownGeo, crownMat, N);
       trunkIM.castShadow = crownIM.castShadow = true;
-      if (LEAF && crownGeo.userData.leafCards) crownIM.customDepthMaterial = VKIT.depthMaterial("foliage");
+      crownIM.customDepthMaterial = VKIT.depthMaterial("foliage");
       trunkIM.receiveShadow = crownIM.receiveShadow = true;
       trunkIM.frustumCulled = false; crownIM.frustumCulled = false;   // r128 instanced cull bug
       const tCol = new Float32Array(N * 3), cCol = new Float32Array(N * 3);
-      const tbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkGeo) : null;
-      const cbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(crownGeo) : null;
+      const tbb = CBZ.treeGeoBounds(trunkGeo), cbb = CBZ.treeGeoBounds(crownGeo);
 
       for (let i = 0; i < N; i++) {
         const t = list[i];
         // TRUNK — unit cylinder scaled to (radius, height, radius), base on
         // ground. V2: base drops to (lowest footprint sample − SEAT); the top
         // stays at t.y + t.h so every crown reads exactly as before.
-        let ty = t.y, th = t.h, seatRef = t.y;
-        if (TREES2) {
-          const fr = Math.max((tbb ? tbb.max.x : 0.4) * t.tr, 0.6);
-          const gu = CBZ.treeGroundUnder(groundY, t.x, t.z, fr);
-          seatRef = Math.min(t.y, gu.min);             // the DOWNHILL surface
-          ty = seatRef - SEAT;
-          th = (t.y + t.h) - ty;
-        }
+        const seatRef = Math.min(t.y, CBZ.treeGroundUnder(groundY, t.x, t.z, Math.max(tbb.max.x * t.tr, 0.6)).min);             // the DOWNHILL surface
+        const ty = seatRef - SEAT, th = (t.y + t.h) - ty;
         dummy.position.set(t.x, ty, t.z);
         dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
         dummy.scale.set(t.tr, th, t.tr);
         dummy.updateMatrix();
         trunkIM.setMatrixAt(i, dummy.matrix);
-        let parts = null;
-        if (TREES2 && tbb) {
-          parts = [];
-          CBZ.treeAabbPush(parts, dummy.matrix, tbb.min.x, tbb.min.y, tbb.min.z, tbb.max.x, tbb.max.y, tbb.max.z);
-        }
+        const parts = [];
+        CBZ.treeAabbPush(parts, dummy.matrix, tbb.min.x, tbb.min.y, tbb.min.z, tbb.max.x, tbb.max.y, tbb.max.z);
 
         // CROWN — sits atop the trunk. opts.crownAtTop controls how the unit
         // crown geo maps onto the tree (conifer crown sits from ~55% up the
@@ -570,10 +447,8 @@
         }
         dummy.updateMatrix();
         crownIM.setMatrixAt(i, dummy.matrix);
-        if (parts && cbb) {
-          CBZ.treeAabbPush(parts, dummy.matrix, cbb.min.x, cbb.min.y, cbb.min.z, cbb.max.x, cbb.max.y, cbb.max.z);
-          CBZ.treeRegisterTree("wildnature", seatRef, parts);
-        }
+        CBZ.treeAabbPush(parts, dummy.matrix, cbb.min.x, cbb.min.y, cbb.min.z, cbb.max.x, cbb.max.y, cbb.max.z);
+        CBZ.treeRegisterTree("wildnature", seatRef, parts);
 
         // ---- per-instance COLOUR (instanceColor — still one draw call) ----
         opts.tint(col, rng, t);                 // sets `col` for the crown
@@ -637,33 +512,25 @@
     const snagIMs = [];
     if (snags.length) {
       const N = snags.length;
-      const snagMat = whiteMat(false);
+      const snagMat = new THREE.MeshLambertMaterial({ color: 0xffffff }); snagMat._shared = true;
       const snagIM = new THREE.InstancedMesh(snagGeo, snagMat, N);
       snagIM.castShadow = true; snagIM.receiveShadow = true;
       snagIM.frustumCulled = false;
       const sCol = new Float32Array(N * 3);
-      const sbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(snagGeo) : null;
+      const sbb = CBZ.treeGeoBounds(snagGeo);
       for (let i = 0; i < N; i++) {
         const t = snags[i];
         // V2 seat (same law as buildSpecies): base below the downhill sample.
-        let ty = t.y, th = t.h, seatRef = t.y;
-        if (TREES2) {
-          const fr = Math.max(0.48 * t.tr, 0.6);   // the ROOT flare's reach, not the branches' (they are in the air)
-          const gu = CBZ.treeGroundUnder(groundY, t.x, t.z, fr);
-          seatRef = Math.min(t.y, gu.min);
-          ty = seatRef - SEAT;
-          th = (t.y + t.h) - ty;
-        }
+        // (the ROOT flare's reach, not the branches': they are in the air)
+        const seatRef = Math.min(t.y, CBZ.treeGroundUnder(groundY, t.x, t.z, Math.max(0.48 * t.tr, 0.6)).min), ty = seatRef - SEAT, th = (t.y + t.h) - ty;
         dummy.position.set(t.x, ty, t.z);
         dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
         dummy.scale.set(t.tr, th, t.tr);
         dummy.updateMatrix();
         snagIM.setMatrixAt(i, dummy.matrix);
-        if (TREES2 && sbb) {
-          const parts = [];
-          CBZ.treeAabbPush(parts, dummy.matrix, sbb.min.x, sbb.min.y, sbb.min.z, sbb.max.x, sbb.max.y, sbb.max.z);
-          CBZ.treeRegisterTree("wildnature", seatRef, parts);
-        }
+        const parts = [];
+        CBZ.treeAabbPush(parts, dummy.matrix, sbb.min.x, sbb.min.y, sbb.min.z, sbb.max.x, sbb.max.y, sbb.max.z);
+        CBZ.treeRegisterTree("wildnature", seatRef, parts);
         const g = 0.30 + rng() * 0.14;               // grey-brown weathered wood
         col.setRGB(g, g * 0.86, g * 0.72);
         sCol[i * 3] = col.r; sCol[i * 3 + 1] = col.g; sCol[i * 3 + 2] = col.b;
@@ -677,47 +544,9 @@
       adoptLod([{ im: snagIM, slot: 0 }], "wildnature-snag", snagGeo.uuid, N);
     }
 
-    // ============================================================
-    //  ROCKS — one instanced icosahedron, grey/brown per-instance, flatShaded.
-    //  DEAD-DRAWN when WILD_ROCK_SCATTER is false (the default): the loop
-    //  still runs and still burns its two colour draws per rock, because the
-    //  crows below read the very same seeded stream and would otherwise be
-    //  moved by a flag that has nothing to do with them.
-    //  Only the InstancedMesh is withheld. This is the DESERT_ROCK_SCATTER
-    //  pattern, verbatim.
-    // ============================================================
-    if (rockList.length) {
-      const NR = rockList.length;
-      const rockMat = ROCKS ? whiteMat(true) : null;   // flatShading on for crisp facets
-      const rockIM = ROCKS ? new THREE.InstancedMesh(rockGeo, rockMat, NR) : null;
-      if (rockIM) { rockIM.castShadow = rockIM.receiveShadow = true; rockIM.frustumCulled = false; }
-      const rCol = new Float32Array(NR * 3);
-      for (let i = 0; i < NR; i++) {
-        const k = rockList[i];
-        if (rockIM) {
-          dummy.position.set(k.x, k.y + k.s * 0.35, k.z);
-          dummy.rotation.set(k.tilt, k.rot, k.tilt * 0.7);
-          dummy.scale.set(k.s, k.s * (0.7 + ((k.s * 13) % 1) * 0.4), k.s);
-          dummy.updateMatrix();
-          rockIM.setMatrixAt(i, dummy.matrix);
-        }
-        // grey with a hint of warm brown variance
-        const g = 0.38 + rng() * 0.22;
-        col.setRGB(g, g * (0.93 + rng() * 0.1), g * 0.9);
-        rCol[i * 3] = col.r; rCol[i * 3 + 1] = col.g; rCol[i * 3 + 2] = col.b;
-      }
-      if (rockIM) {
-        rockIM.instanceColor = new THREE.InstancedBufferAttribute(rCol, 3);
-        rockIM.instanceMatrix.needsUpdate = true;
-        rockIM.userData.sceneryScale = true;
-        root.add(rockIM);
-        lodIMs.push({ im: rockIM, full: NR });
-      }
-    }
-
-    // the deleted grass tufts' colour draws (three a tuft): the crows'
-    // homes below come out of this same stream
-    for (let i = 0; i < tufts * 3; i++) rng();
+    // the colour draws of the deleted stones (two each) and grass tufts (three
+    // each): the crows' homes below come out of this same stream
+    for (let i = 0; i < stones * 2 + tufts * 3; i++) rng();
 
     // ---- LIVE density LOD: the perf/quality slider thins the scatter -------
     // instantly by shrinking each InstancedMesh's draw count (tier 0 renders
@@ -1682,7 +1511,6 @@
     return {
       conifers: conifers.length, broadleaves: broadleaves.length,
       birches: birches.length, snags: snags.length,
-      rocks: rockList.length,
       usedTerrain: haveTerrain,
     };
   };

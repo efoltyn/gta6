@@ -1583,7 +1583,7 @@
     const ch = choicesFor(here);
     if (!ch.length) return false;
     const a = by && by.group && !by.dead ? by : speaker();
-    const name = (a && a.name) || "Agent";
+    const name = (a && (CBZ.cityBadgeName && CBZ.cityBadgeName(a) || a.name)) || "Agent";
     const line = MC.where === "home" ? "Car's ready, sir. Where to?" : "Where to now, sir?";
     const tok = ++DLG.token;
     DLG.open = true; DLG.asked = true;

@@ -125,7 +125,7 @@ export async function launch(opts = {}) {
      Metal for WebGPU; headless=new gets a real "apple metal-3" adapter on
      this M1, measured 2026-11-02). Default stays SwiftShader: software GL is
      slow but it is the same picture on every box. */
-  const gfx = opts.gpu === "real"
+  const gfx = opts.gpu === "real" && process.platform === "darwin"      // (no Metal anywhere else: the software renderer)
     ? ["--use-angle=metal", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist", "--enable-webgl"]
     : ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--enable-webgl"];
   const win = opts.window || "900,600";

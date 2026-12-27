@@ -82,3 +82,29 @@ Instancing tuning knobs (optional): `?cfg_LOCAL_INST_TILE=672` (cell size),
 Merge this branch into `main` → GitHub Pages rebuilds → the flags are live (still OFF by
 default; feel them via `?cfg_...`). To make instancing always-on for everyone, set
 `CBZ.CONFIG.LOCAL_INSTANCING = true` in `src/config.js` before merging.
+
+---
+
+## 27 Dec 2026: two players in Gang City
+
+A host and a guest over real WebRTC in headless Chromium (`tools/net/live.mjs`), nothing drawn: this is the
+game's own work, not the graphics card's, and "phone" is the phone profile, not a phone. Before = f71c5fa.
+
+Driving at 14 m/s for 30 s, three runs each on the desktop, two each on the phone profile:
+
+| | p50 | p95 | p99 | over 50 ms | over 100 ms |
+|---|---|---|---|---|---|
+| desktop host | 23.8 -> 23.6 | 57.4 -> 53.4 | 93.2 -> 75.4 | 8.5% -> 7.3% | 22 -> 13 |
+| desktop guest | 7.7 -> 8.1 | 29.7 -> 25.1 | 63.3 -> 49.9 | 1.92% -> 0.99% | 19 -> 10 |
+| phone host | 11.6 -> 13.4 | 33.9 -> 32.4 | 53.6 -> 56.0 | 1.08% -> 1.39% | 6 -> 9 |
+| phone guest | 4.0 -> 4.5 | 12.2 -> 13.3 | 20.5 -> 23.5 | 0.13% -> 0.13% | 3 -> 4 |
+
+The phone is no faster. `nearWall` (entities/gait.js) was made cheaper after that table. Then, standing in a crowd with both
+versions running side by side, six pairs: phone host p50 19.3 -> 18.4, p99 44 -> 42, which is level within the noise.
+
+How to measure here, learnt the hard way:
+- Two runs of the same code one after the other differ by a fifth. Run both versions at once, and wait two minutes:
+  whichever was started second is the slower one until it has settled, by more than most changes are worth.
+- The profiler (`/profile`, `/hitches`) makes the collector's stops longer than they are. It says where, not how much.
+- Time what he walks up to as well (a shop until it is furnished). Work moved out of the picture has to be done
+  some time, and it once stood in front of the shop for twenty seconds.

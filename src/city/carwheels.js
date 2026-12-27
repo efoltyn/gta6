@@ -194,6 +194,29 @@
   }
 
   const lerpN = (a, b, t) => a + (b - a) * t;
+  /* A CAST SPOKE: an arm that narrows at its waist, dives in a curve from the hub
+     to the lip and has its two front edges broken, so they draw a line of light.
+     w and y: at the hub, half way, at the lip. n: pieces. 10 triangles a piece,
+     2 where `inlay` (only the front: a pocket milled into another arm). */
+  function arm(acc, o, col, ch, side, sideCh) {
+    const n = o.n || 2, bend = (q, u) => q[0] * (1 - u) * (1 - u) + 2 * (2 * q[1] - (q[0] + q[2]) / 2) * u * (1 - u) + q[2] * u * u, S = [];
+    for (let i = 0; i <= n; i++) {
+      const u = lerpN(o.u0 || 0, 1, i / n), r = lerpN(o.r0, o.r1, u), a = lerpN(o.a0, o.a1, o.ease ? Math.pow(u, o.ease) : u), hw = bend(o.w, u) / 2, y = bend(o.y, u), e = 0.02;
+      const dy = (bend(o.y, u + e) - bend(o.y, u - e)) / (2 * e * (o.r1 - o.r0)), l = Math.hypot(dy, 1), c = Math.cos(a), s = Math.sin(a), k = Math.min(hw * 0.4, o.chamfer || 0.0045);
+      const at = (d, yy) => [r * c - s * d, yy, r * s + c * d], nf = [-dy / l * c, 1 / l, -dy / l * s];
+      S.push({ fl: at(-hw + k, y), fr: at(hw - k, y), cl: at(-hw, y - k * 1.2), cr: at(hw, y - k * 1.2), bl: at(-hw * 1.06, y - o.t), br: at(hw * 1.06, y - o.t), n: nf, tl: [s, 0, -c], tr: [-s, 0, c], el: at(-hw, y), er: at(hw, y) });
+    }
+    const mix = (a, b) => { const v = [a[0] + b[0], a[1] + b[1], a[2] + b[2]], l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+    for (let i = 0; i < n; i++) {
+      const A = S[i], B = S[i + 1];
+      if (o.inlay) { quadN(acc, A.el, B.el, B.er, A.er, A.n, B.n, B.n, A.n, col, ch); continue; }
+      quadN(acc, A.fl, B.fl, B.fr, A.fr, A.n, B.n, B.n, A.n, col, ch);
+      quadN(acc, A.cl, B.cl, B.fl, A.fl, mix(A.n, A.tl), mix(B.n, B.tl), mix(B.n, B.tl), mix(A.n, A.tl), col, ch);
+      quadN(acc, A.fr, B.fr, B.cr, A.cr, mix(A.n, A.tr), mix(B.n, B.tr), mix(B.n, B.tr), mix(A.n, A.tr), col, ch);
+      quadN(acc, A.bl, B.bl, B.cl, A.cl, A.tl, B.tl, B.tl, A.tl, side, sideCh);
+      quadN(acc, A.cr, B.cr, B.br, A.br, A.tr, B.tr, B.tr, A.tr, side, sideCh);
+    }
+  }
   function pt(r, y, col, ch, crease) { return { r: r, y: y, col: col, ch: ch, crease: !!crease }; }
 
   // one quad with per-corner normals (winding fixed by Acc.tri)
@@ -205,56 +228,33 @@
   function NR(a) { return [Math.cos(a), 0, Math.sin(a)]; }          // radial out
   const NY = [0, 1, 0], NYm = [0, -1, 0];
 
-  /* ---- THE TREAD: a real block pattern, not a lathe with two lines on it.
-     Five lanes across the face: an outboard and an inboard SHOULDER lane cut
-     into N blocks by transverse slots, a circumferential GROOVE inside each,
-     and a continuous CENTRE RIB. The slots lean (a V, mirrored across the
-     centreline, so the tyre is directional like a real performance tread)
-     and the two shoulders are staggered half a pitch. Every slot and groove
-     floor sits at R - g and is groove-dark; the block walls are cut square.
-     At each tread edge a cap closes the lane down to R - g, so the shoulder
-     roll (a coarser lathe that starts a hair below R) meets the blocks as a
-     real stepped edge instead of a crack.
-       e: tread half-width (fraction of h), b: shoulder lane inner edge,
-       c: rib half-width. */
+  /* ---- THE TREAD, five lanes across the face: a centre rib, a GROOVE either side of it and
+     two shoulder lanes. The outboard groove is cut to R - g; the lane beside it is N leaning
+     blocks with groove-dark slots between them, laid at R so the outline stays round. Inboard,
+     where only a man under the car looks, the groove is a dark line and the lane runs through.
+       e: tread half-width (fraction of h), b: shoulder lane inner edge, c: rib half-width. */
   function tread(acc, R, g, h, N) {
     const e = 0.64 * h, b = 0.30 * h, c = 0.18 * h;
     const f = 0.70, pitch = (Math.PI * 2) / N, lean = 0.32 * pitch, li = lean * (b - c) / (e - c);
     const rg = R - g;
     const T = COL.tread, G = COL.groove, Wl = COL.wall;
-    for (let side = -1; side <= 1; side += 2) {
-      const ph = side > 0 ? 0.5 : 0;
-      const yin = side * b, yout = side * e, ygr = side * c;
-      const nIn = side > 0 ? NYm : NY, nOut = side > 0 ? NY : NYm;   // face the groove / face out
-      for (let k = 0; k < N; k++) {
-        // the lean runs from the rib edge (ygr) out to the tread edge, so a
-        // slot floor and the groove floor beside it are ONE straight quad
-        const a0 = (k + ph) * pitch, a1 = a0 + f * pitch, a2 = a0 + pitch;
-        const i0 = a0 + li, i1 = a1 + li, i2 = a2 + li;                // block edges at yin
-        const o0 = a0 + lean, o1 = a1 + lean, o2 = a2 + lean;          // the same edges at the tread edge
-        // block top (radial normals: the face reads round)
-        quadN(acc, P(R, i0, yin), P(R, i1, yin), P(R, o1, yout), P(R, o0, yout), NR(i0), NR(i1), NR(o1), NR(o0), T, CH.tread);
-        // slot floor + the groove floor in line with it, rib edge to tread edge
-        quadN(acc, P(rg, a1, ygr), P(rg, a2, ygr), P(rg, o2, yout), P(rg, o1, yout), NR(a1), NR(a2), NR(o2), NR(o1), G, CH.groove);
-        // groove floor beside the block
-        quadN(acc, P(rg, a0, ygr), P(rg, a1, ygr), P(rg, i1, yin), P(rg, i0, yin), NR(a0), NR(a1), NR(i1), NR(i0), G, CH.groove);
-        // transverse walls: block trailing face, next block's leading face
-        const t1 = [-Math.sin(i1), 0, Math.cos(i1)], t2 = [Math.sin(i2), 0, -Math.cos(i2)];
-        acc.quadFlat(P(rg, i1, yin), P(R, i1, yin), P(R, o1, yout), P(rg, o1, yout), t1, Wl, CH.groove);
-        acc.quadFlat(P(rg, i2, yin), P(R, i2, yin), P(R, o2, yout), P(rg, o2, yout), t2, Wl, CH.groove);
-        // block wall down into the circumferential groove
-        acc.quadFlat(P(rg, i0, yin), P(rg, i1, yin), P(R, i1, yin), P(R, i0, yin), nIn, Wl, CH.groove);
-        // tread-edge caps (block end + slot end) so the shoulder meets a step
-        acc.quadFlat(P(rg, o0, yout), P(rg, o1, yout), P(R, o1, yout), P(R, o0, yout), nOut, T, CH.tread);
-        acc.quadFlat(P(rg, o1, yout), P(rg, o2, yout), P(R, o2, yout), P(R, o1, yout), nOut, Wl, CH.groove);
-      }
-    }
-    // centre rib: continuous, square-walled
+    // outboard: leaning blocks with dark slots between them, the groove inside them, the cap
     for (let k = 0; k < N; k++) {
-      const a0 = k * pitch, a1 = a0 + pitch;
-      quadN(acc, P(R, a0, -c), P(R, a1, -c), P(R, a1, c), P(R, a0, c), NR(a0), NR(a1), NR(a1), NR(a0), T, CH.tread);
+      const a = k * pitch, i0 = a + li, i1 = i0 + f * pitch, i2 = i0 + pitch, o0 = a + lean, o1 = o0 + f * pitch, o2 = o0 + pitch;
+      quadN(acc, P(R, i0, b), P(R, i1, b), P(R, o1, e), P(R, o0, e), NR(i0), NR(i1), NR(o1), NR(o0), T, CH.tread);
+      quadN(acc, P(R, i1, b), P(R, i2, b), P(R, o2, e), P(R, o1, e), NR(i1), NR(i2), NR(o2), NR(o1), G, CH.groove);
+      quadN(acc, P(rg, a, c), P(rg, a + pitch, c), P(rg, i2, b), P(rg, i0, b), NR(a), NR(a + pitch), NR(i2), NR(i0), G, CH.groove);
+      acc.quadFlat(P(rg, i0, b), P(rg, i2, b), P(R, i2, b), P(R, i0, b), NYm, Wl, CH.groove);
+      acc.quadFlat(P(rg, o0, e), P(rg, o2, e), P(R, o2, e), P(R, o0, e), NY, T, CH.tread);
+    }
+    // the rib, its wall into the groove, and inboard of it one run-through lane with a dark
+    // line for the second groove, its outer edge down on the shoulder
+    for (let k = 0; k < N; k++) {
+      const a0 = k * pitch, a1 = a0 + pitch, n0 = NR(a0), n1 = NR(a1), ro = R - 0.36 * g;
+      quadN(acc, P(R, a0, -c), P(R, a1, -c), P(R, a1, c), P(R, a0, c), n0, n1, n1, n0, T, CH.tread);
       acc.quadFlat(P(rg, a0, c), P(rg, a1, c), P(R, a1, c), P(R, a0, c), NY, Wl, CH.groove);
-      acc.quadFlat(P(rg, a0, -c), P(rg, a1, -c), P(R, a1, -c), P(R, a0, -c), NYm, Wl, CH.groove);
+      quadN(acc, P(R, a0, -b), P(R, a1, -b), P(R, a1, -c), P(R, a0, -c), n0, n1, n1, n0, G, CH.groove);
+      quadN(acc, P(R, a0, -b), P(R, a1, -b), P(ro, a1, -e), P(ro, a0, -e), n0, n1, n1, n0, T, CH.tread);
     }
   }
 
@@ -273,16 +273,20 @@
     sixlug:  { face: 0.40, lugs: 6, metal: "alloy", twoTone: true },
     steel:   { face: 0.30, lugs: 4, metal: "steel" },
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
-    wire:    { face: 0.02, lugs: 0, metal: "chrome" },
-    cover:   { face: 0.55, lugs: 0, metal: "steel" },                                             // a steel wheel under a plastic trim, silver once
-    fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
-    wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
-    blade:   { face: 0.56, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Saetta's: ten blades that lean into the wind, a nut of gold
+    wire:    { face: 0.02, lugs: 0, metal: "chrome", band: [0.26, 0.66] },
     plate:   { face: 0.58, lugs: 0, metal: "chrome", silver: true },                                 // the Obelisk's: one polished dish; its middle has the mark on it
     wire48:  { face: 0.10, lugs: 0, metal: "chrome", silver: true },                                  // the Lido's: four dozen spokes and an eared nut
-    mono:    { face: 0.48, lugs: 5, metal: "alloy", twoTone: true, silver: true },                   // the Massiv's: five blocks one could stand on
   };
-  const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
+  /* A car with a file of its own may bring its wheel: CBZ.carHero[style].wheel = the fields above and
+        name     what carparts.js rimStyleFor calls it
+        band     [a, b] a white ring on the sidewall, shares of its height up from the rim
+        bare     it draws what stands behind its spokes and its hub itself
+        hub, rise  the hub's share of the rim's radius, and how proud it stands, of the half width
+        barrel   the colour of the tunnel behind the spokes
+        draw(k)  k: acc R rr h t yF yH rHub s0 s1 barrel lathe spoke pt COL CH rgb phone */
+  for (const key in CBZ.carHero || {}) for (const w of [CBZ.carHero[key].wheel].concat(CBZ.carHero[key].wheels || [])) if (w && w.name) STYLE[w.name] = w;      // (wheels: others it can be ordered with, see swap)
+  const SEG_RIM = CBZ.isMobileDevice ? 30 : 40;             // sides to a tyre, its walls and the rim's lip
+  const SEG_HUB = 10, SEG_ROTOR = 14;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
   function rotorFrame(W, st) {
@@ -339,7 +343,7 @@
     const flankC = st.twoTone ? COL.pocket : mc, flankCh = st.twoTone ? CH.pocket : mch;
 
     // ---- TYRE ---------------------------------------------------------------
-    tread(acc, R, g, h, TREAD_N);
+    tread(acc, R, g, h, SEG_RIM);
     // SIDEWALLS. Outboard, walked from the tread edge down to the bead (the
     // CCW order): a rounded shoulder (the sheen channel), the sidewall
     // bulging PAST the rim flange at mid-height, and on low-profile tyres a
@@ -361,23 +365,19 @@
     } else {
       out.push(pt(rr + 0.16 * s, 0.97 * h, Sd, CH.side));
     }
-    out.push(pt(rr * 1.065, 0.90 * h, Sd, CH.side));
-    out.push(pt(rr, 0.80 * h, Sd, CH.side));
-    // sidewall rings: only as many as the tread-edge caps can hide the chord
-    // sag of (the shoulder starts 0.35 g under the block tops, caps reach g)
-    const segSide = Math.max(18, Math.min(SEG_SIDE, Math.ceil(Math.PI / Math.acos(1 - 0.6 * g / R))));
-    lathe(acc, out, segSide);
+    if (st.band) { out[3] = pt(rr + st.band[1] * s, 1.00 * h, rgb(0xe9e4d6), CH.side, true); out[4] = pt(rr + st.band[0] * s, 1.00 * h, Sd, CH.side, true); if (out.length > 5) out.length = 5; }
+    out.push(pt(rr * 1.05, 0.87 * h, Sd, CH.side));            // (behind the flange)
+    lathe(acc, out, SEG_RIM);
     lathe(acc, [
-      pt(rr, -0.80 * h, Sd, CH.side),
       pt(rr + 0.40 * s, -1.00 * h, Sh, CH.shoulder),
       pt(r0, -0.64 * h, Sh, CH.shoulder),
-    ], segSide);
+    ], SEG_RIM);
 
     // ---- RIM flange, polished lip and barrel (CCW round the metal: up the
     //      outside, over the lip, down the inside of the barrel) -------------
     const yF = rf_.yF;
     const barrelIn = rr * 0.95;
-    const barC = chrome ? COL.chrome : steel ? COL.steelDk : COL.alloyDk;
+    const barC = st.barrel ? rgb(st.barrel) : chrome ? COL.chrome : steel ? COL.steelDk : COL.alloyDk;
     const barCh = chrome ? CH.chrome : steel ? CH.satin : CH.dark;
     lathe(acc, [
       pt(rr * 1.06, 0.86 * h, lipC, lipCh),
@@ -392,7 +392,7 @@
     //      the step up to a dark hat. Spins with the wheel as a rotor does. ---
     const yR = rf_.yR, TT = rf_.T;
     const rOut = rr * 0.84, rIn = rr * 0.52, rHat = rr * 0.50, hatY = yR + 0.016;
-    lathe(acc, [
+    if (!st.bare) lathe(acc, [
       pt(barrelIn, yR - 0.034, COL.shield, CH.satin),
       pt(rOut, yR - TT, COL.rotorEdge, CH.rotor, true),
       pt(rOut, yR, COL.rotor, CH.rotor, true),
@@ -414,16 +414,16 @@
       }
     }
     // inboard closing disc (seen from the other side of the car, under the body)
-    lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr * 1.04, -0.74 * h, COL.shield, CH.satin)], 16);
+    lathe(acc, [pt(0, -0.74 * h, COL.shield, CH.satin), pt(rr + 0.44 * s, -0.97 * h, COL.shield, CH.satin)], 16);
 
     // ---- HUB boss + centre cap ----------------------------------------------
-    const rHub = rr * (S === "wye" || S === "blade" ? 0.27 : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
-    const rise = S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
+    const rHub = rr * (st.hub ? st.hub : S === "wire" ? 0.24 : S === "wire48" ? 0.20 : S === "plate" ? 0.24 : S === "steel" ? 0.30 : 0.34);
+    const rise = st.rise != null ? st.rise * h : S === "wire" || S === "wire48" ? 0.42 * h : S === "plate" ? 0.05 * h : S === "aero" || S === "steel" ? 0.02 * h : 0.10 * h;
     const yH = yF + rise;                                 // hub face sits proud of the lip end: concave spokes
     const rCap = rHub * 0.5;
     const hubC = st.twoTone ? COL.pocket : mc, hubCh = st.twoTone ? CH.pocket : mch;
     const capCol = chrome ? COL.chrome : COL.cap, capCh = chrome ? CH.chrome : CH.gloss;
-    lathe(acc, [
+    if (!st.bare) lathe(acc, [
       pt(rHub, yH - 0.035, hubC, hubCh),
       pt(rHub * 0.97, yH + 0.004, hubC, hubCh, true),
       pt(rCap * 1.08, yH + 0.004, faceC, faceCh, true),       // a machined ring round the cap
@@ -452,11 +452,8 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (S === "blade") {
-      // ten blades in pairs, each twisted a little so the lit edge runs from hub to lip in a curve
-      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + (i & 1 ? 0.10 : -0.10); spoke(acc, { a0: a, a1: a + 0.34, r0: s0, r1: s1, w0: rr * 0.085, w1: rr * 0.15, yf0: yH, yf1: yF, t: t * 1.15, caps: false }, COL.pocket, CH.pocket); spoke(acc, { a0: a + 0.045, a1: a + 0.395, r0: s0 * 1.02, r1: s1, w0: rr * 0.026, w1: rr * 0.050, yf0: yH + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh); }
-      const nut = [0.62, 0.42, 0.12]; lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
-    } else if (S === "plate") {
+    if (st.draw) st.draw({ acc: acc, R: R, rr: rr, h: h, t: t, yF: yF, yH: yH, rHub: rHub, s0: s0, s1: s1, barrel: barrelIn, lathe: lathe, spoke: spoke, pt: pt, COL: COL, CH: CH, rgb: rgb, phone: !!CBZ.isMobileDevice });
+    else if (S === "plate") {
       // one dish of polished alloy, a groove near its edge with ten slots in it for the brakes, a low dome in the middle
       lathe(acc, [pt(rr * 1.0, yF + 0.000, COL.chrome, CH.silver), pt(rr * 0.93, yF + 0.010, COL.chrome, CH.silver, true), pt(rr * 0.90, yF + 0.004, COL.pocket, CH.pocket, true), pt(rr * 0.80, yF + 0.004, COL.pocket, CH.pocket, true), pt(rr * 0.785, yF + 0.012, COL.chrome, CH.silver), pt(rr * 0.52, yF + 0.028, COL.chrome, CH.silver), pt(rHub, yH + 0.012, COL.chrome, CH.silver)], CBZ.isMobileDevice ? 16 : SEG_RIM + 8);
       const np = CBZ.isMobileDevice ? 10 : 20; for (let i = 0; i < np; i++) { const a = i / np * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: rr * 0.785, r1: rr * 0.915, w0: rr * (np < 20 ? 0.16 : 0.090), w1: rr * (np < 20 ? 0.19 : 0.105), yf0: yF + 0.011, yf1: yF + 0.009, t: 0.010, caps: false, back: false }, COL.chrome, CH.silver); }
@@ -466,40 +463,29 @@
       const nw = CBZ.isMobileDevice ? 14 : 24; for (let i = 0; i < nw; i++) { const a = i / nw * Math.PI * 2, k = i & 1 ? 1 : -1; spoke(acc, { a0: a, a1: a + k * 0.26, r0: rHub * 0.80, r1: s1, w0: 0.0075, w1: 0.0065, yf0: yH - 0.004, yf1: yF - 0.030, t: 0.006, caps: false, back: false }, COL.chrome, CH.silver); spoke(acc, { a0: a + 0.13, a1: a + 0.13 - k * 0.34, r0: rHub * 0.95, r1: s1, w0: 0.0075, w1: 0.0065, yf0: yH - 0.045, yf1: yF + 0.004, t: 0.006, caps: false, back: false }, COL.chrome, CH.silver); }
       lathe(acc, [pt(rHub * 0.95, yH - 0.055, COL.chrome, CH.silver), pt(rHub * 0.86, yH - 0.004, COL.chrome, CH.silver), pt(rHub * 0.55, yH + 0.008, COL.chrome, CH.silver, true), pt(rHub * 0.50, yH + 0.030, COL.chrome, CH.chrome), pt(0, yH + 0.036, COL.chrome, CH.chrome)], 14);
       for (let e = 0; e < 2; e++) { const a = e * Math.PI + 0.35; spoke(acc, { a0: a, a1: a, r0: rHub * 0.15, r1: rHub * 1.35, w0: rHub * 0.42, w1: rHub * 0.26, yf0: yH + 0.044, yf1: yH + 0.030, t: 0.014, caps: true }, COL.chrome, CH.chrome); }
-    } else if (S === "mono") {
-      // five broad blocks with a pocket milled into each, the lip as thick as a thumb
-      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: s0, r1: s1, w0: rr * 0.42, w1: rr * 0.52, yf0: yH, yf1: yF, t: t * 1.3, caps: false, sideCol: flankC, sideCh: flankCh }, faceC, faceCh); spoke(acc, { a0: a, a1: a, r0: rr * 0.46, r1: rr * 0.88, w0: rr * 0.17, w1: rr * 0.30, yf0: lerpN(yH, yF, 0.4) + 0.0015, yf1: yF + 0.0015, t: 0.004, caps: false, back: false }, COL.pocket, CH.pocket); }
-      lathe(acc, [pt(rr * 0.99, yF + 0.002, faceC, faceCh), pt(rr * 0.92, yF + 0.012, faceC, faceCh)], SEG_RIM);
-    } else if (S === "wye") {
-      // five Ys: a stem from the hub, two arms that part and reach the lip; dark, with a machined edge down each arm
-      for (let i = 0; i < 5; i++) {
-        const a = i / 5 * Math.PI * 2, rj = rr * 0.52, yj = lerpN(yH, yF, 0.45), dark = COL.pocket, dc = CH.pocket;
-        spoke(acc, { a0: a, a1: a, r0: s0, r1: rj + rr * 0.03, w0: rr * 0.20, w1: rr * 0.17, yf0: yH, yf1: yj, t: t * 1.1, caps: false }, dark, dc);
-        for (const k of [-1, 1]) {
-          spoke(acc, { a0: a + k * 0.085, a1: a + k * 0.40, r0: rj - rr * 0.02, r1: s1, w0: rr * 0.115, w1: rr * 0.135, yf0: yj, yf1: yF, t: t, caps: false }, dark, dc);
-          spoke(acc, { a0: a + k * 0.150, a1: a + k * 0.445, r0: rj, r1: s1, w0: rr * 0.030, w1: rr * 0.040, yf0: yj + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh);
-        }
+    } else if (S === "sport5" || S === "sixlug") {
+      // broad cast arms, each with a pocket milled down its middle
+      const k6 = S === "sixlug", n = k6 ? 6 : 5;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, w = k6 ? [0.32, 0.23, 0.33] : [0.33, 0.21, 0.33], y = [yH, lerpN(yH, yF, 0.72), yF];
+        arm(acc, { a0: a, a1: a, r0: s0, r1: s1, w: w.map((v) => v * rr), y: y, t: t * 1.2, n: 3 }, faceC, faceCh, flankC, flankCh);
+        arm(acc, { a0: a, a1: a, r0: s0, r1: s1 - rr * 0.06, w: [0.07 * rr, 0.075 * rr, 0.17 * rr], y: y.map((v) => v + 0.0012), t: 0, n: 2, u0: 0.24, inlay: true }, COL.pocket, CH.pocket);
       }
-      // one nut holds it: six-sided, with a groove round it
-      const nut = [0.62, 0.30, 0.06];
-      lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket, true), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });
-    } else if (S === "cover") {
-      const tin = [0.40, 0.41, 0.43];
-      // the steel wheel is behind the seven slots; the trim is a dish with seven flat fins, and pretends to have nuts
-      lathe(acc, [pt(barrelIn, yF - 0.030, COL.pocket, CH.pocket), pt(rHub, yF - 0.034, COL.pocket, CH.pocket)], 14);
-      lathe(acc, [pt(rr * 1.00, yF - 0.010, tin, CH.satin), pt(rr * 0.93, yF + 0.004, tin, CH.satin), pt(rr * 0.80, yF - 0.002, tin, CH.satin)], 16);
-      spokes(7, rr * 0.34, rr * 0.40, 0, { t: 0.010, dy: 0.004, back: false, col: tin, ch: CH.satin });
-      for (let i = 0; i < 5; i++) { const a = i / 5 * Math.PI * 2 + 0.3, rl = rHub * 0.72; lathe(acc, [pt(0.010, yH + 0.004, tin, CH.satin), pt(0, yH + 0.013, tin, CH.satin)], 5, { cx: Math.cos(a) * rl, cz: Math.sin(a) * rl, smooth: false }); }
-    } else if (S === "fine") {
-      for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: s0, r1: s1, w0: rr * 0.050, w1: rr * 0.078, yf0: yH + 0.004, yf1: yF, t: t * 0.8, caps: false, back: false, sideCol: flankC, sideCh: flankCh }, faceC, faceCh); }
-      lathe(acc, [pt(rr * 0.985, yF - 0.004, faceC, faceCh), pt(rr * 0.93, yF + 0.006, faceC, faceCh)], SEG_RIM);
-    } else if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
-    else if (S === "twin10") { spokes(5, rr * 0.09, rr * 0.12, 0, { phase: -0.13 }); spokes(5, rr * 0.09, rr * 0.12, 0, { phase: 0.13 }); }
-    else if (S === "turbine") spokes(10, rr * 0.10, rr * 0.17, 0.50);
-    else if (S === "sixlug") spokes(6, rr * 0.24, rr * 0.28, 0, { t: t * 1.25 });
-    else if (S === "mesh") {
-      spokes(6, rr * 0.07, rr * 0.08, 0.55);
-      spokes(6, rr * 0.07, rr * 0.08, -0.55, { dy: -0.006 });     // the cross family sits a hair behind
+    } else if (S === "twin10") {
+      // five pairs that part on their way out, hollowed towards the lip
+      for (let i = 0; i < 5; i++) for (const k of [-1, 1]) {
+        const a = i / 5 * Math.PI * 2;
+        arm(acc, { a0: a + k * 0.17, a1: a + k * 0.215, r0: s0, r1: s1, w: [0.13 * rr, 0.095 * rr, 0.15 * rr], y: [yH, lerpN(yH, yF, 0.8), yF], t: t, n: 3 }, faceC, faceCh, flankC, flankCh);
+      }
+    } else if (S === "turbine") {
+      for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2; arm(acc, { a0: a, a1: a + 0.52, ease: 1.5, r0: s0, r1: s1, w: [0.10 * rr, 0.095 * rr, 0.19 * rr], y: [yH, lerpN(yH, yF, 0.7), yF], t: t, n: 3 }, faceC, faceCh, flankC, flankCh); }
+    } else if (S === "mesh") {
+      // ten thin stems that fork before the lip
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, rj = rr * 0.60, yj = lerpN(yH, yF, 0.72);
+        arm(acc, { a0: a, a1: a, r0: s0, r1: rj, w: [0.105 * rr, 0.08 * rr, 0.085 * rr], y: [yH, lerpN(yH, yj, 0.65), yj], t: t, n: 1 }, faceC, faceCh, flankC, flankCh);
+        for (const k of [-1, 1]) arm(acc, { a0: a + k * 0.03, a1: a + k * 0.165, r0: rj - rr * 0.02, r1: s1, w: [0.06 * rr, 0.055 * rr, 0.075 * rr], y: [yj, lerpN(yj, yF, 0.6), yF], t: t, n: 1 }, faceC, faceCh, flankC, flankCh);
+      }
     } else if (S === "wire") {
       // laced: 20 thin chrome wires, alternate lean, from a proud hub to a sunk lip
       for (let i = 0; i < 20; i++) {
@@ -524,9 +510,13 @@
           COL.steel, CH.satin);
       }
     } else if (S === "aero") {
-      // flush aero cover over a five-fin face
-      lathe(acc, [pt(barrelIn, yF - 0.012, COL.aero, CH.gloss), pt(rr * 0.86, yF, COL.aero, CH.gloss), pt(rHub, yH - 0.002, COL.aero, CH.gloss)], SEG_RIM);
-      spokes(5, rr * 0.05, rr * 0.07, 0.2, { t: 0.012, dy: 0.008, back: false, col: COL.face, ch: CH.face });
+      // a flush dark cover with ten swept blades turned bright, and a slot for the brakes before each
+      lathe(acc, [pt(barrelIn, yF - 0.014, COL.aero, CH.gloss), pt(rr * 0.80, yF - 0.004, COL.aero, CH.gloss), pt(rHub, yH - 0.006, COL.aero, CH.gloss)], SEG_RIM);
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, y = [yH + 0.002, lerpN(yH, yF, 0.4) + 0.007, yF + 0.004];
+        arm(acc, { a0: a, a1: a + 0.40, ease: 1.6, r0: s0, r1: s1, w: [0.05 * rr, 0.085 * rr, 0.17 * rr], y: y, t: 0.016, n: 3 }, COL.face, CH.face, COL.aero, CH.gloss);
+        arm(acc, { a0: a - 0.13, a1: a + 0.15, ease: 1.6, r0: rr * 0.60, r1: rr * 0.90, w: [0.03 * rr, 0.10 * rr, 0.13 * rr], y: [yF - 0.0015, yF + 0.0008, yF - 0.0025], t: 0, n: 1, inlay: true }, COL.hole, CH.groove);
+      }
     }
     return acc.geometry(R, W);
   }
@@ -693,13 +683,16 @@
     return wheelMat._fb;
   }
 
+  // the same size of wheel in another style, on this one car
+  function swap(mesh, style) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], style, +p[3]); return true; } return false; }
   CBZ.carWheels = {
     STYLES: Object.keys(STYLE),
     wheelGeo: wheelGeo,
     caliperGeo: caliperGeo,
     wheelMat: wheelMat,
     // this one has lost its trim: the steel wheel that was under it (city/carvista.js)
-    steel: function (mesh) { for (const [k, g] of cache) if (g === mesh.geometry) { const p = k.split("|"); mesh.geometry = wheelGeo(+p[0], +p[1], "steel", +p[3]); return true; } return false; },
+    steel: (mesh) => swap(mesh, "steel"),
+    swap: swap,
     tagSteer: tagSteer,
     steer: steerWheels,
   };

@@ -105,7 +105,7 @@
         ],
         commercial: [
           { name: "BULLION JEWELERS", storeys: 2, color: 0x7a6a3a, shopKind: "jewelry", opts: RET, lotKind: "shop", w: 2 },
-          { name: "SENTINEL SECURITY", storeys: 3, color: 0x4a5260, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop", w: 2 },
+          { name: "BAYFRONT SECURITY", storeys: 3, color: 0x4a5260, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop", w: 2 },
           { name: "TICKER ELECTRONICS", storeys: 2, color: 0x40566a, shopKind: "electronics", opts: RET, lotKind: "shop", w: 2 },
           { name: "EXCHANGE FITNESS", storeys: 2, color: 0x4a5a52, shopKind: "gym", opts: RET, lotKind: "shop", w: 1 },
           { name: "MERIDIAN OPTICS", storeys: 1, color: 0x3a4450, shopKind: "eyewear", opts: RET, lotKind: "shop", w: 1 },
@@ -214,7 +214,7 @@
           { name: "GRANGE HALL", storeys: 2, color: 0xa9895c, shopKind: "bar", opts: RET, lotKind: "shop" },
         ],
         commercial: [
-          { name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },
+          { name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "store", opts: RET, lotKind: "shop", w: 3 },
           { name: "FEED & SEED", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: RET, lotKind: "shop", w: 3 },
           { name: "COUNTRY DINER", storeys: 1, color: 0xc06a3a, shopKind: "food", opts: RET, lotKind: "shop", w: 2 },
           { name: "DRY GOODS & WEAR", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: RET, lotKind: "shop", w: 2 },
@@ -252,7 +252,7 @@
           { name: "THE SKI BAR", storeys: 1, color: 0x6a4a32, shopKind: "bar", opts: RET, lotKind: "shop", w: 1 },
         ],
         residential: [
-          { name: "Chalet", storeys: 2, color: 0x8a6b48, lotKind: "home", rent: 95, w: 2 },
+          { name: "Chalet", storeys: 2, color: 0x8a6b48, lotKind: "home", rent: 95, w: 2, opts: { stairs: true, dress: { style: "chalet" } } },
           { name: "Bunk Lodge", storeys: 2, color: 0x7a6048, lotKind: "home", rent: 70, w: 1 },
         ],
         default: [
@@ -281,7 +281,7 @@
     prefabs: {
       civic: [
         { name: "HARBOUR OFFICE", storeys: 2, color: 0xdedbd0, shopKind: "security", opts: { retail: true, facade: "office" }, lotKind: "shop" },
-        { name: "SEAMEN'S MISSION CLINIC", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+        { name: "SEAMEN'S MISSION CLINIC", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true }, lotKind: "shop" },
       ],
       commercial: [
         { name: "THE NET LOFT", storeys: 2, color: 0x6f8190, shopKind: "hardware", opts: RET, lotKind: "shop", w: 3 },
@@ -316,7 +316,7 @@
     prefabs: {
       civic: [
         { name: "THE ROYAL MINT", storeys: 2, color: 0xd2b27a, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
-        { name: "KING'S HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+        { name: "KING'S HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true }, lotKind: "shop" },
       ],
       commercial: [
         { name: "THE CARPET HOUSE", storeys: 2, color: 0xa8483a, shopKind: "clothing", opts: RET, lotKind: "shop", w: 3 },
@@ -350,7 +350,7 @@
     prefabs: {
       civic: [
         { name: "FEDERATION BANK", storeys: 2, color: 0xe0d2ac, shopKind: "bank", opts: { retail: true, facade: "office" }, lotKind: "shop" },
-        { name: "MBEYA GENERAL HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true, dress: false }, lotKind: "shop" },
+        { name: "MBEYA GENERAL HOSPITAL", storeys: 2, color: 0xe6eaec, shopKind: "hospital", opts: { retail: true }, lotKind: "shop" },
       ],
       commercial: [
         { name: "HIGHLAND COFFEE EXCHANGE", storeys: 2, color: 0x6e4630, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },

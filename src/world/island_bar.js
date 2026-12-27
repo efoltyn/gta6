@@ -152,30 +152,14 @@
     if (mx1 - mx0 >= PW + 1.5 && pzc - PL / 2 - 0.9 > R.z0 + 2.6) {
       const r = { x0: pxc - PW / 2 - 0.2, x1: pxc + PW / 2 + 0.2, z0: pzc - PL / 2 - 0.2, z1: pzc + PL / 2 + 0.2 };
       if (free(r)) {
-        for (const sx of [-1, 1]) for (const sz of [-1, 1]) K.lbox(pxc + sx * (PW / 2 - 0.12), y + 0.33, pzc + sz * (PL / 2 - 0.15), 0.12, 0.66, 0.12, WOOD);
-        K.lbox(pxc, y + 0.71, pzc, PW, 0.12, PL, WOOD, { solid: true, y0: F.yLocal + 0.05, y1: F.yLocal + 0.82 });
-        K.lbox(pxc, y + 0.775, pzc, PW - 0.16, 0.01, PL - 0.16, FELT);
-        for (const sx of [-1, 1]) K.lbox(pxc + sx * (PW / 2 - 0.04), y + 0.8, pzc, 0.08, 0.04, PL, WOOD2);
-        for (const sz of [-1, 1]) K.lbox(pxc, y + 0.8, pzc + sz * (PL / 2 - 0.04), PW, 0.04, 0.08, WOOD2);
-        for (const sx of [-1, 0, 1]) for (const sz of [-1, 1]) {
-          if (sx === 0) { K.lbox(pxc + sz * (PW / 2 - 0.07), y + 0.782, pzc, 0.07, 0.01, 0.1, 0x0a0a0a); continue; }
-          K.lbox(pxc + sx * (PW / 2 - 0.07), y + 0.782, pzc + sz * (PL / 2 - 0.07), 0.09, 0.01, 0.09, 0x0a0a0a);
-        }
-        // the balls racked, two cues across the felt
-        const BALL = [0xf2efe6, 0xe0b020, 0x1f3a8a, 0xb02020, 0x5a2a7a, 0xe06a1a, 0x1f6a3a, 0x6a1a1a, 0x101010];
-        for (let i = 0; i < 9; i++) K.lbox(pxc + ((i % 3) - 1) * 0.06, y + 0.81, pzc + PL * 0.22 + Math.floor(i / 3) * 0.055, 0.05, 0.05, 0.05, BALL[i]);
-        K.lbox(pxc - 0.2, y + 0.795, pzc - 0.1, 0.025, 0.025, 1.45, 0xc9a46a);
-        // the long shade over it
-        K.lbox(pxc, ceil - 0.6, pzc, 0.4, 0.12, 1.5, 0x1f4a2e);
-        K.lbox(pxc, ceil - 0.67, pzc, 0.34, 0.02, 1.4, WARM, { glow: true });
-        K.lbox(pxc, (ceil - 0.6 + ceil) / 2, pzc, 0.02, 0.6, 0.02, 0x1a1a1a);
+        K.piece("pooltable", pxc, y, pzc, Math.PI / 2, { len: PL, wide: PW, cloth: FELT, wood: WOOD2 });
+        K.lbox(pxc, y + 0.745, pzc, PW - 0.08, 0.01, PL - 0.08, WOOD, { solid: true, y0: F.yLocal + 0.05, y1: F.yLocal + 0.82 });      // (inside the cabinet: what you walk into)
+        K.piece("barlight", pxc, ceil, pzc, Math.PI / 2, { drop: Math.max(0.6, ceil - y - 1.75), len: 1.4, shade: 0x1f4a2e });
         pool = { lx: pxc, lz: pzc };
       }
     }
     // a dartboard on the back wall, the name over the counter end
-    K.lbox(R.x0 + (W * 0.55), y + 1.73, R.z1 - 0.04, 0.46, 0.46, 0.04, 0x1a1612);
-    K.lbox(R.x0 + (W * 0.55), y + 1.73, R.z1 - 0.065, 0.36, 0.36, 0.01, 0xd8cfa8);
-    K.lbox(R.x0 + (W * 0.55), y + 1.73, R.z1 - 0.07, 0.12, 0.12, 0.01, 0xa02020);
+    K.piece("dartboard", R.x0 + W * 0.55, y + 1.73, R.z1 - 0.01, Math.PI);
     if (b.name && FIT.text && FIT.panel) {
       const tex = FIT.text([b.name.toUpperCase()], { bg: "#1a120c", fg: "#e2b86a", w: 512, h: 96, border: false });
       if (tex) FIT.panel(b, null, R.x1 - 0.05, ceil - 0.3, czc + CL * 0.15, 1.8, 0.34, -Math.PI / 2, tex, false);

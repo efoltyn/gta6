@@ -10,6 +10,7 @@
                 stalls, 6.6 m aisle), a concrete wheel stop at the head of
                 every stall, and cars standing in some of them. The gate is
                 the dropped kerb the street kit cut (world.js driveways).
+     decks      a multi-storey you drive up (city/venue_carpark.js).
      yard       a chain-link fence on steel posts round it, open at the gate.
      court      the Southside yard's ball court: the painted court and two
                 hoops (post, arm, backboard, rim).
@@ -159,6 +160,12 @@
           stopPlats.push({ minX: s.x - 0.9, maxX: s.x + 0.9, minZ: sz - 0.08, maxZ: sz + 0.08, top: Y + 0.13 });
         }
         parks.push({ g: g, stalls: L.stalls });
+      } else if (g.role === "decks") {
+        if (CBZ.cityVenues && CBZ.cityVenues.kinds.multistorey) {
+          const x = (g.minX + g.maxX) / 2, z = (g.minZ + g.maxZ) / 2, it = CBZ.cityVenues.raise({ root: root, city: city, lots: city.lots, y: Y, district: PLAN.districtIndexAt ? PLAN.districtIndexAt(x, z) : 0 },
+            { kind: "multistorey", x: x, z: z, w: g.maxX - g.minX, d: g.maxZ - g.minZ, side: 3 });
+          while (!it.next().done);
+        }
       } else if (g.role === "yard") {
         if (g.fence) fence(g);
         // what stands in a working yard: a row of cars along the back fence

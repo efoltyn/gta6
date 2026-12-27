@@ -199,7 +199,8 @@
   }
 
   (CBZ._counterAsks || (CBZ._counterAsks = [])).push(function (v, lot, kind, add) {
-    if (kind === "bar") add("bottles", "Bottle service " + money(bottlePrice()), function (vv) { partySpend(vv); });
+    const T = CBZ.shopTrade && CBZ.shopTrade(lot);
+    if (T && T.bottles) add("bottles", "Bottle service " + money(bottlePrice()), function (vv) { partySpend(vv); });
     if (!owns(lot)) return;
     const z = Z(), held = z && z.takingsForLot ? z.takingsForLot(lot) : 0;
     if (held > 0) add("own-takings", "Collect " + money(held), function (vv) { takings(vv, lot); });

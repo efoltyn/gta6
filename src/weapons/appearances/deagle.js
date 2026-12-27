@@ -61,7 +61,7 @@
       [0.102, -0.162], [0.084, -0.140], [0.076, -0.080], [-0.030, -0.072], [-0.050, -0.042],
     ], 0.068, ss, { bevel: 0.004,
       holes: [[[0.244, -0.070], [0.252, -0.146], [0.110, -0.146], [0.096, -0.126], [0.092, -0.070]]] });
-    box(g, 0.012, 0.056, 0.012, mat.black, 0, -0.096, -0.132, -0.2);    // trigger
+    K.pull(g, "de.trigger", 0.142, -0.096, -0.062, 0.014, mat.black, 0.0014);
     // big raked GRIP in black rubber + mag baseplate
     const R = 18 * Math.PI / 180;
     // (0.250 was a 10.4 cm grip: 3.7 cm of it bare under a life-size hand's
@@ -71,6 +71,17 @@
     const b0 = gp[8], b1 = gp[9];
     K.tag(box(g, 0.090, 0.018, 0.150, ss, 0, (b0[1] + b1[1]) / 2 - 0.006, -(b0[0] + b1[0]) / 2, -R), "part_mag");
 
+    if (K.fine) {
+      K.prof(g, "de.panel", K.panel(gp, 1, 7, 0.12, 0.86), 0.0874, K.fin("checkered"), { bevel: 0.0008 });
+      // left: the slide stop and the magazine catch; through the frame, its pins and the grip's screws
+      K.prof(g, "de.stop", [[0.142, -0.008], [0.262, -0.004], [0.270, -0.012], [0.262, -0.022], [0.190, -0.020], [0.176, -0.026], [0.142, -0.022]], 0.0066, mat.black, { bevel: 0.0014, x: -0.0358 });
+      K.prof(g, "de.catch", [[0.052, -0.106], [0.074, -0.100], [0.071, -0.082], [0.050, -0.088]], 0.0070, ss, { bevel: 0.0014, x: -0.0440 });
+      K.heads(g, "de", [[0.110, -0.036, 0.0062, 0.0340], [0.216, -0.034, 0.0062, 0.0340], [0.352, -0.018, 0.0078, 0.0340, 0.7]], K.fin("edge"));
+      K.heads(g, "de.g", [[-0.006, -0.164, 0.0068, 0.0437, 0.5]], ss);
+      // the parting line down the dust cover, the barrel's steel round the bore, the rail's two locking lugs
+      K.prof(g, "de.line", [[0.300, -0.0360], [0.556, -0.0360], [0.560, -0.0385], [0.300, -0.0385]], 0.0684, mat.black, { bevel: 0 });
+      K.tube(g, 0.0232, 0.0232, 0.004, 18, K.fin("edge"), 0, BORE, -0.6060);
+    }
     // the firing hand on the grip
     K.hand(g, { at: [-0.062, -0.012], rake: R, gripW: 0.086, gripD: 0.142, trigger: [-0.096, -0.126] });
 

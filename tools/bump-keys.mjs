@@ -9,13 +9,15 @@
    page and script that names it. --check only lists the stale ones (exit 1). */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+process.chdir(fileURLToPath(new URL("..", import.meta.url)));      // (from any folder)
 const [ref, key] = process.argv.slice(2), check = process.argv.includes("--check");
 if (!ref || !key) { console.error("usage: bump-keys.mjs <since-ref> <new-key> [--check]"); process.exit(2); }
 const sh = (c) => execSync(c, { maxBuffer: 1 << 28 }).toString().split("\n").filter(Boolean);
 const changed = sh(`git diff --name-only ${ref} -- src css`).filter((f) => /\.(js|css)$/.test(f));
 /* A loader hands its OWN key on to files it fetches later, so when one of those
    changed the loader needs a new key too, though its text is the same.       */
-const PULLS = { "src/city/army.js": /^src\/(battle|units)\// };   // army.js: every battle and unit file, in Gang City and the disaster page
+const PULLS = { "src/city/army.js": /^src\/(battle|units)\//, "src/core/studio.js": /^src\// };   // army.js: every battle and unit file, in Gang City and the disaster page; studio.js: every file of the pages in games/
 for (const [loader, re] of Object.entries(PULLS)) if (!changed.includes(loader) && changed.some((f) => re.test(f))) changed.push(loader);
 const old = (f) => { try { return execSync(`git show ${ref}:${f}`, { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch (e) { return ""; } };
 const pages = sh("git ls-files '*.html' 'src/*.js'").filter((f) => !/vendor/.test(f));

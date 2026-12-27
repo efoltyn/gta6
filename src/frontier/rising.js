@@ -91,7 +91,7 @@
   function theft(dt){
     const T=R.theft,r=T.r,c=r.car,men=V.live(r);T.t+=dt;const end=l=>{R.theft=null;for(const b of T.pile)if(!b.dead&&!b.carried&&!b.car)L.gone(b);V.leave(r,null);if(T.r2)V.leave(T.r2,null);if(l)gone(T.i,l);};
     // you are gone: what nobody watches goes as it goes on any other night, if one of them was still on his feet
-    if(T.up&&!c.player&&D(c.pos,me())>420&&unseen(c.pos)){end(T.st==="off"?{rifles:T.got.rifles*3,ammo:T.got.ammo*3}:HAUL(T.i));return;}T.up=men.length;
+    const far=!c.player&&D(c.pos,me())>420;if(far&&T.up){if(unseen(c.pos))end(T.st==="off"?{rifles:T.got.rifles*3,ammo:T.got.ammo*3}:HAUL(T.i));return;}if(!far)T.up=men.length;       // (the count is from when you were there: far from you men are put away, not shot)
     if(T.r2&&!T.r2.there&&D(T.r2.car.pos,T.b.at(4,-27))<9){T.r2.there=1;V.halt(T.r2.car);}if(!men.length||c.player||T.st==="in"&&T.t>40&&!T.got.rifles&&!T.got.ammo&&!men.some(m=>D(m.pos,T.door)<34)){end(null);wire("Four men tried the ammunition store of "+short(T.i)+"'s army. The guards were awake.");return;}
     const G=(T.b.men||[]).map(q=>q.p).filter(p=>ok(p)&&D(p.pos,c.pos)<75);
     if(T.st==="come"){if(D(c.pos,T.to)<6||T.t>12&&Math.abs(c.v||0)<.4&&D(c.pos,T.to)<30||T.t>35){V.halt(c);T.st="in";T.t=0;const h=c.heading||0,s=(T.door.x-c.pos.x)*cos(h)-(T.door.z-c.pos.z)*sin(h)>0?1:-1;men.forEach((m,k)=>{V.out(r,m,s);if(!m.dead&&m.pos.set)m.pos.set(m.pos.x+sin(h)*(k-1)*1.3,m.pos.y,m.pos.z+cos(h)*(k-1)*1.3);m._loot=null;});/* (on the side of the crates: their own truck is not in the way) */say(men[0],"There, by the road. He kept his word.",2.6);}return;}

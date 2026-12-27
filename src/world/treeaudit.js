@@ -203,33 +203,12 @@
   /* ======================================================================
      §2 — THE ONE TREE GRAMMAR  (CBZ.treeCrownGeo / CBZ.treeTrunkGeo)
 
-     OWNER (2026-07-28, verbatim-ish): "In the wilderness there's two types of
-     trees. There's a type that's this weird geometric shit with a very thin
-     trunk... that type sucks. Then we have the type that has two cones. It's
-     made up of two cones. And that type looks nice. But each tree needs to
-     have more roots. It needs to be more connected to the ground. And that
-     needs to replace the other trees in the game."
+     Every crown is the vegetation kit's cloud of leaf cards (world/
+     vegetation.js customCrown) in the caller's metres; variety is tier
+     count, width and height, never a second family of solids.
 
-     Two separate faults, and neither is taste:
-
-     (a) THE GAME SHIPPED TWO UNRELATED TREE VOCABULARIES. Six builders drew a
-         LAYERED CONE (biome_forest's beloved 2-cone stack, biome_snow's
-         3-cone pine, wildnature's conifer, the harvest tree) and five drew a
-         SQUASHED ICOSAHEDRON on a stick (wildnature broadleaf + birch,
-         biome_forest's round canopy, continent's backcountry blob,
-         expansion's island crown, props.js's planter tree). Nobody chose the
-         second one on purpose — it is just what "a round canopy" was the day
-         each of those files was written, and then it was copied. A blob of 20
-         flat facets does not read as foliage at ANY distance; a cone stack
-         does, because a real crown is a stack of whorls narrowing upward.
-         So there is now ONE canopy function and every crown in the game comes
-         out of it. VARIETY LIVES IN THE GRAMMAR (tier count, taper, height:
-         width, per-instance colour), never in a second silhouette family.
-
-     (b) A TREE THAT MEETS THE GROUND AT A CIRCLE IS A POLE. Every trunk here
-         was a bare tapered cylinder ending flush at the soil, so a tree read
-         as PLANTED IN a hole rather than GROWN OUT of one. The fix is a real
-         root flare baked into the TRUNK GEOMETRY ITSELF — a butt swell plus
+     A TREE THAT MEETS THE GROUND AT A CIRCLE IS A POLE, so a real
+         root flare is baked into the TRUNK GEOMETRY ITSELF — a butt swell plus
          3-5 tapered radial spurs running outward and DOWN past y=0 — merged
          into the same unit geo the instanced mesh already draws. ZERO extra
          draw calls, zero extra instances, zero new parts in the AABB chain:
@@ -245,39 +224,15 @@
      buttresses scale), and a caller that draws a UNIFORMLY scaled mesh (a
      planter tree) passes absolute numbers instead.
 
-     ADOPTION IS ONE LINE and degrade-safe by construction:
-       trunk:  CBZ.treeTrunkGeo ? CBZ.treeTrunkGeo({rTop, rBase, h, seg}) : <old cylinder>
-       crown:  CBZ.treeCrownGeo ? CBZ.treeCrownGeo({tiers, r, h}) : <old blob>
-     With TREES_ROOTS off, treeTrunkGeo returns EXACTLY the cylinder the caller
-     used to type — so a trunk migration is byte-identical until the flag says
-     otherwise. Both return unit-ish geometry with the ground line at y = y0
-     (default 0) and the top at y0 + h, which is the convention every existing
-     instanced tree already scales against.
-
-     Flags: TREES_ONE_GRAMMAR (crown family) · TREES_ROOTS (the flare).
-     Ratchet: CBZ.treeGrammarAudit() -> {crowns, trunks, rooted, legacy, ...};
-     `legacy` counts blob canopies still being built and may only go DOWN.
+     Both return unit-ish geometry with the ground line at y = y0 (default 0)
+     and the top at y0 + h.
   ====================================================================== */
 
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
-  if (CFG.TREES_ONE_GRAMMAR == null) CFG.TREES_ONE_GRAMMAR = true;
-  if (CFG.TREES_ROOTS == null) CFG.TREES_ROOTS = true;
-  // Wilderness boulder scatter (world/wildnature.js + the backcountry in
-  // city/continent.js). OWNER: "in the wilderness there are little green and
-  // little gray rocks — these little geometric things. Get rid of those...
-  // You can have small rocks, but not these, like, boulders." DEFAULT FALSE,
-  // which IS the removal; the scatters keep every rng draw (dead-draw, the
-  // DESERT_ROCK_SCATTER pattern) so nothing else in the world re-deals.
-  if (CFG.WILD_ROCK_SCATTER == null) CFG.WILD_ROCK_SCATTER = false;
-  // Small fractured ground stones that replace them (rockscliffs.js geometry
-  // at hand/boot scale, no colliders — a thing you step over, not around).
+  // Small fractured field stones (rockscliffs.js geometry at boot scale, no colliders): a thing you step over, not around.
   if (CFG.WILD_SMALL_ROCKS == null) CFG.WILD_SMALL_ROCKS = true;
 
   const TAU = Math.PI * 2;
-  const stats = { crowns: 0, trunks: 0, rooted: 0, legacy: 0, tiers: 0, spurs: 0,
-    sites: {}, legacySites: {} };
-  function note(bag, site) { if (!site) return; bag[site] = (bag[site] || 0) + 1; }
-
   function mergeParts(parts) {
     const T = window.THREE;
     const BGU = T && T.BufferGeometryUtils;
@@ -286,89 +241,20 @@
     return parts[0];               // BufferGeometryUtils absent — the base part still reads as a tree
   }
 
-  // Bake a dark-underside -> bright-crown ramp into the `color` attribute.
-  // Done AFTER the merge so every part carries identical attributes going in
-  // (mergeBufferGeometries refuses a mismatched set — that is the trap).
-  function bakeAO(g, y0, h, low) {
-    const T = window.THREE;
-    const pos = g && g.attributes && g.attributes.position;
-    if (!T || !pos || !pos.count) return g;
-    const n = pos.count, c = new Float32Array(n * 3);
-    for (let i = 0; i < n; i++) {
-      let t = h > 0 ? (pos.getY(i) - y0) / h : 1;
-      t = t < 0 ? 0 : (t > 1 ? 1 : t);
-      const v = low + (1 - low) * t;
-      c[i * 3] = v; c[i * 3 + 1] = v; c[i * 3 + 2] = v;
-    }
-    g.setAttribute("color", new T.BufferAttribute(c, 3));
-    return g;
-  }
-
   /* ---- THE CANOPY ------------------------------------------------------
-     A stack of `tiers` cones, bottom tier widest, each one sinking `bite` of
-     itself into the tier below so the stack is support-connected BY
-     CONSTRUCTION (§1's chain can never break inside a crown). Base at y0,
-     tip lands EXACTLY at y0 + h, widest radius exactly r — so it drops into
-     any caller that was scaling a unit cone or a unit blob.
-
-     The defaults are not invented: taper 0.70 / hRatio 0.887 / bite 0.274
-     are biome_forest's authored two-cone tree solved back into ratios, so
-     treeCrownGeo({tiers:2}) reproduces the tree the owner named as the good
-     one to within a rounding step. Ask for 3 tiers and you get wildnature's
-     conifer; ask for 2 with a fat taper and you get a broadleaf.
-  ---------------------------------------------------------------------- */
+     o: { r, h, y0, tiers (3 or more: spruce whorls, else broadleaf lobes), n lobes, cards, shape, seed, site }. Draw it with the kit's
+     foliage material (CBZ.vegetationKit.material("foliage", tint)): the cards are alpha-tested quads, and any other shows the quads. */
   CBZ.treeCrownGeo = function (o) {
-    const T = window.THREE;
-    if (!T) return null;
     o = o || {};
-    // leaf:true — THE REAL CROWN. A cloud of textured leaf cards from the
-    // vegetation kit (world/vegetation.js) in this caller's metres: r wide,
-    // h tall, seated at y0, spruce whorls for 3+ tiers and a broadleaf lobe
-    // set otherwise. The caller must draw it with the kit's foliage
-    // material (CBZ.vegetationKit.material("foliage", tint)) — the cards are
-    // alpha-tested quads and any other material shows the quads.
-    if (o.leaf && CBZ.vegetationKit && CBZ.vegetationKit.customCrown) {
-      const tiers = o.tiers == null ? 2 : o.tiers;
-      let seed = 0;
-      const site = String(o.site || "");
-      for (let i = 0; i < site.length; i++) seed = (seed * 31 + site.charCodeAt(i)) | 0;
-      const base = CBZ.vegetationKit.customCrown({
-        spire: tiers >= 3, r: o.r == null ? 1 : o.r, h: o.h == null ? 1 : o.h,
-        n: o.n, cards: o.cards, shape: o.shape, seed: seed ^ ((o.seed | 0) * 0x9e37),
-      });
-      let g = base;
-      if (o.y0) { g = base.clone(); g.translate(0, o.y0, 0); g.computeBoundingBox(); g.computeBoundingSphere(); g.userData = Object.assign({}, base.userData); }
-      stats.crowns++; stats.tiers += tiers; note(stats.sites, o.site);
-      return g;
-    }
-    const tiers = Math.max(1, Math.min(5, o.tiers == null ? 2 : o.tiers));
-    const R = o.r == null ? 1 : o.r;
-    const H = o.h == null ? 1 : o.h;
-    const y0 = o.y0 || 0;
-    const seg = o.seg == null ? 6 : o.seg;
-    const taper = o.taper == null ? 0.70 : o.taper;     // radius, tier -> tier
-    const hRatio = o.hRatio == null ? 0.887 : o.hRatio; // height, tier -> tier
-    const bite = o.bite == null ? 0.274 : o.bite;       // how deep a tier sinks into the one below
-
-    // solve tier 0's height so the LAST tip lands on y0 + H for any tier count
-    let step = 0, hf = 1;
-    for (let i = 0; i < tiers - 1; i++) { step += hf * (1 - bite); hf *= hRatio; }
-    const hc0 = H / (step + hf);
-
-    const parts = [];
-    let b = y0, hc = hc0, r = R;
-    for (let i = 0; i < tiers; i++) {
-      const c = new T.ConeGeometry(r, hc, seg);
-      c.translate(0, b + hc / 2, 0);
-      parts.push(c);
-      b += hc * (1 - bite);
-      hc *= hRatio;
-      r *= taper;
-    }
-    const g = mergeParts(parts);
-    if (o.ao) bakeAO(g, y0, H, o.aoLow == null ? 0.55 : o.aoLow);
-    if (g.computeBoundingSphere) g.computeBoundingSphere();
-    stats.crowns++; stats.tiers += tiers; note(stats.sites, o.site);
+    let seed = 0;
+    const site = String(o.site || "");
+    for (let i = 0; i < site.length; i++) seed = (seed * 31 + site.charCodeAt(i)) | 0;
+    const base = CBZ.vegetationKit.customCrown({
+      spire: o.tiers >= 3, r: o.r == null ? 1 : o.r, h: o.h == null ? 1 : o.h,
+      n: o.n, cards: o.cards, shape: o.shape, seed: seed ^ ((o.seed | 0) * 0x9e37),
+    });
+    if (!o.y0) return base;
+    const g = base.clone(); g.translate(0, o.y0, 0); g.computeBoundingBox(); g.computeBoundingSphere(); g.userData = Object.assign({}, base.userData);
     return g;
   };
 
@@ -377,9 +263,6 @@
      + `roots` tapered spurs running outward-and-down to (rBase*spread,
      y0-dip). Everything is ONE merged geometry, so a caller's InstancedMesh
      count, draw calls and part chain are all unchanged.
-
-     With TREES_ROOTS off this returns precisely the cylinder the caller used
-     to write, which is what makes adopting it free.
   ---------------------------------------------------------------------- */
   CBZ.treeTrunkGeo = function (o) {
     const T = window.THREE;
@@ -398,8 +281,8 @@
     const uv = bole.attributes.uv, vRep = o.uvRepeat == null ? 5 : o.uvRepeat;
     if (uv) for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) * 2, uv.getY(i) * vRep);
     bole.translate(0, y0 + H / 2, 0);
-    const n = (CFG.TREES_ROOTS === false) ? 0 : (o.roots == null ? 4 : o.roots);
-    if (n <= 0) { barkRamp(bole, y0, H); stats.trunks++; note(stats.sites, o.site); return bole; }
+    const n = o.roots == null ? 4 : o.roots;
+    if (n <= 0) return barkRamp(bole, y0, H);
 
     // rise/dip default to a FRACTION OF H — see the non-uniform-scale note in
     // the block header. A caller drawing a uniformly scaled mesh passes metres.
@@ -446,12 +329,10 @@
       sp.rotateY(a);
       sp.translate(Math.cos(a) * rm, ym, -Math.sin(a) * rm);
       parts.push(sp);
-      stats.spurs++;
     }
     const g = mergeParts(parts);
     barkRamp(g, y0, H);
     if (g.computeBoundingSphere) g.computeBoundingSphere();
-    stats.trunks++; stats.rooted++; note(stats.sites, o.site);
     return g;
   };
 
@@ -478,23 +359,4 @@
     return g;
   }
 
-  // A site that still hand-rolls a blob canopy declares it here, so the
-  // ratchet counts what is LEFT rather than what was migrated. An audit that
-  // can only count successes is a press release.
-  CBZ.treeGrammarLegacy = function (site) { stats.legacy++; note(stats.legacySites, site); };
-
-  CBZ.treeGrammarAudit = function () {
-    return {
-      crowns: stats.crowns,             // canopies built through the one grammar
-      tiers: stats.tiers,               // total cone whorls across them
-      trunks: stats.trunks,             // trunks built through the one grammar
-      rooted: stats.rooted,             // ...of which carry a baked root flare
-      spurs: stats.spurs,               // total root spurs baked
-      legacy: stats.legacy,             // blob canopies still being built — may only go DOWN
-      sites: stats.sites,
-      legacySites: stats.legacySites,
-      grammarOn: CFG.TREES_ONE_GRAMMAR !== false,
-      rootsOn: CFG.TREES_ROOTS !== false,
-    };
-  };
 })();
