@@ -15,7 +15,9 @@
      the paint is laid on exactly those offsets), a 3 m outer shoulder with a
      solid white edge line and milled rumble strips, an inner shoulder with a
      yellow edge line, 3 m dashes on a 12 m cycle, raised pavement markers,
-     and on divided roads an F-shape concrete median barrier. The shoulder is
+     and on divided roads an F-shape concrete median barrier. The surface and
+     the paint are city/road_look.js's; gravel lies against the edge. The last
+     40 m before a town's street are lanes only (CBZ.highwayEnds, for joins). The shoulder is
      ADDED outside the record's travelled way, so a 24 m causeway record keeps
      every lane where it was; the deck is simply wider than the old ribbon.
 
@@ -35,9 +37,9 @@
    PHYSICS OF THE FURNITURE: every barrier, guardrail and sound wall that is
    drawn is solid (CBZ.orientedCollider, height-banded), and nothing that is
    not drawn is. Colliders are only placed on straight axis-aligned runs,
-   where AI lane-followers stay inside the lines; on filleted bends the AI
-   drives the axis-aligned legs across the fillet, so furniture there is
-   visual only (a traffic limitation, reported, not hidden). Every junction
+   where AI lane-followers stay inside the lines; on filleted bends the
+   furniture is visual only (cars follow the drawn bend: city/roadrules.js
+   CBZ.roadLines). Every junction
    another road record makes with a highway gaps the barrier and the edge
    furniture, so traffic can still turn.
 
@@ -58,6 +60,8 @@
   const SHOULDER_OUT = 3.0;      // paved outer shoulder on multi-lane roads
   const BANK = 0.04;             // superelevation cross-slope on network bends
   const RUNOFF = 70;             // metres of bank runoff either side of an arc
+  const LIP = 0.7;               // the gravel against the deck's edge, down to the ground
+  const TOWN_END = 40;           // where a highway hands its shoulders, median and edge lines over to a town's street
   const HEAD_R = 13;             // a turning circle at a free end: a truck gets round in 26 m
   // (paint/furniture chunks hide past the eye's fog, core/sight.js: the old
   //  650 m gate dropped gantry signs and rails inside a 1000-1400 m fog)
@@ -109,107 +113,9 @@
   // ============================================================
   //  SHARED MATERIALS (one of each for every highway in the world)
   // ============================================================
+  // (asphalt, bridge surfacing and concrete are city/road_look.js's; the dirt
+  //  track, which wears the ground's own skin, is made here)
   let _mats = null;
-  const _detailU = { value: 1 };
-  function deckMaterial(hex, kind) {
-    const m = new THREE.MeshLambertMaterial({ color: hex });
-    m.onBeforeCompile = function (sh) {
-      // the grain/patch/crack/wheel-path layer is ours only when the shared
-      // street shader (CBZ.asphaltDetail) is not on this material
-      if (!m._asphalt) sh.fragmentShader = "#define HW_OWN_GRAIN\n" + sh.fragmentShader;
-      sh.uniforms.uDetail = _detailU;
-      sh.uniforms.uKind = { value: kind };
-      sh.uniforms.uShift = CBZ.worldShift;
-      sh.vertexShader = sh.vertexShader
-        .replace("#include <common>", "#include <common>\nattribute vec4 aSec;\nattribute vec4 aLane;\nvarying vec4 vSec;\nvarying vec4 vLane;\nvarying vec3 vHw;\nuniform vec3 uShift;")
-        .replace("#include <project_vertex>", "#include <project_vertex>\nvSec = aSec; vLane = aLane; vHw = (modelMatrix * vec4(transformed, 1.0)).xyz - uShift;");
-      sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", [
-          "#include <common>",
-          "uniform float uDetail; uniform float uKind; uniform vec3 uShift;",
-          "varying vec4 vSec; varying vec4 vLane; varying vec3 vHw;",
-          // hash without sine (Hoskins) on a 256-periodic lattice: world
-          // coordinates run to +-7 km, and a float hash of raw coordinates
-          // there collapses to stripes on a mobile GPU
-          "float hwH(vec2 p){ p = mod(p, 256.0); vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }",
-          "float hwN(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);",
-          "  return mix(mix(hwH(i), hwH(i + vec2(1.0, 0.0)), f.x), mix(hwH(i + vec2(0.0, 1.0)), hwH(i + vec2(1.0, 1.0)), f.x), f.y); }",
-        ].join("\n"))
-        .replace("#include <color_fragment>", [
-          "#include <color_fragment>",
-          "{",
-          "  vec2 w = vHw.xz;",
-          "  float lat = abs(vSec.x), along = vSec.y;",
-          "  float agg = hwH(floor(mod(w, 64.0) * 16.0));",                        // aggregate at ~6 cm
-          "  float patchy = hwN(mod(w, 4000.0) * 0.045) * 0.6 + hwN(mod(w, 320.0) * 0.6) * 0.4;",   // repairs, oil, age
-          "#ifdef HW_OWN_GRAIN",
-          "  vec3 c = diffuseColor.rgb * (0.84 + 0.26 * patchy) * (0.92 + 0.16 * agg);",
-          "#else",
-          "  vec3 c = diffuseColor.rgb;",                                             // CBZ.asphaltDetail already did grain/patches/cracks/wheel paths
-          "#endif",
-          "  if (uKind < 0.5) {",                                                     // asphalt/concrete
-          "    float o = lat - vLane.x;",
-          "#ifdef HW_OWN_GRAIN",
-          "    if (vLane.z > 0.5 && o > 0.0 && o < vLane.y * vLane.z) {",
-          "      float lc = mod(o, vLane.y) - 0.5 * vLane.y;",
-          "      float tr = smoothstep(0.42, 0.0, abs(abs(lc) - 0.85));",              // polished wheel paths
-          "      c *= 1.0 - 0.11 * tr;",
-          "      c *= 1.0 + 0.05 * smoothstep(0.3, 0.0, abs(lc)) * uDetail;",         // oil-drip band between them
-          "    }",
-          "#endif",
-          "    float sh = step(vSec.z + 0.2, lat) + step(lat, vSec.w - 0.2) * step(0.9, vSec.w);",
-          "    c *= 1.0 + 0.07 * min(sh, 1.0);",                                        // shoulders: lighter, less worn
-          "    float g = step(0.55, fract(along / 0.3));",                              // milled rumble grooves, 0.3 m pitch
-          "    float rbO = step(vSec.z + 0.3, lat) * step(lat, vSec.z + 0.72);",
-          "    float rbI = step(1.2, vSec.w) * step(vSec.w - 0.62, lat) * step(lat, vSec.w - 0.25);",
-          "    c *= 1.0 - (rbO + rbI) * g * 0.32 * uDetail;",
-          "    c *= 1.0 + (rbO + rbI) * (1.0 - g) * 0.06 * uDetail;",
-          "#ifdef HW_OWN_GRAIN",
-          "    vec2 wc = mod(w, 800.0); float ck = abs(hwN(vec2(wc.x * 0.31 + along * 0.02, wc.y * 0.29)) - 0.5);",   // hairline cracks
-          "    c *= 1.0 - 0.22 * smoothstep(0.010, 0.0, ck) * uDetail;",
-          "#endif",
-          "    if (uKind < -0.5) { float j = step(0.985, fract(along / 4.5)); c *= 1.0 - 0.25 * j; }", // concrete slab joints
-          "  } else {",                                                                // dirt: ruts + gravel
-          "    float rut = smoothstep(0.6, 0.0, abs(mod(lat, 3.6) - 1.8 - 0.9)) + smoothstep(0.6, 0.0, abs(mod(lat, 3.6) - 1.8 + 0.9));",
-          "    c *= 1.0 - 0.12 * min(rut, 1.0);",
-          "    c *= 0.9 + 0.2 * hwH(floor(mod(w, 64.0) * 7.0));",
-          "  }",
-          "  diffuseColor.rgb = c;",
-          "}",
-        ].join("\n"));
-    };
-    m.customProgramCacheKey = function () { return "hwdeck" + kind; };
-    return m;
-  }
-  // ONE recipe per deck kind, so a depth-layered variant is built exactly
-  // like the base (a clone would drop onBeforeCompile and the asphalt chain).
-  function makeDeck(kind) {
-    let m;
-    if (kind === "asphalt") {
-      m = deckMaterial(0x2c2e33, 0);
-      // ONE asphalt for city streets and freeways: the street builder's shader
-      // (world/materials.js) when it is loaded — base colour white, its tone
-      // owns the albedo — chained after ours (rumble, shoulders stay ours).
-      if (CBZ.asphaltDetail) {
-        try {
-          m.color.setHex(0xffffff);
-          CBZ.asphaltDetail(m, { scale: 1, crackiness: 0.7, patchiness: 0.6, lanes: { laneW: 3.6, lanesPerDir: 3, median: 0 } });
-        } catch (e) { m.color.setHex(0x2c2e33); }
-      }
-    } else if (kind === "ramp") {
-      // bridge decks get their own, darker, fresher surfacing (a flyover is
-      // newer pavement than the road it crosses and reads as its own layer)
-      m = deckMaterial(0x202125, 0);
-      if (CBZ.asphaltDetail) {
-        try {
-          m.color.setHex(0xffffff);
-          CBZ.asphaltDetail(m, { scale: 1, crackiness: 0.25, patchiness: 0.15, tone: 0.72 });
-        } catch (e) { m.color.setHex(0x202125); }
-      }
-    } else if (kind === "concrete") m = deckMaterial(0x8a8e94, -1);
-    else m = dirtDeckMaterial();
-    return m;
-  }
   /* DIRT TRACKS WEAR THE ONE GROUND (world/textures_surface.js groundSkin).
      The old dirt deck was a flat 0x6b5a42 Lambert with a hash speckle: from
      the road it read as a brown ribbon of paint laid on textured country.
@@ -218,7 +124,7 @@
      map, mottle and far fade, and the two wheel ruts plus a grassy crown are
      layered on top from the deck's own lateral attribute (aSec.x). */
   function dirtDeckMaterial() {
-    if (!CBZ.groundSkin) return deckMaterial(0x6b5a42, 1);
+    if (!CBZ.groundSkin) return CBZ.roadLook.layer("dirt", 0);
     // sandY far below the deck: a causeway at sea level is a track, not a beach
     const m = CBZ.groundSkin({ name: "dirt-track", far: 320, sandY: [-9, -8], chroma: 0.5, srgb: true });
     const skin = m.onBeforeCompile;
@@ -246,52 +152,27 @@
     return m;
   }
   const DIRT_TRACK_RGB = (function () { const c = new THREE.Color(0x7a6448); return [c.r, c.g, c.b]; })();
-  /* DECKS THAT MEET ARE DEPTH-ORDERED, NOT MILLIMETRE-STACKED. Two freeways
-     crossing lay their junction boxes over each other 0.8 mm apart, and a
-     slip ramp rides the mainline 1.5 mm up through its taper: far below the
-     depth buffer's resolution past a few metres, and the two decks are shaded
-     differently (lane/edge attributes), so the dark crossing shimmered in
-     stair-steps. Every deck now carries a polygonOffset step: mainlines 0.5-3.3
-     in 0.4 steps by build order (the deckY cycle), slips 4, the flyover 5,
-     and the paint (6) beyond all of them.
-     polygonOffset is GL state, not a shader: the variants share one program. */
-  const _decks = new Map();
+  // a deck at its depth step (road_look.js layer: how decks that meet are ordered)
+  const _dirt = new Map();
   function deckLayer(kind, step) {
-    const k = kind + "|" + step;
-    let m = _decks.get(k);
+    if (kind !== "dirt") return CBZ.roadLook.layer(kind, step);
+    let m = _dirt.get(step);
     if (!m) {
-      m = step === 0 && _mats && _mats[kind] ? _mats[kind] : makeDeck(kind);
+      m = dirtDeckMaterial();
       if (step) { m.polygonOffset = true; m.polygonOffsetFactor = -step; m.polygonOffsetUnits = -2 * step; }
-      // Highway decks, ramps, concrete, dirt, paint and barriers share 0.10x
-      // terrainFogScale + aerialHaze with streetkit.js & continent.js so distant
-      // elevated freeways never wash chalk-white against crisp green terrain.
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
-      _decks.set(k, m);
+      _dirt.set(step, m);
     }
     return m;
   }
   function mats() {
     if (_mats) return _mats;
     _mats = {
-      asphalt: makeDeck("asphalt"),
-      ramp: makeDeck("ramp"),
-      concrete: makeDeck("concrete"),
-      dirt: makeDeck("dirt"),
-      // LIT paint (Lambert), pulled toward the camera in depth only, one step
-      // beyond the highest deck layer (deckLayer): no coplanar fight with any
-      // deck and no floating either.
-      paint: new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -12 }),
+      asphalt: deckLayer("asphalt", 4), ramp: deckLayer("ramp", 5),
+      paint: CBZ.roadLook.paintMaterial(),
       furn: new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide }),
     };
-    if (CBZ.terrainFogScale) {
-      CBZ.terrainFogScale(_mats.asphalt, 0.10);
-      CBZ.terrainFogScale(_mats.ramp, 0.10);
-      CBZ.terrainFogScale(_mats.concrete, 0.10);
-      CBZ.terrainFogScale(_mats.dirt, 0.10);
-      CBZ.terrainFogScale(_mats.paint, 0.10);
-      CBZ.terrainFogScale(_mats.furn, 0.10);
-    }
-    if (CBZ.onQualityChange) CBZ.onQualityChange(function (lv) { _detailU.value = lv >= 1 ? 1 : 0; });
+    if (CBZ.terrainFogScale) CBZ.terrainFogScale(_mats.furn, 0.10);
     return _mats;
   }
 
@@ -299,25 +180,41 @@
   //  GEOMETRY ACCUMULATOR — flat-shaded, vertex-coloured, non-indexed.
   // ============================================================
   const _col = new THREE.Color();
-  const PAL = {};
+  const PAL = {}, RAW = {};
+  /* A HEX IS A COLOUR AS SEEN, AN ALBEDO IS LINEAR. ColorManagement is off, so
+     setHex alone handed the lights 0.64 for a mid-grey barrier: concrete,
+     steel and paint all burned out to the same cream. raw() is for the hexes
+     that are albedos already (roadLook.paint). */
   function col(hex) {
     let c = PAL[hex];
-    if (!c) { _col.setHex(hex); c = PAL[hex] = [_col.r, _col.g, _col.b]; }
+    if (!c) { _col.setHex(hex).convertSRGBToLinear(); c = PAL[hex] = [_col.r, _col.g, _col.b]; }
     return c;
   }
+  function raw(hex) {
+    let c = RAW[hex];
+    if (!c) { _col.setHex(hex); c = RAW[hex] = [_col.r, _col.g, _col.b]; }
+    return c;
+  }
+  // the two paints of the road, k: what the weather and the tyres left of it
+  function paintCol(name, k) {
+    const c = raw(CBZ.roadLook.paint[name]);
+    return k == null ? c : [c[0] * k, c[1] * k, c[2] * k];
+  }
   function Acc(withSec) { this.p = []; this.n = []; this.c = []; this.sec = withSec ? [] : null; this.lane = withSec ? [] : null; }
-  Acc.prototype.tri = function (a, b, c, color, up, sa, sb, sc, lane) {
+  const WHITE3 = [1, 1, 1];
+  // (shadeB, shadeC: the colours at b and c where they are not a's)
+  Acc.prototype.tri = function (a, b, c, color, up, sa, sb, sc, lane, shadeB, shadeC) {
     let ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
     let vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
     let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    if (up && ny < 0) { const t = b; b = c; c = t; const ts = sb; sb = sc; sc = ts; nx = -nx; ny = -ny; nz = -nz; }
+    if (up && ny < 0) { const t = b; b = c; c = t; const ts = sb; sb = sc; sc = ts; const tk = shadeB; shadeB = shadeC; shadeC = tk; nx = -nx; ny = -ny; nz = -nz; }
     const L = Math.hypot(nx, ny, nz);
     if (L < 1e-9) return;
     nx /= L; ny /= L; nz /= L;
     this.p.push(a[0], a[1], a[2], b[0], b[1], b[2], c[0], c[1], c[2]);
     this.n.push(nx, ny, nz, nx, ny, nz, nx, ny, nz);
-    const cc = color || [1, 1, 1];
-    this.c.push(cc[0], cc[1], cc[2], cc[0], cc[1], cc[2], cc[0], cc[1], cc[2]);
+    const cc = color || WHITE3, cb = shadeB || cc, cd = shadeC || cc;
+    this.c.push(cc[0], cc[1], cc[2], cb[0], cb[1], cb[2], cd[0], cd[1], cd[2]);
     if (this.sec) {
       this.sec.push(sa[0], sa[1], sa[2], sa[3], sb[0], sb[1], sb[2], sb[3], sc[0], sc[1], sc[2], sc[3]);
       this.lane.push(lane[0], lane[1], lane[2], lane[3], lane[0], lane[1], lane[2], lane[3], lane[0], lane[1], lane[2], lane[3]);
@@ -388,26 +285,13 @@
     g.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(uC), 3, true));
     g.setIndex(new THREE.BufferAttribute(unique <= 65535 ? new Uint16Array(idxArr) : idxArr, 1));
     if (hasSec) {
-      const secArr = new Float32Array(uSec);
-      const laneArr = new Float32Array(uLane);
-      g.setAttribute("aSec", new THREE.BufferAttribute(secArr, 4));
-      g.setAttribute("aLane", new THREE.BufferAttribute(laneArr, 4));
-      // CBZ.asphaltDetail's lane contract (world/materials.js): (u, e, w) =
-      // median-relative signed lateral, metres to the deck edge, lane-effect
-      // weight (only the standard 3.6 m x3 cross-section it is compiled for)
-      const al = new Float32Array(unique * 3);
-      for (let i = 0; i < unique; i++) {
-        const lat = secArr[i * 4], med = laneArr[i * 4], lw = laneArr[i * 4 + 1], nl = laneArr[i * 4 + 2], hf = laneArr[i * 4 + 3];
-        const a = Math.abs(lat);
-        al[i * 3] = (lat < 0 ? -1 : 1) * Math.max(0, a - med);
-        al[i * 3 + 1] = Math.max(0, (hf || a) - a);
-        al[i * 3 + 2] = (nl === 3 && Math.abs(lw - 3.6) < 1e-3) ? 1 : 0;
-      }
-      g.setAttribute("asphaltLane", new THREE.BufferAttribute(al, 3));
+      // (road_look.js: the attribute contract. surfacehit.js knows a road by asphaltLane)
+      g.setAttribute("aSec", new THREE.BufferAttribute(new Float32Array(uSec), 4));
+      g.setAttribute("asphaltLane", new THREE.BufferAttribute(new Float32Array(uLane), 4));
     }
     g.computeBoundingSphere();
     if (CBZ.gpuOnlyAttrs) {
-      CBZ.gpuOnlyAttrs(g, hasSec ? ["normal", "color", "aSec", "aLane", "asphaltLane"] : ["normal", "color"]);
+      CBZ.gpuOnlyAttrs(g, hasSec ? ["normal", "color", "aSec", "asphaltLane"] : ["normal", "color"]);
     }
     // the plain-number arrays are copied into the attributes above: drop them
     // (a highway record's closures keep its chunk accumulators reachable, and
@@ -478,6 +362,13 @@
   // ============================================================
   //  CBZ.buildHighway — record now, geometry in the late pass.
   // ============================================================
+  // a freed deck: its floor, its chunks and its joins go with it
+  function forget(rec) {
+    if (rec.surf) surfDrop(rec.surf);
+    let w = 0; for (const k of _hwyDetailChunks) if (!(CBZ.streamFreed && CBZ.streamFreed(k.detail[0]))) _hwyDetailChunks[w++] = k;
+    _hwyDetailChunks.length = w;
+    if (CBZ.roadJoins && CBZ.roadJoins.forget) CBZ.roadJoins.forget(rec);
+  }
   CBZ.buildHighway = function (root, opts) {
     opts = opts || {};
     const cityRoads = opts.cityRoads || (CBZ.city && CBZ.city.roads) || null;
@@ -497,8 +388,16 @@
     // single-lane approaches keep the footprint their caller sized
     const shoulder = isDirt ? 0 : (lanesPerDir >= 2 ? SHOULDER_OUT : Math.max(1.2, width / 2 - trav));
     const half = isDirt ? width / 2 : trav + shoulder;
+    /* THE SAME ROAD AGAIN: the streamer frees a district and runs its builder anew. The new deck takes the old record's
+       place; it stood beside it, and the old one still held the road's joins: the freeway to the speedway came back
+       with a square corner and every other join of it missing. */
+    let slot = _highways.findIndex(function (r) {
+      const P = r.spec.path;
+      return P.length === path.length && Math.abs(r.half - half) < 0.01 && P.every(function (q, i) { return Math.hypot(q.x - path[i].x, q.z - path[i].z) < 0.5; });
+    });
+    if (slot < 0) slot = _highways.length; else forget(_highways[slot]);
     // tiny deterministic depth layer: separate builders meet at one elevation
-    const deckY = 0.085 + ((_highways.length % 8) * 0.0008);
+    const deckY = 0.085 + ((slot % 7) * 0.0008);
     const heightAt = typeof opts.heightAt === "function" ? opts.heightAt : null;
     function gradeAt(x, z) { return (heightAt ? heightAt(x, z) : 0) + deckY; }
 
@@ -552,12 +451,10 @@
       spec: {
         path, smooth, isDirt, markings, theme: opts.theme || "asphalt", lanesPerDir, laneW, median, medianW,
         medHalf, trav, half, deckY, heightAt, route: opts.route || null,
-        // deck depth order (deckLayer), same cycle as deckY. It starts at 0.5,
-        // not 0: the deck that drew step 0 had no polygon offset and, seen
-        // from the air, lost to the ground's own road bed 8 cm under it (the
-        // whole Coast Freeway, or the West Shore Highway before it, read as
-        // pale bare concrete). 0.5 .. 3.3 stays under the slips' 4.
-        layer: 0.5 + (_highways.length % 8) * 0.4,
+        // deck depth order (road_look.js layer), same cycle as deckY. It
+        // starts at 0.5, not 0: without an offset a deck seen from the air
+        // lost to the ground's own road bed 8 cm under it.
+        layer: 0.5 + (slot % 7) * 0.4,
         bank: smooth && !heightAt && !isDirt && opts.bank !== false,
         // a free end that is a turning circle; a deck that is a BRIDGE where
         // it has water on both sides (city/roadbridges.js)
@@ -571,7 +468,7 @@
       // median barrier must clear (piers)
       cuts: [], barrierGaps: [], built: false,
     };
-    _highways.push(rec);
+    _highways[slot] = rec;
     // before the late pass: queue; after it (a runtime road) or with no world
     // pipeline (tools): build at once against whatever world exists
     if (CBZ.addLandmass && !_lateDone) _pending.push(rec);
@@ -588,36 +485,52 @@
   //  (The old provider served only the bank's lift, without the deck's own
   //  8.5 cm, read from the first bend box that held the point: decks were
   //  walked 8-12 cm inside the asphalt, bridges 0.1-0.3 m.)
-  //  A grid of 32 m cells holds triangle indices; a triangle is 13 numbers:
-  //  its plan box, vertex C, the barycentric rows, the three heights.
+  //  A grid of 32 m cells holds triangle indices; a triangle is 14 numbers:
+  //  its plan box, vertex C, the barycentric rows, the three heights, and what
+  //  it is made of (highwayDeckAt: 1 the paving, 2 gravel or earth, 0 the
+  //  country's own bank).
   // ============================================================
-  const SURF_CELL = 32, SF = 13;
+  const SURF_CELL = 32, SF = 14;
   let _sf = new Float64Array(SF * 8192), _sfN = 0;
+  let _sfFree = [], _sfLog = null;
   const _sfGrid = new Map();
   function sfKey(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }   // a small int out to 131 km
-  function surfTri(a, b, c) {
+  function surfTri(a, b, c, stuff) {
     const ax = a[0], az = a[2], bx = b[0], bz = b[2], cx = c[0], cz = c[2];
     const d = (bz - cz) * (ax - cx) + (cx - bx) * (az - cz);
     if (!(Math.abs(d) > 1e-9)) return;                 // no plan area: a vertical face
-    if ((_sfN + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(_sf.length * 1.5 / SF) * SF); g.set(_sf); _sf = g; }
-    const o = _sfN * SF, F = _sf;
+    const id = _sfFree.length ? _sfFree.pop() : _sfN++;
+    if ((id + 1) * SF > _sf.length) { const g = new Float64Array(Math.ceil(_sf.length * 1.5 / SF) * SF); g.set(_sf); _sf = g; }
+    const o = id * SF, F = _sf;
     const minX = Math.min(ax, bx, cx), maxX = Math.max(ax, bx, cx), minZ = Math.min(az, bz, cz), maxZ = Math.max(az, bz, cz);
     F[o] = minX; F[o + 1] = maxX; F[o + 2] = minZ; F[o + 3] = maxZ;
     F[o + 4] = cx; F[o + 5] = cz;
     F[o + 6] = (bz - cz) / d; F[o + 7] = (cx - bx) / d; F[o + 8] = (cz - az) / d; F[o + 9] = (ax - cx) / d;
-    F[o + 10] = a[1]; F[o + 11] = b[1]; F[o + 12] = c[1];
+    F[o + 10] = a[1]; F[o + 11] = b[1]; F[o + 12] = c[1]; F[o + 13] = stuff == null ? 1 : stuff;
     const i0 = Math.floor(minX / SURF_CELL), i1 = Math.floor(maxX / SURF_CELL);
     const k0 = Math.floor(minZ / SURF_CELL), k1 = Math.floor(maxZ / SURF_CELL);
     for (let ix = i0; ix <= i1; ix++) for (let iz = k0; iz <= k1; iz++) {
       const key = sfKey(ix, iz);
       let bk = _sfGrid.get(key);
       if (!bk) { bk = []; _sfGrid.set(key, bk); }
-      bk.push(_sfN);
+      bk.push(id);
     }
-    _sfN++;
+    if (_sfLog) _sfLog.push(id);
   }
-  function surfQuad(a, b, c, d) { surfTri(a, b, c); surfTri(a, c, d); }
+  // (what one road laid, by its numbers: they are used again)
+  function surfDrop(ids) {
+    const gone = new Set(ids), F = _sf, keys = new Set();
+    for (const id of ids) {
+      const o = id * SF, i1 = Math.floor(F[o + 1] / SURF_CELL), k1 = Math.floor(F[o + 3] / SURF_CELL);
+      for (let ix = Math.floor(F[o] / SURF_CELL); ix <= i1; ix++) for (let iz = Math.floor(F[o + 2] / SURF_CELL); iz <= k1; iz++) keys.add(sfKey(ix, iz));
+      _sfFree.push(id);
+    }
+    for (const key of keys) { const bk = _sfGrid.get(key); if (bk) _sfGrid.set(key, bk.filter(function (id) { return !gone.has(id); })); }
+  }
+  function surfQuad(a, b, c, d, stuff) { surfTri(a, b, c, stuff); surfTri(a, c, d, stuff); }
+  let _sfStuff = 0;                                    // what the triangle surfHeight last answered with is made of
   function surfHeight(x, z) {
+    _sfStuff = 0;
     const bk = _sfGrid.get(sfKey(Math.floor(x / SURF_CELL), Math.floor(z / SURF_CELL)));
     if (!bk) return 0;
     const F = _sf;
@@ -631,11 +544,17 @@
       const l2 = F[o + 8] * px + F[o + 9] * pz;
       if (l2 < -1e-7 || l1 + l2 > 1 + 1e-7) continue;
       const y = l1 * F[o + 10] + l2 * F[o + 11] + (1 - l1 - l2) * F[o + 12];
-      if (y > best) best = y;
+      if (y > best) { best = y; _sfStuff = F[o + 13]; }
     }
     return best;
   }
-  function surfReset() { _sfN = 0; _sfGrid.clear(); }
+  // the very deck that is drawn, asked by whoever wants to know what he is on (city/groundgrip.js): "asphalt", "dirt", "" beside it, null: none is laid yet
+  const STUFF = ["", "asphalt", "dirt"];
+  CBZ.highwayDeckAt = function (x, z) {
+    if (!_sfN) return null; const J = CBZ.roadJoins; if (J && J.heightAt && J.heightAt(x, z) != null) return "asphalt";      // (where roads meet the join draws the floor)
+    surfHeight(x, z); return STUFF[_sfStuff];
+  };
+  function surfReset() { _sfN = 0; _sfFree = []; _sfGrid.clear(); }
 
   // ============================================================
   //  THE LATE PASS
@@ -655,6 +574,15 @@
     const S = rec.spec, gaps = [];
     if (!roads) return gaps;
     const own = new Set(rec.roads);
+    // (an airport writes its road's records itself: they lie on the deck and crossed it at every bend)
+    const ownLeg = function (r) {
+      return runs.some(function (run) {
+        const a = st[run.i0], b = st[run.i1], v = run.axis === "v";
+        if (!!r.vertical !== v || Math.abs(v ? r.x - a.x : r.z - a.z) > 2) return false;
+        const lo = v ? Math.min(a.z, b.z) : Math.min(a.x, b.x), hi = v ? Math.max(a.z, b.z) : Math.max(a.x, b.x), m = v ? r.z : r.x;
+        return Math.min(hi, m + r.len / 2) - Math.max(lo, m - r.len / 2) > r.len * 0.5;
+      });
+    };
     for (const run of runs) {
       const a = st[run.i0], b = st[run.i1];
       const vert = run.axis === "v";
@@ -664,7 +592,7 @@
       for (let k = 0; k < roads.length; k++) {
         const r = roads[k];
         if (own.has(r) || !r || r.len == null) continue;
-        if (!!r.vertical === vert) continue;                       // parallel: not a junction
+        if (!!r.vertical === vert || ownLeg(r)) continue;           // parallel, or this road's own next leg: not a junction
         const along = vert ? r.z : r.x;                            // where it meets our axis
         // a road whose deck edge meets our deck END (a T stem's end) counts too
         const reachEnd = (r.w || 18) / 2 + 3;
@@ -676,8 +604,9 @@
         // which lateral sides does it reach? n = (tz,-tx); lat = dot(p - a, n)
         const latOf = function (v) { return vert ? (v - c) * a.nx : (v - c) * a.nz; };
         const l0 = latOf(r0), l1 = latOf(r1);
-        gaps.push({ s0: s - gh, s1: s + gh, neg: Math.min(l0, l1) < -1, pos: Math.max(l0, l1) > 1,
-          m0: s - gh - 20, m1: s + gh + 20, cross: Math.min(l0, l1) < 1 && Math.max(l0, l1) > -1 });
+        gaps.push({ road: r, s: s, s0: s - gh, s1: s + gh, neg: Math.min(l0, l1) < -1, pos: Math.max(l0, l1) > 1,
+          m0: s - gh - 20, m1: s + gh + 20, cross: Math.min(l0, l1) < 1 && Math.max(l0, l1) > -1,
+          side: s - gh > 0 && s + gh < st[st.length - 1].s && ((r.w || 18) / 2 + 1 < S.half || !(Math.min(l0, l1) < -1 && Math.max(l0, l1) > 1)) });
       }
     }
     // Also check all other built/planned highways directly (catches angled/causeway/endpoint
@@ -714,7 +643,8 @@
           const l0 = latOf(minL), l1 = latOf(maxL);
           const neg = Math.min(l0, l1) < -1 || Math.min(l0, l1) <= oh + 2;
           const pos = Math.max(l0, l1) > 1 || Math.max(l0, l1) >= -(oh + 2);
-          gaps.push({ s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true });
+          gaps.push({ s: s, s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true,
+            side: s - gh > 0 && s + gh < st[st.length - 1].s && !(Math.min(l0, l1) < -2 && Math.max(l0, l1) > 2) });
         }
       }
     }
@@ -752,11 +682,99 @@
     return out;
   }
 
+  /* WHERE A HIGHWAY BECOMES ANOTHER KIND OF ROAD. An end with a town street,
+     a kit street or a place of the Frontier ahead of it; not one that runs on
+     into another highway, and not a turning circle or a taper. */
+  function meetsAhead(rec, x, z, dx, dz, city) {
+    const px = x + dx * 3, pz = z + dz * 3;
+    for (const o of _highways) {
+      if (o === rec || !o.spec || o.spec.isDirt) continue;
+      const P = o.spec.path, r = o.half + 1.5;
+      for (let k = 0; k + 1 < P.length; k++) {
+        const ax = P[k].x, az = P[k].z, ex = P[k + 1].x - ax, ez = P[k + 1].z - az, l2 = ex * ex + ez * ez;
+        if (l2 < 1e-6) continue;
+        const t = Math.max(0, Math.min(1, ((px - ax) * ex + (pz - az) * ez) / l2));
+        if (Math.hypot(ax + ex * t - px, az + ez * t - pz) < r) return null;
+      }
+    }
+    const SK = CBZ.streetKit;
+    if (SK && SK.regionAt && SK.surfaces && SK.surfaces.length) for (let d = 1; d <= 9; d += 2) if (SK.regionAt(x + dx * d, z + dz * d) !== -1) return "street";
+    const own = new Set(rec.roads);
+    for (const r of (city && city.roads) || []) {
+      if (!r || r.len == null || own.has(r) || r.district === "highway" || r.elevated) continue;
+      const hx = r.vertical ? (r.w || 12) / 2 : r.len / 2, hz = r.vertical ? r.len / 2 : (r.w || 12) / 2;
+      if (Math.max(Math.abs(px - r.x) - hx, Math.abs(pz - r.z) - hz) < 6) return r;
+    }
+    const F = CBZ.frontier;
+    if (F && F.on && F.places) for (const p of F.places) {
+      const ax = p[1] - x, az = p[2] - z, d = Math.hypot(ax, az);
+      if (d < 200 && (ax * dx + az * dz) > 0.8 * d) return "town";
+    }
+    return null;
+  }
+  function townEnds(rec, st, city) {
+    const S = rec.spec, out = [];
+    if (S.isDirt || st.length < 2) return out;
+    const L = st[st.length - 1].s, len = Math.min(TOWN_END, L / 3);
+    for (const e of [[st[0], -1, S.headA || S.taperA], [st[st.length - 1], 1, S.headB || S.taperB]]) {
+      if (e[2]) continue;
+      const p = e[0], dx = p.tx * e[1], dz = p.tz * e[1];
+      // (city/road_joins.js lays the last metres itself, on the way to the street's width: this deck stops where that begins)
+      const most = Math.min(45, L * 0.45), own = CBZ.roadJoins && CBZ.roadJoins.claim ? CBZ.roadJoins.claim(rec, { end: e[1] > 0 ? 1 : 0, x: p.x, z: p.z, dx: dx, dz: dz, L: most }, city) : null;
+      if (own) { out.push({ p: p, dx: dx, dz: dz, meets: own, len: own.L, join: true, s0: e[1] < 0 ? -1 : L - own.L, s1: e[1] < 0 ? own.L : L + 1 }); continue; }
+      const meets = meetsAhead(rec, p.x, p.z, dx, dz, city);
+      if (meets) out.push({ p: p, dx: dx, dz: dz, meets: meets, len: len, s0: e[1] < 0 ? -1 : L - len, s1: e[1] < 0 ? len : L + 1 });
+    }
+    // ... and lays the bend where this road's own path turns square
+    for (const c of CBZ.roadJoins && CBZ.roadJoins.corners ? CBZ.roadJoins.corners(rec, city) : []) {
+      let p = st[0]; for (const q of st) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(p.x - c.x, p.z - c.z)) p = q;
+      out.push({ p: p, join: true, corner: true, s0: p.s - c.a, s1: p.s + c.b });
+    }
+    return out;
+  }
+  /* CBZ.highwayEnds() -> every end, and every T, where a highway meets another
+     kind of road (joins build there). dir points out of the highway, y is the
+     deck. kind "end": the last `len` metres of deck are its travelled lanes
+     with lane lines (and an undivided road's centre line) only, half width `trav`; `halfW` is the
+     whole deck before that (trav + shoulder). kind "tee": the point is on the
+     deck's edge, `road` is the record that comes in, halfW is that road's. */
+  CBZ.highwayEnds = function (city) {
+    city = city || (CBZ.city && (CBZ.city.arena || CBZ.city)) || null;
+    const out = [];
+    for (const rec of _highways) {
+      const S = rec.spec;
+      if (S.isDirt) continue;
+      const st = rec.stations || stationize(trimToKit(S.path), STEP);
+      if (st.length < 2) continue;
+      const base = { shoulder: S.half - S.trav, trav: S.trav, lanesPerDir: S.lanesPerDir, laneW: S.laneW, median: S.median ? S.medianW : 0, rec: rec };
+      const yOf = function (p, lat) { return rec.yAt ? rec.yAt(p, lat) : (S.heightAt ? S.heightAt(p.x + p.nx * lat, p.z + p.nz * lat) : 0) + S.deckY; };
+      for (const e of rec.townEnds || townEnds(rec, st, city)) if (!e.corner) out.push(Object.assign({ kind: "end", x: e.p.x, z: e.p.z, dirX: e.dx, dirZ: e.dz, halfW: S.half,
+        len: e.len, y: yOf(e.p, 0), road: !e.join && typeof e.meets === "object" ? e.meets : null }, base));
+      const L = st[st.length - 1].s;
+      for (const g of junctionGaps(rec, st, straightRuns(st), city ? city.roads : null)) {
+        if (!g.road || g.road.district === "highway" || g.road.elevated || g.s < 0 || g.s > L) continue;
+        let i = 0; while (i < st.length - 2 && st[i + 1].s < g.s) i++;
+        const a = st[i], b = st[i + 1], t = Math.max(0, Math.min(1, (g.s - a.s) / (b.s - a.s)));
+        for (const side of [-1, 1]) {
+          if (!(side < 0 ? g.neg : g.pos)) continue;
+          const p = { x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t, nx: a.nx, nz: a.nz, s: g.s, e: 0, out: 0 };
+          out.push(Object.assign({ kind: "tee", x: p.x + p.nx * side * S.half, z: p.z + p.nz * side * S.half, dirX: p.nx * side, dirZ: p.nz * side,
+            halfW: (g.road.w || 12) / 2, len: 0, y: yOf(p, side * S.half), road: g.road }, base));
+        }
+      }
+    }
+    return out;
+  };
+
   // (steps of some milliseconds, not of thirty-two stations: the streamer weighs the world's lists between two)
   function paced(f) { return function* () { const it = f(); for (;;) { const t0 = performance.now(); do { if (it.next().done) return; } while (performance.now() - t0 < 3); yield; } }; }
 
   function buildNow(rec, city) {
     if (rec.built) return;
+    const was = _sfLog; _sfLog = rec.surf = [];
+    try { buildDeck(rec, city); } finally { _sfLog = was; }
+  }
+  function buildDeck(rec, city) {
     rec.built = true;
     const S = rec.spec, M = mats();
     const st = stationize(trimToKit(S.path), STEP);
@@ -764,7 +782,7 @@
     const runs = straightRuns(st);
     const isWater = waterOracle(city);
     const roads = city ? city.roads : null;
-    const gaps = junctionGaps(rec, st, runs, roads);
+    let gaps = junctionGaps(rec, st, runs, roads);
     const totalS = st[st.length - 1].s;
     const half = S.half;
     // WHERE THIS DECK NARROWS FROM A WIDER ONE (a freeway that ends and goes
@@ -779,6 +797,23 @@
       TAPERS.push(T);
       gaps.push({ s0: T.s0, s1: T.s1, neg: true, pos: true, m0: -2, m1: -1, cross: false });
     }
+    const KIND = S.lanesPerDir < 2 && S.route ? "country" : "highway";     // (the network's two-lane roads: older, paler)
+    const ENDS = rec.townEnds = townEnds(rec, st, city);
+    function inEnd(sq) { for (const e of ENDS) if (sq > e.s0 && sq < e.s1) return true; return false; }
+    function gone(sq) { for (const e of ENDS) if (e.join && sq > e.s0 && sq < e.s1) return true; return false; }
+    // a crossing that a join has made one road of leaves no box behind; nor does the road this one ends on: it runs up to the
+    // mouth there as it is (it lay bare and shoulderless for thirty-six metres before it)
+    const opens = [st[0], st[st.length - 1]].map(function (p, i) {
+      const k = i ? 1 : -1;
+      return { s: p.s, how: !S.isDirt && !inEnd(p.s) && CBZ.roadJoins && CBZ.roadJoins.mouth && CBZ.roadJoins.mouth(rec, { end: i, x: p.x, z: p.z, dx: p.tx * k, dz: p.tz * k, L: totalS * 0.45 }, city) };
+    });
+    gaps = gaps.filter(function (g) {
+      if (g.s == null) return true;
+      const s = Math.max(0, Math.min(totalS, g.s));
+      const o = opens.find(function (e) { return e.how && Math.abs(e.s - s) < 3; });
+      if (o && o.how === "lanes") g.side = true;             // (rails and edge lines still open there)
+      return !gone(s) && !(o && o.how !== "lanes");
+    });
     // what the interchange pass attached to this record, as it stood when the
     // highway was built: a chunk built later (city streaming) must draw the
     // same furniture gaps the full-city build drew
@@ -909,13 +944,13 @@
     // exactly the triangles and colliders it holds in the full build.
     const LASTK = Math.floor(totalS / CHUNK);
     const NULL_ACC = { tri: function () {}, quad: function () {}, box: function () {} };
-    const NULL_CHUNK = { deck: NULL_ACC, paint: NULL_ACC, furn: NULL_ACC, s0: 0, off: true };
+    const NULL_CHUNK = { deck: NULL_ACC, paint: NULL_ACC, furn: NULL_ACC, off: true };
     let chunks = null, colliders = null, want = null;
     function chunkOf(s) {
       const k = Math.max(0, Math.min(LASTK, Math.floor(s / CHUNK)));
       if (want && !want[k]) return NULL_CHUNK;
       let c = chunks[k];
-      if (!c) c = chunks[k] = { deck: new Acc(true), paint: new Acc(false), furn: new Acc(false), s0: k * CHUNK };
+      if (!c) c = chunks[k] = { deck: new Acc(true), paint: new Acc(false), furn: new Acc(false) };
       return c;
     }
     // the interval scans (edge lines, rails, rip-rap, sound walls) are the
@@ -950,6 +985,7 @@
     // junction box edge (walk() draws the deck on exactly these)
     const cutsS = [];
     for (const g of gaps) { if (g.s0 > 0 && g.s0 < totalS) cutsS.push(g.s0); if (g.s1 > 0 && g.s1 < totalS) cutsS.push(g.s1); }
+    for (const e of ENDS) for (const q of [e.s0, e.s1]) if (q > 0 && q < totalS) cutsS.push(q);
     cutsS.sort(function (x, y) { return x - y; });
     const deckPts = [];
     {
@@ -958,7 +994,7 @@
         while (ci < cutsS.length && cutsS[ci] < st[i].s - 1e-6) {
           const q = at(cutsS[ci]);
           const lo = st[Math.max(0, i - 1)];
-          q.cutN = lo.cutN; q.cutP = lo.cutP; q.e = lo.e; q.out = lo.out; q.mit = 1;
+          q.cutN = lo.cutN; q.cutP = lo.cutP; q.mit = 1;
           if (!deckPts.length || cutsS[ci] > deckPts[deckPts.length - 1].s + 1e-3) deckPts.push(q);
           ci++;
         }
@@ -966,37 +1002,80 @@
       }
     }
 
+    /* ONE STRETCH OF DECK between two stations, for the floor and the picture
+       alike: `lats` are the lateral edges of its strips at a and at b (one
+       strip; two where a road comes in from one side; four where the cross
+       fall changes, or the paint sinks into the twisted quad), `lip` says on
+       which sides gravel lies against its edge. */
+    function stretch(a, b) {
+      const mid = (a.s + b.s) / 2, end = inEnd(mid), span = !!(BR && BR.onSpan(mid));
+      let jn = false, jp = false, box = false;
+      for (const g of gaps) if (mid >= g.s0 && mid <= g.s1) { jn = jn || g.neg; jp = jp || g.pos; box = box || !g.side; }
+      const nA = a.cutN || end ? S.trav : half, nB = b.cutN || end ? S.trav : half, pA = a.cutP || end ? S.trav : half, pB = b.cutP || end ? S.trav : half;
+      const lats = [[-nA, -nB]];
+      if (Math.abs((a.e || 0) - (b.e || 0)) > 1e-6) lats.push([-half / 2, -half / 2], [0, 0], [half / 2, half / 2]);
+      // (a side road opens the shoulder and nothing else: the lanes run on)
+      else if ((jn || jp) && !box && !S.isDirt) {
+        if (jn) lats.push([-Math.min(S.trav, nA), -Math.min(S.trav, nB)]);
+        if (jp) lats.push([Math.min(S.trav, pA), Math.min(S.trav, pB)]);
+      } else if (jn !== jp) lats.push([0, 0]);
+      lats.push([pA, pB]);
+      const lipOf = function (side, joined, ca, cb) {
+        if (S.isDirt || end || span || joined || ca || cb) return false;
+        if ((a.e > 0 || b.e > 0) && (a.out || b.out) === side) return false;       // the bank's own slope is there
+        return !(BR && (BR.grade(a.s) > 0.02 || BR.grade(b.s) > 0.02));            // and the bridge's
+      };
+      return { gone: gone(mid), box: box, end: end, span: span, jn: jn, jp: jp, lats: lats, lipN: lipOf(-1, jn, a.cutN, b.cutN), lipP: lipOf(1, jp, a.cutP, b.cutP) };
+    }
+    // the foot of the gravel: on the ground, a finger into it
+    function foot(p, lat) { const m = p.mit || 1, x = p.x + p.nx * lat * m, z = p.z + p.nz * lat * m; return [x, groundAt(x, z) - 0.02, z]; }
+    function lipQuad(a, b, side) { return [P3(a, side * half), foot(a, side * (half + LIP)), foot(b, side * (half + LIP)), P3(b, side * half), 2]; }
+    // a taper's edge at t = 0 (wide) .. 1: it leaves one line and joins the other without a corner
+    function taperLat(T, t) { return half + (T.wide - half) * (1 - t * t * (3 - 2 * t)); }
+    const TAPER_N = 10;
+
     // ---- THE FLOOR: the same triangles walk() draws, for the ground provider.
     // Done here, once, for the whole road (a streamed chunk is drawn later,
     // its floor is needed now). A flat straight stretch is one quad up to 64 m.
     {
       const flatAt = function (p) { return !S.heightAt && !(p.e > 0) && !(BR && BR.grade(p.s) !== 0) && Math.abs((p.mit || 1) - 1) < 1e-6; };
-      let run = null;
-      const flush = function () { if (run) { surfQuad(run.aL, run.aR, run.bR, run.bL); run = null; } };
+      const MADE = S.isDirt ? 2 : 1; let run = null;
+      const flush = function () {
+        if (!run) return;
+        surfQuad(run.aL, run.aR, run.bR, run.bL, MADE);
+        if (run.lipN) surfQuad.apply(null, lipQuad(run.a, run.b, -1));
+        if (run.lipP) surfQuad.apply(null, lipQuad(run.a, run.b, 1));
+        run = null;
+      };
       for (let i = 0; i < deckPts.length - 1; i++) {
-        const a = deckPts[i], b = deckPts[i + 1];
-        const eN_a = a.cutN ? S.trav : half, eP_a = a.cutP ? S.trav : half;
-        const eN_b = b.cutN ? S.trav : half, eP_b = b.cutP ? S.trav : half;
-        const aL = P3(a, -eN_a), aR = P3(a, eP_a), bL = P3(b, -eN_b), bR = P3(b, eP_b);
+        const a = deckPts[i], b = deckPts[i + 1], D = stretch(a, b), Z = D.lats.length - 1;
+        if (D.gone) { flush(); continue; }
+        const eN = D.lats[0], eP = D.lats[Z];
         const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
-        if (L > 1e-6 && eN_a === eN_b && eP_a === eP_b && flatAt(a) && flatAt(b)) {
-          const ux = dx / L, uz = dz / L;
-          if (run && run.eN === eN_a && run.eP === eP_a && run.len + L <= 64 &&
+        if (L > 1e-6 && eN[0] === eN[1] && eP[0] === eP[1] && flatAt(a) && flatAt(b)) {
+          const ux = dx / L, uz = dz / L, bL = P3(b, eN[1]), bR = P3(b, eP[1]);
+          if (run && run.eN === eN[0] && run.eP === eP[0] && run.lipN === D.lipN && run.lipP === D.lipP && run.len + L <= 64 &&
               Math.abs(ux - run.ux) < 1e-6 && Math.abs(uz - run.uz) < 1e-6) {
-            run.bL = bL; run.bR = bR; run.len += L;
+            run.bL = bL; run.bR = bR; run.b = b; run.len += L;
           } else {
             flush();
-            run = { aL: aL, aR: aR, bL: bL, bR: bR, eN: eN_a, eP: eP_a, ux: ux, uz: uz, len: L };
+            run = { a: a, b: b, aL: P3(a, eN[0]), aR: P3(a, eP[0]), bL: bL, bR: bR, eN: eN[0], eP: eP[0], lipN: D.lipN, lipP: D.lipP, ux: ux, uz: uz, len: L };
           }
           continue;
         }
         flush();
-        surfQuad(aL, aR, bR, bL);
+        for (let k = 0; k < Z; k++) surfQuad(P3(a, D.lats[k][0]), P3(a, D.lats[k + 1][0]), P3(b, D.lats[k + 1][1]), P3(b, D.lats[k][1]), MADE);
+        if (D.lipN) surfQuad.apply(null, lipQuad(a, b, -1));
+        if (D.lipP) surfQuad.apply(null, lipQuad(a, b, 1));
       }
       flush();
-      for (const T of TAPERS) {
-        const p0 = at(T.wideS), p1 = at(T.thinS);
-        for (const side of [-1, 1]) surfTri(P3(p0, side * half), P3(p0, side * T.wide), P3(p1, side * half));
+      for (const T of TAPERS) for (let k = 0; k < TAPER_N; k++) {
+        const t0 = k / TAPER_N, t1 = (k + 1) / TAPER_N, p0 = at(T.wideS + (T.thinS - T.wideS) * t0), p1 = at(T.wideS + (T.thinS - T.wideS) * t1);
+        const w0 = taperLat(T, t0), w1 = taperLat(T, t1);
+        for (const side of [-1, 1]) {
+          surfQuad(P3(p0, side * half), P3(p0, side * w0), P3(p1, side * w1), P3(p1, side * half));
+          surfQuad(P3(p0, side * w0), foot(p0, side * (w0 + LIP)), foot(p1, side * (w1 + LIP)), P3(p1, side * w1), 2);
+        }
       }
       for (const end of [[S.headA, st[0], -1], [S.headB, st[st.length - 1], 1]]) {
         if (!end[0] || S.isDirt) continue;
@@ -1014,7 +1093,7 @@
           const side = a.out || b.out; if (!side) continue;
           const ha = yAt(a, side * half) - S.deckY, hb = yAt(b, side * half) - S.deckY;
           surfQuad(P3(a, side * half, -0.01), [a.x + a.nx * side * (half + 2 * ha + 0.3), -0.02, a.z + a.nz * side * (half + 2 * ha + 0.3)],
-            [b.x + b.nx * side * (half + 2 * hb + 0.3), -0.02, b.z + b.nz * side * (half + 2 * hb + 0.3)], P3(b, side * half, -0.01));
+            [b.x + b.nx * side * (half + 2 * hb + 0.3), -0.02, b.z + b.nz * side * (half + 2 * hb + 0.3)], P3(b, side * half, -0.01), 0);
         }
       }
     }
@@ -1025,47 +1104,79 @@
     runN = 0;
 
     // ---- DECK --------------------------------------------------------------
-    const laneAttr = [S.isDirt ? 0 : S.medHalf, S.laneW, S.isDirt ? 0 : S.lanesPerDir, half];
-    // A JUNCTION BOX IS PLAIN ASPHALT: no rumble, no lane paint, no markers
-    // where another road's box crosses this deck. The deck is split exactly
-    // at every box boundary so the rumble stops square, not on a station.
-    function inBox(sq) {
-      for (const g of gaps) if (sq >= g.s0 && sq <= g.s1) return true;
+    // A JUNCTION BOX, where two highways cross, IS PLAIN ASPHALT on the side the
+    // other comes in: no rumble, no lane paint, no markers. (A side road opens
+    // the shoulder only.) The deck is split exactly at every
+    // box boundary so the rumble stops square, not on a station; the far side
+    // of a T runs on as if nothing were there.
+    function inBox(sq, side) {
+      for (const g of gaps) if (!g.side && sq >= g.s0 && sq <= g.s1 && (side == null || (side < 0 ? g.neg : g.pos))) return true;
       return false;
+    }
+    // toward a town the asphalt becomes the town's, and out of a freeway's end it is still the freeway's
+    const LK = CBZ.roadLook, grey = function (kind) { return (LK.asphalt(kind).tint & 255) / (LK.asphalt(KIND).tint & 255); }, TOWN = grey("street"), WIDER = grey("highway");
+    function tone(sq) {
+      if (S.isDirt) return DIRT_TRACK_RGB;                       // groundSkin reads the soil tone off the vertex
+      let t = 0;
+      for (const T of TAPERS) if (sq > T.s0 - 0.01 && sq < T.s1 + 0.01) { const k = 1 + (WIDER - 1) * (1 - Math.abs(sq - T.wideS) / (T.s1 - T.s0)); return [k, k, k]; }
+      for (const e of ENDS) if (!e.join && sq > e.s0 - 0.01 && sq < e.s1 + 0.01) t = Math.max(t, 1 - Math.abs(sq - (e.s0 < 0 ? 0 : totalS)) / e.len);
+      if (!(t > 0)) return null;
+      const k = 1 + (TOWN - 1) * t; return [k, k, k];
     }
     for (let i = 0; i < deckPts.length - 1; i++) {
       if ((i & 63) === 63) yield;
       const a = deckPts[i], b = deckPts[i + 1], C = chunkOf((a.s + b.s) / 2);
       if (C.off) continue;
-      const eN_a = a.cutN ? S.trav : half, eP_a = a.cutP ? S.trav : half;
-      const eN_b = b.cutN ? S.trav : half, eP_b = b.cutP ? S.trav : half;
-      const aL = P3(a, -eN_a), aR = P3(a, eP_a), bL = P3(b, -eN_b), bR = P3(b, eP_b);
-      const va = a.s - C.s0, vb = b.s - C.s0;
-      const box = inBox((a.s + b.s) / 2);
-      const eo = (S.isDirt || box) ? 1e4 : S.trav, ei = (S.median && !S.isDirt && !box) ? S.medHalf : 0;
-      const la = box ? [0, 3.6, 0, half] : laneAttr;
-      const dc = S.isDirt ? DIRT_TRACK_RGB : null;   // groundSkin reads the soil tone off the vertex
-      C.deck.tri(aL, aR, bR, dc, true, [-eN_a, va, eo, ei], [eP_a, va, eo, ei], [eP_b, vb, eo, ei], la);
-      C.deck.tri(aL, bR, bL, dc, true, [-eN_a, va, eo, ei], [eP_b, vb, eo, ei], [-eN_b, vb, eo, ei], la);
+      const D = stretch(a, b);
+      if (D.gone) continue;
+      const va = a.s, vb = b.s, ca = tone(a.s), cb = tone(b.s);
+      for (let k = 0; k + 1 < D.lats.length; k++) {
+        const L = D.lats[k], R = D.lats[k + 1], sd = L[0] + R[0];
+        const lanes = !D.box && Math.abs(sd) / 2 < S.trav && Math.max(Math.abs(L[0]), Math.abs(R[0])) <= S.trav + 1e-6;
+        const joined = lanes ? false : sd < -1e-6 ? D.jn : sd > 1e-6 ? D.jp : D.box && (D.jn || D.jp);
+        const eo = S.isDirt || joined || D.end ? 1e4 : S.trav, ei = S.median && !S.isDirt && !joined && !D.end ? S.medHalf : 0;
+        const la = S.isDirt ? [0, S.laneW, 0, half] : [joined ? 0 : S.medHalf, S.laneW, joined ? 0 : S.lanesPerDir, joined || D.span ? 0 : half];
+        // (plain asphalt, where all drive: as dark as the worn lanes beside it)
+        const mouth = joined && !S.isDirt && CBZ.roadJoins ? CBZ.roadJoins.worn : 1, dim = function (c) { return mouth === 1 ? c : (c || WHITE3).map(function (v) { return v * mouth; }); };
+        const xa = dim(ca), sa = dim(cb) || WHITE3;
+        const aL = P3(a, L[0]), aR = P3(a, R[0]), bL = P3(b, L[1]), bR = P3(b, R[1]);
+        C.deck.tri(aL, aR, bR, xa, true, [L[0], va, eo, ei], [R[0], va, eo, ei], [R[1], vb, eo, ei], la, xa || WHITE3, sa);
+        C.deck.tri(aL, bR, bL, xa, true, [L[0], va, eo, ei], [R[1], vb, eo, ei], [L[1], vb, eo, ei], la, sa, sa);
+      }
+      // THE EDGE IS NOT A KNIFE'S: gravel lies against it, down to the land
+      for (const side of [-1, 1]) if (side < 0 ? D.lipN : D.lipP) lip(C, lipQuad(a, b, side), va, vb);
+    }
+    // (the surface shader makes gravel of whatever lies past the deck's half width)
+    function lip(C, Q, va, vb) {
+      const la = [0, S.laneW, 0, half], q = half + LIP;
+      C.deck.tri(Q[0], Q[1], Q[2], null, true, [half, va, 1e4, 0], [q, va, 1e4, 0], [q, vb, 1e4, 0], la);
+      C.deck.tri(Q[0], Q[2], Q[3], null, true, [half, va, 1e4, 0], [q, vb, 1e4, 0], [half, vb, 1e4, 0], la);
     }
 
-    // ---- TAPERS: a wedge of asphalt each side from the wider deck's edge in
-    //      to this one's, and the edge line that leads the outer lanes in ------
+    const WHITE = paintCol("white"), YELLOW = paintCol("yellow"), RPM = raw(0xd8d8d0), RPMY = raw(0xd09018), LW = LK.line;
+    // ---- TAPERS: asphalt each side from the wider deck's edge in to this
+    //      one's, and the edge line that leads the outer lanes in ------------
     for (const T of TAPERS) {
-      const p0 = at(T.wideS), p1 = at(T.thinS), C = chunkOf((T.s0 + T.s1) / 2);
+      const C = chunkOf((T.s0 + T.s1) / 2);
       if (C.off) continue;
-      const la = [0, 3.6, 0, T.wide];
-      for (const side of [-1, 1]) {
-        C.deck.tri(P3(p0, side * half), P3(p0, side * T.wide), P3(p1, side * half), null, true,
-          [side * half, 0, 1e4, 0], [side * T.wide, 0, 1e4, 0], [side * half, T.s1 - T.s0, 1e4, 0], la);
-        const l0 = side * (T.wide - 2.9), l1 = side * (S.trav + 0.1);
-        C.paint.quad(P3(p0, l0 - 0.1, 0.012), P3(p0, l0 + 0.1, 0.012), P3(p1, l1 + 0.1, 0.012), P3(p1, l1 - 0.1, 0.012), col(0xe6e9ec), true);
+      for (let k = 0; k < TAPER_N; k++) {
+        const t0 = k / TAPER_N, t1 = (k + 1) / TAPER_N, p0 = at(T.wideS + (T.thinS - T.wideS) * t0), p1 = at(T.wideS + (T.thinS - T.wideS) * t1);
+        const w0 = taperLat(T, t0), w1 = taperLat(T, t1), la = [0, 3.6, 0, half], ca = tone(p0.s) || WHITE3, cb = tone(p1.s) || WHITE3;
+        // the edge line runs a shoulder's width inside, on to this deck's own
+        const l0 = S.trav + LW / 2 + (T.wide - SHOULDER_OUT - S.trav) * (w0 - half) / (T.wide - half), l1 = S.trav + LW / 2 + (T.wide - SHOULDER_OUT - S.trav) * (w1 - half) / (T.wide - half);
+        for (const side of [-1, 1]) {
+          const A = P3(p0, side * half), B = P3(p0, side * w0), E = P3(p1, side * w1), D = P3(p1, side * half);
+          // (its lateral is told from its own edge, so the edge breaks up like the deck's)
+          C.deck.tri(A, B, E, ca, true, [half * 2 - w0, p0.s, 1e4, 0], [half, p0.s, 1e4, 0], [half, p1.s, 1e4, 0], la, ca, cb);
+          C.deck.tri(A, E, D, ca, true, [half * 2 - w0, p0.s, 1e4, 0], [half, p1.s, 1e4, 0], [half * 2 - w1, p1.s, 1e4, 0], la, cb, cb);
+          lip(C, [B, foot(p0, side * (w0 + LIP)), foot(p1, side * (w1 + LIP)), E], p0.s, p1.s);
+          C.paint.quad(P3(p0, side * l0 - LW / 2, 0.012), P3(p0, side * l0 + LW / 2, 0.012), P3(p1, side * l1 + LW / 2, 0.012), P3(p1, side * l1 - LW / 2, 0.012), WHITE, true);
+        }
       }
     }
 
     // ---- A TURNING CIRCLE at a free end (the plan's `head`): the road ends
     //      in a place to turn round, not in a square edge on the grass ---------
-    const WHITE = col(0xe6e9ec), YELLOW = col(0xdcb035), RPM = col(0xf5f3e8), RPMY = col(0xe8b820);
     for (const end of [[S.headA, st[0], -1], [S.headB, st[st.length - 1], 1]]) {
       if (!end[0] || S.isDirt) continue;
       const p = end[1], dir = end[2], C = chunkOf(p.s);
@@ -1079,7 +1190,7 @@
         // the edge line round it, open where the road comes in
         const ux = Math.cos((a0 + a1) / 2), uz = Math.sin((a0 + a1) / 2);
         if (ux * -p.tx * dir + uz * -p.tz * dir > 0.86) continue;
-        const r0 = R - 0.75, r1 = R - 0.55;
+        const r0 = R - 0.6 - LW, r1 = R - 0.6;
         C.paint.quad([cx + Math.cos(a0) * r0, y + 0.012, cz + Math.sin(a0) * r0], [cx + Math.cos(a0) * r1, y + 0.012, cz + Math.sin(a0) * r1],
           [cx + Math.cos(a1) * r1, y + 0.012, cz + Math.sin(a1) * r1], [cx + Math.cos(a1) * r0, y + 0.012, cz + Math.sin(a1) * r0], WHITE, true);
       }
@@ -1099,59 +1210,71 @@
       }
     }
     function cutAtS(s, side) { const p = at(s, _atS); return isCut(p, side); }
+    // a raised marker on the road: a hand's breadth, two centimetres proud
+    function marker(sq, lat, color) {
+      const C = chunkOf(sq);
+      if (C.off) return;
+      // (a low prism: the two faces a driver sees)
+      const a = at(sq - 0.06), m = at(sq), b = at(sq + 0.06), h = 0.05;
+      const r0 = P3(m, lat - h, 0.024), r1 = P3(m, lat + h, 0.024);
+      C.paint.quad(P3(a, lat - h, 0.003), P3(a, lat + h, 0.003), r1, r0, color, true);
+      C.paint.quad(r0, r1, P3(b, lat + h, 0.003), P3(b, lat - h, 0.003), color, true);
+    }
+    // the two yellow lines of a median close round its end in a half ellipse
+    function medianNose(sq, dir) {
+      const C = chunkOf(sq), w = S.medHalf - LW / 2;
+      if (C.off) return;
+      for (let k = 0; k < 8; k++) {
+        const a0 = -Math.PI / 2 + Math.PI * k / 8, a1 = -Math.PI / 2 + Math.PI * (k + 1) / 8, len = 1.6 * w;
+        const p0 = at(sq + dir * len * Math.cos(a0)), p1 = at(sq + dir * len * Math.cos(a1)), q0 = at(sq + dir * (len - LW) * Math.cos(a0)), q1 = at(sq + dir * (len - LW) * Math.cos(a1));
+        C.paint.quad(P3(q0, (w - LW / 2) * Math.sin(a0), 0.012), P3(p0, (w + LW / 2) * Math.sin(a0), 0.012), P3(p1, (w + LW / 2) * Math.sin(a1), 0.012), P3(q1, (w - LW / 2) * Math.sin(a1), 0.012), YELLOW, true);
+      }
+    }
     if (S.markings && !S.isDirt) {
       const endPad = 1.0;
       for (const side of [-1, 1]) {
         // outer edge line — broken where an attached ramp lane owns the edge
-        for (const r of yield* runsSteps(function (s) { return !cutAtS(s, side) && !inGap(s, side, false); }, endPad, totalS - endPad, 2)) {
-          if (r[1] - r[0] > 1) stripe(r[0], r[1], side * (S.trav + 0.1), 0.2, WHITE);
+        for (const r of yield* runsSteps(function (s) { return !inEnd(s) && !cutAtS(s, side) && !inGap(s, side, false); }, endPad, totalS - endPad, 2)) {
+          if (r[1] - r[0] > 1) stripe(r[0], r[1], side * (S.trav + LW / 2), LW, WHITE);
         }
         if (S.median) {
-          for (const r of yield* runsSteps(function (s) { return !inGap(s, 0, true); }, endPad, totalS - endPad, 2))
-            if (r[1] - r[0] > 1) stripe(r[0], r[1], side * (S.medHalf - 0.1), 0.16, YELLOW);
+          for (const r of yield* runsSteps(function (s) { return !inEnd(s) && !inGap(s, 0, true); }, endPad, totalS - endPad, 2)) {
+            if (!(r[1] - r[0] > 1)) continue;
+            stripe(r[0], r[1], side * (S.medHalf - LW / 2), LW, YELLOW);
+            if (side > 0) { if (r[0] > 4) medianNose(r[0], -1); if (r[1] < totalS - 4) medianNose(r[1], 1); }
+          }
         }
-        // lane dividers: 3 m dash / 9 m gap, with a raised marker mid-gap
+        // lane dividers: dash, gap, and a raised marker in the middle of every other gap
         for (let k = 1; k < S.lanesPerDir; k++) {
           const lat = side * (S.medHalf + k * S.laneW);
           yield;
-          for (let s = 6; s + 3 < totalS - endPad; s += 12) {
-            if (inBox(s) || inBox(s + 3)) continue;
-            const a = at(s), b = at(s + 3), C = chunkOf(s + 1.5);
+          for (let s = 6; s + LK.dash < totalS - endPad; s += LK.cycle) {
+            if (inBox(s, side) || inBox(s + LK.dash, side) || gone(s) || gone(s + LK.dash)) continue;
+            const C = chunkOf(s + LK.dash / 2);
             if (C.off) continue;
-            C.paint.quad(P3(a, lat - 0.075, 0.012), P3(a, lat + 0.075, 0.012), P3(b, lat + 0.075, 0.012), P3(b, lat - 0.075, 0.012), WHITE, true);
-            if (((s / 12) | 0) % 2 === 0) {
-              const m = at(s + 7.5);
-              const q0 = P3(m, lat - 0.06, 0.03), q1 = P3(m, lat + 0.06, 0.03);
-              const q2 = [q1[0] + m.tx * 0.12, q1[1], q1[2] + m.tz * 0.12], q3 = [q0[0] + m.tx * 0.12, q0[1], q0[2] + m.tz * 0.12];
-              C.paint.quad(q0, q1, q2, q3, RPM, true);
-            }
+            const a = at(s), b = at(s + LK.dash), h = CBZ.hash01 ? CBZ.hash01(Math.round(a.x), Math.round(a.z), 41) : 0.5;
+            C.paint.quad(P3(a, lat - LW / 2, 0.012), P3(a, lat + LW / 2, 0.012), P3(b, lat + LW / 2, 0.012), P3(b, lat - LW / 2, 0.012), paintCol("white", 1 - (1 - LK.paint.wornK) * h * 0.7), true);
+            if (((s / LK.cycle) | 0) % 2 === 0) marker(s + LK.dash + (LK.cycle - LK.dash) / 2, lat, RPM);
           }
         }
-        // yellow markers along the inner edge line every 24 m
-        if (S.median) {
-          for (let s = 12; s < totalS - 2; s += 24) {
-            if (inGap(s, 0, true) || inBox(s)) continue;
-            const m = at(s), lat = side * (S.medHalf + 0.12), C = chunkOf(s);
-            if (C.off) continue;
-            const q0 = P3(m, lat - 0.06, 0.03), q1 = P3(m, lat + 0.06, 0.03);
-            C.paint.quad(q0, q1, [q1[0] + m.tx * 0.12, q1[1], q1[2] + m.tz * 0.12], [q0[0] + m.tx * 0.12, q0[1], q0[2] + m.tz * 0.12], RPMY, true);
-          }
-        }
+        // yellow markers beside the inner edge line every 24 m
+        if (S.median) for (let s = 12; s < totalS - 2; s += 24) if (!inEnd(s) && !inGap(s, 0, true) && !inBox(s)) marker(s, side * (S.medHalf + 0.12), RPMY);
       }
-      if (!S.median) {                                    // undivided: double yellow centreline
-        for (const r of yield* runsSteps(function (s) { return !inGap(s, 0, true); }, endPad, totalS - endPad, 2)) {
-          if (r[1] - r[0] < 1) continue;
-          stripe(r[0], r[1], -0.2, 0.12, YELLOW); stripe(r[0], r[1], 0.2, 0.12, YELLOW);
-        }
+      // undivided: double yellow in the middle, up to the very end (a divided
+      // road's last metres have no centre line: where its median goes is the join's)
+      const mid = (LK.gapDouble + LW) / 2;
+      for (const r of yield* runsSteps(function (s) { return !S.median && !gone(s) && !(inGap(s, 0, true) && inBox(s)); }, 0, totalS, 2)) {
+        if (r[1] - r[0] < 1) continue;
+        stripe(r[0], r[1], -mid, LW, YELLOW); stripe(r[0], r[1], mid, LW, YELLOW);
       }
     }
 
     yield;
     // ---- MEDIAN BARRIER (F-shape) -------------------------------------------
     const CONC = col(0xa4a39b), CONC_D = col(0x8d8c85), STEEL = col(0x9aa1a8), POST = col(0x707780);
-    const CUSH_Y = col(0xe2b418), CUSH_K = col(0x1f1f21), DEL_W = col(0xe8e8e2), DEL_A = col(0xd8861c);
+    const CUSH_Y = col(0xe2b418), CUSH_K = col(0x1f1f21), DEL_W = col(0xf4f4ee), DEL_P = col(0x7a7d78);
     const STONE = [col(0x6f6a61), col(0x5f5b54), col(0x7c776c), col(0x55524c), col(0x837d71)];
-    const FILL = col(0x4f7445), WALL_A = col(0x9e998e), WALL_B = col(0x928d82);
+    const FILL = raw(0x222b1a), WALL_A = col(0x9e998e), WALL_B = col(0x928d82);
     const F_SHAPE = [[-0.305, 0], [-0.305, 0.075], [-0.18, 0.255], [-0.075, 0.81], [0.075, 0.81], [0.18, 0.255], [0.305, 0.075], [0.305, 0]];
     const W_BEAM = [[0, -0.155], [0.06, -0.1], [0.02, -0.05], [0.02, 0.05], [0.06, 0.1], [0, 0.155]];
     function extrude(acc, s0, s1, lat, profile, color, yBase, closed) {
@@ -1206,7 +1329,7 @@
         for (const g of PIERS) if (Math.hypot(p.x - g.x, p.z - g.z) < g.r) return true;
         return false;
       };
-      for (const r of yield* runsSteps(function (s) { return !inGap(s, 0, true) && !pierHit(s); }, 3, totalS - 3, 2)) {
+      for (const r of yield* runsSteps(function (s) { return !inEnd(s) && !inGap(s, 0, true) && !pierHit(s); }, 3, totalS - 3, 2)) {
         if (r[1] - r[0] < 6) continue;
         extrude(null, r[0], r[1], 0, F_SHAPE, CONC, 0, false);
         cushion(r[0], 0, -1); cushion(r[1], 0, 1);
@@ -1261,27 +1384,45 @@
         }
       }
     }
+    /* A RAIL DOES NOT JUST STOP. Its last three panels swing out from the road
+       and end in the yellow and black head that takes a car's nose. */
+    const FLARE = 5.7, OUT = 0.6;
     function* guardrail(side, s0, s1, collide) {
-      const lat = side * (half - 0.45);
+      const lat = side * (half - 0.45), f0 = s0 + FLARE, f1 = s1 - FLARE;
       const beamProf = W_BEAM.map(function (q) { return [side * q[0], q[1]]; });
-      extrude(null, s0, s1, lat, beamProf, STEEL, 0.62, false);
-      let post = 0; yield;
-      for (let s = s0; s <= s1 + 0.01; s += 1.905) {
-        if ((++post & 31) === 0) yield;
-        if (chunkOf(s).off) continue;
-        const p = at(Math.min(s, s1)), C = chunkOf(s), y = yAt(p, lat);
-        const x = p.x + p.nx * (lat + side * 0.12), z = p.z + p.nz * (lat + side * 0.12);
+      extrude(null, f0, f1, lat, beamProf, STEEL, 0.62, false);
+      let n = 0; yield;
+      const latAt = function (sq) { const u = Math.max(0, f0 - sq, sq - f1) / FLARE; return lat + side * OUT * u * u; };
+      const yOf = function (p, l) { const x = p.x + p.nx * l, z = p.z + p.nz * l; return Math.abs(l) <= half ? yAt(p, l) : Math.max(groundAt(x, z), yAt(p, side * half) - (Math.abs(l) - half) * 0.15); };
+      const count = Math.max(1, Math.round((s1 - s0) / 1.905));
+      for (let k = 0; k <= count; k++) {
+        const s = s0 + (s1 - s0) * k / count;
+        if ((++n & 31) === 0) yield;
+        const C = chunkOf(s);
+        if (C.off) continue;
+        const p = at(s), l = latAt(s), y = yOf(p, l), x = p.x + p.nx * (l + side * 0.12), z = p.z + p.nz * (l + side * 0.12);
         C.furn.box(x, y + 0.36, z, p.tx, p.tz, 0.05, 0.4, 0.075, POST);
         C.furn.box(x - p.nx * side * 0.07, y + 0.62, z - p.nz * side * 0.07, p.tx, p.tz, 0.18, 0.1, 0.05, POST);   // blockout
       }
-      // flared end terminals (turned-down ends)
-      for (const end of [[s0, -1], [s1, 1]]) {
-        const p = at(end[0]), C = chunkOf(end[0]), y = yAt(p, lat);
-        const x = p.x + p.nx * lat + p.tx * end[1] * 1.6, z = p.z + p.nz * lat + p.tz * end[1] * 1.6;
-        C.furn.box(x + p.nx * side * 0.35, y + 0.35, z + p.nz * side * 0.35, p.tx, p.tz, 1.6, 0.13, 0.05, STEEL);
-        C.furn.box(x + p.tx * end[1] * 1.6 + p.nx * side * 0.6, y + 0.3, z + p.tz * end[1] * 1.6 + p.nz * side * 0.6, p.tx, p.tz, 0.22, 0.3, 0.2, CUSH_Y);
+      for (const end of [[s0, f0, -1], [f1, s1, 1]]) {
+        for (let k = 0; k < 3; k++) {
+          const sa = end[0] + FLARE * k / 3, sb = end[0] + FLARE * (k + 1) / 3, C = chunkOf((sa + sb) / 2);
+          if (C.off) continue;
+          const a = at(sa), b = at(sb), la = latAt(sa), lb = latAt(sb), ya = yOf(a, la) + 0.62, yb = yOf(b, lb) + 0.62;
+          const V = function (p, l, y, q) { return [p.x + p.nx * (l + q[0]), y + q[1], p.z + p.nz * (l + q[0])]; };
+          for (let q = 0; q + 1 < beamProf.length; q++) C.furn.quad(V(a, la, ya, beamProf[q]), V(a, la, ya, beamProf[q + 1]), V(b, lb, yb, beamProf[q + 1]), V(b, lb, yb, beamProf[q]), STEEL);
+        }
+        const tip = end[2] < 0 ? s0 : s1, C = chunkOf(tip);
+        if (C.off) continue;
+        const p = at(tip), l = latAt(tip), y = yOf(p, l), x = p.x + p.nx * l + p.tx * end[2] * 0.15, z = p.z + p.nz * l + p.tz * end[2] * 0.15;
+        C.furn.box(x, y + 0.62, z, p.tx, p.tz, 0.18, 0.3, 0.17, STEEL);
+        for (let k = 0; k < 4; k++) C.furn.box(x + p.tx * end[2] * 0.19, y + 0.395 + k * 0.15, z + p.tz * end[2] * 0.19, p.tx, p.tz, 0.012, 0.075, 0.18, k & 1 ? CUSH_K : CUSH_Y);
+        // the head stands a step off the rail's line: it is solid where it stands
+        if (collide) addWallColliders(Math.min(tip, tip + end[2] * 0.35), Math.max(tip, tip + end[2] * 0.35) + 0.3, l, 0.2, 0.92, 0);
       }
-      if (collide) addWallColliders(s0, s1, lat, 0.18, 0.82, 0);
+      if (!collide) return;
+      addWallColliders(f0 - FLARE / 2, f1 + FLARE / 2, lat, 0.18, 0.82, 0);
+      addWallColliders(s0, f0 - FLARE / 2, lat + side * OUT * 0.6, 0.22, 0.82, 0); addWallColliders(f1 + FLARE / 2, s1, lat + side * OUT * 0.6, 0.22, 0.82, 0);
     }
     for (const side of [-1, 1]) {
       // water fill
@@ -1302,13 +1443,14 @@
       // delineators where there is no rail
       for (let s = 20; s < totalS - 10; s += 48) {
         const p = at(s);
-        if (inGap(s, side, false) || isCut(p, side)) continue;
+        if (inEnd(s) || inGap(s, side, false) || isCut(p, side)) continue;
         if (waterSide(p, side) || (p.e > 0 && p.out === side && S.lanesPerDir >= 2)) continue;
         if (BR && BR.near(s)) continue;                            // the approach has its rail, the span its parapet
         if (chunkOf(s).off) continue;
-        const lat = side * (half + 0.7), x = p.x + p.nx * lat, z = p.z + p.nz * lat, g = groundAt(x, z), C = chunkOf(s);
-        C.furn.box(x, g + 0.55, z, p.tx, p.tz, 0.06, 0.55, 0.04, DEL_W, true);
-        C.furn.box(x - p.tx * 0.001, g + 0.95, z - p.tz * 0.001, p.tx, p.tz, 0.065, 0.09, 0.045, DEL_A, true);
+        // (on the driver's right both ways: a white reflector, a hand under the top of a grey post, clear of the gravel)
+        const lat = side * (half + LIP + 0.4), x = p.x + p.nx * lat, z = p.z + p.nz * lat, g = groundAt(x, z), C = chunkOf(s);
+        C.furn.box(x, g + 0.58, z, p.tx, p.tz, 0.03, 0.6, 0.05, DEL_P, true);
+        C.furn.box(x, g + 1.06, z, p.tx, p.tz, 0.036, 0.07, 0.045, DEL_W, true);
       }
     }
     // superelevation fill slope outside the raised edge
@@ -1406,7 +1548,7 @@
     function walk() { const it = walkSteps(); while (!it.next().done) {} }
 
     // ---- emit chunk meshes ---------------------------------------------------
-    const deckMat = deckLayer(S.isDirt ? "dirt" : (S.theme === "concrete" ? "concrete" : "asphalt"), S.layer || 0);
+    const deckMat = deckLayer(S.isDirt ? "dirt" : S.theme === "concrete" ? "concrete" : KIND === "country" ? KIND : "asphalt", S.layer || 0);
     function emit(list, cols, group) { const it = emitSteps(list, cols, group); while (!it.next().done) {} }
     function* emitSteps(list, cols, group) {
       for (const C of list) {
@@ -2058,7 +2200,7 @@
 
   // Merge static highway-network deck chunks sharing the exact same material
   // inside 2,400 m spatial tiles. Preserves all custom shader attributes
-  // (aSec, aLane, asphaltLane), Int8 normals, Uint8 colors, and 11 km horizon
+  // (aSec, asphaltLane), Int8 normals, Uint8 colors, and 11 km horizon
   // while cutting ~380 separate highway deck draw calls down to ~25-35.
   function mergeHighwayDecks(city) {
     const root = city && city.root;
@@ -2077,11 +2219,10 @@
         const nrm = g.attributes && g.attributes.normal;
         const colA = g.attributes && g.attributes.color;
         const sec = g.attributes && g.attributes.aSec;
-        const lane = g.attributes && g.attributes.aLane;
-        const al = g.attributes && g.attributes.asphaltLane;
+        const lane = g.attributes && g.attributes.asphaltLane;
         const idx = g.index;
-        if (!pos || !nrm || !colA || !sec || !lane || !al || !idx) continue;
-        if (!pos.array || !nrm.array || !colA.array || !sec.array || !lane.array || !al.array || !idx.array) continue;
+        if (!pos || !nrm || !colA || !sec || !lane || !idx) continue;
+        if (!pos.array || !nrm.array || !colA.array || !sec.array || !lane.array || !idx.array) continue;
         if (!g.boundingSphere) g.computeBoundingSphere();
         const c = g.boundingSphere.center;
         const key = o.material.id + "|" + (o.renderOrder | 0) + "|" + (o.receiveShadow ? 1 : 0) + "|" +
@@ -2105,7 +2246,6 @@
       const C = new Uint8Array(totalV * 3);
       const S = new Float32Array(totalV * 4);
       const L = new Float32Array(totalV * 4);
-      const AL = new Float32Array(totalV * 3);
       const IX = totalV <= 65535 ? new Uint16Array(totalI) : new Uint32Array(totalI);
       let vOff = 0, iOff = 0;
       for (let i = 0; i < b.meshes.length; i++) {
@@ -2115,8 +2255,7 @@
         N.set(g.attributes.normal.array, vOff * 3);
         C.set(g.attributes.color.array, vOff * 3);
         S.set(g.attributes.aSec.array, vOff * 4);
-        L.set(g.attributes.aLane.array, vOff * 4);
-        AL.set(g.attributes.asphaltLane.array, vOff * 3);
+        L.set(g.attributes.asphaltLane.array, vOff * 4);
         const srcI = g.index.array;
         for (let k = 0; k < ni; k++) IX[iOff + k] = srcI[k] + vOff;
         vOff += nv; iOff += ni;
@@ -2128,11 +2267,10 @@
       mg.setAttribute("normal", new THREE.BufferAttribute(N, 3, true));
       mg.setAttribute("color", new THREE.BufferAttribute(C, 3, true));
       mg.setAttribute("aSec", new THREE.BufferAttribute(S, 4));
-      mg.setAttribute("aLane", new THREE.BufferAttribute(L, 4));
-      mg.setAttribute("asphaltLane", new THREE.BufferAttribute(AL, 3));
+      mg.setAttribute("asphaltLane", new THREE.BufferAttribute(L, 4));
       mg.setIndex(new THREE.BufferAttribute(IX, 1));
       mg.computeBoundingSphere();
-      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(mg, ["normal", "color", "aSec", "aLane", "asphaltLane"]);
+      if (CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(mg, ["normal", "color", "aSec", "asphaltLane"]);
       const mm = new THREE.Mesh(mg, b.mat);
       mm.name = "highway";
       mm.receiveShadow = b.recv;
@@ -2146,7 +2284,7 @@
   }
 
   // ---- the kit city/interchange.js builds with --------------------------------
-  CBZ._hwyKit = { Acc: Acc, col: col, mats: mats, deckLayer: deckLayer, registerChunk: registerChunk, stationize: stationize };
+  CBZ._hwyKit = { Acc: Acc, col: col, raw: raw, paintCol: paintCol, surfQuad: surfQuad, mats: mats, deckLayer: deckLayer, registerChunk: registerChunk, stationize: stationize };
 
   // ---- pipeline hooks -----------------------------------------------------------
   if (CBZ.addLandmass) {

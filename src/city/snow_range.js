@@ -89,10 +89,13 @@
   }
   // how cold it is, 0..1: the south faces over the village the least
   const coldAt = (x, z) => 0.70 + 0.26 * sm(-1650, -3300, z);
+  /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley, thinning out over sixty metres and more in
+     a wandering edge: a white strip down a green hill is a carpet, and off it one rode on grass. */
+  const hill = (x, z) => 1 - sm(85, 170, hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)) + 46 * (N(x, z, 60, 93) - 0.5));
   // how much snow a place is given, however steep it is; h: metres over the plate
   function given(x, z, h, gx, gz, flow, cold) {
-    const line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return 0;
-    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee);
+    const on = hill(x, z), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
+    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return max(on, sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
   }
   const SPEC = { x0: X0 - 10, z0: Z0 - 10, w: 3220, d: 3140, salt: 47, tilt: beds,
     lift(x, z, o) {
@@ -105,7 +108,7 @@
     },
     snow(x, z, h, gx, gz, flow) {
       const g = given(x, z, h, gx, gz, flow, coldAt(x, z)); if (!g) return 0; const l = hypot(gx, gz) + 1e-4;
-      return g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5)));
+      return max(g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5))), hill(x, z) * (1 - 0.75 * sm(0.34, 0.56, 1 - 1 / hypot(1, l))));
     } };
   /* THE RUN AND THE LIFT ARE LAID INTO IT. The run comes down a wide spur of snow off the col; beside it the ground may stand no
      higher than a skier can see over. The line of the lift is cleared under its cable. */
@@ -130,7 +133,7 @@
   function sign(lots) {
     if (!C.bakeSig) return null;
     const g = []; for (let z = Z0; z < Z0 + G.d; z += 160) for (let x = X0; x < X0 + G.w; x += 160) { SPEC.lift(x, z, OUT); g.push(OUT.up, OUT.hard, OUT.line, room(x, z)); }
-    return C.bakeSig("mercy-ground|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
+    return C.bakeSig("mercy-ground|2|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
   }
   const OUT = { h: 0, rock: 0, scree: 0, flow: 0, snow: 0, up: 0, hard: 0, near: 0, bed: 0, line: 0 };
   function* carve(lots) {
@@ -169,12 +172,12 @@
     if (!REL || !C.rangeLand || G.h) return;
     G.h = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) { for (let i = 0; i < NX; i++) G.h[j * NX + i] = plate(G.x0 + i * FINE, G.z0 + j * FINE) + REL[j * NX + i]; if (!(j & 63)) yield; }
     const L = C.landSkin, pts = []; for (let z = RUN.z1 + 14; z >= RUN.z0 - 4; z -= 9) pts.push([runX(z) + DX, z + DZ]); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const run = L.run({ pts, cum, half: RUN.half + 1 }), here = (x, z) => relief(x, z);
+    const PISTE = { pts, cum, half: RUN.half + 1 }, run = L.run(PISTE), here = (x, z) => relief(x, z); if (C.snowLook) C.snowLook.groom("mercy", PISTE);
     LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 210 },
       coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.70+0.26*smoothstep(${(-1650 + DZ).toFixed(1)},${(-3300 + DZ).toFixed(1)},lp.z))`,
       ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, uniforms: LAND.shade.uniforms, decl: LAND.shade.glsl }),
       air(m, own) {
-        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-1"; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
+        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-2" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
       } });
     const turf = [new THREE.Color(0x5f6b41), new THREE.Color(0x7a7550), new THREE.Color(0x6e6a5c)], t = new THREE.Color();
     yield* LAND.lay(root, {}, (col, x, z) => {

@@ -706,7 +706,7 @@
                       agree to the digit.
        Texture     -> the texture, marked sRGB, so the GPU decodes the canvas
                       (the painted layout keeps its per-texel colours).  */
-  CBZ.GROUND_LIN_GLSL = SRGB_GLSL;       // the same decode for a shader of its own (alpine_skin.js)
+  CBZ.GROUND_LIN_GLSL = SRGB_GLSL;       // the same decode for a shader of its own
   CBZ.groundLinear = function (x, out) {       // out: decode INTO this Color (no allocation)
     if (x && x.isTexture) {
       if (THREE.SRGBColorSpace && x.colorSpace !== THREE.SRGBColorSpace) { x.colorSpace = THREE.SRGBColorSpace; x.needsUpdate = true; }
@@ -1066,6 +1066,9 @@
   CBZ.groundSkin = function (opts) {
     opts = opts || {};
     const SRGB = !!opts.srgb, CITY = !!opts.cityMap;
+    // THE DESERT ON THE PLATE is the sand of the dunes that stand on it (world/sand_look.js), told by the hue its land cover paints. Only in the plate's own
+    // program, and only round the basin: a beach is not a desert
+    const FOOT = CBZ.sandLook && !CBZ.FRONTIER && opts.name === "continent-ground" && CBZ.worldFoot && CBZ.worldFoot("desert"), DRY = !!(FOOT && CBZ.sandLook.ready);
     if (CITY) cityHook();
     const tile = Object.assign({ grass: 3.2, dirt: 2.6, sand: 2.6, rock: 5.5 }, opts.tile || {});
     const rockSlope = opts.rockSlope || [0.30, 0.55];
@@ -1100,6 +1103,7 @@
     });
     if (CITY) { Object.assign(U, _cityU); CBZ.farCityMap.sampled = true; }   // (metro.js builds the atlas only if some ground samples it)
     U.uGndOpt = { value: new THREE.Vector2(SRGB ? 1 : 0, CITY ? 1 : 0) };
+    if (DRY) Object.assign(U, CBZ.sandLook.uniforms, { uGndDry: { value: new THREE.Vector4(FOOT.cx, FOOT.cz, FOOT.hx + 700, FOOT.hz + 700) } });
     mat.userData.groundSkin = true;
     mat.onBeforeCompile = function (sh) {
       const vs = sh.vertexShader, fs0 = sh.fragmentShader;
@@ -1120,8 +1124,8 @@
           "uniform vec4 uGndTile;\nuniform vec4 uGndPar;\nuniform float uGndFar;\nuniform vec2 uGndMix;\nuniform vec2 uGndOpt;\nuniform float uGndWear;\n" +
           "uniform sampler2D uGndRoad;\nuniform vec4 uGndRoadR;\n" +
           "uniform sampler2D uGndCity;\nuniform float uGndCityN;\nuniform vec4 uGndCityR[ " + CITY_MAX + " ];\nuniform vec4 uGndCityA[ " + CITY_MAX + " ];\nuniform float uGndNight;\n" +
-          GND_GLSL + "\n" + SRGB_GLSL + TURF_GLSL + "\n" + CBZ.GRASS_GRAIN_GLSL + "\n" + CITY_GLSL)
-        .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 gndLamp = vec3( 0.0 );\n{\n" +
+          (DRY ? "uniform vec4 uGndDry;\n" + CBZ.sandLook.decl : "") + GND_GLSL + "\n" + SRGB_GLSL + TURF_GLSL + "\n" + CBZ.GRASS_GRAIN_GLSL + "\n" + CITY_GLSL)
+        .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 gndLamp = vec3( 0.0 );\n" + (DRY ? "vec3 cbzDN = vec3( 0.0 );\n" : "") + "{\n" +
           // grass/dirt/sand are told apart on the AUTHORED hue (g/r of the
           // display colour), so the decode comes after the classification
           "  vec3 vc0 = diffuseColor.rgb;\n" +
@@ -1163,6 +1167,8 @@
           "  float m1 = gndVn( xz / 23.0 ), m2 = gndVn( xz / 61.0 + 3.1 );\n" +
           "  float mott = 1.0 + uGndMix.y * ( 0.28 * ( m1 * 0.55 + m2 * 0.45 ) - 0.14 );\n" +
           "  base *= mix( vec3( mott ), turf, grassW * ( 1.0 - rockW ) );\n" +
+          (DRY ? "  { vec2 off = abs( xz - uGndDry.xy ) / uGndDry.zw; float dry = ( 1.0 - smoothstep( 0.80, 1.0, max( off.x, off.y ) ) ) * ( 1.0 - smoothstep( 0.89, 0.97, gr ) ) * smoothstep( 0.74, 0.83, gr );\n" +
+          "    if ( dry > 0.004 ) { vec3 sn = normalize( vGndN ), sc = base; cbzSand( sc, cbzDN, vGndW, sn, vGndD, dry, ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( 3.0, 11.0, vGndW.y ) ) ); base = sc; det = mix( det, vec3( 1.0 ), dry ); } }\n" : "") +
           // WHERE THE COUNTRY MEETS A ROAD (signed metres from the road
           // edge): a 2-3 m gravel shoulder with a frayed inner edge, then a
           // mown verge drier than the field and worn to soil in wheel-ruts
@@ -1204,9 +1210,10 @@
           "  }\n" +
           "  diffuseColor.rgb = gOut;\n" +
           "}")
+        .replace("#include <normal_fragment_maps>", DRY ? "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * cbzDN );" : "#include <normal_fragment_maps>")
         .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n  totalEmissiveRadiance += gndLamp;");
     };
-    mat.customProgramCacheKey = function () { return "cbzGroundSkin4" + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d"); };
+    mat.customProgramCacheKey = function () { return "cbzGroundSkin4" + (MAPS ? "m" : "p") + (SINGLE_TAP ? "s" : "d") + (DRY ? "|" + CBZ.sandLook.key : ""); };
     return mat;
   };
 })();

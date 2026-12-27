@@ -56,7 +56,9 @@
   const THREE = window.THREE;
   if (!CBZ || !THREE) return;
 
-  const R = (CBZ.treeLodRange = { mid: 200, imp: 420, fade: 32 });
+  /* THE HANDS PASS SLOWLY. 32 m of crossfade is a third of a second from a plane: each tree still visibly turned into another as one
+     came at it. Ninety metres is a second and a half at speed, and both forms are the same tree all the way. */
+  const R = (CBZ.treeLodRange = { mid: 170, imp: 380, fade: 90 });
   const FRAMES = 8;                       // frames per atlas side (hemi-octahedral)
 
   const eyeU = CBZ.sightU && CBZ.sightU.cbzSightEye ? CBZ.sightU.cbzSightEye : { value: new THREE.Vector3() };
@@ -182,6 +184,9 @@
     "#ifdef BAKE_FLAT",
     "  return normalize( cross( dFdx( vL ), dFdy( vL ) ) );",
     "#else",
+    "#ifdef BAKE_TWO",
+    "  return normalize( gl_FrontFacing ? vN : -vN );",
+    "#endif",
     "  return normalize( vN );",
     "#endif",
     "}",
@@ -225,7 +230,7 @@
       fragmentShader: normalPass ? BAKE_FS_NORMAL : BAKE_FS_ALBEDO,
       vertexColors: vc,
       side: src && src.side != null ? src.side : THREE.FrontSide,
-      defines: flat ? { BAKE_FLAT: 1 } : {},
+      defines: flat ? { BAKE_FLAT: 1 } : part.twoSided ? { BAKE_TWO: 1 } : {},
     });
     m.extensions.derivatives = true;
     m.toneMapped = false;
@@ -369,7 +374,7 @@
     // bake lazily on first visible use instead of all variants eagerly at boot.
     const size = CBZ.isMobileDevice ? Math.min(256, opts.size || 256) : (opts.size || 512);
     const rec = {
-      key: key, parts: parts.map(function (p) { return { geometry: p.geometry, material: p.material, matrix: p.matrix.clone(), slot: p.slot == null ? -1 : p.slot }; }),
+      key: key, parts: parts.map(function (p) { return { geometry: p.geometry, material: p.material, matrix: p.matrix.clone(), slot: p.slot == null ? -1 : p.slot, twoSided: !!p.twoSided }; }),
       center: center, radius: rad, size: size,
       albedo: null, normal: null, baked: false, uni: null,
     };
@@ -398,16 +403,29 @@
      the scene's own lights, fog and haze chunks) whose vertex stage builds
      the frame's quad and whose fragment stage reads the atlases.
   ====================================================================== */
+  /* THE EYE NEVER SITS ON A FRAME. One frame was picked, the nearest, and the tree snapped round to the next one every twenty
+     degrees: from a plane a whole wood twitched, tree by tree. The quad now faces the eye exactly, and each of the THREE frames
+     round its bearing is read where the ray through the pixel meets that frame's own plane, weighed by how near it is. */
   const IMP_VS_PARS = [
     "#define CBZ_FRAMES " + FRAMES.toFixed(1),
     "uniform vec3 cbzImpC;",
     "uniform float cbzImpR;",
     "attribute vec3 cbzTintB;",
-    "varying vec2 vImpUv;",
-    "varying vec3 vImpAx;",
-    "varying vec3 vImpAy;",
+    "varying vec4 vImpA;",                 // xy: where on the frame (-1..1), zw: which frame
+    "varying vec4 vImpB;",
+    "varying vec4 vImpC;",
+    "varying vec4 vImpAx;",                // w: the first frame's share
+    "varying vec4 vImpAy;",                // w: the second's
     "varying vec3 vImpAz;",
     "varying vec3 vImpTintB;",
+    "vec4 cbzImpAt( vec2 f, vec3 p, vec3 v ) {",
+    "  vec2 e = ( ( f + 0.5 ) / CBZ_FRAMES ) * 2.0 - 1.0;",
+    "  vec2 q = vec2( e.x + e.y, e.x - e.y ) * 0.5;",
+    "  vec3 d = normalize( vec3( q.x, 1.0 - abs( q.x ) - abs( q.y ), q.y ) );",
+    "  vec3 r = normalize( cross( vec3( 0.0, 1.0, 0.0 ), d ) );",
+    "  vec3 h = p - v * ( dot( p, d ) / max( dot( v, d ), 0.3 ) );",
+    "  return vec4( dot( h, r ), dot( h, cross( d, r ) ), f );",
+    "}",
     "",
   ].join("\n");
   const IMP_VS_BEGIN = [
@@ -426,34 +444,47 @@
     "  cbzDl = normalize( cbzDl + vec3( 0.0, 1e-4, 0.0 ) );",
     "  vec3 cbzA = cbzDl / ( abs( cbzDl.x ) + abs( cbzDl.y ) + abs( cbzDl.z ) );",
     "  vec2 cbzE = vec2( cbzA.x + cbzA.z, cbzA.x - cbzA.z );",
-    "  vec2 cbzF = clamp( floor( ( cbzE * 0.5 + 0.5 ) * CBZ_FRAMES ), 0.0, CBZ_FRAMES - 1.0 );",
-    "  vec2 cbzFe = ( ( cbzF + 0.5 ) / CBZ_FRAMES ) * 2.0 - 1.0;",
-    "  vec2 cbzP = vec2( cbzFe.x + cbzFe.y, cbzFe.x - cbzFe.y ) * 0.5;",
-    "  vec3 cbzFd = normalize( vec3( cbzP.x, 1.0 - abs( cbzP.x ) - abs( cbzP.y ), cbzP.y ) );",
-    "  vec3 cbzRt = normalize( cross( vec3( 0.0, 1.0, 0.0 ), cbzFd ) );",
-    "  vec3 cbzUp = cross( cbzFd, cbzRt );",
-    "  vec3 transformed = cbzImpC + ( cbzRt * position.x + cbzUp * position.y ) * cbzImpR;",
-    "  vImpUv = ( cbzF + position.xy * 0.5 + 0.5 ) / CBZ_FRAMES;",
+    // the triangle of frames round it
+    "  vec2 cbzG = clamp( ( cbzE * 0.5 + 0.5 ) * CBZ_FRAMES - 0.5, 0.0, CBZ_FRAMES - 1.0 );",
+    "  vec2 cbzB = min( floor( cbzG ), CBZ_FRAMES - 2.0 );",
+    "  vec2 cbzK = cbzG - cbzB;",
+    "  vec3 cbzW = cbzK.x > cbzK.y ? vec3( 1.0 - cbzK.x, cbzK.x - cbzK.y, cbzK.y ) : vec3( 1.0 - cbzK.y, cbzK.y - cbzK.x, cbzK.x );",
+    "  cbzW = cbzW * cbzW; cbzW /= cbzW.x + cbzW.y + cbzW.z;",
+    "  vec3 cbzRt = normalize( cross( vec3( 0.0, 1.0, 0.0 ), cbzDl ) + vec3( 1e-5, 0.0, 0.0 ) );",
+    "  vec3 cbzPt = cbzRt * position.x + cross( cbzDl, cbzRt ) * position.y;",
+    "  vec3 transformed = cbzImpC + cbzPt * cbzImpR;",
+    "  vImpA = cbzImpAt( cbzB, cbzPt, cbzDl );",
+    "  vImpB = cbzImpAt( cbzB + ( cbzK.x > cbzK.y ? vec2( 1.0, 0.0 ) : vec2( 0.0, 1.0 ) ), cbzPt, cbzDl );",
+    "  vImpC = cbzImpAt( cbzB + 1.0, cbzPt, cbzDl );",
     // normal transform: rotation x inverse scale (the inverse-transpose)
-    "  vImpAx = cbzM[ 0 ] / ( cbzSx * cbzSx );",
-    "  vImpAy = cbzM[ 1 ] / ( cbzSy * cbzSy );",
+    "  vImpAx = vec4( cbzM[ 0 ] / ( cbzSx * cbzSx ), cbzW.x );",
+    "  vImpAy = vec4( cbzM[ 1 ] / ( cbzSy * cbzSy ), cbzW.y );",
     "  vImpAz = cbzM[ 2 ] / ( cbzSz * cbzSz );",
     "  vImpTintB = cbzTintB;",
   ].join("\n");
   const IMP_FS_PARS = [
+    "#define CBZ_FRAMES " + FRAMES.toFixed(1),
     "uniform sampler2D cbzImpAlb;",
     "uniform sampler2D cbzImpNrm;",
-    "varying vec2 vImpUv;",
-    "varying vec3 vImpAx;",
-    "varying vec3 vImpAy;",
+    "uniform float cbzImpPx;",
+    "varying vec4 vImpA;",
+    "varying vec4 vImpB;",
+    "varying vec4 vImpC;",
+    "varying vec4 vImpAx;",
+    "varying vec4 vImpAy;",
     "varying vec3 vImpAz;",
     "varying vec3 vImpTintB;",
     "",
   ].join("\n");
+  // (a sparse crown is less than half there in the small mips, and a far wood thinned to sticks: the cut comes down as the tree gets small)
   const IMP_FS_MAP = [
-    "  vec4 cbzAl = texture2D( cbzImpAlb, vImpUv );",
-    "  if ( cbzAl.a < 0.5 ) discard;",
-    "  vec4 cbzNr = texture2D( cbzImpNrm, vImpUv ) / cbzAl.a;",
+    "  vec3 cbzWt = vec3( vImpAx.w, vImpAy.w, 1.0 - vImpAx.w - vImpAy.w );",
+    "  vec2 cbzUa = ( vImpA.zw + vImpA.xy * 0.5 + 0.5 ) / CBZ_FRAMES, cbzUb = ( vImpB.zw + vImpB.xy * 0.5 + 0.5 ) / CBZ_FRAMES, cbzUc = ( vImpC.zw + vImpC.xy * 0.5 + 0.5 ) / CBZ_FRAMES;",
+    "  cbzWt *= vec3( step( max( abs( vImpA.x ), abs( vImpA.y ) ), 1.0 ), step( max( abs( vImpB.x ), abs( vImpB.y ) ), 1.0 ), step( max( abs( vImpC.x ), abs( vImpC.y ) ), 1.0 ) );",
+    "  vec4 cbzAl = texture2D( cbzImpAlb, cbzUa ) * cbzWt.x + texture2D( cbzImpAlb, cbzUb ) * cbzWt.y + texture2D( cbzImpAlb, cbzUc ) * cbzWt.z;",
+    "  float cbzLd = log2( max( length( dFdx( cbzUa ) ), length( dFdy( cbzUa ) ) ) * cbzImpPx + 1e-6 );",
+    "  if ( cbzAl.a < mix( 0.46, 0.26, clamp( cbzLd / 3.0, 0.0, 1.0 ) ) ) discard;",
+    "  vec4 cbzNr = ( texture2D( cbzImpNrm, cbzUa ) * cbzWt.x + texture2D( cbzImpNrm, cbzUb ) * cbzWt.y + texture2D( cbzImpNrm, cbzUc ) * cbzWt.z ) / cbzAl.a;",
     "  vec3 cbzAlb = sRGBTransferEOTF( vec4( cbzAl.rgb / cbzAl.a, 1.0 ) ).rgb;",
     "#ifdef USE_COLOR",
     "  vec3 cbzTa = vColor.rgb;",
@@ -468,11 +499,39 @@
     "  vec2 cbzE2 = cbzNr.rg * 2.0 - 1.0;",
     "  vec3 cbzLn = vec3( cbzE2.x, 1.0 - abs( cbzE2.x ) - abs( cbzE2.y ), cbzE2.y );",
     "  if ( cbzLn.y < 0.0 ) cbzLn.xz = ( 1.0 - abs( cbzLn.zx ) ) * vec2( cbzLn.x >= 0.0 ? 1.0 : -1.0, cbzLn.z >= 0.0 ? 1.0 : -1.0 );",
-    "  vec3 cbzWn = normalize( vImpAx * cbzLn.x + vImpAy * cbzLn.y + vImpAz * cbzLn.z );",
+    "  vec3 cbzWn = normalize( vImpAx.xyz * cbzLn.x + vImpAy.xyz * cbzLn.y + vImpAz * cbzLn.z );",
     "  vec3 normal = normalize( ( viewMatrix * vec4( cbzWn, 0.0 ) ).xyz );",
     "  vec3 nonPerturbedNormal = normal;",
     "  float faceDirection = 1.0;",
   ].join("\n");
+  /* dress(sh, rec): the impostor's stages on any Phong material's shader, without a band. impostorMaterial below adds treelod's
+     own; frontier/trees.js its mountain air and the game's crossfade. */
+  function dress(sh, rec) {
+    const uni = rec.uni || (rec.uni = {
+      cbzImpC: { value: rec.center },
+      cbzImpR: { value: rec.radius },
+      cbzImpPx: { value: rec.size },
+      cbzImpAlb: { value: rec.albedo ? rec.albedo.texture : EMPTY_TEX },
+      cbzImpNrm: { value: rec.normal ? rec.normal.texture : EMPTY_TEX },
+    });
+    for (const k in uni) sh.uniforms[k] = uni[k];
+    sh.vertexShader = IMP_VS_PARS + sh.vertexShader.replace("#include <begin_vertex>", IMP_VS_BEGIN);
+    sh.fragmentShader = IMP_FS_PARS + sh.fragmentShader
+      .replace("#include <map_fragment>", IMP_FS_MAP)
+      .replace("#include <color_fragment>", "")
+      .replace("#include <normal_fragment_begin>", IMP_FS_NORMAL);
+  }
+  // the quad one tree is: every corner the shader can emit lies inside its sphere (half-size R about the centre, in any orientation)
+  function quad(rec) {
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
+    g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
+    g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
+    g.setIndex([0, 1, 2, 0, 2, 3]);
+    g.boundingSphere = new THREE.Sphere(rec.center.clone(), rec.radius * 1.415);
+    g.boundingBox = new THREE.Box3().setFromCenterAndSize(rec.center, new THREE.Vector3(1, 1, 1).multiplyScalar(rec.radius * 2.83));
+    return g;
+  }
 
   function impostorMaterial(rec) {
     if (rec.material) return rec.material;
@@ -481,22 +540,10 @@
     m._shared = true;
     m.userData.cbzLodBand = "imp";
     m.userData.cbzInstanceBounded = true;
-    const uni = {
-      cbzImpC: { value: rec.center },
-      cbzImpR: { value: rec.radius },
-      cbzImpAlb: { value: rec.albedo ? rec.albedo.texture : EMPTY_TEX },
-      cbzImpNrm: { value: rec.normal ? rec.normal.texture : EMPTY_TEX },
-    };
-    rec.uni = uni;
     m.customProgramCacheKey = function () { return "cbz-tree-impostor"; };
     m.onBeforeCompile = function (sh) {
-      for (const k in uni) sh.uniforms[k] = uni[k];
       injectBand(sh, "imp");
-      sh.vertexShader = IMP_VS_PARS + sh.vertexShader.replace("#include <begin_vertex>", IMP_VS_BEGIN);
-      sh.fragmentShader = IMP_FS_PARS + sh.fragmentShader
-        .replace("#include <map_fragment>", IMP_FS_MAP)
-        .replace("#include <color_fragment>", "")
-        .replace("#include <normal_fragment_begin>", IMP_FS_NORMAL);
+      dress(sh, rec);
     };
     // the land under them wears a tenth of the fog and the air over it: with all of it a far wood stood white against a dark hill
     if (CBZ.terrainFogScale) CBZ.terrainFogScale(m, 0.10);
@@ -509,17 +556,9 @@
      size); tintA / tintB: THREE.Color (crown tint, bark tint). */
   function impostors(rec, n, name) {
     if (!rec || n < 1) return null;
-    const g = new THREE.BufferGeometry();
-    g.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 1, -1, 0, 1, 1, 0, -1, 1, 0], 3));
-    g.setAttribute("normal", new THREE.Float32BufferAttribute([0, 0, 1, 0, 0, 1, 0, 0, 1, 0, 0, 1], 3));
-    g.setAttribute("uv", new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2));
-    g.setIndex([0, 1, 2, 0, 2, 3]);
+    const g = quad(rec);
     const tintB = new Float32Array(n * 3);
     g.setAttribute("cbzTintB", new THREE.InstancedBufferAttribute(tintB, 3));
-    // every corner the shader can emit lies inside this sphere (a quad of
-    // half-size R about the centre, in any orientation)
-    g.boundingSphere = new THREE.Sphere(rec.center.clone(), rec.radius * 1.415);
-    g.boundingBox = new THREE.Box3().setFromCenterAndSize(rec.center, new THREE.Vector3(1, 1, 1).multiplyScalar(rec.radius * 2.83));
     const mesh = new THREE.InstancedMesh(g, impostorMaterial(rec), n);
     const tintA = new Float32Array(n * 3);
     mesh.instanceColor = new THREE.InstancedBufferAttribute(tintA, 3);
@@ -790,6 +829,7 @@
     bake: bake,
     impostors: impostors,
     adopt: adopt,
+    dress: dress, quad: quad, ready: ensureBaked,
     available: function () { return impostorsOn && !!(CBZ.renderer && CBZ.renderer.getContext); },
     stats: function () {
       let pools = 0, cells = 0, cellsOn = 0;

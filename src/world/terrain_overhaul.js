@@ -646,7 +646,7 @@
     mat.userData = mat.userData || {};
     mat.userData._cbzFogScaled = true;
     // chain-safe like terrainDayTint/terrainAerial below: a material that
-    // already carries its own onBeforeCompile (world/alpine_skin.js) keeps it
+    // already carries its own onBeforeCompile keeps it
     chainKey(mat, "fogScale");
     const prev = mat.onBeforeCompile;
     mat.onBeforeCompile = function (sh) {

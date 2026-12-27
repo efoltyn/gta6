@@ -486,6 +486,7 @@
         });
         const trkMesh = new THREE.Mesh(trkGeo, trkMat);
         trkMesh.name = "snow-cabin-track";
+        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return heightAt(x, z) + 0.08; }, { name: "cabin track", minX: cx - 2.75, maxX: cx + 2.75, minZ: tz0, maxZ: tz1 });
         trkMesh.receiveShadow = true;
         root.add(trkMesh);
         if (city.roads) {

@@ -27,7 +27,8 @@
              wood             { from: [a, b, c, d], line }: the wood begins between a and b, here and there not before c..d, and
                               ends about line
              ask(sh)          what its shader asks the card for (landSkin.ask), air(mat, patch) its haze; both know the place
-             cold, tint, over GLSL: how cold it is at lp.xz, 0..1; the colour of its rock, a factor; what lies on top of it all
+             cold, dry, tint, over    GLSL: how cold it is at lp.xz, 0..1; how far into the desert (the sand comes to its foot there); the
+                              colour of its rock, a factor; what lies on top of it all
              made(mat)        told of the material                                                                              */
 (function(C){
   "use strict";
@@ -169,7 +170,7 @@ vec3 treesAt(vec2 p,float many,float px){
 `;
   const SKIN=`
 {
-  vec3 lp=vLandW; float ly=lp.y, eye=distance(cameraPosition-uShift,lp), fr=smoothstep(150.0,650.0,eye); vec2 q=(lp.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0);
+  vec3 lp=vLandW; float ly=lp.y, eye=distance(cameraPosition-uShift,lp); vec2 q=(lp.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); cbzDry=`+(host.dry||"0.0")+`;
   vec4 ra=texture2D(uRgA,${at(1)}), rb=texture2D(uRgB,${at(2)}), k1=texture2D(uLandN,lp.xz/57.0+0.13), k2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0), k3=texture2D(uLandN,lp.xz/19.0+0.4);
   vec3 N=vec3(ra.r*2.0-1.0,0.0,ra.g*2.0-1.0); N.y=sqrt(max(0.02,1.0-dot(N,N))); N=normalize(N);
   float st=length(N.xz)/N.y, hollow=ra.a*2.0-1.0, give=rb.a, run=rb.b;
@@ -190,6 +191,9 @@ vec3 treesAt(vec2 p,float many,float px){
   float fray=rel.x*0.62+(k3.r-0.5)*0.34, sn=smoothstep(0.50,0.80,deep-fray); sn=max(sn,rk*0.55*smoothstep(0.24,0.60,deep)*smoothstep(-0.05,0.30,(k3.b-0.5)*0.7-rel.x));
   float soil=(1.0-rk)*(1.0-sn)*(1.0-sc), duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
   if(soil>0.02){ float landSnow=0.0;`+L.GROUND+`
+#ifdef LAND_SAND
+    if(cbzSandA>0.005)cbzSand(diffuseColor.rgb,cbzDN,lp,N,eye,cbzSandA,0.0);
+#endif
   }
   vec3 base=mix(diffuseColor.rgb,${V3(.034,.036,.021)}*(0.7+0.7*k3.r),duff*0.72);
   float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/118.0)).r, wet=landTwo(vec2(lp.x/29.0,ly/310.0),vec2(lp.z/29.0,ly/310.0),wx).r;
@@ -200,16 +204,19 @@ vec3 treesAt(vec2 p,float many,float px){
   float cold=`+host.cold+`;
   vec3 trees=mix(${V3(.017,.032,.019)},${V3(.050,.064,.062)},cold*0.6)*(0.45+1.10*side);
   base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir); sn*=1.0-0.90*fir;
-  vec3 Ns=N, snow=${V3(.60,.640,.695)};
+  /* THE SNOW is world/snow_look.js's, like the lowland's: drifts, the crust the wind cut, ice where it scoured a steep place */
+  vec3 Ns=N, snow=${V3(.43,.455,.485)}, lean=cbzDN*soil;
+#ifdef CBZ_SNOW
   if(sn>0.02){
-    vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.78,0.85,0.94),vec3(1.06),smoothstep(0.26,0.70,sw.b)); landGlint=max(landGlint*soil,sn*sw.a);
+    vec3 sd=vec3(0.0); cbzSnow(snow,sd,lp,N,eye,1.0,0.0);
     // on a steep face it comes down in runnels, one beside the other
     float fall=smoothstep(0.50,0.78,st)*(1.0-smoothstep(900.0,2600.0,eye))*(0.35+0.65*smoothstep(30.0,160.0,eye)); if(fall>0.01){vec4 rl=landTwo(vec2(lp.x/21.0,ly/190.0),vec2(lp.z/21.0,ly/190.0),wx), rm=eye<420.0?landTwo(vec2(lp.x/6.3,ly/71.0),vec2(lp.z/6.3,ly/71.0),wx):vec4(0.5); snow*=mix(vec3(1.0),mix(vec3(0.74,0.83,0.94),vec3(1.05),smoothstep(0.25,0.70,rl.r*0.62+mix(rm.r,0.5,smoothstep(160.0,420.0,eye))*0.38)),fall);}
-    Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
+    Ns=normalize(N+(1.0-rk*0.5)*sd); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
   }
+#endif
   base=mix(base,snow,sn)*(1.0-0.42*throw_*(1.0-fir));
-  vec4 rn=runSnow(lp.xz,eye); if(rn.w>0.0){base=mix(base,${V3(.63,.668,.72)}*rn.z,rn.w); Ns=normalize(mix(Ns,N-vec3(rn.x,0.0,rn.y),rn.w)); sn=max(sn,rn.w); landGlint*=1.0-0.5*rn.w;}
-  rgN=normalize(mix(mix(N-landDip*soil,Nr,max(rk,sc*0.75)),Ns,sn));
+  { vec3 dn=Ns-N; cbzSnowA=sn; landRun(base,dn,lp,N,eye); Ns=normalize(N+dn); sn=max(sn,cbzSnowA); }
+  rgN=normalize(mix(mix(N+lean,Nr,max(rk,sc*0.75)),Ns,sn)); cbzSnD=vec3(0.0);
   vec4 rc=texture2D(uRgC,${at(4)});
   rgLit=vec3(rangeShade(lp,eye),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn); rgLit.y*=1.0+0.38*(1.0-rgLit.x);
   diffuseColor.rgb=base;
@@ -228,10 +235,9 @@ vec3 treesAt(vec2 p,float many,float px){
         .replace("#include <color_fragment>","#include <color_fragment>"+SKIN)
         .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rgN,0.0)).xyz);")
         /* THE LIGHT ON IT. The sun it gets is the sun of the hour, but never from straight above: at noon a mountain has no form,
-           and it is only its form one looks at. Where other land stands in the way there is none of it, and snow in the shade is
-           lit by the sky alone, and is blue. */
+           and it is only its form one looks at. Where other land stands in the way there is none of it: the sky alone lights it. */
         .replace("#include <lights_fragment_begin>","vec3 rgNow=(viewMatrix*vec4(uCbzHazeSun,0.0)).xyz, rgTo=(viewMatrix*vec4(uRgSun.xyz,0.0)).xyz;\n"+THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n\t\tif(dot(directLight.direction,rgNow)>0.998){directLight.direction=rgTo;directLight.color*=rgLit.x;}"))
-        .replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=rgLit.y*mix(vec3(1.0),vec3(0.84,0.97,1.16),rgLit.z);\n{ float d=reflectedLight.directDiffuse.g; reflectedLight.directDiffuse*=(1.0-rgLit.z*0.62*max(0.0,d-0.40)/max(d,0.01))*(1.0+landGlint); }");
+        .replace("#include <lights_fragment_end>","#include <lights_fragment_end>\n#ifdef CBZ_SNOW\n{ vec3 sp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,sp,vLandW,rgN,distance(cameraPosition-uShift,vLandW),rgLit.z); }\n#endif\nreflectedLight.indirectDiffuse*=rgLit.y;");
     });
   }
   // the sun the range is shown by, and which of the eight horizons it stands over
@@ -258,7 +264,7 @@ vec3 treesAt(vec2 p,float many,float px){
   function square(i0,j0,s){
     const P=new Float32Array(V*V*3),D=s<4?new Float32Array(V*V*2):null,NX=G.nx,lo=[1e9,1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9,-1e9];
     for(let j=0,n=0;j<V;j++)for(let i=0;i<V;i++,n++){
-      const a=min(NX-1,i0+i*s),b=min(G.nz-1,j0+j*s),y=G.h[b*NX+a];P[n*3]=G.x0+a*G.fine;P[n*3+1]=y-.045;P[n*3+2]=G.z0+b*G.fine;
+      const a=min(NX-1,i0+i*s),b=min(G.nz-1,j0+j*s),y=G.h[b*NX+a];P[n*3]=G.x0+a*G.fine;P[n*3+1]=y-.01;P[n*3+2]=G.z0+b*G.fine;
       if(D){D[n*2]=s<2?coarse(a,b,2)-y:0;D[n*2+1]=coarse(a,b,4)-y;}
       for(let q=0;q<4;q++)if((q&1?i>=20:i<=20)&&(q&2?j>=20:j<=20)){lo[q]=min(lo[q],y);hi[q]=max(hi[q],y);}
     }

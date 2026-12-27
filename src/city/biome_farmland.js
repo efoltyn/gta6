@@ -745,7 +745,7 @@
         ? CBZ.groundSkin({ name: "farmland-ground", far: 420, sandY: [-9, -8], extra: fmP })
         : new THREE.MeshLambertMaterial(fmP);
       const mesh = new THREE.Mesh(new THREE.PlaneGeometry(W, D), fm);
-      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.04, CZ);
+      mesh.rotation.x = -Math.PI / 2; mesh.position.set(CX, 0.012, CZ);
       mesh.receiveShadow = true;
       mesh.userData.terrain = true; mesh.userData.worldSurface = true;
       // not a filled rectangle any more: continent.js must not carve the
