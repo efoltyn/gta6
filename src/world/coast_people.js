@@ -136,6 +136,8 @@
     BD.slots.push(s);
     return s;
   }
+  // how far out along a bearing the water is that deep (between lo and hi metres off)
+  function outTo(a, want, lo, hi) { for (let d = lo; d < hi; d += 0.75) { const p = BD.point(a, d); if (depthAt(p.x, p.z) >= want) return d; } return hi; }
   function layOut() {
     BD.slots.length = 0; towels.length = 0; boards.length = 0; umbs.length = 0;
     slot("guard", TOWER_A, -9);
@@ -165,14 +167,14 @@
       const s0 = slot("wade", a, d), s1 = slot("wade", a + 0.011, d + 0.35);
       s0.mate = s1.i; s1.mate = s0.i;
     }
-    for (let i = 0; i < 3; i++) slot("lap", i & 1 ? A1 - 0.03 : A0 + 0.03, 17.5 - i * 1.6, { n: i });
+    for (let i = 0; i < 3; i++) slot("lap", i & 1 ? A1 - 0.03 : A0 + 0.03, outTo(A0 + 0.17, 1.9, 12, 19.5) - i * 1.6, { n: i });
     for (let i = 0; i < 2; i++) {
       const a = PIER - 0.34 + i * 0.15;
-      const s0 = slot("float", a, 14.5), s1 = slot("float", a + 0.016, 15.4);
+      const d = outTo(a, 1.6, 9, 17), s0 = slot("float", a, d), s1 = slot("float", a + 0.016, d + 0.9);
       s0.mate = s1.i; s1.mate = s0.i;
     }
     for (let i = 0; i < 4; i++) slot("surf", PIER + 0.30 + i * 0.075, 27 + (i & 1) * 4, { board: i });
-    slot("snorkel", PIER + 0.10, 13); slot("snorkel", PIER + 0.115, 14.5);
+    const sn = outTo(PIER + 0.1, 1.6, 9, 24); slot("snorkel", PIER + 0.10, sn); slot("snorkel", PIER + 0.115, sn + 1.5);
     BD.slots[BD.slots.length - 1].mate = BD.slots.length - 2; BD.slots[BD.slots.length - 2].mate = BD.slots.length - 1;
     slot("jog", PIER - 0.7, -1.6, { n: 0 }); slot("jog", PIER + 0.8, -2.2, { n: 1 });
     // the rest of the shore: a few more who only stand in it
@@ -320,8 +322,19 @@
     b.group.rotation.set(0, c.yaw || 0, 0);
     if (b.char && b.char.body) { b.char.body.rotation.set(0, 0, 0); }
     b.target.set(b.pos.x, 0, b.pos.z); b.pause = 0;
+    b._floatY = b.pos.y;                                     // the swimmer's own float line starts from here
     if (c.board != null && boards[c.board] && boards[c.board].held === b) dropBoard(c);
   }
+  const FLOAT_D = 1.45;                                      // about where survivorbot.js floats a swimmer's feet
+  function slip(b, c, sx, sz) {
+    if (c.board != null) dropBoard(c);
+    if (!b._coastOwn) return;
+    const h = hipH(b); _v.set(0, h, 0).applyQuaternion(b.group.quaternion);
+    const flat = Math.hypot(_v.x, _v.z), x = b.pos.x + _v.x + (sx || 0), z = b.pos.z + _v.z + (sz || 0);
+    if (flat < 0.12 && b.pos.y - ground(b.pos.x, b.pos.z) < 0.15) { letGo(b); return; }
+    own(b, 0.7); c.act = "slip"; c.at = 0; c.hx = x; c.hz = z;
+  }
+  BD.slip = slip;
   function dropBoard(c) {
     const B = boards[c.board];
     if (B) { B.held = null; B.sand = false; B.vy = 0; }
@@ -414,12 +427,17 @@
     if (d > 2.5 && cos < (c.st !== "calm" || BD.flag !== "green" ? -0.35 : wet ? 0.4 : 0.12)) return 0;
     return SH.fin || SH.air || c.job === "snorkel" ? 2 : 1;
   }
-  function know(c, x, z, first) { c.kx = x; c.kz = z; c.kt = BD.t; if (first) c.own1 = true; }
+  function know(c, x, z, first, at) {
+    if (at != null && at <= c.kt) return;
+    c.kx = x; c.kz = z; c.kt = at == null ? BD.t : at; if (first) c.own1 = true;
+  }
 
   // ---- a voice on a beach carries; the shout says where to look -----------
   let callN = 0;
   function call(b, r, lx, lz, kind) {
-    BD.calls.push({ n: ++callN, t: BD.t, x: b.pos.x, z: b.pos.z, r: r, lx: lx, lz: lz, kind: kind, by: b });
+    // (news is as old as whoever is shouting it: said again it is not made fresh)
+    const c = b._coast, at = kind === "shout" && c && !b._guard ? c.kt : BD.t;
+    BD.calls.push({ n: ++callN, t: BD.t, at: at, x: b.pos.x, z: b.pos.z, r: r, lx: lx, lz: lz, kind: kind, by: b });
     if (BD.calls.length > 12) BD.calls.shift();
     BD.stats[kind] = (BD.stats[kind] || 0) + 1;
     if (kind === "whistle") whistle(b.pos.x, b.pos.z); else shout(b, kind);
@@ -479,8 +497,8 @@
   }
   function setSt(c, st) { if (c.st !== st) { c.st = st; c.t = 0; BD.stats[st] = (BD.stats[st] || 0) + 1; } }
 
-  function startle(b, c, first, x, z) {
-    know(c, x, z, first);
+  function startle(b, c, first, x, z, at) {
+    know(c, x, z, first, at);
     if (c.st !== "calm" || b._guard && !b.swim) return;        // on duty: he looks, and does his job
     setSt(c, "startle");
     c.wait = c.react * (first ? 1 : 0.7) * (b.swim ? 1 : 0.8);
@@ -492,7 +510,7 @@
     // the loud ones shout before they move, and point at it
     if (c.own1 && c.loud > 0.42 && !c.called) { c.called = true; c.point = 1.6; call(b, 30, c.kx, c.kz, "shout"); }
     if (wet) {
-      if (b._coastOwn && c.board == null) letGo(b);
+      if (b._coastOwn && c.board == null) slip(b, c);
       if (c.board != null && c.slot && c.slot.job === "surf") { setSt(c, "flee"); return; }       // he has a board: he paddles
       const P = CBZ.sharkSeaScene && CBZ.sharkSeaScene.pontoon;
       if (o > 9 && P && nearPontoon(b.pos, 15)) { setSt(c, "climb"); return; }
@@ -524,9 +542,10 @@
       if (k.by === b || BD.t - k.t > 2.5) continue;
       const dd = Math.hypot(k.x - b.pos.x, k.z - b.pos.z);
       if (dd > k.r) continue;
-      if (k.kind === "whistle") { c.out = BD.t; if (c.st === "calm" && (b.wet || b.swim)) startle(b, c, false, k.lx, k.lz); }
-      else if (c.st === "calm") startle(b, c, false, k.lx, k.lz);
-      else if (k.kind !== "help") know(c, k.lx, k.lz, false);
+      if (k.kind === "whistle") { c.out = BD.t; if (c.st === "calm" && (b.wet || b.swim || c.board != null || c.act === "float")) startle(b, c, false, k.lx, k.lz); }
+      else if (BD.t - k.at > 14) continue;                     // old news
+      else if (c.st === "calm") startle(b, c, false, k.lx, k.lz, k.at);
+      else if (k.kind !== "help") know(c, k.lx, k.lz, false, k.at);
     }
     const v = c.job === "guard" ? 0 : sees(b, c);
     if (v) {
@@ -558,6 +577,12 @@
       if (al > 0 && al < 16 && Math.abs(ac) < 8 && L > 6) { const s = ac > 0 ? -1 : 1; _w.x += (sz / L) * s * 13; _w.z += (-sx / L) * s * 13; }
     }
     return _w;
+  }
+  // somebody still in there to shout at
+  function swimmersNear(b) {
+    const L = CBZ.bots;
+    for (let i = 0; i < L.length; i++) { const o = L[i]; if (o !== b && !o.dead && !o._aboard && o.wet && o._coast && off(o.pos) > 2.5 && Math.hypot(o.pos.x - b.pos.x, o.pos.z - b.pos.z) < 45) return true; }
+    return false;
   }
   const THINK = {
     calm: function (b, c, dt) {
@@ -615,7 +640,7 @@
       const a = Math.atan2(c.kz - cz, c.kx - cx), own = angOf(b.pos), aa = own + clamp(wrap(a - own), -0.07, 0.07), r = wl(aa) - 1.6;
       const tx = cx + Math.cos(aa) * r, tz = cz + Math.sin(aa) * r;
       if (Math.hypot(tx - b.pos.x, tz - b.pos.z) > 1.4) go(b, tx, tz, "flee", 0.6);
-      else { stay(b, c.kx, c.kz); c.wave = 1; if (c.loud > 0.3 && BD.t - (c.lastCall || -9) > 3.5) { c.lastCall = BD.t + rnd(); call(b, 34, c.kx, c.kz, "shout"); } }
+      else { stay(b, c.kx, c.kz); c.wave = 1; if (c.loud > 0.3 && BD.t - (c.lastCall || -9) > 3.5 + c.t * 0.25 && BD.t - c.kt < 12 && swimmersNear(b)) { c.lastCall = BD.t + rnd(); call(b, 34, c.kx, c.kz, "shout"); } }
       if (c.t > 9 + c.loyal * 6 && BD.t - c.kt > 3) { c.wave = 0; setSt(c, "watch"); }
       return true;
     },
@@ -745,7 +770,7 @@
     float: function (b, c, dt) {
       const s = c.slot;
       if (Math.hypot(s.x - b.pos.x, s.z - b.pos.z) > 3) { go(b, s.x, s.z, "wander"); return true; }
-      if (!b.swim) return true;
+      if (!b.swim && depthAt(b.pos.x, b.pos.z) < 0.7) { const a = angOf(b.pos); go(b, b.pos.x + Math.cos(a) * 3, b.pos.z + Math.sin(a) * 3, "wander"); return true; }
       own(b, 1.5); c.act = "float"; c.at = 0; c.fl = 18 + rnd() * 26;
       return true;
     },
@@ -800,7 +825,7 @@
     let o = null, n = 0;
     for (const p of list) if (p !== from && rnd() * ++n < 1) o = p;
     if (!o) { BALL.mode = "held"; BALL.by = from; BALL.t = 0; return; }
-    const miss = 0.35 + (1 - (from.reactivity || 0.5)) * 0.9, T0 = 1.05 + rnd() * 0.35;
+    const miss = 0.5 + (1 - (from.reactivity || 0.5)) * 1.5, T0 = 1.05 + rnd() * 0.35;
     BALL.lx = o.pos.x + (rnd() - 0.5) * miss * 2; BALL.lz = o.pos.z + (rnd() - 0.5) * miss * 2;
     const y1 = o.pos.y + 1.45;
     BALL.v.set((BALL.lx - BALL.p.x) / T0, (y1 - BALL.p.y) / T0 + 0.5 * GRAV * T0, (BALL.lz - BALL.p.z) / T0);
@@ -870,6 +895,13 @@
   function splashAt(x, z, m, v) { if (CBZ.waterHit) { try { CBZ.waterHit(x, seaY(x, z), z, { kind: "drop", mass: m, speed: v }); } catch (e) {} } }
 
   const ACT = {
+    slip: function (b, c, dt, near) {
+      c.at += dt;
+      const y = Math.max(ground(c.hx, c.hz), seaY(c.hx, c.hz) - FLOAT_D);
+      place(b, c.hx, y, c.hz, c.yaw, 0, 0, dt);
+      if (near) { T.set(POSE.air); const q = Math.sin(c.at * 9) * 0.3; T[LLX] += q; T[RLX] -= q; T[LAZ] += q * 0.5; T[RAZ] += q * 0.5; pose(b, T, 7, dt); }
+      if (c.at > 0.75) letGo(b);
+    },
     tower: null,                                             // the guard's own (guardTick)
     towel: function (b, c, dt, near) {
       const M = CBZ.moves, busy = M.busy(b);
@@ -890,7 +922,7 @@
       const yaw = c.yaw + 0.03 * dt; c.fx += Math.sin(BD.t * 0.3 + h * 9) * 0.05 * dt; c.fz += Math.cos(BD.t * 0.23) * 0.05 * dt;
       place(b, c.fx + Math.sin(yaw) * h, y - 0.10 + Math.sin(BD.t * 1.1 + h * 5) * 0.02, c.fz + Math.cos(yaw) * h, yaw, -Math.PI / 2 + 0.1, 0, dt);
       if (near) { T.set(POSE.back); T[LAZ] += Math.sin(BD.t * 0.9) * 0.14; T[RAZ] -= Math.sin(BD.t * 0.9) * 0.14; T[LLX] += Math.sin(BD.t * 1.7) * 0.05; T[RLX] -= Math.sin(BD.t * 1.7) * 0.05; pose(b, T, 4, dt); }
-      if (c.at > c.fl || c.st !== "calm") { c.fx = null; c.slot && (c.slot.d = 12 + rnd() * 5, c.slot.a = clamp(c.slot.a + (rnd() - 0.5) * 0.06, A0 + 0.05, A1 - 0.06), Object.assign(c.slot, BD.point(c.slot.a, c.slot.d))); letGo(b); }
+      if (c.at > c.fl || c.st !== "calm") { c.fx = null; c.slot && (c.slot.d = 12 + rnd() * 5, c.slot.a = clamp(c.slot.a + (rnd() - 0.5) * 0.06, A0 + 0.05, A1 - 0.06), Object.assign(c.slot, BD.point(c.slot.a, c.slot.d))); slip(b, c); }
     },
     // the board up off the sand, under the arm, down to the water
     lift: function (b, c, dt, near) {
@@ -1047,11 +1079,8 @@
   };
   // aground and off: feet down, board left to wash in
   function hopOff(b, c) {
-    const B = boards[c.board];
-    if (B) { B.held = null; B.sand = false; }
-    c.board = null; c.act = null;
-    if (depthAt(b.pos.x, b.pos.z) < 1.3) b.pos.y = Math.max(ground(b.pos.x, b.pos.z), b.pos.y - 0.4);
-    letGo(b);
+    if (c.board != null) dropBoard(c);
+    c.act = null; slip(b, c);
   }
   function bleed(b, c, dt) {
     if (!(c.bleed > 0)) return;
@@ -1184,13 +1213,13 @@
     const R = BD.rescue; if (!R) return;
     BD.rescue = null; BD.stats[why] = (BD.stats[why] || 0) + 1;
     const c = R.h._coast, vc = R.v._coast;
-    if (!R.h.dead) { if (CBZ.moves && CBZ.moves.posture(R.h) !== "stand") CBZ.moves.stand(R.h, { instant: false }); if (c.board != null) dropBoard(c); c.act = null; letGo(R.h); setSt(c, "calm"); if (c.slot && c.slot.job !== "guard") setSt(c, "watch"); if (c.slot && c.slot.job === "guard") c.act = null; }
+    if (!R.h.dead) { if (CBZ.moves && CBZ.moves.posture(R.h) !== "stand") CBZ.moves.stand(R.h, { instant: false }); slip(R.h, c); setSt(c, "calm"); if (c.slot && c.slot.job !== "guard") setSt(c, "watch"); }
     if (!R.v.dead && vc && vc.act === "carried") { if (depthAt(R.v.pos.x, R.v.pos.z) > 0.9) { own(R.v, 0.5); vc.act = "driftHurt"; vc.fx = null; } else { own(R.v, 0.5); vc.act = "down"; vc.dx = null; } vc.at = 0; }
     if (boards[4] && !boards[4].held && boards[4].home) boards[4].back = 8;
   }
   function carryVictim(R, x, y, z, yaw, pitch, dt) {
     const v = R.v, vc = v._coast;
-    if (vc.act !== "carried") { own(v, 1.1); vc.act = "carried"; vc.fx = null; }
+    if (vc.act !== "carried" || R.grip !== R.st) { R.grip = R.st; own(v, R.st === "haul" ? 1.6 : 0.9); vc.act = "carried"; vc.fx = null; }   // each new hold is eased into
     place(v, x, y, z, yaw, pitch, 0, dt);
     if (v.char) { T.set(POSE.limp); T[BX] += Math.sin(BD.t * 2.2) * 0.02; pose(v, T, 5, dt); }
   }
@@ -1368,9 +1397,9 @@
     const c = b._coast;
     if (BD.onVictim) BD.onVictim(!!b.dead);
     if (b.dead) { if (c.slot && c.slot.who === b) c.slot.who = null; if (c.board != null) dropBoard(c); return; }
-    if (b._coastOwn && !(BD.rescue && BD.rescue.v === b)) { if (c.board != null) { boards[c.board].vx = SH.vx * 0.4; boards[c.board].vz = SH.vz * 0.4; } c.act = null; letGo(b); }
+    if (b._coastOwn && !(BD.rescue && BD.rescue.v === b)) { if (c.board != null) { boards[c.board].vx = SH.vx * 0.4; boards[c.board].vz = SH.vz * 0.4; } slip(b, c); }
     if (c.board != null) dropBoard(c);
-    c.bleed = 75; c.lastCall = 0; setSt(c, "hurt"); c.act = null; c.fx = c.dx = null;
+    c.bleed = 75; c.lastCall = 0; setSt(c, "hurt"); c.fx = c.dx = null;
     call(b, 70, SH.x, SH.z, "scream");
   };
   // a shark under a board does not need to bite it: the bump puts him in
@@ -1385,7 +1414,7 @@
       B.roll = (dx * fz - dz * fx > 0 ? 1 : -1) * 1.2; B.vx = fx * SH.v * 0.5; B.vz = fz * SH.v * 0.5;
       splashAt(B.x, B.z, 90, 4.5); BD.stats.bumped = (BD.stats.bumped || 0) + 1;
       if (R && (R.h === b || R.v === b)) endRescue("bumped");
-      dropBoard(c); c.act = null; letGo(b);
+      if (b._coastOwn) slip(b, c, fx * 1.3, fz * 1.3);
       know(c, SH.x, SH.z, true); c.own1 = true; setSt(c, "flee"); call(b, 45, SH.x, SH.z, "scream");
     }
   }

@@ -453,6 +453,15 @@
     try { return fn(); } finally { CBZ.beachSwimwear = keep; }
   };
   function seaPoint(a, d, need) { for (let i = 0; i < 14; i++) { const p = BD.point(a, d + i * 5); if (BD.depthAt(p.x, p.z) > need) return p; } return BD.point(a, d + 60); }
+  // the planking under a man's feet at a point of this hull: looked for, not assumed
+  const ray = new THREE.Raycaster();
+  function soleAt(rec, x, z, deck) {
+    rec.group.updateMatrixWorld(true);
+    ray.set(_v.set(x, 9, z).applyMatrix4(rec.group.matrixWorld), _w.set(0, -1, 0));
+    const hits = ray.intersectObject(rec.group, true);
+    for (const h of hits) { rec.group.worldToLocal(_p.copy(h.point)); if (_p.y > deck - 0.25 && _p.y < deck + 2.4) return _p.y; }
+    return deck;
+  }
   function launch(kind) {
     const SC = CBZ.seaCraft; if (!SC || !SC.spawn || ANSWER[kind]) return;
     const cam = CBZ.camera.position; let best = null, bs = -1;
@@ -461,8 +470,8 @@
     const rec = BD.dressed(kind, function () { return SC.spawn(key, best.x, best.z, Math.atan2(BD.seenX - best.x, BD.seenZ - best.z), { crew: 0, seed: 9 }); });
     if (!rec) return;
     // the gunner's place: standing right up in the bow
-    const sp = rec._hullSpec, loa = sp.loa || 7.5, fl = (sp.deckY || 0.4) + (kind === "patrol" ? 0.16 : 0.1);
-    rec._seats = [rec._seats[0], { x: 0, z: loa * 0.27, yaw: 0, floor: fl, stand: true, cushion: 0.9, kind: "bench", vary: 0.5 }].concat(rec._seats.slice(1, 3));
+    const sp = rec._hullSpec, loa = sp.loa || 7.5, gz = loa * (loa > 10 ? 0.33 : 0.26), fl = soleAt(rec, 0, gz, sp.deckY || 0.4);
+    rec._seats = [rec._seats[0], { x: 0, z: gz, yaw: 0, floor: fl, stand: true, cushion: 0.9, kind: "bench", vary: 0.5 }].concat(rec._seats.slice(1, 3));
     rec._coastKind = kind; rec.drive = drive; rec.crewPose = crewPose; rec.jobKind = null;
     BD.dressed(kind, function () { SC.crew(rec, kind === "patrol" ? 2 : 3); });
     rec.T = { st: "come", t: 0, fireT: 3, aim: 0, kx: BD.seenX, kz: BD.seenZ, kt: BD.t, a: rnd() * 6, marks: 0 };
@@ -478,6 +487,29 @@
     if (W.markT > T.kt) { T.kx = W.markX; T.kz = W.markZ; T.kt = W.markT; }        // a barrel going past the wrong way
     if (BD.seenT > T.kt + 1.5) { T.kx = BD.seenX; T.kz = BD.seenZ; T.kt = BD.seenT; }
     return false;
+  }
+  /* EYES ON THE WATER AHEAD. Two boats working one fin meet each other sooner
+     than they meet the shark: each gives way to starboard, slows for anything
+     close across the bow, and goes round what stands in the sea. */
+  const _cl = { x: 0, z: 0, sp: 0 };
+  function clearWay(rec, x, z, sp) {
+    const fx = Math.sin(rec.heading), fz = Math.cos(rec.heading), L = CBZ.seaCraft.list(), loa = rec._hullSpec.loa || 7;
+    for (let i = 0; i < L.length; i++) {
+      const c = L[i]; if (c === rec || !c.group.parent) continue;
+      const dx = c.pos.x - rec.pos.x, dz = c.pos.z - rec.pos.z, d = Math.hypot(dx, dz) || 1, hard = (loa + ((c._hullSpec && c._hullSpec.loa) || 6)) * 0.5 + 3, R = hard + 7 + rec.v * 1.4;
+      if (d > R) continue;
+      const al = (dx * fx + dz * fz) / d; if (al < -0.25) continue;
+      const cr = (dx * -fz + dz * fx) / d, side = Math.abs(cr) < 0.35 ? -1 : cr > 0 ? -1 : 1, k = 26 * (1 - (d - hard) / (R - hard + 0.01));
+      x += -fz * side * k; z += fx * side * k;                // (-fz, fx) is starboard
+      if (al > 0.3) sp = Math.min(sp, Math.max(0.6, (d - hard) * 0.7));
+    }
+    const sc = CBZ.sharkSeaScene;
+    if (sc && sc.blockedAt) for (let a = 7; a <= 28; a += 7) {
+      if (!sc.blockedAt(rec.pos.x + fx * a, rec.pos.z + fz * a, 2)) continue;
+      const st = sc.blockedAt(rec.pos.x + fx * a - fz * 9, rec.pos.z + fz * a + fx * 9, 2) ? -1 : 1;
+      x = rec.pos.x + fx * 6 - fz * 22 * st; z = rec.pos.z + fz * 6 + fx * 22 * st; sp = Math.min(sp, 1 + a * 0.22); break;
+    }
+    _cl.x = x; _cl.z = z; _cl.sp = sp;
   }
   function drive(rec, dt) {
     const T = rec.T, SC = CBZ.seaCraft, hunter = rec._coastKind === "hunter", top = (rec._hullSpec.topMs || 18) * 0.8;
@@ -499,13 +531,15 @@
       const keep = hunter ? 9 + SH.len * 0.3 : 15 + SH.len * 0.6, out = see || since < 5 ? keep : Math.min(60, 12 + since * 1.1);
       T.a += dt * (see ? 0.12 : 6 / Math.max(12, out)) * (rec.group.id & 1 ? 1 : -1);
       if (see) { const w = Math.atan2(rec.pos.z - pz, rec.pos.x - px); T.a += wrap(w - T.a) * Math.min(1, 1.5 * dt); }
+      const mate = hunter ? ANSWER.patrol : null;            // the harpoon boat works the far side of it from the rifle
+      if (mate && mate.T.st !== "home") T.a += clamp(wrap(Math.atan2(mate.pos.z - pz, mate.pos.x - px) + Math.PI - T.a), -1, 1) * 0.7 * dt;
       x = px + Math.cos(T.a) * out; z = pz + Math.sin(T.a) * out;
       const d = Math.hypot(x - rec.pos.x, z - rec.pos.z); sp = clamp(d * 0.55 + (see ? SH.v : 2), 2, top); arr = 3;
     }
     // never up the beach after it
     const o = BD.off({ x: x, z: z }), need = (rec._hullSpec.draft || 0.6) + 0.9;
     if (o < 60 && BD.depthAt(x, z) < need) { const p = seaPoint(BD.angOf({ x: x, z: z }), Math.max(4, o), need); x = p.x; z = p.z; }
-    SC.steer(rec, dt, x, z, sp, arr);
+    clearWay(rec, x, z, sp); SC.steer(rec, dt, _cl.x, _cl.z, _cl.sp, arr);
   }
   // the man in the bow: finds it, holds on it through the roll, lets go when the water between is clear of people
   function crewPose(rec, b, seat, idx, dt) {
@@ -527,7 +561,7 @@
     CBZ.actorMuzzle ? CBZ.actorMuzzle(b, _v) : _v.set(b.pos.x, b.pos.y + 1.3, b.pos.z);
     const sp = hunter ? 46 : 620, tof = d / sp, ty = Math.min(SH.y + SH.len * 0.05, BD.seaY(SH.x, SH.z) - 0.02);
     // the shot he takes is the one his hands and the deck give him: the roll and his own sway go into it
-    const sway = (hunter ? 0.022 : 0.010) + Math.abs(rec._stab ? rec._stab.phiDot || 0 : 0) * 0.05;
+    const sway = (hunter ? 0.022 : 0.013) + Math.abs(rec._stab ? rec._stab.phiDot || 0 : 0) * 0.05;
     _w.set(SH.x + SH.vx * tof - _v.x, ty + (hunter ? 0.5 * 9.81 * tof * tof : 0) - _v.y, SH.z + SH.vz * tof - _v.z).normalize();
     _w.x += Math.sin(BD.t * 3.1 + rec.group.id) * sway; _w.y += Math.sin(BD.t * 4.3 + 1) * sway; _w.z += Math.cos(BD.t * 2.7) * sway; _w.normalize();
     for (const o of CBZ.bots) {                             // somebody in the way
@@ -539,7 +573,7 @@
     if (CBZ.muzzleFlash) { try { CBZ.muzzleFlash(_v, { scale: hunter ? 0.8 : 0.6, dir: _w }); } catch (e) {} }
     sfxAt(hunter ? "shoot_shotgun" : "shoot_ranger", b.pos.x, b.pos.z, 0.85);
     W[hunter ? "ironsShot" : "rounds"] = (W[hunter ? "ironsShot" : "rounds"] || 0) + 1;
-    T.fireT = hunter ? 6.5 : 1.35 + rnd() * 0.5; T.on = 0;
+    T.fireT = hunter ? 6.5 : 2.1 + rnd() * 0.8; T.on = 0;
     b._kickT = 0.18;
     return true;
   }
@@ -570,7 +604,7 @@
     if (b && b._townT && BD.t - b._townT < 12) return;       // the same swimmer, still
     if (b) b._townT = BD.t;
     if (!n) { W.missing = (W.missing || 0) + 1; W.missT = BD.t + 20; return; }        // nobody saw. Somebody will not come back.
-    W.heat++; W.lastSure = BD.t; W.rec.len = Math.max(W.rec.len || 0, +SH.len.toFixed(1)); W.rec.name = nameOf(SH.len);
+    W.heat++; W.heatT = W.heatT || BD.t; W.lastSure = BD.t; W.rec.len = Math.max(W.rec.len || 0, +SH.len.toFixed(1)); W.rec.name = nameOf(SH.len);
     onSighting(null, x, z, true); W.shutT = W.shutT || BD.t + 3.5;
   }
   function decide(dt) {
@@ -590,17 +624,23 @@
     if (quiet > 12) for (let i = 0; i < 2; i++) { const w = BD.slots[i].who; if (w && !w.dead) continue; if ((W.reliefT = (W.reliefT || 0) + dt) > 14) { W.reliefT = 0; const e = BD.entry(); BD.dressed("guard", function () { const b = CBZ.spawnSurvivorBotAt(e.x, e.z); if (b) b._guard = true; }); } break; }
     // the answer, a step at a time, and only while somebody still thinks you are here
     const hot = BD.t - W.lastSure < 70;
-    if (hot && W.heat >= 1 && !ANSWER.patrol && BD.t - W.lastSure > 6 && BD.t - (W.patrolBack || -99) > 45 && (W.patrols || 0) < 3) launch("patrol");
+    if (hot && W.heat >= 1 && !ANSWER.patrol && BD.t - W.heatT > 14 && BD.t - (W.patrolBack || -99) > 45 && (W.patrols || 0) < 3) launch("patrol");
     if (ANSWER.patrol && W.heat >= 2 && !W.linesOut && drums.length === 0) { W.linesOut = true; ANSWER.patrol.T.marks = 3; }
     if (hot && W.heat >= 2 && !drone.userData.s.on && drone.userData.s.wreck <= 0 && BD.t > (drone.userData.s.again || 0) && (W.droneDown || 0) < 2) { const T = CBZ.sharkSeaScene.tower; drone.position.set(T.x + 5, BD.ground(T.x + 5, T.z) + 0.2, T.z); Object.assign(drone.userData.s, { on: true, t: 0, vx: 0, vz: 0, kx: null, kz: null, told: false }); W.drones = (W.drones || 0) + 1; }
     if (hot && (W.heat >= 3 || W.sunk > 0 && W.heat >= 1) && !ANSWER.hunter && BD.t - (W.hunterBack || -99) > 60 && (W.hunters || 0) < 3) launch("hunter");
+    for (const k in ANSWER) {                                 // came with a crew, and is drifting without one
+      const r = ANSWER[k]; if (!r || r.crew.length || r._climb && r._climb.length || r._lost.some(function (b) { return b && !b.dead; })) { if (r) r.T.empty = 0; continue; }
+      if ((r.T.empty = (r.T.empty || 0) + dt) > 18) { ANSWER[k] = null; W[k + "Back"] = BD.t; r.drive = r.crewPose = null; onLost(r); (W.adrift = W.adrift || []).push(r); }
+    }
+    if (W.adrift) for (let i = W.adrift.length - 1; i >= 0; i--) { const r = W.adrift[i], c = CBZ.camera.position; if (r.dead || !r.group.parent) W.adrift.splice(i, 1); else if (Math.hypot(c.x - r.pos.x, c.z - r.pos.z) > 150) { W.adrift.splice(i, 1); CBZ.seaCraft.despawn(r); } }
     for (const k in ANSWER) { const r = ANSWER[k]; if (r && (r.dead || r._sinking || r._capsized || !r.group.parent)) { ANSWER[k] = null; W[k + "Back"] = BD.t; } }
   }
   // sea_craft.js: a boat is gone. If it was you, and somebody was aboard to say so, the harbor hears of it
   function onLost(rec) {
-    if (!BD.on || !SH.a || !rec._hadCrew || Math.hypot(SH.x - rec.pos.x, SH.z - rec.pos.z) > SH.len + (rec._hullSpec.loa || 6) + 14) return;
+    if (rec._toldTown) return; rec._toldTown = true;
+    if (!BD.on || !SH.a || !rec._hadCrew || !rec.T && Math.hypot(SH.x - rec.pos.x, SH.z - rec.pos.z) > SH.len + (rec._hullSpec.loa || 6) + 14) return;
     if ((rec._hullSpec.loa || 0) < 4.5) return;                // a man off a kayak is a man off a kayak
-    W.sunk++; W.heat++; W.rec.boats++; BD.seenT = BD.t; BD.seenX = SH.x; BD.seenZ = SH.z;
+    W.sunk++; W.heat++; W.heatT = W.heatT || BD.t; W.rec.boats++; BD.seenT = BD.t; BD.seenX = SH.x; BD.seenZ = SH.z;
     onSighting(null, SH.x, SH.z, true);
   }
   /* The fleet that was already out there: a crew with irons aboard throws
