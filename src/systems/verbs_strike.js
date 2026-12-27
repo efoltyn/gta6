@@ -728,6 +728,7 @@
         // at the point the blade went in (no fromX: that bias drags a real
         // contact point 45 cm toward the attacker and scatters it)
         const trunk = res.zone === "body" || res.zone === "liver" || res.zone === "chest" ? trunkAt(tch, res.point) : null;
+        if (trunk) noteHole(tch, "torso", res.point);
         try { CBZ.bodyWound(c, res.point, { melee: "blade", cal: 0.7, part: trunk, dir: { x: res.dir.x, y: 0, z: res.dir.z } }); } catch (e) { /* wounds off */ }
       }
       // the blood a landed blow throws (gore.js goreBlow: what was already
@@ -927,13 +928,14 @@
   function update(dt) {
     frameN++;
     clock += dt;
-    if (!conds.length && !shotQ.length && !live.length && !moves.length && !falls.length && !reels.length && !mounts.length) return;
+    if (!conds.length && !shotQ.length && !live.length && !moves.length && !falls.length && !reels.length && !mounts.length && !sways.length) return;
     decayConds(dt);
     const MP = MPf();
     if (!MP) return;
     for (let i = 0; i < shotQ.length; i++) resolveShot(shotQ[i], MP);
     shotQ.length = 0;
     stepReels();
+    if (sways.length) stepSways(dt);
     stepMounts(dt);
     for (let i = live.length - 1; i >= 0; i--) {
       const S = live[i];
@@ -1667,6 +1669,7 @@
     // the caller's blood reads this back (o is the caller's own record)
     if (o !== EMPTY && typeof o === "object") o.exit = V.roundExits({ cal: o.cal, wkey: o.wkey, pellets: o.share > 0 && o.share < 1 ? 2 : 1, head: o.head, zone, dist: o.dist, spent: o.spent });
     const R = shotRec(ch);
+    if (zone !== "head") noteHole(ch, zone, o.point);
     R.e += e; R.dx += dx * e; R.dz += dz * e; R[zone] += e;
     // the twist it puts in the trunk: (r x F).y in his frame, r = the hit
     // point off his centre line, F = the round's push
@@ -1680,6 +1683,58 @@
     if (!R.queued) { R.queued = true; R.a = t; R.B = B; shotQ.push(R); }
     return true;
   };
+  /* WHERE IT WENT IN, in the frame of the part it is in (rig units): his hands go there
+     (entities/meleeposes.js ch.hole). Nobody knows the point: somewhere on the front of him. */
+  const _nh = new THREE.Vector3();
+  function noteHole(ch, zone, P) {
+    const H = ch.hole || (ch.hole = { arm: 0, leg: 0, low: false, x: 0, y: 0, z: 0, nx: 0, n: 0 }), D = MPf().dims(ch);
+    H.n++; H.low = false; H.x = 0;
+    H.arm = zone === "armL" ? 1 : zone === "armR" ? -1 : 0;
+    H.leg = zone === "legL" ? 1 : zone === "legR" ? -1 : 0;
+    const part = H.arm ? (H.arm > 0 ? ch.parts.la : ch.parts.ra) : H.leg ? (H.leg > 0 ? ch.parts.rl : ch.parts.ll) : ch.body, known = !!P && P.x === P.x && P.x != null, lim = (v, a, b) => v < a ? a : v > b ? b : v;
+    if (known) { part.updateWorldMatrix(true, false); part.worldToLocal(_nh.set(P.x, P.y, P.z)); }
+    if (H.arm) {
+      const lo = part.userData && part.userData.low;
+      H.low = known && !!lo && _nh.y < -D.l1;
+      if (H.low) { lo.updateWorldMatrix(true, false); lo.worldToLocal(_nh.set(P.x, P.y, P.z)); H.y = lim(_nh.y, D.fy * 0.8, -0.05); }
+      else H.y = known ? lim(_nh.y, -D.l1 * 0.85, -0.12) : -D.l1 * 0.6;
+    } else if (H.leg) {
+      H.low = known && _nh.y < -D.g1 * 1.05;
+      H.y = known ? lim(_nh.y, -D.g1 * 0.72, -D.g1 * 0.34) : -D.g1 * 0.55;
+    } else {
+      H.x = known ? lim(_nh.x, -D.torsoW * 0.46, D.torsoW * 0.46) : (H.n * 7 % 5 - 2) * 0.05;
+      H.y = known ? lim(_nh.y, D.hipY + 0.04, D.shY - 0.06) : D.hipY + 0.20 + (H.n * 3 % 4) * 0.12;
+      // (how far out his front is there, in whatever he has on, and which way it faces)
+      const f = CBZ.charArmTo && CBZ.charArmTo.bodyFront, z = f ? f(ch, H.x, H.y) : null, l = f ? f(ch, H.x - 0.07, H.y) : null, r = f ? f(ch, H.x + 0.07, H.y) : null;
+      H.z = z != null ? z : D.torsoD * 0.5;
+      H.nx = l != null && r != null ? lim((l - r) / 0.14, -1.2, 1.2) : 0;
+    }
+  }
+  V.noteHole = function (t, zone, P) { const B = bod(t); if (B && B.ch && MPf()) noteHole(B.ch, zone, P); };
+  // he holds it (s), and for that long his feet are not sure of the floor (dx dz: the way it drove him)
+  function holdsIt(t, B, ch, z, secs, w, dx, dz) {
+    ch.clutchZ = z; ch.clutchT = Math.max(ch.clutchT || 0, secs); ch.clutchW = w;
+    if (B.isPlayer) return;
+    for (let i = 0; i < sways.length; i++) if (sways[i].a === t) { sways[i].on = Math.max(sways[i].on, secs); sways[i].dx = dx; sways[i].dz = dz; return; }
+    if (sways.length < 24) sways.push({ a: t, B, ch, on: secs, next: 0.75 + 0.4 * swayRand(ch), n: 0, dx, dz });
+  }
+  function lxOf(B, dx, dz) { const y = B.yaw(); return dx * Math.cos(y) - dz * Math.sin(y); }
+  const sways = [];
+  function swayRand(ch) { const x = Math.sin((ch.phase || 0) * 12.9898 + (ch.hole ? ch.hole.n : 0) * 4.1 + clock * 7.7) * 43758.5453; return x - Math.floor(x); }
+  function stepSways(dt) {
+    for (let i = sways.length - 1; i >= 0; i--) {
+      const w = sways[i], ch = w.ch;
+      w.on -= dt; w.next -= dt;
+      if (w.on <= 0 || gone(ch) || w.B.dead() || w.B.down()) { sways.splice(i, 1); continue; }
+      if (w.next > 0) continue;
+      const r = swayRand(ch), q = swayRand(w), G = ch._gv;
+      w.next = 0.55 + 0.75 * r; w.n++;
+      if ((ch.footStep && ch.footStep.on) || ch.punchT > 0 || ch.kickT > 0 || (ch._abSpd || 0) > 0.3 || (G && Math.hypot(G.vx || 0, G.vz || 0) > 0.4) || (V.holdOf && V.holdOf(w.a)) || strikeOf(w.a)) continue;
+      // on the way it drove him, and now and then one forward to catch it
+      const a = Math.atan2(w.dx, w.dz) + (q - 0.5) * 0.5, l = q > 0.78 ? -0.08 : 0.10 + 0.14 * r;
+      stepAlong(w.a, w.B, ch, Math.sin(a) * Math.sign(l), Math.cos(a) * Math.sign(l), Math.abs(l), 0.30);
+    }
+  }
   // the reaction on the rig: a bigger hit takes it over, a smaller one feeds
   // it, the same kind again holds it at its peak and grows it
   function shotReact(ch, B, kind, px, pz, amt, dur, side, tw) {
@@ -1764,7 +1819,8 @@
       if (zone === "head") shotReact(ch, B, "snap", dx, dz, 0.6 + 0.5 * k, 0.5 + 0.2 * Math.min(1, k), null, 0);
       else if (zone === "armL" || zone === "armR") shotReact(ch, B, "arm", dx, dz, 0.6 + 0.4 * k, 0.9 + 0.3 * k, zone === "armL" ? "L" : "R", tw);
       else if (legHit) shotReact(ch, B, "buckle", dx, dz, 0.6 + 0.4 * k, 0.5 + 0.25 * k, zone === "legL" ? "L" : "R", 0);
-      else shotReact(ch, B, "fold", dx, dz, 0.35 + 0.4 * k, 0.5 + 0.3 * k, null, tw);
+      else shotReact(ch, B, "shot", dx, dz, 0.35 + 0.4 * k, 0.5 + 0.3 * k, null, tw);
+      if (!legHit && zone !== "head") holdsIt(t, B, ch, "hole", 0.7 + 0.5 * k, 0.6, dx, dz);
       return;
     }
     if (R.load >= SHOT_KD || (legHit && (E >= SHOT_LEG_DOWN || mv > 0.5))) {
@@ -1780,9 +1836,11 @@
     if (zone === "head") {
       shotReact(ch, B, "snap", dx, dz, 0.6 + 0.5 * k, 0.55 + 0.2 * Math.min(1, k), null, 0);
       if (E > 1) reel(t, B, ch, px, pz, 1, 0.12 + 0.08 * k, 0.28);
+      ch.clutchS = lxOf(B, dx, dz) > 0 ? -1 : 1; holdsIt(t, B, ch, "face", 1.2 + k, 0.8, dx, dz);
     } else if (zone === "armL" || zone === "armR") {
       shotReact(ch, B, "arm", dx, dz, 0.6 + 0.4 * k, 0.9 + 0.35 * k, zone === "armL" ? "L" : "R", tw);
       reel(t, B, ch, px, pz, 1, 0.08 + 0.08 * k, 0.26);
+      holdsIt(t, B, ch, "hole", 3 + 2.5 * k, 0.9, dx, dz);
       // the gun hand: the city's own drop (the pickup a cuffed man's gun becomes)
       if (zone === "armR" && t.armed && t.weapon && t.kind !== "cop" && CBZ.cityDropWeapon &&
           CBZ.game && CBZ.game.mode === "city" && Math.random() < Math.min(0.85, 0.3 + 0.35 * E)) {
@@ -1797,12 +1855,14 @@
       // hit at a run: he pitches forward along it and stumbles on
       shotReact(ch, B, "stagger", px, pz, 0.6 + 0.4 * k, 0.45 + 0.2 * k, null, tw);
       reel(t, B, ch, px, pz, 1, 0.22 + 0.12 * k, 0.26);
+      holdsIt(t, B, ch, "hole", 2 + 2 * k, 0.9, dx, dz);
     } else {
-      // the torso: folds over it and reels back along the line, 1-3 steps;
-      // the fold lasts as long as the round was big
-      shotReact(ch, B, "fold", dx, dz, 0.35 + 0.4 * k, 0.55 + 0.35 * Math.min(1.2, k), null, tw);
+      // the torso: jerks, curls over it and reels back along the line, 1-3 steps;
+      // it lasts as long as the round was big, and then he is holding it
+      shotReact(ch, B, "shot", dx, dz, 0.45 + 0.45 * k, 0.75 + 0.45 * Math.min(1.2, k), null, tw);
       const n = E < 0.9 ? 1 : E < 1.45 ? 2 : 3;
       reel(t, B, ch, dx, dz, n, Math.min(0.38, 0.14 + 0.12 * E), 0.28);
+      holdsIt(t, B, ch, "hole", 2.4 + 2.6 * k, 0.9, dx, dz);
     }
   }
 

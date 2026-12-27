@@ -28,6 +28,8 @@
      ch.hipPitch        the same for its tilt (+ = tipped forward)
      spine.pelvis(ch,q) this frame's pelvis outright, a quaternion in the model's
                         frame (a man on the floor: no angles to share out)
+     spine.place(ch,p,n) a point on his trunk (and a direction) as if he stood
+                        straight -> where it is on him now (the chest's frame)
      spine.stats()      { active, drawn, verts, ms }
    Nobody asks: a body is hinged as ever, and nothing here runs.
 ============================================================ */
@@ -346,6 +348,19 @@
     _m2.decompose(o.position, _q2, _s2); o.quaternion.copy(_q2);
   }
 
+  /* Where a place on the trunk of a man standing straight is on him as he is bent now, and
+     a direction with it: both in the chest's frame, moved in place. */
+  function place(ch, p, n) {
+    const s = ch._sp;
+    if (!s || !(s.k > 0.002) || p.y >= s.y1) return p;
+    curve(s);
+    frameAt(s.F, (p.y - s.y0) / (s.y1 - s.y0) * N);
+    const h = Math.min(0, p.y - s.y0), x = p.x, z = p.z;
+    p.set(_r[3] + _r[0] * x + _r[1] * h + _r[2] * z, _r[7] + _r[4] * x + _r[5] * h + _r[6] * z, _r[11] + _r[8] * x + _r[9] * h + _r[10] * z);
+    if (n) n.set(_r[0] * n.x + _r[1] * n.y + _r[2] * n.z, _r[4] * n.x + _r[5] * n.y + _r[6] * n.z, _r[8] * n.x + _r[9] * n.y + _r[10] * n.z);
+    return p;
+  }
+
   function restore() {
     for (let i = 0; i < active.length; i++) if (active[i].bent) { const L = active[i].parts; for (let j = 0; j < L.length; j++) putBack(L[j]); }
   }
@@ -380,7 +395,7 @@
   }
   const byNear = (a, b) => a.d2 - b.d2;
 
-  CBZ.spine = { ask: ask, tick: tick, lock: lock, locks: locks, hip: hip, pelvis: pelvis, rec: rec, stats: () => Object.assign({}, S), restore: restore, draw: draw };
+  CBZ.spine = { ask: ask, tick: tick, lock: lock, locks: locks, hip: hip, pelvis: pelvis, place: place, rec: rec, stats: () => Object.assign({}, S), restore: restore, draw: draw };
   // (the game's own frame starts at the first line, a paused one at the second)
   if (CBZ.onUpdate) CBZ.onUpdate(0.02, restore);
   if (CBZ.onAlways) { CBZ.onAlways(0.02, restore); CBZ.onAlways(95.65, draw); }

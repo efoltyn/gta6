@@ -128,7 +128,7 @@
     for (let i = r.m.length - 1; i >= 0; i--) {
       const F = r.m[i];
       const B = bod(F.a);
-      if (F.target !== t || now - F.ringT > 0.6 || F.quit || !B || B.dead() || B.down()) { r.m.splice(i, 1); F.inRing = null; }
+      if (F.target !== t || now - F.ringT > 0.59 || F.quit || !B || B.dead() || B.down()) { r.m.splice(i, 1); F.inRing = null; }
     }
     if (!r.m.length) RINGS.delete(t);
   }
@@ -137,7 +137,7 @@
     if (!r) { r = { m: [], t: now, act: null, actT: 1.0, actFor: 0, downT: 0, wx: 0, wz: 0, lead: 0.3, leadT: 3 }; RINGS.set(t, r); }
     F.ringT = now;
     if (F.inRing !== r) { if (F.inRing) leaveRing(F); r.m.push(F); F.inRing = r; F.role = "in"; F.roleT = 0; F.outT = 0; r.t = now - 1; }
-    if (now - r.t > 0.25) { r.t = now; prune(r, t, now); direct(r, t); }
+    if (now - r.t > 0.24) { r.t = now; prune(r, t, now); direct(r, t); }
     return r;
   }
   function leaveRing(F) {
@@ -932,7 +932,7 @@
     if (res.kind === "stab" && !res.blocked) {                    // he has been stabbed: he gets away from it, and holds it
       F.stuckT = 3.5 + 3 * F.rng(); F.dareT = 0;
       const ch = bod(F.a).ch;
-      if (ch) { ch.clutchZ = res.zone === "liver" ? "r" : "gut"; ch.clutchT = F.stuckT; ch.clutchW = 0.95; }
+      if (ch) { ch.clutchZ = "hole"; ch.clutchT = F.stuckT; ch.clutchW = 0.95; }
     }
     F.hitBy = by; F.hitAt = F.clock;
   }

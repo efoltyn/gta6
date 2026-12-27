@@ -312,7 +312,7 @@
   // ---- per-frame scratch (the whole pose target lives here) ----
   // hy: where the hips face, apart from the chest (by). hL hR: how much of each hand is still at its
   // guard, which is a place by the FACE: the chest turns under it (homeHands). upL upR: shoulders lifted
-  const S = { dl: 0, mZ: 0, mX: 0, mYaw: 0, bx: 0, by: 0, bz: 0, hy: 0, nx: 0, ny: 0, pzL: 0, pzR: 0, upL: 0, upR: 0, hL: 0, hR: 0, rollL: 0, rollR: 0, armK: 1, legK: 1, kickSide: null };
+  const S = { dl: 0, mZ: 0, mX: 0, mYaw: 0, bx: 0, by: 0, bz: 0, hy: 0, nx: 0, ny: 0, pzL: 0, pzR: 0, upL: 0, upR: 0, hL: 0, hR: 0, rollL: 0, rollR: 0, armK: 1, legK: 1, kickSide: null, aL: 1, aR: 1, _ah: 0, _ahK: 0, prL: 0, prR: 0 };
   const G0L = new THREE.Vector3(), G0R = new THREE.Vector3(), _hq = new THREE.Quaternion();
   function homeHands(ch, D) {
     if (!(S.hL > 0.01 || S.hR > 0.01) || !ch.neck) return;
@@ -404,8 +404,13 @@
     if (ch.staggerT > 0) ch.staggerT -= mdt;
     if (ch.clutchT > 0) ch.clutchT -= mdt;
     if (ch.tauntT > 0) ch.tauntT -= mdt;
-    ch._clK = damp(ch._clK || 0, ch.clutchT > 0 && (ch.clutchW > 0.8 || !(hr && hr.on && hr.t < 0.22)) ? 1 : 0, ch.clutchT > 0 ? 8 : 4, mdt);
-    if (ch._clK < 0.01 && !(ch.clutchT > 0)) ch._clK = 0;
+    // (ch._hurt: a hole in his trunk that is still open, systems/vitals.js)
+    const HT = ch._hurt, open = HT && HT.on && !ch.sitting && !ch.lying && !ch.cuffed ? Math.max(HT.gut || 0, HT.chest || 0) : 0;
+    const holds = ch.clutchT > 0 || open > 0.05;
+    const first = hr && hr.on ? hr.kind === "shot" || hr.kind === "arm" ? hr.t < hr.dur * 0.55 : hr.t < 0.22 && !(ch.clutchW > 0.8) : false;       // (the reaction has him)
+    ch._clK = damp(ch._clK || 0, holds && !first ? 1 : 0, holds ? 8 : 4, mdt);
+    ch._clU = damp(ch._clU || 0, ch.clutchT > 0 ? 1 : 0.3 + 0.45 * open, ch.clutchT > 0 ? 8 : 1.6, mdt);
+    if (ch._clK < 0.01 && !holds) ch._clK = ch._clU = ch._clO = 0;
 
     /* HANDS BEHIND THE BACK IS NOT A BODY THAT CANNOT MOVE. `cuffed` used to
        switch this whole layer off, so the kick and the headbutt a cuffed man
@@ -474,7 +479,8 @@
     ch._gHeel0 = ch._gHeel1 = ch._gTurn0 = ch._gTurn1 = 0;
     if (want && hr && hr.on && hr.t < 0.05) ch._mK = Math.max(ch._mK || 0, 0.85);   // a hit does not fade in
     ch._mK = damp(ch._mK || 0, want, want ? 16 : 7, dt);
-    ch._mMv = damp(ch._mMv || 0, moving ? 1 : 0, 9, dt);
+    // (the ground a footwork step covers is that step's, not a walk: read as one, every step he took in a fight let his knees up)
+    ch._mMv = damp(ch._mMv || 0, moving && !(fs && fs.on && (ch._abSpd || 0) < 2.6) ? 1 : 0, 9, dt);
     // THE HANDS CLOSE. A guard and a punch are fists (a shove is two open
     // palms); when the fight is over they open back to the relaxed hang. An
     // armed hand belongs to the weapon code, so a carried gun or blade is
@@ -492,6 +498,7 @@
         ch._mHand = hand;
       }
     }
+    if (ch._press && (hard || ch._mK < 0.003)) letGo(ch, 3);
     if (ch._mK < 0.003) {
       ch._mK = 0;
       if (!modelIdle(ch) && !fallActive(ch)) setModel(ch, 0, 0, 0, 0);
@@ -518,7 +525,7 @@
       S.pzL = ch.parts.la ? ch.parts.la.position.z : 0; S.pzR = ch.parts.ra ? ch.parts.ra.position.z : 0;
       S.hy = 0.55 * S.by; S.hL = S.hR = S.upL = S.upR = 0;
       S.rollL = 0; S.rollR = 0;
-      S.armK = 0; S.legK = 1 - mv; S.kickSide = null;
+      S.armK = 0; S.legK = 1 - mv; S.kickSide = null; S.aL = S.aR = 1; S._ah = 0; S.prL = S.prR = 0;
       const hang = D.shY - (D.l1 + D.l2) * 0.93;
       WL.set(D.shX + 0.04, hang, 0.05); WR.set(-(D.shX + 0.04), hang, 0.05);
       PL.set(0.25, -0.3, -1); PR.set(-0.25, -0.3, -1);
@@ -539,7 +546,7 @@
     S.nx = 0.22 - gas * 0.14 + 0.02 * w3; S.ny = 0;               // chin on the chest, eyes under the brows
     S.pzL = 0.06; S.pzR = 0.06; S.upL = S.upR = 0.035 * (1 - gas) + 0.02 * pant; S.rollL = 0; S.rollR = 0;
     S.hL = S.hR = 1;
-    S.armK = 1; S.legK = 1 - mv; S.kickSide = null;
+    S.armK = 1; S.legK = 1 - mv; S.kickSide = null; S.aL = S.aR = 1; S._ah = 0; S.prL = S.prR = 0;
     // guard: the lead fist at the eye line a hand's length out, the rear one on the
     // jaw, elbows on the ribs; they drift, and a gassed guard sags to the collarbones
     const gy = gas * 0.36, leadW = lead === "L" ? WL : WR, rearW = lead === "L" ? WR : WL;
@@ -1007,7 +1014,7 @@
     // ================= HIT REACTIONS (the body half) =======================
     if (hr && hr.on) reactBody(ch, hr, D, lead, passive);
     else if (ch.staggerT > 0) legacyStagger(ch, D);
-    if (ch._clK > 0) clutch(ch, D, ch._clK, passive);
+    if (ch._clK > 0) clutch(ch, D, ch._clK, passive, mv, mdt);
 
     // ================= FOOTWORK (a real step) ==============================
     if (fs && fs.on && S.legK > 0) {
@@ -1098,8 +1105,14 @@
     const armK = ch.cuffed ? 0 : K * S.armK;     // wrists locked behind him: the strike never moves them
     if (armK > 0.002) {
       const ext = S._k && S._k.ext != null && !S._both ? S._k.ext : null;
-      solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK, S._side === "L" ? ext : null, S.upL);
-      solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK, S._side === "R" ? ext : null, S.upR);
+      // (one arm holding the other: the one that is held goes first)
+      const l1st = S._ah >= 0;
+      if (l1st) solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK * S.aL, S._side === "L" ? ext : null, S.upL);
+      else solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK * S.aR, S._side === "R" ? ext : null, S.upR);
+      if (S._ah) holdOn(ch, D, b);
+      if (l1st) solveArm(ch, "R", WR, PR, S.rollR, S.pzR, armK * S.aR, S._side === "R" ? ext : null, S.upR);
+      else solveArm(ch, "L", WL, PL, S.rollL, S.pzL, armK * S.aL, S._side === "L" ? ext : null, S.upL);
+      if (S._ah || S.prL > 0 || S.prR > 0 || ch._press) pressHands(ch, b, K);
     }
 
     // legs: feet planted by IK (group frame → model frame). Not while the
@@ -1694,38 +1707,31 @@
       }
     } else if (hr.kind === "fold") {
       const f = sstep(0, 0.085, t) * (1 - sstep(0.34, hr.dur, t)), late = sstep(0.05, 0.22, t) * (1 - sstep(0.42, hr.dur, t));
-      // A side hit bends the trunk sideways, keeping the hips over the feet.
-      const across = hr.shot ? Math.abs(lx) : 0;
-      S.bx += 0.86 * amt * f * (1 - .40 * across);
-      if (hr.shot) S.bz -= lx * .16 * amt * f;
-      else S.bz -= lx * 0.22 * amt * f;                           // bent round the fist, toward the side it came from
-      S.by += (hr.tw || 0) * f; S.hy += 0.4 * (hr.tw || 0) * f;   // a round's line across the trunk turns the shoulders
+      S.bx += 0.86 * amt * f;
+      S.bz -= lx * 0.22 * amt * f;                                // bent round the fist, toward the side it came from
       S.dl += 0.05 * amt * f + 0.13 * amt * late;                 // the breath goes, then the knees
-      S.mZ -= 0.17 * amt * f * (1 - .65 * across);                // his seat goes back as his chest comes down
+      S.mZ -= 0.17 * amt * f;                                     // his seat goes back as his chest comes down
       S.nx += 0.26 * amt * f; S.upL += 0.06 * f; S.upR += 0.06 * f;
       // one arm clamps across the belly, the other fist drops to guard it
       _t.set(-0.02, D.hipY + 0.34, 0.27); WL.lerp(_t, 0.85 * f); _t.set(-0.13, D.hipY + 0.50, 0.30); WR.lerp(_t, 0.75 * f);
       PL.lerp(_t2.set(0.7, -0.7, -0.2), f); PR.lerp(_t2.set(-0.5, -1, -0.1), f);
       S.hL *= 1 - 0.85 * f; S.hR *= 1 - 0.75 * f;
       if (passive) S.armK = Math.max(S.armK, f);
+    } else if (hr.kind === "shot") {
+      shotBody(ch, hr, D, passive, t, amt, lx, lz);
     } else if (hr.kind === "arm") {
-      /* SHOT THROUGH THE ARM: that arm goes dead and hangs straight, the
-         other hand comes across and clamps the shoulder, the torso curls
-         over it and turns the hurt side away. `side` "L" = his left (+X). */
-      const f = sstep(0, 0.06, t) * (1 - sstep(hr.dur * 0.55, hr.dur, t));
+      /* SHOT THROUGH THE ARM: it is flung the way the round was going and hangs, the shoulder
+         goes back with it and he ducks away from it; then he has hold of it (armHeld).
+         `side` "L" = his left (+X). */
+      const f = sstep(0, 0.05, t) * (1 - sstep(hr.dur * 0.62, hr.dur, t)), j = sstep(0, 0.045, t) * (1 - sstep(0.08, 0.30, t));
       const sg = hr.side === "L" ? 1 : -1;
-      const hurtW = sg > 0 ? WL : WR, holdW = sg > 0 ? WR : WL;
-      const hurtP = sg > 0 ? PL : PR, holdP = sg > 0 ? PR : PL;
-      _t.set(sg * (D.shX + 0.06), D.shY - (D.l1 + D.l2) * 0.97, 0.02); hurtW.lerp(_t, f);
-      _t2.set(sg * 0.25, -0.2, -1); hurtP.lerp(_t2, f);
-      _t.set(sg * D.shX * 0.45, D.shY - 0.26, D.torsoD * 0.5 + 0.10); holdW.lerp(_t, f);
-      _t2.set(-sg * 0.6, -1, 0.1); holdP.lerp(_t2, f);
-      S.bx += 0.14 * amt * f;                                      // hunched over it
-      S.bz += -sg * 0.10 * amt * f;                                // dips onto the hurt side
-      S.by += sg * 0.10 * amt * f + (hr.tw || 0) * f;              // the hurt shoulder turns away
-      S.nx += 0.18 * f;                                            // looks down at it
+      S.bx += (0.14 * f + 0.10 * j) * amt; S.dl += (0.04 * f + 0.05 * j) * amt;
+      S.bz += -sg * 0.12 * amt * f - lx * 0.10 * amt * j;          // dips onto the hurt side
+      S.by += sg * 0.10 * amt * f + (hr.tw || 0) * f + sg * 0.12 * amt * j;              // the hurt shoulder turns away
+      S.nx += 0.18 * f + 0.20 * j * amt; S.ny += sg * 0.25 * f;    // looks down at it
+      if (sg > 0) S.upL += 0.09 * j; else S.upR += 0.09 * j;
+      armHeld(ch, D, sg, f, 1 - sstep(0.30, 0.62, t), lz);
       S.armK = Math.max(S.armK, f);
-      S.hL *= 1 - f; S.hR *= 1 - f;
     } else if (hr.kind === "buckle") {
       const f = sstep(0, 0.06, t) * (1 - sstep(0.25, hr.dur, t));
       const sgn = hr.side === "L" ? 1 : -1;                        // the leg that was kicked
@@ -1761,12 +1767,168 @@
       }
     }
   }
-  /* A MAN WHO IS NOT FIGHTING HOLDS WHERE IT HURT. ch.clutchT (s) and ch.clutchZ
-     ("face" | "gut" | "l" | "r": the side of the ribs), written by whoever hurt him;
-     clutchW: how much of it shows on a man who is still in the fight (0.5).
-     Doubled a little over it, looking at nothing; it eases off by itself. */
-  function clutch(ch, D, k, passive) {
-    const z = ch.clutchZ, u = passive ? k : k * (ch.clutchW || 0.5), sw = Math.sin((ch.breath || 0) * 3.4);
+  /* A ROUND DOES NOT PUSH HIM, HE JERKS. For a tenth of a second everything pulls tight
+     round the place it went in (ch.hole): shoulders up, chin down, elbows in, that side
+     knocked back with it. Then the breath is gone and he curls over the hole: low in the
+     belly he is bent double, high in the chest it is the shoulders that close. From
+     behind he arches away from it first, arms out, and then his knees go. */
+  function shotBody(ch, hr, D, passive, t, amt, lx, lz) {
+    const H = ch.hole && !ch.hole.arm ? ch.hole : null, tw = hr.tw || 0;
+    const j = sstep(0, 0.045, t) * (1 - sstep(0.08, 0.26, t)), c = sstep(0.08, 0.30, t) * (1 - sstep(hr.dur * 0.62, hr.dur, t)), late = sstep(0.16, 0.42, t) * (1 - sstep(hr.dur * 0.6, hr.dur, t));
+    const low = H ? 1 - sstep(0.30, 0.68, (H.y - D.hipY) / (D.shY - D.hipY)) : 0.6, sx = H ? clamp(H.x / (D.torsoW * 0.46), -1, 1) : 0, back = sstep(0.35, 0.8, lz), fr = 1 - back;
+    S.bx += ((0.04 + lz * 0.26) * fr - 0.46 * back) * amt * j + (0.40 + 0.40 * low) * amt * c * (1 - 0.45 * back);
+    S.bz -= lx * 0.20 * amt * j + sx * 0.24 * amt * c;
+    S.by += tw * Math.max(j, 0.7 * c) - sx * 0.08 * amt * c; S.hy += 0.4 * tw * Math.max(j, 0.7 * c);
+    S.dl += 0.05 * amt * j + (0.03 + 0.05 * low) * amt * c + 0.07 * amt * late;             // the breath goes, then the knees, one before the other
+    const kn = sx > 0 || (sx === 0 && ch.phase % 2 < 1) ? 1 : -1; S.mX += kn * 0.05 * amt * late; S.bz -= kn * 0.05 * amt * late;
+    if (kn > 0) ch._gHeel0 += 0.4 * late; else ch._gHeel1 += 0.4 * late;
+    S.mZ -= (0.03 + 0.13 * low) * amt * c * fr; S.mZ += 0.10 * back * amt * j;
+    S.nx += (0.52 * fr - 0.60 * back) * amt * j + 0.20 * amt * c; S.ny += lx * 0.18 * amt * j;
+    S.upL += 0.11 * j * amt + 0.04 * c; S.upR += 0.11 * j * amt + 0.04 * c;
+    // the arms jump in front of him (or out, if he never saw where it came from), then find the place
+    const a = Math.min(1, j * 1.1) * (1 - c);
+    _t.set(0.15 + 0.42 * back, D.shY - 0.36 + 0.22 * back, 0.34 - 0.44 * back); WL.lerp(_t, a);
+    _t.set(-0.17 - 0.38 * back, D.shY - 0.42 + 0.10 * back, 0.32 - 0.40 * back); WR.lerp(_t, a);
+    PL.lerp(_t2.set(0.6, -1, -0.2), a); PR.lerp(_t2.set(-0.6, -1, -0.2), a);
+    S.hL *= 1 - a; S.hR *= 1 - a;
+    const L1 = handFirst(ch, sx), k1 = sstep(0.09, 0.24, t) * (1 - sstep(hr.dur * 0.7, hr.dur, t)), k2 = sstep(0.18, 0.38, t) * (1 - sstep(hr.dur * 0.7, hr.dur, t));
+    toHole(ch, D, H, L1 ? k1 : k2, L1 ? k2 : k1);
+    if (passive) S.armK = Math.max(S.armK, a, k1);
+  }
+  const inHand = (o) => o.visible && !(o.userData && o.userData.isSocket);
+  function rightFull(ch) {
+    if (ch.armedR || ch.bladeCarry || ch.aimingPose || ch.carryPose) return true;
+    const s = ch.sockets && ch.sockets.rightHand;
+    if (s) for (let i = 0; i < s.children.length; i++) if (inHand(s.children[i])) return true;
+    return false;
+  }
+  // which hand is on it first (true: his left): the one from the other side, unless that one is holding something
+  function handFirst(ch, sx) { return sx < -0.2 || rightFull(ch); }
+  /* The palms on the hole. The arms are sent there first (toHole: each wrist a hand's length
+     short of it, on the side its arm comes from) and the hands are laid flat on him when they
+     arrive (pressHands, character.js charArmTo.plant); the second goes over the first. */
+  function toHole(ch, D, H, kL, kR) {
+    const x = H ? H.x : 0, y = clamp(H ? H.y : D.hipY + 0.32, D.hipY + 0.10, D.shY - 0.14), z = (H && H.z > 0 ? H.z : D.torsoD * 0.5) + 0.06;
+    if (kL > 0) { _t.set(clamp(x + 0.13, -0.06, 0.36), y - 0.02, z); WL.lerp(_t, kL); PL.lerp(_t2.set(0.95, -0.7, -0.15), kL); S.hL *= 1 - kL; S.prL = Math.max(S.prL, kL); }
+    if (kR > 0) { _t.set(clamp(x - 0.13, -0.36, 0.06), y + 0.03, z); WR.lerp(_t, kR); PR.lerp(_t2.set(-0.95, -0.7, -0.15), kR); S.hR *= 1 - kR; S.prR = Math.max(S.prR, kR); }
+  }
+  const _pp = new THREE.Vector3(), _pn = new THREE.Vector3(), _pf = new THREE.Vector3();
+  function pressHands(ch, b, K) {
+    const CA = CBZ.charArmTo, H = ch.hole, D = dims(ch);
+    if (!CA || !CA.plant || ch.cuffed) return;
+    if (S._ah) {
+      // (the hole is in one arm: the other hand is round it)
+      const sg = S._ah, arm = sg > 0 ? ch.parts.la : ch.parts.ra, H2 = H && H.arm === sg ? H : null, n = H2 && H2.low ? arm.userData.low : arm, k = K * sstep(0.5, 0.95, S._ahK), bit = sg > 0 ? 2 : 1;
+      if (n && k > 0.02) { n.updateWorldMatrix(true, false); clamped(ch, n, H2 ? H2.y : -D.l1 * 0.6, 0.01, sg > 0 ? "r" : "l", k, b, sg, sg * 0.9, 1); }
+      else if (ch._press & bit) letGo(ch, bit);
+      return;
+    }
+    const under = S.prL >= S.prR ? "L" : "R";
+    for (let i = 0; i < 2; i++) {
+      const L = (i === 0) === (under === "L"), k = K * sstep(0.45, 0.95, L ? S.prL : S.prR), bit = L ? 1 : 2, sg = L ? 1 : -1;
+      if (k < 0.02) { if (ch._press & bit) letGo(ch, bit); continue; }
+      _pp.set(H && !H.arm ? H.x : 0, clamp(H && !H.arm ? H.y : D.hipY + 0.32, D.hipY + 0.08, D.shY - 0.12), (H && !H.arm && H.z > 0 ? H.z : D.torsoD * 0.5) + 0.012);
+      _pn.set(H && !H.arm ? H.nx : 0, 0, 1).normalize();
+      // (the one on top a little lower or higher, its fingers across the other's)
+      if (i) { _pp.addScaledVector(_pn, 0.034); _pp.y += 0.03; _pp.x += sg * 0.03; }
+      if (CBZ.spine) CBZ.spine.place(ch, _pp, _pn);
+      _pf.set(-sg * _pn.z, i ? 0.10 : 0.32, sg * _pn.x);
+      b.localToWorld(_pp); _pn.transformDirection(b.matrixWorld); _pf.transformDirection(b.matrixWorld);
+      CA.plant(ch, _pp, L ? "l" : "r", _pn, _pf, k);
+      ch._press |= bit;
+    }
+  }
+  function letGo(ch, bits) {
+    const CA = CBZ.charArmTo;
+    for (let bit = 1; bit < 3; bit++) if (bits & bit & ch._press) CA.contactRelease(ch, bit === 1 ? "l" : "r", ch._mHand || "relaxed");
+    ch._press &= ~bits;
+  }
+  /* AN ARM WITH A HOLE IN IT: it hangs, nobody's (hang 1); then the other hand has got hold
+     of it over the place and carries it in against his belly (hang 0). */
+  function armHeld(ch, D, sg, k, hang, lz) {
+    const W = sg > 0 ? WL : WR, P = sg > 0 ? PL : PR;
+    _t.set(sg * (D.shX + 0.08), D.shY - (D.l1 + D.l2) * 0.96, 0.02 + 0.20 * (lz || 0));
+    _t2.set(sg * 0.06, D.hipY + 0.40, D.torsoD * 0.5 + 0.10); _t2.lerp(_t, hang); W.lerp(_t2, k);
+    P.lerp(_t.set(sg * (0.9 - 0.65 * hang), -0.5 + 0.3 * hang, -0.3 - 0.7 * hang), k);
+    S._ahK = S._ah === sg ? Math.max(S._ahK, k) : k; S._ah = sg; S.hL *= 1 - k; S.hR *= 1 - k;
+  }
+  // ...the other hand, once the hurt arm is where it is going: round it, over the hole
+  function holdOn(ch, D, b) {
+    const sg = S._ah, H = ch.hole && ch.hole.arm === sg ? ch.hole : null, arm = sg > 0 ? ch.parts.la : ch.parts.ra, n = H && H.low ? arm.userData.low : arm;
+    if (!n) return;
+    _t.set(0, H ? H.y : -D.l1 * 0.6, 0); n.updateWorldMatrix(true, false); n.localToWorld(_t); b.worldToLocal(_t);
+    // (round the front of his own chest: the elbow leads, and nothing goes through him)
+    _t.x -= sg * 0.12; _t.z = Math.max(_t.z + 0.085, D.torsoD * 0.5 + 0.05);
+    (sg > 0 ? WR : WL).lerp(_t, S._ahK); (sg > 0 ? PR : PL).lerp(_t2.set(-sg * 0.35, -0.7, 1), S._ahK);
+  }
+  // his hand closes round a limb of his own (n: the joint it hangs on; y: how far down it;
+  // nx nz: which way the back of the hand looks in f's frame, and the fingers go off to the ox side of that)
+  function clamped(ch, n, y, z, arm, k, f, ox, nx, nz) {
+    const CA = CBZ.charArmTo;
+    if (!CA || !CA.plant || k < 0.02) return false;
+    _pp.set(0, y, z); n.localToWorld(_pp);
+    _pn.set(nx, 0, nz).normalize(); _pf.set(ox * _pn.z, 0.12, -ox * _pn.x).normalize();
+    _pn.transformDirection(f.matrixWorld); _pf.transformDirection(f.matrixWorld);
+    CA.plant(ch, _pp, arm, _pn, _pf, k, "hold58");
+    ch._press |= arm === "l" ? 1 : 2;
+    return true;
+  }
+  /* SHOT THROUGH THE LEG, down on that knee: the hand of that side clamped on the hole in
+     it, the other on top or on the knee in front of him. */
+  function legHeld(ch, f, mdt) {
+    const H = ch.hole, on = f.variant === "kneel" && H && H.leg && !f.dead && !ch.cuffed && f.phase !== "getup";
+    f.lgK = damp(f.lgK || 0, on && (f.phase === "down" || f.t > 0.2) ? 1 : 0, 9, mdt);
+    if (f.lgK < 0.02) { if (ch._press) letGo(ch, 3); return; }
+    if (!H || !H.leg) return;
+    const D = dims(ch), sg = H.leg, leg = sg > 0 ? ch.parts.rl : ch.parts.ll, n = H.low ? leg.userData.low : leg, k = f.lgK, b = ch.body;
+    if (!n) return;
+    b.rotation.x += 0.20 * k; b.rotation.z -= sg * 0.16 * k; if (ch.neck) ch.neck.rotation.x += 0.10 * k;
+    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);          // (the shoulders are where they will be drawn before the hands are laid on anything)
+    b.updateWorldMatrix(true, false); n.updateWorldMatrix(true, false);
+    const y = H.low ? -0.10 : H.y, second = (H.n & 1) === 0;
+    if (sg > 0 || !rightFull(ch)) clamped(ch, n, y, 0.01, sg > 0 ? "l" : "r", k, n, -sg, sg * 0.5, 1);
+    if (sg < 0 || !rightFull(ch)) {
+      if (second) clamped(ch, n, y + 0.12, 0.02, sg > 0 ? "r" : "l", k, n, sg, -sg * 0.2, 1);
+      else {
+        // braced on the knee that is up
+        const o = sg > 0 ? ch.parts.ll : ch.parts.rl, lo = o.userData.low;
+        if (lo && CBZ.charArmTo && CBZ.charArmTo.plant) {
+          lo.updateWorldMatrix(true, false); _pp.set(0, 0.01, D.legW * 0.42); lo.localToWorld(_pp);
+          _pn.set(0, 0.8, 0.6).transformDirection(b.matrixWorld); _pf.set(-sg * -0.15, -0.5, 1).normalize().transformDirection(b.matrixWorld);
+          CBZ.charArmTo.plant(ch, _pp, sg > 0 ? "r" : "l", _pn, _pf, k); ch._press |= sg > 0 ? 2 : 1;
+        }
+      }
+    }
+  }
+  /* HE HOLDS WHERE IT HURT. ch.clutchT (s) and ch.clutchZ ("hole": where a round or a blade
+     went in, ch.hole; "face" | "gut" | "l" | "r": the side of the ribs), written by whoever
+     hurt him; clutchW: how much of it shows on a man who is still in the fight (0.5).
+     Doubled over it, his knees going every few breaths; when the worst is past he keeps one
+     hand on it for as long as it bleeds (ch._hurt). */
+  function clutch(ch, D, k, passive, mv, mdt) {
+    const U = ch._clU == null ? 1 : ch._clU, z = ch.clutchZ || (ch._hurt && ch._hurt.chest > ch._hurt.gut ? "hole" : "gut"), H = ch.hole, u = (passive ? k : k * (ch.clutchW || 0.5)) * U, sw = Math.sin((ch.breath || 0) * 3.4);
+    if (z === "hole" && H) {
+      const sag = Math.pow(Math.max(0, Math.sin((ch.breath || 0) * 0.9 + (ch.phase || 0))), 6) * (1 - mv);
+      const free = passive && !(ch.hitReact && ch.hitReact.on);
+      if (H.arm) {
+        const c = ch.clutchT > 0 || !passive ? k * Math.min(1, U * 1.2) : k * U;
+        S.bx += 0.12 * u; S.bz -= H.arm * 0.10 * u; S.dl += (0.03 + 0.06 * sag) * u; S.nx += 0.16 * u; S.ny += H.arm * 0.2 * u;
+        if (passive) S.armK = Math.max(S.armK, c);
+        armHeld(ch, D, H.arm, c, 0, 0);
+        return;
+      }
+      const low = 1 - sstep(0.30, 0.68, (H.y - D.hipY) / (D.shY - D.hipY)), sx = clamp(H.x / (D.torsoW * 0.46), -1, 1);
+      S.bx += (0.17 + 0.30 * low + 0.03 * sw) * u * (1 - 0.4 * mv); S.bz -= sx * 0.20 * u; S.by -= sx * 0.07 * u;
+      S.dl += (0.03 + 0.04 * low + 0.07 * sag) * u; S.mZ -= 0.05 * low * u; S.nx += (0.10 + 0.14 * low + 0.10 * sag) * u;
+      S.mX += 0.03 * Math.sin((ch.breath || 0) * 1.3) * u;
+      S.upL += 0.03 * u; S.upR += 0.03 * u;
+      // both hands while it is all there is; then one, and the other is his own again
+      const L1 = handFirst(ch, sx), k2 = passive ? k * sstep(0.62, 0.92, U) * (1 - 0.9 * mv) * (rightFull(ch) ? 0 : 1) : 0;
+      ch._clO = damp(ch._clO == null ? 1 : ch._clO, free ? k2 : 1, 7, mdt);
+      toHole(ch, D, H, L1 ? k : k2, L1 ? k2 : k);
+      if (passive) { S.armK = Math.max(S.armK, k); if (free) { if (L1) S.aR = Math.min(1, ch._clO / Math.max(0.01, S.armK)); else S.aL = Math.min(1, ch._clO / Math.max(0.01, S.armK)); } }
+      return;
+    }
     if (z === "face") {
       S.bx += (0.24 + 0.03 * sw) * u; S.nx += 0.34 * u; S.dl += 0.05 * u;
       const s = ch.clutchS < 0 ? -1 : 1, W = s > 0 ? WL : WR, O = s > 0 ? WR : WL, P = s > 0 ? PL : PR, Q = s > 0 ? PR : PL;
@@ -2584,10 +2746,10 @@
     if (!H || !H.on || ch.sitting || ch.lying || ch.mount || ch.cuffed) return;
     const P = ch.parts, LO = ch.low || {};
     const busy = ch.punchT > 0 || ch.kickT > 0 || ch.blockT > 0 || !!(ch.hitReact && ch.hitReact.on);
-    const gut = H.gut || 0, chest = H.chest || 0, weak = H.weak || 0, fl = H.flinch || 0;
-    ch.body.rotation.x += 0.22 * gut + 0.10 * chest + 0.12 * weak + 0.14 * fl;
-    if (ch.neck) ch.neck.rotation.x = lerp(ch.neck.rotation.x, 0.4, Math.min(0.8, 0.35 * weak + 0.25 * gut + 0.6 * fl));
-    if (busy) return;
+    const cl = ch._clK || 0, gut = H.gut || 0, chest = H.chest || 0, weak = H.weak || 0, fl = H.flinch || 0;
+    ch.body.rotation.x += (0.22 * gut + 0.10 * chest) * (1 - cl) + 0.12 * weak + 0.14 * fl;
+    if (ch.neck) ch.neck.rotation.x = lerp(ch.neck.rotation.x, 0.4, Math.min(0.8, 0.35 * weak + 0.25 * gut * (1 - cl) + 0.6 * fl));
+    if (busy || cl > 0.3) return;                                // (his hands are on it: clutch)
     const aL = H.armL || 0, aR = H.armR || 0;
     // a dead arm hangs
     if (aL > 0 && P.la) { P.la.rotation.x = lerp(P.la.rotation.x, 0.06, 0.75 * aL); P.la.rotation.z = lerp(P.la.rotation.z, 0.04, 0.75 * aL); if (LO.la) LO.la.rotation.x = lerp(LO.la.rotation.x, -0.1, 0.75 * aL); }
@@ -2702,6 +2864,7 @@
       if (f.on) limp(ch, f, mdt);
       if (f.on && f.phase !== "fall") curlPose(ch, f, mdt); else if (ch.curl) ch.curl.k = 0;
       if (f.on && f.phase === "down") { groundHit(ch, f, mdt); dragPose(ch, f, mdt); }
+      if (f.on && f.variant === "kneel") legHeld(ch, f, mdt); else if (f.lgK) { f.lgK = 0; if (ch._press) letGo(ch, 3); }
       if (f.on && un && un.k > 0.01 && f.phase !== "getup") underArms(ch, un, f.phase === "fall");
     } else if (ch._limp && ch._limp.init) ch._limp.init = false;
 
@@ -2714,7 +2877,7 @@
       if (hr.kind === "snap") {
         const h = impulse(t, 0.045, 6.5) * amt;
         if (hr.blow === "hook") { oy = lx * 1.15 * h; oz = -lx * 0.32 * h; ox = -0.16 * h; }
-        else if (hr.blow === "upper") { ox = -0.90 * h; oz = -lx * 0.10 * h; }
+        else if (hr.blow === "upper") { ox = -1.00 * h; oz = -lx * 0.10 * h; }
         else { ox = lz * 0.92 * h; oy = lx * 0.42 * h; oz = -lx * 0.20 * h; }       // a straight drives the head back along the line
       } else if (hr.kind === "fold") {
         ox = 0.25 * sstep(0, 0.08, t) * (1 - sstep(0.3, hr.dur, t)) * amt;
