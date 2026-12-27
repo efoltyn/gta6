@@ -22,7 +22,7 @@ one("man-older-heavy", "m@68:heavy:short::b8b4ae", TEE);
 const M5 = ["m:slim", "m:average", "m:athletic", "m:muscular", "m:heavy"], W4 = ["f:slim", "f:average", "f:athletic", "f:heavy"];
 row("men-builds", F3.flatMap((v) => M5.map((who) => ({ who, fit: TEE, view: v, pose: "idle" }))), { w: 256, h: 540, per: 5 });
 row("women-builds", F3.flatMap((v) => W4.map((who) => ({ who, fit: TEE, view: v, pose: "idle" }))), { w: 256, h: 540, per: 4 });
-one("suit-man", "m:average", "suit"); one("suit-woman", "f:average", "suit");
+one("suit-man", "m:average", "suit:0"); one("suit-woman", "f:average", "suit:1");
 one("man-coat", "m:average", "trade:coat:6b4a32:2b3240:worn=longcoat"); one("woman-coat", "f:average", "trade:coat:7a2f3a:2b3240:worn=longcoat");
 one("woman-dress", "f:average", "dress"); one("woman-dress-walking", "f:average", "dress", { views: ["threeq", "side", "threeqback"], pose: "gait:1.45:0.62" }); one("woman-skirt", "f:average", "trade:blouse:3f6b5e:2b2b30:skirtc=4a3f5c.len=48e-2.tights.foot=court");
 one("man-tank-top", "m:muscular", "trade:tank:3d6a8a:3a4a66:denim"); one("woman-tank-top", "f:athletic", "trade:tank:8a4a3d:3a4a66:denim");

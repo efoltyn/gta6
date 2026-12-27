@@ -106,7 +106,7 @@ export function dress(CBZ, ch, fit) {
     const worn = c.worn; delete c.worn; CBZ.cityRecolorRig(ch, c, { id: "trade", colors: c, worn }); return;
   }
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
-  const rec = CBZ.cityOutfitCatalog()[fit];
+  const suit = /^suit:(\d+)$/.exec(fit), rec = suit ? Object.assign({}, CBZ.cityOutfitCatalog().suit, { style: +suit[1] }) : CBZ.cityOutfitCatalog()[fit];      // (suit:3, one of its own cloths)
   if (!rec) throw new Error("no outfit " + fit);
   CBZ.cityRecolorRig(ch, rec.colors, rec);
 }

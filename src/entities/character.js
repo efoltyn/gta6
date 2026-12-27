@@ -5095,7 +5095,7 @@
         if (p) { r.a = Math.max(r.a, p.a); r.zf = Math.max(r.zf, p.zf); r.zb = Math.max(r.zb, p.zb + seat); }
         const body = r.a, cl = (0.016 + 0.010 * sm01((S.pTop + 0.02 - y) / 0.06)) * S.vs;
         r.a = Math.max(r.a + cl * w, lerpN(a0, hangR.a * hangK, w)); r.zf = Math.max(r.zf + cl * w, lerpN(r.zf, hangR.zf * (S.adultF ? 1.02 : 0.97), w)); r.zb = Math.max(r.zb + cl * w, lerpN(r.zb, hangR.zb * 0.93, w));
-        if (ribs && y > hipSide.y) r.a += Math.max(0, lerpN(hipSide.a, ribs.a, cl01((y - hipSide.y) / (ribs.y - hipSide.y))) - r.a) * slack * sm01((ribs.y - y) / (7 * S.m));
+        if (ribs && y > hipSide.y) r.a += Math.max(0, lerpN(hipSide.a, ribs.a, cl01((y - hipSide.y) / (ribs.y - hipSide.y))) - r.a) * (slack + (S.fem ? 0.30 : 0.12) * gss(y - S.hipY - 8 * S.m, 6 * S.m)) * sm01((ribs.y - y) / (7 * S.m));
         if (y > S.hipY + 0.10 * S.pk) r.a = Math.max(body + 0.006 * S.vs, Math.min(r.a, hangIn(y)));      // (the arm hangs beside it)
         { const v = sm01((S.hipY + 0.24 * S.pk - y) / (0.17 * S.pk)); if (v > 0) { r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.012 * S.vs, v)); r.zf = Math.max(r.zf, lerpN(r.zf, S.thighF + 0.020 * S.vs, v)); r.n = Math.max(r.n, lerpN(r.n, 2.8, v)); } }
       }
@@ -5265,11 +5265,11 @@
   // a loose shirt never goes through the seat or the hip under it
   function overHips(S, rings, ringStart, RV, Pp) {
     for (let i = 0; i < rings.length; i++) {
-      const y = rings[i].y; if (y > S.pTop + 0.5 * S.m) continue;
-      const o = ringStart[i] * 3, A = S.hipA(y), clr = (0.9 + 0.5 * cl01((S.pTop - y) / (9 * S.m))) * S.m;
+      const y = rings[i].y, up = Math.max(0, y - S.pTop) / (5 * S.m); if (up >= 1) continue;      // (and off the waistband, which tilts and turns under it with every step)
+      const o = ringStart[i] * 3, A = S.hipA(Math.min(y, S.pTop)), clr = (S.fem ? 2.0 : 1.5) * S.m;
       for (let j = 0; j < RV; j++) {
         const q = o + j * 3, x = Pp[q], z = Pp[q + 2], ax = Math.abs(x), sd = z < 0 ? -1 : 1; if (ax >= A + clr) continue;
-        const e = ax / (A + clr), to = Math.max(0, S.hipZ(Math.min(ax, A), Math.min(y, S.pTop), sd)) + clr * Math.sqrt(1 - e * e); if (Math.abs(z) < to) Pp[q + 2] = sd * to;
+        const e = ax / (A + clr), to = Math.max(0, S.hipZ(Math.min(ax, A), Math.min(y, S.pTop), sd)) + clr * Math.sqrt(1 - e * e); if (Math.abs(z) < to) Pp[q + 2] = sd * lerpN(to, Math.abs(z), up);
       }
     }
   }
@@ -5986,9 +5986,10 @@
       I.push(i); F.push(x, y, z, nx, ny, nz, w, (lim(x + e, y) - lim(x - e, y)) / (2 * e), (lim(x, y + e) - lim(x, y - e)) / (2 * e), 0, ...two);
     }
     const L = { g, i: new Uint16Array(I), f: new Float32Array(F), ox, oy }; if (share) ownSlopes(L, g, share);
-    FLESH.made++; if (FLESH.lists.size > 60) FLESH.lists.delete(FLESH.lists.keys().next().value);
-    FLESH.lists.set(key, L); return L;
+    return fleshKeep(key, L);
   }
+  // (six bodies, a dozen shapes each)
+  function fleshKeep(key, L) { FLESH.made++; if (FLESH.lists.size > 120) FLESH.lists.delete(FLESH.lists.keys().next().value); FLESH.lists.set(key, L); return L; }
   // at rest the edge of a shirt is lit as the arm beside it. With the arm gone it has the slopes of its own cloth, measured off the faces as the first way leaves them
   function ownSlopes(L, g, share) {
     const P0 = g.attributes.position.array, P = Float32Array.from(P0), N = g.attributes.normal.array, I = g.index.array, F = L.f, n = P.length / 3, key = new Int32Array(n), m = weld(P0, n, key), A = new Float32Array(m * 3), on = new Uint8Array(m), W = new Float32Array(L.i.length);
@@ -6057,7 +6058,7 @@
     const key = "f|" + g.id, had = FLESH.lists.get(key); if (had && had.g === g) return had;
     const P = g.attributes.position, N = g.attributes.normal, I = [], F = [];
     for (let i = 0; i < P.count; i++) { const y = P.getY(i) - oy; if (y > -ELBOW) { I.push(i); F.push(P.getX(i), y, P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)); } }
-    const L = { g, i: new Uint16Array(I), f: new Float32Array(F), oy }; FLESH.made++; FLESH.lists.set(key, L); return L;
+    return fleshKeep(key, { g, i: new Uint16Array(I), f: new Float32Array(F), oy });
   }
   function foreMove(L, g, H) {
     const F = L.f, I = L.i, P = g.attributes.position.array, N = g.attributes.normal.array;
