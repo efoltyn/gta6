@@ -552,6 +552,7 @@
     // a FLAT upper arm is only the sleeve (spec.cut); the bare arm below it is
     // its own piece wearing the forearm's colour (limb()). Painted, the atlas
     // draws the sleeve hem itself, so the whole segment bakes.
+    if (spec.end && lod < 2) spec = Object.assign({}, spec, { shape: (spec.shape || spec.variant) + "#" + spec.end });      // (wristFit)
     const cut = paint && !paint.short ? null : (spec.cut || null);      // (paint.short: a sleeve of a printed cloth, the arm under it his own)
     // (spec.shape: a table of its own for the same variant — the trained arm)
     // (far, every definition is one shape: one crowd pool per segment)
@@ -657,7 +658,7 @@
      the joint; a `low` pivot group sits AT the joint with the lower loft
      inside it. `kind` "arm" | "leg"; vUp / vLo "bare" | "cloth". The boxes
      these replaced are still the spec (w x upperH, 0.9w x lowerH+0.06). */
-  function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, shape, def, wristW) {
+  function limb(kind, w, upperH, lowerH, d, color, lowerColor, vUp, vLo, lowK, shape, def) {
     const grp = new THREE.Group();
     // `def`: how cut the bare muscles are (LIMB_DEF); an arm's sleeve shows them too, softened
     const lv = (v, name) => (v === "bare" || kind === "arm" ? (name || v) + "+" + (def || 0) : name);
@@ -674,8 +675,7 @@
 
     const lw = w * (lowK || 0.9), ld = d * (lowK || 0.9);     // (lowK: a slimmer shin, P.shinK)
     const fitK = Math.round(90 / (lowK || 0.9));              // (the tables are authored at 0.9)
-    const endK = wristW ? Math.round(90 * wristW / lw) : 100; // (the forearm ends in his wrist, whatever is on it)
-    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: (vLo === "bare" ? lv(vLo) : vLo) + (fitK !== 100 ? "@" + fitK : "") + (endK !== 100 ? "#" + endK : ""), w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
+    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: (vLo === "bare" ? lv(vLo) : vLo) + (fitK !== 100 ? "@" + fitK : ""), w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
       lowerColor != null ? lowerColor : color);
     lower.position.y = (LIMB_OVERLAP - lowerH) / 2;
     low.add(lower);
@@ -817,6 +817,11 @@
   const HAND_STUB_M = 0.06;            // how far the hand may slide down (its wrist stub reaches 0.07 m back)
   let _handWarned = false;
   let _footWarned = false;
+  // the forearm ends in the wrist its hand was cut for, whatever is on it
+  function wristFit(arm, P) {
+    const m = arm.userData.lower, ls = m && m.userData.limb, end = ls && P.wristW ? Math.round(90 * P.wristW / ls.w) : 100;
+    if (end !== 100) { ls.end = end; m.geometry = limbGeometry(m); }
+  }
   function bodyHandFit(P) {
     // (a child's forearm is thick for its hand: never smaller than the wrist it hangs from)
     const a = P.foreW || P.armW || HAND_ARM;
@@ -5423,8 +5428,8 @@
     const foreH = P.armLo - P.handH;
     const foreC = c.shortSleeve ? c.skin : null;
     const vFore = vOf(foreC != null ? foreC : c.arms);
-    const la = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, undefined, limbDef(P), P.wristW);
-    const ra = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, undefined, limbDef(P), P.wristW);
+    const la = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, undefined, limbDef(P));
+    const ra = limb("arm", P.armW, P.armUp, foreH, P.armW, c.arms, foreC, vOf(c.arms), vFore, P.foreW ? 0.9 * P.foreW / P.armW : undefined, undefined, limbDef(P));
     // The chase camera sees the old +X "right" socket on the player's visible
     // left flank. Mirror the arm roots so the semantic right hand — and every
     // weapon attached to it — is actually on the player's right in third person.
@@ -5446,6 +5451,7 @@
     const handFit = bodyHandFit(P);
     const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
     const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
+    wristFit(la, P); wristFit(ra, P);
     if (handL) { la.userData.low.add(handL); la.userData.cap = handL; }
     if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; }
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
