@@ -108,6 +108,17 @@
     if (a.job && /soldier|military|marine/i.test(a.job)) return "private"; // costumed but unstamped → green grunt
     return null;
   }
+  // Interaction headings use the army ladder, without calling cityTitle()
+  // (which can assign a job). A gang's "soldier" has no army commission.
+  CBZ.cityMilitaryTitle = function (a) {
+    if (!a || a.gang || /^(?:gang\b|military general$)/i.test(a.job)) return "";
+    // fireorder.js uses numeric grades to pick the squad's captain.
+    if (a._fireSpawned) return a.milRank === 4 ? "Captain" : "Private";
+    const army = a.organization === "military" || /^army(?::|$)/.test(a.organization);
+    if (!army && !a._powerOf && !/soldier|military|marine/i.test(a.job)) return "";
+    const rank = milRankOf(a);
+    return rank ? orgPip("army", rank, MIL_NAME) || "" : "";
+  };
 
   // POLICE RANK — the READ side only, and deliberately so. OWNER (2026-07-27):
   // "different levels in orgs etc etc — roles can be greatly expanded." A

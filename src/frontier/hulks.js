@@ -62,9 +62,12 @@
         span(part,from,a,0,h); span(part,a,b,0,lo); span(part,a,b,hi,h);
         if(lo>0){
           span(trim,a-.06,b+.06,lo-.06,lo,.07);
-          span(trim,a-.05,b+.05,hi,hi+.05,.022);
+          // Reinforce wide service windows at the header. The former
+          // centre bar crossed the open passage, directly in line with
+          // the door of the shallow border booths.
+          const wide=b-a>1.6;
+          span(trim,a-.05,b+.05,hi,hi+(wide?.12:.05),wide?.05:.022);
           for(const x of [a-.045,b])span(trim,x,x+.045,lo,hi,.022);
-          if(b-a>1.6)span(trim,(a+b)/2-.023,(a+b)/2+.023,lo,hi,-.065);
         }
         from=b;
       }
@@ -76,7 +79,13 @@
     K.plat(Math.min(f[0],f[1]),Math.max(f[0],f[1]),Math.min(f[2],f[3]),Math.max(f[2],f[3]),y+.1);
     box(leaf,at-dw/2+.02,at-dw/2+.07,t,t+dw-.1,.1,dh);                                                       // (the door, thrown back against the jamb)
     if(o.inside!=="bare"){
-      const n=Math.min(2.4,L-t*2-1.4);box(leaf,-n/2,n/2,D-t-.8,D-t-.1,.1,.85);sol(-n/2,n/2,D-t-.8,D-t-.1,0,.85);    // the desk at the back wall
+      // In the shallow border booths the back desk covered the only
+      // landing under the service window. Run the worktop along the
+      // side wall instead, ending before the corner stove.
+      const compact=D<2.5&&(o.windows||[]).some(w=>w[0]==="back");
+      const n=Math.min(2.4,L-t*2-1.4);
+      const desk=compact?[L/2-t-.5,L/2-t,t+.04,D-t-.8]:[-n/2,n/2,D-t-.8,D-t-.1];
+      box(leaf,...desk,.1,.85);sol(...desk,.1,.85);
       const sa=L/2-t-.45,sb=D-t-.45;box(iron,sa-.25,sa+.25,sb-.25,sb+.25,.1,1.0);sol(sa-.25,sa+.25,sb-.25,sb+.25,0,1.0);           // the stove in the corner
       K.cyl(iron,wx(sa,sb),y+1.0+(h-1.0)/2+.1,wz(sa,sb),.06,.06,h-1.0+.2,6);
     }

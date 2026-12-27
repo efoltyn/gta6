@@ -123,12 +123,12 @@
     const a0 = L(latLo, DD), a1 = L(latHi, DD), dc = L(doorLat, DD);
     if (CBZ.officeKit && CBZ.officeKit.glassPartition) {
       CBZ.officeKit.glassPartition(hostBox, runAxis, latX ? glassAt.z : glassAt.x,
-        latX ? a0.x : a0.z, latX ? a1.x : a1.z, fy, GLASS_H, [{ c: latX ? dc.x : dc.z, w: 1.8 }], { frame: FRAME });
+        latX ? a0.x : a0.z, latX ? a1.x : a1.z, fy, GLASS_H, [{ c: latX ? dc.x : dc.z, w: 1.8 }], { frame: FRAME, building: b });
     }
     // the return to the street front when the room stops short of the facade
     if (!frontIsShell && CBZ.officeKit && CBZ.officeKit.glassPartition) {
       const r0 = L(LF, 0), r1 = L(LF, DD);
-      CBZ.officeKit.glassPartition(hostBox, latX ? "z" : "x", latX ? r0.x : r0.z, latX ? r0.z : r0.x, latX ? r1.z : r1.x, fy, GLASS_H, null, { frame: FRAME });
+      CBZ.officeKit.glassPartition(hostBox, latX ? "z" : "x", latX ? r0.x : r0.z, latX ? r0.z : r0.x, latX ? r1.z : r1.x, fy, GLASS_H, null, { frame: FRAME, building: b });
     }
 
     // ---- the mailboxes on the back wall: a 5 x 5 bank of brushed steel doors -

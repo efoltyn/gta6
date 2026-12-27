@@ -93,12 +93,12 @@
   const SKIP = { house: 1, stadium: 1, tank: 1, silo: 1, pavilion: 1, clocktower: 1, barn: 1, garage: 1 };
 
   function q(lo, hi) { return CBZ.qScale ? CBZ.qScale(lo, hi) : hi; }
-  // THE DOOR, NOT THE STREET: a building is raised when you stand at its
+  // A building is raised when you stand at its
   // door (within DOOR_R of the middle of its front face, where the shell's
   // door is) for DWELL seconds, or step right up to it; walking past a row
   // of doors raises nothing (each raise is a slice of a frame, and on a phone
   // a terrace street passed at a run would otherwise cost one every second)
-  const DOOR_R = 7, DOOR_NOW = 2.6, DWELL = 0.45;
+  const DOOR_R = 7, DOOR_NOW = 2.6, DWELL = 0.45, WINDOW_REACH = 1.9;
   function rOut() { return 38; }
   function maxLive() { return Math.round(q(2, 5)); }
   function inCity() { return CBZ.game && CBZ.game.mode === "city"; }
@@ -539,12 +539,21 @@
     if (v) { pending = null; return; }
     if (Pl.pos.y > 30) return;
     let best = null, bd = DOOR_R;
+    const yaw = CBZ.cam && CBZ.cam.yaw || 0;
+    const lookX = px - Math.sin(yaw) * 0.7, lookZ = pz - Math.cos(yaw) * 0.7;
     for (const M of plans()) {
       eachNear(M.plan, px, pz, DOOR_R + 20, function (i, b) {
         if (byB.has(b) || refused.has(b) || isDemolished(M.plan, i)) return;
         if (CBZ.metroPromote && ((CBZ.metroPromote.has && CBZ.metroPromote.has(b)) || (CBZ.metroPromote.lotOf && CBZ.metroPromote.lotOf(b)))) return;   // already real or queued (a hit promoted it)
         const dr = doorOf(M.plan, b); if (!dr) return;
-        const d = Math.hypot(px - dr.x, pz - dr.z);
+        let d = Math.hypot(px - dr.x, pz - dr.z);
+        // The rear and sides of a row house can be a full block from its
+        // front door. Approaching a window must replace the painted tile
+        // before a strike or vault. Looking along the street costs no build.
+        if (d > DOOR_NOW && Math.abs(px - b.x) <= b.w + b.d && Math.abs(pz - b.z) <= b.w + b.d) {
+          const edge = footDist(b, px, pz);
+          if (edge <= WINDOW_REACH && (edge <= 0.2 || footDist(b, lookX, lookZ) < edge - 0.18)) d = edge;
+        }
         if (d < bd) { bd = d; best = { M: M, i: i, b: b }; }
       });
     }

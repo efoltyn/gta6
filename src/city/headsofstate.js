@@ -134,7 +134,7 @@
     if (!CBZ.cityPostNpc) return null; const p = safe(function () { return CBZ.cityPostNpc(at.x, at.z, Object.assign({ archetype: "professional", armed: false, aggr: 0.05, wealth: 0.95, gender: who.gender, face: face || 0, floorY: at.y > 0.3 ? at.y : undefined, rng: lcg(seed), allowVisibleSpawn: true, src: "headofstate" }, o)); }, null); if (!p) return null;
     p.name = who.name; p.nameKnown = true; if (who.sid) p._sid = who.sid; p.controlled = true; p._navOk = true; p._iOnly = true; p.maxHp = Math.max(p.maxHp || 0, 120); return p;
   }
-  function body(cid, at, face) { const H = of(cid); if (!H) return null; const p = stand(H, H.seed, at, face, { job: H.uniform ? "chief of the general staff" : "visiting official" }); if (p) { p.nation = cid; p._headOf = cid; } return p; }
+  function body(cid, at, face) { const H = of(cid); if (!H) return null; const p = stand(H, H.seed, at, face, { nation: cid, job: H.uniform ? "chief of the general staff" : "visiting official" }); if (p) { p.nation = cid; p._headOf = cid; } return p; }
   function partnerBody(cid, at, face) { const H = of(cid), Q = H && H.partner; if (!Q) return null; const p = stand(Q, H.seed ^ 0x9e3779b9, at, face, { job: Q.kind === "spouse" ? "visiting official" : "staff assistant", hp: 100 }); if (p) { p.nation = cid; p._headPartner = cid; } return p; }
 
   CBZ.headsOfState = { of: of, delegate: delegate, delegateBody: delegateBody, list: list, say: say, mem: mem, feel: feel, body: body, partnerBody: partnerBody, MANNERS: MANNERS, _hash: hash };

@@ -928,6 +928,58 @@
     CAMO_MAT.set(key, mat);
     return mat;
   }
+  // Project the insignia directly onto the wearer's right upper sleeve.
+  // Its texture is the live flag, repainted in place on a redesign. One
+  // shared material per cloth, sleeve cut and country, no extra geometry.
+  const sleeveMaterials = new WeakMap(), sleeveBases = new WeakMap();
+  function sleeveFlag(ch, id) {
+    const arm = ch && ch.skinSlots && ch.skinSlots.arms && ch.skinSlots.arms[1];
+    if (!arm || !arm.material) return;
+    const base = sleeveBases.get(arm.material) || arm.material;
+    arm.material = base;
+    const flags = CBZ.flags, shape = arm.geometry?.userData?.limb;
+    if (!id || !shape || !flags?.texture || !base.clone || ch.child) return;
+    const tex = flags.texture(id);
+    if (!tex) return;
+    const width = Math.min(0.082 / scaleOf(ch), shape.sz * 1.42);
+    // Lower than the identification tape (60 mm below the shoulder).
+    const cy = shape.y0 - 0.13 / scaleOf(ch);
+    let cache = sleeveMaterials.get(base);
+    if (!cache) sleeveMaterials.set(base, cache = new Map());
+    const key = id + "|" + width.toFixed(3) + "|" + cy.toFixed(3);
+    let m = cache.get(key);
+    if (!m) {
+      const ratio = flags.ratioOf?.(id) || [2, 3];
+      const fit = new THREE.Vector3(cy, 1 / width, ratio[1] / (width * ratio[0]));
+      m = base.clone();
+      m._shared = true;
+      m._cbzClothKey = base._cbzClothKey;
+      m.userData.sleeveFlag = id;
+      // Keep the camouflage shader and the tailored coat's atlas. The
+      // flag's hoist faces forward (+z), as on a right-sleeve insignia.
+      m.onBeforeCompile = function (sh, renderer) {
+        base.onBeforeCompile.call(this, sh, renderer);
+        sh.uniforms.uSleeveFlag = { value: tex };
+        sh.uniforms.uSleeveFit = { value: fit };
+        sh.vertexShader = sh.vertexShader
+          .replace("#include <common>", "#include <common>\nuniform vec3 uSleeveFit;\nvarying vec3 vSleeve;")
+          .replace("#include <begin_vertex>", "#include <begin_vertex>\nvSleeve = vec3(-position.z * uSleeveFit.y, (position.y-uSleeveFit.x)*uSleeveFit.z, position.x);");
+        sh.fragmentShader = sh.fragmentShader
+          .replace("#include <common>", "#include <common>\nuniform sampler2D uSleeveFlag;\nvarying vec3 vSleeve;")
+          .replace("#include <color_fragment>", "#include <color_fragment>\n" +
+            "{ vec2 uvFlag = vSleeve.xy; vec2 rim = abs(uvFlag);\n" +
+            "  float edge = max(rim.x, rim.y); float footprint = fwidth(edge); float aa = clamp(footprint,0.003,0.15);\n" +
+            "  vec3 dye = texture2D(uSleeveFlag, clamp(uvFlag + 0.5, 0.0, 1.0)).rgb;\n" +
+            "  vec3 stitch = mix(dye * 0.85, vec3(0.035,0.031,0.023), smoothstep(0.46-aa,0.46+aa,edge));\n" +
+            "  float mask = (1.0-smoothstep(0.50-aa,0.50+aa,edge)) * (1.0-step(0.0,vSleeve.z));\n" +
+            "  diffuseColor.rgb = mix(diffuseColor.rgb, stitch, mask * (1.0-smoothstep(0.40,1.0,footprint))); }");
+      };
+      m.customProgramCacheKey = function () { return base.customProgramCacheKey() + "|sleeve-flag"; };
+      sleeveBases.set(m, base);
+      cache.set(key, m);
+    }
+    arm.material = m;
+  }
   function uniformHexOf(pattern) {
     try { if (CBZ.camo && CBZ.camo.mean) return CBZ.camo.mean(pattern); } catch (e) {}
     return 0x4d5038;
@@ -963,6 +1015,7 @@
 
   /* ============================================================ WEAR */
   function strip(ch) {
+    sleeveFlag(ch, null);
     const K = ch && ch._combatKit;
     if (!K) return;
     for (const o of K.meshes) if (o && o.parent) o.parent.remove(o);
@@ -1007,6 +1060,7 @@
       } else if (N.camo) {
         const mt = camoMaterial(N.camo);
         paintUniform(ch, mt, mt);
+        if (!N.irregular) sleeveFlag(ch, spec.nation || "republic");
       }
     }
     if (spec.loadout === "civilian") return K;
@@ -1139,7 +1193,7 @@
     version: 1,
     LOADOUTS: LOADOUTS, NATIONS: NATIONS, SWAT: SWAT,
     nation: nation, roleFor: roleFor,
-    wear: wear, strip: strip, lod: lod,
+    wear: wear, strip: strip, lod: lod, sleeveFlag: sleeveFlag,
     geometry: geometry, kneeGeometry: kneeGeometry, bandGeometry: bandGeometry,
     wearSteps: wearSteps, prepare: prepare,
     material: material, camoMaterial: camoMaterial, crowdLook: crowdLook, lin: lin,

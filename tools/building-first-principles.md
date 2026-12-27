@@ -35,44 +35,33 @@ The generator should therefore be read as this pipeline:
 7. **Dress and identity** — material, trim, signs, weathering, roofline.
 8. **Register** — publish every physical/query record under the same owner.
 
-## Why the floor-to-ground frontage works
+## Where shop glass meets its frame
 
-The loved retail facade is successful because it is not a dark window decal:
+The shell cuts a real opening between each pair of piers. The frame divides
+that opening into individual panes. Each pane has its own collider, so a
+broken pane leaves the neighbouring glass, sill and posts in place.
 
-- two corner posts make the ends physically legible;
-- one continuous head beam carries the facade;
-- a real door casing seals the door opening while the leaf can swing;
-- each glass bay is subdivided on an approximately 1.5 m module;
-- every pane is clear, pooled, collider-backed, and independently breakable;
-- the furnished room and its floor are really behind the glass;
-- the pane bottom and floor are mathematically coincident.
+| Frontage | Base of opening | Head of opening |
+| --- | --- | --- |
+| Retail display window | 0.50 m masonry stall riser | `FH - 1.0` |
+| Vehicle showroom | Floor | `max(2.75, FH - 0.44)` |
+| Garage deck | Floor | `FH - 0.85` |
 
-For retail, `HDR = FH - 1.0`, `glassHeight = HDR`, and
-`glassCenterY = HDR / 2`, so:
+On the standard 3.2 m shop floor, display openings end at 2.2 m. A service
+business such as a bank or hospital keeps its own sill and spacing. Its
+street windows end below the sign, and the awning arms bolt into the header.
+At filling stations, the aluminium posts also set the glass bay widths.
 
-```
-paneBottom = glassCenterY - glassHeight / 2 = 0
-paneTop    = glassCenterY + glassHeight / 2 = HDR
-```
+`CBZ.cityGlassRealityAudit()` groups the panes of each `storefront`,
+`showroom` and `garage-front` column. Its lowest pane must sit within 8 cm
+of the base shown above, allowing for the frame rail. The audit also counts
+missing pane colliders. Roof lights, office partitions and town windows
+have separate elevations.
 
-The showroom and flagship garage previously used panes of `0.86*FH` and
-`0.84*FH` centered at `FH/2`. Their lower edges were therefore `0.07*FH`
-(0.224 m) and `0.08*FH` (0.256 m) above the floor, and their head beams covered
-only the central vehicle opening. They now use the same floor-to-head-beam
-equation as retail and a continuous header across the frontage.
-
-`CBZ.cityGlassRealityAudit()` records this promise. It considers only panes
-stamped as `storefront`, `showroom`, or `garage-front`, groups vertically
-stacked panes into mullion columns, and checks the bottom of each whole column
-against y=0. (Upper rows in a multi-pane wall should not individually touch
-grade.) It also reports any pane missing its breakable collider. Seed 90210
-builds 2,322 frontage panes in 2,124 columns: all 2,124 columns meet grade and
-all 2,322 panes retain their collider.
-
-The transferable lesson is that “beautiful glass” is mostly relationship:
-glass-to-floor, glass-to-header, mullion-to-module, sign-to-wall, and visible
-room-to-opening. More reflectivity or more panes cannot repair a broken
-relationship.
+Run `node tools/test-retail-windows.mjs` and repeat with `--frontier` to
+check both profiles. The probe temporarily lifts one pane by 15 cm to verify
+that the audit catches a gap. It then fires from both sides and compares
+movement through the broken openings with and without the floor furnishings.
 
 ## Elevators: style the kit, preserve the contract
 
