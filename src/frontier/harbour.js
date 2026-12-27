@@ -5,8 +5,7 @@
                                   tied to them
      F.havens()                  [{ town, name, x, z, piers: [{ x, z, dx, dz, len, w }], quay, sea }]: where a boat can lie, in the
                                   world's metres; a pier runs from its foot (x, z) out along (dx, dz); sea: open water before it
-     F.lighthouse(A, town, at)    stands with the town, seen from far off; its
-                                  beam goes round after dark                     */
+     (its lighthouse: sites_shore.js)                                             */
 (function(C){
   "use strict";
   const F=C&&C.frontier;
@@ -202,28 +201,6 @@
     }
   };
   F.harbourPaints=L=>({stone:L.conc(0x9a968b),kerbA:L.paint(0x8d8a81),kerbB:L.paint(0x77756e),stoneB:L.conc(0x6d6a62),iron:L.paint(0x26282b),pile:L.paint(0x4c4034),rope:L.paint(0xa3916c),tideweed:L.paint(0x3d4a22),mussel:L.paint(0x23262c),hullA:L.paint(0x27506a),hullB:L.paint(0x7d2f28),hullC:L.paint(0x2f5a47),deck:L.paint(0x7a6a55),wood:L.paint(0x7a5c3d),netA:L.paint(0x2c5a52),netB:L.paint(0x3c6b7a),float:L.paint(0xc95f22),fishbox:L.paint(0x3f7f93)});
-  const BEAMS=[];
-  F.lighthouse=(A,town,at)=>{
-    const O=C.outskirts;if(!O?.Frame)return;
-    const L=O.mats(),K=new O.Frame(A.root,town.x+at.x,0,town.z+at.z,0),R=y=>3.1-1.05*y/21;
-    K.cyl("rock",0,.5,0,4.4,5.2,1.2,18);for(let i=0;i<7;i++){const y=1+i*3;K.cyl(i%2?"red":"white",0,y+1.5,0,R(y+3),R(y),3,24);}
-    for(let i=0;i<4;i++)K.box("dark",0,4.2+i*4.6,R(4.2+i*4.6)-.03,.5,.85,.14);
-    K.cyl("dark",0,22.1,0,3.0,2.6,.26,24);for(let i=0;i<16;i++){const a=i/16*6.2832;K.rod("dark",Math.cos(a)*2.85,22.2,Math.sin(a)*2.85,Math.cos(a)*2.85,23.2,Math.sin(a)*2.85,.03,5);}K.cyl("dark",0,23.2,0,2.88,2.88,.05,24);
-    K.cyl("lantern",0,23.6,0,1.35,1.35,2.5,12,0,0,true);for(let i=0;i<12;i++){const a=i/12*6.2832;K.rod("dark",Math.cos(a)*1.38,22.3,Math.sin(a)*1.38,Math.cos(a)*1.38,24.9,Math.sin(a)*1.38,.04,5);}K.cyl("lampOn",0,23.6,0,.42,.42,1.3,10);K.cyl("red",0,25.6,0,.12,1.75,1.5,16);K.cyl("dark",0,26.6,0,.05,.05,1.2,6);
-    // the keeper's house beside it, open, and the covered way from it to the tower: the stair is reached from the house
-    F.hut?.(K,{x:7.4,z:1.5,w:6,d:5,h:3.4,face:"z+",at:0,dw:1.1,dh:2.15,wall:"white",leaf:"wood",iron:"dark",floor:"wood",windows:[["front",-1.9,.9,1.3,2.3],["front",1.9,.9,1.3,2.3],["right",0,1.1,1.3,2.3]]});K.box("lampOn",7.4,3.1,1.5,.34,.1,.34);
-    K.box("white",3.7,1.15,1.5,1.5,2.3,1.5);K.box("roof",3.7,2.36,1.5,1.5,.12,1.8);const g=new THREE.CylinderGeometry(.01,3.1,2,4,1);g.rotateY(Math.PI/4);g.scale(1.42,1,1.2);g.translate(7.4,4.4,1.5);K.put("roof",g);K.box("stoneB",9.73,4.75,-.33,.6,2.2,.6);
-    K.solid(-3.2,3.2,-3.2,3.2,0,24);K.solid(2.9,4.45,.75,2.25,0,2.4);
-    K.finish({rock:L.conc(0x6a665d),white:L.paint(0xd9d6cc),red:L.paint(0x9c3327),dark:L.paint(0x25272a),lantern:L.glass(),lampOn:L.glow(0xffe6b0,1.4),wood:L.paint(0x6b4f36),roof:L.paint(0x4a4e52),stoneB:L.conc(0x7a4638)},{lantern:false});
-    F.lightAt?.(A,town.x+at.x+5,4.6,town.z+at.z+6,0);
-    const b=new THREE.Group();b.position.set(town.x+at.x,23.6,town.z+at.z);b.name="lighthouse beam";b.userData.dynamic=true;b.visible=false;
-    const mat=new THREE.MeshBasicMaterial({color:0xfff0cc,transparent:true,opacity:.0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});
-    for(const s of [0,Math.PI]){const c=new THREE.CylinderGeometry(9,.5,170,14,1,true);c.rotateX(Math.PI/2);c.translate(0,0,85);c.rotateY(s);const m=new THREE.Mesh(c,mat);m.frustumCulled=false;b.add(m);}
-    A.root.add(b);BEAMS.push({b,mat,A});
-  };
-  C.onUpdate&&C.onUpdate(41.95,dt=>{
-    const n=C.nightAmount||0;for(const q of BEAMS){const on=n>.15&&C.city?.arena===q.A;if(q.b.visible!==on)q.b.visible=on;if(on){q.b.rotation.y+=dt*.52;q.mat.opacity=.055*Math.min(1,n*1.3);}}
-  });
   /* WHERE A BOAT OF YOURS LIES. There was no marina in this country, so one bought on the phone came
      to the world's middle: a yacht on the highway south of Juniper, paid for. Now: alongside a pier of
      Cape Harbor or Lantern Key, where one steps in off the planks; what is too long for a pier lies at
