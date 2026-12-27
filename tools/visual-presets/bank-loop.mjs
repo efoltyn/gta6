@@ -217,8 +217,9 @@ async function stageLoop(input) {
 
   if (id === "vault-open-bags" || id === "bag-into-van" || id === "van-at-property" || id === "your-vault") {
     if (!S.opened && hasKey && CBZ.cityVaultTry) {
+      stand(V.x - V.inx * 1.3, V.z - V.inz * 1.3, V.y);
       try { S.opened = !!CBZ.cityVaultTry(V); } catch (_) { S.opened = false; }
-      steps(120);
+      steps(520);
     }
   }
 
@@ -322,7 +323,7 @@ async function stageLoop(input) {
   }
   if (id === "your-vault" && PV && S.ownVault) {
     const R = S.ownVault;
-    if (!R.open && CBZ.cityVaultTry) { try { CBZ.cityVaultTry(R); } catch (_) {} steps(90); }
+    if (!R.open && CBZ.cityVaultTry) { stand(R.x - R.inx * 1.3, R.z - R.inz * 1.3, R.y); try { CBZ.cityVaultTry(R); } catch (_) {} steps(520); }
     if (!S.shelved) {
       const rx = R.x + R.inx * (R.rd * 0.5), rz = R.z + R.inz * (R.rd * 0.5);
       stand(rx, rz, R.y);

@@ -1,0 +1,886 @@
+/* CBZ.moneyWork: MONEY, IN SOMEBODY'S HANDS.
+
+   Every place that has money in it is a STORE: a tray in a strongroom, a
+   safe's shelf, a pile on a counter, the back of a truck, a rack of your own.
+   This file is the body that empties one into a bag, or a bag into one, an
+   armful at a time, and the few hundred loose bundles that are between the
+   two. Whoever owns a store owns its ledger: money leaves it when the hands
+   close (store.take), is in the hands (moneyWork.held), and is in the bag when
+   the hands open (cashBags.put). A man who is stopped half way drops what he
+   holds, and it lies there, worth what it was.
+
+     CBZ.moneyWork.load(actor, store, opts) -> job | null
+     CBZ.moneyWork.unload(actor, bag, store, opts) -> job | null
+     CBZ.moneyWork.zip(actor, bag, done)       press it down, close it
+     CBZ.moneyWork.gather(actor, pile)         loose money off the floor
+     CBZ.moneyWork.pocket(actor, store)        a pocketful of it, by hand
+     CBZ.moneyWork.empty(actor, store)         whichever of those it is worth
+     CBZ.moneyWork.spill(x, y, z, dollars, o)  a heap of loose bundles there (a real one)
+     CBZ.moneyWork.notes(x, y, z, n, o)        loose notes in the air (paper, not money)
+     CBZ.moneyWork.held(actor?)                dollars between a store and a bag now
+
+   A STORE: { x, y, z     the middle of its money, the board it lies on, world
+              fx, fz      the way a man at it faces
+              edge        from there to its front edge, m
+              low         clear height under that edge (a bag goes under it), or 0
+              n()         bundles in it;  unit()  dollars in a full one;  note()
+              slot(j, m)  bundle j as a world matrix
+              block(n, want)  how many go in one armful (optional)
+              take(k)     k bundles off the end -> dollars that really left
+              give(k, d)  d dollars onto the end (stores that can be filled)
+              landed(d)   d dollars came to rest in a bag;  mark(bag, d)  this bag holds them
+              purse(d)    d dollars went into the player's jacket
+              stand       he does not go down on a knee for it, low as it is
+              ok()        still there }                                        */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ = window.CBZ || {}, THREE = window.THREE;
+  if (!THREE) return;
+  const MW = CBZ.moneyWork = CBZ.moneyWork || {};
+  const g = CBZ.game || (CBZ.game = {});
+  const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
+  const smooth = function (v) { v = clamp(v, 0, 1); return v * v * (3 - 2 * v); };
+  const lerp = function (a, b, t) { return a + (b - a) * t; };
+  const V3 = THREE.Vector3;
+  const hash = function (a, b) { const v = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const sfx = function (n, x, z, vol) {
+    if (!CBZ.sfx) return;
+    const P = CBZ.player && CBZ.player.pos;
+    try { CBZ.sfx(n, { dist: P ? Math.hypot(P.x - x, P.z - z) : 0, volume: vol == null ? 1 : vol }); } catch (e) {}
+  };
+  const bags = function () { return CBZ.cashBags; };
+  const root = function () { const B = bags(); return (B && B.root && B.root()) || CBZ.scene; };
+  MW.root = root;
+  const UNIT = 2000;                                      // a strap of twenties: what a bag is counted in when nobody says
+
+  const _m = new THREE.Matrix4(), _m2 = new THREE.Matrix4(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _e = new THREE.Euler();
+  const _p = new V3(), _s = new V3(1, 1, 1), _t = new V3(), _u = new V3();
+
+  /* ============================================================
+     THE BUNDLES THAT ARE IN NO STORE: in open bags, in hands, in the air.
+     One draw for all of them.
+     ============================================================ */
+  const CAP = 420;
+  let pool = null, n = 0;
+  const open = [];                                        // bags whose mouth is open
+  const air = [];                                         // on their way from a hand into a bag
+  const movers = [];
+  function ensurePool() {
+    const r = root();
+    if (!CBZ.moneyBundles || !r) return null;
+    if (!pool) { pool = CBZ.moneyBundles(CAP); pool.name = "money-in-hand"; pool.frustumCulled = false; pool.castShadow = true; pool.receiveShadow = true; }
+    if (pool.parent !== r) r.add(pool);
+    return pool;
+  }
+  function put(m, note) { if (n < CAP) { pool.setMatrixAt(n, m); pool.setNote(n, note); n++; } }
+  function bagCount(bag) { return Math.ceil((bag.amount || 0) / (bag.unit || UNIT)); }
+  function heapOf(bag, i, total, out) {
+    CBZ.moneyBagSlot(bags().fill(bag), i, total, out);
+    return out.premultiply(bag.mesh.matrix);
+  }
+  function draw() {
+    n = 0;
+    if (!open.length && !air.length && !movers.length) { if (pool) pool.visible = false; return; }
+    if (!ensurePool()) return;
+    const cam = CBZ.camera && CBZ.camera.position;
+    for (let b = open.length - 1; b >= 0; b--) {
+      const bag = open[b];
+      if (bag.dead || !bag.open || !bag.mesh) { open.splice(b, 1); continue; }
+      if (!bag.mesh.visible || cam && Math.abs(cam.x - bag.x) + Math.abs(cam.z - bag.z) > 60) continue;
+      const total = bagCount(bag), last = total - (bag._air || 0);
+      bag.mesh.updateMatrix();
+      for (let i = Math.max(0, total - 27); i < last; i++) put(heapOf(bag, i, total, _m), bag.note == null ? 1 : bag.note);
+    }
+    for (let i = 0; i < air.length; i++) { const a = air[i]; if (a.t >= 0) put(a.m, a.note); }
+    for (let i = 0; i < movers.length; i++) { const M = movers[i]; if (M.k > 0 && M.seen) for (let j = 0; j < M.k; j++) put(M.mat[j], M.note); }
+    pool.count = n; pool.visible = n > 0;
+    pool.instanceMatrix.needsUpdate = true;
+  }
+  /* from a hand into its place in a bag: over the lip, a tumble, and it lies */
+  function fall(bag, i, from, note, wait) {
+    const a = { bag: bag, i: i, note: note, t: -(wait || 0), d: 0.15 + 0.07 * hash(i, 3), m: new THREE.Matrix4().copy(from), p: new V3(), q: new THREE.Quaternion(), spin: (hash(i, 9) - 0.5) * 2.4 };
+    from.decompose(a.p, a.q, _s); _s.set(1, 1, 1);
+    air.push(a); bag._air = (bag._air || 0) + 1;
+  }
+  function stepAir(dt) {
+    for (let k = 0; k < air.length; k++) {
+      const a = air[k], bag = a.bag;
+      a.t += dt;
+      if (a.t < 0) continue;
+      const u = Math.min(1, a.t / a.d);
+      if (bag.dead || !bag.mesh || u >= 1) {
+        if (bag._air > 0) bag._air--;
+        if (!bag.dead) { jolt(bag, -0.12); if (k % 3 === 0) sfx("paper", bag.x, bag.z, 0.5); }
+        air.splice(k--, 1); continue;
+      }
+      bag.mesh.updateMatrix();
+      heapOf(bag, a.i, bagCount(bag), _m).decompose(_t, _q, _u);
+      _p.set(lerp(a.p.x, _t.x, u), lerp(a.p.y, _t.y, u * u), lerp(a.p.z, _t.z, u));
+      _q2.copy(a.q).slerp(_q, u * u);
+      _q.setFromEuler(_e.set(a.spin * u * (1 - u), 0, a.spin * 0.6 * u * (1 - u)));
+      a.m.compose(_p, _q2.multiply(_q), _s.set(1, 1, 1));
+    }
+  }
+  /* canvas gives when something lands in it, or when it is thrown down */
+  const soft = [];
+  function jolt(bag, v) { bag._sv = (bag._sv || 0) + v; if (soft.indexOf(bag) < 0) soft.push(bag); }
+  function stepSoft(dt) {
+    for (let i = soft.length - 1; i >= 0; i--) {
+      const b = soft[i], x = b._sx || 0, v = b._sv || 0, m = b.mesh;
+      if (b.dead || !m || b.carried) { b._sx = b._sv = 0; soft.splice(i, 1); continue; }
+      const nv = v + (-260 * x - 17 * v) * dt, nx = clamp(x + nv * dt, -0.7, 0.25);
+      b._sv = nv; b._sx = nx;
+      const k = (m.userData._bagScale || 1) * (bags().stretch ? bags().stretch(b) : 1);
+      m.scale.y = k * (1 + nx);
+      if (Math.abs(nx) < 0.002 && Math.abs(nv) < 0.02) { m.scale.y = k; b._sx = b._sv = 0; soft.splice(i, 1); }
+    }
+  }
+
+  /* ============================================================
+     LOOSE NOTES IN THE AIR. Paper: it goes up with whatever threw it, comes
+     down rocking, slides a little and lies. Worth nothing, for the money is
+     counted where it is.
+     ============================================================ */
+  const NCAP = 220;
+  let paper = null;
+  const slips = [];
+  let slipAt = 0;
+  MW.notes = function (x, y, z, count, o) {
+    o = o || {};
+    const r = root();
+    if (!CBZ.moneyNotes || !r) return;
+    if (!paper) { paper = CBZ.moneyNotes(NCAP); paper.name = "loose-notes"; paper.frustumCulled = false; paper.receiveShadow = true; }
+    if (paper.parent !== r) r.add(paper);
+    const floor = o.floorY != null ? o.floorY : (CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.3) : 0) || 0;
+    const sp = o.spread == null ? 1 : o.spread, up = o.up == null ? 1.6 : o.up;
+    for (let i = 0; i < Math.min(count, 90); i++) {
+      const k = slipAt++, s = slips[k % NCAP] || (slips[k % NCAP] = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, a: 0, b: 0, w: 0, ph: 0, floor: 0, t: 0, life: 0, note: 1, lie: false, live: false });
+      const a = hash(k, 1) * 6.2832, v = (0.35 + hash(k, 2)) * sp;
+      s.x = x + Math.cos(a) * 0.12 * hash(k, 4); s.z = z + Math.sin(a) * 0.12 * hash(k, 4); s.y = y + 0.1 * hash(k, 5);
+      s.vx = Math.cos(a) * v + (o.vx || 0) * (0.5 + hash(k, 12)); s.vz = Math.sin(a) * v + (o.vz || 0) * (0.5 + hash(k, 12)); s.vy = up * (0.3 + 0.9 * hash(k, 6));
+      s.a = a; s.b = hash(k, 7) * 6.2832; s.w = 2 + 4 * hash(k, 8); s.ph = hash(k, 9) * 6.2832; s.floor = floor + 0.002 + 0.004 * hash(k, 10);
+      s.t = 0; s.life = (o.life || 26) * (0.7 + 0.6 * hash(k, 11)); s.note = o.note == null ? 1 : o.note; s.lie = false; s.live = true;
+    }
+  };
+  function stepNotes(dt) {
+    if (!paper || !slips.length) return;
+    let c = 0;
+    for (let i = 0; i < slips.length; i++) {
+      const s = slips[i];
+      if (!s || !s.live) continue;
+      s.t += dt;
+      if (s.t > s.life) { s.live = false; continue; }
+      if (!s.lie) {
+        const drag = Math.exp(-2.6 * dt), rock = Math.sin(s.t * s.w * 1.7 + s.ph);
+        s.vx = s.vx * drag + Math.cos(s.a) * rock * 1.7 * dt; s.vz = s.vz * drag + Math.sin(s.a) * rock * 1.7 * dt;
+        s.vy += -6.5 * dt; if (s.vy < -0.85 - 0.35 * rock) s.vy = -0.85 - 0.35 * rock;
+        s.x += s.vx * dt; s.y += s.vy * dt; s.z += s.vz * dt; s.b += s.w * 0.5 * dt;
+        if (s.y <= s.floor) { s.y = s.floor; s.lie = true; }
+        _e.set(0.75 * rock, s.b, 0.55 * Math.cos(s.t * s.w + s.ph));
+      } else _e.set(0, s.b, 0);
+      const gone = s.life - s.t < 0.6 ? (s.life - s.t) / 0.6 : 1;                // (the last of it is swept away, not switched off)
+      _m.compose(_p.set(s.x, s.y, s.z), _q.setFromEuler(_e), _s.set(gone, 1, gone)); _s.set(1, 1, 1);
+      paper.setMatrixAt(c, _m); paper.setNote(c, s.note); c++;
+    }
+    paper.count = c; paper.visible = c > 0;
+    if (c) paper.instanceMatrix.needsUpdate = true; else slips.length = 0;
+  }
+
+  /* ============================================================
+     LOOSE BUNDLES ON THE FLOOR: a record like any bag (inventory.js), worth
+     what fell, drawn as the bundles that fell, from where they fell.
+     ============================================================ */
+  const falling = [];
+  let laying = null;                                       // what is being put down on it just now
+  MW.looseMesh = function (rec) {                          // (inventory.js bagMesh asks, style "loose")
+    if (!CBZ.moneyBundles) return null;
+    const c = clamp(Math.ceil(rec.amount / (rec.unit || UNIT)), 1, 26), m = CBZ.moneyBundles(c), kinds = rec.kinds || (rec.kinds = []);
+    if (kinds.length > c) kinds.length = c;
+    while (kinds.length < c) kinds.push(laying != null ? laying : rec.note == null ? 1 : rec.note);
+    const T = Math.max.apply(null, kinds.map(CBZ.BILL.thick));
+    for (let i = 0; i < c; i++) {
+      const on = rec.on, a = hash(i, rec.seed || 1) * 6.2832, per = on ? 5 : 9, l = Math.min(on ? 5 : 2, Math.floor(i / per)), r = on ? 0.03 + 0.10 * Math.sqrt(hash(i, 5)) * (1 - 0.1 * l) : (0.05 + 0.24 * Math.sqrt(hash(i, 5))) * (1 - 0.25 * l) * Math.min(1, 0.4 + c / 14);
+      m.setMatrixAt(i, _m.compose(_p.set(Math.cos(a) * r, l * T + 0.001 + (hash(i, 8) < 0.2 ? T * 0.5 : 0), Math.sin(a) * r),
+        _q.setFromEuler(_e.set((hash(i, 6) - 0.5) * 0.14 * l, hash(i, 7) * 6.2832, (hash(i, 9) - 0.5) * 0.18 * l)), _s.set(1, 1, 1)));
+      m.setNote(i, kinds[i]);
+    }
+    m.count = c; m.instanceMatrix.needsUpdate = true;
+    m.name = "loose-money"; m.castShadow = true; m.receiveShadow = true;
+    return m;
+  };
+  MW.spill = function (x, y, z, dollars, o) {
+    o = o || {};
+    dollars = Math.round(dollars || 0);
+    const B = bags();
+    if (dollars <= 0) return null;
+    // onto money already lying there: one heap, not a drift of little ones
+    const near = B && B.list ? B.list().find(function (b) { return b.style === "loose" && !b.carried && !b.dead && !b.on === !o.on && (o.on ? Math.abs(b.y - y) < 0.1 : b.y - y < 0.4 && y - b.y < 2.2) && Math.hypot(b.x - x, b.z - z) < 0.5; }) : null;
+    let had = 0, rec = near;
+    laying = o.note != null ? o.note : null;
+    if (near) { had = near.mesh ? near.mesh.count : 0; B.put(near, dollars); B.redraw(near); }
+    else {
+      const floor = o.on ? y : CBZ.floorAt ? CBZ.floorAt(x, z, y + 0.3) : 0;
+      rec = B && B.spawn(x, isFinite(floor) ? floor : 0, z, dollars, { style: "loose", src: o.src || null, srcName: o.srcName || "money", unit: o.unit, note: o.note, on: o.on || null, rot: 0, seed: Math.round((x * 13 + z * 7) * 10) });
+      if (!rec) {                                          // the world has all the bags it can hold: yours to pocket, a crewman's into the nearest of them
+        laying = null;
+        if (o.by === "player") { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(dollars); return null; }
+        let to = null, bd = 1e9;
+        for (const b of B ? B.list() : []) { const d = b.dead || b.goods ? 1e9 : Math.hypot(b.x - x, b.z - z); if (d < bd) { bd = d; to = b; } }
+        if (to) { B.put(to, dollars); B.redraw(to); }
+        return to;
+      }
+    }
+    laying = null;
+    if (o.mats && rec.mesh && rec.mesh.isInstancedMesh && rec.mesh.count > had) falling.push({ rec: rec, t: 0, at: had, to: rec.mesh.instanceMatrix.array.slice(), from: o.mats.slice(0, rec.mesh.count - had).map(function (m) { return m.clone(); }) });
+    sfx("paper", x, z);
+    return rec;
+  };
+  function stepFalling(dt) {
+    for (let i = falling.length - 1; i >= 0; i--) {
+      const F = falling[i], m = F.rec.mesh;
+      F.t += dt;
+      if (!m || F.rec.dead || F.rec.carried) { falling.splice(i, 1); continue; }
+      let going = false;
+      m.updateMatrix(); _m2.copy(m.matrix).invert();
+      for (let k = 0; k < F.from.length; k++) {
+        const at = F.at + k; if (at >= m.count) break;
+        _m.fromArray(F.to, at * 16); _m.decompose(_t, _q, _u);
+        F.from[k].decompose(_p, _q2, _u); _p.applyMatrix4(_m2);
+        const T = Math.max(0.12, Math.sqrt(2 * Math.max(0.02, _p.y - _t.y) / 9.8)) * (1 + 0.35 * hash(k, 4)), u = Math.min(1, F.t / T);
+        if (u < 1) going = true;
+        _p.set(lerp(_p.x, _t.x, u), lerp(_p.y, _t.y, u * u), lerp(_p.z, _t.z, u));
+        m.setMatrixAt(at, _m.compose(_p, _q2.slerp(_q, u), _s.set(1, 1, 1)));
+      }
+      m.instanceMatrix.needsUpdate = true;
+      if (!going) falling.splice(i, 1);
+    }
+  }
+
+  /* ============================================================
+     THE MAN BETWEEN A STORE AND A BAG
+     ============================================================ */
+  const SIDE = 0.35;                                       // the bag's middle, to his left
+  function Mover(actor, S, bag, dir, o) {
+    this.S = S; this.bag = bag; this.dir = dir; this.o = o; this.k = 0; this.dollars = 0; this.note = 1; this.unit = UNIT;
+    this.mat = []; for (let i = 0; i < 16; i++) this.mat.push(new THREE.Matrix4());
+    this.src = []; for (let i = 0; i < 16; i++) this.src.push(new THREE.Matrix4());
+    this.C = new V3(); this.C0 = new V3(); this.D = new V3(); this.look = new V3(); this.hw = 0.1; this.hw0 = 0.1; this.roll = null;
+    this.ph = "come"; this.u = 0; this.d = 0.2; this.trips = 0; this.moved = 0; this.full = false; this.seen = true;
+    const id = actor && actor.sid != null ? actor.sid : actor && actor.pos ? Math.round(actor.pos.x * 31 + actor.pos.z * 17) : 1;
+    this.id = id; this.pace = (o.pace || 1) * (0.94 + 0.16 * hash(id, 2));
+    // the frame he works in: F toward the store, L to his left
+    const m = this.m = S.side === -1 ? -1 : 1;               // (-1: mirrored, the bag to his right, where a safe's door is not)
+    this.fx = S.fx; this.fz = S.fz; this.lx = S.fz * m; this.lz = -S.fx * m; this.yaw = Math.atan2(S.fx, S.fz);
+    this.floor = o.floorY;
+    this.h = S.y - this.floor;
+    // the bag lies between him and the shelf and he stoops over it, or (at a low
+    // shelf) beside him, and he is on one knee
+    const under = S.roof != null && S.roof - this.floor < 1.5;             // (something he would have to put his head into)
+    this.front = this.h > 0.6 && !under && (o.front != null ? o.front : !actor || actor.isPlayer || actor === CBZ.player || hash(id, 7) < 0.6);
+    this.kneel = !this.front && this.h < 0.92 ? 1 : 0;
+    this.tuck = this.kneel && S.roof != null ? tuck(this.h, S.edge, S.roof - this.floor) : null;
+    this.reachX = S.edge + (this.front ? 0.60 : this.tuck ? this.tuck.x : 0.40);
+    this.sx = S.x - S.fx * this.reachX; this.sz = S.z - S.fz * this.reachX;
+    const xb = this.front ? 0.03 : SIDE + 0.08, zb = this.front ? 0.35 : -0.04, wob = (hash(id, 5) - 0.5) * 0.2;
+    this.bx = this.sx + this.lx * xb + this.fx * zb; this.bz = this.sz + this.lz * xb + this.fz * zb;
+    this.byaw = this.yaw + wob - (this.front ? m * Math.PI / 2 : 0);
+    this.nx = this.front ? -this.fx : -this.lx; this.nz = this.front ? -this.fz : -this.lz;      // from the bag to him
+    this.D.set(0, 0, 0);
+    this.focus = new V3((S.x + this.bx) / 2, S.y - 0.1, (S.z + this.bz) / 2);
+  }
+  /* On one knee at something with a top on it: how far off he kneels and how far
+     he bends so that his hand gets to the money and his head stays outside. */
+  function tuck(h, edge, roof) {
+    const HIP = 0.44, LT = 0.62, R = 0.58;
+    for (let th = 0.15; th < 1.15; th += 0.05) {
+      const s = Math.sin(th), c = Math.cos(th), dy = HIP + LT * c - h - 0.03, r2 = R * R - dy * dy;
+      if (r2 <= 0) continue;
+      const far = LT * s - edge + Math.sqrt(r2), hy = HIP + (LT + 0.27) * c, near = Math.max(0.34, hy - 0.14 < roof ? (LT + 0.27) * s + 0.15 : 0);
+      if (near <= far) return { x: Math.min(far, near + 0.05), lean: th };
+    }
+    return { x: 0.66, lean: 1.1 };
+  }
+  // where this armful goes in: up and down the length of the mouth, so the heap comes up even
+  Mover.prototype.aim = function () {
+    const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), z = this.front ? (hash(this.trips, 8) - 0.5) * 0.22 : 0.10 + 0.06 * hash(this.trips, 8), d = this.front ? 1 : Math.sign(s * this.fx + c * this.fz) || 1;
+    this.D.set(b.x + s * z * d, this.mouth() + 0.10 + this.k / 3 * 0.0063 + (this.kneel ? 0 : clamp((this.S.y - this.mouth()) * 0.35, 0, 0.16)), b.z + c * z * d);
+    if (this.tuck) { this.D.y = Math.max(this.D.y, this.floor + 0.46); this.D.x -= this.lx * 0.06; this.D.z -= this.lz * 0.06; }        // (tossed in, from where he is)
+  };
+  Mover.prototype.go = function (ph, d) { this.ph = ph; this.u = 0; this.d = d; };
+  Mover.prototype.mouth = function () {
+    const b = this.bag, m = b && b.mesh, sh = CBZ.moneyBagShape(b ? bags().fill(b) : 0, true);
+    return (b ? b.y : this.floor) + sh.mouthY * (m ? m.userData._bagScale || 1 : 1);
+  };
+  // how many go in one armful
+  Mover.prototype.want = function (left, all) {
+    if (this.one) return Math.min(left, all > 14 ? 4 : 3);
+    const w = clamp(Math.ceil(all / 5), 5, 16);
+    return Math.min(left, 16, this.S.block && this.dir > 0 ? this.S.block(left, w) : w);
+  };
+  // the block of bundles he is about to lift, or put down: its middle and how wide it is
+  Mover.prototype.block = function (mats, k) {
+    this.C0.set(0, 0, 0);
+    for (let i = 0; i < k; i++) { _p.setFromMatrixPosition(mats[i]); this.C0.add(_p); }
+    this.C0.multiplyScalar(1 / Math.max(1, k));
+    let w = 0.04, top = -1e9;
+    for (let i = 0; i < k; i++) { _p.setFromMatrixPosition(mats[i]); w = Math.max(w, Math.abs((_p.x - this.C0.x) * this.lx + (_p.z - this.C0.z) * this.lz) + 0.034); top = Math.max(top, _p.y); }
+    this.C0.y += 0.006; this.hw0 = Math.min(0.24, w);
+  };
+  // bundle i of k as it lies between two hands, about the middle C
+  Mover.prototype.inHand = function (i, k, out) {
+    const cols = this.one ? 1 : k > 8 ? 3 : 2, c = i % cols, l = Math.floor(i / cols), nl = Math.ceil(k / cols);
+    const a = (c - (cols - 1) / 2) * 0.0675, y = (l - (nl - 1) / 2) * CBZ.BILL.thick(this.note) - 0.006, z = (hash(i, this.trips + 3) - 0.5) * 0.030;
+    _p.set(this.C.x + this.lx * a + this.fx * z, this.C.y + y, this.C.z + this.lz * a + this.fz * z);
+    return out.compose(_p, _q.setFromEuler(_e.set(0.02 * (hash(i, 6) - 0.5), this.yaw + (hash(i, this.trips + 1) - 0.5) * 0.22, 0)), _s.set(1, 1, 1));
+  };
+  Mover.prototype.handW = function (k) { return (k > 8 ? 3 : 2) * 0.0675 / 2 + 0.002; };
+  // between where they lay and how they are held
+  Mover.prototype.carry = function (e, mats) {
+    const dx = this.C.x - this.C0.x, dy = this.C.y - this.C0.y, dz = this.C.z - this.C0.z;
+    for (let i = 0; i < this.k; i++) {
+      this.inHand(i, this.k, _m); _m.decompose(_t, _q, _u);
+      mats[i].decompose(_p, _q2, _u);
+      _p.x += dx; _p.y += dy; _p.z += dz;
+      _p.lerp(_t, e); _q2.slerp(_q, e);
+      this.mat[i].compose(_p, _q2, _s.set(1, 1, 1));
+    }
+  };
+  // the two palms on the sides of what is held, hw from its middle
+  Mover.prototype.hands = function (J, hw, y, open, pose) {
+    const C = this.C, w = hw + (open || 0), fl = this.kneel ? 0.35 : 0.5;
+    J.L.to(C.x + this.lx * w, y, C.z + this.lz * w, this.lx, 0.12, this.lz, this.fx - this.lx * 0.18, -fl, this.fz - this.lz * 0.18, pose);
+    J.R.to(C.x - this.lx * w, y, C.z - this.lz * w, -this.lx, 0.12, -this.lz, this.fx + this.lx * 0.18, -fl, this.fz + this.lz * 0.18, pose);
+  };
+  // one hand on the stack's right side, the other holding the bag's near lip up and out
+  Mover.prototype.oneHand = function (J, w, y, pose, hold) {
+    const C = this.C, br = this.S.brace;
+    if (this.tuck) {                                       // (the hand by the bag does it all; he leans on the other)
+      J.L.to(C.x + this.lx * w - this.fx * 0.055, y + 0.012, C.z + this.lz * w - this.fz * 0.055, this.lx, 0.35, this.lz, this.fx - this.lx * 0.25, -0.35, this.fz - this.lz * 0.25, pose); J.L.rate = 55;
+      if (br) J.R.to(br.x, br.y, br.z, 0, 1, 0, this.fx + this.lx * 0.2, 0, this.fz + this.lz * 0.2, "plant"); else J.R.knee();
+      return;
+    }
+    J.R.rate = pose === "clasp" ? 55 : 26;
+    J.R.to(C.x - this.lx * w - this.fx * 0.05, y + 0.02, C.z - this.lz * w - this.fz * 0.05, -this.lx, 0.35, -this.lz, this.fx + this.lx * 0.25, -0.55, this.fz + this.lz * 0.25, pose);
+    if (!hold) { J.L.off(); return; }
+    const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), nx = this.nx, nz = this.nz, sd = nx * c - nz * s >= 0 ? 1 : -1;
+    const z = this.front ? -0.16 : -0.10;                   // (his left end of it)
+    _p.set(b.x + c * sd * 0.128 + s * z, this.mouth() + 0.02, b.z - s * sd * 0.128 + c * z);
+    J.L.to(_p.x, _p.y, _p.z, nx * 0.7, 0.75, nz * 0.7, -nx * 0.5, -0.8, -nz * 0.5, "card");
+  };
+  Mover.prototype.done = function () { return (this.dir > 0 ? this.S.n() : bagCount(this.bag)) <= 0; };
+
+  // where bundle j of a store, or of the bag, is
+  Mover.prototype.srcSlot = function (j, total, out) { return this.dir > 0 ? this.S.slot(j, out) : heapOf(this.bag, j, total, out); };
+
+  Mover.prototype.tick = function (J, dt) {
+    const S = this.S, B = bags(), b = J.body, look = this.look, P = J.B.pos;
+    this.seen = J.near;
+    if (S.ok && !S.ok()) return true;
+    if (this.bag && (this.bag.dead || this.bag.carried && this.ph !== "come")) return true;
+    this.u += dt / (this.d * this.pace);
+    const u = Math.min(1, this.u), e = smooth(u);
+    b.look = look; b.twist = null;
+    b.kneel = this.kneel && (J.there || this.trips || this.ph !== "come") ? 1 : 0; b.drop = 0; b.lean = this.kneel ? 0.18 : 0.10; b.leanMax = 1.2;
+    if (this.tuck) {                                       // (he sees to the bag a little way off, then moves in)
+      const in_ = this.ph === "come" && !(this.bag && this.bag.open) || this.ph === "throw" || this.ph === "unzip" ? 0.26 : 0;
+      J.at.x = this.sx - this.fx * in_; J.at.z = this.sz - this.fz * in_; J.at.speed = this.ph === "come" ? 1.7 : 0.9;
+      b.lean = in_ ? 0.3 : 0.2; b.arms = 0.97; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.12;
+    }
+
+    if (this.ph === "come") {                              // to his place; the rolled-up bag comes out from behind his belt
+      look.set(S.x, S.y, S.z);
+      J.L.off();
+      if (this.bag) {
+        this.dragBag(J, dt); J.R.off();
+        if (J.there && J.t > 0.12 && this.bagThere) { if (this.bag.open) this.reach(); else this.go("unzip", 0.34); }
+        return false;
+      }
+      const o = smooth((J.t - 0.16) / 0.24), y = (P.y || 0) + (J.B.hipY || 0.9) + (J.c.sink || 0) + 0.16, out = 0.16 + 0.16 * o, bk = -0.20 + 0.30 * o;
+      J.R.off();
+      J.L.to(P.x + this.lx * out + this.fx * bk, y + 0.16 * o, P.z + this.lz * out + this.fz * bk, this.lx, 0.25, this.lz, this.fx, -0.5, this.fz, "grip");
+      if (J.t > 0.18) this.showRoll(J);
+      if (J.there && J.t > 0.42) { this.go("throw", 0.30); this.C0.copy(J.L.p); sfx("whoosh", P.x, P.z, 0.4); }
+      return false;
+    }
+    if (this.ph === "throw") {                             // down it goes, and falls open along the shelf
+      look.set(this.bx, this.floor + 0.1, this.bz);
+      const o = u < 0.45 ? u / 0.45 : 1;
+      J.L.to(lerp(this.C0.x, this.bx, 0.5 * o), lerp(this.C0.y, this.floor + 0.52, o), lerp(this.C0.z, this.bz, 0.5 * o), this.lx, 0.6, this.lz, this.fx, -0.7, this.fz, u < 0.42 ? "grip" : "scoop");
+      if (u < 0.42) this.showRoll(J);
+      else if (!this.bag) {
+        if (this.roll) { this.roll.parent && this.roll.parent.remove(this.roll); this.roll = null; }
+        const h = J.L.q, nb = B && B.spawn(this.bx, this.floor, this.bz, 0, { empty: true, rot: this.byaw, src: S.src || null, srcName: S.name || "money", unit: S.unit(), note: S.note ? S.note() : 1, flash: S.flash, tone: S.tone });
+        if (!nb) return true;
+        this.bag = nb; nb._by = J.actor;
+        if (S.onBag) S.onBag(nb, J.actor);
+        this.fly = { x: h.x, y: h.y, z: h.z };
+      }
+      if (this.fly) {
+        const v = smooth((u - 0.42) / 0.5), nb = this.bag;
+        if (nb.mesh) { nb.mesh.position.set(lerp(this.fly.x, nb.x, v), lerp(this.fly.y, nb.y, v * v), lerp(this.fly.z, nb.z, v)); nb.mesh.scale.y = (nb.mesh.userData._bagScale || 1) * (0.25 + 0.75 * v); }
+        if (v >= 1) { this.fly = null; jolt(nb, -3.2); sfx("cloth", nb.x, nb.z); }
+      }
+      if (u >= 1) this.go("unzip", 0.36);
+      return false;
+    }
+    if (this.ph === "unzip") {                             // one hand on the end of it, the other runs the slider back
+      const bag = this.bag, bs = Math.sin(this.byaw), bc = Math.cos(this.byaw), y = this.mouth() + 0.012, z = lerp(-0.25, 0.26, smooth((u - 0.12) / 0.76));
+      look.set(bag.x + bs * z, y, bag.z + bc * z);
+      J.L.to(bag.x - bs * 0.29, y, bag.z - bc * 0.29, this.lx * 0.4, 1, this.lz * 0.4, bs * 0.7 - this.lx * 0.5, -0.5, bc * 0.7 - this.lz * 0.5, "card");
+      J.R.to(bag.x + bs * z, y + 0.01, bag.z + bc * z, -this.lx * 0.6, 0.9, -this.lz * 0.6, bs * 0.6 + this.lx * 0.6, -0.45, bc * 0.6 + this.lz * 0.6, "card");
+      if (u > 0.2 && !this.zs) { this.zs = 1; sfx("cloth", bag.x, bag.z, 0.8); }
+      if (u > 0.62 && !bag.open) { B.open(bag, true); if (open.indexOf(bag) < 0) open.push(bag); }
+      if (u >= 1) this.reach();
+      return false;
+    }
+    if (this.ph === "reach") {
+      if (this.k0 <= 0) return true;
+      const C = this.C, y0 = this.from.y;
+      C.set(lerp(this.from.x, this.C0.x, e), lerp(y0, this.C0.y, e) + 0.09 * Math.sin(Math.PI * Math.min(1, u * 1.05)) * (1 - 0.4 * u), lerp(this.from.z, this.C0.z, e));
+      this.hands(J, lerp(this.hwf, this.hw0, e), C.y, 0.045 * (1 - smooth((u - 0.75) / 0.25)) + 0.012, "scoop");
+      // every so often his eyes are on the door, not on the money
+      if (this.trips % 3 === 2 && u < 0.62) look.set(P.x - this.lx * 2.4 - this.fx * 0.6, this.floor + 1.5, P.z - this.lz * 2.4 - this.fz * 0.6);
+      else look.copy(this.C0);
+      if (this.one) this.oneHand(J, lerp(0.09, 0.036, e), C.y + 0.02, "scoop", true);
+      if (this.dir < 0) b.drop = this.kneel ? 0 : 0.12;
+      if (u >= 1) this.close(J);
+      return false;
+    }
+    if (this.ph === "close") {
+      this.C.copy(this.C0); look.copy(this.C0);
+      if (this.dir < 0) b.drop = this.kneel ? 0 : 0.12;
+      if (this.one) this.oneHand(J, 0.036, this.C.y + 0.012, "clasp", true); else
+      this.hands(J, this.hw0, this.C.y, 0.012 * (1 - e), "clasp");
+      if (this.k > 0) this.carry(0, this.src);
+      if (u >= 1) {
+        if (this.k <= 0) return true;
+        if (this.dir > 0) this.aim(); else this.shelfPlace();
+        this.go("carry", this.one ? 0.26 : this.dir > 0 ? 0.36 : 0.40);
+      }
+      return false;
+    }
+    if (this.ph === "carry") {
+      const C = this.C, D = this.dir > 0 ? this.D : this.E, back = 0.13 * Math.sin(Math.PI * u);
+      C.set(lerp(this.C0.x, D.x, e) - this.fx * back, lerp(this.C0.y, D.y, e) + 0.10 * Math.sin(Math.PI * Math.min(1, u * 1.1)), lerp(this.C0.z, D.z, e) - this.fz * back);
+      this.carry(smooth(u / 0.45), this.src);
+      if (this.one) this.oneHand(J, 0.035, C.y + 0.006, "clasp", true); else
+      this.hands(J, lerp(this.hw0, this.handW(this.k), smooth(u / 0.45)), C.y, 0, "clasp");
+      look.set(D.x, D.y - 0.1, D.z);
+      if (!this.kneel) b.drop = this.dir > 0 ? 0.16 * e : 0.12 * (1 - e);
+      if (u >= 1) { this.release(J); this.go("drop", 0.10); }
+      return false;
+    }
+    if (this.ph === "drop") {
+      look.set(this.C.x, this.C.y - 0.15, this.C.z);
+      if (this.one) this.oneHand(J, 0.04 + 0.03 * e, this.C.y + 0.04 * e, "scoop", true); else
+      this.hands(J, this.handW(8), this.C.y + 0.05 * e, 0.035 * e, "scoop");
+      if (!this.kneel && this.dir > 0) b.drop = 0.16;
+      if (u >= 1) {
+        this.trips++;
+        if (this.done() || this.stopping || this.dir > 0 && bags().fill(this.bag) >= 1 || this.dir < 0 && S.room && S.room() <= 0) return true;
+        this.reach();
+      }
+      return false;
+    }
+    return true;
+  };
+  // the next armful: which bundles, and where his hands start from
+  Mover.prototype.reach = function () {
+    const total = this.dir > 0 ? this.S.n() : bagCount(this.bag);
+    if (this.all == null) { this.all = total; this.one = this.dir > 0 && (this.S.one || !!this.tuck || total <= 12); }
+    this.k0 = this.want(total, this.all);
+    if (this.dir > 0) {                                     // (only what still fits)
+      const room = bags().BAG_FILL - this.bag.amount;
+      this.k0 = Math.min(this.k0, Math.max(1, Math.ceil(room / this.S.unit())));
+    } else if (this.S.room) this.k0 = Math.min(this.k0, this.S.room());
+    for (let i = 0; i < this.k0; i++) this.srcSlot(total - this.k0 + i, total, this.src[i]);
+    this.block(this.src, this.k0);
+    this.from = this.from || new V3();
+    if (this.trips || this.ph === "drop") this.from.copy(this.C); else { if (this.dir > 0) { this.aim(); this.from.copy(this.D); } else this.from.copy(this.C0); this.from.y = this.floor + (this.kneel ? 0.62 : 0.9); }
+    this.hwf = 0.12;
+    this.go("reach", this.one ? 0.24 : this.trips ? 0.30 : 0.36);
+  };
+  // the hands close: it has left the store and is his
+  Mover.prototype.close = function (J) {
+    const k = this.k0;
+    let got = 0;
+    this.unit = this.dir > 0 ? this.S.unit() : this.bag.unit || UNIT;
+    this.note = this.dir > 0 ? (this.S.note ? this.S.note() : 1) : (this.bag.note == null ? 1 : this.bag.note);
+    if (this.dir > 0) got = this.S.take(k, J.actor) | 0;
+    else { const total = bagCount(this.bag); got = bags().draw(this.bag, Math.max(0, this.bag.amount - (total - k) * this.unit)); }
+    this.dollars = got; this.k = got > 0 ? k : 0;
+    this.go("close", 0.09);
+    sfx("paper", this.C0.x, this.C0.z, 0.7);
+  };
+  // going up onto a shelf: their places on it, and the middle of those
+  Mover.prototype.shelfPlace = function () {
+    const n0 = this.S.n(); this.dst = this.dst || this.mat.map(function () { return new THREE.Matrix4(); });
+    for (let i = 0; i < this.k; i++) this.S.slot(n0 + i, this.dst[i]);
+    this.E = this.E || new V3(); this.E.set(0, 0, 0);
+    for (let i = 0; i < this.k; i++) { _p.setFromMatrixPosition(this.dst[i]); this.E.add(_p); }
+    this.E.multiplyScalar(1 / this.k); this.E.y += 0.012;
+  };
+  // the hands open
+  Mover.prototype.release = function (J) {
+    const B = bags(), d = this.dollars, k = this.k;
+    this.dollars = 0; this.k = 0; this.moved += d;
+    if (this.dir > 0) {
+      const had = bagCount(this.bag);
+      B.put(this.bag, d);
+      const now = bagCount(this.bag), nf = Math.min(k, now - had);
+      if (J.near) for (let i = 0; i < nf; i++) fall(this.bag, had + i, this.mat[k - 1 - i], this.note, i * 0.014);
+      if (this.S.landed) this.S.landed(d, J.actor);
+      if (this.S.mark) this.S.mark(this.bag, d);
+      // now and then one slips a note out of its strap
+      if (J.near && this.trips % 2 && hash(this.trips, this.id) < 0.55) MW.notes(this.D.x, this.D.y + 0.05, this.D.z, 1 + Math.round(hash(this.trips, 4) * 2), { spread: 0.6, up: 0.6, note: this.note, floorY: this.floor });
+    } else {
+      const over = d - (this.S.give(k, d, J.actor) | 0);
+      if (over > 0) B.put(this.bag, over);
+    }
+    sfx(this.dir > 0 ? "paper" : "cloth", this.C.x, this.C.z);
+  };
+  Mover.prototype.showRoll = function (J) {
+    if (!J.near) return;
+    if (!this.roll && CBZ.itemAssetBaked) { this.roll = CBZ.itemAssetBaked(null, null, null, { kind: "moneybag", folded: true, canvas: this.S.tone != null ? this.S.tone : 0x2f3a2c }); const r = root(); if (this.roll && r) r.add(this.roll); }
+    if (!this.roll) return;
+    const q = J.L.q;
+    this.roll.position.set(q.x, q.y - 0.055, q.z);
+    this.roll.rotation.set(0, this.yaw + 0.15, 0.1);
+  };
+  // his open bag from the last shelf comes along the floor by its end strap
+  Mover.prototype.dragBag = function (J, dt) {
+    const b = this.bag, dx = this.bx - b.x, dz = this.bz - b.z, d = Math.hypot(dx, dz);
+    this.bagThere = d < 0.03;
+    if (this.bagThere) return;
+    const v = Math.min(1.6 * dt, d);
+    b.x += dx / d * v; b.z += dz / d * v; b.y = this.floor;
+    b.rot = (b.rot || 0) + Math.atan2(Math.sin(this.byaw - b.rot), Math.cos(this.byaw - b.rot)) * Math.min(1, dt * 6);
+    if (b.mesh) { b.mesh.position.set(b.x, b.y, b.z); b.mesh.rotation.y = b.rot; }
+    const rs = Math.sin(b.rot), rc = Math.cos(b.rot);
+    J.L.to(b.x - rs * 0.36, b.y + 0.2, b.z - rc * 0.36, this.lx, 0.6, this.lz, 0, -1, 0, "grip");
+    J.body.drop = 0.16;
+  };
+  Mover.prototype.end = function (J, cut) {
+    const i = movers.indexOf(this); if (i >= 0) movers.splice(i, 1);
+    if (this.roll && this.roll.parent) this.roll.parent.remove(this.roll);
+    this.roll = null;
+    if (this.fly && this.bag && this.bag.mesh) { const b = this.bag; b.mesh.position.set(b.x, b.y, b.z); b.mesh.scale.y = (b.mesh.userData._bagScale || 1); }
+    if (this.dollars > 0) {
+      const d = this.dollars, k = this.k; this.dollars = 0; this.k = 0;
+      const h = this.C;
+      const heap = MW.spill(h.x, h.y, h.z, d, { mats: this.mat.slice(0, k), unit: this.unit, note: this.note, src: this.S.src || null, srcName: this.S.name, by: J.isP ? "player" : "ped" });
+      if (heap && this.S.mark) this.S.mark(heap, d);
+    }
+    if (this.bag) this.bag._by = null;
+    if (this.o.done) this.o.done(this.bag, cut, this);
+  };
+
+  function start(actor, S, bag, dir, o) {
+    const V = CBZ.verbs, pl = !actor || actor.isPlayer || actor === CBZ.player;
+    if (!V || !V.work || !S || !CBZ.moneyBundles) return null;
+    const pos = pl ? CBZ.player.pos : actor.pos;
+    o = Object.assign({ floorY: pos.y || 0 }, o || {});
+    const M = new Mover(actor, S, bag, dir, o);
+    const J = V.work(actor, {
+      key: o.key || (dir > 0 ? "load" : "unload"), at: { x: M.sx, z: M.sz, yaw: M.yaw, speed: o.speed }, calm: true, broken: o.broken, focus: M.focus,
+      tick: function (J, dt) { return M.tick(J, dt); }, end: function (J, cut) { M.end(J, cut); },
+    });
+    if (!J) return null;
+    J.L = M.m > 0 ? J.l : J.r; J.R = M.m > 0 ? J.r : J.l;      // the hand on the bag's side, and the other
+    J.mover = M; M.J = J;
+    movers.push(M);
+    return J;
+  }
+  // the bag he is filling, if he has one by him: open, his, and not full
+  MW.bagBy = function (actor, x, z, reach, y) {
+    const B = bags(); if (!B || !B.list) return null;
+    let best = null, bd = (reach || 2.6) * (reach || 2.6);
+    for (const b of B.list()) {
+      if (!b.open || b.carried || b.car || b.dead || b.style === "loose" || b._by && b._by !== actor || B.fill(b) >= 1) continue;
+      if (y != null && Math.abs(b.y - y) > 0.8) continue;
+      const d = (b.x - x) * (b.x - x) + (b.z - z) * (b.z - z);
+      if (d < bd) { bd = d; best = b; }
+    }
+    return best;
+  };
+  MW.load = function (actor, S, o) {
+    o = o || {};
+    const pos = !actor || actor.isPlayer ? CBZ.player.pos : actor.pos;
+    const bag = o.bag || MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
+    if (!bag && !(bags() && bags().canSpawn())) return null;
+    return start(actor, S, bag, 1, o);
+  };
+  MW.unload = function (actor, bag, S, o) {
+    if (!bag || bag.dead) return null;
+    return start(actor, S, bag, -1, o);
+  };
+
+  /* ---- a heap on the floor is a store like any other ---- */
+  MW.pile = function (rec, from) {
+    let dx = rec.x - from.x, dz = rec.z - from.z, edge = 0.10;
+    const m = rec.mesh, unit = rec.unit || UNIT, on = rec.on;
+    if (on) { const s = dx * on.x + dz * on.z >= 0 ? 1 : -1; dx = on.x * s; dz = on.z * s; edge = s > 0 ? on.front : on.back; }      // (square to the counter it lies on)
+    const d = Math.hypot(dx, dz) || 1;
+    return {
+      x: rec.x, y: rec.y, z: rec.z, fx: dx / d, fz: dz / d, edge: edge, low: 0, src: rec.src, name: rec.srcName, pile: rec,
+      n: function () { return rec.dead ? 0 : Math.max(1, Math.min(m && m.isInstancedMesh ? m.count : 1, Math.ceil(rec.amount / unit))); },
+      unit: function () { return unit; }, note: function () { const k = rec.kinds; return k && k.length ? k[k.length - 1] : rec.note == null ? 1 : rec.note; },
+      slot: function (j, out) { if (m && m.isInstancedMesh && j < m.count) { m.getMatrixAt(j, out); m.updateMatrix(); return out.premultiply(m.matrix); } return out.makeTranslation(rec.x, rec.y, rec.z); },
+      take: function (k) {
+        const c = this.n(), d = k >= c ? rec.amount : Math.min(rec.amount, k * Math.ceil(rec.amount / c));
+        if (d >= rec.amount) return bags().take(rec);
+        bags().draw(rec, d); if (m && m.isInstancedMesh) { m.count = Math.max(1, c - k); if (rec.kinds) rec.kinds.length = Math.min(rec.kinds.length, m.count); }
+        return d;
+      },
+      mark: function (bag, d) { if (rec._hot && CBZ.cityStickup && CBZ.cityStickup.bagged) CBZ.cityStickup.bagged(bag, d, rec._hotBank, rec); },
+      purse: function (d) { if (rec._hot && CBZ.cityStickup && CBZ.cityStickup.pocketed) CBZ.cityStickup.pocketed(d, rec._hotBank, rec); },
+      ok: function () { return !rec.dead && !rec.carried || M_held(rec); },
+    };
+  };
+  function M_held(rec) { for (const M of movers) if (M.S.pile === rec && M.dollars > 0) return true; return false; }
+
+  /* Loose money goes into the bag he has open beside him, or into his clothes
+     if it is a pocketful; more than that wants a bag, and he shakes one out. */
+  MW.gather = function (actor, rec, o) {
+    const pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos, B = bags();
+    if (!rec || rec.dead) return null;
+    const S = MW.pile(rec, pos), by = MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
+    if (by || rec.amount >= (B.BAG_MIN || 25000) || !pl) return MW.load(actor, S, Object.assign({ bag: by }, o || {}));
+    return MW.pocket(actor, S, o);
+  };
+  /* A store emptied by whoever it is: into the bag open beside him, or his
+     jacket if it is a pocketful, or a bag he shakes out for it; and when that
+     was all there was, up onto his shoulder with it. */
+  MW.empty = function (actor, S, o) {
+    o = o || {};
+    const pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos, B = bags();
+    const by = MW.bagBy(actor, pos.x, pos.z, 2.6, pos.y || 0);
+    if (pl && !by && S.n() * S.unit() < (B.BAG_MIN || 25000)) return MW.pocket(actor, S, o);
+    return MW.load(actor, S, Object.assign({}, o, { bag: by, done: function (bag, cut, M) {
+      if (o.done) o.done(bag, cut, M);
+      else if (!cut && bag && !bag.dead) MW.haul(actor, bag);
+    } }));
+  };
+  /* A pocketful: one hand (or both, for a heap) closes on it, and it goes
+     inside his jacket. */
+  MW.pocket = function (actor, S, o) {
+    const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S.n()) return null;
+    o = o || {};
+    const pos = CBZ.player.pos, floor = pos.y || 0, two = !!S.pile, h = S.y - floor, low = !S.stand && h < 0.72;
+    let got = 0, ph = 0, u = 0;
+    const mats = [], src = []; for (let i = 0; i < 9; i++) { mats.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
+    const M = { k: 0, mat: mats, note: S.note(), seen: true, dollars: 0, J: null, S: S };
+    const C = new V3(S.x, S.y, S.z), A = new V3(S.x, S.y, S.z), from = new V3(), look = new V3(S.x, S.y, S.z), yaw = Math.atan2(S.fx, S.fz), lx = S.fz, lz = -S.fx, rx = -lx, rz = -lz;
+    const off = two ? (onTop(S) ? S.edge + 0.40 : 0.42) : S.edge + (low ? 0.42 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
+    const spot = function () {                                 // the next handful
+      const n = S.n(), k = Math.min(n, two ? 9 : 4); A.set(0, 0, 0);
+      for (let i = 0; i < k; i++) { S.slot(n - k + i, src[i]); _p.setFromMatrixPosition(src[i]); A.add(_p); }
+      A.multiplyScalar(1 / k); return k;
+    };
+    let k = spot();
+    const J = V.work(actor, {
+      key: "gather", focus: look, at: { x: A.x - S.fx * off - rx * sh, z: A.z - S.fz * off - rz * sh, yaw: yaw }, calm: true, broken: o.broken, lens: two || low ? null : { pitch: 0.34, boom: 2.3, up: 1.12 },
+      tick: function (J, dt) {
+        const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08; M.seen = J.near;
+        if (S.ok && !S.ok()) return true;
+        if (ph === 0) {
+          if (u <= 0) { k = spot(); from.copy(C); M.note = S.note(); }
+          look.copy(A);
+          if (!J.there || J.t < (low ? 0.3 : 0.16)) { if (!two) { J.r.to(P.x + S.fx * 0.3 + rx * 0.2, floor + (low ? 0.6 : 1.0), P.z + S.fz * 0.3 + rz * 0.2, rx, 0.5, rz, S.fx, -0.3, S.fz, "scoop"); C.copy(J.r.p); from.copy(C); } return false; }
+          u += dt / (two ? 0.30 : 0.26);
+          const e = smooth(u), lift = 0.05 * Math.sin(Math.PI * e);
+          if (two) { C.set(A.x, A.y + 0.03, A.z); both(J, C, lx, lz, S.fx, S.fz, 0.13 - 0.05 * e, "scoop"); }
+          else { C.copy(from).lerp(A, e); C.y += lift; single(J, C, rx, rz, "scoop", 0.045 * (1 - e) + 0.036); rest(J, low, P); }
+          if (u >= 1) {
+            got = S.take(k, J.actor) | 0; M.dollars = got; M.k = got > 0 ? k : 0; ph = 1; u = 0; sfx("paper", C.x, C.z);
+            if (!M.k) return true;
+            C.copy(A); from.copy(A);
+          }
+          return false;
+        }
+        u += dt / 0.40;
+        const e = smooth(u / 0.82), ax = P.x + S.fx * 0.14 + lx * 0.05, az = P.z + S.fz * 0.14 + lz * 0.05, ay = floor + (low ? 0.66 : 1.10);
+        C.set(lerp(from.x, ax, e), lerp(from.y, ay, e) + 0.07 * Math.sin(Math.PI * e), lerp(from.z, az, e));
+        if (two) both(J, C, lx, lz, S.fx, S.fz, 0.075, "clasp"); else { single(J, C, rx, rz, "clasp", 0.036); rest(J, low, P); }
+        b.look = u < 0.7 ? C : null;
+        const cols = M.k > 4 ? 2 : 1, q = smooth(u / 0.4);
+        for (let i = 0; i < M.k; i++) {
+          const c = i % cols, l = Math.floor(i / cols);
+          _t.set(C.x + lx * (c - (cols - 1) / 2) * 0.067, C.y - 0.02 + l * CBZ.BILL.thick(M.note), C.z + lz * (c - (cols - 1) / 2) * 0.067);
+          src[i].decompose(_p, _q2, _u); _p.add(C).sub(from);
+          mats[i].compose(_p.lerp(_t, q), _q2.slerp(_q.setFromEuler(_e.set(0, yaw, 0)), q), _s.set(1, 1, 1));
+        }
+        if (u >= 0.9 && got > 0) { purse(got); if (S.purse) S.purse(got); got = 0; M.dollars = 0; M.k = 0; }
+        if (u >= 1) { if (S.n() <= 0 || S.ok && !S.ok()) return true; ph = 0; u = 0; }
+        return false;
+      },
+      end: function (J, cut) {
+        const i = movers.indexOf(M); if (i >= 0) movers.splice(i, 1);
+        if (got > 0) { const d = got; got = 0; M.dollars = 0; MW.spill(C.x, C.y, C.z, d, { mats: mats.slice(0, M.k), note: M.note, unit: S.unit(), src: S.src || null, srcName: S.name, by: "player" }); }
+        if (o.done) o.done(null, cut, M);
+      },
+    });
+    if (J) { M.J = J; movers.push(M); }
+    return J;
+    function single(J, C, rx, rz, pose, w) { J.r.rate = 45; J.r.to(C.x + rx * w - S.fx * 0.05, C.y + 0.018, C.z + rz * w - S.fz * 0.05, rx, 0.35, rz, S.fx - rx * 0.25, -0.5, S.fz - rz * 0.25, pose); }
+    function rest(J, low, P) { if (low) J.l.knee(); else J.l.off(); }
+  };
+  function onTop(S) { return !!(S.pile && S.pile.on); }
+  function purse(n) { if (n > 0) { if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); else g.cash = (g.cash || 0) + n; sfx("cloth", CBZ.player.pos.x, CBZ.player.pos.z); } }
+  function both(J, C, lx, lz, fx, fz, w, pose) {
+    J.l.to(C.x + lx * w, C.y, C.z + lz * w, lx, 0.15, lz, fx - lx * 0.2, -0.4, fz - lz * 0.2, pose);
+    J.r.to(C.x - lx * w, C.y, C.z - lz * w, -lx, 0.15, -lz, fx + lx * 0.2, -0.4, fz + lz * 0.2, pose);
+  }
+
+  /* ============================================================
+     PRESS IT DOWN AND ZIP IT, AND GET IT ONTO A SHOULDER
+     ============================================================ */
+  // where he stands to work on it: beside its long side, on the side he is already
+  function beside(bag, pos, off) {
+    const s = Math.sin(bag.rot || 0), c = Math.cos(bag.rot || 0), dx = pos.x - bag.x, dz = pos.z - bag.z;
+    const side = dx * c - dz * s >= 0 ? 1 : -1, along = clamp(dx * s + dz * c, -0.10, 0.10);
+    return { x: bag.x + c * side * off + s * along, z: bag.z - s * side * off + c * along, yaw: Math.atan2(-c * side, s * side), side: side, s: s, c: c };
+  }
+  MW.shut = function (actor, bag, done) {
+    const V = CBZ.verbs, B = bags(), pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos;
+    if (!bag || bag.dead) return null;
+    if (!V || !V.work || !bag.mesh) { B.open(bag, false); if (done) done(bag, null); return null; }
+    const at = beside(bag, pos, 0.44), look = new V3(bag.x, bag.y + 0.2, bag.z);
+    let u = 0, ph = 0, hit = 0;
+    const p = new V3();
+    const on = function (x, y, z) { bag.mesh.updateMatrix(); return p.set(x, y, z).applyMatrix4(bag.mesh.matrix); };
+    const J = V.work(actor, {
+      key: "zip", at: at, calm: true, focus: new V3(bag.x, bag.y + 0.25, bag.z),
+      tick: function (J, dt) {
+        const b = J.body; b.kneel = 1; b.look = look; b.leanMax = 1.1;
+        if (bag.dead || bag.carried) return true;
+        if (!J.there) return false;
+        const sh = CBZ.moneyBagShape(B.fill(bag), !!bag.open), top = Math.max(sh.mouthY || 0, sh.top || 0) + 0.02, bx = -at.side;       // (away from him, in the bag's frame)
+        const nx = at.c * bx, nz = -at.s * bx;                                          // the same in the world
+        if (ph === 0) {                                                                  // twice, with his weight on it
+          u += dt / 0.62;
+          const beat = Math.abs(Math.sin(u * Math.PI * 2)), d = 0.05 - 0.075 * beat * Math.min(1, B.fill(bag) * 2.5);
+          for (let i = 0; i < 2; i++) { const h = i ? J.r : J.l, sg = (i ? -1 : 1) * at.side; on(0, top + d, sg * 0.13); h.to(p.x, p.y, p.z, 0, 1, 0, nx - at.s * sg * 0.3, -0.15, nz - at.c * sg * 0.3, "scoop"); }
+          b.lean = 0.35 + 0.18 * beat;
+          if (u > 0.2 && hit < 1 || u > 0.7 && hit < 2) { hit++; jolt(bag, -1.6); sfx("cloth", bag.x, bag.z, 0.8); }
+          if (u >= 1) { ph = 1; u = 0; sfx("cloth", bag.x, bag.z); }
+          return false;
+        }
+        u += dt / 0.52;                                                                  // the slider, end to end
+        const z = lerp(0.25, -0.26, smooth(u)) * at.side;                                 // (his left end to his right)
+        on(0, top - 0.006, 0.32 * at.side); J.l.to(p.x, p.y, p.z, 0, 1, 0, nx, -0.4, nz, "card");
+        on(0, top + 0.004, z); J.r.to(p.x, p.y, p.z, 0, 1, 0, nx, -0.5, nz, "card");
+        look.copy(p);
+        if (u > 0.55 && bag.open) { B.open(bag, false); jolt(bag, -0.6); }
+        return u >= 1;
+      },
+      end: function (J, cut) { if (!cut && bag.open) B.open(bag, false); if (done) done(bag, cut); },
+    });
+    if (!J && done) { B.open(bag, false); done(bag, null); }
+    return J;
+  };
+
+  /* The heave: bend to the handles, take the weight, swing it up and round onto
+     the shoulder. o.took runs when it leaves the ground; o.mount hangs it on
+     the body (and is where the swing ends); o.lost if he is stopped first. */
+  MW.heave = function (actor, bag, o) {
+    const V = CBZ.verbs, pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos, mesh = bag.mesh;
+    if (!V || !V.work || !mesh || !mesh.parent) return null;
+    const at = beside(bag, pos, 0.40), full = bags().fill(bag), h0 = new V3(), p = new V3(), P0 = new V3(), Q0 = new THREE.Quaternion(), T = new V3(), QT = new THREE.Quaternion(), S1 = new V3(), local = new THREE.Matrix4(), W = new THREE.Matrix4();
+    const reach = Math.hypot(at.x - pos.x, at.z - pos.z);
+    if (reach > 1.6) return null;
+    let ph = 0, u = 0, host = null, sack = bag.style === "sack";
+    const scale = mesh.scale.clone(), top = sack ? 0.40 : CBZ.moneyBagShape(full, false).top + 0.085, handle = function (z) { return p.set(0, top, z).applyMatrix4(mesh.matrix); };
+    const J = V.work(actor, {
+      key: "heave", at: at, calm: true, focus: new V3(bag.x, bag.y + 0.5, bag.z),
+      tick: function (J, dt) {
+        const b = J.body, P = J.B.pos, yaw = J.B.ch.group.rotation.y, fx = Math.sin(yaw), fz = Math.cos(yaw);
+        if (bag.dead) return true;
+        if (ph === 0) {
+          b.look = h0.set(bag.x, bag.y + 0.2, bag.z); b.leanMax = 1.25; b.drop = clamp(0.24 - (bag.y - (P.y || 0)) * 0.4, 0, 0.24);
+          if (!J.there && J.t < 1) return false;
+          u += dt / 0.34; mesh.updateMatrix();
+          const lift = 0.10 * (1 - smooth(u));
+          handle(-0.055 * at.side); J.r.to(p.x, p.y + lift, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, u > 0.7 ? "grip" : "scoop");
+          handle(0.055 * at.side); J.l.to(p.x, p.y + lift, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, u > 0.7 ? "grip" : "scoop");
+          if (u < 1) return false;
+          // it is off the ground: where it will hang, seen from his chest
+          P0.copy(mesh.position); Q0.copy(mesh.quaternion);
+          if (o.took) o.took();
+          const par = mesh.parent;
+          host = o.mount ? o.mount(mesh) : null;
+          if (host) { mesh.updateMatrix(); local.copy(mesh.matrix); }
+          if (mesh.parent !== par) par.add(mesh);
+          mesh.position.copy(P0); mesh.quaternion.copy(Q0); mesh.scale.copy(scale); mesh.visible = true;
+          ph = 1; u = 0; J.spec.keep = true; J.at = null; J.l.rate = J.r.rate = 60;
+          sfx("cloth", P0.x, P0.z);
+          return false;
+        }
+        const D = 0.62 + 0.34 * full; u += dt / D;
+        const v = Math.min(1, u);
+        // out of the legs, a breath under the weight, then up and round
+        const e = v < 0.45 ? 0.5 * smooth(v / 0.45) : 0.5 + 0.5 * smooth((v - 0.45) / 0.55);
+        const rx = -fz, rz = fx;                                                          // his right
+        if (host) { host.updateWorldMatrix(true, false); W.copy(host.matrixWorld).multiply(local); if (mesh.parent) W.premultiply(_m2.copy(mesh.parent.matrixWorld).invert()); W.decompose(T, QT, S1); } else { T.set(P.x + rx * 0.2, (P.y || 0) + 1.0, P.z + rz * 0.2); QT.copy(Q0); }
+        // floor, against the thighs, out past the right hip, the shoulder
+        const g1 = 0.34, y1 = (P.y || 0) + 0.50, a = e * 3;
+        const p1x = P.x + fx * g1, p1z = P.z + fz * g1, p2x = P.x + rx * 0.44 + fx * 0.20, p2z = P.z + rz * 0.44 + fz * 0.20, p2y = (P.y || 0) + 1.02;
+        const w0 = Math.pow(1 - e, 3), w1 = 3 * e * (1 - e) * (1 - e), w2 = 3 * e * e * (1 - e), w3 = e * e * e;
+        mesh.position.set(P0.x * w0 + p1x * w1 + p2x * w2 + T.x * w3, P0.y * w0 + y1 * w1 + p2y * w2 + T.y * w3, P0.z * w0 + p1z * w1 + p2z * w2 + T.z * w3);
+        mesh.quaternion.copy(Q0).slerp(QT, smooth((e - 0.3) / 0.7));
+        mesh.updateMatrix();
+        b.drop = 0.20 * (1 - smooth(v / 0.5)) + 0.05 * Math.sin(Math.PI * clamp((v - 0.78) / 0.22, 0, 1));
+        b.lean = lerp(0.42, -0.02, smooth(v / 0.62)); b.leanMax = 0.9; b.twist = -0.34 * Math.sin(Math.PI * smooth(v)); b.roll = 0.10 * Math.sin(Math.PI * clamp(v * 1.1 - 0.1, 0, 1));
+        b.look = v < 0.4 ? h0.copy(mesh.position) : null;
+        // the fingers go over the handles from his side: away from him, then inward as it comes round
+        const gx = lerp(fx, -rx, smooth((e - 0.35) / 0.4)), gz = lerp(fz, -rz, smooth((e - 0.35) / 0.4));
+        handle(-0.055 * at.side); J.r.to(p.x, p.y, p.z, -gx * 0.4, 0.9, -gz * 0.4, gx, -0.3, gz, "grip");
+        if (v < 0.52) { handle(0.055 * at.side); J.l.to(p.x, p.y, p.z, fx * 0.3, 0.95, fz * 0.3, fx, -0.3, fz, "grip"); }
+        else if (v < 0.86) { p.set(0, 0.02, -0.16).applyMatrix4(mesh.matrix); J.l.to(p.x, p.y, p.z, 0, -1, 0, rx, 0.3, rz, "open"); }       // under it, helping it up
+        else J.l.off();
+        return u >= 1;
+      },
+      end: function (J, cut) {
+        if (ph === 0 && cut) { if (o.lost) o.lost(cut); return; }
+        if (ph === 0) return;
+        if (o.up) o.up(cut);
+      },
+    });
+    return J;
+  };
+  // shut it if it is open, and up with it
+  MW.haul = function (actor, bag) {
+    const pl = !actor || actor.isPlayer || actor === CBZ.player, B = bags();
+    if (!bag || bag.dead) return null;
+    const up = function (b, cut) { if (!cut && !b.dead) { if (pl) B.pickup(b); else if (MW.crewTake) MW.crewTake(actor, b); } };
+    if (bag.open) return MW.shut(actor, bag, up);
+    up(bag, null);
+    return null;
+  };
+
+  MW.held = function (actor) {
+    let s = 0;
+    for (const M of movers) if (!actor || M.J && (M.J.actor === actor || actor.isPlayer && M.J.isP)) s += M.dollars;
+    return s;
+  };
+  MW.movers = movers;
+
+  // a hand round a stack: the fingers bent under it, the thumb along the top
+  // edge; and the same hand on its way there, half open
+  (function () {
+    const H = CBZ.fpHands;
+    if (!H || !H.POSES || H.POSES.clasp) return;
+    const th = [[-0.70, -0.30, -0.62], [-0.40, -0.52, -0.75], [-0.20, -0.62, -0.75]];
+    H.POSES.clasp = { flex: [[0.30, 0.52, 0.34], [0.28, 0.50, 0.32], [0.30, 0.52, 0.34], [0.34, 0.56, 0.36]], splay: 1.15, thumb: th, cup: 0.004, stub: 0 };
+    H.POSES.scoop = { flex: [[0.14, 0.32, 0.20], [0.16, 0.34, 0.22], [0.20, 0.38, 0.24], [0.26, 0.42, 0.28]], splay: 1.1, thumb: th, cup: 0.003, stub: 0 };
+  })();
+
+  CBZ.onUpdate && CBZ.onUpdate(91.7, function (dt) {
+    dt = Math.min(0.1, Math.max(0, dt || 0));
+    if (air.length) stepAir(dt);
+    if (soft.length) stepSoft(dt);
+    if (falling.length) stepFalling(dt);
+    if (slips.length) stepNotes(dt);
+    draw();
+  });
+})();

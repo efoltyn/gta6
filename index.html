@@ -804,6 +804,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/eyes.js?v=rounds1013+blood1224"></script>
 <script src="src/systems/vitals.js?v=blood7+fall1208+corpse1213b+blood1225a"></script>
 <script src="src/systems/verbs_pickup.js?v=people1+arms1208+motion1226"></script>
+<!-- A BODY AT A JOB (CBZ.verbs.work): both hands and the stance, for as long as
+     it takes: a dial, a handwheel, a shelf of money into a bag. -->
+<script src="src/systems/verbs_work.js?v=heist1227"></script>
 <script src="src/entities/career_build.js?v=build1226+career1226"></script>
 <script src="src/entities/player.js?v=look1123+career1226"></script>
 <script src="src/entities/coins.js"></script>
@@ -2205,6 +2208,16 @@ document.body.appendChild(b);}}catch(e){}})();
      cash cart, the counting table, safe deposit boxes, the rate board. Drawn
      into the store fixture kit (gunstore.js) by bank.js, at call time. -->
 <script src="src/city/bank_fitout.js?v=clock1224+regbag1208+cash1210+freedom1226"></script>
+<!-- MONEY IN SOMEBODY'S HANDS (CBZ.moneyWork): a shelf, a safe or a counter
+     into a bag and out of one, zipping it, getting it onto a shoulder. -->
+<script src="src/city/moneywork.js?v=heist1227"></script>
+<!-- A DOOR WITH BOLTS IN IT, AND THE HANDS ON IT (CBZ.boltwork): strongroom and
+     safe doors, dialled, keyed, pried, drilled, blown; what is on a safe's shelves. -->
+<script src="src/city/boltwork.js?v=heist1227"></script>
+<!-- A MONEY DRAWER, AND THE HANDS IN IT (CBZ.tillWork): the body of every shop
+     till's and teller's drawer, and whoever's it is emptying it on the counter. -->
+<script src="src/city/tillwork.js?v=heist1227"></script>
+<script src="src/city/heldroom.js?v=heist1227"></script>
 <!-- THE PEOPLE BEHIND THE COUNTER (city/keepers.js): the brain a shop vendor
      and a posted bank body run at their post (peds.js think() asks it first),
      and the bank gunpoint rows (Open the vault, Empty the drawer). After
