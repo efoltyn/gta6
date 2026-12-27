@@ -190,6 +190,26 @@
     POSES["trig" + n] = { wrap: R, flex: [[0.62, 0.62, 0.30]], thumb: T_ALONG, cup: 0.005, stub: 0 };
     POSES["hold" + n] = { wrap: R, thumb: T_ALONG, cup: 0.006, stub: 0 };
   });
+  /* THINGS CARRIED (entities/carry.js). hookNN: a handle, a strap, the neck of a sack, the
+     fingers right round it and the thumb over them (NN: its radius in the hand's own mm).
+     ledge: the underside of a box, the palm on its side, the fingers under it, the thumb up
+     the side. neck: the neck of a bottle that hangs from thumb and two fingers. cig: a
+     cigarette between the first two. */
+  const HOOK_RADII = [0.006, 0.009, 0.012, 0.016, 0.021, 0.028, 0.037];
+  HOOK_RADII.forEach(function (R) {
+    const o = 0.034 + 2 * R;                                     // how far the outside of the closed fingers lies under the palm
+    POSES["hook" + Math.round(R * 1000)] = { wrap: R, cup: 0.006, stub: 0,
+      thumb: [[-0.019, -0.013 - R, -0.038], [0.010, -(o - 0.020 - R), -0.024], [0.026, -0.004, -0.008]] };
+  });
+  POSES.ledge = { flex: [[1.24, 0.20, 0.12], [1.27, 0.20, 0.12], [1.30, 0.20, 0.12], [1.32, 0.20, 0.12]], thumb: [[-0.74, -0.05, -0.67], [-0.50, -0.02, -0.86], [-0.40, 0, -0.92]], cup: 0.002, stub: 0 };
+  POSES.neck = { flex: [[0.12, 0.20, 0.12], [0.14, 0.22, 0.12], [0.95, 1.25, 0.70], [1.10, 1.40, 0.75]], thumb: [[-0.017, -0.028, -0.028], [0.008, -0.018, -0.026], [0.014, -0.001, -0.023]], cup: 0.003, stub: 0 };
+  POSES.cig = { flex: [[0.20, 0.26, 0.14], [0.26, 0.30, 0.16], [0.62, 0.80, 0.40], [0.72, 0.90, 0.45]], thumb: T_REST, cup: 0.003, stub: 0 };
+  const LEDGE = [0, -0.0165, -0.084], NECK = [-0.020, -0.032, -0.100], CIG_AT = [-0.019, -0.015, -0.148];
+  function hookPose(R) {
+    let best = HOOK_RADII[0];
+    for (let i = 1; i < HOOK_RADII.length; i++) if (Math.abs(HOOK_RADII[i] - R) < Math.abs(best - R)) best = HOOK_RADII[i];
+    return "hook" + Math.round(best * 1000);
+  }
   // the hold pose of `kind` ("trig" | "hold") whose wrap radius is nearest R (hand metres)
   function holdPose(kind, R) {
     let best = HOLD_RADII[0];
@@ -259,12 +279,16 @@
        plant  the palm's contact plane (heel + finger pads)
        point  the index finger's pad, at the very tip of the straight finger
        card   the pinch a card is held in
+       ledge  the edge of a box the fingers are under; neck  the axis of a bottle's; cig  a cigarette's
        a wrap pose (grip, wheel, support...)  the axis of what it closes round */
   let _pointTip = null;
   function contactOf(p, out) {
     out = out || new THREE.Vector3();
     if (p === "plant" || p == null) return out.set(PLANT_CONTACT[0], PLANT_CONTACT[1], PLANT_CONTACT[2]);
     if (p === "card") return out.set(CARD_PINCH[0], CARD_PINCH[1], CARD_PINCH[2]);
+    if (p === "ledge") return out.set(LEDGE[0], LEDGE[1], LEDGE[2]);
+    if (p === "neck") return out.set(NECK[0], NECK[1], NECK[2]);
+    if (p === "cig") return out.set(CIG_AT[0], CIG_AT[1], CIG_AT[2]);
     if (p === "point") {
       if (!_pointTip) {
         const f = FINGERS[0], ch = resolvePose("point")._joints.fingers[0];
@@ -2330,7 +2354,7 @@
     orientGrip, orientAlong, makeArm, poseArm, dressOf, resolvePose,
     bodyArmLens, bodyHandK, bodyTwin, bodyHandMaterial, bodyArmSource, bodyShoulder,
     grasp, graspHand, regraspWithSolids, graspOnSolids, fireGraspSpec, supportGraspSpec, registerPose,
-    solidsOf, solidsSdf, prismSdf, holdPose, slabHold, HOLD_RADII, TORCH, torchMount,
+    solidsOf, solidsSdf, prismSdf, holdPose, hookPose, slabHold, HOLD_RADII, HOOK_RADII, TORCH, torchMount,
     math: { solveElbow, flexForWrap, fingerChain, segDist, clampFore, foreHalf, stubRings },
     WRIST, STUB_LATHE, FORE_NOM, FORE_DOME, CUFF_PROFILE,
     ELBOW: { R: ELBOW_R, W: ELBOW_W, H: ELBOW_H }, UPPER_R0, UPPER_R1,

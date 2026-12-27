@@ -754,7 +754,7 @@
   function speakArm(ch) {
     const p = ch.pose && ARM_HAS[ch.pose], one = ch._stHk > 0 && ch._stA && !(ch._stA.la && ch._stA.ra) ? (ch._stA.la ? 1 : -1) : 0;
     if (p === 2) return 0;
-    let no = p || one; const H = ch.handCarry; if (H) no = H.side === "r" ? -1 : 1;
+    let no = p || one; if (ch._carry) { const l = CBZ.carry.busy(ch, "l"), r = CBZ.carry.busy(ch, "r"); if (l && r) return 0; if (l || r) no = r ? -1 : 1; }
     if (ch.badArm) no = ch.badArm;
     return no === -1 ? 1 : -1;
   }
@@ -812,6 +812,8 @@
   POSES.groove = POSES.danceB;
 
   CBZ.charPoses = POSES;
+  // his measures with the edges of what he wears; the lips of this face; the arm that hangs (entities/carry.js)
+  CBZ.charMeasure = measured; CBZ.charMouthAt = mouthAt; CBZ.charArmRest = armRest;
   // where a rig's fist grip is, world (crowdgpu.js measures a held prop's
   // place from the bake rig with it, so the instanced copy holds it there)
   CBZ.charGripAt = function (ch, arm, out) { return gripAt(ch, arm, out) ? out : null; };
