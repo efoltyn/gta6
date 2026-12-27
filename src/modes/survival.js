@@ -306,6 +306,7 @@
         // player first and comes back through here with what it decided
         if (CBZ.disasterHurt && CBZ.disasterHurt.active() && !CBZ.disasterHurt.passing()) { CBZ.disasterHurt(dmg, imp || cause || null); return; }
         if (g.invuln > 0) return;
+        if (CBZ.survKit && CBZ.survKit.soften) dmg = CBZ.survKit.soften(dmg, cause);      // a mask against the ash, a blanket against the cold
         CBZ.player.hp -= dmg;
         if (CBZ.player.hp <= 0) { surv._lastImp = imp || null; killPlayer(cause || "eliminated"); }
       } else {

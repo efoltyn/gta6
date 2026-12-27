@@ -1317,7 +1317,7 @@
     S.vx = (P.pos.x - px - carX) / fdt; S.vz = (P.pos.z - pz - carZ) / fdt;
 
     // 4. VERTICAL — a damped buoyancy oscillator around the live surface.
-    const vin = CFG.WATER_DIVE === false ? 0 : verticalInput();
+    const vin = CFG.WATER_DIVE === false ? 0 : P._lifeJacket ? Math.max(0, verticalInput()) : verticalInput();      // (there is no diving in a life jacket)
     S.diving = vin < 0;
     // The body is neutral at the tread line, so with no input it rides there
     // and from depth it rises back at ~0.6 m/s; Space adds the kick up (it
@@ -1326,6 +1326,7 @@
     const limp = !!(P.unconscious || P.ko);
     let buoy = limp ? LIMP_BUOY : SURFACE_BUOY;
     if (S.diving) buoy *= DIVE_BUOY;                       // lungs emptied, kicking down
+    if (P._lifeJacket) buoy *= 1.22;
     S.sinking = limp;
     S.vy += G_WATER * (buoy * sub - 1) * fdt;
     if (vin < 0 && S.vy > -DIVE_SPEED) S.vy = Math.max(-DIVE_SPEED, S.vy - DIVE_ACCEL * fdt);
@@ -1485,7 +1486,7 @@
     if (P.breathMax !== BREATH_MAX) P.breathMax = BREATH_MAX;
     // Only the HEAD costs air. The band around the waterline is graded so
     // spluttering in the chop half-drains instead of flipping a switch.
-    const headY = P.pos.y + EYE_H;
+    const headY = P.pos.y + EYE_H + (P._lifeJacket ? 0.5 : 0);      // (it holds his mouth up out of the chop)
     const headSub = clamp01((surf - headY) / 0.35);
     S.headUnder = headSub > 0.5;
     if (headSub > 0) {
@@ -1541,7 +1542,7 @@
   // cancel the 14/s idle regen so a long crossing is genuinely draining.
   function tireStep(P, dt, hard) {
     if (CFG.WATER_BREATH === false || P.stamina == null) return;
-    if (hard) return;                       // the sprint drain already owns this
+    if (hard || P._lifeJacket) return;      // the sprint drain already owns this
     P.stamina = Math.max(0, P.stamina - SWIM_TIRE * dt);
   }
 

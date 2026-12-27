@@ -292,6 +292,9 @@
       } else if (kind === "diesel") {
         for (let i = 0; i < 2; i++) { const o = A.createOscillator(); o.type = "sawtooth"; o.frequency.value = 34 + i * 1.7; o.connect(f); o.start(); W.src.push(o); }
         f.type = "lowpass"; f.frequency.value = 210; W.gain = 0.34; W.ref = 11;
+      } else if (kind === "voice") {                 // somebody reading the news on a small speaker, through a wall
+        for (let i = 0; i < 2; i++) { const o = A.createOscillator(); o.type = "sawtooth"; o.frequency.value = 118 * (i ? 2.01 : 1); o.connect(f); o.start(); W.src.push(o); }
+        f.type = "bandpass"; f.frequency.value = 900; f.Q.value = 1.5; W.gain = 0.20; W.ref = 3.6; W.syl = 0; W.open = 0;
       } else {                                       // two detuned horns on one motor
         for (let i = 0; i < 2; i++) { const o = A.createOscillator(); o.type = kind === "mast" ? "square" : "sawtooth"; o.frequency.value = 400; o.connect(f); o.start(); W.src.push(o); }
         f.type = "lowpass"; f.frequency.value = kind === "mast" ? 1100 : 2300; W.gain = kind === "mast" ? 0.20 : 0.13; W.ref = kind === "mast" ? 34 : 20;
@@ -309,8 +312,14 @@
       const live = g.state === "playing" && C.on();
       if (W.out && A && cam) {
         const dx = W.x - cam.position.x, dz = W.z - cam.position.z, d = Math.hypot(dx, dz);
-        const k = live ? W.level * W.gain / (1 + (d / W.ref) * (d / W.ref)) : 0;
-        W.out.gain.setTargetAtTime(k, A.currentTime, 0.09);
+        let k = live ? W.level * W.gain / (1 + (d / W.ref) * (d / W.ref)) : 0;
+        if (W.kind === "voice") {                    // syllables: an open mouth, a shut one, a breath after a few of them, the pitch falling toward it
+          W.syl -= dt;
+          if (W.syl <= 0) { W.n = (W.n || 0) + 1; W.open = W.n % 9 === 0 ? 0 : W.open > 0.3 ? 0.12 : 0.65 + 0.35 * Math.random(); W.syl = W.n % 9 === 0 ? 0.32 : W.open > 0.3 ? 0.10 + 0.09 * Math.random() : 0.045;
+            const p = 126 - 3.2 * (W.n % 9) + 9 * Math.random(); for (let k2 = 0; k2 < W.src.length; k2++) W.src[k2].frequency.setTargetAtTime(p * (k2 ? 2.01 : 1), A.currentTime, 0.03); W.f.frequency.setTargetAtTime(520 + 1150 * Math.random(), A.currentTime, 0.025); }
+          k *= W.open;
+        }
+        W.out.gain.setTargetAtTime(k, A.currentTime, W.kind === "voice" ? 0.018 : 0.09);
         if (W.pan) { const e = cam.matrixWorld.elements; W.pan.pan.setTargetAtTime(clamp((dx * e[0] + dz * e[2]) / (d + 4), -0.85, 0.85), A.currentTime, 0.1); }
         if (W.kind === "wail") {                    // the American wail: up in a second and a half, down in three
           const u = (W.t % 4.4) / 4.4, q = u < 0.34 ? C.smooth(u / 0.34) : 1 - C.smooth((u - 0.34) / 0.66);

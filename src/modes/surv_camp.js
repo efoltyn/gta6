@@ -100,6 +100,8 @@
     for (const z of [-0.60, -0.44, -0.28]) B.ball(0.075, -0.05, 0.815, z, 0xb67a3c, 0.62);
     B.box(0.02, 0.008, 0.24, 0.14, 0.785, -0.44, 0xc8ccd0);
     B.cyl(0.14, 0.17, -0.12, 0.845, -0.02, 0x5b6066); B.cyl(0.15, 0.015, -0.12, 0.935, -0.02, 0x7a8086);
+    // the radio (modes/surv_warn.js)
+    B.box(0.11, 0.17, 0.26, 0.20, 0.845, 1.00, 0x3a4348); B.cyl(0.060, 0.006, 0.257, 0.835, 1.045, 0x15181a, 0, 0, Math.PI / 2); B.box(0.006, 0.05, 0.08, 0.257, 0.865, 0.93, 0xc9c4a0); B.rod(0.004, 0.20, 0.93, 0.90, 0.17, 1.33, 0.80, 0xb9bec0);
     return B.mesh();
   }
   /* the canvas: a ridge along its length, sagging between the poles, a deep hem.
@@ -176,6 +178,7 @@
     CBZ.colliderAdd ? CBZ.colliderAdd({ minX: t[0] - 0.4, maxX: t[0] + 0.4, minZ: t[1] - 1.15, maxZ: t[1] + 1.15, y0: ty, y1: ty + 0.78, _camp: true }) : 0;
     S.cup = { x: t[0] + TABLE.cup[0], y: ty + TABLE.cup[1] + 0.05, z: t[1] + TABLE.cup[2] };
     S.bread = { x: t[0] + TABLE.bread[0], y: ty + TABLE.bread[1] + 0.03, z: t[1] + TABLE.bread[2] };
+    S.radio = { x: t[0] + 0.2, y: ty + 0.95, z: t[1] + 1.0 };
     S.drop = at(4.15, 1.7);                                         // where a trolley is brought up to: the end of the awning
     // the kerb outside: the ambulance nearest the awning, the engine behind her
     const kerb = q.street - 2.35;
