@@ -214,6 +214,7 @@
         L(.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,0,.3,.045],[0,-.24,.3,.045],[.16,.12,.045,.2],[.16,-.12,.045,.2]]);L(0,[[-.16,-.03,.045,.46],[.16,-.03,.045,.46],[0,.22,.3,.045],[0,-.02,.3,.045]]);L(-.68,[[-.15,0,.045,.5],[0,.24,.3,.045],[0,.01,.3,.045],[.16,.12,.045,.2],[.13,-.13,.045,.24]]);}
       F.lightAt(A,l.cx+nx*(deep+1.4)+tx*side*run,y-.6,l.cz+nz*(deep+1.4)+tz*side*run,0);
     });
+    F.brushAgain?.(mine);
     // ---- who is about
     const post=(id,x,z,face,o)=>C.cityStaffPost&&C.cityStaffPost(Object.assign({venue:"frontier"+town.id,id:"frontier"+town.id+":"+id,x,z,face,near:150,far:260},o));
     if(C.cityStaffVenue)C.cityStaffVenue("frontier"+town.id,{stations:(D.people||[]).length+2,note:"the people about in "+town.name});
