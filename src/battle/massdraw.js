@@ -146,13 +146,13 @@ CBZ.massDraw = (function () {
       // (the camouflage tile is drawn as it is written: its mean must not be decoded either, or the army is black from forty metres. 0.8: folds and pouches)
       U = { torso: shade(cl.shirt, lf * 0.8), arms: shade(cl.sleeve, lf * 0.8), legs: shade(cl.pants, lf * 0.8), shoes: K.lin(cl.shoes) };
     }
-    let skin = 0xc9a07a, hair = 0x2a1f18;
+    let skin = 0xc9a07a, hair = 0x2a1f18, cut = null, her = null;
     const v = i * 2 + (team === "red" ? 0 : 1);
-    if (CBZ.heritageRoll) { try { const h = CBZ.heritageRoll(null, "cast|" + tr.role + "|" + v); if (h) { skin = h.skin; hair = h.hair; } } catch (e) {} }
-    const key = skin + "|" + hair + "|" + U.torso + "|" + U.legs + "|" + U.arms + "|" + U.shoes;
+    if (CBZ.heritageRoll) { try { const h = CBZ.heritageRoll(null, "cast|" + tr.role + "|" + v); if (h) { skin = h.skin; hair = h.hair; cut = h.hairStyle; her = h.heritage; } } catch (e) {} }
+    const key = skin + "|" + hair + "|" + cut + "|" + her + "|" + U.torso + "|" + U.legs + "|" + U.arms + "|" + U.shoes;
     let lk = cache.get(key);
     if (lk == null) {
-      lk = G.look({ build: "m", skin: skin, hair: hair, shirt: U.torso, sleeve: U.arms != null ? U.arms : U.torso,
+      lk = G.look({ build: "m", skin: skin, hair: hair, hairStyle: cut, heritage: her, shirt: U.torso, sleeve: U.arms != null ? U.arms : U.torso,
         pants: U.legs != null ? U.legs : 0x3a4152, shoes: U.shoes != null ? U.shoes : 0x2a2622 });
       cache.set(key, lk);
     }

@@ -212,7 +212,7 @@
     "\t\t#else\n\t\tif ( cbzHA < 0.5 ) discard;\n\t\t#endif\n\t}\n" +
     "\tfloat lum = dot( c, vec3( 0.30, 0.59, 0.11 ) ), fair = smoothstep( 0.06, 0.40, lum );\n" +
     // (light goes through many hairs before it comes out again, and is the more their colour for it: brown in the sun is no khaki)
-    "\tvec3 hue = c / max( max( c.r, max( c.g, c.b ) ), 0.004 ); \n\tfloat sat = 1.0 - min( hue.r, min( hue.g, hue.b ) ); c *= pow( hue, vec3( 0.42 - 0.32 * smoothstep( 0.52, 0.70, sat ) ) ) * 1.05;\n" +
+    "\tvec3 hue = c / max( max( c.r, max( c.g, c.b ) ), 0.004 ); \n\tfloat sat = 1.0 - min( hue.r, min( hue.g, hue.b ) ); c *= pow( hue, vec3( 0.24 - 0.18 * smoothstep( 0.52, 0.70, sat ) ) ) * 1.04;\n" +
     // (grey hair is white hairs among dark ones)
     "\tfloat grey = fair * ( 1.0 - smoothstep( 0.10, 0.32, sat ) ) * ( 1.0 - 0.6 * cbzHFar );\n" +
     "\tc *= 1.0 - grey * ( 0.10 + 0.34 * smoothstep( 0.50, 0.85, mix( cbzH.a, 1.0 - cbzH.g, cbzCrop ) ) );\n" +

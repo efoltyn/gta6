@@ -951,19 +951,23 @@
     const was = SEED, f = who ? CBZ.residents.face(who.h, who.i) : null; if (f) SEED = (Math.imul(f.seed, 2654435761) ^ 0x51eec5) >>> 0;
     try { return dressed(kind, fem, kid, f ? mixOf(who.h) : mix, f ? 13 : h, f); } finally { if (f) SEED = was; }
   }
-  // skin and hair of one person, of two numbers (entities/heritage.js): dark hair on a dark face, and grey on one head in nine
-  const COLOURS = { skin: 0, hair: 0 };
+  // skin and hair of one person, of two numbers (entities/heritage.js): dark hair on a dark face, and grey on one head in nine; whose they are, and his cut
+  const COLOURS = { skin: 0, hair: 0, heritage: null };
   function coloursOf(profile, a, b) {
     const T = profile || !CBZ.townLook ? null : CBZ.townLook(a, b < 0.89 ? b / 0.89 : 0.5, true);
     COLOURS.skin = profile ? profile.skin(a) : T ? T.skin : 0xba8b6f; COLOURS.hair = b >= 0.89 ? (b < 0.96 ? 0x55524e : 0xb9b1a6) : profile ? profile.hair(b / 0.89) : T ? T.hair : 0x1a1410;
     if (profile && b < 0.89 && CBZ.cityHairColorFor) COLOURS.hair = CBZ.cityHairColorFor(COLOURS.hair, COLOURS.skin, (b * 37) % 1);
+    COLOURS.heritage = T ? T.heritage : CBZ.heritageLike ? CBZ.heritageLike(COLOURS.skin, COLOURS.hair, Math.floor(a * 65536)) : null;
     return COLOURS;
+  }
+  function cutOf(fem, kid, a, b) {
+    return CBZ.hairPick ? CBZ.hairPick({ heritage: COLOURS.heritage, skin: COLOURS.skin, fem: fem, age: kid ? 9 : b >= 0.96 ? 70 : b >= 0.89 ? 57 : 32, roll: Math.floor(a * 65536) ^ Math.floor(b * 65536) << 15 }) : null;
   }
   function dressed(kind, fem, kid, mix, h, f) {
     // Visitors use this street's mix, residents keep their own even when dressed at home.
     // Keep the same two random draws for anonymous walkers and none for named residents.
     const profile = f ? f.profile : mix.profile, a = f ? f.a : rnd(), b = f ? f.b : rnd();
-    const skin = coloursOf(profile, a, b).skin, hair = COLOURS.hair;
+    const skin = coloursOf(profile, a, b).skin, hair = COLOURS.hair, cut = cutOf(fem, kid, a, b), her = COLOURS.heritage;
     if (f) kind = KIND.SOLO;
     let shirt, pants, shoes = rnd() < 0.3 ? 0xd8d8d8 : 0x2b2b2b, sleeve;
     const night = inH(h, 20, 5);
@@ -979,7 +983,7 @@
     else if (mix.o > 0.6 && mix.s < 0.2) { shirt = rnd() < 0.5 ? pick(WORKGEAR) : pick(CASUAL); pants = pick(PANTS); sleeve = shirt; }
     else { shirt = rnd() < 0.25 && mix.s > 0.3 ? pick(BRIGHT) : pick(CASUAL); pants = rnd() < 0.5 ? pick(JEANS) : pick(PANTS); sleeve = rnd() < 0.45 ? skin : shirt; }
     // (a child far off is never the grown woman's body made small)
-    return lookId({ build: fem && !kid ? "f" : "m", skin: skin, shirt: shirt, pants: pants, hair: hair, shoes: shoes, sleeve: sleeve });
+    return lookId({ build: fem && !kid ? "f" : "m", skin: skin, shirt: shirt, pants: pants, hair: hair, shoes: shoes, sleeve: sleeve, hairStyle: cut, heritage: her });
   }
 
   // ================================================================ clips
@@ -2377,9 +2381,9 @@
       const opts = { kind: "civilian", allowVisibleSpawn: true, _street: true, gender: build === "f" ? "f" : build === "kid" ? (rnd() < 0.5 ? "f" : "m") : "m" };
       if (build === "kid") opts.age = 6 + ((rnd() * 4) | 0);
       /* THE ONE WHO WALKS UP IS THE ONE YOU SAW. A row is drawn as the baked man or woman
-         (short hair, long hair, an ordinary build); the body for it had a haircut, a height
-         and a girth of its own by the dice, so sixteen metres off people changed before your
-         eyes: bald, a head taller, twice as wide. He has the row's hair, builds that look the
+         (an ordinary build); the body for it had a haircut, a height and a girth of its own
+         by the dice, so sixteen metres off people changed before your eyes: bald, a head
+         taller, twice as wide. He gets the row's own cut (paintRig), builds that look the
          same from there, and the row its own height, for which the nearest body is taken. */
       opts.hairStyle = opts.gender === "f" ? "long" : "short";
       if (build !== "kid") { opts.physique = pick(["average", "average", "slim", "athletic", "stocky"]); opts.stature = 0.95 + rnd() * 0.1; }
@@ -2425,7 +2429,7 @@
     // his skin: painted AND recorded (ch.skinTone), or the first hit snaps
     // the face back to the pooled rig's placeholder tan (CBZ.charSetSkin)
     if (CBZ.charSetSkin) CBZ.charSetSkin(ch, L.skin);
-    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, { skin: L.skin, hair: L.hair, bodySeed: look * 40503 });       // (and a face that goes with it)
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(ch, { skin: L.skin, hair: L.hair, heritage: L.heritage || undefined, years: { 0x55524e: 1, 0xb9b1a6: 2 }[L.hair] | 0, bodySeed: look * 40503 });       // (and a face that goes with it)
     ped.skin = L.skin;
     C.dressRig(ch, look);
     if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);

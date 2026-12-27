@@ -43,7 +43,7 @@
     const skin=o.skin!=null?o.skin:p.skin,arms=c.arms!=null?c.arms:shirt;
     p._farFit=fit;p._farSize=ch&&ch.profile&&o.age!=null&&o.age<18&&ch.hipY>0?Math.max(.42,Math.min(1,ch.hipY/.95)):p._farSize||(o.age!=null&&o.age<18?.45+.55*Math.min(1,o.age/18):1);
     return p._farLook=C.crowdGPU.look({build:o.build==="f"?"f":"m",skin,shirt,pants:c.legs!=null?c.legs:co&&co.legs!=null?co.legs:o.legs,
-      hair:/bald|shaved/i.test(o.hairStyle||"")?skin:o.hair,shoes:c.shoes!=null?c.shoes:o.shoes,sleeve:c.forearms!=null?c.forearms:o.shortSleeve&&!fit?skin:arms});
+      hair:/^(bald|shaved)$/i.test(o.hairStyle||"")?skin:o.hair,hairStyle:ch&&C.charHairStyle&&C.charHairStyle(ch)||o.hairStyle,heritage:o.heritage,shoes:c.shoes!=null?c.shoes:o.shoes,sleeve:c.forearms!=null?c.forearms:o.shortSleeve&&!fit?skin:arms});
   }
   // what changes his outline: his hat (off his head, his outfit's record or what he was made with), and a long gun, on his back or in his hands
   const BRIM=/campaign|cowboy|fedora|trilby|sun|bucket|firehat|boonie|straw|safari/i;

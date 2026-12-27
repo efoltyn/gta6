@@ -2238,12 +2238,14 @@
      hair's own shader (city/vehicles.js, entities/crowdgpu.js).
      HATS press a clone of this down (headwear.js compressHair); what hangs is
      attached below the crown, so it shows under a brim. */
-  // (long: it stands off the head, 2 it hangs below the neck, so a tied cloth goes over it, not on it; hat: what it is worn as under a crown)
+  // (long: it stands off the head, 2 it hangs below the neck, so a tied cloth goes over it, not on it; hat: what it is worn as under a crown;
+  // far: the outline it has in the crowd, on the man's body, on the woman's: entities/crowdgpu.js BODIES)
   const HAIR_STYLES = {
-    buzz: {}, short: {}, crop: {}, fade: {}, messy: {}, slick: {}, swept: {}, receding: {}, balding: {},
-    bob: { long: 1 }, pixie: {}, long: { long: 2 }, straight: { long: 2 }, waves: { long: 2 }, pony: { long: 2, hat: "ponylow" }, ponylow: { long: 2 },
-    bun: { long: 1, hat: "lowbun" }, lowbun: { long: 1 }, pigtail: { long: 1 },
-    afro: { long: 1, hat: "curly" }, curly: {}, curls: { long: 2 }, locs: { long: 2 }, braids: { long: 2 }, cornrows: {},
+    buzz: { far: "buzz pixie" }, short: { far: "short pixie" }, crop: { far: "short pixie" }, fade: { far: "buzz pixie" }, messy: { far: "short pixie" }, slick: { far: "short pixie" }, swept: { far: "short pixie" },
+    receding: { far: "short pixie" }, balding: { far: "balding pixie" },
+    bob: { long: 1, far: "bob bob" }, pixie: { far: "short pixie" }, long: { long: 2, far: "long long" }, straight: { long: 2, far: "long long" }, waves: { long: 2, far: "long long" },
+    pony: { long: 2, hat: "ponylow", far: "long bun" }, ponylow: { long: 2, far: "long bun" }, bun: { long: 1, hat: "lowbun", far: "long bun" }, lowbun: { long: 1, far: "long bun" }, pigtail: { long: 1, far: "long bun" },
+    afro: { long: 1, hat: "curly", far: "afro afro" }, curly: { far: "curly afro" }, curls: { long: 2, far: "long curls" }, locs: { long: 2, far: "long long" }, braids: { long: 2, far: "long long" }, cornrows: { far: "buzz bun" },
   };
   /* WHO WEARS WHAT. GROWS: how hair grows, by heritage, in parts of straight, wavy, curly, coily. WORN: the cuts it is worn in,
      by how it grows and by whom: m and f grown, 5 past fifty, 6 past sixty-five, t in their teens, c children. LIKES: what a

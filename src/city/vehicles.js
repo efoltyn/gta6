@@ -2956,7 +2956,7 @@
   function occLook(c, seat) {
     if (CBZ.stickLook || !seat || seat.variant == null || !seat.blob) return null;
     const hint = occVisualHint(c), L = (hint && OCC_SVC_PROFILES[hint]) || OCC_CIV_PROFILES, p = L[((seat.variant | 0) & 0x7fffffff) % L.length]; if (!p) return null;
-    return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
+    return { f: p.f === "f", build: p.f === "f" ? "f" : "m", skin: OCC_SKINS[p.sk % OCC_SKINS.length], hair: OCC_HAIRS[p.hr % OCC_HAIRS.length], hairStyle: p.hs, shirt: p.c1, pants: p.pn != null ? p.pn : 0x262a33 };
   }
   function occPromoteSeat(c, seat) {
     if (seat.ped || !CBZ.npcLife) return false;
