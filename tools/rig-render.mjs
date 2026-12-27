@@ -69,7 +69,7 @@ export function loadPeople(extra) {
   ctx.addEventListener = () => {}; ctx.requestAnimationFrame = () => 0;
   ctx.CBZ = { CONFIG: {}, game: { mode: "city" }, npcs: [], onUpdate() {}, onAlways() {}, onReset() {}, onModeEnter() {} };
   ctx.CBZ.tattoo = { lazy: false };
-  for (const f of FILES.concat(extra || [])) vm.runInContext(read(f), ctx, { filename: f });
+  for (const f of FILES.concat(extra || [])) { let src; try { src = read(f); } catch (e) { if (process.env.RIG_SRC && e.code === "ENOENT") continue; throw e; } vm.runInContext(src, ctx, { filename: f }); }      // (an older tree has not every file)
   return ctx;
 }
 

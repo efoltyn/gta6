@@ -836,6 +836,18 @@
       }
       if (turned && us.kind === "legUp" && CBZ.footwear) CBZ.footwear.shin(grp);      // (a bare shin ends at the ankle, a trouser on the shoe)
     }
+    // the top of the trousers, or a brief over bare thighs (or over cloth of another colour)
+    const pv = s.pelvis && s.pelvis[0], ps = pv && pv.userData.torsoPart, lg = s.legs && s.legs[0];
+    if (ps && !ps.S.kid && lg) {
+      const hex = (m) => (m.userData.limbPaint || !m.material || m.material.map || !m.material.color ? null : m.material.color.getHex()), a = hex(pv), b = hex(lg);
+      recut(pv, { brief: a != null && (inSkin(lg, skin) || (b != null && a !== b && a !== skin)) });
+    }
+    // a neck that shows its skin has a neckline under it; a top without sleeves its own armholes
+    const co = s.collar && s.collar[0], ch0 = s.torso && s.torso[0], ts = ch0 && ch0.userData.torsoPart, bareNeck = !!(co && inSkin(co, skin));
+    if (ts && !ts.S.kid) {
+      recut(co, { bare: bareNeck });
+      recut(ch0, { crew: bareNeck && co.visible !== false, close: !!(p.la && inSkin(p.la.userData.main, skin) && !inSkin(ch0, skin)), crop: !!(s.torso[1] && inSkin(s.torso[1], skin) && !inSkin(ch0, skin)) });
+    }
     for (const m of (s.torso || []).concat(s.collar || [])) {
       const sp = m && m.userData.torsoPart;
       if (!sp || sp.skin == null) continue;
@@ -3801,12 +3813,12 @@
       if (!f) c -= (0.12 + 0.50 * S.mus) * gss(x, 1.15) * sm01((h - 34) / 4) * sm01((54 - h) / 6);
       // the collarbones, the notch between them and the hollow under
       const hc = (S.yN - 0.8 * S.tf - 0.02 * S.vs - S.base) / S.m + 0.05 * x;
-      c += (S.soft ? 0.22 : 0.52) * gss(h - hc, 0.95) * sm01((x - 1.6) / 1.6) * sm01((15.5 - x) / 5);
-      c -= (S.soft ? 0.08 : 0.26) * lean * gss(h - hc + 3.2, 1.7) * gss(x - 9.5, 4.2);
+      c += (S.soft ? 0.20 : 0.40) * gss(h - hc, 1.45) * sm01((x - 1.2) / 2.4) * sm01((16 - x) / 7);
+      c -= (S.soft ? 0.08 : 0.24) * lean * gss(h - hc + 3.6, 2.1) * gss(x - 9.5, 4.2);
     } else {
       const dk = 0.35 + 0.65 * d, low = S.fem ? 10 : 11, top = S.fem ? 46 : 52;
       // the furrow of the spine, deepest in the small of the back; the inner edge of the shoulder blade
-      c -= S.spine * (S.fem ? 0.85 : 1) * (0.34 + 0.62 * d) * gss(x, 1.25) * sm01((h - low) / 6) * sm01((top - h) / 12) * (0.72 + 0.28 * gss(h - 22, 9));
+      c -= S.spine * (S.fem ? 0.85 : 1) * (0.34 + 0.62 * d) * gss(x, 1.9) * sm01((h - low) / 6) * sm01((top - h) / 12) * (0.72 + 0.28 * gss(h - 22, 9));
       c -= (0.12 + 0.42 * dk) * lean * gss(x - 4.6 - 0.05 * (h - 38), 1.35) * gss(h - (S.fem ? 36 : 41.5), 6);
       // the top edge of the lat under the blade
       c -= 0.55 * dk * lean * S.mus * gss(h - (S.fem ? 30 : 34) - 0.16 * (x - 8), 1.5) * sm01((x - 4) / 3) * sm01((16 - x) / 3);
@@ -3863,7 +3875,7 @@
         X[q] = e * r.a; B[q] = section(r.a, zz, r.n, X[q]); Z[q] = B[q] + skinRelief(S, X[q], y, side) * Math.pow(c, 0.6) * up;
       }
     }
-    const across = fit ? (fr ? 0.42 : 0.35) : (fr ? 0.84 : 0.80), hang = fit ? 0.16 : (f ? 0.60 : 0.55);
+    const across = fit ? (fr ? 0.50 : 0.62) : (fr ? 0.84 : 0.80), hang = fit ? 0.16 : (f ? 0.60 : 0.55);
     for (let j = 1; j < ny; j++) drawAcross(Z, X, j, nx, across);
     let j1 = 0; while (j1 < ny && Yv[j1] < S.shoulderY) j1++;
     for (let i = 0; i <= nx; i++) drawDown(Z, Yv, i, nx, 0, j1, (j) => hang * (Yv[j] < apex ? 1 : lerpN(1, 0.35, sm01((Yv[j] - apex) / (6 * S.m)))));
@@ -3922,11 +3934,14 @@
   // hands over to the arm's own inner line without a corner.)
   // a grown one's edge, in arm half-widths out from the pivot by height over it: over the shoulder's point, down its front, and in to the armpit
   const HOLE_X = pchip([-1.75, -1.3, -0.9, -0.45, 0, 0.5, HOLE_TOP], [-0.34, -0.50, -0.50, -0.30, -0.12, 0, 0.08]);
-  function armhole(S, y) {
+  // a sleeveless top's lies in the groove between the chest and the shoulder, off the part of the arm that turns
+  const HOLE_BARE = pchip([-1.75, -1.3, -0.9, -0.45, 0, 0.5, HOLE_TOP], [-0.34, -0.52, -0.64, -0.62, -0.50, -0.30, -0.02]);
+  const sleeveless = (sk) => sk > 0.7 && sk < 1;
+  function armhole(S, y, sk) {
     const d = (y - S.shoulderY) / S.R;
     if (d < -HOLE_LOW || d > HOLE_TOP + 0.006) return null;
     if (!S.kid) {
-      _hole.x = S.AX + HOLE_X(d) * S.R;
+      _hole.x = S.AX + (sleeveless(sk) ? HOLE_BARE : HOLE_X)(d) * S.R;
       _hole.w = sm01((d + HOLE_LOW) / (HOLE_LOW - 0.35));
       return _hole;
     }
@@ -3963,12 +3978,58 @@
       z = Math.max(z, b) + h * h * K / 4 * sm01((dx + rb + K) / K);
     }
     if (!S.kid) {
-      const hl = armhole(S, y), w = hl ? hugArm(S, Math.abs(x), y, hl.x) : 0;
-      if (w > 0) { const q = armAt(S, y, Math.abs(x), sg, sk); if (q != null) z = lerpN(z, q - sg * R.zc + (sk === 1 ? 0.0006 : 0.0016) * S.vs, w); }
+      const hl = armhole(S, y, sk), w = hl ? hugArm(S, Math.abs(x), y, hl.x) : 0;
+      if (w > 0) { const q = armAt(S, y, Math.abs(x), sg, sk); if (q != null) { const on = q - sg * R.zc + (sk === 1 ? 0.0006 + 0.0026 * (S.arm || 0) : sleeveless(sk) ? 0.0034 + 0.0030 * (S.arm || 0) : 0.0016) * S.vs; z = lerpN(z, on < z ? z + (on - z) * foldAt(S, y) : on, w); } }
     }
     return R.zc + sg * z;
   }
+  /* ROUND THE NECK. A neckline: a finger's breadth off the neck at the sides and the nape, a round U
+     in front. The band of ribbing on it, and the skin inside it, lie at so much of the way to it
+     (k) and so many cm past it (d), measured down the body; `up`: how far off the body. */
+  const NECK_OFF = 2.0, NECK_DIP = 2.5, _np = { x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
+  function neckLine(S, f, u) {
+    const id = "n" + f + "|" + u; let L = S.sheets[id]; if (L) return L;
+    const P = []; let l = 0;                                      // (measured on the plain column: a hem does not go down into the notch of the throat)
+    for (let i = 0; i <= 26; i++) {
+      const y = i <= 10 ? S.slope(1 - i / 10) : S.slope(0) - (i - 10) * 0.75 * CM, R = S.full(y); R.tf = S.tf; R.tb = S.tb;
+      const p = ringPoint(R, f, u), q = P[P.length - 1];
+      if (q) { const dl = Math.hypot(p.x - q[1], p.y - q[2], p.z - q[5]); if (dl < 1e-6) continue; l += dl; }
+      P.push([l, p.x, p.y, y, p.c < 0 ? -1 : 1, p.z]);
+    }
+    return (S.sheets[id] = P);
+  }
+  // which ring of the body passes through (x, y): over the shoulders they dip in front and rise behind
+  function ringOf(S, x, y, side) {
+    let q = y; if (y < S.slope(0) - 0.25 * S.tf) return S.full(y);
+    let R = null; for (let i = 0; i < 5; i++) { R = S.full(Math.min(S.yN, q)); const e = Math.min(1, Math.abs(x) / R.a), c = Math.sqrt(1 - Math.pow(e, R.n)); q = y + (R.tw || 0) * (side > 0 ? S.tf : -S.tb) * Math.pow(c, 1.5); }
+    return R;
+  }
+  // how far from the neck it lies on a column (cm)
+  function hemAt(S, f, u) {
+    const id = "h" + f + "|" + u; if (S.sheets[id] != null) return S.sheets[id];
+    const pt = (L, d) => { let i = 1; const l = d * CM; while (i < L.length - 1 && L[i][0] < l) i++; const a = L[i - 1], b = L[i], t = (l - a[0]) / (b[0] - a[0]); return [Math.abs(a[1] + (b[1] - a[1]) * t), a[2] + (b[2] - a[2]) * t]; };
+    const N = S.sheets.neckU || (S.sheets.neckU = { s: pt(neckLine(S, 1, 0.5), NECK_OFF), c: pt(neckLine(S, 0, 0.5), NECK_DIP) }), L = neckLine(S, f, u); let d = NECK_OFF;
+    if (L[Math.min(3, L.length - 1)][4] > 0 && !((f === 1 || f === 3) && Math.abs(u - 0.5) < 1e-6)) {
+      const out = (q) => q[0] * q[0] / (N.s[0] * N.s[0]) + Math.pow(Math.max(0, N.s[1] - q[1]) / (N.s[1] - N.c[1]), 2) - 1;
+      let a = 0, b = 5; for (let i = 0; i < 18; i++) { d = (a + b) / 2; if (out(pt(L, d)) < 0) a = d; else b = d; }
+    }
+    return (S.sheets[id] = d);
+  }
+  const _na = [0, 0, 0], _nb = [0, 0, 0], _nc = [0, 0, 0], _nd = [0, 0, 0], _ne = [0, 0, 0];
+  function neckAt(S, f, u, k, d, up, sk, o) {
+    const at = (uu, dd, q) => {
+      const L = neckLine(S, f, uu), l = Math.max(0, (k * hemAt(S, f, uu) + dd) * CM); let i = 1; while (i < L.length - 1 && L[i][0] < l) i++;
+      const a = L[i - 1], b = L[i], t = (l - a[0]) / (b[0] - a[0]), y = a[3] + (b[3] - a[3]) * t;
+      q[0] = a[1] + (b[1] - a[1]) * t; q[1] = a[2] + (b[2] - a[2]) * t; q[2] = chestZ(S, S.full(y), q[0], y, a[4], sk); return q;
+    };
+    const p = at(u, d, _na), a = at(u, d - 0.35, _nb), b = at(u, d + 0.35, _nc), c = at(Math.max(0, u - 0.04), d, _nd), e = at(Math.min(1, u + 0.04), d, _ne);
+    const vx = a[0] - b[0], vy = a[1] - b[1], vz = a[2] - b[2], ux = e[0] - c[0], uy = e[1] - c[1], uz = e[2] - c[2];
+    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
+    o.x = p[0] + nx * up; o.y = p[1] + ny * up; o.z = p[2] + nz * up; o.nx = nx; o.ny = ny; o.nz = nz; return o;
+  }
   // how far a point near the edge of the armhole (hx) has come down onto the arm
+  // the fold in front of the armpit, and the one behind it: low down the chest goes past the arm, higher up it runs into it
+  const foldAt = (S, y) => lerpN(0.12, 1, sm01(((y - S.shoulderY) / S.R + 1.0) / 0.75));
   const hugArm = (S, ax, y, hx) => sm01((ax - hx + 0.42 * S.R) / (0.33 * S.R)) * sm01((y - S.shoulderY + 1.45 * S.R) / (0.55 * S.R));
   /* THE HIPS AND THE THIGHS ARE ONE GARMENT. The hips used to be a block laid over
      the tops of two tubes, and its edge was a pair of briefs drawn over every pair
@@ -3989,21 +4050,22 @@
   }
   // over the leg line the hips lie on the thigh, under it they are inside it (cm)
   const overLeg = (S, y, line) => lerpN(-0.26, 0.20, sm01((y - line) / (2.6 * S.m) + 0.5)) - 0.35 * sm01((line - y) / (4 * S.m));
-  function hipOutline(S, y, p, t) { return t ? smax(p.a, t.x + t.rx + overLeg(S, y, S.hipY - 0.5 * S.m) * CM, 0.9 * CM) : p.a; }
+  const BRIEF = 0.26;      // (a brief lies this much over the thigh down to its own hem, which is the leg line)
+  function hipOutline(S, y, p, t, fit) { return t ? smax(p.a, t.x + t.rx + (fit ? BRIEF : overLeg(S, y, S.hipY - 0.5 * S.m)) * CM, 0.9 * CM) : p.a; }
   const HIP_X = 20, HIP_Y = 34;
   // how far out the hips stand, front or back, as a net: fit 0 trousers, 1 something close
   function hipNet(S, side, fit) {
     const id = (side > 0 ? "hf" : "hb") + fit; let G = S.sheets[id]; if (G) return G;
     const nx = HIP_X, ny = HIP_Y, w = nx + 1, y0 = S.pBot, dy = (S.pTop - y0) / ny, Z = new Float32Array(w * (ny + 1)), X = new Float32Array(w * (ny + 1)), A = new Float32Array(ny + 1), Yv = [], fr = side > 0, m = S.m, zs = S.pel(S.hipY).zb;
     for (let j = 0; j <= ny; j++) {
-      const y = y0 + j * dy, p = S.pel(y), t = thighAt(S, y), a = hipOutline(S, y, p, t); A[j] = a; Yv.push(y);
+      const y = y0 + j * dy, p = S.pel(y), t = thighAt(S, y), a = hipOutline(S, y, p, t, fit); A[j] = a; Yv.push(y);
       for (let i = 0; i <= nx; i++) {
         const ax = a * i / nx, q = j * w + i; X[q] = ax;
         let z = section(p.a, fr ? p.zf : p.zb, p.n, ax);
         if (fr) z += mound(S.paunch, ax, y);
         else z = Math.max(z, section(0.97 * S.hipOut, zs * sm01((y - S.hipY + 12.5 * m) / (6 * m)), 2.1, ax)) + mound(S.seat, ax, y);
         if (t) {
-          const e = Math.abs(ax - t.x) / t.rx, tz = (fr ? t.cz : -t.cz) + (e < 1 ? t.rz * Math.pow(1 - Math.pow(e, t.n), 1 / t.n) + (fr && !fit ? whiskers(t.t, e * e) * (1 - e * e) * S.thighF : 0) : -(e - 1) * t.rx) + overLeg(S, y, legLine(S, ax, side)) * CM;
+          const e = Math.abs(ax - t.x) / t.rx, tz = (fr ? t.cz : -t.cz) + (e < 1 ? t.rz * Math.pow(1 - Math.pow(e, t.n), 1 / t.n) + (fr && !fit ? whiskers(t.t, e * e) * (1 - e * e) * S.thighF : 0) : -(e - 1) * t.rx) + (fit ? BRIEF : overLeg(S, y, legLine(S, ax, side))) * CM;
           z = smax(z, tz, ((fr ? 2.0 : 1.3) * sm01((y - S.pBot) / (5 * m)) + 0.2) * CM);
         }
         Z[q] = z;
@@ -4017,8 +4079,8 @@
     for (let j = 0; j <= ny; j++) for (let i = 0; i <= nx; i++) { const q = j * w + i; Z[q] = lerpN(C[q], Z[q], sm01((Yv[j] - legLine(S, X[q], side) - 0.4 * m) / (3.2 * m))); }
     return (S.sheets[id] = { nx, ny, y0, dy, Z, A });
   }
-  function hipA(S, y) { const G = hipNet(S, 1, 0), v = Math.max(0, Math.min(G.ny - 1e-4, (y - G.y0) / G.dy)), j = v | 0; return G.A[j] + (G.A[j + 1] - G.A[j]) * (v - j); }
-  function hipZ(S, ax, y, side, fit) { return netAt(hipNet(S, side, fit || 0), ax / hipA(S, y), y); }
+  function hipA(S, y, fit) { const G = hipNet(S, 1, fit || 0), v = Math.max(0, Math.min(G.ny - 1e-4, (y - G.y0) / G.dy)), j = v | 0; return G.A[j] + (G.A[j + 1] - G.A[j]) * (v - j); }
+  function hipZ(S, ax, y, side, fit) { return netAt(hipNet(S, side, fit || 0), ax / hipA(S, y, fit), y); }
   // which way the thigh's own surface faces there (the two are lit as one)
   const _tn = [0, 0, 0];
   function thighNormal(S, x, y, z) {
@@ -4099,6 +4161,7 @@
     front: [0, 0.09, 0.18, 0.26, 0.325, 0.38, 0.43, 0.47, 0.5, 0.53, 0.57, 0.62, 0.675, 0.74, 0.82, 0.91, 1],
     back: [0, 0.10, 0.20, 0.29, 0.36, 0.42, 0.465, 0.5, 0.535, 0.58, 0.64, 0.71, 0.80, 0.90, 1],
     side: [0, 0.2, 0.4, 0.6, 0.8, 1],
+    round: [0, 0.05, 0.12, 0.21, 0.33, 0.5, 0.67, 0.79, 0.88, 0.95, 1],      // (a brief's: its hem goes round the outside of the thigh)
   };
   const TORSO_COUNTS = {   // [near, far] rings
     chest: [32, 10], chestTop: [22, 8], waist: [10, 4], pelvis: [22, 7], jacket: [20, 10], band: [3, 2], vest: [12, 6],
@@ -4356,8 +4419,10 @@
         ys = ys.filter((y, i) => i === 0 || y - ys[i - 1] > 0.003 * S.pk || S.pelYs.indexOf(y) >= 0);
         ys = ys.filter((y, i) => i === ys.length - 1 || ys[i + 1] - y > 0.003 * S.pk || S.pelYs.indexOf(y) >= 0);
       }
+      const up = spec.brief && !S.kid ? (far ? [0, 0.35, 0.7, 1] : [-1, 0, 0.03].concat(Array.from({ length: 15 }, (_, i) => 0.03 + 0.97 * (i + 1) / 15))) : null;
+      if (up) ys = up.map((q) => lerpN(S.hipY - 5 * S.m, S.pTop, Math.max(0, q)));
       for (let i = ys.length - 1; i >= 0; i--) {
-        const r = S.pel(ys[i]); r.k = -1;
+        const r = S.pel(ys[i]); r.k = -1; if (up) r.q = up[i];
         r.tf = 0; r.tb = 0; r.vx = 0;
         rings.push(r);
       }
@@ -4389,13 +4454,10 @@
         return r;
       };
       if (spec.bare && !S.kid) {
-        // no garment: skin from the neck down onto the shoulders. Its outer edge is the
-        // neckline of whatever he wears, so it lies on the chest's own rings there, a hair
-        // over the cloth, and goes in under it past the edge
-        const on = (u, up, v) => { const r = S.full(S.slope(u)); r.a += up; r.zf += up; r.zb += up; r.y = S.slope(u) + 0.6 * up; r.tf = S.tf; r.tb = S.tb; r.k = 2; r.v = v; return r; };
-        const mk = (y, add, m, v) => ({ y, a: (S.nRx + add) * m, zf: (S.nRz + add) * m, zb: (S.nRz + add) * m, zc: S.nZc, n: 2, tw: 1, tf: S.tf, tb: S.tb, k: 2, v });
-        const r = [mk(S.yN + 0.022 * S.vs, 0, 0.95, 1), mk(S.yN + 0.004 * S.vs, 0.004 * S.vs, 1, 0.7), on(0.93, 0.0016, 0.5), on(0.83, 0.0018, 0.2), on(0.72, -0.007, 0)];
-        return far ? [r[0], r[3], r[4]] : r;
+        // skin from the neck out over the shoulders, and on in under the edge of what he wears
+        const c = S.at(S.yN), n = (nk, nd, up, v) => ({ y: S.yN, a: c.a, zf: c.zf, zb: c.zb, zc: c.zc, n: 2, tw: 0, k: 2, nk, nd, up, v }), top = (y, m, v) => ({ y, a: (S.nRx + 0.0012) * m, zf: (S.nRz + 0.0012) * m, zb: (S.nRz + 0.0012) * m, zc: S.nZc, n: 2, tw: 1, tf: S.tf, tb: S.tb, k: 2, v });
+        return far ? [top(S.yN + 0.022 * S.vs, 0.95, 1), n(0.25, 0, 0.0040, 0.7), n(1, 0, 0, 0.3), n(1, 1.6, -0.008, 0)]
+          : [top(S.yN + 0.024 * S.vs, 0.95, 1), top(S.yN + 0.013 * S.vs, 1, 0.9), n(0.17, 0, 0.0048, 0.8), n(0.47, 0, 0.0016, 0.65), n(0.73, 0, 0.0003, 0.5), n(1, 0, 0, 0.35), n(1, 0.7, -0.003, 0.2), n(1, 1.6, -0.008, 0)];
       }
       if (spec.bare) {                 // no garment: the neck FLARES into the trapezius (a fillet, tucked under the neck)
         // (it goes down INSIDE the shirt's neckline — THE NECKLINE, below — or
@@ -4490,6 +4552,7 @@
         if (y > S.hipY + 0.10 * S.pk) r.a = Math.max(body + 0.006 * S.vs, Math.min(r.a, hangIn(y)));      // (the arm hangs beside it)
         { const v = sm01((S.hipY + 0.24 * S.pk - y) / (0.17 * S.pk)); if (v > 0) { r.a = Math.max(r.a, lerpN(r.a, S.thighOut + 0.012 * S.vs, v)); r.zf = Math.max(r.zf, lerpN(r.zf, S.thighF + 0.020 * S.vs, v)); r.n = Math.max(r.n, lerpN(r.n, 2.8, v)); } }
       }
+      if (part === "chest" && spec.crop) { const w = 0.0036 * (1 - sm01((y - y0) / (4 * S.m))); r.a += w; r.zf += w; r.zb += w; }      // (over a bare middle its hem stands off the skin)
       if (part === "waist" && !hangs) {                          // tuck only the overlapped top inside the chest
         const m = 1 - (S.adultF ? 0.036 : 0.025) * cl01((y - S.chestBot - 0.002) / 0.03);
         r.a *= m; r.zf *= m; r.zb *= m;
@@ -4501,7 +4564,7 @@
     if (part === "waist" && !S.kid && !hangs) ys = ys.filter((y) => Math.abs(y - S.chestBot) > 0.006 * S.vs).concat(S.chestBot).sort((a, b) => a - b);
     if (part === "chest") {                                       // the shoulder band has its own ring heights
       const lo = S.shoulderY - (far ? 1.0 : 1.4) * Math.max(S.R, S.Rg), hi = S.shoulderY + HOLE_TOP * S.R;
-      ys = ys.filter((y) => y < lo - (S.adultF ? 0.34 : 0.10) * Math.max(S.R, S.Rg) || y > hi + 0.05 * S.R);
+      ys = ys.filter((y) => y < lo - (S.adultF ? 0.34 : 0.10) * Math.max(S.R, S.Rg) || y > hi + (S.kid ? 0.05 : 0.12) * S.R);
       if (!far && spec.skinny && S.def > 0.35 && !S.fem) {       // and the abs have rings on their bands
         const ks = [15.4, 16.6, 17.6, 18.6, 20.1, 21.5, 22.7, 23.9, 25.4, 26.8, 28, 29.2].map(S.cmY);
         ys = ys.filter((y) => y < ks[0] - 0.012 * S.vs || y > ks[11] + 0.012 * S.vs).concat(ks);
@@ -4564,7 +4627,15 @@
         y: S.yN + dy, a: S.nRx * k, zf: S.nRz * k, zb: S.nRz * k, zc: S.nZc,
         n: 2, tw: 1, tf: S.tf * fK, tb: S.tb * bK, k: 2,
       });
-      if (spec.skinny) {
+      if (spec.crew && !S.kid) {
+        // it stops at the neckline: bare, edge to edge with the skin of the neck; in cloth, at a band of ribbing with a thickness
+        const hi = S.shoulderY + HOLE_TOP * S.R + 1e-4; while (rings.length && rings[0].y > hi) rings.shift();
+        rings.unshift(...(far ? [0.5] : [0.24, 0.5, 0.77]).map((t) => Object.assign(S.at(rings[0].y), { fan: t, tw: 0, k: 1.1 })));
+        const n = (nd, up) => Object.assign(S.at(S.slope(0.6)), { nk: 1, nd, up, tw: 0, k: 1.2 });
+        rings.unshift(...(spec.skinny ? (far ? [[0, 0], [2.6, 0]] : [[0, 0], [0.6, 0], [1.2, 0], [1.9, 0], [2.7, 0]])
+          : far ? [[0, 0.0008], [0, 0.0040], [2.6, 0.0014]]
+            : [[1.1, 0.0008], [0.05, 0.0009], [0, 0.0026], [0.14, 0.0042], [0.95, 0.0044], [1.75, 0.0036], [1.95, 0.0018], [2.9, 0.0014]]).map((q) => n(q[0], q[1])));
+      } else if (spec.skinny) {
         if (!far) rings.unshift(mkTuck(tuckH * 0.45, 0.975, 0.72, 0.65));
         rings.unshift(mkTuck(tuckH, 0.85, 0.45, 0.35));
       } else {
@@ -4635,8 +4706,8 @@
     // THE CHEST AND THE WAIST spend their columns where the body is: the
     // breastbone, the edges of the abs and the armpits in front, the spine and
     // the blades behind, few down the flank the arm hangs against
-    const fine = lod < 2 && (part === "chest" || part === "waist" || part === "pelvis") && !S.kid;
-    const FC = fine ? [TORSO_COLS.front, TORSO_COLS.side, TORSO_COLS.back, TORSO_COLS.side] : null;
+    const fine = lod < 2 && (part === "chest" || part === "waist" || part === "pelvis" || (part === "collar" && spec.bare)) && !S.kid;
+    const flank = grownHips && spec.brief ? TORSO_COLS.round : TORSO_COLS.side, FC = fine ? [TORSO_COLS.front, flank, TORSO_COLS.back, flank] : null;
     if (!FC) TORSO_COLS.even[nq] = TORSO_COLS.even[nq] || Array.from({ length: nq + 1 }, (_, k) => k / nq);
     const cols = FC || [0, 1, 2, 3].map(() => TORSO_COLS.even[nq]);
     const fo = [0];                                               // where each face's columns start in a ring
@@ -4645,7 +4716,7 @@
     for (let f = 0; f < 4; f++) for (const u of cols[f]) faceU.push(u);
     const skinK = spec.skinny ? 1 : spec.close ? 0.75 : 0.5;      // bare skin shows the muscle; a shirt softens it, a close one less
     const capTop = part === "chest" || part === "waist" || part === "pelvis" || (part === "collar" && !spec.bare);
-    const capBot = part === "chest" || part === "waist" || part === "pelvis";
+    const capBot = part === "chest" || part === "waist" || (part === "pelvis" && !(grownHips && spec.brief));
     const nv = rings.length * RV + 2 * (2 * RV + 1);              // rings + room for either cap kind
     const Pp = new Float32Array(nv * 3), Fc = new Uint8Array(nv), Uq = new Float32Array(nv), Vq = new Float32Array(nv);
     const box = spec.box, bh = box.h, bb = box.y - bh / 2, oy = spec.origin;
@@ -4653,14 +4724,44 @@
     const lap = part === "jacket" && spec.lapel && spec.lapel.xr > 0 ? spec.lapel : null;
     const armIn = part === "jacket" ? jacketArmIn(S) : null;
     const hole = new Uint8Array(nv);
+    /* Under a neckline the armhole's level rows dip in front of the throat (low), and between the
+       two lies a fan of rows (R.fan), each so much of the way from the one to the other. */
+    const crew = part === "chest" && spec.crew && !S.kid, neckSk = part === "collar" ? 1 : skinK, yc = S.shoulderY - 0.6 * S.R;
+    const top = crew ? rings.findIndex((r) => r.nd == null) : 0, dips = crew ? rings.filter((r) => r.nd == null && r.y > yc).length + 1 : 1, mid = crew ? neckAt(S, 0, 0.5, 1, rings[top - 1].nd, 0, skinK, _np).y : 0;
+    const dipAt = (i, y, x, xe) => y - (y - lerpN(mid, yc, (i - top + 1) / dips)) * (1 - sm01(Math.abs(x) / xe));
     let o = 0;
     const put = function (x, y, z, f, u, v) { Pp[o * 3] = x; Pp[o * 3 + 1] = y - oy; Pp[o * 3 + 2] = z; Fc[o] = f; Uq[o] = u; Vq[o] = v; return o++; };
     const ringStart = [];
+    const fan = function (iH) {
+      const over = (x) => { let a = S.yN, b = S.shoulderY + 0.6 * S.R; if (x <= S.full(a).a) return a; if (x >= S.full(b).a) return b; for (let i = 0; i < 16; i++) { const m = (a + b) / 2; if (S.full(m).a > x) b = m; else a = m; } return (a + b) / 2; };
+      const at = (i, f, k) => (ringStart[i] + fo[f] + k) * 3, last = (f) => cols[f].length - 1;
+      for (let i = top; i < iH; i++) {
+        const t = rings[i].fan, edge = (f, k, wide) => {          // on the front or the back of him; wide: how far out toward the shoulder's edge
+          const n = at(top - 1, f, k), h = at(iH, f, k), e = Pp[n] < 0 || Pp[h] < 0 ? 0 : last(f), ne = at(top - 1, f, f === 0 ? e : last(f) - e), he = at(iH, f, f === 0 ? e : last(f) - e);
+          const xe = lerpN(Pp[ne], Pp[he], t), x = lerpN(Pp[n], Pp[h], t), y = oy + lerpN(Pp[n + 1], Pp[h + 1], t) + wide * (over(Math.abs(xe)) - lerpN(over(Math.abs(Pp[ne])), over(Math.abs(Pp[he])), t)), sd = f === 0 ? 1 : -1, r = ringOf(S, x, y, sd);
+          return [x, y, chestZ(S, r, x, r.y, sd, skinK)];
+        };
+        for (let f = 0; f < 4; f++) for (let k = 0; k <= last(f); k++) {
+          let p; const q = at(i, f, k) / 3;
+          if (f === 0 || f === 2) p = edge(f, k, Math.pow(Math.abs(2 * cols[f][k] - 1), 3));
+          else {
+            const n0 = at(top - 1, f, 0), n1 = at(top - 1, f, last(f)), h0 = at(iH, f, 0), h1 = at(iH, f, last(f)), n = at(top - 1, f, k), h = at(iH, f, k), A = f === 1 ? edge(0, last(0), 1) : edge(2, last(2), 1), B = f === 1 ? edge(2, 0, 1) : edge(0, 0, 1);
+            if (k === 0) p = A; else if (k === last(f)) p = B;
+            else {
+              const w = lerpN((Pp[n + 2] - Pp[n0 + 2]) / (Pp[n1 + 2] - Pp[n0 + 2]), (Pp[h + 2] - Pp[h0 + 2]) / (Pp[h1 + 2] - Pp[h0 + 2]), t), x = lerpN(Pp[n], Pp[h], t);
+              p = [x, over(Math.abs(x)) - lerpN(over(Math.abs(Pp[n])) - Pp[n + 1] - oy, over(Math.abs(Pp[h])) - Pp[h + 1] - oy, t), lerpN(A[2], B[2], w)];
+            }
+          }
+          Pp[q * 3] = p[0]; Pp[q * 3 + 1] = p[1] - oy; Pp[q * 3 + 2] = p[2]; Vq[q] = 0.01 + 0.98 * cl01((p[1] - bb) / bh);
+        }
+      }
+    };
     for (let i = 0; i < rings.length; i++) {
       if (i % 3 === 0) yield;
       const R = rings[i];
       ringStart.push(o);
-      const hl = part === "chest" ? armhole(S, R.y) : null;
+      const hl = part === "chest" && R.nd == null ? armhole(S, R.y, skinK) : null;
+      const run = part === "chest" && !S.kid && R.nd == null && !hl && R.y > S.shoulderY && R.y < S.slope(0.99) ? 1 - sm01((R.y - S.shoulderY - HOLE_TOP * S.R) / (3.4 * S.m)) : 0;
       for (let f = 0; f < 4; f++) for (const u of cols[f]) {
         const p = ringPoint(R, f, u);
         let z = p.z;
@@ -4669,8 +4770,25 @@
         // Pelvis maps cleanly over its full [pBot, pTop] anatomical span.
         const v = 0.01 + 0.98 * (R.v != null ? R.v : (part === "pelvis" ? cl01((p.y - S.pBot) / Math.max(1e-4, S.pTop - S.pBot)) : cl01((p.y - bb) / bh)));
         let x = p.x, y = p.y;
+        if (R.fan) { put(0, 0, 0, f, u, 0); continue; }
+        if (R.nd != null) {
+          neckAt(S, f, u, R.nk, R.nd, R.up, neckSk, _np);
+          put(_np.x, _np.y, _np.z, f, u, part === "collar" ? v : 0.01 + 0.98 * cl01((_np.y - bb) / bh)); continue;
+        }
         if (grownHips) {
-          if (y <= S.pTop) { const sd = p.c < 0 ? -1 : 1, A = hipA(S, y); x = p.xn * A; z = sd * hipZ(S, Math.abs(x), y, sd, spec.brief ? 1 : 0); }
+          const sd = p.c < 0 ? -1 : 1, xn = Math.abs(p.xn);
+          if (R.q != null) {
+            // a brief: from its hem along the groin and under the seat (R.q 0) up to the belt (1); -1 the hem turned in
+            let ax = xn * S.hipOut; for (let k = 0; k < 3; k++) { y = lerpN(legLine(S, ax, sd), S.pTop, Math.max(0, R.q)); ax = xn * hipA(S, y, 1); }
+            // (round the thigh it stands off it every way, not only forward)
+            const t = thighAt(S, y), e = t ? Math.abs(ax - t.x) / (t.rx + BRIEF * CM) : 9;
+            z = sd * Math.max(hipZ(S, ax, y, sd, 1), e < 1 ? sd * t.cz + (t.rz + BRIEF * CM) * Math.pow(1 - Math.pow(e, t.n), 1 / t.n) : -9);
+            if (R.q < 0) {
+              const w = sm01((ax / CM - 1.2) / 3), k = lerpN(1, 0.09, w), yc = S.hipY - (S.fem ? 9.9 : 9.1) * S.m;
+              if (t) { ax += (lerpN(ax, t.x, w) - ax) * k; z += (t.cz * w - z) * k; y = lerpN(yc, y - 0.0015, w); }
+            }
+            x = ax * Math.sign(p.xn);
+          } else if (y <= S.pTop) { x = p.xn * hipA(S, y); z = sd * hipZ(S, Math.abs(x), y, sd); }
         }
         else if (part === "pelvis") {
           z += pelvisFeatZ(S, p.y, p.xn, p.c);
@@ -4717,14 +4835,23 @@
           // the hole's edge; the side face is the rim, tucked under the arm
           const w = hl.w, sx = f === 1 ? 1 : -1;
           const xe = lerpN(Math.pow(SQH, 2 / R.n) * R.a, hl.x, w);
-          if (f === 0 || f === 2) { x = (f === 0 ? 2 * u - 1 : 1 - 2 * u) * xe; z = chestZ(S, R, x, R.y, f === 0 ? 1 : -1, skinK); }
+          const low = (xx, sd) => { if (crew && sd > 0 && R.y > yc) y = dipAt(i, R.y, xx, xe); if (y === R.y) return chestZ(S, R, xx, y, sd, skinK); const r = ringOf(S, xx, y, sd); return chestZ(S, r, xx, r.y, sd, skinK); };
+          if (f === 0 || f === 2) { x = (f === 0 ? 2 * u - 1 : 1 - 2 * u) * xe; z = low(x, f === 0 ? 1 : -1); }
           else {
-            const t = f === 1 ? u : 1 - u, zf = chestZ(S, R, xe, R.y, 1, skinK), zb = chestZ(S, R, xe, R.y, -1, skinK);
+            const t = f === 1 ? u : 1 - u, zb = low(xe, -1), yb = y, zf = low(xe, 1); if (t > 0.5) y = yb;
             const e = 4 * t * (1 - t), rim = t < 0.01 || t > 0.99;
-            const xt = (S.kid ? xe : hl.x) + 0.10 * S.R * e, zt = lerpN(zf, zb, t) - (t < 0.5 ? 1 : -1) * Math.min(0.10 * S.R, 0.35 * Math.max(0, zf - zb)) * (rim ? 0 : 1) * (1 - e * 0.6);
+            // (below the pivot the flank goes on up under the arm: it stepped in there, and a dark notch showed beside it)
+            const fl = S.kid ? 0 : sm01((S.shoulderY - R.y) / S.R / 0.6 - 0.35), xt = (S.kid ? xe : hl.x) + lerpN(0.10 * S.R * e, Math.max(0.10 * S.R, 0.985 * R.a - hl.x) * Math.sqrt(e), fl), zt = lerpN(zf, zb, t) - (t < 0.5 ? 1 : -1) * Math.min(0.10 * S.R, 0.35 * Math.max(0, zf - zb)) * (rim ? 0 : 1) * (1 - e * 0.6);
             const ax = Math.abs(x), z1 = z + featZ(S, R.k, p.xn, p.c, skinK), up = y - S.shoulderY;
             x = sx * (rim ? xe - 0.0004 * w : lerpN(ax, S.kid || up < 0 ? xt : Math.min(xt, S.AX + Math.sqrt(Math.max(0, 0.86 * S.R * S.R - up * up - zt * zt))), w)); z = rim ? (t < 0.5 ? zf : zb) : lerpN(z1, zt, w);
           }
+        }
+        else if (run > 0) {
+          // over the shoulder's point the front and the back run out to the ridge, as they do to the armhole under it
+          const xc = lerpN(Math.pow(SQH, 2 / R.n), 0.97, run), t = f === 1 ? u : 1 - u, sd = f === 0 ? 1 : f === 2 ? -1 : t <= 0.5 ? 1 : -1;
+          const e = f === 0 || f === 2 ? Math.abs(2 * u - 1) * xc : 1 - (1 - xc) * Math.pow(Math.abs(1 - 2 * t), 2), sx = f === 1 ? 1 : f === 3 ? -1 : (f === 0 ? 1 : -1) * Math.sign(2 * u - 1);
+          x = sx * e * R.a; y = R.y + (R.tw || 0) * (sd > 0 ? -S.tf : S.tb) * Math.pow(Math.max(0, 1 - Math.pow(e, R.n)), 0.75);
+          z = chestZ(S, R, x, R.y, sd, skinK);
         }
         else if (part !== "collar") {
           z += featZ(S, R.k, p.xn, p.c, skinK) * shellRelief * (spec.hem > 0 ? 1 - 0.85 * sm01((S.base + 0.60 * S.sp - p.y) / (0.12 * S.sp)) : 1);
@@ -4777,8 +4904,9 @@
         }
         if (armIn && jacketArmhole(S, x, y, z, _jp)) hole[o] = 1;
         else if (armIn && jacketPad(S, x, y, z, _jp)) { const z0 = z; x = _jp[0]; y = _jp[1]; z = _jp[2]; if (Math.abs(x) < S.AX - 0.55 * S.R && Math.abs(z) < Math.abs(z0) && z * z0 > 0) z = z0;  else if (z < 0) { const w = sm01((-z / S.R - 0.35) / 0.35) * sm01((y - S.shoulderY + 0.3 * S.R) / (0.5 * S.R)); z *= 1 - 0.13 * w; y -= 0.05 * S.R * w; } }      // (its hind edge goes in under the sleeve head)
-        put(x, y, z, f, u, v);
+        put(x, y, z, f, u, crew && y !== p.y ? 0.01 + 0.98 * cl01((y - bb) / bh) : v);
       }
+      if (i > top && rings[i - 1].fan && !R.fan) fan(i);
     }
     /* A COAT GOES STRAIGHT OVER A HOLLOW. The shell followed the man at every height, a finger
        off him: in under the breast, in at the waist, out at the belt in a step, in again at the
@@ -4813,7 +4941,7 @@
     // FAN CAPS on duplicated rims (shrunk a hair so the smooth-normal weld
     // leaves the visible rim's normals alone)
     const cap = function (ri, top) {
-      const s0 = ringStart[ri], rim = o;
+      const s0 = ringStart[ri], rim = o, to = top && crew && spec.skinny ? lining : idx;
       let cx = 0, cy = 0, cz = 0, x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
       for (let j = 0; j < RV; j++) {
         const q = s0 + j;
@@ -4829,7 +4957,7 @@
       const ctr = put(cx, cy + (top ? -0.02 : 0.004) * S.vs, cz, 4, 0.5, 0.5);
       for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length - 1; k++) {
         const a = rim + fo[f] + k;
-        if (top) idx.push(ctr, a, a + 1); else idx.push(ctr, a + 1, a);
+        if (top) to.push(ctr, a, a + 1); else to.push(ctr, a + 1, a);
       }
     };
     if (capTop) {
@@ -4889,6 +5017,7 @@
       else { U[i * 2] = Fc[i] < 4 ? (Fc[i] + Uq[i]) / 4 : Uq[i]; U[i * 2 + 1] = Vq[i]; }
     }
     g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
+    if (part !== "jacket" && lining.length) for (const q of lining) idx.push(q);
     const whole = idx.length - lining.length, ixOf = (a) => new THREE.BufferAttribute(nUsed > 65535 ? new Uint32Array(a) : new Uint16Array(a), 1);
     g.setIndex(ixOf(lining.length ? idx.slice(0, whole) : idx));
     yield;
@@ -4897,13 +5026,19 @@
     if (part === "collar" && spec.bare) {
       // the skin fillet starts as the neck's own side (upright) and turns into
       // the slope of the shoulders: no ring of light where the two cross
-      const N = g.attributes.normal, k = S.kid ? [0, 0.12, 0.55, 1] : [0, 0.10, 0.50, 1, 1];
+      const N = g.attributes.normal, k = S.kid ? [0, 0.12, 0.55, 1] : lod >= 2 ? [0, 0.5, 1, 1, 1] : [0, 0, 0.35, 0.8, 1, 1, 1, 1];
       for (let i = 0; i < rings.length; i++) for (let j = 0; j < RV; j++) {
         const q = ringStart[i] + j, w = far2(i), x = Pp[q * 3], z = Pp[q * 3 + 2] - S.nZc, l = Math.hypot(x, z) || 1;
         const nx = lerpN(x / l, N.getX(q), w), ny = lerpN(0.05, N.getY(q), w), nz = lerpN(z / l, N.getZ(q), w), m = Math.hypot(nx, ny, nz) || 1;
         N.setXYZ(q, nx / m, ny / m, nz / m);
       }
       function far2(i) { return k[Math.min(k.length - 1, rings.length < 4 && i ? i + 1 : i)]; }
+    }
+    const seam = part === "collar" && spec.bare && !S.kid || crew && spec.skinny ? new Uint8Array(nUsed) : null;
+    if (seam) {
+      // (the two pieces of skin meet with one slope)
+      const N = g.attributes.normal; if (lining.length) for (const q of lining) N.setXYZ(q, 0, 1, 0);
+      for (let i = 0; i < rings.length; i++) if (rings[i].nk === 1 && rings[i].nd === 0) for (let f = 0; f < 4; f++) for (let k = 0; k < cols[f].length; k++) { const q = ringStart[i] + fo[f] + k; neckAt(S, f, cols[f][k], 1, 0, 0, 1, _np); N.setXYZ(q, _np.nx, _np.ny, _np.nz); seam[q] = 1; }
     }
     if ((part === "chest" || part === "waist") && !S.kid && S.adultF && lod < 2) {
       // a woman's chest and waist meet in a ring of one surface: its own slope on both sides
@@ -4920,7 +5055,7 @@
       const N = g.attributes.normal;
       for (let i = 0; i < nUsed; i++) {
         if (Fc[i] !== 0 && Fc[i] !== 2) continue;
-        const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy, z = Pp[i * 3 + 2], hl = armhole(S, y), w = hl ? hugArm(S, Math.abs(x) + 0.12 * S.R, y, hl.x) : 0;
+        const x = Pp[i * 3], y = Pp[i * 3 + 1] + oy, z = Pp[i * 3 + 2], hl = armhole(S, y, skinK), w = hl ? hugArm(S, Math.abs(x) + 0.12 * S.R, y, hl.x) * foldAt(S, y) : 0;
         if (w <= 0) continue;
         const dy = y - S.shoulderY, dx = Math.abs(x) - S.AX + Math.min(0, dy) * (S.P.armOutZ || 0), l = Math.hypot(dx, Math.max(0, dy), z) || 1;
         const a = lerpN(N.getX(i), dx / l * (x < 0 ? -1 : 1), w), b = lerpN(N.getY(i), Math.max(0, dy) / l, w), c = lerpN(N.getZ(i), z / l, w), m = Math.hypot(a, b, c) || 1; N.setXYZ(i, a / m, b / m, c / m);
@@ -4966,11 +5101,13 @@
           out[2] = 0.55 * gss(Y - S.hipY - 0.01, 0.05) * (z > 0 ? 1 : 0.4) + 0.03;
           return;
         }
+        if (seam && seam[i]) out[0] = 0;
+        if (part === "collar" && !S.kid && spec.bare) return;
         // the armpit and the flank the arm hangs against; under the chest or the bust
         const da = Math.hypot(ax - (S.AX - 0.80 * R), 0.8 * (Y - (S.shoulderY - 1.55 * R)));
-        out[0] += 0.24 * gss(da, 0.60 * R) + 0.20 * sm01((ax - 0.80 * S.W) / (0.2 * S.W)) * sm01((S.shoulderY - 1.2 * R - Y) / 0.05) * sm01((k - 0.25) / 0.2);
+        out[0] += (S.kid ? 0.24 : 0.10) * gss(da, 0.60 * R) + (S.kid ? 0.20 : 0.12) * sm01((ax - 0.80 * S.W) / (0.2 * S.W)) * sm01((S.shoulderY - 1.2 * R - Y) / 0.05) * sm01((k - 0.25) / 0.2);
         if (z > 0) out[0] += (S.bust > 0.5 ? 0.055 : 0.12 * Math.min(1.4, S.pec)) * gss(k - (S.bust > 0.5 ? S.bustK - 0.125 : 0.70), S.bust > 0.5 ? 0.050 : 0.028) * sm01((0.88 * S.W - ax) / 0.08) * sm01((ax - 0.02) / 0.05);
-        if (bareSkin) { out[0] += 0.35 * gss(x, 0.012) * gss(k - 0.375, 0.012) * (z > 0 ? 1 : 0); out[1] = 0.10 * gss(k - 1.1, 0.2); }
+        if (bareSkin) { out[0] += 0.35 * gss(x, 0.012) * gss(k - 0.375, 0.012) * (z > 0 ? 1 : 0); if (S.kid) out[1] = 0.10 * gss(k - 1.1, 0.2); }
         else if (cloth) out[2] = Math.min(1, 0.75 * gss(k - 0.20, 0.12) * (0.35 + 0.65 * sm01(ax / S.W)) + 0.60 * gss(Math.hypot(ax - (S.AX - 0.7 * R), Y - (S.shoulderY - 1.0 * R)), 0.85 * R) + 0.02) * (S.bust > 0.5 ? 0.7 : 1);
       });
     }
@@ -5134,14 +5271,24 @@
      body-local y (geometry is baked relative to it). */
   function partSpec(S, part, box, origin, extra) {
     const sp = Object.assign({ S, part, box, origin, lod: 1 }, extra || {});
-    // a collar is the NECK's, not the body's: every physique of a form shares it
+    // a collar is the NECK's, not the body's (bare skin lies on the shoulders, and is his own): every physique of a form shares it
     // (baked relative to its own origin at the neck ring), which keeps the
     // painted-collar pools one per neck, not one per body type
-    const who = part === "collar" ? "N" + [S.nRx, S.nRz, S.nZc, S.tf, S.tb, S.vs].map((x) => x.toFixed(4)).join(",") : S.key;
+    const who = part === "collar" && (S.kid || !sp.bare) ? "N" + [S.nRx, S.nRz, S.nZc, S.tf, S.tb, S.vs].map((x) => x.toFixed(4)).join(",") : S.key;
     if (part === "collar") sp.key = who + "|collar|" + (sp.bare ? 1 : 0) + "|" + [box.w, box.h, box.d].map((x) => (+x).toFixed(4)).join(",");
-    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0, sp.hem || 0, sp.short ? 1 : 0].map((x) => (+x).toFixed(4)).join(",") + (sp.skinny ? "|skin" : "") +
+    else sp.key = who + "|" + part + "|" + [box.w, box.h, box.d, box.y, origin, sp.y0 || 0, sp.y1 || 0, sp.off || 0, sp.flat || 0, sp.bare ? 1 : 0, sp.seated ? 1 : 0, sp.brief ? 1 : 0, sp.hem || 0, sp.short ? 1 : 0].map((x) => (+x).toFixed(4)).join(",") + (sp.crop ? "|crop" : "") + (sp.close ? "|close" : "") + (sp.crew ? "|crew" : "") + (sp.skinny ? "|skin" : "") +
       (sp.lapel ? "|L" + [sp.lapel.xr, sp.lapel.yb, sp.lapel.g0].map((x) => (+x).toFixed(4)).join(",") : "");
     return sp;
+  }
+  // the same part cut another way (`how`: hem, brief, close, crew, bare ..), in the paint it has on
+  function recut(m, how) {
+    const sp = m && m.userData.torsoPart; if (!sp) return;
+    let same = true; for (const k in how) if ((sp[k] || 0) !== (how[k] || 0) && !!sp[k] + !!how[k] !== 0) same = false;
+    if (same) return;
+    const n = partSpec(sp.S, sp.part, sp.box, sp.origin, Object.assign({ skin: sp.skin, skinny: sp.skinny, hem: sp.hem, brief: sp.brief, bare: sp.bare, close: sp.close, crew: sp.crew, crop: sp.crop }, how)); n.lod = sp.lod;
+    m.userData.torsoPart = n;
+    const flat = m.userData._cbzFlat; if (flat && flat.g && flat.g.userData && flat.g.userData.torso) flat.g = torsoBake(n, n.lod, null);
+    if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
   }
   function partMesh(spec, material) {
     const m = new THREE.Mesh(torsoBake(spec, 1, null), material);
@@ -5155,9 +5302,7 @@
     const s = ch && ch.skinSlots; if (!s) return;
     len = len > 0 ? len : 0; ch._shirtHem = len || undefined;
     for (const m of s.torso || []) {
-      const sp = m && m.userData.torsoPart; if (!sp || !!sp.jacketOnly || (sp.hem || 0) === len) continue;
-      const n = partSpec(sp.S, sp.part, sp.box, sp.origin, { skin: sp.skin, skinny: sp.skinny, hem: len }); n.lod = sp.lod; if (sp.skinny) n.key += /\|skin/.test(n.key) ? "" : "|skin";
-      m.userData.torsoPart = n; if (m.geometry && m.geometry.userData && m.geometry.userData.torso) m.geometry = partGeometry(m);
+      const sp = m && m.userData.torsoPart; if (sp && !sp.jacketOnly) recut(m, { hem: len });
     }
   }
   CBZ.humanShirtHem = shirtHem;
@@ -5641,7 +5786,8 @@
     const chestH = P.torsoH - waistH;
     const chestY = chestBot + chestH / 2;
     const bareX = (hex) => ({ skin: skinC, skinny: hex === skinC });
-    const torso = partMesh(partSpec(TS, "chest", { w: P.torsoW, h: chestH, d: P.torsoD, y: chestY }, chestY, bareX(c.torso)), cmat(c.torso));
+    const neckBare = (c.collar != null ? c.collar : c.torso) === skinC && !TS.kid;
+    const torso = partMesh(partSpec(TS, "chest", { w: P.torsoW, h: chestH, d: P.torsoD, y: chestY }, chestY, Object.assign(bareX(c.torso), { crew: neckBare, close: !TS.kid && c.arms === skinC && c.torso !== skinC, crop: !TS.kid && c.waist === skinC && c.torso !== skinC })), cmat(c.torso));
     torso.position.y = chestY;
     body.add(torso);
     // THE WAIST is the highest-value cheap female cue at gameplay distance, and
