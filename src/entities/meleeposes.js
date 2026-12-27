@@ -319,6 +319,7 @@
   // ---- per-frame scratch (the whole pose target lives here) ----
   // hy: where the hips face, apart from the chest (by). hL hR: how much of each hand is still at its
   // guard, which is a place by the FACE: the chest turns under it (homeHands). upL upR: shoulders lifted
+  const GUARD0 = { deep: 0.08, wide: 0, low: 0 };             // a fighting stance nobody has made his own: how deep, how open the arms, how low the hands
   const S = { dl: 0, mZ: 0, mX: 0, mYaw: 0, bx: 0, by: 0, bz: 0, hy: 0, nx: 0, ny: 0, pzL: 0, pzR: 0, upL: 0, upR: 0, hL: 0, hR: 0, rollL: 0, rollR: 0, armK: 1, legK: 1, kickSide: null, aL: 1, aR: 1, _ah: 0, _ahK: 0, prL: 0, prR: 0 };
   const G0L = new THREE.Vector3(), G0R = new THREE.Vector3(), _hq = new THREE.Quaternion();
   function homeHands(ch, D) {
@@ -543,24 +544,26 @@
     ch.fightPh = (ch.fightPh || 0) + mdt * (1 - gas * 0.45);
     const w1 = Math.sin(ch.fightPh * 2.6), w2 = Math.sin(ch.fightPh * 5.2 + 1.3), w3 = Math.sin(ch.fightPh * 1.7 + 0.6);
     const pant = gas * Math.sin(ch.breath * 4.6);
-    // on the balls of his feet with the knees soft; a gassed man stands up and heaves
-    S.dl = 0.105 + 0.013 * w2 * (1 - gas * 0.7) - gas * 0.03;
+    // on the balls of his feet with the knees soft, as deep as he was taught to
+    // (ch.gd, systems/melee.js); a gassed man stands up and heaves
+    const gd = ch.gd || GUARD0;
+    S.dl = gd.deep + 0.013 * w2 * (1 - gas * 0.7) - gas * 0.03;
     S.mZ = 0.015 * w3; S.mX = 0.03 * w1 * lx; S.mYaw = 0;
     // bladed: the hips as the feet stand, the chest a little more, the back rounded over the guard
-    S.bx = 0.20 + 0.012 * w2 + gas * 0.12 + pant * 0.055;
+    S.bx = 0.20 - 0.07 * gd.wide + 0.012 * w2 + gas * 0.12 + pant * 0.055;
     S.by = -0.42 * lx + 0.05 * w1;
     S.hy = -0.34 * lx + 0.03 * w1;
     S.bz = 0.035 * w1;
-    S.nx = 0.22 - gas * 0.14 + 0.02 * w3; S.ny = 0;               // chin on the chest, eyes under the brows
+    S.nx = 0.22 - 0.06 * gd.wide - gas * 0.14 + 0.02 * w3; S.ny = 0;     // chin on the chest, eyes under the brows
     S.pzL = 0.06; S.pzR = 0.06; S.upL = S.upR = 0.035 * (1 - gas) + 0.02 * pant; S.rollL = 0; S.rollR = 0;
     S.hL = S.hR = 1;
     S.armK = 1; S.legK = 1 - mv; S.kickSide = null; S.aL = S.aR = 1; S._ah = 0; S.prL = S.prR = 0;
     // guard: the lead fist at the eye line a hand's length out, the rear one on the
     // jaw, elbows on the ribs; they drift, and a gassed guard sags to the collarbones
     const gy = gas * 0.36, leadW = lead === "L" ? WL : WR, rearW = lead === "L" ? WR : WL;
-    leadW.set(lx * (0.15 + 0.015 * w3), D.chinY + 0.055 - gy + 0.02 * w1, D.faceZ + 0.25 - gas * 0.08 + 0.02 * w2);
-    rearW.set(-lx * 0.145, D.chinY + 0.025 - gy * 0.8 + 0.012 * w3, D.faceZ + 0.105);
-    PL.set(0.20, -1, 0.02); PR.set(-0.20, -1, 0.02);
+    leadW.set(lx * (0.15 + 0.07 * gd.wide + 0.015 * w3), D.chinY + 0.055 - 0.17 * gd.low - gy + 0.02 * w1, D.faceZ + 0.25 + 0.05 * gd.low - gas * 0.08 + 0.02 * w2);
+    rearW.set(-lx * (0.145 + 0.06 * gd.wide), D.chinY + 0.025 - 0.09 * gd.low - gy * 0.8 + 0.012 * w3, D.faceZ + 0.105 + 0.05 * gd.wide);
+    PL.set(0.20 + 0.40 * gd.wide, -1, 0.02); PR.set(-0.20 - 0.40 * gd.wide, -1, 0.02);
     // feet (group frame, rig units): lead foot forward, rear back and out, rear heel up
     // (the same spots gait.js plants: STANCE there)
     leadF.set(lx * (D.hipX + 0.03), D.footY, 0.30);

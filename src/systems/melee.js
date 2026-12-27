@@ -312,6 +312,10 @@
     // outside, a brawler swings wide and shoots tackles
     const r = this.rng();
     this.style = o.style || (this.skill > 0.6 ? (r < 0.55 ? "boxer" : "kicker") : this.aggr > 0.6 && r < 0.45 ? "brawler" : r < 0.3 ? "kicker" : "boxer");
+    // and how he stands: a schooled man low on his legs with his hands at his face, one who
+    // never learned it taller, his elbows out and his hands wherever they are
+    const c0 = bod(a), q = (r * 7.31) % 1, green = clamp01(1.15 - 1.3 * this.skill);
+    if (c0 && c0.ch) c0.ch.gd = { deep: 0.085 - 0.03 * green + 0.03 * (q - 0.5), wide: clamp01(green * (0.35 + 0.9 * ((q * 5.7) % 1)) + (this.style === "brawler" ? 0.25 : 0)), low: clamp01((this.style === "kicker" ? 0.35 : 0) + 0.8 * green * ((q * 3.3) % 1)) };
     // his chin (how much it takes to switch him off) is his, off the same seed
     if (a._chinRoll == null && !(a.chin > 0)) { try { a._chinRoll = this.rng(); } catch (e) { /* frozen */ } }
     this.state = "guard";

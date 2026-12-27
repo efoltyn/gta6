@@ -82,6 +82,8 @@ function pair(dist, o = {}) {
   W.clearActors();
   const A = W.actor({ x: 0, z: 0, yaw: 0, name: "A" });
   const B = W.actor({ x: 0, z: dist, yaw: Math.PI, name: "B" });
+  // (a rig's own phase, breath, walk and chin are rolled when it is made: the same two men every time)
+  for (const a of [A, B]) { a.char.phase = 0; a.char.breath = 0; a.char._wsR = 0.3; a._chinRoll = 0.5; }
   V.guard(A, true); V.guard(B, true);
   if (o.bGuard === false) V.guard(B, false);
   for (let i = 0; i < 40; i++) W.frame(DT);
@@ -376,6 +378,7 @@ function bout(seed) {
   // a rig's gait/breath phase is Math.random (character.js): pin it so the
   // bout is a function of the seed alone (a man dropped by a liver shot now
   // gets up and fights on, and the rest of the bout must replay too)
+  // (and who they are: each person walks in his own way)
   for (const a of [A, B]) { a.char.phase = 0; a.char.breath = 0; }
   const FA = V.fighter(A, { seed, skill: 0.7, aggression: 0.7 }), FB = V.fighter(B, { seed: seed + 1, skill: 0.4, aggression: 0.6 });
   const log = [];

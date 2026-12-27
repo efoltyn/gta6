@@ -30,7 +30,8 @@
            tired       0..1: they start this winded
            rl, bl      what a side wears (an outfit id: police, soldier, hoodie ...)
            wall        metres behind blue: a brick wall to be backed up against
-           track       r0, b0 ...: the orbit cameras stay on that man
+           track       r0, b0 ...: the orbit cameras stay on that man; all: on
+                       the middle of everybody
            bend        pitch:turn:side[:hips] rad: every trunk held there
            do          a list of  t:who:what  orders instead of the fighters:
                        what = a blow (jab cross hook upper body overhand elbow
@@ -255,10 +256,11 @@ CBZ.lab.kit("fight", {
     });
     if (P.show) CBZ.onUpdate(36.2, function (dt) { for (const m of W.men) if (CBZ.soldier && CBZ.soldier.late) CBZ.soldier.late(m.char, dt); });
     if (P.track) {
-      const on = W.men.filter(function (m) { return m.name[0] === String(P.track)[0]; })[+String(P.track).slice(1) || 0];
+      const one = W.men.filter(function (m) { return m.name[0] === String(P.track)[0]; })[+String(P.track).slice(1) || 0];
+      const mid = new THREE.Vector3(), on = P.track === "all" ? { get pos() { mid.set(0, 0, 0); for (const m of W.men) mid.addScaledVector(m.pos, 1 / W.men.length); return mid; } } : one;
       W.eye = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.1, 0.1), new THREE.MeshBasicMaterial()); W.eye.visible = false;
       W.eye.position.set(on.pos.x, 0.95, on.pos.z); W.scene.add(W.eye);
-      CBZ.onUpdate(95, function (dt) { const k = 1 - Math.exp(-(P.show ? 14 : 2.2) * dt); W.eye.position.x += (on.pos.x - W.eye.position.x) * k; W.eye.position.z += (on.pos.z - W.eye.position.z) * k; });
+      CBZ.onUpdate(95, function (dt) { const k = 1 - Math.exp(-(P.show || P.track === "all" ? 14 : 2.2) * dt); W.eye.position.x += (on.pos.x - W.eye.position.x) * k; W.eye.position.z += (on.pos.z - W.eye.position.z) * k; });
     }
     let kdSeen = 0;
     W.every(function () {
