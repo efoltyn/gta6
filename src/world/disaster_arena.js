@@ -1407,7 +1407,7 @@
        fringe where the grass gives out onto the beach. */
     const GR_LUSH = [0.040, 0.085, 0.020], GR_OLIVE = [0.062, 0.085, 0.024], GR_DRY = [0.120, 0.108, 0.045];
     const GR_SANDY = [0.150, 0.125, 0.070];
-    const SAND_LIN = [0.40, 0.325, 0.205];     // dry beach sand
+    const SAND_LIN = [0.43, 0.36, 0.26];       // dry beach sand
     function grassColorAt(x, z, out) {
       const olive = fbm2(x, z, 38, 0x6a01);
       const dry = Math.max(0, Math.min(1, (fbm2(x + 71, z - 13, 29, 0x6a02) - 0.58) * 4.2));

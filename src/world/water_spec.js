@@ -993,6 +993,29 @@
       skyRef.top = m.uniforms.topColor.value;
     }
   }
+  /* The sky as water sees it: the dome's picture made small, with mips, so a
+     rough sea mirrors a soft sky (the dome's own has none, and every cloud lay
+     on the waves with a cut edge). Redrawn when the dome is, twice a second at most. */
+  let mirTex = null, mirCtx = null, mirV = -1, mirSrc = null, mirT = -1e9;
+  function skyMirror(tx) {
+    const im = tx.image, now = performance.now();
+    if (mirSrc === tx && (mirV === tx.version || now - mirT < 500)) return mirTex || tx;
+    if (!im || im.data || !(im.width > 1)) return tx;
+    if (!mirTex) {
+      const W = CBZ.deviceClass === "phone" ? 128 : 256, c = document.createElement("canvas");
+      c.width = W; c.height = W / 2;
+      mirCtx = c.getContext("2d");
+      mirTex = new THREE.CanvasTexture(c);
+      mirTex.wrapS = THREE.RepeatWrapping;
+      mirTex.generateMipmaps = true; mirTex.minFilter = THREE.LinearMipmapLinearFilter;
+      mirTex.name = "cbz-sky-mirror";
+      if (CBZ.texKeep) CBZ.texKeep(mirTex);
+    }
+    try { mirCtx.drawImage(im, 0, 0, mirTex.image.width, mirTex.image.height); } catch (e) { return tx; }
+    mirTex.needsUpdate = true;
+    mirSrc = tx; mirV = tx.version; mirT = now;
+    return mirTex;
+  }
   const _v3 = new THREE.Vector3(), _sunS = new THREE.Vector3();
   const _bodyC = new THREE.Color();
   function lightTick() {
@@ -1033,9 +1056,7 @@
     else L.uSkyHigh.value.copy(L.uSkyLow.value).multiplyScalar(0.55);
     const tx = CFG.WATER_SKY_REFLECT === false ? null : skyRef.tex;
     if (tx) {
-      // the equirect lookup wraps in u across the atan seam
-      if (tx.wrapS !== THREE.RepeatWrapping) { tx.wrapS = THREE.RepeatWrapping; tx.needsUpdate = true; }
-      L.uSkyTex.value = tx;
+      L.uSkyTex.value = skyMirror(tx);
       L.uSkyTint.value.set(skyRef.tint.r, skyRef.tint.g, skyRef.tint.b, 1);
     } else L.uSkyTint.value.w = 0;
     // the colour deep clear water shows under this light (the veil's target)
@@ -1437,14 +1458,12 @@
     "  ry += (1.0 - ry) * clamp(m * 1.1, 0.0, 0.55);",
     "  vec3 a = mix(uSkyLow, uSkyHigh, smoothstep(0.0, 0.55, ry));",
     "  if (uSkyTint.w > 0.5) {",
-    "    vec3 d = normalize(vec3(R.x, max(ry, 0.004), R.z));",
+    // (the dome's horizon is painted with distant land and haze: a mirror
+    // starts six degrees over it, and there is one gradient, not two that meet)
+    "    vec3 d = normalize(vec3(R.x, sqrt(ry * ry + 0.011), R.z));",
     "    float u = atan(d.z, -d.x) * 0.15915494 + 0.5;",
     "    float v = 1.0 - acos(clamp(d.y, -1.0, 1.0)) * 0.31830989;",
-    "    vec3 tx = textureLod(uSkyTex, vec2(u, v), clamp(log2(1.0 + 330.0 * m), 0.0, 8.0)).rgb * uSkyTint.rgb;",
-    // the dome is painted with distant land and haze bands near its horizon:
-    // those are not mirrored (a hard silhouette in the water); the low sky is
-    // its analytic gradient, the dome's clouds and deck come in above it
-    "    a = mix(a, tx, smoothstep(0.10, 0.30, d.y));",
+    "    a = textureLod(uSkyTex, vec2(u, v), clamp(log2(1.0 + 82.0 * m), 0.0, 6.0)).rgb * uSkyTint.rgb;",
     "  }",
     "  return a;",
     "}",
@@ -2444,7 +2463,9 @@
         // the last metres: what lies under the sheet is the beach itself
         "    float still = uShoreW.w * sF.x;",
         "    depth = max(0.0, mix(still, depth, smoothstep(3.0, 9.0, sF.x)) + sfH);",
-        "    thin = smoothstep(-0.01, 0.07, mix(still + sfH, 1.0, smoothstep(2.0, 5.0, sF.x)));",
+        // (its edge is ragged, a hand's depth either way)
+        "    float rag = cbzSNoise(sp * 0.83 + 2.7) * 0.6 + cbzSNoise(sp * 2.9) * 0.4 - 0.5;",
+        "    thin = smoothstep(-0.01, 0.07, mix(still + sfH + rag * 0.20, 1.0, smoothstep(2.0, 5.0, sF.x)));",
         "  }",
       ].join("\n"),
       "  float J = ws.z;",
