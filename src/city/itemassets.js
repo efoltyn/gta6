@@ -307,7 +307,7 @@
   // THE ATLAS: the top half carries the money, the bottom half is pure white,
   // so a part of a baked money asset that is not paper (a duffel's canvas, a
   // safe's steel) samples white at every mip level a visible object uses.
-  let ATLAS = null, ATLAS_VC = null;
+  let ATLAS = null, ATLAS_VC = null, TOOL_CTX = null;
   const ATLAS_MAT = new Map();
   const AW = 1024, AH = 512;
   function rgn(x, y, w, h) {             // canvas pixels -> uv rect (flipY), 3 px in from the edges
@@ -756,6 +756,16 @@
     if (cut.square) bx(g, shirt, 0.036, 0.003, 0.014, 0.089, 0.060, -0.023,0,0.1,0);
   }
 
+  /* THE GUN KIT (weapons/appearances/sidearm.js) for the hand tools here: cut
+     profiles, turned parts, screw heads. Its forward is -Z, so a tool drawn on
+     it goes in a group turned about to this file's +Z. null without the kit. */
+  function toolCtx() {
+    return TOOL_CTX || (TOOL_CTX = { THREE: THREE, mat: { black: M(0x080a0c) }, display: true, box: function (parent, w, h, d, m, x, y, z, rx, ry, rz) { return put(parent, gBox(w, h, d), m, x, y, z, rx, ry, rz); } });
+  }
+  function toolKit() { return CBZ.gunKit ? CBZ.gunKit(toolCtx()) : null; }
+  function lerpAt(L, v) { for (let i = 1; i < L.length; i++) if (v <= L[i][0]) { const t = (v - L[i - 1][0]) / (L[i][0] - L[i - 1][0]); return L[i - 1][1] + (L[i][1] - L[i - 1][1]) * t; } return L[L.length - 1][1]; }
+  function about(g) { const t = new THREE.Group(); t.rotation.y = Math.PI; g.add(t); return t; }
+
   const BUILD = {
 
     // ---- the hunt pays ---------------------------------------------------
@@ -1025,64 +1035,21 @@
       const b = new THREE.Box3().setFromObject(model);
       if (isFinite(b.min.y)) model.position.y = -b.min.y;
     },
-    // MOVED here out of city/inventory.js. The four silhouettes a melee name
-    // can mean; the name picks one, and nothing else in the game has to know.
+    /* A BLADE, A BAT, A PICK: the one the hand holds (weapons/appearances/
+       shank.js), at its real length, laid flat on its side with its working
+       end along +Z. A name with no model of its own takes the nearest. */
     melee: function (g, C, name) {
       const n = String(name || "").toLowerCase();
-      const steel = M(STEEL), edge = M(lt(STEEL, 0.42)), grip = M(LEATH), wood = M(0x7a4d2a);
-      // A knife and a pick TAPER TO A POINT, so they are cones with the apex at
-      // +Z. An AXE DOES THE OPPOSITE — the bit flares OUT toward the edge — so a
-      // cone would draw a spike on a stick. It is three boxes instead, and that
-      // difference is the whole reason this branch is not one shape with three
-      // tints.
-      if (/hatchet|\baxe\b/.test(n)) {
-        cy(g, wood, 0.014, 0.017, 0.400, 0, 0.020, -0.040, LZ);
-        bx(g, steel, 0.028, 0.072, 0.060, 0, 0.030, 0.168);     // eye + poll
-        bx(g, steel, 0.017, 0.116, 0.072, 0, 0.030, 0.228);     // the flaring bit
-        bx(g, edge, 0.006, 0.128, 0.018, 0, 0.030, 0.268);      // the edge itself
-        bx(g, grip, 0.017, 0.020, 0.090, 0, 0.020, -0.200);
-      } else if (/pickaxe|\bpick\b/.test(n)) {
-        cy(g, wood, 0.015, 0.018, 0.430, 0, 0.026, -0.030, LZ);
-        cn(g, steel, 0.022, 0.170, 0.086, 0.040, 0.150, 0, 0, LX);
-        cn(g, steel, 0.022, 0.170, -0.086, 0.040, 0.150, 0, 0, -LX);
-        bx(g, steel, 0.030, 0.036, 0.034, 0, 0.040, 0.150);
-        bx(g, grip, 0.018, 0.021, 0.100, 0, 0.026, -0.190);
-      } else if (/katana|sword/.test(n)) {
-        const isKat = /katana/.test(n);
-        bx(g, steel, isKat ? 0.024 : 0.036, 0.008, isKat ? 0.72 : 0.68, 0, 0.014, 0.24);
-        bx(g, edge, 0.006, 0.009, isKat ? 0.70 : 0.66, isKat ? 0.012 : 0, 0.014, 0.24);
-        cn(g, edge, isKat ? 0.014 : 0.020, 0.08, 0, 0.014, isKat ? 0.63 : 0.61, LZ, 0, 0).scale.set(0.7, 1, 0.22);
-        if (isKat) cy(g, M(BRASS), 0.034, 0.034, 0.010, 0, 0.014, -0.125, LZ);
-        else bx(g, M(BRASS), 0.14, 0.016, 0.018, 0, 0.014, -0.105);
-        bx(g, grip, 0.026, 0.024, isKat ? 0.22 : 0.17, 0, 0.014, isKat ? -0.24 : -0.20);
-        cy(g, M(BRASS), 0.018, 0.018, 0.022, 0, 0.014, isKat ? -0.355 : -0.295, LZ);
-      } else if (/machete/.test(n)) {
-        bx(g, steel, 0.044, 0.007, 0.42, 0, 0.012, 0.14);
-        bx(g, edge, 0.008, 0.008, 0.40, 0.022, 0.012, 0.14);
-        bx(g, grip, 0.028, 0.024, 0.14, 0, 0.012, -0.14);
-      } else if (/shovel|spade/.test(n)) {
-        cy(g, grip, 0.012, 0.014, 0.62, 0, 0.016, -0.10, LZ);
-        bx(g, grip, 0.085, 0.020, 0.022, 0, 0.016, -0.42);
-        bx(g, steel, 0.135, 0.010, 0.17, 0, 0.018, 0.29, -0.08, 0, 0);
-        bx(g, edge, 0.085, 0.008, 0.07, 0, 0.012, 0.40, -0.12, 0, 0);
-      } else if (/crowbar/.test(n)) {
-        cy(g, M(RED), 0.012, 0.012, 0.56, 0, 0.018, 0, LZ);
-        bx(g, steel, 0.028, 0.012, 0.08, 0.026, 0.018, 0.29, 0, 0.45, 0);
-        bx(g, steel, 0.026, 0.012, 0.07, -0.016, 0.018, -0.29, 0, -0.35, 0);
-      } else if (/baton/.test(n)) {
-        cy(g, M(DARK), 0.017, 0.017, 0.48, 0, 0.018, 0.02, LZ);
-        cy(g, grip, 0.019, 0.019, 0.13, 0, 0.018, -0.22, LZ);
-        bx(g, M(DARK), 0.11, 0.022, 0.022, 0.055, 0.018, -0.12);
-      } else if (/knife|shiv|blade|cleaver|razor|hacksaw/.test(n)) {
-        bx(g, steel, 0.030, 0.007, 0.185, 0, 0.010, 0.075, 0, 0, 0.03);
-        cn(g, edge, 0.021, 0.055, 0, 0.010, 0.192, LZ, 0, 0).scale.set(0.72, 1, 0.17);
-        bx(g, grip, 0.026, 0.024, 0.098, 0, 0.010, -0.055);
-        bx(g, M(DARK), 0.040, 0.012, 0.012, 0, 0.010, -0.002);   // guard
-      } else {
-        cy(g, /bat/.test(n) ? wood : steel, 0.034, 0.017, 0.640, 0, 0.034, 0.050, LZ);
-        cy(g, grip, 0.021, 0.021, 0.150, 0, 0.034, -0.320, LZ);
-        cy(g, M(DARK), 0.023, 0.023, 0.014, 0, 0.034, -0.398, LZ);
-      }
+      const id = /hatchet|\baxe\b/.test(n) ? "hatchet" : /pickaxe|\bpick\b/.test(n) ? "pickaxe" : /katana/.test(n) ? "katana" : /sword/.test(n) ? "sword" : /machete/.test(n) ? "machete" : /shovel|spade/.test(n) ? "shovel"
+        : /crowbar/.test(n) ? "crowbar" : /baton/.test(n) ? "baton" : /shiv|shank|hacksaw/.test(n) ? "shank" : /knife|blade|cleaver|razor/.test(n) ? "knife" : "bat";
+      const build = CBZ.weaponAppearance && CBZ.weaponAppearance[id];
+      if (!build) { cy(g, M(/bat/.test(n) ? 0x7a4d2a : STEEL), 0.030, 0.015, 0.640, 0, 0.030, 0, LZ); return; }
+      const model = build(toolCtx());
+      const lie = new THREE.Group(); lie.add(model); g.add(lie);
+      const b = new THREE.Box3().setFromObject(model), len = b.max.z - b.min.z;
+      const k = (CBZ.weaponWorldScale && CBZ.weaponWorldScale(id)) || (len > 0 ? (id === "shovel" ? 1.0 : 0.6) / len : 1);
+      model.rotation.set(0, Math.PI, id === "shovel" ? 0 : Math.PI / 2); model.scale.setScalar(k);
+      b.setFromObject(model); model.position.set(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2);
     },
     // AN AMMO CAN: the olive steel .50-cal can, the hinged lid with its
     // latch, the folding handle, the yellow stencil. 28 x 18 x 10 cm.
@@ -1167,20 +1134,22 @@
         bx(g, cloth, 0.080, 0.030, 0.140, s * (W / 2 + 0.035), 0.015, 0.050);           // the cummerbund wings
       }
     },
-    tool: function (g, C) {                                   // the wrench
-      const s = M(STEEL);
-      bx(g, s, 0.022, 0.013, 0.190, 0, 0.008, 0);
-      bx(g, s, 0.052, 0.014, 0.040, 0, 0.008, 0.108);         // open head
-      bx(g, C.mD, 0.016, 0.016, 0.030, -0.018, 0.008, 0.116);
-      to(g, s, 0.027, 0.011, 0, 0.008, -0.108, LZ, 0, 0);     // ring end
-      bx(g, C.mDS, 0.024, 0.015, 0.060, 0, 0.008, -0.020);    // grip wrap
+    // A COMBINATION WRENCH lying flat: open jaws cocked 15 degrees at one end, a
+    // twelve-point ring at the other, the shank between them forged with a groove
+    tool: function (g, C) {
+      const K = toolKit(), s = M(STEEL); if (!K) { bx(g, s, 0.022, 0.008, 0.240, 0, 0.004, 0); return; }
+      const R = 0.0265, w = 0.0105, tilt = -0.26, cy0 = 0.100, sh = 0.0088, rr = 0.0185, ry0 = -0.106, out = [], at = function (u, v) { return [u * Math.cos(tilt) - v * Math.sin(tilt), cy0 + u * Math.sin(tilt) + v * Math.cos(tilt)]; };
+      const a0 = Math.asin(w / R), join = Math.asin(sh / R), rj = Math.asin(sh / rr);
+      const arc = function (cx, cy, r, from, to, n) { for (let i = 0; i <= n; i++) { const a = from + (to - from) * i / n; out.push([cx + Math.cos(a) * r, cy + Math.sin(a) * r]); } };
+      arc(0, cy0, R, Math.PI / 2 - a0 + tilt, -Math.PI / 2 + join, 9);
+      out.push([sh, cy0 - R - 0.012]); arc(0, ry0, rr, Math.PI / 2 - rj, -1.5 * Math.PI + rj, 18); out.push([-sh, cy0 - R - 0.012]);
+      arc(0, cy0, R, -Math.PI / 2 - join, -1.5 * Math.PI + a0 + tilt, 9);
+      out.push(at(-w, 0.004), at(-w * 0.62, -0.0075), at(w * 0.62, -0.0075), at(w, 0.004));
+      const ring = []; for (let i = 0; i < 24; i++) { const a = -i / 24 * Math.PI * 2, r = i % 2 ? 0.0102 : 0.0114; ring.push([Math.cos(a) * r, ry0 + Math.sin(a) * r]); }
+      K.prof(g, "tool.wrench", out, 0.0084, K.fin("honed"), { axis: "z", bevel: 0.0014, holes: [ring], rx: Math.PI / 2, y: 0.0042 });
+      K.prof(g, "tool.groove", [[-0.0042, -0.070], [0.0042, -0.070], [0.0042, 0.052], [0, 0.058], [-0.0042, 0.052]], 0.0087, K.fin("parker"), { axis: "z", bevel: 0, rx: Math.PI / 2, y: 0.0042 });
     },
-    crowbar: function (g, C) {
-      cy(g, C.mA, 0.011, 0.011, 0.480, 0, 0.014, -0.040, LZ);
-      cy(g, C.mA, 0.011, 0.011, 0.110, 0, 0.045, 0.230, LZ - 0.85);
-      bx(g, C.mL, 0.030, 0.009, 0.040, 0, 0.078, 0.272, -0.85, 0, 0);   // chisel claw
-      bx(g, C.mL, 0.026, 0.009, 0.048, 0, 0.014, -0.294, 0.16, 0, 0);   // flattened heel
-    },
+    crowbar: function (g, C) { BUILD.melee(g, C, "crowbar"); },
     pick: function (g, C) {                                   // a lockpick fold
       bx(g, M(LEATH), 0.076, 0.011, 0.112, 0, 0.006, 0);
       bx(g, M(dk(LEATH, 0.72)), 0.078, 0.004, 0.030, 0, 0.013, -0.040);
@@ -1844,16 +1813,6 @@
       bx(tag, M(0x3a3e44), 0.034, 0.004, 0.004, 0, 0.004, 0);
       bx(tag, M(0x3a3e44), 0.026, 0.004, 0.004, -0.004, -0.008, 0);
     },
-    // MOVED here out of city/inventory.js's makeBackpack — the container a
-    // corpse's belongings still spill into.
-    backpack: function (g) {
-      const cloth = M(0x354553), cloth2 = M(0x1f2b35), leather = M(0x241a14);
-      bx(g, cloth, 0.56, 0.66, 0.28, 0, 0.36, 0);
-      bx(g, cloth2, 0.50, 0.23, 0.06, 0, 0.58, -0.17, -0.18, 0, 0);
-      bx(g, cloth2, 0.38, 0.22, 0.09, 0, 0.22, -0.19);
-      bx(g, leather, 0.07, 0.54, 0.05, -0.20, 0.37, 0.17, 0, 0, -0.10);
-      bx(g, leather, 0.07, 0.54, 0.05, 0.20, 0.37, 0.17, 0, 0, 0.10);
-    },
     // A SAFE (the home safe; city/office_kit.js's office safe passes its
     // size): the one safe model above, door shut. opts { w, h, d, grade }.
     safe: function (g, C, name, row, opts) {
@@ -2470,19 +2429,8 @@
       bx(g, steel, 0.0070, 0.0024, 0.0040, 0.0045, 0.0026, 0.0225);            // the bit
       bx(g, steelD, 0.0090, 0.0012, 0.0022, 0, 0.0026, -0.006);                // the collar
     },
-    // A CORRECTIONS BATON: the 21" expandable, racked open: the knurled
-    // foam grip, the three telescoped steel sections and the ball tip.
-    baton: function (g) {
-      const grip = S(0x24272c), knurl = S(0x3a3f46), steel = S(0x2f343b), collar = S(0x8e98a4);
-      cy(g, grip, 0.0150, 0.0150, 0.180, 0, 0.015, -0.170, LZ, 0, 0, 14);
-      for (let i = 0; i < 7; i++) cy(g, knurl, 0.0154, 0.0154, 0.006, 0, 0.015, -0.240 + i * 0.022, LZ, 0, 0, 14);
-      cy(g, collar, 0.0158, 0.0158, 0.010, 0, 0.015, -0.255, LZ, 0, 0, 14);   // end cap
-      cy(g, steel, 0.0105, 0.0105, 0.170, 0, 0.015, 0.0, LZ, 0, 0, 12);
-      cy(g, collar, 0.0118, 0.0118, 0.006, 0, 0.015, -0.080, LZ, 0, 0, 12);
-      cy(g, steel, 0.0080, 0.0080, 0.170, 0, 0.015, 0.165, LZ, 0, 0, 12);
-      cy(g, collar, 0.0092, 0.0092, 0.006, 0, 0.015, 0.085, LZ, 0, 0, 12);
-      sh(g, collar, 0.0110, 0, 0.015, 0.252);
-    },
+    // the baton an officer swings
+    baton: function (g, C) { BUILD.melee(g, C, "baton"); },
     // THE SHANK: weapons/appearances/shank.js, the exact blade a man draws
     // and stabs with (systems/actorweapons.js owns it) — never the shop knife.
     shank: function (g, C) { BUILD.gun(g, C, "Shiv", { gun: "Shiv" }); },
@@ -2895,17 +2843,31 @@
     // A CAMERA: a DSLR body, the grip, the pentaprism hump, the mode dial,
     // the lens with its rings and glass, facing +Z.
     camera: function (g) {
-      const body = S(0x1b1c1f), grip = S(0x111214), lens = S(0x232428), ring = S(0x3a3c42), glass = S(0x2a3a52), red = S(0xc8262e), chrome = S(0x9aa3ad);
-      bx(g, body, 0.135, 0.085, 0.060, 0, 0.0425, 0);
-      bx(g, grip, 0.034, 0.090, 0.072, 0.052, 0.045, 0.006);
-      bx(g, body, 0.060, 0.026, 0.050, 0, 0.098, -0.004);                          // the prism hump
-      cy(g, ring, 0.014, 0.014, 0.008, -0.040, 0.089, 0, 0, 0, 0, 12);              // the mode dial
-      cy(g, chrome, 0.005, 0.005, 0.006, 0.044, 0.094, 0.010, 0, 0, 0, 8);           // the shutter
-      cy(g, lens, 0.034, 0.034, 0.075, -0.008, 0.044, 0.068, LZ, 0, 0, 18);
-      cy(g, ring, 0.0355, 0.0355, 0.022, -0.008, 0.044, 0.060, LZ, 0, 0, 18);
-      cy(g, red, 0.0345, 0.0345, 0.002, -0.008, 0.044, 0.090, LZ, 0, 0, 18);
-      cy(g, glass, 0.027, 0.027, 0.002, -0.008, 0.044, 0.106, LZ, 0, 0, 18);
-      for (const s of [-1, 1]) cy(g, chrome, 0.003, 0.003, 0.012, s * 0.068, 0.075, -0.010, 0, 0, Math.PI / 2, 6);
+      const K = toolKit(), t = about(g), body = S(0x26272b), skin = S(0x35373b), ring = S(0x3a3c42), glass = S(0x24324a), red = S(0xc8262e), chrome = S(0x9aa3ad), dark = S(0x111214);
+      if (!K) { bx(g, body, 0.135, 0.085, 0.060, 0, 0.0425, 0); cy(g, dark, 0.034, 0.034, 0.075, 0, 0.044, 0.068, LZ, 0, 0, 18); return; }
+      // the body from the front, its shoulders rounded off; the leather round it; the grip swelling out ahead of the shutter
+      K.prof(t, "cam.body", [[-0.066, 0.002], [0.066, 0.002], [0.069, 0.010], [0.069, 0.074], [0.060, 0.086], [-0.058, 0.086], [-0.069, 0.076], [-0.069, 0.010]], 0.050, body, { axis: "z", bevel: 0.0040 });
+      K.prof(t, "cam.skin", [[-0.0685, 0.014], [0.0685, 0.014], [0.0685, 0.064], [-0.0685, 0.064]], 0.0512, skin, { axis: "z", bevel: 0.0006 });
+      K.prof(t, "cam.grip", [[-0.024, 0.003], [0.038, 0.003], [0.046, 0.012], [0.048, 0.060], [0.044, 0.078], [0.030, 0.087], [-0.024, 0.087]], 0.032, skin, { bevel: 0.0070, x: -0.0530 });
+      // the prism, its shoe, the pop-up flash's seam; the maker's plate left blank
+      K.prof(t, "cam.prism", [[-0.032, 0.080], [0.032, 0.080], [0.028, 0.098], [0.018, 0.112], [-0.018, 0.112], [-0.028, 0.098]], 0.052, body, { axis: "z", bevel: 0.0040, x: 0.008, z: 0.003 });
+      K.prof(t, "cam.shoe", [[-0.0105, 0.1115], [0.0105, 0.1115], [0.0105, 0.1155], [0.0070, 0.1155], [0.0070, 0.1135], [-0.0070, 0.1135], [-0.0070, 0.1155], [-0.0105, 0.1155]], 0.018, chrome, { axis: "z", bevel: 0, x: 0.008, z: 0.012 });
+      // top plate: mode dial, shutter in its collar, a command dial
+      K.prof(t, "cam.dial", K.ribs(0.0140, 0.0130, 20), 0.0090, ring, { axis: "z", bevel: 0.0010, rx: Math.PI / 2, x: 0.0460, y: 0.0905, z: 0.002 });
+      cy(t, chrome, 0.0105, 0.0105, 0.0008, 0.0460, 0.0953, 0.002, 0, 0, 0, 16);
+      cy(t, ring, 0.0085, 0.0095, 0.0060, -0.0500, 0.0890, -0.026, 0.25, 0, 0, 14); cy(t, chrome, 0.0058, 0.0058, 0.0040, -0.0500, 0.0930, -0.027, 0.25, 0, 0, 14);
+      // the lens: mount, focus and zoom rings knurled, the red line, the glass sunk in its barrel
+      const LX0 = 0.008, LY = 0.046;
+      K.lathe(t, "cam.lens", [[0.0340, 0.020], [0.0340, 0.030], [0.0320, 0.031], [0.0320, 0.036], [0.0338, 0.037], [0.0338, 0.092], [0.0352, 0.096], [0.0352, 0.112], [0.0330, 0.1135], [0.0290, 0.1135], [0.0260, 0.1040], [0.0220, 0.1000]], 28, dark, LX0, LY, 0);
+      K.prof(t, "cam.zoom", K.ribs(0.0354, 0.0342, 36), 0.0200, ring, { axis: "z", bevel: 0.0008, x: LX0, y: LY, z: -0.0520 });
+      K.prof(t, "cam.focus", K.ribs(0.0350, 0.0341, 36), 0.0120, ring, { axis: "z", bevel: 0.0008, x: LX0, y: LY, z: -0.0780 });
+      K.lathe(t, "cam.red", [[0.0353, 0.0970], [0.0356, 0.0972], [0.0356, 0.0988], [0.0353, 0.0990]], 28, red, LX0, LY, 0);
+      K.lathe(t, "cam.glass", [[0.0265, 0.0990], [0.0200, 0.1035], [0.0100, 0.1060], [0, 0.1068]], 20, glass, LX0, LY, 0);
+      // the back: the screen, the eyepiece, a row of keys; lugs for the strap
+      bx(t, dark, 0.0720, 0.0480, 0.0030, 0.0120, 0.0370, 0.0262); bx(t, glass, 0.0640, 0.0420, 0.0010, 0.0120, 0.0370, 0.0282);
+      bx(t, dark, 0.0300, 0.0180, 0.0090, 0.0080, 0.0920, 0.0310); bx(t, glass, 0.0170, 0.0100, 0.0010, 0.0080, 0.0920, 0.0360);
+      for (let i = 0; i < 4; i++) cy(t, ring, 0.0036, 0.0036, 0.0020, -0.0420, 0.0580 - i * 0.0120, 0.0264, LZ, 0, 0, 8);
+      for (const e of [-1, 1]) to(t, chrome, 0.0055, 0.0011, e * 0.0715, 0.0760, 0, 0, 0, 0);
     },
     // A GAME CONSOLE lying flat, the controller beside it.
     console: function (g) {
@@ -2972,16 +2934,71 @@
     // A POWER DRILL standing on its battery: the yellow motor housing along
     // Z, the black grip, the trigger, the chuck and the bit.
     drill: function (g) {
-      const yel = S(0xe8b21e), black = S(0x1d1f22), grey = S(0x5a5f66), chrome = S(0xc9ced4);
-      bx(g, black, 0.078, 0.060, 0.120, 0, 0.030, -0.010);                         // the battery
-      bx(g, yel, 0.080, 0.010, 0.122, 0, 0.064, -0.010);
-      bx(g, black, 0.044, 0.120, 0.050, 0, 0.125, -0.020, -0.15, 0, 0);            // the grip
-      bx(g, yel, 0.046, 0.090, 0.016, 0, 0.130, -0.048, -0.15, 0, 0);
-      bx(g, grey, 0.014, 0.030, 0.016, 0, 0.170, 0.010);                           // the trigger
-      cy(g, yel, 0.036, 0.036, 0.150, 0, 0.215, -0.005, LZ, 0, 0, 14);              // the motor housing
-      cy(g, black, 0.037, 0.037, 0.030, 0, 0.215, -0.070, LZ, 0, 0, 14);            // the vents end
-      cy(g, black, 0.024, 0.020, 0.040, 0, 0.215, 0.090, LZ, 0, 0, 12);             // the chuck
-      cy(g, chrome, 0.004, 0.004, 0.070, 0, 0.215, 0.145, LZ, 0, 0, 6);             // the bit
+      const K = toolKit(), yel = S(0xe0a81c), black = S(0x1d1f22), chrome = S(0xb4bac0);
+      if (!K) { bx(g, black, 0.078, 0.060, 0.120, 0, 0.030, -0.010); cy(g, yel, 0.036, 0.036, 0.150, 0, 0.215, -0.005, LZ, 0, 0, 14); return; }
+      const t = about(g), rub = K.fin("rubber"), Y = 0.198;
+      // the battery slid on under the grip, its latch and the seam
+      K.prof(t, "drill.pack", [[-0.066, 0.002], [0.062, 0.002], [0.070, 0.012], [0.070, 0.042], [-0.074, 0.042], [-0.074, 0.012]], 0.074, black, { bevel: 0.0060 });
+      K.prof(t, "drill.foot", [[-0.072, 0.045], [0.070, 0.045], [0.064, 0.062], [0.026, 0.070], [-0.052, 0.070], [-0.066, 0.060]], 0.070, yel, { bevel: 0.0060 });
+      for (const e of [-1, 1]) bx(t, S(0xb03024), 0.006, 0.016, 0.030, e * 0.0370, 0.030, 0.020);
+      // the shell in one piece with the grip, black rubber where the palm goes, the trigger under the gearbox
+      K.prof(t, "drill.grip", [[0.022, 0.066], [0.018, 0.100], [0.020, 0.130], [0.034, 0.160], [0.046, Y - 0.010], [-0.058, Y - 0.010], [-0.056, 0.160], [-0.042, 0.120], [-0.040, 0.066]], 0.046, yel, { bevel: 0.0100 });
+      K.prof(t, "drill.palm", [[-0.018, 0.074], [-0.020, 0.120], [-0.034, 0.164], [-0.060, 0.176], [-0.0615, 0.162], [-0.0470, 0.120], [-0.0450, 0.074]], 0.0480, rub, { bevel: 0.0080 });
+      K.prof(t, "drill.trig", [[0.018, 0.120], [0.032, 0.122], [0.040, 0.136], [0.044, 0.160], [0.030, 0.162]], 0.0180, black, { bevel: 0.0030 });
+      cy(t, black, 0.0045, 0.0045, 0.0560, 0, 0.170, -0.018, 0, 0, Math.PI / 2, 10);                      // which way it turns
+      K.lathe(t, "drill.motor", [[0, -0.088], [0.0220, -0.088], [0.0310, -0.082], [0.0345, -0.070], [0.0355, -0.020], [0.0355, 0.034], [0.0320, 0.044], [0.0300, 0.046]], 22, yel, 0, Y, 0);
+      const vents = []; for (let i = 0; i < 5; i++) { const f = -0.074 + i * 0.009; vents.push([[f, -0.012], [f + 0.0045, -0.012], [f + 0.0045, 0.014], [f, 0.014]]); }
+      K.prof(t, "drill.vents", vents, 0.0720, black, { bevel: 0, y: Y });
+      K.prof(t, "drill.badge", [[-0.014, -0.010], [0.030, -0.010], [0.030, 0.010], [-0.014, 0.010]], 0.0722, black, { bevel: 0.0006, y: Y });
+      K.heads(t, "drill", [[-0.034, 0.1880, 0.0036, 0.0230, 0.6], [0.034, 0.1840, 0.0036, 0.0230, 1.9], [-0.030, 0.0820, 0.0036, 0.0240, 0.3]], K.fin("parker"));
+      // the clutch ring, the keyless chuck, the twist bit
+      K.prof(t, "drill.clutch", K.ribs(0.0300, 0.0282, 24), 0.0200, black, { axis: "z", bevel: 0.0014, y: Y, z: -0.0560 });
+      K.prof(t, "drill.sleeve", K.ribs(0.0225, 0.0212, 16), 0.0240, black, { axis: "z", bevel: 0.0014, y: Y, z: -0.0800 });
+      K.lathe(t, "drill.chuck", [[0.0210, 0.0910], [0.0190, 0.0930], [0.0120, 0.1120], [0.0060, 0.1160], [0, 0.1160]], 18, chrome, 0, Y, 0);
+      const twist = []; for (let i = 0; i <= 14; i++) twist.push([i % 2 ? 0.0034 : 0.0022, 0.1160 + i * 0.0048]); twist.push([0, 0.1900]);
+      K.lathe(t, "drill.bit", twist, 8, chrome, 0, Y, 0);
+    },
+    /* A SPINNING ROD, 2.6 m, standing: y = 0 is the reel seat, where the hand
+       closes; the butt is 45 cm under it, the reel and the rings on +Z, the side
+       that hangs under the rod when it is tipped forward. city/fishing.js puts it
+       in an angler's hands and on the rests, city/beach.js on the pier's rail. */
+    fishrod: function (g) {
+      const K = toolKit(), blank = S(0x2c3a36), cork = S(0xb98d5c), black = S(0x17181a), chrome = S(0xb4bac0), wrap = S(0x8c2f26), TIP = 2.150;
+      if (!K) { cy(g, blank, 0.0020, 0.0090, 2.600, 0, 0.850, 0, 0, 0, 0, 6); return; }
+      const turned = function (key, pts, seg, m) { seg = sg(seg, 5); K.lathe(g, "rod." + key + seg, pts, seg, m, 0, 0, 0, { axis: "y" }); };
+      turned("butt", [[0, -0.452], [0.0140, -0.450], [0.0156, -0.440], [0.0156, -0.412], [0.0140, -0.408]], 12, black);
+      turned("rear", [[0.0136, -0.410], [0.0142, -0.320], [0.0128, -0.220], [0.0142, -0.130], [0.0124, -0.100]], 12, cork);
+      turned("seat", [[0.0110, -0.102], [0.0122, -0.098], [0.0112, -0.090], [0.0108, 0.050], [0.0124, 0.056], [0.0124, 0.066], [0.0108, 0.070]], 12, black);
+      turned("fore", [[0.0130, 0.068], [0.0136, 0.110], [0.0118, 0.180], [0.0082, 0.206]], 12, cork);
+      turned("check", [[0.0084, 0.204], [0.0090, 0.206], [0.0090, 0.212], [0.0070, 0.214]], 10, chrome);
+      turned("blank", [[0.0066, 0.206], [0.0052, 0.900], [0.0034, 1.500], [0.0018, 2.000], [0.0012, TIP], [0, TIP]], 6, blank);
+      // the rings, large to small, each whipped on in red
+      [[0.62, 0.0170], [0.98, 0.0120], [1.28, 0.0088], [1.54, 0.0066], [1.76, 0.0052], [1.95, 0.0044], [TIP - 0.004, 0.0036]].forEach(function (q, i) {
+        const r = q[1], bk = lerpAt([[0.206, 0.0066], [0.9, 0.0052], [1.5, 0.0034], [2.0, 0.0018], [TIP, 0.0012]], q[0]);
+        to(g, chrome, r, Math.max(0.0007, r * 0.11), 0, q[0], bk + r * (i === 6 ? 0.9 : 1.75), LZ, 0, 0);
+        turned("wrap" + i, [[bk + 0.0002, q[0] - 0.022], [bk + 0.0010, q[0] - 0.018], [bk + 0.0010, q[0] + 0.018], [bk + 0.0002, q[0] + 0.022]], 6, wrap);
+        if (i < 6) for (const e of [-1, 1]) bx(g, chrome, 0.0014, 0.0012, r * 1.5, e * r * 0.30, q[0] + e * 0.004, bk + r * 0.55, 0, -e * 0.32, 0);
+      });
+      // the reel under the seat: foot and stem, gearbox, rotor, the spool full of line, the bail, the crank
+      bx(g, black, 0.0110, 0.0600, 0.0040, 0, 0.000, 0.0125); bx(g, black, 0.0080, 0.0160, 0.0420, 0, 0.000, 0.0330);
+      sh(g, black, 0.0200, 0, -0.006, 0.0620, 0.80, 1.15, 0.95);
+      const reel = function (key, pts, seg, m) { seg = sg(seg, 8); K.lathe(g, "rod." + key + seg, pts, seg, m, 0, 0, 0.0620, { axis: "y" }); };
+      reel("rotor", [[0, 0.010], [0.0230, 0.012], [0.0250, 0.018], [0.0250, 0.036], [0.0230, 0.038], [0, 0.038]], 18, black);
+      reel("spool", [[0.0140, 0.036], [0.0220, 0.040], [0.0200, 0.043], [0.0196, 0.060], [0.0224, 0.063], [0.0216, 0.067], [0.0120, 0.068], [0, 0.072]], 18, chrome);
+      reel("line", [[0.0201, 0.0435], [0.0206, 0.0440], [0.0206, 0.0590], [0.0201, 0.0595]], 18, S(0xb7cf6a));
+      { const b = to(g, chrome, 0.0300, 0.0011, 0, 0.046, 0.0620, 0, Math.PI / 2, 0); if (b) b.rotation.set(0.5, Math.PI / 2, 0); }
+      cy(g, chrome, 0.0034, 0.0034, 0.0340, -0.0290, -0.006, 0.0620, 0, 0, Math.PI / 2, 8); bx(g, chrome, 0.0060, 0.0090, 0.0540, -0.0450, -0.006, 0.0860); cy(g, black, 0.0080, 0.0070, 0.0260, -0.0600, -0.006, 0.1090, 0, 0, Math.PI / 2, 12);
+      // the line itself, off the spool and up through the rings
+      put(g, gTube("rodline", [[0, 0.060, 0.0820], [0, 0.62, 0.0360], [0, 0.98, 0.0260], [0, 1.54, 0.0148], [0, TIP - 0.004, 0.0046]], 0.0005, 14), S(0xc9dc8c));
+    },
+    // THE REST it stands in: a post off a foot plate, a rubbered fork, a cup behind for the butt
+    rodrest: function (g) {
+      const steel = S(0x4a5057), rub = S(0x17181a), post = 0.400;
+      bx(g, steel, 0.120, 0.008, 0.120, 0, 0.004, 0); for (const a of [-1, 1]) for (const b of [-1, 1]) cy(g, S(0x9aa3ad), 0.006, 0.006, 0.006, a * 0.045, 0.011, b * 0.045, 0, 0, 0, 6);
+      cy(g, steel, 0.0110, 0.0110, post, 0, 0.008 + post / 2, 0, 0, 0, 0, 12);
+      for (const e of [-1, 1]) { cy(g, steel, 0.0060, 0.0060, 0.0560, e * 0.0200, post + 0.030, 0, 0, 0, -e * 0.45, 8); cy(g, rub, 0.0084, 0.0084, 0.0280, e * 0.0265, post + 0.046, 0, 0, 0, -e * 0.45, 8); }
+      bx(g, steel, 0.030, 0.008, 0.420, 0, 0.012, -0.200);
+      cy(g, rub, 0.0230, 0.0190, 0.0700, 0, 0.044, -0.394, 0.8, 0, 0, 14);
     },
 
     /* ---- WHAT EACH TRADE KEEPS (city/trades.js): the liquor store's bottles,
@@ -3516,6 +3533,40 @@
       for (const s of [-1, 1]) tb(g, red, "airTube" + s, [[s * 0.050, 0.044, 0], [s * 0.078, 0.070, 0], [s * 0.080, 0.120, 0], [s * 0.074, 0.176, 0], [s * 0.026, 0.194, 0]], 0.0064, 22);
       tb(g, iron, "bail", [[-0.080, 0.150, 0], [-0.086, 0.200, -0.030], [-0.050, 0.262, -0.052], [0, 0.280, -0.058], [0.050, 0.262, -0.052], [0.086, 0.200, -0.030], [0.080, 0.150, 0]], 0.0018, 30);
     },
+    // a canvas pack standing on its base: the bag, its lid buckled down, a pocket either side, the roll strapped under the lid
+    backpack: function (g) {
+      const can = S(0x5c6a43), canD = S(0x46512f), hide = S(0x7a4a28), brass = S(0xc09a4a), roll = S(0xa8542c), W = 0.300, H = 0.430, D = 0.170;
+      pw(g, can, W, H, D, 0, 0, 0, true); put(g, gRRect(W + 0.014, D + 0.020, 0.034, 0.052), canD, 0, H - 0.040, 0.004); bx(g, canD, W * 0.86, 0.120, 0.010, 0, H - 0.080, D / 2 + 0.006, -0.05);
+      pw(g, canD, 0.190, 0.165, 0.070, 0, 0.030, D / 2 + 0.012, true); bx(g, can, 0.176, 0.052, 0.010, 0, 0.172, D / 2 + 0.046, -0.10); for (const s of [-1, 1]) pw(g, canD, 0.060, 0.200, 0.120, s * (W / 2 + 0.012), 0.030, 0.004, true);
+      for (const s of [-1, 1]) { bx(g, hide, 0.022, 0.190, 0.005, s * 0.070, H - 0.125, D / 2 + 0.014, -0.05); bx(g, brass, 0.030, 0.022, 0.006, s * 0.070, H - 0.165, D / 2 + 0.018); bx(g, hide, 0.018, 0.070, 0.004, s * 0.045, 0.150, D / 2 + 0.054, -0.06);
+        tb(g, hide, "packStrap" + s, [[s * 0.060, H - 0.030, -D / 2], [s * 0.090, H - 0.110, -D / 2 - 0.050], [s * 0.110, 0.200, -D / 2 - 0.050], [s * 0.120, 0.050, -D / 2 - 0.004]], 0.0095, 18); }
+      cy(g, roll, 0.050, 0.050, W + 0.050, 0, H + 0.058, 0, 0, 0, LZ, 18); for (const s of [-1, 1]) { to(g, hide, 0.0510, 0.0050, s * 0.085, H + 0.058, 0, 0, LZ, 0); cy(g, canD, 0.034, 0.034, 0.004, s * (W / 2 + 0.026), H + 0.058, 0, 0, 0, LZ, 14); }
+      to(g, hide, 0.026, 0.0050, 0, H + 0.004, -D / 2 - 0.004, 0, 0, 0);
+    },
+    // a two-man tent in its sack: the drawn mouth, two straps, the poles and pegs down its side, the picture of it on the label
+    tentroll: function (g) {
+      const can = S(0xc87a2a), canD = S(0x9a5a1c), web = S(0x26282c), alu = S(0xc4c9ce), card = S(0xf2ecda), sky = S(0x9cc8dc), grass = S(0x5a8a42), tent = S(0xd8862e), L = 0.560, R = 0.088, y = R + 0.002;
+      cy(g, can, R, R, L, 0, y, 0, 0, 0, LZ, 22); cn(g, canD, R, 0.060, L / 2 + 0.030, y, 0, 0, 0, -LZ); cy(g, canD, R * 0.985, R * 0.92, 0.014, -L / 2 - 0.007, y, 0, 0, 0, LZ, 20); cy(g, web, 0.012, 0.018, 0.030, L / 2 + 0.066, y, 0, 0, 0, LZ, 10);
+      for (const x of [-0.165, 0.165]) { cy(g, web, R + 0.003, R + 0.003, 0.030, x, y, 0, 0, 0, LZ, 22); bx(g, alu, 0.036, 0.028, 0.008, x, y + 0.030, R - 0.002, -0.35); }
+      tb(g, web, "tentGrip", [[-0.150, y + R, 0], [-0.090, y + R + 0.045, 0], [0.090, y + R + 0.045, 0], [0.150, y + R, 0]], 0.0070, 18);
+      for (let i = 0; i < 4; i++) cy(g, alu, 0.0055, 0.0055, 0.430, 0.010, 0.012 + i * 0.012, -R + 0.006 - i * 0.004, 0, 0, LZ, 8);
+      const z = R - 0.001; bx(g, card, 0.190, 0.092, 0.004, 0, y, z); bx(g, sky, 0.176, 0.050, 0.002, 0, y + 0.014, z + 0.0025); bx(g, grass, 0.176, 0.018, 0.002, 0, y - 0.018, z + 0.0028); put(g, gFlat("tentPic", [[-0.052, 0], [0.052, 0], [0, 0.046]], 0.0020), tent, 0, y - 0.016, z + 0.0040); put(g, gFlat("tentDoor", [[-0.013, 0], [0.013, 0], [0, 0.030]], 0.0020), web, 0, y - 0.016, z + 0.0056);
+    },
+    // a quilted bag rolled tight: the spiral of it at either end, two ties
+    bedroll: function (g) {
+      const out = S(0x2f4f6e), lin = S(0xb8402f), tie = S(0xe0d6bc), L = 0.400, R = 0.100, y = R + 0.002;
+      cy(g, out, R, R, L, 0, y, 0, 0, 0, LZ, 24); for (let i = 0; i < 7; i++) to(g, out, R - 0.004, 0.0085, -L / 2 + 0.028 + i * (L - 0.056) / 6, y, 0, 0, LZ, 0);
+      for (const s of [-1, 1]) for (let k = 0; k < 5; k++) { const r = R - 0.010 - k * 0.018; to(g, k % 2 ? out : lin, r, 0.0085, s * (L / 2), y, 0, 0, LZ, 0); }
+      for (const x of [-0.100, 0.100]) { cy(g, tie, R + 0.007, R + 0.007, 0.014, x, y, 0, 0, 0, LZ, 24); bx(g, tie, 0.012, 0.050, 0.005, x + 0.012, y + 0.018, R + 0.006, 0, 0, 0.35); bx(g, tie, 0.012, 0.044, 0.005, x - 0.012, y + 0.016, R + 0.006, 0, 0, -0.40); }
+    },
+    // one burner on its bottle: the cartridge, the valve, the ring, three arms for the pot
+    campstove: function (g) {
+      const blue = S(0x2a5a9a), blueD = S(0x1d3f70), white = S(0xf2f0e8), steel = S(0xb4bac0), iron = S(0x3a3d42), brass = S(0xc09a4a), red = S(0xb8302a);
+      la(g, blue, "gasCan", [[0.0001, 0.0], [0.050, 0.0], [0.054, 0.006], [0.054, 0.070], [0.046, 0.086], [0.018, 0.094], [0.0001, 0.094]], 0, 0, 0, 22); cy(g, white, 0.0546, 0.0546, 0.026, 0, 0.040, 0, 0, 0, 0, 22); cy(g, blueD, 0.0550, 0.0550, 0.004, 0, 0.058, 0, 0, 0, 0, 22);
+      cy(g, brass, 0.012, 0.016, 0.026, 0, 0.106, 0, 0, 0, 0, 14); cy(g, steel, 0.004, 0.004, 0.050, 0.030, 0.108, 0, 0, 0, LZ, 8); cy(g, red, 0.014, 0.014, 0.008, 0.058, 0.108, 0, 0, 0, LZ, 12);
+      cy(g, steel, 0.030, 0.012, 0.026, 0, 0.132, 0, 0, 0, 0, 18); cy(g, iron, 0.031, 0.031, 0.008, 0, 0.148, 0, 0, 0, 0, 18); for (let i = 0; i < 10; i++) { const a = i * TAU / 10; cy(g, brass, 0.0024, 0.0024, 0.003, Math.cos(a) * 0.022, 0.1530, Math.sin(a) * 0.022, 0, 0, 0, 6); }
+      for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.5; tb(g, iron, "stoveArm" + i, [[Math.cos(a) * 0.012, 0.120, Math.sin(a) * 0.012], [Math.cos(a) * 0.060, 0.128, Math.sin(a) * 0.060], [Math.cos(a) * 0.074, 0.162, Math.sin(a) * 0.074], [Math.cos(a) * 0.030, 0.164, Math.sin(a) * 0.030]], 0.0032, 14); }
+    },
     // hide work gloves, one on the other
     gloves: function (g) {
       const hide = S(0xc9964c), hideD = S(0xa87634), cuff = S(0x4a6a86), stitch = S(0xf0e2c0), pad = S(0x8f5a2c);
@@ -3905,6 +3956,7 @@
         }
         if (skip) continue;
         if (!c) c = {r:1, g:1, b:1};
+        else if (t === 0 && !mats && o.material.map && o.material.map._mean) { const k = o.material.map._mean; c = {r:c.r * k, g:c.g * k, b:c.b * k}; }
         // a mirrored transform flips winding; swap two corners to keep faces out
         const order = mirrored ? [t, t + 2, t + 1] : [t, t + 1, t + 2];
         for (let k = 0; k < 3; k++) {

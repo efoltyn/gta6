@@ -1563,6 +1563,32 @@
       } catch (e) {}
     }
   }
+  /* THE CONTACT SIDE of the hall was 600 square metres of bare tile: two rows of bolted visiting tables with four stools each,
+     the officer who watches them on his platform by the door, benches along the wall, the lockers a visitor leaves his things
+     in, and the rules. The way from the door to the property cage (z 113..117) stays open. */
+  if (PD && PD.Paint && PD.roundTable) {
+    const few = CBZ.deviceClass === "phone", V = new PD.Paint(), STEEL = 0x8f979f, DARK = 0x39424e, SEAT = 0x52606d, OAK = 0x8a6238, PAPER = 0xf2eedc, sg = few ? 8 : 14;
+    const block = (x0, z0, x1, z1, y1) => CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: 0, y1: y1 });
+    for (let j = 0; j < (few ? 1 : 2); j++) for (let i = 0; i < 6; i++) PD.roundTable(71 + i * 5.4 + j * 1.2, 118.8 + j * 3.9, { seatTone: j ? 0x3a6ea5 : SEAT, spin: 0.4 + i * 0.3 });
+    // the officer's platform, his desk with the book and the telephone on it, his stool; he looks down the room
+    V.box(65.2, 0.08, 121, 2.6, 0.16, 3.2, 0x6f757c); block(63.9, 119.4, 66.5, 122.6, 0.16);
+    V.box(65.7, 1.0, 121, 0.75, 0.04, 2.0, 0x84765a); V.box(66.02, 0.57, 121, 0.04, 0.82, 1.96, DARK); for (const e of [-0.97, 0.97]) V.box(65.7, 0.57, 121 + e, 0.68, 0.82, 0.04, DARK);
+    V.box(65.62, 1.03, 120.85, 0.3, 0.02, 0.42, PAPER); V.box(65.75, 1.05, 121.65, 0.2, 0.06, 0.18, 0x1c1e22); V.box(65.75, 1.1, 121.65, 0.19, 0.035, 0.05, 0x1c1e22);
+    V.cyl(64.75, 0.46, 121, 0.03, 0.03, 0.6, STEEL, 8); V.cyl(64.75, 0.18, 121, 0.22, 0.24, 0.03, STEEL, sg); V.cyl(64.75, 0.78, 121, 0.19, 0.19, 0.07, SEAT, sg);
+    block(65.32, 120.0, 66.06, 122.0, 1.02);
+    // benches along the south wall, and the visitors' lockers at the far end
+    for (let i = 0; i < 4; i++) {
+      const x = 72 + i * 8; for (let k = 0; k < 3; k++) V.box(x, 0.45, 125.1 + k * 0.14, 3.0, 0.035, 0.12, OAK);
+      for (const e of [-1.25, 0, 1.25]) { V.box(x + e, 0.41, 125.24, 0.05, 0.04, 0.4, DARK); for (const f of [-0.16, 0.16]) V.box(x + e, 0.2, 125.24 + f, 0.04, 0.4, 0.04, DARK); }
+      block(x - 1.5, 125.02, x + 1.5, 125.5, 0.47);
+      if (CBZ.roomSeatAnchor) for (const e of [-0.9, 0, 0.9]) try { CBZ.roomSeatAnchor(x + e, 0, 125.2, Math.PI, "bench", null, { cushion: 0.467, floorBelow: 0 }); } catch (err) {}
+    }
+    V.box(109.52, 0.95, 121.5, 0.44, 1.9, 4.9, DARK); block(109.3, 119.05, 109.75, 123.95, 1.9);
+    for (let i = 0; i < 12; i++) for (let j = 0; j < 4; j++) { const z = 119.3 + i * 0.4, y = 0.3 + j * 0.45; V.box(109.29, y, z, 0.012, 0.42, 0.37, SEAT); if (!few) { V.box(109.275, y, z + 0.13, 0.02, 0.06, 0.02, 0xb9bec2); V.box(109.281, y + 0.12, z, 0.004, 0.05, 0.08, PAPER); } }
+    const m = V.mesh(0, 0, 0, 0); if (m) m.receiveShadow = true;
+    K.sign("HANDS ON THE TABLE\nNOTHING PASSED ACROSS", 62.27, 2.1, 121, 2.4, 0.6, Math.PI / 2, "#1b2a44", "#f2eedc");
+    K.sign("LOCK UP YOUR THINGS\nBEFORE YOU SIT DOWN", 109.72, 2.25, 121.5, 2.4, 0.5, -Math.PI / 2, "#f2eedc", "#1b2a44");
+  }
   const PROP_DOOR = { a0: 101.5, a1: 104.5, fixed: 116 };
   cage({ x0: 96, x1: 110, z0: 104, z1: 116, side: "W", open: "S", h: 2.9, gap: PROP_DOOR });
   // this cage opens SOUTH, so its back wall is z=104 and the rack faces -z.
@@ -1636,6 +1662,35 @@
       stat(new THREE.BoxGeometry(0.03, 0.2, 0.04), vent, dx + 0.5, 1.1, -106.68, { cast: false });         // handle
     }
     for (let m = 0; m < 3; m++) K.monitor(FEEDS[(i * 3 + m * 2 + 1) % FEEDS.length], x - 2.4 + m * 2.4, 2.46, -107.2, 1.1, 0.66, 0, { foot: 2.0 });
+  }
+  /* THE WATCH: chairs at the console (the button's place in the middle left free), the shift's own desks behind it, the table
+     the day is handed over at, keys and radios on the west wall. One desk stood alone in fifteen hundred square metres. */
+  if (PD && PD.Paint) {
+    const V = new PD.Paint(), few = CBZ.deviceClass === "phone", DARK = 0x2a2f38, STEEL = 0x8f979f, TOP = 0x84765a, PAPER = 0xf2eedc, SG = few ? 6 : 12;
+    const block = (x0, z0, x1, z1, y1) => CBZ.colliders.push({ minX: x0, maxX: x1, minZ: z0, maxZ: z1, y0: 0, y1: y1 });
+    // a task chair, whoever sits looks along f (+1 south, -1 north)
+    const chair = (x, z, f) => {
+      V.box(x, 0.05, z, 0.56, 0.04, 0.07, DARK); V.box(x, 0.05, z, 0.07, 0.04, 0.56, DARK); V.cyl(x, 0.25, z, 0.025, 0.025, 0.38, STEEL, SG);
+      V.box(x, 0.47, z, 0.48, 0.07, 0.46, 0x2a3a4c); V.box(x, 0.82, z - f * 0.23, 0.44, 0.5, 0.05, 0x2a3a4c); V.box(x, 0.56, z - f * 0.25, 0.05, 0.2, 0.03, DARK);
+      if (CBZ.roomSeatAnchor) try { CBZ.roomSeatAnchor(x, 0, z, f > 0 ? 0 : Math.PI, "chair", null, { cushion: 0.505, floorBelow: 0 }); } catch (e) {}
+    };
+    for (const x of [-6.2, -3.6, 3.6, 6.2]) chair(x, -94.45, -1);
+    for (const x of [-15, -11, 11, 15]) {                                         // they look north too, over the console at the screens
+      V.box(x, 0.73, -88.2, 1.7, 0.035, 0.8, TOP); V.box(x + 0.6, 0.36, -88.2, 0.42, 0.7, 0.72, DARK); V.box(x - 0.82, 0.36, -88.2, 0.03, 0.72, 0.72, DARK); V.box(x - 0.1, 0.42, -88.57, 1.3, 0.55, 0.02, DARK);
+      V.box(x - 0.2, 0.755, -88.4, 0.22, 0.015, 0.16, 0x14171b); V.box(x - 0.2, 0.83, -88.42, 0.05, 0.14, 0.03, 0x14171b); V.box(x - 0.2, 1.0, -88.4, 0.56, 0.34, 0.035, 0x14171b);
+      stat(new THREE.BoxGeometry(0.52, 0.3, 0.006), screen, x - 0.2, 1.0, -88.38, { cast: false });
+      V.box(x - 0.2, 0.757, -88.1, 0.44, 0.018, 0.14, DARK); V.box(x + 0.52, 0.76, -88.15, 0.24, 0.02, 0.31, x > 0 ? 0xd8b870 : PAPER); V.box(x - 0.62, 0.775, -88.1, 0.18, 0.05, 0.18, 0x14171b);
+      block(x - 0.85, -88.62, x + 0.85, -87.78, 0.78); chair(x, -87.4, -1);
+    }
+    // the handover table, by the west wall
+    V.box(-19, 0.73, -97, 1.2, 0.04, 3.0, TOP); for (const e of [-1.1, 1.1]) { V.box(-19, 0.37, -97 + e, 0.7, 0.7, 0.07, DARK); } V.box(-19.1, 0.76, -97.5, 0.42, 0.012, 0.6, 0xe9e2c8); V.box(-18.8, 0.76, -96.3, 0.3, 0.02, 0.22, 0xd8b870);
+    block(-19.6, -98.5, -18.4, -95.5, 0.76); for (const e of [-0.9, 0, 0.9]) for (const f of [-1, 1]) { V.box(-19 + f * 0.95, 0.44, -97 + e, 0.42, 0.04, 0.42, 0x3a4450); V.box(-19 + f * 1.15, 0.7, -97 + e, 0.03, 0.42, 0.42, 0x3a4450); V.box(-19 + f * 0.95, 0.21, -97 + e, 0.06, 0.42, 0.34, DARK); }
+    // keys on their hooks behind a steel door frame, radios on charge, both on the west wall
+    V.box(-25.68, 1.5, -92, 0.1, 1.0, 1.9, 0x4f5d6b); if (!few) for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) { V.box(-25.61, 1.86 - j * 0.23, -92.8 + i * 0.2, 0.03, 0.02, 0.02, STEEL); V.box(-25.6, 1.79 - j * 0.23, -92.8 + i * 0.2, 0.012, 0.09, 0.035, (i + j) % 4 ? 0xb9bec2 : 0xc9a24a); }
+    V.box(-25.5, 0.95, -89, 0.46, 0.05, 2.4, TOP); V.box(-25.5, 0.46, -89, 0.42, 0.92, 2.34, DARK); block(-25.75, -90.2, -25.26, -87.8, 1.0);
+    for (let i = 0; i < 8; i++) { V.box(-25.5, 1.0, -90 + i * 0.28, 0.14, 0.06, 0.12, 0x14171b); V.box(-25.5, 1.1, -90 + i * 0.28, 0.05, 0.17, 0.07, 0x1c1e22); V.box(-25.5, 1.23, -90.02 + i * 0.28, 0.012, 0.12, 0.012, 0x1c1e22); V.box(-25.42, 1.0, -90 + i * 0.28, 0.006, 0.015, 0.03, i === 5 ? 0xd9a21b : 0x2e9e4f); }
+    const m = V.mesh(0, 0, 0, 0); if (m) m.receiveShadow = true;
+    K.sign("KEYS OUT ARE SIGNED OUT", -25.72, 2.25, -92, 1.9, 0.26, Math.PI / 2, "#f2eedc", "#1b2a44");
   }
   const RELEASE = { x: 0, z: -95.0, thrown: false };
   // the guard collar and the mushroom (the lamp is the button's own cap, and

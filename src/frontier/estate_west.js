@@ -65,17 +65,14 @@
   F.westEstate=A=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint||!C.cityMakeBuilding)return;
     const X=P.x,Z=P.z,S=P.built={A,shells:{}},q=P.house;
-    // ---- the house: grey stone, slate, two storeys (its rooms: P.rooms)
-    {const b=C.cityMakeBuilding(A.root,X+q.x,Z+q.z,q.w,q.d,q.storeys,0x8f9190,3,{facade:"house",stairs:true,fh:3.5,backDoor:{lat:0,lat0:-3,lat1:3},dress:{style:"stone"}});
+    // ---- the house: grey fieldstone, slate, two storeys (city/facades/estate_classic.js) (its rooms: P.rooms)
+    {const b=C.cityMakeBuilding(A.root,X+q.x,Z+q.z,q.w,q.d,q.storeys,0x8f9190,3,{facade:"house",stairs:true,fh:3.5,backDoor:{lat:0,lat0:-3,lat1:3},dress:{style:"georgian",design:"georgian",lay:"rubble",body:0x8f9190,trim:0xb7b8b0,roof:0x474d53,shut:null,door:0x2f3d3a,keep:{f:[3.07,-3.07]}}});
       if(b){const lot={cx:X+q.x,cz:Z+q.z,i:561,j:0,w:q.w+4,d:q.d+4,wealth:1,building:b,kind:"estate",outskirtsId:"vane-house",private:true,ownPlan:P.rooms||null};b.name="Vane House";b.side=3;b.door={x:lot.cx+(q.w/2-1.6),z:lot.cz,nx:1,nz:0};A.lots.push(lot);S.shells.house=lot;if(P.rooms&&C.cityHouse&&C.cityHouse.furnish)C.cityHouse.furnish(b,lot);}}
     // THE LAMP IN THE WINDOW over the front door. She has set it there every evening for thirty-one years: the one light in the house after half past nine
     {const b=S.shells.house&&S.shells.house.building,w=b&&(b.openings||[]).filter(o=>o.s===3&&o.k===1&&!o.door).sort((a,c)=>Math.abs(a.t0+a.t1)-Math.abs(c.t0+c.t1))[0];
       if(w&&F.wash){const x=X+q.x+q.w/2,z=Z+q.z+(w.t0+w.t1)/2,ww=w.t1-w.t0,h=w.y1-w.y0,c=[1,.70,.34];S.lampAt={x,y:w.y0,z};S.window=F.wash(A.root,"her lamp in the window",[{x:x+.1,y:w.y0+.05,z,w:ww*1.5,h:h*1.25,nx:1,nz:0,k:1.5,c},{x:x+.12,y:w.y0+.02,z,w:ww*.8,h:h*.7,nx:1,nz:0,k:1.6,c:[1,.86,.6]},{x:x+.14,y:w.y0-1.2,z,w:4.4,h:4.6,nx:1,nz:0,k:.22,c}],[{x:x+3.2,z,r:5.5,k:.16,c}],900);if(S.window)S.window.userData.off=()=>!!(F.vane.D&&F.vane.D.gone&&F.vane.D.gone.why!=="died");}}
     const L=O.mats(),K=new O.Frame(A.root,X,0,Z,0),box=(k,x,y,z,w,h,d,ry,rx,rz)=>K.box(k,x,y,z,w,h,d,ry,rx,rz);
     const M={stone:L.conc(0x868885),stoneB:L.conc(0x6d706e),stoneC:L.conc(0x9b9c96),slate:L.paint(0x3c4248),iron:L.paint(0x23272a),white:L.paint(0xc9cac4),glass:L.glass(),wood:L.paint(0x5b4a3a),plank:L.paint(0x7a6b58),tar:L.paint(0x24221f),green:L.paint(0x3f5a40),soil:L.paint(0x3f3226),lamp:L.glow(0xffe2ae,1.1),red:L.paint(0x7c2f28),rock:L.conc(0x5c5e5c),rockB:L.conc(0x4a4c4b),weed:L.paint(0x34402c)};
-    // its roof behind the balustrade: slate, hipped, four stacks
-    {const y=7.05,h=2.9,a=q.w/2-1.1,b=q.d/2-1.1,c=.5,d=b-a+.6,g=new THREE.BufferGeometry(),T=[],v=(x,yy,z)=>[q.x+x,y+yy,q.z+z],quad=(p0,p1,p2,p3)=>T.push(...p0,...p1,...p2,...p0,...p2,...p3);const A0=v(-a,0,-b),B0=v(a,0,-b),C0=v(a,0,b),D0=v(-a,0,b),A1=v(-c,h,-d),B1=v(c,h,-d),C1=v(c,h,d),D1=v(-c,h,d);quad(B0,A0,A1,B1);quad(C0,B0,B1,C1);quad(D0,C0,C1,D1);quad(A0,D0,D1,A1);quad(A1,D1,C1,B1);g.setAttribute("position",new THREE.Float32BufferAttribute(T,3));g.setAttribute("uv",new THREE.Float32BufferAttribute(new Array(T.length/3*2).fill(0),2));g.computeVertexNormals();K.put("slate",g);
-      for(const [u,w] of [[-3.4,-7.4],[3.4,-7.4],[-3.4,7.4],[3.4,7.4]]){box("stoneB",q.x+u,y+1.9,q.z+w,.95,3.6,2.1);box("stoneC",q.x+u,y+3.76,q.z+w,1.15,.18,2.3);for(const e of [-.6,0,.6])K.cyl("red",q.x+u,y+4.1,q.z+w+e,.13,.16,.55,8);}}
     // ---- rocks round the shore
     for(let i=0;i<96;i++){const a=i/96*6.2832+H(i,3,1)*.05,c=Math.cos(a),s=Math.sin(a);let r=1.02;for(let k=0;k<30&&F.vaneShore(X+c*P.size[0]*r,Z+s*P.size[1]*r)<.6;k++)r-=.012;const x=c*P.size[0]*r,z=s*P.size[1]*r;if(Math.abs(z)<6&&x>50||Math.abs(x-P.boat.x)<8&&z<-30)continue;const w=1.3+2.6*H(i,7,2),h=.9+1.9*H(i,9,3);K.put(i%3?"rock":"rockB",rock3(x,z,w,h,i));if(i%2===0)K.solid(x-w*.55,x+w*.55,z-w*.55,z+w*.55,-.5,h*.55);}
     // ---- the garden: walls against the wind, beds in rows, a bench

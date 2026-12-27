@@ -2301,7 +2301,6 @@
     land: { us: us, isPresident: isPresident, playerName: playerName, leaderOf: leaderOf, shortName: shortName, foreignCountries: foreignCountries, enemy: enemy, dissentStage: dissentStage, gangs: gangs,
       canWar: function () { const w = W(); try { return w && w.canWar ? w.canWar() : null; } catch (e) { return null; } }, decree: decree },
     markRead: function (app) { if (app in UNREAD) UNREAD[app] = 0; },
-    isPresident: isPresident,
     // Zillow & Carvana apps
     zillowWallet: zillowWallet,
     zillowList: zillowList,

@@ -94,6 +94,12 @@
     for (let i = list.length - 1; i >= 0; i--) if (M.name && list[i].meta && list[i].meta.drawn && list[i].meta.name === M.name) list.splice(i, 1);
     return CBZ.registerCityGroundHeight(fn, M);
   };
+  // is that on one of them: paving somebody laid over the country (city/groundgrip.js)
+  CBZ.drawnGroundAt = function (x, z) {
+    const L = CBZ._cityGroundHeightProviders;
+    for (let i = 0; i < L.length; i++) { const M = L[i].meta; if (M && M.drawn && x >= M.minX && x <= M.maxX && z >= M.minZ && z <= M.maxZ && L[i].fn(x, z) > 0) return true; }
+    return false;
+  };
   CBZ.cityGroundHeightAt = function (x, z) {
     let best = 0;
     const list = CBZ._cityGroundHeightProviders || [];

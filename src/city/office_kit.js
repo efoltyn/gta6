@@ -157,16 +157,16 @@
      which is also how the prop finds the group it stands in. */
   const MADE = Object.create(null);
   const SLIVER = function (w, h, d) { return [w / 2 - 0.002, w / 2 - 0.002, h / 2 - 0.002, h / 2 - 0.002, d / 2 - 0.002, d / 2 - 0.002]; };
-  function baked(key, make) {
-    if (MADE[key]) return MADE[key];
+  function baked(name, make, seen) {
+    const key = seen ? name + "|seen" : name; if (MADE[key]) return MADE[key];
     const THREE = window.THREE, KIT = CBZ.storeFixtureKit;
     if (!THREE || !KIT) return null;
-    const k = KIT.create().frame(0, 0, 0, 0), g = new THREE.Group();
+    const k = KIT.create({ seen: seen }).frame(0, 0, 0, 0), g = new THREE.Group();
     make(k); k.build(g);
     return (MADE[key] = g.children.filter(function (m) { return m.isMesh; }).map(function (m) { m.geometry._shared = true; return m; }));
   }
   function stand(box, key, make, x, y, z, yaw, solids) {
-    const M = baked(key, make); if (!M || !M.length) return null;
+    const M = baked(key, make, !!box.seen); if (!M || !M.length) return null;
     const c = Math.cos(yaw || 0), s = Math.sin(yaw || 0), turned = Math.abs(s) > 0.7;
     let host = null;
     for (const q of solids || [[0, 0, 0.05, 0.1, 0.1, 0.1, { ghost: true }]]) {
@@ -199,6 +199,7 @@
   // the same piece stood straight in a group: no box host and no collider (the caller owns those)
   function put(parent, name, x, y, z, yaw, o) {
     const P = CBZ.officeKit[name], host = function () { return { parent: parent, isPiece: true }; };
+    host.seen = !!(o && o.seen);                                                  // (a room whose colours are the ones meant: gunstore.js Kit.ink)
     return !!(P && parent && P(host, x, y, z, Math.sin(yaw || 0), Math.cos(yaw || 0), o || {}));
   }
   const face = function (fx, fz) { return Math.atan2(fx, fz); };

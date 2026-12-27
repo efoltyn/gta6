@@ -149,7 +149,7 @@
     const R = 0.30, gd = 44 * S, gl = 86 * S;     // (96: 2.5 cm of bare grip under a life-size hand)
     const gff = P(44, -42);
     const gp = K.grip(gff[0], gff[1], gd, gl, R, { swellF: 4 * S, swellB: 3 * S, grooves: 2 });
-    K.prof(g, "py.grip", gp, 38 * S, wood, { bevel: 2.2 * S });
+    K.prof(g, "py.grip", gp, 38 * S, wood, { bevel: 2.2 * S, upright: true });
     const ax = [-Math.sin(R), -Math.cos(R)], nr = [Math.cos(R), -Math.sin(R)];
     const at = (t, u) => [gff[0] + ax[0] * gl * t - nr[0] * gd * u, gff[1] + ax[1] * gl * t - nr[1] * gd * u];
     K.prof(g, "py.chkField", [at(0.2, 0.2), at(0.2, 0.8), at(0.84, 0.82), at(0.84, 0.18)], 38.5 * S, cut, { bevel: 0 });

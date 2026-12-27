@@ -107,7 +107,7 @@
       // ================================================================
       for (const f of faces) {
         const j = f.span / 6;
-        for (const t of [-j, j]) F.rib(ctx, f, t, yPod, H + 0.4, FIN, 0.30, METAL);
+        for (const t of [-j, j]) F.rib(ctx, f, t, yPod - SP_DN, H + 0.4, FIN, 0.30, METAL);      // (from the lobby head's own lower edge)
         for (let k = pod + 1; k <= ST; k++) {
           const y0 = k * FH - SP_DN, y1 = Math.min(k * FH + SP_UP, H);
           F.sheetBand(ctx, f, y0, y1, SPAND, METAL_L);

@@ -88,7 +88,7 @@
   const hm=t=>C.clock?C.clock.textAt(t+6):"";
   const B=F.boats={list:BOATS,at,now,next,stops:STOP,HOUR,times:(k,n)=>next(k,0,24).filter(q=>q.go<24).sort((a,b)=>(a.go+6)%24-(b.go+6)%24).slice(0,n||12).map(q=>hm(q.go)).join("  ")};
   // on the map: where they leave from, and the hour
-  {const was=F.destinations;if(was)F.destinations=()=>{const L=was(),t=now();for(const k in STOP){const s=STOP[k],q=next(k,t)[0];L.push({x:s.x,z:s.z,label:"Ferry",icon:"transit",note:q?hm(q.go)+" to "+STOP[q.to].name:"",kind:"place"});}return L;};}
+  (F.timetabled=F.timetabled||[]).push(()=>{const L=[],t=now();for(const k in STOP){const s=STOP[k],q=next(k,t)[0];L.push({x:s.x,z:s.z,label:"Ferry",icon:"transit",note:q?hm(q.go)+" to "+STOP[q.to].name:"",kind:"place"});}return L;});
 
   const THREE=window.THREE;if(!THREE||!C.onUpdate)return;
   // ================================================================ their records

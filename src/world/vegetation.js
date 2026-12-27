@@ -293,6 +293,8 @@
     clump(S, 0, true);
     sprig(0, S);
     sprig(S, S);
+    // (where the four meet, one plain white patch: what has no leaf's outline, a bush's dark heart or a petal, is drawn off its middle)
+    ctx.fillStyle = "#fff"; ctx.fillRect(S - 4, S - 4, 8, 8);
     return finishTexture(cv, false);
   }
 
@@ -589,14 +591,14 @@
   /* A TREE SOMEBODY PLANTED: raised in a nursery with one straight clean stem, forking at head height into limbs that go up into
      the crown. Drawn whole, in metres; `reach` is how far out the limbs get by `top`. */
   function plantedWood(o) {
-    const rnd = vrng(0x9a17 ^ (o.seed | 0)), parts = [], f = o.fork, r = o.r, R1 = r * 0.72;
-    const pts = [0, 0.10, 0.45, f * 0.6, f, o.top].map(function (y) { const t = y / o.top; return new THREE.Vector3(0.035 * Math.sin(t * 5), y - (y ? 0 : 0.06), 0.03 * Math.sin(t * 4 + 1) * t); });
-    parts.push(tube(pts, [r * 1.42, r * 1.12, r, r * 0.86, R1, r * 0.16], o.sides || 8, o.around || 1, o.metres || 0.9));
-    const n = o.limbs || 5; let az = rnd() * 6.283;
+    const rnd = vrng(0x9a17 ^ (o.seed | 0)), parts = [], f = o.fork, r = o.r, R1 = r * 0.72, small = !!CBZ.isMobileDevice;      // (five thousand stand in one of the big cities: 102 triangles each, 66 on a phone)
+    const pts = [0, 0.30, f, o.top].map(function (y) { const t = y / o.top; return new THREE.Vector3(0.035 * Math.sin(t * 5), y - (y ? 0 : 0.06), 0.03 * Math.sin(t * 4 + 1) * t); });
+    parts.push(tube(pts, [r * 1.40, r * 1.02, R1, r * 0.16], o.sides || (small ? 5 : 7), o.around || 1, o.metres || 0.9));
+    const n = Math.min(o.limbs || 5, small ? 3 : 9); let az = rnd() * 6.283;
     for (let i = 0; i < n; i++) {
       az += GOLDEN + (rnd() - 0.5) * 0.4; const t = i / Math.max(1, n - 1), y0 = f * (0.96 + 0.20 * t) + 0.02, y1 = o.top - (o.top - f) * (0.10 + 0.30 * t * (1 - t)), out = o.reach * (0.72 + 0.4 * rnd()) * (1 - 0.35 * t), c = Math.cos(az), z = Math.sin(az);
-      const L = arc(new THREE.Vector3(0, y0, 0), new THREE.Vector3(c * out * 0.75, y0 + (y1 - y0) * 0.35, z * out * 0.75), new THREE.Vector3(c * out, y1, z * out), 3), r0 = R1 * (0.62 - 0.16 * t);
-      parts.push(tube(L, [r0, r0 * 0.72, r0 * 0.46, r0 * 0.18], o.limbSides || 4, 1, o.metres || 0.9));
+      const L = arc(new THREE.Vector3(0, y0, 0), new THREE.Vector3(c * out * 0.75, y0 + (y1 - y0) * 0.35, z * out * 0.75), new THREE.Vector3(c * out, y1, z * out), 2), r0 = R1 * (0.62 - 0.16 * t);
+      parts.push(tube(L, [r0, r0 * 0.6, r0 * 0.2], o.limbSides || 3, 1, o.metres || 0.9));
     }
     const g = merged(parts, parts[0]); g.computeBoundingBox();
     const p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const y = p.getY(i), v = (0.72 + 0.28 * Math.min(1, Math.max(0, y) / 0.7)) * (1 - 0.38 * Math.max(0, Math.min(1, (y - f) / 1.2))); col[i * 3] = v; col[i * 3 + 1] = v * 0.99; col[i * 3 + 2] = v * 0.97; }
@@ -662,6 +664,12 @@
     }
     tri(0, 1, 2); tri(0, 2, 3);           // front
     tri(0, 2, 1); tri(0, 3, 2);           // back — same normal, same uv
+    this.cards++;
+  };
+  // four corners in one plain colour, no leaf on them; n a light for all four, or one each
+  CardSet.prototype.plain = function (P, N, occ, tint) {
+    const one = N.isVector3;
+    for (const i of [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2]) { const p = P[i], n = one ? N : N[i]; this.pos.push(p.x, p.y, p.z); this.nrm.push(n.x, n.y, n.z); this.uv.push(0.5, 0.5); this.occ.push(occ); this.tint.push(tint[0], tint[1], tint[2]); }
     this.cards++;
   };
   CardSet.prototype.geometry = function () {
@@ -1021,16 +1029,18 @@
 
   /* WHAT IS CUT TO A SHAPE, OR GROWS LOW (a hedge is city/facades/house_skin.js's): one unit each, its foot on y 0, in the leaf cards of every tree. The cards lie in the
      surface the shears left, so the outline is sharp from across a road and leaves from a step away; a few dark ones stand inside,
-     and nobody sees through it. A card's light is the surface's own, not a ball's.
-     shrub(kind) => { geometry, w, h, d, hex } */
+     and nobody sees through it. A card's light is the surface's own, not a ball's. In flower: blossoms in clusters among the leaves.
+     shrub(kind) => { geometry, w, h, d, hex }     kind: cone | ball | column | bush | posy | scrub, and " white" | " pink" | " yellow" after it */
+  const BLOOM = { white: [0.86, 0.84, 0.76], pink: [0.80, 0.34, 0.46], yellow: [0.84, 0.62, 0.12] };
   const SHRUBS = {
     cone: { w: 0.96, h: 1.75, d: 0.96, hex: 0x566c47, n: 44, card: 0.33 },
     ball: { w: 1, h: 0.96, d: 1, hex: 0x5f7848, n: 34, card: 0.38 }, column: { w: 1.1, h: 3.4, d: 1.1, hex: 0x54684a, n: 62, card: 0.52 },
     bush: { w: 1, h: 0.86, d: 1, hex: 0x6d8650, n: 30, card: 0.46, loose: 0.5 }, scrub: { w: 1.4, h: 0.66, d: 1.4, hex: 0xb09f98, n: 34, card: 0.40, loose: 0.75 },
+    posy: { w: 0.36, h: 0.25, d: 0.36, hex: 0x6d8650, n: 13, card: 0.19, loose: 0.6, sprays: 9, petal: 0.0165 },
   }, SHRUB = Object.create(null);
-  function shrub(kind) {
-    if (SHRUB[kind]) return SHRUB[kind];
-    const d = SHRUBS[kind] || SHRUBS.ball, rnd = vrng(0x51ab ^ (d.n * 977 + Math.round(d.h * 100))), set = new CardSet(), R = d.w / 2, H = d.h, loose = d.loose || 0;
+  function shrub(named) {
+    if (SHRUB[named]) return SHRUB[named];
+    const kind = named.split(" ")[0], bloom = BLOOM[named.split(" ")[1]] || null, d = SHRUBS[kind] || SHRUBS.ball, rnd = vrng(0x51ab ^ (d.n * 977 + Math.round(d.h * 100))), set = new CardSet(), R = d.w / 2, H = d.h, loose = d.loose || 0;
     const p = new THREE.Vector3(), n = new THREE.Vector3(), at = {
       cone: function (i, k) { const t = 1 - Math.sqrt(1 - k * 0.985), a = i * GOLDEN, r = R * (0.92 * (1 - t) + 0.05); p.set(Math.cos(a) * r, H * (0.03 + 0.93 * t), Math.sin(a) * r); n.set(Math.cos(a), R / H, Math.sin(a)); },
       column: function (i, k) { const t = k, a = i * GOLDEN, r = R * (0.60 + 0.40 * Math.sin(Math.min(1, t * 2.6) * Math.PI / 2)) * Math.pow(1 - Math.pow(t, 2.6), 0.62) * 0.9; p.set(Math.cos(a) * r, H * (0.03 + 0.94 * t), Math.sin(a) * r); n.set(Math.cos(a), t * t * 0.9, Math.sin(a)); },
@@ -1045,19 +1055,33 @@
       const lie = 0.24 + loose * 1.3, m = randomUnit(rnd).multiplyScalar(lie).add(n).normalize(), f = frame(m, rnd() * 6.283), s = d.card * (0.86 + 0.34 * rnd());
       set.add(p, f.ax, f.ay, s, s, i & 1, rnd() < 0.5, { x: 0, y: H * 0.4, z: 0, rx: R, ry: H * 0.6, up: 0.16, cx: p.x - n.x, cy: p.y - n.y, cz: p.z - n.z, cr: 1, cw: loose ? 0.6 : 0.88 }, 0.80 + 0.20 * rnd(), tone(p.y));
     }
-    const dark = { x: 0, y: 0, z: 0, rx: R, ry: H, up: 0.4 }, core = kind === "scrub" ? 0 : loose ? 3 : 5;
-    for (let i = 0; i < core; i++) {
-      const a = i * GOLDEN, u = (i + 0.5) / core, up = kind === "cone" || kind === "column"; p.set(0, H * (up ? 0.10 + 0.72 * u : 0.36 + 0.1 * u), 0); n.set(Math.cos(a), 0.15, Math.sin(a));
-      const f = frame(n.normalize(), i * 1.6), s = (up ? d.w * (1.05 - 0.75 * u) : d.w * 0.74); set.add(p, f.ax, f.ay, s, s, i & 1, false, dark, 0.42, tone(p.y));
+    // its heart: a lump of shade well inside the leaves
+    if (kind !== "scrub") {
+      const U = kind === "posy" ? 5 : 7, tall = kind === "cone" || kind === "column", rows = kind === "posy" ? [[0.02, 0.34], [0.55, 0.26]] : kind === "cone" ? [[0.03, 0.66], [0.40, 0.42], [0.74, 0.12]] : tall ? [[0.02, 0.46], [0.34, 0.68], [0.70, 0.52], [0.90, 0.12]] : [[0.08, 0.36], [0.42, 0.66], [0.76, 0.36]];
+      const ring = rows.map(function (q, r) { const L = []; for (let i = 0; i < U; i++) { const a = (i + 0.5 * (r & 1)) / U * Math.PI * 2, f = R * q[1] * (0.9 + 0.2 * rnd()); L.push(new THREE.Vector3(Math.cos(a) * f, H * q[0], Math.sin(a) * f)); } return L; }), out = function (p) { return new THREE.Vector3(p.x / R, 0.25, p.z / R).normalize(); };
+      for (let r = 0; r + 1 < rows.length; r++) for (let i = 0; i < U; i++) { const A = ring[r][i], B = ring[r][(i + 1) % U], D = ring[r + 1][i], C = ring[r + 1][(i + 1) % U], Q = [A, D, C, B]; set.plain(Q, Q.map(out), 1, [0.055, 0.078, 0.042]); }
+      const T = ring[ring.length - 1]; for (let i = 0; i + 2 < U; i += 2) { const Q = [T[0], T[Math.min(U - 1, i + 3)], T[i + 2], T[i + 1]]; set.plain(Q, UP, 1, [0.050, 0.070, 0.038]); }
+    }
+    // blossoms, six to a cluster, the clusters on the sunny side of it (the instance's green is taken out of their colour again)
+    if (bloom) {
+      const hx = new THREE.Color(d.hex), z = d.petal || 0.026, N = d.sprays || 16;
+      for (let i = 0; i < N; i++) {
+        const k = (i + 0.5) / N, y = 0.96 - 1.05 * k, r = Math.sqrt(Math.max(0, 1 - y * y)), a = i * GOLDEN + 0.7 * rnd(), o = new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), c = new THREE.Vector3(o.x * R * 1.0, H * 0.5 + o.y * H * 0.52, o.z * R * 1.0), F = frame(o, rnd() * 6.283), sh = 0.86 + 0.22 * rnd();
+        for (let j = 0; j < 6; j++) {
+          const b = j * 1.2566 + 0.5 * rnd(), e = j ? z * 0.95 : 0, m = o.clone().addScaledVector(F.ax, Math.cos(b) * (j ? 0.75 : 0.1)).addScaledVector(F.ay, Math.sin(b) * (j ? 0.75 : 0.1)).normalize(), q = c.clone().addScaledVector(F.ax, Math.cos(b) * e).addScaledVector(F.ay, Math.sin(b) * e).addScaledVector(o, j ? 0 : z * 0.5), G = frame(m, rnd() * 6.283), w = z * (0.52 + 0.14 * rnd());
+          const Q = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (t, l) { return q.clone().addScaledVector(G.ax, t[0] * w * (l & 1 ? 1.12 : 0.62)).addScaledVector(G.ay, t[1] * w * (l & 1 ? 1.12 : 0.62)).addScaledVector(m, l & 1 ? z * 0.3 : 0); }), t = sh * (j ? 0.80 + 0.24 * rnd() : 1.08);
+          set.plain(Q, new THREE.Vector3(m.x, m.y + 0.35, m.z).normalize(), 1, [bloom[0] * t / hx.r, bloom[1] * t / hx.g, bloom[2] * t / hx.b]);
+        }
+      }
     }
     const g = set.geometry(), occ = g.userData.occlusion, tn = g.userData.tint; delete g.userData.occlusion; delete g.userData.tint;
-    shadeByHeight(g, 0.50, 0.75, occ, tn); g.name = "cbz-shrub-" + kind; g._shared = true; g.userData.vegetationArchetype = "custom-crown";
-    return (SHRUB[kind] = { geometry: g, w: d.w, h: d.h, d: d.d, hex: d.hex });
+    shadeByHeight(g, 0.50, 0.75, occ, tn); g.name = "cbz-shrub-" + named; g._shared = true; g.userData.vegetationArchetype = "custom-crown";
+    return (SHRUB[named] = { geometry: g, w: d.w, h: d.h, d: d.d, hex: d.hex });
   }
-  // so many of a kind at [[x, y, z, turn, sx, sy, sz], ...] in one pool, each a little off the others' green
+  // so many of a kind at [[x, y, z, turn, sx, sy, sz, hex], ...] in one pool, each a little off the others' green
   function shrubs(root, kind, list, hex, cast) {
     if (!root || !list.length) return null; const S = shrub(kind), L = leaves(S.geometry, null), im = new THREE.InstancedMesh(L.geometry, L.material, list.length), o = new THREE.Object3D(), c = new THREE.Color(), base = hex == null ? S.hex : hex;
-    list.forEach(function (q, i) { o.position.set(q[0], q[1], q[2]); o.rotation.set(0, q[3] || 0, 0); o.scale.set(q[4] || 1, q[5] || q[4] || 1, q[6] || q[4] || 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHex(base).multiplyScalar(0.9 + 0.2 * CBZ.hash01(q[0], q[2], 0x5b))); });
+    list.forEach(function (q, i) { o.position.set(q[0], q[1], q[2]); o.rotation.set(0, q[3] || 0, 0); o.scale.set(q[4] || 1, q[5] || q[4] || 1, q[6] || q[4] || 1); o.updateMatrix(); im.setMatrixAt(i, o.matrix); im.setColorAt(i, c.setHex(q[7] == null ? base : q[7]).multiplyScalar(0.9 + 0.2 * CBZ.hash01(q[0], q[2], 0x5b))); });
     im.name = "shrub-" + kind; im.castShadow = !!cast; im.receiveShadow = true; const dm = cast && depthMaterial("foliage"); if (dm) im.customDepthMaterial = dm;
     im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true; if (im.computeBoundingSphere) im.computeBoundingSphere(); root.add(im); return im;
   }

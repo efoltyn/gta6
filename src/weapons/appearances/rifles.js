@@ -45,15 +45,6 @@
     M[k] = m;
     return m;
   }
-  function gripCentre(ff, fy, depth, rake, t) {
-    const s = Math.sin(rake), c = Math.cos(rake);
-    return [0, fy + s * depth / 2 - c * t, -(ff - c * depth / 2 - s * t)];
-  }
-  function triggerBlade(fFace, y, top) {
-    return [[fFace - 0.009, top], [fFace - 0.001, top], [fFace, y + 0.010], [fFace + 0.001, y],
-      [fFace + 0.004, y - 0.012], [fFace + 0.010, y - 0.020], [fFace + 0.006, y - 0.023],
-      [fFace - 0.004, y - 0.013], [fFace - 0.008, y], [fFace - 0.010, y + 0.012]];
-  }
   // a 30-round STANAG body behind the grip: front edge at f0, top at y0
   function stanag(K, g, key, f0, y0, material, curve) {
     const mf = [], mb = [];
@@ -62,7 +53,8 @@
       mf.push([f0 + sweep, y]);
       mb.push([f0 - 0.116 + sweep * 1.15, y]);
     }
-    K.tag(K.prof(g, key, mf.concat(mb.reverse()), 0.046, material, { bevel: 0.003 }), "part_mag");
+    const ribbed = K.fine ? [[K.strips(mf, mb, [[0.10, 0.17], [0.34, 0.41], [0.60, 0.67], [0.84, 0.91]], 2, 5), 0.0488, 0.0010]] : null;
+    K.tag(K.prof(g, key, mf.concat(mb.reverse()), 0.046, material, { bevel: 0.003, plus: ribbed }), "part_mag");
     const c = curve || 0.030, yb = y0 - 0.290;
     K.tag(K.prof(g, key + ".floor", [[f0 - 0.122 + c * 1.15, yb + 0.004], [f0 + 0.008 + c, yb + 0.004], [f0 + 0.012 + c, yb - 0.008],
       [f0 + 0.004 + c, yb - 0.020], [f0 - 0.118 + c * 1.15, yb - 0.022], [f0 - 0.128 + c * 1.15, yb - 0.010]],
@@ -116,9 +108,19 @@
     K.prof(g, "l85.grip", K.grip(0.074, -0.046, 0.072, 0.168, R, { swellF: 0.008, swellB: 0.004 }), 0.052, poly, { bevel: 0.005 });
     K.prof(g, "l85.guard", [[0.074, -0.046], [0.212, -0.046], [0.206, -0.066], [0.176, -0.128], [0.070, -0.132]], 0.030, poly,
       { bevel: 0.003, holes: [[[0.090, -0.058], [0.190, -0.058], [0.166, -0.116], [0.090, -0.120]]] });
-    K.prof(g, "l85.trig", triggerBlade(0.134, -0.068, -0.048), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "l85.trig", K.trigger(0.134, -0.068, -0.048), 0.010, mat.black, { bevel: 0.001 });
     // the magazine BEHIND the grip
     stanag(K, g, "l85.mag", -0.040, -0.040, mat.dark, 0.020);
+    if (K.fine) {
+      // the trigger housing's seam and pins, its selector; the bolt in the port; the guard's vents; checkering; the butt's screws
+      K.prof(g, "l85.seam", [[-0.288, -0.0100], [0.178, -0.0100], [0.178, -0.0125], [-0.288, -0.0125]], 0.0646, mat.black, { bevel: 0 });
+      K.heads(g, "l85", [[0.152, -0.026, 0.0064, 0.0320], [-0.262, -0.024, 0.0064, 0.0320], [0.040, -0.030, 0.0048, 0.0320], [0.104, -0.030, 0.0048, 0.0320], [-0.420, 0.010, 0.0060, 0.0320, 0.5], [-0.470, -0.120, 0.0060, 0.0320, 2.0]], blued);
+      box(g, 0.004, 0.020, 0.080, K.fin("edge"), 0.0326, 0.012, 0.168);
+      K.prof(g, "l85.vents", [0.250, 0.306, 0.362, 0.418, 0.474].map(function (f) { return [[f, 0.0060], [f + 0.036, 0.0060], [f + 0.036, 0.0160], [f, 0.0160]]; }), 0.0746, mat.black, { bevel: 0 });
+      K.prof(g, "l85.hgRibs", [-0.0120, -0.0260, -0.0400].map(function (y) { return [[0.216, y], [0.560, y], [0.560, y - 0.0060], [0.216, y - 0.0060]]; }), 0.0764, poly, { bevel: 0.0014 });
+      K.prof(g, "l85.panel", K.panel(K.grip(0.074, -0.046, 0.072, 0.168, R, { swellF: 0.008, swellB: 0.004 }), 1, 7, 0.16, 0.84), 0.0532, K.fin("checkered"), { bevel: 0.0008 });
+      K.prof(g, "l85.buttRibs", [[-0.330, -0.030], [-0.480, -0.030], [-0.480, -0.036], [-0.330, -0.036]], 0.0664, steel, { bevel: 0.0014 });
+    }
     // top rail, barrel, gas block, birdcage
     K.prof(g, "l85.rail", K.rail(-0.300, 0.540, 0.066, 0.010, 0.009), 0.050, mat.black, { bevel: 0.0015 });
     K.tube(g, 0.016, 0.017, 0.270, 12, blued, 0, BORE, -0.705);
@@ -152,7 +154,7 @@
     };
     K.anchors(g, {
       k: 1.8,
-      grip: { pos: gripCentre(0.074, -0.046, 0.072, R, 0.075), rake: R },
+      grip: { pos: K.gripCentre(0.074, -0.046, 0.072, R, 0.075), rake: R },
       trigger: [0, -0.068, -0.135],
       support: { pos: [0, -0.024, -0.400], kind: "guard", len: 0.34 },
       mag: { pos: [0, -0.180, 0.100], well: [0, -0.044, 0.098] },
@@ -172,7 +174,7 @@
     const { THREE, box, cyl, mat } = ctx;
     const K = CBZ.gunKit(ctx);
     const blued = K.fin("blued"), poly = K.fin("polymer");
-    const shell = own(ctx, "tavorShell", 0x202224, 0);
+    const shell = K.fin("polymer");
     const g = new THREE.Group();
     const BORE = 0.034;
     K.prof(g, "tav.shell", [[-0.470, 0.072], [0.380, 0.072], [0.440, 0.060], [0.530, 0.034], [0.536, -0.024], [0.500, -0.056],
@@ -185,13 +187,23 @@
     const R = 18 * Math.PI / 180;
     K.prof(g, "tav.grip", K.grip(0.074, -0.052, 0.072, 0.162, R, { swellF: 0.008, swellB: 0.006 }), 0.054, poly, { bevel: 0.006 });
     handGuard(K, g, "tav.guard", 0.074, -0.052, 0.162, R, 0.300, -0.064, shell);
-    K.prof(g, "tav.trig", triggerBlade(0.118, -0.074, -0.054), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "tav.trig", K.trigger(0.118, -0.074, -0.054), 0.010, mat.black, { bevel: 0.001 });
     stanag(K, g, "tav.mag", -0.058, -0.046, mat.dark, 0.018);
     K.prof(g, "tav.rail", K.rail(-0.040, 0.380, 0.072, 0.008, 0.008), 0.044, mat.black, { bevel: 0.0015 });
     K.tube(g, 0.016, 0.017, 0.270, 12, blued, 0, BORE, -0.670);
     birdcage(K, g, "tav.fh", 0.792, 0.034, BORE, mat.black);
     const bore = cyl(g, 0.010, 0.008, mat.bore || mat.black, 0, BORE, -0.826, Math.PI / 2);
     bore.userData.weaponBore = true;
+    if (K.fine) {
+      // the shell's parting line and the two pins that open it, the bolt in the port, vents in the nose, ribs under the palm
+      K.prof(g, "tav.seam", [[-0.464, 0.0400], [0.420, 0.0400], [0.420, 0.0376], [-0.464, 0.0376]], 0.0706, mat.black, { bevel: 0 });
+      K.heads(g, "tav", [[-0.300, 0.010, 0.0070, 0.0350, 0.6], [0.186, 0.012, 0.0070, 0.0350, 2.1], [0.020, -0.030, 0.0050, 0.0350], [0.092, -0.030, 0.0050, 0.0350]], blued);
+      box(g, 0.004, 0.022, 0.080, K.fin("edge"), 0.0368, 0.010, 0.198);
+      K.prof(g, "tav.vents", [0.270, 0.316, 0.362, 0.408].map(function (f) { return [[f, 0.0080], [f + 0.028, 0.0080], [f + 0.034, 0.0220], [f + 0.006, 0.0220]]; }), 0.0706, mat.black, { bevel: 0 });
+      K.prof(g, "tav.ribs", [-0.0060, -0.0200, -0.0340].map(function (y) { return [[0.276, y], [0.500, y], [0.496, y - 0.0060], [0.276, y - 0.0060]]; }), 0.0726, shell, { bevel: 0.0014 });
+      K.prof(g, "tav.panel", K.panel(K.grip(0.074, -0.052, 0.072, 0.162, R, { swellF: 0.008, swellB: 0.006 }), 1, 7, 0.16, 0.84), 0.0552, K.fin("checkered"), { bevel: 0.0008 });
+      K.prof(g, "tav.butt", [[-0.330, -0.020], [-0.440, -0.020], [-0.440, -0.086], [-0.400, -0.086]], 0.0720, poly, { bevel: 0.0016 });
+    }
     // MEPROLIGHT reflex sight: a rounded housing round one window
     const opt = new THREE.Group();
     opt.name = "_baseOptic";
@@ -217,7 +229,7 @@
     };
     K.anchors(g, {
       k: 1.8,
-      grip: { pos: gripCentre(0.074, -0.052, 0.072, R, 0.072), rake: R },
+      grip: { pos: K.gripCentre(0.074, -0.052, 0.072, R, 0.072), rake: R },
       trigger: [0, -0.074, -0.118],
       support: { pos: [0, -0.020, -0.420], kind: "guard", len: 0.22 },
       mag: { pos: [0, -0.180, 0.118], well: [0, -0.050, 0.116] },
@@ -253,8 +265,16 @@
     const R = 20 * Math.PI / 180;
     K.prof(g, "qbz.grip", K.grip(0.074, -0.050, 0.072, 0.162, R, { swellF: 0.008, swellB: 0.005 }), 0.052, poly, { bevel: 0.006 });
     handGuard(K, g, "qbz.guard", 0.074, -0.050, 0.162, R, 0.290, -0.060, poly);
-    K.prof(g, "qbz.trig", triggerBlade(0.120, -0.072, -0.052), 0.010, mat.black, { bevel: 0.001 });
+    K.prof(g, "qbz.trig", K.trigger(0.120, -0.072, -0.052), 0.010, mat.black, { bevel: 0.001 });
     stanag(K, g, "qbz.mag", -0.068, -0.044, mat.dark, 0.040);
+    if (K.fine) {
+      K.prof(g, "qbz.seam", [[-0.514, 0.0240], [0.410, 0.0240], [0.410, 0.0216], [-0.514, 0.0216]], 0.0646, mat.black, { bevel: 0 });
+      K.heads(g, "qbz", [[-0.300, 0.000, 0.0066, 0.0320, 0.6], [0.200, 0.008, 0.0066, 0.0320, 2.1], [0.022, -0.030, 0.0050, 0.0320], [0.094, -0.030, 0.0050, 0.0320]], blued);
+      box(g, 0.004, 0.020, 0.076, K.fin("edge"), 0.0338, 0.006, 0.196);
+      K.prof(g, "qbz.vents", [0.250, 0.296, 0.342, 0.388].map(function (f) { return [[f, 0.0300], [f + 0.030, 0.0300], [f + 0.030, 0.0400], [f, 0.0400]]; }), 0.0646, mat.black, { bevel: 0 });
+      K.prof(g, "qbz.panel", K.panel(K.grip(0.074, -0.050, 0.072, 0.162, R, { swellF: 0.008, swellB: 0.005 }), 1, 7, 0.16, 0.84), 0.0532, K.fin("checkered"), { bevel: 0.0008 });
+      K.prof(g, "qbz.butt", [-0.012, -0.036, -0.060].map(function (y, i) { return [[-0.400 - i * 0.016, y], [-0.500, y], [-0.500, y - 0.0080], [-0.400 - i * 0.016, y - 0.0080]]; }), 0.0664, poly, { bevel: 0.0016 });
+    }
     // ribs across the handguard
     for (let i = 0; i < 5; i++) box(g, 0.066, 0.004, 0.010, mat.black, 0, -0.010 - i * 0.008, -0.320 - i * 0.012);
     K.tube(g, 0.015, 0.017, 0.356, 12, blued, 0, BORE, -0.602);
@@ -274,7 +294,7 @@
     };
     K.anchors(g, {
       k: 1.8,
-      grip: { pos: gripCentre(0.074, -0.050, 0.072, R, 0.072), rake: R },
+      grip: { pos: K.gripCentre(0.074, -0.050, 0.072, R, 0.072), rake: R },
       trigger: [0, -0.072, -0.120],
       support: { pos: [0, -0.020, -0.360], kind: "guard", len: 0.18 },
       mag: { pos: [0, -0.180, 0.128], well: [0, -0.048, 0.126] },

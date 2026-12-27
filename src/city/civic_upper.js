@@ -148,28 +148,17 @@
   function stackRow(L, r, fc, len, kind, seed) {
     K.shelving(L.at(r, fc, 1, 0), len, kind, seed); K.shelving(L.at(r, fc, -1, 0), len, kind, seed + 7);
   }
-  /* A LIBRARY STACK (back at f = 0): a carcass, five shelves, and on each a
-     run of bound volumes in blocks of one binding with a gap here and there.
-     (The chambers' bookcase draws every spine; a room of forty stacks cannot.) */
+  // A LIBRARY STACK (back at f = 0): a carcass, five shelves of volumes, a card of what is on them at the end
   function bookStack(L, len, seed) {
+    L = K.backed(L);
     const Hh = 2.1, D = 0.3;
     L.box(0, D / 2, 0, len, 0.1, D, C.walnut); L.box(0, D / 2, Hh - 0.05, len + 0.04, 0.05, D + 0.02, C.walnut);
     for (const sr of [-1, 1]) L.box(sr * (len / 2 - 0.02), D / 2, 0.1, 0.04, Hh - 0.15, D, C.walnut);
     L.box(0, 0.008, 0.1, len - 0.08, Hh - 0.15, 0.016, 0x4a3324);
     let sd = ((seed | 0) * 7919 + 13) >>> 0;
     const rnd = function () { sd = (sd * 1664525 + 1013904223) >>> 0; return sd / 4294967296; };
-    const BIND = [0x6b1f24, 0x1f3a2a, 0x1b2a44, 0x4a2e22, 0x8a6a2a, 0x2a2d33];
-    for (let i = 0; i < 5; i++) {
-      const y0 = 0.1 + i * 0.39;
-      if (i) L.box(0, D / 2, y0 - 0.03, len - 0.08, 0.03, D - 0.02, C.walnut);
-      let u = -len / 2 + 0.06;
-      while (u < len / 2 - 0.2) {
-        const run = min(0.3 + rnd() * 0.6, len / 2 - 0.06 - u), col = BIND[(rnd() * BIND.length) | 0], hh = 0.26 + rnd() * 0.07;
-        L.box(u + run / 2, D / 2 + 0.01, y0, run - 0.012, hh, 0.21, col);
-        L.box(u + run / 2, D / 2 + 0.117, y0 + hh * 0.68, run - 0.03, 0.02, 0.004, C.brass);            // the gilt band along the run
-        u += run + (rnd() < 0.3 ? 0.1 + rnd() * 0.15 : 0);
-      }
-    }
+    for (let i = 0; i < 5; i++) { const y0 = 0.1 + i * 0.39; if (i) L.box(0, D / 2, y0 - 0.03, len - 0.08, 0.03, D - 0.02, C.walnut); K.volumes(L, -len / 2 + 0.045, len / 2 - 0.045, y0, D - 0.03, 0.35, rnd, false, false); }
+    for (const e of [-1, 1]) { L.box(e * (len / 2 + 0.004), D / 2, 1.42, 0.008, 0.2, 0.2, C.brass); L.box(e * (len / 2 + 0.009), D / 2, 1.435, 0.003, 0.17, 0.17, 0xf4f0e2); }
     L.solid(-len / 2, 0, len / 2, D, 0, Hh);
   }
   // a toilet, back at f = 0
@@ -188,7 +177,7 @@
     G.staff(g, { x: x, y: P.fy, z: z, flyX: P.X(L.a(0, 1), L.v(0, 1)) - x, flyZ: P.Z(L.a(0, 1), L.v(0, 1)) - z, id: id, instance: false }); B.own(g);
   }
   // a door plate on the corridor wall beside a door (the wall's face at f = 0)
-  function plate(L, col) { L.box(0, 0.012, 1.5, 0.34, 0.12, 0.02, col || 0x2a2f37); L.box(0, 0.024, 1.52, 0.26, 0.05, 0.004, 0xe8e4d8); }
+  function plate(L, col, name) { L.box(0, 0.012, 1.5, 0.4, 0.14, 0.02, col || 0x2a2f37); L.sign(0, 0.0225, 1.57, 0.38, 0.125, name) || L.sign(0, 0.0225, 1.57, 0.38, 0.125, "private"); }
 
   /* ==========================================================================
      THE ROOMS. R = { L (r along the corridor wall, f into the room), W (its
@@ -790,7 +779,7 @@
     const F = Q.F, Ti = Q.Ti, list = spansOf(rooms, a0, a1), WT = { tint: lk.wall };
     const gaps = [];
     for (let i = 0; i < list.length; i++) {
-      const R = list[i], wd = R.a1 - R.a0, big = wd > 9;
+      const R = list[i], wd = R.a1 - R.a0, big = wd > 9 && !R.o.single;                     // (o.single: a classroom has one door, however wide)
       R.ac = (R.a0 + R.a1) / 2;
       // the door: near the stair's end of a small room, a pair in the middle of a big one
       R.doorA = big ? R.ac : (R.kind === "security" ? R.a0 + 1.3 : R.a1 - 0.95);
@@ -806,7 +795,7 @@
     for (let i = 0; i < list.length; i++) {
       const R = list[i], D = R.a1 - R.a0 - T, W = (v1 - v0) - T / 2;
       // the plate beside the door, on the corridor's face
-      plate(P.at(R.doorA - (R.doorW / 2 + 0.3), vWall - dir * (T / 2), 0, -dir), R.kind === "security" ? 0x6b1f24 : 0x2a2f37);
+      plate(P.at(R.doorA - (R.doorW / 2 + 0.3), vWall - dir * (T / 2), 0, -dir), R.kind === "security" ? 0x6b1f24 : 0x2a2f37, R.kind);
       if (R.doorW > 1.5 && !(R.kind === "agency" || R.o.open)) K.doubleDoors(P, R.doorA, vWall, R.doorW, dir, lk.leaf);
       if (R.kind === "security") continue;                         // interior_programs.js's own room, stood at world build
       const ctx = roomCtx(P, F, B, { ac: R.ac, vWall: vWall, dir: dir, W: W, D: D, doorA: R.doorA, lk: lk, o: R.o, kind: R.kind,
@@ -855,7 +844,8 @@
   // the rooms and the pieces, for the ground plans in city/downtown_rooms.js
   CR.upperKit = { ROOMS: ROOMS, roomCtx: roomCtx, LOOK: LOOK, lines: lines, whiteboard: whiteboard, pinboard: pinboard, coatStand: coatStand,
     kitchenette: kitchenette, stackRow: stackRow, bookStack: bookStack, wcPan: wcPan, basin: basin, rack: rack, hamper: hamper,
-    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole };
+    flagStand: flagStand, plate: plate, floorIn: floorIn, inner: inner, firePole: firePole,
+    FLOORS: FLOORS, band: band, floor: { ok: ok, build: build } };                      // (a venue adds its rows to FLOORS: city/venue_college.js)
 
   /* ==========================================================================
      WHAT STANDS AT WORLD BUILD (city/buildings.js, as it declares the storey)

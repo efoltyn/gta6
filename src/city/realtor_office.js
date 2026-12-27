@@ -11,13 +11,16 @@
        - lit pockets on cables behind the shop glass, a sheet to the street
          and one to the room, and beside the door the feature board: the
          dearest house on the books;
-       - the reception counter facing the door, a rack of leaflets by it;
+       - the reception counter facing the door;
        - on one side a model of the town as it stands, a model house on its
-         table, a sofa and armchairs, and the wall of listings;
+         table, a sofa and armchairs, the wall of listings with the leaflet
+         rack at one end of it and the agency's own yard sign (city/
+         salesign.js), the board it stands at a kerb, at the other;
        - on the other four agents' desks, a laptop on each turned to the
-         client with a listing up, a meeting table, the listings map;
-       - the agency's own yard sign (city/salesign.js), the board it stands
-         at a kerb.
+         client with a listing up, a meeting table under framed
+         photographs, the listings map.
+     Nothing stands within a metre and a half of the window's cards, and no
+     display shows a home twice.
      A WALL, and behind it what the staff need: a glazed closing room, a hall
      either side (the lift in one, the stair at the end of the other), and off
      the corridor behind it the principal's office, the kitchen and the store.
@@ -31,9 +34,10 @@
    Detail is one merged store fixture kit (city/gunstore.js) and everything
    printed is one painted sheet, shared by every office of the agency.
 
-   A shell too small for rooms gets the sales floor only; a town's estate
-   agent (city/towngen.js stands its own counter) gets the window, the
-   listings and a desk round that counter.
+   A shell too small for rooms gets the sales floor only: the name and a row
+   of photographs on the wall behind the counter, a sofa on a rug under the
+   listings, two desks. A town's estate agent (city/towngen.js stands its own
+   counter) gets the same round that counter.
 ============================================================ */
 (function () {
   "use strict";
@@ -159,10 +163,16 @@
     map: [1240, 660, 416, 270], logo: [1240, 930, 240, 60],
     panel: [1656, 660, 300, 220], rider: [1656, 880, 300, 75], sold: [1656, 955, 276, 69],
     cert0: [1956, 660, 92, 122], cert1: [1956, 782, 92, 122], leaf: [1956, 908, 92, 104],
-    blue: [1824, 368, 224, 160], notice: [1824, 528, 224, 132],
+    blue: [1824, 368, 224, 160], notice: [1824, 528, 224, 132], rug: [1824, 0, 224, 208], copy: [1824, 208, 112, 56],
+    star: [0, 692, 600, 236],                                          // the feature's photograph, clear of its ribbon
   };
-  for (let i = 0; i < CARDS; i++) CELL["card" + i] = [(i % 6) * 304, ((i / 6) | 0) * 220, 304, 220];
-  for (let i = 0; i < 4; i++) CELL["leaflet" + i] = [1824 + (i % 2) * 112, (i >> 1) * 184, 112, 184];
+  const PHOTO_H = 148;
+  for (let i = 0; i < CARDS; i++) {
+    const x = (i % 6) * 304, y = ((i / 6) | 0) * 220;
+    CELL["card" + i] = [x, y, 304, 220];
+    // the same print again, cut: its photograph alone (a frame), that cropped (a leaflet's front), the lines under it
+    CELL["photo" + i] = [x, y, 304, PHOTO_H]; CELL["snap" + i] = [x + 42, y, 220, PHOTO_H]; CELL["strip" + i] = [x, y + PHOTO_H + 4, 304, 220 - PHOTO_H - 4];
+  }
   const FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif";
   const GREEN = "#1f4a41", GOLD = "#d9b866", CREAM = "#f4f1e8", PAPER = "#fbfaf6", INK = "#1b1d21", GREY = "#565c64", RED = "#c1202a";
   function fit(g, text, maxW, px, weight) {
@@ -176,16 +186,26 @@
   const money = function (n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); };
   function facts(f) { return f.beds + " bed   " + f.baths + " bath   " + f.sqft.toLocaleString("en-US") + " sq ft"; }
 
-  /* ---- which homes are in the window: the dearest is the feature, the rest are
-     taken evenly down the price list so a studio hangs beside a mansion ------- */
+  /* ---- WHICH HOMES ARE IN THE WINDOW, asked of the ledger as it stands today.
+     The feature is the dearest house with grounds of its own; the rest are taken
+     evenly down the price list so a cottage hangs beside a mansion. A plain
+     flat-roofed box is sold, but nobody puts it in a window. ---------------- */
+  function flatBox(r) {
+    const b = r.lot.building, F = b.far || {}, roof = b.roofKind || F.roof || "flat";
+    if (r.lot.outskirtsId || b.view || (b.home && b.home.tier >= 5)) return false;       // (a modern villa is flat on purpose)
+    return roof === "flat" && (b.storeys || 1) <= 4;
+  }
+  const isFlat = function (r) { const b = r.lot.building; return !r.lot.outskirtsId && !b.view && (b.storeys || 1) > 4; };
+  function grounds(r) { const l = r.lot, b = l.building, p = l.parcel || l; return !!b.view || (p.w || 0) * (p.d || 0) > (b.w || 0) * (b.d || 0) * 1.6; }
   function pickBook() {
     const Z = CBZ.cityZillow; if (!Z || !Z.listings || !Z.facts) return null;
     const L = Z.listings(); if (!L || !L.length) return null;
-    const up = L.filter(function (r) { return r.category === "residence" && r.marketable && !r.lot.metroHome && r.lot.building && !r.lot.demolished && (r.lot.forSale || r.homeListed); });
+    let up = L.filter(function (r) { return r.category === "residence" && r.marketable && !r.lot.metroHome && r.lot.building && !r.lot.demolished && (r.lot.forSale || r.homeListed) && !Z.isOwned(r); });
     if (!up.length) return null;
     up.sort(function (a, b) { return Z.buyPriceOf(b) - Z.buyPriceOf(a) || (a.id < b.id ? -1 : 1); });
-    // the feature is a house you would drive up to, not the top of a tower
-    const top = up.find(function (r) { return Z.onMarket(r) || r.lot.outskirtsId; }) || up[0];
+    const good = up.filter(function (r) { return !flatBox(r); }); if (good.length) up = good;
+    const house = function (r) { return !isFlat(r) && (Z.onMarket(r) || r.lot.outskirtsId); };
+    const top = up.find(function (r) { return house(r) && grounds(r); }) || up.find(house) || up[0];
     const rest = up.filter(function (r) { return r !== top; }), n = Math.min(CARDS, rest.length), out = [];
     for (let i = 0; i < n; i++) out.push(rest[Math.floor(i * rest.length / n)]);
     // mixed through the window, the same way every time
@@ -194,7 +214,7 @@
     return { top: top, cards: out };
   }
 
-  const Print = { canvas: null, g: null, tex: null, mat: null, lit: null, book: null, arena: null, slots: null, here: null, mapped: false, due: 0, dirty: false };
+  const Print = { canvas: null, g: null, tex: null, mat: null, lit: null, arena: null, reg: null, day: 0, slots: null, here: null, mapped: false, due: 0, dirty: false };
   function cell(name, fn) {
     const c = CELL[name], g = Print.g; if (!c || !g) return;
     g.save(); g.beginPath(); g.rect(c[0], c[1], c[2], c[3]); g.clip(); g.translate(c[0], c[1]);
@@ -215,9 +235,12 @@
   // what is on the sheet already stays there: a price needs no photograph again
   function pic(S, g, x, y, w, h, size) {
     if (S.img || !S.had) photo(g, S.img, x, y, w, h);
+    if (isFlat(S.rec)) {                                              // (a flat is sold as a flat, whatever tower is in the picture)
+      const p = Math.max(7, Math.round(size * 0.28)); g.fillStyle = "#173a33"; g.fillRect(x, y, p * 7.6, p * 1.7);
+      g.fillStyle = CREAM; g.textAlign = "left"; g.textBaseline = "middle"; g.font = "800 " + p + "px " + FONT; g.fillText("APARTMENT", x + p * 0.6, y + p * 0.9);
+    }
     if (S.owned) { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); g.translate(x, y); ribbon(g, w, h, size); g.restore(); }
   }
-  const PHOTO_H = 148;
   function paintCard(i, S) {
     cell("card" + i, function (g, w, h) {
       const f = S.f;
@@ -248,18 +271,6 @@
       g.textAlign = "right"; g.fillText(B.agent + "  " + B.phone, w - 18, ph + 68, w * 0.3);
     });
   }
-  function paintLeaflet(i, S) {
-    cell("leaflet" + i, function (g, w, h) {
-      g.fillStyle = PAPER; g.fillRect(0, h * 0.5, w, h * 0.5);
-      pic(S, g, 0, 0, w, h * 0.5, 22);
-      g.fillStyle = GREEN; g.fillRect(0, h * 0.5, w, 3); g.fillRect(0, h - 22, w, 22);
-      g.textAlign = "center"; g.textBaseline = "middle"; const f = S.f, t = S.owned ? "SOLD" : money(f.price);
-      g.fillStyle = S.owned ? RED : INK; fit(g, t, w - 14, 19, "800"); g.fillText(t, w / 2, h * 0.5 + 20);
-      g.fillStyle = INK; fit(g, f.address, w - 12, 10, "600"); g.fillText(f.address, w / 2, h * 0.5 + 38);
-      g.fillStyle = GREY; g.font = "500 9px " + FONT; g.fillText(f.beds + " bed  " + f.baths + " bath", w / 2, h * 0.5 + 53);
-      g.fillStyle = GOLD; g.font = "800 9px " + FONT; g.fillText("KEYSTONE REALTY", w / 2, h - 11);
-    });
-  }
   // a screen with a listing's page up
   function paintScreen(i, S) {
     cell("screen" + i, function (g, w, h) {
@@ -275,12 +286,16 @@
       g.fillStyle = "#c9ced2"; for (let r = 0; r < 4; r++) g.fillRect(8, 152 + r * 11, (w - 16) * (r === 3 ? 0.5 : 0.96), 4);
     });
   }
-  // a pocket with no home in it: the agency's own card
-  function paintSpare(i) {
+  // a pocket with no home in it: a card of the agency's own, a different one each
+  const SPARE = [["THINKING OF SELLING?", "Ask inside for a free valuation"], ["HOMES WANTED", "Buyers waiting in this town"], ["LAND WANTED", "Any size, any condition"],
+    ["FIRST HOME?", "We go through it with you, step by step"], ["MORTGAGES", "Rates from every bank in town"], ["LETTING", "We find the tenant and keep the books"]];
+  function paintSpare(i, n) {
+    const t = SPARE[n % SPARE.length];
     cell("card" + i, function (g, w, h) {
-      g.fillStyle = GREEN; g.fillRect(0, 0, w, h); keystone(g, w / 2, h * 0.3, 26, GOLD);
-      g.fillStyle = CREAM; g.textAlign = "center"; g.textBaseline = "middle"; g.font = "800 25px " + FONT; g.fillText("THINKING OF SELLING?", w / 2, h * 0.6);
-      g.font = "500 16px " + FONT; g.fillText("Ask inside for a free valuation", w / 2, h * 0.75);
+      g.fillStyle = n % 2 ? "#173a33" : GREEN; g.fillRect(0, 0, w, h); keystone(g, w / 2, PHOTO_H * 0.42, 40, GOLD);
+      g.fillStyle = PAPER; g.fillRect(0, PHOTO_H, w, h - PHOTO_H); g.fillStyle = GOLD; g.fillRect(0, PHOTO_H, w, 4);
+      g.textAlign = "left"; g.textBaseline = "middle"; g.fillStyle = INK; fit(g, t[0], w - 20, 25, "800"); g.fillText(t[0], 10, PHOTO_H + 25);
+      g.fillStyle = GREY; fit(g, t[1], w - 20, 15, "500"); g.fillText(t[1], 10, PHOTO_H + 51);
     });
   }
   function agency() { return CBZ.saleSign ? CBZ.saleSign.broker() : { agency: "Keystone Realty", agent: "The office", phone: "" }; }
@@ -340,14 +355,34 @@
       sheet(142, 62, 66, 62, "#dfe9f2", -0.05); sheet(16, 90, 108, 36, PAPER, 0.02);
     });
     if (CBZ.saleSign) cell("sold", function (g, w, h) { CBZ.saleSign.paintPart(g, w, h, "sold", {}); });
-    for (let i = 0; i < CARDS; i++) paintSpare(i);
+    // what a leaflet says under the photograph, and its small print
+    cell("copy", function (g, w, h) {
+      g.fillStyle = PAPER; g.fillRect(0, 0, w, h); g.fillStyle = GREEN; g.fillRect(7, 4, 44, 3);
+      g.fillStyle = "#8a9096"; for (let i = 0; i < 5; i++) { g.fillRect(7, 12 + i * 6, i === 4 ? 26 : 45, 1.6); g.fillRect(60, 12 + i * 6, i === 3 ? 30 : 45, 1.6); }
+      g.fillStyle = GOLD; g.fillRect(7, 47, w - 14, 1.5);
+    });
+    /* A QUARTER OF A RUG, its outer corner at the top left: a border between two
+       lines, a lattice in the field. Woven, so nothing in it has a hard edge. */
+    cell("rug", function (g, w, h) {
+      g.fillStyle = "#7d8d86"; g.fillRect(0, 0, w, h);
+      g.strokeStyle = "#a9b5a8"; g.lineWidth = 2.4;
+      for (let q = -h; q < w + h; q += 28) { g.beginPath(); g.moveTo(q, 0); g.lineTo(q + h, h); g.moveTo(q, h); g.lineTo(q + h, 0); g.stroke(); }
+      g.fillStyle = "#d9cfb6"; for (let y = 14; y < h + 14; y += 14) for (let x = (y / 14) % 2 ? 0 : 14; x < w + 14; x += 28) { g.save(); g.translate(x, y); g.rotate(Math.PI / 4); g.fillRect(-2.6, -2.6, 5.2, 5.2); g.restore(); }
+      const band = function (i0, i1, col) { g.fillStyle = col; g.fillRect(i0, i0, w - i0, i1 - i0); g.fillRect(i0, i0, i1 - i0, h - i0); };
+      band(0, 7, "#1c3a34"); band(7, 10, "#d9cfb6"); band(10, 34, "#23483f"); band(34, 37, "#d9cfb6"); band(37, 42, "#1c3a34");
+      g.fillStyle = "#b99a55";
+      for (let q = 34; q < w + 12; q += 24) { g.beginPath(); g.moveTo(q - 8, 22); g.lineTo(q, 14); g.lineTo(q + 8, 22); g.lineTo(q, 30); g.closePath(); g.fill(); }
+      for (let q = 34; q < h + 12; q += 24) { g.beginPath(); g.moveTo(22, q - 8); g.lineTo(14, q); g.lineTo(22, q + 8); g.lineTo(30, q); g.closePath(); g.fill(); }
+      g.globalAlpha = 0.1; for (let y = 0; y < h; y += 2) { g.fillStyle = (y >> 1) % 2 ? "#000000" : "#ffffff"; g.fillRect(0, y, w, 1); } g.globalAlpha = 1;
+    });
+    for (let i = 0; i < CARDS; i++) paintSpare(i, i);
   }
 
   /* THE LISTINGS MAP on the agents' wall: the ground these homes stand on, the
      built lots, the roads' own lines where the town has them, a pin for every
      home in the window (red; green once it is sold), the office in gold. */
   function paintMap() {
-    const A = CBZ.city && CBZ.city.arena, B = Print.book; if (!A || !B) return;
+    const A = CBZ.city && CBZ.city.arena; if (!A) return;
     const homes = [Print.slots.top].concat(Print.slots.cards), here = Print.here;
     cell("map", function (g, w, h) {
       g.fillStyle = "#a9c6d6"; g.fillRect(0, 0, w, h);
@@ -408,12 +443,20 @@
   const offices = [];                                     // { b, x, z, grp, tokens, model }
   function slot(rec) { return { rec: rec, f: null, sig: "", owned: false, img: null, had: false, asked: false, again: 0, news: false }; }
   let clock = 0, tickT = 0, priceT = 0, upT = 0;
-  function openBook() {
+  /* THE LIST IS LIVE. It is taken again each morning, and at once when the ledger
+     is another one or a house in it is gone. Who was bought today says SOLD until
+     then; a home that stays in the book keeps its photograph. */
+  const today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
+  function openBook(look) {
     const A = CBZ.city && CBZ.city.arena; if (!A) return false;
-    if (Print.book && Print.arena === A) return true;
-    const B = pickBook(); if (!B) return false;
-    Print.arena = A; Print.book = B; Print.slots = { top: slot(B.top), cards: B.cards.map(slot) }; Print.mapped = false; priceT = 0;
-    if (Print.g) for (let i = B.cards.length; i < CARDS; i++) paintSpare(i);
+    const P = Print.slots;
+    if (P && Print.arena === A && (!look || Print.reg === A.realty && Print.day === today() && ![P.top].concat(P.cards).some(function (S) { return S.rec.lot.demolished; }))) return true;
+    const B = pickBook(); if (!B) return !!P && Print.arena === A;
+    const had = new Map(); if (P) for (const S of [P.top].concat(P.cards)) if (S.img) had.set(S.rec.id, S.img);
+    const put = function (rec, was) { if (was && was.rec === rec) return was; const S = slot(rec), im = had.get(rec.id); if (im) { S.img = im; S.asked = true; } return S; };
+    Print.arena = A; Print.reg = A.realty; Print.day = today(); Print.mapped = false; priceT = 0;
+    Print.slots = { top: put(B.top, P && P.top), cards: B.cards.map(function (r, i) { return put(r, P && P.cards[i]); }) };
+    for (let i = B.cards.length; i < CARDS; i++) paintSpare(i, i - B.cards.length);
     return true;
   }
   /* What each home says now. An owner's change and a photograph come up at once;
@@ -441,10 +484,10 @@
     for (const n of ["panel", "rider", "leaf"]) cell(n, function (g, w, h) { CBZ.saleSign.paintPart(g, w, h, n, I); });
   }
   function refresh() {
-    if (!openBook() || !Print.g) return;
+    makePrint(); if (!Print.g || !openBook(clock > priceT)) return;
     const P = Print.slots, prices = clock > priceT; if (prices) priceT = clock + 30;
     see(P.top, prices, paintTop);
-    P.cards.forEach(function (S, i) { see(S, prices, function () { paintCard(i, S); if (i < 4) paintLeaflet(i, S); if (i === 4) paintScreen(1, S); }); });
+    P.cards.forEach(function (S, i) { see(S, prices, function () { paintCard(i, S); if (i === 4) paintScreen(1, S); }); });
     if (!Print.mapped) { Print.mapped = true; paintMap(); }
     // eighteen photographs coming in are a few uploads, not eighteen
     if (Print.dirty && (!Print.due || clock > upT)) { Print.dirty = false; upT = clock + 1.5; Print.tex.needsUpdate = true; }
@@ -512,11 +555,13 @@
   // `lit`: a card in a lit pocket or a screen (its own mesh, the same sheet)
   function Sheet() { this.a = { pos: [], uv: [], nor: [] }; this.b = { pos: [], uv: [], nor: [] }; this.tokens = []; }
   // a w x h rectangle of a cell, centred at (x, y, z) in kit k's frame, facing its +Z (turned by rx/ry/rz)
-  Sheet.prototype.quad = function (k, name, x, y, z, w, h, rx, ry, rz, lit) {
+  // flip: 1 mirrors the print side to side, 2 top to bottom
+  Sheet.prototype.quad = function (k, name, x, y, z, w, h, rx, ry, rz, lit, flip) {
     const c = CELL[name];
     if (!c) return this;
     const L = lit ? this.b : this.a;
-    const u0 = (c[0] + 1.5) / AW, u1 = (c[0] + c[2] - 1.5) / AW, v1 = 1 - (c[1] + 1.5) / AH, v0 = 1 - (c[1] + c[3] - 1.5) / AH;
+    let u0 = (c[0] + 1.5) / AW, u1 = (c[0] + c[2] - 1.5) / AW, v1 = 1 - (c[1] + 1.5) / AH, v0 = 1 - (c[1] + c[3] - 1.5) / AH;
+    if (flip & 1) { const t = u0; u0 = u1; u1 = t; } if (flip & 2) { const t = v0; v0 = v1; v1 = t; }
     _e.set(rx || 0, ry || 0, rz || 0); _q.setFromEuler(_e); _p.set(x, y, z);
     _m.compose(_p, _q, _one); _m.premultiply(k.F);
     const Q = [[-w / 2, -h / 2, u0, v0], [w / 2, -h / 2, u1, v0], [w / 2, h / 2, u1, v1], [-w / 2, h / 2, u0, v1]];
@@ -581,14 +626,22 @@
     k.box(x, y, 0.0335, w + 0.012, h + 0.012, 0.004, 0xf7f5ef);
     sh.quad(k, cell, x, y, 0.0362, w, h);
   }
-  // a small pot plant on a top
-  function potPlant(k, x, y, z, s) {
-    s = s || 1;
-    k.cyl(x, y + 0.05 * s, z, 0.055 * s, 0.042 * s, 0.1 * s, 0xe9e5db, "gloss");
-    k.cyl(x, y + 0.098 * s, z, 0.048 * s, 0.048 * s, 0.008, 0x3b2c20);
-    blob(k, x, y + 0.17 * s, z, 0.075 * s, 0x3f7a45, 1.0);
-    blob(k, x + 0.04 * s, y + 0.22 * s, z - 0.02 * s, 0.055 * s, 0x5a8f4a, 1.2);
-    blob(k, x - 0.045 * s, y + 0.2 * s, z + 0.03 * s, 0.05 * s, 0x2f6338, 1.1);
+  // A RUG, four quarters of one print. Frame: its centre on the floor
+  function rug(k, sh, fy, w, d) {
+    k.box(0, fy + 0.005, 0, w, 0.01, d, 0x1c3a34);
+    for (const i of [-1, 1]) for (const j of [-1, 1]) sh.quad(k, "rug", i * w / 4, fy + 0.0105, j * d / 4, w / 2, d / 2, -Math.PI / 2, 0, 0, false, (i > 0 ? 1 : 0) + (j > 0 ? 2 : 0));
+  }
+  /* A LEAFLET, leaning back by rx: the photograph, its lines, the small print,
+     the agency's name along the foot. (x, y, z) is the middle of its face. */
+  function leaflet(k, sh, i, x, y, z, w, rx) {
+    const h = w * 1.64, a = w * 148 / 220, b = w * 68 / 304, f = w / 4, c = h - a - b - f, co = Math.cos(rx), si = Math.sin(rx);
+    let t = h / 2;
+    for (const [name, hh] of [["snap" + i % CARDS, a], ["strip" + i % CARDS, b], ["copy", c], ["logo", f]]) { const dy = t - hh / 2; t -= hh; sh.quad(k, name, x, y + dy * co, z + dy * si, w, hh, rx); }
+  }
+  // an acrylic holder on a top with two leaflets side by side, its front along +Z
+  function holder(k, sh, x, y, z, i) {
+    k.box(x, y + 0.005, z, 0.3, 0.01, 0.13, 0, "glass"); k.box(x, y + 0.04, z + 0.05, 0.3, 0.07, 0.005, 0, "glass"); k.box(x, y + 0.115, z - 0.037, 0.3, 0.21, 0.005, 0, "glass", -0.22);
+    for (const s of [-1, 1]) { k.box(x + s * 0.073, y + 0.122, z - 0.014, 0.136, 0.222, 0.022, C.white, "solid", -0.22); leaflet(k, sh, i + (s > 0 ? 1 : 0), x + s * 0.073, y + 0.1244, z - 0.0028, 0.134, -0.22); }
   }
 
   // LIT POCKETS ON CABLES behind the shop glass: two rows of three listings, a
@@ -680,22 +733,24 @@
     k.box(-0.68, t + 0.02, D / 2 - 0.09, 0.1, 0.04, 0.05, 0, "glass"); k.box(-0.68, t + 0.024, D / 2 - 0.09, 0.09, 0.034, 0.03, C.white);
   }
 
-  // A RACK OF LEAFLETS: a bent steel sheet on a foot, three shelves of pockets. Frame: its foot, +Z its front
-  function leafletRack(k, sh, fy) {
-    const W = 0.62, lean = -0.16, yb = function (y) { return -0.05 - (y - 0.4) * 0.16; };
-    k.box(0, fy + 0.012, -0.02, 0.66, 0.024, 0.42, 0x2b2f33, "metal");
-    for (const s of [-1, 1]) k.box(s * 0.2, fy + 0.22, -0.02, 0.03, 0.42, 0.03, 0x2b2f33, "metal");
-    k.box(0, fy + 0.98, yb(0.98), W, 1.18, 0.012, C.green, "solid", lean);
-    for (const s of [-1, 1]) k.box(s * (W / 2 + 0.008), fy + 0.98, yb(0.98) + 0.02, 0.016, 1.2, 0.06, C.steel, "metal", lean);
-    k.box(0, fy + 1.66, yb(1.66) + 0.01, W, 0.16, 0.014, C.green, "solid", lean); sh.quad(k, "logo", 0, fy + 1.66, yb(1.66) + 0.0182, 0.56, 0.14, lean);
+  // A RACK OF LEAFLETS against a wall: a cupboard for the spares, on it a sheet
+  // leaning back between two posts, three shelves of three. Frame: the wall face at the floor, +Z into the room
+  const RACK = { w: 0.66, d: 0.36 };
+  function leafletRack(k, sh, fy, first) {
+    const W = 0.6, lean = -0.16, zc = function (y) { return 0.3 - (y - 0.46) * 0.16; };
+    k.box(0, fy + 0.03, 0.17, RACK.w - 0.06, 0.06, RACK.d - 0.06, 0x111214);
+    k.box(0, fy + 0.225, 0.18, RACK.w, 0.33, RACK.d, C.oak); k.box(0, fy + 0.4, 0.185, RACK.w + 0.02, 0.022, RACK.d + 0.02, C.oakD);
+    for (const s of [-1, 1]) { k.box(s * 0.162, fy + 0.225, 0.366, 0.312, 0.3, 0.012, C.oak); k.box(s * 0.03, fy + 0.3, 0.377, 0.012, 0.09, 0.012, C.steel, "metal"); }
+    for (const s of [-1, 1]) { k.box(s * (W / 2 + 0.012), fy + 1.06, 0.045, 0.024, 1.3, 0.024, C.steel, "metal"); k.box(s * (W / 2 + 0.012), fy + 1.09, zc(1.09) + 0.02, 0.018, 1.32, 0.06, C.steel, "metal", lean); }
+    k.box(0, fy + 1.09, zc(1.09), W, 1.32, 0.012, C.green, "solid", lean);
+    sh.quad(k, "logo", 0, fy + 1.66, zc(1.66) + 0.0068, 0.56, 0.14, lean);
     for (let r = 0; r < 3; r++) {
-      const y = 0.62 + r * 0.36, z = yb(y);
-      k.box(0, fy + y - 0.15, z + 0.045, W, 0.01, 0.07, C.steel, "metal", lean);                                  // the shelf
-      k.box(0, fy + y - 0.09, z + 0.077, W, 0.11, 0.005, 0, "glass", lean);                                       // its front
+      const y = 1.4 - r * 0.355, z = zc(y);
+      k.box(0, fy + y - 0.155, z + 0.05, W, 0.01, 0.075, C.steel, "metal", lean); k.box(0, fy + y - 0.1, z + 0.082, W, 0.1, 0.005, 0, "glass", lean);
       for (let c = 0; c < 3; c++) {
-        const x = (c - 1) * 0.2, n = (r * 3 + c) % 4;
-        k.box(x, fy + y, z + 0.03, 0.17, 0.28, 0.022 + ((r + c) % 3) * 0.006, C.white, "solid", lean);
-        sh.quad(k, "leaflet" + n, x, fy + y + 0.0005, z + 0.0425 + ((r + c) % 3) * 0.003, 0.168, 0.276, lean);
+        const x = (c - 1) * 0.196, t = 0.02 + ((r + c) % 3) * 0.008;                                 // some have gone faster than others
+        k.box(x, fy + y, z + 0.008 + t / 2, 0.17, 0.279, t, C.white, "solid", lean);
+        leaflet(k, sh, first + r * 3 + c, x, fy + y, z + 0.0092 + t, 0.168, lean);
       }
     }
   }
@@ -720,7 +775,7 @@
 
   // THE RECEPTION COUNTER. Frame: its centre on the floor, +Z to the door.
   // The body under the worktop is the shell's box (solid); L x D.
-  function reception(k, sh, fy, L, D, staff) {
+  function reception(k, sh, fy, L, D, staff, plantOn) {
     k.box(0, fy + 0.04, -0.02, L - 0.16, 0.08, D - 0.22, 0x111214);                     // recessed kick
     k.box(0, fy + 0.57, D / 2 - 0.03, L, 0.98, 0.06, C.oak);                           // the public front
     const nb = Math.max(6, Math.round(L / 0.17));
@@ -765,17 +820,13 @@
     // on the transaction top: leaflets in an acrylic holder, a bell, cards, a plant
     const ty = fy + 1.1, tz = D / 2 - 0.13;
     const hx = Math.min(0.62, L / 2 - 0.5);
-    k.box(hx, ty + 0.005, tz, 0.25, 0.01, 0.12, 0, "glass");
-    k.box(hx, ty + 0.11, tz - 0.035, 0.25, 0.2, 0.005, 0, "glass", -0.22);
-    k.box(hx, ty + 0.035, tz + 0.045, 0.25, 0.06, 0.005, 0, "glass");
-    k.box(hx, ty + 0.115, tz - 0.015, 0.24, 0.21, 0.03, C.white, "solid", -0.22);
-    for (const s of [-1, 1]) sh.quad(k, s < 0 ? "leaflet2" : "leaflet3", hx + s * 0.061, ty + 0.118, tz + 0.001, 0.119, 0.196, -0.22);
+    holder(k, sh, hx, ty, tz + 0.02, 11);
     k.cyl(-hx, ty + 0.007, tz, 0.045, 0.05, 0.014, 0x2b2f33, "metal");                 // the bell
     k.sphere(-hx, ty + 0.014, tz, 0.04, C.brass, "metal", 1, 0.75, 1);
     k.cyl(-hx, ty + 0.05, tz, 0.006, 0.006, 0.014, C.steel, "metal");
     k.box(-hx + 0.22, ty + 0.012, tz, 0.11, 0.024, 0.07, 0, "glass");                  // business cards
     k.box(-hx + 0.22, ty + 0.02, tz, 0.09, 0.03, 0.055, C.white);
-    potPlant(k, L / 2 - 0.28, ty, tz, 1.25);
+    plantOn(L / 2 - 0.22, ty, tz);
   }
 
   // THE MODEL OF THE TOWN. Frame: the plinth's centre on the floor, +Z to the
@@ -907,30 +958,46 @@
 
   // THE WALL OF LISTINGS on a dark panel under a picture light: framed cards two
   // high, and where the wall is long enough the feature between them. Frame: the
-  // wall face at the floor, +Z into the room; `w` is the wall run it may use.
-  function listingsWall(k, sh, fy, w) {
+  // wall face at the floor, +Z into the room; `w` is the wall run it may use,
+  // `up` how far it is hung over its usual height (what stands under it is seen
+  // below it, not before it), `first` the card it starts from.
+  function listingsWall(k, sh, fy, w, up, first) {
     const big = w >= 6.1, FW = 1.94, FT = FW * 364 / 600;
-    const cols = big ? 4 : Math.max(2, Math.min(4, Math.floor((w - 0.5) / 0.82))), PW = cols * 0.82 + 0.3 + (big ? FW + 0.2 : 0);
-    k.box(0, fy + 1.66, 0.012, PW, 1.72, 0.024, 0x0f2b26);
-    k.box(0, fy + 0.79, 0.016, PW, 0.03, 0.032, C.brass, "metal");
-    k.box(0, fy + 2.33, 0.03, 1.76, 0.22, 0.014, 0x1f4a41, "gloss");
-    sh.quad(k, "header", 0, fy + 2.33, 0.038, 1.76, 0.22);
+    const cols = big ? 4 : Math.max(2, Math.min(4, Math.floor((w - 0.3) / 0.82))), PW = cols * 0.82 + 0.3 + (big ? FW + 0.2 : 0), Y = fy + up;
+    k.box(0, Y + 1.66, 0.012, PW, 1.72, 0.024, 0x0f2b26);
+    k.box(0, Y + 0.79, 0.016, PW, 0.03, 0.032, C.brass, "metal");
+    k.box(0, Y + 2.33, 0.03, 1.76, 0.22, 0.014, 0x1f4a41, "gloss");
+    sh.quad(k, "header", 0, Y + 2.33, 0.038, 1.76, 0.22);
     for (let r = 0; r < 2; r++) for (let c = 0; c < cols; c++) {
-      const x = big ? (c < 2 ? -1 : 1) * ((FW + 0.2) / 2 + 0.41 + (c < 2 ? 1 - c : c - 2) * 0.82) : -(cols - 1) * 0.41 + c * 0.82, y = fy + 1.84 - r * 0.6;
-      k.box(x, y, 0.04, 0.72, 0.52, 0.032, C.oak);                                       // frame
-      k.box(x, y, 0.0575, 0.66, 0.476, 0.004, 0xf7f5ef);                                 // mount
-      sh.listing(k, "card" + (r * cols + c), x, y, 0.0602, 0.612, 0.442);
+      const x = big ? (c < 2 ? -1 : 1) * ((FW + 0.2) / 2 + 0.41 + (c < 2 ? 1 - c : c - 2) * 0.82) : -(cols - 1) * 0.41 + c * 0.82, y = Y + 1.84 - r * 0.6;
+      card(k, sh, "card" + (first + r * cols + c) % CARDS, x, y, 0.024);
     }
     if (big) {
-      const y = fy + 1.5;
+      const y = Y + 1.5;
       k.box(0, y, 0.045, FW + 0.13, FT + 0.13, 0.042, C.brass, "metal"); k.box(0, y, 0.067, FW + 0.06, FT + 0.06, 0.006, 0x14100a);
       sh.listing(k, "feature", 0, y, 0.0712, FW, FT, 0, 0, 0, true);
     }
-    // the picture light: a bar on arms, lit underneath
-    k.box(0, fy + 2.56, 0.19, PW - 0.3, 0.035, 0.06, 0x2b2f33, "metal");
-    k.box(0, fy + 2.54, 0.19, PW - 0.36, 0.006, 0.04, 0xfff1d6, "glow");
-    for (const sx of [-1, 1]) k.box(sx * (PW / 2 - 0.5), fy + 2.56, 0.095, 0.02, 0.02, 0.19, 0x2b2f33, "metal");
+    picLight(k, Y + 2.54, PW);
     return PW;
+  }
+  // a framed listing on a wall panel whose face is at z
+  function card(k, sh, name, x, y, z) {
+    k.box(x, y, z + 0.016, 0.72, 0.52, 0.032, C.oak); k.box(x, y, z + 0.0335, 0.66, 0.476, 0.004, 0xf7f5ef);
+    sh.listing(k, name, x, y, z + 0.0362, 0.612, 0.442);
+  }
+  // a picture light: a bar on arms, lit underneath
+  function picLight(k, y, w) {
+    k.box(0, y + 0.02, 0.19, w - 0.3, 0.035, 0.06, 0x2b2f33, "metal"); k.box(0, y, 0.19, w - 0.36, 0.006, 0.04, 0xfff1d6, "glow");
+    for (const sx of [-1, 1]) k.box(sx * (w / 2 - 0.4), y + 0.02, 0.095, 0.02, 0.02, 0.19, 0x2b2f33, "metal");
+  }
+  // THE NAME ON THE WALL behind a counter, a row of listings under it. Frame: the wall face at the floor
+  function brandWall(k, sh, fy, w, first) {
+    const n = Math.max(2, Math.min(5, Math.floor((w - 0.3) / 0.82))), PW = n * 0.82 + 0.3, SW = Math.min(2.9, PW - 0.5);
+    k.box(0, fy + 1.66, 0.012, PW, 1.72, 0.024, 0x0f2b26); k.box(0, fy + 0.79, 0.016, PW, 0.03, 0.032, C.brass, "metal"); k.box(0, fy + 2.53, 0.016, PW, 0.02, 0.032, C.brass, "metal");
+    k.box(0, fy + 2.24, 0.034, SW + 0.05, SW / 8 + 0.05, 0.02, C.brass, "metal"); k.box(0, fy + 2.24, 0.04, SW, SW / 8, 0.028, C.green, "gloss"); sh.quad(k, "brand", 0, fy + 2.24, 0.0547, SW, SW / 8);
+    for (let i = 0; i < n; i++) card(k, sh, "card" + (first + i) % CARDS, (i - (n - 1) / 2) * 0.82, fy + 1.58, 0.024);
+    k.box(0, fy + 1.08, 0.03, PW - 0.3, 0.024, 0.012, C.brass, "metal");
+    picLight(k, fy + 2.6, PW);
   }
 
   // an office copier. Frame: its back against the wall, +Z to the room. Body is the shell's box.
@@ -1136,6 +1203,37 @@
     };
     const sh = new Sheet(); let model = null;
     const at = function (u, v, du, dv) { return k.frame(P.lx(u, v), 0, P.lz(u, v), P.yaw(du, dv)); };
+    // a leafy plant standing on a top, at a place in the kit's present frame
+    const plantOn = function (x, y, z) {
+      _v.set(x, y, z).applyMatrix4(k.F); if (!FK || !FK.planter) return;
+      try { FK.planter(_v.x, _v.y, _v.z, 0, { box: kbox, ox: wx, oz: wz, kind: "tree", s: 0.32, pot: 0xe9e5db }); } catch (e) {}
+    };
+    /* WHERE A WALL IS WALL: the stretches of an outer wall between lo and hi (u
+       along the back, v along a side) with no window or door in them, from a
+       desk's height to a picture's top. */
+    const SIDE = function (sd) { return P.along ? (sd * P.tz > 0 ? 1 : 0) : (sd * P.tx > 0 ? 3 : 2); }, BACK = P.along ? (P.inx > 0 ? 3 : 2) : (P.inz > 0 ? 1 : 0);
+    const bare = function (face, lo, hi) {
+      const holes = (b.openings || []).filter(function (o) { return o && o.s === face && (o.y0 == null || o.y0 < 2.6); }).map(function (o) { return [o.t0, o.t1]; });
+      if (b.backDoor && b.backDoor.s === face) holes.push([b.backDoor.t - 0.8, b.backDoor.t + 0.8]);
+      const cuts = holes.map(function (q) {
+        const r = P.toPlan(face < 2 ? { x0: q[0], x1: q[1], z0: 0, z1: 0 } : { x0: 0, x1: 0, z0: q[0], z1: q[1] });
+        return face === BACK ? [r.u0 - 0.15, r.u1 + 0.15] : [r.v0 - 0.15, r.v1 + 0.15];
+      }).sort(function (m, n) { return m[0] - n[0]; });
+      const out = []; let a = lo;
+      for (const q of cuts) { if (q[0] > a) out.push([a, Math.min(q[0], hi)]); a = Math.max(a, q[1]); if (a >= hi) break; }
+      if (a < hi) out.push([a, hi]);
+      return out;
+    };
+    // room for `want` metres of wall as near `at` as it goes: its middle, or null
+    const onWall = function (runs, at, want) {
+      let best = null;
+      for (const q of runs) { if (q[1] - q[0] < want) continue; const c = Math.max(q[0] + want / 2, Math.min(q[1] - want / 2, at)); if (best == null || Math.abs(c - at) < Math.abs(best - at)) best = c; }
+      return best;
+    };
+    const rackOn = function (u, v, du, dv, first) {                // (u, v) on the wall face, (du, dv) into the room
+      body(u + du * RACK.d / 2, v + dv * RACK.d / 2, fy + 0.06, du ? RACK.d - 0.04 : RACK.w - 0.04, du ? RACK.w - 0.04 : RACK.d - 0.04, 0.3, C.oakD, fy + 1.7);
+      if (k) { at(u, v, du, dv); leafletRack(k, sh, fy, first); }
+    };
     const free = function (u, v, pad) { return !b.clearFloorPoint || b.clearFloorPoint(P.lx(u, v), P.lz(u, v), pad == null ? 0.5 : pad); };
     // the casing round a doorway in a wall along u (alongU) or v
     const casing = function (alongU, atW, c, w, h, col) {
@@ -1170,8 +1268,8 @@
       // Two displays flank a clear view into the sales floor on each
       // side. Only the hanging acrylic cards are solid, never the air
       // above or below them between the fine suspension wires.
-      for (const side of [-1, 1]) for (const c of [3.0, 8.2]) {
-        if (c + 1.06 > Ti - 0.9) continue;
+      for (const side of [-1, 1]) for (const c of [Math.min(3.0, Ti - 1.96), 8.2]) {       // (a narrow front has them nearer the door)
+        if (c < 2.2 || c + 1.06 > Ti - 0.9 + 1e-6) continue;
         if (!free(side * c, vD + 0.2, 0.2)) continue;
         at(side * c, vD, 0, -1);
         const top = side === g && c < 5;                      // the feature is the first thing beside the door
@@ -1187,8 +1285,8 @@
       if (k) {
         at(d.u, d.v, 0, -1);
         const two = d.L >= 2.9;
-        reception(k, sh, fy, d.L, d.D, two ? [-0.85 * g, 0.85 * g] : [0]);
-        if (full) for (const x of [-1.1, 0, 1.1]) pendant(k, x, ceil, 0.12, Math.max(0.3, ceil - fy - 2.25), 0.17);
+        reception(k, sh, fy, d.L, d.D, two ? [-0.85 * g, 0.85 * g] : [0], plantOn);
+        for (const x of full ? [-1.1, 0, 1.1] : [-0.7, 0.7]) pendant(k, x, ceil, 0.12, Math.max(0.3, ceil - fy - 2.25), 0.17);
       }
     }
     if (full) {
@@ -1201,18 +1299,10 @@
       // ---- a model house on its own table, between it and the sofa ----
       const hu = -g * 8.35, hv0 = V0 + 4.5;
       if (Ti > 13.6) { body(hu, hv0, fy + 0.66, 1.28, 0.84, 0.06, C.oakD, fy + 1.1); if (k) { at(hu, hv0, 0, -1); modelHouse(k, sh, fy); pendant(k, 0, ceil, 0, Math.max(0.3, ceil - fy - 2.35), 0.2); } }
-      // ---- the leaflets, beside the counter ----
-      const rk = P.desk ? P.desk.u - g * (P.desk.L / 2 + 0.72) : -g * 2.5, rv = P.vDesk - 0.05;
-      box(rk, rv + 0.02, fy + 0.03, 0.4, 0.03, 0.36, C.char, Object.assign({ y0: fy, y1: fy + 1.7 }, SOLID));
-      if (k) { at(rk, rv, 0, -1); leafletRack(k, sh, fy); }
-      // ---- the agency's board on its post, by the door ----
-      const su = -g * 2.2, sv = V0 + 1.55;
-      box(su, sv, fy, 0.08, 0.08, 1.9, 0xf2f1ec, Object.assign({ y0: fy, y1: fy + 2.0 }, SOLID));   // the post
-      if (k) { at(su, sv, 0, g > 0 ? 1 : -1); yardSign(k, sh, fy); }                               // its arm reaches away from the way in
       yield;
       // ---- the waiting corner: sofa on the side wall, coffee table, two armchairs, a lamp ----
       const lv = V0 + 2.95, lu = -g * (Ti - 0.5);
-      box(-g * (Ti - 1.85), lv, fy, 3.5, 2.9, 0.012, 0x5d6b70, { cast: false });                   // a rug
+      if (k) { at(-g * (Ti - 1.95), lv, 0, -1); rug(k, sh, fy, 3.5, 2.9); }
       piece("sofa", lu, lv, g, 0, { len: 2.2, tone: { cloth: 0x3f5a54, frame: 0x3a2b1e } });
       piece("coffee", -g * (Ti - 1.8), lv, g, 0, { len: 1.1, deep: 0.6 });
       for (const dv of [-0.62, 0.62]) piece("armchair", -g * (Ti - 3.05), lv + dv, -g, 0, { tone: { cloth: 0x8a8477, frame: 0x3a2b1e } });
@@ -1222,22 +1312,23 @@
       const w0 = P.archC + P.archW / 2 + 0.15, lw = Ti - w0, lc = -g * (w0 + lw / 2);
       if (k && lw > 2.2) {
         at(lc, vBack, 0, -1);
-        const pw = listingsWall(k, sh, fy, lw);
-        const cl = Math.min(2.6, pw - 0.4);
-        const cr = piece("credenza", lc, vBack - 0.26, 0, -1, { len: cl, h: 0.72, tone: { wood: C.oak } });
-        if (cr) {
-          at(lc, vBack - 0.26, 0, -1);
-          for (const sx of [-1, 1]) {                                                              // leaflets fanned in two holders
-            k.box(sx * 0.7, fy + 0.725, 0.02, 0.34, 0.01, 0.2, 0, "glass");
-            k.box(sx * 0.7, fy + 0.83, -0.05, 0.34, 0.2, 0.005, 0, "glass", -0.25);
-            for (let i = 0; i < 2; i++) { const x = sx * 0.7 + (i - 0.5) * 0.14; k.box(x, fy + 0.835, -0.03, 0.126, 0.21, 0.02, C.white, "solid", -0.25); sh.quad(k, "leaflet" + (i + (sx > 0 ? 2 : 0)), x, fy + 0.838, -0.019, 0.124, 0.204, -0.25); }
-          }
-          potPlant(k, cl / 2 - 0.2, fy + 0.72, 0.02, 1.2);
+        const up = Math.max(0, Math.min(0.2, ceil - fy - 2.66)), pw = listingsWall(k, sh, fy, lw, up, 0);
+        const cl = Math.min(3.2, pw - 0.4), end = lw / 2 - pw / 2;                                 // (what wall there is past either end of it)
+        const cr = piece("credenza", lc, vBack - 0.26, 0, -1, { len: cl, h: 0.66, tone: { wood: C.oak } });
+        // (its ends only: the feature hangs over the middle)
+        if (cr) { at(lc, vBack - 0.26, 0, -1); holder(k, sh, -cl / 2 + 0.24, fy + 0.66, 0, 13); holder(k, sh, cl / 2 - 0.24, fy + 0.66, 0, 15); }
+        // ---- the leaflets, on the wall between the way through and the listings ----
+        if (end > 0.9) rackOn(-g * (w0 + end / 2), vBack, 0, -1, 8);
+        // ---- and at the far end the board the agency stands at a kerb, on a foot ----
+        if (end > 1.2) {
+          const yu = -g * (Ti - end / 2) - 0.42, yv = vBack - 0.34;
+          box(yu, yv, fy + 0.03, 0.07, 0.07, 1.8, 0xf2f1ec, Object.assign({ y0: fy, y1: fy + 2.0 }, SOLID));
+          at(yu, yv, 0, -1); yardSign(k, sh, fy);
         }
       }
       yield;
       // ---- the agents: desks in two rows, a client chair across each ----
-      const rows = deep >= 8.6 ? [V0 + 2.5, V0 + 5.75] : [V0 + 2.6];
+      const rows = deep >= 8.6 ? [V0 + 2.75, V0 + 5.95] : [V0 + 2.75];                              // (a metre and a half and more behind the window's cards)
       for (const col of [4.7, 8.5]) {
         if (col + 1.5 > Ti) continue;
         for (let r = 0; r < rows.length; r++) {
@@ -1251,14 +1342,19 @@
       // ---- the meeting table at the end of that side, a listing up on the laptop between the chairs ----
       if (Ti > 13.6) {
         const tu = g * (Ti - 2.7), tv = V0 + 3.7;
-        box(tu, tv, fy, 3.4, 3.2, 0.012, 0x5d6b70, { cast: false });
         piece("table", tu, tv, 0, -1, { len: 1.5, deep: 1.0, seats: 4, tone: "warm" });
         piece("planter", g * (Ti - 0.5), V0 + 1.1, 0, -1, { kind: "tree", s: 0.95, pot: 0xe9e5db });
         if (k) {
-          at(tu, tv, 0, -1); laptop(k, sh, 0.1, fy + 0.745, -0.18, 0.15, "screen1", 4);
+          at(tu, tv, 0, -1); rug(k, sh, fy, 3.6, 3.4); laptop(k, sh, 0.1, fy + 0.745, -0.18, 0.15, "screen1", 4);
           k.box(-0.42, fy + 0.749, 0.12, 0.21, 0.008, 0.3, 0xf7f5ef, "solid", 0, 0.2); k.box(-0.36, fy + 0.757, 0.16, 0.21, 0.006, 0.3, C.green, "gloss", 0, -0.12);
           k.cyl(0.52, fy + 0.795, 0.2, 0.04, 0.036, 0.095, C.white, "gloss");
-          pendant(k, 0, ceil, 0, Math.max(0.3, ceil - fy - 2.1), 0.26);
+          pendant(k, 0, ceil, 0, Math.max(0.3, ceil - fy - 1.95), 0.36);
+          // large photographs on the end wall, the season's house in the middle
+          const wall = bare(SIDE(g), V0 + 1.5, vBack - 0.5), pv = tv + 0.35;
+          for (const [name, v, w, h] of [["star", pv, 1.5, 0.59], ["photo3", pv - 1.7, 1.2, 0.584], ["photo10", pv + 1.7, 1.2, 0.584]]) {
+            if (Math.abs(onWall(wall, v, w + 0.2) - v) > 0.01) continue;                                          // (there is a window there)
+            at(g * Ti, v, -g, 0); framed(k, sh, name, 0, fy + 1.72, w, h, C.dark, "metal");
+          }
         }
       }
       yield;
@@ -1281,23 +1377,46 @@
         }
       }
     } else {
-      // ---- a small shop: the listings on a side wall, one desk with its client chair ----
-      const side = P.s ? -P.s : 1;
-      const wv = V0 + Math.min(deep * 0.42, 4.2);
-      // (only on a side wall with no window in it: the shell's own record of its openings)
-      const faceOf = function (sd) { return P.along ? (sd * P.tz > 0 ? 1 : 0) : (sd * P.tx > 0 ? 3 : 2); };
-      const blank = function (sd) { return !(b.openings || []).some(function (o) { return o && o.s === faceOf(sd) && (o.y0 == null || o.y0 < 2.4); }); };
-      const ws = blank(side) ? side : blank(-side) ? -side : 0;
-      if (k && ws && free(ws * (Ti - 0.3), wv, 0.2)) { at(ws * Ti, wv, -ws, 0); listingsWall(k, sh, fy, Math.min(2.4, deep - 3)); }
-      const rv = wv - 1.7;
-      if (k && ws && rv > V0 + 1 && free(ws * (Ti - 0.35), rv, 0.3)) {
-        box(ws * (Ti - 0.3), rv, fy + 0.03, 0.03, 0.4, 0.36, C.char, Object.assign({ y0: fy, y1: fy + 1.7 }, SOLID));
-        at(ws * (Ti - 0.28), rv, -ws, 0); leafletRack(k, sh, fy);
+      // ---- a small shop: the name and a row of listings behind the counter, a
+      // place to wait on one side, two desks on the other ----
+      const D = P.desk || { u: 0, v: Bi - 2.8, L: 2.4, D: 0.78 }, backRun = bare(BACK, -Ti + 0.25, Ti - 0.25);
+      if (k) for (const w of [4.4, 3.58, 2.76, 1.94]) {
+        const c = onWall(backRun, D.u, w); if (c == null || Math.abs(c - D.u) > 1.6) continue;
+        at(c, Bi, 0, -1); brandWall(k, sh, fy, w, 12); break;
       }
-      const du = -side * Math.min(Ti - 1.5, 3.2), dvv = V0 + Math.min(deep * 0.4, 3.6);
-      if (free(du, dvv, 0.9) && free(du - side * 0.9, dvv, 0.5)) {
-        piece("desk", du, dvv, side, 0, { len: 1.4, deep: 0.7, tone: "cool" });
-        piece("chair", du + side * (0.35 + 0.52), dvv, -side, 0);
+      // the waiting side is the one with the longer bare wall: the listings hang there
+      const len = function (sd) { return bare(SIDE(sd), V0 + 1.7, Bi - 0.6).reduce(function (m, q) { return Math.max(m, q[1] - q[0]); }, 0); };
+      const W = P.s ? -P.s : len(1) >= len(-1) ? 1 : -1, wall = bare(SIDE(W), V0 + 1.5, Bi - 0.5), sv = V0 + Math.min(deep * 0.36, 3.3);
+      if (free(W * (Ti - 0.6), sv, 0.9)) {
+        if (k) { at(W * (Ti - 1.6), sv, 0, -1); rug(k, sh, fy, 2.7, 2.9); }
+        piece("sofa", W * (Ti - 0.5), sv, -W, 0, { len: 2.0, tone: { cloth: 0x3f5a54, frame: 0x3a2b1e } });
+        if (Ti > 4.4) piece("coffee", W * (Ti - 1.75), sv, -W, 0, { len: 1.0, deep: 0.55 });
+        if (Ti > 5.6) piece("armchair", W * (Ti - 1.7), sv - 1.25, 0, 1, { tone: { cloth: 0x8a8477, frame: 0x3a2b1e } });
+      }
+      const lw = onWall(wall, sv, 2.76) != null ? 2.76 : 1.94, lv = onWall(wall, sv, lw);
+      if (k && lv != null) { at(W * Ti, lv, -W, 0); listingsWall(k, sh, fy, lw, Math.max(0, Math.min(0.2, ceil - fy - 2.66)), 6); }
+      if (Ti > 5) piece("planter", W * (Ti - 0.5), V0 + 1.15, 0, -1, { kind: "tree", s: 0.95, pot: 0xe9e5db });
+      const rv = onWall(wall, sv + 2.1, RACK.w + 0.1);
+      if (rv != null && rv - sv > 1.45 && free(W * (Ti - 0.5), rv, 0.4)) rackOn(W * Ti, rv, -W, 0, 0);
+      // a model house beyond them, where the shop is deep enough
+      const hv = sv + 4.0;
+      if (Ti > 5.4 && hv < D.v + 0.3 && rv != null && free(W * (Ti - 1.3), hv, 0.8)) { body(W * (Ti - 1.3), hv, fy + 0.66, 0.84, 1.28, 0.06, C.oakD, fy + 1.1); if (k) { at(W * (Ti - 1.3), hv, -W, 0); modelHouse(k, sh, fy); } }
+      // the desks, a metre and a half and more behind the window's cards, clear of the counter
+      const du = -W * (Ti - 1.8), DL = 1.5, DD = 0.76, inner = Ti - 1.8 - DD / 2 - 0.85;
+      for (let i = 0; i < 2; i++) {
+        const dv = V0 + 2.7 + i * 2.3;
+        if (dv > Bi - 1.4 || dv + DL / 2 + 0.9 > D.v - D.D / 2 && inner < Math.abs(D.u) + D.L / 2 + 0.5 || !free(du, dv, 0.9) || !free(du - W * 0.9, dv, 0.4)) continue;
+        kbox(P.lx(du, dv), fy + 0.7275, P.lz(du, dv), P.along ? DL : DD, 0.035, P.along ? DD : DL, C.oak, { solid: true, noStep: true, noBreach: true, y0: fy, y1: fy + 0.745 });
+        piece("taskChair", du - W * (DD / 2 + 0.42), dv, W, 0);
+        piece("chair", du + W * (DD / 2 + 0.52), dv, -W, 0, { tone: { cloth: 0x3f5a54 } });
+        if (k) { at(du, dv, W, 0); agentDesk(k, sh, fy, DL, DD, i); }
+      }
+      // over the desks: the map of what is sold, the licences
+      if (k) {
+        const dw = bare(SIDE(-W), V0 + 1.5, Bi - 0.5), mv = onWall(dw, V0 + 3.2, 1.5);
+        if (mv != null) { at(-W * Ti, mv, W, 0); framed(k, sh, "map", 0, fy + 1.72, 1.28, 0.88, C.dark, "metal"); }
+        const cv = onWall(dw, V0 + 5.3, 1.0);
+        if (cv != null && (mv == null || cv - mv > 1.4)) { at(-W * Ti, cv, W, 0); framed(k, sh, "cert0", -0.24, fy + 1.72, 0.34, 0.44, C.oakD); framed(k, sh, "cert1", 0.24, fy + 1.72, 0.34, 0.44, C.oakD); }
       }
     }
 

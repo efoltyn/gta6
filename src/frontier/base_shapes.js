@@ -19,17 +19,19 @@
   const C=G.CBZ||(G.CBZ={});
   // paint: display colours, taken to light by whoever builds the mesh
   const Q={gravel:0x8f8571,dirt:0x7d6f58,concrete:0x9c9a92,tar:0x46474a,line:0xd9d6c8,amber:0xc9992e,hesco:0xa9956f,wire:0x5f6163,post:0x4d5150,drab:0x5a5f45,drab2:0x4b5039,sand:0xb7a57f,wood:0x7a5f42,board:0x93775a,tin:0x7c8582,tin2:0x68716f,steel:0x6d7377,dark:0x2b2e30,glass:0x26333c,white:0xd7d5cb,red:0xa3382c,net:0x5d6446,bag:0xa7966f,cloth:0x6a6b52,sheet:0xb9b5a4,lamp:0xf0dfae,rust:0x81503a,black:0x1d1f20,grey:0x868b8c};
+  // what a paint is laid on: 1 boards one over the other, 2 folded tin, 3 a basket of wire with stones in it, 4 poured concrete, 5 sacking, 6 sawn wood
+  const ON={board:1,sand:1,tin:2,tin2:2,hesco:3,concrete:4,bag:5,cloth:5,net:5,wood:6};
   function Kit(){
-    const o={P:[],N:[],K:[],B:[],L:[],near:[],far:[],air:[],parts:[],solids:[]};let part=0,fine=0,glow=0,layer=0,col=[0,0,0],T=null,seed=1;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
+    const o={P:[],N:[],K:[],B:[],L:[],near:[],far:[],air:[],parts:[],solids:[]};let part=0,fine=0,glow=0,layer=0,on=0,col=[0,0,0],T=null,seed=1;const rnd=()=>{seed=(seed*16807)%2147483647;return seed/2147483647;};
     const at=(x,y,z)=>T?[T.x+x*T.c+z*T.s,y+T.y,T.z-x*T.s+z*T.c]:[x,y,z],dir=(x,y,z)=>T?[x*T.c+z*T.s,y,-x*T.s+z*T.c]:[x,y,z];
     const K={o,rnd,
       part(id,name,x,z,r,h,hp){part=id;if(name)o.parts.push({id,name,x,z,r,h:h||3,hp:hp||60});return K;},
       fine(on){fine=on===false?0:on||1;return K;},layer(n){layer=n||0;return K;},glow(g){glow=g||0;return K;},
-      paint(c,k){const h=typeof c==="number"?c:Q[c];const v=k||0;col=[h>>16&255,h>>8&255,h&255].map(q=>Math.max(0,Math.min(255,Math.round(q*(1+v)))));return K;},
+      paint(c,k){const h=typeof c==="number"?c:Q[c];on=ON[c]||0;const v=k||0;col=[h>>16&255,h>>8&255,h&255].map(q=>Math.max(0,Math.min(255,Math.round(q*(1+v)))));return K;},
       turn(x,z,yaw,y){T=x==null?null:{x,z,y:y||0,c:Math.cos(yaw||0),s:Math.sin(yaw||0)};return K;},
       // four corners, seen from outside against the clock; its foot a shade darker where it stands on the ground
       quad(a,b,c,d,n){const i=o.P.length/3;if(!n){const nn=(p,q,r)=>{const u=[q[0]-p[0],q[1]-p[1],q[2]-p[2]],w=[r[0]-p[0],r[1]-p[1],r[2]-p[2]];return[u[1]*w[2]-u[2]*w[1],u[2]*w[0]-u[0]*w[2],u[0]*w[1]-u[1]*w[0]];};const e=nn(a,b,c),f=nn(a,c,d);n=[e[0]+f[0],e[1]+f[1],e[2]+f[2]];}const l=Math.hypot(...n)||1,m=dir(n[0]/l,n[1]/l,n[2]/l);
-        for(const q of [a,b,c,d]){o.P.push(...at(...q));o.N.push(Math.round(m[0]*127),Math.round(m[1]*127),Math.round(m[2]*127),0);const s=layer||glow?1:.8+.2*Math.min(1,Math.max(0,q[1])/1.3);o.K.push(Math.round(col[0]*s),Math.round(col[1]*s),Math.round(col[2]*s),glow);o.B.push(Math.pow(2,part));o.L.push(layer);}
+        for(const q of [a,b,c,d]){o.P.push(...at(...q));o.N.push(Math.round(m[0]*127),Math.round(m[1]*127),Math.round(m[2]*127),on);const s=layer||glow?1:.8+.2*Math.min(1,Math.max(0,q[1])/1.3);o.K.push(Math.round(col[0]*s),Math.round(col[1]*s),Math.round(col[2]*s),glow);o.B.push(Math.pow(2,part));o.L.push(layer);}
         const t=[i,i+1,i+2,i,i+2,i+3];if(fine!==3){o.near.push(...t);if(fine!==1)o.far.push(...t);}if(!fine||fine===3)o.air.push(...t);return K;},
       box(x0,y0,z0,x1,y1,z1,no){no=no||"";const a=[x0,y0,z0],b=[x1,y0,z0],c=[x1,y0,z1],d=[x0,y0,z1],e=[x0,y1,z0],f=[x1,y1,z0],g=[x1,y1,z1],h=[x0,y1,z1];
         if(!/t/.test(no))K.quad(h,g,f,e);if(!/b/.test(no)&&y0>.03)K.quad(a,b,c,d);if(!/n/.test(no))K.quad(b,a,e,f);if(!/s/.test(no))K.quad(d,c,g,h);if(!/w/.test(no))K.quad(a,d,h,e);if(!/e/.test(no))K.quad(c,b,f,g);return K;},

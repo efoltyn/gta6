@@ -6,7 +6,7 @@
    country has sage and the odd dead cottonwood. One geometry a kind, instanced
    in cells so the ones behind you are not drawn.
 
-     F.grow(root, kind, points)   kind: flora.js's painted ones, "palm" | "saguaro" | "sage" | "dead" | "bloom"
+     F.grow(root, kind, points)   kind: flora.js's painted ones, "palm" | "sage" | "dead" | "bloom"
                                   points [{x, y, z, h, tint}]
      F.highWood(root)             the wood on the Frostback Range, near and far
      F.treesFor(root, i)          the woods round drawn town i (towns.js `woods`):
@@ -69,10 +69,10 @@
     for(let i=0;i<4;i++){const a=i*1.57,x=p[0]+Math.cos(a)*.03,z=p[2]+Math.sin(a)*.03,y=p[1]-.03,s=.022,k=[.16,.105,.05];T.push([x,y+s,z,...k],[x+s,y-s,z,...k],[x-s*.5,y-s,z+s,...k],[x,y+s,z,...k],[x-s*.5,y-s,z+s,...k],[x-s*.5,y-s,z-s,...k]);}
     return build(T);
   }
-  const TALL={fir:1,firSnow:1,apple:1,palm:1,cypress:1,lime:1,oak:1,oakGold:1,juniper:1,saguaro:1};      // (these stand to the end of the air)
+  const TALL={fir:1,firSnow:1,apple:1,palm:1,cypress:1,lime:1,oak:1,oakGold:1,juniper:1};      // (these stand to the end of the air)
   const shape=k=>{const g=GEO[k]||(GEO[k]=KIND[k]());g._shared=true;return g;};
   // (what a leaf or a needle tree looks like near by is painted: flora.js. The palm, the dead one, the cactus and the ground cover are solids)
-  const FL=F.flora||{},KIND={palm,sage,dead,bloom,saguaro:()=>F.saguaro()};for(const k in FL)KIND[k]=()=>FL[k].geo();
+  const FL=F.flora||{},KIND={palm,sage,dead,bloom};for(const k in FL)KIND[k]=()=>FL[k].geo();
   const own={};
   // (the cards' back is lit as their front, and their cut edge is hard: no sorting)
   const whole=sh=>{sh.fragmentShader=sh.fragmentShader.replace("#include <normal_fragment_begin>",THREE.ShaderChunk.normal_fragment_begin.replace(/gl_FrontFacing\s*\?\s*1\.0\s*:\s*-\s*1\.0/,"1.0"));};

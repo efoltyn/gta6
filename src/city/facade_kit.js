@@ -142,6 +142,8 @@
       // `canopy: false`: its portal is the shelter; the host hangs no steel one through it
       canopy: def.canopy !== false,
       portal: def.portal || null,
+      // what hangs in its street door: "timber" a panelled pair, "bronze" or none a glass one (buildings.js WAYIN)
+      leaf: def.leaf || null,
       // WHAT IS IT MADE OF. A key into city/collapse.js's MATERIALS table
       // ("masonry" | "brick" | "adobe" | "stone" | "concrete" | "steel" |
       // "glassbox" | "timber"). The grammar's AUTHOR knows this and nobody
@@ -233,6 +235,9 @@
   // halfN + inset + proj/2 — get that wrong and your ornament floats.
   F.box = function (ctx, f, t, cy, len, h, proj, col, inset) {
     if (!(proj > 0)) return;                     // a zero/negative depth inverts the geometry
+    /* a shallow band laid a little past both ends of the wall (f.span + 0.1) turns the corner: its ends stop at its own depth, where
+       they close with the next wall's band. Stopped anywhere else they lie in that wall's skin, and one of the two has to give. */
+    if (t === 0 && !inset && proj <= 0.15 && len > f.span && len < f.span + 0.4) len = f.span + 2 * proj;
     const n = f.halfN + (inset || 0) + proj / 2;
     if (f.horiz) ctx.dbox(t, cy, f.out * n, len, h, proj, col);
     else ctx.dbox(f.out * n, cy, t, proj, h, len, col);
@@ -245,6 +250,9 @@
     const q = f.out * (f.halfN + n), p = Object.assign({}, o); p.out = (p.out == null ? n + 0.25 : p.out) - n;
     if (f.horiz) ctx.fix(kind, t, y, q, 0, f.out, p); else ctx.fix(kind, q, y, t, f.out, 0, p);
   };
+  /* A SHUT DOOR DRAWN ON THE WALL (a roller): the host cuts no window behind it or within 30 cm of it
+     (facade_openings.js scan: it glazes a wall the grammar left blank on a rhythm of its own). */
+  F.shut = function (ctx, f, t0, t1, y1) { (ctx.__shut || (ctx.__shut = [])).push({ s: f.s, t0: t0, t1: t1, y1: y1 }); };
   // F.box's collider twin: the SAME placement args (t, cy, len, h, proj,
   // inset), registered as a y-banded solid through ctx.solid (buildings.js)
   // instead of drawn. Pass the numbers you drew with, so the body cannot
@@ -351,7 +359,7 @@
   // the stones of an arch, `thick` deep, over that curve; and what fills it
   F.voussoirs = function (ctx, f, t, y, wid, rise, thick, proj, col, kind, inset, count) {
     if (!ctx.loft) return false;
-    const lite = ctx.lite, n = count || (kind === "pointed" ? (lite ? 4 : 8) : lite ? 5 : 9);
+    const lite = ctx.lite, n = count || (kind === "pointed" ? (lite ? 4 : 14) : lite ? 5 : 15);
     const a = F.curve(kind, wid, rise, n), b = F.curve(kind, wid + 2 * thick, rise + thick, n), at = (p) => [t + p[0], y + p[1]];
     for (let i = 0; i < a.length - 1; i++) F.plate(ctx, f, [at(a[i]), at(a[i + 1]), at(b[i + 1]), at(b[i])], proj, i % 2 ? col : F.shade(col, 0.95), inset, { kind: "render", sides: 2 });
     return true;
@@ -359,10 +367,20 @@
   F.lunette = function (ctx, f, t, y, wid, rise, proj, col, kind, inset) {
     return F.plate(ctx, f, F.curve(kind, wid, rise, ctx.lite ? 6 : 12).map((p) => [t + p[0], y + p[1]]), proj, col, inset, { sides: 0 });
   };
+  /* WHERE A PORTAL MEETS THE WINDOWS BESIDE IT: `edge` its outer jamb, `lines` the face's piers, pw wide. A cheek of plain wall
+     keeps the glass a forearm off it, and closes what is left before the next pier where that is no window any more. */
+  F.cheeks = function (ctx, f, lines, pw, edge, top, proj, col) {
+    for (const sg of [-1, 1]) {
+      let next = f.span / 2;
+      for (const t of lines) if (sg * t > edge && sg * t - pw / 2 < next) next = sg * t - pw / 2;
+      const w = next - edge < 1.5 ? next - edge : 0.4;
+      if (w > 0.05) F.rib(ctx, f, sg * (edge + w / 2), 0, top, w, proj, col);
+    }
+  };
   // the wall over an arch: from its curve up to `top`, and out to `half` either side
-  F.spandrel = function (ctx, f, t, y, wid, rise, top, half, proj, col, kind, inset) {
+  F.spandrel = function (ctx, f, t, y, wid, rise, top, half, proj, col, kind, inset, count) {
     if (!ctx.loft) return false;
-    const c = F.curve(kind, wid, rise, ctx.lite ? 6 : 10), i = inset || 0;
+    const c = F.curve(kind, wid, rise, count || (ctx.lite ? 6 : 16)), i = inset || 0;
     for (let k = 0; k < c.length - 1; k++) F.plate(ctx, f, [[t + c[k][0], y + c[k][1]], [t + c[k + 1][0], y + c[k + 1][1]], [t + c[k + 1][0], top], [t + c[k][0], top]], proj, col, i, { sides: 2, kind: "render" });
     if (half - wid / 2 > 0.02) for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (half + wid / 2) / 2, (y + top) / 2, half - wid / 2, top - y, proj, col, i);
     return true;
@@ -401,6 +419,8 @@
     const w = wid / 2, L = Math.hypot(w, h), c = Math.min(0.2, L * 0.12), ex = c * L / h, ey = c * L / w;
     F.plate(ctx, f, [[t - w, y], [t + w, y], [t, y + h]], proj, col);
     for (const s of [-1, 1]) F.plate(ctx, f, [[t + s * w, y], [t + s * (w + ex), y], [t, y + h + ey], [t, y + h]], proj + (lap || 0.08), cope);
+    // (its feet: a block under each end of the coping, or the two hung out over the wall like loose rafters)
+    for (const s of [-1, 1]) F.box(ctx, f, t + s * (w - 0.02 + ex / 2), y - 0.11, ex + 0.26, 0.26, proj + (lap || 0.08) + 0.03, cope);
     if (finial) F.spike(ctx, f, t, y + h + ey - 0.05, 0.16, finial, proj + (lap || 0.08) - 0.02, cope);
     return true;
   };
@@ -672,7 +692,7 @@
      o: { over, inset, minW } */
   function rectsAround(a0, a1, y0, y1, hs) {
     const FO = CBZ.facadeOpenings;
-    if (FO && FO.solidRects) return FO.solidRects(a0, a1, y0, y1, hs);
+    if (FO && FO.solidRects) return FO.solidRects(a0, a1, y0, y1, hs, 0.003);
     return [[a0, a1, y0, y1]];
   }
   F.cladAround = function (ctx, f, y0, y1, holes, proj, col, o) {
@@ -1361,7 +1381,7 @@
   function* dressSteps(ctx, sliced) {
     const r = resolve(ctx.dress, ctx.hash, ctx.storeys);
     if (!r) return null;
-    ctx.lite = liteTier();
+    ctx.lite = ctx.lite === true || liteTier();      // (a host may ask for the light form itself: a metro's far cells)
 
     // ---- keep-clear carve + open-roof guard + crown record ----------------
     const keep = Array.isArray(ctx.keepClear) && ctx.keepClear.length ? ctx.keepClear : null;
@@ -1519,10 +1539,10 @@
       if (!onFace || y0 > HH || y1 < 0 ||
           tC - tH > HW || tC + tH < -HW) {
         if (onFace && proud > deepest && proud < 6.5 &&
-            Math.abs(tC) < 2.2 + tH && y0 < 3.4 && y1 > 0.6) deepest = proud;   // a plaza or step under 0.6 m is walked over, not framed
+            Math.abs(tC) < HW + 0.28 + tH && y0 < HH / 2 && y1 > 0.6) deepest = proud;   // what the jamb stands against, and no portal further out (its jambs stood free in it like two half-open doors); a step under 0.6 m is walked over, not framed
         return realDbox.apply(this, arguments);
       }
-      if (proud > deepest && proud < 6.5 && y1 > 0.6) deepest = proud;
+      if (proud > deepest && proud < 6.5 && y1 > 0.6 && y0 < HH / 2) deepest = proud;      // (nor an eave over its head)
       if (tH * 2 > wallSpan && h > 0.5) { wallSpan = tH * 2; wallCol = col; }
       // ---- the box crosses the doorway: emit what is left of it ----------
       const t0 = tC - tH, t1 = tC + tH;
