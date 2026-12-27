@@ -44,6 +44,8 @@
   const core = (R && R.core) || (typeof require === "function" ? require("./race_core.js") : null);
   const PH = (R && R.physics) || (typeof require === "function" ? require("./race_physics.js") : null);
   const AI = (R && R.ai) || (typeof require === "function" ? require("./race_ai.js") : null);
+  // the race page only (create {real:true}): what a night does to the cars, and the men in them
+  const part = (k, f) => (R ? R[k] : typeof require === "function" ? require(f) : null);
 
   const NAMES = ["Harlan", "Okafor", "Brandt", "Castillo", "Kessler", "Lindqvist", "Marchetti", "Pryce", "Tanaka", "Doyle", "Keane", "Sorensen"];
   const NUMBERS = [3, 8, 11, 22, 31, 42, 48, 54, 88, 91, 6, 99];
@@ -68,6 +70,9 @@
     const presets = AI.field(FIELD, o.seed || 17);
     const on = Object.assign({ lights() {}, flash() {}, finish() {}, results() {}, caution() {} }, o.on || {});
 
+    const WEAR = o.real ? part("wear", "./race_wear.js") : null, MEN = o.real ? part("men", "./race_men.js") : null;
+    const world = WEAR ? o.world || WEAR.world({ laps: LAPS, seed: o.seed || Date.now() % 1e6 + 1, stint: o.stint }) : null;
+    const men = MEN && world ? MEN.paddock(world) : null;
     const entries = [];
     for (let i = 0; i < FIELD; i++) {
       entries.push({ i, number: NUMBERS[i], name: NAMES[i % NAMES.length], player: false, car: null, driver: null, finishT: 0, place: i + 1, preset: presets[GRID_MIX[i] % presets.length] });
@@ -78,7 +83,7 @@
     const S = {
       phase: "idle", t: 0, lit: 0, holdT: 0, raceT: 0, doneT: 0, flag: "green",
       finishOrder: [], leaderLap: -1, leader: null, excite: 0, laps: LAPS, field: FIELD,
-      entries, me: null, on, ordinal,
+      entries, me: null, on, ordinal, world, men,
       hazards: [], caution: false, clearT: 0, trigger:0, duels:0, leadChanges:0, focusS:0,
     };
 
@@ -102,24 +107,34 @@
       return S.me;
     };
     function makeDriver(e) {
-      if (e.player) return AUTO ? AI.create(e.car, { skill: 0.9, aggression: 0.4, seed: 4242 }) : null;
-      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919 }, e.preset));
+      if (e.player) return AUTO ? AI.create(e.car, { skill: 0.9, aggression: 0.4, seed: 4242, men }) : null;
+      return AI.create(e.car, Object.assign({ name:e.name, seed: 1000 + e.i * 7919, men }, e.preset, world ? { seed: world.rand() * 1e6 | 0 } : null));
     }
 
     S.layGrid = function () {
+      if (world) world.reset(LAPS);
+      if (men) men.reset();
+      // the draw: nobody has qualified, so it is out of a hat (you keep your place in the middle of it)
+      let draw = null;
+      if (world && !entries.some((e) => Number.isInteger(e.gridSlot))) {
+        const hat = []; for (let i = 0; i < FIELD; i++) if (!S.me || i !== S.me.i) hat.push(i);
+        for (let i = hat.length - 1; i > 0; i--) { const k = world.rand() * (i + 1) | 0, t = hat[i]; hat[i] = hat[k]; hat[k] = t; }
+        draw = entries.map((e) => (e.player ? e.i : hat.pop()));
+      }
       for (const e of entries) {
-        const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : e.i;
+        const index = Number.isInteger(e.gridSlot) && e.gridSlot>=0 && e.gridSlot<FIELD ? e.gridSlot : draw ? draw[e.i] : e.i;
         const slot = core.GRID.slot(index);
         e.startSlot=index;
         // Each car carries the last two laps of actual loop timestamps.
         e.loops=e.loops||new Float64Array(128);
         e.loops.fill(0); e.loop=-1;
         e.car = PH.createCar({ id: e.i, number: e.number, s: slot.s, u: slot.u, isPlayer: e.player, assist: e.player ? { stab: 0.5 } : undefined });
+        if (world) world.fit(e.car, { name: e.name });
         e.driver = makeDriver(e);
-        e.finishT = 0; e.laps = 0; e.place = index + 1;
+        e.finishT = 0; e.laps = 0; e.place = index + 1; e.stillT = 0;
       }
       S.phase = "idle"; S.finishOrder = []; S.leaderLap = -1; S.leader = null; S.flag = "green"; S.excite = 0;
-      S.caution = false; S.clearT = 0; S.trigger=0; S.focusS=0; S.duels=0; S.leadChanges=0;
+      S.caution = false; if (world) world.caution = false; S.clearT = 0; S.trigger=0; S.focusS=0; S.duels=0; S.leadChanges=0;
       S.lit = 0; on.lights(0, false);                     // the gantry goes dark over a fresh grid
     };
     /* a car that is not on the grid any more (the city: the player drove it
@@ -140,7 +155,9 @@
     };
 
     // the laps it has, or will have at the line when it gets there (a lap down and home is not ahead of a car on the last one)
-    const lapsOf = (e) => (e.finishT ? e.laps : Math.min(LAPS, e.car.lap + 1));
+    const lapsOf = (e) => (e.finishT ? e.laps : e.car.out ? e.car.lap : Math.min(LAPS, e.car.lap + 1));
+    // it is not coming round again: a dead car (race_wear.js car.out) that has rolled to a stop
+    const dead = (e) => !!e.car.out && Math.abs(e.car.speed) < 0.6 && e.stillT > 3;
     S.standings = function () {
       // finished cars by laps, then in the order they took the flag; everyone else by progress
       const live = entries.slice().sort((a, b) => {
@@ -183,7 +200,7 @@
       const rows=ranked.map((e,i)=>{
         const delta=S.interval(lead,e);
         const down=e.finishT ? lead.laps-e.laps : Math.floor((lead.car.lapS-e.car.lapS)/core.DIMS.L);
-        const gap=down>0 ? "−"+down+" LAP" : delta==null ? "" : "+"+delta.toFixed(e.finishT ? 3 : 2);
+        const gap=!e.finishT && dead(e) ? "OUT" : down>0 ? "−"+down+" LAP" : delta==null ? "" : "+"+delta.toFixed(e.finishT ? 3 : 2);
         return {number:e.number,slot:e.i,name:e.name,place:i+1,driver:e.driverName||e.name,
           gap:i===0 ? "LEADER" : gap, best:e.car.bestLap, laps:e.finishT ? e.laps : e.car.lap,
           finish:e.finishT, style:e.driver?.tactic||""};
@@ -245,17 +262,45 @@
     function caution(dt) {
       const any = !!(S.hazards && S.hazards.length) ||
         entries.some(e=>e.driver?.state==="recover" && e.car.u>core.DIMS.INNER &&
-          (Math.abs(e.car.speed)<12 || Math.abs(e.car.yawRate)>1.2));
+          (Math.abs(e.car.speed)<12 || Math.abs(e.car.yawRate)>1.2)) ||
+        entries.some(e=>e.car.out && e.car.u>core.DIMS.INNER-1.5 && Math.abs(e.car.speed)<(e.player ? 6 : 14));
       if (any) S.clearT = 0; else S.clearT += dt;
-      const want = any || (S.caution && S.clearT < CAUTION_CLEAR);
+      const want = any || (S.caution && S.clearT < (world ? 9 : CAUTION_CLEAR));      // 9: long enough for the field to close up
       if (want !== S.caution) {
         S.caution = want;
         if (S.phase === "race" && S.flag !== "checker") S.flag = want ? "yellow" : S.leaderLap===LAPS-1 ? "white" : "green";
         else if (!want && S.flag === "yellow") S.flag = "green";
+        if (world) world.caution = want;
         on.caution(want);
         on.flash(want ? "CAUTION" : "GREEN FLAG", want ? "yellow" : "green");
       }
       for (const e of entries) if (e.driver) { e.driver.yellow = S.caution ? CAUTION_PACE : 0; e.driver.last = S.leaderLap >= LAPS - 1; }
+    }
+    /* A CAR LEFT ON THE BANKING. Nobody drives it off: after a while the
+       wheels are let go and it rolls down to the apron, as it would. (The
+       officials' own truck may get to it first.) */
+    const _rf = {};
+    function wrecks(dt) {
+      for (const e of entries) {
+        const c = e.car;
+        e.stillT = Math.abs(c.speed) < 0.6 && Math.abs(c.latSpeed) < 0.6 ? e.stillT + dt : Math.min(e.stillT, 14) * (Math.abs(c.speed) > 5 ? 0 : 1);
+        if (e.player && !e.driver || e.finishT || e.stillT < 14) continue;
+        if (c.out && c.u < PIT.wallU && c.u > PIT.u - PIT.w) {                // died on pit road: his crew pushes it into its own stall, out of everybody's way
+          const sd = core.ds(0, c.s), to = PIT.boxS(c.id % PIT.boxes) - sd, up = PIT.boxU - c.u;
+          if (sd > PIT.s0 - 14 && sd < PIT.s1 + 14 && Math.abs(to) + Math.abs(up) > 0.5) { const f = core.frame(c.s, _rf), a = clamp(to, -1.6, 1.6) * dt, b = clamp(up, -1, 1) * dt; c.pos.x += f.tx * a + f.nx * b; c.pos.z += f.tz * a + f.nz * b; }
+          continue;
+        }
+        if (c.u < core.DIMS.INNER - 2.6) continue;
+        if (!c.out && e.stillT > 26) c.out = "crash";                      // his night is over: race_men.js parks him
+        const f = core.frame(c.s, _rf), k = Math.min(2.2, (e.stillT - 14) * 0.6) * dt;
+        c.pos.x -= f.nx * k; c.pos.z -= f.nz * k;
+      }
+      // your own: when she is dead and stopped there is no race left to sit through
+      if (S.me && !S.me.finishT && S.me.car.out && S.me.stillT > 8 && !S.me.car.pit) {
+        S.phase = "done"; S.doneT = 0; S.flag = "checker";
+        for (const e of entries) cool(e);
+        on.results(S.standings());
+      }
     }
     // Stop between the two yellow lines in any marked stall. A rollout
     // or throttle input cancels the job, and a stopped car can only get
@@ -273,7 +318,8 @@
       if(!car.pit) car.pit={stall:i,seconds:4,done:false};
       car.pit.seconds-=dt;
       if(car.pit.seconds<=0) {
-        for(const w of car.wheels){w.temp=65;w.wear=0;}
+        if(car.real){car.changeTires("all");car.addFuel(Infinity);if(car.needs().body>.2||car.out)car.repair("all",.75);}
+        else for(const w of car.wheels){w.temp=65;w.wear=0;}
         car.pit.done=true;
         car.pit.seconds=0;
         if(car.isPlayer) on.flash("GO", "green");
@@ -345,12 +391,13 @@
           }
         }
         // everyone home (or the player home and 25 s passed): the board
-        const done = entries.every((e) => e.finishT);
+        const done = entries.every((e) => e.finishT || world && S.finishOrder.length && !e.player && dead(e));
         if (done || (S.me && S.me.finishT && S.raceT - S.me.finishT > 25) || (S.finishOrder.length && S.raceT - S.finishOrder[0].finishT > CALLED)) {
           S.phase = "done"; S.doneT = 0;
           for (const e of entries) cool(e);
           on.results(S.standings());
         }
+        if (world && S.phase === "race") wrecks(dt);
         S.excite = Math.max(0, S.excite - dt * 0.3);
         return;
       }
