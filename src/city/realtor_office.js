@@ -1,44 +1,38 @@
 /* ============================================================
-   city/realtor_office.js — KEYSTONE REALTY: an estate agency, not a hall.
+   city/realtor_office.js: KEYSTONE REALTY, the estate agency.
 
-   The estate agent's ground floor was its whole 22 m shell with the generic
-   brown shop counter against the far wall, two slab "desks" pushed to the
-   side walls, three grey cubes on a board for a scale model and a glowing
-   green slab for a listings board. It is now the office an agent would
-   fit out:
+   What it sells is what this world has for sale. Every card, board, leaflet
+   and screen is a home out of the property ledger (city/zillow.js) with its
+   photograph (city/homephoto.js), its price today, its address, beds, baths
+   and square feet; bought, it says SOLD. A card is a thing to use: it opens
+   the listing's page on the phone, or gives directions.
 
      THE SALES FLOOR, the front nine metres, open to the street:
-       - listing cards hung on cable displays behind the shop glass;
-       - a reception counter facing the door, the agent and the
-         receptionist behind it;
-       - a waiting sofa, coffee table and armchairs on one side, with the
-         development's scale model (plinth, baseboard, streets, buildings
-         with roofs, trees, an acrylic cover) and a wall of framed listings;
-       - four agents' desks with a client chair each on the other side;
-       - one of the agency's own FOR SALE boards on its post, a SOLD rider
-         on top (the same board city/plots.js stands at the kerb).
-     A WALL, and behind it what the staff need:
-       - a glazed closing room behind reception, table for eight;
-       - a hall either side through a cased opening: the building's lift is
-         on one, its stair at the end of the other;
-       - a corridor behind the closing room, and off it the principal's
-         office, the staff kitchen and the file store, each with a door.
+       - lit pockets on cables behind the shop glass, a sheet to the street
+         and one to the room, and beside the door the feature board: the
+         dearest house on the books;
+       - the reception counter facing the door, a rack of leaflets by it;
+       - on one side a model of the town as it stands, a model house on its
+         table, a sofa and armchairs, and the wall of listings;
+       - on the other four agents' desks, a laptop on each turned to the
+         client with a listing up, a meeting table, the listings map;
+       - the agency's own yard sign (city/salesign.js), the board it stands
+         at a kerb.
+     A WALL, and behind it what the staff need: a glazed closing room, a hall
+     either side (the lift in one, the stair at the end of the other), and off
+     the corridor behind it the principal's office, the kitchen and the store.
 
    CBZ.realtorPlan(b) is the plan, a pure function of the shell record in
-   the door's own frame (u along the door wall, v into the building from
-   the wall's outer face: the frame city/gunstore.js CBZ.gunShopPlan and
-   the fit-out use). city/buildings.js asks it for the counter and the
-   agent's spot before it would stand the generic counter; its interior
-   dresser then calls CBZ.realtorOffice.furnish(b) for everything else.
+   the door's own frame (u along the door wall, v into the building from the
+   wall's outer face). city/buildings.js asks it for the counter and the
+   agent's spot; its interior dresser then calls CBZ.realtorOffice.furnish(b).
 
-   Walls and the bodies of solid things are the shell's own boxes (b.lbox:
-   they batch and collide with the building). Detail is one merged store
-   fixture kit (city/gunstore.js CBZ.storeFixtureKit) and every printed
-   thing (cards, boards, lettering) is one painted sheet: about six draw
-   calls for the lot. Seats are city/furniture.js pieces.
+   Walls and the bodies of solid things are the shell's own boxes (b.lbox).
+   Detail is one merged store fixture kit (city/gunstore.js) and everything
+   printed is one painted sheet, shared by every office of the agency.
 
-   A shell too small for rooms gets the sales floor only. A town's estate
-   agent (city/towngen.js stands its own counter) gets the displays, the
+   A shell too small for rooms gets the sales floor only; a town's estate
+   agent (city/towngen.js stands its own counter) gets the window, the
    listings and a desk round that counter.
 ============================================================ */
 (function () {
@@ -1289,6 +1283,11 @@
       const blank = function (sd) { return !(b.openings || []).some(function (o) { return o && o.s === faceOf(sd) && (o.y0 == null || o.y0 < 2.4); }); };
       const ws = blank(side) ? side : blank(-side) ? -side : 0;
       if (k && ws && free(ws * (Ti - 0.3), wv, 0.2)) { at(ws * Ti, wv, -ws, 0); listingsWall(k, sh, fy, Math.min(2.4, deep - 3)); }
+      const rv = wv - 1.7;
+      if (k && ws && rv > V0 + 1 && free(ws * (Ti - 0.35), rv, 0.3)) {
+        box(ws * (Ti - 0.3), rv, fy + 0.03, 0.03, 0.4, 0.36, C.char, Object.assign({ y0: fy, y1: fy + 1.7 }, SOLID));
+        at(ws * (Ti - 0.28), rv, -ws, 0); leafletRack(k, sh, fy);
+      }
       const du = -side * Math.min(Ti - 1.5, 3.2), dvv = V0 + Math.min(deep * 0.4, 3.6);
       if (free(du, dvv, 0.9) && free(du - side * 0.9, dvv, 0.5)) {
         piece("desk", du, dvv, side, 0, { len: 1.4, deep: 0.7, tone: "cool" });

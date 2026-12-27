@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { spawnSync } from "node:child_process";
 
+const print = (t) => process.stdout.write(t + "\n");
 const ROOT = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const which = process.argv[2];
 if (which !== "gang" && which !== "front") {
@@ -19,19 +20,19 @@ if (which !== "gang" && which !== "front") {
 
 const { loadGame, bootCity } = await import(path.join(ROOT, "tools/lib/city-node.mjs"));
 const G = loadGame({ device: "desktop", frontier: which === "front" });
-bootCity(G, {});
+bootCity(G, { passes: false });
 const CBZ = G.CBZ, Z = CBZ.cityZillow, all = Z.listings();
 let failed = 0;
 const say = (ok, what, list) => {
   if (!ok) failed++;
-  console.log(`${ok ? "ok  " : "FAIL"} ${which}: ${what}${!ok && list && list.length ? "\n       " + list.slice(0, 12).join("\n       ") : ""}`);
+  print(`${ok ? "ok  " : "FAIL"} ${which}: ${what}${!ok && list && list.length ? "\n       " + list.slice(0, 12).join("\n       ") : ""}`);
 };
 const label = (r) => `${r.kind} "${r.name}", ${r.address}`;
 
 // by what they are called, so that a kind the ledger has not heard of is caught too
 const CIVIC = /\b(city|town|village) hall\b|\bsheriff|\bpolice\b|\bcourt ?house\b|\bpost office\b|\blibrary\b|\bhospital\b|\bfire (station|house|dept|department)\b|\bfederal\b|\bD\.?M\.?V\b|\bcathedral\b|\bchurch\b|\bchapel\b|\belementary\b|\bhigh school\b|\bmonument\b|\bmemorial\b/i;
 const civic = all.filter((r) => Z.isPublic(r.lot) || (CIVIC.test(r.name || "") && r.category !== "residence"));
-console.log(`     ${which}: ${all.length} on the ledger, ${civic.length} public`);
+print(`     ${which}: ${all.length} on the ledger, ${civic.length} public`);
 say(civic.length > 0, "the ledger knows the public buildings");
 const sold = civic.filter((r) => Z.canBuyLot(r.lot) || r.marketable);
 say(!sold.length, `no public building can be bought (${civic.length} asked)`, sold.map(label));
@@ -84,7 +85,7 @@ if (book) {
   say(!lost.length, `the catalogue is asked for a picture of each (${W.length} wanted in all)`, lost.map(label));
   say(keys.size === W.length, "no two pictures are filed under one name");
   const f = Z.facts(book.top.id);
-  console.log(`     ${which}: the feature is ${f.name}, ${f.address}, $${Math.round(f.price).toLocaleString("en-US")}, ${f.beds} bed ${f.baths} bath ${f.sqft} sq ft`);
+  print(`     ${which}: the feature is ${f.name}, ${f.address}, $${Math.round(f.price).toLocaleString("en-US")}, ${f.beds} bed ${f.baths} bath ${f.sqft} sq ft`);
 }
 say(!(G.errors && G.errors.length), "the city builds without an error", (G.errors || []).map(String));
 process.exit(failed ? 1 : 0);
