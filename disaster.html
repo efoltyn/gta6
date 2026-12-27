@@ -615,7 +615,7 @@ document.body.appendChild(b);}}catch(e){}})();
      Needs core/seed.js for CBZ.hashN; bakes lazily on first request, so it only
      has to precede its first consumer — world/materials.js. -->
 <script src="src/world/textures_surface.js?v=dark1222a+grass1206+mem1220c"></script>
-<script src="src/world/materials.js?v=big1225+jail4"></script>
+<script src="src/world/materials.js?v=roads-99+jail4"></script>
 <script src="src/world/fuel_station.js?v=whole-people+bld1122b+bld1122e+safe1203+regbag1208+gnd1209+real7873eb"></script>
 <script src="src/world/prisonkit.js?v=big1225+jail4"></script>
 <!-- THE LADDER, DRAWN (world/ladderkit.js): stiles, rungs and a cage built
@@ -1252,7 +1252,7 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
-<script src="src/city/facade_openings.js?v=roads-look3+house1122+shops1226"></script>
+<script src="src/city/facade_openings.js?v=roads-99+house1122+shops1226"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
      register ONE style and must load after it. The generalisation of what
@@ -1461,8 +1461,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/horse_sound.js?v=horse1226"></script>
 <script src="src/city/hoof_dirt.js?v=horse1226"></script>
 <!-- the two racing venues (CBZ.courses): what both are made of, the horse course, the dog track -->
-<script src="src/city/course_kit.js?v=main-da7"></script>
-<script src="src/city/course_horse.js?v=main-da7"></script>
+<script src="src/city/course_kit.js?v=roads-99"></script>
+<script src="src/city/course_horse.js?v=roads-99"></script>
 <script src="src/city/course_dog.js?v=race1227c"></script>
 <script src="src/city/wade.js?v=horse1226"></script>
 <script src="src/city/riding.js?v=horse1226"></script>
@@ -1935,7 +1935,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/westernwear.js?v=horse1226"></script>
 <!-- THE WESTERN STORE: horses for sale and for adoption (horsetrade.js), the building, its pens and the county yard (outfitter.js), what is on its shelves (outfitter_goods.js). -->
 <script src="src/city/horsetrade.js?v=horse1226"></script>
-<script src="src/city/outfitter.js?v=whole-people"></script>
+<script src="src/city/outfitter.js?v=roads-99"></script>
 <script src="src/city/outfitter_goods.js?v=horse1226"></script>
 <!-- A STABLE AT YOUR HOUSE (homestable.js): ordered at the address post, stood where the lot has room; your horses look out of it. -->
 <script src="src/city/homestable.js?v=roads-look3"></script>
@@ -2040,7 +2040,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/door_contact.js?v=career1226"></script>
 <script src="src/city/precinct_site.js?v=wm2a+grass1206+gnd1209+career1226"></script>
 <!-- KINGSPORT'S DOCKS (city/kingsport_docks.js): the container terminal on Kings Harbour east of the river mouth, its dock road off the south arterial (order 44). -->
-<script src="src/city/kingsport_docks.js?v=whole-people+bld1122g+bld1123a+sites3+gnd1209"></script>
+<script src="src/city/kingsport_docks.js?v=roads-99+bld1122g+bld1123a+sites3+gnd1209"></script>
 <!-- A SHIP AT THE TERMINAL (city/shipping.js): a container ship moored under the docks' cranes (order 45). -->
 <script src="src/city/shipping.js?v=l3d2veh+sites3"></script>
 <!-- CAPE HARBOR'S HARBOUR (city/cape_harbour.js): the avenue at the head of its main street run on to a quay with two portal cranes, a steamer and two sheds (order 45.6; built from kingsport_docks.js's harbour kit). -->
@@ -2894,9 +2894,9 @@ document.body.appendChild(b);}}catch(e){}})();
      finished before it promotes materials. -->
 <script src="src/core/gfx.js?v=crowds5"></script>
 <script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226"></script>
-<script src="src/frontier/world.js?v=horse1227+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226"></script>
-<script src="src/frontier/far_roads.js?v=war1226a"></script>
-<script src="src/frontier/land.js?v=air1227+sea1224d+jail4+ends1224+sl1+career1226"></script>
+<script src="src/frontier/world.js?v=roads-99+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226"></script>
+<script src="src/frontier/far_roads.js?v=roads-99"></script>
+<script src="src/frontier/land.js?v=roads-99+sea1224d+jail4+ends1224+sl1+career1226"></script>
 <script src="src/frontier/flora.js?v=war1225f"></script>
 <script src="src/frontier/trees.js?v=air1227+brk2+jun1224+career1226"></script>
 <script src="src/frontier/brush.js?v=air1227"></script>
@@ -2934,7 +2934,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- every town its own army, on ground kept free from the first (src/frontier/town_bases.js) -->
 <script src="src/frontier/base_shapes.js?v=towns1224+win1226+career1226"></script>
 <script src="src/frontier/town_bases.js?v=war1226a+dawn1224+freedom1226"></script>
-<script src="src/frontier/airports.js?v=air1224+dawn1+pieces1"></script>
+<script src="src/frontier/airports.js?v=roads-99+dawn1+pieces1"></script>
 <script src="src/frontier/racing.js?v=race1226"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/mesas.js?v=war1226a"></script>
@@ -2944,7 +2944,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/harbour.js?v=roads-look3+dawn1224+sea1224e+sl1+harbor1226"></script>
 <script src="src/frontier/marina.js?v=+sea1224e+sl1+win1226+career1226+harbor1226"></script>
 <script src="src/frontier/hulks.js?v=whole-people+win1226+career1226"></script>
-<script src="src/frontier/border.js?v=perf1224w+dawn1224+dawn1+win1226+career1226"></script>
+<script src="src/frontier/border.js?v=roads-99+dawn1224+dawn1+win1226+career1226"></script>
 <script src="src/frontier/resort.js?v=fake1223+win1226+career1226"></script>
 <script src="src/frontier/carlots.js?v=nv1224b+win1226+career1226"></script>
 <script src="src/frontier/oil.js?v=roads-look3+win1226+career1226"></script>
