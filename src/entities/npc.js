@@ -125,8 +125,9 @@
     nbrs: null, nbrN: 0, lod: 0, accel: 0 };
   const _nbrs = [];
   // inmates (the shared npcgrid index) plus the screws inside 4 m — a guard's
-  // `_mv` carries his velocity, so a man passing one in a doorway keeps right
-  function jailNbrs(p, out) {
+  // `_mv` carries his velocity, so a man passing one in a doorway keeps right;
+  // and you (withYou), for whoever is not on his way to you
+  function jailNbrs(p, out, withYou) {
     if (CBZ.queryNpcsNear) CBZ.queryNpcsNear(p.x, p.z, 4, out); else out.length = 0;
     // not the dead (crowd.js parks its free rigs as `dead` at their last x/z),
     // not the escaped, not a man lying in his rack
@@ -144,6 +145,8 @@
       const q = g.group.position, dx = q.x - p.x, dz = q.z - p.z;
       if (dx * dx + dz * dz < 16) out.push(g);
     }
+    const P = CBZ.player;
+    if (withYou && P && !P.dead && P.pos) { const dx = P.pos.x - p.x, dz = P.pos.z - p.z; if (dx * dx + dz * dz < 49) out.push(P); }
     return out.length;
   }
   CBZ.jailNbrs = jailNbrs;
@@ -222,7 +225,7 @@
     if (er && !(er.until < ((CBZ.game && CBZ.game.elapsed) || 0))) {
       n._lifeActivity = null; n._lifeT = 0;
       n.activityState = "errand";
-      return speed * 0.85;
+      return speed;
     }
     n._lifeT = Math.max(0, (n._lifeT || 0) - dt);
     // A ROUTE IS NOT AN ARRIVAL. systems/prisonnav.js hands this mover one
@@ -238,16 +241,24 @@
       n._faceYaw = n._lifeHeading; n._faceTTL = 0.25;    // the mover turns him, at a man's rate
       return 0;
     }
-    return speed * 0.78;                   // calm transit, not perpetual sprinting
+    return speed;
   }
-
-  function poseRoutine(n, dt) {
-    if (n.activityState !== "activity" || !n.char || !n.char.parts) return;
-    n._lifePhase = (n._lifePhase || 0) + dt * 3.2;
-    const sw = Math.sin(n._lifePhase) * 0.34;
-    const la = n.char.parts.la, ra = n.char.parts.ra;
-    if (la) la.rotation.x = CBZ.damp(la.rotation.x, -0.78 + sw, 10, dt);
-    if (ra) ra.rotation.x = CBZ.damp(ra.rotation.x, -0.78 - sw, 10, dt);
+  /* HIS OWN WALK (entities/gait.js). A man with nowhere to be goes at the pace his body and
+     his nerve give him; his speed in the cast list only says how brisk he is among them.
+     `hurry`: told to go in, he does not dawdle. Who keeps up with you goes as fast as you. */
+  const CALM = { wander: 1, socialize: 1, rumorHuddle: 1 }, WITH_YOU = { shadowPlayer: 1, tailPlayer: 1 };
+  function strollOf(n, v, hurry) {
+    const WS = CBZ.walkStyle, ch = n.char;
+    if (!WS || !ch || !(v > 0)) return v;
+    if (ch._wsWho !== n) meet(n);
+    return hurry ? Math.min(v, WS.pace(ch) * 1.35) : WS.stroll(ch, v);
+  }
+  function meet(n) {
+    const WS = CBZ.walkStyle, ch = n.char, r = n.ratings, B = n.behavior;
+    if (!WS || !ch) return;
+    ch._wsWho = n;
+    WS.know(ch, { seed: (ch.skinTone || 0) % 9973 + CBZ.npcs.indexOf(n) * 7, age: n.role === "merchant" && n.gang == null ? 66 : 0,
+      tough: Math.max((n.personality && n.personality.nerve) || 0, r && r.fighting ? r.fighting / 125 : 0, B === "predator" || B === "bully" || B === "hothead" ? 0.6 : 0) });
   }
 
   function updateNpc(n, dt, cx, cz) {
@@ -438,6 +449,13 @@
     }
 
     speed = purposefulRoutine(n, dt, speed, gp, imp, curfew);
+    if (speed > 0 && !(n.huntPlayer > 0) && !n.rage) {
+      const st = n.aiState || "wander", P = CBZ.player;
+      if (curfew) speed = strollOf(n, speed, true);
+      else if (CALM[st]) speed = strollOf(n, speed);
+      else if (WITH_YOU[st]) speed = Math.min(speed, Math.max(strollOf(n, speed, true), Math.hypot(P._velX || 0, P._velZ || 0) + 0.5));
+    }
+    if (n._work && n.activityState !== "activity") CBZ.npcLife.rest(n);
 
     /* HOW TO GET THERE, asked once everybody has finished saying WHERE.
        The brain (order 18), the cell leash (21.9), the night muster and the bed
@@ -497,7 +515,7 @@
         O.stop = 0.3;
         O.leg = onLeg(n);
         O.accel = O.speed > 3 ? 5.2 : 0;           // a man breaking into a run gets going harder
-        if (O.lod === 0 && O.speed > 0) { O.nbrN = jailNbrs(gp, _nbrs); O.nbrs = _nbrs; }
+        if (O.lod === 0 && O.speed > 0) { O.nbrN = jailNbrs(gp, _nbrs, !(n.huntPlayer > 0) && (!n.aiState || n.aiState === "wander" || n.aiState === "socialize")); O.nbrs = _nbrs; }
         // another level (systems/climb.js nav link): walk to the ladder first
         let gx = n.target.x, gz = n.target.z;
         if (CBZ.climb && CBZ.climb.list.length) {
@@ -519,12 +537,11 @@
       }
       n.group.rotation.y = m.yaw;
       n._vx = m.vx; n._vz = m.vz;                  // world/cellblock.js's lounge reads these
+      if (near && n.activityState === "activity" && m.arrived && CBZ.npcLife.work) CBZ.npcLife.work(n, n.slice * 31 + (n.char.skinTone || 0) % 101, dt);
       // legs: the ground covered, never faster than the body is being driven
       // (a knockback shove is ground moving under him, not strides)
       if (near) animChar(n.char, Math.min(m.gs, m.speed + 0.4), dt);
     }
-    if (near) poseRoutine(n, dt);
-
     // thieves still try to pickpocket the player when close (near only)
     if (n.role === "thief" && d2 < 400) {
       const d = Math.hypot(CBZ.player.pos.x - gp.x, CBZ.player.pos.z - gp.z);

@@ -833,7 +833,8 @@
   // "hand" | a place | null: gone
   function bagTo(at) {
     if (!at && !bagAt) return; if (!bagMesh()) return; const P = CBZ.player, A = CBZ.city && CBZ.city.arena, V = CBZ.verbs, was = bagAt; bagAt = at;
-    if (at === "hand") { if (BAG.parent && V && V.pickup && P && !P.driving) V.pickup(P, BAG, { carry: { how: "hang", side: "l", keep: true } }); return; }
+    // (it is picked up where it lies; the last job's still lies at that job's door, and this one he is simply given)
+    if (at === "hand") { if (BAG.parent && V && V.pickup && P && !P.driving && Math.hypot(BAG.position.x - P.pos.x, BAG.position.z - P.pos.z) < 3) V.pickup(P, BAG, { carry: { how: "hang", side: "l", keep: true } }); else bagOut(); return; }
     if (!at || !A || !A.root) { bagOut(); return; }
     const y = at.y != null ? at.y : CBZ.groundAt ? CBZ.groundAt(at.x, at.z, 2.5) : 0, q = { x: at.x, y: isFinite(y) ? y : 0, z: at.z, yaw: 0.7, root: A.root };
     if (was === "hand" && CBZ.carry.who(BAG) && V && V.putDown) { q.x = P.pos.x + (at.x - P.pos.x) * Math.min(1, 0.7 / Math.max(0.01, Math.hypot(at.x - P.pos.x, at.z - P.pos.z))); q.z = P.pos.z + (at.z - P.pos.z) * Math.min(1, 0.7 / Math.max(0.01, Math.hypot(at.x - P.pos.x, at.z - P.pos.z))); V.putDown(P, BAG, q, { carry: true }); }

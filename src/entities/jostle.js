@@ -35,12 +35,19 @@
   function dice() { const B = CBZ.bodyImpact; return ((B && B.rng) || Math.random)(); }
 
   const SORRY = 1, WHAT = 2, HOLD = 3;
+  // the last one knocked about hard, or off his feet: whoever stands near looks (systems/facial.js); k 0..1
+  const seen = { who: null, at: -1e9, k: 0 };
+  function saw(who, k) {
+    const now = CBZ.now || 0;
+    if (k < seen.k && now - seen.at < 1500) return;
+    seen.who = who; seen.at = now; seen.k = k;
+  }
   function record(ch) {
     let T = ch._jos;
-    if (!T) T = ch._jos = { on: false, t: 0, flail: 0, flailT: 0, fore: 0, side: 0, brace: 0, braceT: 0, braceK: 0, braceS: 0, look: 0, lookAt: 0, by: null, twist: 0, give: 0, giveT: 0, turnT: 0, say: 0, sayAt: 0, sayT: 0, sayArm: 1, open: 0, spin: 0, tuckT: [0, 0], tuckK: [0, 0], tuck: [0, 0], actor: null };
+    if (!T) T = ch._jos = { on: false, t: 0, flail: 0, flailT: 0, fore: 0, side: 0, brace: 0, braceT: 0, braceK: 0, braceS: 0, look: 0, lookAt: 0, by: null, met: false, way: 0, twist: 0, give: 0, giveT: 0, turnT: 0, say: 0, sayAt: 0, sayT: 0, sayArm: 1, open: 0, spin: 0, tuckT: [0, 0], tuckK: [0, 0], tuck: [0, 0], actor: null };
     if (!T.on) {
       if (live.length >= MAX) finish(live.shift());
-      T.on = true; T.t = 0; T.flail = T.brace = T.braceT = T.look = T.twist = T.giveT = T.turnT = T.say = 0; T.by = null; T.lookAt = 0;
+      T.on = true; T.t = 0; T.flail = T.brace = T.braceT = T.look = T.twist = T.giveT = T.turnT = T.say = 0; T.by = null; T.lookAt = T.way = 0;
       live.push(ch);
     }
     return T;
@@ -67,15 +74,16 @@
     // the trunk: thrown the way it was pushed, turned by the shoulder that caught
     const twist = clamp((q.vt || 0) * 0.95, -3, 3) + (dice() - 0.5) * Math.min(2, dv);
     if (G && G.jolt) G.jolt(ch, side * dv * 1.5, fore * dv * 1.5, twist);
+    if (dv > 1.2) saw(ch, clamp((dv - 1.2) / 2, 0, 0.8));
     if (dv > 0.75) {
       const k = clamp((dv - 0.55) / 1.7, 0, 1);
       if (k > T.flail || T.t > T.flailT) { T.flail = k; T.t = 0; T.flailT = 0.24 + 0.36 * k; T.fore = fore; T.side = side; T.spin = dice() * 6.28; }
     } else if (!T.flail) T.t = 0;
-    if (!q.by || q.by === T.by && T.look > 0) return;
+    if (!q.by || q.by === T.by && T.met && T.look > 0) return;
     // who was that
     const temper = q.temper == null ? 0.35 : q.temper, rude = clamp(dv / 1.6, 0, 1);
     if (dice() < 0.35 + rude) {
-      T.by = q.by; T.actor = q.actor || null; T.lookAt = T.t + 0.16 + dice() * 0.16; T.look = (q.you ? 0.45 : 0.75) + 0.7 * rude + dice() * 0.5;
+      T.by = q.by; T.met = true; T.actor = q.actor || null; T.lookAt = T.t + 0.16 + dice() * 0.16; T.look = (q.you ? 0.45 : 0.75) + 0.7 * rude + dice() * 0.5;
       T.turnT = q.still && dv < 2.4 ? T.look : 0;
       if (ch._fa) ch._fa.nextPick = 0;
       const at = T.lookAt + (dv > 1.2 ? 0.55 : 0.18), r = dice();
@@ -86,11 +94,15 @@
       if (T.say === SORRY && dice() < 0.3) T.sayArm = -T.sayArm;
     }
   }
-  function brace(ch, k, side) {
+  // by, actor, temper: somebody who runs that close past him he looks after, turning round to it if he stands (actor), with a hand up if he is that sort
+  function brace(ch, k, side, by, actor, temper) {
     if (!ch || !ch.group || !ch.parts) return;
     const T = record(ch);
     if (T.flail > 0 && T.t < T.flailT) return;
     T.braceK = T.braceT > 0 ? Math.max(k, T.braceK) : k; T.braceT = 0.16; T.braceS = side || 0;
+    if (!by || T.by === by && T.look > 0 && T.actor === (actor || null)) return;
+    T.by = by; T.met = false; T.actor = actor || null; T.lookAt = T.t; T.look = 1.3 + dice() * 0.8; T.turnT = actor ? 0.8 : 0; if (ch._fa) ch._fa.nextPick = 0;
+    T.say = temper > 0.5 && dice() < 0.6 ? WHAT : 0; T.sayAt = T.t + 0.75; T.sayT = 1;
   }
 
   function aside(ch, x, z, by, secs) {
@@ -98,7 +110,7 @@
     const T = record(ch), yaw = ch.group.rotation.y, side = x * Math.cos(yaw) - z * Math.sin(yaw);
     // (going to his own +X the other passes on his -X side: that shoulder back is the chest turning to -X)
     T.giveT = secs; T.give = -Math.sign(side || 1) * clamp(0.35 + Math.abs(side) * 0.35, 0.3, 0.7);
-    if (by && !(T.look > 0)) { T.by = by; T.lookAt = T.t + 0.05; T.look = secs + 0.4; T.turnT = 0; if (ch._fa) ch._fa.nextPick = 0; }
+    if (by && !(T.look > 0)) { T.by = by; T.met = false; T.actor = null; T.lookAt = T.t + 0.05; T.look = secs + 0.4; T.turnT = 0; if (ch._fa) ch._fa.nextPick = 0; }
   }
 
   function tuck(ch, k, depth) {
@@ -130,9 +142,11 @@
       if (T.giveT > 0) T.giveT -= dt;
       if (T.look > 0 && T.t > T.lookAt) {
         T.look -= dt;
-        const b = bearing(ch, T.by);
+        let b = bearing(ch, T.by);
         if (b == null || down) T.look = 0;
         else {
+          // (somebody going by behind his back does not turn him the other way round)
+          if (Math.abs(b) > 2.3 && b * T.way < 0) b += b < 0 ? 6.2832 : -6.2832; else if (Math.abs(b) > 0.3) T.way = b < 0 ? -1 : 1;
           // past what a neck does, the shoulders come round
           twist = clamp(b - clamp(b, -0.75, 0.75), -0.6, 0.6) * 0.55;
           if (T.turnT > 0 && Math.abs(b) > 0.6 && ch._gv && !ch._gv.moving && T.actor && T.actor.group && !ch.sitting && !(ch.fightStance)) {
@@ -194,5 +208,5 @@
     }
   }
 
-  CBZ.jostle = { hit, brace, aside, tuck, arms, finish, tick, live, SORRY, WHAT, HOLD };
+  CBZ.jostle = { hit, seen, saw, brace, aside, tuck, arms, finish, tick, live, SORRY, WHAT, HOLD };
 })();

@@ -418,11 +418,24 @@
   function geometry(P, Q, uv, idx, R) {
     const g = new THREE.BufferGeometry(); g.setAttribute("position", attr(P, 3)); g.setAttribute("normal", attr(Q, 3)); g.setAttribute("uv", attr(uv, 2)); if (R) g.setAttribute("bodyFx", attr(R, 4, true)); g.setIndex(attr(idx, 1)); return g;
   }
-  // rest: [P, Q]; ways: the same for each of DO. The neck's three come first in every moving part, so one influence is one thing everywhere
-  function moving(g, rest, ways, neck) {
+  // rest: [P, Q]; ways: the same for each of DO. The neck's three come first in every moving part, so one influence is one thing everywhere; its two for a turn stand last, on the skin alone
+  function moving(g, rest, ways, neck, turn) {
     const n = rest[0].length, zero = attr(new Float32Array(n), 3), mp = neck || [zero, zero, zero], mn = [zero, zero, zero], sub = (a, b) => { for (let i = 0; i < n; i++) a[i] -= b[i]; return attr(a, 3); };
     for (const w of ways) { mp.push(sub(w[0], rest[0])); mn.push(sub(w[1], rest[1])); }
+    if (turn) for (const t of turn) { mp.push(attr(t[0], 3)); mn.push(attr(t[1], 3)); }
     g.morphTargetsRelative = true; g.morphAttributes.position = mp; g.morphAttributes.normal = mn; return g;
+  }
+  /* A NECK TWISTS. Its foot is seated in the collar, behind the axis the head turns on: a neck that turned whole swung out through
+     the shirt by three centimetres. From the hairline and the under side of the jaw down to the neckline each point is turned back by
+     more of the head's turn: these two, worth cos - 1 and sin of it (character.js neckWeights). (w * w on the first: halfway round, the
+     straight way between two places runs inside the round one, and the neck would be wrung thin.) */
+  function twist(P, Q, U) {
+    const n = P.length / 3, c = [new Float32Array(n * 3), new Float32Array(n * 3)], s = [new Float32Array(n * 3), new Float32Array(n * 3)], k = U[2] / U[0];      // (the head is drawn narrower than it is deep)
+    for (let i = 0; i < n; i++) {
+      const o = i * 3, t = Math.max(0, Math.min(1.4, (P[o + 2] + 0.236) / 0.347)), top = -0.22 - 0.077 * t, w = sm((top - P[o + 1]) / (0.10 - 0.007 * t)); if (w <= 0) continue;
+      [P, Q].forEach((A, q) => { const r = q ? 1 / k : k; c[q][o] = w * w * A[o]; c[q][o + 2] = w * w * A[o + 2]; s[q][o] = -w * A[o + 2] * r; s[q][o + 2] = w * A[o] / r; });
+    }
+    return [c, s];
   }
   /* tier 0 near, 1 far, 2 middle (character.js's numbers); look 0 as it is, 1 eyes shut, 2 mouth open, 3 both.
      The middle and the far head wear their brows, and the far one its eyes too, as a few dark triangles of their own. */
@@ -433,7 +446,7 @@
       const m = moves(id), K = m.K, c = (w) => corners(w[0], w[1], L, K.U), rest = c(m.rest), G = geometry(rest[0], rest[1], L.uv.slice(), L.idx.slice(), record(K, L, shade | 0)), n = L.src.length, neck = [];
       // the neck's three: how far each point under the chin goes with a nod, a tilt, a lift; its base stays in the body
       for (let a = 0; a < 3; a++) { const d = new Float32Array(n * 3); for (let i = 0; i < n; i++) if (KIND[L.half[L.src[i]]] === 2) d[i * 3 + a] = Math.max(0, -0.30 - rest[0][i * 3 + 1]); neck.push(attr(d, 3)); }
-      moving(G, rest, m.does.map(c), neck); return boxed(G);
+      moving(G, rest, m.does.map(c), neck, twist(rest[0], rest[1], K.U)); return boxed(G);
     }
     const K = solve(id), P = K.P.slice(), [a0, b0] = look & 1 ? [0, 0] : lidRest(K); for (const [k, w] of [["shut", look & 1 ? 1 : 0], ["half", Math.min(1, a0 * 2)], ["squint", b0], ["jaw", look & 2 ? 0.55 : 0], ["fear", look & 2 ? 0.6 : 0]]) if (w) { const W = wayOf(K, k); for (let j = 0; j < W.idx.length; j++) { const v = W.idx[j]; if (v < N) for (let a = 0; a < 3; a++) P[v * 3 + a] += W.d[j * 3 + a] * w; } }
     const F = whole(P, L, K.off), Nr = normals(F, L.tri, L.nf), [p, q] = corners(F, Nr, L, K.U), R = record(K, L, shade | 0, g === 2), X = [[], [], [], [], []], o = [], U = K.U;

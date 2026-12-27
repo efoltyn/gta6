@@ -2011,7 +2011,7 @@
   // the colour the roots have through the skin: 0 black and grey, 1 brown, 2 red, 3 fair
   const rootTone = (hex) => { const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, l = lumOf(hex); return r - Math.min(g, b) < 0.2 * r || l < 0.12 ? 0 : l < 0.34 ? 1 : g - b < 0.40 * (r - b) ? 2 : 3; };
   // (0 all of it, 1 gone back, 2 a horseshoe, 3 clipped to nothing at the sides; 4 more: fair hair, which hardly shows)
-  const scalpTop = (styleId, hex) => (styleId === "balding" ? 2 : styleId === "receding" ? 1 : styleId === "fade" ? 3 : 0) + (lumOf(hex) > 0.42 ? 4 : 0) + 8 * rootTone(hex);
+  const scalpTop = (styleId, hex) => (styleId === "balding" ? 2 : styleId === "receding" ? 1 : styleId === "fade" || !styleId ? 3 : 0) + (lumOf(hex) > 0.42 ? 4 : 0) + 8 * rootTone(hex);
   /* WHERE A MAN'S FACE GROWS HAIR, by the angle round from the front about a line through the middle of the head
      (JAW_C): up to CHEEK, which sinks from the sideburn over the cheek to the corner of the mouth; down to THROAT, an
      angle under the horizon; back to the ear and on under its lobe; and the lip under the nose. The shade of it on the
@@ -2087,7 +2087,7 @@
     W[AT.browUp] = E[AT.browUp] += (Math.max(-0.45, Math.min(1, (p.browY || 0) * 62)) - E[AT.browUp]) * k;
     for (let i = 0; i < 5; i++) { const a = AT[MOUTHS[i]]; W[a] = E[a] += ((p.mouth === MOUTHS[i] ? MOUTH_K[i] : 0) - E[a]) * k; }
     W[AT.jaw] = open / JAW_OPEN; W[AT.pucker] = E[AT.pucker] += (cl01(p.round || 0) - E[AT.pucker]) * k;
-    for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length === NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
+    for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length >= NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
     const bd = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0], B = bd && bd.morphTargetInfluences; if (B && B.length === FC.CARRY.length) for (let i = 0; i < B.length; i++) B[i] = W[CARRY0 + i];
     if (rig.faceHang) for (const m of rig.faceHang) { const I = m.morphTargetInfluences; if (I) for (let i = 0; i < I.length; i++) I[i] = W[CARRY0 + i]; }      // (a mask, a chin strap: headwear.js)
     if (M) {
@@ -2105,10 +2105,12 @@
   /* WHICH HEAD HE WEARS, all of it: near his own, with eyes, brows, lashes and
      teeth that move; middle one of the crowd's (its brows are in the skin, its
      eyes one small mesh everybody shares); far with nothing on it at all. */
+  // (put on inside the scene's before-render hook, after the matrices are done: what comes into the picture there finds its place itself)
+  function showNow(o, on) { if (on && !o.visible) o.updateWorldMatrix(false, true); o.visible = on; }
   function faceDress(rig) {
     const R = rig.faceRest, f = rig.face, N = rig.faceNodes, t = !R.near ? 1 : R.mid ? 2 : 0, h = rig.head, fit = (m, g) => { if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; } };
     if (h && h.geometry && h.geometry._shared) { fit(h, headGeometry(R.id, t, headShade(R), t ? R.look : 0)); if (rig.neck) neckWeights(rig.neck); }
-    if (N) { N.near.visible = t === 0; N.far.visible = t === 2 && !(R.look & 1); }
+    if (N) { showNow(N.near, t === 0); showNow(N.far, t === 2 && !(R.look & 1)); }
     if (t === 0) { const E = nearFace(R.id); fit(f.brow, E.brow()); fit(f.lashes, E.lash()); }
     beardFit(rig);
     if (t === 0) facePose(rig, REST_POSE);
@@ -2553,7 +2555,7 @@
   const HAIRLINES = {
     m: [[0, 0.486], [0.14, 0.490], [0.34, 0.504], [0.54, 0.514], [0.68, 0.507], [0.82, 0.482], [0.95, 0.440], [1.05, 0.392], [1.10, 0.340], [1.14, 0.288], [1.19, 0.256], [1.27, 0.247], [1.45, 0.247],
         [1.88, 0.240], [1.96, 0.204], [2.06, 0.168], [2.22, 0.138], [2.46, 0.119], [2.75, 0.111], [Math.PI, 0.108]],
-    f: [[0, 0.489], [0.12, 0.493], [0.26, 0.496], [0.40, 0.488], [0.56, 0.468], [0.72, 0.444], [0.86, 0.422], [1.00, 0.396], [1.10, 0.372], [1.18, 0.328], [1.25, 0.290], [1.32, 0.272], [1.45, 0.268],
+    f: [[0, 0.491], [0.12, 0.496], [0.26, 0.503], [0.40, 0.504], [0.56, 0.492], [0.72, 0.466], [0.86, 0.436], [1.00, 0.402], [1.10, 0.372], [1.18, 0.328], [1.25, 0.290], [1.32, 0.272], [1.45, 0.268],
         [1.82, 0.226], [1.90, 0.192], [2.00, 0.160], [2.17, 0.135], [2.44, 0.119], [2.75, 0.111], [Math.PI, 0.108]],
   };
   function scalpEdge(line, aa, E) {
@@ -2694,7 +2696,7 @@
       for (let i = 0; i < R; i++) { const v = rows[i], d = path ? path(v) : !dm ? hairSlerp(d0, d1, v) : v < vm ? hairSlerp(d0, dm, v / vm) : hairSlerp(dm, d1, (v - vm) / (1 - vm)); D.push(d); const p = hairOver(d, 0); if (was) L += v3len(p, was); was = p; }
       len.push(L);
     }
-    const C = { A, AZ, D, R, rows, cols, len, aP, T: o.T, rise: o.rise || 0.03, gap: o.gap || 0, reach: o.reach || 1, span };
+    const C = { A, AZ, D, R, rows, cols, len, aP, T: o.T, kind: o.kind, rise: o.rise || 0.03, gap: o.gap || 0, reach: o.reach || 1, span };
     const partW = o.partW || 0.014;
     // how much of a parting there is at azimuth a: it runs out toward the crown
     C.part = (a) => { if (!C.gap) return 0; let x = Math.abs(a - aP); if (x > Math.PI) x = TAU - x; return 1 - sm01((x / Math.PI - C.reach * 0.50) / (C.reach * 0.45)); };
@@ -2727,7 +2729,7 @@
      feather, a closed shape. Its hairs run along the
      comb; coils run nowhere, and lie on the sheet round the crown. */
   function hairCap(Y, C, o) {
-    const R = C.R, rows = C.rows, base = Y.P.length / 3, kind = o.kind || CROPPED, coils = kind === COIL || kind === NAP, un = coils ? 0.30 : 0.06, uv = coils ? 0.30 : 0.25;
+    const R = C.R, rows = C.rows, base = Y.P.length / 3, kind = o.kind || C.kind || CROPPED, coils = kind === COIL || kind === NAP, un = coils ? 0.30 : 0.06, uv = coils ? 0.30 : 0.25;
     let u = 0, way = 1, low = 9;
     const was = [];
     for (let j = 0; j <= C.cols; j++) {
@@ -2858,8 +2860,10 @@
   function hairRings(Y, C, rings, dice, each) {
     rings.forEach((r, k) => { for (let i = 0; i < r[1]; i++) {
       const a = C.aP + C.span * (Math.max(0, Math.min(1.9999, 2 * (i + (k % 2 ? 0.5 : 0) + dice(-0.35, 0.35)) / r[1])) - 1), v = Math.max(0.005, r[0] + dice(-0.05, 0.05)), d = C.dir(C.at(a), v), o = each(a, v, d, k), side = dice(0, 1) < 0.5;
-      // (over the cropped sides a lock runs out altogether: a few dark ends left standing are flecks)
-      if (o) combLock(Y, C, Object.assign({ a, v, u: dice(0, 1), v0: dice(0, 0.4), ph: dice(0, 6.28), edge: side ? [0.7, 0.15] : [0.15, 0.7], roll: dice(-0.45, 0.45), thinTip: lerpN(0.9, 1.06, hairLow(C.dir(C.at(a), v + o.long / C.long(C.at(a))), 0.46, 0.34)) }, o));
+      if (!o) continue; const x = { a, v, u: dice(0, 1), v0: dice(0, 0.4), ph: dice(0, 6.28), edge: side ? [0.7, 0.15] : [0.15, 0.7], roll: dice(-0.45, 0.45) };
+      // (over the cropped sides it is cropped hair itself, shorter and finer, and its end is lost in it: long dark ends left standing there are flecks)
+      if (C.kind) { const L = C.long(C.at(a)), k = C.kind(C.dir(C.at(a), Math.min(1, v + 0.7 * o.long / L))), l = cl01((STRAND - k) / (STRAND - CROPPED)); x.kind = k; x.thinTip = lerpN(0.9, 1.06, l); o.w *= 1 - 0.35 * l; o.deep = (o.deep || 0) * (1 - 0.75 * l); o.deepTip = (o.deepTip || 0) * (1 - 0.75 * l); }
+      combLock(Y, C, Object.assign(x, o));
     } });
   }
   // the same with no rows at all, for hair that lies long and smooth: n of them from v0 to the hairline, evenly (two
@@ -2906,7 +2910,10 @@
      how far the ends turn in, flare, back (behind the shoulders below the neck),
      fall how many corners a line has below the skull, wave(c, y) [sideways, out].
      pos / nor(c, r): place and normal at line c, corner r, between them and past the end. */
+  // how far forward any of it still is at a height: past the jaw it goes back over the shoulder's edge and down behind it
+  const AHEAD = [[-0.24, -0.335], [-0.16, -0.280], [-0.10, -0.225], [-0.060, -0.150], [-0.02, -0.055], [0.04, 0.045], [0.09, 0.120], [0.15, 0.260]];
   function hairDrape(o) {
+    const low = _hairHead === HEAD_FORMS.f ? 0 : 0.05;      // (a man's shoulders sit higher)
     const N = o.far ? 7 : o.n, R1 = o.far ? 4 : 8, R2 = o.far ? 3 : o.fall || 7, R = R1 + R2, W = 2 * N + 1, G = [], M = [], az = [], w0 = [];
     for (let j = 0; j < W; j++) { const sg = j <= N ? 1 : -1, u = (j <= N ? j : 2 * N - j) / N, a = sg * lerpN(o.front, Math.PI, Math.pow(u, 0.92)); az.push([sg, u, a]); let r = 0; for (let y = 0.16; y < 0.331; y += 0.034) r = Math.max(r, hairRho(a, y)); w0.push(r); }
     // (how wide the head and its ears are under each line. Hair hangs straight from the cheek over the ear and on to
@@ -2927,7 +2934,10 @@
         } else {
           const s = (i - R1 + 1) / R2, rr = wide[j] + hang * edge - (o.under || 0) / 0.31 * sm01((s - 0.40) / 0.60) + (o.flare || 0) / 0.31 * Math.sin(Math.PI * s), b = a + sg * (o.drift || 0) * s * (1 - u);
           y = lerpN(HAIR_CY + 0.02 * wide[j], end, s); x = Math.sin(b) * rr; z = Math.cos(b) * rr;
-          if (o.back) { const l = -0.332 + 0.06 * Math.min(0, y - 0.05), m = sm01((0.24 - y) / 0.22) * sm01((aa - 1.35) / 0.95); if (z > l) z = lerpN(z, l, m); }
+          if (o.back) {
+            const l = -0.332 - 0.2 * low + (0.06 + low) * Math.min(0, y - 0.05), f = Math.max(l, hairKeys(AHEAD, y - low) - 0.11 * u), h = cl01(0.5 + (z - f) / 0.05); z = lerpN(z, f, h) - 0.05 * h * (1 - h);
+            x = lerpN(x, sg * 0.262 * Math.pow(1 - u, 0.9), 0.55 * sm01((low - 0.02 - y) / 0.16));
+          }
         }
         G.push([x * HM[0], y * HM[1], z * HM[2]]);
       }
@@ -3051,12 +3061,12 @@
     const C = cutComb(far, 30, { root: (t, side) => { const d = hairlineDir(side * t * Math.PI, Math.max(top(t * Math.PI), hairKeys(HAIRLINES.m, t * Math.PI) + 0.004)), r = skinR(d); return [d[0] * r, HAIR_CY + d[1] * r, d[2] * r]; }, tied: true, line: "m", rise: 0.016, T: (d) => lerpN(nap ? 0.0050 : 0.0085, nap ? 0.0030 : 0.0045, hairLow(d, 0.40, 0.16)) * sm01((horseshoe(Math.abs(Math.atan2(d[0], d[2]))) + 0.115 - hairY(d)) / 0.10) });
     const rim = (d) => { const a = Math.atan2(d[0], d[2]); return sm01((hairY(d) - horseshoe(Math.abs(a)) - 0.034 * (vnoise(a * 4, 4) - 0.5) - 0.022 * (vnoise(a * 15, 9) - 0.5)) / 0.105); };
     const thin = (t) => (d) => far ? 0 : 1 - (1 - t) * (1 - 0.24 * hairLow(d, 0.36, 0.14)) * (1 - rim(d));
-    hairCap(Y, C, { far, lie: far ? 1 : nap ? 0.4 : 0.85, deep: far ? 0.14 : nap ? 0.12 : 0.22, kind: nap ? NAP : 0.78, feather: FEATHER, thin: thin(nap ? 0.10 : 0) });
+    hairCap(Y, C, { far, lie: far ? 1 : nap ? 0.4 : 0.85, deep: far ? 0.14 : nap ? 0.12 : 0.22, kind: nap ? NAP : CROPPED, feather: FEATHER, thin: thin(nap ? 0.10 : 0) });
     if (nap && !far) hairCap(Y, C, { lie: 1, deep: 0, kind: NAP, feather: FEATHER, thin: thin(0.36), mid: null });
     if (far || nap) return;
     hairRings(Y, C, [[0.12, 36], [0.34, 38], [0.56, 36], [0.76, 30]], dice, (a, v, d, k) => {
-      const r = rim(d), L = C.long(C.at(a)); if (r > 0.75 || L < 0.05) return null; const b = Math.sign(d[0]) * lerpN(0.10, 0.02, v);
-      return { long: dice(0.014, 0.026), w: dice(0.007, 0.012), k: 3, from: 0.85, to: dice(0.9, 1.15), turn: b + dice(-0.06, 0.06), deep: 0.25, deepTip: 0, thin: 0.25 + 0.6 * r, edge: [0.7, 0.5] };
+      const r = rim(d), L = C.long(C.at(a)); if (r > 0.75 || L < 0.05) return null; const b = Math.sign(d[0]) * lerpN(0.10, 0.02, v) * sm01((Math.PI - Math.abs(Math.atan2(d[0], d[2]))) / 1.1);
+      return { long: dice(0.018, 0.032), w: dice(0.006, 0.011), k: 4, from: 0.85, to: dice(0.9, 1.15), turn: b + dice(-0.06, 0.06), deep: 0.18, deepTip: 0, thin: 0.22 + 0.6 * r, edge: [0.7, 0.5] };
     });
     // the few that are left, laid across
     for (let i = 0; i < 16; i++) { const z = lerpN(-0.55, 0.62, (i + dice(0, 1)) / 16), h = dice(0.8, 1.2); sweepLock(Y, [hairUnit(0.86, 0.62, z), hairUnit(0.35, 1, z + dice(-0.1, 0.1)), hairUnit(dice(-0.5, -0.1), 1, z + dice(-0.2, 0.1))], [0.0015, 0.0014 * h, 0.001], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.008, 0.016), k: 6, thin: 0.80, thinTip: 0.96, root: 0.3, deep: 0, deepTip: 0, edge: [0.93, 0.93] }); }
@@ -3086,8 +3096,8 @@
       const C = cutComb(far, 30, { root: poleAt(HAIR_CROWN), line: far ? CLIPPED : "m", ragged: 0.002, rise: 0.016, T });
       if (far) return hairCap(Y, C, { far, lie: 1, deep: 0.28, kind: CROPPED, thin: (d) => 0.45 * hairLow(d, 0.47, 0.33) });
       clipSides(Y, C, CROPPED);
-      const top = clipTop((aa) => hairKeys(HAIRLINES.m, aa), { root: poleAt(HAIR_CROWN), rise: 0.022, T: (d) => hairT(0.022, 0.012, 0.016, 0.018, d) * (1 - 0.72 * hairLow(d, 0.55, 0.43)) }), low = (d) => hairLow(d, 0.53, 0.44);
-      hairCap(Y, top, { lie: 0.9, deep: 0.34, kind: (d) => lerpN(1, 0.66, low(d)), feather: (aa) => aa < 0.95 ? 0.012 : 0.028, thin: (d) => 0.25 * low(d) });
+      const low = (d) => hairLow(d, 0.53, 0.44), top = clipTop((aa) => hairKeys(HAIRLINES.m, aa), { kind: (d) => lerpN(1, 0.66, low(d)), root: poleAt(HAIR_CROWN), rise: 0.022, T: (d) => hairT(0.022, 0.012, 0.016, 0.018, d) * (1 - 0.72 * hairLow(d, 0.55, 0.43)) });
+      hairCap(Y, top, { lie: 0.9, deep: 0.34, feather: (aa) => aa < 0.95 ? 0.012 : 0.028, thin: (d) => 0.25 * low(d) });
       hairRings(Y, top, [[0.04, 14], [0.16, 24], [0.29, 32], [0.42, 38], [0.55, 42], [0.68, 42], [0.80, 40], [0.90, 34]], dice, (a, v, d, k) => {
         const l = low(d); if (l > 0.80) return null;
         return { long: Math.min(lerpN(0.034, 0.014, l) * dice(0.75, 1.25), d[2] > 0.05 ? (1 - v) * top.long(top.at(a)) + dice(-0.008, 0.006) : 1), w: dice(0.006, 0.012), k: 4, tip: 0.35, from: 0.88, to: dice(0.90, 1.12), lift: dice(0, 0.005) * (1 - l), sway: dice(-0.003, 0.003), turn: dice(-0.16, 0.16), deep: 0.42, deepTip: dice(0, 0.28), thin: 0.10 + 0.3 * l, edge: [0.6, 0.4] };
@@ -3105,8 +3115,8 @@
     },
     // tapered at the sides and the nape, a few centimetres on top that go up off the brow and over to one side
     short: function (Y, far) {
-      const dice = hairDice(3), C = cutComb(far, 30, { root: poleAt([-0.02, 0.60, -0.10]), path: brushed(0.95), line: "m", rise: 0.036, T: (d) => hairT(0.0190, 0.0100, 0.013, 0.0250, d) * (1 - 0.66 * hairLow(d)) });
-      hairCap(Y, C, { far, lie: far ? 1 : 0.88, deep: far ? 0.26 : 0.34, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.44, 0.34)), feather: FEATHER, thin: (d) => 0.36 * hairLow(d) });
+      const dice = hairDice(3), C = cutComb(far, 30, { kind: (d) => lerpN(1, 0.66, hairLow(d, 0.44, 0.34)), root: poleAt([-0.02, 0.60, -0.10]), path: brushed(0.95), line: "m", rise: 0.036, T: (d) => hairT(0.0190, 0.0100, 0.013, 0.0250, d) * (1 - 0.66 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.88, deep: far ? 0.26 : 0.34, feather: FEATHER, thin: (d) => 0.36 * hairLow(d) });
       if (far) return;
       const front = (d) => sm01((d[2] - 0.30) / 0.28) * (1 - hairLow(d, 0.42, 0.36));
       hairRings(Y, C, [[0.03, 14], [0.13, 24], [0.25, 32], [0.37, 36], [0.49, 38], [0.61, 38], [0.73, 36], [0.85, 32]], dice, (a, v, d, k) => {
@@ -3123,8 +3133,8 @@
     // cropped sides, the top cut into and pushed forward to a short fringe
     crop: function (Y, far) {
       const dice = hairDice(5), line = (aa) => hairEdge("m", aa) - 0.004 * cl01(1 - aa / 0.8);
-      const C = cutComb(far, 30, { root: poleAt(HAIR_CROWN), line, rise: 0.020, T: (d) => hairT(0.021, 0.010, 0.013, 0.017, d) * (1 - 0.78 * hairLow(d, 0.50, 0.38)) });
-      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.32 : 0.36, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.50, 0.42)), feather: FEATHER, thin: (d) => 0.55 * hairLow(d, 0.48, 0.24) });
+      const C = cutComb(far, 30, { kind: (d) => lerpN(1, 0.66, hairLow(d, 0.50, 0.42)), root: poleAt(HAIR_CROWN), line, rise: 0.020, T: (d) => hairT(0.021, 0.010, 0.013, 0.017, d) * (1 - 0.78 * hairLow(d, 0.50, 0.38)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.32 : 0.36, feather: FEATHER, thin: (d) => 0.55 * hairLow(d, 0.48, 0.24) });
       if (far) return;
       hairRings(Y, C, [[0.03, 14], [0.14, 24], [0.26, 32], [0.38, 38], [0.50, 42], [0.62, 42], [0.74, 40], [0.86, 34]], dice, (a, v, d, k) => {
         const l = hairLow(d, 0.49, 0.38); if (l > 0.80) return null;
@@ -3133,8 +3143,8 @@
     },
     // grown out on top and pushed about: nothing lies the way the next one does
     messy: function (Y, far) {
-      const dice = hairDice(11), C = cutComb(far, 30, { root: poleAt([0.03, 0.60, -0.10]), line: "m", rise: 0.024, T: (d) => hairT(0.027, 0.015, 0.018, 0.024, d) * (1 - 0.55 * hairLow(d)) });
-      hairCap(Y, C, { far, lie: far ? 1 : 0.80, deep: far ? 0.33 : 0.48, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.40, 0.30)), feather: FEATHER, thin: (d) => 0.25 * hairLow(d) });
+      const dice = hairDice(11), C = cutComb(far, 30, { kind: (d) => lerpN(1, 0.66, hairLow(d, 0.40, 0.30)), root: poleAt([0.03, 0.60, -0.10]), line: "m", rise: 0.024, T: (d) => hairT(0.027, 0.015, 0.018, 0.024, d) * (1 - 0.55 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.80, deep: far ? 0.33 : 0.48, feather: FEATHER, thin: (d) => 0.25 * hairLow(d) });
       if (far) return;
       // (a dozen thick ones to a ring, each its own way, bent over at the end; finer hair on them)
       hairRings(Y, C, [[0.04, 9], [0.16, 15], [0.30, 19], [0.45, 21], [0.60, 21], [0.75, 20], [0.87, 22]], dice, (a, v, d, k) => {
@@ -3161,8 +3171,8 @@
     // medium length off a low side parting, over to the other side and down the temple there, close round the ears
     swept: function (Y, far) {
       const dice = hairDice(17), pr = partRoot(-0.110, "m", 0.62, 0.030);
-      const C = cutComb(far, 32, { aPart: pr.aPart, reach: pr.reach, root: pr.root, path: brushed(0.55), line: "m", rise: 0.024, gap: far ? 0 : 0.0003, partW: 0.020, T: (d) => hairT(0.025, 0.0125, 0.015, 0.026, d) * (1 - 0.50 * hairLow(d)) });
-      hairCap(Y, C, { far, lie: far ? 1 : 0.90, deep: far ? 0.29 : 0.34, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.36, 0.24)), feather: FEATHER });
+      const C = cutComb(far, 32, { kind: (d) => lerpN(1, 0.66, hairLow(d, 0.36, 0.24)), aPart: pr.aPart, reach: pr.reach, root: pr.root, path: brushed(0.55), line: "m", rise: 0.024, gap: far ? 0 : 0.0003, partW: 0.020, T: (d) => hairT(0.025, 0.0125, 0.015, 0.026, d) * (1 - 0.50 * hairLow(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.90, deep: far ? 0.29 : 0.34, feather: FEATHER });
       if (far) return;
       hairRings(Y, C, [[0.02, 28], [0.15, 30], [0.29, 34], [0.43, 36], [0.57, 38], [0.71, 38], [0.84, 36]], dice, (a, v, d, k) => {
         const l = hairLow(d), aw = Math.atan2(d[0], d[2]), end = (1 - v) * C.long(C.at(a)), over = sm01((aw - 0.15) / 0.7) * (1 - sm01((aw - 1.15) / 0.3)), past = over * 0.014 + 0.002;
@@ -3173,9 +3183,9 @@
     // the hairline gone back at the temples, what is left thinner and lying down
     receding: function (Y, far) {
       const dice = hairDice(23), line = (aa) => hairEdge("m", aa) + goneBack(aa);
-      const C = cutComb(far, 30, { root: poleAt([0.02, 0.60, -0.10]), line, ragged: 0.012, rise: 0.034, T: (d) => hairT(0.0052, 0.0080, 0.0095, 0.0050, d) * (1 - 0.60 * hairLow(d)) });
+      const C = cutComb(far, 30, { kind: (d) => lerpN(1, 0.66, hairLow(d, 0.44, 0.34)), root: poleAt([0.02, 0.60, -0.10]), line, ragged: 0.012, rise: 0.034, T: (d) => hairT(0.0052, 0.0080, 0.0095, 0.0050, d) * (1 - 0.60 * hairLow(d)) });
       const bare = (d) => 0.40 * sm01((d[1] - 0.45) / 0.35);
-      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.18 : 0.22, kind: (d) => lerpN(1, 0.66, hairLow(d, 0.44, 0.34)), feather: (aa) => FEATHER(aa) * (aa < 1 ? 1.3 : 1), thin: (d) => 1 - (1 - 0.34 * hairLow(d)) * (1 - bare(d)) });
+      hairCap(Y, C, { far, lie: far ? 1 : 0.92, deep: far ? 0.18 : 0.22, feather: (aa) => FEATHER(aa) * (aa < 1 ? 1.3 : 1), thin: (d) => 1 - (1 - 0.34 * hairLow(d)) * (1 - bare(d)) });
       if (far) return;
       hairRings(Y, C, [[0.03, 20], [0.14, 28], [0.27, 34], [0.40, 34], [0.54, 32], [0.68, 32], [0.82, 28]], dice, (a, v, d, k) => {
         const l = hairLow(d); if (l > 0.94) return null;
@@ -3253,9 +3263,9 @@
       drapeLocks(Y, D, dice, 30, (c, u) => ({ r0: D.R1 - 0.5, r1: D.R - 1 + dice(-0.4, 0.15), w: dice(0.012, 0.018), k: 5, from: -0.004, to: dice(-0.009, -0.004), deep: 0.65, deepTip: 0.45, tip: 0.6, thinTip: 0.7 }));
       drapeLocks(Y, D, dice, 16, (c, u) => ({ r0: dice(0.5, 4), r1: D.R - 1 + dice(-1.5, 0.2), w: dice(0.004, 0.007), k: 7, from: 0.002, to: dice(0.004, 0.009), drift: dice(-0.8, 0.8), sway: dice(-0.006, 0.006), deep: 0.1, thin: 0.6, thinTip: 0.94, roll: dice(-1.3, 1.3), tip: 0.5 }));
     },
-    long: function (Y, far) { longHair(Y, far, 59, { part: 0.100, end: (aa) => 0.020 - 0.275 * sm01((aa - 1.45) / 1.15) - 0.030 * sm01((aa - 2.4) / 0.7), wave: 0.004, len: 0.085, layers: 1.6, sweep: true }); },
+    long: function (Y, far) { longHair(Y, far, 59, { part: 0.100, end: (aa) => -0.120 - 0.135 * sm01((aa - 1.0) / 1.4) - 0.030 * sm01((aa - 2.4) / 0.7), wave: 0.004, len: 0.085, layers: 1.6, sweep: true }); },
     // a centre part, combed flat, one length
-    straight: function (Y, far) { longHair(Y, far, 61, { part: 0.004, end: (aa) => 0.020 - 0.36 * sm01((aa - 1.45) / 1.0), wave: 0.0008, len: 0.2, layers: 0.35, flat: 0.8 }); },
+    straight: function (Y, far) { longHair(Y, far, 61, { part: 0.004, end: (aa) => -0.230 - 0.110 * sm01((aa - 1.0) / 1.4), wave: 0.0008, len: 0.2, layers: 0.35, flat: 0.8 }); },
     // to the shoulders, bent in waves
     waves: function (Y, far) { longHair(Y, far, 67, { part: 0.055, end: (aa) => 0.010 - 0.130 * sm01((aa - 1.45) / 0.9), wave: 0.0060, len: 0.070, layers: 1.3, hang: 0.015, full: 1.2 }); },
     // a mass of curls to the shoulders
@@ -3293,10 +3303,10 @@
     // loose at the nape, strands left out by the face
     lowbun: function (Y, far, neat) {
       const dice = hairDice(97), c = [0, 0.235, -0.280]; pulledBack(Y, far, dice, c, 1.35); coiledBun(Y, far, dice, c, 0.0225, 0.0140, 1.5); if (far || neat) return;
-      // (what has come loose before the ears: a thin lock or two a side, its hairs together and each a little its own way)
-      for (const [sg, a0, lo, bow] of [[1, 1.13, -0.80, 0.05], [1, 1.24, -0.36, -0.03], [-1, 1.17, -0.62, 0.045]]) for (let i = 0; i < 6; i++) {
-        const j = dice(-0.016, 0.016), h = hairlineDir(sg * (a0 + 0.10 + j), hairEdge("f", a0 + 0.10 + j) + dice(0.030, 0.050)), e0 = Math.asin(h[1]), l = lo + dice(-0.06, 0.40) * (i > 2 ? 1 : 0.1), q = 1 + dice(-0.3, 0.3), at = (t, a) => hairDir(sg * (a0 + a * q + j * (1 + 2 * t)), lerpN(e0, l, t));
-        sweepLock(Y, [h, at(0.16, 0.03), at(0.42, -0.3 * bow), at(0.70, -bow), at(1, 0.6 * bow)], [0.004, 0.0075, 0.0095, 0.0085, 0.0045 + dice(0, 0.004)], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.005, 0.009), k: 14, deep: 0.22, deepTip: 0.05, thin: 0.22, thinTip: 0.93, root: 0.06, tip: 0.35, roll: dice(-1.0, 1.0), edge: [0.5, 0.5] });
+      // (what has come loose before the ears: a few fine hairs a side, each a little its own way)
+      for (const [sg, a0, lo] of [[1, 1.15, -0.80], [-1, 1.20, -0.62]]) for (let i = 0; i < 11; i++) {
+        const j = dice(-0.030, 0.030), h = hairlineDir(sg * (a0 + 0.08 + j), hairEdge("f", a0 + 0.08 + j) + dice(0.020, 0.050)), e0 = Math.asin(h[1]), l = lo + dice(0, 0.55) * (i > 3 ? 1 : 0.15), b = dice(-0.02, 0.035), at = (t, a) => hairDir(sg * (a0 + a + j * (1 - 0.5 * t)), lerpN(e0, l, t));
+        sweepLock(Y, [h, at(0.16, 0.03), at(0.42, 0.01 - b), at(0.70, -0.02), at(1, 0.02 + b)], [0.003, 0.0060, 0.0085, 0.0085, 0.0050 + dice(0, 0.006)], { u: dice(0, 1), v0: dice(0, 0.4), w: dice(0.0026, 0.0052), k: 14, deep: 0.16, deepTip: 0, thin: 0.34, thinTip: 0.96, root: 0.10, tip: 0.45, roll: dice(-0.6, 0.6), edge: [0.6, 0.6] });
       }
     },
     // (nothing loose: the knot worn under a hat)
@@ -3329,9 +3339,9 @@
     const f = loose || 1, line = (aa) => Math.max(hairEdge("f", aa), aa < 1.5 ? 0.318 : 0) - 0.008 * (1 - sm01((aa - 0.35) / 0.6));
     const C = cutComb(far, 40, Object.assign(far ? {} : { rows: [0, 0.07, 0.15, 0.23, 0.31, 0.39, 0.47, 0.55, 0.63, 0.71, 0.78, 0.85, 0.91, 0.96, 1] }, { root: poleAt(tie), tied: true, line, ragged: 0.011, rise: 0.030, T: (d) => hairT(0.0085, 0.0060, 0.0085, 0.0075, d) * f }));
     scalpHair(Y, "f", far);
-    hairCap(Y, C, { far, lie: far ? 1 : 0.9, deep: far ? 0.20 : 0.28, kind: frontKind, feather: (aa) => aa < 1.1 ? 0.017 : 0.011, mid: [2, 2] }); if (far) return;
+    hairCap(Y, C, { far, lie: far ? 1 : 0.9, deep: far ? 0.20 : 0.28, kind: frontKind, feather: (aa) => aa < 1.1 ? 0.026 : 0.012, mid: [2, 2] }); if (far) return;
     hairFlow(Y, C, dice, 210, 0.16, (a, v, d, k) => { const L = C.long(C.at(a)); if (L < 0.05) return null; return { way: -1, long: Math.min(0.090 * dice(0.8, 1.2), v * L * 0.95), w: dice(0.009, 0.015), k: 7, tip: 0.45, from: k ? 0.9 : 0.4, to: dice(0.94, 1.04 + 0.12 * (f - 1)), lift: dice(0, 0.004) * (f - 1), sway: dice(-0.002, 0.002) * f, turn: dice(-0.02, 0.02) * f, deep: k ? 0.30 : 0.15, deepTip: dice(0.12, 0.26), thin: 0.05, root: k ? dice(0.6, 0.9) : 0.24, roll: dice(-0.15, 0.15) }; });
-    babyHairs(Y, C, dice, 14, 2.1, 4.2, -1, 0.022); babyHairs(Y, C, dice, 46, -1.12, 1.12, -1, 0.015);
+    babyHairs(Y, C, dice, 14, 2.1, 4.2, -1, 0.022); babyHairs(Y, C, dice, 54, -1.12, 1.12, -1, 0.016); babyHairs(Y, C, dice, 26, -1.12, 1.12, 1, 0.006);
     hairWisps(Y, C, dice, Math.round(8 * f), { way: -1, long: 0.05, lift: 0.004 * f, v0: 0.3, v1: 0.95, low: 1 });
   }
   // the short fine hair along the line of a head that is combed off it: the brow's first millimetres, the sideburn, the nape
@@ -3348,7 +3358,7 @@
     for (let i = 0; i < 22; i++) { const a0 = dice(0, 6.28), l = dice(0.8, 2.0), h = dice(0.2, 1), rad = R + r * lerpN(0.95, 0.3, h), K2 = 6, P = [], O2 = { w: dice(0.006, 0.012), thin: 0.12, deep: 0.25, deepTip: 0, tip: 0.4, root: 0.25, u: dice(0, 1), roll: dice(-0.3, 0.3) }, off = dice(0.0005, 0.0025) + (i % 4 === 0 ? 0.004 * loose : 0); for (let q = 0; q <= K2; q++) { const a = a0 + l * q / K2, p = at(a, rad + off * (1 + q / K2), 0.007 + r * lerpN(0.2, 1.9, h)); P.push(lockAt(O2, p, v3unit(v3add(v3add(p, O, -1), n, -0.004)), q / K2)); } hairLock(Y, P, O2); }
   }
   // what locs and braids hang on
-  const hangRopes = (far, root, long) => hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? 0.030 - 0.34 * sm01((aa - 1.45) / 0.9) : 0.080 - 0.23 * sm01((aa - 1.50) / 0.9), back: true, fall: 7 });
+  const hangRopes = (far, root, long) => hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? -0.170 - 0.14 * sm01((aa - 1.0) / 1.4) : 0.060 - 0.21 * sm01((aa - 1.30) / 1.0), back: true, fall: 7 });
   // three strands over and under: a rope whose waist wanders from side to side
   function plait(Y, pts, r, o) {
     const n = pts.length; hairRope(Y, pts.map((p, i) => { const t = v3unit(v3add(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)], -1)), u = o.up || hairUnit(p[0], 0, p[2]), s = v3unit(v3x(t, u)); return v3add(p, s, (i & 1 ? 1 : -1) * r * (o.weave || 0.24) * (o.start ? sm01(i / 3) : 1)); }), (s, i) => r * (1 + 0.12 * (i & 1)) * (1 - o.end * sm01((s - 0.86) / 0.14)) * (o.start ? lerpN(o.start, 1, sm01(s / 0.10)) : 1), { seg: o.seg || 5, mid: o.mid, flat: o.flat, u: o.u, twist: 0, deep: (s, i, k) => 0.10 + 0.30 * ((i + k) & 1) });
@@ -3479,7 +3489,8 @@
     // well as behind (a lock lying on the chest stays on the chest) — and so
     // does whatever lies near a SHOULDER: on a small body the arm tops sit up
     // beside the jaw (the measured yoke carries the arm pivots)
-    let below = sm01((yT + 0.05 - y) / 0.06);
+    // (grown shoulders are well under it: there the turn is spread over the length of the neck)
+    let below = yoke ? sm01((yT + 0.05 - y) / 0.06) : sm01((yT + 0.09 - y) / 0.20);
     if (yoke && yoke.armR > 0) {
       const d = Math.hypot(Math.abs(x) - yoke.armX, y - yoke.armY, z);
       below = Math.max(below, sm01((yoke.armR + 0.10 - d) / 0.06));
@@ -3543,7 +3554,7 @@
       for (let i = 0; i < n; i++) {
         const w = W[i]; if (!w) continue;
         const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i), r = Math.hypot(x, z) || 1, a = Math.atan2(x, z), d = Math.max(0, top * k - y);
-        const m = w * d * sm01(d / (0.10 * k)) * (0.5 + 0.5 * h * Math.sin(a * 5 + 2.2 * Math.sin(a * 2 + 1)));
+        const m = w * d * sm01(d / (0.10 * k)) * sm01((0.04 - z / k) / 0.18) * (0.5 + 0.5 * h * Math.sin(a * 5 + 2.2 * Math.sin(a * 2 + 1)));      // (what hangs by the face stays there)
         dp[i * 3] = x / r * sl * m; dp[i * 3 + 1] = cl * m; dp[i * 3 + 2] = z / r * sl * m;
       }
       tp.push(new THREE.BufferAttribute(dp, 3));
@@ -3647,6 +3658,9 @@
     weights[0] = -reach * m[1] * s.y / (s.x * s.x);
     weights[1] = 1 - reach * m[5] / s.y;
     weights[2] = -reach * m[9] * s.y / (s.z * s.z);
+    // and how far the head is turned about its own upright, which the last two take out of the neck again (faces.js twist)
+    const n = weights.length, a = m[0] / s.x + m[10] / s.z, b = m[8] / s.z - m[2] / s.x, h = Math.hypot(a, b); if (n < 5 || h < 1e-6) return;
+    weights[n - 2] = a / h - 1; weights[n - 1] = b / h;
   }
   // the drawn neck: Object3D.updateMatrix with the angles held to the range
   // (userData.tiltX / tiltZ: a DRAWN-only nod/tilt a holder lays over whatever
@@ -3873,8 +3887,8 @@
     const neck = mesh.parent;
     if (!on || !neck) { for (let i = 0; i < inf.length; i++) inf[i] = 0; return; }
     const L = NECK_LIMITS;
-    const w = hairSway(mesh, neck);
-    hairFollowInfluences(clampNeckValue(neck.rotation.y, -L.yaw, L.yaw) + w[18], clampNeckValue(neck.rotation.x, -L.ext, L.flex), inf); inf[6] = w[16]; inf[7] = w[17];
+    const w = hairSway(mesh, neck), nod = clampNeckValue(neck.rotation.x, -L.ext, L.flex), down = 0.85 * Math.min(0.5, Math.max(0, nod)) / SWAY.lift;      // (the chin down: the length does not stand off behind, it drops)
+    hairFollowInfluences(clampNeckValue(neck.rotation.y, -L.yaw, L.yaw) + w[18], nod, inf); inf[6] = w[16] - down; inf[7] = w[17] - down;
     // a painter that swapped the material in (crowd.js paint, heritage) must
     // still read the targets; the flag is harmless on any mesh without them
     const m = mesh.material;
@@ -6277,7 +6291,7 @@
     this._carry = this._carryHome = this._carryM = this._carryLook = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
-    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = undefined;
+    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = this._sqK = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
@@ -9250,10 +9264,13 @@
      AT A WALK AN ARM IS A PENDULUM THE SHOULDER KEEPS GOING: back further than it comes
      forward (20 degrees and 10), a little after the other leg, the elbow opening behind
      him and closing in front, the hand the last of all. (Written for a joint that follows
-     at 14 a second: see `lead` in the body half.) A run pumps bent elbows.
+     at 14 a second: see `lead` in the body half.)
+     A RUN: the elbow near a right angle and far behind him, never far in front; the hand
+     from his hip up to his breastbone and a little across; furthest ahead with the other
+     knee. The upper arm of a 5 m/s run goes 45 degrees back and 15 forward.
      A load (ch.loadKg, loadSide: entities/gait.js) hangs its arm straight and still and
      has him hold the other one out. */
-  const _aw = { mv: 0, wRun: 0, vr: 0, sprint: 0, pace: 0, lat: 0, back: 0, yawR: 0, dir: 1, walk: 0, sweep: 0, swA: 0, swE: 0, amp: 0, load: 0 };
+  const _aw = { mv: 0, wRun: 0, vr: 0, sprint: 0, pace: 0, lat: 0, back: 0, yawR: 0, dir: 1, walk: 0, runA: 0, runW: 0, mid: 0, swA: 0, swE: 0, amp: 0, load: 0 };
   function armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK) {
     const A = _aw, G = GT && ch._gv, M = G && G.M;
     A.mv = smooth01((speed - 0.08) / 0.38);
@@ -9264,9 +9281,10 @@
     A.dir = (1 - 0.45 * A.lat - 0.35 * A.back) * (1 - 0.38 * cb);
     A.walk = (1 - A.wRun) * (1 - 0.8 * aimK) * (1 - 0.65 * cb);
     const way = 1 - 2 * A.back, om = GB ? GB.w / 14 : 0;            // (backing up the swing is the other way)
-    A.sweep = sinP * way;
+    A.runA = way * (sinP * (0.82 - 0.57 * om) + cosP * (0.57 + 0.82 * om)); A.mid = 0.27 * (1 - A.back) * (1 - 0.6 * A.lat);
+    A.runW = Math.min(0.86, 0.24 + 0.062 * A.vr + 0.17 * A.sprint) * GA.armAmp * A.dir;
     A.swA = way * (sinP * (0.99 + 0.15 * om) + cosP * (0.99 * om - 0.15)); A.swE = way * (sinP * (0.85 + 0.52 * om) + cosP * (0.85 * om - 0.52));
-    A.amp = Math.min(0.42, 0.02 + 0.27 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
+    A.amp = Math.min(0.44, 0.02 + 0.30 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
     A.load = GT && GT.loadK ? GT.loadK(ch) : 0;
     return A;
   }
@@ -9274,23 +9292,25 @@
     const A = _aw, dt = _abDt, arm = sd > 0 ? ch.parts.la : ch.parts.ra, low = sd > 0 ? J.la : J.ra, mv = A.mv, wRun = A.wRun;
     const held = A.load > 0 ? A.load * (ch.loadSide ? ch.loadSide === sd ? 1 : -0.7 : 0) : 0, still = held > 0 ? 1 - 0.9 * Math.min(1, held * 2.5) : 1;
     const own = (sd > 0 ? GA.armL == null ? 1 : GA.armL : GA.armR == null ? 1 : GA.armR) * still;
-    const sweep = A.sweep * sd, amp = (sweep < 0 ? 0.58 + 0.20 * A.sprint : 0.50 + 0.18 * A.sprint) * wRun * GA.armAmp * A.dir;
-    const raw = sweep * amp * still + (sd * A.swA * A.amp + 0.13 * A.pace * A.walk) * own;
+    const raw = wRun * (sd * A.runA * A.runW * still + A.mid) + (sd * A.swA * A.amp + 0.18 * A.pace * A.walk) * own;
     const gd = GA.guard || 0, br = Math.sin(ch.breath * 1.9 + (sd > 0 ? 0 : 0.7)), fore = Math.max(0, -raw), aft = Math.max(0, raw);
     const pitch = -0.04 - ((ch.stoop || 0) + (GA.bend > 0 ? GA.bend * A.walk : 0)) * 0.85 * (1 - cb) - 0.18 * cb - 0.10 * A.lat * mv - 0.08 * A.back * mv;
     const x = (pitch + raw * mv + (1 - mv) * br * 0.013) * (1 - gd) - gd * 0.55;
     // off the ribs and the hips, a little more behind him; the outer arm flares in a sharp turn
-    const out = (ch.armOutZ != null ? ch.armOutZ : 0.105) - (0.04 - (GA.armOut || 0)) * A.pace * A.walk * mv + (0.055 + 0.035 * A.sprint) * wRun * mv +
+    const out = (ch.armOutZ != null ? ch.armOutZ : 0.105) - (0.04 - (GA.armOut || 0)) * A.pace * A.walk * mv + (0.075 + 0.035 * A.sprint) * wRun * mv +
       0.085 * cb + 0.065 * (A.lat + A.back * 0.5) * mv + gd * 0.85 + aft * mv * (0.045 + 0.045 * wRun) + mv * Math.max(0, -sd * A.yawR) * 0.020 + (1 - mv) * br * 0.006 + (held < 0 ? -0.55 * held : 0);
     // the forearm comes a little across him in front, it does not run on rails
-    const y = (0.07 + 0.07 * cb + 0.15 * mv * A.walk + mv * fore * (0.28 + 0.16 * wRun)) * (1 - gd);
+    const y = (0.07 + 0.07 * cb + mv * (0.15 * A.walk + 0.20 * wRun + fore * (0.28 + 0.62 * wRun))) * (1 - gd);
     arm.rotation.x = damp(arm.rotation.x, x, 14 * ease, dt);
     arm.rotation.y = damp(arm.rotation.y, -sd * y, 12 * ease, dt);
     arm.rotation.z = damp(arm.rotation.z, sd * out, 12 * ease, dt);
-    const base = (0.22 + 0.44 * cb) * (1 - mv) + ((0.25 + 0.13 * A.pace + 0.34 * cb + (GA.elbow || 0)) * (1 - wRun) + (1.14 + 0.16 * A.sprint) * wRun) * mv;
-    const fold = mv * wRun * (fore * 0.52 - aft * 0.14) + (1 - mv) * br * 0.015;
+    const base = (0.22 + 0.44 * cb) * (1 - mv) + ((0.25 + 0.13 * A.pace + 0.34 * cb + (GA.elbow || 0)) * (1 - wRun) + 1.62 * wRun) * mv;
+    const fold = mv * wRun * (fore * 1.25 - aft * 0.10) + (1 - mv) * br * 0.015;
     const bend = base + fold + gd * 0.55 - sd * A.swE * A.amp * 0.66 * mv * own;
     setElbow(low, -(held > 0 ? bend * still + 0.06 * (1 - still) : bend), 14 * ease);
+    // a runner's hands are half shut
+    const cap = arm.userData.cap, hold = cap && cap.userData.handPose, shut = wRun * mv;
+    if (hold === "relaxed" ? shut > 0.7 && !cap.userData._planted : hold === "hook28" && shut < 0.3) setBodyHandPose(ch, sd > 0 ? "l" : "r", shut > 0.5 ? "hook28" : "relaxed");
   }
   function animCharBody(ch, speed, dt) {
     _abDt = dt;
@@ -10697,7 +10717,7 @@
     // (not while he is getting on or sitting on a downed man: the player's
     // crouch flag is only there to bring the eye down, and the crouch pose
     // dropped his hips another 27 cm THROUGH the man he was kneeling on)
-    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch) ? 1 : 0, 12, dt);
+    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch === true) ? 1 : _pc && _pc.crouch ? _pc.crouch(ch) : 0, 12, dt);
     const cb = ch._cb;
     const hipAmp = (0.30 + 0.26 * norm + 0.16 * run2) * (1 - 0.35 * cb) * GA.hipAmp;
     const swing = sinP * hipAmp;
@@ -11053,7 +11073,7 @@
     // (a walk leans ~4 degrees, not the 7 it had; a run keeps its 12.5)
     // (...which every pace from a 3.4 m/s jog up shared: a jog leans ~7, a
     // flat sprint ~13; the start's extra lean is the measured acceleration's)
-    let leanTarget = (norm * 0.07 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
+    let leanTarget = (norm * 0.07 + runK * 0.045 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
     if (GB) leanTarget = leanTarget * (1 - 0.6 * aimK) + 0.05 * aimK + GB.lean;
     if (ch.stoop) leanTarget += ch.stoop * (1 - aimK) * (1 - cb) * (1 - 0.5 * run2);      // (bent by years of cold: CBZ.charGroom)
     // (as he carries himself when he walks, and half of it when he stands: CBZ.walkStyle)
@@ -11064,7 +11084,7 @@
     // foot): subtle at a walk, athletic twist at a sprint.
     // TURNING, his head is there first, then his shoulders, and the hips come after
     const yr = GB ? Math.max(-4, Math.min(4, ch._gv.yawRate)) * (1 - aimK) : 0, yTurn = Math.max(-0.20, Math.min(0.20, yr * 0.055));
-    const turnW = GB ? (0.074 * wkK * paceK + (0.09 + 0.02 * run2) * runK) * GA.yaw : 0;
+    const turnW = GB ? (0.074 * wkK * paceK + (0.13 + 0.03 * run2) * runK) * GA.yaw : 0;
     const yGait = (moving ? GB ? s10 * (1 - 2 * backK) * turnW : sinP * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw : 0) + yTurn;
     // the pelvis's own turn, relative to the chest: the hip of the leading leg
     // forward (see animChar). Not under a fight stance, a crouch or a raised gun.
@@ -11312,8 +11332,8 @@
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -0.02 + Math.sin(huT * 1.15 + seed) * 0.018, 9, dt);
         ch._huNeck = true;
       } else {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
-        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz : 0)) * 0.85, 14, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx * (1 - 1.5 * (GA.reel || 0)) : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz * (1 - 1.9 * (GA.reel || 0)) : 0)) * 0.85, GA.reel ? 4 : 14, dt);      // (a drunk's goes over after it)
         // (the shoulders turn under it: taken off again before the next step reads the neck)
         const hs = 0.88 * ch._hsT + 0.6 * (ch._jyD || 0);
         if (hs > 0.0005 || hs < -0.0005) { ch._hsY = -hs * (1 - Math.min(1, ch._mK || 0)); ch.neck.rotation.y += ch._hsY; }
