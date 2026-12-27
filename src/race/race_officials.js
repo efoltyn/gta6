@@ -195,8 +195,9 @@
     function bodyWork(e, st) {
       const j = st.body; if (st.t < JOBS.body * st.k) return;
       if (!j) { if (st.done && !st.idle) return; const q = bodyJob(e, st); st.idle = !q; if (q) { q.t0 = st.t + (st.jobs ? 0.7 : 0); q.t1 = q.t0 + q.secs * st.k; st.body = q; if (q.how !== "pull") say("mend", { e, how: q.how }); } return; }
+      const c = e.car, k = clamp((st.t - j.t0) / (j.t1 - j.t0), 0, 1), on = j.part && k > 0 && k < 1;
+      c.shoulder = on && j.how === "tape" ? smooth(k / 0.28) : 0; c.tug = on && j.how === "rip" ? Math.max(0, Math.sin((st.t - j.t0) * 5.6)) : 0;      // held up where it belongs; hauled at (race_car.js draws it)
       if (st.t < j.t1) return;
-      const c = e.car;
       if (j.how === "rip") { st.torn = S.world.take(j.part, c); if (j.part === "frontCover" && c.parts.splitter === 1) c.parts.splitter = 2; }
       c.repair(j.z, j.k); st.mended[j.z] = true; st.jobs++; st.body = null; st.idle = false;
     }
@@ -225,7 +226,7 @@
       // going: a car on the jack goes nowhere
       const wants = e.player && !e.driver ? gas : st.done && t > st.go + n.react;
       if (wants && !st.up && t > 0.25 && !(st.body && st.body.must)) {
-        for (let i = 0; i < 4; i++) if (st.left[i]) n.loose = i;
+        for (let i = 0; i < 4; i++) if (st.left[i]) n.loose = i; c.shoulder = c.tug = 0;
         n.looseT = 0; n.last = st; n.stops++; n.stop = null; n.mode = "out"; st.end = t; st.left[0] = st.left[1] = st.left[2] = st.left[3] = 0;
         n.pen = n.pen === "loose" ? null : n.pen;
         if (st.fresh[1] && st.fresh[0] && (!O.fastest || t < O.fastest)) O.fastest = t;

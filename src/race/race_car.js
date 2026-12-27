@@ -1368,11 +1368,12 @@
         if (s === 1) {
           const D = car.damage; if (!pt.hung) pt.hung = D.left > D.right + 0.05 ? 1 : D.right > D.left + 0.05 ? -1 : hash(L.number * 7 + k) > 0.5 ? 1 : -1;
           const w = Math.min(1, v / 45), fl = Math.sin(st.t * 43 + k) * 0.6 + Math.sin(st.t * 71) * 0.4, sd = pt.hung;
+          const lay = 1 - (car.shoulder || 0), tug = car.tug || 0;                                 // the man at it has it up, or by the end of it
           P3.position.copy(pt.center); P3.rotation.order = "YXZ";
-          if (pt.key === "splitter") { P3.rotation.set(0.02 * fl * w, 0, -sd * (0.066 + 0.012 * fl * w)); P3.position.y -= 0.012; }
+          if (pt.key === "splitter") { P3.rotation.set(0.02 * fl * w, 0, -sd * lay * (0.066 + 0.012 * fl * w)); P3.position.y -= 0.012 * lay; P3.position.z += 0.05 * tug; }
           else {                                                                                   // held at one side, the other swings out and down
-            const e = pt.key === "frontCover" ? 1 : -1, a = 0.20 + 0.10 * w + 0.05 * fl * w;
-            P3.rotation.set(e * 0.05 * fl * w, sd * e * a, -sd * 0.16); P3.position.x -= sd * 0.05; P3.position.y -= 0.09 - 0.02 * fl * w; P3.position.z += e * 0.10;
+            const e = pt.key === "frontCover" ? 1 : -1, a = (0.20 + 0.10 * w + 0.05 * fl * w) * lay + 0.16 * tug;
+            P3.rotation.set(e * 0.05 * fl * w, sd * e * a, -sd * 0.16 * lay); P3.position.x -= sd * 0.05 * lay; P3.position.y -= (0.09 - 0.02 * fl * w) * lay; P3.position.z += e * (0.10 * lay + 0.08 * tug);
           }
           continue;
         }
