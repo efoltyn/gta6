@@ -439,7 +439,7 @@
       const kidHere = isKid(a) !== isKid(best);
       let leader;
       if (kind === "family" && kidHere) leader = isKid(a) ? best : a;
-      else leader = (a.baseSpeed <= best.baseSpeed) ? a : best;
+      else { const at = CBZ.cityStroll || ((p) => p.baseSpeed); leader = at(a) <= at(best) ? a : best; }
       const other = leader === a ? best : a;
       const u = {
         kind: kind, rel: bestRel, leader: leader, members: [leader, other],
@@ -472,16 +472,24 @@
   //  STEERING — a move order, nothing more. peds.js's move() does the walk,
   //  the collision and the legs; we only say where the shoulder is.
   // ============================================================
-  // SHOULDER SPACING, and it is arithmetic rather than taste. CBZ.moves pushes
-  // two bodies apart only inside the sum of their radii plus a margin
-  // (0.32 + 0.32 + 0.18 = 0.82 m); two people walking in step have no closing
-  // speed, so its predictive half leaves them alone. Every slot sits outside
-  // that 0.82 m so the follower is never argued off the place we put him.
+  // SHOULDER TO SHOULDER: how far apart their middles are (a pair of shoulders is half
+  // a metre), and how far back the other one walks.
   const SPACING = {
-    couple:  { lat: 0.98, fwd: -0.10 },
-    family:  { lat: 0.86, fwd: -0.04 },   // closer: you are holding a child's hand
-    friends: { lat: 1.16, fwd: -0.22 },
+    couple:  { lat: 0.66, fwd: -0.06 },
+    family:  { lat: 0.62, fwd: -0.04 },   // closer: you are holding a child's hand
+    friends: { lat: 0.84, fwd: -0.16 },
   };
+  // somebody is coming (or stands) where the one at the leader's side would walk
+  function metOn(L, side, lat, rx, rz, fx, fz) {
+    if (!CBZ.cityNbrs) return false;
+    const n = CBZ.cityNbrs(L, true), N = CBZ.cityNbrs.list;
+    for (let i = 0; i < n; i++) {
+      const o = N[i]; if (!o || !o.pos || o._kinUnit && o._kinUnit === L._kinUnit) continue;
+      const x = o.pos.x - L.pos.x, z = o.pos.z - L.pos.z, al = x * fx + z * fz, q = (x * rx + z * rz) * side, mv = o._mv;
+      if (al > -0.5 && al < 4.5 && q > 0.05 && q < lat + 0.62 && (mv ? mv.vx * fx + mv.vz * fz : 0) < 0.5) return true;
+    }
+    return false;
+  }
   function driveUnit(u, dt) {
     const L = u.leader;
     // any member gone/claimed → the whole unit dissolves, cleanly, this frame.
@@ -507,8 +515,11 @@
       // slots alternate sides: 1 -> chosen side, 2 -> the other, 3 -> behind
       const side = (slot === 1) ? u.side : (slot === 2 ? -u.side : 0);
       const back = (slot >= 3) ? -1.15 : 0;
-      const tx = L.pos.x + rx * sp.lat * side + fx * (sp.fwd + back);
-      const tz = L.pos.z + rz * sp.lat * side + fz * (sp.fwd + back);
+      // SOMEBODY COMES TOWARD THEM ON HIS SIDE: he drops in behind, and comes up again when they are by
+      if (side && metOn(L, side, sp.lat, rx, rz, fx, fz)) m._kinFile = Math.min(1.6, (m._kinFile || 0) + dt * 2.6); else if (m._kinFile > 0) m._kinFile = Math.max(0, m._kinFile - dt * 1.1);
+      const file = Math.min(1, m._kinFile || 0), lat = sp.lat * side * (1 - 0.8 * file), fwd = sp.fwd + back - 0.78 * file * slot;
+      const tx = L.pos.x + rx * lat + fx * fwd;
+      const tz = L.pos.z + rz * lat + fz * fwd;
       const away = d2(m.pos.x, m.pos.z, L.pos.x, L.pos.z);
       if (away > LEASH * LEASH) { dropUnit(u, "leash"); return; }
       pace(m, u.pace);

@@ -143,7 +143,7 @@ function body(x, z, m, yaw) { return { pos: { x, y: 0, z }, r: 0.36, _bcMass: m 
   // no pass-through at any closing speed: two men run at each other along x
   let worst = 0;
   for (const v of [1, 3, 6.4, 9, 12]) {
-    const { HC, CBZ } = world();
+    const { HC, CBZ, BI } = world();
     const A = body(-3, 0, 78, Math.PI / 2), B = body(3, 0.05, 78, -Math.PI / 2);
     const dt = 1 / 12;
     let flipped = false;
@@ -152,17 +152,18 @@ function body(x, z, m, yaw) { return { pos: { x, y: 0, z }, r: 0.36, _bcMass: m 
       if (!B._stop) B.pos.x -= v * dt;
       HC.resolve([A, B], dt, { mode: "test", downed: false });
       HC.stepKicks(dt);
-      if (B.pos.x - A.pos.x < 0 && Math.abs(B.pos.z - A.pos.z) < 0.5) flipped = true;
-      worst = Math.max(worst, 0.72 - Math.hypot(B.pos.x - A.pos.x, B.pos.z - A.pos.z));
+      // (two trunks are 41 cm deep: whoever goes by nearer than that has gone through)
+      if (B.pos.x - A.pos.x < 0 && Math.abs(B.pos.z - A.pos.z) < 0.41) flipped = true;
+      worst = Math.max(worst, BI.gap(A, B) - Math.hypot(B.pos.x - A.pos.x, B.pos.z - A.pos.z));
     }
     ok(!flipped, `closing at ${v * 2} m/s (${v} each, 12 Hz, ${(v * dt).toFixed(2)} m a step): nobody passes through (stats ${JSON.stringify(HC.stats())})`);
     void CBZ;
   }
-  ok(worst < 0.4, `deepest end-of-pass overlap across all speeds: ${worst.toFixed(3)} m`);
+  ok(worst < 0.12, `deepest end-of-pass overlap across all speeds: ${worst.toFixed(3)} m`);
 }
 {
   // the player never ends a pass inside a man
-  const { HC, CBZ } = world();
+  const { HC, CBZ, BI } = world();
   const P = { _p: true, isPlayer: true, pos: CBZ.player.pos, r: 0.55 };
   const men = [];
   for (let i = 0; i < 8; i++) men.push(body(1 + (i % 4) * 0.8, -1.2 + Math.floor(i / 4) * 0.8, 70 + i * 6, 0));
@@ -172,7 +173,7 @@ function body(x, z, m, yaw) { return { pos: { x, y: 0, z }, r: 0.36, _bcMass: m 
     CBZ.player.pos.x += 2.0 * dt;          // walk straight into the group
     HC.resolve([P, ...men], dt, { mode: "test", downed: false });
     HC.stepKicks(dt);
-    for (const m of men) deep = Math.max(deep, 0.55 + 0.36 - Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z));
+    for (const m of men) deep = Math.max(deep, BI.gap(P, m) - Math.hypot(m.pos.x - P.pos.x, m.pos.z - P.pos.z));
   }
   ok(deep < 0.005, `walking into a group: never inside a man (max residual ${deep.toFixed(4)} m)`);
 }
@@ -191,7 +192,7 @@ function body(x, z, m, yaw) { return { pos: { x, y: 0, z }, r: 0.36, _bcMass: m 
 }
 {
   // a crowd pressing on one spot (a doorway, a queue) settles, it does not buzz
-  const { HC } = world();
+  const { HC, BI } = world();
   const crowd = [];
   for (let i = 0; i < 30; i++) crowd.push(body(Math.cos(i * 2.4) * (2 + i * 0.12), Math.sin(i * 2.4) * (2 + i * 0.12), 60 + (i * 7) % 50, 0));
   const dt = 1 / 60, prev = crowd.map((c) => ({ x: c.pos.x, z: c.pos.z }));
@@ -208,14 +209,14 @@ function body(x, z, m, yaw) { return { pos: { x, y: 0, z }, r: 0.36, _bcMass: m 
         jitter += Math.hypot(crowd[i].pos.x - prev[i].x, crowd[i].pos.z - prev[i].z); n++;
       }
       for (let i = 0; i < crowd.length; i++) for (let k = i + 1; k < crowd.length; k++) {
-        deepest = Math.max(deepest, 0.72 - Math.hypot(crowd[i].pos.x - crowd[k].pos.x, crowd[i].pos.z - crowd[k].pos.z));
+        deepest = Math.max(deepest, BI.gap(crowd[i], crowd[k]) - Math.hypot(crowd[i].pos.x - crowd[k].pos.x, crowd[i].pos.z - crowd[k].pos.z));
       }
     }
     for (let i = 0; i < crowd.length; i++) { prev[i].x = crowd[i].pos.x; prev[i].z = crowd[i].pos.z; }
   }
   const mean = jitter / n;
   ok(mean < 0.004, `30 people pressing on one spot, last 3 s: mean motion ${(mean * 1000).toFixed(2)} mm/frame (settled, no buzz)`);
-  ok(deepest < 0.3, `...and they stay bodies (deepest overlap ${deepest.toFixed(3)} m of 0.72)`);
+  ok(deepest < 0.1, `...and they stay bodies (deepest overlap ${deepest.toFixed(3)} m)`);
 }
 {
   // a sprint into a standing man's back through the solver puts him down

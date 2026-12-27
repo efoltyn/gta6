@@ -103,8 +103,9 @@
     gridRoutedCalls: 0, listRoutedCalls: 0, linearFallbackCalls: 0,
     candidatesVisited: 0, linearVisited: 0,
   };
-  const _nbrD2 = new Float32Array(8);
-  const _nbrO = new Array(8).fill(null);   // nearest live on-foot bodies, for CBZ.moves avoidance
+  const NBR_CAP = 12;
+  const _nbrD2 = new Float32Array(NBR_CAP);
+  const _nbrO = new Array(NBR_CAP).fill(null);   // nearest live on-foot bodies, for CBZ.moves avoidance
   // Flat Int32Array spatial hash with touched-bucket clearing (replaces Map-based
   // makeGrid rebuild churn in rebuildPedGrid / _collect / gatherNbrs).
   const PG_TBL = 1 << 13, PG_MASK = PG_TBL - 1, PG_INV = 1 / CELL;
@@ -3195,14 +3196,34 @@
     for (let i = 0; i < _eyes.length; i += 2) { const a = x - _eyes[i], b = z - _eyes[i + 1], d = a * a + b * b; if (d < m) m = d; }
     return m;
   }
+  /* HOW HE WALKS, AND HOW FAST WHEN NOTHING HURRIES HIM. baseSpeed (1.5 to 2.5 m/s) is what a body is good for: a flight, a
+     fight, a run to a policeman are multiples of it, and other files scale it. Strolled at, it had a whole town on the march.
+     A walk is the man's own (entities/gait.js walkStyle: his years, his weight, his shoes, his trade), near 1.3 m/s, a little
+     quicker for whoever is quick on his feet. */
+  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, soldier: 0, style: null, seed: 0 };
+  const TOUGH = { thug: 1, gangster: 1, mobster: 1, made: 1, security: 1, militant: 1 }, OFFICE = { professional: 1, exec: 1, official: 1, office: 1 }, TOIL = { worker: 1, laborer: 1 };
+  function strollOf(ped) {
+    const ch = ped.char, WS = CBZ.walkStyle, b = ped.baseSpeed || 1.5;
+    if (!WS || !ch || !ch.parts) return b;
+    if (ch._wsWho !== ped) {
+      const h = roleHash(ped, 0x3A1C), t = ped.archetype;
+      _wf.age = ped.ageYears || 0; _wf.seed = h * 1000;
+      _wf.soldier = ped.milRank || t === "military" || t === "soldier" ? 1 : 0;
+      _wf.tough = ped.gang || TOUGH[t] ? 0.4 + h * 0.6 : ped.aggr > 0.8 ? 0.6 : 0;
+      _wf.tired = ped.vagrant || t === "vagrant" || t === "tweaker" || ped.drugUser && h < 0.6 || TOIL[t] && h < 0.4 ? 0.8 : 0;
+      _wf.posh = ped.affluent ? 0.8 : OFFICE[t] ? 0.4 + h * 0.4 : 0; _wf.hurry = OFFICE[t] && h < 0.45 ? 1 : 0;
+      _wf.style = t === "tourist" ? "amble" : null;
+      WS.know(ch, _wf); ch._wsWho = ped;
+    }
+    return Math.min(b, WS.pace(ch) * (ped.child ? 1 : 0.55 + 0.225 * b));
+  }
+  CBZ.cityStroll = strollOf;
   // the pace a record walks at: only a body that was walking an errand
   const REC_WALK = { walk: 1, wander: 1 };
   function recPace(p) {
     if (!REC_WALK[p.state] || p.vendor || p.staffPost || p._occupySrc || p._occupyGarrison || p._post || p.guard) return 0;
     if (p.char && p.char.sitting) return 0;
-    let s = p.baseSpeed || 1.5;
-    if (p._role === "jogger") s *= 1.5;
-    return s;
+    return p._role === "jogger" ? (p.baseSpeed || 1.5) * 1.5 : strollOf(p);
   }
   function recFill(p, k, cls) {
     rX[k] = p.pos.x; rZ[k] = p.pos.z;
@@ -7774,24 +7795,33 @@
   }
 
   // NEIGHBOUR GATHER for CBZ.moves' predictive avoidance (alloc-free): the
-  // nearest NBR_CAP live, on-foot bodies around `ped` from the per-frame ped
-  // grid (3x3 cells), nearest first, into the shared _nbrO array. The motor
-  // reads each one's pos and its own motor velocity (`_mv`), so two walkers
-  // see where the other is GOING, not only where he is. A calm walker also
-  // counts the player as a body to pass (he has no motor: a standing man).
+  // nearest NBR_CAP live, on-foot bodies, 3.5 m all round `ped` and 7 m the way
+  // he is walking (people see each other that far off, and step aside early and
+  // little), from the per-frame ped grid, nearest first, into the shared _nbrO
+  // array. The motor reads each one's pos and its own motor velocity (`_mv`), so
+  // two walkers see where the other is GOING, not only where he is. A calm
+  // walker also counts the player as a body to pass.
   // The shared array is safe: move() consumes it inside the same call.
-  const NBR_CAP = 8, NBR_R2 = 3.5 * 3.5;
+  const NBR_R2 = 3.5 * 3.5, NBR_SEE = 7, NBR_WIDE = 2.4;
   const _nbrRows = [];
+  let _nbHX = 0, _nbHZ = 0;
+  function inSight(ox, oz, od2) {
+    if (od2 <= NBR_R2) return true;
+    return od2 < NBR_SEE * NBR_SEE && ox * _nbHX + oz * _nbHZ > 0 && Math.abs(ox * _nbHZ - oz * _nbHX) < NBR_WIDE;
+  }
   // the same for whoever walks by a mover of his own (an officer, a medic): cityNbrs(who, countYou, theOneHeIsGoingTo) -> how many, in cityNbrs.list
   CBZ.cityNbrs = function (a, withPlayer, skip) { return gatherNbrs(a, withPlayer, skip); };
   CBZ.cityNbrs.list = _nbrO;
   function gatherNbrs(ped, withPlayer, skip) {
     let n = 0; const mates = ped.moveOrder && ped.moveOrder._street ? ped.cliqueId : null;
+    { const mv = ped._mv, v = mv ? Math.hypot(mv.vx, mv.vz) : 0; if (v > 0.3) { _nbHX = mv.vx / v; _nbHZ = mv.vz / v; } else _nbHX = _nbHZ = 0; }
     if (_pedGrid) {
-      const gx = Math.floor(ped.pos.x * PG_INV) | 0, gz = Math.floor(ped.pos.z * PG_INV) | 0;
+      const px = ped.pos.x, pz = ped.pos.z, ex = _nbHX * NBR_SEE, ez = _nbHZ * NBR_SEE;
+      const gx0 = Math.floor((px + Math.min(-3.5, ex)) * PG_INV) | 0, gx1 = Math.floor((px + Math.max(3.5, ex)) * PG_INV) | 0;
+      const gz0 = Math.floor((pz + Math.min(-3.5, ez)) * PG_INV) | 0, gz1 = Math.floor((pz + Math.max(3.5, ez)) * PG_INV) | 0;
       let qid = (_pgQid = (_pgQid + 1) | 0);
       if (qid === 0) { _pgBStamp.fill(0); qid = _pgQid = 1; }
-      for (let cx = gx - 1; cx <= gx + 1; cx++) for (let cz = gz - 1; cz <= gz + 1; cz++) {
+      for (let cx = gx0; cx <= gx1; cx++) for (let cz = gz0; cz <= gz1; cz++) {
         const k = ((Math.imul(cx, 73856093) ^ Math.imul(cz, 19349663)) >>> 0) & PG_MASK;
         if (_pgBStamp[k] === qid) continue;
         _pgBStamp[k] = qid;
@@ -7802,8 +7832,9 @@
           // (the man he is going FOR is a goal, not an obstacle to pass)
           if (o === ped || o === ped.rage || o === skip || o.dead || o.inCar || o._parked || o.enterT > 0) continue;
           const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz;
+          if (ped._kinUnit && o._kinUnit === ped._kinUnit && od2 > 0.25) continue;      // (whoever walks at his side: city/kinship.js)
           if (mates && od2 > 0.3 && o.cliqueId === mates && o.moveOrder && o.moveOrder._street) continue;      // (his own group: each has his place in it, streetlife.js; only out of each other's shoulders)
-          if (od2 > NBR_R2 || od2 < 0.0004) continue;
+          if (od2 < 0.0004 || !inSight(ox, oz, od2)) continue;
           // keep the closest N (bounded insertion, no allocation, spawn order irrelevant)
           let at;
           if (n < NBR_CAP) { at = n; n++; }
@@ -7818,16 +7849,16 @@
     }
     // (officers are on a list of their own: they and the town walked through each other)
     { const L = CBZ.cityCops; if (L) for (let i = 0; i < L.length && n < NBR_CAP; i++) { const o = L[i]; if (o === ped || o === skip || o === ped.rage || !o.pos || o.dead || o.inCar || o.enterT > 0) continue;
-      const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz; if (od2 < NBR_R2 && od2 > 0.0004) { _nbrO[n] = o; _nbrD2[n] = od2; n++; } } }
+      const ox = o.pos.x - ped.pos.x, oz = o.pos.z - ped.pos.z, od2 = ox * ox + oz * oz; if (od2 > 0.0004 && inSight(ox, oz, od2)) { _nbrO[n] = o; _nbrD2[n] = od2; n++; } } }
     // (and whoever of the crowd is drawn by the card: people he walks past, not through)
     if (withPlayer && !mates && !(ped._heldT < 0) && n < NBR_CAP && CBZ.crowds && CBZ.crowds.near) {
-      const L = CBZ.crowds.near(ped.pos.x, ped.pos.z, 2.4, _nbrRows);
+      const L = CBZ.crowds.near(ped.pos.x + _nbHX * 1.8, ped.pos.z + _nbHZ * 1.8, 3.4, _nbrRows);
       for (let i = 0; i < L.length && n < NBR_CAP; i++) { _nbrO[n] = L[i]; _nbrD2[n] = 1; n++; }
     }
     const P = withPlayer && CBZ.player;   // (callers pass it only for calm strollers)
     if (P && !P.dead && !P.driving && P.pos && n < NBR_CAP) {
       const ox = P.pos.x - ped.pos.x, oz = P.pos.z - ped.pos.z;
-      if (ox * ox + oz * oz < NBR_R2) { _nbrO[n] = P; _nbrD2[n] = ox * ox + oz * oz; n++; }
+      if (inSight(ox, oz, ox * ox + oz * oz)) { _nbrO[n] = P; _nbrD2[n] = ox * ox + oz * oz; n++; }
     }
     return n;
   }
@@ -8736,7 +8767,7 @@
     // case). This is what eases the arms back down when you look away / walk off.
     if (surrendering) ped.poseHandsUp = true;
     else if (ped.poseHandsUp && !ped._covered) ped.poseHandsUp = false;
-    let spd = ped.baseSpeed;
+    let spd = st === "walk" || st === "wander" ? strollOf(ped) : ped.baseSpeed;
     if (st === "flee") spd = ped.baseSpeed * 2.2;
     else if (ped.reportState === "run") spd = ped.baseSpeed * 2.0;   // sprint to the cop to snitch
     else if (st === "fight" || st === "confront") spd = ped.baseSpeed * 1.7;
@@ -8745,7 +8776,7 @@
     if (ped.drugUser && ped.erratic > 0 && spd > 0) spd *= 1 + ped.erratic * 0.16;
     // a jogger keeps a brisk clip on its normal walk (derived from the role, so it
     // costs nothing to clean up — never persisted onto baseSpeed).
-    if (spd > 0 && (st === "walk" || st === "wander") && ped._role === "jogger") spd *= 1.5;
+    if (spd > 0 && (st === "walk" || st === "wander") && ped._role === "jogger") spd = ped.baseSpeed * 1.5;
     // a shot leg, blood gone, still groggy from a knockout (systems/vitals.js)
     if (spd > 0 && ped._vt && CBZ.vitals) spd *= CBZ.vitals.speedMul(ped);
     if (spd > 0 && CBZ.smokeLungs && CBZ.smokeLungs.n > 0) spd *= CBZ.smokeLungs.slow(ped);      // blind and coughing (systems/smokelungs.js)
@@ -8760,7 +8791,7 @@
     // of leaves at a brisker walk or a hurry, not a sprint, for a few seconds
     if (ped._vHurryT > 0) {
       ped._vHurryT -= dt;
-      if (spd > 0 && (st === "walk" || st === "wander")) spd = ped.baseSpeed * (ped._vHurryMul || 1.3);
+      if (spd > 0 && (st === "walk" || st === "wander")) spd *= 1.12 * (ped._vHurryMul || 1.3);
     }
 
     // ---- engagement ---------------------------------------------------------
