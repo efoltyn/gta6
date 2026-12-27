@@ -236,7 +236,7 @@
       pts[P.Lip] = [q.hw - lerp(0.052, 0.010, q.a), q.base];
       pts[P.R] = [q.hw + lerp(S.sillOut != null ? S.sillOut : -0.012, lip, q.a), q.base + r];
       const over = S.archTrim ? sstep((z - zF - Ra * 0.8) / 0.12) + sstep((zR - Ra * 0.8 - z) / 0.12) : 0;      // (its cladding runs on round the bumpers)
-      let yF = Math.max(lerp(q.yb, q.yS, lerp(0.44, S.cladEnd || 0.27, Math.min(1, over))), q.inArch ? q.base + clad : 0);
+      let yF = S.archTrim && q.inArch ? q.base + clad : Math.max(lerp(q.yb, q.yS, lerp(0.44, S.cladEnd || 0.27, Math.min(1, over))), q.inArch ? q.base + clad : 0);      // (its cladding is one width all the way down the arch)
       if (S.duct && z > S.duct.z0 - 0.02) yF = Math.max(yF, lerp(yF, yM - 0.05, sstep((z - S.duct.z0) / (S.duct.z1 - S.duct.z0)) * sstep((S.duct.z1 + 0.45 - z) / 0.4)));
       yF = Math.min(yF, yM - 0.012);
       pts[P.F] = [q.hw - dish * (1 - q.bm) + (S.archTrim ? lip * q.a * 0.8 : 0), yF];
@@ -327,7 +327,7 @@
       const yb = S.yB;
       const s0 = clamp((yb - S.wheelR) / SH.Ra, -0.99, 0.99);
       const th0 = Math.asin(s0);
-      const n = S.street ? 16 : 10;
+      const n = S.street ? 20 : 10;
       for (let i = 0; i <= n; i++) {
         const th = th0 + (Math.PI - 2 * th0) * i / n;
         hard.push(wz + SH.Ra * Math.cos(th));

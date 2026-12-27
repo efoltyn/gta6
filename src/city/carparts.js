@@ -599,7 +599,7 @@
   }
   // a rectangular cell in lamp space (amber segment, reverse lamp, LED cell)
   function cell(root, ctx, F, f0, f1, g0, g1, off, mat) {
-    addGeo(root, skinPatch(ctx, F.end, quadMap(F.P(f0, g0), F.P(f1, g0), F.P(f1, g1), F.P(f0, g1)), 2, 1, off), mat);
+    addGeo(root, skinPatch(ctx, F.end, quadMap(F.P(f0, g0), F.P(f1, g0), F.P(f1, g1), F.P(f0, g1)), 3, 1, off), mat);
   }
   // a projector: a chrome reflector bowl (concave), a black barrel ring, a dark
   // glass eye with the light in the middle of it; `halo` adds a lit ring round it
@@ -639,14 +639,14 @@
      an amber indicator and a white reverse cell, the clear lens on top. */
   function tailLamp(root, ctx, o) {
     clampOuter(ctx, -1, o);
-    const F = lampFrame(o, -1), D = o.depth || (ctx.rz ? 0.013 : 0.018);
+    const F = lampFrame(o, -1), D = o.depth || (ctx.rz ? 0.016 : 0.018), up = ctx.rz ? 0.004 : 0;
     const nu = Math.max(8, Math.min(18, Math.ceil(F.len / 0.03)));
-    addGeo(root, skinPatch(ctx, -1, F.map, nu, 2, ctx.rz ? 0.006 : 0.004), tailLens());
+    addGeo(root, skinPatch(ctx, -1, F.map, nu, 4, 0.004 + up), tailLens());
     addGeo(root, wallGeo(ctx, -1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.007 }), blackM());
     const t = o.t || Math.max(0.014, Math.min(0.03, F.hMin * 0.2));
-    (o.lit || []).forEach(function (pl) { stroke(root, ctx, -1, pl.map((q) => F.P(q[0], q[1])), t, 0.009, tail()); });
-    if (o.amber) cell(root, ctx, F, o.amber[0], o.amber[1], o.amber[2], o.amber[3], 0.007, amber());
-    if (o.rev) cell(root, ctx, F, o.rev[0], o.rev[1], o.rev[2], o.rev[3], 0.007, reverseM());
+    (o.lit || []).forEach(function (pl) { stroke(root, ctx, -1, pl.map((q) => F.P(q[0], q[1])), t, 0.009 + up, tail()); });
+    if (o.amber) cell(root, ctx, F, o.amber[0], o.amber[1], o.amber[2], o.amber[3], 0.007 + up, amber());
+    if (o.rev) cell(root, ctx, F, o.rev[0], o.rev[1], o.rev[2], o.rev[3], 0.007 + up, reverseM());
     addGeo(root, skinPatch(ctx, -1, F.map, nu, 2, dome(D, 0.004)), lensM());
   }
   // lit shapes in lamp space for the tails
@@ -1350,7 +1350,7 @@
   }
   // the brow of a hatchback: the roof runs on over the backlight, the third brake lamp in its edge
   function roofLip(root, S, mat, o) {
-    o = o || {}; const K = shellTop(S), z0 = S.zRoofR, w = K.sec(z0).pts[K.P.R1][0] * 0.99, d = o.d || 0.17, e = (x) => 1 - Math.pow(Math.abs(x) / w, 4) * 0.35;
+    o = o || {}; const K = shellTop(S), z0 = S.zRoofR, w = K.sec(z0).pts[K.P.R1][0] * 0.95, d = o.d || 0.17, e = (x) => 1 - Math.pow(Math.abs(x) / w, 4) * 0.35;
     const y0 = (x) => K.at(x, z0 + 0.045)[1], fall = (K.at(0, z0 + 0.045)[1] - K.at(0, z0 + 0.3)[1]) / 0.255;
     const T = (x) => [[0.045, 0.002], [0, 0.010], [-d * 0.5 * e(x), 0.013], [-d * e(x), 0.006]].map((q) => [x, y0(x) + (0.045 - q[0]) * Math.min(0, fall) * 0.7 + q[1], z0 + q[0]]);
     const U = (x) => [[0.045, -0.006], [0, -0.012], [-d * 0.5 * e(x), -0.022], [-d * e(x), -0.020]].map((q) => [x, y0(x) + (0.045 - q[0]) * Math.min(0, fall) * 0.7 + q[1], z0 + q[0] + (q[0] < -0.1 ? 0.010 : 0)]);

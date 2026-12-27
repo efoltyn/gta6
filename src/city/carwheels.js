@@ -194,6 +194,29 @@
   }
 
   const lerpN = (a, b, t) => a + (b - a) * t;
+  /* A CAST SPOKE: an arm that narrows at its waist, dives in a curve from the hub
+     to the lip and has its two front edges broken, so they draw a line of light.
+     w and y: at the hub, half way, at the lip. n: pieces. 10 triangles a piece,
+     2 where `inlay` (only the front: a pocket milled into another arm). */
+  function arm(acc, o, col, ch, side, sideCh) {
+    const n = o.n || 2, bend = (q, u) => q[0] * (1 - u) * (1 - u) + 2 * (2 * q[1] - (q[0] + q[2]) / 2) * u * (1 - u) + q[2] * u * u, S = [];
+    for (let i = 0; i <= n; i++) {
+      const u = lerpN(o.u0 || 0, 1, i / n), r = lerpN(o.r0, o.r1, u), a = lerpN(o.a0, o.a1, o.ease ? Math.pow(u, o.ease) : u), hw = bend(o.w, u) / 2, y = bend(o.y, u), e = 0.02;
+      const dy = (bend(o.y, u + e) - bend(o.y, u - e)) / (2 * e * (o.r1 - o.r0)), l = Math.hypot(dy, 1), c = Math.cos(a), s = Math.sin(a), k = Math.min(hw * 0.4, o.chamfer || 0.0045);
+      const at = (d, yy) => [r * c - s * d, yy, r * s + c * d], nf = [-dy / l * c, 1 / l, -dy / l * s];
+      S.push({ fl: at(-hw + k, y), fr: at(hw - k, y), cl: at(-hw, y - k * 1.2), cr: at(hw, y - k * 1.2), bl: at(-hw * 1.06, y - o.t), br: at(hw * 1.06, y - o.t), n: nf, tl: [s, 0, -c], tr: [-s, 0, c], el: at(-hw, y), er: at(hw, y) });
+    }
+    const mix = (a, b) => { const v = [a[0] + b[0], a[1] + b[1], a[2] + b[2]], l = Math.hypot(v[0], v[1], v[2]); return [v[0] / l, v[1] / l, v[2] / l]; };
+    for (let i = 0; i < n; i++) {
+      const A = S[i], B = S[i + 1];
+      if (o.inlay) { quadN(acc, A.el, B.el, B.er, A.er, A.n, B.n, B.n, A.n, col, ch); continue; }
+      quadN(acc, A.fl, B.fl, B.fr, A.fr, A.n, B.n, B.n, A.n, col, ch);
+      quadN(acc, A.cl, B.cl, B.fl, A.fl, mix(A.n, A.tl), mix(B.n, B.tl), mix(B.n, B.tl), mix(A.n, A.tl), col, ch);
+      quadN(acc, A.fr, B.fr, B.cr, A.cr, mix(A.n, A.tr), mix(B.n, B.tr), mix(B.n, B.tr), mix(A.n, A.tr), col, ch);
+      quadN(acc, A.bl, B.bl, B.cl, A.cl, A.tl, B.tl, B.tl, A.tl, side, sideCh);
+      quadN(acc, A.cr, B.cr, B.br, A.br, A.tr, B.tr, B.tr, A.tr, side, sideCh);
+    }
+  }
   function pt(r, y, col, ch, crease) { return { r: r, y: y, col: col, ch: ch, crease: !!crease }; }
 
   // one quad with per-corner normals (winding fixed by Acc.tri)
@@ -210,7 +233,8 @@
      into N blocks by transverse slots, a circumferential GROOVE inside each,
      and a continuous CENTRE RIB. The slots lean (a V, mirrored across the
      centreline, so the tyre is directional like a real performance tread)
-     and the two shoulders are staggered half a pitch. Every slot and groove
+     as on a road tyre of today only the OUTBOARD shoulder is cut: the inboard one,
+     which nobody sees but a man under the car, runs through. Every slot and groove
      floor sits at R - g and is groove-dark; the block walls are cut square.
      At each tread edge a cap closes the lane down to R - g, so the shoulder
      roll (a coarser lathe that starts a hair below R) meets the blocks as a
@@ -226,6 +250,16 @@
       const ph = side > 0 ? 0.5 : 0;
       const yin = side * b, yout = side * e, ygr = side * c;
       const nIn = side > 0 ? NYm : NY, nOut = side > 0 ? NY : NYm;   // face the groove / face out
+      if (side < 0) {
+        for (let k = 0; k < N; k++) {
+          const a0 = k * pitch, a1 = a0 + pitch, n0 = NR(a0), n1 = NR(a1);
+          quadN(acc, P(R, a0, yin), P(R, a1, yin), P(R, a1, yout), P(R, a0, yout), n0, n1, n1, n0, T, CH.tread);
+          quadN(acc, P(rg, a0, ygr), P(rg, a1, ygr), P(rg, a1, yin), P(rg, a0, yin), n0, n1, n1, n0, G, CH.groove);
+          acc.quadFlat(P(rg, a0, yin), P(rg, a1, yin), P(R, a1, yin), P(R, a0, yin), nIn, Wl, CH.groove);
+          acc.quadFlat(P(rg, a0, yout), P(rg, a1, yout), P(R, a1, yout), P(R, a0, yout), nOut, T, CH.tread);
+        }
+        continue;
+      }
       for (let k = 0; k < N; k++) {
         // the lean runs from the rib edge (ygr) out to the tread edge, so a
         // slot floor and the groove floor beside it are ONE straight quad
@@ -273,7 +307,7 @@
     sixlug:  { face: 0.40, lugs: 6, metal: "alloy", twoTone: true },
     steel:   { face: 0.30, lugs: 4, metal: "steel" },
     aero:    { face: 0.62, lugs: 0, metal: "alloy" },
-    wire:    { face: 0.02, lugs: 0, metal: "chrome" },
+    wire:    { face: 0.02, lugs: 0, metal: "chrome", white: true },                              // (on whitewalls)
     cover:   { face: 0.55, lugs: 0, metal: "steel" },                                             // a steel wheel under a plastic trim, silver once
     fine:    { face: 0.50, lugs: 5, metal: "alloy", twoTone: true, silver: true, drilled: true },                // the Kanzler's: two dozen thin ones, turned bright
     wye:     { face: 0.52, lugs: 0, metal: "alloy", twoTone: true, drilled: true, lock: true },     // the Falcone's: five Ys and one nut
@@ -282,7 +316,7 @@
     wire48:  { face: 0.10, lugs: 0, metal: "chrome", silver: true },                                  // the Lido's: four dozen spokes and an eared nut
     mono:    { face: 0.48, lugs: 5, metal: "alloy", twoTone: true, silver: true },                   // the Massiv's: five blocks one could stand on
   };
-  const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
+  const SEG_SIDE = 24, SEG_RIM = 28, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
   function rotorFrame(W, st) {
@@ -361,6 +395,7 @@
     } else {
       out.push(pt(rr + 0.16 * s, 0.97 * h, Sd, CH.side));
     }
+    if (st.white) { const w = rgb(0xe9e6dd); out[3] = pt(rr + 0.66 * s, 1.00 * h, w, CH.side, true); out[4] = pt(rr + 0.26 * s, 1.00 * h, Sd, CH.side, true); }
     out.push(pt(rr * 1.065, 0.90 * h, Sd, CH.side));
     out.push(pt(rr, 0.80 * h, Sd, CH.side));
     // sidewall rings: only as many as the tread-edge caps can hide the chord
@@ -493,13 +528,29 @@
     } else if (S === "fine") {
       for (let i = 0; i < 24; i++) { const a = i / 24 * Math.PI * 2; spoke(acc, { a0: a, a1: a, r0: s0, r1: s1, w0: rr * 0.050, w1: rr * 0.078, yf0: yH + 0.004, yf1: yF, t: t * 0.8, caps: false, back: false, sideCol: flankC, sideCh: flankCh }, faceC, faceCh); }
       lathe(acc, [pt(rr * 0.985, yF - 0.004, faceC, faceCh), pt(rr * 0.93, yF + 0.006, faceC, faceCh)], SEG_RIM);
-    } else if (S === "sport5") spokes(5, rr * 0.22, rr * 0.30, 0);
-    else if (S === "twin10") { spokes(5, rr * 0.09, rr * 0.12, 0, { phase: -0.13 }); spokes(5, rr * 0.09, rr * 0.12, 0, { phase: 0.13 }); }
-    else if (S === "turbine") spokes(10, rr * 0.10, rr * 0.17, 0.50);
-    else if (S === "sixlug") spokes(6, rr * 0.24, rr * 0.28, 0, { t: t * 1.25 });
-    else if (S === "mesh") {
-      spokes(6, rr * 0.07, rr * 0.08, 0.55);
-      spokes(6, rr * 0.07, rr * 0.08, -0.55, { dy: -0.006 });     // the cross family sits a hair behind
+    } else if (S === "sport5" || S === "sixlug") {
+      // broad cast arms, each with a pocket milled down its middle
+      const k6 = S === "sixlug", n = k6 ? 6 : 5;
+      for (let i = 0; i < n; i++) {
+        const a = i / n * Math.PI * 2, w = k6 ? [0.32, 0.23, 0.33] : [0.33, 0.21, 0.33], y = [yH, lerpN(yH, yF, 0.72), yF];
+        arm(acc, { a0: a, a1: a, r0: s0, r1: s1, w: w.map((v) => v * rr), y: y, t: t * 1.2, n: 3 }, faceC, faceCh, flankC, flankCh);
+        arm(acc, { a0: a, a1: a, r0: s0, r1: s1 - rr * 0.06, w: [0.07 * rr, 0.075 * rr, 0.17 * rr], y: y.map((v) => v + 0.0012), t: 0, n: 2, u0: 0.24, inlay: true }, COL.pocket, CH.pocket);
+      }
+    } else if (S === "twin10") {
+      // five pairs that part on their way out, hollowed towards the lip
+      for (let i = 0; i < 5; i++) for (const k of [-1, 1]) {
+        const a = i / 5 * Math.PI * 2;
+        arm(acc, { a0: a + k * 0.17, a1: a + k * 0.215, r0: s0, r1: s1, w: [0.13 * rr, 0.095 * rr, 0.15 * rr], y: [yH, lerpN(yH, yF, 0.8), yF], t: t, n: 3 }, faceC, faceCh, flankC, flankCh);
+      }
+    } else if (S === "turbine") {
+      for (let i = 0; i < 11; i++) { const a = i / 11 * Math.PI * 2; arm(acc, { a0: a, a1: a + 0.52, ease: 1.5, r0: s0, r1: s1, w: [0.10 * rr, 0.095 * rr, 0.19 * rr], y: [yH, lerpN(yH, yF, 0.7), yF], t: t, n: 3 }, faceC, faceCh, flankC, flankCh); }
+    } else if (S === "mesh") {
+      // ten thin stems that fork before the lip
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, rj = rr * 0.60, yj = lerpN(yH, yF, 0.72);
+        arm(acc, { a0: a, a1: a, r0: s0, r1: rj, w: [0.105 * rr, 0.08 * rr, 0.085 * rr], y: [yH, lerpN(yH, yj, 0.65), yj], t: t, n: 1 }, faceC, faceCh, flankC, flankCh);
+        for (const k of [-1, 1]) arm(acc, { a0: a + k * 0.03, a1: a + k * 0.165, r0: rj - rr * 0.02, r1: s1, w: [0.06 * rr, 0.055 * rr, 0.075 * rr], y: [yj, lerpN(yj, yF, 0.6), yF], t: t, n: 1 }, faceC, faceCh, flankC, flankCh);
+      }
     } else if (S === "wire") {
       // laced: 20 thin chrome wires, alternate lean, from a proud hub to a sunk lip
       for (let i = 0; i < 20; i++) {
@@ -524,9 +575,13 @@
           COL.steel, CH.satin);
       }
     } else if (S === "aero") {
-      // flush aero cover over a five-fin face
-      lathe(acc, [pt(barrelIn, yF - 0.012, COL.aero, CH.gloss), pt(rr * 0.86, yF, COL.aero, CH.gloss), pt(rHub, yH - 0.002, COL.aero, CH.gloss)], SEG_RIM);
-      spokes(5, rr * 0.05, rr * 0.07, 0.2, { t: 0.012, dy: 0.008, back: false, col: COL.face, ch: CH.face });
+      // a flush dark cover with ten swept blades turned bright, and a slot for the brakes before each
+      lathe(acc, [pt(barrelIn, yF - 0.014, COL.aero, CH.gloss), pt(rr * 0.80, yF - 0.004, COL.aero, CH.gloss), pt(rHub, yH - 0.006, COL.aero, CH.gloss)], SEG_RIM);
+      for (let i = 0; i < 10; i++) {
+        const a = i / 10 * Math.PI * 2, y = [yH + 0.002, lerpN(yH, yF, 0.4) + 0.007, yF + 0.004];
+        arm(acc, { a0: a, a1: a + 0.40, ease: 1.6, r0: s0, r1: s1, w: [0.05 * rr, 0.085 * rr, 0.17 * rr], y: y, t: 0.016, n: 3 }, COL.face, CH.face, COL.aero, CH.gloss);
+        arm(acc, { a0: a - 0.13, a1: a + 0.15, ease: 1.6, r0: rr * 0.60, r1: rr * 0.90, w: [0.03 * rr, 0.10 * rr, 0.13 * rr], y: [yF - 0.0015, yF + 0.0008, yF - 0.0025], t: 0, n: 1, inlay: true }, COL.hole, CH.groove);
+      }
     }
     return acc.geometry(R, W);
   }

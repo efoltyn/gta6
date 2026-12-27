@@ -285,8 +285,8 @@
       m.envMapIntensity = P.envMapIntensity; m.clearcoatRoughness = P.clearcoatRoughness;
       if (kind === "pearl") {
         paintColor(hex).getHSL(_ph);
-        if (_ph.s < 0.12) _pc.setHSL(0.11, 0.55, 0.62); else _pc.setHSL((_ph.h + 0.10) % 1, _ph.s, Math.min(0.62, _ph.l * 1.25 + 0.06));
-        m._pearlU.value.set(_pc.r, _pc.g, _pc.b, _ph.s < 0.12 ? 0.45 : 0.8); m._flakeU.value = 0.35;
+        if (_ph.s < 0.12) _pc.setHSL(0.11, 0.55, 0.62); else _pc.setHSL((_ph.h + 0.055) % 1, _ph.s, Math.min(0.62, _ph.l * 1.25 + 0.06));
+        m._pearlU.value.set(_pc.r, _pc.g, _pc.b, _ph.s < 0.12 ? 0.45 : 0.6); m._flakeU.value = 0.35;
       }
     }
     m._metallic = kind === "metallic"; m._paintKind = kind;
