@@ -83,6 +83,12 @@
   function like(id, n) { const m = mem(id); m.like = clamp((m.like || 0) + n, -10, 10); return m.like; }
   function knows(id, tag, set) { const m = mem(id); if (!m.t) m.t = {}; if (set !== undefined) { if (set === null) delete m.t[tag]; else m.t[tag] = set; } return m.t[tag]; }
 
+  // what you owe somebody besides Amos's timber: for what he saw you take
+  function debt(id, add) { const n = (knows(id, "debt") | 0) + (add | 0); if (add) knows(id, "debt", n > 0 ? n : null); return Math.max(0, n); }
+  function settle(p) {
+    const n = debt(p.id); return n ? { label: "Pay $" + n, go: function () { if (!pay(n)) { say(p, "All of it.", { act: "refuse" }); return; } debt(p.id, -n); like(p.id, 3); say(p, "Do not do it again.", { act: "tell" }); save("debt"); } } : null;
+  }
+
   // what you left standing about on this island is still there when you come back
   function keepLoose() {
     if (!live) return;                                  // (the island the things stand on: on the way out the arena is already the next one, or the sea)
@@ -215,7 +221,7 @@
       try { r = p.it.next(dt); } catch (e) { console.error("[isles folk " + p.id + "]", e); p.it = null; p.off = 20; continue; }
       if (r.done) p.it = null;
       if (greetT <= 0 && p.greet && hearsYou(p, 3.6) && (days() - (p.met || -1)) > 0.022) {
-        const m = mem(p.id), line = p.greet(p, m);
+        const m = mem(p.id), n = debt(p.id), line = n ? "You owe me $" + n + "." : p.greet(p, m);
         if (line) { p.met = days(); m.met = Math.floor(days()); greetT = 2.4; say(p, line); if (p.after) { const f = p.after; p.after = null; f(p); } }
       }
     }
@@ -227,7 +233,7 @@
     prio: 11, look: false,
     list: function () {
       _fl.length = 0; if (!arena() || G.holding(G.me())) return null;
-      for (const p of FOLK) { const q = p.ped; if (!q || p.off > 0 || !p.verb || !near(q.pos.x, q.pos.z, 3)) continue; const v = p.verb(p); if (!v) continue; const f = p._f || (p._f = {}); f.x = q.pos.x; f.z = q.pos.z; f.p = p; f.v = v; _fl.push(f); }
+      for (const p of FOLK) { const q = p.ped; if (!q || p.off > 0 || !near(q.pos.x, q.pos.z, 3)) continue; const v = settle(p) || (p.verb && p.verb(p)); if (!v) continue; const f = p._f || (p._f = {}); f.x = q.pos.x; f.z = q.pos.z; f.p = p; f.v = v; _fl.push(f); }
       return _fl.length ? _fl : null;
     },
     reach: function () { return 2.6; }, dot: function () { return 0.4; }, name: function (f) { return f.p.name; },
@@ -682,7 +688,7 @@
 
   CBZ.islesLife = {
     HOME: HOME, BOARDS: BOARDS, state: function () { return S; }, start: start, dress: dressMe, folk: folk, person: person, persons: function () { return FOLK; }, walk: walk, path: path, home: home, wait: wait, pose: pose, lift: lift, put: put, say: say, order: order,
-    mem: mem, like: like, knows: knows, hour: hour, days: days, near: near, unseen: unseen, pay: pay, earn: earn, save: save, arena: arena, sfx: sfx, hammer: hammer, hears: hearsYou, release: release, letGone: letGone, body: body, show: show, root: root, quay: quayOf, harbour: harbourOf, site: site,
+    mem: mem, like: like, knows: knows, debt: debt, hour: hour, days: days, near: near, unseen: unseen, pay: pay, earn: earn, save: save, arena: arena, sfx: sfx, hammer: hammer, hears: hearsYou, release: release, letGone: letGone, body: body, show: show, root: root, quay: quayOf, harbour: harbourOf, site: site,
     boat: { get car() { return B.car; }, get model() { return B.model; }, get job() { return B.job; }, nailing: function () { return !!B.nail; }, items: B.items, hull: hullOf, slots: SLOTS, crankSpot: crankSpot, takeCrank: takeCrank, leaveCrank: leaveCrank, keepDeck: keepDeck, stackDeck: stackDeck, raw: B, davitPose: davitPose, seize: seize, lost: lostHer },
     onIsle: function (a, b) { if (a) { COMING.push(a); if (live) a(live); } if (b) GOING.push(b); },
     snapshot: snapshot, restore: restore,

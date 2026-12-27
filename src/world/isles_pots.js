@@ -310,13 +310,13 @@
   }
   // his pot, and somebody who can see whose it is
   function seenAt(f) {
-    const sk = "skipper:" + f.isle; let who = null; L.knows(sk, "light", 1);
+    const sk = "skipper:" + f.isle; let who = null; L.knows(sk, "light", 1);                    // (he will find one light in any case)
     for (const p of L.persons()) {
       const q = p.ped; if (!q || p.off > 0 || q.dead) continue; const d = Math.hypot(q.pos.x - f.x, q.pos.z - f.z);
       if (d < (q._npcAttached ? 170 : 95) && !(CBZ.wallBetween && CBZ.wallBetween(q.pos.x, q.pos.z, f.x, f.z, q.pos.y + 1.5))) { who = p; if (p.id === sk) break; }
     }
     if (!who) return;
-    L.like(sk, -4); L.knows(sk, "robbed", 1); L.say(who, "Those are not your pots!", { act: "stop", ear: 180 });
+    L.like(sk, -4); L.knows(sk, "light", null); L.debt(sk, 45); L.say(who, "Those are not your pots!", { act: "stop", ear: 180 });
     if (CBZ.cityCrime) { try { CBZ.cityCrime(45, { x: f.x, z: f.z, type: "theft" }); } catch (e) {} }
   }
 

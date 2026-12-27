@@ -543,7 +543,7 @@
   const _spots = [];
   function placesNow(ctx, px, pz) {
     const it = on() ? holding(ME) : null;
-    if (!it || busy(ME)) return null;
+    if (!it || busy(ME) || CBZ.islesGoods.pin) return null;
     _spots.length = 0;
     for (const fn of PLACES) { let L = null; try { L = fn(it, px, pz); } catch (e) { console.error("[isles goods places]", e); } if (L) for (const s of L) if (s) { if (s.on) { spotWorld(s, _w); s.wx = _w.x; s.wz = _w.z; s.wy = _w.y; } _spots.push(s); } }
     return _spots.length ? _spots : null;
@@ -578,7 +578,7 @@
     // and anywhere else: down in front of your feet
     const HERE = { x: 0, z: 0 };
     FIT.fixtures("isle-down", {
-      prio: 2, look: false, list: function () { const it = on() ? holding(ME) : null; if (!it || busy(ME)) return null; const s = frontSpot(it); if (!s) return null; HERE.x = s.x; HERE.z = s.z; HERE.s = s; return [HERE]; },
+      prio: 2, look: false, list: function () { const it = on() && !CBZ.islesGoods.pin ? holding(ME) : null; if (!it || busy(ME)) return null; const s = frontSpot(it); if (!s) return null; HERE.x = s.x; HERE.z = s.z; HERE.s = s; return [HERE]; },
       reach: function () { return 1.6; }, dot: function () { return -1; },
       name: function () { const it = holding(ME); return it ? it.spec.name : ""; },
       verbs: [{ id: "isle-down-put", slot: "e", prio: 1, label: "Set down", onSelect: function () { setDown(HERE.s); } }],

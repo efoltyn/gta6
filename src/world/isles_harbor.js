@@ -58,6 +58,9 @@
     cement:   { "ironworks": 28, "port-royal": 48, "palm-cay": 72, "saint-anne": 66, "highgate": 60 },
     fuel:     { "ironworks": 40, "port-royal": 66, "saint-anne": 82, "palm-cay": 78, "highgate": 62 },
   };
+  // what comes up in a pot, a lobster at a time (isles_pots.js), and what the pot itself costs you new
+  const CATCH = { lobster: { "port-royal": 16, "saint-anne": 15, "highgate": 34, "palm-cay": 38, "ironworks": 22 } }, POT = 18, HISPOT = 8;
+  function nameOf(k) { return k === "lobster" ? "Lobster" : G.GOODS[k].name; }
   const MAKES = { "port-royal": ["fish"], "highgate": ["medicine"], "palm-cay": ["fruit"], "ironworks": ["cement", "fuel"], "saint-anne": ["rum", "fish"] };
   const KINDS = Object.keys(WORTH);
   const DARK = { buy: 30, "highgate": 130, "palm-cay": 142, "ironworks": 112 };          // no stamp: what it costs on the jetty, and who pays what
@@ -68,11 +71,13 @@
   // a shortage: two days of it, one good on one island at a time
   function shortOf(isle) { const n = Math.floor(L.days() / 2), i = Object.keys(PLACE).indexOf(isle); if (hash(n, i, 91) > 0.42) return null; const L2 = KINDS.filter(function (k) { return MAKES[isle].indexOf(k) < 0; }); return L2[Math.floor(hash(n, i, 92) * L2.length) % L2.length]; }
   function price(isle, k) {
-    const base = WORTH[k] && WORTH[k][isle]; if (!base) return 0;
+    const base = (WORTH[k] || CATCH[k] || {})[isle]; if (!base) return 0;
     const day = Math.floor(L.days()), wob = 1 + (hash(day, KINDS.indexOf(k), Object.keys(PLACE).indexOf(isle) + 5) - 0.5) * 0.16;
     return Math.max(4, Math.round(base * wob * (1 + push(isle, k)) * (shortOf(isle) === k ? 1.9 : 1)));
   }
   function makes(isle, k) { return MAKES[isle].indexOf(k) >= 0; }
+  // the board is for everybody. What she takes from you, or gives you, leans a little with what she thinks of you
+  function yours(isle, k, sell) { const f = clamp(L.mem("trader:" + isle).like || 0, -5, 5) * 0.016; return Math.max(1, Math.round(price(isle, k) * (sell ? 1 + f : 1 - f))); }
 
   /* ---- THINGS IN ROWS ------------------------------------------------------- */
   function Stack(o) {
@@ -111,7 +116,9 @@
     P.push(G.box(0.46, 0.06, 0.40, C.iron, Q.stall.tx - 1.62, top + 0.83, Q.stall.tz), G.box(0.06, 0.46, 0.06, C.iron, Q.stall.tx - 1.62, top + 1.06, Q.stall.tz - 0.24), G.cyl(0.15, 0.15, 0.05, 16, 0xe8e2d0, Q.stall.tx - 1.62, top + 1.36, Q.stall.tz - 0.21, Math.PI / 2), G.box(0.012, 0.11, 0.01, 0x9c2f23, Q.stall.tx - 1.60, top + 1.39, Q.stall.tz - 0.18));
     // pallets the goods stand on
     const pal = function (x, z, w) { for (const d of [-0.18, 0, 0.18]) P.push(G.box(w, 0.03, 0.13, C.pale, x, top + 0.115, z + d)); for (const d of [-w / 2 + 0.06, 0, w / 2 - 0.06]) P.push(G.box(0.09, 0.10, 0.50, C.wood, x + d, top + 0.05, z)); };
-    pal(X(83.4), Z(-8.5), 2.0); pal(X(94.6), Z(-8.5), 2.0); if (MAKES[A.id].length > 1) pal(X(80.9), Z(-8.5), 2.0);
+    pal(X(83.4), Z(-8.5), 2.0); pal(X(94.6), Z(-8.5), 2.0); if (MAKES[A.id].length > 1) pal(X(80.9), Z(-8.5), 2.0); if (Q.cast.skipper) pal(X(77.6), Z(-8.5), 2.1);
+    // a tub of sea water at the end of the table for what is alive
+    { const tx = Q.stall.tx - 0.93, tz = Q.stall.tz - 0.16, y = top + 0.80, W = 0.44, D = 0.40, H = 0.19; P.push(G.box(W, 0.015, D, 0x2f6f78, tx, y + 0.008, tz), G.box(W, 0.012, D, 0x3f7f8f, tx, y + H - 0.07, tz)); for (const e of [-1, 1]) P.push(G.box(0.018, H, D, 0x2f6f78, tx + e * W / 2, y + H / 2, tz), G.box(W, H, 0.018, 0x2f6f78, tx, y + H / 2, tz + e * D / 2)); Q.tub = { x: tx, y: y + H - 0.055, z: tz, in: [] }; }
     // the chalk board on its legs, facing the sea
     const bx = X(85.7), bz = Z(-5.5);
     for (const dx of [-0.42, 0.42]) { const a = G.box(0.05, 1.42, 0.05, C.wood, 0, 0, 0); a.rotateX(-0.16); a.translate(bx + dx, top + 0.70, bz + 0.02); P.push(a); const b = G.box(0.04, 1.36, 0.04, C.wood, 0, 0, 0); b.rotateX(0.24); b.translate(bx + dx, top + 0.67, bz - 0.24); P.push(b); }
@@ -150,6 +157,7 @@
       st.fill(k === "fish" ? 4 : 6 + ((hash(Math.floor(L.days()), i, 17) * 3) | 0));
       Q.tarps.push(tarp(st));
     });
+    if (Q.cast.skipper) { const st = Q.stock.pot = new Stack({ kind: "pot", x: X(77.6), y: top + 0.13, z: Z(-8.5), cols: 3, high: 1, use: buyIt }); st.fill(3); Q.tarps.push(tarp(st)); }
     Q.bought = new Stack({ kind: "rum", w: 0.60, x: X(94.6), y: top + 0.13, z: Z(-8.5), cols: 3, high: 3 }); Q.tarps.push(tarp(Q.bought));
     Q.table = [null, null, null];
     Q.shut = !(hour >= 6.8 && hour < 19.2); for (const t of Q.tarps) { t.k = Q.shut ? 1 : 0; cover(t); }
@@ -172,7 +180,7 @@
     geo.computeVertexNormals(); if (!Q.tarpM) Q.tarpM = new THREE.MeshLambertMaterial({ color: 0x47614c });
     const m = new THREE.Mesh(geo, Q.tarpM); m.castShadow = true; m.userData.dynamic = true; m.position.set(st.x, st.y - 0.1, st.z); Q.grp.add(m); return { st: st, m: m, k: 0 };
   }
-  function cover(t) { let h = 0.12; for (const it of t.st.items) if (it && it !== true) h = Math.max(h, it.y + it.spec.h - t.st.y + 0.13); t.m.visible = t.k > 0.02; t.m.scale.set(1, h * (0.25 + 0.75 * t.k), Math.max(0.05, t.k)); t.m.position.z = t.st.z - 0.34 * (1 - t.k); }
+  function cover(t) { let h = 0.12; for (const it of t.st.items) if (it && it !== true) h = Math.max(h, it.y + it.spec.h - t.st.y + (it.gear ? 0.42 : 0.13)); t.m.visible = t.k > 0.02; t.m.scale.set(1, h * (0.25 + 0.75 * t.k), Math.max(0.05, t.k)); t.m.position.z = t.st.z - 0.34 * (1 - t.k); }
 
   /* the board: chalk on slate, written again only when a price moved */
   function chalk(x, y, z) {
@@ -180,13 +188,13 @@
     const m = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.14), new THREE.MeshLambertMaterial({ map: tex })); m.position.set(x, y + 0.80, z + 0.055); m.rotation.x = -0.16; m.name = "isle-board"; m.userData.dynamic = true; m.userData.cv = cv; m.userData.tex = tex; return m;
   }
   function write() {
-    const b = Q.board, d = b.userData, id = Q.id, sh = shortOf(id), rows = KINDS.map(function (k) { return [k, price(id, k)]; }), key = rows.join("|") + sh; if (d.key === key) return; d.key = key;
+    const b = Q.board, d = b.userData, id = Q.id, sh = shortOf(id), rows = KINDS.concat("lobster").map(function (k) { return [k, price(id, k)]; }), key = rows.join("|") + sh; if (d.key === key) return; d.key = key;
     const c = d.cv.getContext("2d"), W = 256, H = 340; if (!c) return;
     c.fillStyle = "#23292a"; c.fillRect(0, 0, W, H); c.fillStyle = "rgba(255,255,255,0.05)"; for (let i = 0; i < 26; i++) c.fillRect((i * 67) % W, (i * 113) % H, 40 + (i * 31) % 70, 3);
     c.strokeStyle = "#7a5c3b"; c.lineWidth = 12; c.strokeRect(0, 0, W, H);
-    let y = 44; const head = function (t) { c.fillStyle = "#e8d98a"; c.font = "bold 25px 'Trebuchet MS', Arial, sans-serif"; c.textAlign = "left"; c.fillText(t, 24, y); y += 33; };
-    const line = function (r) { c.fillStyle = "#f2efe6"; c.font = "24px 'Trebuchet MS', Arial, sans-serif"; c.textAlign = "left"; c.fillText(G.GOODS[r[0]].name, 28, y); c.textAlign = "right"; c.fillText("$" + r[1], W - 26, y); if (sh === r[0]) { c.strokeStyle = "#f2efe6"; c.lineWidth = 3; c.beginPath(); c.moveTo(W - 84, y + 7); c.lineTo(W - 22, y + 5); c.moveTo(W - 80, y + 12); c.lineTo(W - 24, y + 11); c.stroke(); } y += 31; };
-    head("SELLING"); rows.filter(function (r) { return makes(id, r[0]); }).forEach(line); y += 12; head("BUYING"); rows.filter(function (r) { return !makes(id, r[0]); }).forEach(line);
+    let y = 41; const head = function (t) { c.fillStyle = "#e8d98a"; c.font = "bold 24px 'Trebuchet MS', Arial, sans-serif"; c.textAlign = "left"; c.fillText(t, 24, y); y += 31; };
+    const line = function (r) { c.fillStyle = "#f2efe6"; c.font = "23px 'Trebuchet MS', Arial, sans-serif"; c.textAlign = "left"; c.fillText(nameOf(r[0]), 28, y); c.textAlign = "right"; c.fillText("$" + r[1], W - 26, y); if (sh === r[0]) { c.strokeStyle = "#f2efe6"; c.lineWidth = 3; c.beginPath(); c.moveTo(W - 84, y + 7); c.lineTo(W - 22, y + 5); c.moveTo(W - 80, y + 12); c.lineTo(W - 24, y + 11); c.stroke(); } y += 28; };
+    head("SELLING"); rows.filter(function (r) { return makes(id, r[0]); }).forEach(line); y += 10; head("BUYING"); rows.filter(function (r) { return !makes(id, r[0]); }).forEach(line);
     d.tex.needsUpdate = true;
   }
 
@@ -195,14 +203,30 @@
   function minding() { const t = trader(); return !!(t && t.ped && !(t.off > 0) && !Q.shut); }
   function buyIt(it) {
     if (!Q || it.job) return null;
-    if (minding()) { const n = price(Q.id, it.kind); return { label: "Buy $" + n, before: function () { const t = trader(); if (!L.pay(n)) { L.say(t, "That one is $" + n + ".", { act: "refuse" }); return false; } it.own = "mine"; it.use = null; shove(Q.id, it.kind, 0.045); L.like("trader:" + Q.id, 0.1); t.sold = true; return true; } }; }
-    return { label: "Take", before: function () { it.own = "mine"; it.use = null; stolen(it.x, it.z, "trader:" + Q.id); return true; } };
+    if (!minding()) return takeIt(it);
+    const pot = it.kind === "pot", n = pot ? POT : yours(Q.id, it.kind, false);
+    return { label: "Buy $" + n, before: function () {
+      const t = trader(); if (refuses(t)) return false;
+      if (!L.pay(n)) { L.say(t, "That one is $" + n + ".", { act: "refuse" }); return false; }
+      it.own = "mine"; it.use = null; L.like(t.id, 0.1); t.sold = true;
+      if (!pot) shove(Q.id, it.kind, 0.045); else if (!L.knows(t.id, "pots")) { L.knows(t.id, "pots", 1); L.say(t, "Drop it along the rocks. Give it half a day.", { act: "tell" }); }
+      return true;
+    } };
   }
-  function stolen(x, z, whose) {
-    L.like(whose, -3); let saw = null;
-    for (const p of L.persons()) { const q = p.ped; if (!q || p.off > 0) continue; if (Math.hypot(q.pos.x - x, q.pos.z - z) < 24) saw = p; }
-    if (saw) { L.say(saw, "Thief!", { act: "stop" }); if (CBZ.cityCrime) { try { CBZ.cityCrime(45, { x: x, z: z, type: "theft" }); } catch (e) {} } }
+  // nobody at the stall: whoever wants to, takes
+  function takeIt(it) { return { label: "Take", before: function () { it.own = "mine"; it.use = null; stolen(it, "trader:" + Q.id); return true; } }; }
+  // she does not deal with somebody who owes her, or whom she cannot stand
+  function refuses(t) { const n = L.debt(t.id); if (n) L.say(t, "First the $" + n + ".", { act: "refuse" }); else if ((L.mem(t.id).like || 0) <= -6) L.say(t, "Not to you.", { act: "refuse" }); else return false; return true; }
+  /* Somebody who sees it shouts it, and from then on you owe for it. Not seen,
+     it is a crate short in the evening's count, and that is all she knows. */
+  function stolen(it, whose) {
+    const x = it.x, z = it.z; let saw = null;
+    for (const p of L.persons()) { const q = p.ped; if (!q || q.dead || p.off > 0 || !sees(q, x, z, 24)) continue; saw = p; if (p.id === whose) break; }
+    if (!saw) { L.knows(whose, "short", 1); return; }
+    L.like(whose, -3); L.debt(whose, it.kind === "pot" ? POT : price(Q.id, it.kind) || 30); L.say(saw, "Thief!", { act: "stop", ear: 50 });
+    if (CBZ.cityCrime) { try { CBZ.cityCrime(45, { x: x, z: z, type: "theft" }); } catch (e) {} }
   }
+  function shortLine(p) { if (!L.knows(p.id, "short")) return null; L.knows(p.id, "short", null); return "I am one short. I count every night."; }
   const TABLE = [0.55, -0.15, 1.35];      // where a crate goes on her table
   G.spots(function (it, px, pz) {
     if (!Q || it.kind === "board") return null;
@@ -212,8 +236,14 @@
       return out;
     }
     if (it.kind !== "dark" && !makes(Q.id, it.kind) && minding() && Math.hypot(S2.tx - px, S2.tz - pz) < 3.6) {
-      let i = -1; for (let k = 0; k < 3; k++) if (!Q.table[k]) { i = k; break; }
-      if (i >= 0 && Q.bought.free()) { const n = price(Q.id, it.kind); out.push({ x: S2.tx + TABLE[i], y: S2.ty, z: S2.tz + 0.10, yaw: Math.PI, label: "Sell $" + n, reach: 2.4, before: function () { Q.table[i] = true; return true; }, done: function (q) { q.own = "stall"; q.use = function () { return null; }; Q.table[i] = q; q.off = function () { Q.table[i] = null; }; q.paid = n; } }); }
+      // a pot goes by the tub: what is in it is sold, and it is yours again when she has had it out
+      const pot = it.kind === "pot", k = pot ? it.q & 7 : 1; let i = pot ? (Q.table[1] ? -1 : 1) : Q.table.findIndex(function (q) { return !q; });
+      if (i >= 0 && k && (pot || Q.bought.free())) {
+        const n = k * yours(Q.id, pot ? "lobster" : it.kind, true);
+        out.push({ x: S2.tx + TABLE[i], y: S2.ty, z: S2.tz + (pot ? 0 : 0.10), yaw: Math.PI, label: "Sell $" + n, reach: 2.4,
+          before: function () { const t = trader(); if (refuses(t)) return false; if (pot && (it.q & HISPOT) && Q.cast.skipper) { L.say(t, "Blue float. That is " + Q.cast.skipper[0] + "'s pot.", { act: "refuse" }); const sk = "skipper:" + Q.id; if (!L.debt(sk)) L.debt(sk, 45); L.like(sk, -3); L.like(t.id, -2); return false; } Q.table[i] = true; return true; },
+          done: function (q) { q.own = "stall"; q.back = false; q.use = function () { return null; }; Q.table[i] = q; q.off = function () { Q.table[i] = null; }; q.paid = n; } });
+      }
     }
     if (it.kind === "dark" && Q.night && Q.night.buys && Q.night.p.ped && !(Q.night.p.off > 0) && Math.hypot(Q.jetty.x - px, Q.jetty.z - pz) < 4) {
       const s = Q.night.pile.free(), n = DARK[Q.id]; if (s) { s.label = "Sell $" + n; s.reach = 3; s.done = function (q) { q.own = "night"; Q.night.pile.set(s.i, q); L.earn(n); L.like(Q.night.p.id, 1); L.say(Q.night.p, L.mem(Q.night.p.id).like > 4 ? "Same as ever. Go." : "Never saw you.", { act: "tell" }); }; out.push(s); }
@@ -232,23 +262,24 @@
         const post = { x: Q.stall.tx + 0.2, z: Q.stall.tz - 0.95 };
         if (Q.shut) { for (const t of Q.tarps) yield* pull(p, t, 0); Q.shut = false; }
         yield* L.walk(p, post.x, post.z, { stop: 0.2, face: 0 });
-        while (L.hour() < OPEN[1] && L.hour() >= OPEN[0] - 0.4) {
-          const i = Q.table.findIndex(function (q) { return q && q !== true && !q.held; });
-          if (i >= 0) {
-            const it = Q.table[i]; yield* L.walk(p, it.x, Q.stall.tz - 0.92, { stop: 0.14, face: 0 });
-            if (it.paid) { yield* L.pose(p, "table", 0.7, 0); shove(Q.id, it.kind, -0.075); L.earn(it.paid); it.paid = 0; const m = L.mem(p.id); m.n = (m.n | 0) + 1; L.like(p.id, 0.25); if (m.n === 1 || m.n % 5 === 0) L.say(p, m.n === 1 ? "Good. We were out." : "You keep us going.", { act: "thanks" }); }
-            const s = Q.bought.free(); if (s && (yield* L.lift(p, it, { stay: true }))) { Q.bought.items[s.i] = true; yield* L.path(p, [[Q.stall.tx + 2.45, Q.stall.tz - 0.95], [s.x, s.z + 0.62]]); const ok = yield* L.put(p, s); Q.bought.items[s.i] = null; if (ok) Q.bought.set(s.i, it); it.use = function () { return minding() ? null : { label: "Take", before: function () { it.own = "mine"; it.use = null; stolen(it.x, it.z, p.id); return true; } }; }; }
+        while ((L.hour() < OPEN[1] && L.hour() >= OPEN[0] - 0.4) || Q.table.some(waiting)) {
+          const it = Q.table.find(waiting);
+          if (it) { yield* L.walk(p, it.x, Q.stall.tz - 0.92, { stop: 0.14, face: 0 });
+            if (it.paid) { yield* L.pose(p, "table", 0.7, 0); if (it.kind === "pot") shove(Q.id, "lobster", -0.03 * (it.q & 7)); else shove(Q.id, it.kind, -0.075); L.earn(it.paid); it.paid = 0; const m = L.mem(p.id); m.n = (m.n | 0) + 1; L.like(p.id, 0.25); if (m.n === 1 || m.n % 5 === 0) L.say(p, m.n === 1 ? "Good. We were out." : "You keep us going.", { act: "thanks" }); }
+            if (it.kind === "pot") { yield* intoTub(p, it); continue; }
+            const s = Q.bought.free(); if (s && (yield* L.lift(p, it, { stay: true }))) { Q.bought.items[s.i] = true; yield* L.path(p, [[Q.stall.tx + 2.45, Q.stall.tz - 0.95], [s.x, s.z + 0.62]]); const ok = yield* L.put(p, s); Q.bought.items[s.i] = null; if (ok) Q.bought.set(s.i, it); it.use = function () { return minding() ? null : takeIt(it); }; }
             yield* L.path(p, [[Q.stall.tx + 2.45, Q.stall.tz - 0.95], [post.x, post.z]], {}); continue;
           }
           if (p.sold) { p.sold = false; yield* L.pose(p, "deal", 1.0, 0); }
           const P = CBZ.player.pos, d = Math.hypot(P.x - p.ped.pos.x, P.z - p.ped.pos.z);
-          yield* L.pose(p, d < 6 ? "table" : (Math.floor(Q.t / 14) % 2 ? "table" : "foldarms"), 1.2, d < 7 ? Math.atan2(P.x - p.ped.pos.x, P.z - p.ped.pos.z) : 0, function () { return p.sold || Q.table.some(function (q) { return q && q !== true && !q.held; }); });
+          yield* L.pose(p, d < 6 ? "table" : (Math.floor(Q.t / 14) % 2 ? "table" : "foldarms"), 1.2, d < 7 ? Math.atan2(P.x - p.ped.pos.x, P.z - p.ped.pos.z) : 0, function () { return p.sold || Q.table.some(waiting); });
         }
-        if (!Q.shut) { for (const t of Q.tarps) yield* pull(p, t, 1); Q.shut = true; }
+        if (!Q.shut) { Q.shut = true; for (const t of Q.tarps) yield* pull(p, t, 1); }
         yield* L.home(p, [[Q.X(78), Q.Z(-13)]]);
       },
       greet: function (p, m) {
         const sh = shortOf(Q.id), b = best(Q.id), first = !m.t.met; L.knows(p.id, "met", 1);
+        const short1 = shortLine(p); if (short1) return short1;
         if (m.like <= -3) return "You again. Hands where I see them.";
         if (sh && !Q.shut) return "We are out of " + G.GOODS[sh].name.toLowerCase() + ". I pay double.";
         if (first && b.k) return (b.k === "fruit" ? "Limes" : G.GOODS[b.k].name) + " fetches more on " + PLACE[b.w] + ".";
@@ -256,6 +287,44 @@
         return Q.shut ? null : ["What have you got?", "Prices are on the board.", "Mind the crates."][Math.floor(L.days() * 7) % 3];
       } };
   }
+  // on her table, and hers to deal with (a pot she has emptied is waiting for you, not for her)
+  function waiting(q) { return !!q && q !== true && !q.held && !q.back; }
+  /* THE POT ON THE TABLE: she draws it over to her with its mouth to the tub,
+     reaches in, has them out one at a time, behind the claws, into the water,
+     and pushes what is left back across to you. */
+  function* intoTub(p, it) {
+    const ch = p.ped.char, T2 = Q.tub, mine = Q.stall.tz - 0.16, yours = Q.stall.tz + 0.08, w = it.spec.w / 2, V = function (x, y, z) { return new THREE.Vector3(x || 0, y || 0, z || 0); };
+    const H = { bob: 0, lean: 0.24, yaw: 0, nod: 0.24, rate: 9, l: { p: V(), n: V(1, -0.1, 0), f: V(0, -0.4, 1), w: 0, how: "plant" }, r: { p: V(), n: V(1, 0.3, 0).normalize(), f: V(0, -0.5, 1), w: 0, how: "plant" } };
+    const mouth = V(), over = V(T2.x, T2.y + 0.17, T2.z), from = V(); let lob = null;
+    // his right is to the west of him: he faces the sea, and the tub is on that side
+    const both = function () { const o = it.obj.position; H.l.p.set(o.x + w, o.y + it.spec.h * 0.45, o.z - 0.05); H.l.n.set(1, -0.1, 0); H.r.p.set(o.x - w, o.y + it.spec.h * 0.45, o.z - 0.05); H.r.n.set(-1, -0.1, 0); };
+    const step = function* (secs, f) { for (let t = 0; t < secs;) { const dt = yield* one(p, 0); t = Math.min(secs, t + dt); f(ease(t / secs), dt); } };
+    yield* L.walk(p, (T2.x + it.x) / 2, Q.stall.tz - 0.80, { stop: 0.12, face: 0 });
+    try {
+      const z0 = it.obj.position.z, y0 = it.obj.rotation.y, dy = wrap(Math.PI - y0); both(); M.hold(ch, H);
+      yield* step(0.30, function (u) { H.l.w = H.r.w = u; H.lean = 0.24 + 0.18 * u; });
+      yield* step(0.55, function (u) { it.obj.position.z = z0 + (mine - z0) * u; it.obj.rotation.y = y0 + dy * u; both(); H.lean = 0.42 - 0.16 * u; });
+      G.settle(it); snd("cloth", it.x, it.z, 0.4); H.r.how = "grip"; H.r.n.set(1, 0.3, 0).normalize();
+      while ((it.q & 7) > 0) {
+        mouth.set(it.x - w + 0.04, it.y + 0.19, it.z); from.copy(H.r.p);
+        yield* step(0.30, function (u) { H.r.p.lerpVectors(from, mouth, u); H.r.p.x -= 0.09 * Math.sin(Math.PI * u); H.lean = 0.26 + 0.08 * u; H.yaw = 0.10 * u; });
+        yield* step(0.20, function (u) { H.r.p.x = mouth.x + 0.06 * u; });
+        it.q--; it.spec.look(it); lob = G.lobster(); Q.grp.add(lob); snd("water", it.x, it.z, 0.25);
+        yield* step(0.48, function (u) { H.r.p.lerpVectors(mouth, over, u); H.r.p.y += 0.16 * Math.sin(Math.PI * Math.min(1, u * 1.15)); H.yaw = 0.10 - 0.30 * u; lob.position.set(H.r.p.x, H.r.p.y - 0.045, H.r.p.z); lob.rotation.set(0.5 * Math.sin(u * 19) * (1 - u), -1.57 + 0.9 * u, 0.25 * Math.sin(u * 23)); });
+        const y1 = lob.position.y; yield* step(0.12, function (u) { lob.position.y = y1 + (T2.y - y1) * u * u; });
+        intoWater(T2, lob); lob = null;
+      }
+      // and back across to you: from here on it is yours, where it stands
+      H.r.how = "plant"; from.copy(H.r.p); const x1 = it.x - w, yh = it.y + it.spec.h * 0.45, z1 = it.z - 0.05;
+      yield* step(0.28, function (u) { H.r.p.lerpVectors(from, mouth.set(x1, yh, z1), u); H.r.n.set(1 - 2 * u, 0.3 - 0.4 * u, 0.2 * u).normalize(); H.yaw *= 1 - u; });
+      yield* step(0.42, function (u) { it.obj.position.z = mine + (yours - mine) * u; both(); H.lean = 0.30 + 0.16 * u; });
+      G.settle(it); it.back = true; it.own = "mine"; it.use = null;
+      yield* step(0.3, function (u) { H.l.w = H.r.w = 1 - u; H.lean = 0.46 * (1 - u); });
+    } finally { M.hold(ch, null); G.settle(it); if (lob) intoWater(T2, lob); }
+  }
+  // six will lie in it; the rest go in the cold store under the awning when more come
+  function intoWater(T2, m) { const n = T2.in.length % 6; if (T2.in.length >= 6) { const o = T2.in.shift(); if (o.parent) o.parent.remove(o); } m.position.set(T2.x + (n % 3 - 1) * 0.125, T2.y, T2.z + (n > 2 ? 0.09 : -0.09)); m.rotation.set(0, n * 1.7 + 0.4, 0); T2.in.push(m); snd("splash", T2.x, T2.z, 0.3); }
+  function emptyTub() { for (const m of Q.tub.in) if (m.parent) m.parent.remove(m); Q.tub.in.length = 0; }
   function* pull(p, t, to) {
     yield* L.walk(p, t.st.x + 0.2, t.st.z + 0.72, { stop: 0.2, face: Math.PI }); p.ped.char.pose = "table"; snd("cloth", t.st.x, t.st.z);
     for (let k = 0; k < 1;) { k = Math.min(1, k + (yield) / 1.1); t.k = to ? ease(k) : 1 - ease(k); cover(t); L.order(p.ped, p.ped.pos.x, p.ped.pos.z, 0, 0.6, Math.PI); } p.ped.char.pose = null;
@@ -371,7 +440,9 @@
         yield* L.wait(p, 2);
       },
       greet: function (p, m) {
-        const S = L.state(), c = L.knows(p.id, "carried") | 0; if (m.like <= -3) return "Keep off my fish.";
+        const S = L.state(), c = L.knows(p.id, "carried") | 0, sh = shortLine(p); if (sh) return sh;
+        if (L.knows(p.id, "light")) { L.knows(p.id, "light", null); return "Somebody has been at my pots. Blue floats are mine."; }
+        if (m.like <= -3) return "Keep off my fish.";
         if (S.lost && S.lost.st === "home" && !L.knows(p.id, "teo")) { L.knows(p.id, "teo", 1); L.like(p.id, 3); return "You brought Teo in. Drinks are mine."; }
         if (F && F.state === "unload") return c ? "Back again? Grab a crate." : "Nine a crate, quay to stall.";
         if (id === L.HOME && S.boat.st === "hole") return S.boat.boards ? "She is coming on." : "That reef has had better boats than yours.";
@@ -574,7 +645,7 @@
 
   function jobsTick() {
     // a crate you said you would carry, carried off somewhere else
-    for (let i = Q.jobs.length - 1; i >= 0; i--) { const it = Q.jobs[i]; if (it.gone || it.own === "stall") { Q.jobs.splice(i, 1); continue; } G.settle(it); const far = it.on || Math.hypot(it.x - Q.X(78), it.z - Q.Z(-5)) > 46; if (far) { Q.jobs.splice(i, 1); it.job = false; it.own = "mine"; it.use = it.on ? it.use : null; stolen(it.x, it.z, "skipper:" + Q.id); } else if (it.own === "job-left") it.own = "job"; }
+    for (let i = Q.jobs.length - 1; i >= 0; i--) { const it = Q.jobs[i]; if (it.gone || it.own === "stall") { Q.jobs.splice(i, 1); continue; } G.settle(it); const far = it.on || Math.hypot(it.x - Q.X(78), it.z - Q.Z(-5)) > 46; if (far) { Q.jobs.splice(i, 1); it.job = false; it.own = "mine"; it.use = it.on ? it.use : null; stolen(it, "skipper:" + Q.id); } else if (it.own === "job-left") it.own = "job"; }
   }
   let slow = 0, marketDay = -1;
   CBZ.onUpdate(46.73, function (dt) {
@@ -585,7 +656,7 @@
     if ((slow -= dt) > 0) return; slow = 0.8;
     if (Q.board && near(Q.board.position.x, Q.board.position.z, 40)) write(); jobsTick();
     // overnight, and while you are away from it, the stall is stocked and cleared
-    const d = Math.floor(L.days()); if (marketDay !== d && !near(Q.stall.x, Q.stall.z, 40)) { marketDay = d; for (const k in Q.stock) { const st = Q.stock[k]; while (st.count() < 5 && st.free()) st.fill(1); } Q.bought.clear(); }
+    const d = Math.floor(L.days()); if (marketDay !== d && !near(Q.stall.x, Q.stall.z, 40)) { marketDay = d; for (const k in Q.stock) { const st = Q.stock[k]; while (st.count() < 5 && st.free()) st.fill(1); } Q.bought.clear(); emptyTub(); }
     if (Q.bought.count() > 6 && !near(Q.stall.x, Q.stall.z, 30)) Q.bought.clear();
     // nobody came to lift the tarp or draw it
     const h = L.hour(), open = h >= OPEN[0] && h < OPEN[1]; if (Q.shut === open && !near(Q.stall.x, Q.stall.z, 60)) { Q.shut = !open; for (const t of Q.tarps) { t.k = open ? 0 : 1; cover(t); } }
