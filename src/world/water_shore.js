@@ -175,7 +175,7 @@
   CBZ.shoreFollow = function (o) {
     const phone = CBZ.deviceClass === "phone", N = phone ? 128 : 256, n4 = N * N * 4;
     const HALF = [phone ? 288 : 320, 3200], STEP = [80, 400], SLACK = [100, 1000];
-    const half = new Uint16Array(n4 * 2), tex = shoreTex(half, N, 2);
+    const half = new Uint16Array(n4 * 2), fresh = new Uint16Array(n4), tex = shoreTex(half, N, 2);
     const lev = HALF.map(function (H) { return { on: false, data: new Float32Array(n4), N: N, x0: 0, z0: 0, size: H * 2, cx: 1e9, cz: 1e9 }; });
     const spare = [null, null];
     let job = null, which = 0, jx = 0, jz = 0, px = NaN, pz = NaN, vx = 0, vz = 0;
@@ -191,8 +191,9 @@
         N: N, cx: cx, cz: cz, half: HALF[k], seaY: 0, height: function (x, z) { return s(x, z); }, solid: k ? null : o.solid,
         ex: k ? null : farEx, inland: o.inland, rays: phone ? 72 : 128,
       }, pix);
-      yield* toHalf(pix, half, k * n4);
+      yield* toHalf(pix, fresh, 0);
       const L = lev[k];
+      half.set(fresh, k * n4);      // (whole or not at all: the picture may be sent to the card at any frame)
       spare[k] = L.data; L.data = pix; L.cx = cx; L.cz = cz; L.x0 = cx - HALF[k]; L.z0 = cz - HALF[k]; L.on = true;
       tex.needsUpdate = true;
       f.version++; f.built[k]++;

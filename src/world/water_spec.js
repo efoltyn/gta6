@@ -1595,7 +1595,7 @@
     "      float rk = 0.4 * smoothstep(0.25, 0.6, cbzSNoise(bp * 0.19 + 3.3)) * (1.0 - smoothstep(0.03, 0.06, fp)), rs = (r.x * 1.6 - 0.8) * rk;",
     "      lit = max(0.0, 1.0 - rs * dot(L.xz, cbzBedR) / max(0.25, L.y)) * inversesqrt(1.0 + rs * rs); sky2 = 1.0 + (r.y - 0.667) * 0.9 * rk;",
     "    }",
-    "    float c = 1.0 + (cbzCaustic(uCaustic, bp, t, max(0.0, lod + 5.75)) - 1.0) * smoothstep(0.05, 0.7, depth) * exp(-0.30 * depth) * (1.0 - 0.8 * smoothstep(0.05, 0.25, fp));",
+    "    float c = 1.0 + (cbzCaustic(uCaustic, bp, t, max(0.0, lod + 5.75)) - 1.0) * smoothstep(0.05, 0.7, depth) * (1.0 - 0.45 * smoothstep(0.5, 1.6, depth)) * exp(-0.30 * depth) * (1.0 - 0.8 * smoothstep(0.05, 0.25, fp));",
     "    bedEst = uKeyRad * max(L.y, 0.0) * lit * c + uSkyAmb * sky2;",
     "  }",
     "  bedEst *= vec3(0.25, 0.225, 0.175);",
