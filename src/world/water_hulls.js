@@ -2968,8 +2968,8 @@
         loa: L, beam: W, draft: -KEEL, freeboard: FB,
         sheerBow: 0.55, sheerStern: 0.04,
         deadrise: 14, deadriseBow: 46, flareBow: 18, tumblehome: 0,
-        transomRake: 5, midBody0: 0.14, midBody1: 0.70, transomBeamFrac: 0.95,
-        entryPow: 1.15, rockerAft: 0.95, tKeel: 0.40, n: 17,
+        transomRake: 5, midBody0: 0.14, midBody1: 0.80, transomBeamFrac: 0.95,
+        entryPow: 0.72, rockerAft: 0.95, tKeel: 0.40, n: 17,           // (full forward: the wheelhouse stands on that bow)
         chineY: function (t) { return 0.26 - 1.30 * Math.pow(Math.max(0, t - 0.36), 1.35); },
       });
       loftHull(b, st, hull, {
@@ -3037,7 +3037,7 @@
     // THE WHEELHOUSE forward, enterable from the dive deck
     const WH0 = DIVE.z0, WH1 = DIVE.z1, WY0 = DIVE.house - 0.07, WY1 = DIVE.house + 2.18;
     addStairs(b, 0, 1.04, WH0 - 1.08, 1, DIVE.sole, DIVE.house, 3, teak);
-    addBox(b, 3.24, 0.66, 3.0, 0, DIVE.house - 0.34, 2.6, liner);
+    addBox(b, 2.86, 0.66, 3.0, 0, DIVE.house - 0.34, 2.6, liner);
     addCabinShell(b, { width: 2.80, z0: WH0, z1: WH1, y0: WY0, y1: WY1, doorW: 1.04, body: hull, liner: liner, glass: glass });
     addBox(b, 2.76, 0.06, WH1 - WH0, 0, WY0 + 0.04, (WH0 + WH1) * 0.5, teak);
     addCabinet(b, 1.02, DIVE.house, 2.10, 0.50, 0.90, 1.60, liner);
