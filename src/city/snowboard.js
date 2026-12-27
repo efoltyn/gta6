@@ -656,16 +656,6 @@
     grab.set(p.x-bz*.38+bx*.10,p.y+.77,p.z+bx*.38+bz*.10);
     CBZ.charArmTo.rest?.(ch,"r",0); CBZ.charArmTo(ch,grab,"r",1); ch.setHandPose?.("r","grip");
   });
-  // off a rack: the money, the board, and it is out
-  const NAME = "Snowboard";
-  CBZ.snowboardOwned = () => ((CBZ.game.cityInv || {})[NAME] | 0) > 0;
-  CBZ.snowboardPrice = () => CBZ.cityEcon?.ITEMS?.[NAME]?.value || 320;      // (a rack has a price tag, not a market)
-  CBZ.buySnowboard = function () {
-    if (CBZ.snowboardOwned()) return false;
-    const price = CBZ.snowboardPrice(); if (!CBZ.city?.spend?.(price)) { CBZ.city?.note?.("The board is $"+price+".",2); return false; }
-    CBZ.sfx?.("coin"); CBZ.cityEcon.add(NAME,1); if (!out()) CBZ.inventory?.selectKind("board"); return true;
-  };
-
   if (CBZ.addLandmass) CBZ.addLandmass(function (city) {
     const root = city && city.root; if (!root || CBZ.FRONTIER) return;
     const rack = new THREE.Group(); rack.name = "mount-mercy-board-rental";
@@ -677,23 +667,14 @@
     }
     const bar = new THREE.Mesh(new THREE.BoxGeometry(2.8, 0.14, 0.14), metal);
     bar.position.y = 1.65; rack.add(bar);
+    const boards = [];
     for (let i = 0; i < 3; i++) {
       const b = createSnowboard(); b.rotation.x = Math.PI / 2;
-      b.position.set(-0.72 + i * 0.72, 0.82, 0.12); rack.add(b);
+      b.position.set(-0.72 + i * 0.72, 0.82, 0.12); rack.add(b); boards.push(b);
     }
     const rackX = 325 + SNX, rackZ = -1272 + SNZ;
     rack.position.set(rackX, floorAt(rackX, rackZ), rackZ); root.add(rack);
-    if (CBZ.interactions && CBZ.interactions.registerZone) {
-      const target = { x: rackX, z: rackZ, kind: "snowboard-rental" };
-      CBZ.interactions.registerZone({
-        id: "mount-mercy-snowboard-rental", thumb: true, near: 3.4, kind: "snowboard-rental", radius: 4.2, prio: 24, driving: false,
-        find: function (x, z) { return !state.mounted && Math.hypot(x - target.x, z - target.z) <= 4.2 ? target : null; },
-        options: [{
-          id: "snowboard-lift-run", slot: "e",
-          label: function () { return CBZ.snowboardOwned() ? "Ride up" : "Buy $" + CBZ.snowboardPrice(); },
-          onSelect: function () { if (CBZ.snowboardOwned()) CBZ.startSnowboardRun(); else CBZ.buySnowboard(); },
-        }],
-      });
-    }
+    // (whose they are, and what he does about it: city/board_rack.js)
+    CBZ.boardRack?.({ boards, x:rackX, z:rackZ, minder:CBZ.cityStaffPost?.({ venue:"snowrack", id:"snowrack:hand", x:rackX+3.2, z:rackZ+1.6, face:-1.9, near:120, far:220, job:"ski instructor", archetype:"resident", opts:{wealth:.4,aggr:.45} }) });
   }, 32);
 })();

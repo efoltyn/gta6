@@ -3,7 +3,8 @@
    You ride it. A chair comes round the wheel every few seconds; you sit down in
    the next one and it takes you up over the trees, eighty seconds with the town
    getting small under your boots. At the top you take your board out (city/snowboard.js,
-   which rides whatever ground there is) and go; who has none buys one off the rack there. The run is cut into the mountain by
+   which rides whatever ground there is) and go; who has none takes one off the rack there
+   (city/board_rack.js: it is somebody's). The run is cut into the mountain by
    towns.js (`ski`, F.skiRun); this file grooms it, gates it and lights it.
 
      F.skiHill(A, town, i)     builds it (dress.js), posts its people
@@ -59,11 +60,11 @@
     {const k=n-5,a=off(k,-8),b=off(k,8),y=F.height(...R.pts[k]);for(const p of [a,b]){K.rod("wood",p[0],y-.5,p[1],p[0],y+4.6,p[1],.16,8);K.solid(p[0]-.2,p[0]+.2,p[1]-.2,p[1]+.2,y-.5,y+4.6);}const r=Math.atan2(-(b[1]-a[1]),b[0]-a[0]);K.box("red",(a[0]+b[0])/2,y+4.2,(a[1]+b[1])/2,16.4,1.0,.1,r);for(let j=0;j<16;j++)K.box(j%2?"snow":"dark",a[0]+(b[0]-a[0])*(j+.5)/16,y+3.55,a[1]+(b[1]-a[1])*(j+.5)/16,1.0,.28,.12,r);F.lightAt?.(A,R.pts[k][0],y+4.6,R.pts[k][1],0);}
     // Use the riding board itself on the sloped rack beside the
     // first orange markers. Ground each post independently on the mountain.
-    let rackAt=null;
+    let rackAt=null;const rackBoards=[],minderAt=[];
     if(C.createSnowboard) {
       const u=R.pts[2], b=R.pts[6], yaw=Math.atan2(b[0]-u[0],b[1]-u[1]);
       const spot=d=>{const x=u[0]+Math.cos(yaw)*d, z=u[1]-Math.sin(yaw)*d;return [x,F.height(x,z),z];};
-      const l=spot(9), r=spot(10.6); rackAt=spot(9.8);
+      const l=spot(9), r=spot(10.6); rackAt=spot(9.8);{const m=spot(12.4);minderAt.push(m[0]+Math.sin(yaw)*1.4,m[2]+Math.cos(yaw)*1.4,yaw-2.2);}
       for(const [x,y,z] of [l,r]) K.rod("wood",x,y-.48,z,x,y+1.48,z,.067,8);
       for(const h of [.18,1.26]) K.bar("woodB",l[0],l[1]+h,l[2],r[0],r[1]+h,r[2],.09,.1);
       for(const d of [9,9.4,9.8,10.2,10.6]){
@@ -73,7 +74,7 @@
         const board=C.createSnowboard();
         board.rotation.set(Math.PI/2,yaw,0,"YXZ");
         board.position.set(x+.09*Math.sin(yaw),y+.84,z+.09*Math.cos(yaw));
-        board.updateMatrix();board.matrixAutoUpdate=false;A.root.add(board);
+        board.updateMatrix();board.matrixAutoUpdate=false;A.root.add(board);rackBoards.push(board);
       }
     }
     F.finishPaint(K,M,{lamp:false});
@@ -86,9 +87,10 @@
     const cn=Math.max(8,Math.round(2*W.L/GAP)),im=new THREE.InstancedMesh(F.finishPaint(c,M,{}).children[0].geometry,F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}))),cn);im.name="lift chairs";im.castShadow=false;im.frustumCulled=false;im.userData.dynamic=true;A.root.add(im);
     const H={A,town,i,W,R,rack:rackAt&&[rackAt[0],rackAt[2]],n:cn,im,t:0,base:P(1.0,1.75),head:P(W.L-2.2,1.75),off:P(W.L+7,4.5),foot:P(-6,-4.5),down:P(W.L-1.0,-1.75)};HILLS.push(H);move(H);im.computeBoundingSphere();im.frustumCulled=true;
     if(C.cityStaffPost){
-      if(C.cityStaffVenue)C.cityStaffVenue("skihill"+i,{stations:7,note:"the lift and the run at "+town.name});
+      if(C.cityStaffVenue)C.cityStaffVenue("skihill"+i,{stations:8,note:"the lift and the run at "+town.name});
       const post=(id,s,o,face,job,as)=>{const p=P(s,o);C.cityStaffPost({venue:"skihill"+i,id:"skihill"+i+":"+id,x:p[0],z:p[1],face:ry+face,near:120,far:220,job,archetype:as||"resident",opts:{wealth:.5,aggr:.15}});};
       post("hand",-1.4,4.0,-1.4,"lift operator","laborer");post("hand2",W.L+2.2,3.6,-1.4,"lift operator","laborer");post("q1",-5,2.1,0,"skier");post("q2",-6.6,2.2,.1,"skier");post("q3",-8.4,1.9,-.1,"snowboarder");post("t1",W.L+9,1.0,2.7,"snowboarder");post("t2",W.L+10.4,2.4,3.3,"skier");
+      if(rackAt&&C.boardRack)C.boardRack({boards:rackBoards,x:rackAt[0],z:rackAt[2],minder:C.cityStaffPost({venue:"skihill"+i,id:"skihill"+i+":rack",x:minderAt[0],z:minderAt[1],face:minderAt[2],near:120,far:220,job:"lift operator",archetype:"laborer",opts:{wealth:.4,aggr:.45}})});
     }
     if(C.markCollidersDirty)C.markCollidersDirty();
   };
@@ -106,10 +108,9 @@
   function wire(){
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
     I.registerFixtures({id:"skilift",kind:"skilift",prio:8,thumb:true,
-      list:(ctx,px,pz)=>{const o=[],P=you();if(lift.state!=="none"||P&&P._snowboard)return null;for(const H of HILLS){if(H.A!==C.city?.arena)continue;for(const [w,p] of [["base",H.base],["down",H.down],["rack",H.rack]])if(p&&!(w==="rack"&&C.snowboardOwned?.())&&Math.hypot(px-p[0],pz-p[1])<6)o.push({H,w,x:p[0],y:F.height(p[0],p[1]),z:p[1]});}return o.length?o:null;},
-      reach:r=>r.w==="rack"?3.2:5.5,dot:()=>-1,name:r=>r.w==="rack"?"Snowboard":"Chairlift",
-      verbs:[{id:"lift-up",slot:"e",prio:9,label:()=>"Ride up $"+FARE,canShow:r=>r.w==="base",onSelect:r=>F.liftBoard(r.H)},{id:"lift-down",prio:6,label:()=>"Ride down",canShow:r=>r.w==="down",onSelect:r=>F.liftBoard(r.H,true)},
-        {id:"board-buy",slot:"e",prio:9,label:()=>"Buy $"+C.snowboardPrice(),canShow:r=>r.w==="rack"&&!!C.buySnowboard,onSelect:()=>C.buySnowboard()}]});
+      list:(ctx,px,pz)=>{const o=[],P=you();if(lift.state!=="none"||P&&P._snowboard)return null;for(const H of HILLS){if(H.A!==C.city?.arena)continue;for(const [w,p] of [["base",H.base],["down",H.down]]) if(Math.hypot(px-p[0],pz-p[1])<6)o.push({H,w,x:p[0],y:F.height(p[0],p[1]),z:p[1]});}return o.length?o:null;},
+      reach:()=>5.5,dot:()=>-1,name:()=>"Chairlift",
+      verbs:[{id:"lift-up",slot:"e",prio:9,label:()=>"Ride up $"+FARE,canShow:r=>r.w==="base",onSelect:r=>F.liftBoard(r.H)},{id:"lift-down",prio:6,label:()=>"Ride down",canShow:r=>r.w==="down",onSelect:r=>F.liftBoard(r.H,true)}]});
   }
   let acc=0;
   C.onUpdate&&C.onUpdate(10.6,dt=>{                                                    // (after the body's own physics, order 10)

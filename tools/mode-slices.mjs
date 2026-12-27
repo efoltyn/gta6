@@ -432,6 +432,7 @@ const ARCHIPELAGO_DROP_CITY = new Set([
   'src/city/quayside.js',
   'src/city/expansion.js',
   'src/city/bunkers.js',
+  'src/city/board_rack.js',
   'src/city/snowboard.js',
   'src/city/newsroom.js',
   'src/city/newsstudio.js',
