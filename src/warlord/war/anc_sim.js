@@ -42,11 +42,11 @@
      shield covers when he is fresh; stam: how long his breath lasts; first: the
      weight of his first rush; dx/dz: the room he takes in the ranks. */
   const KIND = (S.KIND = {
-    legion:  { foot: 1, w: "sword", hit: ["aThrust", "aThrust", "aCut"], reach: 1.25, sh: "oval", lo: 0.32, hi: 1.42, jav: 2, dmg: 74, pace: 1.35, run: 3.9, dx: 0.94, dz: 1.2, ranks: 4, skill: 0.64, heart: 0.80, stam: 1.15, first: 1.0, every: 1.25 },
-    triarii: { foot: 1, w: "spear", hit: ["aStab"], reach: 2.1, sh: "oval", lo: 0.32, hi: 1.42, jav: 0, dmg: 70, mail: 1, pace: 1.35, run: 3.7, dx: 0.94, dz: 1.2, ranks: 3, skill: 0.72, heart: 0.90, stam: 1.1, first: 1.0, every: 1.35 },
-    spear:   { foot: 1, w: "spear", hit: ["aStab"], reach: 2.1, sh: "round", lo: 0.55, hi: 1.38, jav: 0, dmg: 66, pace: 1.35, run: 3.8, dx: 0.94, dz: 1.15, ranks: 4, skill: 0.58, heart: 0.76, stam: 1.0, first: 1.0, every: 1.35 },
-    warband: { foot: 1, w: "sword", hit: ["aCut", "aCut", "aThrust"], reach: 1.35, sh: "oval", lo: 0.40, hi: 1.36, jav: 0, dmg: 84, pace: 1.45, run: 4.3, dx: 1.06, dz: 1.25, ranks: 4, skill: 0.55, heart: 0.80, stam: 0.70, first: 1.45, every: 1.15 },
-    pike:    { foot: 1, w: "pike", hit: ["aPikeJab"], reach: 3.7, sh: "round", lo: 0.70, hi: 1.30, jav: 0, dmg: 62, pace: 1.2, run: 2.6, dx: 0.94, dz: 1.05, ranks: 5, skill: 0.52, heart: 0.78, stam: 1.0, first: 1.1, every: 1.45, slow: 0.5 },
+    legion:  { foot: 1, w: "sword", hit: ["aThrust", "aThrust", "aCut"], reach: 1.25, sh: "oval", lo: 0.32, hi: 1.42, jav: 2, dmg: 74, pace: 1.35, run: 3.9, dx: 0.94, dz: 1.2, ranks: 4, skill: 0.64, heart: 0.80, stam: 1.15, first: 1.0, every: 1.9 },
+    triarii: { foot: 1, w: "spear", hit: ["aStab"], reach: 2.1, sh: "oval", lo: 0.32, hi: 1.42, jav: 0, dmg: 70, mail: 1, pace: 1.35, run: 3.7, dx: 0.94, dz: 1.2, ranks: 3, skill: 0.72, heart: 0.90, stam: 1.1, first: 1.0, every: 2.0 },
+    spear:   { foot: 1, w: "spear", hit: ["aStab"], reach: 2.1, sh: "round", lo: 0.55, hi: 1.38, jav: 0, dmg: 66, pace: 1.35, run: 3.8, dx: 0.94, dz: 1.15, ranks: 4, skill: 0.58, heart: 0.76, stam: 1.0, first: 1.0, every: 2.0 },
+    warband: { foot: 1, w: "sword", hit: ["aCut", "aCut", "aThrust"], reach: 1.35, sh: "oval", lo: 0.40, hi: 1.36, jav: 0, dmg: 84, pace: 1.45, run: 4.3, dx: 1.06, dz: 1.25, ranks: 4, skill: 0.55, heart: 0.80, stam: 0.70, first: 1.35, every: 1.7 },
+    pike:    { foot: 1, w: "pike", hit: ["aPikeJab"], reach: 3.7, sh: "round", lo: 0.70, hi: 1.30, jav: 0, dmg: 62, pace: 1.2, run: 2.6, dx: 0.94, dz: 1.05, ranks: 5, skill: 0.52, heart: 0.78, stam: 1.0, first: 1.1, every: 1.8, slow: 0.5 },
     skirm:   { foot: 1, w: "javelin", hit: ["aThrust"], reach: 1.2, sh: "round", lo: 0.55, hi: 1.30, jav: 5, dmg: 46, pace: 1.7, run: 4.7, dx: 2.0, dz: 2.1, ranks: 2, skill: 0.45, heart: 0.55, stam: 1.2, first: 0.6, every: 1.5, loose: 1 },
     cav:     { w: "spear", hit: ["aRideStab"], reach: 2.3, sh: "round", lo: 0.9, hi: 2.0, jav: 0, dmg: 80, dx: 2.0, dz: 3.2, ranks: 2, skill: 0.60, heart: 0.72, stam: 1.0, every: 1.2, pace: 1.35, run: 4.1, horse: 1 },
     nomad:   { w: "javelin", hit: ["aRideStab"], reach: 1.9, sh: "round", lo: 0.9, hi: 1.9, jav: 6, dmg: 46, dx: 2.4, dz: 3.4, ranks: 2, skill: 0.55, heart: 0.62, stam: 1.2, every: 1.4, pace: 1.4, run: 4.4, horse: 1 },
@@ -111,7 +111,7 @@
         const K = KIND[k];
         if (K.horse) { if (c >= 8) { make(k, c >> 1, wings); make(k, c - (c >> 1), wings); } else make(k, c, wings); }
         else if (k === "skirm") { if (c > 14) { make(k, c >> 1, front); make(k, c - (c >> 1), front); } else make(k, c, front); }
-        else { const per = K.ranks * (k === "pike" ? 9 : 7); let q = Math.max(1, Math.round(c / per)); if (c < 10) q = 1; for (let i = 0; i < q; i++) make(k, Math.floor(c / q) + (i < c % q ? 1 : 0), k === "triarii" ? back : line); }
+        else { const per = K.ranks * (k === "pike" ? 5.5 : 6); let q = Math.max(1, Math.round(c / per)); if (c < 10) q = 1; for (let i = 0; i < q; i++) make(k, Math.floor(c / q) + (i < c % q ? 1 : 0), k === "triarii" ? back : line); }
       }
       while (line.length > 4) back.push(line.pop());
       const span = (L, gap) => L.reduce((a, u) => a + u.files * u.K.dx, 0) + gap * (L.length - 1);
@@ -120,7 +120,7 @@
       const half = Math.max(12, span(line, 2.6) / 2); let q = 0;
       for (const u of wings) { const w = u.files * u.K.dx, r = q % 2 ? 1 : -1; u.x = r * (half + 8 + w / 2 + (q >> 1) * 13); u.z = z0 - sgn * 4; u.wing = r; q++; }
       for (const u of line.concat(back, front, wings)) { u.x0 = u.x; u.z0 = u.z; for (const m of u.men) { const p = slot(u, m); m.x = p.x; m.z = p.z; if (m.h) { m.h.x = m.x; m.h.z = m.z; } } }
-      if (ros.ele && n >= 16) { const ne = Math.min(ros.ele, Math.max(1, Math.round(n / 32))); for (let i = 0; i < ne; i++) B.eles.push({ i: B.eles.length, s: side, x: (i - (ne - 1) / 2) * 13, z: z0 + sgn * 9, y: 0, yaw: side ? PI : 0, v: 0, hp: 520, fear: 0, st: "wait", t: 0, act: null, way: rr(0, 9), roll: 0, vx: 0, vz: 0, big: 1, tint: rr(0.86, 1.06), crew: 2, cast: rr(2, 5), trum: rr(3, 9), jav: 10, heart: rr(0.9, 1.4), run: null }); }
+      if (ros.ele && n >= 16) { const ne = Math.min(ros.ele, Math.max(1, Math.round(n / 48))); for (let i = 0; i < ne; i++) B.eles.push({ i: B.eles.length, s: side, x: (i - (ne - 1) / 2) * 13, z: z0 + sgn * 9, y: 0, yaw: side ? PI : 0, v: 0, hp: 520, fear: 0, st: "wait", t: 0, act: null, way: rr(0, 9), roll: 0, vx: 0, vz: 0, big: 1, tint: rr(0.86, 1.06), crew: 2, cast: rr(2, 5), trum: rr(3, 9), jav: 10, heart: rr(0.9, 1.4), run: null }); }
       SD.n = men.reduce((a, m) => a + (m.s === side ? 1 : 0), 0);
       SD.line = line; SD.back = back; SD.wings = wings; SD.front = front;
     }
@@ -164,7 +164,7 @@
       leaveRanks(m); m.st = kill ? "dead" : "down"; m.t = 0; m.vx = dx; m.vz = dz; m.face = back ? "Back" : "Face"; m.foe = null; m.duty = null; m.pass = 0;
       act(m, (v > 2.6 ? "thrown" : "fall") + m.face); if (kill) side.dead++; else side.hurt++;
       ev(kill ? "dead" : "down", m.x, m.z, m.i, v > 2.6 ? 1 : 0);
-      if (m.u) { m.u.lost++; m.u.mor -= (was === "form" ? 0.42 : 0.2) / m.u.n0; if (m.u.cap === m) { m.u.cap = null; m.u.mor -= 0.17; m.u.capDown = B.t; B.why[m.s] = B.why[m.s] || "captain"; ev("captain", m.x, m.z, m.i); } if (m.bear) { const q = m.u.men.find((q) => q.row > 0 && !q.cap); if (q) q.bear = m.bear; m.bear = null; } }
+      if (m.u) { m.u.lost++; m.u.mor -= (was === "form" ? 0.34 : 0.2) / m.u.n0; if (m.u.cap === m) { m.u.cap = null; m.u.mor -= 0.13; m.u.capDown = B.t; B.why[m.s] = B.why[m.s] || "captain"; ev("captain", m.x, m.z, m.i); } if (m.bear) { const q = m.u.men.find((q) => q.row > 0 && !q.cap); if (q) q.bear = m.bear; m.bear = null; } }
       if (m === B.you) { m.st = kill ? "dead" : "down"; ev("youdown", m.x, m.z); for (const u of units) if (u.s === m.s) u.mor -= 0.10; }
       fear(m.x, m.z, m.s, 5, 0.05);
       if (by && by.u) { by.kills++; by.u.mor = Math.min(1, by.u.mor + 0.18 / by.u.n0); by.hot = 1; }
@@ -190,7 +190,7 @@
       if (kind !== "javelin" && kind !== "crush" && !m.h && !(m.act && m.act.at) && m !== B.you && Math.abs(wrap(Math.atan2(-dx, -dz) - m.yaw)) < 0.8 && R() < m.skill * 0.38 * (1 - m.fat)) { ev("parry", m.x, m.z, y); m.cool = Math.max(m.cool, 0.35); return "armor"; }
       const at = m.h ? y - 0.9 : y; let k = 1, leg = false;
       if (at > 1.45) k = m.helm ? 0.62 : 1.5; else if (at > 0.8) k = m.mail ? 0.55 : 1; else { k = 0.62; leg = true; }
-      const D = dmg * k * rr(0.7, 1.3); m.hp -= D; ev("wound", m.x, m.z, y, D);
+      const D = dmg * k * rr(0.55, 1.15); m.hp -= D; ev("wound", m.x, m.z, y, D);
       if (m === B.you) ev("youhit", fx, fz, D);
       if (m.hp <= 0 || (leg && D > 40 && R() < 0.55 && m !== B.you)) { fall(m, by, nx * (kind === "crush" ? 3.6 : 0.9), nz * (kind === "crush" ? 3.6 : 0.9), leg && m.hp > 0 ? "leg" : kind); return "fall"; }
       if (m !== B.you && !m.h) act(m, "aReel"); m.vx += nx * 0.9; m.vz += nz * 0.9; m.cool = Math.max(m.cool, 0.8); if (m.u) m.u.mor -= 0.12 / m.u.n0;
@@ -357,7 +357,7 @@
         if (!alive(m) || m.st === "down" || m.st === "stun") continue; const d = Math.hypot(m.x - hx, m.z - hz), b = (m.x - e.x) * fz - (m.z - e.z) * fx, a = (m.x - e.x) * fx + (m.z - e.z) * fz;
         // OPEN THE RANKS: men with a captain and their wits stand aside and let it through
         if (a > 1 && Math.abs(b) < 2.3 && e.v > 1.5 && fights(m) && m !== B.you && !m.h) { const cool = m.u && m.u.cap && m.u.ord > 0.55 && m.u.mor > 0.45; if (cool || m.nerve > 0.24) { m.dodge = 0.5; m.dx = Math.sign(b || 1) * fz; m.dz = -Math.sign(b || 1) * fx; } if (m.u) m.u.mor -= dt * 0.0018; }
-        if (Math.hypot(m.x - e.x - fx * 0.6, m.z - e.z - fz * 0.6) < 1.55 || d < 1.25) { ahead++; if (e.v > 1.6) { m.vx += fx * e.v; m.vz += fz * e.v; ev("bowl", m.x, m.z, 9); if (m.h) horseHit(m.h, 90); else hurt(m, null, e.x, e.z, 1.1, 22 + e.v * 7, "crush"); if (alive(m) && fights(m) && m !== B.you) knock(m, fx * e.v * 0.9 + b * 0.8 * fz, fz * e.v * 0.9 - b * 0.8 * fx); if (m.u) m.u.ord = Math.max(0, m.u.ord - 0.05); } else if (!e.act && m.s !== e.s) { e.act = { id: R() < 0.6 ? "swat" : "gore", t: 0, T: 1.1, hit: 0 }; } }
+        if (Math.hypot(m.x - e.x - fx * 0.6, m.z - e.z - fz * 0.6) < 1.55 || d < 1.25) { ahead++; if (e.v > 1.6) { m.vx += fx * e.v; m.vz += fz * e.v; ev("bowl", m.x, m.z, 9); if (m.h) horseHit(m.h, 90); else hurt(m, null, e.x, e.z, 1.1, 22 + e.v * 7, "crush"); if (alive(m) && fights(m) && m !== B.you) knock(m, fx * e.v * 0.9 + b * 0.8 * fz, fz * e.v * 0.9 - b * 0.8 * fx); if (m.u) m.u.ord = Math.max(0, m.u.ord - 0.016); } else if (!e.act && m.s !== e.s) { e.act = { id: R() < 0.6 ? "swat" : "gore", t: 0, T: 1.1, hit: 0 }; } }
       }
       if (e.act && (e.act.id === "swat" || e.act.id === "gore") && !e.act.hit && e.act.t > 0.5) { e.act.hit = 1; for (const m of around(hx + fx, hz + fz, 1.9)) if (m.s !== e.s && fights(m)) { hurt(m, null, e.x, e.z, 1.2, 64, "crush"); if (alive(m) && fights(m) && !m.h && m !== B.you) knock(m, (m.x - e.x) * 1.4, (m.z - e.z) * 1.4); } }
       // spears in its flank as it stands
@@ -517,15 +517,15 @@
       }
       let flank = 0, runs = 0; for (const m of u.men) { if (m.st === "rout") runs++; const f = m.foe; if (f && fights(f) && m.st === "form") { const a = Math.abs(wrap(Math.atan2(f.x - m.x, f.z - m.z) - u.yaw)); if (a > 1.5) flank++; } }
       let away = 0; for (const q of units) if (q !== u && q.s === u.s && q.rout && !q.K.loose && q.routT < 9 && Math.hypot((q.cx || q.x) - (u.cx || u.x), (q.cz || q.z) - (u.cz || u.z)) < 34) away++;
-      if (away) { u.mor -= dt * 0.014 * away; if (away >= 1 && !u.saw) { u.saw = 1; u.mor -= 0.05; } }
-      if (flank > 1) { u.mor -= dt * 0.030 * Math.min(3, flank / 2); if (!u.turned && flank > 2) { u.turned = 1; ev("flanked", u.x, u.z, u.i); } }
-      if (u.cap && u.mor < u.K.heart + SD.heart) u.mor += dt * 0.006;
+      if (away) { u.mor -= dt * 0.009 * away; if (away >= 1 && !u.saw) { u.saw = 1; u.mor -= 0.05; } }
+      if (flank > 1) { u.mor -= dt * 0.022 * Math.min(3, flank / 2); if (!u.turned && flank > 2) { u.turned = 1; ev("flanked", u.x, u.z, u.i); } }
+      if (u.cap && u.mor < u.K.heart + SD.heart) u.mor += dt * 0.008;
       const y = B.you; if (y && y.s === u.s && fights(y) && Math.hypot(y.x - (u.cx || u.x), y.z - (u.cz || u.z)) < 15) u.mor = Math.min(1, u.mor + dt * 0.012);
       if (u.k === "warband" && u.rush <= 0 && u.contact > 2) u.mor -= dt * 0.004;
       u.mor -= dt * 0.08 * (runs / Math.max(4, u.n0));
       // IT STARTS WITH SOMEBODY: not the man who is fighting, the one behind him who watches
-      for (const m of u.men) { if (m.st !== "form" && m.st !== "chase" || m.cap) continue; const e = m.row === 0 && m.foe ? -0.10 : m.row >= 2 ? 0.05 : 0, hurtK = (100 - m.hp) * 0.0012; if (u.mor + 0.02 < m.nerve + e + hurtK && R() < dt * 1.3) { flee(m); if (!u.first) { u.first = m; ev("first", m.x, m.z, m.i); } } }
-      if (runs > u.men.length * 0.42 && u.men.length > 1 || u.mor < 0.06 || u.men.length <= Math.max(1, u.n0 * 0.16)) { u.rout = 1; u.routT = 0; ev("rout", u.cx || u.x, u.cz || u.z, u.i); for (const q of units) if (q.s !== u.s && Math.hypot((q.cx || q.x) - (u.cx || u.x), (q.cz || q.z) - (u.cz || u.z)) < 30) q.mor = Math.min(1, q.mor + 0.10); }
+      for (const m of u.men) { if (m.st !== "form" && m.st !== "chase" || m.cap) continue; const e = m.row === 0 && m.foe ? -0.10 : m.row >= 2 ? 0.05 : 0, hurtK = (100 - m.hp) * 0.0012; if (u.mor + 0.02 < m.nerve + e + hurtK && R() < dt * 0.55) { flee(m); if (!u.first) { u.first = m; ev("first", m.x, m.z, m.i); } } }
+      if (runs > u.men.length * 0.5 && u.men.length > 1 || u.mor < 0.06 || u.men.length <= Math.max(1, u.n0 * 0.16)) { u.rout = 1; u.routT = 0; ev("rout", u.cx || u.x, u.cz || u.z, u.i); for (const q of units) if (q.s !== u.s && Math.hypot((q.cx || q.x) - (u.cx || u.x), (q.cz || q.z) - (u.cz || u.z)) < 30) q.mor = Math.min(1, q.mor + 0.10); }
     }
     function flee(m) { if (m === B.you || !fights(m)) return; if (m.h) { m.st = "rout"; m.t = 0; return; } m.st = "rout"; m.t = 0; m.foe = null; m.dropIn = rr(0.2, 2.2); m.act = null; if (m.u) for (const q of m.u.men) if (q !== m && Math.hypot(q.x - m.x, q.z - m.z) < 3.2) q.nerve = Math.min(0.6, q.nerve + 0.018); }
 
