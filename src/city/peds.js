@@ -9928,7 +9928,7 @@
       // picture in three, on the time banked. The stamp runs out by itself.)
       const muted = p._quietT > (CBZ.now || 0) && !isPlayerish(p.rage);
       // (the street's own, on a phone: past twenty-six metres every second or third picture, behind your back every fourth)
-      const strFar = MOBILE_STAGGER && p._street && d2 > 26 * 26 && (quiet || farHot);
+      const strFar = MOBILE_STAGGER && (p._street && d2 > 26 * 26 || p._mob && !p._stormer && d2 > 9 * 9) && (quiet || farHot);
       const back = strFar && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;

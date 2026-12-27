@@ -94,8 +94,8 @@
                one damage path, and the dead and hurt are the store's to lie
                there and crawl away. This file keeps only what a crowd
                member does in a mob (role, action, formation slot).
-     BUDGET    agents: desktop 16000, tablet 6500, phone 2400. Rigs: 72/48/20
-               civilians plus 14/10/6 officers (THE FRONT LINE IS REAL below). The step is banded by distance
+     BUDGET    agents: desktop 16000, tablet 6500, phone 2400. Rigs: 200/150/110
+               civilians plus 16/12/8 officers (THE FRONT LINE IS REAL below). The step is banded by distance
                (every step inside 60 m, every 2nd to 120 m, every 4th to
                200 m, every 8th past it) and a body standing at its slot
                past 30 m sleeps on the slowest band. The store re-cuts the
@@ -145,9 +145,9 @@
   // knot past 30 m sleeps on the slowest band and is drawn by its coarse bodies, so
   // the head count is mostly typed-array rows the step barely touches)
   const BUDGETS = {
-    desktop: { agents: 16000, rigs: 72, cops: 14, draw: 340, near: 32, per: 8 },
-    tablet: { agents: 6500, rigs: 48, cops: 10, draw: 260, near: 28, per: 6 },
-    phone: { agents: 2400, rigs: 20, cops: 6, draw: 190, near: 22, per: 3 },
+    desktop: { agents: 16000, rigs: 200, cops: 16, draw: 340, near: 32, per: 10 },
+    tablet: { agents: 6500, rigs: 150, cops: 12, draw: 260, near: 28, per: 8 },
+    phone: { agents: 2400, rigs: 110, cops: 8, draw: 190, near: 24, per: 6 },
   };
   const BUD = Object.assign({}, BUDGETS[DEVICE] || BUDGETS.desktop);
   if (CFG.MOB_AGENTS > 0) BUD.agents = CFG.MOB_AGENTS | 0;
@@ -334,6 +334,7 @@
       if (aact[i] !== ACT.down) dropOfficerWeapon(i, ax[i], ay[i], az[i], rp);
       if (m.stage === "confront") { m.pressure += 1.2; m.anger = clamp(m.anger + 0.02, 0, 1); }
     }
+    if (m && !wasCop && o && o.byPlayer && cause === "car crash") rammed(m);
     if (arig[i] >= 0) dropRig(i);
     amob[i] = -1; aact[i] = 0; agentsN--; abod[i] = null;
     if (m) {
@@ -2629,6 +2630,8 @@
     if (!ag && PA && P && Math.hypot(P.x - ped.pos.x, P.z - ped.pos.z) < 6) ag = PA;
     if (!ag || !ag.pos) return;
     if (ag._mob === m.id) return;                                   // one of their own, or the line: not a stranger hitting them
+    // (at the wheel: he drove into them. They get out of its way; what they think of it he hears when he stops)
+    if (ag === PA && CBZ.player && CBZ.player.driving) { rammed(m); if (m.G) ST.panic(ped.pos.x, ped.pos.z, 9, { secs: 5, quick: true, only: m.G }); return; }
     const gun = ag === PA ? !!(CBZ.cityHasGun && CBZ.cityHasGun()) : !!ag.armed;
     // (a man falls, and nobody has heard anything yet: those round him first. The hole opens round him, then the sound comes)
     if (gun) { alarmAt(m, ag.pos.x, ag.pos.z, 20); if ((ped.dead || ped.ko > 0) && m.G) ST.panic(ped.pos.x, ped.pos.z, 14, { secs: 7, quick: true, only: m.G }); return; }                         // the gun is the story (gunOut, the shots)
@@ -2678,6 +2681,60 @@
       aact[j] = ACT.ring; atim[j] = 10 + h01(j, stepN, 95) * 6;
     }
   }
+  /* HE DROVE INTO THEM. Kept as what it is (m.ram: how many, when). While he
+     drives they run from the car. When it stands still among them the
+     hot-headed come back to it and beat on it, all round; when he gets out
+     they are on him, more of them the longer he stays, the timid are gone and
+     whoever is further off stands round it and shouts. It lasts till he is
+     away from there or RAM_FOR seconds have passed. */
+  const RAM_FOR = 60, RAM_R = 24, RAM_MEN = { desktop: 10, tablet: 8, phone: 7 }[DEVICE] || 8;
+  const NOSED = ["Get out of here!", "You drove at us!", "There he is!", "Get him!"];
+  const RAGE = ["You ran them over!", "Get him!", "Murderer!", "You could have killed me!", "Don't let him go!"];
+  function rammed(m) { if (!m.ram || m.t - m.ram.t > RAM_FOR) m.ram = { n: 0, t: m.t, out: 0, go: 0 }; m.ram.n++; m.ram.t = m.t; m.anger = clamp(m.anger + 0.02, 0, 1); }
+  function ramHot(m) { return !!m.ram && m.t - m.ram.t < RAM_FOR && m.stage !== "disperse"; }
+  // would he go for the driver? his own temper, how angry the crowd is, how many went under
+  function goesFor(m, i) { return !holds(arole[i]) && arole[i] !== ROLE.leader && atmp[i] + ((atrait[i] & TR_BRAVE) ? 0.25 : 0) > 0.86 - m.anger * 0.35 - Math.min(0.15, m.ram.n * 0.02); }
+  function tickRam(m) {
+    const P = player(), PA = CBZ.city && CBZ.city.playerActor, pl = CBZ.player;
+    if (!P || !PA || !inCity()) return;
+    // (he pushes his car into people who came here against him: nobody hurt, and they have not forgotten it when he gets out)
+    if (pl.driving && !m.support && pl._vehicle && !(CBZ.cityPaxAboard && CBZ.cityPaxAboard(pl._vehicle)) && !(m.t < m.noseT)) {
+      m.noseT = m.t + 0.5; let n = 0;
+      if (Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) < knot(m) + 6) for (let k = 0; k < m.agents.length && n < 6; k++) { const i = m.agents[k]; if (amob[i] === m.slot && aside[i] === 0 && Math.abs(ax[i] - P.x) < 4 && Math.abs(az[i] - P.z) < 4) n++; }
+      if (n >= 6) { if (!ramHot(m)) m.ram = { n: 0, t: m.t, out: 0, go: 0 }; m.ram.t = m.t; }
+    }
+    if (!ramHot(m)) return;
+    if (pl.driving) { m.ram.out = 0; return; }
+    if (pl.dead || m.t < m.ram.go || Math.hypot(P.x - m.centroid.x, P.z - m.centroid.z) > knot(m) + RAM_R) return;
+    const first = !m.ram.out; m.ram.out = 1; m.ram.go = m.t + 1.2;
+    const armed = !!(CBZ.cityHasGun && CBZ.cityHasGun()), men = armed ? 2 : RAM_MEN;
+    let on = 0; const can = [];
+    m.fight = m.fight || { x: P.x, z: P.z }; m.fight.x = P.x; m.fight.z = P.z; m.fightT = m.t; m.fightAg = PA;
+    for (let k = 0; k < m.agents.length; k++) {
+      const i = m.agents[k]; if (amob[i] !== m.slot || aside[i] !== 0 || S.life[i] !== ST.ALIVE || aact[i] === ACT.inside) continue;
+      const d = Math.hypot(ax[i] - P.x, az[i] - P.z); if (d > RAM_R) continue;
+      const q = rigPed(i);
+      if (q && (lying(q) || q.restraint)) continue;
+      if (q && q.rage === PA) { on++; continue; }
+      if (goesFor(m, i)) { can.push({ i: i, d: d }); continue; }
+      if (!first) continue;
+      // the timid go, the nearest first; the rest stand off and look at him
+      if (m.ram.n ? d < 7 || h01(i, stepN, 121) < 0.35 : d < 5 && h01(i, stepN, 121) < 0.6) {
+        ST.flee(i, P.x, P.z, 4 + h01(i, stepN, 122) * 5);
+      } else { aact[i] = ACT.ring; atim[i] = 8 + h01(i, stepN, 123) * 8; }
+    }
+    can.sort(function (a, b) { return a.d - b.d; });
+    const add = Math.min(men - on, first ? 3 : 2);
+    for (let k = 0, n = 0; k < can.length && n < add; k++) {
+      const i = can[k].i, q = rigPed(i) || realize(i, "ram"); if (!q || q.dead) continue;
+      if (q._pubProp || q._mobShield) dropHeldProp(q, null);
+      S.panicT[i] = 0; aact[i] = 0; q.moveOrder = null; q.alarmed = 0;
+      q.rage = PA; q.state = "fight"; if (q.target && q.target.set) q.target.set(P.x, 0, P.z);
+      const R = RIGS[arig[i]]; if (R) R.hitT = CLOCK;
+      if (n === 0) say(q, (m.ram.n ? RAGE : NOSED)[(h01(i, stepN, 124) * (m.ram.n ? RAGE : NOSED).length) | 0], "#ffd6c8", 1.8);
+      n++;
+    }
+  }
   // A RIG AND A CAR. 1: he steps out of its lane (atx/atz set); 2: a slow
   // car (yours) nosing into him: he faces it and bangs the hood; 0: neither
   const _rf = {};
@@ -2698,7 +2755,12 @@
         if (F.sp > 1.0 && a > -F.hl && a < F.hl + look && Math.abs(sd) < F.hw + 1.0) {
           atx[i] = ped.pos.x + lx * side * 3; atz[i] = ped.pos.z + lz * side * 3;
           out = 1;
-        } else if (c.player && F.sp <= 1.0 && a > F.hl - 0.3 && a < F.hl + 1.3 && Math.abs(sd) < F.hw + 0.1 && aside[i] === 0 && atmp[i] > 0.35) {
+        } else if (c.player && F.sp <= 1.0 && aside[i] === 0 && ramHot(m) && goesFor(m, i) && (a > F.hl + 0.9 || a < -F.hl - 0.9 || Math.abs(sd) > F.hw + 0.9)) {
+          if (dx0 * dx0 + dz0 * dz0 > 144) continue;
+          const qa = clamp(a, -F.hl, F.hl), qs = clamp(sd, -F.hw - 0.4, F.hw + 0.4);
+          atx[i] = c.pos.x + F.fx * qa + lx * qs; atz[i] = c.pos.z + F.fz * qa + lz * qs;
+          out = 1;
+        } else if (c.player && F.sp <= 1.0 && aside[i] === 0 && (ramHot(m) ? goesFor(m, i) : a > F.hl - 0.3 && a < F.hl + 1.3 && Math.abs(sd) < F.hw + 0.1 && atmp[i] > 0.35)) {
           out = 2;
           if (CBZ.cityBrain && CBZ.cityBrain.exec && CBZ.cityBrain.exec.face) { try { CBZ.cityBrain.exec.face(ped, c.pos.x, c.pos.z); } catch (e) {} }
           ped.moveOrder = null;
@@ -2719,7 +2781,7 @@
   /* ---------------------------------------------------------------- THE FRONT LINE IS REAL
      Five times a second every agent near enough to matter gets a TIER:
        1 AIM    the crosshair is on them (a ray from the lens through the store)
-       2 VERB   inside verb range of the player
+       2 VERB   the nearest round the player, whichever way he looks
        3 FRONT  the front rows (pressed on a line, or the leading FRONT_DEPTH of
                 the knot or the column: at the Mansion pen, the barricade
                 line), the line's own officers, anyone within ENGAGE_R of the
@@ -2730,7 +2792,7 @@
      of interaction), and a PROTECTED rig (hurt, down, fighting, struck, the
      man an order is against) is never let go for budget. A hit on an
      instanced person promotes on the spot (realize, from crowdstore). */
-  const VERB_R = 7, FRONT_R = 90, FRONT_DEPTH = 2.4, ENGAGE_R = 30, AIM_R = 160, KEEP_T = 3.5, HIT_KEEP = 12, FAR_DROP = 160, RIG_STICK = 3;
+  const VERB_R = 14, FRONT_R = 90, FRONT_DEPTH = 2.4, ENGAGE_R = 30, AIM_R = 160, KEEP_T = 3.5, HIT_KEEP = 12, FAR_DROP = 160, RIG_STICK = 3;
   const T_AIM = 1, T_VERB = 2, T_FRONT = 3, T_NEAR = 4, T_NONE = 9;
   const akeep = new Float32Array(CAP);      // hold this rig until (mob clock)
   const atier = new Uint8Array(CAP).fill(T_NONE);
@@ -2836,7 +2898,7 @@
   function candKey(t, d2) { return (t * 100000 + Math.min(99999, Math.round(d2 * 4))) * ROWBITS; }
   function manageRigs(dt) {
     rigAcc += dt;
-    if (rigAcc < 0.2) return;
+    if (rigAcc < 0.2) { buildRigs(); return; }
     rigAcc = 0; rigTick++;
     const P = player();
     const city = inCity() && !!CBZ.cityPostNpc;
@@ -2925,12 +2987,20 @@
       dropRig(i);
     }
     if (!P || !city) return;
-    // promote the wanted, best first; a full budget gives up an unwanted rig
-    let made = 0;
+    BK = 0; BMADE = 0; BTGT = tgt;
+    buildRigs();
+  }
+  // promote the wanted, best first, a picture at a time (BUILD_MS of them, one at least: six in one picture was
+  // a hitch); a full budget gives up an unwanted rig
+  let BK = 1e9, BMADE = 0, BTGT = null; const BUILD_MS = 2;
+  const msNow = typeof performance !== "undefined" && performance.now ? function () { return performance.now(); } : function () { return 0; };
+  function buildRigs() {
+    if (BK >= CN || BMADE >= BUD.per || !player() || !inCity()) return;
+    const tgt = BTGT, t0 = msNow();
     let civ = rigCount(false), cops = rigCount(true);
-    for (let k = 0; k < CN && made < BUD.per; k++) {
-      if (ORD[k] < 0) continue;
-      const i = ORD[k] % ROWBITS;
+    for (; BK < CN && BMADE < BUD.per; BK++) {
+      if (CAND[BK] < 0) continue;
+      const i = CAND[BK] % ROWBITS;
       if (arig[i] >= 0 || amob[i] < 0) continue;
       if (CBZ.citySpawnDraining) break;
       const cop = aside[i] === 1;
@@ -2938,7 +3008,8 @@
         if (!evictUnwanted(cop, tgt)) continue;
         if (cop) cops--; else civ--;
       }
-      if (makeRig(i)) { made++; if (cop) cops++; else civ++; if (atier[i] <= T_FRONT) akeep[i] = Math.max(akeep[i], CLOCK + KEEP_T); }
+      if (S.life[i] !== ST.ALIVE) continue;
+      if (makeRig(i)) { BMADE++; if (cop) cops++; else civ++; if (atier[i] <= T_FRONT) akeep[i] = Math.max(akeep[i], CLOCK + KEEP_T); if (msNow() - t0 > BUILD_MS) { BK++; break; } }
     }
   }
   // budget pressure on a promotion tick: an unwanted, unprotected rig gives way
@@ -3797,7 +3868,7 @@
     let steps = 0;
     while (acc >= SIM_DT && steps < MAX_STEPS) { simStep(SIM_DT); acc -= SIM_DT; steps++; }
     if (steps >= MAX_STEPS) acc = 0;
-    for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) tickVoices(MOBS[i], dt);
+    for (let i = 0; i < MOBS.length; i++) if (MOBS[i]) { tickVoices(MOBS[i], dt); if (!MOBS[i].far && (MOBS[i].ram || CBZ.player && CBZ.player.driving)) tickRam(MOBS[i]); }
     wireEars();
     gunT -= dt;
     if (gunT <= 0) { gunT = 0.25; if (inCity()) gunOut(player()); }
