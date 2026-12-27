@@ -6644,7 +6644,7 @@
           apron: { x: cx + 34, z: APRON_Z, r: 26 },
           strip: { x: cx, z: STRIP_Z, len: STRIP_L, w: STRIP_W },
           office: { x: cx + 38, z: Z(-8) },
-          board: { x: cx + 5.5, z: Z(69) },           // the for-sale board by the gate
+          board: { x: cx + 5.5, z: Z(69) },           // the yard's sign by the gate (city/cashstore.js)
           // WHICH WAY IS OUT. The unit vector from the yard toward the gate:
           // anything that wants to stand outside and look in (a camera, a
           // parked truck, a spawn) reads this instead of assuming a compass.

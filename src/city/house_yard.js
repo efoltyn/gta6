@@ -384,8 +384,8 @@
   function lived(rec) {
     const lot = rec.lot, b = lot && lot.building;
     if (!b || !b.home || lot.demolished) return false;
-    // (every house nobody has bought carries a FOR SALE sign in this city and
-    // has its resident on the sofa all the same: the sign is not the test)
+    // (up for sale or not, a house nobody has bought has its resident on the
+    // sofa: the agency's board is not the test)
     if (CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) return false;
     return true;
   }

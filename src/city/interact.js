@@ -1431,7 +1431,7 @@
     };
   });
 
-  // THE DOCK — the bulk verb, and the sale board when the place is not yours.
+  // THE DOCK — the bulk verb, and the buying of it, at the yard's own sign, while the place is not yours.
   I.registerZone({
     id: "zone-freeport", thumb: true, near: 3.4, kind: "freeport", prio: 8, driving: false,
     find: function (px, pz) {
@@ -1458,8 +1458,8 @@
   I.describe("freeport", function (t) {
     const CS = CBZ.cashStore;
     if (t.sale) {
-      return { label: "Freeport Compound, for sale",
-               note: "$" + CS.remaining().toLocaleString("en-US") + " outstanding · duffels accepted at the board" };
+      return { label: "Freeport Compound",
+               note: "$" + CS.remaining().toLocaleString("en-US") + " to close, duffels taken" };
     }
     const s = CS.stored();
     return { label: "Freeport loading dock", note: "Racks " + s.bags + "/" + s.cap + " · back a load up and unload it" };
