@@ -226,20 +226,6 @@
     });
     return out;
   }
-  function skinAt(B, U, F, which, v, from, to, o) {
-    // which: "d" = a face at constant depth v (runs along t), "t" = at lateral v
-    const side = o.side;
-    if (which === "d") {
-      const p0 = F.P(v, from), p1 = F.P(v, to);
-      if (U.alongX) B.skin("x", p0.z, p0.x, p1.x, side * U.inZ, remapGaps(o, F, v, true, U));
-      else B.skin("z", p0.x, p0.z, p1.z, side * U.inX, remapGaps(o, F, v, true, U));
-    } else {
-      const p0 = F.P(from, v), p1 = F.P(to, v);
-      if (U.alongX) B.skin("z", p0.x, p0.z, p1.z, side, remapGaps(o, F, v, false, U));
-      else B.skin("x", p0.z, p0.x, p1.x, side, remapGaps(o, F, v, false, U));
-    }
-  }
-
   const COATS = [0x2c3440, 0x4a3b2c, 0x3b4636, 0x5a2e2e, 0x7a6a50, 0x23262b];
 
   // A POTTED PLANT is the kit's F.planter (one plant for every interior in
@@ -332,7 +318,7 @@
     // on a wall at (d, t), out toward (dd, dt): +x runs up the free axis, in the frame's own metres past the point
     L.pen = function (d, t, dd, dt) { return FP.penAt(B, F, d, t, dd, dt, dd ? 0 : 1, dd ? 1 : 0); };
     L.rugAt = function (d, t, sd, st, kind, tint) { const p = F.P(d, t); FP.rug(B, p.x, p.z, F.wx(sd, st), F.wz(sd, st), kind || L.rug, tint == null ? plan.rug : tint); };
-    L.mat = function (d, t, sd, st, col) { const p = F.P(d, t), f = FP.pen(B, p.x, p.z, 0), w = F.wx(sd, st), l = F.wz(sd, st); f.put({ round: 0.006 }, 0, 0.0075, 0, w, 0.015, l, FP.shadeHex(col, 0.72), { mat: "rug" }); f(0, 0.016, 0, w - 0.07, 0.003, l - 0.07, col, { mat: "rug", faces: 4 }); };
+    L.mat = function (d, t, sd, st, col) { const p = F.P(d, t); FP.mat(B, p.x, p.z, F.wx(sd, st), F.wz(sd, st), col); };
     L.on = function (R, side) { return side === "front" ? L.pen(R.d0, 0, 1, 0) : side === "back" ? L.pen(R.d1, 0, -1, 0) : side === "lo" ? L.pen(0, R.t0, 0, 1) : L.pen(0, R.t1, 0, -1); };
     L.blinds = function (R, side, W) { const f = L.on(R, side); for (const q of W) if (q.a1 - q.a0 > 0.3) FP.blind(f, q.a0 + 0.02, q.a1 - 0.02, q.y0 - fy, q.y1 - fy, 0.28 + 0.3 * H(salt, q.a0, 0x3B1), L.cls ? FP.mixHex(L.curtain, 0xf4efe2, 0.5) : 0xe6dcc4, L.cls || (salt | 0) & 1 ? "roller" : "slats"); };
     return L;
@@ -774,134 +760,43 @@
      "residential" — the corridor and every flat off it
      ======================================================================== */
   CBZ.fitoutPlan("residential", function (B) {
-    const info = B.info || {};
-    const units = info.units || [];
-    const C = info.corridor;
-    const fy = B.fy;
+    const info = B.info || {}, units = info.units || [], C = info.corridor, fy = B.fy, ground = B.k === 0;
     if (C) {
-      // the hall: a runner down the middle, skirting, lights on a 4 m pitch
-      const along = C.alongX;
-      const c0 = C.cLo + 0.08, c1 = C.cHi - 0.08;
-      const r0 = C.runLo, r1 = C.runHi;
-      const L = (B.k === 0 && info.lobby && info.lobby.x1 > info.lobby.x0 + 0.4 && info.lobby.z1 > info.lobby.z0 + 0.4)
-        ? info.lobby : null;
-      const hallMat = B.k === 0 ? "terrazzo" : "carpet";
-      const hallHoles = L ? [L].concat(B.holes()) : B.holes();
-      const hallCeilHoles = L ? [L].concat(B.holes("ceil")) : B.holes("ceil");
-      if (along) B.plane(r0, c0, r1, c1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2, holes: hallHoles });
-      else B.plane(c0, r0, c1, r1, fy, hallMat, B.k === 0 ? 0xffffff : 0xb8a8a0, { cell: 1.2, holes: hallHoles });
-      if (along) B.plane(r0, c0, r1, c1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: hallCeilHoles });
-      else B.plane(c0, r0, c1, r1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: hallCeilHoles });
-      const n = Math.max(1, Math.round((r1 - r0) / 4.2));
-      for (let i = 0; i < n; i++) {
-        const rr = r0 + (i + 0.5) * (r1 - r0) / n, cc = (c0 + c1) / 2;
-        B.light(along ? rr : cc, along ? cc : rr, { kind: "dome", r: 4.6, i: 0.5,
-          rect: along ? { x0: r0, x1: r1, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: r0, z1: r1 } });
-      }
-      // each flat's front: paint + skirting on the corridor face, a frame round
-      // the door, a mat. Only where there IS a corridor wall (a built flat).
-      const hallPaint = [0xd8d2c4, 0xc9cfc8, 0xd4ccbf][(B.h(1, 2, 0x4A11) * 3) | 0];
-      for (let i = 0; i < units.length; i++) {
-        const U = units[i];
-        const face = U.alongX ? U.door.z : U.door.x;
-        const side = -(U.alongX ? U.inZ : U.inX);          // the corridor is behind the door
-        const faceC = face + side * 0.16;                   // corridor-side face of the corridor wall
-        const lo = U.alongX ? U.x0 - 0.08 : U.z0 - 0.08, hi = U.alongX ? U.x1 + 0.08 : U.z1 + 0.08;
-        const dc = U.alongX ? U.door.x : U.door.z;
-        B.skin(U.alongX ? "x" : "z", faceC, Math.max(lo, r0), Math.min(hi, r1), side,
-          { tint: hallPaint, gaps: [{ c: dc, w: 1.24, h: 2.2 }] });
-        const ax = U.alongX;
-        const fc = 0x6a5a48;
-        const off = faceC + side * 0.03;
-        for (const s2 of [-1, 1]) B.box(ax ? dc + s2 * 0.62 : off, B.y0 + 1.1, ax ? off : dc + s2 * 0.62, ax ? 0.07 : 0.06, 2.2, ax ? 0.06 : 0.07, fc);
-        B.box(ax ? dc : off, B.y0 + 2.23, ax ? off : dc, ax ? 1.32 : 0.06, 0.07, ax ? 0.06 : 1.32, fc);
-        // a mat, and a peephole/knocker height plate on some doors
-        const mx = ax ? dc : faceC + side * 0.35, mz = ax ? faceC + side * 0.35 : dc;
-        if (B.h(dc, i, 0x4A12) < 0.7) B.box(mx, fy + 0.006, mz, ax ? 0.8 : 0.5, 0.012, ax ? 0.5 : 0.8, [0x4a3a2a, 0x3a4a5a, 0x5a2a2a][i % 3], { faces: 4 });
+      const along = C.alongX, c0 = C.cLo + 0.08, c1 = C.cHi - 0.08, r0 = C.runLo, r1 = C.runHi, S = FP.HALLS[(B.h(1, 2, 0x4A11) * 3) | 0], R = along ? { x0: r0, x1: r1, z0: c0, z1: c1 } : { x0: c0, x1: c1, z0: r0, z1: r1 };
+      const L = ground && info.lobby && info.lobby.x1 > info.lobby.x0 + 0.4 && info.lobby.z1 > info.lobby.z0 + 0.4 ? info.lobby : null, but = function (w) { return L ? [L].concat(B.holes(w)) : B.holes(w); };
+      FP.slab(B, R, fy, ground ? "terrazzo" : "rug", ground ? 0xffffff : 0x9a8272, { holes: but() }); FP.slab(B, R, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true, holes: but("ceil") });
+      const n = Math.max(1, Math.round((r1 - r0) / 4.2)), cc = (c0 + c1) / 2;
+      for (let i = 0; i < n; i++) { const rr = r0 + (i + 0.5) * (r1 - r0) / n; B.light(along ? rr : cc, along ? cc : rr, { kind: "dome", r: 4.6, i: 0.5, rect: R }); }
+      // each flat's front. Only where there IS a corridor wall (a built flat).
+      units.forEach(function (U, i) {
+        const ax = U.alongX, side = -(ax ? U.inZ : U.inX), at = (ax ? U.door.z : U.door.x) + side * 0.16, dc = ax ? U.door.x : U.door.z;      // the corridor is behind the door
+        FP.hallWall(B, ax ? "x" : "z", at, Math.max((ax ? U.x0 : U.z0) - 0.08, r0), Math.min((ax ? U.x1 : U.z1) + 0.08, r1), side, Object.assign({ doors: [dc] }, S));
+        const m = at + side * 0.36; if (B.h(dc, i, 0x4A12) < 0.7) FP.mat(B, ax ? dc : m, ax ? m : dc, ax ? 0.75 : 0.45, ax ? 0.45 : 0.75, [0x8a6a42, 0x5a6a7a, 0x7a4238][i % 3]);
         if (U.house) drawHomeUnit(B, U); else drawUnit(B, U);
-      }
-      // ground-floor public foyer: terrazzo floor, plaster ceiling, recessed
-      // ceiling lights, and the mailbox bank cleanly on the foyer side wall
-      // (never inside a flat).
-      if (L) {
-        B.plane(L.x0, L.z0, L.x1, L.z1, fy, "terrazzo", 0xffffff, { cell: 1.2, holes: B.holes() });
-        B.plane(L.x0, L.z0, L.x1, L.z1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2, holes: B.holes("ceil") });
-        const lx = L.x1 - L.x0, lz = L.z1 - L.z0, lAlong = lx >= lz;
-        const ln = Math.max(1, Math.min(3, Math.round((lAlong ? lx : lz) / 3.6)));
-        for (let i = 0; i < ln; i++) {
-          const t = (i + 0.5) / ln;
-          B.light(lAlong ? L.x0 + lx * t : (L.x0 + L.x1) / 2, lAlong ? (L.z0 + L.z1) / 2 : L.z0 + lz * t,
-            { kind: "can", r: 5.2, i: 0.6, rect: L });
-        }
-        // paint the foyer's interior partition flanks where adjacent flats bound it
-        // (never skin across the open foyer-to-corridor passage)
-        const SH = CBZ.interiorShellRect ? CBZ.interiorShellRect(B.b) : null;
-        if (SH) {
-          const spanGap = function (a0, a1) {
-            return (a0 < c1 - 0.05 && a1 > c0 + 0.05)
-              ? [{ c: (c0 + c1) / 2, w: (c1 - c0) + 0.04, h: B.ceil - B.y0 }] : null;
-          };
-          if (along) {
-            const g = spanGap(L.z0, L.z1);
-            if (L.x0 > SH.x0 + 0.2) B.skin("z", L.x0, L.z0, L.z1, 1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-            if (L.x1 < SH.x1 - 0.2) B.skin("z", L.x1, L.z0, L.z1, -1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-          } else {
-            const g = spanGap(L.x0, L.x1);
-            if (L.z0 > SH.z0 + 0.2) B.skin("x", L.z0, L.x0, L.x1, 1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-            if (L.z1 < SH.z1 - 0.2) B.skin("x", L.z1, L.x0, L.x1, -1, g ? { tint: hallPaint, gaps: g } : { tint: hallPaint });
-          }
-        }
-        // mailbox bank on the foyer side wall
-        let ml = info.lobbyMail || null;
-        if (!ml && B.b && B.b.localDoor && B.b.localDoor.nx != null) {
-          const d = B.b.localDoor, dnx = d.nx, dnz = d.nz, tx = -dnz, tz = dnx;
-          const dProj = function (x, z) { return x * dnx + z * dnz; };
-          const lProj = function (x, z) { return x * tx + z * tz; };
-          const dMin = Math.min(dProj(L.x0, L.z0), dProj(L.x1, L.z1));
-          const dMax = Math.max(dProj(L.x0, L.z0), dProj(L.x1, L.z1));
-          const lMin = Math.min(lProj(L.x0, L.z0), lProj(L.x1, L.z1));
-          const lMax = Math.max(lProj(L.x0, L.z0), lProj(L.x1, L.z1));
-          const fDep = dMax - dMin;
-          if (fDep >= 1.65) {
-            const depMid = Math.max(0.85, Math.min(fDep - 0.85, fDep * 0.45));
-            const mbW = Math.min(1.3, Math.max(0.75, fDep - 0.9));
-            const wallLat = lMin, inS = 1;
-            ml = {
-              x: dnx * (dMin + depMid) + tx * wallLat,
-              z: dnz * (dMin + depMid) + tz * wallLat,
-              nx: tx * inS, nz: tz * inS, w: mbW,
-            };
-          }
-        }
-        if (ml && ml.nx != null) {
-          const mnx = Math.round(ml.nx), mnz = Math.round(ml.nz);
-          const ux = -mnz, uz = mnx;                        // tangent along the side wall
-          const wallAlongX = Math.abs(mnz) > 0.5;
-          const mbW = Math.max(0.75, ml.w || 1.2);
-          const bx = function (u, ly, out, su, hh, sout, col) {
-            const px = ml.x + ux * u + mnx * out;
-            const pz = ml.z + uz * u + mnz * out;
-            B.box(px, fy + ly, pz, wallAlongX ? su : sout, hh, wallAlongX ? sout : su, col);
-          };
-          if (!info.foyerEager) {
-            bx(0, 1.28, 0.09, mbW, 0.88, 0.18, 0x565c62);
-            bx(0, 0.78, 0.11, mbW + 0.04, 0.03, 0.22, 0x7a5a3c);
-          }
-          const faceOut = info.foyerEager ? 0.194 : 0.184;
-          const cols = mbW >= 1.05 ? 4 : 3;
-          const cellW = (mbW - 0.14) / cols;
-          for (let q = 0; q < cols * 3; q++) {
-            const cu = ((q % cols) - (cols - 1) / 2) * cellW;
-            const cy = 1.0 + ((q / cols) | 0) * 0.2;
-            bx(cu, cy, faceOut, cellW - 0.025, 0.155, 0.008, 0x9aa0a6);
-            bx(cu + cellW * 0.28, cy, faceOut + 0.005, 0.02, 0.02, 0.004, 0x2a2d31);
-          }
-        }
-      }
-    } else {
-      for (let i = 0; i < units.length; i++) { if (units[i].house) drawHomeUnit(B, units[i]); else drawUnit(B, units[i]); }
-    }
+      });
+      FP.open(B, L ? [R, L] : [R]);
+      if (L) foyer(B, L, S, { along: along, c0: c0, c1: c1, mail: info.lobbyMail, eager: info.foyerEager });
+    } else units.forEach(function (U) { if (U.house) drawHomeUnit(B, U); else drawUnit(B, U); });
   });
+  /* The foyer on the street: terrazzo, lights let into the ceiling, its side
+     walls painted where flats bound them (never across the way to the
+     corridor), and the mailboxes on one of them. */
+  function foyer(B, L, S, o) {
+    const fy = B.fy, lx = L.x1 - L.x0, lz = L.z1 - L.z0, along = lx >= lz, n = Math.max(1, Math.min(3, Math.round((along ? lx : lz) / 3.6)));
+    FP.slab(B, L, fy, "terrazzo", 0xffffff); FP.slab(B, L, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true });
+    for (let i = 0; i < n; i++) { const t = (i + 0.5) / n; B.light(along ? L.x0 + lx * t : (L.x0 + L.x1) / 2, along ? (L.z0 + L.z1) / 2 : L.z0 + lz * t, { kind: "can", r: 5.2, i: 0.6, rect: L }); }
+    const Q = CBZ.interiorShellRect ? CBZ.interiorShellRect(B.b) : null;
+    if (Q) for (const e of [0, 1]) {
+      const ax = o.along ? "z" : "x", at = o.along ? (e ? L.x1 : L.x0) : (e ? L.z1 : L.z0), lo = o.along ? Q.x0 : Q.z0, hi = o.along ? Q.x1 : Q.z1, a = o.along ? L.z0 : L.x0, b = o.along ? L.z1 : L.x1;
+      if (e ? at < hi - 0.2 : at > lo + 0.2) FP.hallWall(B, ax, at, a, b, e ? -1 : 1, Object.assign({ open: a < o.c1 - 0.05 && b > o.c0 + 0.05 ? [[o.c0, o.c1]] : [] }, S));
+    }
+    let m = o.mail || null; const d = B.b && B.b.localDoor;
+    if (!m && d && d.nx != null) {                       // the low side wall as you come in from the street, near its middle
+      const D = [d.nx, d.nz], T = [-d.nz, d.nx], along2 = function (V) { const p = L.x0 * V[0] + L.z0 * V[1], q = L.x1 * V[0] + L.z1 * V[1]; return [Math.min(p, q), Math.max(p, q)]; }, dep = along2(D), lat = along2(T), deep = dep[1] - dep[0];
+      if (deep >= 1.65) { const c = dep[0] + Math.max(0.85, Math.min(deep - 0.85, deep * 0.45)); m = { x: D[0] * c + T[0] * lat[0], z: D[1] * c + T[1] * lat[0], nx: T[0], nz: T[1], w: Math.min(1.3, Math.max(0.75, deep - 0.9)) }; }
+    }
+    if (m && m.nx != null && !o.eager && CBZ.homeProps) CBZ.homeProps.mailboxes(B, m.x, m.z, Math.atan2(m.nx, m.nz), Math.max(3, Math.floor((m.w || 1.2) / 0.3)), 4);
+  }
   /* THE LISTED HOME'S FLAT on a storey of flats: it has a floor plan of its own
      (city/house_plan.js furnishUnit: an entry, living room and kitchen,
      bedrooms, a bathroom), so the house planner fits it out, on this builder,
@@ -963,7 +858,7 @@
      WC, vanity, bedside table and lamp a flat is made of). frame(U) is the
      (d, t) frame every one of them is authored in. */
   CBZ.fitoutProps = Object.assign(FP, {
-    plant: plant, frame: frame, fbox: fbox, skinAt: skinAt, drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf, highChair: highChair,
+    plant: plant, frame: frame, fbox: fbox, drawUnit: drawUnit, drawHomeUnit: drawHomeUnit, tenantIn: tenantIn, folk: folkOf, highChair: highChair,
     PAINT: PAINT, ACCENT: ACCENT, SOFA: SOFA, LINEN: LINEN, RUG: RUG, WOOD: WOOD, ART: ART, COATS: COATS,
   });
 })();

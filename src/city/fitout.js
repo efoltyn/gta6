@@ -469,10 +469,10 @@
     grain: function (x, n) {                         // furniture timber, the grain up v: pale, so any wood is a tint of it
       x.fillStyle = "#efe9e0"; x.fillRect(0, 0, n, n);
       const r = rnd(327);
-      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.015 + r() * 0.045).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
+      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.01 + r() * 0.026).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
       for (let i = 0; i < 7; i++) {                  // the cathedral figure: a few long nested arches
         const cx = r() * n, w = 8 + r() * 12, y0 = r() * n, h = n * (0.4 + r() * 0.3);
-        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.06 - k * 0.009).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
+        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.034 - k * 0.005).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
       }
       for (let i = 0; i < 500; i++) { x.fillStyle = "rgba(60,36,16,0.07)"; wrapFill(x, n, r() * n, r() * n, 0.8, 4 + r() * 12); }     // pores
     },

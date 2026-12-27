@@ -664,7 +664,7 @@
     const furn = function (name, u, v, du, dv, o) { const p = U(u, v); return B.furn(name, p.x, p.z, Y(du, dv), o || null); };
     const plant = function (u, v, big, s) { if (K.plant) { const p = U(u, v); K.plant(B, p.x, p.z, fy, big !== false, s || 1); } };
     const rug = function (u, v, lu, lv, col) { const p = U(u, v); B.box(p.x, fy + 0.006, p.z, F.uAlongX ? lu : lv, 0.012, F.uAlongX ? lv : lu, col, { faces: 4, mat: "rug" }); };
-    const art = function (u, v, du, dv, w, h, s) { const p = U(u, v); HP.picture(B, p.x, p.z, Y(du, dv), w, h, 1.6, s); };
+    const art = function (u, v, du, dv, w, h, s) { const p = U(u, v); if (K.picture) K.picture(K.pen(B, p.x, p.z, Y(du, dv)), 0, 1.6, w, h, { cell: (w > h ? ["sea", "peaks", "blocks", "strokes"] : ["strokes", "fern", "blocks"])[(s | 0) % (w > h ? 4 : 3)], frame: "thin" }); };
     const lite = function (u, v, name, o) { const p = U(u, v); B.light(p.x, p.z, Object.assign({ rect: rr(name) }, o || {})); };
     // a prop facing (du, dv): is its own +x toward +u (or, facing along u, toward +v)?
     const hand = function (du, dv) {

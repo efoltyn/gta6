@@ -794,10 +794,10 @@ const hi = function (fwd, w, up) { return [fwd, w, up - lh, { x: (up + lh) / 2 -
     if (D) {
       // THE DUVET DRAPES: over the mattress and down its sides and foot to just
       // above the rails. Its top is 0.61 (the lying solve reads the mattress).
-      const duv = p.col("duvet"), hw = (W - 0.08) / 2 + 0.006, z0 = -L / 2 + 0.05, z1 = L * 0.13, v = Math.floor(vary(x, z, 0xbed5) * 5);
+      const duv = p.col("duvet"), hw = (W - 0.08) / 2 + 0.012, z0 = -L / 2 + 0.03, z1 = L * 0.13, v = Math.floor(vary(x, z, 0xbed5) * 5);
       p.geo(0, 0.61, 0, FK.drape(hw, z0, z1, 0.21, 0.2, v), duv, cl());
       p.put(0, 0.535, z1 + 0.02, 2 * hw + 0.03, 0.1, 0.17, T.fold != null ? T.fold : linen, cl({ soft: 0.045, crown: 0.012 }));      // turned down over itself
-      if (T.throw != null) p.geo(0, 0.628, 0, FK.drape(hw + 0.018, z0 - 0.015, z0 + 0.52, 0.17, 0.15, v + 5), T.throw, cl());
+      if (T.throw != null) p.geo(0, 0.61, 0, FK.drape(hw, z0, z0 + 0.52, 0.17, 0.15, v, { z1: z1, side: 0.21, lift: 0.022 }), T.throw, cl());
     } else p.put(0, 0.55, -L * 0.16, W - 0.04, 0.05, L * 0.55, P.blanket);
     const pcol = T.pillow != null ? T.pillow : P.pillow;
     if (D) {

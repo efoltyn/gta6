@@ -84,7 +84,7 @@
           const a = turn + j / n * 6.283185, p = pt(R, a), q0 = pt(A, a - 0.04), q1 = pt(A, a + 0.04), l = pt(lo, a), h = pt(hi, a);
           const tx = q1[0] - q0[0], tz = q1[2] - q0[2], ux = h[0] - l[0], uy = h[1] - l[1], uz = h[2] - l[2];
           let nx = uy * tz, ny = uz * tx - ux * tz, nz = -uy * tx; const L = Math.hypot(nx, ny, nz) || 1;
-          if (tip && m > 2) { nx = 0; nz = 0; ny = (R[0] - (i ? S[i - 1][0] : S[i + 1][0])) > 0 ? L : -L; }
+          if (tip && m > 2) { nx = 0; nz = 0; ny = i ? L : -L; }      // (rings run up the outside and down the inside: they close upward, and open downward)
           pos.push(p[0], p[1], p[2]); nor.push(nx / L, ny / L, nz / L); ao.push(R[3] && R[3].ao != null ? R[3].ao : 1);
         }
       }
@@ -244,12 +244,15 @@
     bell: [[0, 1, 1], [0.12, 0.86], [0.4, 0.66], [0.75, 0.5], [1, 0.44, 1], [0.985, 0.42], [0.4, 0.63], [0.02, 0.97]],
     pot: [[0, 0.72, 1], [0.02, 0.76], [0.84, 0.95], [0.86, 1], [1, 1, 1], [0.99, 0.9], [0.88, 0.88, 1], [0.88, 0]],
     knob: [[0, 0.5], [0.3, 0.42], [0.5, 0.85], [0.75, 1], [0.95, 0.7], [1, 0]],
+    // a ball; an acorn on its neck (the top of a stair's post)
+    orb: [[0, 0], [0.07, 0.51], [0.2, 0.8], [0.35, 0.954], [0.5, 1], [0.65, 0.954], [0.8, 0.8], [0.93, 0.51], [1, 0]],
+    acorn: [[0, 0.62, 1], [0.05, 0.62], [0.08, 0.4], [0.16, 0.36], [0.22, 0.5], [0.28, 0.82], [0.38, 0.98], [0.5, 1], [0.62, 0.96], [0.74, 0.83], [0.85, 0.62], [0.94, 0.36], [0.985, 0.15], [1, 0]],
     // a lamp's weighted foot, a turned stool seat, a round upholstered one, a bedpost between its square ends
     disc: [[0, 1, 1], [0.45, 1], [0.8, 0.82], [1, 0.2], [1, 0]],
     seat: [[0, 0, 1], [0, 0.86, 1], [0.35, 1], [0.75, 1], [1, 0.9], [0.9, 0.4], [0.86, 0]],
     cushion: [[0, 0, 1], [0, 0.92, 1], [0.12, 0.98], [0.55, 1], [0.8, 0.95], [0.94, 0.8], [1, 0.4], [1, 0]],
     post: [[0, 0.7], [0.02, 1], [0.05, 0.75], [0.08, 0.5], [0.13, 0.95], [0.2, 1], [0.27, 0.6], [0.29, 0.8], [0.31, 0.6], [0.6, 0.66], [0.9, 0.5], [0.94, 0.75], [0.97, 0.5], [1, 0.6]],
-    dome: [[1, 1], [0.8, 0.98], [0.45, 0.85], [0.18, 0.55], [0, 0]],
+    dome: [[0, 0], [0.18, 0.55], [0.45, 0.85], [0.8, 0.98], [1, 1]],
     col: [[0, 1, 1], [0.03, 1, 1], [0.03, 0.9], [0.055, 0.94], [0.075, 0.82], [0.1, 0.78], [0.5, 0.77], [0.9, 0.68], [0.92, 0.76], [0.94, 0.72], [0.965, 0.9, 1], [0.965, 1, 1], [1, 1]],
   };
   // no more sides on a round thing than its size can show
@@ -274,16 +277,17 @@
           b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = LOW || big < 0.45 ? 2 : 3, R = [];
         const ring = function (y, inset, shade) { R.push([y, Math.max(0, A - 2 * inset), Math.max(0, Z - 2 * inset), { e: 7, ao: shade }]); };
         ring(-T / 2, Math.max(A, Z), 0.6);
-        ring(-T / 2 + lo * 0.35, Math.min(A, Z) * 0.22, 0.6);
+        const half = Math.min(A, Z) / 2, inn = b + (half - b) * 0.42;      // (inside the rounding, however small the piece)
+        ring(-T / 2 + lo * 0.35, inn, 0.6);
         for (let i = 0; i <= k; i++) { const a = i / k * 1.5708; ring(-T / 2 + lo + b - b * Math.cos(a), b - b * Math.sin(a), 0.62 + 0.2 * i / k); }
         for (let i = 0; i <= k; i++) { const a = i / k * 1.5708; ring(T / 2 - c - b + b * Math.sin(a), b - b * Math.cos(a), 0.9 + 0.1 * i / k); }
-        ring(T / 2 - c * 0.35, Math.min(A, Z) * 0.22, 1);
+        ring(T / 2 - c * 0.35, inn, 1);
         ring(T / 2, Math.max(A, Z), 1);
         return R;
       }, { axis: ax, seg: sg, turn: 3.14159 / sg });
     }
     if (s.lathe) {
-      const n = sides(s.seg, Math.max(w, d)), key = "la" + s.lathe + n + at, P = LATHE[s.lathe];
+      const n = s.fine ? s.seg : sides(s.seg, Math.max(w, d)), key = "la" + s.lathe + n + at, P = LATHE[s.lathe];
       return CACHE.get(key) || (P ? loft(key, P.map(function (q) { return [q[0] * h - h / 2, w * q[1], d * q[1], q[2] ? SH : null]; }), { seg: n }) : null);
     }
     if (s.cyl != null) {
@@ -327,21 +331,23 @@
   }
   /* A CLOTH OVER A BED or a table: hw its half width, from z1 (the head) to z0
      (the foot), falling `side` over the sides and `foot` over the end; y = 0 is
-     its top. */
-  function drape(hw, z0, z1, side, foot, v) {
-    const key = "dr" + [mm(hw), mm(z0), mm(z1), mm(side), mm(foot), v || 0].join("|"), had = CACHE.get(key); if (had) return had;
+     its top. over: it lies on another drape of the same hw, z0 and v, { z1, side } that one's, and follows its folds `lift` off it. */
+  function drape(hw, z0, z1, side, foot, v, over) {
+    const key = "dr" + [mm(hw), mm(z0), mm(z1), mm(side), mm(foot), v || 0, over ? mm(over.z1) + "_" + mm(over.lift) : 0].join("|"), had = CACHE.get(key); if (had) return had;
+    const lift = over ? over.lift : 0, back = over ? over.z1 - z1 : 0, fs = over ? over.side : side;
     const mid = LOW ? [-0.5, 0, 0.5] : [-0.66, -0.33, 0, 0.33, 0.66], S = [], V = [], len = z1 - z0;
     for (const q of [side, side * 0.55, 0.035]) S.push(-hw - q); S.push(-hw + 0.05); for (const q of mid) S.push(q * hw); S.push(hw - 0.05); for (const q of [0.035, side * 0.55, side]) S.push(hw + q);
-    const nv = LOW ? 5 : 10; for (let i = 0; i <= nv; i++) V.push(i / nv * (len - (foot ? 0.05 : 0))); if (foot) V.push(len + 0.035, len + foot * 0.55, len + foot);
+    const nv = LOW || over ? 5 : 10; for (let i = 0; i <= nv; i++) V.push(i / nv * (len - (foot ? 0.05 : 0))); if (foot) V.push(len + 0.035, len + foot * 0.55, len + foot);
     const seed = (v || 0) * 1.7;
     return sheet(key, S.length - 1, V.length - 1, function (u0, v0, i, j) {
       const s = S[i], t = V[j], sg = s < 0 ? -1 : 1, os = Math.max(0, Math.abs(s) - hw), of = Math.max(0, t - len), o = Math.max(os, of);
-      const drop = o <= 0 ? 0 : o < 0.036 ? 0.018 : o, f = side ? Math.min(1, o / Math.max(0.05, side)) : 0;
+      const drop = o <= 0 ? 0 : o < 0.036 ? 0.018 : o, f = fs ? Math.min(1, o / Math.max(0.05, fs)) : 0;
       let x = sg * Math.min(Math.abs(s), hw), z = z1 - Math.min(t, len);
-      if (os) x = sg * (hw + 0.022 * Math.min(1, os / 0.036) + 0.017 * f * Math.sin(z * 15 + seed + sg));
-      if (of) z = z0 - 0.022 * Math.min(1, of / 0.036) - 0.017 * f * Math.sin(x * 14 + seed);
-      const puff = o ? 0 : 0.011 * Math.sin(s * 9 + seed) * Math.sin(t * 7.3 + seed * 0.6) - 0.004;
-      return [x, -drop + puff, z, 1 - 0.26 * f + (o ? 0 : puff * 5)];
+      // (its folds stand out from what is under it, never into it)
+      if (os) x = sg * (hw + (0.022 + lift) * Math.min(1, os / 0.036) + 0.0085 * f * (1 + Math.sin(z * 15 + seed + sg)));
+      if (of) z = z0 - (0.022 + lift) * Math.min(1, of / 0.036) - 0.0085 * f * (1 + Math.sin(x * 14 + seed));
+      const puff = o ? 0 : 0.011 * Math.sin(s * 9 + seed) * Math.sin((t + back) * 7.3 + seed * 0.6) - 0.004;
+      return [x, lift - drop + puff, z, 1 - 0.26 * f + (o ? 0 : puff * 5)];
     });
   }
   /* A SHELF OF BOOKS, len along x, stood on y = 0 with their backs to +z: each
