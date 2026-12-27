@@ -164,6 +164,7 @@
       opts = opts || {};
       if (!a || !a.group) return false;
       if (a._brainNoMove) return true;          // another system owns his feet (capture.js's arrest)
+      if (a._spraying) return true;             // planted: nobody walks and sprays (guardLawStep stands him)
       const sp = speedOf(a, opts.speed);
       if (isStaff(a) && CBZ.guardWalkTo) {
         const arrive = opts.arrive != null ? opts.arrive : 0.6;
@@ -211,6 +212,8 @@
       // prison's own state for the act is set either way
       const V = CBZ.verbs;
       const cuffing = name === "restrain" || name === "cuff";
+      // the force rung: spray, stick, hands or the taser is his to choose (systems/prisonforce.js)
+      if (name === "tase" && CBZ.prisonForce) { const pf = CBZ.prisonForce.use(a, b); if (pf !== null) return pf; }
       // THE RULE (systems/arrest.js): hands up, on his knees, down or out.
       // A man on his feet who has not given up is taken down first.
       const AR = CBZ.arrest;
@@ -657,6 +660,8 @@
       return 0;
     }
     if ((n._lawHeldT || 0) > 0) n._lawHeldT -= dt;
+    // PEPPER SPRAY IN HIS EYES (systems/prisonforce.js)
+    if (CBZ.prisonForce) { const oc = CBZ.prisonForce.think(n, dt); if (oc != null) return oc; }
     // KEPT IN: walked to his cell by a screw, he stays there a while
     if ((n._confineT || 0) > 0) {
       n._confineT -= dt;
