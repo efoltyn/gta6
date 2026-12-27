@@ -85,7 +85,7 @@
 
   // where a point [z, t] of the section lies on the body, and which way is out there; the section's corners rounded off for the light
   function skinAt(S, sec, s) {
-    const at = (z, t) => { const p = sec(z).pts, i = clamp(Math.floor(t), 0, P.RC - 1), u = t - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], u); return V(s * x, lerp(a[1], b[1], u), z + (S.sweep ? S.sweep(x, z) : 0)); };
+    const at = (z, t) => { const p = sec(z).pts, i = clamp(Math.floor(t), 0, P.RC - 1), u = t - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], u), y = lerp(a[1], b[1], u); return V(s * x, y, z + (S.sweep ? S.sweep(x, z, y) : 0)); };
     const out = (z, t) => { const a = at(z - 0.02, t), b = at(z + 0.02, t), c = at(z, Math.max(3, t - 0.45)), d = at(z, Math.min(P.RC, t + 0.45)), n = unit(cross(sub(b, a), sub(d, c))), q = at(z, t); return dot(n, [q[0], q[1] - 0.45, 0]) < 0 ? [-n[0], -n[1], -n[2]] : n; };
     return { at: at, out: out };
   }
@@ -217,12 +217,12 @@
      body, at the middle of the glass, w h d half as wide, half as high, how deep, e how boxy (1 an egg, 0.5 a box), taper how
      much lower its outer end is, yaw how far that end stands forward }; m: { shell arm glass edge lamp } */
   function mirror(B, m, o) {
-    const s = o.s, k = thin ? 8 : 18, e = o.e || 0.7, c = o.at, D = thin ? [[0, 0.95], [0.30, 1], [0.78, 0.68], [1, 0.05]] : [[0, 0.95], [0.05, 0.992], [0.24, 0.985], [0.48, 0.91], [0.70, 0.76], [0.86, 0.55], [0.945, 0.36], [0.988, 0.17], [1, 0.02]];
-    const at = (j, d, q) => { const a = j / k * 6.28319, x = Math.cos(a), y = Math.sin(a), X = Math.sign(x) * Math.pow(Math.abs(x), e), Y = Math.sign(y) * Math.pow(Math.abs(y), e); return V(c[0] + s * (X * o.w * q - d * o.d * 0.10), c[1] + Y * o.h * q * (1 - (o.taper || 0) * X) + X * o.h * (o.rise || 0), c[2] + d * o.d + X * o.w * (o.yaw || 0)); }, R = D.map(([d, q]) => { const L = []; for (let j = 0; j < k; j++) L.push(at(j, d, q)); return L; });
+    const s = o.s, k = thin ? 8 : 16, e = o.e || 0.7, c = o.at, D = thin ? [[0, 0.95], [0.30, 1], [0.78, 0.68], [1, 0]] : [[0, 0.95], [0.06, 0.992], [0.36, 0.96], [0.68, 0.78], [0.88, 0.52], [0.97, 0.26], [1, 0]];
+    const at = (j, d, q) => { const a = j / k * 6.28319, x = Math.cos(a), y = Math.sin(a), X = Math.sign(x) * Math.pow(Math.abs(x), e), Y = Math.sign(y) * Math.pow(Math.abs(y), e); return V(c[0] + s * (X * o.w * q - d * o.d * 0.10), c[1] + Y * o.h * q * (1 - (o.taper || 0) * X) + X * q * o.h * (o.rise || 0), c[2] + d * o.d + X * q * o.w * (o.yaw || 0)); }, R = D.map(([d, q]) => { const L = []; for (let j = 0; j < k; j++) L.push(at(j, d, q)); return L; });
     grid(B, m.shell, R, true, (i) => V(c[0], c[1], c[2] + Math.min(0.72, D[i][0]) * o.d));
     const edge = R[0], lip = edge.map((q, j) => add(at(j, 0, 0.86), [0, 0, 0.007])), mid = V(c[0], c[1], c[2] + 0.007); for (let j = 0; j < k; j++) { const n = (j + 1) % k; if (!thin) B.quad(m.edge, edge[j], edge[n], lip[n], lip[j], [0, 0, -1]); const a = thin ? edge : lip; B.tri(m.glass, mid, a[j], a[n], [0, 0, -1]); }
-    const f = o.foot, i = V(c[0] - s * o.w * 0.62, c[1] - o.h * 0.72, c[2] + o.d * 0.42); rod(B, m.arm, [f, add(mixV(f, i, 0.5), [s * 0.012, -0.010, 0]), i, add(i, [s * 0.05, 0.012, 0])], (t) => [lerp(o.arm || 0.060, (o.arm || 0.060) * 0.66, t), 0.016], { n: 9, k: 8, square: 3 });
-    if (m.lamp && !thin) { const L = []; for (let i = 1; i < 6; i++) L.push(at(k - 0.9, D[i][0], D[i][1])); rod(B, m.lamp, L, [0.0065, 0.0045], { n: 12, k: 5, up: (t) => [s * (1 - t * 0.7), 0, t], caps: false }); }
+    const f = o.foot, i = V(c[0] - s * o.w * 0.62, c[1] - o.h * 0.72, c[2] + o.d * 0.42); rod(B, m.arm, [f, add(mixV(f, i, 0.5), [s * 0.012, -0.010, 0]), i, add(i, [s * 0.05, 0.012, 0])], (t) => [lerp(o.arm || 0.060, (o.arm || 0.060) * 0.66, t), 0.016], { n: 7, k: 6, square: 3 });
+    if (m.lamp && !thin) { const L = []; for (let i = 1; i < 5; i++) L.push(at(k - 0.9, D[i][0], D[i][1])); rod(B, m.lamp, L, [0.0065, 0.0045], { n: 12, k: 5, up: (t) => [s * (1 - t * 0.7), 0, t], caps: false }); }
   }
   /* A WHEEL'S SPOKE for a car's own wheel.draw(k): bent through points [r, angle, y, width], with a ridge down its face.
      o: { t how thick, ridge, face, side: [colour, channel], back } */
@@ -259,7 +259,7 @@
     return function (z) { if (z <= k[0][0]) return k[0][1]; if (z >= k[n - 1][0]) return k[n - 1][1]; let i = 0; while (z > k[i + 1][0]) i++; const d = z - k[i][0], b = (k[i + 1][1] - k[i][1]) / h[i] - h[i] * (2 * c[i] + c[i + 1]) / 3; return k[i][1] + d * (b + d * (c[i] + d * (c[i + 1] - c[i]) / (3 * h[i]))); };
   }
   function over(S, sec) {
-    const at = (x, z) => V(x, CBZ.carBody.upperY(sec(z), Math.abs(x)), z + (S.sweep ? S.sweep(x, z) : 0)), out = (x, z) => { const n = unit(cross(sub(at(x, z + 0.02), at(x, z - 0.02)), sub(at(x + 0.02, z), at(x - 0.02, z)))); return n[1] < 0 ? [-n[0], -n[1], -n[2]] : n; };
+    const at = (x, z) => { const y = CBZ.carBody.upperY(sec(z), Math.abs(x)); return V(x, y, z + (S.sweep ? S.sweep(x, z, y) : 0)); }, out = (x, z) => { const n = unit(cross(sub(at(x, z + 0.02), at(x, z - 0.02)), sub(at(x + 0.02, z), at(x - 0.02, z)))); return n[1] < 0 ? [-n[0], -n[1], -n[2]] : n; };
     return { at: (x, z, h) => (h ? add(at(x, z), out(x, z), h) : at(x, z)), out: out };
   }
   /* HULL: a sculpt (city/carbody.js) out of lines along the car. sill, low, hip, sho: its half widths from the road up;
@@ -283,7 +283,7 @@
       const g = m.geometry; if (!m.isMesh || !(m.userData.loftShell || m.userData.paintZone) || g._polished) return; g._polished = true;
       const p = g.attributes.position.array, n = g.attributes.normal.array, o = m.parent === root ? [0, 0, 0] : [m.parent.position.x, m.parent.position.y, m.parent.position.z];
       for (let i = 0; i < p.length; i += 3) {
-        if (Math.abs(n[i + 2]) > 0.75) continue; const x = Math.abs(p[i] + o[0]), y = p[i + 1] + o[1], z1 = p[i + 2] + o[2], z = z1 - sw(x, z1), [a, b, c] = row(z); let best = 1e9, at = 0, u = 0;
+        if (Math.abs(n[i + 2]) > 0.75) continue; const x = Math.abs(p[i] + o[0]), y = p[i + 1] + o[1], z1 = p[i + 2] + o[2], z = z1 - sw(x, z1, y), [a, b, c] = row(z); let best = 1e9, at = 0, u = 0;
         for (let k = P.R; k < P.RC; k++) { const dx = a[k + 1][0] - a[k][0], dy = a[k + 1][1] - a[k][1], l = dx * dx + dy * dy || 1e-9, t = clamp(((x - a[k][0]) * dx + (y - a[k][1]) * dy) / l, 0, 1), d = Math.hypot(a[k][0] + dx * t - x, a[k][1] + dy * t - y); if (d < best - 1e-6) { best = d; at = k; u = t; } }
         if (best > 0.02) continue; const q = (L, j) => lerp(L[at][j], L[at + 1][j], u), dx = (q(c, 0) - q(b, 0)) / 0.04, dy = (q(c, 1) - q(b, 1)) / 0.04; if (Math.abs(dx) > 1 || Math.abs(dy) > 1.4) continue;
         const j = u > 0.98 ? at + 1 : u < 0.02 ? at : -1;
@@ -295,7 +295,7 @@
           } else if (l0 > 1e-4 && l1 > 1e-4 && Math.abs(hi - lo) < 1.6 && is > Math.min(lo, hi) - 0.1 && is < Math.max(lo, hi) + 0.1) { const f = Math.abs(hi - lo) < 1e-3 ? 0.5 : (is - lo) / (hi - lo), w = f < 0.06 ? lo : f > 0.94 ? hi : (lo * l0 + hi * l1) / (l0 + l1); n[i] = Math.cos(w) * sg; n[i + 1] = Math.sin(w); }
         }
         else if (j === P.RC && n[i + 1] > 0.8) n[i] = 0;                        // (no ridge down the middle)
-        const dz = 1 + (sw(x + dx * 0.02, z + 0.02) - sw(x - dx * 0.02, z - 0.02)) / 0.04, sx = p[i] + o[0] < 0 ? -1 : 1, nz = -(n[i] * sx * dx + n[i + 1] * dy) / dz, l = Math.hypot(n[i], n[i + 1], nz); if (l < 0.2) continue; n[i] /= l; n[i + 1] /= l; n[i + 2] = nz / l;
+        const dz = 1 + (sw(x + dx * 0.02, z + 0.02, y + dy * 0.02) - sw(x - dx * 0.02, z - 0.02, y - dy * 0.02)) / 0.04, sx = p[i] + o[0] < 0 ? -1 : 1, nz = -(n[i] * sx * dx + n[i + 1] * dy) / dz, l = Math.hypot(n[i], n[i + 1], nz); if (l < 0.2) continue; n[i] /= l; n[i + 1] /= l; n[i + 2] = nz / l;
       }
       g.attributes.normal.needsUpdate = true;
     });
