@@ -2498,7 +2498,7 @@
     const cut = kind === "city"
       // (a beach is as wet as its waves make it; a quay's edge and a river's bank are where the field says)
       ? "  bool byShore = sF.x < 900.0 && uShoreCut < 0.501 && uSeaFrontS.y < 0.001 && uSeaLee2.w < 0.5;\n" +
-        "  if (uSeaHasLandMask > 0.5 && (byShore ? sF.x < -mix(1.5, 14.0, cbzBeachK(cbzShE0)) : field.r > cbzShoreCutAt(vSeaWorld.xz))" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
+        "  if (uSeaHasLandMask > 0.5 && (byShore ? sF.x < -mix(1.5, 14.0, cbzShBk) : field.r > cbzShoreCutAt(vSeaWorld.xz))" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
       : kind === "arena"
         ? "  if (uSeaHasLandMask > 0.5 && field.r > uShoreCut" + (opts.cutGuard ? " && " + opts.cutGuard : "") + ") discard;"
         : "  if (uClip.z > 0.0 && abs(vSeaWorld.x - uClip.x) < uClip.z && abs(vSeaWorld.z - uClip.y) < uClip.z) discard;";
@@ -2532,7 +2532,7 @@
       "#include <fog_pars_fragment>",
       "void main() {",
       "  vec4 field = cbzWaterField(vSeaWorld.xz);",
-      kind === "external" ? "" : "  vec4 sF = cbzShoreAt(vSeaP.xy); float sEx = cbzShEx, sE0 = cbzShE0;",
+      kind === "external" ? "" : "  vec4 sF = cbzShoreAt(vSeaP.xy); float sEx = cbzShEx, sOp = cbzShOp, sBk = cbzShBk;",
       opts.fragHead || "",
       cut,
       "  float under = gl_FrontFacing ? 0.0 : 1.0;",
@@ -2570,7 +2570,7 @@
          makes of the depth there. */
       kind !== "city" ? "  float still = 0.0;" : "  float still = max(0.0, 1.0 - field.a * 4.0) * (1.0 - fresh) * (1.0 - smoothstep(0.1, 0.5, uSwash.w));",
       // (a town's beach on a channel is a beach: clean water over its own sand)
-      kind === "city" ? "  still *= 1.0 - smoothstep(0.02, 0.45, sE0) * (1.0 - smoothstep(24.0, 70.0, sF.x));" : "",
+      kind === "city" ? "  still *= 1.0 - smoothstep(0.02, 0.45, sOp) * (1.0 - smoothstep(24.0, 70.0, sF.x));" : "",
       "  float rip = mix(max(calm, 0.8), 0.6, still);",
       "  float lane = 1.0;",
       "  if (still > 0.01) lane = mix(1.0, mix(0.35, 1.45, smoothstep(0.25, 0.75, cbzSNoise(sp * 0.13 + uWindDir * (uSeaTime * 0.06)))), still);",
@@ -2606,7 +2606,7 @@
         "      surfF = max(surfF, ring * (0.30 + 0.62 * E) * (0.55 + 0.45 * sin(uSeaTime * 1.0472 - sF.w * 0.7 + 3.0 * cbzSNoise(sp * 0.11))) * (0.6 + 0.6 * cbzSNoise(sp * 0.7 + uSeaTime * 0.25)));",
         "    }",
         // the last metres: what lies under the sheet is the beach itself
-        "    float still = cbzBeachStill(sF.x, sE0);",
+        "    float still = cbzBeachStill(sF.x, sBk);",
         "    depth = max(0.0, mix(still, depth, smoothstep(6.0, 34.0, sF.x)) + sfH);",
         // (its edge is ragged, a hand's depth either way)
         "    float rag = cbzSNoise(sp * 0.83 + 2.7) * 0.6 + cbzSNoise(sp * 2.9) * 0.4 - 0.5;",

@@ -175,6 +175,29 @@
     _m4.compose(_v.set((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2), _q, _s.set(1, L, 1));
     this.geo(cylGeo(r, r, seg), _m4.clone(), col);
   };
+  // a limb of weathered wood through P = [[x, y, z, r]...]: fluted, the flutes winding round it; col(groove 0..1, up -1..1) -> rgb
+  Acc.prototype.limb = function (P, seg, wind, col) {
+    if (this.baked) return;
+    const n = P.length, base = this.p.length / 3, t = new THREE.Vector3(), a = new THREE.Vector3(), b = new THREE.Vector3(), v = new THREE.Vector3();
+    const put = (x, y, z, nv, c) => { this.p.push(x, y, z); this.n.push(nv.x, nv.y, nv.z); this.c.push(c[0], c[1], c[2]); };
+    for (let i = 0; i < n; i++) {
+      const p0 = P[Math.max(0, i - 1)], p1 = P[Math.min(n - 1, i + 1)], q = P[i];
+      t.set(p1[0] - p0[0], p1[1] - p0[1], p1[2] - p0[2]).normalize();
+      a.set(-t.z, 0, t.x); if (a.lengthSq() < 1e-4) a.set(1, 0, 0); a.normalize(); b.crossVectors(a, t);
+      for (let j = 0; j < seg; j++) {
+        const w = j / seg * Math.PI * 2, g = 0.5 + 0.5 * Math.cos(w * 3 + i * wind), r = q[3] * (0.80 + 0.26 * g);
+        v.copy(a).multiplyScalar(Math.cos(w)).addScaledVector(b, Math.sin(w));
+        put(q[0] + v.x * r, q[1] + v.y * r, q[2] + v.z * r, v, col(1 - g, v.y));
+        if (i) { const k = base + (i - 1) * seg + j, l = base + (i - 1) * seg + (j + 1) % seg; this.i.push(k, k + seg, l, l, k + seg, l + seg); }
+      }
+    }
+    for (const e of [0, n - 1]) {                 // the broken ends
+      const q = P[e], o = P[e ? n - 2 : 1], c = this.p.length / 3, k = base + e * seg;
+      v.set(q[0] - o[0], q[1] - o[1], q[2] - o[2]).normalize();
+      put(q[0] + v.x * q[3] * 0.5, q[1] + v.y * q[3] * 0.5, q[2] + v.z * q[3] * 0.5, v, col(0.7, v.y));
+      for (let j = 0; j < seg; j++) { const l = k + (j + 1) % seg; if (e) this.i.push(l, k + j, c); else this.i.push(k + j, l, c); }
+    }
+  };
   // a flat quad (a,b,c,d CCW seen from the side its normal faces); twoSided
   // adds the reversed face with `back` colour
   Acc.prototype.quad = function (a, b, c, d, col, twoSided, back) {
@@ -298,7 +321,7 @@
        bakeSig), so a later visit takes last visit's arrays. Everything with a
        side effect (colliders, seats, platforms, the rng stream) still runs. */
     const BSIG = (CBZ.bakeSig && CBZ.bakeGet && CBZ._plateSig && shoreAt)
-      ? CBZ.bakeSig("beach_glazed6|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
+      ? CBZ.bakeSig("beach_glazed7|" + CBZ._plateSig + "|" + CBZ.bakeHash({ AX0: AX0, AX1: AX1, X0: X0, X1: X1, minX: minX, minZ: minZ, ES: ES, cx: cx, cz: cz, SEA: SEA, WSTEP: WSTEP, WN: WN, B: B }))
       : null;
     let BAKE = null;
     try { BAKE = BSIG ? CBZ.bakeGet("city-beach", BSIG) : null; } catch (e) { BAKE = null; }
@@ -1186,9 +1209,8 @@
     });
 
     // =====================================================================
-    //  8) THE STRANDLINE — sparse sun-bleached driftwood at the high-tide mark
-    //  (the old faceted dark octahedron wrack clumps read as dark pellets
-    //  strewn across the sand and cast harsh block shadows; removed)
+    //  8) THE STRANDLINE — a few limbs of driftwood at the high-tide mark,
+    //  bleached above and stained by the sand they are sunk in
     // =====================================================================
     (function wrack() {
       for (let k = 0; k < 8; k++) {              // sparse bleached driftwood
@@ -1196,7 +1218,20 @@
         if (Math.abs(x - pierX) < 4) continue;
         const dl = 7.6 + (rng() - 0.5) * 2.4, d = W(x) - dl, y = sandYd(x, d);
         const L = 0.6 + rng() * 1.5, a = rng() * Math.PI, r = 0.03 + rng() * 0.045;
-        A.rod(x - Math.cos(a) * L / 2, y + r * 0.45, zOf(d) - Math.sin(a) * L / 2, x + Math.cos(a) * L / 2, y + r * 0.4, zOf(d) + Math.sin(a) * L / 2, r, 6, mul(C.drift, 0.92 + rng() * 0.2));
+        const tone = 0.92 + rng() * 0.2, ca = Math.cos(a), sa = Math.sin(a), H = (i, s) => h01(k * 13 + i, s, 0xd41) - 0.5;
+        const wood = (g, up) => mix3(mul(C.drift, tone * (1.12 - 0.72 * g)), SAND, 0.55 * ss(0.1, -0.6, up));
+        // along it t, off its line by o, h over the sand it lies on
+        const at = (t, o, h, q) => { const px = x + ca * L * (t - 0.5) - sa * o, pd = d - (sa * L * (t - 0.5) + ca * o); return [px, sandYd(px, pd) + h, zOf(pd), q]; };
+        const P = [], N = 8, bow = H(1, 1) * 0.34 * L, lift = r * (1.2 + 3 * (H(2, 1) + 0.5));
+        for (let i = 0; i <= N; i++) {
+          const t = i / N, thick = r * (1.35 - 1.12 * Math.pow(t, 0.8)) * (1 + 0.36 * H(i, 2));
+          P.push(at(t, bow * Math.sin(Math.PI * t) + r * 1.5 * H(i, 3), thick * 0.35 + lift * t * t, thick));
+        }
+        A.limb(P, 9, 0.5, wood);
+        for (let j = 0; j < 2; j++) {              // where a branch broke off
+          const t = 0.3 + 0.32 * j + 0.12 * H(j, 4), side = H(j, 5) > 0 ? 1 : -1, l = r * (1.8 + 4 * Math.pow(H(j, 6) + 0.5, 2)), o = bow * Math.sin(Math.PI * t), q = r * 0.55;
+          A.limb([at(t, o, r * 0.4 + lift * t * t, q), at(t + 0.35 * l / L, o + side * l * 0.6, r * 0.9 + lift * t * t, q * 0.8), at(t + 0.55 * l / L, o + side * l, r * 1.6 + lift * t * t, q * 0.32)], 6, 0.4, wood);
+        }
       }
     })();
 

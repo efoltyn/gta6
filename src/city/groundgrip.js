@@ -184,7 +184,7 @@
     const B = C(); slope = slope || 0;
     if (kind === "sand") {
       // (by the sea: a foot leaves its whole sole where a wave has been, and a hole with no shape in the dry sand above)
-      const w = B && B.shoreSandAt ? B.shoreSandAt(x, z) : -1; if (w >= 0) return .42 + .58 * w;
+      const w = B && B.shoreSandAt ? B.shoreSandAt(x, z) : -1; if (w >= 0 || B && B.cityBeachSandAt && B.cityBeachSandAt(x, z)) return .42 + .58 * Math.max(0, w);
       let f = 1 - ss(.349, .524, slope); const D = B && B.dunes; if (D && D.at) { const d = D.at(x, z); if (d && Math.abs(d.d) < 3) f *= .5; } return f;
     }
     if (kind === "snow" || kind === "packed" || kind === "ice") {

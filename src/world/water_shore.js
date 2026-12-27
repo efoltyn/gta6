@@ -25,7 +25,7 @@
      CBZ.shoreUse(field)          the field in force (null: open sea, no surf)
      CBZ.shoreField(o)            a generator that builds one from heights
      CBZ.shoreFollow(o)           one that follows the eye, for a world too big for one picture
-     CBZ.shoreAt(x, z, out)       {d, nx, nz, ex, ob}
+     CBZ.shoreAt(x, z, out)       {d, nx, nz, ex, e0, bk, ob}
      CBZ.shoreSurfAt(x, z, t, sp, out)   the surf's height, slope, white water
      CBZ.shoreFloorAt(x, z), shoreDepthAt(x, z)   the sand under foot and the water over it, where a strip lays it
      CBZ.shoreGLSL()              the field and the surf, for a sea's program
@@ -131,8 +131,10 @@
       for (let i = 0; i < N; i++) {
         const q = j * N + i, k = q * 4;
         const gx = d[j * N + Math.min(N - 1, i + 1)] - d[j * N + Math.max(0, i - 1)], gz = d[Math.min(N - 1, j + 1) * N + i] - d[Math.max(0, j - 1) * N + i];
-        const gl = Math.hypot(gx, gz), w = (0.25 + 0.75 * ex(i, j)) * Math.min(1, gl / tx) / Math.max(1e-6, gl);
-        pix[k] = Math.max(-400, Math.min(400, d[q])); pix[k + 1] = gx * w; pix[k + 2] = gz * w; pix[k + 3] = ob ? Math.min(200, ob[q]) : 200;
+        const gl = Math.hypot(gx, gz), e = ex(i, j), w = (0.25 + 0.75 * e) * Math.min(1, gl / tx) / Math.max(1e-6, gl);
+        // the direction's length says how open the sea lies, and is nothing where two shores' directions meet: the fourth
+        // number says it there too, 0..8, or below nothing how much nearer than eight metres a stone stands
+        pix[k] = Math.max(-400, Math.min(400, d[q])); pix[k + 1] = gx * w; pix[k + 2] = gz * w; pix[k + 3] = ob && ob[q] < 8 ? ob[q] - 8 : 8 * e;
       }
       if (!(j & 15)) yield;
     }
@@ -180,7 +182,7 @@
     const raw = o.raw || o.signed, open = o.open || function (x, z, e) { return e; };
     const farEx = function (x, z) {
       const q = _q; read(lev[1], (x - lev[1].x0) / lev[1].size, (z - lev[1].z0) / lev[1].size, q);
-      return open(x, z, Math.max(0, Math.min(1, (Math.hypot(q[1], q[2]) - 0.25) / 0.75)));
+      return open(x, z, Math.max(0, Math.min(1, q[3] * 0.125)));
     };
     const f = { tex: tex, levels: lev, seaY: o.seaY, breaker: o.breaker || 1.05, runup: o.runup || 4.2, slope: o.slope || 0.07, least: 0.05, sure: false, version: 0, ms: 0, built: [0, 0] };
     function* make(k, cx, cz) {
@@ -312,7 +314,7 @@
     };
   }
 
-  const _s = { d: 1e3, nx: 1, nz: 0, ex: 0, e0: 0, ob: 1e3 }, _q = [0, 0, 0, 0], _q2 = [0, 0, 0, 0];
+  const _s = { d: 1e3, nx: 1, nz: 0, ex: 0, e0: 0, bk: 0, ob: 1e3 }, _q = [0, 0, 0, 0], _q2 = [0, 0, 0, 0];
   // one square's texel at (u, v), as the GPU blends it
   function read(L, u, v, o) {
     const N = L.N, fx = Math.max(0, Math.min(N - 1, u * N - 0.5)), fz = Math.max(0, Math.min(N - 1, v * N - 0.5));
@@ -324,7 +326,7 @@
   function shoreAt(x, z, out) {
     out = out || {};
     const f = cur;
-    out.d = 1e3; out.nx = 1; out.nz = 0; out.ex = 0; out.e0 = 0; out.ob = 1e3;
+    out.d = 1e3; out.nx = 1; out.nz = 0; out.ex = 0; out.e0 = 0; out.bk = U.uShoreL.value.w; out.ob = 1e3;
     if (!f || CFG.WATER_SURF === false) return out;
     const A = f.levels[0], B = f.levels[1], q = _q;
     let m = -1, k = 0, fade = 0;
@@ -343,16 +345,16 @@
     }
     if (!(m > 0)) return out;
     const l = Math.hypot(q[1], q[2]);
-    out.d = q[0]; out.nx = q[1] / Math.max(l, 1e-4); out.nz = q[2] / Math.max(l, 1e-4); out.ob = q[3];
+    out.d = q[0]; out.nx = q[1] / Math.max(l, 1e-4); out.nz = q[2] / Math.max(l, 1e-4); out.ob = 8 + Math.min(0, q[3]);
     out.e0 = Math.max(0, Math.min(1, (l - 0.25) / 0.75)) * fade;
     out.ex = out.e0 * U.uShoreW.value.z;
+    out.bk = Math.max(U.uShoreL.value.w, smooth(0.10, 0.30, Math.max(out.e0, q[3] * 0.125 * fade)));      // 1 a beach, 0 a bank or a quay: waves make beaches
     return out;
   }
   CBZ.shoreAt = shoreAt;
 
-  function beachK(e0) { return Math.max(U.uShoreL.value.w, smooth(0.10, 0.30, e0)); }
-  function beachY(d, e0) {
-    const sl = BANK + (U.uShoreW.value.w - BANK) * beachK(e0);
+  function beachY(d, bk) {
+    const sl = BANK + (U.uShoreW.value.w - BANK) * bk;
     if (d > 0) { const b = 1.1 + 0.075 * d, a = Math.min(sl * d, b); return -(a + (b - a) * smooth(RUN, OUT, d)); }
     const h = -d * sl, w = Math.max(0, Math.min(1, 0.5 + 0.5 * (TOP - h) / BERM));
     return TOP + (h - TOP) * w - BERM * w * (1 - w);
@@ -365,7 +367,7 @@
     if (!f || !f.strip || !(f.levels[0].on)) return null;
     const F = shoreAt(x, z, _s);
     if (F.d < -9 || F.d > 24) return null;
-    const h = beachY(F.d, F.e0);
+    const h = beachY(F.d, F.bk);
     if (h < -1.5) return null;
     return Math.min(0, f.seaY + h + (F.d < 0 ? 0.01 * Math.min(1, h / TOP) : 0));
   };
@@ -374,13 +376,13 @@
     const f = cur;
     if (!f || !f.strip) return NaN;
     const F = shoreAt(x, z, _s);
-    return F.d > OUT ? NaN : Math.max(0, -beachY(F.d, F.e0));
+    return F.d > OUT ? NaN : Math.max(0, -beachY(F.d, F.bk));
   };
 
   /* Is that the beach's sand (city/groundgrip.js asks)? How wet the last waves left it, 0..1, or -1: it is not. */
   CBZ.shoreSandAt = function (x, z) {
     const F = shoreAt(x, z, _s), s = -F.d;
-    if (!cur || !(s > -0.4) || s > (cur.strip ? IN1 : 16) || beachK(F.e0) < 0.6) return -1;
+    if (!cur || !(s > -0.4) || s > (cur.strip ? IN1 : 16) || F.bk < 0.6) return -1;
     const run = Math.max(0.6, U.uShoreW.value.y * U.uShoreW.value.z);
     return 1 - smooth(run * 0.8, run * 1.4, s);
   };
@@ -482,7 +484,7 @@
      way round: systems/ground_marks.js lets a wave take the footprints) */
   CBZ.shoreWashIn = function (x, z) {
     const F = shoreAt(x, z, _s), s = -F.d;
-    if (!cur || s > IN1 || beachK(F.e0) < 0.6) return Infinity;
+    if (!cur || s > IN1 || F.bk < 0.6) return Infinity;
     const W = U.uShoreW.value, N = CBZ.sandLook.noise, px = x - F.nx * F.d, pz = z - F.nz * F.d, th = sfTheta(0, sfLag(px, pz), CBZ.waterClock()), n0 = Math.floor(th), a0 = (th - n0) * T, gb = 9.81 * W.w;
     const run = W.y * W.z * (U.uShoreL.value.z + (1 - U.uShoreL.value.z) * Math.min(1, F.ex * 1.2)) * (0.72 + 0.56 * N(px * 0.088, pz * 0.088));
     for (let i = 0; i < 8; i++) {
@@ -505,10 +507,11 @@
       "uniform vec4 uShoreF;",
       "uniform vec4 uShoreL;",
       "uniform vec4 uShoreW;",
-      "float cbzShEx = 0.0, cbzShE0 = 0.0;",     // how open the last place asked about lies to the swell; the same whatever the sea is doing
+      // of the last place asked about: how open it lies to the swell; the same whatever the sea is doing; the same between two shores; 1 a beach, 0 a bank or a quay: waves make beaches
+      "float cbzShEx = 0.0, cbzShE0 = 0.0, cbzShOp = 0.0, cbzShBk = 0.0;",
       // (metres offshore of the waterline, the way out to sea, metres to a rock or a quay)
       "vec4 cbzShoreAt(vec2 p) {",
-      "  cbzShEx = cbzShE0 = 0.0;",
+      "  cbzShEx = cbzShE0 = cbzShOp = 0.0; cbzShBk = uShoreL.w;",
       "  vec4 s = vec4(0.0); float m = -1.0, k = 0.0, fade = 0.0;",
       "  if (uShoreB.w > 0.5) {",
       "    vec2 uv = (p - uShoreB.xy) * uShoreB.z, e = min(uv, 1.0 - uv); m = min(e.x, e.y);",
@@ -524,13 +527,12 @@
       "  if (m <= 0.0) return vec4(1000.0, 1.0, 0.0, 1000.0);",
       "  float l = length(s.yz);",
       "  cbzShE0 = clamp((l - 0.25) / 0.75, 0.0, 1.0) * fade; cbzShEx = cbzShE0 * uShoreW.z;",
-      "  return vec4(s.x, s.yz / max(l, 1e-4), s.w);",
+      "  cbzShOp = max(cbzShE0, s.w * 0.125 * fade); cbzShBk = max(uShoreL.w, smoothstep(0.10, 0.30, cbzShOp));",
+      "  return vec4(s.x, s.yz / max(l, 1e-4), 8.0 + min(s.w, 0.0));",
       "}",
-      // 1 a beach, 0 a bank or a quay: waves make beaches
-      "float cbzBeachK(float e0) { return max(uShoreL.w, smoothstep(0.10, 0.30, e0)); }",
       // the sand along a coast that has no height field of its own: (height over the still sea, its fall seaward a metre)
-      "vec2 cbzBeachY(float d, float e0) {",
-      "  float sl = mix(" + gn(BANK) + ", uShoreW.w, cbzBeachK(e0));",
+      "vec2 cbzBeachY(float d, float bk) {",
+      "  float sl = mix(" + gn(BANK) + ", uShoreW.w, bk);",
       "  if (d > 0.0) {",
       "    float b = 1.1 + 0.075 * d, a = min(sl * d, b), q = clamp((d - " + gn(RUN) + ") / " + gn(OUT - RUN) + ", 0.0, 1.0), k = q * q * (3.0 - 2.0 * q);",
       "    return vec2(-mix(a, b, k), mix(sl * d < b ? sl : 0.075, 0.075, k) + (b - a) * 6.0 * q * (1.0 - q) / " + gn(OUT - RUN) + ");",
@@ -539,7 +541,7 @@
       "  return vec2(mix(" + gn(TOP) + ", h, w) - " + gn(BERM) + " * w * (1.0 - w), sl * w);",
       "}",
       // metres of still water over it; on the land side, metres it is under the sand
-      "float cbzBeachStill(float d, float e0) { return d > 0.0 ? -cbzBeachY(d, e0).x : d * mix(" + gn(BANK) + ", uShoreW.w, cbzBeachK(e0)); }",
+      "float cbzBeachStill(float d, float bk) { return d > 0.0 ? -cbzBeachY(d, bk).x : d * mix(" + gn(BANK) + ", uShoreW.w, bk); }",
       "float cbzSfC(float d) { return sqrt(" + gn(SB) + " * max(d, 0.0) + " + gn(SH) + "); }",
       "float cbzSfA(float d) { return d > 0.0 ? " + gn(K2) + " * (cbzSfC(d) - " + gn(RSH) + ") : d / " + gn(RSH) + "; }",
       "float cbzSfLag(vec2 Pi) { return dot(Pi, vec2(" + gn(SWX / CDEEP) + ", " + gn(SWZ / CDEEP) + ")) + 0.55 * sin(dot(Pi, vec2(0.019, 0.013))) + 0.3 * sin(dot(Pi, vec2(-0.031, 0.043))); }",
@@ -664,29 +666,28 @@
     const N = 512, M = N - 1, px = 2.2 / N, rank = new Float32Array(N * N).fill(1), shade = new Float32Array(N * N).fill(1), tone = new Float32Array(N * N), top = new Float32Array(N * N);
     let seed = 0;
     const rnd = function () { return CBZ.sandLook.dice(++seed, 17, 77); };
-    function dab(x, y, r, rk, tn, R) {
-      for (let v = -Math.ceil(R); v <= R; v++) for (let u = -Math.ceil(R); u <= R; u++) {
-        const e = Math.sqrt(u * u + v * v), i = ((Math.round(y) + v) & M) * N + ((Math.round(x) + u) & M);
-        if (e <= r && rk < rank[i]) { rank[i] = rk; tone[i] = tn; top[i] = 1 - e / (r + 0.8); }
-        else if (e <= r && rk === rank[i]) top[i] = Math.max(top[i], 1 - e / (r + 0.8));
-      }
-      // its shade falls beside it
-      const S = r + 2.2;
-      for (let v = -Math.ceil(S); v <= S; v++) for (let u = -Math.ceil(S); u <= S; u++) if (u * u + v * v <= S * S) {
-        const i = ((Math.round(y + 2) + v) & M) * N + ((Math.round(x + 2) + u) & M);
-        if (rk < shade[i]) shade[i] = rk;
+    // (its rank rises to nothing over a texel and a half: the pixel's threshold runs smoothly along the edge)
+    function dab(x, y, r, rk, tn) {
+      const X = Math.round(x), Y = Math.round(y), R = Math.ceil(r + 2);
+      for (let v = -R; v <= R; v++) for (let u = -R; u <= R; u++) {
+        const e = Math.hypot(X + u - x, Y + v - y), k = rk + (1 - rk) * Math.max(0, e - r) / 1.5, i = ((Y + v) & M) * N + ((X + u) & M), t = Math.max(0, 1 - e / (r + 0.8));
+        if (k < rank[i]) { rank[i] = k; tone[i] = tn; top[i] = t; }
+        else if (k === rank[i] && k < 1) top[i] = Math.max(top[i], t);
+        // its shade falls beside it
+        const j = ((Y + v + 2) & M) * N + ((X + u + 2) & M), h = rk + (1 - rk) * Math.max(0, e - r - 0.4) / 2.2;
+        if (h < shade[j]) shade[j] = h;
       }
     }
     function strand(x, y, rk) {
       const kind = rnd();
-      if (kind > 0.95) { const r = (0.006 + 0.007 * rnd()) / px; dab(x, y, r, rk, 0.90 + 0.10 * rnd(), r); return; }      // a shell
+      if (kind > 0.95) { const r = (0.006 + 0.007 * rnd()) / px; dab(x, y, r, rk, 0.90 + 0.10 * rnd()); return; }      // a shell
       const twig = kind > 0.88, leaf = kind < 0.14, L = (twig ? 0.05 + 0.16 * rnd() : leaf ? 0.07 + 0.12 * rnd() : 0.10 + 0.30 * rnd()) / px;
       const w = (twig ? 0.0035 : leaf ? 0.009 + 0.008 * rnd() : 0.0032 + 0.0026 * rnd()) / px, tn = twig ? 0.55 + 0.2 * rnd() : leaf ? 0.25 * rnd() : Math.pow(rnd(), 1.6) * 0.8;
       let a = rnd() * TAU, bend = twig ? 0 : (rnd() - 0.5) * 0.09, i = 0;
       x -= Math.cos(a) * L / 2; y -= Math.sin(a) * L / 2;
       for (let q = 0; q < L; q += 1, i++) {
         const r = Math.max(0.7, w * (leaf ? 0.75 + 0.35 * Math.sin(q * 0.35 + seed) : 1) * Math.min(1, 0.45 + Math.min(q, L - q) * 0.12));
-        dab(x, y, r, rk, tn, r);
+        dab(x, y, r, rk, tn);
         if (!twig && !(i % 9)) bend += (rnd() - 0.5) * 0.05;
         bend *= 0.985; a += bend; x += Math.cos(a); y += Math.sin(a);
       }
@@ -857,8 +858,8 @@
       if (strip) sh.vertexShader = sh.vertexShader
         .replace("#include <beginnormal_vertex>", [
           "vec3 objectNormal;",
-          "{ vec2 w = iTile.xy + position.xz * iTile.z; vec4 F = cbzShoreAt(w); vec2 y = cbzBeachY(F.x, cbzShE0);",
-          "  float c = mix(" + gn(IN0) + ", " + gn(IN1) + ", cbzBeachK(cbzShE0));",
+          "{ vec2 w = iTile.xy + position.xz * iTile.z; vec4 F = cbzShoreAt(w); vec2 y = cbzBeachY(F.x, cbzShBk);",
+          "  float c = mix(" + gn(IN0) + ", " + gn(IN1) + ", cbzShBk);",
           // past its inland edge it goes to ground under the country
           "  shT = vec3(w.x, uShoreY + y.x - 0.5 * smoothstep(c + 0.5, c + 5.0, -F.x) - 0.35 * position.y, w.y);",
           "  objectNormal = normalize(vec3(y.y * F.y, 1.0, y.y * F.z)); }",
@@ -875,9 +876,9 @@
           "  shUp = (vShW.y - uShoreY) / uShoreW.w;",
           co ? "  shK = F.x < 900.0 ? 1.0 - smoothstep(" + gn(co[0]) + ", " + gn(co[1]) + ", -F.x) : 0.0; diffuseColor.rgb = mix(diffuseColor.rgb, uShSand, shK);\n  if (shK > 0.002) {" : "  shK = 1.0; {",
           "#ifdef SH_STRIP",
-          "  float bk = cbzBeachK(cbzShE0);",
+          "  float bk = cbzShBk;",
           "  if (F.x > 900.0 || F.x < -mix(" + gn(IN0 + 4.5) + ", " + gn(IN1 + 5) + ", bk)) discard;",
-          "  shUp = mix(shUp, -F.x, bk); float gy = uShoreY + cbzBeachY(F.x, cbzShE0).x;",      // (not its own height: the skirts hang below it)
+          "  shUp = mix(shUp, -F.x, bk); float gy = uShoreY + cbzBeachY(F.x, bk).x;",      // (not its own height: the skirts hang below it)
           "#else",
           "  float gy = vShW.y;",
           "#endif",
@@ -1106,13 +1107,12 @@
           CBZ.shoreGLSL() + "\n" + sandGLSL() + "\nvec2 shSl = vec2(0.0);")
         .replace("#include <alphamap_fragment>", [
           "{",
-          "  vec2 p = vShW.xz; vec4 F = cbzShoreAt(p); float e0 = cbzShE0;",
+          "  vec2 p = vShW.xz; vec4 F = cbzShoreAt(p); float bk = cbzShBk;",
           "  if (F.x > 900.0) {",
           "    vec2 uv = (p - uSeaLandBounds.xy) / max(vec2(1.0), uSeaLandBounds.zw - uSeaLandBounds.xy);",
           "    vec4 t = uSeaRamp > 0.0 && all(greaterThan(uv, vec2(0.0))) && all(lessThan(uv, vec2(1.0))) ? textureLod(uSeaLandMask, uv, 0.0) : vec4(1.0, 0.0, 0.0, 0.0);",
-          "    F.x = (0.5 - t.r) * uSeaRamp - 1.5; e0 = clamp((t.a - 0.25) / 0.75, 0.0, 1.0);",
+          "    F.x = (0.5 - t.r) * uSeaRamp - 1.5; bk = max(uShoreL.w, smoothstep(0.10, 0.30, clamp((t.a - 0.25) / 0.75, 0.0, 1.0)));",
           "  }",
-          "  float bk = cbzBeachK(e0);",
           "  bool lain = all(greaterThan(p, uStripB.xy)) && all(lessThan(p, uStripB.zw));",
           "  if (F.x > (lain ? -mix(" + gn(IN0) + ", " + gn(IN1) + ", bk) : 1.5)) discard;",
           "  if (bk > 0.0 && F.x > -34.0) {",
