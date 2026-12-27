@@ -21,8 +21,8 @@
      An English country house: a brick block of seven bays under a hipped slate roof, a pediment on four columns, and two
      pavilions held out on low links. The library fills the west one from floor to cornice; the kitchen is in the east. */
   L.push({
-    id: "ashcombe", name: "Ashcombe Park", address: "1 Ashcombe Lane", price: 38500000, beds: 8, baths: 4, sqft: 16400,
-    blurb: "A Georgian country house of seven bays between two pavilions, 4 baths, a library two storeys high, lime avenue, coach house for five cars, parterre, tennis and pool.",
+    id: "ashcombe", name: "Ashcombe Park", address: "1 Ashcombe Lane", price: 38500000, beds: 8, baths: 5, sqft: 16400,
+    blurb: "A Georgian country house of seven bays between two pavilions, 5 baths, a library two storeys high, lime avenue, coach house for five cars, parterre, tennis and pool.",
     x: 2500, z: -1804, q: 3, land: [-50, 50, -50, 50], main: { x: 0, z: 10, w: 26, d: 15, st: 2, fh: 4.2, door: "F", wall: ["brick", 0xa4573f] },
     *build(E) {
       const BR = ["brick", 0xa4573f], ST = 0xd9ceb4, SL = 0x5b626b, W = 0xf1eee6, GR = 0xcdbf9c, LAWN = 0x5f7f3c, BOX = 0x3d5b2e;
@@ -74,9 +74,9 @@
         const K = yield* E.block("east", { door: "F", wall: BR, frame: W, style: "sash", doorCol: 0x1f3a2c, trim: sash, win(H) { for (const k of [0, 1]) { const q = k ? [0.8, 2.5] : [0.8, 2.75]; H.row("F", k, 2, 21.6, 29.4, 1.15, q[0], q[1]); H.row("R", k, 4, 4, 16, 1.15, q[0], q[1]); H.row("B", k, 2, 21.8, 29.2, 1.15, q[0], q[1]); } H.at("F", 1, 25.5, 1.15, 0.8, 2.5); }, ways: [["B", 0, 25.5, 1.1, 2.25, "glass", W]],
           rooms: { ceil: [2.95, 2.8], stair: { x0: 26.6, x1: 28, z0: 3.2, z1: 8.4, wall: [28, 6] },
             r: [[0, "hall", 23, 28, 1.5, 9], [0, "wc", 28, 32, 1.5, 5], [0, "staffroom", 19, 23, 1.5, 7.6], [0, "store", 28, 32, 5, 9], [0, "corridor", 19, 23, 7.6, 11], [0, "kitchen", 23, 32, 9, 18.5, { also: "island" }], [0, "pantry", 19, 23, 11, 18.5],
-              [1, "landing", 23, 28, 1.5, 11], [1, "bed", 19, 23, 1.5, 11], [1, "bath", 28, 32, 1.5, 6], [1, "bed", 28, 32, 6, 11], [1, "bed", 19, 25.5, 11, 18.5], [1, "bed", 25.5, 32, 11, 18.5]],
+              [1, "landing", 23, 28, 1.5, 11], [1, "bed", 19, 23, 1.5, 7.6], [1, "bath", 19, 23, 7.6, 11], [1, "bath", 28, 32, 1.5, 6], [1, "bed", 28, 32, 6, 11], [1, "bed", 19, 25.5, 11, 18.5], [1, "bed", 25.5, 32, 11, 18.5]],
             d: [[0, 23, 8.3, 0.95, "the kitchen passage", { open: 1 }], [0, 28, 2.4, 0.8, "the cloakroom"], [0, 23, 3, 0.9, "the staff room"], [0, 30, 9, 0.85, "the larder"], [0, 24.4, 9, 1.4, "the kitchen", { open: 1 }], [0, 23, 14, 0.9, "the pantry"], [0, 21, 11, 0.85, "the pantry"],
-              [1, 23, 8, 0.9, "a staff bedroom"], [1, 28, 2.5, 0.85, "the bathroom"], [1, 28, 9.6, 0.85, "a staff bedroom"], [1, 24, 11, 0.9, "a staff bedroom"], [1, 26.8, 11, 0.9, "a staff bedroom"]] } });
+              [1, 23, 6.4, 0.9, "a staff bedroom"], [1, 23, 9.4, 0.85, "the bathroom"], [1, 28, 2.5, 0.85, "the bathroom"], [1, 28, 9.6, 0.85, "a staff bedroom"], [1, 24, 11, 0.9, "a staff bedroom"], [1, 26.8, 11, 0.9, "a staff bedroom"]] } });
         K.belt("paint", ST, 0, 0.55, 0.09); K.belt("paint", ST, 3.32, 3.52, 0.08); K.quoins("paint", ST, 0.55, K.top - 0.4, 0.42, 0.72, 0.035); K.cornice("paint", ST, K.top - 0.4, [[0.14, 0.12], [0.18, 0.28], [0.1, 0.4]]);
         const h = E.hip({ x0: 19, x1: 32, z0: 1.5, z1: 18.5, y: K.top + 0.02, pitch: 0.55, ov: 0.42, key: "slate", col: SL, edge: ST, cap: 0x8b9298 });
         // a clock turret on it
@@ -175,7 +175,7 @@
      Concrete and glass: a two-storey spine of board-marked concrete, a hall of glass to one side of it, a long low wing to the
      other, and slabs that run out past the walls until they are terraces, the biggest of them over the edge of the pool. */
   L.push({
-    id: "ledge", name: "The Glass Ledge", address: "2 Breakwater Drive", price: 46000000, beds: 3, baths: 3, sqft: 11000,
+    id: "ledge", name: "The Glass Ledge", address: "2 Breakwater Drive", price: 46000000, beds: 4, baths: 4, sqft: 11000,
     blurb: "Board-marked concrete and glass on the shore: a deck held out over the pool on two posts, a glass hall to the sea, gym and sauna, a walled motor court with four bays, a helipad.",
     x: 4172, z: -3076, q: 1, land: [-46, 46, -46, 46], main: { x: 0, z: 8, w: 14, d: 20, st: 2, fh: 3.7, door: "F", wall: ["concrete", 0xbdb9b0] },
     *build(E) {
@@ -184,11 +184,11 @@
       E.links = [["main", "hall", 0, 12.6, 2.4, 2.8], ["main", "wing", 0, 0.4, 1.5, 2.6], ["wing", "spa", 0, -24, 1.2, 2.25, "glass", DK]];
       const B = yield* E.block("main", {
         name: "The Glass Ledge", door: "F", wall: W, frame: DK, style: "curtain", doorCol: 0x7a5434, trimCol: 0x8d8a82, trim: big,
-        win(H) { H.at("F", 0, 4.4, 2.6, 0.35, 3.2); H.at("F", 0, -4.4, 1, 0.35, 3.2); H.at("F", 1, -3, 5.4, 0.4, 3.2); H.at("F", 1, 4, 2.4, 1.2, 3.2); H.row("B", 0, 2, -4.6, 4.6, 3.6, 0.32, 3.2); H.row("B", 1, 2, -4.6, 4.6, 3.6, 0.32, 3.3); H.at("L", 1, 13.5, 6, 0.4, 3.2); H.at("R", 1, 6.8, 1.6, 1.5, 3.2); H.at("L", 0, 13.6, 6, 0.4, 3.2); H.at("R", 1, 14.4, 4.4, 1.3, 3.2); H.at("L", 1, 3, 3, 1.4, 3.2); },
+        win(H) { H.at("F", 0, 4.4, 2.6, 0.35, 3.2); H.at("F", 0, -4.4, 1, 0.35, 3.2); H.at("F", 1, -3, 5.4, 0.4, 3.2); H.at("F", 1, 4, 2.4, 1.2, 3.2); H.row("B", 0, 2, -4.6, 4.6, 3.6, 0.32, 3.2); H.row("B", 1, 2, -4.6, 4.6, 3.6, 0.32, 3.3); H.at("L", 1, 13.5, 6, 0.4, 3.2); H.at("R", 1, 5.5, 0.8, 1.5, 3.2); H.at("R", 1, 7.9, 0.8, 1.5, 3.2); H.at("L", 0, 13.6, 6, 0.4, 3.2); H.at("R", 1, 14.4, 4.4, 1.3, 3.2); H.at("L", 1, 3, 3, 1.4, 3.2); },
         ways: [["B", 0, 0, 2, 2.8, "glass", DK], ["B", 1, 0, 2, 2.8, "glass", DK]],
         rooms: { ceil: [3.2, 3.2], stair: { x0: -0.5, x1: 1, z0: 0.6, z1: 6.4, wall: [1, 3] },
-          r: [[0, "hall", -7, 1, -2, 9], [0, "den", 1, 7, -2, 2.4], [0, "kitchen", 1, 7, 2.4, 9], [0, "dining16", -7, 7, 9, 18], [1, "landing", -7, 1, -2, 9], [1, "study", 1, 7, -2, 4.4], [1, "wardrobe", 1, 3.9, 4.4, 9], [1, "bath", 3.9, 7, 4.4, 9], [1, "master", -7, 7, 9, 18]],
-          d: [[0, 1, -0.9, 0.9, "the study"], [0, -4, 9, 2.4, "the dining hall", { open: 1 }], [0, 4, 9, 2.4, "the kitchen", { open: 1 }], [0, 1, 7.7, 1.1, "the kitchen", { open: 1 }], [1, 1, -0.9, 0.9, "the workroom"], [1, -4, 9, 1.1, "the master suite"], [1, 2.4, 9, 0.85, "the dressing room"], [1, 5.6, 9, 0.85, "the bathroom"]] },
+          r: [[0, "hall", -7, 1, -2, 9], [0, "den", 1, 7, -2, 2.4], [0, "kitchen", 1, 7, 2.4, 9], [0, "dining16", -7, 7, 9, 18], [1, "landing", -7, 1, -2, 9], [1, "bed", 1, 7, -2, 4.4], [1, "wardrobe", 1, 3.9, 4.4, 9], [1, "bath", 3.9, 7, 4.4, 6.7], [1, "bath", 3.9, 7, 6.7, 9], [1, "master", -7, 7, 9, 18]],
+          d: [[0, 1, -0.9, 0.9, "the study"], [0, -4, 9, 2.4, "the dining hall", { open: 1 }], [0, 4, 9, 2.4, "the kitchen", { open: 1 }], [0, 1, 7.7, 1.1, "the kitchen", { open: 1 }], [1, 1, -0.9, 0.9, "the front bedroom"], [1, 5.4, 4.4, 0.85, "the bathroom"], [1, -4, 9, 1.1, "the master suite"], [1, 2.4, 9, 0.85, "the dressing room"], [1, 5.6, 9, 0.85, "the bathroom"]] },
       });
       const slab = (x0, x1, z0, z1, y, ov) => E.flat({ x0: x0, x1: x1, z0: z0, z1: z1, y: y, h: 0.36, ov: ov, col: SL, under: TK });
       slab(-7, 7, -2, 18, B.top - 0.02, [1.4, 1.4, 2.6, 5.4]); B.belt("paint", 0x9b978e, 3.56, 3.72, 0.06);
@@ -295,8 +295,8 @@
      Mid-century modern: a long glass room under one low gable that sails out over the terrace, a stone chimney through it, a flat
      roofed kitchen wing, a bedroom block of two low storeys, a breezeway to the carport side. */
   L.push({
-    id: "halloran", name: "The Halloran House", address: "44 Larkspur Terrace", price: 14200000, beds: 3, baths: 2, sqft: 8000,
-    blurb: "A 1958 post-and-beam spread on an acre and a half: glass gables, a stone hearth wall, breezeway, sunken fire pit, pool with a cabana, guest casita, four-car garage, 2 baths.",
+    id: "halloran", name: "The Halloran House", address: "44 Larkspur Terrace", price: 14200000, beds: 4, baths: 4, sqft: 8000,
+    blurb: "A 1958 post-and-beam spread on an acre and a half: glass gables, a stone hearth wall, breezeway, sunken fire pit, pool with a cabana, guest casita, four-car garage, 4 baths.",
     x: -1452, z: -956, q: 3, land: [-48, 48, -46, 46], main: { x: 0, z: 6, w: 20, d: 12, st: 1, fh: 4.4, door: "F", wall: ["rubble", 0xa89478] },
     *build(E) {
       const RB = ["rubble", 0xa89478], RW = ["boards", 0x8f5f3c], WH = ["stucco", 0xe9e4d6], BM = 0x5a3a26, OR = 0xc9622c, TE = 0x3f7a78, FR = 0x3a2a20, RF = 0x8f8a80;
@@ -315,9 +315,9 @@
       // the hearth goes out through the roof, its stone on into the front garden as a wall
       E.chimney(-7.9, 7.6, 1.2, 3.2, B.top - 0.2, 7.4, "rubble", RB[1], { pots: 0, cap: 0x8a857a }); E.box("rubble", RB[1], -10.4, -9.95, 0, 2.3, -7.4, 0.02, { solid: true });
       {
-        const K = yield* E.block("beds", { door: "F", wall: WH, faces: { L: RW, R: RW }, frame: FR, style: "curtain", doorCol: TE, trimCol: BM, trim: none, win(H) { for (const x of [-26, -22.4, -15.6]) { H.at("F", 0, x, 2.6, 1.5, 2.55); } for (const x of [-25.6, -21, -16.6]) H.at("F", 1, x, 2.8, 1.5, 2.55); H.at("F", 1, -12.2, 1.8, 0.4, 2.55); H.at("B", 0, -25.8, 2.6, 0.4, 2.55); H.at("B", 0, -12.4, 1.8, 0.4, 2.55); H.at("B", 1, -25, 4, 0.4, 2.55); H.at("B", 1, -16.6, 3, 0.4, 2.55); H.at("B", 1, -20.6, 1.4, 1.5, 2.55); H.at("L", 0, 6, 3, 1.4, 2.5); }, ways: [["B", 0, -17.6, 1.9, 2.4, "glass", FR], ["B", 1, -12.2, 1.5, 2.3, "glass", FR]],
-          rooms: { ceil: [2.6, 2.6], stair: { x0: -11.5, x1: -10, z0: 1.7, z1: 6.3, wall: [-10, 4] }, r: [[0, "hall", -14.4, -10, 0, 10], [0, "corridor", -28, -14.4, 0, 1.9], [0, "guest", -21, -14.4, 1.9, 10], [0, "bath", -24, -21, 1.9, 6.4], [0, "store", -24, -21, 6.4, 10], [0, "gym", -28, -24, 1.9, 10], [1, "landing", -14.4, -10, 0, 10], [1, "corridor", -28, -14.4, 0, 1.6], [1, "bed", -18.6, -14.4, 1.6, 10], [1, "bath", -22, -18.6, 1.6, 5.8], [1, "wardrobe", -22, -18.6, 5.8, 10], [1, "master", -28, -22, 1.6, 10]],
-            d: [[0, -14.4, 0.95, 1, "the passage", { open: 1 }], [0, -17, 1.9, 0.9, "the garden bedroom"], [0, -22.4, 1.9, 0.85, "the bathroom"], [0, -26, 1.9, 0.95, "the exercise room"], [0, -21, 8.4, 0.85, "the closet"], [1, -14.4, 0.8, 1, "the passage", { open: 1 }], [1, -16.4, 1.6, 0.9, "the east bedroom"], [1, -20.4, 1.6, 0.85, "the bathroom"], [1, -25, 1.6, 0.95, "the master bedroom"], [1, -22, 8, 0.85, "the dressing room"]] } });
+        const K = yield* E.block("beds", { door: "F", wall: WH, faces: { L: RW, R: RW }, frame: FR, style: "curtain", doorCol: TE, trimCol: BM, trim: none, win(H) { for (const x of [-26, -22.4, -15.6]) { H.at("F", 0, x, 2.6, 1.5, 2.55); } for (const x of [-25.6, -21, -16.6]) H.at("F", 1, x, 2.8, 1.5, 2.55); H.at("F", 1, -12.2, 1.8, 0.4, 2.55); H.at("B", 0, -25.8, 2.6, 0.4, 2.55); H.at("B", 0, -12.4, 1.8, 0.4, 2.55); H.at("B", 0, -22.5, 1.2, 1.5, 2.55); H.at("B", 1, -25, 4, 0.4, 2.55); H.at("B", 1, -16.6, 3, 0.4, 2.55); H.at("B", 1, -20.6, 1.4, 1.5, 2.55); H.at("L", 0, 6, 3, 1.4, 2.5); }, ways: [["B", 0, -17.6, 1.9, 2.4, "glass", FR], ["B", 1, -12.2, 1.5, 2.3, "glass", FR]],
+          rooms: { ceil: [2.6, 2.6], stair: { x0: -11.5, x1: -10, z0: 1.7, z1: 6.3, wall: [-10, 4] }, r: [[0, "hall", -14.4, -10, 0, 10], [0, "corridor", -28, -14.4, 0, 1.9], [0, "guest", -21, -14.4, 1.9, 10], [0, "bath", -24, -21, 1.9, 5.9], [0, "bath", -24, -21, 5.9, 10], [0, "bed", -28, -24, 1.9, 10], [1, "landing", -14.4, -10, 0, 10], [1, "corridor", -28, -14.4, 0, 1.6], [1, "bed", -18.6, -14.4, 1.6, 10], [1, "bath", -22, -18.6, 1.6, 5.8], [1, "bath", -22, -18.6, 5.8, 10], [1, "master", -28, -22, 1.6, 10]],
+            d: [[0, -14.4, 0.95, 1, "the passage", { open: 1 }], [0, -17, 1.9, 0.9, "the garden bedroom"], [0, -24, 3.8, 0.85, "the bathroom"], [0, -26, 1.9, 0.95, "the west bedroom"], [0, -21, 8, 0.85, "the bathroom"], [1, -14.4, 0.8, 1, "the passage", { open: 1 }], [1, -16.4, 1.6, 0.9, "the east bedroom"], [1, -18.6, 3.6, 0.85, "the bathroom"], [1, -25, 1.6, 0.95, "the master bedroom"], [1, -22, 8, 0.85, "the bathroom"]] } });
         E.flat({ x0: -28, x1: -10, z0: 0, z1: 10, y: K.top - 0.04, h: 0.34, ov: [1.2, 0, 1.4, 2.6], col: 0xf0ece0, under: 0x9a6b42, topCol: RF }); E.flat({ x0: -28, x1: -10.8, z0: 10, z1: 12.4, y: 2.62, h: 0.26, col: 0xf0ece0, under: 0x9a6b42, topKey: "planks", topCol: 0x9a7650 }); E.rail(-28, 12.3, -10.8, 12.3, 2.9, { kind: "cable", col: BM }); E.rail(-27.9, 10.1, -27.9, 12.3, 2.9, { kind: "cable", col: BM }); E.rail(-10.9, 10.1, -10.9, 12.3, 2.9, { kind: "cable", col: BM }); for (const x of [-27.7, -22.1, -16.5, -11.1]) E.column(x, 12.2, 0, 2.62, 0.06, BM, { square: true, trim: false });
       }
       {
@@ -401,8 +401,8 @@
      A Tudor pile: brick below and black timber above, two cross gables of different depth, a great hall by itself at one end, a
      stair turret under a cap, and chimneys that stand taller than anything else in the wood. */
   L.push({
-    id: "blackthorn", name: "Blackthorn", address: "Redhollow Woods, The Ride", price: 33500000, beds: 3, baths: 3, sqft: 12100,
-    blurb: "A Tudor house of brick and timber in the woods with a great hall open to its roof, library, billiard room, 3 baths, a walled garden, five coach doors, a stable and a gate lodge.",
+    id: "blackthorn", name: "Blackthorn", address: "Redhollow Woods, The Ride", price: 33500000, beds: 4, baths: 4, sqft: 11900,
+    blurb: "A Tudor house of brick and timber in the woods with a great hall open to its roof, library, billiard room, 4 baths, a walled garden, five coach doors, a stable and a gate lodge.",
     x: -3164, z: -3116, q: 3, land: [-50, 50, -50, 50], main: { x: 0, z: 9, w: 20, d: 11, st: 2, fh: 3.5, door: "F", wall: ["brick", 0x8a4a38] },
     *build(E) {
       const BR = ["brick", 0x8a4a38], PL = ["stucco", 0xe9dcc0], MIX = [[3.42, "brick", 0x8a4a38], [1e3, "stucco", 0xe9dcc0]], BK = 0x2e2620, ST = 0xc4b697, RF = 0x7a4f3c, FR = 0x2e2620, LAWN = 0x587a3a;
@@ -426,7 +426,7 @@
       for (const x of [-6.9, 6.9]) E.dormer({ x: x, z: 4.6, f: "F", y: B.top + 0.7, w: 1.9, h: 1.5, len: 2.4, wall: PL, key: "shake", col: RF, frame: BK, pitch: 1.05 });
       {
         const K = yield* E.block("west", { door: "F", wall: MIX, frame: FR, style: "industrial", doorCol: 0x4a3424, trimCol: ST, trim: mull, win(H) { H.at("F", 0, -16.4, 1.5, 0.8, 2.8); H.at("F", 0, -11.6, 1.5, 0.8, 2.8); H.at("F", 1, -14, 3.4, 0.6, 2.8, { trim: tim }); H.row("B", 0, 2, -16, -12, 1.8, 0.7, 2.9); H.at("B", 1, -14, 3, 0.8, 2.7, { trim: tim }); H.at("R", 0, 1.6, 1.4, 0.8, 2.8); H.at("R", 1, 1.6, 1.4, 0.8, 2.7, { trim: tim }); H.at("L", 0, 15.6, 1, 0.8, 2.8); },
-          rooms: { ceil: [3, 2.9], r: [[0, "study", -18, -10, -0.5, 6.4], [0, "bookroom", -18, -10, 6.4, 16.5], [1, "bath", -18, -10, -0.5, 8.4], [1, "wardrobe", -18, -10, 8.4, 16.5]], d: [[0, -14, 6.4, 1.1, "the study"]] } });
+          rooms: { ceil: [3, 2.9], r: [[0, "guest", -15, -10, -0.5, 6.4], [0, "bath", -18, -15, -0.5, 3.2], [0, "wardrobe", -18, -15, 3.2, 6.4], [0, "bookroom", -18, -10, 6.4, 16.5], [1, "bath", -18, -10, -0.5, 8.4], [1, "wardrobe", -18, -10, 8.4, 16.5]], d: [[0, -12.5, 6.4, 1, "the garden bedroom"], [0, -15, 1.4, 0.85, "the bathroom"], [0, -15, 4.8, 0.85, "the dressing room"]] } });
         frame(K, "F", 3.45, K.top, 1); frame(K, "B", 3.45, K.top, 1); frame(K, "R", 3.45, K.top, 1.1, true); frame(K, "L", 3.45, K.top, 1.1, true); roof({ axis: "z", x0: -18, x1: -10, z0: -0.5, z1: 16.5, y: K.top - 0.05 }); gableTimber(-14, -0.55, 4, K.top, 1.12, "F"); gableTimber(-14, 16.55, 4, K.top, 1.12, "B"); E.box("paint", BK, -18.15, -9.85, 3.38, 3.56, -0.86, -0.4, { skip: "" }); for (const x of [-17.6, -14, -10.4]) E.box("paint", BK, x - 0.1, x + 0.1, 3, 3.4, -0.8, -0.5, { skip: "" });
       }
       {
@@ -465,21 +465,21 @@
      A collector's house of raw concrete: a windowless gallery lit from lanterns in its roof, a two-storey block whose upper half
      steps out on beams, a tower for the studies, all round a court with a sheet of black water and sculpture in it. */
   L.push({
-    id: "ravenel", name: "Ravenel Court", address: "300 Ravenel Cut", price: 41000000, beds: 2, baths: 2, sqft: 13300,
-    blurb: "A brutalist house built round its pictures: two top-lit galleries, a sculpture court, a study tower, 2 baths, a 25 metre lap pool, four-car concrete garage, curator's flat and a helipad.",
+    id: "ravenel", name: "Ravenel Court", address: "300 Ravenel Cut", price: 41000000, beds: 4, baths: 4, sqft: 13300,
+    blurb: "A brutalist house built round its pictures: two top-lit galleries, a sculpture court, a library tower with a bedroom on top, 4 baths, a 25 metre lap pool, four-car concrete garage, curator's flat and a helipad.",
     x: 574, z: -620, q: 2, land: [-48, 48, -46, 46], main: { x: 0, z: 6, w: 18, d: 16, st: 2, fh: 3.9, door: "F", wall: ["concrete", 0xa9a59c] },
     *build(E) {
       const W = ["concrete", 0xa9a59c], C2 = 0x98948b, DK = 0x1f2326, BZ = 0x5a4630, TK = 0x7a5434, GV = 0x8f8b82, none = { surround: null, sill: null };
       E.set = { main: this.main, gallery: { x: -18, z: 8, w: 18, d: 22, fh: 6.2 }, tower: { x: 13, z: 2, w: 8, d: 8, st: 2, fh: 3.9 }, guest: { x: 16, z: 11, w: 14, d: 10, fh: 3.5 } };
-      E.links = [["main", "gallery", 0, 1.6, 2.4, 3], ["main", "gallery", 0, 11, 2, 3], ["main", "tower", 0, 0.4, 1, 2.25, "house", BZ], ["main", "tower", 1, -0.2, 0.9, 2.25, "house", BZ], ["main", "tower", 1, 4, 0.9, 2.25, "house", BZ], ["main", "guest", 0, 9.4, 1.6, 2.6]];
+      E.links = [["main", "gallery", 0, 1.6, 2.4, 3], ["main", "gallery", 0, 11, 2, 3], ["main", "tower", 0, 0.4, 1, 2.25, "house", BZ], ["main", "tower", 1, 3, 0.95, 2.25, "house", BZ], ["main", "guest", 0, 9.4, 1.6, 2.6]];
       const eye = (B, f, a, w, y0, y1, p) => { for (const s of [-1, 1]) B.on(f, "cast", C2, a + s * (w / 2 + 0.14) - 0.14, a + s * (w / 2 + 0.14) + 0.14, y0 - 0.28, y1 + 0.28, 0, p); B.on(f, "cast", C2, a - w / 2, a + w / 2, y1, y1 + 0.28, 0, p); B.on(f, "cast", C2, a - w / 2, a + w / 2, y0 - 0.28, y0, 0, p); };
       const B = yield* E.block("main", {
         name: "Ravenel Court", door: "F", wall: W, frame: DK, style: "curtain", doorCol: BZ, trimCol: C2, trim: none,
-        win(H) { H.at("F", 0, -5.8, 3.4, 0.4, 3.2); H.at("F", 0, 5.8, 2.6, 0.4, 3.2); for (const x of [-6, -1.4, 5.4]) H.at("F", 1, x, 2.6, 0.7, 3); H.row("B", 0, 2, -6, 5.8, 4, 0.35, 3.4); H.row("B", 1, 2, -6, -1, 3, 0.7, 3.1); H.at("B", 1, 5.8, 2, 1.7, 3.1); H.at("L", 1, 11, 2.4, 2.75, 3.4); },
+        win(H) { H.at("F", 0, -5.8, 3.4, 0.4, 3.2); H.at("F", 0, 5.8, 2.6, 0.4, 3.2); for (const x of [-6, -1.4, 5.4]) H.at("F", 1, x, 2.6, 0.7, 3); H.row("B", 0, 2, -6, 5.8, 4, 0.35, 3.4); H.row("B", 1, 2, -6, -1, 3, 0.7, 3.1); H.at("B", 1, 5.8, 3, 0.7, 3.1); H.at("L", 1, 11, 2.4, 2.75, 3.4); },
         ways: [["B", 0, 0, 2.4, 2.9, "glass", DK]],
         rooms: { ceil: [3.45, 3.4], stair: { x0: 1.5, x1: 3, z0: 0.5, z1: 6.6, wall: [3, 3] },
-          r: [[0, "hall", -9, 3, -2, 8], [0, "study", 3, 9, -2, 4.6], [0, "dining16", 3, 9, 4.6, 14], [0, "lounge", -9, 3, 8, 14], [1, "landing", -9, 3, -2, 8], [1, "guest", 3, 9, -2, 8], [1, "master", -9, 3, 8, 14], [1, "wardrobe", 3, 9, 8, 10.8], [1, "bath", 3, 9, 10.8, 14]],
-          d: [[0, 3, -1.1, 0.9, "the print room"], [0, -3, 8, 3, "the long room", { open: 1 }], [0, 3, 11.4, 2.2, "the dining room", { open: 1 }], [1, 3, -1.1, 0.9, "the guest room"], [1, -5, 8, 1.2, "the master suite"], [1, 3, 9.4, 0.9, "the dressing room"], [1, 3, 12.4, 0.9, "the bathroom"]] },
+          r: [[0, "hall", -9, 3, -2, 8], [0, "study", 3, 9, -2, 4.6], [0, "dining16", 3, 9, 4.6, 14], [0, "lounge", -9, 3, 8, 14], [1, "landing", -3.6, 3, -2, 8], [1, "bed", -9, -3.6, -2, 5.2], [1, "bath", -9, -6.3, 5.2, 8], [1, "bath", -6.3, -3.6, 5.2, 8], [1, "gallery", 3, 9, -2, 4.2], [1, "bath", 3, 9, 4.2, 6.8], [1, "guest", 3, 9, 6.8, 14], [1, "master", -9, 3, 8, 14]],
+          d: [[0, 3, -1.1, 0.9, "the print room"], [0, -3, 8, 3, "the long room", { open: 1 }], [0, 3, 11.4, 2.2, "the dining room", { open: 1 }], [1, 3, -1.1, 0.9, "the upper gallery"], [1, -1, 8, 1.2, "the master suite"], [1, -7.6, 8, 0.85, "the bathroom"], [1, -3.6, 1.4, 0.95, "the west bedroom"], [1, -5, 5.2, 0.85, "the bathroom"], [1, 3, 7.4, 0.9, "the court bedroom"], [1, 6, 6.8, 0.85, "the bathroom"]] },
       });
       // the upper half steps out: a beam, a belt, boxes round its windows
       B.belt("concrete", W[1], 3.6, 4.5, 0.7, { faces: ["F", "B"] }); B.belt("concrete", W[1], 7.1, B.top + 0.7, 0.7, { faces: ["F", "B", "L", "R"] }); for (let i = 0; i < 9; i++) { const x = -8.6 + i * 2.15; E.box("cast", C2, x - 0.16, x + 0.16, 3.0, 3.62, -3.5, -2); E.box("cast", C2, x - 0.16, x + 0.16, 3.0, 3.62, 14, 15.4); } for (const [x, w] of [[-6, 2.6], [-1.4, 2.6], [5.4, 2.6]]) eye(B, "F", x, w, 4.6, 6.9, 0.95); for (const x of [-6, -1]) eye(B, "B", x, 3, 4.6, 7, 0.95);
@@ -492,7 +492,7 @@
         for (let i = 0; i < 6; i++) E.box("cast", C2, -27.9, -27, 0, 4.9, -2.7 + i * 4.2, -2.3 + i * 4.2, { solid: true });
       }
       {
-        const K = yield* E.block("tower", { door: "R", wall: W, frame: DK, style: "curtain", doorCol: BZ, trimCol: C2, trim: none, win(H) { H.at("F", 0, 13, 0.8, 0.4, 3.4); H.at("F", 1, 11.2, 0.8, 0.5, 3.3); H.at("F", 1, 14.8, 0.8, 0.5, 3.3); H.at("R", 1, 4, 2.4, 0.8, 3.2); }, rooms: { ceil: [3.4, 3.4], r: [[0, "bookroom", 9, 17, -2, 6], [1, "bath", 9, 17, -2, 1.8], [1, "den", 9, 17, 1.8, 6]] } });
+        const K = yield* E.block("tower", { door: "R", wall: W, frame: DK, style: "curtain", doorCol: BZ, trimCol: C2, trim: none, win(H) { H.at("F", 0, 13, 0.8, 0.4, 3.4); H.at("F", 1, 11.2, 0.8, 0.5, 3.3); H.at("F", 1, 14.8, 0.8, 0.5, 3.3); H.at("R", 1, 4, 2.4, 0.8, 3.2); }, rooms: { ceil: [3.4, 3.4], r: [[0, "bookroom", 9, 17, -2, 6], [1, "bath", 9, 17, -2, 1.8], [1, "bed", 9, 17, 1.8, 6]], d: [[1, 13, 1.8, 0.85, "the bathroom"]] } });
         const y = K.top; E.box("concrete", W[1], 8.9, 17.1, y, y + 4.4, -2.1, 6.1); E.box("cast", C2, 8.4, 17.6, y + 1.2, y + 3.2, -2.6, 6.6, { skip: "" }); for (const x of [10.2, 13, 15.8]) E.box("paint", DK, x - 0.3, x + 0.3, y + 1.5, y + 2.9, -2.64, -2.56, { skip: "" }); eye(K, "R", 4, 2.4, 4.7, 7.1, 0.8);
       }
       { const K = yield* E.block("guest", { door: "B", wall: W, frame: DK, style: "curtain", doorCol: BZ, trimCol: C2, trim: none, win(H) { H.at("B", 0, 11.6, 3.2, 0.9, 3.1); H.at("B", 0, 20.6, 2.6, 0.9, 3.1); H.row("R", 0, 2, 8.4, 13.4, 2, 1, 3.1); H.at("F", 0, 20, 2.4, 1.7, 3.1); }, rooms: { ceil: [3.1], r: [[0, "kitchen", 9, 18, 6, 16, { also: "island" }], [0, "staffroom", 18, 23, 6, 11], [0, "gym", 18, 23, 11, 16]], d: [[0, 18, 8.6, 0.95, "the staff room"], [0, 18, 13.6, 1, "the gym"]] } }); E.box("concrete", W[1], 9.06, 23.7, K.top - 0.5, K.top + 0.35, 5.3, 16.7, { skip: "" }); E.g.box("gravel", GV, 9.5, 23.3, K.top + 0.3, K.top + 0.38, 6.2, 16.3, { skip: "b" }); }
@@ -522,8 +522,8 @@
      In the Japanese manner: dark posts and white panels under deep hipped and gabled roofs, a raised walk all round, a house of
      baths and one of guests about a court of raked gravel, a pond with a bridge, a tea house among pines and maples. */
   L.push({
-    id: "tsukimi", name: "Tsukimi House", address: "9 Mount Mercy Heights", price: 29500000, beds: 3, baths: 2, sqft: 8100,
-    blurb: "Post-and-panel pavilions under slate roofs round a raked garden: tatami rooms, a bath house with sauna, study, 2 baths, tea house, koi pond, black lap pool, and a storehouse garage for four.",
+    id: "tsukimi", name: "Tsukimi House", address: "9 Mount Mercy Heights", price: 29500000, beds: 4, baths: 4, sqft: 8100,
+    blurb: "Post-and-panel pavilions under slate roofs round a raked garden: tatami rooms, a bath house with sauna, 4 baths, tea house, koi pond, black lap pool, and a storehouse garage for four.",
     x: 804, z: -3644, q: 1, land: [-48, 48, -46, 46], main: { x: 0, z: 4, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["stucco", 0xf0eadb] },
     *build(E) {
       const W = ["stucco", 0xf0eadb], BK = 0x3a2a1f, CE = 0x7a5236, SL = 0x474f55, FR = 0x3a2a1f, ST = 0x8f8d86, GV = 0xcfc8b6, tr = { surround: [0.12, 0.05, BK], sill: [0.08, 0.08, BK] };
@@ -536,11 +536,11 @@
       const walk = (x0, x1, z0, z1) => { E.terrace(x0, x1, z0, z1, 0.14, "planks", 0x8f6a48, { plain: true }); };
       const B = yield* E.block("main", {
         name: "Tsukimi House", door: "F", wall: W, frame: FR, style: "industrial", doorCol: CE, trimCol: BK, trim: tr,
-        win(H) { H.row("F", 0, 2, -7.2, -4.4, 1.9, 0.5, 2.5); H.at("F", 0, 6.4, 3, 1.1, 2.5); H.at("F", 1, 0, 4, 0.8, 2.5); H.at("F", 1, -6.4, 2.6, 1, 2.5); H.at("F", 1, 6.4, 2.6, 1, 2.5); H.at("B", 0, -7.4, 1.8, 0.4, 2.5); H.at("B", 0, 7.4, 1.8, 0.4, 2.5); H.at("B", 1, -6.4, 3.4, 0.6, 2.5); H.at("B", 1, 6.4, 3.4, 0.6, 2.5); H.at("B", 1, 0, 3, 0.8, 2.5); H.at("L", 0, 0.4, 2.4, 0.6, 2.5); H.at("L", 1, 6, 3, 0.8, 2.5); H.at("R", 1, 7, 3, 0.8, 2.5); H.at("R", 0, 8.2, 1.8, 0.6, 2.5); },
+        win(H) { H.row("F", 0, 2, -7.2, -4.4, 1.9, 0.5, 2.5); H.at("F", 0, 6.4, 3, 1.1, 2.5); H.at("F", 1, 0, 4, 0.8, 2.5); H.at("F", 1, -6.4, 2.6, 1, 2.5); H.at("F", 1, 6.4, 2.6, 1, 2.5); H.at("B", 0, -7.4, 1.8, 0.4, 2.5); H.at("B", 0, 7.4, 1.8, 0.4, 2.5); H.at("B", 1, -6.4, 3.4, 0.6, 2.5); H.at("B", 1, 6.4, 3.4, 0.6, 2.5); H.at("B", 1, 0, 3, 0.8, 2.5); H.at("L", 0, 0.4, 2.4, 0.6, 2.5); H.at("L", 1, 6, 3, 0.8, 2.5); H.at("R", 1, 7.7, 2.6, 0.8, 2.5); H.at("R", 0, 8.2, 1.8, 0.6, 2.5); },
         ways: [["B", 0, 0, 1.8, 2.45, "glass", FR], ["B", 0, -4.8, 1.8, 2.45, "glass", FR], ["B", 0, 4.9, 1.6, 2.45, "glass", FR]],
         rooms: { ceil: [2.85, 2.8], stair: { x0: 2, x1: 3.5, z0: 0, z1: 5.1, wall: [3.5, 2] },
-          r: [[0, "hall", -3.5, 3.5, -2, 10], [0, "lounge", -9, -3.5, -2, 10], [0, "store", 3.5, 9, -2, 1.2], [0, "dining", 3.5, 9, 1.2, 10], [1, "landing", -3.5, 3.5, -2, 10], [1, "master", -9, -3.5, 2.4, 10], [1, "bath", -9, -3.5, -2, 2.4], [1, "bed", 3.5, 9, 2.8, 10], [1, "study", 3.5, 9, -2, 2.8]],
-          d: [[0, -3.5, 5, 1.7, "the sitting room", { open: 1 }], [0, 3.5, -1.2, 0.85, "the shoe room"], [0, 3.5, 7.6, 1.6, "the dining room", { open: 1 }], [1, -3.5, 8, 1, "the master suite"], [1, -6.4, 2.4, 0.9, "the bathroom"], [1, 3.5, 7.6, 0.95, "the pine room"], [1, 3.5, -1.2, 0.85, "the study"]] },
+          r: [[0, "hall", -3.5, 3.5, -2, 10], [0, "lounge", -9, -3.5, -2, 10], [0, "store", 3.5, 9, -2, 1.2], [0, "dining", 3.5, 9, 1.2, 10], [1, "landing", -3.5, 3.5, -2, 10], [1, "master", -9, -3.5, 2.4, 10], [1, "bath", -9, -3.5, -2, 2.4], [1, "bed", 3.5, 9, 5.6, 10], [1, "bath", 3.5, 6.25, 2.8, 5.6], [1, "bath", 6.25, 9, 2.8, 5.6], [1, "guest", 3.5, 9, -2, 2.8]],
+          d: [[0, -3.5, 5, 1.7, "the sitting room", { open: 1 }], [0, 3.5, -1.2, 0.85, "the shoe room"], [0, 3.5, 7.6, 1.6, "the dining room", { open: 1 }], [1, -3.5, 8, 1, "the master suite"], [1, -6.4, 2.4, 0.9, "the bathroom"], [1, 3.5, 7.6, 0.95, "the pine room"], [1, 3.5, -1.2, 0.85, "the gate room"], [1, 4.9, 5.6, 0.85, "the bathroom"], [1, 7.6, 2.8, 0.85, "the bathroom"]] },
       });
       posts(B, 0.1, 3.3, 1.5); posts(B, 3.7, B.top, 1.5); irimoya(-9, 9, -2, 10, B.top, 1.9, 4.6, true);
       // the skirt of roof between the storeys

@@ -106,7 +106,7 @@ for (const [mode, file] of [["city", "src/city/mansion_designs.js"], ["frontier"
     for (const [k, t] of node) if (!seen.has(k)) fail(D.id, "no way to " + t + " (" + k + ")");
     const ft = area * 10.764; if (beds !== D.beds) fail(D.id, "says " + D.beds + " beds, has " + beds); if (baths !== D.baths) fail(D.id, "says " + D.baths + " baths, has " + baths); if (Math.abs(ft - D.sqft) > ft * 0.04) fail(D.id, "says " + D.sqft + " sq ft, has " + Math.round(ft / 100) * 100);
     if (!E.doors || E.doors.length < 4) fail(D.id, "a garage for " + E.doors.length);
-    console.log("  " + D.id.padEnd(12) + B.length + " blocks, " + node.size + " rooms, " + beds + " beds, " + baths + " baths, " + Math.round(ft) + " sq ft, " + E.doors.length + " garage doors, far form " + E.g.tris + " tris, " + E.trees.length + " trees");
+    console.log("  " + D.id.padEnd(14) + B.length + " blocks, " + node.size + " rooms, " + beds + " beds, " + baths + " baths, " + Math.round(ft) + " sq ft, " + E.doors.length + " garage doors, far form " + E.g.tris + " tris, " + E.trees.length + " trees");
   }
 }
 if (!only) for (const code of await Promise.all(["city", "frontier"].map((w) => new Promise((ok) => spawn(process.execPath, [fileURLToPath(import.meta.url), "--land", w], { stdio: "inherit" }).on("close", ok))))) if (code) bad++;
