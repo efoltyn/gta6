@@ -59,9 +59,9 @@
       for (const e of [-1, 1]) for (const t of [half - 0.35, 13.0, 8.3]) F.rib(ctx, df, e * t, 0, par - 1.2, 0.52, S + 0.14, F.shade(BRICK, 0.86));
       for (const f of F.flanks(ctx)) {
         const back = (f.s ^ 1) === ctx.doorSide, m = Math.round(f.span / 4), L = F.bayLines(f, m, 0.3);
-        F.box(ctx, f, 0, 1.3, f.span + 0.1, 2.6, S, BRICK); for (let y = 0.4; y < 2.6; y += 0.4) F.box(ctx, f, 0, y, f.span, 0.02, S + 0.006, F.shade(BRICK, 0.8)); F.box(ctx, f, 0, 2.68, f.span + 0.16, 0.16, S + 0.08, CREAM); F.box(ctx, f, 0, (2.76 + par) / 2, f.span + 0.06, par - 2.76, S - 0.02, 0xc9cbc4);
+        const way = V.backHoles(ctx, f); F.cladAround(ctx, f, 0, 2.6, way, S, BRICK); for (let y = 0.4; y < 2.6; y += 0.4) F.cladAround(ctx, f, y - 0.01, y + 0.01, way, S + 0.006, F.shade(BRICK, 0.8), { over: 0 }); F.box(ctx, f, 0, 2.68, f.span + 0.16, 0.16, S + 0.08, CREAM); F.box(ctx, f, 0, (2.76 + par) / 2, f.span + 0.06, par - 2.76, S - 0.02, 0xc9cbc4);
         for (let t = -f.span / 2 + 0.4; t < f.span / 2; t += 0.8) F.rib(ctx, f, t, 2.78, par - 0.1, 0.05, S + 0.02, 0xb2b5ae); for (const t of L) F.rib(ctx, f, t, 0, 2.6, 0.5, S + 0.12, F.shade(BRICK, 0.86)); F.box(ctx, f, 0, par + 0.02, f.span + 0.26, 0.14, S + 0.14, GREEN);
-        if (back) { const t = -f.span * 0.3; F.box(ctx, f, t, 1.75, 3.6, 3.5, S + 0.1, 0x5c6168); F.box(ctx, f, t, 1.9, 3.0, 2.9, S + 0.14, 0x9aa1a7); for (let i = 1; i < 10; i++) F.box(ctx, f, t, 0.46 + i * 0.29, 2.96, 0.03, S + 0.16, 0x7a8188); for (const e of [-1.2, 1.2]) F.box(ctx, f, t + e, 0.3, 0.3, 0.6, 0.34, 0x1d1f22); F.box(ctx, f, t, 3.7, 4.2, 0.14, 1.3, 0x6c727a); const d = f.span * 0.1; F.box(ctx, f, d, 1.1, 1.06, 2.2, S + 0.08, 0x3a3f45); F.box(ctx, f, d, 1.08, 0.92, 2.1, S + 0.11, GREEN); }
+        if (back) { const t = -f.span * 0.3; F.box(ctx, f, t, 1.75, 3.6, 3.5, S + 0.1, 0x5c6168); F.box(ctx, f, t, 1.9, 3.0, 2.9, S + 0.14, 0x9aa1a7); for (let i = 1; i < 10; i++) F.box(ctx, f, t, 0.46 + i * 0.29, 2.96, 0.03, S + 0.16, 0x7a8188); for (const e of [-1.2, 1.2]) F.box(ctx, f, t + e, 0.3, 0.3, 0.6, 0.34, 0x1d1f22); F.box(ctx, f, t, 3.7, 4.2, 0.14, 1.3, 0x6c727a); V.backHood(ctx, F, f, S, 0x3a3f45); }
       }
       F.corners(ctx, par / 2, par - 0.2, 0.44, S + 0.03, F.shade(BRICK, 0.9));
       const z = ctx.doorSide < 2; for (const u of [-0.28, 0, 0.28]) { const a = (z ? ctx.w : ctx.d) * u, x = z ? a : 0, zz = z ? -2 * (ctx.doorSide ? 1 : -1) : a; ctx.dbox(x, top + 0.16, zz, 3.2, 0.32, 2.2, 0x5a5e63); ctx.dbox(x, top + 0.98, zz, 3.0, 1.32, 2.0, 0xb9bcbf); ctx.dbox(x, top + 1.68, zz, 1.2, 0.1, 1.2, 0x2b2e33); }
@@ -224,6 +224,7 @@
   }
 
   V.add("market", {
+    back: -2.2,
     name: "Saltway Market", sign: GREEN, w: 32, d: 20, storeys: 1, color: CREAM, keeper: "Cashier", trades: "store", retail: true, wear: GREEN,
     icon: { c: "#3f9a5c", r: 40, n: "Supermarket", g: function (g) { g.beginPath(); g.moveTo(-9, -7); g.lineTo(-6, -7); g.lineTo(-3.6, 3); g.lineTo(6.4, 3); g.lineTo(8.4, -4.4); g.lineTo(-4.8, -4.4); g.lineTo(-5.2, -6); g.fill(); g.beginPath(); g.arc(-2.4, 6.2, 1.9, 0, 7); g.arc(5.2, 6.2, 1.9, 0, 7); g.fill(); } }, map: true,
     shell: function () { return { fh: 5.4, dress: { style: "supermarket" }, stairs: false }; },

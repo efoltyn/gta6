@@ -573,6 +573,7 @@
   // registered by city/westernwear.js, long after this file)
   function tradeStock(t) {
     if (t._goods) return t._goods;
+    if (!t.stock) return null;                                  // (a trade that only names its keeper: the kind's own list)
     if (typeof t.stock === "string") return SHOP_STOCK[t.stock] || [];
     const L = t.stock.filter(function (n) { return !!ITEMS[n]; });
     if (L.length === t.stock.length) t._goods = L;

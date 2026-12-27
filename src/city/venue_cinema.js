@@ -88,21 +88,16 @@
       F.box(ctx, df, 0, (4.9 + H) / 2, 3.5, H - 4.9, 0.6, CREAM, 0); F.box(ctx, df, 0, (par + H) / 2, 3.5, H - par, 0.9, CREAM, -0.9);
       for (const q of [-1.45, -1.15, 1.15, 1.45]) F.rib(ctx, df, q, 5.0, H + 0.45, 0.14, 0.72, q * q > 1.6 ? WINE : GOLD);
       F.box(ctx, df, 0, H + 0.06, 3.7, 0.16, 1.6, CREAM_D, -0.95); F.box(ctx, df, 0, H - 0.92, 5.2, 0.16, 1.7, CREAM_D, -1.24);
-      // flanks and back: brick, piers, a stone base, the exits, the rainwater pipes
+      // flanks and back: brick, piers, a stone base, the way out, the rainwater pipes
       const BR = 0x8a5a45, BRD = F.shade(BR, 0.86);
       for (const f of F.flanks(ctx)) {
-        const back = (f.s ^ 1) === ctx.doorSide;
-        F.box(ctx, f, 0, (0.7 + par) / 2, f.span + 0.1, par - 0.7, 0.05, BR); F.box(ctx, f, 0, 0.35, f.span + 0.12, 0.7, 0.09, 0x9a9184);
+        const way = V.backHoles(ctx, f);
+        F.cladAround(ctx, f, 0.7, par, way, 0.05, BR); F.cladAround(ctx, f, 0, 0.7, way, 0.09, 0x9a9184);
         const m = max(3, Math.round(f.span / 4.4)), ls = F.bayLines(f, m, 0.35);
         for (const t of ls) F.rib(ctx, f, t, 0.7, par - 0.35, 0.55, 0.17, BRD);
-        for (let y = 1.5; y < par - 0.6; y += 1.6) F.box(ctx, f, 0, y, f.span, 0.035, 0.062, BRD);
+        for (let y = 1.5; y < par - 0.6; y += 1.6) F.cladAround(ctx, f, y - 0.018, y + 0.017, way, 0.062, BRD, { over: 0 });
         F.box(ctx, f, 0, par - 0.12, f.span + 0.3, 0.24, 0.26, CREAM_D); F.box(ctx, f, 0, 6.6, f.span, 0.18, 0.08, CREAM_D);
-        const ds = back ? [-f.span * 0.32, f.span * 0.32] : [f.s === 3 || f.s === 1 ? f.span * 0.26 : -f.span * 0.26];
-        for (const t0 of ds) {                                      // an exit: two leaves in a steel frame under a hood, its lamp
-          let t = t0; for (const l of ls) if (Math.abs(l - t) < 1.3) t = l + (t >= l ? 1.35 : -1.35);
-          F.box(ctx, f, t, 1.12, 1.9, 2.24, 0.1, INK); for (const e of [-0.45, 0.45]) { F.box(ctx, f, t + e, 1.08, 0.84, 2.08, 0.13, 0x6b2730); F.box(ctx, f, t + e, 1.0, 0.7, 0.05, 0.17, 0xb9bec4); }
-          F.box(ctx, f, t, 2.5, 2.3, 0.1, 0.62, 0x4a4f55); F.box(ctx, f, t, 2.75, 0.34, 0.16, 0.2, 0xd8d2c0);
-        }
+        V.backHood(ctx, F, f, 0.09, INK);
         for (const e of [-1, 1]) { const t = e * (f.span / 2 - 0.75); F.rib(ctx, f, t, 0.1, par - 0.5, 0.11, 0.22, 0x4c5156, 0.06); F.box(ctx, f, t, par - 0.55, 0.32, 0.34, 0.28, 0x4c5156, 0.02); }
       }
       F.corners(ctx, (0.7 + par) / 2 - 0.2, par - 1.1, 0.6, 0.18, BRD);
@@ -118,7 +113,7 @@
   });
 
   // ---- the plan ---------------------------------------------------------------
-  const ROWS = 11, PITCH = 1.18, RISE = 0.27, FOY = 5.7;
+  const ROWS = 11, PITCH = 1.18, RISE = 0.27, FOY = 5.7, EXIT = -9.0;          // (EXIT: the way out by the stage, across from the street door)
   function make(b, kind, F) {
     if (F.Ti < 11 || F.Bi < 17 || F.stair) return null;
     const Q = { Ti: F.Ti, Bi: F.Bi, w0: F.wt, floors: [] };
@@ -183,16 +178,15 @@
     // side walls: a padded dado, fluted pilasters with a shaded lamp on each
     for (const e of [0, 1]) {
       const v = e ? v1 - 0.03 : v0 + 0.03, dv = e ? -1 : 1;
-      const ex = -7.4, FR = 0x8a6a34;                                             // the way out by the stage, where the street wall has its doors
+      const ex = EXIT, FR = 0x8a6a34;
       const l = da - 1.86, m = da + 1.86; px((x0 + x1) / 2, v, 2.38, x1 - x0, H - 2.38, 0.03, 0x6d2f38);
-      if (e) px((x0 + x1) / 2, v, 0, x1 - x0, 2.38, 0.03, 0x5a2630); else { px((x0 + l) / 2, v, 0, l - x0, 2.38, 0.03, 0x5a2630); px((m + x1) / 2, v, 0, x1 - m, 2.38, 0.03, 0x5a2630); }
+      for (const q of e ? [[x0, ex - 0.95], [ex + 0.95, x1]] : [[x0, l], [m, x1]]) px((q[0] + q[1]) / 2, v, 0, q[1] - q[0], 2.38, 0.03, 0x5a2630);
       for (const q of e ? [[x0, ex - 1.0], [ex + 1.0, x1]] : [[x0, l], [m, x1]]) px((q[0] + q[1]) / 2, v + dv * 0.03, 2.34, q[1] - q[0], 0.09, 0.05, GOLD);
-      { const L = K.backed(P.at(e ? ex : da, v + dv * 0.015, 0, dv)), w = e ? 1.8 : 3.72, h = e ? 2.2 : 2.38;
+      { const L = K.backed(P.at(e ? ex : da, v + dv * 0.015, 0, dv)), w = e ? 1.8 : 3.72, h = e ? 2.34 : 2.38;
         for (const s of [-1, 1]) L.box(s * (w / 2 + 0.05), 0.04, 0, 0.12, h + 0.1, 0.1, FR); L.box(0, 0.04, h, w + 0.22, 0.12, 0.1, FR); if (!e) L.box(0, 0.03, 0, 0.18, h, 0.08, FR);
-        if (e) { L.box(0, 0.012, 0, w, h, 0.02, 0x15100f); for (const s of [-1, 1]) { L.box(s * 0.45, 0.035, 0.01, 0.86, h - 0.03, 0.045, 0x4c1a24); L.box(s * 0.45, 0.06, 1.35, 0.6, 0.6, 0.006, 0x3a141c); L.box(s * 0.45, 0.06, 0.2, 0.6, 0.62, 0.006, 0x3a141c); L.box(s * 0.45, 0.09, 0.98, 0.72, 0.05, 0.05, 0xb9bec4); } }
         L.box(0, 0.08, h + 0.2, 0.68, 0.34, 0.12, 0x24282c); const q = L.a(0, 0.145), z = L.v(0, 0.145); board(P, B, F, SH, [772, 128, 120, 60], q, z, h + 0.37, 0.6, 0.28, 0, dv); }
       for (let i = 0; i < 6; i++) {
-        const a = x0 + 1.4 + i * (x1 - x0 - 2.0) / 5; if (Math.abs(a - (e ? -7.4 : da)) < (e ? 1.35 : 2.3)) continue;
+        const a = x0 + 1.4 + i * (x1 - x0 - 2.0) / 5; if (Math.abs(a - (e ? ex : da)) < (e ? 1.35 : 2.3)) continue;
         const y = max(0, (a - Q.r0) / PITCH) * RISE;
         px(a, v + dv * 0.07, y, 0.7, H - y - 0.45, 0.1, 0x8a5a48); for (const q of [-0.2, 0, 0.2]) px(a + q, v + dv * 0.13, y + 0.5, 0.08, H - y - 1.4, 0.03, GOLD);
         px(a, v + dv * 0.2, y + 2.2, 0.36, 0.3, 0.12, 0xffd9a0, { glow: true }); px(a, v + dv * 0.2, y + 2.16, 0.42, 0.04, 0.16, GOLD);
@@ -222,7 +216,7 @@
         if (CBZ.propRegisterSeat && (j % 2 === 0 ? i % 2 === 0 : i % 2 === 1)) recs.push({ a: a, v: v, r: CBZ.propRegisterSeat(B.ox + F.X(a, v), B.fy + y, B.oz + F.Z(a, v), P.yaw(-1, 0), "bench", null, { cushion: 0.5, floorBelow: 0 }) });
       }
       { const L = P.at(a, s0 - 0.02, -1, 0); L.box(0, -0.06, y + 0.56, 0.07, 0.05, 0.42, 0x3a2620); L.box(0, -0.1, y, 0.05, 0.56, 0.12, INK); }
-      P.solid(a - 0.24, s0, a + 0.34, s0 + per * 0.56, y, y + 0.5);
+      P.solid(a - 0.04, s0, a + 0.34, s0 + per * 0.56, y, y + 0.5);          // (the pans tip up: a row is walked along past them)
     }
     // the house: a few people at the afternoon show, more at night
     let k = 0; for (const q of recs) { if (!q.r || k >= 11 || ((q.a * 7.3 + q.v * 3.1) | 0) % 5 !== 1) continue; k++; const night = k > 4;
@@ -232,7 +226,7 @@
     P.plane(s0a, Q.v0, Ti, v1, "tile", 0xd9d4c6); P.ceiling(s0a, Q.v0, Ti, Q.s0, 0xefe8d8, 2.7); P.box((s0a + Ti) / 2, (Q.v0 + Q.s0) / 2, 2.72, sw0, 0.08, Q.s0 - Q.v0, 0x6a5a50);
     P.light((s0a + Ti) / 2, 7.0, { kind: "dome", y: B.fy + 2.66, r: 4, i: 0.6 }); 
     if (sw0 > 2.4) {
-      P.wallV(s0a + 1.15, 7.0, wc1, [{ c: 7.55, w: 0.8, h: 2.05, leaf: { hinge: 1, side: 1, color: 0x6b2730 } }], { h: 2.7, tint: 0xe7dcc6 }); P.wallA(7.0, s0a + 1.15, Ti, null, { h: 2.7, tint: 0xe7dcc6 }); P.wallA(wc1, s0a + 1.15, Ti, null, { h: 2.7, tint: 0xe7dcc6 });
+      P.wallV(s0a + 1.15, 7.0, wc1, [{ c: 7.68, w: 0.95, h: 2.05, leaf: { hinge: 1, side: 1, color: 0x6b2730 } }], { h: 2.7, tint: 0xe7dcc6 }); P.wallA(7.0, s0a + 1.15, Ti, null, { h: 2.7, tint: 0xe7dcc6 }); P.wallA(wc1, s0a + 1.15, Ti, null, { h: 2.7, tint: 0xe7dcc6 });
       const mid = s0a + 1.15 + T / 2, U = CR.upperKit;
       if (U && U.wcPan) { U.wcPan(P.at(Ti - 0.01, 8.7, -1, 0)); U.basin(P.at(Ti - 0.01, 7.55, -1, 0)); }
       else { P.box(Ti - 0.35, 8.7, 0, 0.6, 0.42, 0.4, 0xf4f4f0); P.box(Ti - 0.1, 8.7, 0.42, 0.18, 0.4, 0.42, 0xf4f4f0); P.box(Ti - 0.22, 7.55, 0.74, 0.42, 0.14, 0.5, 0xf4f4f0); }
@@ -290,6 +284,7 @@
   // ---- the box office ---------------------------------------------------------
   const TK = { until: -1 }, day = function () { return CBZ.dayTime ? CBZ.dayTime() : 0; };
   V.add("cinema", {
+    back: EXIT,
     name: "The Majestic", sign: WINE, w: 24, d: 19, storeys: 1, color: CREAM, keeper: "Box office clerk",
     hours: [11, 2], till: 420, trade: { cat: "goods", cls: "night" }, stock: ["Soda", "Candy Bar", "Chips", "Water", "Coffee"],
     icon: { c: "#d8475a", r: 60, n: "Cinema", g: function (g) { g.beginPath(); g.arc(-3.2, -4.4, 3.4, 0, 7); g.arc(4, -4.4, 2.6, 0, 7); g.fill(); g.fillRect(-7, -0.6, 10.6, 8); g.beginPath(); g.moveTo(4.4, 2.2); g.lineTo(8.6, -0.4); g.lineTo(8.6, 7); g.lineTo(4.4, 4.6); g.fill(); } },

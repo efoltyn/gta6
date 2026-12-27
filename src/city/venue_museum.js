@@ -58,9 +58,9 @@
       const top = ctx.rTop, par = top + max(1.1, (ctx.pp || 0.8) + 0.3), s = ctx.doorSide, S = 0.08; ctx.__blind = { 0: 1, 1: 1, 2: 1, 3: 1 };
       const hole = [{ t0: -1.6, t1: 1.6, y0: 0, y1: 3.3 }];
       for (const f of F.faces(ctx)) {
-        if (f.s === s) F.cladAround(ctx, f, 0, par, hole, S, LIME); else F.box(ctx, f, 0, par / 2, f.span + 0.16, par, S, LIME);
+        const way = V.backHoles(ctx, f); F.cladAround(ctx, f, 0, par, f.s === s ? hole : way, S, LIME);
         // rusticated base: courses with sunk joints; the wall above in one plane with pilasters
-        const runs = f.s === s ? [[-f.span / 2, -1.75], [1.75, f.span / 2]] : [[-f.span / 2, f.span / 2]];
+        const runs = f.s === s ? [[-f.span / 2, -1.75], [1.75, f.span / 2]] : way.length ? [[-f.span / 2, way[0].t0 - 0.05], [way[0].t1 + 0.05, f.span / 2]] : [[-f.span / 2, f.span / 2]];
         for (const q of runs) { const c = (q[0] + q[1]) / 2, l = q[1] - q[0]; F.box(ctx, f, c, 0.3, l + 0.1, 0.6, S + 0.2, LIME2); for (let i = 0; i < 3; i++) F.box(ctx, f, c, 0.86 + i * 0.5, l + 0.02, 0.44, S + 0.09, i % 2 ? LIME : LIME3); F.box(ctx, f, c, 2.18, l + 0.08, 0.16, S + 0.18, LIME3); }
         const n = max(4, Math.round(f.span / 3.7)), L = F.bayLines(f, n, 0.55), y1 = top - 1.25;
         for (const t of L) { if (f.s === s && Math.abs(t) < 8.4) continue; F.rib(ctx, f, t, 2.26, y1, 0.72, S + 0.16, LIME3); F.box(ctx, f, t, 2.4, 0.9, 0.28, S + 0.24, LIME3); F.box(ctx, f, t, y1 - 0.16, 0.94, 0.32, S + 0.26, LIME3); }
@@ -71,17 +71,16 @@
         F.box(ctx, f, 0, par + 0.02, f.span + 0.3, 0.18, S + 0.14, LIME3);
       }
       F.corners(ctx, par / 2, par, 0.5, S + 0.02, LIME);
-      // the back: a service door under a lamp
-      const bk = F.face(ctx, s ^ 1); F.box(ctx, bk, bk.span * 0.32, 1.12, 1.9, 2.24, S + 0.24, 0x33302c); for (const e of [-0.45, 0.45]) F.box(ctx, bk, bk.span * 0.32 + e, 1.08, 0.84, 2.08, S + 0.28, 0x4a5a52);
+      V.backHood(ctx, F, F.face(ctx, s ^ 1), S + 0.1, LIME3);
     },
   });
 
   // ---- the plan: a = along the front, v = in from the door
+  const WAY = 6.7;                                                               // the way out at the back of the antiquities, across from the street door
   function make(b, kind, F) {
     if (F.Ti < 13 || F.Bi < 15 || F.stair) return null;
     const Q = { Ti: F.Ti, Bi: F.Bi, w0: F.wt, floors: [], hall: 4.8, back: 8.6 };
-    Q.counter = { a: 3.0, v: 1.7, len: 2.4, deep: 0.7 }; Q.clerk = { a: 4.1, v: 1.7, da: -1, dv: 0 };
-    Q.counter = { a: 3.1, v: 1.9, len: 0.7, deep: 2.4 }; return Q;
+    Q.counter = { a: 2.75, v: 1.9, len: 0.7, deep: 2.4 }; Q.clerk = { a: 3.7, v: 1.7, da: -1, dv: 0 }; return Q;
   }
   function own(B, geo, color, x, y, z, yaw, glow) { const m = new THREE.Mesh(geo, tone(color, glow)); m.position.set(x, y, z); m.rotation.y = yaw || 0; m.castShadow = false; return m; }
   const TONES = {}; function tone(c, glow) { return TONES[c] || (TONES[c] = Object.assign(new THREE.MeshLambertMaterial({ color: c }), { _shared: true })); }
@@ -95,8 +94,9 @@
     // the gallery walls' cloth, a skirting and a picture rail
     const cloth = function (a, v, len, da, dv, col, gaps) { const L = P.at(a, v, da, dv); let x = -len / 2; for (const g of (gaps || []).concat([[len / 2, 0]])) { const x1 = g[0] - g[1] / 2; if (x1 - x > 0.05) { L.box((x + x1) / 2, 0.012, 0.18, x1 - x, 4.6, 0.02, col); L.box((x + x1) / 2, 0.03, 0, x1 - x, 0.18, 0.05, WAL); L.box((x + x1) / 2, 0.03, 4.78, x1 - x, 0.08, 0.05, GILT); } x = g[0] + g[1] / 2; } };
     const wl = Ti - hl - T / 2, wc = (Ti + hl + T / 2) / 2, vm = (w0 + Bi) / 2, D = Bi - w0;
-    for (const e of [-1, 1]) { const col = e < 0 ? RED : GRN; cloth(e * Ti, vm, D, -e, 0, col); cloth(e * wc, w0, wl, 0, 1, col); cloth(e * wc, Bi, wl, 0, -1, col); const s = e; cloth(e * (hl + T / 2), vm, D, e, 0, col, e > 0 ? [[-(5.2 - vm), 2.7], [-(13 - vm), 2.1]].map(function (q) { return [q[0], q[1]]; }).sort(function (x, y) { return x[0] - y[0]; }) : [[5.2 - vm, 2.7], [13 - vm, 2.1]]); void s; }
+    for (const e of [-1, 1]) { const col = e < 0 ? RED : GRN; cloth(e * Ti, vm, D, -e, 0, col); cloth(e * wc, w0, wl, 0, 1, col); cloth(e * wc, Bi, wl, 0, -1, col, e > 0 ? [[wc - WAY, 1.96]] : null); const s = e; cloth(e * (hl + T / 2), vm, D, e, 0, col, e > 0 ? [[-(5.2 - vm), 2.7], [-(13 - vm), 2.1]].map(function (q) { return [q[0], q[1]]; }).sort(function (x, y) { return x[0] - y[0]; }) : [[5.2 - vm, 2.7], [13 - vm, 2.1]]); void s; }
     cloth(0, Bi, 2 * hl - T, 0, -1, BLU); cloth(-hl + T / 2, (bv + Bi) / 2, Bi - bv - T, 1, 0, BLU, [[-(13 - (bv + Bi) / 2), 2.1]]); cloth(hl - T / 2, (bv + Bi) / 2, Bi - bv - T, -1, 0, BLU, [[13 - (bv + Bi) / 2, 2.1]]);
+    { const L = P.at(WAY, Bi, 0, -1); L.box(0, 0.012, 2.5, 1.96, 2.28, 0.02, GRN); L.box(0, 0.03, 4.78, 1.96, 0.08, 0.05, GILT); L.box(0, 0.03, 2.36, 2.0, 0.14, 0.06, WAL); for (const e of [-1, 1]) L.box(e * 0.94, 0.03, 0, 0.12, 2.36, 0.06, WAL); }
     // laylights: a glazed panel over each room, its bars, the light under it
     const lay = function (a0, a1, v0, v1) { const a = (a0 + a1) / 2, v = (v0 + v1) / 2; P.box(a, v, H - 0.06, a1 - a0, 0.05, v1 - v0, 0xfaf6ea, { glow: true }); for (const q of [[a0, 0], [a1, 0]]) P.box(q[0], v, H - 0.16, 0.16, 0.16, v1 - v0 + 0.16, 0xe4dccb); for (const q of [v0, v1]) P.box(a, q, H - 0.16, a1 - a0, 0.16, 0.16, 0xe4dccb); const n = Math.round((a1 - a0) / 0.9), m = Math.round((v1 - v0) / 0.9); for (let i = 1; i < n; i++) P.box(a0 + (a1 - a0) * i / n, v, H - 0.1, 0.05, 0.05, v1 - v0, 0x8a8578); for (let i = 1; i < m; i++) P.box(a, v0 + (v1 - v0) * i / m, H - 0.1, a1 - a0, 0.05, 0.05, 0x8a8578); };
     for (const e of [-1, 1]) { lay(e * wc - 2.7, e * wc + 2.7, 2.2, Bi - 2.2); for (const v of [3.6, 8.4, 13.2]) P.light(e * wc, v, { kind: "none", y: B.fy + H - 0.6, r: 8, i: 0.62, color: 0xfff6e4 }); }
@@ -104,8 +104,8 @@
     // ---- the hall: engaged columns, the bronze on its drum, the desk, a bench
     for (const e of [-1, 1]) for (const v of [2.4, bv - 0.55]) { P.box(e * (hl - 0.36), v, 0, 0.72, 0.3, 0.72, 0xcfc6b2); P.cyl(e * (hl - 0.36), v, 0.3, 0.5, 4.2, 0xe0d8c6, { seg: 14 }); P.box(e * (hl - 0.36), v, 4.5, 0.74, 0.22, 0.74, 0xe9e2d2); P.box(e * (hl - 0.36), v, 4.72, 0.6, H - 4.72, 0.6, PALE); P.solid(e * (hl - 0.36) - 0.33, v - 0.33, e * (hl - 0.36) + 0.33, v + 0.33, 0, 4.5); }
     P.cyl(0, 5.2, 0, 1.7, 0.16, 0xa79d88, { seg: 24 }); P.cyl(0, 5.2, 0.16, 1.3, 0.8, 0xcfc6b2, { seg: 24 }); P.cyl(0, 5.2, 0.96, 1.44, 0.1, 0xe0d8c6, { seg: 24 }); P.solid(-0.7, 4.5, 0.7, 5.9, 0, 3.4); runner(P, F, B, 0, 5.2, 1.08); const HEADS = [];
-    { const L = P.at(3.1, 1.9, -1, 0); L.box(0, 0, 0, 2.4, 1.02, 0.6, 0x6b4a2e); L.box(0, 0.05, 1.02, 2.5, 0.05, 0.74, 0xe4dccb); for (let i = 0; i < 4; i++) L.box(-0.9 + i * 0.6, 0.31, 0.14, 0.5, 0.74, 0.02, 0x7d5836); L.box(0.7, -0.05, 1.07, 0.34, 0.1, 0.3, 0x23262c); L.box(0.7, -0.1, 1.2, 0.34, 0.22, 0.04, 0x23262c); for (let i = 0; i < 3; i++) L.box(-0.8 + i * 0.24, 0.12, 1.07, 0.2, 0.05, 0.14, [0x8a2430, 0x17304a, 0xe0a93a][i]); L.solid(-1.2, -0.3, 1.2, 0.36, 0, 1.08); }
-    if (CBZ.cityRegisterPoint) { const x = F.X(3.05, 1.2), z = F.Z(3.05, 1.2); CBZ.cityRegisterPoint(B.ox + x, B.fy + 1.12, B.oz + z, F.X(4, 1.2) - x, F.Z(4, 1.2) - z, { width: 0.34, height: 0.1, depth: 0.3 }); }
+    { const L = P.at(2.75, 1.9, -1, 0); L.box(0, 0, 0, 2.4, 1.02, 0.6, 0x6b4a2e); L.box(0, 0.05, 1.02, 2.5, 0.05, 0.74, 0xe4dccb); for (let i = 0; i < 4; i++) L.box(-0.9 + i * 0.6, 0.31, 0.14, 0.5, 0.74, 0.02, 0x7d5836); L.box(0.7, -0.05, 1.07, 0.34, 0.1, 0.3, 0x23262c); L.box(0.7, -0.1, 1.2, 0.34, 0.22, 0.04, 0x23262c); for (let i = 0; i < 3; i++) L.box(-0.8 + i * 0.24, 0.12, 1.07, 0.2, 0.05, 0.14, [0x8a2430, 0x17304a, 0xe0a93a][i]); L.solid(-1.2, -0.3, 1.2, 0.36, 0, 1.08); }
+    if (CBZ.cityRegisterPoint) { const x = F.X(2.7, 1.2), z = F.Z(2.7, 1.2); CBZ.cityRegisterPoint(B.ox + x, B.fy + 1.12, B.oz + z, F.X(4, 1.2) - x, F.Z(4, 1.2) - z, { width: 0.34, height: 0.1, depth: 0.3 }); }
     if (WD) wd.push(bd(P, B, F, [210, 70, 300, 130], -hl + T / 2 + 0.03, 2.9 - 1.0, 2.2, 1.9, 0.82, 1, 0)); P.box(-hl + T / 2 + 0.012, 1.9, 1.74, 0.02, 0.92, 2.0, WAL);
     P.furn("bench", -3.9, 7.0, 1, 0, { len: 1.8 });
     // ---- the picture gallery: a frame a picture, its lamp, its label
@@ -250,6 +250,7 @@
   }
 
   V.add("museum", {
+    back: WAY,
     name: "Strait Museum of Art", sign: 0x8a2430, w: 30, d: 17, storeys: 1, color: LIME, keeper: "Museum clerk", civic: true, wear: 0x23262c,
     hours: [10, 18], till: 240, trade: { cat: "service", cls: "civic" },
     items: { "Gold Torc": { value: 45000, tag: "valuable" }, "Jade Figure": { value: 28000, tag: "valuable" } },
