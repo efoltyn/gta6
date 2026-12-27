@@ -1361,7 +1361,9 @@
   // the trades with a TV on over the counter (planShop)
   const TV_KINDS = { food: 1, bar: 1, barber: 1, gym: 1, hospital: 1, gas: 1, pawn: 1, security: 1, drugs: 1, store: 1, liquor: 1 };
   // (a chalkboard, a wall of bread or a clock hangs where the set would)
-  const NO_TV = { cafe: 1, bistro: 1, gelato: 1, bakery: 1, butcher: 1, fishmonger: 1, books: 1, noodle: 1, produce: 1, grocer: 1, camera: 1, cocktail: 1 };
+  const NO_TV = { cafe: 1, bistro: 1, gelato: 1, bakery: 1, butcher: 1, fishmonger: 1, books: 1, noodle: 1, produce: 1, grocer: 1, camera: 1, cocktail: 1, bail: 1, blasting: 1, outfitter: 1 };
+  // (no candy bars by the bondsman's papers, or beside the powder)
+  const NO_SWEETS = { bail: 1, blasting: 1, sheriff: 1, hospital: 1, optician: 1, eyewear: 1 };
   const PASS = { diner: 1, grill: 1, chowder: 1, tavern: 1, taqueria: 1 };          // a hot kitchen's pass shelf on its counter
   const STOCK_KINDS = { store: 1, gas: 1, electronics: 1, pharmacy: 1, hardware: 1, security: 1, gym: 1, drugs: 1,
     hospital: 1, barber: 1, eyewear: 1, paintball: 1 };
@@ -1662,7 +1664,9 @@
     entranceRunner(B, F, accent, latOf(door.x,door.z));
 
     // ---- the counter, dressed (flagship trades keep theirs) ----
-    if (K && !FLAG_COUNTER[kind]) {
+    // (a town's hatter, powderman or bondsman has no flagship file: his counter is ours)
+    const flagged = FLAG_COUNTER[kind] && !(I.town && !planned && RM && RM.room(form));
+    if (K && !flagged) {
       if (!LK || !RM.counter(B, F, { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat }, LK, cTop)) {
         const clad = CLAD[kind] || [0xd9d4c8, 0x6a7078, 0xe8e4dc];
         box(B, K.x, y, K.z, K.w + 0.04, cTop - y, K.d + 0.04, clad[0]);                 // cladding
@@ -1687,7 +1691,7 @@
       // holding three columns of candy bars lying flat, front to back, the size
       // candy bars are (13 x 3.5 x 1.4 cm). It was three rows of 10 cm painted
       // cubes. Not on a food counter: the hot food warmer stands at that end.
-      if (hLat > 0.7 && Math.abs(irLat - regLat) > 0.5 && kind !== "food") {
+      if (hLat > 0.7 && Math.abs(irLat - regLat) > 0.5 && kind !== "food" && !NO_SWEETS[form]) {
         const IV = cIn - hIn + 0.16;
         const WIRE = 0x3a3d42;
         for (let s = -1; s <= 1; s += 2) {

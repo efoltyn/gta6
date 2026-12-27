@@ -26,7 +26,8 @@
     const door = { nx: 0, nz: -1 };
     // the valuables trades stand on their own room plan, as city/towngen.js stands them (the rest of their room is their own file's)
     let RP = null;
-    if ({ guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 }[kind] && CBZ.shopRoomPlan && CBZ.shopPlans) {
+    const TD = CBZ.shopTradeOf ? CBZ.shopTradeOf(kind, name) : null, own = TD && (TD.shelved || (TD.stock && !TD.stock.length));        // (as city/towngen.js: no room plan for these)
+    if ({ guns: 1, pawn: 1, clothing: 1, jewelry: 1, security: 1 }[kind] && !own && CBZ.shopRoomPlan && CBZ.shopPlans) {
       b.townShop = true; if (kind === "security") b.secVariant = /sheriff|marshal|police/i.test(name) ? "sheriff" : /security/i.test(name) ? "firm" : "office";
       RP = CBZ.shopRoomPlan(b, kind);
     }
