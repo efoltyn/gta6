@@ -526,7 +526,7 @@
     if (over > 0.15 && !arched) { lights(-IN + 0.02, IN - 0.02, y0, y1, H === "transom" ? o.lights || "panes" : H); if (H === "panel" && side) for (const s of [-1, 1]) on("paint", fr, s * (DW + j / 2) - 0.03, s * (DW + j / 2) + 0.03, y0, y1, c0, CLAD + 0.05); bar(-IN, IN, y1, y1 + 0.09, 0.07); yt = y1 + 0.09; }
     if (over > 0.15 && arched) {
       const a = IN, L = curve(over, a), M2 = curve(over + cs * 0.8, a + cs * 0.8), P3 = (p, q) => this.pt(f, p[0], p[1], q), oc = CLAD + (key === "paint" ? 0.07 : 0.1);
-      if (ent) this.sheet(f, "paint", fr, -W, W, y0, y1 + cs * 0.8 + 0.1, CLAD + 0.006);
+      if (ent) this.sheet(f, key, shade(col, 0.96), -W, W, y0, y1 + cs * 0.8 + 0.1, CLAD + 0.006);
       for (let i = 0; i + 1 < L.length; i++) {
         const p = L[i], q = L[i + 1], pp = M2[i], qq = M2[i + 1], sg = i < L.length / 2 ? -1 : 1, v = key === "paint" ? 1 : 0.9 + 0.16 * h01(i >> 1, this.x, 73);
         if (o.wood != null && H !== "fan") G.face("boards", o.wood, P3([0, y0], CLAD + 0.012), P3(p, CLAD + 0.012), P3(q, CLAD + 0.012), null, n[0], 0, n[1]); else G.face("pane", gl, P3([0, y0], CLAD + 0.012), P3(p, CLAD + 0.012), P3(q, CLAD + 0.012), null, n[0], 0, n[1], sky);
