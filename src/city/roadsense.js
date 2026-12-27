@@ -500,7 +500,7 @@
      nobody jumps over it to get at somebody who is on top. (They did: over the bonnet, and there he was behind them, and
      back again, a dozen of them, for as long as he stood up there.) -> the place beside it, or null */
   const _by = { x: 0, z: 0, car: null };
-  R.beside = function (p, x, z) {
+  R.offCar = function (p, x, z) {
     const G = CBZ.carGrid; if (!G) return null; const cell = G.bucket(G.cellIndex(x), G.cellIndex(z)); if (!cell) return null;
     for (let i = 0; i < cell.length; i++) {
       const c = cell[i]; if (!c || !c.pos || c === p.inCar || Math.abs(c.v || 0) > 1.2 || Math.abs((c.pos.y || 0) - (p.pos.y || 0)) > 2) continue;

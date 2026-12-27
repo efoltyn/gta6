@@ -9074,7 +9074,7 @@
     }
     let gx = order ? order.x : ped.target.x, gz = order ? order.z : ped.target.z;
     // (the man he is after stands on a car: to its side and no further, city/roadsense.js)
-    const up = (st === "fight" || st === "confront" || ped._mob) && lod < 2 && CBZ.road && CBZ.road.beside ? CBZ.road.beside(ped, gx, gz) : null;
+    const up = (st === "fight" || st === "confront" || ped._mob) && lod < 2 && CBZ.road && CBZ.road.offCar ? CBZ.road.offCar(ped, gx, gz) : null;
     const upX = gx, upZ = gz; if (up) { gx = up.x; gz = up.z; }
     const dx = gx - ped.pos.x, dz = gz - ped.pos.z, dist = Math.hypot(dx, dz);
     if (ped.pause > 0) ped.pause -= dt;
