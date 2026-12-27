@@ -121,7 +121,7 @@
   }
   P.rooms={house:houseRooms,salon:salonRooms,lodge:lodgeRooms};
   if(!window.THREE)return;
-  const THREE=window.THREE,H=(x,z,q)=>C.hash01?C.hash01(x,z,q):.5,WHITE=0xf1ece1;
+  const THREE=window.THREE,H=(x,z,q)=>C.hash01?C.hash01(x,z,q):.5,WHITE=0xf1ece1,TILE=0xa3603f;
   /* AFTER DARK: warm light up every wall from lamps in the ground, down the gate piers, and up through the
      pool; low lamps along the drive. The washes are one mesh of soft patches laid on the walls, additive,
      brought up with the night (renner.js tick): no light object, one draw. */
@@ -150,9 +150,11 @@
       if(rooms&&C.cityHouse&&C.cityHouse.furnish)C.cityHouse.furnish(b,lot);
       return b;
     };
-    raise("house",P.house,P.house.storeys,3,{facade:"house",stairs:true,fh:3.8,backDoor:{lat:14.6,lat0:16.4,lat1:10.4},dress:{style:"romanvilla",stucco:WHITE,dado:0x6d7f86}},houseRooms);
-    raise("salon",P.salon,1,0,{facade:"house",stairs:false,fh:4.2,dress:{style:"romanvilla",stucco:WHITE,dado:0x6d7f86}},salonRooms);
-    raise("lodge",P.lodge,1,2,{facade:"house",stairs:false,dress:{style:"spanish",stucco:WHITE}},lodgeRooms);
+    raise("house",P.house,P.house.storeys,3,{facade:"house",stairs:true,fh:3.8,backDoor:{lat:14.6,lat0:16.4,lat1:10.4},dress:{style:"romanvilla",design:"belvedere",stucco:WHITE,roof:TILE,towerSide:1}},houseRooms);
+    raise("salon",P.salon,1,0,{facade:"house",stairs:false,fh:4.2,dress:{style:"romanvilla",design:"belvedere",stucco:WHITE,roof:TILE,tower:false,loggia:false}},salonRooms);
+    raise("lodge",P.lodge,1,2,{facade:"house",stairs:false,dress:{style:"spanish",stucco:WHITE,roof:TILE}},lodgeRooms);
+    // what stands beside them, in their own stucco and tile (city/facades/estate_kit.js): x, z its middle; fn draws in the frame a, b up, c towards the way it looks
+    const EK=C.greatHouse,kit=(x,z,nx,nz,fn)=>{if(!EK||!EK.sheet)return;const S=EK.sheet({ground:0});S.at(0,0,0,nz,-nx,nx,nz,()=>fn(S,EK.prof));const g=S.mesh("renner-buildings");g.position.set(X+x,0,Z+z);g.updateMatrix();A.root.add(g);},EAVE={hips:TILE,capLay:"tile",capR:.12,soffit:0x8a6a4a,fascia:0x6e5038,tails:0x6e5038},DRESSED=0xd3c4a4;
 
     const L=O.mats(),K=new O.Frame(A.root,X,0,Z,0),W=P.wall,G=P.gate,box=(k,x,y,z,w,h,d,ry,rx,rz)=>K.box(k,x,y,z,w,h,d,ry,rx,rz);
     const M={white:L.paint(0xdfd9cc),whiteB:L.paint(0xc9c2b3),cap:L.paint(0x9a6248),stone:L.conc(0xb3ab9b),stoneB:L.conc(0x8e8779),iron:L.paint(0x24272a),steel:L.paint(0x6a7075),wood:L.paint(0x6b4f38),plank:L.paint(0x8a7255),glass:L.paint(0x26343b),tile:L.paint(0x86452f),canvas:L.paint(0xd8cfb8),green:L.paint(0x3f5a40),straw:L.paint(0xb99a55),soil:L.paint(0x4a3a2c),mesh:L.paint(0x868c90),lamp:L.glow(0xffe2ae,1.25),pane:L.glow(0xffd592,.55)};
@@ -170,19 +172,29 @@
     F.board?.(A,"RENNER",1.7,.4,X+W.x1+.24,1.85,Z+G.z-G.half-2.6,Math.PI/2,"#dcd6c8","#2a2c2e");
     {const k=new O.Frame(new THREE.Group(),0,0,0,0),w=G.half*2;k.box("iron",0,.22,0,.09,.14,w);k.box("iron",0,2.9,0,.09,.14,w);k.box("iron",0,1.3,0,.07,.1,w);for(let i=0;i<=26;i++)k.box("iron",0,1.55,-G.half+.06+i*(w-.12)/26,.05,2.7,.05);k.box("steel",0,.75,0,.03,1.0,w-.1);const g=F.finishPaint(k,{iron:M.iron,steel:M.steel},{});g.position.set(X+W.x1,0,Z+G.z);g.name="Renner's gate";g.userData.dynamic=true;g.traverse(o=>{o.matrixAutoUpdate=true;});A.root.add(g);S.gate=g;S.gateCol={minX:X+W.x1-.12,maxX:X+W.x1+.12,minZ:Z+G.z-G.half,maxZ:Z+G.z+G.half,y0:0,y1:3,ref:null};if(C.colliderAdd)C.colliderAdd(S.gateCol);else C.colliders.push(S.gateCol);}
     // ---- the garage: five bays under one tile roof, open to the court, a lamp in every one
-    {const q=P.garage,x0=q.x-q.w/2,z0=q.z-q.d/2,z1=q.z+q.d/2,n=5,w=(q.w-.6)/n,h=3.15;box("white",q.x,h/2,z1-.15,q.w,h,.3);K.solid(x0,x0+q.w,z1-.3,z1,0,h);for(const s of [-1,1]){const x=q.x+s*(q.w/2-.15);box("white",x,h/2,q.z,.3,h,q.d);K.solid(x-.15,x+.15,z0,z1,0,h);}
-      box("stone",q.x,.05,q.z,q.w-.4,.1,q.d);for(let i=0;i<=n;i++){const x=x0+.3+i*w;box("white",x,h/2,z0+.35,.6,h,.7);box("whiteB",x,.3,z0+.35,.72,.6,.82);K.solid(x-.3,x+.3,z0,z0+.7,0,h);}box("white",q.x,h+.05,z0+.35,q.w,.75,.7);for(let i=0;i<n;i++){const x=x0+.3+(i+.5)*w;for(const s of [-1,1])box("white",x+s*(w/2-.62),h-.52,z0+.35,.75,.42,.66,0,0,s*.72);box("lamp",x,h-.32,q.z+.6,1.2,.06,.18);F.lightAt?.(A,X+x,2.7,Z+q.z+1,0);}
-      for(const s of [-1,1]){box("tile",q.x,h+1.02,q.z+s*q.d*.262,q.w+1,.13,q.d*.57,0,s*.24);}for(const s of [-1,1])for(let i=0;i<3;i++)box("white",q.x+s*(q.w/2-.15),h+.35+i*.3,q.z,.28,.32,q.d*(.88-i*.3));box("cap",q.x,h+1.6,q.z,q.w+1,.14,.34);K.plat(x0,x0+q.w,z0,z1,h+1.2);
+    {const q=P.garage,x0=q.x-q.w/2,z0=q.z-q.d/2,z1=q.z+q.d/2,n=5,w=(q.w-.6)/n,h=3.15;K.solid(x0,x0+q.w,z1-.3,z1,0,h);for(const s of [-1,1]){const x=q.x+s*(q.w/2-.15);K.solid(x-.15,x+.15,z0,z1,0,h);}
+      box("stone",q.x,.05,q.z,q.w-.4,.1,q.d);for(let i=0;i<=n;i++){const x=x0+.3+i*w;K.solid(x-.3,x+.3,z0,z0+.7,0,h);}for(let i=0;i<n;i++){const x=x0+.3+(i+.5)*w;box("lamp",x,h-.32,q.z+.6,1.2,.06,.18);F.lightAt?.(A,X+x,2.7,Z+q.z+1,0);}
+      kit(q.x,q.z,0,-1,(S,PR)=>{
+        const a=q.w/2,c=q.d/2,y=h+.42,bays=Array.from({length:n},(_,i)=>{const m=-a+.3+(i+.5)*w;return{t0:m-w/2+.3,t1:m+w/2-.3,y0:-1,y1:h-.05,arch:.72};});
+        S.wall(-a,a,0,y,bays,c,"stucco",WHITE,{rev:.7,revCol:WHITE});S.at2(-1,()=>S.wall(-a+.3,a-.3,0,y,bays.map(b=>({...b,noRev:true})),-c+.7,"stucco",WHITE));for(const b of bays)S.surround({...b,y0:0},c,.17,.05,DRESSED,{key:true});
+        for(const s of [-1,1]){const x=s*a;S.box(Math.min(x,x-s*.3),Math.max(x,x-s*.3),0,y,-c,c-.001,"stucco",WHITE,"btf");}S.box(-a+.3,a-.3,0,y,-c,-c+.3,"stucco",WHITE,"btlr");
+        S.sweep([[-a,-c],[-a,c],[a,c],[a,-c]],y-.24,PR.cornice(.22,.14),"plain",DRESSED,{open:true});S.poly([[-a+.3,h+.2,-c+.3],[a-.3,h+.2,-c+.3],[a-.3,h+.2,c-.7],[-a+.3,h+.2,c-.7]],"boards",0x8a6a4a);
+        for(let i=0;i<=n;i++){const m=-a+.3+i*w;S.box(m-.42,m+.42,0,.5,c,c+.06,"plain",DRESSED,"kb");}
+        S.hip(-a,a,-c,c,y,[[-.6,0],[c,(c+.6)*.4]],"tile",TILE,EAVE);});K.plat(x0,x0+q.w,z0,z1,h+1.2);
       // what a man needs who looks after five cars: a bench along the back, a drum, a jack
       box("wood",q.x-9,.9,z1-.7,4.4,.08,.7);for(const e of [-2,0,2])box("wood",q.x-9+e,.45,z1-.7,.1,.9,.6);box("iron",q.x-9,1.7,z1-.34,3.8,.9,.05);for(let i=0;i<9;i++)box("steel",q.x-10.6+i*.4,1.7+.1*(i%3),z1-.3,.05,.34+.08*(i%2),.03);for(const e of [0,.7])K.cyl(e?"green":"iron",q.x+14+e*.2,.55,z1-.8-e,.29,.29,.88,12);}
     // the man at the gate has a hut with a window on the drive
     {const q=P.gatehouse,x=q.x,z=q.z;F.hut(K,{x,z,w:q.w,d:q.d,h:2.87,face:"x-",at:.6,dw:1,dh:2.1,wall:"white",leaf:"wood",iron:"iron",floor:"stone",windows:[["left",0,2.6,1.25,2.25]]});
-      box("tile",x,2.95,z,q.w+.9,.16,q.d+.9);box("tile",x,3.15,z,q.w*.6,.26,q.d*.6);box("lamp",x,2.6,z-q.d/2-.12,1.2,.1,.14);F.lightAt?.(A,X+x,2.7,Z+z-q.d/2-1.4,0);}
+      kit(x,z,1,0,(S,PR)=>{const a=q.d/2,c=q.w/2;S.sweep([[-a,-c],[-a,c],[a,c],[a,-c]],2.68,PR.cornice(.24,.16),"plain",DRESSED,{closed:true});S.hip(-a,a,-c,c,2.92,[[-.5,0],[c,(c+.5)*.45]],"tile",TILE,EAVE);S.finial(0,0,2.9+(c+.5)*.45,.7,DRESSED);});box("lamp",x,2.6,z-q.d/2-.12,1.2,.1,.14);F.lightAt?.(A,X+x,2.7,Z+z-q.d/2-1.4,0);}
     // ---- the court: gravel, a round of stone with an old tree in it
     F.patch?.(A.root,[{path:[[X+57,Z-30],[X+36,Z-30],[X+20,Z-25],[X+10,Z-14]],half:4.4},{x:X+P.court.x,z:Z+P.court.z,w:33,d:33},{path:[[X+12,Z+14],[X+18,Z+28],[X+20,Z+40]],half:6},{x:X+P.garage.x,z:Z+P.garage.z-9.6,w:P.garage.w+3,d:12},{path:[[X+18,Z+4],[X+35,Z+11]],half:1.9},{path:[[X+36,Z-28],[X+44,Z-36],[X+44,Z-41]],half:1.8}],"marl");
     {const q=P.court;K.cyl("stoneB",q.x,.26,q.z,4.1,4.2,.52,28);K.cyl("soil",q.x,.5,q.z,3.7,3.7,.08,28);K.solid(q.x-3.7,q.x+3.7,q.z-3.7,q.z+3.7,0,.52);for(let i=0;i<4;i++){const a=i*Math.PI/2+.4;box("lamp",q.x+Math.cos(a)*3.2,.62,q.z+Math.sin(a)*3.2,.16,.16,.16);}F.lightAt?.(A,X+q.x,2.4,Z+q.z+3,0);}
-    // ---- the loggia that joins the two arms of the L: five arches' worth of posts under one tile roof, open to the water
-    {const x0=-42,x1=-12,z0=P.house.z+P.house.d/2,z1=P.salon.z-P.salon.d/2,zc=(z0+z1)/2,d=z1-z0;for(let i=0;i<=5;i++){const x=x0+(x1-x0)*i/5;for(const z of [z0+.5]){if(x<P.house.x+P.house.w/2+.3)continue;K.cyl("white",x,1.6,z,.19,.23,3.2,12);box("whiteB",x,.12,z,.62,.24,.62);box("whiteB",x,3.2,z,.6,.16,.6);K.solid(x-.24,x+.24,z-.24,z+.24,0,3.2);}}box("tile",-27,3.62,z0+(d-2.1)/2,x1-x0+1.6,.18,d-1.7);box("whiteB",-27,3.42,z0+(d-2.1)/2,x1-x0+1.2,.24,d-2.1);for(const x of [-36,-27,-18]){box("lamp",x,3.24,zc,.34,.1,.34);F.lightAt?.(A,X+x,3,Z+zc,0);}F.patch?.(A.root,[{x:X-27,z:Z+zc,w:32,d:d+1}],"terrace");}
+    // ---- the loggia that joins the two arms of the L: a tile roof from the salon's wall to the house's, on columns past its end, open to the water
+    {const x0=-42,x1=-12,z0=P.house.z+P.house.d/2,z1=P.salon.z-P.salon.d/2,zc=(z0+z1)/2,d=z1-z0,E=3.3,posts=[];for(let i=0;i<=5;i++){const x=x0+(x1-x0)*i/5;for(const z of [z0+.5]){if(x<P.house.x+P.house.w/2+.3)continue;posts.push([x,z]);K.solid(x-.24,x+.24,z-.24,z+.24,0,3.2);}}kit(-27,zc,1,0,(S,PR)=>{
+        const c=(x1-x0)/2+.4,a=d/2-.1;                                                             // a runs north from the salon's wall to the house's, c east along the roof
+        for(const [x,z] of posts)S.column(zc-z,x+27,0,E-.3,.2,DRESSED,{order:"tuscan"});for(const s of [-1,1])S.box(s*a-(s>0?.62:0),s*a+(s>0?0:.3),E-.3,E,-c+.02,c-.02,"plain",WHITE,"t");for(const s of [-1,1])S.box(-a+.3,a-.62,E-.3,E,s>0?c-.42:-c+.02,s>0?c-.02:-c+.42,"plain",WHITE,"t");
+        S.gable(-a,a,-c,c,E,a*.34,"tile",TILE,{over:0,verge:.35,vergeB:.35,trim:0x6e5038,soffit:0x8a6a4a,wallLay:"stucco",wallCol:WHITE,wallC:-.02,caps:TILE,capLay:"tile",capR:.12,board:.2});
+        for(let i=0,m=9;i<=m;i++){const z=-c+.5+(2*c-1)*i/m;S.beam([-a,E+.02,z],[a,E+.02,z],.16,.2,"wood",0x6e5038);}});for(const x of [-36,-27,-18]){box("lamp",x,3.1,zc,.34,.1,.34);F.lightAt?.(A,X+x,3,Z+zc,0);}F.patch?.(A.root,[{x:X-27,z:Z+zc,w:32,d:d+1}],"terrace");}
     // ---- the terrace on the water. Keep the party guests and the night
     // watch on level ground, with a clear walk from the house to the boat.
     const pots=[];

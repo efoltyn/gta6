@@ -72,8 +72,8 @@
       }
 
       // ---- the Tuscan villa
-      const side = spec.towerSide || (ctx.hash(0x7a05) < 0.5 ? -1 : 1), tower = grand && spec.tower !== false, tw = 4.6, tp = 1.5, ta = side * (W / 2 - tw / 2 + 0.35), ld = grand ? 2.9 : 0, lw = grand ? Math.min(W - (tower ? 2 * tw - 0.4 : 4), 9.6) : 0;
-      H.set({ low: !grand, reach: { f: Math.max(grand ? ld + 0.9 : 1.2, eave), r: eave + 0.26, l: eave + 0.26, b: eave + 0.22 }, rise: 3 });
+      const side = spec.towerSide || (ctx.hash(0x7a05) < 0.5 ? -1 : 1), tower = grand && spec.tower !== false, tw = 4.6, tp = 1.5, ta = side * (W / 2 - tw / 2 + 0.35), log = grand && spec.loggia !== false, ld = log ? 2.9 : 0, lw = log ? Math.min(W - (tower ? 2 * tw - 0.4 : 4), 9.6) : 0;
+      H.set({ low: !grand, reach: { f: Math.max(log ? ld + 0.9 : 1.2, eave), r: eave + 0.26, l: eave + 0.26, b: eave + 0.22 }, rise: 3 });
       const inT = (a) => tower && Math.abs(a - ta) < tw / 2 + 0.7;
       for (let k = 0; k < st; k++) {
         const m = k === 0 ? { arch: 0.5 } : k === st - 1 && st > 2 ? { arch: 0.5 } : null, q = { w: k ? 1.05 : 1.15, sill: k ? 0.72 : 0.5, head: Math.min(FH - 0.45, k ? 2.55 : 2.72), margin: 1.35, m: m };
@@ -93,7 +93,7 @@
           S.poly([[a0, y1 - 0.02, c0], [a1, y1 - 0.02, c0], [a1, y1 - 0.02, tp], [a0, y1 - 0.02, tp]], "boards", 0x8a6a4a); S.hip(a0, a1, c0, tp, y1 + 0.12, [[-0.75, 0], [tw / 2, (tw / 2 + 0.75) * 0.46]], "tile", tile, Object.assign({ brackets: 0x7a5a3e, pair: false, bracketStep: 0.72, bracketH: 0.24 }, tiles)); S.finial((a0 + a1) / 2, (tp + c0) / 2, y1 + 0.1 + (tw / 2 + 0.75) * 0.46, 0.8, stone);
           H.mass(a0, a1, plate, y1 + 1, c0, tp); H.lamp((a0 + a1) / 2, y1 - 0.4, (tp + c0) / 2, 0.1);
         }
-        if (grand) {
+        if (log) {
           // the loggia, its terrace over it
           const a = tower ? -side * 0 : 0, y1 = FH - 0.05, L0 = a - lw / 2, L1 = a + lw / 2, n = lw > 8 ? 5 : 3;
           H.arcade(L0, L1, 0.12, y1, ld - 0.42, ld, n, { pier: 0.42, spring: 2.02, rise: 0.72, lay: "stucco", col: body, cap: stone, columns: 0.17 });
@@ -102,7 +102,7 @@
           S.box(L0, L1, y1, y1 + 0.16, 0, ld, "flags", 0xb98a66, "bk"); S.poly([[L0, y1 - 0.02, 0], [L1, y1 - 0.02, 0], [L1, y1 - 0.02, ld], [L0, y1 - 0.02, ld]], "boards", 0x8a6a4a); H.plat(L0, L1, 0, ld, y1 + 0.16); S.sweep([[L0, 0], [L0, ld], [L1, ld], [L1, 0]], y1 - 0.12, P.cornice(0.3, 0.2), "plain", stone, { open: true });
           S.balustrade([[L0 + 0.12, 0], [L0 + 0.12, ld - 0.12], [L1 - 0.12, ld - 0.12], [L1 - 0.12, 0]], y1 + 0.18, 0.88, stone, { ends: false, bay: lw / n, urns: true, urnH: 0.55 }); H.solid(L0, L1, y1 + 0.16, y1 + 1.0, ld - 0.25, ld);
           H.lamp(0, 2.5, ld * 0.5, 0.09);
-        } else { H.steps(-1.2, 1.2, SK, -0.05, 0.12, "slab", stone, {}); H.on("f", function () { S.railing([[-1.25, SK], [-1.25, SK + 0.75], [1.25, SK + 0.75], [1.25, SK]], FH + 0.08, 0.95, 0x24262a); S.box(-1.35, 1.35, FH - 0.08, FH + 0.08, 0, SK + 0.85, "plain", stone, "k"); for (const x of [-1.05, 1.05]) S.console(x, FH - 0.08, 0.07, 0.36, 0.66, stone); }); }
+        } else { H.steps(-1.2, 1.2, SK, -0.05, 0.12, "slab", stone, {}); if (st > 1) H.on("f", function () { S.railing([[-1.25, SK], [-1.25, SK + 0.75], [1.25, SK + 0.75], [1.25, SK]], FH + 0.08, 0.95, 0x24262a); S.box(-1.35, 1.35, FH - 0.08, FH + 0.08, 0, SK + 0.85, "plain", stone, "k"); for (const x of [-1.05, 1.05]) S.console(x, FH - 0.08, 0.07, 0.36, 0.66, stone); }); }
         for (const s of grand ? [-1, 1] : [1]) S.chimney(s * W * 0.22, -D * 0.6, plate + 0.5, ry + 0.75, 0.95, 0.62, "stucco", body, { cap: stone, pots: 0, band: false }), S.hip(s * W * 0.22 - 0.52, s * W * 0.22 + 0.52, -D * 0.6 - 0.36, -D * 0.6 + 0.36, ry + 1.05, [[-0.14, 0], [0.36, 0.26]], "tile", tile, { eave: false }), S.box(s * W * 0.22 - 0.4, s * W * 0.22 + 0.4, ry + 0.7, ry + 1.06, -D * 0.6 - 0.26, -D * 0.6 + 0.26, "plain", 0x4a4036, "bt");
       });
       H.doorcase({ kind: "stone", col: stone, rise: 0.6, tymp: 0x4a3424, lamps: !grand });
