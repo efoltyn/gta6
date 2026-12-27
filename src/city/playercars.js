@@ -1946,7 +1946,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
   const _mobCabins = [];
   function disposeCabinVis(vis) {
     const u = vis && vis.userData; if (!u || !u._cabinBuilt) return;
-    for (const n of ["cabin_room", "cabin_steer"]) { const ch = vis.getObjectByName(n); if (ch && ch.parent) ch.parent.remove(ch); }
+    for (const n of ["cabin_room", "cabin_steer"]) { const ch = vis.getObjectByName(n); if (!ch || !ch.parent) continue; ch.parent.remove(ch); ch.traverse((o) => { if (o.isMesh && o.geometry && !o.geometry._shared) o.geometry.dispose(); }); }
     u._cabinBuilt = false; const E = u._cabinSpec && cabCache.get(u._cabinSpec.key + "|1"); if (E && --E.refs <= 0) { E.refs = 0; E.idle = CBZ.now || 0; }
   }
   // (the shapes of a kind go when no car near him has worn them for a while: the next one of the kind is likely round the corner)
@@ -1962,7 +1962,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       return true;
     }
     if (E.job && soon) return true;
-    hangCabin(vis, roomGeos(spec, q));
+    hangCabin(vis, roomGeos(spec, q)); if (CBZ.isMobileDevice && CBZ.carDents && CBZ.carDents.late) CBZ.carDents.late(vis, [vis.getObjectByName("cabin_room"), vis.getObjectByName("cabin_steer")].filter(Boolean));      // (a door caved in before it was hung caves its lining too)
     if (CBZ.isMobileDevice && !_mobCabins.some((m) => m.vis === vis)) _mobCabins.push({ car: carOrVis.isObject3D ? null : carOrVis, vis: vis });
     return true;
   }
@@ -1979,7 +1979,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       if ((soonT -= dt || 0.016) <= 0 && P && P.pos) {
         soonT = 0.25; near.length = 0; const cp = CBZ.camera ? CBZ.camera.position : P.pos;
         for (const c of CBZ.cityCars || []) { if (!c || !c.pos || c.dead || c._deferred || !c.group || c.boat) continue; const d = Math.min((c.pos.x - P.pos.x) ** 2 + (c.pos.z - P.pos.z) ** 2, (c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2); if (d < NEAR * NEAR) { c._cabD = d; near.push(c); } }
-        near.sort((a, b) => a._cabD - b._cabD); let made = 0; for (const c of near) { const v = visOf(c); if (!v || v.userData._cabinBuilt) continue; ensureCabin(c, true); if (!v.userData._cabinBuilt && ++made > 1) break; }
+        near.sort((a, b) => a._cabD - b._cabD); let made = 0; for (const c of near) { const v = visOf(c); if (!v || !v.userData._cabinSpec || v.userData._cabinBuilt) continue; ensureCabin(c, true); if (!v.userData._cabinBuilt && ++made > 1) break; }
         const c = near[0]; if (c && c._cabD < 49 && !P.driving && !P.dead && !P._aircraft && CBZ.carAudio && CBZ.carAudio.soon && CBZ.carVoice) CBZ.carAudio.soon(CBZ.carVoice(c));
       }
       if ((sweepT += dt || 0.016) < 0.75) return; sweepT = 0;

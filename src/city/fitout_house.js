@@ -373,12 +373,12 @@
       B.light(p.x, p.z, q); return q;
     };
     // a rug on the floor: kind a cell of the rugs' canvas (the house's own when not said); one laid on another lies over it
-    let lastRug = null; const RUGS = ["lattice", "persian", "bordered", "kilim"];
+    const laid = [], RUGS = ["lattice", "persian", "bordered", "kilim"];
     const rug = function (d, t, sd, st, col, kind) {
-      const inset = lastRug && lastRug.d === d && lastRug.t === t && sd <= lastRug.sd && st <= lastRug.st, lift = inset ? lastRug.lift + 0.012 : 0, p = F.P(d, t);
-      const r = roomAt(d, t), sort = kind || RUGS[(RUGS.indexOf(look.rugKind) + (r ? { dining: 1, study: 2, bed: 3, hall: 2, kitchen: 3 }[r.type] || 0 : 0)) % 4];
+      let lift = 0; for (const q of laid) if (Math.abs(q.d - d) < (q.sd + sd) / 2 && Math.abs(q.t - t) < (q.st + st) / 2) lift = Math.max(lift, q.lift + 0.012);
+      const p = F.P(d, t), r = roomAt(d, t), sort = kind || RUGS[(RUGS.indexOf(look.rugKind) + (r ? { dining: 1, study: 2, bed: 3, hall: 2, kitchen: 3 }[r.type] || 0 : 0)) % 4];
       FP.rug(B, p.x, p.z, F.alongX ? st : sd, F.alongX ? sd : st, sort, col == null ? look.rug : col, lift);
-      lastRug = { d, t, sd, st, lift };
+      laid.push({ d, t, sd, st, lift });
     };
     // a door mat
     const mat = function (d, t, sd, st, col) { const p = F.P(d, t); FP.mat(B, p.x, p.z, F.alongX ? st : sd, F.alongX ? sd : st, col == null ? 0x8a6a42 : col); };
@@ -731,8 +731,8 @@
         return;
       }
       const w = stair ? far : s > 0 ? "lo" : "hi", livW = OPP[w];
-      // the wall by the door: a narrow table under a glass with the post and the keys on it (narrower again where the way past it is), coats and shoes across from it
-      let P = null, deep = 0; for (const q of CL ? [0.34, 0.24] : [0.3, 0.22]) if (!P && (P = put(r, w, d0 + (stair ? 0.95 : 1.25), CL ? 1.0 : 0.9, q, 0.1, { gap: 0.02 }))) deep = q;
+      // the wall by the door: a narrow table under a glass with the post and the keys on it (narrower again where the way past it is, and none where he would not get past it to the kitchen), coats and shoes across from it
+      let P = null, deep = 0; for (const q of CL ? [0.34, 0.24] : [0.3, 0.22]) if (!P && (!stair || ww - q > 0.82) && (P = put(r, w, d0 + (stair ? 0.95 : 1.25), CL ? 1.0 : 0.9, q, 0.1, { gap: 0.02 }))) deep = q;
       if (P) {
         kit("credenza", P, { len: CL ? 1.0 : 0.9, h: 0.8, deep: Math.max(0.26, deep - 0.02), n: 2, style: CL ? "console" : "drawers", tone: TC });
         const f = pp(P, fy + 0.8); mirror(r, w, P.a, fy + 1.55, CL === 2 ? 0.75 : 0.62, CL === 2 ? 1.05 : 0.62);

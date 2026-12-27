@@ -107,9 +107,13 @@
     A.grid(B, M.paint, R, false, away); const lo = R.map((r) => r.map((q) => [q[0] * 0.985, q[1] - 0.034, q[2]])); B.skin(C.tan, lo, () => [0, -1, 0]); for (const i of [0, n]) B.skin(C.rubber, [R[i], lo[i]], () => [0, 0, i ? -1 : 1]); for (const j of [0, R[0].length - 1]) A.rod(B, C.rubber, R.map((r) => add(r[j], [0, -0.008, 0])), [0.016, 0.020], { raw: true, k: 5 });
     // the windows: from the belt to the panel, forward to where the screen's own pillar comes down
     for (const s of [1, -1]) { const Z = phone ? [0.24, -0.02, -0.24, -0.90] : [0.30, 0.18, 0.06, -0.08, -0.236, -0.45, -0.68, -0.93], P0 = Z.map((q) => (q > Z0 ? (() => { const p = sec(q).pts; return [V(s * (p[P.G0][0] - 0.012), p[P.G0][1] + 0.004, q), V(s * (p[P.G1][0] - 0.004), p[P.G1][1], q)]; })() : [H.at(Math.max(q, HOOP[0](0) + 0.006), 0, s, 0), H.at(Math.max(q, HOOP[0](k(2)) + 0.006), 2, s, 0.002)])); B.skin(M.glass, P0, () => [s, 0.3, 0]); }
-    B.hang(g); g.name = "targa"; return g;
+    B.hang(g); g.name = "targa"; g.traverse((o) => { if (o.geometry) o.geometry._shared = true; }); return g;      // (shared: a crash bends a copy)
   }
-  function weather(car, body) { if (!kit || !body) return; const wet = !!(CBZ.weather && CBZ.weather.raining), on = body.children.find((o) => o.name === "targa"); if (wet && !on) body.add(kit.clone()); else if (!wet && on) body.remove(on); }
+  function weather(car, body) { if (!kit || !body) return; const wet = !!(CBZ.weather && CBZ.weather.raining), on = body.children.find((o) => o.name === "targa"); 
+    if (!wet) { if (on) { body.remove(on); on.traverse((o) => { if (o.geometry && !o.geometry._shared) o.geometry.dispose(); }); } return; } if (on) return;
+    const k = kit.clone(); let own = null; body.traverse((o) => { if (!own && o.material && o.material._playerCarOwned) own = o.material; });      // in this car's own colour
+    if (own) k.traverse((o) => { if (o.material && o.material._bodyPaint) o.material = own; }); body.add(k);
+  }
 
   /* ---- THE TAIL: hollow, a lip along its top, one line of red from corner to corner */
   function tail(B, S, sec, M, C) {

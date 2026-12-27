@@ -214,7 +214,9 @@
       uuidOf(m.map), uuidOf(m.envMap), uuidOf(m.normalMap), uuidOf(m.roughnessMap), uuidOf(m.metalnessMap),
       uuidOf(m.clearcoatMap), uuidOf(m.clearcoatNormalMap), uuidOf(m.clearcoatRoughnessMap), uuidOf(m.aoMap),
       uuidOf(m.emissiveMap), uuidOf(m.alphaMap), uuidOf(m.bumpMap), uuidOf(m.lightMap),
-      m.onBeforeCompile ? String(m.onBeforeCompile).length : 0].join(",");
+      m.onBeforeCompile ? String(m.onBeforeCompile).length : 0,
+      // the flake and the pearl (city/carfx.js), in eighths: without them a plain blue car wore the yellow sheen of the first one drawn
+      m._flakeU ? m._flakeU.value : 0, m._pearlU && m._pearlU.value.w > 0 ? m._pearlU.value.toArray().map(function (v) { return Math.round(v * 8); }).join("/") : 0].join(",");
   }
   function paintEmissive(sh) {
     sh.fragmentShader = sh.fragmentShader.replace(

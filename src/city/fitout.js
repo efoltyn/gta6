@@ -812,7 +812,10 @@
       m = new THREE.MeshLambertMaterial({ map: DECALS[key.slice(6)] || null, vertexColors: true, alphaTest: 0.5 });
     } else if (key === "flat" || key === "set") m = new THREE.MeshLambertMaterial({ vertexColors: true });
     else if (key === "glow") m = new THREE.MeshBasicMaterial({ vertexColors: true });
-    else if (key === "screen") return (MATS[key] = CBZ.screens.mat());
+    else if (key === "screen") {
+      // (pulled forward as the bezel round it is: the glass lies 7 mm before its case, and unpulled the case covered it seen aslant)
+      m = CBZ.screens.mat().clone(); m._shared = true; m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -3; return (MATS[key] = m);
+    }
     else if (key === "glass") m = new THREE.MeshLambertMaterial({ vertexColors: true, transparent: true, opacity: 0.28, depthWrite: false });
     else {
       const baseSz = TEX_SIZE[key] || 256;

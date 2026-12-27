@@ -277,7 +277,8 @@
   };
   const WHITE = Object.assign({ name: "sail", band: [0.30, 0.66] }, face), BLACK = Object.assign({ name: "sailblack" }, face);
   // (which hulls went out on black tyres: the claret and the green)
-  function mine(car, v) { const c = car.color != null ? car.color : car.model && car.model.color; if ((c !== 0x3b1016 && c !== 0x1c3a28) || !CBZ.carWheels || !CBZ.carWheels.swap) return; v.traverse((o) => { if (o.isMesh && o.userData && o.userData.playerWheel) CBZ.carWheels.swap(o, "sailblack"); }); }
+  function mine(car, v) { const c = car.color != null ? car.color : car.model && car.model.color, far = (h) => Math.abs((h >> 16) - (c >> 16)) + Math.abs((h >> 8 & 255) - (c >> 8 & 255)) + Math.abs((h & 255) - (c & 255));
+    if (c == null || Math.min(far(0x3b1016), far(0x1c3a28)) > 24 || !CBZ.carWheels || !CBZ.carWheels.swap) return; if (CBZ.carLodRestore) CBZ.carLodRestore(car); v.traverse((o) => { if (o.isMesh && o.userData && o.userData.playerWheel) CBZ.carWheels.swap(o, "sailblack"); }); }
 
   let set = null, slim = null;
   function mats(trim) {
