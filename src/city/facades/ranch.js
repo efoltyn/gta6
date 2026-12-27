@@ -112,7 +112,7 @@
       // a window box under the picture window, where somebody waters it
       if (picOn && H.wear < 2 && H.hash(0x7a21) < 0.5) {
         const y = 0.62 - 0.12, c = HP.shade(door, 0.95), P = picW * 0.46;
-        H.mb(df, picT - P, picT + P, y - 0.2, y, SK, SK + 0.22, c); H.mb(df, picT - P + 0.02, picT + P - 0.02, y, y + 0.005, SK, SK + 0.2, 0x3c2f22);
+        H.mb(df, picT - P, picT + P, y - 0.2, y, SK, SK + 0.22, c); H.mb(df, picT - P + 0.02, picT + P - 0.02, y, y + 0.014, SK, SK + 0.2, 0x3c2f22);
         if (H.free) for (let i = 0; i < 7; i++) { const t = picT + P * (-0.86 + i * 0.287), g = 0x557a3c; H.mesh.tube(H.at(df, t, y - 0.02, SK + 0.11), H.at(df, t + 0.05 * (i % 2 ? 1 : -1), y + 0.16 + 0.05 * (i % 3), SK + 0.13), 0.1, 0.03, HP.shade(g, 0.85 + 0.1 * (i % 3)), 5, 0.9); }
       }
 

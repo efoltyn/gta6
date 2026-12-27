@@ -76,10 +76,14 @@
       // ---- THE WALLS ----------------------------------------------------------------
       const corH = HP.clamp(FH * 0.24, 0.6, 1.0);            // the cornice's depth on the wall
       const wallTop = rTop + 0.05;
-      if (ST >= 2) { H.skinAll(0.55, FH - 0.05, holes, body, SK, { mat: "stucco", foot: true, eave: false }); H.skinAll(FH - 0.05, wallTop, holes, body, SK, { mat: mat, foot: false, eave: true }); }
+      if (ST >= 2) { H.skinAll(0.55, FH - 0.05, holes, H.free ? HP.shade(body, 0.7) : body, SK, { mat: "stucco", foot: true, eave: false }); H.skinAll(FH - 0.05, wallTop, holes, body, SK, { mat: mat, foot: false, eave: true }); }
       else H.skinAll(0.55, wallTop, holes, body, SK, { mat: mat, foot: true, eave: true });
-      // a channelled (rusticated) ground storey
-      for (const f of H.faces) H.courses(f, 0.45, FH - 0.2, holes, 0.36, 0.05, SK + 0.015, bodyD, { o0: SK - 0.01 });
+      // a rusticated ground storey: courses of dressed stone, the joint sunk between them
+      const cH = (FH - 0.62) / Math.max(4, Math.round((FH - 0.62) / 0.36));
+      for (const f of H.faces) {
+        if (H.free && ST >= 2) H.courses(f, 0.56 - cH, FH - 0.06, holes, cH, cH - 0.03, SK + 0.028, body, { o0: SK, alt: HP.shade(body, 0.965) });
+        else H.courses(f, 0.45, FH - 0.2, holes, 0.36, 0.05, SK + 0.015, bodyD, { o0: SK - 0.01 });
+      }
       H.foundation(holes, { top: 0.48, proj: SK + 0.07, skin: SK, col: HP.mix(HP.shade(body, 0.75), 0x8a857a, 0.4), mat: "stone", ledge: trimD });
       for (let k = 1; k < ST; k++) {
         H.belt(k * FH - 0.05, k * FH + 0.13, holes, SK + 0.07, trim);

@@ -537,7 +537,7 @@
     H.trim = function (op, o) {
       const f = op.f || H.faces[op.s];
       const sk = o.skin || 0.04, cw = o.cw != null ? o.cw : 0.11, cp = o.cp != null ? o.cp : 0.03;
-      const col = o.col, oA = sk - 0.012, oB = sk + cp, B = H.free ? H.mb : H.fb;
+      const col = o.col, oA = sk - (H.free ? 0.0015 : 0.012), oB = sk + cp, B = H.free ? H.mb : H.fb;
       const t0 = op.t0 - 0.015, t1 = op.t1 + 0.015, y0 = op.y0, y1 = op.y1, tm = (t0 + t1) / 2;
       if (cw > 0) {
         B(f, t0 - cw, t0, y0, y1, oA, oB, col);
@@ -549,9 +549,11 @@
         B(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw, oA, oB, col);
         if (H.free) B(f, t0 - cw - 0.025, t1 + cw + 0.025, y1 + 0.015 + cw, y1 + 0.033 + cw, oA, oB + 0.03, col);       // the drip cap
       } else if (head === "cap") {
-        B(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw * 1.3, oA, oB, col);
-        B(f, t0 - cw - 0.06, t1 + cw + 0.06, y1 + 0.015 + cw * 1.3, y1 + 0.075 + cw * 1.3, oA, oB + 0.06, hc);
-        B(f, t0 - cw - 0.03, t1 + cw + 0.03, y1 + 0.075 + cw * 1.3, y1 + 0.115 + cw * 1.3, oA, oB + 0.035, hc);
+        // (without a casing it is a lintel: a hand's breadth into the wall each side)
+        const x = cw || 0.1, y = y1 + 0.015 + (cw ? cw * 1.3 : 0.17);
+        B(f, t0 - x, t1 + x, y1 + 0.015, y, oA, oB, cw ? col : hc);
+        B(f, t0 - x - 0.06, t1 + x + 0.06, y, y + 0.06, oA, oB + 0.06, hc);
+        B(f, t0 - x - 0.03, t1 + x + 0.03, y + 0.06, y + 0.1, oA, oB + 0.035, hc);
       } else if (head === "ped") {
         B(f, t0 - cw, t1 + cw, y1 + 0.015, y1 + 0.015 + cw, oA, oB, col);
         H.pediment(f, tm, t1 - t0 + 2 * cw + 0.16, y1 + 0.015 + cw, oA, oB + 0.05, hc);
@@ -716,7 +718,7 @@
         for (const sv of [-1, 1]) {
           const vin = vc + sv * C, vout = vc + sv * hv0;
           if (sof != null) P(uc - uo, uc + uo, Math.min(vin, vout), Math.max(vin, vout), base - 0.03, base, sof);
-          if (fasc != null) P(uc - uo - 0.035, uc + uo + 0.035, sv > 0 ? vout : vout - 0.035, sv > 0 ? vout + 0.035 : vout, base - fH + step, base + (smooth ? 0.05 : step + 0.02), fasc);
+          if (fasc != null) P(uc - uo - 0.035, uc + uo + 0.035, sv > 0 ? vout : vout - 0.035, sv > 0 ? vout + 0.035 : vout, base - fH + step, base + (smooth ? fasciaTop(pitch) : step + 0.02), fasc);
           if (gut != null) P(uc - uo, uc + uo, sv > 0 ? vout + 0.035 : vout - 0.15, sv > 0 ? vout + 0.15 : vout - 0.035, base - 0.03, base + 0.1, gut);
         }
         res.hv = function (y) { return hv0 - (y - base) / pitch; };
@@ -758,7 +760,7 @@
           P(uc + A, uc + hu0, vc - C, vc + C, base - 0.03, base, sof);
           P(uc - hu0, uc - A, vc - C, vc + C, base - 0.03, base, sof);
         }
-        if (fasc != null) ring(fasc, 0, 0.035, base - fH + step, base + (smooth ? 0.05 : step + 0.02));
+        if (fasc != null) ring(fasc, 0, 0.035, base - fH + step, base + (smooth ? fasciaTop(pitch) : step + 0.02));
         if (gut != null) ring(gut, 0.035, 0.15, base - 0.03, base + 0.1);
         res.hv = function (y) { return hv0 - (y - base) / pitch; };
       } else if (kind === "shed") {
@@ -778,7 +780,7 @@
         }
         res.top = base + n * step;
         if (sof != null) P(uc - uo, uc + uo, R.v1, hv1, base - 0.03, base, sof);
-        if (fasc != null) P(uc - uo - 0.035, uc + uo + 0.035, hv1, hv1 + 0.035, base - fH + step, base + (smooth ? 0.05 : step + 0.02), fasc);
+        if (fasc != null) P(uc - uo - 0.035, uc + uo + 0.035, hv1, hv1 + 0.035, base - fH + step, base + (smooth ? fasciaTop(pitch) : step + 0.02), fasc);
         if (gut != null) P(uc - uo, uc + uo, hv1 + 0.035, hv1 + 0.15, base - 0.03, base + 0.1, gut);
       }
       if (smooth) slopes(put.at, R, o, { kind: kind, pitch: pitch, eave: eave, rake: rake, uc: uc, vc: vc, A: A, C: C, base: base, cp: cp,
@@ -790,9 +792,10 @@
        the line the courses climb (the deck and one lap), its butt end hangs
        3 cm past the fascia; under it the barge boards, the gable walls, the
        ridge and hip caps, the gutter. */
-    const TH = 0.07;
+    const TH = 0.07, DRIP = function (pitch) { return Math.min(0.06, 0.09 / pitch); };
+    const fasciaTop = function (pitch) { return clamp(TH - 0.012 - 0.035 * pitch, -0.03, 0.05); };
     function slopes(at, R, o, g) {
-      const mat = roofMat(o), roof = o.roof, uc = g.uc, vc = g.vc, A = g.A, C = g.C, base = g.base, pitch = g.pitch, drip = 0.03;
+      const mat = roofMat(o), roof = o.roof, uc = g.uc, vc = g.vc, A = g.A, C = g.C, base = g.base, pitch = g.pitch, drip = DRIP(pitch);
       const cap = o.ridge != null ? o.ridge : shade(roof, 0.86), fasc = o.fascia, metal = mat === "seam" || mat === "corrugated";
       const cut = function (pts) { for (const c of g.clips) { if (Math.abs(c[1]) < 1e8) pts = clipPoly(pts, c[0], c[1], c[2]); if (pts.length < 3) return null; } return pts; };
       const W = function (p) { return at(p[0], p[1], p[2]); };
@@ -1309,6 +1312,17 @@
         const back = H.faces.filter(function (f) { return f.horiz === H.df.horiz && f.s !== H.doorSide; })[0], sides = H.faces.filter(function (f) { return f.horiz !== H.df.horiz; });
         const s0 = sides[H.plan && H.plan.garage >= 0 ? (H.plan.garage === sides[0].s ? 1 : 0) : H.hash(0x3eb0) < 0.5 ? 0 : 1], s1 = s0 === sides[0] ? sides[1] : sides[0], lite = ctx.lite;
         const front = function (f) { return H.df.out * (f.span / 2 - 1.1); };          // the end of a side wall by the street
+        if (H.hash(0x3eb2) < (o.ac || 0)) {
+          // a cooler in a sleeve through the wall under a window's sill (in the sash it would stand in the glass)
+          const op = (H.openings || []).filter(function (q) { return !q.door && q.s !== H.doorSide && q.k === 0 && q.t1 - q.t0 > 0.6 && q.y0 > 0.8 && !(H.plan && H.plan.garage === q.s) && !H.busy.some(function (b) { return b.s === q.s && b.t1 > q.t - 0.5 && b.t0 < q.t + 0.5; }); })[0];
+          if (op) {
+            const f = op.f, tc = (op.t0 + op.t1) / 2, y = op.y0 - 0.56, o1 = sk + 0.3;
+            H.mb(f, tc - 0.35, tc + 0.35, y - 0.035, y + 0.415, sk, sk + 0.03, 0x9b978c);
+            H.mb(f, tc - 0.31, tc + 0.31, y, y + 0.38, sk + 0.03, o1, 0xcfccc0);
+            for (let i = 0; i < 6; i++) H.mb(f, tc - 0.27, tc + 0.27, y + 0.045 + i * 0.05, y + 0.07 + i * 0.05, o1, o1 + 0.008, 0x77766e);
+            H.busy.push({ s: f.s, t0: tc - 0.4, t1: tc + 0.4, y0: y - 0.05, y1: y + 0.45 });
+          }
+        }
         let t = H.bare(holes, s0, 0.45, 0.9, 2.3, front(s0) * 0.72);
         if (t != null) {
           const g = 0x8b9094, top = H._main ? H._main.base - 0.05 : H.rTop - 0.1;
@@ -1339,16 +1353,6 @@
         }
         t = H.bare(holes, back, 0.25, 0.4, 0.7, -back.out * back.span * 0.15);
         if (t != null && !lite) { H.mb(back, t - 0.09, t + 0.09, 0.45, 0.62, sk, sk + 0.02, 0xd8d6ce); mesh.poly([H.at(back, t - 0.08, 0.61, sk + 0.02), H.at(back, t + 0.08, 0.61, sk + 0.02), H.at(back, t + 0.08, 0.5, sk + 0.1), H.at(back, t - 0.08, 0.5, sk + 0.1)], [H.nrm(back)[0], 0.6, H.nrm(back)[2]], 0xd8d6ce); }
-        if (o.ac !== false && H.hash(0x3eb2) < (o.ac || 0)) {
-          // a window unit in a side window, propped, with what it has dripped
-          const op = (H.openings || []).filter(function (q) { return !q.door && q.s !== H.doorSide && q.k === 0 && q.t1 - q.t0 > 0.6 && q.y0 > 0.55; })[0];
-          if (op) {
-            const f = op.f, tc = (op.t0 + op.t1) / 2, y = op.y0 + 0.03;
-            H.mb(f, tc - 0.29, tc + 0.29, y, y + 0.38, 0, sk + 0.32, 0xcfccc0);
-            for (let i = 0; i < 5; i++) H.mb(f, tc - 0.26, tc + 0.26, y + 0.05 + i * 0.062, y + 0.075 + i * 0.062, sk + 0.32, sk + 0.327, 0x77766e);
-            H.mb(f, tc - 0.02, tc + 0.02, y - 0.3, y, sk, sk + 0.28, 0x8a8a84);
-          }
-        }
       });
     };
 
@@ -1469,7 +1473,7 @@
         if (kind === "ped") H.pediment(f, 0, 2 * (hw + cw + 0.08), top + 0.4, oA, sk + pp + 0.08, o.cap != null ? o.cap : col, 0.24);
         if (H.free && kind !== "casing") for (const sg of [-1, 1]) for (const u of [0.28, 0.5, 0.72]) {
           // fluted
-          const t = sg * hw + sg * cw * u; H.mb(f, t - 0.012, t + 0.012, 0.32, top - 0.22, sk + pp, sk + pp + 0.0025, shade(col, 0.74), "side");
+          const t = sg * hw + sg * cw * u; H.mb(f, t - 0.012, t + 0.012, 0.32, top - 0.22, sk + pp, sk + pp + 0.006, shade(col, 0.74), "side");
         }
         if (kind === "fan") {
           // a semicircular fanlight head over the door (stepped), with radiating bars

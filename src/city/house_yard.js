@@ -716,19 +716,28 @@
         sprig([x + d[0] * r * 0.86, y0 + h * (kind === "column" ? 0.14 + 0.8 * v : 0.42 + 0.5 * v), z + d[2] * r * 0.86], d, r * (kind === "ball" ? 0.24 : 0.38) * (0.7 + 0.6 * l), g, 0.8 + 0.6 * l, l);
       }
     };
-    // chain link: galvanised posts, a top rail, the mesh as a few wires
+    // chain link: galvanised posts with caps, a top rail, a bottom wire, and the mesh drawn coarse, its wires at 45 degrees
     const chain = function (t0, a0, t1, a1, H) {
       const L = Math.hypot(t1 - t0, a1 - a0);
       if (L < 0.6) return;
       const n = Math.max(1, Math.ceil(L / 2.4));
       const P = function (k) { return W(t0 + (t1 - t0) * k, a0 + (a1 - a0) * k); };
-      for (let i = 0; i <= n; i++) { const q = P(i / n); K.cylY(A.paint, q[0], y0 - 0.1, q[1], 0.028, 0.028, H + 0.15, 6, COL.galv, { ao: y0, open: true }); }
+      for (let i = 0; i <= n; i++) { const q = P(i / n), r = i % n ? 0.024 : 0.036; K.cylY(A.paint, q[0], y0 - 0.1, q[1], r, r, H + 0.14, 6, COL.galv, { ao: y0 }); }
       const s = P(0), e = P(1);
       K.rod(A.paint, s[0], y0 + H, s[1], e[0], y0 + H, e[1], 0.02, 5, COL.galv, { open: true });
       const WIRE = K.shade(COL.galv, 0.8);
-      for (const hh of [0.08, H * 0.35, H * 0.66]) leaf2(A.paint, t0, a0, t1, a1, y0 + hh - 0.007, y0 + hh + 0.007, WIRE);
-      const m = Math.max(2, Math.round(L / 0.6)), ut = (t1 - t0) / L * 0.007, ua = (a1 - a0) / L * 0.007;
-      for (let i = 1; i < m; i++) { const k = i / m, qt = t0 + (t1 - t0) * k, qa = a0 + (a1 - a0) * k; leaf2(A.paint, qt - ut, qa - ua, qt + ut, qa + ua, y0 + 0.05, y0 + H, WIRE); }
+      leaf2(A.paint, t0, a0, t1, a1, y0 + 0.05, y0 + 0.062, WIRE);
+      const m = Math.max(2, Math.round(L / (H < 1.3 ? 0.3 : 0.5))), h0 = 0.05, h1 = H - 0.01, lean = (h1 - h0) / L, w = 0.0045 / L;
+      const at = function (k, y) { const q = P(k); return new K.V3(q[0], y0 + y, q[1]); };
+      for (const e of [1, -1]) for (let i = Math.floor(-lean * m); i < m; i++) {
+        // up and along at 45 degrees, cut off where the run ends
+        let a = i / m, ya = h0, b = a + lean, yb = h1;
+        if (a < 0) { ya = h0 - a * L; a = 0; }
+        if (b > 1) { yb = h1 - (b - 1) * L; b = 1; }
+        if (yb - ya < 0.05) continue;
+        const u = e > 0 ? a : 1 - a, v = e > 0 ? b : 1 - b, A1 = at(u - w, ya), B1 = at(u + w, ya), C1 = at(v + w, yb), D1 = at(v - w, yb);
+        K.quad(A.paint, A1, B1, C1, D1, WIRE, {}); K.quad(A.paint, B1, A1, D1, C1, WIRE, {});
+      }
       const c = W(Math.min(t0, t1) - 0.04, Math.min(a0, a1) - 0.04), d = W(Math.max(t0, t1) + 0.04, Math.max(a0, a1) + 0.04);
       K.addCol(Math.min(c[0], d[0]), Math.max(c[0], d[0]), Math.min(c[1], d[1]), Math.max(c[1], d[1]), y0, y0 + H, "fence");
     };
@@ -846,8 +855,6 @@
           solid(Math.min(side, side + sg * 0.6), Math.max(side, side + sg * 0.6), y0, y0 + 0.92, gBack + 1.2, gBack + 3.4, "bench");
         }
       }
-      // a coach lamp beside the door
-      bx(A.paint, g1 + (p.gs > 0 ? -0.6 : 0.1), g1 + (p.gs > 0 ? -0.5 : 0.2), y0 + 1.7, y0 + 2.0, gFront, gFront + 0.06, COL.steelDark, {});
       // its outside is the house's own carpentry: the same boards on the same foundation, a gable whose end faces the street
       const HP = CBZ.HOUSE_PARTS, F = CBZ.FACADE_F;
       let dressed = false;
@@ -880,6 +887,14 @@
             H.mb(df, h.t0, h.t1, dh + 0.04, dh + 0.17, SK, SK + 0.035, pal.trim);
             H.mb(df, h.t0 - 0.16, h.t1 + 0.16, dh + 0.17, dh + 0.2, SK, SK + 0.07, pal.trim);
           }
+          {
+            // a lantern on the outer pier: its back plate, its glass under a cap
+            const o = (p.gs > 0 ? -1 : 1) * sg, t = o * (Math.max.apply(null, holes.map(function (h) { return o * (o > 0 ? h.t1 : h.t0); })) + 0.245), bl = 0x24272b;
+            H.mb(df, t - 0.05, t + 0.05, 1.76, 2.06, SK, SK + 0.02, bl);
+            H.mb(df, t - 0.012, t + 0.012, 2.02, 2.04, SK + 0.02, SK + 0.13, bl);
+            H.mb(df, t - 0.045, t + 0.045, 1.8, 1.975, SK + 0.075, SK + 0.165, 0xe6d6a4);
+            H.mb(df, t - 0.065, t + 0.065, 1.975, 2.0, SK + 0.055, SK + 0.185, bl); H.mb(df, t - 0.055, t + 0.055, 1.78, 1.8, SK + 0.065, SK + 0.175, bl);
+          }
           if (flat) {
             for (const f of H.faces) { const e = f.span / 2 + (f.horiz ? SK + 0.03 : 0); H.fb(f, -e, e, top, top + 0.06, -0.2, SK + 0.03, stone ? pal.body : pal.trim); }
             H.ab(-H.W / 2 + 0.1, H.W / 2 - 0.1, gh, gh + 0.06, -H.D / 2 + 0.1, H.D / 2 - 0.1, 0x6f6c66);
@@ -904,8 +919,17 @@
       // a carport: four posts and a tin roof over the head of the drive
       const c0t = dC - driveHalf + 0.1, c1t = dC + driveHalf - 0.1, ca0 = hA1 - 0.2, ca1 = hA1 + 4.4;
       for (const tt of [c0t, c1t]) for (const aa of [ca0 + 0.1, ca1 - 0.1]) { const q = W(tt, aa); K.cylY(A.paint, q[0], y0, q[1], 0.05, 0.05, 2.3, 6, COL.galv, { ao: y0 }); solid(tt - 0.06, tt + 0.06, y0, y0 + 2.3, aa - 0.06, aa + 0.06, "post"); }
-      bx(A.paint, c0t - 0.25, c1t + 0.25, y0 + 2.3, y0 + 2.38, ca0 - 0.2, ca1 + 0.3, COL.roofTin, {});
-      bx(A.paint, c0t - 0.25, c1t + 0.25, y0 + 2.2, y0 + 2.3, ca1 + 0.22, ca1 + 0.3, K.shade(COL.roofTin, 0.7), {});
+      // two plates, three purlins across them, corrugated sheet laid with a fall to the street
+      for (const tt of [c0t, c1t]) bx(A.wood, tt - 0.05, tt + 0.05, y0 + 2.2, y0 + 2.31, ca0 - 0.1, ca1 + 0.1, COL.timberGrey, {});
+      for (const k of [0.02, 0.5, 0.98]) { const a = ca0 + (ca1 - ca0) * k; bx(A.wood, c0t - 0.2, c1t + 0.2, y0 + 2.31, y0 + 2.37, a - 0.04, a + 0.04, COL.timberGrey, {}); }
+      const hiY = y0 + 2.46, loY = y0 + 2.38, e0 = c0t - 0.28, e1 = c1t + 0.28, b0 = ca0 - 0.2, b1 = ca1 + 0.35;
+      const V = function (t, a, y) { const q = W(t, a); return [q[0], y, q[1]]; }, v3 = function (v, dy) { return new K.V3(v[0], v[1] + dy, v[2]); };
+      let q4 = [V(e0, b1, loY), V(e1, b1, loY), V(e1, b0, hiY), V(e0, b0, hiY)];
+      if ((q4[1][2] - q4[0][2]) * (q4[3][0] - q4[0][0]) - (q4[1][0] - q4[0][0]) * (q4[3][2] - q4[0][2]) < 0) q4 = [q4[1], q4[0], q4[3], q4[2]];
+      K.quad(A.paint, v3(q4[0], 0), v3(q4[1], 0), v3(q4[2], 0), v3(q4[3], 0), COL.roofTin, {});
+      K.quad(A.paint, v3(q4[1], -0.02), v3(q4[0], -0.02), v3(q4[3], -0.02), v3(q4[2], -0.02), K.shade(COL.roofTin, 0.6), {});
+      const d4 = function (a, b) { return [b[0] - a[0], b[1] - a[1], b[2] - a[2]]; };
+      if (SK) SK.quad(skHost, [q4[0][0], q4[0][1] + 0.01, q4[0][2]], d4(q4[0], q4[1]), d4(q4[0], q4[3]), SK.MAT.corrugated, hexOf(COL.roofTin), { wear: Math.max(1, pal.wear | 0) });
     }
     const garageRawCols = K.out.colliders.slice(gc0);
     const gBuf = { p: [], n: [], c: [] };
