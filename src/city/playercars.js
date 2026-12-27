@@ -1556,7 +1556,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     };
     const z0 = d.z0 + 0.026, z1 = d.z1 - 0.030;
     cardOf(A, R, side, z0, z1, D.y0 + 0.035, D.belt - 0.006, (z, y) => Math.max(lim + 0.062, skin(z, y) - 0.001), { row: d.row, rest: 0.046, a0: d.row ? 0.20 : 0.10, a1: d.row ? 0.72 : 0.62 });
-    A.put(dk, (p) => (p.y > D.belt - 0.01 ? R.doorTop : R.door));
+    A.put(dk, (p) => (p.z < z0 - 0.004 || p.z > z1 + 0.004 || p.y < D.y0 + 0.02 ? DARK : p.y > D.belt - 0.01 ? R.doorTop : R.door));      // (its edges black: they are what a shut line shows)
     for (const g of more || []) A.put(g, DARK);
     for (let i = 0; i < A.P.length; i += 3) { A.P[i] -= D.hx; A.P[i + 2] -= d.z1; }
     return bakeCabin(A);
