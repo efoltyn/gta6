@@ -426,7 +426,8 @@
   let _tex = null, _mat = null, _plain = null, _print = null;
   function tex() {
     if (_tex) return _tex;
-    _tex = CBZ.lazyCanvasTexture(W, H, paint, { name: "screens" });
+    if (CBZ.lazyCanvasTexture) _tex = CBZ.lazyCanvasTexture(W, H, paint, { name: "screens" });
+    else { const c = document.createElement("canvas"); c.width = W; c.height = H; const it = paint(c.getContext("2d")); while (!it.next().done); _tex = new THREE.CanvasTexture(c); }      // (a page of its own, without core/texfree.js)
     _tex.colorSpace = THREE.SRGBColorSpace; _tex.generateMipmaps = true; _tex.minFilter = THREE.LinearMipmapLinearFilter; _tex.magFilter = THREE.LinearFilter;
     try { const R = CBZ.renderer; if (R && R.capabilities) _tex.anisotropy = Math.min(8, R.capabilities.getMaxAnisotropy()); } catch (e) {}
     return _tex;
