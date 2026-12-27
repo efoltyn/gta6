@@ -520,6 +520,7 @@
     colAdd(d); losSet(d, true);
     d.setOpen = function (v, quiet) {
       v = !!v;
+      if (v && d.wedged && !d.blown) return d.open;                    // tied shut from the other side
       if (v === d.open) { if (!v) d.pending = false; return v; }
       if (v && !d.blown && !interlockClear(d)) {
         // THE INTERLOCK: the out door will not release while the inner door
@@ -570,6 +571,9 @@
       set: function (v) { d._by = "player"; d.setOpen(v); d._by = null; return d.open === !!v; },
       // a body's hand (systems/bodydoors.js): never books the port alarm
       npcSet: function (v) { d.setOpen(v); return d.open === !!v; },
+      // systems/prisonriot.js: its handles lashed together, and a pull at them (0..1 of a hand's width)
+      wedge: function (v) { d.wedged = !!v; }, wedged: function () { return !!d.wedged; }, home: function () { return !d.open && d.t <= 0.001; },
+      jolt: function (k) { if (!d.open && !d.blown && d.t <= 0.001) d.set.set(k * 0.05); },
     });
     doors.push(d);
     return d;
@@ -704,7 +708,7 @@
     for (let i = 0; i < doors.length; i++) {
       const d = doors[i];
       if (d.blown && CBZ.breachClearBlown) CBZ.breachClearBlown("door:" + d.id);
-      d.blown = false; d.pending = false; d._by = null;
+      d.blown = d.wedged = false; d.pending = false; d._by = null;
       for (const p of d.pivots) p.visible = true;
       d.t = 0; d.openT = 0;
       d.set.set(0);

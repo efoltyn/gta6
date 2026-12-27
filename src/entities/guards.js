@@ -1518,6 +1518,7 @@
     // (what he does at the end of a leg: systems/officers.js)
     if (CBZ.officers && CBZ.officers.postStep(g, dt)) { noteState(g, "patrol"); updateFlashlight(g, dt); return true; }
     const wps = g.waypoints;
+    if (g._scan && lookRound(g, dt)) { noteState(g, "patrol"); updateFlashlight(g, dt); return true; }
     if (!wps || !wps.length) { noteState(g, "patrol"); stand(g, dt); updateFlashlight(g, dt); return true; }
     if (g.wi >= wps.length || g.wi < 0) g.wi = 0;
     const wp = wps[g.wi];
@@ -1535,6 +1536,20 @@
       g._returning = false;
     }
     updateFlashlight(g, dt);
+    return true;
+  }
+
+  /* A LOOK ROUND, mid-round (systems/difficulty.js says when): he stops, looks
+     over one shoulder, comes further round for the other, and walks on. The
+     head goes first and the body follows it only as far as it has to. */
+  function lookRound(g, dt) {
+    const S = g._scan, k = ((CBZ.game.elapsed || 0) - S.at) / S.dur;
+    if (!(k >= 0 && k < 1) || g._returning) { g._scan = null; return false; }
+    const first = k > 0.14 && k < 0.44, second = k >= 0.50 && k < 0.88;
+    const yaw = S.yaw + S.side * (first ? 0.35 : second ? -0.75 : 0), eye = S.yaw + S.side * (first ? 1.25 : second ? -1.65 : 0), p = g.group.position;
+    stand(g, dt);
+    faceTo(g, p.x + Math.sin(yaw) * 6, p.z + Math.cos(yaw) * 6, 0.0001, dt);
+    lookAtPoint(g, p.x + Math.sin(eye) * 6, p.z + Math.cos(eye) * 6);
     return true;
   }
 
@@ -1788,6 +1803,7 @@
     if (navOn()) CBZ.navGrid.frame(2, 1.5);
     auditPre();
     for (const g of CBZ.guards) {
+      if (g._borne) continue;                                           // a dead officer on the litter (systems/prisonmedics.js)
       if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(g)) continue;   // a body a verb holds is the verb's
       if (CBZ.climb && CBZ.climb.owns(g)) continue;                     // a body on a ladder is the ladder's (systems/climb.js)
       if (CBZ.towerWatch && CBZ.towerWatch.owns(g, dt)) continue;      // an officer on his tower post (entities/towerwatch.js)

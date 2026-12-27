@@ -32,7 +32,8 @@
      keys    {x,y,z, nx,nz, onTurn}   the ring off the belt, a key in a lock
      mug     {}                       a mug of coffee: he drinks as he stands
      log     {x,y,z, secs}            pen to the page of a book on a desk
-     shield  {}                       riot shield on the left arm: s.tap()
+     shield  {}                       riot shield on the left arm: s.tap(); s.brace,
+                                      s.low (carried), s.kick 1..0 (into somebody)
    Any act may carry opts.keep(actor): the frame it is false he lets go.
    ============================================================ */
 (function () {
@@ -510,11 +511,11 @@
       begin(S) { S.o3 = take("shield"); S.up = 0; S.tk = 0; S.tap = function () { S.tk = 0.34; S.hit = false; }; },
       step(S, dt) {
         const ch = S.ch, m = upm(ch), sh = shoulderY(ch), O = S.o3, run = (ch._abSpd || 0) > 2.6;
-        S.up = ease(S.up, run ? 0 : 1, 6, dt); const k = S.up, bob = Math.sin((ch.phase || 0) * 2) * 0.010 * m;
+        S.up = ease(S.up, run || S.low ? 0 : 1, 6, dt); const k = S.up, bob = Math.sin((ch.phase || 0) * 2) * 0.010 * m;
         if (S.tk > 0) { S.tk -= dt; if (S.tk < 0.17 && !S.hit) { S.hit = true; if (CBZ.worldSfx) CBZ.worldSfx("thud", S.a.group.position.x, S.a.group.position.z, { ref: 9, volume: 0.8, gap: 0.05 }); } }
         carry(ch, O);
         const y = sh - (0.30 - 0.02 * k) * m;
-        O.position.set((0.17 - 0.07 * k) * m, y + bob, frontZ(ch, 0, y) + (0.20 + 0.06 * k) * m);
+        O.position.set((0.17 - 0.07 * k) * m, y + bob, frontZ(ch, 0, y) + (0.20 + 0.06 * k + 0.16 * Math.sin(Math.PI * Math.min(1, S.kick || 0))) * m);
         O.quaternion.setFromEuler(_e.set(-0.10 + (S.brace ? 0.08 : 0), 0.18 * (1 - k) + 0.05, 0));
         ch.body.updateWorldMatrix(true, true);
         O.localToWorld(_p.set(0, 0, 0)); _n.set(1, 0, 0).transformDirection(O.matrixWorld); _f.set(0, 0.1, 1).transformDirection(O.matrixWorld);

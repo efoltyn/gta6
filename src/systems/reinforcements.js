@@ -17,6 +17,10 @@
    move they stand there a while, march back, hang it all up and go back to
    their rounds.
 
+   A riot (prisonriot.js) has a line of its own that knows how to open a door
+   with twenty mattresses behind it. The team is what it is made of: they dress,
+   march up, and fall in there (handOver).
+
    They are the same men the whole way (the roster never grows). The yard law
    (brain_prison.js) does the cuffing; an officer who sees YOU and has cause
    breaks off, drops his shield and comes after you like any other.
@@ -44,6 +48,7 @@
 
   // ---------------------------------------------------------------- HIS GEAR
   function kit(g, on) {
+    if (!on && CBZ.riotKit) CBZ.riotKit.shield(g, false);
     if (!!g._reinf === !!on) return;
     g._reinf = !!on; if (CBZ.prisonOutfitSyncNow) { try { CBZ.prisonOutfitSyncNow(); } catch (e) {} }
   }
@@ -64,12 +69,14 @@
   /* why: "riot" (at the middle of it) or "you" (where whoever is after you
      last had you). Somebody who is there has to say it, and be heard. */
   function where(why) {
+    const z = CBZ.prisonRiot && CBZ.prisonRiot.at(); if (why === "riot" && z) return z;
     if (why === "riot") { const b = CBZ.lawBrawl && CBZ.lawBrawl(); return b && b.n >= b.riot ? { x: b.x, z: b.z } : null; }
     let best = null, t = -1;
     for (const g of CBZ.guards || []) if (g && !g.dead && g.lkAt != null && g.lkAt > t && g.hunt > 0) { t = g.lkAt; best = g; }
     return best ? { x: best.lkX, z: best.lkZ } : null;
   }
   function cause() {
+    if (CBZ.prisonRiot && CBZ.prisonRiot.at()) return "riot";
     const b = CBZ.lawBrawl && CBZ.lawBrawl(); if (b && b.n >= b.riot) return "riot";
     const w = CBZ.lawSerious && CBZ.lawSerious(); if ((w === "weapon" || w === "killing") && !(CBZ.lawStandDown && CBZ.lawStandDown()) && where("you")) return "you";
     return null;
@@ -259,6 +266,12 @@
     return any;
   }
 
+  // they fall in with the officers who are there (prisonriot.js), in what they have on; hangUp() has it back when it is over
+  function handOver() {
+    const men = S.men.slice(); S = null; cool = COOL;
+    for (const m of men) { m.done = true; const g = m.g; if (g._job && g._job.kind === "squad") g._job = null; g._squad = null; CBZ.prisonRiot.join(g, !m.lead); }
+  }
+
   // ---------------------------------------------------------------- THE FIVE OF THEM
   function state(n) { S.st = n; S.t = 0; S.quiet = 0; }
   function clear(ax, az, bx, bz) { const V = CBZ.verbs; return !(V && V.lineBlocked && V.lineBlocked(ax, 0.9, az, bx, bz)); }
@@ -278,6 +291,7 @@
     const looked = (S.ck = (S.ck || 0) - dt) <= 0;
     if (looked) { S.ck = 0.5; S.why0 = cause(); const w = where(S.why); if (w) { S.at.x = w.x; S.at.z = w.z; } if (S.why0) S.quiet = 0; }
     if (!S.why0) S.quiet += dt;
+    if (CBZ.prisonRiot && CBZ.prisonRiot.at() && st !== "muster" && !S.home && D(pos(front), S.at) < 17) { handOver(); return; }
     if (st === "muster") {
       const ready = men.filter((m) => m.ph === "ready").length;
       if (S.quiet > 14 && ready === men.length) { S.home = true; state("back"); men.forEach((m) => ph(m, "")); return; }        // (it is over before they are dressed)
@@ -375,7 +389,7 @@
   if (CBZ.onPrisonDown) CBZ.onPrisonDown(function () { S = null; calling = null; });
 
   CBZ.reinforcements = {
-    get count() { return S ? S.men.length : 0; }, get capacity() { return SIZE; },
+    get count() { return S ? S.men.length : 0; }, get capacity() { return SIZE; }, coming: function () { return !!(calling || S && !S.home); }, letFall: letFall,
     live: function () { return S; }, call: function (x, z, why) { return call(why || "riot", { x: x, z: z }); }, reset: reset,
   };
 })();
