@@ -90,14 +90,24 @@
   }
   // how cold it is, 0..1: the south faces over the village the least
   const coldAt = (x, z) => 0.86 + 0.10 * sm(-1650, -3300, z);
-  /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley, thinning out over sixty metres and more in
-     a wandering edge, and into patches where the slope runs out on the valley floor: a white strip down a green hill is a carpet, and
-     off it one rode on grass. */
-  const hill = (x, z) => 1 - sm(85, 170, hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)) + 46 * (N(x, z, 60, 93) - 0.5));
-  // how much snow a place is given, however steep it is; h: metres over the plate
+  /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley: a white strip down a green hill is a
+     carpet, and off it one rode on grass. Away from the run it has holes, then it is patches; longest it lies in the hollows.
+     So it goes toward the valley floor as well, but for the ground beside the run. 1 all snow .. 0 none; h: metres over the plate */
+  function hill(x, z, h, flow) {
+    const off = hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)); if (off > 270 || h < 0.3) return 0;
+    const wide = 1 - sm(40, 200, off + 100 * (N(x, z, 90, 93) - 0.5) + 44 * (N(x, z, 31, 94) - 0.5) - 60 * flow), n = 26 * (N(x, z, 44, 97) - 0.5) + 12 * (N(x, z, 14, 92) - 0.5), beside = exp(-Math.pow(max(0, off - 14) / 26, 2));
+    return min(wide, max(sm(-2, 27, h + n + 14 * flow), 0.9 * beside)) * sm(0.3, mix(4.5, 1.2, beside), h);
+  }
+  // the wood stands in groves with bays and glades between them, wider apart the higher it climbs, and on the ski hill
+  function stands(X, Z) {
+    const x = X - DX, z = Z - DZ, h = relief(X, Z), wide = 0.10 * sm(60, 150, h) + 0.03 * sm(0.25, 0.7, hill(x, z, h, 0));
+    return sm(0.39, 0.50, 0.6 * N(x, z, 170, 101) + 0.28 * N(x, z, 64, 102) + 0.12 * N(x, z, 23, 103) - wide);
+  }
+  // how much snow a place is given, however steep it is. (It thins out in patches before the range ends: the plain has none)
   function given(x, z, h, gx, gz, flow, cold) {
-    const on = hill(x, z) * sm(0.5, 9, h + 12 * (N(x, z, 27, 94) - 0.5) + 5 * (N(x, z, 9, 92) - 0.5)), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
-    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return max(on, sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
+    const on = hill(x, z, h, flow), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
+    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l, foot = sm(0.4, 7, h) * sm(2, 30, h + 26 * (N(x, z, 60, 98) - 0.5) + 14 * (N(x, z, 19, 99) - 0.5));
+    return max(on, foot * sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
   }
   const SPEC = { x0: X0 - 10, z0: Z0 - 10, w: 3220, d: 3140, salt: 47, tilt: beds,
     lift(x, z, o) {
@@ -110,7 +120,7 @@
     },
     snow(x, z, h, gx, gz, flow) {
       const g = given(x, z, h, gx, gz, flow, coldAt(x, z)); if (!g) return 0; const l = hypot(gx, gz) + 1e-4;
-      return max(g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5))), hill(x, z) * (1 - 0.75 * sm(0.34, 0.56, 1 - 1 / hypot(1, l))));
+      return max(g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5))), hill(x, z, h, flow) * (1 - 0.75 * sm(0.34, 0.56, 1 - 1 / hypot(1, l))));
     } };
   /* THE RUN AND THE LIFT ARE LAID INTO IT. The run comes down a wide spur of snow off the col; beside it the ground may stand no
      higher than a skier can see over. The line of the lift is cleared under its cable. */
@@ -135,7 +145,7 @@
   function sign(lots) {
     if (!C.bakeSig) return null;
     const g = []; for (let z = Z0; z < Z0 + G.d; z += 160) for (let x = X0; x < X0 + G.w; x += 160) { SPEC.lift(x, z, OUT); g.push(OUT.up, OUT.hard, OUT.line, room(x, z)); }
-    return C.bakeSig("mercy-ground|2|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
+    return C.bakeSig("mercy-ground|4|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
   }
   const OUT = { h: 0, rock: 0, scree: 0, flow: 0, snow: 0, up: 0, hard: 0, near: 0, bed: 0, line: 0 };
   function* carve(lots) {
@@ -147,7 +157,7 @@
       for (let j = 0; j < NZ; j++) {
         for (let i = 0; i < NX; i++) {
           const x = X0 + i * FINE, z = Z0 + j * FINE, k = j * NX + i, r = room(x, z); if (r < -60) { REL[k] = -14; continue; }
-          let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z); if (d < f[4]) on *= sm(0, f[4], d); } h *= on;
+          let on = 1; R.at(x, z, OUT); let h = works(x, z, OUT.h); for (const f of level) { const d = off(f, x, z); if (d < f[4]) on *= sm(0, f[4], d); } on = max(on, (1 - sm(RUN.half + 2, RUN.half + mix(20, 70, sm(-1330, -1410, z)), abs(x - runX(z)))) * sm(-1254, -1276, z)); h *= on;
           REL[k] = h > 0.6 || r > 25 ? h : mix(h, max(-14, min(-0.4, r * 0.22)), 1 - sm(0.05, 0.6, h));                      // (where it ends it goes on under the plate)
           G.snow[k] = 255 * OUT.snow * on; if (!((i | j) & 1)) { const e = (j >> 1) * HX + (i >> 1); G.scree[e] = 255 * OUT.scree * on; G.flow[e] = 255 * OUT.flow * on; }
         }
@@ -169,7 +179,7 @@
 
   // ---- the picture --------------------------------------------------------------
   // what grows on it is the country's own turf (world/textures_surface.js), so that one cannot see where the plate ends and it begins
-  const TURF = C.GROUND_TURF_GLSL && C.GRASS_GRAIN_GLSL ? "diffuseColor.rgb*=mix(vec3(1.0),groundTurf(lp.xz,eye,1.0)*grassGrainTint(grassGrain(lp.xz,eye)),smoothstep(0.88,1.22,diffuseColor.g/max(diffuseColor.r,1e-4)));" : "";
+  const TURF = C.GROUND_TURF_GLSL ? "diffuseColor.rgb*=mix(vec3(1.0),groundTurf(lp.xz,eye,1.0),smoothstep(0.88,1.22,diffuseColor.g/max(diffuseColor.r,1e-4)));" : "";
   let LAND = null;
   const snowAt = (x, z) => { const i = Math.round((x - G.x0) / FINE), j = Math.round((z - G.z0) / FINE); return G.snow && i >= 0 && j >= 0 && i < NX && j < NZ ? G.snow[j * NX + i] / 255 : 0; };
   function* lay(root) {
@@ -179,16 +189,16 @@
     const PISTE = { pts, cum, half: RUN.half + 1 }, run = L.run(PISTE), here = (x, z) => relief(x, z); if (C.snowLook) C.snowLook.groom("mercy", PISTE);
     LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 165 },
       coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.86+0.10*smoothstep(${(1650 - DZ).toFixed(1)},${(3300 - DZ).toFixed(1)},-lp.z))`,
-      hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF,
-      ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, uniforms: Object.assign({ uGrassGrain: { value: C.grassGrain ? C.grassGrain() : null } }, LAND.shade.uniforms), decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" + (C.GRASS_GRAIN_GLSL || "") + "\n" }),
+      hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF, grows: stands,
+      ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, blades: 1, uniforms: LAND.shade.uniforms, decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" }),
       air(m, own) {
-        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-3" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
+        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-4" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
       } });
     // its colour: the country's at the foot, drier and browner the higher it lies
     const high = [new THREE.Color(0x6d6c4a), new THREE.Color(0x6b665a)], low = new THREE.Color(0x5b6b43), t = new THREE.Color();
     yield* LAND.lay(root, {}, (col, x, z) => {
       const h = here(x, z), n = N(x, z, 90, 95); if (C.countryToneAt && C.countryToneAt(x, z, t)) col.copy(t).convertLinearToSRGB(); else col.copy(low);
-      col.lerp(high[0], 0.85 * sm(14, 110, h + 50 * (n - 0.5) + 24 * (N(x, z, 33, 96) - 0.5))).lerp(high[1], sm(120, 260, h)); return 0;
+      col.lerp(high[0], 0.85 * sm(14, 110, h + sm(3, 40, h) * (50 * (n - 0.5) + 24 * (N(x, z, 33, 96) - 0.5)))).lerp(high[1], sm(120, 260, h)); return 0;
     });
     C.countryToneAt = null; M.look = LAND.look; M.shade = LAND.shade;
   }
@@ -199,7 +209,9 @@
      from near to far (world/treelod.js). list: [{ x, y, z, h }]. o.solid: one cannot walk through it, o.site: world/treeaudit.js */
   function* plant(root, name, list, o) {
     const K = C.vegetationKit, n = list.length; o = o || {}; if (!K || !n) return;
-    const leaf = K.leaves(K.geometry("conifer-spire")), bole = new THREE.InstancedMesh(K.geometry("conifer-wood"), K.material("conifer-wood"), n), crown = new THREE.InstancedMesh(leaf.geometry, leaf.material, n);
+    // (a slope in the mountain's shade has its firs in it)
+    const shady = (m, was) => { const own = was.onBeforeCompile, key = was.customProgramCacheKey; m.onBeforeCompile = function (sh, r) { own.call(this, sh, r); LAND.shade.foot(sh); }; m.customProgramCacheKey = function () { return key.call(this) + "|mercy-shade"; }; m.userData = Object.assign({}, was.userData, { shady: true }); return m; }, lit = (m) => (LAND ? shady(m.clone(), m) : m);
+    const leaf = K.leaves(K.geometry("conifer-spire")), bole = new THREE.InstancedMesh(K.geometry("conifer-wood"), lit(K.material("conifer-wood")), n), crown = new THREE.InstancedMesh(leaf.geometry, lit(leaf.material), n);
     const cB = new Float32Array(n * 3), cC = new Float32Array(n * 3), feet = [], m = new THREE.Matrix4(), q = new THREE.Quaternion(), p = new THREE.Vector3(), s = new THREE.Vector3(), Y = new THREE.Vector3(0, 1, 0), col = new THREE.Color(), L = C.forestLook;
     const box = (g) => { if (!g.boundingBox) g.computeBoundingBox(); return g.boundingBox; }, boxes = [box(bole.geometry), box(crown.geometry)];
     const part = (P, b) => C.treeAabbPush(P, m, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z);
@@ -209,7 +221,7 @@
       q.setFromAxisAngle(Y, H(x, z, 0x92) * 2 * PI);
       m.compose(p.set(x, under - 0.3, z), q, s.set(w, (y + h * 0.97 - under + 0.3) / 28, w)); bole.setMatrixAt(i, m); if (P) part(P, boxes[0]);
       m.compose(p.set(x, y + h * 0.05, z), q, s.set(r, h * 0.95 / 23, r)); crown.setMatrixAt(i, m); if (P) { part(P, boxes[1]); C.treeRegisterTree(o.site, under, P); }
-      const white = 0.34 * snowAt(x, z); if (L) { L.tint(col, x, z, { conifer: true, closure: 0.8, alt: cl(h < 12 ? 1 : 0.4), sun: 0.5, site: "mountain" }); } else col.setRGB(0.13, 0.30, 0.22);
+      const white = 0.34 * snowAt(x, z); if (L) { L.tint(col, x, z, { conifer: true, closure: 0.8, alt: cl(h < 12 ? 1 : 0.4), sun: 0.5, site: "mountain" }); col.r *= 1.5; col.g *= 0.62; } else col.setRGB(0.13, 0.30, 0.22);      // (a dark, dull green up here)
       cC.set([mix(col.r, 0.62, white), mix(col.g, 0.68, white), mix(col.b, 0.74, white)], i * 3);
       if (L) L.bark(col, x, z, { conifer: true }); else col.setRGB(0.26, 0.21, 0.17); cB.set([col.r, col.g, col.b], i * 3);
       feet.push(x, y, z, max(1.2, r * 3.15 * 0.9), 0);
@@ -218,14 +230,15 @@
     bole.instanceColor = new THREE.InstancedBufferAttribute(cB, 3); crown.instanceColor = new THREE.InstancedBufferAttribute(cC, 3); crown.customDepthMaterial = K.depthMaterial("conifer-spire") || undefined;
     for (const [I, k] of [[bole, "boles"], [crown, "crowns"]]) { I.name = name + "-" + k; I.castShadow = true; I.receiveShadow = true; I.frustumCulled = false; I.userData.sceneryScale = true; I.userData.forestBelt = name; root.add(I); }
     yield;
-    if (C.treeLod) C.treeLod.adopt({ parts: [{ im: bole, slot: 1, mid: K.midGeometry("conifer-wood") }, { im: crown, slot: 0 }], name, key: "mercy-firs", root, size: 256 });
+    const far = C.treeLod && C.treeLod.adopt({ parts: [{ im: bole, slot: 1, mid: K.midGeometry("conifer-wood") }, { im: crown, slot: 0 }], name, key: "mercy-firs", root, size: 256 }), fm = far && far.imp && far.imp.material;
+    if (fm && LAND && !fm.userData.shady) shady(fm, fm).needsUpdate = true;
     if (C.treeFoot) C.treeFoot.add(root, feet, { name, heightAt: height, fogScale: 0.08 });
   }
   /* THE WOOD OF THE RANGE, where the picture has it painted: thick at the foot, small and far apart toward the line where it ends.
      None on the run, under the lift's cable, and where clear(x, z) says so. */
   function* wood(root, clear) {
     if (!LAND) return 0;
-    const step = (C.deviceClass === "phone" ? 17 : 13) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
+    const step = (C.deviceClass === "phone" ? 14 : 10.5) / Math.sqrt(max(0.1, C.forestLook && C.forestLook.density ? C.forestLook.density("mountain") : 1)), list = [], lx = LIFT.tx - LIFT.bx, lz = LIFT.tz - LIFT.bz, ll = hypot(lx, lz);
     for (let j = 0, nz = floor(G.d / step); j < nz; j++) {
       for (let i = 0, nx = floor(G.w / step); i < nx; i++) {
         const x = G.x0 + (i + 0.5 + 0.9 * (H(i, j, 0x71) - 0.5)) * step, z = G.z0 + (j + 0.5 + 0.9 * (H(i, j, 0x72) - 0.5)) * step, w = LAND.woodAt(x, z); if (!w || w < 0.42 + 0.4 * H(i, j, 0x73)) continue;

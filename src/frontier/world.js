@@ -400,12 +400,12 @@
     WHITE=0;
     if(north>0){
       const stand=smooth((.58-n)/.34);
-      if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.45+.5*stand),.62*north);}
+      if(raw){WHITE=north*(1-.45*stand);col.lerp(P.sc.copy(P.dry).lerp(P.conifer,.25+.45*stand),.72*north);}
       else{P.sc.copy(P.winter).lerp(P.winterShade,.35-.35*n).lerp(P.conifer,stand*.72);col.lerp(P.sc,north);}
     }
-    // the ground a town has worn round itself (towns.js `earth`: slag, trodden snow)
+    // the ground a town has worn round itself (towns.js `earth`: slag). In the snow country it lies under trodden snow, with holes
     const own=F.earthAt?F.earthAt(x,z):null;
-    if(own){const k=own.k*(.82+.3*n);col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),k);WHITE*=1-min(1,k);}
+    if(own){const k=own.k*(.82+.3*n);col.lerp(P.sc.setHex(own.hex).multiplyScalar(.9+.22*n),k);WHITE*=1-min(1,k)*(1-.7*north);}
     // the mountain: flank, treeline, rock, snow
     const m=smooth((y-18)/50)*(1-dry*(1-north));                                                        // (a dune of sixty metres is no mountain)
     if(m>0){
@@ -479,7 +479,7 @@
   }
   // (kept from one visit to the next with the range it was made of: core/bakecache.js)
   let kept=0;const keep=()=>{
-    const R=F.range();if(!R||!R.key)return;
+    const R=F.range();if(!R)return;if(!R.key){kept=3;return;}      // (no bake cache here: nothing to keep it in)
     if(!kept){kept=1;const q=[R.key];for(const i of F.skiTowns||[]){const S=F.skiRun(i);q.push(C.bakeHash([S.pts,S.y,S.half]));}R.fine=q.join("|");
       const got=C.bakeGet("frontier-survey",R.fine);if(got&&got.h&&got.h.length===NX*NZ&&got.done.length===DONE.length){kept=2;for(const k of ["h","snow","scree","flow"])G5[k]=got[k];DONE.set(got.done);}}
     else if(kept===1&&DONE.every(v=>v)){kept=2;C.bakePut("frontier-survey",R.fine,{h:G5.h,snow:G5.snow,scree:G5.scree,flow:G5.flow,done:DONE});}
