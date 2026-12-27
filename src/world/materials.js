@@ -158,9 +158,9 @@
       "\t\tvHairT = vec4( normalize( " + turn("ht") + " + 1.0e-5 ), length( hq ) ); vHairUv = " + uv + "; }\n\t#endif\n";
   };
   CBZ.skinRec = (shut, blood, shine) => [shut || 0, 0.5 + 0.5 * (blood || 0), 0.30, 0.13 + 0.105 * (shine || 0)].map((v) => Math.max(0, Math.min(255, Math.round(255 * v))));
+  const byte = (v) => v <= 0 ? 0 : v >= 1 ? 255 : (255 * v + 0.5) | 0;
   CBZ.handRec = (shut, blood, palm, shine, out, o) => {
-    const by = (v) => Math.max(0, Math.min(255, Math.round(255 * v)));
-    out[o] = Math.min(240, by(shut)); out[o + 1] = by(0.5 + 0.5 * blood); out[o + 2] = by(palm); out[o + 3] = by(0.875 + 0.095 * Math.max(-1, Math.min(1, shine)));
+    out[o] = byte(shut < 0.94 ? shut : 0.94); out[o + 1] = byte(0.5 + 0.5 * blood); out[o + 2] = byte(palm); out[o + 3] = byte(0.875 + 0.095 * (shine < -1 ? -1 : shine > 1 ? 1 : shine));
   };
   const FX_VERT = "\n#ifdef CBZ_LOOK\n" + CBZ.lookVertex("bodyFx",
     "\tvec3 cbzS = vec3( length( modelMatrix[ 0 ].xyz ), length( modelMatrix[ 1 ].xyz ), length( modelMatrix[ 2 ].xyz ) );\n" +

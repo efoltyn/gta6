@@ -326,7 +326,7 @@
       if (!spec || !hand || !prop.parent) return null;
       const fit = hand.userData.fit, low = hand.parent;
       const z = sized(spec, fit.s / (prop.scale.x || 1));
-      if (ch.setHandPose) ch.setHandPose("r", z.fPose);
+      if (ch.setHandPose) ch.setHandPose("r", trig(ch, z));
       prop.getWorldQuaternion(_gq);
       _hq.copy(_gq).multiply(z.fQ);
       // The wrist stays where the arm has it (plus the ground-rest lift, which
@@ -756,7 +756,7 @@
         hrQ: new THREE.Quaternion(), hrP: new THREE.Vector3(), hlQ: new THREE.Quaternion(), hlP: new THREE.Vector3(),
         gQ: new THREE.Quaternion(), gP: new THREE.Vector3() };
       const lowR = ra.userData.low, lowL = la.userData.low, hl = handOf(ch, -1);
-      C.s = fit.s; C.blade = blade; C.fPose = z.fPose; C.sPose = spec.sup ? z.sPose : null;
+      C.s = fit.s; C.blade = blade; C.weld = !long || low0 ? 0 : prop.userData.shoulderZ != null ? 0.45 : 1; C.fPose = z.fPose; C.fShot = z.fShot; C.sPose = spec.sup ? z.sPose : null;
       C.raQ.copy(ra.quaternion); C.raZ = ra.position.z; C.raL.set(lowR.rotation.x, lowR.rotation.y, lowR.rotation.z);
       C.laQ.copy(la.quaternion); C.laZ = la.position.z; C.laL.set(lowL.rotation.x, lowL.rotation.y, lowL.rotation.z);
       C.hrQ.copy(hr.quaternion); C.hrP.copy(hr.position);
@@ -795,14 +795,30 @@
       ch._bladeNeck = want;
       if (want) { bladed.add(ch); ch._readyAt = readyClock; }
     }
+    /* THE CHEEK ON THE STOCK: the head comes down and over to the gun, it does not
+       wait up on its neck for the gun. An overlay (animChar lifts it off before it
+       poses the neck), eased in and out; k = how much of it, 0 .. 1. */
+    const NOD = 0.22, TILT = 0.26;
+    function weld(ch, k) {
+      if (!ch.neck) return;
+      const r = ch.neck.rotation;
+      r.x += NOD * k - (ch._nodX || 0); r.z += TILT * k - (ch._nodZ || 0);
+      ch._nodX = NOD * k; ch._nodZ = TILT * k;
+    }
+    function weldTo(ch, want) {
+      const now = CBZ.now || 0, dt = Math.min(0.1, Math.max(0, now - (ch._weldAt == null ? now : ch._weldAt)) / 1000);
+      ch._weldAt = now; ch._weldV = (ch._weldV || 0) + (want - (ch._weldV || 0)) * (1 - Math.exp(-11 * dt));
+      weld(ch, ch._weldV < 1e-3 ? (ch._weldV = 0) : ch._weldV);
+    }
     function readyDecay(dt) {
       readyClock += dt || 0.016;
       if (!bladed.size) return;
       bladed.forEach(function (ch) {
+        if ((CBZ.now || 0) - (ch._weldAt || 0) > 90 && ch._weldV) { ch._weldAt = (CBZ.now || 0) - (dt || 0.016) * 1000; weldTo(ch, 0); ch._weldAt = (CBZ.now || 0) - 91; }
         if (readyClock - (ch._readyAt || 0) < 0.4) return;
         const w = (ch._bladeNeck || 0) * Math.max(0, 1 - 8 * (dt || 0.016));
         bakeNeck(ch, Math.abs(w) < 1e-3 ? 0 : w);
-        if (!ch._bladeNeck) bladed.delete(ch);
+        if (!ch._bladeNeck && !ch._weldV) bladed.delete(ch);
       });
     }
     /* ready(ch, prop, arms): arms = true poses both arms + the blade (the ready
@@ -863,6 +879,52 @@
       READY.set(key, C);
       return C;
     }
+    /* A SHOT. The finger goes onto the trigger with it and stays until he has left it
+       alone a moment; and it goes back through his arms: the wrist tips and the elbow
+       folds under a handgun, a long gun pushes the shoulder it is in. shotFrom: a
+       flash or a tracer says who (opts.shooter), or leaves the last muzzle asked for. */
+    const LET_GO = 650, KICK = 240, KICK_UP = 35, asked = { ch: null, id: "", x: 0, y: 0, z: 0 };
+    const since = function (ch) { return ch._shotAt == null ? Infinity : (CBZ.now || 0) - ch._shotAt; };
+    function trig(ch, h) { return h.fShot && since(ch) < LET_GO ? h.fShot : h.fPose; }
+    function kickOf(ch) {
+      const t = since(ch);
+      if (!(t >= 0 && t < KICK)) return 0;
+      if (t < KICK_UP) return ch._kick0 + (ch._kickBy - ch._kick0) * t / KICK_UP;
+      const u = 1 - (t - KICK_UP) / (KICK - KICK_UP);
+      return ch._kickBy * u * u;
+    }
+    function shot(ch, id) {
+      if (!ch) return;
+      const w = CBZ.weaponById && CBZ.weaponById(String(id || "").split("@")[0]);
+      ch._kick0 = kickOf(ch); ch._kickBy = Math.min(1.1, 0.35 + 1.1 * (w && w.recoil != null ? w.recoil : 0.2)); ch._shotAt = CBZ.now || 0;
+    }
+    function muzzleAsked(actor, p) { asked.ch = actor && actor.char; asked.id = actor && actor._weaponPropId; asked.x = p.x; asked.y = p.y; asked.z = p.z; }
+    function shotFrom(p, who) {
+      if (who && who.char) { if (who.char !== CBZ.playerChar) shot(who.char, who._weaponPropId); }
+      else if (asked.ch && p.x === asked.x && p.y === asked.y && p.z === asked.z) shot(asked.ch, asked.id);
+      asked.ch = null;
+    }
+    const _kQ = new THREE.Quaternion();
+    // (after a hold is written: everything it moves is written whole again next time)
+    function kick(ch, prop, hr, two) {
+      const u = kickOf(ch), ra = ch.parts.ra, la = ch.parts.la;
+      if (!(u > 0.01)) return;
+      _kQ.setFromAxisAngle(_lvX, (two ? -0.045 : -0.02) * u);
+      ra.quaternion.premultiply(_kQ); ra.position.z -= (two ? 0.030 : 0.018) * u;
+      if (two) {
+        la.quaternion.premultiply(_kQ); la.position.z -= 0.030 * u;
+        ch.body.rotation.y -= 0.05 * u; bakeNeck(ch, (ch._bladeNeck || 0) + 0.05 * u);
+        return;
+      }
+      ra.userData.low.rotation.x -= 0.17 * u;
+      if (!socketIn(hr.parent, prop)) return;
+      _sbH.compose(hr.position, hr.quaternion, hr.scale); _sbG.compose(prop.position, prop.quaternion, prop.scale);
+      _sbA.copy(_sbH).invert().multiply(_sbS).multiply(_sbG);
+      _sbM.copy(_sbS).multiply(_sbG).decompose(_sbP, _sbQ, _sbSc);
+      hr.quaternion.premultiply(_kQ.setFromAxisAngle(_sbW.set(1, 0, 0).applyQuaternion(_sbQ), 0.14 * u));
+      if (CBZ.human.wristLimit(hr.quaternion, _jq)) hr.quaternion.copy(_jq);
+      heldByFist(hr, prop);
+    }
     const _bq = new THREE.Quaternion(), _bv = new THREE.Vector3();
     /* THE GUN STAYS IN THE FIST BETWEEN TWO PITCH LEVELS. Two neighbouring
        levels are two separate solves, and the stock placement search can land
@@ -894,13 +956,17 @@
       prop.position.copy(_sbP);
       prop.quaternion.copy(_sbQ);
     }
-    function seatBlended(ch, hr, prop, A, B, k, trim) {
-      const low = hr.parent;
-      // the socket chain (prop.parent up to the hand's own parent) in the elbow frame
+    // the socket chain (prop.parent up to the hand's own parent) in the elbow frame, in _sbS
+    function socketIn(low, prop) {
       _sbS.identity();
       let o = prop.parent;
       for (; o && o !== low; o = o.parent) { o.updateMatrix(); _sbS.premultiply(o.matrix); }
-      if (o !== low) return;
+      return o === low;
+    }
+    function seatBlended(ch, hr, prop, A, B, k, trim) {
+      const low = hr.parent;
+      let o;
+      if (!socketIn(low, prop)) return;
       relOf(A, hr, prop, _sbA).decompose(_sbP, _sbQ, _sbSc);
       relOf(B, hr, prop, _sbB).decompose(_sbPB, _sbQB, _sbSc);
       /* (about the GRIP, which is in the fist in both of them: about the gun's own middle, two holds turned against
@@ -988,7 +1054,7 @@
     function applyReady(ch, prop, A, B, t, arms) {
       const hr = handOf(ch, 1), ra = ch.parts.ra, la = ch.parts.la;
       const k = B && t > 0 ? t : 0;
-      if (ch.setHandPose) ch.setHandPose("r", A.fPose);
+      if (ch.setHandPose) ch.setHandPose("r", trig(ch, A));
       hr.quaternion.copy(A.hrQ); if (k) hr.quaternion.slerp(B.hrQ, k);
       hr.position.copy(A.hrP); if (k) hr.position.lerp(B.hrP, k);
       prop.quaternion.copy(A.gQ); if (k) prop.quaternion.slerp(B.gQ, k);
@@ -1017,9 +1083,11 @@
       const blade = (A.blade || 0) + ((B ? B.blade || 0 : A.blade || 0) - (A.blade || 0)) * k, d = lieK(ch);
       ch.body.rotation.y = -blade * (1 - d);
       bakeNeck(ch, blade * BLADE_NECK);
+      weldTo(ch, ((A.weld || 0) + ((B ? B.weld || 0 : A.weld || 0) - (A.weld || 0)) * k) * (1 - d));
       // (after the arms: the barrel trim reads the elbow's frame in the body)
       if (k) seatBlended(ch, hr, prop, A, B, k, true);
       if (d > 0) { ch.body.rotation.z += (blade - ch.body.rotation.z) * d; levelGun(ch, prop, d, A.hasSupport && (!k || B.hasSupport)); }
+      kick(ch, prop, hr, A.hasSupport);
     }
     /* TWO LEVELS, TWO ELBOWS. The AK at 29 and at 31 degrees up are two good holds of the same grip with the firing
        elbow in two places; an arm half way between two such arms ends nowhere near either fist, and the rifle went 19 cm
@@ -1127,7 +1195,7 @@
       const ps = (prop.scale.x || 1) * _s.x;
       _frC.copy(gripW);
       _frO.copy(z.fc).multiplyScalar(ps).applyQuaternion(gunQ); _frO.subVectors(_frC, _frO);
-      if (ch.setHandPose) ch.setHandPose("r", z.fPose);
+      if (ch.setHandPose) ch.setHandPose("r", trig(ch, z));
       _gq.copy(gunQ); _hq.copy(_gq).multiply(z.fQ);
       armUnder(ch, hr, "r", _frC, z.fH, 3, 1);
       seatProp(prop, _frO, gunQ);
@@ -1346,9 +1414,10 @@
       return ok;
     }
     return {
+      shot, shotFrom, muzzleAsked,
       prepare, prepared: function () { dummy = null; },
       fire, ready, pitchNpc, lowReady, carry, free, isLong, gunInBody, readyDecay, support, supportLand, supportOrient, supportPoint, moveHand, LANDED, specOf, sized, stockZ, last,
-      BLADE, BLADE_NECK,
+      BLADE, BLADE_NECK, weld,
     };
   })();
   CBZ.gunHold = GH;
@@ -2133,7 +2202,9 @@
     if (prop && prop.userData && prop.userData.muzzle) {
       if (actor && actor.group) actor.group.updateMatrixWorld(true);
       prop.updateMatrixWorld(true);
-      return prop.localToWorld(out.copy(prop.userData.muzzle));
+      prop.localToWorld(out.copy(prop.userData.muzzle));
+      GH.muzzleAsked(actor, out);
+      return out;
     }
     const socket = socketOf(actor);
     if (socket) {
