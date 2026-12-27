@@ -4245,7 +4245,7 @@
       const legacyRoofRoll = (BILLBOARDS_ON && roofBoardCount < 24 && realH >= 12 && halfW > 3.0 && halfD > 3.0 && !b.helipad && !b.pitchedRoof)
         ? (rng() < 0.26) : false;
       const lk = lot.kind || (b.shop && b.shop.kind) || "";
-      const roofForbidden = !!(b.civic || b.roofCrowned || b.helipad || b.pitchedRoof || b.execOffice
+      const roofForbidden = !!(b.civic || b.roofCrowned || b.ownRoof || b.helipad || b.pitchedRoof || b.execOffice
         || b.venue || NO_ROOF_AD_KINDS[lk] || (b.shop && NO_ROOF_AD_KINDS[b.shop.kind]));
       const slabHW = ((b.slabW != null ? b.slabW : (b.w || lot.w)) / 2) - 1.2;
       const slabHD = ((b.slabD != null ? b.slabD : (b.d || lot.d)) / 2) - 1.2;

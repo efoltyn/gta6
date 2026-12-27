@@ -138,6 +138,7 @@
     F.box(ctx, f, d.t, d.h + 0.22, d.w + 0.8, 0.08, S + 0.7, 0x4a4f55);
   }
   function file(env, r, lot) {
+    if (/^(palmhouse|carwash|church|multistorey)$/.test(r.kind)) lot.building.ownRoof = true;      // glass, a pitch, arches, a parking deck: no stock air conditioners stand on it (world/building_dress.js)
     if (!r.lot && env.lots) env.lots.push(lot);
     const S = !r.lot && env.city && lot.building.shop ? env.city.shopLots : null, at = function (l) { return l.cx === lot.cx && l.cz === lot.cz; };
     if (S) { const i = S.findIndex(at); if (i >= 0) S[i] = lot; else S.push(lot); }          // (a streamed district may be built twice)
