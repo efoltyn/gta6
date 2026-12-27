@@ -12,18 +12,23 @@
                 +X the left hand of the man behind it, the middle of the sheet at 0.
                 userData.shield: its wear { kind, hp, marks, gone }, which stays with
                 it from hand to hand.
-   HOLDING      take(ch, obj | kind, o)   on his left arm: forearm in the strap, fist round the grip
+   HOLDING      take(ch, obj | kind, o)   on his left arm: forearm in the strap, fist round the grip (o.sling: on his back)
                 guard(ch, on)             up before him, or low at his side
                 sling(ch, on)             on his back, or off it again
-                drop(ch, v)               out of his hand; it falls as itself
-                of(ch)                    how he holds it, or null
-                before(ch), arms(ch, dt, speed), again(ch)      entities/character.js calls these
+                drop(ch, v)  setDown(ch)  out of his hand, it falls as itself; stood down before him, against the wall there
+                clear(ch)  hide(ch, on)   gone without falling; his, and not drawn
+                of(ch)  held(ch)          how he has it, or null; the same, only on his arm and whole
+   LYING ABOUT  rack(root, kind, word, list), put(obj, ...), fall(obj, ...), nearest(x, y, z, r)
    STOPPING     ray(o, d, reach, skip)    the nearest held shield a line meets
                 meets(ch, a, b, r)        does this step of a fist, a bat, a bottle meet his
                 hit(ch | obj, h)          h { s, y, round | melee, dir } -> how much of it goes on, 0..1
-                cover(ch, from, wid, u)   a shot at this man from there: what of it reaches him
+                against(ch, x, z, what, by, o)     a hurt somebody else decided: what of it reaches him, 0..1
+                stops(ch, x, y, z, dx, dy, dz, what)     something flung: true when the sheet had it
+                faces(ch, x, z)           1 from before him .. 0 from the side
                 shock(ch, dx, dz, k)      a blast
-   A BLOW       pose(ch, kind, p)         the arm and the sheet through a bash (systems/verbs_strike.js)
+                shatter(ch | obj)         in pieces, now
+   A BLOW       BLOWS (entities/shieldarm.js), thrown by systems/verbs_strike.js
+   ONLINE       onHit, onBreak, onDrop, onBlow: hooks of systems/shieldhand.js
 
    Units: metres, in the frame of the upper body (character.js `body`), as entities/carry.js.
 ============================================================ */
@@ -98,7 +103,7 @@
     const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     return { g, idx, face, wall };
   }
-  const RUBBER = 0x141517, STEEL = 0x7b8188, FOAM = 0x1d1e20, WEB = 0x2a2d30, GRIPC = 0x17181a, BOLT = 0x9aa0a6;
+  const RUBBER = 0x141517, STEEL = 0x4a4f55, FOAM = 0x1d1e20, WEB = 0x2a2d30, GRIPC = 0x17181a, BOLT = 0x6a7076;
   const _c = new THREE.Color(), _m = new M4(), _m2 = new M4(), _e = new THREE.Euler();
   // solid parts in one colour each, in one mesh
   function Parts() {
@@ -159,6 +164,7 @@
     // the bolts: washers and domes on the face, nuts behind
     const bolts = [[gx, gy - 0.088], [gx, gy + 0.088], [gx, gy - 0.052], [gx, gy + 0.052]]; for (const x of [mid - 0.045, mid + 0.045]) { _q0.set(x, 0, 0.07).applyMatrix4(A); for (const s of [-1, 1]) bolts.push([_q0.x, _q0.y + s * 0.026]); }
     for (const b of bolts) { const an = b[0] / K.R, f = at(K, b[0], b[1], 0.0015, new V3()); add(rod(0.0100, 0.0016, 10), K.win ? 0x2a2c2f : STEEL, place(f.x, f.y, f.z, Math.PI / 2, 0, -an)); at(K, b[0], b[1], 0.0040, f); add(new THREE.SphereGeometry(0.0068, 8, 3, 0, Math.PI * 2, 0, Math.PI / 2), K.win ? 0x33363a : BOLT, place(f.x, f.y, f.z - 0.0015, Math.PI / 2, 0, -an)); }
+    R.win = R.length;
     if (K.win) {
       // the frame of the window, proud of the face, its screws, and the foam behind the panel
       const [s0, s1, y0, y1] = K.win, bar = (s, y, w, h, d, t, c) => { const a = s / K.R, f = at(K, s, y, d, new V3()); add(box(w, h, t), c, place(f.x, f.y, f.z, 0, a, 0)); };
@@ -188,7 +194,8 @@
     const a = [], b = [], pick = (from, list, q) => { for (let i = 0; i < q[1]; i++) list.push(from[q[0] + i]); };
     for (let i = 0; i < G.C.length; i++) if (!(gone >> i & 1)) { pick(G.S.idx, a, G.S.face[i]); if (broken) pick(G.S.idx, a, G.S.wall[i]); }
     for (const s of G.segs) if (!(gone >> s.c & 1)) pick(G.U.idx, b, s.r);
-    for (const h of G.hard) pick(G.U.idx, b, h);
+    const rest = G.C.every((c, i) => G.keep[i] || (gone >> i & 1));      // (in pieces: the window's frame and the panel went with them)
+    G.hard.forEach((h, i) => { if (!rest || i < G.hard.win) pick(G.U.idx, b, h); });
     r = { sheet: share(G.S.g, a), parts: share(G.parts, b) };
     if (G.made.size > 24) { const k = G.made.keys().next().value; if (k > 1) G.made.delete(k); }      // (not disposed: one of them may still be drawn)
     G.made.set(key, r); return r;

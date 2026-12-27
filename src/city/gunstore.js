@@ -2107,6 +2107,15 @@
     return rig;
   }
 
+  // two of the forms hold what else is sold for the left arm (entities/shieldarm.js): bought by the piece, like the crates' goods
+  const FORM_SHIELD = { softVest: "clear", plateCarrier: "ballistic" }, SHIELD_NAME = { clear: "Riot Shield", ballistic: "Ballistic Shield" };
+  function formShield(S, rig, kitId, x, z, face, FY) {
+    const RS = CBZ.riotShield, kind = FORM_SHIELD[kitId]; if (!RS || !RS.still || !kind || !rig || CBZ.FRONTIER) return;
+    if (!RS.take(rig, kind, { word: "", now: true, seed: 5 })) return; RS.still(rig);
+    const lx = Math.cos(face), lz = -Math.sin(face), y = FY + 0.92;
+    S.slots.push({ name: SHIELD_NAME[kind], boom: true, store: S, sold: false, x: x + lx * 0.42, y: y, ay: y, ar: 0.24, z: z + lz * 0.42, reach: CASE_REACH, dot: CASE_DOT });
+  }
+
   // the armoury row past the counter's - end, facing the customer side. The
   // pitch tightens to fit the room; forms that still don't fit step into a
   // second row in front.
@@ -2127,6 +2136,7 @@
         const rig = yield* armorMannequin(S, group, at.x, at.z, at.face, sp.kit, FY + 0.056);
         const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
         solidBox(S, at.x, at.z, 0.6, 0.6, FY, FY + 1.8);
+        formShield(S, rig, sp.kit, at.x, at.z, at.face, FY);
         S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
                        sold: false, x: at.x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: at.z, reach: CASE_REACH, dot: CASE_DOT });
       }
@@ -2155,6 +2165,7 @@
       const rig = yield* armorMannequin(S, group, x, z, faceY, sp.kit, FY + 0.056);
       const isHelmet = (armorKit(sp.kit) || {}).slot === "head" || sp.kit === "helmet";
       if (S.kind === "island") solidBox(S, x, z, 0.6, 0.6, FY, FY + 1.8);
+      formShield(S, rig, sp.kit, x, z, faceY, FY);
       S.slots.push({ name: sp.label, armor: true, store: S, kit: sp.kit, price: sp.price, rig: rig,
                      sold: false, x: x, y: FY + (isHelmet ? 1.75 : 1.40), ay: FY + (isHelmet ? 1.75 : 1.40), ar: 0.18, z: z, reach: CASE_REACH, dot: CASE_DOT });
     }

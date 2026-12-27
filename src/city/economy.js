@@ -334,6 +334,8 @@
     "FPV Drone":   { value: 400, tag: "tool", fly: 1 },   // the same with a warhead under it: it does not come back
     Wingsuit:      { value: 2400, tag: "tool", worn: 1 },  // flown from an aircraft or a roof (city/bailout.js); a parachute comes with it
     Parachute:     { value: 600, tag: "tool", worn: 1 },   // an aircraft has one for everybody; this one is his, for roofs
+    "Riot Shield":      { value: 480, tag: "tool" },          // on his left arm beside the pistol, on his back beside a rifle (systems/shieldhand.js)
+    "Ballistic Shield": { value: 3400, tag: "tool" },
     Snowboard:     { value: 320, tag: "tool" },          // on the bar like a gun; taken out on snow or sand he is on it (city/snowboard.js)
     Ladder:        { value: 90,  tag: "tool" },          // a double one, with hooks: over a wall and down the other side (frontier/breach.js)
   };
@@ -512,7 +514,7 @@
   for (const [name,id,value,drip] of optical) ITEMS[name] = {value, drip, tag:"wearable",slot:"glasses",blingLook:"shades_"+id};
 
   const SHOP_STOCK = {
-    guns:        ["Pistol", "Kestrel", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "Tempest", "AK-47", "LMG", "Ranger", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Air-to-Ground Missile", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
+    guns:        ["Pistol", "Kestrel", "Revolver", "Desert Eagle", "SMG", "Uzi", "Shotgun", "Rifle", "Tempest", "AK-47", "LMG", "Ranger", "Sniper", "Bazooka", "Rocket Launcher", "Grenade Launcher", "Grenade", "Car Bomb", "Air-to-Ground Missile", "Riot Shield", "Ballistic Shield", "Ammo Box", "Body Armor", "Knife", "Bat", "Machete", "Sword", "Katana"],
     jewelry:     ["Gold Chain", "Diamond Ring", "Rolex", "Diamond Grill", "Earrings", "Iced Chain", "Iced Watch", "Diamond Pinky"],
     pawn:        ["Electric Guitar", "Acoustic Guitar", "Camera", "Game Console", "Boombox", "Phone", "Laptop", "Power Drill", "Binoculars", "Knife", "Sword", "Lockpick", "Crowbar"],
     // the boutique: streetwear → designer → luxury, every wearable slot covered.

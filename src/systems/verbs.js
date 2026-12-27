@@ -2343,6 +2343,8 @@
       S.x0.set = true;
       if (!S.ownT) S.ownT = own(S.t, S);
       if (S.wasDown && S.T.ch && !S.ground) endFall(S.T.ch);
+      // a riot shield: torn off the arm of whoever is taken hold of; whoever takes hold has his on his back
+      const RS = CBZ.riotShield; if (RS && STRUGGLE_VERBS[S.verb]) { if (S.T.ch && RS.held(S.T.ch)) RS.drop(S.T.ch, { speed: 1.5 }); if (S.A.ch && RS.held(S.A.ch)) RS.sling(S.A.ch, true); }
       if (S.T.ch) S.T.ch.verbHold = { verb: S.verb, role: "t", k: 0, phase: ph };
       if (S.A.ch) S.A.ch.verbHold = { verb: S.verb, role: "a", k: 0, phase: ph };
     }

@@ -1173,7 +1173,8 @@
     if (c.cuffed) { P.kind = (c.dist != null ? c.dist : 99) < BUTT_D ? "headbutt" : "kick"; P.heavy = P.kind === "headbutt"; return P; }
     /* A RIOT SHIELD ON HIS ARM: the button is the bash. Its face, its upper edge, swept back, and round again; at a run
        the charge; its lower edge on a man on the ground; let go after a hold, its face with everything behind it. */
-    if (c.shield && !(c.back > 0.5)) {
+    const armed = c.shield && !c.down && !c.sprint && !power && (c.n || 1) % 3 ? weaponClass(c.weapon) : null;        // (a bat or a knife in the other hand: two of that, then the shield)
+    if (c.shield && !(c.back > 0.5) && armed !== "bat" && armed !== "knife") {
       P.shield = true; P.lunge = 1; P.heavy = power;
       P.kind = c.down ? "shieldDrop" : c.sprint && c.fwd > 0.5 ? "shieldCharge" : power ? "shieldFace" : SHIELD_SEQ[Math.max(0, (c.n || 1) - 1) % 3];
       if (c.down || P.kind === "shieldCharge") P.heavy = true;

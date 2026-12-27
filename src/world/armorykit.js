@@ -501,6 +501,5 @@
     mannequin: mannequin, hungCarrier: hungCarrier, helmet: helmet,
     shieldRack: shieldRack,
     ammoCan: ammoCan, shelving: shelving, lockers: lockers,
-    SHIELD: SH,
   };
 })();

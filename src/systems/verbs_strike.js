@@ -456,6 +456,7 @@
     S.on = true; S.id = ++serial;
     S.att = att; S.tgt = tgt || null; S.Ba = Ba; S.kind = kind; S.kick = kick;
     S.heavy = !!opts.heavy; S.weapon = opts.weapon || null; S.opts = opts;
+    if (isShield(kind) && ch === CBZ.playerChar && CBZ.riotShield.onBlow) CBZ.riotShield.onBlow(kind);
     S.wrow = isShield(kind) ? null : weaponRow(S.weapon); S.sheet = null; S.met = null;
     S.level = MP.levelOf(kind);
     // (what is held is in the right hand, whichever way round he stands)

@@ -1474,6 +1474,8 @@
       K.prof(g, "tool.wrench", out, 0.0084, K.fin("honed"), { axis: "z", bevel: 0.0014, holes: [ring], rx: Math.PI / 2, y: 0.0042 });
       K.prof(g, "tool.groove", [[-0.0042, -0.070], [0.0042, -0.070], [0.0042, 0.052], [0, 0.058], [-0.0042, 0.052]], 0.0087, K.fin("parker"), { axis: "z", bevel: 0, rx: Math.PI / 2, y: 0.0042 });
     },
+    // the very shield he holds (entities/riotshield.js), stood for a hand
+    shield: function (g, kit, name) { const RS = CBZ.riotShield; if (RS) { const o = RS.model(/ballistic/i.test(name || "") ? "ballistic" : "clear", { word: "POLICE", seed: 5 }); o.position.y = 0.46; g.add(o); } },
     // the very board he rides (city/snowboard.js)
     board: function (g) { const b = CBZ.createSnowboard && CBZ.createSnowboard(); if (b) g.add(b); },
     crowbar: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("crowbar")); },

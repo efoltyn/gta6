@@ -446,7 +446,7 @@
     if (a.h !== b.h || a.s !== b.s || a.hp !== b.hp || a.w !== b.w ||
         a.dead !== b.dead || a.cr !== b.cr || a.q !== b.q || a.ld !== b.ld || a.aim !== b.aim ||
         a.p[0] !== b.p[0] || a.p[1] !== b.p[1] || a.p[2] !== b.p[2] ||
-        !sameArr(a.car, b.car) || !sameArr(a.fly, b.fly) || !sameArr(a.sb, b.sb)) return false;
+        !sameArr(a.car, b.car) || !sameArr(a.fly, b.fly) || !sameArr(a.sb, b.sb) || !sameArr(a.sh, b.sh)) return false;
     if (a.car) {
       if (a.cp !== b.cp) return false;
       if (a.cm !== b.cm) {
@@ -472,6 +472,7 @@
     if (P.dead) m.dead = 1;
     if (P.crouch) m.cr = 1;
     const sb = P._snowboard && CBZ.snowboardNet && CBZ.snowboardNet.said(); if (sb) { m.sb = sb; m.h = r100(CBZ.snowboardNet.facing()); }      // (tilted with the hill, his rig has no heading of its own to read)
+    const sh = CBZ.shieldNet && CBZ.shieldNet.said(); if (sh) m.sh = sh;      // (his riot shield, systems/shieldhand.js)
     if (net.cannotHear()) m.q = 1;      // (his sound is off: who talks near him writes it down for him, networds.js)
     if (CBZ.cardUp) m.ld = 1;           // (behind his loading card: where he will be, not yet there)
     // holding a gun (host turns this into NPC gunpoint reactions near you)
@@ -573,6 +574,7 @@
     // where on him, in his own terms, and which round: the hole is where it went in, on every machine
     const cal = w.key === "shotgun" ? 1.6 : Math.max(0.6, Math.min(2, (w.damage || 30) / 34)), round = { c: Math.round(cal * 100) / 100, k: w.key };
     if (hit.point && a.group) round.p = net.onBody(a, hit.point);
+    if (hit.thru != null) round.sh = 1;                            // (through his shield already: it is not asked again)
     if (a.netKind === "player") {
       // Send the shot origin with this hit only, never in movement updates.
       const muzzle = hit.muzzle || CBZ.playerMuzzleWorld?.();
@@ -610,7 +612,7 @@
 net.woundFrom = m.id;                 // (he has drawn this hole already)
     try {
       if (CBZ.cityHurtPlayer) CBZ.cityHurtPlayer(m.dmg, fx, fz, (m.melee ? "beaten down by " : "shot by ") + who, !!m.head, A, !!m.nl,
-        m.melee ? undefined : { kind: "bullet", origin, wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
+        m.melee ? undefined : { kind: "bullet", sheet: !!m.sh, origin, wkey: m.k, cal: m.c, zone: m.head ? "head" : null, dist: Math.hypot(fx - CBZ.player.pos.x, fz - CBZ.player.pos.z), point: Array.isArray(m.p) && CBZ.playerChar ? net.offBody(CBZ.playerChar, m.p) : undefined });
     } finally { net.woundFrom = 0; }
     if (m.melee) {
       // show their swing (CBZ.verbs.strike on their puppet's rig) and, on its
@@ -629,6 +631,8 @@ net.woundFrom = m.id;                 // (he has drawn this hole already)
       }
     }
   });
+
+  net.onEv("sheet", function (m) { if (CBZ.shieldNet) CBZ.shieldNet.hear(m); });
 
   // Melee swing landing on a NET target (remote player or synced puppet) —
   // called from city/combat.js land() before any local damage is applied.

@@ -899,7 +899,7 @@
       // can't land a round on you through the building. Their gun got lowered in
       // the actorMuzzle wrap; here we make the damage agree with the visual.
       if (attacker && attacker._losBlocked && fromX != null && !attacker.isPlayer) return;
-      if (dmg > 0 && !P.dead) { const RS = CBZ.riotShield, k = RS ? RS.against(P, fromX, fromZ, reason, attacker, hit) : 1; if (!(k > 0)) { if (CBZ.eyes && CBZ.eyes.hitFrom) CBZ.eyes.hitFrom(fromX, fromZ, 0.2); return; } if (k < 1) { dmg *= k; headshot = false; } }
+      if (dmg > 0 && !P.dead) { const RS = CBZ.riotShield, k = RS && !(hit && hit.sheet) ? RS.against(P, fromX, fromZ, reason, attacker, hit) : 1; if (!(k > 0)) { if (CBZ.eyes && CBZ.eyes.hitFrom) CBZ.eyes.hitFrom(fromX, fromZ, 0.2); return; } if (k < 1) { dmg *= k; headshot = false; } }
       // Only actual MELEE blows are parryable/blockable — never point-blank gunshots or cars!
       const meleeRange = (fromX != null) && (Math.hypot((fromX) - P.pos.x, (fromZ) - P.pos.z) < 2.25);
       const rLow = ("" + (reason || "")).toLowerCase();
