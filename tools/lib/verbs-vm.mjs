@@ -126,6 +126,8 @@ export function loadVerbsVM(opts = {}) {
   updaters.sort((a, b) => a.order - b.order);
 
   const actors = [];
+  // (a rig that hangs on nothing has left the world: verbs_strike.js drops its steps and its fall)
+  const stage = new THREE.Group();
   // every actor's body type unless the spec names one (vmx.setPhysique switches
   // it between runs, so a check can sweep slim / average / heavy / muscular)
   let physique = opts.physique || "average";
@@ -139,11 +141,13 @@ export function loadVerbsVM(opts = {}) {
     if (o.x != null) ch.group.position.set(o.x, o.y || 0, o.z || 0);
     if (o.yaw != null) ch.group.rotation.y = o.yaw;
     actors.push(a);
+    stage.add(ch.group);
     if (o.bot) CBZ.bots.push(a);
     return a;
   }
   function clearActors() {
     actors.length = 0;
+    stage.clear();
     CBZ.bots.length = 0;
     for (let i = CBZ.verbs.sessions.length - 1; i >= 0; i--) CBZ.verbs.sessions[i].cancel();
     CBZ.verbs.flights.length = 0;

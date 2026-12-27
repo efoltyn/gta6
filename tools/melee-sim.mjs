@@ -128,7 +128,7 @@ function runScenario(name, makeTeams, bouts, maxT, seed0) {
       W.frame(DT);
       // ---- the knockdowns (any fall) and the men put out
       for (const m of men) {
-        const c = m._mc;
+        const c = m._mcond;
         if (c && c.downs > downsAt.get(m)) { out.kd += c.downs - downsAt.get(m); downsAt.set(m, c.downs); }
         if (m.out === "ko" || m.out === "stoppage") {
           if (!m._counted) { m._counted = true; out.ko += m.out === "ko" ? 1 : 0; if (m.F) m.F.leave(); m.ko = 999; }
