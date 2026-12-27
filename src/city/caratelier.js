@@ -1,0 +1,179 @@
+/* ============================================================
+   city/caratelier.js — WHAT A COACHBUILDER HAS ON TOP OF THE BENCH.
+
+   city/carbench.js makes bars, turned parts and strips that lie on a section. The
+   cars that cost more than a street (city/carcouronne.js, carartiglio.js,
+   carhalcyon.js) want edges that curve: a panel with a hole of any shape in a skin of
+   any shape, a rod bent along a line, a blade, a pillow. All of it goes into a Bench.
+
+     panel   a flat drawing (ring, holes) laid on a surface at(u, v), cut fine enough
+             that it bends with it, and shaded as the surface is
+     rod     a round, oval or half-round bar bent along points
+     rail    the same along the body: points are [z, point of the section]
+     end     the nose or the tail as one curved skin; mouth: an opening in it; lip: the blade under it
+     foil    a wing out of profiles
+     twoTone a second colour on the shell, behind a line drawn on its side
+     fix     the corners of a mesh get the places of a small picture (carbon, turned steel)
+
+   Metres; +z nose, y from the road, +x left.
+   ============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.carBench; if (!K || !THREE) return;
+  const { P, lerp, clamp, V, sub, add, cross, dot, unit, mixV } = K, thin = K.phone;
+
+  // a smooth line through points of any number of coordinates; t runs 0 .. n - 1 (0 .. n when closed)
+  function through(L, t, closed) {
+    const n = L.length, at = (i) => (closed ? L[((i % n) + n) % n] : L[clamp(i, 0, n - 1)]);
+    const i = Math.min(closed ? n - 1 : n - 2, Math.max(0, Math.floor(t))), u = t - i, a = at(i - 1), b = at(i), c = at(i + 1), d = at(i + 2), u2 = u * u, u3 = u2 * u;
+    return b.map((q, k) => 0.5 * (2 * q + (c[k] - a[k]) * u + (2 * a[k] - 5 * q + 4 * c[k] - d[k]) * u2 + (3 * q - a[k] - 3 * c[k] + d[k]) * u3));
+  }
+  // the same line as n + 1 points (n when closed); what is not a number is taken from the point before
+  function line(L, n, closed) { const o = [], T = closed ? L.length : L.length - 1; for (let i = 0; i < n + (closed ? 0 : 1); i++) o.push(through(L, i / n * T, closed)); return o; }
+
+  /* PANEL. at([u, v]) is where the drawing's point lies; `out` the side one looks at it from
+     (a direction, or one for each place). step: how large a piece stays flat. */
+  function split(poly, k, c) {
+    const a = [], b = [];
+    for (let i = 0; i < poly.length; i++) { const p = poly[i], q = poly[(i + 1) % poly.length], fp = p[k] - c, fq = q[k] - c; if (fp >= 0) a.push(p); if (fp <= 0) b.push(p); if (fp * fq < 0) { const t = fp / (fp - fq), m = [lerp(p[0], q[0], t), lerp(p[1], q[1], t)]; m[k] = c; a.push(m); b.push(m); } }
+    return [a, b];
+  }
+  function panel(B, mat, ring, holes, at, out, step) {
+    if (!mat) return;
+    const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), T = THREE.ShapeUtils.triangulateShape(v2(ring), (holes || []).map(v2)), all = ring.concat(...(holes || []));
+    const s = (Array.isArray(step) ? step : [step, step]).map((q) => q * (thin ? 3.2 : 1.3)), e = [s[0] * 0.05, s[1] * 0.05], memo = new Map();
+    const place = (q) => { const key = Math.round(q[0] * 2e4) + "," + Math.round(q[1] * 2e4); let r = memo.get(key); if (!r) { const p = at(q), a = sub(at([q[0] + e[0], q[1]]), at([q[0] - e[0], q[1]])), b = sub(at([q[0], q[1] + e[1]]), at([q[0], q[1] - e[1]])), o = typeof out === "function" ? out(q, p) : out; let n = unit(cross(a, b)); if (dot(n, o) < 0) n = [-n[0], -n[1], -n[2]]; memo.set(key, r = { p: p, n: n, o: o }); } return r; };
+    for (const t of T) {
+      let L = [[all[t[0]], all[t[1]], all[t[2]]]];
+      for (const k of [0, 1]) { const next = []; for (let poly of L) { let lo = 1e9, hi = -1e9; for (const q of poly) { lo = Math.min(lo, q[k]); hi = Math.max(hi, q[k]); } for (let c = Math.floor(lo / s[k]) + 1; c * s[k] < hi - 1e-6; c++) { const r = split(poly, k, c * s[k]); if (r[1].length > 2) next.push(r[1]); poly = r[0]; if (poly.length < 3) break; } if (poly.length > 2) next.push(poly); } L = next; }
+      for (const poly of L) for (let i = 1; i + 1 < poly.length; i++) { const a = place(poly[0]), b = place(poly[i]), c = place(poly[i + 1]); if (Math.abs((poly[i][0] - poly[0][0]) * (poly[i + 1][1] - poly[0][1]) - (poly[i][1] - poly[0][1]) * (poly[i + 1][0] - poly[0][0])) < 1e-9) continue; B.tri(mat, a.p, b.p, c.p, a.n, a.n, b.n, c.n); }
+    }
+  }
+
+  /* A GRID OF POINTS with its own soft normals; round = the second index comes back to its start.
+     from(i, j): any point inside of it, there */
+  function grid(B, mat, R, round, from) {
+    if (!mat) return;
+    const n = R.length, m = R[0].length, N = R.map((r, i) => r.map((q, j) => { const a = R[Math.max(0, i - 1)][j], b = R[Math.min(n - 1, i + 1)][j], c = r[round ? (j + m - 1) % m : Math.max(0, j - 1)], d = r[round ? (j + 1) % m : Math.min(m - 1, j + 1)]; let k = cross(sub(b, a), sub(d, c)); const o = sub(q, from(i, j, q)); k = Math.hypot(k[0], k[1], k[2]) < 1e-12 ? unit(o) : unit(k); return dot(k, o) < 0 ? [-k[0], -k[1], -k[2]] : k; }));
+    for (let i = 0; i + 1 < n; i++) for (let j = 0; j < m - (round ? 0 : 1); j++) { const k = (j + 1) % m, a = R[i][j], b = R[i + 1][j], c = R[i + 1][k], d = R[i][k], q = add(add(N[i][j], N[i + 1][k]), add(N[i + 1][j], N[i][k])), big = (x, y, z) => { const e = cross(sub(y, x), sub(z, x)); return e[0] * e[0] + e[1] * e[1] + e[2] * e[2] > 1e-16; }; if (big(a, b, c)) B.tri(mat, a, b, c, q, N[i][j], N[i + 1][j], N[i + 1][k]); if (big(a, c, d)) B.tri(mat, a, c, d, q, N[i][j], N[i + 1][k], N[i][k]); }
+  }
+
+  /* ROD. L: points it is bent through; size: its thickness, [across, up], or a function of 0..1 along it.
+     o: { n pieces, k sides, up (which way is up: a direction, or a function of (0..1, point)), closed, half (flat below, for what
+     lies on a skin), square (how boxy: 2 round .. 8 a bar with soft edges), caps } */
+  // (a phone sees every second point of a line that has many)
+  const few = (L, cl) => (!thin || L.length < 7 ? L : L.filter((q, i) => i % 2 === 0 || (!cl && i === L.length - 1)));
+  function rod(B, mat, L, size, o) {
+    if (!mat) return; o = o || {}; const cl = !!o.closed, n = Math.max(1, Math.round((o.n || L.length * 4) * (thin ? 0.35 : 0.8))), k = thin ? (o.half ? 3 : 4) : Math.min(8, o.k || 8), C = o.raw ? few(L, cl) : line(L, n, cl), N = C.length, pw = 2 / (o.square || 2), S = typeof size === "function" ? size : () => size, rows = [], mids = [];
+    for (let i = 0; i < N; i++) {
+      const a = C[cl ? (i + N - 1) % N : Math.max(0, i - 1)], b = C[cl ? (i + 1) % N : Math.min(N - 1, i + 1)], d = unit(sub(b, a)), t = i / (cl ? N : N - 1); let u = typeof o.up === "function" ? o.up(t, C[i]) : o.up || [0, 1, 0]; u = unit(sub(u, [d[0] * dot(u, d), d[1] * dot(u, d), d[2] * dot(u, d)])); const s = cross(u, d), z = S(t), w = (Array.isArray(z) ? z[0] : z) / 2, h = (Array.isArray(z) ? z[1] : z) / (o.half ? 1 : 2), r = [];
+      const count = o.half ? k + 1 : k; for (let j = 0; j < count; j++) { const q = o.half ? Math.PI * j / k : j / k * 6.28319, c = Math.cos(q), e = Math.sin(q); r.push(add(add(C[i], s, Math.sign(c) * Math.pow(Math.abs(c), pw) * w), u, Math.sign(e) * Math.pow(Math.abs(e), pw) * h)); }
+      rows.push(r); mids.push(o.half ? add(C[i], u, -h * 0.2) : C[i]);
+    }
+    if (cl) { rows.push(rows[0]); mids.push(mids[0]); }
+    grid(B, mat, rows, !o.half, (i) => mids[i]);
+    if (!cl && !thin && o.caps !== false) for (const e of [0, N - 1]) { const d = unit(sub(C[e], C[e ? e - 1 : 1])), r = rows[e]; for (let j = 0; j + (o.half ? 1 : 0) < r.length; j++) B.tri(mat, C[e], r[j], r[(j + 1) % r.length], d); }
+  }
+
+  // where a point [z, t] of the section lies on the body, and which way is out there; the section's corners rounded off for the light
+  function skinAt(S, sec, s) {
+    const at = (z, t) => { const p = sec(z).pts, i = clamp(Math.floor(t), 0, P.RC - 1), u = t - i, a = p[i], b = p[i + 1], x = lerp(a[0], b[0], u); return V(s * x, lerp(a[1], b[1], u), z + (S.sweep ? S.sweep(x, z) : 0)); };
+    const out = (z, t) => { const a = at(z - 0.02, t), b = at(z + 0.02, t), c = at(z, Math.max(3, t - 0.45)), d = at(z, Math.min(P.RC, t + 0.45)), n = unit(cross(sub(b, a), sub(d, c))), q = at(z, t); return dot(n, [q[0], q[1] - 0.45, 0]) < 0 ? [-n[0], -n[1], -n[2]] : n; };
+    return { at: at, out: out };
+  }
+  // which point of the section is y high there, from the sill to the middle of the roof
+  function tOf(sec, z, y) { const p = sec(z).pts; for (let i = P.R; i < P.RC; i++) if (y >= p[i][1] && y <= p[i + 1][1]) return i + (y - p[i][1]) / Math.max(1e-6, p[i + 1][1] - p[i][1]); return y < p[P.R][1] ? P.R : P.RC; }
+  /* RAIL: a half-round bar on the skin. path: [z, t] points, or [z, null, y] for a height; o as for rod, and lift */
+  function rail(B, mat, S, sec, s, path, size, o) {
+    o = o || {}; const A = skinAt(S, sec, s), L = path.map((q) => [q[0], q[1] == null ? tOf(sec, q[0], q[2]) : q[1]]), C = line(L, Math.max(2, Math.round((o.n || L.length * 5) * (thin ? 0.45 : 1))), !!o.closed), U = C.map((q) => A.out(q[0], q[1])), pts = C.map((q, i) => add(A.at(q[0], q[1]), U[i], o.lift || -0.001)), n = pts.length;
+    rod(B, mat, pts, size, Object.assign({ half: true, k: 6, square: 2.6 }, o, { raw: true, up: (t) => U[Math.min(n - 1, Math.round(t * (o.closed ? n : n - 1)))] }));
+  }
+
+  /* AN END OF THE CAR as a curved skin (S.openNose, S.openTail2): (x, t) with t from the lower edge (-90 degrees) to the upper; the skin
+     swells by D in the middle and turns into the body's own at the edge. dir: +1 the nose, -1 the tail */
+  const HP = Math.PI / 2;
+  function end(S, sec, dir, D) { const sweep = S.sweep;
+    const z = dir * S.L / 2, p = sec(z).pts, up = [], lo = []; for (let i = P.R; i <= P.RC; i++) up.push(p[i]); up.reverse(); for (const i of [P.C0, P.Lip, P.R]) lo.push(p[i]); const xe = Math.min(p[P.R][0], p[P.F][0]);
+    const y = (L, x) => { x = Math.min(Math.abs(x), xe); for (let i = 1; i < L.length; i++) if (x <= L[i][0]) return lerp(L[i - 1][1], L[i][1], (x - L[i - 1][0]) / Math.max(1e-6, L[i][0] - L[i - 1][0])); return L[L.length - 1][1]; }, up2 = up.filter((q, i) => i === 0 || q[0] >= up[i - 1][0]);
+    const chord = (L, x) => { x = Math.min(Math.abs(x), xe); for (let i = 1; i < L.length; i++) if (x <= L[i][0]) return lerp(sweep(L[i - 1][0], z), sweep(L[i][0], z), (x - L[i - 1][0]) / Math.max(1e-6, L[i][0] - L[i - 1][0])); return sweep(x, z); };
+    const q2 = sec(z - dir * 0.05).pts, up3 = []; for (let i = P.G0; i <= P.RC; i++) up3.push(q2[i]); up3.reverse(); const fall = (x) => { x = Math.min(Math.abs(x), up3[up3.length - 1][0]); return (y(up2, x) - y(up3, x)) / 0.05; }, m0 = (fall(0) + fall(p[P.G0][0] * 0.6)) / 2;
+    const yt = (x) => y(up2, x), yb = (x) => y(lo, x), swell = (x) => D * Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(x) / xe, 3)));
+    const at = (q, d) => { const x = q[0], a = yb(x), b = yt(x), c = Math.max(0, Math.cos(q[1])), s = Math.sin(clamp(q[1], -HP, HP)), e = c < 1e-3 ? chord(s > 0 ? up2 : lo, x) : lerp(chord(s > 0 ? up2 : lo, x), sweep(x, z), Math.min(1, c * 2.5)); return V(x, (a + b) / 2 + (b - a) / 2 * s + m0 * swell(x) * c * Math.max(0, s), z + e + dir * (swell(x) * c + (d || 0))); };
+    const of = (x, h) => { const a = yb(x), b = yt(x); return [x, Math.asin(clamp((h - (a + b) / 2) / ((b - a) / 2), -1, 1))]; }, on = (x, h, d) => at(of(x, h), d);
+    const ring = []; for (const q of lo) ring.push([q[0], -HP]); if (ring[ring.length - 1][0] < xe - 1e-6) ring.push([xe, -HP]); const half = ring.slice(); for (const q of up2.slice().reverse()) if (q[0] <= xe + 1e-6) half.push([q[0], HP]);
+    return { at: at, of: of, on: on, yt: yt, yb: yb, xe: xe, ring: half.slice(1).concat(K.flip(half)).filter((q, i, L) => { const a = L[(i || L.length) - 1]; return Math.hypot(q[0] - a[0], q[1] - a[1]) > 1e-6; }) };
+  }
+  // a mouth in such a skin: its walls, what is at the end of it, a wire mesh, and a rod round its edge
+  function mouth(B, E, L, deep, C, o) {
+    const m = L.length, edge = L.map((q) => E.on(q[0], q[1])), cx = L.reduce((a, q) => a + q[0], 0) / m, cy = L.reduce((a, q) => a + q[1], 0) / m, dir = Math.sign(edge[0][2]), back = L.map((q, i) => V(lerp(cx, q[0], 0.90), lerp(cy, q[1], 0.90), edge[i][2] - dir * deep)), c = back.reduce((a, q) => add(a, q, 1 / m), [0, 0, 0]);
+    B.wall(o.wall || C.dark, edge, back, V(c[0], c[1], c[2] + dir * deep * 0.5)); for (let i = 0; i < m; i++) B.tri(C.deep, c, back[i], back[(i + 1) % m], [0, 0, dir]);
+    if (o.cell) K.comb(B, C.rib, L.map((q) => [lerp(cx, q[0], 0.97), lerp(cy, q[1], 0.97)]), o.cell * (thin ? 2.4 : 1), o.wire || 0.0042, (q) => { const e = E.on(q[0], q[1]); return V(e[0], e[1], e[2] - dir * (o.sunk || 0.045)); }, 0, [0, 0, dir]);
+    if (o.rim) rod(B, o.rim, edge, o.w || 0.014, { closed: true, raw: true, k: o.k || 8, up: [0, 0, dir] });
+    return { edge: edge, c: c };
+  }
+  /* THE LIP: a blade under the whole nose from arch to arch, a hand deep in the middle, a thread of another stuff
+     in its edge. mid, side: how far it stands out there; wide: at the arch; up: how far its ends turn up */
+  function lip(B, S, sec, mat, edge, o) {
+    const zN = S.L / 2, zA = S.axles[0] + S.wheelR + S.archGap + 0.05, L = [], X = sec(zN).pts[P.Lip][0]; for (const k of [0, 0.25, 0.5, 0.75, 0.94]) { const x = X * k; L.push([x, zN + S.sweep(x, zN), S.yB + S.noseLift, lerp(o.mid, o.side, k), k * 0.40]); }
+    for (let i = 0; i < 6; i++) { const t = i / 5, z = lerp(zN, zA, t), p = sec(z).pts, x = p[P.Lip][0] + 0.02; L.push([x, z + S.sweep(x, z), p[P.C0][1] + (o.up || 0) * t * t, lerp(o.side, o.wide, t), 0.70 + 0.55 * t]); }
+    const all = L.slice(1).reverse().map((q) => [-q[0], q[1], q[2], q[3], -q[4]]).concat(L), R = all.map((q) => { const n = [Math.sin(q[4]), 0, Math.cos(q[4])], c = V(q[0], q[2] - 0.004, q[1]), e = q[3], t = o.thick || 0.013; return [add(c, n, -0.09), add(add(c, n, e - 0.004), [0, 0.001, 0]), add(add(c, n, e), [0, -t / 2, 0]), add(add(c, n, e - 0.004), [0, -t, 0]), add(add(c, n, -0.09), [0, -t, 0])]; });
+    for (const [a, b, d] of [[0, 1, 1], [1, 3, 0], [3, 4, -1]]) B.skin(mat, R.map((r) => r.slice(a, b + 1)), (q) => [d ? 0 : q[0], d, d ? 0 : 1]); rod(B, edge, R.slice(2, -2).map((r) => add(mixV(r[0], r[1], 0.93), [0, 0.003, 0])), 0.0045, { n: thin ? 12 : 30, k: 4 });
+  }
+
+  /* FOIL: a wing. secs: [{ o: its leading edge, c: how deep it is, t: how thick, a: how it is tilted (radians, tail up), up }] from
+     tip to tip; the profile is flat below. */
+  function foil(B, top, low, secs, k) {
+    k = thin ? 4 : k || 7; const X = []; for (let i = 0; i <= k; i++) X.push((1 - Math.cos(Math.PI * i / k)) / 2);
+    const th = (x) => 5 * (0.2969 * Math.sqrt(x) - 0.126 * x - 0.3516 * x * x + 0.2843 * x * x * x - 0.1036 * x * x * x * x), make = (side) => secs.map((q) => X.map((x) => { const y = th(x) * q.t * (side > 0 ? 1 : -0.35) + (side > 0 ? 0 : 0) + (q.camber || 0) * x * x, c = Math.cos(q.a || 0), n = Math.sin(q.a || 0), z = -x * q.c; return add(q.o, [0, y * c - z * n, z * c + y * n]); }));
+    const A = make(1), D = make(-1); grid(B, top, A, false, (i, j, q) => [q[0], q[1] - 1, q[2] - (j === 0 ? 0.4 : 0)]); grid(B, low, D, false, (i, j, q) => [q[0], q[1] + 1, q[2]]);
+    for (const e of [0, secs.length - 1]) for (let j = 0; j < k; j++) B.quad(low, A[e][j], A[e][j + 1], D[e][j + 1], D[e][j], [e ? secs[e].o[0] - secs[0].o[0] : secs[0].o[0] - secs[secs.length - 1].o[0], 0, 0]);
+    for (let e = 0; e + 1 < secs.length; e++) B.quad(low, A[e][k], A[e + 1][k], D[e + 1][k], D[e][k], [0, 0, -1]);
+  }
+
+
+  /* TWO COLOURS. What of the painted shell lies on the far side of a line gets another coat: f(x, y, z) > 0. The cut runs
+     through the triangles, so the edge is as smooth as the line. */
+  function twoTone(root, f, mat) {
+    for (const m of root.children.slice()) {
+      if (!m.isMesh || !m.userData.loftShell || !m.userData.paintZone) continue; const g = m.geometry, p = g.attributes.position.array, n = g.attributes.normal.array, keep = [[], []], far = [[], []];
+      const put = (T, poly) => { for (let i = 1; i + 1 < poly.length; i++) for (const q of [poly[0], poly[i], poly[i + 1]]) { T[0].push(q[0], q[1], q[2]); T[1].push(q[3], q[4], q[5]); } };
+      for (let t = 0; t < p.length; t += 9) {
+        const v = [0, 3, 6].map((k) => { const q = [p[t + k], p[t + k + 1], p[t + k + 2], n[t + k], n[t + k + 1], n[t + k + 2]]; q.f = f(q[0], q[1], q[2]); return q; }), s = v.filter((q) => q.f > 0).length;
+        if (!s || s === 3) { put(s ? far : keep, v); continue; } const a = [], b = []; for (let i = 0; i < 3; i++) { const q = v[i], r = v[(i + 1) % 3]; (q.f > 0 ? a : b).push(q); if ((q.f > 0) !== (r.f > 0)) { const u = q.f / (q.f - r.f), w = q.map((x, k) => lerp(x, r[k], u)); a.push(w); b.push(w); } } put(far, a); put(keep, b);
+      }
+      const make = (T) => { const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(T[0], 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(T[1], 3)); G.computeBoundingSphere(); G._shared = true; return G; };
+      if (!far[0].length) continue; m.geometry = make(keep); const M = mat.dye ? mat.of : mat, G = make(far), q = new THREE.Mesh(G, M); if (mat.dye) { const c = new Float32Array(far[0].length); for (let i = 0; i < c.length; i++) c[i] = mat.dye[i % 3]; G.setAttribute("color", new THREE.BufferAttribute(c, 3)); }
+      q.castShadow = false; q.userData.noSeal = true; q.userData.loftShell = true; q.userData.bodyZone = m.userData.paintZone; root.add(q);
+    }
+  }
+  // stations between the loft's own on each wheel's circle: an arch without corners
+  function arches(S) { const R = S.wheelR + S.archGap, t = Math.asin(clamp((S.yB - S.wheelR) / R, -0.99, 0.99)), o = []; for (const z of S.axles) for (let i = 1; i < 9; i++) o.push(z + R * Math.cos(t + (Math.PI - 2 * t) * (i + 0.5) / 10)); return o; }
+  // how far (y, z) lies outside a closed line on the car's side: more than nothing outside, less inside
+  function outside(L) {
+    return (z, y) => { let c = false, d = 1e9; for (let i = 0, j = L.length - 1; i < L.length; j = i++) { const a = L[i], b = L[j], u = b[0] - a[0], v = b[1] - a[1], t = clamp(((z - a[0]) * u + (y - a[1]) * v) / (u * u + v * v || 1), 0, 1); d = Math.min(d, Math.hypot(z - a[0] - t * u, y - a[1] - t * v)); if ((a[1] > y) !== (b[1] > y) && z < (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]) + a[0]) c = !c; } return c ? -d : d; };
+  }
+
+  /* CARBON AND TURNED STEEL. Two small pictures; a material of its own each, so only where one stands close enough to
+     see a thread. On a phone it is what the bench has. */
+  const pics = new Map();
+  function picture(name, size, tile, draw, o) {
+    let m = pics.get(name); if (m) return m; const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size);
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; m = new THREE.MeshStandardMaterial(Object.assign({ map: t, color: 0xffffff, envMapIntensity: 1.0 }, o)); m.name = "hero-" + name; m._shared = true; if (tile) m.userData.tile = tile; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); pics.set(name, m); return m;
+  }
+  // two over, two under
+  const carbon = () => (thin ? K.lacquer(0x0e0f12) : picture("carbon", 64, 0.030, (g, n) => { const q = n / 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const warp = ((x + y) & 3) < 2, G = warp ? g.createLinearGradient(x * q, 0, (x + 1) * q, 0) : g.createLinearGradient(0, y * q, 0, (y + 1) * q), a = warp ? ["#202226", "#34373d", "#1c1e22"] : ["#0b0c0e", "#16181b", "#090a0c"]; G.addColorStop(0, a[0]); G.addColorStop(0.5, a[1]); G.addColorStop(1, a[2]); g.fillStyle = G; g.fillRect(x * q, y * q, q, q); } }, { roughness: 0.20, metalness: 0.35 }));
+  // a brush of steel set down again and again, each round half over the last
+  const turned = () => (thin ? K.metal(0xa9adb2) : picture("turned", 256, 0.088, (g, n) => {
+    g.fillStyle = "#8d9196"; g.fillRect(0, 0, n, n); const N = 4, d = n / N;
+    for (let y = -1; y <= N; y++) for (let x = -1; x <= N; x++) { const cx = (x + (y & 1 ? 0.5 : 0) + 0.5) * d, cy = (y + 0.5) * d, r = d * 0.66; g.save(); g.beginPath(); g.arc(cx, cy, r, 0, 6.2832); g.clip(); for (let i = 0; i < 48; i++) { const a = i / 48 * 6.2832, l = 0.5 + 0.5 * Math.pow(Math.abs(Math.sin(a * 2 + 0.6)), 1.6); g.fillStyle = "rgb(" + [l * 214 + 24, l * 217 + 26, l * 221 + 30].map(Math.round).join(",") + ")"; g.beginPath(); g.moveTo(cx, cy); g.arc(cx, cy, r, a, a + 0.15); g.fill(); } g.lineWidth = 1; for (let i = 1; i < 7; i++) { g.strokeStyle = i & 1 ? "rgba(255,255,255,0.20)" : "rgba(20,22,26,0.22)"; g.beginPath(); g.arc(cx, cy, r * i / 7, 0, 6.2832); g.stroke(); } g.strokeStyle = "rgba(20,22,26,0.55)"; g.beginPath(); g.arc(cx, cy, r - 0.5, 0, 6.2832); g.stroke(); g.restore(); }
+  }, { roughness: 0.34, metalness: 0.55, envMapIntensity: 0.9 }));
+  /* the places of a picture on everything of its material in a group: laid on along whichever axis a face looks most */
+  function fix(g) {
+    g.traverse((o) => { const tile = o.isMesh && o.material && o.material.userData && o.material.userData.tile; if (!tile || o.geometry.attributes.uv) return; const p = o.geometry.attributes.position, n = o.geometry.attributes.normal, u = new Float32Array(p.count * 2);
+      for (let i = 0; i < p.count; i += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += n.getX(i + k); y += n.getY(i + k); z += n.getZ(i + k); } x = Math.abs(x); y = Math.abs(y); z = Math.abs(z); for (let k = i; k < i + 3; k++) { const a = p.getX(k), b = p.getY(k), c = p.getZ(k), q = x > y && x > z ? [c, b] : y > z ? [a, c] : [a, b]; u[k * 2] = q[0] / tile; u[k * 2 + 1] = q[1] / tile; } }
+      o.geometry.setAttribute("uv", new THREE.BufferAttribute(u, 2)); });
+    return g;
+  }
+
+  CBZ.carAtelier = { through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+})();

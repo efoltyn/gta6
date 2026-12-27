@@ -1037,6 +1037,11 @@
   function gunSlot(S, name) {
     return { name: name, gun: true, store: S, sold: false, held: false, restockT: 0, x: 0, y: 0, z: 0, reach: 3, dot: CASE_DOT };
   }
+  // does this shop deal in it? (a hunting shop has no plastic explosive on its counter: city/trades.js)
+  function sells(S, name) {
+    const e = econ(); if (!e.ITEMS[name]) return false;
+    return !(CBZ.shopTrade && CBZ.shopTrade(S.lot, "guns")) || e.stockFor("guns", S.lot).indexOf(name) >= 0;
+  }
   function* buildDisplays(S) {
     const e = econ();
     const group = new THREE.Group();
@@ -1051,7 +1056,7 @@
     // the shop's REAL stock, by where it is shown: anything with a stock stands
     // in a rack, a handgun lies under glass
     S.longNames = []; S.pistolNames = [];
-    for (const n of e.stockFor("guns")) {
+    for (const n of e.stockFor("guns", S.lot)) {
       const it = e.ITEMS[n];
       if (!it || !it.gun) continue;
       const model = buildModel(n);
@@ -1113,14 +1118,14 @@
     const top = KIT.dressCounter(ck, L, D, C.top, FY);
     KIT.till(ck, -L / 2 + 0.55, top, D);
     // Reserve separate positions with a clear sightline from the aisle.
-    const c4Zone = L >= 3.0 ? 0.48 : 0, mineZone = e.ITEMS["Proximity Mine"] ? 0.42 : 0;
+    const c4Zone = L >= 3.0 ? 0.48 : 0, mineZone = sells(S, "Proximity Mine") ? 0.42 : 0;
     const z0 = -L / 2 + 1.15, z1 = L / 2 - c4Zone - mineZone - 0.06;
     buildShowcase(S, ck, S.pistolNames.map((n) => gunSlot(S, n)), top, (z0 + z1) / 2, Math.max(0.8, Math.min(2.2, z1 - z0)), Math.min(0.62, D + 0.02));
     // the + end of the floor: the ammo gondola, then the grenade crate
     yield;
     const ends = buildEnd(S, C, L, D, FY, R0);
     if (mineZone) buildMine(S, ck, L / 2 - 0.21, top);
-    if (e.ITEMS["C4 Charge"]) {
+    if (sells(S, "C4 Charge")) {
       if (c4Zone) buildC4(S, ck, L / 2 - 0.25 - mineZone, top, 0.02);
       else buildC4(S, ends.kit, ends.ammoX - 0.25, FY + 1.53, 0.04);   // tiny counter: the case sits on the gondola
     }
@@ -1362,7 +1367,7 @@
     const ap = k.world(ax, 0.1); ammo.x = ap.x; ammo.z = ap.z;
     S.slots.push(ammo);
     if (S.kind === "island") { const gc = k.world(ax, 0); solidBox(S, gc.x, gc.z, Math.abs(C.tx) > 0.5 ? UW : UD, Math.abs(C.tx) > 0.5 ? UD : UW, FY, TOPY); }
-    if (e.ITEMS["Grenade"]) {
+    if (sells(S, "Grenade")) {
       let fx = ax + UW / 2 + 0.14 + 0.28, fy = FY;
       if (fx + 0.28 > room) { fx = ax + (L < 3 ? 0.16 : 0); fy = TOPY + 0.03; }
       grenadeCrate(S, k, R0, fx, fy, 0);
@@ -1507,15 +1512,15 @@
     // ---- 2. THE DISPLAY COUNTER: the till section, then glass bays of handguns ----
     const L = P.cu1 - P.cu0, D = P.CD, TOP = FY + 1.0, BASE = 0x2a2d32, AL = 0xb2b6bb;
     at((P.cu0 + P.cu1) / 2, P.cv, 0, -1);                // +X = +u, +Z to the customer
-    const TW = e.ITEMS["Proximity Mine"] ? 2.06 : 1.6, xT = -L / 2 + TW / 2;
+    const TW = sells(S, "Proximity Mine") ? 2.06 : 1.6, xT = -L / 2 + TW / 2;
     k.box(0, FY + 0.05, 0, L - 0.04, 0.1, D - 0.08, 0x111214);                            // recessed kick
     k.box(xT, FY + 0.54, 0, TW, 0.88, D, BASE);
     k.box(xT, TOP, 0.02, TW + 0.02, 0.04, D + 0.1, 0x1d1e21, "gloss");
     k.box(xT, TOP - 0.09, D / 2 + 0.002, TW, 0.022, 0.004, 0xa3a7ac, "metal");
     for (let i = 1; i < 2; i++) k.box(-L / 2 + TW * i / 2, FY + 0.54, D / 2 + 0.001, 0.008, 0.72, 0.003, 0x151618);
     KIT.till(k, -L / 2 + 0.55, TOP + 0.02, D);
-    if (e.ITEMS["C4 Charge"]) buildC4(S, k, -L / 2 + 1.34, TOP + 0.02, 0.02);
-    if (e.ITEMS["Proximity Mine"]) buildMine(S, k, -L / 2 + 1.83, TOP + 0.02);
+    if (sells(S, "C4 Charge")) buildC4(S, k, -L / 2 + 1.34, TOP + 0.02, 0.02);
+    if (sells(S, "Proximity Mine")) buildMine(S, k, -L / 2 + 1.83, TOP + 0.02);
     // the transfer form on its clipboard, a pen across it
     k.box(-L / 2 + 1.05, TOP + 0.024, 0.2, 0.23, 0.008, 0.31, 0x6b4a2a);
     k.box(-L / 2 + 1.05, TOP + 0.034, 0.07, 0.1, 0.012, 0.03, 0xb4b8bd, "metal");
@@ -1708,7 +1713,7 @@
 
     yield;
     // ---- 7. BATS in a tub by the staff end, grenades in their crate at the till ----
-    if (e.ITEMS["Bat"] && CBZ.itemAsset) {
+    if (sells(S, "Bat") && CBZ.itemAsset) {
       at(P.ub - 0.4, P.cv - P.CD / 2 - 0.45, -1, 0);
       k.cyl(0, FY + 0.22, 0, 0.2, 0.17, 0.44, 0x6b4a2a, "solid", 0, 0, 0, 14);
       for (const y of [0.1, 0.34]) k.torus(0, FY + y, 0, 0.195, 0.008, 0x2a2d31, "metal", Math.PI / 2);
@@ -1722,7 +1727,7 @@
       }
       sh.quad(k, sh.cell("tag:Bat", 128, 96, artTag("Bat", fmt$(e.buyPrice("Bat")))), 0, FY + 0.3, 0.205, 0.1, 0.075);
     }
-    if (e.ITEMS["Grenade"]) { at(P.cu0 + 1.35, P.cv - P.CD / 2 - 0.32, 0, -1); grenadeCrate(S, k, R0, 0, FY, 0); }
+    if (sells(S, "Grenade")) { at(P.cu0 + 1.35, P.cv - P.CD / 2 - 0.32, 0, -1); grenadeCrate(S, k, R0, 0, FY, 0); }
 
     yield;
     // ---- 8. THE BACK ROOM behind the barred door: the stock, the bench, the safe ----
@@ -1947,15 +1952,13 @@
     return Math.hypot(v.pos.x - G.x, v.pos.z - G.z) < 12 ? v : null;
   }
 
-  /* CAMERAS, THE DOOR CHIME, THE NOTICE. The city's own bullet camera
-     (city/cctv.js's head) in three corners of the sales floor and one in the
-     back room, each a feed on the desk monitors (CBZ.cctvCameras); a chime
-     box over the door that sounds when you walk in (tickStore). */
+  /* CAMERAS, THE DOOR CHIME, THE NOTICE. The city's own wall camera
+     (city/cctv.js) in three corners of the sales floor and one in the back
+     room, each a feed on the desk monitors (CBZ.cctvCameras); a chime box
+     over the door that sounds when you walk in (tickStore). */
   function cityWatch(S, group, k, at, FY) {
     const P = S.plan, sh = S.sheet, V0 = P.wt, CY = FY + 2.62;
     const uc = (P.ua + P.ub) / 2;
-    // Mount each camera's vertical wall plate 0.000 m flush against an actual
-    // interior wall face (yaw-only; headGeoWall pitches only the housing).
     // [mountU, mountV, outDu, outDv, aimU, aimV, label]
     const spots = [
       [P.ua + 0.55, V0, 0, 1, uc, P.cv - 1.5, "Sales Floor West"],
@@ -1964,58 +1967,15 @@
       [P.ua + 0.65, P.SD + P.T + P.BD, 0, -1, P.gateU, P.SD + P.T + 0.6, "Back Room"],
     ];
     S.cams = [];
-    const geos = [];
-    let head = null;
-    try { head = CBZ.cctvGeo && CBZ.cctvGeo.wall ? CBZ.cctvGeo.wall(-0.24) : null; } catch (e) { head = null; }
-    const o = new THREE.Object3D();
-    for (const sp of spots) {
-      const mount = P.w(sp[0], sp[1]);
-      const lens = P.w(sp[0] + sp[2] * 0.48, sp[1] + sp[3] * 0.48);
-      const aim = P.w(sp[4], sp[5]);
-      // city/cctv.js stands it: the head pans to what the feed watches, and
-      // the camera draws in the city's shared camera pools
-      if (CBZ.cctvWallCam) {
-        const yaw = P.yaw(sp[2], sp[3]);
-        const cam = CBZ.cctvWallCam({
-          mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
-          aim: { x: aim.x, y: FY + 1.0, z: aim.z },
-          name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
-          label: sp[6], kind: "guns", lot: S.lot || null,
-        });
-        if (cam) { S.cams.push(cam); continue; }
-      }
-      const dx = aim.x - lens.x, dz = aim.z - lens.z, d = Math.hypot(dx, dz) || 1;
-      const cam = {
-        id: "gunshop:" + Math.round(lens.x * 10) + "," + Math.round(lens.z * 10),
+    if (CBZ.cctvWallCam) for (const sp of spots) {
+      const mount = P.w(sp[0], sp[1]), aim = P.w(sp[4], sp[5]), yaw = P.yaw(sp[2], sp[3]);
+      const cam = CBZ.cctvWallCam({
+        mount: { x: mount.x, y: CY, z: mount.z }, normal: { x: Math.sin(yaw), z: Math.cos(yaw) },
+        aim: { x: aim.x, y: FY + 1.0, z: aim.z },
         name: ((S.lot && S.lot.building && S.lot.building.name) || "Gun Store") + " · " + sp[6],
-        kind: "guns",
-        lot: S.lot || null,
-        pos: { x: lens.x, y: CY + 0.12, z: lens.z },
-        mountKind: "wall",
-        mountPos: { x: mount.x, y: CY, z: mount.z },
-        aimYaw: Math.atan2(dx, dz),
-        aimPitch: -Math.atan2((CY + 0.12) - (FY + 1.0), d),
-      };
-      S.cams.push(cam);
-      if (CBZ.cctvCameras) CBZ.cctvCameras.push(cam);
-      if (head) {
-        o.position.set(mount.x, CY, mount.z);
-        o.rotation.set(0, P.yaw(sp[2], sp[3]), 0);
-        o.updateMatrix();
-        geos.push(head.clone().applyMatrix4(o.matrix));
-      }
-    }
-    if (geos.length) {
-      const BGU = THREE.BufferGeometryUtils;
-      let merged = null;
-      try { merged = BGU && BGU.mergeBufferGeometries ? BGU.mergeBufferGeometries(geos, false) : null; } catch (e) { merged = null; }
-      for (const gg of (merged ? [merged] : geos)) {
-        const m = new THREE.Mesh(gg, new THREE.MeshLambertMaterial({ vertexColors: !!gg.attributes.color }));
-        m.castShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-        group.add(m);
-      }
-      if (merged) for (const gg of geos) gg.dispose();
-      head.dispose();
+        label: sp[6], kind: "guns", lot: S.lot || null,
+      });
+      if (cam) S.cams.push(cam);
     }
     // the chime box over the door, its contact on the frame
     at(P.doorU, V0, 0, 1);

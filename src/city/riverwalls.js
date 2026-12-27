@@ -235,6 +235,7 @@
     const lite = CBZ.facadeLite ? CBZ.facadeLite() : false;
     const cuts = RW.cuts;
     let meshes = 0;
+    const paved = [];
     for (const W of RW.walls) {
       let A = CBZ.shoreAcc(), len = 0, chunk = 0, along = 0;
       const C = {};
@@ -278,6 +279,7 @@
             const tb = k === n && open ? 1 : t;
             // paving from the wall back to the city's ground, the far kerb
             strip(a, tb, (0.9 + w) / 2, DECK_Y - 0.06, 0.12, Math.max(1, w - 0.9), C.pave);
+            paved.push({ p: [].concat(at(a, 0), at(tb, 0), at(tb, w), at(a, w)), y: DECK_Y });
             strip(a, tb, w - 0.1, DECK_Y + 0.02, 0.2, 0.22, C.cope2);
             // the parapet wall on the coping
             strip(a, tb, 0.4, DECK_Y + 0.36, 0.56, 0.4, C.para);
@@ -325,6 +327,7 @@
       }
       flush();
     }
+    if (CBZ.registerDrawnGround) CBZ.registerDrawnGround(paved, { name: (id || "metro") + " river walk" });
     return meshes;
   }
 

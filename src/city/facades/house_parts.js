@@ -184,6 +184,11 @@
       const x0 = Math.min(a.x, b.x), x1 = Math.max(a.x, b.x), z0 = Math.min(a.z, b.z), z1 = Math.max(a.z, b.z);
       try { ctx.solid((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2, x1 - x0, y1 - y0, z1 - z0); } catch (e) {}
     };
+    // a fitting of world/wallfix.js: o out from the wall's plane to the surface it is bolted to
+    H.fix = function (f, kind, t, y, o, q) {
+      if (!ctx.fix) return;
+      const p = H.pt(f, t, o); ctx.fix(kind, p.x, y, p.z, f.horiz ? 0 : f.out, f.horiz ? f.out : 0, q);
+    };
     H.lamp = function (f, t, y, o, r, col) {
       if (!ctx.lamp) return;
       const p = H.pt(f, t, o);
@@ -429,7 +434,7 @@
          hipCaps      true: hip-ridge tiles down each hip
          v0clip, v1clip, u0clip, u1clip   clip the roof (a wall, a party wall)
        Returns { top, base, run, eave, hv(y) (half-width across at y) }.  */
-    function stack(put, R, o) {
+    function stack(put, R, o, at) {
       const pitch = o.pitch, step = o.step || 0.15, run = step / pitch;
       const eave = o.eave != null ? o.eave : 0.45, rake = o.rake != null ? o.rake : eave * 0.7;
       const kind = o.kind || "gable";
@@ -448,6 +453,13 @@
       };
       const res = { base: base, run: run, eave: eave, top: base };
       const fasc = o.fascia, gut = o.gutter, sof = o.soffit;
+      // a length of gutter in this box, open towards (nu, nv) (world/wallfix.js); `at`: where the roof's (u, v) is on the building
+      const trough = function (u0, u1, v0, v1, nu, nv) {
+        u0 = Math.max(u0, clipU0); u1 = Math.min(u1, clipU1); v0 = Math.max(v0, clipV0); v1 = Math.min(v1, clipV1);
+        const len = nu ? v1 - v0 : u1 - u0; if (len < 0.1 || (nu ? u1 - u0 : v1 - v0) < 0.1 || !at || !H.ctx || !H.ctx.fix) return;
+        const u = nu ? (nu > 0 ? u0 : u1) : (u0 + u1) / 2, v = nv ? (nv > 0 ? v0 : v1) : (v0 + v1) / 2, a = at(u, v), b = at(u + nu, v + nv);
+        H.ctx.fix("gutter", a[0], base - 0.03, a[1], b[0] - a[0], b[1] - a[1], { w: len, tint: gut, out: 0.12 });
+      };
       const fH = o.fasciaH || 0.2;
       if (kind === "gable") {
         const hv0 = C + eave;
@@ -481,7 +493,7 @@
           const vin = vc + sv * C, vout = vc + sv * hv0;
           if (sof != null) P(uc - uo, uc + uo, Math.min(vin, vout), Math.max(vin, vout), base - 0.03, base, sof);
           if (fasc != null) P(uc - uo - 0.035, uc + uo + 0.035, sv > 0 ? vout : vout - 0.035, sv > 0 ? vout + 0.035 : vout, base - fH + step, base + step + 0.02, fasc);
-          if (gut != null) P(uc - uo, uc + uo, sv > 0 ? vout + 0.035 : vout - 0.15, sv > 0 ? vout + 0.15 : vout - 0.035, base - 0.03, base + 0.1, gut);
+          if (gut != null) trough(uc - uo, uc + uo, sv > 0 ? vout + 0.035 : vout - 0.15, sv > 0 ? vout + 0.15 : vout - 0.035, 0, sv);
         }
         res.hv = function (y) { return hv0 - (y - base) / pitch; };
         res.uo = uo;
@@ -523,7 +535,10 @@
           P(uc - hu0, uc - A, vc - C, vc + C, base - 0.03, base, sof);
         }
         if (fasc != null) ring(fasc, 0, 0.035, base - fH + step, base + step + 0.02);
-        if (gut != null) ring(gut, 0.035, 0.15, base - 0.03, base + 0.1);
+        if (gut != null) for (const s of [-1, 1]) {
+          trough(uc - hu0 - 0.15, uc + hu0 + 0.15, vc + s * (hv0 + 0.0925) - 0.0575, vc + s * (hv0 + 0.0925) + 0.0575, 0, s);
+          trough(uc + s * (hu0 + 0.0925) - 0.0575, uc + s * (hu0 + 0.0925) + 0.0575, vc - hv0 - 0.035, vc + hv0 + 0.035, s, 0);
+        }
         res.hv = function (y) { return hv0 - (y - base) / pitch; };
       } else if (kind === "shed") {
         // high side at v0 (into a wall), falls toward v1
@@ -543,7 +558,7 @@
         res.top = base + n * step;
         if (sof != null) P(uc - uo, uc + uo, R.v1, hv1, base - 0.03, base, sof);
         if (fasc != null) P(uc - uo - 0.035, uc + uo + 0.035, hv1, hv1 + 0.035, base - fH + step, base + step + 0.02, fasc);
-        if (gut != null) P(uc - uo, uc + uo, hv1 + 0.035, hv1 + 0.15, base - 0.03, base + 0.1, gut);
+        if (gut != null) trough(uc - uo, uc + uo, hv1 + 0.035, hv1 + 0.15, 0, 1);
       }
       return res;
     }
@@ -563,7 +578,7 @@
       }
       const R0 = o.rect || { x0: -H.W / 2, x1: H.W / 2, z0: -H.D / 2, z1: H.D / 2 };
       const ax = o.axis || "x";
-      let put, R;
+      let put, R, at = ax === "x" ? function (u, v) { return [u, v]; } : function (u, v) { return [v, u]; };
       if (ax === "x") {
         put = function (u0, u1, v0, v1, y0, y1, col) { H.ab(u0, u1, y0, y1, v0, v1, col); };
         R = { u0: R0.x0, u1: R0.x1, v0: R0.z0, v1: R0.z1 };
@@ -573,17 +588,17 @@
       }
       if (o.flipShed) {
         // a shed falling toward -v: mirror v
-        const put0 = put;
-        put = function (u0, u1, v0, v1, y0, y1, col) { put0(u0, u1, -v1, -v0, y0, y1, col); };
+        const put0 = put, at0 = at;
+        put = function (u0, u1, v0, v1, y0, y1, col) { put0(u0, u1, -v1, -v0, y0, y1, col); }; at = function (u, v) { return at0(u, -v); };
         R = { u0: R.u0, u1: R.u1, v0: -R.v1, v1: -R.v0 };
       }
-      return stack(put, R, o);
+      return stack(put, R, o, at);
     };
     // a roof in face terms: u = t along the face, v = o out from it (a shed
     // over a porch falls away from the wall). Clipped at the wall plane.
     H.roofF = function (f, t0, t1, o0, o1, o) {
       const put = function (u0, u1, v0, v1, y0, y1, col) { H.fb(f, u0, u1, y0, y1, v0, v1, col); };
-      return stack(put, { u0: t0, u1: t1, v0: o0, v1: o1 }, Object.assign({ v0clip: o.v0clip != null ? o.v0clip : -0.02 }, o));
+      return stack(put, { u0: t0, u1: t1, v0: o0, v1: o1 }, Object.assign({ v0clip: o.v0clip != null ? o.v0clip : -0.02 }, o), function (u, v) { const p = H.pt(f, u, v); return [p.x, p.z]; });
     };
     /* A CROSS GABLE: a gable whose ridge runs OUT through face f, its
        gable end standing in that face's plane (o.coreProj proud). tc, wg: its
@@ -595,7 +610,7 @@
         return { base: base, run: 0.2, eave: 0.2, top: base, hv: function () { return 0; }, uo: 0 };
       }
       const put = function (u0, u1, v0, v1, y0, y1, col) { H.fb(f, v0, v1, y0, y1, u0, u1, col); };
-      return stack(put, { u0: -back, u1: 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable" }, o));
+      return stack(put, { u0: -back, u1: 0, v0: tc - wg / 2, v1: tc + wg / 2 }, Object.assign({ kind: "gable" }, o), function (u, v) { const p = H.pt(f, v, u); return [p.x, p.z]; });
     };
     // a flat roof's edge: a deep fascia slab oversailing the walls by `ov`,
     // `h` thick, its top at y (desert modern, the tech house, a porch deck)
@@ -875,9 +890,7 @@
       }
       if (o.lamp) {
         const side = o.lamp.side || 1, t = side * (hw + cw + 0.32), y = Math.min(H.doorH + 0.05, 2.1);
-        H.fb(f, t - 0.07, t + 0.07, y - 0.16, y + 0.16, sk - 0.01, sk + 0.03, 0x24272b);
-        H.fb(f, t - 0.025, t + 0.025, y - 0.03, y + 0.03, sk + 0.03, sk + 0.13, 0x24272b);
-        H.lamp(f, t, y - 0.06, sk + 0.17, 0.075, o.lamp.col || 0xffd79a);
+        H.fix(f, o.lamp.kind || "lantern", t, y, sk);
       }
       if (o.step) {
         const S = o.step, sw = S.w || H.doorW + 0.7, sd = S.d || 0.4;

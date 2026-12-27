@@ -80,7 +80,9 @@
     };
     Object.defineProperty(shim.building, "vendor", { get: function () { return lot.building ? lot.building.vendor : null; } });
     lot.building.goodsShim = shim;
+    return shim;
   }
+  CR.goodsShim = goodsShim;                     // (a venue's shop floor: city/venue_market.js)
 
   /* ==========================================================================
      PIECES

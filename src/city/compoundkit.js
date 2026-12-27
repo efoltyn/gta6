@@ -322,6 +322,7 @@
       case "cmu": m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: canvasTex("cmu", 256, 256, paintCMU) }); break;
       case "steel": m = CBZ.pbrMat ? CBZ.pbrMat(0x30353a, { roughness: 0.42, metalness: 0.55 }) : new THREE.MeshLambertMaterial({ color: 0x30353a }); break;
       case "galv": m = CBZ.pbrMat ? CBZ.pbrMat(0x8e959c, { roughness: 0.48, metalness: 0.5 }) : new THREE.MeshLambertMaterial({ color: 0x8e959c }); break;
+      case "fitting": m = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true }); break;
       case "wire": m = CBZ.pbrMat ? CBZ.pbrMat(0xb4bbc1, { roughness: 0.3, metalness: 0.75 }) : new THREE.MeshLambertMaterial({ color: 0xb4bbc1 }); break;
       case "chain": m = new THREE.MeshLambertMaterial({ color: 0xc6ccd2, map: canvasTex("chain", 128, 128, paintChain), alphaTest: 0.45, side: THREE.DoubleSide }); break;
       case "sack": m = new THREE.MeshLambertMaterial({ color: 0xffffff, map: canvasTex("sack", 128, 128, paintSack) }); break;
@@ -762,19 +763,9 @@
   });
 
   // ---------- CCTV CAMERA (mount slot on a wall/fence/gate/tower edge) ------
-  SHAPES.camera = {
-    root: [function () {
-      return merge([
-        box(0.16, 0.2, 0.04, 0, 0.1, 0.02),                                   // wall plate
-        bar(0.035, [0, 0.12, 0], [0, 0.34, -0.3]),                            // arm out and up
-        box(0.15, 0.14, 0.36, 0, 0.36, -0.42, 0.26, 0, 0),                    // housing
-        box(0.2, 0.02, 0.44, 0, 0.45, -0.44, 0.26, 0, 0),                     // sun shield
-      ]);
-    }, "galv"],
-    parts: [
-      [function () { return merge([cyl(0.05, 0.05, 0.03, 12, 0, 0.31, -0.6, Math.PI / 2 + 0.26, 0, 0)]); }, "lens", {}],
-      [function () { return merge([box(0.02, 0.02, 0.02, 0.05, 0.4, -0.58)]); }, "led", {}],
-    ],
+  SHAPES.camera = {   // the city's bullet camera (city/cctv.js), its box on the wall face, looking out along -z
+    root: [function () { return CBZ.cctvGeo.wall(-0.24).rotateY(Math.PI).translate(0, 0.12, 0.04); }, "fitting"],
+    parts: [],
   };
   kind("camera", {
     label: "CCTV Camera", slot: "cam", support: "mount", tier: "steel",
@@ -813,14 +804,16 @@
         return merge([
           box(DOOR_W + 0.2, 0.42, 0.42, 0, DOOR_H + 0.22, -hz + GW + 0.24),
           box(0.08, DOOR_H, 0.1, -DOOR_W / 2 - 0.02, DOOR_H / 2, -hz + GW + 0.06), box(0.08, DOOR_H, 0.1, DOOR_W / 2 + 0.02, DOOR_H / 2, -hz + GW + 0.06),
-          box(0.36, 0.2, 0.2, 0, DOOR_H + 0.42, -hz - 0.1),
+          box(0.34, 0.2, 0.05, 0, DOOR_H + 0.42, -hz - 0.025),                                    // wall pack: back box, hood, chin
+          box(0.34, 0.02, 0.2, 0, DOOR_H + 0.49, -hz - 0.135, 0.3, 0, 0),
+          box(0.02, 0.15, 0.15, -0.16, DOOR_H + 0.42, -hz - 0.115), box(0.02, 0.15, 0.15, 0.16, DOOR_H + 0.42, -hz - 0.115),
         ]);
       }, "steel", {}],
       [function () {       // ceiling light bars + outside wall pack lens
         const hz = GA_D / 2;
         return merge([
           box(1.4, 0.05, 0.22, 0, GA_H - 0.04, -1.4), box(1.4, 0.05, 0.22, 0, GA_H - 0.04, 1.8),
-          box(0.3, 0.02, 0.14, 0, DOOR_H + 0.31, -hz - 0.2),
+          box(0.29, 0.1, 0.03, 0, DOOR_H + 0.4, -hz - 0.12, -0.5, 0, 0),
         ]);
       }, "glow", {}],
       [function () { const p = new THREE.PlaneGeometry(6, 6); xf(p, 0, 0.09, -GA_D / 2 - 2.2, -Math.PI / 2, 0, 0); return merge([p]); }, "pool", { receive: false, order: 4 }],
@@ -1495,7 +1488,7 @@
     for (const p of piecesOn(plot)) {
       if (p.kind !== "camera") continue;
       const o = outDir(p.rot);
-      out.push({ x: p.pos.x + o.x * 0.62, y: p.pos.y + 0.32, z: p.pos.z + o.z * 0.62, fx: o.x, fz: o.z, range: 28, pieceId: p.id });
+      out.push({ x: p.pos.x + o.x * 0.25, y: p.pos.y + 0.2, z: p.pos.z + o.z * 0.25, fx: o.x, fz: o.z, range: 28, pieceId: p.id });
     }
     return out;
   }

@@ -384,8 +384,8 @@
   function lived(rec) {
     const lot = rec.lot, b = lot && lot.building;
     if (!b || !b.home || lot.demolished) return false;
-    // (every house nobody has bought carries a FOR SALE sign in this city and
-    // has its resident on the sofa all the same: the sign is not the test)
+    // (up for sale or not, a house nobody has bought has its resident on the
+    // sofa: the agency's board is not the test)
     if (CBZ.cityOwnsLot && CBZ.cityOwnsLot(lot)) return false;
     return true;
   }
@@ -431,19 +431,31 @@
     drop: function (items) { for (const it of items) dropRec(it); },
   });
   let scanT = 0, NEAR = [];
-  function garageOf(px, pz, r) {
-    let best = null, bd = r * r;
-    for (const rec of NEAR) { if (!rec.doors || !rec.on || rec.down) continue; const q = (rec.gx - px) * (rec.gx - px) + (rec.gz - pz) * (rec.gz - pz); if (q < bd) { bd = q; best = rec; } }
+  // gx/gz is the driveway approach, 70 cm in front of the panels.
+  // Measure against each moving door and leave the divider solid.
+  function garageContact(p) {
+    let best = null, near = 1.6;
+    for (const rec of NEAR) {
+      if (!rec.doors || !rec.on || rec.down || rec.want > .5 || Math.abs(p.y - rec.y0) > 1.9) continue;
+      for (const door of rec.doors) {
+        const dx = p.x - door.x, dz = p.z - door.z;
+        const depth = dx * rec.nx + dz * rec.nz;
+        if (Math.abs(depth) >= near || Math.abs(dx * rec.nz - dz * rec.nx) > door.w / 2) continue;
+        near = Math.abs(depth);
+        best = { rec, x: p.x - depth * rec.nx, z: p.z - depth * rec.nz };
+      }
+    }
     return best;
   }
   function holdsKey(rec) { return !!(rec.lot && CBZ.cityHomeKey && CBZ.cityHomeKey(rec.lot)); }
   CBZ.garageDoorTry = function (kick) {
     const P=CBZ.player, p=P?.pos;
     if(!p||!NEAR.length||!CBZ.doorContact)return false;
-    const r=garageOf(p.x,p.z,1.6);
-    if(!r||r.want>.5||Math.abs(p.y-(r.y0||0))>1.9)return false;
+    const hit=garageContact(p);
+    if(!hit)return false;
+    const r=hit.rec;
     const key=holdsKey(r)||r.forced;
-    return CBZ.doorContact(r,r.gx,r.gz,kick,key,5,function(){
+    return CBZ.doorContact(r,hit.x,hit.z,kick,key,5,function(){
       if(!key){
         r.forced=true;
         CBZ.cityAlarm?.(r.gx,r.gz,22,.7,CBZ.city?.playerActor);
@@ -565,6 +577,13 @@
       // (what stands on the ground has no underside anybody sees)
       if (ya <= y0 + 0.06 && !(o && o.drop)) { o = Object.assign({ drop: 8 }, o || {}); }
       K.box(acc, c[0], (ya + yb) / 2, c[1], alongX ? t1 - t0 : a1 - a0, yb - ya, alongX ? a1 - a0 : t1 - t0, 0, col, o || {});
+      // a slab poured on the ground carries whoever is on it (o.lies: a joint, or a bay of a slab already laid)
+      if (ya <= y0 && yb > y0 + 0.02 && yb <= y0 + 0.3 && !(o && (o.lies || o.drop === 59)) && Math.min(t1 - t0, a1 - a0) >= 0.3) tread(t0, t1, a0, a1, yb);
+    };
+    const tread = function (t0, t1, a0, a1, top) {
+      if (!CBZ.platforms) return;
+      const P = W(t0, a0), Q = W(t1, a1);
+      CBZ.platforms.push({ minX: Math.min(P[0], Q[0]), maxX: Math.max(P[0], Q[0]), minZ: Math.min(P[1], Q[1]), maxZ: Math.max(P[1], Q[1]), top: top });
     };
     // a thin board or wire standing in a fence's plane, from lot point p to q:
     // its two faces and no edges (12 mm end-on is nothing; a box is 36 vertices)
@@ -806,8 +825,9 @@
         const gap = span > 0.08 ? 0.035 : 0;
         for (let i = 0; i < n; i++) {
           const a = a0 + span * i / n, b = a0 + span * (i + 1) / n - (i + 1 < n ? 0.035 : gap);
-          bx(A.mason, dC - driveHalf, dC + driveHalf, y0 - 0.05, yTop, a, b, K.vary(base, h01(p.cx + i + saltOff, p.cz, 0x7e3), 0.07), {});
+          bx(A.mason, dC - driveHalf, dC + driveHalf, y0 - 0.05, yTop, a, b, K.vary(base, h01(p.cx + i + saltOff, p.cz, 0x7e3), 0.07), { lies: 1 });
         }
+        tread(dC - driveHalf, dC + driveHalf, a0, a1, yTop);
       };
       if (verge > 0.04) {
         if (p.padDriveRise) {

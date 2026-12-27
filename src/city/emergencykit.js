@@ -836,7 +836,7 @@
       zTR: cabBack + 0.04, zTF: zRoofF, roofW: (midCab.xG0 * S.tumble - 0.05) * 2,
       beltY: midCab.yEdge, roofY: yRoof - roofC - 0.03,
       floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]),
+      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
     });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
@@ -1411,7 +1411,7 @@
     root.userData.loftBody = true;
     const doors = B.doors.map(function (Dd) { return K.loftDoor(root, Dd, paint, glass, K.cabinMat()); }), mid = B.section((zCowl + cabBack) / 2);
     K.dressCabin(root, { cabW: mid.xG0 * 2, zR: cabBack + 0.02, zF: zCowl - 0.02, zTR: cabBack + 0.04, zTF: zRoofF, roofW: (mid.xG0 * S.tumble - 0.05) * 2, beltY: mid.yEdge, roofY: yRoof - roofC - 0.03, floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
+      hull: K.hullOf(S, B.section, S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), cabBack), doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
     // the cab's back wall, its window, the headboard that keeps a load out of it
     RB(root, paint, -0.95, 0.95, 0.66, 2.02, zc - 0.03, zc + 0.02, 0.04); RB(root, M.tint(), -0.55, 0.55, 1.45, 1.86, zc - 0.038, zc - 0.03, 0.02);

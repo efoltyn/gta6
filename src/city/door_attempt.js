@@ -23,16 +23,22 @@
     const dx = at.x-p.pos.x, dz = at.z-p.pos.z, d = Math.hypot(dx,dz);
     const scale = (ch.metric?.height || 1.82)/1.82;
     if (!(d > .04 && d <= (kick ? .88*scale+.8 : .61*scale+.9))) return false;
-    const x = dx/d, z = dz/d, yaw = Math.atan2(x,z), floor = p.pos.y || 0;
+    // A jamb can constrain the contact point. Aim across the remaining
+    // offset with the limb while both steps stay normal to the door.
+    const x = at.nx ?? dx/d, z = at.nz ?? dz/d, depth = dx*x+dz*z;
+    const yaw = Math.atan2(dx,dz), floor = p.pos.y || 0;
     const y = Number.isFinite(at.y) && at.y > floor+.2 ? at.y : floor+(kick ? .88*scale : 1.03);
     const contact = () => { if (onContact && able(p,ch)) onContact(!!gives); };
     if (kick) {
       if (!V.kick) return false;
-      const standAt = { x:at.x-x*.86*scale, z:at.z-z*.86*scale };
+      const across = dx*z-dz*x, legReach = .86*scale;
+      const back = Math.sqrt(Math.max(.45*.45,legReach*legReach-across*across));
+      const standAt = { x:p.pos.x+x*(depth-back), z:p.pos.z+z*(depth-back) };
+      const facing = Math.atan2(at.x-standAt.x,at.z-standAt.z);
       // The leg solver aims the ankle. The ball of the boot is above
       // that point and trails it as the shin extends from the bent knee.
       const boot = {x:at.x+x*.009*scale,y:y-.057*scale,z:at.z+z*.009*scale};
-      const swing = V.kick(p,null,{kind:"kick", heavy:true, at:boot, standAt, faceYaw:yaw,
+      const swing = V.kick(p,null,{kind:"kick", heavy:true, at:boot, standAt, faceYaw:facing,
         onBeat() {
           // The boot stops against a solid door. A broken latch lets the
           // strike follow through without that check.
@@ -40,7 +46,12 @@
           if (!gives) ch.freezeT = Math.max(ch.freezeT || 0,.044);
           contact();
         }});
-      if (swing) strike = boot;
+      if (swing) {
+        strike = boot;
+        // The planted step now owns translation. Coasting on the last
+        // walking velocity as well would slide the supporting foot.
+        if (p.grounded) p._velX = p._velZ = 0;
+      }
       return !!swing;
     }
     if (!V.touch) return false;
@@ -53,7 +64,7 @@
     // Leave collision clearance for the closed door. Use the swept mover,
     // including on the approach, instead of writing an absolute root pose.
     const clearance = Math.max((p.radius||.38)+.06,.56*scale);
-    const step = Math.min(.9,Math.max(0,d-clearance));
+    const step = Math.min(.9,Math.max(0,depth-clearance));
     reach = {h,p,ch,x,z,y,gives,clearance,yaw0,angle:Math.atan2(Math.sin(turn),Math.cos(turn)),step,last:0};
     return true;
   };
@@ -82,7 +93,7 @@
     const t = h.t+dt, u = ease(t/(h.T.reach*.84));
     if (t < h.T.reach+h.T.hold) ch.group.rotation.y = a.yaw0+a.angle*u;
     if (a.step>0 && u>a.last && C.bodyMove) {
-      const dist = Math.hypot(h.point.x-p.pos.x,h.point.z-p.pos.z);
+      const dist = (h.point.x-p.pos.x)*x+(h.point.z-p.pos.z)*z;
       const step = Math.min(a.step*(u-a.last), dist-a.clearance);
       if (step>0) {
         C.bodyMove(p.pos,step*x,0,step*z,{posture:"stand",radius:p.radius||.38});

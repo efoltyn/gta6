@@ -3686,6 +3686,8 @@
     // ---- THE GROUND ------------------------------------------------------
     const padM = pad(root, c.rect, M.lawn, spec.name || (c.site && c.site.id) || "estate", "lawn");
     layout.pad = padM ? padM.name : null;
+    // (this pad IS the lawn one walks on: laid at YP, feet hung 4 cm over it between the stripes)
+    if (padM) { padM.position.y = YG - 0.008; padM.updateMatrix(); }
     // clipped lawn: mown stripes running from the house to the gate
     if (spec.stripes !== false) {
       const SW = 6.0;
@@ -6642,7 +6644,7 @@
           apron: { x: cx + 34, z: APRON_Z, r: 26 },
           strip: { x: cx, z: STRIP_Z, len: STRIP_L, w: STRIP_W },
           office: { x: cx + 38, z: Z(-8) },
-          board: { x: cx + 5.5, z: Z(69) },           // the for-sale board by the gate
+          board: { x: cx + 5.5, z: Z(69) },           // the yard's sign by the gate (city/cashstore.js)
           // WHICH WAY IS OUT. The unit vector from the yard toward the gate:
           // anything that wants to stand outside and look in (a camera, a
           // parked truck, a spawn) reads this instead of assuming a compass.

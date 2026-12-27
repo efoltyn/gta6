@@ -157,7 +157,7 @@
        wall arm. The arm is fitted to whatever it hangs off on the first tick
        (fitMount below): it reaches back to the wall behind the camera, or,
        on a mast, drops to the mast's cap.
-       The status readout is the lit front face (glass + IR ring, 8 cm): the
+       The status readout is the infra-red ring in the front glass: the
        one part of a camera that changes, and the one this file paints. */
     const bodyGrp = new THREE.Group();
     grp.add(bodyGrp);
@@ -166,7 +166,10 @@
     hb.cyl(0, 0.045, 0.085, 0.043, 0.043, 0.22, HOUS, 18, Math.PI / 2);        // the housing
     hb.cyl(0, 0.045, -0.03, 0.036, 0.043, 0.012, SHADE, 18, Math.PI / 2);       // rear cap
     hb.cyl(0, 0.045, -0.045, 0.009, 0.009, 0.02, GL, 8, Math.PI / 2);           // cable gland
-    hb.cyl(0, 0.045, 0.198, 0.046, 0.046, 0.012, GL, 18, Math.PI / 2);          // front bezel
+    hb.cyl(0, 0.045, 0.198, 0.0445, 0.046, 0.012, GL, 18, Math.PI / 2);         // front bezel
+    hb.cyl(0, 0.045, 0.206, 0.039, 0.04, 0.006, DARKG, 24, Math.PI / 2);        // its black glass, the lens standing out of it
+    hb.cyl(0, 0.045, 0.21, 0.013, 0.016, 0.008, GL, 16, Math.PI / 2);
+    hb.cyl(0, 0.045, 0.2142, 0.0095, 0.0095, 0.0006, 0x2b3f63, 14, Math.PI / 2);
     {
       // the sunshield: a half shell over the housing, overhanging the glass
       const g = new THREE.CylinderGeometry(0.052, 0.052, 0.27, 18, 1, true, -Math.PI / 2 - 0.3, Math.PI + 0.6);
@@ -180,16 +183,14 @@
     bodyGrp.add(housing);
 
     // 3. THE STATUS LENS — the whole HUD of this machine: the camera's front
-    //    face, its glass and IR ring, lit in the state colour.
+    //    infra-red ring, lit in the state colour, in the black glass round the
+    //    lens (that glass and the lens are the housing's own).
     const lens = new THREE.Mesh(
-      new THREE.CircleGeometry(0.04, 20),
+      new THREE.RingGeometry(0.022, 0.034, 24),
       mat(0x39ff88, { emissive: 0x14c258, ei: 1.35 })
     );
-    lens.position.set(0, 0.045, 0.2045);
+    lens.position.set(0, 0.045, 0.2115);
     bodyGrp.add(lens);
-    const eye = new THREE.Mesh(new THREE.CircleGeometry(0.014, 16), mat(DARKG));   // the lens itself, in the lit ring
-    eye.position.set(0, 0.045, 0.2055);
-    bodyGrp.add(eye);
 
     // (4. THE DETECTION CONE IS DELETED. A camera emits nothing; a 10 m
     //  translucent red cylinder is a searchlight, and the prison already has

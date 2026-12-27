@@ -214,7 +214,7 @@
           { name: "GRANGE HALL", storeys: 2, color: 0xa9895c, shopKind: "bar", opts: RET, lotKind: "shop" },
         ],
         commercial: [
-          { name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "food", opts: RET, lotKind: "shop", w: 3 },
+          { name: "VALLEY GROCER", storeys: 1, color: 0xae8a55, shopKind: "store", opts: RET, lotKind: "shop", w: 3 },
           { name: "FEED & SEED", storeys: 1, color: 0x9c7b4e, shopKind: "hardware", opts: RET, lotKind: "shop", w: 3 },
           { name: "COUNTRY DINER", storeys: 1, color: 0xc06a3a, shopKind: "food", opts: RET, lotKind: "shop", w: 2 },
           { name: "DRY GOODS & WEAR", storeys: 1, color: 0x8a7a4a, shopKind: "clothing", opts: RET, lotKind: "shop", w: 2 },

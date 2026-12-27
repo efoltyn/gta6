@@ -302,8 +302,9 @@
         else bx(x + 0.02, x + 0.04, 1.52, 1.71, z - 0.045, z + 0.045, C.white);
         bx(x + 0.02, x + 0.04, 1.47, 1.55, z - 0.04, z - 0.015, C.white); bx(x + 0.02, x + 0.04, 1.47, 1.55, z + 0.015, z + 0.04, C.white);
         // a bulkhead lamp over the entrance
-        bx(X1, X1 + 0.12, 2.3, 2.42, EN[i] - 0.15, EN[i] + 0.15, C.dark);
-        bx(X1 + 0.04, X1 + 0.13, 2.32, 2.4, EN[i] - 0.11, EN[i] + 0.11, 0xfff3d6);
+        cyl(0.125, 0.125, 0.04, 18, C.dark, X1 + 0.02, 2.4, EN[i], 0, 0, Math.PI / 2);
+        cyl(0.062, 0.1, 0.07, 18, 0xfff3d6, X1 + 0.073, 2.4, EN[i], 0, 0, -Math.PI / 2);
+        bx(X1 + 0.03, X1 + 0.118, 2.391, 2.409, EN[i] - 0.108, EN[i] + 0.108, C.dark); bx(X1 + 0.03, X1 + 0.118, 2.292, 2.508, EN[i] - 0.009, EN[i] + 0.009, C.dark);
       }
       // a drinking fountain on the path side of the far corner
       { const fx = X1 + 0.7, fz = Z1 + 0.6;

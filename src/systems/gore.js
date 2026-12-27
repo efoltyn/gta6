@@ -6277,6 +6277,12 @@
     _vMeshes.length = 0; _vRoots.length = 0;
     return ok;
   };
+  // washed (city/venue_grounds.js): every mark on this car goes; how many there were
+  CBZ.goreWashCar = function (car) {
+    const g = car && car.group; let n = 0;
+    if (g) for (let i = vehRecs.length - 1; i >= 0; i--) if (vehRecs[i].root === g) { vdDrop(i); n++; }
+    return n;
+  };
   function nearestCar(x, z, r) {
     const L = CBZ.cityCars;
     let best = null, bd = r * r;

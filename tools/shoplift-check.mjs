@@ -29,7 +29,7 @@ sb.document = { createElement: () => ({ style: {}, getContext: () => null }), ge
 vm.createContext(sb);
 const crimes = [], says = [], zones = [], ups = [], g = { mode: "city", state: "playing", cash: 100, wanted: 0, cityInv: {} };
 let day = 0.27;
-const C = sb.CBZ = { CONFIG: {}, CITY: {}, game: g, now: 1000, player: { pos: { x: 0, y: 0, z: 0 } }, onUpdate: (k, f) => ups.push(f), onAlways() {}, dayTime: () => day, hourSeconds: () => 120, PACE_DAY_SECONDS: 150, citySunHour: () => (day * 24 + 6) % 24,
+const C = sb.CBZ = { CONFIG: {}, CITY: {}, game: g, now: 1000, player: { pos: { x: 0, y: 0, z: 0 } }, onUpdate: (k, f) => ups.push(f), onAlways() {}, onThirdDriving() {}, dayTime: () => day, hourSeconds: () => 120, PACE_DAY_SECONDS: 150, citySunHour: () => (day * 24 + 6) % 24,
   city: { arena: { shopLots: [], lots: [] }, note() {}, big() {}, addCash: (n) => { g.cash += n; }, addRespect() {}, spend: (n) => (g.cash >= n ? ((g.cash -= n), true) : false) },
   cityCrime: (sev, o) => crimes.push(Object.assign({ sev }, o)), voice: { say: (b, t) => (says.push(t), true) }, clearLineOfFire: () => true, cityPeds: [], colliders: [],
   interactions: new Proxy({ registerZone: (z) => zones.push(z) }, { get: (t, k) => (k in t ? t[k] : () => {}) }) };
