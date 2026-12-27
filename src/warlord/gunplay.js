@@ -218,7 +218,7 @@
       st.id = "wgpCss";
       st.textContent =
         "#crosshair{position:absolute;left:50%;top:50%;width:16px;height:16px;transform:translate(-50%,-50%);" +
-          "display:none;pointer-events:none;border:0;box-sizing:border-box;color:rgba(255,255,255,.92);" +
+          "display:none;pointer-events:none;border:0;box-sizing:border-box;will-change:transform;color:rgba(255,255,255,.92);" +
           "background:radial-gradient(circle,currentColor 0 1px,transparent 1.35px);" +
           "filter:drop-shadow(0 1px 1.5px rgba(0,0,0,.95));transition:color 55ms linear,opacity 55ms linear;z-index:46}" +
         "#crosshair::before,#crosshair::after{content:\"\";position:absolute;border-radius:2px;box-shadow:0 0 1.5px rgba(0,0,0,.95)}" +

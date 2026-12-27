@@ -9879,7 +9879,9 @@
          the boarding arcs were written to delete. A latch that says "somebody
          else is moving this" has to be a different word from one that says
          "this person is in a car". */
-      if (p._boardOwn) {
+      // An unseated rider has already dropped inCar. Keep its new AI
+      // reaction queued until the door move releases the body.
+      if (p._boardOwn || p._pz?.seq?.kind === "alight") {
         const bx = p.pos.x - camx, bz = p.pos.z - camz, bd2 = bx * bx + bz * bz;
         if (p._spawnHidden) { p.group.visible = false; _pendingSpawnReveal.push(p); }
         else if (p.group.visible !== false) { if (bd2 >= hideD2) p.group.visible = false; }

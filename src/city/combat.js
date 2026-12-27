@@ -791,6 +791,7 @@
     if (CBZ.digSwing && CBZ.digSwing()) return;                           // a spade at the foot of a wall (frontier/breach.js)
     if (CBZ.resourceHarvestSwing && CBZ.resourceHarvestSwing()) return;   // B7: tree/rock/scrap node
     const L2 = lookDir();
+    if (CBZ.cityPunchProp && CBZ.cityPunchProp(P.pos.x, P.pos.y || 0, P.pos.z, L2.x, L2.z, 1.7, !!heavy || weaponFeel().name !== "fists")) return;   // a parking meter (props.js)
     let hitGlass = null;
     if (CBZ.cityShatterRay) {
       // first punch spider-cracks a window, the next blows it out; a heavy goes straight through

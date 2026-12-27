@@ -2023,7 +2023,7 @@
     // so a sniped hydrant still pops. opts.noProp opts out.
     if (!routingProps && !opts.noProp && CBZ.cityShootProp && CBZ.game && CBZ.game.mode === "city" && cam) {
       routingProps = true;
-      try { CBZ.cityShootProp(cam.position, pos); } finally { routingProps = false; }
+      try { CBZ.cityShootProp(cam.position, pos, !opts.car && !opts.mm); } finally { routingProps = false; }
     }
     const d = opts.dist != null ? opts.dist
       : (cam ? Math.hypot(pos.x - cam.position.x, pos.y - cam.position.y, pos.z - cam.position.z) : 0);

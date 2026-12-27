@@ -2528,8 +2528,6 @@
   "lockonCandidateScreen": "systems/lockon.js",
   "fpsCanScope": "systems/sights.js",
   "fpsScoped": "systems/sights.js",
-  "fpsScope": "systems/sights.js",
-  "fpsScopeToggle": "systems/sights.js",
   "fpsScopeFov": "systems/sights.js",
   "fpsLookSensMul": "systems/sights.js",
   "cityJewelryLive": "city/jewelry.js",

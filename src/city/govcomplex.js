@@ -2169,12 +2169,8 @@
      silhouette in this file, and the whole readable identity of a defence
      headquarters. Get the shape right and nobody needs a sign.
 
-     Five rings of five sides. Ring k sits at apothem A - k*(depth+light
-     well); each side is a slab whose length is the polygon's side length at
-     that apothem (2*a*tan(pi/5)) and which is yawed to face outward. Because
-     the engine's colliders are axis-aligned AABBs, each rotated slab is
-     approximated by a chain of sub-boxes along its own tangent — coarser on
-     the inner rings, which you can only reach through the outer one anyway.
+     Each wing has a tangent along its facade and an outward normal.
+     The slabs meet on mitres. Collisions use the very same axes.
      -------------------------------------------------------------------- */
   // Mitred 5-sided concentric ring prism: 5 trapezoidal wings meet cleanly at
   // the 36-degree corner mitre planes so zero corners overlap or z-fight.
@@ -2234,65 +2230,59 @@
     return g;
   }
 
+  function ringFace(cx, cz, a, radius) {
+    const nx = Math.cos(a), nz = Math.sin(a), tx = -nz, tz = nx;
+    return {
+      yaw: -a - Math.PI / 2, tx, tz,
+      at(t, d = 0) { return { x: cx + nx * (radius + d) + tx * t, z: cz + nz * (radius + d) + tz * t }; },
+    };
+  }
+
+  // An oriented box has the same local X as its drawn beam. The broader
+  // axis-aligned bounds are just for the physics grid.
+  function ringSolid(F, p, w, d, y0, y1) {
+    if (CBZ.orientedCollider) {
+      CBZ.colliders.push(CBZ.orientedCollider(p.x, p.z, w / 2, d / 2, F.yaw, y0, y1));
+    } else {
+      const ex = Math.abs(F.tx) * w + Math.abs(F.tz) * d, ez = Math.abs(F.tz) * w + Math.abs(F.tx) * d;
+      Object.assign(col(p.x, p.z, ex, ez, y0, y1), { cx: p.x, cz: p.z, hw: w / 2, hd: d / 2, yaw: F.yaw });
+    }
+  }
+  function ringDeck(F, p, w, d, bottom, top) {
+    const ex = Math.abs(F.tx) * w + Math.abs(F.tz) * d, ez = Math.abs(F.tz) * w + Math.abs(F.tx) * d;
+    plat(p.x, p.z, ex, ez, top).obb = { cx: p.x, cz: p.z, ux: F.tx, uz: F.tz, hl: w / 2, hw: d / 2 };
+    ringSolid(F, p, w, d, bottom, top);
+  }
+
   function ringHQ(root, cx, cz, o) {
-    o = o || {};
-    const RINGS = o.rings == null ? 5 : o.rings;
-    const A = o.apothem == null ? 150 : o.apothem;
-    const RD = o.depth == null ? 18 : o.depth;      // ring depth (the built band)
-    const G = o.well == null ? 9 : o.well;          // light well between rings
-    const FH = 4.6, ST = o.storeys == null ? 5 : o.storeys;
-    const H = FH * ST;
-    const wall = o.wall == null ? M.concrete : o.wall;
-    const roof = o.roof == null ? M.concreteD : o.roof;
-    const SIDES = 5, TAN = Math.tan(Math.PI / SIDES);
-    const rot0 = o.rot == null ? -Math.PI / 2 : o.rot;   // flat side facing north
-    const ROOF_TOP = H + 0.7;
-    const plats = CBZ.platforms = CBZ.platforms || [];
-    let inner = 0;
-    for (let k = 0; k < RINGS; k++) {
-      const apo = A - k * (RD + G);
-      if (apo <= RD + 6) break;
-      inner = apo - RD;
-      // Clean mitred walls, roof slab, and string courses (zero corner overlap)
-      const wm = new THREE.Mesh(pentRingGeo(cx, cz, apo, apo - RD, 0, H, rot0), cm(wall));
-      wm.castShadow = true; wm.receiveShadow = true; wm.matrixAutoUpdate = false; wm.updateMatrix();
-      root.add(wm);
-      const rm = new THREE.Mesh(pentRingGeo(cx, cz, apo + 0.45, apo - RD - 0.45, H, ROOF_TOP, rot0), cm(roof));
-      rm.castShadow = true; rm.receiveShadow = true; rm.matrixAutoUpdate = false; rm.updateMatrix();
-      root.add(rm);
-      for (let f = 1; f < ST; f++) {
-        const sm = new THREE.Mesh(pentRingGeo(cx, cz, apo + 0.25, apo - RD - 0.25, f * FH - 0.11, f * FH + 0.11, rot0), cm(roof));
-        sm.castShadow = false; sm.receiveShadow = true; sm.matrixAutoUpdate = false; sm.updateMatrix();
-        root.add(sm);
-      }
-      const len = 2 * apo * TAN + RD;
-      const rad = apo - RD / 2;
-      const roofHl = (apo + 0.45) * TAN, roofHw = (RD + 0.9) / 2;
-      for (let s = 0; s < SIDES; s++) {
-        const a = rot0 + s * (Math.PI * 2 / SIDES);
-        const nx = Math.cos(a), nz = Math.sin(a);
-        const tx = -Math.sin(a), tz = Math.cos(a);
-        const x = cx + nx * rad, z = cz + nz * rad;
-        // Walkable oriented roof platform aligned to the visual roof slab top (H + 0.7)
-        const ex = Math.abs(tx) * roofHl + Math.abs(nx) * roofHw;
-        const ez = Math.abs(tz) * roofHl + Math.abs(nz) * roofHw;
-        plats.push({
-          minX: x - ex, maxX: x + ex, minZ: z - ez, maxZ: z + ez, top: ROOF_TOP,
-          obb: { cx: x, cz: z, ux: tx, uz: tz, hl: roofHl, hw: roofHw },
-        });
-        // AABB collider chain along the slab's own tangent, aligned to ROOF_TOP (H + 0.7)
-        const segs = Math.max(3, Math.ceil(len / (k === 0 ? 24 : 40)));
-        const segLen = len / segs;
-        for (let i = 0; i < segs; i++) {
-          const t = (i + 0.5) / segs - 0.5;
-          const sx = x + tx * t * len, sz = z + tz * t * len;
-          const cw = Math.abs(tx) * segLen + Math.abs(nx) * RD;
-          const cd = Math.abs(tz) * segLen + Math.abs(nz) * RD;
-          col(sx, sz, cw, cd, 0, ROOF_TOP);
+    const R = {
+      apothem: o.apothem, depth: o.depth, well: o.well, rot0: o.rot ?? -Math.PI / 2,
+      wall: o.wall, roof: o.roof, FH: 4.6, storeys: o.storeys, bands: [],
+    };
+    R.height = R.FH * R.storeys;
+    R.roofTop = R.height + 0.7;
+    R.floor = f => f === 0 ? YP : f === R.storeys ? R.roofTop : f * R.FH + 0.11;
+    for (let k = 0; k < o.rings; k++) {
+      const outer = R.apothem - k * (R.depth + R.well);
+      if (outer <= R.depth + 6) break;
+      R.inner = outer - R.depth;
+      R.bands.push({ outer, inner: R.inner });
+      // The precinct pad is the ground floor. The four former string
+      // courses are real slabs, with the original roofline above them.
+      for (let f = 1; f <= R.storeys; f++) {
+        const roof = f === R.storeys, lip = roof ? 0.45 : 0.25;
+        const top = R.floor(f), bottom = top - (roof ? 0.7 : 0.22);
+        const slab = new THREE.Mesh(pentRingGeo(cx, cz, outer + lip, R.inner - lip, bottom, top, R.rot0), cm(R.roof));
+        slab.castShadow = roof; slab.receiveShadow = true; slab.matrixAutoUpdate = false;
+        root.add(slab);
+        // The two rectangles overlap inside each mitre, never past it.
+        for (let i = 0; i < 5; i++) {
+          const F = ringFace(cx, cz, R.rot0 + i * Math.PI * 2 / 5, outer - R.depth / 2);
+          ringDeck(F, F.at(0), 2 * (outer + lip) * Math.tan(Math.PI / 5), R.depth + lip * 2, bottom, top);
         }
       }
     }
-    return { inner: inner, height: H, roofTop: ROOF_TOP, apothem: A, rot0: rot0, FH: FH, storeys: ST, innerFace: inner };
+    return R;
   }
 
   /* --------------------------------------------------------------------
@@ -3066,8 +3056,10 @@
       info.base = { out: TH + RU, top: y1c };
       const dt = fD.horiz ? ld.x : ld.z;
       const doorO = { t0: dt - 1.1, t1: dt + 1.1, y0: 0, y1: 3.05, door: true };
-      const wins = (OPEN[doorS][1] || []).map(function (q) { return { t0: q.t0, t1: q.t1, y0: q.y0 - FH, y1: q.y1 - FH }; })
-        .filter(function (q) { return q.t1 < doorO.t0 - 0.6 || q.t0 > doorO.t1 + 0.6; });
+      // The entrance changes this storey's bays. Copying the floor above
+      // put a stone wall over the two lights beside the Mansion doors.
+      const wins = band.filter(q => q.t1 <= doorO.t0 || q.t0 >= doorO.t1);
+      const transom = band.some(q => q.t0 < dt && q.t1 > dt);
       const holes = wins.concat([doorO]).sort(function (a, c) { return a.t0 - c.t0; });
       const colT = (ord && ord.face === doorS) ? ord.cols.slice().sort(function (a, c) { return a - c; }) : [];
       const colHalf = ord ? ord.R * 1.25 : 0;
@@ -3096,11 +3088,21 @@
         }
         if (t1 > a + 0.02) fc(fD, (a + t1) / 2, hN + (TH + RU) / 2, t1 - a, TH + RU, ya, yb);
       };
+      // Carry the shell sill out to the cladding face. A separate low
+      // blocker here would make the traversal probe hit a second wall.
+      const front = (fD.horiz ? oz : ox) + fD.out * hN;
+      const faceField = fD.horiz ? (fD.out > 0 ? "maxZ" : "minZ") : (fD.out > 0 ? "maxX" : "minX");
+      for (const c of b.colliders || []) {
+        if (Math.abs(c[faceField] - front) > 0.01 || c.y0 > 0.1 || !(c.y1 > 0.5)) continue;
+        const lo = fD.horiz ? c.minX - ox : c.minZ - oz, hi = fD.horiz ? c.maxX - ox : c.maxZ - oz;
+        if (wins.some(q => (q.t0 + q.t1) / 2 > lo && (q.t0 + q.t1) / 2 < hi && Math.abs(q.y0 - c.y1) < 0.15))
+          c[faceField] = front + fD.out * (TH + RU);
+      }
+      CBZ.markCollidersDirty?.();
       let a = -fD.span / 2;
       for (const hO of holes) {
         piece(a, hO.t0, 0, y1c); solidRun(a, hO.t0, 0, y1c);
         piece(hO.t0, hO.t1, 0, hO.y0);
-        if (hO.y0 > 0.5) solidRun(hO.t0, hO.t1, 0, hO.y0);
         piece(hO.t0, hO.t1, hO.y1, y1c);
         a = hO.t1;
         if (hO.door) continue;
@@ -3132,9 +3134,9 @@
       fb(COLC, fD, dt, 3.75, nO + 0.2, 2 * half + 0.3, 0.1, 0.4);
       info.doorPed = { f: fD, t: dt, y: 3.8, n: nO + 0.2, span: 2 * half + 0.2, rise: 0.36, dep: 0.36 };
       fb(TRIM, fD, dt, 2.36, hN + 0.06, 2.2, 0.08, 0.12);
-      fb("lit:" + 0xffdfa6 + ":0.5", fD, dt, 2.72, hN + 0.03, 2.0, 0.62, 0.04);
+      if (!transom) fb("lit:" + 0xffdfa6 + ":0.5", fD, dt, 2.72, hN + 0.03, 2.0, 0.62, 0.04);
       { const qf = facePt(fD, dt, nO + 0.9); ESTATE_LAMPS.push({ x: ox + qf.x, y: (G.position.y || 0) + 2.72, z: oz + qf.z, wide: 7 }); }       // the hall's light through it, onto the step
-      if (!framed) for (const sg of [-1, 1]) lamps.push({ f: fD, t: dt + sg * 2.25, y: 2.55, n: nO });
+      if (!framed) for (const sg of [-1, 1]) lamps.push({ f: fD, t: dt + sg * 1.36, y: 2.55, n: nO + 0.2 });
     }
 
     yield;
@@ -4509,18 +4511,27 @@
       const HK = 0.75, T = 0.07, WHITE = 0xe9e7e0, POST = 0x2f3338, DW = 0.9;
       ck.box(0x8d8a82, kx, 0.05, kz, 1.5, 0.1, 1.5);                                // the floor
       plat(kx, kz, 1.36, 1.36, 0.1);
-      for (const sx of [-1, 1]) for (const sz of [-1, 1]) ck.box(POST, kx + sx * (HK - 0.04), 1.2, kz + sz * (HK - 0.04), 0.08, 2.2, 0.08);
-      // west, east (toward the lane and the wall) and south (toward the gate): dado, glass, head
-      for (const sx of [-1, 1]) {
-        ck.box(WHITE, kx + sx * (HK - T / 2), 0.55, kz, T, 0.9, 1.34);
-        ck.box("glass", kx + sx * (HK - T / 2), 1.55, kz, 0.03, 1.1, 1.34);
-        ck.box(WHITE, kx + sx * (HK - T / 2), 2.2, kz, T, 0.2, 1.34);
-        col(kx + sx * (HK - T / 2), kz, T, 1.5, 0, 2.3);
+      for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+        const x = kx + sx * (HK - 0.04), z = kz + sz * (HK - 0.04);
+        ck.box(POST, x, 1.2, z, 0.08, 2.2, 0.08);
+        col(x, z, 0.08, 0.08, 0, 2.3);
       }
-      ck.box(WHITE, kx, 0.55, kz + HK - T / 2, 1.34, 0.9, T);
-      ck.box("glass", kx, 1.55, kz + HK - T / 2, 1.34, 1.1, 0.03);
-      ck.box(WHITE, kx, 2.2, kz + HK - T / 2, 1.34, 0.2, T);
-      col(kx, kz + HK - T / 2, 1.5, T, 0, 2.3);
+      // The same checkpoint stands at government and prison gates. Each
+      // pane owns only the opening between the low panel and its head.
+      function kioskWindow(x, z, across) {
+        const w = across ? 1.34 : T, d = across ? T : 1.34;
+        ck.box(WHITE, x, 0.55, z, w, 0.9, d);
+        ck.box(WHITE, x, 2.2, z, w, 0.2, d);
+        col(x, z, w, d, 0, 1);
+        col(x, z, w, d, 2.1, 2.3);
+        const gw = across ? w : 0.03, gd = across ? 0.03 : d;
+        if (CBZ.addBreakableGlass) CBZ.addBreakableGlass(root, {
+          world: true, x, y: 1.55, z, w: gw, h: 1.1, d: gd, solid: true, view: true,
+        });
+        else ck.box("glass", x, 1.55, z, gw, 1.1, gd);
+      }
+      for (const sx of [-1, 1]) kioskWindow(kx + sx * (HK - T / 2), kz, false);
+      kioskWindow(kx, kz + HK - T / 2, true);
       // north: the doorway between two narrow panels, the leaf open square to the wall
       const sw = (1.34 - DW) / 2;
       for (const sx of [-1, 1]) {
@@ -5225,40 +5236,161 @@
     }
   }
 
-  /* THE RING'S WINDOWS. ringHQ drew five rings of blank 23 m bands, which is
-     a silhouette and not a building. Every storey of the outer ring's outer
-     face, and of the innermost ring's courtyard face, gets its punched
-     windows: dark glass set into the stone with a pale sill, on a 2.6 m
-     module, kept 5 m off every corner. Two instanced draws for all of them.
-     The light wells between rings (9 m slots you only see from the air) stay
-     plain on purpose. */
-  function ringWindows(root, cx, cz, R) {
-    const G = [], S = [];
-    const TAN = Math.tan(Math.PI / 5);
-    const faces = [{ apo: R.apothem, out: 1 }];
-    if (R.innerFace > 8) faces.push({ apo: R.innerFace, out: -1 });
-    for (const F of faces) {
-      const half = F.apo * TAN - 5.0;
-      if (half < 3) continue;
-      const n = Math.floor((half * 2) / 2.6);
-      for (let s = 0; s < 5; s++) {
-        const a = R.rot0 + s * (Math.PI * 2 / 5);
-        const nx = Math.cos(a), nz = Math.sin(a), tx = -Math.sin(a), tz = Math.cos(a);
-        const yaw = -(a + Math.PI / 2);
-        const off = F.apo + F.out * 0.03;
-        for (let i = 0; i <= n; i++) {
-          const t = -half + (half * 2) * (i / n);
-          for (let k = 0; k < R.storeys; k++) {
-            const y = k * R.FH + 1.05;
-            G.push({ x: cx + nx * off + tx * t, z: cz + nz * off + tz * t, y: y + 1.0, r: yaw });
-            S.push({ x: cx + nx * (F.apo + F.out * 0.08) + tx * t, z: cz + nz * (F.apo + F.out * 0.08) + tz * t, y: y - 0.06, r: yaw });
+  // The same dimensions drive the stone, its collision, and the clear
+  // opening for the glass. One instanced draw per ring for all the trim.
+  function ringParts() {
+    const rows = [];
+    function part(F, t, d, w, depth, low, high, color, solid = false, slope = 0) {
+      const p = F.at(t, d);
+      rows.push({ p, y: (high + low) / 2, w, h: high - low, depth, yaw: F.yaw, slope, color });
+      if (solid) ringSolid(F, p, w, depth, low, high);
+    }
+    function flush(root) {
+      const im = new THREE.InstancedMesh(bg(1, 1, 1), cm(0xffffff), rows.length);
+      const ob = new THREE.Object3D(), color = new THREE.Color();
+      for (let i = 0; i < rows.length; i++) {
+        const q = rows[i];
+        ob.position.set(q.p.x, q.y, q.p.z);
+        ob.rotation.set(0, q.yaw, q.slope, "YXZ");
+        ob.scale.set(q.w, q.h, q.depth);
+        ob.updateMatrix(); im.setMatrixAt(i, ob.matrix); im.setColorAt(i, color.setHex(q.color));
+      }
+      im.name = "defence-ring"; im.receiveShadow = true; root.add(im);
+    }
+    return { part, flush };
+  }
+
+  // A flight climbs one storey along the well. Each landing bridges the
+  // well and serves both buildings. Alternate lanes leave clear headroom.
+  const RING_RUN = 9, RING_LAND = 3;
+  function ringLanding(f) { return (f % 2 ? 1 : -1) * (RING_RUN + RING_LAND) / 2; }
+  function ringStair(R, F, part) {
+    const run = RING_RUN, width = 2.1, steps = 26;
+    for (let f = 0; f < R.storeys; f++) {
+      const y = R.floor(f), top = R.floor(f + 1), sign = f % 2 ? -1 : 1;
+      const dx = run * sign, dz = sign * 1.22, rise = (top - y) / steps;
+      const low = F.at(-dx / 2, dz), high = F.at(dx / 2, dz);
+      CBZ.stairs.flight({ bottom: { ...low, y }, top: { ...high, y: top },
+        width, steps, overlap: 0.16, underside: f === 0, kind: "stair", owner: R });
+      for (let i = 0; i < steps; i++) {
+        const y1 = y + (i + 1) * rise;
+        part(F, dx * ((i + 0.5) / steps - 0.5), dz, run / steps, width, y1 - rise, y1, M.stoneD);
+      }
+      for (const side of [-1, 1]) {
+        const rail = dz + side * (width / 2 - 0.05);
+        for (let i = 0; i <= 4; i++) {
+          const h = y + (top - y) * i / 4;
+          part(F, dx * (i / 4 - 0.5), rail, 0.065, 0.065, h, h + 1.02, M.steelD);
+        }
+        const mid = (top + y) / 2 + 1.02;
+        part(F, 0, rail, Math.hypot(run, top - y), 0.085, mid - 0.04, mid + 0.04, M.steelD, false, Math.atan((top - y) / dx));
+      }
+      const t = ringLanding(f + 1), depth = R.well - (f + 1 === R.storeys ? 0.9 : 0.5);
+      part(F, t, 0, RING_LAND, depth, top - 0.22, top, R.roof);
+      ringDeck(F, F.at(t), RING_LAND, depth, top - 0.22, top);
+      part(F, t + sign * (RING_LAND / 2 - 0.08), 0, 0.16, depth, top, top + 1, M.stoneD, true);
+    }
+  }
+
+  function ringFront(R, F, half, annex, part, root) {
+    // The portico's four-storey rear wall abuts the middle of the north
+    // facade. Leave a stone party wall there, with windows above its roof.
+    const pier = 0.56, n = Math.ceil(2 * half / 6.4) | 1, pitch = 2 * half / n;
+    for (let i = 0; i <= n; i++) {
+      const t = i * pitch - half;
+      part(F, t, 0, pier, 0.48, YP, R.height, R.wall, true);
+    }
+    for (let f = 0; f < R.storeys; f++) {
+      const y = R.floor(f), sill = y + 0.83, head = (f + 1) * R.FH - 0.91;
+      const ceiling = f + 1 === R.storeys ? R.height : (f + 1) * R.FH - 0.11;
+      part(F, 0, 0, half * 2, 0.38, head, ceiling, R.wall, true);
+      const portal = f === 0 && !annex;
+      if (portal) {
+        for (const sign of [-1, 1]) part(F, sign * (half + pitch / 2) / 2, 0, half - pitch / 2, 0.38, y, sill, R.wall, true);
+        part(F, 0, 0, pitch, 0.6, head - 0.18, head, M.stoneD, true);
+      } else part(F, 0, 0, half * 2, 0.38, y, sill, R.wall, true);
+      for (let i = 0; i < n; i++) {
+        const t = (i + 0.5) * pitch - half;
+        if (portal && i === (n >> 1)) continue;
+        if (annex && f < 4 && Math.abs(t) < 30 + pitch / 2) {
+          part(F, t, 0, pitch - pier, 0.38, sill, head, R.wall, true);
+          continue;
+        }
+        const p = F.at(t);
+        CBZ.addBreakableGlass(root, { world: true, x: p.x, y: (sill + head) / 2, z: p.z, yaw: F.yaw,
+          w: pitch - pier, h: head - sill, d: 0.09, maxBayW: 0, tempered: true });
+        part(F, t, 0, 0.085, 0.16, sill, head, M.steelD);
+      }
+    }
+  }
+
+  // Light wells have open colonnades and waist-high parapets. The north
+  // balustrades end at the landings instead of walling the stairs off.
+  function ringGallery(R, F, half, stairs, part) {
+    const count = Math.max(1, Math.floor(half / 11));
+    for (let i = 0; i <= count; i++) {
+      const t = 9 + (half - 9) * i / count;
+      for (const sign of [-1, 1]) part(F, t * sign, 0, 0.65, 0.65, YP, R.height, R.wall, true);
+    }
+    for (let f = 1; f < R.storeys; f++) {
+      const y = R.floor(f), gap = ringLanding(f);
+      function rail(a, b) { part(F, (a + b) / 2, 0, b - a, 0.28, y, y + 1.04, M.stoneD, true); }
+      if (stairs) { rail(-half, gap - RING_LAND / 2); rail(gap + RING_LAND / 2, half); }
+      else rail(-half, half);
+    }
+  }
+
+  // Cross aisles at the entries and bridges stay clear. File banks and
+  // map tables share the structure's instance buffer, including their trim.
+  function ringStations(R, F, radius, wing, part) {
+    const offset = radius * 0.42;
+    for (let f = 0; f < R.storeys; f++) {
+      const y = R.floor(f);
+      for (const sign of [-1, 1]) {
+        const t = offset * sign;
+        if ((wing + f) % 2 === (sign > 0 ? 0 : 1)) {
+          part(F, t, 0, 3.4, 0.78, y, y + 1.65, M.steel, true);
+          for (const z of [-0.4, 0.4]) {
+            for (const x of [-0.85, 0.85]) part(F, t + x, z, 1.66, 0.04, y + 0.1, y + 1.59, M.fence);
+            part(F, t, z * 1.08, 0.25, 0.05, y + 0.72, y + 0.94, M.steelD);
           }
+        } else {
+          const p = F.at(t);
+          ringSolid(F, p, 3.6, 1.5, y, y + 0.88);
+          for (const x of [-1.25, 1.25]) part(F, t + x, 0, 0.63, 1.34, y, y + 0.8, M.steelD);
+          part(F, t, 0, 3.6, 1.5, y + 0.8, y + 0.88, M.timber);
+          part(F, t, 0, 2.35, 1.12, y + 0.88, y + 0.89, M.marble);
+          part(F, t - 1.38, 0, 0.32, 0.43, y + 0.88, y + 0.95, M.boxOchre);
         }
       }
     }
-    repeat(root, bg(1.35, 2.0, 0.12), FEDM.glass, G, null, null);
-    repeat(root, bg(1.6, 0.12, 0.2), FEDM.precastD, S, null, null);
-    return G.length;
+  }
+
+  function* ringWindows(root, cx, cz, R) {
+    // Keep the pooled panes on this streamed site. Growing a shared city
+    // pool would put replacement glazing under a different parcel's owner.
+    const glass = new THREE.Group();
+    glass.name = "defence-glazing";
+    for (let k = 0; k < R.bands.length; k++) {
+      const { outer, inner } = R.bands[k], kit = ringParts();
+      for (let i = 0; i < 5; i++) {
+        const a = R.rot0 + i * 2 * Math.PI / 5;
+        for (const side of [1, -1]) {
+          const radius = (side === 1 ? outer : inner) - side * 0.24;
+          const half = radius * Math.tan(Math.PI / 5), F = ringFace(cx, cz, a, radius);
+          if (side === 1 ? k === 0 : k === R.bands.length - 1) {
+            ringFront(R, F, half, k === 0 && i === 0, kit.part, glass);
+          } else ringGallery(R, F, half, i === 0, kit.part);
+        }
+        const mid = (outer + inner) / 2;
+        ringStations(R, ringFace(cx, cz, a, mid), mid, i + k, kit.part);
+        yield;
+      }
+      if (k + 1 < R.bands.length) ringStair(R, ringFace(cx, cz, R.rot0, inner - R.well / 2), kit.part);
+      kit.flush(root);
+      yield;
+    }
+    root.add(glass);
   }
 
   /* THE PUBLIC PRECINCTS' GROUND (the Capitol, City Hall). They are not
@@ -5754,7 +5886,7 @@
         // THE RINGS, in limestone, and their windows
         const ring = ringHQ(root, cx, cz, { apothem: 146, rings: 5, depth: 18, well: 9, storeys: 5, wall: M.stone, roof: M.concreteD });
         yield;
-        ringWindows(root, cx, cz, ring);
+        yield* ringWindows(root, cx, cz, ring);
         yield;
         // THE COURTYARD — lawn, a non-overlapping path cross, trees, and a pavilion you can
         // stand under (its roof clears 3 m; its posts are solid)

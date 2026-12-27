@@ -786,7 +786,7 @@
   CBZ.fpsAdsK = S.fpAdsK;
 
   // ---- the optic API other systems read (was lockon.js section 2) --------
-  let manual = false, scopedNow = false;
+  let scopedNow = false;
   const BREATH_HOLD = 4.0, BREATH_DEBT = 3.0, BREATH_STEADY = 0.2, BREATH_PUNISH = 2.2;
   let breathKey = false, breathT = BREATH_HOLD, breathDebt = 0, breathK = 1;
   let swayYaw = 0, swayPitch = 0, driftY = 0, driftP = 0, driftTY = 0, driftTP = 0, driftClock = 0;
@@ -815,7 +815,7 @@
   function adsFovOf(r) { return Math.max(20, HIP - (LEAN[r ? r.type : "iron"] || 12)); }
 
   function resolveScope() {
-    const want = canScope() && (manual || (CBZ.fpsAimHeld && CBZ.fpsAimHeld()));
+    const want = canScope() && !!(CBZ.fpsAimHeld && CBZ.fpsAimHeld());
     const r = want ? sightRec() : null;
     if (want && !scopedNow) {
       scopedNow = true;
@@ -832,18 +832,6 @@
   CBZ.fpsCanScope = canScope;
   CBZ.fpsScoped = function () { return scopedNow; };
   CBZ.fpsScopeTube = function () { const r = scopedNow ? sightRec() : null; return !!(r && r.type === "scope"); };
-  CBZ.fpsScope = function (down) {
-    manual = !!down && canScope();
-    if (CBZ.fpsSetAim) CBZ.fpsSetAim(manual);
-    resolveScope();
-    return manual;
-  };
-  CBZ.fpsScopeToggle = function () {
-    manual = !manual && canScope();
-    if (CBZ.fpsSetAim) CBZ.fpsSetAim(manual);
-    resolveScope();
-    return manual;
-  };
   CBZ.fpsHoldBreath = function (down) { breathKey = !!down; return breathKey; };
   CBZ.fpsBreathState = function () {
     return { holding: breathKey && breathT > 0 && breathDebt <= 0,
@@ -877,7 +865,6 @@
 
   // before fpsmode (52): this frame's aim already carries the sway
   CBZ.onAlways(51.5, function (dt) {
-    if (manual && !canScope()) manual = false;
     resolveScope();
     const cam = CBZ.camera;
     if (cam) {

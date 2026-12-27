@@ -2163,10 +2163,22 @@
     // FLAG OFF: never look up at all, and refuse a too-wide obstacle exactly
     // where the shipped file refused it. That is the whole old behaviour.
     if (!v2 && !overOK) return travNo("span-too-wide");
-    const ceilY = v2 ? ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c) : Infinity;
+    let ceilY = v2 ? ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c) : Infinity;
+    // A narrow jamb can touch the standing shoulders while leaving enough
+    // room for a tucked dive. Recheck with the same radius as the sweep.
+    // Require a real header here so the retry cannot turn an open corner
+    // into a vault. Intact glass and any wall across the gap still block it.
+    let narrow = false;
+    if (ceilY === top && opts.through !== false && rise <= TRAV_GAP_SILL && span <= TRAV_GAP_DEPTH) {
+      const tuckedY = ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius * TRAV_GAP_TUCK, c);
+      if (tuckedY < Infinity && tuckedY - top >= TRAV_GAP_MIN) {
+        ceilY = tuckedY;
+        narrow = true;
+      }
+    }
     const headroom = ceilY - top;
     const needOver = landOnTop ? height + 0.10 : TRAV_TOP_CLEAR + height * TRAV_FOLD;
-    if (v2 && (!overOK || headroom < needOver)) {
+    if (v2 && (narrow || !overOK || headroom < needOver)) {
       /* ---- PLAN B: THROUGH IT ------------------------------------------
          Either there is no way over the top at all, or the ceiling will not
          let a body be carried over one. If what is left between the top and
@@ -2196,6 +2208,14 @@
          over roughly twice the time, and the roll then absorbs it. */
       const gapEndT = expanded.exit + (gapStyle === "dive" ? 1.05 : TRAV_LAND_PAD);
       const gx = ap.x + dirX * gapEndT, gz = ap.z + dirZ * gapEndT;
+      const ground = groundAt(gx, gz, feet);
+      // From an upstairs window there may be no landing at all. Release
+      // the body to gravity as soon as it clears the frame, retaining the
+      // normal rollout on an actual balcony immediately outside it.
+      const clearT = expanded.exit + TRAV_LAND_PAD;
+      const shortExit = ground < feet - TRAV_DROP_OFF;
+      const support = shortExit ? groundAt(ap.x + dirX * clearT, ap.z + dirZ * clearT, feet) : ground;
+      const dropOff = support < feet - TRAV_DROP_OFF;
       return {
         kind: "through", gapStyle, car: null, collider: c, ceilRef: ceilingOver.ref,
         // passH travels WITH the move: entities/character.js lays the body out
@@ -2204,7 +2224,7 @@
         rise, top, span, landOnTop: false, passY, passH, headroom,
         enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
         contactT: Math.max(0, raw.enter - Math.min(0.42, height * 0.22)),
-        endT: gapEndT, endY: groundAt(gx, gz, feet),
+        dropOff, endT: shortExit ? clearT : gapEndT, endY: dropOff ? passY : support,
         minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ,
       };
     }
@@ -2217,7 +2237,7 @@
       // lip and forced the elbows into an implausible 150° fold.
       contactT = Math.max(0, raw.enter - Math.min(0.58, height * 0.30));
     }
-    let endT, endY;
+    let endT, endY, dropOff = false;
     if (landOnTop) {
       // Expanded entry is one radius before the face. Move one radius plus a
       // small inset so the hips finish over the top rather than hanging outside.
@@ -2237,12 +2257,12 @@
          the move ends at the height you left from, clear of the rail, and
          gravity takes it from there (the fall is tracked and the landing is
          paid for, cityFallLand / CBZ.prisonFallLand). */
-      if (endY < feet - TRAV_DROP_OFF) endY = feet;
+      if (endY < feet - TRAV_DROP_OFF) { endY = feet; dropOff = v2; }
     }
     return {
       kind, car: null, collider: c, rise, top: bandY1, span, landOnTop,
       enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
-      contactT, endT, endY,
+      contactT, endT, endY, dropOff,
       minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ,
     };
   }
@@ -2662,7 +2682,7 @@
     const s = {
       kind: hit.kind, style, car: hit.car, collider: hit.collider,
       styleIndex, tangent, pathLen,
-      gapStyle: hit.gapStyle || null, ceilRef: hit.ceilRef || null,
+      gapStyle: hit.gapStyle || null, ceilRef: hit.ceilRef || null, dropOff: !!hit.dropOff,
       passY: hit.passY, passH: hit.passH, headroom: hit.headroom,
       landOnTop: hit.landOnTop, dropInto: !!hit.dropInto, hopUp, top: hit.top, rise: hit.rise, span: hit.span,
       minX: hit.minX, maxX: hit.maxX, minZ: hit.minZ, maxZ: hit.maxZ,
@@ -3119,7 +3139,14 @@
     ap.x = s.endX; ap.y = s.endY; ap.z = s.endZ;
     if (rig.group.position !== ap) rig.group.position.copy(ap);
     actor.vy = 0;
-    if (actor.grounded != null) actor.grounded = true;
+    if (actor.grounded != null) actor.grounded = !s.dropOff;
+    if (s.dropOff && actor === player) {
+      // The ordinary mover discards stale samples after an authored move.
+      // Carry the crossing's exit velocity into the first free-fall step.
+      const v = Math.hypot(s.endX - s.startX, s.endZ - s.startZ) * s.tangent / s.duration;
+      actor._velX = s.dirX * v; actor._velZ = s.dirZ * v;
+      actor._velPx = ap.x; actor._velPz = ap.z; actor._velAt = now;
+    }
     /* THE MOVE PAYS FOR ITS OWN LANDING. A vault that drops the body a metre
        onto the far side, and every dive through a window, arrive with real
        downward energy that the old instant pose-clear simply deleted. Score
@@ -3135,7 +3162,7 @@
     actor._noGrabT = 0.35;
     const dropped = Math.max(0, (s.kind === "through" ? s.passY : s.top) - s.endY);
     const landV = Math.sqrt(2 * 9.8 * dropped) + (s.style === "lazy" ? 1.2 : 0);
-    armLanding(rig, s.gapStyle === "dive" ? Math.max(landV, LAND_ROLL) : landV,
+    if (!s.dropOff) armLanding(rig, s.gapStyle === "dive" ? Math.max(landV, LAND_ROLL) : landV,
       s.speed, { noRoll: s.landOnTop });
     if (s.landOnTop && s.collider) {
       actor._traverseSurface = {

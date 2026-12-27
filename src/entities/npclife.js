@@ -133,8 +133,12 @@
     actor._npcLifeSpawned = true;
     actor._npcProfile = p.id;
     actor._npcLife = copy(p.life);
-    registerCity(actor, placement.parent);
-    if (placement.anchor || placement.attached) {
+    // A fresh passenger needs a street parent to return to. Registering
+    // under the vehicle here made attach() save the cabin as its own exit
+    // parent, so the vehicle transformed every world-space step twice.
+    const seated = placement.anchor || placement.attached;
+    registerCity(actor, seated ? cityRoot() : placement.parent);
+    if (seated) {
       attach(actor, placement.parent, placement.anchor || placement);
     } else if (placement.yaw != null && actor.group) actor.group.rotation.y = placement.yaw;
     return actor;
@@ -188,7 +192,8 @@
 
   function worldPose(group) {
     if (!group) return null;
-    if (group.updateMatrixWorld) group.updateMatrixWorld(true);
+    if (group.updateWorldMatrix) group.updateWorldMatrix(true, false);
+    else if (group.updateMatrixWorld) group.updateMatrixWorld(true);
     const THREE = window.THREE;
     if (!THREE) return null;
     const p = new THREE.Vector3();

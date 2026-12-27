@@ -1175,9 +1175,8 @@
     g.hunger = Math.max(40, g.hunger || 0);
     if (P._phys) { P._phys.air = false; P._phys.down = 0; P._phys.kx = P._phys.kz = 0; P._phys._downEl = 0; }
     clearPlayerFall();
-    // THIRD PERSON, level lens, facing the street. The old respawn dropped you
-    // into FIRST person at a random yaw with the lens pitched 0.4 (staring at
-    // the pavement / a wall) and you had to find yourself before you could move.
+    // Level lens, facing the street. First or third person is the hands' call as everywhere (CBZ.viewForHands): set here by
+    // CBZ.setFPS it HELD, and he stood in third person with a gun out until he put it away.
     let yaw = out ? Math.atan2(out.x, out.z) : null;
     const ry = roadYaw(spot.x, spot.z);
     if (ry != null) yaw = ry;
@@ -1186,7 +1185,6 @@
     CBZ.playerChar.group.rotation.set(0, yaw, 0);
     CBZ.playerChar.group.scale.y = 1;
     CBZ.playerChar.group.position.copy(P.pos);
-    if (CBZ.setFPS) CBZ.setFPS(false);
     if (typeof CBZ.cityFaceOpen === "function") {
       try { const fy = CBZ.cityFaceOpen(P); if (typeof fy === "number" && isFinite(fy)) CBZ.playerChar.group.rotation.y = fy; } catch (e) {}
     }

@@ -81,8 +81,6 @@
                           beside the trigger (mobile.css .tslide) in BOTH
                           grammars — a latch you tap wants to be under the
                           thumb just as much as a hold you roll off.
-     TOUCH_SCOPE_UP     — LEGACY (slide grammar only): from SCOPE, an upward
-                          drag ALSO fires (owner: "drag UP, not right")
      TOUCH_AIM_DRAG     — the console LT+right-stick grammar for the LEGACY
                           hold path (TOUCH_FIRE_PAD is the same idea on the
                           trigger, which is where the free thumb now lives):
@@ -127,7 +125,6 @@
   if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_AIM_TOGGLE == null) CBZ.CONFIG.TOUCH_AIM_TOGGLE = true;
   if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_FIRE_PAD == null) CBZ.CONFIG.TOUCH_FIRE_PAD = true;
   if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_AIM_SLIDE == null) CBZ.CONFIG.TOUCH_AIM_SLIDE = true;
-  if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_SCOPE_UP == null) CBZ.CONFIG.TOUCH_SCOPE_UP = true;
   if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_AIM_UP == null) CBZ.CONFIG.TOUCH_AIM_UP = true;
   if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_AIM_DRAG == null) CBZ.CONFIG.TOUCH_AIM_DRAG = true;
   if (CBZ.CONFIG && CBZ.CONFIG.TOUCH_LOOK_WHILE_MOVE == null) CBZ.CONFIG.TOUCH_LOOK_WHILE_MOVE = true;
@@ -141,7 +138,6 @@
   const FIREPAD = !CBZ.CONFIG || CBZ.CONFIG.TOUCH_FIRE_PAD !== false;
   // The slide grammar is the LEGACY path: it only wires when the latch is off.
   const SLIDE = (!CBZ.CONFIG || CBZ.CONFIG.TOUCH_AIM_SLIDE !== false) && !AIMTOG;
-  const SCOPEUP = !CBZ.CONFIG || CBZ.CONFIG.TOUCH_SCOPE_UP !== false;
   const AIMUP = !CBZ.CONFIG || CBZ.CONFIG.TOUCH_AIM_UP !== false;
   const AIMDRAG = () => !CBZ.CONFIG || CBZ.CONFIG.TOUCH_AIM_DRAG !== false;
 
@@ -219,7 +215,6 @@
     jump: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12"/><path d="M6.5 8.5 12 3l5.5 5.5"/><path d="M4 21h16"/></svg>',
     swap: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9h13"/><path d="M14 6l3 3-3 3"/><path d="M20 15H7"/><path d="M10 12l-3 3 3 3"/></svg>',
     reload: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 12a8 8 0 1 1-2.4-5.7"/><path d="M20 4.5V9h-4.5"/></svg>',
-    scope: '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="7.5"/><path d="M12 1.5v6M12 16.5v6M1.5 12h6M16.5 12h6"/></svg>',
     aim: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8V4.5A1.5 1.5 0 0 1 4.5 3H8"/><path d="M16 3h3.5A1.5 1.5 0 0 1 21 4.5V8"/><path d="M21 16v3.5a1.5 1.5 0 0 1-1.5 1.5H16"/><path d="M8 21H4.5A1.5 1.5 0 0 1 3 19.5V16"/><circle cx="12" cy="12" r="1.6" fill="currentColor" stroke="none"/></svg>',
     // C4 — bomb body + sparking fuse. The one glyph in the cluster with a
     // spark, because the button is also the DETONATOR (hold): it has to read
@@ -261,7 +256,6 @@
       btn("tswap", "tbtn tsm", SVG.swap, "Next weapon") +
       btn("treload", "tbtn tsm", SVG.reload, "Reload") +
       btn("taim", "tbtn tsm", SVG.aim, "Aim") +
-      btn("tscope", "tbtn tsm", SVG.scope, "Scope") +
       // The AIM-UP ghost pad belongs to the legacy slide grammar only: with the
       // latch, nothing is ever held on AIM for it to be a target for.
       (SLIDE ? '<div id="tfireup" aria-hidden="true">' + SVG.fire + "</div>" : "") +
@@ -284,30 +278,19 @@
     // AIM (ADS) — the missing iPad right-mouse: it pulls the camera in /
     // tightens FOV / steadies recoil via the EXISTING CBZ.fpsSetAim hook the
     // gamepad triggers use.
-    // SCOPE — sibling system (sniper scope + lock-on) exposes feature-detected
-    // hooks; every call is guarded so this button is correct whether that API
-    // is present, absent, or lands under a slightly different shape
-    // (CBZ.fpsScope(down), or only CBZ.fpsScopeToggle()). Distinct from AIM:
-    // scope = true sniper zoom. Visibility for both: the armed check below.
+    // One button for the sights and the scope: whatever is on the gun comes up.
     //
-    // TOUCH_AIM_TOGGLE (default) — both are LATCHES. Tap on, tap off, lit while
+    // TOUCH_AIM_TOGGLE (default) — a LATCH. Tap on, tap off, lit while
     // on. A thumb has one job at a time: while AIM was a hold it OWNED the only
     // thumb that can reach the trigger, which is what forced the slide gesture.
     // Latched, aim costs nothing and FIRE is just a button again.
-    // Legacy (flag off) — SLIDE-holds: the touch keeps aim/scope down for its
+    // Legacy (flag off) — SLIDE-holds: the touch keeps aim down for its
     // whole life and rolling onto FIRE shoots without lifting.
     const aimFn = (down) => { if (CBZ.fpsSetAim) CBZ.fpsSetAim(down); };
-    const scopeFn = (down) => {
-      if (CBZ.fpsScope) CBZ.fpsScope(down);
-      // Toggle-only API: a latch has to flip it on BOTH of its edges, or the
-      // second tap would darken the lamp while the scope stayed down.
-      else if (CBZ.fpsScopeToggle && (down || AIMTOG)) CBZ.fpsScopeToggle();
-    };
     if (AIMTOG) {
       latchBtn("taim", aimFn, () => (CBZ.fpsAimHeld ? !!CBZ.fpsAimHeld() : null));
-      latchBtn("tscope", scopeFn, () => (CBZ.fpsScoped ? !!CBZ.fpsScoped() : null));
-    } else if (SLIDE) { slideHoldBtn("taim", aimFn); slideHoldBtn("tscope", scopeFn); }
-    else { holdBtn("taim", aimFn); holdBtn("tscope", scopeFn); }
+    } else if (SLIDE) { slideHoldBtn("taim", aimFn); }
+    else { holdBtn("taim", aimFn); }
     // The beside-the-trigger seating outlives the slide gesture that introduced
     // it: a latch you tap between bursts wants to be under the same thumb.
     if (SLIDE || AIMTOG) document.getElementById("tbtns").classList.add("tslide");
@@ -517,9 +500,7 @@
     let holds = 0;   // fingers currently holding THIS button's verb
     const wrap = () => document.getElementById("tbtns");
     const down = () => { if (++holds === 1) { b.classList.add("on"); fn(true);
-      if (id === "taim" && AIMUP) { const w = wrap(); if (w) { w.classList.add("aimup-live");
-        const sc = document.getElementById("tscope");
-        w.classList.toggle("scope-shown", !!(sc && sc.style.display !== "none")); } } } };
+      if (id === "taim" && AIMUP) { const w = wrap(); if (w) { w.classList.add("aimup-live"); } } } };
     const up = () => { if (holds > 0 && --holds === 0) { b.classList.remove("on"); fn(false);
       if (id === "taim") { const w = wrap(); if (w) w.classList.remove("aimup-live");
         const fp = document.getElementById("tfireup"); if (fp) fp.classList.remove("fireon"); } } };
@@ -574,7 +555,7 @@
         // short, explicit pull so shooting starts before its fine-aim drag has
         // pitched the iPad camera far upward; SCOPE retains the older deliberate
         // travel. Both share the same fire/refcount/release path.
-        const upRoute = (SCOPEUP && id === "tscope") || (AIMUP && id === "taim");
+        const upRoute = AIMUP && id === "taim";
         if (upRoute) {
           const threshold = id === "taim"
             ? (rec.fireIn ? AIM_UP_RELEASE : AIM_UP_TRIGGER)
@@ -1911,16 +1892,14 @@
     const sw = document.getElementById("tswap"), rl = document.getElementById("treload");
     if (sw) sw.style.display = armed ? "" : "none";
     if (rl) rl.style.display = armed ? "" : "none";
-    // AIM whenever armed (fpsSetAim ships today); SCOPE only when the sibling
-    // scope system says the held weapon can true-zoom. Both may show at once.
+    // AIM whenever armed: a gun with a sight on it comes up to that sight
+    // (systems/sights.js resolveScope), so there is no scope button.
     // ...and in the city with EMPTY HANDS the same AIM control raises the
     // binoculars (city/hitman_hands.js reads fpsAimHeld): the glasses are a
     // context of aiming, not a button of their own.
     const am = document.getElementById("taim");
     const binoCtx = CBZ.game.mode === "city" && !!CBZ.hmBinoculars && (!CBZ.hmBinoculars.wanted || CBZ.hmBinoculars.wanted()) && !!CBZ.player && !CBZ.player.driving && !CBZ.player.dead;
     if (am) am.style.display = ((armed || binoCtx) && CBZ.fpsSetAim) ? "" : "none";
-    const sc = document.getElementById("tscope");
-    if (sc) sc.style.display = (armed && CBZ.fpsCanScope && CBZ.fpsCanScope()) ? "" : "none";
     // LATCH HYGIENE, in this order: drop any latch whose button just left the
     // glass (holstered, entered a car, weapon can no longer scope — the thumb
     // that would turn it off is gone with it), then adopt the game's own truth
@@ -2003,7 +1982,6 @@
   // aim/scope: LATCHES with TOUCH_AIM_TOGGLE (default), holds without it.
   CBZ.touchVerb("fire", { ctx: "foot", key: "LMB", hook: null });
   CBZ.touchVerb("aim", { ctx: "foot", key: "RMB", hook: "fpsSetAim" });
-  CBZ.touchVerb("scope", { ctx: "foot", key: "RMB/scope", hook: "fpsCanScope" });
   CBZ.touchVerb("reload", { ctx: "foot", key: "R", hook: "fpsReload" });
   CBZ.touchVerb("weapon-next", { ctx: "foot", key: "Q/wheel", hook: "fpsNextWeapon" });
   CBZ.touchVerb("interact", { ctx: "foot", key: "E", hook: null });
@@ -2044,7 +2022,6 @@
   CBZ.touchVerbWired("look", "look drag");
   CBZ.touchVerbWired("fire", "#tfire");
   CBZ.touchVerbWired("aim", "#taim");
-  CBZ.touchVerbWired("scope", "#tscope");
   CBZ.touchVerbWired("reload", "#treload");
   CBZ.touchVerbWired("weapon-next", "#tswap");
   CBZ.touchVerbWired("interact", "world tap / .tpill");

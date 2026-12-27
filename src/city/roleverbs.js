@@ -600,6 +600,8 @@
          (rent it / pull your ad); a second verb would be a duplicate card.
        • bikerack  — there is no bicycle in this game. A rack you cannot chain
          anything to is scenery, and a verb over it would be a lie.
+       • meter     — a parking meter is street furniture: nothing to press
+         (owner, 2026-12-26). Bullets, fists and cars get its coins (props.js).
        • bin / newsbox / mailbox — interact.js already owns these.
        • dumpsters, crates, bollards and the rest of the detail kit are
          DK-instanced with no per-instance record at all, so there is nothing
@@ -647,29 +649,6 @@
         if (CBZ.cityPanicRaise) CBZ.cityPanicRaise(sp.x, sp.z, 0.5);
         if (CBZ.cityAlarm && CBZ.city) CBZ.cityAlarm(sp.x, sp.z, 20, 0.7, CBZ.city.playerActor);
         note("The cap goes, the main comes straight up off the street.", 2);
-      },
-    },
-
-    // ---- THE COIN BOX. props.js already pays a meter out when a PLAYER car
-    // rams it (hash01 salt 4711 -> the coins THAT meter is holding). The same
-    // salt is used here on purpose: a meter you jimmy and a meter you ram hold
-    // the same money, because it is the same meter. Once each, and it is
-    // witnessed petty theft through the one heat API.
-    meter: {
-      name: "Parking meter",
-      note: function (sp) { return sp._rvJimmied ? "Coin box already popped" : "Coin box, one screw, no camera"; },
-      bad: true,
-      can: function (sp) { return !sp._rvJimmied; },
-      label: function () { return "Force open"; },
-      run: function (sp) {
-        if (sp._rvJimmied) { note("Nothing left in it.", 1.4); return; }
-        sp._rvJimmied = true;
-        const h = CBZ.hash01 ? CBZ.hash01(sp.x, sp.z, 4711) : Math.random();
-        const coins = 8 + ((h * 18) | 0);                 // $8-25, fixed per meter
-        CBZ.city.addCash(coins);
-        coin();
-        if (CBZ.cityCrime) CBZ.cityCrime(25, { x: sp.x, z: sp.z, type: "theft" });
-        note("Popped the coin box. $" + coins + " in shrapnel.", 1.8);
       },
     },
 
