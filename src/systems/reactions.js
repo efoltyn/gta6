@@ -112,12 +112,8 @@
   const DAZE_ARM = 0.3;         // guard-broken arms hang slack behind the hips
   const DAZE_SWAY = 0.12;       // slow drunken sway while broken (the foe is OPEN — go)
   const DAZE_HEAD = 0.42;       // head sags when the guard shatters
-  // (the city BULLET FLINCH and the shot WOUND-CLUTCH that used to fire off
-  // every _phys.fl edge are gone: a round that hits a living man is
-  // CBZ.verbs.shot now, zone by zone on the rig, systems/verbs_strike.js.
-  // The clutch below stays for CBZ.reactPunch's heavy head blow.)
-  const CLUTCH_DUR = 0.6;       // clutch: a hand to the hurt for ~0.6s
-  const CLUTCH_ARM = -1.35;     // the clutching arm folds in across the wound (pitch up + across)
+  // A round that hits a living man is CBZ.verbs.shot and a blow CBZ.verbs.react
+  // (systems/verbs_strike.js), the hand he puts to it with them.
 
   // Prison bullets used only the old 0.55-radian torso hinge: a torch carrier
   // folded like a door and drove his raised hand through his face.  Escape now
@@ -197,7 +193,6 @@
         nkOff: 0, byOff: 0, llOff: 0, rlOff: 0, gbx: 0, gbz: 0,
         lowLaOff: 0, lowRaOff: 0, lowLlOff: 0, lowRlOff: 0,   // low-joint (elbow/knee) additive offsets
         stagT: 0, stagX: 0, stagZ: 1, stagAmp: 0,
-        clutchT: 0, clutchSide: 0, clutchAmp: 0,   // wound-clutch (non-fatal): timer / which hand (±1) / caliber weight
         jailHitT: 0, jailHitX: 0, jailHitZ: 1, jailHitAmp: 0,
         stK: 0, stOff: 0,                          // STARE (CBZ.npcStare) — eased neck yaw + last frame's offset
         avSide: 0, avSeed: (R.size % 7) * 0.37,    // AVERT: which way he turns off you (fixed per bout) + glance phase
@@ -228,7 +223,7 @@
     if (a.poseAimBack || a.poseHandsUp || (a.poseCower || 0) > 0 || a.surrender) { _qWhy = _qWhy || "pose"; return false; }
     if (a.state === "flee" || a.aiState === "flee") { _qWhy = _qWhy || "flee"; return false; }
     if ((a._broken || 0) > 0) { _qWhy = _qWhy || "broken"; return false; }
-    if (r.recoil || r.flash || r.stagT || r.clutchT ||
+    if (r.recoil || r.flash || r.stagT ||
         r.jailHitT || r.stK || r.stOff ||
         r.aimK || r.dazeK || r.pkK || r.cowerLean || r.armK || r.gbx || r.gbz ||
         r.laOff || r.raOff || r.nkOff || r.byOff || r.hyOff || r.llOff || r.rlOff ||
@@ -426,7 +421,7 @@
                 old.nkOff = 0; old.byOff = 0; old.llOff = 0; old.rlOff = 0;
                 old.lowLaOff = 0; old.lowRaOff = 0; old.lowLlOff = 0; old.lowRlOff = 0;
                 old.gbx = 0; old.gbz = 0; old.stagT = 0; old.dazeK = 0;
-                old.clutchT = 0; old.aimK = 0; old.hyOff = 0;
+                old.aimK = 0; old.hyOff = 0;
                 // park the edge detector HIGH so the first frame back in range
                 // can't read a stale value as a fresh hit.
                 old.lastFl = 9;
@@ -880,30 +875,6 @@
             }
           }
 
-          // ---- (1c) CLUTCH: after a heavy head blow (CBZ.reactPunch) the near
-          //      hand comes up over the hurt and the torso curls off it. Eases
-          //      out over CLUTCH_DUR. Skips the gun arm (actorweapons owns it)
-          //      and any frame an overriding pose (block/aim/surrender) is up. ----
-          if (r.clutchT > 0) {
-            r.clutchT = Math.max(0, r.clutchT - dt);
-            if (live && !aimBack && !handsUp && !((a._broken || 0) > 0) && !(ch.blockT > 0)) {
-              const k = r.clutchT / CLUTCH_DUR;          // 1 → 0
-              const ease = Math.sin(Math.min(1, k * 1.7) * 1.5708);  // quick reach, slow release
-              const w = ease * r.clutchAmp;
-              bodyOff += 0.18 * w;                        // curl forward, protecting the wound
-              r.byOff += r.clutchSide * 0.18 * w;         // shoulder rolls in over it
-              const arm = r.clutchSide > 0 ? parts.ra : parts.la;
-              const isGun = gunArm && ((r.clutchSide > 0) === true); // ra is the usual gun arm
-              if (arm && !isGun) {
-                const off = (CLUTCH_ARM - 0) * w;
-                arm.rotation.x += off;                    // fold the hand in across the body
-                arm.rotation.z += -r.clutchSide * 0.5 * w;
-                if (r.clutchSide > 0) r.raOff += off; else r.laOff += off;
-              }
-              if (neck) r.nkOff += 0.2 * w;               // head dips toward the wound
-            }
-          }
-
           // ---- (2) THE COCK-BACK: combat_iq's _windup telegraph loads the
           //      NEXT fist before the swing starts. The punch itself (its lean,
           //      hips and follow-through) is the rig's strike: CBZ.verbs.strike
@@ -1107,8 +1078,8 @@
         // Every CITY pose layer above adds to body.rotation.x INDEPENDENTLY and
         // none knew about the others, so on a busy frame they could sum without
         // bound — a fleeing/cowering ped that also takes a round stacks animChar's
-        // lean + cower (0.4) + stagger forward pitch (≤0.6) + flinch (≤0.45) +
-        // wound-clutch (0.18) and folds the upper body nearly flat mid-stride (the
+        // lean + cower (0.4) + stagger forward pitch (≤0.6) + flinch (≤0.45)
+        // and folds the upper body nearly flat mid-stride (the
         // owner-filmed "weirdly bent" walk). Each layer is legitimate in isolation;
         // only their unclamped SUM is wrong. Cap the final upper-body pitch to a
         // deep-but-human range so the heaviest flinch still reads as a person
@@ -1179,45 +1150,6 @@
       }
     }
   }
-
-  // ============================================================
-  //  PUBLIC: CBZ.reactPunch(target, opts) — a melee blow connected with his
-  //  head. The reaction itself is the rig's (CBZ.verbs.react → entities/
-  //  meleeposes.js: a straight drives the head back along the line, a hook
-  //  turns it away from the fist, an uppercut lifts the chin); this stays as
-  //  the entry point for callers that land a blow without CBZ.verbs.strike.
-  //    opts.kind   : "jab" | "cross" | "hook" | "upper" (default "cross")
-  //    opts.heavy  : a heavy/finisher/counter blow — snaps harder and, in the
-  //                  city, adds a beat of wound-clutch daze.
-  //    opts.fromX/fromZ : the ATTACKER's world position.
-  // ============================================================
-  const _rpDir = { x: 0, z: 1 };
-  function reactPunch(target, opts) {
-    if (!target || !target.group) return;
-    opts = opts || {};
-    const heavy = !!opts.heavy;
-    let ls = 0;
-    if (opts.fromX != null && opts.fromZ != null) {
-      const gx = target.group.position.x, gz = target.group.position.z;
-      let dx = gx - opts.fromX, dz = gz - opts.fromZ;
-      const d = Math.hypot(dx, dz) || 1; dx /= d; dz /= d;
-      _rpDir.x = dx; _rpDir.z = dz;
-      const ry = target.group.rotation.y || 0;
-      ls = Math.cos(ry) * dx - Math.sin(ry) * dz;
-    } else { _rpDir.x = -Math.sin(target.group.rotation.y || 0); _rpDir.z = -Math.cos(target.group.rotation.y || 0); }
-    if (CBZ.verbs && CBZ.verbs.react) {
-      CBZ.verbs.react(target, { zone: "jaw", kind: opts.kind || "cross", dir: _rpDir, power: heavy ? 0.85 : 0.55 });
-    }
-    // a heavy punch to the head leaves them clutching it for a beat before
-    // recovering — the wound-clutch pose (city only, see the header note)
-    if (heavy && CBZ.game && CBZ.game.mode === "city" && !target.dead) {
-      const r = rec(target);
-      r.clutchSide = ls >= 0 ? -1 : 1;
-      r.clutchT = CLUTCH_DUR;
-      r.clutchAmp = 0.75;
-    }
-  }
-  CBZ.reactPunch = reactPunch;
 
   /* CBZ.npcStare(actor, secs, at) — make somebody LOOK at you.
      The replacement for the floating "!" that used to hang over the head of
