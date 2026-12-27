@@ -11384,7 +11384,7 @@
   const hurt = (c) => !!(c.crumple || c._flats || c._parts || c._wreckRec || (c.engineHp != null && c.engineHp < 100));
   // why it keeps its body, in a word; "" : it may go
   function keeps(c) {
-    if (!CBZ.isMobileDevice || CBZ.CONFIG.PHONE_CAR_SHED === false || (g.mode !== "city" && g.mode !== "archipelago")) return "no phone's city";
+    if (!CBZ.isMobileDevice && !c._rush || CBZ.CONFIG.PHONE_CAR_SHED === false || (g.mode !== "city" && g.mode !== "archipelago")) return "no phone's city";
     const grp = c.group, u = grp && grp.userData;
     if (!grp || c._deferred || c._shed || !u || !u.carVisual) return "no body";
     if (u.paintHex == null) return "a body of its own";
@@ -11706,7 +11706,7 @@
     const all = CBZ.cityCars || [];
     for (let i = 0; i < all.length; i++) {
       const cc = all[i];
-      if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc)) moving++; }
+      if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc) && (phone || cc._rush)) moving++; }          // (on a desktop the budget is the rush hour's: its other traffic always has bodies)
     }
     const due2 = dueD2(), most = phone ? PHONE_TRAFFIC_BODIES : 120;
     const slow = phone && dt > 0.035, DY = CBZ.FRONTIER ? 140 : 20;            // (a road up a hill is above you, not a floor above you)
