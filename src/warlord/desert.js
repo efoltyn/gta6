@@ -226,7 +226,7 @@
   // one ridge: its height at phase u, where the phase turns g times a metre; _lee is how far down the slip face
   let _lee = 0;
   function ridge(u, g, amp) {
-    let h = amp * g / 0.17; h *= h;
+    let h = amp * g / 0.215; h *= h;
     const H = amp / Math.sqrt(Math.sqrt(1 + h * h));                 // no taller than its spacing carries
     const lee = H * g / REPOSE;
     let r = u - CREST - lee; r -= Math.floor(r);                     // 0 at the foot of the back, 1 at the foot of the slip face
@@ -236,7 +236,7 @@
     return H * (Math.min(back, face) - m * m * k * 0.25);
   }
   function ergAt(x, z) {
-    const amp = (8 + 32 * vn(x, z, 2600, S(701))) * (0.25 + 1.15 * vn(x, z, 280, S(727)));
+    const amp = (10 + 42 * vn(x, z, 2600, S(701))) * (0.25 + 1.15 * vn(x, z, 280, S(727)));
     vnd(x, z, 3100, S(709));
     const wave = 130 + 260 * _vd[0], wx = 260 * _vd[1], wz = 260 * _vd[2];
     vnd(x, z, 4200, S(713));
@@ -515,10 +515,10 @@
      Linear albedos: dry sand is about 0.4. */
   const C_SAND = [0.470, 0.335, 0.188];
   const C_ROCK_LO = [0.150, 0.098, 0.068], C_ROCK_HI = [0.265, 0.180, 0.120];
-  const C_CAP = [0.28, 0.25, 0.21];
-  const C_SALT = [0.60, 0.59, 0.55], C_CRACK = [0.32, 0.29, 0.24];
-  const C_GRAVEL = [0.26, 0.215, 0.155];
-  const C_SILT = [0.20, 0.17, 0.11];
+  const C_CAP = [0.280, 0.222, 0.165];
+  const C_SALT = [0.510, 0.448, 0.362], C_DAMP = [0.350, 0.292, 0.234];   // (a pan is read by its blue against its red: sandMaterial)
+  const C_GRAVEL = [0.255, 0.190, 0.130];
+  const C_SILT = [0.275, 0.212, 0.142];
   /* olive scrub, not lawn: an oasis margin is date palm litter, reeds and
      salt-burnt grass, and the old 0.19 green photographed as a golf course */
   const C_GREEN = [0.085, 0.13, 0.045], C_REED = [0.16, 0.17, 0.07];
@@ -555,9 +555,9 @@
       r += _oc[0] * P.w[1]; g += _oc[1] * P.w[1]; b += _oc[2] * P.w[1]; bare = P.w[1];
     }
     if (P.w[2] > 0.001) {
-      // 62 m polygons: the smallest crack this mesh can carry
-      const cr = Math.abs(vn(x, z, 62, S(1201)) - 0.5);
-      mix3(C_SALT, C_CRACK, cr < 0.075 ? 1 - cr / 0.075 : 0, _oc);
+      // where the brine stands near the top the crust is damp and dark
+      mix3(C_SALT, C_DAMP, 0.75 * smr(vn(x, z, 210, S(1201)) * 0.65 + vn(x, z, 62, S(1203)) * 0.35, 0.50, 0.80), _oc);
+      mix3(_oc, C_GRAVEL, smr(slope, 0.05, 0.16), _oc);              // brine lies level
       r += _oc[0] * P.w[2]; g += _oc[1] * P.w[2]; b += _oc[2] * P.w[2];
     }
     if (P.w[3] > 0.001) {
@@ -667,26 +667,62 @@
     if (sandMat) return sandMat;
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
     m.name = "warlord-ground";
+    const stones = { value: CBZ.sandStones() }, crust = { value: CBZ.sandCrust() };
     m.onBeforeCompile = function (sh) {
+      sh.uniforms.uStones = stones; sh.uniforms.uCrust = crust;
       sh.vertexShader = sh.vertexShader
         .replace("#include <common>", "#include <common>\nattribute vec2 sandW;\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvWP = (modelMatrix * vec4(transformed, 1.0)).xyz; vSand = sandW; vUp = objectNormal.y;");
       sh.fragmentShader = sh.fragmentShader
-        .replace("#include <common>", "#include <common>\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;\nfloat wlK = 1.0; vec3 wlTilt = vec3(0.0);")
+        .replace("#include <common>", "#include <common>\nvarying vec2 vSand;\nvarying vec3 vWP;\nvarying float vUp;\nuniform sampler2D uStones;\nuniform sampler2D uCrust;\nfloat wlK = 1.0; vec3 wlTilt = vec3(0.0);")
         .replace("#include <alphamap_fragment>", [
           "wlK = smoothstep(0.32, 0.68, vSand.x + (cbzFray(vWP.xz) * 0.7 + cbzSdN(vWP.xz * 0.06) * 0.3 - 0.5) * 0.62);",
+          "vec2 wlX = dFdx(vWP.xz), wlY = dFdy(vWP.xz);",
           "if (wlK < 1.0) {",
-          "  float d = max(length(dFdx(vWP)), length(dFdy(vWP))), st = 1.0 - smoothstep(0.80, 0.95, vUp), k1 = 1.0 - smoothstep(0.3, 1.2, d), k2 = 1.0 - smoothstep(0.05, 0.25, d);",
-          "  float wob = cbzSdN(vWP.xz * 0.05) * 5.0, bed = cbzSdN(vec2(vWP.y * 0.55 + wob, 3.0)), fine = cbzSdN(vec2(vWP.y * 2.3 + wob * 3.0, 8.0));",
-          "  float n1 = cbzSdN(vWP.xz * 0.8 + vWP.y), n2 = cbzSdN(vWP.xz * 5.3 - vWP.y * 3.0);",
-          "  diffuseColor.rgb *= 1.0 + st * ((bed - 0.5) * 0.55 + (fine - 0.5) * 0.30 * k1) + (n1 - 0.5) * 0.30 * k1 + (n2 - 0.5) * 0.34 * k2;",
-          "  wlTilt = vec3((cbzSdN(vWP.xz * 0.8 + vec2(0.4, 0.0) + vWP.y) - n1) * 0.7 * k1 + (cbzSdN(vWP.xz * 5.3 + vec2(0.4, 0.0) - vWP.y * 3.0) - n2) * 0.8 * k2, (fine - 0.5) * 0.5 * k1 * st, (cbzSdN(vWP.xz * 0.8 + vec2(0.0, 0.4) + vWP.y) - n1) * 0.7 * k1 + (cbzSdN(vWP.xz * 5.3 + vec2(0.0, 0.4) - vWP.y * 3.0) - n2) * 0.8 * k2) * (1.0 - wlK);",
+          "  vec2 p = vWP.xz; float d = max(length(dFdx(vWP)), length(dFdy(vWP))), st = 1.0 - smoothstep(0.80, 0.95, vUp), k1 = 1.0 - smoothstep(0.3, 1.2, d), k2 = 1.0 - smoothstep(0.022, 0.085, sqrt(d * min(length(dFdx(vWP)), length(dFdy(vWP)))));",
+          "  float pan = smoothstep(0.60, 0.65, diffuseColor.b / max(diffuseColor.r, 0.001)) * smoothstep(0.22, 0.32, diffuseColor.r) * (1.0 - st), n1 = cbzSdN(p * 0.8 + vWP.y), n2 = cbzSdN(p * 0.13 + 5.0);",
+          "  vec3 mul = vec3(1.0); vec2 sl = vec2(0.0); mat2 R = mat2(0.8, 0.6, -0.6, 0.8);",
+          // beds in a cliff
+          "  if (st > 0.0) {",
+          "    float wob = cbzSdN(p * 0.05) * 5.0, bed = cbzSdN(vec2(vWP.y * 0.55 + wob, 3.0)), fine = cbzSdN(vec2(vWP.y * 2.3 + wob * 3.0, 8.0));",
+          "    mul *= 1.0 + st * ((bed - 0.5) * 0.55 + (fine - 0.5) * 0.30 * k1 + (n1 - 0.5) * 0.30 * k1); wlTilt.y = (fine - 0.5) * 0.5 * k1 * st;",
+          "    sl += vec2(cbzSdN(p * 0.8 + vec2(0.4, 0.0) + vWP.y) - n1, cbzSdN(p * 0.8 + vec2(0.0, 0.4) + vWP.y) - n1) * (0.7 * k1 * st);",
+          "  }",
+          // what grows by the water grows in tufts, with the bare ground between them
+          "  float gr = smoothstep(0.98, 1.12, diffuseColor.g / max(diffuseColor.r, 0.001));",
+          "  if (gr > 0.0) {",
+          "    float t1 = cbzSdN(p * 1.3 + 2.0), t2 = cbzSdN(p * 4.3), t3 = cbzSdN(p * 14.0), kt = 1.0 - smoothstep(0.03, 0.16, d), tf = n2 * 0.30 + t1 * 0.34 + mix(0.5, t2, k1) * 0.22 + mix(0.5, t3, kt) * 0.14;",
+          "    mul *= mix(vec3(1.0), mix(vec3(2.35, 1.42, 1.9), vec3(0.80, 0.86, 0.72) * (0.62 + 0.55 * t2 + 0.35 * t3 * kt), smoothstep(0.36, 0.47, tf)), gr);",
+          "    sl += (vec2(cbzSdN(p * 4.3 + vec2(0.3, 0.0)), cbzSdN(p * 4.3 + vec2(0.0, 0.3))) - t2) * (1.1 * gr * kt);",
+          "  }",
+          // stones: many here, few there, big ones here and there among the small
+          "  if (pan < 1.0 && k2 > 0.0 && gr < 0.9) {",
+          "    float many = max(st, smoothstep(0.30, 0.62, n2 * 0.6 + n1 * 0.4)) * (1.0 - pan);",
+          "    vec4 a = textureGrad(uStones, p / 2.0, wlX / 2.0, wlY / 2.0), b = textureGrad(uStones, R * p / 4.9 + 0.37, R * wlX / 4.9, R * wlY / 4.9);",
+          "    float ma = smoothstep(0.10, 0.32, a.a) * smoothstep(0.05, 0.45, many + (a.a - 0.6) * 0.5), mb = smoothstep(0.10, 0.32, b.a) * smoothstep(0.45, 0.85, many + (b.a - 0.6) * 0.5);",
+          "    vec3 sa = mix(vec3(0.62, 0.56, 0.52), vec3(1.55, 1.42, 1.30), a.a * a.a), sb = mix(vec3(0.55, 0.50, 0.47), vec3(1.50, 1.38, 1.27), b.a * b.a);",
+          "    vec3 m = mix(vec3(1.06), sa, ma); m = mix(m, sb, mb); m *= 1.0 + (mix(a.b, b.b, mb) - 0.667) * 0.9;",
+          "    vec2 q = mix((a.xy * 2.4 - 1.2) * (0.25 + 0.75 * ma), ((b.xy * 2.4 - 1.2) * R), mb);",
+          // and between them, mud that dried and cracked
+          "    vec4 c = textureGrad(uCrust, p / 1.6 + 0.21, wlX / 1.6, wlY / 1.6); float mud = (1.0 - ma) * (1.0 - mb) * (1.0 - many) * (1.0 - st) * (1.0 - smoothstep(0.012, 0.05, d));",
+          "    m *= (1.0 - 0.62 * c.b * mud) * (1.0 + (c.a - 0.6) * 0.18 * mud); q -= (c.xy * 1.8 - 0.9) * 0.6 * mud;",
+          "    mul *= mix(vec3(1.0), m, k2 * (1.0 - pan)); sl += q * (k2 * (1.0 - pan));",
+          "  }",
+          "  mul *= 1.0 - (1.0 - pan) * (0.5 + 0.5 * (1.0 - k2)) * 0.16 * (smoothstep(0.30, 0.62, n2 * 0.6 + n1 * 0.4) - 0.4);",
+          // the crust of a pan: plates with a ridge of white salt along every joint
+          "  if (pan > 0.0) {",
+          "    float k3 = 1.0 - smoothstep(0.06, 0.40, d); vec2 pp = p + (vec2(cbzSdN(p * 0.11), cbzSdN(p * 0.11 + 31.0)) - 0.5) * 6.0; mat2 Q = mat2(0.28, 0.96, -0.96, 0.28);",
+          "    vec4 c = textureGrad(uCrust, pp / 5.0, wlX / 5.0, wlY / 5.0), e = textureGrad(uCrust, Q * pp / 9.3 + 0.4, Q * wlX / 9.3, Q * wlY / 9.3); float w = smoothstep(0.35, 0.65, cbzSdN(p * 0.045 + 9.0));",
+          "    float jt = mix(c.b, e.b, w), tn = mix(c.a, e.a, w); vec2 q = mix(c.xy * 1.8 - 0.9, (e.xy * 1.8 - 0.9) * Q, w);",
+          "    mul *= mix(vec3(1.0), vec3((0.90 + 0.16 * tn) * (1.0 + (n1 - 0.5) * 0.10)) + vec3(0.36, 0.39, 0.44) * jt, k3 * pan); sl += q * (0.8 * k3 * pan);",
+          "  }",
+          "  diffuseColor.rgb *= mul; wlTilt.xz = sl; wlTilt *= 1.0 - wlK;",
           "}",
           "#include <alphamap_fragment>",
         ].join("\n"))
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize(normal - (viewMatrix * vec4(wlTilt, 0.0)).xyz);");
     };
-    m.customProgramCacheKey = function () { return "wl-ground-1"; };
+    m.customProgramCacheKey = function () { return "wl-ground-2"; };
     if (CBZ.shoreGround) CBZ.shoreGround(m, { coast: [34, 95], sand: CBZ.SEA_SAND, tread: 0.12, ripple: 0.8 });
     CBZ.sandSkin(m, { sand: C_SAND, wind: [Math.cos(0.7), Math.sin(0.7)], weight: "wlK * (1.0 - shK)", tone: "vSand.y" });
     if (CBZ.waterCausticMaterial) sandMat = CBZ.waterCausticMaterial(m) || m; else sandMat = m;

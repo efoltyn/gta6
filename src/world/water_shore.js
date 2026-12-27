@@ -1010,7 +1010,7 @@
           // the wind's own unevenness: soft lumps a stride and a room across, drawn out across the wind
           "    vec2 w = uDsWind, q = vec2(dot(p, w), dot(p, vec2(-w.y, w.x)) * 0.45); float k1 = 1.0 - smoothstep(0.35, 1.1, dsFp), k2 = 1.0 - smoothstep(1.4, 4.5, dsFp);",
           "    vec3 l1 = k1 > 0.0 ? dsN3(q * 0.37 + 3.0) : vec3(0.0), l2 = k2 > 0.0 ? dsN3(q * 0.085 + 9.0) : vec3(0.0);",
-          "    vec2 ls = l1.yz * vec2(1.0, 0.45) * (0.37 * 0.22 * k1) + l2.yz * vec2(1.0, 0.45) * (0.085 * 1.5 * k2);",
+          "    vec2 ls = l1.yz * vec2(1.0, 0.45) * (0.37 * 0.16 * k1) + l2.yz * vec2(1.0, 0.45) * (0.085 * 0.5 * k2);",
           "    dsSl += (w * ls.x + vec2(-w.y, w.x) * ls.y) * uDsK.z * (1.0 - 0.7 * lee);",
           "    if (lee > 0.0) {",
           "      vec2 d = g / st, tg = dsTongues(p, d, cbzSdN(p * 0.21)); float kt = lee * (1.0 - smoothstep(0.12, 0.8, dsFp));",
@@ -1018,7 +1018,7 @@
           "    }",
           "    vec3 c = mix(diffuseColor.rgb, uDsSand.rgb, uDsSand.a)" + (opts.tone ? " * (" + opts.tone + ")" : "") + ";",
           // coarse dark grains gather where the wind drops them, pale fine ones on the backs
-          "    c *= mix(vec3(0.955, 0.935, 0.91), vec3(1.035, 1.04, 1.05), smoothstep(0.25, 0.75, cbzSdN(p * 0.021) * 0.6 + cbzSdN(p * 0.006 + 4.0) * 0.4));",
+          "    c *= mix(vec3(0.975, 0.964, 0.952), vec3(1.020, 1.023, 1.028), smoothstep(0.25, 0.75, cbzSdN(p * 0.021) * 0.6 + cbzSdN(p * 0.006 + 4.0) * 0.4));",
           "    diffuseColor.rgb = mix(diffuseColor.rgb, c * mul, dsK); dsSl *= dsK;",
           "  }",
           "}",
@@ -1030,9 +1030,9 @@
           // here and there a grain's own face throws the sun back
           "if (dsK > 0.5 && dsFp < 0.03) {",
           "  float c = exp2(floor(log2(max(dsFp, 0.0015)))); vec2 q = floor(vDsW.xz / c); float h = cbzSdH(q + 11.0);",
-          "  if (h > 0.985) {",
+          "  if (h > 0.990) {",
           "    vec3 m = normalize(vec3(cbzSdH(q + 3.3) - 0.5, 0.55, cbzSdH(q + 7.9) - 0.5)), H = normalize((vec4(directionalLights[0].direction + normalize(vViewPosition), 0.0) * viewMatrix).xyz);",
-          "    gl_FragColor.rgb += directionalLights[0].color * smoothstep(0.985, 0.999, dot(m, H)) * uDsK.w * dsK * 0.40 * (1.0 - smoothstep(0.004, 0.03, dsFp));",
+          "    gl_FragColor.rgb += directionalLights[0].color * smoothstep(0.985, 0.999, dot(m, H)) * uDsK.w * dsK * 0.28 * (1.0 - smoothstep(0.004, 0.03, dsFp));",
           "  }",
           "}",
           "#endif",

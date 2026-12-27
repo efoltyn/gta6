@@ -2454,6 +2454,7 @@
     if (!U.uSeaOpacity) U.uSeaOpacity = { value: 1 };
     if (kind === "external") {
       if (!U.uClip) U.uClip = { value: new THREE.Vector4(0, 0, -1, 0) };
+      if (!U.uPond) U.uPond = { value: 0 };               // 1: a pool of fresh water a man could wade
       // a page's own sheet: no long rows of ours on it, only the pixel ripple
       U.uSeaMul.value.w = 6.0;
     }
@@ -2507,7 +2508,7 @@
       "  if (uSeaFrontS.y < 0.001 && uSeaLee2.w < 0.5) return uShoreCut;",
       "  return 0.5 + min(" + gnum(SHORE_CUT_MAX) + ", max(0.0, uSeaFrontS.z - cbzFrontDrop(xz)) * " + gnum(SHORE_CUT_PER_M) + ") * uSeaCutK;",
       "}",
-      kind === "external" ? "uniform vec4 uClip;" : "",
+      kind === "external" ? "uniform vec4 uClip;\nuniform float uPond;" : "",
       // how high the far bank stands over the water that way: a house's height at the first land
       kind !== "city" ? "" : [
         "float cbzFarBank(vec2 p, vec2 dir, float r0) {",
@@ -2552,7 +2553,7 @@
          field gives it, the same water from bank to bank; a lake, whose
          field knows no depth, has a body of its own (2.4 m and a little
          silt): dark water out to the shallows at its shore. */
-      kind === "external" ? "  float depth = 30.0; float fresh = 0.0;"
+      kind === "external" ? "  float depth = mix(30.0, 1.7, uPond); float fresh = uPond;"
         : "  float fresh = vSeaMisc.z; float depth = mix(cbzFieldDepth(field), 2.4, fresh);",
       /* ENCLOSED WATER (the shore field's A, CBZ.waterEnclosed) keeps
          the ripples the wind makes on the spot. Being sheltered takes the big
