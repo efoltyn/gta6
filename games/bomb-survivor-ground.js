@@ -38,7 +38,7 @@
         s *= 0.7 + 0.6 * rnd(); if (s > bs) { bs = s; best = { x: x, z: z, ref: ref }; }
       };
       for (const w of C.works) if (w.ok) add(w.x, w.z, 1, w);
-      for (const g of C.guns) if (g.ok) add(g.x, g.z, 0.35 + Math.min(1.1, (g.shots || 0) / 26), g);
+      for (const g of C.guns) if (g.ok) add(g.x, g.z, 0.32 + Math.min(0.75, (g.shots || 0) / 34), g);
       for (const f of C.fires) if (G.inTown(f.x, f.z)) add(f.x, f.z, 0.42 * f.size, f);
       if (R.lit && R.lit.on) add(R.lit.L.cx, R.lit.L.cz, 1.5, R.lit);
       if (bs < 0.5) { const L = G.LOTS[(rnd() * G.LOTS.length) | 0]; if (!C.isDown(L)) add(L.cx, L.cz, 0.6, L); }
@@ -97,7 +97,7 @@
     R.begin = function (at) {
       const p = at || start(); me = R.me = F.person("civilian", { variant: 12, uniform: { legs: 0x2f3138, torso: 0x5a4632, collar: 0x5a4632, arms: 0x5a4632, shoes: 0x1b1814, cap: 0x3d4038, capKind: "pasgt" } }, p.x, p.z, { job: "you" });
       F.all.splice(F.all.indexOf(me), 1);      // (what a blast does to you goes through R.hurt, not the crowd's)
-      me.vx = 0; me.vz = 0; me.cy = p.yaw || 0; me.cp = 0.06; me.yaw = me.cy; me.flatOn = false; me.gun = null; me.load = null; me.under = null; me.back = 4.3; me.kn = 0; me.shk = 0; me.cut = true; G.me = me;
+      me.vx = 0; me.vz = 0; me.cy = p.yaw || 0; me.cp = 0.06; me.yaw = me.cy; me.flatOn = false; me.gun = null; me.load = null; me.under = null; me.back = 4.3; me.kn = 0; me.kick = 0; me.cut = true; G.me = me;
       lamp(me.pos); ctl.show(true); S.start(); S.muffle(0); G.scene3.mood("night", "night", 1); G.nightK = 1; bear = rnd() * 6; ctl.lock(); return me;
     };
     function start() { const g = C.guns.find(function (q) { return q.ok; }) || C.guns[0], x = g.x + 13, z = g.z + 17; return { x: x, z: z, yaw: Math.atan2(g.x - x, g.z - z) }; }
@@ -112,7 +112,7 @@
     const THEM = function (a) { return a.f ? "HER" : "HIM"; };
     // what your hands could do from where you are standing
     function verb() {
-      if (me.air || me.dead || me.up) return null; const p = me.pos;
+      if (me.air || me.dead || me.lifting) return null; const p = me.pos;
       if (me.gun) return { l: "GET OFF", f: getOff };
       if (me.under) return p.z > CEL.z + 4.6 && p.x < CEL.x + 0.4 ? { l: "GO UP", f: goUp } : null;
       const H = F.shelterNear(p.x, p.z), hd = H ? D2(p, H.mouth.x, H.mouth.z) : 99;
@@ -132,7 +132,7 @@
 
     // ------------------------------------------------------------ on the gun
     function getOn(g) {
-      me.gun = g; me.flatOn = false; me.char.pronePose = false; me.sp = 0; g.ay = g.yaw; g.ap = g.pitch; g.burst = 0; g.fuse = 1.1; me.vx = me.vz = 0; me.k = 0; S.clink(1);
+      me.gun = g; me.kick = 0; me.flatOn = false; me.char.pronePose = false; me.sp = 0; g.ay = g.yaw; g.ap = g.pitch; g.burst = 0; g.fuse = 1.1; me.vx = me.vz = 0; me.k = 0; S.clink(1);
       const m = [g.layer, g.range, g.loader].find(function (q) { return q && !q.dead; }); if (m) F.speak(m, F.alarm ? "Lead him! Lead him!" : "Have a feel of it.", { force: true });
     }
     function getOff() {
@@ -174,13 +174,13 @@
        goes over the shoulder (CBZ.verbs: the lift, the grip and the walk are
        the verb's). No room to get him up, an arm round him and he limps. */
     function lift(a) {
-      if (a.helper) { a.helper.helping = null; a.helper = null; } a.state = "held"; a.path = null; a.sp = 0; a.rise = 0.85; me.up = a; me.flatOn = false; me.char.pronePose = false; me.vx = me.vz = 0; me.reach = { t: 0, a: a }; F.speak(a, "Thank you. Oh, thank you.", { force: true });
+      if (a.helper) { a.helper.helping = null; a.helper = null; } a.state = "held"; a.path = null; a.sp = 0; a.rise = 0.85; me.lifting = a; me.flatOn = false; me.char.pronePose = false; me.vx = me.vz = 0; me.reach = { t: 0, a: a }; F.speak(a, "Thank you. Oh, thank you.", { force: true });
     }
     function rising(dt) {
-      const a = me.up; if (!a) return; if (a.dead || me.dead || me.air) { me.up = null; if (!a.dead) a.state = "down"; return; }
+      const a = me.lifting; if (!a) return; if (a.dead || me.dead || me.air) { me.lifting = null; if (!a.dead) a.state = "down"; return; }
       a.rise -= dt; const ch = a.char, h = Math.atan2(me.pos.x - a.pos.x, me.pos.z - a.pos.z); if (a.rise < 0.5) { ch.sitting = false; ch.seatRef = null; ch.pose = null; ch.legHurt = ch.legHurt || { t: 999, sev: 0.7, side: 1 }; } a.yaw += clamp(wrap(h - a.yaw), -dt * 5, dt * 5); F.pose(a, dt);
       F.hand(a, "r", me.pos.x + Math.sin(me.yaw) * 0.32, me.pos.y + 1.05, me.pos.z + Math.cos(me.yaw) * 0.32, clamp((0.85 - a.rise) * 3, 0, 1));
-      if (a.rise > 0) return; me.up = null; let s = null; const v = CBZ.verbs; try { s = v && v.carry(me, a, { force: true, allowDown: true, noStruggle: true }); } catch (e) { console.warn("[carry]", e); }
+      if (a.rise > 0) return; me.lifting = null; let s = null; const v = CBZ.verbs; try { s = v && v.carry(me, a, { force: true, allowDown: true, noStruggle: true }); } catch (e) { console.warn("[carry]", e); }
       if (s) { me.load = a; me.hold = s; return; }
       a.state = "limp"; a.H = F.shelterNear(a.pos.x, a.pos.z); if (a.H) F.go(a, a.H.mouth.x, a.H.mouth.z, 1.5);
     }
@@ -204,7 +204,7 @@
       });
     }
     function goUp() { fade(function () { comeUp(); me.cp = 0.05; S.muffle(0); G.scene3.mood("night", "night", 1); }); }
-    function comeUp() { const H = me.under; if (!H) return; me.under = null; G.indoors = false; F.leave(); me.pos.set(H.mouth.x, G.groundAt(H.mouth.x, H.mouth.z), H.mouth.z); me.cy = H.yaw; me.yaw = H.yaw; me.shk = 0; }
+    function comeUp() { const H = me.under; if (!H) return; me.under = null; G.indoors = false; F.leave(); me.pos.set(H.mouth.x, G.groundAt(H.mouth.x, H.mouth.z), H.mouth.z); me.cy = H.yaw; me.yaw = H.yaw; }
 
     // ------------------------------------------------------------ what a blast does to you: the same as to anybody
     R.hurt = function (dmg, at) {
@@ -234,7 +234,7 @@
       if (me.air) { me.airT += dt; if (!me._ragActive) { me.air = false; me.vx = me.vz = 0; me.yaw = me.group.rotation.y; p.y = G.groundAt(p.x, p.z); } return; }
       const mv = ctl.move, mag = Math.min(1, Math.hypot(mv.x, mv.y)), st = micro.touch && micro.touch.stick, run = !me.load && !me.flatOn && (ctl.touch ? st && st.rim : ctl.held("sprint"));
       if (ctl.tapped("fire") && !me.load && !me.under) { me.flatOn = !me.flatOn; if (me.flatOn) S.thud(8); }
-      const busy = !!me.reach || !!me.up || (me.kn > 0.35 && me.dig), limp = me.hp < 40 ? 0.72 : 1, up = me.load && me.hold && me.hold.phase !== "hold" ? 0 : 1;      // (not a step until he is on the shoulder)
+      const busy = !!me.reach || !!me.lifting || (me.kn > 0.35 && me.dig), limp = me.hp < 40 ? 0.72 : 1, up = me.load && me.hold && me.hold.phase !== "hold" ? 0 : 1;      // (not a step until he is on the shoulder)
       const top = (me.flatOn ? 0.75 : me.load ? 1.9 * up : me.under ? 1.6 : run ? 5.4 : 2.9) * limp * mag, s = Math.sin(me.cy), c = Math.cos(me.cy); let wx = 0, wz = 0;
       if (mag > 0.05 && !busy) { wx = (s * mv.y - c * mv.x) / mag * top; wz = (c * mv.y + s * mv.x) / mag * top; }
       const k = Math.min(1, dt * (mag > 0.05 ? 7 : 10)); me.vx += (wx - me.vx) * k; me.vz += (wz - me.vz) * k; const v = Math.hypot(me.vx, me.vz), ox = p.x, oz = p.z; p.x += me.vx * dt; p.z += me.vz * dt;
@@ -318,7 +318,7 @@
       for (let i = 0; i < left; i++) { const m = mark(); for (let k = 0; k < 3; k++) C.blast(m.x + (rnd() - 0.5) * 34, 0.5, m.z + (rnd() - 0.5) * 34, 89, "raid", {}); }
     }
     function dawn() {
-      if (me.gun) getOff(); me.up = null; { const a = letGo(null); if (a) { a.state = "down"; a.char.seatRef = null; a.pos.y = G.groundAt(a.pos.x, a.pos.z); a.group.rotation.set(0, a.yaw, 0); } } comeUp(); for (const w of R.raid) if (w.up) T.away(w); for (const b of C.falling) b.on = false;
+      if (me.gun) getOff(); me.lifting = null; { const a = letGo(null); if (a) { a.state = "down"; a.char.seatRef = null; a.pos.y = G.groundAt(a.pos.x, a.pos.z); a.group.rotation.set(0, a.yaw, 0); } } comeUp(); for (const w of R.raid) if (w.up) T.away(w); for (const b of C.falling) b.on = false;
       dawnT = 0; F.allOut(); S.muffle(0); S.drone(0, 1); show("", false, ""); ctl.show(false); G.hud.prompt(null); G.hud.danger(0); G.hud.health(1); for (const l of C.lights) l.on = false; me.flatOn = false; me.dig = null; me.reach = null; me.kn = 0; if (!me.dead) { me.char.pronePose = false; me.char.kneelB = 0; }
       for (const f of C.fires) { f.fuel = Math.min(f.fuel, 26); f.size *= 0.6; }
       // in the street, looking at the nearest house that is not there any more

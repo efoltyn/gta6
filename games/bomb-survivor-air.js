@@ -314,8 +314,8 @@
       if (me.gs <= 0.01) { me.stopT = (me.stopT || 0) + dt; for (let i = 0; i < 4; i++) if (me.stopT > 0.4 + i * 0.5) me.eng[i].ok = false; if (me.state !== "home") { me.state = "home"; me.homeT = 0; say("pilot", "That's it. Out you get.", 3); } }
     }
     function sparks(x, y, z, dt) { if (me.gs < 3) return; plane.at({ x: x, y: -1.2 + y, z: z }, _w); for (let i = 0; i < 3; i++) if (rnd() < dt * 40) fx.bit(_w.x, 0.3, _w.z, -Math.sin(me.gyaw) * me.gs * 0.5 + (rnd() - 0.5) * 8, 2 + rnd() * 5, -Math.cos(me.gyaw) * me.gs * 0.5 + (rnd() - 0.5) * 8, { life: 0.7, s0: 0.22, s1: 0.08, a: 1, heat: 1, heatTau: 2, drag: 0.6, fall: 12 }); }
-    function ditch() { if (me.wet) return; me.wet = true; S.splash(5); for (let k = 0; k < 26; k++) fx.bit(me.pos.x + (rnd() - 0.5) * 24, 0.3, me.pos.z + (rnd() - 0.5) * 8, me.vel.x * 0.3 + (rnd() - 0.5) * 9, 6 + rnd() * 10, me.vel.z * 0.3 + (rnd() - 0.5) * 9, { life: 2, s0: 1.5, s1: 5, color: 0xa9b8c4, a: 0.5, drag: 0.8, fall: 16 }); me.pos.y = 0.2; plane.group.position.y = 0.2; finish(me.vel.y < -11 ? "lost" : "ditched"); }
-    function wreck() { const x = me.pos.x, z = me.pos.z; plane.char = 1; C.blast(x, 2, z, 200, "wreck", {}); C.fireAt(x, 2, z, 2, { fuel: 240, oil: true }); finish("lost"); }
+    function ditch() { if (me.wet) return; me.wet = true; me.ground = false; S.splash(5); for (let k = 0; k < 26; k++) fx.bit(me.pos.x + (rnd() - 0.5) * 24, 0.3, me.pos.z + (rnd() - 0.5) * 8, me.vel.x * 0.3 + (rnd() - 0.5) * 9, 6 + rnd() * 10, me.vel.z * 0.3 + (rnd() - 0.5) * 9, { life: 2, s0: 1.5, s1: 5, color: 0xa9b8c4, a: 0.5, drag: 0.8, fall: 16 }); me.pos.y = 0.2; plane.group.position.y = 0.2; finish(me.vel.y < -11 ? "lost" : "ditched"); }
+    function wreck() { me.ground = false; const x = me.pos.x, z = me.pos.z; plane.char = 1; C.blast(x, 2, z, 200, "wreck", {}); C.fireAt(x, 2, z, 2, { fuel: 240, oil: true }); finish("lost"); }
 
     // ------------------------------------------------------------ everybody out
     const canopy = new THREE.Mesh(T.canopyGeo, T.canopyMat); canopy.visible = false; CBZ.scene.add(canopy);
