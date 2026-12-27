@@ -1886,11 +1886,9 @@
     K.addBox(b, 2.02, 0.08, 4.25, 0, 0.48, 1.15, wood);
     K.addBox(b, 1.94, 0.05, 3.90, 0, SHEER + 1.37, 1.20, liner);
     for (const side of [1, -1]) {
-      K.addSettee(b, side * 0.74, 0.52, 0.65, 0.54, 1.70, side);
+      K.addSettee(b, side * 0.74, 0.52, side > 0 ? 0.65 : 0.78, 0.54, side > 0 ? 1.70 : 1.44, side);      // (the galley stands aft of the starboard one)
       yield;
     }
-    // Folding leaf stowed over the port settee, leaving 0.84 m to the berth.
-    K.addTable(b, 0.72, 0.52, 0.65, 0.48, 0.76, wood, chrome);
     for (const side of [-1, 1]) {
       K.addFixtureBox(b, "berth-pillow", 0.60, 0.14, 0.39, side * 0.35, 0.92, 3.12, liner);
       K.addBox(b, 0.12, 0.05, 0.48, side * 0.84, 1.13, 2.86, wood);
