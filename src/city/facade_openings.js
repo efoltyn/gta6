@@ -467,7 +467,7 @@
     // the plaster line. Only the stationary jamb carries it. No member
     // crosses the path of the moving leaf or fills a transom.
     if (dr.depth > 0.12 && jTop > yb + 1.6) {
-      const metal = kind === "house" || kind === "townhouse" ? 0xb79863 :
+      const metal = o.beadCol != null ? o.beadCol : kind === "house" || kind === "townhouse" ? 0xb79863 :
         kind === "office" || kind === "shop" ? 0x879197 : 0x645c51;
       for (const s of [-1, 1]) {
         const u = t + s * (W / 2 - cw * 0.46);

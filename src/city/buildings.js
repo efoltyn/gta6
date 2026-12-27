@@ -2526,6 +2526,24 @@
     if (ground) return _lboxGeoLosGround || (_lboxGeoLosGround = make(true));
     return _lboxGeoLos || (_lboxGeoLos = make(false));
   }
+  /* A SHOP'S WALL HAS TWO SIDES. The wall is one box in the paint of the street, so the room behind the glass was that colour
+     too. The same unit cube with its inner face (axis 0 x, 2 z; sgn which way it looks) in the lining's colour: as a ratio, for
+     the material stays the street's (cityIsShellMat knows the wall by it). */
+  const _linedGeos = new Map();
+  function linedBoxGeo(ground, axis, sgn, hex, lining) {
+    const k = (ground ? "g" : "-") + axis + sgn + "|" + hex + "|" + lining;
+    let g = _linedGeos.get(k);
+    if (g) return g;
+    const U = unitBoxGeo(true, ground), C = U.attributes.color.array.slice(), N = U.attributes.normal.array;
+    for (let i = 0; i < C.length; i += 3) if (N[i + axis] * sgn > 0.5) for (let c = 0; c < 3; c++) {
+      const sh = 16 - 8 * c; C[i + c] = 0.95 * (lining >> sh & 255) / Math.max(6, hex >> sh & 255);
+    }
+    g = new THREE.BufferGeometry();
+    for (const a of ["position", "normal", "uv"]) g.setAttribute(a, U.attributes[a]);
+    g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(U.index); g._shared = true;
+    _linedGeos.set(k, g);
+    return g;
+  }
   // ONE MATERIAL PER LIGHT RECIPE. Every emissive lbox (ceiling strips, shop
   // panels, chandelier drops, beacons) used to mint its own material, so
   // city/localinst.js — which pools repeated statics by geometry + material —
@@ -4954,6 +4972,90 @@
   let _derelictLeafMat = null;
   function derelictLeafMat() { return _derelictLeafMat || (_derelictLeafMat = new THREE.MeshLambertMaterial({ color: 0x3b3027 })); }
 
+  function cityRetailOf(opts) { return !!(opts.retail && CBZ.game && CBZ.game.mode === "city"); }
+  /* A TOWN SHOP'S DOOR IS JOINERY. One leaf's boxes [lat, y, out, w, h, d, colour, turn] about its middle (out: toward the
+     street), and its pane [y, w, h] or null. free: which way its free edge lies. M { kind, paint, trim, metal }:
+       half    glass over raised panels, a kick plate
+       pair    tall glass over a kick panel, a push plate (a saloon's, hung in twos)
+       panel   three raised panels and a small light at the top (a bank)
+       plank   upright boards on ledges and a brace, strap hinges, a small light
+       carved  coffers cut in thick boards, studs, a ring (adobe)
+       steel   glass in a painted frame (a new building)                   */
+  function timberLeaf(M, lw, dh, T, free) {
+    const B = [], P = M.paint, TR = M.trim, lo = shadeHex(P, 0.74), hi = shadeHex(P, 1.14), ME = M.metal, k = M.kind;
+    const st = k === "steel" ? 0.07 : Math.min(0.13, lw * 0.15), bot = -dh / 2, top = dh / 2, iw = lw - 2 * st;
+    const both = function (lat, y, out, w, h, d, c, turn) { B.push([lat, y, out, w, h, d, c, turn || 0]); B.push([lat, y, -out, w, h, d, c, turn || 0]); };
+    const field = function (lat, y, w, h) { B.push([lat, y, 0, w, h, T * 0.34, lo, 0], [lat, y, 0, w - 0.09, h - 0.09, T * 0.74, hi, 0]); };
+    const pull = function (y, h) { const x = free * (lw / 2 - st / 2); both(x, y, T / 2 + 0.05, 0.024, h, 0.022, ME); for (const s of [-1, 1]) both(x, y + s * (h / 2 - 0.03), T / 2 + 0.022, 0.026, 0.03, 0.044, ME); };
+    let pane = null;
+    if (k === "plank" || k === "carved") {
+      const n = Math.max(3, Math.round(lw / (k === "plank" ? 0.17 : 0.24))), w = lw / n, a = k === "plank" ? 0.44 : 2, py = top - 0.52;
+      for (let i = 0; i < n; i++) {
+        const x = -lw / 2 + (i + 0.5) * w, c = shadeHex(P, 0.9 + 0.2 * ((i * 7 + 3) % 5) / 4);
+        if (k === "plank" && Math.abs(x) < a / 2) { const y0 = py - 0.22, y1 = py + 0.22; B.push([x, (bot + y0) / 2, 0, w - 0.012, y0 - bot, T * 0.6, c, 0], [x, (y1 + top) / 2, 0, w - 0.012, top - y1, T * 0.6, c, 0]); }
+        else B.push([x, 0, 0, w - 0.012, dh, T * 0.6, c, 0]);
+      }
+      if (k === "plank") {
+        let g = 0; for (let i = 0; i < n; i++) if (Math.abs(-lw / 2 + (i + 0.5) * w) < a / 2) g += w;
+        pane = [py, g, 0.44];
+        B.push([0, 0, 0, lw, 0.03, T * 0.3, lo, 0], [0, bot + 0.02, 0, lw, 0.04, T * 0.3, lo, 0]);
+        for (const y of [bot + 0.28, 0.12, top - 0.17]) both(0, y, T * 0.42, lw - 0.05, 0.14, T * 0.26, TR);
+        for (const [y0, y1] of [[bot + 0.35, 0.05]]) { const W = lw - 0.2, H = y1 - y0; both(0, (y0 + y1) / 2, T * 0.41, Math.hypot(W, H) - 0.06, 0.12, T * 0.22, TR, free * Math.atan2(H, W)); }
+        for (const y of [bot + 0.28, 0.12, top - 0.17]) both(-free * lw * 0.24, y, T * 0.6, lw * 0.44, 0.045, 0.012, ME);
+        both(0, py, T * 0.34, 0.03, 0.44, 0.018, TR); both(0, py, T * 0.34, g, 0.03, 0.018, TR);
+        pull(-0.02, 0.24);
+      } else {
+        B.push([0, 0, 0, lw, dh, T * 0.4, lo, 0]);
+        const rows = 5, ch = (dh - 0.3) / rows, cw = (lw - 0.14) / 2;
+        for (let r = 0; r < rows; r++) for (const s of [-1, 1]) { const y = bot + 0.15 + (r + 0.5) * ch; both(s * cw / 2, y, T * 0.36, cw - 0.07, ch - 0.07, T * 0.22, (r + (s > 0 ? 1 : 0)) % 2 ? P : hi); both(s * cw / 2, y, T * 0.5, 0.07, 0.07, 0.03, TR, Math.PI / 4); }
+        for (const s of [-1, 0, 1]) both(s * (lw / 2 - 0.035), 0, T * 0.37, 0.07, dh, T * 0.24, lo);
+        both(free * (lw / 2 - 0.09), -0.04, T * 0.62, 0.05, 0.17, 0.05, ME); both(free * (lw / 2 - 0.09), 0.09, T * 0.54, 0.09, 0.09, 0.03, ME, Math.PI / 4);
+      }
+      return { list: B, pane: pane };
+    }
+    // stiles and rails round what the leaf holds
+    const glassY0 = k === "steel" ? bot + 0.14 : k === "half" ? bot + dh * 0.44 : k === "pair" ? bot + dh * 0.3 : top - 0.13 - dh * 0.2, glassY1 = top - (k === "steel" ? 0.08 : 0.13);
+    for (const s of [-1, 1]) B.push([s * (lw - st) / 2, 0, 0, st, dh, T, P, 0]);
+    B.push([0, (glassY1 + top) / 2, 0, iw, top - glassY1, T, P, 0]);
+    pane = [(glassY0 + glassY1) / 2, iw, glassY1 - glassY0];
+    if (k === "steel") { B.push([0, (bot + glassY0) / 2, 0, iw, glassY0 - bot, T, P, 0]); pull(-0.02, dh * 0.4); return { list: B, pane: pane }; }
+    const r = 0.13, br = 0.2;
+    B.push([0, glassY0 - r / 2, 0, iw, r, T, P, 0], [0, bot + br / 2, 0, iw, br, T, P, 0]);
+    // the bead round the glass, and a bar across a tall light
+    for (const s of [-1, 1]) { both(s * (iw / 2 - 0.012), pane[0], T * 0.44, 0.03, pane[2], 0.03, TR); both(0, pane[0] + s * (pane[2] / 2 - 0.012), T * 0.44, iw, 0.03, 0.03, TR); }
+    if (k === "half") { both(0, pane[0], T * 0.2, 0.028, pane[2], 0.02, P); both(0, pane[0], T * 0.2, iw, 0.028, 0.02, P); }
+    const y0 = bot + br, y1 = glassY0 - r, h = y1 - y0;
+    if (k === "panel") { const g = 0.1, ph = (h - g) / 2; for (const s of [0, 1]) field(0, y0 + ph / 2 + s * (ph + g), iw, ph); B.push([0, y0 + ph + g / 2, 0, iw, g, T, P, 0]); }
+    else if (iw > 0.8) { B.push([0, (y0 + y1) / 2, 0, 0.1, h, T, P, 0]); for (const s of [-1, 1]) field(s * (iw + 0.1) / 4, (y0 + y1) / 2, (iw - 0.1) / 2, h); }
+    else field(0, (y0 + y1) / 2, iw, h);
+    both(0, bot + br * 0.5, T / 2 + 0.005, lw - 0.08, br * 0.7, 0.008, ME);
+    if (k === "pair") both(free * (lw / 2 - st / 2), 0.02, T / 2 + 0.005, st * 0.7, 0.3, 0.008, ME);
+    if (k === "panel") { both(free * (lw / 2 - st / 2), -0.02, T / 2 + 0.03, 0.055, 0.055, 0.05, ME); both(free * (lw / 2 - st / 2), -0.02, T / 2 + 0.006, 0.07, 0.2, 0.01, ME); } else pull(0.02, 0.26);
+    return { list: B, pane: pane };
+  }
+  // those boxes as one coloured mesh; at(lat, y, out) -> the pivot's own frame (lat, up and out are a right-handed three)
+  function leafBoxGeometry(list, at) {
+    const n = list.length, P = new Float32Array(n * 72), N = new Float32Array(n * 72), C = new Float32Array(n * 72), I = new Uint16Array(n * 36), v = [0, 0, 0];
+    const o0 = at(0, 0, 0); let p = 0, q = 0;
+    for (const b of list) {
+      const c = Math.cos(b[7]), s = Math.sin(b[7]), hex = CBZ.cityGradeHex ? CBZ.cityGradeHex(b[6]) : b[6];
+      for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
+        const j = (ax + 1) % 3, k = (ax + 2) % 3, i0 = p / 3;
+        for (let e = 0; e < 4; e++) {
+          v[ax] = sg * b[3 + ax] / 2; v[j] = (e === 1 || e === 2 ? 1 : -1) * b[3 + j] / 2; v[k] = (e > 1 ? 1 : -1) * b[3 + k] / 2;
+          const w = at(b[0] + c * v[0] - s * v[1], b[1] + s * v[0] + c * v[1], b[2] + v[2]);
+          v[0] = v[1] = v[2] = 0; v[ax] = sg; const m = at(c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]);
+          for (let d = 0; d < 3; d++) { P[p + d] = w[d]; N[p + d] = m[d] - o0[d]; C[p + d] = (hex >> (16 - 8 * d) & 255) / 255; }
+          p += 3;
+        }
+        const f = sg > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (let d = 0; d < 6; d++) I[q++] = i0 + f[d];
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    return g;
+  }
+
   /* THE STREET DOOR'S LEAF — a real hinged door for the gap at localDoor
      (group-local; localDoor.nx/nz is the INWARD normal). One or two leaves on
      hinge pivots, each a frame of stiles and rails round a panel (solid) or
@@ -4965,6 +5067,7 @@
                     flush leaf, kept for the penthouse door)
            double   two leaves meeting in the middle (an apartment lobby)
            glazed   glass in the leaf instead of a panel
+           make     { kind, paint, trim, metal }: a joiner's door (timberLeaf)
            y0, y1   leaf bottom / top (default 0.05 .. DOORH-0.1)
            frameH   legacy: leaf top = frameH - 0.80                        */
   function makeDoorPanel(bgroup, ox, oz, localDoor, panelW, opts) {
@@ -5011,6 +5114,14 @@
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
         L.brass = brass;
+      } else if (opts.make) {
+        const TL = timberLeaf(opts.make, lw - 0.012, dh, 0.07, -L.side);
+        leaf = new THREE.Mesh(leafBoxGeometry(TL.list, function (lat, y, out) { return [lcx + tx * lat - nx * out, y, lcz + tz * lat - nz * out]; }), CBZ.cmat(0xffffff, { vc: true }));
+        leaf.castShadow = false; leaf.receiveShadow = true; pivot.add(leaf);
+        if (TL.pane) {
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.018 : TL.pane[1], TL.pane[2], along ? TL.pane[1] : 0.018), doorVisionMat());
+          pane.position.set(lcx, TL.pane[0], lcz); pane.renderOrder = 1; pivot.add(pane);
+        }
       } else {
         // Build around the opening. A continuous opaque leaf behind a vision
         // panel used to tint the metal blue and block the view through it.
@@ -5082,7 +5193,7 @@
       inx: nx, inz: nz, w: gap,                    // inward normal (for proximity test), the opening's width
       leaf: made[0].leaf, rails: made[0].rails || null,   // so a facade can paint this door
       brass: made[0].brass || null,
-      glazed: !!opts.glazed, recess: rec0,
+      glazed: !!opts.glazed || !!opts.make, recess: rec0,
       home: !!opts.home,                            // a house's own door: left as it is left (see the opener)
     };
     // a door above the ground knows its own height: only bodies at that
@@ -6359,7 +6470,8 @@
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
       else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc) : CBZ.cmat(gc)); }
-      const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
+      const geo = o.lined ? linedBoxGeo(ly - bh / 2 <= 0.2, o.lined[0], o.lined[1], gradeHex(col), gradeHex(o.lined[2])) : unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2);
+      const m = CBZ.Piece ? new CBZ.Piece(geo, mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(geo, mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
       // from the solid one on each side (the collider keeps the full box). A
@@ -6401,6 +6513,8 @@
 
     // doorSide: 0=-z (front), 1=+z, 2=-x, 3=+x. Door pierces the ground floor.
     const wallOpt = { solid: true, los: true };
+    // what a shop's rooms are painted: a floor let to nobody is grey with old paste
+    const LINING = !cityRetailOf(opts) ? null : opts.vacant ? 0xa49b8a : [0xe2d9c6, 0xcfd6c8, 0xd9d2c4, 0xc8d0d2, 0xdcc9a6, 0xd8c3b4][Math.min(5, ((CBZ.hash01 ? CBZ.hash01(ox, oz, 0x11e) : 0.4) * 6) | 0)];
     const modern = storeys >= 3;   // tall towers get fuller, near floor-to-ceiling glass
 
     // ============================================================
@@ -6427,7 +6541,7 @@
     const rTop = storeys * FH;
     // FACADE MASSING: parapet height varies per building (0.55..1.05)
     const pp = 0.55 + vhash * 0.5;
-    const cityRetail = !!(opts.retail && CBZ.game && CBZ.game.mode === "city");
+    const cityRetail = cityRetailOf(opts);
     const FACES = FO.faces(w, d);
     const h01b = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
     // the wall a face owns: faces 0/1 run corner to corner, faces 2/3 between
@@ -6498,7 +6612,7 @@
         return m;
       };
       const ctxC = {
-        ox, oz, w, d, storeys, FH, WT, rTop, pp, doorSide,
+        group: bgroup, ox, oz, w, d, storeys, FH, WT, rTop, pp, doorSide,
         // the civic order reports what it actually stood on the front (its
         // column stations, entablature line, deck) so a host that hangs
         // things on that front reads the built numbers instead of re-deriving
@@ -6988,6 +7102,7 @@
     const rollers = [];                           // closed roller shutters: a goods door, a garage's bays
     let sideDoor = null;                          // a showroom's personnel door
     const shopBays = [];                          // a shop front's glazed bays on the door face: [t0, t1, y0, y1]
+    const barnLeaves = [];                        // the leaves of a barn door, open against the wall
     for (const f of FACES) {
       if (!special(f, 0)) continue;
       const span = f.span, sp = faceSpan(f), lo = sp[0] + 0.3, hi = sp[1] - 0.3;
@@ -7057,7 +7172,7 @@
            are the gaps between the windows of the storey above, or a 4.5 m
            module where nothing stands over the front (one storey, a curtain
            wall). The door keeps its own reveal in the middle. */
-        const HDR = FH - 1.0, STALL = SHOP_RISER, MOD = 4.5;
+        const HDR = FH - 1.0, STALL = SHOP_RISER, MOD = 4.5, LAY = DRESS && DRESS.lay;
         const L0 = -span / 2 + 0.7, R1 = span / 2 - 0.7;
         const d0 = -DOORW / 2 - 0.3, d1 = DOORW / 2 + 0.3;
         const ups = openings.filter(function (op) { return op.s === f.s && op.k === 1; }).sort(function (a, b) { return a.t0 - b.t0; });
@@ -7071,7 +7186,30 @@
           if (c - pw / 2 < L0 + 0.8 || c + pw / 2 > R1 - 0.8) continue;
           piers.push([c - pw / 2, c + pw / 2]);
         }
+        /* A TOWN'S SHOPS ARE NOT ONE SHOP. The door stays in the middle, where the walk to it is; what stands either side of
+           it is the builder's (dress.lay): "small" single windows in a thick wall, "odd" a display window one side and a small
+           one the other, "trio" a narrow light by the door and a low display window past a pier, "barn" one wide opening to the
+           ground with its leaves folded back beside it (drawn below: barnLeaves). */
+        const single = function (t, w0, y0) { const a = t - w0 / 2, b2 = t + w0 / 2; openings.push({ s: f.s, k: 0, t0: a, t1: b2, y0: y0, y1: HDR, style: "sash", bare: true, role: "storefront", front: true, small: true }); shopBays.push([a, b2, y0, HDR]); };
+        const big = h01b(0x1a7) < 0.5 ? -1 : 1;
         for (const run of [[L0, d0], [d1, R1]]) {
+          const len0 = run[1] - run[0], sd = run[0] < 0 ? -1 : 1;
+          if (LAY === "small" || (sd !== big && (LAY === "odd" || LAY === "barn"))) {
+            const n = Math.max(1, Math.round(len0 / (LAY === "small" ? 2.5 : 3.6))), w0 = Math.min(LAY === "small" ? 1.25 : 1.45, len0 - 0.6);
+            if (w0 >= 0.7) for (let i = 0; i < n; i++) single(run[0] + (i + 0.5) * len0 / n, w0, 0.88);
+            continue;
+          }
+          if (LAY === "trio" && len0 > 3) {
+            const u = function (a, b2) { return sd > 0 ? [run[0] + a, run[0] + b2] : [run[1] - b2, run[1] - a]; }, n1 = u(0, 0.72), n2 = u(1.12, len0);
+            if (flank(n1[0], n1[1], HDR, "storefront", 0.32)) shopBays.push([n1[0], n1[1], 0.32, HDR]);
+            if (flank(n2[0], n2[1], HDR, "storefront", 0.32)) shopBays.push([Math.max(n2[0], lo), Math.min(n2[1], hi), 0.32, HDR]);
+            continue;
+          }
+          if (LAY === "barn" && len0 > 3.6) {
+            const w0 = Math.min(2.7, len0 / 1.7), c = (run[0] + run[1]) / 2;
+            if (flank(c - w0 / 2, c + w0 / 2, HDR, "storefront", 0.17)) { shopBays.push([c - w0 / 2, c + w0 / 2, 0.17, HDR]); barnLeaves.push({ s: f.s, t0: c - w0 / 2, t1: c + w0 / 2, w: Math.min(w0 / 2, (len0 - w0) / 2 - 0.05), y1: HDR }); }
+            continue;
+          }
           // the runs between piers; any longer than a shop window gets the module
           const cuts = [run[0]];
           for (const p of piers) if (p[0] > run[0] && p[1] < run[1]) cuts.push(p[0], p[1]);
@@ -7201,9 +7339,9 @@
     const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
     const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
-      const n = f.out * (f.halfN - WT / 2);
-      if (f.horiz) lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wallOpt);
-      else lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wallOpt);
+      const n = f.out * (f.halfN - WT / 2), wo = LINING != null ? { solid: true, los: true, lined: [f.horiz ? 2 : 0, -f.out, LINING] } : wallOpt;
+      if (f.horiz) lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wo);
+      else lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wo);
       const nlo = f.out > 0 ? f.halfN - WT : -f.halfN, nhi = nlo + WT;
       wallBoxes.push(f.horiz ? [a0, a1, y0, y1, nlo, nhi] : [nlo, nhi, y0, y1, a0, a1]);
     }
@@ -7261,10 +7399,12 @@
       industrial: [0x2e3338, 0x3c4a3c],
       house: [0xf1eee6, 0x3a4a5a, 0x2c2c2c],
     };
+    const MAKE = DRESS && DRESS.front && DRESS.door || null;      // a town shop's joinery: its door and what frames its glass
     const framePick = function (st) {
       // the grammar named its frame (a Seagram's bronze): every window takes it,
       // except a shop front, which is the shop's
       if (kitWinFrame != null && st !== "storefront" && st !== "shop") return kitWinFrame;
+      if (MAKE && st === "storefront") return MAKE.trim;
       const a = FRAMES[st] || (FO.STYLES[st] && FO.STYLES[st].frames) || FRAMES.curtain;
       return a[Math.min(a.length - 1, (h01b(0xf4a3) * a.length) | 0)];
     };
@@ -7323,20 +7463,24 @@
        looked through the whole front of a street into bare shells that filled up as one came. */
     function shopRoom(f, t0, t1, y0, y1) {
       const half = (f.horiz ? w : d) / 2 - WT, t = (t0 + t1) / 2, right = f.horiz ? f.out : -f.out;       // (the pane's own right hand, along the face)
-      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: h01b(0x9d2) * 10 };
+      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: opts.vacant ? 9 : h01b(0x9d2) * 9 };
     }
     const residential = punched || doorKind === "townhouse" || doorKind === "house" || doorKind === "lobby";
     for (const op of openings) {
       const f = FACES[op.s];
       const S = FO.STYLES[op.style] || FO.STYLES.curtain;
-      if (op.role === "storefront" && op.y0 > 0.3) {
+      if (op.small) {                             // (a plain cased window in the wall)
+        const fc = MAKE ? MAKE.trim : framePick("house");
+        for (const sg of [0, 1]) { const a = sg ? op.t1 : op.t0 - 0.11; FO.box(E, f, a, a + 0.11, op.y0, op.y1, 0.002, 0.075, fc); }
+        FO.box(E, f, op.t0 - 0.15, op.t1 + 0.15, op.y1, op.y1 + 0.13, 0.002, 0.095, fc);
+      } else if (op.role === "storefront" && op.y0 > 0.3) {
         // the stall riser under a shop window: a framed panel and a sill cap
         // (the panel stops where the cap starts: they share a face, and the
         // 2 cm they overlapped by flickered between two colours from 6 m)
-        const fc = framePick("storefront");
+        const fc = MAKE ? MAKE.paint : framePick("storefront");
         FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.07, 0.005, 0.05, fc);
         if (op.t1 - op.t0 > 0.6) FO.box(E, f, op.t0 + 0.1, op.t1 - 0.1, 0.13, op.y0 - 0.15, 0.05, 0.075, shadeHex(fc, 1.3));
-        FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, WPAL.stone);
+        FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, MAKE ? MAKE.trim : WPAL.stone);
       }
       const tc = (op.t0 + op.t1) / 2, cy = (op.y0 + op.y1) / 2;
       const wx = ox + (f.horiz ? tc : f.out * f.halfN), wz = oz + (f.horiz ? f.out * f.halfN : tc);
@@ -7345,7 +7489,7 @@
       const warm = CBZ.hash01 ? (CBZ.hash01(wx, wz, 0x3a7 + op.k * 17) < (residential ? 0.72 : 0.28) ? 0.8 : 0.22) : 0.5;
       FO.window(E, f, op, S, Object.assign({ frame: framePick(op.style) }, WPAL), {
         sill: op.bare !== false, lintel: !!op.lintel, arch: !!op.arch, archCol: shadeHex(color, 0.88),
-        tint: tintIdx, kind: "clear", role: op.role || "", glow: opts.showroom && op.front ? null : op.front && op.k === 0 ? { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1) } : { lit: lit, warm: warm },
+        tint: tintIdx, kind: "clear", role: op.role || "", glow: opts.showroom && op.front ? null : op.front && op.k === 0 ? { lit: !opts.vacant, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1) } : { lit: lit, warm: warm },
       });
       if (op.civicBay && !op.civicBay.last && op.civicBay.pierW > 0.3 && !(op.k === 0 && f.s === doorSide && Math.abs(op.t1 + op.civicBay.pierW) < DOORHALF + 0.5)) {
         // an engaged pilaster on the pier between civic bays, standing on the wall
@@ -7399,7 +7543,7 @@
     // Panel each solid stall riser directly below the real shop pane. The
     // timber / metal base and drip cap end at the piers. All four faces
     // share the shell's instanced trim, including in rotated town blocks.
-    if (shopBays.length) {
+    if (shopBays.length && !MAKE) {
       const f = FACES[doorSide], enamel = shadeHex(color, 0.48);
       const edge = h01b(0x721) < 0.44 ? 0xb99a66 : 0x768086;
       for (const bay of shopBays) {
@@ -7410,14 +7554,25 @@
         FO.box(E, f, a + 0.07, z - 0.07, 0.078, y - 0.122, 0.045, 0.068, shadeHex(enamel, 1.24));
       }
     }
+    for (const q of barnLeaves) {
+      const f = FACES[q.s], c = MAKE ? MAKE.paint : shadeHex(color, 0.6), tr = MAKE ? MAKE.trim : shadeHex(color, 0.4), nrm = f.horiz ? [0, f.out] : [f.out, 0];
+      for (const sg of [-1, 1]) {
+        const a = sg < 0 ? q.t0 - q.w - 0.03 : q.t1 + 0.03, b2 = a + q.w, n = Math.max(3, Math.round(q.w / 0.2)), pw = q.w / n, y0 = 0.16, y1 = q.y1 + 0.06;
+        for (let i = 0; i < n; i++) FO.box(E, f, a + i * pw + 0.005, a + (i + 1) * pw - 0.005, y0, y1, 0.02, 0.06, shadeHex(c, 0.92 + 0.16 * ((i * 3 + 1) % 4) / 3));
+        for (const y of [y0 + 0.12, y1 - 0.26]) FO.box(E, f, a + 0.03, b2 - 0.03, y, y + 0.14, 0.055, 0.085, tr);
+        const p = FO.at(f, a + 0.1, y0 + 0.28, 0.068, 0, 0, 0), r = FO.at(f, b2 - 0.1, y1 - 0.28, 0.068, 0, 0, 0);
+        if (sg > 0) beam(p[0], p[1], p[2], r[0], r[1], r[2], 0.12, 0.028, nrm[0], nrm[1], tr); else beam(p[0], r[1], p[2], r[0], p[1], r[2], 0.12, 0.028, nrm[0], nrm[1], tr);
+      }
+      FO.box(E, f, q.t0 - q.w - 0.1, q.t1 + q.w + 0.1, q.y1 + 0.08, q.y1 + 0.15, 0.004, 0.09, 0x2c2c2e);            // the rail they run on
+    }
     if (doorHole) {
       const f = FACES[doorSide];
       // every building has its street door; a derelict's is the old one, still
       // hung (the gang inside comes and goes through it)
       {
         const dr = makeDoorPanel(bgroup, ox, oz, localDoor, DOORW, {
-          recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop,
-          double: doorKind === "lobby" || doorKind === "office" || doorKind === "house" || doorKind === "townhouse",
+          recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, make: MAKE,
+          double: MAKE ? MAKE.kind !== "half" && MAKE.kind !== "plank" : doorKind === "lobby" || doorKind === "office" || doorKind === "house" || doorKind === "townhouse",
           glazed: doorKind === "office" || doorKind === "shop",
           // a house: a pair of panelled leaves in a front-door paint
           home: doorKind === "house" || doorKind === "townhouse",
@@ -7426,13 +7581,13 @@
         if (dr) doorRecs.push(dr);
         // (a shop's door is glass too)
         if (cityRetail && doorKind === "shop" && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
-          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
+          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: !opts.vacant, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
       }
       doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
           number: doorKind === "derelict" ? null : houseNo,
-          frameCol: doorKind === "derelict" ? 0x2b2824 : (doorKind === "office" || doorKind === "shop" ? 0x24282d : shadeHex(color, 0.45)),
-          numberOver: doorKind === "shop",
+          frameCol: MAKE ? MAKE.trim : doorKind === "derelict" ? 0x2b2824 : (doorKind === "office" || doorKind === "shop" ? 0x24282d : shadeHex(color, 0.45)),
+          numberOver: doorKind === "shop", beadCol: MAKE ? MAKE.paint : null,
           stoneCol: WPAL.stone, cheekCol: shadeHex(color, 0.92),
           light: doorKind !== "derelict" && doorKind !== "shop",
           // a grammar that built its own doorcase and stoop keeps them
@@ -12405,10 +12560,10 @@
        count as the old single strip. */
     // a bank, a clinic or a public office does not hang striped canvas over
     // its windows: its front is the stone and the lettering
-    const formal = { bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
+    const formal = { empty: 1, bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
     if (!driveIn && !formal[kind] && !(b.kitSign && b.kitSign.awn === false)) {
       const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
-      let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1]]; }) : null;
+      let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1], q[2]]; }) : null;
       if (!bays) {
         // a shell that did not record its bays: the module either side of the door
         bays = [];
@@ -12427,7 +12582,7 @@
       const cOff = Math.cos(PITCH) * AD / 2, cY = railY - drop / 2, vOff = Math.cos(PITCH) * AD;
       for (const q of bays) {
         const t0 = q[0] + 0.06, t1 = q[1] - 0.06, AW = t1 - t0, tc = (t0 + t1) / 2;
-        if (AW < 0.8) continue;
+        if (AW < 0.8 || q[2] > 0.7 || q[2] < 0.2) continue;                 // (none over a small window, nor a barn's doorway)
         const cg = new THREE.BoxGeometry(...fx(AW, 0.025, AD));
         if (along) cg.rotateZ(tilt); else cg.rotateX(tilt);
         place(canvasG, cg, tc, cY, cOff);

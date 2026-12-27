@@ -42,7 +42,7 @@
     "float hskN( vec2 p ) { vec2 i = floor( p ), f = p - i; f = f * f * ( 3.0 - 2.0 * f ); return mix( mix( hsk1( i ), hsk1( i + vec2( 1.0, 0.0 ) ), f.x ), mix( hsk1( i + vec2( 0.0, 1.0 ) ), hsk1( i + vec2( 1.0, 1.0 ) ), f.x ), f.y ); }",
     // how much of the pixel (s metres) about x lies in the stripe [0, w) of every P metres
     "float hskF( float x, float P, float w ) { float k = floor( x / P ); return k * w + min( x - k * P, w ); }",
-    "float hskL( float x, float P, float w, float s ) { x -= floor( x / P ) * P; float h = max( s * 0.6, 0.0004 ); return ( hskF( x + h, P, w ) - hskF( x - h, P, w ) ) / ( 2.0 * h ); }",
+    "float hskL( float x, float P, float w, float s ) { x -= floor( x / P ) * P; float h = max( s * 0.6, 0.0004 ); return mix( ( hskF( x + h, P, w ) - hskF( x - h, P, w ) ) / ( 2.0 * h ), w / P, smoothstep( 0.2 * P, 0.45 * P, s ) ); }",      // (finer than the pixels: its mean, no moire)
     // a cell's own number, gone to the middle when the cell is no bigger than the pixel
     "float hskC( vec2 c, float size, float s ) { return mix( hsk1( c ), 0.5, smoothstep( 0.35, 1.1, s / size ) ); }",
     "void houseSkin( inout vec3 col, inout vec3 nrm ) {",

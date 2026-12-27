@@ -282,7 +282,7 @@
     function finish(holes) {
       for (const fn of last) fn(holes);
       const ox = ctx.ox, oz = ctx.oz;
-      let host = null;
+      let host = ctx.group || null;
       if (mesh.count()) {
         const m = ctx.part(mesh.geometry(), 0xffffff, 0, 0, 0);
         if (m) {
@@ -468,7 +468,8 @@
        f, y0..y1, holes (any list; those of this face are used), col, proj.
        o.ext: run past the corner (default: proj on faces 0/1 so the four skins
        meet at the corners without a notch and without overlap), o.t0/t1 to
-       limit it, o.margin to grow the holes (a stone surround's rebate). */
+       limit it, o.margin to grow the holes (a stone surround's rebate).
+       o.cover: the boxes are somebody else's, only the material is laid. */
     H.skin = function (f, y0, y1, holes, col, proj, o) {
       o = o || {};
       if (ctx && ctx.grid && !o.keepOnGrid) return;
@@ -478,7 +479,7 @@
       const m = o.margin || 0;
       const hs = [];
       for (const h of holes || []) if (h && h.s === f.s && h.y1 > y0 && h.y0 < y1) hs.push({ a0: h.t0 - m, a1: h.t1 + m, y0: h.y0 - m, y1: h.y1 + m, door: !!h.door });
-      for (const r of solidRects(a0, a1, y0, y1, hs)) H.fb(f, r[0], r[1], r[2], r[3], o.o0 || 0, proj, col);
+      if (!o.cover) for (const r of solidRects(a0, a1, y0, y1, hs)) H.fb(f, r[0], r[1], r[2], r[3], o.o0 || 0, proj, col);
       if (H.free && o.mat) walls.push({ f: f, t0: a0, t1: a1, y0: y0, y1: y1, holes: hs, col: col, proj: proj, mat: o.mat, at: o.at != null ? o.at : y0,
         wear: o.wear != null ? o.wear : H.wear, foot: o.foot != null ? o.foot : y0 < 0.45, eave: o.eave != null ? o.eave : y1 > H.rTop - 0.05 });
     };
