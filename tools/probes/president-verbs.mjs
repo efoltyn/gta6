@@ -11,7 +11,7 @@
    live, walks the player through the house, the Situation Room, the press
    room, the motor court and the gate, starts a protest and a balcony speech,
    and at every stop asks the ONE registry the keys and the taps use
-   (CBZ.interactions.wheelOf) what each person within reach of the estate or
+   (CBZ.interactions.listOf) what each person within reach of the estate or
    riding in the motorcade offers: E, hold E, F, and the rest of the Q wheel.
 
    1. CENSUS by role (role: sightings, verb sets).
@@ -22,8 +22,8 @@
       The decisions the old reply strip and the "Brief" wall carried must
       each have come from somebody speaking: an aide's matter, a desk-phone
       call, a speech beat, the driver's "Where to?".
-   4. TAKE HIM DOWN: a named citizen beside the President: the verb is on him
-      (hold E), the agents draw (ped._drawWhy "order"), he dies, NEWS ONE runs
+   4. TAKE HIM DOWN: open Security on a named citizen beside the President.
+      Choose Kill and the agents draw (ped._drawWhy "order"), he dies, NEWS ONE runs
       it. A second: ordered, then Stand down: nobody keeps the order, the
       guns go away (CBZ.gunDiscipline: none drawn) and the detail's incident
       is over (posture normal), still so 5 s later. A third: Detain ties him
@@ -119,7 +119,7 @@ export default async function (t) {
     };
     W.verbs = function (p) {
       var I = CBZ.interactions, out = { e: null, hold: null, f: null, q: [], ids: [] };
-      var items = []; try { items = I.wheelOf(W.cand(p)) || []; } catch (e) { out.err = String(e && e.message || e); return out; }
+      var items = []; try { items = I.listOf(W.cand(p)) || []; } catch (e) { out.err = String(e && e.message || e); return out; }
       for (var i = 0; i < items.length; i++) {
         var it = items[i], w = String(it.label || '');
         if (CBZ.cityVerbWord) { try { w = CBZ.cityVerbWord(it.label) || w; } catch (e) {} }
@@ -165,7 +165,7 @@ export default async function (t) {
         var p = W.seen[role].sample;
         if (!p || p.dead || !p.group) return;
         var items = [];
-        try { items = I.wheelOf(W.cand(p)) || []; } catch (e) {}
+        try { items = I.listOf(W.cand(p)) || []; } catch (e) {}
         items.forEach(function (it) {
           var id = String(it.opt && it.opt.id || '');
           if (!/^pv-/.test(id) || ORDERS.test(id)) return;
@@ -187,11 +187,13 @@ export default async function (t) {
       q.name = name; q.nameKnown = true; q._pvTest = true; q.controlled = false; q.staffPost = null;
       return q;
     };
-    W.wheelIds = function (q) { try { return (CBZ.interactions.wheelOf(W.cand(q)) || []).map(function (it) { return (it.key ? it.key + ':' : '') + (it.opt && it.opt.id); }); } catch (e) { return ['ERR ' + e.message]; } };
+    W.wheelIds = function (q) { try { return (CBZ.interactions.listOf(W.cand(q)) || []).map(function (it) { return (it.key ? it.key + ':' : '') + (it.opt && it.opt.id); }); } catch (e) { return ['ERR ' + e.message]; } };
     W.fireId = function (q, id) {
-      var items = CBZ.interactions.wheelOf(W.cand(q)) || [];
-      for (var i = 0; i < items.length; i++) if (items[i].opt && items[i].opt.id === id) { CBZ.interactions.fireOn(W.cand(q), items[i].opt); return true; }
-      return false;
+      var I = CBZ.interactions, c = W.cand(q), items = I.listOf(c);
+      var menu = items.find(function (it) { return it.opt.id === 'to-security'; });
+      if (menu && I.fireOn(c, menu.opt)) items = I.listOf(c);
+      var item = items.find(function (it) { return it.opt.id === id; });
+      return !!item && I.fireOn(c, item.opt);
     };
     W.forceState = function () {
       var O = CBZ.cityOrders2, f = O && O.force ? O.force() : [], o = O && O.forceOrder ? O.forceOrder() : null;
@@ -362,7 +364,7 @@ export default async function (t) {
   const chk = (c, m) => { if (!c) bad++; t.log((c ? "  ok  " : "FAIL  ") + m); };
   if (r4.err) chk(false, r4.err);
   else {
-    chk(r4.wheel.includes("hold e:order-kill"), `the verb is on him, hold E (wheel: ${r4.wheel.join(", ")})`);
+    chk(r4.fired && r4.wheel.some(k => k.endsWith(":to-security")) && !r4.wheel.some(k => /:order-(kill|detain)$/.test(k)), `Security opens the target orders (${r4.wheel.join(", ")})`);
     chk(r4.force > 0, `${r4.force} men take the order`);
     chk(r4.after && r4.after.drawn > 0, `agents draw on the order (${r4.after ? r4.after.drawn : 0} of ${r4.after ? r4.after.crew : 0})`);
     chk(r4.dead, "the target dies" + (r4.whyAlive ? " (" + r4.whyAlive + ")" : ""));

@@ -593,13 +593,13 @@
     o = o || {}; const L = (typeof set === "function" ? set(t) : set || []).filter(Boolean); if (!t || !L.length) { STEP = null; dirty = true; return false; }
     if (L.length > 3) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
     const S = STEP = { t: t, o: o, until: nowS() + (o.secs || 20), was: !!t.dead, opts: null };
-    S.opts = L.map((v, i) => ({ id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
+    S.opts = L.map((v, i) => ({ fromStep: true, id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
       onSelect: function (q, ctx) { if (STEP === S) STEP = null; if (v.fn) v.fn(q, ctx); } }));
     dirty = true; return true;
   }
   function stepLives() {
     const S = STEP; if (!S) return null; const p = posOf(S.t), P = CBZ.player && CBZ.player.pos;
-    if (nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || 4.5) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
+    if (nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || (S.o.person ? REACH + 0.3 : 4.5)) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
     return S;
   }
   const same = (a, b) => a === b || !!a && !!b && a.id != null && a.id === b.id && !a.pos && !b.pos;
@@ -817,6 +817,9 @@
   // touch tap (an option on a candidate).
   function fireOn(cand, opt) {
     if (!cand || !opt || typeof opt.onSelect !== "function" && !opt.next) return false;
+    // A queued tap can arrive after the player dismissed the submenu or
+    // selected somebody else. Only the current page can issue a command.
+    if (opt.fromStep && !stepFor(cand.t)?.includes(opt)) return false;
     const ctx = buildCtx();
     // Re-check ownership at dispatch too. This closes the sub-100ms window in
     // which a row resolved before a campaign/state change could otherwise fire
