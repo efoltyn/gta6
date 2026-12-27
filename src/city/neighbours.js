@@ -56,7 +56,8 @@
   function who(bx, bz, U) {
     const id = U.id; let w = names.get(id); if (w) return w;
     const gender = hash(bx + (U.n | 0) * 3.1, bz + (U.floor | 0) * 7.7, 0x3a1) < 0.5 ? "f" : "m", seed = "tenant:" + id;
-    let nm = null; try { nm = CBZ.cityMintName && CBZ.seedStream ? CBZ.cityMintName(CBZ.seedStream(seed + ":name"), gender) : null; } catch (e) { nm = null; }
+    const R = CBZ.residents, her = U.her !== undefined ? U.her : R && R.people ? R.people(id) : null;      // (whose child: the town's own share of peoples)
+    let nm = null; try { nm = CBZ.cityMintName && CBZ.seedStream ? CBZ.cityMintName(CBZ.seedStream(seed + ":name"), gender, her ? her.id : null, her ? her.n : 0) : null; } catch (e) { nm = null; }
     w = { name: nm, gender: gender, seed: seed }; names.set(id, w); return w;
   }
 
@@ -98,8 +99,8 @@
   }
   // the two of them have one surname
   function couple(id, bx, bz, U) {
-    const w = who(bx, bz, U), last = String(w.name || "").split(" ").pop(); let o = null; try { o = CBZ.cityMintName && CBZ.seedStream ? CBZ.cityMintName(CBZ.seedStream("tenant:" + id + ":other"), w.gender === "f" ? "m" : "f") : null; } catch (e) { o = null; }
-    const other = o ? o.split(" ")[0] + " " + last : null; return w.gender === "m" ? [w.name, other] : [other, w.name];
+    const w = who(bx, bz, U); let other = null; try { other = w.name && CBZ.kinName && CBZ.seedStream ? CBZ.kinName(CBZ.seedStream("tenant:" + id + ":other"), w.gender !== "f", w.name) : null; } catch (e) { other = null; }
+    return w.gender === "m" ? [w.name, other] : [other, w.name];
   }
 
   /* ---- a door in the corridor */

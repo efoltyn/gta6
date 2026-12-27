@@ -59,10 +59,10 @@ for (const online of [false, true]) {
     assert.equal(p.char.crouch, false);
     assert.notEqual(p.char.pose, "coverHead");
     check(p.char);
-    if (p.char._gv.far && !p.char._gv.w) far++;
+    if (p.char._gv.far && !p.char._gv.w || p.char._walk?.on) far++;
   }
   assert.ok(-p.pos.z > (online ? 35 : 65));
-  assert.ok(far > before, "exercised the unplanted gait");
+  assert.ok(far > before, "exercised a far stride: unplanted, or lent");
   C.cityPeds.splice(C.cityPeds.indexOf(p), 1);
   root.remove(p.group);
 }
@@ -70,7 +70,9 @@ for (const online of [false, true]) {
 // A sustained crouch used to pass the pose-change test and become the
 // reference stride for unrelated people of the same build and speed.
 function runner() {
-  return C.makeCharacter({build:"f", skin:0xaa7755, torso:0x233973, arms:0x233973, legs:0x333333, shoes:0x111111});
+  const ch = C.makeCharacter({build:"f", skin:0xaa7755, torso:0x233973, arms:0x233973, legs:0x333333, shoes:0x111111});
+  C.walkStyle.know(ch, {style:"easy", seed:1});             // (a stride is lent between people who walk alike)
+  return ch;
 }
 const ch = runner();
 const speed = 6.3;
@@ -88,7 +90,7 @@ assert.equal(ch._walk.T.at.filter(Boolean).length, 0, "a crouch filled the uprig
 C.camera.position.set(800, 2, 800);
 C.gait.practise(runner());
 while (C.gait.practiseStep(160)) {}
-assert.ok(ch._walk.T.full, "offscreen practice needs planted feet");
+assert.ok(ch._walk.T.at.every(Boolean), "offscreen practice needs planted feet");
 for (let i=0; i<25; i++) assert.equal(advance(ch, 35, true), false, "crouched runner borrowed an upright stride");
 const upright = runner();
 let borrowed = 0;

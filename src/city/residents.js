@@ -164,15 +164,23 @@
   /* WHO HAS TAKEN THE FLAT (city/housing.js leases the city's named people a storey and a door): he is the one who lives there */
   const LEASE = new Map();
   function lease(id, p) { if (p && p.name) LEASE.set(id, p); else LEASE.delete(id); }
+  /* WHOSE NAMES THEY HAVE. The towns of the Frontier have each their own share of skins (src/frontier/locals.js), so there the
+     name is one of that people; anywhere else null, the whole country's mix. Skin, hair and face then follow the name (face). */
+  function kin(h, p) {
+    const T = land()?.populationOf?.(h.town), n = Math.floor(H(h.s, p, 0x562) * 65536);
+    return T && CBZ.heritageLike ? { id: CBZ.heritageLike(T.skin(H(h.s, p, 0x563)), T.hair(H(h.s, p, 0x564)), n), n: n } : null;
+  }
+  // (of a flat's id, its second couple "#1": city/neighbours.js asks when it is the first to want a name)
+  function people(id) { const q = String(id).split("#"); let h = IDS.get(q[0]); if (!h) { build(); h = IDS.get(q[0]); } return h ? kin(h, q[1] | 0) : null; }
+  const of1 = function (key, g, name) { try { return name && CBZ.kinName ? CBZ.kinName(CBZ.seedStream("tenant:" + key), g === "f", name) : null; } catch (e) { return null; } };
   function who(h, i) {
-    if (i >= 10) { const g = H(h.s, i, 0x551) < 0.5 ? "f" : "m", a = who(h, 0); let nm = null; try { nm = CBZ.cityMintName(CBZ.seedStream("tenant:" + h.id + ":kid" + i), g); } catch (e) { nm = null; } return { id: h.id, name: nm && a.name ? nm.split(" ")[0] + " " + String(a.name).split(" ").pop() : nm, gender: g, age: 6 + Math.floor(5 * H(h.s, i, 0x552)) }; }
+    if (i >= 10) { const g = H(h.s, i, 0x551) < 0.5 ? "f" : "m"; return { id: h.id, name: of1(h.id + ":kid" + i, g, who(h, 0).name), gender: g, age: 6 + Math.floor(5 * H(h.s, i, 0x552)) }; }
+    const pairNo = i >> 1, her = kin(h, pairNo);
     if (h.kind === "room") h = { id: h.id + ":" + Math.floor(today() / 3), bx: h.bx, bz: h.bz, u: h.u, floor: 0 };      // (three nights, and somebody else has it)
     const L = i ? null : LEASE.get(h.id); if (L && L.name) return { id: h.id, name: L.name, gender: L.gender || "m", ped: L };
-    const pairNo = i >> 1, id = pairNo ? h.id + "#" + pairNo : h.id, U = { id: id, n: h.u | 0, floor: (h.floor | 0) + pairNo };
+    const id = pairNo ? h.id + "#" + pairNo : h.id, U = { id: id, n: h.u | 0, floor: (h.floor | 0) + pairNo, her: her };
     const NB = CBZ.cityNeighbours, a = NB ? NB.who(h.bx, h.bz, U) : { name: null, gender: "m" }; if (!(i & 1)) return { id: h.id, name: a.name, gender: a.gender };
-    // (the other one has the same surname: city/neighbours.js couple())
-    const g = a.gender === "f" ? "m" : "f"; let nm = null; try { nm = CBZ.cityMintName && CBZ.seedStream ? CBZ.cityMintName(CBZ.seedStream("tenant:" + id + ":other"), g) : null; } catch (e) { nm = null; }
-    return { id: h.id, name: nm && a.name ? nm.split(" ")[0] + " " + String(a.name).split(" ").pop() : nm, gender: g };
+    const g = a.gender === "f" ? "m" : "f"; return { id: h.id, name: of1(id + ":other", g, a.name), gender: g };      // (the same as city/neighbours.js couple())
   }
   /* THE DAY. What he does is asked of the clock and of nothing else: nobody is simulated. The hours are his for good
      (the shop he works in has its own, city/shops.js hoursOf), and the day of the week and the evening change with the day.
@@ -402,7 +410,8 @@
     for (const p of CBZ.cityStaffPosts ? CBZ.cityStaffPosts() : []) if (p.ped && !p.res && p.venue !== "fitout" && near(p.x, p.z)) settle(p.ped, "post:" + cell(p.x, p.z), p.x, p.z);
   });
   // what he looks like: his skin and hair are his, what he has on is the day's (city/streetlife.js dress)
-  const face = function (h, i) { return { profile: land()?.populationOf?.(h.town), a: H(h.s, i, 0x560), b: H(h.s, i, 0x561), seed: (h.s * 131 + i * 17 + today() * 7919) | 0 }; };
+  // (her: whose child, as the name says; and only for a name of no people the town's own colours)
+  const face = function (h, i) { return { her: CBZ.heritageOfName ? CBZ.heritageOfName(who(h, i).name) : null, profile: land()?.populationOf?.(h.town), a: H(h.s, i, 0x560), b: H(h.s, i, 0x561), seed: (h.s * 131 + i * 17 + today() * 7919) | 0 }; };
   // whom he has got to know
   const met = function (k, on) { const W = book(), M = W.met || (W.met = {}); if (on) M[k] = 1; return !!M[k]; };
   // the lot as it stands, and its house door
@@ -433,6 +442,6 @@
     CEN = { d: d, of: HOMES, fn: (W.fn | 0) + (W.gn | 0), list: Array.from(M.values()).sort(function (a, b) { return b.people - a.people; }) }; return CEN.list;
   }
   CBZ.residents = { census: census, homes: build, who: who, at: at, inAt: inAt, alive: alive, left: left, empty: empty, lost: lost, fall: fall, down: down, died: died, gone: gone, passer: passer, someone: someone, around: around,
-    of: function (x, z) { build(); return AT.get(cell(x, z)) || []; }, byId: function (id) { build(); return IDS.get(id) || null; }, unit: unit, lease: lease, key: key, parse: parse, body: body, face: face, met: met, roomId: roomId, staffOf: function (l) { return STAFF && !work ? STAFF.get(cell(l.cx, l.cz)) || [] : null; }, lotOf: lotOf, roomWay: roomWay,
+    of: function (x, z) { build(); return AT.get(cell(x, z)) || []; }, byId: function (id) { build(); return IDS.get(id) || null; }, unit: unit, lease: lease, key: key, parse: parse, body: body, face: face, people: people, met: met, roomId: roomId, staffOf: function (l) { return STAFF && !work ? STAFF.get(cell(l.cx, l.cz)) || [] : null; }, lotOf: lotOf, roomWay: roomWay,
     here: inNow, homeAt: homeAt, upAt: upAt, bedtime: bedtime, rises: rises, kids: kids, job: function (k) { const q = parse(k); return q ? habit(q.h, q.i).job : null; }, work: workOf, hours: habit };
 })();

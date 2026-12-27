@@ -3215,13 +3215,15 @@
      fight, a run to a policeman are multiples of it, and other files scale it. Strolled at, it had a whole town on the march.
      A walk is the man's own (entities/gait.js walkStyle: his years, his weight, his shoes, his trade), near 1.3 m/s, a little
      quicker for whoever is quick on his feet. */
-  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, soldier: 0, style: null, seed: 0 };
+  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, drunk: 0, soldier: 0, style: null, seed: 0 };
   const TOUGH = { thug: 1, gangster: 1, mobster: 1, made: 1, security: 1, militant: 1 }, OFFICE = { professional: 1, exec: 1, official: 1, office: 1 }, TOIL = { worker: 1, laborer: 1 };
   function strollOf(ped) {
     const ch = ped.char, WS = CBZ.walkStyle, b = ped.baseSpeed || 1.5;
     if (!WS || !ch || !ch.parts) return b;
+    if (ped.drunk && !(ped.drunk > CBZ.now)) { ped.drunk = 0; ch._wsWho = null; }
     if (ch._wsWho !== ped) {
       const h = roleHash(ped, 0x3A1C), t = ped.archetype;
+      _wf.drunk = ped.drunk || ped.vagrant && h > 0.72 ? 1 : 0;
       _wf.age = ped.ageYears || 0; _wf.seed = h * 1000;
       _wf.soldier = ped.milRank || t === "military" || t === "soldier" ? 1 : 0;
       _wf.tough = ped.gang || TOUGH[t] ? 0.4 + h * 0.6 : ped.aggr > 0.8 ? 0.6 : 0;
@@ -3230,9 +3232,11 @@
       _wf.style = t === "tourist" ? "amble" : null;
       WS.know(ch, _wf); ch._wsWho = ped;
     }
-    return Math.min(b, WS.pace(ch) * (ped.child ? 1 : 0.55 + 0.225 * b));
+    return WS.stroll(ch, b);
   }
   CBZ.cityStroll = strollOf;
+  // he has had too many, for so many seconds: his walk has it (ped.drunk: until when)
+  CBZ.cityPedDrunk = function (ped, s) { if (!ped || !ped.char || ped.char.child) return; ped.drunk = (CBZ.now || 0) + s * 1000; ped.char._wsWho = null; };
   // the pace a record walks at: only a body that was walking an errand
   const REC_WALK = { walk: 1, wander: 1 };
   function recPace(p) {
@@ -5934,7 +5938,7 @@
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
       const l = lotNear(A.shopLots, ped, 260, (q, d) => q.kind === prefer && openDoor(q, d));
-      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
+      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true, bar: prefer === "bar" };
     }
     return null;
   }
@@ -8932,7 +8936,10 @@
           // sees the doorway: in view he just stands at it and walks on.
           // It used to blink him out on the step and back in where he stood.
           if (ped.finalGoal && ped.finalGoal.home && inForNight(ped)) { if (!CBZ.leave || CBZ.leave.unseen(ped.pos)) ped.enterT = 20 + rng() * 20; }
-          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) { ped.enterT = 3 + rng() * 5; }
+          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) {
+            ped.enterT = 3 + rng() * 5;
+            if (ped.finalGoal.bar && /evening|night/.test(dayPhase()) && roleHash(ped, 0x51D) < 0.45) CBZ.cityPedDrunk(ped, 150 + rng() * 150);
+          }
           if (st !== "flee") ped.pause = Math.max(ped.pause, 0.4 + rng() * 1.5);
         }
       }
@@ -10192,10 +10199,11 @@
           const LEG = legible();
           // THE PHONE is in his hand for as long as it is asked for
           // (entities/carry.js): he stops calling, and puts it away himself.
-          const onCall = p.reportState === "phone" || p._onCall === true;      // (_onCall: a call that is nobody's report, city/president_rings.js)
-          if (onCall) {
+          // (_onCall: a call that is nobody's report, city/president_rings.js; the goal: a call paced out on the pavement, city/aigoals.js)
+          const paces = p._goalKind === "phone" && (p.state === "walk" || p.state === "wander" || p.state === "idle");
+          if (p.reportState === "phone" || p._onCall === true || paces) {
             CBZ.carry.phone(ch, "ear");
-            if (LEG) {
+            if (LEG && !paces) {
               // …and the glance back over the turned shoulder. ch.breath is
               // animChar's own per-frame clock (already advanced this frame),
               // and the phase is the body's own hash, so a street of callers
@@ -10238,7 +10246,7 @@
       // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
       if (_wasPoseHeld && !_movedThisFrame && vis &&
           !p.dead && !(p.ko > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
-          !p.reportState && !p._onCall && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
+          !p.reportState && !p._onCall && !(p.char && p.char._phone) && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
           !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
         p._poseHeld = false;
       } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&

@@ -703,9 +703,11 @@
     // the body's real hand closes on it: a blade in a fist; a gun's own grip
     // in a hand sized and oriented on it (aimHandProp -> CBZ.gunHold.fire)
     const melee = !!(hand.prop.userData && hand.prop.userData.weaponMelee);
-    if (ch.setHandPose && (drawingBlocked || melee || !CBZ.gunHold)) {
+    if (ch.setHandPose && (drawingBlocked || !CBZ.gunHold)) {
       ch.setHandPose("r", drawingBlocked ? "relaxed" : melee ? "grip" : "pistol");
     }
+    // (a blade or a club lies in the fist and goes where the arm goes)
+    if (melee && CBZ.gunHold) { if (!drawingBlocked) CBZ.gunHold.melee(ch, hand.prop); return; }
     hand.prop.position.set(0.02, 0.02, 0.03);
     /* THE PUMP RACKS IN THIRD PERSON TOO. fpsmode racked only its own two
        models; the gun you see in the body's hands kept its fore-end parked
@@ -737,7 +739,7 @@
   function aimHandProp() {
     const hand = mounts.hand;
     const ch = CBZ.playerChar;
-    if (!hand.prop || !hand.prop.parent || !ch || !ch.body) return;
+    if (!hand.prop || !hand.prop.parent || !ch || !ch.body || hand.prop.userData.weaponMelee) return;
     const socket = hand.prop.parent;
     const rl = reloadPose();
     const presenting = (CBZ.tpPresenting && CBZ.tpPresenting()) || !!rl;
@@ -830,7 +832,7 @@
        wrist would otherwise bend past what a wrist does. The ground-rest lift
        (character.js gunGroundRest) rides the arm, so the hand comes up with
        the gun instead of the gun leaving the hand. */
-    if (CBZ.gunHold && !hand.prop.userData.weaponMelee && hand.prop.visible) {
+    if (CBZ.gunHold && hand.prop.visible) {
       CBZ.gunHold.fire(ch, hand.prop, presenting, ch._gunRestY || 0);
     }
   }
