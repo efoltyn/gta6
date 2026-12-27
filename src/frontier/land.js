@@ -158,12 +158,7 @@ ${C.snowLook?"    if(white>0.01)cbzSnow(diffuseColor.rgb,cbzDN,lp,normalize(vLan
     diffuseColor.rgb=base*(1.0+fr*0.62*dot(ln.xz,normalize(uCbzHazeSun.xz+vec2(-0.55,-0.10)))*smoothstep(20.0,90.0,ly));
   }
   if(cbzSandA>0.005){
-    float level=1.0-smoothstep(0.02,0.07,length(ln.xz)/max(ln.y,0.2)); vec4 dune=vec4(0.0,0.0,1.0,0.0);
-#ifdef CBZ_DUNE
-    dune=vDune;
-#endif
-    dune.w=level*(1.0-smoothstep(3.0,11.0,ly));
-    cbzSand(diffuseColor.rgb,cbzDN,lp,ln,eye,cbzSandA,dune);
+    cbzSand(diffuseColor.rgb,cbzDN,lp,ln,eye,cbzSandA,(1.0-smoothstep(0.03,0.13,length(ln.xz)/max(ln.y,0.2)))*(1.0-smoothstep(3.0,11.0,ly)));
   }
 }`.replace("LAND_SAND",C.sandLook?"1.0":"0.0").replace(/ {2}if\(cbzSandA>0\.005\)\{[^]*?\n {2}\}\n/,t=>C.sandLook?t:"")+(F.farRoadsGLSL||"");                                                    // (and the roads over all of it, far_roads.js)
   // where the mountain carries wood, 0..1: painted dark from afar, and planted there (trees.js F.highWood)
@@ -176,11 +171,11 @@ ${C.snowLook?"    if(white>0.01)cbzSnow(diffuseColor.rgb,cbzDN,lp,normalize(vLan
   };
   const SUNWARD=()=>{const v=C.aerialHazeUniforms?C.aerialHazeUniforms.uCbzHazeSun.value:{x:0,z:-.28},a=v.x-.55,b=v.z-.10,l=Math.hypot(a,b)||1;return[a/l,b/l];};
   function soft(c,x,y,z,nx,ny,nz,dist,across,extra){softLand(c,x,y,z,nx,ny,nz,dist,extra);F.farRoadTint?.(c,x,z,dist||0,across);}
-  // (extra: { dune, dN } of the pixel, for whoever draws the sand's own light: world/sand_look.js soft)
+  // (extra: { dN } of the pixel, for whoever draws the sand's own light: world/sand_look.js soft)
   function softLand(c,x,y,z,nx,ny,nz,dist,extra){
     const cx0=Math.max(c[0],c[1],c[2]),A=drySand(c,x,z,sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx0,.001))*sm(.07,.18,cx0));
     if(A<.995)softSoil(c,x,y,z,nx,ny,nz,dist,A);if(!(A>.005))return;
-    const X=extra||{},q=X.dune||[0,0,1,0];X.dune=[q[0],q[1],q[2],(1-sm(.02,.07,Math.hypot(nx,nz)/Math.max(ny,.2)))*(1-sm(3,11,y))];C.sandLook.soft(c,x,y,z,nx,ny,nz,dist,A,X);
+    const X=extra||{};X.level=(1-sm(.03,.13,Math.hypot(nx,nz)/Math.max(ny,.2)))*(1-sm(3,11,y));C.sandLook.soft(c,x,y,z,nx,ny,nz,dist,A,X);
   }
   function softSoil(c,x,y,z,nx,ny,nz,dist,A){
     const near=dist==null?1:1-sm(12,60,dist),g1=(S(0,x/7.3,z/7.3)-.5)*(dist==null?1:1-sm(25,130,dist)),cx=Math.max(c[0],c[1],c[2]),wt=sm(.74,.88,Math.min(c[0],c[1],c[2])/Math.max(cx,.001))*sm(.07,.18,cx),mic=mix(1+g1*.42+((S(2,x/1.9+.37,z/1.9+.37)-.5)*.55+(S(0,x/1.9+.37,z/1.9+.37)-.5)*.25)*near,1+g1*.10+(S(2,x/1.9+.37,z/1.9+.37)-.5)*.10*near,wt);
@@ -265,20 +260,20 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${FOGC()},smoothstep(uLim-450.0,uLim-50.0,
     // (THE LAND IS WHAT EVERYTHING LIES ON: streets six centimetres over it, yards, the painted ground of a base four and a half.
     //  It is pushed back in depth as Gang City's is, city/continent.js, and whatever lies on it wins at any distance)
     const m=new THREE.MeshLambertMaterial(Object.assign({vertexColors:true,polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts));
-    // (dune: the mesh of the sand, world.js sandTile, tells of its brinks and of the land round it)
+    // (dune: the mesh of the sand, world.js sandTile, knows how high the land stands round it)
     if(dune)m.defines=Object.assign({},m.defines,{CBZ_DUNE:""});const look=C.sandLook&&C.sandLook.ready?C.sandLook:null,snow=C.snowLook;
     m.name="frontier-land";m.userData.soft=soft;(F.landMats||(F.landMats=[])).push(m);
     m.userData._cbzFogScaled=true;return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <project_vertex>")<0||sh.fragmentShader.indexOf("#include <color_fragment>")<0)return;
       if(look)Object.assign(sh.uniforms,look.uniforms);if(snow)Object.assign(sh.uniforms,snow.uniforms);
       sh.uniforms.uLandN={value:F.landNoise()};F.climU(sh);if(F.farRoadsU)Object.assign(sh.uniforms,F.farRoadsU());{const q=F.cliff;sh.uniforms.uCliff={value:new THREE.Vector3(q?q.x:0,q?q.z:0,q?q.reach:1)};sh.uniforms.uCliffC={value:q?new THREE.Vector3(...q.tint):new THREE.Vector3(1,1,1)};}
-      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nattribute vec4 aDune;\nattribute vec4 aHor;\nvarying vec4 vDune;\nvarying vec4 vHor;\n#endif")
-        .replace("#include <project_vertex>","#include <project_vertex>\n#ifdef CBZ_DUNE\nvDune=aDune;\nvHor=aHor;\n#endif\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nvarying vec4 vDune;\nvarying vec4 vHor;\n#endif\n"+(look?look.decl:"")+(snow?snow.decl:"")+"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
+      sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nattribute vec4 aHor;\nvarying vec4 vHor;\n#endif")
+        .replace("#include <project_vertex>","#include <project_vertex>\n#ifdef CBZ_DUNE\nvHor=aHor;\n#endif\nvLandW=(modelMatrix*vec4(transformed,1.0)).xyz-uShift;\nvLandN=mat3(modelMatrix)*objectNormal;");
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+F.climGLSL+(F.farRoadsDecl||"")+"uniform vec3 uShift;\nuniform sampler2D uLandN;\nuniform vec3 uCliff;\nuniform vec3 uCliffC;\nuniform vec3 uCbzHazeSun;\nvarying vec3 vLandW;\nvarying vec3 vLandN;\n#ifdef CBZ_DUNE\nvarying vec4 vHor;\n#endif\n"+(look?look.decl:"")+(snow?snow.decl:"")+"// (a side is looked at from the way it faces: both ways only in between)\nvec4 landTwo(vec2 a,vec2 b,float w){return w<0.02?texture2D(uLandN,a):w>0.98?texture2D(uLandN,b):mix(texture2D(uLandN,a),texture2D(uLandN,b),w);}")
         .replace("#include <color_fragment>",()=>"#include <color_fragment>"+LAND_GLSL)
         .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize(normal+mat3(viewMatrix)*cbzDN);")
         // (the dune's own shadow is the sun's alone, the first of the lights: a lamp shines on it all the same)
-        .replace("#include <lights_fragment_begin>",()=>dune&&look?THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\ndirectLight.color*=cbzDuneShade(vHor.xy,vDune,inverseTransformDirection(directLight.direction,viewMatrix));\n#endif"):"#include <lights_fragment_begin>")
+        .replace("#include <lights_fragment_begin>",()=>dune&&look?THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\ndirectLight.color*=cbzDuneShade(vHor.xy,inverseTransformDirection(directLight.direction,viewMatrix));\n#endif"):"#include <lights_fragment_begin>")
         .replace("#include <lights_fragment_end>",snow?"#include <lights_fragment_end>\n{ vec3 snowSp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,snowSp,vLandW,normalize(vLandN),distance(cameraPosition-uShift,vLandW),cbzSnowA); reflectedLight.directDiffuse+=snowSp; }":"#include <lights_fragment_end>");
     },"frontier-land-13"+(seen?"s":"")+(dune?"d":"")+(look?"|"+look.key:"")+(snow?"|"+snow.key:""),seen,true);
   };

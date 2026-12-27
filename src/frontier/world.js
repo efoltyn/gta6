@@ -477,7 +477,7 @@
   function on(q,n,u,v){u*=n;v*=n;const i=min(n-1,floor(u)),j=min(n-1,floor(v)),o=j*(n+1)+i;return across(q[o],q[o+1],q[o+n+1],q[o+n+2],u-i,v-j);}
   /* AND ALONG THE BRINK. Wherever one goes through a side of a small square (five metres) a point is set there, at the crest's own height, and the
      square is cut from the one to the other: the crest is an edge of the mesh and no saw, from any side. A patch that has any is longer: behind its 25
-     heights stand the 20 sides that run east (four a row), then the 20 that run south (five a row): how far along, 0: none; and how high.
+     heights stand the 20 sides that run east (four a row), then the 20 that run south (five a row): how far along, 0: none; and how high; from 105 on the metres to the brink at the 25.
        parts(q, k, i, j)   small square (i, j), its points in PX, PY, PH: 0..3 the corners, 4 on the north side, 5 south, 6 west, 7 east; its
                            triangles, three points each, in PT; how many */
   const PX=[0,1,0,1,0,0,0,1],PY=[0,0,1,1,0,1,0,0],PH=[0,0,0,0,0,0,0,0],PT=new Uint8Array(24),RING=[0,4,1,7,3,5,2,6],ring=[0,0,0,0,0,0,0,0];
@@ -507,7 +507,7 @@
     for(let b=0;b<5;b++)for(let a=0;a<5;a++){away(i,j,a,b);DB[b*5+a]=BR.d;DC[b*5+a]=BR.c;}
     let q=null;const side=(o,p,at,a,b,da,db)=>{
       const d=DB[o],e=DB[p];if((d>0)===(e>0)||abs(d-e)>7||DC[o]<.3||DC[p]<.3)return;const t=max(.04,min(.96,d/(d-e)));
-      if(!q){q=new Float32Array(115);q.set(h);}q[at]=t;q[at+1]=max(min(h[o],h[p]),between(i,j,a+da*t,b+db*t));};
+      if(!q){q=new Float32Array(130);q.set(h);q.set(DB,105);}q[at]=t;q[at+1]=max(min(h[o],h[p]),between(i,j,a+da*t,b+db*t));};
     const n0=cut(i,j-1)>1,n1=cut(i,j+1)>1,w0=cut(i-1,j)>1,w1=cut(i+1,j)>1;                          // (on a side shared with a coarser square nothing is set)
     for(let b=0;b<5;b++)for(let a=0;a<4;a++){if(!b&&!n0||b===4&&!n1)continue;const o=b*5+a;side(o,o+1,25+(b*4+a)*2,a,b,1,0);}
     for(let b=0;b<4;b++)for(let a=0;a<5;a++){if(!a&&!w0||a===4&&!w1)continue;const o=b*5+a;side(o,o+5,65+o*2,a,b,0,1);}
@@ -582,41 +582,45 @@
   }
   let P0=null;
   /* THE MESH OF THE SAND in one tile of the survey (20 x 20 squares from bx, bz; K20: the tile's own colours, 21 x 21): only its squares with dunes.
-     Thirty-two bytes a point: position; normal (of sixteen bits: eight show as facets under a low sun); colour; aDune: the way the slip face at the nearest brink looks (as long as it is
-     steep there, 0 where there is none), metres to that brink over 14 (+: down the slip face); aHor: how high the land stands
-     toward the east and toward the west (tangent, 0..1). The light at a brink is worked out from these per
-     pixel (world/sand_look.js): five metres of mesh, and an edge as sharp as a fold. */
+     Twenty-eight bytes a point: position; normal (of sixteen bits: eight show as facets under a low sun); colour; aHor: how high the land
+     stands toward the east and toward the west (tangent, 0..1; world/sand_look.js). A point on a brink is there twice, once with the light of
+     the back and once with that of the slip face: an edge as sharp as a fold. */
   const V5=(i,j)=>{                                                                 // the dune at five-metre point (i, j)
     const o=RAW&&i>=DI0*4&&i<=DI1*4&&j>=DJ0*4&&j<=DJ1*4?(j-DJ0*4)*RW+i-DI0*4:-1;if(o>=0&&RAW[o]===RAW[o])return RAW[o];
     const y=surface(i*5,j*5,same);if(o>=0)RAW[o]=y;return y;};
   const mid=(a,b)=>{const i=floor(a),j=floor(b),u=a-i,v=b-j;return u?V5(i,j)*(1-u)+V5(i+1,j)*u:v?V5(i,j)*(1-v)+V5(i,j+1)*v:V5(i,j);},slope=(a,b,x,z)=>(mid(a+x,b+z)-mid(a-x,b-z))/10;
   const NOTE={d:0,c:0,lee:0,nx:0,nz:0,up:0,big:0},FAR=[2,4,7,11,16,23,33,47,66];
+  // (and the ground beside them, three squares to the east and west: their shadows lie on it, and only this mesh knows of them)
+  const sandy=(i,j)=>{for(let k=0;k<4;k++)if(cut(i+k,j)>=0||cut(i-k,j)>=0)return i>=DI0&&i<DI1&&j>=DJ0&&j<DJ1;return false;};
   function sandTile(bx,bz,K20,mat){
-    const list=[];for(let j=0;j<20;j++)for(let i=0;i<20;i++)if(cut(bx+i,bz+j)>=0)list.push(i,j);if(!list.length)return null;
-    const at=new Map(),P=[],N=[],C4=[],Dn=[],Ho=[],I=[],b1=v=>v<0?0:v>1?255:Math.round(v*255),s1=v=>v<-1?-127:v>1?127:Math.round(v*127),s2=v=>Math.round(v*32767);
-    const point=(a,b,y,drop)=>{                                                       // (a, b: five-metre steps in the tile; a point on a brink stands between two)
-      const edge=a%1||b%1,key=edge?1e6+(floor(b)*81+floor(a))*2+(a%1?1:0):(b*81+a)*2+(drop?1:0);let n=at.get(key);if(n!==undefined)return n;n=P.length/3;at.set(key,n);
+    const list=[];for(let j=0;j<20;j++)for(let i=0;i<20;i++)if(sandy(bx+i,bz+j))list.push(i,j);if(!list.length)return null;
+    const at=new Map(),P=[],N=[],C4=[],Ho=[],I=[],b1=v=>v<0?0:v>1?255:Math.round(v*255),s2=v=>Math.round(v*32767);
+    const point=(a,b,y,drop,lee)=>{                                                       // (a, b: five-metre steps in the tile; a point on a brink stands between two; lee: on its slip face)
+      const edge=a%1||b%1,key=edge?1e6+(floor(b)*81+floor(a))*2+(a%1?1:0)+(lee?1e6:0):(b*81+a)*2+(drop?1:0);let n=at.get(key);if(n!==undefined)return n;n=P.length/3;at.set(key,n);
       const I5=bx*4+a,J5=bz*4+b,x=I5*5,z=J5*5;P.push(x,y-.01-(drop?.5:0),z);
-      let gx=edge?slope(I5,J5,1,0):(V5(I5+1,J5)-V5(I5-1,J5))/10,gz=edge?slope(I5,J5,0,1):(V5(I5,J5+1)-V5(I5,J5-1))/10,nx=0,nz=0,near=1,big=0,small=0;
+      let gx=edge?slope(I5,J5,1,0):(V5(I5+1,J5)-V5(I5-1,J5))/10,gz=edge?slope(I5,J5,0,1):(V5(I5,J5+1)-V5(I5,J5-1))/10,big=0,small=0;
       const i=min(19,floor(a/4)),j=min(19,floor(b/4));corners(bx+i,bz+j);{const u=(a-i*4)/4,v=(b-j*4)/4,q=k=>(K[k]*(1-u)+K[4+k]*u)*(1-v)+(K[8+k]*(1-u)+K[12+k]*u)*v;big=q(2);small=q(3);const Q=q(1);
         if((big>0||small>0)&&Q>.5){
-          D.height(x,z,big,small,NOTE,K[16],K[17]);const d=NOTE.d,t=smooth((NOTE.c*Q-.5)/1.6)*(1-smooth((abs(d)-10.5)/3.5));near=max(-1,min(1,d/14));      // (0 between one ridge and the next, where the metres jump from the one's foot to the other's back)
-          if(t>0){nx=NOTE.nx*t*.534;nz=NOTE.nz*t*.534;
-            // (across a brink the slope between two points is neither side's: up to it the back's own, and the slip face comes from aDune)
-            const w=t*(1-smooth((abs(d)-5)/2.5)),along=-gx*NOTE.nz+gz*NOTE.nx,up=NOTE.up;gx+=(up*NOTE.nx-along*NOTE.nz-gx)*w;gz+=(up*NOTE.nz+along*NOTE.nx-gz)*w;}}}
+          // (across a brink the slope between two points is neither side's: up to it the back's own, behind it that of sand at rest)
+          D.height(x,z,big,small,NOTE);const c=NOTE.c*Q,d=edge?0:NOTE.d,slip=edge?lee:d>0;
+          const w=smooth((c-.3)/.8)*(1-smooth((abs(d)-5)/2.5))*(slip?1-smooth((d*D.TS/c-.5)/.5):1-smooth((-d/(7*c)-.5)/.5));
+          if(w>0){const nx=NOTE.nx,nz=NOTE.nz,along=max(-.5,min(.5,-gx*nz+gz*nx)),up=slip?-Math.sqrt(D.TS*D.TS-along*along):NOTE.up;gx+=(up*nx-along*nz-gx)*w;gz+=(up*nz+along*nx-gz)*w;}}}
       const l=1/Math.hypot(gx,1,gz);N.push(s2(-gx*l),s2(l),s2(-gz*l),0);
       // (the colours of the survey, straight between its points)
       {const u=a/4-i,v=b/4-j,o=(j*21+i)*3;for(let k=0;k<3;k++)C4.push(b1((K20[o+k]*(1-u)+K20[o+3+k]*u)*(1-v)+(K20[o+63+k]*(1-u)+K20[o+66+k]*u)*v));C4.push(255);}
       let e=0,w=0;const V=edge?mid:V5;for(let k=0;k<FAR.length;k++){const f=FAR[k];e=max(e,(V(I5+f,J5)-y)/(f*5));w=max(w,(V(I5-f,J5)-y)/(f*5));}
-      Dn.push(s1(nx),s1(nz),s1(near),0);Ho.push(b1(e),b1(w),0,0);
+      Ho.push(b1(e),b1(w),0,0);
       return n;
     };
     for(let q=0;q<list.length;q+=2){
-      const i=list[q],j=list[q+1],c=cut(bx+i,bz+j),n=1<<c,s=4>>c,h=c?patch(bx+i,bz+j):[vertex(bx+i,bz+j),vertex(bx+i+1,bz+j),vertex(bx+i,bz+j+1),vertex(bx+i+1,bz+j+1)],w=n+1,id=[];
+      const i=list[q],j=list[q+1],c=max(0,cut(bx+i,bz+j)),n=1<<c,s=4>>c,h=c?patch(bx+i,bz+j):[vertex(bx+i,bz+j),vertex(bx+i+1,bz+j),vertex(bx+i,bz+j+1),vertex(bx+i+1,bz+j+1)],w=n+1,id=[];
       for(let b=0;b<=n;b++)for(let a=0;a<=n;a++)id.push(point(i*4+a*s,j*4+b*s,h[b*w+a]));
       for(let b=0;b<n;b++)for(let a=0;a<n;a++){
         const m=c>1&&h.length>25?parts(h,a,b):0;
-        if(m){const T=PT.slice(0,m*3),Y=PH.slice(),X=PX.slice(),Z=PY.slice(),A=i*4+a,B=j*4+b;for(const p of T)I.push(p<4?id[(b+(p>>1))*w+a+(p&1)]:point(p>5?A+(p-6):A+X[p],p>5?B+Z[p]:B+(p-4),Y[p]));continue;}
+        if(m){const T=PT.slice(0,m*3),Y=PH.slice(),X=PX.slice(),Z=PY.slice(),A=i*4+a,B=j*4+b;
+          for(let t=0;t<T.length;t+=3){let lee=false;for(let k=2;k>=0;k--)if(T[t+k]<4)lee=h[105+(b+(T[t+k]>>1))*5+a+(T[t+k]&1)]>0;
+            for(let k=0;k<3;k++){const p=T[t+k];I.push(p<4?id[(b+(p>>1))*w+a+(p&1)]:point(p>5?A+(p-6):A+X[p],p>5?B+Z[p]:B+(p-4),Y[p],false,lee));}}
+          continue;}
         const o=b*w+a,A=id[o],B=id[o+1],G=id[o+w],H=id[o+w+1];
         if(!c||h[o+1]+h[o+w]>h[o]+h[o+w+1])I.push(A,G,B,B,G,H);else I.push(A,G,H,A,H,B);}
       // (a finer side on a coarser one lies on its line, but not to the last bit: a hem behind it, or the sky shows through in single points)
@@ -624,7 +628,7 @@
         const k=k=>[i*4+(k&1)*4,j*4+(k>>1)*4],y=k=>h[(k>>1)*n*w+(k&1)*n],a=k(p),b=k(r),A=point(a[0],a[1],y(p)),B=point(b[0],b[1],y(r)),G=point(a[0],a[1],y(p),1),H=point(b[0],b[1],y(r),1);I.push(A,B,G,B,H,G,A,G,B,B,G,H);}
     }
     const g=new THREE.BufferGeometry(),set=(k,T,L,n,norm)=>g.setAttribute(k,new THREE.BufferAttribute(new T(L),n,norm));
-    set("position",Float32Array,P,3,false);set("normal",Int16Array,N,4,true);set("color",Uint8Array,C4,4,true);set("aDune",Int8Array,Dn,4,true);set("aHor",Uint8Array,Ho,4,true);g.setIndex(I);
+    set("position",Float32Array,P,3,false);set("normal",Int16Array,N,4,true);set("color",Uint8Array,C4,4,true);set("aHor",Uint8Array,Ho,4,true);g.setIndex(I);
     const m=new THREE.Mesh(g,mat);m.receiveShadow=true;m.userData.terrain=true;m.name="Frontier land";return m;
   }
   const ground=C.steps(function*(A) {                                        // (a strip of land at a time)
@@ -682,11 +686,11 @@
       for(const [k,p,n] of [["position",pos,3],["color",colors,3],["uv",uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(p,n));
       // (what has dunes in it is a mesh of its own, over the same points)
       const dunes=D?sandTile(bx,bz,colors,sandMat):null;let own=ix;
-      if(dunes){A.root.add(dunes);own=[];for(let i=0;i<20;i++)for(let j=0;j<20;j++)if(cut(bx+i,bz+j)<0){const a=21*j+i;own.push(a,a+21,a+1,a+1,a+21,a+22);}yield;}
+      if(dunes){A.root.add(dunes);own=[];for(let i=0;i<20;i++)for(let j=0;j<20;j++)if(!sandy(bx+i,bz+j)){const a=21*j+i;own.push(a,a+21,a+1,a+1,a+21,a+22);}yield;}
       if(!own.length)continue;
       g.setIndex(own);g.computeVertexNormals();
       if(dunes){                                                               // (and along the line between the two the light is one)
-        const nn=g.attributes.normal;for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){const u=bx+i,v=bz+j;if(max(cut(u,v),cut(u-1,v),cut(u,v-1),cut(u-1,v-1))<0)continue;
+        const nn=g.attributes.normal;for(let j=0;j<=20;j++)for(let i=0;i<=20;i++){const u=bx+i,v=bz+j;if(!(sandy(u,v)||sandy(u-1,v)||sandy(u,v-1)||sandy(u-1,v-1)))continue;
           const gx=(V5(u*4+1,v*4)-V5(u*4-1,v*4))/10,gz=(V5(u*4,v*4+1)-V5(u*4,v*4-1))/10,l=1/Math.hypot(gx,1,gz);nn.setXYZ(j*21+i,-gx*l,l,-gz*l);}
       }
       const mesh=new THREE.Mesh(g,under?wet:mat);mesh.receiveShadow=true;mesh.userData.terrain=true;mesh.name="Frontier land";A.root.add(mesh);

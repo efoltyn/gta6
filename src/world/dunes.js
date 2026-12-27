@@ -61,7 +61,7 @@
       keep *= 1 - (1 - (d <= 0 ? sm(8, 120, -d) : sm(4, 90, d - hh / T))) * sm(0, 14, hh);
       let y;
       if (d <= 0) { const t = 1 + min(0, d + cap(hh)) / (wf * hh); if (t <= 0) continue; y = hh * t * t * (1.9 - 0.9 * t); }                    // the long back
-      else { y = hh - T * d; const e = min(3, 0.12 * hh); if (y < e) { const z = y + e; y = z > 0 ? z * z / (4 * e) : 0; } }    // straight down, and a short foot
+      else { y = hh - T * d; const e = min(4, 0.2 * hh); if (y < e) { const z = y + e; y = z > 0 ? z * z / (4 * e) : 0; } }    // straight down, and a short foot
       if (y > best) { best = y; bd = d; bh = hh; bm = md / g; bv = hv; }
     }
     o.h = best; o.d = bd; o.c = bh; o.keep = keep; o.m = bm; o.hv = bv; return best;
@@ -82,7 +82,7 @@
         const md = 2 * horn * t, g = sqrt(1 + md * md), d = (u - base - (h1(j, s1 + 5) - 0.5) * 46 - horn * w * t * t) / g, T = d > 0 ? fall(md, 2 * horn / w, g, 0, -amp * H * (0.25 + a) * (0.35 + 1.3 * f) * 2 * t / w, d) : TS;
         let y;
         if (d <= 0) { const q = 1 + min(0, d + cap(hh)) / (wf * hh); if (q <= 0) continue; y = hh * q * q * (1.9 - 0.9 * q); }
-        else { y = hh - T * d; const e = min(3, 0.12 * hh); if (y < e) { const z = y + e; y = z > 0 ? z * z / (4 * e) : 0; } }
+        else { y = hh - T * d; const e = min(4, 0.2 * hh); if (y < e) { const z = y + e; y = z > 0 ? z * z / (4 * e) : 0; } }
         if (y > best) { best = y; bd = d; bh = hh; bm = md / g; }
       }
     }
