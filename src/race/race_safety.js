@@ -17,7 +17,8 @@
      the wrecker's man, who hooks the end that is nearer
      a wheel that has come off a car: it rolls, bounces, finds the low side
        of the banking and lies down somewhere. If that is on the track, that
-       is a yellow, and a man goes and carries it away
+       is a yellow, and a man goes for it, as he does for a bumper: into the
+       back of the truck with it
 
    A man here is an actor (race_people.js T.actor): always somewhere, in a
    whole body only when you are near enough to tell. Wheels, doors and lamps
@@ -370,7 +371,7 @@
     }
     function wheels(dt) {
       loose.forEach((w) => {
-        if (w.st === "gone" || w.st === "held") return; const n = core.nearest(w.x, w.z, w.s, _n); w.s = n.s; const u = n.u, f = core.frame(n.s, {}), g = ground(w.x, w.z, w.s) + lerp(0.35, 0.15, w.lie);
+        if (w.st === "held" && !O.picks.some((p) => p.h === w.h)) w.st = "flat"; if (w.st === "gone" || w.st === "held" || w.st === "bed") return; const n = core.nearest(w.x, w.z, w.s, _n); w.s = n.s; const u = n.u, f = core.frame(n.s, {}), g = ground(w.x, w.z, w.s) + lerp(0.35, 0.15, w.lie);
         if (w.st === "roll") {
           w.t += dt; let v = Math.hypot(w.vx, w.vz); const grass = u < D.APRON_IN - 0.5 && !(u < core.PIT.wallU && Math.abs(core.ds(0, n.s)) < 120);
           if (u > D.INNER) { const a = Math.tan(f.bank || 0) * 6.2; w.vx -= f.nx * a * dt; w.vz -= f.nz * a * dt; }                     // the low side is where it wants to go
@@ -388,18 +389,38 @@
       });
       for (let i = loose.length; i < 6; i++) loosePool.hide(i);
     }
-    function fetcher(A, p, dt) {                                                                   // the man off the truck who goes and gets it
-      const w = loose.find((q) => q.h === p.h); if (p.at < 0) { if (A.mode !== "in") back(A, dt); return; }
+    /* THE MAN WHO GOES AND GETS IT: a wheel, a bumper, what is left of a tire.
+       Up to the long side of it, down with both hands on it, up with it, back
+       to the tailgate, and in on top of the boxes. It goes home on the truck. */
+    const GRIP = { carcass: 0.3, spoiler: 0.55 }, CARGO = [];
+    function fetcher(A, p, dt) {
+      const d = p.part, w = d || loose.find((q) => q.h === p.h), r = d ? GRIP[d.kind] || 0.42 : 0.35; if (p.at < 0) { if (A.mode !== "in") back(A, dt); return; }
       if (A.mode === "in" && p.at < 3 || A.mode === "step") return out(A, dt);
-      rest(A); if (!w || w.st === "gone") { back(A, dt, 4); return; }
-      if (w.st !== "held") { const a = Math.atan2(A.x - w.x, A.z - w.z); if (walk(A, w.x + Math.sin(a) * 0.62, w.z + Math.cos(a) * 0.62, dt, 5, a + Math.PI)) { A.dn = (A.dn || 0) + dt; A.squat = 0.8; A.lean = 0.75; A.act = "kneel"; both(A, w, 0.15); if (A.dn > 0.45) { w.st = "held"; w.dir = A.yaw; } } }
-      else {
-        const f = F[A.vk]; on(f, 0, 0, -3.5, _a); const at = walk(A, _a.x, _a.z, dt, 4.4, f.yaw); w.lie = Math.max(0, w.lie - 3 * dt); w.dir = A.yaw + HALF; A.act = "carry"; A.up = at ? (A.up || 0) + dt / 0.6 : 0; const k = smooth(A.up);
-        PPL.world(A, 0, lerp(0.92, 1.5, k), lerp(0.44, 0.75, k), _b3); w.x = _b3.x; w.y = _b3.y; w.z = _b3.z; A.lean = at ? 0.1 + 0.25 * k : -0.05; both(A, w, 0.34); if (A.up >= 1) { w.st = "gone"; sound("tire", w.x, w.y, w.z, 0.8); }
+      rest(A); if (!w || w.bed || w.gone || w.st === "gone") { p.busy = false; back(A, dt, 4); return; }
+      if (!p.busy) {
+        let nx = A.x - w.x, nz = A.z - w.z; if (d && d.kind !== "carcass") { const sx = Math.sin(d.yaw), sz = Math.cos(d.yaw), k = nx * sx + nz * sz < 0 ? -1 : 1; nx = sx * k; nz = sz * k; }
+        const L = Math.hypot(nx, nz) || 1; if (walk(A, w.x + nx / L * 0.6, w.z + nz / L * 0.6, dt, 5, Math.atan2(-nx, -nz))) {
+          A.dn = (A.dn || 0) + dt; A.squat = 0.8; A.lean = 0.75; A.act = "kneel"; both(A, w, r);
+          if (A.dn > 0.45) { A.dn = 0; p.busy = true; p.up = p.over = 0; p.gx = w.x; p.gy = w.y; p.gz = w.z; p.turn = wrap((d ? d.yaw : w.dir) - A.yaw); if (d) { d.held = true; d.up = 0; } else w.st = "held"; }
+        }
+      } else {
+        const f = F[A.vk]; let at = false; p.up = Math.min(1, p.up + dt / 0.55); const k = smooth(p.up); A.act = k < 1 ? "kneel" : "carry";
+        if (p.up >= 1) { on(f, 0, 0, -3.5, _a); at = walk(A, _a.x, _a.z, dt, 4.2, f.yaw); } p.over = at ? p.over + dt / 0.7 : 0; const o = smooth(p.over);
+        A.squat = 0.8 * (1 - k); A.lean = lerp(0.75, -0.05, k) + 0.3 * o; PPL.world(A, 0, lerp(0.92, 1.62, o), lerp(0.46, 0.85, o), _b3);
+        w.x = lerp(p.gx, _b3.x, k); w.y = lerp(p.gy, _b3.y, k); w.z = lerp(p.gz, _b3.z, k);
+        if (d) { d.up = k; d.yaw = A.yaw + p.turn; } else { p.turn += ((p.turn < 0 ? -HALF : HALF) - p.turn) * Math.min(1, 7 * dt); w.lie = Math.min(w.lie, 1 - k); w.dir = A.yaw + p.turn; }
+        both(A, w, r); if (p.over >= 1) { p.busy = false; w.bed = true; if (!d) w.st = "bed"; CARGO.push({ o: w, d, k: A.vk, z: -2.65, turn: wrap((d ? d.yaw : w.dir) - f.yaw) }); sound("tire", w.x, w.y, w.z, 0.8); }
       }
       A.y = ground(A.x, A.z, A.v.s);
     }
-    function both(A, w, r) { const c = Math.cos(A.yaw), s = Math.sin(A.yaw); for (const q of [1, -1]) A.reach(q > 0 ? "l" : "r", w.x + c * q * 0.35, w.y - 0.03, w.z - s * q * 0.35, c * q, 0, -s * q, s, -0.1, c, "plant"); }
+    function both(A, w, r) { const c = Math.cos(A.yaw), s = Math.sin(A.yaw); for (const q of [1, -1]) A.reach(q > 0 ? "l" : "r", w.x + c * q * r, w.y - 0.03, w.z - s * q * r, c * q, 0, -s * q, s, -0.1, c, "plant"); }
+    function cargo(dt) {                                                                           // shoved in, and along for the ride until the truck is back where it waits
+      for (let i = CARGO.length - 1; i >= 0; i--) {
+        const c = CARGO[i], o = c.o, v = VEH[c.k], f = F[c.k]; let n = 0; for (let j = 0; j < i; j++) if (CARGO[j].k === c.k) n++;
+        if (o.gone || !v.job && !v.hold && v.v < 0.1 && Math.abs(core.ds(v.s, v.home)) < 1.5) { if (c.d) S.world.sweep(o); else o.st = "gone"; CARGO.splice(i, 1); continue; }
+        c.z += (-2.2 - c.z) * Math.min(1, 8 * dt); on(f, 0, 1.6 + 0.17 * n, c.z, _a); o.x = _a.x; o.y = _a.y; o.z = _a.z; if (c.d) o.yaw = f.yaw + c.turn; else { o.dir = f.yaw + c.turn; o.lie = Math.min(1, o.lie + dt * 4); }
+      }
+    }
 
     // ---- far away: the crowd's bodies ---------------------------------------------------------------------------------------
     const layer = PPL.crowd("race safety", 24), CG = CBZ.crowdGPU, orange = CG ? CG.look({ build: "m", skin: 0xc68642, shirt: 0xd8641a, sleeve: 0xd8641a, pants: 0xd8641a, shoes: 0x16181c }) : 0, hard = CG ? CG.gearCode({ helmet: 0xeceeea }) : 0;
@@ -425,7 +446,7 @@
         }
         for (const p of O.picks) if (p.truck) { block([vb(p.truck)]); const [a] = byV.get(p.truck); busyMen.add(a); fetcher(a, p, dt); }
         for (const A of crew) {
-          if (!busyMen.has(A)) { if (A.mode !== "in") { if (A.v.v > 3 && !A.v.hold) { A.mode = "in"; A.vis = false; } else { block([vb(A.v)]); back(A, dt, 4); } } A.atw = A.near2 = A.hiss = A.clink = false; A.dn = A.up = A.sp = 0; if (A.job === "second") toolIn(A, 0); }
+          if (!busyMen.has(A)) { if (A.mode !== "in") { if (A.v.v > 3 && !A.v.hold) { A.mode = "in"; A.vis = false; } else { block([vb(A.v)]); back(A, dt, 4); } } A.atw = A.near2 = A.hiss = A.clink = false; A.dn = A.sp = 0; if (A.job === "second") toolIn(A, 0); }
           show(A, dt, camera.position, orange, hard);
         }
         for (const [r, A] of men) {
@@ -433,7 +454,7 @@
           if (O.rescues.indexOf(r) < 0) { if (A.vis && A.mode !== "in") { block([]); if (A.vk != null) back(A, dt, 3.4); else A.vis = false; } else A.vis = false; A.spare = (A.spare || 0) + dt; if (A.fly) flight(A, dt); if (A.spare > 8 && !A.vis) { drop(r, A); continue; } }
           show(A, dt, camera.position, A.lk, A.hatOn ? A.gr : 0); if (!A.vis && A.lid && !A.fly) A.lid.visible = false;
         }
-        wheels(dt);
+        cargo(dt); wheels(dt);
         // a truck does not leave without its men
         for (const v of VEH) v.hold = false; for (const A of crew) if (A.mode !== "in") A.v.hold = true; for (const A of men.values()) if (A.mode === "board" || A.mode === "out" && A.v && A.vis) A.v.hold = true;
         for (const v of VEH) { v.holdT = v.hold ? (v.holdT || 0) + dt : 0; if (v.holdT > 45) v.hold = false; }
@@ -447,8 +468,8 @@
     function drop(r, A) { A.free(); if (A.body) A.body.away(); if (A.lid) { o.scene.remove(A.lid); A.lid.visible = false; } men.delete(r); }
     function reset() {
       for (const [r, A] of Array.from(men)) drop(r, A);
-      for (const A of crew) { A.mode = "in"; A.vis = false; A.free(); A.atw = A.near2 = A.hiss = A.clink = false; A.dn = A.up = A.sp = 0; }
-      loose.length = 0; for (let i = 0; i < 6; i++) loosePool.hide(i); for (let i = 0; i < 2; i++) { brooms.hide(i); bottles.hide(i); } for (const f of F) f.set = null;
+      for (const A of crew) { A.mode = "in"; A.vis = false; A.free(); A.atw = A.near2 = A.hiss = A.clink = false; A.dn = A.sp = 0; }
+      loose.length = CARGO.length = 0; for (let i = 0; i < 6; i++) loosePool.hide(i); for (let i = 0; i < 2; i++) { brooms.hide(i); bottles.hide(i); } for (const f of F) f.set = null;
       for (const e of o.entries) if (e.visual) { e.visual.setDriver(true); }
     }
     reset();

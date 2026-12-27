@@ -81,7 +81,9 @@
   const _p = [], _n = [], _a = [];                                                     // scratch vectors, made once THREE is here
   function scratch() { if (!_p.length) for (let i = 0; i < 2; i++) { _p.push(new THREE.Vector3()); _n.push(new THREE.Vector3()); _a.push(new THREE.Vector3()); } }
 
-  /* both feet stay under him, the knees go out in front and the hips come down */
+  /* both feet stay under him, the knees go out in front and the hips come down.
+     Near you the legs are then solved onto the feet where they stand (gait.js);
+     these angles are the same squat for a body too far off for that. */
   function squatLegs(ch, q) {
     const g = CBZ.gait && CBZ.gait.geo ? CBZ.gait.geo(ch) : null, P = ch.parts; if (!P || !P.ll || !P.rl) { _sink.y = _sink.z = 0; return _sink; }
     const t = g ? g.T : 0.46, s = g ? g.S : 0.46, k = g ? g.s : 1;
@@ -180,6 +182,7 @@
         if (M._sunk && ch.model) { ch.model.position.y = ch.model.userData._raceY || 0; ch.model.position.z = 0; M._sunk = false; }
         ch.kneelB = M._kn; if (M._kn === 0 && ch.postureSink != null) ch.postureSink = null;
         ch.pose = JOB; ch._rw = M;
+        if (M.sz != null) ch.stanceZ = M.sz - (M.squat > 0.3 && !M.kneel && !M.still ? 0.13 : 0);          // nobody gets down on his heels with his feet together: he sets them apart first
         CBZ.animChar(ch, M._tuck > 0.25 ? 0 : speed, dt);
         const P = ch.parts, u = M._tuck;
         if (u > 0.02) for (const s of ["ll", "rl"]) {                                    // off the ground: the knees come up, one ahead of the other
@@ -204,8 +207,8 @@
     const g = CBZ.stage.cast(o.role || "worker", { uniform: o.uniform, variant: o.variant || 0, build: o.build, beard: o.beard });
     if (!g) return null;
     const ch = g.userData.charRig; if (ch.model) ch.model.userData._raceY = ch.model.position.y;
-    const M = body(ch, g); (o.parent || H.scene).add(g); men.push(M);
-    M.away = () => { const i = men.indexOf(M); if (i >= 0) men.splice(i, 1); CBZ.stage.drop(g); };
+    const M = body(ch, g); M.sz = ch.stanceZ || 0; (o.parent || H.scene).add(g); men.push(M);
+    M.away = () => { const i = men.indexOf(M); if (i >= 0) men.splice(i, 1); ch.stanceZ = M.sz; CBZ.stage.drop(g); };
     return M;
   };
   T.men = men;

@@ -1037,10 +1037,10 @@
   let _lie = null;
   function lieOn(THREE, core, q, lift, pos, quat) {
     const k = _lie || (_lie = { q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), n: new THREE.Vector3(), e: new THREE.Euler(), f: {} });
-    if (q.held) { quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")); pos.set(q.x, q.y, q.z); return; }          // in a man's hands
-    const f = core.frame(q.s, k.f), b = q.u > core.DIMS.INNER ? f.bank : 0, sb = Math.sin(b);
+    const down = !q.held ? 1 : q.up == null ? 0 : 1 - q.up;                                                      // (0: in a man's hands, the ground has no say)
+    const f = core.frame(q.s, k.f), b = q.u > core.DIMS.INNER ? f.bank * down : 0, sb = Math.sin(b);
     k.q.setFromUnitVectors(k.up, k.n.set(-f.nx * sb, Math.cos(b), -f.nz * sb));
-    quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")).premultiply(k.q); pos.set(q.x, q.y, q.z).addScaledVector(k.n, lift);
+    quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")).premultiply(k.q); pos.set(q.x, q.y, q.z).addScaledVector(k.n, lift * down);
   }
 
   // ---- BUILD ---------------------------------------------------------------------------------

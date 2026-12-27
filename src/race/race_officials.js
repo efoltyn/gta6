@@ -546,10 +546,10 @@
         if (!p.truck && p.t > 1) { p.truck = byKind("truck", p.h.s); if (p.truck) { p.truck.job = p; p.truck.lights = true; } }
         if (p.truck && p.at < 0 && goTo(p.truck, p.h.s - 7, clamp(p.h.u - 1.6, D.APRON_IN + 1.5, D.WALL_U - 3), dt)) p.at = 0;
         if (p.part && !p.part.held && (p.part.gone || p.part.still < 1 && p.at >= 0)) { if (p.part.gone) p.at = HELP.pick; else p.at = -1; }        // somebody ran over it: it is somewhere else now
-        if (p.at >= 0 && (p.at += dt) > HELP.pick) {
+        if (p.at >= 0 && (p.at += dt) > HELP.pick && !(p.busy && p.at < 18)) {                // (not out of his hands)
           if (p.truck) p.truck.job = null; const k = S.hazards.indexOf(p.h); if (k >= 0) S.hazards.splice(k, 1); PICK.splice(i, 1);
           // and the small stuff round it, in the other hand
-          for (let q = S.world.debris.length - 1; q >= 0; q--) { const d = S.world.debris[q]; if (d === p.part || !d.big && !d.held && Math.hypot(d.x - p.h.x, d.z - p.h.z) < 14) S.world.sweep(d); }
+          for (let q = S.world.debris.length - 1; q >= 0; q--) { const d = S.world.debris[q]; if (d === p.part && !d.bed || !d.big && !d.held && Math.hypot(d.x - p.h.x, d.z - p.h.z) < 14) S.world.sweep(d); }
         }
       }
     }
