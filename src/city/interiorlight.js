@@ -1097,7 +1097,7 @@
     "  float lamp = office ? (n.y > 0.5 ? 0.70 : n.y < -0.5 ? 0.34 : 0.50) : (2.2 * lam + 0.25) / (1.0 + d2 * 0.35);",      // (an office is lit all over)
     "  vec3 lampCol = mix(vec3(0.85, 0.92, 1.0), vec3(1.0, 0.78, 0.50), uWarm);",
     "  vec3 col = alb * ao * (day * (1.0 - uGlow) * vec3(1.0, 0.99, 0.97) + lamp * lampOn * uGlow * lampCol + 0.012);",
-    "  if (fitting) col = mix(vec3(0.55), lampCol * (office ? 1.7 : 3.0), max(lampOn * uGlow, office ? 0.35 * lampOn : 0.0));",
+    "  if (fitting) col = mix(vec3(office ? 0.30 : 0.45), lampCol * (office ? 1.7 : 3.0), max(lampOn * uGlow, office ? 0.35 * lampOn : 0.0));",
     "  col += self * 0.6;",
     // CURTAINS at a home's window, drawn back to its sides: folds in the window's own plane
     "  if (! office && h.w <= 0.62 && h.z > 0.25) {",

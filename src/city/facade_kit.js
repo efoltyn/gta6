@@ -419,6 +419,8 @@
     const w = wid / 2, L = Math.hypot(w, h), c = Math.min(0.2, L * 0.12), ex = c * L / h, ey = c * L / w;
     F.plate(ctx, f, [[t - w, y], [t + w, y], [t, y + h]], proj, col);
     for (const s of [-1, 1]) F.plate(ctx, f, [[t + s * w, y], [t + s * (w + ex), y], [t, y + h + ey], [t, y + h]], proj + (lap || 0.08), cope);
+    // (its feet: a block under each end of the coping, or the two hung out over the wall like loose rafters)
+    for (const s of [-1, 1]) F.box(ctx, f, t + s * (w - 0.02 + ex / 2), y - 0.11, ex + 0.26, 0.26, proj + (lap || 0.08) + 0.03, cope);
     if (finial) F.spike(ctx, f, t, y + h + ey - 0.05, 0.16, finial, proj + (lap || 0.08) - 0.02, cope);
     return true;
   };
@@ -1540,7 +1542,7 @@
             Math.abs(tC) < HW + 0.28 + tH && y0 < HH - 0.3 && y1 > 0.6) deepest = proud;   // what the jamb stands against, and no portal further out (its jambs stood free in it like two half-open doors); a step under 0.6 m is walked over, not framed
         return realDbox.apply(this, arguments);
       }
-      if (proud > deepest && proud < 6.5 && y1 > 0.6) deepest = proud;
+      if (proud > deepest && proud < 6.5 && y1 > 0.6 && y0 < HH - 0.3) deepest = proud;      // (nor a porch roof over its head)
       if (tH * 2 > wallSpan && h > 0.5) { wallSpan = tH * 2; wallCol = col; }
       // ---- the box crosses the doorway: emit what is left of it ----------
       const t0 = tC - tH, t1 = tC + tH;

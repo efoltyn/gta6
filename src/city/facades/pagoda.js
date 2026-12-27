@@ -71,6 +71,7 @@
     label: "Tiered Eaves",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a pagoda is interlocking timber with no nails.
     structure: "timber", leaf: "timber",
+    canopy: false,                      // (the gate porch)
     crownsRoof: true,
     // the lattice: a mullion pair, a transom, a grid of small lights
     window: "lancet",

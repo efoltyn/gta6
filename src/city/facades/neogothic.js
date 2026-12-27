@@ -147,6 +147,7 @@
           for (const b of bays) {
             if (k === 0 && isDoor && !F.clearsDoor(ctx, f, b.t, 3.2)) continue;
             const w = k === 0 ? step - PW - 0.5 : Math.min(2.0, step - PW - 1.0);
+            if (k === 1 && isDoor && Math.abs(b.t) - w / 2 < 2.1) continue;          // (the portal's gable stands there)
             ph.push({ t0: b.t - w / 2, t1: b.t + w / 2, y0: S.sill, y1: S.head, k: k, t: b.t });
           }
         }

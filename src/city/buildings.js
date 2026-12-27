@@ -12655,13 +12655,15 @@
       g.translate(di.x + onx * (OUT + 0.23) + tx * t, fasY1 + 0.115, di.z + onz * (OUT + 0.23) + tz * t); iron.push(g);
     }
 
-    // THE BLADE, read from down the pavement: the same sign on a bracket (cut letters on a stone front have none)
-    if (runW >= 5.0 && reach >= 0.85 && LOOK.style !== "pin") {
-      const bT = 0.10, bW = Math.min(0.86, reach - 0.06 - OUT), bH = 0.62, bOff = Math.min(runW * 0.42, facade * 0.42), bOut = OUT + 0.05 + bW / 2, arm = [];
+    // THE BLADE, read from down the pavement: the same sign hung from an iron arm over the corner pier, above the board and never
+    // before it (cut letters on a stone front have none, nor a front with no wall up there)
+    const bIn = 0.34, bW = Math.min(0.86, reach - 0.06 - bIn), bH = 0.62, bY = fasY1 + 0.16 + bH / 2, bOff = facade / 2 - 0.5;
+    if (runW >= 5.0 && bW >= 0.45 && LOOK.style !== "pin" && (b.h || 9) > bY + 0.7) {
+      const bT = 0.10, bOut = bIn + bW / 2, aY = bY + bH / 2 + 0.09, arm = [];
       const bl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, style: LOOK.style === "letters" ? "box" : LOOK.style, w: bW, h: bH, letter: 0.13, lines: 2, two: bT, maxText: bW - 0.12, bar: false, lamps: 0, font: LOOK.style === "letters" ? "grotesk" : null }));
-      onFront(bl, fasC, bOut, bOff); bl.rotation.y += Math.PI / 2;
-      for (const y of [fasC + bH / 2 - 0.03, fasC - bH / 2 + 0.05]) slab(arm, 0.03, 0.03, 0.07, bOff, y, OUT + 0.02);
-      slab(arm, 0.10, bH, 0.012, bOff, fasC, OUT + 0.006);
+      onFront(bl, bY, bOut, bOff); bl.rotation.y += Math.PI / 2;
+      slab(arm, 0.035, 0.035, bIn + bW + 0.03, bOff, aY, (bIn + bW + 0.03) / 2);
+      for (const o of [bIn + 0.09, bIn + bW - 0.09]) slab(arm, 0.02, 0.10, 0.02, bOff, aY - 0.05, o);
       b._nameBlade.push(bl, ...addMerged(arm, mat(0x24272c)));
     }
     addMerged(wood, mat(shadeHex(LOOK.style === "box" ? 0x232529 : LOOK.panel, 0.86)));
