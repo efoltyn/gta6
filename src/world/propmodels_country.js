@@ -425,10 +425,91 @@
     b.cloth(N, 12, function (u, v) { const a = u * TAU, x = (v - 0.5) * 2 * H2, e = Math.pow(Math.abs(x) / H2, 9), r = RR * (1 - 0.075 * e) + 0.012 * sin(a * 9 + x * 5) + 0.008 * sin(a * 23 - x * 17) - (Math.abs((v * 12) % 2 - 1) < 0.1 && v > 0.05 && v < 0.95 ? 0.010 : 0); return at(a, r, x); },
       function (u, v) { const k = Math.round(v * 12); return k % 2 && k > 0 && k < 12 ? 0x9a8a62 : col(Math.round(u * N) % N * 13 + k, 0.98); }, { clean: true, back: false });
     // the ends: a coil, each turn a little prouder or deeper than the last
-    for (const e of [-1, 1]) b.cloth(N, 13, function (u, v) { const a = u * TAU * e, k = Math.round(v * 13); return at(a, RR * 0.93 * Math.max(0, v - 0.02 * sin(a * 3 + k)), e * (H2 - 0.02 + 0.02 * v + (k % 2 ? 0.012 : 0))); }, function (u, v) { const k = Math.round(v * 13); return col(Math.round(u * N) * 7 + k, k % 2 ? 1.02 : 0.68); }, { clean: true, back: false });
+    for (const e of [-1, 1]) b.cloth(N, 13, function (u, v) { const a = -u * TAU * e, k = Math.round(v * 13); return at(a, RR * 0.93 * Math.max(0, v - 0.02 * sin(a * 3 + k)), e * (H2 - 0.02 + 0.02 * v + (k % 2 ? 0.012 : 0))); }, function (u, v) { const k = Math.round(v * 13); return col(Math.round(u * N) * 7 + k, k % 2 ? 1.02 : 0.68); }, { clean: true, back: false });
     if (!b.phone) for (let i = 0; i < 46; i++) { const a = R(i, 1) * TAU, end = i % 3 === 0, x = end ? (i % 2 ? 1 : -1) * H2 * 0.985 : (R(i, 2) - 0.5) * 1.4, r = end ? 0.15 + R(i, 3) * 0.5 : RR, p = at(a, r, x); if (p[1] < 0.06) continue; const l = 0.05 + R(i, 4) * 0.09, q = at(a + (R(i, 5) - 0.5) * 0.5, r + (end ? 0 : l * 0.5), x + (end ? Math.sign(x) * l * 0.6 : (R(i, 6) - 0.5) * l * 2)); b.rod(p[0], p[1], p[2], q[0], q[1] - 0.01, q[2], 0.0028, 3, dim(0xcdb26c, 0.9 + 0.2 * R(i, 7)), { clean: true, caps: false }); }
     b.blob(12, 5, function (x, y, z) { const n = 1 + 0.12 * sin(x * 7) * cos(z * 6); return [x * 0.92 * n, Math.max(0, y) * 0.035, z * 0.62 * n]; }, dim(HAY, 0.85), 0, 0.004, 0, 0, 0, 0, CL);
   };
+  // ---------------------------------------------------------------- a man's load: 0.56 by 0.40, 0.37 high (frontier/goods.js carries them)
+  const LW = 0.56, LD = 0.40, PINE = 0xb3905f;
+  /* An open tray of thin sawn boards: two ends with a grip cut through, slats down the sides, a post in each corner. */
+  function openBox(b, h, n, i) {
+    const hole = [[-0.045, -0.013], [0.045, -0.013], [0.052, 0], [0.045, 0.013], [-0.045, 0.013], [-0.052, 0]]; let k = i;
+    for (const s of [-1, 1]) {
+      const y = h * 0.74; b.slab([[-LD / 2, 0.012], [LD / 2, 0.012], [LD / 2, h * 0.48], [-LD / 2, h * 0.48]], 0.016, plank(PINE, k++), s * (LW / 2 - 0.018), 0, 0, 0, HP, 0, WD);
+      b.slab([[-LD / 2, h * 0.50], [LD / 2, h * 0.50], [LD / 2, h], [-LD / 2, h]], 0.016, plank(PINE, k++), s * (LW / 2 - 0.018), 0, 0, 0, HP, 0, { g: 0.08, holes: [hole.map(function (q) { return [q[0], q[1] + y]; })] });
+      for (let j = 0; j < n; j++) b.box(LW, h / n - 0.016, 0.009, plank(PINE, k++), 0, (j + 0.5) * h / n + 0.006, s * (LD / 2 - 0.0045), 0, 0, (R(k, 2) - 0.5) * 0.008, WD);
+      for (const e of [-1, 1]) b.box(0.030, h - 0.016, 0.030, plank(PINE, k++), e * (LW / 2 - 0.042), h / 2 + 0.008, s * (LD / 2 - 0.025), 0, 0, 0, CL);
+    }
+    for (let j = 0; j < 4; j++) b.box(LW - 0.01, 0.010, 0.088, plank(PINE, k++), 0, 0.007, -0.15 + j * 0.10, 0, 0, 0, CL);
+  }
+  X["load apples"] = function (b) {
+    openBox(b, 0.29, 3, 3); b.box(0.50, 0.20, 0.34, 0x5a231a, 0, 0.125, 0, 0, 0, 0, CL); let k = 0;
+    for (let j = 0; j < 5; j++) for (let i = 0; i < 7 - j % 2; i++) { k++; const r = 0.036 + 0.004 * R(k, 1), g = R(k, 2), a = R(k, 3) * TAU, C = mix(0xa3261d, 0xc0392b, R(k, 4)), sx = sin(a), cx = cos(a);
+      b.blob(7, 5, function (x, y, z) { const q = y > 0.8 ? 0.86 : 1; return [x * r, y * r * 0.92 * q, z * r]; }, function (x, y, z) { return mix(C, 0xb9a94a, Math.max(0, Math.min(1, (x * sx + z * cx) / r * 0.7 + g * 0.8 - 0.35))); }, -0.216 + (i + (j % 2) * 0.5) * 0.072 + (g - 0.5) * 0.008, 0.248 + R(k, 5) * 0.026, -0.138 + j * 0.069, 0, 0, 0, { g: 0.42, clean: true }); b.box(0.004, 0.018, 0.004, 0x3d2a1a, -0.216 + (i + (j % 2) * 0.5) * 0.072 + (g - 0.5) * 0.008, 0.248 + R(k, 5) * 0.026 + r * 0.86, -0.138 + j * 0.069, 0.4 * sx, 0, 0.4 * cx, CL); }
+  };
+  X["load fish"] = function (b) {
+    const EPS = 0xe9edee, F = { b: 0.012, clean: true }; b.box(LW, 0.03, LD, EPS, 0, 0.015, 0, 0, 0, 0, F); for (const s of [-1, 1]) { b.box(LW, 0.25, 0.032, EPS, 0, 0.125, s * (LD / 2 - 0.016), 0, 0, 0, F); b.box(0.032, 0.25, LD - 0.06, EPS, s * (LW / 2 - 0.016), 0.125, 0, 0, 0, 0, F); b.box(0.012, 0.05, 0.14, dim(EPS, 0.7), s * (LW / 2 + 0.001), 0.16, 0, 0, 0, 0, F); }
+    // the ice, and what lies in it on its side: dark along the back, silver below
+    b.blob(16, 6, function (x, y, z) { const f = function (q) { return Math.sign(q) * Math.pow(Math.abs(q), 0.5); }, n = 0.010 * sin(x * 23) * sin(z * 19) + 0.006 * sin(x * 41 + z * 37); return [f(x) * 0.25, Math.max(0, y) * 0.022 + n, f(z) * 0.17]; }, function (x, y, z) { return mix(0xdfeaf0, 0xb7cbd6, R(Math.round(x * 60) + Math.round(z * 60) * 9, 4)); }, 0, 0.205, 0, 0, 0, 0, { g: 0.45, clean: true });
+    for (let i = 0; i < 6; i++) { const x = -0.195 + i * 0.077 + (R(i, 6) - 0.5) * 0.02, e = i % 2 ? 1 : -1, L = 0.135 + 0.02 * R(i, 7), back = mix(0x3d5560, 0x5b6d5a, R(i, 8)), body = mix(0xa9b7ba, 0xc3c9c4, R(i, 9)); b.at(x, 0.234 + 0.008 * R(i, 5), 0, 0, (e < 0 ? PI : 0) + (R(i, 3) - 0.5) * 0.22, 0);
+      b.blob(8, 9, function (x, y, z) { const t = y, w = t > 0 ? Math.pow(1 - t, 0.55) : Math.max(0.16, Math.pow(1 + t, 0.8)), l = Math.hypot(x, z) || 1; return [x / l * w * 0.034 * (l > 0.02 ? 1 : 0), z / l * w * 0.017 * (l > 0.02 ? 1 : 0), t * L]; }, function (x, y, z) { return x > 0.012 ? back : x < -0.014 ? 0xd9dfde : z > L * 0.62 ? dim(body, 0.86) : body; }, 0, 0, 0, 0, 0, 0, { g: 0.49, clean: true });
+      b.slab([[0.006, 0], [0.034, -0.052], [0.006, -0.036], [-0.034, -0.050], [-0.006, 0]], 0.004, dim(back, 0.85), 0, 0.001, -L * 0.94, HP, 0, 0, CL); b.sph(0.0055, 6, 4, 0x101416, 0.007, 0.0135, L * 0.80, 1, 0.6, 1, { g: 0.49, clean: true }); b.slab([[0.010, 0.02], [0.030, -0.02], [0.012, -0.055]], 0.003, back, 0.014, 0.002, -0.015, HP, 0, 0, CL); b.back(); }
+  };
+  X["load planks"] = function (b) {
+    let k = 0; for (let y = 0; y < 5; y++) for (let i = 0; i < 3; i++) { k++; const l = LW + 0.02 + (R(k, 4) - 0.5) * 0.018, C = mix(0xb48f58, 0xcbab74, R(k, 5)); b.box(l, 0.066, 0.122, C, (R(k, 6) - 0.5) * 0.008, 0.036 + y * 0.0705, -0.126 + i * 0.126, 0, 0, 0, { b: 0.003, g: 0.08 }); for (const s of [-1, 1]) b.box(0.004, 0.050, 0.104, dim(C, 0.76), s * (l / 2) + (R(k, 6) - 0.5) * 0.008, 0.036 + y * 0.0705, -0.126 + i * 0.126, 0, 0, 0, CL); }
+    for (const x of [-0.17, 0.17]) { for (const s of [-1, 1]) b.box(0.019, 0.356, 0.003, 0x3a3e41, x, 0.180, s * 0.1905, 0, 0, 0, { g: G.galv, clean: true }); for (const y of [0.0015, 0.357]) b.box(0.019, 0.003, 0.384, 0x3a3e41, x, y, 0, 0, 0, 0, { g: G.galv, clean: true }); b.box(0.026, 0.006, 0.030, 0x565b5e, x, 0.361, 0.04, 0, 0, 0, { g: G.galv, clean: true }); }
+  };
+  X["load jars"] = function (b) {
+    openBox(b, 0.20, 2, 9); for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const k = i * 3 + j, C = mix(0xc07a16, 0xdf9a2a, R(k, 3)); b.at(-0.200 + i * 0.100, 0.02, -0.115 + j * 0.115, 0, 0.3 * R(k, 2), 0);
+      b.lathe([[0.040, 0.06], [0.043, 0.075], [0.043, 0.160], [0.034, 0.185], [0.034, 0.192]], 10, C, 0, 0, 0, 0, 0, 0, { g: 0.49, clean: true }); b.lathe([[0.0436, 0.090], [0.0436, 0.142]], 10, 0xe6dcc0, 0, 0, 0, 0, 0, 0, CL); b.lathe([[0.037, 0.190], [0.038, 0.194], [0.038, 0.211], [0.035, 0.214], [0, 0.213]], 10, 0xc9a24a, 0, 0, 0, 0, 0, 0, { g: G.brass, clean: true }); b.back(); }
+  };
+  X["load rounds"] = function (b) {
+    openBox(b, 0.13, 2, 5); let k = 0; for (const x of [-0.128, 0.128]) for (let j = 0; j < 3; j++) { k++; const C = mix(0xc98f35, 0xdcb25a, R(k, 3)), r = 0.121 - 0.003 * R(k, 4), y = 0.014 + j * 0.112; b.lathe([[r - 0.014, y], [r - 0.004, y + 0.005], [r + 0.002, y + 0.030], [r + 0.002, y + 0.078], [r - 0.004, y + 0.103], [r - 0.014, y + 0.108], [0, y + 0.108]], 18, function (a, c, d) { return dim(C, 0.93 + 0.12 * R(Math.round(a * 30) + Math.round(d * 30) * 7, k)); }, x, 0, (R(k, 5) - 0.5) * 0.012, 0, k, 0, { g: 0.22, clean: true }); if (j === 2) { b.lathe([[0.052, y + 0.108], [0.052, y + 0.1095], [0, y + 0.1095]], 14, x < 0 ? 0xefe4c4 : 0xa8322a, x, 0, 0, 0, 0, 0, CL); b.lathe([[0.034, y + 0.1095], [0.034, y + 0.111], [0, y + 0.111]], 12, x < 0 ? 0xa8322a : 0xefe4c4, x, 0, 0, 0, 0, 0, CL); } }
+  };
+  // (white boards: it takes its colour from what is in it)
+  X["load case"] = function (b) {
+    b.at(0, 0, 0, 0, 0, 0); X.crate(b, { w: LW - 0.012, h: 0.352, d: LD - 0.038, hex: 0xe9e9e9 }); b.back(); const I = 0x6f7173, F = { g: G.galv, clean: true };
+    for (const s of [-1, 1]) for (const e of [-1, 1]) for (const y of [0.034, 0.338]) { b.box(0.075, 0.060, 0.003, I, s * (LW / 2 - 0.042), y, e * (LD / 2 + 0.0015), 0, 0, 0, F); b.box(0.003, 0.060, 0.060, I, s * (LW / 2 - 0.0035), y, e * (LD / 2 - 0.030), 0, 0, 0, F); }
+    for (const s of [-1, 1]) { b.box(0.022, 0.030, 0.17, 0xd0d0d0, s * (LW / 2 + 0.004), 0.235, 0, 0, 0, 0, WD); b.tube([[s * (LW / 2 + 0.012), 0.228, -0.06], [s * (LW / 2 + 0.020), 0.185, -0.04], [s * (LW / 2 + 0.020), 0.180, 0.04], [s * (LW / 2 + 0.012), 0.228, 0.06]], 0.008, 6, 0xcfc4a4, CL); }
+    b.box(0.17, 0.11, 0.002, 0xf6f2e6, 0.02, 0.185, LD / 2 - 0.018, 0, 0, 0, CL); for (let i = 0; i < 4; i++) b.box([0.12, 0.09, 0.13, 0.06][i], 0.008, 0.002, 0x4a4a4a, 0.02 - (0.13 - [0.12, 0.09, 0.13, 0.06][i]) / 2, 0.220 - i * 0.022, LD / 2 - 0.0165, 0, 0, 0, CL);
+  };
+  X["load scrap"] = function (b) {
+    // a rolled steel tub, two drop handles; pipe ends, elbows and a coil of stripped wire
+    const ZN = 0x8e979a, CU = [0xb0683a, 0xc77d4a, 0x8f5530, 0x6f8a72], q = function (r, h) { return [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(function (e) { return [e[0] * (LW / 2 - r), h, e[1] * (LD / 2 - r)]; }); };
+    const F = { g: G.galv, open: true, top: [0.548 / 0.470, 0.388 / 0.310] }; b.box(0.470, 0.240, 0.310, ZN, 0, 0.123, 0, 0, 0, 0, F); b.box(0.462, 0.228, 0.302, 0x35312e, 0, 0.118, 0, 0, 0, 0, { clean: true, top: [1.155, 1.23] }); const T = q(0.006, 0.247); for (let i = 0; i < 4; i++) b.tube([T[i], T[(i + 1) % 4]], 0.009, 6, dim(ZN, 0.95), { g: G.galv, clean: true });
+    for (const s of [-1, 1]) b.tube([[s * 0.268, 0.20, -0.06], [s * 0.292, 0.165, -0.045], [s * 0.292, 0.165, 0.045], [s * 0.268, 0.20, 0.06]], 0.006, 6, 0x565c5e, { g: G.galv, clean: true });
+    for (let i = 0; i < 9; i++) { const x = (R(i, 1) - 0.5) * 0.36, z = (R(i, 2) - 0.5) * 0.24, a = R(i, 3) * TAU, l = 0.08 + 0.08 * R(i, 4), t = 0.02 + 0.09 * R(i, 5), r = 0.009 + 0.006 * R(i, 6), P0 = [x - cos(a) * l, 0.20 + 0.03 * R(i, 7), z - sin(a) * l * 0.8], P1 = [x + cos(a) * l * 0.6, 0.225 + t, z + sin(a) * l * 0.5], L = i % 3 === 0 ? [P0, P1, [P1[0] + cos(a) * 0.02, P1[1] + 0.012, P1[2] + sin(a) * 0.02], [P1[0] + cos(a + 1.2) * 0.07, P1[1] + 0.01, P1[2] + sin(a + 1.2) * 0.07]] : [P0, P1]; b.tube(L, r, 7, CU[i % 4], { g: G.brass, clean: true }); if (i % 3) b.tube([[P1[0] - cos(a) * 0.002, P1[1], P1[2]], [P1[0] + cos(a) * 0.003, P1[1] + 0.001, P1[2] + sin(a) * 0.003]], r * 0.72, 7, 0x1c1512, CL); }
+    for (let i = 0; i < 4; i++) b.tor(0.066 - 0.004 * i, 0.006, 5, 14, TAU, CU[(i + 1) % 2], -0.13 + 0.006 * i, 0.262 + i * 0.010, 0.05, HP + 0.12 * (i - 1.5), 0.05 * i, 0, { g: G.brass, clean: true });
+  };
+  X["load drum"] = function (b) { b.at(0, 0, 0, 0, 0, 0, [0.655, 0.418, 0.655]); X.drum(b, { hex: 0x2c5688, rust: 0.22, n: 5 }); b.back(); b.box(0.105, 0.105, 0.002, 0xc83a2a, 0, 0.185, 0.1905, 0, 0, PI / 4, CL); b.box(0.090, 0.090, 0.002, 0xe9e4d6, 0, 0.185, 0.1920, 0, 0, PI / 4, CL); b.text("FUEL", 0.026, 0x2a2624, 0, 0.180, 0.1945, 0, 0, 0, CL); };
+  X["load chest"] = function (b) {
+    const OD = 0x4c5538, E2 = 0x353b28, F = { b: 0.006, g: 0.16, clean: true }; b.box(LW - 0.012, 0.250, LD - 0.024, OD, 0, 0.127, 0, 0, 0, 0, { b: 0.006, g: 0.16 }); b.box(LW - 0.02, 0.012, LD - 0.034, 0x14160f, 0, 0.256, 0, 0, 0, 0, CL); b.box(LW - 0.006, 0.092, LD - 0.018, OD, 0, 0.308, 0, 0, 0, 0, F);
+    for (const s of [-1, 1]) { for (const e of [-1, 1]) for (const y of [0.022, 0.338]) { b.box(0.062, 0.040, 0.004, E2, s * (LW / 2 - 0.033), y, e * (LD / 2 - 0.0095), 0, 0, 0, F); b.box(0.004, 0.040, 0.062, E2, s * (LW / 2 - 0.003), y, e * (LD / 2 - 0.042), 0, 0, 0, F); }
+      b.box(0.014, 0.300, LD - 0.016, OD, 0.15 * s, 0.150, 0, 0, 0, 0, F); b.box(0.046, 0.060, 0.007, 0x73766a, 0.20 * s, 0.258, LD / 2 - 0.006, 0, 0, 0, GV); b.box(0.026, 0.040, 0.010, 0x8a8d80, 0.20 * s, 0.250, LD / 2 + 0.001, 0, 0, 0, GV);
+      b.box(0.006, 0.055, 0.13, E2, s * (LW / 2 - 0.004), 0.185, 0, 0, 0, 0, F); b.tube([[s * (LW / 2 - 0.002), 0.190, -0.048], [s * (LW / 2 + 0.018), 0.168, -0.036], [s * (LW / 2 + 0.018), 0.168, 0.036], [s * (LW / 2 - 0.002), 0.190, 0.048]], 0.006, 6, 0x23261b, { g: G.cast, clean: true }); }
+    b.text("ARMY", 0.046, 0xc9c4a2, 0, 0.165, LD / 2 - 0.010, 0, 0, 0, CL); b.text("QTY 24", 0.022, 0xc9c4a2, 0, 0.095, LD / 2 - 0.010, 0, 0, 0, CL);
+  };
+  X["load bottles"] = function (b) {
+    openBox(b, 0.25, 3, 14); b.blob(14, 5, function (x, y, z) { const f = function (q) { return Math.sign(q) * Math.pow(Math.abs(q), 0.4); }; return [f(x) * 0.245, Math.max(0, y) * 0.02 + 0.008 * sin(x * 31 + z * 17), f(z) * 0.165]; }, function (x, y, z) { return mix(0xb99b56, 0x8d7238, R(Math.round(x * 50) + Math.round(z * 50) * 11, 3)); }, 0, 0.185, 0, 0, 0, 0, CL);
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const k = i * 3 + j, C = [0x8f6a1d, 0xa97f26, 0x4d5a2a][Math.floor(R(k, 2) * 2.6)], a = (R(k, 3) - 0.5) * 0.10; b.at(-0.200 + i * 0.100, 0.02, -0.112 + j * 0.112, a, 0, (R(k, 4) - 0.5) * 0.10); b.lathe([[0.037, 0.13], [0.037, 0.208], [0.030, 0.232], [0.0145, 0.256], [0.0125, 0.296], [0.0165, 0.300], [0.0165, 0.310], [0.012, 0.312]], 9, C, 0, 0, 0, 0, 0, 0, { g: 0.49, clean: true }); b.lathe([[0.011, 0.310], [0.012, 0.327], [0, 0.328]], 7, 0xb58d5a, 0, 0, 0, 0, 0, 0, CL); b.back(); }
+  };
+  X["load keg"] = function (b) {
+    const OAK = 0x6b4a2e, S = 14, st = function (x, y, z) { return dim(OAK, 0.84 + 0.30 * R(Math.floor((Math.atan2(x, z) + PI) / TAU * S * 1.0001), 2)); }; b.lathe([[0.146, 0], [0.166, 0.07], [0.180, 0.145], [0.182, 0.185], [0.180, 0.225], [0.166, 0.300], [0.146, 0.368], [0.134, 0.368], [0.134, 0.350], [0, 0.350]], S, function (x, y, z) { return Math.hypot(x, z) < 0.136 ? dim(0x7a5636, 0.84 + 0.25 * R(Math.round(x * 24), 6)) : st(x, y, z); }, 0, 0, 0, 0, 0, 0, WD);
+    for (const q of [[0.022, 0.1535, 0.1600], [0.095, 0.1735, 0.1780], [0.245, 0.1810, 0.1765], [0.320, 0.1640, 0.1575]]) b.lathe([[q[1] - 0.003, 0], [q[1] + 0.0035, 0.0005], [q[2] + 0.0035, 0.0275], [q[2] - 0.003, 0.028]], 18, 0x2b2d2f, 0, q[0], 0, 0, 0, 0, { g: G.cast, clean: true });
+    b.cyl(0.018, 0.020, 0.012, 8, 0xa98456, 0.05, 0.356, 0.03, 0, 0, 0, CL); for (const s of [1, -1]) { b.box(0.092, 0.092, 0.003, 0xb3352a, 0, 0.185, s * 0.1835, 0, 0, PI / 4, CL); b.text("POWDER", 0.020, 0xf0e6d0, 0, 0.180, s * 0.1865, 0, s < 0 ? PI : 0, 0, CL); }
+  };
+  X["load carton"] = function (b) {
+    const K = 0xa98458, F = { b: 0.004, clean: true }; b.box(0.50, 0.335, 0.36, K, 0, 0.169, 0, 0, 0, 0, F); for (const s of [-1, 1]) b.box(0.496, 0.004, 0.1765, dim(K, 1.05), 0, 0.340, s * 0.0898, -s * 0.012, 0, 0, F);
+    b.box(0.504, 0.0015, 0.050, 0xc7ad7d, 0, 0.3435, 0, 0, 0, 0, { g: 0.4, clean: true }); for (const s of [-1, 1]) b.box(0.0015, 0.075, 0.050, 0xc7ad7d, s * 0.2512, 0.305, 0, 0, 0, 0, { g: 0.4, clean: true });
+    b.box(0.150, 0.100, 0.0015, 0xeeebe2, 0.125, 0.215, 0.1812, 0, 0, 0, CL); for (let i = 0; i < 11; i++) b.box(0.004 + 0.005 * R(i, 2), 0.030, 0.0015, 0x26262a, 0.070 + i * 0.011, 0.187, 0.1826, 0, 0, 0, CL); for (let i = 0; i < 3; i++) b.box([0.11, 0.08, 0.10][i], 0.007, 0.0015, 0x4a4a4e, 0.110 - [0, 0.015, 0.005][i], 0.248 - i * 0.015, 0.1826, 0, 0, 0, CL);
+    for (const x of [-0.17, -0.10]) { b.box(0.010, 0.040, 0.0015, 0x3a2c1c, x, 0.105, 0.1812, 0, 0, 0, CL); b.slab([[-0.020, 0], [0.020, 0], [0, 0.024]], 0.0015, 0x3a2c1c, x, 0.124, 0.1812, 0, 0, 0, CL); } b.box(0.11, 0.006, 0.0015, 0x3a2c1c, -0.135, 0.078, 0.1812, 0, 0, 0, CL);
+  };
+  // the strap over what stands in an open bed: webbing, and the ratchet that pulls it
+  X["load strap"] = function (b) {
+    const Y = 0xcf8322, F = { clean: true }; for (const x of [-0.15, 0.15]) { b.box(0.045, 0.004, LD + 0.030, Y, x, 0.376, 0, 0, 0, 0, F); for (const s of [-1, 1]) { b.box(0.045, 0.372, 0.004, Y, x, 0.190, s * (LD / 2 + 0.013), 0, 0, 0, F); b.box(0.007, 0.372, 0.0015, 0x3a2f22, x, 0.190, s * (LD / 2 + 0.0158), 0, 0, 0, F); } }
+    b.at(0.15, 0.20, LD / 2 + 0.024); for (const s of [-1, 1]) b.box(0.004, 0.095, 0.026, 0xa9adb0, s * 0.027, 0, 0, 0, 0, 0, { g: G.galv, clean: true }); b.cyl(0.010, 0.010, 0.064, 8, 0x5e6366, 0, -0.012, 0.004, 0, 0, HP, { g: G.galv, clean: true }); b.box(0.050, 0.030, 0.012, 0x2a2c2e, 0, 0.040, 0.010, 0, 0, 0, PL); b.back();
+  };
+
   /* A SCARECROW: a coat on a cross of poles, straw at its cuffs and its neck, a sack for a head with a face drawn on it, a broken hat. */
   X.scarecrow = function (b) {
     const W = 0x6b5740, ST2 = 0xc9ac5e; b.rod(0, 0, 0, 0, 1.92, 0, 0.034, 7, W, CL); b.rod(-0.86, 1.43, 0, 0.86, 1.40, 0, 0.026, 7, W, CL); b.cloth(18, 6, function (u, v) { const a = u * TAU, t = 1 - v, f = 1 + 0.10 * t * sin(a * 5) + 0.05 * sin(a * 9); return [sin(a) * (0.20 + 0.09 * t) * f, 0.78 + v * 0.70, cos(a) * (0.12 + 0.09 * t) * f]; }, function (u, v) { return v < 0.02 ? 0x3a4a5c : (Math.floor(u * 9) + Math.floor(v * 6)) % 11 === 3 ? 0x8a5a3c : 0x46596e; }, { thick: 0.012, clean: true }); b.tube([[0, 1.46, 0], [0, 1.52, 0.01]], [0.14, 0.09], 9, 0x46596e, CL);
