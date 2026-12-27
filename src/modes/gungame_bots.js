@@ -1479,7 +1479,7 @@
   function frame(dt) {
     budget = 3; clock += dt;
     playerSteps(dt);
-    const cam = CBZ.camera.position, over = gg.match.over;
+    const cam = CBZ.camera.position, ce = CBZ.camera.matrixWorld.elements, fx = -ce[8], fz = -ce[10], over = gg.match.over;
     for (let i = 0; i < gg.bots.length; i++) {
       const b = gg.bots[i], ch = b.char;
       if (b.dead) { if (!over) { b.respawnT -= dt; if (b.respawnT <= 0) C.respawnBot(b); } continue; }
@@ -1524,7 +1524,16 @@
       // out of sight his rig is only run while something on it is still timing him: a fall, a landing
       const rig = near || (ch.fall && ch.fall.on);
       if (!rig && ch.landPose && (ch.landPose.t += dt) >= ch.landPose.dur) ch.landPose = null;
-      if (walked && rig) { if (CBZ.animChar) CBZ.animChar(ch, b.slide ? 0 : b.speed, dt); if (b.hop || b.slide || b.rollT > 0) acrobat(b, ch); body(b, dt, b.speed > 3, d2 < 1500); }
+      if (walked && rig) {
+        // behind your back and only walking about: one frame in three, with the time saved up
+        b.rigDt = (b.rigDt || 0) + dt;
+        const busy = b.hop || b.slide || b.rollT > 0 || b.acro || b.mLift || b.rl || b.draw || ch.punchT > 0 || ch.kickT > 0 || ch.landPose || (ch.fall && ch.fall.on) || (ch.hitReact && ch.hitReact.on);
+        if (busy || d2 < 64 || dx * fx + dz * fz > -2 || (b.rigN = ((b.rigN || 0) + 1) % 3) === 0) {
+          if (CBZ.animChar) CBZ.animChar(ch, b.slide ? 0 : b.speed, b.rigDt);
+          if (b.hop || b.slide || b.rollT > 0) acrobat(b, ch);
+          body(b, b.rigDt, b.speed > 3, d2 < 1500); b.rigDt = 0;
+        }
+      }
       if (!b.w && b.foeSeen && b.foe) fend(b, b.foe, Math.hypot(b.foe.pos.x - b.pos.x, b.foe.pos.z - b.pos.z));
       finger(b, dt, near);
     }
