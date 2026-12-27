@@ -378,7 +378,7 @@
     const u = Math.min(1, F.s / 7), e = 1 - (1 - u) * (1 - u), a = F.yaw - 0.32 + 0.5 * e, r = F.r * (1.12 - 0.16 * e);
     _c.set(F.at.x + Math.sin(a) * r, F.at.y + 1.12 + 0.3 * e, F.at.z + Math.cos(a) * r); _t.set(F.at.x, F.at.y + 1.22, F.at.z);
     aim(_c, _t, 52);
-    if (!F.shown && F.s > SHOW) { F.shown = true; if (G.finish) G.finish(F.win); }
+    if (!F.shown && F.s > SHOW) { F.shown = true; nameEl.textContent = ""; if (G.finish) G.finish(F.win); }
   }
 
   // ===========================================================================
