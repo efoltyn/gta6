@@ -236,17 +236,21 @@
   }
   const ART = [0x5a7a9a, 0xb87a4a, 0x3a5a4a, 0x9a4a4a, 0xc8a86a, 0x4a4a6a, 0x7a8a6a];
 
-  // a wooden high chair: splayed legs, a seat at 0.55, a back, a tray. LOOSE
+  // a beech high chair: four splayed legs and their rungs, a seat at 0.55 between low arms, a back of slats, a tray on the arms. LOOSE
   // (B.loose: a 5 kg chair you knock flat), drawn in its own frame: x across
   // (the frame's t), z toward the tray (+d), y from the floor (box centres)
   function highChairParts(box) {
-    const c = 0xe8d8b8;
-    for (let a = -1; a <= 1; a += 2) for (let b = -1; b <= 1; b += 2)
-      box(b * 0.2, 0.28, a * 0.2, 0.035, 0.56, 0.035, c);
-    for (let a = -1; a <= 1; a += 2) box(0, 0.12, a * 0.2, 0.4, 0.03, 0.03, c);     // foot bars
-    box(0, 0.57, 0, 0.34, 0.03, 0.36, c);                                           // seat
-    box(0, 0.8, -0.17, 0.32, 0.44, 0.03, c);                                        // back
-    box(0, 0.76, 0.2, 0.42, 0.025, 0.2, 0xf4f2ec);                                  // tray
+    const c = 0xb98a58, dk = 0xa67a4c, R = { round: 0.008 };
+    const leg = function (a, b, y) { const k = 1 - y / 0.56; return [a * (0.155 + 0.065 * k), y, b * (0.15 + 0.09 * k)]; };
+    for (const a of [-1, 1]) {
+      for (const b of [-1, 1]) { if (box.tube) box.tube([leg(a, b, 0), leg(a, b, 0.56)], [0.013, 0.018], c, 6); else box(a * 0.19, 0.28, b * 0.2, 0.035, 0.56, 0.035, c); }
+      const p = leg(a, 1, 0.2), q = leg(a, -1, 0.2); box(p[0], 0.2, (p[2] + q[2]) / 2, 0.02, 0.026, p[2] - q[2], dk);
+      box(a * 0.155, 0.8, -0.165, 0.03, 0.5, 0.026, c, R); box(a * 0.155, 0.735, 0.0, 0.03, 0.026, 0.33, c, R); box(a * 0.155, 0.65, 0.135, 0.024, 0.16, 0.024, c);
+    }
+    { const p = leg(1, 1, 0.24); box(0, 0.24, p[2], p[0] * 2, 0.026, 0.06, dk, R); const q = leg(1, -1, 0.3); box(0, 0.3, q[2], q[0] * 2, 0.026, 0.02, dk); }
+    box(0, 0.57, 0, 0.34, 0.026, 0.34, c, R); box(0, 0.592, 0.0, 0.27, 0.022, 0.27, 0xd9c9a4, { soft: 0.01 });
+    for (const y of [0.72, 0.84, 0.99]) box(0, y, -0.165, 0.285, y > 0.9 ? 0.09 : 0.05, 0.016, c, y > 0.9 ? R : null);
+    box(0, 0.76, 0.2, 0.42, 0.018, 0.23, 0xe9e4d8, R); for (const a of [-1, 1]) box(a * 0.205, 0.775, 0.2, 0.012, 0.018, 0.23, 0xe9e4d8); box(0, 0.775, 0.31, 0.42, 0.018, 0.012, 0xe9e4d8);
   }
   function highChair(B, F, d, t) {
     const p = F.P(d, t), yaw = F.yaw(1, 0);

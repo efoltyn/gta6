@@ -78,8 +78,8 @@
   // the lines a face is cut on: close together in the corners, where the light changes
   function lines(a, b, extra, wide) {
     const L = b - a, out = [a, b];
-    for (const q of (LOW ? [0.16, 0.7] : [0.07, 0.26, 0.7])) if (q < L * 0.45) out.push(a + q, b - q);
-    const lo = Math.min(0.7, L / 2), n = Math.floor((L - 2 * lo) / (wide || 1.15)); for (let i = 1; i <= n; i++) out.push(a + lo + (L - 2 * lo) * i / (n + 1));
+    for (const q of (LOW ? [0.3] : [0.08, 0.4])) if (q < L * 0.45) out.push(a + q, b - q);
+    const lo = Math.min(0.7, L / 2), n = Math.floor((L - 2 * lo) / ((wide || 1.15) * (LOW ? 1.8 : 1.3))); for (let i = 1; i <= n; i++) out.push(a + lo + (L - 2 * lo) * i / (n + 1));
     if (extra) for (const v of extra) if (v > a + 0.004 && v < b - 0.004) out.push(v);
     out.sort(function (p, q) { return p - q; });
     const R = []; for (const v of out) if (!R.length || v - R[R.length - 1] > 0.004) R.push(v);
@@ -136,15 +136,15 @@
      the wall, x along it). kind 0 a flat board, 1 a stepped one, 2 a wide one on
      plinth blocks under a cornice. o.foot: it starts there (a window), o.sill */
   function casing(f, lo, hi, foot, top, col, kind) {
-    const W = kind === 2 ? 0.1 : kind ? 0.075 : 0.06, T = kind ? 0.02 : 0.016, h = top - foot, mid = (lo + hi) / 2, M = { mat: "paint", free: true };
+    const W = kind === 2 ? 0.1 : kind ? 0.075 : 0.06, T = kind ? 0.02 : 0.016, h = top - foot, mid = (lo + hi) / 2, M = { mat: "paint", free: true, faces: 31 }, ML = { mat: "paint", free: true, faces: 19 }, MF = { mat: "paint", free: true, faces: 27 };      // (their backs lie on the wall, a leg's foot on the floor and its head under the lintel)
     const leg = function (x, e) {
-      f(x + e * W / 2, foot + h / 2, 0.012 + T / 2, W, h, T, col, M);
-      if (kind) f(x + e * (W - 0.011), foot + h / 2, 0.012 + T / 2 + 0.005, 0.022, h, T + 0.01, col, M);
+      f(x + e * W / 2, foot + h / 2, 0.012 + T / 2, W, h, T, col, foot < 0.1 ? ML : MF);
+      if (kind && !LOW) f(x + e * (W - 0.011), foot + h / 2, 0.012 + T / 2 + 0.005, 0.022, h, T + 0.01, col, foot < 0.1 ? ML : MF);
       if (kind === 2 && foot < 0.1) f(x + e * W / 2, foot + 0.11, 0.012 + 0.019, W + 0.014, 0.22, 0.038, col, M);
     };
     leg(lo, -1); leg(hi, 1);
     f(mid, top + W / 2, 0.012 + T / 2, hi - lo + 2 * W, W, T, col, M);
-    if (kind === 1) f(mid, top + W - 0.011, 0.012 + T / 2 + 0.005, hi - lo + 2 * W, 0.022, T + 0.01, col, M);
+    if (kind === 1 && !LOW) f(mid, top + W - 0.011, 0.012 + T / 2 + 0.005, hi - lo + 2 * W, 0.022, T + 0.01, col, M);
     if (kind === 2) { f(mid, top + W + 0.045, 0.012 + 0.012, hi - lo + 2 * W, 0.09, 0.024, col, M); f(mid, top + W + 0.1, 0.012 + 0.03, hi - lo + 2 * W + 0.06, 0.03, 0.06, col, M); f(mid, top + W + 0.125, 0.012 + 0.04, hi - lo + 2 * W + 0.09, 0.022, 0.08, col, M); }
   }
   /* A WINDOW FROM INSIDE, on the pen's wall: G = { a0, a1, y0, y1, items: [[a0, a1]] },
@@ -173,12 +173,11 @@
     f.bar((L + R) / 2, top + 0.03, Z, R - L, dia, RD);
     for (const e of [-1, 1]) {
       const x = e < 0 ? L : R;
-      f.put({ form: FK.shape({ lathe: "orb", seg: 12, fine: true }, dia * 1.9, dia * 1.9, dia * 1.9) }, x, top + 0.03, Z, 1, 1, 1, RD);
-      f((e < 0 ? L + 0.07 : R - 0.07), top + 0.03, Z / 2 + 0.006, 0.014, 0.014, Z - 0.012, RD); f.disc((e < 0 ? L + 0.07 : R - 0.07), top + 0.03, 0.018, 0.05, 0.012, RD);
+      f.put({ lathe: "orb", seg: 7 }, x, top + 0.03, Z, dia * 1.9, dia * 1.9, dia * 1.9, RD);
+      f((e < 0 ? L + 0.07 : R - 0.07), top + 0.03, Z / 2 + 0.006, 0.014, 0.014, Z - 0.012, RD);
       // (as wide as the wall beside the glass, and a hand's breadth over it)
       const w = Math.min(0.62, Math.max(0.24, (e < 0 ? lo - L : R - hi) + 0.13 + (hi - lo) * 0.05)), cx = e < 0 ? L + w / 2 + 0.02 : R - w / 2 - 0.02;
       f.put({ form: FK.pleat(w, h, rich ? 0.11 : 0.085, { tie: o.tie ? 0.42 : 0, side: e, v: v + (e > 0 ? 3 : 0), folds: Math.max(4, Math.round(w / 0.075)) }) }, cx, foot + h / 2, Z, w, h, 0.1, col, { mat: mat });
-      if (!LOW && !rich) for (let i = 0; i < 5; i++) f.bar(cx + (i / 4 - 0.5) * (w - 0.05), top + 0.026, Z, 0.007, dia + 0.018, RD, { seg: 8 });      // (its rings)
       if (o.tie) f.put({ round: 0.01 }, cx + e * w * 0.26, foot + h * 0.42, Z, w * 0.5, 0.045, 0.1, shade(tone, 0.7), { mat: mat });
     }
     if (o.sheer) f.put({ form: FK.pleat(hi - lo + 0.1, h - 0.04, 0.03, { v: v + 9, folds: (hi - lo) / 0.12 }) }, (lo + hi) / 2, foot + h / 2, 0.045, 1, 1, 1, 0xf6f4ee, { glass: true });
@@ -194,7 +193,7 @@
     const f = f0.at(0, -0.1), w = hi - lo - 0.09, mid = (lo + hi) / 2, h = y1 - y0, d = h * down;
     if (kind === "slats") {
       f.put({ round: 0.006 }, mid, y1 - 0.02, 0.05, w + 0.06, 0.04, 0.045, col); const n = Math.min(LOW ? 14 : 26, Math.max(3, Math.round(d / 0.042)));
-      const G = FK.shape({ round: 0.0012 }, w + 0.03, 0.0025, 0.036), S = FK.pose(G, 0.5, 0, 0); for (let i = 0; i < n; i++) f.put({ form: S }, mid, y1 - 0.055 - i * d / n, 0.05, 1, 1, 1, i % 2 ? col : shade(col, 0.97));
+      const S = FK.sheet("slat" + Math.round(w * 200), 1, 1, function (u, v) { return [(u - 0.5) * (w + 0.03), (v - 0.5) * 0.024, (0.5 - v) * 0.027]; }, { two: true }); for (let i = 0; i < n; i++) f.put({ form: S }, mid, y1 - 0.055 - i * d / n, 0.05, 1, 1, 1, i % 2 ? col : shade(col, 0.97));
       for (const e of [-1, 1]) f(mid + e * w * 0.34, y1 - 0.04 - d / 2, 0.071, 0.012, d, 0.0015, shade(col, 0.86)); f.put({ round: 0.005 }, mid, y1 - 0.055 - d, 0.05, w + 0.03, 0.016, 0.03, col);
       f(hi - 0.06, y1 - 0.4, 0.08, 0.003, 0.7, 0.003, 0xe8e4da);
       return;
@@ -436,6 +435,7 @@
     if (!kind || kind === "none") return;
     if (kind === "knob") { f.put({ form: FK.pose(FK.shape({ lathe: "knob", seg: 8 }, 0.032, 0.028, 0.032), PI / 2, 0, 0) }, lx, y, z + 0.014, 1, 1, 1, col); return; }
     if (kind === "cup") { f.form(FK.loft("cuppull", function () { return [[-0.045, 0, 0], [-0.045, 0.036, 0.034, { e: 2, sharp: 1 }], [-0.02, 0.046, 0.044], [0.02, 0.046, 0.044], [0.045, 0.036, 0.034, { sharp: 1 }], [0.045, 0, 0]]; }, { axis: "x", seg: 8 }), lx, y, z + 0.004, col); return; }
+    if (LOW) { const l = kind === "long" ? 0.32 : 0.11; f(lx, y, z + 0.028, flat ? l : 0.012, flat ? 0.012 : l, 0.012, col); return; }
     const L = kind === "long" ? 0.34 : 0.13, r = kind === "long" ? 0.007 : 0.0055, q = 0.032;
     const a = L / 2 - 0.012; f.tube(flat ? [[lx - a, y, z], [lx - a, y, z + q * 0.7], [lx - a + 0.012, y, z + q], [lx + a - 0.012, y, z + q], [lx + a, y, z + q * 0.7], [lx + a, y, z]] : [[lx, y - a, z], [lx, y - a, z + q * 0.7], [lx, y - a + 0.012, z + q], [lx, y + a - 0.012, z + q], [lx, y + a, z + q * 0.7], [lx, y + a, z]], r, col, { seg: 5 });
   }
@@ -494,34 +494,34 @@
   const T = {
     // a bowl, with fruit in it unless it is somebody's keys
     bowl: function (f, lx, y, lz, s, o) {
-      o = o || {}; const d = o.d || 0.28, col = o.col == null ? pick(GLAZE, H(s, 1, 0x11)) : o.col; f.stand({ lathe: "bowl", seg: LOW ? 10 : 16 }, lx, y, lz, d, d * 0.32, d, col); if (o.empty) return;
-      const F2 = [0xc9402c, 0xe08a2a, 0x8fa83c, 0xd9b23a]; for (let i = 0; i < 5; i++) { const a = i * 1.256 + s, r = i ? d * 0.24 : 0; f.put({ lathe: "cushion", seg: 8 }, lx + Math.cos(a) * r, y + d * (i ? 0.29 : 0.38), lz + Math.sin(a) * r, 0.076, 0.07, 0.076, F2[(i + (s | 0)) % 4]); }
+      o = o || {}; const d = o.d || 0.28, col = o.col == null ? pick(GLAZE, H(s, 1, 0x11)) : o.col; f.stand({ lathe: "bowl", seg: LOW ? 9 : 13 }, lx, y, lz, d, d * 0.32, d, col); if (o.empty) return;
+      const F2 = [0xc9402c, 0xe08a2a, 0x8fa83c, 0xd9b23a]; for (let i = 0; i < 5; i++) { const a = i * 1.256 + s, r = i ? d * 0.24 : 0; f.put({ lathe: "orb", seg: 8 }, lx + Math.cos(a) * r, y + d * (i ? 0.29 : 0.38), lz + Math.sin(a) * r, 0.078, 0.074, 0.078, F2[(i + (s | 0)) % 4]); }
     },
     vase: function (f, lx, y, lz, s, o) {
-      o = o || {}; const h = o.h || 0.2, col = o.col == null ? pick(GLAZE, H(s, 2, 0x12)) : o.col; f.stand({ lathe: "vase", seg: LOW ? 9 : 14 }, lx, y, lz, h * 0.62, h, h * 0.62, col); if (o.empty) return;
-      const c = pick(POSY, H(s, 3, 0x13)), n = LOW ? 5 : 9; for (let i = 0; i < n; i++) { const a = i * 2.4 + s, r = 0.03 + 0.09 * Math.sqrt(i / n), q = y + h * (1.5 + 0.35 * H(i, s, 0x14)); f.tube([[lx, y + h * 0.9, lz], [lx + Math.cos(a) * r * 0.5, y + h * 1.25, lz + Math.sin(a) * r * 0.5], [lx + Math.cos(a) * r, q, lz + Math.sin(a) * r]], 0.0028, 0x52703f, { seg: 3, open: true }); f.put({ lathe: "cushion", seg: 7 }, lx + Math.cos(a) * r, q, lz + Math.sin(a) * r, 0.052, 0.036, 0.052, i % 3 ? c : shade(c, 1.15)); f.put({ round: 0.002 }, lx + Math.cos(a + 1) * r, y + h * 1.18, lz + Math.sin(a + 1) * r, 0.05, 0.004, 0.022, 0x5f7d48, { turn: -a }); }
+      o = o || {}; const h = o.h || 0.2, col = o.col == null ? pick(GLAZE, H(s, 2, 0x12)) : o.col; f.stand({ lathe: "vase", seg: LOW ? 8 : 11 }, lx, y, lz, h * 0.62, h, h * 0.62, col); if (o.empty) return;
+      const c = pick(POSY, H(s, 3, 0x13)), n = LOW ? 5 : 9; for (let i = 0; i < n; i++) { const a = i * 2.4 + s, r = 0.03 + 0.09 * Math.sqrt(i / n), q = y + h * (1.5 + 0.35 * H(i, s, 0x14)); f.tube([[lx, y + h * 0.9, lz], [lx + Math.cos(a) * r * 0.5, y + h * 1.25, lz + Math.sin(a) * r * 0.5], [lx + Math.cos(a) * r, q, lz + Math.sin(a) * r]], 0.0028, 0x52703f, { seg: 3, open: true }); f.put({ lathe: "orb", seg: 6 }, lx + Math.cos(a) * r, q, lz + Math.sin(a) * r, 0.052, 0.036, 0.052, i % 3 ? c : shade(c, 1.15)); f.put({ round: 0.002 }, lx + Math.cos(a + 1) * r, y + h * 1.18, lz + Math.sin(a + 1) * r, 0.05, 0.004, 0.022, 0x5f7d48, { turn: -a }); }
     },
-    mug: function (f, lx, y, lz, s, o) { const col = o && o.col != null ? o.col : pick(GLAZE, H(s, 4, 0x15)); f.stand({ lathe: "mug", seg: 9 }, lx, y, lz, 0.082, 0.095, 0.082, col); f.tube([[lx + 0.038, y + 0.075, lz], [lx + 0.066, y + 0.07, lz], [lx + 0.068, y + 0.035, lz], [lx + 0.038, y + 0.022, lz]], 0.005, col, { seg: 4 }); f.put({ cyl: 1, seg: 9 }, lx, y + 0.078, lz, 0.066, 0.002, 0.066, 0x4a2f1e); },
-    books: function (f, lx, y, lz, s, o) { const n = (o && o.n) || 3; let q = y; for (let i = 0; i < n; i++) { const w = 0.24 - i * 0.02 - H(s, i, 0x16) * 0.03, h = 0.018 + H(s, i, 0x17) * 0.02, c = pick([0x7b2f2a, 0x2f4a6b, 0xd9d2c0, 0x3d5a3a, 0xa8672f, 0x2a2a2e], H(s, i, 0x18)), t = (H(s, i, 0x19) - 0.5) * 0.5; f.put({ round: 0.002 }, lx, q + h / 2, lz, w, h, w * 0.7, c, { turn: t }); f.put({ round: 0 }, lx + 0.003 * Math.cos(t), q + h / 2, lz, w - 0.002, h * 0.72, w * 0.7 + 0.002, 0xece5d3, { turn: t }); q += h; } return q; },
+    mug: function (f, lx, y, lz, s, o) { const col = o && o.col != null ? o.col : pick(GLAZE, H(s, 4, 0x15)); f.stand({ lathe: "mug", seg: 9 }, lx, y, lz, 0.082, 0.095, 0.082, col); f.tube([[lx + 0.038, y + 0.075, lz], [lx + 0.066, y + 0.07, lz], [lx + 0.068, y + 0.035, lz], [lx + 0.038, y + 0.022, lz]], 0.005, col, { seg: 4, open: true }); if (!LOW) f.put({ cyl: 1, seg: 8 }, lx, y + 0.078, lz, 0.066, 0.002, 0.066, 0x4a2f1e); },
+    books: function (f, lx, y, lz, s, o) { const n = Math.min((o && o.n) || 3, LOW ? 2 : 9); let q = y; for (let i = 0; i < n; i++) { const w = 0.24 - i * 0.02 - H(s, i, 0x16) * 0.03, h = 0.018 + H(s, i, 0x17) * 0.02, c = pick([0x7b2f2a, 0x2f4a6b, 0xd9d2c0, 0x3d5a3a, 0xa8672f, 0x2a2a2e], H(s, i, 0x18)), t = (H(s, i, 0x19) - 0.5) * 0.5; f.put({ round: 0.002 }, lx, q + h / 2, lz, w, h, w * 0.7, c, { turn: t }); if (!LOW) f.put({ round: 0 }, lx + 0.003 * Math.cos(t), q + h / 2, lz, w - 0.002, h * 0.72, w * 0.7 + 0.002, 0xece5d3, { turn: t }); q += h; } return q; },
     mags: function (f, lx, y, lz, s) { for (let i = 0; i < 3; i++) f.put({ round: 0.001 }, lx + 0.012 * i, y + 0.004 + i * 0.006, lz, 0.21, 0.005, 0.28, pick([0xb8483a, 0xe9e2d2, 0x2f4a6b, 0xd9a83a, 0x6f8577], H(s, i, 0x1a)), { turn: 0.2 + (H(s, i, 0x1b) - 0.5) * 0.9 }); },
-    candle: function (f, lx, y, lz, h, col) { f.stand({ lathe: "stick", seg: 10 }, lx, y, lz, 0.09, h * 0.62, 0.09, col == null ? BRASS : col); f.post(lx, y + h * 0.8, lz, 0.021, h * 0.38, 0xf3ead2); f.post(lx, y + h + 0.004, lz, 0.002, 0.012, INK); },
+    candle: function (f, lx, y, lz, h, col) { f.stand({ lathe: "stick", seg: LOW ? 6 : 10 }, lx, y, lz, 0.09, h * 0.62, 0.09, col == null ? BRASS : col); f.post(lx, y + h * 0.8, lz, 0.021, h * 0.38, 0xf3ead2); f.post(lx, y + h + 0.004, lz, 0.002, 0.012, INK); },
     clock: function (f, lx, y, lz, col) { f.put({ round: 0.02 }, lx, y + 0.12, lz, 0.2, 0.24, 0.1, col); f.stand({ round: 0.006 }, lx, y, lz, 0.25, 0.025, 0.13, shade(col, 0.85)); f.disc(lx, y + 0.135, lz + 0.053, 0.15, 0.008, BRASS); f.disc(lx, y + 0.135, lz + 0.0585, 0.13, 0.004, 0xf4efe0); f(lx + 0.012, y + 0.15, lz + 0.063, 0.005, 0.042, 0.002, INK); f(lx - 0.022, y + 0.135, lz + 0.063, 0.05, 0.005, 0.002, INK); },
     photo: function (f, lx, y, lz, s) { const w = 0.12 + H(s, 5, 0x1c) * 0.05, h = w * 1.25, g = f.at(lx, lz, (H(s, 6, 0x1d) - 0.5) * 0.7, y); g.form(FK.panel(w, h, 0.014, { rail: 0.014, deep: 0.006, bev: 0.004, open: true }), 0, h / 2, 0, pick([BRASS, 0x7a5636, 0x23211f, 0xc9cdd1], H(s, 7, 0x1e))); print(g, pick([10, 10, 7, 1], H(s, 8, 0x1f)), 0, h / 2, 0.006, w - 0.02, h - 0.02); g.put({ round: 0 }, 0, h * 0.3, -0.03, 0.03, h * 0.6, 0.004, 0x23211f); },
     bottle: function (f, lx, y, lz, col, h, o) { h = h || 0.3; f.stand({ lathe: "bottle", seg: LOW ? 6 : 9 }, lx, y, lz, h * 0.25, h, h * 0.25, col); f.put({ cyl: 1, seg: LOW ? 6 : 9 }, lx, y + h * 0.32, lz, h * 0.253, h * 0.22, h * 0.253, (o && o.label) || 0xe9e0c6); },
     glass: function (f, lx, y, lz) { f.stand({ lathe: "disc", seg: 9 }, lx, y, lz, 0.07, 0.006, 0.07, 0xd9e4e8); f.post(lx, y + 0.05, lz, 0.007, 0.09, 0xd9e4e8); f.stand({ lathe: "bowl", seg: 9 }, lx, y + 0.09, lz, 0.075, 0.095, 0.075, GLASSC, { glass: true }); },
-    plate: function (f, lx, y, lz, d, col) { f.stand({ lathe: "plate", seg: LOW ? 10 : 16 }, lx, y, lz, d || 0.26, 0.02, d || 0.26, col == null ? 0xf4f2ec : col); },
+    plate: function (f, lx, y, lz, d, col) { f.stand({ lathe: LOW ? "dish" : "plate", seg: LOW ? 8 : 12 }, lx, y, lz, d || 0.26, 0.02, d || 0.26, col == null ? 0xf4f2ec : col); },
     remote: function (f, lx, y, lz, t) { f.put({ round: 0.006 }, lx, y + 0.009, lz, 0.045, 0.018, 0.17, 0x1e1f22, { turn: t || 0.4 }); },
     // a place laid at a table: the diner sits at -z of it
-    place: function (f, lx, y, lz, rich) { T.plate(f, lx, y, lz, 0.27); if (rich) T.plate(f, lx, y + 0.018, lz, 0.2, 0xe9e2cf); for (const e of [-1, 1]) f.put({ round: 0.001 }, lx + e * 0.17, y + 0.003, lz, 0.016, 0.004, 0.19, 0xc9cdd0); if (rich) f.put({ round: 0.001 }, lx + 0.195, y + 0.003, lz, 0.014, 0.004, 0.19, 0xc9cdd0); T.glass(f, lx + 0.14, y, lz + 0.17); f.put({ pillow: 1 }, lx - 0.2, y + 0.008, lz, 0.07, 0.016, 0.18, rich ? 0xf1ece0 : 0xb5623f, { mat: "uph" }); },
+    place: function (f, lx, y, lz, rich) { T.plate(f, lx, y, lz, 0.27); if (rich && !LOW) T.plate(f, lx, y + 0.018, lz, 0.2, 0xe9e2cf); for (const e of [-1, 1]) f.put({ round: 0.001 }, lx + e * 0.17, y + 0.003, lz, 0.016, 0.004, 0.19, 0xc9cdd0); if (rich && !LOW) f.put({ round: 0.001 }, lx + 0.195, y + 0.003, lz, 0.014, 0.004, 0.19, 0xc9cdd0); T.glass(f, lx + 0.14, y, lz + 0.17); f.put({ pillow: 1 }, lx - 0.2, y + 0.008, lz, 0.07, 0.016, 0.18, rich ? 0xf1ece0 : 0xb5623f, { mat: "uph" }); },
     kettle: function (f, lx, y, lz, col, stove) { f.stand({ lathe: "jar", seg: 12 }, lx, y, lz, 0.17, 0.17, 0.17, col); f.put({ lathe: "knob", seg: 7 }, lx, y + 0.182, lz, 0.026, 0.026, 0.026, INK); f.tube([[lx + 0.075, y + 0.07, lz], [lx + 0.115, y + 0.12, lz], [lx + 0.125, y + 0.15, lz]], 0.013, col, { seg: 6 }); if (stove) f.tube([[lx - 0.06, y + 0.14, lz], [lx - 0.05, y + 0.23, lz], [lx, y + 0.25, lz], [lx + 0.05, y + 0.23, lz], [lx + 0.06, y + 0.14, lz]], 0.008, INK, { seg: 5 }); else { f.stand({ lathe: "disc", seg: 12 }, lx, y, lz, 0.17, 0.018, 0.17, INK); f.tube([[lx - 0.06, y + 0.15, lz], [lx - 0.125, y + 0.145, lz], [lx - 0.13, y + 0.06, lz], [lx - 0.075, y + 0.04, lz]], 0.012, INK, { seg: 5 }); } },
     toaster: function (f, lx, y, lz, col) { f.put({ round: 0.03 }, lx, y + 0.1, lz, 0.29, 0.18, 0.17, col); for (const e of [-1, 1]) f(lx, y + 0.1905, lz + e * 0.032, 0.2, 0.002, 0.026, INK); f(lx + 0.152, y + 0.12, lz, 0.02, 0.018, 0.03, INK); },
     jar: function (f, lx, y, lz, h, col) { f.stand({ lathe: "jar", seg: 10 }, lx, y, lz, h * 0.62, h, h * 0.62, col); f.stand({ lathe: "disc", seg: 10 }, lx, y + h, lz, h * 0.34, 0.02, h * 0.34, shade(col, 0.8)); },
     utensils: function (f, lx, y, lz, s) { f.stand({ lathe: "mug", seg: 10 }, lx, y, lz, 0.11, 0.14, 0.11, pick(GLAZE, H(s, 9, 0x20))); for (let i = 0; i < 5; i++) { const a = i * 1.3 + s, r = 0.045; f.tube([[lx, y + 0.05, lz], [lx + Math.cos(a) * r, y + 0.26 + 0.02 * (i % 3), lz + Math.sin(a) * r]], 0.005, i % 2 ? 0xb58a58 : 0x8e9498, { seg: 4 }); f.put({ pillow: 1 }, lx + Math.cos(a) * r * 1.1, y + 0.29 + 0.02 * (i % 3), lz + Math.sin(a) * r * 1.1, 0.045, 0.06, 0.012, i % 2 ? 0xb58a58 : 0x3a3d40, { turn: a }); } },
     board: function (f, lx, y, lz, col) { f.put({ round: 0.006 }, lx, y + 0.012, lz, 0.38, 0.024, 0.25, col == null ? 0xb98d5c : col, { mat: "grain" }); f.put({ pillow: 1 }, lx - 0.05, y + 0.07, lz, 0.22, 0.09, 0.11, 0xc28e50); f.put({ round: 0.001 }, lx + 0.13, y + 0.027, lz, 0.02, 0.004, 0.22, 0xc9cdd0, { turn: 0.3 }); },
     knives: function (f, lx, y, lz) { const g = f.at(lx, lz, 0, y); g.put({ form: FK.pose(FK.shape({ round: 0.006 }, 0.1, 0.21, 0.14), -0.28, 0, 0) }, 0, 0.115, 0, 1, 1, 1, 0x5a3e28, { mat: "grain" }); for (let i = 0; i < 5; i++) g.put({ form: FK.pose(FK.shape({ round: 0.005 }, 0.018, 0.09, 0.024), -0.28, 0, 0) }, -0.03 + (i % 3) * 0.03, 0.25 - (i > 2 ? 0.02 : 0), -0.02 + (i > 2 ? 0.06 : 0), 1, 1, 1, INK); },
-    herbs: function (f, lx, y, lz, s) { f.stand({ lathe: "pot", seg: 10 }, lx, y, lz, 0.12, 0.11, 0.12, 0xb5623f); for (let i = 0; i < (LOW ? 6 : 12); i++) { const a = i * 2.4 + s, r = 0.02 + 0.05 * Math.sqrt(i / 12); f.put({ pillow: 1 }, lx + Math.cos(a) * r, y + 0.15 + 0.045 * H(i, s, 0x21), lz + Math.sin(a) * r, 0.05, 0.014, 0.034, i % 2 ? 0x5f8a44 : 0x4a7038, { turn: a }); } },
+    herbs: function (f, lx, y, lz, s) { f.stand({ lathe: "pot", seg: 10 }, lx, y, lz, 0.12, 0.11, 0.12, 0xb5623f); const G = FK.sheet("herb", 2, 1, function (u, v) { return [(u - 0.5) * 0.06, 0.012 * (1 - 4 * (u - 0.5) * (u - 0.5)) - (u > 0.9 ? 0.012 : 0), (0.5 - v) * (u > 0.9 || u < 0.1 ? 0.012 : 0.042)]; }, { two: true }); for (let i = 0; i < (LOW ? 7 : 16); i++) { const a = i * 2.4 + s, r = 0.02 + 0.05 * Math.sqrt(i / 16); f.form(G, lx + Math.cos(a) * r, y + 0.125 + 0.075 * H(i, s, 0x21), lz + Math.sin(a) * r, i % 2 ? 0x5f8a44 : 0x4a7038, { turn: -a }); } },
     towel: function (f, lx, y, lz, w, h, col) { f.put({ soft: 0.008, crown: 0.006 }, lx, y - h / 2, lz + 0.022, w, h, 0.022, col, { mat: "uph" }); f.put({ soft: 0.008, crown: 0.004 }, lx, y - h * 0.36, lz - 0.02, w, h * 0.72, 0.018, shade(col, 0.85), { mat: "uph" }); f.bar(lx, y + 0.004, lz + 0.001, w, 0.05, col, { mat: "uph" }); f(lx, y - h + 0.05, lz + 0.0345, w * 0.96, 0.028, 0.002, shade(col, 0.78), { mat: "uph" }); },
-    basket: function (f, lx, y, lz, w, h, col) { f.stand({ lathe: "pot", seg: 12 }, lx, y, lz, w, h, w, col == null ? 0xb08d5c : col, { mat: "uph" }); for (let i = 1; i < 5; i++) f.put({ cyl: 1.02, seg: 12 }, lx, y + h * i / 5.4, lz, w * (0.78 + i * 0.043), 0.012, w * (0.78 + i * 0.043), shade(col == null ? 0xb08d5c : col, i % 2 ? 0.86 : 1.06), { mat: "uph" }); f.put({ pillow: 1 }, lx, y + h * 0.92, lz, w * 0.75, h * 0.3, w * 0.7, 0xe6e0d2, { mat: "uph" }); },
+    basket: function (f, lx, y, lz, w, h, col) { f.stand({ lathe: "pot", seg: 12 }, lx, y, lz, w, h, w, col == null ? 0xb08d5c : col, { mat: "uph" }); if (!LOW) for (let i = 1; i < 5; i++) f.put({ form: FK.loft("hoop" + Math.round(w * (780 + i * 43)), [[-0.006, w * (0.79 + i * 0.043), w * (0.79 + i * 0.043)], [0.006, w * (0.79 + i * 0.043), w * (0.79 + i * 0.043)]], { seg: 12 }) }, lx, y + h * i / 5.4, lz, 1, 1, 1, shade(col == null ? 0xb08d5c : col, i % 2 ? 0.86 : 1.06), { mat: "uph" }); f.put({ pillow: 1 }, lx, y + h * 0.92, lz, w * 0.75, h * 0.3, w * 0.7, 0xe6e0d2, { mat: "uph" }); },
   };
 
   /* ======================================================================== LIGHT FITTINGS */
@@ -561,10 +561,10 @@
       if (g) for (const q of [[r, 0], [r * 0.62, -0.09]]) f(c * q[0], y0 + q[1], s * q[0], 0.018, 0.045, 0.018, 0xe6eef2, { shape: "oct" });
     };
     for (let i = 0; i < n; i++) arm(i / n * 2 * PI, R, y + 0.08, 0.03);
-    if (g) { const k = n / 2; for (let i = 0; i < k; i++) arm((i + 0.5) / k * 2 * PI, R * 0.55, y + 0.3, 0.03); for (let i = 0; i < n; i++) { const a0 = i / n * 2 * PI, a1 = (i + 1) / n * 2 * PI; for (let q = 1; q < 6; q++) { const t = q / 6, a = a0 + (a1 - a0) * t; f(Math.cos(a) * R, y + 0.12 - Math.sin(t * PI) * 0.09, Math.sin(a) * R, 0.012, 0.02, 0.012, 0xeaf1f4, { shape: "oct" }); } } }
+    if (g) { const k = n / 2; for (let i = 0; i < k; i++) arm((i + 0.5) / k * 2 * PI, R * 0.55, y + 0.3, 0.03); for (let i = 0; i < n; i++) { const a0 = i / n * 2 * PI, a1 = (i + 1) / n * 2 * PI; for (let q = 1; q < 6; q += LOW ? 2 : 1) { const t = q / 6, a = a0 + (a1 - a0) * t; f(Math.cos(a) * R, y + 0.12 - Math.sin(t * PI) * 0.09, Math.sin(a) * R, 0.012, 0.02, 0.012, 0xeaf1f4, { shape: "oct" }); } } }
   }
   // a rose of plaster round a fitting's hook
-  function rose(B, x, z, d, col) { const f = pen(B, x, z, 0), y = B.ceil - B.fy; [[1, 0.012], [0.82, 0.026], [0.5, 0.036], [0.3, 0.05]].forEach(function (q, i) { f.put({ cyl: 1.06, seg: LOW ? 16 : 28 }, 0, y - q[1] / 2, 0, d * q[0], q[1], d * q[0], i & 1 ? shade(col, 0.97) : col); }); const n = LOW ? 8 : 16; for (let i = 0; i < n; i++) { const a = i / n * 2 * PI; f.put({ pillow: 1 }, Math.cos(a) * d * 0.33, y - 0.032, Math.sin(a) * d * 0.33, d * 0.14, 0.014, d * 0.05, col, { turn: -a }); } }
+  function rose(B, x, z, d, col) { const f = pen(B, x, z, 0), y = B.ceil - B.fy; (LOW ? [[1, 0.014], [0.45, 0.04]] : [[1, 0.012], [0.82, 0.026], [0.5, 0.036], [0.3, 0.05]]).forEach(function (q, i) { f.put({ cyl: 1.06, seg: LOW ? 12 : 22 }, 0, y - q[1] / 2, 0, d * q[0], q[1], d * q[0], i & 1 ? shade(col, 0.97) : col); }); const n = LOW ? 0 : 10; for (let i = 0; i < n; i++) { const a = i / n * 2 * PI; f.put({ lathe: "disc", seg: 6 }, Math.cos(a) * d * 0.33, y - 0.032, Math.sin(a) * d * 0.33, d * 0.14, 0.014, d * 0.05, col, { turn: -a }); } }
   // a lamp on a wall: a plate, an arm, a shade; it lights
   function sconce(f, lx, y, col, sh, o) { f.put({ round: 0.01 }, lx, y, 0.02, 0.07, 0.16, 0.016, col); f.tube([[lx, y - 0.03, 0.02], [lx, y - 0.05, 0.08], [lx, y - 0.01, 0.12], [lx, y + 0.03, 0.12]], 0.007, col, { seg: 5 }); f.stand({ lathe: "shade", seg: 12 }, lx, y + 0.03, 0.12, 0.15, 0.13, 0.15, sh == null ? 0xf1e6cc : sh, { mat: "uph" }); f.put({ cyl: 1, seg: 10 }, lx, y + 0.034, 0.12, 0.13, 0.002, 0.13, 0xfff3d8, { glow: true }); f.lamp(lx, y + 0.12, 0.25, Object.assign({ r: 2.2, i: 0.34 }, o || {})); }
 
@@ -753,7 +753,7 @@
     f.post(lx + w / 2 + 0.045, 0.09, 0.09, 0.02, 0.18, 0xb8924a); f.put({ lathe: "knob", seg: 8 }, lx + w / 2 + 0.045, 0.2, 0.09, 0.045, 0.045, 0.045, 0xe9e6de); f.solid(lx - w / 2, lx + w / 2, 0, 0.16, 0.12 + h);
   }
   // a grille in the wall, just over the skirting
-  function vent(f, lx, y, w, h, col) { f.form(FK.panel(w, h, 0.012, { rail: 0.018, deep: 0.008, bev: 0.003 }), lx, y, 0.012, col); const n = Math.floor((h - 0.05) / 0.017); for (let i = 0; i < n; i++) f(lx, y - h / 2 + 0.034 + i * 0.017, 0.021, w - 0.045, 0.006, 0.006, shade(col, 0.86)); }
+  function vent(f, lx, y, w, h, col) { f.form(FK.panel(w, h, 0.012, { rail: 0.018, deep: 0.008, bev: 0.003 }), lx, y, 0.012, LOW ? shade(col, 0.86) : col); const n = LOW ? 0 : Math.floor((h - 0.05) / 0.017); for (let i = 0; i < n; i++) f(lx, y - h / 2 + 0.034 + i * 0.017, 0.021, w - 0.045, 0.006, 0.006, shade(col, 0.86)); }
   /* A FIREPLACE on the pen's wall about lx: the breast out into the room (o.breast), a
      surround of its class, a grate with a fire in it, a hearth. tier poor (brick and
      a beam) | mid (painted timber, tile slips) | rich (carved marble). Returns
@@ -804,15 +804,15 @@
   }
   // clothes on a hanger on a rail at y; (wx, wz) the way the shoulders run
   function garment(B, x, y, z, wx, wz, col, o) {
-    o = o || {}; const f = pen(B, x, z, Math.atan2(-wz, wx), { y: y }), L = o.len || 0.72, n = LOW ? 10 : 16;
-    f.tube([[0, -0.045, 0], [0, 0, 0], [0.012, 0.022, 0], [0.026, 0.012, 0], [0.024, -0.002, 0]], 0.0025, 0x9a9690, { seg: 4 }); f.tube([[-0.2, -0.095, 0], [-0.1, -0.058, 0], [0, -0.045, 0], [0.1, -0.058, 0], [0.2, -0.095, 0]], 0.0085, o.hanger == null ? 0x8a6a48 : o.hanger, { seg: 5 });
-    f.form(FK.sheet("garm" + Math.round(L * 50) + "|" + n, n, 6, function (u, v) { const a = -u * 2 * PI, c = Math.cos(a), s = Math.sin(a), k = v > 0.92 ? 0.07 + (1 - v) * 1.8 : 0.212 - 0.03 * v + 0.012 * (1 - v), fo = (1 - v) * 0.009 * Math.sin(a * 5); return [c * k, (v - 1) * L - (v > 0.92 ? (1 - v) * 0.5 : 0.04), s * (0.022 + 0.012 * (1 - v)) + fo * Math.sign(s), 0.82 + 0.18 * Math.abs(s) + 8 * fo]; }), 0, -0.04, 0, col, { mat: "uph" });
+    o = o || {}; const f = pen(B, x, z, Math.atan2(-wz, wx), { y: y }), L = o.len || 0.72, n = LOW ? 6 : 12, VV = LOW ? [0, 0.5, 0.92, 1] : [0, 0.3, 0.62, 0.92, 0.965, 1];
+    f.tube([[0, -0.045, 0], [0, 0, 0], [0.012, 0.022, 0], [0.026, 0.012, 0], [0.024, -0.002, 0]], 0.0025, 0x9a9690, { seg: 4 }); if (!LOW) f.tube([[-0.2, -0.095, 0], [-0.1, -0.058, 0], [0, -0.045, 0], [0.1, -0.058, 0], [0.2, -0.095, 0]], 0.0085, o.hanger == null ? 0x8a6a48 : o.hanger, { seg: 5 });
+    f.form(FK.sheet("garm" + Math.round(L * 50) + "|" + n, n, VV.length - 1, function (u, v0, i, j) { const v = VV[j], a = -u * 2 * PI, c = Math.cos(a), s = Math.sin(a), k = v > 0.92 ? 0.07 + (1 - v) * 1.8 : 0.212 - 0.03 * v + 0.012 * (1 - v), fo = (1 - v) * 0.009 * Math.sin(a * 5); return [c * k, (v - 1) * L - (v > 0.92 ? (1 - v) * 0.5 : 0.04), s * (0.022 + 0.012 * (1 - v)) + fo * Math.sign(s), 0.82 + 0.18 * Math.abs(s) + 8 * fo]; }), 0, -0.04, 0, col, { mat: "uph" });
   }
   // a pair on the floor; o.boots
   function shoes(B, x, fy, z, nx, nz, col, o) {
     o = o || {}; const f = facing(B, x, fy, z, nx, nz), sole = o.sole == null ? 0x1c1b1a : o.sole, H1 = o.boots ? 0.24 : 0.1, w = o.boots ? 0.095 : 0.075;
-    const S = FK.loft("sole", [[0, 0, 0], [0, 0.084, 0.27, { e: 2.6, sharp: 1 }], [0.014, 0.09, 0.28, { e: 2.6 }], [0.024, 0.086, 0.272, { e: 2.6, sharp: 1 }], [0.024, 0, 0]], { seg: 14 }), V = FK.loft("vamp" + (o.boots ? 1 : 0), function () { return [[0.02, 0.082, 0.262, { e: 2.5 }], [0.045, 0.084, 0.255, { z: -0.002, e: 2.4 }], [0.066, 0.08, 0.2, { z: -0.026 }], [0.085, 0.072, 0.135, { z: -0.055 }], [H1 - 0.01, w, 0.115, { z: -0.07 }], [H1, w, 0.115, { z: -0.07, sharp: 1 }], [H1 - 0.004, w - 0.014, 0.1, { z: -0.07 }], [H1 - 0.05, w - 0.02, 0.09, { z: -0.068, ao: 0.4 }], [H1 - 0.051, 0, 0, { z: -0.068, ao: 0.35 }]]; }, { seg: 14 });
-    for (const e of [-1, 1]) { const g = f.at(e * 0.062, e * 0.006, e * 0.07); g.form(S, 0, 0, 0, sole); g.form(V, 0, 0, 0, col); for (let i = 0; i < 3; i++) g.bar(0, 0.068 + i * 0.011, 0.028 - i * 0.02, 0.045, 0.006, shade(col, 1.6)); }
+    const S = LOW ? FK.loft("sole", [[0, 0.086, 0.274, { e: 2.6 }], [0.024, 0.088, 0.276, { e: 2.6 }]], { seg: 8 }) : FK.loft("sole", [[0, 0, 0], [0, 0.084, 0.27, { e: 2.6, sharp: 1 }], [0.014, 0.09, 0.28, { e: 2.6 }], [0.024, 0.086, 0.272, { e: 2.6, sharp: 1 }], [0.024, 0, 0]], { seg: LOW ? 8 : 10 }), V = FK.loft("vamp" + (o.boots ? 1 : 0), function () { return LOW ? [[0.02, 0.084, 0.262, { e: 2.5 }], [0.05, 0.082, 0.235, { z: -0.008, e: 2.4 }], [0.085, 0.074, 0.14, { z: -0.055 }], [H1, w, 0.115, { z: -0.07, sharp: 1 }], [H1 - 0.03, 0, 0, { z: -0.07, ao: 0.4 }]] : [[0.02, 0.082, 0.262, { e: 2.5 }], [0.045, 0.084, 0.255, { z: -0.002, e: 2.4 }], [0.066, 0.08, 0.2, { z: -0.026 }], [0.085, 0.072, 0.135, { z: -0.055 }], [H1 - 0.01, w, 0.115, { z: -0.07 }], [H1, w, 0.115, { z: -0.07, sharp: 1 }], [H1 - 0.004, w - 0.014, 0.1, { z: -0.07 }], [H1 - 0.05, w - 0.02, 0.09, { z: -0.068, ao: 0.4 }], [H1 - 0.051, 0, 0, { z: -0.068, ao: 0.35 }]]; }, { seg: LOW ? 8 : 10 });
+    for (const e of [-1, 1]) { const g = f.at(e * 0.062, e * 0.006, e * 0.07); g.form(S, 0, 0, 0, sole); g.form(V, 0, 0, 0, col); if (!LOW) for (let i = 0; i < 3; i++) g(0, 0.068 + i * 0.011, 0.028 - i * 0.02, 0.045, 0.006, 0.006, shade(col, 1.6)); }
   }
   // a moulded board on the wall with n pegs' places on it; returns them
   function hookRail(B, x, y, z, nx, nz, len, n, wood) { const f = facing(B, x, y, z, nx, nz), out = []; f.put({ round: 0.008 }, 0, 0, 0.022, len, 0.1, 0.02, wood, { mat: "grain" }); for (let i = 0; i < n; i++) { const p = f.P((i - (n - 1) / 2) * (len - 0.12) / Math.max(1, n - 1), 0.032); out.push({ x: p.x, y: y - 0.01, z: p.z }); } return out; }
