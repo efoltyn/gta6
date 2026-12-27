@@ -495,7 +495,7 @@
   }
   /* THE TEETH stand on an arch just behind the lips; the lower ones hang on the jaw (jawTurn) with the tongue between them. Colours are in the
      corners: `tooth` (0..1 rgb) and the gums'. In head units, in the space the head's mesh is in. */
-  const ARCH = [[0, 104.2], [5, 103.7], [10, 101.8], [15, 98.0], [19.5, 92.0], [22.8, 84.0], [25.2, 74.5], [27.0, 64.0]], WIDE = [[4.6, 3.6, 3.9, 3.7, 3.6, 4.6], [2.9, 3.2, 3.6, 3.7, 3.8, 4.8]];
+  const ARCH = [[0, 104.2], [5, 103.7], [10, 101.8], [15, 98.0], [19.5, 92.0], [22.8, 84.0], [25.2, 74.5], [27.0, 64.0]], WIDE = [[7.9, 6.1, 7.0, 6.5, 6.3, 9.2], [5.0, 5.5, 6.4, 6.6, 6.6, 10.0]];      // (a front tooth is eight and a half real millimetres)
   function teeth(form, low, tooth, bad) {
     const P = [], Q = [], C = [], X = [], idx = [], U = D.unit[form], sc = form === "m" ? 1 : form === "f" ? 0.95 : 0.90, dz = 0, gum = [0.50, 0.20, 0.19], rr = dice(low ? 78 : 77), top = low ? 45.4 : 43.6, gumY = low ? 36.4 : 53.2, back = low ? 2.6 : 0;
     const deep = (z) => Math.round(255 * lerp(0.20, 0.86, cl((104 - z) / 40)));
