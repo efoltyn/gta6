@@ -1210,7 +1210,7 @@ workfront: { tint: true, build(M, B) {
     [s.legs, s.legsLower].forEach((L, j) => { for (const m of L || []) if (m && m.isMesh) {
       const b = m.userData._leg0 || (m.userData._leg0 = [m.scale.x, m.scale.z]), k = j && bare ? 1 : K; m.scale.x = b[0] * k; m.scale.z = b[1] * (1 + (k - 1) * 0.8);
     } });
-    if (CBZ.humanLegCut && ch.parts) for (const l of [ch.parts.ll, ch.parts.rl]) if (l && l.userData.main) CBZ.humanLegCut(l, { hem, as: as || null });
+    if (CBZ.humanLegCut && ch.parts) for (const l of [ch.parts.ll, ch.parts.rl]) if (l && l.userData.main) { CBZ.humanLegCut(l, { hem, as: as || null }); if (CBZ.footwear) CBZ.footwear.shin(l); }
   }
 
   // STOOP: the one number for a bent back and the coat that hangs from it

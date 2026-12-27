@@ -316,6 +316,7 @@
   const BOOT = { M: [5.80 / 8.127, 6.30 / 8.127, -0.20 / 8.127], F: [5.00 / 7.504, 5.53 / 7.504, -0.23 / 7.504] };
   // (the round end of the upper segment fills a bent joint; the lower one's stays inside it)
   for (const k of ["armLo", "legLo"]) for (const n in GROWN[k]) GROWN[k][n].top = 0.45;
+  for (const n in GROWN.armUp) if (!GROWN.armUp[n].open) GROWN.armUp[n].bot = 1.09;
   for (const k in GROWN) Object.assign(LIMB_SHAPES[k], GROWN[k]);
   // where a grown limb's rings lie: close together where it bends, folds or has bones
   const GROWN_TS = {
@@ -372,7 +373,8 @@
     // starts at the width the thigh ends at. "@84", a woman's forearm: it
     // starts at her slim elbow and is itself by the belly of the muscle)
     // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem. "#98,92": a forearm that ends in
-    // the wrist of its hand, that much % of its table's thickness and width; one that must grow grows over its lower half)
+    // the wrist of its hand, that much % of its table's thickness and width; one that must grow grows over its lower half.
+    // "#100,100,54": a trouser leg that falls over a shoe, its front that far out over the instep)
     const cutAt = name.split("#"), hems = cutAt[1] ? cutAt[1].split(",") : null, hemK = hems ? hems[0] / 100 : 1, hemW = hems && hems[1] ? hems[1] / 100 : hemK, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].replace("!", "").split("+"), boot = at[0].indexOf("!") > 0 ? BOOT[at[0].indexOf("F") > 0 ? "F" : "M"] : null, T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
     const cloth = !/^bare/.test(q[0]), shorts = /horts/.test(q[0]), tee = /^tee/.test(q[0]), legCut = (/^(suit|close)/.exec(q[0]) || [])[1];
     const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
@@ -381,7 +383,7 @@
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * musK, m[7] || 0]);
     const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : _exp(-d * d); };
     S = _limbSh[id] = {
-      top: T.top, bot: T.bot, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
+      top: T.top, bot: T.bot, over: kind === "legLo" && hems && hems[2] ? hems[2] / 100 : 0, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
       at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))), grow = (k) => k === 1 ? 1 : lerpN(1, k, sm01(kind === "armLo" && k > 1 ? (t - 0.5) / 0.5 : t / 0.8)); const R = [f[0](t) * w * grow(hemK), f[1](t) * w * grow(hemW), f[2](t), f[3](t)]; if (boot && t > 0.66) { const b = sm01((t - 0.66) / 0.27), puff = 1 + 0.035 * gss(t - 0.80, 0.055); for (let k = 0; k < 3; k++) R[k] = lerpN(R[k] * (k < 2 ? puff : 1), boot[k], b); }
         if (under && t > 0.12) { const b = under.at(t), k = snug * sm01((t - 0.12) / 0.2); for (let i = 0; i < 3; i++) R[i] = lerpN(R[i], b[i] + (i < 2 ? 0.055 : 0), k); }
         return R; },
@@ -457,6 +459,13 @@
     const hang = sh.grown && kind === "armUp" && side && !(t0 > 0) ? ARM_HANG[/^[a-z]+F/.test(variant) ? "F" : "M"] : 0, hc = Math.cos(hang), hs = Math.sin(hang);
     // the surface: p = 0..1 down the segment, < 0 up the top dome (-1 = its
     // apex), > 1 down the bottom one (2)
+    /* A TROUSER LEG LANDS ON THE SHOE: in front it goes out over the laces and stops there, behind it
+       hangs on down past the heel's upper edge (sh.over: how far out in front, in half-widths). */
+    const land = (t, al, o3, k) => {
+      if (!sh.over || t < 0.6) return o3; const c = Math.cos(al), w = Math.max(0, (t - 0.70) / 0.30);
+      o3[2] += (sh.over * Math.pow(w, 1.35) * Math.pow(Math.max(0, c), 1.3) - 0.27 * sm01((t - 0.62) / 0.24) * Math.max(0, -c)) * k + (1 - k) * 0.3 * sh.over;
+      o3[1] -= 0.092 * sm01((t - 0.72) / 0.28) * (0.5 - 0.5 * c * k); return o3;
+    };
     const surf = function (p, al, o3) {
       const t = p < 0 ? t0 : p > 1 ? t1 : p, R = p < 0 ? r0 : p > 1 ? rN : sh.at(t);
       const th = p < 0 ? -p * Math.PI / 2 : p > 1 ? (p - 1) * Math.PI / 2 : 0, c = Math.max(0, Math.cos(th));
@@ -465,14 +474,14 @@
       if (R[3] !== 2) { const e = 2 / R[3]; sx = Math.sign(sx) * Math.pow(Math.abs(sx), e); cx = Math.sign(cx) * Math.pow(Math.abs(cx), e); }
       const m = lod >= 2 ? 0 : sh.mus(t, al, side);
       // an open hem: the edge of the cloth, its inside, and the dark up in it
-      if (open && p > 1) { const j = p < 1.4 ? 0.985 : p < 1.8 ? 0.94 : 0; o3[0] = (R[0] * sx + m * Math.sin(al)) * j * sc; o3[1] = -t1 + (p < 1.4 ? -0.004 : 0.055); o3[2] = R[2] + (R[1] * cx + m * Math.cos(al)) * j * sc; return o3; }
+      if (open && p > 1) { const j = p < 1.4 ? 0.985 : p < 1.8 ? 0.94 : 0; o3[0] = (R[0] * sx + m * Math.sin(al)) * j * sc; o3[1] = -t1 + (p < 1.4 ? -0.004 : 0.055); o3[2] = R[2] + (R[1] * cx + m * Math.cos(al)) * j * sc; return land(1, al, o3, j); }
       o3[0] = (R[0] * sx + m * Math.sin(al)) * c * sc;
       o3[1] = p < 0 ? -t0 + domeH(r0, topK) * Math.sin(th) : p > 1 ? -t1 - domeH(rN, botK) * Math.sin(th) : -t;
       o3[2] = R[2] + (R[1] * cx + m * Math.cos(al)) * c * sc;
       if (hang && p < 0.2) {
         const x = o3[0] * side * a, y = o3[1], u = x * hc - y * hs, v = (y * hc + x * hs); if (v > 0) { const w = v * shoulderFall(u / a, a); o3[0] = side * (u * hc + w * hs) / a; o3[1] = w * hc - u * hs; }
       }
-      return o3;
+      return lod < 2 ? land(t, al, o3, 1) : o3;
     };
     const ps = [];
     for (let k = nt + 1; k >= 1; k--) ps.push(-k / (nt + 1));       // top dome: apex first
@@ -817,7 +826,7 @@
   // the tables a grown limb's two segments are cut from, by which of them is bare; cut: a short sleeve, a pair of shorts
   const KID_SLEEVE_T = 0.45, SLEEVE_T = 0.50, SHORTS_T = 0.84;
   // the cut of a trouser leg (spec.as: "suit" pressed, "close" tights; unsaid, jeans), in a boot ("!", spec.tuck) or over the shoe, and how its hem opens (spec.hem)
-  const legName = (sp, name) => { const q = name.split("#")[0], m = /^(?:cloth|suit|close)([MF])!?$/.exec(q); return m ? (sp.as || "cloth") + m[1] + (sp.kind === "legLo" ? (sp.tuck ? "!" : "") + (sp.hem || "") : "") : sp.kind === "legLo" && !/^bare/.test(q) ? q + (sp.hem || "") : q; };
+  const legName = (sp, name) => { const q = name.split("#")[0], m = /^(?:cloth|suit|close)([MF])!?$/.exec(q); return m ? (sp.as || "cloth") + m[1] + (sp.kind === "legLo" ? (sp.tuck ? "!" : "") + (sp.over && !sp.tuck && sp.as !== "close" ? (sp.hem || "#100") + "," + (sp.hem ? sp.hem.slice(1) : 100) + "," + sp.over : sp.hem || "") : "") : sp.kind === "legLo" && !/^bare/.test(q) ? q + (sp.hem || "") : q; };
   // cuts both segments of a leg again, if that changes anything
   function legCut(leg, how) {
     for (const m of [leg.userData.main, leg.userData.lower]) {
@@ -5999,7 +6008,7 @@
   function armFlesh(g, oy, S, len, side, hang) {
     const key = "a|" + g.id + "|" + side, had = FLESH.lists.get(key); if (had && had.g === g) return had;
     const R = S.R, c = Math.cos(hang), s = Math.sin(hang) * side, brawn = (BRAWN[S.P.physique] || 0.85) * (S.fem ? 0.6 : 1), up = shoulderUp(R, side, brawn);
-    const E1 = (x, y, z, o) => { const t = -y / len, l = Math.hypot(x, z); if (t < 0 || l < 1e-5) return false; const a = Math.atan2(x, z), v = (0.125 * gss(t - 0.50, t < 0.50 ? 0.26 : 0.20) * gss(a, 1.15) - 0.035 * gss(t - 0.50, 0.24) * gss(Math.abs(a) - Math.PI, 1.1)) * R * brawn; o[0] = v * x / l; o[1] = 0; o[2] = v * z / l; return Math.abs(v) > 1e-5; };
+    const E1 = (x, y, z, o) => { const t = -y / len, l = Math.hypot(x, z); if (t < 0 || l < 1e-5) return false; const a = Math.atan2(x, z), v = (0.125 * gss(t - 0.50, t < 0.50 ? 0.26 : 0.20) * gss(a, 1.15) - 0.035 * gss(t - 0.50, 0.24) * gss(Math.abs(a) - Math.PI, 1.1)) * R * brawn; o[0] = v * x / l; o[1] = 0; o[2] = v * z / l; return t > 0.70 || Math.abs(v) > 1e-5; };
     const E2 = (x, y, z, o) => { const on = up(c * x - s * y, s * x + c * y, z, o), a = o[0], b = o[1]; o[0] = c * a + s * b; o[1] = -s * a + c * b; return on; };
     return fleshList(key, g, 0, -oy, 0, (x, y) => (y > -3.4 * R ? 1 : 0), E1, E2);
   }
@@ -6031,6 +6040,29 @@
       o[2] += (sd * q - z + blade(x, y, z)) * w; o[3] += (side * dx / l - nx) * w; o[4] += (Math.max(0, y) / l - ny) * w; o[5] += (sd * q / l - nz) * w; return true;
     };
     return fleshList(key, g, side * S.AX, S.shoulderY - oy, side, out, E1, E2, close, (x, y) => sm01((side * x / R + 2.1) / 0.7) * sm01((y / R + 2.7) / 0.9) * (1 - sm01((y / R - 0.25) / 0.45)));
+  }
+  /* THE ELBOW is one piece: toward the joint each half of the arm is turned to meet the other
+     at half the bend, on the outer side; in the crook they press together as they are. (dn: how
+     far a point is from the joint along its own half, sg: which half) */
+  const ELBOW = 8.5 * CM, _el = [0, 0, 0, 0];
+  function elbowTurn(dn, sg, y, z, ny, nz, bend) {
+    const o = _el; o[0] = y; o[1] = z; o[2] = ny; o[3] = nz; if (dn >= ELBOW) return o;
+    if (dn < -1e-4) { const k = 0.40 * sm01(bend / 0.7); o[0] = y - k * dn * sg; o[1] = z - k * z; return o; }      // (the round end inside)
+    if (z >= 0) return o;
+    const f = 0.5 * bend * (dn <= 0 ? 1 : 1 - Math.sqrt(dn / ELBOW)), s = Math.sin(f) * sg, c = Math.cos(f), e = 1 + 0.06 * Math.sin(f);
+    o[0] = y + z * s * e; o[1] = z * c * e - 0.55 * Math.max(0, dn) * s * sg * Math.min(1, -z / (4 * CM)); o[2] = ny * c + nz * s; o[3] = nz * c - ny * s; return o;
+  }
+  // the lower half's
+  function foreFlesh(g, oy) {
+    const key = "f|" + g.id, had = FLESH.lists.get(key); if (had && had.g === g) return had;
+    const P = g.attributes.position, N = g.attributes.normal, I = [], F = [];
+    for (let i = 0; i < P.count; i++) { const y = P.getY(i) - oy; if (y > -ELBOW) { I.push(i); F.push(P.getX(i), y, P.getZ(i), N.getX(i), N.getY(i), N.getZ(i)); } }
+    const L = { g, i: new Uint16Array(I), f: new Float32Array(F), oy }; FLESH.made++; FLESH.lists.set(key, L); return L;
+  }
+  function foreMove(L, g, H) {
+    const F = L.f, I = L.i, P = g.attributes.position.array, N = g.attributes.normal.array;
+    for (let j = 0, o = 0; j < I.length; j++, o += 6) { const k = I[j] * 3, e = elbowTurn(-F[o + 1], -1, F[o + 1], F[o + 2], F[o + 4], F[o + 5], H.bend); P[k + 1] = e[0] + L.oy; P[k + 2] = e[1]; N[k + 1] = e[2]; N[k + 2] = e[3]; }
+    g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
   }
   /* moves them. Every point turns about one line through the pivot by its share of the
      arm's angle. The turn is mixed from two: one that keeps the point's distance from the
@@ -6067,6 +6099,7 @@
         const vo = overhead((b0 * x + b1 * y + b2 * z + b3) * iR, (u0 * x + u1 * y + u2 * z + u3) * iR, H.tilt), s = top * vo[0] * H.r;
         if (s !== 0) { const go = top * vo[1], gh = top * vo[2], e = (b0 * nx + b1 * ny + b2 * nz) / Math.max(0.12, 1 + go); x += b0 * s; y += b1 * s; z += b2 * s; nx -= e * (go * b0 + gh * u0); ny -= e * (go * b1 + gh * u1); nz -= e * (go * b2 + gh * u2); }
       }
+      if (arm && y < H.fore + ELBOW && H.bend > 0) { const e = elbowTurn(y - H.fore, 1, y, z, ny, nz, H.bend); y = e[0]; z = e[1]; ny = e[2]; nz = e[3]; }
       const l = 1 / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1), k = I[j] * 3;
       P[k] = x + ox; P[k + 1] = y + oy; P[k + 2] = z; N[k] = nx * l; N[k + 1] = ny * l; N[k + 2] = nz * l;
     }
@@ -6099,7 +6132,7 @@
     const tx = G.position.x - side * S.AX, ty = G.position.y - S.shoulderY, tz = G.position.z; H.T[0] = tx; H.T[1] = ty; H.T[2] = tz;
     for (let r = 0; r < 3; r++) H.U[r] = -(e[r * 4] * tx + e[r * 4 + 1] * ty + e[r * 4 + 2] * tz);
     const cs = c * e[5] - s * e[4], th = Math.acos(cs < -1 ? -1 : cs > 1 ? 1 : cs), bend = Math.max(0, -(G.userData.low ? G.userData.low.rotation.x : 0));
-    H.a = Math.max(sm01((ang - 0.40) / 0.40), sm01((Math.hypot(tx, ty, tz) - 0.02) / 0.05)); H.elbow = sm01((bend - 0.45) / 1.5); H.up = sm01((th - 0.35) / 1.15); H.G = G;
+    H.a = Math.max(sm01((ang - 0.40) / 0.40), sm01((Math.hypot(tx, ty, tz) - 0.02) / 0.05)); H.elbow = sm01((bend - 0.45) / 1.5); H.bend = bend; H.fore = LIMB_TUCK - S.P.armUp; H.up = sm01((th - 0.35) / 1.15); H.G = G;
     const out = -side * e[4], B = H.B, C = H.BA; H.over = sm01((th - 1.75) / 0.65) * (1 - sm01((out - 0.28) / 0.42)); H.tilt = Math.max(0, out) / Math.max(0.3, -e[5]);
     B[0] = side; B[5] = 1; C[0] = side * e[0]; C[1] = side * e[4]; C[2] = side * e[8]; C[3] = side * tx; C[4] = e[1]; C[5] = e[5]; C[6] = e[9]; C[7] = ty;      // (out and up, on the trunk and in the arm's own frame)
     const L = H.L; let k = Math.abs(tx - L[9]) + Math.abs(ty - L[10]) + Math.abs(tz - L[11]) + 0.5 * Math.abs(bend - L[12]); for (let i = 0; i < 9; i++) k += Math.abs(D[i] - L[i]);
@@ -6107,7 +6140,7 @@
     return H;
   }
   const fleshBody = (ch) => ({ ch, d2: 0, at: -1, parts: [], L: fleshArm(), R: fleshArm(), s: 0, s0: 0, v: 0, y: null, vy: 0, rest: 0 });
-  const fleshArm = () => ({ X: [1, 0, 0], Y: [1, 0, 0], m: [0, 0, 0], mA: [0, 0, 0], g: [0, 0, 0], gA: [0, 0, 0], T: [0, 0, 0], U: [0, 0, 0], L: new Float32Array(13).fill(9), r: 1, all: 0, dn: 0, v: [0, 0], B: [1, 0, 0, 0, 0, 1, 0, 0], BA: [1, 0, 0, 0, 0, 1, 0, 0], over: 0, tilt: 0, c: 1, s: 0, c2: 1, s2: 0, a: 0, elbow: 0, up: 0, moved: 1, G: null });
+  const fleshArm = () => ({ X: [1, 0, 0], Y: [1, 0, 0], m: [0, 0, 0], mA: [0, 0, 0], g: [0, 0, 0], gA: [0, 0, 0], T: [0, 0, 0], U: [0, 0, 0], L: new Float32Array(13).fill(9), r: 1, all: 0, dn: 0, v: [0, 0], B: [1, 0, 0, 0, 0, 1, 0, 0], BA: [1, 0, 0, 0, 0, 1, 0, 0], over: 0, tilt: 0, bend: 0, fore: 0, c: 1, s: 0, c2: 1, s2: 0, a: 0, elbow: 0, up: 0, moved: 1, G: null });
   function fleshSeen(mesh, camera) {
     const p = mesh._cbzPelvRig, ch = p && p.ch; if (!ch || !ch.torsoShape || ch.torsoShape.kid || CBZ.CONFIG.CHAR_FLESH === false || (CBZ.camera && camera !== CBZ.camera) || !camera) return;
     const a = mesh.matrixWorld.elements, c = camera.matrixWorld.elements, dx = a[12] - c[12], dy = a[13] - c[13], dz = a[14] - c[14], d2 = dx * dx + dy * dy + dz * dz; if (d2 > FLESH.near * FLESH.near) return;
@@ -6118,7 +6151,7 @@
   function fleshParts(ch, l, r) {
     const M = _fMesh; M.length = 0; const put = (m, H) => { if (!m || m.visible === false || !m.geometry) return; const g = m.geometry, tp = H ? null : m.userData.torsoPart, sp = H ? H.G.userData.main.userData.limb : tp;
       if ((g.morphAttributes.position && !g.morphTargetsRelative) || g._cutOwn || !sp || sp.lod >= 2 || (tp && !(g.userData && g.userData.torso))) return; M.push(m, H); };
-    for (const H of [l, r]) { const m = H.G.userData.main; if (m) { put(m, H); put(m.userData.bare, H); } }
+    for (const H of [l, r]) { const m = H.G.userData.main; if (m) { put(m, H); put(m.userData.bare, H); put(H.G.userData.lower, H); } }
     if (ch._sleeveHeads) for (const m of ch._sleeveHeads) put(m, m.parent === l.G ? l : r);
     put(ch.skinSlots.torso && ch.skinSlots.torso[0], null); put(ch._jacketMesh, null); return M;
   }
@@ -6129,7 +6162,7 @@
     const ch = f.ch, S = ch.torsoShape, M = fleshParts(ch, f.L, f.R), t = performance.now(), n = FLESH.made, late = () => FLESH.made > n && performance.now() - t > 2;
     for (let i = 0; i < M.length; i += 2) {
       const m = M[i], H = M[i + 1]; if (late()) return false;
-      if (H) armList(ch, m, H, f.L); else { const u = fleshUnder(ch, m); trunkFlesh(m.geometry, S, 1, u); if (late()) return false; trunkFlesh(m.geometry, S, -1, u); }
+      if (H) { if (m === H.G.userData.lower) foreFlesh(m.geometry, -m.position.y); else armList(ch, m, H, f.L); } else { const u = fleshUnder(ch, m); trunkFlesh(m.geometry, S, 1, u); if (late()) return false; trunkFlesh(m.geometry, S, -1, u); }
     }
     return true;
   }
@@ -6145,7 +6178,8 @@
       let q = P[i]; if (!q || q.m !== m || q.base !== g) { if (q) { fleshBack(q, ch); fleshFree(q.live); } q = P[i] = { m, base: g, live: fleshOf(g), fresh: true, bare: !!m.userData.limbPiece }; }
       if (!still || q.fresh) {
         q.fresh = false;
-        if (H) fleshMove(armList(ch, m, H, l), q.live, H, true, H.elbow, H.up);
+        if (H && m === H.G.userData.lower) foreMove(foreFlesh(g, -m.position.y), q.live, H);
+        else if (H) fleshMove(armList(ch, m, H, l), q.live, H, true, H.elbow, H.up);
         else { const u = fleshUnder(ch, m); fleshMove(trunkFlesh(g, S, 1, u), q.live, l, false, l.up, soft); fleshMove(trunkFlesh(g, S, -1, u), q.live, r, false, r.up, soft); }
       }
     }

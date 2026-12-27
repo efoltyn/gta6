@@ -3520,7 +3520,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       if (c.tr) return "trade|" + TRADE_KEY.map((k) => (c[k] === true ? 1 : c[k] != null ? c[k] : "")).join("|") + "|" + (c.sheer ? (c.skin != null ? c.skin | 0 : ch && ch.skinTone != null ? ch.skinTone | 0 : 0xc99b80) : "");
       return "crew|" + (c.cut || "hoodie") + (c.up ? "+" : "") + "|" + (c.torso | 0) + "|" + (c.collar | 0) + "|" + (c.legs | 0) + "|" + (c.accent != null ? c.accent | 0 : -1);
     }
-    if (CIVVIE_IDS[id] && !rec.forcePaint) {         // the street nobody
+    if ((CIVVIE_IDS[id] || (id === "hoodie" && ch && ch.profile && ch.profile.child)) && !rec.forcePaint) {         // the street nobody (and a child's sweater)
       // PLAIN by default — let recolorRig paint flat shirt + jean legs + shoes.
       if (plainCivvies()) return null;
       return "basics|" + (c.torso != null ? c.torso | 0 : 0x8a939c);

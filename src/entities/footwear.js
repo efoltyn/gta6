@@ -237,7 +237,7 @@
       wide: 1.0, heelR: 0.09, heelP: 2.6, toeR: 0.17, toeP: 2.0,
       sole: { heel: 0.25, fore: 0.16, spring: 0.10, welt: 0.035, arch: 0, color: 0xeeebe3, n: 5 },
       laces: { z: [0.05, 0.12, 0.19, 0.26], w: 0.020, color: 0xeeebe3 },
-      hem: 0.84, flex: [-0.35, 0.70],
+      hem: 0.84, fall: 0.66, over: 84, flex: [-0.35, 0.70],
     },
     combat: {
       top: [[-0.5, 1.0], [-0.1, 1.02], [0.06, 1.0], [0.16, 0.86], [0.28, 0.64], [0.40, 0.52], [0.5, 0.46]],
@@ -277,7 +277,7 @@
       wide: 0.93, heelR: 0.08, heelP: 2.4, toeR: 0.22, toeP: 1.9,
       sole: { heel: 0.21, fore: 0.07, spring: 0.05, welt: 0.035, arch: 0.10, color: 0x17110d, n: 9 },
       laces: { z: [0.04, 0.09, 0.14], w: 0.012, color: 0x120d0a },
-      hem: 0.70, flex: [-0.30, 0.60],
+      hem: 0.70, fall: 0.60, over: 54, flex: [-0.30, 0.60],
     },
     loafer: {
       top: [[-0.5, 0.70], [-0.3, 0.74], [-0.1, 0.78], [0.0, 0.76], [0.06, 0.68], [0.2, 0.56], [0.36, 0.40], [0.5, 0.32]],
@@ -285,7 +285,7 @@
       wide: 0.93, heelR: 0.08, heelP: 2.4, toeR: 0.21, toeP: 2.0,
       sole: { heel: 0.19, fore: 0.07, spring: 0.04, welt: 0.03, arch: 0.09, color: 0x1d1510, n: 9 },
       strap: 0.08, moc: true,
-      hem: 0.66, flex: [-0.30, 0.60],
+      hem: 0.66, fall: 0.58, over: 54, flex: [-0.30, 0.60],
     },
     // a woman's court shoe, a low heel
     court: {
@@ -293,7 +293,7 @@
       topW: [[-0.5, 0.20], [-0.3, 0.24], [-0.05, 0.24], [0.15, 0.25], [0.32, 0.22], [0.5, 0.10]],
       wide: 0.84, heelR: 0.06, heelP: 2.4, toeR: 0.28, toeP: 1.5,
       sole: { heel: 0.40, fore: 0.05, spring: 0.03, welt: 0.012, arch: 0.17, color: 0x14110f, n: 7 },
-      hem: 0.66, flex: [-0.20, 0.60],
+      hem: 0.66, fall: 0.60, over: 54, flex: [-0.20, 0.60],
     },
     // for the night: a high heel, and a sole two fingers thick under the ball
     platform: {
@@ -309,7 +309,7 @@
       wide: 0.98, heelR: 0.10, heelP: 2.2, toeR: 0.20, toeP: 2.0,
       sole: { heel: 0.21, fore: 0.21, spring: 0.04, welt: 0.02, arch: 0, color: 0xe7e3d8, n: 6 },
       gore: true,
-      hem: 0.72, flex: [-0.35, 0.70],
+      hem: 0.72, fall: 0.60, over: 54, flex: [-0.35, 0.70],
     },
     // what is left of a trainer, wound round with tape
     taped: {
@@ -317,7 +317,7 @@
       topW: [[-0.5, 0.27], [-0.3, 0.31], [-0.1, 0.31], [0.05, 0.28], [0.2, 0.33], [0.4, 0.31], [0.5, 0.26]],
       wide: 1.03, heelR: 0.10, heelP: 2.4, toeR: 0.18, toeP: 2.0,
       sole: { heel: 0.20, fore: 0.13, spring: 0.03, welt: 0.02, arch: 0, color: 0x8b9096, n: 5 },
-      tape: [0.02, 0.17, 0.31], hem: 0.80, flex: [-0.35, 0.70],
+      tape: [0.02, 0.17, 0.31], hem: 0.80, fall: 0.66, over: 84, flex: [-0.35, 0.70],
     },
     // a carrier bag for a sock and for a shoe, twisted shut round the ankle
     bags: {
@@ -329,8 +329,8 @@
     },
     // strips of blanket round and round a bare foot, the toes out of the end
     rags: { foot: 0.03, footbed: 0x3a332a, straps: "rags", hem: 0.96, flex: [-0.30, 0.70] },
-    sandal: { foot: 0.13, footbed: 0x5c4130, straps: "sandal", hem: 0.86, flex: [-0.35, 0.85] },
-    flipflop: { foot: 0.08, footbed: 0x26272b, straps: "thong", hem: 0.84, flex: [-0.35, 0.85] },
+    sandal: { foot: 0.13, footbed: 0x5c4130, straps: "sandal", hem: 0.86, fall: 0.66, over: 38, flex: [-0.35, 0.85] },
+    flipflop: { foot: 0.08, footbed: 0x26272b, straps: "thong", hem: 0.84, fall: 0.66, over: 38, flex: [-0.35, 0.85] },
     bare: { foot: 0, hem: 0.80, flex: [-0.35, 0.85] },
   };
   /* BOOTS WITH WORK IN THEM: the cowboy boot again, with `art` on it (buildArt): shaft: its own colour;
@@ -717,13 +717,14 @@
     shin(leg);
     return m;
   }
-  // THE LEG ENDS INSIDE THE SHOE: bare skin at the ankle pivot, a trouser
-  // leg at this style's hem (over a low shoe's collar, inside a boot)
+  // WHERE THE LEG ENDS: bare skin at the ankle pivot, a trouser leg at this style's hem (inside a
+  // boot, close to the ankle over a low shoe), one that hangs on the laces and behind the heel (fall, over)
   function shin(leg) {
     const foot = leg && leg.userData.foot, st = foot && STYLES[foot.userData.style], lower = leg && leg.userData.lower, spec = lower && lower.userData.limb;
     if (!st || !spec || !CBZ.humanSetShinEnd) return;
-    const d = foot.userData.dims, endY = spec.variant === "bare" ? ANKLE_Y : st.hem;          // unit y above the sole
-    if (CBZ.humanLegCut) CBZ.humanLegCut(leg, { tuck: !!st.tuck });
+    const hangs = st.fall && spec.as !== "close" && /^(cloth|suit)[MF]/.test(spec.shape || "");
+    const d = foot.userData.dims, endY = spec.variant === "bare" ? ANKLE_Y : hangs ? st.fall : st.hem;          // unit y above the sole
+    if (CBZ.humanLegCut) CBZ.humanLegCut(leg, { tuck: !!st.tuck, over: hangs ? st.over : 0 });
     CBZ.humanSetShinEnd(leg, -(d.sole + endY * d.H));
   }
 
