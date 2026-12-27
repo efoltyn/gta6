@@ -42,12 +42,14 @@
     const B = [], push = (x0, x1, z0, z1, soft) => { if (x1 > R.x0 && x0 < R.x1 && z1 > R.z0 && z0 < R.z1) B.push([x0, x1, z0, z1, soft]); }, mine = LOTS.get(keyOf(lot)), skip = new Set(mine ? mine.F.cols : []);
     for (const c of CBZ.colliders || []) if (!skip.has(c) && c.maxX - c.minX < 300 && c.maxZ - c.minZ < 300 && !(c.y0 > 4)) push(c.minX, c.maxX, c.minZ, c.maxZ, SOFT[c.dressing] ? 1 : 0);
     const b = lot.building; if (b && b.w && b.d) push((b.ox || lot.cx) - b.w / 2 - .9, (b.ox || lot.cx) + b.w / 2 + .9, (b.oz || lot.cz) - b.d / 2 - .9, (b.oz || lot.cz) + b.d / 2 + .9);
+    if (CBZ.cityPools && CBZ.cityPools.all) for (const p of CBZ.cityPools.all()) { p.mesh.getWorldPosition(_v); push(_v.x - p.a - .5, _v.x + p.a + .5, _v.z - p.b - .5, _v.z + p.b + .5, p); }
     const front = CBZ.cityLotFront ? CBZ.cityLotFront(lot) : null; if (front) { const nx = front.ox || 0, nz = front.oz || 0; push(Math.min(front.x, front.x + nx * 40) - 2, Math.max(front.x, front.x + nx * 40) + 2, Math.min(front.z, front.z + nz * 40) - 2, Math.max(front.z, front.z + nz * 40) + 2); }
     const y0 = CBZ.floorAt ? CBZ.floorAt(lot.cx + w - 1, lot.cz + d - 1) || 0 : 0, y = isFinite(y0) && Math.abs(y0) < 60 ? y0 : 0;
     // (hedges, beds, a pool: one mesh for all that a house's garden has in it)
     const Y = garden(lot, true); if (Y) { const at = new Set(); for (let i = 0; i < Y.P.count; i++) { Y.at(i); const low = _v.y < y - .3; if (!low && _v.y < y + .22) continue; const X = Math.round(_v.x), Z = Math.round(_v.z), k = (X * 4096 + Z) * 2 + (low ? 1 : 0); if (!at.has(k)) { at.add(k); push(X - .5, X + .5, Z - .5, Z + .5, low ? 0 : 1); } } }
     const bad = new Map(), dry = (x, z) => { const k = Math.round(x) * 8192 + Math.round(z); let v = bad.get(k); if (v == null) { const h = CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : 0; v = Math.abs(h - y) > .3 || (CBZ.cityWaterAt && CBZ.cityWaterAt(x, z)) || (open && F.roadGap(x, z) < 5) ? 0 : 1; bad.set(k, v); } return v; };
-    return { R, y, free(x0, x1, z0, z1) { if (x0 < R.x0 || x1 > R.x1 || z0 < R.z0 || z1 > R.z1) return false; for (const b of B) if (!b[4] && b[1] > x0 && b[0] < x1 && b[3] > z0 && b[2] < z1) return false; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (!dry(x0 + (x1 - x0) * i / 4, z0 + (z1 - z0) * j / 4)) return false; return true; }, planted(x0, x1, z0, z1) { let n = 0; for (const b of B) if (b[4] && b[1] > x0 && b[0] < x1 && b[3] > z0 && b[2] < z1) n++; return n; } };
+    return { R, y, free(x0, x1, z0, z1) { if (x0 < R.x0 || x1 > R.x1 || z0 < R.z0 || z1 > R.z1) return false; for (const b of B) if (!b[4] && b[1] > x0 && b[0] < x1 && b[3] > z0 && b[2] < z1) return false; for (let i = 0; i <= 4; i++) for (let j = 0; j <= 4; j++) if (!dry(x0 + (x1 - x0) * i / 4, z0 + (z1 - z0) * j / 4)) return false; return true; }, planted(x0, x1, z0, z1) { let n = 0; for (const b of B) if (b[4] && b[1] > x0 && b[0] < x1 && b[3] > z0 && b[2] < z1) n += b[4].mesh ? 40 : 1; return n; },
+      pools: (x0, x1, z0, z1) => B.filter((b) => b[4] && b[4].mesh && b[1] > x0 && b[0] < x1 && b[3] > z0 && b[2] < z1).map((b) => b[4]) };
   }
   // a house's garden, one mesh in the ground's own numbers. Its shapes may be only on the card: `fetch` them back
   const _v = THREE ? new THREE.Vector3() : { x: 0, y: 0, z: 0 };
@@ -64,26 +66,30 @@
       const L = long(level, n), ry = q * PI / 2, c = Math.round(Math.cos(ry)), s = Math.round(Math.sin(ry)), side = q % 2, need = D + PORCH + FRONT, hx = (side ? need : L) / 2 + .15, hz = (side ? L : need) / 2 + .15;
       for (let x = G.R.x0 + hx; x <= G.R.x1 - hx + .01; x += .5) for (let z = G.R.z0 + hz; z <= G.R.z1 - hz + .01; z += .5) {
         if (!G.free(x - hx, x + hx, z - hz, z + hz)) continue; const fx = -s, fz = -c, off = need / 2 - D, X = x - fx * off, Z = z - fz * off;       // (X, Z: the middle of the front wall; f: the way it looks)
-        let run = FRONT; while (run < 11) { const e = PORCH + run + 1, a = X + fx * e, b = Z + fz * e; if (!G.free(a - (side ? .5 : L / 2), a + (side ? .5 : L / 2), b - (side ? L / 2 : .5), b + (side ? L / 2 : .5))) break; run += 1; }
-        const back = side ? Math.min(Math.abs(X - fx * D - G.R.x0), Math.abs(X - fx * D - G.R.x1)) : Math.min(Math.abs(Z - fz * D - G.R.z0), Math.abs(Z - fz * D - G.R.z1)), far = Math.hypot(X - lot.cx, Z - lot.cz), v = run * 1.4 - back * .5 - Math.max(0, far - 26) * .6 - G.planted(x - hx, x + hx, z - hz, z + hz) * .12 + ((lot.cx - X) * fx + (lot.cz - Z) * fz) * .04; if (!best || v > best.v) best = { v, x: X, z: Z, y: G.y, q, n, L, run, level };
+        let run = FRONT; while (run < 11) { const e = PORCH + run + 1, a = X + fx * e, b = Z + fz * e; const q4 = [a - (side ? .5 : L / 2), a + (side ? .5 : L / 2), b - (side ? L / 2 : .5), b + (side ? L / 2 : .5)]; if (!G.free(...q4) || G.pools(...q4).length) break; run += 1; }
+        const back = side ? Math.min(Math.abs(X - fx * D - G.R.x0), Math.abs(X - fx * D - G.R.x1)) : Math.min(Math.abs(Z - fz * D - G.R.z0), Math.abs(Z - fz * D - G.R.z1)), far = Math.hypot(X - lot.cx, Z - lot.cz), v = run * 1.4 - back * .5 - Math.max(0, far - 26) * .6 - G.planted(x - hx, x + hx, z - hz, z + hz) * .12 + ((lot.cx - X) * fx + (lot.cz - Z) * fz) * .04; if (!best || v > best.v) best = { v, x: X, z: Z, y: G.y + (lot._yard ? .05 : 0), q, n, L, run, level };
       }
     }
+    // (a pool in the way is filled in: it, or the horses)
+    if (best) { const s = best.q % 2, f = best.q === 0 || best.q === 1 ? -1 : 1, a = PORCH + best.run + 1, X = s ? [best.x + f * a, best.x - f * D] : [best.x - best.L / 2, best.x + best.L / 2], Z = s ? [best.z - best.L / 2, best.z + best.L / 2] : [best.z + f * a, best.z - f * D]; best.pools = G.pools(Math.min(...X), Math.max(...X), Math.min(...Z), Math.max(...Z)); }
     return best;
   }
 
   // what grew where it stands: those triangles of the garden folded to nothing, given back when it goes
   function weed(H) {
     const m = H.lot._yard && H.lot._yard.mesh; if (!m || H.weeded === m) return; H.weeded = m; H.dug = []; H.moved = null;
-    const L = H.at.L / 2 + .3, z0 = -PORCH - H.at.run - .4, F = H.F, y = H.at.y + .16, inside = (x, z) => { const dx = x - F.ox, dz = z - F.oz, a = dx * F.c - dz * F.s, b = dx * F.s + dz * F.c; return a > -L && a < L && b > z0 && b < D + .2; };
+    const L = H.at.L / 2 + .3, z0 = -PORCH - H.at.run - .4, F = H.F, y = H.at.y + .012, wet = (H.at.pools || []).map((p) => { p.mesh.getWorldPosition(_v); return [_v.x, _v.z, p.a + .55, p.b + .55, p]; }), inside = (x, z) => { if (wet.some((q) => Math.abs(x - q[0]) < q[2] && Math.abs(z - q[1]) < q[3])) return true; const dx = x - F.ox, dz = z - F.oz, a = dx * F.c - dz * F.s, b = dx * F.s + dz * F.c; return a > -L && a < L && b > z0 && b < D + .2; };
     const Y = garden(H.lot, true); if (Y) {
       const { P, I } = Y, n = I ? I.count : P.count, p = [0, 0, 0], q = P.itemSize;
       for (let i = 0; i + 2 < n; i += 3) { let hi = -1e9, x = 0, z = 0; for (let j = 0; j < 3; j++) { Y.at(p[j] = I ? I.array[i + j] : i + j); hi = Math.max(hi, _v.y); x += _v.x / 3; z += _v.z / 3; } if (hi < y || !inside(x, z)) continue;
         if (I) { H.dug.push([i, I.array.slice(i, i + 3)]); I.array[i + 1] = I.array[i + 2] = I.array[i]; } else { H.dug.push([i * q, P.array.slice(i * q, (i + 3) * q)]); for (let j = q; j < 3 * q; j++) P.array[i * q + j] = P.array[i * q + j % q]; } }
       if (H.dug.length) (I || P).needsUpdate = true;
     }
+    for (const q of wet) q[4].mesh.visible = false;
     const C = CBZ.colliders || []; H.moved = C.filter((c) => SOFT[c.dressing] && inside((c.minX + c.maxX) / 2, (c.minZ + c.maxZ) / 2)); if (H.moved.length) { const s = new Set(H.moved); for (let i = C.length - 1; i >= 0; i--) if (s.has(C[i])) C.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
   }
   function regrow(H) {
+    for (const p of H.at.pools || []) p.mesh.visible = true;
     if (H.dug && H.dug.length && H.weeded === (H.lot._yard && H.lot._yard.mesh)) { const Y = garden(H.lot, true); if (Y) { const a = Y.I || Y.P; for (const [i, was] of H.dug) a.array.set(was, i); a.needsUpdate = true; } }
     if (H.moved && H.moved.length && CBZ.colliders) { CBZ.colliders.push(...H.moved); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } H.dug = H.moved = H.weeded = null;
   }
@@ -110,7 +116,7 @@
       box("trim", c - dw / 2 - .05, top / 2, -.05, .1, top, .06); box("trim", c + dw / 2 + .05, top / 2, -.05, .1, top, .06); box("trim", c, top + .06, -.05, dw + .3, .13, .07);
       for (let j = 0; j < 5; j++) box("door", c - dw / 2 + dw * (j + .5) / 5, .64, 0, dw / 5 - .012, 1.16, .05); box("trim", c, .14, -.04, dw - .02, .12, .03); box("trim", c, 1.15, -.04, dw - .02, .12, .03); F.bar("trim", c - dw / 2 + .08, .18, -.04, c + dw / 2 - .08, 1.12, -.04, .03, .1); box("iron", c, 1.235, 0, dw, .02, .08);      // (iron on the edge: they chew)
       const s = i % 2 ? 1 : -1, ox = c + s * (dw + .1); for (let j = 0; j < 5; j++) box("door", ox - dw / 2 + dw * (j + .5) / 5, 1.78, -.1, dw / 5 - .012, .98, .045); box("trim", ox, 1.36, -.135, dw - .02, .1, .03); box("trim", ox, 2.2, -.135, dw - .02, .1, .03); F.bar("trim", ox - s * (dw / 2 - .08), 1.42, -.135, ox + s * (dw / 2 - .08), 2.14, -.135, .03, .09);
-      F.rod(k === 3 ? "brass" : "iron", c + dw / 2 - .1, .96, -.07, c + dw / 2 + .1, .96, -.07, .012, 6); F.cyl("galv", b - .45, 1, D - .3, .17, .13, .3, 14, 0, 0, true); F.cyl("water", b - .45, 1.1, D - .3, .15, .15, .01, 12); K.hayrack(F, a + 1.1, D - .28, true);
+      F.rod(k === 3 ? "brass" : "iron", c + dw / 2 - .1, .96, -.07, c + dw / 2 + .1, .96, -.07, .012, 6); F.cyl("galv", b - .45, 1, D - .3, .17, .13, .3, 14, 0, 0, true); F.cyl("water", b - .45, 1.1, D - .3, .15, .15, .01, 12); K.hayrack(F, a + 1.1, D - .46, true, true);
       const r = [(i % 4) * 256, Math.floor(i / 4) * 80, 256, 80]; R.push(r); box(k === 3 ? "brass" : "trim", c, top + .3, -.06, .82, .27, .03); B.quad(c, top + .3, -.079, .78, .24, PI, r); const q = F.w(c, 0), h = F.w(c, .92), g0 = F.w(c, -2.2); H.stalls.push({ H, i, x: q[0], z: q[1], y: at.y + 1.45, ay: at.y + 1.7, ar: .8, hx: h[0], hz: h[1], out: { x: g0[0], z: g0[1] }, r });
       if (k === 3) { F.rod("brass", a + .02, 2.42, -.08, a + .02, 2.5, -.26, .012, 5); F.cyl("lamp", a + .02, 2.34, -.26, .05, .06, .13, 8); F.cyl("brass", a + .02, 2.43, -.26, .03, .09, .05, 8); }
     }
@@ -131,7 +137,8 @@
     }
     // ---- the paddock: rails on three sides, a gate, water, bales by the wall
     const e = -PORCH - at.run, W1 = x1 - .1, W0 = x0 + .1; K.rails(F, W0, -PORCH, W0, e); K.rails(F, W1, -PORCH, W1, e, { side: -1 }); K.rails(F, W0, e, W1 - 3.1, e, { side: -1 }); K.gate(F, W1 - 3, e, W1 - .1, e); if (at.run > 4) K.tank(F, W0 + 1.1, e + 1.1, .7); if (T) K.bales(F, x0 + .55, -.45, 1, 2, 1, true);
-    const grp = F.finish(M, { straw: false, water: false, lamp: false }); grp.name = "home stable"; grp.userData.dynamic = true; const land = K.ground(o.root, F, [{ x0: x0 - .2, x1: x1 + .2, z0: e - .3, z1: -PORCH + .1, hex: CBZ.FRONTIER ? 0x4c3822 : 0x45341f, y: .03 }]); grp.add(land); H.board = B.mesh(0); grp.add(H.board); grp.updateMatrixWorld(true); H.grp = grp; H.cx = at.x; H.cz = at.z; weed(H); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); return H;
+    F.plat(x0, x1, e, -PORCH, .035); F.plat(x0, x1, -PORCH, D, .08);
+    const grp = F.finish(M, { straw: false, water: false, lamp: false }); grp.name = "home stable"; grp.userData.dynamic = true; const land = K.ground(o.root, F, [{ x0: x0 - .2, x1: x1 + .2, z0: e - .3, z1: -PORCH + .65, hex: CBZ.FRONTIER ? 0x4c3822 : 0x45341f, y: .03 }]); grp.add(land); H.board = B.mesh(0); grp.add(H.board); grp.updateMatrixWorld(true); H.grp = grp; H.cx = at.x; H.cz = at.z; weed(H); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); return H;
   }
   function cupola(F, RY, RZ) {
     F.box("trim", 0, RY + .3, RZ, 1.3, .8, 1.3); for (const s of [-1, 1]) { for (let i = 0; i < 5; i++) { F.box("wall", s * .66, RY + .12 + i * .12, RZ, .02, .05, .9); F.box("wall", 0, RY + .12 + i * .12, RZ + s * .66, .9, .05, .02); } } const G = new THREE.ConeGeometry(1.15, .75, 4, 1); G.rotateY(PI / 4); G.translate(0, RY + 1.07, RZ); F.put("roofS", G); vane(F, 0, RY + 1.4, RZ, .8);
@@ -207,10 +214,11 @@
   const choices = (lot) => { const L = []; if (!lot || lot.demolished || !(lot.isLandParcel || lot.survey || lot.outskirtsId || lot.metroHome || (lot.building && lot.building.home))) return L; for (let i = levelOf(lot) + 1; i <= 3; i++) { const at = planFor(lot, i); if (at && !L.some((q) => q.at.n === at.n && i < 3)) L.push({ i, at, cost: priceOf(lot, i) }); } return L; };
   // the address post's panel (city/plots.js), and the same on the deed in the phone (city/phone_apps.js)
   function section(plot) {
-    const lot = plot.lot, k = lot ? levelOf(lot) : 0, tell = (r) => note(r.msg, 3), rows = choices(lot).map((q) => ({ text: KINDS[q.i].name + ", " + q.at.n + " horses", buttons: [{ label: "Build " + usd(q.cost), onClick: () => tell(order(plot, q.i)) }] }));
+    const lot = plot.lot, k = lot ? levelOf(lot) : 0, tell = (r) => note(r.msg, 3), rows = choices(lot).map((q) => ({ text: KINDS[q.i].name + ", " + q.at.n + " horses" + wet(q), buttons: [{ label: "Build " + usd(q.cost), onClick: () => tell(order(plot, q.i)) }] }));
     if (k) rows.push({ text: KINDS[k].name, buttons: [{ label: "Take down", disabled: S.at(keyOf(lot)).length > 0, onClick: () => tell(down(plot)) }] }); return rows.length ? { title: "Stable", rows } : null;
   }
-  const deeds = (plot) => choices(plot.lot).map((q) => ({ label: KINDS[q.i].name + " for " + q.at.n + " horses (" + usd(q.cost) + ")", run: () => order(plot, q.i) }));
+  const wet = (q) => (q.at.pools && q.at.pools.length ? ", where the pool is" : "");
+  const deeds = (plot) => choices(plot.lot).map((q) => ({ label: KINDS[q.i].name + ", " + q.at.n + " horses" + wet(q) + " (" + usd(q.cost) + ")", run: () => order(plot, q.i) }));
 
   /* ---- AT A STALL DOOR -------------------------------------------------------------- */
   let wired = false;

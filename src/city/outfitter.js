@@ -96,11 +96,11 @@
     for (let y = .25; y < hb - .1; y += .3) F.box("boards", lo + (side > 0 ? .1 : -.1), y, (z0 + z1) / 2, .03, .27, z1 - z0); F.solid(lo - .15, lo + .15, z0, z1, 0, hb);
   }
   // a rack with hay in it, against whatever is at its back
-  function hayrack(F, x, z, along) {
+  function hayrack(F, x, z, along, wall) {
     const X = along ? 1 : 0, L = 1.7; for (const s of [-1, 1]) for (let i = 0; i < 11; i++) { const d = -L / 2 + L * i / 10; F.rod("timber", x + (X ? d : s * .06), .62, z + (X ? s * .06 : d), x + (X ? d : s * .34), 1.32, z + (X ? s * .34 : d), .013, 5); }
     for (const s of [-1, 1]) { F.box("timber", x + (X ? 0 : s * .34), 1.34, z + (X ? s * .34 : 0), X ? L + .1 : .05, .07, X ? .05 : L + .1); F.box("timber", x + (X ? s * (L / 2) : 0), .66, z + (X ? 0 : s * (L / 2)), X ? .07 : .3, 1.32, X ? .3 : .07); }
     for (let i = 0; i < 22; i++) { const d = (hash(i, x) - .5) * (L - .2), y = .85 + .55 * hash(i, z + 2), o = (hash(i, 9) - .5) * .5 * (y - .5); F.box(i % 3 ? "hay" : "hayDk", x + (X ? d : o), y, z + (X ? o : d), .34, .16, .3, hash(i, 4) * 3, hash(i, 5) - .5, hash(i, 6) - .5); }
-    for (let i = 0; i < 12; i++) F.box("hay", x + (hash(i, 31) - .5) * 2.2, .055, z + (hash(i, 32) - .5) * 2, .4, .02, .24, hash(i, 33) * 3);
+    for (let i = 0; i < 12; i++) F.box("hay", x + (hash(i, 31) - .5) * 2.2, .055, z + (wall ? .2 - hash(i, 32) * 1.3 : (hash(i, 32) - .5) * 2), .4, .02, .24, hash(i, 33) * 3);
     F.solid(x - (X ? L / 2 : .3), x + (X ? L / 2 : .3), z - (X ? .3 : L / 2), z + (X ? .3 : L / 2), 0, 1.4);
   }
   // a round stock tank, full
