@@ -97,7 +97,8 @@
   function syncNow() {
     if (!CBZ.game || CBZ.game.mode !== "escape") return false;
     let changed = false;
-    const playerId = CBZ.player && CBZ.player.role === "cop" || CBZ.prisonUniform && CBZ.prisonUniform.on() ? "corrections" : "inmate";
+    const story = CBZ.prisonStory && CBZ.prisonStory.wear;               // (his own clothes, on the way in and on the way out)
+    const playerId = CBZ.player && CBZ.player.role === "cop" || CBZ.prisonUniform && CBZ.prisonUniform.on() ? "corrections" : story || "inmate";
     const guest = CBZ.jailHost && CBZ.jailHost.guest && CBZ.jailHost.guest();      // (in his own, or in the uniform he took)
     if (!guest || playerId === "corrections") changed = dressChar(CBZ.playerChar, playerId) || changed;
     const guards = CBZ.guards || [];
@@ -113,6 +114,7 @@
     return changed;
   }
   CBZ.prisonOutfitSyncNow = syncNow;
+  CBZ.prisonDressChar = dressChar;       // (systems/prisonstory.js dresses its own cast)
 
   // New reinforcements/crowd promotions can appear after boot; a throttled pass
   // adopts only unmarked rigs. The actual per-frame clothing repair remains the
@@ -151,7 +153,7 @@
     return n;
   }
   function expectedFor(actor, kind) {
-    if (kind === "player") return actor && actor.role === "cop" ? "corrections" : "inmate";
+    if (kind === "player") return actor && actor.role === "cop" ? "corrections" : CBZ.prisonStory && CBZ.prisonStory.wear || "inmate";
     if (kind === "guard") return guardFit(actor);
     return npcFit(actor);
   }

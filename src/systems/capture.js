@@ -188,6 +188,7 @@
     return true;
   }
   CBZ.releasePlayerCell = releasePlayerCell;
+  CBZ.prisonLandInCell = landInCell;     // (systems/prisonstory.js: brought back to it)
 
   // ---- watch-tower armed response (telegraphed, escalating) ----
   let towerSeq = 0;        // 0 idle, 1 warning shots, 2 final volley, 3 firing on you
@@ -2038,7 +2039,7 @@
     // 4. the day goes on once the confinement has let him out
     if (intakeStep >= 4 && confineT <= 0) intakeT = -1;
   }
-  CBZ.prisonIntakeActive = function () { return intakeT >= 0; };
+  CBZ.prisonIntakeActive = function () { return intakeT >= 0 || !!(CBZ.prisonStory && CBZ.prisonStory.custody()); };
 
   /* BAIL ON THE INMATE PHONES. A man Gang City sent here with a bail set
      (g.jailBail, consumed from the booking by state.js) can make the call

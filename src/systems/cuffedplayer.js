@@ -54,7 +54,14 @@
   C.PITCH_UP = 1.0;       // rad: a cuffed man can still look round, not straight up/down
   C.PITCH_DOWN = -0.95;
 
+  // IN TRANSPORT CHAINS (systems/prisonstory.js S.chain): cuffed in FRONT to a
+  // belly chain, irons on the legs. No gun, no fist, no door; but the hands can
+  // still lie on what is put in front of them (a wall, a form), so a verb
+  // pinned on a thing is still his, and the step is what a foot of chain allows.
+  C.chains = false;
+  C.SHUFFLE = 0.42;       // x the free walk
   C.on = function () {
+    if (C.chains) return true;
     const A = CBZ.arrest;
     if (A && typeof A.playerCuffed === "function") { try { return !!A.playerCuffed(); } catch (e) { return false; } }
     const pc = CBZ.playerChar;
@@ -62,6 +69,7 @@
   };
   C.moveScale = function (cuffed, sprinting) {
     if (!cuffed) return 1;
+    if (C.chains) return sprinting ? C.SHUFFLE * 0.62 : C.SHUFFLE;   // (no run in leg irons)
     return sprinting ? C.SPRINT : C.WALK;
   };
   // the unsteady gait: a sideways fraction of the stride, bigger at a run
@@ -146,6 +154,7 @@
     if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA")) return;
     if (CBZ.cityMenuOpen || (CBZ.fullMap && CBZ.fullMap.active)) return;   // a map / a panel owns its own keys
     if (!C.handKey(e.key, CBZ.game.mode)) return;
+    if (C.chains && CBZ.prisonPromptShownFor && CBZ.prisonPromptShownFor(e.key)) return;   // (hands in front: the thing before him)
     e.preventDefault();
     e.stopImmediatePropagation();
   }, true);

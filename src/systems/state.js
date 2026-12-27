@@ -679,7 +679,9 @@
     g._arrestIntake = false;
     // a prison run that is NOT an arrest from Gang City is the plain escape game
     if (g.mode === "escape" && !arrestIntake) g._cityArrestRun = false;
-    if (!plainCitySandbox && !arrestIntake) CBZ.startIntro(introOpts);
+    // THE PRISON'S OWN OPENING (systems/prisonstory.js): a man's first run comes in on the bus
+    const broughtIn = g.mode === "escape" && !arrestIntake && !!(CBZ.prisonStory && CBZ.prisonStory.begin());
+    if (!plainCitySandbox && !arrestIntake && !broughtIn) CBZ.startIntro(introOpts);
     CBZ.requestLock();
   });
   CBZ.startRun = startRun;

@@ -85,7 +85,7 @@
   // CUFFED (CBZ.arrest.playerCuffed): every verb pinned on a thing is a hand
   // verb (a door handle, a lift button, a grille, a car door), so none of
   // them is offered and none fires. The pills simply are not there.
-  function cuffedNow() { return !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()); }
+  function cuffedNow() { return !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on() && !CBZ.cuffedPlayer.chains); }   // (chained in front his hands still reach)
   function fireAct(act) {
     if (cuffedNow()) return;
     if (String(act).charAt(0) === "@") {
