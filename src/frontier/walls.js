@@ -110,7 +110,8 @@
       for(const v of [.24,.72]){fill("rgba(20,14,9,.6)",0,v*S-2,S,16);fill("rgb(92,70,48)",0,v*S,S,11);}
     }
     const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;t.wrapT=THREE.ClampToEdgeWrapping;t.anisotropy=8;t.name="border wall "+k;return t;}
-  const mat=k=>MAT[k]||(MAT[k]=new THREE.MeshLambertMaterial({map:paint(k),vertexColors:true,name:"border wall "+k,side:k==="steel"?THREE.DoubleSide:THREE.FrontSide}));
+  // (it goes over the mountain, and breathes what the mountain does, land.js highAir: in the street's haze it ran up there as a white ribbon)
+  const mat=k=>{if(MAT[k])return MAT[k];const m=MAT[k]=new THREE.MeshLambertMaterial({map:paint(k),vertexColors:true,name:"border wall "+k,side:k==="steel"?THREE.DoubleSide:THREE.FrontSide});F.highAir?.(m,null,"border-wall");return m;};
   let WIRE=null;const wireMat=()=>{if(WIRE)return WIRE;const c=document.createElement("canvas");c.width=256;c.height=64;const x=c.getContext("2d");x.strokeStyle="#9a9c9b";x.lineWidth=3;for(let k=-1;k<9;k++){x.beginPath();x.ellipse(k*32+16,32,24,27,0,0,PI*2);x.stroke();}x.lineWidth=2;for(const y of [8,32,56]){x.beginPath();x.moveTo(0,y);x.lineTo(256,y);x.stroke();}
     const t=new THREE.CanvasTexture(c);t.wrapS=THREE.RepeatWrapping;return WIRE=new THREE.MeshLambertMaterial({map:t,alphaTest:.32,side:THREE.DoubleSide,name:"border wire"});};
   function maker(){
