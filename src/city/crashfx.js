@@ -1620,7 +1620,7 @@
           floorY: gy,
           nrm: wall && Math.abs(wall.y) < 0.7 ? wall : null,
           cone: o.elevated ? 0.22 : (isGrenade ? 0.42 : (isFiery ? 0.68 : 0.46)),
-          hot: isFiery ? (isFuel ? 0.72 : 0.58) : (isC4 ? 0.24 : 0.28),
+          hot: isFiery ? (isFuel ? 0.72 : 0.58) : isGrenade ? 0.03 : (isC4 ? 0.24 : 0.28),
         });
       }
       // Crisp streaking sparks & burning fragments

@@ -1691,7 +1691,7 @@
       }
       const u = cl.age[i] / cl.life[i];
       // the streak: what an open shutter sees of it
-      const st = cl.landed[i] ? 0 : 0.02;
+      const st = cl.landed[i] ? 0 : 0.012;
       const tx = cl.x[i] - cl.vx[i] * st, ty = cl.y[i] - cl.vy[i] * st, tz = cl.z[i] - cl.vz[i] * st;
       const a = 0.92 * (cl.landed[i] ? Math.min(1, (cl.life[i] - cl.age[i]) / 1.5) : 1 - u * u * u);
       const o = i * 12, c = i * 16, so = i * 8;

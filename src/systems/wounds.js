@@ -1012,10 +1012,19 @@
   // which box face did the hit come through? Split out of seat() so the bite
   // arc below can lay a whole tooth row on the SAME face without re-deriving it
   // per tooth (and without any risk of two teeth snapping to different faces).
+  // half of how wide, high and deep a part is, and its middle: the box it was built to, or the one round its points (a hand, a shoe)
+  const _bx = { x: 0, y: 0, z: 0, cx: 0, cy: 0, cz: 0 };
+  function boxOf(part) {
+    const g = part.geometry, p = g.parameters;
+    if (p && p.width > 0 && p.height > 0) { _bx.x = p.width * 0.5; _bx.y = p.height * 0.5; _bx.z = (p.depth || p.width) * 0.5; _bx.cx = _bx.cy = _bx.cz = 0; return _bx; }
+    if (!g.boundingBox) g.computeBoundingBox();
+    const a = g.boundingBox.min, b = g.boundingBox.max;
+    _bx.x = (b.x - a.x) * 0.5; _bx.y = (b.y - a.y) * 0.5; _bx.z = (b.z - a.z) * 0.5;
+    _bx.cx = (a.x + b.x) * 0.5; _bx.cy = (a.y + b.y) * 0.5; _bx.cz = (a.z + b.z) * 0.5;
+    return _bx;
+  }
   function faceAxis(part, lp) {
-    const prm = part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
-    const rx = Math.abs(lp.x) / hx, ry = Math.abs(lp.y) / hy, rz = Math.abs(lp.z) / hz;
+    const B = boxOf(part), rx = Math.abs(lp.x - B.cx) / B.x, ry = Math.abs(lp.y - B.cy) / B.y, rz = Math.abs(lp.z - B.cz) / B.z;
     if (rx > rz + 0.02 && rx > ry) return "x";
     if (ry > rz + 0.02 && ry > rx) return "y";
     return "z";                                   // front/back wins ties
@@ -1035,11 +1044,8 @@
         return Math.min(ax === "x" ? lh.hz : lh.hx, lb.hy);
       }
     }
-    const prm = part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
-    if (ax === "x") return Math.min(hz, hy);
-    if (ax === "y") return Math.min(hx, hz);
-    return Math.min(hx, hy);
+    const B = boxOf(part);
+    return ax === "x" ? Math.min(B.z, B.y) : ax === "y" ? Math.min(B.x, B.z) : Math.min(B.x, B.y);
   }
   // THE CLAMP. A decal's true outer radius (its scale times its geometry's own
   // wobble) may never reach the half-span of the face it sits on, so its
@@ -1062,13 +1068,11 @@
   // disc centred near the edge overhang by its own radius — half the reason a
   // head wound read as a sticker pasted over the face).
   function seat(m, part, lp, proud, spinOverride, axOverride, padR) {
-    const prm = part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
-    const ax = axOverride || faceAxis(part, lp);
+    const ax = axOverride || faceAxis(part, lp), B = boxOf(part), hx = B.x, hy = B.y, hz = B.z;
     const pad = padR || 0;
-    const cl = (v, h) => {
+    const cl = (v, h, c) => {
       const lim = Math.max(0, Math.min(h * 0.78, h - pad));
-      return Math.max(-lim, Math.min(lim, v));
+      return c + Math.max(-lim, Math.min(lim, v - c));
     };
     const spin = spinOverride != null ? spinOverride : Math.random() * 6.28;   // decal spin in its own plane
     // A LOFTED LIMB (entities/character.js LIMBS) is round, not a box: the
@@ -1080,7 +1084,7 @@
     const lyLimb = lb
       ? Math.max(lb.min + Math.min(lb.hy * 0.45, Math.max(0.010, pad * 0.65)),
           Math.min(lb.max - Math.min(lb.hy * 0.45, Math.max(0.010, pad * 0.65)), lp.y))
-      : cl(lp.y, hy);
+      : cl(lp.y, hy, B.cy);
     const lh = (lb || ax !== "y") && CBZ.humanLimbHalfAt ? CBZ.humanLimbHalfAt(part.geometry, lyLimb) : null;
     if (lh) {
       let dx = lp.x, dz = lp.z - lh.cz;
@@ -1094,16 +1098,16 @@
       return;
     }
     if (ax === "x") {
-      const s = lp.x >= 0 ? 1 : -1;
-      m.position.set(s * (hx + proud), cl(lp.y, hy), cl(lp.z, hz));
+      const s = lp.x >= B.cx ? 1 : -1;
+      m.position.set(B.cx + s * (hx + proud), cl(lp.y, hy, B.cy), cl(lp.z, hz, B.cz));
       m.rotation.set(0, s * Math.PI / 2, spin);
     } else if (ax === "y") {
-      const s = lp.y >= 0 ? 1 : -1;
-      m.position.set(cl(lp.x, hx), s * (hy + proud), cl(lp.z, hz));
+      const s = lp.y >= B.cy ? 1 : -1;
+      m.position.set(cl(lp.x, hx, B.cx), B.cy + s * (hy + proud), cl(lp.z, hz, B.cz));
       m.rotation.set(s > 0 ? -Math.PI / 2 : Math.PI / 2, 0, spin);
     } else {
-      const s = lp.z >= 0 ? 1 : -1;
-      m.position.set(cl(lp.x, hx), cl(lp.y, hy), s * (hz + proud));
+      const s = lp.z >= B.cz ? 1 : -1;
+      m.position.set(cl(lp.x, hx, B.cx), cl(lp.y, hy, B.cy), B.cz + s * (hz + proud));
       m.rotation.set(0, s > 0 ? 0 : Math.PI, spin);
     }
   }
@@ -1213,6 +1217,9 @@
   // o (optional): { spin, len } a ring laid ALONG something (a slit, len its half
   // length); { spin, kx, ky } an oval one.
   function spawnRing(actor, part, lp, ax, holeR, pad, o) {
+    // (a hand has no cloth to soak and no flat side: it bleeds all over itself)
+    const P = actor.char && actor.char.parts;
+    if (P) for (const k of ["la", "ra"]) if (P[k] && P[k].userData.cap === part) { CBZ.bloodHand(actor.char, k[0]); return null; }
     const m = meshFor(actor);
     const geo = G_RING[(Math.random() * 3) | 0];
     m.geometry = geo;
@@ -1235,8 +1242,7 @@
     const round = !!(lb && CBZ.humanLimbHalfAt && CBZ.humanLimbHalfAt(part.geometry, m.position.y));
     const soakCap = Math.max(Math.max(gx, gy), Math.min(capR(geo, mh, round ? 0.72 : 0.9), fitR(geo, mh, mh)));
     // ...and how far DOWN it may run on a man who is up: the real segment height
-    const prm = part.geometry.parameters || {};
-    const hy = lb ? lb.hy : (prm.height || 0.9) * 0.5;
+    const hy = lb ? lb.hy : boxOf(part).y;
     const soakCapV = ax === "y" && !lb ? soakCap : Math.max(soakCap, (hy * (lb ? 0.88 : 0.96)) / ((geo && geo._maxR) || 1));
     const rec = { m, actor, age: 0, kind: "ring", dried: true, part, ax, baseGeo: geo, kx: gx, ky: gy, soakCap, soakCapV,
       p0: m.position.clone(), q0: m.quaternion.clone(), soakR: 0, pair: null };
@@ -1329,19 +1335,17 @@
     if (upright) m.position.addScaledVector(_sw, Math.max(0, ev - L * Math.abs(dy) - b) * 0.85);
     m.scale.set(rx, ry, 1);
     // kept on the segment / face it is on
-    const lb = limbYBounds(part);
-    const prm = part.geometry && part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
+    const lb = limbYBounds(part), B = boxOf(part);
     const P = m.position, mr = (m.geometry && m.geometry._maxR) || 1;
     const rv = ev * mr * 0.8, rh = eh * mr * 0.8;
-    const cl = (v, h, r) => { const lim = Math.max(0, h - r); return Math.max(-lim, Math.min(lim, v)); };
+    const cl = (v, h, r, c) => { const lim = Math.max(0, h - r); return c + Math.max(-lim, Math.min(lim, v - c)); };
     if (lb) {
       const mY = Math.min(lb.hy * 0.65, Math.max(0.010, upright ? rv * 0.75 : rh * 0.75));
       P.y = Math.max(lb.min + mY, Math.min(lb.max - mY, P.y));
     } else {
-      if (best.ax !== "x") P.x = cl(P.x, hx, rh);
-      if (best.ax !== "y") P.y = cl(P.y, hy, upright ? rv : rh);
-      if (best.ax !== "z") P.z = cl(P.z, hz, rh);
+      if (best.ax !== "x") P.x = cl(P.x, B.x, rh, B.cx);
+      if (best.ax !== "y") P.y = cl(P.y, B.y, upright ? rv : rh, B.cy);
+      if (best.ax !== "z") P.z = cl(P.z, B.z, rh, B.cz);
     }
     // Re-hug the real curved torso/limb surface after sliding downward, and on
     // lofted limbs conformally wrap every vertex onto the curved arm/leg mesh.
@@ -1463,14 +1467,13 @@
   // notion of front/back/side.
   const _ex = { ax: "z", x: 0, y: 0, z: 0, t: 0 };
   function boxExit(part, lp, dl) {
-    const prm = part.geometry.parameters || {};
-    const h = { x: (prm.width || 0.6) * 0.5, y: (prm.height || 0.9) * 0.5, z: (prm.depth || 0.45) * 0.5 };
+    const h = boxOf(part), C = [h.cx, h.cy, h.cz];
     const A = ["x", "y", "z"];
     let bt = Infinity, ba = null;
     for (let i = 0; i < 3; i++) {
       const a = A[i], d = dl[a];
       if (Math.abs(d) < 1e-5) continue;
-      const t = ((d > 0 ? h[a] : -h[a]) - lp[a]) / d;
+      const t = (C[i] + (d > 0 ? h[a] : -h[a]) - lp[a]) / d;
       if (t > 1e-4 && t < bt) { bt = t; ba = a; }
     }
     if (!ba) return null;

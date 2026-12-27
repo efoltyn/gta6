@@ -22,10 +22,10 @@ CBZ.lab.kit("windscreen", {
     "src/city/crashdeform.js", "src/city/carseats.js", "src/city/crashcabin.js", "src/systems/childsafe.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "body", "bodyFall", "vitals", "gore", "bodyWound", "carSeats", "carSeatFit", "carGlass", "carDents"],
   params: { speed: 16, belt: 0, pass: 1, hp: 100, wall: 0.92, model: "Bison Vista" },
-  // cameras that go with the man: the driver (round behind him as he gets away from the block, so it stays in the picture), the walker
+  // cameras that go with the man, and swing round as he gets away from the block or the car, so that it stays in the picture
   cams: {
     driver: function (W, c) { const p = W.at0(W.man, 0.4), k = Math.max(0, Math.min(1, (p.z - 5) / 11)), a = 0.9 - 0.5 * k, r = 5.8 + 1.6 * k; W.look(c, p, r * Math.sin(a), 1.5, r * Math.cos(a), 0.25); },
-    walker: function (W, c) { W.look(c, W.at0(W.walker, 0), 5.5, 1.35, 2.9, 0.2); },
+    walker: function (W, c) { const p = W.at0(W.walker, 0), k = Math.max(0, Math.min(1, (p.z - W.car.pos.z - 3) / 5)), a = 1.08 - 0.62 * k, r = 6.2 + 1.2 * k; W.look(c, p, r * Math.sin(a), 1.35 + 0.35 * k, r * Math.cos(a), 0.2); },
   },
   // tools/lab/run.mjs --films windscreen
   films: {

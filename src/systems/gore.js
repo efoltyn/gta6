@@ -591,7 +591,7 @@
     "  float n1 = texture2D(uMap, vG.xy * 0.42).b - 0.5, n2 = texture2D(uMap, vG.xy * 1.9 + 0.37).b - 0.5, n3 = texture2D(uMap, vG.xy * 6.3 + 0.71).b - 0.5;",
     // nobody is dragged along a ruler: a smear wanders over its ground, swells and thins (it is drawn narrower for it)
     "  float lu = (vUv.x - vB.x) * 8.0 - 1.0;",
-    "  vec2 at = vUv + vec2(vB.y * 0.125 * (clamp(lu * (1.45 + 1.5 * n2) + 1.1 * n1 + 0.8 * n2, -0.98, 0.98) - lu), 0.0);",
+    "  vec2 at = vUv + vec2(vB.y * 0.125 * (clamp(lu * (1.6 + 1.2 * n2) + 0.7 * n1 + 0.6 * n2, -0.98, 0.98) - lu), 0.0);",
     "  vec4 t = texture2D(uMap, at);",
     "  float gx = texture2D(uMap, at + vec2(1.0 / 256.0, 0.0)).r - t.r;",
     "  float gy = texture2D(uMap, at + vec2(0.0, 1.0 / 256.0)).r - t.r;",
@@ -2264,9 +2264,11 @@
          the floor, a wall face, a frame, a top, an underside, sized by the
          drop and its impact speed, stretched by its impact angle, tail
          pointing the way it was going.
-       * MIST is a soft gaussian puff thrown down the shot line, dragged to a
-         stop in centimetres and gone in 0.2-0.4 s. Gunshots only. A puff
-         that reaches a surface stops at it and leaves a fine speckle.
+       * MIST is thrown down the shot line, dragged to a stop within a metre
+         and gone in 0.2-0.4 s. Each puff is drawn from the hole to where it
+         has got to, narrow behind and wide in front, and tears into shreds
+         as it ages. A puff that reaches a surface stops at it and leaves a
+         fine speckle.
        * A JET (an opened artery's beat, A WOUND BLEEDS) is a run of drops
          left in one beat; each drop's streak is stretched to meet the next
          (trail0), so it reads as one stream, and the stretch relaxes over
@@ -2378,10 +2380,11 @@
         vertexShader: [
           "attribute vec4 iPos;",    // xyz where the drop IS, w radius (m)
           "attribute vec4 iVel;",    // xyz velocity (m/s), w seconds of it to draw behind (shutter)
-          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1..2 mist: the rest is which cloud it is)
+          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1..2 mist: which of 32 clouds it is, and between two of them its age)
           "uniform float uPx;",      // one pixel, in NDC-y units
-          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
+          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK; varying float vAge;",
           "void main() {",
+          "  float cl = max(0.0, iMisc.y - 1.0) * 32.0; vAge = fract(cl);",
           "  vec4 vh = modelViewMatrix * vec4(iPos.xyz, 1.0);",
           "  vec4 vt = modelViewMatrix * vec4(iPos.xyz - iVel.xyz * iVel.w, 1.0);",
           "  if (vh.z > -0.06) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); vA = 0.0; vQ = vec2(9.0); vLen = 0.0; vK = 0.0; return; }",
@@ -2411,7 +2414,7 @@
           "  float smear = clamp(2.0 * rad / (L + 2.0 * rad), 0.6, 1.0);",
           "  float far = 1.0 - smoothstep(45.0, 70.0, -vh.z);",
           "  vA = iMisc.x * far * (iMisc.y > 0.5 ? 1.0 : cov * smear);",
-          "  vK = iMisc.y;",
+          "  vK = iMisc.y > 0.5 ? 1.0 + floor(cl) / 32.0 : 0.0;",
           // (a cloud the lens is inside of is not drawn over the whole view)
           "  if (vK > 0.5) vA *= smoothstep(0.35, 1.3, -vh.z);",
           "  float w = mix(ct.w, ch.w, along);",
@@ -2422,12 +2425,12 @@
         ].join("\n"),
         fragmentShader: [
           "uniform sampler2D uMap; uniform vec3 kDrop; uniform vec3 kMist;",
-          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
+          "varying vec2 vQ; varying float vLen; varying float vA; varying float vK; varying float vAge;",
           "void main() {",
           // distance to the streak's axis segment, in radii: 0 on it, 1 at the rim
           "  float d = length(vec2(vQ.x, vQ.y - clamp(vQ.y, 0.0, vLen)));",
-          "  vec2 at = vec2(fract(vK * 7.13), fract(vK * 3.71));",
-          "  float n = texture2D(uMap, vQ * 0.052 + at).b, m = texture2D(uMap, vQ * 0.13 + at.yx).b;",
+          "  vec2 at = vec2(fract(vK * 7.13), fract(vK * 3.71)), g = vQ * vec2(1.0, 1.0 / (1.0 + 0.7 * vLen));",   // (drawn out along its flight)
+          "  float n = texture2D(uMap, g * 0.052 + at).b, m = texture2D(uMap, g * 0.13 + at.yx).b;",
           "  float c; vec3 K;",
           "  if (vK < 0.5) {",
           "    c = 1.0 - smoothstep(0.55, 1.0, d);",
@@ -2435,10 +2438,12 @@
           "    c *= vLen > 0.01 ? 0.6 + 0.4 * clamp(vQ.y / vLen, 0.0, 1.0) : 1.0;",
           "    K = kDrop;",
           "  } else {",
-          // a cloud has holes and rags in it, and no rim
-          "    float w = texture2D(uMap, vQ * 0.31 + at).b;",
-          "    float e = max(0.0, 1.0 - d * (0.80 + 0.9 * (0.5 - n) + 0.55 * (0.5 - m))) * (1.0 - smoothstep(0.55, 0.98, d));",
-          "    c = e * e * (0.06 + 2.1 * smoothstep(0.30, 0.78, n * 0.40 + m * 0.34 + w * 0.26 + e * 0.12));",
+          // a cloud has holes and rags in it, and no rim; it is thickest at the hole it came from,
+          // and the older it is the more of it is holes
+          "    float w = texture2D(uMap, g * 0.31 + at).b;",
+          "    float far = clamp((vQ.y + 1.0) / (vLen + 1.0), 0.0, 1.0); d /= mix(0.42, 1.0, far);",
+          "    float e = max(0.0, 1.0 - d * (0.80 + 1.3 * (0.5 - n) + 1.1 * (0.5 - m) + 0.7 * (0.5 - w))) * (1.0 - smoothstep(0.5, 0.98, d));",
+          "    c = e * mix(1.0, 0.55, far) * (0.04 * (1.0 - vAge) + 1.7 * smoothstep(0.36 + 0.22 * vAge, 0.74 - 0.02 * vAge, n * 0.32 + m * 0.34 + w * 0.34 + e * 0.14));",
           "    K = kMist;",
           "  }",
           "  c *= vA;",
@@ -2542,7 +2547,8 @@
     ATR[i] = 0; ABRK[i] = 0; AKIND[i] = 1; AMARK[i] = 0; AMG[i] = 0; AMK[i] = 1; AVV[i] = -1; AVG[i] = 0;
     // swept like a drop while it still moves: aerosol that reaches a wall
     // stops there (mistStop) instead of drifting through it
-    AFL[i] = Math.random(); AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
+    AFL[i] = Math.random(); AFX[i] = x; AFT[i] = y; AFZ[i] = z; ASEA[i] = 0;            // (where it left the hole)
+     APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
     AIR_AUDIT.mist++;
     return i;
   }
@@ -2889,8 +2895,8 @@
     const big = (head ? 1.3 : 1) * (pop ? 1.35 : 1) * (0.7 + 0.35 * Math.min(1.4, amt));
     const nXM = lod < 0.35 ? 2 : Math.round((5 + 3 * Math.min(1.4, amt) + (head ? 3 : 0) + (pop ? 4 : 0)) * (lod < 1 ? 0.6 : 1));
     for (let i = 0; i < nXM; i++) {
-      // the first of them hang at the hole, the last go farthest down the line
-      const q = (i + Math.random()) / nXM, sp = 0.8 + 11 * q * q, v = gcone(dx, dy + 0.03, dz, 0.13 + 0.1 * (1 - q));
+      // a fan: the widest go least far, the last go farthest down the line
+      const q = (i + Math.random()) / nXM, sp = 3 + 10 * q * q, v = gcone(dx, dy + 0.03, dz, 0.16 + 0.26 * (1 - q));
       airMist(ex, ey, ez, v.x * sp, v.y * sp, v.z * sp,
         0.02, (0.075 + 0.1 * q + Math.random() * 0.05) * big, 0.2 + Math.random() * 0.34, (0.42 - 0.2 * q) * (head ? 1.15 : 1));
     }
@@ -3241,9 +3247,9 @@
       if (AKIND[i] === 1) {
         const f = t / AL[i], q = 1 - f;
         ap[o + 3] = AR[i] + (AS1[i] - AR[i]) * (1 - q * q * q);   // opens fast, then hangs
-        av[o + 3] = 0.035;                                         // smeared a little down its flight
+        av[o] = AX[i] - AFX[i]; av[o + 1] = AY[i] - AFT[i]; av[o + 2] = AZ[i] - AFZ[i]; av[o + 3] = 0.72;   // from near the hole to where it is
         am[o2] = AA[i] * q * Math.sqrt(q) * (t < 0.03 ? t / 0.03 : 1);
-        am[o2 + 1] = 1 + AFL[i] * 0.99;                            // which cloud it is
+        am[o2 + 1] = 1 + (Math.floor(AFL[i] * 32) + Math.min(0.97, f)) / 32;
       } else {
         let tr = airShutter;
         // a stream drop holds its full stretch (joined to the next) for the
@@ -3595,10 +3601,11 @@
       // straight on, it is one long mark and not a row of short ones
       const X = q ? w.x - q.x0 : 0, Z = q ? w.z - q.z0 : 0, L = Math.hypot(X, Z);
       if (q && q.rec.slot >= 0 && Math.abs(q.fy - fy) < 0.03 && L > q.L && L < 1.1 && (X * q.dx + Z * q.dz) / L > 0.985 && (mx * q.dx + mz * q.dz) / l > 0.95) {
-        q.L = L; q.dx = X / L; q.dz = Z / L; drawOut(q.rec, (w.x + q.x0) / 2, (w.z + q.z0) / 2, q.w, L + 0.16, q.dx, q.dz);
+        q.L = L; q.dx = X / L; q.dz = Z / L; drawOut(q.rec, (w.x + q.x0) / 2, (w.z + q.z0) / 2, q.w, L * 1.4 + 0.16, q.dx, q.dz);
       } else {
         const wide = 0.14 + Math.random() * 0.09 + 0.14 * Math.min(1, w.out / 300);
-        const rec = layStain(x, z, CELL_WIPE, wide, l + 0.16, mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.2 + 0.6 * ink, thr: 0.08 + 0.55 * (1 - ink), alpha: 0.55 + 0.4 * ink, broken: 0.15 });
+        const rec = layStain(x, z, CELL_WIPE, wide, l * 1.4 + 0.16,      // (its ends fray over a third of it)
+          mx / l, mz / l, { growT: 0.05, grow0: 0.6, dryT: 26, thick: 0.2 + 0.6 * ink, thr: 0.08 + 0.55 * (1 - ink), alpha: 0.55 + 0.4 * ink, broken: 0.15 });
         w.run = rec ? { rec, x0: w.x - mx, z0: w.z - mz, L: l, dx: mx / l, dz: mz / l, w: wide, fy } : null;
       }
     } finally { seatY = sy0; seatSolid = ss0; }
