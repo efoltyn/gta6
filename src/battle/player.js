@@ -309,7 +309,7 @@ function youMoveDir(I) {
 function youRange(u) {
   if (u.vehicle) { const W = vehYouSeatWeapon(u); return Math.min(700, (W && W.w.range) || 400); }
   if (u.beast) return Math.max(22, (u.reach || 2) * 7);
-  if (u.fists) return 16;
+  if (u.fists || u.steel) return 16;
   return u.launcher ? 95 : 175;
 }
 function youPick(u) {
@@ -632,6 +632,8 @@ function stepYouMan(m, sdt) {
   if (t && (m.fists ? td < 3.6 : (I.atk && td < youRange(m)))) face = Math.atan2(t.pos.x - m.pos.x, t.pos.z - m.pos.z);
   m.yaw = turnTo(m.yaw, face, sdt * 16);
   m.group.rotation.y = m.yaw;
+  // (one of the line of battle: his spear and his sword, src/battle/legion.js)
+  if (m.steel && CBZ.warLegion && CBZ.warLegion.yours(m, I, sdt, YOU.yaw, YOU.pitch)) return;
   const melee = CBZ.melee && CBZ.melee.drive;
   if (m.fists) {
     if (melee) { youMelee(m, I.atk, ax, az, I.run, sdt, null); return; }

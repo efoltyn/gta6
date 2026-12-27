@@ -69,6 +69,19 @@ function warEvent(kind, d) {
     }
   }
 }
+/* WHAT IT COST: a flag a column, and how many of them are on their feet, hurt, taken, dead. The
+   medics and the men with prisoners are still at it, so it is counted again while the card is up. */
+let tollT = 0, tollKey = "";
+function endToll(dt) {
+  const t = el("endToll");
+  if (!t || !MASS.on || bench || !(SIDES.red && SIDES.blue && SIDES.red.title && SIDES.blue.title) || (dt && (tollT -= dt) > 0)) return;
+  tollT = 1;
+  const O = MASS.toll(), a = O.red, b = O.blue, key = [a.up, a.hurt, a.held, a.dead, a.ran, b.up, b.hurt, b.held, b.dead, b.ran].join();
+  if (key === tollKey) return;
+  tollKey = key;
+  const row = function (k, w) { return a[k] || b[k] ? "<b>" + a[k] + "</b><i>" + w + "</i><b>" + b[k] + "</b>" : ""; };
+  t.innerHTML = "<span>" + flagImg("red") + "</span><i></i><span>" + flagImg("blue") + "</span>" + row("up", "Standing") + row("hurt", "Wounded") + row("held", "Captured") + row("ran", "Fled") + row("dead", "Dead");
+}
 function endWar(won) {
   over = true;
   winner = won;
@@ -85,6 +98,7 @@ function endWar(won) {
     if (SERIES_AFTER.over && SERIES_AFTER.bo > 1) t += "     " + sideName(SERIES_AFTER.winner) + (sidePlural(SERIES_AFTER.winner) ? " TAKE" : " TAKES") + " THE SERIES";
     es.textContent = t;
   }
+  tollKey = ""; endToll(0);
   el("endAgain").textContent = SERIES_AFTER.bo > 1 && !SERIES_AFTER.over ? "NEXT ROUND" : "REMATCH";
   const loserTeam = won === "red" ? "blue" : won === "blue" ? "red" : null;
   el("endLoser").style.display = loserTeam ? "" : "none";

@@ -68,15 +68,18 @@ CBZ.npcwar.onBoot(function () {
 // fires as by that rifle ("L85A3" on the carbine row for the UK)
 function fillGuns(sel, cur, nation) {
   let h = "";
-  const R = nation && CBZ.countries ? CBZ.countries.rifle(nation) : null;
-  GUN_ORDER.forEach(function (id) {
+  const R = nation && CBZ.countries ? CBZ.countries.rifle(nation) : null, old = nation && CBZ.countries && CBZ.countries.ancient(nation);
+  if (!old && cur === "gladius") cur = R ? R.gun : "ak47";
+  // (an ancient army: what it carried, or nothing)
+  if (old) h += "<option value=\"" + old.sword + "\"" + (cur !== "fists" ? " selected" : "") + ">GLADIUS AND PILA</option>";
+  else GUN_ORDER.forEach(function (id) {
     const w = CBZ.weaponById && CBZ.weaponById(id);
     if (!w) return;
     const label = R && R.gun === id ? R.name : w.label;
     h += "<option value=\"" + id + "\"" + (cur === id ? " selected" : "") + ">" + label + "</option>";
   });
-  h += "<option value=\"mixed\"" + (cur === "mixed" ? " selected" : "") + ">MIXED RIFLES</option>";
-  h += "<option value=\"everything\"" + (cur === "everything" ? " selected" : "") + ">EVERYTHING</option>";
+  if (!old) h += "<option value=\"mixed\"" + (cur === "mixed" ? " selected" : "") + ">MIXED RIFLES</option>";
+  if (!old) h += "<option value=\"everything\"" + (cur === "everything" ? " selected" : "") + ">EVERYTHING</option>";
   h += "<option value=\"fists\"" + (cur === "fists" ? " selected" : "") + ">FISTS (UNARMED)</option>";
   sel.innerHTML = h;
 }

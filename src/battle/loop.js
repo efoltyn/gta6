@@ -205,6 +205,7 @@ function frame(dt) {
   whoT -= dt;
   if (whoT <= 0) { whoT = 0.1; if (started) stepWho(); }
   if (ctlIdleAt && performance.now() > ctlIdleAt) { ctlIdleAt = 0; el("ctl").classList.add("idle"); const lb = document.getElementById("lockBar"); if (lb) lb.classList.add("idle"); }
+  if (over) endToll(dt);
   winCheckT -= dt;
   if (winCheckT <= 0 && !over && !bench && spawnQueue.length === 0) {
     winCheckT = 0.5;

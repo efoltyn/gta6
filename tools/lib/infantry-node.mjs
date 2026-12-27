@@ -23,7 +23,7 @@ import { fileURLToPath } from "node:url";
 // NPCWAR_ROOT=<dir>: the game files of another tree (a before/after) under these tools
 const ROOT = process.env.NPCWAR_ROOT ? path.resolve(process.env.NPCWAR_ROOT) : path.dirname(path.dirname(path.dirname(fileURLToPath(import.meta.url))));
 const FILES = ["src/weapons/weapon-data.js", "src/weapons/ballistics.js", "src/systems/armour.js", "src/systems/brain.js",
-  "src/battle/core/store.js", "src/battle/core/countries.js", "src/battle/core/infantry.js"];
+  "src/battle/core/store.js", "src/battle/core/countries.js", "src/battle/core/human.js", "src/battle/core/infantry.js"].filter((f) => fs.existsSync(path.join(ROOT, f)));
 let SB = null;
 export function ctx() {
   if (SB) return SB;
