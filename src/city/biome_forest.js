@@ -157,6 +157,8 @@
       for (let i = 0; i < fpos.count; i++) {
         const wx = fpos.getX(i) + CX, wz = fpos.getZ(i) + CZ;
         const lakeD = Math.hypot(wx - LAKE_X, wz - LAKE_Z);
+        // (an estate lays its own lawns: the floor of the wood goes under them)
+        if (CBZ.mansionLand && CBZ.mansionLand(wx, wz, -0.5)) fpos.setY(i, -0.4);
         if (lakeD <= LAKE_R) {
           // A real basin exposes the ONE world-ocean mesh below. Keep every
           // underwater vertex beneath the lowest 0.355m swell so green ground
@@ -323,6 +325,7 @@
         if (d2(mx, mz, LAKE_X, LAKE_Z) < (LAKE_R + 2) * (LAKE_R + 2)) {
           px = nx; pz = nz; continue;
         }
+        if (CBZ.mansionLand && CBZ.mansionLand(mx, mz, len / 2 + 1)) { px = nx; pz = nz; continue; }        // (nor one through a garden)
         trailQuad(mx, mz, dx / len, dz / len, wid, len + 1.5);
         trailPts.push({ x: mx, z: mz });
         if (layout) {
@@ -533,6 +536,7 @@
       return sdf - (40 + 330 * n * n);
     }
     raggedEdge = function (x, z) {
+      if (CBZ.mansionLand && CBZ.mansionLand(x, z, 5)) return true;     // the wood ends at an estate's wall
       const d = woodInside(x, z);
       if (d >= 60) return false;
       if (d <= 0) return true;
@@ -1222,7 +1226,7 @@
       // A fallen trunk is large enough to be a landmark; it must respect the
       // same reserved clearings, trails, and tree claims as every other
       // generated object rather than clipping through them.
-      if (inClearing(x, z) || !claimNature(x, z, 6.5)) continue;
+      if (inClearing(x, z) || CBZ.mansionLand && CBZ.mansionLand(x, z, 7) || !claimNature(x, z, 6.5)) continue;
       const log = fallenLog(x, z, 5 + rng() * 5, 0.35 + rng() * 0.25, rng() * 6.28);
       // A 0.7-1.2 m trunk lying on the ground is over physics' 0.45 STEP_UP:
       // you climb over it, you do not walk through it. Its yaw is random,
