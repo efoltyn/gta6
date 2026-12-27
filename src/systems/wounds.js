@@ -255,8 +255,9 @@
     put(0, S[0][1]);
     let v = 1, maxR = 0;
     for (let s = 1; s < n; s++) for (let i = 0; i <= SEG; i++, v++) {
-      const j = i % SEG, a = j / SEG * Math.PI * 2; let o = fray[j] * 0.09;
+      const j = i % SEG, a = j / SEG * Math.PI * 2, up = Math.sin(a); let o = 0;
       for (let k = 0; k < 8; k++) o += 0.105 / Math.sqrt(k + 2) * Math.sin(a * (k + 2) + ph[k]);
+      o = fray[j] * 0.09 + (up > 0 ? o * (1 - 0.75 * up) - 0.3 * up * up : o);      // (+y is up: it hardly climbs)
       const r = S[s][0] * (1 + o * Math.pow(S[s][0], 0.7));
       pos[v * 3] = Math.cos(a) * r; pos[v * 3 + 1] = Math.sin(a) * r; if (r > maxR) maxR = r;
       put(v, S[s][1]);
@@ -564,6 +565,13 @@
   });
   MAT_CLOTH._shared = true; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_CLOTH);
   const MAT_RING = MAT_CLOTH.clone(); MAT_RING._shared = true; MAT_RING.polygonOffsetFactor = MAT_RING.polygonOffsetUnits = -1; if (CBZ.smokeAir) CBZ.smokeAir.own(MAT_RING);
+  /* The wet cloth lies ON the cloth: its corners are on the shirt, its
+     triangles are chords across the folds, and a fold stood dry out of the
+     middle of a wet chest. Every point is tested a centimetre nearer the eye
+     (along the line of sight: it stays where it is on the screen). */
+  const NEARER = "#include <project_vertex>\n  gl_Position = projectionMatrix * vec4( mvPosition.xyz * ( 1.0 - 0.011 / max( 0.05, length( mvPosition.xyz ) ) ), 1.0 );";
+  MAT_RING.onBeforeCompile = function (sh) { sh.vertexShader = sh.vertexShader.replace("#include <project_vertex>", NEARER); };
+  MAT_RING.customProgramCacheKey = function () { return "wound-ring"; };
   const RO_CLOTH = 0.15;              // over its soak, under the flesh it shows
   /* WHAT THE FIRST WOUND DRAWS, ready before it (core/fxwarm.js, THE DECLARED
      WARM SETS). Every scrap is one of two shaders, flesh or torn cloth, each
@@ -1004,10 +1012,19 @@
   // which box face did the hit come through? Split out of seat() so the bite
   // arc below can lay a whole tooth row on the SAME face without re-deriving it
   // per tooth (and without any risk of two teeth snapping to different faces).
+  // half of how wide, high and deep a part is, and its middle: the box it was built to, or the one round its points (a hand, a shoe)
+  const _bx = { x: 0, y: 0, z: 0, cx: 0, cy: 0, cz: 0 };
+  function boxOf(part) {
+    const g = part.geometry, p = g.parameters;
+    if (p && p.width > 0 && p.height > 0) { _bx.x = p.width * 0.5; _bx.y = p.height * 0.5; _bx.z = (p.depth || p.width) * 0.5; _bx.cx = _bx.cy = _bx.cz = 0; return _bx; }
+    if (!g.boundingBox) g.computeBoundingBox();
+    const a = g.boundingBox.min, b = g.boundingBox.max;
+    _bx.x = (b.x - a.x) * 0.5; _bx.y = (b.y - a.y) * 0.5; _bx.z = (b.z - a.z) * 0.5;
+    _bx.cx = (a.x + b.x) * 0.5; _bx.cy = (a.y + b.y) * 0.5; _bx.cz = (a.z + b.z) * 0.5;
+    return _bx;
+  }
   function faceAxis(part, lp) {
-    const prm = part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
-    const rx = Math.abs(lp.x) / hx, ry = Math.abs(lp.y) / hy, rz = Math.abs(lp.z) / hz;
+    const B = boxOf(part), rx = Math.abs(lp.x - B.cx) / B.x, ry = Math.abs(lp.y - B.cy) / B.y, rz = Math.abs(lp.z - B.cz) / B.z;
     if (rx > rz + 0.02 && rx > ry) return "x";
     if (ry > rz + 0.02 && ry > rx) return "y";
     return "z";                                   // front/back wins ties
@@ -1027,11 +1044,8 @@
         return Math.min(ax === "x" ? lh.hz : lh.hx, lb.hy);
       }
     }
-    const prm = part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
-    if (ax === "x") return Math.min(hz, hy);
-    if (ax === "y") return Math.min(hx, hz);
-    return Math.min(hx, hy);
+    const B = boxOf(part);
+    return ax === "x" ? Math.min(B.z, B.y) : ax === "y" ? Math.min(B.x, B.z) : Math.min(B.x, B.y);
   }
   // THE CLAMP. A decal's true outer radius (its scale times its geometry's own
   // wobble) may never reach the half-span of the face it sits on, so its
@@ -1054,13 +1068,11 @@
   // disc centred near the edge overhang by its own radius — half the reason a
   // head wound read as a sticker pasted over the face).
   function seat(m, part, lp, proud, spinOverride, axOverride, padR) {
-    const prm = part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
-    const ax = axOverride || faceAxis(part, lp);
+    const ax = axOverride || faceAxis(part, lp), B = boxOf(part), hx = B.x, hy = B.y, hz = B.z;
     const pad = padR || 0;
-    const cl = (v, h) => {
+    const cl = (v, h, c) => {
       const lim = Math.max(0, Math.min(h * 0.78, h - pad));
-      return Math.max(-lim, Math.min(lim, v));
+      return c + Math.max(-lim, Math.min(lim, v - c));
     };
     const spin = spinOverride != null ? spinOverride : Math.random() * 6.28;   // decal spin in its own plane
     // A LOFTED LIMB (entities/character.js LIMBS) is round, not a box: the
@@ -1072,7 +1084,7 @@
     const lyLimb = lb
       ? Math.max(lb.min + Math.min(lb.hy * 0.45, Math.max(0.010, pad * 0.65)),
           Math.min(lb.max - Math.min(lb.hy * 0.45, Math.max(0.010, pad * 0.65)), lp.y))
-      : cl(lp.y, hy);
+      : cl(lp.y, hy, B.cy);
     const lh = (lb || ax !== "y") && CBZ.humanLimbHalfAt ? CBZ.humanLimbHalfAt(part.geometry, lyLimb) : null;
     if (lh) {
       let dx = lp.x, dz = lp.z - lh.cz;
@@ -1086,16 +1098,16 @@
       return;
     }
     if (ax === "x") {
-      const s = lp.x >= 0 ? 1 : -1;
-      m.position.set(s * (hx + proud), cl(lp.y, hy), cl(lp.z, hz));
+      const s = lp.x >= B.cx ? 1 : -1;
+      m.position.set(B.cx + s * (hx + proud), cl(lp.y, hy, B.cy), cl(lp.z, hz, B.cz));
       m.rotation.set(0, s * Math.PI / 2, spin);
     } else if (ax === "y") {
-      const s = lp.y >= 0 ? 1 : -1;
-      m.position.set(cl(lp.x, hx), s * (hy + proud), cl(lp.z, hz));
+      const s = lp.y >= B.cy ? 1 : -1;
+      m.position.set(cl(lp.x, hx, B.cx), B.cy + s * (hy + proud), cl(lp.z, hz, B.cz));
       m.rotation.set(s > 0 ? -Math.PI / 2 : Math.PI / 2, 0, spin);
     } else {
-      const s = lp.z >= 0 ? 1 : -1;
-      m.position.set(cl(lp.x, hx), cl(lp.y, hy), s * (hz + proud));
+      const s = lp.z >= B.cz ? 1 : -1;
+      m.position.set(cl(lp.x, hx, B.cx), cl(lp.y, hy, B.cy), B.cz + s * (hz + proud));
       m.rotation.set(0, s > 0 ? 0 : Math.PI, spin);
     }
   }
@@ -1201,8 +1213,12 @@
   // panel on a man who is up, and never past the face it is on. It is the
   // patch round the hole, never the garment's colour. `holeR` = the outer
   // radius of what it rings.
-  // o (optional): { spin, kx, ky } — a ring laid ALONG something (a slit).
+  // o (optional): { spin, len } a ring laid ALONG something (a slit, len its half
+  // length); { spin, kx, ky } an oval one.
   function spawnRing(actor, part, lp, ax, holeR, pad, o) {
+    // (a hand has no cloth to soak and no flat side: it bleeds all over itself)
+    const P = actor.char && actor.char.parts;
+    if (P) for (const k of ["la", "ra"]) if (P[k] && P[k].userData.cap === part) { CBZ.bloodHand(actor.char, k[0]); return null; }
     const m = meshFor(actor);
     const geo = G_RING[(Math.random() * 3) | 0];
     m.geometry = geo;
@@ -1212,7 +1228,7 @@
     const mh = faceMin(part, ax, lp.y);
     const cap = Math.min(RING_MAX, capR(geo, mh, RING_MAX_FRAC), fitR(geo, mh, mh));
     const r = Math.min(cap, holeR * RING_K * (0.92 + Math.random() * 0.16));
-    const gx = Math.min(cap, r * ((o && o.kx) || 1)), gy = Math.min(cap, r * ((o && o.ky) || 1));
+    const gx = Math.min(cap, r * ((o && o.kx) || 1)), gy = o && o.len ? Math.max(gx, fitR(geo, o.len * 1.12, mh)) : Math.min(cap, r * ((o && o.ky) || 1));
     seat(m, part, lp, PROUD_SOAK_V2, o && o.spin != null ? o.spin : undefined, ax,
          Math.max(pad || 0, Math.max(gx, gy) * geo._maxR));
     hugDecal(m, part, PROUD_SOAK_V2);
@@ -1225,8 +1241,7 @@
     const round = !!(lb && CBZ.humanLimbHalfAt && CBZ.humanLimbHalfAt(part.geometry, m.position.y));
     const soakCap = Math.max(Math.max(gx, gy), Math.min(capR(geo, mh, round ? 0.72 : 0.9), fitR(geo, mh, mh)));
     // ...and how far DOWN it may run on a man who is up: the real segment height
-    const prm = part.geometry.parameters || {};
-    const hy = lb ? lb.hy : (prm.height || 0.9) * 0.5;
+    const hy = lb ? lb.hy : boxOf(part).y;
     const soakCapV = ax === "y" && !lb ? soakCap : Math.max(soakCap, (hy * (lb ? 0.88 : 0.96)) / ((geo && geo._maxR) || 1));
     const rec = { m, actor, age: 0, kind: "ring", dried: true, part, ax, baseGeo: geo, kx: gx, ky: gy, soakCap, soakCapV,
       p0: m.position.clone(), q0: m.quaternion.clone(), soakR: 0, pair: null };
@@ -1257,6 +1272,26 @@
   const _sw = new THREE.Vector3(), _sl = new THREE.Vector3(), _sg = new THREE.Vector3();
   const _skq = new THREE.Quaternion(), _skz = new THREE.Vector3(0, 0, 1);
   function ringLive(r) { return !!r && r.kind === "ring" && !r.gone && !!r.part && !!r.m.parent; }
+  // world down along the face the patch lies on: _sw in the part's space, _sl in the patch's own flat frame
+  function downIn(best, part) {
+    part.updateWorldMatrix(true, false);
+    _sl.copy(best.p0); part.localToWorld(_sl);
+    _sw.copy(_sl); _sw.y -= 1; part.worldToLocal(_sw); _sw.sub(best.p0);
+    if (limbYBounds(part)) {
+      _hn.set(0, 0, 1).applyQuaternion(best.q0);
+      _sw.addScaledVector(_hn, -_sw.dot(_hn));
+    } else {
+      if (best.ax === "x") _sw.x = 0; else if (best.ax === "y") _sw.y = 0; else _sw.z = 0;
+    }
+    const l = _sw.length();
+    if (l < 1e-5) return false;
+    _sw.multiplyScalar(1 / l);
+    _sl.copy(_sw).applyQuaternion(_skq.copy(best.q0).invert()); _sl.z = 0;
+    const f = _sl.length();
+    if (f < 1e-3) return false;
+    _sl.multiplyScalar(1 / f);
+    return true;
+  }
   function soakRing(best, ml, up) {
     const part = best.part;
     part.getWorldScale(_sg);
@@ -1264,61 +1299,52 @@
     // the wet area, in the part's own units squared
     const A = (ml / SOAK_ML_CM2) * 1e-4 / (ws * ws);
     const base = Math.max(best.kx, best.ky);
-    const upright = up !== false;
+    const upright = up !== false && !!best.q0 && downIn(best, part);
     const capH = best.soakCap, capV = upright ? (best.soakCapV || capH) : capH;
-    let rx, ry;
+    let b, h;                                              // the run of it: half its width, half its height
     if (upright) {
-      rx = Math.min(capH, Math.sqrt(A / (Math.PI * SOAK_RUN)));
-      ry = Math.min(capV, A / (Math.PI * rx));
-      if (ry >= capV) rx = Math.min(capH, A / (Math.PI * ry));
+      b = Math.min(capH, Math.sqrt(A / (Math.PI * SOAK_RUN)));
+      h = Math.min(capV, A / (Math.PI * b));
+      if (h >= capV) b = Math.min(capH, A / (Math.PI * h));
     } else {
-      rx = ry = Math.min(capH, Math.sqrt(A / Math.PI));
+      b = h = Math.min(capH, Math.sqrt(A / Math.PI));
     }
-    rx = Math.min(Math.max(best.kx, rx * SOAK_FEATHER), Math.max(best.kx, capH));
-    ry = Math.min(Math.max(best.ky, ry * SOAK_FEATHER), Math.max(best.ky, capV));
+    b = Math.min(Math.max(best.kx, b * SOAK_FEATHER), Math.max(best.kx, capH));
+    h = Math.min(Math.max(best.kx, h * SOAK_FEATHER), Math.max(best.kx, capV));
+    // a cut bleeds along the whole of itself: its length (L, on the patch's local y) and the run down (along dx dy)
+    // add up as spreads do: one oval, along the cut at first, down the cloth when it has run
+    const dx = upright ? _sl.x : 0, dy = upright ? _sl.y : -1, L = Math.sqrt(Math.max(0, best.ky * best.ky - best.kx * best.kx));
+    const sxx = h * h * dx * dx + b * b * dy * dy, syy = h * h * dy * dy + b * b * dx * dx + L * L, sxy = (h * h - b * b) * dx * dy;
+    const md = (sxx + syy) * 0.5, sp = Math.hypot((sxx - syy) * 0.5, sxy);
+    const ry = Math.min(Math.sqrt(md + sp), Math.max(best.ky, capV)), rx = Math.min(Math.sqrt(Math.max(1e-9, md - sp)), Math.max(best.kx, capH));
     const R = Math.max(rx, ry);
     if (Math.abs(R - best.soakR) < base * 0.04 && best.soakUp === upright) return true;
     best.soakR = R; best.soakUp = upright;
     const m = best.m;
     m.position.copy(best.p0);
     if (best.q0) m.quaternion.copy(best.q0);
-    if (upright && best.q0 && ry > rx * 1.05) {
-      // world down, in the part's space, along the surface tangent
-      part.updateWorldMatrix(true, false);
-      _sl.copy(best.p0); part.localToWorld(_sl);
-      _sw.copy(_sl); _sw.y -= 1; part.worldToLocal(_sw); _sw.sub(best.p0);
-      if (limbYBounds(part)) {
-        _hn.set(0, 0, 1).applyQuaternion(best.q0);
-        _sw.addScaledVector(_hn, -_sw.dot(_hn));
-      } else {
-        if (best.ax === "x") _sw.x = 0; else if (best.ax === "y") _sw.y = 0; else _sw.z = 0;
-      }
-      const l = _sw.length();
-      if (l > 1e-5) {
-        _sw.multiplyScalar(1 / l);
-        // the patch's long axis (its local y) turned to point down the face
-        _sl.copy(_sw).applyQuaternion(_skq.copy(best.q0).invert());
-        _skq.setFromAxisAngle(_skz, Math.atan2(_sl.x, -_sl.y));
-        m.quaternion.multiply(_skq);
-        // it hangs from the hole: its top about level with the hole
-        m.position.addScaledVector(_sw, Math.max(0, ry - rx) * 0.85);
-      }
+    if (best.q0 && ry > rx * 1.02) {
+      let ux = sxy, uy = md + sp - sxx;
+      if (Math.abs(ux) + Math.abs(uy) < 1e-9) { ux = sxx > syy ? 1 : 0; uy = 1 - ux; }
+      if (ux * dx + uy * dy > 0) { ux = -ux; uy = -uy; }
+      m.quaternion.multiply(_skq.setFromAxisAngle(_skz, Math.atan2(-ux, uy)));
     }
+    // it hangs from the wound: its top about level with the top of that
+    const ev = upright ? Math.hypot(h, L * dy) : R, eh = upright ? Math.hypot(b, L * dx) : R;
+    if (upright) m.position.addScaledVector(_sw, Math.max(0, ev - L * Math.abs(dy) - b) * 0.85);
     m.scale.set(rx, ry, 1);
     // kept on the segment / face it is on
-    const lb = limbYBounds(part);
-    const prm = part.geometry && part.geometry.parameters || {};
-    const hx = (prm.width || 0.6) * 0.5, hy = (prm.height || 0.9) * 0.5, hz = (prm.depth || 0.45) * 0.5;
+    const lb = limbYBounds(part), B = boxOf(part);
     const P = m.position, mr = (m.geometry && m.geometry._maxR) || 1;
-    const rv = ry * mr * 0.8, rh = rx * mr * 0.8;
-    const cl = (v, h, r) => { const lim = Math.max(0, h - r); return Math.max(-lim, Math.min(lim, v)); };
+    const rv = ev * mr * 0.8, rh = eh * mr * 0.8;
+    const cl = (v, h, r, c) => { const lim = Math.max(0, h - r); return c + Math.max(-lim, Math.min(lim, v - c)); };
     if (lb) {
       const mY = Math.min(lb.hy * 0.65, Math.max(0.010, upright ? rv * 0.75 : rh * 0.75));
       P.y = Math.max(lb.min + mY, Math.min(lb.max - mY, P.y));
     } else {
-      if (best.ax !== "x") P.x = cl(P.x, hx, rh);
-      if (best.ax !== "y") P.y = cl(P.y, hy, upright ? rv : rh);
-      if (best.ax !== "z") P.z = cl(P.z, hz, rh);
+      if (best.ax !== "x") P.x = cl(P.x, B.x, rh, B.cx);
+      if (best.ax !== "y") P.y = cl(P.y, B.y, upright ? rv : rh, B.cy);
+      if (best.ax !== "z") P.z = cl(P.z, B.z, rh, B.cz);
     }
     // Re-hug the real curved torso/limb surface after sliding downward, and on
     // lofted limbs conformally wrap every vertex onto the curved arm/leg mesh.
@@ -1346,6 +1372,41 @@
     else soakRing(best, ml, up);
     return true;
   };
+
+  /* THE HAND THAT WAS ON IT is red afterwards, and stays red: the hand's own
+     triangles once more, under what the wet cloth is drawn with. Thick where the
+     skin faces the palm, less down the sides of the fingers, where it ran between
+     them patches over the back, nothing at the wrist. */
+  const HAND_RED = new WeakMap(), RED = [], RED_MAX = CBZ.deviceClass === "phone" ? 8 : 36;
+  function handRed(g) {
+    let b = HAND_RED.get(g); if (b) return b;
+    const P = g.attributes.position, N = g.attributes.normal, n = P.count, C = new Float32Array(n * 4), cl01 = (v) => Math.min(1, Math.max(0, v));
+    for (let i = 0; i < n; i++) {
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), up = N ? N.getY(i) : Math.max(-1, Math.min(1, y / 0.02));
+      const out = cl01((-z - 0.018) / 0.045), under = cl01(0.72 - 0.80 * up), blot = Math.sin(x * 173 + z * 61 + 1.3) * Math.sin(z * 97 - x * 55 + 0.4), ran = cl01((blot + 0.16) / 0.42);
+      const c = out * cl01(under * (0.80 + 0.25 * blot) + (1 - under) * (0.10 + 0.74 * ran)), t = c * c;
+      for (let k = 0; k < 3; k++) C[i * 4 + k] = 1 - c * (1 - (SOAK_THIN[k] + (SOAK_THICK[k] - SOAK_THIN[k]) * t * 0.7));
+      C[i * 4 + 3] = 1;
+    }
+    b = new THREE.BufferGeometry(); b.setAttribute("position", P); if (g.attributes.normal) b.setAttribute("normal", g.attributes.normal);
+    b.setAttribute("color", new THREE.BufferAttribute(C, 4)); if (g.index) b.setIndex(g.index); b._shared = true; b.boundingSphere = g.boundingSphere;
+    HAND_RED.set(g, b); return b;
+  }
+  const followHand = function () { const h = this.parent; if (h && h.geometry !== this._for) { this._for = h.geometry; this.geometry = handRed(h.geometry); } };
+  function redOff(m) { if (m.parent) { m.parent.userData._red = null; m.parent.remove(m); } }
+  CBZ.bloodHand = function (ch, arm) {
+    const part = ch && ch.parts && (arm === "l" ? ch.parts.la : ch.parts.ra), h = part && part.userData.cap;
+    if (!h || !h.isMesh || h.userData._red || !h.geometry.attributes.position) return;
+    if (RED.length >= RED_MAX) redOff(RED.shift());
+    const m = new THREE.Mesh(handRed(h.geometry), MAT_RING); m._for = h.geometry; m.name = "hand-blood"; m.renderOrder = RO_RING; m.castShadow = m.receiveShadow = false;
+    m.userData.pedInstSkip = true; m.raycast = function () {}; m.onBeforeRender = followHand; h.add(m); h.userData._red = m; RED.push(m);
+  };
+  function redForget(ch) {
+    for (let i = RED.length - 1; i >= 0; i--) {
+      const h = RED[i].parent, P = ch && ch.parts;
+      if (!ch || !h || (P && ((P.la && P.la.userData.cap === h) || (P.ra && P.ra.userData.cap === h)))) { redOff(RED[i]); RED.splice(i, 1); }
+    }
+  }
 
   // ---- ENTRY vs EXIT: where was the round GOING? ----------------------------
   //
@@ -1406,14 +1467,13 @@
   // notion of front/back/side.
   const _ex = { ax: "z", x: 0, y: 0, z: 0, t: 0 };
   function boxExit(part, lp, dl) {
-    const prm = part.geometry.parameters || {};
-    const h = { x: (prm.width || 0.6) * 0.5, y: (prm.height || 0.9) * 0.5, z: (prm.depth || 0.45) * 0.5 };
+    const h = boxOf(part), C = [h.cx, h.cy, h.cz];
     const A = ["x", "y", "z"];
     let bt = Infinity, ba = null;
     for (let i = 0; i < 3; i++) {
       const a = A[i], d = dl[a];
       if (Math.abs(d) < 1e-5) continue;
-      const t = ((d > 0 ? h[a] : -h[a]) - lp[a]) / d;
+      const t = (C[i] + (d > 0 ? h[a] : -h[a]) - lp[a]) / d;
       if (t > 1e-4 && t < bt) { bt = t; ba = a; }
     }
     if (!ba) return null;
@@ -5832,7 +5892,7 @@
       // a thin wet margin along the cut, at its final size now: no soak
       const rW = Math.max(halfW * 1.6, clothed ? cW : 0);
       const rL = Math.max(halfL, clothed ? cL : 0);
-      spawnRing(actor, part, lp, ax, rW, pad, { spin: spin, kx: 1, ky: Math.min(3.2, rL / Math.max(1e-4, rW)) });
+      spawnRing(actor, part, lp, ax, rW, pad, { spin: spin, len: rL });
       return;
     }
 
@@ -6063,6 +6123,27 @@
       const p = spot(); if (!p) continue;
       p.m.localToWorld(_in); _bmW.x = _in.x; _bmW.y = _in.y; _bmW.z = _in.z; const r = R(); actor._woundBurst = 0;
       CBZ.bodyWound(actor, _bmW, { part: p.m, exact: true, mm: 2.4 + 6 * r * r * r, cal: 0.15 + 0.3 * r, exit: false, dir: { x: _bmW.x - o.x, y: 0, z: _bmW.z - o.z } }); made++;
+    }
+    return made;
+  };
+
+  /* HEAD FIRST THROUGH GLASS: the brow, the scalp, the cheeks, the backs of the hands and the forearms are laid open in
+     long thin cuts, every way. o: { x, y, z where the pane is, n how many }. -> how many */
+  CBZ.glassCuts = function (actor, o) {
+    if (actor && actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
+    const ch = actor && actor.char, S = ch && ch.skinSlots, g = actor && actor.group, R = Math.random;
+    if (!S || !o || !g || !g.parent || actor.culled || !CBZ.scene || dist2Cam(o.x, o.z) > 60 * 60 || !v2() || !realOn()) return 0;
+    g.updateWorldMatrix(true, true);
+    const L = [], add = function (m, w) { if (m && m.isMesh && m.geometry && m.visible !== false) L.push(m, w); };
+    if (S.head && !actor._decapped) add(S.head[0], 5);
+    for (const k of ["hands", "armsLower"]) if (S[k]) { add(S[k][0], k === "hands" ? 1.2 : 1); add(S[k][1], k === "hands" ? 1.2 : 1); }
+    if (S.arms) { add(bareOf(S.arms[0]) || S.arms[0], 0.6); add(bareOf(S.arms[1]) || S.arms[1], 0.6); }
+    let sum = 0, made = 0; for (let i = 1; i < L.length; i += 2) sum += L[i];
+    for (let i = Math.round((o.n || 11) * (CBZ.deviceClass === "phone" ? 0.5 : 1)); i > 0 && sum > 0; i--) {
+      let t = R() * sum, k = 0; while (k < L.length - 2 && (t -= L[k + 1]) > 0) k += 2;
+      const m = L[k], b = (m.geometry.boundingBox || (m.geometry.computeBoundingBox(), m.geometry.boundingBox)), hit = facing(m, o, b.min.y + (b.max.y - b.min.y) * (0.15 + 0.75 * R()), (R() - 0.5) * 0.9); if (!hit) continue;
+      m.localToWorld(_in.copy(hit.p)); _bmW.x = _in.x; _bmW.y = _in.y; _bmW.z = _in.z; const a = R() * 6.283; actor._woundBurst = 0;
+      CBZ.bodyWound(actor, _bmW, { part: m, exact: true, melee: "blade", slash: true, bladeMm: 7 + 21 * R() * R(), cal: 0.1, dir: { x: Math.cos(a), y: R() - 0.5, z: Math.sin(a) } }); made++;
     }
     return made;
   };
@@ -6763,7 +6844,7 @@
 
   // ---- reset: detach everything ---------------------------------------------
   CBZ.clearWounds = function () {
-    jobsForget(null);
+    jobsForget(null); redForget(null);
     CBZ.creatureBiteChunkRestore(null);
     bleedStop(null);
     piecesClear();                 // pieces are scene-parented: they do NOT go with the rigs
@@ -6786,6 +6867,7 @@
     if (actor.isPlayer && !actor.char && CBZ.playerWoundActor) actor = CBZ.playerWoundActor;
     for (let i = wounds.length - 1; i >= 0; i--) if (wounds[i].actor === actor) dropWound(i);
     actor._woundN = 0;
+    if (RED.length) redForget(actor.char || (actor.isPlayer ? CBZ.playerChar : null) || actor);
     if (actor.char && actor.char._people && CBZ.people && CBZ.people.clearWounds) {
       try { CBZ.people.clearWounds(actor.char); } catch (e) {}
     }

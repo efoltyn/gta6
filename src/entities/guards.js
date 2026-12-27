@@ -406,6 +406,7 @@
     if (!on && g.wedge && g.wedge.material) {
       g.wedge.material.opacity = 0;
     }
+    if (g.char && g.kind !== "warden") g.char.standWay = present ? "easy" : "belt";      // (the arm with the torch in it is not on his belt)
     if (!on) return;
     const m = g.wedge.material;
     if (g.hunt > 0) {

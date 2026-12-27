@@ -601,7 +601,7 @@
     const hw = (pf.torsoW || 0.412) * 0.5, hd = (pf.torsoD || 0.29) * 0.5;
     if (!b.lp) b.lp = new window.THREE.Vector3(0, (lo + hi) * 0.5, hd);   // no point: the front
     const p = b.lp;
-    if (p.y < lo || p.y > hi) p.y = (lo + hi) * 0.5;
+    if (p.y < hipY - 0.04 || p.y > shY) p.y = (lo + hi) * 0.5;
     p.x = Math.max(-hw, Math.min(hw, p.x)); p.z = Math.max(-hd, Math.min(hd, p.z));
   }
   /* WHERE A ROUND WITH NO LINE OF ITS OWN WENT IN (a roll of the dice hit him):
@@ -1245,6 +1245,7 @@
       const k = clamp01(0.45 + (b.rate0 || b.rate) * 70) * clamp01(b.rate / Math.max(1e-5, (b.rate0 || b.rate)) * 1.5);
       if (b.zone === "abdomen") gut = Math.max(gut, k);
       else if (b.zone === "chest") chest = Math.max(chest, k);
+      else if (b.zone === "neck") chest = Math.max(chest, k);
       else if (b.zone === "armL") armL = Math.max(armL, k);
       else if (b.zone === "armR") armR = Math.max(armR, k);
     }

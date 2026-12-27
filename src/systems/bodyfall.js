@@ -225,7 +225,7 @@
      Six floor queries a frame, for the second or two he is falling. */
   const FIT_EYE = 14;
   let _fT = null;
-  const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, front: 0.12, rear: 0.12, wide: 0.19 };
+  const _fd = { toe: 0.18, heel: 0.08, sole: 0.07, fore: 0.035, arm: 0.045, shin: 0.05, thigh: 0.07, fz: [0.09, 0.1, 0.11], rz: [0.1, 0.09, 0.11], wide: 0.19 };
   /* only the bones that are read: a whole body is a hundred nodes, most of them
      hair, buttons and fingers, and three works every one out again before it
      draws. up = down to this node from the root; down = from here to that leaf. */
@@ -291,7 +291,7 @@
       const side = Math.abs(xy) * D.wide * 0.55;
       for (let n = 0; n < 2; n++) {                            // chest, seat
         const u = n ? 0.02 : 0.80, x = hp.x + (sh.x - hp.x) * u, y = hp.y + (sh.y - hp.y) * u, z = hp.z + (sh.z - hp.z) * u;
-        const t = (zy < 0 ? D.front : D.rear) * (n ? 1.02 : 0.98), low = y - Math.abs(zy) * t - side - (1 - Math.abs(zy)) * 0.05;
+        const t = (zy < 0 ? D.fz : D.rz)[n ? 0 : 2], low = y - Math.abs(zy) * t - side - (1 - Math.abs(zy)) * 0.05;
         const r = low - floorAt(x + (zy < 0 ? zx : -zx) * t, z + (zy < 0 ? zz : -zz) * t, y0);
         if (r < gap) gap = r;
       }
@@ -519,9 +519,9 @@
     _dieDir.x = dx; _dieDir.z = dz;
     const c = o.cause || "", gun = o.cal > 0 || !!o.wkey, d = o.dist != null ? o.dist : 9;
     _die.zone = /bled|chok|froz|starv|thirst|asphyx/.test(c) || o.style === "fold" ? "bled" : /stab|knife|slash/.test(c) ? "stab" : o.style === "drop" ? "head"
-      : o.zone === "head" ? "head" : o.zone === "legL" || o.zone === "legR" ? "leg" : o.zone === "armL" || o.zone === "armR" ? "arm" : "";
+      : o.zone === "head" ? "head" : o.zone === "legL" || o.zone === "legR" ? "leg" : o.zone === "armL" || o.zone === "armR" ? "arm" : gun || o.point || c ? "" : "limp";      // (nobody says of what: he goes limp where he is)
     _die.point = o.point && o.point.x != null ? o.point : null;
-    _die.imp = o.wkey === "shotgun" ? (d < 5 ? 16 : d < 14 ? 11 : 7) : gun ? Math.min(16, 6.2 * (o.cal > 0 ? o.cal : 1)) : 4;
+    _die.imp = o.wkey === "shotgun" ? (d < 5 ? 13 : d < 14 ? 11 : 7) : gun ? Math.min(16, 6.2 * (o.cal > 0 ? o.cal : 1)) : 4;
     return !!CBZ.ragdollDie(a, _die);
   }
 
@@ -797,12 +797,8 @@
      (entities/meleeposes.js limp): the sprawl is where each limb's spring
      comes to rest, a round is a kick to the springs of the part it struck,
      and the limbs trail, flop, overshoot and settle on their own. */
-  // FACE DOWN THE FEET GO TOES-DOWN. The keyed lie stretches the legs flat,
-  // and a straight leg on its front drives the shoe 12 cm into the floor
-  // (measured, tools/bodyfall-check.mjs). A real body lying prone rests on
-  // its toes with the knees a touch bent; bend them by the amount that lifts
-  // the shoe onto the floor.
-  const PRONE_KNEE = 0.5;
+  // Face down the knees are a touch bent and the feet point away (CBZ.fallFloorFit lifts the toes out of the floor).
+  const PRONE_KNEE = 0.1;
   function groundFit(ch, R, w) {
     if (R.variant !== "face" || !(w > 0)) return;
     const L = ch.low || {};
@@ -1612,6 +1608,7 @@
       }
     });
   }
+  const OFF_HIM = ["_severedKeys", "_decapped", "_cuts", "_bk"];
   function keep(src, opts) {
     opts = opts || {};
     const ch = rigOf(src), g = grpOf(src);
@@ -1621,8 +1618,9 @@
       _bf: src._bf || null, _deathSeed: src._deathSeed, tag: opts.tag || "", name: src.name,
     };
     src._bf = null;
+    for (const k of OFF_HIM) if (src[k] != null) { r[k] = src[k]; src[k] = null; }      // (what he lost, he lost with this body)
     // not started yet (a body that died out of reach of the fall): start it here
-    if (!r._bf || !r._bf.on) start(r, { dirX: opts.dirX, dirZ: opts.dirZ, force: opts.force || 0, dead: true, hold: true });
+    if (!(CBZ.ragdollGive && CBZ.ragdollGive(src, r)) && (!r._bf || !r._bf.on)) start(r, { dirX: opts.dirX, dirZ: opts.dirZ, force: opts.force || 0, dead: true, hold: true });
     KEPT.push(r);
     return r;
   }
@@ -1789,7 +1787,7 @@
   CBZ.bodyFall = {
     plan, start, dies, tick, getUp, poke, clear, resume, unwall, floorOnly, mine, drag, roundOf, mindStep, tuck: applyArmTuck,
     active(a) { return !!(a && a._bf && a._bf.on); },
-    asleep(a) { return !!(a && a._bf && a._bf.on && a._bf.asleep); },
+    asleep(a) { return !!(a && (a._bf && a._bf.on ? a._bf.asleep : CBZ.ragdollStill && CBZ.ragdollStill(a))); },
     FALL_DRIFT,
   };
 })();

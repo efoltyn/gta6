@@ -668,7 +668,18 @@
     for (let i = 0; i < 12; i++) { const t = (a + b) / 2; if (Math.abs(bagPoint(S0, s, t).x) < m) a = t; else b = t; }
     return (a + b) / 2;
   }
-  function bagHull(S0, key, dyed) {
+  /* What a dye pack does to canvas of colour `base`: a function (x, y, z, up, k,
+     out) that pushes the vertex colour, up 0..1 from where it lies to where the
+     pack was, k the shade; `soak` 0..1 how far it has got. */
+  function stain(base, soak) {
+    const r = 0.64 / Math.max(0.05, (base >> 16 & 255) / 255), gb = [0.075 / Math.max(0.05, (base >> 8 & 255) / 255), 0.065 / Math.max(0.05, (base & 255) / 255)];
+    return function (x, y, z, up, k, out) {
+      const n = Math.sin(x * 23 + z * 9 + 1.3) * 0.5 + Math.sin(z * 31 - y * 17 + 0.6) * 0.35 + Math.sin(y * 41 + x * 13 - z * 12) * 0.3;
+      let t = Math.max(0, Math.min(1, (up + 0.27 * n - 1.30 + 0.86 * soak) / 0.16)); t = t * t * (3 - 2 * t) * (0.86 + 0.14 * n);
+      out.push(k * (1 + (r - 1) * t), k * (1 + (gb[0] - 1) * t), k * (1 + (gb[1] - 1) * t));
+    };
+  }
+  function bagHull(S0, key, red) {
     return G("duffel_" + key + "_" + sg(24, 12), function () {
       const NZ = sg(28, 14), NT = sg(30, 14), pos = [], col = [], idx = [];
       const at = function (s, th, lip) {
@@ -678,8 +689,8 @@
         if (p.as > 0.89) k *= 0.86;
         if (lip) { p.y += 0.004; k *= 1.10; }
         k = Math.max(0.3, k);
-        const st = dyed ? Math.max(0, Math.min(1, (p.y - 0.06) / 0.18 * (1 - p.as * 0.4))) : 0;
-        pos.push(p.x, p.y, p.z); col.push(k * (1 + st * 0.45), k * (1 - st * 0.52), k * (1 - st * 0.55));
+        pos.push(p.x, p.y, p.z);
+        if (red) red(p.x, p.y, p.z, (p.y - 0.02) / (S0.H - 0.02) - 0.22 * p.as * p.as, k, col); else col.push(k, k, k);
       };
       for (let i = 0; i <= NZ; i++) {
         const s = 2 * i / NZ - 1, a = bagLip(S0, s);
@@ -1562,7 +1573,7 @@
     // The old opts.state still reads.
     moneybag: function (g, C, name, row, opts) {
       const o = opts || {};
-      const dyed = !!o.dyed;
+      const dyed = +o.dyed || 0;
       const base = o.canvas != null ? o.canvas : 0x364234;
       const canvas = M(base), trim = M(dk(base, 0.48)), strap = M(0x1b1d1f), leather = M(0x2d2118);
       const brass = M(0xc2a352), steel = M(0x7c838b), tape = M(0x16181a);
@@ -1584,9 +1595,9 @@
       }
       const hung = o.worn === "hung", open = o.open != null ? !!o.open : o.state !== "closed" && !o.worn;
       const fill = o.fill != null ? Math.max(0, Math.min(1, +o.fill)) : o.state === "empty" ? 0 : 0.82;
-      const S0 = CBZ.moneyBagShape(fill, open), key = fill.toFixed(2) + (open ? "o" : "z") + (dyed ? "d" : "");
-      put(g, bagHull(S0, key, dyed), canvas, 0, 0, 0);
-      g.userData.hold = { kg: 2 + 9 * fill, how: "sling", grip: [0, S0.H + (hung ? 0.125 : 0.105), 0], r: hung ? 0.0185 : 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [S0.W * 2, S0.H, 0.73], mid: [0, S0.H / 2, 0], soft: 1, rings: 0.75 };
+      const S0 = CBZ.moneyBagShape(fill, open), key = fill.toFixed(2) + (open ? "o" : "z") + (dyed ? "d" + base.toString(16) + "_" + dyed : "");
+      put(g, bagHull(S0, key, dyed && stain(base, dyed)), canvas, 0, 0, 0);
+      g.userData.hold = { kg: 2 + 9 * fill, how: "sling", grip: [0, S0.H + (hung ? 0.125 : 0.105), 0], r: hung ? 0.0185 : 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [S0.W * 2, S0.H, 0.73], mid: [0, S0.H / 2, 0], plain: 1, soft: 1, rings: 0.75 };
       if (open) put(g, bagInside(S0, key), M(0x1f211f), 0, 0, 0);
 
       // the base: two skid rails and four studs (nobody sees it lie on them when he has it on him)
@@ -1707,7 +1718,7 @@
     // bank stripe, and crimped lead security seal + wired inventory tag.
     banksack: function (g, C, name, row, opts) {
       const o = opts || {};
-      const dyed = !!o.dyed;
+      const dyed = +o.dyed || 0;
       const base = o.canvas != null ? o.canvas : 0xc4b596;         // heavy natural cotton duck canvas
       const canvas = M(base);
       const stripe = M(o.flash != null ? o.flash : 0x22385c);      // muted bank treasury navy stripe
@@ -1716,7 +1727,8 @@
       const tagCol = M(0xf0ead8);                                  // cream manifest tag
       const ink = M(0x8e2c26);
 
-      const sackGeo = G("banksack_hull" + (dyed ? "_d" : "") + "_" + sg(22, 10), function () {
+      const sackGeo = G("banksack_hull" + (dyed ? "_d" + base.toString(16) + "_" + dyed : "") + "_" + sg(22, 10), function () {
+        const red = dyed ? stain(base, dyed) : null;
         const NY = sg(22, 10), NT = sg(28, 12);
         const rings = [];
         const H = 0.43;
@@ -1758,11 +1770,9 @@
           // Subtle vertical side stitch seam along +/-X
           const seam = Math.min(Math.abs(Math.cos(p.th)), 1);
           if (seam < 0.08 && p.t < 0.72) s *= 0.88;
-          if (dyed && p.t > 0.45) {
-            const st = Math.min(1, (p.t - 0.45) * 1.8);
-            return [s * (1 + st * 0.35), s * (1 - st * 0.55), s * (1 - st * 0.58)];
-          }
-          return [s, s, s];
+          const c = [s, s, s];
+          if (red) { c.length = 0; red(p.x, p.y, p.z, p.t * 1.05, s, c); }
+          return c;
         }
         function pushTri(a, b, c) {
           const sa = shadeOf(a), sb = shadeOf(b), sc = shadeOf(c);
@@ -2496,17 +2506,6 @@
       bx(g, alu, 0.010, 0.0012, 0.020, 0, 0.1225, 0.006);
       cy(g, aluD, 0.003, 0.003, 0.0012, 0, 0.1226, -0.008, 0, 0, 0, 8);
     },
-    // A COFFEE: the 12 oz paper cup, the corrugated sleeve and the sip lid.
-    coffeecup: function (g) {
-      const cup = S(0xf4f1ea), sleeve = S(0xb4844e), sleeveD = S(0x8e6538), lid = S(0x26282c);
-      cy(g, cup, 0.044, 0.031, 0.112, 0, 0.056, 0, 0, 0, 0, 14);
-      bd(g, sleeve, 0.0425, 0.046, 0.060, 14, 0.0365);
-      bd(g, sleeveD, 0.0428, 0.004, 0.081, 14);
-      bd(g, cup, 0.0455, 0.004, 0.112, 14);                                  // the rolled rim
-      bd(g, lid, 0.0465, 0.008, 0.118, 14, 0.0460);
-      cy(g, lid, 0.0385, 0.0420, 0.009, 0, 0.1265, 0, 0, 0, 0, 14);
-      bx(g, S(0x111214), 0.010, 0.002, 0.004, 0, 0.1312, 0.030);          // the sip slot
-    },
     // A SANDWICH: one wedge, standing on its crust, the CUT FACE to the front
     // (+Z): bread, lettuce, ham, cheese, bread, in a card base with a label.
     sandwich: function (g) {
@@ -2645,25 +2644,6 @@
       bx(g, labelD, W - 0.030, 0.020, 0.0014, 0, 0.110, D / 2 + 0.0008);
       bx(g, S(0xb92a24), W - 0.030, 0.010, 0.0014, 0, 0.060, D / 2 + 0.0008);
       bx(g, S(0x3a3d44), 0.008, 0.120, D * 0.6, W / 2 - 0.006, 0.090, 0);         // the level window
-    },
-    // A GAS CAN: the red 2-gallon plastic can, the moulded handle over the
-    // top, the yellow flex spout and its cap. 30 cm long.
-    gascan: function (g) {
-      const red = S(0xc8261e), redD = S(0x9a1a14), black = S(0x1c1d20), spout = S(0xe8c21e), lbl = S(0xf2efe6);
-      const W = 0.150, H = 0.235, L = 0.300;
-      bx(g, red, W, H, L, 0, H / 2, 0);
-      bx(g, redD, W + 0.002, 0.012, L + 0.002, 0, 0.006, 0);                    // the foot
-      for (const s of [-1, 1]) {                                                 // the stiffening X on each side
-        bx(g, redD, 0.004, 0.012, 0.300, s * (W / 2 + 0.001), H * 0.5, 0, 0.62, 0, 0);
-        bx(g, redD, 0.004, 0.012, 0.300, s * (W / 2 + 0.001), H * 0.5, 0, -0.62, 0, 0);
-      }
-      for (const z of [-0.095, 0.065]) bx(g, red, 0.036, 0.052, 0.026, 0, H + 0.026, z);   // the handle's posts
-      bx(g, black, 0.040, 0.022, 0.186, 0, H + 0.062, -0.015);                  // the grip, a hand's gap under it
-      cy(g, red, 0.022, 0.024, 0.030, 0, H + 0.012, 0.118, 0, 0, 0, 12);        // the fill neck
-      cy(g, spout, 0.012, 0.016, 0.110, 0, H + 0.060, 0.150, 0.75, 0, 0, 10);    // the spout, raised
-      cy(g, black, 0.014, 0.014, 0.014, 0, H + 0.098, 0.190, 0.75, 0, 0, 10);
-      bx(g, lbl, 0.0012, 0.080, 0.120, W / 2 + 0.0008, H * 0.55, -0.040);        // the warning label
-      bx(g, lbl, 0.0012, 0.080, 0.120, -W / 2 - 0.0008, H * 0.55, -0.040);
     },
     // BATTERIES: four AAs in a blister on a hang card, the card standing.
     batteries: function (g) {

@@ -60,7 +60,6 @@
   const CBZ = window.CBZ;
   if (!CBZ || !CBZ.onUpdate) return;
   const g = CBZ.game;
-  const THREE = window.THREE;
 
   const SHARE = 0.10, SHARE_CAP = 0.5;      // a tenth a man; you never keep less than half
   const DYE_SECS = 14;                      // seconds IN THEIR SIGHT before the pack goes off
@@ -146,29 +145,6 @@
     try { return !!CBZ.followerOrder(p, verb, opts || {}); } catch (e) { return false; }
   }
 
-  /* ---- A DUFFEL OFF A MAN'S SHOULDER ---------------------------------------
-     city/boarding.js puts a bag on one of yours and only ever takes it off
-     again into a vehicle. With no car, or with him dead, it has to come off
-     somewhere: at his feet, the same object, still worth what it was. */
-  function dropBag(m) {
-    const bag = m && m._cbzHeldBag;
-    if (!bag) return null;
-    const A = arena(), root = (A && A.root) || CBZ.scene;
-    const yaw = m.group ? m.group.rotation.y : 0;
-    bag.x = m.pos.x + Math.sin(yaw) * 0.7; bag.z = m.pos.z + Math.cos(yaw) * 0.7;
-    bag.y = floorY(bag.x, bag.z, (m.pos.y || 0) + 0.6);
-    if (bag.mesh) {
-      CBZ.cashBags.offBody(bag);
-      if (root) root.add(bag.mesh);
-      bag.mesh.visible = true;
-      bag.mesh.position.set(bag.x, bag.y, bag.z);
-      bag.mesh.rotation.set(0, bag.rot || 0, 0);
-      CBZ.cashBags.fit(bag);
-    }
-    bag.carried = false; bag.air = false; bag._cbzBy = null; bag._cbzStowed = null;
-    m._cbzHeldBag = null; m._cbzBag = null;
-    return bag;
-  }
   function bags() { const B = CBZ.cashBags; if (!B || !B.list) return []; try { return B.list(); } catch (e) { return []; } }
 
   /* ============================================================
@@ -318,28 +294,21 @@
     }
     return false;
   }
+  // the ruined bundles, stained through, where they went off
   const WADS = [];
-  let wadGeo = null, wadMat = null;
-  // the ruined bundle: a few stained bricks of notes on the ground where it went off
-  function dropWad(x, y, z) {
-    if (!THREE) return;
-    const A = arena(), root = (A && A.root) || CBZ.scene;
-    if (!root) return;
-    if (!wadGeo) {
-      wadGeo = new THREE.BoxGeometry(0.17, 0.05, 0.08); wadGeo._shared = true;
-      wadMat = new THREE.MeshLambertMaterial({ color: 0xb3261e }); wadMat._shared = true;
-    }
-    const grp = new THREE.Group();
-    for (let i = 0; i < 5; i++) {
-      const m = new THREE.Mesh(wadGeo, wadMat);
-      m.position.set((Math.random() - 0.5) * 0.5, 0.03 + (i > 2 ? 0.05 : 0), (Math.random() - 0.5) * 0.5);
-      m.rotation.y = Math.random() * 3.1;
-      grp.add(m);
-    }
-    grp.position.set(x, y, z);
-    grp.userData.transient = true;
-    root.add(grp);
-    WADS.push({ grp: grp, t: 120 });
+  function dropWad(x, y, z, burn) {
+    const A = arena(), root = (A && A.root) || CBZ.scene, MW = CBZ.moneyWork;
+    const m = root && MW && MW.looseMesh ? MW.looseMesh({ amount: Math.max(6000, burn), unit: 2000, seed: Math.round(x * 13 + z * 7), dyed: true }) : null;
+    if (!m) return;
+    m.position.set(x, y, z); m.userData.transient = true;
+    root.add(m); WADS.push({ grp: m, t: 120 });
+  }
+  // the red smoke comes out of it for a while, wherever it is taken: about a man who stands, behind one who runs
+  let pour = null;
+  function pourAt(f, k) {
+    const b = pour.bag, who = b && !b.dead ? (b.carried ? Pl() : b._cbzBy) : null, p = who && who.pos || (b && !b.dead ? b : null);
+    if (!p) return;
+    f.x += (p.x - f.x) * k; f.z += (p.z - f.z) * k; f.y += ((p.y || 0) + (who ? 0.8 : 0.15) - f.y) * k;
   }
   function dyeBurst() {
     const d = J.dye, P = Pl(), B = CBZ.cashBags;
@@ -350,7 +319,7 @@
     if (!bag) {
       for (let i = 0; i < J.bags.length; i++) {
         const b = J.bags[i];
-        if (!b || b.dead || b.dyed || !b._hotBank) continue;
+        if (!b || b.dead || b.dyed || b.style === "loose" || !b._hotBank) continue;
         const by = b._cbzBy;
         const bx = by && by.pos ? by.pos.x : b.x, bz = by && by.pos ? by.pos.z : b.z;
         if (hyp(bx, bz, P.pos.x, P.pos.z) > 14) continue;
@@ -368,12 +337,17 @@
       if (burn > 0) {
         g.cash -= burn; J.notes -= burn; J.pocketed = Math.max(0, J.pocketed - burn);
         if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-        dropWad(P.pos.x, floorY(P.pos.x, P.pos.z, (P.pos.y || 0) + 0.6), P.pos.z);
+        dropWad(P.pos.x, floorY(P.pos.x, P.pos.z, (P.pos.y || 0) + 0.6), P.pos.z, burn);
       }
       at = { x: P.pos.x, y: (P.pos.y || 0) + 1.1, z: P.pos.z };
     }
     if (!(burn > 0)) return;
-    if (at && CBZ.cityDustKick) { try { CBZ.cityDustKick(at.x, at.y, at.z, 1.1, 0xc8281e); } catch (e) {} }
+    const SB = CBZ.smokeBodies;
+    if (SB && SB.bank) {
+      pour = { bag: bag, t: 6.5, f: { x: at.x, y: at.y, z: at.z, gone: false } }; pourAt(pour.f, 1);
+      try { SB.bank({ x: pour.f.x, y: pour.f.y, z: pour.f.z, color: "red", ttl: 6.5, R: 1.2, H: 1.0, k: 1.1, follow: pour.f }); } catch (e) { pour = null; }
+    }
+    else if (CBZ.cityDustKick) { try { CBZ.cityDustKick(at.x, at.y, at.z, 1.1, 0xc8281e); } catch (e) {} }
     if (CBZ.sfx) { try { CBZ.sfx("report"); } catch (e) {} }
     if (CBZ.shake) { try { CBZ.shake(0.3); } catch (e) {} }
     const m = nearMan(14);
@@ -559,12 +533,17 @@
     if (!m) return;
     const st = m._stick; m._stick = null;
     if (st && st.x != null) m._boardRun = false;
-    // on his way to a bag: he lets it lie (a man with one already on his shoulder keeps it)
-    if (st && st.role === "bag" && !m._cbzHeldBag && !m._cbzTaking) m._cbzBag = null;
+    // seeing to the money: he comes out with what he has (a man with nothing in his hands yet just comes)
+    if (st && st.role === "bag" && m._cbzBag) {
+      const w = CBZ.verbs && CBZ.verbs.workOf ? CBZ.verbs.workOf(m) : null, M = w && w.mover;
+      if (M) { M.stopping = true; m._cbzBag.out = m._cbzBag.leave = true; }
+      else if (m._cbzBag.fill || m._cbzHeldBag || m._cbzTaking) m._cbzBag.out = m._cbzBag.leave = true;
+      else if (!w) m._cbzBag = null;
+    }
     if (st && (st.role === "cover" || st.role === "door") && m._cbzWait && m._cbzWait === st.wait) {
       order(m, "follow", {});
     }
-    if (follow && Pl().driving && Pl()._vehicle && !m._cbzSeat && !m._cbzArc) order(m, "board", { veh: Pl()._vehicle, run: true });
+    if (follow && Pl().driving && Pl()._vehicle && !m._cbzSeat && !m._cbzArc && !m._cbzBag) order(m, "board", { veh: Pl()._vehicle, run: true });
   }
   function endScene() {
     if (!scene) return;
@@ -624,16 +603,6 @@
     }
     return any;
   }
-  function looseBags() {
-    const out = [], P = Pl(), L = bags();
-    for (let i = 0; i < L.length; i++) {
-      const b = L[i];
-      if (!b || b.dead || b.carried || b.air || b._cbzBy || b.car) continue;
-      if (hyp(b.x, b.z, P.pos.x, P.pos.z) > 20) continue;
-      out.push(b);
-    }
-    return out;
-  }
   /* THROUGH THE DOOR. city/boarding.js walks a man straight at the spot he was
      told to hold, and a post on the other side of the shop front from him is
      a wall away. So he is stepped along the doorway's own line first (the
@@ -683,16 +652,19 @@
     scene.men = men;
     if (!men.length) return;
     const B = CBZ.cashBags, hauling = !!(B && B.carried && B.carried());
-    let bagsLeft = looseBags().length;
+    let bagsLeft = CBZ.crewBags ? CBZ.crewBags.left(scene.lot) : 0;
     // the one who keeps the room while the rest go for the canvas: the first man here whose job is to cover
     let holder = null;
     for (let i = 0; i < men.length && !holder; i++) { const q = men[i]; if (!q._cbzHeldBag && !q._cbzTaking && roleFor(q) === "cover") holder = q; }
     for (let i = 0; i < men.length; i++) {
       const m = men[i];
       if (m._cbzTaking) continue;                                  // his hand is on a bag
-      if (m._cbzHeldBag) { if (!m._stick || m._stick.role !== "bag") m._stick = { role: "bag" }; continue; }
+      if (m._cbzHeldBag) { if (!m._stick || m._stick.role !== "bag") m._stick = { role: "bag" }; if (!m._cbzBag) order(m, "bags", { lot: scene.lot }); continue; }
       let role = roleFor(m);
+      const onIt = m._stick && m._stick.role === "bag" && m._cbzBag;
       const th = threatTo(m, role);
+      // (in the middle of an armful he finishes it, unless it is him they are after)
+      if (onIt && (m._cbzBag.fill || CBZ.verbs && CBZ.verbs.workOf && CBZ.verbs.workOf(m)) && (!th || th === true)) { bagsLeft--; continue; }
       if (th) {
         if (m._stick) release(m, false);
         if (th !== true && !m._sicOn) order(m, "sic", { target: th });       // the one shooting at him (city/boarding.js)
@@ -706,7 +678,7 @@
         bagsLeft--;
         if (!(m._stick && m._stick.role === "bag" && m._cbzBag)) {
           if (m._stick) release(m, false);
-          if (order(m, "bags", {})) { m._stick = { role: "bag" }; if (!scene.said.bag) { scene.said.bag = 1; say(m, pick(["I've got this one.", "Got a bag."]), 2); } }
+          if (order(m, "bags", { lot: scene.lot })) { m._stick = { role: "bag" }; if (!scene.said.bag) { scene.said.bag = 1; say(m, pick(["I've got this one.", "Got a bag."]), 2); } }
         }
         continue;
       }
@@ -922,8 +894,9 @@
     // ---- the ruined bundles fade from the street ----
     for (let i = WADS.length - 1; i >= 0; i--) {
       const w = WADS[i]; w.t -= dt;
-      if (w.t <= 0 || !w.grp.parent) { if (w.grp.parent) w.grp.parent.remove(w.grp); WADS.splice(i, 1); }
+      if (w.t <= 0 || !w.grp.parent) { if (w.grp.parent) w.grp.parent.remove(w.grp); if (w.grp.dispose) w.grp.dispose(); WADS.splice(i, 1); }
     }
+    if (pour) { pourAt(pour.f, 1 - Math.exp(-2.4 * dt)); if ((pour.t -= dt) <= 0) { pour.f.gone = true; pour = null; } }
 
     // ---- the take ----
     const dead = !!P.dead, busted = !!g.busted;
@@ -971,11 +944,9 @@
     }
     wheelTick();
 
-    // ---- loose ends: a bag on a dead man's shoulder, a cut owed to a man beside you ----
+    // ---- loose ends: a cut owed to a man beside you ----
     if ((sweepT2 -= dt) <= 0) {
       sweepT2 = 0.5;
-      const L = bags();
-      for (let i = 0; i < L.length; i++) { const by = L[i]._cbzBy; if (by && by.dead && by._cbzHeldBag === L[i]) dropBag(by); }
       if (OWED.size && !J && (g.wanted | 0) <= 0 && !P.driving && !dead) {
         for (const m of OWED) {
           if (!m || m.dead || !(m._cut > 0)) { OWED.delete(m); continue; }
@@ -1032,7 +1003,7 @@
       id: "stick-bagdrop", prio: 45,
       label: DROP,
       canShow: function (p) { return !!(p && !p.dead && p._cbzHeldBag && !p._cbzSeat && !p._cbzArc); },
-      onSelect: function (p) { const b = dropBag(p); if (b) say(p, "There. " + fmt$(b.amount) + ".", 2); },
+      onSelect: function (p) { const b = CBZ.crewBags.drop(p); if (b) say(p, "There. " + fmt$(b.amount) + ".", 2); },
     });
     return true;
   }
@@ -1057,7 +1028,7 @@
     state: function () {
       return {
         hot: !!J, taken: J ? Math.round(J.taken) : 0, notes: J ? Math.round(J.notes) : 0, bagged: J ? Math.round(J.bagged) : 0,
-        bags: J ? J.bags.length : 0, stars: J ? J.stars : 0, tier: J ? J.tier : null,
+        bags: J ? J.bags.reduce(function (n, b) { return n + (b && !b.dead && b.style !== "loose" ? 1 : 0); }, 0) : 0, stars: J ? J.stars : 0, tier: J ? J.tier : null,
         dye: J && J.dye ? { t: +J.dye.t.toFixed(2), done: J.dye.done, notes: Math.round(J.dye.notes) } : null,
         owed: J ? Array.from(J.men).map(function (e) { return [e[0].name, Math.round(e[1])]; }) : [],
         scene: scene ? { place: scene.lot.building && scene.lot.building.name, room: scene.room.length, calls: scene.calls || 0,

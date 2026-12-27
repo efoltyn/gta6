@@ -7,7 +7,7 @@ import assert from "node:assert/strict";
   const x=100,z=200;
   C.player.pos.set(x,0,z);
   const calls=[];
-  C.cityTill={take:()=>({taken:400})};
+  C.cityTill={take:()=>({taken:400}),holds:()=>({amount:400})};
   C.cityPoliceDispatch=(x,z,o)=>calls.push({x,z,o});
   let alarms=0;
   C.cityAlarm=()=>alarms++;

@@ -29,15 +29,16 @@ const TYPES = {
   ".bin": "application/octet-stream", ".ktx2": "image/ktx2", ".hdr": "application/octet-stream",
 };
 
-/* serve(root) -> { port, origin, root, setRoot(dir), close() } */
-export async function serve(root) {
+/* serve(root, pick) -> { port, origin, root, setRoot(dir), close() }
+   pick(rel) may name another root for one file (tools/lab/run.mjs --tree). */
+export async function serve(root, pick) {
   const S = { root };
   const srv = http.createServer((req, res) => {
     let rel;
     try { rel = decodeURIComponent(new URL(req.url, "http://x").pathname); } catch (_) { res.writeHead(400); return res.end(); }
     if (rel.endsWith("/")) rel += "index.html";
-    const file = path.join(S.root, rel);
-    if (!file.startsWith(S.root)) { res.writeHead(403); return res.end(); }
+    const top = (pick && pick(rel)) || S.root, file = path.join(top, rel);
+    if (!file.startsWith(top)) { res.writeHead(403); return res.end(); }
     let st;
     try { st = statSync(file); if (st.isDirectory()) throw 0; } catch (_) { res.writeHead(404); return res.end("not found"); }
     res.writeHead(200, {

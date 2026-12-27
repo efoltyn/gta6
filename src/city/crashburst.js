@@ -14,6 +14,7 @@
      hit({x, z, y, v, ebs, nx, nz, a, b})   two cars, or a car and a wall
      scrape(x, z, y, v, vx, vz)             steel along steel
      thud(x, z, v)                          the back of a car comes down
+     through(x, y, z, vx, vy, vz)           somebody goes through a screen, that way
      steam(car)                             its radiator is open: a cloud, then a wisp
      powder(x, y, z, vx, vz)                a bag has gone off in there
    ============================================================ */
@@ -145,6 +146,17 @@
     for (let i = 0; i < n; i++) { const u = pm() * w * 0.5, out = rnd() * rnd() * 2.6 - 0.35; bit("glass", 0xc3d6d0, x + ux * u, y + pm() * h * 0.45, z + uz * u, vx * 0.8 + nx * out + ux * pm() * 0.5, 0.2 + rnd() * 0.7, vz * 0.8 + nz * out + uz * pm() * 0.5, rnd() * 0.03); }
   }
 
+  /* SOMEBODY LEAVES THROUGH A SCREEN: what was glass where he went is in the air all round him and going his way, the finest
+     of it slowest, and it is down on the hood and the road before he has stopped. */
+  function through(x, y, z, vx, vy, vz) {
+    build(); const n = Math.round(260 * q()), l = Math.hypot(vx, vz) || 1, ux = vx / l, uz = vz / l;
+    for (let i = 0; i < n; i++) {
+      const k = 0.15 + 0.95 * Math.sqrt(rnd()), a = rnd() * 6.283, r = Math.sqrt(rnd()), s = Math.cos(a) * r, u = Math.sin(a) * r, f = (1.1 - k) * 3.4 + 0.5;
+      bit("glass", 0xe2eeec, x - uz * s * 0.33, y + u * 0.25, z + ux * s * 0.33, vx * k - uz * s * f, vy + u * f + 0.9 * rnd(), vz * k + ux * s * f, rnd() * 0.035);
+    }
+    emit("dust", { x: x, y: y, z: z, n: PHONE ? 3 : 7, r: 0.2, vx: vx * 0.35, vy: 0.5, vz: vz * 0.35, vr: 0.9, life: 0.5, size: 0.10, grow: 1.5, color: 0xeef3f3, op: 0.20, drag: 3 });
+  }
+
   /* ---- A SPLIT RADIATOR. Two bar of water at a hundred and five degrees: it
      flashes into a white cloud over the nose at once, goes on boiling out of the
      folded bonnet for a quarter of a minute, then only breathes. ---- */
@@ -177,5 +189,5 @@
   // (its one program, before the first crash: core/fxwarm.js)
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "crash-bits", order: 43, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city"); }, make: function () { build(); return [mesh]; } });
   if (CBZ.onAlways) CBZ.onAlways(9.7, function (dt) { if (mesh && CBZ.game && CBZ.game.mode !== "city" && mesh.visible) mesh.visible = false; if (dt > 0 && (live.length || boiling.length || spk.length || to >= from)) step(Math.min(dt, 0.05)); });
-  CBZ.crashBurst = { hit: hit, scrape: scrape, thud: thud, pane: pane, steam: steam, boils: boils, powder: powder, clear: clear, stats: function () { return { live: live.length, used: used, cap: N, boiling: boiling.length }; }, _step: step };
+  CBZ.crashBurst = { hit: hit, scrape: scrape, thud: thud, pane: pane, through: through, steam: steam, boils: boils, powder: powder, clear: clear, stats: function () { return { live: live.length, used: used, cap: N, boiling: boiling.length }; }, _step: step };
 })();

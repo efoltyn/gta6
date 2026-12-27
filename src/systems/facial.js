@@ -26,7 +26,10 @@
        feeds animChar's damp), small micro-saccades keep a stare alive, the
        lids follow the eye up and down.
      • EXPRESSION — a mood read off the actor and the rig:
-         dead / knocked out   eyes shut, jaw slack
+         dead                 the jaw dropped; four in ten with their eyes shut, the rest half open or staring at nothing
+         knocked out          eyes shut, jaw slack
+         wounded and awake    it comes in waves: teeth clenched and eyes shut on it, then he pants and looks at the hole
+         thrown, alive        a scream
          asleep               eyes shut, mouth closed
          hit / falling        a grimace: eyes squeezed, teeth clenched, brows down
          afraid / fleeing     eyes wide, brows up, lips pulled back, mouth open
@@ -114,15 +117,33 @@
   };
 
   // ---- the mood ---------------------------------------------------------------
+  /* HOW MUCH IT HURTS HIM, 0..1: the holes he still bleeds from (systems/vitals.js), a leg that will not carry him, a
+     man on the ground and awake. (He held his open belly with the face of a man who waits for a bus.) */
+  let _pain = 0;
+  function painOf(rig, V) {
+    if (V.critical) return 1;
+    const H = rig._hurt; let k = H && H.on ? Math.max(H.gut, H.chest, 0.75 * Math.max(H.armL, H.armR), 0.6 * H.flinch) : 0;
+    const B = V.bleeds; if (B) for (let i = 0; i < B.length; i++) { const b = B[i]; if (!(b.band >= 0.5) && !b.closed && (b.zone === "legL" || b.zone === "legR")) k = Math.max(k, Math.min(0.8, 0.35 + b.rate * 60)); }
+    return k > 1 ? 1 : k;
+  }
   function moodOf(rig, a, now) {
     const ov = rig._faceOv;
     if (ov && now < ov.until) return ov.mood;
+    _pain = 0;
     if (a) {
       if (a.dead || a.health === 0) return "dead";
+      const V = CBZ.vitals && CBZ.vitals.peek ? CBZ.vitals.peek(a) : null;
+      if (V && !V.dead) {
+        if (V.koT > 0 || V.collapsed) return "out";
+        if (a._ragSlot != null && !(CBZ.ragdollStill && CBZ.ragdollStill(a))) return "scream";
+        _pain = painOf(rig, V); if (V.critical) return "pain";                 // (down and awake: he has a.ko too, and is not out)
+      }
       if (a.ko > 0 || a.knockedOut || a.ragdoll === true || a.unconscious) return "out";
       if (a.asleep || a._propLie || a.sleeping) return "sleep";
     }
-    if ((rig.fall && rig.fall.on) || (rig.hitReact && rig.hitReact.on)) return "hurt";
+    if (rig.hitReact && rig.hitReact.on) return "hurt";
+    if (rig.fall && rig.fall.on) { if (!(rig.fall.t > 1.1)) return "hurt"; _pain = Math.max(_pain, 0.6); }      // (the blow of the ground, and then what it did)
+    if (_pain > 0.12) return "pain";
     if (a) {
       if (a.state === "flee" || a.aiState === "flee" || a.state === "surrender" || a.mood === "flee" ||
           a.panic > 0 || a.fear > 4 || a.fleeT > 0 || a.cowering) return "fear";
@@ -145,6 +166,8 @@
     angry: { lidU: 0.17,  lidL: 0.13,  closed: 0, brow: "a", browY: -0.010, mouth: "n",       open: 0,     blink: 1.6, look: true },
     fear:  { lidU: -0.22, lidL: -0.04, closed: 0, brow: "f", browY: 0.013,  mouth: "fear",    open: 0.012, blink: 2.0, look: true },
     hurt:  { lidU: 0.30,  lidL: 0.20,  closed: 0.7, brow: "a", browY: -0.009, mouth: "grimace", open: 0.007, blink: 9, look: false },
+    pain:  { lidU: 0.10,  lidL: 0.10,  closed: 0, brow: "f", browY: 0.008,  mouth: "n",       open: 0.006, blink: 1.3, look: true },
+    scream: { lidU: -0.20, lidL: 0.02, closed: 0, brow: "f", browY: 0.012,  mouth: "fear",    open: 0.044, blink: 3, look: false },
     dead:  { lidU: 0,     lidL: 0,     closed: 1, brow: "n", browY: -0.002, mouth: "n",       open: 0.014, blink: 99, look: false },
     out:   { lidU: 0,     lidL: 0,     closed: 1, brow: "n", browY: -0.003, mouth: "n",       open: 0.022, blink: 99, look: false },
     sleep: { lidU: 0,     lidL: 0,     closed: 1, brow: "n", browY: 0,      mouth: "n",       open: 0.003, blink: 99, look: false },
@@ -212,6 +235,7 @@
       idleYaw: 0, idlePitch: 0, sawAt: 0,
       addYaw: 0, addPitch: 0, gx: 0, gy: 0, gz: 0,      // (what the look adds to the neck, and what the words do)
       murmur: Math.random() * 6.28, murOn: false, murT: now + Math.random() * 3000,
+      seed: Math.random(), end: null,                   // (his own time between two pangs; and the face he died with)
       pose: { blink: 0, lidU: 0, lidL: 0, yaw: 0, pitch: 0, verge: 0, open: 0, mouth: "n", brow: "n", browY: 0 },
     };
     return s;
@@ -303,12 +327,24 @@
     if (part && (mood === "n" || mood === "smile" || mood === "hard" || mood === "worn") && SAY_MOOD[part.kind]) mood = SAY_MOOD[part.kind];
     const M = MOODS[mood] || MOODS.n;
     if (mood !== st.lastMood) { st.lastMood = mood; st.nextPick = 0; }
+    // the pang: up in a fifth of a second, held, let go; between two of them he breathes through his mouth
+    let pang = 0, pant = 0;
+    if (mood === "pain") {
+      const P = 2100 + 1500 * st.seed, u = ((now + st.seed * 7919) % P) / 1000;
+      pang = Math.max(0, Math.min(1, u < 0.2 ? u / 0.2 : 1 - (u - 0.55) / 0.7)) * (0.35 + 0.65 * _pain);
+      pant = 0.5 + 0.5 * Math.sin(now * 0.0085 + st.seed * 6.28);
+    }
+    // the face he died with
+    let end = null;
+    if (mood === "dead") { end = st.end; if (!end) { const u = Math.random(), v = Math.random(); end = st.end = { closed: u < 0.4 ? 1 : u < 0.75 ? 0.40 + 0.28 * v : 0.06 + 0.16 * v, open: 0.018 + 0.034 * Math.random(), yaw: (Math.random() - 0.5) * 0.4, pitch: (Math.random() - 0.35) * 0.3 }; } }
+    else st.end = null;
 
     // ---- lids: mood + blink ----
-    st.lidU = damp(st.lidU, M.lidU, 9, dt);
-    st.lidL = damp(st.lidL, M.lidL, 9, dt);
+    st.lidU = damp(st.lidU, M.lidU + 0.24 * pang, 9, dt);
+    st.lidL = damp(st.lidL, M.lidL + 0.16 * pang, 9, dt);
     // dying eyes drift shut; a knockout snaps them; waking opens them slowly
-    st.closed = damp(st.closed, M.closed, M.closed > st.closed ? (mood === "dead" ? 2.5 : 9) : 4, dt);
+    const shut = end ? end.closed : M.closed + 0.92 * pang;
+    st.closed = damp(st.closed, shut, shut > st.closed ? (end ? 2.5 : 9) : 4, dt);
     let blink = 0;
     if (M.blink < 50) {
       if (st.blinkT < 0 && now >= st.nextBlink) { st.blinkT = 0; st.blinkDur = 0.17 + Math.random() * 0.08; }
@@ -332,10 +368,11 @@
     if (J && J.at !== st.sawAt) { st.sawAt = J.at; if (now - J.at < 600) st.nextPick = Math.min(st.nextPick, now + 110 + Math.random() * 380); }
     if (M.look || bump) {
       if (now >= st.nextPick || bump) {
-        const had = st.hasTgt;
-        st.hasTgt = pickTarget(rig, a, st, mood, now);
+        const had = st.hasTgt, down = mood === "pain" && !bump && Math.random() < 0.65;      // (his eyes keep going back to what was done to him)
+        st.hasTgt = !down && pickTarget(rig, a, st, mood, now);
         st.nextPick = now + (mood === "fear" ? 180 : 300) + Math.random() * 500;
-        if (!st.hasTgt && (had || Math.random() < 0.3)) {
+        if (down) { st.idleYaw = (Math.random() - 0.5) * 0.25; st.idlePitch = -0.26 - 0.08 * Math.random(); st.nextPick = now + 600 + Math.random() * 1500; }
+        else if (!st.hasTgt && (had || Math.random() < 0.3)) {
           st.idleYaw = (Math.random() - 0.5) * 0.7;
           st.idlePitch = (Math.random() - 0.6) * 0.25;
           st.nextPick = now + 900 + Math.random() * 2400;
@@ -358,8 +395,9 @@
       } else if (bump) wantYaw = dx > 0 ? 0.5 : -0.5;
       else st.hasTgt = false;                               // it went behind him
     }
+    if (end) { wantYaw = end.yaw; wantPitch = end.pitch; st.sYaw = st.sPitch = 0; }
     // micro-saccades: a live stare is never perfectly still
-    if (now >= st.nextSacc) {
+    else if (now >= st.nextSacc) {
       const k = mood === "fear" ? 2.2 : 1;
       st.sYaw = (Math.random() - 0.5) * 0.07 * k; st.sPitch = (Math.random() - 0.5) * 0.045 * k;
       st.nextSacc = now + (mood === "fear" ? 250 : 600) + Math.random() * 1900;
@@ -372,8 +410,9 @@
     st.verge = damp(st.verge, wantVerge, 8, dt);
 
     // ---- mouth ----
-    let open = M.open, round = 0;
-    let shape = M.mouth;
+    let open = end ? end.open : M.open, round = 0;
+    let shape = M.mouth, brow = M.brow;
+    if (mood === "pain") { if (pang > 0.35) { shape = "grimace"; brow = "a"; open = 0.004; } else { shape = _pain > 0.6 ? "fear" : "n"; open = 0.004 + 0.014 * pant * (0.4 + 0.6 * _pain); } }
     if (speaking && mood !== "dead" && mood !== "out" && mood !== "sleep") {
       const so = speechOpen(rig._say, now); round = so > 0 ? _round : 0;
       if (so >= 0) {
@@ -397,14 +436,14 @@
     if (mood === "angry" && (rig.punchT > 0 || rig.kickT > 0)) { shape = "snarl"; open = Math.max(open, 0.006); }
     if (rig.tauntT > 0 && !speaking) { shape = "snarl"; open = Math.max(open, 0.004 + 0.032 * Math.max(0, Math.sin(now * 0.017 + (rig.phase || 0)) * Math.cos(now * 0.0047))); }      // (what a man shouts with his hands out)
     st.open = damp(st.open, open, speaking ? 45 : 12, dt);
-    st.browY = damp(st.browY, M.browY + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
+    st.browY = damp(st.browY, (pang > 0.35 ? -0.012 : M.browY) + (speaking ? 0.002 * Math.sin(now * 0.004) + (part && part.kind === "ask" ? 0.008 : 0) : 0), 8, dt);
 
     const p = st.pose;
     p.blink = Math.max(st.closed, blink);
     p.lidU = st.lidU; p.lidL = st.lidL;
     p.yaw = st.yaw; p.pitch = st.pitch; p.verge = st.verge;
     p.open = st.open < 0.002 ? 0 : st.open;
-    p.mouth = shape; p.brow = M.brow; p.browY = st.browY; p.round = round; p.dt = dt; p.still = M.blink > 50;
+    p.mouth = shape; p.brow = brow; p.browY = st.browY; p.round = round; p.dt = dt; p.still = M.blink > 50;
     H.facePose(rig, p);
 
     // ---- the head follows the eyes (additive neck offset, never the player's own) ----

@@ -102,7 +102,6 @@
     if (!ch) return;
     if (r.act === "floor") ch.pronePose = false;
     if (r.act === "crouch" && ch.pose === "coverHead") { ch.pose = null; ch.crouch = false; }
-    ch.kneelBoth = false;
     if (r.act === "hands" && !p._covered) { p.surrender = false; p.surrenderT = 0; p.poseHandsUp = false; ch.handsUp = false; if (p.state === "surrender") p.state = "idle"; }
   }
   // on his feet: he gets away from there
@@ -182,7 +181,7 @@
     // it is over, and he waits a while longer to be sure of it
     const up = r.over && t > r.over;
     if (r.act === "kneel") {
-      b.own = false; b.kneel = up ? 0 : 1; ch.kneelBoth = !up || J.c.kneel > 0;
+      b.own = false; b.kneel = up ? 0 : 1; b.both = 1;
       b.lean = 0.12 + 0.10 * h(p, 12); b.leanMax = b.lean;
       const g = 1 - r.peek, yaw = ch.group.rotation.y;
       J.look = J.look || new THREE.Vector3();

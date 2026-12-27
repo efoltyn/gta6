@@ -236,7 +236,7 @@
   // bring a ped into YOUR gang (a recruit, a defector, a restored body)
   function enlist(ped, rank, o) {
     const pg = ensure();
-    if (!ped || ped.dead) return false;
+    if (!ped || ped.dead || ped.child) return false;
     if (!pg.founded) found();
     if (pg.members.indexOf(ped) < 0) pg.members.push(ped);
     ped.gang = pg.id; ped.faction = "player";

@@ -344,11 +344,12 @@
      length alone, so two triangles that share an edge split it alike and no
      crack opens), twice. */
   const REFINE_L = 0.30;
-  function refine(geo) {
-    for (let pass = 0; pass < 2; pass++) {
+  // (most: how long an edge may stay at a place, asked of its middle, so that two triangles still agree on the edge between them)
+  function refine(geo, most, passes) {
+    for (let pass = 0; pass < (passes || 2); pass++) {
       const pos = geo.attributes.position; if (geo.index || !pos || pos.itemSize !== 3) return geo;
       const p = pos.array, nT = (pos.count / 3) | 0, L2 = REFINE_L * REFINE_L, names = Object.keys(geo.attributes);
-      const len = function (a, b) { const x = p[a] - p[b], y = p[a + 1] - p[b + 1], z = p[a + 2] - p[b + 2]; return x * x + y * y + z * z > L2; };
+      const len = function (a, b) { const x = p[a] - p[b], y = p[a + 1] - p[b + 1], z = p[a + 2] - p[b + 2], l = most && most((p[a] + p[b]) / 2, (p[a + 1] + p[b + 1]) / 2, (p[a + 2] + p[b + 2]) / 2); return x * x + y * y + z * z > (l ? l * l : L2); };
       const cut = new Uint8Array(nT); let more = 0;
       for (let t = 0; t < nT; t++) {
         const o = t * 9, m = (len(o, o + 3) ? 1 : 0) | (len(o + 3, o + 6) ? 2 : 0) | (len(o + 6, o) ? 4 : 0);
@@ -2130,6 +2131,51 @@
     for (let i = 0; i < A.length; i += 3) { const x = A[i] - F.cx, y = A[i + 1] - F.cy, z = A[i + 2] - F.cz, u = (x * F.ux + y * F.uy + z * F.uz) / hw - side, v = (x * F.vx + y * F.vy + z * F.vz) / hh, k = Math.max(0, 1 - u * u * 1.6) * Math.max(0, 1 - v * v), q = d * k * k * up; A[i] += F.nx * q; A[i + 1] += F.ny * q; A[i + 2] += F.nz * q; }
     P.needsUpdate = true; g.computeVertexNormals();
   }
+  /* SOMEBODY WENT THROUGH IT. A laminated screen does not fall out: two sheets of glass on a plastic film, white from rim to
+     rim, stood out round the place and torn open where he went, the ragged edge bent out after him. `x`: how far across the
+     car he was; `seed`: the same hole for whoever sees it later. Each corner of the sheet knows how far it is from the edge
+     (aTear.x, metres, less than nothing in the hole) and whether he bled there (aTear.y). */
+  const TEAR_A = 0.31, TEAR_B = 0.25;
+  function tear(pane, x, seed) {
+    const F = pane.frame, g = pane.mesh.geometry; if (!F || !g || g.index || !g.attributes.position.array) return false;
+    ensurePaneUVs(g);
+    const n = (k) => { const q = Math.sin(seed * 91.7 + k * 57.31) * 43758.55; return q - Math.floor(q); };
+    const side = Math.max(0, F.w / 2 - 0.34), u0 = Math.max(-side, Math.min(side, (x - F.cx) * F.ux)), b = Math.min(TEAR_B, F.h * 0.4), v0 = -F.h * 0.04, turns = [n(1) * 6.28, n(2) * 6.28, n(3) * 6.28], up = F.ny > 0 ? 1 : -1;
+    const rim = (a) => { const c = Math.abs(Math.cos(a)) / TEAR_A, s = Math.abs(Math.sin(a)) / b; return Math.pow(Math.pow(c, 2.4) + Math.pow(s, 2.4), -1 / 2.4) * (1 + 0.13 * Math.sin(a * 3 + turns[0]) + 0.10 * Math.sin(a * 7 + turns[1]) + 0.06 * Math.sin(a * 13 + turns[2])); };
+    let du = 0, dv = 0; const off = (px, py, pz) => { px -= F.cx; py -= F.cy; pz -= F.cz; du = px * F.ux + py * F.uy + pz * F.uz - u0; dv = px * F.vx + py * F.vy + pz * F.vz - v0; return Math.hypot(du, dv) - rim(Math.atan2(dv, du)); };
+    refine(g, (px, py, pz) => { const d = Math.abs(off(px, py, pz)); return d < 0.07 ? 0.045 : d < 0.2 ? 0.09 : 0.2; }, 6);
+    const P = g.attributes.position.array, N = P.length / 3, D = new Float32Array(N * 2), keep = [];
+    for (let i = 0; i < N; i++) {
+      const o = i * 3, d = off(P[o], P[o + 1], P[o + 2]), a = Math.atan2(dv, du), r = Math.hypot(du, dv);
+      D[i * 2] = d; D[i * 2 + 1] = Math.max(0, 0.35 + 0.45 * Math.sin(a * 2 + turns[1]) - 0.5 * Math.sin(a));
+      const out = (0.055 * Math.max(0, 1 - r / 0.8) + 0.10 * Math.exp(-Math.max(0, d) / 0.055) * (0.45 + 0.55 * Math.sin(a * 5 + turns[2]) * Math.sin(a * 2 + 1))) * up;
+      P[o] += F.nx * out; P[o + 1] += F.ny * out; P[o + 2] += F.nz * out;
+    }
+    for (let i = 0; i < N; i += 3) if (Math.max(D[i * 2], D[i * 2 + 2], D[i * 2 + 4]) > -0.03) keep.push(i, i + 1, i + 2);
+    g.setAttribute("aTear", new THREE.BufferAttribute(D, 2));
+    for (const k of Object.keys(g.attributes)) { const A = g.attributes[k], S = A.itemSize, B = new A.array.constructor(keep.length * S); for (let i = 0; i < keep.length; i++) for (let c = 0; c < S; c++) B[i * S + c] = A.array[keep[i] * S + c]; g.setAttribute(k, new THREE.BufferAttribute(B, S, A.normalized)); }
+    g.computeVertexNormals(); g.computeBoundingBox(); g.computeBoundingSphere();
+    pane.bent = pane.crazed = true; pane.torn = [r3(x), r3(seed)]; pane.hp = Math.min(pane.hp, 1); pane.mesh.material = tornMat();
+    return true;
+  }
+  let _cgTorn = null;
+  function tornMat() {
+    if (_cgTorn) return _cgTorn;
+    const m = _cgTorn = laminatedCrazeMat(_cgWarmSrc).clone(); m._shared = true; m.name = "carLaminatedTorn"; m.userData.debrisKind = "glass";
+    m.onBeforeCompile = function (sh) {
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec2 aTear;\nvarying vec2 vTear;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvTear = aTear;");
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec2 vTear;").replace("#include <map_fragment>", `#include <map_fragment>
+        { // it tears along its cracks, is white where it is torn, and has some of him on it
+          float crack = texture2D(map, vMapUv * 2.3 + 0.17).r, d = vTear.x + (crack - 0.86) * 0.12;
+          if (d < 0.0) discard;
+          float lip = 1.0 - smoothstep(0.004, 0.05, d), red = clamp(vTear.y, 0.0, 1.0) * (1.0 - smoothstep(0.0, 0.10, d + (crack - 0.86) * 0.25));
+          diffuseColor = mix(diffuseColor, vec4(0.93, 0.95, 0.95, 0.97), lip * 0.8);
+          diffuseColor = mix(diffuseColor, vec4(0.22, 0.010, 0.008, 0.93), red * 0.85);
+        }`);
+    };
+    m.customProgramCacheKey = function () { return "carLaminatedTorn"; };
+    return m;
+  }
   function shatterCarPane(car, st, pane, o) {
     if (!pane || pane.broken) return false;
     if (CBZ.crashBurst && CBZ.crashBurst.pane && pane.frame && pane.host && pane.type !== "armored") { pane.host.updateWorldMatrix(true, false); const F = pane.frame, c = new THREE.Vector3(F.cx, F.cy, F.cz).applyMatrix4(pane.host.matrixWorld), n = new THREE.Vector3(F.nx, F.ny, F.nz).transformDirection(pane.host.matrixWorld); if (n.x * (c.x - car.pos.x) + n.z * (c.z - car.pos.z) < 0) n.negate(); CBZ.crashBurst.pane(c.x, c.y, c.z, n.x, n.z, F.w, F.h, car.vx || 0, car.vz || 0); }
@@ -2229,7 +2275,14 @@
       const st = car && _cgState.get(car);
       if (!st || !paneId) return false;
       const p = st.panes.get(paneId);
-      return !!(p && p.broken);
+      return !!(p && (p.broken || p.torn));
+    },
+    // the screen, torn open by somebody leaving through it, `x` across the car. False: it was out already, or is not that kind
+    burst: function (car, x, seed) {
+      if (dead || !car || !car.group) return false;
+      const st = ensureCarGlass(car), pane = st && st.panes.get("windshield"); if (!pane || pane.broken || !pane.mesh || pane.type !== "laminated") return false;
+      if (pane.torn) return true;                            // (the second man leaves by the hole the first one made)
+      return tear(pane, x, seed);
     },
     paneList: function (car) {
       const st = car && _cgState.get(car);
@@ -2363,13 +2416,14 @@
       });
       return n;
     },
-    // as somebody left it: which panes are out (2) and which are crazed (1), without a sound or a splinter
-    state: function (car) { const st = car && _cgState.get(car), o = {}; let n = 0; if (st) st.panes.forEach(function (p, k) { if (p.broken || p.crazed) { o[k] = p.broken ? 2 : 1; n++; } }); return n ? o : null; },
+    // as somebody left it: which panes are out (2), crazed (1) or torn open ([where, seed]), without a sound or a splinter
+    state: function (car) { const st = car && _cgState.get(car), o = {}; let n = 0; if (st) st.panes.forEach(function (p, k) { if (p.broken || p.crazed) { o[k] = p.broken ? 2 : p.torn || 1; n++; } }); return n ? o : null; },
     put: function (car, S) {
       if (dead || !car || !car.group || !S) return; const st = ensureCarGlass(car); if (!st) return; let leaf = false;
       st.panes.forEach(function (p, k) {
         const q = S[k]; if (!q) return; if (p.isDoor || p.isLid) leaf = true;
         if (q === 2) { p.broken = true; p.hp = 0; if (p.mesh) { p.mesh.visible = false; p.mesh.userData._cbzBroken = true; } if (!p.teethMesh) try { const tm = buildCarPaneTeeth(p, null); if (tm) { p.teethMesh = tm; st.teeth.push(tm); } } catch (e) {} }      // (and what is left of it in the frame)
+        else if (Array.isArray(q)) { if (!p.torn && p.mesh) tear(p, q[0], q[1]); }
         else if (!p.crazed) { p.crazed = true; p.hp = Math.min(p.hp, 1.0); if (p.mesh) { ensurePaneUVs(p.mesh.geometry); p.mesh.material = laminatedCrazeMat(p.origMat); } }
       });
       if (leaf && CBZ.carDoorRigSplit) { try { CBZ.carDoorRigSplit(car, true); } catch (e) {} }

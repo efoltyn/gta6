@@ -331,6 +331,7 @@
   }
   // the flags a berth set, cleared: a body that is nobody's crew any more
   function unseat(b) {
+    rodAway(b);
     b._aboard = null; b._aboardSeat = null; b._overboard = null;
     b._lookYaw = 0; b._actW = 0; b._act = null;
     if (b.group) b.group.visible = true;
@@ -1191,6 +1192,7 @@
       tumble: (o.violent ? 2.4 : 1.3) * (0.7 + j * 0.6),
       violent: !!o.violent, cause: o.cause || "fall",
     };
+    rodAway(b);
     b._aboard = rec; b._aboardSeat = null; b._overboard = F;
     if (b.char) { b.char.sitting = false; b.char.seatRef = null; b.char.airPose = { t: 0, rise: 1, fall: 0 }; }
     falling.push(F);
@@ -2459,14 +2461,14 @@
   // ============================================================
   /* animChar poses a seated body in the chair solve and RETURNS (the seated
      branch owns the whole rig), so nothing about the job ever reached the
-     arms: a kayaker sat with his hands in his lap at three knots and a
-     fisherman looked at the horizon with no rod. This is a late layer written
-     AFTER animChar, blended by a per-body weight so it eases in and out:
+     arms: a kayaker sat with his hands in his lap at three knots. This is a
+     late layer written AFTER animChar, blended by a per-body weight so it
+     eases in and out:
 
        paddle  both arms forward, alternating strokes, a torso twist into
                each one; faster when he is running from something
-       rod     the fishing arm out over the rail (the line itself is drawn
-               in §3e from the same hand)
+       rod     turned to his side of the boat, a rod in both hands
+               (entities/carry.js holds it); its line is drawn in §3e
        point   head and chest turned to the fin, one arm straight at it
        wave    both arms up over the head, flailing: the scream
        helm    the man driving hunches over the wheel when she is running
@@ -2474,6 +2476,37 @@
      A STANDING man turns his whole body to look (the berth yaw is blended
      toward the bearing); a seated one turns his chest and head. */
   function damp1(cur, want, rate, dt) { return cur + (want - cur) * Math.min(1, rate * dt); }
+  // the side a man on this berth fishes over: 1 starboard, -1 port (local +X)
+  function railOf(seat, i) { return seat.x > 0.05 ? -1 : seat.x < -0.05 ? 1 : (i & 1) ? 1 : -1; }
+  /* HIS ROD: in both his hands while he fishes, let fall on the deck beside him when he has something else to do,
+     and taken up from there again. */
+  const _sway = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }, LYING = new THREE.Quaternion(0, Math.cos(0.8), Math.sin(0.8), 0), _at = new THREE.Vector3();      // (flat, on its reel)
+  function rodInHand(rec, b, seat, side, on, dt) {
+    const C = CBZ.carry, ch = b.char; let r = b._rod;
+    if (on) {
+      if (!r) {
+        r = C && CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "fishrod", lod: 0.6 });
+        if (!r || !C(ch, r, { side: "r", now: true })) return;
+        b._rod = r;
+      } else if (!C.has(ch, r)) C(ch, r, { side: "r" });
+      _sway.yaw = -side * (seat.stand ? 0.15 : 0.40);
+      _sway.y = seat.stand ? 0 : 0.11; _sway.z = seat.stand ? 0 : 0.03;      // (sitting: its butt over his thighs)
+      _sway.pitch = Math.sin(num(b._actPh, 0) * 0.11) * 0.035;
+      C.sway(ch, r, _sway);
+      return;
+    }
+    if (!r) return;
+    if (C.has(ch, r)) { C.drop(ch, r, { leave: true }); rec.group.attach(r); }
+    const k = Math.min(1, 7 * dt);
+    r.position.lerp(_at.set(seat.x + side * 0.28, seat.floor + 0.095, seat.z - 0.7), k);
+    r.quaternion.slerp(LYING, k);
+  }
+  function rodAway(b) {
+    const r = b._rod; if (!r) return;
+    if (CBZ.carry.has(b.char, r)) CBZ.carry.drop(b.char, r, { leave: true });
+    if (r.parent) r.parent.remove(r);
+    b._rod = null;
+  }
   function crewAct(rec, b, seat, idx, dt) {
     const ch = b.char;
     if (!ch || !ch.parts) return;
@@ -2484,8 +2517,7 @@
     let act = null;
     if (paddled && idx === 0) act = Math.abs(rec.v) > 0.25 ? "paddle" : (alarmed ? "wave" : null);
     else if (alarmed) act = helm ? (rec.mood === "flee" ? "helm" : "point") : ((idx & 1) ? "point" : "wave");
-    else if (rec.lines && !helm && !seat.stand) act = "rod";
-    else if (rec.lines && seat.stand && idx > 0) act = "rod";
+    else if (rec.lines && rec.jobKind !== "troll" && (seat.stand ? idx > 0 : !helm)) act = "rod";      // (a trolling boat's rods stand in their holders)
     const w = b._actW = damp1(num(b._actW, 0), act ? 1 : 0, act ? 4 : 2.5, dt);
     if (act) b._act = act;
     // the bearing to the fin, in this body's own frame
@@ -2495,7 +2527,9 @@
       rel = wrapA(bear - rec.heading - num(seat.yaw, 0));
     }
     const look = alarmed && act !== "paddle" && act !== "helm";
-    b._lookYaw = damp1(num(b._lookYaw, 0), look && seat.stand ? rel : 0, 3, dt);
+    const side = railOf(seat, idx);
+    b._lookYaw = damp1(num(b._lookYaw, 0), look && seat.stand ? rel : act === "rod" ? wrapA(-side * (seat.stand ? 1.35 : 0.55) - num(seat.yaw, 0)) : 0, 3, dt);
+    if (act === "rod" || b._rod) rodInHand(rec, b, seat, side, act === "rod", dt);
     if (w < 0.01) { b._act = null; return; }
     const k = w, mix = function (o, key, v) { o[key] = o[key] + (v - o[key]) * k; };
     const t = (b._actPh = num(b._actPh, h01(idx, b.pos.x) * 6) + dt * (b._act === "paddle" ? (rec.mood === "flee" ? 9 : 5.2) : 8.5));
@@ -2507,14 +2541,6 @@
         if (J.la) mix(J.la.rotation, "x", -0.55 - Math.max(0, s) * 0.35);
         if (J.ra) mix(J.ra.rotation, "x", -0.55 - Math.max(0, -s) * 0.35);
         if (ch.body) { mix(ch.body.rotation, "y", s * 0.3); mix(ch.body.rotation, "x", 0.12); }
-        break;
-      }
-      case "rod": {
-        const bob = Math.sin(t * 0.25) * 0.05;
-        if (P.ra) { mix(P.ra.rotation, "x", -1.05 + bob); mix(P.ra.rotation, "z", 0.22); }
-        if (J.ra) mix(J.ra.rotation, "x", -0.75);
-        if (P.la) { mix(P.la.rotation, "x", -0.75 + bob); mix(P.la.rotation, "z", -0.1); }
-        if (J.la) mix(J.la.rotation, "x", -0.9);
         break;
       }
       case "point": {
@@ -2549,12 +2575,14 @@
   // ============================================================
   //  §3e. LINES OVER THE SIDE — every rod and line in the sea, ONE draw call
   // ============================================================
-  /* A fisherman is a man with a line in the water. Each rod is two segments
-     (butt to tip, tip to where the line enters the sea) in one shared
-     LineSegments whose buffer is rewritten each frame for the near hulls
-     only: a trolling boat trails two lines astern from the transom holders,
-     an anchored one has a line over the side per angler. */
+  /* A fisherman is a man with a line in the water, from the tip of his rod to
+     where it enters the sea: one shared LineSegments whose buffer is
+     rewritten each frame for the near hulls only (a rod too far off to be
+     seen as one is a stroke in it). A trolling boat trails two lines astern
+     from the transom holders, an anchored one has a line over the side per
+     angler. */
   const LINE_CAP = 48;
+  const ROD_SEE = 60;      // m from the camera an angler's rod is the real one; further off it is a stroke
   let lineSeg = null;
   function lineMesh() {
     const root = sceneRoot();
@@ -2584,18 +2612,37 @@
     C[o] = C[o + 3] = c; C[o + 1] = C[o + 4] = c; C[o + 2] = C[o + 5] = c * 1.02;
     lineN++;
   }
+  // where a rod's tip is (its matrixWorld must be current)
+  function tipOf(r) { const T = r.userData.hold.tip; return _at.set(T[0], T[1], T[2]).applyMatrix4(r.matrixWorld); }
+  // a trolling boat's two rods, butt down in the covering board, leaning out over the quarter, bent to the pull
+  function holders(rec, st, deck, w) {
+    const R = [];
+    for (let s = -1; s <= 1; s += 2) {
+      const r = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, { kind: "fishrod", lod: 0.6 });
+      if (!r) return null;
+      const up = new THREE.Vector3(-s * 1.4, 2.0, -1.2).normalize(), out = new THREE.Vector3(-s * 1.4, 0, -1.2);
+      out.addScaledVector(up, -out.dot(up)).normalize();
+      r.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3().crossVectors(up, out), up, out));
+      r.position.set(-s * w, deck, -st).addScaledVector(up, 0.35);
+      rec.group.add(r); R.push(r);
+    }
+    return R;
+  }
   function rodsFor(rec) {
     const spec = rec._hullSpec, h = rec.heading;
     const fx = Math.sin(h), fz = Math.cos(h), sx = -Math.cos(h), sz = Math.sin(h);   // fwd, starboard
-    const t = (typeof CBZ.waterClock === "function" ? CBZ.waterClock() : 0);
+    const cam = CBZ.camera && CBZ.camera.position;
+    const near = !cam || Math.hypot(cam.x - rec.pos.x, cam.z - rec.pos.z) < ROD_SEE;
     if (rec.jobKind === "troll") {
       // two rods in the transom holders, lines streaming astern and out
-      const st = num(spec.sternOffset, num(spec.loa, 8) * 0.5) * 0.92;
-      const deck = rec.group.position.y + num(spec.deckY, 0.8);
+      const st = num(spec.sternOffset, num(spec.loa, 8) * 0.5) * 0.92, deck = num(spec.deckY, 0.8) + 0.4, w = num(spec.beam, 3) * 0.32;
+      if (!rec._rods && near) rec._rods = holders(rec, st, deck, w);
       for (let s = -1; s <= 1; s += 2) {
-        const bx = rec.pos.x - fx * st + sx * s * num(spec.beam, 3) * 0.32, bz = rec.pos.z - fz * st + sz * s * num(spec.beam, 3) * 0.32;
-        const tx = bx - fx * 1.2 + sx * s * 1.4, tz = bz - fz * 1.2 + sz * s * 1.4, ty = deck + 2.4;
-        pushSeg(bx, deck + 0.4, bz, tx, ty, tz, 0.12);
+        const r = rec._rods && rec._rods[s < 0 ? 0 : 1];
+        if (r) { r.visible = near; r.updateWorldMatrix(true, false); tipOf(r); }
+        else _at.set(-s * (w + 1.29), deck + 1.84, -st - 1.10).applyMatrix4(rec.group.matrixWorld);
+        const tx = _at.x, ty = _at.y, tz = _at.z;
+        if (!near || !r) { _at.set(-s * w, deck, -st).applyMatrix4(rec.group.matrixWorld); pushSeg(_at.x, _at.y, _at.z, tx, ty, tz, 0.12); }
         const L = 26 + s * 4;
         const wx = tx - fx * L + sx * s * 6, wz = tz - fz * L + sz * s * 6;
         pushSeg(tx, ty, tz, wx, seaY(wx, wz) + 0.02, wz, 0.82);
@@ -2603,15 +2650,15 @@
       return;
     }
     for (let i = 0; i < rec.crew.length; i++) {
-      const b = rec.crew[i];
-      if (!b || b._act !== "rod" || !(b._actW > 0.3)) continue;
+      const b = rec.crew[i], r = b && b._rod;
+      if (!r) continue;
+      r.visible = near;
+      if (b._act !== "rod" || !(b._actW > 0.3)) continue;
       const seat = rec._seats[num(b._aboardSeat, i)]; if (!seat) continue;
-      const side = seat.x > 0.05 ? -1 : (seat.x < -0.05 ? 1 : ((i & 1) ? 1 : -1));   // local +X is port
-      const hx = b.pos.x + fx * 0.35 + sx * side * 0.3, hz = b.pos.z + fz * 0.35 + sz * side * 0.3;
-      const hy = b.pos.y + (seat.stand ? 1.15 : 0.85);
-      const bob = Math.sin(t * 0.8 + i * 1.7) * 0.12;
-      const tx = hx + sx * side * 1.7 + fx * 0.6, tz = hz + sz * side * 1.7 + fz * 0.6, ty = hy + 1.25 + bob;
-      pushSeg(hx, hy, hz, tx, ty, tz, 0.12);
+      const side = railOf(seat, i);
+      r.updateWorldMatrix(true, false);
+      const tip = tipOf(r), tx = tip.x, ty = tip.y, tz = tip.z;
+      if (!near) { const E = r.matrixWorld.elements; pushSeg(E[12], E[13], E[14], tx, ty, tz, 0.12); }
       const wx = tx + sx * side * 4.5 + fx * 1.5, wz = tz + sz * side * 4.5 + fz * 1.5;
       pushSeg(tx, ty, tz, wx, seaY(wx, wz) + 0.02, wz, 0.82);
     }

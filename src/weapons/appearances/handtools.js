@@ -85,7 +85,7 @@
     crowbar: function (o) {
       const S = [bent(0.0155, 0.150, 0.30, -1, 0.0140, 0.0011, 6, 2), bent(0.0100, 0.126, 0.26, -1, 0.0130, 0.0040, 6, 2), bent(0.0030, 0.095, 0.10, -1, 0.0108, 0.0085, 6, 2)];
       for (const z of [0.070, 0, -0.10, -0.20, -0.30, -0.372]) S.push(bent(0, z, 0, -1, 0.0098, 0.0098, 6, 2));
-      const r = 0.036; for (let a = 0.35; a < 2.5; a += 0.36) S.push(bent(-r + r * Math.cos(a), -0.372 - r * Math.sin(a), -Math.sin(a), -Math.cos(a), 0.0098 + a * 0.0012, 0.0098 - a * 0.0014, 6, 2));
+      const r = 0.036; for (let a = 0.35; a < 2.53; a += 0.36) S.push(bent(-r + r * Math.cos(a), -0.372 - r * Math.sin(a), -Math.sin(a), -Math.cos(a), 0.0098 + a * 0.0012, 0.0098 - a * 0.0014, 6, 2));
       const paint = worn(0x7a2420, 0x767b80, (p) => Math.max(1 - (0.150 - p[2]) / 0.05, 1 - (p[2] + 0.412) / 0.055 * 0.9, p[1] < -0.035 ? 1 : 0)); skin(o, S, paint);
       const A = 2.51, y = -r + r * Math.cos(A), z = -0.372 - r * Math.sin(A), dy = -Math.sin(A), dz = -Math.cos(A);
       for (const s of [1, -1]) skin(o, [0, 0.4, 0.75, 1].map((u) => bent(y + dy * 0.048 * u, z + dz * 0.048 * u, dy, dz, 0.0062 - u * 0.0018, 0.0064 - u * 0.0056, 4, 6, s * (0.0066 + u * 0.0042))), (i) => mix(0x6d7277, 0xb4bac0, i / 3));
@@ -180,14 +180,20 @@
     let g = DOWN[kind]; if (!g) { g = geometry(kind).clone().applyQuaternion(LAY); g.computeBoundingBox(); const b = g.boundingBox; g.translate(-(b.min.x + b.max.x) / 2, -b.min.y, -(b.min.z + b.max.z) / 2); g._shared = true; DOWN[kind] = g; }
     const m = new THREE.Mesh(g, material()); m.castShadow = true; m.receiveShadow = true; return m;
   }
+  // its far end, where the metal is (a curved blade's is not on the line of the handle)
+  function tipOf(kind) {
+    const G = geometry(kind), P = G.attributes.position, z = G.boundingBox.min.z, t = new THREE.Vector3(); let n = 0;
+    for (let i = 0; i < P.count; i++) if (P.getZ(i) < z + 0.004) { t.x += P.getX(i); t.y += P.getY(i); n++; }
+    return t.multiplyScalar(1 / n).setZ(z);
+  }
   const NAMES = [["hatchet", /hatchet|\baxe\b/], ["pickaxe", /pickaxe|\bpick\b/], ["katana", /katana/], ["sword", /sword/], ["machete", /machete/], ["shovel", /shovel|spade/], ["crowbar", /crowbar|pry ?bar/], ["baton", /baton|nightstick/], ["knife", /knife|shiv|blade|cleaver|razor|hacksaw/]];
   function of(name) { const n = String(name || "").toLowerCase(); for (const q of NAMES) if (q[1].test(n)) return q[0]; return "bat"; }
   CBZ.handTools = { of: of, mesh: mesh, lying: lying, geometry: geometry, FIST: FIST, KINDS: Object.keys(MAKE) };
 
   CBZ.weaponAppearance = CBZ.weaponAppearance || {};
   for (const kind of Object.keys(MAKE)) CBZ.weaponAppearance[kind] = function () {
-    const g = new THREE.Group(), m = mesh(kind), tip = geometry(kind).boundingBox.min.z; g.add(m); g.name = kind;
-    g.userData.fist = FIST[kind]; g.userData.muzzle = new THREE.Vector3(0, 0, tip); g.userData.meleeTip = g.userData.muzzle;
+    const g = new THREE.Group(); g.add(mesh(kind)); g.name = kind;
+    g.userData.fist = FIST[kind]; g.userData.muzzle = tipOf(kind); g.userData.meleeTip = g.userData.muzzle;
     if (CBZ.gunAnchors) CBZ.gunAnchors.stamp(THREE, g, { k: 2.2, grip: { pos: [0, 0, 0], rake: 0, axis: [0, 0, -1] }, trigger: null, support: null, mag: null, stock: null, charge: null, optic: { type: "none", mag: 1 } });
     return g;
   };

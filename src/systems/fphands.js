@@ -118,6 +118,9 @@
        the hand bends at the crease. */
     plant:   { flex: [[0.10, 0.12, 0.08], [0.09, 0.11, 0.07], [0.10, 0.12, 0.08], [0.12, 0.14, 0.09]], splay: 1.6,
                thumb: [[-0.85, 0.00, -0.52], [-0.72, 0.03, -0.69], [-0.58, 0.03, -0.81]], cup: 0.0015 },
+    // the same hand pressed on a wound: the fingers together, the thumb lying along them
+    press:   { flex: [[0.12, 0.16, 0.10], [0.11, 0.15, 0.09], [0.13, 0.17, 0.10], [0.16, 0.20, 0.12]], splay: 0.7,
+               thumb: [[-0.62, -0.06, -0.78], [-0.26, -0.03, -0.96], [-0.08, 0.00, -1.00]], cup: 0.002 },
     /* ONE FINGER ON A BUTTON (a lift call, a floor button, a keypad): the
        index straight out, the other three closed into the palm and the thumb
        laid over them. CBZ.verbs.touch puts the index PAD (contactOf "point")
@@ -2028,7 +2031,7 @@
          segment pressing along +X into the switch.
      torchMount() is placeGrip() inverted: where a torch goes in a hand's
      frame so its handle sits in that hand's grip. */
-  const TORCH = { R: 0.015, tailX: -0.050, headX: 0.045, padR: 0.0085 };
+  const TORCH = { R: 0.015, tailX: -0.044, headX: 0.051, padR: 0.0085 };
   const _tmO = new THREE.Object3D(), _tmM = new THREE.Matrix4(), _tmS = new THREE.Vector3();
   const _tmA = new THREE.Vector3(), _tmUp = new THREE.Vector3(0, 1, 0);
   POSES.torch = { name: "torch", wrap: TORCH.R, cup: 0.006, solve: function (pose) {

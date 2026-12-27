@@ -654,12 +654,9 @@
     const ch = CBZ.playerChar;
     if (!ch || !W) return;
     if (W.outcome === "down" || player.dead) {
-      if (CBZ.bodyFall && CBZ.bodyFall.floorOnly) {
-        try {
-          CBZ.bodyFall.floorOnly(ch, { dirX: dx, dirZ: dz, zone: ZONE_RIG[hole.zone] || "torso", cal: opts.cal || 1,
-            wkey: opts.wkey || "", dist: opts.dist, point: hole.point, dead: !!player.dead, ko: !!player.dead,
-            runSp: player.speed || 0 });
-        } catch (e) { /* no rig fall */ }
+      const f = { dirX: dx, dirZ: dz, zone: ZONE_RIG[hole.zone] || "torso", cal: opts.cal || 1, wkey: opts.wkey || "", dist: opts.dist, point: hole.point, dead: !!player.dead, ko: !!player.dead, runSp: player.speed || 0 };
+      if (!(player.dead && diesOnFeet(f)) && CBZ.bodyFall && CBZ.bodyFall.floorOnly) {
+        try { CBZ.bodyFall.floorOnly(ch, f); } catch (e) { /* no rig fall */ }
       }
       return;
     }
@@ -921,8 +918,12 @@
     if (CBZ.shake) CBZ.shake(opts && opts.blast ? 1.6 : 0.9);
     if (opts && opts.blast) blastBody(opts);
   }
-  // the body a blast kills: thrown by the blow, a real ragdoll (city/ragdoll.js)
+  // the solver has the body (city/ragdoll.js): thrown by a blast, or going down on his own legs
   let ragged = false;
+  function diesOnFeet(f) {
+    let ok = false; try { ok = !!CBZ.bodyFall && CBZ.bodyFall.dies(WOUND_ACTOR, f); } catch (e) { /* no rig */ }
+    return ok && (ragged = true);
+  }
   const _bp = { x: 0, y: 0, z: 0 }, _bd = { x: 0, y: 0, z: 0 };
   function blastBody(o) {
     const ch = CBZ.playerChar;
@@ -2212,7 +2213,7 @@
       // group on top of the fall laid him down twice)
       // a death that did not floor the rig (bled out, a fall): it goes down
       // in the rig's own collapse, not the plank rolled about its feet
-      if (!ragged && !(CBZ.playerChar.fall && CBZ.playerChar.fall.on) && CBZ.bodyFall && CBZ.bodyFall.floorOnly) {
+      if (!ragged && !(CBZ.playerChar.fall && CBZ.playerChar.fall.on) && !diesOnFeet({ cause: (g._deathLine || "").toLowerCase() }) && CBZ.bodyFall && CBZ.bodyFall.floorOnly) {
         try { CBZ.bodyFall.floorOnly(CBZ.playerChar, { dead: true, ko: true }); } catch (e) { /* no rig fall */ }
       }
       if (!ragged && !(CBZ.playerChar.fall && CBZ.playerChar.fall.on)) CBZ.playerChar.group.rotation.z = CBZ.damp(CBZ.playerChar.group.rotation.z, Math.PI / 2, 11, dt);
