@@ -1020,7 +1020,7 @@
     const tw = KP.tower(g, 0, 0, {
       H: H, apothem: AP, cabHalf: CHF, cabH: 3.4, base: { w: BW, d: BD, h: BH, door: { w: VW, h: VH } }, slot: true, plinth: false,
       door: { w: 1.2, h: 2.4 }, floorHoles: TP.holes,
-      worldYaw: wyaw, worldPt: function (lx, lz) { const p = toW(lx, lz); return [p.x, p.z]; },
+      worldYaw: wyaw, worldY: y + (host.worldY || 0), worldPt: function (lx, lz) { const p = toW(lx, lz); return [p.x, p.z]; },
     }, K.root);
     // the pavilion's walls round its vestibule (the rest of it is the tower's
     // plant and stores, shut), the stair, the shaft's walls round its door,
@@ -1357,17 +1357,42 @@
     return null;
   }
   CBZ.baseKit.watchtower = watchtower;
-  // a small guard booth (when no real building shell is available)
+  // Translate an airfield part's local panes through the same base
+  // frame as its walls, including portable fields on a raised apron.
+  function baseGlass(host, x, z) {
+    const pt = (u, v) => host.toWorld ? host.toWorld(x + u, z + v) : { x: x + u, z: z + v };
+    const a = pt(0, 0), b = pt(1, 0);
+    return { worldYaw: Math.atan2(a.z - b.z, b.x - a.x), worldY: (host.y || 0) + (host.worldY || 0),
+      worldPt(u, v) { const p = pt(u, v); return [p.x, p.z]; } };
+  }
   function booth(K, host, b) {
-    const THREE = T(), y = host.y || 0;
-    const g = new THREE.Group(); g.position.set(b.x, y, b.z);
-    const B = new Batch();
-    B.box(cm(0x9a9688), 0, 1.3, 0, b.w, 2.6, b.d);
-    B.box(own("boothGlass", function () { return new THREE.MeshLambertMaterial({ color: 0x2c4658, emissive: 0x1b3444, emissiveIntensity: 0.6 }); }), 0, 1.7, 0, b.w + 0.04, 0.9, b.d + 0.04);
-    B.box(cm(C.white), 0, 2.75, 0, b.w + 0.6, 0.3, b.d + 0.6);
+    const THREE = T(), g = new THREE.Group(), B = new Batch();
+    g.position.set(b.x, host.y || 0, b.z);
+    const frame = baseGlass(host, b.x, b.z), W = b.w, D = b.d;
+    const part = (x, z, w, d, lo, hi, color = 0x9a9688) => {
+      B.box(cm(color), x, (lo + hi) / 2, z, w, hi - lo, d);
+      host.solid(b.x + x, b.z + z, w, d, lo, hi, "booth");
+    };
+    const pane = (x, z, w, yaw) => {
+      if (CBZ.addBreakableGlass) CBZ.addBreakableGlass(g, {
+        x, z, w, y: 1.8, h: 2, d: 0.05, worldPt: frame.worldPt, oy: frame.worldY,
+        yaw: frame.worldYaw + yaw, localYaw: yaw, tempered: true,
+      });
+    };
+    for (const sg of [-1, 1]) {
+      const x = sg * (W / 2 - 0.08);
+      part(x, 0, 0.16, D, 0, 0.8);
+      pane(x, 0, D - 0.32, Math.PI / 2);
+      for (const end of [-1, 1]) part(x, end * (D / 2 - 0.08), 0.16, 0.16, 0.8, 2.8, C.steelD);
+      part(sg * (W + 1.2) / 4, D / 2 - 0.08, (W - 1.2) / 2, 0.16, 0, 2.8);
+    }
+    part(0, D / 2 - 0.08, 1.2, 0.16, 2.2, 2.8);
+    part(0, 0.08 - D / 2, W - 0.32, 0.16, 0, 0.8);
+    pane(0, 0.08 - D / 2, W - 0.32, 0);
+    B.box(cm(C.steelD), 0, 0.75, 0.46 - D / 2, W - 0.38, 0.08, 0.6);
+    part(0, 0, W + 0.6, D + 0.6, 2.8, 3.04, C.white);
     B.flush(g, "base-booth");
     K.root.add(g);
-    host.solid(b.x, b.z, b.w, b.d, 0, 2.9, "booth");
   }
   // THE ROOF OVER THE WAY IN: four posts, a flat roof with its lamps, a kerbed
   // island with a man's shelter between the lanes. Clear to `h` for a lorry.
@@ -1455,12 +1480,21 @@
   function fireStation(K, host, b) {
     const AP = CBZ.airfieldParts;
     if (!AP || !AP.fireStation) { block(K, host, Object.assign({}, b, { storeys: 1, color: 0x8e3b33, door: 1 })); return null; }
-    const res = AP.fireStation({ bays: b.bays || 2, d: b.d });
+    const bays = b.bays || 2, offset = b.x - (bays * 7.2 + 14 - b.w) / 2 + 1.4;
+    const frame = baseGlass(host,offset,b.z);
+    const res = AP.fireStation({ bays, d: b.d, ...frame });
     const g = res.group;
-    g.position.set(b.x - (res.w - b.w) / 2 + 1.4, host.y || 0, b.z);
+    g.position.set(offset, host.y || 0, b.z);
     K.root.add(g);
     const ox = g.position.x, oz = g.position.z;
     (res.cols || []).forEach(function (c) { host.solid(ox + c[0], oz + c[1], c[2], c[3], c[5], c[6], "firestation"); });
+    if (CBZ.platforms) for (const [u,v,w,d,h] of res.plats || []) {
+      const [cx,cz]=frame.worldPt(u,v), ux=Math.cos(frame.worldYaw), uz=-Math.sin(frame.worldYaw);
+      const ex=(Math.abs(ux)*w+Math.abs(uz)*d)/2, ez=(Math.abs(uz)*w+Math.abs(ux)*d)/2;
+      CBZ.platforms.push({ minX:cx-ex,maxX:cx+ex,minZ:cz-ez,maxZ:cz+ez,top:frame.worldY+h,
+        obb:{cx,cz,ux,uz,hl:w/2,hw:d/2} });
+    }
+    if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     return { bays: (res.bays || []).map(function (q) { return { x: ox + q.x, z: oz + q.z, open: q.open }; }), group: g };
   }
   // the reviewing stand on the parade field's edge

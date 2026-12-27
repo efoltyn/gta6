@@ -249,8 +249,8 @@
 
   // ---- GLASS PARTITION ------------------------------------------------------
   // A framed, glazed office partition: a floor track and a head track, an
-  // aluminium mullion at every pane joint, 12 mm panes of real see-through
-  // glass with a frosted band at eye height, and a door opening with its
+  // aluminium mullion at every pane joint, individual breakable panes of
+  // clear glass in a building, and a door opening with its
   // jambs. The panes carry the collider (it is a wall you cannot walk
   // through). axis "x": the run goes along x at z = at; "z": along z at x = at.
   // doors: [{c, w}] centres along the run.
@@ -272,6 +272,17 @@
       return box(AL ? c : at, y + yb + hh / 2, AL ? at : c, AL ? len : thick, hh, AL ? thick : len, col, oo || { cast: false });
     };
     const M = glassMats();
+    // Each bay shares the building's glass pool. A single permanent wall
+    // along this run used to survive every shot, even in the lift lobby.
+    const host = o.building;
+    const live = host && host.group && CBZ.addBreakableGlass;
+    const pane = function (c, yb, width, height) {
+      CBZ.addBreakableGlass(host.group, {
+        x: AL ? c : at, y: y + yb + height / 2, z: AL ? at : c,
+        ox: host.ox, oz: host.oz, w: AL ? width : 0.03, h: height, d: AL ? 0.03 : width,
+        maxBayW: 0, maxBayH: 0, role: "office-partition", tempered: true,
+      });
+    };
     const alu = o.frame != null ? o.frame : 0x9aa0a6;
     doors = doors || [];
     // the solid runs between door openings
@@ -286,8 +297,12 @@
       if (L < 0.05) continue;
       B((a + b) / 2, 0, L, 0.06, 0.08, alu);                                     // floor track
       const n = Math.max(1, Math.ceil(L / 1.25)), pw = L / n;
-      for (let i = 0; i <= n; i++) B(a + i * pw, 0.06, 0.05, H - 0.12, 0.07, alu);   // mullions
-      // the panes (solid), and the frosted band across them at eye height
+      for (let i = 0; i <= n; i++) B(a + i * pw, 0.06, 0.05, H - 0.12, 0.07, alu, { solid: !!live, cast: false });
+      if (live) {
+        for (let i = 0; i < n; i++) pane(a + (i + 0.5) * pw, 0.06, pw - 0.04, H - 0.12);
+        continue;
+      }
+      // Standalone furniture previews without a world glass registry.
       if (M.glass) B((a + b) / 2, 0.06, L - 0.02, H - 0.12, 0.012, 0xd6e6ec, { cast: false, mat: M.glass, solid: true });
       else B((a + b) / 2, 0.06, L - 0.02, H - 0.12, 0.012, 0xd6e6ec, { cast: false, solid: true });
       if (M.frost) B((a + b) / 2, 1.05, L - 0.06, 0.14, 0.016, 0xf4f6f7, { cast: false, mat: M.frost });
@@ -296,7 +311,8 @@
     for (const d of ds) {
       for (const s of [-1, 1]) B(d.c + s * (d.w / 2 + 0.025), 0, 0.05, H - 0.06, 0.09, alu);
       B(d.c, 2.1, d.w, 0.05, 0.09, alu);
-      if (H - 2.15 > 0.1 && M.glass) B(d.c, 2.15, d.w, H - 2.21, 0.012, 0xd6e6ec, { cast: false, mat: M.glass });
+      if (live && H > 2.25) pane(d.c, 2.15, d.w, H - 2.21);
+      else if (H - 2.15 > 0.1 && M.glass) B(d.c, 2.15, d.w, H - 2.21, 0.012, 0xd6e6ec, { cast: false, mat: M.glass });
     }
     return true;
   }

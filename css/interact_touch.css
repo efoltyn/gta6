@@ -220,5 +220,5 @@ body.cine-prompt-open .wprompt, body.cine-prompt-open .wprompt *{ visibility:hid
 /* (with a gun in his hand the thumb column goes on upward from the jump button: Reload at 239 px, Swap at 315, "get out" of a car
    at 260. The answers stand from 244 up. Fire and jump stay: you can always do something else than answer.) */
 body.touch.cine-prompt-open #treload, body.touch.cine-prompt-open #tswap,
-body.touch.cine-prompt-open #tscope, body.touch.cine-prompt-open #tExit{ visibility:hidden!important; pointer-events:none!important; }
+body.touch.cine-prompt-open #tExit{ visibility:hidden!important; pointer-events:none!important; }
 @media (max-height: 600px){ body.touch.cine-prompt-open #taim{ visibility:hidden!important; pointer-events:none!important; } }      /* (on a short screen AIM stands in that column too) */

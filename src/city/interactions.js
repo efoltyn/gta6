@@ -593,13 +593,13 @@
     o = o || {}; const L = (typeof set === "function" ? set(t) : set || []).filter(Boolean); if (!t || !L.length) { STEP = null; dirty = true; return false; }
     if (L.length > 3) console.warn("[one word leads to the next] " + L.length + " words at once: " + L.map((v) => typeof v.label === "function" ? "?" : v.label).join(", "));
     const S = STEP = { t: t, o: o, until: nowS() + (o.secs || 20), was: !!t.dead, opts: null };
-    S.opts = L.map((v, i) => ({ id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
+    S.opts = L.map((v, i) => ({ fromStep: true, id: v.id || "next-" + i, label: v.label, bad: !!v.bad, harm: !!v.harm, say: v.say, slot: "ef"[i] || "", thumb: true, forceYes: true, campaignSafe: true, prio: 900 - i, canShow: v.canShow, next: v.next, head: !!v.head, nextName: v.nextName || o.name, nextArmed: v.nextArmed || o.armed,
       onSelect: function (q, ctx) { if (STEP === S) STEP = null; if (v.fn) v.fn(q, ctx); } }));
     dirty = true; return true;
   }
   function stepLives() {
     const S = STEP; if (!S) return null; const p = posOf(S.t), P = CBZ.player && CBZ.player.pos;
-    if (nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || 4.5) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
+    if (nowS() > S.until || !P || (S.t.dead && !S.was) || p && Math.hypot(p.x - P.x, (p.z || 0) - P.z) > (S.o.reach || (S.o.person ? REACH + 0.3 : 4.5)) || (!S.o.armed && CBZ.cityHasGun && CBZ.cityHasGun())) { STEP = null; dirty = true; return null; }
     return S;
   }
   const same = (a, b) => a === b || !!a && !!b && a.id != null && a.id === b.id && !a.pos && !b.pos;
@@ -607,9 +607,12 @@
   // (a place of its own, so that the keys find it whatever it hangs on: nobody can walk up to the chair he sits in)
   registerZone({ id: "zone-next", islands: true, kind: "next", prio: 90, find: function () { const S = stepLives(); return S ? S.t : null; } });
   // the same for the phone's column: { name, set } or null
+  function stepHeading(S) {
+    return S.o.person ? personHeading(S.t) : S.o.name || named && named.t === S.t && named.name || "";
+  }
   function stepWords(seat) {
     const S = stepLives(); if (!S || !!S.o.seat !== !!seat) return null; const L = stepFor(S.t); if (!L) return null; const ctx = buildCtx();
-    return { name: S.o.name || named && named.t === S.t && named.name || "", set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
+    return { name: stepHeading(S), set: L.map((o) => ({ id: o.id, label: sayHTML(String(labelOf(o, S.t, ctx) || "")), fn: function () { fireOn({ t: S.t, layers: [], d: 0 }, o); } })) };
   }
   function gatedPool(cand, ctx) {
     const t = cand.t, gp = !!cand.gunpoint;
@@ -814,6 +817,9 @@
   // touch tap (an option on a candidate).
   function fireOn(cand, opt) {
     if (!cand || !opt || typeof opt.onSelect !== "function" && !opt.next) return false;
+    // A queued tap can arrive after the player dismissed the submenu or
+    // selected somebody else. Only the current page can issue a command.
+    if (opt.fromStep && !stepFor(cand.t)?.includes(opt)) return false;
     const ctx = buildCtx();
     // Re-check ownership at dispatch too. This closes the sub-100ms window in
     // which a row resolved before a campaign/state change could otherwise fire
@@ -833,8 +839,9 @@
     }
     if (!opt.speak) CHOSEN = null;
     if (!opt.head) rememberChoice(t, verb, true);              // (a word that only leads to another is no deed)
+    const person = !!opt.next && (isPedCand(cand) || !!(STEP && STEP.t === t && STEP.o.person));
     if (opt.onSelect) opt.onSelect(t, ctx);
-    if (opt.next) then(t, opt.next(t, ctx), { name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
+    if (opt.next) then(t, opt.next(t, ctx), { person, name: named && named.t === t && named.name || opt.nextName || (cand.kind ? cardName(cand) : ""), armed: opt.nextArmed });
     dirty = true;              // verbs change state → re-resolve next pass
     return true;
   }
@@ -1351,19 +1358,32 @@
     if (!cand) return []; const ctx = buildCtx(), r0 = resolveRows(cand, ctx), rows = r0 ? finishRows(cand, r0, ctx) : null; if (!rows) return [];
     return rows.filter((r) => r.opt && !r.alias && !r.opt.silent).slice(0, 3).map((r) => ({ opt: r.opt, label: r.proposal || r.label, bad: !!r.bad, key: r.hold ? "hold " + r.key : r.key }));
   }
-  // Names are stable across a tap, a walk-up and the wheel. The extra line of
-  // information is a current office, never a job inferred from someone's outfit.
+  // This is a form of address, never the actor's identity. Keep the full
+  // name for contacts, dialogue, saves and the moment a post changes hands.
+  function personHeading(p) {
+    let name = String(p.name || p.data && p.data.name || "").trim();
+    if (p._congress) name = name.replace(/^(?:(?:Republican|Democratic) Leader|Senator|Representative)\s+/i, "");
+    if (p.dead || p.restraint || p._custody || p.detained || p.jailed || p.arrested) return name;
+    if (p._cover && (!CBZ.citySeesThrough || !CBZ.citySeesThrough(p)) || CBZ.cityPlainclothes && CBZ.cityPlainclothes(p)) return name || "Stranger";
+    let title = CBZ.officeTitle && CBZ.officeTitle(p);
+    if (title === "CEO" || !title && (p.isCompanyOwner || p._bilFounder)) return name.replace(/^CEO\s+/i, "");
+    // Cabinet bodies can carry a military costume and a generated rank
+    // even as they walk out after dismissal. Only the appointment counts.
+    if (!title && !p._stateStaff && !p._presStaff && !p._presOfficer && !p._presOffice && !p._protOff) {
+      if (/^secret service(?: agent)?$/i.test(p.job) || p._protUnit === "mansion") title = "Agent";
+      else if (CBZ.cityMilitaryTitle) title = CBZ.cityMilitaryTitle(p);
+    }
+    if (!title) return name;
+    title = title === "VP" ? "Vice President" : title.replace(/\bSecretary\b/g, "Sec");
+    if (!name || name === title) return title;
+    const surname = name.replace(/,?\s+(?:Jr\.?|Sr\.?|II|III|IV)$/i, "").split(/\s+/).pop();
+    return title + " " + surname;
+  }
   function cardName(cand, desc) {
+    if (cand.kind === "next" && STEP && STEP.t === cand.t && STEP.o.person) return stepHeading(STEP);
     if (isPedCand(cand) && cand.t) {
-      const p = cand.t;
-      let name = String(p.name || p.data && p.data.name || "").trim();
-      // Congress hall actors (politics.js, transfer.js) carry yesterday's
-      // position in the name itself, even if they have since lost the seat.
-      if (p._congress) name = name.replace(/^(?:(?:Republican|Democratic) Leader|Senator)\s+/i, "");
-      const office = !p.dead && CBZ.officeTitle && CBZ.officeTitle(p);
-      if (office && name.toLowerCase().startsWith(office.toLowerCase() + " ")) name = name.slice(office.length).trim();
-      if (name) return office && name !== office ? name + " · " + office : name;
-      if (office) return office;
+      const name = personHeading(cand.t);
+      if (name) return name;
     }
     return unseen(roleTitle(cand, desc)).replace(/\s*, \s*HIJACKABLE\s*$/i, "");
   }

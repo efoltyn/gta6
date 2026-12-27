@@ -239,6 +239,28 @@
     }
     // a frame on the circuit at (s, u): X along the track, Z toward the track (out of the infield)
     const LFs = (s, u) => { core.frame(s, F2); const X = [F2.tx, 0, F2.tz], Z = [F2.nx, 0, F2.nz]; core.toWorld(s, u, 0, F); return LF([F.x, 0, F.z], X, Z); };
+    // The race page only draws these. The open world consumes the same
+    // pieces in circuit coordinates when the venue finishes streaming.
+    const rooms = opts.walkable ? [] : null;
+    function room(f, me, site) {
+      const yaw = Math.atan2(-f.X[2], f.X[0]);
+      function part(x, z, w, d, bottom, top, color, kind = "wall") {
+        if (kind !== "glass" || !rooms) f.box(me, x, z, bottom, w, d, top - bottom, color);
+        if (rooms) rooms.push({site,kind,p:f.P(x,z,0),yaw,w,d,bottom,top});
+      }
+      function flight(x, z, end, low, high, width, steps) {
+        if (rooms) rooms.push({site,kind:"stairs",p:f.P(x,z,low),end:f.P(x,end,high),width,steps});
+        const dz = (end-z)/steps, dy = (high-low)/steps;
+        for (let i=0;i<steps;i++) f.box(me,x,z+(i+.5)*dz,low+i*dy,width,Math.abs(dz),dy,PAINT.mediaRoof);
+        for (const sign of [-1,1]) {
+          const side=x+sign*width*.48;
+          f.beam(me,side,z,low+1,side,end,high+1,.035,STEEL);
+          for (const t of [.05,.5,.95]) f.beam(me,side,z+(end-z)*t,low+(high-low)*t,side,z+(end-z)*t,low+(high-low)*t+1,.032,STEEL);
+        }
+      }
+      return {part,flight};
+    }
+
     const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
     const STEEL = [0.17, 0.18, 0.2], ALU = [0.66, 0.68, 0.7], TYRE = [0.05, 0.05, 0.055], BLACK = [0.07, 0.07, 0.08], CHROME = [0.8, 0.82, 0.85];
 
@@ -680,7 +702,7 @@
         const uB = STAND.uBack + SUITES.depth, uF = STAND.uTop - SUITES.overhang;
         const yF = (c) => c.yConc + SUITES.lift;
         flat(STAND.uTop, uB - 0.2, (c) => c.yConc, CONC);
-        me.quad(W3(s0, uF, yF(secA)), W3(s1, uF, yF(secB)), W3(s1, uB, yF(secB)), W3(s0, uB, yF(secA)), [0.4, 0.4, 0.42], [0, -1, 0]);   // soffit
+        if (!rooms) me.quad(W3(s0, uF, yF(secA)), W3(s1, uF, yF(secB)), W3(s1, uB, yF(secB)), W3(s0, uB, yF(secA)), [0.4, 0.4, 0.42], [0, -1, 0]);   // soffit
         // glass storeys (lit rooms) with the slab between and the roof fascia
         const gl = B.get("glow"), sg = B.get("signs");
         let y = 0; const lean = SUITE_LEAN;
@@ -692,7 +714,24 @@
             // Separate warm lit boxes, cooler broadcast booths, dark suites.
             const palette=[[.16,.21,.25],[.57,.47,.33],[.31,.39,.44],[.81,.68,.45],[.25,.27,.31]];
             const tint=palette[(i*7+(y<3?1:3))%palette.length];
-            gl.quad(a,b,c,d,tint,iw);
+            if (!rooms) gl.quad(a,b,c,d,tint,iw);
+            else {
+              // Divide the raked facade along the bank. Each short bay has
+              // its own height and yaw, even where the circuit curves.
+              const n = Math.max(1,Math.ceil(Math.hypot(a[0]-b[0],a[2]-b[2])/2.7));
+              for (let k=0;k<n;k++) {
+                const t=(k+.5)/n, x=a[0]+(b[0]-a[0])*t, z=a[2]+(b[2]-a[2])*t;
+                const shift=(lb-la)/2, norm=nrm(sm);
+                const bottom=a[1]+(b[1]-a[1])*t;
+                const bay={site:"suites",p:[x-shift*norm[0],0,z-shift*norm[2]],yaw:Math.atan2(a[2]-b[2],b[0]-a[0]),
+                  w:Math.hypot(a[0]-b[0],a[2]-b[2])/n};
+                // Keep the sill and header on the pane's own chord. A
+                // separate join through a pane interrupts the vault.
+                rooms.push({...bay,kind:"glass",rx:-Math.atan2(lb-la,h),d:.06,bottom,top:bottom+h});
+                rooms.push({...bay,kind:"wall",d:.22,bottom:bottom-(y>3 ? .6 : .9),top:bottom});
+                if (y>3) rooms.push({...bay,kind:"wall",d:.22,bottom:bottom+h,top:bottom+h+.8});
+              }
+            }
             const span=Math.abs(s1-s0), strips=Math.max(1,Math.ceil(span/2.7));
             for(let j=0;j<strips;j++){
               const u=j/strips, st=s0+(s1-s0)*u, sy=yF(secA)+(yF(secB)-yF(secA))*u+y;
@@ -711,6 +750,42 @@
 
       }
       if ((i & 7) === 7) yield;
+    }
+    // The suite decks follow the banking. Each straight section has
+    // two flights from the concourse through openings in the floor.
+    if (rooms) {
+      const front = STAND.uTop - SUITES.overhang, rear = STAND.uBack + SUITES.depth;
+      const stops = [-78,-52,-50,-48,-26,-20];
+      for (let s=-19;s<=19;s++) stops.push(s);
+      stops.push(20,26,48,50,52,78);
+      for (let i=1;i<stops.length;i++) {
+        const a=stops[i-1], b=stops[i], s=(a+b)/2;
+        const y0=standSection(core,a,{}).yConc + SUITES.lift;
+        const y1=standSection(core,b,{}).yConc + SUITES.lift;
+        const me=Sat(s,front), f=LFs(s,0), {flight}=room(f,me,"suites");
+        for (let level=0;level<2;level++) {
+          const delta=.22+level*3.8, u0=front-level*.3;
+          const steps = Math.abs(s) === (level ? 51 : 49), start=STAND.uTop+.36, end=rear-4.5;
+          if (steps) flight(0,level?end:start,level?start:end,level?y0+.22:y0-SUITES.lift,y0+delta,1.83,20);
+          const sections=steps?[[u0,start],[end,rear]]:[[u0,rear]];
+          for (const [ua,ub] of sections) {
+            const A=W3(a,ua,y0+delta), B=W3(b,ua,y1+delta), C=W3(b,ub,y1+delta), D=W3(a,ub,y0+delta);
+            me.quad(A,B,C,D,PAINT.suiteSlab,up);
+            me.quad(...[A,B,C,D].map(p=>[p[0],p[1]-.22,p[2]]),SLATE,[0,-1,0]);
+            const x0=(A[0]+D[0])/2,z0=(A[2]+D[2])/2,x1=(B[0]+C[0])/2,z1=(B[2]+C[2])/2;
+            rooms.push({site:"suites",kind:"floor",p:[(x0+x1)/2,0,(z0+z1)/2],yaw:Math.atan2(z0-z1,x1-x0),
+              w:Math.hypot(x1-x0,z1-z0)+.035,d:ub-ua,bottom:Math.min(A[1],B[1])-.22,top:Math.max(A[1],B[1]),slope:[A[1],B[1]]});
+          }
+          if (!steps && b-a>4) {
+            for (let x=2-(b-a)/2;x<(b-a)/2;x+=4) {
+              const y=y0+delta;
+              f.box(me,x,front+3.7,y,2.6,1.1,.46,SLATE);
+              f.box(me,x,front+4.2,y+.46,2.6,.22,.49,NAVY);
+              f.box(B.get("glow"),x,front+4.2,y+2.89,1.55,.4,.04,PAINT.gateWarm);
+            }
+          }
+        }
+      }
     }
     // suite block ends
     for (const se of [SUITES.s0, SUITES.s1]) {
@@ -1090,22 +1165,35 @@
          nose-out at the bay, ready for the track */
       {
         const s = CARE.s, u = CARE.u, f = LFs(s, u), me = Sat(s, u), WH = PAINT.careWall, RED = PAINT.careBand, GLS = [0.12, 0.16, 0.2];
-        f.box(me, 0, 0, 0, 20.4, 10.4, 0.25, [0.6, 0.6, 0.58]);                                    // slab
-        f.box(me, 0, 0, 0.25, 20, 10, 3.75, WH);
-        f.box(me, 0, 0, 4.0, 20.1, 10.1, 0.5, RED);                                                  // red band / parapet
-        f.box(me, 0, 0, 4.5, 20.1, 10.1, 0.12, PAINT.careCoping);                                    // coping
-        // a window band on the front and the back: glass set in, sill, head, mullions
-        for (const zs of [-1, 1]) for (let k = 0; k < 4; k++) {
-          const x = -8 + k * 2.6 + (zs > 0 ? 6.6 : 0); if (zs > 0 && x > 8.5) continue;
-          f.box(me, x, zs * 5.0, 1.3, 2.2, 0.06, 1.5, GLS);
-          f.box(me, x, zs * 5.06, 1.2, 2.4, 0.14, 0.1, [0.75, 0.75, 0.74]);
-          f.box(me, x, zs * 5.03, 2.8, 2.3, 0.08, 0.08, [0.6, 0.6, 0.6]);
-          f.box(me, x, zs * 5.04, 1.3, 0.06, 0.06, 1.5, [0.6, 0.6, 0.6]);
+        const {part}=room(f,me,"clinic");
+        part(0,0,20.4,10.4,0,.25,[.6,.6,.58],"floor");
+        part(0,0,20.1,10.1,4,4.62,RED,"floor");
+        for (const sign of [-1,1]) {
+          part(sign*9.9,0,.2,10,.25,4,WH);
+          const z=sign*4.9;
+          let left=-9.8;
+          for (const x of sign<0?[-8,-5.4,-2.8,-.2,2.4,5,7.6]:[-3,-.45,3,8.15]) {
+            const door=sign>0 && x===3, half=door?1.2:1.07;
+            part((left+x-half)/2,z,x-half-left,.2,.25,4,WH);
+            if (!door) {
+              part(x,z,half*2,.2,.25,1.08,WH);
+              part(x,z,half*2,.055,1.08,3.07,GLS,"glass");
+              f.box(me,x,sign*5,1,2.28,.24,.08,PAINT.careCoping);
+            }
+            part(x,z,half*2,.2,door?2.65:3.07,4,WH);
+            left=x+half;
+          }
+          part((left+9.8)/2,z,9.8-left,.2,.25,4,WH);
         }
-        // entrance: glass doors in a frame, a canopy on two posts
-        f.box(me, 3.0, 5.02, 0.25, 2.4, 0.06, 2.4, GLS);
-        f.box(me, 3.0, 5.05, 0.25, 0.06, 0.06, 2.4, [0.6, 0.6, 0.6]);
-        f.box(me, 3.0, 5.05, 2.65, 2.6, 0.08, 0.1, [0.6, 0.6, 0.6]);
+        // Two treatment couches and a counter with trays and cabinets.
+        for (const x of [-6,-2]) {
+          part(x,0,1.18,2.18,.25,.89,[.38,.48,.51]);
+          f.box(me,x,0,.89,1.18,2.18,.15,WH);
+          f.box(me,x,-.71,1.04,1,.45,.15,white);
+        }
+        part(5,0,5,1,.25,1.2,WH);
+        f.box(me,5,0,1.2,5.1,1.1,.1,RED);
+        for (const x of [4,6]) f.box(me,x,0,1.3,.85,.15,.55,SLATE);
         f.box(me, 3.0, 6.3, 3.0, 4.2, 2.6, 0.22, WH);
         for (const x of [1.1, 4.9]) f.beam(me, x, 7.45, 0.25, x, 7.45, 3.0, 0.07, [0.6, 0.6, 0.6], 8);
         gl.quad(f.P(1.5, 5.6, 2.99), f.P(4.5, 5.6, 2.99), f.P(4.5, 7.0, 2.99), f.P(1.5, 7.0, 2.99), [1, 0.95, 0.85], f.V(0, -1, 0));
@@ -1123,7 +1211,7 @@
         f.wheel(me, 6, 2, 4.4, 0.25, 0.8, "y", ALU, null, 8);
         // the ambulance, nose out from the bay
         ambulance(me, gl, LF(f.P(-6.5, 10.4, 0), f.V(0, 0, 1), f.V(1, 0, 0)));
-        infield.push([s, u, 10.2, 5.2]);
+        infield.push([s, u, 10.2, 5.2, "clinic"]);
       }
       /* the media centre: two storeys, a glass curtain wall onto the track
          (lit rooms behind mullions, a spandrel between floors), a solid back,
@@ -1131,28 +1219,40 @@
          the roof behind a rail; the flag poles out front */
       {
         const s = MEDIA.s, u = MEDIA.u, f = LFs(s, u), me = Sat(s, u), CL = PAINT.media, MUL = [0.28, 0.3, 0.33];
-        f.box(me, 0, 0, 0, 26.4, 11.4, 0.25, [0.6, 0.6, 0.58]);
-        f.box(me, 0, -0.4, 0.25, 26, 10.2, 7.35, CL);
-        f.box(me, 0, 0, 7.6, 26.3, 11.3, 0.5, PAINT.mediaRoof);                                  // roof slab + fascia
-        // curtain wall: lit glass per floor, mullions every 1.6 m, a spandrel band between
-        for (const [y0, y1] of [[0.55, 3.45], [4.35, 7.35]]) {
-          gl.quad(f.P(-12.8, 4.71, y0), f.P(12.8, 4.71, y0), f.P(12.8, 4.71, y1), f.P(-12.8, 4.71, y1), PAINT.mediaGlass[y0 < 1 ? 0 : 1], f.V(0, 0, 1));
-          for (let x = -12.8; x <= 12.81; x += 1.6) f.box(me, x, 4.78, y0, 0.08, 0.14, y1 - y0, MUL);
-          f.box(me, 0, 4.78, y0 - 0.06, 25.8, 0.16, 0.08, MUL); f.box(me, 0, 4.78, y1, 25.8, 0.16, 0.08, MUL);
+        const {part,flight}=room(f,me,"media");
+        part(0,0,26.4,11.4,0,.25,[.6,.6,.58],"floor");
+        part(0,-.4,26,10.2,3.65,3.9,CL,"floor");
+        part(0,0,26.3,11.3,7.6,8.1,PAINT.mediaRoof,"floor");
+        part(-12.9,-.4,.2,10.2,.25,7.6,CL);
+        part(0,-5.4,26,.2,.25,7.6,CL);
+        // The outside stair has a door at the intermediate landing.
+        part(12.9,-.4,.2,10.2,.25,3.9,CL);
+        for (const [a,b] of [[-5.5,-1.1],[.8,4.7]]) part(12.9,(a+b)/2,.2,b-a,3.9,7.6,CL);
+        part(12.9,-.15,.2,1.9,6.2,7.6,CL);
+        for (const y of [.25,3.9]) {
+          for (let i=0;i<16;i++) {
+            const x=-12+1.6*i;
+            if (y>.3 || i!==4) {
+              part(x,4.65,1.6,.18,y,y+.79,CL);
+              part(x,4.65,1.6,.06,y+.79,y+3.21,PAINT.mediaGlass[y>.3?1:0],"glass");
+            }
+            f.box(me,x-.8,4.68,y,.065,.15,3.21,MUL);
+          }
+          part(0,4.65,26,.2,y+3.21,y+3.7,MUL);
+          for (let x=-10;x<=10;x+=4) {
+            part(x,-.4,3.1,1,y,y+.82,CL);
+            f.box(me,x,-.4,y+.82,.86,.12,.48,SLATE);
+            f.box(me,x,-1.45,y,.6,.55,.5,NAVY);
+          }
         }
-        f.box(me, 0, 4.8, 3.45, 26, 0.3, 0.9, [0.3, 0.32, 0.35]);                                // spandrel
-        f.box(me, 0, 4.75, 0.25, 26, 0.12, 0.3, [0.3, 0.32, 0.35]);                              // base rail
-        // entrance canopy and doors
-        f.box(me, -6, 6.2, 3.3, 5, 3.0, 0.2, [0.85, 0.85, 0.84]);
-        for (const x of [-8.2, -3.8]) f.beam(me, x, 7.5, 0.25, x, 7.5, 3.3, 0.07, ALU, 8);
-        // the outside stair at the east end: stringers, landing, rail
-        const SX = 13.0 + 0.7;
-        for (const x of [SX - 0.6, SX + 0.6]) { f.beam(me, x, 4.0, 0.25, x, 0.0, 3.9, 0.06, STEEL); f.beam(me, x, -0.3, 3.9, x, -4.3, 7.6, 0.06, STEEL); }
-        f.box(me, SX, -0.15, 3.8, 1.3, 0.5, 0.1, STEEL);                                          // landing
-        f.beam(me, SX + 0.6, -0.15, 0.25, SX + 0.6, -0.15, 3.8, 0.06, STEEL);                     // its post
-        for (let k = 0; k < 12; k++) { const tt = (k + 0.5) / 12; f.box(me, SX, 4.0 - 4.0 * tt, 0.25 + 3.6 * tt - 0.05, 1.2, 0.28, 0.05, [0.4, 0.41, 0.43]); f.box(me, SX, -0.3 - 4.0 * tt, 3.9 + 3.7 * tt - 0.05, 1.2, 0.28, 0.05, [0.4, 0.41, 0.43]); }
-        f.beam(me, SX + 0.62, 4.0, 1.25, SX + 0.62, 0.0, 4.85, 0.025, ALU);
-        f.beam(me, SX + 0.62, -0.3, 4.85, SX + 0.62, -4.3, 8.6, 0.025, ALU);
+        f.box(me,-5.6,6.2,3.3,4.9,3,.2,[.85,.85,.84]);
+        for (const x of [-7.9,-3.3]) f.beam(me,x,7.5,.25,x,7.5,3.3,.07,ALU,8);
+        const sx=13.96;
+        flight(sx,5.4,.8,.25,3.9,1.7,19);
+        part(sx,-.15,1.97,1.9,3.7,3.9,STEEL,"floor");
+        flight(sx,-1.1,-5.7,3.9,8.1,1.7,21);
+        part(sx,-6.6,1.97,1.8,7.9,8.1,STEEL,"floor");
+        part(12.1,-6.6,1.9,1.92,7.9,8.1,STEEL,"floor");
         // roof rail and the dishes on tripods
         for (const z of [-5.5, 5.5]) f.beam(me, -12.9, z, 9.1, 12.9, z, 9.1, 0.03, ALU);
         for (const x of [-12.9, 12.9]) f.beam(me, x, -5.5, 9.1, x, 5.5, 9.1, 0.03, ALU);
@@ -1163,7 +1263,7 @@
           cap(me, c, A, 1, r, [0.9, 0.9, 0.88], 12); cap(me, c, A, -1, r, [0.7, 0.7, 0.7], 12);
           f.beam(me, x, z + 0.15, 8.1 + r * 1.05, x, z + 0.15 + 0.8 * r * 0.8, 8.1 + r * 1.05 + 0.6 * r * 0.8, 0.02, STEEL);
         }
-        infield.push([s, u, 13.2, 6.2]);
+        infield.push([s, u, 13.2, 6.2, "media"]);
         // flag poles in front of it: the national flag between two checkered ones (base, pole, ball)
         const sg = B.get("signs");
         [[-6, 14, signs.checker], [0, 17, signs.flag], [6, 14, signs.checker]].forEach(([e, h, r]) => {
@@ -1513,7 +1613,7 @@
         group: () => crowdG,
       },
       outerU: SP.outerU, mainEntrance: SP.mainEntrance, spec: SP,
-      stats: { crowd: crowdCount, aisles: aisles.length, towers: spots.length, pitBoxes: PIT.boxes, bays, bbox, infield, crossRail, standSamples: sam.length - 1 },
+      stats: { crowd: crowdCount, aisles: aisles.length, towers: spots.length, pitBoxes: PIT.boxes, bays, bbox, infield, rooms, crossRail, standSamples: sam.length - 1 },
     };
   }
 

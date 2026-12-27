@@ -21,11 +21,9 @@
        of what they added to the world turned onto the street: meshes in one
        wrapper group, colliders and platforms oriented, door records, the
        stair's ramp, the yard's gate, garage doors and car stand).
-     * COLLIDERS. A real house is a handful of boxes, not a hundred: one per
-       outer wall run (the door's gap left open, the windows are wall to a
-       walker), partitions merged up the storeys, the stair's underside and
-       rail merged, the yard's fence bays joined into runs and the small yard
-       things (a mailbox, a bin, a table) not solid.
+     * COLLIDERS. The sills, jambs, headers and panes stay independent.
+       Interior partitions merge up the storeys, as do adjacent sections
+       of the stair rail and the yard fence.
      * FOR SALE. A share of the suburb's houses is on the market at any time
        (priced by district wealth and size), listed in the same ledger as the
        town's (city/zillow.js's registry), sold at the kerb sign or by the
@@ -619,7 +617,7 @@
     const C = CBZ.colliders, tail = C.splice(c0);
     const ox = b.ox, oz = b.oz, hw = b.w / 2, hd = b.d / 2;
     const top = (b.storeys || 1) * (b.FH || 3.2) + (b.parapetH || 0.8) + 0.1;
-    const dropped = new Set(), add = [];
+    const dropped = new Set();
     // Keep EVERY real outer wall piece & breakable glass collider intact so
     // shooting/punching out a suburban house window actually opens a hole you
     // can shoot or climb through! Tag outer wall/glass colliders as houseWall
@@ -637,7 +635,7 @@
     const key = function (c) { return [c.minX, c.maxX, c.minZ, c.maxZ].map(function (v) { return Math.round(v * 20); }).join(","); };
     const groups = new Map();
     for (const c of rest) {
-      if (c.door || c.yaw || c.stairSoffit || c.houseGuard || c.noStep || keep.has(c) || c.y0 == null) continue;
+      if (c.houseWall || c.isGlass || c.door || c.yaw || c.stairSoffit || c.houseGuard || c.noStep || keep.has(c) || c.y0 == null) continue;
       const k = key(c); let a = groups.get(k); if (!a) groups.set(k, a = []); a.push(c);
     }
     for (const a of groups.values()) {
@@ -672,12 +670,10 @@
       }
     }
     for (const c of tail) if (!dropped.has(c)) C.push(c);
-    for (const c of add) C.push(c);
     if (b.colliders) {
       const L = b.colliders.filter(function (c) { return !dropped.has(c); });
       b.colliders.length = 0;
       for (const c of L) b.colliders.push(c);
-      for (const c of add) b.colliders.push(c);
     }
     return dropped;
   }

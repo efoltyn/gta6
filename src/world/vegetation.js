@@ -711,7 +711,7 @@
     "landscape-crown": { r: 8.1,  h: 11.4, n: 4, cards: 11, shape: "dome",      floor: 0.42, pow: 0.64, salt: 0x1a7 },
     subcanopy:         { r: 4.8,  h: 5.9,  n: 3, cards: 9,  shape: "ellipsoid", floor: 0.40, pow: 0.68, salt: 0x1ab },
     "canopy-patch":    { r: 7.8,  h: 5.6,  n: 4, cards: 9,  shape: "flat",      floor: 0.36, pow: 0.58, salt: 0x1af },
-    thicket:           { r: 4.0,  h: 4.3,  n: 4, cards: 8,  shape: "irregular", floor: 0.34, pow: 0.75, salt: 0x1b3 },
+    thicket:           { r: 4.0,  h: 4.3,  n: 4, cards: 8,  shape: "irregular", floor: 0.34, pow: 0.75, salt: 0x1b3, sink: 0.3 },
     krummholz:         { r: 2.15, h: 1.24, n: 3, cards: 6,  shape: "flat",      floor: 0.36, pow: 0.80, salt: 0x1b7 },
     "conifer-spire":   { spire: true, r: 3.15, h: 23, floor: 0.52, pow: 0.7, salt: 0x1bb },
   };
@@ -901,7 +901,11 @@
     g.translate(0, -bb.min.y, 0);
     const occ = g.userData.occlusion, tint = g.userData.tint;
     delete g.userData.occlusion; delete g.userData.tint;
-    return shadeByHeight(g, spec.floor, spec.pow, occ, tint);
+    shadeByHeight(g, spec.floor, spec.pow, occ, tint);
+    // A BUSH HAS NO BOLE TO STAND ON: seated by its one lowest leaf it hung half a metre over the grass. That share of
+    // it goes into the ground, and what is left is as tall as before
+    if (spec.sink) { const k = 1 / (1 - spec.sink); g.scale(1, k, 1); g.translate(0, -spec.sink * k * spec.h, 0); g.computeBoundingBox(); g.computeBoundingSphere(); }
+    return g;
   }
 
   // ---- the public variant surface ---------------------------------------

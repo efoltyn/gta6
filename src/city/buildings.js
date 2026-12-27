@@ -114,21 +114,23 @@
   // down. One shared translucent material + shard geometry keep it cheap.
   const cityGlass = [];
   CBZ.cityGlassRecs = cityGlass;   // read-only: probes (the lab's window-break kit) pick a pane by record
-  // Ground-front glass is a measurable architectural promise, not a camera
-  // impression. `role` is stamped only by storefront/showroom/garage frontage
-  // recipes that intentionally meet the floor; upper windows and sill windows
-  // are outside this invariant.
+  // The shop front rests on masonry. The drive-in and garage bays
+  // start at grade. Interior screens and roof lights also carry a
+  // role, but do not belong to the street frontage.
+  const SHOP_RISER = 0.5;
   CBZ.cityGlassRealityAudit = function () {
     let frontagePanes = 0, groundPanes = 0, upperPanes = 0, colliderMissing = 0;
     const byRole = {}, stacks = new Map();
     for (let i = 0; i < cityGlass.length; i++) {
       const gp = cityGlass[i];
-      if (!gp.frontageRole) continue;
+      const role = gp.frontageRole;
+      if (role !== "storefront" && role !== "showroom" && role !== "garage-front") continue;
+      const base = role === "storefront" ? SHOP_RISER : 0;
       frontagePanes++;
       const bottom = gp.y - gp.hh;
       // a frontage pane sits on its frame's bottom rail (facadeOpenings: <= 7 cm)
-      if (Math.abs(bottom) <= 0.08) groundPanes++;
-      else if (bottom > 0.08) upperPanes++;
+      if (Math.abs(bottom - base) <= 0.08) groundPanes++;
+      else if (bottom > base + 0.08) upperPanes++;
       if (!gp.col) colliderMissing++;
       byRole[gp.frontageRole] = (byRole[gp.frontageRole] || 0) + 1;
       // A floor-to-header wall is a vertical GRID: only its lowest pane should
@@ -139,20 +141,20 @@
         + "|" + gp.hw.toFixed(3) + "|" + gp.hd.toFixed(3);
       const st = stacks.get(key);
       if (!st || bottom < st.bottom) stacks.set(key, {
-        role: gp.frontageRole, x: gp.x, z: gp.z, bottom
+        role, x: gp.x, z: gp.z, bottom, base
       });
     }
     let groundColumns = 0, offGradeColumns = 0, maxGroundError = 0;
     const samples = [];
     stacks.forEach(function (st) {
-      const err = Math.abs(st.bottom);
+      const err = Math.abs(st.bottom - st.base);
       if (err <= 0.08) groundColumns++;
       else {
         offGradeColumns++;
         if (err > maxGroundError) maxGroundError = err;
         if (samples.length < 8) samples.push({
           role: st.role, x: +st.x.toFixed(2), z: +st.z.toFixed(2),
-          bottom: +st.bottom.toFixed(3)
+          bottom: +st.bottom.toFixed(3), base: st.base
         });
       }
     });
@@ -2046,7 +2048,8 @@
     CBZ.cityLastShatterDist = -1;
     // Collect all intact panes crossed by the ray so bullets break EVERY pane
     // they actually pass through (bus shelters, glass vestibules, showcases, etc.,
-    // up to 3 panes), while melee still strikes only the single nearest pane.
+    // in order), while melee still strikes only the single nearest pane.
+    if (opts.round) opts.round.stoppedAt = null;
     const hits = [];
     const GA = glassRow(), flat = dx * dx + dz * dz, steep = flat < 1e-6, fl = Math.sqrt(flat) || 1;
     for (let i = 0, j = 0, n = cityGlass.length; i < n; i++, j += 3) {
@@ -2092,7 +2095,7 @@
         return a.tExit - b.tExit;
       });
     }
-    const maxPanes = force ? Math.min(3, hits.length) : 1;
+    const maxPanes = force ? (opts.round ? hits.length : Math.min(3, hits.length)) : 1;
     const first = hits[0];
     bestHX = first.hx; bestHY = first.hy; bestHZ = first.hz;
     CBZ.cityLastShatterDist = first.tEnter;
@@ -2111,6 +2114,7 @@
             spawnGlassChip(h.hx, h.hy, h.hz, -dx, -dz);
           }
           if (opts.directPlayer && hi === 0) playPlayerGlass(gp, 0.55);
+          if (opts.round) opts.round.stoppedAt = h.tEnter;
           break;                                        // laminated pane holds back further penetration until blown out
         }
       }
@@ -2131,39 +2135,20 @@
       CBZ.debris.chips(x, y, z, { kind: "glass", count: 5 + ((Math.random() * 4) | 0), dir: { x: dx || 0, y: 0.16, z: dz || 0 }, power: 0.55, size: 0.032, spread: 0.16, dust: false });
     }
   }
-  // ---- OPEN-WINDOW SHOT HOLES --------------------------------------------
-  // Walls are SOLID per-storey boxes; window panes are decorative glass hanging
-  // ≤0.105 PROUD of either wall face. So "shooting through a window" needs an
-  // exception, not new geometry: given a losBlocker ray hit (px,py,pz) on a
-  // wall face and that face's horizontal normal (nx,nz — object space == world
-  // for these axis-aligned boxes; sign irrelevant), true means a SHATTERED
-  // pane's rect covers the point → the "wall" there is really an open window
-  // frame and the ray should keep tracing. los.js (NPC line-of-fire) and
-  // fpsmode's wall raycast both consult this, so bullets fly through broken
-  // windows in BOTH directions while intact glass keeps its wall's protection
-  // (panes never register as blockers — the first round breaks the pane via
-  // cityShatterRay, the next ones pass through the hole it left).
-  // Off-plane tolerance 0.62 = pane offset 0.105 + the full 0.4 wall depth
-  // (a hit on the FAR face of the wall still matches the near-side pane) +
-  // slack — but never enough to borrow a pane from a wall a room away.
-  const HOLE_TOL = 0.12, HOLE_OFF = 0.62;
+  // Decals and surface marks should avoid the actual missing pane. A
+  // nearby wall, jamb or rail remains solid. The shell cuts its openings
+  // before emitting the walls, so extending the pane through the wall's
+  // whole depth would also erase unrelated objects inside the room.
   CBZ.cityShotHole = function (px, py, pz, nx, nz) {
-    if (!shatteredPanes) return false;
-    const faceX = Math.abs(nx || 0) >= Math.abs(nz || 0);   // wall faces ±X → panes run along Z
+    if (!shatteredPanes || (!nx && !nz)) return false;
     for (let i = 0; i < shatteredList.length; i++) {
       const gp = shatteredList[i];
-      if (!gp.shattered) continue;
-      const dy = py - gp.y;
-      if (dy > gp.hh + HOLE_TOL || dy < -(gp.hh + HOLE_TOL)) continue;
+      if (!gp.shattered || Math.abs(py - gp.y) > gp.hh + 0.005) continue;
+      const c = gp.yc, s = gp.ys;
       const dx = px - gp.x, dz = pz - gp.z;
-      const rr = gp.span + 1.0;                              // cheap spatial reject first
-      if (dx * dx + dy * dy + dz * dz > rr * rr) continue;
-      // the pane's thin axis must match the struck face's normal axis, or this
-      // pane dresses a PERPENDICULAR wall (same corner, wrong face)
-      if (faceX ? (gp.hw > gp.hd) : (gp.hd > gp.hw)) continue;
-      if (faceX) { if (Math.abs(dx) > HOLE_OFF || Math.abs(dz) > gp.hd + HOLE_TOL) continue; }
-      else if (Math.abs(dz) > HOLE_OFF || Math.abs(dx) > gp.hw + HOLE_TOL) continue;
-      return true;
+      const ax = Math.abs(nx*c - nz*s), az = Math.abs(nx*s + nz*c);
+      if (ax >= az ? gp.hw > gp.hd : gp.hd > gp.hw) continue;
+      if (Math.abs(dx*c - dz*s) <= gp.hw + 0.005 && Math.abs(dx*s + dz*c) <= gp.hd + 0.005) return true;
     }
     return false;
   };
@@ -6970,6 +6955,19 @@
     // opening (the wall above a lower neighbour stands blank, as party walls do)
     if (PARTY) for (let i = openings.length - 1; i >= 0; i--) if (PARTY[openings[i].s]) openings.splice(i, 1);
 
+    // Banks, hospitals and other service trades keep their own bay and
+    // sill pattern. Stop their ground-floor glass below the shop sign
+    // and awning rail, as on the retail front below. Otherwise a full
+    // row of transoms sits behind the fascia.
+    if (opts.storefront && opts.nameOver && !cityRetail && !opts.showroom) {
+      for (let i = openings.length - 1; i >= 0; i--) {
+        const op = openings[i];
+        if (op.s !== doorSide || op.k !== 0) continue;
+        op.y1 = Math.min(op.y1, 2.2);
+        if (op.y1 - op.y0 < 0.45) openings.splice(i, 1);
+      }
+    }
+
     // THE SPECIAL FRONTS — a shop's storefront, a showroom's drive-in bay, the
     // flagship's parking deck: glazed floor to header, built by the same wall
     // and the same window as every other opening on the shell
@@ -7046,7 +7044,7 @@
            are the gaps between the windows of the storey above, or a 4.5 m
            module where nothing stands over the front (one storey, a curtain
            wall). The door keeps its own reveal in the middle. */
-        const HDR = FH - 1.0, STALL = 0.5, MOD = 4.5;
+        const HDR = FH - 1.0, STALL = SHOP_RISER, MOD = 4.5;
         const L0 = -span / 2 + 0.7, R1 = span / 2 - 0.7;
         const d0 = -DOORW / 2 - 0.3, d1 = DOORW / 2 + 0.3;
         const ups = openings.filter(function (op) { return op.s === f.s && op.k === 1; }).sort(function (a, b) { return a.t0 - b.t0; });
@@ -12418,13 +12416,16 @@
         // bar, and the front bar the canvas is laced to
         place(steelG, new THREE.BoxGeometry(...fx(AW + 0.08, 0.07, 0.07)), tc, railY + 0.02, 0.04);
         place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
-        const armL = Math.hypot(vOff, 0.62), armA = Math.atan2(0.62 - drop, vOff);
+        // The lower bracket bolts into the header above the 2.2 m
+        // opening. Its old plate and brace hung across the glass.
+        const mountY = railY - 0.16, rise = railY - drop - mountY;
+        const armL = Math.hypot(vOff, rise), armA = Math.atan2(rise, vOff);
         for (const te of [t0 + 0.15, t1 - 0.15]) {
           const ag = new THREE.BoxGeometry(...fx(0.03, 0.03, armL));
-          // from the wall 0.62 m under the rail, up to the front edge
+          // from the header to the front edge
           if (along) ag.rotateZ(di.nx > 0 ? -armA : armA); else ag.rotateX(di.nz > 0 ? armA : -armA);
-          place(steelG, ag, te, railY - 0.62 + (0.62 - drop) / 2, vOff / 2);
-          place(steelG, new THREE.BoxGeometry(...fx(0.1, 0.1, 0.02)), te, railY - 0.62, 0.01);   // wall plate
+          place(steelG, ag, te, mountY + rise / 2, vOff / 2);
+          place(steelG, new THREE.BoxGeometry(...fx(0.1, 0.1, 0.02)), te, mountY, 0.01);   // wall plate
         }
       }
       const BGU = THREE.BufferGeometryUtils;
@@ -12648,9 +12649,8 @@
   // ---- RESIDENTIAL FACADE dressing (homes/towers get NO storefront sign) ----
   // A light residential frontage: an entry STOOP + canopy over the door, a brass
   // HOUSE-NUMBER plate, and an AC window unit. (No front-face ladder — the real
-  // climbable fire escapes live on REAR/side faces via elevators.js.) Reuses
-  // addCityGlass for any glass so panes stay shatterable. Kept modest (a handful
-  // of meshes), all hung in the building group at the door face.
+  // climbable fire escapes live on REAR/side faces via elevators.js.)
+  // FO.door already fits a transom wherever the shell cuts a taller opening.
   function resFacade(b, side, w, d, color, lot) {
     // A dressed home already has its entrance: the grammar's porch / stoop /
     // doorcase plus the kit's reveal around the real door. This generic
@@ -12661,7 +12661,7 @@
     const along = Math.abs(di.nx) > 0.5;          // door faces ±X → facade spans Z
     const tx = along ? 0 : 1, tz = along ? 1 : 0; // facade tangent
     const fx = (lw, h, ld) => (along ? [ld, h, lw] : [lw, h, ld]);   // swap by facing
-    const g = b.group, ox = b.ox, oz = b.oz;
+    const g = b.group;
     const darkTrim = 0x2a2f37;
     // NOTE: doorInfo's nx/nz is the INWARD normal — every offset below uses
     // -n (toward the STREET). The old +n offsets buried this entire frontage:
@@ -12718,10 +12718,6 @@
     // 2nd floor." It was purely decorative (rails/rungs/landing, no collider or
     // platform). The REAL climbable fire escapes are built by elevators.js
     // buildFireEscape on REAR/side faces at FULL height, so nothing is lost here.
-    // a small shatterable glass transom over the DOOR opening — PROUD of the
-    // facade (0.07..0.13) and above the canopy lip, so it actually shows
-    // (the old +n*0.05 buried it inside the solid header wall).
-    addCityGlass(g, di.x + onx * 0.1, DOORH + 0.5, di.z + onz * 0.1, along ? 0.06 : DOORW * 0.9, 0.5, along ? DOORW * 0.9 : 0.06, ox, oz, null, b.windows);
   }
 
   // ---- ROOFTOP HELIPAD -----------------------------------------------------

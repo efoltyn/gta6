@@ -1121,8 +1121,85 @@
       q0,
     });
   }
+  /* A PARKING METER HOLDS COINS, and there is no button for them (owner,
+     2026-12-26: "shooting it or punching it enough or driving into it can have
+     that effect"). Three rounds or six punches (a heavy one, or anything
+     swung, is two) break the box; a car or a blast that takes the meter down
+     does it at once. The coins fall where it stands, once per meter, and are
+     his who walks over them; at the wheel they are yours as you hit it. */
+  const BOX = 6, COINS = 48, purses = [];
+  let coinMesh = null, coinAt = 0; const coins = [], _cM = new THREE.Matrix4(), _cQ = new THREE.Quaternion(), _cE = new THREE.Euler(), _cP = new THREE.Vector3(), _c1 = new THREE.Vector3(1, 1, 1), _c0 = new THREE.Vector3(0, 0, 0);
+  function coinDraw(i, up) { const c = coins[i]; coinMesh.setMatrixAt(i, _cM.compose(_cP.set(c.x, c.y, c.z), _cQ.setFromEuler(_cE.set(c.rx, c.ry, 0)), up ? _c1 : _c0)); coinMesh.instanceMatrix.needsUpdate = true; }
+  function coinPool() {
+    if (coinMesh) return true;
+    if (!CBZ.scene || !THREE.InstancedMesh || !THREE.CylinderGeometry) return false;
+    coinMesh = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.014, 0.014, 0.003, 10), new THREE.MeshLambertMaterial({ color: 0xc9ccd0 }), COINS);
+    coinMesh.name = "meter-coins"; coinMesh.frustumCulled = false; coinMesh.userData.transient = true;
+    for (let i = 0; i < COINS; i++) { coins.push({ x: 0, y: -50, z: 0, vx: 0, vy: 0, vz: 0, rx: 0, ry: 0, floor: 0, fly: false, purse: null }); coinDraw(i, false); }
+    CBZ.scene.add(coinMesh); return true;
+  }
+  function paid(purse) {
+    if (purse.done) return; purse.done = true;
+    for (let i = 0; i < coins.length; i++) if (coins[i].purse === purse) { coins[i].purse = null; coins[i].fly = false; coinDraw(i, false); }
+    if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(purse.sum);
+    if (CBZ.sfx) CBZ.sfx("coin");
+  }
+  function meterOpen(s, dx, dz, mine, atWheel) {
+    if (!s || s._emptied) return; s._emptied = true;
+    const l = Math.hypot(dx, dz) || 1, purse = { x: s.x, z: s.z, sum: 8 + ((CBZ.hash01(s.x, s.z, 4711) * 18) | 0), t: 0, done: false };
+    if (mine && CBZ.cityCrime) CBZ.cityCrime(25, { x: s.x, z: s.z, type: "theft" });
+    if (atWheel) { paid(purse); return; }
+    purses.push(purse); if (CBZ.sfx) CBZ.sfx("metal_hit", { volume: 0.5, pitch: 1.3 });
+    if (!coinPool()) return;
+    const y = s.y || 1.2, floor = y - 1.25 + 0.004;                  // (liveRec: y is the head, 1.25 m over the pavement)
+    for (let k = 0; k < 14; k++) {
+      const i = coinAt; coinAt = (coinAt + 1) % COINS; const c = coins[i], a = Math.random() * 6.283, v = 0.25 + Math.random() * 0.7;
+      c.x = s.x; c.y = y - 0.12; c.z = s.z; c.vx = Math.cos(a) * v - dx / l * 0.5; c.vz = Math.sin(a) * v - dz / l * 0.5; c.vy = 0.4 + Math.random() * 1.1;
+      c.rx = Math.random() * 6; c.ry = Math.random() * 6; c.floor = floor; c.fly = true; c.purse = purse;
+    }
+  }
+  // a blow on it: it rattles, and gives way when it has had enough
+  function meterHit(s, w, dx, dz) {
+    const t = performance.now(); if (s.over || s.smashed || t - (s._hitAt || 0) < 30) return; s._hitAt = t;      // (one round marks twice)
+    if (s._emptied) return;
+    s._blows = (s._blows || 0) + w; if (s._blows >= BOX) meterOpen(s, dx, dz, true, false);
+  }
+  // your fist, or what is in it: true when there was a meter in front of it
+  CBZ.cityPunchProp = function (x, y, z, dx, dz, reach, heavy) {
+    const l = Math.hypot(dx, dz) || 1; dx /= l; dz /= l; let best = null, bt = reach;
+    for (let i = 0; i < shootables.length; i++) {
+      const s = shootables[i]; if (s.type !== "meter" || s.over || s.smashed || Math.abs(s.x - x) > reach || Math.abs(s.z - z) > reach || Math.abs((s.y || 1.2) - 1.25 - y) > 1) continue;
+      const ox = s.x - x, oz = s.z - z, t = ox * dx + oz * dz; if (t < 0 || t > bt || Math.abs(ox * dz - oz * dx) > 0.42) continue; bt = t; best = s;
+    }
+    if (!best) return false;
+    if (best._mz) best._mz(best);
+    if (CBZ.sfx) CBZ.sfx("metal_hit", { volume: heavy ? 0.45 : 0.3, pitch: 0.9 + Math.random() * 0.15 });
+    if (best.group && !best._shake) { best._shake = { t: 0, x: dx, z: dz, rx: best.group.rotation.x, rz: best.group.rotation.z }; shaking.push(best); }
+    meterHit(best, heavy ? 2 : 1, dx, dz); return true;
+  };
+  const shaking = [];
+  if (CBZ.onUpdate) CBZ.onUpdate(14.8, function (dt) {
+    for (let i = shaking.length - 1; i >= 0; i--) {
+      const s = shaking[i], q = s._shake; q.t += dt; const a = s.over || q.t > 0.35 ? 0 : Math.sin(q.t * 46) * 0.035 * (1 - q.t / 0.35);
+      if (!s.over) { s.group.rotation.x = q.rx + q.z * a; s.group.rotation.z = q.rz - q.x * a; }
+      if (!a && q.t > 0.05) { s._shake = null; shaking.splice(i, 1); }
+    }
+    if (!purses.length) return;
+    for (let i = 0; i < coins.length; i++) {
+      const c = coins[i]; if (!c.fly) continue;
+      c.vy -= 9.8 * dt; c.x += c.vx * dt; c.y += c.vy * dt; c.z += c.vz * dt; c.rx += 14 * dt; c.ry += 9 * dt;
+      if (c.y <= c.floor) { c.y = c.floor; if (c.vy < -0.9) { c.vy *= -0.32; c.vx *= 0.6; c.vz *= 0.6; } else { c.fly = false; c.rx = 0; } }
+      coinDraw(i, true);
+    }
+    const P = CBZ.player;
+    for (let i = purses.length - 1; i >= 0; i--) {
+      const q = purses[i]; q.t += dt;
+      if (q.t > 0.9 && P && P.pos && !P.dead && !P.driving && (P.pos.x - q.x) * (P.pos.x - q.x) + (P.pos.z - q.z) * (P.pos.z - q.z) < 2.9) paid(q);
+      if (q.done) purses.splice(i, 1);
+    }
+  });
   // one shot reaction, by what the round actually hit
-  function hitProp(s, p, n, d) {
+  function hitProp(s, p, n, d, mine) {
     const imp = CBZ.bulletImpact, hole = CBZ.bulletHole;
     if (s.smashed) return s;                           // already lying in pieces
     if (s.type === "lamp") {
@@ -1181,6 +1258,7 @@
       if (imp) imp(p, n, { kind: "spark", power: 0.9 });
       if (s._mz) s._mz(s);
       if (hole && s.group) hole(p, n, { size: 0.12, surface: "carpaint", parent: s.group, dir: d });
+      if (mine && s.type === "meter") meterHit(s, 2, d.x, d.z);
     }
     return s;
   }
@@ -1193,7 +1271,8 @@
 
   // PUBLIC: a shot travelled from→to — react the nearest registered prop the
   // line passes through (within its radius). Returns the prop record or null.
-  CBZ.cityShootProp = function (from, to) {
+  // mine: the player's own round.
+  CBZ.cityShootProp = function (from, to, mine) {
     if (!shootables.length || !from || !to) return null;
     const dx = to.x - from.x, dy = to.y - from.y, dz = to.z - from.z;
     const len2 = dx * dx + dy * dy + dz * dz;
@@ -1214,7 +1293,7 @@
     return hitProp(best,
       { x: from.x + dx * bt, y: from.y + dy * bt, z: from.z + dz * bt },
       { x: -dx * il, y: -dy * il, z: -dz * il },
-      { x: dx * il, z: dz * il });
+      { x: dx * il, z: dz * il }, mine);
   };
   /* ======================================================================
      STREET PROPS BREAK INTO THEMSELVES (REAL DEBRIS, 2026-09-27)
@@ -1610,6 +1689,7 @@
     b.smashed = true;
     if (b.rec) { b.rec.smashed = true; b.rec.over = true; }
     if (b.type === "lamp" && b.rec) killLamp(b.rec);
+    if (b.type === "meter" && b.rec) meterOpen(b.rec, dir.x, dir.z, !!(o.car && o.car.player), !!(o.car && o.car.player));
     if (b.type === "signal") killSignal(b);
     // instanced hardware: zero the standing instances and build the stand-in
     // meshes (shared prototype geometry) that the debris below throws
@@ -1904,7 +1984,7 @@
         if (along < -1.5 || along > reach || lat > 1.05 + (b.rec && b.rec.r ? Math.min(0.5, b.rec.r) : 0.3)) continue;
         if (LB && FLIES[b.type]) { const T = CBZ.cityPropFloatOff(b); if (T) { CBZ.scene.add(T); LB.take(T, FLIES[b.type]); continue; } }
         if (slow) continue;
-        if (smashProp(b, { x: b.x, y: 0.75, z: b.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0))) {
+        if (smashProp(b, { x: b.x, y: 0.75, z: b.z }, { x: fx, y: 0.25, z: fz }, Math.max(T0.need, f0), { car: car })) {
           car.v *= b.type === "meter" ? 0.72 : 0.93;
         }
       }
@@ -2009,13 +2089,7 @@
             const light = s.type === "cone" || s.type === "meter";
             tipProp(s, fx, fz, light ? 0.3 : 0.1, light ? 1.4 : 0.55);
             car.v *= 0.94;
-            if (CBZ.CONFIG.PROPS_WIRED_V1 && s.type === "meter" && car.player) {
-              const coins = 8 + ((CBZ.hash01(s.x, s.z, 4711) * 18) | 0);
-              if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(coins);
-              if (CBZ.sfx) CBZ.sfx("coin");
-              if (CBZ.city && CBZ.city.note) CBZ.city.note("Cracked the meter. $" + coins + " in coins.", 1.8);
-              if (CBZ.cityCrime) CBZ.cityCrime(25, { x: s.x, z: s.z, type: "theft" });
-            }
+            if (s.type === "meter") meterOpen(s, fx, fz, !!car.player, !!car.player);
           }
         }
       }

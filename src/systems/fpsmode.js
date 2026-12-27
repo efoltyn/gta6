@@ -125,7 +125,6 @@
   };
   let _aimCacheStamp = -1, _aimCacheWeapon = -1, _aimCacheRange = -1, _aimCacheArmed = false, _aimCacheMode = "", _aimCacheShoulder = false, _aimCacheYaw = NaN, _aimCachePitch = NaN, _aimCacheHit = null;
   let _aimCacheCx = NaN, _aimCacheCy = NaN, _aimCacheCz = NaN, _aimCacheFx = 0, _aimCacheFy = 0, _aimCacheFz = 0, _aimCacheReuses = 0, _aimCacheLastStamp = -1;
-  let _crossW = "", _crossH = "", _crossL = "", _crossT = "";
   const shotDir = new THREE.Vector3();
   const tmp = new THREE.Vector3();
   const tmp2 = new THREE.Vector3();
@@ -2832,6 +2831,19 @@
   }
 
   const _barrelDir = new THREE.Vector3();
+  const _barrelHit = {}, _barrelGlass = { inside: true, filter: c => !!(c.pane && !c.pane.shattered) };
+  // Glass is deliberately absent from the opaque sight ray. A drawn
+  // barrel can poke through it at arm's length, so clamp the launch to
+  // the shooter's side. The live round alone cracks or breaks the pane.
+  function stopBarrelAtGlass(rear, out) {
+    if (!CBZ.rayColliders || CBZ.game.mode !== "city") return;
+    _barrelDir.copy(out).sub(rear);
+    const length = _barrelDir.length();
+    if (length < .02 || length >= 3) return;
+    _barrelDir.multiplyScalar(1/length);
+    if (CBZ.rayColliders(rear.x, rear.y, rear.z, _barrelDir.x, _barrelDir.y, _barrelDir.z, length,
+        _barrelHit, _barrelGlass)) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, _barrelHit.t - .04));
+  }
   function launchOrigin(w, out, firing) {
     muzzleWorld(out);
     // A wall closer than the barrel must still stop a shot. Trace
@@ -2847,6 +2859,7 @@
         const prop = firing && CBZ.surfaceHit && CBZ.surfaceHit(rear.x, rear.y, rear.z,
           _barrelDir.x, _barrelDir.y, _barrelDir.z, obstacle ? obstacle.distance : barrel);
         if (prop || obstacle) out.copy(rear).addScaledVector(_barrelDir, Math.max(0, (prop || obstacle).distance - 0.04));
+        if (firing) stopBarrelAtGlass(rear, out);
       }
     }
     return out;
@@ -2907,6 +2920,17 @@
   function crossEl() {
     if (!_crossEl || !_crossEl.isConnected) _crossEl = document.getElementById("crosshair");
     return _crossEl;
+  }
+  /* WHERE THE RETICLE STANDS AND HOW WIDE IT IS, written only here. It has a layer of its own (css/hud.css) and is moved by
+     its transform: moved by left/top it was painted anew into the page's layer at every step, and an iPhone left the last one
+     standing beside it, so there were two. */
+  let _crossAt = "", _crossSize = "", _crossOf = null;
+  function placeCross(el, px, xPct, yPct) {
+    if (el !== _crossOf) { _crossOf = el; _crossAt = _crossSize = ""; }
+    const size = Math.round(px) + "px";
+    if (size !== _crossSize) { el.style.width = el.style.height = size; _crossSize = size; }
+    const at = "translate3d(" + ((xPct - 50) * window.innerWidth / 100).toFixed(1) + "px," + ((yPct - 50) * window.innerHeight / 100).toFixed(1) + "px,0) translate(-50%,-50%)";
+    if (at !== _crossAt) { el.style.transform = at; _crossAt = at; }
   }
   function ammoHudEl() {
     if (!_ammoEl || !_ammoEl.isConnected) _ammoEl = document.getElementById("ammo");
@@ -3014,8 +3038,8 @@
     hitMarkerT = hitMarkerDur;
     const cross = crossEl();
     if (cross) {
-      hitMarker.wrap.style.left = cross.style.left || "50%";
-      hitMarker.wrap.style.top = cross.style.top || "50%";
+      hitMarker.wrap.style.left = reticleState.x + "%";
+      hitMarker.wrap.style.top = reticleState.y + "%";
     }
     hitMarker.wrap.style.display = "block";
     hitMarker.wrap.style.opacity = "1";
@@ -3252,21 +3276,9 @@
     ray.set(origin, dir);
     ray.far = maxRange;
     const hits = CBZ.losRaycast ? CBZ.losRaycast(ray, CBZ.losBlockers) : ray.intersectObjects(CBZ.losBlockers, false);
-    // city: a wall hit landing inside an OPEN (shattered) window pane's rect
-    // (CBZ.cityShotHole, buildings.js) is a hole, not a wall — skip it and
-    // keep tracing, so firing out of (or into) a broken window carries past
-    // the frame instead of stamping a bullet pock on thin air. Intact glass
-    // still protects: panes aren't blockers, their SOLID wall is, and the
-    // first round breaks the pane (cityShatterRay below) so the next pass.
-    for (let i = 0; i < hits.length; i++) {
-      const h = hits[i];
-      if (CBZ.game.mode === "city" && CBZ.cityShotHole) {
-        const n = h.face && h.face.normal;   // axis-aligned walls: object-space normal == world
-        if (CBZ.cityShotHole(h.point.x, h.point.y, h.point.z, n ? n.x : 0, n ? n.z : 0)) continue;
-      }
-      return h;
-    }
-    return null;
+    // A real opening has no wall mesh. A hit here belongs to the actual
+    // frame, cover or masonry, even immediately behind a broken pane.
+    return hits.length ? hits[0] : null;
   }
 
   // Long-lived wall wounds belong only to static architecture. A raycast can
@@ -4769,6 +4781,21 @@
     return resList;
   }
 
+  // Resolve glazing once for the exact travelled segment. An earlier
+  // implementation extended it past hard cover and behind the muzzle,
+  // and could damage a target through a still-intact security pane.
+  function throughGlass(hit, o, d, reach) {
+    const glass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
+    if (!glass) return hit;
+    const q = { directPlayer: true, round: {} };
+    const limit = Math.min(reach, hit.dist == null ? reach : hit.dist);
+    const pane = glass(o.x, o.y, o.z, d.x, d.y, d.z, limit, true, q);
+    if (!pane && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glass !== CBZ.islandGlassRay)
+      CBZ.islandGlassRay(o.x, o.y, o.z, d.x, d.y, d.z, limit, true, q);
+    const stop = q.round.stoppedAt;
+    if (stop == null) return hit;
+    return { heldByGlass: true, point: o.clone().addScaledVector(d, stop), dist: stop, carGlass: hit.carGlass };
+  }
   function landRound(w, hit, shotDir, origin, cal, acc, segReach) {
       // the car windows this round went in (and out) through, then the person
       // in the seat it reached: a blob seat becomes its real body right here,
@@ -4780,44 +4807,7 @@
         if (who) hit.actor = who;
         else { hit.car = hit.seat.car; hit.carInside = true; hit.normal = { x: -shotDir.x, y: -shotDir.y, z: -shotDir.z }; }
       }
-      // city: a window in this pellet's path shatters (glass never blocks the
-      // shot). EVERY round breaks the pane it actually passes through, out to
-      // wherever the bullet really travels (reach = the hit distance, already
-      // bounded by the wall/actor it strikes and the weapon's range). A 9mm
-      // round through a far window breaks it just like a rifle slug does — the
-      // old caliber clamp (GLASS_PISTOL_REACH) made only rifles break far glass.
-      // FIX 5 — GLASS-BEHIND-WALL POCK SUPPRESSION. cityShatterRay publishes the
-      // muzzle-ray distance at which it just broke a pane (CBZ.cityLastShatterDist,
-      // -1 if nothing broke). When THIS round broke a pane and the solid wall the
-      // raycast returned sits at (or just behind) that pane, the wall hit is really
-      // a wall BEHIND a now-open window — stamping a pock there double-marks a fresh
-      // break (the filmed bug: a fresh window break also pocks the wall behind it).
-      // We compare WORLD impact points because cityShatterRay measures from the
-      // muzzle `origin` while resolveShot measures `hit.dist` from the camera `eye`
-      // — different frames; the pane's world point is origin+shotDir*lastShatterDist.
-      let glassPockSuppress = false;
-      // Unified breakable glass ray: works across Gang City AND islands/other modes!
-      const glassRay = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
-      if (glassRay) {
-        let gback = segReach != null ? 0.05 : 1.0;
-        if (segReach == null && fps.active && CBZ.camera) gback = Math.min(6.5, origin.distanceTo(CBZ.camera.position));
-        const gox = origin.x - shotDir.x * gback, goy = origin.y - shotDir.y * gback, goz = origin.z - shotDir.z * gback;
-        const reach = (segReach != null ? segReach + (hit.wall ? 0.05 : 0) : (hit.dist != null ? hit.dist + 0.05 : w.range)) + gback;
-        const hitG = glassRay(gox, goy, goz, shotDir.x, shotDir.y, shotDir.z, reach,
-          true, { directPlayer: true });
-        if (!hitG && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glassRay !== CBZ.islandGlassRay) {
-          CBZ.islandGlassRay(gox, goy, goz, shotDir.x, shotDir.y, shotDir.z, reach, true, { directPlayer: true });
-        }
-        const sd = CBZ.cityLastShatterDist;
-        if (sd != null && sd >= 0 && hit.wall && hit.point) {
-          // pane world impact along the (eye-anchored) glass ray
-          const gpx = gox + shotDir.x * sd, gpy = goy + shotDir.y * sd, gpz = goz + shotDir.z * sd;
-          const ddx = hit.point.x - gpx, ddy = hit.point.y - gpy, ddz = hit.point.z - gpz;
-          // wall sits within the pane's offset + a wall depth (≈0.62) past it (or
-          // essentially coincident) → it's the wall behind the just-broken glass.
-          if (ddx * ddx + ddy * ddy + ddz * ddz < 0.95 * 0.95) glassPockSuppress = true;
-        }
-      }
+      if (hit.heldByGlass) return;
       // Shooting a shop cash register pops its cash drawer open showing the bills inside.
       if (!w.nonlethal && CBZ.cityRegisters && CBZ.cityRegisters.hitRay) {
         const rReach = (segReach != null ? segReach : (hit.dist != null ? hit.dist : w.range)) + 0.05;
@@ -4930,13 +4920,6 @@
         if (CBZ.bulletHole && car.group) CBZ.bulletHole(hit.point, hit.normal, { size: 0.12 + cal * 0.1, parent: car.group, dist: hit.dist, car: true, dir: shotDir });
         carShudder(car, cal);
         if (acc.carThud < 0) acc.carThud = hit.dist;
-      } else if (hit.wall && glassPockSuppress) {
-        // FIX 5: the "wall" the ray returned is the solid wall BEHIND a pane this
-        // round just shattered — the bullet really flew through the fresh hole, so
-        // we stamp NO mark on the wall behind the glass (no pock, no spark/dust, no
-        // thud). The glass break + its shards/SFX already came from cityShatterRay
-        // above. Once the pane is open, follow-up rounds get hit.wall === false
-        // (cityShotHole skips the open frame) and fly past normally.
       } else if (visibleStrike(w, hit, shotDir, origin, cal, acc)) {
         // the round stopped in a surface you can SEE (systems/surfacehit.js):
         // street, footway, kerb, lot, paving, a bench, a bin, a wall. Its mark,
@@ -5163,11 +5146,11 @@
     b.dist += len;
     return len;
   };
-  function launchBullet(w, origin, dir, cal, suppressed) {
-    const b = bullets[bulletIdx];
-    bulletIdx = (bulletIdx + 1) % bullets.length;
+  function launchBullet(w, origin, dir, cal, suppressed, scratch) {
+    const b = scratch || bullets[bulletIdx];
+    if (!scratch) bulletIdx = (bulletIdx + 1) % bullets.length;
     b.live = true; b.w = w; b.cal = cal; b.t = 0; b.dist = 0;
-    b.tracer = nextIsTracer(w); b.tcol = tracerColorOf(w); b.mm = boreOf(w);
+    b.tracer = !scratch && nextIsTracer(w); b.tcol = tracerColorOf(w); b.mm = boreOf(w);
     b.max = w.range; b.suppressed = !!suppressed;
     b.muzzle.copy(origin);
     b.x = origin.x; b.y = origin.y; b.z = origin.z;
@@ -5190,8 +5173,9 @@
   function advanceBullet(b, dt) {
     const seg = flightSegment(b, dt, _bPrev, _bNow, _bDir), w = b.w;
     if (!(seg > 0)) { b.live = false; return; }
-    const hit = clipShot(resolveShot(w, _bDir, _bPrev, seg), _bPrev, _bDir, seg, true);
-    const struck = struckTarget(hit) || hit.visible || hit.ground;
+    const resolved = clipShot(resolveShot(w, _bDir, _bPrev, seg), _bPrev, _bDir, seg, true);
+    const hit = throughGlass(resolved, _bPrev, _bDir, seg);
+    const struck = struckTarget(hit) || hit.visible || hit.ground || hit.heldByGlass;
     const end = struck ? hit.point : _bNow;
     const len = struck ? hit.dist : seg;
     if (CBZ.roundStreak) CBZ.roundStreak(_bPrev.x, _bPrev.y, _bPrev.z, end.x, end.y, end.z, b.tracer, b.tcol, b.mm, dt);
@@ -5204,20 +5188,15 @@
       hit.suppressed = b.suppressed; hit.muzzle = b.muzzle;
       landRound(w, hit, _bDir, _bPrev, b.cal, b.acc, len);
       roundFeedback(w, b.cal, b.acc);
-      return;
+      return hit;
     }
     if (hit.carGlass) stampCarGlass(hit, _bDir, _bPrev, len, w, b.cal);
-    const glass = CBZ.cityShatterRay || (econHands() ? CBZ.islandGlassRay : null);
-    if (glass) {
-      const hitS = glass(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, len, true, { directPlayer: true });
-      if (!hitS && CBZ.game.mode !== "city" && econHands() && CBZ.islandGlassRay && glass !== CBZ.islandGlassRay)
-        CBZ.islandGlassRay(_bPrev.x, _bPrev.y, _bPrev.z, _bDir.x, _bDir.y, _bDir.z, len, true, { directPlayer: true });
-    }
     if (hit.ground) {
       _bGnd.copy(end); _bGnd.y += 0.02;
       const surf = CBZ.game.mode === "city" ? "asphalt" : "dirt";
       if (CBZ.bulletImpact) CBZ.bulletImpact(_bGnd, _UPN, { kind: "dust", surface: surf, power: b.cal });
       if (CBZ.bulletHole) CBZ.bulletHole(_bGnd, _UPN, { mm: b.mm, noProp: true, surface: surf });
+      return hit;
     }
   }
   /* WHAT A LEVEL SHOT DOES AT RANGE — DRIVE-ONLY, for
@@ -5245,13 +5224,25 @@
      resolveShot + landRound a hitscan trigger pull runs, with the muzzle and
      direction given, so a staged shot lands exactly where it is aimed (the
      player's aim stack is not in the question). Answers what the round met. */
-  CBZ.fpsTraceShot = function (id, ox, oy, oz, dx, dy, dz) {
+  CBZ.fpsTraceShot = function (id, ox, oy, oz, dx, dy, dz, segment) {
     const w = CBZ.weaponById ? CBZ.weaponById(id) : null;
     if (!w) return null;
     const o = new THREE.Vector3(ox, oy, oz), d = new THREE.Vector3(dx, dy, dz).normalize();
+    // A finite lane can exercise the live projectile path without touching
+    // anyone beyond its endpoint or advancing other projectiles in flight.
+    if (segment && segment.reach > 0 && ballisticRound(w)) {
+      if (segment.rear) stopBarrelAtGlass(segment.rear, o);
+      const b = launchBullet(w, o, d, caliber(w), false, {acc: {}, muzzle: new THREE.Vector3()});
+      b.max = Math.min(w.range, segment.reach);
+      const dt = Math.max(1/480, Math.min(1/30, segment.dt || 1/60));
+      let hit;
+      try { while (b.live) hit = advanceBullet(b, dt); } finally { b.live = false; }
+      return { dist: b.dist, kind: hit ? (reticleHitKind(hit) || (hit.ground ? "ground" : hit.heldByGlass ? "glass" : "surface")) : "",
+        actor: hit && hit.actor ? { dead: !!hit.actor.dead, hp: hit.actor.hp } : null };
+    }
     const bare = findActorHit(o, d, 60, w, false);
     const ch0 = findCarHit(o, d, 60);
-    const hit = resolveShot(w, d, o);
+    const hit = throughGlass(resolveShot(w, d, o), o, d, w.range);
     const out = { carT: ch0 ? +ch0.dist.toFixed(2) : null, bare: bare ? { dist: +bare.dist.toFixed(2), occ: !!bare.occupant, inCar: !!(bare.actor && bare.actor.inCar) } : null, kind: reticleHitKind(hit), dist: hit.dist, glass: hit.carGlass ? hit.carGlass.length : 0,
                   seat: !!hit.seat, carInside: !!hit.carInside };
     landRound(w, hit, d, o, caliber(w), newLand(), null);
@@ -5889,7 +5880,7 @@
         continue;
       }
       const resolved = resolveShot(w, shotDir, origin);
-      const hit = w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false);
+      const hit = throughGlass(w.nonlethal ? resolved : clipShot(resolved, origin, shotDir, w.range, false), origin, shotDir, w.range);
       hit.suppressed = modSupp; hit.muzzle = origin;
       if (volley && i < 5) {
         if (i === 0) sightPoint.copy(hit.point);
@@ -6219,6 +6210,7 @@
     // (a hole two metres high has no room for a lens behind him: systems/burrow.js)
     if (CBZ.inBurrow && !(CBZ.player && (CBZ.player.dead || CBZ.player.driving)) && CBZ.inBurrow()) return "fp";
     const raw = handsView();
+    if (raw !== null && CBZ.boarding?.takingWheel?.()) return "tp";
     if (viewHold) {
       if (raw === viewHold.base) return raw === null ? null : (viewHold.on ? "fp" : "tp");
       viewHold = null;
@@ -6564,10 +6556,7 @@
     const isArmorReticle = !!(cross && crossShow && !aiming && armorGun());
     if (cross && isArmorReticle !== _crossArmor) { cross.classList.toggle("armor", isArmorReticle); _crossArmor = isArmorReticle; }
     if (isArmorReticle) {
-      cross.style.left = "50%";
-      cross.style.top = "50%";
-      cross.style.width = "34px";
-      cross.style.height = "34px";
+      placeCross(cross, 34, 50, 50);
       const hasLock = !!(CBZ.lockonTarget && CBZ.lockonTarget());
       if (hasLock !== _crossLocked) { cross.classList.toggle("locked", hasLock); _crossLocked = hasLock; }
       if (_crossHot !== false) { cross.classList.remove("hot"); _crossHot = false; }
@@ -7054,9 +7043,6 @@
       const tangent = Math.tan((CBZ.camera.fov || 75) * Math.PI / 360);
       const diameter = isArmed && !w.melee ? shotCone(w, recoil, bloom) * window.innerHeight / tangent : 0;
       const size = isArmed ? Math.min(112, Math.max(14, diameter + 4) + (fps.reloading > 0 ? 6 : 0)) : 18;
-      const sizeStr = size.toFixed(1) + "px";
-      if (sizeStr !== _crossW) { cross.style.width = sizeStr; _crossW = sizeStr; }
-      if (sizeStr !== _crossH) { cross.style.height = sizeStr; _crossH = sizeStr; }
       reticleState.conePx = size;
 
       // Throttle passive reticle raycasts (aimedActor + camera/muzzle resolveShot)
@@ -7129,12 +7115,7 @@
         _retLastProt = childUnaided(aim && aim.actor) || childUnaided(muzzleHit && muzzleHit.actor);
       }
 
-      if (isArmed && CBZ.camera) {
-        const sxStr = _retLastSX === 50 ? "50%" : _retLastSX.toFixed(2) + "%";
-        const syStr = _retLastSY === 50 ? "50%" : _retLastSY.toFixed(2) + "%";
-        if (sxStr !== _crossL) { cross.style.left = sxStr; _crossL = sxStr; }
-        if (syStr !== _crossT) { cross.style.top = syStr; _crossT = syStr; }
-      }
+      placeCross(cross, size, _retLastSX, _retLastSY);
       reticleState.x = _retLastSX; reticleState.y = _retLastSY;
       reticleState.blocked = _retLastBlocked;
       reticleState.target = _retLastTarget;

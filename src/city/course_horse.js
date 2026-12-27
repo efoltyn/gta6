@@ -16,7 +16,7 @@
   const CBZ = window.CBZ, THREE = window.THREE, K = CBZ && CBZ.courseKit;
   if (!K || !K.open) return;
   const { LIT, CUT, hash, clamp, mix, PHONE, lerpHex } = K, PI = Math.PI;
-  const NAME = CBZ.FRONTIER ? "Juniper Downs" : "Mercy Downs", YEAR = CBZ.FRONTIER ? "1911" : "1887";
+  const NAME = CBZ.FRONTIER ? "Westhaven Downs" : "Mercy Downs", YEAR = CBZ.FRONTIER ? "1911" : "1887";
   const R = 84, L = 339.6, XB = 70, W = 22, G = K.GROUND, CHUTE = 172, LANE = 1.45, STALLS = 10;
   const FUR = 201.168;
 

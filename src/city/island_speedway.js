@@ -931,9 +931,49 @@
   function* stadiumSteps() {
     const track = yield* RACE.track.buildSteps(THREE, RC, { quality: QUALITY });
     let venue = null;
-    try { venue = yield* RACE.venue.buildSteps(THREE, RC, { quality: QUALITY, surroundings: false }); }
+    try { venue = yield* RACE.venue.buildSteps(THREE, RC, { quality: QUALITY, surroundings: false, walkable: !!CBZ.addBreakableGlass }); }
     finally { if (!venue) track.dispose(); }      // (given up half way: the track goes back)
     return { track: track, venue: venue };
+  }
+  // Install the walkable geometry only after the stream job completes.
+  // All authoring is in circuit metres, the city turns it half a turn.
+  function stadiumRooms(grp, rooms) {
+    const panes = STAD.panes = [], start = myPlats.length;
+    const worldPt = (x,z) => [VX-x,VZ-z];
+    const point = p => ({ x: VX-p[0], y: p[1], z: VZ-p[2] });
+    const glass = new THREE.Group();
+    glass.name = "bullring-glazing"; grp.add(glass);
+    for (const q of rooms) {
+      const {x,z} = point(q.p);
+      if (q.kind === "stairs") {
+        CBZ.stairs.flight({bottom:point(q.p),top:point(q.end),width:q.width,steps:q.steps,
+          overlap:.12,owner:grp,kind:"stair",underside:true});
+        continue;
+      }
+      const yaw = q.yaw + Math.PI;
+      if (q.kind === "glass") {
+        const recs = CBZ.addBreakableGlass(glass, {
+          x:q.p[0],z:q.p[2],y:(q.bottom+q.top)/2,w:q.w,h:q.top-q.bottom,d:q.d,
+          localYaw:q.yaw,localRx:q.rx || 0,yaw,worldPt,maxBayW:0,tempered:true,role:q.site,
+        });
+        panes.push(...recs);
+        continue;
+      }
+      const c=CBZ.orientedCollider(x,z,q.w/2,q.d/2,yaw,q.bottom,q.top);
+      c.ref="speedway";
+      // A level box spanning a slope blocks the low end of its own ramp.
+      if (!q.slope || Math.abs(q.slope[0]-q.slope[1])<.005) {
+        CBZ.colliders.push(c); myCols.push(c);
+      }
+      if (q.kind === "floor") {
+        const ux=Math.cos(yaw), uz=-Math.sin(yaw);
+        const pl=ownPlat(c.minX,c.minZ,c.maxX,c.maxZ,q.top,{cx:x,cz:z,ux,uz,hl:q.w/2,hw:q.d/2});
+        if (q.slope && Math.abs(q.slope[0]-q.slope[1])>=.005)
+          pl.ramp={dir:true,ox:x-ux*q.w/2,oz:z-uz*q.w/2,dx:ux,dz:uz,len:q.w,y0:q.slope[0],y1:q.slope[1]};
+      }
+    }
+    STAD.roomPlats=myPlats.slice(start);
+    if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
   }
   function standStadium(S) {
     const grp = new THREE.Group(); grp.name = "bullring";
@@ -953,7 +993,9 @@
     // care and media centres to ~37% of what is drawn: you walked into them.
     const inf = (STAD.venue.stats && STAD.venue.stats.infield) || [];
     const n0 = myCols.length, fr = {};
+    if (STAD.venue.stats?.rooms) stadiumRooms(grp, STAD.venue.stats.rooms);
     for (let i = 1; i < inf.length; i++) {
+      if (inf[i][4] && STAD.venue.stats.rooms) continue;
       const [s, u, hl, hw] = inf[i];
       RC.frame(s, fr); RC.toWorld(s, u, 0, _w);
       toCity(_w.x - fr.tx * hl, _w.z - fr.tz * hl, _a); toCity(_w.x + fr.tx * hl, _w.z + fr.tz * hl, _b);
@@ -989,6 +1031,19 @@
   }
   function disposeStadium() {
     if (!STAD.group) return;
+    if (STAD.panes) CBZ.cityGlassRelease(STAD.panes);
+    STAD.panes = null;
+    if (STAD.roomPlats) {
+      const old = new Set(STAD.roomPlats);
+      for (const list of [myPlats, CBZ.platforms]) {
+        let count=0;
+        for (const value of list) if (!old.has(value)) list[count++]=value;
+        list.length=count;
+      }
+      CBZ.stairs.removeOwner(STAD.group);
+      CBZ.markPlatformsDirty();
+      STAD.roomPlats = null;
+    }
     if (STAD.group.parent) STAD.group.parent.remove(STAD.group);
     try { if (STAD.track && STAD.track.dispose) STAD.track.dispose(); } catch (e) {}
     try { if (STAD.venue && STAD.venue.dispose) STAD.venue.dispose(); } catch (e) {}

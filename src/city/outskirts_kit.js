@@ -116,6 +116,42 @@
     this.cols.push(c);
     return c;
   };
+  // Keep panes separate from the merged shell. A town can rotate this frame
+  // before placing it in the world. Use the same local rectangle for the
+  // visible pane, its collision shape and the hole in its supporting wall.
+  Frame.prototype.glaze = function (key, x, y, z, w, h, d) {
+    if (!CBZ.addBreakableGlass) return this.box(key,x,y,z,w,h,d);
+    (this.panes || (this.panes = [])).push({key,x,y,z,w,h,d});
+  };
+  // Only the wall runs explicitly built around glass are split. Furniture,
+  // bars, roofs and unrelated rooms behind them keep their own collision.
+  Frame.prototype.glazedWall = function (x0, x1, z0, z1, y0, y1) {
+    if (!CBZ.addBreakableGlass) return this.solid(x0,x1,z0,z1,y0,y1);
+    (this.glazedWalls || (this.glazedWalls = [])).push({x0,x1,z0,z1,y0,y1});
+  };
+  function buildWindowWall(F, wall) {
+    const {x0,x1,z0,z1,y0,y1} = wall, alongX = x1-x0 >= z1-z0;
+    const start = alongX ? x0 : z0, end = alongX ? x1 : z1;
+    const cuts = [];
+    for (const p of F.panes || []) {
+      if ((p.w > p.d) !== alongX || p.x < x0-.001 || p.x > x1+.001 ||
+          p.z < z0-.001 || p.z > z1+.001 || p.y <= y0 || p.y >= y1) continue;
+      const t = alongX ? p.x : p.z, r = (alongX ? p.w : p.d)/2;
+      cuts.push({a:Math.max(start,t-r), b:Math.min(end,t+r), lo:p.y-p.h/2, hi:p.y+p.h/2});
+    }
+    function band(a,b,lo,hi) {
+      if (b-a < .001 || hi-lo < .001) return;
+      if (alongX) F.solid(a,b,z0,z1,lo,hi); else F.solid(x0,x1,a,b,lo,hi);
+    }
+    let at = start;
+    for (const p of cuts.sort((a,b)=>a.a-b.a)) {
+      band(at,p.a,y0,y1);
+      band(p.a,p.b,y0,p.lo);
+      band(p.a,p.b,p.hi,y1);
+      at = p.b;
+    }
+    band(at,end,y0,y1);
+  }
   // a piece of wall that is glass (or bars) from ya to yb: a body stops at all of it, a look at what is over and under the glass
   Frame.prototype.window = function (x0, x1, z0, z1, y0, y1, ya, yb) {
     const c = this.solid(x0, x1, z0, z1, y0, y1), X = c.maxX - c.minX >= c.maxZ - c.minZ;
@@ -140,6 +176,12 @@
     grp.position.set(this.ox, this.oy, this.oz);
     grp.rotation.y = this.ry;
     this.root.add(grp);
+    if (this.glazedWalls) for (const wall of this.glazedWalls) buildWindowWall(this, wall);
+    if (this.panes) for (const p of this.panes) {
+      CBZ.addBreakableGlass(grp, { x:p.x, y:p.y, z:p.z, w:p.w, h:p.h, d:p.d,
+        ox:this.ox, oy:this.oy, oz:this.oz, yaw:this.ry, role:"town" });
+    }
+    this.panes = this.glazedWalls = null;
     for (const key of Object.keys(this.bk)) {
       const m = mats[key] || cmat(0x888888);
       const mesh = K.addMerged(grp, this.bk[key], m, { cast: shadow ? shadow[key] !== false : true, name: key });
@@ -218,7 +260,7 @@
   // frame, sill, two panes and a mullion; cx/cy = centre, zf = the wall face
   function windowX(F, cx, cy, zf, w, h, out, frameKey, glassKey) {
     const s = out;                                     // -1: faces -z, +1: faces +z
-    F.box(glassKey, cx, cy, zf, w, h, 0.03);
+    F.glaze(glassKey, cx, cy, zf, w, h, 0.03);
     F.box(frameKey, cx, cy + h / 2 + 0.04, zf + s * 0.03, w + 0.16, 0.08, 0.1);
     F.box(frameKey, cx, cy - h / 2 - 0.05, zf + s * 0.07, w + 0.26, 0.06, 0.18);      // sill
     for (const k of [-1, 1]) F.box(frameKey, cx + k * (w / 2 + 0.04), cy, zf + s * 0.03, 0.08, h + 0.16, 0.1);
@@ -227,7 +269,7 @@
   // the same for a wall along z (face normal -x or +x)
   function windowZ(F, xf, cy, cz, w, h, out, frameKey, glassKey) {
     const s = out;
-    F.box(glassKey, xf, cy, cz, 0.03, h, w);
+    F.glaze(glassKey, xf, cy, cz, 0.03, h, w);
     F.box(frameKey, xf + s * 0.03, cy + h / 2 + 0.04, cz, 0.1, 0.08, w + 0.16);
     F.box(frameKey, xf + s * 0.07, cy - h / 2 - 0.05, cz, 0.18, 0.06, w + 0.26);
     for (const k of [-1, 1]) F.box(frameKey, xf + s * 0.03, cy, cz + k * (w / 2 + 0.04), 0.1, h + 0.16, 0.08);
@@ -240,9 +282,9 @@
     let x = x0;
     for (const o of holes) {
       if (o.x0 > x) { F.box(key, (x + o.x0) / 2, y0 + h / 2, z, o.x0 - x, h, t); if (!noCol) F.solid(x, o.x0, z - t / 2, z + t / 2, y0, y0 + h); }
-      if (o.y0 > y0 + 0.01) F.box(key, (o.x0 + o.x1) / 2, y0 + o.y0 / 2, z, o.x1 - o.x0, o.y0, t);
+      if (o.y0 > 0.01) F.box(key, (o.x0 + o.x1) / 2, y0 + o.y0 / 2, z, o.x1 - o.x0, o.y0, t);
       if (o.y1 < h - 0.01) F.box(key, (o.x0 + o.x1) / 2, y0 + (o.y1 + h) / 2, z, o.x1 - o.x0, h - o.y1, t);
-      if (!noCol && o.y0 > 0.5) F.window(o.x0, o.x1, z - t / 2, z + t / 2, y0, y0 + h, y0 + o.y0, y0 + o.y1);     // a window still blocks a body, not a look
+      if (!noCol && o.y0 > 0.01) F.glazedWall(o.x0, o.x1, z - t / 2, z + t / 2, y0, y0 + h);
       x = o.x1;
     }
     if (x1 > x) { F.box(key, (x + x1) / 2, y0 + h / 2, z, x1 - x, h, t); if (!noCol) F.solid(x, x1, z - t / 2, z + t / 2, y0, y0 + h); }
@@ -255,7 +297,7 @@
       if (o.z0 > z) { F.box(key, x, y0 + h / 2, (z + o.z0) / 2, t, h, o.z0 - z); if (!noCol) F.solid(x - t / 2, x + t / 2, z, o.z0, y0, y0 + h); }
       if (o.y0 > 0.01) F.box(key, x, y0 + o.y0 / 2, (o.z0 + o.z1) / 2, t, o.y0, o.z1 - o.z0);
       if (o.y1 < h - 0.01) F.box(key, x, y0 + (o.y1 + h) / 2, (o.z0 + o.z1) / 2, t, h - o.y1, o.z1 - o.z0);
-      if (!noCol && o.y0 > 0.5) F.window(x - t / 2, x + t / 2, o.z0, o.z1, y0, y0 + h, y0 + o.y0, y0 + o.y1);
+      if (!noCol && o.y0 > 0.01) F.glazedWall(x - t / 2, x + t / 2, o.z0, o.z1, y0, y0 + h);
       z = o.z1;
     }
     if (z1 > z) { F.box(key, x, y0 + h / 2, (z + z1) / 2, t, h, z1 - z); if (!noCol) F.solid(x - t / 2, x + t / 2, z, z1, y0, y0 + h); }
@@ -340,8 +382,8 @@
     {
       const oHoles = [{ x0: XO0 + 0.6, x1: XO0 + 3.9, y0: 0.7, y1: 2.35 }, { x0: XO0 + 4.4, x1: XO0 + 5.5, y0: 0, y1: 2.25 }, { x0: XO0 + 6.0, x1: XO1 - 0.6, y0: 0.7, y1: 2.35 }];
       wallX(F, "wall", XO0, XO1, ZF, T, WH, oHoles, yS);
-      F.box("glass", XO0 + 2.25, yS + 1.525, ZF, 3.3, 1.65, 0.03);
-      F.box("glass", (XO0 + 6.0 + XO1 - 0.6) / 2, yS + 1.525, ZF, XO1 - 0.6 - XO0 - 6.0, 1.65, 0.03);
+      F.glaze("glass", XO0 + 2.25, yS + 1.525, ZF, 3.3, 1.65, 0.03);
+      F.glaze("glass", (XO0 + 6.0 + XO1 - 0.6) / 2, yS + 1.525, ZF, XO1 - 0.6 - XO0 - 6.0, 1.65, 0.03);
       for (const xx of [XO0 + 0.6, XO0 + 2.25, XO0 + 3.9, XO0 + 6.0, (XO0 + 6.0 + XO1 - 0.6) / 2, XO1 - 0.6]) F.box("trim", xx, yS + 1.525, ZF - 0.04, 0.08, 1.75, 0.12);
       F.box("trim", (XO0 + XO1) / 2, yS + 2.38, ZF - 0.04, XO1 - XO0 - 1.0, 0.08, 0.12);
       F.box("trim", (XO0 + XO1) / 2, yS + 0.68, ZF - 0.08, XO1 - XO0 - 1.0, 0.06, 0.2);
@@ -391,9 +433,9 @@
       const dx0 = x0 + 0.45, dx1 = dx0 + 0.95, wx0 = x0 + 1.9, wx1 = x1 - 0.4;
       wallX(F, "wall", x0, x1, ZF, T, WH, [{ x0: dx0, x1: dx1, y0: 0, y1: 2.15 }, { x0: wx0, x1: wx1, y0: 0.95, y1: 2.15 }], yS);
       windowX(F, (wx0 + wx1) / 2, yS + 1.55, ZF - 0.02, wx1 - wx0, 1.2, -1, "trim", "glass");
-      // curtains drawn half across, inside
-      F.box("curtain" + (i % 3), wx0 + 0.35, yS + 1.5, ZF + 0.25, 0.7, 1.55, 0.06);
-      F.box("curtain" + (i % 3), wx1 - 0.3, yS + 1.5, ZF + 0.25, 0.6, 1.55, 0.06);
+      // curtains gathered to either side of the opening
+      F.box("curtain" + (i % 3), wx0 - .04, yS + 1.5, ZF + 0.25, .23, 1.55, 0.06);
+      F.box("curtain" + (i % 3), wx1 + .04, yS + 1.5, ZF + 0.25, .23, 1.55, 0.06);
       F.box("metal", (wx0 + wx1) / 2, yS + 2.3, ZF + 0.22, wx1 - wx0 + 0.3, 0.025, 0.025);
       // the through-wall AC under the window: casing, grille slats, drip tray
       const acx = (wx0 + wx1) / 2;
@@ -497,12 +539,14 @@
     // ---- by the walk: the ice machine and a drinks machine at the far end,
     //      a housekeeping cart outside the open room
     {
-      const ix = XR1 - 0.6;
-      F.box("steelLt", ix, yS + 0.9, ZF - 0.5, 0.75, 1.8, 0.7);
-      F.box("dark", ix, yS + 1.3, ZF - 0.86, 0.5, 0.35, 0.02);
-      F.box("vend", XR1 - 1.6, yS + 0.95, ZF - 0.5, 0.95, 1.9, 0.75);
-      F.box("glowSign", XR1 - 1.75, yS + 1.15, ZF - 0.88, 0.55, 1.2, 0.02);
-      F.solid(XR1 - 2.1, XR1 - 0.2, ZF - 0.9, ZF - 0.1, yS, yS + 1.9);
+      // Face the blank end wall so the last room has the same exit as
+      // its neighbours. The concrete pad supports the machines and walk.
+      F.box("conc", XR1+.72, SLAB/2, ZF+1.12, 1.15, SLAB, 2.45);
+      F.box("steelLt", XR1+.57, yS+.9, ZF+.6, .7, 1.8, .75);
+      F.box("dark", XR1+.93, yS+1.3, ZF+.6, .02, .35, .5);
+      F.box("vend", XR1+.57, yS+.95, ZF+1.6, .75, 1.9, .95);
+      F.box("glowSign", XR1+.95, yS+1.15, ZF+1.75, .02, 1.2, .55);
+      F.solid(XR1+.18,XR1+.97,ZF+.2,ZF+2.1,yS,yS+1.9);
       const kx = XR0 + 2 * RW + 2.2;
       F.box("cart", kx, yS + 0.55, ZF - 0.6, 1.2, 0.7, 0.5);
       F.box("sheet", kx, yS + 0.95, ZF - 0.6, 1.15, 0.12, 0.45);
@@ -601,7 +645,7 @@
     wallX(F, "steel", -HW, HW, -HD, T, WH, frontHoles, yS);
     for (const sg of [-1, 1]) {
       const a = sg < 0 ? -HW + 0.5 : 1.6, b = sg < 0 ? -1.6 : HW - 0.5;
-      F.box("glass", (a + b) / 2, yS + (winY0 + winY1) / 2, -HD, b - a, winY1 - winY0, 0.03);
+      F.glaze("glass", (a + b) / 2, yS + (winY0 + winY1) / 2, -HD, b - a, winY1 - winY0, 0.03);
       for (let x = a; x <= b + 0.01; x += (b - a) / 4) F.box("chrome", x, yS + (winY0 + winY1) / 2, -HD - 0.06, 0.07, winY1 - winY0 + 0.1, 0.1);
       F.box("chrome", (a + b) / 2, yS + winY1 + 0.04, -HD - 0.06, b - a + 0.1, 0.08, 0.12);
       F.box("chrome", (a + b) / 2, yS + winY0 - 0.05, -HD - 0.1, b - a + 0.2, 0.06, 0.22);
@@ -614,9 +658,9 @@
     for (const x of [-HW - 0.11, HW + 0.11]) F.box("red", x, yS + 0.78, 0, 0.04, 0.22, HD * 2 + 0.2);
     // side walls: windows on the dining half, the back door on the kitchen side
     wallZ(F, "steel", -HD, HD, -HW, T, WH, [{ z0: -HD + 0.6, z1: ZC - 0.4, y0: winY0, y1: winY1 }], yS);
-    F.box("glass", -HW, yS + (winY0 + winY1) / 2, (-HD + 0.6 + ZC - 0.4) / 2, 0.03, winY1 - winY0, ZC - 1.0 + HD - 0.6 + 0.0);
+    F.glaze("glass", -HW, yS + (winY0 + winY1) / 2, (-HD + 0.6 + ZC - 0.4) / 2, 0.03, winY1 - winY0, ZC - 1.0 + HD);
     wallZ(F, "steel", -HD, HD, HW, T, WH, [{ z0: -HD + 0.6, z1: ZC - 0.4, y0: winY0, y1: winY1 }, { z0: 4.3, z1: 5.3, y0: 0, y1: 2.15 }], yS);
-    F.box("glass", HW, yS + (winY0 + winY1) / 2, (-HD + 0.6 + ZC - 0.4) / 2, 0.03, winY1 - winY0, ZC - 1.0 + HD - 0.6);
+    F.glaze("glass", HW, yS + (winY0 + winY1) / 2, (-HD + 0.6 + ZC - 0.4) / 2, 0.03, winY1 - winY0, ZC - 1.0 + HD);
     // the kitchen back door: real framed swinging steel door, with a step and a lamp
     F.box("steelDk", HW + 0.02, yS + 2.18, 4.8, 0.22, 0.08, 1.12);
     for (const dz of [-0.53, 0.53]) F.box("steelDk", HW + 0.02, yS + 1.08, 4.8 + dz, 0.22, 2.16, 0.07);
@@ -881,10 +925,10 @@
       const holesCol = w.holes.filter(function (h) { return h.v0 < 0.5; });
       let u = -half;
       for (const h of holesCol.sort(function (p, q) { return p.u0 - q.u0; })) {
-        if (w.axis === "x") F.solid(u, h.u0, w.at - R, w.at + R, 0, yF + WH); else F.solid(w.at - R, w.at + R, u, h.u0, 0, yF + WH);
+        if (w.axis === "x") F.glazedWall(u, h.u0, w.at - R, w.at + R, 0, yF + WH); else F.glazedWall(w.at - R, w.at + R, u, h.u0, 0, yF + WH);
         u = h.u1;
       }
-      if (w.axis === "x") F.solid(u, half, w.at - R, w.at + R, 0, yF + WH); else F.solid(w.at - R, w.at + R, u, half, 0, yF + WH);
+      if (w.axis === "x") F.glazedWall(u, half, w.at - R, w.at + R, 0, yF + WH); else F.glazedWall(w.at - R, w.at + R, u, half, 0, yF + WH);
     }
     // window + door frames: heavy boards round each opening, a sill, panes
     function frameX(z, h, s, glazed) {
@@ -893,7 +937,7 @@
       for (const k of [-1, 1]) F.box("trim", cx + k * (w / 2 + 0.07), cy, z, 0.14, ht, 0.38);
       if (glazed) {
         F.box("trim", cx, yF + h.v0 - 0.06, z + s * 0.05, w + 0.34, 0.08, 0.46);
-        F.box("glass", cx, cy, z, w, ht, 0.03);
+        F.glaze("glass", cx, cy, z, w, ht, 0.03);
         F.box("trim", cx, cy, z + s * 0.02, 0.05, ht, 0.06);
         F.box("trim", cx, cy, z + s * 0.02, w, 0.05, 0.06);
       }
@@ -906,7 +950,7 @@
       F.box("trim", HX, yF + h.v1 + 0.08, cz, 0.38, 0.16, w + 0.3);
       for (const k of [-1, 1]) F.box("trim", HX, cy, cz + k * (w / 2 + 0.07), 0.38, ht, 0.14);
       F.box("trim", HX + 0.05, yF + h.v0 - 0.06, cz, 0.46, 0.08, w + 0.34);
-      F.box("glass", HX, cy, cz, 0.03, ht, w);
+      F.glaze("glass", HX, cy, cz, 0.03, ht, w);
       F.box("trim", HX + 0.02, cy, cz, 0.06, ht, 0.05);
     }
     // the plank door, standing open into the room, with strap hinges
@@ -973,7 +1017,7 @@
       F.box("logB", HX - 1.1, yF + 1.25, HZ - 0.55, 2.05, 0.12, 0.95);            // the upper bunk
       F.box("blanket", HX - 1.1, yF + 1.38, HZ - 0.55, 1.9, 0.14, 0.8);
       F.solid(HX - 2.15, HX - 0.05, HZ - 1.05, HZ, yF, yF + 1.45);
-      const tx = 1.0, tz = -HZ + 1.4;
+      const tx = .7, tz = -HZ + 2.7;
       F.box("plank", tx, yF + 0.76, tz, 1.3, 0.06, 0.8);
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) F.box("logB", tx + sx * 0.55, yF + 0.37, tz + sz * 0.32, 0.08, 0.74, 0.08);
       F.solid(tx - 0.65, tx + 0.65, tz - 0.4, tz + 0.4, yF, yF + 0.8);
@@ -992,9 +1036,9 @@
       }
       // the rifle rack on the east wall: two rifles on pegs
       for (let k = 0; k < 2; k++) {
-        F.box("logB", HX - 0.25, yF + 1.55 + k * 0.32, 0.0, 0.05, 0.05, 1.2);
-        F.box("dark", HX - 0.28, yF + 1.6 + k * 0.32, 0.0, 0.04, 0.06, 1.05);
-        F.box("plank", HX - 0.28, yF + 1.58 + k * 0.32, 0.55, 0.05, 0.12, 0.3);
+        F.box("logB", HX - 0.25, yF + 1.55 + k * 0.32, -1.55, 0.05, 0.05, 1.2);
+        F.box("dark", HX - 0.28, yF + 1.6 + k * 0.32, -1.55, 0.04, 0.06, 1.05);
+        F.box("plank", HX - 0.28, yF + 1.58 + k * 0.32, -1.0, 0.05, 0.12, 0.3);
       }
       F.box("rug", -0.6, yF + 0.025, 0.4, 2.2, 0.01, 1.5);
     }
@@ -1119,10 +1163,10 @@
     // ---- the side walls: windows with white trim, battens
     const winZ = [-8.4, -4.2, 0, 4.2, 8.4];
     for (const sx of [-1, 1]) {
-      wallZ(F, "red", -HD, HD, sx * HW, T, EH, winZ.map(function (z) { return { z0: z - 0.55, z1: z + 0.55, y0: 2.2, y1: 3.1 }; }), 0);
-      for (const z of winZ) windowZ(F, sx * (HW + 0.02), 2.65, z, 1.1, 0.9, sx, "white", "glass");
+      wallZ(F, "red", -HD, HD, sx * HW, T, EH, winZ.map(function (z) { return { z0: z - 0.55, z1: z + 0.55, y0: 1.32, y1: 3.1 }; }), 0);
+      for (const z of winZ) windowZ(F, sx * (HW + 0.02), 2.21, z, 1.1, 1.78, sx, "white", "glass");
       for (let z = -HD + 0.3; z < HD; z += 0.6) {
-        if (winZ.some(function (w) { return Math.abs(z - w) < 0.7; })) { F.box("redDk", sx * (HW + T / 2 + 0.02), 1.05, z, 0.04, 2.1, 0.07); F.box("redDk", sx * (HW + T / 2 + 0.02), 3.65, z, 0.04, 1.1, 0.07); continue; }
+        if (winZ.some(function (w) { return Math.abs(z - w) < 0.7; })) { F.box("redDk", sx * (HW + T / 2 + 0.02), .61, z, 0.04, 1.22, 0.07); F.box("redDk", sx * (HW + T / 2 + 0.02), 3.65, z, 0.04, 1.1, 0.07); continue; }
         F.box("redDk", sx * (HW + T / 2 + 0.02), EH / 2, z, 0.04, EH, 0.07);
       }
       for (const z of [-HD, HD]) F.box("white", sx * (HW + 0.12), EH / 2, z + (z < 0 ? 0.06 : -0.06), 0.14, EH, 0.14);   // corner boards

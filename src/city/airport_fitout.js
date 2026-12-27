@@ -297,7 +297,7 @@
       piece(x, o.a, 0, h, true);
       const y0 = o.y0 || 0, y1 = o.y1 == null ? 2.2 : o.y1;
       piece(o.a, o.b, 0, y0, !o.solid);
-      piece(o.a, o.b, y1, h, !o.solid && y1 < 2.6);
+      piece(o.a, o.b, y1, h, !o.solid && (o.window || y1 < 2.6));
       if (o.solid && ctx) { const c = pen.solid(ctx, (o.a + o.b) / 2, 0, o.b - o.a, Math.max(t, 0.3), 0, h); if (c && y0 > 0.5) c.eyes = [-1e9, 1e9, c.y0 + y0, c.y0 + y1]; }      // (a window: looked through, core/losgrid.js losWalls)
       x = o.b;
     }
@@ -997,7 +997,7 @@
       } else {
         ops.push({ a: sec.x0, b: sec.x1, y0: 0, y1: GH });     // the checkpoint passes through the wall
         // west of the first pier one looks through it: where the bags go
-        const wa = x0 + 2, wb = pl.islands[0].x - 5; if (wb - wa > 4) ops.push({ a: wa, b: wb, y0: 0.95, y1: 2.6, solid: true, window: true });
+        const wa = x0 + 2, wb = pl.islands[0].x - 5; if (wb - wa > 4) ops.push({ a: wa, b: wb, y0: 0.88, y1: 2.82, solid: !ctx.glass, window: true });
       }
       ground(0, zb);
       wall(pen, ctx, x0 + 0.2, x1 - 0.2, GH, 0.3, ops);
@@ -1005,7 +1005,9 @@
         const m = (op.a + op.b) / 2;
         if (op.door) staffDoor(pen, signs, m, 0.96, op.door, false, liveStaff);
         else if (op.window) {
-          pen.box("glass", op.b - op.a, op.y1 - op.y0, 0.03, m, (op.y0 + op.y1) / 2, 0);
+          const p = pen.pt(m, (op.y0 + op.y1) / 2, 0);
+          if (ctx.glass) ctx.glass(G, p[0], p[1], p[2], op.b - op.a, op.y1 - op.y0, 0.05, { solid: true, maxBayW: 2.2 });
+          else pen.box("glass", op.b - op.a, op.y1 - op.y0, 0.03, m, (op.y0 + op.y1) / 2, 0);
           for (const y of [op.y0, op.y1]) pen.box("frame", op.b - op.a + 0.1, 0.07, 0.38, m, y, 0);
           const n = Math.max(2, Math.round((op.b - op.a) / 2.2)); for (let i = 0; i <= n; i++) pen.box("frame", 0.06, op.y1 - op.y0, 0.36, op.a + (op.b - op.a) * i / n, (op.y0 + op.y1) / 2, 0);
         }
@@ -1101,7 +1103,9 @@
       // the supervisor's booth against the core wall: glazed above a dado, a desk, a screen
       ground(mu.x1 - 1.9, zb - 6.5, -Math.PI / 2);
       wall(pen, ctx, -1.8, 1.8, 1.0, 0.1, [{ a: 0.7, b: 1.6, y0: 0, y1: 1.0 }]);
-      pen.box("glass", 2.5, 1.2, 0.03, -0.55, 1.6, 0);
+      const glassAt = pen.pt(-0.55, 1.6, 0);
+      if (ctx.glass) ctx.glass(G, glassAt[0], glassAt[1], glassAt[2], 2.5, 1.2, 0.05, { localYaw: pen.yaw(), solid: true });
+      else pen.box("glass", 2.5, 1.2, 0.03, -0.55, 1.6, 0);
       for (const x of [-1.8, 0.7, 1.6, 1.8]) pen.box("frame", 0.06, 2.3, 0.08, x, 1.15, 0);
       pen.box("frame", 3.66, 0.08, 0.1, 0, 2.3, 0);
       for (const sx of [-1.8, 1.8]) pen.box("wall", 0.1, 2.3, 3.0, sx, 1.15, -1.5);
@@ -1111,7 +1115,7 @@
       monitor(pen, -0.7, 0.77, -0.75, 0, 0.5);
       monitor(pen, -0.1, 0.77, -0.75, 0, 0.5);
       stool(pen, -0.4, -1.4, 0.5);
-      pen.solid(ctx, -0.55, 0, 2.5, 0.2, 0, 2.3);
+      pen.solid(ctx, -0.55, 0, 2.5, 0.2, ctx.glass ? 2.2 : 0, 2.3);
       pen.solid(ctx, -1.8, -1.5, 0.2, 3.0, 0, 2.3);
       pen.solid(ctx, 1.8, -1.5, 0.2, 3.0, 0, 2.3);
       pen.pop();

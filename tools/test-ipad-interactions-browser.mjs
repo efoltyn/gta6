@@ -197,7 +197,6 @@ try {
   const aim = await json(`(() => {
     const b = document.getElementById("taim");
     const ghost = document.getElementById("tfireup");
-    const scope = document.getElementById("tscope");
     const r = b.getBoundingClientRect();
     const x = r.left + r.width / 2, y = r.top + r.height / 2;
     const oldAim = CBZ.fpsSetAim, oldFire = CBZ.fpsFire;

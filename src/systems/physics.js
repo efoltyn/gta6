@@ -1958,8 +1958,7 @@
       if (!band) continue;
       if (band.y1 <= floorY + 0.02) continue;            // entirely below the sill: not overhead
       if (band.y0 >= ceil) continue;                     // already have a lower ceiling
-      const hitRect = rayRect(ap.x, ap.z, dirX, dirZ,
-        c.minX - radius, c.maxX + radius, c.minZ - radius, c.maxZ + radius, 64);
+      const hitRect = traversalRay(c, ap, dirX, dirZ, radius);
       if (!hitRect) continue;
       if (hitRect.exit <= t0 + 0.02 || hitRect.enter >= t1 - 0.02) continue;   // not over this stretch
       if (band.y0 <= floorY + 0.02) {
@@ -1997,6 +1996,23 @@
     }
     if (hi < 0 || lo > maxT) return null;
     return { enter: Math.max(0, lo), exit: hi };
+  }
+
+  // A diagonal wall's broadphase bounds fill the entire corner of the
+  // street. Measure reach, wall depth, headroom and exit space in its axes.
+  function traversalRay(c, ap, dx, dz, pad) {
+    if (!c.yaw) return rayRect(ap.x, ap.z, dx, dz, c.minX-pad, c.maxX+pad, c.minZ-pad, c.maxZ+pad, 64);
+    oriTrig(c);
+    const co = c._co, si = c._si, x = ap.x - c.cx, z = ap.z - c.cz;
+    return rayRect(x*co-z*si, x*si+z*co, dx*co-dz*si, dx*si+dz*co,
+      -c.hw-pad, c.hw+pad, -c.hd-pad, c.hd+pad, 64);
+  }
+
+  function traversalTouches(c, x, z, radius) {
+    if (!c.yaw) return circleTouchesRect(x,z,radius,c.minX,c.maxX,c.minZ,c.maxZ);
+    oriTrig(c);
+    x -= c.cx; z -= c.cz;
+    return circleTouchesRect(x*c._co-z*c._si, x*c._si+z*c._co, radius, -c.hw,c.hw,-c.hd,c.hd);
   }
 
   function circleTouchesRect(x, z, radius, minX, maxX, minZ, maxZ) {
@@ -2102,24 +2118,25 @@
     const feet = ap.y || 0;
     // A suspended rail/awning is not a ledge. The solid face has to begin at
     // (or just below) this body's feet so there is something to plant against.
-    if (band.y0 > feet + 0.38 || band.y1 <= feet + TRAV_MIN_RISE) return travNo("not-a-face");
+    const low = band.y1 <= feet + TRAV_MIN_RISE;
+    if (band.y0 > feet + 0.38 || band.y1 <= feet + .08 || (low && !parkourV2())) return travNo("not-a-face");
     // READ THE BAND OUT NOW. colliderVerticalBand hands back the SHARED
     // travDerivedBand for any legacy heightless collider, and ceilingOver
     // below calls it again for every box overhead — so a `band.y1` read after
     // that point is whichever wall was scanned last, not this obstacle.
     // (Found the honest way: the first draft kept the reference and a window
     // header silently became the sill's own top.)
-    const bandY0 = band.y0, bandY1 = band.y1, bandAuthored = band.authored;
-    const rise = bandY1 - feet;
+    const bandY0 = band.y0, bandAuthored = band.authored, baseTop = band.y1;
+    let bandY1 = band.y1;
+    let rise = bandY1 - feet;
     const maxRise = height + Math.max(0.48, Math.min(0.72, height * 0.34));
-    if (rise > maxRise) return travNo("above-reach");        // hands cannot reach the top
+    // (c.foot: how high its foot of masonry is. One foot up on that and the hands are that much higher: the
+    // railing round the mansion, 3.4 m, which nobody could get over)
+    if (rise > maxRise + (c.foot || 0)) return travNo("above-reach");        // hands cannot reach the top
 
-    const expanded = rayRect(
-      ap.x, ap.z, dirX, dirZ,
-      c.minX - radius, c.maxX + radius, c.minZ - radius, c.maxZ + radius, 64);
+    const expanded = traversalRay(c, ap, dirX, dirZ, radius);
     if (!expanded || expanded.enter > reach) return travNo("out-of-reach");
-    const raw = rayRect(ap.x, ap.z, dirX, dirZ,
-      c.minX, c.maxX, c.minZ, c.maxZ, 64);
+    const raw = traversalRay(c, ap, dirX, dirZ, 0);
     if (!raw || raw.exit <= TRAV_EPS) return travNo("not-in-line");
     const span = Math.max(0.04, raw.exit - raw.enter);
     // NPC base speeds are deliberately human-scale and much lower than the
@@ -2158,15 +2175,47 @@
        Neither of them can tell a garden wall from a window sill, because the
        difference is not in the sill at all: it is whether there is sky above
        it. So ask, and let the answer choose between the two plans. */
-    const top = bandY1;
+    let top = bandY1;
     const v2 = parkourV2();
     // FLAG OFF: never look up at all, and refuse a too-wide obstacle exactly
     // where the shipped file refused it. That is the whole old behaviour.
     if (!v2 && !overOK) return travNo("span-too-wide");
-    const ceilY = v2 ? ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c) : Infinity;
+    let ceilY = v2 ? ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c) : Infinity;
+    // A facade with staggered windows can have several horizontal masonry
+    // courses below one opening. Follow only contiguous, flush courses on
+    // this shell. A second wall, a pane or a freestanding prop is still solid.
+    if (v2 && ceilY === top && c.ref?.parent?.userData?.bld) {
+      while (ceilY === top) {
+        const step = ceilingOver.ref;
+        if (!step || step.isGlass || step.ref?.parent !== c.ref.parent ||
+            Math.abs(step.y0 - top) > .005 || !(step.y1 > top && step.y1 <= feet + TRAV_GAP_SILL)) break;
+        const face = traversalRay(step, ap, dirX, dirZ, 0);
+        if (!face || Math.abs(face.enter-raw.enter) > .005 || Math.abs(face.exit-raw.exit) > .005) break;
+        top = bandY1 = step.y1;
+        rise = top - feet;
+        ceilY = ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius, c);
+      }
+    }
+    // A narrow jamb can touch the standing shoulders while leaving enough
+    // room for a tucked dive. Recheck with the same radius as the sweep.
+    // Require a real header here so the retry cannot turn an open corner
+    // into a vault. Intact glass and any wall across the gap still block it.
+    let narrow = false;
+    if (ceilY - top < TRAV_GAP_MIN && opts.through !== false && rise <= TRAV_GAP_SILL && span <= TRAV_GAP_DEPTH) {
+      const tuckedY = ceilingOver(ap, dirX, dirZ, raw.enter, raw.exit, top, radius * TRAV_GAP_TUCK, c);
+      if (tuckedY < Infinity && tuckedY - top >= TRAV_GAP_MIN) {
+        ceilY = tuckedY;
+        narrow = true;
+      }
+    }
     const headroom = ceilY - top;
     const needOver = landOnTop ? height + 0.10 : TRAV_TOP_CLEAR + height * TRAV_FOLD;
-    if (v2 && (!overOK || headroom < needOver)) {
+    // Low shop sills are normally a step. With a header or transom above,
+    // a standing body can snag its head, so use the duck-through move.
+    // Even a low remaining lip on the display side of a window needs
+    // an explicit step when the thin wall can't serve as a stair tread.
+    if (low && (ceilY === Infinity || (headroom >= height + .1 && !stepless(c)))) return travNo("not-a-face");
+    if (v2 && (low || narrow || (bandY1 !== baseTop && headroom < height + .1) || !overOK || headroom < needOver)) {
       /* ---- PLAN B: THROUGH IT ------------------------------------------
          Either there is no way over the top at all, or the ceiling will not
          let a body be carried over one. If what is left between the top and
@@ -2196,6 +2245,14 @@
          over roughly twice the time, and the roll then absorbs it. */
       const gapEndT = expanded.exit + (gapStyle === "dive" ? 1.05 : TRAV_LAND_PAD);
       const gx = ap.x + dirX * gapEndT, gz = ap.z + dirZ * gapEndT;
+      const ground = groundAt(gx, gz, feet);
+      // From an upstairs window there may be no landing at all. Release
+      // the body to gravity as soon as it clears the frame, retaining the
+      // normal rollout on an actual balcony immediately outside it.
+      const clearT = expanded.exit + TRAV_LAND_PAD;
+      const shortExit = ground < feet - TRAV_DROP_OFF;
+      const support = shortExit ? groundAt(ap.x + dirX * clearT, ap.z + dirZ * clearT, feet) : ground;
+      const dropOff = support < feet - TRAV_DROP_OFF;
       return {
         kind: "through", gapStyle, car: null, collider: c, ceilRef: ceilingOver.ref,
         // passH travels WITH the move: entities/character.js lays the body out
@@ -2204,7 +2261,7 @@
         rise, top, span, landOnTop: false, passY, passH, headroom,
         enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
         contactT: Math.max(0, raw.enter - Math.min(0.42, height * 0.22)),
-        endT: gapEndT, endY: groundAt(gx, gz, feet),
+        dropOff, endT: shortExit ? clearT : gapEndT, endY: dropOff ? passY : support,
         minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ,
       };
     }
@@ -2217,7 +2274,7 @@
       // lip and forced the elbows into an implausible 150° fold.
       contactT = Math.max(0, raw.enter - Math.min(0.58, height * 0.30));
     }
-    let endT, endY;
+    let endT, endY, dropOff = false;
     if (landOnTop) {
       // Expanded entry is one radius before the face. Move one radius plus a
       // small inset so the hips finish over the top rather than hanging outside.
@@ -2237,12 +2294,12 @@
          the move ends at the height you left from, clear of the rail, and
          gravity takes it from there (the fall is tracked and the landing is
          paid for, cityFallLand / CBZ.prisonFallLand). */
-      if (endY < feet - TRAV_DROP_OFF) endY = feet;
+      if (endY < feet - TRAV_DROP_OFF) { endY = feet; dropOff = v2; }
     }
     return {
       kind, car: null, collider: c, rise, top: bandY1, span, landOnTop,
       enter: expanded.enter, exit: expanded.exit, faceT: raw.enter,
-      contactT, endT, endY,
+      contactT, endT, endY, dropOff,
       minX: c.minX, maxX: c.maxX, minZ: c.minZ, maxZ: c.maxZ,
     };
   }
@@ -2442,7 +2499,7 @@
       const c = travClearQuery[i];
       if (c === cand.collider) continue;
       if (c.y0 != null && (head <= c.y0 || feet >= c.y1)) continue;
-      if (circleTouchesRect(x, z, radius, c.minX, c.maxX, c.minZ, c.maxZ)) return false;
+      if (traversalTouches(c, x, z, radius)) return false;
     }
     const cars = traversalCars();
     if (cars && cars.length) {
@@ -2645,7 +2702,7 @@
       } else if (hit.landOnTop && hit.rise <= TRAV_VAULT_RISE) {
         duration = Math.max(0.46, Math.min(0.84, 0.34 + hit.rise * 0.34));
       } else {
-        duration = Math.min(1.36, 0.96 + hit.rise * 0.15);
+        duration = hit.rise > 2.6 ? Math.min(2.2, 0.75 + hit.rise * 0.4) : Math.min(1.36, 0.96 + hit.rise * 0.15);
       }
     } else if (style === "lazy") {
       // Two-beat lazy / hood-slide vault carries sprint momentum across wide
@@ -2662,7 +2719,7 @@
     const s = {
       kind: hit.kind, style, car: hit.car, collider: hit.collider,
       styleIndex, tangent, pathLen,
-      gapStyle: hit.gapStyle || null, ceilRef: hit.ceilRef || null,
+      gapStyle: hit.gapStyle || null, ceilRef: hit.ceilRef || null, dropOff: !!hit.dropOff,
       passY: hit.passY, passH: hit.passH, headroom: hit.headroom,
       landOnTop: hit.landOnTop, dropInto: !!hit.dropInto, hopUp, top: hit.top, rise: hit.rise, span: hit.span,
       minX: hit.minX, maxX: hit.maxX, minZ: hit.minZ, maxZ: hit.maxZ,
@@ -2735,8 +2792,7 @@
         if (thru && c === hit.ceilRef) continue;           // the aperture's own header
         const head = travPoint.y + sweepH;
         if (c.y0 != null && (head <= c.y0 || travPoint.y >= c.y1)) continue;
-        if (circleTouchesRect(travPoint.x, travPoint.z, sweepR,
-          c.minX, c.maxX, c.minZ, c.maxZ)) {
+        if (traversalTouches(c, travPoint.x, travPoint.z, sweepR)) {
           return travNo(thru ? "gap-path-blocked" : "path-blocked");   // second wall / low ceiling
         }
       }
@@ -3119,7 +3175,14 @@
     ap.x = s.endX; ap.y = s.endY; ap.z = s.endZ;
     if (rig.group.position !== ap) rig.group.position.copy(ap);
     actor.vy = 0;
-    if (actor.grounded != null) actor.grounded = true;
+    if (actor.grounded != null) actor.grounded = !s.dropOff;
+    if (s.dropOff && actor === player) {
+      // The ordinary mover discards stale samples after an authored move.
+      // Carry the crossing's exit velocity into the first free-fall step.
+      const v = Math.hypot(s.endX - s.startX, s.endZ - s.startZ) * s.tangent / s.duration;
+      actor._velX = s.dirX * v; actor._velZ = s.dirZ * v;
+      actor._velPx = ap.x; actor._velPz = ap.z; actor._velAt = now;
+    }
     /* THE MOVE PAYS FOR ITS OWN LANDING. A vault that drops the body a metre
        onto the far side, and every dive through a window, arrive with real
        downward energy that the old instant pose-clear simply deleted. Score
@@ -3135,7 +3198,7 @@
     actor._noGrabT = 0.35;
     const dropped = Math.max(0, (s.kind === "through" ? s.passY : s.top) - s.endY);
     const landV = Math.sqrt(2 * 9.8 * dropped) + (s.style === "lazy" ? 1.2 : 0);
-    armLanding(rig, s.gapStyle === "dive" ? Math.max(landV, LAND_ROLL) : landV,
+    if (!s.dropOff) armLanding(rig, s.gapStyle === "dive" ? Math.max(landV, LAND_ROLL) : landV,
       s.speed, { noRoll: s.landOnTop });
     if (s.landOnTop && s.collider) {
       actor._traverseSurface = {

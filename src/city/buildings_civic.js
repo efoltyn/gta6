@@ -1485,26 +1485,27 @@
     const RUST = o.rust || 0xd3cebf, ROOF = o.roof || 0x7f8489, BRONZE = o.bronze || 0xb99347;
     const pen = Pen(b), phys = Phys(b), bal = [];
     const zf = b.d / 2;                       // the facade's outer face
-    const P = o.depth || 11, X1 = o.half || 19, FW = o.flightW || 8, X2 = X1 + FW;
+    const P = o.depth || 11, X1 = o.half || 19, FW = o.flightW || 8, X2 = X1 + FW, PT = 0.5;
     const deck = b.floorTops[1], soffit = deck - 0.6;
     const g0 = o.ground != null ? o.ground : 0.10;
     const zTop = zf + P;                      // the deck's front edge = the top nosing
     const rec = { deck: deck, zf: zf, zTop: zTop, half: X1, outer: X2, ground: [], flights: [], treads: [] };
 
     yield;
-    // ---- the deck, its front string course, the flank masses under it
+    // ---- the deck, its front string course, the retaining walls at the two flights
     pen.box(STONE, 2 * X2, 0.6, P, 0, deck - 0.3, zf + P / 2);
     phys.walk(-X2, X2, zf, zTop, deck);
     pen.box(CAP, 2 * X2 + 0.3, 0.28, 0.3, 0, soffit + 0.14, zTop + 0.05);
     for (const s of [-1, 1]) {
       pen.box(CAP, 0.3, 0.28, P + 0.15, s * (X2 + 0.05), soffit + 0.14, zf + P / 2 + 0.07);
-      const xm = s * (X1 + FW / 2);
-      pen.box(RUST, FW, soffit, P, xm, soffit / 2, zf + P / 2);
-      phys.solid(xm - FW / 2, xm + FW / 2, zf, zTop, 0, soffit);
-      // rustication: V-joints every 0.55 m on the outer and inner faces
+      // The outer parapet already forms the side wall. Return it at
+      // the stair, leaving the gallery open to the building's windows.
+      const width = FW - PT, xm = s * (X1 + width / 2);
+      pen.box(RUST, width, soffit, 1.0, xm, soffit / 2, zTop - 0.5);
+      phys.solid(xm - width / 2, xm + width / 2, zTop - 1, zTop, 0, soffit);
       for (let y = 0.55; y < soffit - 0.2; y += 0.55) {
         pen.box(STONED, 0.04, 0.05, P, s * (X2 + 0.015), y, zf + P / 2);
-        pen.box(STONED, 0.04, 0.05, P - 1.0, s * (X1 - 0.015), y, zf + (P - 1) / 2);
+        pen.box(STONED, width, 0.05, 0.04, xm, y, zTop - 1.015);
       }
     }
     yield;
@@ -1537,18 +1538,18 @@
     yield;
     // ---- the VESTIBULE under the deck: piers, coffered soffit, lanterns, floor
     const zV = zf + (P - 1) / 2;
-    for (let i = 0; i < nA - 1; i++) {
-      const xp = (centres[i] + centres[i + 1]) / 2;
+    for (let i = 0; i <= nA; i++) {
+      const xp = i * pitch - X1;
       pen.box(STONE, 1.2, soffit, 1.2, xp, soffit / 2, zV);
       pen.box(CAP, 1.5, 0.3, 1.5, xp, soffit - 0.15, zV);
       pen.box(STONED, 1.5, 0.22, 1.5, xp, 0.11, zV);
       phys.solid(xp - 0.75, xp + 0.75, zV - 0.75, zV + 0.75, 0, soffit);
     }
-    for (let x = -X1 + pitch; x < X1 - 0.1; x += pitch) pen.box(STONED, 0.34, 0.3, P - 1.0, x, soffit - 0.15, zV);
-    for (let z = zf + 2.5; z < zTop - 1.2; z += 2.5) pen.box(STONED, 2 * X1, 0.3, 0.34, 0, soffit - 0.15, z);
-    pen.box(0xa9a397, 2 * X1, g0, P - 1.0, 0, g0 / 2, zV);           // paving, top at the ground height
-    rec.ground.push({ x0: -X1, x1: X1, z0: zf, z1: zTop - 1.0, y: g0 });
-    for (const x of [-pitch, 0, pitch]) {
+    for (let x = -X1; x < X1 + 0.1; x += pitch) pen.box(STONED, 0.34, 0.3, P - 1.0, x, soffit - 0.15, zV);
+    for (let z = zf + 2.5; z < zTop - 1.2; z += 2.5) pen.box(STONED, 2 * (X2 - PT), 0.3, 0.34, 0, soffit - 0.15, z);
+    pen.box(0xa9a397, 2 * (X2 - PT), g0, P - 1.0, 0, g0 / 2, zV);           // paving, top at the ground height
+    rec.ground.push({ x0: -X2 + PT, x1: X2 - PT, z0: zf, z1: zTop - 1.0, y: g0 });
+    for (const x of [-X1 - FW / 2, -pitch, 0, pitch, X1 + FW / 2]) {
       pen.box(BRONZE, 0.05, 0.9, 0.05, x, soffit - 0.75, zV);
       pen.glow(0xffe2b0, bx(0.55, 0.75, 0.55, x, soffit - 1.55, zV), 0.9);
       pen.box(BRONZE, 0.7, 0.1, 0.7, x, soffit - 1.13, zV);
@@ -1564,7 +1565,7 @@
     yield;
     // ---- the two FLIGHTS, each with a half landing: rise from the forecourt
     //      toward the building and arrive on the deck's front edge
-    const GO = 0.40, LAND = 2.4, PT = 0.5;
+    const GO = 0.40, LAND = 2.4;
     const n = Math.max(8, Math.round((deck - g0) / 0.165));
     const rise = (deck - g0) / n, n1 = Math.ceil(n / 2), n2 = n - n1;
     const yL = g0 + n1 * rise;

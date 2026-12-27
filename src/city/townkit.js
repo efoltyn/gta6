@@ -84,12 +84,12 @@
   }
   // a pane set back in its opening with glazing bars, on a wall along x
   function paneX(F, c, y0, w, h, z, bars, glassKey, barKey) {
-    F.box(glassKey, c, y0 + h / 2, z, w, h, 0.03);
+    F.glaze(glassKey, c, y0 + h / 2, z, w, h, 0.03);
     for (let i = 1; i < bars; i++) F.box(barKey, c - w / 2 + (w * i) / bars, y0 + h / 2, z, 0.04, h, 0.06);
     F.box(barKey, c, y0 + h * 0.55, z, w, 0.04, 0.06);
   }
   function paneZ(F, c, y0, w, h, x, bars, glassKey, barKey) {
-    F.box(glassKey, x, y0 + h / 2, c, 0.03, h, w);
+    F.glaze(glassKey, x, y0 + h / 2, c, 0.03, h, w);
     for (let i = 1; i < bars; i++) F.box(barKey, x, y0 + h / 2, c - w / 2 + (w * i) / bars, 0.06, h, 0.04);
     F.box(barKey, x, y0 + h * 0.55, c, 0.06, 0.04, w);
   }
@@ -129,18 +129,7 @@
       else { const g = new THREE.CylinderGeometry(0.25, 0.25, 0.1, 10, 1, false, 0, Math.PI); g.rotateX(Math.PI / 2); g.rotateZ(lean - Math.PI / 2 + Math.PI / 2); g.translate(x, 0.78, z); F.put("stone", g); }
     }
   }
-  // a pair of plank doors in an opening on a wall facing -z, shut
-  function doubleDoor(F, c, z, w, h, y0, leafKey, ironKey) {
-    for (const s of [-1, 1]) {
-      const lx = c + s * w / 4;
-      F.box(leafKey, lx, y0 + h / 2, z, w / 2 - 0.02, h, 0.07);
-      for (let b = 0; b < 3; b++) F.box(leafKey, lx - w / 6 + b * w / 6, y0 + h / 2, z - 0.045, 0.02, h - 0.1, 0.02);    // board joints
-      for (const hy of [0.32, h - 0.32]) F.box(ironKey, lx, y0 + hy, z - 0.05, w / 2 - 0.12, 0.07, 0.02);                  // strap hinges
-      F.cyl(ironKey, c + s * 0.12, y0 + 1.05, z - 0.07, 0.06, 0.06, 0.03, 10, Math.PI / 2);                               // ring handles
-    }
-  }
-
-  // the same pair, thrown open inward against the reveals: one walks through
+  // The two leaves rest against the reveals, outside the walkable opening.
   function openDoor(F, c, z, w, h, y0, leafKey, ironKey) {
     for (const s of [-1, 1]) {
       const px = c + s * (w / 2 - 0.05), lz = z + w / 4 + 0.06;
@@ -151,11 +140,11 @@
   // WALLS THAT ARE WALLS. A hall was one solid block, doors painted on it, nothing inside (Eli, Dec 23: "a lot of completely
   // fake buildings"). Now four slabs round a room, a gap in the front wall (-z) at cx, a lintel over the gap, a floor to walk on.
   function hall(F, x0, x1, z0, z1, t, y1, cx, gapHalf, headY, floorY, backGap) {
-    F.solid(x0, x0 + t, z0, z1, 0, y1); F.solid(x1 - t, x1, z0, z1, 0, y1);
-    if (backGap) { F.solid(x0 + t, cx - backGap, z1 - t, z1, 0, y1); F.solid(cx + backGap, x1 - t, z1 - t, z1, 0, y1); F.solid(cx - backGap, cx + backGap, z1 - t, z1, headY, y1); }
-    else F.solid(x0 + t, x1 - t, z1 - t, z1, 0, y1);
-    F.solid(x0 + t, cx - gapHalf, z0, z0 + t, 0, y1); F.solid(cx + gapHalf, x1 - t, z0, z0 + t, 0, y1);
-    F.solid(cx - gapHalf, cx + gapHalf, z0, z0 + t, headY, y1);
+    F.glazedWall(x0, x0 + t, z0, z1, 0, y1); F.glazedWall(x1 - t, x1, z0, z1, 0, y1);
+    if (backGap) { F.glazedWall(x0 + t, cx - backGap, z1 - t, z1, 0, y1); F.glazedWall(cx + backGap, x1 - t, z1 - t, z1, 0, y1); F.glazedWall(cx - backGap, cx + backGap, z1 - t, z1, headY, y1); }
+    else F.glazedWall(x0 + t, x1 - t, z1 - t, z1, 0, y1);
+    F.glazedWall(x0 + t, cx - gapHalf, z0, z0 + t, 0, y1); F.glazedWall(cx + gapHalf, x1 - t, z0, z0 + t, 0, y1);
+    F.glazedWall(cx - gapHalf, cx + gapHalf, z0, z0 + t, headY, y1);
     F.plat(x0 + t, x1 - t, z0, z1, floorY);                      // (under the sills as well: a doorway is floor)
   }
   // a pew: seat, back, two ends, and a body that stops a walker (x0..x1 along the row)
@@ -185,7 +174,7 @@
     F.box("stoneDk", 0, PL / 2, (Z0 + Z1) / 2, HW * 2 + 0.3, PL, Z1 - Z0 + 0.3);
     F.box("stoneDk", 0, PL / 2, (TZ0 + Z0) / 2, TW * 2 + 0.3, PL, Z0 - TZ0 + 0.3);
     // ---- nave side walls: four lancets a side in real openings
-    const winZ = [-3.4, 0.0, 3.4, 6.8], LW = 0.8, LH = chapel ? 1.5 : sea ? 1.3 : 2.3, LY = PL + (chapel ? 0.9 : sea ? 1.0 : 1.2);
+    const winZ = [-3.4, 0.0, 3.4, 6.8], LW = 0.95, LH = chapel ? 1.5 : sea ? 1.3 : 2.3, LY = PL + (chapel ? 0.65 : sea ? 1.0 : 1.08);
     for (const sx of [-1, 1]) {
       wallZ(k, F, "wall", rectPts(Z0, Z1, PL, WH), sx * (HW - T / 2), T, winZ.map(function (z) { return lancet(z, LY, LW, LH, 0.55); }));
       for (const z of winZ) {
@@ -197,11 +186,11 @@
     }
     // ---- gable walls: the back one has a round window
     const gable = [[-HW, PL], [HW, PL], [HW, WH], [0, WH + RH], [-HW, WH]];
-    const rose = []; for (let i = 0; i < 12; i++) { const a = (Math.PI * 2 * i) / 12; rose.push([Math.cos(a) * 0.8, WH + 0.5 + Math.sin(a) * 0.8]); }
+    const roseY = WH + 1.12, rose = []; for (let i = 0; i < 12; i++) { const a = (Math.PI * 2 * i) / 12; rose.push([Math.cos(a) * 0.8, roseY + Math.sin(a) * 0.8]); }
     wallX(k, F, "wall", gable, Z0 + T / 2, T, [rectPts(-0.8, 0.8, PL + 0.04, PL + 2.5)]);                  // (the way from the porch into the nave)
     wallX(k, F, "wall", gable, Z1 - T / 2, T, [rose]);
-    F.box("stained", 0, WH + 0.5, Z1 - T / 2, 1.6, 1.6, 0.03);
-    F.box("lead", 0, WH + 0.5, Z1 - T / 2, 1.6, 0.05, 0.06); F.box("lead", 0, WH + 0.5, Z1 - T / 2, 0.05, 1.6, 0.06);
+    F.glaze("stained", 0, roseY, Z1 - T / 2, 1.6, 1.6, 0.03);
+    F.box("lead", 0, roseY, Z1 - T / 2, 1.6, 0.05, 0.06); F.box("lead", 0, roseY, Z1 - T / 2, 0.05, 1.6, 0.06);
     roofZ(F, "roof", "roofDk", HW, WH, WH + RH, (Z0 + Z1) / 2, Z1 - Z0 + 0.7, 0.45, 0.14);
     // barge boards up the back gable
     for (const sx of [-1, 1]) {
@@ -210,9 +199,15 @@
     }
     // the nave: walls, the way in from the tower, a floor at the plinth's top, the roof's body over one's head, pews, an altar
     hall(F, -HW, HW, Z0, Z1, T, WH + RH, 0, 0.8, PL + 2.5, PL);
-    F.solid(-HW, HW, Z0, Z1, WH, WH + RH);
+    // The attic follows the eaves. Leave the central gable clear below
+    // the ridge, including the round rose above the altar.
+    for (const sx of [-1,1]) {
+      const a = sx < 0 ? -HW : 1.1;
+      F.solid(a, a+HW-1.1, Z0, Z1, WH, WH+RH);
+    }
+    F.solid(-1.1,1.1,Z0,Z1,roseY+.84,WH+RH);
     F.solid(-HW - 0.15, -HW, Z0 - 0.15, Z1 + 0.15, 0, PL, { noLook: true }); F.solid(HW, HW + 0.15, Z0 - 0.15, Z1 + 0.15, 0, PL, { noLook: true });
-    for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) pew(F, "wood", sx > 0 ? 0.75 : -3.75, sx > 0 ? 3.75 : -0.75, Z0 + 1.6 + r * 1.7, PL);
+    for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) pew(F, "wood", sx > 0 ? 0.75 : -2.7, sx > 0 ? 2.7 : -0.75, Z0 + 1.6 + r * 1.7, PL);
     F.box("stone", 0, PL + 0.45, Z1 - 1.3, 2.4, 0.9, 0.9); F.box("stoneDk", 0, PL + 0.95, Z1 - 1.3, 2.6, 0.1, 1.1); F.solid(-1.3, 1.3, Z1 - 1.85, Z1 - 0.75, PL, PL + 1.0);
     F.box("bell", 0, PL + 2.9, Z1 - T - 0.04, 0.12, 1.2, 0.05); F.box("bell", 0, PL + 3.2, Z1 - T - 0.04, 0.7, 0.12, 0.05);               // (the cross over it)
     F.box("wood", -2.4, PL + 0.55, Z1 - 2.2, 0.5, 1.1, 0.4); F.solid(-2.65, -2.15, Z1 - 2.4, Z1 - 2.0, PL, PL + 1.1, { noLook: true });   // (the lectern)
@@ -264,7 +259,7 @@
     }
     // the tower's foot is the porch: walls, the door's gap under its lintel, a ceiling a man's height and a half up, solid above that
     hall(F, -TW, TW, TZ0, Z0, T, TH, 0, DW / 2, PL + 2.2, PL, 0.8);
-    F.solid(-TW, TW, TZ0, Z0, PL + 3.4, TH);
+    F.solid(-TW, TW, TZ0, Z0, BY, TH);
     F.box("wall", 0, PL + 3.5, (TZ0 + Z0) / 2, TW * 2 - T * 2, 0.16, Z0 - TZ0 - T);
     F.solid(-TW - 0.15, -DW / 2 - 0.5, TZ0 - 0.15, TZ0, 0, PL, { noLook: true }); F.solid(DW / 2 + 0.5, TW + 0.15, TZ0 - 0.15, TZ0, 0, PL, { noLook: true });
     // ---- the door: a pointed head, two plank leaves thrown back against the reveals, three steps
@@ -278,13 +273,14 @@
       F.plat(-DW / 2 - 0.5, DW / 2 + 0.5, TZ0 - dz, TZ0 - dz + 0.34, top);
     }
     // ---- the chancel: a lower gabled end
-    const CW = 2.7, CZ1 = Z1 + 2.6, CH = WH - 1.2, CR = CW * Math.tan(0.84);
+    const CW = 2.7, CZ1 = Z1 + 2.6, CH = Math.max(WH - 1.2, LY + 2.05), CR = Math.min(CW * .58, roseY - 1.1 - CH);
     for (const sx of [-1, 1]) wallZ(k, F, "wall", rectPts(Z1, CZ1, PL, CH), sx * (CW - T / 2), T, [lancet((Z1 + CZ1) / 2, LY, 0.6, 1.4, 0.4)]);
     for (const sx of [-1, 1]) paneZ(F, (Z1 + CZ1) / 2, LY, 0.6, 1.8, sx * (CW - T / 2), 1, "stained", "lead");
     wallX(k, F, "wall", [[-CW, PL], [CW, PL], [CW, CH], [0, CH + CR], [-CW, CH]], CZ1 - T / 2, T, null);
     F.box("stoneDk", 0, PL / 2, (Z1 + CZ1) / 2, CW * 2 + 0.3, PL, CZ1 - Z1 + 0.3);
     roofZ(F, "roof", "roofDk", CW, CH, CH + CR, (Z1 + CZ1) / 2 + 0.1, CZ1 - Z1 + 0.5, 0.35, 0.12);
-    F.solid(-CW, CW, Z1, CZ1, 0, CH + CR);
+    hall(F, -CW, CW, Z1, CZ1, T, CH, 0, 0, CH, PL);
+    F.solid(-CW, CW, Z1, CZ1, CH, CH + CR);
     // ---- the yard: a stone wall on three sides, gate piers on the path, graves
     const YX = (o.w || 18) / 2 - 0.4, YZ0 = -(o.d || 30) / 2 + 0.3, YZ1 = (o.d || 30) / 2 - 0.4;
     yardWall(F, "stone", "stoneDk", -YX, YZ0, -1.5, YZ0, 0.9, 0.35);
@@ -328,8 +324,8 @@
     F.box("adobeDk", 0, 0.2, 0, HW * 2 + 0.5, 0.4, Z1 - Z0 + 0.5);
     const winZ = [-4.2, 0, 4.2];
     for (const sx of [-1, 1]) {
-      wallZ(k, F, "adobe", rectPts(Z0, Z1, 0.4, WH), sx * (HW - T / 2), T, winZ.map(function (z) { return arched(z, 2.3, 0.7, 1.1); }));
-      for (const z of winZ) { paneZ(F, z, 2.3, 0.7, 1.45, sx * (HW - T / 2), 1, "stained", "lead"); F.box("wood", sx * (HW + 0.05), 2.24, z, 0.35, 0.1, 1.0); }
+      wallZ(k, F, "adobe", rectPts(Z0, Z1, 0.4, WH), sx * (HW - T / 2), T, winZ.map(function (z) { return arched(z, 1.40, 0.9, 1.65); }));
+      for (const z of winZ) { paneZ(F, z, 1.40, 0.9, 2.1, sx * (HW - T / 2), 1, "stained", "lead"); F.box("wood", sx * (HW + 0.05), 1.34, z, 0.35, 0.1, 1.0); }
       // the roof beams run through the wall and show their ends
       for (let z = Z0 + 1.2; z < Z1; z += 1.6) F.cyl("wood", sx * (HW + 0.25), WH - 0.45, z, 0.11, 0.11, 0.6, 8, 0, Math.PI / 2);
       // a buttress at each corner
@@ -340,7 +336,7 @@
     const front = [[-HW, 0.4], [HW, 0.4], [HW, WH + 0.3], [2.6, WH + 0.3], [2.6, TOP - 1.0], [1.3, TOP - 1.0], [1.3, TOP], [-1.3, TOP], [-1.3, TOP - 1.0], [-2.6, TOP - 1.0], [-2.6, WH + 0.3], [-HW, WH + 0.3]];
     wallX(k, F, "adobe", front, Z0 + T / 2, T, [arched(0, 0.44, 1.8, 1.96), arched(-1.2, WH + RH + 0.2, 0.9, 0.9), arched(1.2, WH + RH + 0.2, 0.9, 0.9), arched(0, 3.9, 0.7, 0.7)]);
     for (const bx of [-1.2, 1.2]) { F.cyl("bell", bx, WH + RH + 0.8, Z0 + T / 2, 0.14, 0.33, 0.5, 10); F.box("wood", bx, WH + RH + 1.3, Z0 + T / 2, 0.9, 0.1, 0.12); }
-    F.box("stained", 0, 4.4, Z0 + T / 2, 0.7, 1.05, 0.03);
+    F.glaze("stained", 0, 4.4, Z0 + T / 2, 0.7, 1.05, 0.03);
     F.box("wood", 0, TOP + 0.6, Z0 + T / 2, 0.12, 1.2, 0.12); F.box("wood", 0, TOP + 0.85, Z0 + T / 2, 0.7, 0.12, 0.12);
     openDoor(F, 0, Z0 + T - 0.08, 1.8, 2.0, 0.4, "door", "iron");
     { const pts = [[-0.9, 2.4]]; for (let i = 0; i <= 6; i++) { const a = Math.PI - (Math.PI * i) / 6; pts.push([Math.cos(a) * 0.9, 2.4 + Math.sin(a) * 0.9]); } const g = k.K.prism(pts, 0.07); g.translate(0, 0, Z0 + T - 0.12); F.put("door", g); }
@@ -351,7 +347,7 @@
     // the nave: four walls, the doorway under its lintel, a floor, the roof's body overhead, pews and an altar
     hall(F, -HW, HW, Z0, Z1, T, WH + RH, 0, 0.9, 2.3, 0.4);
     F.solid(-HW, HW, Z0, Z1, WH, WH + RH);
-    for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) pew(F, "wood", sx > 0 ? 0.8 : -3.9, sx > 0 ? 3.9 : -0.8, Z0 + 2.4 + r * 1.6, 0.4);
+    for (const sx of [-1, 1]) for (let r = 0; r < 6; r++) pew(F, "wood", sx > 0 ? 0.8 : -2.7, sx > 0 ? 2.7 : -0.8, Z0 + 2.4 + r * 1.6, 0.4);
     F.box("adobeDk", 0, 0.85, Z1 - 1.4, 2.4, 0.9, 0.9); F.box("wood", 0, 1.35, Z1 - 1.4, 2.6, 0.1, 1.1); F.solid(-1.3, 1.3, Z1 - 1.95, Z1 - 0.85, 0.4, 1.4);
     F.box("wood", 0, 3.2, Z1 - T - 0.04, 0.12, 1.5, 0.05); F.box("wood", 0, 3.5, Z1 - T - 0.04, 0.8, 0.12, 0.05);                          // (the cross over it)
     // the walled forecourt, a well-worn path, a few wooden crosses
@@ -380,12 +376,12 @@
     const HW = 5.2, T = 0.5, Z0 = -2, Z1 = Z0 + HW * 2, WH = 5.4, CZ = (Z0 + Z1) / 2;
     F.box("adobeDk", 0, 0.2, CZ, HW * 2 + 0.5, 0.4, HW * 2 + 0.5);
     const win = [-2.6, 2.6];
-    wallX(k, F, "adobe", rectPts(-HW, HW, 0.4, WH), Z0 + T / 2, T, [lancet(0, 0.44, 1.7, 2.06, 0.9)].concat(win.map(function (x) { return lancet(x, 2.0, 0.7, 1.3, 0.45); })));
-    wallX(k, F, "adobe", rectPts(-HW, HW, 0.4, WH), Z1 - T / 2, T, win.map(function (x) { return lancet(x, 2.0, 0.7, 1.3, 0.45); }));
-    for (const x of win) { paneX(F, x, 2.0, 0.7, 1.7, Z0 + T / 2, 1, "stained", "lead"); paneX(F, x, 2.0, 0.7, 1.7, Z1 - T / 2, 1, "stained", "lead"); }
+    wallX(k, F, "adobe", rectPts(-HW, HW, 0.4, WH), Z0 + T / 2, T, [lancet(0, 0.44, 1.7, 2.06, 0.9)].concat(win.map(function (x) { return lancet(x, 1.4, 0.9, 1.9, 0.45); })));
+    wallX(k, F, "adobe", rectPts(-HW, HW, 0.4, WH), Z1 - T / 2, T, win.map(function (x) { return lancet(x, 1.4, 0.9, 1.9, 0.45); }));
+    for (const x of win) { paneX(F, x, 1.4, 0.9, 2.3, Z0 + T / 2, 1, "stained", "lead"); paneX(F, x, 1.4, 0.9, 2.3, Z1 - T / 2, 1, "stained", "lead"); }
     for (const sx of [-1, 1]) {
-      wallZ(k, F, "adobe", rectPts(Z0, Z1, 0.4, WH), sx * (HW - T / 2), T, [CZ - 2.6, CZ + 2.6].map(function (z) { return lancet(z, 2.0, 0.7, 1.3, 0.45); }));
-      for (const z of [CZ - 2.6, CZ + 2.6]) paneZ(F, z, 2.0, 0.7, 1.7, sx * (HW - T / 2), 1, "stained", "lead");
+      wallZ(k, F, "adobe", rectPts(Z0, Z1, 0.4, WH), sx * (HW - T / 2), T, [CZ - 2.6, CZ + 2.6].map(function (z) { return lancet(z, 1.4, 0.9, 1.9, 0.45); }));
+      for (const z of [CZ - 2.6, CZ + 2.6]) paneZ(F, z, 1.4, 0.9, 2.3, sx * (HW - T / 2), 1, "stained", "lead");
     }
     // the flat roof behind a parapet with a notched top, the drum and the dome
     F.box("adobeDk", 0, WH - 0.15, CZ, HW * 2 - 0.2, 0.3, HW * 2 - 0.2);
@@ -396,8 +392,15 @@
     F.cyl("adobe", 0, WH + 0.82, CZ, 3.3, 3.4, 1.66, 8);
     { const g = new THREE.SphereGeometry(3.2, 18, 9, 0, Math.PI * 2, 0, Math.PI / 2); g.scale(1, 1.08, 1); g.translate(0, WH + 1.65, CZ); F.put("dome", g); }
     F.cyl("brass", 0, WH + 5.45, CZ, 0.05, 0.05, 0.9, 6); F.cyl("brass", 0, WH + 5.35, CZ, 0.16, 0.16, 0.16, 8);
-    F.solid(-HW, HW, Z0, Z1, 0, WH + 1.2);
-    doubleDoor(F, 0, Z0 + T - 0.08, 1.7, 2.1, 0.4, "door", "iron");
+    hall(F, -HW, HW, Z0, Z1, T, WH, 0, 0.85, 2.5, 0.4);
+    F.solid(-HW, HW, Z0, Z1, WH - 0.3, WH + 1.2);
+    // Leave an aisle from the court to the far wall, with rugs to each side.
+    for (const side of [-1,1]) for (let i=0; i<4; i++) {
+      const z = Z0 + 1.65 + i * 2.25;
+      F.box("door", side * 2.65, .412, z, 3.4, .024, 1.78);
+      for (const h of [-.76,.76]) F.box("brass", side * 2.65, .426, z+h, 3.2, .004, .045);
+    }
+    openDoor(F, 0, Z0 + T - 0.08, 1.7, 2.1, 0.4, "door", "iron");
     { const g = k.K.prism([[-0.85, 2.5], [0.85, 2.5], [0, 3.4]], 0.07); g.translate(0, 0, Z0 + T - 0.12); F.put("door", g); }
     for (let s = 0; s < 2; s++) { F.box("adobeDk", 0, 0.1 + s * 0.1, Z0 - 0.3 - (1 - s) * 0.35, 2.8, 0.2 + s * 0.2, 0.35); F.plat(-1.4, 1.4, Z0 - 0.65 + s * 0.35, Z0 - 0.3 + s * 0.35, 0.2 + s * 0.2); }
     // the minaret at the front corner: a square foot, a tapering round shaft,
@@ -444,9 +447,9 @@
     // front: the door in the middle, two tall sash windows either side
     const fw = [-5.3, -2.9, 2.9, 5.3], WW = 1.3, WY = PL + 1.0, WHt = 2.2;
     wallX(k, F, "brick", rectPts(-HW, HW, PL, WH), z0 + T / 2, T, [rectPts(-0.75, 0.75, PL + 0.04, PL + 2.9)].concat(fw.map(function (x) { return rectPts(x - WW / 2, x + WW / 2, WY, WY + WHt); })));
-    wallX(k, F, "brick", rectPts(-HW, HW, PL, WH), z1 - T / 2, T, [-5.3, -2.65, 0, 2.65, 5.3].map(function (x) { return rectPts(x - WW / 2, x + WW / 2, WY, WY + WHt); }));
+    wallX(k, F, "brick", rectPts(-HW, HW, PL, WH), z1 - T / 2, T, [-5.3, -3.05, 3.05, 5.3].map(function (x) { return rectPts(x - WW / 2, x + WW / 2, WY, WY + WHt); }));
     for (const x of fw) { paneX(F, x, WY, WW, WHt, z0 + T / 2, 2, "glass", "white"); F.box("white", x, WY - 0.06, z0 - 0.04, WW + 0.3, 0.1, 0.24); F.box("white", x, WY + WHt + 0.08, z0 + 0.02, WW + 0.2, 0.14, 0.1); }
-    for (const x of [-5.3, -2.65, 0, 2.65, 5.3]) { paneX(F, x, WY, WW, WHt, z1 - T / 2, 2, "glass", "white"); F.box("white", x, WY - 0.06, z1 + 0.04, WW + 0.3, 0.1, 0.24); }
+    for (const x of [-5.3, -3.05, 3.05, 5.3]) { paneX(F, x, WY, WW, WHt, z1 - T / 2, 2, "glass", "white"); F.box("white", x, WY - 0.06, z1 + 0.04, WW + 0.3, 0.1, 0.24); }
     // the gable ends, a round vent in each
     const gab = [[z0, PL], [z1, PL], [z1, WH], [ZB, WH + RH], [z0, WH]];
     const vent = []; for (let i = 0; i < 10; i++) { const a = (Math.PI * 2 * i) / 10; vent.push([ZB + Math.cos(a) * 0.45, WH + 0.5 + Math.sin(a) * 0.45]); }
@@ -476,7 +479,7 @@
     F.box("white", 0, CY + 1.4, ZB, 1.2, 0.12, 0.12); for (const sz of [-1, 1]) F.box("white", 0, CY + 1.4, ZB + sz * 0.6, 1.2, 0.12, 0.12); F.box("white", 0, CY + 1.4, ZB, 0.12, 0.12, 1.2);      // (the beams it hangs from)
     { const g = new THREE.CylinderGeometry(0.02, 1.25, 1.3, 4, 1); g.rotateY(Math.PI / 4); g.translate(0, CY + 2.55, ZB); F.put("roof", g); }
     // the classroom: walls round it, the door's gap under its lintel, a floor, rows of desks facing the board
-    hall(F, -HW, HW, z0, z1, T, WH + RH, 0, 0.75, PL + 2.3, PL);
+    hall(F, -HW, HW, z0, z1, T, WH + RH, 0, 0.75, PL + 2.18, PL);
     F.solid(-HW, HW, z0, z1, WH, WH + RH);
     for (let r = 0; r < 3; r++) for (const x of [-5.4, -2.7, 2.7, 5.4]) { F.box("doorDk", x, PL + 0.72, z0 + 2.4 + r * 1.6, 0.9, 0.06, 0.6); F.box("bell", x, PL + 0.36, z0 + 2.4 + r * 1.6, 0.06, 0.72, 0.5); F.solid(x - 0.45, x + 0.45, z0 + 2.1 + r * 1.6, z0 + 2.7 + r * 1.6, PL, PL + 0.78, { noLook: true }); }
     F.box("doorDk", 0, PL + 0.75, z1 - 1.3, 1.6, 0.08, 0.8); F.solid(-0.8, 0.8, z1 - 1.7, z1 - 0.9, PL, PL + 0.8, { noLook: true });
@@ -489,7 +492,7 @@
     { const g = k.K.prism([[-1.8, PL + 2.95], [1.8, PL + 2.95], [0, PL + 3.95]], 0.1); g.translate(0, 0, z0 - 2.25); F.put("white", g); }
     F.box("door", -0.69, PL + 1.05, z0 + T + 0.72, 0.06, 2.1, 1.44);                                                                    // (the leaf, thrown back inward)
     F.box("white", 0, PL + 2.14, z0 + T / 2 - 0.02, 1.5, 0.08, 0.1);
-    F.box("glass", 0, PL + 2.52, z0 + T / 2, 1.44, 0.68, 0.03);
+    F.glaze("glass", 0, PL + 2.52, z0 + T / 2, 1.44, 0.68, 0.03);
     for (const sy of [0.55, 1.5]) for (const sx of [-1, 1]) F.box("doorDk", sx * 0.36, PL + sy, z0 + T / 2 - 0.04, 0.5, 0.7, 0.02);
     F.cyl("bell", 0.55, PL + 1.05, z0 + T / 2 - 0.07, 0.035, 0.035, 0.06, 8, Math.PI / 2);
     // ---- the yard: a rail fence with a gate gap, the path, swings, a see-saw
@@ -601,6 +604,7 @@
       // a piece in the shed's own frame (u along its front, v back from the door)
       const B = function (key, u, y, v, wu, h, dv, tilt) {
         const px = q ? fs * -v : u, pz = q ? u : fs * -v;
+        if (key === "glass") return F.glaze(key, sx+px, y, sz+pz, q ? dv : wu, h, q ? wu : dv);
         F.box(key, sx + px, y, sz + pz, q ? dv : wu, h, q ? wu : dv, 0, q ? 0 : (tilt ? -fs * tilt : 0), q ? (tilt ? fs * tilt : 0) : 0);
       };
       const W = 3.0, D = 2.4, H0 = 2.25, H1 = 1.95, T = 0.08;
@@ -609,8 +613,12 @@
       B("board", -W / 2 + 0.45, H0 / 2, -D / 2, 0.9, H0, T); B("board", W / 2 - 0.55, H0 / 2, -D / 2, 1.1, H0, T); B("board", -0.1, H0 - 0.12, -D / 2, 1.0, 0.24, T);
       B("board", 0, H1 / 2, D / 2, W, H1, T);
       B("board", -W / 2, H1 / 2, 0, T, H1, D);
-      B("board", W / 2, 0.5, 0, T, 1.0, D); B("board", W / 2, 1.78, 0, T, 0.34, D); B("board", W / 2, 1.3, -0.8, T, 0.6, 0.8); B("board", W / 2, 1.3, 0.8, T, 0.6, 0.8);
-      B("glass", W / 2, 1.3, 0, 0.02, 0.6, 0.8); B("trim", W / 2 + 0.03, 1.3, 0, 0.03, 0.05, 0.86); B("trim", W / 2 + 0.03, 0.98, 0, 0.08, 0.05, 0.92);
+      const sill = .82, lintel = 1.66, mid = (sill + lintel) / 2;
+      B("board", W / 2, sill / 2, 0, T, sill, D);
+      B("board", W / 2, (lintel + H1) / 2, 0, T, H1 - lintel, D);
+      for (const side of [-1, 1]) B("board", W / 2, mid, side * .85, T, lintel - sill, .7);
+      B("glass", W / 2, mid, 0, .02, lintel - sill, 1);
+      for (const y of [sill - .025, lintel + .025]) B("trim", W / 2 + .03, y, 0, .08, .05, 1.12);
       for (const c of [-1, 1]) for (const e of [-1, 1]) B("trim", c * W / 2, H1 / 2, e * D / 2, 0.1, H1, 0.1);
       // the door: boards, two ledges and a brace, a hasp
       B("door", -0.1, 1.0, -D / 2 - 0.02, 0.96, 1.98, 0.05);
@@ -619,8 +627,12 @@
       // a tin roof falling to the back, with its fascia
       B("tin", 0, (H0 + H1) / 2 + 0.1, 0, W + 0.5, 0.05, D + 0.6, Math.atan2(H0 - H1, D));
       B("trim", 0, H0 + 0.06, -D / 2 - 0.26, W + 0.5, 0.12, 0.04);
-      const a = F.w(sx + (q ? -D / 2 - 0.1 : -W / 2 - 0.1), sz + (q ? -W / 2 - 0.1 : -D / 2 - 0.1)), b = F.w(sx + (q ? D / 2 + 0.1 : W / 2 + 0.1), sz + (q ? W / 2 + 0.1 : D / 2 + 0.1));
-      if (CBZ.colliders) CBZ.colliders.push({ minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), y0: 0, y1: 2.4, noCam: true });
+      const hw = (q ? D : W)/2, hd = (q ? W : D)/2;
+      for (const side of [-1, 1]) {
+        F.glazedWall(sx-hw, sx+hw, sz+side*hd-T/2, sz+side*hd+T/2, 0, H1);
+        F.glazedWall(sx+side*hw-T/2, sx+side*hw+T/2, sz-hd, sz+hd, 0, H1);
+      }
+      F.solid(sx-hw,sx+hw,sz-hd,sz+hd,H1,H0+.12);
     }
     const mats = { board: L.wood(o.wood != null ? o.wood : 0x7a5f44), trim: L.paint(0xd9d4c6), door: L.wood(0x5a4632), tin: L.corr(0x8d9296), conc: L.conc(0x8e8a82), glass: L.glass(), iron: L.paint(0x2a2b2e) };
     const grp = F.finish(mats, { glass: false });

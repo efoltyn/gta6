@@ -1199,6 +1199,8 @@
     return n;
   }
   CBZ.boarding = {
+    playerCar: function () { return pArc ? pArc.car : null; },
+    takingWheel: function () { return !!(pArc && (pArc.pulled || (pArc.theft && pArc.phase === "seq"))); },
     seatsOf: seatsOf, seatById: seatById, helpWith: helpWith, helpSpot: helpSpot,
     // the leaf pushed shut by somebody outside it: his palm on the free edge (t as `door`)
     shutBy: function (by, car, id) { const s = seatById(car, id); if (s && by) { try { carHand(by, car, s, leafFor(car, s), "shut"); } catch (e) {} } },
@@ -1337,7 +1339,7 @@
     const aZ = Math.max(z0 + 0.22, Math.min(z1 - 0.30, seat.z + 0.05));
     // the open leaf's middle (poseLeaf swings the free edge out ~1 rad)
     const lmx = s * (halfW + 0.43 * len), lmz = z1 - 0.26 * len;
-    const C = opts.victim ? { x: s * (halfW + 1.0), z: z0 - 0.15 } : { x: s * (halfW + 0.62), z: z0 - 0.38 };
+    const C = opts.victim ? { x: s * (halfW + 1.50), z: aZ - 0.22 } : { x: s * (halfW + 0.62), z: z0 - 0.38 };
     // THE SEAT THE HOLDER WILL HOLD: the player's is vehicles.js seatDriver's
     // own record (same fields, so it keeps ours); an NPC's is sit()'s below.
     const kind = (actor === P || seat.kind === "driver") ? "car" : "carseat";
@@ -1359,7 +1361,7 @@
       yawH: -s * (Math.PI / 2 - 0.30),       // square to the car, a touch toward the handle
       yawA: -s * Math.PI / 4,                // forward and in: the inboard leg leads
       yawS: seat.yaw || 0,
-      yawOut: s * 0.95,
+      yawOut: s * (opts.victim ? 1.20 : 0.95),
       yawShut: Math.atan2(lmx - C.x, lmz - C.z),
       doorX: s * halfW, sillY: floorY + 0.06,
       fit: fit, ref: ref,
@@ -1463,21 +1465,89 @@
       V.touch(actor, { point: _chP, normal: _chN, kind: "palm", sustain: true, key: "car-shut", inCar: true, step: false });
     }
   }
-  /* THE DOOR FOLLOWS THE BODY. One callback per boarding body, called by the
-     posture beats every frame with (beat, u): the leaf opens as the hand
-     pulls, stands open while the body goes through, and shuts behind it. */
+  // Wind up close to the body, strike the side pane at the glass event,
+  // then reach in for the latch. Use the door dimensions of this vehicle.
+  function strikePane(actor, car, seat, job) {
+    const H = seat.hinge, V = CBZ.verbs;
+    if (!H || !V?.touch) return;
+    const t = job.t / CBZ.pullOut.K.SMASH;
+    const out = t < 0.44 ? 0 : Math.min(1, (t - 0.44) / 0.16);
+    const swing = out * out * (3 - 2 * out);
+    const side = seat.side < 0 ? -1 : 1;
+    const reach = 0.28 * (1 - swing) - 0.09 * Math.max(0, (t - 0.60) / 0.40);
+    worldOf(car, H.x + side * reach, H.belt + (H.y1 - H.belt) * 0.52 + 0.10 * (1 - swing),
+      H.z - H.len * (0.85 - swing * 0.15), _chP);
+    _chN.set(side, 0, 0).transformDirection(frameOf(car).matrixWorld);
+    V.touch(actor, { point: _chP, normal: _chN, kind: "handle", arm: side > 0 ? "l" : "r",
+      key: "car-pane", look: true, sustain: true, step: false, inCar: true });
+  }
+  // Track the near shoulder through the first half of the extraction. The
+  // driver may still be the lightweight traffic model until the car wakes.
+  function gripDriver(actor, V, job) {
+    const verbs = CBZ.verbs;
+    if (!verbs || !verbs.touch) return;
+    const p = job.phase === "drag" ? (job.victimPlayer ? CBZ.player : job.victims[0]) : CBZ.pullOut.occupantOf(job.car, job.seat);
+    if (!p || p.dead) return;
+    const ch = p === "player" || p === CBZ.player ? CBZ.playerChar : p.char;
+    const neck = !p._spawnHidden && ch && ch.neck;
+    if (neck) {
+      neck.updateWorldMatrix(true, false);
+      _chP.set(0, -0.08, 0).applyMatrix4(neck.matrixWorld);
+    } else {
+      V.toWorld(V.S.x, V.S.y + V.ref.cushion * V.fit + 0.5, V.S.z, _chP);
+    }
+    const a = actor.pos || actor.group.position;
+    _chN.set(a.x - _chP.x, 0, a.z - _chP.z).normalize();
+    _chP.addScaledVector(_chN, 0.18);
+    _chA.set(-_chN.z, 0, _chN.x);
+    V.grip = verbs.touch(actor, { point: _chP, normal: _chN, axis: _chA, kind: "handle",
+      arm: V.side > 0 ? "l" : "r", key: "car-collar", look: true, sustain: true, step: false, inCar: true });
+  }
+  // Approach the driver's door from the other side around the nearer bumper.
+  // Waypoints stay in car space so a rolling queue cannot strand the walk.
+  function approachDriver(V, car, P) {
+    const f = frameOf(car);
+    const p = f.worldToLocal(_v2.copy(P.pos));
+    const side = V.side, flank = Math.abs(V.doorX);
+    if (side * p.x >= flank) return;
+    const end = ((dimsOf(car) || {}).length || 4.6) * 0.5;
+    if (side * p.x > 0 && Math.abs(p.z) < end) return;
+    const z = (p.z + V.H.z >= 0 ? 1 : -1) * (end + 0.62);
+    const x = side * (flank + 0.60);
+    V.via = [];
+    if (Math.abs(p.z) < end + 0.32 && side * p.x < 0) V.via.push({ x: -x, z: z });
+    V.via.push({ x: x, z: z });
+  }
+
   function doorBeat(actor, veh, seat, V) {
     const leaf = leafFor(veh, seat);
     let t = 0;
     return function (name, u) {
       let hand = null;
       if (name === "walk") { t = 0; if (u < 0.9) hand = "handle"; }
-      else if (name === "pull") { t = V.shut && V.shut() ? 0 : 0.55 * u; hand = "handle"; }
+      else if (name === "pull") {
+        const reach = Math.max(0, (u - 0.32) / 0.68);
+        t = V.shut && V.shut() ? 0 : 0.55 * reach * reach * (3 - 2 * reach);
+        hand = "handle";
+      }
       else if (name === "wait") {
         // LOCKED: the handle does nothing, so the hand goes to the glass
         // above it until the window is in (city/pullout.js's smash)
-        if (V.shut && V.shut()) { t = 0; hand = "frame"; }
-        else { t = Math.max(t, 0.55 + 0.45 * u); if (u < 0.6) hand = "handle"; }
+        if (V.shut && V.shut()) {
+          t = 0;
+          if (V.pull) strikePane(actor, veh, seat, V.pull);
+          else hand = "frame";
+        }
+        else if (V.pull) {
+          const job = V.pull;
+          // Locked doors start opening only after the glass gives way.
+          const swing = job.phase === "grab" || !job.victims.length ? Math.min(1, job.t / 0.26) : 1;
+          const start = job.smashed ? 0 : 0.55;
+          t = Math.max(t, start + (1 - start) * swing * swing * (3 - 2 * swing));
+          if ((job.phase === "grab" && swing > 0.42) || (job.phase === "drag" && job.t < 0.42)) gripDriver(actor, V, job);
+          else if (job.phase === "grab") hand = "handle";
+          else if (V.grip) { V.grip.release(); V.grip = null; }
+        } else { t = Math.max(t, 0.55 + 0.45 * u); if (u < 0.6) hand = "handle"; }
       }
       else if (name === "swing") { t = Math.max(t, 0.55 + 0.45 * u); hand = u < 0.35 ? "handle" : "frame"; }
       else if (name === "in") { t = 1; if (u < 0.72) hand = "frame"; }
@@ -1492,13 +1562,16 @@
           }
         }
       }
-      else if (name === "out") { t = 1; if (u > 0.12 && u < 0.86) hand = "frame"; }
+      else if (name === "out") { t = 1; if (!V.victim && u > 0.12 && u < 0.86) hand = "frame"; }
       else if (name === "step") { t = 1; }
       else if (name === "shut") {
         t = 1 - u; if (u < 0.7) hand = "shut";
         if (u >= 1 && !V._shutSfx && actor === CBZ.player && CBZ.sfx) { V._shutSfx = true; doorSound(veh, true); }
       }
       if (leaf) poseLeaf(leaf, seat, t);
+      if (actor === CBZ.player && !V._openSfx && t > 0.04 && (name === "pull" || name === "wait")) {
+        V._openSfx = true; doorSound(veh, false);
+      }
       V._hb = name;
       if (V.tied) {
         const by = V.helper; if (!by || by.dead || !by.pos) return;
@@ -1512,7 +1585,7 @@
     };
   }
 
-  /* SKIP: moving, or pressing the verb again. A key already held when the
+  /* SKIP (ordinary boarding only): moving, or pressing the verb again. A key already held when the
      beat started (a thumb still on the stick as it tapped the car) has to
      be let go first, so walking up to a car and tapping it never skips. */
   function moveKeysDown() {
@@ -1521,6 +1594,7 @@
   }
   function endPlayerArc() {
     const a = pArc; pArc = null;
+    if (a && a.V && a.V.grip) a.V.grip.release();
     if (a && a.leaf) poseLeaf(a.leaf, a.seat, 0);
   }
   function beginPlayerArc(car, commit, seatId, jack) {
@@ -1528,7 +1602,7 @@
     if (CBZ.aircraftDoorArc && CBZ.aircraftDoorArc.active) return false;
     const P = CBZ.player, MV = CBZ.moves;
     if (!P || P.dead || P.driving || P._aircraft || !MV || !MV.board) return false;
-    if (P._doorArc) return false;                 // propuse / aircraft owns the body
+    if (P._doorArc || P._pulledOut) return false; // another action owns the body
     const seat = seatById(car, seatId || "driver");
     if (!seat || !seat.hinge) return false;
     const doorId = seat.doorId || seat.id;
@@ -1536,31 +1610,48 @@
        owns the grab, the window if it is locked, and the driver flooring it
        out from under your hand. The same job a cop or a carjacker runs. */
     const job = jack && CBZ.pullOut ? CBZ.pullOut.prepare(P, car, { seat: seat.id, take: true }) : null;
+    if (jack && CBZ.pullOut && !job) return false;
     const V = carSpec(car, seat, P, job ? job.hooks : {
       jack: jack ? function () { return CBZ.cityJackNow && CBZ.cityJackNow(car); } : null,
       clear: jack ? function () { return !doorBusy(car, doorId); } : null,
     });
     if (!V) { if (job) CBZ.pullOut.cancel(job); return false; }
-    const a = { car: car, seat: seat, leaf: leafFor(car, seat), phase: "seq", t: 0, commit: commit, armed: !moveKeysDown(), job: job };
+    V.pull = job;
+    V.theft = !!(jack || (seat.kind === "driver" && !car.owned && !car.stolen));
+    if (V.theft) approachDriver(V, car, P);
+    const a = { car, seat, V, leaf: leafFor(car, seat), phase: "seq", t: 0, commit, armed: !moveKeysDown(), job, theft: V.theft };
     pArc = a;
     const ok = MV.board(P, V, {
       onDone: function () {
-        if (pArc === a) { a.phase = "close"; a.t = 0; }
+        if (pArc !== a) return;
         const c = a.commit; a.commit = null;
-        if (c) { try { c(); } catch (e) {} }
-        if (CBZ.sfx) { doorSound(car, true); }
+        let seated = false;
+        if (c && !car.dead && !P.dead && !P.driving && !(job && job.broken)) {
+          try { seated = c() !== false && P.driving; } catch (e) { if (CF.DEBUG) console.error("[boarding]", e); }
+        }
+        if (seated) { a.phase = "close"; a.t = 0; }
+        else {
+          // A refused entry, failed permission check or interrupted start
+          // must never leave a standing player folded inside the dashboard.
+          endPlayerArc();
+          if (job && !job.done) CBZ.pullOut.cancel(job);
+          if (!P.dead && !P.driving && !P._aircraft && !P._swim && car.group && car.group.parent) {
+            const out = V.toWorld(V.H.x, 0, V.H.z, _v2);
+            P.pos.set(out.x, a.groundY, out.z);
+            CBZ.playerChar.group.position.copy(P.pos);
+            CBZ.playerChar.group.scale.setScalar(1);
+            MV.stand(P, { instant: true });
+          }
+        }
       },
       onAbort: function () {
+        a.commit = null;
         if (pArc === a) endPlayerArc();
-        // never swallow the input: he asked to get in, so let him in — unless
-        // the driver floored it out from under his hand (the car is gone)
-        const c = a.commit; a.commit = null;
-        if (a.job && a.job.broken) return;
-        if (c && !P.dead && !P.driving && inCity()) { try { c(); } catch (e) {} }
+        if (job && !job.done) CBZ.pullOut.cancel(job);
       },
     });
     if (!ok) { if (pArc === a) pArc = null; if (job) CBZ.pullOut.cancel(job); return false; }
-    if (CBZ.sfx) { doorSound(car, false); }
+    a.groundY = P.pos.y;
     return true;
   }
   CBZ.onUpdate(33.45, function (dt) {
@@ -1568,7 +1659,16 @@
     const a = pArc, P = CBZ.player, car = a.car;
     if (a.phase === "seq" || a.phase === "out") {
       const MV = CBZ.moves;
-      if (!P || !MV || !MV.carBeat || !MV.carBeat(P)) { if (a.phase === "out" || !a.commit) pArc = null; return; }
+      if (!P || !MV?.carBeat?.(P)) {
+        endPlayerArc();
+        if (a.job && !a.job.done) CBZ.pullOut.cancel(a.job);
+        return;
+      }
+      if (a.phase === "seq" && (car.dead || !car.group || !car.group.parent || car._exploded || car.player ||
+          (a.theft && CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()))) {
+        MV.carAbort(P); return;
+      }
+      if (a.theft || a.pulled) return;
       const k = moveKeysDown();
       if (!k) a.armed = true;
       else if (a.armed) MV.skip(P, 4);
@@ -1578,11 +1678,12 @@
     a.t += dt;
     if (a.phase === "close") {
       // seated: reach out and pull it shut
-      if (a.leaf) poseLeaf(a.leaf, a.seat, Math.max(0, 1 - a.t / 0.4));
+      const u = Math.min(1, Math.max(0, a.t / 0.4));
+      if (a.leaf) poseLeaf(a.leaf, a.seat, 1 - u * u * (3 - 2 * u));
       if (a.t >= 0 && a.t < 0.3 && P.driving && !(CBZ.carFpActive && CBZ.carFpActive())) {
         try { carHand(P, car, a.seat, a.leaf, "inner"); } catch (e) {}
       }
-      if (a.t >= 0.4) endPlayerArc();
+      if (a.t >= 0.4) { if (a.phase === "close" && a.V) doorSound(car, true); endPlayerArc(); }
       return;
     }
     endPlayerArc();
@@ -1598,7 +1699,7 @@
       const r = alighting[i];
       const nm = MV && MV.carBeat ? MV.carBeat(r.ped) : null;
       if (!nm || r.ped.dead) { alighting.splice(i, 1); continue; }
-      if (r.car === car && r.doorId === doorId && (nm === "aopen" || nm === "aout")) return true;
+      if (r.car === car && r.doorId === doorId && (nm === "aopen" || nm === "aout" || (r.victim && nm === "astep"))) return true;
     }
     return false;
   }
@@ -1624,7 +1725,7 @@
     });
     if (!V) return false;
     if (opts.exit && opts.exit.y != null) V.groundY = opts.exit.y;
-    const rec = { ped: p, car: car, doorId: doorId };
+    const rec = { ped: p, car: car, doorId: doorId, victim: !!opts.victim };
     const finishCb = function (aborted) {
       const i = alighting.indexOf(rec); if (i >= 0) alighting.splice(i, 1);
       if (leaveOpen && !car.dead && !car._exploded && !car.player) keepDoorOpen(car, seat, 0.96);
@@ -1747,12 +1848,10 @@
     doorCar = car;
     CBZ.prisonPrompt("car-door", "@cityDoorEnter", verb, { at: _dw, d2: d2, key: "F", city: true });
   });
-  // somebody is at the wheel (or aboard) who has to be got out first
   function jackable(car) {
-    const S = CBZ.carSeats;
-    const o = S ? S.occupant(car, "driver") : null;
-    return !!((o && o.kind === "npc") || (car.npcDriver && !car.npcDriver.dead) ||
-      (CBZ.carOccupied && CBZ.carOccupied(car)));
+    if (CBZ.pullOut && CBZ.pullOut.occupantOf) return !!CBZ.pullOut.occupantOf(car, "driver");
+    const o = CBZ.carSeats && CBZ.carSeats.occupant(car, "driver");
+    return !!((o && o.kind === "npc") || car.npcDriver);
   }
   // the prompt census (systems/interactions.js prisonPromptAudit) counts this site
   (CBZ._prisonPromptSites || (CBZ._prisonPromptSites = [])).push(
@@ -1791,9 +1890,15 @@
          the original synchronous path. The arc is untouched for every human
          press, which is every call that does not pass the flag. */
       if (opts && opts.instant) return orig.apply(this, arguments);
+      if (CBZ.player?._pulledOut) return false;
       if (!carArcOn() || !car || car.player) return orig.apply(this, arguments);
-      // pressed again while the beat plays: play the rest of it fast
-      if (pArc) { if (CBZ.moves && CBZ.moves.skip) CBZ.moves.skip(CBZ.player, 4); return true; }
+      if (pArc) {
+        if (pArc.car !== car || pArc.phase !== "seq") return false;
+        if (!pArc.theft && CBZ.moves && CBZ.moves.skip) CBZ.moves.skip(CBZ.player, 4);
+        return true;
+      }
+      if (CBZ.cuffedPlayer && CBZ.cuffedPlayer.on()) return false;
+      if (car._sleep || car._proxy || car._deferred) CBZ.cityWakeCar?.(car);
       const self = this, args = arguments;
       const pick = choosePlayerSeat(car, opts);
       const mode = pick ? pick.mode : "drive";
@@ -1807,8 +1912,14 @@
           return r;
         };
       } else commit = function () { return orig.apply(self, args); };
-      const started = beginPlayerArc(car, commit, seatId, mode === "drive" && jackable(car));
-      if (!started) return commit();
+      const jack = mode === "drive" && jackable(car);
+      const roadDoor = pick?.seat?.doorId && !CBZ.isMarineHull?.(car);
+      if (roadDoor && (CBZ.player._pulledOut || Math.abs(car.pos.y - CBZ.player.pos.y) > 2.35 ||
+          (jack && CBZ.pullOut?.why?.(CBZ.player, car, seatId)))) return false;
+      const started = beginPlayerArc(car, commit, seatId, jack);
+      // Missing rigs (boats, bikes, scripted seats) keep the direct path.
+      // A blocked door, busy player or failed walk cannot award a road car.
+      if (!started) return roadDoor && (jack || !car.owned && !car.stolen) ? false : commit();
       // THE CREW COMES WITH YOU — to their OWN doors. A car you sat in the
       // passenger side of gets a driver from the crew when there is somewhere
       // to go (boarding's own "run it to the warehouse" errand).
@@ -1845,20 +1956,22 @@
       // YOU GOT OUT, SO THEY GET OUT — through their own doors, on their own
       // legs. Not the captive: see squadAlight's note.
       if (on() && car && !car.dead && !npcRide) { try { squadAlight(car, { freeOnly: true }); } catch (e) {} }
-      // DRAGGED OUT (city/pullout.js): no climb, no door shut behind him —
-      // the hands at the door have him and the open door is theirs
-      if (P && P._pulledOut) return r;
+      // A pull still releases the seat synchronously. The officer or thief
+      // already has the door open and owns its close after the player falls.
+      const pulled = !!(P && P._pulledOut);
       if (carArcOn() && car && !car.dead && car.group && car.group.parent && P && !P.driving) {
         const seat = seatById(car, mine ? mine.id : "driver");
         if (seat && seat.hinge) {
           if (pArc) endPlayerArc();
-          const V = (!P.dead && spd < 1.5 && CBZ.moves && CBZ.moves.alight) ? carSpec(car, seat, P, { alight: true }) : null;
-          const a = { car: car, seat: seat, leaf: leafFor(car, seat), phase: "out", t: 0, commit: null, armed: !moveKeysDown() };
+          const V = (!P.dead && (pulled || spd < 1.5) && CBZ.moves?.alight) ?
+            carSpec(car, seat, P, { alight: true, victim: pulled, leaveOpen: pulled }) : null;
+          if (pulled && V) V.groundY = P.pos.y;
+          const a = { car: car, seat: seat, leaf: leafFor(car, seat), phase: "out", t: 0, commit: null, armed: !moveKeysDown(), pulled };
           const clear = function () { if (pArc === a) pArc = null; };
-          if (V && CBZ.moves.alight(P, V, { onDone: clear, onAbort: function () { clear(); if (a.leaf) poseLeaf(a.leaf, seat, 0); } })) {
+          if (V && CBZ.moves.alight(P, V, { onDone: clear, onAbort: function () { clear(); if (!pulled && a.leaf) poseLeaf(a.leaf, seat, 0); } })) {
             pArc = a;
-            if (CBZ.sfx) { doorSound(car, false); }
-          } else if (a.leaf) {
+            if (!pulled && CBZ.sfx) { doorSound(car, false); }
+          } else if (!pulled && a.leaf) {
             // no body to climb out (a bail at speed, a death): the door just
             // swings shut behind wherever the exit put him
             a.phase = "close"; a.t = -0.45;

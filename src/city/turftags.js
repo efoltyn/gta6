@@ -35,11 +35,12 @@
     for (let i = 0; i < L.length; i++) if (L[i] && L[i].id === id) return L[i];
     return null;
   }
-  // the set's letters: the capitals of its name ("Crimson Row" -> CR)
+  // the set's letters: the capitals of its name ("Market Street Bloods" -> MSB)
   function letters(name) {
     const w = String(name || "").replace(/^the\s+/i, "").split(/\s+/).filter(Boolean);
     if (!w.length) return "X";
     if (w.length === 1) return w[0].slice(0, 2).toUpperCase();
+    if (w.length === 3 && /^(street|avenue|drive|quay)$/i.test(w[1])) return w.map(part => part[0]).join("").toUpperCase();
     return (w[0][0] + w[w.length - 1][0]).toUpperCase();
   }
   function hash(s) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h >>> 0; }
@@ -62,7 +63,7 @@
     x.globalAlpha = 1;
     x.save();
     x.translate(128, 86); x.rotate(-0.07 + r01() * 0.05);
-    x.font = "italic 900 104px Impact, 'Arial Black', Arial, sans-serif";
+    x.font = "italic 900 " + (tx.length > 2 ? 84 : 104) + "px Impact, 'Arial Black', Arial, sans-serif";
     x.textAlign = "center"; x.textBaseline = "middle";
     x.strokeStyle = "rgba(12,12,16,0.92)"; x.lineWidth = 15; x.strokeText(tx, 0, 0);
     x.strokeStyle = "rgba(255,255,255,0.55)"; x.lineWidth = 5; x.strokeText(tx, 0, 0);

@@ -381,12 +381,47 @@
       return m;
     });
   };
+  // Split the visible wall and collision at the same opening edges. A cut
+  // is [left, right, sill, head] in the wall's local horizontal coordinate.
+  function punchedWall(width, height, cuts, block) {
+    const xs = [-width / 2, width / 2];
+    for (const c of cuts) xs.push(c[0], c[1]);
+    xs.sort((a, b) => a - b);
+    for (let i = 1; i < xs.length; i++) {
+      const a = xs[i - 1], b = xs[i], x = (a + b) / 2;
+      if (b - a < 0.001) continue;
+      let bottom = 0;
+      for (const c of cuts.filter(c => x > c[0] && x < c[1]).sort((a, b) => a[2] - b[2])) {
+        if (bottom < c[2]) block(x, b - a, bottom, c[2]);
+        bottom = Math.max(c[3], bottom);
+      }
+      if (bottom < height) block(x, b - a, bottom, height);
+    }
+  }
+  function pavilion(b, wall, pane) {
+    const dw = b.door ? b.door.w / 2 : 0;
+    for (const side of [false, true]) for (const sign of [-1, 1]) {
+      const width = side ? b.d : b.w, edge = sign * ((side ? b.w : b.d) / 2 - 0.11);
+      const door = !side && sign > 0 && dw, holes = door ? [[-dw, dw, 0, b.door.h]] : [];
+      for (const floor of [0, 3.4]) {
+        const lo = floor + 0.86, hi = floor + 2.91;
+        if (hi > b.h - 0.18) continue;
+        for (const s of [-1, 1]) {
+          const a = door && !floor ? dw + 0.34 : 0.21, z = width / 2 - 0.48, x = s * (a + z) / 2;
+          holes.push([x - (z - a) / 2, x + (z - a) / 2, lo, hi]);
+          if (pane) pane(side ? edge : x, side ? x : edge, z - a, lo, hi, side);
+        }
+      }
+      punchedWall(width, b.h, holes, (t, w, lo, hi) =>
+        wall(side ? edge : t, side ? t : edge, side ? 0.22 : w, side ? w : 0.22, lo, hi));
+    }
+  }
   function addKitGlass(grp, o, x, y, z, w, h, d, lyaw, solid, lrx) {
     if (!CBZ.addBreakableGlass || !o || !o.worldPt) return false;
     CBZ.addBreakableGlass(grp, {
       x: x, y: y, z: z, w: w, h: h, d: d,
       yaw: (o.worldYaw || 0) + (lyaw || 0), localYaw: lyaw || 0, localRx: lrx || 0,
-      worldPt: o.worldPt, solid: !!solid, view: true, maxBayW: 2.6, maxBayH: 3.3,
+      worldPt: o.worldPt, oy: o.worldY || 0, solid: !!solid, view: true, maxBayW: 2.6, maxBayH: 3.3,
     });
     return true;
   }
@@ -1308,6 +1343,7 @@
     const g = new THREE.Group();
     g.position.set(x, 0, z);
     g.name = "control-tower";
+    g.userData.stairLight = !!o.slot;
     const conc = [], dark = [], steel = [], glassG = [], white = [];
     const R8 = A / Math.cos(Math.PI / 8), side = 2 * A * Math.tan(Math.PI / 8);
     // the shaft: eight flat faces, tapering 6 % to the top. o.door {w, h} cuts
@@ -1328,6 +1364,14 @@
           quad(at(a0, dh), at(a1, dh), at(a1, H), at(a0, H), u0, u1);                 // above the door
           quad(at(a0, 0), face(-dw, 0), face(-dw, dh), at(a0, dh), u0, u0 + 0.05);    // the two jamb strips
           quad(face(dw, 0), at(a1, 0), at(a1, dh), face(dw, dh), u1 - 0.05, u1);
+        } else if (o.slot && k === 4) {
+          // The back stair light stops below the equipment drum.
+          const bottom = 4, top = H - 4;
+          const edge = (sign, y) => [sign * 0.43, y, -A * (1 - 0.06 * y / H)];
+          quad(at(a0, 0), at(a1, 0), at(a1, bottom), at(a0, bottom), u0, u1);
+          quad(at(a0, top), at(a1, top), at(a1, H), at(a0, H), u0, u1);
+          quad(at(a0, bottom), edge(1,bottom), edge(1,top), at(a0, top), u0, u0 + 0.4);
+          quad(edge(-1,bottom), at(a1, bottom), at(a1, top), edge(-1,top), u1 - 0.4, u1);
         } else {
           quad(at(a0, 0), at(a1, 0), at(a1, H), at(a0, H), u0, u1);
         }
@@ -1359,49 +1403,26 @@
       conc.push(pl);
     }
     if (o.slot) {
-      if (!addKitGlass(g, o, 0, (H - 8) / 2 + 4, -A * 0.99 + 0.02, 0.7, H - 8, 0.06, 0, false)) {
-        glassG.push(put(new THREE.BoxGeometry(0.7, H - 8, 0.06), 0, (H - 8) / 2 + 4, -A * 0.99 + 0.02));
+      if (!addKitGlass(g, o, 0, H / 2, -A * 0.97, 0.86, H - 8, 0.06, 0, true)) {
+        glassG.push(put(new THREE.BoxGeometry(0.86, H - 8, 0.06), 0, H / 2, -A * 0.97));
       }
     }
     if (o.base) {
       const b = o.base;
-      /* THE WAY IN (o.base.door { w, h }): the pavilion's door opens into a
-         vestibule that runs through it to the doorway in the shaft (o.door),
-         where the stair starts (P.climbTower). The block is built round it:
-         either side of it, behind the shaft, and over it; inside, a floor,
-         two walls, a ceiling and a light. It was one solid block with a
-         door drawn on it. */
-      const VD = b.door || null, vw = VD ? VD.w || 1.9 : 0, vh = VD ? VD.h || 2.5 : 0;
-      if (!VD) conc.push(put(boxM(b.w, b.h, b.d, 1), 0, b.h / 2, 0));
-      else {
-        const zs = A * 0.99, zf = b.d / 2;
-        for (const sg of [-1, 1]) conc.push(put(boxM((b.w - vw) / 2, b.h, b.d, 1), sg * (vw / 2 + (b.w - vw) / 4), b.h / 2, 0));
-        conc.push(put(boxM(vw, b.h, zs + b.d / 2, 1), 0, b.h / 2, (zs - b.d / 2) / 2));        // behind: round the shaft
-        conc.push(put(boxM(vw, b.h - vh, zf - zs, 1), 0, (vh + b.h) / 2, (zs + zf) / 2));      // over the vestibule
-        const vz = (zs + zf) / 2, vl = zf - zs;
-        white.push(put(new THREE.BoxGeometry(vw - 0.02, 0.12, vl), 0, 0.06, vz));               // floor (level with the step)
-        white.push(put(new THREE.BoxGeometry(vw - 0.02, 0.06, vl), 0, vh - 0.03, vz));          // ceiling
-        for (const sg of [-1, 1]) white.push(put(new THREE.BoxGeometry(0.03, vh, vl), sg * (vw / 2 - 0.015), vh / 2, vz));
-        dark.push(put(new THREE.BoxGeometry(0.5, 0.03, 0.5), 0, vh - 0.075, vz));               // the light's housing
-        const lt = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.012, 0.44), lamp(0xfff2d0, 0.6, 1.1, root || parent));
-        lt.position.set(0, vh - 0.095, vz); g.add(lt);
-        steel.push(put(new THREE.BoxGeometry(0.05, 1.2, 0.04), vw / 2 - 0.06, 1.3, vz));          // a handrail
-      }
-      for (let k = 0; k < 2; k++) { yield* rest();
-        const wy = 1.6 + k * 3.4;
-        if (wy + 0.65 > b.h - 0.35) continue;          // a band of windows per storey the pavilion has
-        if (o.worldPt && CBZ.addBreakableGlass) {
-          if (VD && wy < vh) {
-            // the front band stops either side of the door
-            const pw = (b.w - vw) / 2 - 0.6;
-            for (const sg of [-1, 1]) addKitGlass(g, o, sg * (vw / 2 + 0.6 + pw / 2), wy, b.d / 2 + 0.03, pw, 1.3, 0.06, 0, false);
-          } else addKitGlass(g, o, 0, wy, b.d / 2 + 0.03, b.w, 1.3, 0.06, 0, false);
-          addKitGlass(g, o, 0, wy, -b.d / 2 - 0.03, b.w, 1.3, 0.06, 0, false);
-          addKitGlass(g, o, b.w / 2 + 0.03, wy, 0, b.d, 1.3, 0.06, Math.PI / 2, false);
-          addKitGlass(g, o, -b.w / 2 - 0.03, wy, 0, b.d, 1.3, 0.06, Math.PI / 2, false);
-        } else {
-          glassG.push(put(new THREE.BoxGeometry(b.w + 0.04, 1.3, b.d + 0.04), 0, wy, 0));
-        }
+      // The service gallery continues around the stair shaft. Its doorway
+      // and window openings are shared with the climbTower collision pass.
+      const VD = b.door || null, vw = VD ? VD.w : 0;
+      pavilion(b, (u, v, w, d, lo, hi) => {
+        conc.push(put(boxM(w, hi - lo, d, 1), u, (hi + lo) / 2, v));
+      }, (u, v, w, lo, hi, side) => {
+        const angle = side ? Math.PI / 2 : 0;
+        if (!addKitGlass(g, o, u, (lo + hi) / 2, v, w, hi - lo, 0.06, angle, true))
+          glassG.push(put(new THREE.BoxGeometry(w, hi - lo, 0.06), u, (lo + hi) / 2, v, angle));
+      });
+      if (VD) {
+        const vz = (A + b.d / 2) / 2;
+        const light = new THREE.Mesh(new THREE.BoxGeometry(0.44, 0.03, 0.44), lamp(0xfff2d0, 0.6, 1.1, root || parent));
+        light.position.set(0, b.h - 0.03, vz); g.add(light);
       }
       dark.push(put(new THREE.BoxGeometry(b.w + 0.3, 0.35, b.d + 0.3), 0, b.h + 0.17, 0));
       // THE SHAFT GROWS OUT OF THE HOUSE: a low parapet round its roof and, inside it, an eight-sided foot that slopes in to the shaft
@@ -1505,7 +1526,7 @@
         CBZ.addBreakableGlass(g, {
           x: mx, y: my, z: mz, w: edgeL + 0.08, h: slantH, d: 0.06,
           yaw: twYaw + eyaw, localYaw: eyaw, localRx: rakeAng,
-          worldPt: toWFn, solid: true, view: true, maxBayW: 2.6, maxBayH: 3.6,
+          worldPt: toWFn, oy: o.worldY || 0, solid: true, view: true, maxBayW: 2.6, maxBayH: 3.6,
         });
       }
     } else {
@@ -1675,17 +1696,11 @@
       CBZ.platforms.push(q); plats.push(q);
       return q;
     };
-    // ---- the pavilion round its vestibule: its rooms are the tower's plant
-    //      and stores, shut. Solid either side of the vestibule, behind the
-    //      shaft and over the vestibule (oriented boxes: the field's own
-    //      axis-box cells of a turned footprint stood into a 1.9 m corridor) ----
     if (o.base) {
-      const B2 = o.base.w / 2, D2 = o.base.d / 2, BH = (o.base.h || 7) + 0.4;
-      const VW = o.base.door ? o.base.door.w : 1.9, VH = o.base.door ? o.base.door.h : 2.5;
-      for (const sg of [-1, 1]) col(sg * (B2 + A) / 2, 0, (B2 - A) / 2, D2, 0, 0, BH);
-      col(0, -(D2 + A) / 2, A, (D2 - A) / 2, 0, 0, BH);
-      for (const sg of [-1, 1]) col(sg * (A + VW / 2) / 2, (D2 + A) / 2, (A - VW / 2) / 2, (D2 - A) / 2, 0, 0, BH);
-      col(0, (D2 + A) / 2, VW / 2, (D2 - A) / 2, 0, VH, BH);
+      const b = o.base;
+      pavilion(b, (u, v, w, d, lo, hi) => col(u, v, w / 2, d / 2, 0, lo, hi));
+      col(0, 0, b.w / 2, b.d / 2, 0, b.h, b.h + 0.35);
+      plat({ x0: -b.w / 2, x1: b.w / 2, z0: -b.d / 2, z1: b.d / 2 }, b.h + 0.35);
     }
     // ---- the shaft's eight walls, the doorway in the +z one ----
     const Am = A - WL / 2, side = 2 * Am * Math.tan(Math.PI / 8) + 0.06, top = H - 0.45;
@@ -1695,6 +1710,9 @@
         const dw = o.door.w / 2, dh = o.door.h, pw = (side / 2 - dw);
         for (const sg of [-1, 1]) col(cu + sg * (dw + pw / 2), cv, pw / 2, WL / 2, 0, 0, top);
         col(cu, cv, dw, WL / 2, 0, dh, top);
+      } else if (k === 4 && parent.userData.stairLight) {
+        punchedWall(side, top, [[-0.43, 0.43, 4, H - 4]], (x, w, lo, hi) =>
+          col(cu + x, cv, w / 2, WL / 2, ang, lo, hi));
       } else col(cu, cv, side / 2, WL / 2, ang, 0, top);
     }
     // ---- the core, and the stair ----
@@ -1867,7 +1885,7 @@
       const recs = CBZ.addBreakableGlass(g, {
         x: lx, y: ly, z: lz, w: w, h: h, d: d,
         yaw: (o.worldYaw || 0) + (lyaw || 0), localYaw: lyaw || 0, localRx: lrx || 0,
-        worldPt: o.worldPt, solid: false, view: true, maxBayW: 2.4,
+        worldPt: o.worldPt, solid: true, view: true, maxBayW: 2.4,
       });
       for (const r of recs) glassRecs.push(r);
     } : null;
@@ -1980,7 +1998,10 @@
         }
         for (let s = s0 + 0.6; s < s1 - 0.3; s += 1.2) dark.push(tun(new THREE.BoxGeometry(0.1, h, 0.08), s, sg * (w / 2 + 0.03), h / 2 - 0.05));
       }
-      dark.push(tun(new THREE.BoxGeometry(w + 0.22, h + 0.22, 0.16), s1 - 0.08, 0, h / 2 - 0.05));
+      // A top rail and two posts around the telescoping joint. A solid
+      // sheet here used to cover the entire passage from inside.
+      dark.push(tun(new THREE.BoxGeometry(w + 0.22, 0.22, 0.16), s1 - 0.08, 0, h - 0.05));
+      for (const sg of [-1, 1]) dark.push(tun(new THREE.BoxGeometry(0.16, h, 0.16), s1 - 0.08, sg * w / 2, h / 2));
     }
     // ---- drive column at 70 % along, on its bogie
     const sc = L * 0.72;
@@ -2018,14 +2039,23 @@
     for (let s = 0; s <= L + 0.01; s += 0.8) { yield* rest();
       const y = o.ya + dy * (s / L);
       deck.push([Ax + ux * s, Az + uz * s, 2.2, 2.2, y]);
-      for (const sg of [-1, 1]) walls.push([Ax + ux * s + lxv * sg * 1.45, Az + uz * s + lzv * sg * 1.45, 0.3, 0.3, y, y + 2.4]);
+      // The panes own their opening. Low panels and upper rails remain
+      // when glass goes, and follow the same slope as the tunnel.
+      const width = s < L * 0.58 ? 2.7 : 3.0, high = s < L * 0.58 ? TH : TH + 0.25;
+      for (const sg of [-1, 1]) {
+        const x = Ax + ux * s + lxv * sg * width / 2, z = Az + uz * s + lzv * sg * width / 2;
+        walls.push([x,z,0.08,0.81,y,y+0.95,tyaw], [x,z,0.08,0.81,y+high-0.68,y+high,tyaw]);
+      }
     }
     // the cab deck, right up to the door
     for (let a = -1; a <= 1; a++) for (let b = -0.5; b <= 1.01; b += 0.75) {
       deck.push([cx + Math.cos(cyaw) * a * 1.1 + Math.sin(cyaw) * b * 0.9 - o.nx * 0.45, cz - Math.sin(cyaw) * a * 1.1 + Math.cos(cyaw) * b * 0.9 - o.nz * 0.45, 1.6, 1.6, o.yb]);
     }
-    for (const sg of [-1, 1]) for (let b = -1.2; b <= 1.21; b += 0.6) {
-      walls.push([cx + Math.cos(cyaw) * sg * cw / 2 + Math.sin(cyaw) * b, cz - Math.sin(cyaw) * sg * cw / 2 + Math.cos(cyaw) * b, 0.3, 0.3, o.yb, o.yb + 2.4]);
+    for (const sg of [-1, 1]) {
+      walls.push([cx + Math.cos(cyaw) * sg * cw / 2, cz - Math.sin(cyaw) * sg * cw / 2, 0.1, cd, o.yb, o.yb + 1, cyaw]);
+      const a = Math.atan2(o.wnx, o.wnz);
+      walls.push([(lk0x + o.ax) / 2 + Math.cos(a) * sg * 1.45, (lk0z + o.az) / 2 - Math.sin(a) * sg * 1.45,
+        0.1, RR + 1.5, o.ya, o.ya + 1, a]);
     }
     return {
       group: g, deck: deck, walls: walls, glassRecs: glassRecs,
@@ -2100,9 +2130,10 @@
     // portal eaves) stand above the door head
     const doorH = type === "arch" ? Hh * 0.6 : Math.min(eave - 1.2, 18);
     const zF = D / 2, zB = -D / 2;
-    let profile;                                     // the section, as points across x
+    let profile, archR, archY;                       // the section, as points across x
     if (type === "arch") {
       const hs = doorH + 0.6, rise = Hh - hs, R = ((W / 2) * (W / 2) + rise * rise) / (2 * rise), cy = Hh - R;
+      archR = R; archY = cy;
       const a0 = Math.asin((W / 2) / R);
       profile = [];
       for (let i = 0; i <= 24; i++) { yield* rest();
@@ -2115,6 +2146,7 @@
     }
     // the roof skin (and upper walls) along the depth, profiled sheet
     for (let i = 0; i < profile.length - 1; i++) { yield* rest();
+      if (type !== "arch" && (i === 0 || i === profile.length - 2)) continue;  // punched side walls below
       const a = profile[i], b = profile[i + 1];
       const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
       const q = new THREE.PlaneGeometry(D, L);
@@ -2140,13 +2172,15 @@
       const fr = profile.filter(function (p) { return p[1] >= doorH; });
       const pts = [[-W / 2, doorH]].concat(fr.filter(function (p) { return p[1] > doorH; })).concat([[W / 2, doorH]]);
       if (type === "arch") {
-        // a band of glazing just above the door head, then cladding
-        const fp = prism(pts, 0.3);
-        fp.translate(0, 0, zF - 0.3);
-        clad.push(fp);
-        if (!addKitGlass(g, o, 0, doorH + 1.4, zF + 0.03, W * 0.8, 1.6, 0.06, 0, false)) {
-          glassG.push(put(new THREE.BoxGeometry(W * 0.8, 1.6, 0.05), 0, doorH + 1.4, zF + 0.02));
-        }
+        // Cut a ribbon inside the curve, clear of the door header.
+        const lo = doorH + 1.14, hi = Math.min(Hh - 0.15, lo + 1.6);
+        const half = Math.sqrt(Math.max(0, archR * archR - (hi - archY) ** 2)) * 0.88;
+        const cap = prism(pts, 0.3, [[[-half, lo], [half, lo], [half, hi], [-half, hi]]]);
+        cap.translate(0, 0, zF - 0.3); clad.push(cap);
+        if (!addKitGlass(g, o, 0, (hi + lo) / 2, zF - 0.15, half * 2, hi - lo, 0.06, 0, true))
+          glassG.push(put(new THREE.BoxGeometry(half * 2, hi - lo, 0.05), 0, (lo + hi) / 2, zF - 0.15));
+        cols.push([0, zF, W, 0.4, 0, doorH, lo], [0, zF, half * 2, 0.4, 0, hi, Hh]);
+        for (const sg of [-1, 1]) cols.push([sg * (W / 2 + half) / 2, zF, W / 2 - half, 0.4, 0, lo, hi]);
       } else {
         const fp = prism(pts, 0.3);
         fp.translate(0, 0, zF - 0.3);
@@ -2166,7 +2200,11 @@
     if (type !== "arch") {
       for (const sg of [-1, 1]) { yield* rest();
         const wy = Math.min(profile[1][1] - 1.5, 7);
-        if (!addKitGlass(g, o, sg * (W / 2 + 0.04), wy, 0, D * 0.9, 1.2, 0.06, Math.PI / 2, false)) {
+        punchedWall(D, eave, [[-0.45 * D, 0.45 * D, wy - 0.6, wy + 0.6]], (z, d, lo, hi) => {
+          clad.push(put(boxM(0.2, hi - lo, d, 1), sg * W / 2, (hi + lo) / 2, z));
+          cols.push([sg * W / 2, z, 0.2, d, 0, lo, hi]);
+        });
+        if (!addKitGlass(g, o, sg * W / 2, wy, 0, D * 0.9, 1.2, 0.06, Math.PI / 2, true)) {
           glassG.push(put(new THREE.BoxGeometry(0.05, 1.2, D * 0.9), sg * (W / 2 + 0.03), wy, 0));
         }
       }
@@ -2246,7 +2284,7 @@
       pen.tbox("wall", bw, 0.7, 0.2, 0, bh - 0.35, bd / 2 - 0.1);
       const nw = Math.max(2, Math.round(bw / 3.2));
       for (let i = 0; i <= nw; i++) pen.box("frame", 0.12, bh - 4.82, 0.22, -bw / 2 + 0.06 + i * ((bw - 0.12) / nw), 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
-      pen.box("glass", bw - 0.2, bh - 4.82, 0.04, 0, 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
+      if (!addKitGlass(g, o, bx, 4.18 + (bh - 4.82) / 2, bz + bd / 2 - 0.1, bw - 0.2, bh - 4.82, 0.04, 0, true)) pen.box("glass", bw - 0.2, bh - 4.82, 0.04, 0, 4.12 + (bh - 4.82) / 2, bd / 2 - 0.1);
       // inside the office, seen through the glass: desks and screens along the window
       for (let i = 0; i < nw; i++) { yield* rest();
         const dxo = -bw / 2 + (i + 0.5) * (bw / nw);
@@ -2288,7 +2326,7 @@
       if (bd / 2 - dZ1 > 0.05) cols.push([bx - bw / 2 + 0.1, bz + (dZ1 + bd / 2) / 2, 0.22, bd / 2 - dZ1, 0, 3.12, bh]);
       cols.push([bx - bw / 4 - 0.8, bz + bd / 2 - 0.1, bw * 0.5 - 1.6, 0.22, 0, 0, 3.12]);
       cols.push([bx + bw / 4 - 0.3, bz + bd / 2 - 0.1, bw * 0.5 + 0.6, 0.22, 0, 0, 3.12]);
-      cols.push([bx, bz + bd / 2 - 0.1, bw, 0.22, 0, 3.12, bh]);
+      cols.push([bx, bz + bd / 2 - 0.1, bw, 0.22, 0, 3.12, 4.18], [bx, bz + bd / 2 - 0.1, bw, 0.22, 0, bh - 0.64, bh + 0.06]);
       hplats.push([bx, bz, bw - 0.25, bd - 0.25, 0.06 + 3.13]);
       // --- parts racking along the back wall: uprights, beams, decks, crates
       // (beside the stores, with the bench and the tool cabinets: one working corner, not strung along the wall)
@@ -2353,7 +2391,7 @@
     // colliders: back wall, side walls, the door pockets
     cols.push([0, zB - 0.15, W, 0.4, 0, 0, Hh]);
     for (const sg of [-1, 1]) { yield* rest();
-      cols.push([sg * (W / 2), 0, 0.5, D, 0, 0, Hh * 0.5]);
+      if (type === "arch") cols.push([sg * (W / 2), 0, 0.5, D, 0, 0, doorH + 0.6]);
       cols.push([sg * (W / 2 + 0.2), zF + 0.5, 0.9, 2.0, 0, 0, doorH]);
     }
     // double-sided: the hangar is seen from inside through its open doors
@@ -2406,15 +2444,17 @@
     wallRun(D / 2, airDoors, adW, adH, 1);
     wallRun(-D / 2, dockDoors, ddW, ddH, -1);
     for (const sg of [-1, 1]) { yield* rest();
-      clad.push(put(boxM(0.2, Hh - 1.2, D, 1, true), sg * W / 2, 1.2 + (Hh - 1.2) / 2, 0));
+      punchedWall(D, Hh, [[-D * 0.4, D * 0.4, Hh - 1.85, Hh - 0.95]], (z, d, lo, hi) => {
+        clad.push(put(boxM(0.2, hi - lo, d, 1, true), sg * W / 2, (hi + lo) / 2, z));
+        cols.push([sg * W / 2, z, 0.2, d, 0, lo, hi]);
+      });
       dado.push(put(boxM(0.25, 1.2, D, 1), sg * W / 2, 0.6, 0));
       // gable triangle
       const tri = prism([[-D / 2, Hh], [D / 2, Hh], [0, ridge]], 0.2);
       tri.rotateY(Math.PI / 2);
       tri.translate(sg * W / 2 - 0.1, 0, 0);
       clad.push(tri);
-      cols.push([sg * W / 2, 0, 0.4, D, 0, 0, Hh]);
-      if (!addKitGlass(g, o, sg * (W / 2 + 0.13), Hh - 1.4, 0, D * 0.8, 0.9, 0.06, Math.PI / 2, false)) {
+      if (!addKitGlass(g, o, sg * W / 2, Hh - 1.4, 0, D * 0.8, 0.9, 0.06, Math.PI / 2, true)) {
         glassG.push(put(new THREE.BoxGeometry(0.05, 0.9, D * 0.8), sg * (W / 2 + 0.12), Hh - 1.4, 0));
       }
     }
@@ -2560,7 +2600,7 @@
       pen.tbox("wall", hB - dB, 0.6, 0.15, (dB + hB) / 2, oh - 0.3, fz);
       const nw = Math.max(2, Math.round((hA - dB) / 2.4));
       for (let i = 0; i <= nw; i++) pen.box("frame", 0.1, oh - 1.6, 0.17, dB + 0.05 + i * (hA - dB - 0.1) / nw, 1.0 + (oh - 1.6) / 2, fz);
-      pen.box("glass", hA - dB - 0.1, oh - 1.6, 0.04, (dB + hA) / 2, 1.0 + (oh - 1.6) / 2, fz);
+      if (!addKitGlass(g, o, ox + (dB + hA) / 2, 1.0 + (oh - 1.6) / 2, oz + fz, hA - dB - 0.1, oh - 1.6, 0.04, 0, true)) pen.box("glass", hA - dB - 0.1, oh - 1.6, 0.04, (dB + hA) / 2, 1.0 + (oh - 1.6) / 2, fz);
       pen.push(0, 0, fz); P.fit.staffDoor(pen, null, (dA + dB) / 2, 0.96, null, true); pen.pop();
       for (const hx of [hA, hB]) pen.box("frame", 0.1, oh - 1.6, 0.17, hx, 1.0 + (oh - 1.6) / 2, fz);
       pen.box("steel", hB - hA, 0.05, 0.55, (hA + hB) / 2, 1.02, fz + 0.1);           // the counter at the hatch
@@ -2573,7 +2613,8 @@
       pen.pop();
       cols.push([ox, oz - od / 2 + 0.075, ow, 0.2, 0, 0, oh]);
       cols.push([ox - ow / 2 + 0.075, oz, 0.2, od, 0, 0, oh]);
-      cols.push([ox + (-ow / 2 + 1.62 + ow / 2) / 2, oz + od / 2 - 0.075, ow - 1.62, 0.2, 0, 0, oh]);
+      punchedWall(ow, oh, [[dA, dB, 0, 2.16], [dB, hB, 1, oh - 0.6]], (x, w, lo, hi) =>
+        cols.push([ox + x, oz + fz, w, 0.15, 0, lo, hi]));
     }
     // ---- THE RACKING: double-sided runs down the middle of the floor
     { yield* rest();
@@ -2949,13 +2990,15 @@
         for (const f of [-0.25, 0, 0.25]) dark.push(put(new THREE.BoxGeometry(0.04, 0.24, 0.04), x, H1 - 0.08, f * D));      // (it hangs by three rods)
       } else {
         // sectional bay door with horizontal vision-lite transom
-        shutter.push(put(boxM(bw - 0.16, bh - 0.1, 0.14, 1, true), x, bh / 2, zF - 0.16));
-        if (!addKitGlass(g, o, x, bh * 0.66, zF - 0.05, bw - 1.1, 0.52, 0.06, 0, false)) {
-          glassG.push(put(new THREE.BoxGeometry(bw - 1.1, 0.52, 0.06), x, bh * 0.66, zF - 0.06));
-        }
+        const cutY = bh * 0.66, half = (bw - 1.1) / 2;
+        punchedWall(bw - 0.16, bh, [[-half, half, cutY - 0.26, cutY + 0.26]], (dx, w, lo, hi) => {
+          shutter.push(put(boxM(w, hi - lo, 0.14, 1, true), x + dx, (lo + hi) / 2, zF - 0.16));
+          cols.push([x + dx, zF - 0.16, w, 0.14, 0, lo, hi]);
+        });
+        if (!addKitGlass(g, o, x, cutY, zF - 0.16, bw - 1.1, 0.52, 0.06, 0, true))
+          glassG.push(put(new THREE.BoxGeometry(bw - 1.1, 0.52, 0.06), x, cutY, zF - 0.16));
         dark.push(put(boxM(bw - 0.96, 0.07, 0.12, 1), x, bh * 0.66 + 0.29, zF - 0.06));
         dark.push(put(boxM(bw - 0.96, 0.07, 0.12, 1), x, bh * 0.66 - 0.29, zF - 0.06));
-        cols.push([x, zF - 0.16, bw, 0.4, 0, 0, bh]);
       }
       // interior ceiling steel roof beam
       dark.push(put(boxM(0.24, 0.36, D - 0.8, 1), x - bw / 2 - 0.6, H1 - 0.18, 0));
@@ -2978,45 +3021,64 @@
     // floor slab
     conc.push(put(boxM(hallW, 0.05, D, 1), hx0 + hallW / 2, 0.025, 0));
     const plats = [[hx0 + hallW / 2, 0, hallW, D, 0.05]];
-    /* CREW BLOCK: two storeys of offices and bunks. It was a solid block with
-       its panes and its front door laid ON the face. The front is a wall with
-       holes in it now: the windows sit 16 cm back over a dark room, and the
-       staff door is a shut steel leaf in its own reveal, with its frame, pull,
-       kick plate, threshold and a lamp under the canopy. */
+    // A two-storey crew room behind the punched brickwork.
     const cx0 = hx0 + hallW, cw = W - hallW, ch = 7.6, RV = 0.34;
-    brick.push(put(boxM(cw, ch, D - RV, 1), cx0 + cw / 2, ch / 2, -RV / 2));
-    dark.push(put(boxM(cw + 0.3, 0.28, D + 0.3, 1), cx0 + cw / 2, ch + 0.14, 0));
-    cols.push([cx0 + cw / 2, 0, cw, D, 0, 0, ch]);
+    const crewWall = (x, z, w, d, lo, hi) => {
+      brick.push(put(boxM(w, hi - lo, d, 1), x, (lo + hi) / 2, z));
+      cols.push([x, z, w, d, 0, lo, hi]);
+    };
+    crewWall(cx0 + cw / 2, -D / 2 + 0.14, cw, 0.28, 0, ch);
+    for (const x of [cx0 + 0.14, cx0 + cw - 0.14]) crewWall(x, 0, 0.28, D, 0, ch);
+    // Keep the upper crew floor open over the stair. A second
+    // flight leaves the crew room on the roof beside the lookout.
+    const deck = (left, right, back, front, top) => {
+      const x = (left + right) / 2, z = (front + back) / 2;
+      crewWall(x, z, right - left, front - back, top - .22, top);
+      plats.push([x,z,right-left,front-back,top]);
+    };
+    for (const roof of [false,true]) {
+      const bottom=roof ? 3.45 : 0, top=roof ? ch+.28 : 3.45;
+      const x=roof ? cx0+cw-1.28 : cx0+1.28, back=-D/2+2.3, front=back+6.6;
+      deck(cx0,x-.93,-D/2,D/2,top);
+      deck(x+.93,cx0+cw,-D/2,D/2,top);
+      deck(x-.93,x+.93,-D/2,back,top);
+      deck(x-.93,x+.93,front,D/2,top);
+      const n=roof?24:19, rise=(top-bottom)/n, run=(front-back)/n;
+      for (let step=1;step<=n;step++) {
+        const z=front-run*(step-.5), y=bottom+rise*step;
+        conc.push(put(boxM(1.82,rise,run,1),x,y-rise/2,z));
+        plats.push([x,z,1.82,run+.01,y]);
+      }
+      for (const s of [-1,1]) dark.push(member(x+s*.87,bottom+1,front,x+s*.87,top+1,back,.06));
+    }
+    for (const y of [0, 3.45]) for (let i = 0; i < 4; i++) {
+      const x = cx0 + 1.6 + i * 2.6;
+      dark.push(put(boxM(1.85, 0.09, 0.94, 1), x, y + 0.75, zF - 3.2));
+      dark.push(put(boxM(0.68, 0.41, 0.09, 1), x, y + 1.02, zF - 3.35));
+      for (const sign of [-1, 1]) dark.push(put(boxM(0.1, 0.71, 0.81, 1), x + sign * 0.77, y + 0.355, zF - 3.2));
+    }
     const dX = cx0 + cw - 2, DW = 1.12, DHT = 2.16, holes = [{ x0: dX - DW / 2, x1: dX + DW / 2, y0: 0, y1: DHT }];
-    for (const y of [1.85, 5.2]) for (let x = cx0 + 1.6; x < cx0 + cw - 1.1; x += 2.6) { yield* rest();
-      const h = { x0: x - 0.74, x1: x + 0.74, y0: y - 0.71, y1: y + 0.71, win: true };
+    for (const y of [1.85, 5.3]) for (let x = cx0 + 1.6; x < cx0 + cw - 1.1; x += 2.6) { yield* rest();
+      const h = { x0: x - 0.74, x1: x + 0.74, y0: y - 1.04, y1: y + 1.04, win: true };
       if (y > 3 || h.x1 < dX - DW / 2 - 0.02 || h.x0 > dX + DW / 2 + 0.02) holes.push(h);
     }
-    // the front wall, round its holes: one pier or spandrel a piece
-    const xs = [cx0, cx0 + cw]; for (const h of holes) xs.push(h.x0, h.x1);
-    xs.sort(function (a, b) { return a - b; });
-    for (let k = 0; k + 1 < xs.length; k++) { yield* rest();
-      const a = xs[k], b = xs[k + 1], m = (a + b) / 2; if (b - a < 0.01) continue;
-      let y = 0; const cut = holes.filter(function (h) { return h.x0 < m && h.x1 > m; }).sort(function (p, q) { return p.y0 - q.y0; });
-      for (const h of cut.concat([{ y0: ch, y1: ch }])) { if (h.y0 - y > 0.01) brick.push(put(boxM(b - a, h.y0 - y, RV, 1), m, (y + h.y0) / 2, zF - RV / 2)); y = h.y1; }
-    }
-    // (the plinth stops at the door)
-    dark.push(put(boxM(cw + 0.2, 0.55, D - RV, 1), cx0 + cw / 2, 0.275, -RV / 2 - 0.1));
+    const mid = cx0 + cw / 2;
+    punchedWall(cw, ch, holes.map(h => [h.x0 - mid, h.x1 - mid, h.y0, h.y1]),
+      (x, w, lo, hi) => crewWall(mid + x, zF - RV / 2, w, RV, lo, hi));
     for (const e of [[cx0 - 0.1, dX - DW / 2 - 0.1], [dX + DW / 2 + 0.1, cx0 + cw + 0.1]]) dark.push(put(boxM(e[1] - e[0], 0.55, RV + 0.2, 1), (e[0] + e[1]) / 2, 0.275, zF - RV / 2));
     for (const h of holes) { yield* rest();
       if (!h.win) continue; const x = (h.x0 + h.x1) / 2, y = (h.y0 + h.y1) / 2;
-      dark.push(put(boxM(1.48, 1.42, 0.02, 1), x, y, zF - RV + 0.012));                  // the unlit room behind
-      if (!addKitGlass(g, o, x, y, zF - 0.16, 1.44, 1.38, 0.04, 0, false)) glassG.push(put(new THREE.BoxGeometry(1.44, 1.38, 0.04), x, y, zF - 0.16));
+      if (!addKitGlass(g, o, x, y, zF - 0.16, 1.42, 2.02, 0.04, 0, true))
+        glassG.push(put(new THREE.BoxGeometry(1.42, 2.02, 0.04), x, y, zF - 0.16));
       dark.push(put(boxM(1.68, 0.1, 0.36, 1), x, h.y0 - 0.05, zF - 0.08));                // sill, out over the wall
-      for (const e of [[x, h.y1 - 0.03, 1.48, 0.06], [x, h.y0 + 0.03, 1.48, 0.06], [h.x0 + 0.03, y, 0.06, 1.42], [h.x1 - 0.03, y, 0.06, 1.42], [x, y, 0.05, 1.42]]) dark.push(put(boxM(e[2], e[3], 0.09, 1), e[0], e[1], zF - 0.16));
+      for (const e of [[x, h.y1 - 0.03, 1.48, 0.06], [x, h.y0 + 0.03, 1.48, 0.06], [h.x0 + 0.03, y, 0.06, 2.08], [h.x1 - 0.03, y, 0.06, 2.08]]) dark.push(put(boxM(e[2], e[3], 0.09, 1), e[0], e[1], zF - 0.16));
     }
     const leaf = [], zD = zF - 0.2;
-    leaf.push(put(boxM(DW - 0.14, DHT - 0.1, 0.06, 1), dX, (DHT - 0.1) / 2 + 0.03, zD));
+    // The door stands open inward against the jamb.
+    const hinge=dX+DW/2-.07;
+    leaf.push(put(boxM(.06,DHT-.08,DW-.14,1),hinge,DHT/2,zD-DW/2));
+    dark.push(put(boxM(.18,.04,.23,1),hinge,1.06,zD-DW+.26));
     for (const e of [[dX - DW / 2 + 0.035, DHT / 2, 0.07, DHT], [dX + DW / 2 - 0.035, DHT / 2, 0.07, DHT], [dX, DHT - 0.035, DW, 0.07]]) dark.push(put(boxM(e[2], e[3], 0.14, 1), e[0], e[1], zD));
-    dark.push(put(boxM(DW - 0.2, 0.26, 0.012, 1), dX, 0.2, zD + 0.036));                  // kick plate
-    dark.push(put(boxM(0.2, 0.62, 0.012, 1), dX - 0.26, 1.52, zD + 0.036));               // the wired-glass slot
-    dark.push(put(new THREE.CylinderGeometry(0.016, 0.016, 0.34, 8), dX + 0.36, 1.05, zD + 0.085));
-    for (const y of [0.91, 1.19]) dark.push(put(boxM(0.02, 0.02, 0.07, 1), dX + 0.36, y, zD + 0.06));
     conc.push(put(boxM(DW + 0.3, 0.05, 0.7, 1), dX, 0.025, zF + 0.02));                   // threshold
     dark.push(put(boxM(2.4, 0.14, 1.3, 1), dX, 2.55, zF + 0.65));                          // canopy
     lit.push(put(new THREE.BoxGeometry(0.6, 0.05, 0.16), dX, 2.455, zF + 0.55));
@@ -3024,39 +3086,46 @@
     { yield* rest();
       const wx = cx0 + cw / 2, wz = zF - 4.5, ww = Math.min(cw - 1, 8), wd = 6;
       const plan = [[wx - ww / 2, wz - wd / 2], [wx + ww / 2, wz - wd / 2], [wx + ww / 2, wz + wd / 2], [wx - ww / 2, wz + wd / 2]];
-      conc.push(loft(plan, ch, plan, ch + 1.0, 1));
       if (o && o.worldPt && CBZ.addBreakableGlass) {
         const rakeA = Math.atan2(0.45, 2.0), slant = Math.hypot(2.0, 0.45);
-        addKitGlass(g, o, wx, ch + 2.0, wz + wd / 2 + 0.22, ww + 0.45, slant, 0.06, 0, false, rakeA);
-        addKitGlass(g, o, wx, ch + 2.0, wz - wd / 2 - 0.22, ww + 0.45, slant, 0.06, Math.PI, false, rakeA);
-        addKitGlass(g, o, wx + ww / 2 + 0.22, ch + 2.0, wz, wd + 0.45, slant, 0.06, Math.PI / 2, false, rakeA);
-        addKitGlass(g, o, wx - ww / 2 - 0.22, ch + 2.0, wz, wd + 0.45, slant, 0.06, -Math.PI / 2, false, rakeA);
+        addKitGlass(g, o, wx, ch + 2.0, wz + wd / 2 + 0.22, ww + 0.45, slant, 0.06, 0, true, rakeA);
+        addKitGlass(g, o, wx, ch + 2.0, wz - wd / 2 - 0.22, ww + 0.45, slant, 0.06, Math.PI, true, rakeA);
+        addKitGlass(g, o, wx + ww / 2 + 0.22, ch + 2.0, wz, wd + 0.45, slant, 0.06, Math.PI / 2, true, rakeA);
+        addKitGlass(g, o, wx - ww / 2 - 0.22, ch + 2.0, wz, wd + 0.45, slant, 0.06, -Math.PI / 2, true, rakeA);
       } else {
         glassG.push(loft(plan, ch + 1.0, offsetPoly(plan, 0.45), ch + 3.0, 1));
       }
       for (const sx of [-1, 1]) for (const sz of [-1, 1]) dark.push(member(wx + sx * ww / 2, ch + 0.98, wz + sz * wd / 2, wx + sx * (ww / 2 + 0.42), ch + 3.05, wz + sz * (wd / 2 + 0.42), 0.09));      // its corner posts carry it
       dark.push(put(boxM(ww + 1.5, 0.26, wd + 1.5, 1), wx, ch + 3.13, wz));                  // (its roof stood a metre out past everything under it)
       dark.push(put(boxM(ww + 0.5, 0.22, wd + 0.5, 1), wx, ch + 3.36, wz));
-      dark.push(put(boxM(ww + 0.3, 0.14, wd + 0.3, 1), wx, ch + 1.02, wz));                    // the sill the glass stands on
+      for (const s of [-1, 1]) {
+        crewWall(wx, wz + s * wd / 2, ww, 0.16, ch + 0.28, ch + 1);
+        crewWall(wx + s * ww / 2, wz, 0.16, wd, ch + 0.28, ch + 1);
+      }
+      cols.push([wx, wz, ww + 1.5, wd + 1.5, 0, ch + 3, ch + 3.47]);
+      plats.push([wx, wz, ww + 1.5, wd + 1.5, ch + 3.47]);
       lit.push(put(new THREE.BoxGeometry(ww - 1, 0.06, 0.3), wx, ch + 2.9, wz));
     }
     // hose-drying tower with corner pilasters, cornice coping, and framed vertical glazing
     { yield* rest();
       const tx = hx0 - 2.6, tz = -D / 2 + 3;
-      conc.push(put(boxM(3.2, 16, 3.2, 1), tx, 8, tz));
+      for (const sign of [-1, 1]) crewWall(tx + 1.49 * sign, tz, 0.22, 3.2, 0, 16);
+      crewWall(tx, tz - 1.49, 3.2, 0.22, 0, 16);
+      punchedWall(3.2, 16, [3, 6, 9, 12].map(y => [-0.475, 0.475, y - 0.675, y + 0.675]),
+        (x, w, lo, hi) => crewWall(tx + x, tz + 1.49, w, 0.22, lo, hi));
       for (const sx of [-1.52, 1.52]) for (const sz of [-1.52, 1.52]) {
         dark.push(put(boxM(0.28, 16.0, 0.28, 1), tx + sx, 8, tz + sz));
       }
       dark.push(put(boxM(3.7, 0.42, 3.7, 1), tx, 16.21, tz));
       dark.push(put(boxM(3.5, 0.18, 3.5, 1), tx, 15.85, tz));
       for (let y = 3; y < 15; y += 3) { yield* rest();
-        if (!addKitGlass(g, o, tx, y, tz + 1.63, 0.95, 1.35, 0.06, 0, false)) {
+        if (!addKitGlass(g, o, tx, y, tz + 1.49, 0.95, 1.35, 0.06, 0, true)) {
           glassG.push(put(new THREE.BoxGeometry(0.95, 1.35, 0.06), tx, y, tz + 1.62));
         }
         dark.push(put(boxM(1.12, 0.10, 0.16, 1), tx, y - 0.72, tz + 1.66));
         dark.push(put(boxM(1.12, 0.10, 0.16, 1), tx, y + 0.72, tz + 1.66));
       }
-      cols.push([tx, tz, 3.2, 3.2, 0, 0, 16]);
+      cols.push([tx, tz, 3.7, 3.7, 0, 15.76, 16.42]);
     }
     // cylindrical rotary emergency beacon on dark mounting pedestal
     dark.push(put(new THREE.CylinderGeometry(0.18, 0.22, 0.36, 12), hx0 + hallW / 2, H1 + 0.86, zF + 0.1));
@@ -3345,7 +3414,7 @@
       wallG.push(at(boxM(0.1, HH, HD - 1.7, 1), -HW / 2 + 0.05, HH / 2 + 0.12, HD / 2 - (HD - 1.7) / 2));
       wallG.push(at(boxM(0.1, HH - 2.1, 1.0, 1), -HW / 2 + 0.05, 2.22 + (HH - 2.1) / 2, -HD / 2 + 1.2));
       // the window: breakable glass in a frame, the shelf under it
-      if (!addKitGlass(g, o, hx, 1.69, hz + HD / 2 - 0.05, HW - 1.2, 1.1, 0.05, 0, false)) glassG.push(at(new THREE.BoxGeometry(HW - 1.2, 1.1, 0.04), 0, 1.69, HD / 2 - 0.05));
+      if (!addKitGlass(g, o, hx, 1.69, hz + HD / 2 - 0.05, HW - 1.2, 1.1, 0.05, 0, true)) glassG.push(at(new THREE.BoxGeometry(HW - 1.2, 1.1, 0.04), 0, 1.69, HD / 2 - 0.05));
       for (const sx of [-1, 1]) dark.push(at(new THREE.BoxGeometry(0.05, 1.14, 0.14), sx * (HW / 2 - 0.6), 1.69, HD / 2 - 0.05));
       dark.push(at(new THREE.BoxGeometry(HW - 1.2, 0.05, 0.14), 0, 2.26, HD / 2 - 0.05), at(new THREE.BoxGeometry(HW - 1.2, 0.05, 0.14), 0, 1.13, HD / 2 - 0.05));
       steel.push(at(new THREE.BoxGeometry(HW - 1.0, 0.04, 0.32), 0, 1.14, HD / 2 + 0.14));
@@ -3397,7 +3466,9 @@
       // colliders: perimeter walls with the west side doorway [-HD/2 + 0.7, -HD/2 + 1.7] open
       cols.push(
         [hx, hz - HD / 2 + 0.05, HW, 0.2, 0, 0, HH],
-        [hx, hz + HD / 2 - 0.05, HW, 0.2, 0, 0, HH],
+        [hx, hz + HD / 2 - 0.05, HW, 0.1, 0, 0, 1.14],
+        [hx, hz + HD / 2 - 0.05, HW, 0.1, 0, 2.24, HH + 0.12],
+        ...[-1, 1].map(s => [hx + s * (HW / 2 - 0.3), hz + HD / 2 - 0.05, 0.6, 0.1, 0, 1.14, 2.24]),
         [hx - HW / 2 + 0.05, hz - HD / 2 + 0.35, 0.2, 0.7, 0, 0, HH],
         [hx - HW / 2 + 0.05, hz + HD / 2 - (HD - 1.7) / 2, 0.2, HD - 1.7, 0, 0, HH],
         [hx + HW / 2 - 0.05, hz, 0.2, HD, 0, 0, HH]
@@ -4483,20 +4554,23 @@
     } else {
       yield* curtain(z0, -1, airGround, ySof, 0);
     }
-    // gables: precast panels with a vertical glazed strip
+    // Split the concrete at the ends of the glazed strip as well as
+    // panel seams. No unbroken gable collider survives behind the glass.
     for (const x of [x0, x1]) { yield* rest();
-      const n = Math.max(2, Math.round(D / 6));
-      for (let i = 0; i < n; i++) { yield* rest();
-        const za = z0 + D * i / n, zb = z0 + D * (i + 1) / n;
-        const h = ySof((za + zb) / 2);
-        clad.push(put(boxM(0.4, h, zb - za - 0.03, 1), x, h / 2, (za + zb) / 2));
+      const mid = z0 + D / 2, n = Math.max(1, Math.round(D / 12));
+      const panel = (a, b, lo, hi) => {
+        clad.push(put(boxM(0.4, hi - lo, b - a - 0.015, 1), x, (lo + hi) / 2, (a + b) / 2));
+        ctx.solid(x, (a + b) / 2, 0.4, b - a, lo, hi);
+      };
+      for (const sg of [-1, 1]) for (let i = 0; i < n; i++) {
+        const span = (D / 2 - 1) / n, p = mid + sg * (1 + span * (i + 0.5));
+        panel(p - span / 2, p + span / 2, 0, ySof(p));
       }
-      const gH = ySof(z0 + D * 0.5) - 1;
-      if (ctx.glass) {
-        ctx.glass(G, x + (x === x0 ? -0.23 : 0.23), gH / 2 + 0.5, z0 + D * 0.5, 2.0, gH, 0.06, { localYaw: Math.PI / 2, solid: false, maxBayW: 2.2, maxBayH: 3.3 });
-      } else {
-        glassG.push(put(new THREE.BoxGeometry(0.05, gH, 2.0), x + (x === x0 ? -0.22 : 0.22), gH / 2 + 0.5, z0 + D * 0.5));
-      }
+      const top = ySof(mid), gH = top - 1;
+      panel(mid - 1, mid + 1, 0, 0.5);
+      panel(mid - 1, mid + 1, top - 0.5, top);
+      if (ctx.glass) ctx.glass(G, x, top / 2, mid, 2, gH, 0.06, { localYaw: Math.PI / 2, solid: true, maxBayW: 2.2, maxBayH: 3.3 });
+      else glassG.push(put(new THREE.BoxGeometry(0.05, gH, 2), x, top / 2, mid));
     }
     // ---- wall colliders: when real breakable glass is active, the glass panes
     //      own the curtain-wall colliders (so breaking any airport pane opens a
@@ -4525,7 +4599,6 @@
     } else {
       wallCols(z0, airGround, 0, ySof(z0));
     }
-    for (const x of [x0, x1]) ctx.solid(x, (z0 + z1) / 2, 0.5, D, 0, ySof(z0));
     // ---- the automatic doors
     for (const x of ENT) ctx.door(x, z1, DW, 0, -1);
     for (const x of GD) ctx.door(x, z0, 2.8, 0, 1);
@@ -5134,18 +5207,14 @@
         };
         const jb = yield* P.jetBridge.steps(F, o, root);
         if (b.group) { F.remove(b.group); b.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); b.group = null; }
-        if (b.glassRecs && b.glassRecs.length && CBZ.cityGlassRecs) {
-          const dead = new Set(b.glassRecs);
-          for (let i = CBZ.cityGlassRecs.length - 1; i >= 0; i--) if (dead.has(CBZ.cityGlassRecs[i])) CBZ.cityGlassRecs.splice(i, 1);
-          b.glassRecs = [];
-        }
+        if (b.glassRecs && CBZ.cityGlassRelease) CBZ.cityGlassRelease(b.glassRecs);
         for (const c of b.cols) { const k = CBZ.colliders.indexOf(c); if (k >= 0) CBZ.colliders.splice(k, 1); }
         for (const p of b.plats) { const k = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (k >= 0) CBZ.platforms.splice(k, 1); }
         b.cols = []; b.plats = [];
         b.group = jb.group;
         b.glassRecs = jb.glassRecs || [];
         for (const d of jb.deck) plat(d[0], d[1], d[2], d[3], d[4], 0, b.plats);
-        for (const w of jb.walls) solid(w[0], w[1], w[2], w[3], w[4], w[5], 0, b.cols);
+        for (const w of jb.walls) solid(w[0], w[1], w[2], w[3], w[4], w[5], w[6] || 0, b.cols);
         solid(jb.col.x, jb.col.z, jb.col.w, jb.col.d, 0, jb.col.h, 0, b.cols);
         solid(jb.rotundaCol.x, jb.rotundaCol.z, jb.rotundaCol.w, jb.rotundaCol.d, 0, jb.rotundaCol.h, 0, b.cols);
         b.jb = jb;
