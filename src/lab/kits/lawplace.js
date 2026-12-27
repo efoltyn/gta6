@@ -29,7 +29,7 @@ CBZ.lab.kit("lawplace", {
       const b = CBZ.cityMakeBuilding(root, 0, 0, w, d, st, 0x8a5a48, 1, o); CBZ.fitoutDeclareBuilding(b, "hideout", { door: b.localDoor });
       for (const k of String(P.floors || "0").split(",")) CBZ.fitoutBuildNow(b, +k);
       if (CBZ.cityFlushPools) CBZ.cityFlushPools();
-    } else { CBZ.game.mode = "escape"; CBZ.bootComplete = true; if (!CBZ.prisonRoot) { CBZ.prisonRoot = new T.Group(); CBZ.scene.add(CBZ.prisonRoot); } CBZ.ensurePrison(); }
+    } else { CBZ.game.mode = "escape"; CBZ.bootComplete = true; if (!CBZ.prisonRoot) { CBZ.prisonRoot = new T.Group(); CBZ.scene.add(CBZ.prisonRoot); } CBZ.ensurePrison(); CBZ.scene.fog = null; const H = new T.HemisphereLight(0xffffff, 0x9a9a92, 1.9), D = new T.DirectionalLight(0xfff4e0, 0.9); D.position.set(60, 120, 40); CBZ.scene.add(H, D); H.intensity = 1.1; D.intensity = 0.5; }
     if (P.open && CBZ.cityUnitDoors) { for (const d of CBZ.cityUnitDoors.all()) CBZ.cityUnitDoors.setOpen(d, true, "body"); if (CBZ.stepUnitDoors) CBZ.stepUnitDoors(3); }
     const added = CBZ.scene.children.filter(function (c) { return n0.indexOf(c) < 0; }); if (place === "prison" && CBZ.prisonRoot && added.indexOf(CBZ.prisonRoot) < 0) added.push(CBZ.prisonRoot); W._added = added;
     if (+P.cut) { const pl = [new T.Plane(new T.Vector3(0, -1, 0), +P.cut)]; if (CBZ.renderer) CBZ.renderer.localClippingEnabled = true; for (const a of added) a.traverse(function (o) { if (o.isMesh) for (const q of [].concat(o.material)) q.clippingPlanes = pl; }); }
