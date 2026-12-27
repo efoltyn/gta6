@@ -1873,7 +1873,7 @@
     if (slowT > 0) return;
     const step = 0.16 - slowT; slowT = 0.16;
     const P = CBZ.player;
-    if (P && P._aircraft && P.pos && P.pos.y > 35) return;
+    if (CBZ.aloft && CBZ.aloft(35)) return;
     const _sg = CBZ.sight ? CBZ.sight() : null;
     if (_sg && _sg.speed > 10) return;
     // Phase-stagger the 5 storage tasks across 5 frames (~0.8 s full cycle)

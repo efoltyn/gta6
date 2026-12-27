@@ -1946,7 +1946,7 @@
     if (!econ()) return;
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) return;
     const pl = CBZ.player;
-    if (pl && (pl.driving || pl._aircraft)) return;
+    if (pl && (pl.driving || pl._aircraft || CBZ.aloft(24))) return;
     _hourT -= dt; if (_hourT > 0) return;
     _hourT = 1.2;
     const n = CBZ.nightAmount == null ? 0 : CBZ.nightAmount;

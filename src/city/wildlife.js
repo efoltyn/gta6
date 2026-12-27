@@ -4982,7 +4982,7 @@
         const pl = CBZ.player;
         const cam = CBZ.camera && CBZ.camera.position;
         const isGuest = !!(CBZ.net && CBZ.net.guest && CBZ.net.guest());
-        const flyingHigh = !!(pl && pl._aircraft && pl.pos && pl.pos.y > 110 && (!cam || cam.y > 110));
+        const flyingHigh = CBZ.aloft(110) && (!cam || cam.y > 110);
         let waited = false;
         if (!flyingHigh && pl && pl.pos) {
           const px = pl.pos.x, py = pl.pos.y || 0, pz = pl.pos.z;

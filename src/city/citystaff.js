@@ -418,7 +418,7 @@
     // (it also stood down whenever you drove faster than 14 m/s, so every
     // desk on the road into a town was still empty when you pulled up, and
     // then the camera faced them: the ghost town)
-    if (_pl && _pl._aircraft && _pl.pos && _pl.pos.y > 40) return;
+    if (_pl && CBZ.aloft(40)) return;
     const P = playerPos();
     if (!P) return;
     const roster = CBZ.cityPeds;

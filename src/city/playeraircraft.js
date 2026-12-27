@@ -851,6 +851,20 @@
     return true;
   }
 
+  /* SOMEBODY FLEW IT HOME. You jumped, the crew kept it in the air and it is out of sight by now (city/bailout.js): it
+     stands where you took it from, and can be taken again. One that has no such place is gone. */
+  CBZ.airHome = function (craft) {
+    if (!craft || craft.destroyed || _aircraftFlying() === craft) return false;
+    if (craft.externalGroup && craft.sourceRec && craft.home) {
+      craft.pos.x = craft.home.x; craft.pos.z = craft.home.z; craft.heading = craft.home.h; craft._roof = null;
+      if (craft.group.position !== craft.pos) craft.group.position.set(craft.pos.x, craft.pos.y, craft.pos.z);
+      const ud = craft.group.userData; if (ud.setGear) ud.setGear(1); if (ud.setBay) ud.setBay(0);
+      if (parkExternalCraft(craft)) { craft.group.position.set(craft.pos.x, craft.pos.y, craft.pos.z); return true; }
+    }
+    if (stolenAir === craft) stolenAir = null; else if (jet === craft) jet = null;
+    craft.destroyed = true; disposeGroup(craft.group); return true;
+  };
+
   // ---- STEAL A FLYABLE FROM A PARKED PROP — the entry militaryvehicles.js calls
   // when you commandeer a base jet/bomber/helicopter or an airport airliner/
   // private jet. BOTH paths now attach the flight state to the EXACT parked
@@ -874,6 +888,7 @@
     const craft = craftFromProp(rec);
     if (!craft) return null;
     stolenAir = craft;
+    craft.home = { x: craft.pos.x, z: craft.pos.z, h: craft.heading || 0 };      // where it stood: who flies it home knows the way
     // ---- THE SEAT YOU ARE TAKING HAS SOMEBODY IN IT -----------------------
     // OWNER BUG (2026-07-27): "instead of throwing the pilot out and sitting in
     // the seat..." — the crew were never displaced at all. The player was handed
