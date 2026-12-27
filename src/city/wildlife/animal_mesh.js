@@ -22,7 +22,7 @@
   const CBZ = window.CBZ;
   if (!CBZ || !window.THREE || !CBZ.beastKit) return;
   const THREE = window.THREE, K = CBZ.beastKit, B = K.BONE, clamp = K.clamp, lerp = K.lerp, ss = K.smooth;
-  const DIR = "assets/animals/", V = "?v=horse1226a";
+  const DIR = "assets/animals/", V = "?v=horse1227";
 
   // ================================================================ THE FILES
   const FILES = {};
