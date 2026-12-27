@@ -4,7 +4,7 @@
    the next one and it takes you up over the trees, eighty seconds with the town
    getting small under your boots. At the top you strap in (city/snowboard.js, which
    rides whatever ground there is) and go. The run is cut into the mountain by
-   towns.js (`ski`, F.skiRun), its snow is the land's own (land.js runSnow); this file gates it and lights it.
+   towns.js (`ski`, F.skiRun), its snow is the land's own (world/land_skin.js run); this file gates it and lights it.
 
      F.skiHill(A, town, i)     builds it (dress.js), posts its people
      F.lift                    the state of the ride (checks read it)              */
@@ -50,6 +50,7 @@
     }
     // ---- the run: marker poles down both edges, gates, nets on the outside of its bends, guns, the finish
     const n=R.pts.length,off=(k,o)=>{const a=R.pts[Math.max(0,k-1)],b=R.pts[Math.min(n-1,k+1)],l=Math.hypot(b[0]-a[0],b[1]-a[1])||1;return[R.pts[k][0]-(b[1]-a[1])/l*o,R.pts[k][1]+(b[0]-a[0])/l*o];};
+    C.snowLook?.groom("ski"+i,R);                                                                       // (whoever stands on it knows it by that)
     let last=-99;for(let k=2;k<n-2;k++)if(R.cum[k]-last>=17){last=R.cum[k];for(const s of [-1,1]){const p=off(k,s*(R.half-1)),y=F.height(p[0],p[1]);K.rod("orange",p[0],y-.3,p[1],p[0],y+1.7,p[1],.035,6);K.cyl("orange",p[0],y+1.6,p[1],.17,.17,.05,10,Math.PI/2);}}
     last=20;let gate=0;for(let k=6;k<n-10;k++)if(R.cum[k]-last>=27){last=R.cum[k];gate++;const o=gate%2?4.4:-4.4,c=gate%2?"red":"blue";for(const w of [0,gate%2?2.2:-2.2]){const p=off(k,o+w),y=F.height(p[0],p[1]);K.rod(c,p[0],y-.3,p[1],p[0],y+1.8,p[1],.03,6);}const a=off(k,o),b=off(k,o+(gate%2?2.2:-2.2)),y=F.height(...off(k,o+1.1));K.box(c,(a[0]+b[0])/2,y+1.25,(a[1]+b[1])/2,2.1,.75,.025,Math.atan2(-(b[1]-a[1]),b[0]-a[0]));}
     for(let k=4;k<n-6;k++){const a=R.pts[k-3],b=R.pts[k],c=R.pts[Math.min(n-1,k+3)],turn=(b[0]-a[0])*(c[1]-b[1])-(b[1]-a[1])*(c[0]-b[0]);if(Math.abs(turn)<16)continue;const s=turn>0?-1:1,p=off(k,s*(R.half+1.4)),e=off(k+1,s*(R.half+1.4)),y=F.height(p[0],p[1]),z=F.height(e[0],e[1]);K.bar("red",p[0],y+1.55,p[1],e[0],z+1.55,e[1],.05,.09);K.bar("orange",p[0],y+.85,p[1],e[0],z+.85,e[1],.02,.9);if(k%2)K.rod("steel",p[0],y-.4,p[1],p[0],y+1.8,p[1],.04,6);}

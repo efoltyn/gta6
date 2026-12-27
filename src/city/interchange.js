@@ -65,6 +65,8 @@
   };
   R.half = R.laneHalf + R.shoulder;
 
+  // a lane that opens out of a shoulder leaves its line and reaches its width without a corner
+  function ease(t) { t = t < 0 ? 0 : t > 1 ? 1 : t; return t * t * (3 - 2 * t); }
   function wrapA(a) { while (a > Math.PI) a -= 2 * Math.PI; while (a < -Math.PI) a += 2 * Math.PI; return a; }
 
   // Turtle over the local frame: through route along z' at x'=0, stem along +x'.
@@ -226,13 +228,13 @@
         // taper: the lane appears out of the stem's shoulder, whose outer
         // edge it starts on (lane centre +1.1 m == the old deck edge)
         const e0 = Math.max(0.2, (q.Hs - q.travS) - R.laneHalf);
-        if (p.s < R.taper) p.eOut = e0 + (R.half - e0) * (p.s / R.taper);
+        if (p.s < R.taper) p.eOut = e0 + (R.half - e0) * ease(p.s / R.taper);
       } else if (p.s >= plan.noseM) {                      // merge: hug the far carriageway edge line
         p.hug = true;
         p.eIn = Math.max(R.laneHalf, Math.abs(p.x) - q.travT);
         const tEnd = S[S.length - 1].s;
         const e0 = Math.max(0.2, (q.Ht - q.travT) - R.laneHalf);
-        if (tEnd - p.s < R.taperOut) p.eOut = e0 + (R.half - e0) * ((tEnd - p.s) / R.taperOut);
+        if (tEnd - p.s < R.taperOut) p.eOut = e0 + (R.half - e0) * ease((tEnd - p.s) / R.taperOut);
       } else { p.hug = false; p.eIn = R.half; }
       p.bridge = p.y > R.bridgeY;
     }
@@ -321,8 +323,8 @@
       const perp = first ? Math.abs(p.hx) : Math.abs(p.hz);
       p.eIn = p.hug ? Math.max(R.laneHalf, (d - trav) / Math.max(0.35, perp)) : R.half;
       p.eOut = R.half;
-      if (p.s < R.taper) p.eOut = e0S + (R.half - e0S) * (p.s / R.taper);
-      if (sEnd - p.s < R.taper) p.eOut = e0T + (R.half - e0T) * ((sEnd - p.s) / R.taper);
+      if (p.s < R.taper) p.eOut = e0S + (R.half - e0S) * ease(p.s / R.taper);
+      if (sEnd - p.s < R.taper) p.eOut = e0T + (R.half - e0T) * ease((sEnd - p.s) / R.taper);
       p.y = gy; p.bridge = false;
       if (!p.hug && nose1 == null) nose1 = p.s;
       if (!p.hug) nose2 = p.s;
@@ -649,7 +651,7 @@
     // colour contrast that makes a flyover read from the air: pale parapet
     // caps and outer faces, a darker traffic face, a dark weathered fascia band
     // along the deck edge, mid-grey girders and a darker soffit
-    const WHITE = col(0xe6e9ec), JOINT = col(0x3b3d41), CONC = col(0xc8c5ba), CONC_D = col(0x5f5d58),
+    const LK = CBZ.roadLook, LW = LK.line, WHITE = K.paintCol("white"), JOINT = col(0x3b3d41), CONC = col(0xc8c5ba), CONC_D = col(0x5f5d58),
       CONC_S = col(0x8f8d86), GIRDER = col(0x9c9a92), CAP = col(0xe0ddd2), CUSH_Y = col(0xe2b418), CUSH_K = col(0x1f1f21), EARTH = col(0x6d6a5c);
 
     // world cross-section helpers
@@ -676,7 +678,7 @@
     const chunks = [];
     function C(s) {
       const k = Math.floor(s / part);
-      return chunks[k] || (chunks[k] = { deck: new K.Acc(true), paint: ONE ? paint1 : new K.Acc(false), furn: ONE ? furn1 : new K.Acc(false), s0: k * 400 });
+      return chunks[k] || (chunks[k] = { deck: new K.Acc(true), paint: ONE ? paint1 : new K.Acc(false), furn: ONE ? furn1 : new K.Acc(false) });
     }
     const R0 = P.R;
     const sG = R0.taper + R0.decel;                                     // gore point (diverge)
@@ -691,15 +693,16 @@
     // S: stations; iG/iND: diverge gore start / nose; iNM/iAcc: merge nose /
     // accel lane start; tIn/tOut: taper lengths in stations; C: its chunks
     function surface(S, n, iG, iND, iNM, iAcc, tIn, tOut, C, deckMat) {
-      const laneAttr = [0, 3.8, 0, 0];
+      // (one lane about the ramp's own middle, so its wheel paths are where the cars drive)
+      const laneAttr = [-R0.laneHalf, R0.laneHalf * 2, 1, 0];
       for (let i = 0; i < n - 1; i++) {
         const a = S[i], b = S[i + 1], c = C((a.s + b.s) / 2);
         const aL = latSide(a, 1), aR = latSide(a, -1), bL = latSide(b, 1), bR = latSide(b, -1);
         const aI = edgePt(a, aL), aO = edgePt(a, aR);
         const bI = edgePt(b, bL), bO = edgePt(b, bR);
-        const va = a.s - c.s0, vb = b.s - c.s0;
+        const va = a.s, vb = b.s;
         // aSec: lateral from lane centre, along, edge-line offset (rumble outside it), inner
-        const sa = function (lat, v) { return [lat, v, 2.0, 0]; };
+        const sa = function (lat, v) { return [lat, v, R0.laneHalf, 0]; };
         c.deck.tri(aI, aO, bO, null, true, sa(aL, va), sa(aR, va), sa(bR, vb), laneAttr);
         c.deck.tri(aI, bO, bI, null, true, sa(aL, va), sa(bR, vb), sa(bL, vb), laneAttr);
       }
@@ -708,29 +711,38 @@
       function line(i0, i1, latFn, w, color, dash) {
         for (let i = i0; i < i1; i++) {
           const a = S[i], b = S[i + 1];
-          if (dash) { const ph = (a.s % dash[1]); if (ph > dash[0]) continue; }
-          const la = latFn(a), lb = latFn(b), c = C(a.s);
+          const la = latFn(a), c = C(a.s);
+          let lb = latFn(b);
+          if (dash) {
+            // the dash ends where it ends, not at the next station
+            const left = dash[0] - (a.s % dash[1]);
+            if (left <= 0.05) continue;
+            const t = Math.min(1, left / (b.s - a.s)), A = edgePt(a, la - w / 2, 0.012), B = edgePt(a, la + w / 2, 0.012), D = edgePt(b, lb - w / 2, 0.012), E = edgePt(b, lb + w / 2, 0.012);
+            const to = function (p, q) { return [p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t, p[2] + (q[2] - p[2]) * t]; };
+            c.paint.quad(A, B, to(B, E), to(A, D), color, true);
+            continue;
+          }
           c.paint.quad(edgePt(a, la - w / 2, 0.012), edgePt(a, la + w / 2, 0.012), edgePt(b, lb + w / 2, 0.012), edgePt(b, lb - w / 2, 0.012), color, true);
         }
       }
-      const innerLane = function (p) { return innerW(p) * (R0.laneHalf + 0.1); };
-      const hugLine = function (p) { return innerW(p) * (p.eIn - 0.1); };
+      const innerLane = function (p) { return innerW(p) * (R0.laneHalf + LW / 2); };
+      const hugLine = function (p) { return innerW(p) * (p.eIn - LW / 2); };
       // lane edge lines on both world sides; on the attached side the decel /
       // accel lane zones get the dotted line below instead
       for (const w of [1, -1]) {
         const i0 = tIn, i1 = n - 1 - tOut;
         for (let i = i0; i < i1; i++) {
           if (innerW(S[i]) === w && (i < iG || i >= iAcc)) continue;
-          line(i, i + 1, function () { return w * (R0.laneHalf + 0.1); }, 0.2, WHITE);
+          line(i, i + 1, function () { return w * (R0.laneHalf + LW / 2); }, LW, WHITE);
         }
       }
       // decel / accel lane lines: wide dotted, on the mainline edge
-      line(tIn, iG, hugLine, 0.3, WHITE, [1.2, 4]);
-      line(iAcc, n - 1 - tOut, hugLine, 0.3, WHITE, [1.2, 4]);
+      line(tIn, iG, hugLine, LW * 2, WHITE, [1.2, 4]);
+      line(iAcc, n - 1 - tOut, hugLine, LW * 2, WHITE, [1.2, 4]);
       // gores: the mainline edge line continues, the ramp's own edge line starts,
       // chevrons fill the wedge between them
       line(iG, iND, hugLine, 0.2, WHITE);
-          line(iNM, iAcc, hugLine, 0.2, WHITE);
+      line(iNM, iAcc, hugLine, 0.2, WHITE);
       function chevrons(i0, i1) {
         for (let i = i0; i < i1; i += 3) {
           const a = S[i], b = S[Math.min(i1, i + 2)];
@@ -862,7 +874,7 @@
       const sc = [];
       const C2 = function (s) {
         const k = Math.floor(s / part);
-        return sc[k] || (sc[k] = { deck: ONE ? slips1 : new K.Acc(true), paint: ONE ? paint1 : new K.Acc(false), furn: ONE ? furn1 : new K.Acc(false), s0: k * 400 });
+        return sc[k] || (sc[k] = { deck: ONE ? slips1 : new K.Acc(true), paint: ONE ? paint1 : new K.Acc(false), furn: ONE ? furn1 : new K.Acc(false) });
       };
       const T = SL.S, m = T.length;
       let jG = 0, jND = 0, jNM = m - 1, jAcc = m - 1;
@@ -873,6 +885,8 @@
         if (T[i].s <= SL.sT2) jAcc = i;
       }
       surface(T, m, jG, jND, jNM, jAcc, Math.round(R0.taper / R0.step), Math.round(R0.taper / R0.step), C2, M.asphalt);
+      // (nobody said how high a slip lies: whoever was on one stood nine centimetres in it. It answers with the highways' own decks)
+      if (K.surfQuad) for (let i = 0; i < m - 1; i++) { const a = T[i], b = T[i + 1]; K.surfQuad(edgePt(a, latSide(a, 1)), edgePt(a, latSide(a, -1)), edgePt(b, latSide(b, -1)), edgePt(b, latSide(b, 1))); }
       if (!ONE) emit(sc, K.deckLayer ? K.deckLayer("asphalt", 4) : M.asphalt);   // 1.5 mm over the mainline shoulder
     }
     if (ONE) {
@@ -972,7 +986,7 @@
     group.name = "interchange-overpass";
     group.userData.terrain = true;
     city.root.add(group);
-    const WHITE = col(0xe6e9ec), YELLOW = col(0xe2b418), JOINT = col(0x3b3d41),
+    const LK = CBZ.roadLook, LW = LK.line, WHITE = K.paintCol("white"), YELLOW = K.paintCol("yellow"), JOINT = col(0x3b3d41),
       CONC = col(0xc8c5ba), CONC_D = col(0x5f5d58), CONC_S = col(0x8f8d86),
       GIRDER = col(0x9c9a92), CAP = col(0xe0ddd2), EARTH = col(0x6d6a5c);
     const deck = new K.Acc(true), paint = new K.Acc(false), furn = new K.Acc(false);
@@ -983,24 +997,27 @@
     }
     const nx = -S[0].whz, nz = S[0].whx;
     function pt(p, lat, dy) { return [p.wx + nx * lat, p.y + (dy || 0), p.wz + nz * lat]; }
-    const laneAttr = [0, 3.6, 0, 0];
+    // two lanes of 3.9 m each way either side of a 0.4 m middle: as raise() tells the traffic
+    const LANE = 3.9, MID = 0.2, EDGE = MID + 2 * LANE, laneAttr = [MID, LANE, 2, 0];
     const PAR_H = 1.07, SLAB = 0.35, GIR = 1.3;
     for (let i = 0; i < n - 1; i++) {
       const a = S[i], b = S[i + 1];
       const aL = pt(a, hw), aR = pt(a, -hw), bL = pt(b, hw), bR = pt(b, -hw);
-      const sa = function (lat, v) { return [lat, v, hw - 1.2, 0]; };
+      const sa = function (lat, v) { return [lat, v, EDGE, 0]; };
       deck.tri(aL, aR, bR, null, true, sa(hw, a.s), sa(-hw, a.s), sa(-hw, b.s), laneAttr);
       deck.tri(aL, bR, bL, null, true, sa(hw, a.s), sa(-hw, b.s), sa(hw, b.s), laneAttr);
       // lane paint: double yellow center + white outer edge + dashed lane dividers
-      for (const yl of [-0.18, 0.18]) {
-        paint.quad(pt(a, yl - 0.08, 0.014), pt(a, yl + 0.08, 0.014), pt(b, yl + 0.08, 0.014), pt(b, yl - 0.08, 0.014), YELLOW, true);
-      }
-      for (const el of [-(hw - 1.2), hw - 1.2]) {
-        paint.quad(pt(a, el - 0.1, 0.014), pt(a, el + 0.1, 0.014), pt(b, el + 0.1, 0.014), pt(b, el - 0.1, 0.014), WHITE, true);
-      }
-      if ((a.s % 12) < 4) {
-        for (const dl of [-4.0, 4.0]) {
-          paint.quad(pt(a, dl - 0.07, 0.014), pt(a, dl + 0.07, 0.014), pt(b, dl + 0.07, 0.014), pt(b, dl - 0.07, 0.014), WHITE, true);
+      const bar = function (lat, w, color, q) {
+        paint.quad(pt(a, lat - w / 2, 0.014), pt(a, lat + w / 2, 0.014), pt(q, lat + w / 2, 0.014), pt(q, lat - w / 2, 0.014), color, true);
+      };
+      const dy = (LK.gapDouble + LW) / 2;
+      for (const sd of [-1, 1]) {
+        bar(sd * dy, LW, YELLOW, b);
+        bar(sd * (EDGE + LW / 2), LW, WHITE, b);
+        const left = LK.dash - (a.s % LK.cycle);
+        if (left > 0.05) {
+          const t = Math.min(1, left / (b.s - a.s));
+          bar(sd * (MID + LANE), LW, WHITE, t === 1 ? b : { wx: a.wx + (b.wx - a.wx) * t, y: a.y + (b.y - a.y) * t, wz: a.wz + (b.wz - a.wz) * t });
         }
       }
       const elevated = a.y > 0.35 || b.y > 0.35;

@@ -3533,6 +3533,8 @@
   function tickSpawn(dt) {
     const Pp = player();
     const rec = office();
+    // (among people who have seen him he is not lifted out of their hands to his desk, however late the office came)
+    if (Pp && !Pp.dead && CBZ.mob && CBZ.mob.knowsHim && CBZ.mob.knowsHim()) { SPAWN.pending = false; SPAWN.sessionChecked = true; return; }
     // a loaded game where you already hold the seat, standing on your own
     // grounds: the first time the office exists this session, you are at it.
     if (!SPAWN.sessionChecked && rec && seated() && Pp && Pp.pos) {

@@ -531,7 +531,7 @@
       const wrappedKill = function (ped) {
         const wasDead = !ped || ped.dead;
         const r = origKill.apply(this, arguments);
-        if (!wasDead && ped && ped.dead) FALLEN.push({ ped: ped, dl: null, t: 0.3, n: 0 });
+        if (!wasDead && ped && ped.dead && !ped._asRow) FALLEN.push({ ped: ped, dl: null, t: 0.3, n: 0 });
         return r;
       };
       for (const k in origKill) if (Object.prototype.hasOwnProperty.call(origKill, k)) wrappedKill[k] = origKill[k];

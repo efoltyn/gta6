@@ -151,7 +151,7 @@ try {
     }
     const lakeX=-710+offsets.forest.dx,lakeZ=-1260+offsets.forest.dz;
     const localLakeSlabs=surfaceMeshes.filter(function(s){return s.name!=='world-sea'&&Math.hypot((s.x0+s.x1)/2-lakeX,(s.z0+s.z1)/2-lakeZ)<8&&s.w>150&&s.d>150&&s.h<0.5;});
-    const snowIceSlabs=surfaceMeshes.filter(function(s){return s.name!=='mount-mercy-earth-terrain'&&Math.hypot((s.x0+s.x1)/2-(180+offsets.snow.dx),(s.z0+s.z1)/2-(-1380+offsets.snow.dz))<8&&s.w>50&&s.d>50&&s.h<0.5;});
+    const snowIceSlabs=surfaceMeshes.filter(function(s){return s.name!=='mercy-lake-ice'&&Math.hypot((s.x0+s.x1)/2-(180+offsets.snow.dx),(s.z0+s.z1)/2-(-1380+offsets.snow.dz))<8&&s.w>50&&s.d>50&&s.h<0.5;});
     const ownerSurfaces=surfaceMeshes.filter(function(s){return s.owner;}).map(function(s){return {name:s.name,owner:s.owner,unified:s.unified,geometry:s.geometry,x:+((s.x0+s.x1)/2).toFixed(1),z:+((s.z0+s.z1)/2).toFixed(1),w:s.w,d:s.d};});
     // Sample the real triangles from above instead of trusting bounding boxes.
     // Two distinct broad surfaces less than 12mm apart at the same map point

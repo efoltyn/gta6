@@ -22,6 +22,7 @@
 //   nice -n 10 node tools/terrain-carve-check.mjs
 import { readFileSync } from "node:fs";
 import vm from "node:vm";
+import { steps, stepped } from "./lib/steps-stub.mjs";
 const ROOT = new URL("../", import.meta.url).pathname;
 const read = (f) => readFileSync(ROOT + f, "utf8");
 
@@ -52,14 +53,14 @@ const GOV = [
 
 /* ---- a world: the three game files over real three, as a phone ----------------- */
 function world(withJobFloor) {
-  const ctx = vm.createContext({ console, Math, performance, URLSearchParams, JSON, Map, Set, WeakMap, WeakSet,
+  const ctx = vm.createContext({ console, Math, performance, queueMicrotask, URLSearchParams, JSON, Map, Set, WeakMap, WeakSet,
     Float32Array, Float64Array, Uint32Array, Uint16Array, Uint8Array, Int8Array, Int16Array, Int32Array,
     location: { search: "?stream=1" } });
   ctx.window = ctx; ctx.self = ctx;
   const P = { pos: { x: 0, y: 0, z: -700 } };
   const CBZ = ctx.CBZ = {
     CONFIG: {}, colliders: [], platforms: [], isMobileDevice: true, deviceClass: "phone",
-    onUpdate() {}, onAlways() {}, addLandmass() {}, player: P, game: { mode: "city" },
+    onUpdate() {}, onAlways() {}, addLandmass() {}, player: P, game: { mode: "city" }, steps, stepped,
     // core/sight.js on the phone tier, on foot (fog end 480, detail ring 296)
     sight: () => ({ far: 480, near: 259, detail: 296, build: 611, airborne: false, x: P.pos.x, y: 0, z: P.pos.z, eyeOff: 0, speed: 0 }),
   };
