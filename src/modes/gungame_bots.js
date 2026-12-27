@@ -254,10 +254,10 @@
     b.plan = "roam"; b.lost = null; b.gx = null; b.gz = 0; b.pace = "run"; b.path = null; b.pathI = 0; b.repathT = 0; b.via = null; b.stuckT = 0;
     b.stance = "stand"; b.lx = null; b.lz = 0; b.gun = "low"; b.up = false; b.rattle = 0; b.fled = false; b.covNext = 0; b.footT = 0; b.holdT = 0; b.scan = 0; b.post = null;
     b.chkT = 3 + rand() * 8; b.chkK = 0; b.faceOver = null; b.side = rand() < 0.5 ? 1 : -1; b.strideD = 0; b.thinkT = rand() * 0.12; b.percAcc = 0;
-    b.beat = null; b.hop = null; b.slide = null; b.rl = null; b.upT = 0; b.armsUp = false; b.hush = 0; b.down = 0; b.fend = 0; b.fendN = -1; b.cornerD = 99; b.snd.t0 = -99; b.scanT = 0; b.alertT = 0; b.roamT = 0; b.sndT = 0; b.rollT = 0; b.earLook = 0; b.hopY = 0; b.beatWait = 0; b.wayYaw = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0; b.moveKind = "run";
+    upright(b); b.beat = null; b.rl = null; b.upT = 0; b.armsUp = false; b.hush = 0; b.down = 0; b.fend = 0; b.fendN = -1; b.cornerD = 99; b.snd.t0 = -99; b.scanT = 0; b.alertT = 0; b.roamT = 0; b.sndT = 0; b.earLook = 0; b.beatWait = 0; b.wayYaw = null; b.fireCD = 0.4 + rand() * 0.4; b.burst = 0; b.trig = 0; b.swapT = 0.3; b.track = 0; b.meleeCD = 0; b.shotsAt = 0; b.moveKind = "run";
     b.crouch = false; b._hitH = 1; b.nx = 0; b.ny = 0; b.jKey = ""; b.jT = 9; b.sprinting = false; b.want = "low";
     const A = b.A; A.yaw = b.group.rotation.y; A.pitch = 0; A.vy = A.vp = A.ky = A.kp = A.fy = A.fp = A.ty = A.tp = 0; A.st = A.sd = 1; A.wait = 0; A.lwy = A.yaw; A.lwp = 0; A.err = 9;
-    if (b.char) { b.char.slidePose = false; b.char.airPose = null; b.char.fightStance = false; if (b.char.soldier) { b.char.soldier.carry = null; b.char.soldier.stance = "stand"; b.char.soldier.cover = null; } }
+    if (b.char) { b.char.fightStance = false; if (b.char.soldier) { b.char.soldier.carry = null; b.char.soldier.stance = "stand"; b.char.soldier.cover = null; } }
   }
 
   /* ==== 2. SENSES =========================================================== */
@@ -411,18 +411,19 @@
       allowTop: false, cars: false, npc: true, running: true, sprinting: spd > 4 });
     return !!(ok && T.step(b, b.char, dt, true));
   }
-  function jump(b, h) { if (b.hop || b.slide || b._traversal || b.char.landPose) return; b.hop = { t: 0, T: 0.4 + h * 0.35, h: h }; ST.hop++; }
+  function jump(b, h) { if (b.hop || b.slide || b.rollT > 0 || b._traversal || b.char.landPose) return; b.hop = { t: -0.1, T: 0.4 + h * 0.35, h: h }; ST.hop++; }
   function skid(b) {
-    if (b.hop || b.slide || b._traversal || b.speed < 3.8) return false;
+    if (b.hop || b.slide || b.rollT > 0 || b._traversal || b.speed < 3.8) return false;
     const m = MV.motor(b), l = Math.hypot(m.vx || 0, m.vz || 0);
     if (l < 3) return false;
-    b.slide = { t: 0, T: 0.62, vx: m.vx / l * 6.2, vz: m.vz / l * 6.2 }; ST.slide++;
+    b.slide = { t: 0, T: 0.7, vx: m.vx / l * 6.2, vz: m.vz / l * 6.2 }; ST.slide++;
     if (nearEar(b, 26)) CBZ.sfxAt("whoosh", b.pos.x, b.pos.z, { volume: 0.4, force: true, ghost: true });
     return true;
   }
+  const ROLL = 0.76;
   function roll(b) {
-    if (b.hop || b.slide || b._traversal || b.char.landPose || b.speed < 3) return false;
-    b.char.landPose = { t: 0, dur: 0.62, hard: 0.5, roll: true }; b.rollT = 0.62; ST.roll++;
+    if (b.hop || b.slide || b.rollT > 0 || b._traversal || b.char.landPose || b.speed < 3) return false;
+    b.rollT = ROLL; b.rollS = rand() < 0.5 ? 1 : -1; ST.roll++;
     if (nearEar(b, 26)) CBZ.sfxAt("whoosh", b.pos.x, b.pos.z, { volume: 0.45, force: true, ghost: true });
     return true;
   }
@@ -773,7 +774,7 @@
         const a = p.yaw + Math.sin(clock * 0.45 + b.side) * 0.75;
         b.lx = b.pos.x + Math.sin(a) * 12; b.lz = b.pos.z + Math.cos(a) * 12;
         // sitting still is work: he wipes his face, looks the gun over
-        if (!b.beat && rand() < 0.014) beat(b, rand() < 0.5 ? "wipe" : "check");
+        if (!b.beat && rand() < 0.014) beat(b, rand() < 0.5 ? "loose" : "check");
         if (b.w && b.mag < cap && !b.rl && b.lostT > 3) reload(b);
         if (b.postT <= 0) { b.post = null; b.plan = "roam"; }
       } else { go(b, p.x, p.z, S.pace > 0.5 ? "run" : "walk"); b.gun = "low"; if (b.gx == null) b.post = null; }
@@ -902,7 +903,7 @@
     if (b.react > 0) { if (b.foeSeen) b.react -= dt; return; }
     const d = Math.hypot(foe.pos.x - b.pos.x, foe.pos.z - b.pos.z), S = b.sty, w = b.w;
     if (b.foeSeen && d < 1.75 && (!w || ((S.bash > 0.3 || b.mag <= 0 || b.rl || d < 1) && !b.hop))) { swing(b, foe, !w); return; }
-    if (!w || b.rl || b.mag <= 0 || b.swapT > 0 || b.fireCD > 0 || clock < b.hush || b.upT < (RISE[w.id] || 0.22) || (near && !b.armsUp) || (b.char.landPose && b.char.landPose.roll) || b._traversal) { if (b.mag <= 0) b.burst = 0; b.trig = 0; return; }
+    if (!w || b.rl || b.mag <= 0 || b.swapT > 0 || b.fireCD > 0 || clock < b.hush || b.upT < (RISE[w.id] || 0.22) || (near && !b.armsUp) || b.rollT > 0 || b._traversal) { if (b.mag <= 0) b.burst = 0; b.trig = 0; return; }
     if (hidden(foe) && !foe.dead) { b.burst = 0; return; }
     // too far for this gun: a careful man saves it, a frightened one does not
     const far = C.playOf(C.rungAt(b.rung)).band[1] * (1.5 + 1.8 * (1 - S.pull) + (S.nerve < 0.3 ? 1 : 0));
@@ -1179,7 +1180,7 @@
     if (p && p.userData.pump && p.userData.pumpBaseZ != null) { p.userData.pump.position.z = p.userData.pumpBaseZ; p.userData._pumpDz = 0; }
   }
   /* small things people do, laid over the hold: [neck down, neck turn] and the left arm */
-  const BEAT = { look: 0.95, nod: 0.75, fist: 1.15, beckon: 1.25, check: 0.7, wipe: 1.1 };
+  const BEAT = { look: 0.95, nod: 0.75, fist: 1.15, beckon: 1.25, check: 0.7, loose: 1.3 };
   function beat(b, k) { b.beat = { k: k, t: 0, dur: BEAT[k] || 0.8 }; }
   function beatPose(b, ch, dt) {
     const B = b.beat; if (!B) return 0;
@@ -1190,8 +1191,12 @@
     if (B.k === "check") return 0.34 * e;
     if (B.k === "nod") return (0.1 + 0.26 * Math.max(0, Math.sin(u * PI * 4))) * e;
     if (B.k === "fist") { const s = Math.max(0, Math.sin(u * PI * 5 - 0.6)); armTo(-1.75 - 0.45 * s, 0.1, 0.35, -1.75 + 0.55 * s); if (ch.setHandPose) ch.setHandPose("l", "grip"); return -0.1 * e; }
-    if (B.k === "beckon") { const s = 0.5 + 0.5 * Math.sin(u * PI * 6); armTo(-1.35, 0.05, 0.22, -0.55 - 1.15 * s); if (ch.setHandPose) ch.setHandPose("l", "relaxed"); return -0.06 * e; }
-    if (B.k === "wipe") { armTo(-2.15, -0.35, -0.1, -2.05); return 0.12 * e; }
+    if (B.k === "beckon") { const s = 0.5 + 0.5 * Math.sin(u * PI * 6); armTo(-0.98, -0.08, 0.34, -0.42 - 0.95 * s); if (ch.setHandPose) ch.setHandPose("l", "relaxed"); return -0.06 * e; }
+    if (B.k === "loose") {                            // rolls his neck out, one side then the other, and shakes the free hand
+      b.neckZ = 0.3 * Math.sin(u * TAU) * e;
+      if (!(b._weaponProp && CBZ.gunHold && CBZ.gunHold.isLong(b._weaponProp))) armTo(-0.1, 0, 0.2 + 0.09 * Math.sin(u * 34), -0.3 + 0.12 * Math.sin(u * 34 + 1));
+      return 0.1 * e;
+    }
     return 0;
   }
   /* PUTTING ONE AWAY AND DRAWING THE NEXT. The gun hand goes down behind the
@@ -1227,12 +1232,13 @@
     const ch = b.char, S = ch.soldier, GH = CBZ.gunHold, V = CBZ.verbs;
     const prop = b.draw && !b.draw.done ? b._weaponProp : b.w ? b._weaponProp : null, hr = ch.hitReact, armHit = hr && hr.on && hr.kind === "arm" ? hr.side : "";
     const striking = ch.punchT > 0 || ch.kickT > 0 || !!(V && V.strikeOf && V.strikeOf(b));
-    const own = ch.slidePose || (ch.landPose && ch.landPose.roll) || b._traversal || b.down === 2 || striking || armHit === "R";
+    const tuck = b.rollT > 0 || !!b.slide, own = b._traversal || b.down === 2 || striking || armHit === "R";
     const long = prop && GH && GH.isLong(prop), id = prop && prop.userData.weaponId;
     let key, dur = 0.2;
     if (own || !prop || !prop.visible || !GH || !ch.sockets) { key = b.draw && !own ? "draw" : "own"; dur = 0.13; }
     else if (b.draw) { key = "draw"; dur = 0.12; }
     else if (b.rl) key = "rl";
+    else if (b.rollT > 0 || (b.slide && b.gun !== "up")) { key = "tuck"; dur = 0.14; }
     else if (b.gun === "up") { key = "up"; dur = (RISE[id] || 0.22) * 1.15; }
     else if (long || b.alertT > 0) { key = run && b.pace === "sprint" && long ? "patrol" : "low"; dur = 0.26; }
     else { key = "free"; dur = 0.24; }
@@ -1248,6 +1254,7 @@
       b.pitchV = damp(b.pitchV || 0, key === "up" ? clamp(b.A.pitch + b.A.kp + b.A.fp + clamp(ch.body.rotation.x, -0.5, 0.5), -0.72, 0.72) : 0, 22, dt);
       if (key === "up") GH.pitchNpc(ch, prop, -b.pitchV);
       else if (key === "rl") { if (long) GH.carry(ch, prop, "high"); else GH.ready(ch, prop, true); }
+      else if (key === "tuck") { if (!long || !GH.carry(ch, prop, "high")) GH.pitchNpc(ch, prop, b.rollT > 0 ? -0.6 : 0); }        // in against his chest
       else if (key === "low" && !long) GH.pitchNpc(ch, prop, 0.55);
       else ch._aimHold = 0;
       if (key === "rl" && close) workGun(b, ch, prop, CBZ.gunReload.recipe(prop), clamp(b.rl.t / b.rl.dur, 0.001, 0.999), -1);
@@ -1268,14 +1275,84 @@
     // the butt comes back into him
     b.kick = Math.max(0, (b.kick || 0) - dt * 7 * (0.4 + (b.kick || 0)));
     if (b.kick > 0.01 && key === "up") { ch.body.rotation.x -= 0.075 * b.kick; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); }
+    if (b.beat && (b.rl || b.draw || tuck || (key === "up" && b.foeSeen))) b.beat = null;
     const down = beatPose(b, ch, dt);
     ease(b, ch, key + armHit + (b.beat && key !== "own" ? b.beat.k : ""), dur, dt);
     // the head: where he is looking, his cheek to the stock, a glance down at the work
-    if (ch.neck && !striking && b.down < 2 && !(ch.landPose && ch.landPose.roll) && !(hr && hr.on && hr.kind === "snap") && !(ch.dodgeT > 0)) {
+    if (ch.neck && !striking && b.down < 2 && !tuck && !(hr && hr.on && hr.kind === "snap") && !(ch.dodgeT > 0)) {
       const want = b.headYaw != null ? clamp(wrap(b.headYaw - b.group.rotation.y), -0.95, 0.95) : 0;
       b.ny = damp(b.ny, want, 9, dt); b.nx = damp(b.nx, key === "rl" ? 0.3 - 0.12 * b.sty.nerve : key === "draw" ? 0.12 : down || (key === "up" && long ? 0.07 : 0), 10, dt);
       ch.neck.rotation.y = b.ny; ch.neck.rotation.x = b.nx;
+      if (b.beat && b.beat.k === "loose") ch.neck.rotation.z = b.neckZ; else if (b.neckZ) { b.neckZ = 0; ch.neck.rotation.z = 0; }
     }
+    plant(b, ch, dt);
+  }
+  /* SLIDE, ROLL, JUMP. Laid over the gait at a weight that comes up and goes
+     down with it, so his legs never change shape in one frame. Slide: down on
+     the folded leg, the other out ahead of him, his back off the line, gun up.
+     Roll: hands and head go down and under, a ball over one shoulder, up onto
+     his feet in a crouch. Jump: a dip, both knees up, legs down for the floor. */
+  const over = (n, x, y, z, w) => { const r = n.rotation; r.set(r.x + (x - r.x) * w, r.y + (y - r.y) * w, r.z + (z - r.z) * w); };
+  const bend = (leg, x, w) => { const r = leg.userData.low.rotation; r.x += (x - r.x) * w; };
+  const sole = (leg, x, w) => { const f = leg.userData.foot; if (f) f.rotation.x += (x - f.rotation.x) * w; };
+  function acrobat(b, ch) {
+    const P = ch.parts, L = P.ll, R = P.rl, M = ch.model; if (!L || !R || !M) return;
+    b.floorK = 0;
+    if (b.rollT > 0) {
+      const u = 1 - b.rollT / ROLL, w = smooth(Math.min(u / 0.13, (1 - u) / 0.15)), turn = TAU * smooth((u - 0.05) / 0.85);
+      const ball = smooth(u / 0.3) * (1 - 0.55 * smooth((u - 0.72) / 0.28)), up = Math.sin(PI * clamp01(u)), h = 0.5;
+      M.rotation.set(turn > PI ? turn - TAU : turn, 0, 0.3 * b.rollS * up); M.position.z = -h * Math.sin(turn);
+      over(ch.body, 0.25 + 0.6 * ball, 0.22 * b.rollS * up, 0, w);
+      over(L, -0.25 - 1.45 * ball, 0, 0.1, w); bend(L, 0.35 + 1.75 * ball, w); sole(L, 0.3 * ball, w);
+      over(R, -0.15 - 1.4 * ball, 0, -0.1, w); bend(R, 0.35 + 1.6 * ball, w); sole(R, 0.3 * ball, w);
+      if (ch.neck) over(ch.neck, 0.6 * ball, 0, 0, w);
+      over(P.la, -1.15 - 0.3 * ball, -0.3, 0.12, w); bend(P.la, -1.0 - 0.5 * ball, w);
+      over(P.ra, -1.1 - 0.3 * ball, 0.3, -0.12, w); bend(P.ra, -1.0 - 0.5 * ball, w);
+      b.floorK = w; b.acro = true;
+    } else if (b.slide) {
+      const s = b.slide, w = smooth(Math.min(s.t / 0.15, (s.T - s.t) / 0.17));
+      over(ch.body, -0.3, 0.16, 0.06, w);
+      over(L, -1.24, 0, 0.1, w); bend(L, 0.1, w); sole(L, -0.25, w);
+      over(R, -1.2, 0, -0.42, w); bend(R, 2.35, w); sole(R, 0.7, w);
+      if (ch.neck) over(ch.neck, 0.2, 0, 0, w);
+      if (!b.w) { over(P.la, 0.5, 0, 0.5, w); bend(P.la, -0.2, w); over(P.ra, -0.8, 0, -0.2, w); bend(P.ra, -0.8, w); }
+      b.floorK = w; b.acro = true;
+    } else if (b.hop) {
+      const h = b.hop;
+      if (h.t < 0) { const k = Math.sin(PI * clamp01(1 + h.t / 0.1) * 0.5); over(ch.body, 0.22, 0, 0, k); over(L, -0.72, 0, 0.08, k); bend(L, 1.3, k); over(R, -0.62, 0, -0.08, k); bend(R, 1.2, k); b.floorK = k; b.acro = true; return; }
+      const u = clamp01(h.t / h.T), kn = Math.pow(Math.sin(PI * clamp01(u * 1.08)), 0.8), w = 1 - 0.4 * smooth((u - 0.8) / 0.2);
+      over(ch.body, 0.2 * kn + 0.05, 0, 0, w);
+      over(L, -0.12 - 1.0 * kn, 0, 0.08, w); bend(L, 0.25 + 1.35 * kn, w); sole(L, 0.35 * kn, w);
+      over(R, 0.12 - 0.72 * kn, 0, -0.08, w); bend(R, 0.35 + 1.45 * kn, w); sole(R, 0.45 * kn, w);
+    }
+    if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+  }
+  // whatever part of him is lowest is what is on the floor: no floating ball, no shin through the concrete
+  function plant(b, ch, dt) {
+    const M = ch.model; if (!M || !(b.acro || b.mLift)) return;
+    if (b.floorK > 0.001 && b.acro) {
+      const P = ch.parts, was = M.position.y; let low = 9;
+      M.updateWorldMatrix(true, true);
+      const at = (n, y, z, r) => { n.localToWorld(_v0.set(0, y, z)); if (_v0.y - r < low) low = _v0.y - r; };
+      for (let i = 0; i < 2; i++) {
+        const leg = i ? P.rl : P.ll, f = leg.userData.foot;
+        at(leg.userData.low, 0, 0, 0.065); if (f) { at(f, 0, -0.02, 0.085); at(f, -0.03, 0.17, 0.04); }
+        const so = ch.sockets && (i ? ch.sockets.rightHand : ch.sockets.leftHand); if (so) at(so, 0, 0, 0.05);
+      }
+      const hy = ch.hipY || 0.95; at(ch.body, hy, -0.07, 0.09); at(ch.body, hy + 0.24, -0.05, 0.12); at(ch.body, hy + 0.46, -0.03, 0.12);
+      if (ch.neck) { ch.neck.updateWorldMatrix(true, false); at(ch.neck, 0.14, 0, 0.13); }
+      b.mLift = was + (b.group.position.y - low) * b.floorK;
+      M.position.y = b.mLift;
+    } else {
+      b.mLift = damp(b.mLift || 0, 0, 14, dt); if (Math.abs(b.mLift) < 0.004) b.mLift = 0;
+      M.position.y = b.mLift; M.position.z = damp(M.position.z, 0, 14, dt); M.rotation.set(0, 0, 0);
+    }
+    if (!b.slide && !(b.rollT > 0) && !(b.hop && b.hop.t < 0)) b.acro = false;
+  }
+  function upright(b) {                              // let go of him mid-air: nothing of a roll is left on him
+    const M = b.char && b.char.model; b.slide = null; b.hop = null; b.hopY = 0; b.rollT = 0; b.floorK = 0;
+    if (M && (b.acro || b.mLift)) { M.rotation.set(0, 0, 0); M.position.y = 0; M.position.z = 0; }
+    b.acro = false; b.mLift = 0;
   }
   // the feet you can hear
   function steps(b, dt) {
@@ -1310,8 +1387,8 @@
       const s = b.slide; s.t += dt; b.group.rotation.y += clamp(wrap(Math.atan2(s.vx, s.vz) - b.group.rotation.y), -10 * dt, 10 * dt); const k = 1 - smooth(s.t / s.T) * 0.8;
       b.pos.x += s.vx * k * dt; b.pos.z += s.vz * k * dt;
       if (CBZ.collide) CBZ.collide(b.pos, 0.45, b.pos.y, b.pos.y + 0.9);
-      ch.slidePose = true; b.speed = Math.hypot(s.vx, s.vz) * k;
-      if (s.t >= s.T || !walkable(b.pos.x, b.pos.z)) { b.slide = null; ch.slidePose = false; b.stance = "crouch"; MV.reset(m, b.pos); }
+      b.speed = Math.hypot(s.vx, s.vz) * k;
+      if (s.t >= s.T || !walkable(b.pos.x, b.pos.z)) { b.slide = null; b.stance = "crouch"; MV.reset(m, b.pos); }
       return true;
     }
     let wp = steer(b, dt);
@@ -1356,16 +1433,15 @@
   function air(b, dt) {
     const h = b.hop, ch = b.char; b.hopY = 0;
     if (!h) return;
-    h.t += dt; const u = h.t / h.T;
-    if (u >= 1) { b.hop = null; ch.airPose = null; ch.landPose = { t: 0, dur: 0.17, hard: 0.12, roll: false }; if (nearEar(b, 24)) CBZ.sfxAt("step", b.pos.x, b.pos.z, { volume: 1.1, pitch: 0.75, force: true, ghost: true }); noise(b, b.pos.x, b.pos.z, 14, "footstep"); return; }
+    h.t += dt; if (h.t < 0) return;
+    const u = h.t / h.T;
+    if (u >= 1) { b.hop = null; ch.landPose = { t: 0, dur: 0.18, hard: 0.25, roll: false }; if (nearEar(b, 24)) CBZ.sfxAt("step", b.pos.x, b.pos.z, { volume: 1.1, pitch: 0.75, force: true, ghost: true }); noise(b, b.pos.x, b.pos.z, 14, "footstep"); return; }
     b.hopY = 4 * h.h * u * (1 - u);
-    const a = h.pose || (h.pose = { rise: 1, fall: 0, t: 0 }); a.t = h.t; a.rise = clamp01(1 - u * 2); a.fall = clamp01(u * 2 - 1); ch.airPose = a;
   }
   function drop(b) {                                 // something else has his body: let go of all of it
-    b.slide = null; b.hop = null; b.hopY = 0; b.rollT = 0; b.beat = null; b.burst = 0; b.armsUp = false; b.upT = 0;
+    upright(b); b.beat = null; b.burst = 0; b.armsUp = false; b.upT = 0;
     if (b.rl) { b.rl = null; }                       // a dropped magazine: he starts that again
     if (b.draw) { if (!b.draw.done && CBZ.syncActorWeapon) CBZ.syncActorWeapon(b); b.draw = null; }
-    const ch = b.char; ch.slidePose = false; ch.airPose = null; if (ch.landPose && ch.landPose.roll) ch.landPose = null;
     b.crouch = false; b._hitH = 1; b.jKey = "own"; b.speed = 0; partsHome(b);
   }
   function frame(dt) {
@@ -1401,7 +1477,7 @@
       hand(b, dt);
       // on a knee with a round in his leg he still has the gun; flat on the floor he does not
       const pv = posture(b); b.down = ch.fall && ch.fall.on ? (pv > 1 || ch.fall.phase === "getup" && ch.fall.variant !== "kneel" ? 2 : 1) : 0;
-      if (b.down && (b.slide || b.hop || b.rollT > 0)) { b.slide = null; b.hop = null; b.rollT = 0; ch.slidePose = false; ch.airPose = null; }
+      if (b.down && (b.slide || b.hop || b.rollT > 0)) upright(b);
       if (b.down === 2) { b.burst = 0; if (b.rl) { b.rl = null; partsHome(b); } }
       air(b, dt);
       if (b.rollT > 0) b.rollT -= dt;
@@ -1416,7 +1492,7 @@
       // out of sight his rig is only run while something on it is still timing him: a fall, a landing
       const rig = near || (ch.fall && ch.fall.on);
       if (!rig && ch.landPose && (ch.landPose.t += dt) >= ch.landPose.dur) ch.landPose = null;
-      if (walked && rig) { if (CBZ.animChar) CBZ.animChar(ch, b.speed, dt); body(b, dt, b.speed > 3, d2 < 1500); }
+      if (walked && rig) { if (CBZ.animChar) CBZ.animChar(ch, b.slide ? 0 : b.speed, dt); if (b.hop || b.slide || b.rollT > 0) acrobat(b, ch); body(b, dt, b.speed > 3, d2 < 1500); }
       if (!b.w && b.foeSeen && b.foe) fend(b, b.foe, Math.hypot(b.foe.pos.x - b.pos.x, b.foe.pos.z - b.pos.z));
       finger(b, dt, near);
     }
@@ -1428,7 +1504,7 @@
     b.beatX = victim.pos.x; b.beatZ = victim.pos.z; b.burst = 0;
     if (b.foe === victim) { b.foeSeen = false; b.lostT = 0.3; }
     const S = b.sty, q = rand();
-    b.beatNext = q < S.show * 0.8 ? (rand() < 0.55 ? "fist" : "beckon") : q < 0.45 + S.show * 0.4 ? "nod" : S.nerve < 0.3 ? "wipe" : "look";
+    b.beatNext = q < S.show * 0.8 ? (rand() < 0.55 ? "fist" : "beckon") : q < 0.45 + S.show * 0.4 ? "nod" : S.nerve < 0.3 ? "loose" : "look";
     b.beatWait = 0.3 + rand() * 0.35;
     if (CBZ.faceMood) CBZ.faceMood(b.char, S.show > 0.5 ? "smile" : S.nerve < 0.3 ? "fear" : "hard", 1, 2200);
     if (b.post && rand() < 0.5) b.post = null;       // they know where he is now
