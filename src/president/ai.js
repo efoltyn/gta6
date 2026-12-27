@@ -110,7 +110,7 @@
       if (!o.alive || o.id === c.id) continue;
       const theirs = o.tariffs[c.id], mine = c.tariffs[o.id], rel = S.rel[c.id][o.id];
       let hit = 0, hg = null; if (theirs) for (const g in theirs) if (theirs[g] > hit) { hit = theirs[g]; hg = g; }
-      if (hit && !mine && L.prot > 0.3 && once(S, c, "ret" + o.id, 90) && once(S, c, "retAny", 40)) act({ type: "tariff", t: o.id, good: PW.topImport(S, c, o.id), v: Math.max(0.1, hit) });
+      if (hit && !mine && L.prot > 0.3 && o.gdp > c.gdp * 0.01 && once(S, c, "ret" + o.id, 90) && once(S, c, "retAny", 40)) act({ type: "tariff", t: o.id, good: PW.topImport(S, c, o.id), v: Math.max(0.1, hit) });
       if (!hit && mine && L.prot < 0.6 && rel > 25 && once(S, c, "lift" + o.id, 180)) for (const g in Object.assign({}, mine)) act({ type: "tariff", t: o.id, good: g, v: 0 });
       if (L.prot > 0.75 && !mine && rel < 5 && S.flow) {
         const g = PW.topImport(S, c, o.id), gi = PW.GI[g], f = S.flow[gi][c.id][o.id];

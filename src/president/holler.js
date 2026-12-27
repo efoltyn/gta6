@@ -44,7 +44,7 @@
   function cap1(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   function cname(S, id) { const c = S.c[id]; return c ? c.name : "?"; }
   // in a sentence somebody says out loud
-  function the(S, id) { const n = cname(S, id); return /^(United|Netherlands|Philippines|Gambia|Bahamas|Maldives|Comoros|Seychelles|Solomon|Marshall|Central African|Dominican Rep|DR Congo|Republic|Vatican)/.test(n) ? "the " + n : n; }
+  function the(S, id) { const n = cname(S, id); return /^(United|Netherlands|Philippines|Gambia|Bahamas|Maldives|Comoros|Seychelles|Solomon|Marshall|Central African|Dominican Rep|DR Congo|Republic)/.test(n) ? "the " + n : n; }
   function s_(n) { return n + (/s$/.test(n) ? "'" : "'s"); }
   function surname(n) { const a = String(n || "").split(" "); return a[a.length - 1]; }
   function leader(S, id) { const c = S.c[id]; return c ? c.leader.name : "?"; }
@@ -170,7 +170,7 @@
       return cap1(printed(S, a, e.c, e.t)) + (b ? ", " + printed(S, b, e.c, e.t) : "") + ".";
     },
     breach: function (S, e) { return N(S, e) + " breaks " + (PACT[e.what] ? PACT[e.what](S, e) : "its word to ") + the(S, e.t) + "."; },
-    elsewhere: function (S, e, me) { return e.u === me ? "Turned down here, " + the(S, e.c) + " signs with " + the(S, e.t) + "." : N(S, e) + " signs with " + Tn(S, e) + "."; },
+    elsewhere: function (S, e, me) { return e.u === me ? "Turned down here, " + the(S, e.c) + " signs with " + the(S, e.t) + "." : ""; },        // (to everybody else it is the accord itself)
     base: function (S, e) { return cap1(s_(Tn(S, e))) + " troops to be based in " + the(S, e.c) + "."; },
     freeze: function (S, e) { return N(S, e) + " agrees to stop its nuclear program."; },
     ceded: function (S, e) { return N(S, e) + " hands " + pname(S, e.p) + " to " + Tn(S, e) + "."; },

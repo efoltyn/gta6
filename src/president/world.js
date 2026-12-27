@@ -896,6 +896,9 @@
       c.budget[k] = Math.abs(d) <= step ? c.law[k] : +(c.budget[k] + Math.sign(d) * step).toFixed(4);
     }
   }
+  // the rate a careful governor would set: his country's own habit, prices, and slack
+  // (he looks through part of a dear winter, and none of a runaway)
+  function ruleRate(c) { return clamp(3 + 0.8 * Math.min(8, c.infl - 2) + 1.05 * Math.max(0, c.infl - 10) + 50 * c.gap + (c.rate0 || 0), 0, 60); }
   function economyDay(S, c) {
     spendDay(c);
     const fillE = (c.fill[GI.fuel] * 0.6 + c.fill[GI.gas] * 0.4);
@@ -948,10 +951,15 @@
     let target = 0.004 * (def - 2) - 0.004 * real - Math.min(0.05, Math.max(0, c.infl - 25) * 0.0006)
       - 0.22 * (1 - fillE) - 0.18 * (1 - fillF) - 0.06 * (1 - fillC)
       - (c.sanctionHit || 0) - (c.war.length ? 0.01 + occ * 0.3 : 0)
-      - c.unrest / 900 - crisisCut * 0.3 - (c.defaulted > 0 ? 0.05 * c.defaulted : 0)
+      - Math.max(0, c.unrest - 20) / 1300 - crisisCut * 0.3 - (c.defaulted > 0 ? 0.05 * c.defaulted : 0)
       - S.fear * 0.03 - (c.tax > 38 ? (c.tax - 38) * 0.002 : 0)
       - (c.shut || 0) * 0.09 - (c.sick || 0) * 0.5 - (c.strike ? 0.012 : 0) - (c.draft || 0) * 0.008;
-    target = clamp(target, -0.3, 0.06);
+    // what was already true on the first morning (a deficit, a war, a tax rate)
+    // is in that morning's numbers: only what changes after it moves output,
+    // and the first morning is forgotten over years
+    if (c.gap0 == null) c.gap0 = +(-target).toFixed(5);
+    c.gap0 *= 0.9992;
+    target = clamp(target + c.gap0, -0.3, 0.06);
     c.gap += (target - c.gap) * 0.02;
     let gStar = 0.008 + c.budget.research * 0.0035 + c.budget.infra * 0.0022 + c.budget.industry * 0.0015 + (c.budget.welfare - 12) * 0.0004
       - Math.max(0, c.tax - 32) * 0.0006 - (c.freedom < 45 ? (45 - c.freedom) * 0.0001 : 0) - (c.war.length ? 0.01 : 0);
@@ -962,7 +970,8 @@
     const cityF = totPop > 0 ? 1 - lostPop / totPop : 1;
     const svc = c.svc0 * c.prod * (1 + c.gap) * cityF;
     const gdpNew = Math.max(c.gdp0 * 0.05, svc + goodsVA(S, c));   // (the Vatican's economy is not a billion dollars)
-    c.growth = (gdpNew / Math.max(0.02, c.gdp) - 1) * 365;
+    // growth as it is reported: the last few months at a yearly rate, not one day's trading
+    { const g1 = clamp((gdpNew / Math.max(0.02, c.gdp) - 1) * 365, -4, 4); c.growth = c.growth == null ? gStar : +(c.growth + (g1 - c.growth) * 0.012).toFixed(5); }
     c.gdp = gdpNew;
     // factories capacity grows with industry spend
     // investment follows prices: a high price builds plants and sinks wells,
@@ -980,12 +989,15 @@
     let utilAvg = 0, utilN = 0;
     MADE.forEach(function (id) { utilAvg += c.util[GI[id]]; utilN++; });
     utilAvg /= Math.max(1, utilN);
-    const uT = clamp(5.2 - c.gap * 55 + (0.9 - utilAvg) * 10 - (c.war.length ? 1 : 0) + (c.crisis ? 2 : 0), 1.5, 45);
+    let uT = 5.2 - c.gap * 55 + (0.9 - utilAvg) * 10 - (c.war.length ? 1 : 0) + (c.crisis ? 2 : 0);
+    if (c.u0 == null) c.u0 = +(c.u - uT).toFixed(4);          // (a third of South Africa was out of work long before you came)
+    c.u0 *= 0.9996;
+    uT = clamp(uT + c.u0, 1.5, 45);
     c.u += (uT - c.u) * 0.02;
     const def3 = Math.max(0, def - 3);
     // inflation a country walked in with (Argentina, Turkey, Iran) fades over years, not days
     c.inflBias = (c.inflBias || 0) * 0.9985;
-    c.core *= 1 + (0.02 + (c.inflBias || 0) + 0.45 * c.gap + 0.004 * def3 - 0.0035 * real + (c.defaulted > 0 ? 0.08 * c.defaulted : 0)
+    c.core *= 1 + (0.02 + (c.inflBias || 0) + (c.gap < 0 ? 0.2 : 0.45) * c.gap + 0.004 * def3 - 0.0035 * real + (c.defaulted > 0 ? 0.08 * c.defaulted : 0)
       + c.print * 0.009 + (1 - c.cbIndep) * 0.012 + Math.max(0, 1 - c.fx) * 0.04) / 365;
     c.cpi = c.core * (0.62 + 0.38 * goodsIndex(c) / c.gi0);
     if (S.day % 30 === 0) { c.cpiHist.push(+c.cpi.toFixed(3)); if (c.cpiHist.length > 13) c.cpiHist.shift(); }
@@ -999,7 +1011,9 @@
     }
     c.infl = clamp(fin(c.infl, 2), -30, 400);
     // ---- the central bank
-    const taylor = clamp(1 + c.infl + 0.5 * (c.infl - 2) + 50 * c.gap, 0, 40);
+    if (c.rate0 == null) c.rate0 = +(c.rate - ruleRate(c)).toFixed(3);
+    c.rate0 *= 0.998;
+    const taylor = ruleRate(c);
     // an independent governor leans against the press; a puppet does not
     const want = taylor + c.print * 0.6 * c.cbIndep;
     if (c.rateHold > 0) c.rateHold--;
@@ -2045,7 +2059,7 @@
   const API = {
     use: use, later: later, hook: hook,
     _: { clamp: clamp, fin: fin, rnd: rnd, rel: rel, logEv: logEv, addMatter: addMatter, startWar: startWar, makePeace: makePeace, callToArms: callToArms, capitulate: capitulate,
-      fall: fall, newMinister: newMinister, obey: obey, setCtl: setCtl, transfer: transfer, personName: personName, hashStr: hashStr, blueWater: blueWater, landingFor: landingFor,
+      fall: fall, newMinister: newMinister, obey: obey, setCtl: setCtl, transfer: transfer, personName: personName, hashStr: hashStr, ruleRate: ruleRate, blueWater: blueWater, landingFor: landingFor,
       milBn: milBn, checkAlive: checkAlive, bailout: bailout, accept: accept, sourceOf: sourceOf, worldReacts: worldReacts, plotFound: plotFound, airStrike: airStrike, coupAttempt: coupAttempt, doDefault: doDefault, toTake: toTake, divTarget: divTarget, pick: pick, goodsIndex: goodsIndex, spendPct: spendPct },
     loanSize: loanSize, create: create, geo: geo, step: step, apply: apply, clone: clone, view: view, date: date,
     tradeFlow: tradeFlow, worldPrice: worldPrice, front: front, checksum: checksum,

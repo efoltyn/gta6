@@ -126,6 +126,11 @@
     V[12] = c.rally + H.pride * 0.2;
     return V;
   }
+  // the same facts for the page that explains them: [{ k, v }] in points of approval, the heaviest first
+  function facts(S, c) {
+    const F = comps(S, c, PW.occupiedShare(S, c), shortOf(c));
+    return FACTS.map(function (k, i) { return { k: k, v: +F[i].toFixed(1) }; }).filter(function (f) { return Math.abs(f.v) >= 0.5; }).sort(function (a, b) { return Math.abs(b.v) - Math.abs(a.v); });
+  }
   function shortOf(c) { return (1 - c.fill[GI.food]) * 1.2 + (1 - c.fill[GI.fuel]) * 0.8 + (1 - c.fill[GI.gas]) * 0.4; }
 
   function peopleSay(S, c) {
@@ -156,7 +161,8 @@
     // ---- the street: what they will not put up with, minus what holds them down
     const sec = c.budget.security, uN = Math.max(5, Math.min(30, c.uHab));
     let worst = 100; for (let i = 0; i < NGR; i++) worst = Math.min(worst, c.grp[i]);
-    let U = 6 + Math.max(0, c.u - uN) * 2 + Math.max(0, 50 - c.approval) * 1.25 + shortages * 30 + c.anger - sec * 4 + Math.max(0, 40 - c.freedom) * (sec < 2 ? 0.35 : 0.1)
+    // (where they can vote him out, most of them wait for the day)
+    let U = 6 + Math.max(0, c.u - uN) * 2 + Math.max(0, 50 - c.approval) * (c.elections && c.freedom > 45 ? 0.6 : 1.25) + shortages * 30 + c.anger - sec * 4 + Math.max(0, 40 - c.freedom) * (sec < 2 ? 0.35 : 0.1)
       + c.heat.crackdown * 0.3 + c.heat.prices * 0.3 + c.heat.scandal * 0.15 + Math.max(0, 18 - worst) * 0.5;
     if (c.martial) U = Math.min(U, 25);
     c.unrest += (clamp(U, 0, 100) - c.unrest) * 0.03;
@@ -313,7 +319,7 @@
     if (parl(c) && c.nextElection - S.day > 60) {
       const p = clamp((33 - c.approval) * 0.0022 * (1 + c.scandal / 15) * (L.g < 50 ? 1.6 : 0.8), 0, 0.06);
       if (p > 0 && rnd(S) < p) {
-        if (!human(c)) { if (rnd(S) < 0.4) { X.fall(S, c, "confidence"); return true; } return false; }
+        if (!human(c)) { if (rnd(S) < 0.7) { X.fall(S, c, "confidence"); return true; } return false; }
         ask(S, c, "confidence", "aide", { yes: Math.round(standing(c)), house: house(S, c) }, [{ label: "Face the vote", act: { type: "faceVote" } }, { label: "Call an election", act: { type: "snap" } }], 9, { critical: true, gap: 200, lapse: 0 });
       }
     } else if (!parl(c) && human(c) && c.scandal > 17 && L.g < 60) {
@@ -466,6 +472,9 @@
     L.g = Math.round(clamp(L.g + d, 22, 68)); L.m = Math.round(clamp(L.m, 4, 100 - L.g - 12));
     if (human(c)) logEv(S, c.id, "midterm", { d: L.g - was, g: L.g });
   }
+  const RECORD = { war: 1, peace: 1, crackdown: 1, martial: 1, postponed: 1, cancelled: 1, restored: 1, echo: 1, expose: 1, kept: 1, broken: 1, voted: 1, accord: 1, breach: 1, convoy: 1, relief: 1, noRelief: 1, disaster: 1, reelected: 1, defiedCourt: 1, backedDown: 1, defiant: 1, bankFired: 1, gate: 1, shut: 1, midterm: 1,
+    strikeOver: 1, overridden: 1, "default": 1, crisis: 1, armed: 1, escort: 1, sentAid: 1, draft: 1, annexed: 1, nuke: 1, program: 1, freeze: 1, ceded: 1, abandon: 1, allied: 1, survivedVote: 1, acquitted: 1, snap: 1, bailout: 1 };
+  const ONUS = { war: 1, peace: 1, accord: 1, breach: 1, allied: 1 };
   PW.ECHO = PW.ECHO || {};
   PW.ECHO.favor = function (S, c, e) { ask(S, c, "favor", "treasury", { name: e.name, of: e.of }, [{ label: "Do it", act: { type: "favor", v: 1, name: e.name, of: e.of } }, { label: "He gets nothing", act: { type: "favor", v: 0, name: e.name, of: e.of } }], 18, { critical: true, lapse: 1 }); };
 
@@ -489,7 +498,7 @@
     if (c.yld - Math.max(0, Math.min(c.infl, c.inflHab || 0) - 3) > 7 || c.crisis) ask(S, c, "yields", "treasury", { y: +c.yld.toFixed(1), crisis: c.crisis > 0, debt: +(PW.debtRatio(c) * 100).toFixed(0) },
       wayOut(S, c).concat(c.crisis ? [O("Default", { type: "default" })] : []), 30, { gap: 75, pri: 2 });
     // the central bank wants to move
-    const taylor = 1 + c.infl + 0.5 * (c.infl - 2) + 50 * c.gap;
+    const taylor = X.ruleRate(c);
     if (Math.abs(taylor - c.rate) > 2.5 && c.rateHold <= 0) {
       const up = taylor > c.rate;
       ask(S, c, "rates", "bank", { up: up, infl: +c.infl.toFixed(1), rate: +c.rate.toFixed(2) }, [O(up ? "Let him raise" : "Let him cut", { type: "rate", v: +(c.rate + (up ? 1.5 : -1.5)).toFixed(2), free: 1 }), O("Hold rates", { type: "rate", v: +c.rate.toFixed(2) })], 20, { gap: 110 });
@@ -566,7 +575,13 @@
     country: countryDay,
     contest: contest,
     fallen: function (S, c) {
-      c.grp = null; c.apprBias = null; c.leg = null; c.camp = null; c.count = null; c.case = null; c.strike = null; c.votes = []; c.oaths = []; c.sec = []; c.defied = 0; c.intel = [];
+      c.grp = null; c.apprBias = null; c.leg = null; c.camp = null; c.count = null; c.case = null; c.strike = null; c.votes = []; c.oaths = []; c.sec = []; c.rec = []; c.defied = 0; c.intel = [];
+    },
+    // THE RECORD: what he did and what came of it, kept for as long as he is there (the log forgets after a season)
+    heard: function (S, e) {
+      const put = function (c) { if (!c || !human(c)) return; (c.rec || (c.rec = [])).push(e); if (c.rec.length > 46) c.rec.splice(0, c.rec.length - 46); };
+      if (e.c >= 0 && RECORD[e.k] && !(e.k === "disaster" && !(e.dead > 60)) && !e.in) put(S.c[e.c]);
+      if (e.t != null && e.t >= 0 && e.t !== e.c && ONUS[e.k]) put(S.c[e.t]);
     },
     began: function (S, a) { for (const o of S.c[a].oaths || []) if (o.k === "peace") o.war = 1; },
     acts: {
@@ -655,9 +670,13 @@
         if (a.v) { c.debt += c.gdp * 0.001; feel(S, c, { biz: 4, poor: -3 }); if (s) s.w = +(s.w + 4).toFixed(1); return { ok: true }; }
         if (s && rnd(S) < 0.7) publish(S, c, s, 1); return { ok: true };        // he had kept the receipts too
       },
+      // he goes there himself: the place feels it, and in a campaign so does the count
       stump: function (S, c, T, a) {
-        const p = S.p[a.p | 0]; if (!p || !c.camp) return { ok: false, why: "gone" };
-        p.neg = Math.max(-8, (p.neg || 0) - 9); c.camp.mom += 1.4 + Math.min(1.2, p.pop / Math.max(1, c.pop) * 6); logEv(S, c.id, "stump", { p: p.id });
+        const p = S.p[a.p | 0]; if (!p || p.ctl !== c.id) return { ok: false, why: "gone" };
+        if (c.memo.road != null && S.day - c.memo.road < 9) return { ok: false, why: "soon" };
+        c.memo.road = S.day; p.neg = Math.max(-8, +((p.neg || 0) - 9).toFixed(2)); feel(S, c, { work: 0.6, farm: 0.6 });
+        if (c.camp) c.camp.mom += 1.4 + Math.min(1.2, p.pop / Math.max(1, c.pop) * 6);
+        logEv(S, c.id, "stump", { p: p.id });
         return { ok: true };
       },
       debate: function (S, c, T, a) {
@@ -692,6 +711,6 @@
       },
     },
   });
-  PW.GROUPS = GROUPS; PW.feel = feel; PW.voteShare = voteShare; PW.whip = whip; PW.regions = regions; PW.secret = secret; PW.contest = contest; PW.pledge = pledge; PW.house = house; PW.room = room; PW.isParl = parl;
+  PW.GROUPS = GROUPS; PW.facts = facts; PW.feel = feel; PW.voteShare = voteShare; PW.whip = whip; PW.regions = regions; PW.secret = secret; PW.contest = contest; PW.pledge = pledge; PW.house = house; PW.room = room; PW.isParl = parl;
   if (typeof module !== "undefined" && module.exports) module.exports = PW;
 })(typeof globalThis !== "undefined" ? globalThis : this);
