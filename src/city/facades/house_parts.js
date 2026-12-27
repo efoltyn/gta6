@@ -388,6 +388,16 @@
       if (!ctx.fix) return;
       const p = H.pt(f, t, o); ctx.fix(kind, p.x, y, p.z, f.horiz ? 0 : f.out, f.horiz ? f.out : 0, q);
     };
+    // the lantern of a porch whose ceiling is at yC: twice the size under a ceiling two storeys up, its foot 3 m over the porch floor there, a head's height at least
+    H.lantern = function (yC) {
+      const s = clamp((yC - H.DECK) / 3, 0.85, 1.9), foot = H.DECK + (yC - H.DECK > 4 ? 3 : 2.2);
+      return { s: s, drop: Math.max(0.12, yC - foot - 0.55 * s) };
+    };
+    // a piece of face f (out to o) that a number or a lantern is not to be hung on
+    H.taken = function (f, t0, t1, y0, y1, o) {
+      if (!ctx.taken) return;
+      const a = H.pt(f, t0, 0), b = H.pt(f, t1, o); ctx.taken(Math.min(a.x, b.x), Math.max(a.x, b.x), y0, y1, Math.min(a.z, b.z), Math.max(a.z, b.z));
+    };
     H.lamp = function (f, t, y, o, r, col) {
       if (!ctx.lamp) return;
       const p = H.pt(f, t, o);
@@ -594,12 +604,20 @@
         if (H.free) mesh.poly([H.at(f, t0 - cw - x, y0 - 0.045, p), H.at(f, t1 + cw + x, y0 - 0.045, p), H.at(f, t1 + cw + x, y0 - 0.012, sk - 0.005), H.at(f, t0 - cw - x, y0 - 0.012, sk - 0.005)], [H.nrm(f)[0], 1, H.nrm(f)[2]], sc, 1.05);
       }
       if (o.apron) B(f, t0, t1, y0 - 0.42, y0 - 0.14, oA, sk + 0.018, col);
-      if (o.shut) {
-        const S = o.shut, sw = clamp((op.t1 - op.t0) * (S.w || 0.5), 0.3, 0.7);
+      H.taken(f, t0 - cw - 0.03, t1 + cw + 0.03, y0 - 0.15, y1 + 0.02 + Math.max(cw, 0.1), oB);
+      // a pair of shutters, both leaves as wide as there is wall for on the tighter side: clear of the doorcase and its number, and of the corner
+      let sw = o.shut ? clamp((op.t1 - op.t0) * (o.shut.w || 0.5), 0.3, 0.7) : 0;
+      if (sw) for (const e of [t0 - cw - 0.02, -(t1 + cw + 0.02)]) {
+        sw = Math.min(sw, e + f.span / 2 - 0.1);
+        if (f.s === H.doorSide && !H.noDoor && y0 < H.doorH && e > 0) sw = Math.min(sw, e - H.doorW / 2 - 0.42);
+      }
+      if (sw > 0.27) {
+        const S = o.shut;
         const so0 = sk + 0.005, so1 = sk + 0.045, rc = S.rail != null ? S.rail : shade(S.col, 1.22), ym = (y0 + y1) / 2;
         for (const sg of [-1, 1]) {
           const ta = sg < 0 ? t0 - cw - 0.02 - sw : t1 + cw + 0.02, tb = ta + sw;
           if (o.shutClip && !o.shutClip(ta, tb)) continue;
+          H.taken(f, ta, tb, y0, y1, so1);
           if (!H.free) {
             H.fb(f, ta, tb, y0 + 0.02, y1 - 0.02, so0, so1, S.col);
             H.fb(f, ta + 0.04, tb - 0.04, ym - 0.03, ym + 0.03, so1 - 0.005, so1 + 0.012, rc);
@@ -1477,6 +1495,7 @@
         }
         H.fb(f, -hw - cw, hw + cw, top, top + (kind === "casing" ? cw : 0.3), oA, sk + pp, col);   // head / frieze
         if (kind !== "casing") {
+          ctx.__numberY = top + 0.15;                    // (the frieze is where the house's number goes)
           H.fb(f, -hw - cw - 0.08, hw + cw + 0.08, top + 0.3, top + 0.4, oA, sk + pp + 0.1, o.cap != null ? o.cap : col);
         }
         if (kind === "ped") H.pediment(f, 0, 2 * (hw + cw + 0.08), top + 0.4, oA, sk + pp + 0.08, o.cap != null ? o.cap : col, 0.24);
@@ -1516,7 +1535,7 @@
       }
       if (o.lamp) {
         const side = o.lamp.side || 1, t = side * (hw + cw + 0.32), y = Math.min(H.doorH + 0.05, 2.1);
-        H.fix(f, o.lamp.kind || "lantern", t, y, sk);
+        H.fix(f, o.lamp.kind || "lantern", t, y, sk, { flat: sk });
       }
       if (o.step) {
         const S = o.step, sw = S.w || H.doorW + 0.7, sd = S.d || 0.4;

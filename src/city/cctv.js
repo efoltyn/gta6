@@ -1065,11 +1065,11 @@
       const p = W(C.lx + e * (C.w / 2 - 0.7), C.lz + C.d / 2 - 0.7), q = W(C.lx - e * C.w * 0.12, C.lz - C.d * 0.12);
       s.cams.push(dome(kind, "ceiling", p.x, y, p.z, 0, q.x, C.y - C.h + 0.9, q.z, tag(e < 0 ? "Pumps West" : "Pumps East", false)));
     }
-    const fy = SF.gy + SF.fy, d = st.door, c = W(SF.counter.x, SF.counter.z);
+    const fy = SF.gy + SF.fy, d = st.door;
     s.cams.push(dome(kind, "ceiling", d.x - d.nx * 0.85 - d.nz * 1.3, fy + 3.055, d.z - d.nz * 0.85 + d.nx * 1.3, 0, d.x + d.nx * 1.6, fy + 1.0, d.z + d.nz * 1.6, tag("Shop Door", false)));
-    // (over the shelves three metres before the till, at the clerk and whoever stands before him)
-    const mid = (SF.x0 + SF.x1) / 2, e = SF.counter.x > mid ? -1 : 1, m = W(SF.counter.x + e * 3.2, SF.counter.z);
-    s.cams.push(dome(kind, "ceiling", m.x, fy + 3.2, m.z, 0, c.x, fy + 1.3, c.z, tag("Till", true)));
+    // (over the clerk's shoulder: the register, whoever stands before it, the shelves behind him)
+    const e = SF.counter.x > (SF.x0 + SF.x1) / 2 ? -1 : 1, m = W(SF.counter.x - e * 1.45, SF.register.z + 0.9), c = W(SF.counter.x + e * 1.1, SF.register.z);
+    s.cams.push(dome(kind, "ceiling", m.x, fy + 3.2, m.z, 0, c.x, fy + 1.15, c.z, tag("Till", true)));
     numberCams(s);
   }
 

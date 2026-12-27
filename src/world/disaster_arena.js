@@ -887,7 +887,7 @@
        2/3); this file's faces run u = t * tx (or tz). */
     const FOP = CBZ.facadeOpenings;
     const scanO = { w: o.w, d: o.d, storeys: o.storeys, fh: o.fh, doorSide: 0,
-      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null };
+      doorHalf: o.doorHalf, tower: !!o.tower, isGlass: o.isGlass || isGlassHex, skip: o.skip || null, shut: o.shut || null };
     const found = o.stated ? o.stated : !FOP ? [] : FOP.scanSteps ? yield* FOP.scanSteps(o.recs, scanO, late) : FOP.scan(o.recs, scanO);
     for (const op of found) {
       if (late()) yield 0;
@@ -1180,6 +1180,7 @@
       fh: o.fh, wt: o.wt, doorHalf: o.doorHalf || 1.3, list: o.glassList, recs: recs, walls: o.walls,
       tower: !!o.tower, dbox: dbox, frameCol: frameCol, skip: o.winSkip || null, stated: stated,
       // the grammar's declared glass (F.glass), or a dark cool panel
+      shut: ctx.__shut || null,
       isGlass: function (c) { return (ctx.__glass && ctx.__glass.has(c >>> 0)) || isGlassHex(c); },
       sillCol: shadeHex(0xd6cfbf, 0.94 + fh * 0.1),
       sillStain: shadeHex(o.color, 0.72),
