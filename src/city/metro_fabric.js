@@ -644,7 +644,10 @@
     "    col = mix( col, gc * MF_PANE + mix( 0.04, 0.16, bl ), gAll );",
     "    mfEmit += ge * 0.3 * nl * gAll;",
     "    float litOn = mix( step( cellH, litP ), litP, blur );",
-    "    mfEmit += vec3( 1.0, 0.74, 0.42 ) * litOn * g * uMfNight * 0.8 * litK;",
+    // (a lit room at two hundred metres is a dim room behind glass, two in five by a warm lamp; the glow is what is left of it from afar)
+    "    vec3 roomC = mix( vec3( 0.07, 0.095, 0.105 ), vec3( 0.18, 0.145, 0.08 ), step( 0.68, mfH( vec3( cellH * 57.0, seed, 8.0 ) ) ) * ( 1.0 - blur ) + 0.4 * blur );",
+    "    roomC = mix( roomC, vec3( 0.8, 0.59, 0.34 ), smoothstep( 160.0, 900.0, length( vMfV ) ) );",
+    "    mfEmit += roomC * litOn * g * uMfNight * litK;",
     "  }",
     "  if ( false ) {",
     "#else",

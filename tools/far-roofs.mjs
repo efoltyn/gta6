@@ -25,7 +25,7 @@ C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeo
 const LM = []; Object.defineProperty(C, "addLandmass", { configurable: true, get: () => (f, o) => LM.push([o, f]), set() {} });
 // the town's own figures (its districts, its middle, its block) are src/config.js's, and nothing else of that file is wanted here
 { const q = globalThis.CBZ; globalThis.CBZ = {}; load("src/config.js"); const town = globalThis.CBZ.CITY, set = globalThis.CBZ.CONFIG; globalThis.CBZ = q; if (!town || !set) throw new Error("src/config.js has no CBZ.CITY or no CBZ.CONFIG"); C.CITY = town; C.CONFIG = Object.assign({}, set, C.CONFIG); }
-let plantOn = null; C.onUpdate = (at, f) => { if (at === 36.8) plantOn = f; }; C.definePrison = () => {}; C.pacer = () => () => false; C.lazyCanvasTexture = () => Object.assign(new THREE.CanvasTexture(canvas()), { _cbzRelease() {}, _cbzUse() {} }); C.camera = new THREE.PerspectiveCamera();
+C.onUpdate = () => {}; C.definePrison = () => {}; C.pacer = () => () => false; C.lazyCanvasTexture = () => Object.assign(new THREE.CanvasTexture(canvas()), { _cbzRelease() {}, _cbzUse() {} }); C.camera = new THREE.PerspectiveCamera();
 const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(FR ? ["src/systems/stairs.js", "src/systems/platforms_moving.js", "src/systems/liftcore.js", "src/world/detail_kit.js", "src/world/building_dress.js", "src/world/textures_masonry.js", "src/core/rng.js", "src/core/seed.js", "src/world/mountain_detail.js", ..."buildings_civic downtown_plan motel casino elevators roofloot airport_kit outskirts_kit citytemplates townplan furniture estates interior_programs res_plan facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),
   ..."world land flora trees hulks towns first_hour capital estate_rooms estate_south estate_west vane renner places yards realm lands seats street border dress prison life".split(" ").map((f) => "src/frontier/" + f + ".js")] : ["src/systems/stairs.js", "src/systems/platforms_moving.js", "src/systems/liftcore.js", "src/world/detail_kit.js", "src/world/building_dress.js", "src/world/textures_masonry.js", "src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/core/seed.js", "src/world/mountain_detail.js", ..."buildings_civic downtown_plan motel casino elevators roofloot airport_kit assets placement cityground houselot shopplans lodging expansion biome_farmland biome_forest biome_snow biome_desert island_military settlements streetkit townkit villagekit minicities countries worldmap outskirts_kit citytemplates townplan furniture interior_programs res_plan facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen".split(" ").map((f) => "src/city/" + f + ".js"),]);
 for (const f of [...new Set(listed)]) if (f === "src/city/facades/house_parts.js") vm.runInThisContext(stacksOf(fs.readFileSync(R + f, "utf8")), { filename: f }); else if (want.has(f) || /^src\/city\/facades\//.test(f)) load(f);
@@ -35,8 +35,7 @@ C.buildHighway = C.buildHighway || (() => ({})); C.boxGeom = C.boxGeom || ((w, h
 const jobs = [], A = { root: new THREE.Group(), lots: [], shopLots: [], homeLots: [], abandonedLots: [], elevatorLots: [], fireEscapeLots: [], roads: [], regions: [], waterBodies: [], noSpawn: [], center: { x: 0, z: -700 }, minX: -165, maxX: 165, minZ: -865, maxZ: -535, groundHeightAt: () => 0, intersections: [], frontierRoads: [], landmasses: [], streetProps: [], xLines: [], zLines: [] };
 C.city = { arena: A }; C.registerCityRegion = (a, r) => (A.regions.push(r), r); C.sliceAt = (r, f, o) => { jobs.push([o && o.name, f]); return null; };
 /* THE MIDDLE OF THE CITY, from the plan as it is now (city/downtown_plan.js, or Frontier's F.plan), as city/world.js hands it to city/buildings.js:
-   its lots, its draws of chance from the same stream (one is gone for every crossing), then the lifts and what stands on the roofs. */
-const PLANT = [];
+   its lots, its draws of chance from the same stream (one is gone for every crossing), then the lifts. */
 function downtown(P) {
   const rng = C.seedStream("world"); for (let i = P.xLines.length * P.zLines.length; i-- > 0;) rng();
   const D = Object.assign({}, A, { lots: P.lots, plan: P, rng, blocks: P.blocks, xLines: P.xLines, zLines: P.zLines, NX: P.NX, NZ: P.NZ, N: P.NZ, center: { x: P.cx, z: P.cz }, districts: C.CITY.districts || [],
@@ -45,10 +44,9 @@ function downtown(P) {
   try { C.cityBuildings(D); } catch (e) { loud("downtown", e); }
   for (const [n, f] of jobs.splice(0)) if (/^homes /.test(n)) for (const g of [].concat(f)) try { g(); } catch (e) { loud(n, e); }
   try { const r = C.cityLiftsBuild(D); if (r && r.next) while (!r.next().done); } catch (e) { loud("lifts", e); }
-  const n0 = D.root.children.length; if (plantOn) try { plantOn(.016); } catch (e) { loud("roofs", e); }
-  PLANT.push(...D.root.children.slice(n0).filter((o) => o.isInstancedMesh)); C.city.arena = was; return D;
+  C.city.arena = was; return D;
 }
-{ const P = FR ? C.frontier.plan(0, -700) : C.downtownPlan(0, -700); if (P && P.lots && P.lots.length) { const D = downtown(P); console.log("the middle: " + P.lots.length + " lots, " + D.lots.filter((l) => l.building && l.building.group).length + " houses, " + PLANT.length + " pools on their roofs"); } }
+{ const P = FR ? C.frontier.plan(0, -700) : C.downtownPlan(0, -700); if (P && P.lots && P.lots.length) { const D = downtown(P); console.log("the middle: " + P.lots.length + " lots, " + D.lots.filter((l) => l.building && l.building.group).length + " houses"); } }
 if (FR) {
   const F = C.frontier;
   // life.js reserves player plots before the street layout is dealt.
@@ -78,10 +76,9 @@ if (process.env.LIST) { console.log("LIST" + JSON.stringify(shells().map((s) => 
 A.root.updateMatrixWorld(true);
 const by = new Map(); for (const s of globalThis.__stacks) { let q = by.get(s.n); if (!q) by.set(s.n, q = []); q.push(s); }
 const out = {}, odd = []; let glazed = 0, n = 0, solids = 0, lack = 0, more = 0;
-const M4 = new THREE.Matrix4(), at = new THREE.Vector3();
-// (its tank, its units: the pools' own, measured with the house they stand on)
-const topped = (b) => { const G = new THREE.Group(); for (const o of PLANT) for (let k = 0; k < o.count; k++) { o.getMatrixAt(k, M4); at.setFromMatrixPosition(M4); if (Math.abs(at.x - b.ox) < b.w / 2 && Math.abs(at.z - b.oz) < b.d / 2 && at.y > b.h - .5) { const m = new THREE.Mesh(o.geometry, o.material); m.matrixAutoUpdate = false; m.matrix.copy(b.group.matrixWorld).invert().multiply(M4); G.add(m); } } if (G.children.length) b.group.add(G); return G; };
-shells().forEach((b, i) => { if (!b || !b.group || b.park) return; const G = topped(b), r = row(THREE, b, by.get(i)); b.group.remove(G); n++; solids += r.o.list.length; lack = Math.max(lack, r.o.lack); more = Math.max(more, r.o.more); if (r.o.lack > 3 || r.o.more > 3) odd.push((b.dressStyle || "-") + " at " + Math.round(b.ox) + "," + Math.round(b.oz) + ": lacks " + r.o.lack.toFixed(1) + ", too much " + r.o.more.toFixed(1)); const q = C.facadeOpenings && C.facadeOpenings.panes ? C.facadeOpenings.panes(b) : null; if (q) { r.row.push(q); glazed++; } out[Math.round(b.ox) + "," + Math.round(b.oz)] = r.row; });
+// (its tank and its units are no part of it: they are pools of their own, drawn as far as they are seen, world/building_dress.js. Set down here
+// as well, a tank stood on some roofs twice)
+shells().forEach((b, i) => { if (!b || !b.group || b.park) return; const r = row(THREE, b, by.get(i)); n++; solids += r.o.list.length; lack = Math.max(lack, r.o.lack); more = Math.max(more, r.o.more); if (r.o.lack > 3 || r.o.more > 3) odd.push((b.dressStyle || "-") + " at " + Math.round(b.ox) + "," + Math.round(b.oz) + ": lacks " + r.o.lack.toFixed(1) + ", too much " + r.o.more.toFixed(1)); const q = C.facadeOpenings && C.facadeOpenings.panes ? C.facadeOpenings.panes(b) : null; if (q) { r.row.push(q); glazed++; } out[Math.round(b.ox) + "," + Math.round(b.oz)] = r.row; });
 const to = FR ? "src/frontier/far_roofs.js" : "src/city/far_roofs.js";
 fs.writeFileSync(R + to, "/* Written by tools/far-roofs.mjs, which says what it is. */\n(function(C){if(C&&" + (FR ? "" : "!") + "C.FRONTIER)C.farRoofs=" + JSON.stringify(out) + ";})(window.CBZ);\n");
 console.log(n + " houses, " + glazed + " with their windows" + (threw ? " (" + threw + " threw)" : "") + ", " + solids + " solids, the worst lacks " + lack.toFixed(1) + " m2 of its outline and has " + more.toFixed(1) + " too much; " + to + ": " + Math.round(fs.statSync(R + to).size / 1024) + " KB" + (odd.length ? "\n  " + odd.join("\n  ") : ""));

@@ -405,7 +405,10 @@
       im.castShadow = !!self.cast; im.receiveShadow = true;
       im.frustumCulled = true;
       im.userData.worldSpacePool = true;      // non-empty userData: batch/localinst leave it alone
-      im.userData.drawDist = CBZ.isMobileDevice ? 220 : 380;
+      // (as far as it is a pixel and a half in the picture: a unit of 1.2 m to some 700 m, a tank to 1500. They ended at 380 m all alike, and a
+      // plane saw the white boxes and the tanks of a whole street come out of its roofs)
+      const pf = PLAIN(self.name), px = (window.innerHeight || 800) / (2 * Math.tan(30 * Math.PI / 180)) / 1.5;
+      im.userData.drawDist = CBZ.isMobileDevice ? 220 : Math.round(Math.max(380, Math.min(1500, (pf && pf.reach < 1e5 ? pf.reach : 1) * px)));
       for (let i = 0; i < recs.length; i++) {
         const r = recs[i];
         _e.set(0, r.ry, 0); _q.setFromEuler(_e);
@@ -421,7 +424,7 @@
       root.add(im);
       out.push(im);
       if (CBZ.softEdge) CBZ.softEdge(mat);
-      const plain = PLAIN(self.name); if (plain && CBZ.plainForms) CBZ.plainForms.add(im, plain);
+      if (pf && CBZ.plainForms) CBZ.plainForms.add(im, pf);
     });
   };
   /* WHAT THEY ARE FROM THE STREET, OR FROM THE NEXT ROOF (a phone: core/drawpack.js plainForms). A roof unit is 820 triangles,
