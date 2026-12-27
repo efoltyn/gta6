@@ -4940,7 +4940,6 @@
       for (const p of res.plats || []) {
         plat(bx + p[0] * c + p[1] * s, bz - p[0] * s + p[1] * c, p[2], p[3], p[4], (byaw || 0) + (p[5] || 0), null, p[6]);
       }
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
     }
     ap.placeCols = placeCols;
@@ -5208,7 +5207,7 @@
         const jb = yield* P.jetBridge.steps(F, o, root);
         if (b.group) { F.remove(b.group); b.group.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); b.group = null; }
         if (b.glassRecs && CBZ.cityGlassRelease) CBZ.cityGlassRelease(b.glassRecs);
-        for (const c of b.cols) { const k = CBZ.colliders.indexOf(c); if (k >= 0) CBZ.colliders.splice(k, 1); }
+        CBZ.colliderRemoveMany(b.cols);
         for (const p of b.plats) { const k = CBZ.platforms ? CBZ.platforms.indexOf(p) : -1; if (k >= 0) CBZ.platforms.splice(k, 1); }
         b.cols = []; b.plats = [];
         b.group = jb.group;
@@ -5219,7 +5218,6 @@
         solid(jb.rotundaCol.x, jb.rotundaCol.z, jb.rotundaCol.w, jb.rotundaCol.d, 0, jb.rotundaCol.h, 0, b.cols);
         b.jb = jb;
         b.docked = dock;
-        if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
       });
       yield* b.build.steps(!!b.gate.occupant, b.gate.parkedGroup ? doorOf(b.gate.parkedGroup) : null);
       ap.bridges.push(b);

@@ -2125,7 +2125,7 @@
     for (const k in R.p) for (const g of R.p[k]) C.put("int", k, g);
   }
 
-  function heliTemplate(variant) {
+  function* heliSteps(variant) {
     const vip = variant === "vip";
     const wheels = vip;
     const C = new Ctx("heli-" + variant);
@@ -2189,7 +2189,7 @@
     regions.push({ z0: zc1, z1: -6.52, t0: SPLIT, t1: Math.PI - SPLIT });
     regions.push({ z0: zc1, z1: -6.52, t0: Math.PI - SPLIT, t1: TAU + SPLIT, key: "belly" });
     if (exterior) {
-      skin(C, H, regions, Object.assign({ zone: [3.33, zc1] }, opts));
+      yield* skinSteps(C, H, regions, Object.assign({ zone: [3.33, zc1] }, opts)); yield;
     } else {
       for (const q of regions) {
         if (q.z0 > 3.33 || q.z1 < zc1) continue;
@@ -2222,7 +2222,7 @@
       };
       // cockpit doors: hinged at the forward edge, both sides
       for (const sd of [1, -1]) {
-        const hole = sd > 0 ? doorC : doorP;
+        yield; const hole = sd > 0 ? doorC : doorP;
         const Pd = parts();
         const win = KT.roundRect(DZ + 0.01, sd > 0 ? 0.32 : Math.PI - 0.32, 0.346, 0.326, 4, 30);
         doorLeaf(Pd, H, hole, win, opts.wall);
@@ -2241,6 +2241,7 @@
         addDoor(g, win, DZ, DDZ, theta);
         C.meta.doors[sd > 0 ? "L" : "R"] = { kind: "car", z: DZ, side: sd, skinX: hp[0], sillY: -0.45, w: 2 * DDZ, h: 1.27 };
       }
+      yield;
       {
         const Pd = parts();
         doorLeaf(Pd, H, slide, slideBay.hole, opts.wall);
@@ -2272,6 +2273,7 @@
           }
         }
       }
+      yield;
       // engine deck (doghouse), intakes, exhausts, mast
       const DH = KT.body([[1.25, 1.02, 0.02, 0.02, 0.02, 2.2], [1.05, 1.06, 0.42, 0.30, 0.20, 2.6], [0.30, 1.10, 0.62, 0.42, 0.24, 3.2],
         [-0.90, 1.10, 0.62, 0.40, 0.24, 3.2], [-1.80 - (vip ? 0.4 : 0), 1.02, 0.44, 0.28, 0.20, 2.8], [-2.40 - (vip ? 0.45 : 0), 0.90, 0.08, 0.08, 0.08, 2.2]]);
@@ -2284,6 +2286,7 @@
       C.put("all", "paint", KT.xf(new THREE.SphereGeometry(0.42, 18, 10, 0, TAU, 0, HP), 0, 1.40, 0.05, 0, 0, 0, 1, 0.55, 1.15));
       C.put("all", "dark", KT.xf(new THREE.CylinderGeometry(0.11, 0.14, HUBY - 1.40, 12), 0, (HUBY + 1.40) / 2, 0.05));
       C.put("all", "metal", KT.xf(new THREE.CylinderGeometry(0.30, 0.30, 0.06, 20), 0, 1.66, 0.05));
+      yield;
       // tail: fin, ventral fin, stabiliser with end plates, tail-rotor gearbox
       C.put("all", "accent", plate([{ o: [0, 0.78, FZ + 0.05], c: 1.05, t: 0.15 }, { o: [0, 1.35, FZ - 0.28], c: 0.82, t: 0.12 }, { o: [0, 1.92, FZ - 0.58], c: 0.56, t: 0.08 }], [0, 0, 1], [1, 0, 0]));
       C.put("all", "belly", plate([{ o: [0, 0.62, FZ + 0.1], c: 0.7, t: 0.1 }, { o: [0, 0.18, FZ - 0.12], c: 0.42, t: 0.07 }], [0, 0, 1], [1, 0, 0]));
@@ -2292,6 +2295,7 @@
       for (const s of [1, -1]) C.put("all", "accent", plate([{ o: [s * 1.13, 0.55, SZ - 0.04], c: 0.34, t: 0.04 }, { o: [s * 1.13, 0.94, SZ - 0.12], c: 0.26, t: 0.03 }], [0, 0, 1], [1, 0, 0]));
       C.put("all", "paint", KT.xf(new THREE.SphereGeometry(0.16, 14, 10), 0.07, TRY, TRZ, 0, 0, 0, 1, 1, 1.3));
       C.put("all", "metal", KT.xf(new THREE.CylinderGeometry(0.065, 0.065, 0.18, 10), 0.225, TRY, TRZ, 0, 0, HP));
+      yield;
       // landing gear: skids or the VIP's wheels in sponsons
       if (!wheels) {
         const SY = -1.02, SX = 1.02;
@@ -2315,6 +2319,7 @@
         }
         leg({ id: "N", x: 0, z: 2.55, top: -0.32, r: 0.19, w: 0.12, n: 2, track: 0.2, axis: "x", up: -1.5, strutR: 0.05 });
       }
+      yield;
       // role equipment
       if (variant === "police") {
         // searchlight on the starboard skid mount + a stabilised camera ball under the chin
@@ -2337,8 +2342,9 @@
         C.put("near", "dark", KT.tube([[-1.29, 0.90, 0.1], [-1.29, 0.67, 0.1], [-1.34, 0.65, 0.1], [-1.36, 0.70, 0.1]], 0.017, 9, 6));
       }
     }
+    yield;
     if (_tierMode !== "ext") {
-      helicopterCabin(C, H, variant, zc1, pax);
+      helicopterCabin(C, H, variant, zc1, pax); yield;
       // overhead console between the pilots, under the roof behind the windscreen
       C.put("int", "panel", KT.xf(KT.rbox(0.34, 0.07, 0.55, 0.02, 1), 0, 1.03, 1.75));
       for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) C.put("int", "shell", KT.xf(new THREE.BoxGeometry(0.035, 0.02, 0.04), -0.105 + c * 0.07, 0.99, 1.9 - r * 0.15));
@@ -2395,6 +2401,7 @@
         }
       }
       for (const kk in D.p) for (const g of D.p[kk]) C.put("deck", kk, g);
+      yield;
     }
     if (exterior) {
       // rotor: two bars 90 degrees apart (four blades), tail rotor on the port side
@@ -2429,7 +2436,7 @@
         g.position.set(0, HUBY, 0.05);
         return g;
       };
-      const r1 = bar("af:rotor:0", true), r2 = bar("af:rotor:1", false);
+      yield; const r1 = bar("af:rotor:0", true); yield; const r2 = bar("af:rotor:1", false);
       r2.rotation.y = HP;
       const disc = new THREE.Mesh(new THREE.CircleGeometry(Rr, 48), mats().paint);
       disc.rotation.x = -HP; disc.position.set(0, HUBY, 0.05); disc.name = "af:rotorDisc"; disc.userData.mk = "blur";
@@ -2451,7 +2458,8 @@
         land: [[0.19, -0.60, 2.41], [-0.19, -0.60, 2.41]],
       });
     }
-    const out = C.finish();
+    yield;
+    const out = yield* C.finishSteps();
     out.meta.body = H;
     out.meta.heli = { hubY: HUBY, R: Rr, vip: vip, wheels: wheels };
     out.meta.cabin = { floorY: -0.5, seats: paxSeats, pilots: [{ x: -0.42, z: 1.55, id: "seat-captain", job: "pilot" }, { x: 0.42, z: 1.55, id: "seat-firstofficer", job: "co-pilot" }], cushion: 0.42, pilotCushion: 0.42 };
@@ -2467,8 +2475,11 @@
      -> a generator; when it ends the template is there and an instance of it costs a clone. (The tier it is made for is this
      file's own switch, so it is set again for every piece: somebody else may build in between.) */
   let _steps = false;
+  const HELI = {};                                 // (its liveries' fittings are cut with it: "heli-police" is a type of its own)
+  for (const v in HELI_PAINT) HELI["heli-" + v] = function () { return _steps ? heliSteps(v) : drain(heliSteps(v)); };
+  const maker = function (id) { return TYPES[id] || HELI[id]; };
   function* templateSteps(id) {
-    if (CACHE.has(id) || !TYPES[id]) return;
+    if (CACHE.has(id) || !maker(id)) return;
     const lazyInt = CBZ.deviceClass === "phone", t = yield* partSteps(id, lazyInt ? "ext" : "all", function () { return CACHE.has(id); });
     if (!t || CACHE.has(id)) return;                // (somebody could not wait and made it whole)
     t.hasInt = !lazyInt;
@@ -2481,7 +2492,7 @@
       const p0 = _tierMode, s0 = _steps; let r;
       _tierMode = mode;
       try {
-        if (!it) { _steps = true; const q = TYPES[id](); _steps = s0; if (q && q.next) it = q; else return q; }
+        if (!it) { _steps = true; const q = maker(id)(); _steps = s0; if (q && q.next) it = q; else return q; }
         r = it.next();
       } finally { _tierMode = p0; _steps = s0; }
       if (r.done) return r.value;
@@ -2495,8 +2506,7 @@
     const prev = _tierMode;
     _tierMode = mode || "all";
     try {
-      if (id.indexOf("heli-") === 0) return heliTemplate(id.slice(5));
-      if (TYPES[id]) return TYPES[id]();
+      if (maker(id)) return maker(id)();
       throw new Error("airframes: unknown type " + id);
     } finally {
       _tierMode = prev;
@@ -2518,7 +2528,7 @@
     if (!T || T.hasInt) return;
     T.hasInt = true;
     // (its seats and its flight deck a piece a frame, while he walks up to it)
-    if (CBZ.farStand && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing" && TYPES[id])
+    if (CBZ.farStand && !CBZ.cardUp && CBZ.game && CBZ.game.state === "playing" && maker(id))
       CBZ.farStand.later((function* () { const part = yield* partSteps(id, "int"); yield; if (part && CACHE.get(id) === T) fitInterior(id, T, part); })());
     else fitInterior(id, T, buildTemplate(id, "int"));
   }

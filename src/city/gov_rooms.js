@@ -242,8 +242,7 @@
     c.noBreach = true; c.noStep = true;
     (CBZ.colliders = CBZ.colliders || []).push(c);
     if (h.b.colliders) h.b.colliders.push(c);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
-    return c;
+    return c;      // (what is only added to the list the grid takes up by itself. It was told to begin anew: 15 ms a bench, sixty times in a council chamber)
   }
 
   /* ---------------------------------------------------------------- colours */

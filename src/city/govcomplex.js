@@ -7956,7 +7956,6 @@
     // ---- the lock itself. World space, so it can be spliced out on open.
     v.at = { x: b.ox + v.x0, z: b.oz + gz, y: y };
     v.doorCol = col(v.at.x, v.at.z, WT + 0.2, GAP, y, y + DH);
-    if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
     v.gz = gz; v.floorY = y;
     SR.push(v);
     site.strongroom = v;

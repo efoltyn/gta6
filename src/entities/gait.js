@@ -92,7 +92,6 @@
   const LEGS = ["ll", "rl"];
   const TOE_OUT = 0.07;              // each foot's toes turned out from the heading (+yaw turns toes to +X)
   const FAR_OUT = 62, FAR_IN = 52;   // metres from the camera: past FAR_OUT the far body walks the sine legs
-  const FAR_OUT_MP = 24, FAR_IN_MP = 18;   // tighter LOD for non-player characters during multiplayer
   const HIP_YAW = 0.85;              // how far the legs turn under the pelvis toward a sideways travel (~49 deg)
 
   /* ---- THE LEG'S RANGE (radians, rig channels) -----------------------------
@@ -964,22 +963,31 @@
   // house front and never touches it, and each of them had four sweeps a step for his two
   // feet and two more for his knees. What reaches less far than that needs no sweep: the
   // sweep would find nothing.
+  // AND HE REMEMBERS IT (G.wg from G.wx, wy, wz): a face three metres off is not within his step
+  // before he has gone the difference. Everybody asked the grid in every picture, a third of a
+  // millisecond on a street; now a man in the open asks every metre and a half, or twice a second
+  // (a door may have opened meanwhile), and one beside a wall as ever.
+  const ASK_ON = 1.5;
   const end = {}, hit = {}, wallCandidates = [];
   let wallGap = 0;
-  function nearWall(p, radius) {
+  function nearWall(G, p, radius) {
     wallGap = 0;
     if (!CBZ.queryCollidersInto) return true;
-    const n = CBZ.queryCollidersInto(p.x, p.z, radius, wallCandidates);
+    if (G.wg > radius && CBZ.now - G.wt < 500 && CBZ.now >= G.wt && Math.abs(p.y - G.wy) < 0.2) {
+      const mx = p.x - G.wx, mz = p.z - G.wz, d = G.wg - radius; if (mx * mx + mz * mz < d * d) return false;
+    }
+    const n = CBZ.queryCollidersInto(p.x, p.z, radius + ASK_ON, wallCandidates);
     let found = false, g2 = Infinity;
     for (let i = 0; i < n; i++) {
       const c = wallCandidates[i];
-      if (c.y1 <= p.y-0.5 || c.y0 > p.y+1.5) continue;      // (half a metre under him: a foot on the stair below)
+      if (c.y1 <= p.y-0.7 || c.y0 > p.y+1.7) continue;      // (half a metre under him and more: a foot on the stair below, and a step he has taken since he asked)
       const dx = c.minX > p.x ? c.minX-p.x : c.maxX < p.x ? p.x-c.maxX : 0, dz = c.minZ > p.z ? c.minZ-p.z : c.maxZ < p.z ? p.z-c.maxZ : 0;
       const d2 = dx*dx + dz*dz;
       if (d2 < g2) g2 = d2;
       if (dx <= radius && dz <= radius && !(c.y1 <= p.y)) found = true;
     }
     wallGap = Math.sqrt(g2) - 0.002;
+    G.wg = Math.min(wallGap, radius + ASK_ON); G.wx = p.x; G.wy = p.y; G.wz = p.z; G.wt = CBZ.now;
     wallCandidates.length = 0;
     return found;
   }
@@ -1123,7 +1131,6 @@
     if (!G || !g || !ch.group || !ch.model || !ch.body) return;
     G.dtN = dt;
     const grp = ch.group, mdl = ch.model;
-    const isMpNpc = !!(CBZ.net && CBZ.net.active && ch !== CBZ.playerChar);
     // who else has the legs
     const MP = CBZ.meleePoses;
     let want = ch._gOn ? 1 : 0;
@@ -1140,13 +1147,11 @@
          foot's centimetres are under a pixel, so a far body walks the cheap
          sine legs at the same cadence (blended, with hysteresis: no pop). */
       const cam = CBZ.camera && CBZ.camera.position;
-      if (G.tread || spare[0]?.ch === ch) {  // the stride library always needs the full solve
+      if (G.tread || ch === learner) {  // the stride library always needs the full solve
         G.far = false;
       } else if (cam && want > 0) {
         const dx = grp.position.x - cam.x, dz = grp.position.z - cam.z, d2 = dx * dx + dz * dz;
-        const farOut = isMpNpc ? FAR_OUT_MP : FAR_OUT;
-        const farIn = isMpNpc ? FAR_IN_MP : FAR_IN;
-        G.far = G.far ? d2 > farIn * farIn : d2 > farOut * farOut;
+        G.far = G.far ? d2 > FAR_IN * FAR_IN : d2 > FAR_OUT * FAR_OUT;
         if (G.far) want = 0;
       }
     }
@@ -1373,10 +1378,9 @@
     }
 
     const cam = CBZ.camera?.position;
-    const wallDist = isMpNpc ? 10 : 24;
     const walls = CBZ.game?.mode === "city" && CBZ.sweepCircle && want && !G.tread &&
-      (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < wallDist * wallDist) &&
-      nearWall(grp.position, g.Lw + g.D*g.s + 0.35);
+      (ch === CBZ.playerChar || !cam || grp.position.distanceToSquared(cam) < 24 * 24) &&
+      nearWall(G, grp.position, g.Lw + g.D*g.s + 0.35);
     if (walls) for (const F of G.feet) clearWall(grp.position, F, g);
 
     // ---- the hips come down as far as the planted legs need ----
@@ -1488,8 +1492,7 @@
           else {
             // the least pitch that makes the reach (the need falls as the heel rises)
             let lo = p0, hi = pMax;
-            const maxIt = isMpNpc ? 4 : 7;
-            for (let it = 0; it < maxIt; it++) {
+            for (let it = 0; it < 7; it++) {
               const mid = (lo + hi) * 0.5;
               rollTo(g, F, mid);
               if (needOf(ch, G, g, rollI, F) > allow) lo = mid; else hi = mid;
@@ -1556,7 +1559,7 @@
             const ln = Math.atan2(g.S * Math.sin(_ik.k), g.T + g.S * Math.cos(_ik.k));
             let lo = psi, hi = Math.max(psi, clamp(_ik.th + ln + plant + 0.12, plant + 0.30, 1.10));
             psi = rollOn(ch, G, g, F, i, hi, cH, sH);
-            if (_ik.k > least) { const maxIt = isMpNpc ? 4 : 7; for (let it = 0; it < maxIt; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid, cH, sH); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi, cH, sH); }
+            if (_ik.k > least) { for (let it = 0; it < 7; it++) { const mid = (lo + hi) * 0.5; psi = rollOn(ch, G, g, F, i, mid, cH, sH); if (_ik.k < least) lo = mid; else hi = mid; } psi = rollOn(ch, G, g, F, i, hi, cH, sH); }
             // (as far up on his toe as a foot goes and the leg still at a stretch: it leaves now, he does not hang on it)
             else if (_ik.k < 0.75 * least && F.pcl > 0.82 * (i ? duty1 : duty0)) F.over = true;
           }
@@ -1692,18 +1695,22 @@
 
   /* ---- ONE WALK, MANY WALKERS: CBZ.gait.share(ch, speed, dt, small) --------
      A hundred people in the picture were a hundred walks worked out from
-     nothing, thirty times a second, most of them at the same speed and many at
+     nothing, sixty times a second, most of them at the same speed and many at
      the same point of the same stride. The walk is still animChar's, every
-     pose of it: the first man to come to a point of the stride works it out,
-     and it is kept (by build, speed and phase); whoever comes there next, too
-     small on the screen for it to matter whose it was, takes it. His own legs
+     pose of it: a spare body of his build walks it through once, on nobody's
+     screen (below), and it is kept, by build, speed and phase. Whoever is too
+     small on the screen for it to matter whose stride it was takes it. His own legs
      hang from his own hips and his own clock runs at his own speed.
      Only a plain walk is lent, and only to a plain walker: what he was doing
      when his own animChar last ran (ch._ab, ch._aa: which branch it took) and
      every flag that could change it since (PLAIN: tools/walk-share-check.mjs
      reads the pose code and fails if one is missing).
-     small = false: his own walk, always (and what it finds is kept).
-     Returns true when the pose was borrowed. */
+       share(ch, speed, dt, small)  one picture of him. small = false: his own
+                                    walk, always. True when it was borrowed.
+       borrow(ch, speed, dt)        the borrowed stride or nothing: for the
+                                    pictures in which his mover does not step him.
+       lendable(ch, speed)          would borrow() have one? (and if nobody has
+                                    walked it yet, somebody goes and does)        */
   const PH = 28, DV = 0.3, TAKE_T = 0.25, WALKS = new Map();
   const PLAIN = ["pose", "sitting", "leanAt", "_lnK", "_wt", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
@@ -1719,56 +1726,60 @@
     // (the neck is not in it: who he looks at is his own, systems/facial.js)
     return (ch._walk = { nodes: [ch.body, P.la, P.ra, P.ll, P.rl, L.la, L.ra, L.ll, L.rl, P.ll.userData.foot, P.rl.userData.foot].filter(Boolean),
       key: (ch.headForm || "m") + "|" + _walkIds.get(gk) + "|" + Math.round((ch.armOutZ || 0) * 50) + "|" + Math.round((ch.armWear || 0) * 50) + "|", was: new Array(PLAIN.length),
-      ok: false, on: false, run: 0, from: null, left: 0, sp: -1, T: null });
+      ok: false, on: false, from: null, left: 0, sp: -1, T: null });
   }
   function unchanged(ch, W) {
     if (ch.crouch || ch._cb > 0.01) return false;             // stable crouches also pass the flag-change test below
     if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
+    if (ch._phoneHold) return false;                         // (a hand at his ear)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
     for (let i = 0; i < BUSY.length; i++) { const r = ch[BUSY[i]]; if (r && r.on) return false; }
     return !(ch._mounts && ch._mounts.length);
   }
+  // the walk of his build at this pace. He keeps the one he is in until he is well into the next.
+  function paceOf(W, speed) {
+    if (W.sp > 0 && Math.abs(speed / DV - W.sp) < 0.65 && speed > 0.25) return W.T;
+    const sp = W.sp = Math.round(speed / DV);
+    return (W.T = speed > 0.25 && speed < 9 ? walkAt(W.key, sp) : null);
+  }
+  function walkAt(key, sp) {
+    let T = WALKS.get(key + sp); if (!T) WALKS.set(key + sp, T = { key, sp, fc: 0, at: new Array(PH), full: false, no: false, asked: 0 });
+    return T;
+  }
+  function lendable(ch, speed) {
+    const W = walkOf(ch); if (!W || !W.ok) return false;
+    const T = paceOf(W, speed); if (!T || T.no || !unchanged(ch, W)) return false;
+    if (!T.full) { ask(ch, T); return false; }
+    return true;
+  }
+  function borrow(ch, speed, dt) {
+    if (!lendable(ch, speed)) return false;
+    const W = ch._walk, T = W.T;
+    if (!W.on) { W.from = keep(ch, W, ch._gv || W); W.left = TAKE_T; reset(ch); W.on = true; }
+    const phase = ch.phase = (ch.phase || 0) + T.fc * TAU * dt * speed / (T.sp * DV), c = frac(phase / TAU) * PH, i = Math.floor(c) % PH;
+    ch.breath += dt; ch._animAt = CBZ.now;
+    if (!ch._lodExt && ch._autoLod) ch._autoLod();
+    W.left = Math.max(0, W.left - dt);
+    lend(ch, W, T.at[i], T.at[(i + 1) % PH], c - Math.floor(c), W.left / TAKE_T);
+    strideFloor(ch, true);
+    if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
+    if (ch._wornKit && CBZ.wornKit && CBZ.wornKit.follow) CBZ.wornKit.follow(ch, dt);
+    return true;
+  }
   function share(ch, speed, dt, small) {
+    if (small && borrow(ch, speed, dt)) return true;
     const W = walkOf(ch);
     if (!W) { CBZ.animChar(ch, speed, dt); return false; }
-    const sp = Math.round(speed / DV);
-    if (W.sp !== sp) {
-      W.sp = sp; W.run = 0; const id = W.key + sp;
-      W.T = speed > 0.25 && speed < 9 ? WALKS.get(id) || (WALKS.set(id, { fc: 0, at: new Array(PH) }), WALKS.get(id)) : null;
-    }
-    const T = W.T;
-    if (small && T && T.fc > 0 && W.ok && unchanged(ch, W)) {
-      const phase = (ch.phase || 0) + T.fc * TAU * dt * speed / (sp * DV), c = frac(phase / TAU) * PH, i = Math.floor(c) % PH, A = T.at[i], B = T.at[(i + 1) % PH];
-      if (A && B && A.length === B.length) {
-        if (!W.on) { W.from = keep(ch, W, ch._gv || W); W.left = TAKE_T; reset(ch); W.on = true; }
-        ch.phase = phase; ch.breath += dt; ch._animAt = CBZ.now;
-        if (!ch._lodExt && ch._autoLod) ch._autoLod();
-        W.left = Math.max(0, W.left - dt);
-        lend(ch, W, A, B, c - Math.floor(c), W.left / TAKE_T);
-        strideFloor(ch, true);
-        if (ch._skirtMesh && CBZ.skirtFollow) CBZ.skirtFollow(ch, dt);
-        if (ch._wornKit && CBZ.wornKit && CBZ.wornKit.follow) CBZ.wornKit.follow(ch, dt);
-        return true;
-      }
-    }
     if (W.on) {
       // his own again: out of the pose he is drawn in (bodyfall.js rigEase), his feet planted where he is now
       if (CBZ.rigEase && ch.group) CBZ.rigEase(ch, ch.group);
-      W.on = false; W.run = 0; reset(ch);
+      W.on = false; reset(ch);
     }
     CBZ.animChar(ch, speed, dt);
     W.ok = ch._ab === "locomotion" && ch._aa === "free swing";
     for (let i = 0; i < PLAIN.length; i++) W.was[i] = ch[PLAIN[i]];
-    if (!W.ok || !T || !unchanged(ch, W)) { W.ok = W.ok && unchanged(ch, W); W.run = 0; return false; }
-    // worth keeping: a settled stride, straight ahead, on the level
-    const G = ch._gv;
-    if (!G || G.far || G.w < 0.999 || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
-    if (++W.run > SETTLED) {                                 // (a man getting into his stride is not walking it yet)
-      const c = frac((ch.phase || 0) / TAU) * PH, i = Math.round(c) % PH;
-      if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17) T.at[i] = keep(ch, W, G);
-      T.fc = T.fc ? T.fc + (G.M.fc * (sp * DV) / speed - T.fc) * 0.05 : G.M.fc * (sp * DV) / speed;
-    }
+    W.ok = W.ok && unchanged(ch, W);
     return false;
   }
   // a pose, off the joints: each turn both ways it is written down, and where the hips are carried
@@ -1809,38 +1820,93 @@
     CBZ.lockCharacterHips(ch); CBZ.charLegRoots(ch);
   }
 
-  /* ..AND SOMEBODY HAS PRACTISED. Left to the crowd it takes ten seconds until
-     every walk has been met once. So a match brings one spare body of each
-     build, on nobody's screen, and he walks each speed through once: a walk a
-     frame (practiseStep), everything known a second or two after the start. */
-  const spare = [], SP0 = 2, SP1 = 22;                                 // 0.6 to 6.6 m/s
-  const practised = new Set(), STEPS = 16, SETTLED = 90;
+  /* ..AND SOMEBODY HAS PRACTISED. Only the storm's crowd ever rehearsed. In the
+     city and on the frontier every walk was waited for until somebody chanced to
+     walk it for a second and a half at one even pace, which nobody does: of 48
+     walks not one was ever lent, and everybody far off was worked out whole or
+     his legs were held still to save it. Now whoever wants a walk nobody has
+     walked asks for it, and a spare body of his build goes and walks it: a
+     hundredth of a second's work each, in pieces after the steps like all such
+     work (core/loop.js inPieces), the most wanted first.
+       expect(ch)   somebody is about. The third of one build, and the paces of a
+                    street are walked for it: on the spot behind the loading card
+                    (a tenth of a second a build, three or four builds a town; it
+                    was two milliseconds of every picture of the first quarter of
+                    a minute), in pieces otherwise. A child has a build of his own,
+                    and his walk is made if he is seen walking.
+       practise(ch) / practiseStep(n)   for whoever does the work himself, in his own time. */
+  const asks = [], SP0 = 2, SP1 = 22;                                  // (practise: 0.6 to 6.6 m/s)
+  const practised = new Set(), bodies = new Map(), STEPS = 16, BODIES = 4, ROUND = PH * 3;
+  const expected = new Map(), STREET = 10;                             // (a street: up to 3 m/s; who runs asks when he runs)
+  let learner = null, walked = null, turn = null, job = null;
+  function ask(ch, T, body) {
+    if (!body && !ch.look || T.full || T.no || T.asked++) return;
+    asks.push({ T, look: ch.look, gait: ch.gait, armOutZ: ch.armOutZ, armWear: ch.armWear, body: body || null, n: 0, dt: 1 / 60, was: 0 });
+    if (CBZ.inPieces && (!job || job.done)) job = CBZ.inPieces((function* () { while (practiseStep(3)) yield; })(), { name: "a walk" });
+  }
+  function expect(ch) {
+    const W = walkOf(ch); if (!W || !ch.look) return;
+    const n = (expected.get(W.key) || 0) + 1; expected.set(W.key, n); if (n !== 3) return;
+    for (let sp = 1; sp <= STREET; sp++) ask(ch, walkAt(W.key, sp));
+    if (CBZ.cardUp) while (practiseStep(160));
+  }
   function shareKey(ch) { const W = walkOf(ch); return W && !practised.has(W.key) ? W.key : null; }
-  function practise(ch) { const W = walkOf(ch); if (!W || practised.has(W.key)) return ch; practised.add(W.key); ch._lodExt = true; spare.push({ ch, sp: SP0, n: 0, dt: 0 }); return ch; }
-  function practiseStep(steps) {
-    const S = spare[0];
-    if (!S) return false;
-    const ch = S.ch, g = ch.group, speed = S.sp * DV, W = walkOf(ch), T = WALKS.get(W.key + S.sp);
-    const next = () => { S.n = 0; if (++S.sp > SP1) spare.shift(); return spare.length > 0; };
-    if (!S.n && T && T.fc && T.full) return next();
-    if (!S.n) { reset(ch); g.position.set(0, -500, 0); g.rotation.set(0, 0, 0); ch.phase = 0; S.dt = 1 / 60; }
-    // at the pace of a real frame (its springs settle elsewhere in long steps), and
-    // in time with the stride, so that every third step is one that is kept
-    for (let i = 0; i < (steps || STEPS); i++) {
-      if (S.n === 40) {
-        const fc = ch._gv ? ch._gv.M.fc : 0; if (!(fc > 0)) return next();
-        S.dt = 1 / (fc * PH * 3); ch.phase = Math.round(frac(ch.phase / TAU) * PH) / PH * TAU;
-      }
-      if (S.n < 40 + PH * 3 * 2) W.run = 0; else W.run = SETTLED;       // twice round to settle, once to keep
-      g.position.z += speed * S.dt; share(ch, speed, S.dt, false);
-      if (++S.n > 40 + PH * 3 * 3 + 2) { const t = WALKS.get(W.key + S.sp); if (t) { t.full = 0; for (let k = 0; k < PH; k++) if (t.at[k]) t.full++; t.full = t.full === PH; } return next(); }
+  function practise(ch) {
+    const W = walkOf(ch); if (!W || practised.has(W.key)) return ch;
+    practised.add(W.key); ch._lodExt = true;
+    for (let sp = SP0; sp <= SP1; sp++) { const T = paceOf(W, sp * DV); ask(ch, T, ch); }
+    return ch;
+  }
+  // a body for it: the one that has been walking for this build, or a new one from the same drawing
+  function bodyFor(A) {
+    let b = A.body || bodies.get(A.T.key); if (b) return b;
+    b = CBZ.makeCharacter && CBZ.makeCharacter(A.look); if (!b) { A.T.no = true; return null; }
+    b._lodExt = true; b.gait = A.gait; b.armOutZ = A.armOutZ; b.armWear = A.armWear;
+    if (walkOf(b).key !== A.T.key) { A.T.no = true; return null; }      // (not the same walker after all)
+    if (bodies.size >= BODIES) bodies.delete(bodies.keys().next().value);
+    bodies.set(A.T.key, b); return b;
+  }
+  function weight(A) { return A.T.asked * (walked && (A.body || bodies.get(A.T.key)) === walked ? 3 : 1); }       // (his warm body goes first)
+  function next() {
+    while (asks.length) {
+      let k = 0; for (let i = 1; i < asks.length; i++) if (weight(asks[i]) > weight(asks[k])) k = i;
+      const A = asks[k]; if (A.T.full || A.T.no) { asks.splice(k, 1); continue; }
+      A.body = bodyFor(A); if (!A.body) continue;
+      asks.splice(k, 1); return A;
     }
-    return true;
+    return null;
+  }
+  function done(T, no) { walked = no ? null : turn.body; turn = null; T.full = !no; T.no = !!no; }
+  function practiseStep(steps) {
+    const A = turn || (turn = next()); if (!A) return asks.length > 0;
+    const ch = A.body, T = A.T, g = ch.group, speed = T.sp * DV;
+    // (one who has just walked another pace is warm: he only has to fall into this one)
+    if (!A.n) { if (ch === walked) A.n = 20; else { ch._gOn = 0; reset(ch); g.rotation.set(0, 0, 0); ch.phase = 0; } g.position.y = -500; A.keep = 40 + ROUND * (ch === walked ? 1 : 2); }
+    learner = ch;
+    try {
+      // at the pace of a real frame (its springs settle elsewhere in long steps), and
+      // in time with the stride, so that every third step is one that is kept
+      for (let i = 0; i < (steps || STEPS); i++) {
+        if (A.n === 40) {
+          const fc = ch._gv ? ch._gv.M.fc : 0; if (!(fc > 0)) { done(T, true); break; }
+          A.dt = 1 / (fc * ROUND); ch.phase = Math.round(frac(ch.phase / TAU) * PH) / PH * TAU;
+        }
+        g.position.z += speed * A.dt; CBZ.animChar(ch, speed, A.dt); A.n++;
+        if (A.n <= A.keep) continue;                            // (a man getting into his stride is not walking it yet)
+        const G = ch._gv, c = frac((ch.phase || 0) / TAU) * PH, k = Math.round(c) % PH;
+        if (!G || G.w < 0.999 || !G.moving || ch._ab !== "locomotion" || ch._aa !== "free swing") { if (A.n > A.keep + ROUND * 3) { done(T, true); break; } continue; }
+        T.fc = G.M.fc; if (!T.at[k] && Math.abs(c - Math.round(c)) < (A.n > A.keep + ROUND + 2 ? 0.5 : 0.17)) T.at[k] = keep(ch, ch._walk, G);
+        let all = true; for (let q = 0; q < PH && all; q++) all = !!T.at[q];
+        if (all) { done(T); break; }
+        if (A.n > A.keep + ROUND * 3) { done(T, true); break; }
+      }
+    } finally { learner = null; }
+    return !!turn || asks.length > 0;
   }
 
   CBZ.gait = {
-    shareKey, practise, practiseStep,
-    share, sharePlain: PLAIN, shareBusy: BUSY, shareWalks: WALKS,
+    shareKey, expect, practise, practiseStep,
+    share, borrow, lendable, sharePlain: PLAIN, shareBusy: BUSY, shareWalks: WALKS,
     mix, pre, phaseDelta, body, post, settlePose, strideFloor, footPitch, contacts, reset, geo, legIK, ankleFrom,
     LEG_LIMITS, legInRange, TD, SIDE,
   };

@@ -166,7 +166,7 @@
         id, name: info.name || "Player " + id, role: info.role || "civ",
         netKind: "player", netId: id, isPlayer: true,
         hp: 200, dead: false, ko: 0, armed: false, weapon: null,
-        clock: net.clock(), way: net.track(true), carWay: net.track(), driving: false, loading: true,
+        clock: net.clock(), way: net.track("foot"), carWay: net.track("car"), driving: false, loading: true,
         netHurt: function (dmg, fx, fz, reason, imp) {
           const shot = imp && net.isHost() ? CBZ.killReplay?.pack?.(imp) : undefined;
           net.sendEv({ e: "nhurt", to: id, dmg: Math.round(dmg), fx, fz, reason, shot });
@@ -294,11 +294,12 @@
   // Each pilot already measures arrival minus send time. Add the two
   // minimum differences to cancel the unrelated clock origins. This is
   // a round-trip estimate, so never use it to validate a hit or a lock.
-  // No separate ping loop. Only exchange a sample while both are flying.
+  // No separate ping loop: a word now and then, oftener while both fly.
   net.onEv?.("airtime", function (m) {
-    if (m.to !== net.id || !Number.isSafeInteger(m.d) || !CBZ.player?._aircraft) return;
+    if (m.to !== net.id || !Number.isSafeInteger(m.d)) return;
     const r = remotes.get(m.id);
-    if (!r?.fly || r.dead || r.loading || performance.now() - r.fly.up > 500) return;
+    if (r) r.clock.mate(m.d);                              // (net.js trip(): everybody is drawn as far ahead as his words are old)
+    if (!CBZ.player?._aircraft || !r?.fly || r.dead || r.loading || performance.now() - r.fly.up > 500) return;
     const rtt = r.clock.baseline() + m.d;
     if (!(rtt >= 0 && rtt < 1200)) return;
     r.fly.other = m.d; r.fly.sampled = performance.now();
@@ -309,8 +310,10 @@
     const R = getR(m.id);
     if (R.loading && !m.ld) R.way.clear();                 // (he is in: from here on)
     R.loading = !!m.ld;
-    const last = R.way.last();
-    R.clock.heard(m.n, last && last.x === m.p[0] && last.z === m.p[2]);
+    R.clock.heard(m.n);
+    const heard = performance.now();
+    if (!R.measure) R.measure = heard + 700;
+    else if (heard > R.measure && !R.loading) { R.measure = heard + 1500 + 700 * net.players.size; net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) }); }
     R.way.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h || 0, m.s || 0, 0, !!(m.dead || m.ld || m.car || m.fly));
     R.hp = m.hp;
     if (!R.dead && m.dead) R.deadAt = performance.now();
@@ -340,7 +343,7 @@
       R.fly.motion.push(m.n, m.fly, R.carWay.last());
       if (CBZ.player?._aircraft && net.tune.flightPredict !== false && !R.loading && !R.dead &&
           R.fly.up >= (R.fly.measure || 0) && R.carWay.last()) {
-        R.fly.measure = R.fly.up + 1800;
+        R.fly.measure = R.fly.up + 1800; R.measure = R.fly.up + 4000;
         net.sendEv({ e: "airtime", to: R.id, d: Math.round(R.clock.baseline()) });
       }
       R.carWay.pushScalar(m.n, m.fly[1], m.fly[2], m.fly[3], 0, 0, m.fly[8] || 0, false);
@@ -599,7 +602,7 @@
   function flies(R, t, dt) {
     const predict = net.tune.flightPredict !== false;
     const rtt = R.fly.up - R.fly.sampled < 4000 ? R.clock.baseline() + R.fly.other : 0;
-    const c = predict ? R.fly.motion.at(t + R.clock.late(), R.carWay.last(), rtt) : R.carWay.at(t, dt);
+    const c = predict ? R.fly.motion.at(t, R.carWay.last(), rtt) : R.carWay.at(t, dt, R.clock.trip());
     const F = CBZ.airframes; if (!c) return;
     const unit = militaryId(R.fly.type);
     if (unit) {
@@ -641,12 +644,12 @@
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     for (const R of remotes.values()) {
       if (!net.players.has(R.id)) continue;
-      const t = R.clock.time(R.driving);
+      const t = R.clock.time();
       // --- on foot ---
       if (!R.driving) {
         // A local hit-stop must not stall the remote player's position.
         // Keep the same 100 ms maximum step as the game loop.
-        const s = R.way.at(t, CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt));
+        const wdt = CBZ.wallDt == null ? dt : Math.min(0.1, CBZ.wallDt), s = R.way.at(t, wdt, R.clock.trip());
         if (!s) continue;
         if (!R.group) buildRig(R);                          // (made while he still loads: it is ready when he is)
         if (root && R.group.parent !== root) root.add(R.group);
@@ -667,8 +670,11 @@
           R.ch.crouch = R.crouch;
           // Crossing back inside 20 m must give the borrowed stride back.
           // share(false) blends from that pose and replants both feet here.
-          if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, s.s || 0, dt, dx * dx + dz * dz > 400);
-          else if (CBZ.animChar) CBZ.animChar(R.ch, s.s || 0, dt);
+          // His legs keep to the ground he covers here, not to the pace he sent (networld.js, the same rule).
+          R.pace = R.pace === undefined ? s.go : R.pace + (s.go - R.pace) * (1 - Math.exp(-14 * wdt));
+          const pace = !(s.s >= 0.05) && R.pace < 0.25 ? 0 : R.pace;
+          if (CBZ.gait && CBZ.gait.share) CBZ.gait.share(R.ch, pace, wdt, dx * dx + dz * dz > 400);
+          else if (CBZ.animChar) CBZ.animChar(R.ch, pace, wdt);
         }
         // (a gun in his hand is held up, as anybody's is who means to use it)
         try {
@@ -685,7 +691,7 @@
       if (R.group) R.group.visible = false;
       if (R.fly) { flies(R, t, dt); continue; }
       // --- driving: hide rig, show their car ---
-      const c = R.carWay.at(t, dt);
+      const c = R.carWay.at(t, dt, R.clock.trip());
       if (!c) continue;
       if (!R.carVis) {
         try { R.carVis = CBZ.cityBuildAmbientCarVisual ? CBZ.cityBuildAmbientCarVisual(R.carLook && R.carLook.m || undefined, R.carLook && R.carLook.p) : null; } catch (e) { R.carVis = null; }

@@ -171,7 +171,7 @@
     if (roomsLoading) return roomsLoading;
     roomsLoading = new Promise(function (res, rej) {
       const s = document.createElement("script");
-      s.src = SELFDIR + "rooms.js?v=latency1226f";
+      s.src = SELFDIR + "rooms.js?v=now1227";
       s.async = false;
       s.onload = function () { CBZ.rooms ? res(CBZ.rooms) : rej(new Error("rooms.js defined nothing")); };
       s.onerror = function () { roomsLoading = null; rej(new Error("rooms.js did not load")); };
@@ -317,176 +317,122 @@
 
   /* ---- WHERE THE OTHERS ARE NOW ------------------------------------------
      Everything that moves on somebody else's machine comes as places with the time they were
-     true at (his clock, m.n). It is drawn a little late, so that there is mostly a place on
-     both sides of the moment to go between. HOW late the line itself says: his own rhythm
-     and what all but the slowest messages take longer than the quickest (it was 160 ms for
-     players and 200 for people whatever the line, measured from when a message happened to
-     arrive, so every hiccup of the line was a hiccup of the man).
-       net.clock()         one a sender and a rhythm:  c.heard(m.n);  c.time() -> the moment to draw
-       net.track()         one a body:  k.push(m.n, place);  k.at(time, dt) -> place {x, y, z, h, s, v}
-     When a message is late he goes on as he went, a quarter of a second at the most; when it
-     comes the difference is walked off, never jumped, unless it is more than a few steps. */
-  let frameAt = 0, frameMs = 20;
-  if (CBZ.onAlways) CBZ.onAlways(0.02, function () { const n = performance.now(), d = n - frameAt; frameAt = n; if (d < 400) frameMs += (d - frameMs) * 0.05; });
-  net.clock = function (behind) {      // (behind: how much of the sender's rhythm to stay back; the world's people come ten times a second and are kept further back)
-    let off = null, iv = 60, stride = 60, late = 15, was = null, lag = null, t0 = 0;
+     true at (the beat of his screen, by his clock, m.n), and is drawn where it is NOW, not
+     where it was: carried on from the last word by as much as that word is old. (They used to
+     be drawn late, so that there was a place on both sides to go between: people and cars ran
+     a tenth of a second behind on one's own wifi and a sixth across an ocean, which is a car
+     two metres from where it stood; and a player went backwards in every twelfth picture.)
+       net.clock()         one a sender:  c.heard(m.n);  c.time() -> what time it is with him
+       net.track(kind)     one a body:  k.push(m.n, place);  k.at(time, dt, c.trip()) -> place {x, y, z, h, s, v, go}
+     tools/net/bench.mjs measures it: how late, how far off, how even, on four kinds of line. */
+  // (the moment this picture is of: the beat of the screen, not whenever in it the question comes)
+  const frameTime = net.frameTime = function () { const now = performance.now(), f = CBZ.now; return Number.isFinite(f) && f <= now && now - f < 250 ? f : now; };
+  /* WHAT TIME IT IS WITH HIM. The word that came quickest says how far his clock is from mine (and
+     how long the quickest takes); every other was held up. Nobody is kept back to wait for the
+     slow ones: he is drawn at that moment, carried on from his last word (net.track). */
+  net.clock = function () {
+    let off = null, base = null, other = null, t0 = 0;
     return {
-      heard: function (n, stationary) {
-        const now = performance.now(), d = now - n;
-        if (off === null || d < off || Math.abs(d - off) > 5000) off = d; else off += (d - off) * 0.001;     // (two clocks drift)
-        // (settles where six of seven are in time. What came while my own machine stood still was in time: the line is not to blame, and he would be kept behind for seconds)
-        const l = d - off; if (net.tune.calm === false || (now - frameAt < Math.max(45, frameMs * 1.9) && (CBZ.frameWorkMs || 0) <= 38)) late = Math.max(4, late + (l > late ? 3.4 : -0.6));
-        if (was !== null && n - was < 400) {
-          const gap = n - was;
-          iv += (gap - iv) * 0.1;
-          // Idle heartbeats are 250 ms apart. They say nothing about
-          // how often a running player can send the next position.
-          if (!stationary || gap < 200) stride += (gap - stride) * 0.1;
-        }
-        was = n;
+      heard: function (n) {
+        const d = performance.now() - n;
+        if (off === null || Math.abs(d - off) > 5000) { off = base = d; other = null; }
+        else off = d < off ? d : off + (d - off) * 0.001;            // (two clocks drift)
       },
-      time: function (driving) {
-        // A stride can bridge up to 60 ms. Keep 1/5 of ordinary jitter and
-        // all excess, plus a small cushion on very consistent connections
-        // where a 30 ms head start would otherwise run ahead of the sender.
-        const now = performance.now(), dt = Math.min(100, now - t0); t0 = now;
-        const jitter = Math.min(late, 220);
-        const want = behind || driving || !TUNE.predict ? iv * (behind || TUNE.behind) + jitter + TUNE.spare
-          : Math.max(11 - jitter, jitter * 0.2, jitter - 50) + Math.max(0, stride - 50) * TUNE.behind;
-        lag = lag === null ? want : lag + Math.max(-dt * 0.05, Math.min(dt * 0.25, want - lag));              // (the clock he is drawn by runs a little faster or slower, it never leaps)
-        return now - (off || 0) - lag;
+      time: function () {
+        const now = frameTime(), dt = Math.max(0, Math.min(100, now - t0)); t0 = now;
+        if (off !== null) base += Math.max(-dt * 0.25, Math.min(dt * 0.05, off - base));       // (it runs a little faster or slower, it never leaps)
+        return now - (base || 0);
       },
-      late: function () { return lag; },
       baseline: function () { return off; },
+      // the way of a word from him to me, in ms: what I measure of it and what he measures of mine, whose clocks cancel out; 0 until he has said so
+      mate: function (d) { other = d; },
+      trip: function () { const r = off === null || other === null ? 0 : (off + other) / 2; return r > 0 && r < 600 ? r : 0; },
     };
   };
   const turnTo = function (a, b) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; if (d < -Math.PI) d += Math.PI * 2; return d; };
-  // Estimate horizontal velocity once per accepted player update. s is the
-  // requested speed, so check it against actual travel before using it.
-  function readStride(k, a, p, prev) {
-    k.speed = k.lead = 0; k.steady = false;
-    // Keep braking distinct from speedless motion until the player has
-    // coasted to rest. Reset on a fresh stride or a break in the track.
-    if (!p || a.stop || p.stop || a.s > 0 || a.n - p.n > 125) k.brakingUntil = 0;
-    else if (p.s > 0) k.brakingUntil = a.n + 240;
-    if (!p || a.stop || p.stop) return;
-    const ms = a.n - p.n, dx = a.x - p.x, dz = a.z - p.z;
-    const d = Math.hypot(dx, dz);
-    if (ms < 10 || ms > 125 || !d || d > ms * 0.014) return;
-    let x = dx * 1000 / ms, z = dz * 1000 / ms;  // metres per second
-    if (prev && !prev.stop) {
-      const past = p.n - prev.n, u = p.x - prev.x, v = p.z - prev.z;
-      const length = Math.hypot(u, v);
-      // Never carry a prior direction through a sudden turn or long gap.
-      if (past >= 10 && past <= 125 && dx * u + dz * v > 0.96 * d * length) {
-        const speed = 1000 * d / ms, old = 1000 * length / past;  // metres per second
-        let estimate = speed;
-        if (a.s === 0 && a.n < k.brakingUntil) {
-          // After stick release the body coasts through a short braking arc.
-          estimate *= 0.74; k.lead = 20;
-        } else if (!a.s && speed < old * 0.65) {
-          estimate *= speed / old;
-        } else if (a.s > 0 && a.s === p.s && Math.abs(speed - a.s) < 1 && speed > old * 0.85 && speed < old * 1.5) {
-          // Confident stride. Cap the head start at 21 cm.
-          estimate = a.s; k.steady = true; k.lead = 210 / a.s;
-        } else if (a.s > 0 && a.s === p.s && speed < old * 0.8) {
-          // Still pushing but slowing quickly, e.g. colliding with a wall.
-          estimate = Math.max(0, 2 * speed - old);
-        } else if (speed > old * 1.2 && speed < a.s) {
-          estimate = Math.min(a.s, 2 * speed - old); k.lead = 20;
-        } else if (Math.abs(speed - old) < 3) {
-          k.steady = !a.s || Math.abs(speed - a.s) < 2;
-          k.lead = 180 / speed;
-          // Carried or strafing actors may have no speed hint. Use a
-          // longer baseline to reduce noise from centimetre quantization.
-          if (!a.s) { x = (a.x - prev.x) * 1000 / (ms + past); z = (a.z - prev.z) * 1000 / (ms + past); }
-        }
-        const scale = Math.min(estimate, 14) / speed;
-        x *= scale; z *= scale;
+  /* WHERE HE IS NOW, from what was heard of him. His last word carried on at his pace (and along
+     his bend), and what that turns out to have been wrong by worked off as a damped spring does
+     it: the body on the screen never leaps, whatever comes and however unevenly. One rule for a
+     player, a passer-by and a car; they differ in how long a word is good for and how fast an
+     error goes. (tuned: tools/net/bench.mjs, which shows what each number buys)
+       good, fade  ms a word is carried on in full, and how it dies away after
+       spring      1/s: how fast an error goes
+       turn        he bends as he goes
+       ahead       ms of the time his words took to come that are made up for */
+  const WAYS = {
+    foot: { good: 130, fade: 70, spring: 40, turn: 0, ahead: 50 },
+    body: { good: 230, fade: 120, spring: 18, turn: 1, ahead: 90 },
+    car: { good: 260, fade: 160, spring: 22, turn: 1, ahead: 120 },
+  };
+  net.track = function (kind) {
+    const K = WAYS[kind] || WAYS.car, CAP = 8, q = [], P = { x: 0, y: 0, z: 0, h: 0 };
+    const out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, go: 0 };       // (go: how fast the body on the screen does go: what his legs keep to)
+    let len = 0, shown = false, last = 0, vx = 0, vy = 0, vz = 0, vh = 0;
+    let ex = 0, ey = 0, ez = 0, eh = 0, dx = 0, dy = 0, dz = 0, dh = 0;                       // (the error, and its own pace)
+    // his place at T, by what is known now
+    function carry(T) {
+      const a = q[len - 1]; let k = T - a.n;
+      if (k < 0) {                                                   // (between two words)
+        let i = len - 1; while (i > 0 && q[i].n > T) i--;
+        const c = q[i], b = q[i + 1] || c, from = Math.max(c.n, b.n - 260), f = b === c || T <= from ? 0 : (T - from) / (b.n - from);      // (one that stood was not spoken of: he set off a beat before b)
+        P.x = c.x + (b.x - c.x) * f; P.y = c.y + (b.y - c.y) * f; P.z = c.z + (b.z - c.z) * f; P.h = c.h + turnTo(c.h, b.h) * f;
+        return P;
       }
+      if (k > K.good) k = K.good + K.fade * (1 - Math.exp((K.good - k) / K.fade));
+      k /= 1000;
+      const bend = K.turn ? vh * k * 0.5 : 0, c = Math.cos(bend), n = Math.sin(bend);
+      P.x = a.x + (vx * c + vz * n) * k; P.z = a.z + (vz * c - vx * n) * k; P.y = a.y + vy * k; P.h = a.h + vh * Math.min(k, 0.12);
+      return P;
     }
-    k.x = x; k.z = z; k.speed = Math.hypot(x, z);
-  }
-  net.track = function (foot) {
-    const gait = foot ? { x: 0, z: 0, speed: 0, lead: 0, steady: false, brakingUntil: 0 } : null;
-    const CAP = 14, q = new Array(CAP), out = { x: 0, y: 0, z: 0, h: 0, s: 0, v: 0 };
-    let head = 0, len = 0, shown = false, ran = false, ex = 0, ey = 0, ez = 0, eh = 0;
-    const at = function (i) { const j = head + i; return q[j >= CAP ? j - CAP : j]; };
-    function pushScalar(n, x, y, z, h, s, v, stop) {
-      if (len && n <= at(len - 1).n) {
-        if (n > at(len - 1).n - 5000) return;
-        head = 0; len = 0;
-      }
-      let idx;
-      if (len < CAP) { idx = head + len; if (idx >= CAP) idx -= CAP; len++; }
-      else { idx = head; head++; if (head >= CAP) head = 0; }
-      let slot = q[idx];
-      if (!slot) slot = q[idx] = { n: 0, x: 0, y: 0, z: 0, h: 0, s: 0, v: 0, stop: false };
-      slot.n = n; slot.x = x; slot.y = y || 0; slot.z = z;
-      slot.h = h || 0; slot.s = s || 0; slot.v = v || 0; slot.stop = !!stop;
-      if (gait) readStride(gait, slot, len >= 2 && at(len - 2), len >= 3 && at(len - 3));
+    // his pace, by his last two places
+    function pace() {
+      vx = vy = vz = vh = 0;
+      const a = q[len - 1], b = q[len - 2]; if (!b || a.stop || b.stop) return;
+      let ms = a.n - b.n; if (ms > 260) ms = 100;                    // (he stood, and was not spoken of: he set off a beat ago)
+      let u = (a.x - b.x) * 1000 / ms, w = (a.z - b.z) * 1000 / ms, go = Math.hypot(u, w); const say = Math.abs(a.s || a.v);
+      if (go > 95) return;                                           // (nobody goes that fast: he was put there)
+      if (say > 0.2 && go > 0.2 && Math.abs(go - say) < 0.7) { u *= say / go; w *= say / go; }       // (what he says of his pace is finer than what two places say)
+      vx = u; vz = w; vy = Math.max(-3, Math.min(3, (a.y - b.y) * 1000 / ms)); vh = Math.max(-8, Math.min(8, turnTo(b.h, a.h) * 1000 / ms));
     }
     return {
-      last: function () { return len ? at(len - 1) : null; },
+      last: function () { return len ? q[len - 1] : null; },
       length: function () { return len; },
-      clear: function () { head = 0; len = 0; shown = false; },
-      pushScalar: pushScalar,
-      push: function (n, p) {
-        pushScalar(n, p.x, p.y, p.z, p.h, p.s, p.v, p.stop);
+      clear: function () { len = 0; shown = false; },
+      pushScalar: function (n, x, y, z, h, s, v, stop) {
+        if (len && n <= q[len - 1].n) { if (n > q[len - 1].n - 5000) return; len = 0; shown = false; }
+        const was = shown && len; if (was) { carry(last); ex += P.x; ey += P.y; ez += P.z; eh += P.h; }
+        let a; if (len < CAP) a = q[len] || (q[len] = {}); else { a = q.shift(); q.push(a); len--; }
+        a.n = n; a.x = x; a.y = y || 0; a.z = z; a.h = h || 0; a.s = s || 0; a.v = v || 0; a.stop = !!stop; len++;
+        pace();
+        if (!was) return;
+        carry(last); ex -= P.x; ey -= P.y; ez -= P.z; eh = turnTo(P.h, eh);
+        if (a.stop || ex * ex + ey * ey + ez * ez > 9) ex = ey = ez = eh = dx = dy = dz = dh = 0;        // (elsewhere altogether: there he is)
       },
-      at: function (T, dt) {
-        const m = len; if (!m) return null;
-        if (gait && TUNE.predict && gait.lead && TUNE.lead > 0 && T >= at(m - 2).n) T += Math.min(TUNE.lead, gait.lead);
-        let i = m - 1; while (i > 0 && at(i).n > T) i--;
-        const a = at(i), b = i + 1 < m ? at(i + 1) : null, ahead = !b && m > 1 && (a.s || a.v) ? Math.min(250, T - a.n) : 0;
-        let x = a.x, y = a.y || 0, z = a.z, h = a.h || 0;
-        if (b && b.n > a.n && T > a.n) {
-          // (one that stood still was not sent: he set off a rhythm before b, not when he stopped)
-          const from = Math.max(a.n, b.n - 260), k = T <= from ? 0 : (T - from) / (b.n - from);
-          x += (b.x - x) * k; y += ((b.y || 0) - y) * k; z += (b.z - z) * k; h += turnTo(h, b.h || 0) * k;
-        } else if (foot && TUNE.predict) {
-          if (!b && T > a.n && gait.speed) {
-            // Bound even a missed stop to half a metre and 60 ms.
-            const k = Math.min(T - a.n, 60, 500 / gait.speed);
-            x += gait.x * k / 1000; z += gait.z * k / 1000;
-          }
-        } else if (ahead > 0) {
-          const p = at(m - 2), k = ahead / Math.max(30, a.n - p.n);
-          x += (a.x - p.x) * k; y += ((a.y || 0) - (p.y || 0)) * k; z += (a.z - p.z) * k; h += turnTo(p.h || 0, h) * Math.min(1, k);
+      push: function (n, p) { this.pushScalar(n, p.x, p.y, p.z, p.h, p.s, p.v, p.stop); },
+      guess: function (T) { return len ? carry(T) : null; },
+      at: function (T, dt, trip) {                                   // (trip: how old his words are when they come)
+        if (!len) return null;
+        const a = q[len - 1], ox = out.x, oz = out.z, run = shown && dt > 0; last = T += Math.min(trip || 0, K.ahead);
+        if (!shown) { ex = ey = ez = eh = dx = dy = dz = dh = 0; shown = true; }
+        else if (dt > 0) {
+          const w = K.spring, f = Math.exp(-w * dt); let c;
+          c = dx + w * ex; ex = (ex + c * dt) * f; dx = (dx - w * c * dt) * f; c = dy + w * ey; ey = (ey + c * dt) * f; dy = (dy - w * c * dt) * f;
+          c = dz + w * ez; ez = (ez + c * dt) * f; dz = (dz - w * c * dt) * f; c = dh + w * eh; eh = (eh + c * dt) * f; dh = (dh - w * c * dt) * f;
         }
-        // Recover from a short packet gap over multiple frames. Let actual
-        // teleports, respawns and transitions to other movement modes snap.
-        if (foot && TUNE.predict && shown && dt > 0 && !a.stop) {
-          const dx = x - out.x, dz = z - out.z, dist = Math.hypot(dx, dz);
-          let speed = 16;
-          if (gait.steady && !b && dist < 0.55 && gait.speed > 0.2) {
-            // Walk off small errors near stride speed. A late packet should
-            // not pull a runner backwards for a single frame.
-            const extra = Math.max(2, (dist - gait.speed * dt) * 12);
-            speed = dx * gait.x + dz * gait.z < 0 && T - a.n < 80 ? 0 : Math.min(16, gait.speed + extra);
-          }
-          const step = speed * dt;
-          if (dist > step && dist < 2) {
-            x = out.x + dx * step / dist;
-            z = out.z + dz * step / dist;
-          }
-        }
-        // the word has come after all, and he is not where he was drawn: the difference is walked off
-        if (shown && ran && ahead <= 0) { ex = out.x - x; ey = out.y - y; ez = out.z - z; eh = turnTo(h, out.h); if (ex * ex + ey * ey + ez * ez > 9) ex = ey = ez = eh = 0; }
-        ran = ahead > 0 && !(foot && TUNE.predict);
-        if (ran) ex = ey = ez = eh = 0; else { const f = Math.exp(-9 * (dt || 0.016)); ex *= f; ey *= f; ez *= f; eh *= f; }
-        shown = true;
-        out.x = x + ex; out.y = y + ey; out.z = z + ez; out.h = h + eh; out.s = a.s || 0; out.v = a.v || 0;
+        carry(T); out.x = P.x + ex; out.y = P.y + ey; out.z = P.z + ez; out.h = P.h + eh; out.s = a.s; out.v = a.v;
+        out.go = run ? Math.min(14, Math.hypot(out.x - ox, out.z - oz) / dt) : a.s;
         return out;
       },
     };
   };
+  net.ways = WAYS;
 
   // ---- own avatar state broadcast ------------------------------------------
   // 20–40 times a second in motion, four while idle
-  // how often he says where he is, and how much of that rhythm the others stay behind (tuned: looks/net/driver/bench)
-  const TUNE = net.tune = { hz: 0, behind: 0.25, spare: 6, world: 10, predict: true, flightPredict: true, lead: 30, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
+  // how often he says where he is; quick: and out of turn as soon as the others have him wrong by this much, in metres
+  const TUNE = net.tune = { hz: 0, quick: 0.025, world: 10, flightPredict: true, instantShots: true };       // hz 0: by how many are here (what the host passes on grows with the square of it)
   const rhythm = function () { const n = net.players.size; return TUNE.hz || (n <= 3 ? 40 : n <= 5 ? 30 : 20); };
+  const told = net.track("foot");       // (himself as the others know him)
   let sendAcc = 0, lastPos = null, lastH = null, confirmStop = false, saidLast = null, saidAt = 0, saidLoading = true;
   const r100 = function (v) { return Math.round(v * 100) / 100; };
   function sameArr(a, b) {
@@ -579,12 +525,17 @@
     const loading = !!CBZ.cardUp, inNow = saidLoading && !loading;       // (the card is gone: everybody hears it with this frame)
     const interval = 1 / rhythm() - 0.004;
     if (sendAcc < interval && !inNow) {
-      const pos = CBZ.player && CBZ.player.pos;
-      const ch = CBZ.playerChar;
-      const h = ch && ch.group ? ch.group.rotation.y : 0;
+      const P = CBZ.player, pos = P && P.pos, ch = CBZ.playerChar;
+      const h = ch && ch.group ? ch.group.rotation.y : 0, ago = performance.now() - saidAt;
       const moved = pos && lastPos && (r100(pos.x) !== lastPos[0] || r100(pos.z) !== lastPos[2]);
       const turned = lastH !== null && Math.abs(turnTo(lastH, h)) > 0.03;
-      if ((!moved && !turned) || performance.now() - saidAt < interval * 1000) return;
+      if (!moved && !turned) return;
+      // Out of turn when it matters: the others carry him on from his last word, and he is no
+      // longer where that puts him. Twenty words a second in a full room, and a dodge is still
+      // told in the picture it is made in.
+      const guess = !P._aircraft && ago > 14 && TUNE.quick ? told.guess(frameTime()) : null;
+      const lost = guess && (Math.hypot(pos.x - guess.x, pos.z - guess.z) > (P.driving ? 0.15 : TUNE.quick) || Math.abs(turnTo(guess.h, h)) > 0.3);
+      if (!lost && ago < interval * 1000) return;
     }
     sendAcc = sendAcc >= interval ? Math.min(sendAcc - interval, interval) : 0;
     if (g.state !== "playing" && g.state !== "paused") return;
@@ -593,7 +544,7 @@
     // One repeated position settles the last moving sample before the idle
     // heartbeat. Otherwise the receiver may coast until the next 250 ms tick.
     if (sameState(m, saidLast) && now - saidAt < 250 && !confirmStop) return;
-    confirmStop = TUNE.predict && !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
+    confirmStop = !m.car && !m.fly && !!lastPos && (m.p[0] !== lastPos[0] || m.p[2] !== lastPos[2]);
     lastPos = m.p;
     lastH = m.h;
     // Aircraft velocity is recovered from position / sample interval. Stamp
@@ -602,10 +553,11 @@
     // The compact wire uses integer ms and the receiver rejects tied stamps,
     // including on boarding or when a paused/studio clock stalls.
     const prev = saidLast ? saidLast.n : -1, frame = CBZ.now;
-    const sampled = m.fly && Number.isFinite(frame) && frame >= 0 && frame <= now &&
+    const sampled = Number.isFinite(frame) && frame >= 0 && frame <= now &&
       now - frame < 250 && Math.round(frame) > prev;
     m.n = Math.max(prev + 1, Math.round(sampled ? frame : now));
     saidLast = m; saidAt = now; saidLoading = loading;
+    told.pushScalar(m.n, m.p[0], m.p[1], m.p[2], m.h, m.s, 0, !!(m.dead || m.ld));
     net.send(m);
   });
 

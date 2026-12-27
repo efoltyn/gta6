@@ -873,7 +873,7 @@
     }
     yield;
     for (const s of this.slots) { let x = 0, y = 0, z = 0, m = 0; for (const r of s.rng) { const I = this.idx[r[0]], P = this.mesh[r[0]].geometry.attributes.position.array; for (let i = r[1]; i < r[1] + r[2]; i += 7) { const v = I[i] * 3; x += P[v]; y += P[v + 1]; z += P[v + 2]; m++; } } s.mid = m ? [x / m, y / m, z / m] : null; s.lv = 0; }
-    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar" });
+    if (CBZ.inPieces && CBZ.deviceClass !== "desktop") this.job = CBZ.inPieces(this.coarse(src, group), { name: "guns from afar", later: true });
   };
   Bank.prototype.coarse = function* (src, group) {
     const far = {};
@@ -1211,7 +1211,8 @@
     const sinL = Math.sin(LEAN), cosL = Math.cos(LEAN);
     let x = -len / 2 + 0.25;
     let frontMax = 0;
-    order.forEach(function (r) {
+    for (const r of order) {
+      yield;                                             // (a gun a piece: a wall of thirty was hung in one step, 66 ms)
       const s = r.s;
       const cxg = x + r.w / 2; x += r.w + gap;
       const zb = (SLAT + 0.02 + r.h * sinL) / cosL;         // the leaning top still clears the slats
@@ -1241,7 +1242,7 @@
       const gp = k.world(cxg, zb + r.th / 2);
       s.x = gp.x; s.y = TRAY + r.h * 0.5; s.z = gp.z; s.ay = s.y; s.ar = Math.min(0.24, Math.max(0.12, r.h * 0.32)); s.reach = RACK_REACH; s.dot = RACK_DOT;
       S.slots.push(s);
-    });
+    }
     // a chrome stop rail along the front of the tray keeps the butts on it
     if (order.length) {
       const zr = Math.min(0.46, frontMax + 0.05);

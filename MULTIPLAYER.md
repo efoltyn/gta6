@@ -345,11 +345,13 @@ server/server.js    zero-dep Node: serves game files + WebSocket relay /ws,
                     world persistence (server/worlds/*.json, debounced atomic
                     writes), per-pid character saves, point-to-point ev "to"
 server/wsmini.js    minimal RFC6455 WebSocket server implementation
-src/net/net.js      connection, protocol, own-avatar broadcast (12Hz),
+src/net/net.js      connection, protocol, own-avatar broadcast (20-40Hz),
+                    where the others are now (net.clock, net.track),
                     damage routing (PvP + puppet hits + NPC→remote)
-src/net/netactors.js remote player avatars: rig + name tag + interpolation,
+src/net/netactors.js remote player avatars: rig + name tag + prediction,
                     their car while driving, remote gunfire fx
-src/net/networld.js host: world snapshots (10Hz) + entity meta; guest:
+src/net/networld.js host: world snapshots (10Hz, and out of turn for
+                    whoever changes course near a guest) + entity meta; guest:
                     puppet peds/cops/cars; car OWNERSHIP TRANSFER on enter/exit
 src/net/netvoice.js proximity voice: WebRTC P2P mesh signaled over the same
                     relay (ev "rtc"), each remote voice through a PannerNode
@@ -360,10 +362,74 @@ src/net/netui.js    join card (auto-appears when served by a game server),
 
 Model (same shape as FiveM/OneSync, scaled down): each client is authoritative
 over its own avatar; the elected host's browser is authoritative over the NPC
-world; guests render interpolated puppets that are still real hitscan targets —
+world; guests render predicted puppets that are still real hitscan targets —
 a guest's bullet is routed to the host and applied to the authoritative ped.
 Entering a car asks the host for ownership; the guest then simulates that one
 car locally (full drive feel) and returns it on exit.
+
+### Where the others are: now, not a moment ago
+
+Nobody is drawn late to have something to interpolate between. Every body is
+drawn where it is **at this moment**: its last word, carried on at its own pace
+and bend by as much as that word is old (the trip included), and whatever that
+turns out to have been wrong by is worked off by a damped spring, so nothing
+leaps. One rule for players, passers-by and cars: `net.track` in `src/net/net.js`,
+its numbers in `net.ways`.
+
+- **Clocks.** Each machine tells the others the quickest trip it has measured from
+  them (`ev "airtime"`). The two clocks' offsets cancel, and what is left is the trip.
+- **Stamps.** Everything carries the time of the *picture* it was true in, not of the
+  moment it was sent, and is drawn for the time of the picture it is drawn in.
+- **Out of turn.** The sender keeps the same guess about himself that the others
+  have. The moment it is off by 2.5 cm he speaks, whatever the clock says; while it
+  holds, he does not have to. The host does the same for people and cars near a guest.
+- **Legs.** Feet keep to the ground covered *on this screen* (`s.go`), not to the pace
+  that was sent.
+
+| late / off by (mean) | before | now |
+|---|---|---|
+| passer-by, same wifi | 86 ms / 11 cm | 16 ms / 2 cm |
+| car, same wifi | 84 ms / 103 cm | 16 ms / 22 cm |
+| the other player, across an ocean | 80 ms / 33 cm | 44 ms / 22 cm |
+| car, across an ocean | 167 ms / 201 cm | 16 ms / 24 cm |
+
+(16 ms is one picture, which is as good as it gets. From `tools/net/bench.mjs`.)
+
+Measure before and after any change here:
+
+```
+node tools/net/bench.mjs                      the real files, two machines, four kinds of line, six seconds
+node tools/net/bench.mjs --ref <commit>       ..as they were then
+node tools/net/live.mjs --device phone        two real games in one real room, held open to be asked:
+curl -s localhost:18720/guest --data-binary @tools/net/walk-probe.js      how people walk, by distance
+curl -s localhost:18720/hitches/host          the longest steps, and what each was spent on
+```
+
+### Everybody walks in every picture
+
+People far off are stepped less often. They are **drawn** every picture all the same:
+their place is carried between steps (`CBZ.between`, `src/city/peds.js`) and their legs
+borrow a finished stride (`CBZ.gait.borrow`, `src/entities/gait.js`) that a spare body
+of the same build has walked through once, off screen. That costs a tenth of a whole
+walk, so there is never a reason to hold somebody's legs still. Three rules:
+
+1. One clock a man. Two "every n-th picture" rules on one body multiply.
+2. Who is seen by *another* player counts as seen (`othersSee`).
+3. No stand-ins: it is the same body, whole, at any distance.
+
+### New people are made between the pictures
+
+A body whose face, hair or coat is not in the shelves yet takes 40 to 190 ms to make.
+A guest makes them one at a time, nearest first, in pieces of a few milliseconds
+(`bodySteps` in `src/net/networld.js`, through `CBZ.inPieces`). Nobody is shown until he
+is whole and dressed, and then he stands where the host's last word has him. The pieces
+come from `CBZ.charParts` (`src/entities/character.js`): it runs the dressing, stops at the
+first part that is missing, has that cut a few rings at a time, and starts over.
+
+`CBZ.inPieces` (`src/core/loop.js`) has three ranks. `soon` is for work somebody waits for
+and that is short: a body, a coat. Then the rest: the shop in front of you, a wall's tag.
+`later` is for what only makes a far thing cheaper to draw. Give a job the right one: a few
+hundred far cars ahead of a shop kept its shelves empty for twenty seconds.
 
 Tests: `node tools/test-net.js` (protocol + persistence, 41 checks) ·
 `node tools/test-net-browser.mjs` (two real headless Chromes joining a live
