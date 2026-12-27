@@ -355,6 +355,8 @@
     const img = CBZ.presMap.image(S, me, { sel: MV.sel, theme: "night" });
     x.imageSmoothingEnabled = false;
     x.drawImage(img.cv, V.x0, V.y0, V.fr.w * V.k, V.fr.h * V.k);
+    x.imageSmoothingEnabled = true;
+    CBZ.presMap.drawMarks(x, CBZ.presMap.marks(S, me, V.fr), V.x0, V.y0, V.fr.w * V.k, V.fr.h * V.k, 11 * V.dpr);
     // the names that fit, biggest first; yours in gold
     const fs = Math.round(13 * V.dpr), taken = [];
     x.font = "600 " + fs + "px Fredoka, system-ui, sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";

@@ -61,13 +61,13 @@
     ["atl", "pac", 3.6, "panama"], ["atl", "satl", 3.4], ["satl", "ind", 5], ["satl", "pac", 6],
   ];
   const LANES = [
-    { id: "hormuz", name: "the Strait of Hormuz", by: ["irn", "omn", "are"] },
-    { id: "bab", name: "the Red Sea", by: ["yem", "eri", "dji"] },
-    { id: "suez", name: "the Suez Canal", by: ["egy"] },
-    { id: "malacca", name: "the Strait of Malacca", by: ["mys", "idn", "sgp"] },
-    { id: "taiwan", name: "the Taiwan Strait", by: ["chn", "twn"] },
-    { id: "bosporus", name: "the Bosporus", by: ["tur"] },
-    { id: "panama", name: "the Panama Canal", by: ["pan"] },
+    { id: "hormuz", at: [56.4, 26.5], name: "the Strait of Hormuz", by: ["irn", "omn", "are"] },
+    { id: "bab", at: [43.3, 12.6], name: "the Red Sea", by: ["yem", "eri", "dji"] },
+    { id: "suez", at: [32.4, 30.4], name: "the Suez Canal", by: ["egy"] },
+    { id: "malacca", at: [101, 3], name: "the Strait of Malacca", by: ["mys", "idn", "sgp"] },
+    { id: "taiwan", at: [119.6, 24.3], name: "the Taiwan Strait", by: ["chn", "twn"] },
+    { id: "bosporus", at: [29, 41.1], name: "the Bosporus", by: ["tur"] },
+    { id: "panama", at: [-79.7, 9.1], name: "the Panama Canal", by: ["pan"] },
   ];
   const LN = {}; LANES.forEach(function (l, i) { LN[l.id] = i; });
   // which seas a country trades from: the ones named here, or by where its capital stands

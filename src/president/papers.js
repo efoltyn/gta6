@@ -508,6 +508,7 @@
     x.imageSmoothingEnabled = false;
     if (img.cv) x.drawImage(img.cv, mx, MAP.y0, mw, mh);
     x.imageSmoothingEnabled = true;
+    if (img.cv) MAPD().drawMarks(x, MAPD().marks(S, me, img.frame), mx, MAP.y0, mw, mh, 13);
     x.strokeStyle = INK; x.lineWidth = 2; x.strokeRect(mx, MAP.y0, mw, mh);
     hits.push({ x: mx, y: MAP.y0, w: mw, h: mh, fn: "map", mw: mw, mh: mh, fr: img.frame });
     y = MAP.y0 + mh + 40;
