@@ -1325,7 +1325,7 @@
     if (shell && A.q) for (const e of [1, -1]) A.pillow(0.075, 0.034, 0.02, 0.7, stuff(0x0b0b0c), at(e * w * 0.17, bh * 0.93, D + 0.004, 0, 0, e * 0.35), 10, 4);     // where a harness goes through
     if (shell && R.harness) {   // four straps to a turning lock
       const at2 = (t) => { let i = 1; while (i < bk.length - 1 && bk[i][0] < t) i++; const a = bk[i - 1], b = bk[i], k = (t - a[0]) / (b[0] - a[0]); return D + a[1] + (b[1] - a[1]) * k; }, T = A.pick([0.93, 0.5, 0.16], [0.93, 0.66, 0.4, 0.15], [0.93, 0.78, 0.6, 0.42, 0.26, 0.14]);
-      for (const e of [1, -1]) { A.strap(T.map((t) => [e * w * (0.075 + 0.095 * (t - 0.14) / 0.79), bh * t, at2(t) + 0.007]), 0.042, R.harness, { M: bf, side: [1, 0, 0] }); A.strap([[s.x + e * w * 0.05, cy + 0.045, s.z - 0.115], [s.x + e * w * 0.26, cy + 0.022, s.z - 0.09], [s.x + e * w * 0.40, cy + 0.062, s.z - 0.10], [s.x + e * w * 0.49, cy + 0.02, s.z - 0.12]], 0.042, R.harness, { side: [0, 0, 1] }); }
+      for (const e of [1, -1]) { A.strap(T.map((t) => [e * w * (0.075 + 0.095 * (t - 0.14) / 0.79), bh * t, at2(t) + 0.007]), 0.042, R.harness, { M: bf, side: [1, 0, 0] }); A.strap([[s.x + e * w * 0.04, cy + 0.048, s.z - 0.112], [s.x + e * w * 0.20, cy + 0.032, s.z - 0.104], [s.x + e * w * 0.33, cy + 0.050, s.z - 0.106], [s.x + e * w * 0.42, cy + 0.078, s.z - 0.112], [s.x + e * w * 0.50, cy + 0.040, s.z - 0.122]], 0.042, R.harness, { side: [0, 0, 1] }); }
       if (A.q) A.tube([[0, bh * 0.13, at2(0.13) + 0.004], [0, bh * 0.13, at2(0.13) + 0.024]], 0.028, R.metal, { M: bf, n: A.pick(6, 8, 14), side: [1, 0, 0] });
     }
     // what it stands on

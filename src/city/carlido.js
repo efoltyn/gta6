@@ -138,7 +138,7 @@
     pit: (I) => cockpit(I, mats()), live: live, voice: "spyder", plateY: 0.402, handles: !thin,
     // hide the colour of a good cigar, a rim of mahogany, no screen, no heads on the seats
     cabin: { chair: "flat", short: 0.42, fill: "pleat", hide: [0x9c5326, "hide"], insert: [0x8f4a20, "hide"], back: [0x8a4720, "hide"], thread: [0xe9d9b8, "thread"], pipe: [0xe9d9b8, "hide"], top: [0x43261a, "hide"], low: [0x7f421e, "hide"], band: [0xc3c6c9, "metal"],
-      gauge: "quiet", vent: "none", mid: "radio", gate: true, con: "tunnel", wheel: "wood", rim: [0x7c3818, "wood"], spokes: [0xd6d9dc, "metal"], door: [0x94501f, "hide"], doorTop: [0x43261a, "hide"], carpet: [0x5c2219, "cloth"], badge: { sides: 16, tone: [0xe2b43a, "gloss"] } },
+      gauge: "quiet", vent: "none", mid: "bare", gate: true, con: "tunnel", wheel: "wood", rim: [0x7c3818, "wood"], spokes: [0xd6d9dc, "metal"], door: [0x94501f, "hide"], doorTop: [0x43261a, "hide"], carpet: [0x5c2219, "cloth"], badge: { sides: 16, tone: [0xe2b43a, "gloss"] } },
     spec: function (S, b) {
       S.open = true; S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = true; S.hoodXk = 0.74; S.hoodLip = 0.40; S.lidCut = { y: 0.475, x: 0.285 }; S.trackHalf = 0.828 - 0.03 - b.WW / 2; S.wipers = true; S.sillPaint = true;
       S.hoodKeys = [[1.30, 0.826], [1.72, 0.752], [2.00, 0.650]]; S.beltKeys = [[-0.05, 0.812], [-0.45, 0.798], [-0.85, 0.842]]; S.deckKeys = [[-1.20, 0.868], [-1.70, 0.800]]; S.yNose = 0.545; S.yTail = 0.665; S.yDeck = 0.862;

@@ -170,7 +170,7 @@
     engine: { kind: "mid12g", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.44 / z.h, 0.80 / z.w, 0.98 / z.l)); m.position.set(0, 0.405, -1.52); m.rotation.y = Math.PI; } },
     // saddle hide over a black tub, sewn in gold
     cabin: { chair: "shell", fill: "rib", hide: [0xa86a34, "hide"], insert: [0x9a5d2b, "hide"], back: [0x1c1c1f, "carbon"], thread: [0xe0b65a, "thread"], top: [0x1e1d1f, "hide"], low: [0x1f1f22, "hide"], band: [0x9a5d2b, "hide"],
-      gauge: "quiet", vent: "none", mid: "radio", con: "bridge", wheel: "sport", rim: [0x1c1b1d, "hide"], door: [0x85501f, "hide"], doorTop: [0x1e1d1f, "hide"], doorMid: [0x202226, "carbon"], carpet: [0x1c1b1d, "cloth"], head: [0x2a292b, "cloth"], belt: [0x1c1b1d, "cloth"], metal: [0xcbb88e, "metal"], harness: [0x8d2a1c, "cloth"], badge: { sides: 3, tone: [0xe2b43a, "gloss"] } },
+      gauge: "quiet", vent: "none", mid: "bare", con: "bridge", wheel: "sport", rim: [0x1c1b1d, "hide"], door: [0x85501f, "hide"], doorTop: [0x1e1d1f, "hide"], doorMid: [0x202226, "carbon"], carpet: [0x1c1b1d, "cloth"], head: [0x2a292b, "cloth"], belt: [0x1c1b1d, "cloth"], metal: [0xcbb88e, "metal"], harness: [0x8d2a1c, "cloth"], badge: { sides: 3, tone: [0xe2b43a, "gloss"] } },
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.60; S.hoodLip = 0.62; S.engineLip = 0.35; S.trackHalf = 0.985 - 0.02 - b.WW / 2;
       S.hoodKeys = [[1.29, 0.822], [1.70, 0.672], [2.10, 0.470]]; S.beltKeys = [[0.30, 0.752], [-0.50, 0.785], [-1.30, 0.812]]; S.deckKeys = [];
@@ -205,7 +205,7 @@
     vortice: {
       voice: "sports", plateY: 0.44,
       cabin: { chair: "shell", fill: "rib", hide: [0x2f3134, "cloth"], insert: [0x5a5e62, "cloth"], back: [0x1c1d20, "carbon"], thread: [0xb6da2c, "thread"], pipe: [0xb6da2c, "cloth"], top: [0x26282b, "cloth"], low: [0x2e3134, "plastic"], band: [0x202226, "carbon"],
-        gauge: "quiet", vent: "round", mid: "radio", con: "bridge", wheel: "sport", rim: [0x1d1e20, "cloth"], rimTop: [0xb6da2c, "cloth"], door: [0x33373a, "plastic"], doorTop: [0x26282b, "cloth"], doorMid: [0x202226, "carbon"], carpet: [0x1c1d1f, "cloth"], head: [0x34373a, "cloth"], belt: [0xb6da2c, "cloth"], harness: [0xb6da2c, "cloth"], badge: { sides: 3, tone: [0xb6da2c, "gloss"] } },
+        gauge: "quiet", vent: "round", mid: "stack", con: "bridge", wheel: "sport", rim: [0x1d1e20, "cloth"], rimTop: [0xb6da2c, "cloth"], door: [0x33373a, "plastic"], doorTop: [0x26282b, "cloth"], doorMid: [0x202226, "carbon"], carpet: [0x1c1d1f, "cloth"], head: [0x34373a, "cloth"], belt: [0xb6da2c, "cloth"], harness: [0xb6da2c, "cloth"], badge: { sides: 3, tone: [0xb6da2c, "gloss"] } },
       lamp: { z0: 1.82, z1: 2.12, b0: 7, b1: 9 },
       vent: { z0: -0.87, z1: -0.51, b0: 5, b1: 6 },
     },
@@ -421,7 +421,7 @@
     }
     if (track) {
       for (let j = -2; j <= 2; j++) {
-        const x = j * 0.037;
+        const x = j * 0.037 - 0.30;                     // (beside the screen)
         B.bar(ink, V(x, y, z + 0.016), V(x, y + 0.024, z - 0.012), 0.027, 0.014, up);
         B.bar(accent, V(x - 0.01, y + 0.023, z - 0.02), V(x + 0.01, y + 0.023, z - 0.02), 0.008, 0.007, up);
       }
