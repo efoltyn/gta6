@@ -31,7 +31,7 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ) return;
-  const WX = 0.940, WZ = 0.342;                          // the wind (the dunes' own, world/dunes.js WIND)
+  const WX = 0.620, WZ = 0.785;                          // the wind that laid it: aslant to the sun's own way, east to west, so every form of it shows
   const sm = (a, b, v) => { v = (v - a) / (b - a); v = v < 0 ? 0 : v > 1 ? 1 : v; return v * v * (3 - 2 * v); };
 
   // ---- the one noise, twice --------------------------------------------------
@@ -48,7 +48,7 @@
   /* How firm it lies: 0 powder, .45 settled, .75 packed by the wind, .88 a groomed
      run, 1 ice. slope in radians. */
   function firmAt(x, z, y, slope, onPiste) {
-    if (onPiste) return 0.88 + 0.12 * sm(0.40, 0.49, slope) * sm(0.60, 0.72, N(x / 7.3 + 40.5, z / 7.3));
+    if (onPiste) return 0.88 + 0.12 * sm(0.40, 0.49, slope) * sm(0.63, 0.80, N(x / 7.3 + 40.5, z / 7.3));
     const w = 0.62 * N(x / 38, z / 38) + 0.38 * N(x / 12.7 + 9.3, z / 12.7) + 0.16 * sm(120, 520, y);
     return 0.10 + 0.66 * sm(0.46, 0.68, w) + 0.24 * sm(0.80, 0.92, w) * sm(0.30, 0.50, slope);
   }
@@ -95,7 +95,7 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
   float firm, ao = 1.0;
   if ( groom > 0.5 ) {
     float ic = 0.0;
-    if ( slope > 0.40 ) ic = smoothstep( 0.40, 0.49, slope ) * smoothstep( 0.60, 0.72, cbzSnN( p / 7.3 + vec2( 40.5, 0.0 ) ).x );
+    if ( slope > 0.40 ) ic = smoothstep( 0.40, 0.49, slope ) * smoothstep( 0.63, 0.80, cbzSnN( p / 7.3 + vec2( 40.5, 0.0 ) ).x );
     firm = 0.88 + 0.12 * ic;
   } else {
     vec3 a = cbzSnN( p / 38.0 ), b = cbzSnN( p / 12.7 + vec2( 9.3, 0.0 ) );
@@ -105,35 +105,42 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
     // (scoured places lie lower than the drifts beside them: the same noise is the drift)
     vec2 wide = -( a.yz * ( 0.62 * 1.5 / 38.0 ) + b.yz * ( 0.38 * 1.5 / 12.7 ) ) * broad;
     g += vec2( ${WX.toFixed(3)} * wide.x + ${WZ.toFixed(3)} * wide.y, ${WX.toFixed(3)} * wide.y - ${WZ.toFixed(3)} * wide.x );
-    float k = 1.0 - smoothstep( 60.0, 150.0, eye );
+    float k = 1.0 - smoothstep( 70.0, 190.0, eye );
     if ( k > 0.0 ) {
-      // drifts, longer along the wind than across it, steeper on the side it does not blow on
-      vec3 d = cbzSnN( w / vec2( 8.5, 3.6 ) + 3.7 );
-      float t = 0.30 * ( 0.35 + 0.65 * d.x );
-      g += d.yz * d.x * vec2( 1.0 / 8.5, 1.0 / 3.6 ) * t * 1.7 * k * ( 1.0 - 0.45 * pack );
-      ao -= 0.10 * ( 1.0 - d.x ) * k;
-      float s = pack * ( 1.0 - smoothstep( 0.10, 0.34, px ) );
-      if ( s > 0.01 ) {
-        // sastrugi: tongues with an undercut nose toward the wind
-        vec3 r = cbzSnN( w / vec2( 2.9, 0.52 ) + vec2( 11.3, 0.3 ) );
-        float up = smoothstep( 0.42, 0.80, r.x ), du = 6.0 * clamp( ( r.x - 0.42 ) / 0.38, 0.0, 1.0 ) * ( 1.0 - clamp( ( r.x - 0.42 ) / 0.38, 0.0, 1.0 ) ) / 0.38;
-        g += r.yz * vec2( 1.0 / 2.9, 1.0 / 0.52 ) * du * 0.055 * s;
-        ao -= 0.10 * ( 1.0 - up ) * s;
-      }
-      float f = 1.0 - smoothstep( 0.035, 0.085, px );
-      if ( f > 0.01 ) {
-        // ripples: a hand apart, bent and broken by a slow noise, and never everywhere
-        vec3 n = cbzSnN( w / vec2( 1.30, 0.80 ) + 21.7 );
-        float ph = 6.2832 * ( w.x / 0.17 + 1.6 * n.x + 0.9 * d.x * 3.0 ), c = cos( ph ), m = smoothstep( 0.30, 0.62, n.x + 0.25 * pack - 0.05 ) * f;
-        g.x += ( c + 0.35 * cos( 2.0 * ph + 0.9 ) ) * 0.115 * m;
-        g.y += c * n.z * 0.045 * m;
+      // drifts: whalebacks along the wind, long on the side it comes from and short behind
+      vec3 d = cbzSnN( w / vec2( 9.5, 4.6 ) + 3.7 );
+      vec2 dg = d.yz * d.x * vec2( 1.0 / 9.5, 1.0 / 4.6 );
+      dg.x *= dg.x < 0.0 ? 2.6 : 0.8;
+      g += dg * 0.78 * k * ( 1.0 - 0.45 * pack );
+      ao -= 0.13 * ( 1.0 - d.x ) * k;
+      // the hand's breadth between: hollows and lips a metre apart
+      float q = 1.0 - smoothstep( 0.07, 0.30, px );
+      if ( q > 0.01 ) {
+        vec3 n = cbzSnN( w / vec2( 1.55, 0.95 ) + vec2( 21.7, 4.1 ) + 0.55 * d.x );
+        vec2 ng = n.yz * vec2( 1.0 / 1.55, 1.0 / 0.95 ) * ( 0.030 + 0.045 * n.x );
+        ng.x *= ng.x < 0.0 ? 1.8 : 0.8;
+        g += ng * q; ao -= 0.05 * ( 1.0 - n.x ) * q;
+        if ( pack > 0.02 ) {
+          // sastrugi: the wind has cut the crust into tongues, their noses toward it and undercut
+          vec3 r = cbzSnN( vec2( w.x / 2.6 + 0.8 * n.x, w.y / 0.62 ) + vec2( 11.3, 0.3 ) );
+          float t = clamp( ( r.x - 0.40 ) / 0.26, 0.0, 1.0 ), du = 6.0 * t * ( 1.0 - t ) / 0.26;
+          vec2 rg = r.yz * vec2( 1.0 / 2.6, 1.0 / 0.62 ) * du * 0.052;
+          rg.x *= rg.x > 0.0 ? 3.0 : 0.8;
+          g += rg * pack * q; ao -= 0.12 * ( 1.0 - t ) * pack * q;
+        }
+        float f = 1.0 - smoothstep( 0.030, 0.080, px );
+        if ( f > 0.01 ) {
+          // ripples: a hand apart, bent and broken, in patches where the snow is half firm
+          float ph = 6.2832 * ( w.x / 0.17 + 0.95 * n.x + 1.4 * d.x ), m = smoothstep( 0.50, 0.72, d.x * 0.45 + n.x * 0.55 + 0.12 * pack ) * ( 1.0 - 0.6 * smoothstep( 0.6, 0.76, firm ) ) * f;
+          g += vec2( cos( ph ) + 0.35 * cos( 2.0 * ph + 0.9 ), 0.5 * cos( ph ) * n.z ) * 0.070 * m;
+        }
       }
       float cr = 1.0 - smoothstep( 0.006, 0.022, px );
-      if ( cr > 0.01 ) g += cbzSnN( p / 0.045 ).yz * 0.055 * cr * ( 1.0 - 0.5 * pack );        // the crumb of it
+      if ( cr > 0.01 ) g += cbzSnN( p / 0.045 + 7.0 * d.x ).yz * 0.050 * cr * ( 1.0 - 0.5 * pack );        // the crumb of it
     }
     white *= mix( vec3( 1.0 ), vec3( 0.955, 0.965, 0.975 ), pack );
   }
-  float ice = smoothstep( 0.93, 0.99, firm );
+  float ice = smoothstep( 0.90, 0.995, firm );
   if ( groom < 0.5 ) g *= 1.0 - 0.85 * ice;
   white = mix( white, vec3( 0.66, 0.735, 0.79 ), ice );
   alb = mix( alb, white, amount );
@@ -143,28 +150,29 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
 /* The groomer's work. run: metres across the run and along it; side: the world direction (x, z) that the first of them grows in. */
 void cbzCord( inout vec3 alb, inout vec3 dN, vec2 run, vec2 side, float eye ) {
   float s = run.y, u = run.x + 0.16 * sin( s * 0.093 ) + 0.05 * sin( s * 0.31 + 2.0 ), fw = fwidth( u );        // (nobody drives it dead straight)
-  float q = u / 5.0 + 0.5, pass = floor( q ), t = ( q - pass - 0.5 ) * 5.0, ice = smoothstep( 0.93, 0.99, cbzSnF );
-  float tone = cbzSnH( ivec2( int( pass ), 7 ) ) - 0.5;
-  // (ridden: the ribs are gone where the boards went, more in the middle)
-  vec3 r = cbzSnN( vec2( run.x / 1.7, s / 13.0 ) + 5.1 );
-  float worn = smoothstep( 0.52, 0.78, r.x + 0.10 - 0.012 * abs( run.x ) ), k = ( 1.0 - smoothstep( 0.24, 0.52, fw / 0.025 ) ) * ( 1.0 - smoothstep( 12.0, 34.0, eye ) );
-  float d = sin( 6.28318 * u / 0.025 ) * 0.62 * k * ( 1.0 - 0.88 * worn ) * ( 1.0 - ice );
-  // the seam: what the tiller pushed aside, a low broken ridge between two passes
-  float e = 2.5 - abs( t ), sk = 1.0 - smoothstep( 0.05, 0.20, fw );
-  float crumble = 0.55 + 0.9 * cbzSnN( vec2( pass * 3.7, s / 0.34 ) ).x;
-  d += sign( t ) * smoothstep( 0.17, 0.09, e ) * 0.42 * crumble * sk * ( 1.0 - 0.6 * worn );
-  // worn ground is hollowed a little by every turn on it
-  vec2 h = vec2( r.y / 1.7, 0.0 ) * 0.05 * ( 1.0 - smoothstep( 60.0, 160.0, eye ) );
-  vec3 dn = vec3( side.x, 0.0, side.y ) * ( d + h.x );
+  float q = u / 5.0 + 0.5, pass = floor( q ), t = ( q - pass - 0.5 ) * 5.0, ice = smoothstep( 0.90, 0.995, cbzSnF ), way = mod( pass, 2.0 ) * 2.0 - 1.0;
+  float tone = way * 0.6 + cbzSnH( ivec2( int( pass ), 7 ) ) - 0.5;
+  // (ridden: the ribs are gone where the boards went)
+  vec3 r = cbzSnN( vec2( run.x / 1.7, s / 13.0 ) + 5.1 ), l = cbzSnN( vec2( u / 0.45, s / 1.9 ) );
+  float worn = smoothstep( 0.55, 0.80, r.x + 0.10 - 0.012 * abs( run.x ) + 0.16 * ( l.x - 0.5 ) );
+  // ribs, an inch and a half apart, and the sections of the comb that drew them, which are seen further
+  float k = 1.0 - smoothstep( 0.24, 0.52, fw / 0.036 ), c = 1.0 - smoothstep( 0.20, 0.50, fw / 0.30 );
+  float d = sin( 6.28318 * u / 0.036 ) * ( 0.42 + 0.22 * l.x ) * k + sin( 6.28318 * u / 0.30 ) * 0.055 * c;
+  d *= ( 1.0 - 0.88 * worn ) * ( 1.0 - 0.9 * ice );
+  // the seam: what the tiller pushed aside, a low broken lip between two passes
+  float e = 2.5 - abs( t ), sk = 1.0 - smoothstep( 0.03, 0.14, fw ), lip = 1.0 - smoothstep( 0.03, 0.10, e );
+  d += sign( t ) * lip * ( 0.10 + 0.50 * cbzSnN( vec2( pass * 3.7, s / 0.23 ) ).x * l.x ) * sk * ( 1.0 - 0.7 * worn );
+  d += l.y / 0.45 * 0.012 * ( 0.35 + worn ) * c + r.y / 1.7 * 0.05 * ( 1.0 - smoothstep( 60.0, 160.0, eye ) );
+  vec3 dn = vec3( side.x, 0.0, side.y ) * d + vec3( -side.y, 0.0, side.x ) * ( 0.020 * tone - l.z / 1.9 * 0.05 * worn * c );        // (a pass driven up and one driven down take the light differently)
   dN += dn; cbzSnD += dn;
-  alb *= 1.0 + ( 0.030 * tone + 0.020 * ( 1.0 - k ) * ( 1.0 - worn ) - 0.030 * smoothstep( 0.16, 0.06, e ) * ( 1.0 - smoothstep( 0.3, 1.2, fw ) ) ) * ( 1.0 - ice );
+  alb *= 1.0 + ( 0.022 * tone + 0.020 * ( 1.0 - k ) * ( 1.0 - worn ) - 0.020 * lip * ( 1.0 - smoothstep( 0.2, 0.9, fw ) ) ) * ( 1.0 - ice );
 }
 /* After the lights. The glints go into \`direct\`, which every material adds up (a Lambert forgets \`spec\`) and which is dark in a shadow. */
 void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3 wp, vec3 wn, float eye, float amount ) {
   indirect *= mix( vec3( 1.0 ), mix( vec3( 1.0 ), vec3( 0.82, 0.93, 1.12 ), uSnSun.w ) * cbzSnA, amount );
   if ( amount < 0.05 ) return;
   vec3 V = normalize( cameraPosition - uSnShift - wp ), L = uSnSun.xyz, B = normalize( V + L ), N = normalize( wn + cbzSnD );
-  float ice = smoothstep( 0.93, 0.99, cbzSnF ), nb = max( dot( N, B ), 0.0 ), fr = pow( 1.0 - max( dot( V, B ), 0.0 ), 5.0 );
+  float ice = smoothstep( 0.90, 0.995, cbzSnF ), nb = max( dot( N, B ), 0.0 ), fr = pow( 1.0 - max( dot( V, B ), 0.0 ), 5.0 );
   // crystals lie flat: toward a low sun the whole field shines a little, and ice like a wet road
   direct += direct * amount * ( ( 0.10 + 1.3 * fr ) * pow( nb, 26.0 ) * smoothstep( 0.2, 0.9, cbzSnF + 0.3 ) + ice * ( 1.4 + 9.0 * fr ) * pow( nb, 190.0 ) );
   /* SPARKLE. One crystal in a cell of an inch, nailed to the ground: it lights when the way it happens to lie throws
@@ -175,7 +183,7 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     float a = cbzSnH( k ), b = cbzSnH( k + ivec2( 517, 91 ) ), e = cbzSnH( k + ivec2( 77, 1203 ) );
     vec3 F = normalize( wn + vec3( a - 0.5, 0.0, b - 0.5 ) * 1.5 );
     float r = max( 0.0016, eye * 0.00075 ) / 0.025, m = 1.0 - smoothstep( r * 0.6, r * 1.3, length( q - c - 0.5 - vec2( b - 0.5, e - 0.5 ) * 0.5 ) );
-    direct += direct * m * far * amount * smoothstep( 0.9945, 0.9985, dot( F, B ) ) * mix( 16.0, 5.0, smoothstep( 0.4, 0.88, cbzSnF ) );
+    direct += direct * m * far * amount * smoothstep( 0.9960, 0.9990, dot( F, B ) ) * mix( 16.0, 5.0, smoothstep( 0.4, 0.88, cbzSnF ) );
   }
 }
 #endif
@@ -183,23 +191,23 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
 
   /* The albedo alone, for tools/lib/soft-shot.mjs (which lights a surface by its mesh). */
   function soft(c, x, y, z, nx, ny, nz, dist, amount, groom) {
-    const a = amount == null ? 1 : amount, slope = Math.acos(Math.max(0, Math.min(1, ny))), f = firmAt(x, z, y, slope, groom > 0.5), ice = sm(0.93, 0.99, f), k = groom > 0.5 ? 0 : sm(0.35, 0.70, f);
+    const a = amount == null ? 1 : amount, slope = Math.acos(Math.max(0, Math.min(1, ny))), f = firmAt(x, z, y, slope, groom > 0.5), ice = sm(0.90, 0.995, f), k = groom > 0.5 ? 0 : sm(0.35, 0.70, f);
     const W = [0.87, 0.89, 0.91], P = [0.955, 0.965, 0.975], I = [0.66, 0.735, 0.79];
     for (let i = 0; i < 3; i++) { const w = W[i] * (1 + (P[i] - 1) * k); c[i] += (w + (I[i] - w) * ice - c[i]) * a; }
   }
 
   /* A GROOMED RUN: a strip of `pts` ([x, z] every few metres), half a width either side. The machine has filled the
-     hollows of the land and shaved its edges, so the strip is the land smoothed, and lies on top of it. Its last metre
+     hollows of the land and shaved its edges, so the strip is the land smoothed, and lies on top of it. (side: every row lies this way; else across the line.) Its last metre
      and a half goes down into the snow beside it. at(x, z) is the height of these very triangles, -Infinity off them. */
   function runGeometry(o) {
     const P = o.pts, n = P.length, half = o.half, land = o.land, C = o.cols, m = C.length, lift = o.lift == null ? 0.06 : o.lift, pos = new Float32Array(n * m * 3), run = new Float32Array(n * m * 4), idx = [], far = new Float32Array(n);
     let s = 0; const X = (k, j) => (k * m + j) * 3;
     for (let k = 0; k < n; k++) {
-      const a = P[Math.max(0, k - 1)], b = P[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sx = -(b[1] - a[1]) / l, sz = (b[0] - a[0]) / l; if (k) s += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
+      const a = P[Math.max(0, k - 1)], b = P[Math.min(n - 1, k + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, sx = o.side ? o.side[0] : -(b[1] - a[1]) / l, sz = o.side ? o.side[1] : (b[0] - a[0]) / l; if (k) s += Math.hypot(P[k][0] - P[k - 1][0], P[k][1] - P[k - 1][1]);
       for (let j = 0; j < m; j++) {
         const c = C[j], x = P[k][0] + sx * c, z = P[k][1] + sz * c, e = (k * m + j) * 4, rim = half - Math.abs(c) < 0.01; let y = land(x, z);
         if (rim) y -= 0.05; else {
-          let q = 0, w = 0; for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) { const g = (3 - Math.abs(u)) * (3 - Math.abs(v)); q += g * land(x + sx * u * o.smooth - sz * v * o.smooth, z + sz * u * o.smooth + sx * v * o.smooth); w += g; }
+          let q = o.smooth ? 0 : y, w = o.smooth ? 0 : 1; if (o.smooth) for (let u = -2; u <= 2; u++) for (let v = -2; v <= 2; v++) { const g = (3 - Math.abs(u)) * (3 - Math.abs(v)); q += g * land(x + sx * u * o.smooth - sz * v * o.smooth, z + sz * u * o.smooth + sx * v * o.smooth); w += g; }
           y = Math.max(y, q / w) + lift;
         }
         far[k] = s;
@@ -218,8 +226,9 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     const tri = (a, b, c) => { const A = a * 3, B = b * 3, D = c * 3; (pos[B + 2] - pos[A + 2]) * (pos[D] - pos[A]) - (pos[B] - pos[A]) * (pos[D + 2] - pos[A + 2]) < 0 ? idx.push(a, c, b) : idx.push(a, b, c); };
     for (let k = 0; k + 1 < n; k++) for (let j = 0; j + 1 < m; j++) { const a = k * m + j; tri(a, a + 1, a + m); tri(a + 1, a + m + 1, a + m); }
     // no crest of the land comes through it: where one would, the three corners go up by what is missing
+    // (trust: a land that is smooth by itself, and dear to ask)
     const inner = (v) => { const j = v % m; return j > 0 && j < m - 1; };
-    for (let turn = 0; turn < 4; turn++) {
+    for (let turn = 0; turn < (o.trust ? 0 : 4); turn++) {
       let bad = 0;
       for (let i = 0; i < idx.length; i += 3) {
         const a = idx[i], b = idx[i + 1], c = idx[i + 2]; if (!inner(a) || !inner(b) || !inner(c)) continue; let miss = 0;
@@ -274,5 +283,5 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     return mat;
   }
 
-  const look = CBZ.snowLook = { key: "snow1", decl: DECL, get uniforms() { hook(); return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
+  const look = CBZ.snowLook = { key: "snow1", decl: DECL, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
 })();

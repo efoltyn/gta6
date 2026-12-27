@@ -1820,24 +1820,29 @@
        pure haze from five hundred metres, a glaring band on a dark face) and lies on the far copy too: it came with the resort,
        in one picture (seen at (600,-3195), 2026-12-23). `ground`: the far copy's coarse field, which the strip must clear. */
     function skiStrip(far, ground) {
-      const sz0 = -1680 + DZ, sz1 = -1295 + DZ, segZ = 48, halfW = 13;
-      const geo = new THREE.PlaneGeometry(halfW * 2, sz1 - sz0, 2, segZ);
-      geo.rotateX(-Math.PI / 2);
+      const sz0 = -1680 + DZ, sz1 = -1295 + DZ, segZ = 48, halfW = 13, look = CBZ.snowLook;
+      // THE ONE UNDER HIS FEET: a row every three metres, and two at the edge of each jump, which falls away in one step;
+      // groomed (world/snow_look.js), and stood on by its own triangles
+      const rows = []; if (!far && look) { for (let k = 0; k <= 128; k++) { const z = sz0 + (sz1 - sz0) * k / 128; if (!PISTE_JUMPS.some(function (j) { return Math.abs(z - j.z - DZ) < 0.8; })) rows.push(z); } for (const j of PISTE_JUMPS) rows.push(j.z + DZ - 0.004, j.z + DZ + 0.016); rows.sort(function (a, b) { return a - b; }); }
+      const run = !far && look ? look.runGeometry({ name: "mercy", half: halfW, cols: look.columns(halfW, 6), land: mountainHeightAt, lift: 0.14, trust: true, side: [-1, 0],
+        pts: rows.map(function (z) { return [snowRunXAt(z), z]; }) }) : null;
+      const geo = run ? run.geo : new THREE.PlaneGeometry(halfW * 2, sz1 - sz0, 2, segZ);
+      if (!run) geo.rotateX(-Math.PI / 2);
       const pa = geo.attributes.position;
-      for (let i = 0; i < pa.count; i++) {
+      if (!run) for (let i = 0; i < pa.count; i++) {
         const wz = (sz0 + sz1) / 2 + pa.getZ(i), wx = snowRunXAt(wz) + pa.getX(i), y = mountainHeightAt(wx, wz) + 0.14;
         pa.setXYZ(i, wx, ground ? Math.max(y, ground(wx, wz) + 0.6) : y, wz);
       }
-      pa.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere();
+      if (!run) { pa.needsUpdate = true; geo.computeVertexNormals(); geo.computeBoundingSphere(); }
       // Coplanar snow flickered into disconnected white scraps at airfield distance: the strip is biased toward the camera in
       // depth, its walkable geometry stays on the real mountain
-      const mat = new THREE.MeshLambertMaterial({ color: 0xeaf2f7, polygonOffset: true, polygonOffsetFactor: far ? -6 : -2, polygonOffsetUnits: far ? -12 : -2 });
+      const mat = run ? look.strip({ half: halfW, material: { polygonOffsetUnits: -2 } }) : new THREE.MeshLambertMaterial({ color: 0xdfe4e9, polygonOffset: true, polygonOffsetFactor: far ? -6 : -2, polygonOffsetUnits: far ? -12 : -2 });      // (the white of snow_look.js)
       if (CBZ.terrainFogScale) CBZ.terrainFogScale(mat, 0.12);
       if (CBZ.terrainAerial) CBZ.terrainAerial(mat, { start: 1500, full: 6000, minY: 6, maxY: 40, amount: 0.62 });
       if (runStand) runStand.wear(mat, far ? "far" : "near");
       const m = new THREE.Mesh(geo, mat);
       m.receiveShadow = !far; m.name = far ? "mount-mercy-run-far" : "mount-mercy-run"; m.matrixAutoUpdate = false; m.updateMatrix();
-      m.userData.distantLandmark = true;
+      m.userData.distantLandmark = true; if (run) m.userData.groundAt = run.at;
       if (runStand) { if (far) root.add(runStand.add(m)); else runStand.real(m); }
       return m;
     }
@@ -3416,8 +3421,8 @@
       const sz0 = -1680 + DZ, sz1 = -1295 + DZ;     // summit to resort valley
       const run = skiStrip(false);
       run.userData.mountMercySkiRun = true;
-      // (the strip is drawn 14 cm over the mountain: ridden and walked there)
-      if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return Math.abs(x - snowRunXAt(z)) < 13 ? mountainHeightAt(x, z) + 0.14 : 0; }, { name: "Mount Mercy run", minX: 470 + DX - 26, maxX: 470 + DX + 26, minZ: sz0, maxZ: sz1 });
+      const at = run.userData.groundAt;
+      if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(at ? function (x, z) { return Math.max(0, at(x, z)); } : function (x, z) { return Math.abs(x - snowRunXAt(z)) < 13 ? mountainHeightAt(x, z) + 0.14 : 0; }, { name: "Mount Mercy run", minX: 470 + DX - 26, maxX: 470 + DX + 26, minZ: sz0 - 1, maxZ: sz1 + 1 });
       root.add(run);
       // slalom gate poles (instanced — alternating sides)
       const gates = 9;
