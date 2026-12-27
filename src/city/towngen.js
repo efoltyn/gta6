@@ -1208,7 +1208,8 @@
         // clean glass shell; buildings.js deliberately normalizes the removed
         // residential/fortified punched-window archetypes to office glass.
         const sideArg = V2 && SIDE_IDX[lt.doorSide] != null ? SIDE_IDX[lt.doorSide] : lt.doorSide;
-        const baseOpts0 = isShop ? (pick.opts || { retail: true })
+        // (a boarding house's street floor is rooms: they keep their back windows, buildings.js opts.backWindows)
+        const baseOpts0 = isShop ? (/lodging|motel|hotel|casino/.test(pick.shopKind || inferShopKind(pick.name) || "") ? Object.assign({ backWindows: true }, pick.opts || { retail: true }) : pick.opts || { retail: true })
           /* A HOME HAS NO SHOP FRONT: a recipe's `retail` (the desert town's
              homesteads and shacks carried it) made every home on its street a
              shop, plate glass and a shop door under a brown fascia. A trailer

@@ -28,8 +28,8 @@
                 stockroom in the back corner where the room allows, CCTV,
                 and the set pieces the eager dresser's gates never let land.
 
-   Also registers two CBZ.fitoutDraw verbs for the owned-property
-   catalogue: "bar" and "pooltable".
+   Also registers a CBZ.fitoutDraw verb for the owned-property
+   catalogue: "bar" (the pool table is city/fitout_rooms.js's).
 
    Everything is building-local metres; box y is a CENTRE so the helpers
    below all take a BOTTOM (yb) and add half the height. Deterministic
@@ -1626,12 +1626,16 @@
     }
 
     // ---- floor, ceiling, light ----
+    let parts = null;
     const f = (LK && LK.floor) || FLOOR[kind] || ["vinyl", 0xffffff];
     const SR = { x0: S.x0, x1: S.x1, z0: S.z0, z1: S.z1 };
     if (!NO_FLOOR[kind]) floorPlane(B, SR, f[0], f[1]);
     if (LK) {
       const BR = builtRooms(B, F, kind, wt, Ti, Bi), zones = BR ? BR.rooms : []; if (BR) for (const q of BR.runs) B.runs.push(q);
+      // a trade whose room is parted by walls of its own (the ward's bays) puts them up before the walls are finished
+      parts = !planned && RM.parts(form) ? RM.parts(form)(B, F, { wt: wt, Ti: Ti, Bi: Bi, K: K ? { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat } : null, free: function (R) { return rectFree(B, occ, R, 0.04) && !inAnyRect(extraRooms, R); }, take: function (R) { occ.add(R); } }) : null;
       shopFinishes(B, S, LK, zones.concat(extraRooms));
+      B.lampsLater = [];
       RM.ceiling(B, BR ? BR.main : SR, LK, extraRooms, false);
       for (const z of zones) RM.ceiling(B, z, z.look === "shop" ? LK : RM.look("backroom"), extraRooms, false);
     }
@@ -1665,6 +1669,7 @@
 
     // ---- the counter, dressed (flagship trades keep theirs) ----
     // (a town's hatter, powderman or bondsman has no flagship file: his counter is ours)
+    let regAt = null;
     const flagged = FLAG_COUNTER[kind] && !(I.town && !planned && RM && RM.room(form));
     if (K && !flagged) {
       if (!LK || !RM.counter(B, F, { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat }, LK, cTop)) {
@@ -1677,7 +1682,7 @@
       const regLat = rp ? latOf(rp.x, rp.z) : cLat;
       const regIn = rp ? inOf(rp.x, rp.z) : cIn;
       // the till is robbed through the counter (interact.js), not as a second container
-      void regIn;
+      void regIn; regAt = regLat;
       const top = cTop + 0.04;
       // card reader on the customer edge beside the till
       const crLat = Math.max(cLat - hLat + 0.15, Math.min(cLat + hLat - 0.15, regLat + 0.42));
@@ -1719,11 +1724,12 @@
     // facing the customers (and the door), on NEWS ONE. A diner, a bar, a
     // barber, a gym, a waiting room, a gas station: the places a TV is on.
     // (not in front of a security firm's monitoring wall: city/shopplans.js)
-    if (K && TV_KINDS[kind] && !NO_TV[form] && !(planned && kind === "security") && B.tv && B.ceil - y >= 2.7) {
+    // (where people sit down to eat or drink it is on a side wall instead: the menu and the bottles are behind the counter)
+    const dines = kind === "food" || kind === "bar" || kind === "hospital", tvOn = TV_KINDS[kind] && !NO_TV[form] && B.tv && B.ceil - y >= 2.7;
+    if (K && tvOn && !dines && !(planned && kind === "security")) {
       const side = B.h(6, 2, 0x7b) < 0.5 ? -1 : 1;
       const tw = Math.min(1.0, Math.max(0.7, hLat * 0.6));
-      const over = (kind === "food" || (kind === "bar" && I.town)) && Math.abs(cLat + side * (hLat + 0.4)) < Ti - 0.8;       // (the menu, or the back bar, is over the middle of the counter: the set goes past its end)
-      const la = over ? cLat + side * (hLat + 0.4) : cLat + side * Math.min(hLat * (kind === "bar" || kind === "casino" ? 0.3 : 0.55), Math.max(0, hLat - tw / 2));
+      const la = cLat + side * Math.min(hLat * (kind === "casino" ? 0.3 : 0.55), Math.max(0, hLat - tw / 2));
       const vd = cIn - hIn + 0.05;
       const tx2 = F.x(la, vd), tz2 = F.z(la, vd);
       const sh = tw * 9 / 16;
@@ -1796,11 +1802,22 @@
       ctx.S = LK && LK.seat; ctx.look = LK; ctx.form = form; ctx.shelves = [];
       // is a side wall taken there: by city/storegoods.js's bays, or a case this room stood
       ctx.shelf = function (s, v0, v1) { for (const r of SGR) if (r.wall && v1 > r.d0 && v0 < r.d1 && Math.sign(latOf((r.x0 + r.x1) / 2, (r.z0 + r.z1) / 2)) === s) return true; for (const q of ctx.shelves) if (q[0] === s && v1 > q[1] && v0 < q[2]) return true; return false; };
+      ctx.chair = RM ? RM.chairOf(form) : null; ctx.till = regAt; ctx.parts = parts;
+      if (tvOn && dines) {                                                                  // the set, by the middle of whichever side wall has a clear run of it
+        const tw = 1.15, side = parts ? parts.u - 0.06 : Ti, tvY = Math.min(2.2, B.ceil - y - 0.5), v0 = wt + 2.2, v1 = (KK ? cIn - hIn : Bi) - 1.2; let best = null;
+        for (const s of [-1, 1]) for (let v = v0 + tw / 2; v + tw / 2 <= v1; v += 0.25) { if ((parts && Math.abs(((v - parts.v0) % parts.L) - parts.L / 2) < 1.5) || ctx.winSide(s, v - tw / 2 - 0.1, v + tw / 2 + 0.1, y + tvY - 0.45, y + tvY + 0.45) || ctx.shelf(s, v - tw / 2, v + tw / 2) || inAnyRect(extraRooms, F.rect(s * (Ti - 0.3), v - tw / 2, s * Ti, v + tw / 2))) continue; const q = Math.abs(v - (v0 + (v1 - v0) * 0.6)) + (s === (B.h(6, 2, 0x7b) < 0.5 ? -1 : 1) ? 0 : 0.6); if (!best || q < best.q) best = { s: s, v: v, q: q }; }
+        if (best) {
+          B.tv(F.x(best.s * side, best.v), F.z(best.s * side, best.v), F.yaw(-best.s, 0), { w: tw, mount: "wall", atWall: true, y: y + tvY });
+          const glass = ctx.winSide; ctx.winSide = function (s, a, b2, yb, yt) { return (s === best.s && b2 > best.v - tw / 2 - 0.08 && a < best.v + tw / 2 + 0.08 && yt > y + tvY - 0.42 && yb < y + tvY + 0.42) || glass(s, a, b2, yb, yt); };       // (nothing else hangs there)
+        }
+      }
       ctx.freeStaff = function (R) { return rectFree(B, null, R, 0.04) && !inAnyRect(extraRooms, R); };
       if (ROOM) ROOM(B, F, ctx);
       else if (kind === "food") { if (KK) TR.dinerKitchen(B, F, ctx); TR.dinerRoom(B, F, ctx); }
       if (RM) RM.notices(B, F, ctx, latOf(door.x, door.z), kind);
     }
+    // the room's own lamps, off whatever brought its own (a pool table's shades)
+    if (B.lampsLater) { const no = B.noLamp || []; for (const q of B.lampsLater) if (!no.some(function (p) { return Math.abs(p[0] - q[0]) < p[2] && Math.abs(p[1] - q[1]) < p[2]; })) { if (q[3]) B.fixture(q[0], q[1], q[2]); else B.light(q[0], q[1], q[2]); } B.lampsLater = null; }
     if (!planned && kind === "bar" && !townBar) clubGroups(B, F, occ, Ti, Bi);
     // (the bar is the Velvet Club: its back bar and dance floor are club.js's)
     if (!planned && SEATED_RETAIL[kind] && !ROOM && !b.gunstore && !b.jewelry) {
@@ -2029,7 +2046,7 @@
   CBZ.fitoutPlan("empty", planEmpty);
   CBZ.fitoutPlan("shop", planShop);
 
-  /* ---- the owned-property catalogue: a home bar, a pool table -----------
+  /* ---- the owned-property catalogue: a home bar -----------
      fn(B, x, z, yaw, item): building-local centre, cardinal yaw, the FRONT
      (customer side / the long side you break from) faces along yaw. */
   function pieceFrame(x, z, yaw) {
@@ -2066,60 +2083,9 @@
       }
       B.lamp(x, z, y + 1.9, { r: 2.4, i: 0.3 });
     });
-    CBZ.fitoutDraw("pooltable", function (B, x, z, yaw) {
-      const P = pieceFrame(x, z, yaw || 0), y = B.fy;
-      // u runs the table's length: swap so the long side lies across `yaw`
-      const L = 2.34, Wd = 1.3, top = y + 0.8;
-      const Q = Frame(P.ox, P.oz, P.ax, P.az, P.nx, P.nz);
-      for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2)
-        Q.box(B, a * (L / 2 - 0.16), c * (Wd / 2 - 0.14), y, 0.14, 0.62, 0.14, C.walnut);           // legs
-      Q.box(B, 0, 0, y + 0.52, L - 0.1, 0.1, Wd - 0.1, 0x3a2618);                                  // stretcher frame
-      Q.box(B, 0, 0, y + 0.62, L, 0.15, Wd, C.walnut, { solid: true });                            // apron / body
-      Q.box(B, 0, 0, top - 0.03, L - 0.24, 0.03, Wd - 0.24, C.felt);                               // the bed
-      for (let s = -1; s <= 1; s += 2) {
-        Q.box(B, 0, s * (Wd / 2 - 0.09), top - 0.03, L - 0.24, 0.05, 0.06, 0x1a5a38);               // long cushions
-        Q.box(B, s * (L / 2 - 0.09), 0, top - 0.03, 0.06, 0.05, Wd - 0.24, 0x1a5a38);               // short cushions
-        Q.box(B, 0, s * (Wd / 2 - 0.03), top - 0.03, L, 0.06, 0.06, 0x5a3a24);                     // rail caps
-        Q.box(B, s * (L / 2 - 0.03), 0, top - 0.03, 0.06, 0.06, Wd, 0x5a3a24);
-      }
-      for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c += 2)                                 // six pockets
-        Q.box(B, a * (L / 2 - 0.11), c * (Wd / 2 - 0.11), top - 0.025, 0.1, 0.03, 0.1, 0x0c0c0c);
-      // the rack of fifteen, and the cue ball at the head spot
-      const bc = [0xe8c23a, 0x2a4f9a, 0xb3342e, 0x5a2a7a, 0xe07a2a, 0x1f6b43, 0x7a1f1f, 0x111111];
-      let i = 0;
-      for (let row = 0; row < 5; row++) for (let k = 0; k <= row; k++) {
-        const u = 0.45 + row * 0.05, v = (k - row / 2) * 0.058;
-        Q.box(B, u, v, top, 0.055, 0.055, 0.055, bc[i % bc.length]);
-        i++;
-      }
-      Q.box(B, -0.58, 0, top, 0.055, 0.055, 0.055, 0xf4f2ea);
-      // cues: on a rack on the nearest wall if there is one within reach,
-      // otherwise laid across the rails
-      const S = shellOf(B);
-      const cands = [
-        { d: x - S.x0, ok: true, wx: S.x0, axis: "x", s: 1 }, { d: S.x1 - x, ok: true, wx: S.x1, axis: "x", s: -1 },
-        { d: z - S.z0, ok: true, wz: S.z0, axis: "z", s: 1 }, { d: S.z1 - z, ok: true, wz: S.z1, axis: "z", s: -1 },
-      ].filter(function (c) { return c.ok && c.d > 0.9 && c.d < 2.8; }).sort(function (a, b) { return a.d - b.d; });
-      if (cands.length) {
-        const c = cands[0];
-        const hx = c.axis === "x" ? c.wx + c.s * 0.03 : x, hz = c.axis === "z" ? c.wz + c.s * 0.03 : z;
-        if (c.axis === "x") {
-          box(B, hx, y + 0.35, hz, 0.04, 0.06, 0.62, C.walnut);
-          box(B, hx, y + 1.5, hz, 0.04, 0.08, 0.62, C.walnut);
-          for (let q = 0; q < 3; q++) box(B, hx + c.s * 0.04, y + 0.36, hz - 0.2 + q * 0.2, 0.025, 1.42, 0.025, q === 1 ? 0x8a6a3a : 0xc9a06a);
-        } else {
-          box(B, hx, y + 0.35, hz, 0.62, 0.06, 0.04, C.walnut);
-          box(B, hx, y + 1.5, hz, 0.62, 0.08, 0.04, C.walnut);
-          for (let q = 0; q < 3; q++) box(B, hx - 0.2 + q * 0.2, y + 0.36, hz + c.s * 0.04, 0.025, 1.42, 0.025, q === 1 ? 0x8a6a3a : 0xc9a06a);
-        }
-      } else {
-        for (let s = -1; s <= 1; s += 2) Q.box(B, -0.1, s * (Wd / 2 - 0.03), top + 0.03, 1.45, 0.025, 0.025, 0xc9a06a);
-      }
-      B.light(x, z, { kind: "pendant", drop: pendantDrop(B, 1.75), r: 3.2, i: 0.55, shade: 0x1f4a33, color: 0xfff0d0 });
-    });
   }
 
   // tools / audits
-  CBZ.fitoutWork = { planners: ["deskfarm", "meeting", "lobby", "breakroom", "storage", "empty", "shop"],
-                     verbs: ["bar", "pooltable"], bankRooms: bankRooms, _deskGrid: deskGrid, _emptyRead: emptyRead };
+  CBZ.fitoutWork = { pieceFrame: pieceFrame, planners: ["deskfarm", "meeting", "lobby", "breakroom", "storage", "empty", "shop"],
+                     verbs: ["bar"], bankRooms: bankRooms, _deskGrid: deskGrid, _emptyRead: emptyRead };
 })();

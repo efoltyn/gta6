@@ -7110,6 +7110,19 @@
     if (PARTY) for (let i = openings.length - 1; i >= 0; i--) if (PARTY[openings[i].s]) openings.splice(i, 1);
     // nor has a face its grammar calls blind (a cinema's flanks, a cold store: ctx.__blind = { face: 1 })
     if (kitBlind) for (let i = openings.length - 1; i >= 0; i--) if (kitBlind[openings[i].s]) openings.splice(i, 1);
+    /* A SHOP'S STREET FLOOR HAS NO WINDOWS BEHIND ITS COUNTER: that wall is the menu, the hood, the bottles, the shelves,
+       and the stretch of each side wall by it is the kitchen's and the stockroom's (city/fitout_rooms.js). The windows the
+       grammar gave those walls had all of that hung across them. A house of rooms keeps them (opts.backWindows). */
+    if ((opts.retail || opts.storefront === true) && !opts.civic && !opts.showroom && !opts.garageGround && !opts.apparatus && !opts.backWindows && !opts.house) {
+      const hz = FACES[doorSide].horiz, deep = hz ? d : w, n = hz ? localDoor.nz : localDoor.nx, e = deep / 2 - Math.min(4.2, deep * 0.32);      // (n: which way is in, along a side wall; e: how far in its windows may go)
+      for (let i = openings.length - 1; i >= 0; i--) {
+        const op = openings[i]; if (op.k !== 0 || op.s === doorSide) continue;
+        if (op.s === (doorSide ^ 1)) { openings.splice(i, 1); continue; }
+        const t0 = n < 0 ? Math.max(op.t0, -e) : op.t0, t1 = n > 0 ? Math.min(op.t1, e) : op.t1;
+        if (t0 === op.t0 && t1 === op.t1) continue;
+        openings.splice(i, 1); if (t1 - t0 >= 0.9) openings.push(Object.assign({}, op, { t0: t0, t1: t1 }));
+      }
+    }
 
     // Banks, hospitals and other service trades keep their own bay and
     // sill pattern. Stop their ground-floor glass below the shop sign

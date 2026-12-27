@@ -265,9 +265,9 @@
     grid(R, M.module, skip, function (x, z, i, j, nx, nz) {
       const o = { kind: M.kind, r: M.r, i: M.i, color: M.color, shade: M.shade, len: M.len, axis: alongX ? "x" : "z", drop: hung ? Math.max(drop, under + 0.05) : 0 };
       if (M.kind === "fluoro" || M.kind === "track" || M.kind === "strip") { o.drop = under ? under + 0.06 : 0.03; }
-      if (nx * nz > 6 && ((i + j) & 1)) { B.fixture(x, z, o); return; }                     // every other fitting is a source: the bake is points times lamps
+      if (nx * nz > 6 && ((i + j) & 1)) { if (B.lampsLater) B.lampsLater.push([x, z, o, true]); else B.fixture(x, z, o); return; }                     // every other fitting is a source: the bake is points times lamps
       if (nx * nz > 6) { o.r *= 1.3; o.i *= 1.12; }
-      B.light(x, z, o);
+      if (B.lampsLater) B.lampsLater.push([x, z, o]); else B.light(x, z, o);
     });
     return under;
   }
@@ -423,6 +423,7 @@
     butcher: ["CUTS", [["Ribeye, lb", "18.00"], ["Sirloin, lb", "12.00"], ["Brisket, lb", "9.00"], ["Pork chop, lb", "7.00"], ["Lamb, lb", "14.00"]], "MADE HERE", [["Sausage, lb", "8.00"], ["Bacon, lb", "9.00"], ["Blood sausage", "6.00"], ["Pate", "7.00"], ["Bones, bag", "3.00"]]],
     bistro: ["TODAY", [["Onion soup", "9.00"], ["Steak frites", "26.00"], ["Trout, almond", "22.00"], ["Roast chicken", "19.00"], ["Mussels", "17.00"]], "WINE", [["House red", "7.00"], ["House white", "7.00"], ["Carafe", "19.00"], ["Cheese", "12.00"], ["Tart", "8.00"]]],
   };
+  MENU.diner = ["ALL DAY BREAKFAST", [["Two eggs, toast", "7.50"], ["Pancakes", "8.00"], ["Hash and eggs", "11.00"], ["Omelette", "9.50"], ["Waffle", "7.50"]], "LUNCH", [["Cheeseburger", "9.50"], ["Club sandwich", "10.50"], ["Meat loaf", "12.00"], ["Shake", "5.50"], ["Coffee", "2.25"]]];
   MENU.tavern = MENU.pub = MENU.grill;
   function menuTex(form, dark) {
     const M = MENU[form]; if (!M || !window.document) return null; const id = "menu:" + form; if (CBZ.fitoutDecalTex(id)) return id;
@@ -688,6 +689,10 @@
   ART.clock = function (P) { TR.clock(P, 1.85); }; ART.framed = function (P, h) { TR.framed(P, 1.42, 0.62 + h * 0.3, 0.5, [0x7fa3bd, 0xc99a5a, 0x9ab08a, 0xb88a7a][Math.floor(h * 4) % 4], h); }; ART.darts = function (P) { TR.dartboard(P, 1.45); }; ART.neon = function (P, h) { TR.neonCup(P, 1.55, [0xff4a6a, 0x4ad0ff, 0xffb84a][Math.floor(h * 3) % 3]); };
   const arts = function () { return Array.prototype.map.call(arguments, function (k) { return ART[k]; }); };
 
+  // what you sit on goes with the trade (city/fitout_trades.js chairAt); a trade not here has the house chair
+  const CHAIR = { cafe: "bent", bistro: "bent", gelato: "bent", bakery: "bent", diner: "chrome", pizza: "chrome", deli: "chrome", chowder: "captain", tavern: "captain", grill: "captain", noodle: "bent", hospital: "shell", hall: "shell",
+    pub: "captain", dockbar: "captain", saloon: "captain", lodge: "captain", cocktail: "bent" };
+
   /* ------------------------------------------------------------------- THE ROOMS */
   // the staff's line along the back wall behind the counter: units in order while they fit
   function backLine(B, F, ctx, list, C, span) {
@@ -737,7 +742,7 @@
       for (let k = 0; k < 6; k++) Q.box(-0.48 + k * 0.1917, 0.49, 0.135, 0.18, 0.5, 0.04, S.cloth); Q.box(0, 1.05, 0.07, 1.15, 0.04, 0.17, S.wood, W); Q.solid(-0.575, 0.575, 0, 0.52, 0.45); Q.solid(-0.575, 0.575, 0, 0.12, 1.05);
       roundTable(Q, 0, 0.98, S, 0.33);
       const sx = F.x(Q.u(0, 0.32), Q.v(0, 0.32)), sz = F.z(Q.u(0, 0.32), Q.v(0, 0.32)), face = F.yaw(-s, 0), rec = TR.seatAt(B, sx, sz, face, "booth", 0.45); if (rec) seats.push([{ x: sx, z: sz, face: face, rec: rec }]);
-      const cu = Q.u(0, 1.52), cv = Q.v(0, 1.52), q = TR.furnSeats(B, B.furn("chair", F.x(cu, cv), F.z(cu, cv), F.yaw(s, 0), { frameCol: S.frame == null ? S.wood : S.frame, tone: { wood: S.wood, cloth: S.cloth } })); if (q.length) seats.push(q);
+      const cu = Q.u(0, 1.52), cv = Q.v(0, 1.52), q = TR.chairAt(B, F.x(cu, cv), F.z(cu, cv), F.yaw(s, 0), S, ctx.chair); if (q.length) seats.push(q);
     }
     return run.length;
   }
@@ -757,7 +762,7 @@
       const R = F.rect(uu - 0.78, v - (four ? 0.95 : 0.9), uu + 0.78, v + (four ? 0.95 : 0.9)); if (!ctx.free(R)) continue; ctx.take(R);
       const P = Piece(B, F, uu, v, 0, 1), k = B.h(uu, v, 0x5a1); roundTable(P, 0, 0, S, four ? 0.42 : 0.35, o); laid(P, B, 0, 0, k, o.set ? "set" : null);
       const ends = four ? [[0, 1], [0, -1], [1, 0], [-1, 0]] : (j % 2 ? [[0, 1], [0, -1]] : [[1, 0], [-1, 0]]);
-      const g = []; for (const e of ends) { const q = TR.furnSeats(B, B.furn("chair", F.x(uu + e[0] * 0.62, v + e[1] * 0.62), F.z(uu + e[0] * 0.62, v + e[1] * 0.62), F.yaw(-e[0], -e[1]), { frameCol: S.frame == null ? S.wood : S.frame, tone: { wood: S.wood, cloth: S.cloth } })); if (q.length) g.push(q[0]); }
+      const g = []; for (const e of ends) { const q = TR.chairAt(B, F.x(uu + e[0] * 0.62, v + e[1] * 0.62), F.z(uu + e[0] * 0.62, v + e[1] * 0.62), F.yaw(-e[0], -e[1]), S, ctx.chair); if (q.length) g.push(q[0]); }
       if (g.length) seats.push(g); n++;
     }
     return n;
@@ -785,12 +790,8 @@
     TR.dinerRoom(B, F, ctx);
   }; }
   const MATS = { panel: "wood", bead: "bead", tile: "subway", plank: "plank", stone: "marble", laminate: "paint", steel: null };
-  function lightbox(B, F, ctx) {                                          // the diner's three lit boards, over the hood
-    const my = B.FH - 0.7 >= 2.6 + 0.4 ? Math.min(3.15, B.FH - 0.7) : 2.35, y = my - 0.35; void F;
-    for (let i = -1; i <= 1; i++) { const P = Piece(B, F, i * 1.3, ctx.Bi - 0.03, 0, -1); P.box(0, y - 0.04, 0, 1.2, 0.78, 0.05, 0x1c1e22); P.box(0, y, 0.026, 1.12, 0.7, 0.004, 0xffeccb, { glow: true }); const f = [0xb5572a, 0xd9a441, 0x8e3b24][i + 1]; P.box(-0.28, y + 0.2, 0.03, 0.44, 0.34, 0.003, f, { glow: true }); P.cyl(-0.28, y + 0.27, 0.034, 0.001, 0.001, f); P.box(-0.28, y + 0.27, 0.033, 0.3, 0.05, 0.003, 0x6a3018, { glow: true }); P.box(-0.28, y + 0.32, 0.034, 0.28, 0.1, 0.003, 0xe0a050, { glow: true }); for (let r = 0; r < 5; r++) { P.box(0.2, y + 0.1 + r * 0.115, 0.03, 0.36 - (r % 3) * 0.05, 0.032, 0.003, 0x2a2018); P.box(0.47, y + 0.1 + r * 0.115, 0.03, 0.09, 0.032, 0.003, 0xa02a22); } }
-  }
   Object.assign(ROOMS, {
-    diner: eatIn({ art: ["framed", "neon", "coast", "clock", "framed", "night"], jukebox: true, after: lightbox }),
+    diner: eatIn({ art: ["framed", "neon", "coast", "clock", "framed", "night"], jukebox: true, chalk: false }),
     grill: eatIn({ booth: "wood", art: ["beer", "framed", "neon", "clock", "gig"], chalk: true, line: ["fridge", "griddle", "griddle", "fryer", "prep", "sink"] }),
     chowder: eatIn({ booth: "wood", art: ["lifebuoy", "fish", "net", "buoys", "ship", "oars", "trophyfish", "chart", "wheel"], chalk: true, line: ["fridge", "kettles", "range", "fryer", "prep", "sink"] }),
     tavern: eatIn({ booth: "wood", art: ["beer", "darts", "ship", "framed", "gig", "oars", "clock"], chalk: true, line: ["fridge", "fryer", "griddle", "prep", "sink"] }),
@@ -942,8 +943,32 @@
   function wallPiece(B, F, ctx, w, d, fn, o) {
     o = o || {}; const s0 = B.h(w * 7, 4, 0x5c2) < 0.5 ? 1 : -1; for (const s of [s0, -s0]) for (let v = ctx.wt + (o.from || 1.2) + w / 2; v + w / 2 < ctx.Bi - 0.4; v += 0.3) { const R = F.rect(Math.min(s * ctx.Ti, s * (ctx.Ti - d)), v - w / 2 - 0.1, Math.max(s * ctx.Ti, s * (ctx.Ti - d)), v + w / 2 + 0.1); if (!ctx.free(R) || (ctx.winSide && ctx.winSide(s, v - w / 2, v + w / 2, B.fy + (o.low || 0.9), B.fy + (o.high || 1.9)))) continue; ctx.take(R); ctx.shelves.push([s, v - w / 2, v + w / 2]); fn(Piece(B, F, s * (ctx.Ti - 0.005), v, -s, 0), s, v); return true; } return false;
   }
-  function poolTable(B, F, ctx) { const pool = CBZ.fitoutDrawVerb && CBZ.fitoutDrawVerb("pooltable"), K = ctx.K, v0 = ctx.wt + 2.0, v1 = K.cIn - K.hIn - 1.8; if (!pool || v1 - v0 < 4.2) return false; for (const s of K.cLat > 0 ? [-1, 1] : [1, -1]) for (const up of [3.2, 3.8, 2.7]) { const u = s * Math.min(ctx.Ti - 2.6, up), vp = v0 + 1.6 + (v1 - v0 - 3.2) * 0.35, R = F.rect(u - 2.4, vp - 1.9, u + 2.4, vp + 1.9); if (Math.abs(u) < 2.5 || !ctx.free(R)) continue; ctx.take(R); pool(B, F.x(u, vp), F.z(u, vp), F.yaw(1, 0)); const P = Piece(B, F, u, vp, 0, 1), y = 1.75, H = B.ceil - B.fy; for (const e of [-0.6, 0, 0.6]) { P.cyl(e, y, 0, 0.09, 0.16, 0x1f5a3a, { seg: 12, taper: 2.1 }); P.cyl(e, y - 0.006, 0, 0.15, 0.006, 0xfff0c8, { seg: 12, glow: true, faces: 15 }); } P.rod(0, y + 0.18, 0, 1.5, 0.014, "x", BRASS, 6); for (const e of [-0.5, 0.5]) P.box(e, y + 0.18, 0, 0.01, H - y - 0.2, 0.01, BRASS); B.lamp(F.x(u, vp), F.z(u, vp), B.fy + 1.6, { r: 2.6, i: 0.7, color: 0xffe6b0 }); return true; } return false; }
-  function cueRack(P) { P.box(0, 0.75, 0.02, 0.7, 1.0, 0.03, 0x4a2e1c, { mat: "wood" }); for (let i = 0; i < 5; i++) { P.box(-0.24 + i * 0.12, 0.5, 0.06, 0.026, 0.72, 0.026, 0x2a1a12); P.box(-0.24 + i * 0.12, 1.22, 0.06, 0.016, 0.66, 0.016, 0xd8b480); } P.box(0, 0.48, 0.06, 0.7, 0.03, 0.09, 0x4a2e1c, { mat: "wood" }); }
+  function poolTable(B, F, ctx) {
+    const K = ctx.K, v0 = ctx.wt + 2.0, v1 = K.cIn - K.hIn - 1.8; if (v1 - v0 < 4.2) return false;
+    for (const s of K.cLat > 0 ? [-1, 1] : [1, -1]) for (const up of [3.2, 3.8, 2.7]) { const u = s * Math.min(ctx.Ti - 2.6, up), vp = v0 + 1.6 + (v1 - v0 - 3.2) * 0.35, R = F.rect(u - 2.4, vp - 1.9, u + 2.4, vp + 1.9); if (Math.abs(u) < 2.5 || !ctx.free(R)) continue; ctx.take(R); drawPool(B, F.x(u, vp), F.z(u, vp), F.yaw(1, 0), true); return true; }
+    return false;
+  }
+  /* THE POOL TABLE, eight foot: cabinet on four turned legs, slate under cloth, six pockets with their leathers, sights in the
+     rails, fifteen racked and the white on its spot, its own three shades over it. Bars, clubs and homes all stand this one. */
+  function drawPool(B, x, z, yaw, racked) {
+    const P = Piece(B, CBZ.fitoutWork.pieceFrame(x, z, yaw || 0), 0, 0, 0, 1), W = { mat: "wood" }, L = 2.5, D = 1.4, H = 0.8, WD = 0x6a3e24, FELT = 0x1f6b47, n = phone() ? 8 : 12;
+    for (const a of [-1, 1]) for (const c of [-1, 1]) { const lx = a * (L / 2 - 0.2), lz = c * (D / 2 - 0.18); P.box(lx, 0.42, lz, 0.15, 0.14, 0.15, WD, W); P.cyl(lx, 0.34, lz, 0.062, 0.08, WD, { seg: n, mat: "wood", taper: 1.15 }); P.cyl(lx, 0.12, lz, 0.042, 0.22, WD, { seg: n, mat: "wood", taper: 1.55 }); P.cyl(lx, 0.06, lz, 0.06, 0.06, WD, { seg: n, mat: "wood" }); P.cyl(lx, 0, lz, 0.042, 0.06, 0x2a2422, { seg: n }); }
+    P.box(0, 0.54, 0, L - 0.16, 0.16, D - 0.16, WD, W); P.box(0, 0.53, 0, L - 0.13, 0.025, D - 0.13, 0x4a2a18, W); P.box(0, 0.7, 0, L - 0.05, 0.05, D - 0.05, 0x4a2a18, W);
+    P.box(0, 0.75, 0, L - 0.2, 0.012, D - 0.2, FELT);
+    for (const c of [-1, 1]) { P.box(0, 0.75, c * (D / 2 - 0.05), L, 0.05, 0.1, WD, W); P.box(c * (L / 2 - 0.05), 0.75, 0, 0.1, 0.05, D - 0.2, WD, W); for (const a of [-1, 1]) P.box(a * (L / 4 - 0.035), 0.762, c * (D / 2 - 0.12), L / 2 - 0.25, 0.034, 0.04, 0x1a5a3b); P.box(c * (L / 2 - 0.12), 0.762, 0, 0.04, 0.034, D - 0.42, 0x1a5a3b);
+      for (let i = 0; i < 7; i++) if (i !== 3) P.box(-L * 0.36 + i * L * 0.12, 0.8, c * (D / 2 - 0.05), 0.014, 0.0015, 0.014, 0xe8e2d0); for (const q of [-0.3, 0, 0.3]) P.box(c * (L / 2 - 0.05), 0.8, q, 0.014, 0.0015, 0.014, 0xe8e2d0); }
+    for (const a of [-1, 0, 1]) for (const c of [-1, 1]) { const px = a * (L / 2 - 0.085), pz = c * (D / 2 - (a ? 0.085 : 0.062)); P.cyl(px, 0.796, pz, 0.066, 0.0065, 0x2a1c14, { seg: n }); P.cyl(px, 0.8025, pz, 0.054, 0.0012, 0x0b0a0a, { seg: n }); P.cyl(px, 0.62, pz, 0.05, 0.13, 0x3a2618, { seg: n, taper: 1.2 }); }
+    P.solid(-L / 2, L / 2, -D / 2, D / 2, H);
+    const BC = [0xe8c23a, 0x2a4f9a, 0xb3342e, 0x5a2a7a, 0xe07a2a, 0x1f6b43, 0x7a1f1f, 0x121212], r = 0.0286, seg = phone() ? 6 : 8; let i = 0;
+    for (let row = 0; row < 5; row++) for (let k = 0; k <= row; k++, i++) { const o = i === 4 ? 7 : i === 11 ? 4 : i % 8, bx = 0.55 + row * 0.0498, bz = (k - row / 2) * 0.0574; P.ball(bx, 0.762 + r, bz, r, BC[o], { seg: seg }); }
+    P.ball(-0.6, 0.762 + r, 0.05, r, 0xf4f0e4, { seg: seg }); P.bar(-1.5, 0.835, -0.42, -0.64, 0.8, 0.035, 0.016, 0xc9a06a); P.box(-0.9, 0.8, D / 2 - 0.045, 0.022, 0.022, 0.022, 0x3a78b0);
+    // the lamp: three shades on a brass bar, two chains to the ceiling. The room's own lamps keep off it (planShop)
+    const top = B.ceil - B.fy, y = Math.min(1.72, top - 0.6); if (y > 1.5) { for (const e of [-0.62, 0, 0.62]) { P.cyl(e, y, 0, 0.17, 0.13, 0x1f5a3a, { seg: 14, taper: 0.42 }); P.cyl(e, y + 0.13, 0, 0.03, 0.05, BRASS, { seg: 8 }); P.cyl(e, y + 0.004, 0, 0.155, 0.004, 0xfff0c8, { seg: 14, glow: true }); } P.rod(0, y + 0.19, 0, 1.6, 0.013, "x", BRASS, 8); for (const e of [-0.55, 0.55]) P.box(e, y + 0.19, 0, 0.009, top - y - 0.2, 0.009, BRASS); }
+    B.lamp(x, z, B.fy + 1.6, { r: 2.6, i: 0.7, color: 0xffe6b0 }); (B.noLamp || (B.noLamp = [])).push([x, z, 1.7]);
+    if (!racked) P.bar(-0.7, 0.813, -D / 2 + 0.05, 0.75, 0.813, -D / 2 + 0.05, 0.02, 0xc9a06a);
+  }
+  if (CBZ.fitoutDraw) CBZ.fitoutDraw("pooltable", function (B, x, z, yaw) { drawPool(B, x, z, yaw, false); });
+  function cueRack(P) { P.box(0, 0.75, 0.02, 0.7, 1.0, 0.03, 0x4a2e1c, { mat: "wood" }); for (let i = 0; i < 5; i++) { const x = -0.24 + i * 0.12; P.cyl(x, 0.5, 0.06, 0.014, 0.72, 0x2a1a12, { seg: 8, taper: 0.7 }); P.cyl(x, 1.22, 0.06, 0.0098, 0.66, 0xd8b480, { seg: 8, taper: 0.62 }); } P.box(0, 0.48, 0.06, 0.7, 0.03, 0.09, 0x4a2e1c, { mat: "wood" }); P.box(0, 1.5, 0.05, 0.7, 0.03, 0.07, 0x4a2e1c, { mat: "wood" }); }
   function barOf(o) { return function (B, F, ctx) {
     const seats = [], K = ctx.K, S = ctx.S; if (!K) return;
     backBarOf(B, F, ctx, o); taps(B, F, ctx, o.metal || CHROME); barStools(B, F, ctx, seats, o.rail || BRASS);
@@ -1010,22 +1035,26 @@
   ROOMS.barber = function (B, F, ctx) {
     const Ti = ctx.Ti, RED = 0x7a2320, W = { mat: "wood" }, y = B.fy; let n = 0;
     const end = ctx.K ? ctx.K.cIn - 0.6 : ctx.Bi - 1, all = [];
-    // a row down one wall; in a wide shop a second across from it, behind where you wait
-    for (const s of Ti > 5.2 ? [-1, 1] : [-1]) { const at = []; for (let v = ctx.wt + (s < 0 ? 1.75 : 6.0), last = 0; v + 0.8 < end; v += 0.1) { if (last && v - last < 1.75) continue; const R = F.rect(Math.min(s * Ti, s * (Ti - 2.5)), v - 0.72, Math.max(s * Ti, s * (Ti - 2.5)), v + 0.72); if (!ctx.free(R)) continue; at.push(v); last = v; } if (at.length) all.push([s, at.length > 2 ? at.pop() : null, at]); }
-    for (const row of all) { const s = row[0], basin = row[1], at = row[2];
+    // a row down one wall, never before a window; in a wide shop two more back to back on a screen across from it, the seats
+    // where you wait behind them. A row: [the face it hangs on, the way it looks, its basin, its chairs]
+    const spot = function (u0, dir, from, wall) { const at = []; for (let v = from, last = 0; v + 0.8 < end; v += 0.1) { if (last && v - last < 1.75) continue; const R = F.rect(Math.min(u0, u0 + dir * 2.35), v - 0.72, Math.max(u0, u0 + dir * 2.35), v + 0.72); if (!ctx.free(R) || (wall && ctx.winSide && ctx.winSide(-dir, v - 0.8, v + 0.8, y + 0.9, y + 2.2))) continue; at.push(v); last = v; } return at; };
+    { const at = spot(-Ti, 1, ctx.wt + 1.75, true); if (at.length) all.push([-Ti, 1, at.length > 2 ? at.pop() : null, at]); }
+    if (Ti > 6.4) { const m = (1.35 + Ti - 0.95) / 2, a = spot(m, 1, ctx.wt + 2.6), c = spot(m, -1, ctx.wt + 2.6).filter(function (v) { return a.indexOf(v) >= 0; }); if (c.length) { all.push([m, 1, null, c]); all.push([m, -1, null, c]); } }
+    else if (Ti > 5.2) { const at = spot(Ti, -1, ctx.wt + 6.0, true); if (at.length) all.push([Ti, -1, null, at]); }
+    for (const row of all) { const u0 = row[0], dir = row[1], basin = row[2], at = row[3], onWall = Math.abs(u0) === Ti;
     for (const v of at) {
-      ctx.take(F.rect(Math.min(s * Ti, s * (Ti - 2.4)), v - 0.7, Math.max(s * Ti, s * (Ti - 2.4)), v + 0.7)); const P0 = Piece(B, F, s * Ti, v, -s, 0), P = shift(P0, 0, 0.075); ctx.shelves.push([s, v - 0.8, v + 0.8]);
-      const tall = Math.min(2.45, B.ceil - B.fy - 0.1); P0.box(0, 0, 0.04, 1.56, tall, 0.07, 0x5a3622, W); P0.box(0, tall, 0.05, 1.62, 0.06, 0.11, 0x4a2c1a, W); for (const e of [-1, 1]) P0.box(e * 0.755, 0, 0.055, 0.05, tall, 0.1, 0x4a2c1a, W);      // (the panel stands before a window as well as before a wall)
+      ctx.take(F.rect(Math.min(u0, u0 + dir * 2.35), v - 0.7, Math.max(u0, u0 + dir * 2.35), v + 0.7)); const P0 = Piece(B, F, u0, v, dir, 0), P = shift(P0, 0, 0.075); if (onWall) ctx.shelves.push([-dir, v - 0.8, v + 0.8]);
+      const tall = Math.min(2.45, B.ceil - B.fy - 0.1); P0.box(0, 0, 0.04, 1.56, tall, 0.07, 0x5a3622, W); P0.box(0, tall, 0.05, 1.62, 0.06, 0.11, 0x4a2c1a, W); for (const e of [-1, 1]) P0.box(e * 0.755, 0, 0.055, 0.05, tall, 0.1, 0x4a2c1a, W);
       // the station: drawers and a cupboard under a marble shelf, a framed glass over it with its lamps, the tools
       P.box(0, 0.12, 0.2, 1.25, 0.66, 0.38, 0x5a3622, W); P.box(0, 0, 0.18, 1.2, 0.12, 0.32, 0x1c1512); P.box(0, 0.78, 0.225, 1.32, 0.035, 0.46, 0xffffff, { mat: "marble" }); for (let i = 0; i < 3; i++) for (let r = 0; r < 2; r++) { if (i === 1 && r === 0) { P.box(0, 0.16, 0.396, 0.38, 0.32, 0.014, 0x5a3622, W); P.box(0.14, 0.3, 0.408, 0.014, 0.08, 0.014, BRASS); continue; } P.box((i - 1) * 0.41, 0.16 + r * 0.32 + (r ? 0.02 : 0), 0.396, 0.38, r ? 0.24 : 0.32, 0.014, 0x5a3622, W); P.box((i - 1) * 0.41, 0.28 + r * 0.32, 0.408, 0.11, 0.014, 0.014, BRASS); }
       P.solid(-0.63, 0.63, 0, 0.42, 0.82); P.box(0, 0.98, 0.015, 1.16, 1.16, 0.03, 0x4a2c1a, W); P.box(0, 1.03, 0.032, 1.04, 1.04, 0.006, 0x9fb0b4); P.box(0, 2.14, 0.03, 1.26, 0.07, 0.07, 0x4a2c1a, W);
       for (const e of [-1, 1]) for (let k = 0; k < 3; k++) { P.cyl(e * 0.55, 1.2 + k * 0.33, 0.05, 0.02, 0.02, BRASS, { seg: 8 }); P.box(e * 0.55, 1.215 + k * 0.33, 0.06, 0.05, 0.06, 0.05, 0xfff0cc, { glow: true, shape: "cyl", seg: 9 }); } B.lamp(F.x(P.u(0, 0.7), P.v(0, 0.7)), F.z(P.u(0, 0.7), P.v(0, 0.7)), y + 1.6, { r: 1.8, i: 0.5, color: 0xffeacc });
       const T = 0.815; P.cyl(-0.45, T, 0.16, 0.045, 0.17, 0x2a7ab0, { seg: 10 }); P.cyl(-0.45, T, 0.16, 0.05, 0.19, 0xdfeaec, { seg: 10, glass: true }); P.cyl(-0.45, T + 0.19, 0.16, 0.052, 0.025, CHROME, { seg: 10 }); for (let k = 0; k < 3; k++) P.box(-0.46 + k * 0.014, T + 0.05, 0.16, 0.008, 0.18, 0.02, 0x1a1a1c);
       for (let k = 0; k < 4; k++) { const c = [0xe8e2d0, 0x2f5a3a, 0xa8722a, 0x24405a][k]; P.cyl(-0.3 + k * 0.075, T, 0.12, 0.028, 0.13 + 0.02 * (k % 2), c, { seg: 9 }); P.cyl(-0.3 + k * 0.075, T + 0.13 + 0.02 * (k % 2), 0.12, 0.012, 0.04, 0x1a1a1c, { seg: 7 }); } for (let k = 0; k < 3; k++) P.box(0.42, T + k * 0.032, 0.18, 0.24, 0.03, 0.17, k % 2 ? 0xf6f4ee : 0xe4e8ea); P.box(0.12, T, 0.3, 0.16, 0.012, 0.24, 0x1c1c1e); P.box(0.09, T + 0.012, 0.3, 0.045, 0.035, 0.15, 0x2a2a2e); P.box(0.155, T + 0.012, 0.3, 0.012, 0.006, 0.16, CHROME);
-      const C = Piece(B, F, s * (Ti - 1.42), v, s, 0); barberChair(B, F, C, RED); const sx = F.x(C.u(0, 0), C.v(0, 0)), sz = F.z(C.u(0, 0), C.v(0, 0)); TR.seatAt(B, sx, sz, F.yaw(s, 0), "chair", 0.56); n++;
+      const C = Piece(B, F, u0 + dir * 1.42, v, -dir, 0); barberChair(B, F, C, RED); const sx = F.x(C.u(0, 0), C.v(0, 0)), sz = F.z(C.u(0, 0), C.v(0, 0)); TR.seatAt(B, sx, sz, F.yaw(-dir, 0), "chair", 0.56); n++;
     }
-    if (basin != null) { const v = basin; ctx.take(F.rect(Math.min(s * Ti, s * (Ti - 1.9)), v - 0.7, Math.max(s * Ti, s * (Ti - 1.9)), v + 0.7)); const P = Piece(B, F, s * Ti, v, -s, 0); P.box(0, 0, 0.32, 0.6, 0.8, 0.56, 0x2a2c30); P.box(0, 0.8, 0.34, 0.66, 0.14, 0.62, 0xf6f6f2); P.box(0, 0.935, 0.32, 0.5, 0.006, 0.42, 0xc8d4d8); P.cyl(0, 0.9, 0.3, 0.16, 0.036, 0xaebcc2, { seg: 14 }); P.box(0, 0.94, 0.62, 0.24, 0.05, 0.08, BLK); P.cyl(0, 0.94, 0.06, 0.02, 0.2, CHROME, { seg: 8 }); P.bar(0, 1.12, 0.06, 0, 1.06, 0.22, 0.02, CHROME); for (let k = 0; k < 3; k++) P.cyl(-0.2 + k * 0.08, 1.35, 0.08, 0.03, 0.18, [0xe8d8b0, 0x7a9a8a, 0xb87a8a][k], { seg: 8 }); P.box(0, 1.32, 0.09, 0.7, 0.03, 0.16, 0x5a3622, W); P.solid(-0.33, 0.33, 0, 0.65, 0.95);
-      const C = Piece(B, F, s * (Ti - 1.1), v, -s, 0); P.box(0, 0.05, 1.1, 0.56, 0.38, 0.52, BLK); P.box(0, 0.43, 1.12, 0.54, 0.08, 0.54, RED); P.bar(0, 0.48, 0.86, 0, 0.9, 0.7, 0.09, RED, { w: 0.5 }); void C; TR.seatAt(B, F.x(P.u(0, 1.12), P.v(0, 1.12)), F.z(P.u(0, 1.12), P.v(0, 1.12)), F.yaw(-s, 0), "chair", 0.51); }
+    if (basin != null) { const v = basin; ctx.take(F.rect(Math.min(u0, u0 + dir * 1.9), v - 0.7, Math.max(u0, u0 + dir * 1.9), v + 0.7)); const P = Piece(B, F, u0, v, dir, 0); P.box(0, 0, 0.32, 0.6, 0.8, 0.56, 0x2a2c30); P.box(0, 0.8, 0.34, 0.66, 0.14, 0.62, 0xf6f6f2); P.box(0, 0.935, 0.32, 0.5, 0.006, 0.42, 0xc8d4d8); P.cyl(0, 0.9, 0.3, 0.16, 0.036, 0xaebcc2, { seg: 14 }); P.box(0, 0.94, 0.62, 0.24, 0.05, 0.08, BLK); P.cyl(0, 0.94, 0.06, 0.02, 0.2, CHROME, { seg: 8 }); P.bar(0, 1.12, 0.06, 0, 1.06, 0.22, 0.02, CHROME); for (let k = 0; k < 3; k++) P.cyl(-0.2 + k * 0.08, 1.35, 0.08, 0.03, 0.18, [0xe8d8b0, 0x7a9a8a, 0xb87a8a][k], { seg: 8 }); P.box(0, 1.32, 0.09, 0.7, 0.03, 0.16, 0x5a3622, W); P.solid(-0.33, 0.33, 0, 0.65, 0.95);
+      P.box(0, 0.05, 1.1, 0.56, 0.38, 0.52, BLK); P.box(0, 0.43, 1.12, 0.54, 0.08, 0.54, RED); P.bar(0, 0.48, 0.86, 0, 0.9, 0.7, 0.09, RED, { w: 0.5 }); TR.seatAt(B, F.x(P.u(0, 1.12), P.v(0, 1.12)), F.z(P.u(0, 1.12), P.v(0, 1.12)), F.yaw(dir, 0), "chair", 0.51); }
     }
     // inside the door: the row where you wait, the paper table
     const seats = [], o = 1; let c = 0; for (let v = ctx.wt + 1.6; v < end - 1 && c < 5; v += 0.64) { const R = F.rect(Math.min(o * Ti, o * (Ti - 0.75)), v - 0.32, Math.max(o * Ti, o * (Ti - 0.75)), v + 0.32); if (!ctx.free(R)) continue; ctx.take(R); const P = Piece(B, F, o * Ti, v, -o, 0); if (c === 2) { P.box(0, 0.42, 0.35, 0.5, 0.03, 0.5, OAK, W); TR.legs(shift(P, 0, 0.35), 0.46, 0.46, 0.42, 0.018, 0x3a2618); for (let k = 0; k < 4; k++) P.box(-0.06 + k * 0.03, 0.45 + k * 0.006, 0.32 + k * 0.03, 0.21, 0.006, 0.28, [0xb83a30, 0x2f5a8a, 0xe8c050, 0xe8e4d8][k]); } else { const q = TR.furnSeats(B, B.furn("chair", F.x(P.u(0, 0.36), P.v(0, 0.36)), F.z(P.u(0, 0.36), P.v(0, 0.36)), F.yaw(-o, 0), { frameCol: 0x5a3622, tone: { wood: 0x5a3622, cloth: RED } })); if (q.length) seats.push(q); } c++; }
@@ -1058,24 +1087,48 @@
     P.cyl(0.78, 0, 0.62, 0.2, 0.04, 0x8d9398, { seg: 5 }); P.cyl(0.78, 0.04, 0.62, 0.013, 1.86, CHROME, { seg: 7 }); P.bar(0.66, 1.88, 0.62, 0.9, 1.88, 0.62, 0.012, CHROME); P.box(0.68, 1.62, 0.62, 0.1, 0.2, 0.035, 0xe6f0f2, { glass: true }); P.box(0.68, 1.63, 0.62, 0.086, 0.1, 0.028, 0xd8e8ec); P.box(0.78, 1.05, 0.66, 0.13, 0.2, 0.12, 0xdfe4e6); P.box(0.78, 1.17, 0.722, 0.09, 0.05, 0.003, 0x50d0a0, { glow: true }); P.bar(0.68, 1.62, 0.62, 0.76, 1.22, 0.66, 0.006, 0xeef4f4); P.bar(0.76, 1.05, 0.68, 0.42, 0.66, 0.9, 0.006, 0xeef4f4);
     // the curtain on its track, drawn half round
     for (const e of [-1]) P.bar(e * W / 2, cy + 0.03, 0.02, e * W / 2, cy + 0.03, D, 0.022, 0xd8dcde); P.bar(-W / 2, cy + 0.03, D, W / 2, cy + 0.03, D, 0.022, 0xd8dcde); for (const q of [[-W / 2, D], [W / 2, D], [-W / 2, 0.9]]) P.box(q[0], cy + 0.03, q[1], 0.014, H - cy - 0.05, 0.014, 0xd8dcde);
-    for (let i = 0; i < 16; i++) P.box(-W / 2 + (i % 2 ? 0.025 : -0.025), 0.35, 0.1 + i * 0.095, 0.03, cy - 0.35, 0.1, i % 2 ? 0x8fb8c4 : 0xa4c8d2, { faces: 1 | 2 | 16 | 32 }); for (let i = 0; i < 5; i++) P.box(-W / 2 + 0.05 + i * 0.075, 0.35, D + (i % 2 ? 0.025 : -0.025), 0.08, cy - 0.35, 0.03, i % 2 ? 0x8fb8c4 : 0xa4c8d2, { faces: 1 | 2 | 16 | 32 });
-    const cu = P.u(-0.8, 1.5), cv = P.v(-0.8, 1.5), q = TR.furnSeats(B, B.furn("chair", F.x(cu, cv), F.z(cu, cv), F.yaw(s, 0), { tone: "clinic" })); if (q.length) seats.push(q);
+    const fold = function (x0, z0, x1, z1, m) { const L = [], l = Math.hypot(x1 - x0, z1 - z0), nx = -(z1 - z0) / l, nz = (x1 - x0) / l; for (let i = 0; i <= m; i++) { const t = i / m, k = 0.045 * Math.sin(t * l * 32) * (0.7 + 0.3 * Math.sin(t * 9)); L.push([x0 + (x1 - x0) * t + nx * k, z0 + (z1 - z0) * t + nz * k]); } return L; };
+    const run = fold(-W / 2, 0.08, -W / 2, 1.72, phone() ? 26 : 52); P.drape(run, 0.34, cy + 0.01, 0x9cc4cf); P.drape(run, 0.3, 0.34, 0x6f9fae); const tail = fold(W / 2 - 0.42, D, W / 2, D, phone() ? 10 : 20); P.drape(tail, 0.34, cy + 0.01, 0x9cc4cf); P.drape(tail, 0.3, 0.34, 0x6f9fae); for (let i = 0; i < 12; i++) P.box(-W / 2, cy + 0.008, 0.1 + i * 0.145, 0.012, 0.03, 0.012, 0xd8dcde);
+    const cu = P.u(-0.8, 1.5), cv = P.v(-0.8, 1.5), q = TR.chairAt(B, F.x(cu, cv), F.z(cu, cv), F.yaw(s, 0), { wood: 0x8d9398, cloth: 0x4a7f8a }, "shell"); if (q.length) seats.push(q);
   }
-  function nurses(P) {
-    const w = 0xc6a878, W = { mat: "wood" }, t = 0xe8ecec; for (const e of [-1, 1]) { P.box(0, 0, 1.1 + e * 0.95, 3.1, 1.06, 0.08, w, W); P.box(0, 1.06, 1.1 + e * 0.92, 3.2, 0.04, 0.34, t); P.box(0, 0.7, 1.1 + e * 0.58, 3.0, 0.035, 0.62, t); P.box(0, 0.5, 1.1 + e * 0.995, 3.12, 0.12, 0.012, 0x5b8bb0); } P.box(-1.51, 0, 1.1, 0.08, 1.06, 1.9, w, W); P.box(-1.5, 1.06, 1.1, 0.34, 0.04, 2.18, t);
-    for (const e of [-1, 1]) for (const x of [-0.7, 0.6]) { P.box(x, 0.735, 1.1 + e * 0.66, 0.2, 0.012, 0.16, BLK); P.box(x, 0.745, 1.1 + e * 0.7, 0.03, 0.16, 0.03, BLK); P.box(x, 0.86, 1.1 + e * 0.68, 0.5, 0.31, 0.025, BLK); P.box(x, 0.872, 1.1 + e * 0.665, 0.47, 0.285, 0.004, 0xa8d4e4, { glow: true }); P.box(x, 0.735, 1.1 + e * 0.42, 0.42, 0.016, 0.13, 0x2a2c30); P.box(x + 0.42, 0.735, 1.1 + e * 0.5, 0.22, 0.03, 0.3, 0xf6f4ee); }
-    P.cyl(1.3, 1.1, 2.02, 0.05, 0.13, 0xdfeaec, { seg: 9 }); P.box(-0.1, 1.1, 0.18, 0.24, 0.05, 0.3, 0x3a6a8a); P.solid(-1.56, 1.56, 0.1, 0.24, 1.1); P.solid(-1.56, 1.56, 1.96, 2.1, 1.1); P.solid(-1.56, -1.42, 0.1, 2.1, 1.1);
-    for (const e of [-1, 1]) P.solid(-1.5, 1.5, Math.min(1.1 + e * 0.27, 1.1 + e * 0.9), Math.max(1.1 + e * 0.27, 1.1 + e * 0.9), 0.75);
+  /* THE WARD IS PARTED FROM THE WAITING ROOM: a wall down each side with a wide way through to every pair of bays, glass over
+     its sill between them, so the middle of the floor is a hall with the reception at its end. */
+  const PARTS = {
+    hospital: function (B, F, c) {
+      const DEEP = 3.3, u = c.Ti - DEEP, v0 = c.wt + 2.6, v1 = (c.K ? c.K.cIn - c.K.hIn : c.Bi) - 0.9; if (u < 2.9 || v1 - v0 < 5.2) return null;
+      const n = Math.max(1, Math.floor((v1 - v0) / 5.3)), L = (v1 - v0) / n, out = { u: u, v0: v0, v1: v1, L: L, sides: [] };
+      for (const s of [-1, 1]) {
+        if (!c.free(F.rect(Math.min(s * u, s * c.Ti), v0, Math.max(s * u, s * c.Ti), v1))) continue;
+        const gaps = []; for (let i = 0; i < n; i++) gaps.push({ c: v0 + (i + 0.5) * L, w: 1.5, h: 2.2 });
+        F.wallV(B, s * u, v0, v1, gaps, { tint: 0xf0f2ee }); F.wallU(B, v0, Math.min(s * u, s * c.Ti), Math.max(s * u, s * c.Ti), [], { tint: 0xf0f2ee });
+        c.take(F.rect(s * u - 0.12, v0, s * u + 0.12, v1)); c.take(F.rect(Math.min(s * u, s * c.Ti), v0 - 0.1, Math.max(s * u, s * c.Ti), v0 + 0.1)); out.sides.push(s);
+      }
+      return out.sides.length ? out : null;
+    },
+  };
+  // a bank of seats on one beam: pressed steel shells, an arm between each, bolted feet
+  function seatBank(B, F, P, n, seats) {
+    const w = 0.56, L = n * w, M = 0x8d9398, S2 = 0x4a7f8a, dir = [P.u(0, 1) - P.u(0, 0), P.v(0, 1) - P.v(0, 0)], g = [];
+    P.box(0, 0.34, 0.27, L - 0.1, 0.05, 0.07, M); for (const e of [-1, 1]) { P.box(e * (L / 2 - 0.3), 0.03, 0.27, 0.05, 0.31, 0.06, M); P.box(e * (L / 2 - 0.3), 0, 0.27, 0.07, 0.03, 0.52, M); }
+    for (let i = 0; i < n; i++) { const x = -L / 2 + (i + 0.5) * w; P.box(x, 0.425, 0.28, 0.5, 0.022, 0.44, S2); P.bar(x, 0.44, 0.5, x, 0.415, 0.52, 0.02, S2, { w: 0.5 }); P.bar(x, 0.46, 0.055, x, 0.86, -0.03, 0.02, S2, { w: 0.5 }); P.box(x, 0.39, 0.27, 0.08, 0.035, 0.2, M); for (let k = 0; k < 4; k++) P.box(x, 0.4475, 0.14 + k * 0.09, 0.36, 0.0015, 0.018, 0x2f5a64);
+      const sx = F.x(P.u(x, 0.27), P.v(x, 0.27)), sz = F.z(P.u(x, 0.27), P.v(x, 0.27)), face = F.yaw(dir[0], dir[1]), rec = TR.seatAt(B, sx, sz, face, "chair", 0.45); if (rec) g.push({ x: sx, z: sz, face: face, rec: rec }); }
+    for (let i = 0; i <= n; i++) { const x = -L / 2 + i * w; P.bar(x, 0.38, 0.27, x, 0.62, 0.14, 0.022, M); P.bar(x, 0.62, 0.12, x, 0.62, 0.42, 0.03, BLK, { w: 0.04 }); }
+    P.solid(-L / 2, L / 2, 0.02, 0.5, 0.46); if (g.length) seats.push(g);
   }
   ROOMS.hospital = function (B, F, ctx) {
-    const C = { body: 0xe4e8e6, trim: 0x8d9398, top: 0xc6a878, topMat: "wood" }, seats = [], K = ctx.K; if (K) { backLine(B, F, ctx, ["meds", "sink"], C); }
-    waitRow(B, F, ctx, 6, "clinic", seats);
-    // the nurses' station out on the floor, and seats back to back for whoever is waiting
-    if (ctx.Ti > 7.5) { islands(B, F, ctx, nurses, 3.2, 2.2, 1); islands(B, F, ctx, function (P) { for (const e of [-1, 1]) for (let i = 0; i < 4; i++) { const x = -0.96 + i * 0.64, cu = P.u(x, 0.75 + e * 0.36), cv = P.v(x, 0.75 + e * 0.36), a = P.u(0, 1) - P.u(0, 0), b = P.v(0, 1) - P.v(0, 0), q = TR.furnSeats(B, B.furn("chair", F.x(cu, cv), F.z(cu, cv), F.yaw(e * a, e * b), { tone: "clinic" })); if (q.length) seats.push(q); } }, 2.7, 1.5, 2); }
-    const end = K ? K.cIn - 0.7 : ctx.Bi - 1; let n = 0;
-    for (const s of [-1, 1]) for (let v = ctx.wt + 3.4; v + 1.3 < end && n < 6; v += 0.3) { const R = F.rect(Math.min(s * ctx.Ti, s * (ctx.Ti - 2.75)), v - 1.3, Math.max(s * ctx.Ti, s * (ctx.Ti - 2.75)), v + 1.3); if (!ctx.free(R)) continue; ctx.take(R); ctx.shelves.push([s, v - 1.3, v + 1.3]); wardBay(B, F, ctx, s, v, seats); n++; v += 2.4; }
+    const C = { body: 0xe4e8e6, trim: 0x8d9398, top: 0xc6a878, topMat: "wood" }, seats = [], K = ctx.K, W = ctx.parts, H = B.ceil - B.fy; if (K) backLine(B, F, ctx, ["meds", "sink"], C); hallPage(); page();
+    if (K && H > 2.5) { const P = Piece(B, F, K.cLat, Math.min(ctx.Bi - 0.12, K.cIn + K.hIn + 0.6), 0, -1); P.box(0, 2.12, 0, 1.7, 0.42, 0.04, 0x1f5f7a); P.sheet(0, 2.33, 0.021, 1.6, 0.4, "hallpage", HUV.reception); for (const e of [-1, 1]) P.box(e * 0.7, 2.54, 0, 0.012, Math.max(0.02, H - 2.56), 0.012, 0x8d9398); }
+    // the bays: two to a way through, the curtain between them
+    const end = W ? W.v1 : K ? K.cIn - 0.7 : ctx.Bi - 1; let n = 0;
+    for (const s of W ? W.sides : [-1, 1]) for (let v = (W ? W.v0 : ctx.wt + 2.0) + 1.38; v + 1.3 < end && n < 8; v += 0.2) { const R = F.rect(Math.min(s * ctx.Ti, s * (ctx.Ti - 2.75)), v - 1.26, Math.max(s * ctx.Ti, s * (ctx.Ti - 2.75)), v + 1.26); if (!ctx.free(R)) continue; ctx.take(R); ctx.shelves.push([s, v - 1.3, v + 1.3]); wardBay(B, F, ctx, s, v, seats); n++; v += 2.4; }
+    // the hall: seats in banks back to back down the middle, a sign over them, what there is on its walls
+    const lim = W ? W.u : ctx.Ti - 3, most = lim > 5.2 ? 2 : 1; let b = 0;
+    for (let v = ctx.wt + 3.2; v + 1.2 < (K ? K.cIn - K.hIn : ctx.Bi) - 1.5 && b < 4; v += 2.6) for (const u of most > 1 ? [-1, 1] : [K && K.cLat > 0 ? -1 : 1]) { const c = u * Math.max(1.55 + 0.9, lim * 0.52), m = lim - Math.abs(c) > 1.5 ? 4 : 3, R = F.rect(c - m * 0.29, v - 0.7, c + m * 0.29, v + 1.3); if (Math.abs(c) + m * 0.29 > lim - 0.3 || !ctx.free(R)) continue; ctx.take(R); for (const e of [-1, 1]) seatBank(B, F, Piece(B, F, c, v + 0.3 + e * 0.04, 0, e), m, seats); b++; }
+    if (W) for (const s of W.sides) { const G = W.L, list = [hung("ward", 1.6, 0.96, 0.64, 0xb8c0c4), hung("hand", 1.55, 0.42, 0.56, 0x2f5a7a), hung("recall", 1.55, 0.42, 0.56, 0x1f6a5a), ART.clock]; let k = s < 0 ? 0 : 2;
+      for (let v = W.v0 + 0.8; v < W.v1 - 0.5; v += 1.25) { const q = ((v - W.v0) % G) - G / 2; if (Math.abs(q) < 1.25 || (ctx.winSide && ctx.winSide(s, v - 0.5, v + 0.5, B.fy + 1.3, B.fy + 1.95))) continue; list[k++ % list.length](Piece(B, F, s * (W.u - 0.075), v, -s, 0), 0.5); } }
+    else { waitRow(B, F, ctx, 4, "clinic", seats); walls(B, F, ctx, [ART.framed, ART.clock, hung("hand", 1.55, 0.42, 0.56, 0x2f5a7a), hung("ward", 1.6, 0.96, 0.64, 0xb8c0c4)], { pitch: 2.4 }); }
     wallRun(B, F, ctx, 0.7, 0.55, function (P) { P.box(0, 0.12, 0.27, 0.62, 0.82, 0.46, 0xb8282a); for (let r = 0; r < 5; r++) { P.box(0, 0.16 + r * 0.155, 0.506, 0.58, 0.14, 0.012, 0xc83a36); P.box(0, 0.25 + r * 0.155, 0.518, 0.3, 0.014, 0.014, CHROME); } P.box(0, 0.94, 0.27, 0.66, 0.03, 0.5, 0xd8dcde); P.box(-0.1, 0.97, 0.24, 0.34, 0.2, 0.28, 0xe8ecec); P.box(-0.1, 1.05, 0.382, 0.2, 0.09, 0.004, 0x3ad080, { glow: true }); P.box(0.22, 0.97, 0.26, 0.12, 0.14, 0.12, 0xf0c838); for (const a of [-1, 1]) for (const b of [-1, 1]) P.rod(a * 0.26, 0.06, 0.27 + b * 0.18, 0.03, 0.06, "x", BLK, 10); P.solid(-0.33, 0.33, 0.02, 0.52, 0.97); }, 1);
-    walls(B, F, ctx, arts("framed", "clock", "notice", "coast"), { pitch: 2.4 }); people(B, seats, 3);
+    people(B, seats, 3);
   };
 
   /* --------------------------------------------- GAS, THE OPTICIAN, THE SHERIFF, THE TRAP HOUSE */
@@ -1086,8 +1139,13 @@
     wallPiece(B, F, ctx, 1.9, 2.6, function (P, s) {                       // the test chair, the lens head on its arm, the chart across from it
       P.cyl(0, 0, 0.75, 0.28, 0.05, 0x3a3e42, { seg: 16 }); P.cyl(0, 0.05, 0.75, 0.07, 0.3, 0x8d9398, { seg: 10 }); P.box(0, 0.36, 0.77, 0.52, 0.12, 0.52, 0x24506a); P.bar(0, 0.48, 0.52, 0, 1.1, 0.42, 0.1, 0x24506a, { w: 0.48 }); P.bar(0, 1.14, 0.42, 0, 1.3, 0.4, 0.07, 0x24506a, { w: 0.24 }); for (const e of [-1, 1]) P.box(e * 0.3, 0.6, 0.72, 0.06, 0.05, 0.4, 0x24506a); P.solid(-0.32, 0.32, 0.35, 1.05, 0.9); TR.seatAt(B, F.x(P.u(0, 0.78), P.v(0, 0.78)), F.z(P.u(0, 0.78), P.v(0, 0.78)), F.yaw(-s, 0), "chair", 0.48);
       P.box(0.62, 0, 0.5, 0.36, 0.78, 0.5, 0xe8ecec); P.cyl(0.62, 0.78, 0.4, 0.035, 1.0, 0xc8ced2, { seg: 9 }); P.bar(0.62, 1.68, 0.4, 0.1, 1.68, 0.95, 0.035, 0xc8ced2); P.box(0.1, 1.42, 0.98, 0.012, 0.26, 0.012, 0x3a3e42); for (const e of [-1, 1]) { P.rod(0.1 + e * 0.085, 1.36, 0.98, 0.05, 0.085, "z", 0x1c1e20, 14); P.rod(0.1 + e * 0.085, 1.36, 1.006, 0.006, 0.03, "z", 0x9fb8c0, 10); } P.solid(0.44, 0.8, 0.25, 0.75, 0.8);
-      P.box(-0.62, 1.2, 0.012, 0.42, 0.82, 0.02, 0xfaf8ee); P.box(-0.62, 1.21, 0.0235, 0.38, 0.8, 0.003, 0xfdfbf2, { glow: true }); for (let r = 0; r < 6; r++) { const h = 0.13 - r * 0.02, y = [1.84, 1.71, 1.6, 1.51, 1.43, 1.37][r]; for (let i = 0; i <= r; i++) { const x = -0.62 + (i - r / 2) * h * 1.25; P.box(x, y, 0.0265, h * 0.8, h * 0.16, 0.002, 0x111111); P.box(x - h * 0.32, y, 0.0265, h * 0.16, h * 0.8, 0.002, 0x111111); if ((i + r) % 2) P.box(x, y + h * 0.32, 0.0265, h * 0.8, h * 0.16, 0.002, 0x111111); else P.box(x, y + h * 0.64, 0.0265, h * 0.8, h * 0.16, 0.002, 0x111111); } } }, { low: 1.0, high: 2.1 });
-    islands(B, F, ctx, function (P) { P.box(0, 0, 0.45, 1.3, 0.72, 0.62, 0xc8a878, { mat: "wood" }); P.box(0, 0.72, 0.45, 1.4, 0.03, 0.72, 0xf6f7f5); for (const e of [-1, 1]) { P.cyl(e * 0.42, 0.75, 0.42, 0.1, 0.02, CHROME, { seg: 12 }); P.cyl(e * 0.42, 0.77, 0.42, 0.01, 0.14, CHROME); P.bar(e * 0.42, 0.9, 0.42, e * 0.42, 1.16, 0.39, 0.012, 0x9fb0b4, { w: 0.22 }); } for (let i = 0; i < 4; i++) { P.box(-0.15 + i * 0.1, 0.75, 0.6, 0.08, 0.012, 0.05, 0x24506a); } P.solid(-0.7, 0.7, 0.09, 0.81, 0.75); }, 1.4, 0.8, 2);
+if (hallPage()) { P.box(-0.62, 1.18, 0.012, 0.56, 0.84, 0.02, 0x8d9398); P.sheet(-0.62, 1.6, 0.0225, 0.52, 0.78, "hallpage", HUV.eyes); B.lamp(F.x(P.u(-0.62, 0.5), P.v(-0.62, 0.5)), F.z(P.u(-0.62, 0.5), P.v(-0.62, 0.5)), B.fy + 1.7, { r: 1.1, i: 0.4, color: 0xffffff }); } }, { low: 1.0, high: 2.1 });
+    // out on the floor: tall two-sided racks of frames, and the fitting desk with a chair either side of it
+    islands(B, F, ctx, function (P, k) {
+      if (k === 1) { P.box(0, 0.72, 0.5, 1.3, 0.03, 0.66, 0xf6f7f5); for (const e of [-1, 1]) P.box(e * 0.6, 0, 0.5, 0.04, 0.72, 0.58, 0xc8a878, { mat: "wood" }); P.box(0, 0.45, 0.5, 1.16, 0.25, 0.02, 0xc8a878, { mat: "wood" }); P.cyl(0.36, 0.75, 0.5, 0.08, 0.02, CHROME, { seg: 12 }); P.cyl(0.36, 0.77, 0.5, 0.009, 0.14, CHROME, { seg: 6 }); P.rod(0.36, 1.03, 0.5, 0.012, 0.12, "z", 0xa8b8be, 18); P.box(-0.3, 0.75, 0.55, 0.3, 0.016, 0.2, 0x24506a); for (let i = 0; i < 3; i++) P.box(-0.4 + i * 0.1, 0.766, 0.55, 0.07, 0.01, 0.14, [0x1a1a1c, 0x8a5a2a, 0xb8954a][i]); P.solid(-0.65, 0.65, 0.17, 0.83, 0.75);
+        for (const e of [-1, 1]) for (const q of TR.chairAt(B, F.x(P.u(0, 0.5 + e * 0.72), P.v(0, 0.5 + e * 0.72)), F.z(P.u(0, 0.5 + e * 0.72), P.v(0, 0.5 + e * 0.72)), F.yaw(0, e), { wood: 0xc8ced2, cloth: 0x3a7a8a }, "shell")) seats.push([q]); return; }
+      const cl = [0x1a1a1c, 0x5a3418, 0xb8954a, 0x8a2a2a, 0x24405a, 0xc8ccd0]; P.box(0, 0, 0.5, 1.2, 0.34, 0.42, 0xc8a878, { mat: "wood" }); P.box(0, 0.34, 0.5, 1.16, 1.4, 0.03, 0xf6f7f5); for (const e of [-1, 1]) P.box(e * 0.59, 0.34, 0.5, 0.03, 1.42, 0.2, 0xc8a878, { mat: "wood" }); P.box(0, 1.76, 0.5, 1.21, 0.05, 0.24, 0xc8a878, { mat: "wood" }); P.solid(-0.6, 0.6, 0.29, 0.71, 1.8);
+      for (const e of [-1, 1]) for (let r = 0; r < 6; r++) { const yy = 0.5 + r * 0.2; P.box(0, yy - 0.03, 0.5 + e * 0.055, 1.1, 0.01, 0.08, 0xdfeaec, { glass: true }); for (let i = 0; i < 6; i++) { const x = -0.45 + i * 0.18, c = cl[(i * 2 + r * 3 + (e > 0 ? 1 : 0)) % 6], z = 0.5 + e * 0.085; for (const a of [-1, 1]) { P.box(x + a * 0.036, yy, z, 0.058, 0.044, 0.005, c); P.box(x + a * 0.036, yy + 0.006, z + e * 0.0032, 0.046, 0.032, 0.002, (i + r) % 3 ? 0xcfe0e4 : 0x2a2a30); } P.box(x, yy + 0.026, z, 0.02, 0.006, 0.005, c); } } }, 1.4, 1.5, 4);
     waitRow(B, F, ctx, 2, { frameCol: 0xc8a878, tone: { wood: 0xc8a878, cloth: 0x3a7a8a } }, seats); walls(B, F, ctx, arts("coast", "framed", "clock"), { pitch: 2.4 });
   };
   ROOMS.gas = shopRoom({ back: ["tobacco", "grocery"], extra: function (B, F, ctx) { iceChest(B, F, ctx); paperRack(B, F, ctx); oilStack(B, F, ctx); }, art: ["map", "night", "clock", "beer"] });
@@ -1223,5 +1281,5 @@
   const RETAIL = { corner: 1, grocer: 1, liquor: 1, news: 1, dutyfree: 1, produce: 1, butcher: 1, fishmonger: 1, bakery: 1, deli: 1, books: 1, outfitter: 1, blasting: 1 };       // no kitchen pass, a stockroom beside the counter
 
   CBZ.fitoutRooms = { formOf: formOf, look: look, ceiling: ceiling, counter: counter, LOOKS: LOOKS, room: function (f) { return ROOMS[f] || null; }, nameOf: nameOf,
-    goodsProfile: function (lot, kind) { return GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, HUV: HUV, books: books };
+    goodsProfile: function (lot, kind) { return GOODS[formOf(lot, kind)] || null; }, retail: function (f) { return !!RETAIL[f]; }, civic: function (k) { return CIVIC[k] || null; }, civicCeiling: civicCeiling, civicWalls: civicWalls, notices: notices, parts: function (f) { return PARTS[f] || null; }, chairOf: function (f) { return CHAIR[f] || null; }, walls: walls, arts: arts, ART: ART, page: page, UVR: UVR, hallPage: hallPage, HUV: HUV, books: books };
 })();

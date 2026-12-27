@@ -114,6 +114,46 @@
     if (near) return near;
     return CBZ.propRegisterSeat(wx, B.fy, wz, face, kind, null, { cushion: cushion, floorBelow: 0 });
   }
+  /* A CHAIR OF THE TRADE'S OWN. Loose, like every chair in the game (systems/pushables.js), one build to a kind and colour.
+       bent     a cafe's bentwood: round seat, hooped back, a ring between the legs
+       chrome   a diner's: bent chrome tube, a buttoned vinyl seat and back
+       captain  a bar's: saddle seat, turned legs, spindles under a horseshoe rail
+       shell    a clinic's: one plastic shell on a wire frame
+     Anything else is the house chair (city/furniture.js). Returns its seats, as furnSeats does. */
+  const arc = function (n, fn) { const L = []; for (let i = 0; i <= n; i++) L.push(fn(i / n)); return L; };
+  const CHAIRS = {
+    bent: function (b, w, c, n) {
+      b(0, 0.438, 0, 0.42, 0.03, 0.41, w, { cyl: 1 }); b(0, 0.452, 0, 0.35, 0.014, 0.34, c, { cyl: 1 }); b(0, 0.405, 0, 0.36, 0.04, 0.35, w, { cyl: 1 });
+      for (const e of [-1, 1]) b.tube([[e * 0.14, 0.43, 0.13], [e * 0.165, 0.22, 0.165], [e * 0.185, 0, 0.2]], [0.016, 0.014, 0.011], w, n);
+      b.tube([[-0.19, 0, -0.23], [-0.165, 0.22, -0.18], [-0.16, 0.44, -0.165]].concat(arc(9, function (t) { const a = Math.PI * (1 - t); return [0.185 * Math.cos(a) * (0.9 + 0.1 * Math.sin(a)), 0.62 + 0.27 * Math.sin(a), -0.185 - 0.06 * Math.sin(a)]; })).concat([[0.16, 0.44, -0.165], [0.165, 0.22, -0.18], [0.19, 0, -0.23]]), 0.013, w, n);
+      b.tube([[-0.09, 0.44, -0.165]].concat(arc(7, function (t) { const a = Math.PI * (1 - t); return [0.11 * Math.cos(a), 0.62 + 0.17 * Math.sin(a), -0.185 - 0.04 * Math.sin(a)]; })).concat([[0.09, 0.44, -0.165]]), 0.009, w, n);
+      b.tube(arc(12, function (t) { const a = t * 2 * Math.PI; return [0.158 * Math.cos(a), 0.2, 0.158 * Math.sin(a) - 0.005]; }), 0.009, w, 5);
+    },
+    chrome: function (b, w, c, n) {
+      const M = 0xd4d8dc; for (const e of [-1, 1]) { b.tube([[e * 0.2, 0.405, 0.17], [e * 0.205, 0.2, 0.19], [e * 0.21, 0.012, 0.21]], 0.0125, M, n); b.tube([[e * 0.21, 0.012, -0.24], [e * 0.2, 0.2, -0.205], [e * 0.19, 0.42, -0.19], [e * 0.185, 0.62, -0.215], [e * 0.17, 0.8, -0.25]], 0.0125, M, n); b.tube([[e * 0.2, 0.405, 0.18], [e * 0.195, 0.405, -0.19]], 0.0125, M, n); for (const z of [0.21, -0.24]) b(e * 0.21, 0.01, z, 0.034, 0.02, 0.034, 0x1c1e20, { cyl: 1 }); }
+      b.tube([[-0.2, 0.2, 0.19], [0.2, 0.2, 0.19]], 0.008, M, n); b(0, 0.418, 0, 0.42, 0.02, 0.42, M, { round: 0.009 }); b(0, 0.444, 0, 0.435, 0.036, 0.43, c, { round: 0.017 }); b(0, 0.72, -0.226, 0.4, 0.24, 0.045, c, { round: 0.02 }); for (const x of [-0.1, 0, 0.1]) b(x, 0.74, -0.2025, 0.014, 0.014, 0.006, M, { round: 0.002 }); void w;
+    },
+    captain: function (b, w, c, n) {
+      b(0, 0.432, 0, 0.46, 0.036, 0.43, w, { round: 0.016 }); b(0, 0.4475, 0.01, 0.35, 0.013, 0.33, c, { round: 0.005 });
+      for (const e of [-1, 1]) for (const z of [0.15, -0.15]) b.tube([[e * 0.16, 0.42, z], [e * 0.172, 0.3, z * 1.1], [e * 0.18, 0.2, z * 1.18], [e * 0.2, 0, z * 1.36]], [0.014, 0.021, 0.014, 0.012], w, n);
+      for (const e of [-1, 1]) b.tube([[e * 0.18, 0.2, 0.177], [e * 0.18, 0.2, 0], [e * 0.18, 0.2, -0.177]], [0.009, 0.014, 0.009], w, 5); b.tube([[-0.18, 0.2, 0], [0, 0.2, 0], [0.18, 0.2, 0]], [0.009, 0.014, 0.009], w, 5);
+      const rail = function (t) { const a = Math.PI * (1.16 * t - 0.08); return [0.255 * Math.cos(a), 0.69 + 0.05 * Math.sin(a), 0.02 - 0.24 * Math.sin(a)]; }; b.tube(arc(12, rail), arc(12, function (t) { return 0.016 + 0.01 * Math.sin(Math.PI * t); }), w, n);
+      for (let i = 0; i <= 6; i++) { const t = i / 6, q = rail(t), a = Math.PI * (1.16 * t - 0.08); b.tube([[0.205 * Math.cos(a), 0.44, 0.01 - 0.195 * Math.sin(a)], [(q[0] + 0.205 * Math.cos(a)) / 2, 0.57, (q[2] + 0.01 - 0.195 * Math.sin(a)) / 2], q], [0.008, 0.012, 0.008], w, 5); }
+      b(0, 0.77, -0.222, 0.3, 0.06, 0.026, w, { round: 0.011 });
+    },
+    shell: function (b, w, c, n) {
+      const M = 0xb8bec2; for (const e of [-1, 1]) b.tube([[e * 0.23, 0.01, 0.2], [e * 0.2, 0.36, 0.13], [e * 0.19, 0.405, 0.05], [e * 0.19, 0.405, -0.08], [e * 0.2, 0.36, -0.14], [e * 0.23, 0.01, -0.24]], 0.01, M, n); b.tube([[-0.19, 0.405, 0], [0.19, 0.405, 0]], 0.008, M, 5);
+      b(0, 0.432, 0.015, 0.44, 0.032, 0.42, c, { round: 0.015 }); for (const e of [-1, 1]) b(e * 0.208, 0.452, -0.01, 0.03, 0.03, 0.36, c, { round: 0.012 }); b(0, 0.49, -0.196, 0.42, 0.12, 0.028, c, { round: 0.013 }); b(0, 0.66, -0.216, 0.43, 0.27, 0.026, c, { round: 0.012 }); b(0, 0.8, -0.222, 0.36, 0.04, 0.022, c, { round: 0.01 }); void w;
+    },
+  };
+  function chairAt(B, x, z, yaw, S, kind) {
+    const fn = CHAIRS[kind], w = S.frame == null ? S.wood : S.frame, c = S.cloth;
+    if (fn && B.loose) {
+      const rec = seatAt(B, x, z, yaw, "chair", 0.455);
+      if (B.loose("chair:" + kind + ":" + w + ":" + c, x, z, yaw, function (b) { if (b.tube) fn(b, w, c, CBZ.deviceClass === "phone" ? 5 : 7); }, { seatRec: rec, mass: 6 })) return rec ? [{ x: x, z: z, face: yaw, rec: rec }] : [];
+    }
+    return furnSeats(B, B.furn("chair", x, z, yaw, { frameCol: w, tone: { wood: S.wood, cloth: c } }));
+  }
   function furnSeats(B, r) {
     const out = [];
     if (!r || !r.seats || !r.seats.length) return out;
@@ -550,7 +590,7 @@
           const R = F.rect(u - 0.75, v - 1.15, u + 0.75, v + 1.15);
           if (!ctx.free(R)) continue;
           ctx.take(R);
-          const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: 4, frameCol: S.metal === CHROME ? 0xb9bec4 : S.wood, tone: { wood: S.metal === CHROME ? LAM : S.top, cloth: S.cloth } });
+          const tbl = B.furn("table", F.x(u, v), F.z(u, v), F.yaw(0, 1), { len: 1.1, deep: 0.75, seats: ctx.chair ? 0 : 4, frameCol: S.metal === CHROME ? 0xb9bec4 : S.wood, tone: { wood: S.metal === CHROME ? LAM : S.top, cloth: S.cloth } });
           // The far side of a big diner had bare white slabs all the way
           // to the wall. Give each table its own caddy, and set some for
           // lunch with occupied places, a plate, sandwich and paper cup.
@@ -572,6 +612,7 @@
             }
           }
           const tSeats = furnSeats(B, tbl);
+          if (ctx.chair) for (const e of [-1, 1]) for (const a of [-0.29, 0.29]) for (const q of chairAt(B, F.x(u + a, v + e * 0.72), F.z(u + a, v + e * 0.72), F.yaw(0, -e), S, ctx.chair)) tSeats.push(q);
           if (tSeats.length) { tableGroups.push(tSeats); totalSeats += tSeats.length; }
           nb++;
         }
@@ -599,7 +640,7 @@
     // ---- stools at the counter (the till's end kept clear for whoever is paying) and along the front glass ----
     const stools = [];
     if (K && K.hLat > 1.2) for (let u = K.cLat - K.hLat + 0.35; u <= K.cLat + K.hLat - 0.3; u += 0.68) {
-      if (Math.abs(u - K.cLat) < 0.8) continue;
+      if (Math.abs(u - (ctx.till == null ? K.cLat : ctx.till)) < 0.92 || Math.abs(u - K.cLat) < 0.8) continue;
       const q = furnSeats(B, B.furn("stool", F.x(u, K.cIn - K.hIn - 0.42), F.z(u, K.cIn - K.hIn - 0.42), F.yaw(0, 1), { tone: { cloth: S.cloth } })); nb++;
       if (q.length) { stools.push(q); totalSeats += q.length; }
     }
@@ -780,5 +821,5 @@
 
   CBZ.fitoutTrades = { dinerKitchen: dinerKitchen, dinerPass: dinerPass, dinerRoom: dinerRoom, gymFloor: gymFloor, Piece: Piece,
     // (for the rooms of the other trades: city/fitout_rooms.js)
-    legs: legs, seatAt: seatAt, furnSeats: furnSeats, postPatrons: postPatrons, jukebox: jukebox, framed: framed, clock: clock, neonCup: neonCup, dartboard: dartboard, UNITS: UNITS, KD: KD };
+    legs: legs, seatAt: seatAt, furnSeats: furnSeats, chairAt: chairAt, postPatrons: postPatrons, jukebox: jukebox, framed: framed, clock: clock, neonCup: neonCup, dartboard: dartboard, UNITS: UNITS, KD: KD };
 })();
