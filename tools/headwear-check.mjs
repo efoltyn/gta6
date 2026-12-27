@@ -228,6 +228,7 @@ for (const kind of KINDS) {
         // nothing of the head lies further out along the ray from the skull centre
         let worst = 0, worstRole = "";
         for (const role in entry.geos) {
+          if (role === "lip") continue;      // (cloth turned in at an opening: it ends on the skin)
           const RH2 = realHead(form, facedRole(entry, role));
           for (const v of verts(entry.geos[role])) {
             const [r, on] = along(kind, form, v);
@@ -308,7 +309,7 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
       if (parts && parts.tail && !parts.inside) { const g = new T.BufferGeometry(); for (const k in m.geometry.attributes) g.setAttribute(k, m.geometry.attributes[k]); const ix = []; for (const r in parts) if (r !== "tail") for (let i = 0; i < parts[r][1]; i++) ix.push(m.geometry.index.array[parts[r][0] + i]); g.setIndex(ix); shell.addMesh(g, m.matrix); continue; }
       if (parts && parts.inside) {
         const some = (keep) => { const g = new T.BufferGeometry(); for (const k in m.geometry.attributes) g.setAttribute(k, m.geometry.attributes[k]); const ix = []; for (const r in parts) if (keep(r)) for (let i = 0; i < parts[r][1]; i++) ix.push(m.geometry.index.array[parts[r][0] + i]); g.setIndex(ix); return g; };
-        const q = new T.Mesh(some((r) => r === "inside")); q.matrix.copy(m.matrix); q.matrixAutoUpdate = false; lining.push(q); shell.addMesh(some((r) => r !== "inside"), m.matrix); continue;
+        const q = new T.Mesh(some((r) => r === "inside")); q.matrix.copy(m.matrix); q.matrixAutoUpdate = false; lining.push(q); shell.addMesh(some((r) => r !== "inside" && r !== "lip"), m.matrix); continue;
       }
       if (role === "inside") { lining.push(m); continue; }
       (role === "strap" ? straps : shell).addMesh(m.geometry, m.matrix);
