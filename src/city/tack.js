@@ -31,14 +31,14 @@
   /* hide, trim (its edges and straps), seat, wood, metal, art: 0 plain 1 basket stamp 2 flowers carved */
   const STOCK = ["western", "cinch", "strings"], SILVER = 0xc9ccd0, STEEL = 0x9ea3a8, GOLD = 0xd0a24a;
   const SADDLES = {
-    saddle_cordura: { hide: 0x2a2b2d, trim: 0x6a4a30, seat: 0x7a6248, wood: 0x2b2a29, cloth: 1 },
+    saddle_cordura: { hide: 0x4a4b4e, trim: 0x6a4a30, seat: 0x7a6248, wood: 0x2b2a29, cloth: 1 },
     saddle_trail: { hide: 0x7a4a28, trim: 0x55331c, seat: 0x4c3222, wood: 0x9a7040 },
     saddle_roper: { hide: 0x8d5226, trim: 0x5f3416, seat: 0x9a6b42, wood: 0x8d5226, horn: 0xe6dfcf, art: 1, conchos: 1 },
     saddle_barrel: { hide: 0xb0733a, trim: 0x7d4a1f, seat: 0x2d8a8c, wood: 0x9aa0a6, wmetal: 1, art: 2, conchos: 1, metal: SILVER },
-    saddle_parade: { hide: 0x2a201a, trim: 0x100c0a, seat: 0x1d1815, wood: 0x2a201a, horn: SILVER, art: 2, conchos: 1, plates: 1, taps: 1, metal: SILVER },
+    saddle_parade: { hide: 0x45352b, trim: 0x2a201a, seat: 0x35291f, wood: 0x45352b, horn: SILVER, art: 2, conchos: 1, plates: 1, taps: 1, metal: SILVER },
     saddle_custom: { hide: 0x5c1f1b, trim: 0xd8c8a6, seat: 0xd8c8a6, wood: 0x5c1f1b, horn: GOLD, art: 2, conchos: 1, plates: 1, metal: GOLD },
     saddle_english: { kind: "e", hide: 0x5a331c, trim: 0x4a2916, seat: 0x643a21 },
-    saddle_race: { kind: "r", hide: 0x141416, trim: 0x1b1b1d, seat: 0x19191b },
+    saddle_race: { kind: "r", hide: 0x2f2e31, trim: 0x3a393c, seat: 0x343336 },
     saddle_pad: { kind: "b", hide: 0x4a3a2c, trim: 0x2e2019, seat: 0x4a3a2c, fleece: 0x8a7a62 },
   };
   /* style: 0 plain 1 stripes across 2 navajo steps */
