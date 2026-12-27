@@ -625,7 +625,7 @@
       const N_ROCK = 260, N_SCRUB = 420;
       const rocks = new THREE.InstancedMesh(CBZ.makeRock(1, 0x4d3c11, 1), new THREE.MeshLambertMaterial({ color: 0xa3937c, vertexColors: true }), N_ROCK);
       rocks.castShadow = true;
-      const leaf = CBZ.vegetationKit.leaves(CBZ.vegetationKit.shrub("scrub").geometry, 0x8f8763);
+      const leaf = CBZ.vegetationKit.leaves(CBZ.vegetationKit.shrub("scrub").geometry, 0xb09f98);
       const scrub = new THREE.InstancedMesh(leaf.geometry, leaf.material, N_SCRUB);
       const mtx = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3();
       const up = new THREE.Vector3(0, 1, 0);

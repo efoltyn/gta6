@@ -42,7 +42,7 @@
      g.box(key, t, y, n, along, high, out): t along the wall, n out from it. */
   const AT = {
     barrel: [0.36, (g) => { g.barrel(0, 0.38); }],
-    drum: [0.36, (g) => { g.cyl("kbRust", 0, 0.44, 0.4, 0.29, 0.88, 12); for (const y of [0.03, 0.3, 0.58, 0.86]) g.hoop("kbIron", 0, y, 0.4, 0.3, 0.03, 12); g.solid(0.3, 0.1, 0.7, 0.9); }],
+    drum: [0.36, (g) => { g.model("drum", { hex: 0x6a4a35, rust: 0.9, n: 1 + Math.floor(H(g.X(0, 0), g.Z(0, 0), 23) * 3) }, 0, 0, 0.4, 0.7); g.solid(0.3, 0.1, 0.7, 0.9); }],
     crates: [0.75, (g) => { for (const [t, y, s] of [[-0.38, 0, 0.62], [0.36, 0, 0.5], [-0.32, 0.62, 0.42]]) g.crate(t, y, 0.38, s); g.solid(0.72, 0.08, 0.7, 0.75); }],
     sacks: [0.6, (g) => { for (const [t, y, a] of [[-0.3, 0.12, 0], [0.32, 0.12, 0.2], [0, 0.35, -0.12]]) g.sack(t, y, 0.4, a); g.solid(0.6, 0.1, 0.7, 0.45); }],
     pots: [0.75, (g) => { g.pot(-0.42, 0.38, 0.24, 0.42, 0); g.pot(0.14, 0.42, 0.18, 0.3, 1); g.pot(0.54, 0.34, 0.14, 0.24, 0); g.solid(0.7, 0.12, 0.66, 0.45); }],
@@ -61,7 +61,7 @@
     bins: [0.8, (g) => { for (const q of [-0.4, 0.4]) { g.box("kbBin", q, 0.52, 0.42, 0.56, 0.9, 0.6); g.box("kbIron", q, 1.0, 0.44, 0.6, 0.06, 0.68); g.box("kbIron", q, 0.05, 0.2, 0.5, 0.1, 0.12); } g.solid(0.7, 0.1, 0.78, 1.02); }],
     skis: [0.7, (g) => { for (const y of [0.35, 1.0]) g.box("kbWood", 0, y, 0.24, 1.3, 0.06, 0.06); for (const s of [-0.62, 0.62]) g.box("kbWoodB", s, 0.55, 0.24, 0.08, 1.1, 0.08); for (let i = 0; i < 6; i++) g.box(["kbSkiA", "kbSkiB", "kbSkiC"][i % 3], -0.48 + i * 0.19, 0.88, 0.31, 0.075, 1.7, 0.02); g.solid(0.68, 0.14, 0.4, 1.1); }],
   };
-  F.kerbPaints = (L) => { const p = {}, c = { Wood: 0x6f5a42, WoodB: 0x54442f, Board: 0x7a6c58, BoardB: 0x685a48, BoardC: 0x857660, White: 0xc4c2b6, Iron: 0x1d1f21, Steel: 0x8b9194, Brick: 0x6b3a2c, BrickB: 0x57483e, Adobe: 0xa27a54, AdobeB: 0xb08a62, Stone: 0x76736b, StoneB: 0x625f59, Conc: 0xa29f96, Block: 0x99948a, Soil: 0x2b2118, Rope: 0xa08a5e, Leaf: 0x3f5a2c, LeafB: 0x567038, FlowA: 0xa8382e, FlowB: 0xd2b04a, FlowC: 0xb9869a, Terra: 0xa0583a, TerraB: 0x84452e, Bark: 0x5a4433, BarkB: 0x6d5743, Cut: 0xb09266, Zinc: 0x9aa0a2, Rust: 0x6e4028, TinA: 0x7d7a74, TinB: 0x7a5038, TinC: 0x5f6a68, Jute: 0x9a8560, Green: 0x2c4436, Water: 0x2c3a3c, SkiA: 0x9a2f2a, SkiB: 0x2f4f7a, SkiC: 0xc49a34, Net: 0x6f7378, Bin: 0x3a4640 };
+  F.kerbPaints = (L) => { const p = {}, c = { Wood: 0x6f5a42, WoodB: 0x54442f, Board: 0x7a6c58, BoardB: 0x685a48, BoardC: 0x857660, White: 0xc4c2b6, Iron: 0x1d1f21, Steel: 0x8b9194, Brick: 0x6b3a2c, BrickB: 0x57483e, Adobe: 0xa27a54, AdobeB: 0xb08a62, Stone: 0x76736b, StoneB: 0x625f59, Conc: 0xa29f96, Block: 0x99948a, Soil: 0x2b2118, Rope: 0xa08a5e, Leaf: 0x3f5a2c, LeafB: 0x567038, FlowA: 0xa8382e, FlowB: 0xd2b04a, FlowC: 0xb9869a, Terra: 0xa0583a, TerraB: 0x84452e, Bark: 0x5a4433, BarkB: 0x6d5743, Cut: 0xb09266, Zinc: 0x9aa0a2, TinA: 0x7d7a74, TinB: 0x7a5038, TinC: 0x5f6a68, Jute: 0x9a8560, Green: 0x2c4436, Water: 0x2c3a3c, SkiA: 0x9a2f2a, SkiB: 0x2f4f7a, SkiC: 0xc49a34, Net: 0x6f7378, Bin: 0x3a4640 };
     for (const k in c) p["kb" + k] = L.paint(c[k]); return p; };
 
   // a writer in a wall's own terms: (ex, ez) its middle at the ground, t along it, n out of it, y0 the floor there
@@ -81,8 +81,10 @@
       eye(k, t, y, n, R, r, seg) { const q = P.ring(R, r, 5, seg); if (nx) q.rotateY(Math.PI / 2); q.translate(g.X(t, n), y0 + y, g.Z(t, n)); K.put(k, q); },
       rod(k, t0, y0b, n0, t1, y1, n1, r, seg) { K.rod(k, g.X(t0, n0), y0 + y0b, g.Z(t0, n0), g.X(t1, n1), y0 + y1, g.Z(t1, n1), r, seg || 6); },
       solid(ht, n0, n1, h, t) { t = t || 0; const a = g.X(t - ht, n0), b = g.X(t + ht, n1), c = g.Z(t - ht, n0), d = g.Z(t + ht, n1); K.solid(Math.min(a, b), Math.max(a, b), Math.min(c, d), Math.max(c, d), y0, y0 + h); },
-      barrel(t, n) { g.hoop("kbWood", t, 0.22, n, 0.31, 0.44, 12, 0.25); g.cyl("kbWood", t, 0.66, n, 0.25, 0.44, 12, 0.31); for (const [y, r] of [[0.07, 0.268], [0.3, 0.302], [0.58, 0.302], [0.81, 0.268]]) g.hoop("kbIron", t, y, n, r, 0.045, 12); g.solid(0.3, n - 0.3, n + 0.3, 0.9, t); },
-      crate(t, y, n, s) { for (let j = 0; j < 3; j++) g.box(j % 2 ? "kbBoardB" : "kbBoard", t, y + s * (0.17 + j * 0.33), n, s, s * 0.29, s); for (const a of [-1, 1]) g.box("kbWoodB", t + a * s * 0.44, y + s / 2, n + s / 2 + 0.012, s * 0.12, s, 0.024); },
+      // a finished thing of world/propkit.js, in its own colours (street.js has the paint it goes under)
+      model(name, o, t, y, n, turn) { const m = C.propModel(name, o); if (!m) return; const q = m.clone(); q.userData.tint = q.attributes.color.array; q.rotateY(Math.atan2(nx, nz) + (turn || 0)); q.translate(g.X(t, n), y0 + y, g.Z(t, n)); K.put("vc", q); },
+      barrel(t, n) { g.model("barrel", { n: 1 + Math.floor(H(g.X(t, n), g.Z(t, n), 21) * 3) }, t, 0, n, t); g.solid(0.3, n - 0.3, n + 0.3, 0.9, t); },
+      crate(t, y, n, s) { g.model("crate", { w: s, h: s, d: s, n: 1 + Math.round(s * 10) }, t, y, n, (H(t, y, s) - 0.5) * 0.12); },
       // (filled, so it bulges; flat where it lies; its ears tied at one end)
       sack(t, y, n, a) { const q = P.ball(0.2, lite ? 7 : 10, lite ? 5 : 7), p = q.attributes.position; for (let i = 0; i < p.count; i++) { const f = (v, k) => Math.sign(v) * Math.pow(Math.abs(v) / 0.2, 0.6) * k; p.setXYZ(i, f(p.getX(i), 0.29), f(p.getY(i), 0.125), f(p.getZ(i), 0.19)); } q.computeVertexNormals(); q.rotateY(a + (nx ? Math.PI / 2 : 0)); q.translate(g.X(t, n), y0 + y, g.Z(t, n)); K.put("kbJute", q); g.cyl("kbRope", t + 0.3, y + 0.02, n, 0.035, 0.1, 6, 0.06, true); },
       pot(t, n, r, h, k) { g.cyl(k ? "kbTerraB" : "kbTerra", t, h / 2, n, r, h, 11, r * 0.66); g.cyl("kbTerra", t, h - 0.03, n, r * 1.1, 0.06, 11); g.green(t, h, n, r * 1.05, k); },

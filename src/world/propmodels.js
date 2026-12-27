@@ -231,8 +231,8 @@
     // the case: a frame proud of the poster on both sides
     b.at(1.80, 1.20, -0.035, 0, HP, 0); b.slab(round(1.17, 1.87, 0.05), 0.20, A2, 0, 0, 0, 0, 0, 0, { g: G.alu, holes: [round(1.03, 1.68, 0.02)] }); b.box(1.10, 1.78, 0.12, 0xdfe2e0, 0, 0, 0, 0, 0, 0, CL);
     for (const s of [-1, 1]) { b.cyl(0.013, 0.013, 0.008, 10, 0xc4c8ca, 0, -0.89, s * 0.103, HP, 0, 0, CH); for (const x of [-0.4, 0.4]) b.box(0.07, 0.022, 0.012, DK, x, 0.89, s * 0.103, 0, 0, 0, P); } b.back();
-    // the timetable by the near post
-    b.slab(round(0.34, 0.5, 0.02), 0.03, DK, -1.42, 1.5, -0.585, 0, 0, 0, P); b.box(0.30, 0.46, 0.003, 0xe9e6db, -1.42, 1.5, -0.568, 0, 0, 0, CL); b.box(0.30, 0.055, 0.003, 0x1f5c8e, -1.42, 1.70, -0.566, 0, 0, 0, CL); for (let c = 0; c < 4; c++) for (let i = 0; i < 10; i++) if ((c * 3 + i * 5) % 8 !== 1) b.box(0.045, 0.007, 0.002, 0x74787b, -1.525 + c * 0.07, 1.65 - i * 0.032, -0.565, 0, 0, 0, CL);
+    // the timetable, on two clamps off the near post
+    b.slab(round(0.34, 0.5, 0.02), 0.03, DK, -1.53, 1.5, -0.585, 0, 0, 0, P); b.box(0.30, 0.46, 0.003, 0xe9e6db, -1.53, 1.5, -0.568, 0, 0, 0, CL); b.box(0.30, 0.055, 0.003, 0x1f5c8e, -1.53, 1.70, -0.566, 0, 0, 0, CL); for (let c = 0; c < 4; c++) for (let i = 0; i < 10; i++) if ((c * 3 + i * 5) % 8 !== 1) b.box(0.045, 0.007, 0.002, 0x74787b, -1.635 + c * 0.07, 1.65 - i * 0.032, -0.565, 0, 0, 0, CL); for (const y of [1.33, 1.67]) b.box(0.10, 0.03, 0.05, A2, -1.70, y, -0.60, 0, 0, 0, AL);
   };
 
   /* A TRAFFIC CONE, 0.71 m: thin orange plastic on a black rubber foot, two bands of reflecting sheet, open at the top. */
@@ -252,11 +252,10 @@
       b.blob(12, 8, function (q, y, z) { const n = 1 + 0.05 * sin(q * 9 + z * 5); return [q * 0.17 * n, y * 0.075, z * 0.27 * n]; }, 0x8a7a55, x, 0.115, -0.30, 0, 0.12 * s, 0, CL); b.cyl(0.02, 0.012, 0.05, 6, 0x7a6b49, x, 0.12, -0.585, HP, 0, 0, CL); }
     b.box(0.11, 0.13, 0.07, 0x1f2123, 1.12, 1.19, 0, 0, 0, 0, { b: 0.012, clean: true }); b.lathe([[0.075, -0.03], [0.082, 0], [0.075, 0.03], [0, 0.036]], 12, 0xd98a1c, 1.12, 1.32, 0, HP, 0, 0, { g: 0.45, clean: true }); b.lathe([[0.075, -0.03], [0.082, 0], [0.075, 0.03], [0, 0.036]], 12, 0xd98a1c, 1.12, 1.32, 0, -HP, 0, 0, { g: 0.45, clean: true });
   };
-  // a sandbag, 0.60 by 0.34 by 0.15: filled three quarters, laid flat and beaten, its neck folded under
+  // a sandbag, 0.60 by 0.34 by 0.15: filled three quarters, laid flat and beaten; one end sewn, the other gathered in to its tie and folded down
   const sandbag = function (b, C, x, y, z, ry, k) {
-    const q = function (t, e) { return Math.sign(t) * Math.pow(Math.abs(t), e); }, f = 1 + 0.05 * sin(k * 3.1); b.at(x, y, z, 0, ry, 0);
-    b.blob(11, 6, function (x, y, z) { const e = Math.abs(x), n = 0.012 * sin(x * 9 + z * 7 + k) + 0.008 * sin(z * 13 + k * 2); return [q(x, 0.62) * 0.305 * f, q(y, 0.75) * (0.086 - 0.024 * e * e) + n * (y > 0 ? 1 : 0.2), q(z, 0.62) * (0.176 - 0.022 * e * e)]; }, dim(C, 0.90 + 0.2 * Math.abs(sin(k * 12.9))), 0, 0.075, 0, 0, 0, 0, CL);
-    b.box(0.032, 0.05, 0.22, dim(C, 0.76), (k % 2 ? 1 : -1) * 0.300 * f, 0.068, 0, 0, 0, 0.3, CL); b.back();
+    const q = function (t, e) { return Math.sign(t) * Math.pow(Math.abs(t), e); }, f = 1 + 0.05 * sin(k * 3.1), s = k % 2 ? 1 : -1; b.at(x, y, z, 0, ry, 0);
+    b.blob(12, 6, function (x, y, z) { const e = Math.abs(x), n = 0.012 * sin(x * 9 + z * 7 + k) + 0.008 * sin(z * 13 + k * 2), t = Math.max(0, x * s - 0.72) / 0.28, g = 1 - 0.62 * Math.sqrt(t); return [q(x, 0.62) * 0.305 * f, (q(y, 0.75) * (0.086 - 0.024 * e * e) + n * (y > 0 ? 1 : 0.2)) * g - 0.030 * t, q(z, 0.62) * (0.176 - 0.022 * e * e) * g]; }, dim(C, 0.90 + 0.2 * Math.abs(sin(k * 12.9))), 0, 0.075, 0, 0, 0, 0, CL); b.back();
   };
   /* A WALL OF THEM w long and n courses high (0.145 each), 0.62 thick: a course laid along it in two rows, the next laid across. */
   X.sandbags = function (b, o) {

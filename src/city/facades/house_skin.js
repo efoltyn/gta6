@@ -18,6 +18,8 @@
         g: the house's group (whose it is). o.wear 0..3; o.at [x, y, z]: a point a course starts at (default the
         surface's lowest corner); o.zone (quad): "eave" darkens to its top, "foot" is splashed at its bottom,
         "sill" is streaked down from its top. "leaf" is no wall: its wear is what flowers in it (1 white, 2 red, 3 yellow)
+     .grower(acc, g)                      what grows, its body and sprigs into acc { p, n, c }, its leaves over them: .hedge .bush .sprig
+     .garden(root, name, fn(grow))        the same as two meshes of a root of its own (moved, turned, far from any house)
      .flush()                             the pools (CBZ.cityFlushPools calls it)
      .clear(x0, x1, z0, z1)               what covered a thing that stood on this ground and is gone
 
@@ -107,12 +109,12 @@
     "    float n2 = hskN( p * 5.0 ), cr = abs( hskN( p * 0.62 + 0.10 * n2 ) - 0.5 );",
     "    k = 1.0 + 0.18 * ( hskN( p * 0.9 ) - 0.5 ) + mid * 0.12 * ( n2 - 0.5 ) + near * ( 0.20 * ( hskN( p * 170.0 ) - 0.5 ) + 0.14 * ( hsk1( floor( p * 260.0 ) ) - 0.5 ) );",
     "    k -= ( 0.07 + 0.08 * wear ) * smoothstep( 0.55, 0.9, hskN( p * 1.7 + 11.0 ) ) + ( wear > 0.5 ? 0.36 * mid * smoothstep( 0.45, 0.6, hskN( p * 0.31 + 5.0 ) ) * ( 1.0 - smoothstep( 0.0, 0.0015 + 0.3 * s, cr ) ) : 0.0 ); }",
-    "  else if ( id > 15.5 ) {",                                                    // LEAVES: three layers of them, dark between
+    "  else if ( id > 15.5 ) {",                                                    // LEAVES: three layers of them, no two laid out the same way, dark between
     "    float a = 1.0 - smoothstep( 0.010, 0.05, s ); vec3 lf = col * 0.16, fl = wear < 1.5 ? vec3( 0.72, 0.70, 0.64 ) : wear < 2.5 ? vec3( 0.62, 0.12, 0.16 ) : vec3( 0.72, 0.54, 0.10 ); vec2 tl = vec2( 0.0 );",
     "    for ( int i = 0; i < 3; i ++ ) {",
-    "      float fi = float( i ); vec2 q = p * ( 17.0 - 2.5 * fi ) + vec2( 3.7, 8.1 ) * fi, c = floor( q ); q -= c + 0.5;",
+    "      float fi = float( i ); vec2 ax = i == 0 ? vec2( 0.96, 0.28 ) : i == 1 ? vec2( 0.60, 0.80 ) : vec2( 0.80, -0.60 ), q = vec2( dot( p, ax ), dot( p, vec2( -ax.y, ax.x ) ) ) * ( 17.0 - 2.5 * fi ) + vec2( 3.7, 8.1 ) * fi, c = floor( q ); q -= c + 0.5;",
     "      float h = hsk1( c + 19.0 * fi ), h2 = hsk1( c.yx + 7.0 + 31.0 * fi ), t = 6.2832 * h, e = wear > 0.5 && fi > 1.5 && h2 > 0.84 ? 1.0 : 0.0; q = vec2( cos( t ) * q.x - sin( t ) * q.y, sin( t ) * q.x + cos( t ) * q.y );",
-    "      float d = mix( abs( q.y ) - 0.31 * ( 1.0 - 4.0 * q.x * q.x ), length( q ) - 0.36, e ), hit = 1.0 - smoothstep( -0.02, 0.02 + 8.0 * s, d );",
+    "      float g = 0.66 + 0.34 * fract( h * 7.31 + h2 * 3.7 ), d = mix( abs( q.y ) - 0.31 * g * ( 1.0 - 4.0 * q.x * q.x / ( g * g ) ), length( q ) - 0.36, e ) + ( fi > 0.5 && h > 0.72 && e < 0.5 ? 1.0 : 0.0 ), hit = 1.0 - smoothstep( -0.02, 0.02 + 8.0 * s, d );",
     "      lf = mix( lf, mix( col * ( 0.22 + 0.07 * fi ) * ( 0.62 + 0.86 * h2 ) * ( 1.0 + 0.30 * ( 1.0 - smoothstep( 0.0, 0.05, abs( q.y ) ) ) ), fl * ( 0.6 + 1.4 * length( q ) ), e ), hit ); tl = mix( tl, vec2( h2 - 0.5, h - 0.5 ) * 1.3, hit ); }",
     "    col = mix( mix( col * 0.24, fl, wear > 0.5 ? 0.06 : 0.0 ), lf, a ) * ( 1.0 + 0.3 * ( hskN( p * 2.1 ) - 0.5 ) ); b = tl * a; }",
     "  else {",                                                                     // BOARDS, ROUGH
@@ -156,7 +158,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-5"; };
+    m.customProgramCacheKey = function () { return "house-skin-7"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 
@@ -188,6 +190,108 @@
     put(g, add(add(P, U), V), neg(U), neg(V), mat, w, z ? z + 1 : 0, at, hex);
   }
 
+  /* ---- WHAT GROWS ---- a clipped hedge, a bush: a plain body, the leaves laid over it, and sprigs standing out of it, which break
+     its outline. Greens are the body's own; the leaves over it are three times as light. */
+  const GREEN = [[0.036, 0.085, 0.022], [0.052, 0.095, 0.03], [0.03, 0.07, 0.034], [0.075, 0.105, 0.035]];
+  const h01 = function (a, b, k) { return CBZ.hash01(a, b, k); };
+  const hexOf = function (c, k) { const v = function (x) { return Math.max(0, Math.min(255, Math.round(x * (k || 1) * 255))); }; return (v(c[0]) << 16) | (v(c[1]) << 8) | v(c[2]); };
+  function grower(acc, host) {
+    const vt = function (v, n, c, k) { acc.p.push(v[0], v[1], v[2]); acc.n.push(n[0], n[1], n[2]); acc.c.push(c[0] * k, c[1] * k, c[2] * k); };
+    // a sprig standing off a leafy surface at c, pointing along d (unit), s long; r1 0..1 how it is turned
+    const sprig = function (c, d, s, g, k, r1) {
+      const sx = -d[2], sz = d[0], L = Math.hypot(sx, sz) || 1, w = s * 0.34, ux = sx / L * w, uz = sz / L * w, dy = (r1 - 0.5) * w, n = [d[0] * 0.5, 0.8, d[2] * 0.5];
+      const T = [c[0] + d[0] * s, c[1] + d[1] * s, c[2] + d[2] * s], M = [c[0] + d[0] * s * 0.45, c[1] + d[1] * s * 0.45 + 0.01, c[2] + d[2] * s * 0.45];
+      const A3 = [M[0] - ux, M[1] - dy, M[2] - uz], B3 = [M[0] + ux, M[1] + dy, M[2] + uz];
+      for (const q of [[c, A3, T], [c, T, B3], [c, T, A3], [c, B3, T]]) for (const v of q) vt(v, n, g, v === c ? k * 0.5 : k);
+    };
+    /* a clipped hedge from P to Q ([x, z]), its foot at y0, h high: battered sides, softened top edges.
+       o: { w how thick (0.62), green 0..3, loose nobody has cut it lately, ends 1 | 2 which of its ends are seen (3) } */
+    const hedge = function (P, Q, y0, h, o) {
+      o = o || {};
+      const dx = Q[0] - P[0], dz = Q[1] - P[1], L = Math.hypot(dx, dz), ex = dx / L, ez = dz / L, hw = (o.w || 0.62) / 2, g = GREEN[(o.green | 0) % 4], hex = hexOf(g, 3), r = Math.min(0.075, hw * 0.4), ends = o.ends == null ? 3 : o.ends;
+      if (!(L > 0.05)) return;
+      const at = function (u, y, v) { return [P[0] + ex * u - ez * v, y0 + y, P[1] + ez * u + ex * v]; }, UPN = [0, 1, 0], m0 = 0.012;
+      const lay = function (a, b, c, k) {                       // a, b along its foot, c over a
+        const V = sub(c, a), d = add(b, V), cx = (P[0] + Q[0]) / 2, cz = (P[1] + Q[1]) / 2, m = m0;
+        quad(host, a, sub(b, a), V, MAT.leaf, hex, null);
+        // (the body, a little inside its leaves: what casts the shadow)
+        const I = function (v) { const qx = v[0] - cx, qz = v[2] - cz, u = qx * ex + qz * ez, w = qz * ex - qx * ez; return [v[0] - m * (Math.sign(u) * ex - Math.sign(w) * ez), v[1] - m, v[2] - m * (Math.sign(u) * ez + Math.sign(w) * ex)]; };
+        for (const v of [a, b, d, a, d, c]) vt(I(v), UPN, g, k);
+      };
+      const nb = Math.max(1, Math.ceil(L / 2.4));
+      for (let j = 0; j < nb; j++) {
+        const u0 = L * j / nb, u1 = L * (j + 1) / nb;
+        for (const e of [1, -1]) {
+          const a = e > 0 ? u0 : u1, b = u0 + u1 - a;
+          lay(at(a, -0.02, e * hw * 0.88), at(b, -0.02, e * hw * 0.88), at(a, h - r, e * hw), 0.4);
+          lay(at(a, h - r, e * hw), at(b, h - r, e * hw), at(a, h, e * (hw - r)), 0.6);
+        }
+        lay(at(u0, h, hw - r), at(u1, h, hw - r), at(u0, h, r - hw), 0.8);
+      }
+      for (const e of [1, 2]) if (ends & e) {                   // the cut end, to the run's own outline
+        const k = e === 1 ? 1 : -1, F = [[-0.88 * hw, -0.02], [0.88 * hw, -0.02], [hw, h - r], [hw - r, h], [r - hw, h], [-hw, h - r]].map(function (q) { return at(e === 1 ? 0 : L, q[1], q[0] * k); });
+        for (let i = 1; i < 5; i++) { tri(host, F[0], F[i], F[i + 1], MAT.leaf, hex, null); for (const v of [F[0], F[i], F[i + 1]]) vt([v[0] + ex * m0 * k, v[1] - m0, v[2] + ez * m0 * k], UPN, g, 0.4); }
+      }
+      const big = o.loose ? 0.1 : 0.06;
+      for (let i = 0, m = Math.round(L * (o.loose ? 15 : 11) * Math.max(1, hw / 0.4)); i < m; i++) {
+        const u = L * h01(P[0] + i, P[1], 0x7ec), v0 = 2 * h01(P[0], P[1] + i, 0x7ee) - 1, v = (i % 3 ? Math.sign(v0) * (1 - 0.18 * v0 * v0) : v0) * (hw - 0.02), an = h01(P[0] + i, P[1] + i, 0x7ef) * 6.2832, l = h01(P[0] - i, P[1], 0x7f0);
+        sprig(at(u, h - (Math.abs(v) > hw - r ? 0.04 : 0.01), v), [Math.cos(an) * 0.6, 0.8, Math.sin(an) * 0.6], big + 0.07 * l, g, 0.9 + 0.5 * l, l);
+      }
+      // and out of the sides and the ends, fewer and shorter
+      const out = function (u, y, v, nu, nv, l) { const t = (l - 0.5) * 1.1, du = nu + (nu ? 0 : t), dv = nv + (nv ? 0 : t), q = Math.hypot(du, 0.45, dv); sprig(at(u, y, v), [(ex * du - ez * dv) / q, 0.45 / q, (ez * du + ex * dv) / q], big * 0.9 + 0.05 * l, g, 0.55 + 0.45 * y / h + 0.3 * l, l); };
+      for (let i = 0, m = Math.round(L * h * 5); i < m; i++) { const e = i & 1 ? 1 : -1, y = h * (0.05 + 0.9 * h01(P[0] + i, P[1], 0x7f1)); out(L * h01(P[0], P[1] - i, 0x7f2), y, e * hw * (0.87 + 0.12 * y / h), 0, e, h01(P[0] - i, P[1] + i, 0x7f3)); }
+      for (const e of [1, 2]) if (ends & e) for (let i = 0, m = Math.round(2 * hw * h * 14) + 2; i < m; i++) out(e === 1 ? 0.01 : L - 0.01, h * (0.06 + 0.9 * h01(P[0] + i, Q[1], 0x7f4 + e)), (2 * h01(Q[0], P[1] + i, 0x7f6 + e) - 1) * hw * 0.88, e === 1 ? -1 : 1, 0, h01(Q[0] + i, Q[1] - i, 0x7f8));
+    };
+    /* a bush: a lumpy dome of leaves with sprigs standing out of it. kind: "ball" clipped, "loose" let grow, "column" a cypress,
+       "cone" cut to one, "spike" blades; bloom 0..3, what flowers in it */
+    const bush = function (x, y0, z, r, h, kind, salt, bloom) {
+      const H1 = function (k) { return h01(x * 3.1 + k * 1.37, z * 2.3 - k * 0.71, salt); }, g = GREEN[(H1(90) * 4) | 0];
+      if (kind === "spike") {
+        for (let i = 0; i < 15; i++) {
+          const a = i * 2.399 + H1(i), l = r * (0.35 + 0.75 * H1(i + 20)), hh = h * (0.6 + 0.5 * H1(i + 40)), w = 0.022 + 0.012 * H1(i + 60), c = Math.cos(a), s = Math.sin(a), k = 0.9 + 0.7 * H1(i + 70), n = [c * 0.4, 0.85, s * 0.4];
+          for (const e of [1, -1]) { vt([x + c * 0.04 - s * w * e, y0, z + s * 0.04 + c * w * e], n, g, k * 0.45); vt([x + c * l, y0 + hh, z + s * l], n, g, k * 1.25); vt([x + c * 0.04 + s * w * e, y0, z + s * 0.04 - c * w * e], n, g, k * 0.45); }
+        }
+        return;
+      }
+      const cut = kind === "ball" || kind === "cone", tall = kind === "column" || kind === "cone";
+      const S7 = r < 0.25 ? 5 : cut ? 9 : 8, rough = cut ? 0.07 : 0.52, turn = H1(91) * 6.2832, hex = hexOf(g, 3);
+      const RG = kind === "column" ? [[0.09, 0.5], [0.3, 1], [0.62, 0.8], [0.86, 0.42]] : kind === "cone" ? [[-0.02, 0.9], [0.12, 1], [0.55, 0.56], [0.86, 0.2]]
+        : kind === "ball" && r >= 0.25 ? [[-0.02, 0.66], [0.2, 0.9], [0.5, 1], [0.8, 0.74]] : r < 0.25 ? [[-0.02, 0.8], [0.55, 0.95]] : [[-0.02, 0.72], [0.42, 1], [0.8, 0.74]], ring = RG.map(function (q, j) {
+        const L = []; for (let i = 0; i < S7; i++) { const a = turn + (i + 0.5 * (j & 1)) / S7 * 6.2832, f = r * q[1] * (1 + rough * (H1(i + 7 * j) - 0.5)); L.push([x + Math.cos(a) * f, y0 + (q[0] > 0 ? h * q[0] * (1 + rough * 0.6 * (H1(i + 7 * j + 30) - 0.5)) : -0.02), z + Math.sin(a) * f]); } return L;
+      });
+      const top = [x + r * 0.2 * (H1(60) - 0.5), y0 + h, z + r * 0.2 * (H1(61) - 0.5)], cy = y0 + h * 0.4, UPN = [0, 1, 0];
+      const face = function (a, b, c, k) {
+        tri(host, a, b, c, MAT.leaf, hex, { wear: bloom | 0 });
+        for (const v of [a, b, c]) vt([x + (v[0] - x) * 0.96, cy + (v[1] - cy) * 0.96, z + (v[2] - z) * 0.96], UPN, g, k);
+      };
+      for (let j = 0; j + 1 < ring.length; j++) for (let i = 0; i < S7; i++) {
+        const a = ring[j][i], b = ring[j][(i + 1) % S7], q = (j & 1) ? 1 : 0, c = ring[j + 1][(i + q) % S7], d = ring[j + 1][(i + 1 + q) % S7], k = 0.35 + 0.25 * j;
+        if (q) { face(a, c, b, k); face(b, c, d, k); } else { face(a, c, b, k); face(b, c, d, k); }
+      }
+      const up = ring[ring.length - 1];
+      for (let i = 0; i < S7; i++) face(up[i], top, up[(i + 1) % S7], 0.9);
+      const N = r < 0.25 ? 9 : tall ? 18 : cut ? 16 : 24;
+      for (let i = 0; i < N; i++) {
+        const v = 0.95 - 0.9 * (i + 0.5) / N, q = Math.sqrt(1 - v * v), a = i * 2.39996 + H1(i + 40), d = [Math.cos(a) * q, v, Math.sin(a) * q], l = H1(i + 80);
+        if (tall) { const w = kind === "cone" ? 1 - v : 1 - 0.75 * v * v; d[0] = Math.cos(a) * w * 0.55; d[2] = Math.sin(a) * w * 0.55; d[1] = 0.8; }
+        const e = kind === "cone" ? r * 1.75 : r * 0.86;
+        sprig([x + d[0] * e, y0 + h * (tall ? 0.14 + 0.8 * v : 0.42 + 0.5 * v), z + d[2] * e], d, r * (cut ? 0.22 : 0.38) * (0.7 + 0.6 * l), g, 0.8 + 0.6 * l, l);
+      }
+    };
+    return { hedge: hedge, bush: bush, sprig: sprig };
+  }
+  function garden(root, name, fn, cast) {
+    const acc = { p: [], n: [], c: [] }, was = pending; let L;
+    pending = [];
+    try { fn(grower(acc, null)); } finally { L = pending; pending = was; }
+    if (!acc.p.length) return null;
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(acc.p, 3)); geo.setAttribute("normal", new THREE.Float32BufferAttribute(acc.n, 3)); geo.setAttribute("color", new THREE.Float32BufferAttribute(acc.c, 3));
+    const body = new THREE.Mesh(geo, CBZ.propMaterial()); body.name = name; body.castShadow = cast !== false; body.receiveShadow = true; root.add(body);
+    if (L.length) { const im = laid(L); im.name = name + "-leaves"; root.add(im); }
+    return body;
+  }
+
   let GEO = null;
   function unit() {
     if (GEO) return GEO;
@@ -207,19 +311,23 @@
     const cells = new Map(), SECT = sect();
     for (const r of recs) { const k = Math.floor(r.m[12] / SECT) + "," + Math.floor(r.m[14] / SECT); let a = cells.get(k); if (!a) cells.set(k, a = []); a.push(r); }
     cells.forEach(function (L) {
-      const im = new THREE.InstancedMesh(unit().clone(), material(), L.length), B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
-      for (let i = 0; i < L.length; i++) {
-        const m = L[i].m; im.instanceMatrix.array.set(m, i * 16); im.setColorAt(i, _c.setHex(L[i].c));
-        for (let k = 0; k < 3; k++) { const p = m[12 + k], u = m[k], v = m[4 + k]; B[2 * k] = Math.min(B[2 * k], p, p + u, p + v); B[2 * k + 1] = Math.max(B[2 * k + 1], p, p + u, p + v); }
-        L[i].g = null;
-      }
-      im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
-      im._cbzCellSphere = im.boundingSphere = new THREE.Sphere(new THREE.Vector3((B[0] + B[1]) / 2, (B[2] + B[3]) / 2, (B[4] + B[5]) / 2), Math.hypot(B[1] - B[0], B[3] - B[2], B[5] - B[4]) / 2 + 0.01);
-      im.name = "house-skin"; im.castShadow = false; im.receiveShadow = true; im.frustumCulled = true;
-      im.raycast = function () {};                    // (what is hit is the wall behind it)
+      const im = laid(L);
       im.userData.masonryPool = true; im.userData.packFar = 1;
       root.add(im); pools.push(im); if (CBZ.poolGive) CBZ.poolGive(im, owner);
     });
+  }
+  function laid(L) {
+    const im = new THREE.InstancedMesh(unit().clone(), material(), L.length), B = [1e9, -1e9, 1e9, -1e9, 1e9, -1e9];
+    for (let i = 0; i < L.length; i++) {
+      const m = L[i].m; im.instanceMatrix.array.set(m, i * 16); im.setColorAt(i, _c.setHex(L[i].c));
+      for (let k = 0; k < 3; k++) { const p = m[12 + k], u = m[k], v = m[4 + k]; B[2 * k] = Math.min(B[2 * k], p, p + u, p + v); B[2 * k + 1] = Math.max(B[2 * k + 1], p, p + u, p + v); }
+      L[i].g = null;
+    }
+    im.instanceMatrix.needsUpdate = true; im.instanceColor.needsUpdate = true;
+    im._cbzCellSphere = im.boundingSphere = new THREE.Sphere(new THREE.Vector3((B[0] + B[1]) / 2, (B[2] + B[3]) / 2, (B[4] + B[5]) / 2), Math.hypot(B[1] - B[0], B[3] - B[2], B[5] - B[4]) / 2 + 0.01);
+    im.name = "house-skin"; im.castShadow = false; im.receiveShadow = true; im.frustumCulled = true;
+    im.raycast = function () {};                    // (what is hit is the wall behind it)
+    return im;
   }
   function flush() {
     if (!pending.length) return;
@@ -247,5 +355,5 @@
     }
   }
 
-  CBZ.houseSkin = { MAT: MAT, COURSE: COURSE, tri: tri, quad: quad, flush: flush, clear: clear, pending: function () { return pending.length; }, material: material };
+  CBZ.houseSkin = { MAT: MAT, COURSE: COURSE, tri: tri, quad: quad, grower: grower, garden: garden, hexOf: hexOf, flush: flush, clear: clear, pending: function () { return pending.length; }, material: material };
 })();
