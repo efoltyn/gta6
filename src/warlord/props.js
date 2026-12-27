@@ -3480,6 +3480,8 @@
       const hy = (opts.y == null ? -0.08 : opts.y) + gmax;
       h.position.set(x, hy, z);
       near.add(h);
+      // where people go in and out: the step, and a pace past it
+      (near.userData.doors || (near.userData.doors = [])).push({ x: x * (1 - 3.0 / rr), z: z * (1 - 3.0 / rr), ix: x * (1 - 0.9 / rr), iz: z * (1 - 0.9 / rr) });
       pushCols(CS, h, x, hy, z, 0);
       if (far) {
         // at 3 km a 3.3 m hut is a pixel; the far block is deliberately fat,

@@ -2047,132 +2047,6 @@
     },
   });
 
-  /* ---- 2. the caravan. Gold for days, and days are the real currency. */
-  add({
-    id: "caravan", tag: "A CONTRACT",
-    weight: function () { return size() >= 5 ? 1.0 : 0; },
-    /* a real SALT CARAVAN — core's own archetype, so it is the same party you
-       meet on the road without a card — parked on the road ahead */
-    cast: function () {
-      return { name: "SALT CARAVAN", faction: "militia", kind: "caravan", hostile: 0.1,
-               size: W.irange(6, 10), mode: "camp", wreck: "caravan" };
-    },
-    build: function (arg) {
-      const b = arg && arg.band;
-      // the fee is priced off what it actually costs you: two days of wages
-      // plus a margin that scales with how big an escort they are buying
-      const days = W.irange(2, 3);
-      const fee = Math.round(W.payroll() * days * 1.9 + size() * 6 + 60);
-      return {
-        title: 'A <em>CARAVAN</em> AT THE EDGE OF THE PAN',
-        sub: "SALT CROSSING",
-        say: ["I need your guns beside me across the pan.", days + " days out of your way. I pay when we arrive."],
-        band: b, bands: arg && arg.bands,
-        choices: [
-          { key: "escort", label: "TAKE THE CONTRACT", cls: "hot",
-            hint: "+$" + fee + " · " + days + " DAYS · -$" + (W.payroll() * days) + " IN WAGES",
-            run: function () {
-              for (let i = 0; i < days; i++) W.dawn();
-              if (S.army.length || S.gold >= 0) { W.earn(fee); W.log("escorted a caravan across the pan. +$" + fee + ".", "good"); }
-              S.fame += 2;
-              loyMove(2, "paid work is still work");
-              if (b) rideOff(b);              // delivered: they go on across the pan
-            } },
-          { key: "rob", label: "TAKE THE TRUCKS INSTEAD", cls: "bad",
-            hint: "+$" + Math.round(fee * 1.7) + " · FAME DOWN",
-            run: function () {
-              W.earn(Math.round(fee * 1.7));
-              if (b) { W.earn(b.gold | 0); b.gold = 0; rideOff(b, { flee: true }); }
-              S.fame = Math.max(0, S.fame - 6);
-              S.stats.executed += 1;   // core's dread counter: this is that kind of act
-              W.log("took a caravan on the salt pan. They will remember the colour of the banner.", "bad");
-              loyMove(-6, "banditry");
-            } },
-          { key: "no", label: "WE ARE NOT GUARDS", cls: "ghost", run: function () { if (b) letGo(b, {}); } },
-        ],
-      };
-    },
-  });
-
-  /* ---- 3. the village. Men for a job — the classic, and the reason contracts
-       exist in this file at all: a promise you have to ride to collect. */
-  add({
-    id: "village", tag: "A CONTRACT",
-    weight: function () { return size() >= 6 && size() < 260 ? 1.1 : 0; },
-    build: function () {
-      const pay = Math.max(4, Math.round(size() * 0.16) + W.irange(3, 7));
-      const raiders = Math.max(6, Math.round(size() * 0.55) + W.irange(2, 9));
-      return {
-        title: 'THE <em>WELL</em> AT ADH-DHIB',
-        sub: "A VILLAGE WITH A PROBLEM",
-        body: 'Mud walls, forty families, one well. A bandit crew of about ' + raiders +
-              ' has taken a third of everything since the spring.',
-        choices: [
-          { key: "take", label: "TAKE THE JOB", cls: "hot",
-            hint: raiders + " BANDITS · +" + men(pay) + " AFTER",
-            run: function () {
-              const b = spawnBandNear({ size: raiders, faction: "bandit", name: "ADH-DHIB RAIDERS", hunt: false, r: 1400 });
-              ev().contracts.push({ bandId: b.id, kind: "village", men: pay, from: "ADH-DHIB", day: S.day });
-              W.log("promised Adh-Dhib its well back. " + raiders + " raiders, somewhere west.", "");
-              W.toast("CONTRACT: ADH-DHIB RAIDERS", "");
-            } },
-          { key: "tax", label: "TAX THEM INSTEAD", cls: "bad",
-            hint: "+$" + (pay * 22) + " · FAME DOWN",
-            run: function () {
-              W.earn(pay * 22);
-              S.fame = Math.max(0, S.fame - 4);
-              W.log("taxed Adh-Dhib. The bandits will be back on Tuesday.", "bad");
-              loyMove(-3, "your men have villages too");
-            } },
-          { key: "no", label: "RIDE ON", cls: "ghost", run: function () {} },
-        ],
-      };
-    },
-  });
-
-  /* ---- 4. the cache, and the men who buried it. */
-  add({
-    id: "cache", tag: "IN THE SAND",
-    weight: function () { return 1.0; },
-    build: function () {
-      const n = W.irange(3, 9);
-      const wealth = clamp(0.35 + S.fame / 400, 0.3, 0.9);
-      const guns = [];
-      let worth = 0;
-      for (let i = 0; i < n; i++) { const g = gunFor(wealth); guns.push(g); worth += W.gunSell(g); }
-      const owners = Math.max(5, n * 2 + W.irange(0, 8));
-      const label = {};
-      for (let i = 0; i < guns.length; i++) label[guns[i]] = (label[guns[i]] || 0) + 1;
-      const list = Object.keys(label).map(function (k) { return label[k] + "× " + W.gunLabel(k); }).join(", ");
-      return {
-        title: 'SOMETHING <em>BURIED</em>',
-        sub: place().toUpperCase(),
-        body: 'A tarp under two inches of sand, weighted with rocks carried here. ' + n +
-              ' guns: ' + esc(list) + '. The tyre tracks beside it are three days old and pointed ' +
-              'at us, about ' + owners + ' of them.',
-        choices: [
-          { key: "take", label: "TAKE IT AND GO", cls: "hot",
-            hint: "+" + n + " GUNS · ~$" + worth,
-            run: function () {
-              for (let i = 0; i < guns.length; i++) W.stash(guns[i], 1);
-              spawnBandNear({ size: owners, faction: "company", name: "THE OWNERS", hunt: true, r: 1100, cooldown: 30, hidden: true });
-              W.log("dug up a cache of " + n + " guns. Someone is coming for them.", "");
-            } },
-          { key: "wait", label: "SIT ON IT AND WAIT FOR THEM", show: size() >= 8,
-            hint: "+" + n + " GUNS · THEY COME TO YOU",
-            run: function () {
-              for (let i = 0; i < guns.length; i++) W.stash(guns[i], 1);
-              const b = spawnBandNear({ size: Math.round(owners * 0.8), faction: "company", name: "THE OWNERS", r: 90, cooldown: 0, hidden: true });
-              b.mood = "hunt"; b.goal = { x: S.you.x, z: S.you.z };
-              W.log("took the cache and set up over it.", "");
-              loyMove(2, "a warlord who picks the ground");
-            } },
-          { key: "no", label: "LEAVE IT BURIED", cls: "ghost",             run: function () { W.log("covered the cache back up and rode on.", ""); } },
-        ],
-      };
-    },
-  });
-
   /* ---- 5. the wounded rival. The brief's own example, and the best card in
        the library because BOTH answers are wrong in a different way. */
   add({
@@ -2514,41 +2388,6 @@
     },
   });
 
-  /* ---- 14. the old battlefield: free salvage, and a reminder. */
-  add({
-    id: "bones", tag: "OLD GROUND",
-    weight: function () { return 0.7; },
-    build: function () {
-      const n = W.irange(2, 7);
-      const guns = [];
-      for (let i = 0; i < n; i++) guns.push(gunFor(0.3));
-      return {
-        title: 'SOMEBODY ELSE\'S <em>WAR</em>',
-        sub: "A FIELD OF OLD BONES",
-        body: 'Two hundred men died here and nobody carried them off. The sand has taken most of ' +
-              'it. There are ' + n + ' rifles still in it that will fire.',
-        choices: [
-          { key: "dig", label: "DIG", cls: "hot",
-            hint: "+" + n + " GUNS · AN HOUR OR TWO",
-            run: function () {
-              for (let i = 0; i < guns.length; i++) W.stash(guns[i], 1);
-              S.hour += 2;
-              if (S.hour >= 24) { S.hour -= 24; W.dawn(); }
-              W.log("dug " + n + " working rifles out of an old field.", "");
-            } },
-          { key: "bury", label: "BURY WHAT IS LEFT OF THEM", cls: "",
-            hint: "NO GUNS · HALF A DAY · LOYALTY UP",
-            run: function () {
-              S.hour += 9;
-              if (S.hour >= 24) { S.hour -= 24; W.dawn(); }
-              W.log("spent half a day burying strangers.", "");
-              loyMove(+9, "you buried men who were nothing to you");
-            } },
-        ],
-      };
-    },
-  });
-
   /* ---- 15. the duel. */
   add({
     id: "duel", tag: "A CHALLENGE",
@@ -2758,35 +2597,6 @@
               // dust lines above are the columns turning. No toast.
               if (rider) { talk(rider, ["Then he comes for you."]); rideOff(rider); }   // on foot, as promised
             } },
-        ],
-      };
-    },
-  });
-
-  /* ---- 20. the contract payoff card, fired by the aftermath, not by weight. */
-  add({
-    id: "paid", tag: "A DEBT SETTLED", weight: function () { return 0; },
-    build: function (arg) {
-      const c = arg || {};
-      const n = c.men || 4;
-      return {
-        title: 'THE WELL AT <em>' + esc(c.from || "ADH-DHIB") + '</em>',
-        sub: "THEY HEARD BEFORE YOU ARRIVED",
-        body: 'The headman is standing in the gate with ' + n + ' young men behind him who have ' +
-              'already packed. Volunteers, every one.',
-        choices: [
-          { key: "take", label: "TAKE THEM", cls: "hot", hint: "+" + men(n) + " · volunteers",
-            run: function () {
-              for (let i = 0; i < n; i++) join("levy", gunFor(0.2), 0.78);
-              S.fame += 6;
-              if (FLAG_NOSHOW) W.toast("+" + men(n), "good");
-              W.log("collected " + n + " volunteers from " + (c.from || "the village") + ".", "good");
-              loyMove(+6, "you kept a promise where people could see");
-              reconcile();
-            } },
-          { key: "gold", label: "TAKE COIN INSTEAD", cls: "",
-            hint: "+$" + (n * 30),
-            run: function () { W.earn(n * 30); S.fame += 3; W.log("took coin from " + (c.from || "the village") + " instead of sons.", ""); loyMove(+2, ""); } },
         ],
       };
     },
@@ -3650,23 +3460,6 @@
       else loyMove(-12 - 16 * severity, "you lost, and they buried their own");
     }
 
-    /* THE CONTRACT PAYOFF. A promise you rode to collect — the village card's
-       whole reason for existing is that its reward arrives later, somewhere
-       else, after a fight you chose. It is QUEUED rather than shown: we are
-       inside the aftermath, army.js is about to draw the casualty list, and a
-       card that opens here gets painted over half a frame later. It fires on
-       the next return to the island instead, which is also where it belongs
-       narratively — you rode back to the village. */
-    if (r.outcome === "won" && r.band) {
-      for (let i = v.contracts.length - 1; i >= 0; i--) {
-        const c = v.contracts[i];
-        if (c.bandId && c.bandId === r.band.id) {
-          v.contracts.splice(i, 1);
-          v.payout = c;
-        }
-      }
-    }
-
     /* THE ONE DEATH RULE. See THE END above: you go down in every lost battle,
        but whether that is death depends on whether anyone was left standing to
        carry you off. A mutiny lost is always death — the men standing over you
@@ -3774,22 +3567,6 @@
     since = 0;
     next = W.range(1100, 2600);
     if (!E.maybeFire()) next *= 0.55;  // nothing was eligible — try again sooner
-  }
-
-  /* anything a battle promised gets paid the moment you are back on the island
-     with a free screen. Falls back to paying it silently if a card cannot open
-     (an outpost is up, the phase moved on) — a promise this file made and then
-     quietly dropped would be worse than a missing card. */
-  function pending() {
-    const v = ev();
-    if (!v.payout) return;
-    const c = v.payout;
-    if (canOpen()) { v.payout = null; fire("paid", c); return; }
-    if (W.phase() !== "campaign") return;
-    v.payout = null;
-    for (let k = 0; k < (c.men || 0); k++) join("levy", gunFor(0.2), 0.78);
-    reconcile();
-    W.log("collected " + c.men + " volunteers from " + (c.from || "the village") + ".", "good");
   }
 
   let chipT = 0;

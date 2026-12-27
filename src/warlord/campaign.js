@@ -601,6 +601,9 @@
   }
   function pickGoal(b) {
     const D = W.desert;
+    // a party with a job has somewhere to be: caravans and raiders (oasis.js)
+    const job = C.goalFor ? C.goalFor(b) : null;
+    if (job) { b.goal = job; b.mood = "roam"; return; }
     const r = W.rnd();
     /* THEY GO SOMEWHERE, and where is the difference between a world and a
        screensaver. Half the time an outpost (that is where the money is),
@@ -3564,6 +3567,7 @@
     }
     return out;
   };
+  C.folkMan = folkMan;
   C.outpostGroup = function (o) {
     const i = S.outposts.indexOf(o);
     return i < 0 ? null : (outpostGroups[i] || null);

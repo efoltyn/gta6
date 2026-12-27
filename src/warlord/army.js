@@ -585,7 +585,7 @@
       sub: String(F.label).toUpperCase() === String(band.name).toUpperCase()
              ? "" : esc(F.label),
       body: body,
-      options: [
+      options: W.army.extra.reduce(function (L, f) { const q = f(band); return q ? q.map(function (v) { return Object.assign({}, v, { on: function () { if (gone()) return; unhold(); finish(); v.on(); } }); }).concat(L) : L; }, [
         { label: "ATTACK", kind: attackKind, note: Math.round(odds * 100) + "%",
           on: function () { startBattle({}); } },
         { label: "DEMAND", note: asked ? "refused" : Math.round(surr * 100) + "%",
@@ -600,7 +600,7 @@
            INSPECT. A chip that is not a number is a caption. */
         { label: "INSPECT", on: paintRoster },
         { label: "RIDE AWAY", on: leaveBand },
-      ],
+      ]),
     });
   }
 
@@ -789,6 +789,7 @@
       band.wealth = Math.max(0.12, band.wealth * 0.5);
       W.state.fame = Math.max(0, W.state.fame - 1);
       W.log("robbed " + band.name + " at gunpoint — $" + gold + ".", "good");
+      W.emit("band:robbed", band);
       finish();
     };
     if (!stageable()) { takeTheirArms(band); apply(); return; }
@@ -2109,6 +2110,7 @@
 
     // ---- the screens
     encounter: encounter,
+    extra: [],             // fn(band) -> [verb, ...]: what else you can say to this kind of party
     /* THE SCALE RULE, published so a probe can ask where the line is without
        reproducing core's surrender curve. */
     surrenderSure: function () { return W.surrenderSure ? W.surrenderSure() : 3.05; },
