@@ -1189,18 +1189,36 @@
       }
     };
     const R_bath = function (r) {
-      const dr = r.doors[0] || { wall: "front", a: (r.t0 + r.t1) / 2, w: 0.78 };
-      const dw = dr.wall, far = OPP[dw];
-      const Wd = wallOf(r, dw);
+      /* A BATH ONE WALKS THROUGH has a second door, and the tub stood across it. It is read from the door that leaves a bath
+         (or else a shower) its corner; then each thing slides along its wall, or goes to the next, until it is off every door's floor. */
+      const many = r.doors.length > 1, utility = r.type === "wc";
+      const boxOn = function (w, a0, a1, o0, o1) { const p = at(r, w, a0, o0), q = at(r, w, a1, o1); return { d0: Math.min(p.d, q.d), d1: Math.max(p.d, q.d), t0: Math.min(p.t, q.t), t1: Math.max(p.t, q.t) }; };
+      const stood = function (R) { return free(r, R) && !splits(r, R); };
+      const layOf = function (dr, turn) {
+        const dw = dr.wall, Wd = wallOf(r, dw), sideLo = dw === "front" || dw === "back" ? "lo" : "front", side = (dr.a - Wd.lo) <= (Wd.hi - dr.a) !== !!turn;
+        return { dr: dr, sideLo: sideLo, leafW: side ? sideLo : OPP[sideLo], Wd: Wd, tub: Math.min(1.7, Wd.hi - Wd.lo - 0.06) };
+      };
+      let Y = layOf(r.doors[0] || { wall: "front", a: (r.t0 + r.t1) / 2, w: 0.78 }), noTub = false, noShower = false;
+      if (many) {
+        const all = []; for (const q of r.doors) all.push(layOf(q), layOf(q, true));
+        const corner = function (L, len, dp) { const w = OPP[L.dr.wall], end = L.leafW === L.sideLo; return stood(end ? boxOn(w, L.Wd.hi - len, L.Wd.hi, 0, dp) : boxOn(w, L.Wd.lo, L.Wd.lo + len, 0, dp)); };
+        const T = utility ? null : all.find(function (L) { return L.Wd.hi - L.Wd.lo >= 1.55 && L.Wd.deep >= 2.3 && corner(L, L.tub + 0.06, 0.8); });
+        const S = T || utility ? null : all.find(function (L) { return L.Wd.hi - L.Wd.lo >= 1.5 && L.Wd.deep >= 1.7 && corner(L, 0.95, 0.95); });
+        noTub = !T; noShower = !S; Y = T || S || Y;
+      }
+      const seek = function (walls, a, hw, dp) {
+        if (!many) return { w: walls[0], a: a };
+        for (const w of walls) { const W = wallOf(r, w), c0 = w === walls[0] ? a : (W.lo + W.hi) / 2; for (let i = 0; i < 80; i++) { const c = c0 + (i & 1 ? 1 : -1) * Math.ceil(i / 2) * 0.1; if (c - hw >= W.lo - 0.01 && c + hw <= W.hi + 0.01 && stood(boxOn(w, c - hw, c + hw, 0, dp))) return { w: w, a: c }; } }
+        return null;
+      };
+      const dr = Y.dr, dw = dr.wall, far = OPP[dw], Wd = Y.Wd;
       const depth = Wd.deep, width = Wd.hi - Wd.lo;
       // which side wall the open leaf lies on (the door is hung by it)
-      const sideLo = dw === "front" || dw === "back" ? "lo" : "front", sideHi = OPP[sideLo];
-      const leafW = (dr.a - Wd.lo) <= (Wd.hi - dr.a) ? sideLo : sideHi, otherW = OPP[leafW];
-      const utility = r.type === "wc", tapE = leafW === sideLo ? 1 : -1;
+      const sideLo = Y.sideLo, leafW = Y.leafW, otherW = OPP[leafW], tapE = leafW === sideLo ? 1 : -1;
       // THE BATH along the far wall, a shower over its tap end behind a screen or a curtain
-      const tubL = Math.min(1.7, width - 0.06), hasTub = !utility && width >= 1.55 && depth >= 2.3, stand = CL === 2 && width >= 2.2 && depth >= 3.4;
+      const tubL = Math.min(1.7, width - 0.06), hasTub = !utility && !noTub && width >= 1.55 && depth >= 2.3, mid = (Wd.lo + Wd.hi) / 2 - tapE * 0.1, stand = CL === 2 && width >= 2.2 && depth >= 3.4 && (!many || stood(boxOn(far, mid - tubL / 2 - 0.12, mid + tubL / 2 + 0.12, 0, 1.02)));
       if (hasTub) {
-        const ac = leafW === sideLo ? Wd.hi - 0.03 - tubL / 2 : Wd.lo + 0.03 + tubL / 2, a = stand ? (Wd.lo + Wd.hi) / 2 - tapE * 0.1 : ac;
+        const ac = leafW === sideLo ? Wd.hi - 0.03 - tubL / 2 : Wd.lo + 0.03 + tubL / 2, a = stand ? mid : ac;
         const clearW = !winsOn(r, otherW).some(function (q) { const e = inFrom(r, far, 0.4); return q.a1 > e - 0.2 && q.a0 < e + 0.2; });
         const f = wp(r, far);
         if (stand) { FP.tub(f, a, tubL, 0.78, { free: true, tap: tapE, metal: MET, claw: true, z: 0.62 }); const c = at(r, far, a, 0.62); r._keep.push(W_isD(far) ? { d0: Math.min(c.d - 0.4, r.d0 < c.d - 0.6 ? c.d - 0.4 : r.d0), d1: c.d + 0.4, t0: c.t - tubL / 2 - 0.12, t1: c.t + tubL / 2 + 0.12 } : { d0: c.d - tubL / 2 - 0.12, d1: c.d + tubL / 2 + 0.12, t0: c.t - 0.4, t1: c.t + 0.4 }); }
@@ -1219,16 +1237,17 @@
       const bathWay = hasTub ? (stand ? 1.02 : 0.76) + 0.7 : 0;
       if (hasTub) { const e0 = inFrom(r, far, 0.76), e1 = inFrom(r, far, bathWay); r._bath = Object.assign({ bath: true }, W_isD(far) ? { d0: Math.min(e0, e1), d1: Math.max(e0, e1), t0: r.t0, t1: r.t1 } : { d0: r.d0, d1: r.d1, t0: Math.min(e0, e1), t1: Math.max(e0, e1) }); }
       let hasShower = false;
-      if (!hasTub && !utility && width >= 1.5 && depth >= 1.7) {
+      if (!hasTub && !utility && (!many || !noShower) && width >= 1.5 && depth >= 1.7) {
         // no room for a bath: a shower in the far corner away from the door
         hasShower = true; showerAt(r, far, leafW === sideLo ? 1 : -1, Math.min(0.92, width * 0.46), "z");
       }
       // the WC on the wall away from the door's leaf, the basin past the leaf
       const room = depth - (hasTub ? (stand ? 1.15 : 0.8) : hasShower ? 0.95 : 0.1);
       const wcX = clamp(room * 0.5, 0.8, room - 0.5);
-      wcOn(r, otherW, inFrom(r, dw, wcX));
+      { const q = seek([otherW, leafW, dw, far], inFrom(r, dw, wcX), 0.42, 0.8); if (q) wcOn(r, q.w, q.a); }
       const vX = clamp(dr.w + 0.75, 1.2, room - 0.45), vMax = [0.6, 0.95, 1.6][CL], vw = clamp(2 * Math.min(vX - dr.w - 0.1, room - 0.02 - vX), 0.56, vMax);
-      if (room >= 1.75) vanityOn(r, leafW, inFrom(r, dw, vX), vw);
+      if (many) { for (const v of [vw, 0.95, 0.6]) { if (v > vw) continue; const q = seek([leafW, otherW, dw, far], inFrom(r, dw, vX), v / 2 + 0.05, 0.75); if (q) { vanityOn(r, q.w, q.a, v); break; } } }
+      else if (room >= 1.75) vanityOn(r, leafW, inFrom(r, dw, vX), vw);
       else vanityOn(r, otherW, inFrom(r, dw, clamp(wcX - 0.95, 0.4, room)));
       if (r._bath) r._keep.push(r._bath);
       // towels: over a warm rail in a house that has one
