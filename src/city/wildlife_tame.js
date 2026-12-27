@@ -1887,9 +1887,11 @@
     const biteSev = Math.min(1, 0.5 + scale * 0.3);
     if (kind === "animal") {
       if (!CBZ.cityWildlifeHit) return false;
-      CBZ.cityWildlifeHit(target,
+      const got = CBZ.cityWildlifeHit(target,
         { head: false, point: biteV, dir: _biteDir, from: a.pos },
         { damage: damage, by: a, cause: "eaten by a " + String(sp.name || sp.id).toLowerCase() });
+      // the teeth slid off a shell: the way comes off the shark, and there is nothing in its mouth
+      if (got && got.guarded) { if (got.guarded === 1) { if (ride.water) ride.water.v *= 0.55; if (CBZ.shake) { try { CBZ.shake(0.10); } catch (e) {} } } return false; }
       // A KILL BIGGER THAN YOU IS NOT A CHOMP. See THE CLAMP above; a snack
       // is unaffected because aboveWeight() measures both bodies.
       if (target.dead || target.hp <= 0) beginClamp(a, target);

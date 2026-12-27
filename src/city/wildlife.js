@@ -1261,6 +1261,9 @@
     // EXTERNAL actors (dogs) ride the CBZ.cityWildlife registry so the same
     // guns hit them, but their own module owns the reaction — delegate whole.
     if (a.onShot) return a.onShot(hit, w);
+    // SOMETHING HARD IN THE WAY (modes/shark_turtle.js: a shell turned into the teeth)
+    const held = a.guard ? a.guard(a, hit, w) : null;
+    if (held) return { head: false, down: false, dmg: 0, guarded: held };
     // same range falloff the human targets get (WILDLIFE_LIVE only — flag
     // off keeps the old flat multiply). Callers that pass a bare {damage:n}
     // (dogs, companions) have no hit.dist and skip the falloff.
