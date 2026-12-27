@@ -20,6 +20,11 @@
                                man on him, and lands under him (V.mountFall)
      V.tieOf(a)                the hold he is in, or null
      V.breakTie(a, shove)      let go; shove = he is thrown off a step
+     V.haul(a, b, o)           a fistful of his sleeve and collar, and pull: b comes
+                               a step or two with it, off his balance, and is let go.
+                               o.friend: his own man, dragged off somebody
+     V.pin(a, b)               from behind: both his arms, held, while somebody else
+                               hits him. He heaves, and in the end gets loose
    The man underneath (every mount, whoever made it) fights: arms up at the
    other's face and wrists, bridging; now and then he throws him off.
 
@@ -128,6 +133,116 @@
     fell({ a, b, A, B, yaw: Math.atan2(dx, dz) }, 0.7);
     return true;
   };
+  /* ---- ONE-SIDED HOLDS ------------------------------------------------------ */
+  const hauls = [], pins = [];
+  function haulOf(a) { for (let i = 0; i < hauls.length; i++) if (hauls[i].a === a) return hauls[i]; return null; }
+  function pinOf(a) { for (let i = 0; i < pins.length; i++) if (pins[i].a === a || pins[i].b === a) return pins[i]; return null; }
+  V.haulOf = haulOf; V.pinOf = pinOf;
+  const upright = (B) => !!(B && B.ch && B.ch.body && B.pos && !B.dead() && !B.down() && !B.ch.cuffed && B.ch.group.parent);
+  V.haul = function (a, b, o) {
+    const A = bod(a), B = bod(b);
+    if (a === b || !free(a, A) || haulOf(a) || pinOf(a) || !upright(B) || tieOf(b) || hauls.length > 11) return null;
+    if (typeof V.held === "function" && V.held(b)) return null;
+    const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz);
+    if (d > 1.45 || d < 0.2) return null;
+    let on = 0;
+    for (let i = 0; i < hauls.length; i++) if (hauls[i].b === b) on++;
+    if (on > 1) return null;
+    if (typeof V.cancelStrike === "function") V.cancelStrike(a);
+    const rng = (o && o.rng) || Math.random, ch = A.ch;
+    const rec = ch.haul || (ch.haul = { foe: null, k: 0, pull: 0, s: 1, on: false });
+    // which side of him he is on, in the other man's frame: the sleeve on that side, and the
+    // collar (the back of it from behind, a handful of the front of the shirt from the front)
+    const yaw = B.yaw(), c = Math.cos(yaw), sn = Math.sin(yaw), lx = -(dx * c - dz * sn), lz = -(dx * sn + dz * c);
+    rec.foe = B.ch; rec.on = true; rec.pull = 0; rec.k = Math.min(rec.k, 0.3); rec.side = lx >= 0 ? 1 : -1; rec.back = lz < 0.15; rec.s = rng() < 0.5 ? -1 : 1;
+    const H = { a, b, A, B, rec, t: 0, hold: 0.26 + 0.22 * rng(), friend: !!(o && o.friend), pulled: false, turns: o && o.friend ? 2 : 1 + (rng() < 0.4 ? 1 : 0), rng };
+    hauls.push(H);
+    AU.hauls = (AU.hauls || 0) + 1;
+    return H;
+  };
+  function stepHaul(H, dt, i) {
+    const A = H.A, B = H.B, r = H.rec;
+    H.t += dt;
+    const lost = !upright(A) || !(B.ch && B.ch.group.parent) || B.dead() || (B.down() && !H.friend) || (A.ch.hitReact && A.ch.hitReact.on && A.ch.hitReact.t < 0.05);
+    const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1e-3;
+    if (lost || d > 1.75 || H.t > 2.6 || H.done) { r.on = false; hauls.splice(i, 1); return; }
+    r.k = Math.min(1, r.k + dt * 7);
+    A.face(Math.atan2(dx, dz), 1 - Math.exp(-10 * dt));
+    if (!H.pulled) {
+      // up to him, and hold
+      if (d > 0.80) put(A, B.pos.x - dx / d * 0.76, B.pos.z - dz / d * 0.76, 2.0 * dt);
+      if (r.k >= 1 && H.t > H.hold) {
+        H.pulled = true; H.pt = 0;
+        const ux = -dx / d, uz = -dz / d;
+        if (H.friend) {
+          if (V.mountOf && V.mountOf(H.b)) V.dismount(H.b);
+          if (typeof V.cancelStrike === "function") V.cancelStrike(H.b);
+          const F = H.b._vfS;
+          if (F) { F.gnpLeft = 0; F.calmT = 5; }
+        }
+        if (typeof V.react === "function" && !B.down()) V.react(H.b, { zone: "body", reaction: "stagger", stagger: true, power: H.friend ? 0.45 : 0.55 + 0.3 * H.rng(), dir: { x: ux, z: uz }, mass: clamp(strength(H.a) / strength(H.b), 0.6, 1.5) });
+        if (typeof V.step === "function") V.step(H.a, ux, uz, 0.42, 0.42);
+      }
+    } else {
+      H.pt += dt;
+      r.pull = Math.min(1, r.pull + dt * 5.5);
+      if (H.pt > 0.55) {
+        if (--H.turns > 0) { H.pulled = false; H.t = 0; r.pull = 0.35; H.hold = 0.18 + 0.2 * H.rng(); }
+        else H.done = true;
+      }
+    }
+  }
+  V.pin = function (a, b, o) {
+    const A = bod(a), B = bod(b);
+    if (a === b || !free(a, A) || !free(b, B) || pinOf(a) || pinOf(b) || haulOf(a) || B.isPlayer) return null;
+    const dx = B.pos.x - A.pos.x, dz = B.pos.z - A.pos.z, d = Math.hypot(dx, dz) || 1, yaw = B.yaw();
+    if (d > 1.35 || (dx * Math.sin(yaw) + dz * Math.cos(yaw)) / d < 0.35) return null;       // (only from behind him)
+    if (typeof V.cancelStrike === "function") { V.cancelStrike(a); V.cancelStrike(b); }
+    const rng = (o && o.rng) || Math.random;
+    const ra = A.ch.pin || (A.ch.pin = { foe: null, k: 0, on: false, holder: true, h: 0 }), rb = B.ch.pin || (B.ch.pin = { foe: null, k: 0, on: false, holder: false, h: 0 });
+    ra.foe = B.ch; ra.holder = true; ra.on = true; rb.foe = A.ch; rb.holder = false; rb.on = true;
+    const N = { a, b, A, B, ra, rb, t: 0, k: 0, beat: 0.5, h: 0, max: 2.2 + 1.8 * rng(), rng };
+    pins.push(N);
+    AU.pins = (AU.pins || 0) + 1;
+    return N;
+  };
+  V.unpin = function (a) { const N = pinOf(a); if (N) N.over = true; return !!N; };
+  function stepPin(N, dt, i) {
+    const A = N.A, B = N.B;
+    N.t += dt;
+    const hr = A.ch && A.ch.hitReact;
+    if (N.over || !upright(A) || !upright(B) || N.t > N.max || (hr && hr.on && hr.t < 0.05)) {
+      N.ra.on = N.rb.on = false; pins.splice(i, 1);
+      if (!N.over && upright(A) && upright(B)) {              // he gets an arm loose and throws him off
+        const y = B.yaw();
+        V.react(N.a, { zone: "body", kind: "elbow", reaction: "stagger", stagger: true, power: 0.6, dir: { x: -Math.sin(y), z: -Math.cos(y) } });
+      }
+      return;
+    }
+    N.k = Math.min(1, N.k + dt * 5);
+    N.ra.k = N.rb.k = N.k * N.k * (3 - 2 * N.k);
+    N.beat -= dt;
+    if (N.beat <= 0) { N.beat = 0.4 + 0.5 * N.rng(); N.h = 1; N.hs = N.rng() < 0.5 ? -1 : 1; N.sp = (N.rng() - 0.5) * 1.6; }
+    N.h = Math.max(0, N.h - dt * 2.2);
+    const hv = Math.sin(Math.PI * N.h) * (N.hs || 1);
+    N.ra.h = N.rb.h = hv;
+    // they lurch about as one, the holder leaning back on his heels
+    const yaw = B.yaw() + (N.sp || 0) * dt * N.h, fx = Math.sin(yaw), fz = Math.cos(yaw), s = (scaleOf(A.ch) + scaleOf(B.ch)) / 1.4;
+    put(B, B.pos.x - fx * 0.25 * dt + fz * hv * 0.5 * dt, B.pos.z - fz * 0.25 * dt - fx * hv * 0.5 * dt, 1.5 * dt);
+    put(A, B.pos.x - fx * 0.40 * s, B.pos.z - fz * 0.40 * s, 2.6 * dt);
+    B.face(yaw, 1); A.face(yaw, 1 - Math.exp(-14 * dt));
+  }
+  function fadeHolds(dt) {
+    // (a rig's hold eases off by itself once nobody has it on)
+    for (let i = loose.length - 1; i >= 0; i--) {
+      const r = loose[i];
+      if (r.on) continue;
+      r.k = Math.max(0, r.k - dt * 5); r.pull = r.pull ? Math.max(0, r.pull - dt * 5) : 0;
+      if (r.k <= 0) { loose.splice(i, 1); r.live = false; }
+    }
+  }
+  const loose = [];
+  const track = (r) => { if (!r.live) { r.live = true; loose.push(r); } };
   function lerpA(a, b, k) { let d = (b - a) % (Math.PI * 2); if (d > Math.PI) d -= Math.PI * 2; else if (d < -Math.PI) d += Math.PI * 2; return a + d * k; }
   function put(B, x, z, cap) {
     const dx = x - B.pos.x, dz = z - B.pos.z, d = Math.hypot(dx, dz);
@@ -223,6 +338,9 @@
 
   function update(dt) {
     for (let i = ties.length - 1; i >= 0; i--) step(ties[i], dt);
+    for (let i = hauls.length - 1; i >= 0; i--) { track(hauls[i].rec); stepHaul(hauls[i], dt, i); }
+    for (let i = pins.length - 1; i >= 0; i--) { track(pins[i].ra); track(pins[i].rb); stepPin(pins[i], dt, i); }
+    if (loose.length) fadeHolds(dt);
     for (let i = fades.length - 1; i >= 0; i--) {
       const ch = fades[i], t = ch.tie;
       if (!t || tieHas(ch)) { fades.splice(i, 1); continue; }
@@ -237,10 +355,12 @@
     if (a._gnpOn === b || b._gnpOn === a) return true;
     const T = tieOf(a);
     if (T && (T.a === b || T.b === b)) return true;
+    const N = pins.length ? pinOf(a) : null;
+    if (N && (N.a === b || N.b === b)) return true;
     const S = a._verbS;
     return !!S && S === b._verbS;
   };
   // somebody (or something he is doing to somebody) has his feet: his own steering is off
-  V.engaged = function (a) { return !!(a._gnpOn || a._verbS || (ties.length && tieOf(a))); };
+  V.engaged = function (a) { return !!(a._gnpOn || a._verbS || (ties.length && tieOf(a)) || (pins.length && pinOf(a)) || (hauls.length && haulOf(a))); };
   if (CBZ.onUpdate) CBZ.onUpdate(85.5, update);
 })();

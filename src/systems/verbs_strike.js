@@ -428,7 +428,9 @@
     S.level = MP.levelOf(kind);
     S.arm = opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : MP.armFor(ch, kind)) : "r");
     const gas = ch ? clamp01(ch.winded || 0) : 0;
-    S.dur = MP.durOf(kind, S.heavy) * (1 + 0.25 * gas) * (opts.speed ? 1 / opts.speed : 1);
+    // (no two alike: a tenth faster or slower, by the count of what he has thrown)
+    const vary = Math.sin(((ch && ch._mSwingN) || 0) * 2.399 + ((ch && ch.phase) || 0) * 5.1);
+    S.dur = MP.durOf(kind, S.heavy) * (1 + 0.25 * gas + 0.09 * vary) * (opts.speed ? 1 / opts.speed : 1);
     S.power = clamp01((opts.power != null ? opts.power : (POWER[kind] || 0.6) + (S.heavy ? 0.18 : 0)) * (1 - 0.35 * gas));
     S.t = 0; S.p = 0; S.landed = false; S.whiffed = false; S.aimLocked = false; S.hasAim = false; S.beat = false;
     S.lastPT = -1; S.stall = 0; S.walled = false; S.turn = 0; S.faceYaw = null; S.pvOk = false; S._hd = 0; S._hOn = false;
@@ -620,6 +622,7 @@
     const F = forceOf(S, c, Bt, dx, dz);
     res.force = F;
     const tc = condOf(c);
+    if (Bt.ch) Bt.ch._mCond = tc;                                 // (his rig shows it: meleeposes.js ROCKED)
     if (blocked) {
       // THE GUARD: raised in the last beat before the blow it is a PARRY (the
       // blow is turned aside and the thrower is left open); held, it takes it
@@ -863,7 +866,24 @@
     const Bt = T ? bod(T) : null;
     res.target = T || null;
     res.slipped = !!(Bt && Bt.ch && Bt.ch.dodgeT > 0);
+    offBalance(S);
     if (S.opts.onWhiff) S.opts.onWhiff(res);
+  }
+  /* A BIG ONE THAT MEETS NOTHING TAKES HIM WITH IT: past where the man was, onto
+     the far foot, wide open until he has his feet under him again. A jab costs
+     nothing; what the other man did about it (slipped it) costs a little more. */
+  const WILD = { cross: 0.7, hook: 0.85, overhand: 1, upper: 0.55, bodyStraight: 0.55, body: 0.7, bat: 1, butt: 0.7, slash: 0.4, elbow: 0.45 };
+  function offBalance(S) {
+    const ch = S.Ba && S.Ba.ch, wild = WILD[S.kind];
+    if (!ch || !wild || S.kick || S.level === "ground" || S.opts.lunge === false) return;
+    const gas = clamp01(ch.winded || 0), k = Math.min(1.25, wild * (0.7 + 0.35 * gas) * (S.heavy ? 1.2 : 1) * (S.res.slipped ? 1.15 : 0.9));
+    const ob = ch.offBal || (ch.offBal = { on: false, t: 0, dur: 0.6, k: 0, side: 1 });
+    ob.on = true; ob.t = 0; ob.dur = 0.42 + 0.30 * k; ob.k = k; ob.side = S.arm === "l" ? 1 : -1;
+    const oc = condOf(S.att);
+    oc.openT = Math.max(oc.openT, 0.22 + 0.25 * k);
+    if (k < 0.5 || (ch.footStep && ch.footStep.on)) return;
+    const yaw = S.Ba.yaw(), side = ob.side * 0.45, dx = Math.sin(yaw) - Math.cos(yaw) * side, dz = Math.cos(yaw) + Math.sin(yaw) * side;
+    stepAlong(S.att, S.Ba, ch, dx, dz, 0.10 + 0.16 * k, 0.36);
   }
 
   /* ============================================================
@@ -1226,6 +1246,13 @@
     ch.blockT = Math.max(ch.blockT || 0, dur == null ? 0.5 : dur);
     return true;
   };
+  // covered up: the forearms round the skull, bent double (a guard that is past guarding)
+  V.cover = function (a, dur) {
+    const B = bod(a), ch = B && B.ch;
+    if (!ch || B.down()) return false;
+    ch.coverT = Math.max(ch.coverT || 0, dur == null ? 0.8 : dur);
+    return V.block(a, ch.coverT, true);
+  };
   V.slip = function (a, dir, kind) {
     const B = bod(a), ch = B && B.ch;
     if (!ch || B.down()) return false;
@@ -1382,6 +1409,11 @@
     else if (zone === "legs") { hr.kind = "buckle"; hr.dur = 0.7; hr.side = o.legSide === "R" ? "R" : "L"; }
     else { hr.kind = "stagger"; hr.dur = 0.7; }
     hr.shot = false; hr.tw = 0;
+    // he holds it after, if his hands are not up for a fight
+    if (!ch.fightStance && !(ch._mHold > 0) && power > 0.3 && (hr.kind === "snap" || hr.kind === "fold")) {
+      ch.clutchZ = hr.kind === "snap" ? "face" : zone === "body" && Math.abs(hr.lx) > 0.5 ? (hr.lx > 0 ? "r" : "l") : "gut";
+      ch.clutchS = hr.lx > 0 ? -1 : 1; ch.clutchT = 0.9 + 1.5 * power;
+    }
     // a real step to catch the weight: the foot on the side it is thrown to.
     // The heavier the man behind the blow, the further it carries; a heavy
     // shot that staggers him keeps him going for a second step.
