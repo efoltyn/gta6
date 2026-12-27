@@ -1114,7 +1114,20 @@
   P.tree = function (kind, x, z, h) { this.trees.push([kind, x, z, h]); };
   P.avenue = function (kind, x, z0, z1, step, off, h) { for (let z = z0; z <= z1 + 0.01; z += step) for (const s of [-1, 1]) this.tree(kind, x + s * off, z, h); };
   // a bed of planting: clumps over a rectangle
+  // the doors in the outer walls on the ground: [x, z, nx, nz, half width]
+  P.doorways = function () {
+    const out = []; for (const id in this.blocks) { const B = this.blocks[id], put = (f, a, w) => { const p = B.pt(f, a, 0, 0); out.push([p[0], p[2], NORM[f][0], NORM[f][1], w / 2]); }; put(B.o.door || "F", 0, 1.6); for (const q of B.ways) if (q.k === 0 && q.leaf) put(q.f, q.a, q.w); }
+    return out;
+  };
   P.bed = function (x0, x1, z0, z1, cols, o) {
+    if (x1 - x0 < 0.5 || z1 - z0 < 0.5) return;
+    // (a bed before a door is two beds and the path between them)
+    for (const [dx, dz, nx, nz, w] of this.doorways()) {
+      const u = w + 0.25, near = nx ? (nx > 0 ? x0 - dx : dx - x1) : nz > 0 ? z0 - dz : dz - z1; if (near < -0.6 || near > 2.4 || (nx ? dz + u <= z0 || dz - u >= z1 : dx + u <= x0 || dx - u >= x1)) continue;
+      if (nx) { this.ground("pave", 0xb7b0a2, x0, x1, Math.max(z0, dz - u), Math.min(z1, dz + u), 0.065); this.bed(x0, x1, z0, dz - u, cols, o); this.bed(x0, x1, dz + u, z1, cols, o); }
+      else { this.ground("pave", 0xb7b0a2, Math.max(x0, dx - u), Math.min(x1, dx + u), z0, z1, 0.065); this.bed(x0, dx - u, z0, z1, cols, o); this.bed(dx + u, x1, z0, z1, cols, o); }
+      return;
+    }
     o = o || {}; const G = this.g; this.ground("lawn", o.soil || 0x5a4632, x0, x1, z0, z1, 0.05);
     if (this.far) { G.box("hedge", cols[0], x0, x1, 0, 0.55, z0, z1); return; }
     const n = Math.round((x1 - x0) * (z1 - z0) * (PHONE ? 0.7 : 1.5) * (o.k || 1));
