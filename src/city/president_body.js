@@ -262,7 +262,9 @@
   const REACH = [];
   const _pt = new THREE.Vector3(), _n = new THREE.Vector3(), _f = new THREE.Vector3();
   function touch(p, o) {
-    const ch = chOf(p);                              // (nobody there any more: what it was for still happens) if (!ch || !CBZ.charArmTo || !CBZ.charArmTo.plant) { if (o.touch) o.touch(); if (o.end) o.end(); return null; }
+    const ch = chOf(p);
+    // (nobody there any more: what it was for still happens)
+    if (!ch || !CBZ.charArmTo || !CBZ.charArmTo.plant) { if (o.touch) o.touch(); if (o.end) o.end(); return null; }
     for (let i = REACH.length - 1; i >= 0; i--) if (REACH[i].ch === ch && REACH[i].arm === (o.arm || "r")) finish(REACH[i], i);
     const R = { p: p, ch: ch, arm: o.arm || "r", o: o, t: 0, into: o.into || 0.42, hold: o.hold == null ? 0.12 : o.hold, out: o.out || 0.42, hit: false, err: null };
     REACH.push(R); return R;
