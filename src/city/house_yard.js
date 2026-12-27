@@ -684,7 +684,7 @@
       }
     };
     /* a bush: a lumpy dome of leaves with sprigs standing out of it. kind: "ball" clipped, "loose" let
-       grow, "spike" blades; bloom 0..3, what flowers in it */
+       grow, "column" a cypress, "spike" blades; bloom 0..3, what flowers in it */
     const bush = function (x, z, r, h, kind, salt, bloom) {
       const acc = A.plant, H1 = function (k) { return h01(x * 3.1 + k * 1.37, z * 2.3 - k * 0.71, salt); }, g = G4[(H1(90) * 4) | 0];
       if (kind === "spike") {
@@ -695,8 +695,8 @@
         return;
       }
       const S7 = r < 0.25 ? 5 : 7, rough = kind === "ball" ? 0.12 : 0.52, turn = H1(91) * 6.2832, hex = hexOf(g, 3);
-      const RG = r < 0.25 ? [[-0.02, 0.8], [0.55, 0.95]] : [[-0.02, 0.72], [0.42, 1], [0.8, 0.74]], ring = RG.map(function (q, j) {
-        const L = []; for (let i = 0; i < S7; i++) { const a = turn + (i + 0.5 * (j & 1)) / S7 * 6.2832, f = r * q[1] * (1 + rough * (H1(i + 7 * j) - 0.5)); L.push([x + Math.cos(a) * f, y0 + (j ? h * q[0] * (1 + rough * 0.6 * (H1(i + 7 * j + 30) - 0.5)) : -0.02), z + Math.sin(a) * f]); } return L;
+      const RG = kind === "column" ? [[0.09, 0.5], [0.3, 1], [0.62, 0.8], [0.86, 0.42]] : r < 0.25 ? [[-0.02, 0.8], [0.55, 0.95]] : [[-0.02, 0.72], [0.42, 1], [0.8, 0.74]], ring = RG.map(function (q, j) {
+        const L = []; for (let i = 0; i < S7; i++) { const a = turn + (i + 0.5 * (j & 1)) / S7 * 6.2832, f = r * q[1] * (1 + rough * (H1(i + 7 * j) - 0.5)); L.push([x + Math.cos(a) * f, y0 + (q[0] > 0 ? h * q[0] * (1 + rough * 0.6 * (H1(i + 7 * j + 30) - 0.5)) : -0.02), z + Math.sin(a) * f]); } return L;
       });
       const top = [x + r * 0.2 * (H1(60) - 0.5), y0 + h, z + r * 0.2 * (H1(61) - 0.5)], cx = x, cy = y0 + h * 0.4, cz = z;
       const face = function (a, b, c, k) {
@@ -709,10 +709,11 @@
       }
       const up = ring[ring.length - 1];
       for (let i = 0; i < S7; i++) face(up[i], top, up[(i + 1) % S7], 0.9);
-      const N = kind === "ball" ? 7 : 13;
+      const N = kind === "ball" ? 7 : kind === "column" ? 18 : 13;
       for (let i = 0; i < N; i++) {
         const v = 0.95 - 0.9 * (i + 0.5) / N, q = Math.sqrt(1 - v * v), a = i * 2.39996 + H1(i + 40), d = [Math.cos(a) * q, v, Math.sin(a) * q], l = H1(i + 80);
-        sprig([x + d[0] * r * 0.86, y0 + h * (0.42 + 0.5 * v), z + d[2] * r * 0.86], d, r * (kind === "ball" ? 0.24 : 0.38) * (0.7 + 0.6 * l), g, 0.8 + 0.6 * l, l);
+        if (kind === "column") { const w = 1 - 0.75 * v * v; d[0] = Math.cos(a) * w * 0.55; d[2] = Math.sin(a) * w * 0.55; d[1] = 0.8; }
+        sprig([x + d[0] * r * 0.86, y0 + h * (kind === "column" ? 0.14 + 0.8 * v : 0.42 + 0.5 * v), z + d[2] * r * 0.86], d, r * (kind === "ball" ? 0.24 : 0.38) * (0.7 + 0.6 * l), g, 0.8 + 0.6 * l, l);
       }
     };
     // chain link: galvanised posts, a top rail, the mesh as a few wires
@@ -771,10 +772,17 @@
         for (let u = lo; u <= hi + 0.01; u += Math.max(2.4, (hi - lo) / Math.max(1, Math.round((hi - lo) / 3.2)))) B2(A.mason, u - 0.19, u + 0.19, y0 - 0.2, y0 + 2.0, 0.19, tone, { ao: y0 });
       } else {
         const col = K.vary(COL.timber, h01(p.cx, p.cz, 0x7dc), 0.2);
-        const n = Math.max(1, Math.round((hi - lo) / 0.6));
+        // a bay between two posts: its boards drawn on one panel (a board is 14 cm), sagging a little out of line
+        const n = Math.max(1, Math.ceil((hi - lo) / 2.4 - 0.05));
         for (let i = 0; i < n; i++) {
-          const u = lo + (hi - lo) * (i + 0.5) / n, hwB = (hi - lo) / n * 0.47, top = y0 + 1.8 - 0.03 * h01(u, fix, 0x7de), bc = K.vary(col, h01(u, fix, 0x7dd), 0.12);
-          if (along) leaf2(A.wood, u - hwB, fix, u + hwB, fix, y0 + 0.04, top, bc); else leaf2(A.wood, fix, u - hwB, fix, u + hwB, y0 + 0.04, top, bc);
+          const a = lo + (hi - lo) * i / n, b = lo + (hi - lo) * (i + 1) / n, u = (a + b) / 2, top = y0 + 1.8 - 0.04 * h01(u, fix, 0x7de), bc = K.vary(col, h01(u, fix, 0x7dd), 0.08);
+          if (along) leaf2(A.wood, a, fix, b, fix, y0 + 0.04, top, bc); else leaf2(A.wood, fix, a, fix, b, y0 + 0.04, top, bc);
+          if (SK) for (const e of [-1, 1]) {
+            const o = 0.012 * e, P = along ? W(a, fix + o) : W(fix + o, a), Q = along ? W(b, fix + o) : W(fix + o, b), R = along ? W(a, fix + 1) : W(fix + 1, a), O = along ? W(a, fix) : W(fix, a);
+            const nx2 = (R[0] - O[0]) * e, nz2 = (R[1] - O[1]) * e, dx = Q[0] - P[0], dz = Q[1] - P[1], fwd = -dz * nx2 + dx * nz2 > 0;      // (U x up points out of this side)
+            const S = fwd ? P : Q, U = fwd ? [dx, 0, dz] : [-dx, 0, -dz];
+            SK.quad(skHost, [S[0], y0 + 0.04, S[1]], U, [0, top - y0 - 0.04, 0], SK.MAT.paling, hexOf(bc), { zone: "foot" });
+          }
         }
         for (const ry of [0.35, 1.45]) B2(A.wood, lo, hi, y0 + ry, y0 + ry + 0.09, 0.045, K.shade(col, 0.85), {});
         for (let u = lo; u <= hi + 0.01; u += 2.4) { B2(A.wood, u - 0.05, u + 0.05, y0 - 0.1, y0 + 1.86, 0.06, K.shade(col, 0.8), { ao: y0 }); B2(A.wood, u - 0.07, u + 0.07, y0 + 1.86, y0 + 1.89, 0.08, K.shade(col, 0.95), {}); }
@@ -861,9 +869,10 @@
           const H = HP.begin(gctx, F), df = H.df, wm = pal.mat || "lap", SK = 0.035, stone = pal.mat === "brick" || pal.mat === "adobe";
           if (pal.wear != null) H.wear = pal.wear;
           const holes = ops.map(function (op) { const a = sg * -(op[0] - G.t), b = sg * -(op[1] - G.t); return { s: df.s, k: 0, door: true, t0: Math.min(a, b), t1: Math.max(a, b), y0: -0.3, y1: dh + 0.04 }; });
-          const flat = pal.flat, top = flat ? gh + 0.34 : gh - 0.02;
+          // (a metro house's garage is its spec's: city/metro_fabric.js draws the same one far)
+          const flat = pal.flat, kind = G.kind || (h01(p.cx, p.cz, 0x7d4) < 0.6 ? "gable" : "hip"), pitch = G.pitch || 0.55, top = flat ? gh + 0.34 : kind === "hip" ? gh - 0.02 : gh + 0.004;
           H.foundation(holes, { top: 0.22, proj: SK + 0.04, skin: SK, col: 0x9c998f, mat: "block", vents: false });
-          H.skinAll(0.22, top, holes, pal.body, SK, { mat: wm, foot: true, eave: !flat });
+          H.skinAll(0.22, top, holes, pal.body, SK, { mat: wm, foot: true, eave: kind === "hip" && !flat });
           if (!stone && wm !== "stucco") H.cornerBoards(0.22, gh - 0.14, 0.11, SK + 0.026, pal.trim);
           for (const h of holes) {
             // the opening is cased, with a drip cap; weatherstrip down its jambs
@@ -875,11 +884,9 @@
             for (const f of H.faces) { const e = f.span / 2 + (f.horiz ? SK + 0.03 : 0); H.fb(f, -e, e, top, top + 0.06, -0.2, SK + 0.03, stone ? pal.body : pal.trim); }
             H.ab(-H.W / 2 + 0.1, H.W / 2 - 0.1, gh, gh + 0.06, -H.D / 2 + 0.1, H.D / 2 - 0.1, 0x6f6c66);
           } else {
-            // (a metro house's garage is its spec's: city/metro_fabric.js draws the same one far)
-            const kind = G.kind || (h01(p.cx, p.cz, 0x7d4) < 0.6 ? "gable" : "hip"), pitch = G.pitch || 0.55;
             H.frieze(gh - 0.02, 0.14, SK, pal.trim, kind === "hip" ? null : H.faces.filter(function (f) { return f.horiz !== df.horiz; }));
             const r = H.roof({ kind: kind, axis: alongX ? "z" : "x", base: gh, pitch: pitch, step: 0.2, eave: G.eave != null ? G.eave : 0.35, rake: 0.25,
-              roof: roofHex, roof2: shadeHex(roofHex, 0.9), core: pal.body, coreMat: wm, soffit: pal.trim, fascia: pal.trim, gutter: shadeHex(pal.trim, 0.92), ridge: shadeHex(roofHex, 0.8), rakeBoard: true, hipCaps: true });
+              roof: roofHex, roof2: shadeHex(roofHex, 0.9), core: pal.body, coreMat: wm, coreProj: SK, soffit: pal.trim, fascia: pal.trim, gutter: shadeHex(pal.trim, 0.92), ridge: shadeHex(roofHex, 0.8), rakeBoard: true, hipCaps: true });
             if (kind !== "hip" && r.top - gh > 1) H.gableVent(df, gh + (r.top - gh) * 0.42, 0.5, 0.36, pal.trim);
             H.downpipes(SK);
           }
@@ -918,15 +925,15 @@
     // and a single tapered crown stay in the lot's one static draw.
     const cypress = function (t, a, h) {
       const [x,z] = W(t,a);
-      K.cylY(A.wood,x,y0,z,.115,.08,h*.39,6,COL.timberGrey,{open:true});
-      K.blob(A.plant,x,y0+h*.57,z,.68,h*.46,.68,K.shade(COL.hedge,1.22),15+t,{ao:y0,aoH:h*.88,aoK:.58});
+      K.cylY(A.wood,x,y0,z,.115,.08,h*.3,6,COL.timberGrey,{open:true});
+      bush(x, z, .56, h, "column", 0x7f8, 0);
     };
     // ---- THE DRIVE: a poured slab from the street to the garage door ----------------
     // (drawn 2 cm proud of the lot: extends across metro verge so it reaches the kerb cleanly)
     {
       const verge = p.verge || 0;
       const d0 = gFront + 0.02, d1 = halfA - 0.02 + verge;
-      const base = tier === "poor" ? K.shade(COL.concrete, 0.82) : tier === "rich" ? lin(0x848284) : COL.concrete;
+      const base = tier === "poor" ? K.shade(COL.concrete, 0.82) : tier === "rich" ? K.shade(COL.concrete, 1.12) : COL.concrete;
       const drawDriveRun = function (a0, a1, yTop, saltOff) {
         const span = a1 - a0;
         if (span <= 0.04) return;
@@ -998,10 +1005,12 @@
         // keep off the drive
         if (hi > dC - driveHalf - 0.2 && lo < dC + driveHalf + 0.2) { if (dC > (lo + hi) / 2) hi = Math.min(hi, dC - driveHalf - 0.2); else lo = Math.max(lo, dC + driveHalf + 0.2); }
         if (hi - lo < 0.9) continue;
-        const c = W((lo + hi) / 2, hA1 + 0.62);
         if (tier === "poor") {
           // what grows by itself: a few weeds against the wall
-          K.drain(K.shrubs(c[0], c[1], alongX ? (hi - lo) * 0.6 : 0.4, alongX ? 0.4 : (hi - lo) * 0.6, Math.max(1, Math.round((hi - lo) / 2.6)), 0x7d8 + bi, y0, false));
+          for (let i = 0, n = Math.max(1, Math.round((hi - lo) / 1.7)); i < n; i++) {
+            const v = h01(p.cx + i, p.cz, 0x7f4 + bi), q = W(lo + (hi - lo) * (i + 0.2 + 0.6 * v) / n, hA1 + 0.3 + 0.25 * h01(p.cx, p.cz + i, 0x7f5));
+            if (v < 0.55) bush(q[0], q[1], 0.2 + 0.2 * v, 0.35 + 0.5 * v, "spike", 0x7f6, 0); else bush(q[0], q[1], 0.18 + 0.3 * (v - 0.4), 0.3 + 0.5 * (v - 0.4), "loose", 0x7f6, 0);
+          }
           continue;
         }
         bx(A.soil, lo, hi, y0 - 0.02, y0 + 0.045, hA1 + 0.1, hA1 + 1.12, COL.mulch, {});
@@ -1079,8 +1088,10 @@
       // weeds along the street line
       for (const e of [[-halfT * 0.55, halfT * 0.7], [halfT * 0.5, halfT * 0.6]]) {
         if (Math.abs(e[0] - dC) < driveHalf + 0.8 || Math.abs(e[0] - doorT) < 1.0) continue;
-        const c = W(e[0], fa - 0.25);
-        K.drain(K.shrubs(c[0], c[1], alongX ? e[1] : 0.55, alongX ? 0.55 : e[1], 3, 0x803 + (e[0] > 0 ? 1 : 0), y0, false));
+        for (let i = 0; i < 4; i++) {
+          const v = h01(p.cx + i, p.cz + e[0], 0x803), q = W(e[0] + (v - 0.5) * e[1], fa - 0.25 - 0.3 * h01(p.cx, p.cz + i, 0x804));
+          bush(q[0], q[1], 0.16 + 0.2 * v, 0.25 + 0.35 * v, v < 0.7 ? "spike" : "loose", 0x805, 0);
+        }
       }
       // bare earth where feet and tyres go
       const ya = (hA1 + fa) / 2;
@@ -1244,7 +1255,7 @@
           bx(A.soil,tt-.96,tt+.96,y0-.04,y0+.032,yd0+.12,yd1-.35,COL.mulch,{});
           for(const aa of [yd0+1.1,yd1-1.32]) cypress(tt,aa,3.5+h01(tt,aa,0x9a3)*1.3);
           const q = W(tt,(yd0+yd1)/2);
-          K.blob(A.plant,q[0],y0+.51,q[1],.77,.58,.77,K.shade(COL.hedge,1.27),44+s,{ao:y0});
+          bush(q[0], q[1], .72, 1.0, "ball", 0x7f9, 0);
         }
         // Stainless return rails on the short side, sent to the yard batch.
         for (const s of [-1,1]) {

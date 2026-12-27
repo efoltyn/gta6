@@ -31,9 +31,9 @@
   if (!CBZ || !THREE) return;
 
   const MAT = { paint: 0, brick: 1, lap: 2, shake: 3, asphalt: 4, slate: 5, tile: 6, seam: 7, corrugated: 8, stucco: 9,
-    batten: 10, ribbed: 11, stone: 12, block: 13, adobe: 14, plank: 15, leaf: 16, concrete: 17 };
+    batten: 10, ribbed: 11, stone: 12, block: 13, adobe: 14, plank: 15, leaf: 16, concrete: 17, paling: 18 };
   // how tall a course of each is, in metres (the shader has the same list: hskH)
-  const COURSE = [1, 0.15, 0.15, 0.16, 0.145, 0.22, 0.36, 4, 2.4, 1, 2.44, 1, 0.44, 0.2, 1, 0.19, 1, 1];
+  const COURSE = [1, 0.15, 0.15, 0.16, 0.145, 0.22, 0.36, 4, 2.4, 1, 2.44, 1, 0.44, 0.2, 1, 0.19, 1, 1, 1];
   const ZONE = { none: 0, eave: 1, foot: 3, sill: 5 };
 
   const GLSL = [
@@ -85,7 +85,7 @@
     "    float mud = step( 10.0, id ), n1 = hskN( p * 2.3 ), n2 = hskN( p * 13.0 );",
     "    k = 1.0 + ( 0.06 + 0.06 * mud ) * ( big - 0.5 ) + ( 0.05 + 0.05 * mud ) * ( n1 - 0.5 ) + mid * 0.05 * ( n2 - 0.5 ) + near * 0.13 * ( hskN( p * 190.0 ) - 0.5 );",
     "    if ( mud > 0.5 ) b = mid * 0.16 * vec2( hskN( p * 3.1 + vec2( 0.2, 0.0 ) ) - hskN( p * 3.1 - vec2( 0.2, 0.0 ) ), hskN( p * 3.1 + vec2( 0.0, 0.2 ) ) - hskN( p * 3.1 - vec2( 0.0, 0.2 ) ) );",
-    "    float cr = abs( hskN( p * vec2( 1.3, 2.1 ) + 0.35 * n1 ) - 0.5 ); k -= wear * 0.13 * mid * ( 1.0 - smoothstep( 0.0, 0.006 + 0.4 * s, cr ) );",
+    "    float cr = abs( hskN( p * vec2( 1.3, 2.1 ) + 0.35 * n1 ) - 0.5 ); k -= wear * 0.09 * mid * smoothstep( 0.48, 0.62, hskN( p * 0.5 + 21.0 ) ) * ( 1.0 - smoothstep( 0.0, 0.003 + 0.25 * s, cr ) );",
     "    k -= wear * 0.05 * smoothstep( 0.4, 0.9, hskN( p * vec2( 3.0, 0.35 ) ) ); }",
     "  else if ( id < 10.5 ) {",                                                    // BOARD AND BATTEN
     "    float h = hskC( vec2( floor( p.x / 0.305 ), 2.0 ), 0.3, s ); k = 0.985 + 0.05 * ( h - 0.5 ) + 0.07 * hskL( p.x, 0.305, 0.045, s ) - 0.40 * hskL( p.x - 0.045, 0.305, 0.012, s ) - 0.18 * hskL( p.x + 0.006, 0.305, 0.006, s ) + near * 0.06 * ( hskN( vec2( p.x * 240.0, p.y * 5.0 ) ) - 0.5 ); }",
@@ -100,10 +100,13 @@
     "    col = mix( st, mix( vec3( 0.36, 0.34, 0.30 ), col, 0.25 ) * 0.62, j * 0.92 ); }",
     "  else if ( id < 13.5 ) {",                                                    // BLOCK, PARGED
     "    float r = floor( p.y / 0.2 ), o = mod( r, 2.0 ) * 0.2; k = 1.0 + 0.10 * ( hskC( vec2( floor( ( p.x + o ) / 0.4 ), r ), 0.3, s ) - 0.5 ) - 0.20 * max( hskL( p.y, 0.2, 0.010, s ), hskL( p.x + o, 0.4, 0.010, s ) ) + 0.12 * ( big - 0.5 ) + near * 0.14 * ( hskN( p * 150.0 ) - 0.5 ); }",
+    "  else if ( id > 17.5 ) {",                                                    // FENCE BOARDS, upright
+    "    float h = hskC( vec2( floor( p.x / 0.142 ), 6.0 ), 0.14, s ), h2 = hskC( vec2( floor( p.x / 0.142 ), 9.0 ), 0.14, s ); k = 1.0 + 0.34 * ( h - 0.5 ) - 0.80 * hskL( p.x, 0.142, 0.007, s ) + mid * 0.20 * ( hskN( vec2( p.x * 70.0, p.y * 2.6 + 9.0 * h ) ) - 0.5 );",
+    "    col = mix( col, vec3( dot( col, vec3( 0.36, 0.44, 0.20 ) ) ) * 1.12, 0.25 + 0.5 * h2 ); }",
     "  else if ( id > 16.5 ) {",                                                    // POURED CONCRETE, flat: it has no direction
     "    float n2 = hskN( p * 5.0 ), cr = abs( hskN( p * 0.62 + 0.10 * n2 ) - 0.5 );",
     "    k = 1.0 + 0.18 * ( hskN( p * 0.9 ) - 0.5 ) + mid * 0.12 * ( n2 - 0.5 ) + near * ( 0.20 * ( hskN( p * 170.0 ) - 0.5 ) + 0.14 * ( hsk1( floor( p * 260.0 ) ) - 0.5 ) );",
-    "    k -= ( 0.07 + 0.08 * wear ) * smoothstep( 0.55, 0.9, hskN( p * 1.7 + 11.0 ) ) + ( wear > 0.5 ? 0.5 * mid * ( 1.0 - smoothstep( 0.0, 0.003 + 0.5 * s, cr ) ) : 0.0 ); }",
+    "    k -= ( 0.07 + 0.08 * wear ) * smoothstep( 0.55, 0.9, hskN( p * 1.7 + 11.0 ) ) + ( wear > 0.5 ? 0.36 * mid * smoothstep( 0.45, 0.6, hskN( p * 0.31 + 5.0 ) ) * ( 1.0 - smoothstep( 0.0, 0.0015 + 0.3 * s, cr ) ) : 0.0 ); }",
     "  else if ( id > 15.5 ) {",                                                    // LEAVES: three layers of them, dark between
     "    float a = 1.0 - smoothstep( 0.010, 0.05, s ); vec3 lf = col * 0.16, fl = wear < 1.5 ? vec3( 0.72, 0.70, 0.64 ) : wear < 2.5 ? vec3( 0.62, 0.12, 0.16 ) : vec3( 0.72, 0.54, 0.10 ); vec2 tl = vec2( 0.0 );",
     "    for ( int i = 0; i < 3; i ++ ) {",
@@ -153,7 +156,7 @@
       sh.fragmentShader = sh.fragmentShader.replace("void main() {", GLSL + "\nvoid main() {")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n\thouseSkin( diffuseColor.rgb, normal );");
     };
-    m.customProgramCacheKey = function () { return "house-skin-2"; };
+    m.customProgramCacheKey = function () { return "house-skin-3"; };
     return (MATERIAL = CBZ.softEdge ? (CBZ.softEdge(m), m) : m);
   }
 

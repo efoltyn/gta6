@@ -5,6 +5,7 @@
    lab.html?kit=houses&style=ranch,adobe,trailer&tier=mid&storeys=1&seed=0
      style    one a lot, left to right (a town's own order of picking is by wealth)
      tier     poor | mid | rich, one or one a lot: the lot's size and its yard
+              ("metrohouse:wood|brick|stucco": a metro suburb's, from its own spec, with no yard)
      storeys  one or one a lot
      seed     moves the row to other ground, so every hash of place deals again
      yard     0 = the shells alone
@@ -16,7 +17,7 @@
 CBZ.lab.kit("houses", {
   about: "a row of town homes with their yards at a town's own sizes; draws and triangles a lot",
   uses: ["street", "building"],
-  files: ["src/city/house_yard.js", "src/world/island_dressing.js", "src/city/interiorlight.js"],
+  files: ["src/city/house_yard.js", "src/world/island_dressing.js", "src/city/interiorlight.js", "src/city/metro_fabric.js", "src/city/house_metro.js"],
   params: { style: "ranch,brickhouse,trailer", tier: "mid", storeys: "1", seed: "0", yard: "1", exposure: "0.62", sun: "34" },
   duration: 0.5,
   setup: function (W, P) {
@@ -42,6 +43,7 @@ CBZ.lab.kit("houses", {
         want: TR ? { w: Math.min(16, LW - 2 * HL.SIDE), d: 8.6 } : { w: Math.min(tier === "poor" ? 10.4 : tier === "rich" ? 13.5 : 12.5, LW - 2 * HL.SIDE), d: Math.min(tier === "poor" ? 9.2 : 11.5, LD * (st >= 2 ? 0.6 : 0.55)) },
         minW: TR ? 11 : undefined, minD: TR ? 8.4 : st >= 2 ? 9 : 8,
         garage: !TR && st <= 3 && (tier !== "poor" || CBZ.hash01(cx + dx, 0, 0x9a8) < 0.4), garageW: tier === "rich" ? HL.GARAGE2 : undefined });
+      if (/^metrohouse/.test(style)) { this.metro(holder, rows, cx + dx, st, tier, style.split(":")[1] || "wood", i); root.position.x = -dx; continue; }
       const b = CBZ.cityMakeBuilding(holder, p.x, p.z, p.w, p.d, st, 0x8a8f96, 1, { stairs: false, retail: false, storefront: false, showroom: false, fh: TR ? 2.8 : undefined, dress: { style: style },
         backDoor: st >= 2 ? { t: p.w * 0.22 } : undefined });
       if (CBZ.cityFlushPools) CBZ.cityFlushPools();
@@ -53,6 +55,19 @@ CBZ.lab.kit("houses", {
       rows.push({ style: style, worn: b.dressStyle, storeys: st, tier: tier, w: +p.w.toFixed(1), d: +p.d.toFixed(1), garage: !!p.garage, draws: all[0], tris: all[1], shellDraws: shell[0], shellTris: shell[1], yard: !!yr });
     }
     this.S = S;
+  },
+  metro: function (holder, rows, x, st, tier, mode, i) {
+    const HM = CBZ.metroHomes; HM.registerGrammar();
+    const h = function (s) { return CBZ.hash01(x, 0, s); };
+    const rec = { type: "house", x: x, z: 0, w: 11.5 + 2 * h(1), d: 9.5 + 1.5 * h(2), rot: 0, st: st, h: st * 3.2, roof: h(3) < 0.5 ? "gable" : "hip", roofCol: [0x4a4744, 0x5b4a3e, 0x3c4147][(h(5) * 3) | 0], kind: "house-" + mode, dist: 0 };
+    const P1 = { bldgs: [rec], districts: [{}] };
+    const S = CBZ.metroFabric.houseSpec(P1, 0);
+    if (S.mode !== mode) S.mode = mode;
+    const toShell = { pt: function (lx, lz) { return [lx - S.body.cx, lz]; }, dir: function (a, b) { return [a, b]; } };
+    const b = CBZ.cityMakeBuilding(holder, S.px, S.pz, S.body.hw * 2, rec.d, st, S.wall, 1, { stairs: false, house: true, openRoof: false, dress: { style: "metrohouse", house: S, toShell: toShell } });
+    if (CBZ.cityFlushPools) CBZ.cityFlushPools();
+    const c = this.count(holder);
+    rows.push({ style: "metrohouse", worn: b.dressStyle, storeys: st, tier: S.mode + " " + S.kind, w: +(S.body.hw * 2).toFixed(1), d: +rec.d.toFixed(1), garage: false, draws: c[0], tris: c[1], shellDraws: c[0], shellTris: c[1], yard: false });
   },
   count: function (root) {
     let d = 0, t = 0;
