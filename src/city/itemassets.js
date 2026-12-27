@@ -3775,6 +3775,43 @@
       const B = []; for (let i = 0; i <= 8; i++) { const a = (i / 8 - 0.5) * (n - 1) * 0.24; B.push([Math.sin(a) * 0.0280, 0.0150, Math.cos(a) * 0.0280 - 0.024]); } tb(g, mD, "grillBar" + n, B, 0.0012, 20);
     },
 
+    // black tea in a glass on its saucer, two lumps beside it
+    tea: function (g) {
+      const china = S(0xf4f1e8), blue = S(0x2f5f8a), glass = S(0xe8dcc6), tea = S(0x9a4a1c), teaT = S(0xb8622a), steel = S(0xc4c8cc), sugar = S(0xfbfaf4);
+      la(g, china, "teaSaucer", [[0.0001, 0.003], [0.030, 0.0], [0.034, 0.002], [0.066, 0.013], [0.066, 0.0150], [0.034, 0.0050], [0.0001, 0.0050]], 0, 0, 0, 24); to(g, blue, 0.0635, 0.0011, 0, 0.0142, 0, LZ, 0, 0);
+      la(g, tea, "teaGlass", [[0.0001, 0.0], [0.024, 0.001], [0.0275, 0.010], [0.0235, 0.034], [0.0255, 0.056], [0.0300, 0.074]], 0, 0.0050, 0, 22); la(g, glass, "teaRim", [[0.0300, 0.0], [0.0325, 0.012], [0.0312, 0.012], [0.0288, 0.0]], 0, 0.0790, 0, 22);
+      cy(g, teaT, 0.0290, 0.0290, 0.0016, 0, 0.0792, 0, 0, 0, 0, 20);
+      bx(g, sugar, 0.012, 0.010, 0.012, 0.044, 0.0150, 0.016, 0.1, 0.4, 0.2); bx(g, sugar, 0.012, 0.010, 0.012, 0.037, 0.0145, 0.031, 0, -0.3, 0.2);
+      cy(g, steel, 0.0016, 0.0016, 0.075, -0.045, 0.0180, 0.006, LZ, 0.25, 0, 8); sh(g, steel, 0.0085, -0.0545, 0.0180, -0.034, 0.75, 0.3, 1.2);
+    },
+    // a hall rug, 90 cm wide, rolled and tied: its pattern shows on the last turn
+    carpet: function (g) {
+      const red = S(0x8a2a24), dark = S(0x2a2438), cream = S(0xe8d4a4), gold = S(0xc48a34), back = S(0xb49a72), cord = S(0xd8c49a), L = 0.90, R = 0.078, y = R + 0.004;
+      cy(g, red, R, R, L, 0, y, 0, 0, 0, LZ, 26);
+      for (const s of [-1, 1]) { cy(g, dark, R + 0.0010, R + 0.0010, 0.050, s * (L / 2 - 0.045), y, 0, 0, 0, LZ, 26); cy(g, cream, R + 0.0016, R + 0.0016, 0.010, s * (L / 2 - 0.080), y, 0, 0, 0, LZ, 26); cy(g, cream, R + 0.0016, R + 0.0016, 0.010, s * (L / 2 - 0.014), y, 0, 0, 0, LZ, 26);
+        for (let k = 0; k < 4; k++) { const r = R - 0.006 - k * 0.018; if (r > 0.012) { to(g, k % 2 ? red : back, r, 0.0042, s * (L / 2 + 0.0005), y, 0, 0, LZ, 0); } } cy(g, dark, 0.014, 0.014, 0.004, s * (L / 2), y, 0, 0, 0, LZ, 12);
+        for (let i = 0; i < 26; i++) { const a = i * TAU / 26; bx(g, cream, 0.020, 0.0030, 0.0040, s * (L / 2 + 0.009), y + Math.cos(a) * (R - 0.003), Math.sin(a) * (R - 0.003), a, 0, 0); } }
+      for (let i = 0; i < 5; i++) for (let j = 0; j < 7; j++) { const x = (i - 2) * 0.128, a = j * TAU / 7 + (i % 2) * TAU / 14; const m = bx(g, (i + j) % 2 ? cream : gold, 0.040, 0.0022, 0.040, x, y + Math.cos(a) * (R + 0.0004), Math.sin(a) * (R + 0.0004)); m.rotation.set(a, 0, 0); m.rotateY(Math.PI / 4); const n = bx(g, dark, 0.018, 0.0030, 0.018, x, y + Math.cos(a) * (R + 0.0006), Math.sin(a) * (R + 0.0006)); n.rotation.set(a, 0, 0); n.rotateY(Math.PI / 4); }
+      const lap = bx(g, red, L, 0.0060, 0.040, 0, y + 0.0045, R + 0.0010, 1.32, 0, 0); lap.position.y = y + 0.028;
+      for (const x of [-0.20, 0.20]) { to(g, cord, R + 0.0030, 0.0030, x, y, 0, 0, LZ, 0); sh(g, cord, 0.0080, x, y + R + 0.006, 0); for (const s of [-1, 1]) cy(g, cord, 0.0022, 0.0022, 0.045, x + s * 0.016, y + R + 0.003, 0.010, 0, s * 0.5, LZ, 8); }
+    },
+    // folded in eight: a heavy grey blanket with two woven stripes and a whipped edge
+    blanket: function (g) {
+      const W = 0.420, D = 0.330, wool = S(0x8a8478), stripe = S(0x9a2f2a), cream = S(0xe6dcc4), edge = S(0x3a3a40);
+      for (let k = 0; k < 4; k++) { const y = 0.0140 + k * 0.0265, w = W - k * 0.004, d = D - (k % 2) * 0.006;
+        bx(g, wool, w, 0.0250, d, 0, y, 0); cy(g, wool, 0.0125, 0.0125, w, 0, y, d / 2, 0, 0, LZ, 12);
+        for (const [x, c, ww] of [[-0.130, stripe, 0.030], [-0.095, cream, 0.012], [0.095, cream, 0.012], [0.130, stripe, 0.030]]) { cy(g, c, 0.0131, 0.0131, ww, x, y, d / 2, 0, 0, LZ, 12); if (k === 3) bx(g, c, ww, 0.0012, d, x, y + 0.0128, 0); } }
+      for (let i = 0; i < 30; i++) for (const s of [-1, 1]) bx(g, edge, 0.0040, 0.0040, 0.0050, s * (W / 2 - 0.008), 0.1070, -D / 2 + 0.008 + i * 0.0110, 0, s * 0.5, 0);
+    },
+    // three metres of printed cotton, folded: a broad border and a field of spots
+    printcloth: function (g) {
+      const W = 0.300, D = 0.220, A = S(0xd2502a), B = S(0xf2c23a), C = S(0x1f3f6a), white = S(0xf6f0e0);
+      for (let k = 0; k < 6; k++) { const y = 0.0050 + k * 0.0090, c = k % 2 ? B : A, w = W - (k % 3) * 0.003; bx(g, c, w, 0.0082, D, 0, y, 0); cy(g, c, 0.0041, 0.0041, w, 0, y, D / 2, 0, 0, LZ, 8); }
+      const y = 0.0545; bx(g, A, W, 0.0040, D, 0, y, 0); for (const s of [-1, 1]) { bx(g, C, W, 0.0014, 0.026, 0, y + 0.0022, s * (D / 2 - 0.018)); for (let i = 0; i < 11; i++) cy(g, B, 0.0075, 0.0075, 0.0012, -W / 2 + 0.018 + i * 0.0264, y + 0.0032, s * (D / 2 - 0.018), 0, 0, 0, 10); }
+      for (let i = 0; i < 7; i++) for (let j = 0; j < 4; j++) { const x = -0.123 + i * 0.041, z = -0.058 + j * 0.0387; cy(g, white, 0.0115, 0.0115, 0.0010, x, y + 0.0022, z, 0, 0, 0, 12); cy(g, C, 0.0065, 0.0065, 0.0012, x, y + 0.0028, z, 0, 0, 0, 10); }
+      bx(g, white, 0.050, 0.0006, 0.032, 0.112, y + 0.0040, 0.080, 0, 0.2, 0); bx(g, C, 0.030, 0.0008, 0.0040, 0.112, y + 0.0044, 0.080, 0, 0.2, 0);
+    },
+
     // The last resort, and still a real object: a wrapped, twined parcel.
     parcel: function (g, C) {
       bx(g, C.mA, 0.140, 0.100, 0.112, 0, 0.050, 0);

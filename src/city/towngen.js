@@ -1551,7 +1551,9 @@
                  store for every lot of the trade). A shell too small for the
                  room keeps the plain counter. */
               let roomPlan = null;
-              if (PLANNED_TRADES[sk] && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              // (a hatter's or a bootmaker's goods are not the outfitter's racks: city/trades.js `shelved`)
+              const trade = CBZ.shopTradeOf ? CBZ.shopTradeOf(sk, pick.name) : null;
+              if (PLANNED_TRADES[sk] && !(trade && trade.shelved) && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
                 if (sk === "security") { b.secVariant = secVariant(pick.name); bb.secVariant = b.secVariant; }
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }

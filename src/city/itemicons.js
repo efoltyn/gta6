@@ -1091,7 +1091,7 @@
     carrot: [0xe07a24, 0x4f8f38, 0x8a4410], corn: [0xf2c838, 0x7fae4c, 0x8a6a14], tomato: [0xcf3226, 0x4a7f34, 0x7a1c14], honey: [0xd98a1c, 0xf4ead0, 0x7a4a0c],
     lifejacket: [0xe8621c, 0x1c1d20, 0x8a3a10], lantern: [0xb52c24, 0xf4e6b4, 0x5a1612], gloves: [0xc9964c, 0x4a6a86, 0x6a4a20], flowers: [0xe0455c, 0x4f8a3c, 0x7a2030],
     handcuffs: [0xb8c0c8, 0x868e98, 0x5a626a], deadbolt: [0xcaa04a, 0xc0c6cc, 0x7a5c20], hay: [0xd2b04e, 0xd2642a, 0x7a6424], steeldoor: [0x7f8a94, 0xc4cbd2, 0x3f4850],
-    zipties: [0x3a3f46, 0xe8b02c, 0x1f2226], towel: [0x2a7fa8, 0xf4efe2, 0x174860], shampoo: [0x1f8a8a, 0xf4f6f4, 0x0f4a4c], sunscreen: [0xf0922a, 0x1f6fa8, 0x8a5012],
+    zipties: [0x3a3f46, 0xe8b02c, 0x1f2226], towel: [0x2a7fa8, 0xf4efe2, 0x174860], tea: [0x9a4a1c, 0xf4f1e8, 0x5a2a10], carpet: [0x8a2a24, 0xe8d4a4, 0x4a1614], blanket: [0x8a8478, 0x9a2f2a, 0x4a463e], printcloth: [0xd2502a, 0xf2c23a, 0x1f3f6a], shampoo: [0x1f8a8a, 0xf4f6f4, 0x0f4a4c], sunscreen: [0xf0922a, 0x1f6fa8, 0x8a5012],
     grill: [0xdcae3a, 0xf6dd8c, 0x8a6a16], belt: [0x4a2f1c, 0xc4cbd2, 0x24160d], chaps: [0x5a3a22, 0xc4cbd2, 0x2c1c10], boots: [0x4a2f1c, 0x6b4526, 0x24160d],
     waistcoat: [0x8a7550, 0x2a1f16, 0x463a26], bandana: [0xa5242c, 0xf2ead8, 0x541216], westshirt: [0x4a6d96, 0xe9dcc0, 0x24384e],
   };
@@ -1187,7 +1187,7 @@
     gelato: "meal", fondue: "meal", pancakes: "meal", supper: "meal", cheese: "bread", carrot: "produce", corn: "produce", tomato: "produce",
     eggs: "bread", honey: "can", crab: "fish", prawns: "fish", steak: "fillet", sausages: "meat",
     comb: "tool", pomade: "can", shampoo: "drink", film: "pill", frame: "laptop", lifejacket: "armor", compass: "watch", binoculars: "glasses",
-    lantern: "can", gloves: "wallet", feedsack: "pouch", headset: "phone", sunscreen: "drink", boardwax: "pill", towel: "bandage", perfume: "drink",
+    lantern: "can", gloves: "wallet", feedsack: "pouch", headset: "phone", sunscreen: "drink", boardwax: "pill", towel: "bandage", tea: "drink", carpet: "bandage", blanket: "bandage", printcloth: "bandage", perfume: "drink",
     hemprope: "pelt", zipties: "tool", handcuffs: "ring", flowers: "produce", deadbolt: "key", hay: "bread", oats: "pouch", sugarcube: "pill",
     brush: "tool", boots: "shoes", belt: "chain", chaps: "bottom", waistcoat: "top", bandana: "top", westshirt: "top", steeldoor: "scrap", grill: "tooth",
   };
@@ -1773,6 +1773,8 @@
     // an animal's food is the ANIMAL'S — a dog treat is a thing you give, not
     // a snack you eat, so this outranks the heal it also carries.
     if (row.dogfeed) return { id: "feed", label: "Feed", hint: "to an animal" };
+    if (row.opens) return { id: "open", label: "Open", hint: row.opens[1] + " " + row.opens[0].toLowerCase() + "s" };
+    if (row.map && CBZ.fullMap && CBZ.fullMap.open) return { id: "map", label: "Unfold", hint: "the map" };
     if (row.heal) return { id: "eat", label: row.boost || row.drink ? "Drink" : "Eat", hint: "+" + Math.round(row.heal) + " food" };
     if (row.gun) return { id: "equip", label: "Equip", hint: "sidearm" };
     if (row.melee) return { id: "equip", label: "Equip", hint: "melee" };
@@ -1786,7 +1788,7 @@
     if (row.rounds) return { id: "ammo", label: "Load", hint: "+" + row.rounds + " rounds" };
     if (row.missiles) return { id: "ammo", label: "Rearm", hint: "+" + row.missiles + " missiles" };
     if (row.ordnance) return { id: "arm", label: "Arm", hint: "aircraft ordnance" };
-    if (row.tag === "wearable" || row.tag === "clothing" || row.tag === "jewelry") {
+    if (row.tag === "wearable" || row.tag === "clothing" || row.tag === "jewelry" || row.tag === "western" && row.visualId) {
       return { id: "wear", label: "Wear", hint: (row.slot || "fit") + (row.drip ? " · +" + row.drip + " drip" : "") };
     }
     if (row.tag === "drug") return { id: "deal", label: "Deal", hint: "sell to a dealer" };
@@ -1837,6 +1839,15 @@
     switch (v.id) {
       case "eat":
         return CBZ.cityEat ? !!CBZ.cityEat(name) : false;
+      case "open":
+        if (!E.take(name, 1)) return false;
+        E.add(row.opens[0], row.opens[1]);
+        if (CBZ.sfx) CBZ.sfx("pickup");
+        if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+        return true;
+      case "map":
+        CBZ.fullMap.open();
+        return true;
       case "equip":
         if (CBZ.cityGiveWeapon) { CBZ.cityGiveWeapon(name); return true; }
         return false;

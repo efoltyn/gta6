@@ -72,6 +72,7 @@
     // food at heal + ~0.4x heal in hp); a carried meal pays a quarter of it.
     const P = CBZ.player;
     if (P && m.hp > 0 && P.maxHp) P.hp = Math.min(P.maxHp, (P.hp || 0) + m.hp);
+    if (m.booze && CBZ.cityDrink) CBZ.cityDrink(m.booze);      // (city/drinking.js)
     if (m.boost) CBZ.player._boost = 12;       // energy drink = temporary stamina/regen
     sfx("pickup", 0.45);
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
@@ -218,15 +219,15 @@
     const econ = CBZ.cityEcon; if (!econ) return false;
     const it = econ.ITEMS[name];
     if (!it || !it.heal || !econ.has(name)) return false;
-    if ((g.hunger || 0) >= 100 && !it.boost) return false;   // full: the food stays in your pocket
+    if ((g.hunger || 0) >= 100 && !it.boost && !it.booze) return false;   // full: the food stays in your pocket
     if (!econ.take(name, 1)) return false;
 
     const heal = it.heal;
     const hp = Math.max(0, Math.round(heal * 0.25));
-    const drink = !!(it.boost || /soda|drink|water|juice|beer|coffee|hooch/i.test(name));
+    const drink = !!(it.boost || it.drink || /soda|drink|water|juice|beer|coffee|hooch/i.test(name));
 
     if (meal) { finishMeal(); }                 // never drop a paid-for meal
-    meal = { name, heal, hp, boost: !!it.boost, drink, t: 0, dur: chewTime(heal), given: 0, bites: 0 };
+    meal = { name, heal, hp, boost: !!it.boost, booze: it.booze || 0, drink, t: 0, dur: chewTime(heal), given: 0, bites: 0 };
     sfx(drink ? "water" : "pickup", drink ? 0.3 : 0.5);   // unwrap / uncap — the first beat
     if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     return true;
