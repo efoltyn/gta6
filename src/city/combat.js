@@ -365,9 +365,10 @@
       onLand: function (res) { landCity(res, scaledDmg, tier, kind); },
       onBlocked: function (res) { blockedCity(res, scaledDmg, kind); },
       onBeat: special ? function () { landSpecial(special, scaledDmg, tier); } : null,
+      onWorld: spec && spec.shield ? function () { swingAtWorld(true); } : null,
     });
     if (!S) return null;
-    if (CBZ.fpsPunchAnim) CBZ.fpsPunchAnim();   // the first-person fist runs the same beat off the rig's clock
+    if (CBZ.fpsPunchAnim && !(spec && spec.shield)) CBZ.fpsPunchAnim();   // the first-person fist runs the same beat off the rig's clock
     const T = S.aimT;
     if (T && !heavy && isTough(T) && !(T._broken > 0) && !(T.ko > 0) && !(T.hp <= (T.maxHp || 100) * 0.3) &&
         !(CBZ.body && CBZ.body.busy && CBZ.body.busy(T))) {
@@ -438,6 +439,7 @@
   // rebound comes back up your arm
   function blockedCity(res, dmg, kind) {
     const t = res.target;
+    if (res.shield) { if (CBZ.shake) CBZ.shake(0.14); lastTarget = t; const pa0 = CBZ.city && CBZ.city.playerActor; if (pa0 && t && !t.dead && t.kind !== "cop" && CBZ.cityStruck) CBZ.cityStruck(pa0, t, false); return; }
     if (!t || t.dead || g.mode !== "city") return;
     dmg *= CBZ.careerBuild?.stats().strength || 1;
     if (t.meleeHit) t.meleeHit(res, dmg * res.dmgMul, "blocked");
@@ -805,8 +807,18 @@
   }
 
   // ---- LIGHT attack: chains jab → cross → hook (3rd = finisher) -----------
+  /* THE SHIELD'S BLOWS (systems/melee.js picks which). No finisher and no kneeling on a man behind one: a door,
+     whoever is before it, or the glass there. */
+  function bash(spec) {
+    if (!aimTarget(2.4, 0.3) && CBZ.doorStrike?.()) return true;
+    markFighting(); combo = 0; comboT = 0;
+    const base = 16 * (spec.kind === "shieldCharge" || spec.kind === "shieldDrop" ? 1.7 : spec.heavy ? 1.6 : spec.kind === "shieldEdge" ? 1.25 : 1.0);
+    if (!swing(spec.kind, spec.heavy ? "heavy" : "light", Math.round(base), spec)) return false;
+    spend(spec.kind === "shieldCharge" ? 14 : spec.heavy ? 10 : 6); return true;
+  }
   function lightAttack(spec) {
     if (pBrokenT > 0 || staggerT > 0) return false;
+    if (spec && spec.shield) return bash(spec);
     // on top of him already: the next blow goes into him
     if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn)) return true;
     const fin = finisherTarget();
@@ -833,6 +845,8 @@
   // ---- HEAVY attack: slow, costly, staggers/knocks down -------------------
   function heavyAttack(spec) {
     if (pBrokenT > 0 || staggerT > 0) return false;
+    if (!spec && CBZ.riotShield && CBZ.riotShield.held(P)) spec = { kind: "shieldFace", heavy: true, shield: true, lunge: 1 };
+    if (spec && spec.shield) return bash(spec);
     if (P._gnpOn && !P._gnpOn.dead && groundPound(P._gnpOn, "gnpElbow")) return true;
     const fin = finisherTarget();
     if (fin) {

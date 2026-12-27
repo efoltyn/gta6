@@ -94,6 +94,8 @@
   /* THE MAN AT YOUR FEET. A swing with nobody standing in front of you and a
      body on the floor right there goes into the body: a kick, or the blade
      driven down. Standing men in front always win the swing. */
+  const floorBody = (out) => { const a = floorTarget(); if (a) out.push(a); };
+  const bashGlass = () => { const p = CBZ.player.pos, y = cameraFacingYaw(); if (CBZ.cityShatterRay) CBZ.cityShatterRay(p.x, (p.y || 0) + 1.3, p.z, Math.sin(y), 0, Math.cos(y), 1.9, true, { directPlayer: true, back: 0.45 }); };
   function floorTarget() {
     const P = CBZ.player, ch = CBZ.playerChar;
     if (!P || !ch) return null;
@@ -226,7 +228,7 @@
   // what each blow is worth over a jab, before where it lands (a kick has
   // the leg behind it; a knee is the hardest thing you can throw inside)
   const KIND_DMG = { cross: 1.16, hook: 1.25, upper: 1.25, body: 1.1, bodyStraight: 1.05, overhand: 1.4,
-    elbow: 1.3, knee: 1.45, headbutt: 1.3, kick: 1.25, lowKick: 1.1, roundKick: 1.6 };
+    elbow: 1.3, knee: 1.45, headbutt: 1.3, shieldFace: 1.2, shieldEdge: 1.4, shieldSweep: 1.25, shieldCharge: 1.6, shieldDrop: 1.6, kick: 1.25, lowKick: 1.1, roundKick: 1.6 };
   // the strike's name in vitals' vocabulary (how much daze it carries)
   const BLUNT_W = { elbow: "elbow", headbutt: "headbutt", knee: "knee", kick: "kick", roundKick: "kick", lowKick: "kick" };
   function punch(actor, opts) {
@@ -236,7 +238,8 @@
     // a named man on the floor, or nobody standing in front and a body at your feet
     // already on top of him: every press is the next blow on him
     const onHim = CBZ.player._gnpOn && floored(CBZ.player._gnpOn) && !CBZ.player._gnpOn.escaped ? CBZ.player._gnpOn : null;
-    const low = onHim || (actor ? (floored(actor) && actor.group && !actor.escaped ? actor : null) : floorTarget());
+    const bash = !!(opts && opts.shield);
+    const low = bash ? null : onHim || (actor ? (floored(actor) && actor.group && !actor.escaped ? actor : null) : floorTarget());
     if (CBZ.prisonStory && CBZ.prisonStory.custody()) return { ok: false, msg: "" };      // (an officer has him by the arm)
     if (low) return groundBlow(low, !!(opts && opts.blade) && shankOn(), opts && opts.floorKick);
     const hasTarget = punchable(actor);
@@ -251,7 +254,7 @@
        you cannot throw them back to back. */
     const cuffs = !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on());
     if (cuffs && CBZ.now - lastPunch < 900) return { ok: false, msg: "" };
-    const blade = !cuffs && !!(opts && opts.blade) && shankOn();
+    const blade = !cuffs && !bash && !!(opts && opts.blade) && shankOn();
     const spec = blade ? bladeSpec() : null;
 
     const next = cuffs ? 1 : CBZ.now - lastPunch < 980 ? combo + 1 : 1;
@@ -293,7 +296,7 @@
     const S = V.strike(playerActor(), hasTarget ? actor : null, {
       kind, heavy, arm: blade ? "r" : (picked && opts.arm) || undefined, speed: cuffs ? 0.8 : undefined,
       weapon: blade ? BLADE_W : null,
-      candidates: hasTarget ? null : candidates,
+      candidates: hasTarget ? null : candidates, floor: bash ? floorBody : null, onWorld: bash ? bashGlass : null,
       faceYaw: lookYaw,
       maxLunge,
       onLand: function (res) { landPunch(res, attack); if (butt) hurtSelf(); },

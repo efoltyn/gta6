@@ -9567,6 +9567,7 @@
     if (ch._jyD) { ch.body.rotation.y -= ch._jyD; ch._jyD = 0; }
     if (ch._hg) holdLegOff(ch);
     if (ch._sy) CBZ.sayHand.off(ch);
+    if (ch._rsLean) CBZ.riotShield.before(ch);
     ch._ikUsed = false;
     if (ch.feet) for (let i = 0; i < 2; i++) {
       const foot = i ? ch.feet.rl : ch.feet.ll;
@@ -9584,6 +9585,7 @@
     animCharBody(ch, speed, dt);
     if (easing) armsEase(ch, dt);
     if (ch._carry || ch._carryHome) CBZ.carry.arms(ch, dt, speed);                              // (what he has in his hands: entities/carry.js)
+    if (ch._rsh) CBZ.riotShield.arms(ch, dt, speed); else if (ch._rsHome) CBZ.riotShield.homeward(ch, dt);      // (the riot shield on his left arm: entities/shieldarm.js)
     /* THE PELVIS TURNS AGAINST THE CHEST. The pelvis, chest, arms and neck
        are one rigid block (`body`), so the stride's counter-rotation turned
        the hips WITH the shoulders: the hip on the side of the leading leg

@@ -151,6 +151,13 @@
     // the body under a rifle used as a weapon (entities/riflefight.js has the gun
     // and both arms): the long point off the back leg, the butt stroke off the
     // hips, both ends driven down into a man on the ground
+    /* WITH A RIOT SHIELD (entities/shieldarm.js moves the arm and the sheet, this the body behind it): its face
+       into him, its upper edge up into his face, swept back across him, at a run, its lower edge down on a man on the ground. */
+    shieldFace:   { dur: 0.58, hand: "lead", path: "shield", level: "body", hip: 0.34, wind: 0.22, fwd: 0.22, lean: 0.22, pro: 0.10, roll: 0, heel: 1 },
+    shieldEdge:   { dur: 0.56, hand: "lead", path: "shield", level: "head", hip: 0.46, wind: 0.14, fwd: 0.15, lean: 0.04, pro: 0.10, roll: 0, dip: 0.12, heel: 1 },
+    shieldSweep:  { dur: 0.64, hand: "lead", path: "shield", level: "body", hip: -0.62, wind: -0.34, fwd: 0.10, lean: 0.08, pro: 0.06, roll: 0 },
+    shieldCharge: { dur: 0.66, hand: "lead", path: "shield", level: "body", hip: 0.42, wind: 0.10, fwd: 0.26, lean: 0.34, pro: 0.12, roll: 0, heel: 1 },
+    shieldDrop:   { dur: 0.70, hand: "lead", path: "shield", level: "floor", hip: 0.06, wind: 0.04, fwd: 0.12, lean: 0.46, pro: 0.02, roll: 0, dip: 0.30 },
     rifleThrust:  { dur: 0.66, hand: "rear", path: "straight", level: "body", hip: 0.62, wind: 0.24, fwd: 0.26, lean: 0.20, pro: 0.10, roll: 0, heel: 1 },
     rifleButt:    { dur: 0.72, hand: "rear", path: "straight", level: "head", hip: 0.95, wind: 0.38, fwd: 0.18, lean: 0.06, pro: 0.08, roll: 0, heel: 1 },
     rifleDown:    { dur: 0.74, hand: "rear", path: "straight", level: "body", hip: 0.10, wind: 0.05, fwd: 0.12, lean: 0.34, pro: 0.06, roll: 0, dip: 0.14 },
@@ -3296,6 +3303,7 @@
       return at(low, out);
     }
     const k = kindKey(kind);
+    if (KIND[k].path === "shield" && ch._rsh) { const K = ch._rsh.K; out.set(k === "shieldSweep" ? -K.w * 0.42 : 0, k === "shieldEdge" ? K.h * 0.47 : k === "shieldDrop" ? -K.h * 0.48 : 0.06, 0.01); return at(ch._rsh.obj, out); }
     if (k === "headbutt") { out.set(0, 0.08 * D.hs, 0.5 * D.hs); return at(ch.head, out); }
     if (k === "elbow" || k === "gnpElbow") {
       out.set(0, 0.02, -0.08);

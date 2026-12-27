@@ -288,6 +288,7 @@
     bat: [{ k: ["bat"], w: 1 }, { k: ["bat", "kick"], w: 0.3 }],
     knife: [{ k: ["slash"], w: 1 }, { k: ["stab"], w: 0.8 }, { k: ["slash", "stab"], w: 0.6 }],
     rifle: [{ k: ["butt"], w: 1 }, { k: ["butt", "kick"], w: 0.4 }],
+    shield: [{ k: ["shieldFace"], w: 1 }, { k: ["shieldFace", "shieldEdge"], w: 0.8 }, { k: ["shieldEdge", "shieldSweep"], w: 0.5 }, { k: ["shieldSweep", "shieldFace"], w: 0.4 }],
   };
   function weaponClass(w) {
     if (!w) return null;
@@ -298,7 +299,7 @@
     return "bat";
   }
   const COST = { jab: 0.05, cross: 0.08, body: 0.08, bodyStraight: 0.07, hook: 0.09, upper: 0.09, overhand: 0.12,
-    elbow: 0.07, knee: 0.09, kick: 0.11, lowKick: 0.10, roundKick: 0.15, headbutt: 0.08, bat: 0.13, slash: 0.06, stab: 0.07, butt: 0.10 };
+    elbow: 0.07, knee: 0.09, shieldFace: 0.11, shieldEdge: 0.10, shieldSweep: 0.10, kick: 0.11, lowKick: 0.10, roundKick: 0.15, headbutt: 0.08, bat: 0.13, slash: 0.06, stab: 0.07, butt: 0.10 };
   const WINDOW = 2.0, MAXN = 4;
 
   function Fighter(a, o) {
@@ -539,8 +540,8 @@
 
     // ---- OFFENCE
     const rJab = reach("jab", a), rClose = reach("upper", a) + 0.15, rKick = reach("kick", a) + 0.55;
-    const wcls = weaponClass(this.weapon);
-    const rWeap = wcls === "bat" ? reach("bat", a, this.weapon) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a, this.weapon) : rJab;
+    const wcls = shielded(this.a) ? "shield" : weaponClass(this.weapon);
+    const rWeap = wcls === "bat" ? reach("bat", a, this.weapon) : wcls === "rifle" ? reach("butt", a) : wcls === "knife" ? reach("slash", a, this.weapon) : wcls === "shield" ? reach("shieldFace", a) : rJab;
     const near0 = dist - this.lean;
     const rWant = shiv ? 1.75 : wcls ? rWeap - 0.1 : this.style === "kicker" ? rJab + 0.4 : this.style === "brawler" ? rJab - 0.15 : rJab;
     if (this.role !== "in" && !many) {
@@ -1161,13 +1162,23 @@
   const _pk = { verb: "strike", kind: "jab", heavy: false, arm: null, lunge: null };
   const BUTT_D = 1.0;          // m centre to centre: inside this a cuffed man headbutts
   M.BUTT_D = BUTT_D;
+  const SHIELD_SEQ = ["shieldFace", "shieldEdge", "shieldSweep"];
+  const shielded = (a) => !!(CBZ.riotShield && CBZ.riotShield.held(a));
   M.pick = function (c) {
     const P = _pk;
-    P.verb = "strike"; P.heavy = false; P.arm = null; P.lunge = null;
+    P.verb = "strike"; P.heavy = false; P.arm = null; P.lunge = null; P.shield = false;
     const power = c.mode === "power";
     // hands behind the back: a man chest to chest gets the forehead, further
     // out the foot is all there is
     if (c.cuffed) { P.kind = (c.dist != null ? c.dist : 99) < BUTT_D ? "headbutt" : "kick"; P.heavy = P.kind === "headbutt"; return P; }
+    /* A RIOT SHIELD ON HIS ARM: the button is the bash. Its face, its upper edge, swept back, and round again; at a run
+       the charge; its lower edge on a man on the ground; let go after a hold, its face with everything behind it. */
+    if (c.shield && !(c.back > 0.5)) {
+      P.shield = true; P.lunge = 1; P.heavy = power;
+      P.kind = c.down ? "shieldDrop" : c.sprint && c.fwd > 0.5 ? "shieldCharge" : power ? "shieldFace" : SHIELD_SEQ[Math.max(0, (c.n || 1) - 1) % 3];
+      if (c.down || P.kind === "shieldCharge") P.heavy = true;
+      return P;
+    }
     // a man on the floor: the mount and its blows, or, with the stick pulled
     // back (the kick's direction standing, too), the boot from your feet:
     // a soccer kick on the tap, the stomp on the power release
@@ -1236,7 +1247,7 @@
     const mv = M.playerMove();
     const c = _ctx;
     c.mode = mode; c.fwd = mv.fwd; c.side = mv.side; c.back = mv.back; c.sprint = mv.sprint;
-    c.dist = 99; c.down = false; c.weapon = null; c.cuffed = false;
+    c.dist = 99; c.down = false; c.weapon = null; c.cuffed = false; c.shield = shielded(CBZ.player);
     c.n = PC.n;
     if (ad && ad.context) { try { ad.context(c); } catch (e) { /* the game's own */ } }
     return c;
@@ -1261,6 +1272,13 @@
     if (!S) return false;
     buttAt = t;
     return true;
+  };
+  /* THE BASH WITH A PISTOL IN THE OTHER HAND: the fire button is the pistol's, so this has its own (systems/shieldhand.js). */
+  M.bash = function () {
+    const ad = ADAPT[CBZ.game && CBZ.game.mode] || ADAPT["*"], t = wallS();
+    if (!ad || !shielded(CBZ.player) || CBZ.game.state !== "playing" || CBZ.player.dead || CBZ.player.driving) return false;
+    PC.n = t - PC.lastT < 1.2 ? PC.n + 1 : 1; PC.lastT = t; const c = ctxNow(ad, "tap"); c.back = 0; let ok = false;
+    try { ok = !!ad.strike(M.pick(c), c); } catch (e) { ok = false; } if (!ok) PC.n = Math.max(0, PC.n - 1); return ok;
   };
   M.trigger = function (down) {
     if (down && M.butt()) return true;
@@ -1333,7 +1351,7 @@
     const fill = function (mode) {
       const c = st.c;
       c.mode = mode; c.fwd = input.fwd || 0; c.side = input.side || 0; c.back = input.back || 0; c.sprint = !!input.sprint;
-      c.weapon = o.weapon || null; c.cuffed = false; c.n = st.n;
+      c.weapon = o.weapon || null; c.cuffed = false; c.n = st.n; c.shield = shielded(actor);
       const f = frontOf(actor, B, o.candidates);
       c.dist = f ? f.d : 99; c.down = !!(f && f.down); c.who = f ? f.a : null;
       return c;

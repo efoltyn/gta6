@@ -726,7 +726,7 @@
          rolled forward (prot), and the attempt that leaves the least arm
          inside the body and the support hand on the gun wins. Solved once per body + gun +
          pitch level, so the search costs nothing per frame. */
-      const inb0 = long ? (low0 && LW.inb != null ? LW.inb : pocket[0]) : 0.10;
+      const inb0 = long ? (low0 && LW.inb != null ? LW.inb : pocket[0]) : CBZ.riotShield && CBZ.riotShield.held(ch) ? -0.11 : 0.10;
       const inBody = function () {
         // (a one-handed gun's off arm is not this solve's: it goes back after)
         const ar = CBZ.charArmTo.armPen ? Math.max(spec.sup ? CBZ.charArmTo.armPen(ch, "l") : 0, CBZ.charArmTo.armPen(ch, "r")) : 0;
@@ -766,7 +766,7 @@
             : [inb0, inb0 - 0.07, POCKET_IN, 0.07, 0, -0.07, inb0 + 0.08, inb0 + 0.16, inb0 + 0.24]],
         ] : [
           ["fwd", [0, -0.03, -0.06, 0.02]],
-          ["inb", [0.10, 0.04, 0.16, 0.22, 0]],
+          ["inb", inb0 < 0 ? [inb0, inb0 - 0.05, inb0 + 0.05] : [0.10, 0.04, 0.16, 0.22, 0]],
           ["lift", [0, 0.04, 0.08, -0.04]],
         ];
         AX.push(["prot", [0, 0.05, 0.10]]);
@@ -864,6 +864,8 @@
        pose); false seats only the gun in the right fist (the gun is out but
        the arms belong to someone else this frame). */
     const READY = new Map();
+    // the body as he wears it; with a riot shield on his other arm a pistol goes out past its edge
+    const wornId = (ch) => ((CBZ.charArmTo && CBZ.charArmTo.bodyVolume && CBZ.charArmTo.bodyVolume(ch)) || { id: 0 }).id + (CBZ.riotShield && CBZ.riotShield.held(ch) ? 0.5 : 0);
     const r4 = (v) => Math.round(v * 1e4);
     function readyKey(ch, prop, hr) {
       const ra = ch.parts.ra, la = ch.parts.la, fit = hr.userData.fit, P = ch.profile || {};
@@ -873,7 +875,7 @@
         r4(P.torsoD || 0), r4(P.torsoW || 0), r4(P.waistD || 0),
         rh ? r4(rh.position.y) + ":" + r4(rh.position.z) : "", tw ? r4(tw.position.x) + ":" + r4(tw.position.y) + ":" + r4(tw.position.z) : "",
         // the body AS WORN: a plate carrier changes the answer
-        CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : ""].join("|");
+        wornId(ch)].join("|");
     }
     /* ONE HOLD A FRAME. A squad that draws, or a street that starts shooting, asked for
        four and five of these in the same step: 12 to 26 ms, felt as a hitch (phone
@@ -1127,7 +1129,7 @@
         hl.quaternion.copy(A.hlQ); if (k) hl.quaternion.slerp(B.hlQ, k);
         hl.position.copy(A.hlP); if (k) hl.position.lerp(B.hlP, k);
         last.supBend = A.supBend; last.supGap = A.supGap; last.slide = A.slide;
-      } else if (ch.setHandPose) ch.setHandPose("l", "relaxed");     // one-handed: the off hand is free
+      } else if (ch.setHandPose && !(CBZ.riotShield && CBZ.riotShield.held(ch))) ch.setHandPose("l", "relaxed");     // one-handed: the off hand is free
       // the solve's body yaw is part of the answer (0 for a pistol): a gait's
       // counter-rotation left in would turn the chest under solved arms
       // (lying, the turn that is about his spine standing is about his front: see lieK)
@@ -1140,6 +1142,7 @@
       if (d > 0) { ch.body.rotation.z += (blade - ch.body.rotation.z) * d; levelGun(ch, prop, d, A.hasSupport && (!k || B.hasSupport)); }
       kick(ch, prop, hr, A.hasSupport);
       if (A.hasSupport) pump(ch, prop);
+      else if (ch._rsh) CBZ.riotShield.again(ch);              // (the trunk has just been turned under his other arm)
     }
     /* TWO LEVELS, TWO ELBOWS. The AK at 29 and at 31 degrees up are two good holds of the same grip with the firing
        elbow in two places; an arm half way between two such arms ends nowhere near either fist, and the rifle went 19 cm
@@ -1163,7 +1166,7 @@
       if (!readyOk(ch, prop)) return false;
       const hr = handOf(ch, 1);
       let C = prop.userData._ready;
-      const vid = CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : 0;
+      const vid = wornId(ch);
       if (!C || prop.userData._readyCh !== ch || C.s !== hr.userData.fit.s || prop.userData._readyVol !== vid) {
         // The answer depends on the body's arm geometry and the gun, not on
         // who the body is: every cop of one build with one pistol shares it,
@@ -1179,7 +1182,7 @@
       applyReady(ch, prop, C, null, 0, arms);
       // a rifle at the shoulder: the legs walk soft and level under it
       // (entities/gait.js reads this; it lapses 0.3 s after the last aim)
-      if (arms) ch._aimHold = 0.3;
+      if (arms) { ch._aimHold = 0.3; if (ch._rsh) ch._rsh.gunT = ch._rsh.t; }
       return true;
     }
     /* The ready pose PITCHED onto a target above or below (city/combat.js NPC
@@ -1195,7 +1198,7 @@
       if (!readyOk(ch, prop)) return false;
       const hr = handOf(ch, 1);
       let C = prop.userData._low;
-      const vid = CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : 0;
+      const vid = wornId(ch);
       const mode = ch.crouch ? "lowc" : "low";
       if (!C || prop.userData._lowCh !== ch || C.s !== hr.userData.fit.s || prop.userData._lowVol !== vid || prop.userData._lowMode !== mode) {
         C = holdFor(ch, prop, specOf(prop), hr, 0, true, mode, C && prop.userData._lowCh === ch && prop.userData._lowMode === mode ? C : null);
@@ -1213,7 +1216,7 @@
     function carry(ch, prop, mode) {
       if (!CARRY_MODES[mode] || !readyOk(ch, prop)) return false;
       const hr = handOf(ch, 1);
-      const vid = CBZ.charArmTo && CBZ.charArmTo.bodyVolume ? (CBZ.charArmTo.bodyVolume(ch) || {}).id : 0;
+      const vid = wornId(ch);
       const M = prop.userData._carry || (prop.userData._carry = {});
       let C = M[mode];
       if (!C || M._ch !== ch || C.s !== hr.userData.fit.s || M._vol !== vid) {

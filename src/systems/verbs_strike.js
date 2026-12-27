@@ -165,6 +165,8 @@
     // with a weapon in the hand the reach is the weapon's (the contact point
     // is carried out along the forearm by weapon.len, see WEAPON below)
     bat: 1.70, slash: 1.30, butt: 1.40,
+    // behind a riot shield: to its face, its edge
+    shieldFace: 0.98, shieldEdge: 1.0, shieldSweep: 1.05, shieldCharge: 1.15, shieldDrop: 0.95,
   };
   // ...without the weapon, for what is swung and what is put in him
   const ARMS = { bat: 1.18, slash: 1.10, stab: 0.86 };
@@ -173,7 +175,10 @@
     elbow: 0.80, headbutt: 0.85, stab: 0.55, shove: 0.55, front: 0.72, round: 0.95, low: 0.62, knee: 0.88,
     gnp: 0.62, gnpElbow: 0.86, hammer: 0.72, stomp: 0.95, soccer: 0.85,
     bat: 1.0, slash: 0.42, butt: 0.85,
+    shieldFace: 0.80, shieldEdge: 0.86, shieldSweep: 0.78, shieldCharge: 1.0, shieldDrop: 0.95,
   };
+  const isShield = (k) => k === "shieldFace" || k === "shieldEdge" || k === "shieldSweep" || k === "shieldCharge" || k === "shieldDrop";
+  const shieldOf = (ch) => (ch && ch._rsh && CBZ.riotShield ? CBZ.riotShield.held(ch) : null);
   // the nearest a straight is thrown from (m, two adults): inside it he gives ground first
   // (the bent-arm blows have one too: two trunks and a folded arm do not fit in less. A hook thrown
   // from 46 cm put the upper arm 14 cm through the other man's guard)
@@ -408,6 +413,7 @@
     const Ba = bod(att);
     if (!Ba || !MP || Ba.dead() || Ba.down()) return null;
     const ch = Ba.ch;
+    if (isShield(kind) && !shieldOf(ch)) kind = "cross";
     // one blow at a time: the next in a combination starts once the last is past its impact
     const prev = strikeOf(att);
     if (prev) {
@@ -450,10 +456,10 @@
     S.on = true; S.id = ++serial;
     S.att = att; S.tgt = tgt || null; S.Ba = Ba; S.kind = kind; S.kick = kick;
     S.heavy = !!opts.heavy; S.weapon = opts.weapon || null; S.opts = opts;
-    S.wrow = weaponRow(S.weapon);
+    S.wrow = isShield(kind) ? null : weaponRow(S.weapon); S.sheet = null; S.met = null;
     S.level = MP.levelOf(kind);
     // (what is held is in the right hand, whichever way round he stands)
-    S.arm = opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : S.weapon ? "r" : MP.armFor(ch, kind)) : "r");
+    S.arm = isShield(kind) ? "l" : opts.arm || (ch ? (kick ? MP.legFor(ch, kind) : S.weapon ? "r" : MP.armFor(ch, kind)) : "r");
     const gas = ch ? clamp01(ch.winded || 0) : 0;
     // (no two alike: a tenth faster or slower, by the count of what he has thrown)
     const vary = Math.sin(((ch && ch._mSwingN) || 0) * 2.399 + ((ch && ch.phase) || 0) * 5.1);
@@ -472,7 +478,7 @@
     S.lunge.D = 0; S.lunge.last = 0;
     S.rng = opts.rng || Math.random;
     const res = S.res;
-    res.landed = false; res.blocked = false; res.slipped = false; res.zone = null; res.dmgMul = 1;
+    res.landed = false; res.blocked = false; res.slipped = false; res.zone = null; res.dmgMul = 1; res.shield = false;
     res.parried = false; res.guardBroken = false; res.ko = false; res.force = 0; res.counter = false; res.blind = false;
     res.reaction = "none"; res.stagger = false; res.kind = kind; res.heavy = S.heavy;
     res.weapon = S.weapon; res.attacker = att; res.target = null; res.power = S.power; res.strike = S;
@@ -490,10 +496,11 @@
       }
       if (typeof ch.setHandPose === "function" && !kick) {
         const full = handFull(ch);
-        if (kind === "shove") ch.setHandPose(full ? "l" : "both", "open");
+        if (isShield(kind)) { /* (the fist stays round its bar) */ }
+        else if (kind === "shove") ch.setHandPose(full ? "l" : "both", "open");
         else if (!full || S.arm === "l") ch.setHandPose(S.arm, S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
       }
-      if (!kick) V.armed(ch, S.weapon);
+      if (!kick && !isShield(kind)) V.armed(ch, S.weapon);
     }
     // ---- square up, and step in if he is out of reach ----
     const T = S.aimT;
@@ -554,7 +561,7 @@
              / V.groundStrike), but it still took its step to its range of
              his ROOT: a knee stepped 0.7 m in and stood the attacker's
              thigh in a kneeling man's chest. Thrown from where he stands.) */
-          let D = Bt.down() && !isFloorKick(kind) && S.level !== "ground" ? 0 : Math.max(0, Math.min(maxL, need));
+          let D = Bt.down() && !isFloorKick(kind) && S.level !== "ground" && kind !== "shieldDrop" ? 0 : Math.max(0, Math.min(maxL, need));
           // (opts.standAt: the caller has chosen the spot on the floor he throws it from: the step goes THERE)
           let lx = dx / d, lz = dz / d;
           if (opts.standAt) {
@@ -578,13 +585,13 @@
     if (!T && opts.faceYaw != null) { S.turn = 1; S.faceYaw = opts.faceYaw; }
     /* A KICK AT A THING, not at a man (opts.at: the spot on a door; opts.standAt: the
        place on the floor he kicks it from): he steps there, plants, and the sole goes to the spot. */
-    if (!T && opts.at && kick && ch && Ba.pos) {
-      ch.kickAim = opts.at;
+    if (!T && opts.at && (kick || isShield(kind)) && ch && Ba.pos) {
+      if (kick) ch.kickAim = opts.at;
       const q = opts.standAt, lx = q ? q.x - Ba.pos.x : 0, lz = q ? q.z - Ba.pos.z : 0, D = Math.min(0.8, Math.hypot(lx, lz));
       if (D > 0.05) {
         const l = Math.hypot(lx, lz), stepT = 0.22 + 0.3 * D, fs = MP.startStep(ch, 0, D / scaleOf(ch), stepT, MP.leadSide(ch) === "l" ? "L" : "R");
         S.lunge.D = D; S.lunge.dx = lx / l; S.lunge.dz = lz / l; S.lunge.last = 0;
-        fs.world = true; fs.wx = lx / l * D / scaleOf(ch); fs.wz = lz / l * D / scaleOf(ch); ch.kickT = S.dur + stepT * 0.8;
+        fs.world = true; fs.wx = lx / l * D / scaleOf(ch); fs.wz = lz / l * D / scaleOf(ch); if (kick) ch.kickT = S.dur + stepT * 0.8;
       }
     }
     live.push(S);
@@ -600,7 +607,7 @@
   };
   function pickAim(S, opts) {
     CAND.length = 0;
-    try { opts.candidates(CAND); } catch (e) { CAND.length = 0; }
+    try { opts.candidates(CAND); if (opts.floor && S.kind === "shieldDrop") opts.floor(CAND); } catch (e) { CAND.length = 0; }
     // (opts.faceYaw: where he is LOOKING, when the body has not turned there yet)
     const Ba = S.Ba, ap = Ba.pos, yaw = opts.faceYaw != null ? opts.faceYaw : Ba.yaw();
     const fx = Math.sin(yaw), fz = Math.cos(yaw);
@@ -610,7 +617,7 @@
       const c = CAND[i];
       if (!c || c === S.att) continue;
       const B = bod(c);
-      if (!B || !B.pos || B.dead() || B.down()) continue;
+      if (!B || !B.pos || B.dead() || B.down() !== (S.kind === "shieldDrop")) continue;
       const dx = B.pos.x - ap.x, dz = B.pos.z - ap.z, d = Math.hypot(dx, dz);
       if (d > range || d < 0.05) continue;
       const dot = (dx * fx + dz * fz) / d;
@@ -653,7 +660,11 @@
     res.force = F;
     const tc = condOf(c);
     if (Bt.ch) Bt.ch._mCond = tc;                                 // (his rig shows it: meleeposes.js ROCKED)
-    if (blocked) {
+    if (S.sheet) {
+      // ON HIS SHIELD: it takes the mark and the damage, his arm the push (entities/shieldarm.js)
+      const H = shieldOf(Bt.ch); res.shield = true;
+      if (H) CBZ.riotShield.hit(H, { s: S.sheet.s, y: S.sheet.y, melee: isShield(S.kind) ? "shield" : S.kick ? "kick" : S.weapon ? S.weapon.kind : "fist", force: 0.5 + 0.7 * F, dir: res.dir });
+    } else if (blocked) {
       // THE GUARD: raised in the last beat before the blow it is a PARRY (the
       // blow is turned aside and the thrower is left open); held, it takes it
       // on the forearms and pays for it; a guard with nothing left in it caves
@@ -671,15 +682,17 @@
       }
     }
     res.landed = !blocked; res.blocked = !!blocked;
-    res.dmgMul = (ZONE_MUL[zone] || 1) * (res.parried ? 0 : blocked ? 0.2 : res.guardBroken ? 0.6 : 1);
+    res.dmgMul = S.sheet ? 0 : (ZONE_MUL[zone] || 1) * (res.parried ? 0 : blocked ? 0.2 : res.guardBroken ? 0.6 : 1);
     res.stagger = !blocked && (F >= 0.72 || S.power >= 0.72) && zone !== "legs";
     if (blocked) res.reaction = "block";
     else if (S.kind === "shove") res.reaction = "stagger";
+    else if (isShield(S.kind)) res.reaction = bashAnswer(S, c, tc, zone, F, res);
     else res.reaction = bodyAnswer(S, c, tc, zone, F, res);
+    const again = S.landed && isShield(S.kind);                 // (the second man it meets does not stop it a second time)
     S.landed = true;
     // the attacker's rig stops ON him (or bounces off the guard)
     const ch = Ba.ch;
-    if (ch) {
+    if (ch && !again) {
       if (S.kick) { ch.kickLandP = S.p; ch._mKLandE = MP.kickDrive ? MP.kickDrive(S.p) : Math.sin(clamp01((S.p - 0.22) / 0.5) * Math.PI); }
       else {
         ch.punchLandP = S.p; ch._mLandD = MP.drive(S.p);
@@ -709,6 +722,11 @@
     // it would never wear off (nothing tracks a rigless fall) and blind it
     // for good. The caller's damage is the whole answer.
     else if (!tch) { /* the caller owns it */ }
+    else if (r === "block" && res.shield) {
+      // (behind it he is only pushed: back a step, or off his feet by a charge)
+      if (S.kind === "shieldCharge" && res.force > 0.95 && !Bt.isPlayer) V.knockdown(c, { dir: res.dir, ko: false, power: res.power, dur: 1.0 + 0.6 * S.rng() });
+      else if (Bt.pos && !Bt.isPlayer) stepAlong(c, Bt, tch, res.dir.x, res.dir.z, (0.04 + 0.22 * Math.min(1.4, res.force)) * mass, 0.28);
+    }
     else if (r === "block") {
       if (tch) { tch.blockT = Math.max(tch.blockT || 0, 0.3); tch.blockHitT = 0.2; }
       if (res.parried) {
@@ -903,6 +921,47 @@
       return "buckle";
     }
     return "stagger";
+  }
+  /* A SHIELD PUTS A MAN BACK, OR DOWN. At a run it bowls him over; into his face with the edge it is any hard blow
+     there; its face shoves him two steps, or over if he is light on his feet. */
+  function bashAnswer(S, c, tc, zone, F, res) {
+    const pl = isPlayer(c), safe = pl && CBZ.player && (CBZ.player._kdGrace || 0) > 0;
+    if (S.kind === "shieldDrop") return bodyAnswer(S, c, tc, zone, F, res);
+    if (S.kind === "shieldEdge" && (zone === "jaw" || zone === "head")) { const r = bodyAnswer(S, c, tc, "jaw", F * 0.92, res); return r === "snap" && F > 1.0 && !safe && !pl ? "knockdown" : r; }
+    const need = S.kind === "shieldCharge" ? 0.55 : pl ? 1.15 : 0.96;
+    tc.wind += F * (pl ? 0.10 : 0.22);
+    return F >= need && !safe ? "knockdown" : "stagger";
+  }
+  /* WHOM THE SHEET MEETS: everybody who stands before its face as it goes out, not one man at one point. In its
+     own frame: a man's chest, belly and head against the breadth and height of it. */
+  const _shM = new THREE.Matrix4(), _shP = new THREE.Vector3(), _shW = new THREE.Vector3();
+  function shieldContact(S, ch, MP) {
+    const H = shieldOf(ch), drv = MP.drive(S.p); if (!H || drv < 0.22 || S.p > 0.60) return;
+    const K = H.K, drop = S.kind === "shieldDrop", o = S.opts;
+    if (S.met === null && o.onWorld && S.p >= MP.BEAT.impact) { S.met = []; o.onWorld(S); if (!S.on) return; }      // (nobody there: a window, a car's glass)
+    if (S.tgt) CAND.push(S.tgt); else if (o.candidates) { try { o.candidates(CAND); if (drop && o.floor) o.floor(CAND); } catch (e) { CAND.length = 0; } }
+    if (S.aimT && CAND.indexOf(S.aimT) < 0) CAND.push(S.aimT);
+    if (!CAND.length) return;
+    const list = CAND.slice(); CAND.length = 0;                  // (onLand may ask for candidates of its own)
+    H.obj.updateWorldMatrix(true, false); _shM.copy(H.obj.matrixWorld).invert();
+    for (const c of list) {
+      if (c === S.att || (S.met && S.met.indexOf(c) >= 0)) continue; const B = bod(c); if (!B || !B.ch || !B.pos || B.dead() || B.down() !== drop) continue;
+      const bx = B.pos.x - S.Ba.pos.x, bz = B.pos.z - S.Ba.pos.z; if (bx * bx + bz * bz > 4.4) continue;
+      const Z = zonesOf(B.ch); let zone = null, best = 9;
+      for (let i = 0; i < 4; i++) {
+        const q = i === 0 ? Z.belly.c : i === 1 ? Z.cA : i === 2 ? Z.jaw.c : Z.cB, r = i === 2 ? Z.jaw.r : Z.chestR; if (!q) continue;
+        _shP.copy(q).applyMatrix4(_shM); if (drop) { _shP.y += K.h / 2; if (Math.abs(_shP.x) > K.w / 2 + 0.15 || Math.abs(_shP.y) > 0.26 || Math.abs(_shP.z) > 0.42) continue; }
+        else if (Math.abs(_shP.x) > K.w / 2 + r * 0.7 || Math.abs(_shP.y) > K.h / 2 + r * 0.7 || _shP.z > r + 0.05 || _shP.z < -0.30) continue;
+        const v = Math.abs(_shP.x) + Math.abs(_shP.y) * 0.4 - (S.kind === "shieldEdge" && i === 2 ? 1 : 0) + (i === 2 && S.kind !== "shieldEdge" && S.kind !== "shieldSweep" ? 0.6 : 0);
+        if (v < best) { best = v; zone = i === 2 ? "jaw" : "body"; _shW.copy(q); _shW.x -= bx * 0.10; _shW.z -= bz * 0.10; }
+      }
+      if (!zone) continue;
+      if (walled(S.Ba.pos.x, (S.Ba.pos.y || 0) + 1.15, S.Ba.pos.z, _shW.x, _shW.y, _shW.z)) continue;
+      const his = shieldOf(B.ch), yaw = B.yaw(), l = Math.hypot(bx, bz) || 1; S.sheet = his && his.up > 0.4 && -(bx * Math.sin(yaw) + bz * Math.cos(yaw)) / l > 0.3 ? { s: 0, y: 0.1 } : null;
+      (S.met || (S.met = [])).push(c); resolveOn(S, c, zone, _shW, !!S.sheet); S.sheet = null;
+      if (!S.on) return;
+      if (CBZ.riotShield.landed) CBZ.riotShield.landed(H, S, c, _shW);
+    }
   }
   function whiff(S) {
     if (S.whiffed || S.landed) return;
@@ -1107,6 +1166,8 @@
       // the caller resolves this one on the blow's beat (a body with no human
       // rig to meet — an animal, a remote player — or a man on the ground)
       if (!S.beat && p >= beatP) { S.beat = true; S.landed = true; S.opts.onBeat(S); }
+    } else if (isShield(S.kind) && ch) {
+      if (!S.whiffed) shieldContact(S, ch, MP);
     } else if (!S.landed && !S.whiffed && p >= pLo && p <= pHi) {
       // a mark with no human rig (a gorilla, a bear) has no zones for the
       // fist to find: contact() would whiff every blow, so 100 men punching a
@@ -1117,6 +1178,7 @@
     if (!S.landed && !S.whiffed && p > pHi) whiff(S);
     if (clockT <= 0 || p >= 1) finish(S);
   }
+  const _shA = new THREE.Vector3();
   function testTarget(S, c, P, r) {
     if (!c || c === S.att) return null;
     const B = bod(c);
@@ -1125,8 +1187,13 @@
     if (dx * dx + dz * dz > 1.44) return null;
     S._hd = 0; S._hOn = false;
     const Z = zonesOf(B.ch);
+    // a riot shield is in the way of it: from his chest to where his fist, his boot, his bat is now
+    const tch = B.ch, sh = shieldOf(tch);
+    if (sh && S.Ba && S.Ba.pos) {
+      _shA.set(S.Ba.pos.x, P.y * 0.6 + ((S.Ba.pos.y || 0) + 1.2) * 0.4, S.Ba.pos.z); const h = CBZ.riotShield.meets(sh, _shA, P, r);
+      if (h && h.front) { const l = _shA.distanceTo(P); S.sheet = { s: h.s, y: h.y }; S._hOn = true; S._hd = Math.max(0, l - h.t); S._hnx = h.normal.x; S._hny = h.normal.y; S._hnz = h.normal.z; S._hsx = h.point.x; S._hsy = h.point.y; S._hsz = h.point.z; return "block"; }
+    }
     // a raised guard takes it on the forearms
-    const tch = B.ch;
     const guarding = (tch.blockK || 0) > 0.55;
     /* THE STANCE IS A GUARD TOO. A man squared up carries his fists at his
        eyes and his jaw with the elbows in: a blow that runs into those
@@ -1262,6 +1329,7 @@
     const ap = S.Ba.pos;
     if (!S.walled && walled(ap.x, (ap.y || 0) + 1.15, ap.z, _v.x, _v.y, _v.z)) { S.walled = true; whiff(S); return; }
     let blocked = zone === "block";
+    if (!blocked) S.sheet = null;
     const Bt = bod(hit), tch = Bt.ch;
     if (blocked) zone = S.level === "body" ? "body" : "head";
     else if ((zone === "jaw" || zone === "head" || S.kind === "stab") && tch && (tch.blockK || 0) > 0.55) {   // (a low thrust is swept aside by the same forearms)
@@ -1304,7 +1372,7 @@
     const B = bod(a), ch = B && B.ch;
     if (!ch) return false;
     ch.fightStance = !!on;
-    if (typeof ch.setHandPose === "function") ch.setHandPose(handFull(ch) ? "l" : "both", on ? "fist" : "relaxed");
+    if (typeof ch.setHandPose === "function" && !shieldOf(ch)) ch.setHandPose(handFull(ch) ? "l" : "both", on ? "fist" : "relaxed");
     return true;
   };
   V.block = function (a, dur, held) {
