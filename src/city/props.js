@@ -4394,7 +4394,7 @@
         // Keep completely out of parks (hedges, iron railings, paths), civic landmarks,
         // and real building shells with enough clearance so neither face stares into a wall.
         const lk = lot.kind || (b.shop && b.shop.kind) || "";
-        const isCiv = !!(b.civic || NO_AD_CIVIC_KINDS[lk] || (b.shop && NO_AD_CIVIC_KINDS[b.shop.kind]));
+        const isCiv = !!(b.civic || b.venue || NO_AD_CIVIC_KINDS[lk] || (b.shop && NO_AD_CIVIC_KINDS[b.shop.kind]));
         const bx = b.park ? lot.cx : (b.ox != null ? b.ox : lot.cx);
         const bz = b.park ? lot.cz : (b.oz != null ? b.oz : lot.cz);
         const pad = isCiv ? Math.max(m, 9.0) : m;
@@ -4609,7 +4609,7 @@
         ? (rng() < 0.26) : false;
       const lk = lot.kind || (b.shop && b.shop.kind) || "";
       const roofForbidden = !!(b.civic || b.roofCrowned || b.helipad || b.pitchedRoof || b.execOffice
-        || NO_ROOF_AD_KINDS[lk] || (b.shop && NO_ROOF_AD_KINDS[b.shop.kind]));
+        || b.venue || NO_ROOF_AD_KINDS[lk] || (b.shop && NO_ROOF_AD_KINDS[b.shop.kind]));
       const slabHW = ((b.slabW != null ? b.slabW : (b.w || lot.w)) / 2) - 1.2;
       const slabHD = ((b.slabD != null ? b.slabD : (b.d || lot.d)) / 2) - 1.2;
       const extraRoofPick = !legacyRoofRoll && BILLBOARDS_ON && roofBoardCount < 16 && realH >= 14

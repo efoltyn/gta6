@@ -178,6 +178,8 @@
   };
   const byId = {};
   for (const r of ROWS) if (!byId[r[2].id]) byId[r[2].id] = r[2];
+  // a trade another file brings (city/venues.js); its lots carry the id in building.trade
+  CBZ.shopTradeAdd = function (t) { byId[t.id] = t; };
   CBZ.shopTradeById = function (id) { return byId[id] || null; };
   // the same answer for a sign with no building yet (a town being planned)
   CBZ.shopTradeOf = function (kind, sign) { return BY_KIND[kind] ? tradeOf(kind, String(sign || "")) : null; };

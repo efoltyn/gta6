@@ -592,7 +592,7 @@
     const z = Z(); if (!z || !z.onMarket) return false;
     if (mySale(lot)) return true;
     if (lot.isLandParcel) return !lot.survey && z.canBuyLot(lot);
-    return !!lot.forSale && !lot.demolished && z.onMarket(lot);
+    return !!lot.forSale && !lot.demolished && !lot.noBoard && z.onMarket(lot);
   }
   // it was up for sale until the moment it was bought
   function hadBoard(lot) { return lot.isLandParcel ? !lot.survey : !!lot.forSale && !lot.demolished; }
