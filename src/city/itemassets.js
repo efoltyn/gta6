@@ -1844,16 +1844,6 @@
       bx(tag, M(0x3a3e44), 0.034, 0.004, 0.004, 0, 0.004, 0);
       bx(tag, M(0x3a3e44), 0.026, 0.004, 0.004, -0.004, -0.008, 0);
     },
-    // MOVED here out of city/inventory.js's makeBackpack — the container a
-    // corpse's belongings still spill into.
-    backpack: function (g) {
-      const cloth = M(0x354553), cloth2 = M(0x1f2b35), leather = M(0x241a14);
-      bx(g, cloth, 0.56, 0.66, 0.28, 0, 0.36, 0);
-      bx(g, cloth2, 0.50, 0.23, 0.06, 0, 0.58, -0.17, -0.18, 0, 0);
-      bx(g, cloth2, 0.38, 0.22, 0.09, 0, 0.22, -0.19);
-      bx(g, leather, 0.07, 0.54, 0.05, -0.20, 0.37, 0.17, 0, 0, -0.10);
-      bx(g, leather, 0.07, 0.54, 0.05, 0.20, 0.37, 0.17, 0, 0, 0.10);
-    },
     // A SAFE (the home safe; city/office_kit.js's office safe passes its
     // size): the one safe model above, door shut. opts { w, h, d, grade }.
     safe: function (g, C, name, row, opts) {
@@ -3516,6 +3506,7 @@
       for (const s of [-1, 1]) tb(g, red, "airTube" + s, [[s * 0.050, 0.044, 0], [s * 0.078, 0.070, 0], [s * 0.080, 0.120, 0], [s * 0.074, 0.176, 0], [s * 0.026, 0.194, 0]], 0.0064, 22);
       tb(g, iron, "bail", [[-0.080, 0.150, 0], [-0.086, 0.200, -0.030], [-0.050, 0.262, -0.052], [0, 0.280, -0.058], [0.050, 0.262, -0.052], [0.086, 0.200, -0.030], [0.080, 0.150, 0]], 0.0018, 30);
     },
+    // (also what a dropped thing with no model of its own lies in: city/inventory.js makeBackpack)
     // a canvas pack standing on its base: the bag, its lid buckled down, a pocket either side, the roll strapped under the lid
     backpack: function (g) {
       const can = S(0x5c6a43), canD = S(0x46512f), hide = S(0x7a4a28), brass = S(0xc09a4a), roll = S(0xa8542c), W = 0.300, H = 0.430, D = 0.170;
