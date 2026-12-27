@@ -1,6 +1,7 @@
 /* lab kit "carry": a person holding each thing, and the things by themselves.
 
-   things  a comma list of the ids below (a person holding it), worn_<kind> (on him), m_<model> for a thing on its own
+   things  a comma list of the ids below (a person holding it), worn_<kind> (on him), arm_<name> (a club or a blade in his fist),
+           m_<model> for a thing on its own
    act     stand | walk | run (the bodies really move) | take: it lies before him (away, yaw, on = how high), he
            takes it up at `up` and sets it down at `down` s | fall, hit, draw: at `up` s he goes over (going at `speed`),
            is struck, takes aim
@@ -87,7 +88,8 @@
   CBZ.lab.kit("carry", {
     about: "a person holding each thing anybody in the game can hold, and the things themselves",
     files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/entities/eyewear.js",
-      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js", "src/systems/verbs_pickup.js", "src/weapons/munitions.js", "src/weapons/appearances/c4.js", "src/weapons/appearances/grenade.js", "src/systems/helditem_model.js", "src/systems/helditems.js"],
+      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/entities/meleeposes.js", "src/systems/verbs_strike.js", "src/systems/verbs_pickup.js", "src/weapons/munitions.js", "src/weapons/appearances/c4.js", "src/weapons/appearances/grenade.js", "src/systems/helditem_model.js", "src/systems/helditems.js",
+      "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/shank.js", "src/systems/actorweapons.js", "src/systems/gunhands.js"],
     symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands", "verbs", "debris", "meleePoses"],
     params: { things: "m_briefcase", act: "stand", gap: 3 },
     duration: 1.2,
@@ -100,13 +102,14 @@
           if (!o) { W.rigs.push({ id, obj: new THREE.Group(), err: err || "no model" }); return; } o.position.set(x, 0, 0); if (o.geometry.boundingBox) o.position.y = -o.geometry.boundingBox.min.y; W.scene.add(o); W.rigs.push({ id, obj: o, err });
           return;
         }
-        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : null); if (!t) return; const sex = P.sex || t.s || "m";
+        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : id.slice(0, 4) === "arm_" ? { o: "hoodie", arm: id.slice(4) } : null); if (!t) return; const sex = P.sex || t.s || "m";
         const ch = CBZ.human.build({ build: sex, physique: P.phys || "average", skin: SK[i % SK.length], hair: [0x1a1410, 0x3a2418, 0x0e0c0a, 0x6a4a2a][i % 4], longHair: sex === "f", hairStyle: sex === "f" ? "bob" : "short", age: 32 });
         ch.group.position.set(x, 0, 0); W.scene.add(ch.group); CBZ.human.dress(ch, P.outfit || t.o); CBZ.animChar(ch, 0, 1 / 60);
         let obj = null, err = null, H = null;
         try {
           if (t.use) { if (P.act === "use") use(W, ch, t.use, P); else { obj = CBZ.heldItem.thing(t.use === "smoke" ? "smoke:red" : t.use); H = CBZ.carry(ch, obj, { side: "r", keep: true, now: true }); if (!H) err = "not held"; } }
           else if (t.pose) { ch._pubPh = 0; if (t.prop) { if (PROP[t.prop]) { obj = PROP[t.prop](); ch.group.add(obj); } else CBZ.carry(ch, obj = CBZ.carry.model(t.prop), { side: "r", now: true }); ch._pubProp = obj; ch._pubPropKind = t.prop; ch._pubPh = 1.3; } CBZ.setCharPose(ch, t.pose); } else if (t.ask) { /* (below) */ }
+          else if (t.arm) { const a = { char: ch, group: ch.group, pos: ch.group.position, armed: true, weapon: t.arm }; ch.arms = a; CBZ.syncActorWeapon(a); obj = a._weaponProp; }
           else if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
           else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(), o = { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 };
             if (P.act === "take") { const b = new THREE.Box3().setFromObject(obj), y = (+P.on || 0) - b.min.y; obj.position.set(x + (+P.dx || 0), y, P.away != null ? +P.away : 0.85); obj.rotation.y = P.yaw != null ? +P.yaw : 0.35; W.scene.add(obj); W.takes.push({ r: W.rigs.length, ch, obj, o, y: +P.on || 0 }); if (+P.on > 0.1) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.6), new THREE.MeshLambertMaterial({ color: 0x6b5a48 })); m.position.set(x, +P.on - 0.025, obj.position.z + 0.10); W.scene.add(m); } }
@@ -119,6 +122,7 @@
       const V = CBZ.verbs, t1 = +P.up || 0.2, t2 = +P.down || 2.4; let t = 0;
       W.every((dt) => {
         t += dt;
+        for (const r of W.rigs) if (r.ch && r.ch.arms) CBZ.syncActorWeapon(r.ch.arms);
         for (const r of W.rigs) if (r.ch) { const s = (W.gone && P.act === "fall" ? 0 : v) * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); if (P.tip && r.H && t > (+P.from || 0.4)) CBZ.carry.sway(r.ch, r.obj, { pitch: -P.tip * Math.min(1, (t - (+P.from || 0.4)) / 0.4), y: 0.1 * P.tip }, !!P.eyes); }
         if (falls && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.ch) { if (P.act === "draw") r.ch.aimingPose = true; else if (P.act === "hit") V.react({ ch: r.ch, pos: r.ch.group.position, group: r.ch.group }, { zone: "head", kind: "hook", power: 0.8, stagger: true, dir: { x: 0.3, z: -1 } }); else CBZ.meleePoses.startFall(r.ch, { variant: P.variant || "back", ko: true, hold: true }); } }
         if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }

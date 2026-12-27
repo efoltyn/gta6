@@ -1268,65 +1268,8 @@
       const b = new THREE.Box3().setFromObject(model);
       if (isFinite(b.min.y)) model.position.y = -b.min.y;
     },
-    // MOVED here out of city/inventory.js. The four silhouettes a melee name
-    // can mean; the name picks one, and nothing else in the game has to know.
-    melee: function (g, C, name) {
-      const n = String(name || "").toLowerCase();
-      const steel = M(STEEL), edge = M(lt(STEEL, 0.42)), grip = M(LEATH), wood = M(0x7a4d2a);
-      // A knife and a pick TAPER TO A POINT, so they are cones with the apex at
-      // +Z. An AXE DOES THE OPPOSITE — the bit flares OUT toward the edge — so a
-      // cone would draw a spike on a stick. It is three boxes instead, and that
-      // difference is the whole reason this branch is not one shape with three
-      // tints.
-      if (/hatchet|\baxe\b/.test(n)) {
-        cy(g, wood, 0.014, 0.017, 0.400, 0, 0.020, -0.040, LZ);
-        bx(g, steel, 0.028, 0.072, 0.060, 0, 0.030, 0.168);     // eye + poll
-        bx(g, steel, 0.017, 0.116, 0.072, 0, 0.030, 0.228);     // the flaring bit
-        bx(g, edge, 0.006, 0.128, 0.018, 0, 0.030, 0.268);      // the edge itself
-        bx(g, grip, 0.017, 0.020, 0.090, 0, 0.020, -0.200);
-      } else if (/pickaxe|\bpick\b/.test(n)) {
-        cy(g, wood, 0.015, 0.018, 0.430, 0, 0.026, -0.030, LZ);
-        cn(g, steel, 0.022, 0.170, 0.086, 0.040, 0.150, 0, 0, LX);
-        cn(g, steel, 0.022, 0.170, -0.086, 0.040, 0.150, 0, 0, -LX);
-        bx(g, steel, 0.030, 0.036, 0.034, 0, 0.040, 0.150);
-        bx(g, grip, 0.018, 0.021, 0.100, 0, 0.026, -0.190);
-      } else if (/katana|sword/.test(n)) {
-        const isKat = /katana/.test(n);
-        bx(g, steel, isKat ? 0.024 : 0.036, 0.008, isKat ? 0.72 : 0.68, 0, 0.014, 0.24);
-        bx(g, edge, 0.006, 0.009, isKat ? 0.70 : 0.66, isKat ? 0.012 : 0, 0.014, 0.24);
-        cn(g, edge, isKat ? 0.014 : 0.020, 0.08, 0, 0.014, isKat ? 0.63 : 0.61, LZ, 0, 0).scale.set(0.7, 1, 0.22);
-        if (isKat) cy(g, M(BRASS), 0.034, 0.034, 0.010, 0, 0.014, -0.125, LZ);
-        else bx(g, M(BRASS), 0.14, 0.016, 0.018, 0, 0.014, -0.105);
-        bx(g, grip, 0.026, 0.024, isKat ? 0.22 : 0.17, 0, 0.014, isKat ? -0.24 : -0.20);
-        cy(g, M(BRASS), 0.018, 0.018, 0.022, 0, 0.014, isKat ? -0.355 : -0.295, LZ);
-      } else if (/machete/.test(n)) {
-        bx(g, steel, 0.044, 0.007, 0.42, 0, 0.012, 0.14);
-        bx(g, edge, 0.008, 0.008, 0.40, 0.022, 0.012, 0.14);
-        bx(g, grip, 0.028, 0.024, 0.14, 0, 0.012, -0.14);
-      } else if (/shovel|spade/.test(n)) {
-        cy(g, grip, 0.012, 0.014, 0.62, 0, 0.016, -0.10, LZ);
-        bx(g, grip, 0.085, 0.020, 0.022, 0, 0.016, -0.42);
-        bx(g, steel, 0.135, 0.010, 0.17, 0, 0.018, 0.29, -0.08, 0, 0);
-        bx(g, edge, 0.085, 0.008, 0.07, 0, 0.012, 0.40, -0.12, 0, 0);
-      } else if (/crowbar/.test(n)) {
-        cy(g, M(RED), 0.012, 0.012, 0.56, 0, 0.018, 0, LZ);
-        bx(g, steel, 0.028, 0.012, 0.08, 0.026, 0.018, 0.29, 0, 0.45, 0);
-        bx(g, steel, 0.026, 0.012, 0.07, -0.016, 0.018, -0.29, 0, -0.35, 0);
-      } else if (/baton/.test(n)) {
-        cy(g, M(DARK), 0.017, 0.017, 0.48, 0, 0.018, 0.02, LZ);
-        cy(g, grip, 0.019, 0.019, 0.13, 0, 0.018, -0.22, LZ);
-        bx(g, M(DARK), 0.11, 0.022, 0.022, 0.055, 0.018, -0.12);
-      } else if (/knife|shiv|blade|cleaver|razor|hacksaw/.test(n)) {
-        bx(g, steel, 0.030, 0.007, 0.185, 0, 0.010, 0.075, 0, 0, 0.03);
-        cn(g, edge, 0.021, 0.055, 0, 0.010, 0.192, LZ, 0, 0).scale.set(0.72, 1, 0.17);
-        bx(g, grip, 0.026, 0.024, 0.098, 0, 0.010, -0.055);
-        bx(g, M(DARK), 0.040, 0.012, 0.012, 0, 0.010, -0.002);   // guard
-      } else {
-        cy(g, /bat/.test(n) ? wood : steel, 0.034, 0.017, 0.640, 0, 0.034, 0.050, LZ);
-        cy(g, grip, 0.021, 0.021, 0.150, 0, 0.034, -0.320, LZ);
-        cy(g, M(DARK), 0.023, 0.023, 0.014, 0, 0.034, -0.398, LZ);
-      }
-    },
+    // what is swung lies here as it is held: weapons/appearances/handtools.js
+    melee: function (g, C, name) { const T = CBZ.handTools; if (T) g.add(T.lying(T.of(name))); },
     // AN AMMO CAN: the olive steel .50-cal can, the hinged lid with its
     // latch, the folding handle, the yellow stencil. 28 x 18 x 10 cm.
     ammo: function (g) {
@@ -1418,12 +1361,7 @@
       to(g, s, 0.027, 0.011, 0, 0.008, -0.108, LZ, 0, 0);     // ring end
       bx(g, C.mDS, 0.024, 0.015, 0.060, 0, 0.008, -0.020);    // grip wrap
     },
-    crowbar: function (g, C) {
-      cy(g, C.mA, 0.011, 0.011, 0.480, 0, 0.014, -0.040, LZ);
-      cy(g, C.mA, 0.011, 0.011, 0.110, 0, 0.045, 0.230, LZ - 0.85);
-      bx(g, C.mL, 0.030, 0.009, 0.040, 0, 0.078, 0.272, -0.85, 0, 0);   // chisel claw
-      bx(g, C.mL, 0.026, 0.009, 0.048, 0, 0.014, -0.294, 0.16, 0, 0);   // flattened heel
-    },
+    crowbar: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("crowbar")); },
     pick: function (g, C) {                                   // a lockpick fold
       bx(g, M(LEATH), 0.076, 0.011, 0.112, 0, 0.006, 0);
       bx(g, M(dk(LEATH, 0.72)), 0.078, 0.004, 0.030, 0, 0.013, -0.040);
@@ -2475,19 +2413,7 @@
       bx(g, steel, 0.0070, 0.0024, 0.0040, 0.0045, 0.0026, 0.0225);            // the bit
       bx(g, steelD, 0.0090, 0.0012, 0.0022, 0, 0.0026, -0.006);                // the collar
     },
-    // A CORRECTIONS BATON: the 21" expandable, racked open: the knurled
-    // foam grip, the three telescoped steel sections and the ball tip.
-    baton: function (g) {
-      const grip = S(0x24272c), knurl = S(0x3a3f46), steel = S(0x2f343b), collar = S(0x8e98a4);
-      cy(g, grip, 0.0150, 0.0150, 0.180, 0, 0.015, -0.170, LZ, 0, 0, 14);
-      for (let i = 0; i < 7; i++) cy(g, knurl, 0.0154, 0.0154, 0.006, 0, 0.015, -0.240 + i * 0.022, LZ, 0, 0, 14);
-      cy(g, collar, 0.0158, 0.0158, 0.010, 0, 0.015, -0.255, LZ, 0, 0, 14);   // end cap
-      cy(g, steel, 0.0105, 0.0105, 0.170, 0, 0.015, 0.0, LZ, 0, 0, 12);
-      cy(g, collar, 0.0118, 0.0118, 0.006, 0, 0.015, -0.080, LZ, 0, 0, 12);
-      cy(g, steel, 0.0080, 0.0080, 0.170, 0, 0.015, 0.165, LZ, 0, 0, 12);
-      cy(g, collar, 0.0092, 0.0092, 0.006, 0, 0.015, 0.085, LZ, 0, 0, 12);
-      sh(g, collar, 0.0110, 0, 0.015, 0.252);
-    },
+    baton: function (g) { if (CBZ.handTools) g.add(CBZ.handTools.lying("baton")); },
     // THE SHANK: weapons/appearances/shank.js, the exact blade a man draws
     // and stabs with (systems/actorweapons.js owns it) — never the shop knife.
     shank: function (g, C) { BUILD.gun(g, C, "Shiv", { gun: "Shiv" }); },
