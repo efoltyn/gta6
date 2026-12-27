@@ -417,7 +417,7 @@
     }
     for (const s of [-1, 1]) { const z = s * (w / 2 + 0.0030); bx(g, dark, 0.074, 0.024, 0.003, 0, h * 0.74, z); for (const q of [-1, 1]) cy(g, dark, 0.012, 0.012, 0.003, q * 0.037, h * 0.74, z, LZ, 0, 0, 8); }
     if (o.label !== false) { sheet(g, "label", Math.min(0.15, w * 0.4), Math.min(0.112, w * 0.30), d / 2 + 0.0058, h * 0.56, -w * 0.16, 0, LZ, 0.03); if (sd % 3 === 1) sheet(g, "fragile", 0.12, 0.056, d / 2 + 0.0058, h * 0.26, w * 0.22, 0, LZ, -0.05, 0xc23b2c); }
-    hold(g, { kg: o.kg != null ? o.kg : Math.round(w * d * h * 150), how: Math.max(w, d) < 0.31 ? "under" : "arms", box: [d, h, w], edge: 0.004 });
+    hold(g, { kg: o.kg != null ? o.kg : Math.round(w * d * h * 150), how: Math.max(w, d) < 0.31 ? "under" : "arms", box: [d, h, w], edge: 0.004, plain: 1 });
   });
   /* A WOODEN CRATE of slats on four posts, no two boards quite alike, a gap at each end to put a hand in. opts { w (Z), d (X),
      h, seed, hex (painted), fill: "apples" | "bottles" | "lid" (nailed down) | "none", kg } */
@@ -431,7 +431,7 @@
     if (o.fill === "bottles") { for (let i = 0; i < 5; i++) for (let j = 0; j < 3; j++) { const x = (j - 1) * 0.112, z = (i - 2) * 0.100; la(g, S((i + j) % 2 ? 0x2f4a2a : 0x4a3216), "cbottle", [[0.0001, 0.02], [0.034, 0.02], [0.034, 0.19], [0.015, 0.245], [0.014, 0.315], [0.0001, 0.315]], x, 0, z, 9); cy(g, S(0xb9a26a), 0.0155, 0.0155, 0.022, x, 0.312, z, 0, 0, 0, 8); } }
     else if (o.fill === "lid") { for (let i = 0; i < 4; i++) board(d / 4 - 0.004, 0.012, w + 0.006, -d / 2 + d * (i + 0.5) / 4, h + 0.003, 0); for (const s of [-1, 1]) bx(g, S(0x3a3d3a), d + 0.006, 0.010, 0.026, 0, h + 0.012, s * w * 0.30); }
     else if (o.fill !== "none") { bx(g, S(0x4a3a26), d - 0.04, 0.01, w - 0.04, 0, h - 0.075, 0); for (let i = 0; i < 24; i++) { const a = i % 6, b = (i / 6) | 0, r = 0.036 + 0.006 * rnd(i); put(g, G("apple" + r.toFixed(3), () => new THREE.SphereGeometry(r, sg(7, 5), sg(5, 4))), S([0xb3352a, 0x9c2620, 0xc4472f, 0x8fa63c, 0xb82f28][(i * 7 + sd) % 5]), (b - 1.5) * 0.088 + (rnd(i + 9) - 0.5) * 0.02, h - 0.040 + rnd(i + 5) * 0.022, (a - 2.5) * 0.084 + (rnd(i + 3) - 0.5) * 0.02); } }
-    hold(g, { kg: o.kg != null ? o.kg : 13, how: "arms", box: [d, h, w], edge: 0 });
+    hold(g, { kg: o.kg != null ? o.kg : 13, how: "arms", box: [d, h, w], edge: 0, plain: 1 });
   });
   /* A PARCEL in brown paper: the ends folded in, string both ways round it and tied, somebody's address. `loop`: the string
      runs up to a loop to carry it by. opts { w (Z), d (X), h, loop, seed } */

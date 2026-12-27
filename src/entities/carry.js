@@ -127,13 +127,19 @@
   function laid(ix, iy, iz) { const a = AXES[ix], b = AXES[iy].clone(), c = AXES[iz].clone(); if (_c.crossVectors(a, b).dot(c) < 0) c.negate(); return new QT().setFromRotationMatrix(_m.makeBasis(a, b, c)).invert(); }
   const sorted = (b) => [0, 1, 2].sort((i, j) => b[i] - b[j]);
   const one = (s, C, o) => { o[s > 0 ? "la" : "ra"] = C; return o; };
+  // a box in his arms: its long side across them, or as he found it lying (h.turn, quarters round), so that it need not turn between his hands
+  const wideX = (h) => (h.turn != null ? !(h.turn & 1) : h.box[0] > h.box[2] + 0.005), layOf = (h) => (h.turn != null ? turn(Y, h.turn * Math.PI / 2) : wideX(h) ? new QT() : LONG_ACROSS);
+  function quarter(ch, h, q) {
+    if (h.tray || h.disc) return null; ch.group.getWorldQuaternion(_q).invert().multiply(q); if (_a.set(0, 1, 0).applyQuaternion(_q).y < 0.9) return null;
+    const n = Math.round(_e.setFromQuaternion(_q, "YXZ").y / (Math.PI / 2)) & 3, w = h.box[n & 1 ? 2 : 0], d = h.box[n & 1 ? 0 : 2]; return d > 0.62 || d > 1.7 * w ? null : n;
+  }
   const hookOf = (B, r) => CBZ.fpHands.hookPose(r / B.hand), wrapOf = (B, r) => CBZ.fpHands.holdPose("hold", r / B.hand);
 
   const HOLDS = {
     /* A box: low against the belly, the fingers under its two sides, the palms on them, the
        back leaning away from it. Heavy ones hang lower, on straight arms. */
     arms(B, h) {
-      const b = h.box, wx = b[0] > b[2] + 0.005, d = wx ? b[2] : b[0], H = b[1], w = wx ? b[0] : b[2], q = wx ? new QT() : LONG_ACROSS, hv = cl(h.kg / 16, 0, 1);
+      const b = h.box, wx = wideX(h), d = wx ? b[2] : b[0], H = b[1], w = wx ? b[0] : b[2], q = layOf(h), hv = cl(h.kg / 16, 0, 1);
       if (h.tray) {                     // a tray: at the elbows, by its two ends
         const y = B.hip + 0.15, z = B.front(y, y + 0.05, w / 2) + 0.05 + d / 2, sl = CBZ.fpHands.slabHold(0.020 / B.hand), P = CBZ.fpHands.registerPose(sl.pose), hand = (s) => ({ p: [s * w / 2, y, z - d * 0.12], n: [0, -1, 0], f: [-s * 0.45, 0, 0.9], c: [sl.edge, sl.back, -0.075], pose: P, e: [s * 0.35, -0.10, -0.9] });
         return { c: [0, y + H / 2, z], q, la: hand(1), ra: hand(-1), lean: -0.02 };
@@ -409,8 +415,8 @@
     if (!h.box) { const b = boxOf(obj); h.box = b ? [b.max.x - b.min.x, b.max.y - b.min.y, b.max.z - b.min.z] : [0.3, 0.3, 0.3]; if (b && !h.mid) h.mid = [(b.max.x + b.min.x) / 2, (b.max.y + b.min.y) / 2, (b.max.z + b.min.z) / 2]; }
     if (!h.mid) h.mid = [0, h.box[1] / 2, 0];
     if (!h.kg) h.kg = 1;
-    const z = sizeOf((o && o.scale) || obj.userData.size || 1, _w); if (z.x !== 1 || z.y !== 1 || z.z !== 1) for (const k of ["box", "mid", "grip", "neck", "ear", "wheel", "out"]) if (h[k]) h[k] = h[k].map((v, i) => v * z.getComponent(i));
-    return h;
+    const z = sizeOf((o && o.scale) || obj.userData.size || 1, _w); if (!h.sized && (z.x !== 1 || z.y !== 1 || z.z !== 1)) for (const k of ["box", "mid", "grip", "neck", "ear", "wheel", "out"]) if (h[k]) h[k] = h[k].map((v, i) => v * z.getComponent(i));
+    h.sized = 1; return h;      // (his slot's numbers are given back to him for the set-down)
   }
   const worldScale = (o) => { o.updateWorldMatrix(true, false); o.getWorldScale(_s); return (Math.abs(_s.x) + Math.abs(_s.y) + Math.abs(_s.z)) / 3 || 1; };
 
@@ -425,6 +431,7 @@
     o = o || {}; const L = ch._carry; let H = L && L.find((q) => q.obj === obj);
     let h = numbers(obj, o); const way = wayOf(ch, h, o, H); if (!way) return null; const how = way.how, side = way.side;
     if (o.wear) { o.wear(how); h = numbers(obj, o); }
+    if (how === "arms") h.turn = o.grab ? quarter(ch, h, o.grab.q) : H && H.kind === "arms" ? H.h.turn : h.turn;
     if (!H) {
       H = { ch, obj, h, how, side, kg: h.kg, keep: !!o.keep, onDrop: o.onDrop || null, on: { la: null, ra: null }, from: null, k: 1, T: 0.4, live: null, fit: null, par: null, size: sizeOf(o.scale || obj.userData.size || 1, new V3()),
         th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, round: null, via: null, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, alt: null, lev: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
@@ -1065,7 +1072,7 @@
   const EYE = {
     // a box: its top under his chin, a hand on each side of it
     arms(B, h, s, C) {
-      const b = h.box, wx = b[0] > b[2] + 0.005, d = wx ? b[2] : b[0], H = b[1], w = wx ? b[0] : b[2]; if (h.tray) return { c: eyeAt(0, -0.265, 0.27 + d / 2) };
+      const b = h.box, wx = wideX(h), d = wx ? b[2] : b[0], H = b[1], w = wx ? b[0] : b[2]; if (h.tray) return { c: eyeAt(0, -0.265, 0.27 + d / 2) };
       const top = H > 0.5 ? -0.24 : -0.285, z = 0.25 + d / 2, wheel = h.disc && Math.abs(H - w) < 0.06 * w && d < 0.7 * w, x = Math.min(w / 2, 0.40);
       const hand = (k) => (wheel ? { p: [k * w * 0.47, top - H * 0.33, z], n: [k * 0.94, 0.34, 0], f: [-k * 0.05, -0.20, 0.97], pose: "plant" }
         : w > 0.86 ? { p: [k * 0.27, top - H, z], n: [0, -1, 0], f: [-k * 0.30, 0.10, 0.95], pose: "plant" }

@@ -722,8 +722,12 @@
     if (P.put) {
       const q = o.spot || pos, root = q.root || null;
       if (has) { spec.how = has.how; spec.side = has.side; spec.hold = has.h; }
-      _m4.compose(_hx.set(+q.x || 0, +q.y || 0, +q.z || 0), _hr.setFromAxisAngle(_up, q.yaw || 0), _hs.set(1, 1, 1));
-      if (root) { root.updateWorldMatrix(true, false); _m4.premultiply(root.matrixWorld); }
+      const lay = () => { _m4.compose(_hx.set(+q.x || 0, +q.y || 0, +q.z || 0), _hr.setFromAxisAngle(_up, P.setYaw), _hs.set(1, 1, 1)); if (root) _m4.premultiply(root.matrixWorld); };
+      P.setYaw = q.yaw || 0; if (root) root.updateWorldMatrix(true, false); lay();
+      if (has && has.h.plain && has.fit) {                    // a plain box is the same the other way round: whichever is less of a turn in his hands
+        _m4.decompose(_hx, _hr, _hs); _hd.set(0, 0, 1).applyQuaternion(has.fit.q); const at = Math.atan2(_hd.x, _hd.z) + Math.atan2(_hx.x - pos.x, _hx.z - pos.z); _hd.set(0, 0, 1).applyQuaternion(_hr);
+        if (_hd.x * Math.sin(at) + _hd.z * Math.cos(at) < 0) { P.setYaw += Math.PI; lay(); }
+      }
     } else { obj.updateWorldMatrix(true, false); _m4.copy(obj.matrixWorld); }
     P.itemMat.copy(_m4); _m4.decompose(_hx, _hr, _hs);
     _hd.set(_hx.x - pos.x, 0, _hx.z - pos.z);
@@ -757,11 +761,17 @@
     bend(P, 1);
     g.updateMatrixWorld(true);
     P.C.R = CBZ.carry.aim(ch, P.obj, P.C.G);
+    if (P.C.two) {                                                      // his hands just clear of its two sides: they come there first, and leave that way
+      const G = P.C.G, O = Object.assign({}, G); for (const key of ["la", "ra"]) O[key] = Object.assign({}, G[key], { p: G[key].p.clone().addScaledVector(G[key].n, 0.075), pose: "open" });
+      P.C.O = CBZ.carry.aim(ch, P.obj, O);
+    }
     g.position.x = was[0]; g.position.z = was[1]; g.rotation.y = was[2]; if (m) { m.position.y = was[3]; m.position.z = was[4]; } b.position.set(was[5], was[6], was[7]); b.rotation.set(was[8], was[9], was[10]);
     ch._hipCompX = was[11]; ch._hipCompY = was[12]; ch._hipCompZ = was[13]; if (ch.neck) ch.neck.rotation.x = was[14];
     L.ll.rotation.x = was[15]; L.ll.rotation.z = was[16]; L.rl.rotation.x = was[17]; L.rl.rotation.z = was[18]; J.ll.rotation.x = was[19]; J.rl.rotation.x = was[20];
     P.wroteModel = false; g.updateMatrixWorld(true);
   }
+  const MID = { q: new THREE.Quaternion(), h: new THREE.Quaternion(), e: 0, pz: 0 };
+  function between(a, b, u) { MID.q.copy(a.q).slerp(b.q, u); MID.h.copy(a.h).slerp(b.h, u); MID.e = a.e + (b.e - a.e) * u; MID.pz = a.pz + (b.pz - a.pz) * u; return MID; }
   // the hands, this step: on their way to it, on it, on their way home
   function carryArms(P) {
     const C = CBZ.carry, ch = P.ch, K = P.C, T = P.T, t = P.t, tc = T.lower + T.reach, tl = tc + T.close, te = tl + T.lift, R = K.R;
@@ -772,11 +782,11 @@
       return;
     }
     if (!R) return;
-    const k = P.put ? 1 - smooth((t - tl) / (te - tl) / 0.7) : t < tc ? smooth((t - T.lower) / T.reach / 0.92) : 1;
+    const O = K.O, v = (t - tl) / (te - tl), w = !O ? 0 : P.put ? smooth((t - tc) / (T.close + T.lift * 0.22)) : 1 - smooth((t - tc) / (T.reach * 0.30) + 1), k = P.put ? 1 - smooth((O ? v - 0.04 : v) / 0.56) : t < tc ? smooth((t - T.lower) / T.reach / 0.92) : 1;
     for (const key of ["la", "ra"]) if (R[key]) {
       const side = key === "la" ? "l" : "r";
-      if (k > 0.001) C.poseArm(ch, side, R[key], k);
-      setHand(ch, side, P.put ? (t < tl ? "open" : "relaxed") : t < tc - T.close ? "open" : R[key].pose);
+      setHand(ch, side, P.put ? (t >= tl ? "relaxed" : O ? R[key].pose : "open") : t < tc - T.close ? "open" : R[key].pose);      // (first: new fingers put the wrist straight)
+      if (k > 0.001) C.poseArm(ch, side, w > 0 && O[key] ? between(R[key], O[key], w) : R[key], k);
     }
   }
   function carryGrab(P) {
@@ -787,8 +797,8 @@
   }
   function carryPlace(P) {
     const s = P.opts.spot || P.B.pos, K = P.C; P.grabbed = true; if (K.H) K.H.own = false; K.H = null;
-    CBZ.carry.put(P.obj, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, s.yaw || 0);
-    P.proxyGone = true; if (!P.taken) { P.taken = true; fire(P.opts.onPlaced, P); }
+    CBZ.carry.put(P.obj, s.root || CBZ.scene, +s.x || 0, +s.y || 0, +s.z || 0, P.setYaw);
+    if (K.R && !P.fp) carryArms(P); P.proxyGone = true; if (!P.taken) { P.taken = true; fire(P.opts.onPlaced, P); }
   }
 
   /* ============================================================
