@@ -8,19 +8,36 @@
   const circle = new T.CircleGeometry(.5,48).rotateX(-Math.PI/2);
   let seq = 0, occupied = null;
 
+  // A ship is a clone of its template, and a clone keeps neither its draw hooks
+  // nor its place in the list: it gets a pool of its own when it is first drawn.
+  class Water extends T.Mesh {
+    copy(o, deep) {
+      super.copy(o, deep);
+      if (o.pool) bind(this, Object.assign({}, o.pool, {copy:true}));
+      return this;
+    }
+  }
   function add(parent, kind, x, y, z, w, d, depth, round=false) {
-    const mesh = new T.Mesh(round ? circle : rectangle, C.waterPoolMaterial());
+    const mesh = new Water(round ? circle : rectangle, C.waterPoolMaterial());
     mesh.name = "water-" + kind;
     mesh.userData.dynamic = true; // preserve the local frame through static batching
     mesh.scale.set(w,1,d);
     mesh.position.set(x,y,z);
     parent.add(mesh);
-    const p = {id:++seq, mesh, kind, round, depth, a:w/2, b:d/2,
-      hit:new T.Vector4(0,0,-100,0)};
+    const p = bind(mesh, {kind, round, depth, a:w/2, b:d/2});
+    pools.add(p);
+    mesh.addEventListener("removed",()=>pools.delete(p));
+    mesh.addEventListener("added",()=>pools.add(p));
+    return p;
+  }
+  function bind(mesh, p) {
+    p.id=++seq; p.mesh=mesh; p.hit=new T.Vector4(0,0,-100,0); mesh.pool=p;
+    const w=p.a*2, d=p.b*2, round=p.round, kind=p.kind, depth=p.depth;
     mesh.onBeforeRender = function (_,scene,camera,geometry,material) {
       const u=material.uniforms;
+      if (p.copy) pools.add(p);
       if (occupied===p && material===mesh.material) refractPlayer(camera);
-      u.uPoolSize.value.set(w,d,round?1:0);
+      u.uPoolSize.value.set(w,d,round?(kind==="pond"?2:1):p.steps?-p.steps:0);
       if (swimmer===p && occupied===p) {
         const pos=C.player.pos;
         u.uSwimmer.value=target.texture;
@@ -36,9 +53,6 @@
       mesh.material.uniforms.uPoolHit.value.w=0;
       mesh.material.uniforms.uSwimmerPos.value.z=-1;
     };
-    pools.add(p);
-    mesh.addEventListener("removed",()=>pools.delete(p));
-    mesh.addEventListener("added",()=>pools.add(p));
     return p;
   }
   function sync(p) {
@@ -46,7 +60,7 @@
     for (let o=m;o;o=o.parent) {
       if (!o.visible) return false;
       if (o===C.scene) break;
-      if (!o.parent) return false;
+      if (!o.parent) { if (p.copy) pools.delete(p); return false; }   // (a ship that is gone)
     }
     m.updateWorldMatrix(true,false);
     const e=m.matrixWorld.elements;

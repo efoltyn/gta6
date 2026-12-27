@@ -223,7 +223,7 @@
   // the prison (systems/speech.js): he is on the speaker, not in the room.
   // (It used to anchor on the PLAYER's own position, so the Warden's PA
   // announcement floated over your head as if you had said it.)
-  const PA_VOICE = { kind: "pa", data: { name: "Warden" }, pos: null };
+  const PA_VOICE = { kind: "pa", data: { name: "Warden Pike" }, pos: null };
   function paSay(list) {
     const P = CBZ.player && CBZ.player.pos;
     if (!P) return false;

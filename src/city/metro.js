@@ -671,17 +671,13 @@
   let treeKit = null;
   function drain(it) { let r = it.next(); while (!r.done) r = it.next(); return r.value; }
   function* trees(root, P, floorAt) {
-    if (!P.trees.length || !CBZ.treeCrownGeo || !CBZ.treeTrunkGeo) return [];
     const VK = CBZ.vegetationKit;
+    if (!P.trees.length || !VK || !VK.planted) return [];
     if (!treeKit) {
-      const crownS = CBZ.treeCrownGeo({ tiers: 2, r: 1.5, h: 3.1, seg: 7, taper: 0.66, site: "metro-street", leaf: !!VK, cards: 12 }); yield;
-      const crownL = CBZ.treeCrownGeo({ tiers: 2, r: 2.6, h: 4.6, seg: 7, taper: 0.7, site: "metro-park", leaf: !!VK, cards: 16 }); yield;
+      const S = VK.planted("street"); yield; const L = VK.planted("big"); yield;
       treeKit = {
-        // barkShade: the bole has no colour attribute and the bark material reads one (black trunks otherwise)
-        trunk: (function (g) { return CBZ.streetPropKit ? CBZ.streetPropKit.barkShade(g) : g; })(CBZ.treeTrunkGeo({ rTop: 0.1, rBase: 0.17, h: 3.2, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "metro" })),
-        crownS: crownS, crownL: crownL,
-        trunkM: VK ? VK.material("wood", 0x8c6a48) : new THREE.MeshLambertMaterial({ color: 0x6e4a2c }),
-        crownM: VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6f9e50)] : [new THREE.MeshLambertMaterial({ color: 0x3f7d3a }), new THREE.MeshLambertMaterial({ color: 0x4f9942 })],
+        S: S, L: L, trunk: S.wood, crownS: S.crown, crownL: L.crown,
+        trunkM: VK.material("wood", S.bark), crownM: S.hex.map(function (c) { return VK.material("foliage", c); }),
       };
     }
     yield;
@@ -693,11 +689,11 @@
       for (const k of ["crownS", "crownL"]) {
         yield;
         const one = VK.thin(treeKit[k]), half = one && VK.midOf(treeKit[k]), far = half && VK.thin(half); if (!one || !far) continue;
-        one2[k] = one; const h = k === "crownL" ? 4.6 : 3.1, r = k === "crownL" ? 2.6 : 1.5;
-        farKit[k] = [0x5f9a4c, 0x6f9e50].map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
+        one2[k] = one; const K = k === "crownL" ? treeKit.L : treeKit.S, h = K.h, r = K.r;
+        farKit[k] = K.hex.map(function (c) { return { err: r * 0.09, reach: 1e6, r: r + 1.2, y: h / 2, parts: [{ geo: far, mat: VK.thinMaterial(), key: "metro-" + k, hex: c, srgb: true }] }; });
       }
       Object.assign(treeKit, one2); treeKit.far = farKit;
-      treeKit.thinM = [VK.thinMaterial(0x5f9a4c), VK.thinMaterial(0x6f9e50)];
+      treeKit.thinM = treeKit.S.hex.map(function (c) { return VK.thinMaterial(c); });
     }
     const big = function (k) { return k === "park" || k === "avenue" || k === "hedge"; };
     const lists = { trunk: [], s0: [], s1: [], l0: [], l1: [] };
@@ -720,8 +716,8 @@
       const ry = hsh(t.x, t.z, 0x7e1) * 6.283;
       const y = groundAt(t.x, t.z);
       // seated 4 cm under the surface: the root flare meets the ground
-      lists.trunk.push([t.x, y - 0.04, t.z, ry, sc * (L ? 1.35 : 1)]);
-      lists[(L ? "l" : "s") + ci].push([t.x, y + (L ? 3.4 : 2.6) * sc, t.z, ry, sc]);
+      lists.trunk.push([t.x, y - 0.04, t.z, ry, sc * (L ? treeKit.L.grown : 1)]);
+      lists[(L ? "l" : "s") + ci].push([t.x, y - 0.04 + (L ? treeKit.L : treeKit.S).seat * sc, t.z, ry, sc]);
       // contact: the crown's footprint in shade, and a mulch ring round every
       // planted tree (a hedgerow stands in rough grass, no ring)
       // (a street tree stands ~1 m off the kerb: its disc is kept on the footway)
@@ -749,7 +745,7 @@
       if (far) CBZ.plainForms.add(im, far);
     }
     // (the same bark as the kerb's trees, city/props.js: two lengths of it)
-    yield* pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.15, 1.6], at: [0, 0.8, 0], rgb: [0.089, 0.0435, 0.0163] }, { tube: [0.118, 1.7], at: [0, 2.35, 0], rgb: [0.0998, 0.0488, 0.0183] }] });
+    yield* pool("trunks", treeKit.trunk, treeKit.trunkM, lists.trunk, true, treeKit.far && { err: 0.05, reach: 0.4, r: 1.8, y: 1.6, parts: [{ tube: [0.105, 1.6], at: [0, 0.8, 0], rgb: [0.096, 0.078, 0.059] }, { tube: [0.082, 1.5], at: [0, 2.3, 0], rgb: [0.092, 0.075, 0.056] }] });
     const crown = function (name, k, i, items) { const F = treeKit.far && treeKit.far[k]; return pool(name, treeKit[k], F ? treeKit.thinM[i] : treeKit.crownM[i], items, true, F && F[i]); };
     yield* crown("crowns-s0", "crownS", 0, lists.s0);
     yield* crown("crowns-s1", "crownS", 1, lists.s1);
@@ -1068,12 +1064,7 @@
     }
     if (t.gnd && CBZ.metroGround.disposeTile) { try { CBZ.metroGround.disposeTile(M.plan, t.gnd); } catch (e) {} }
     if (t.cols && t.cols.length) {
-      const gone = new Set(t.cols);
-      const cols = CBZ.colliders;
-      let w = 0;
-      for (let i = 0; i < cols.length; i++) if (!gone.has(cols[i])) cols[w++] = cols[i];
-      cols.length = w;
-      if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+      CBZ.colliderRemoveMany(t.cols);
     }
     t.cols = null; t.built = false; t.gndBuilt = false; t.fabBuilt = false;
     _audit.tileDrops++;
@@ -1589,7 +1580,7 @@
   const BUILT = {
     M: null, arena: null, P: null, prep: null, group: null, mat: null, recs: [], grid: new Map(),
     tex: null, data: null, W: 256, H: 0, mapU: { value: null }, sizeU: { value: null }, dirty: false,
-    shellsSeen: 0, lotsN: -1, reach: 1400, ramp: new Set(), covered: new WeakMap(), byKey: new Map(),
+    linked: new WeakMap(), lotsN: -1, reach: 1400, ramp: new Set(), covered: new WeakMap(), byKey: new Map(),
     evicted: [],
     src: { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 }, tries: 0,
   };
@@ -1629,7 +1620,7 @@
     BUILT.M = BUILT.arena = BUILT.P = BUILT.prep = BUILT.group = BUILT.tex = BUILT.data = null;
     BUILT.recs = []; BUILT.grid.clear(); BUILT.ramp.clear(); BUILT.covered = new WeakMap(); BUILT.byKey.clear();
     if (!keepEvicted) BUILT.evicted.length = 0;
-    BUILT.shellsSeen = 0; BUILT.lotsN = -1; BUILT.H = 0; BUILT.tries = 0;
+    BUILT.linked = new WeakMap(); BUILT.lotsN = -1; BUILT.H = 0; BUILT.tries = 0;
     BUILT.src = { shells: 0, plans: 0, replay: 0, lots: 0, late: 0 };
   }
   function bgk(ix, iz) { return ix + "," + iz; }
@@ -1706,13 +1697,14 @@
   /* A PLAN KNOWS THE PAINT ITS CALLER ASKED FOR, NOT WHAT THE STREET PUTS OVER IT: `r.look()` (city/buildings.js cityShellSkin)
      says so, half a millisecond a building, and is asked when the copy is drawn, not when the world is made. */
   /* WHAT MAKES ONE KNOW IT FROM AFAR: its gable, its false front, its tower, its porch, measured off the real one once
-     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids]; a building that has changed since is not that one. */
+     (tools/far-roofs.mjs, tools/far-downtown.mjs). [wide, deep, high, parapet, solids, panes, paint]; a building that has changed since is not that one. */
   function roofOf(f) {
     const T = CBZ.farRoofs, X = Math.round(f.x), Z = Math.round(f.z);
     if (T) for (const [a, b] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1]]) {       // (half a metre rounds either way)
       const q = T[(X + a) + "," + (Z + b)];
       if (!q || Math.abs(q[0] - f.w) > 0.3 || Math.abs(q[1] - f.d) > 0.3 || Math.abs(q[2] - f.h) > 0.3) continue;
-      f.over = q[4]; f.v.par = q[3]; if (q[5] && !f.v.sides) panesOn(f, q[5]); return;
+      // (panes, then paint; 0 for what it has none of)
+      f.over = q[4]; f.v.par = q[3]; if (q[5] && !f.v.sides) panesOn(f, q[5]); f.paint = q[6] || null; return;
     }
   }
   /* ITS WINDOWS AS THEY ARE (city/facade_openings.js FO.panes says which number is which): how many to a storey on each side, how wide and
@@ -1886,6 +1878,8 @@
   }
   CBZ.metroBuiltPlans = builtPlans;   // tools/lod-overlap-audit.mjs check 9
   // gather every building and lay the far plan (once per world)
+  // (a mansion brings its own far form, wings and roofs: city/mansions.js)
+  function ownFar(b) { return !!b.ownFar || b.dressStyle === "mansion"; }
   function builtBuild(A) {
     const MF = CBZ.metroFabric;
     if (!MF || !MF.prepare || !MF.fadeMaterial || !THREE) return false;
@@ -1899,9 +1893,9 @@
     // registry, and the live one is the later)
     for (let i = shells.length - 1; i >= 0; i--) {
       const b = shells[i];
-      if (b && b.group && !b.park) roofKnown(b, builtPut(shellRec(b, lotOf.get(b.group)), "shells"));
+      if (b && b.group && !b.park && !ownFar(b)) roofKnown(b, builtPut(shellRec(b, lotOf.get(b.group)), "shells"));
     }
-    BUILT.shellsSeen = shells.length;
+    for (const b of shells) if (b && b.group) BUILT.linked.set(b, b.group);
     // the plans of this world's towns whose builder may not have run
     const bare = [];                                 // plots a town's plan leaves empty
     for (const fn of builtPlans(A)) {
@@ -1943,7 +1937,7 @@
       // a filling station is not a shell (world/fuel_station.js): a painted
       // shell copy would stand on its forecourt for good, since no shell
       // ever arrives to dissolve it
-      if (!b || b.park || b.fuelStation) continue;
+      if (!b || b.park || b.fuelStation || ownFar(b)) continue;
       let rec;
       if (b.group) rec = builtPut(shellRec(b, lot), "lots");
       else {
@@ -2048,10 +2042,13 @@
   function linkNewShells(root) {
     if (!root || !BUILT.M) return;
     const shells = (root.userData && root.userData.shells) || [];
-    if (BUILT.shellsSeen > shells.length) BUILT.shellsSeen = shells.length;
-    for (let i = BUILT.shellsSeen; i < shells.length; i++) {
-      const b = shells[i];
-      if (!b || !b.group || b.park || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
+    /* (Each shell is known by itself. They were counted: a town put away and raised again between two looks left the count as
+       it was, so nobody saw that its houses were new ones, and their far copies stood before them: the sheriff's door
+       at Coyote Wells was bricked up for whoever came back to it.) */
+    for (const b of shells) {
+      if (!b || !b.group || BUILT.linked.get(b) === b.group) continue;
+      BUILT.linked.set(b, b.group);
+      if (b.park || ownFar(b) || !Number.isFinite(b.ox) || !Number.isFinite(b.oz)) continue;
       const bw = +b.w || 4, bd = +b.d || 4;
       let rec = builtFind(b.ox, b.oz);
       if (rec && rec.held) continue;                 // a station's spot: no far copy
@@ -2075,7 +2072,6 @@
         builtLate(b);
       }
     }
-    BUILT.shellsSeen = shells.length;
   }
   /* A cut shell (city/collapse.js) draws itself: its copy is away while it does,
      and stands again where the cut has been given back or put away. It was gone

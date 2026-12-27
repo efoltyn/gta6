@@ -67,6 +67,9 @@
     v12: { fire: even(12, [0, 1]), uneven: 0.19, soft: 0.28 },
     v12c: { fire: even(12, [0, 1]), uneven: 0.22, soft: 0.34 },                                       // an old one: no two of its trumpets the same length
     v12q: { fire: even(12, [0, 1]), uneven: 0.05, soft: 1.10 },
+    i8: { fire: even(8, [0, 0, 1, 1]), uneven: 0.27, soft: 0.27 },                                    // eight in a row, two pairs of open pipes
+    w16: { fire: even(16, [0, 1, 1, 0]), uneven: 0.09, soft: 0.42 },                                  // so many blows that they run together
+    i8l: { fire: even(8), uneven: 0.20, soft: 0.40 },                                                  // eight in a row into one long pipe
     twin: { fire: [[0, 0], [315, 0]], uneven: 0.05, soft: 0.60 },                                     // forty-five degrees apart: potato, potato
   };
   const TURNS = 32, CYCLE = 1470, REF = 3600, RATE = 44100;       // thirty-two times two crank turns, at 3,600 a minute, 44.1 kHz
@@ -123,6 +126,12 @@
     spyder: { lay: "v12c",  rpm: [820, 7300],  vol: 0.121, pipe: [150, 1.9, 9],  body: [520, 1.9, 11], rasp: [1500, 1.1, 6], shut: 900,  open: 4600, lump: 0.022, bite: 1.7, air: [430, 0.95], pops: 0.30, turbo: 0,    gear: 0.22, hush: 1.5 },       // the Lido: twelve brass trumpets under a thin lid, and no roof
     hush:   { lay: "v12q",  rpm: [500, 5600],  vol: 0.027, pipe: [70, 1.3, 9],  body: [215, 1.1, 5],  rasp: [620, 1.0, 1],  shut: 380,  open: 1500, lump: 0.001, bite: 1.0, air: [300, 0.08], pops: 0,    turbo: 0,    gear: 0,    hush: 0.20 },       // the Obelisk: one looks at the needle to know that it runs
     massif: { lay: "v8c",   rpm: [640, 6500],  vol: 0.130, pipe: [78, 2.4, 13],  body: [222, 1.8, 11], rasp: [660, 1.0, 8],  shut: 700,  open: 3400, lump: 0.018, bite: 3.0, air: [420, 0.34], pops: 0.80, turbo: 0.80, gear: 0,    hush: 0.60 },       // the Massiv: out of both flanks under the doors, two turbos over it
+    tender: { lay: "v12q",  rpm: [520, 5900],  vol: 0.040, pipe: [76, 1.4, 10], body: [236, 1.2, 7],  rasp: [700, 1.0, 2],  shut: 420,  open: 2100, lump: 0.002, bite: 1.1, air: [330, 0.14], pops: 0,    turbo: 0,    gear: 0,    hush: 1.10 },       // the Spinnaker: one hears the water it is not on
+    eight:  { lay: "i8",    rpm: [950, 7900],  vol: 0.158, pipe: [168, 2.3, 12], body: [560, 1.9, 12], rasp: [1900, 1.2, 10], shut: 1200, open: 6400, lump: 0.026, bite: 3.2, air: [560, 0.60], pops: 0.85, turbo: 0,    gear: 0.46, hush: 1.35 },      // the Schwinge: pipes that end under the door, gears cut straight
+    menhir: { lay: "v12q",  rpm: [520, 6000],  vol: 0.034, pipe: [66, 1.5, 11], body: [205, 1.2, 7],  rasp: [600, 1.0, 2],  shut: 400,  open: 1900, lump: 0.001, bite: 1.2, air: [310, 0.10], pops: 0,    turbo: 0.22, gear: 0,    hush: 0.18 },
+    w16:    { lay: "w16",   rpm: [820, 7100],  vol: 0.112, pipe: [118, 2.3, 12], body: [470, 1.7, 10], rasp: [1750, 1.1, 6], shut: 850,  open: 4600, lump: 0.006, bite: 2.7, air: [620, 0.70], pops: 0.40, turbo: 0.95, gear: 0.10, hush: 0.62 },       // the Couronne: a waterfall behind a wall, four turbos drawing breath
+    talon:  { lay: "v8f",   rpm: [1200, 9200], vol: 0.128, pipe: [240, 2.2, 10], body: [980, 2.0, 11], rasp: [3000, 1.4, 9], shut: 1200, open: 8000, lump: 0.010, bite: 2.9, air: [1050, 0.42], pops: 0.80, turbo: 0.45, gear: 0.50, hush: 1.05 },      // the Artiglio: a flat crank with short pipes; over it the whine of its motors
+    blown8: { lay: "i8l",   rpm: [600, 5600],  vol: 0.124, pipe: [108, 2.1, 12], body: [360, 1.8, 10], rasp: [1150, 1.1, 7], shut: 800,  open: 3800, lump: 0.016, bite: 2.0, air: [560, 0.80], pops: 0.25, turbo: 0.60, gear: 0.46, hush: 0.90 },       // the Halcyon: a deep even beat, and the blower's gears howling over it
     bike:   { lay: "i4hi",  rpm: [1150, 11500], vol: 0.110, pipe: [260, 1.9, 8], body: [880, 1.6, 9],  rasp: [2900, 1.2, 7], shut: 1100, open: 6800, lump: 0.012, bite: 2.2, air: [1100, 0.34], pops: 0.25, turbo: 0,   gear: 0.16, hush: 1.6 },
     twin:   { lay: "twin",  rpm: [780, 5600],  vol: 0.189, pipe: [104, 2.2, 12], body: [345, 1.6, 9],  rasp: [1150, 1.0, 7], shut: 850,  open: 3600, lump: 0.030, bite: 2.8, air: [520, 0.26], pops: 0.50, turbo: 0,    gear: 0,    hush: 1.6 },
     ev:     { ev: true,     rpm: [0, 16000],   vol: 0.055, shut: 5200, open: 5200, lump: 0, air: [500, 0], pops: 0, turbo: 0, gear: 0, hush: 0.62 },

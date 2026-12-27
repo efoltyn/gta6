@@ -32,9 +32,10 @@
     rig.trackMouth = true;
     return rig;
   }
+  function ahead(breed, seed, coat, collarHex) { return C.ahead(key(breed), { seed: Math.abs(seed | 0) || 1, coat: coat }, collarHex); }      // (build's geometry, in pieces, beforehand)
   function animate(rig, dt, ctrl) { return C.pose(rig, dt, ctrl); }
   function collar(rig, hex) { return C.collar(rig, hex); }
   function mouth(rig) { const M = rig.D.mouth, s = rig.mesh.scale.x; return { x: M.x * s, y: M.y * s, z: 0 }; }
-  CBZ.dogModel = { BREEDS: BREEDS, dims: dims, build: build, animate: animate, collar: collar, mouth: mouth, BN: C.BN };
+  CBZ.dogModel = { BREEDS: BREEDS, dims: dims, build: build, ahead: ahead, animate: animate, collar: collar, mouth: mouth, BN: C.BN };
   if (typeof module !== "undefined" && module.exports) module.exports = { dims: dims, BREEDS: BREEDS };
 })();

@@ -1053,6 +1053,96 @@
     });
   }
 
+  /* ============================================================
+      THE LAW'S DESK, and the bondsman's (city/trades.js: a sheriff's office, a marshal's, a police post; BAIL BONDS).
+      What one goes to a deputy for: to pay what is owed, to give oneself up, to ask who is wanted and what he is worth,
+      to say who is after one, to be sworn in. Nothing is sold there. Every row is somebody else's system asked over
+      this counter: the fine above, the ladder (wayout.js), the bounty board (wanted.js), the radio and the badge
+      (police.js), the cells (custody.js, jail_visits.js).
+     ============================================================ */
+  const CROOK = { fugitive: 1, boss: 1, lt: 1 };             // (whom the law pays for: nobody's business rival)
+  function desks(v, line, secs) { if (CBZ.citySay) CBZ.citySay(v, line, null, { secs: secs || 3, force: true }); }
+  function apart(a, b) { return Math.hypot(a.x - b.x, a.z - b.z); }
+  // "by the Boat Shed", or the town he is in
+  function whereabouts(at) {
+    const L = (arena() && arena().lots) || []; let b = null, bd = 70;
+    for (const l of L) { const n = l && l.building && l.building.name; if (!n || l.demolished) continue; const d = Math.hypot(l.cx - at.x, l.cz - at.z); if (d < bd) { bd = d; b = n; } }
+    if (b) return "by " + (b === b.toUpperCase() ? b.toLowerCase().replace(/(^|[\s-])([a-z])/g, function (m, p, c) { return p + c.toUpperCase(); }).replace(/^The /, "the ") : b);
+    const E = CBZ.cityEcon; return "in " + (E && E.districtName && E.districtAt ? E.districtName(E.districtAt(at.x, at.z)) : "town");
+  }
+  function hunt(v, o) {
+    const t = o.ref, c = CBZ.cityContractTake && t && !t.dead ? CBZ.cityContractTake(o.id) : null;
+    desks(v, c ? c.targetName + ". Last seen " + whereabouts(t.pos) + ". It pays the same alive." : "That one's off the list.", 4.6);
+  }
+  // who is wanted, the nearest three first; or how the one you are after was last seen
+  function huntRow(v, add, word, kinds) {
+    const c = CBZ.cityContract && CBZ.cityContract();
+    if (c) {
+      if (kinds[c.kind] && c.target && !c.target.dead) add("law-trail", "Ask about " + String(c.targetName).split(" ").pop(), function (vv) { desks(vv, "Last seen " + whereabouts(c.target.pos) + "."); CBZ.cityContractPing(); });
+      return;
+    }
+    const L = ((CBZ.cityContracts && CBZ.cityContracts()) || []).filter(function (o) { return kinds[o.kind] && o.ref && !o.ref.dead && !o.ref.restraint; })
+      .sort(function (a, b) { return apart(a.ref.pos, v.pos) - apart(b.ref.pos, v.pos); }).slice(0, 3);
+    if (!L.length) return;
+    add("law-wanted", word, null).next = function () { return L.map(function (o) { return { id: "law-w-" + o.id, label: o.name + " " + fmt$(o.reward), sub: String(o.tag || "").toLowerCase(), fn: function (vv) { hunt(vv || v, o); } }; }); };
+  }
+  // who is worth a call: whoever is after you, and whoever has just done something in this street
+  function trouble(v) {
+    const me = CBZ.city && CBZ.city.playerActor, out = [];
+    for (const p of (CBZ.cityPedsNear && CBZ.cityPedsNear()) || CBZ.cityPeds || []) {
+      if (!p || p.dead || !p.pos || p.vendor || p.restraint || p.kind === "cop" || p.kind === "security" || p.gang === "player" || p.recruited || p.companion) continue;
+      const you = !!me && (p.rage === me || !!(p.rage && p.rage.isPlayer)), d = apart(p.pos, v.pos);
+      if (d < 260 && (you || (p.npcWanted | 0) >= 1 || (p.npcHeat || 0) > 10)) out.push({ p: p, you: you, d: d - (you ? 1000 : 0) });
+    }
+    return out.sort(function (a, b) { return a.d - b.d; }).slice(0, 3);
+  }
+  function troubleName(q) {
+    if (q.p.nameKnown && q.p.name) return q.p.name;
+    const who = q.p.gender === "f" ? "Woman" : "Man";
+    return q.you ? who + " after me" : q.p.armed ? who + " with a gun" : who + " in the street";
+  }
+  function report(v, q) {
+    const p = q.p; if (p.dead) { desks(v, "He won't trouble anybody now."); return; }
+    if ((q.you || !(p.npcWanted | 0)) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(p, 30, "assault");      // (an officer goes only for a man somebody wants)
+    const sent = CBZ.cityPoliceCall && CBZ.cityPoliceCall({ x: p.pos.x, z: p.pos.z, ped: p, lot: null, last: function () { return p.dead || !p.pos ? null : { x: p.pos.x, z: p.pos.z }; } });
+    desks(v, sent ? "We'll send somebody " + whereabouts(p.pos) + ". Stay in here." : "Everybody's out. I'll put it on the radio.", 3.4);
+  }
+  function lawDesk(v, add) {
+    const s = stars(), D = CBZ.cityPoliceDesk;
+    if (s >= 1) {
+      if (s < 3) add("law-fine", "Pay fine " + fmt$(fineCost()), function (vv) {
+        const cost = fineCost(); if (!CBZ.city.spend(cost)) { desks(vv, fmt$(cost) + ". Come back with it, or take a seat in the back."); return; }
+        coin(); if (CBZ.city.clearWanted) CBZ.city.clearWanted(); desks(vv, "That settles it. Don't make me write another."); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      });
+      if (CBZ.cityGiveUp && !(CBZ.cityHandsUp && CBZ.cityHandsUp())) add("law-give", "Surrender", function (vv) {
+        desks(vv, "Hands where I can see them. Somebody's coming round to you."); 
+        if (CBZ.cityPoliceFetch) CBZ.cityPoliceFetch(vv.pos, 45);
+        CBZ.cityGiveUp();
+      });
+      return;
+    }
+    huntRow(v, add, "Wanted", CROOK);
+    const T = trouble(v);
+    if (T.length) {
+      const r = add("law-report", "Report", T.length > 1 ? null : function (vv) { report(vv, T[0]); }, troubleName(T[0]).toLowerCase());
+      if (T.length > 1) r.next = function () { return T.map(function (q, i) { return { id: "law-r-" + i, label: troubleName(q), fn: function (vv) { report(vv || v, q); } }; }); };
+    }
+    if (D) add("law-join", D.member() ? "Ask for work" : "Enlist", function (vv) { if (D.member()) D.work(vv); else D.enlist(vv); });
+  }
+  // THE BONDSMAN: a tenth of the bail buys a man out until his day in court, and he pays for the ones who did not turn up
+  function bondDesk(v, add) {
+    const J = CBZ.jailVisits, U = CBZ.custody;
+    const held = J && U && U.held ? U.held().filter(function (r) { return r.agency !== "gang" && r.status === "held" && J.access(r).ok; }).slice(-3).reverse() : [];
+    if (held.length) {
+      add("bond-post", "Post bail", null).next = function () { return held.map(function (r) { const fee = Math.round(J.cost(r) * 0.1); return { id: "bond-" + r.id, label: r.name + " " + fmt$(fee), fn: function (vv) { desks(vv || v, J.free(r, false, fee) ? r.name.split(" ")[0] + "'s out. Anybody runs, you're the one who finds them." : fmt$(fee) + ", up front."); } }; }); };
+    }
+    huntRow(v, add, "Skips", { fugitive: 1 });
+  }
+  if (CBZ.cityCounterAsk) CBZ.cityCounterAsk(function (v, lot, kind, add) {
+    const t = on() && CBZ.shopTrade ? CBZ.shopTrade(lot) : null;
+    if (t && t.id === "law") lawDesk(v, add); else if (t && t.id === "bail") bondDesk(v, add);
+  });
+
   // ============================================================
   //  PUBLIC API — the seam contract. shops.js and interact.js call THESE.
   // ============================================================

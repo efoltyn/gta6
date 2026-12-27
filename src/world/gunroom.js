@@ -541,11 +541,12 @@
     const shelfLen = Math.min(1.76, spanZ + 0.18);
     const pad = addBox(27.13, data.shelfY, data.z, 0.64, 0.07, shelfLen,
       0x11161c, { cast: false, emissive: 0x030507, ei: 0.35 });
-    // Two turned-up retainers make the support legible at rack distance and
-    // stop it reading as another stripe painted behind the gun.
-    const end = Math.max(0.18, shelfLen / 2 - 0.10);
-    addBox(26.83, data.shelfY + 0.09, data.z - end, 0.07, 0.18, 0.09, 0x11161c, { cast: false });
-    addBox(26.83, data.shelfY + 0.09, data.z + end, 0.07, 0.18, 0.09, 0x11161c, { cast: false });
+    // the shelf's turned-up front lip, a bracket under each end of it
+    addBox(26.817, data.shelfY + 0.05, data.z, 0.014, 0.05, shelfLen, 0x2b313a, { cast: false });
+    for (const e of [-1, 1]) {
+      const br = addBox(27.29, data.shelfY - 0.09, data.z + e * (shelfLen / 2 - 0.12), 0.34, 0.02, 0.03, 0x2b313a, { cast: false });
+      br.rotation.z = 0.42;
+    }
     // Slot ownership toggles this model's VISIBILITY at runtime. Keep its parent
     // matrix live when the rest of the static prison set is frozen.
     model.userData.dynamic = true;

@@ -1202,18 +1202,41 @@
   for (let i = -2; i <= 2; i++) addBox(-23.0 + i * 0.06, 0.066, 18.7, 0.02, 0.004, 0.3, 0x1a1d22, { cast: false });
 
   // ---- 5. THE EAST WALL: menu board, clock, fire kit ------------------------
-  // A menu board is a dark slab with light rows on it; into the room from the
-  // east wall is -x, so every layer stacks toward more negative x.
-  function board(z, y, w, h, rows, hue) {
-    addBox(-19.32, y, z, 0.05, h, w, 0x232a32, { cast: false });
-    addBox(-19.35, y + h / 2 - 0.12, z, 0.02, 0.14, w - 0.2, hue, { cast: false });
-    for (let i = 0; i < rows; i++) {
-      const rw = (w - 0.5) * (0.55 + PD.h01(z, i * 3.1, 0x9201) * 0.4);
-      addBox(-19.35, y + h / 2 - 0.42 - i * 0.24, z - (w - 0.4 - rw) / 2, 0.02, 0.06, rw, 0xd8d2c4, { cast: false });
+  // Two letter boards: white letters pressed into ribbed black felt, an aluminium frame round it. The first is the day's three meals, the
+  // second the room's rules. One sheet carries both.
+  const TEXT = [
+    { w: 2.4, h: 1.4, z: 20.1, y: 2.6, head: "TODAY", rows: [["BREAKFAST  06:30", "Oatmeal, toast, two eggs, coffee"], ["DINNER  11:30", "Chili, white rice, corn bread, an apple"], ["SUPPER  17:00", "Meat loaf, mash, green beans, rice pudding"]] },
+    { w: 1.8, h: 1.0, z: 8.1, y: 2.5, head: "MESS HALL RULES", rows: [["", "One tray, one time through the line"], ["", "Stay seated until your table is called"], ["", "Hand in every fork, knife and spoon"]] },
+  ];
+  const PX = 420, SHW = 1024, SHH = 1024, felt = CBZ.lazyCanvasTexture ? CBZ.lazyCanvasTexture(SHW, SHH, function (g) {
+    g.fillStyle = "#14171a"; g.fillRect(0, 0, SHW, SHH);
+    for (let y = 0; y < SHH; y += 6) { g.fillStyle = "#1d2125"; g.fillRect(0, y, SHW, 3); }
+    let y0 = 0;
+    for (const b of TEXT) {
+      const W = b.w * PX, H = b.h * PX, big = b.rows[0][0] ? 1 : 0; g.textAlign = "center"; g.textBaseline = "middle"; g.fillStyle = "#f3f1ea";
+      g.font = "700 " + (big ? 66 : 54) + "px Arial, Helvetica, sans-serif"; g.fillText(b.head, W / 2, y0 + (big ? 58 : 62), W - 60);
+      b.rows.forEach(function (r, i) {
+        const y = y0 + (big ? 172 : 170) + i * (big ? 146 : 92);
+        if (r[0]) { g.font = "700 40px Arial, Helvetica, sans-serif"; g.fillStyle = "#ffd76a"; g.fillText(r[0], W / 2, y, W - 60); g.fillStyle = "#f3f1ea"; }
+        g.font = "600 " + (big ? 42 : 38) + "px Arial, Helvetica, sans-serif"; g.fillText(r[1], W / 2, y + (big ? 52 : 0), W - 60);
+      });
+      y0 += H;
+    }
+  }, { name: "messboards" }) : null;
+  if (felt) {
+    felt.colorSpace = THREE.SRGBColorSpace;
+    const mat = new THREE.MeshLambertMaterial({ map: felt }); let y0 = 0;
+    for (const b of TEXT) {
+      const g = new THREE.PlaneGeometry(b.w, b.h), uv = g.attributes.uv, W = b.w * PX / SHW, H = b.h * PX / SHH;
+      for (let i = 0; i < 4; i++) uv.setXY(i, uv.getX(i) * W, 1 - y0 - H + uv.getY(i) * H);
+      y0 += H;
+      const m = new THREE.Mesh(g, mat); m.position.set(-19.34, b.y, b.z); m.rotation.y = -HALF; m.castShadow = false; (CBZ.prisonRoot || CBZ.scene).add(m);
+      for (const e of [-1, 1]) {
+        addBox(-19.315, b.y + e * (b.h / 2 + 0.02), b.z, 0.07, 0.04, b.w + 0.08, 0xaab0b6, { cast: false });
+        addBox(-19.315, b.y, b.z + e * (b.w / 2 + 0.02), 0.07, b.h, 0.04, 0xaab0b6, { cast: false });
+      }
     }
   }
-  board(20.1, 2.6, 2.4, 1.4, 4, 0xc94d3a);
-  board(8.1, 2.5, 1.8, 1.0, 2, 0x3a6ea5);
   (function clock() {
     const c = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.05, 16), CBZ.cmat(0xe6e9ed));
     c.position.set(-19.3, 3.45, 16.9); c.rotation.z = HALF; c.castShadow = false;

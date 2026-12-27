@@ -178,7 +178,12 @@
     for (let gx = r[0]; gx <= r[1]; gx++) for (let gz = r[2]; gz <= r[3]; gz++) if (!bucketDrop(gx, gz, c)) ok = false;
     return ok;
   }
-  function gridInSync() { return !colDirty && colCount === CBZ.colliders.length && (colCount === 0 || CBZ.colliders[colCount - 1] === colTail); }
+  // (what was only pushed since is taken up first: a builder that puts up ten walls and takes one out had the whole grid made anew)
+  function gridInSync() {
+    const cols = CBZ.colliders; if (colDirty || colCount > cols.length || (colCount && cols[colCount - 1] !== colTail) || (!colCount && cols.length)) return false;
+    if (colCount < cols.length) { for (let i = colCount; i < cols.length; i++) gridInsert(cols[i]); colCount = cols.length; tailMark(); }
+    return true;
+  }
   // push one collider onto CBZ.colliders and index it
   CBZ.colliderAdd = function (c) {
     const sync = gridInSync();
@@ -213,8 +218,14 @@
   CBZ.colliderRemoveMany = function (list, gone) {                // (gone: an array that takes what was found and left)
     if (!list || !(list.length || list.size)) return 0;
     const cols = CBZ.colliders, sync = gridInSync(), drop = list instanceof Set ? list : new Set(list);
-    let w = 0, n = 0;
-    for (let i = 0; i < cols.length; i++) { const c = cols[i]; if (drop.has(c)) { n++; if (gone) gone.push(c); if (sync && !gridRemove(c, cellRange(c))) colDirty = true; } else cols[w++] = c; }
+    let w = 0, n = 0, i = 0;
+    const out = function (c) { n++; if (gone) gone.push(c); if (sync && !gridRemove(c, cellRange(c))) colDirty = true; };
+    /* (what a house put into the list lies there in one piece, as it was put in: found by its first box and taken out whole. Every
+       one of 145 thousand was asked whether it was to go, 20 ms and more for each house that left) */
+    const L = Array.isArray(list) ? list : Array.from(list), at = cols.indexOf(L[0]);
+    if (at >= 0) { let k = 1; while (k < L.length && cols[at + k] === L[k]) k++; if (k === L.length) { for (k = 0; k < L.length; k++) out(L[k]); w = at; i = at + k; } }
+    if (!n) for (; i < cols.length && n < L.length; i++) { const c = cols[i]; if (drop.has(c)) out(c); else cols[w++] = c; }
+    if (w !== i) while (i < cols.length) cols[w++] = cols[i++]; else w = cols.length;
     cols.length = w;
     if (n) {
       if (sync && !colDirty) { colCount = w; tailMark(); }

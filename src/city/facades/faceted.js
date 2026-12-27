@@ -56,6 +56,7 @@
       const tint = function (c) { return F.mix(c, ctx.color, 0.06); };
       const RIB = tint(PAL.rib), RIB_D = F.shade(RIB, 0.78), SPAND = tint(PAL.spand), BODY = tint(PAL.body);
       const STONE = tint(PAL.stone), STONE_D = F.shade(STONE, 0.7);
+      for (const c of [STONE, STONE_D, F.shade(STONE, 1.1)]) F.faced(ctx, c, "ashlar");
       F.windowFrame(ctx, PAL.frame);
       const faces = F.faces(ctx);
 
@@ -97,7 +98,7 @@
         for (let k = pod + 1; k <= ST; k++) {
           if (modLine.has(k)) continue;
           const y0 = k * FH - SP_DN, y1 = Math.min(k * FH + SP_UP, H);
-          if (y1 - y0 > 0.05) F.band(ctx, f, (y0 + y1) / 2, y1 - y0, 0.05, SPAND, 0.05);
+          F.sheetBand(ctx, f, y0, y1, SPAND, RIB_D);
         }
         const a = -f.span / 2 + RW, b = f.span / 2 - RW;
         const n = Math.max(2, Math.round((b - a) / MOD));

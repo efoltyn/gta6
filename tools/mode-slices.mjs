@@ -250,13 +250,21 @@ const CITY_SHARED_CORE = new Set([
   'src/city/worldmap.js',
   'src/city/structural.js',
   'src/city/stuntjumps.js',
+  'src/city/forms.js',
+  'src/city/machinekit.js',
   'src/city/furniture.js',
+  'src/city/roomshade.js',
   'src/city/fitout.js',
   'src/city/los.js',
 ]);
 
 // Car & vehicle subsystem (needed by escape getaway cars & survival island vehicles)
 const CITY_VEHICLE_KIT = [
+  'src/city/motorbikes.js',
+  'src/city/apronkit.js',
+  'src/city/buses.js',
+  'src/city/caratelier.js',
+  'src/city/carbench.js',
   'src/city/carlamps.js',
   'src/city/carparts.js',
   'src/city/carbody.js',
@@ -557,6 +565,7 @@ const SURVIVAL_EXTRA_DROP_CITY = new Set([
   'src/city/realtor_office.js',
   'src/city/storegoods.js',
   'src/city/dealership.js',
+  'src/city/fitout_parts.js',
   'src/city/fitout_plans.js',
   'src/city/fitout_block.js',
   'src/city/penthouse.js',
@@ -768,6 +777,9 @@ export function dropSetForMode(mode, allScripts, sourceRoot) {
     addDir('src/warlord/');
     addDir('src/battle/');
   }
+
+  // The island's houses are furnished from these: a page with the rooms has what stands in them
+  if (!drop.has('src/world/island_rooms.js')) for (const f of ['src/city/forms.js', 'src/city/furniture.js', 'src/city/fitout_parts.js', 'src/city/fitout_plans.js']) drop.delete(f);
 
   // Never drop core/vendor/config/main
   for (const f of [...drop]) {

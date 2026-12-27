@@ -249,7 +249,7 @@
        looping to the housing's foot, a stainless privacy wing between each
        pair. They were five stacked dark boxes a phone. */
     if (K) {
-      const stainless = K.skin("steel", 0xb5bbc1, 0.35), black = K.skin("steel", 0x1c1e22, 0.7);
+      const stainless = K.skin("steel", 0xb5bbc1, 0.35);
       const faceMat = phoneFace();
       const fz = z + 0.18;                                   // the wall face
       /* the handset comes off its hook (systems/prisonlife.js puts it to a
@@ -261,17 +261,13 @@
         K.stat(new THREE.BoxGeometry(0.34, 0.52, 0.1), stainless, px, 1.38, fz + 0.05, {});
         const face = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.46), faceMat);
         face.position.set(px, 1.38, fz + 0.1 + 0.002); ROOT.add(face);
-        // handset on the hook on its left flank: earpiece, grip, mouthpiece
+        // the hook, its plate and the armoured cord; the handset itself lifts off
         const hx = px - 0.21;
-        K.stat(new THREE.BoxGeometry(0.06, 0.08, 0.04), stainless, hx + 0.02, 1.5, fz + 0.06, { cast: false });   // hook
+        K.stat(new THREE.BoxGeometry(0.09, 0.2, 0.04), stainless, hx, 1.47, fz + 0.02, { cast: false });
+        K.handset(hx, 1.52, fz + 0.04, 0, { cord: [0.13, -0.36], bare: true });
         const set = new THREE.Mesh(THREE.BufferGeometryUtils.mergeBufferGeometries(hs.map((g) => g.clone()), false), black);
-        set.position.set(hx, 1.4, fz + 0.1); set.userData.dynamic = true; set.userData.mover = true; ROOT.add(set);
+        set.position.set(hx, 1.435, fz + 0.1); set.userData.dynamic = true; set.userData.mover = true; ROOT.add(set);
         CBZ.prisonPhones.push({ i: i + 1, x: px, z: fz + 0.47, hx: hx, hz: fz + 0.1, lean: 0.45, set: set });
-        const cord = new THREE.CatmullRomCurve3([
-          new THREE.Vector3(hx, 1.25, fz + 0.1), new THREE.Vector3(hx - 0.02, 1.02, fz + 0.14),
-          new THREE.Vector3(px - 0.08, 0.98, fz + 0.12), new THREE.Vector3(px - 0.06, 1.13, fz + 0.06),
-        ]);
-        K.stat(new THREE.TubeGeometry(cord, 16, 0.009, 5, false), stainless, 0, 0, 0, { cast: false });
       }
       for (const wx of [x - 1.73, x - 0.575, x + 0.575, x + 1.73])
         K.stat(new THREE.BoxGeometry(0.02, 0.8, 0.38), stainless, wx, 1.5, fz + 0.19, { cast: false });   // privacy wings

@@ -136,7 +136,7 @@
 
 
   /* ======================================================================
-     THE FARM KIT — the crops, the fence, the bale and the scarecrow as
+     THE FARM KIT — the crops, the fence and the hedge as
      real plants and real carpentry, in metres. Until 2026-10-31 a corn
      plant was a 0.18 m green box, a wheat clump a five-sided golden cone,
      a fence post a square stick and a scarecrow four boxes. (The pasture
@@ -283,92 +283,17 @@
       A.geo(new THREE.BoxGeometry(0.035, 0.14, 1), null, function (x, y) { return y > 0 ? [1.04, 1.02, 0.98] : [0.88, 0.86, 0.82]; });
       return (farmGeoCache.board = A.build("farm-fence-board"));
     },
-    // ROUND BALE — r 0.7, 1.6 long on Y, centred (the instance lays it on
-    // its side): rounded shoulders, and end faces in concentric rings, the
-    // spiral a round baler rolls.
-    bale: function () {
-      if (farmGeoCache.bale) return farmGeoCache.bale;
-      const pts = [];
-      const ends = [0, 0.12, 0.24, 0.36, 0.48, 0.58];
-      for (const e of ends) pts.push(new THREE.Vector2(e, -0.8));
-      pts.push(new THREE.Vector2(0.65, -0.77), new THREE.Vector2(0.69, -0.70), new THREE.Vector2(0.70, -0.4), new THREE.Vector2(0.70, 0),
-        new THREE.Vector2(0.70, 0.4), new THREE.Vector2(0.69, 0.70), new THREE.Vector2(0.65, 0.77));
-      for (let i = ends.length - 1; i >= 0; i--) pts.push(new THREE.Vector2(ends[i], 0.8));
-      const A = new Acc();
-      A.geo(new THREE.LatheGeometry(pts, 16), null, function (x, y, z) {
-        const rad = Math.hypot(x, z);
-        if (Math.abs(y) > 0.79) { const ring = Math.round(rad / 0.12) & 1; return ring ? [0.86, 0.82, 0.70] : [1.04, 1.0, 0.92]; }
-        const band = Math.abs(y) < 0.05 || Math.abs(Math.abs(y) - 0.4) < 0.05 ? 0.86 : 1;   // the twine wraps
-        return [band, band * 0.98, band * 0.94];
-      });
-      return (farmGeoCache.bale = A.build("farm-round-bale"));
-    },
-    // SCARECROW — 2.6 m on its post, origin at the foot: a cross of rough
-    // poles, a plaid-red shirt stuffed over the crossbar with sleeves to the
-    // ends, straw at the cuffs and the collar, a burlap head and a hat.
-    scarecrow: function (shirtHex, headHex) {
-      const key = "scare" + shirtHex + "_" + headHex;
-      if (farmGeoCache[key]) return farmGeoCache[key];
-      const A = new Acc();
-      const c = function (hex, mul) { const k = new THREE.Color(hex); return [k.r * (mul || 1), k.g * (mul || 1), k.b * (mul || 1)]; };
-      const wood = c(0x6e5132), shirt = c(shirtHex), shirtD = c(shirtHex, 0.7), straw = c(0xd9c27a), head = c(headHex), hat = c(0x5a4630);
-      A.geo(new THREE.CylinderGeometry(0.05, 0.06, 2.3, 6), m4(0, 1.15, 0), wood);
-      A.geo(new THREE.CylinderGeometry(0.035, 0.035, 1.7, 6), m4(0, 1.75, 0, 0, 0, Math.PI / 2), wood);
-      A.geo(new THREE.CylinderGeometry(0.22, 0.26, 0.72, 8), m4(0, 1.45, 0), function (x, y) {
-        return (Math.floor((y + 3) / 0.12) & 1) ? shirt : shirtD;                              // plaid bands
-      });
-      for (let s = -1; s <= 1; s += 2) {
-        A.geo(new THREE.CylinderGeometry(0.075, 0.10, 0.62, 7), m4(s * 0.47, 1.73, 0, 0, 0, s * (Math.PI / 2 + 0.06)), shirt);
-        for (let k = 0; k < 4; k++) A.geo(new THREE.ConeGeometry(0.03, 0.18, 4), m4(s * (0.82 + k * 0.01), 1.70 - k * 0.03, (k - 1.5) * 0.04, 0, 0, s * (Math.PI / 2 + 0.5 + k * 0.15)), straw);
-      }
-      for (let k = 0; k < 6; k++) A.geo(new THREE.ConeGeometry(0.03, 0.2, 4), m4(Math.cos(k) * 0.1, 1.08, Math.sin(k) * 0.1, Math.PI + Math.cos(k) * 0.3, 0, Math.sin(k) * 0.3), straw);
-      A.geo(new THREE.SphereGeometry(0.2, 8, 6), m4(0, 2.02, 0), head);
-      A.geo(new THREE.CylinderGeometry(0.34, 0.34, 0.025, 12), m4(0, 2.17, 0), hat);
-      A.geo(new THREE.CylinderGeometry(0.15, 0.18, 0.2, 10), m4(0, 2.27, 0), hat);
-      for (let k = 0; k < 7; k++) A.geo(new THREE.ConeGeometry(0.025, 0.16, 4), m4(Math.cos(k * 0.9) * 0.2, 2.10, Math.sin(k * 0.9) * 0.2, Math.sin(k * 0.9) * 1.2, 0, -Math.cos(k * 0.9) * 1.2), straw);
-      return (farmGeoCache[key] = A.build("farm-scarecrow"));
-    },
-    // HEDGE CLUMP — one 2.4 m length of field hedge, origin at the foot,
-    // run along z: three lumpy leaf masses of uneven height over a woody
-    // base, darker inside and low down. Instanced along every hedge line.
+    /* A LENGTH OF FIELD HEDGE, 2.2 m along z and in leaf to the ground, and the oak left standing in one: the leaf cards of
+       every other tree (world/vegetation.js). -> [{ geo, mat, y }] a unit instance each */
     hedge: function () {
-      if (farmGeoCache.hedge) return farmGeoCache.hedge;
-      const A = new Acc(), r = frng(0x4ed6e);
-      for (let k = 0; k < 3; k++) {
-        const g = new THREE.IcosahedronGeometry(1, 1);
-        const P = g.attributes.position;
-        for (let i = 0; i < P.count; i++) {
-          const j = 0.82 + r() * 0.3;
-          P.setXYZ(i, P.getX(i) * j, P.getY(i) * j, P.getZ(i) * j);
-        }
-        const h = 1.25 + r() * 0.5;
-        g.scale(0.85 + r() * 0.2, h * 0.62, 0.62);
-        A.geo(g, m4((r() - 0.5) * 0.3, h * 0.55, -0.8 + k * 0.8, 0, r() * 3, 0), function (x, y) {
-          const v = 0.62 + Math.min(0.5, y * 0.28); return [v * 0.92, v, v * 0.84];
-        });
-      }
-      A.geo(new THREE.BoxGeometry(0.9, 0.35, 2.4), m4(0, 0.17, 0), [0.45, 0.42, 0.36]);
-      return (farmGeoCache.hedge = A.build("farm-hedge-clump"));
+      const V = CBZ.vegetationKit; if (farmGeoCache.hedge || !V) return farmGeoCache.hedge || [];
+      const g = V.customCrown({ r: 0.92, h: 1.62, n: 4, cards: 8, shape: "ellipsoid", even: true, floor: 0.40, pow: 0.75, seed: 21 }).clone(); g.scale(1, 1, 1.5); g.translate(0, -0.12, 0); g.computeBoundingBox(); g.computeBoundingSphere();
+      const L = V.leaves(g, 0x63784a); return (farmGeoCache.hedge = [{ geo: L.geometry, mat: L.material, leaf: true }]);
     },
-    // HEDGEROW TREE — an oak left standing in the hedge: a trunk that forks
-    // into three limbs under a broad, broken crown. ~11 m, origin at the foot.
     hedgeTree: function () {
-      if (farmGeoCache.hedgeTree) return farmGeoCache.hedgeTree;
-      const A = new Acc(), r = frng(0x0a4e), bark = [0.26, 0.21, 0.16];
-      A.geo(new THREE.CylinderGeometry(0.32, 0.45, 4.2, 8), m4(0, 2.1, 0), bark);
-      for (let k = 0; k < 3; k++) {
-        const a = k * 2.1 + r() * 0.5;
-        A.geo(new THREE.CylinderGeometry(0.14, 0.24, 3.2, 6), m4(Math.cos(a) * 0.7, 5.3, Math.sin(a) * 0.7, Math.sin(a) * 0.5, 0, -Math.cos(a) * 0.5), bark);
-      }
-      for (let k = 0; k < 6; k++) {
-        const a = k * 1.05 + r() * 0.4, d = k ? 2.2 + r() * 1.2 : 0;
-        const g = new THREE.IcosahedronGeometry(2.2 + r() * 0.9, 1);
-        g.scale(1, 0.78, 1);
-        A.geo(g, m4(Math.cos(a) * d, 7.6 + r() * 1.6 + (k ? 0 : 1.2), Math.sin(a) * d), function (x, y) {
-          const v = 0.6 + Math.min(0.45, (y - 6) * 0.08); return [v * 0.30, v * 0.42, v * 0.20];
-        });
-      }
-      return (farmGeoCache.hedgeTree = A.build("farm-hedgerow-tree"));
+      const V = CBZ.vegetationKit; if (farmGeoCache.hedgeTree || !V || !V.planted) return farmGeoCache.hedgeTree || [];
+      const T = V.planted("big"), put = function (g, y) { const q = g.clone(); q.translate(0, y, 0); q.scale(1.85, 1.42, 1.85); q.computeBoundingBox(); q.computeBoundingSphere(); return q; }, L = V.leaves(T.crown, 0x5f7544);
+      return (farmGeoCache.hedgeTree = [{ geo: put(T.wood, 0), mat: V.material("wood", T.bark) }, { geo: put(L.geometry, T.seat), mat: L.material, leaf: true }]);
     },
     material: function (hex, double) {
       const key = "m" + hex + (double ? "d" : "");
@@ -415,6 +340,29 @@
              z - d / 2 < TOWN.maxZ + 38 && z + d / 2 > TOWN.minZ - 38;
     }
     if (CBZ.worldLayout && HAS_TOWN) CBZ.worldLayout.reserve("farm:harvest-market", TOWN, { pad: 12 });
+
+    /* A GREAT HOUSE ON THE COUNTY'S LAND (city/mansions.js): its lawns are its own. Nothing is ploughed, sown, fenced or left
+       standing inside its wall; a field, a fence or a hedge that reaches it stops short, clear of the gate. Asked after the draws: the shared
+       stream, and with it every other field, stays as it was. */
+    const estates = CBZ.mansions ? CBZ.mansions.lands().filter(function (e) { return e.maxX > MINX && e.minX < MAXX && e.maxZ > MINZ && e.minZ < MAXZ; }) : [];
+    const EST = 4.5;
+    function inEstate(x, z, pad) { return estates.length > 0 && !!CBZ.mansionLand(x, z, pad == null ? EST : pad); }
+    // what is left of an axis-aligned run outside them
+    function offEstate(r) {
+      let L = [r];
+      for (const e of estates) {
+        const out = [];
+        for (const q of L) {
+          const vert = Math.abs(q.x1 - q.x0) < Math.abs(q.z1 - q.z0), a = vert ? q.x0 : q.z0, lo = (vert ? e.minX : e.minZ) - EST, hi = (vert ? e.maxX : e.maxZ) + EST;
+          if (a <= lo || a >= hi) { out.push(q); continue; }
+          const u0 = vert ? q.z0 : q.x0, u1 = vert ? q.z1 : q.x1, c0 = (vert ? e.minZ : e.minX) - EST, c1 = (vert ? e.maxZ : e.maxX) + EST, dir = u1 >= u0 ? 1 : -1;
+          const cut = function (s, t) { if ((t - s) * dir > 1.2) out.push(vert ? { x0: q.x0, x1: q.x1, z0: s, z1: t } : { x0: s, x1: t, z0: q.z0, z1: q.z1 }); };
+          if (dir > 0) { cut(u0, Math.min(u1, c0)); cut(Math.max(u0, c1), u1); } else { cut(u0, Math.max(u1, c1)); cut(Math.min(u0, c0), u1); }
+        }
+        L = out;
+      }
+      return L;
+    }
 
     // ---- helpers (mirror expansion.js idioms) ----------------------------
     function plane(x, z, w, d, material, y, rotY) {
@@ -663,7 +611,7 @@
         const z = p.pz + rr(-p.d / 2 + 2, p.d / 2 - 2);
         const sy = rr(0.8, 1.2);
         const sx = rr(0.8, 1.15), sz = rr(0.8, 1.15), ry = rr(0, Math.PI);
-        if (p.crop.plant) pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z, sx, sy, sz, ry);
+        if (p.crop.plant && !inEstate(x, z)) pushPlant(p.crop.plant, x, (p.crop.h || 0.6) * sy / 2 + 0.04, z, sx, sy, sz, ry);
       }
     }
 
@@ -725,6 +673,17 @@
       // the drainage ditch: along the spine's east verge and one east-west track
       seg({ x0: SPINE_X + TRACK / 2 + 3, z0: fieldArea.minZ, x1: SPINE_X + TRACK / 2 + 3, z1: HAS_TOWN ? TOWN.minZ - 12 : fieldArea.maxZ }, 0x3a5a5e, 1.4);
       seg({ x0: fieldArea.minX + 30, z0: westTracks[0] + TRACK / 2 + 3, x1: SPINE_X - TRACK / 2 - 3, z1: westTracks[0] + TRACK / 2 + 3 }, 0x3a5a5e, 1.4);
+      // a great house's land is cut out of the fields, and its drive comes out on the nearest track
+      for (const e of estates) {
+        ctx.clearRect(rx(e.minX - 1), rz(e.minZ - 1), (e.maxX - e.minX + 2) / W * canvas.width, (e.maxZ - e.minZ + 2) / D * canvas.height);
+        const g = e.gate; let d = 60;
+        for (const t of tracks) {
+          const v = t.x0 === t.x1; if (v ? !g.nx : !g.nz) continue;
+          const at = (v ? t.x0 - g.x : t.z0 - g.z) * (v ? g.nx : g.nz), u = v ? g.z : g.x;
+          if (at > 0 && at < d && u > Math.min(v ? t.z0 : t.x0, v ? t.z1 : t.x1) && u < Math.max(v ? t.z0 : t.x0, v ? t.z1 : t.x1)) d = at;
+        }
+        if (d < 60) seg({ x0: g.x, z0: g.z, x1: g.x + g.nx * d, z1: g.z + g.nz * d }, 0x7c6b52, g.w);
+      }
       const tex = new THREE.CanvasTexture(canvas);
       tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter;
       tex.generateMipmaps = true;
@@ -865,7 +824,7 @@
       const pieces = CBZ.roadGapRun
         ? CBZ.roadGapRun(x0, z0, x1, z1, { id: "farm:fence", thick: 0.36, min: 1.2 })
         : [{ x0: x0, z0: z0, x1: x1, z1: z1 }];
-      for (let k = 0; k < pieces.length; k++) fenceRun(pieces[k].x0, pieces[k].z0, pieces[k].x1, pieces[k].z1);
+      for (const p of pieces) for (const q of offEstate(p)) fenceRun(q.x0, q.z0, q.x1, q.z1);
     }
     function fenceRun(x0, z0, x1, z1) {
       const dx = x1 - x0, dz = z1 - z0, len = Math.hypot(dx, dz);
@@ -936,20 +895,22 @@
         const ux = (h.x1 - h.x0) / L, uz = (h.z1 - h.z0) / L, g = 3.5;
         for (const [a, b] of [[[h.x0, h.z0], [mx - ux * g, mz - uz * g]], [[mx + ux * g, mz + uz * g], [h.x1, h.z1]]]) {
           const pieces = CBZ.roadGapRun ? CBZ.roadGapRun(a[0], a[1], b[0], b[1], { id: "farm:hedge", thick: 1.2, min: 1.2 }) : [{ x0: a[0], z0: a[1], x1: b[0], z1: b[1] }];
-          for (const pc of pieces) hedgeRun(pc.x0, pc.z0, pc.x1, pc.z1);
+          for (const pc of pieces) for (const q of offEstate(pc)) hedgeRun(q.x0, q.z0, q.x1, q.z1);
         }
         for (let d = rr(20, 50); d < L - 10; d += rr(45, 110)) {
           if (Math.abs(d - L / 2) < 12) continue;
           const s = rr(0.8, 1.15);
           _q.setFromAxisAngle(up, rr(0, 6.28));
           _p.set(h.x0 + ux * d, 0, h.z0 + uz * d); _scl.set(s, s * rr(0.9, 1.1), s);
+          if (inEstate(_p.x, _p.z, 5)) continue;
           _m.compose(_p, _q, _scl); treeMats.push(_m.clone());
           const R = 0.45 * s;
           if (!(CBZ.CONFIG && CBZ.CONFIG.BIOME_SOLID_TRUNKS === false)) CBZ.colliders.push({ minX: h.x0 + ux * d - R, maxX: h.x0 + ux * d + R, minZ: h.z0 + uz * d - R, maxZ: h.z0 + uz * d + R, noCam: true });
         }
       }
-      buildInstanced(farmKit.hedge(), farmKit.material(0x4f6a34), clumpMats, true);
-      buildInstanced(farmKit.hedgeTree(), farmKit.material(0xffffff), treeMats, true);
+      for (const [L, mats] of [[farmKit.hedge(), clumpMats], [farmKit.hedgeTree(), treeMats]]) for (const p of L) {
+        const im = buildInstanced(p.geo, p.mat, mats, true); if (im && p.leaf) im.customDepthMaterial = CBZ.vegetationKit.depthMaterial("foliage");
+      }
     }
     CBZ.farmFenceSolids = fenceCols;
 
@@ -1215,9 +1176,9 @@
       // behind the counter, facing the road (atan2 of the door normal)
       const vendorSpot = standRec ? { x: standRec.vendor.x, z: standRec.vendor.z, face: Math.atan2(-1, 0) } : { x: standX - standW / 2 - 0.9, z: standZ, face: Math.PI / 2 };
       const standLot = {
-        cx: standX, cz: standZ, w: standW, d: standD, kind: "food", district: "farmland",
+        cx: standX, cz: standZ, w: standW, d: standD, kind: "store", district: "farmland",
         building: {
-          name: "Farm Stand", sign: 0xa33327, shop: { kind: "food", name: "Farm Stand", sign: 0xa33327 },
+          name: "Farm Stand", sign: 0xa33327, shop: { kind: "store", name: "Farm Stand", sign: 0xa33327 },
           door: standDoor, vendorSpot,
           owner: { type: "business", id: null, name: "Farmer Dale", buyable: true, _acct: { cash: 700 } },
         },
@@ -1238,9 +1199,9 @@
       const reg = { kind: "rect", minX: MINX, maxX: MAXX, minZ: MINZ, maxZ: MAXZ, pad: 0 };
       const pts = CBZ.cityScatterInRegion(reg, 26, rng, 20);
       for (const pt of pts) {
-        if (inTown(pt.x, pt.z)) continue;   // T7 — no hay bales in the market streets
-        _q.setFromAxisAngle(new THREE.Vector3(0, 0, 1), Math.PI / 2);   // lay cylinder on side
-        _p.set(pt.x, 0.7, pt.z); _scl.set(1, 1, 1);
+        if (inTown(pt.x, pt.z) || inEstate(pt.x, pt.z)) continue;   // T7 — no hay bales in the market streets
+        _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), CBZ.hash01(pt.x, pt.z, 0x6a1e) * 0.7 - 0.35);
+        _p.set(pt.x, 0, pt.z); _scl.set(1, 1, 1);
         _m.compose(_p, _q, _scl); baleMats.push(_m.clone());
         // VEH_COLLIDE_FIX: a 1.4m round bale is a half-ton of packed hay — it
         // looked solid but was pure InstancedMesh decoration a car ghosted
@@ -1250,7 +1211,7 @@
         }
       }
     }
-    buildInstanced(farmKit.bale(), farmKit.material(hexOf(M.hay, 0xcda84a)), baleMats, true);
+    { const bales = buildInstanced(CBZ.propModel("roundBale"), CBZ.propMaterial(), baleMats, true); if (bales) CBZ.propFar(bales); }
 
     // scarecrows: cross post + straw head, in a few cropped parcels
     let scareCount = 0;
@@ -1258,7 +1219,8 @@
       if (!p.crop || scareCount >= 5) continue;
       if (rng() < 0.55) {
         const sx = p.px + rr(-p.w / 4, p.w / 4), sz = p.pz + rr(-p.d / 4, p.d / 4);
-        const sc = new THREE.Mesh(farmKit.scarecrow(hexOf(M.scareShirt, 0xb53d3d), hexOf(M.scareHead, 0xd9b46a)), farmKit.material(0xffffff));
+        if (inEstate(sx, sz)) continue;
+        const sc = new THREE.Mesh(CBZ.propModel("scarecrow"), CBZ.propMaterial());
         sc.position.set(sx, 0, sz); sc.rotation.y = (sx * 0.37 + sz * 0.11) % (Math.PI * 2);   // no rng draw: the stream stays order-stable
         sc.castShadow = true; sc.receiveShadow = true; sc.name = "farm-scarecrow";
         root.add(sc);

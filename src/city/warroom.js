@@ -453,11 +453,16 @@
     }
     {
       const hx = cx + w / 2 - 12, hz = cz + d / 2 + SH + 3.5;          // behind the shoulder, clear of the bombers' wings
-      put(HUT, hx, top + 1.5, hz, 8, 3, 5);
-      put(ASPH, hx, top + 3.1, hz, 8.6, 0.2, 5.6);                          // its roof
-      put(JOINT, hx - 2, top + 1.05, hz - 2.52, 1, 2.1, 0.06);              // the door
-      put(JOINT, hx + 1.5, top + 1.7, hz - 2.52, 2.6, 1, 0.06);             // the window
-      if (CBZ.colliders) CBZ.colliders.push({ minX: hx - 4, maxX: hx + 4, minZ: hz - 2.5, maxZ: hz + 2.5, y0: 0, y1: top + 3.2 });
+      // the crews' shelter: three walls under a roof, open to the stands, a bench along the back
+      const wall = function (x, z, ww, dd) { put(HUT, x, top + 1.5, z, ww, 3, dd); if (CBZ.colliders) CBZ.colliders.push({ minX: x - ww / 2, maxX: x + ww / 2, minZ: z - dd / 2, maxZ: z + dd / 2, y0: 0, y1: top + 3 }); };
+      wall(hx, hz + 2.4, 8, 0.2); wall(hx - 3.9, hz - 0.1, 0.2, 4.8); wall(hx + 3.9, hz - 0.1, 0.2, 4.8);
+      put(CONC, hx, (y0 + top) / 2, hz - 0.4, 8.6, top - y0, 6.4);         // its floor runs on from the shoulder
+      if (top > 0.3) (CBZ.platforms = CBZ.platforms || []).push({ minX: hx - 4.3, maxX: hx + 4.3, minZ: hz - 7.5, maxZ: hz + 2.8, top: top, _warroom: true });
+      put(ASPH, hx, top + 3.1, hz, 8.6, 0.2, 5.6);
+      put(MAST, hx, top + 2.85, hz - 2.4, 7.6, 0.3, 0.16);                  // the beam over the open side
+      put(JOINT, hx, top + 0.46, hz + 1.95, 6.6, 0.07, 0.5);
+      for (const e of [-3, -1, 1, 3]) put(MAST, hx + e, top + 0.21, hz + 1.95, 0.08, 0.42, 0.42);
+      if (CBZ.colliders) { CBZ.colliders.push({ minX: hx - 3.3, maxX: hx + 3.3, minZ: hz + 1.7, maxZ: hz + 2.2, y0: top, y1: top + 0.5 }); CBZ.colliders.push({ minX: hx - 4.3, maxX: hx + 4.3, minZ: hz - 2.8, maxZ: hz + 2.8, y0: top + 3, y1: top + 3.2 }); }
     }
     for (const col in geo) {
       const L = geo[col];
@@ -1551,50 +1556,16 @@
      Authored for CBZ.handCarry (entities/character.js): origin AT THE HANDLE
      GRIP, the case hanging down -y, long axis +z, thickness x, real metres.
      userData.lid is the hinge (rotation.z opens it); inside: the black book
-     of options, the secure handset, the authenticator card. */
+     of options, the secure handset, the authenticator card. Its two parts are modelled with everything else that
+     is held (city/itemassets.js football), to these dimensions. */
   const CASE = { L: 0.46, H: 0.34, T: 0.13, top: 0.055, lidT: 0.04 };
   function briefcase() {
-    if (!THREE) return null;
-    const grp = new THREE.Group();
-    grp.name = "nuclear-football";
-    const geo = (w, h, d) => CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d);
-    const box = (par, w, h, d, x, y, z, m) => { const b = new THREE.Mesh(geo(w, h, d), m); b.position.set(x, y, z); par.add(b); return b; };
-    const leather = mat(0x131417), seam = mat(0x24262b), steel = mat(0xa9adb3), felt = mat(0x3a3d44);
-    const book = mat(0x0b0b0d), card = mat(0xd9d4c3), phone = mat(0x1d1f22);
-    const L = CASE.L, H = CASE.H, T = CASE.T, top = CASE.top, lt = CASE.lidT;
-    const y0 = -top - H, yc = -top - H / 2;        // bottom edge, centre
-    const baseT = T - lt, bx = -T / 2 + baseT / 2;  // the base: the inner (leg) side
-    // THE BASE: walls round an open tray, so an open case has an inside
-    box(grp, 0.012, H, L, -T / 2 + 0.006, yc, 0, leather);                      // its back
-    box(grp, baseT, 0.012, L, bx, -top - 0.006, 0, leather);                    // top wall
-    box(grp, baseT, 0.012, L, bx, y0 + 0.006, 0, leather);                      // bottom wall
-    box(grp, baseT, H - 0.024, 0.012, bx, yc, L / 2 - 0.006, leather);          // end walls
-    box(grp, baseT, H - 0.024, 0.012, bx, yc, -L / 2 + 0.006, leather);
-    box(grp, 0.004, H - 0.03, L - 0.03, -T / 2 + 0.014, yc, 0, felt);           // the lining
-    // inside: the black book, the handset in its cradle, the card
-    box(grp, 0.03, 0.24, 0.17, -T / 2 + 0.031, yc + 0.01, -0.11, book);
-    box(grp, 0.026, 0.07, 0.16, -T / 2 + 0.029, yc + 0.01, 0.11, phone);
-    box(grp, 0.03, 0.05, 0.035, -T / 2 + 0.031, yc + 0.01, 0.17, phone);
-    box(grp, 0.004, 0.055, 0.085, -T / 2 + 0.018, yc - 0.12, 0.10, card);
-    // the leather welt round the join
-    box(grp, 0.012, H + 0.006, L + 0.006, T / 2 - lt - 0.006, yc, 0, seam);
-    // THE LID, hinged on the bottom edge at the join
-    const lid = new THREE.Group();
-    lid.name = "football-lid";
-    lid.position.set(T / 2 - lt, y0, 0);
-    grp.add(lid);
-    box(lid, lt, H, L, lt / 2, H / 2, 0, leather);
-    box(lid, 0.004, H - 0.04, L - 0.04, 0.001, H / 2, 0, felt);                // its inside face
-    // THE HANDLE on the top edge, in the fist: a leather grip on two posts
-    box(grp, 0.03, 0.026, 0.13, bx + 0.01, -0.004, 0, leather);
-    box(grp, 0.024, top, 0.022, bx + 0.01, -top / 2, 0.066, seam);
-    box(grp, 0.024, top, 0.022, bx + 0.01, -top / 2, -0.066, seam);
-    // two latches spanning the join, either side of the handle
-    box(grp, 0.05, 0.016, 0.045, T / 2 - lt, -top + 0.004, 0.15, steel);
-    box(grp, 0.05, 0.016, 0.045, T / 2 - lt, -top + 0.004, -0.15, steel);
-    // the antenna stub by the handle
-    box(grp, 0.01, 0.075, 0.01, bx, -top + 0.037, -0.2, leather);
-    grp.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+    if (!THREE || !CBZ.itemAssetBaked) return null;
+    const grp = new THREE.Group(), lid = new THREE.Group(), L = CASE.L, H = CASE.H, T = CASE.T, top = CASE.top;
+    grp.name = "nuclear-football"; lid.name = "football-lid";
+    const base = CBZ.itemAssetBaked(null, null, null, { kind: "football", part: "base" }), cover = CBZ.itemAssetBaked(null, null, null, { kind: "football", part: "lid" });
+    if (!base || !cover) return null;
+    lid.position.set(T / 2 - CASE.lidT, -top - H, 0); lid.add(cover); grp.add(base, lid);
     grp.userData.lid = lid;
     grp.userData.caseL = L; grp.userData.caseH = H; grp.userData.caseT = T; grp.userData.handleH = top;
     return grp;

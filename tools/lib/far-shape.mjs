@@ -44,8 +44,9 @@ export function triangles(THREE, root, { skip = () => false, big = BIG, tint = n
   return T;
 }
 
-// (span: how wide a picture has to be to hold it; up: from how high it is looked at, radians)
-export function seen(T, { span = 44, up = [.04, .3, .7], least = 24 } = {}) {
+// (span: how wide a picture has to be to hold it; up: from how high it is looked at, radians; least: of how many of its points;
+//  most: no more triangles than this, the least seen go first)
+export function seen(T, { span = 44, up = [.04, .3, .7], least = 24, most = 0 } = {}) {
   // what an eye outside sees
   const seen = new Float64Array(T.length), N = 420, S = span / N;
   for (let a = 0; a < 24; a++) for (const e of up) {
@@ -57,11 +58,13 @@ export function seen(T, { span = 44, up = [.04, .3, .7], least = 24 } = {}) {
     });
     for (const i of I) if (i >= 0) seen[i]++;
   }
-  const pairs = new Map();
-  // (half a panel is none: what shares an edge and a plane with a piece that is seen, stays)
-  T.forEach((t, i) => { if (seen[i] < least) return; for (const k of edges(t)) pairs.set(k, 1); });
   function edges(t) { const v = [0, 3, 6].map((k) => t.p.slice(k, k + 3)), u = [0, 1, 2].map((j) => v[1][j] - v[0][j]), w = [0, 1, 2].map((j) => v[2][j] - v[0][j]), n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(...n) || 1, m = n.map((x) => Math.round(x / l * 20)).join(), q = v.map((p) => p.map((x) => Math.round(x * 50)).join()); return [[0, 1], [1, 2], [0, 2]].map(([a, b]) => t.c + "|" + m + "|" + [q[a], q[b]].sort().join("|")); }
   const area = (t) => { const u = [0, 1, 2].map((j) => t.p[j + 3] - t.p[j]), w = [0, 1, 2].map((j) => t.p[j + 6] - t.p[j]); return Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; };
-  const keep = T.filter((t, i) => seen[i] >= least || seen[i] >= 4 && t.s[2] < 1.7 && t.s[0] < .2 || area(t) > .12 && edges(t).some((k) => pairs.has(k)));
+  // (half a panel is none: what shares an edge and a plane with a piece that is seen, stays)
+  const pick = (least) => {
+    const pairs = new Set(); T.forEach((t, i) => { if (seen[i] >= least) for (const k of edges(t)) pairs.add(k); });
+    return T.filter((t, i) => seen[i] >= least || seen[i] >= Math.max(4, least / 6) && t.s[2] < 1.7 && t.s[0] < .2 || area(t) > .12 && edges(t).some((k) => pairs.has(k)));
+  };
+  let keep = pick(least); while (most && keep.length > most && least < 5e4) keep = pick(least *= 1.5);
   return keep;
 }

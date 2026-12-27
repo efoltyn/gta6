@@ -717,126 +717,85 @@
   }
 
   // ============================================================
-  //  THE SIGN ON THE LOT. A two-post galvanised frame, an agent's board
-  //  hanging from it on S-hooks (FOR SALE, the name, the price), a SOLD rider
-  //  bolted across the top the moment it is yours.
+  //  THE PLACE'S OWN SIGN: a printed aluminium panel on two square posts by
+  //  the way in, the way a storage yard or a hangar row is signed: what it
+  //  is called, what it is, who manages it and their number. It sells
+  //  nothing by itself (the verb at it, the phone and the ledger do that);
+  //  once the place is yours the strip along the foot says it is private.
   // ============================================================
-  const SIGN = { post: null };
-  function mergeSteelGeos(parts) {
-    let totalV = 0, totalI = 0;
-    for (const g of parts) {
-      totalV += g.attributes.position.count;
-      totalI += g.index ? g.index.count : g.attributes.position.count;
+  const SIGN_W = 1.5, SIGN_H = 0.94, SIGN_Y = 1.42;
+  const KIND_BAND = { garage: "#27497a", warehouse: "#6d4522", hangar: "#3f5a2e", compound: "#8a5414" };
+  const KIND_WORD = { garage: "LOCK-UP GARAGES", warehouse: "WATERFRONT WAREHOUSE", hangar: "AIRCRAFT HANGAR", compound: "BONDED FREIGHT YARD" };
+  function paintSign(x, prop, own) {
+    const W = 512, H = 320, band = KIND_BAND[prop.kind] || "#27497a";
+    x.fillStyle = "#eef0ec"; x.fillRect(0, 0, W, H);
+    x.fillStyle = band; x.fillRect(0, 0, 122, H);
+    // the picture for the kind of place it is, in the band
+    x.save(); x.translate(61, 104); x.fillStyle = "#eef0ec"; x.strokeStyle = "#eef0ec"; x.lineWidth = 5; x.lineJoin = "round";
+    if (prop.kind === "hangar") {
+      x.beginPath(); x.moveTo(-42, 34); x.lineTo(-42, 2); x.quadraticCurveTo(0, -46, 42, 2); x.lineTo(42, 34); x.stroke();
+      x.beginPath(); x.moveTo(0, -8); x.lineTo(5, 6); x.lineTo(30, 18); x.lineTo(30, 23); x.lineTo(5, 18); x.lineTo(3, 30); x.lineTo(-3, 30); x.lineTo(-5, 18); x.lineTo(-30, 23); x.lineTo(-30, 18); x.lineTo(-5, 6); x.closePath(); x.fill();
+    } else {
+      x.beginPath(); x.moveTo(-42, 36); x.lineTo(-42, -14); x.lineTo(0, -38); x.lineTo(42, -14); x.lineTo(42, 36); x.stroke();
+      for (let i = 0; i < 4; i++) x.fillRect(-28, -4 + i * 11, 56, 6);
     }
-    const pos = new Float32Array(totalV * 3);
-    const nrm = new Float32Array(totalV * 3);
-    const idx = new Uint32Array(totalI);
-    let vOff = 0, iOff = 0;
-    for (const g of parts) {
-      const p = g.attributes.position, n = g.attributes.normal;
-      pos.set(p.array, vOff * 3);
-      if (n) nrm.set(n.array, vOff * 3);
-      if (g.index) {
-        const gi = g.index.array;
-        for (let k = 0; k < gi.length; k++) idx[iOff++] = gi[k] + vOff;
-      } else {
-        for (let k = 0; k < p.count; k++) idx[iOff++] = k + vOff;
-      }
-      vOff += p.count;
-      g.dispose();
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3));
-    out.setIndex(new THREE.BufferAttribute(idx, 1));
-    out.computeBoundingSphere();
-    return out;
-  }
-  function signGeo() {
-    if (SIGN.post) return SIGN;
-    SIGN.post = new THREE.BoxGeometry(0.07, 2.5, 0.07);
-    SIGN.bar = new THREE.BoxGeometry(1.5, 0.06, 0.06);
-    SIGN.hook = new THREE.TorusGeometry(0.035, 0.007, 4, 10);
-    SIGN.board = new THREE.BoxGeometry(1.2, 0.8, 0.025);
-    SIGN.rider = new THREE.BoxGeometry(1.2, 0.22, 0.02);
-    SIGN.cap = new THREE.BoxGeometry(0.1, 0.03, 0.1);
-    // Merge the 7 identical-material steel frame parts into ONE geometry
-    // (cuts property-sign from 13 draw calls to 7 per sign).
-    const fp = [];
-    for (const s of [-1, 1]) {
-      const p = SIGN.post.clone(); p.translate(s * 0.7, 1.25, 0); fp.push(p);
-      const cp = SIGN.cap.clone(); cp.translate(s * 0.7, 2.515, 0); fp.push(cp);
-      const h = SIGN.hook.clone(); h.rotateY(Math.PI / 2); h.translate(s * 0.48, 2.26, 0); fp.push(h);
-    }
-    const b = SIGN.bar.clone(); b.translate(0, 2.32, 0); fp.push(b);
-    SIGN.frame = mergeSteelGeos(fp);
-    SIGN.steel = new THREE.MeshLambertMaterial({ color: 0xb4bac0 });
-    SIGN.edge = new THREE.MeshLambertMaterial({ color: 0xe9e6dc });
-    for (const k in SIGN) if (SIGN[k]) SIGN[k]._shared = true;
-    return SIGN;
-  }
-  const KIND_BAND = { garage: "#2f5f9e", warehouse: "#8a5a2c", hangar: "#4f6a36", compound: "#a8661a" };
-  const KIND_WORD = { garage: "LOCK-UP GARAGE", warehouse: "WATERFRONT WAREHOUSE", hangar: "AIRCRAFT HANGAR", compound: "BONDED FREIGHT YARD" };
-  function signTex(prop, sold) {
-    const c = document.createElement("canvas");
-    c.width = 512; c.height = 340;
-    const x = c.getContext("2d");
-    x.fillStyle = "#f4f1e8"; x.fillRect(0, 0, 512, 340);
-    x.fillStyle = KIND_BAND[prop.kind] || "#2f5f9e"; x.fillRect(0, 0, 512, 96);
-    x.fillStyle = "#ffffff"; x.textAlign = "center"; x.textBaseline = "middle";
-    x.font = "bold 64px Arial"; x.fillText(sold ? "SOLD" : "FOR SALE", 256, 50);
-    x.fillStyle = "#1d2228"; x.font = "bold 40px Arial"; x.fillText(String(prop.name || "").toUpperCase(), 256, 140);
-    x.fillStyle = "#59606a"; x.font = "24px Arial"; x.fillText(KIND_WORD[prop.kind] || "PROPERTY", 256, 182);
-    x.fillStyle = "#1d2228"; x.font = "bold 50px Arial"; x.fillText(money(prop.cost), 256, 236);
-    x.fillStyle = KIND_BAND[prop.kind] || "#2f5f9e"; x.fillRect(24, 278, 464, 4);
-    x.fillStyle = "#3a4048"; x.font = "bold 22px Arial"; x.fillText("MERIDIAN PROPERTIES  ·  555-0142", 256, 310);
-    const t = new THREE.CanvasTexture(c);
-    t.anisotropy = 2;
-    return t;
+    x.restore();
+    x.fillStyle = "#eef0ec"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = "bold 24px Arial"; x.fillText("MERIDIAN", 61, 186); x.font = "17px Arial"; x.fillText("PROPERTIES", 61, 208);
+    const name = String(prop.name || "").toUpperCase().split(" "), L = [""];
+    x.fillStyle = "#1d2228"; x.textAlign = "left"; x.font = "bold 46px Arial";
+    for (const w of name) { const t = L[L.length - 1] ? L[L.length - 1] + " " + w : w; if (L[L.length - 1] && x.measureText(t).width > 356) L.push(w); else L[L.length - 1] = t; }
+    L.slice(0, 2).forEach(function (t, i) { x.fillText(t, 142, (L.length > 1 ? 50 : 72) + i * 50, 356); });
+    x.fillStyle = "#4b535c"; x.font = "24px Arial"; x.fillText(KIND_WORD[prop.kind] || "PROPERTY", 142, L.length > 1 ? 150 : 124, 356);
+    x.fillStyle = band; x.fillRect(142, 178, 348, 4);
+    x.fillStyle = "#1d2228"; x.font = "bold 34px Arial"; x.fillText("555-0142", 142, 212);
+    x.fillStyle = own ? "#9c2a22" : band; x.fillRect(0, 252, W, H - 252);
+    x.fillStyle = "#eef0ec"; x.textAlign = "center"; x.font = "bold 28px Arial"; x.fillText(own ? "PRIVATE PROPERTY" : "MANAGED PROPERTY", W / 2, 288);
   }
   function makeSign(prop) {
-    const G = signGeo();
     const grp = new THREE.Group();
     grp.name = "property-sign";
-    grp.add(new THREE.Mesh(G.frame, G.steel));
-    const tex = signTex(prop, false), soldTex = signTex(prop, true);
-    const face = new THREE.MeshLambertMaterial({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.18 });
-    const board = new THREE.Mesh(G.board, [G.edge, G.edge, G.edge, G.edge, face, face]);
-    board.position.set(0, 1.82, 0);
-    board.rotation.x = 0.03;                          // it hangs, so it never quite plumbs
-    grp.add(board);
-    grp.userData.signFace = face; grp.userData.signTex = { sale: tex, sold: soldTex };
-    const c = document.createElement("canvas"); c.width = 256; c.height = 48;
-    const q = c.getContext("2d");
-    q.fillStyle = "#b3261e"; q.fillRect(0, 0, 256, 48);
-    q.fillStyle = "#ffffff"; q.font = "bold 34px Arial"; q.textAlign = "center"; q.textBaseline = "middle"; q.fillText("SOLD", 128, 26);
-    const rt = new THREE.CanvasTexture(c);
-    const rm = new THREE.MeshLambertMaterial({ map: rt });
-    const rider = new THREE.Mesh(G.rider, [G.edge, G.edge, G.edge, G.edge, rm, rm]);
-    rider.position.set(0, 2.5, 0);
-    rider.visible = false;
-    grp.add(rider);
-    grp.userData.rider = rider; grp.userData.riderMat = rm;
-    grp.traverse(function (o) { if (o.isMesh) { o.castShadow = (o === board); o.receiveShadow = false; o.userData.storageSign = true; } });
+    const K = CBZ.storeFixtureKit;
+    if (K) {
+      const k = K.create(), top = SIGN_Y + SIGN_H / 2;
+      for (const s of [-1, 1]) {
+        k.box(s * (SIGN_W / 2 + 0.05), (top + 0.05) / 2, 0, 0.08, top + 0.05, 0.08, 0x6f757c);
+        k.box(s * (SIGN_W / 2 + 0.05), top + 0.058, 0, 0.096, 0.016, 0.096, 0x565b61);
+        k.box(s * (SIGN_W / 2 + 0.05), 0.02, 0, 0.26, 0.04, 0.26, 0x8d8e8a);
+      }
+      for (const e of [-1, 1]) k.box(0, SIGN_Y + e * (SIGN_H / 2 + 0.012), 0, SIGN_W + 0.02, 0.024, 0.044, 0x565b61);
+      k.box(0, SIGN_Y, 0, SIGN_W + 0.02, SIGN_H, 0.03, 0xc9ccc8);
+      for (const m of k.build(grp)) m.castShadow = true;
+    }
+    const ud = grp.userData;
+    ud.own = null;
+    const paint = function (x) { paintSign(x, prop, !!ud.own); };
+    if (CBZ.lazyCanvasTexture) ud.tex = CBZ.lazyCanvasTexture(512, 320, paint);
+    else { const c = document.createElement("canvas"); c.width = 512; c.height = 320; ud.tex = new THREE.CanvasTexture(c); ud.paint = function () { paint(c.getContext("2d")); }; ud.paint(); }
+    ud.tex.anisotropy = 2;
+    ud.mat = new THREE.MeshLambertMaterial({ map: ud.tex });
+    for (const s of [1, -1]) {
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(SIGN_W, SIGN_H), ud.mat);
+      face.position.set(0, SIGN_Y, s * 0.0165); if (s < 0) face.rotation.y = Math.PI;
+      grp.add(face);
+    }
+    grp.traverse(function (o) { if (o.isMesh) o.userData.storageSign = true; });
     return grp;
   }
   function freeSign(grp) {
     if (!grp) return;
     if (grp.parent) grp.parent.remove(grp);
-    const ud = grp.userData || {};
-    if (ud.signTex) { if (ud.signTex.sale) ud.signTex.sale.dispose(); if (ud.signTex.sold) ud.signTex.sold.dispose(); }
-    if (ud.signFace) ud.signFace.dispose();
-    if (ud.riderMat) { if (ud.riderMat.map) ud.riderMat.map.dispose(); ud.riderMat.dispose(); }
+    grp.traverse(function (o) { if (o.isMesh) o.geometry.dispose(); });
+    if (grp.userData.tex) grp.userData.tex.dispose();
+    if (grp.userData.mat) grp.userData.mat.dispose();
   }
-  // the board says what the ledger says
+  // the sign says what the ledger says
   function refreshSign(U) {
     const b = U.signGrp; if (!b) return;
     const own = owns(U.prop.id);
-    if (b.userData._sold === own) return;
-    b.userData._sold = own;
-    if (b.userData.rider) b.userData.rider.visible = own;
-    const f = b.userData.signFace, T = b.userData.signTex;
-    if (f && T) { f.map = own ? T.sold : T.sale; f.emissiveMap = f.map; f.needsUpdate = true; }
+    if (b.userData.own === own) return;
+    b.userData.own = own;
+    if (b.userData.paint) b.userData.paint();
+    b.userData.tex.needsUpdate = true;
   }
   CBZ.storageSign = function (id) { return makeSign(PROP_BY_ID[id || "garage1"] || PROPERTIES[0]); };   // the turntable's door: one sign, alone
   // the Freeport is sold at its gate (the yard is the property; the block is inside it)
@@ -899,7 +858,8 @@
     grp.userData.transient = true;
     U.grp = grp; U.own = [];
     const sp = signPlace(U);
-    if (sp) {
+    // (the Freeport's yard has a sign at its gate already, and is bought at it: city/cashstore.js)
+    if (sp && !(U.prop.anchor === "freeport" && CBZ.cashStore)) {
       const sg = makeSign(U.prop);
       sg.position.set(sp.x, floorY(sp.x, sp.z), sp.z);
       sg.rotation.y = sp.yaw || 0;
@@ -949,9 +909,11 @@
       }
       for (const x of d.doors) {
         for (const sx of [-1, 1]) kI.box(x + sx * (DW / 2 + 0.03), DH / 2, WT + 0.06, 0.08, DH, 0.1, 0x6e7378, "metal");   // guides
-        kI.box(x, DH + 0.26, WT + 0.22, DW + 0.3, 0.42, 0.42, 0x7a8087, "metal");             // the roll's housing
-        kI.box(x, DH + 0.34, -0.07, 0.36, 0.13, 0.12, 0x2e3237, "metal");                     // bulkhead lamp over the door
-        kI.box(x, DH + 0.262, -0.08, 0.28, 0.03, 0.09, 0xfff0c8, "glow");
+        kI.cyl(x, DH + 0.27, WT + 0.22, 0.2, 0.2, DW + 0.2, 0x7a8087, "metal", 0, 0, Math.PI / 2, 20);   // the roll in its end plates
+        for (const sx of [-1, 1]) kI.box(x + sx * (DW / 2 + 0.11), DH + 0.27, WT + 0.21, 0.012, 0.46, 0.44, 0x5f656b, "metal");
+        kI.cyl(x, DH + 0.31, -0.02, 0.115, 0.115, 0.04, 0x2e3237, "metal", Math.PI / 2, 0, 0, 18);     // a bulkhead lamp over the door: base, glass, guard
+        kI.cyl(x, DH + 0.31, -0.073, 0.095, 0.06, 0.07, 0xfff0c8, "glow", Math.PI / 2, 0, 0, 18);
+        kI.box(x, DH + 0.31, -0.074, 0.2, 0.014, 0.088, 0x2e3237, "metal"); kI.box(x, DH + 0.31, -0.074, 0.014, 0.2, 0.088, 0x2e3237, "metal");
       }
       // the rack: a board on the back wall with two rows of pegs
       const rz = D - WT - 0.024;

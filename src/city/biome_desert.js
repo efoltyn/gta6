@@ -37,15 +37,6 @@
   const THREE = window.THREE;
   const cmat = CBZ.cmat || CBZ.mat;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
-  // ---- DESERT_ROCK_SCATTER (owner: "the desert region little gray rocks are
-  // removed entirely") — DEFAULT FALSE, which is the removal. Two scatters
-  // answer to it: the 140-candidate icosahedron boulder field (5) and the 22
-  // fractured clusters ringing Dry Gulch (5b). Both were grey (ROCK_GREY
-  // 0x8c7d68) basin clutter that read as gravel dropped on sand. THE RED-ROCK
-  // MESAS ARE NOT ROCKS IN THIS SENSE and stay: they are the basin's only
-  // orientation cues and its only collidered landmarks.
-  if (CFG.DESERT_ROCK_SCATTER == null) CFG.DESERT_ROCK_SCATTER = false;
-  if (CFG.DESERT_PROP_SCATTER == null) CFG.DESERT_PROP_SCATTER = false;
 
   // ---- footprint (MASSIVE basin) -------------------------------------------
   // North edge is the causeway tuck to the speedway island and the west edge
@@ -82,13 +73,7 @@
 
   // ---- palette (warm tan basin; one shared material per color) -------------
   const SAND      = 0xcdb486;             // sun-worn ochre, not yellow plastic
-  const SAND_DK   = 0xb49a70;             // dune-shadow / riverbed
-  const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
-  const ROCK_GREY = 0x8c7d68;             // boulders
-  const SCRUB     = 0x8a8a4a;             // dry desert brush
-  const TUMBLE    = 0x9c8a55;             // tumbleweed
   const LINE_PALE = 0xc9bf8e;             // sun-faded center line
-  const BONE      = 0xe9e2cf;             // bleached bone
 
   // ---- THE TOWN ("Dry Gulch") sub-rect ------------------------------------
   // An Old-West main-street town strung ALONG the desert highway (HWY_Z =
@@ -205,7 +190,8 @@
       // + General Store + boarding house, edges thin out to plain shacks.
       prefabs: {
         civic: [
-          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, opts: { retail: true }, lotKind: "shop" },
+          { name: "SHERIFF", storeys: 1, color: 0x8a6b44, w: 6, front: 14.5, lotKind: "shop",
+            opts: { retail: false, storefront: false, dress: { style: "lawoffice", mat: "clap", form: "front", body: 0x9c7d58, trim: 0x5d432c, roof: 0x7a6a58, laps: "seam" } } },
           { name: "BANK", storeys: 2, color: 0xb7a279, opts: { retail: true }, lotKind: "shop" },
         ],
         commercial: [
@@ -232,12 +218,6 @@
 
   function clamp01(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
   function smooth01(v) { v = clamp01(v); return v * v * (3 - 2 * v); }
-  function terrainNoise(x, z) {
-    const N = window.noise;
-    if (N && N.rangeVnoise) return N.rangeVnoise(x, z);
-    const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453;
-    return h - Math.floor(h);
-  }
   function flatRectFactor(x, z, cx, cz, hx, hz, feather) {
     const dx = Math.abs(x - cx) - hx, dz = Math.abs(z - cz) - hz;
     const outside = Math.hypot(Math.max(0, dx), Math.max(0, dz));
@@ -524,7 +504,6 @@
     const root = (city && city.root) || (CBZ.scene);
     if (!root) return;
     armRng();
-    const dummy = new THREE.Object3D();
     const layout = CBZ.worldLayout;
 
     // Reserve every authored corridor and landmark *before* any natural
@@ -560,9 +539,6 @@
     function claimNature(x, z, radius) {
       return !layout || layout.claimNature(x, z, radius, { pad: 0.35 });
     }
-    function openNature(x, z, radius) {
-      return !layout || layout.canPlaceNature(x, z, radius, { pad: 0.2 });
-    }
 
     // ---- merge helper: many transformed geometries → ONE mesh -------------
     function mergeAdd(geoms, material, opts) {
@@ -589,14 +565,7 @@
       g.translate(x, y == null ? 0.02 : y, z);
       return g;
     }
-    // a solid AABB collider (mesas + buildings you must walk around)
-    function solid(x, z, w, d, y1) {
-      if (!CBZ.colliders) return;
-      const gy = desertHeightAt(x, z);
-      CBZ.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: gy, y1: gy + (y1 == null ? 30 : y1) });
-    }
 
-    CBZ.desertRockScatterCount = 0;
     // =====================================================================
     //  0) REGIONS — declare the walkable land FIRST so peds/swim/clamp see
     //     it the instant we start placing things.
@@ -1170,166 +1139,6 @@
     }
     for (const arms of stood) for (let k = 0; k < 1 + 2 * arms; k++) rng();
 
-    if (CFG.DESERT_PROP_SCATTER === true) {
-    // =====================================================================
-    //  5) BOULDER FIELDS — REMOVED BY OWNER ORDER ("the desert region little
-    //     gray rocks are removed entirely"), behind DESERT_ROCK_SCATTER.
-    //
-    //     THE RNG DRAWS STAY. Every candidate is still drawn and every
-    //     accepted one still consumes its five transform draws, because this
-    //     is a SHARED seeded stream: deleting the loop would re-deal every
-    //     scrub, tumbleweed and bone in the basin for no reason connected to
-    //     the owner's ask. The claims stay too, so the rest of the scatter
-    //     keeps the spacing it was laid out with. What goes is the geometry
-    //     and the colliders — which is what "removed entirely" means to a
-    //     player. Flip the flag true and the field returns byte for byte.
-    // =====================================================================
-    const ROCKS = CFG.DESERT_ROCK_SCATTER === true;
-    const boulders = [];
-    for (let i = 0; i < 140 * SCAT; i++) {
-      const x = rr(MINX + 12, MAXX - 12), z = rr(MINZ + 12, MAXZ - 12);
-      const s = rr(0.5, 3.4);                       // draw rng FIRST (determinism)
-      if (inTown(x, z) || !claimNature(x, z, Math.max(0.8, s * 0.8))) continue; // no boulders on authored space or each other
-      boulders.push({ x, z, s });
-    }
-    const rockGeo = ROCKS ? new THREE.IcosahedronGeometry(1, 0) : null;
-    const rockIM = ROCKS ? new THREE.InstancedMesh(rockGeo, cmat(ROCK_GREY), boulders.length) : null;
-    if (rockIM) { rockIM.castShadow = true; rockIM.receiveShadow = true; }
-    boulders.forEach((b, i) => {
-      dummy.position.set(b.x, desertHeightAt(b.x, b.z) + b.s * 0.4, b.z);
-      dummy.scale.set(b.s, b.s * rr(0.6, 0.9), b.s * rr(0.8, 1.2));
-      dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
-      if (!rockIM) return;                          // rng consumed, geometry skipped
-      dummy.updateMatrix(); rockIM.setMatrixAt(i, dummy.matrix);
-      if (b.s > 2.2) solid(b.x, b.z, b.s * 1.4, b.s * 1.4, b.s);
-    });
-    if (rockIM) {
-      rockIM.instanceMatrix.needsUpdate = true; rockIM.matrixAutoUpdate = false; rockIM.userData.sceneryScale = true;
-      root.add(rockIM);
-    }
-    // published as CBZ.desertRockScatterCount: 0 is the owner's answer.
-    CBZ.desertRockScatterCount = ROCKS ? boulders.length : 0;
-
-    // =====================================================================
-    //  5b) FRACTURED ROCK CLUSTERS (world/rockscliffs.js) — a handful of
-    //      chipped-boulder clusters ringing Dry Gulch's outskirts. WHY a
-    //      second rock system's OUTPUT here instead of the icosa boulders
-    //      above: the plain-icosa field (5) is deliberately smooth basin
-    //      clutter (cheap, thousands of candidates); these few clusters use
-    //      the SAME shared scrape geometry the mountain backdrop uses (one
-    //      system, not two), just re-skinned smaller/paler for desert rock
-    //      vs mountain granite (a palette+scale call, per the task — no new
-    //      rock system). Candidates are drawn in a ring just outside the
-    //      TOWN rect so they read as "the rock the town got built next to,"
-    //      not scattered randomly across the whole basin. Ground here is
-    //      flat (y=0 basin, no terrain relief in this biome) so the slope
-    //      test always passes — the exclusion still runs (defensive, keeps
-    //      the same code path terrain.js uses) but never rejects on this
-    //      flat basin; it exists so a future sloped desert edge inherits the
-    //      same angle-of-repose safety for free.
-    // =====================================================================
-    //      REMOVED WITH (5) under DESERT_ROCK_SCATTER — same owner order, and
-    //      these are the same grey stone. Skipping the whole block costs this
-    //      biome's stream nothing: scatterRocks runs on its OWN seed
-    //      (0x5dec7 ^ 0x2222), so the only side effect dropped is the handful
-    //      of layout claims it made around Dry Gulch.
-    if (CBZ.scatterRocks && ROCKS) {
-      function pickTownOutskirt(r) {
-        // Ring around the town rect, biased just outside its edge. Unlike the
-        // old helper, it also obeys the shared layout so these final rocks
-        // cannot cut through the highway, a cactus/boulder claim, or a future
-        // landmark that happens to sit on the town's outskirts.
-        for (let attempt = 0; attempt < 10; attempt++) {
-          const ang = r() * Math.PI * 2;
-          const ringR = Math.max(TOWN_HX, TOWN_HZ) + 30 + r() * 60;
-          const x = TOWN_CX + Math.cos(ang) * ringR;
-          const z = TOWN_CZ + Math.sin(ang) * ringR;
-          if (claimNature(x, z, 2.2)) return { x, z };
-        }
-        return null;
-      }
-      CBZ.scatterRocks(root, {
-        count: 22,
-        pick: pickTownOutskirt,
-        heightAt: desertHeightAt,
-        normalAt: desertNormalAt,
-        repeatAngleDeg: 38,
-        minSize: 0.6, maxSize: 1.8,                  // desert-scale clusters — smaller than mountain boulders
-        baseRadius: 1, detail: 0,                    // cheaper/lower-poly than the mountain rock (desert reads small anyway)
-        variants: 2,
-        colorHex: ROCK_GREY,                          // desert rock palette, not mountain granite
-        seed: 0x5dec7 ^ 0x2222,
-        solidMin: 1.1,                                // the cluster-scale ones only; pebbles stay free
-      });
-    }
-
-    // =====================================================================
-    //  6) DEAD SCRUB + TUMBLEWEEDS — instanced. Scrub = a small dome of
-    //     thin crossed quads (one icosa, flat-shaded olive). Tumbleweeds =
-    //     pale wireframe-ish spheres. Both ONE InstancedMesh each. No
-    //     colliders (you brush right through dry brush).
-    // =====================================================================
-    const scrubGeo = new THREE.IcosahedronGeometry(0.6, 0);
-    const scrubIM = new THREE.InstancedMesh(scrubGeo, cmat(SCRUB), 110 * SCAT);
-    for (let i = 0; i < 110 * SCAT; i++) {
-      const sx = rr(MINX + 8, MAXX - 8), sz = rr(MINZ + 8, MAXZ - 8);
-      const s = rr(0.5, 1.3); const rot = rng() * Math.PI;       // draw rng FIRST
-      // Keep the instance count/rng stream stable, but hide any candidate that
-      // lands on a shared protected footprint or one of the solid natural
-      // claims above. This clears roads and landmark yards as well as town lots.
-      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : desertHeightAt(sx, sz) + 0.3, sz);
-      dummy.scale.set(s, s * 0.7, s); dummy.rotation.set(0, rot, 0);
-      dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
-    }
-    scrubIM.instanceMatrix.needsUpdate = true; scrubIM.matrixAutoUpdate = false; scrubIM.userData.sceneryScale = true;
-    scrubIM.castShadow = false; root.add(scrubIM);
-
-    const tumbleGeo = new THREE.IcosahedronGeometry(0.7, 1);
-    const tumbleIM = new THREE.InstancedMesh(tumbleGeo, cmat(TUMBLE), 24 * SCAT);
-    for (let i = 0; i < 24 * SCAT; i++) {
-      const tx = rr(MINX + 10, MAXX - 10), tz = rr(MINZ + 10, MAXZ - 10);
-      const s = rr(0.6, 1.1); const rx = rng() * Math.PI, ry = rng() * Math.PI, rz = rng() * Math.PI;   // draw rng FIRST
-      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : desertHeightAt(tx, tz) + 0.6, tz);
-      dummy.scale.set(s, s, s); dummy.rotation.set(rx, ry, rz);
-      dummy.updateMatrix(); tumbleIM.setMatrixAt(i, dummy.matrix);
-    }
-    tumbleIM.instanceMatrix.needsUpdate = true; tumbleIM.matrixAutoUpdate = false; tumbleIM.userData.sceneryScale = true;
-    root.add(tumbleIM);
-
-    // =====================================================================
-    //  7) BLEACHED BONES — instanced thin ribs/skull bits, ONE InstancedMesh.
-    //     WHY: the desert KILLS. A sun-bleached ribcage half-buried in sand
-    //     is the cheapest honest signal that "things die out here" — sets
-    //     the stakes before you've even run dry. Clustered into a couple of
-    //     "carcass" sites, not sprinkled evenly.
-    // =====================================================================
-    const boneGeo = new THREE.CylinderGeometry(0.05, 0.05, 1, 5);
-    const boneIM = new THREE.InstancedMesh(boneGeo, cmat(BONE), 30);
-    let bi = 0;
-    const carcasses = [{ x: rr(MINX + 60, CX), z: rr(MINZ + 40, CZ) }, { x: rr(CX, MAXX - 60), z: rr(CZ, MAXZ - 40) }];
-    carcasses.forEach(c => {
-      for (let r = 0; r < 7 && bi < 30; r++) {           // a curved row of ribs
-        const bx = c.x + r * 0.4 - 1.4, bz = c.z + Math.sin(r) * 0.2;
-        dummy.position.set(bx, desertHeightAt(bx, bz) + 0.1, bz);
-        dummy.scale.set(1, rr(0.8, 1.4), 1);
-        dummy.rotation.set(0, 0, 1.1 + Math.sin(r) * 0.15);
-        dummy.updateMatrix(); boneIM.setMatrixAt(bi++, dummy.matrix);
-      }
-      if (bi < 30) {                                       // a long spine bone
-        dummy.position.set(c.x - 2.2, desertHeightAt(c.x - 2.2, c.z) + 0.1, c.z); dummy.scale.set(1.2, 2.4, 1.2);
-        dummy.rotation.set(0, 0, Math.PI / 2); dummy.updateMatrix();
-        boneIM.setMatrixAt(bi++, dummy.matrix);
-      }
-    });
-    for (; bi < 30; bi++) {                                // a few lone scattered bones
-      const bx = rr(MINX + 20, MAXX - 20), bz = rr(MINZ + 20, MAXZ - 20);
-      dummy.position.set(bx, desertHeightAt(bx, bz) + 0.08, bz);
-      dummy.scale.set(1, rr(0.5, 1.0), 1); dummy.rotation.set(0, rng() * Math.PI, Math.PI / 2);
-      dummy.updateMatrix(); boneIM.setMatrixAt(bi, dummy.matrix);
-    }
-    boneIM.instanceMatrix.needsUpdate = true; boneIM.matrixAutoUpdate = false; boneIM.userData.sceneryScale = true;
-    boneIM.castShadow = false; root.add(boneIM);
-    } // DESERT_PROP_SCATTER
 
     // (8: the buttes are ground, built with the erg: see THE BUTTES, EACH ITS OWN GROUND)
 
@@ -1494,44 +1303,6 @@
           });
         }
       }
-      if (CFG.DESERT_PROP_SCATTER === true && !mineRec) {
-      const hf = 9;                                                                 // headframe height
-      mergeAdd([
-        (function () { const g = new THREE.BoxGeometry(0.5, hf, 0.5); g.rotateZ(0.18); g.translate(ox - 2.0, hf / 2, oz); return g; })(),
-        (function () { const g = new THREE.BoxGeometry(0.5, hf, 0.5); g.rotateZ(-0.18); g.translate(ox + 2.0, hf / 2, oz); return g; })(),
-        (function () { const g = new THREE.BoxGeometry(5.0, 0.4, 0.4); g.translate(ox, hf, oz); return g; })(),
-      ], cmat(0x6e5436), { cast: true });
-      solid(ox, oz, 5, 1.2, hf);
-      if (CBZ.makeLabelSprite) { const s = CBZ.makeLabelSprite("MINE"); if (s) { s.position.set(ox, hf, oz - 0.25); s.scale.set(6, 1.6, 1); root.add(s); } }
-      // derelict water tower: tank on legs (merged), seated on the grade, a
-      // railed catwalk at the tank's foot and a caged ladder up to it
-      // (world/ladderkit.js; systems/climb.js climbs it). It was a solid 4 m
-      // block from the ground to the roof with no way up.
-      const tx = ox + 26, tz = oz - 12;
-      const tgy = desertHeightAt(tx, tz);
-      mergeAdd([
-        (function () { const g = new THREE.CylinderGeometry(2.6, 2.6, 3.2, 10); g.translate(tx, tgy + 8.6, tz); return g; })(),
-        (function () { const g = new THREE.ConeGeometry(2.8, 1.4, 10); g.translate(tx, tgy + 10.9, tz); return g; })(),
-      ], cmat(0x8c7d68), { cast: true });
-      const legIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.3, 7, 0.3), cmat(0x6e5436), 4);
-      [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]].forEach((c, i) => { dummy.position.set(tx + c[0], tgy + 3.5, tz + c[1]); dummy.scale.set(1, 1, 1); dummy.rotation.set(0, 0, 0); dummy.updateMatrix(); legIM.setMatrixAt(i, dummy.matrix); });
-      legIM.instanceMatrix.needsUpdate = true; legIM.matrixAutoUpdate = false; legIM.castShadow = true; root.add(legIM);
-      for (const c of [[-1.7, -1.7], [1.7, -1.7], [-1.7, 1.7], [1.7, 1.7]]) solid(tx + c[0], tz + c[1], 0.35, 0.35, 7);
-      CBZ.colliders.push({ minX: tx - 2.6, maxX: tx + 2.6, minZ: tz - 2.6, maxZ: tz + 2.6, y0: tgy + 7, y1: tgy + 11.6 });
-      if (CBZ.ladderKit) {
-        const rust = cmat(0x6e5436);
-        CBZ.ladderKit.deck({
-          minX: tx - 3.3, maxX: tx + 3.3, minZ: tz - 3.3, maxZ: tz + 3.3, top: tgy + 7,
-          gaps: [{ x: tx, z: tz + 3.3, w: 0.42 }],
-          floor: true, hole: { minX: tx - 2.6, maxX: tx + 2.6, minZ: tz - 2.6, maxZ: tz + 2.6 },
-          root: root, mat: rust,
-        });
-        CBZ.ladderKit.build(root, {
-          x: tx, z: tz + 3.35, nx: 0, nz: 1, y0: tgy, y1: tgy + 7,
-          name: "water tower", tag: "desert:watertower", mode: "city",
-        }, rust);
-      }
-      } // DESERT_PROP_SCATTER
     }
 
     // =====================================================================
@@ -1604,7 +1375,7 @@
       };
       // gas station / diner: a drifter + a mechanic
       ped(GAS_X - 4, HWY_Z + 12, { name: "Drifter", wealth: 0.15 });
-      ped(GAS_X + 26, HWY_Z + 16, { name: "Mechanic", job: "construction", wealth: 0.3 });
+      ped(GAS_X + 26, HWY_Z + 16, { name: "Mechanic", job: "mechanic", wealth: 0.3 });
       // motel: a biker hanging by the sign + a loner
       ped(MOTEL_X - 28, HWY_Z + 16, { name: "Biker", archetype: "mobster", wealth: 0.4, aggr: 0.6 });
       ped(MOTEL_X + 24, HWY_Z + 16, { name: "Loner", wealth: 0.2 });

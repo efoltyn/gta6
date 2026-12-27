@@ -123,7 +123,7 @@
   const funds=()=>(g.cash||0)+(g.cityBank||0);
   function pay(n){if(funds()<n)return false;const c=Math.min(g.cash||0,n);g.cash=(g.cash||0)-c;if(n>c)g.cityBank=(g.cityBank||0)-(n-c);if(C.sfx)C.sfx("coin");if(C.cityHudDirty)C.cityHudDirty();return true;}
   const here=q=>q&&q.car&&q.car.group&&!q.car.dead&&!q.car.player&&!q.car.owned===!q.yours&&Math.hypot(q.car.pos.x-q.x,q.car.pos.z-q.z)<3.4;
-  const worth=q=>{const c=q.car;let k=1;if(C.cityVehicleCondition){try{k=(C.cityVehicleCondition(c)||{}).valueMul||1;}catch(e){}}return Math.max(300,((c.model&&c.model.value)||1500)*k*(q.hot?.5:1));};
+  const worth=q=>{const c=q.car;let k=1;if(C.cityVehicleCondition){try{k=(C.cityVehicleCondition(c)||{}).valueMul||1;}catch(e){}}const v=(c.model&&c.model.value)||1500;return Math.max(300,(q.hot&&C.carWorth?C.carWorth.street(v):v)*k*(q.hot?.5:1));};
   const limit=(Y,q,k)=>worth(q)*(.52+.5*H(q.x*1.3+k*7.7,q.z+Y.day*3.1,0x5b3+q.i));
   function start(Y,q){
     Y.cur=q;Y.phase="walk";Y.t=0;Y.leader=null;Y.you=false;Y.going=0;Y.price=0;Y.next=round(worth(q)*.34);

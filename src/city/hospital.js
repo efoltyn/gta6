@@ -128,7 +128,7 @@
     const b = q.b, s = { x: b.x - b.hx * 1.5, y: b.y, z: b.z - b.hz * 1.5 }; if (!hidden(s)) return; const k = safe(function () { return CBZ.citySpawnCop(s.x, s.z, false); }, null); if (!k || !k.pos) return;
     k.pos.x = s.x; k.pos.y = s.y; k.pos.z = s.z; if (k.group && k.group.position !== k.pos) k.group.position.set(s.x, s.y, s.z); if (CBZ.cityPostStand) k._post = safe(function () { return CBZ.cityPostStand(k, { x: s.x, z: s.z, fx: b.hx, fz: b.hz, relaxed: true, kind: "watch", tag: "hospital", job: "police officer" }); }, k._post); notebook(k); k._ward = q.c; WARD.cop = k;
   }
-  function notebook(k) { if (!THREE || !CBZ.handCarry || !k.char) return; safe(function () { const F = new THREE.Group(), ink = function (h) { return CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }); }, a = new THREE.Mesh(new THREE.BoxGeometry(0.02, 0.14, 0.1), ink(0x1d1f24)), b = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.135, 0.094), ink(0xf0ede2)); a.position.y = b.position.y = -0.08; b.position.x = 0.011; F.add(a, b); CBZ.handCarry(k.char, F, "l"); }, 0); }
+  function notebook(k) { if (!CBZ.itemCarried || !CBZ.handCarry || !k.char) return; safe(function () { const F = CBZ.itemCarried("notebook"); if (F) CBZ.handCarry(k.char, F, "l"); }, 0); }
   // nobody else plans for them: who lies there is the bed's (_bedfast), who sits or stands beside him stays
   function keep(p) { p.controlled = true; p.path = null; p.finalGoal = null; p.moveOrder = null; p.pause = 0; }
   function free(p) { if (!p) return; p._bedfast = false; p.controlled = false; }

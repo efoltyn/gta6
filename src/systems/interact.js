@@ -326,7 +326,7 @@
     name = name ? name.charAt(0).toUpperCase() + name.slice(1) : "";
     let role = "";
     if (a && a.kind === "warden") role = "Warden";
-    else if (a && a.kind === "guard") role = "Guard";
+    else if (a && a.kind === "guard") role = a._reinf ? "Riot team" : a.corrupt ? "On the take" : "Prison officer";
     else role = gangShort(a);
     if (role && role.toLowerCase() === name.toLowerCase()) role = "";
     return { name: shortText(name, 22), role: role };

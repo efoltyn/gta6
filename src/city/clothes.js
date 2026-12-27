@@ -3588,6 +3588,9 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     }
     // a closet recipe (cityApplyComposite): one atlas per recipe worn
     if (id === "comp") return "comp|" + COMP_FIELDS.map((k) => (c[k] != null ? c[k] | 0 : -1)).join("|");
+    // a town's own force (frontier/law.js): the same cut, its own colours. Under the one name "sheriff" every deputy in the
+    // country wore whatever the first one met had been painted.
+    if (id === "sheriff" && c.torso != null) return "sheriff|" + (c.torso | 0) + "|" + (c.legs | 0);
     if (PAINT[id]) return id;
     // …and anything with no painter at all keeps the flat-colour path in
     // outfits.js recolorRig. (leather / designer / tactical used to land here —

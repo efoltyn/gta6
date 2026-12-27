@@ -17,7 +17,13 @@
   const F=C&&C.frontier;if(!F||!F.places||!F.realm)return;
   const HW=30,HD=26,EDGE=6,FRONT=-1,WHITE=0xf1ece1,hyp=Math.hypot,g=C.game||{};                                 // half its ground; from there to the asphalt; the front wall, the same for all three
   const AT=[null,[2443,-782,-1,0],[43,-2960,-1,0],[-2357,-760,-1,0],[60,1943,0,-1],[4862,1857,0,1],[-2357,-2822,-1,0],[2443,1840,-1,0],[2262,-2943,0,1],[1260,-2857,0,-1],[2357,540,1,0],[1068,1943,0,-1],[-2357,1840,-1,0],[-2443,662,1,0],[-98,557,0,1],[-1120,-2857,0,-1],[6060,-1192,0,1]];
-  const SIZE=[null,{w:12,d:11,st:1,fh:3.6,style:"greekrev",pole:8.5},{w:20,d:15,st:2,fh:3.8,style:"greekrev",pole:11},{w:34,d:17,st:2,fh:4.2,style:"plantation",pole:14}];
+  const SIZE=[null,{w:12,d:11,st:1,fh:3.6,pole:8.5},{w:20,d:15,st:2,fh:3.8,pole:11},{w:34,d:17,st:2,fh:4.2,pole:14}];
+  // each town builds in its own way, at every size: [style, what the grammar is told (city/facades/), what grows by the door, roof seen from afar]
+  const TOWN=[null,
+    ["hacienda",{design:"territorial",body:0xcdb48c},"agave","flat"],["chalet",{design:"chalet"},"fir","gable"],["grandvictorian",{design:"shingle"},"hydrangea","hip"],["georgian",{design:"federal",body:0xe4e4de},"hydrangea","hip"],
+    ["plantation",{climate:"island",body:0xe6cf8c,shut:0x2f6a70},"palm","hip"],["chalet",{design:"farm"},"fir","gable"],["hacienda",{design:"pueblo"},"agave","flat"],["grandvictorian",{design:"romanesque"},"box","hip"],
+    ["grandvictorian",{design:"queenanne",body:0x5f7466,upCol:0x8a4a38,trim:0xdccfae,accent:0x4a2420},"box","hip"],["greekrev",{body:0xd8b04e,wall:0xd8b04e,shut:0x2f4a38},"sunflower","hip"],["georgian",{design:"empire"},"box","hip"],["plantation",{climate:"river",body:0xe3ddcd},"magnolia","hip"],
+    ["georgian",{design:"georgian"},"apple","hip"],["georgian",{design:"italianate",body:0xb98d6a},"box","hip"],["chalet",{design:"lodge"},"fir","gable"],["romanvilla",{design:"belvedere",stucco:0xe6dfd0,shut:0x3a6a86,roof:0xb5673f},"cypress","hip"]];
   const S=F.seats=AT.map((q,i)=>q&&F.places[i]?{i,x:q[0],z:q[1],nx:q[2],nz:q[3],ry:Math.atan2(q[2],q[3]),lot:null,job:null,desk:null}:null);
   for(const s of S)if(s&&F.reserved)F.reserved.push({id:"seat-"+s.i,kind:"seat",name:"The house of "+F.realm.short(s.i),x:s.x,z:s.z,r:42,flat:42});
   // the ground each of them has inside its railing: nothing of the town's is set down there (the lot in the plan is the house alone, and
@@ -35,7 +41,11 @@
     fl.walls.push({across:true,at:a,from:f.tLo,to:f.tHi,gaps:[D(0,1.2,"the office")]},{across:false,at:-HALL-h,from:0,to:a-h,gaps:[D(m,0,"the clerk")]},{across:false,at:HALL+h,from:0,to:a-h,gaps:[D(m,0,"the waiting room")]});return true;
   };
   /* two floors: a band of rooms to the front, a passage, a band to the back, the stair in the hall (as in the house in the cove, estate_south.js) */
-  const HALL=3.86,big=cells=>(plan,X)=>{
+  /* keep: where these walls will meet the outer ones, for the grammar to set no window there (city/facades/estate_house.js) */
+  const HALL=3.86,big=(cells,fh)=>{
+    const ends=b=>[HALL,-HALL].concat(...cells.map(c=>c[b].slice(0,-1).filter(q=>q[0]&&Math.abs(q[1])<16&&Math.abs(q[1]+HALL)>.2).map(q=>[q[1],-q[1]]))),a=(Math.round(fh/.172)-1)*.265+1.15;
+    return Object.assign(bands(cells),{keep:{f:ends("front"),b:ends("back").slice(2),side:[a,a+2.05]}});};
+  const bands=cells=>(plan,X)=>{
     const f=plan.F,h=X.PW/2,D=f.D;if(plan.st!==2||!F.roomBands)return false;const all=[0,1],n=Math.round((plan.tops[1]-plan.tops[0])/.172),gg=.265,run=(n-1)*gg+.85+h,a=X.snap(plan.wins,["lo","hi"],run,run-.2,run+.6,all),b=X.snap(plan.wins,["lo","hi"],a+1.95,a+1.7,a+2.7,all),c0=a+h,c1=b-h,dT=a-h,lane=[HALL-1.66,HALL];
     plan.floors.forEach(fl=>{const y=Math.min(3.3,plan.tops[1]-plan.tops[0]-.3);fl.ceil=fl.y+y;fl.ceilH=y;});plan.g={hLo:-HALL,hHi:HALL,fD:dT,c0,c1,b0:b+h,lane,dS:dT-(n-1)*gg};if(plan.g.dS<.6)return false;
     for(const k of all){
@@ -47,12 +57,13 @@
     }
     plan.s=-1;plan.stair={lane,inner:lane[0],wall:lane[1],open:-1,dS:dT-(n-1)*gg,dT,g:gg,n,flights:[{k:0,y0:plan.tops[0],y1:plan.tops[1],rise:(plan.tops[1]-plan.tops[0])/n}]};return true;
   };
+  small.keep={f:[1.83,-1.83],side:[4.35]};
   const L=(label,o)=>Object.assign({label},o||{}),OFF={label:"the office",w:1.3,r:{floor:["parquet",0xffffff,1.1]}};
   const PLAN=[null,small,
     big([{front:[["clerk",-HALL-.08,L("the clerk")],[null,HALL+.08],["waiting",10,L("the waiting room")]],back:[["cabinet",-4.3,L("the cabinet room")],["chairroom",4.3,OFF],["wc",7,L("the washroom")],["store",10,L("the archive")]]},
-      {front:[["bed",-HALL-.08,L("the guest room")],[null,HALL+.08],["bath",10,L("the bathroom")]],back:[["bed",-3.4,L("the room")],["master",10,L("the bedroom")]]}]),
+      {front:[["bed",-HALL-.08,L("the guest room")],[null,HALL+.08],["bath",10,L("the bathroom")]],back:[["bed",-3.4,L("the room")],["master",10,L("the bedroom")]]}],3.8),
     big([{front:[["staffroom",-10.4,L("the staff")],["clerk",-HALL-.08,L("the clerk")],[null,HALL+.08],["waiting",10.6,L("the waiting room")],["store",17,L("the archive")]],back:[["dining16",-5.1,L("the dining room",{w:1.3})],["chairroom",5.1,OFF],["cabinet",12.6,L("the cabinet room")],["wc",17,L("the washroom")]]},
-      {front:[["bed",-10.4,L("the guest room")],["bath",-HALL-.08,L("the bathroom")],[null,HALL+.08],["bed",11.6,L("the guest room")],["bath",17,L("the bathroom")]],back:[["bed",-6.4,L("the room")],["master",4.4,L("the bedroom")],["wardrobe",9.4,L("the dressing room")],["bed",17,L("the room")]]}])];
+      {front:[["bed",-10.4,L("the guest room")],["bath",-HALL-.08,L("the bathroom")],[null,HALL+.08],["bed",11.6,L("the guest room")],["bath",17,L("the bathroom")]],back:[["bed",-6.4,L("the room")],["master",4.4,L("the bedroom")],["wardrobe",9.4,L("the dressing room")],["bed",17,L("the room")]]}],4.2)];
 
   // ================================================================ what stands in them (city/fitout_house.js: only while you are at the house)
   const R=C.houseRooms=C.houseRooms||{},OAK=0x5b3a22,BRASS=0xb08d3c,PAPER=0xece4d2,mid=r=>({d:(r.d0+r.d1)/2,t:(r.t0+r.t1)/2}),furn=(k,n,d,t,dd,dt,o)=>{const p=k.F.P(d,t);return k.B.furn(n,p.x,p.z,k.F.yaw(dd,dt),o||{});},keep=(r,d,t,hd,ht)=>r._keep.push({d0:d-hd,d1:d+hd,t0:t-ht,t1:t+ht}),over=(k,d,t,o)=>{const p=k.F.P(d,t);k.B.light(p.x,p.z,Object.assign({kind:"pendant",drop:.7,r:5.6,i:.66,shade:0x2b2e33},o||{}));},people=(k,r,tag,q)=>{const l=k.plan.lot;if(l&&l.people)l.people(k,r,tag,q);};
@@ -75,12 +86,48 @@
 
   if(!window.THREE)return;
   // ================================================================ the parcel
+  /* WHAT GROWS THERE, and what stands round it. tree: F.grow's kind; pier: the gate posts; edge: how the other three sides are closed */
+  const PLANT={agave:{tree:"juniper",pier:0xb58e64,edge:"adobe"},fir:{tree:"fir",pier:0x7d776c,edge:"stone"},hydrangea:{tree:"oak",pier:0xd9d4c6,edge:"hedge"},palm:{tree:"palm",pier:0xe2dac6,edge:"hedge"},box:{tree:"lime",pier:0x7a4536,edge:"hedge"},
+    sunflower:{tree:"oakGold",pier:0xe0d6bd,edge:"hedge"},magnolia:{tree:"oak",pier:0x7d4a3a,edge:"hedge"},apple:{tree:"apple",pier:0x84503f,edge:"hedge"},cypress:{tree:"cypress",pier:0xcdb994,edge:"hedge"}};
+  function green(A,s,k,K){
+    F.greenery(A,s,TOWN[s.i][2],{b0:[0,2.9,3.6,5.4][k],b1:[0,5.8,9.8,16.4][k],z0:FRONT+3.75,z1:FRONT+3.75+(k===1?1.3:1.9),solid:(...q)=>K.solid(...q),round:k>1?[HW-1.6,-HD+1.4,HD-1]:null,
+      trees:[-1,1].flatMap(e=>(k===3?[-19,-9,1,11,19]:k===2?[-16,-3,10]:[-9,6]).map(z=>[e*(k===1?13:25),z]))});
+  }
+  /* a country house's garden (the seats, and places.js F.estates): two beds beside the walk, b0..b1 either way of it and z0..z1 out, what closes
+     the ground round (its half width, its back, its front), and the trees. s: where it stands { x, z, nx, nz, ry }, x to the right of
+     whoever comes out, z towards the road */
+  F.greenery=(A,s,kind,o)=>{
+    const EK=C.greatHouse,T=PLANT[kind];if(!EK||!EK.sheet)return;const S=EK.sheet({ground:0}),c=Math.round(Math.cos(s.ry)),n=Math.round(Math.sin(s.ry)),H=(i,q)=>C.hash01?C.hash01(s.x+i*3.1,s.z-i*1.7,q):.5,{b0,b1,z0,z1}=o,pal={hydrangea:[0x7088c8,0xc88aa8],palm:[0xd8603a,0xd8a83a],magnolia:[0xd884a8,0xe8dfe0],apple:[0x7a68a8,0xe6e2da]}[kind];
+    S.at(0,0,0,c,-n,s.nx,s.nz,()=>{
+      for(const e of [-1,1]){
+        const x=u=>e*u,m=Math.max(2,Math.round((b1-b0)/(kind==="sunflower"?.55:1.15))),lo=Math.min(x(b0),x(b1)),hi=Math.max(x(b0),x(b1)),zc=(z0+z1)/2;
+        S.box(lo,hi,-.05,.05,z0,z1,kind==="agave"?"gravel":"plain",kind==="agave"?0xc4a578:0x40332a,"b");o.solid(lo,hi,z0,z1,0,.5);
+        for(const z of [z0-.12,z1])S.box(lo-.12,hi+.12,-.05,.12,z,z+.12,"ashlar",0xb3aa98,"b");
+        for(let i=0;i<m;i++){const a=x(b0+(b1-b0)*(i+.5)/m),z=zc+(i%2?.28:-.28),v=i+e*7+20;
+          if(kind==="agave"){if(i%3===2)S.blob(a,.14,z,.46,.32,0x9a8468,v,{rough:.3,lay:"gravel"});else S.rosette(a,z,.03,.75+.2*H(v,61),15,1.05,i%2?0x7f9a8a:0x93a378,v);}
+          else if(kind==="sunflower"){const h=1.35+.5*H(v,62),u=a+(H(v,63)-.5)*.3;S.rod([u,0,z],[u,h,z],.022,5,"plain",0x5d7a34);for(let j=0;j<3;j++)S.blob(u+(j-1)*.13,h*(.35+.17*j),z,.17,.05,0x58793a,v+j,{rough:.2});S.turn(u,z,(H(v,64)-.5)*.9,()=>{const P=[];for(let j=0;j<22;j++){const r=j%2?.12:.21,t=j*Math.PI/11;P.push([Math.cos(t)*r,h+.04+Math.sin(t)*r*.95]);}S.panel(P,.06,"plain",0xe2b02c);S.at2(-1,()=>S.panel(P,-.055,"plain",0x7c8a34));S.panel(EK.arc(0,h+.04,.095,0,5.71,10),.075,"plain",0x4a3018);});}
+          else if(kind==="box"){S.topiary(a,z,0,i%3===1?1.9:1.15,i%3===1?"cone":"ball",0x3c5a30,v);}
+          else if(kind==="cypress"){S.lathe(a,z,.02,[[.2,0],[.34,.2],[.4,.5],[.3,.72],[.22,.8],[.26,.86],[.18,.86]],12,"plain",0xa86844);S.blob(a,1.08,z,.36,.34,0x6b7f55,v,{rough:.35});}
+          else if(kind==="fir")S.blob(a,.3,z,.62,.4,i%2?0x4a6040:0x5f7a48,v,{rough:.38});
+          else S.bloom(a,.42,z,.6,.5,kind==="palm"?0x3f6b38:0x4a6636,pal[(i+(e>0?1:0))%2],v,kind==="hydrangea"?14:20,kind==="hydrangea"?.135:.085);}
+        if(kind!=="agave"&&kind!=="sunflower"&&kind!=="cypress")for(let i=0,w=Math.round((b1-b0)/.45);i<w;i++)S.bloom(x(b0+(b1-b0)*(i+.5)/w),.13,z1-.25,.23,.19,0x4f6b38,pal?pal[i%2]:0xe8e4dc,i+e*31+90,7,.06);
+      }
+      if(o.round){const [xs,zb,zf]=o.round;
+        for(const [a0,a1,c0,c1] of [[-xs-.45,-xs+.45,zb,zf-.4],[xs-.45,xs+.45,zb,zf-.4],[-xs,xs,zb-.45,zb+.45]]){
+          if(T.edge==="hedge")S.hedge(a0,a1,c0,c1,0,1.5,0x3a5530);
+          else{const w=T.edge==="adobe",i=.12,h=w?1.7:1.15;S.box(a0+i,a1-i,-.1,h,c0+i,c1-i,w?"adobe":"rubble",w?T.pier:0x8a8478,"b");S.box(a0+(w?.04:0),a1-(w?.04:0),h-.01,h+.14,c0+(w?.04:0),c1-(w?.04:0),w?"adobe":"flags",w?EK.shade(T.pier,1.06):0x9a948a);}
+        }}
+    });
+    const g=S.mesh("estate-grounds");if(g){g.position.set(s.x,0,s.z);g.updateMatrix();A.root.add(g);}
+    // and the trees of that country, down both sides
+    if(F.grow){const L=[];for(const [i,[x,z]] of o.trees.entries()){const w=W(s,x+(H(i,64)-.5)*1.6,z+(H(i,65)-.5)*2);L.push({x:w.x,z:w.z,y:0,h:({palm:8,cypress:7.5,juniper:4.2,apple:4.4}[T.tree]||8.5)*(.85+.3*H(i,66)),tint:.95});}F.grow(A.root,T.tree,L,{far:false});}
+  };
   function yard(A,s,k,q){
-    const O=C.outskirts;if(!O||!O.Frame||!O.mats||!F.finishPaint)return;const T=O.mats(),K=new O.Frame(A.root,s.x,0,s.z,s.ry),box=(m,x,y,z,w,h,d,ry)=>K.box(m,x,y,z,w,h,d,ry||0,0,0),M={stone:T.conc(0xb9b2a3),stoneB:T.conc(0x9a9488),iron:T.paint(0x20242a),brick:T.paint(0x7a4536),cap:T.conc(0xcfc8b8),hedge:T.paint(0x35502f),lamp:T.glow(0xffe6b8,1.2),water:T.paint(0x2f5662),brass:T.paint(0x9a7d3a)};
+    const O=C.outskirts;if(!O||!O.Frame||!O.mats||!F.finishPaint)return;const T=O.mats(),K=new O.Frame(A.root,s.x,0,s.z,s.ry),box=(m,x,y,z,w,h,d,ry)=>K.box(m,x,y,z,w,h,d,ry||0,0,0),M={stone:T.conc(0xb9b2a3),stoneB:T.conc(0x9a9488),iron:T.paint(0x20242a),brick:T.paint(PLANT[TOWN[s.i][2]].pier),cap:T.conc(0xcfc8b8),lamp:T.glow(0xffe6b8,1.2),water:T.paint(0x2f5662),brass:T.paint(0x9a7d3a)};
     const p0=FRONT+3.4,wide=[0,1.5,2.1,3][k],pth=(a,b,h)=>F.patch&&F.patch(A.root,[{path:[[W(s,0,a).x,W(s,0,a).z],[W(s,0,b).x,W(s,0,b).z]],half:h}],"slabs"),post=(x,z,h)=>{K.cyl("iron",x,.2,z,.13,.2,.4,8);K.cyl("iron",x,h/2+.2,z,.045,.07,h-.3,8);K.cyl("lamp",x,h+.2,z,.17,.13,.4,6);K.cyl("iron",x,h+.46,z,.03,.22,.2,6);const w=W(s,x,z);K.solid(x-.18,x+.18,z-.18,z+.18,0,h);if(F.lightAt)F.lightAt(A,w.x,h+.2,w.z,0);};
     pth(HD+EDGE,p0,wide);
-    // two clipped bushes at the porch, and at every size its flag to the right of the walk
-    for(const e of [-1,1]){const x=e*(k===1?4.6:k===2?7.4:11);box("hedge",x,.5,p0+.9,k===1?1.6:3.4,1,1.1);K.solid(x-(k===1?.8:1.7),x+(k===1?.8:1.7),p0+.35,p0+1.45,0,.9);}
+    green(A,s,k,K);
+    // at every size its flag to the right of the walk
     const fx=k===1?6.2:k===2?8.4:10.5,fz=p0+(k===3?9:6),P=W(s,fx,fz);if(C.flags&&C.flags.pole){C.flags.pole(A.root,{x:P.x,y:0,z:P.z,height:q.pole,base:true,finial:k===3?"eagle":"ball",id:F.realm.id(s.i)});s.pole={x:P.x,z:P.z,h:q.pole};K.solid(fx-.4,fx+.4,fz-.4,fz+.4,0,3);}
     // and on two small poles across the walk the flags of its friends (moves.js: a pact)
     if(C.flags&&C.flags.pole)F.realm.of(s.i).allies.slice(0,2).forEach((a,n)=>{const x=-fx-n*2.6,w=W(s,x,fz);C.flags.pole(A.root,{x:w.x,y:0,z:w.z,height:q.pole*.66,base:true,finial:"ball",id:F.realm.id(a)});K.solid(x-.35,x+.35,fz-.35,fz+.35,0,3);});
@@ -88,28 +135,28 @@
     // its name by the walk, on stone: in front of the railing (it stood two metres behind it, and the bars and the gate pier cut across the board from the road)
     {const x=-(wide+3.6),z=HD-(k>1?.4:.6),w=W(s,x,z+.22);box("stone",x,.75,z,4.2,1.5,.38);box("cap",x,1.56,z,4.5,.12,.56);K.solid(x-2.1,x+2.1,z-.2,z+.2,0,1.6);if(F.board)F.board(A,F.realm.name(s.i).toUpperCase(),3.8,.5,w.x,.86,w.z,s.ry,"#b9b2a3","#23272b");}
     if(k===1)return done();
-    // ---- a railing to the road, brick piers, hedges round the rest
+    // ---- a railing to the road between piers; the other three sides are planted (green)
     const gate=k===3?4:3,zf=HD-1,xs=HW-1.6,zb=-HD+1.4,h=k===3?2.2:1.7,step=k===3?6:7;
     for(const e of [-1,1]){
       const l=xs-gate,cx=e*(gate+l/2);box("brick",cx,.28,zf,l,.56,.36);box("cap",cx,.6,zf,l,.09,.46);for(const y of [.8,h-.12])box("iron",cx,y,zf,l,.05,.05);const n=Math.round(l/.26);for(let i=1;i<n;i++)box("iron",e*(gate+l*i/n),(h+.62)/2+.02,zf,.028,h-.58,.028);
       for(let x=gate;x<=xs+.1;x+=(xs-gate)/Math.round((xs-gate)/step)){const G=x===gate,H0=h+(G?.7:.15),w=G?.75:.5;box("brick",e*x,H0/2,zf,w,H0,w);box("cap",e*x,H0+.07,zf,w+.18,.14,w+.18);if(G){box("iron",e*x,H0+.26,zf,.08,.26,.08);box("lamp",e*x,H0+.52,zf,.26,.3,.26);const q0=W(s,e*x,zf+1);if(F.lightAt)F.lightAt(A,q0.x,H0+.5,q0.z,0);}}
       K.solid(Math.min(e*gate,e*xs)-.3,Math.max(e*gate,e*xs)+.3,zf-.25,zf+.25,0,h);
-      box("hedge",e*xs,.75,(zf+zb)/2,.95,1.5,zf-zb-.6);K.solid(e*xs-.45,e*xs+.45,zb,zf,0,1.5);}
-    box("hedge",0,.75,zb,xs*2,1.5,.95);K.solid(-xs,xs,zb-.45,zb+.45,0,1.5);
+      K.solid(e*xs-.45,e*xs+.45,zb,zf,0,1.5);}
+    K.solid(-xs,xs,zb-.45,zb+.45,0,1.5);
     if(k===3){                                                                                   // the basin in the middle of the walk
       const z=18.2;K.cyl("stoneB",0,.24,z,2.7,2.8,.48,28);K.cyl("water",0,.47,z,2.35,2.35,.05,28);K.cyl("stone",0,.75,z,.28,.4,1,12);K.cyl("cap",0,1.3,z,.95,.4,.18,18);K.solid(-2.3,2.3,z-2.3,z+2.3,0,.5);if(F.patch){const c=W(s,0,z);F.patch(A.root,[{x:c.x,z:c.z,w:11.4,d:11.4}],"slabs");}for(let i=0;i<4;i++){const a=i*Math.PI/2+Math.PI/4;box("lamp",Math.cos(a)*2.2,.54,z+Math.sin(a)*2.2,.14,.1,.14);}}
     return done();
     function done(){F.finishPaint(K,M,{lamp:false});if(C.markCollidersDirty)C.markCollidersDirty();}
   }
-  const shape=(s,bd,k)=>{const q=SIZE[k],zc=FRONT-q.d/2,c=W(s,0,zc),turn=!!s.nx;Object.assign(bd,{x:c.x,z:c.z,w:turn?q.d:q.w,d:turn?q.w:q.d,storeys:q.st,size:k,door:{x:W(s,0,FRONT-1.6).x,z:W(s,0,FRONT-1.6).z,nx:-s.nx,nz:-s.nz},far:{storeys:q.st,fh:q.fh,color:WHITE,facade:"house",masonry:false,isHouse:true,roof:k===3?"hip":"gable",style:q.style}});return q;};
+  const shape=(s,bd,k)=>{const q=SIZE[k],zc=FRONT-q.d/2,c=W(s,0,zc),turn=!!s.nx;Object.assign(bd,{x:c.x,z:c.z,w:turn?q.d:q.w,d:turn?q.w:q.d,storeys:q.st,size:k,door:{x:W(s,0,FRONT-1.6).x,z:W(s,0,FRONT-1.6).z,nx:-s.nx,nz:-s.nz},far:{storeys:q.st,fh:q.fh,color:TOWN[s.i][1].body||TOWN[s.i][1].stucco||WHITE,facade:"house",masonry:false,isHouse:true,roof:TOWN[s.i][3],style:TOWN[s.i][0]}});return q;};
   F.seatsStand=A=>{
     for(const s of S){
-      if(!s)continue;const side=s.nz<0?0:s.nz>0?1:s.nx<0?2:3,bd={name:"The house of "+F.realm.short(s.i),sign:WHITE,farWall:WHITE,farWallGraded:true,isHouse:true,roofKind:"gable",side,seat:s.i,owner:{type:"state",id:F.realm.id(s.i),name:null,buyable:false}},c=shape(s,bd,F.realm.size(s.i,"house"))&&{x:bd.x,z:bd.z};
+      if(!s)continue;const side=s.nz<0?0:s.nz>0?1:s.nx<0?2:3,bd={name:"The house of "+F.realm.short(s.i),sign:WHITE,farWall:TOWN[s.i][1].body||TOWN[s.i][1].stucco||WHITE,farWallGraded:true,isHouse:true,roofKind:TOWN[s.i][3],side,seat:s.i,owner:{type:"state",id:F.realm.id(s.i),name:null,buyable:false}},c=shape(s,bd,F.realm.size(s.i,"house"))&&{x:bd.x,z:bd.z};
       const lot=s.lot={cx:c.x,cz:c.z,i:620+s.i,j:0,w:HW*2,d:HD*2,wealth:.8,building:bd,kind:"estate",outskirtsId:"seat-"+s.i,private:true,seat:s.i};if(s.nx){lot.w=HD*2;lot.d=HW*2;}
       lot.people=(k,r,tag,q)=>{if(tag==="clerk")s.clerk={x:q.x+k.B.ox,z:q.z+k.B.oz,y:k.fy};if(tag==="desk")s.desk={x:q.x+k.B.ox,z:q.z+k.B.oz,y:k.fy,face:q.face,seat:q.seat||null,at:C.now||0};};A.lots.push(lot);s.A=A;s.plan=bd;
       const raise=()=>{
         const k=F.realm.size(s.i,"house")||1,q=shape(s,bd,k);
-        const b=C.cityMakeBuilding&&C.cityMakeBuilding(A.root,bd.x,bd.z,bd.w,bd.d,q.st,WHITE,side,{facade:"house",stairs:q.st>1,fh:q.fh,dress:{style:q.style,body:WHITE,wall:WHITE}});if(!b)return;
+        const b=C.cityMakeBuilding&&C.cityMakeBuilding(A.root,bd.x,bd.z,bd.w,bd.d,q.st,WHITE,side,{facade:"house",stairs:q.st>1,fh:q.fh,dress:Object.assign({style:TOWN[s.i][0],keep:PLAN[k].keep},TOWN[s.i][1])});if(!b)return;
         lot.building=Object.assign(b,bd);lot.cx=bd.x;lot.cz=bd.z;s.built=k;s.key=key(s.i);s.desk=null;lot.ownPlan=PLAN[k];if(C.cityHouse&&C.cityHouse.furnish)C.cityHouse.furnish(b,lot);
         yard(A,s,k,q);
         // two of them behind his desk

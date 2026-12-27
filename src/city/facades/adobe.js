@@ -45,7 +45,7 @@
       const SK = 0.24;                                          // the earth wall's thickness proud of the shell
       const parTop = rTop + H.PP + 0.3;
 
-      H.publish({ body: earth, trim: VIGA, roof: earthD, flat: true });
+      H.publish({ body: earth, trim: VIGA, roof: earthD, flat: true, mat: "adobe", wear: H.wear });
 
       // ---- THE OPENINGS: small and deep ----------------------------------------------
       const holes = [];
@@ -57,40 +57,44 @@
           for (const op of row) holes.push(op);
         }
       }
+      H.hang(holes);
 
       // ---- THE WALLS: thick, battered, rounded --------------------------------------------
-      H.skinAll(1.3, parTop - 0.25, holes, earth, SK);
-      H.skinAll(-0.3, 1.1, holes, earthD, SK + 0.1);             // the batter at the foot
-      H.skinAll(1.1, 1.3, holes, earthD, SK + 0.05);
-      // the parapet: irregular, its tops rounded in two steps, higher at the corners and centre
-      for (const f of H.faces) {
-        const ext = f.horiz ? SK : 0;
-        const segs = [[-f.span / 2 - ext, -f.span / 2 + 1.4, 0.35], [-f.span / 2 + 1.4, -0.9, 0.0], [-0.9, 0.9, 0.2], [0.9, f.span / 2 - 1.4, 0.0], [f.span / 2 - 1.4, f.span / 2 + ext, 0.35]];
-        for (const sg of segs) {
-          if (sg[1] - sg[0] < 0.1) continue;
-          const yt = parTop + sg[2];
-          H.fb(f, sg[0], sg[1], parTop - 0.25, yt - 0.12, 0, SK, earth);
-          H.fb(f, sg[0] + 0.05, sg[1] - 0.05, yt - 0.12, yt, 0, SK - 0.07, earthL);
+      if (H.free) {
+        H.mudWalls(holes, SK, parTop, earth);
+      } else {
+        H.skinAll(1.3, parTop - 0.25, holes, earth, SK);
+        H.skinAll(-0.3, 1.1, holes, earthD, SK + 0.1);             // the batter at the foot
+        H.skinAll(1.1, 1.3, holes, earthD, SK + 0.05);
+        for (const f of H.faces) {
+          const ext = f.horiz ? SK : 0;
+          for (const sg of [[-f.span / 2 - ext, -f.span / 2 + 1.4, 0.35], [-f.span / 2 + 1.4, f.span / 2 - 1.4, 0.0], [f.span / 2 - 1.4, f.span / 2 + ext, 0.35]]) H.fb(f, sg[0], sg[1], parTop - 0.25, parTop + sg[2], 0, SK, earth);
         }
       }
-      // rounded corners: an earth drum on each one
-      if (ctx.column) for (const sx of [-1, 1]) for (const sz of [-1, 1]) ctx.column(sx * (H.W / 2 + SK * 0.25), -0.3, sz * (H.D / 2 + SK * 0.25), SK + 0.18, parTop + 0.2, earth, 10);
       // the flat roof deck
       H.ab(-H.W / 2 + 0.3, H.W / 2 - 0.3, rTop + H.PP - 0.05, rTop + H.PP + 0.05, -H.D / 2 + 0.3, H.D / 2 - 0.3, HP.shade(earth, 0.8));
+
+      // the portal before the door: its width, its depth, the underside of its beam, the top of its parapet
+      const pOn = !H.noDoor && !H.driveIn && !ctx.grid, pw = HP.clamp(S * 0.5, 3.6, 7.0), dep = 2.0, beamB = Math.min(FH - 0.4, 2.65), pTop = beamB + 0.78;
+      if (pOn) H.porches.push({ f: df, t0: -pw / 2, t1: pw / 2, dep: dep });
 
       // ---- VIGAS and CANALES -------------------------------------------------------------------
       for (const f of H.faces) {
         const n = Math.max(3, Math.round(f.span / 0.75));
         const vy = rTop + H.PP - 0.25;
+        const behind = function (t, w) { return pOn && f.s === df.s && vy - 0.35 < pTop && Math.abs(t) < pw / 2 + 0.1 + w; };       // (behind the portal's own roof)
         for (let i = 0; i <= n; i++) {
           const t = -f.span / 2 + 0.4 + (f.span - 0.8) * i / n;
           if (holes.some(function (h) { return h.s === f.s && h.y1 > vy - 0.4 && Math.abs(t - (h.t0 + h.t1) / 2) < 0.6; })) continue;
-          H.fb(f, t - 0.1, t + 0.1, vy - 0.1, vy + 0.1, SK - 0.05, SK + 0.42, VIGA);
-          H.fb(f, t - 0.07, t + 0.07, vy - 0.07, vy + 0.07, SK + 0.42, SK + 0.45, HP.shade(VIGA, 1.3));
+          if (behind(t, 0.12)) continue;
+          if (H.free) { const l = 0.34 + 0.16 * H.hash(0xad60 + i + f.s * 41), r = 0.085 + 0.025 * H.hash(0xad80 + i); H.tubeF(f, [t, vy, SK - 0.05], [t, vy - 0.015, SK + l], r, VIGA, 7, 1.35); }
+          else H.fb(f, t - 0.1, t + 0.1, vy - 0.1, vy + 0.1, SK - 0.05, SK + 0.42, VIGA);
         }
         for (const t of [-f.span * 0.32, f.span * 0.28]) {
-          H.fb(f, t - 0.13, t + 0.13, parTop - 0.42, parTop - 0.28, SK - 0.05, SK + 0.75, VIGA);
-          H.fb(f, t - 0.09, t + 0.09, parTop - 0.31, parTop - 0.27, SK + 0.05, SK + 0.75, HP.shade(VIGA, 0.6));
+          if (behind(t, 0.16)) continue;
+          // a canale: a trough of three boards
+          H.fb(f, t - 0.13, t + 0.13, parTop - 0.42, parTop - 0.38, SK - 0.05, SK + 0.75, VIGA);
+          for (const e of [-0.13, 0.1]) H.fb(f, t + e, t + e + 0.03, parTop - 0.38, parTop - 0.26, SK - 0.05, SK + 0.75, VIGA);
         }
       }
 
@@ -102,14 +106,23 @@
         H.fb(f, op.t0 - 0.05, op.t1 + 0.05, op.y0 - 0.08, op.y0 - 0.02, SK - 0.06, SK + 0.04, earthD);
         if (H.hash(0xad03 + op.k * 3 + op.t) < 0.4) for (const sg of [-1, 1]) {
           const ta = sg < 0 ? op.t0 - 0.03 - (op.t1 - op.t0) / 2 : op.t1 + 0.03;
-          H.fb(f, ta, ta + (op.t1 - op.t0) / 2, op.y0, op.y1, SK, SK + 0.04, paint);
+          const w = (op.t1 - op.t0) / 2;
+          if (!H.free) { H.fb(f, ta, ta + w, op.y0, op.y1, SK, SK + 0.04, paint); continue; }
+          // three boards on two ledges, a strap hinge at each
+          for (let i = 0; i < 3; i++) H.mb(f, ta + w * i / 3 + 0.004, ta + w * (i + 1) / 3 - 0.004, op.y0, op.y1, SK + 0.006, SK + 0.032, HP.shade(paint, 0.92 + 0.08 * i));
+          for (const y of [op.y0 + 0.16, op.y1 - 0.24]) { H.mb(f, ta + 0.02, ta + w - 0.02, y, y + 0.08, SK + 0.032, SK + 0.05, HP.shade(paint, 0.88)); H.mb(f, sg < 0 ? ta + w * 0.35 : ta - 0.02, sg < 0 ? ta + w + 0.02 : ta + w * 0.65, y + 0.03, y + 0.05, SK + 0.05, SK + 0.056, 0x2b2725); }
+        }
+        if (H.free) {
+          // a sash frame in the colour, deep in the reveal; the splay of the sill
+          const c = H.hash(0xad05) < 0.7 ? paint : VIGA, q = 0.045;
+          for (const e of [[op.t0, op.t0 + q], [op.t1 - q, op.t1]]) H.mb(f, e[0], e[1], op.y0, op.y1, 0.0, 0.05, c);
+          for (const e of [[op.y0, op.y0 + q], [op.y1 - q, op.y1]]) H.mb(f, op.t0 + q, op.t1 - q, e[0], e[1], 0.0, 0.05, c);
         }
       }
 
       // ---- THE PORTAL: log posts, zapatas, a viga roof --------------------------------------------
-      if (!H.noDoor && !H.driveIn && !ctx.grid) {
-        const pw = HP.clamp(S * 0.5, 3.6, 7.0), dep = 2.0, t0 = -pw / 2, t1 = pw / 2;
-        const beamB = Math.min(FH - 0.4, 2.65);
+      if (pOn) {
+        const t0 = -pw / 2, t1 = pw / 2;
         H.fb(df, t0, t1, -0.3, H.DECK, 0, dep, 0xa0785a);
         H.platF(df, t0, t1, 0, dep, H.DECK);
         const n = Math.max(2, Math.round(pw / 2.3));
@@ -121,9 +134,10 @@
           H.solidF(df, t - 0.13, t + 0.13, H.DECK, beamB, dep - 0.35, dep - 0.09);
         }
         H.fb(df, t0 - 0.1, t1 + 0.1, beamB, beamB + 0.26, dep - 0.36, dep - 0.08, VIGA);
-        for (let t = t0; t <= t1 + 0.01; t += 0.6) H.fb(df, t - 0.08, t + 0.08, beamB + 0.26, beamB + 0.42, -0.05, dep + 0.3, VIGA);
-        H.fb(df, t0 - 0.15, t1 + 0.15, beamB + 0.42, beamB + 0.6, -0.05, dep + 0.12, earth);
-        H.fb(df, t0 - 0.15, t1 + 0.15, beamB + 0.6, beamB + 0.82, dep - 0.08, dep + 0.12, earthL);
+        for (let t = t0; t <= t1 + 0.01; t += 0.6) { if (H.free) H.tubeF(df, [t, beamB + 0.34, 0], [t, beamB + 0.34, dep + 0.28 + 0.08 * H.hash(0xad90 + Math.round(t * 5))], 0.08, VIGA, 7, 1.35); else H.fb(df, t - 0.08, t + 0.08, beamB + 0.26, beamB + 0.42, -0.05, dep + 0.3, VIGA); }
+        // its earth roof stands on them, over the beam and no further
+        H.clad(df, t0 - 0.1, t1 + 0.1, beamB + 0.42, H.free ? pTop : beamB + 0.6, -0.05, dep - 0.04, "adobe", earth);
+        if (!H.free) H.fb(df, t0 - 0.1, t1 + 0.1, beamB + 0.6, beamB + 0.82, dep - 0.24, dep - 0.04, earthL);
       }
 
       // ---- A KIVA LADDER to the roof, and a box chimney ---------------------------------------------
@@ -139,6 +153,14 @@
       H.doorColour(H.hash(0xad04) < 0.5 ? paint : VIGA);
       if (!H.noDoor && !H.driveIn) H.fb(df, -H.doorW / 2 - 0.3, H.doorW / 2 + 0.3, H.doorH + 0.03, H.doorH + 0.28, SK - 0.04, SK + 0.06, VIGA);
       H.doorcase("none", { col: VIGA, skin: SK, lamp: { col: 0xffcf8a, side: 1 } });
+      if (H.free && !H.noDoor && !H.driveIn) {
+        // a string of chiles hung to dry from the portal's beam, clear of the door and of the number by it; a bench along the wall
+        if (pOn && H.hash(0xad06) < 0.7) { const t = -pw / 2 + 0.78, y = beamB - 0.16, o = dep - 0.22; H.tubeF(df, [t, y, o], [t, beamB + 0.01, o], 0.012, 0xb9a16a, 4); for (let i = 0; i < 10; i++) { const a = i * 2.4, h = y - i * 0.075, r = 0.085 - 0.004 * i; H.mesh.tube(H.at(df, t, h, o), H.at(df, t + Math.cos(a) * r, h - 0.13, o + Math.sin(a) * r), 0.034, 0.008, i % 3 ? 0x8f2a1c : 0x6f1f18, 4); } }
+        const b0 = H.doorW / 2 + 0.75, b1 = Math.min(b0 + 1.4, S / 2 - 0.5);
+        if (b1 - b0 > 0.7 && b1 < S * 0.25 + 0.6 && !ctx.grid) { H.mb(df, b0, b1, H.DECK, 0.5, SK, SK + 0.42, earth); H.mb(df, b0 - 0.02, b1 + 0.02, 0.5, 0.53, SK, SK + 0.45, 0x7a5a3c); H.solidF(df, b0, b1, H.DECK, 0.53, SK, SK + 0.42); H.busy.push({ s: df.s, t0: b0, t1: b1, y0: 0, y1: 0.6 }); }
+        H.doorstep(SK, { side: -1, clear: 0.7, pot: H.hash(0xad07) < 0.8 ? undefined : false, matO: 0.05, box: false, potClear: 0.62 });
+        H.utilities(SK);
+      }
     },
   });
 })();

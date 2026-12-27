@@ -159,6 +159,7 @@
      fireAt), guards and garrison (city/peds.js npcAttack), both helicopters
      (city/armyhunt.js air), and the police dog (city/dogs.js k9Brain). A gang asks
      nobody. */
+  CBZ.cityGiveUp = handsUp;                 // (at a sheriff's desk as well: city/civic.js)
   CBZ.cityHandsUp = function () { return !!UP || !!g.busted || !!g._citySurrender || !!(CBZ.cuffedPlayer && CBZ.cuffedPlayer.on && CBZ.cuffedPlayer.on()); };
   // the same thing for the bar under the thumb (city/interactions.js); asked every frame, looked up four times a second
   const OFFER = { id: "army-hands-up", label: "Surrender", name: "", fn: function () { offT = -1; handsUp(); } };
@@ -172,7 +173,7 @@
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
-    if (!P || P.dead || g.busted || !after()) { UP = null; g._citySurrender = false; return; }
+    if (!P || P.dead || g.busted || !after()) { drop(); return; }
     const gun = CBZ.isAimingWeapon && safe(function () { return CBZ.isAimingWeapon(); }, false);
     // RUNNING AWAY IS WHAT YOU DO, NOT WHAT IS DONE TO YOU. (P.speed is how fast you
     // want to go, systems/physics.js.) It used to be a distance from where you stood: the

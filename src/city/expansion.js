@@ -169,6 +169,18 @@
       return { b, lot };
     }
 
+    // a cinema, a church, a market with its car park (city/venues.js)
+    function venue(h) {
+      const V = CBZ.cityVenues, o = h.opt || {}, P = o.park;
+      addPlaced(cx + h.x, cz + h.z, h.w, h.d);
+      if (h.apron) addPlaced(cx + h.apron.x, cz + h.apron.z, h.apron.w, h.apron.d);
+      return V.raise({ root: root, city: city, lots: lots, district: "island" }, Object.assign({}, o, {
+        kind: h.venue, x: cx + h.x, z: cz + h.z, w: h.w, d: h.d, storeys: h.s, side: h.side, cars: carSpots,
+        park: P ? { x0: cx + P.x0, x1: cx + P.x1, z0: cz + P.z0, z1: cz + P.z1 } : null,
+        drives: (h.drive || []).map(function (q) { const S = streetNamed(q[0]), k = S.v ? cx : cz, e = S.v ? cz : cx, a = k + S.at + q[1] * HWR, b = k + S.at + q[1] * (HWR + (S.walk || WALK)); return { v: S.v, a0: Math.min(a, b), a1: Math.max(a, b), b0: e + q[2], b1: e + q[3] }; }),
+      }));
+    }
+
     // ---- island and the bridge from the original city's east-wall gate ----
     // The world owns one coast-to-horizon ocean mesh. The old island-local flat
     // disk sat above its waves and produced a visibly different second kind of
@@ -569,49 +581,54 @@
       // on North Street, beside the Mercy causeway's landing
       { x: 72, z: -80 + SB + 7, w: 14, d: 14, s: 7, c: 0x5e7d86, name: "NORTHEAST TOWER", side: 0 },
     ];
+    // (venue: a place of its own out of city/venue_*.js on that row's lot; the
+    // rows keep their count and order, their numbers are the houses' ids.
+    // apron: paved ground it needs clear; drive: where its cars cross the
+    // footway, [street, side of it, from, to])
     const PLAN_HOUSES = [
       // north-west block: Bridge Street frontage, Annex Street side
       { x: -80.6, z: -SBH - 7, w: 18, d: 14, s: 4, side: 1 },
       { x: -58.4, z: -SBH - 7, w: 20, d: 14, s: 3, side: 1 },
-      { x: -42 - SB - 7, z: -45, w: 14, d: 16, s: 3, side: 3 },
+      { x: -68, z: -44, w: 36, d: 20, s: 1, side: 2, venue: "bowling", apron: { x: -88, z: -44, w: 4.2, d: 20 } },
       // south-west block: Bridge Street frontage, Quay Road side (the
       // service station holds its South Street frontage)
       { x: -80.6, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: -57.9, z: SBH + 7, w: 16, d: 14, s: 2, side: 0 },
+      { x: -57.9, z: SBH + 7, w: 16, d: 14, s: 3, side: 0, venue: "laundry" },
       { x: -96 + SB + 7, z: 40, w: 14, d: 18, s: 3, side: 2 },
       // North Street row, between the towers' block and the street
       { x: -25.1, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
       { x: -2, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
       { x: 21, z: -80 + SB + 7, w: 18, d: 14, s: 4, side: 0 },
-      { x: 43, z: -80 + SB + 7, w: 16, d: 14, s: 3, side: 0 },
+      { x: 47, z: -80 + SB + 7.5, w: 26, d: 15, s: 1, side: 0, venue: "brewery", opt: { silo: -1 }, apron: { x: 62.2, z: -66.6, w: 3.4, d: 3.4 } },
       // the towers' block, east of the showroom
       { x: 64, z: -SBH - 7, w: 18, d: 14, s: 4, side: 1 },
       // south-middle block: Bridge Street frontage, the square behind,
       // one on South Street
-      { x: -25.1, z: SBH + 7, w: 18, d: 14, s: 4, side: 0 },
-      { x: -3, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
+      { x: -22, z: SBH + 9.5, w: 24, d: 19, s: 1, side: 0, venue: "cinema" },
+      { x: -1, z: SBH + 7, w: 14, d: 14, s: 3, side: 0 },
       { x: 16.1, z: SBH + 7, w: 14, d: 14, s: 3, side: 0 },
       { x: -10, z: 80 - SB - 7, w: 16, d: 14, s: 3, side: 1 },
       // south-east block
       { x: 47, z: SBH + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: 62, z: 80 - SB - 7, w: 18, d: 14, s: 3, side: 1 },
-      // the waterfront: two houses between Quay Road and the promenade lawn
-      { x: -96 - SB - 7, z: -58, w: 14, d: 18, s: 2, side: 3 },
-      { x: -96 - SB - 7, z: 58, w: 14, d: 18, s: 2, side: 3 },
+      { x: 92 - SB - 7, z: 80 - SB - 7, w: 14, d: 14, s: 3, side: 1 },
+      // the waterfront, between Quay Road and the promenade lawn
+      { x: -113.5, z: -58, w: 17, d: 30, s: 1, side: 3, venue: "museum" },
+      { x: -110, z: 58, w: 16, d: 28, s: 1, side: 3, venue: "palmhouse" },
       // the rest of the street fronts: North Street beside the north-west
       // tower, Quay Road below the service station's corner, the backs of
       // the North Street row on Tower Lane, both sides of Mill Lane, South
       // Street, East Street
       { x: -62, z: -80 + SB + 7, w: 18, d: 14, s: 3, side: 0 },
-      { x: -96 + SB + 7, z: 64, w: 14, d: 18, s: 2, side: 2 },
+      { x: -96 + SB + 7, z: 62.5, w: 14, d: 23, s: 1, side: 1, venue: "carwash", drive: [["South Street", -1, -81.6, -76.8], ["Quay Road", 1, 51.3, 57.4]] },
       { x: -20, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
       { x: 50, z: -40 - SB - 6, w: 14, d: 12, s: 2, side: 1 },
-      { x: 30 - SB - 7, z: 40, w: 14, d: 16, s: 3, side: 3 },
-      { x: 12, z: 80 - SB - 7, w: 16, d: 14, s: 2, side: 1 },
+      { x: 30 - SB - 7, z: 34, w: 14, d: 16, s: 3, side: 3 },
+      { x: 12, z: 58.8, w: 15, d: 28, s: 1, side: 1, venue: "church" },
       { x: -29, z: 80 - SB - 7, w: 12, d: 14, s: 3, side: 1 },
-      { x: 30 + SB + 7, z: 42, w: 14, d: 16, s: 3, side: 2 },
+      { x: 54, z: 36, w: 32, d: 20, s: 1, side: 1, venue: "market", opt: { park: { x0: 38, x1: 70, z0: 47, z1: 74 } }, apron: { x: 54, z: 60, w: 32, d: 28 }, drive: [["South Street", -1, 38, 43.2], ["South Street", -1, 64.8, 70]] },
       { x: 92 - SB - 7, z: 45, w: 14, d: 16, s: 4, side: 3 },
     ];
+    const DRIVES = PLAN_HOUSES.reduce(function (L, h) { return h.drive ? L.concat(h.drive) : L; }, []);
     const SHOWROOM_AT = { x: 40, z: -SBH - 6.5, side: 1 };         // on Bridge Street, beside the twin towers
     const GAS_AT = { x: -60, z: 80 - SB - 13, rot: Math.PI };      // its forecourt on South Street
     // the square behind the south-middle block's Bridge Street row
@@ -643,7 +660,10 @@
       };
       for (const t of PLAN_TOWERS) put(cx + t.x, cz + t.z, t.w, t.d, t.s, t.c, null, t.side);
       put(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, 1, 0x8c9096, showroomOpts(), SHOWROOM_AT.side);
-      for (let i = 0; i < PLAN_HOUSES.length; i++) { const h = PLAN_HOUSES[i]; put(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), null, h.side); }
+      for (let i = 0; i < PLAN_HOUSES.length; i++) {
+        const h = PLAN_HOUSES[i], V = h.venue && CBZ.cityVenues ? CBZ.cityVenues.shell(h.venue, h) : null;
+        if (!V || !V.lone) put(cx + h.x, cz + h.z, h.w, h.d, h.s, V ? V.color : houseColor(i), V ? V.opts : null, h.side);
+      }
       return out;
     };
 
@@ -977,12 +997,13 @@
         const a = cutPts[si] + (si === 0 && !L.aJ ? 0.5 : KB_CLR);
         const b = cutPts[si + 1] - (si + 1 === cutPts.length - 1 && !L.bJ ? 0.5 : KB_CLR);
         if (b - a < 2.0) continue;
-        if (vertical) {
-          kerbStrip(fixed - HWR - KW, fixed - HWR, base + a, base + b, KY0, KY1, true, 1);
-          kerbStrip(fixed + HWR, fixed + HWR + KW, base + a, base + b, KY0, KY1, true, -1);
-        } else {
-          kerbStrip(base + a, base + b, fixed - HWR - KW, fixed - HWR, KY0, KY1, false, 1);
-          kerbStrip(base + a, base + b, fixed + HWR, fixed + HWR + KW, KY0, KY1, false, -1);
+        for (const sg of [-1, 1]) {
+          // (the kerb is dropped where a car park or a yard opens on the street)
+          const e0 = sg < 0 ? fixed - HWR - KW : fixed + HWR, runs = [], open = DRIVES.filter(function (q) { return q[0] === S.name && q[1] === sg && q[3] > a && q[2] < b; }).sort(function (p, q) { return p[2] - q[2]; });
+          let at = a;
+          for (const q of open) { if (q[2] - at > 0.4) runs.push([at, q[2]]); at = Math.max(at, q[3]); }
+          if (b - at > 0.4) runs.push([at, b]);
+          for (const q of runs) { if (vertical) kerbStrip(e0, e0 + KW, base + q[0], base + q[1], KY0, KY1, true, -sg); else kerbStrip(base + q[0], base + q[1], e0, e0 + KW, KY0, KY1, false, -sg); }
         }
       }
       const dashes = Math.max(1, Math.floor(len / 6));
@@ -1111,7 +1132,7 @@
       const lots0 = lots.length, placed0 = placed.length, hsh = CBZ.hash01 || function () { return 0.5; };
       const stand = function (x, z, w, d, side) { placed.push({ x: x, z: z, w: w, d: d }); if (side != null) lots.push({ building: { door: doorOf(x, z, w, d, side) } }); };
       for (const t of PLAN_TOWERS) stand(cx + t.x, cz + t.z, t.w, t.d, t.side);
-      for (const h of PLAN_HOUSES) stand(cx + h.x, cz + h.z, h.w, h.d, h.side);
+      for (const h of PLAN_HOUSES) { stand(cx + h.x, cz + h.z, h.w, h.d, h.side); if (h.apron) stand(cx + h.apron.x, cz + h.apron.z, h.apron.w, h.apron.d, null); }
       stand(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_W, SHOWROOM_D, SHOWROOM_AT.side);
       { const SZ = CBZ.FUEL_STATION_SIZE || { frontage: 24, depth: 26 }; stand(cx + GAS_AT.x, cz + GAS_AT.z, SZ.frontage, SZ.depth, null); }
       const trees = [];
@@ -1120,19 +1141,7 @@
       for (const site of sites) {
         const x = site[0], z = site[1], u = function (k) { return hsh(x, z, 0x7f0 + k); };
         const broad = u(0) < 0.5;                 // mix conifers + round broadleaf
-        const h = (broad ? 4.0 : 5.0) + u(1) * 3.5;
-        const bark = 0.32 + u(8) * 0.14;
-        trees.push({
-          x, z, h, broad,
-          tr: 0.7 + u(2) * 0.5,                   // trunk radius scale
-          rot: u(3) * 6.28,
-          lean: (u(4) - 0.5) * 0.05,
-          cR: broad ? h * (0.40 + u(5) * 0.16) : 0.85 + u(5) * 0.5,
-          cH: broad ? h * (0.55 + u(6) * 0.2) : h * (0.95 + u(6) * 0.2),
-          cY: broad ? h * (0.7 + u(7) * 0.1) : h * 0.5,
-          bark: [bark, bark * 0.62, bark * 0.36],
-          leaf: broad ? [0.24 + u(9) * 0.16, 0.46 + u(10) * 0.16, 0.18 + u(11) * 0.08] : [0.10 + u(9) * 0.08, 0.30 + u(10) * 0.14, 0.14 + u(11) * 0.07],
-        });
+        trees.push({ x, z, broad, s: broad ? 0.72 + u(1) * 0.38 : 0.95 + u(1) * 0.55, rot: u(3) * 6.28, lean: (u(4) - 0.5) * 0.04 });   // (s: 1 is the planted size, world/vegetation.js)
       }
       // (the boards of the island's edge, props.js annexSpots, are read past no crown)
       { const A = { cx: cx, cz: cz, radius: R }; if (A.radius > 40) for (let i = trees.length - 1; i >= 0; i--) {
@@ -1141,125 +1150,43 @@
       } }
       return (treeList = trees);
     }
-    // the crown's box is 1.2 high and 0.6 round at scale 1 (the crown geometry below)
     function farTrees() {
-      if (!CBZ.farStand || !CBZ.farStand.wanted()) return;
+      if (!CBZ.farStand || !CBZ.farStand.wanted() || !CBZ.vegetationKit) return;
       CBZ.farStand.trees("annex", root, treePlan().map(function (t) {
-        return { x: t.x, y: -0.2, z: t.z, h: t.cY + 0.3, top: t.cY + 0.2 + 1.2 * t.cH * (t.broad ? 0.9 : 1), r: 0.6 * t.cR, bole: 0.3 * t.tr, rgb: t.leaf, ry: t.rot };
+        const PT = CBZ.vegetationKit.planted(t.broad ? "big" : "fir");
+        return { x: t.x, y: -0.06, z: t.z, h: PT.seat * t.s, top: (PT.seat + PT.h) * t.s, r: PT.r * t.s, bole: PT.bole * t.s, conifer: PT.conifer, hex: PT.hex[0], ry: t.rot };
       }));
     }
     function islandTrees() {
       const trees = treePlan(), N = trees.length;
       if (!N) return;
 
-      // unit geometries (base at y=0 so per-instance Y-scale grows upward)
-      // ONE TREE GRAMMAR (world/treeaudit.js §2) + roots baked into the bole.
-      const GRAM = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_ONE_GRAMMAR !== false && CBZ.treeCrownGeo);
-      const trunkGeo = (CBZ.treeTrunkGeo
-        ? CBZ.treeTrunkGeo({ rTop: 0.18, rBase: 0.36, h: 1, seg: 5, roots: 3, spread: 2.3, site: "island" })
-        : (function () { const g = new THREE.CylinderGeometry(0.18, 0.36, 1, 5); g.translate(0, 0.5, 0); return g; })());
-      // THE OLD COMMENT HERE WAS AN APOLOGY, AND IT IS WORTH KEEPING AS A
-      // RECORD: "we render conifers' crowns by reusing the icosahedron
-      // stretched tall+narrow (reads as a rounded evergreen) — keeps it at 2
-      // draw calls." It did not read as an evergreen; it read as an egg. The
-      // real constraint was never the geo, it was the SHARED InstancedMesh —
-      // both species ride one crown IM, so they must share one geometry.
-      // A two-whorl cone stack solves that honestly: stretched tall and
-      // narrow it IS a fir, squashed wide it IS a broadleaf, because a cone
-      // stack survives anisotropic scaling and a ball does not. Same 2 draw
-      // calls, same unit envelope (y[0,1.2], radius 0.6) so every placement
-      // number below and the whole treeaudit chain are untouched.
-      const crownGeo = GRAM
-        ? CBZ.treeCrownGeo({ tiers: 2, r: 0.6, h: 1.2, seg: 6, taper: 0.68, site: "island", leaf: !!(CBZ.vegetationKit && CBZ.vegetationKit.customCrown) })
-        : (function () {
-            const g = new THREE.IcosahedronGeometry(0.6, 0);
-            g.translate(0, 0.6, 0);
-            if (CBZ.treeGrammarLegacy) CBZ.treeGrammarLegacy("island");
-            return g;
-          })();
-
-      const LEAF = !!(crownGeo.userData && crownGeo.userData.leafCards);
-      const trunkMat = LEAF ? CBZ.vegetationKit.material("wood") : (function () { const m = new THREE.MeshLambertMaterial({ color: 0xffffff }); m._shared = true; return m; })();
-      const lf = LEAF && CBZ.vegetationKit.leaves ? CBZ.vegetationKit.leaves(crownGeo) : { geometry: crownGeo, material: null };
-      const crownMat = lf.material ? lf.material : LEAF ? CBZ.vegetationKit.material("foliage") : (function () { const m = new THREE.MeshLambertMaterial({ color: 0xffffff }); m._shared = true; return m; })();
-      const trunkIM = new THREE.InstancedMesh(trunkGeo, trunkMat, N);
-      const crownIM = new THREE.InstancedMesh(lf.geometry, crownMat, N);
-      trunkIM.castShadow = crownIM.castShadow = true;
-      if (LEAF) crownIM.customDepthMaterial = CBZ.vegetationKit.depthMaterial("foliage");
-      trunkIM.receiveShadow = crownIM.receiveShadow = true;
-      trunkIM.frustumCulled = false; crownIM.frustumCulled = false;   // r128 instanced cull bug
-
-      const dummy = new THREE.Object3D();
-      const col = new THREE.Color();
-      const tCol = new Float32Array(N * 3), cCol = new Float32Array(N * 3);
-      // TREES_V2 (config.js): island trunks sat exactly ON y=0 — V2 sinks
-      // the base 0.2 under the island floor (top of trunk unchanged) and
-      // registers every tree with world/treeaudit.js. Crown math already
-      // obeyed the overlap law at every jitter extreme — verified, untouched.
-      const TREES2 = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
-      if (TREES2 && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("island");
-      const tbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(trunkGeo) : null;
-      const cbb = TREES2 && CBZ.treeGeoBounds ? CBZ.treeGeoBounds(crownGeo) : null;
-      for (let i = 0; i < N; i++) {
-        const t = trees[i];
-        // trunk
-        dummy.position.set(t.x, TREES2 ? -0.2 : 0, t.z);
-        dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
-        dummy.scale.set(t.tr, TREES2 ? t.h + 0.2 : t.h, t.tr);
-        dummy.updateMatrix(); trunkIM.setMatrixAt(i, dummy.matrix);
-        let parts = null;
-        if (TREES2 && tbb) {
-          parts = [];
-          CBZ.treeAabbPush(parts, dummy.matrix, tbb.min.x, tbb.min.y, tbb.min.z, tbb.max.x, tbb.max.y, tbb.max.z);
-        }
-        // crown (broadleaf = round; conifer = stretched tall+narrow)
-        dummy.position.set(t.x, t.cY, t.z);
-        dummy.rotation.set(t.lean, t.rot, t.lean * 0.5);
-        if (t.broad) dummy.scale.set(t.cR, t.cH * 0.9, t.cR);
-        else dummy.scale.set(t.cR, t.cH, t.cR * 0.92);
-        dummy.updateMatrix(); crownIM.setMatrixAt(i, dummy.matrix);
-        if (parts && cbb) {
-          CBZ.treeAabbPush(parts, dummy.matrix, cbb.min.x, cbb.min.y, cbb.min.z, cbb.max.x, cbb.max.y, cbb.max.z);
-          CBZ.treeRegisterTree("island", 0, parts);
-        }
-        // colours
-        col.setRGB(t.bark[0], t.bark[1], t.bark[2]);
-        tCol[i * 3] = col.r; tCol[i * 3 + 1] = col.g; tCol[i * 3 + 2] = col.b;
-        col.setRGB(t.leaf[0], t.leaf[1], t.leaf[2]);
-        cCol[i * 3] = col.r; cCol[i * 3 + 1] = col.g; cCol[i * 3 + 2] = col.b;
+      const VK = CBZ.vegetationKit; if (!VK || !VK.planted) return;
+      const dummy = new THREE.Object3D(), REG = CBZ.treeRegisterTree && CBZ.treeAabbPush;
+      if (REG && CBZ.treeAuditResetSite) CBZ.treeAuditResetSite("island");
+      let first = null;
+      for (const kind of ["big", "fir"]) {
+        const PT = VK.planted(kind), mine = trees.filter(function (t) { return t.broad === (kind === "big"); }); if (!mine.length) continue;
+        const wood = new THREE.InstancedMesh(PT.wood, VK.material("wood", PT.bark), mine.length); wood.castShadow = wood.receiveShadow = true;
+        const crowns = PT.hex.map(function (hex, k) { const lf = VK.leaves(PT.crown, hex), L = mine.filter(function (t, i) { return (i & 1) === k; }), im = new THREE.InstancedMesh(lf.geometry, lf.material, Math.max(1, L.length)); im.count = L.length; im.castShadow = im.receiveShadow = true; im.customDepthMaterial = VK.depthMaterial("foliage"); return im; });
+        mine.forEach(function (t, i) {
+          dummy.position.set(t.x, -0.06, t.z); dummy.rotation.set(t.lean, t.rot, t.lean * 0.5); dummy.scale.setScalar(t.s); dummy.updateMatrix(); wood.setMatrixAt(i, dummy.matrix);
+          const parts = [], box = function (g) { const b = g.boundingBox || (g.computeBoundingBox(), g.boundingBox); CBZ.treeAabbPush(parts, dummy.matrix, b.min.x, b.min.y, b.min.z, b.max.x, b.max.y, b.max.z); };
+          if (REG) box(PT.wood);
+          dummy.translateY(PT.seat * t.s); dummy.updateMatrix(); crowns[i & 1].setMatrixAt(i >> 1, dummy.matrix);
+          if (REG) { box(PT.crown); CBZ.treeRegisterTree("island", 0, parts); }
+        });
+        for (const m of [wood].concat(crowns)) { m.frustumCulled = false; root.add(m); }
+        if (CBZ.solidFromMesh) CBZ.solidFromMesh(wood, { trunkOnly: true, noCam: true, ref: null, tag: "annex-tree" });
+        first = first || wood;
       }
-      trunkIM.instanceColor = new THREE.InstancedBufferAttribute(tCol, 3);
-      crownIM.instanceColor = new THREE.InstancedBufferAttribute(cCol, 3);
-      trunkIM.instanceMatrix.needsUpdate = true;
-      crownIM.instanceMatrix.needsUpdate = true;
-      root.add(trunkIM); root.add(crownIM);
-      if (CBZ.farStand) CBZ.farStand.real("annex", trunkIM);
+      if (first && CBZ.farStand) CBZ.farStand.real("annex", first);
       // contact: the crown's footprint in shade on the turf (the island
       // surface is flat at y = 0)
       if (CBZ.treeFoot) {
         const feet = [];
-        for (const t of trees) feet.push(t.x, 0, t.z, t.broad ? Math.max(1.6, t.cR * 1.05) : Math.max(1.3, t.cR * 1.7), 0);
+        for (const t of trees) feet.push(t.x, 0, t.z, (t.broad ? 2.9 : 1.6) * t.s, 0);
         CBZ.treeFoot.add(root, feet, { name: "annex-island-trees" });
-      }
-
-      // EVERY TRUNK IS SOLID. This used to be "the tallest 14, the rest
-      // walk-through" on a perf argument that stopped being true once the
-      // collider grid went spatial: 64 more boxes on one island is nothing,
-      // and 50 of 64 trees you could run through was the solidityAudit's
-      // "annex:island-tree" bare row. The collider is MEASURED off the drawn
-      // instance (systems/meshcollider.js, trunkOnly = the bole's real
-      // cross-section at 0.8-2.0 m, not the root flare, not a guessed r),
-      // so a scaled, leaning trunk is exactly as thick as it looks.
-      // ref:null — an InstancedMesh is never batched anyway, and the record
-      // keeps `_src` for removal.
-      if (CBZ.solidFromMesh) {
-        CBZ.solidFromMesh(trunkIM, { trunkOnly: true, noCam: true, ref: null, tag: "annex-tree" });
-      } else {
-        for (let i = 0; i < N; i++) {
-          const t = trees[i];
-          const r = t.tr * 0.32 + 0.22;
-          CBZ.colliders.push({ minX: t.x - r, maxX: t.x + r, minZ: t.z - r, maxZ: t.z + r, y0: 0, y1: t.h, noCam: true, noBreach: true });
-        }
       }
     }
     /* THE ISLAND'S STREET PARKING. The cars used to stand in the middle of a
@@ -1288,6 +1215,7 @@
             const off = side * (HWR - 1.1);                  // the kerb-side tyres in the gutter
             const x = S.v ? cx + S.at + off : cx + along, z = S.v ? cz + along : cz + S.at + off;
             if (nearDoor(x, z, 3.2)) continue;
+            if (DRIVES.some(function (q) { return q[0] === S.name && q[1] === side && along > q[2] - 5 && along < q[3] + 5; })) continue;
             if (Math.abs(x - (cx + GAS_AT.x)) < 15 && Math.abs(z - (cz + GAS_AT.z)) < 18) continue;
             if (Math.abs(x - (cx + SHOWROOM_AT.x)) < 11 && Math.abs(z - (cz + SHOWROOM_AT.z)) < 12) continue;
             const flow = CBZ.roadLaneSideAxis ? CBZ.roadLaneSideAxis(!!S.v, side) : side;
@@ -1362,7 +1290,7 @@
     part("showroom", function () { showroom(cx + SHOWROOM_AT.x, cz + SHOWROOM_AT.z, SHOWROOM_AT.side); });
     for (let i = 0; i < PLAN_HOUSES.length; i++) {
       const h = PLAN_HOUSES[i];
-      part("house " + i, function () { return registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
+      part((h.venue || "house") + " " + i, function () { return h.venue && CBZ.cityVenues ? venue(h) : registerBuilding(cx + h.x, cz + h.z, h.w, h.d, h.s, houseColor(i), "Island Apartments", "tower", h.side); });
     }
     part("trees", islandTrees);
     part("parking", function () {

@@ -205,6 +205,9 @@
     if (k === _lift || (n > 0 && n < 1 && Math.abs(k - _lift) < 0.01)) return;
     _lift = k;
     for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
+    if (CBZ.windowGlass) CBZ.windowGlass.night(n);
+    if (CBZ.shopSign) CBZ.shopSign.night(n);
+    if (CBZ.wallSkin) CBZ.wallSkin.night(n);
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -246,6 +249,7 @@
     ];
     _tintMats.forEach(seatGlass);
     _tintMats.forEach(selfLit);
+    if (CBZ.windowGlass) for (const m of _tintMats) { CBZ.windowGlass.wear(m); if (m._cbzTwin) CBZ.windowGlass.wear(m._cbzTwin); }      // (the sky and the houses opposite in it: city/window_glass.js)
     return _tintMats;
   }
   // VIEW glass: the pane you stand behind to look at the city. The default
@@ -317,6 +321,7 @@
   function turnedGlass(m) {
     let q = _turned.get(m); if (q) return q;
     q = CBZ.shape.paneMat(m); _turned.set(m, q);
+    if (m._cbzGlassWorn) CBZ.windowGlass.wear(q);
     if (m._cbzDayEi != null) { q.emissiveIntensity = m._cbzDayEi; selfLit(q); }
     return q;
   }
@@ -772,6 +777,7 @@
   CBZ.markBuildingDown = markBuildingDown;
   CBZ.clearBuildingDown = clearBuildingDown;
   CBZ.onBuildingDown = onBuildingDown;
+  (CBZ._downWaiting || []).forEach(onBuildingDown); CBZ._downWaiting = null;      // (city/interior_programs.js is read first)
 
   // ---- WORLD-SPACE POOL TEARDOWN / RESTORE FOR DEMOLISHED BUILDINGS ---------
   // Every window frame/sill/mullion/lintel (`facade-trim` in glassPools),
@@ -2548,7 +2554,8 @@
     return m;
   }
   const _vcMats = new Map();
-  function vcMat(col) {
+  function vcMat(col, kind) {
+    if (kind && CBZ.wallSkin) return CBZ.wallSkin.mat(col, kind, true);
     let m = _vcMats.get(col);
     if (!m) {
       m = new THREE.MeshLambertMaterial({ color: col, vertexColors: true });
@@ -2698,6 +2705,43 @@
     brick: ["brick", "brick"], masonry: ["brick", "brick"], stone: ["ashlar", "rock"],
     adobe: [null, "dirt"], timber: [null, "wood"],
   };
+  /* WHAT EACH BOX OF A FRONT IS MADE OF (core/wallskin.js draws it: bond, courses, joints, weather). A grammar says it in two
+     words, skin: { field, trim } beside its structure: the field is the wall between the windows, the trim what is laid on it.
+     Which of the two a box is goes by its colour (the field's own, in any shade), what is dark or gilt is metal, and which way
+     its joints run by its shape: a pier is laid in drums, a course is butted end to end, a block too small for a joint has none. */
+  const FIELD_OF = { brick: "brick", stone: "ashlar", concrete: "concrete", steel: "metal", glassbox: "metal" };
+  function surfacesOf(def, refs, bare, told) {
+    const WS = CBZ.wallSkin; if (!WS) return null;
+    const K = WS.KIND, say = def && def.skin || null, house = !!(def && def.ownDoor);
+    const field = say && say.field || (def ? FIELD_OF[def.structure] : bare) || "render";
+    const trim = say && say.trim || (house || field === "render" ? "render" : field === "metal" ? "metal" : "stone");
+    const hues = [];
+    for (const h of refs) if (h != null) { const l = skinLum(h) || 0.004; hues.push([((h >> 16) & 255) / 255 / l, ((h >> 8) & 255) / 255 / l, (h & 255) / 255 / l, l]); }
+    const known = new Map();
+    const sort = function (col) {                  // 0 the field, 1 the trim, 2 metal
+      let q = known.get(col); if (q != null) return q;
+      const r = ((col >> 16) & 255) / 255, g = ((col >> 8) & 255) / 255, b = (col & 255) / 255, l = skinLum(col) || 0.004;
+      const own = hues.some(function (h) { return Math.abs(r / l - h[0]) + Math.abs(g / l - h[1]) + Math.abs(b / l - h[2]) < 0.34 && l / h[3] > 0.5 && l / h[3] < 1.9; });
+      const gilt = r > g && g > b && b < r * 0.55 && g > r * 0.66 && l > 0.3;
+      q = own ? 0 : !house && (l < 0.2 && !(say && say.dark === "stone") || gilt) ? 2 : 1;
+      known.set(col, q); return q;
+    };
+    const kind = function (col, bw, bh, bd) {
+      const L = Math.max(bw, bd), q = sort(col), what = told && told[col] || (q === 2 ? "metal" : q ? trim : field);
+      if (what === "metal") return K.metal;
+      if (what === "render" || Math.max(L, bh) < 0.4) return K.render;
+      // a lintel, a hood, a sill course in the wall's own colour: one long stone standing well off the brick
+      if (what === "brick" && bh < 0.45 && Math.min(bw, bd) > 0.15) return L < 0.9 ? K.render : K.band;
+      if (what === "brick") return bh < 0.07 ? K.render : K.brick;
+      if (what === "concrete") return bh < 0.3 ? K.render : K.concrete;
+      if (L < 0.9) return bh > 1.2 ? K.pier : K.render;
+      return bh > 0.9 ? K.ashlar : K.band;
+    };
+    kind.wall = K[field] || K.render;
+    return kind;
+  }
+  function skinMat(col, kind) { return kind && CBZ.wallSkin ? CBZ.wallSkin.mat(gradeHex(col), kind) : CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)); }
+
   /* The skin material of building b at world (wx, wz) — the face nearest the
      point — or its dominant skin with no point. null = no skin recorded (the
      shell is what shows): keep the caller's own material. */
@@ -4869,7 +4913,8 @@
       if (pendingGlass.length) buildGlassPools();
       else if (pendingTrim.length) buildTrimPools();
       else if (pendingMasonry.length) buildMasonryPools();
-      else if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+      else if (CBZ.houseSkin && CBZ.houseSkin.pending()) CBZ.houseSkin.flush();
+      else { if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush(); if (CBZ.wallFix) CBZ.wallFix.flush(); }
     } else CBZ.cityFlushPools();
     if (CBZ.game.mode !== "city") {
       // (a page with a night of its own says so: CBZ.glassNight = { lit, sky 0..1 }; nobody else is touched)
@@ -4955,6 +5000,90 @@
   let _derelictLeafMat = null;
   function derelictLeafMat() { return _derelictLeafMat || (_derelictLeafMat = new THREE.MeshLambertMaterial({ color: 0x3b3027 })); }
 
+  function cityRetailOf(opts) { return !!(opts.retail && CBZ.game && CBZ.game.mode === "city"); }
+  /* A TOWN SHOP'S DOOR IS JOINERY. One leaf's boxes [lat, y, out, w, h, d, colour, turn] about its middle (out: toward the
+     street), and its pane [y, w, h] or null. free: which way its free edge lies. M { kind, paint, trim, metal }:
+       half    glass over raised panels, a kick plate
+       pair    tall glass over a kick panel, a push plate (a saloon's, hung in twos)
+       panel   three raised panels and a small light at the top (a bank)
+       plank   upright boards on ledges and a brace, strap hinges, a small light
+       carved  coffers cut in thick boards, studs, a ring (adobe)
+       steel   glass in a painted frame (a new building)                   */
+  function timberLeaf(M, lw, dh, T, free) {
+    const B = [], P = M.paint, TR = M.trim, lo = shadeHex(P, 0.74), hi = shadeHex(P, 1.14), ME = M.metal, k = M.kind;
+    const st = k === "steel" ? 0.07 : Math.min(0.13, lw * 0.15), bot = -dh / 2, top = dh / 2, iw = lw - 2 * st;
+    const both = function (lat, y, out, w, h, d, c, turn) { B.push([lat, y, out, w, h, d, c, turn || 0]); B.push([lat, y, -out, w, h, d, c, turn || 0]); };
+    const field = function (lat, y, w, h) { B.push([lat, y, 0, w, h, T * 0.34, lo, 0], [lat, y, 0, w - 0.09, h - 0.09, T * 0.74, hi, 0]); };
+    const pull = function (y, h) { const x = free * (lw / 2 - st / 2); both(x, y, T / 2 + 0.05, 0.024, h, 0.022, ME); for (const s of [-1, 1]) both(x, y + s * (h / 2 - 0.03), T / 2 + 0.022, 0.026, 0.03, 0.044, ME); };
+    let pane = null;
+    if (k === "plank" || k === "carved") {
+      const n = Math.max(3, Math.round(lw / (k === "plank" ? 0.17 : 0.24))), w = lw / n, a = k === "plank" ? 0.44 : 2, py = top - 0.52;
+      for (let i = 0; i < n; i++) {
+        const x = -lw / 2 + (i + 0.5) * w, c = shadeHex(P, 0.9 + 0.2 * ((i * 7 + 3) % 5) / 4);
+        if (k === "plank" && Math.abs(x) < a / 2) { const y0 = py - 0.22, y1 = py + 0.22; B.push([x, (bot + y0) / 2, 0, w - 0.012, y0 - bot, T * 0.6, c, 0], [x, (y1 + top) / 2, 0, w - 0.012, top - y1, T * 0.6, c, 0]); }
+        else B.push([x, 0, 0, w - 0.012, dh, T * 0.6, c, 0]);
+      }
+      if (k === "plank") {
+        let g = 0; for (let i = 0; i < n; i++) if (Math.abs(-lw / 2 + (i + 0.5) * w) < a / 2) g += w;
+        pane = [py, g, 0.44];
+        B.push([0, 0, 0, lw, 0.03, T * 0.3, lo, 0], [0, bot + 0.02, 0, lw, 0.04, T * 0.3, lo, 0]);
+        for (const y of [bot + 0.28, 0.12, top - 0.17]) both(0, y, T * 0.42, lw - 0.05, 0.14, T * 0.26, TR);
+        for (const [y0, y1] of [[bot + 0.35, 0.05]]) { const W = lw - 0.2, H = y1 - y0; both(0, (y0 + y1) / 2, T * 0.41, Math.hypot(W, H) - 0.06, 0.12, T * 0.22, TR, free * Math.atan2(H, W)); }
+        for (const y of [bot + 0.28, 0.12, top - 0.17]) both(-free * lw * 0.24, y, T * 0.6, lw * 0.44, 0.045, 0.012, ME);
+        both(0, py, T * 0.34, 0.03, 0.44, 0.018, TR); both(0, py, T * 0.34, g, 0.03, 0.018, TR);
+        pull(-0.02, 0.24);
+      } else {
+        B.push([0, 0, 0, lw, dh, T * 0.4, lo, 0]);
+        const rows = 5, ch = (dh - 0.3) / rows, cw = (lw - 0.14) / 2;
+        for (let r = 0; r < rows; r++) for (const s of [-1, 1]) { const y = bot + 0.15 + (r + 0.5) * ch; both(s * cw / 2, y, T * 0.36, cw - 0.07, ch - 0.07, T * 0.22, (r + (s > 0 ? 1 : 0)) % 2 ? P : hi); both(s * cw / 2, y, T * 0.5, 0.07, 0.07, 0.03, TR, Math.PI / 4); }
+        for (const s of [-1, 0, 1]) both(s * (lw / 2 - 0.035), 0, T * 0.37, 0.07, dh, T * 0.24, lo);
+        both(free * (lw / 2 - 0.09), -0.04, T * 0.62, 0.05, 0.17, 0.05, ME); both(free * (lw / 2 - 0.09), 0.09, T * 0.54, 0.09, 0.09, 0.03, ME, Math.PI / 4);
+      }
+      return { list: B, pane: pane };
+    }
+    // stiles and rails round what the leaf holds
+    const glassY0 = k === "steel" ? bot + 0.14 : k === "half" ? bot + dh * 0.44 : k === "pair" ? bot + dh * 0.3 : top - 0.13 - dh * 0.2, glassY1 = top - (k === "steel" ? 0.08 : 0.13);
+    for (const s of [-1, 1]) B.push([s * (lw - st) / 2, 0, 0, st, dh, T, P, 0]);
+    B.push([0, (glassY1 + top) / 2, 0, iw, top - glassY1, T, P, 0]);
+    pane = [(glassY0 + glassY1) / 2, iw, glassY1 - glassY0];
+    if (k === "steel") { B.push([0, (bot + glassY0) / 2, 0, iw, glassY0 - bot, T, P, 0]); pull(-0.02, dh * 0.4); return { list: B, pane: pane }; }
+    const r = 0.13, br = 0.2;
+    B.push([0, glassY0 - r / 2, 0, iw, r, T, P, 0], [0, bot + br / 2, 0, iw, br, T, P, 0]);
+    // the bead round the glass, and a bar across a tall light
+    for (const s of [-1, 1]) { both(s * (iw / 2 - 0.012), pane[0], T * 0.44, 0.03, pane[2], 0.03, TR); both(0, pane[0] + s * (pane[2] / 2 - 0.012), T * 0.44, iw, 0.03, 0.03, TR); }
+    if (k === "half") { both(0, pane[0], T * 0.2, 0.028, pane[2], 0.02, P); both(0, pane[0], T * 0.2, iw, 0.028, 0.02, P); }
+    const y0 = bot + br, y1 = glassY0 - r, h = y1 - y0;
+    if (k === "panel") { const g = 0.1, ph = (h - g) / 2; for (const s of [0, 1]) field(0, y0 + ph / 2 + s * (ph + g), iw, ph); B.push([0, y0 + ph + g / 2, 0, iw, g, T, P, 0]); }
+    else if (iw > 0.8) { B.push([0, (y0 + y1) / 2, 0, 0.1, h, T, P, 0]); for (const s of [-1, 1]) field(s * (iw + 0.1) / 4, (y0 + y1) / 2, (iw - 0.1) / 2, h); }
+    else field(0, (y0 + y1) / 2, iw, h);
+    both(0, bot + br * 0.5, T / 2 + 0.005, lw - 0.08, br * 0.7, 0.008, ME);
+    if (k === "pair") both(free * (lw / 2 - st / 2), 0.02, T / 2 + 0.005, st * 0.7, 0.3, 0.008, ME);
+    if (k === "panel") { both(free * (lw / 2 - st / 2), -0.02, T / 2 + 0.03, 0.055, 0.055, 0.05, ME); both(free * (lw / 2 - st / 2), -0.02, T / 2 + 0.006, 0.07, 0.2, 0.01, ME); } else pull(0.02, 0.26);
+    return { list: B, pane: pane };
+  }
+  // those boxes as one coloured mesh; at(lat, y, out) -> the pivot's own frame (lat, up and out are a right-handed three)
+  function leafBoxGeometry(list, at) {
+    const n = list.length, P = new Float32Array(n * 72), N = new Float32Array(n * 72), C = new Float32Array(n * 72), I = new Uint16Array(n * 36), v = [0, 0, 0];
+    const o0 = at(0, 0, 0); let p = 0, q = 0;
+    for (const b of list) {
+      const c = Math.cos(b[7]), s = Math.sin(b[7]), hex = CBZ.cityGradeHex ? CBZ.cityGradeHex(b[6]) : b[6];
+      for (let ax = 0; ax < 3; ax++) for (const sg of [-1, 1]) {
+        const j = (ax + 1) % 3, k = (ax + 2) % 3, i0 = p / 3;
+        for (let e = 0; e < 4; e++) {
+          v[ax] = sg * b[3 + ax] / 2; v[j] = (e === 1 || e === 2 ? 1 : -1) * b[3 + j] / 2; v[k] = (e > 1 ? 1 : -1) * b[3 + k] / 2;
+          const w = at(b[0] + c * v[0] - s * v[1], b[1] + s * v[0] + c * v[1], b[2] + v[2]);
+          v[0] = v[1] = v[2] = 0; v[ax] = sg; const m = at(c * v[0] - s * v[1], s * v[0] + c * v[1], v[2]);
+          for (let d = 0; d < 3; d++) { P[p + d] = w[d]; N[p + d] = m[d] - o0[d]; C[p + d] = (hex >> (16 - 8 * d) & 255) / 255; }
+          p += 3;
+        }
+        const f = sg > 0 ? [0, 1, 2, 0, 2, 3] : [0, 2, 1, 0, 3, 2]; for (let d = 0; d < 6; d++) I[q++] = i0 + f[d];
+      }
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setAttribute("color", new THREE.BufferAttribute(C, 3)); g.setIndex(new THREE.BufferAttribute(I, 1));
+    return g;
+  }
+
   /* THE STREET DOOR'S LEAF — a real hinged door for the gap at localDoor
      (group-local; localDoor.nx/nz is the INWARD normal). One or two leaves on
      hinge pivots, each a frame of stiles and rails round a panel (solid) or
@@ -4965,7 +5094,10 @@
                     face (a real door is set back in its reveal; 0 = the old
                     flush leaf, kept for the penthouse door)
            double   two leaves meeting in the middle (an apartment lobby)
-           glazed   glass in the leaf instead of a panel
+           glazed   glass in the leaf instead of a panel; `frame` the paint of its stiles, `slim` a lobby's: glass from the
+                    bottom rail to the top one in a frame two fingers wide, and a pull as tall as a man's arm
+           timber   a panelled leaf in this wood or paint (home: the same, a house's)
+           make     { kind, paint, trim, metal }: a joiner's door (timberLeaf)
            y0, y1   leaf bottom / top (default 0.05 .. DOORH-0.1)
            frameH   legacy: leaf top = frameH - 0.80                        */
   function makeDoorPanel(bgroup, ox, oz, localDoor, panelW, opts) {
@@ -4995,9 +5127,9 @@
       bgroup.add(pivot);
       // the leaf's centre, from its pivot
       const lcx = -tx * (lw / 2) * L.side, lcz = -tz * (lw / 2) * L.side;
-      const stile = Math.min(0.15, lw * 0.14), rail = Math.min(0.17, dh * 0.09);
+      const stile = opts.slim ? 0.07 : Math.min(0.15, lw * 0.14), rail = opts.slim ? 0.105 : Math.min(0.17, dh * 0.09);
       let leaf;
-      const KIT = opts.home && CBZ.cityUnitDoors && CBZ.cityUnitDoors.leafGeometry ? CBZ.cityUnitDoors : null;
+      const KIT = (opts.home || opts.timber != null) && CBZ.cityUnitDoors && CBZ.cityUnitDoors.leafGeometry ? CBZ.cityUnitDoors : null;
       if (KIT) {
         /* A HOUSE'S STREET DOOR: the panelled leaf every hinged door in the
            city wears (interior_programs.js leafGeometry: stiles and rails,
@@ -5007,11 +5139,19 @@
            lock are the ones every street door has. */
         const dxl = -tx * L.side, dzl = -tz * L.side, th = Math.atan2(-dzl, dxl);
         const hf = (Math.sin(th) * nx + Math.cos(th) * nz) >= 0 ? 1 : -1;
-        const GK = KIT.leafGeometry(lw - 0.012, dh, hf);
-        leaf = new THREE.Mesh(GK.wood, CBZ.cmat(opts.paint != null ? opts.paint : 0x24503a));
+        const GK = KIT.leafGeometry(lw - 0.004, dh, hf);
+        leaf = new THREE.Mesh(GK.wood, CBZ.cmat(opts.timber != null ? gradeHex(opts.timber) : opts.paint != null ? opts.paint : 0x24503a));
         const brass = new THREE.Mesh(GK.brass, CBZ.cmat(0xc9a45a));
         for (const m of [leaf, brass]) { m.rotation.y = th; m.position.y = -dh / 2; m.castShadow = false; m.receiveShadow = true; pivot.add(m); }
         L.brass = brass;
+      } else if (opts.make) {
+        const TL = timberLeaf(opts.make, lw - 0.012, dh, 0.07, -L.side);
+        leaf = new THREE.Mesh(leafBoxGeometry(TL.list, function (lat, y, out) { return [lcx + tx * lat - nx * out, y, lcz + tz * lat - nz * out]; }), CBZ.cmat(0xffffff, { vc: true }));
+        leaf.castShadow = false; leaf.receiveShadow = true; pivot.add(leaf);
+        if (TL.pane) {
+          const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.018 : TL.pane[1], TL.pane[2], along ? TL.pane[1] : 0.018), doorVisionMat());
+          pane.position.set(lcx, TL.pane[0], lcz); pane.renderOrder = 1; pivot.add(pane);
+        }
       } else {
         // Build around the opening. A continuous opaque leaf behind a vision
         // panel used to tint the metal blue and block the view through it.
@@ -5032,7 +5172,7 @@
         part(frame, 0, (dh - upper) / 2, 0, vw, upper, slabT);
         part(frame, 0, (lower - dh) / 2, 0, vw, lower, slabT);
         leaf = new THREE.Mesh(mergedBoxGeometry(frame, frame.length / 6),
-          glass ? doorFrameMat() : opts.weathered ? derelictLeafMat() : doorLeafMat());
+          glass ? (opts.frame != null ? CBZ.cmat(gradeHex(opts.frame)) : doorFrameMat()) : opts.weathered ? derelictLeafMat() : doorLeafMat());
         leaf.castShadow = false; leaf.receiveShadow = true; pivot.add(leaf);
         const pane = new THREE.Mesh(new THREE.BoxGeometry(along ? 0.018 : vw, vh, along ? vw : 0.018), doorVisionMat());
         pane.position.set(lcx, gy, lcz); pane.renderOrder = 1; pivot.add(pane);
@@ -5050,10 +5190,10 @@
 
         // The old floating pull had no mounts and nothing on the inside.
         // Clamp the standoffs to the free stile even on narrow double leaves.
-        const metal = [], lat = -(lw / 2 - Math.min(sideW / 2, 0.115)) * L.side;
+        const metal = [], lat = -(lw / 2 - Math.min(sideW / 2, 0.115)) * L.side, pull = opts.slim ? 0.56 : 0.36;
         for (const s of [-1, 1]) {
-          part(metal, lat, -0.02, s * (slabT / 2 + 0.076), 0.033, dh * 0.36, 0.036);
-          for (const j of [-1, 1]) part(metal, lat, -0.02 + j * dh * 0.143,
+          part(metal, lat, -0.02, s * (slabT / 2 + 0.076), 0.033, dh * pull, 0.036);
+          for (const j of [-1, 1]) part(metal, lat, -0.02 + j * dh * pull * 0.4,
             s * (slabT / 2 + 0.029), 0.032, 0.043, 0.058);
         }
         const bar = new THREE.Mesh(mergedBoxGeometry(metal, metal.length / 6), doorBarMat());
@@ -5083,7 +5223,7 @@
       inx: nx, inz: nz, w: gap,                    // inward normal (for proximity test), the opening's width
       leaf: made[0].leaf, rails: made[0].rails || null,   // so a facade can paint this door
       brass: made[0].brass || null,
-      glazed: !!opts.glazed, recess: rec0,
+      glazed: !!opts.glazed || !!opts.make, painted: !!opts.glazed || !!opts.make || opts.timber != null, recess: rec0,      // (painted: a facade leaves it its colours)
       home: !!opts.home,                            // a house's own door: left as it is left (see the opener)
     };
     // a door above the ground knows its own height: only bodies at that
@@ -5095,6 +5235,7 @@
     return rec;
   }
 
+  CBZ.cityMakeDoor = makeDoorPanel;               // (a street door for a structure of its own: city/venue_grounds.js)
   function doorNearActor(dr, x, z, radius) {
     const ax = x - dr.wx, az = z - dr.wz;
     const across = ax * dr.inx + az * dr.inz;            // + = inside the building
@@ -5443,7 +5584,7 @@
     { kind: "bank",     name: "Meridian Trust",  sign: 0x5b8bff, storeys: 2 },
     { kind: "hardware", name: "Hammer & Nail Hardware", sign: 0xffd166, storeys: 1, retail: true },
     { kind: "gym",      name: "Iron Temple Gym", sign: 0x66d9c0, storeys: 1, retail: true },
-    { kind: "security", name: "Sentinel Security", sign: 0x49566b, storeys: 1 },
+    { kind: "security", name: "Bayfront Security", sign: 0x49566b, storeys: 1 },
     { kind: "hospital", name: "City Hospital",   sign: 0xe8e8ee, storeys: 2, hospital: true },
     { kind: "barber",   name: "Fresh Cuts",      sign: 0x6bb6ff, storeys: 1, retail: true },
     // SHADES — the sunglass store. Its whole stock is the glasses slot
@@ -5570,6 +5711,31 @@
       get: function () { if (!a._cbzLazyDone) { arr = get(); a._cbzLazyDone = true; } return arr; },
       set: function (v) { arr = v; a._cbzLazyDone = true; } });
     return a;
+  }
+  /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
+     (hw, hd: the walls' outer planes, up to the roof at top), the underside of what stands on the ground. About half. */
+  function leanBoxGeometry(boxes, n, hw, hd, top) {
+    const P = [], N = [], U = [], I = [], near = 0.06;
+    const face = function (ax, sg, x0, x1, y0, y1, z0, z1) {
+      const o = P.length / 3, q = ax === 0 ? [[sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0]]
+        : ax === 1 ? [[x0, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1], [x0, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1]]
+          : [[sg > 0 ? x0 : x1, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0], [sg > 0 ? x0 : x1, y1, sg > 0 ? z1 : z0]];
+      for (let i = 0; i < 4; i++) { P.push(q[i][0], q[i][1], q[i][2]); N.push(ax === 0 ? 127 * sg : 0, ax === 1 ? 127 * sg : 0, ax === 2 ? 127 * sg : 0); U.push(i === 1 || i === 2 ? 1 : 0, i > 1 ? 1 : 0); }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    };
+    for (let b = 0; b < n; b++) {
+      const k = b * 6, w = boxes[k + 3], h = boxes[k + 4], d = boxes[k + 5];
+      const x0 = boxes[k] - w / 2, x1 = x0 + w, y0 = boxes[k + 1] - h / 2, y1 = y0 + h, z0 = boxes[k + 2] - d / 2, z1 = z0 + d, on = y1 < top + 0.05;
+      const e = w + h + d - Math.min(w, h, d) - Math.max(w, h, d) > 0.08 ? 0.055 : 0;
+      if (h >= e && d >= e) { if (!(on && x1 < 0 && x1 > -hw - near)) face(0, 1, x0, x1, y0, y1, z0, z1); if (!(on && x0 > 0 && x0 < hw + near)) face(0, -1, x0, x1, y0, y1, z0, z1); }
+      if (w >= e && d >= e) { if (!(on && y0 > 1.8 && Math.min(w, d) < 0.16)) face(1, 1, x0, x1, y0, y1, z0, z1); if (y0 > 0.05) face(1, -1, x0, x1, y0, y1, z0, z1); }
+      if (w >= e && h >= e) { if (!(on && z1 < 0 && z1 > -hd - near)) face(2, 1, x0, x1, y0, y1, z0, z1); if (!(on && z0 > 0 && z0 < hd + near)) face(2, -1, x0, x1, y0, y1, z0, z1); }
+    }
+    if (!I.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(N), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
+    g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); g.computeBoundingSphere();
+    return g;
   }
   function mergedBoxGeometry(boxes, n) {
     const mob = !!CBZ.isMobileDevice;
@@ -5765,7 +5931,7 @@
     opts = opts || {};
     const dress = shellDress(ox, oz, storeys, opts), def = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
     if (!def || typeof CBZ.dressFacade !== "function") return null;
-    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     const st = Math.min(storeys, Math.max(def.minStoreys || 1, 12)), cw = shellColorway(ox, oz, color, opts), wall = cw.color;
     const acc = [new Map(), new Map(), new Map(), new Map()];
     const box = function (x, y, z, bw, bh, bd, col) { skinNote(acc, w, d, x, y, z, bw, bh, bd, col); };
@@ -5773,11 +5939,11 @@
     const ctx = {
       ox: ox, oz: oz, w: w, d: d, storeys: st, FH: FH, WT: 0.4, rTop: st * FH, pp: 0.8, doorSide: doorSide || 0,
       slabCx: 0, slabCz: 0, slabW: w - 0.8, slabD: d - 0.8, garageGround: !!opts.garageGround, showroom: !!opts.showroom,
-      civic: null, dress: dress, openRoof: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
+      civic: null, dress: dress, openRoof: true, dry: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
       pal: cw.mpal || { wall: wall, stone: shadeHex(wall, 0.72), dirt: 0x2a2420, kind: "brick", id: null },
       color: wall, TRIM: shadeHex(wall, 0.72), BASE: shadeHex(wall, 0.55), PIL: shadeHex(wall, 0.85), MULL: 0x262b31,
       hash: function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, doorW: 1.6, doorH: 2.6,
-      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop,
+      dbox: box, lbox: box, beam: nop, solid: nop, flag: nop, plat: nop, ball: nop, column: nop, cone: nop, disc: nop, lamp: nop, fix: nop,
       dome: nop, plaque: nop, seal: nop, frustum: nop, publishOrder: nop,
     };
     try { CBZ.dressFacade(ctx); } catch (e) { return null; }
@@ -5796,7 +5962,8 @@
       const hz = doorSide === 0 || doorSide === 1;
       const span = hz ? w : d, half = (hz ? d : w) / 2;
       const sgn = (doorSide === 0 || doorSide === 2) ? -1 : 1;
-      const n0 = sgn > 0 ? half - 0.05 : -half - 40, n1 = sgn > 0 ? half + 40 : -half + 0.05;
+      const out = opts.dress && opts.dress.front ? 0.12 : 40;      // (a town front stands its own walk and board there and leaves the glass and the door open: facades/townfronts.js)
+      const n0 = sgn > 0 ? half - 0.05 : -half - out, n1 = sgn > 0 ? half + out : -half + 0.05;
       const t0 = -span / 2 + 0.7, t1 = span / 2 - 0.7;
       kc.push(hz ? { x0: t0, x1: t1, y0: -1, y1: FH - 0.02, z0: n0, z1: n1 }
                  : { x0: n0, x1: n1, y0: -1, y1: FH - 0.02, z0: t0, z1: t1 });
@@ -5829,9 +5996,10 @@
      Returns { w, d, setback, need }. Pure: no rng, no scene graph. */
   // WHAT KIND OF STREET DOOR a shell gets (facade_openings FO.door kinds)
   const TOWNHOUSE_STYLES = { brickhouse: 1, queenanne: 1, victorian: 1 };
-  const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
+  const HOUSE_STYLES = { terracevilla: 1, executive: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, georgian: 1, grandvictorian: 1, chalet: 1, hacienda: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
+    if (dressDef && dressDef.door) return dressDef.door;   // the grammar says what its entrance is
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
     if (opts.district === "industrial" || opts.industrial) return "service";
     if (dressDef && TOWNHOUSE_STYLES[dressDef.id] && storeys <= 4) return "townhouse";
@@ -5867,7 +6035,7 @@
     const res = { w: lotW - 2 * s, d: lotD - 2 * s, setback: s, need: 0 };
     const dress = shellDress(cx, cz, storeys, opts);
     const dressDef = dress && dress.style && CBZ.facadeDef ? CBZ.facadeDef(dress.style) : null;
-    const FH = (opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     const sMax = Math.max(s, Math.min((lotW - Math.max(8, lotW * FIT_MIN_FRAC)) / 2, (lotD - Math.max(8, lotD * FIT_MIN_FRAC)) / 2));
     const sides = doorSide == null ? [0, 1, 2, 3] : [doorSide];
     const hash = function (salt) { return CBZ.hash01 ? CBZ.hash01(cx, cz, salt) : 0.42; };
@@ -5875,7 +6043,7 @@
     const FO = CBZ.facadeOpenings;
     const kind = shellDoorKind(opts, dressDef, storeys, shellColorway(cx, cz, 0x888888, opts).facade);
     const doorReach = FO && FO.doorReach && kind !== "deck"
-      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver ? false : undefined }) : 0;
+      ? FO.doorReach(kind === "derelict" ? "house" : kind, { own: !!(dressDef && dressDef.ownDoor), light: kind !== "derelict" && kind !== "shop", canopy: opts.nameOver || dressDef && dressDef.canopy === false ? false : undefined }) : 0;
     // the facade's own depth at this size, per parcel (a grammar's details
     // are position-hashed: a brickhouse stoop varies 0.3 m lot to lot), per
     // style / storeys / program / door axis / 0.5 m of plan. ~0.4 ms a run.
@@ -5992,7 +6160,7 @@
     // Shadowing FH here moves every derived dimension of this one shell with
     // it, and the record carries it out as `FH`, which occupy.js, the stair
     // core, the fitout, structural.js and the interior programs already read.
-    const FH = (opts && opts.fh > 2.4 && opts.fh < 8) ? +opts.fh : FH_STD;
+    const FH = (opts && opts.fh > 2.4 && opts.fh < 12) ? +opts.fh : FH_STD;
     opts = opts || {};
     // THE FACES THIS SHELL SHARES WITH A NEIGHBOUR (opts.party: face indices,
     // cityBuildings' party walls): no openings on them, no dressing past them
@@ -6008,7 +6176,8 @@
     const cols = [], plats = [], windows = [], losMeshes = [], doorRecs = [];
     const ixMin = -w / 2 + WT, ixMax = w / 2 - WT;
     const izMin = -d / 2 + WT, izMax = d / 2 - WT;
-    const localDoor = doorInfo(0, 0, w, d, doorSide);
+    // (opts.doorT: how far from the middle of its front the street door is, along x or z; a town shop's, src/frontier/towns.js)
+    const DOORT = opts.doorT || 0, localDoor = doorInfo(0, 0, w, d, doorSide, DOORT);
     // DISTRICT MATERIAL KIT (opts.district — threaded in by cityBuildings via
     // districtKind(lot)): wall hue-lock, glass-tint bias, facade terminal
     // weights. Falls back to a neutral kit for callers that don't pass one
@@ -6063,7 +6232,7 @@
     // structural.js / collapse.js ask facadePick the same question and get
     // the same answer.
     const DRESS = shellDress(ox, oz, storeys, opts);
-    const openRoof = shellOpenRoof(storeys, DRESS, opts);
+    const openRoof = shellOpenRoof(storeys, DRESS, opts), OWNFRONT = !!(DRESS && DRESS.front);      // (its belts, corners and shop board are the grammar's: facades/townfronts.js)
     const facadeTakesRoof = !!(CBZ.facadeCrownsRoof && CBZ.facadeCrownsRoof(DRESS,
       function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, storeys));
     const MPAL = CW.mpal;
@@ -6105,14 +6274,58 @@
        `wid` across it in the face, `dep` along the face normal (nx, nz).
        Merged per colour into one mesh at the flush, like the deco boxes. */
     const beamList = [];
+    // A CROWN IS FLOODLIT: what a tall front of an ornamental kind carries over its last storey
+    const FLOOD = { artdeco: 1, sunburst: 1, neogothic: 1, ziggurat: 1, pyramid: 1, postmodern: 1, pencil: 1, stone: 1 };
+    let litFrom = null;
+    function crownLit(y) {
+      if (litFrom == null) litFrom = CBZ.wallSkin && dressDef && FLOOD[dressDef.id] && storeys >= 8 && (CBZ.hash01 ? CBZ.hash01(ox, oz, 0x4c7) : 0) < 0.72 ? rTop - 1.2 : Infinity;
+      return y >= litFrom ? CBZ.wallSkin.LIT : 0;
+    }
+    let surf = null;                              // which material a box of the front is (surfacesOf), once the facade has run
     function beam(x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
       if (!(wid > 0) || !(dep > 0) || !Number.isFinite(x0 + y0 + z0 + x1 + y1 + z1)) return;
       if (Math.hypot(x1 - x0, y1 - y0, z1 - z0) < 0.02) return;
       beamList.push([x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col]);
     }
+    /* A STONE WITH SLANTED SIDES (facade kit F.plate, F.mould, F.taper): what lies between two loops of as many corners,
+       [x, y, z] each, convex: a voussoir, a gable, a weathering, a cyma, a spire. `what`: { kind: a word of core/wallskin.js,
+       base: the first loop is seen too, sides: which of its sides are (0 none, 2 every other one; else all) }. Merged with the slanted members, per colour and kind. */
+    const loftList = [], putList = [];            // (putList: whole shapes, [geometry in the building's frame, colour])
+    function loft(a, b, col, what) { if (a && b && a.length === b.length && a.length > 2) loftList.push([a, b, col, what || null]); }
+    function loftGeometry(a, b, base, sides) {
+      const n = a.length, P = [], N = [], I = [], c = [0, 0, 0];
+      for (const q of a) for (let i = 0; i < 3; i++) c[i] += q[i] / (2 * n);
+      for (const q of b) for (let i = 0; i < 3; i++) c[i] += q[i] / (2 * n);
+      const face = function (L) {
+        let x = 0, y = 0, z = 0, mx = 0, my = 0, mz = 0;
+        for (let i = 0; i < L.length; i++) {
+          const p = L[i], q = L[(i + 1) % L.length];
+          x += (p[1] - q[1]) * (p[2] + q[2]); y += (p[2] - q[2]) * (p[0] + q[0]); z += (p[0] - q[0]) * (p[1] + q[1]);
+          mx += p[0] / L.length; my += p[1] / L.length; mz += p[2] / L.length;
+        }
+        const len = Math.hypot(x, y, z); if (len < 1e-5) return;
+        const out = x * (mx - c[0]) + y * (my - c[1]) + z * (mz - c[2]) < 0 ? -1 : 1, k = P.length / 3;
+        for (const p of L) { P.push(p[0], p[1], p[2]); N.push(out * x / len, out * y / len, out * z / len); }
+        for (let i = 1; i < L.length - 1; i++) { if (out > 0) I.push(k, k + i, k + i + 1); else I.push(k, k + i + 1, k + i); }
+      };
+      face(b); if (base) face(a);
+      for (let i = 0; i < n; i++) { const j = (i + 1) % n; if (sides === 0 || sides === 2 && i % 2) continue; face([a[i], a[j], b[j], b[i]]); }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3));
+      g.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(P.length / 3 * 2), 2)); g.setIndex(I);
+      return g;
+    }
+    function loftKind(r) {
+      if (!surf) return 0;
+      const up = Math.min(r[0][0][1], r[1][0][1]);
+      if (r[3] && r[3].kind) return (CBZ.wallSkin.KIND[r[3].kind] || 0) | crownLit(up);
+      const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+      for (const L of [r[0], r[1]]) for (const p of L) for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; }
+      return surf(r[2], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) | crownLit(up);
+    }
     const _bU = new THREE.Vector3(), _bV = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
     function flushBeams() {
-      if (!beamList.length) return;
+      if (!beamList.length && !loftList.length && !putList.length) return;
       const BGU = THREE.BufferGeometryUtils;
       const byCol = new Map();
       for (const r of beamList) {
@@ -6124,12 +6337,23 @@
         const g = new THREE.BoxGeometry(L, r[6], r[7]);
         _bM.makeBasis(_bU, _bV, _bN).setPosition((r[0] + r[3]) / 2, (r[1] + r[4]) / 2, (r[2] + r[5]) / 2);
         g.applyMatrix4(_bM);
-        let arr = byCol.get(r[10]); if (!arr) { arr = []; byCol.set(r[10], arr); }
+        const key = r[10] * 16 + (surf ? surf(r[10], 9, 0.2, 9) | crownLit(Math.min(r[1], r[4])) : 0);
+        let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
         arr.push(g);
       }
-      beamList.length = 0;
-      byCol.forEach(function (geos, col) {
-        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+      for (const r of loftList) {
+        const key = r[2] * 16 + loftKind(r);
+        let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
+        arr.push(loftGeometry(r[0], r[1], !!(r[3] && r[3].base), r[3] ? r[3].sides : 1));
+      }
+      for (const r of putList) {
+        const g = r[0]; if (!g.index) { const I = []; for (let i = 0; i < g.attributes.position.count; i++) I.push(i); g.setIndex(I); }
+        const key = r[1] * 16; let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
+        arr.push(g);
+      }
+      beamList.length = loftList.length = putList.length = 0;
+      byCol.forEach(function (geos, key) {
+        const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
         const list = geo ? [geo] : geos;
         for (const g of list) {
@@ -6153,16 +6377,20 @@
           const p = { minX: ox + r[0] - r[3] / 2, maxX: ox + r[0] + r[3] / 2, minZ: oz + r[2] - r[5] / 2, maxZ: oz + r[2] + r[5] / 2, top: top };
           CBZ.platforms.push(p); plats.push(p);
         }
-        let arr = decoGeos.get(r[6]);
-        if (!arr) { arr = []; decoGeos.set(r[6], arr); }
+        const key = r[6] * 16 + (surf ? surf(r[6], r[3], r[4], r[5]) | crownLit(r[1] - r[4] / 2) : 0);
+        let arr = decoGeos.get(key);
+        if (!arr) { arr = []; decoGeos.set(key, arr); }
         arr.push(r[0], r[1], r[2], r[3], r[4], r[5]);
       }
       for (const r of decoList) decoFixed.push([r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2]);
       decoList.length = 0;
-      decoGeos.forEach(function (boxes, col) {
-        const matD = CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col));
+      decoGeos.forEach(function (boxes, key) {
+        const matD = skinMat(Math.floor(key / 16), key % 16);
         const n = boxes.length / 6;
-        if (BGU && BGU.mergeBufferGeometries && n > 1) {
+        if (CBZ.facadeLite && CBZ.facadeLite()) {
+          const g = leanBoxGeometry(boxes, n, w / 2, d / 2, storeys * FH); if (!g) return;
+          const m = new THREE.Mesh(g, matD); m._cbzExterior = true; m.castShadow = false; m.receiveShadow = true; bgroup.add(m);
+        } else if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
           m._cbzExterior = true;
           m.castShadow = false; m.receiveShadow = true;
@@ -6224,6 +6452,11 @@
     // in front of the stair core's door on every floor (see cityStairPlan).
     // Unlike a shaft it is floored, so fit-out floor planes still cover it.
     const keepRects = [];
+    // a door off the middle: the way in from it, along behind the front and up to the counter, which stands opposite the middle
+    if (DOORT) for (const [t0, t1, v0, v1] of [[DOORT - 0.75, DOORT + 0.75, 0, 2.7], [Math.min(DOORT, 0) - 0.65, Math.max(DOORT, 0) + 0.65, 1.3, 2.7], [-1.3, 0.8, 1.3, 5.2]]) {
+      const al = Math.abs(localDoor.nx) > 0.5, a = (al ? localDoor.x : localDoor.z) + v0 * (localDoor.nx + localDoor.nz), b2 = a + (v1 - v0) * (localDoor.nx + localDoor.nz), lo = Math.min(a, b2), hi = Math.max(a, b2);
+      keepRects.push(al ? { x0: lo, x1: hi, z0: t0, z1: t1, levels: [0] } : { x0: t0, x1: t1, z0: lo, z1: hi, levels: [0] });
+    }
     function clearFloorPoint(lx, lz, pad, level) {
       pad = pad == null ? 0.8 : pad;
       if (level == null || level === 0) {
@@ -6242,6 +6475,7 @@
       }
       for (let i = 0; i < keepRects.length; i++) {
         const r = keepRects[i];
+        if (r.levels && level && r.levels.indexOf(level) < 0) continue;
         if (lx > r.x0 - pad && lx < r.x1 + pad && lz > r.z0 - pad && lz < r.z1 + pad) return false;
       }
       return lx > ixMin + pad && lx < ixMax - pad && lz > izMin + pad && lz < izMax - pad;
@@ -6288,32 +6522,36 @@
     }
     const structBoxes = [];                       // [x0,x1,y0,y1,z0,z1] of every structural box
     const roundRecs = [];                         // the caps of round primitives (columns, cones), as thin boxes
-    /* THE HOUSE NUMBER LIES ON WHAT COVERS THE WALL. It was hung 12 cm out from
-       every wall, before the front was dressed: on a bare wall a sheet of paper
-       in the air, on a ranch or a trailer buried behind the siding, on a tower's
-       recessed shop front in the open. Asked for by the door (facadeOpenings),
-       it is placed when the whole front stands: beside the door where it was
-       meant to be, or as much further along as it takes to find a flat piece of
-       wall its own size. 3 cm proud. Nowhere flat: no number. */
+    const fixRecs = [];                           // what world/wallfix.js hangs here: in the way of a number or a camera, and of nothing else
+    /* WHAT IS HUNG BY A DOOR LIES ON WHAT COVERS THE WALL. The number, and the lantern on the door's other side (a fitting asked
+       for with o.flat: how far out it was asked for), wait till the whole front stands. A number goes on the doorcase's frieze where the
+       grammar built one (ctx.__numberY), else beside the door where it was meant to be, or as much further along as it takes
+       to find a flat piece of wall its own size, else over the door; a lantern likewise beside it, a little lower if a band runs
+       behind its cap. Never on a shutter, over a casing or behind anything that stands out there. Nowhere: none. */
     const numWant = [];
+    const fit = function (kind, lx, ly, lz, nx, nz, o) { if (CBZ.wallFix) CBZ.wallFix.fit(bgroup, kind, ox + lx, ly, oz + lz, nx, nz, o, fixRecs, ox, oz); };
+    const fix = function (kind, lx, ly, lz, nx, nz, o) { if (o && o.flat) numWant.push([lx, ly, lz, { x: nx, z: nz }, kind, 0.2, o]); else fit(kind, lx, ly, lz, nx, nz, o); };
     function hangNumbers() {
       const LISTS = [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed];
       for (const q of numWant) {
-        const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, y = q[1], wall = (alongX ? q[2] : q[0]) - s * 0.12, t0 = alongX ? q[0] : q[2];
-        const hw = q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1;
-        const near = [];            // [t0, t1, y0, y1, inner, outer] of every box about there
-        const take = function (r) {
-          if (r[2] > y + hh || r[3] < y - hh) return;
+        const nrm = q[3], alongX = Math.abs(nrm.z) > 0.5, s = alongX ? nrm.z : nrm.x, lamp = typeof q[6].flat === "number" ? q[6] : null, over = lamp ? null : q[6];
+        const wall = (alongX ? q[2] : q[0]) - s * (lamp ? lamp.flat : 0.12), t0 = alongX ? q[0] : q[2], y0 = q[1];
+        const hw = lamp ? 0.06 : q[4].length * q[5] * 0.34 + 0.01, hh = q[5] / 2 + 0.01, bw = lamp ? 0.13 : hw, up = lamp ? 0.27 : hh, dn = lamp ? 0.16 : hh;
+        const away = Math.sign(t0 - (alongX ? localDoor.x : localDoor.z)) || 1, tops = over ? over.top + 0.75 : y0 + 0.6;
+        const near = [], no = [];            // [t0, t1, y0, y1, inner, outer] of every box about there; of what nothing is hung on
+        const take = function (r, to) {
+          if (r[2] > tops || r[3] < y0 - 0.6) return;
           const a = alongX ? r[0] : r[4], b = alongX ? r[1] : r[5]; if (b < t0 - 1.6 || a > t0 + 1.6) return;
           const c = alongX ? r[4] : r[0], d = alongX ? r[5] : r[1], i = s > 0 ? c - wall : wall - d, o = s > 0 ? d - wall : wall - c;
-          if (o > -0.45 && i < 0.7) near.push([a, b, r[2], r[3], i, o]);
+          if (o > -0.45 && i < 0.7) to.push([a, b, r[2], r[3], i, o]);
         };
-        for (const L of LISTS) for (const r of L) take(r);
+        for (const L of LISTS) for (const r of L) take(r, near);
+        for (const r of fixRecs) take(r, no);
         // (a lantern, a bell pull, anything small and round hung by the door is a mesh of its own and in none of the lists)
         for (const m of bgroup.children) {
           const g = m.isMesh && !m.isInstancedMesh && m.geometry; if (!g || !g.attributes.position || g.attributes.position.count > 400) continue;
           if (!g.boundingBox) g.computeBoundingBox(); const B = g.boundingBox, k = m.scale, w = (B.max.x - B.min.x) * k.x, h = (B.max.y - B.min.y) * k.y, d = (B.max.z - B.min.z) * k.z; if (!(Math.max(w, h, d) < 1.2)) continue;
-          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z]);
+          take([m.position.x + B.min.x * k.x, m.position.x + B.max.x * k.x, m.position.y + B.min.y * k.y, m.position.y + B.max.y * k.y, m.position.z + B.min.z * k.z, m.position.z + B.max.z * k.z], no);
         }
         // the outermost face at a spot, through everything that hangs together from the wall out; what stands off it (a post, an awning) is in front
         const face = function (t, yy) {
@@ -6322,13 +6560,18 @@
           for (const b of near) if (t > b[0] && t < b[1] && yy > b[2] && yy < b[3] && b[4] > o + 0.001) return -1;
           return o;
         };
-        let put = null;
-        for (let k = 0; k <= 12 && !put; k++) {
-          const t = t0 + away * k * 0.1, f = face(t, y); if (f < -0.9) continue;
-          if (near.some(function (b) { return b[5] > f + 0.026 && b[0] < t + hw && b[1] > t - hw && b[2] < y + hh && b[3] > y - hh; })) continue;      // (a lantern, a pilaster's edge: something in front of part of it)
-          if ([[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; })) put = [t, wall + s * (f + 0.03)];
-        }
-        if (put && CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), y, oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
+        const at = function (t, y) {
+          const f = face(t, y); if (f < -0.9) return null;
+          const before = function (b) { return b[0] < t + bw && b[1] > t - bw && b[2] < y + up && b[3] > y - dn; };
+          if (no.some(before) || near.some(function (b) { return b[5] > f + 0.026 && before(b); })) return null;      // (a pilaster's edge, a band: something in front of part of it)
+          return [[-hw, -hh], [hw, -hh], [-hw, hh], [hw, hh], [-hw, 0], [hw, 0]].every(function (e) { return Math.abs(face(t + e[0], y + e[1]) - f) < 0.026; }) ? [t, wall + s * (f + (lamp ? 0 : 0.03)), y] : null;
+        };
+        let put = over && kitNumberY ? at(over.t, kitNumberY) : null;
+        for (const dy of lamp ? [0, -0.12, -0.24, 0.12] : [0]) for (let k = 0; k <= 12 && !put; k++) put = at(t0 + away * k * 0.1, y0 + dy);
+        if (over) for (let y = over.top + 0.14; !put && y < over.top + 0.6; y += 0.06) put = at(over.t, y);
+        if (!put) continue;
+        if (lamp) fit(q[4], alongX ? put[0] : put[1], put[2], alongX ? put[1] : put[0], nrm.x, nrm.z, lamp);
+        else if (CBZ.facadeNumber) CBZ.facadeNumber(bgroup, ox + (alongX ? put[0] : put[1]), put[2], oz + (alongX ? put[1] : put[0]), nrm, q[4], q[5]);
       }
       numWant.length = 0;
     }
@@ -6351,11 +6594,15 @@
       // fake-AO vertex shading on structural LOS surfaces (walls/roofs/rims) —
       // exactly the meshes batch.js spares, so the colour attribute survives
       let mm;
-      if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
+      // o.screen / o.print: a picture off city/screens.js on the box (a monitor's glass, a framed print)
+      const pic = CBZ.screens && (o.screen || o.print);
+      if (pic) mm = o.screen ? CBZ.screens.mat() : CBZ.screens.print();
+      else if (o.emissive) mm = emisMat(col, o.emissive, o.ei || 0.5, !!o.los);
       // the shell's own paint is graded (gradeHex); a caller furnishing the
       // inside through the record's lbox (o.raw, see `built.lbox`) keeps its swatch
-      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc) : CBZ.cmat(gc)); }
-      const m = CBZ.Piece ? new CBZ.Piece(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2), mm);      // (core/piece.js: hidden once it is merged)
+      else { const gc = o.raw ? col : gradeHex(col); mm = o.mat || (o.los ? vcMat(gc, o.skin) : CBZ.cmat(gc)); }
+      const bgeo = pic ? CBZ.screens.box(pic) : unitBoxGeo(!!o.los, ly - bh / 2 <= 0.2);
+      const m = CBZ.Piece && !pic ? new CBZ.Piece(bgeo, mm, lx, ly, lz, bw, bh, bd) : new THREE.Mesh(bgeo, mm);      // (core/piece.js: hidden once it is merged)
       if (!m.isPiece) { m.position.set(lx, ly, lz); m.scale.set(bw, bh, bd); }
       // o.shrink [-x, +x, -y, +y, -z, +z]: the DRAWN box stands that far in
       // from the solid one on each side (the collider keeps the full box). A
@@ -6397,6 +6644,8 @@
 
     // doorSide: 0=-z (front), 1=+z, 2=-x, 3=+x. Door pierces the ground floor.
     const wallOpt = { solid: true, los: true };
+    // what a shop's rooms are painted: a floor let to nobody is grey with old paste
+    const LINING = !cityRetailOf(opts) ? null : opts.vacant ? 0xa49b8a : [0xe2d9c6, 0xcfd6c8, 0xd9d2c4, 0xc8d0d2, 0xdcc9a6, 0xd8c3b4][Math.min(5, ((CBZ.hash01 ? CBZ.hash01(ox, oz, 0x11e) : 0.4) * 6) | 0)];
     const modern = storeys >= 3;   // tall towers get fuller, near floor-to-ceiling glass
 
     // ============================================================
@@ -6422,8 +6671,8 @@
     const slabW = ixMax - slabMinX, slabCx = (slabMinX + ixMax) / 2, slabD = izMax - izMin, slabCz = (izMin + izMax) / 2;
     const rTop = storeys * FH;
     // FACADE MASSING: parapet height varies per building (0.55..1.05)
-    const pp = 0.55 + vhash * 0.5;
-    const cityRetail = !!(opts.retail && CBZ.game && CBZ.game.mode === "city");
+    const pp = opts.parapet != null ? opts.parapet : 0.55 + vhash * 0.5;   // (a pitched roof of the caller's own sits lower: city/mansions.js)
+    const cityRetail = cityRetailOf(opts);
     const FACES = FO.faces(w, d);
     const h01b = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
     // the wall a face owns: faces 0/1 run corner to corner, faces 2/3 between
@@ -6433,13 +6682,21 @@
     // ---- WHAT KIND OF STREET DOOR -------------------------------------------
     const dressDef = DRESS && DRESS.style && CBZ.facadeDef ? CBZ.facadeDef(DRESS.style) : null;
     const doorKind = shellDoorKind(opts, dressDef, storeys, FACADE);
+    // a way out the back: the caller's (opts.backDoor, a plan or what plans it
+    // for this shell: city/shopplans.js rear), or the grammar's own
+    // (and none in a wall shared with the house behind: it opened flat onto the library's bricks)
+    const BACK = opts.garageGround || opts.showroom || (PARTY && PARTY[doorSide ^ 1]) ? null
+      : typeof opts.backDoor === "function" ? opts.backDoor({ w: w, d: d, wt: WT, ox: ox, oz: oz, FH: FH, storeys: storeys, stairs: opts.stairs, doorSide: doorSide, localDoor: localDoor, air: opts.wallAir })
+      : opts.backDoor !== undefined ? opts.backDoor
+      : dressDef && dressDef.backDoor ? dressDef.backDoor(w, d, WT, doorSide, ox, oz) : null;
+    if (BACK && BACK.clear) keepRects.push(BACK.clear);
     // the hole: a transom light over the leaf where the storey has the height
     const DOOR_SILL = 0.13;                       // threshold top (the slab's top is 0.14)
     const transomDoor = (doorKind === "townhouse" || doorKind === "lobby" || doorKind === "office") && FH >= 3.0;
     const doorTop = transomDoor ? DOORH + 0.5 : DOORH;
     const leafTop = DOORH - 0.02;
     const DOORHALF = DOORW / 2 + 0.75;            // the piers either side carry the lantern and the number
-    const houseNo = opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
+    const houseNo = opts.houseNumber === false ? null : opts.houseNumber != null ? opts.houseNumber : FO.houseNumber(ox, oz, doorSide);
     /* A FIRE HOUSE'S FRONT IS ITS ENGINE DOORS (opts.apparatus { w, h }). It
        was a shop's front: one 4.8 m roll-up hole between two panes of shop
        glass, on a 3.2 m storey a fire engine does not fit under. Now: an
@@ -6455,15 +6712,17 @@
 
     // ---- 1. THE FACADE, RECORDED -------------------------------------------
     const kitRecs = [];                           // [x, y, z, w, h, d, col] building-local
+    const kitLate = [];
+    let fine = null;                              // the grammar's own skin, when it builds one (ctxC.fine)
     let kitTint = null;                           // the door colour the facade chose
     function kitRec(x, y, z, bw, bh, bd, col) {
       if (!(bw > 0) || !(bh > 0) || !(bd > 0) || !Number.isFinite(x + y + z + bw + bh + bd)) return;
       kitRecs.push([x, y, z, bw, bh, bd, col]);
     }
     const veneerRecs = [];                        // the masonry veneer tiles, fixed planes for the resolver
-    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null;
+    let kitDressedDef = null, kitDoorDrawn = false, kitGlass = null, kitBlind = null, kitFaced = null, kitShut = null, kitNumberY = 0;
     // the grammar's own window decisions (facade_kit F.windowStyle / F.windowFrame)
-    let kitWinStyle = null, kitWinFrame = null;
+    let kitWinStyle = null, kitWinFrame = null, kitNumber = null;
     // where the grammar built the trade's sign panel (F.signPanel): the shop's
     // painted name goes there instead of on the generic fascia (signAwning)
     let kitSign = null;
@@ -6473,7 +6732,7 @@
     let roofCrowned = false, dressedId = null, crownBoxesOut = [];
     // the visible wall skin (see THE SKIN). A masonry shell with its textured
     // veneer: every face is that brick/ashlar; the facade kit overrides below.
-    let skin = null;
+    let skin = null, frontHex = null;
     if (MPAL) {
       const mk = MPAL.kind === "ashlar" ? "ashlar" : "brick";
       const sw = gradeHex(MPAL.wall);
@@ -6481,10 +6740,12 @@
         kind: mk === "ashlar" ? "rock" : "brick", masonry: VENEER_ON ? MPAL.id : null };
     }
     let civicOrderRec = null;
+    const bareWall = MPAL ? (MPAL.kind === "ashlar" ? "ashlar" : "brick") : civicF ? "ashlar" : "render";
+    surf = surfacesOf(dressDef, [color], bareWall);       // (for what is stood up while the facade runs; the boxes are told apart by the front it made)
     {
       const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
       const addMesh = (geo, col, lx, ly, lz, emissive) => {
-        const mm = emissive ? doorLampMat(col, 1.2) : (CBZ.cmat ? CBZ.cmat(gradeHex(col)) : mat(gradeHex(col)));
+        const mm = emissive ? doorLampMat(col, 1.2) : skinMat(col, surf ? surf(col, 0.5, 3, 0.5) | crownLit(ly) : 0);
         const m = new THREE.Mesh(geo, mm);
         m.position.set(lx, ly, lz);
         m._cbzExterior = true;
@@ -6493,7 +6754,7 @@
         return m;
       };
       const ctxC = {
-        ox, oz, w, d, storeys, FH, WT, rTop, pp, doorSide,
+        group: bgroup, ox, oz, w, d, storeys, FH, WT, rTop, pp, doorSide,
         // the civic order reports what it actually stood on the front (its
         // column stations, entablature line, deck) so a host that hangs
         // things on that front reads the built numbers instead of re-deriving
@@ -6522,10 +6783,16 @@
         hash: bhash,
         dbox: kitRec,
         lbox: kitRec,
+        late: kitLate,                               // f(holes), called once every opening is known: what a grammar lays on a wall round them
         beam: beam,
+        loft: loft,
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
-        doorW: DOORW, doorH: doorTop,
+        doorW: DOORW, doorT: DOORT, doorH: doorTop,
+        // the real door in the back wall, where one is fixed: face s, centre t,
+        // w x h. A grammar hangs its hood and its step on this one, or on none
+        backDoor: BACK && BACK.lat != null && BACK.lat0 === BACK.lat1
+          ? { s: doorSide ^ 1, t: BACK.lat * (doorSide < 2 ? -localDoor.nz : localDoor.nx), w: DOORW, h: DOORH } : null,
         /* A BODY FOR A DRESSING. dbox trim is merged into one deco mesh per
            colour, so a facade that draws something you would walk into — a
            column order on the front walk, cheek walls, a fire escape's hanging
@@ -6586,6 +6853,9 @@
           addMesh(new THREE.SphereGeometry(r, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2), col, lx, ly, lz);
         },
         lamp: function (lx, ly, lz, r, col) { addMesh(new THREE.SphereGeometry(r, 8, 6), col, lx, ly, lz, true); },
+        fix: fix,
+        // a place on a wall nothing else is hung on, though it is drawn as part of no wall (a shutter, a casing in a free mesh)
+        taken: function (x0, x1, y0, y1, z0, z1) { fixRecs.push([x0, x1, y0, y1, z0, z1]); },
         // a sculpted architectural clock face on one side of a clock stage:
         // solid ivory backing (visible at all LOD distances), 3D bronze outer
         // torus bezel, antique brass inner fillet ring, crisp Roman-numeral
@@ -6593,17 +6863,17 @@
         disc: function (lx, ly, lz, r, horiz, sg, faceCol, handCol, accentCol) {
           const rotY = horiz ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2);
           const nx = horiz ? 0 : sg, nz = horiz ? sg : 0;
-          const brass = accentCol != null ? accentCol : 0xc5a358;
+          const brass = accentCol != null ? accentCol : 0xc5a358, LO = CBZ.deviceClass === "phone";
           // 1. Solid ivory backing cylinder sunk into wall (stays crisp past far-LOD)
           const backGeo = new THREE.CylinderGeometry(r * 1.01, r * 1.01, 0.16, 28);
           backGeo.rotateX(Math.PI / 2);
           if (rotY) backGeo.rotateY(rotY);
           addMesh(backGeo, faceCol, lx + nx * 0.04, ly, lz + nz * 0.04);
           // 2. Sculpted 3D bronze outer bezel torus + antique brass inner fillet ring
-          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), 10, 32);
+          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), LO ? 5 : 10, LO ? 20 : 32);
           if (rotY) bezGeo.rotateY(rotY);
           addMesh(bezGeo, handCol, lx + nx * 0.125, ly, lz + nz * 0.125);
-          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), 8, 32);
+          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), LO ? 4 : 8, LO ? 20 : 32);
           if (rotY) rimGeo.rotateY(rotY);
           addMesh(rimGeo, brass, lx + nx * 0.155, ly, lz + nz * 0.155);
           // 3. Textured Roman-numeral clock dial (1 shared CanvasTexture city-wide)
@@ -6643,6 +6913,13 @@
           if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.012 : 0.38))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
           else { m.position.set(f.out * (halfN + (out != null ? out + 0.012 : 0.38)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
+        },
+        // words on a face: centre (t, y), n off the wall (city/shop_signs.js; o as its mesh() takes it)
+        words: function (f, t, y, w, h, n, text, o) {
+          if (!CBZ.shopSign) return;
+          const m = CBZ.shopSign.mesh(Object.assign({ text: text, w: w, h: h, back: 0 }, o)), q = f.out * (f.halfN + n);
+          m.position.set(f.horiz ? t : q, y, f.horiz ? q : t); m.rotation.y = f.horiz ? (f.out > 0 ? 0 : Math.PI) : f.out > 0 ? Math.PI / 2 : -Math.PI / 2;
+          m.userData.shopSign = true; bgroup.add(m);
         },
         // a painted panel on a wall: centre (t along the face, y), n off it, a
         // shared textured material and the part of its sheet [u0, v0, u1, v1]
@@ -6699,6 +6976,10 @@
         // a stair whose balcony had been cut away, a brace inside the neighbour)
         const beam0 = ctxC.beam;
         ctxC.beam = function (x0, y0, z0, x1, y1, z1) { if (inside(x0, z0, 0) && inside(x1, z1, 0)) return beam0.apply(this, arguments); };
+        ctxC.loft = function (a, b, col, what) {        // (its corners are drawn back to the line)
+          const back = function (p) { return [Math.max(-LXn, Math.min(LXp, p[0])), p[1], Math.max(-LZn, Math.min(LZp, p[2]))]; };
+          return loft(a.map(back), b.map(back), col, what);
+        };
         // how far a dressing may stand out from face s before the fence cuts it
         ctxC.room = function (s) { return PARTY && PARTY[s] ? 0 : RR; };
         const ad0 = ctxC.wallAd;
@@ -6706,7 +6987,9 @@
         ctxC.dbox = clipBox(ctxC.dbox);
         ctxC.lbox = clipBox(ctxC.lbox);
         ctxC.solid = clipBox(ctxC.solid);
-        for (const nm of ["ball", "column", "cone", "dome", "lamp", "flag"]) {
+        const flag0 = ctxC.flag;                        // (its fourth is a height, not a radius)
+        ctxC.flag = function (x, y, z) { return inside(x, z, 0.1) ? flag0.apply(this, arguments) : null; };
+        for (const nm of ["ball", "column", "cone", "dome", "lamp"]) {
           const fn0 = ctxC[nm];
           ctxC[nm] = function (x, y, z, r) { if (inside(x, z, r || 0)) return fn0.apply(this, arguments); };
         }
@@ -6714,6 +6997,7 @@
           const fr0 = ctxC.frustum;
           ctxC.frustum = function (x, y, z, rTop, rBot) { if (inside(x, z, Math.max(rTop || 0, rBot || 0))) return fr0.apply(this, arguments); };
         }
+        ctxC.fix = function (kind, x, y, z, nx, nz, o) { const r = o && o.out || 0.25; if (inside(x, z, 0) && inside(x + nx * r, z + nz * r, 0)) fix.apply(null, arguments); };
         const plat0 = ctxC.plat;
         ctxC.plat = function (x0, x1, z0, z1, top, ramp) {
           const a0 = Math.max(-LXn, x0), a1 = Math.min(LXp, x1), b0 = Math.max(-LZn, z0), b1 = Math.min(LZp, z1);
@@ -6738,7 +7022,6 @@
           }
         }
         if (CBZ.bldMasonryDress) CBZ.bldMasonryDress(ctxC);
-        if (CBZ.bldGhostSign && punched) CBZ.bldGhostSign(ctxC);
       }
       if (civicF && civicSpec) {
         if (CBZ.bldCivicOrder) CBZ.bldCivicOrder(ctxC);
@@ -6763,20 +7046,39 @@
         skinNote(skinAcc, w, d, x, y, z, bw, bh, bd, col);
         return hostLbox.apply(this, arguments);
       };
+      /* A GRAMMAR THAT BUILDS ITS OWN SKIN (city/facades/estate_kit.js: one textured mesh, not boxes). It states its windows
+         (openings: { s, k, t0, t1, y0, y1, style }), says whose roof it is (roofed: no parapet) and leaves `finish`,
+         called once the holes are settled (the back door takes a bay, a party wall has none) with what they came to. */
+      fine = ctxC.fine = {
+        openings: [], roofed: false, finish: null,
+        add: function (m) { bgroup.add(m); return m; },
+        clad: function (s, hex, area) { skinAcc[s].set(hex, (skinAcc[s].get(hex) || 0) + area); },
+        pane: function (x, y, z, pw, ph, nx, nz) {
+          if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, pw, ph, { x: nx, z: nz }, { lit: false, warm: 0.8, inset: -0.01, keep: true });
+        },
+      };
       const dressed = CBZ.dressFacade ? CBZ.dressFacade(ctxC) : null;
+      if (!dressed || !fine.finish) fine = null;
       kitDressedDef = dressed || null;
       // the kit's own door reveal brings a threshold of its own
       kitDoorDrawn = !!(dressed && ctxC.__kitDoor);
       kitGlass = ctxC.__glass || null;
+      kitBlind = ctxC.__blind || null;
+      kitShut = ctxC.__shut || null;
+      kitNumberY = ctxC.__numberY || 0;
       kitWinStyle = ctxC.__winStyle || null;
+      kitNumber = ctxC.__number || null;
+      kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
+      if (opts.doorPaint) kitTint = opts.doorPaint;               // (what it wore on the street before it was raised: city/metro_walkin.js)
       kitFlankSigns = ctxC.__flankSigns || null;
       if (dressed) dressedId = dressed.id;
       ctxC.dbox = hostDbox; ctxC.lbox = hostLbox;
       if (dressed) {
         const pk = skinPick(skinAcc, w, d, storeys * FH);
         if (pk) {
+          frontHex = pk.hex;
           const sm = SKIN_OF_STRUCTURE[dressed.structure] || [null, "concrete"];
           skin = { faces: pk.faces.map(function (c) { return c == null ? null : gradeHex(c); }), hex: gradeHex(pk.hex), pattern: sm[0], kind: sm[1], masonry: null,
             mean: skinMean(skinAcc, w, d, storeys * FH, gradeHex(color)) };
@@ -6846,6 +7148,12 @@
     }
 
     const dressedKit = kitDressedDef;
+    surf = surfacesOf(dressedKit, [frontHex, color], bareWall, kitFaced);
+    if (surf) wallOpt.skin = surf.wall;
+    // between the bars of a metal front its own metal shows, not the paint of a shell nobody sees
+    // (a grammar with a wall of its own paints the shell under it: what shows in the window reveals and inside the parapet is that wall)
+    const ownPal = kitDressedDef && !fine && CBZ.HOUSE_PARTS && CBZ.HOUSE_PARTS.palAt(ox, oz);
+    const shellHex = ownPal && ownPal.body != null && !ownPal.own ? ownPal.body : surf && surf.wall === CBZ.wallSkin.KIND.metal && frontHex != null ? shadeHex(frontHex, 0.8) : color;
 
     if (late()) { yield; pace(true); }
     // ---- 2. THE OPENINGS ------------------------------------------------------
@@ -6868,7 +7176,13 @@
       }
       openings.push(op);
     }
-    if (dressedKit) {
+    if (fine) {
+      for (const op of fine.openings) {
+        const sp = faceSpan(FACES[op.s]), t0 = Math.max(op.t0, sp[0] + 0.3), t1 = Math.min(op.t1, sp[1] - 0.3);
+        const y0 = Math.max(op.y0, op.k * FH + 0.3), y1 = Math.min(op.y1, (op.k + 1) * FH - 0.3);
+        if (t1 - t0 >= 0.45 && y1 - y0 >= 0.45 && !special(FACES[op.s], op.k)) openings.push(Object.assign({ bare: false, lintel: false, forced: false, reach: 0 }, op, { t0: t0, t1: t1, y0: y0, y1: y1 }));
+      }
+    } else if (dressedKit) {
       // WHERE THE FACADE LEFT THE WALL OPEN — the grammar is the author of
       // its own windows; its painted glass marks them
       const styleId = FO.styleFor ? FO.styleFor(dressedKit, storeys) : FO.styleForStructure(dressedKit.structure, storeys);
@@ -6879,7 +7193,7 @@
       };
       const found = yield* paced(FO.scanSteps(kitRecs, { w: w, d: d, storeys: storeys, fh: FH, doorSide: doorSide, isGlass: kitIsGlass,
         doorHalf: opts.garageGround ? 0 : DOORHALF, tower: storeys >= 8,
-        skip: function (f, k) { return special(f, k); } }, late), pace);
+        shut: kitShut, skip: function (f, k) { return special(f, k); } }, late), pace);
       for (const op of found) {
         const f = FACES[op.s], sp = faceSpan(f);
         const t0 = Math.max(op.t0, sp[0] + 0.3), t1 = Math.min(op.t1, sp[1] - 0.3);
@@ -6956,6 +7270,21 @@
     // shell shares with its neighbour, or the scan forced onto it, is not an
     // opening (the wall above a lower neighbour stands blank, as party walls do)
     if (PARTY) for (let i = openings.length - 1; i >= 0; i--) if (PARTY[openings[i].s]) openings.splice(i, 1);
+    // nor has a face its grammar calls blind (a cinema's flanks, a cold store: ctx.__blind = { face: 1 })
+    if (kitBlind) for (let i = openings.length - 1; i >= 0; i--) if (kitBlind[openings[i].s]) openings.splice(i, 1);
+    /* A SHOP'S STREET FLOOR HAS NO WINDOWS BEHIND ITS COUNTER: that wall is the menu, the hood, the bottles, the shelves,
+       and the stretch of each side wall by it is the kitchen's and the stockroom's (city/fitout_rooms.js). The windows the
+       grammar gave those walls had all of that hung across them. A house of rooms keeps them (opts.backWindows). */
+    if ((opts.retail || opts.storefront === true) && !opts.civic && !opts.showroom && !opts.garageGround && !opts.apparatus && !opts.backWindows && !opts.house) {
+      const hz = FACES[doorSide].horiz, deep = hz ? d : w, n = hz ? localDoor.nz : localDoor.nx, e = deep / 2 - Math.min(4.2, deep * 0.32);      // (n: which way is in, along a side wall; e: how far in its windows may go)
+      for (let i = openings.length - 1; i >= 0; i--) {
+        const op = openings[i]; if (op.k !== 0 || op.s === doorSide) continue;
+        if (op.s === (doorSide ^ 1)) { openings.splice(i, 1); continue; }
+        const t0 = n < 0 ? Math.max(op.t0, -e) : op.t0, t1 = n > 0 ? Math.min(op.t1, e) : op.t1;
+        if (t0 === op.t0 && t1 === op.t1) continue;
+        openings.splice(i, 1); if (t1 - t0 >= 0.9) openings.push(Object.assign({}, op, { t0: t0, t1: t1 }));
+      }
+    }
 
     // Banks, hospitals and other service trades keep their own bay and
     // sill pattern. Stop their ground-floor glass below the shop sign
@@ -6977,6 +7306,7 @@
     const rollers = [];                           // closed roller shutters: a goods door, a garage's bays
     let sideDoor = null;                          // a showroom's personnel door
     const shopBays = [];                          // a shop front's glazed bays on the door face: [t0, t1, y0, y1]
+    const barnLeaves = [];                        // the leaves of a barn door, open against the wall
     for (const f of FACES) {
       if (!special(f, 0)) continue;
       const span = f.span, sp = faceSpan(f), lo = sp[0] + 0.3, hi = sp[1] - 0.3;
@@ -7045,10 +7375,10 @@
            (the low base that takes the kicks and the mop): the piers here
            are the gaps between the windows of the storey above, or a 4.5 m
            module where nothing stands over the front (one storey, a curtain
-           wall). The door keeps its own reveal in the middle. */
-        const HDR = FH - 1.0, STALL = SHOP_RISER, MOD = 4.5;
+           wall). The door keeps its own reveal. */
+        const HDR = FH - 1.0, STALL = SHOP_RISER, MOD = 4.5, LAY = DRESS && DRESS.lay;
         const L0 = -span / 2 + 0.7, R1 = span / 2 - 0.7;
-        const d0 = -DOORW / 2 - 0.3, d1 = DOORW / 2 + 0.3;
+        const d0 = DOORT - DOORW / 2 - 0.3, d1 = DOORT + DOORW / 2 + 0.3;
         const ups = openings.filter(function (op) { return op.s === f.s && op.k === 1; }).sort(function (a, b) { return a.t0 - b.t0; });
         const piers = [];
         for (let i = 1; i < ups.length; i++) {
@@ -7060,7 +7390,31 @@
           if (c - pw / 2 < L0 + 0.8 || c + pw / 2 > R1 - 0.8) continue;
           piers.push([c - pw / 2, c + pw / 2]);
         }
+        /* A TOWN'S SHOPS ARE NOT ONE SHOP. The door is where the walk comes to it (DOORT); what stands either side of
+           it is the builder's (dress.lay): "small" single windows in a thick wall, "odd" a display window one side and a small
+           one the other, "trio" a narrow light by the door and a low display window past a pier, "barn" one wide opening to the
+           ground with its leaves folded back beside it (drawn below: barnLeaves). */
+        const single = function (t, w0, y0) { const a = t - w0 / 2, b2 = t + w0 / 2; openings.push({ s: f.s, k: 0, t0: a, t1: b2, y0: y0, y1: HDR, style: "sash", bare: true, role: "storefront", front: true, small: true }); shopBays.push([a, b2, y0, HDR]); };
+        const big = DOORT ? -Math.sign(DOORT) : h01b(0x1a7) < 0.5 ? -1 : 1;
         for (const run of [[L0, d0], [d1, R1]]) {
+          const len0 = run[1] - run[0], sd = run[1] === d0 ? -1 : 1;
+          if (len0 < 0.7) continue;
+          if (LAY === "small" || (sd !== big && (LAY === "odd" || LAY === "barn"))) {
+            const n = Math.max(1, Math.round(len0 / (LAY === "small" ? 2.5 : 3.6))), w0 = Math.min(LAY === "small" ? 1.25 : 1.45, len0 - 0.6);
+            if (w0 >= 0.7) for (let i = 0; i < n; i++) single(run[0] + (i + 0.5) * len0 / n, w0, 0.88);
+            continue;
+          }
+          if (LAY === "trio" && len0 > 3) {
+            const u = function (a, b2) { return sd > 0 ? [run[0] + a, run[0] + b2] : [run[1] - b2, run[1] - a]; }, n1 = u(0, 0.72), n2 = u(1.12, len0);
+            if (flank(n1[0], n1[1], HDR, "storefront", 0.32)) shopBays.push([n1[0], n1[1], 0.32, HDR]);
+            if (flank(n2[0], n2[1], HDR, "storefront", 0.32)) shopBays.push([Math.max(n2[0], lo), Math.min(n2[1], hi), 0.32, HDR]);
+            continue;
+          }
+          if (LAY === "barn" && len0 > 3.6) {
+            const w0 = Math.min(2.7, len0 / 1.7), c = (run[0] + run[1]) / 2;
+            if (flank(c - w0 / 2, c + w0 / 2, HDR, "storefront", 0.17)) { shopBays.push([c - w0 / 2, c + w0 / 2, 0.17, HDR]); barnLeaves.push({ s: f.s, t0: c - w0 / 2, t1: c + w0 / 2, w: Math.min(w0 / 2, (len0 - w0) / 2 - 0.05), y1: HDR }); }
+            continue;
+          }
           // the runs between piers; any longer than a shop window gets the module
           const cuts = [run[0]];
           for (const p of piers) if (p[0] > run[0] && p[1] < run[1]) cuts.push(p[0], p[1]);
@@ -7086,8 +7440,8 @@
     // place of a ground-floor window, so it stands in a bay of the wall
     // instead of being cut across a pier; the windows give way round it.
     let backDoor = null;
-    if (opts.backDoor && opts.backDoor.lat != null && !opts.garageGround && !opts.showroom) {
-      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = opts.backDoor;
+    if (BACK && BACK.lat != null) {
+      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = BACK;
       const kk = f.horiz ? -localDoor.nz : localDoor.nx;        // lateral -> this face's own t (both are +-1)
       const half = DOORW / 2;
       let t = BD.lat * kk;
@@ -7146,8 +7500,8 @@
       // { lat, lat0, lat1 } along the street door's tangent) is not built in
       // front of: the rig, foot to far landing, keeps 0.3 m off its whole span
       let keepOff = null;
-      if (opts.backDoor && opts.backDoor.lat != null && (doorSide ^ 1) === fs) {
-        const BD = opts.backDoor, kk = localDoor.nx || 1;
+      if (BACK && BACK.lat != null && (doorSide ^ 1) === fs) {
+        const BD = BACK, kk = localDoor.nx || 1;
         const ta = Math.min((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
         const tb = Math.max((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
         keepOff = [ta - DOORW / 2 - 0.3, tb + DOORW / 2 + 0.3];
@@ -7185,14 +7539,37 @@
       }
     }
 
+    /* ---- WAYS THROUGH THE WALL (opts.ways: [{ s, k, t, w, h, leaf, col }]) ----
+       A house of several blocks is walked through: the hall into a wing, the salon
+       onto its terrace, a landing onto the roof of the loggia. Any face, any storey,
+       t the middle along the face; leaf "glass" | "house" hangs a pair of doors,
+       nothing leaves an open archway. They ride with the fire escape's doors. */
+    for (const q of opts.ways || []) {
+      const f = FACES[q.s], sp = faceSpan(f), W0 = q.w || DOORW, k = Math.min(storeys - 1, q.k | 0);
+      const tc = Math.max(sp[0] + W0 / 2 + 0.3, Math.min(sp[1] - W0 / 2 - 0.3, q.t));
+      const ex = { s: q.s, k: k, t0: tc - W0 / 2, t1: tc + W0 / 2, h: Math.min(FH - 0.3, q.h || DOORH), way: true, leaf: q.leaf || null, col: q.col };
+      const a0 = ex.t0 - 0.3, a1 = ex.t1 + 0.3;
+      for (let i = openings.length - 1; i >= 0; i--) {
+        const op = openings[i];
+        if (op.s !== ex.s || op.k !== k || op.t1 <= a0 || op.t0 >= a1) continue;
+        openings.splice(i, 1);
+        if (a0 - op.t0 >= 0.6) openings.push(Object.assign({}, op, { t1: a0 }));
+        if (op.t1 - a1 >= 0.6) openings.push(Object.assign({}, op, { t0: a1 }));
+      }
+      exits.push(ex);
+    }
+
     if (late()) { yield; pace(true); }
     // ---- 3. THE WALL, BUILT ROUND THE OPENINGS ---------------------------------
     const wallBoxes = [];                         // [x0,x1,y0,y1,z0,z1] for the resolver
-    const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: -DOORW / 2, t1: DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
+    const ROOMSIDE = gradeHex(doorKind === "derelict" ? 0x9a9384 : opts.showroom || opts.garageGround ? 0xbdbdb8 : [0xcdc6b7, 0xc5c8c4, 0xd0c4ac, 0xc9c1bb][(h01b(0x4c1) * 4) | 0]);
+    const doorHole = (!opts.garageGround && !opts.showroom) ? { s: doorSide, k: 0, t0: DOORT - DOORW / 2, t1: DOORT + DOORW / 2, y0: 0, y1: doorTop, door: true } : null;
     function wallPiece(f, a0, a1, y0, y1) {
       const n = f.out * (f.halfN - WT / 2);
-      if (f.horiz) lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, color, wallOpt);
-      else lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, color, wallOpt);
+      const m = f.horiz ? lbox((a0 + a1) / 2, (y0 + y1) / 2, n, a1 - a0, y1 - y0, WT, shellHex, wallOpt)
+        : lbox(n, (y0 + y1) / 2, (a0 + a1) / 2, WT, y1 - y0, a1 - a0, shellHex, wallOpt);
+      m._cbzWallOut = f.s;                         // (core/batch.js: the side towards the room is plaster)
+      m._cbzWallIn = LINING != null ? gradeHex(LINING) : ROOMSIDE;      // (never the paint of the street side: through a shop's glass that was a yard with a brick wall)
       const nlo = f.out > 0 ? f.halfN - WT : -f.halfN, nhi = nlo + WT;
       wallBoxes.push(f.horiz ? [a0, a1, y0, y1, nlo, nhi] : [nlo, nhi, y0, y1, a0, a1]);
     }
@@ -7213,14 +7590,14 @@
         for (const op of openings) if (op.s === f.s && op.k === k) holes.push({ a0: op.t0, a1: op.t1, y0: op.y0, y1: op.y1 });
         if (doorHole && k === 0 && f.s === doorSide) holes.push({ a0: doorHole.t0, a1: doorHole.t1, y0: -1, y1: doorTop });
         // (the fire escape's doors, one a storey: opts.fireEscape above)
-        for (const ex of exits) if (ex.s === f.s && ex.k === k) holes.push({ a0: ex.t0, a1: ex.t1, y0: fy0 - 0.05, y1: fy0 + DOORH });
+        for (const ex of exits) if (ex.s === f.s && ex.k === k) holes.push({ a0: ex.t0, a1: ex.t1, y0: fy0 - (ex.way && !k ? 1 : 0.05), y1: fy0 + (ex.h || DOORH) });
         if (k === 0) for (const ro of rollers) if (ro.s === f.s && !ro.face) holes.push({ a0: ro.t0, a1: ro.t1, y0: -1, y1: ro.y1 });
         if (k === 0) for (const bb of bays) if (bb.s === f.s) holes.push({ a0: bb.t0, a1: bb.t1, y0: -1, y1: bb.y1 });
         if (k > 0) for (const bb of bays) if (bb.tall && bb.s === f.s && bb.y1 > fy0) holes.push({ a0: bb.t0, a1: bb.t1, y0: fy0 - 1, y1: bb.y1 });
         if (k === 0 && sideDoor && sideDoor.s === f.s) holes.push({ a0: sideDoor.t - DOORW / 2, a1: sideDoor.t + DOORW / 2, y0: -1, y1: DOORH });
         if (k === 0 && backDoor && backDoor.s === f.s) holes.push({ a0: backDoor.t - DOORW / 2, a1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH });
         const sp = faceSpan(f);
-        for (const r of FO.solidRects(sp[0], sp[1], fy0, fy1, holes)) wallPiece(f, r[0], r[1], r[2], r[3]);
+        for (const r of FO.solidRects(sp[0], sp[1], fy0, fy1, holes, 0.003)) wallPiece(f, r[0], r[1], r[2], r[3]);
         for (const h of holes) allHoles.push({ s: f.s, a0: h.a0, a1: h.a1, y0: h.y0, y1: h.y1 });
       }
     }
@@ -7250,10 +7627,12 @@
       industrial: [0x2e3338, 0x3c4a3c],
       house: [0xf1eee6, 0x3a4a5a, 0x2c2c2c],
     };
+    const MAKE = DRESS && DRESS.front && DRESS.door || null;      // a town shop's joinery: its door and what frames its glass
     const framePick = function (st) {
       // the grammar named its frame (a Seagram's bronze): every window takes it,
       // except a shop front, which is the shop's
       if (kitWinFrame != null && st !== "storefront" && st !== "shop") return kitWinFrame;
+      if (MAKE && st === "storefront") return MAKE.trim;
       const a = FRAMES[st] || (FO.STYLES[st] && FO.STYLES[st].frames) || FRAMES.curtain;
       return a[Math.min(a.length - 1, (h01b(0xf4a3) * a.length) | 0)];
     };
@@ -7292,7 +7671,12 @@
         if (CBZ.cityInteriorGlow) CBZ.cityInteriorGlow(bgroup, ox + x, y, oz + z, ww, hh, nrm, o);
       },
       lamp: function (x, y, z, bw, bh, bd, col) { lbox(x, y, z, bw, bh, bd, col, { mat: doorLampMat(col, 1.25), cast: false }); },
-      number: function (x, y, z, nrm, text, hh) { numWant.push([x, y, z, nrm, String(text), hh || 0.18]); },      // (hung when the front is finished: hangNumbers)
+      fix: fix,
+      rod: function (p, q, thick, col) { beam(p[0], p[1], p[2], q[0], q[1], q[2], thick, thick, q[0] === p[0] ? 1 : 0, q[0] === p[0] ? 0 : 1, col); },
+      loft: loft,
+      put: function (geo, col, x, y, z) { geo.translate(x, y, z); putList.push([geo, col]); },
+      solid: function (x0, x1, z0, z1, y0, y1) { const c = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, y0: y0, y1: y1, ref: null, noBreach: true }; CBZ.colliders.push(c); cols.push(c); },
+      number: function (x, y, z, nrm, text, hh, over) { numWant.push([x, y, z, nrm, String(text), hh || 0.18, over]); },      // (hung when the front is finished: hangNumbers)
       plat: function (x0, x1, z0, z1, top) {
         const p = { minX: ox + x0, maxX: ox + x1, minZ: oz + z0, maxZ: oz + z1, top: top };
         CBZ.platforms.push(p); plats.push(p);
@@ -7309,22 +7693,27 @@
     /* A SHOP'S PANES look into ITS room, from across the town: until he is near enough to see the real one (city/interiorlight.js
        THE VEIL). They used to have no painting, for the room behind them was real: but nobody had furnished it yet, and one
        looked through the whole front of a street into bare shells that filled up as one came. */
-    function shopRoom(f, t0, t1, y0, y1) {
+    function shopRoom(f, t0, t1, y0, y1, lobby) {
       const half = (f.horiz ? w : d) / 2 - WT, t = (t0 + t1) / 2, right = f.horiz ? f.out : -f.out;       // (the pane's own right hand, along the face)
-      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: h01b(0x9d2) * 10 };
+      return { sill: y0 - 0.14, over: FH - 0.24 - y1, deep: Math.max(4, Math.min(11, (f.horiz ? d : w) * 0.62)), left: half + right * t, right: half - right * t, look: opts.vacant ? 14 : lobby ? 15 : h01b(0x9d2) * 10 };
     }
+    const HALL = doorKind === "office" || doorKind === "lobby" && storeys >= 6 && !punched;      // the ground floor on the street is the building's entrance hall
     const residential = punched || doorKind === "townhouse" || doorKind === "house" || doorKind === "lobby";
     for (const op of openings) {
       const f = FACES[op.s];
       const S = FO.STYLES[op.style] || FO.STYLES.curtain;
-      if (op.role === "storefront" && op.y0 > 0.3) {
+      if (op.small) {                             // (a plain cased window in the wall)
+        const fc = MAKE ? MAKE.trim : framePick("house");
+        for (const sg of [0, 1]) { const a = sg ? op.t1 : op.t0 - 0.11; FO.box(E, f, a, a + 0.11, op.y0, op.y1, 0.002, 0.075, fc); }
+        FO.box(E, f, op.t0 - 0.15, op.t1 + 0.15, op.y1, op.y1 + 0.13, 0.002, 0.095, fc);
+      } else if (op.role === "storefront" && op.y0 > 0.3) {
         // the stall riser under a shop window: a framed panel and a sill cap
         // (the panel stops where the cap starts: they share a face, and the
         // 2 cm they overlapped by flickered between two colours from 6 m)
-        const fc = framePick("storefront");
+        const fc = MAKE ? MAKE.paint : framePick("storefront");
         FO.box(E, f, op.t0, op.t1, 0.03, op.y0 - 0.07, 0.005, 0.05, fc);
         if (op.t1 - op.t0 > 0.6) FO.box(E, f, op.t0 + 0.1, op.t1 - 0.1, 0.13, op.y0 - 0.15, 0.05, 0.075, shadeHex(fc, 1.3));
-        FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, WPAL.stone);
+        FO.box(E, f, op.t0 - 0.03, op.t1 + 0.03, op.y0 - 0.07, op.y0 + 0.005, 0.005, 0.1, MAKE ? MAKE.trim : WPAL.stone);
       }
       const tc = (op.t0 + op.t1) / 2, cy = (op.y0 + op.y1) / 2;
       const wx = ox + (f.horiz ? tc : f.out * f.halfN), wz = oz + (f.horiz ? f.out * f.halfN : tc);
@@ -7333,7 +7722,8 @@
       const warm = CBZ.hash01 ? (CBZ.hash01(wx, wz, 0x3a7 + op.k * 17) < (residential ? 0.72 : 0.28) ? 0.8 : 0.22) : 0.5;
       FO.window(E, f, op, S, Object.assign({ frame: framePick(op.style) }, WPAL), {
         sill: op.bare !== false, lintel: !!op.lintel, arch: !!op.arch, archCol: shadeHex(color, 0.88),
-        tint: tintIdx, kind: "clear", role: op.role || "", glow: opts.showroom && op.front ? null : op.front && op.k === 0 ? { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1) } : { lit: lit, warm: warm },
+        tint: tintIdx, kind: "clear", role: op.role || "", glow: opts.showroom && op.front ? null : op.front && op.k === 0 ? { lit: !opts.vacant, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1) }
+          : HALL && op.k === 0 && op.s === doorSide && op.y0 < 1.4 ? { lit: true, warm: 0.5, room: shopRoom(f, op.t0, op.t1, op.y0, op.y1, true) } : { lit: lit, warm: warm, office: !!opts.office },
       });
       if (op.civicBay && !op.civicBay.last && op.civicBay.pierW > 0.3 && !(op.k === 0 && f.s === doorSide && Math.abs(op.t1 + op.civicBay.pierW) < DOORHALF + 0.5)) {
         // an engaged pilaster on the pier between civic bays, standing on the wall
@@ -7347,6 +7737,12 @@
     if (late()) { yield; pace(true); }
     // ---- 5. THE STREET DOOR ----------------------------------------------------
     let doorFrontKit = null;
+    /* WHAT HANGS IN THE STREET DOOR. A shop's is glass in the shop front's own frame. The way into a tower, an office or a block
+       of flats is a pair of glass leaves in dark metal, or in what its grammar says (facadeDef.leaf: "timber" a panelled pair,
+       "bronze"). The steel leaf with a port and a kick plate is a service door, and hangs at the back. */
+    const SHOPFRAME = framePick("storefront"), WAYIN = (doorKind === "lobby" || doorKind === "office") ? (kitDressedDef && kitDressedDef.leaf) || "glass" : "";
+    const TIMBER = opts.doorWood != null ? opts.doorWood : [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020][(h01b(0x1d4) * 4) | 0];
+    const DOORFRAME = MAKE ? MAKE.trim : WAYIN === "timber" ? shadeHex(TIMBER, 0.8) : WAYIN === "bronze" ? 0x6a4c2c : WAYIN ? (kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : 0x2a2e33) : doorKind === "shop" ? SHOPFRAME : doorKind === "derelict" ? 0x2b2824 : shadeHex(color, 0.45);
     // a showroom's drive-in bay: the roll-up shutter wound up tight in its head
     // (0.22 m drop, leaving >=2.53 m clear drive-through height for SUVs/trucks)
     for (const bb of bays) {
@@ -7366,28 +7762,28 @@
       const f = FACES[sideDoor.s];
       const pt = FO.at(f, sideDoor.t, 0, 0, 0, 0, 0);
       const ld = { x: pt[0], z: pt[2], nx: localDoor.nx, nz: localDoor.nz };
-      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, glazed: true });
+      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, glazed: true, frame: SHOPFRAME });
       if (dr) doorRecs.push(dr);
       doorFrontKit = FO.door(E, f, { t: sideDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
-        "shop", { number: houseNo, frameCol: 0x24282d, stoneCol: WPAL.stone, light: false, numberOver: true });
+        "shop", { number: houseNo, frameCol: SHOPFRAME, stoneCol: WPAL.stone, light: false, numberOver: true });
     }
     if (backDoor) {
-      // the back door: a plain solid leaf in old paint, its frame, sill and step
+      // the back door: a pair of panelled leaves in old paint, their frame, sill and step
       const f = FACES[backDoor.s];
       const pt = FO.at(f, backDoor.t, 0, 0, 0, 0, 0);
       const ld = { x: pt[0], z: pt[2], nx: -localDoor.nx, nz: -localDoor.nz };
-      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, weathered: true });
+      const dr = makeDoorPanel(bgroup, ox, oz, ld, DOORW, { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, double: true, home: true, paint: 0x4d5550 });
       // it swings for a body in its doorway (a house door's rule), not for
       // the man posted inside it or a passer-by in the yard
       if (dr) { dr.back = true; dr.home = true; doorRecs.push(dr); }
       FO.door(E, f, { t: backDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
-        "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
+        BACK.kind || "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1, inside: !opts.house });
       backDoor.x = ld.x; backDoor.z = ld.z; backDoor.nx = ld.nx; backDoor.nz = ld.nz;
     }
     // Panel each solid stall riser directly below the real shop pane. The
     // timber / metal base and drip cap end at the piers. All four faces
     // share the shell's instanced trim, including in rotated town blocks.
-    if (shopBays.length) {
+    if (shopBays.length && !MAKE) {
       const f = FACES[doorSide], enamel = shadeHex(color, 0.48);
       const edge = h01b(0x721) < 0.44 ? 0xb99a66 : 0x768086;
       for (const bay of shopBays) {
@@ -7398,29 +7794,60 @@
         FO.box(E, f, a + 0.07, z - 0.07, 0.078, y - 0.122, 0.045, 0.068, shadeHex(enamel, 1.24));
       }
     }
+    for (const q of barnLeaves) {
+      const f = FACES[q.s], c = MAKE ? MAKE.paint : shadeHex(color, 0.6), tr = MAKE ? MAKE.trim : shadeHex(color, 0.4), nrm = f.horiz ? [0, f.out] : [f.out, 0];
+      for (const sg of [-1, 1]) {
+        const a = sg < 0 ? q.t0 - q.w - 0.03 : q.t1 + 0.03, b2 = a + q.w, n = Math.max(3, Math.round(q.w / 0.2)), pw = q.w / n, y0 = 0.16, y1 = q.y1 + 0.06;
+        const e0 = FO.at(f, a - 0.03, 0, 0.1, 0, 0, 0), e1 = FO.at(f, b2 + 0.03, 0, 0.14, 0, 0, 0);
+        fixRecs.push([Math.min(e0[0], e1[0]), Math.max(e0[0], e1[0]), y0, y1, Math.min(e0[2], e1[2]), Math.max(e0[2], e1[2])]);      // (no house number on a leaf)
+        for (let i = 0; i < n; i++) FO.box(E, f, a + i * pw + 0.005, a + (i + 1) * pw - 0.005, y0, y1, 0.02, 0.06, shadeHex(c, 0.92 + 0.16 * ((i * 3 + 1) % 4) / 3));
+        for (const y of [y0 + 0.12, y1 - 0.26]) FO.box(E, f, a + 0.03, b2 - 0.03, y, y + 0.14, 0.055, 0.085, tr);
+        const p = FO.at(f, a + 0.1, y0 + 0.28, 0.068, 0, 0, 0), r = FO.at(f, b2 - 0.1, y1 - 0.28, 0.068, 0, 0, 0);
+        if (sg > 0) beam(p[0], p[1], p[2], r[0], r[1], r[2], 0.12, 0.028, nrm[0], nrm[1], tr); else beam(p[0], r[1], p[2], r[0], p[1], r[2], 0.12, 0.028, nrm[0], nrm[1], tr);
+      }
+      FO.box(E, f, q.t0 - q.w - 0.1, q.t1 + q.w + 0.1, q.y1 + 0.08, q.y1 + 0.15, 0.004, 0.09, 0x2c2c2e);            // the rail they run on
+    }
     if (doorHole) {
       const f = FACES[doorSide];
       // every building has its street door; a derelict's is the old one, still
       // hung (the gang inside comes and goes through it)
       {
         const dr = makeDoorPanel(bgroup, ox, oz, localDoor, DOORW, {
-          recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop,
-          double: doorKind === "lobby" || doorKind === "office" || doorKind === "house" || doorKind === "townhouse",
-          glazed: doorKind === "office" || doorKind === "shop",
+          recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: leafTop, make: MAKE,
+          double: MAKE ? MAKE.kind !== "half" && MAKE.kind !== "plank" : doorKind === "lobby" || doorKind === "office" || doorKind === "house" || doorKind === "townhouse",
+          glazed: doorKind === "shop" || !!WAYIN && WAYIN !== "timber", frame: DOORFRAME, slim: !!WAYIN, timber: WAYIN === "timber" ? TIMBER : null,
           // a house: a pair of panelled leaves in a front-door paint
           home: doorKind === "house" || doorKind === "townhouse",
           paint: FO.DOOR_PAINTS ? FO.DOOR_PAINTS[(h01b(0x1d4) * FO.DOOR_PAINTS.length) | 0] : null,
           weathered: doorKind === "derelict" });
         if (dr) doorRecs.push(dr);
-        // (a shop's door is glass too)
-        if (cityRetail && doorKind === "shop" && CBZ.cityInteriorGlow) E.glow(f.horiz ? 0 : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : 0, DOORW / 1.04, (doorTop - 0.14) / 1.04,
-          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: true, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, -DOORW / 2, DOORW / 2, 0.14, doorTop) });
+        // (a glass door looks into the same room as the windows beside it)
+        if ((cityRetail && doorKind === "shop" || WAYIN && WAYIN !== "timber") && CBZ.cityInteriorGlow) E.glow(f.horiz ? DOORT : f.out * f.halfN, (0.14 + doorTop) / 2, f.horiz ? f.out * f.halfN : DOORT, DOORW / 1.04, (doorTop - 0.14) / 1.04,
+          f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, { lit: !opts.vacant, warm: h01b(0x3a7) < 0.28 ? 0.8 : 0.22, clear: true, inset: 0.32, room: shopRoom(f, DOORT - DOORW / 2, DOORT + DOORW / 2, 0.14, doorTop, doorKind !== "shop") });
       }
-      doorFrontKit = FO.door(E, f, { t: 0, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
+      // how high the canopy's rods may be tied back: to the wall under the windows over the door, by a hand's breadth, never to a pane
+      const rodTop = function (f) {
+        let y = 99;
+        for (const op of openings) if (op.s === f.s && op.y1 > doorTop + 0.6) for (const x of [DOORT - DOORW / 2 - 0.67, DOORT + DOORW / 2 + 0.67]) if (op.t0 < x + 0.1 && op.t1 > x - 0.1) y = Math.min(y, op.y0 - 0.2);
+        return y;
+      };
+      // two troughs beside the door, clear of the front's piers and plinths and of a drive-in: how far from the door's middle, 0 for nowhere
+      const troughAt = function (f) {
+        const near = function (t, half, c) { return Math.abs(t - DOORT - c) < half + 0.62 || Math.abs(t - DOORT + c) < half + 0.62; };
+        for (let c = DOORW / 2 + 1.5, end = Math.min((f.horiz ? w : d) / 2 - 1 - Math.abs(DOORT), DOORW / 2 + 3.4); c < end; c += 0.15) {
+          if (rollers.some((r) => r.s === f.s && near((r.t0 + r.t1) / 2, (r.t1 - r.t0) / 2, c))) continue;
+          if (!kitRecs.some((r) => {
+            const o = f.out * (f.horiz ? r[2] : r[0]) - f.halfN, deep = (f.horiz ? r[5] : r[3]) / 2;
+            return r[1] - r[4] / 2 < 1 && r[1] + r[4] / 2 > 0.15 && o + deep > 0.3 && o - deep < 0.9 && near(f.horiz ? r[0] : r[2], (f.horiz ? r[3] : r[5]) / 2, c);
+          })) return c;
+        }
+        return 0;
+      };
+      doorFrontKit = FO.door(E, f, { t: DOORT, w: DOORW, y: DOOR_SILL, top: doorTop, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         doorKind === "derelict" ? "house" : doorKind, {
-          number: doorKind === "derelict" ? null : houseNo,
-          frameCol: doorKind === "derelict" ? 0x2b2824 : (doorKind === "office" || doorKind === "shop" ? 0x24282d : shadeHex(color, 0.45)),
-          numberOver: doorKind === "shop",
+          number: doorKind === "derelict" ? null : houseNo, inside: !opts.house,
+          frameCol: DOORFRAME, rodTop: rodTop(f),
+          numberOver: doorKind === "shop", canopyCol: kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : undefined,
           stoneCol: WPAL.stone, cheekCol: shadeHex(color, 0.92),
           light: doorKind !== "derelict" && doorKind !== "shop",
           // a grammar that built its own doorcase and stoop keeps them
@@ -7428,25 +7855,25 @@
           step: !kitDoorDrawn || doorKind === "townhouse",   // a townhouse always gets its stoop
           lampSide: (h01b(0x1a3) < 0.5 ? 1 : -1),
           // (a deep portal has it on its pier, not in the shade behind that)
-          numberAt: kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : null,
-          canopy: opts.nameOver ? false : undefined,         // the host letters the wall over this door
+          numberAt: fine && fine.number ? fine.number : kitDressedDef && kitDressedDef.portal && storeys >= 2 && doorKind !== "shop" ? kitDressedDef.portal : kitNumber,
+          canopy: opts.nameOver || kitDressedDef && kitDressedDef.canopy === false ? false : undefined,         // the host letters the wall over this door
+          planters: (doorKind === "lobby" || doorKind === "office") && !opts.nameOver && !(kitDressedDef && (kitDressedDef.canopy === false || kitDressedDef.portal)) &&
+            !(opts.reach != null && opts.reach < 1.2) && h01b(0x5e1) < 0.6 ? troughAt(f) : 0,
         });
     }
     for (const roller of rollers) {
       // the shutter: a closed curtain of slats in the reveal, its guides, a
       // hood box over it, a floodlight and two bollards on the apron
       const f = FACES[roller.s], t0 = roller.t0, t1 = roller.t1, RH = roller.y1;
-      const SH = 0x7b8086, SDK = 0x5d6268;
+      const SH = 0x8b9096, SDK = 0x6d7278;
       // a shutter in its reveal sits back in the hole; a face-fixed one on the wall
       const oS0 = roller.face ? 0.0 : -0.26, oS1 = roller.face ? 0.06 : -0.2;
-      FO.box(E, f, t0, t1, 0.15, RH, oS0, oS1, SH);      // from the slab's top: never in its face
-      const nS = Math.max(6, Math.round(RH / 0.22));
-      for (let i = 1; i < nS; i++) { const y = RH * i / nS; FO.box(E, f, t0 + 0.02, t1 - 0.02, y - 0.012, y + 0.012, oS1, oS1 + 0.025, SDK); }
-      FO.box(E, f, t0, t0 + 0.1, 0.15, RH, oS1, roller.face ? 0.14 : -0.04, SDK);
-      FO.box(E, f, t1 - 0.1, t1, 0.15, RH, oS1, roller.face ? 0.14 : -0.04, SDK);
-      FO.box(E, f, t0 - 0.2, t1 + 0.2, RH, RH + 0.42, 0, 0.36, SDK);
-      for (const tb of [t0 - 0.45, t1 + 0.45]) FO.box(E, f, tb - 0.09, tb + 0.09, 0, 1.0, 0.25, 0.43, 0xe0b81e);
-      { const bl = FO.at(f, (t0 + t1) / 2, RH + 0.62, 0.2, 0.5, 0.12, 0.2); E.lamp(bl[0], bl[1], bl[2], bl[3], bl[4], bl[5], 0xfff0c8); }
+      FO.box(E, f, t0, t1, 0.15, RH, oS0, oS1 - 0.02, SH);      // from the slab's top: never in its face
+      const put = function (kind, t, y, n, o) { const q = FO.at(f, t, y, n, 0, 0, 0); E.fix(kind, q[0], q[1], q[2], f.horiz ? 0 : f.out, f.horiz ? f.out : 0, o); };
+      put("shutter", (t0 + t1) / 2, 0.15, oS1 - 0.02, { w: t1 - t0, h: RH - 0.15, tint: SH });
+      put("rollBox", (t0 + t1) / 2, RH, 0, { w: t1 - t0 + 0.4, tint: SDK });
+      for (const tb of [t0 - 0.45, t1 + 0.45]) put("bollard", tb, 0, 0.34);
+      put("wallpack", (t0 + t1) / 2, RH + 0.62, 0);
       if (roller.face) continue;                  // the wall behind it is the body
       const c0 = FO.at(f, (t0 + t1) / 2, RH / 2, (oS0 + oS1) / 2, t1 - t0, RH, 0.3);
       const c = { minX: ox + c0[0] - c0[3] / 2, maxX: ox + c0[0] + c0[3] / 2, minZ: oz + c0[2] - c0[5] / 2, maxZ: oz + c0[2] + c0[5] / 2, y0: 0, y1: RH, ref: null, noBreach: true };
@@ -7459,6 +7886,21 @@
     // rig's other end or two storeys off, out of its reach.
     for (const ex of exits) {
       const f = FACES[ex.s], fy = ex.k * FH, tc = (ex.t0 + ex.t1) / 2, W0 = ex.t1 - ex.t0;
+      if (ex.way) {
+        // the threshold, level with the floor inside; a leaf pair where it is a door
+        const top = ex.k ? fy + 0.004 : 0.144, sill = FO.at(f, tc, 0, -WT / 2, W0, 0, WT + 0.02);
+        lbox(sill[0], top - 0.06, sill[2], sill[3], 0.12, sill[5], 0xb8b2a6, { plat: true });
+        if (!ex.leaf) continue;
+        const lt = ex.h - 0.06, glass = ex.leaf === "glass";
+        FO.door(E, f, { t: tc, w: W0, y: fy + (ex.k ? 0.02 : DOOR_SILL), top: fy + ex.h, leafTop: fy + lt, leafW: W0 - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
+          "house", { step: false, light: false, number: null, frameCol: ex.col != null ? ex.col : 0x2f3336, stoneCol: WPAL.stone, own: true });
+        const pt = FO.at(f, tc, 0, 0, 0, 0, 0), n0 = bgroup.children.length;
+        const dr = makeDoorPanel(bgroup, ox, oz, { x: pt[0], z: pt[2], nx: f.horiz ? 0 : -f.out, nz: f.horiz ? -f.out : 0 }, W0,
+          { recess: FO.DOOR.LEAF_RECESS, y0: 0.155, y1: lt, double: W0 > 1.3, glazed: glass, home: !glass, paint: ex.col });
+        if (fy) for (let i = n0; i < bgroup.children.length; i++) bgroup.children[i].position.y += fy;
+        if (dr) { if (fy && dr.col) { dr.col.y0 += fy; dr.col.y1 += fy; } if (fy) dr.doorY = fy + 1.5; doorRecs.push(dr); }
+        continue;
+      }
       FO.door(E, f, { t: tc, w: W0, y: fy + 0.02, top: fy + DOORH, leafTop: fy + DOORH - 0.04, leafW: W0 - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
         "house", { step: false, light: false, number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone });
       const pt = FO.at(f, tc, 0, 0, 0, 0, 0);
@@ -7496,19 +7938,28 @@
     // colour (it was one fixed grey band on every building in the city), with
     // a metal coping that oversails both faces, and on the roof side the
     // membrane turned up the wall as base flashing with its termination bar.
-    const PARC = shadeHex(color, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
+    const PARC = shadeHex(shellHex, 0.94), FLASHC = 0x4d4a45, TBAR = 0x7c8084;
     // The +-z runs are FULL building width: they used to span only the slab,
     // which left a WT x WT notch out of the parapet at all four corners.
-    lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true });
-    lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
-    lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true });
-    lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true });
-    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
-    dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + 0.16, 0.1, WT + 0.16, TRIM);
-    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + 0.16, 0.1, slabD + 0.1, TRIM);
+    if (!(fine && fine.roofed)) {
+      lbox(0, rTop + pp / 2, d / 2 - WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });
+      lbox(w / 2 - WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true, skin: wallOpt.skin });
+      lbox(0, rTop + pp / 2, -d / 2 + WT / 2, w, pp, WT, PARC, { los: true, skin: wallOpt.skin });
+      lbox(-w / 2 + WT / 2, rTop + pp / 2, slabCz, WT, pp, slabD, PARC, { los: true, skin: wallOpt.skin });
+    }
+    // a house that wears its own grammar has its own foot, corners and eaves (and, pitched, no parapet to cope or flash)
+    const HOMELY = !!(dressedId && (HOUSE_STYLES[dressedId] || (TOWNHOUSE_STYLES[dressedId] && storeys <= 4)));
+    const PITCHED = fine ? !!fine.roofed : HOMELY && roofCrowned && !openRoof && !/^(adobe|desertmod|techhouse|terracevilla)$/.test(dressedId);
+    if (!PITCHED) {
+    // (opts.ownFace: the caller lays its own walls, corners, plinth and cornice over the shell: city/mansions.js)
+    const LIP = opts.ownFace ? 0.02 : 0.16;
+    dbox(0, rTop + pp + 0.05, d / 2 - WT / 2, w + LIP, 0.1, WT + LIP, TRIM);
+    dbox(w / 2 - WT / 2, rTop + pp + 0.05, slabCz, WT + LIP, 0.1, slabD + LIP - 0.06, TRIM);
+    dbox(0, rTop + pp + 0.05, -d / 2 + WT / 2, w + LIP, 0.1, WT + LIP, TRIM);
+    dbox(-w / 2 + WT / 2, rTop + pp + 0.05, slabCz, WT + LIP, 0.1, slabD + LIP - 0.06, TRIM);
+    }
     // base flashing + termination bar on the four inner faces that meet the membrane
-    {
+    if (!PITCHED) {
       const FH_UP = 0.3, T = 0.025;
       const iz = d / 2 - WT - T / 2, ix = w / 2 - WT - T / 2;
       for (const e of [1, -1]) {
@@ -7557,35 +8008,30 @@
     // (MASONRY skips this band: its base is a real grade plinth + water table +
     // the textured veneer, all emitted by bldMasonryDress/veneerBand, and a flat
     // painted plinth on top of them would just z-fight the brick.)
-    if (!opts.garageGround && !(MASONRY && CBZ.bldMasonryDress)) {
+    if (!opts.garageGround && !HOMELY && !fine && !opts.ownFace && !(MASONRY && CBZ.bldMasonryDress)) {
       for (const f of FACES) {
         if (f.s === doorSide) continue;
         if (rollers.some(function (ro) { return ro.s === f.s; })) continue;
         let top = 0.66;
         for (const op of openings) if (op.s === f.s && op.k === 0) top = Math.min(top, op.y0 - 0.12);
         if (top < 0.2) continue;
-        // from the wall face out (never sunk into it), corner to corner (and
-        // round a back door: nobody steps over a plinth to get out)
+        // from the wall face out (never sunk into it), closed at the corners (its ends in the next one's own face, not 5 cm out, where
+        // half the grammars have their skin: the two in one plane threw that skin off the wall), and
+        // open round a back door: nobody steps over a plinth to get out
         if (backDoor && backDoor.s === f.s) {
-          FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
-          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
-        } else FO.box({ dbox: dbox }, f, -f.span / 2 - 0.05, f.span / 2 + 0.05, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, -f.span / 2 - 0.07, backDoor.t - DOORW / 2, 0, top, 0, 0.07, BASE);
+          FO.box({ dbox: dbox }, f, backDoor.t + DOORW / 2, f.span / 2 + 0.07, 0, top, 0, 0.07, BASE);
+        } else FO.box({ dbox: dbox }, f, -f.span / 2 - 0.07, f.span / 2 + 0.07, 0, top, 0, 0.07, BASE);
       }
     }
     if (masonryTrim) {
       // corner PILASTERS tying the floors to the parapet line (masonry only)
       for (const sxp of [-1, 1]) for (const szp of [-1, 1])
         dbox(sxp * (w / 2 - 0.02), (rTop + pp) / 2, szp * (d / 2 - 0.02), 0.5, rTop + pp, 0.5, PIL);
-    } else if (MASONRY) {
-      // masonry corners are QUOINED (alternating long/short corner stones) by
-      // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
-    } else {
-      // glass tower: a HAIRLINE corner reveal (a thin pinstripe, not a cage
-      // post) so the curtain-wall edge still catches light without framing the
-      // building. 0.1×0.1 vs the old 0.5×0.5 — ~96% less corner geometry volume.
-      for (const sxp of [-1, 1]) for (const szp of [-1, 1])
-        dbox(sxp * (w / 2 + 0.01), (rTop + pp) / 2, szp * (d / 2 + 0.01), 0.1, rTop + pp, 0.1, MULL);
+    } else if (OWNFRONT) {
+      // a town front turns its own corners
     }
+    // (A bare shell's walls meet at the corner. A dark hairline post stood there, ground to parapet, and read as a slit in the wall.)
 
     if (late()) { yield; pace(true); }
     // ===== TRIPARTITE MASSING + ROOFLINE GRAMMAR (reference SkyscraperGenerator)
@@ -7597,7 +8043,7 @@
     // untouched. Deterministic per lot via CBZ.hash01(ox,oz,salt) — never rng(),
     // never a shared-stream draw. Skips the bespoke flagship (garageGround).
     let crownRect = null;   // building-local footprint of the setback crown (roof plant keeps off it)
-    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround) {
+    if ((CBZ.CONFIG ? CBZ.CONFIG.BUILDING_MASSING_V2 !== false : true) && !opts.garageGround && !fine && !opts.ownFace) {
       const h01 = (salt) => CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.4;
       // a projecting horizontal belt wrapping a centred rectangle at world height y.
       const beltAt = (cx0, cz0, bw, bd, y, proj, th, c) => {
@@ -7608,21 +8054,23 @@
         dbox(cx0 + bhw + proj / 2, y, cz0, proj, th, bd + 2 * proj, c);   // +x
       };
       const belt = (y, proj, th, c) => beltAt(0, 0, w, d, y, proj, th, c);
+      // (A front out of the facade kit has its own courses and its own cornice: these are the bare shell's. Both together were a
+      //  dark belt across a gothic hall's window heads and a second cornice through every deco pier.)
       // ---- BASE: a two-step belt cornice capping the podium (storeys >= 3) ----
-      if (storeys >= 3) {
+      if (storeys >= 3 && !OWNFRONT && !dressedKit) {
         const baseFloors = storeys >= 8 ? 2 : 1;
         const by = baseFloors * FH;
         belt(by - 0.03, 0.16, 0.30, BASE);        // deep lower course
         belt(by + 0.15, 0.10, 0.12, TRIM);        // upper lip
       }
       // ---- SHAFT: projecting string courses every N floors (storeys >= 4) ----
-      if (storeys >= 4) {
+      if (storeys >= 4 && !dressedKit) {
         const every = 3 + ((h01(0x57c) * 3) | 0);           // 3..5 floors apart
         const startF = storeys >= 8 ? 2 : 1;
         for (let L = startF + every; L < storeys; L += every) belt(L * FH - 0.02, 0.09, 0.16, TRIM);
       }
       // ---- MAIN ROOFLINE: a two-step projecting cornice under the parapet ----
-      if (storeys >= 2) {
+      if (storeys >= 2 && !OWNFRONT && !dressedKit) {
         belt(rTop - 0.06, 0.14, 0.22, TRIM);
         belt(rTop + 0.12, 0.22, 0.14, shadeHex(color, 0.80));
       }
@@ -7727,7 +8175,7 @@
       if (doorHole) holes.push({ s: doorSide, t0: doorHole.t0, t1: doorHole.t1, y0: 0, y1: doorTop });
       for (const ro of rollers) if (!ro.face) holes.push({ s: ro.s, t0: ro.t0, t1: ro.t1, y0: 0, y1: ro.y1 });
       // (the fire escape's doors are walked through: a grammar's sill or band across one goes)
-      for (const ex of exits) holes.push({ s: ex.s, t0: ex.t0, t1: ex.t1, y0: ex.k * FH - 0.05, y1: ex.k * FH + DOORH, reach: 0.4 });
+      for (const ex of exits) holes.push({ s: ex.s, t0: ex.t0, t1: ex.t1, y0: ex.k * FH - 0.05, y1: ex.k * FH + (ex.h || DOORH), reach: ex.way ? 0 : 0.4 });
       // THE DRIVE-IN BAYS ARE HOLES TOO. They were never in this list, so a
       // grammar's ground storey (brick's dark storefront "glass", its water
       // table and spandrel panels; stone's plinth ring and sills) was laid
@@ -7738,7 +8186,8 @@
       for (const bb of bays) holes.push({ s: bb.s, t0: bb.t0, t1: bb.t1, y0: -1, y1: bb.y1, reach: 1.2 });
       // the back door is walked through: a water table or plinth the grammar
       // ran across it goes as well (reach)
-      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
+      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 1.2 });
+      for (const f of kitLate) f(holes);
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
          dormer, a gable's attic window) is a box in the glass colour with nothing
@@ -7755,16 +8204,17 @@
       }
       for (const r of kitRecs) dbox(r[0], r[1], r[2], r[3], r[4], r[5], r[6]);
       kitRecs.length = 0;
+      if (fine) fine.finish(openings, { front: doorHole ? { s: doorSide, t0: doorHole.t0, t1: doorHole.t1, y1: doorTop } : null, back: backDoor ? { s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y1: DOORH } : null });
       if (kitTint) {
         const leafHex = kitTint[0], railHex = kitTint[1];
         for (let i = 0; i < doorRecs.length; i++) {
           const r = doorRecs[i];
           if (r.back) continue;                   // a back door keeps its own old paint
-          for (const lf of [r.leaf, r.leaf2]) if (lf && leafHex != null && !r.glazed) {
+          for (const lf of [r.leaf, r.leaf2]) if (lf && leafHex != null && !r.painted) {
             if (!lf.userData.tinted) { lf.material = lf.material.clone(); lf.userData.tinted = true; }
             lf.material.color.setHex(leafHex);
           }
-          for (const rl of [r.rails, r.rails2]) if (rl && railHex != null) {
+          for (const rl of [r.rails, r.rails2]) if (rl && railHex != null && !r.painted) {
             if (!rl.userData.tinted) { rl.material = rl.material.clone(); rl.userData.tinted = true; }
             rl.material.color.setHex(railHex);
           }
@@ -7792,7 +8242,7 @@
       // lives on skin.hex and is forwarded to metro.js BUILT HLOD separately).
       wallColor: gradeHex(color), masonry: MASONRY ? (MPAL ? MPAL.id : true) : null,
       isHouse: !!(opts.house || (dressedId && HOUSE_STYLES[dressedId])),
-      roofKind: dressedId && HOUSE_STYLES[dressedId] ? (dressedId === "adobe" || dressedId === "desertmod" || dressedId === "techhouse" || dressedId === "terracevilla" ? "flat" : (dressedId === "ranch" || dressedId === "manor" || dressedId === "spanish" || dressedId === "plantation" ? "hip" : "gable")) : (dressedId === "victorian" ? "mansard" : "flat"),
+      roofKind: dressedId && (opts.house || HOUSE_STYLES[dressedId]) && CBZ.cityHouse ? CBZ.cityHouse.roofOf(dressedId, ox, oz) : (dressedId === "victorian" ? "mansard" : "flat"),
       skin,                                          // the visible wall skin per face (CBZ.citySkin)   // the FINAL wall colour/colourway (masonry overrides the caller's), so exterior dressers match the shell
       boarded: !!opts.boarded, office: !!opts.office, parapetH: pp, roofCrown: crownRect, roofCrowned, openRoof, crownBoxes: crownBoxesOut, colliders: cols, platforms: plats, windows, losMeshes, doors: doorRecs,
       // interiors furnish through this: their swatches are their own (o.raw), not the shell's grade
@@ -7812,17 +8262,20 @@
       dressStyle: dressedId,                         // the grammar actually worn (null = bare shell)
       kitSign: kitSign,                              // the grammar's sign panel {s, y, h, w, proj} (building-local)
       fePlan: fePlan,                                // the fire escape this shell was built for (its face, landings, doors), or null
+      ways: exits.filter((e) => e.way),
       kitFlankSigns: kitFlankSigns,                  // [{s, y, h, w, proj}] name bands on side walls (building-local), or null
       openFront: !!opts.showroom,                    // (its cars stand behind clear glass from any distance: no painted room in it, city/interiorlight.js)
-      shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent (signAwning hangs an awning over each)
+      shopBays: shopBays.length ? shopBays : null,   // a shop front's glazed bays on the door face, [t0, t1, y0, y1] in the face's tangent
+      // all the glass there is beside the street door, the same way, from left to right (signAwning hangs an awning over each)
+      frontGlass: openings.filter(function (op) { return op.s === doorSide && op.k === 0 && op.y0 < 1.9 && op.y1 > 1.6; }).map(function (op) { return [op.t0, op.t1, op.y0, op.y1]; }).sort(function (a, b) { return a[0] - b[0]; }),
       rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
       // face + its INWARD normal (like localDoor), its face and t; or null
-      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
+      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t, room: BACK.room || null } : null,
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
-      openings: openings, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
+      openings: openings, holes: allHoles, bays: bays, doorKind: doorKind, doorKit: doorFrontKit, houseNumber: doorKind === "derelict" ? null : houseNo,
       facadePattern: Object.assign(FO.pattern(w, d, FH, storeys, openings), { tint: tintIdx }),
       // the shell's own surfaces (structure + the window and door modules),
       // building-local [x0,x1,y0,y1,z0,z1]: planes a later dresser must not
@@ -7889,7 +8342,8 @@
        lbox's 21 MB). Their one reader, flushDeco, ran above; fixedPlanes
        holds its own copy when it was asked for. */
     if (numWant.length) hangNumbers();
-    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0;
+    if (opts.watched && CBZ.cctvSeats) built.camSeats = CBZ.cctvSeats({ lists: [structBoxes, veneerRecs, roundRecs, trimLocal, decoFixed, fixRecs], w: w, d: d, top: storeys * FH + pp, shared: opts.party, door: doorSide, fascia: !!opts.nameOver && !kitSign });
+    structBoxes.length = 0; veneerRecs.length = 0; roundRecs.length = 0; trimLocal.length = 0; decoFixed.length = 0; fixRecs.length = 0;
     return built;
   }
   // The connected island district reuses the exact same enterable shell and
@@ -8282,11 +8736,12 @@
   CBZ.cityFitCounter = fitCounter;
 
   // doorway world position + the inward normal, given the door side
-  function doorInfo(ox, oz, w, d, side) {
-    if (side === 0) return { x: ox, z: oz - d / 2, nx: 0, nz: 1 };
-    if (side === 1) return { x: ox, z: oz + d / 2, nx: 0, nz: -1 };
-    if (side === 2) return { x: ox - w / 2, z: oz, nx: 1, nz: 0 };
-    return { x: ox + w / 2, z: oz, nx: -1, nz: 0 };
+  function doorInfo(ox, oz, w, d, side, t) {
+    t = t || 0;
+    if (side === 0) return { x: ox + t, z: oz - d / 2, nx: 0, nz: 1 };
+    if (side === 1) return { x: ox + t, z: oz + d / 2, nx: 0, nz: -1 };
+    if (side === 2) return { x: ox - w / 2, z: oz + t, nx: 1, nz: 0 };
+    return { x: ox + w / 2, z: oz + t, nx: -1, nz: 0 };
   }
 
   // ---- REUSABLE INTERIOR ROOM-KIT ----------------------------------------
@@ -9062,26 +9517,7 @@
         //  the whole "dining room" of a 23 m hall. city/fitout_trades.js lays
         //  out the diner for real: booths down both walls, tables in the
         //  middle, the kitchen line behind the counter, the restrooms.)
-        // a glowing back-lit MENU BOARD above the counter (diner classic)
-        // THREE LIGHTBOX PANELS HUNG ON THE BACK WALL behind the counter, each
-        // a dark frame, a warm backlit face, a photo of the food and the price
-        // lines as dark bars (no invented words). It was one 0.9 m slab of
-        // orange glow standing free 1.4 m in front of the back wall, over the
-        // clerk's head, its width flipping with the door side.
-        // (2026-12-05: hung ABOVE the kitchen hood, whose canopy runs 2.02 to
-        //  2.55 off the back wall; at 2.35 the hood hid them. A low storey
-        //  keeps the old height.)
-        {
-          const FOOD = [0xb5572a, 0xd9a441, 0x8e3b24];
-          const my = (FHl - 0.25 - 0.45 >= 2.6 + 0.4) ? Math.min(3.15, FHl - 0.7) : 2.35, dy = my - 2.35;
-          for (let i = -1; i <= 1; i++) {
-            const la = i * 1.3;
-            backWallBox(la, 2.35 + dy, 1.2, 0.78, 0.05, 0x1c1e22);                                               // frame
-            backWallBox(la, 2.35 + dy, 1.12, 0.7, 0.056, 0xfff0d6, { emissive: 0xfff0d6, ei: 0.55, cast: false });  // lit face
-            backWallBox(la - 0.28, 2.43 + dy, 0.44, 0.34, 0.06, FOOD[i + 1], { emissive: FOOD[i + 1], ei: 0.35, cast: false });   // the photo
-            for (let r = 0; r < 4; r++) backWallBox(la + 0.26, 2.58 + dy - r * 0.13, 0.44, 0.035, 0.06, 0x2a2018);             // price lines
-          }
-        }
+        // (the diner's lit boards went the same way: city/fitout_rooms.js lightbox. A chowder house and a corner store are "food" too.)
         break;
       }
       // (bank, cityhall, courthouse, federal, cityannex, postoffice, dmv,
@@ -9093,210 +9529,8 @@
       //  boxes for PO boxes, rope posts as sticks, a detector arch of three
       //  boxes, shelves of coloured cubes, coats and boots as boxes on a
       //  locker slab and a square brass pole.)
-      case "gym": {
-        // WEIGHT BENCHES, built like them: two A-frame legs, a padded top at
-        // 0.43, an upright rack at the head with a loaded barbell on its hooks.
-        // They were a floating 16 cm pad with two 34 cm grey cubes beside it.
-        const IRON = 0x2a2d31, CHROME = 0xb9bec4;
-        for (let i = 0; i < 2; i++) for (const side of [-1, 1]) {
-          const p = pt(5.4 + i * 3.0, side * (halfTan - 1.8), 0.9);
-          if (!p) continue;
-          for (const e of [-0.48, 0.48]) {
-            decor(off(p, 0, e), 0.02, 0.4, 0.04, 0.05, IRON);                // foot bar
-            decor(off(p, 0, e), 0.2, 0.05, 0.36, 0.05, IRON);                // leg
-          }
-          decor(p, 0.395, 0.1, 0.03, 1.0, IRON);                             // spine
-          decor(p, 0.45, 0.3, 0.08, 1.15, 0x1f2124);                         // pad -> 0.49
-          for (const t of [-0.5, 0.5]) {
-            decor(off(p, t, 0.62), 0.55, 0.05, 1.1, 0.05, IRON);             // rack post
-            decor(off(p, t, 0.58), 1.02, 0.05, 0.03, 0.08, IRON);            // J-hook
-          }
-          decor(off(p, 0, 0.6), 1.05, 1.9, 0.03, 0.03, CHROME);              // the bar
-          for (const t of [-1, 1]) {
-            decor(off(p, t * 0.78, 0.6), 1.05, 0.04, 0.45, 0.45, 0x16181b);  // 20 kg plate
-            decor(off(p, t * 0.72, 0.6), 1.05, 0.03, 0.3, 0.3, 0x16181b);    // 10 kg plate
-            decor(off(p, t * 0.83, 0.6), 1.05, 0.03, 0.07, 0.07, CHROME);    // collar
-          }
-        }
-        // THE DUMBBELL RACK against the side wall: a two-tier steel frame with
-        // pairs of hex dumbbells (handle + two heads) in size order. It was a
-        // 1 m block with five grey bricks on it, its long side flipping with
-        // the door side.
-        const dr = pt(2 * halfIn - 3.4, halfTan - 1.6, 0.7);
-        if (dr) {
-          for (const e of [-1.15, 1.15]) {
-            decor(off(dr, 0, e), 0.4, 0.5, 0.8, 0.05, IRON);                 // end frame
-          }
-          for (let tier = 0; tier < 2; tier++) {
-            const y = 0.42 + tier * 0.36, tl = tier ? 0.08 : -0.08;
-            decor(off(dr, tl, 0), y, 0.3, 0.025, 2.3, IRON);                 // tray
-            for (let k = 0; k < 5; k++) {
-              const hd = 0.07 + (tier * 5 + k) * 0.006;                      // heads grow down the rack
-              const e = -0.9 + k * 0.45;
-              for (const pr of [-0.09, 0.09]) {
-                const q = off(dr, tl, e + pr);
-                decor(q, y + 0.0125 + hd / 2, 0.16, 0.025, 0.025, CHROME);   // handle
-                for (const hh of [-1, 1]) decor(off(q, hh * 0.1, 0), y + 0.0125 + hd / 2, 0.05, hd, hd, 0x1c1d20);
-              }
-            }
-          }
-        }
-        // (DELETED: a mirror slab and three rubber mats that never showed: the
-        //  mirror's wall gate never passed and the mats were drawn under the
-        //  slab. fitout_work.js hangs the real mirror and lays the real mats.)
-        break;
-      }
-      case "clothing":
-      case "barber": {
-        if (kind === "clothing") {
-          // (DELETED: two "rounders" whose garments were six coloured slabs
-          //  standing on the floor round a post, and wall shelves of painted
-          //  "folded stacks" that never placed. clothingstore.js hangs the real
-          //  garments on real rails.)
-          // (The deco entrance mannequins are CUT — space doctrine: the walk-in
-          //  store (clothingstore.js) stands REAL buyable mannequins across the
-          //  entrance, and the deco pair just crowded the same floor.)
-        } else {
-          /* A BARBERSHOP, NOT TWO CHAIRS IN A HALL. It was a barber chair on
-             each side wall of a 20 m floor and nothing else. A barbershop is
-             a row of stations down one wall (each its chair facing its own
-             mirror over a counter with the tools on it), the basin at the
-             end of the row, and the waiting chairs down the other wall where
-             you sit and watch until it is your turn. The products for sale
-             stand past the waiting row (city/storegoods.js), the till at the
-             back. (The mirrors over the stations are fitout_work.js's, hung
-             at these same depths: CBZ.cityBarberStations.) */
-          const wallIn = halfTan - (b.wt != null ? b.wt : 0.4);
-          const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
-          const BLK = 0x1f2124, CHR = 0x8a8f97, LEATHER = 0x6b1f1f, CAB = 0xe9e6df;
-          let last = -1;
-          for (const dIn of ST) {
-            // (a station needs the floor behind its chair, for the barber: one stood with its back to the lift)
-            if (!pt(dIn, -(wallIn - 1.3), 0.6) || !pt(dIn, -(wallIn - 2.3), 0.5)) continue;
-            // the station: a cabinet with drawers against the wall, its top,
-            // the tools on it (clippers, a spray bottle, the jar of combs, a
-            // dryer in its holster)
-            const c = pt(dIn, -(wallIn - 0.25), 0.05);
-            if (!c) continue;
-            decor(c, 0.42, 0.44, 0.84, 1.2, CAB);
-            decor(off(c, 0, 0), 0.86, 0.48, 0.04, 1.26, BLK);
-            for (let i = 0; i < 3; i++) decor(off(c, 0.225, -0.4 + i * 0.4), 0.55, 0.01, 0.22, 0.34, 0xd6d2c8);
-            decor(off(c, 0.06, -0.35), 0.92, 0.08, 0.08, 0.14, BLK);                  // clippers
-            decor(off(c, 0.06, -0.1), 0.96, 0.07, 0.16, 0.07, 0x3f8fd0);              // the spray bottle
-            decor(off(c, 0.04, 0.18), 0.97, 0.1, 0.18, 0.1, 0x2f8fb8);                // the jar of combs
-            decor(off(c, 0.04, 0.42), 0.95, 0.12, 0.14, 0.2, 0x2a2d31);               // the dryer
-            // the chair, facing its mirror (the sitter faces -tangent)
-            const p = pt(dIn, -(wallIn - 1.3), 0.6);
-            if (!p) continue;
-            const bface = Math.atan2(-tx, -tz);
-            decor(p, 0.03, 0.70, 0.06, 0.70, 0x32363d);                            // floor plate
-            decor(p, 0.24, 0.20, 0.36, 0.20, CHR);                                 // the hydraulic column
-            decor(p, 0.42, 0.62, 0.10, 0.62, 0x32363d);                            // seat frame
-            decor(p, 0.465, 0.58, 0.05, 0.58, LEATHER);                            // the cushion -> 0.49
-            decor(off(p, 0.34), 0.86, 0.12, 0.74, 0.58, LEATHER);                  // the high back -> 1.23
-            decor(off(p, 0.36), 1.3, 0.1, 0.16, 0.3, LEATHER);                     // the headrest
-            for (const a2 of [-1, 1]) decor(off(p, 0, a2 * 0.29), 0.60, 0.56, 0.10, 0.06, CHR);   // the arms
-            decor(off(p, -0.42), 0.2, 0.08, 0.04, 0.44, CHR);                      // the footrest
-            decor(off(p, -0.34), 0.11, 0.04, 0.2, 0.04, CHR);
-            seatP(p, bface, "chair", 0.49);
-            last = dIn;
-          }
-          // the shampoo basin at the end of the row: a cabinet, the bowl with
-          // its neck rest, the mixer tap; the reclining chair in front of it,
-          // its back to the basin
-          if (last > 0) {
-            const bIn = last + 1.8, c = pt(bIn, -(wallIn - 0.3), 0.05);
-            if (c) {
-              decor(c, 0.42, 0.56, 0.84, 0.9, BLK);
-              decor(off(c, 0.02, 0), 0.88, 0.5, 0.08, 0.66, 0xf2f2ee);
-              decor(off(c, 0.06, 0), 0.9, 0.36, 0.05, 0.46, 0x9aa6ac);             // the bowl, seen from above
-              decor(off(c, -0.22, 0), 1.0, 0.06, 0.16, 0.06, CHR);                 // the tap
-              const ch = pt(bIn, -(wallIn - 1.15), 0.5);
-              if (ch) {
-                decor(ch, 0.24, 0.6, 0.48, 0.6, BLK);
-                decor(ch, 0.5, 0.56, 0.06, 0.6, LEATHER);
-                decor(off(ch, -0.32), 0.82, 0.1, 0.5, 0.56, LEATHER);              // the back, toward the basin
-                seatP(ch, Math.atan2(tx, tz), "chair", 0.53);
-              }
-            }
-          }
-          // the waiting row down the other wall, facing the chairs, and a low
-          // table of magazines at its end; a coat stand by the door
-          for (let i = 0; i < 4; i++) {
-            const p = pt(2.6 + i * 0.62, wallIn - 0.34, 0.25);
-            if (!p) continue;
-            if (!kitP("chair", p, Math.atan2(-tx, -tz), { tone: { frame: 0x2a2d31, seat: 0x3a3e46 } })) {
-              decor(p, 0.42, 0.46, 0.06, 0.46, 0x3a3e46); decor(off(p, 0.2), 0.72, 0.06, 0.5, 0.44, 0x3a3e46);
-              for (const e of [-0.19, 0.19]) for (const f2 of [-0.19, 0.19]) decor(off(p, e, f2), 0.2, 0.03, 0.4, 0.03, 0x2a2d31);
-              seatP(p, Math.atan2(-tx, -tz), "chair", 0.45);
-            }
-          }
-          { const t = pt(2.6 + 4 * 0.62 + 0.3, wallIn - 0.38, 0.2);
-            if (t) {
-              decor(t, 0.44, 0.5, 0.04, 0.5, 0x6b4a2a);
-              for (const e of [-0.2, 0.2]) for (const f2 of [-0.2, 0.2]) decor(off(t, e, f2), 0.21, 0.03, 0.42, 0.03, 0x4a3220);
-              for (let i = 0; i < 3; i++) decor(off(t, -0.08 + i * 0.07, -0.1 + i * 0.09), 0.465 + i * 0.008, 0.21, 0.008, 0.28, [0xc0392b, 0x2f5fa8, 0xe8c23a][i]);
-            } }
-        }
-        break;
-      }
-      case "pharmacy": {
-        /* THE DISPENSARY. A chemist's is a shop floor of aisles (city/
-           storegoods.js) with the pharmacy at the back: the counter you
-           collect at, and behind the pharmacist the dispensary's shelving,
-           cartons of medicine in their rows, the locked cabinet and the
-           medicines fridge, a green cross lit over it all. Prescription
-           medicine is never on the shop floor: it stands behind the counter. */
-        const back = 2 * halfIn - (b.wt != null ? b.wt : 0.4) - 0.2;
-        const CART = [0xf2f2ee, 0xd8e6f2, 0xe6f2e6, 0xf2e6d8, 0xc9dcef];
-        let units = 0;
-        for (let k = -1; k <= 1; k++) {
-          const lat = k * 1.05, p = pt(back, lat, 0.05);
-          if (!p) continue;
-          units++;
-          // the unit: a back panel, two sides, a top; the shelves between
-          decor(off(p, 0, 0.165), 1.1, 1.0, 2.2, 0.03, 0xe4e6e8);
-          for (const e of [-0.49, 0.49]) decor(off(p, e, 0), 1.1, 0.02, 2.2, 0.36, 0xd4d8dc);
-          decor(p, 2.21, 1.0, 0.03, 0.36, 0xd4d8dc);
-          for (let r = 0; r < 5; r++) {
-            const y = 0.18 + r * 0.42;
-            decor(off(p, 0, -0.02), y, 0.96, 0.025, 0.34, 0xc9cdd2);               // the shelf
-            // cartons standing in a row, their widths and colours varied
-            let x = -0.44;
-            for (let n = 0; n < 7 && x < 0.42; n++) {
-              const cw2 = 0.07 + (((k + 9) * 7 + r * 3 + n * 5) % 4) * 0.025, ch2 = 0.12 + (((k + 9) * 3 + n) % 3) * 0.04;
-              decor(off(p, x + cw2 / 2, -0.06), y + 0.0125 + ch2 / 2, cw2 - 0.01, ch2, 0.16, CART[((k + 9) + r + n) % CART.length]);
-              x += cw2 + 0.015;
-            }
-          }
-        }
-        // the locked cabinet and the medicines fridge, at the ends of the run
-        for (const s of [-1, 1]) {
-          const p = pt(back - (s < 0 ? 0.07 : 0.12), s * 2.15, 0.05);
-          if (!p) continue;
-          if (s < 0) {
-            decor(p, 0.95, 0.9, 1.9, 0.5, 0x7b828a); decor(off(p, 0, -0.26), 0.95, 0.84, 1.8, 0.02, 0x8b9299);
-            decor(off(p, 0.3, -0.28), 1.2, 0.09, 0.13, 0.02, 0x1c1e22); glow(off(p, 0.3, -0.29), 1.25, 0.05, 0.02, 0.01, 0xd04040, 0.8);
-          } else {
-            decor(p, 0.95, 0.7, 1.9, 0.6, 0xe9ecee); decor(off(p, 0, -0.31), 1.0, 0.6, 1.3, 0.02, 0xa9c8d8);
-            for (let i = 0; i < 4; i++) decor(off(p, 0, -0.05), 0.45 + i * 0.3, 0.6, 0.012, 0.5, 0xc9ced4);
-          }
-        }
-        // the green cross, lit, over the dispensary
-        { const p = pt(back + 0.12, 0, 0.0);
-          if (p && FHl > 2.9) {
-            const cy = Math.min(FHl - 0.5, 2.65);
-            glow(p, cy, 0.5, 0.16, 0.06, 0x2fbf6a, 0.9); glow(p, cy, 0.16, 0.5, 0.06, 0x2fbf6a, 0.9);
-          } }
-        // the waiting chairs for a prescription, by the counter's end
-        for (let i = 0; i < 3; i++) {
-          const p = pt(2 * halfIn - 4.5 + i * 0.62, -(halfTan - (b.wt != null ? b.wt : 0.4) - 0.36), 0.25);
-          if (!p) continue;
-          if (!kitP("chair", p, Math.atan2(tx, tz), {})) { decor(p, 0.42, 0.46, 0.06, 0.46, 0x3a5a4a); seatP(p, Math.atan2(tx, tz), "chair", 0.45); }
-        }
-        void units;
-        break;
-      }
+      // (gym, barber, pharmacy, hospital: DELETED. The benches, the barber's stations, the dispensary and the ward beds are
+      //  built with the rest of their rooms, city/fitout_trades.js and city/fitout_rooms.js.)
       case "drugs": {
         // trap house: a beat couch, a low table with baggies, stash shelves
         const cp = pt(2 * halfIn - 4.0, halfTan - 1.7, 0.9);
@@ -9353,28 +9587,6 @@
         //  never passed its gate, and wall racks of painted cubes that never
         //  placed. The racks and their stock are city/storegoods.js; the tool
         //  pegboard is fitout_work.js's shopPegboard.)
-        break;
-      }
-      case "hospital": {
-        // reception + two beds with curtains + a supply shelf
-        for (let i = 0; i < 2; i++) {
-          const p = pt(5.6 + i * 3.2, -(halfTan - 1.9), 0.9);
-          if (!p) continue;
-          // WARD BEDS through the kit, in the clinic tone (pale frame + white
-          // linen, the palette this room already used). yaw points at the
-          // PILLOW, and the bedP fallback below already declares the head at
-          // +IN, so the yaw is +IN and a sleeper's head lands where it always
-          // did. Mattress top 0.55 against the old block's hand-typed 0.53 —
-          // 2 cm, and now it is a number the piece DECLARES off the box it
-          // drew rather than one retyped into a call that had drifted off it.
-          if (!kitP("bed", p, Math.atan2(inx, inz), { len: 2.0, wide: 1.0, tone: "clinic" })) {
-            decor(p, 0.45, 1.0, 0.16, 2.0, 0xe8e8ee);          // bed
-            decor(p, 0.75, 1.0, 0.25, 0.5, 0xbfd8e6);          // pillow end
-            bedP(p, inx, inz, 2.0, 0.53);                      // SLEEP anchor (lie axis = IN)
-          }
-        }
-        // (a "curtain" slab and a supply shelf of painted cubes used to follow;
-        //  neither ever passed its wall gate. The pharmacy bays are storegoods.js.)
         break;
       }
       case "gas": {
@@ -9584,14 +9796,6 @@
     if (b && b.registerPos && lot && lot.building) lot.building.registerPos = b.registerPos;
   }
   CBZ.cityFurnishInterior = function (b, kind, door) { furnishInterior(b, kind, door); };
-  // a barbershop's stations down its -tangent wall: the depths (metres in from
-  // the door wall) where each chair faces its mirror. The fit-out hangs the
-  // mirrors at the same depths (city/fitout_work.js shopBarberMirrors).
-  CBZ.cityBarberStations = function (halfIn) {
-    const out = [], end = 2 * halfIn - 6.2;
-    for (let d = 3.2; d <= end + 1e-6 && out.length < 6; d += 1.75) out.push(d);
-    return out;
-  };
 
   /* THE LISTED HOME ON A TOWER'S TOP STOREY IS A FLAT ON THAT FLOOR, not the
      whole 27 m plate. The storey is a corridor of flats like the ones under
@@ -9901,118 +10105,18 @@
       const lob = dressFloorWith(b, baseY, "lobby", { flavor: "residential" });
       if (lob) return;
     }
-    return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY, idx); });
+    return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY); });
   }
-  function furnishApartmentFloorBody(b, baseY, idx) {
-    const W = b.w, D = b.d, Y = baseY || 0;
-    const lvl = floorIdx(b, baseY);
-    idx = idx | 0;
-    // INTERIORS INTENTIONALITY: one building is ONE design. The plan/palette
-    // key stops rotating per storey — every floor of a tower repeats the SAME
-    // flat exactly (the sanctioned monotony); variety lives BETWEEN buildings
-    // via a per-building hash. And a slice of towers is simply VACANT: every
-    // under-floor an intentionally empty, lit shell — clean floor, windows,
-    // light, nothing else — instead of a scatter pretending to be a home.
-    // (The listed top-floor HOME and pool floors are dressed elsewhere and
-    // keep their tier program.) Seed-stable; flag-off restores idx rotation.
-    const doctrine = CBZ.CONFIG.INTERIORS_INTENTIONAL_V1 !== false && CBZ.hash01;
-    const vacant = doctrine && CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34;
-    if (doctrine) idx = (CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A98) * 4) | 0;
-    function put(x, y, z, w, h, d, color, pad) {
-      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, pad, lvl)) { b.lbox(x, Y + y, z, w, h, d, color, { cast: false }); return true; }
-      return false;
-    }
-    const LINEN = [0x6b7da0, 0x7a6f8c, 0x5a6f9a, 0x6f8a7a];
-    const SOFA = [0x8a5a2b, 0x55606e, 0x6b4a3a, 0x4a5a6b];
-    const linen = LINEN[idx & 3], sofa = SOFA[(idx + 1) & 3];
-
-    const k = roomKit(b, baseY);
-    // emissive CEILING fixture so the flat reads lit (one rare emissive piece),
-    // FLUSH with the slab underside: walked into, the fit-out's plaster
-    // ceiling covers it and its own fittings light the rooms (it used to hang
-    // 13 cm under that ceiling as a glowing plank).
+  /* A plate the flats' program has no hall for: its stair, a landing, and the
+     flat or two the stair leaves, drawn when you come near (fitout_plans.js
+     "flat"). One building in three of them stands empty. */
+  function furnishApartmentFloorBody(b, baseY) {
+    const Y = baseY || 0, k = roomKit(b, baseY), lv = Math.round(Y / (b.FH || FH));
+    // what the street sees of it until then: a light against the slab
     b.lbox((k.xLo + k.xHi) / 2, Y + (b.FH || FH) - 0.205, 0, 1.8, 0.01, 0.5, 0xffd9a0, { emissive: 0xffd9a0, ei: 0.4, cast: false });
-    // tinted hardwood FLOOR slab over the solid plate (-x stair strip stays open).
-    b.lbox((k.xLo + k.xHi) / 2, Y + 0.02, 0, Math.max(1, k.xHi - k.xLo), 0.04, k.zHi - k.zLo, 0x33373f, { cast: false });
-    // VACANT building: the shell above (light + finished floor) IS the design.
-    if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, Math.round(Y / (b.FH || FH))) : null,
-      { vacant: !!vacant, idx: idx, door: b.localDoor });
-    if (vacant) return;
-
-    // ---- PROGRAMMED FLAT (only when the plate is big enough to zone) ----------
-    // 1 vertical + 1 horizontal partition split the solid half into: entry/hall
-    // by the door, a living room facing the facade glass, a kitchen+small dining
-    // strip across the back (+z), an enclosed bedroom in the back +x corner, and a
-    // small bath nook beside it. Doorways keep every room reachable (≥1.6u gaps).
-    if (k.xHi - k.xLo >= 10 && k.zHi - k.zLo >= 10) {
-      const midX = k.xLo + (k.xHi - k.xLo) * 0.46;   // vertical split: living (left) | private wing (right)
-      const midZ = (idx & 1) ? k.zLo + (k.zHi - k.zLo) * 0.58 : k.zLo + (k.zHi - k.zLo) * 0.42;  // horizontal split rotates by idx
-      // bedroom corner rotates by idx so stacked flats don't read cloned
-      const bedTop = (idx & 2) === 0;
-      const bedZ0 = bedTop ? k.zLo : midZ, bedZ1 = bedTop ? midZ : k.zHi;
-      const bathZ0 = bedTop ? midZ : k.zLo, bathZ1 = bedTop ? k.zHi : midZ;
-      // VERTICAL partition (along Z) at midX, doorway into the private wing
-      k.wallZ(midX, k.zLo, k.zHi, (bedZ0 + bedZ1) / 2, 1.7);
-      // split the private wing into bedroom + bath where the two meet (it stood across the
-      // middle of the bedroom, and its end in the middle of that doorway: two slots of
-      // 0.77 m, and half the floor, or the stair of a tower, behind them)
-      k.wallX(midZ, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
-      // LIVING fills the left (facade) band; KITCHEN+DINING share the back strip
-      const livR = { x0: k.xLo, x1: midX - 0.3, z0: k.zLo + 0.3, z1: midZ - 0.3 };
-      const dinR = { x0: k.xLo, x1: midX - 0.3, z0: midZ + 0.3, z1: k.zHi };
-      const bedR = { x0: midX + 0.3, x1: k.xHi, z0: bedZ0 + 0.3, z1: bedZ1 - 0.3 };
-      const bathR = { x0: midX + 0.3, x1: k.xHi, z0: bathZ0 + 0.3, z1: bathZ1 - 0.3 };
-      // INTERIOR_ROOMPLAN: the two rooms that are ROOMS (as opposed to a
-      // counter run and a tiled nook) go through the layout planner, which is
-      // also what finally gives a flat's sofa and bed real propuse cushions.
-      // Seeded off the building only, so every storey of one tower plans the
-      // identical flat — the monotony this function already enforces.
-      // `idx` is already the per-BUILDING palette key under the intentionality
-      // doctrine, so it picks the plan's tone too: one coherent palette per
-      // tower, four towers apart, and not one new colour bucket.
-      const ftone = ["warm", "cool", "exec", "clinic"][idx & 3];
-      const livPlan = planSet(b, Y, livR, "lounge", { x: midX, z: (livR.z0 + livR.z1) / 2 }, ftone);
-      if (livPlan) planMediaWall(b, Y, livR, livPlan);
-      else setLiving(k, livR, sofa);
-      setKitchen(k, dinR);
-      if (!planSet(b, Y, bedR, "bedroom", { x: midX, z: (bedR.z0 + bedR.z1) / 2 }, ftone)) setBedroom(k, bedR, linen);
-      if (bathR.z1 - bathR.z0 >= 2.2) setBath(k, bathR);
-      if (CBZ.fitoutSiteOf) {
-        const fs = CBZ.fitoutSiteOf(b), fk = fs && fs.floors[Math.round(Y / (b.FH || FH))];
-        if (fk && fk.info) fk.info.zones = { liv: livR, din: dinR, bed: bedR, bath: bathR, midX: midX, midZ: midZ };
-      }
-      return;
-    }
-
-    // ---- OPEN-PLAN FALLBACK (tiny plates) — the original studio dressing -------
-    // PROPS_PURPOSE: bed enlarged (lie axis 1.3→2.2) + registered sleepable.
-    const abx = b.ox != null ? b.ox : 0, abz = b.oz != null ? b.oz : 0;
-    const bx = W / 2 - 2.0, bz = -D / 2 + 2.6;
-    // KIT BED, yaw PI so the pillow end is the -z end the old boxes used.
-    if (!kitPiece(k, "bed", bx, bz, Math.PI, { len: 2.2, wide: 1.8, tone: { linen: linen } }, 1.1)) {
-      if (put(bx, 0.35, bz, 1.9, 0.4, 2.2, 0x4a4036, 1.1)) {
-        if (put(bx, 0.62, bz, 1.8, 0.2, 2.1, linen, 1.1) && CBZ.propRegisterBed)
-          CBZ.propRegisterBed(abx + bx, Y, abz + bz, 0, -1, 2.1, Y + 0.72, "bed", null);   // head at the -z pillow end
-        put(bx, 0.8, bz - 0.75, 1.74, 0.2, 0.5, 0xe8e8ee, 1.1);
-      }
-    }
-    const kw = Math.min(W * 0.32, 3.6), kz = D / 2 - 1.6;
-    if (put(W / 2 - 2.6, 0.5, kz, kw, 1.0, 0.9, 0x55606e, 1.0))
-      put(W / 2 - 2.6, 1.06, kz, kw + 0.1, 0.08, 1.0, 0xe6e8ee, 1.0);
-    put(1.2, RUG_Y, 0.2, 3.0, RUG_H, 2.4, 0x4a3f55, 1.6);
-    // KIT SOFA (back at +z → the sitters look -z, unchanged) and a KIT coffee
-    // table at the real 0.40 instead of a 0.46-topped slab.
-    if (!kitPiece(k, "sofa", 1.2, 1.0, Math.PI, { len: 2.2, tone: { cloth: sofa } }, 1.2)) {
-      if (put(1.2, 0.42, 1.0, 2.2, 0.55, 0.9, sofa, 1.2)) {
-        put(1.2, 0.85, 1.35, 2.2, 0.5, 0.22, sofa, 1.2);
-        if (CBZ.propRegisterSeat) for (const sx of [-0.65, 0.65])          // couch back at +z → faces -z
-          CBZ.propRegisterSeat(abx + 1.2 + sx, Y, abz + 1.0, Math.PI, "sofa", null);
-      }
-    }
-    if (!kitPiece(k, "coffee", 1.2, -0.5, 0, { len: 1.1, deep: 0.7 }, 0.9))
-      put(1.2, 0.3, -0.5, 1.1, 0.32, 0.7, 0x6b4a2a, 0.9);
-    if (put(W / 2 - 1.2, 0.7, -0.6, 0.12, 1.4, 0.12, 0x2a2f37, 0.7))
-      put(W / 2 - 1.2, 1.5, -0.6, 0.42, 0.3, 0.42, 0xffe6b0, 0.7);
+    if (!CBZ.fitoutDeclare) return;
+    CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, lv) : null, { vacant: CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34 });
+    if (CBZ.fitoutSmallDoors) CBZ.fitoutSmallDoors(b, lv, Y);
   }
   // the island annex (city/expansion.js) builds shells through cityMakeBuilding
   // but has no dresser of its own — this is its furnishing hook.
@@ -10319,7 +10423,7 @@
     let v = null;
     try {
       const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle";
-      v = CBZ.cityBuildPlayerCarVisual(style, model && model.color);
+      v = CBZ.cityBuildPlayerCarVisual(style, model && model.color, null, model);
     } catch (e) { v = null; }
     if (!v) return false;
     v.rotation.y = rotY || 0;
@@ -10385,12 +10489,13 @@
   }
   function showroomFloorBody(b, kind, door, baseY, startIdx) {
     const cars = (CBZ.cityEcon && Array.isArray(CBZ.cityEcon.CARS) && CBZ.cityEcon.CARS.length) ? CBZ.cityEcon.CARS : null;
-    // The center pad at Premium Autos in Gang City. Claim one exotic per
-    // dealer, including cars already queued before the world is populated.
-    // Westhaven has its own lineup out front (frontier/carlots.js).
-    const featured = cars && kind === "carlot" && !CBZ.FRONTIER && !baseY && !startIdx &&
-      cars.find(m => m.single && m.body === "coupe" && m.value >= 1000000 &&
-        CBZ.cityEcon.free(m) && !indoorCarQueue.some(r => r && r.model === m));
+    // LIMITED EDITIONS on a dealer's ground floor in Gang City (Westhaven has its
+    // own lineup out front, frontier/carlots.js). Nobody stands on two floors: one
+    // that is queued already counts as sold. The first pad: the next coupe from a
+    // million up. The second: the dearest one left. The third, where there is room
+    // for more than three: the newest one under a million.
+    const left = cars && kind === "carlot" && !CBZ.FRONTIER && !baseY && !startIdx ? (ok) => cars.filter((m) => m.single && ok(m) && CBZ.cityEcon.free(m) && !indoorCarQueue.some((r) => r && r.model === m)) : null;
+    const limited = (pad) => !left ? null : pad === 0 ? left((m) => m.body === "coupe" && m.value >= 1e6)[0] : pad === 1 ? left((m) => m.value >= 1e6).sort((a, b) => b.value - a.value)[0] : pad === 2 && MAXPF > 3 ? left((m) => m.value < 1e6).pop() : null;
     const W = b.w, D = b.d, Y = baseY || 0;
     const inx = door.nx, inz = door.nz;
     const yaw = Math.atan2(-inx, -inz);             // "face the glass front" base yaw
@@ -10426,13 +10531,16 @@
     // cab either: the taxi is left out of the line-up.
     const DP = (kind === "carlot" && groundFloor && CBZ.shopPlans && CBZ.shopPlans.dealer) ? CBZ.shopPlans.dealer(b, door) : null;
     if (DP) {
-      const stock = cars ? cars.filter(function (m) { return !/\b(cab|taxi)\b/i.test(String((m && m.name) || "")); }) : null;
+      // nor a cargo van among them. Premium Autos in the city shows what its name says, the dearest first: the ordinary ones stand on its forecourt.
+      const floor = cars ? cars.filter(function (m) { return m && !m.single && m.body !== "van" && !/\b(cab|taxi)\b/i.test(String(m.name || "")); }) : null;
+      const dear = floor && !CBZ.FRONTIER ? floor.filter(function (m) { return m.value >= 60000; }).sort(function (p, q) { return q.value - p.value; }) : null;
+      const stock = dear && dear.length > 3 ? dear : floor;
       for (let i = 0; i < DP.spots.length && placed < MAXPF; i++) {
         const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
-        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });
-        const use = (!placed && featured) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
+        b.lbox(lx, Y + 0.16, lz, 3.7, 0.04, 3.7, 0xb4b9bf, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.6, 0.015, 3.6, PADC, { cast: false, plat: true });   // the dark top inside its bright rim
+        const use = limited(placed) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
         const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
         if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
         idx++; placed++;
@@ -10447,12 +10555,12 @@
         const lz = rows > 1 ? (zLo + r * dzc) : (zLo + zHi) * 0.5;
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, groundFloor ? 1.8 : 1.4)) continue;   // skip stair/door aisle
         // Flush low-profile turntable pad (4 cm) so real drivable tyres roll smoothly off it
-        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });   // subtle chrome rim
+        b.lbox(lx, Y + 0.16, lz, 3.7, 0.04, 3.7, 0xb4b9bf, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.6, 0.015, 3.6, PADC, { cast: false, plat: true });   // the dark top inside its bright rim
         // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
         const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);
-        const use = (!placed && featured) || model || pickCarModel(0xe88a3c);
+        const use = limited(placed) || model || pickCarModel(0xe88a3c);
         // Queue a REAL drivable vehicle (materialized by vehicles.js into CBZ.cityCars)
         // instead of baking static un-takable scenery geometry into the shell.
         const rec = queueIndoorCar(b, {
@@ -10792,7 +10900,9 @@
     if (pendingGlass.length) buildGlassPools();
     if (pendingTrim.length) buildTrimPools();
     if (pendingMasonry.length) buildMasonryPools();
+    if (CBZ.houseSkin) CBZ.houseSkin.flush();
     if (CBZ.facadeNumbersFlush) CBZ.facadeNumbersFlush();
+    if (CBZ.wallFix) CBZ.wallFix.flush();
   };
   // the module lists a streamed job writes to (freed with it)
   if (CBZ.streamBus) {
@@ -10894,9 +11004,9 @@
     const occupied = city.lots.concat(city.annex && city.annex.lots || []);
     const metros=(CBZ.metroCities || []).concat(CBZ.metroCountryside || []);
     const specs = [
-      ["Ivory Ridge Mansion","greekrev",0xf4efe1,24,16,2,4200000,"18 North Ridge Drive"],
-      ["Foxglove Hall","manor",0xb48b73,20,16,3,3650000,"62 Foxglove Lane"],
-      ["Villa Solana","romanvilla",0xe5c697,22,18,2,2950000,"27 Sunset Terrace"],
+      ["Ivory Ridge Mansion","greekrev",0xf4efe1,24,16,2,4200000,"18 North Ridge Drive",{garden:"formal"}],
+      ["Foxglove Hall","manor",0xb48b73,20,16,3,3650000,"62 Foxglove Lane",{garden:"yew",walls:"brick"}],
+      ["Villa Solana","romanvilla",0xe5c697,22,18,2,2950000,"27 Sunset Terrace",{garden:"south",design:"belvedere",stucco:0xd3a868}],
       ["Royale Casino","casino",0xcc9a37,18,16,2,0,"310 Bay Road"],
       ["Crown Bank","bank",0x487fd7,16,14,2,0,"84 Valley Parkway"],
       ["Royale Casino","casino",0xcc9a37,18,16,2,0,"711 Ridge Road"],
@@ -10906,14 +11016,14 @@
     // homes share a single pass over the streets, including on a phone.
     const existing = specs.length;
     if (CBZ.cityEstate) specs.push(
-      ["Glasswater House","terracevilla",0xe2e5e0,23,17,2,4800000,"15 Glasswater Lane"],
-      ["Villa Alba","spanish",0xe7c591,21,15,2,3350000,"91 Alba Drive"],
-      ["Copper Falls","terracevilla",0xb3aca1,20,16,3,6200000,"72 Copper Falls Road"],
-      ["Hawthorn Court","queenanne",0x71889a,19,15,3,3900000,"12 Hawthorn Court"],
-      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent"],
-      ["Slate House","terracevilla",0x71828d,22,15,2,4050000,"58 Slate Heights"],
-      ["Linden Hall","greekrev",0xeee4cd,21,17,2,3850000,"8 Linden Terrace"],
-      ["The Overlook","terracevilla",0xe4dfd4,24,17,3,6950000,"40 Overlook Drive"]
+      ["Glasswater House","terracevilla",0xe2e5e0,23,17,2,4800000,"15 Glasswater Lane",{garden:"modern",design:"pavilion"}],
+      ["Villa Alba","spanish",0xe7c591,21,15,2,3350000,"91 Alba Drive",{garden:"south"}],
+      ["Copper Falls","terracevilla",0xb3aca1,20,16,3,6200000,"72 Copper Falls Road",{garden:"modern",design:"prairie",fh:3.4}],
+      ["Hawthorn Court","grandvictorian",0x71889a,19,15,3,3900000,"12 Hawthorn Court",{garden:"cottage",design:"queenanne"}],
+      ["The Cypresses","romanvilla",0xeac691,23,16,2,4300000,"31 Cypress Crescent",{garden:"south",design:"palladian",reach:5,porch:5.6}],
+      ["Slate House","terracevilla",0x71828d,22,15,2,4050000,"58 Slate Heights",{garden:"modern",design:"barns"}],
+      ["Linden Hall","georgian",0xeee4cd,21,17,2,3850000,"8 Linden Terrace",{garden:"formal",design:"georgian",reach:2.4}],
+      ["The Overlook","terracevilla",0xe4dfd4,24,17,3,6950000,"40 Overlook Drive",{garden:"modern",design:"terraces",reach:4.6,fh:3.4}]
     );
     let nextStreet=0, attempts=0;
     // Reserve the entire garden against a flat street. The lot normal points
@@ -11017,12 +11127,12 @@
             return {cx,cz,w,d,bw,bd,side,y:yLot,nx,nz,verge,streetFront:true};
           }
           const yard=CBZ.houseLot.plan({cx,cz,w,d,nx,nz,want:{w:width,d:depth},
-            minW:width,minD:depth,front:10,rear:8,garageW:6});
+            minW:width,minD:depth,front:10,rear:8,garageW:6,tier:"rich",estate:true});
           return {cx,cz,w,d,yard,side,y:yLot};
         }
       }
     }
-    const place = function ([name,style,color,w,d,st,price,address],i) {
+    const place = function ([name,style,color,w,d,st,price,address,look],i) {      // look: what the grammar is told (city/facades/), its garden (city/estates.js)
       let lot=estateSite(w,d,price ? (i>=existing?{extra:true}:null) : {commercial:true,minDist:210});
       if (!price && !lot) for (let radius=210; radius<=1050 && !lot; radius+=32) {
         for (let k=0;k<36;k++) {
@@ -11050,11 +11160,12 @@
       if (yard) { w=yard.w; d=yard.d; }
       else if (lot.bw && lot.bd) { w=lot.bw; d=lot.bd; }
       const door=doorInfo(x,z,w,d,side);
-      const dress={style:price?style:style==="bank"?"stone":"artdeco"};
+      const dress={style:price?style:style==="bank"?"stone":"artdeco",towerSide:yard&&yard.garage?(yard.driveAt>0?1:-1):undefined,...look},      // (its tower and the long porch stand away from the garage)
+        fh=look?look.fh||(st>2?3.3:3.6):null;
       // Keep the kitchen or dining room connected to the garden, as in town.
-      const backDoor=price && CBZ.cityHouse?.backDoor?.(w,d,st,side,x,z,null,{cx:lot.cx,cz:lot.cz,wealth:1});
+      const backDoor=price && CBZ.cityHouse?.backDoor?.(w,d,st,side,x,z,fh,{cx:lot.cx,cz:lot.cz,wealth:1});
       const b=CBZ.cityMakeBuilding(city.root,x,z,w,d,st,price?color:0xd4cabc,side,
-        {facade:"office",dress,stairs:price?false:undefined,retail:!price,house:!!price,backDoor});
+        {facade:"office",dress,fh:fh||undefined,stairs:price?false:undefined,retail:!price,house:!!price,backDoor});
       if (!b) return;
       lot.building=b;
       b.name=name; b.side=side; b.sign=color;
@@ -11063,9 +11174,10 @@
         lot.wealth=1;
         b.home={id:lot.outskirtsId,name,price,tier:5,listed:true,owned:false,door:b.door,
           floorY:0,beds:4,sqft:Math.round(w*d*st*10.76),blurb:name+" · Private estate with "+st+" furnished floors."};
-        if (style==="terracevilla") CBZ.cityEstate.dress(b,"mansion");
         if (CBZ.cityHouse) CBZ.cityHouse.furnish(b,lot);
-        CBZ.houseLot.dress(city.root,{...yard,verge,y:lot.y!=null?lot.y:0.03,storeys:st,wealth:1,tier:"rich",lot});
+        const land={...yard,verge,y:lot.y!=null?lot.y:0.03,storeys:st,wealth:1,tier:"rich",lot,estate:!!CBZ.cityEstate.grounds,style:"wall"};
+        CBZ.houseLot.dress(city.root,land);
+        if (land.estate) CBZ.cityEstate.grounds(city.root,land,b,look);
         city.homeLots.push(lot);
       } else {
         lot.chain=style==="casino" ? "royale" : "crown";
@@ -11124,6 +11236,7 @@
       occupied.push(lot); city.lots.push(lot);
     };
     for (let i = 0; i < specs.length; i++) { yield; place(specs[i], i); }
+    if (CBZ.mansions && CBZ.mansions.city) yield* CBZ.mansions.place(city, CBZ.mansions.city);       // (houses of several blocks on their own land: city/mansion_designs.js)
   });
 
   // (a build that can stop, config.js CBZ.steps: at every parcel)
@@ -11206,6 +11319,11 @@
       const def = CBZ.facadeDef ? CBZ.facadeDef(id) : null;
       if (!def || storeys < (def.minStoreys || 0) || storeys > (def.maxStoreys || Infinity)) return null;
       return { style: id };
+    }
+    // a house of flats has no shop under it: facades/walkup.js, in the street's own colour (the projects' tall slabs stay slabs)
+    function flatsDress(lot, storeys) {
+      const d = streetDress(lot, storeys, false), def = CBZ.facadeDef && CBZ.facadeDef("walkup");
+      return d && def && storeys >= def.minStoreys && storeys <= def.maxStoreys && (d.style === "brick" || d.style === "stone" || d.style === "brutalist" && storeys <= 5) ? { style: "walkup" } : d;
     }
     function streetWall(lot) { return pick2(streetStyle(lot).walls, lot); }
     // the street's build line, deep enough for its facades (streetSetbackFor)
@@ -11457,7 +11575,7 @@
       else if (!isLux && !forcedTier) {
         // the plan's trade (flats and the motel find no trade of that name
         // and fall through to the residences)
-        shop = shopOfKind(use);
+        shop = shopOfKind(use) || (CBZ.cityVenues ? CBZ.cityVenues.shopOf(use) : null);
       }
 
       if (shop) {
@@ -11470,6 +11588,12 @@
         // two dense district kinds. Interior stamps gate through
         // clearFloorPoint, which keeps them off the stair core.
         const dk = districtKind(lot);
+        if (shop.venue) {                                  // (city/venues.js; it holds a residence's parcel: one draw, as that made)
+          rng();
+          yield* CBZ.cityVenues.raise({ root: root, city: city, lots: null, district: lot.district }, { kind: shop.venue, lot: lot, x: lot.cx, z: lot.cz, w: w, d: d, side: side, storeys: P && P.storeys > 0 ? P.storeys : 0, reach: setback, houseNumber: addrNum });
+          placed.push(lot);
+          continue;
+        }
         if (dk === "core" || dk === "commercial") rng();   // the old height roll (RNG order preserved)
         const driveIn = !!(shop.gas || shop.carlot || shop.chop || shop.showroom);
         let baseShopSt = (driveIn && dk !== "core" && dk !== "commercial") ? shop.storeys
@@ -11508,17 +11632,20 @@
         // (city/facades/commercial.js), the trade's colour on its brand wall.
         const shopDress = porticoLive ? false
           : (shop.kind === "bank" || shop.kind === "security") ? ({ style: "stone" })
+          : shop.kind === "hospital" || shop.kind === "transit" ? { style: shop.kind }
           : (driveIn && shopStoreys <= 2) ? (shop.carlot ? { style: "showroom", accent: shop.sign } : shop.chop ? { style: "garage", accent: shop.sign } : false)
           : (streetDress(lot, shopStoreys, true) || false);
         // THE FIRE HOUSE stands its engines on a storey an engine fits
         // under (4.6 m) behind two engine doors (makeBuilding: apparatusBays)
         const engines = shop.kind === "firestation";
+        // (a grammar with a street floor of its own hangs its own canopy and glass: city/facades/bigbuildings.js)
+        const ownFront = !porticoLive && !!(shopDress && CBZ.facadeDef && (CBZ.facadeDef(shopDress.style) || 0).ownFront);
         const shopOpts = {
           showroom: driveIn && !engines,
           apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
-          retail: !!shop.retail, facade: specialFacade, district: dk,
+          retail: !!shop.retail && !ownFront, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
-          storefront: !porticoLive, nameOver: !porticoLive, houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
+          storefront: !porticoLive && !ownFront, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
         };
         standBack(shopStoreys, shopOpts);
         shopOpts.reach = setback;
@@ -11543,6 +11670,8 @@
           placed.push(lot);
           continue;
         }
+        // (a way out the back, where the shop's floor leads to one: city/shopplans.js)
+        if (CBZ.shopPlans && !civicSpec && !porticoLive) shopOpts.backDoor = function (q) { return CBZ.shopPlans.rear(shop.kind, q); };
         const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, shopStoreys, color, side, shopOpts);
         if (!porticoLive) signAwning(b, side, w, d, shop.sign, shop.name, shop.kind);
         // Counter toward the back, vendor behind it. The back wall is also
@@ -11577,7 +11706,7 @@
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
         // else, so no brown counter box and no eager dresser here.
-        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlanLift) ? CBZ.civicRoomPlanLift(b, shop.kind, shopStoreys) : null;
         if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
         const planBox = (roomPlan || gunPlan || civPlan || ownPlan || {}).counterBox || null;
         if (planBox) ({ ccx, ccz, cw, cd } = planBox);
@@ -11947,7 +12076,7 @@
            sight (core/citystream.js). The shell never drew from the city rng,
            so every later lot gets exactly the draws it always did. Listed
            homes (the property ladder) are always built. */
-        standBack(storeys, { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false });
+        standBack(storeys, { district: dk, facade: "office", dress: flatsDress(lot, storeys) || false });
         const HS = CBZ.slice;
         /* A HOUSE STREET'S HOME IS A HOUSE ON A LOT (city/house_yard.js).
            Northpoint and Crownhill wear house grammars, and every one of their
@@ -11994,7 +12123,7 @@
             const bb = makeBuilding(root, hl ? hl.x : lotRef.cx, hl ? hl.z : lotRef.cz, wC, dC, stC, colC, sideC,
               hl ? { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, stairs: houseK ? false : undefined,
                      backDoor: houseK?.backDoor?.(wC,dC,stC,sideC,hl.x,hl.z,null,lotRef), houseNumber: lotRef.address ? lotRef.address.num : undefined }
-                 : { district: dkC, facade: "office", dress: streetDress(lotRef, stC, false) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined, party: partyC });
+                 : { district: dkC, facade: "office", dress: flatsDress(lotRef, stC) || false, reach: sbC, houseNumber: lotRef.address ? lotRef.address.num : undefined, party: partyC });
             const topY2 = (stC - 1) * FH;
             const pool2 = (!houseK && tierC.tier >= 4 && stC >= 3) ? Math.max(1, Math.min(stC - 2, stC - 2)) : -1;
             const hbx = hl ? hl.x : lotRef.cx, hbz = hl ? hl.z : lotRef.cz;
@@ -12050,7 +12179,7 @@
         // parcel after the loop instead.
         if (!listed && (!P || use === "motel") && CBZ.cityMotelClaim && CBZ.cityMotelClaim(city, null, lot, storeys * FH)) { placed.push(lot); continue; }
         const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, storeys, color, side,
-          { district: dk, facade: "office", dress: streetDress(lot, storeys, false) || false, reach: setback, houseNumber: addrNum, party: party });
+          { district: dk, facade: "office", dress: flatsDress(lot, storeys) || false, reach: setback, houseNumber: addrNum, party: party });
         // THE HOME lives on the TOP floor — home.floorY below — which is where
         // the Zillow tour / safehouse elevator actually lands.
         const topY = (storeys - 1) * FH;
@@ -12197,85 +12326,27 @@
     city.jewelryLot = jewelryLot;    // the smash-and-grab lot (city/jewelry.js stands the glass cases here)
   });
 
-  // pick black or white text for the best contrast against a sign colour
-  function readableText(hex) {
-    const r = (hex >> 16) & 255, g = (hex >> 8) & 255, b = hex & 255;
-    const lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255;
-    return lum > 0.55 ? "#15181d" : "#ffffff";
+  /* COLOURS A SIGN SHOP AND AN AWNING MAKER STOCK. A trade's colour is a bright mark for the map; paint, vinyl and canvas are not:
+     the same hue at a given lightness, its strength held down. */
+  function tone(hex, light, sat) {
+    const r = (hex >> 16 & 255) / 255, g = (hex >> 8 & 255) / 255, b = (hex & 255) / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), c = mx - mn;
+    const l0 = (mx + mn) / 2, s0 = c < 0.02 ? 0 : c / (1 - Math.abs(2 * l0 - 1) || 1), s = Math.min(s0, sat);
+    let h = 0; if (c >= 0.02) h = mx === r ? ((g - b) / c + 6) % 6 : mx === g ? (b - r) / c + 2 : (r - g) / c + 4;
+    const C = (1 - Math.abs(2 * light - 1)) * s, X = C * (1 - Math.abs(h % 2 - 1)), m = light - C / 2;
+    const q = h < 1 ? [C, X, 0] : h < 2 ? [X, C, 0] : h < 3 ? [0, C, X] : h < 4 ? [0, X, C] : h < 5 ? [X, 0, C] : [C, 0, X];
+    return Math.round((q[0] + m) * 255) << 16 | Math.round((q[1] + m) * 255) << 8 | Math.round((q[2] + m) * 255);
   }
-  // PAINTED FACADE SIGN: bold, high-contrast backlit signboard readable from
-  // across the avenue day and night. Dark rich slate/charcoal backing with
-  // bright trade-accent frame & glowing bold lettering so signs never wash out.
-  const signTexCache = new Map();
-  function hexCss6(n) { return "#" + ("000000" + ((n | 0) & 0xffffff).toString(16)).slice(-6); }
-  function signFaceTex(name, signHex, opts) {
-    opts = opts || {};
-    const compact = !!opts.compact;
-    const key = name + "|" + signHex + "|" + (compact ? "b" : "f");
-    let t = signTexCache.get(key); if (t) return t;
-    const W = compact ? 512 : 1024, H = compact ? 256 : 192;
-    const phoneHalf = CBZ.deviceClass === "phone";
-    const dw = phoneHalf ? (W >> 1) : W, dh = phoneHalf ? (H >> 1) : H;
-    const accent = hexCss6(signHex != null ? signHex : 0xffd166);
-    const label = String(name || "").toUpperCase();
-    const paint = function (x) {
-      x.save();
-      if (phoneHalf) x.scale(0.5, 0.5);
-      // Rich dark sign cabinet background so text ALWAYS has razor-sharp contrast
-      const gr = x.createLinearGradient(0, 0, 0, H);
-      gr.addColorStop(0, "#171c26");
-      gr.addColorStop(1, "#0d1017");
-      x.fillStyle = gr;
-      x.fillRect(0, 0, W, H);
-      // Bold trade-colour top/bottom accent bars & crisp inset border
-      x.fillStyle = accent;
-      x.fillRect(0, 0, W, compact ? 16 : 14);
-      x.fillRect(0, H - (compact ? 16 : 14), W, compact ? 16 : 14);
-      x.strokeStyle = accent;
-      x.lineWidth = compact ? 8 : 6;
-      x.strokeRect(10, 10, W - 20, H - 20);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      if (compact) {
-        // Two-line wrap for projecting sidewalk blade signs
-        const words = label.split(/\s+/);
-        let l1 = label, l2 = "";
-        if (words.length >= 2 && label.length > 9) {
-          const mid = Math.ceil(words.length / 2);
-          l1 = words.slice(0, mid).join(" ");
-          l2 = words.slice(mid).join(" ");
-        }
-        const fit = function (str, startFs) {
-          let fs = startFs;
-          do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
-          while (x.measureText(str).width > W - 56 && fs > 24);
-        };
-        if (l2) {
-          fit(l1, 70);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H * 0.36 + 3);
-          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H * 0.36);
-          fit(l2, 62);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l2, W / 2 + 3, H * 0.68 + 3);
-          x.fillStyle = accent; x.fillText(l2, W / 2, H * 0.68);
-        } else {
-          fit(l1, 84);
-          x.fillStyle = "rgba(0,0,0,0.6)"; x.fillText(l1, W / 2 + 3, H / 2 + 3);
-          x.fillStyle = "#ffffff"; x.fillText(l1, W / 2, H / 2);
-        }
-      } else {
-        let fs = 108;
-        do { x.font = "900 " + fs + "px 'Helvetica Neue', Helvetica, Arial, sans-serif"; fs -= 4; }
-        while (x.measureText(label).width > W - 80 && fs > 30);
-        // Subtle glow halo + crisp white uppercase lettering
-        x.fillStyle = "rgba(0,0,0,0.7)"; x.fillText(label, W / 2 + 4, H / 2 + 6);
-        x.fillStyle = "#ffffff"; x.fillText(label, W / 2, H / 2 + 2);
-      }
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) t = CBZ.lazyCanvasTexture(dw, dh, paint, { name: compact ? "shop-blade" : "shop-sign" });
-    else { const c = document.createElement("canvas"); c.width = dw; c.height = dh; paint(c.getContext("2d")); t = new THREE.CanvasTexture(c); if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(t); }
-    t.anisotropy = 4;
-    if (THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-    signTexCache.set(key, t); return t;
+  // a tin of paint as it is named (a town's list, facades/townfronts.js), as deep as it stands in this light
+  function inShade(hex) { const q = (n) => Math.round(255 * Math.pow((hex >> n & 255) / 255, 2.2)) << n; return q(16) | q(8) | q(0); }
+  // what a front's sign is made of and painted (city/shop_signs.js makes it)
+  function signLook(kind, name, color) {
+    const style = CBZ.shopSign.kindFor(kind, name), h = CBZ.hash01(String(name).length * 3.1, String(name).charCodeAt(0) || 1, 0x7c1), pale = 0xf1ede2;
+    // (noon light in this city is worth about two: paint is mixed darker than it is to look)
+    if (style === "neon") return { style: style, panel: 0x0e0f12, face: tone(color, 0.58, 1), trim: 0x17181b };
+    if (style === "board") return { style: style, panel: tone(color, 0.075, 0.55), face: h < 0.6 ? 0xb8923f : 0xc9bd9f, trim: tone(color, 0.035, 0.5) };
+    if (style === "pin") return h < 0.5 ? { style: style, panel: 0x1d1e21, face: 0xa88748, trim: 0x17181b } : { style: style, panel: 0x857d6e, face: 0x171716, trim: 0x5d584d };
+    if (style === "box") return h < 0.5 ? { style: style, panel: 0xc9c4b6, face: tone(color, 0.17, 0.85), trim: tone(color, 0.28, 0.85), bar: true } : { style: style, panel: tone(color, 0.16, 0.85), face: 0xd8d3c4, trim: 0xc9c4b6, bar: true };
+    return h < 0.6 ? { style: style, panel: tone(color, 0.10, 0.5), face: 0xd9d5c8, trim: 0x101113 } : { style: style, panel: 0x7d7a72, face: tone(color, 0.24, 0.9), trim: 0x121314 };
   }
 
   // striped awning canvas, cached per colour and run direction: the stripes run
@@ -12284,10 +12355,10 @@
   function awningMat(hex, along) {
     const key = hex + (along ? "a" : "b");
     let m = awnMatCache.get(key); if (m) return m;
-    const base = "#" + ("000000" + shadeHex(hex, 0.85).toString(16)).slice(-6);
+    const base = "#" + ("000000" + hex.toString(16)).slice(-6);
     const paintAwn = function (x) {
       for (let i = 0; i < 8; i++) {
-        x.fillStyle = (i & 1) ? "#ece6d8" : base;
+        x.fillStyle = (i & 1) ? "#a8a294" : base;
         if (along) x.fillRect(0, i * 16, 128, 16); else x.fillRect(i * 16, 0, 16, 128);
       }
       x.fillStyle = "rgba(0,0,0,0.06)";                         // canvas weave
@@ -12335,9 +12406,22 @@
     const onx = -di.nx, onz = -di.nz;             // outward (street) normal
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
-    const accent = kindAccent(kind);
-    const awnCol = (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    // (canvas comes in a few sober colours; every third shop has it striped)
+    const LOOK = signLook(kind, name, color), paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11,
+      // (a front that paints its own board has its canvas from the same tins: the darker of the two)
+      awnCol = tone(paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg) : kindAccent(kind), 0.12, 0.45), striped = CBZ.hash01(b.cx || 0, b.cz || 0, 0xa3) < 0.34;
     b.group.userData.shopTint = awnCol;                         // (its far copy wears the same band: city/facade_openings.js FO.panes)
+    const onFront = function (m, y, out, across) {      // a sign's own frame: x along the front, z out to the street
+      m.position.set(di.x + onx * out + (along ? 0 : 1) * (across || 0), y, di.z + onz * out + (along ? 1 : 0) * (across || 0));
+      m.rotation.y = along ? (di.nx > 0 ? -Math.PI / 2 : Math.PI / 2) : di.nz > 0 ? Math.PI : 0;
+      m.userData.shopSign = true; b.group.add(m); return m;
+    };
+    const BGU = THREE.BufferGeometryUtils, merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
+    const addMerged = function (list, m) {
+      if (!list.length) return [];
+      const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
+      return (geo ? [geo] : list).map(function (g2) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); return me; });
+    };
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching
@@ -12364,30 +12448,25 @@
     // rail at 2.5 + shallow pitch + 15 cm valance: valance lip clears ~2.1 m
     // (was 1.8 m at 2.28/0.26/20 cm: a hem at forehead height on every shop)
     // (no deeper than 0.75: its front edge stood across the lower edge of the name plate for anybody within two metres of the wall)
-    const AD = Math.max(0.6, Math.min(0.75, reach - 0.2)), PITCH = 0.18;
-    const railY = 2.42, drop = Math.sin(PITCH) * AD;
-    /* ONE AWNING PER WINDOW BAY. It was one 25 m strip from pier to pier,
-       its stripes stretched to 1.6 m, so from across the street it read as a
-       painted band. A shop hangs an awning over each window between its
-       piers (the shell's b.shopBays), each on its own rail with two drop
-       arms, a canvas sheet, a valance and a cheek at each end. All the bays
-       merge into three meshes (canvas, valance + cheeks, steel): the same
-       count as the old single strip. */
+    // (a front with a painted board: the rail at the head of its own glass, the canvas deeper and as steep as leaves two metres under a scalloped hem)
+    const own = !!(b.kitSign && b.kitSign.paint), AD = own ? Math.max(0.6, Math.min(0.95, reach - 0.1)) : Math.max(0.6, Math.min(0.75, reach - 0.2));
+    const railY = own && b.shopBays ? Math.max(2.42, b.shopBays[0][3] + 0.07) : 2.42, PITCH = own ? Math.asin(Math.max(0.13, Math.min(0.42, railY - 2.18)) / AD) : 0.18, drop = Math.sin(PITCH) * AD;
+    /* ONE AWNING PER WINDOW, over the glass that is really there (the shell's b.frontGlass; no glass, no awning): a hand's
+       breadth past its frame at each end, where the arms are bolted to the pier, never past the door's jamb, its neighbour's or
+       the corner pier. Lights with no pier between them share one. Rail, two arms, canvas, valance, a cheek at each end: all of
+       them three meshes. */
     // a bank, a clinic or a public office does not hang striped canvas over
     // its windows: its front is the stone and the lettering
-    const formal = { bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
-    if (!driveIn && !formal[kind]) {
+    const formal = { empty: 1, bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
+    if (!driveIn && !formal[kind] && !(b.kitSign && b.kitSign.awn === false)) {
       const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
-      let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1]]; }) : null;
-      if (!bays) {
-        // a shell that did not record its bays: the module either side of the door
-        bays = [];
-        for (const run of [[-runW / 2, -DOORW / 2 - 0.3], [DOORW / 2 + 0.3, runW / 2]]) {
-          const len = run[1] - run[0]; if (len < 1.2) continue;
-          const n = Math.max(1, Math.round(len / 4.5)), st = len / n;
-          for (let k = 0; k < n; k++) bays.push([run[0] + k * st + 0.3, run[0] + (k + 1) * st - 0.3]);
-        }
-      }
+      // (none over a small town window, nor a barn's doorway)
+      const bays = [], edge = facade / 2 - 0.45, jamb = DOORW / 2 + 0.1, dm = b.localDoor ? (along ? b.localDoor.z : b.localDoor.x) : 0;
+      for (const q of b.frontGlass || []) { if (own && (q[2] > 0.7 || q[2] < 0.2)) continue; const L = bays[bays.length - 1]; if (L && q[0] - L[1] < 0.25) L[1] = Math.max(L[1], q[1]); else bays.push([q[0], q[1]]); }
+      const ends = bays.map(function (q, i) {
+        const P = bays[i - 1], N = bays[i + 1];
+        return [Math.max(q[0] - 0.13, -edge, P ? (P[1] + q[0]) / 2 + 0.08 : -edge, q[0] > dm ? dm + jamb : -edge), Math.min(q[1] + 0.13, edge, N ? (q[1] + N[0]) / 2 - 0.08 : edge, q[1] < dm ? dm - jamb : edge)];
+      });
       const canvasG = [], valG = [], steelG = [];
       const place = function (list, geo, t, y, out) {
         geo.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t);
@@ -12395,17 +12474,22 @@
       };
       const tilt = along ? PITCH * di.nx : -PITCH * di.nz;      // the street edge dips
       const cOff = Math.cos(PITCH) * AD / 2, cY = railY - drop / 2, vOff = Math.cos(PITCH) * AD;
-      for (const q of bays) {
-        const t0 = q[0] + 0.06, t1 = q[1] - 0.06, AW = t1 - t0, tc = (t0 + t1) / 2;
+      for (const q of ends) {
+        const t0 = q[0], t1 = q[1], AW = t1 - t0, tc = (t0 + t1) / 2;
         if (AW < 0.8) continue;
         const cg = new THREE.BoxGeometry(...fx(AW, 0.025, AD));
         if (along) cg.rotateZ(tilt); else cg.rotateX(tilt);
         place(canvasG, cg, tc, cY, cOff);
-        place(valG, new THREE.BoxGeometry(...fx(AW, 0.16, 0.018)), tc, railY - drop - 0.08, vOff);
+        place(valG, new THREE.BoxGeometry(...fx(AW, own ? 0.08 : 0.16, 0.018)), tc, railY - drop - (own ? 0.04 : 0.08), vOff);
+        if (own) {
+          const m = Math.max(2, Math.round(AW / 0.24)), r = AW / m / 2, v = [], y = railY - drop - 0.08, at = function (i, a) { const t = t0 + r * (2 * i + 1) - Math.cos(a) * r; return [di.x + onx * vOff + tx * t, y - Math.sin(a) * 0.09, di.z + onz * vOff + tz * t]; };
+          for (let i = 0; i < m; i++) for (let k = 1; k < 4; k++) { const p = at(i, 0), q1 = at(i, k * Math.PI / 4), q2 = at(i, (k + 1) * Math.PI / 4); v.push(...p, ...q1, ...q2, ...p, ...q2, ...q1); }
+          const g2 = new THREE.BufferGeometry(); g2.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); g2.computeVertexNormals(); g2.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(v.length / 3 * 2), 2)); valG.push(g2);
+        }
         // the cheeks: a triangle of canvas at each end, wall to front edge
         for (const te of [t0 + 0.012, t1 - 0.012]) {
           const ch = new THREE.BufferGeometry();
-          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - 0.5]];
+          const P = [[0, railY], [vOff, railY - drop], [vOff, railY - drop - 0.16], [0, railY - drop - 0.16]];
           const v = [];
           const pt = function (o, y) { return [di.x + onx * o + tx * te, y, di.z + onz * o + tz * te]; };
           const quad = [0, 1, 2, 0, 2, 3, 0, 2, 1, 0, 3, 2];          // both windings: seen from either side
@@ -12417,125 +12501,83 @@
         }
         // the steel: a wall rail, two drop arms from the wall up to the front
         // bar, and the front bar the canvas is laced to
-        place(steelG, new THREE.BoxGeometry(...fx(AW + 0.08, 0.07, 0.07)), tc, railY + 0.02, 0.04);
+        place(steelG, new THREE.BoxGeometry(...fx(AW, 0.07, 0.07)), tc, railY + 0.02, 0.04);
         place(steelG, new THREE.BoxGeometry(...fx(AW, 0.035, 0.035)), tc, railY - drop - 0.01, vOff - 0.032);      // (behind the valance, not in its face)
-        // The lower bracket bolts into the header above the 2.2 m
-        // opening. Its old plate and brace hung across the glass.
         const mountY = railY - 0.16, rise = railY - drop - mountY;
         const armL = Math.hypot(vOff, rise), armA = Math.atan2(rise, vOff);
-        for (const te of [t0 + 0.15, t1 - 0.15]) {
+        for (const te of [t0 + 0.05, t1 - 0.05]) {
           const ag = new THREE.BoxGeometry(...fx(0.03, 0.03, armL));
           // from the header to the front edge
           if (along) ag.rotateZ(di.nx > 0 ? -armA : armA); else ag.rotateX(di.nz > 0 ? armA : -armA);
           place(steelG, ag, te, mountY + rise / 2, vOff / 2);
-          place(steelG, new THREE.BoxGeometry(...fx(0.1, 0.1, 0.02)), te, mountY, 0.01);   // wall plate
+          place(steelG, new THREE.BoxGeometry(...fx(0.075, 0.12, 0.02)), te, mountY, 0.01);   // wall plate, on the pier beside the glass
         }
       }
-      const BGU = THREE.BufferGeometryUtils;
-      const merge = BGU && (BGU.mergeGeometries || BGU.mergeBufferGeometries);
-      const addMerged = function (list, m) {
-        if (!list.length) return;
-        // the canvas boxes carry normals + uvs; the cheeks were given both
-        const geo = merge ? merge.call(BGU, list.map(function (g2) { return g2.index ? g2.toNonIndexed() : g2; }), false) : null;
-        const parts = geo ? [geo] : list;
-        for (const g2 of parts) { const me = new THREE.Mesh(g2, m); me.castShadow = false; me.receiveShadow = true; b.group.add(me); }
-      };
-      addMerged(canvasG, awningMat(awnCol, along));
+      addMerged(canvasG, striped ? awningMat(awnCol, along) : mat(awnCol));
       addMerged(valG, mat(shadeHex(awnCol, 0.78)));
       addMerged(steelG, mat(0x2b2e33));
     }
-    void accent;
     // A GRAMMAR THAT BUILT ITS OWN SIGN (facades/commercial.js: the dealer's
     // brand wall, the garage's parapet band) carries the name there; the
     // generic fascia below would be a second sign under the first.
     // THE NAME ON A SIDE WALL (a garage on a corner paints it along the top
     // of its flank: the grammar laid the band, b.kitFlankSigns says where)
-    if (b.kitFlankSigns && b.kitFlankSigns.length) {
-      const fm = new THREE.MeshBasicMaterial({ map: signFaceTex(name, color), polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      for (const FS of b.kitFlankSigns) {
-        const sh = Math.max(0.5, FS.h), sw2 = Math.min(FS.w, sh * 5.3);
-        const n = FS.w > sw2 * 2.6 ? 2 : 1;
-        for (let i = 0; i < n; i++) {
-          const t = n === 1 ? 0 : (i ? 1 : -1) * FS.w / 4;
-          const pl = new THREE.Mesh(new THREE.PlaneGeometry(sw2, sh), fm);
-          const o = FS.proj + 0.02;
-          if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
-          else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
-          else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
-          else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
-          pl.renderOrder = 2; pl.userData.shopSign = true; b.group.add(pl);
-        }
+    if (b.kitFlankSigns) for (const FS of b.kitFlankSigns) {
+      const sh = Math.max(0.5, FS.h), long = FS.w > sh * 12;
+      for (const t of long ? [-FS.w / 4, FS.w / 4] : [0]) {
+        const pl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: Math.min(long ? FS.w * 0.46 : FS.w, sh * 8), h: sh, letter: sh * 0.55, back: 0.1 })), o = FS.proj + 0.08;
+        if (FS.s === 0) { pl.position.set(t, FS.y, -d / 2 - o); pl.rotation.y = Math.PI; }
+        else if (FS.s === 1) { pl.position.set(t, FS.y, d / 2 + o); }
+        else if (FS.s === 2) { pl.position.set(-w / 2 - o, FS.y, t); pl.rotation.y = -Math.PI / 2; }
+        else { pl.position.set(w / 2 + o, FS.y, t); pl.rotation.y = Math.PI / 2; }
+        pl.userData.shopSign = true; b.group.add(pl);
       }
     }
     const KS = b.kitSign;
     if (KS && KS.s === side) {
-      const ksH = Math.max(0.55, KS.h - 0.08), ksW = Math.min(KS.w, ksH * 5.6);
-      const ksMat = new THREE.MeshBasicMaterial({
-        map: signFaceTex(name, color),
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      const ks = new THREE.Mesh(new THREE.PlaneGeometry(ksW, ksH), ksMat);
-      ks.position.set(di.x + onx * (KS.proj + 0.045), KS.y, di.z + onz * (KS.proj + 0.045));
-      if (along) ks.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
-      else if (di.nz > 0) ks.rotation.y = Math.PI;
-      ks.renderOrder = 2; ks.userData.shopSign = true; b.group.add(ks);
+      const ksH = KS.paint ? KS.h - 0.06 : Math.max(0.55, KS.h - 0.04), ksW = KS.paint ? KS.w : Math.min(KS.w, ksH * 9), P = KS.paint;
+      const look = P ? { style: "board", font: P.face, panel: inShade(P.bg), face: inShade(P.fg), trim: shadeHex(inShade(P.bg), 0.55), lamps: 2, letter: ksH * 0.6 } : Object.assign({}, LOOK, { letter: ksH * 0.56 });
+      onFront(CBZ.shopSign.mesh(Object.assign(look, { text: name, w: ksW, h: ksH, back: P ? 0 : 0.1 })), KS.y, KS.proj + (P ? 0.045 : 0.085));
       return;
     }
-    // FASCIA: bold illuminated signboard sitting cleanly below the 3.20 m
-    // ground-floor belt course/cornice and proud of all pilasters/door headers.
-    const fasY0 = 2.48, fasY1 = 3.16, fasH = fasY1 - fasY0, fasC = (fasY0 + fasY1) / 2;
-    const fasDepth = 0.42;
-    const fascia = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW, fasH, fasDepth)), mat(shadeHex(color, 0.72)));
-    fascia.position.set(di.x + onx * (fasDepth / 2), fasC, di.z + onz * (fasDepth / 2));
-    b.group.add(fascia);
-    for (const ry of [fasY0 - 0.035, fasY1 + 0.035]) {
-      const cap = new THREE.Mesh(new THREE.BoxGeometry(...fx(runW + 0.1, 0.07, fasDepth + 0.08)), mat(0x20242b));
-      cap.position.set(di.x + onx * (fasDepth / 2 + 0.02), ry, di.z + onz * (fasDepth / 2 + 0.02));
-      b.group.add(cap);
+    /* THE FASCIA, under the 3.20 m belt course and proud of every pilaster and door head: a board from pier to pier between a
+       console at each end, a rail below and a small cornice above it that throws the rain clear. The sign is its face. */
+    const fasY0 = 2.44, fasY1 = 3.19, OUT = 0.42, PNL = OUT - 0.075, fasC = (fasY0 + 0.05 + fasY1 - 0.09) / 2, plH = fasY1 - fasY0 - 0.14;
+    const tx = along ? 0 : 1, tz = along ? 1 : 0, wood = [], iron = [];
+    const slab = function (list, wid, hh, dd, t, y, out) { const g = new THREE.BoxGeometry(...fx(wid, hh, dd)); g.translate(di.x + onx * out + tx * t, y, di.z + onz * out + tz * t); list.push(g); return g; };
+    slab(wood, runW, fasY1 - fasY0, PNL, 0, (fasY0 + fasY1) / 2, PNL / 2);
+    slab(wood, runW, 0.05, 0.10, 0, fasY0 + 0.025, OUT - 0.04);                    // the rail
+    slab(wood, runW + 0.10, 0.04, OUT + 0.03, 0, fasY1 - 0.07, (OUT + 0.03) / 2);   // the cornice: a fillet, and the drip over it
+    slab(wood, runW + 0.16, 0.05, OUT + 0.06, 0, fasY1 - 0.025, (OUT + 0.06) / 2);
+    for (const sg of [-1, 1]) {                                                    // consoles
+      slab(wood, 0.20, fasY1 - fasY0 - 0.09, OUT + 0.012, sg * (runW / 2 - 0.10), (fasY0 + fasY1 - 0.09) / 2, (OUT + 0.012) / 2);
+      slab(wood, 0.12, plH - 0.22, 0.03, sg * (runW / 2 - 0.10), fasC, OUT + 0.02);
     }
-    // Full backlit sign cabinet face sitting cleanly 0.03 m proud of the fascia
-    // The plate is the upper part of the band, its lower edge at 2.57: from the street, at eye height, the awning's front edge
-    // (2.29 at its top) is under it by 0.18 m from 3 m and by 0.09 m from 2 m, where at 2.51 it was 0.12 and 0.06.
-    const plH = 0.56, plW = Math.min(runW - 0.24, Math.max(4.4, plH * 5.8)), plY = fasY1 - 0.03 - plH / 2;
-    const nameMat = new THREE.MeshBasicMaterial({
-      map: signFaceTex(name, color),
-      polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    });
-    const plate = new THREE.Mesh(new THREE.PlaneGeometry(plW, plH), nameMat);
-    plate.position.set(di.x + onx * (fasDepth + 0.03), plY, di.z + onz * (fasDepth + 0.03));
-    if (along) plate.rotation.y = di.nx > 0 ? -Math.PI / 2 : Math.PI / 2;
-    else if (di.nz > 0) plate.rotation.y = Math.PI;
-    plate.renderOrder = 2; plate.userData.shopSign = true; b.group.add(plate);
-    b._namePlate = plate; b._nameBlade = [];
+    const plW = runW - 0.40, letters = Math.min(plW - 0.4, Math.max(4.2, plH * 7.5)), lamps = LOOK.style === "board" && reach >= 0.8 ? Math.max(2, Math.round(plW / 1.9)) : 0;
+    const plate = onFront(CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: plW, h: plH, letter: 0.32, maxText: letters, lamps: lamps, back: 0 })), fasC, LOOK.style === "letters" || LOOK.style === "pin" ? OUT - 0.008 : PNL + 0.012);
+    for (let i = 0; i < lamps; i++) {
+      // a swan neck over the board: up from the cornice, out, a shade looking back at the letters
+      const t = ((i + 0.5) / lamps - 0.5) * plW;
+      slab(iron, 0.022, 0.17, 0.022, t, fasY1 + 0.085, OUT - 0.02);
+      slab(iron, 0.022, 0.022, 0.27, t, fasY1 + 0.17, OUT + 0.104);
+      const g = new THREE.CylinderGeometry(0.03, 0.095, 0.10, CBZ.deviceClass === "phone" ? 6 : 10, 1, true), a = 0.5;
+      if (along) g.rotateZ(onx > 0 ? -a : a); else g.rotateX(onz > 0 ? a : -a);
+      g.translate(di.x + onx * (OUT + 0.23) + tx * t, fasY1 + 0.115, di.z + onz * (OUT + 0.23) + tz * t); iron.push(g);
+    }
 
-    // PROJECTING DOUBLE-SIDED BLADE SIGN (readable looking down the sidewalk!)
-    if (runW >= 5.0 && reach >= 0.85) {
-      const tx = along ? 0 : 1, tz = along ? 1 : 0;
-      const bOff = Math.min(runW * 0.42, facade * 0.42);
-      const bOut = fasDepth + 0.62;
-      const bx = di.x + onx * bOut + tx * bOff, bz = di.z + onz * bOut + tz * bOff;
-      const bladeW = 1.05, bladeH = 0.56, bladeT = 0.09;
-      // Steel mounting bracket back to the fascia
-      const brk = new THREE.Mesh(new THREE.BoxGeometry(...fx(0.06, 0.08, 0.64)), mat(0x20242b));
-      brk.position.set(di.x + onx * (fasDepth + 0.31) + tx * bOff, fasC, di.z + onz * (fasDepth + 0.31) + tz * bOff);
-      b.group.add(brk);
-      const cab = new THREE.Mesh(new THREE.BoxGeometry(...fx(bladeT, bladeH + 0.06, bladeW + 0.06)), mat(0x1b2028));
-      cab.position.set(bx, fasC, bz);
-      b.group.add(cab); b._nameBlade.push(brk, cab);
-      const bMat = new THREE.MeshBasicMaterial({
-        map: signFaceTex(name, color, { compact: true }),
-        polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-      });
-      const bGeo = new THREE.PlaneGeometry(bladeW, bladeH);
-      for (const s of [-1, 1]) {
-        const bf = new THREE.Mesh(bGeo, bMat);
-        bf.position.set(bx + tx * s * (bladeT / 2 + 0.012), fasC, bz + tz * s * (bladeT / 2 + 0.012));
-        // Face perpendicular to the building wall (along the sidewalk!)
-        bf.rotation.y = along ? (s > 0 ? 0 : Math.PI) : (s > 0 ? Math.PI / 2 : -Math.PI / 2);
-        bf.userData.shopSign = true; b._nameBlade.push(bf);
-        b.group.add(bf);
-      }
+    // THE BLADE, read from down the pavement: the same sign hung from an iron arm over the corner pier, above the board and never
+    // before it (cut letters on a stone front have none, nor a front with no wall up there)
+    const bIn = 0.34, bW = Math.min(0.86, reach - 0.06 - bIn), bH = 0.62, bY = fasY1 + 0.16 + bH / 2, bOff = facade / 2 - 0.5;
+    if (runW >= 5.0 && bW >= 0.45 && LOOK.style !== "pin" && (b.h || 9) > bY + 0.7) {
+      const bT = 0.10, bOut = bIn + bW / 2, aY = bY + bH / 2 + 0.09, arm = [];
+      const bl = CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, style: LOOK.style === "letters" ? "box" : LOOK.style, w: bW, h: bH, letter: 0.13, lines: 2, two: bT, maxText: bW - 0.12, bar: false, lamps: 0, font: LOOK.style === "letters" ? "grotesk" : null }));
+      onFront(bl, bY, bOut, bOff); bl.rotation.y += Math.PI / 2;
+      slab(arm, 0.035, 0.035, bIn + bW + 0.03, bOff, aY, (bIn + bW + 0.03) / 2);
+      for (const o of [bIn + 0.09, bIn + bW - 0.09]) slab(arm, 0.02, 0.10, 0.02, bOff, aY - 0.05, o);
+      addMerged(arm, mat(0x24272c));
     }
+    addMerged(wood, mat(shadeHex(LOOK.style === "box" ? 0x232529 : LOOK.panel, 0.86)));
+    addMerged(iron, mat(0x24272c));
     // (DISPLAY WINDOWS REMOVED: two raw glass boxes used to sit flush in the
     // wall here, their street faces EXACTLY coplanar with the facade — the
     // z-fighting panels the player filmed. makeBuilding already glazes the
@@ -12975,36 +13017,15 @@
         }
       }
     }
-    // HEDGES: clipped box with a rounded top, leafy texture, broken at the mouths
-    const hedgeM = parkMat(0x6f9a5a, "grass");
+    // HEDGES, clipped and broken at the mouths
     const hw = lw / 2 - 0.9, hd = ld / 2 - 0.9, gap = 2.6;
-    function hedge(len, x, z, alongX) {
-      // a clipped hedge with a rounded, lumpy crown (city/streetprops_kit.js);
-      // the old one was a flat slab with a half-cylinder laid on it
-      const HK = CBZ.streetPropKit && CBZ.streetPropKit.hedge;
-      if (HK) {
-        const hg = HK(len, 0.82, 0.62, 1.5);
-        add(hg, hedgeM, x, Y, z, { cast: true, ry: alongX ? 0 : Math.PI / 2 });
-        return;
+    if (CBZ.houseSkin) CBZ.houseSkin.garden(root, "park-hedge", function (grow) {
+      const o = { w: 0.6, green: (Math.abs(Math.round(cx + cz)) % 3) };
+      for (const s of [-1, 1]) for (const e of [-1, 1]) {
+        grow.hedge([cx + e * gap / 2, cz + s * hd], [cx + e * hw, cz + s * hd], Y, 0.84, o);
+        grow.hedge([cx + s * hw, cz + e * gap / 2], [cx + s * hw, cz + e * hd], Y, 0.84, o);
       }
-      const body = new THREE.BoxGeometry(alongX ? len : 0.6, 0.55, alongX ? 0.6 : len);
-      uvMetres(body, 1.5, 1.5);
-      add(body, hedgeM, x, Y + 0.275, z, { cast: true });
-      const top = new THREE.CylinderGeometry(0.3, 0.3, len, 10, 1, false, -Math.PI / 2, Math.PI);
-      uvMetres(top, 1.5, len / 1.2);
-      // the half-cylinder is the +z half about +y; lay it down so its axis
-      // runs along the hedge and the round side faces up
-      top.rotateX(-Math.PI / 2);                 // axis -> z, round side -> +y
-      if (alongX) top.rotateY(Math.PI / 2);      // axis -> x
-      add(top, hedgeM, x, Y + 0.55, z, { cast: true });
-    }
-    for (const s of [-1, 1]) {
-      const L = hw - gap / 2, Ld = hd - gap / 2;
-      for (const e of [-1, 1]) {
-        hedge(L, cx + e * (gap / 2 + L / 2), cz + s * hd, true);
-        hedge(Ld, cx + s * hw, cz + e * (gap / 2 + Ld / 2), false);
-      }
-    }
+    });
     // RAILING at the lot edge: 0.75 m steel pickets on two rails, gaps at the
     // path mouths, one merged vertex-coloured mesh per park
     if (CBZ.kerbBake && VCM) {
@@ -13036,16 +13057,12 @@
       } catch (e) { /* a railing is never worth a failed park */ }
     }
 
-    // TREES in the lawn quadrants (clear of paths/fountain), from the tree
-    // grammar + vegetation kit. 3 rng draws per tree, as before.
+    // TREES in the lawn quadrants, clear of the paths and the fountain. (3 rng draws a tree: what is built after counts on it)
     const VK = CBZ.vegetationKit;
-    const GRAM = !!(CBZ.treeCrownGeo && CBZ.treeTrunkGeo);
     const REG = !!(CBZ.CONFIG && CBZ.CONFIG.TREES_V2 !== false && CBZ.treeRegisterTree);
     if (REG && makePark._regRoot !== root && CBZ.treeAuditResetSite) {
       CBZ.treeAuditResetSite("park"); makePark._regRoot = root;   // reset once per world build
     }
-    const trunkM = VK ? VK.material("wood", 0x86674a) : parkMat(0x6b4a2a);
-    const leafMs = VK ? [VK.material("foliage", 0x5f9a4c), VK.material("foliage", 0x6fa452)] : [parkMat(0x3f7d3a), parkMat(0x4f9942)];
     let vi = 0;
     const feet = [], afar = [];
     // (the two north quadrants hold the playground and the pavilion,
@@ -13055,36 +13072,23 @@
       const x = cx + qx * w * tf + (rng() - 0.5) * 2.0;
       const z = cz + qz * d * tf + (rng() - 0.5) * 2.0;
       lot.groundTrees.push({ x, z });                    // the painted mulch ring (city/cityground.js)
-      const th = 2.2 + rng() * 1.0;                     // trunk height to the crown
-      const hv = CBZ.hash01 ? CBZ.hash01(x, z, 9103) : 0.5;
-      const conifer = (vi++ % 2 === 0);
-      const trunkH = th + 1.0;
-      const r0 = conifer ? 1.7 + hv * 0.4 : 2.1 + hv * 0.6, h0 = conifer ? 4.4 : 3.6 + hv * 0.8;
-      if (GRAM) {
-        const tg = CBZ.treeTrunkGeo({ rTop: 0.12, rBase: 0.22, h: trunkH, seg: 7, roots: 5, rise: 0.25, dip: 0.05, spread: 1.8,
-          flare: 1.45, uvRepeat: 3, site: "park" });
-        if (CBZ.streetPropKit) CBZ.streetPropKit.barkShade(tg);   // no colour attribute = a black trunk
-        const t = add(tg, trunkM, x, Y - 0.04, z, { cast: true, ry: hv * 6.28 });   // seated: the flare meets the turf
-        afar.push({ x: x, y: Y, z: z, h: th - 0.3, top: th - 0.3 + h0, r: r0, bole: 0.2, conifer: conifer, hex: vi % 2 ? 0x6fa452 : 0x5f9a4c, ry: hv * 6.28 });
-        const cg = CBZ.treeCrownGeo({ tiers: conifer ? 3 : 2, r: r0, h: h0, seg: 7, taper: 0.66, site: "park", leaf: !!VK, cards: conifer ? 16 : 18, seed: (hv * 1000) | 0 });
-        const lf = VK && VK.leaves ? VK.leaves(cg, vi % 2 ? 0x6fa452 : 0x5f9a4c) : { geometry: cg, material: leafMs[vi % 2] };
-        const c = add(lf.geometry, lf.material, x, Y + th - 0.3, z, { cast: true, ry: hv * 6.28 });
-        if (VK && cg.userData && cg.userData.leafCards && VK.depthMaterial) c.customDepthMaterial = VK.depthMaterial("foliage");
-        CBZ.colliders.push({ minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28, ref: t, noCam: true, noBreach: true });
-      } else {
-        const t = add(new THREE.CylinderGeometry(0.16, 0.24, trunkH, 7), trunkM, x, Y + trunkH / 2, z, { cast: true });
-        add(new THREE.ConeGeometry(r0, h0, 8), leafMs[vi % 2], x, Y + th + h0 / 2 - 0.3, z, { cast: true });
-        CBZ.colliders.push({ minX: x - 0.28, maxX: x + 0.28, minZ: z - 0.28, maxZ: z + 0.28, ref: t, noCam: true, noBreach: true });
-      }
-      if (REG) CBZ.treeRegisterTree("park", Y, [x - 0.22, Y - 0.09, z - 0.22, x + 0.22, Y + trunkH, z + 0.22,
-        x - r0, Y + th - 0.3, z - r0, x + r0, Y + th - 0.3 + h0, z + r0]);
-      feet.push(x, Y, z, r0 * 1.15, 0);                  // (the mulch ring is painted into the lot splat)
+      const grown = rng(), hv = CBZ.hash01 ? CBZ.hash01(x, z, 9103) : 0.5, conifer = (vi++ % 2 === 0);
+      if (!VK || !VK.planted) continue;
+      const PT = VK.planted(conifer ? "fir" : "big"), sc = (conifer ? 1.05 : 0.82) + grown * 0.22, hex = PT.hex[vi % 2], ry = hv * 6.28, y = Y - 0.04;
+      const put = function (g, m, h) { const o = add(g, m, x, h, z, { cast: true, ry: ry }); o.scale.setScalar(sc); o.updateMatrix(); return o; };
+      const t = put(PT.wood, VK.material("wood", PT.bark), y), lf = VK.leaves(PT.crown, hex), c = put(lf.geometry, lf.material, y + PT.seat * sc);
+      if (VK.depthMaterial) c.customDepthMaterial = VK.depthMaterial("foliage");
+      const y0 = y + PT.seat * sc, y1 = y0 + PT.h * sc, r = PT.r * sc, b = PT.bole * 1.5 * sc;
+      afar.push({ x: x, y: Y, z: z, h: y0 - Y, top: y1 - Y, r: r, bole: PT.bole * sc, conifer: conifer, hex: hex, ry: ry });
+      CBZ.colliders.push({ minX: x - b, maxX: x + b, minZ: z - b, maxZ: z + b, ref: t, noCam: true, noBreach: true });
+      if (REG) CBZ.treeRegisterTree("park", Y, [x - b, Y - 0.09, z - b, x + b, y0 + 0.3, z + b, x - r, y0, z - r, x + r, y1, z + r]);
+      feet.push(x, Y, z, r * 1.15, 0);                  // (the mulch ring is painted into the lot splat)
     }
     if (CBZ.treeFoot) CBZ.treeFoot.add(root, feet, { name: "park", fogScale: 0.10 });
     /* the four from afar, for the way back into town (world/far_stand.js). What says that the park stands is a pebble in the
        bed of its first tree: an instanced mesh, which no batch pass folds into another mesh */
     if (CBZ.farStand && CBZ.farStand.wanted() && afar.length) {
-      const key = "park@" + Math.round(cx) + "," + Math.round(cz), here = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.03), trunkM, 1);
+      const key = "park@" + Math.round(cx) + "," + Math.round(cz), here = new THREE.InstancedMesh(new THREE.TetrahedronGeometry(0.03), parkMat(0x5a5048), 1);
       here.setMatrixAt(0, new THREE.Matrix4()); here.position.set(afar[0].x, Y + 0.01, afar[0].z); here.name = "park-stands"; root.add(here);
       CBZ.farStand.trees(key, root, afar); CBZ.farStand.real(key, here);
     }

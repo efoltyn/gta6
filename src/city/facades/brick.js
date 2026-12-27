@@ -155,7 +155,10 @@
               // a segmental brick arch of three stepped courses (the rowlock
               // rings of a jack arch) and a stone keystone: four boxes
               const rise = Math.min(0.26, ww * 0.2);
-              for (let i = 0; i < 3; i++) {
+              if (ctx.loft) {
+                F.voussoirs(ctx, f, b.t, S.head, ww, rise * 0.6, 0.23, 0.07, brickL, "segmental", 0, ctx.lite ? 5 : 10);
+                F.lunette(ctx, f, b.t, S.head, ww, rise * 0.6, 0.055, brickD, "segmental");
+              } else for (let i = 0; i < 3; i++) {
                 F.box(ctx, f, b.t, S.head + 0.06 + i * rise / 3, ww * (1.14 - i * 0.2) + 0.2, rise / 3 + 0.08, 0.07, brickL);
               }
               F.box(ctx, f, b.t, S.head + rise * 0.6, 0.2, rise * 1.2 + 0.08, 0.1, stone);

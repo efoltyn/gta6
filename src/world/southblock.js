@@ -374,8 +374,7 @@
   PD_PIPE(BED_X[0] - 0.85, 0.95, BED_Z - 0.4, 1.8, "y", 0.013, 0xc3c9d0);
   addBox(BED_X[0] - 0.85, 0.07, BED_Z - 0.4, 0.5, 0.03, 0.5, 0x6b7480, { cast: false });
   addBox(BED_X[0] - 0.85, 1.72, BED_Z - 0.45, 0.14, 0.2, 0.05, 0xe8f0f2, { cast: false });   // bag
-  addBox(BED_X[0] - 0.85, 1.25, BED_Z - 0.3, 0.3, 0.24, 0.14, 0x2a2f38, { cast: false });   // monitor
-  addBox(BED_X[0] - 0.85, 1.25, BED_Z - 0.225, 0.26, 0.18, 0.005, 0x10261c, { emissive: 0x1d6a3a, ei: 0.55, cast: false });
+  if (K) K.monitor("vitals", BED_X[0] - 0.85, 1.25, BED_Z - 0.31, 0.34, 0.26, 0);
   // THE TREATMENT AREA (south-east): an exam couch with its paper roll, a
   // sink run on the east wall with wall cabinets over it, a glazed supply
   // cabinet, and the sharps box. The door lane (z 94..98) is clear to x 40.
