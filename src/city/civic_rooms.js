@@ -65,7 +65,8 @@
   /* ==========================================================================
      THE FRAME
      ========================================================================== */
-  function frame(b) {
+  // hand: which way `a` runs (+-1), for a plan that chose it itself; else away from the stair
+  function frame(b, hand) {
     const dr = b && b.localDoor;
     if (!dr || dr.nx == null || !(b.w > 0) || !(b.d > 0)) return null;
     const inx = dr.nx, inz = dr.nz, tx = -inz, tz = inx;
@@ -82,7 +83,7 @@
     const st = pl(sw), mo = pl(b.stairPlan && b.stairPlan.mouth);
     let lf = null;
     for (const r of (b.shaftRects || [])) if (r !== sw) { lf = pl(r); break; }
-    const s = st && (st.u0 + st.u1) < 0 ? -1 : 1;
+    const s = hand || (st && (st.u0 + st.u1) < 0 ? -1 : 1);
     const flip = function (q) { return q ? { a0: min(s * q.u0, s * q.u1), a1: max(s * q.u0, s * q.u1), v0: q.v0, v1: q.v1 } : null; };
     return {
       b: b, inx: inx, inz: inz, tx: tx, tz: tz, along: along, halfIn: halfIn, halfTan: halfTan, wt: wt, s: s,

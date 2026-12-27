@@ -28,28 +28,31 @@ function route(b, from, to) {
   return { m: 0, F, seen, nx, nz };
 }
 // city/towngen.js's ground floor of a shop
-function shop(b, sk, name) {
+function shop(b, sk, name, town) {
   const D = b.localDoor, inx = D.nx, inz = D.nz, w = b.w, d = b.d; let ccx = inx * (w / 2 - 2.8), ccz = inz * (d / 2 - 2.8), cw = inx ? 0.8 : Math.min(w - 2, 4.5), cd = inz ? 0.8 : Math.min(d - 2, 4.5), P = null;
-  if (["guns", "pawn", "clothing"].includes(sk)) { b.townShop = true; P = C.shopRoomPlan(b, sk); }
+  if (["guns", "pawn", "clothing"].includes(sk)) { b.townShop = town; P = C.shopRoomPlan(b, sk); }
   if (P) ({ ccx, ccz, cw, cd } = P.counterBox); else ({ ccx, ccz, cw, cd } = C.cityFitCounter(b, inx, ccx, ccz, cw, cd));
   b.lbox(ccx, 0.6, ccz, cw, 1.2, cd, 0x6b4a2a, { solid: true });
   if (P) { b.shopPlan = P; if (sk !== "guns") C.shopPlans.walls(b, P); C.shopPlans.backOfHouse(b, P); }
   C.cityFurnishInterior?.(b, sk, { nx: inx, nz: inz });
-  C.fitoutDeclare(b, 0, "shop", C.interiorFloorRoom ? C.interiorFloorRoom(b, 0) : null, { kind: sk, name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cd }, door: D, flags: { retail: true } });
+  C.fitoutDeclare(b, 0, "shop", C.interiorFloorRoom ? C.interiorFloorRoom(b, 0) : null, { kind: sk, name, town, counter: { x: ccx, z: ccz, w: cw, d: cd }, door: D, flags: { retail: true } });
 }
 const JOBS = [];
-for (const sk of ["store", "hardware", "electronics", "pharmacy", "barber", "eyewear", "gym", "food", "bar", "liquor", "guns", "pawn", "clothing"]) for (const [w, d, st] of [[13.5, 13.5, 1], [15.5, 14.5, 1], [18.5, 16.5, 1], [16, 15, 2], [22, 18, 3]]) JOBS.push([sk, w, d, st]);
-for (const [w, d] of [[15.4, 13.4], [13, 14], [18, 15]]) JOBS.push(["law", w, d, 1]);
+for (const sk of ["store", "hardware", "electronics", "pharmacy", "barber", "eyewear", "gym", "food", "bar", "liquor", "guns", "pawn", "clothing"]) for (const [w, d, st] of [[13.5, 13.5, 1], [15.5, 14.5, 1], [18.5, 16.5, 1], [16, 15, 2], [22, 18, 3]]) JOBS.push([sk, w, d, st, true]);
+// Gang City's own shops: bigger shells, the same rooms, no town flag
+for (const sk of ["store", "hardware", "electronics", "pharmacy", "barber", "gym", "guns", "pawn", "clothing"]) for (const [w, d, st] of [[29, 26, 2], [23, 23, 2], [18, 18, 1]]) JOBS.push([sk, w, d, st, false]);
+// (each size at four places: which way round the rooms run is the place's own)
+for (let q = 0; q < 4; q++) for (const [w, d] of [[15.4, 13.4], [13.4, 15.4], [13, 14], [18, 15]]) JOBS.push(["law", w, d, 1]);
 let n = 0, doors = 0, bad = 0; const tally = {};
-for (const [sk, w0, d0, st] of JOBS) for (const side of [0, 3]) {
+for (const [sk, w0, d0, st, town] of JOBS) for (const side of [0, 3]) {
   if (only && sk !== only) continue;
-  const x = 3000 + 60 * n++, z = 3000, w = side < 2 ? w0 : d0, d = side < 2 ? d0 : w0, name = sk + " " + w0 + "x" + d0 + " " + st + "st side " + side, r = tally[sk] || (tally[sk] = [0, 0]); r[1]++;
+  const x = 3000 + 60 * n++, z = 3000, w = side < 2 ? w0 : d0, d = side < 2 ? d0 : w0, name = sk + " " + w0 + "x" + d0 + " " + st + "st side " + side + (town ? " town" : ""), r = tally[sk] || (tally[sk] = [0, 0]); r[1]++;
   const b = C.cityMakeBuilding(root, x, z, w, d, st, 0xb8a58c, side, sk === "law" ? { retail: false, storefront: false, dress: { style: "lawoffice", mat: "brick", form: "gable" } }
-    : { retail: true, dress: { style: "mainstreet" }, backDoor: q => C.shopPlans.rear(sk, q, true) });
+    : { retail: true, dress: { style: "mainstreet" }, backDoor: q => C.shopPlans.rear(sk, q, town) });
   if (!b) continue;
   if (!b.backDoor) { if (sk === "law") { bad++; say("FAIL " + name + ": a law office with no rear door"); } continue; }
   r[0]++; doors++;
-  if (sk === "law") { const lot = { cx: x, cz: z, w: w + 4, d: d + 4, building: b }; if (!C.lawOffice.install(b, b, lot, "TEST SHERIFF")) { bad++; say("FAIL " + name + ": no rooms fit"); continue; } } else shop(b, sk, name);
+  if (sk === "law") { const lot = { cx: x, cz: z, w: w + 4, d: d + 4, building: b }; if (!C.lawOffice.install(b, b, lot, "TEST SHERIFF")) { bad++; say("FAIL " + name + ": no rooms fit"); continue; } } else shop(b, sk, name, town);
   C.fitoutBuildNow(b, 0);
   const F = b.localDoor, B = b.backDoor, R = route(b, { x: x + F.x - F.nx * 0.9, z: z + F.z - F.nz * 0.9 }, { x: x + B.x - B.nx * 0.9, z: z + B.z - B.nz * 0.9 });
   if (!R.m) { bad++; say("FAIL " + name + ": no way from the street door to the back door");

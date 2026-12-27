@@ -159,7 +159,7 @@
     CBZ.fitoutDeclare(b, 0, "lawoffice", { x0: -b.w / 2 + wt, x1: b.w / 2 - wt, z0: -b.d / 2 + wt, z1: b.d / 2 - wt },
       { kind: "security", name: name, town: true, police: /POLICE/i.test(name || ""),
         counter: { x: S.counterBox.ccx, z: S.counterBox.ccz, w: S.counterBox.cw, d: S.counterBox.cd }, door: b.localDoor });
-    const K = CBZ.civicRooms.kit, F = K.frame(b); F.s = P.m;
+    const K = CBZ.civicRooms.kit, F = K.frame(b, P.m);
     K.standFlags(b, F, [{ a: P.aO - 0.36, v: P.counter.v - 0.75 }, { a: P.Ti - 0.32, v: wt + 0.4 }]);
     return true;
   }
@@ -222,9 +222,8 @@
   }
 
   function build(B) {
-    const K = CBZ.civicRooms.kit, F = K.frame(B.b), Q = planOf(B.b);
-    if (!F || !Q) return;
-    F.s = Q.m;
+    const K = CBZ.civicRooms.kit, Q = planOf(B.b), F = Q && K.frame(B.b, Q.m);
+    if (!F) return;
     sheets();
     const P = K.Pl(B, F), info = B.info || {}, shade = K.shade;
     const Ti = Q.Ti, Bi = Q.Bi, w0 = Q.wt, vF = Q.vF, vR = Q.vR, vB = Q.vB, t = T / 2;
