@@ -20,8 +20,9 @@
         Every surface here is a SURFACES kind (see below), not a flat colour.
      5. THE FLAK KIT. The 40 mm twin mount, its sandbag pit and its ready
         ammunition, shared by every gun on the page (BombScene.flakKit).
-     3. THE GRADE. Late afternoon over a burning city: a low warm sun, a dusty
-        horizon, fog matched to it. microboot re-asserts its BOOT light values
+     3. THE GRADE. Four moods (dusk, night, dawn, cellar) and any blend of two,
+        plus how much of the town is burning (glow): the horizon, the fog, the
+        sea and the undersides of the smoke all take it. microboot re-asserts its BOOT light values
         every frame at CBZ.onAlways(9); this file re-asserts OURS at 9.5, so
         the grade holds and anything that multiplies later still composes.
         The sun keeps following the camera (microboot's hook at -100 moves it,
@@ -851,6 +852,7 @@
     "varying vec2 vC;",
     "varying vec4 vCol;",
     "varying vec3 vExt;",
+    "varying float vLow;",
     "#include <fog_pars_vertex>",
     "void main() {",
     "  vec4 mvPosition = viewMatrix * vec4(aPos.xyz, 1.0);",
@@ -871,6 +873,7 @@
     "  vC = c * 2.0;",
     "  vCol = aCol;",
     "  vExt = aExt.yzw;",
+    "  vLow = exp(-max(aPos.y, 0.0) / 150.0);",
     "  #include <fog_vertex>",
     "}",
   ].join("\n");
@@ -880,6 +883,8 @@
     "uniform vec3 uSunV;",
     "uniform vec3 uSunCol;",
     "uniform vec3 uAmb;",
+    "uniform vec3 uGlow;",
+    "varying float vLow;",
     "varying vec2 vUv;",
     "varying vec2 vC;",
     "varying vec4 vCol;",
@@ -903,6 +908,7 @@
     "    float lam = max(dot(n, uSunV), 0.0);",
     "    float up = clamp(0.5 + 0.5 * vC.y, 0.0, 1.0);",
     "    vec3 lit = uAmb * (0.45 + 0.55 * up) + uSunCol * lam;",
+    "    lit += uGlow * vLow * (1.15 - up);",                             // the fires under it
     "    lit *= 1.0 - 0.4 * tx.r * (1.0 - lam);",                       // thick core self-shadows
     "    vec3 smoke = vCol.rgb * lit;",
     "    float h = clamp(vExt.x, 0.0, 1.0);",
@@ -982,6 +988,7 @@
     uni.uSunV = { value: new THREE.Vector3(0, 1, 0) };
     uni.uSunCol = { value: new THREE.Color(0.95, 0.78, 0.58) };
     uni.uAmb = { value: new THREE.Color(0.62, 0.64, 0.68) };
+    uni.uGlow = { value: new THREE.Vector3(0, 0, 0) };
     const mat = new THREE.ShaderMaterial({
       uniforms: uni, vertexShader: FX_VERT, fragmentShader: FX_FRAG,
       fog: true, transparent: true, depthWrite: false, depthTest: true,
@@ -1063,6 +1070,16 @@
       buoy[i] = o.width != null ? o.width : 0.35;     // streak width lives in buoy for tracers
     }
 
+    /* ONE PIECE of anything that flies: a drop of hose water, a spark, a lick
+       of flame. vx,vy,vz where it is going; o.fall the speed it ends up
+       falling at (water 14, sparks 5), o.drag how soon the air has it. */
+    const BIT_A = [0, 0, 0], BIT_B = [0, 0, 0];
+    function bit(x, y, z, vX, vY, vZ, o) {
+      hexRGB(o.color != null ? o.color : 0x888888, BIT_A); hexRGB(o.color2 != null ? o.color2 : (o.color != null ? o.color : 0x888888), BIT_B);
+      return spawn(x, y, z, { vx: vX, vy: vY, vz: vZ, life: o.life || 1, s0: o.s0 || 0.3, s1: o.s1 || 0.6, c0: BIT_A, c1: BIT_B,
+        a: o.a != null ? o.a : 0.6, heat: o.heat || 0, heatTau: o.heatTau || 1, drag: o.drag != null ? o.drag : 0.6, buoy: -(o.fall || 0), spin: 1 });
+    }
+
     // ---- plumes ----
     const plumes = [];
     for (let i = 0; i < MAX_PLUMES; i++) plumes.push({ on: false, x: 0, y: 0, z: 0, size: 1, life: Infinity, age: 0, fire: true, acc: 0, facc: 0, col: [0, 0, 0], stamp: 0, handle: null });
@@ -1083,7 +1100,9 @@
       hexRGB(o.color != null ? o.color : 0x2a2826, p.col);
       p.stamp = ++stamp;
       const my = p.stamp;
-      p.handle = { stop: function () { if (p.stamp === my) p.on = false; }, get alive() { return p.on && p.stamp === my; } };
+      p.handle = { stop: function () { if (p.stamp === my) p.on = false; }, get alive() { return p.on && p.stamp === my; },
+        // a fire that grows, dies down under a hose, or rides something that moves
+        set: function (size, fire, nx, ny, nz) { if (p.stamp !== my) return; p.size = size; if (fire != null) p.fire = fire; if (nx != null) { p.x = nx; p.y = ny; p.z = nz; } } };
       return p.handle;
     }
     const PL_LO = [0, 0, 0], PL_HI = [0, 0, 0];
@@ -1245,7 +1264,7 @@
     }
 
     return {
-      api: { puff: puff, plume: plume, dust: dust, tracer: tracer, smokeTrail: smokeTrail, wind: wind, clear: clear, audit: audit, mesh: mesh },
+      api: { puff: puff, bit: bit, plume: plume, dust: dust, tracer: tracer, smokeTrail: smokeTrail, wind: wind, clear: clear, audit: audit, mesh: mesh },
       mesh: mesh, uniforms: uni, update: update,
     };
   }
@@ -1511,12 +1530,21 @@
   }
 
   // ============================================================== THE GRADE
-  const GRADE = {
-    skyTop: 0x4d77a3, skyBot: 0xe2c49e,            // deep blue overhead, dusty warm horizon
-    sunColor: 0xffcf9a, sun: 1.3,
-    hemiSky: 0xa6b8c9, hemiGround: 0x6b5e4e, hemi: 0.52,
-    fogNear: 520, fogFar: 6800,
-    elevation: 27, azimuth: -38,                     // degrees; azimuth 0 = +X, positive toward +Z
+  // The light of one night and the morning after it. One sun lamp: it is the
+  // sun at dusk and at dawn and the moon between. A raid is flown by a moon
+  // the crews could see a street by, so "night" stays readable on a phone.
+  // elevation/azimuth in degrees; azimuth 0 = +X, positive toward +Z.
+  const MOODS = {
+    dusk:   { skyTop: 0x1c2c4a, skyBot: 0xb9705a, sunColor: 0xffa468, sun: 0.95, hemiSky: 0x7688a8, hemiGround: 0x4a4038, hemi: 0.46,
+              fogNear: 700, fogFar: 7600, elevation: 9, azimuth: 168, sea: 0x14283a, foam: 0.75 },
+    night:  { skyTop: 0x070d1a, skyBot: 0x24304a, sunColor: 0xaec4ee, sun: 0.52, hemiSky: 0x5d7299, hemiGround: 0x2b2a2c, hemi: 0.46,
+              fogNear: 420, fogFar: 6400, elevation: 41, azimuth: -38, sea: 0x0c1826, foam: 0.42 },
+    dawn:   { skyTop: 0x6d8fb4, skyBot: 0xeebf9a, sunColor: 0xffc79a, sun: 1.05, hemiSky: 0xa9b6c6, hemiGround: 0x665a50, hemi: 0.56,
+              fogNear: 420, fogFar: 5600, elevation: 8, azimuth: -8, sea: 0x1d3c4c, foam: 0.9 },
+    // underground: one hurricane lamp, no moon. (There is one light rig, so a
+    // cellar is a colour of it and not a lamp of its own.)
+    cellar: { skyTop: 0x05060a, skyBot: 0x0a0b10, sunColor: 0xffc48a, sun: 0.16, hemiSky: 0xffc78c, hemiGround: 0x4a3522, hemi: 0.62,
+              fogNear: 30, fogFar: 160, elevation: 70, azimuth: 40, sea: 0x0c1826, foam: 0.4 },
   };
 
   function install(opts) {
@@ -1530,7 +1558,7 @@
     const seaY = opts.seaY != null ? opts.seaY : -0.4;
     const lands = (opts.lands || []).filter(function (r) { return r && isFinite(r.minX) && r.maxX > r.minX && r.maxZ > r.minZ; });
     const micro = CBZ && CBZ.micro;
-    const G = Object.assign({}, GRADE, opts.grade || {});
+    const G = Object.assign({}, MOODS[opts.mood] || MOODS.dusk, opts.grade || {});
 
     // ---- grade: sky, fog, lights, tone ----
     const dome = micro && micro.skyDome;
@@ -1555,11 +1583,18 @@
       if (opts.exposure != null) renderer.toneMappingExposure = opts.exposure;
     }
 
-    const el = G.elevation * Math.PI / 180, az = G.azimuth * Math.PI / 180;
-    const sunDir = new THREE.Vector3(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();
+    const sunDir = new THREE.Vector3();
+    function setSunDir(elev, azim) {
+      const el = elev * Math.PI / 180, az = azim * Math.PI / 180;
+      sunDir.set(Math.cos(el) * Math.cos(az), Math.sin(el), Math.cos(el) * Math.sin(az)).normalize();
+    }
+    setSunDir(G.elevation, G.azimuth);
     const sun = (micro && micro.sun) || CBZ.sun || null;
     const hemi = (micro && micro.hemiLight) || CBZ.hemi || null;
     const sunC = new THREE.Color(G.sunColor), hSky = new THREE.Color(G.hemiSky), hGnd = new THREE.Color(G.hemiGround);
+    // a burning town lights itself: 0 dark, 1 the whole sky orange
+    const FIRE_SKY = new THREE.Color(0xd9814a), FIRE_GND = new THREE.Color(0x8a3a16);
+    let glowK = 0;
     const SUN_D = 1300;
     if (sun && sun.shadow && sun.castShadow) {
       sun.shadow.camera.far = SUN_D * 2.4;
@@ -1567,8 +1602,8 @@
     }
     function assertLights() {
       if (sun) { sun.intensity = G.sun; sun.color.copy(sunC); }
-      if (hemi) { hemi.intensity = G.hemi; hemi.color.copy(hSky); hemi.groundColor.copy(hGnd); }
-      if (scene.fog) scene.fog.color.copy(haze);
+      if (hemi) { hemi.intensity = G.hemi * (1 + glowK * 0.4); hemi.color.copy(hSky).lerp(FIRE_SKY, glowK * 0.5); hemi.groundColor.copy(hGnd).lerp(FIRE_GND, glowK * 0.7); }
+      if (scene.fog) { scene.fog.color.copy(haze); scene.fog.near = G.fogNear; scene.fog.far = G.fogFar; }
     }
     assertLights();
     // microboot restores ITS boot values at order 9; ours land right after.
@@ -1589,7 +1624,6 @@
     if (renderer && renderer.capabilities) seaTex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
     const sea = buildSea(THREE, { seaTex: seaTex, skyTop: skyTop, skyBot: skyBot, skyExp: skyExp, sunDir: sunDir, seaY: seaY });
     sea.setLands(lands);
-    sea.uniforms.uSunCol.value.copy(sunC).lerp(new THREE.Color(0xffffff), 0.3);
     if (opts.replaceSea !== false) scene.add(sea.mesh);
 
     // ---- shore ----
@@ -1608,9 +1642,48 @@
     // ---- smoke ----
     const puffTex = makePuffTexture(THREE, rngFrom(CBZ, "bombscene-puff"));
     const fx = buildFX(THREE, { CBZ: CBZ, puffTex: puffTex });
-    fx.uniforms.uSunCol.value.copy(sunC).multiplyScalar(0.85);
-    fx.uniforms.uAmb.value.copy(hSky).lerp(haze, 0.4).multiplyScalar(0.7);
     scene.add(fx.mesh);
+
+    // ---- the mood: any two of MOODS, k of the way from one to the other.
+    // Everything above holds references to these colours, so a mood is written
+    // into them and never rebuilt.
+    const WHITE = new THREE.Color(0xffffff), _a = new THREE.Color(), _b = new THREE.Color(), HAZE_FIRE = new THREE.Color(0x6e3218);
+    let from = MOODS.dusk, to = MOODS.dusk, moodK = 1;
+    function mixHex(out, a, b, k) { _a.setHex(a); _b.setHex(b); return out.copy(_a).lerp(_b, k); }
+    const num = function (a, b, k) { return a + (b - a) * k; };
+    function applyMood() {
+      const k = moodK;
+      mixHex(skyTop, from.skyTop, to.skyTop, k); mixHex(skyBot, from.skyBot, to.skyBot, k);
+      skyBot.lerp(HAZE_FIRE, glowK * 0.55);
+      haze.copy(skyBot).lerp(skyTop, 0.14);
+      if (scene.background && scene.background.isColor) scene.background.copy(haze);
+      if (micro && micro.hazeColor) micro.hazeColor.copy(haze);
+      mixHex(sunC, from.sunColor, to.sunColor, k); mixHex(hSky, from.hemiSky, to.hemiSky, k); mixHex(hGnd, from.hemiGround, to.hemiGround, k);
+      G.sun = num(from.sun, to.sun, k); G.hemi = num(from.hemi, to.hemi, k);
+      G.fogNear = num(from.fogNear, to.fogNear, k); G.fogFar = num(from.fogFar, to.fogFar, k);
+      setSunDir(num(from.elevation, to.elevation, k), num(from.azimuth, to.azimuth, k));
+      const bright = Math.min(1, G.sun);
+      sea.uniforms.uSunCol.value.copy(sunC).lerp(WHITE, 0.3).multiplyScalar(0.25 + 0.75 * bright);
+      mixHex(sea.uniforms.uDeep.value, from.sea, to.sea, k);
+      sea.uniforms.uScatter.value.setHex(0x2f7470).multiplyScalar(0.2 + 0.7 * bright);
+      sea.uniforms.uShallow.value.setHex(0x3c6c69).multiplyScalar(0.25 + 0.65 * bright);
+      sea.uniforms.uFoam.value = num(from.foam, to.foam, k);
+      fx.uniforms.uSunCol.value.copy(sunC).multiplyScalar(0.85 * bright);
+      fx.uniforms.uAmb.value.copy(hSky).lerp(haze, 0.4).multiplyScalar(0.25 + 0.75 * G.hemi);
+      fx.uniforms.uGlow.value.set(1.0, 0.42, 0.14).multiplyScalar(glowK * 0.85);
+      assertLights();
+    }
+    function mood(a, b, k) {
+      from = MOODS[a] || from; to = MOODS[b] || from;
+      moodK = k == null ? 1 : Math.max(0, Math.min(1, k));
+      applyMood();
+    }
+    function glow(k) {
+      k = Math.max(0, Math.min(1, k || 0));
+      if (Math.abs(k - glowK) < 0.004) return;
+      glowK = k; applyMood();
+    }
+    mood(opts.mood || "dusk", opts.mood || "dusk", 1);
 
     const sunV = new THREE.Vector3();
     let time = 0;
@@ -1640,6 +1713,8 @@
       apron: apron,
       sunDir: sunDir,
       grade: G,
+      mood: mood,           // (from, to, 0..1): dusk, night, dawn, cellar
+      glow: glow,           // 0..1, how much of the town is on fire
     };
     window.BombScene._handle = handle;
     return handle;
