@@ -467,7 +467,7 @@
   L.push({
     id: "ravenel", name: "Ravenel Court", address: "300 Ravenel Cut", price: 41000000, beds: 2, baths: 2, sqft: 13300,
     blurb: "A brutalist house built round its pictures: two top-lit galleries, a sculpture court, a study tower, 2 baths, a 25 metre lap pool, four-car concrete garage, curator's flat and a helipad.",
-    x: 548, z: -620, q: 2, land: [-48, 48, -46, 46], main: { x: 0, z: 6, w: 18, d: 16, st: 2, fh: 3.9, door: "F", wall: ["concrete", 0xa9a59c] },
+    x: 574, z: -620, q: 2, land: [-48, 48, -46, 46], main: { x: 0, z: 6, w: 18, d: 16, st: 2, fh: 3.9, door: "F", wall: ["concrete", 0xa9a59c] },
     *build(E) {
       const W = ["concrete", 0xa9a59c], C2 = 0x98948b, DK = 0x1f2326, BZ = 0x5a4630, TK = 0x7a5434, GV = 0x8f8b82, none = { surround: null, sill: null };
       E.set = { main: this.main, gallery: { x: -18, z: 8, w: 18, d: 22, fh: 6.2 }, tower: { x: 13, z: 2, w: 8, d: 8, st: 2, fh: 3.9 }, guest: { x: 16, z: 11, w: 14, d: 10, fh: 3.5 } };

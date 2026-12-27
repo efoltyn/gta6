@@ -11,11 +11,22 @@
      floor area are what is built; no roof runs on into a taller block, no two
      crowns grow together, nothing stands before a door or round a column.
 
-     node tools/test-mansions.mjs [id]                                        */
+   Then it loads each game's scripts (lib/city-node.mjs, ~5 s for both) and
+   asks whose ground each one stands on: lib/taken-land.mjs.
+
+     node tools/test-mansions.mjs [id]
+     node tools/test-mansions.mjs --land city|frontier                       */
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
+import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
+if (process.argv[2] === "--land") {
+  const { loadGame } = await import("./lib/city-node.mjs"), { takenLand, clashes, landOf } = await import("./lib/taken-land.mjs"), front = process.argv[3] === "frontier";
+  const G = loadGame({ device: "desktop", frontier: front, search: "" }), list = G.CBZ.mansions[front ? "frontier" : "city"], T = takenLand(G.CBZ); let bad = 0;
+  list.forEach((D, i) => { const c = clashes(D, { ...T, boxes: T.boxes.concat(list.slice(0, i).map(landOf)) }, 25); if (c.length) { bad++; G.print("  FAIL " + D.id + " at " + D.x + ", " + D.z + ": " + c.join("; ")); } });
+  G.print("  the ground of " + (list.length - bad) + " of " + list.length + " in " + (front ? "Frontier" : "Gang City") + " is free (" + T.boxes.length + " places, " + T.ways.length + " roads)"); process.exit(bad ? 1 : 0);
+}
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), only = process.argv[2];
 const read = (f) => fs.readFileSync(path.join(ROOT, f), "utf8");
 globalThis.window = globalThis; globalThis.self = globalThis;
@@ -98,4 +109,5 @@ for (const [mode, file] of [["city", "src/city/mansion_designs.js"], ["frontier"
     console.log("  " + D.id.padEnd(12) + B.length + " blocks, " + node.size + " rooms, " + beds + " beds, " + baths + " baths, " + Math.round(ft) + " sq ft, " + E.doors.length + " garage doors, far form " + E.g.tris + " tris, " + E.trees.length + " trees");
   }
 }
+if (!only) for (const code of await Promise.all(["city", "frontier"].map((w) => new Promise((ok) => spawn(process.execPath, [fileURLToPath(import.meta.url), "--land", w], { stdio: "inherit" }).on("close", ok))))) if (code) bad++;
 console.log(bad ? bad + " failures in " + n + " mansions" : "PASS " + n + " mansions"); process.exit(bad ? 1 : 0);

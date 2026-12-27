@@ -19,7 +19,7 @@
   L.push({
     id: "antler", name: "Broken Antler Ranch", address: "Broken Antler Road, Marigold", price: 18600000, beds: 2, baths: 2, sqft: 7200,
     blurb: "A log and fieldstone great house with a hall 6 m high, gun room, 2 baths, barn, six loose boxes, corral, stock pond and four bays under the hay loft.",
-    x: 2472, z: 632, q: 1, land: [-50, 50, -50, 50], main: { x: 0, z: 8, w: 16, d: 14, st: 1, fh: 6.6, door: "F", wall: ["logs", 0x9a6a40] },
+    x: 2470, z: 968, q: 1, land: [-50, 50, -50, 50], main: { x: 0, z: 8, w: 16, d: 14, st: 1, fh: 6.6, door: "F", wall: ["logs", 0x9a6a40] },
     *build(E) {
       const LG = ["logs", 0x9a6a40], RB = ["rubble", 0x9a8d78], BT = 0x6a4628, DK = 0x3a2a1c, RF = 0x6e5a46, GN = 0x3f5a42, GV = 0xb99c70, MIX = [[1.1, "rubble", 0x9a8d78], [99, "logs", 0x9a6a40]];
       E.set = { main: this.main, west: { x: -14, z: 8, w: 12, d: 12, st: 2, fh: 3.2 }, east: { x: 14.5, z: 7, w: 13, d: 12, fh: 3.4 } };
@@ -73,7 +73,7 @@
   L.push({
     id: "hochwald", name: "Hochwald Lodge", address: "Upper Pinecrest Road", price: 26500000, beds: 3, baths: 2, sqft: 9000,
     blurb: "A mountain lodge under one great roof: a hall 7 m high with a hearth and a glass gable, library, two stairs, 2 baths, sauna house with a plunge pool, ski barn with four bays and a helipad.",
-    x: -1000, z: -2968, q: 2, land: [-48, 48, -46, 46], main: { x: 0, z: 9, w: 12, d: 16, st: 1, fh: 7, door: "F", wall: [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]] },
+    x: -360, z: -2832, q: 0, land: [-48, 48, -46, 46], main: { x: 0, z: 9, w: 12, d: 16, st: 1, fh: 7, door: "F", wall: [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]] },
     *build(E) {
       const RB = ["rubble", 0x8f8a80], TB = ["boards", 0x7a4a2a], MIX = [[3.4, "rubble", 0x8f8a80], [99, "boards", 0x7a4a2a]], BT = 0x5a3420, LT = 0xc08a55, RF = 0x55504a, RD = 0xa8382e, GV = 0x9d9a92, tr = { surround: [0.13, 0.06, LT], sill: [0.09, 0.1, LT] };
       E.set = { main: this.main, left: { x: -11, z: 9, w: 10, d: 16, st: 2, fh: 3.5 }, right: { x: 11, z: 9, w: 10, d: 16, st: 2, fh: 3.5 } };
@@ -123,7 +123,7 @@
   L.push({
     id: "ocotillo", name: "Ocotillo House", address: "Milepost 14, Salt Flats Road", price: 16800000, beds: 2, baths: 2, sqft: 6400,
     blurb: "Rammed-earth walls, a shaded patio, a library tower with a star deck, 2 baths, wine room, a dark-bottomed pool on the open desert, guest casita and a four-bay motor barn.",
-    x: 2472, z: -1368, q: 1, land: [-48, 48, -46, 46], main: { x: 0, z: 4, w: 14, d: 14, st: 1, fh: 4.2, door: "F", wall: ["earth", 0xb9794f] },
+    x: 2332, z: -1440, q: 3, land: [-48, 48, -46, 46], main: { x: 0, z: 4, w: 14, d: 14, st: 1, fh: 4.2, door: "F", wall: ["earth", 0xb9794f] },
     *build(E) {
       const W = ["earth", 0xb9794f], W2 = ["earth", 0xa86a45], CT = 0x6b4a38, DK = 0x2a2420, TK = 0x9a6b42, SD = 0xc9a878, PV = 0xc2ab90, none = { surround: null, sill: null };
       E.set = { main: this.main, beds: { x: -15, z: 8, w: 16, d: 8, fh: 3.2 }, kitchen: { x: 14, z: 1, w: 14, d: 8, fh: 3.2 }, tower: { x: 17, z: 10, w: 8, d: 10, st: 2, fh: 3.2 } };
@@ -176,7 +176,7 @@
   L.push({
     id: "sanysidro", name: "Hacienda San Ysidro", address: "Camino Real, Mesa Verde", price: 21400000, beds: 3, baths: 3, sqft: 9500,
     blurb: "A courtyard hacienda with an arcade on four sides, a great sala, library, 3 baths, bell wall, agave garden, horse ring with four boxes, tiled pool and a coach house for four.",
-    x: 2104, z: 1976, q: 0, land: [-48, 48, -46, 46], main: { x: 0, z: -7, w: 18, d: 8, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xf0e4cc] },
+    x: 2760, z: 1832, q: 2, land: [-48, 48, -46, 46], main: { x: 0, z: -7, w: 18, d: 8, st: 2, fh: 3.7, door: "F", wall: ["stucco", 0xf0e4cc] },
     *build(E) {
       const W = ["stucco", 0xf0e4cc], OC = 0xc98a4a, CL = 0xb5623e, BT = 0x5a3a24, BL = 0x2f5f86, ST = 0xd9c49a, TR = { surround: [0.14, 0.04, OC], sill: [0.1, 0.1, ST] }, tile = (o) => E.gable(Object.assign({ pitch: 0.42, ov: 0.6, rake: 0.3, th: 0.18, key: "clay", col: CL, edge: BT, under: 0x8a5e3a, wall: W, gutter: false, cap: 0xa85838, capKey: "clay" }, o));
       E.set = { main: this.main, west: { x: -13, z: 3, w: 8, d: 28, fh: 3.9 }, east: { x: 13, z: 3, w: 8, d: 28, fh: 3.9 }, sala: { x: 0, z: 13, w: 18, d: 8, fh: 4.6 } };
@@ -229,7 +229,7 @@
   L.push({
     id: "lanternpoint", name: "Lantern Point Light", address: "1 Lighthouse Lane, Lantern Key", price: 34500000, beds: 2, baths: 2, sqft: 5100,
     blurb: "The old lighthouse and its keeper's house, two storeys of veranda on the water, a chart library under the tower, a sun roof, 2 baths, pool, boathouse, a dock and four garage bays.",
-    x: 4744, z: 2008, q: 0, land: [-39, 39, -39, 39], main: { x: -6, z: 3, w: 14, d: 10, st: 2, fh: 3.3, door: "F", wall: ["boards", 0xf3f1ea] },
+    x: 4700, z: 2010, q: 0, land: [-39, 39, -39, 39], lane: [-16, 36, -80, -41], main: { x: -6, z: 3, w: 14, d: 10, st: 2, fh: 3.3, door: "F", wall: ["boards", 0xf3f1ea] },
     *build(E) {
       const W = ["boards", 0xf3f1ea], WT = 0xfafaf6, TL = 0x3f7f7c, RF = 0xa9b4b8, SH = 0xe6dcc0, DK = 0x9a8a74, RD = 0xb8342c, tr = { surround: [0.12, 0.04, WT], sill: [0.09, 0.08, WT], shut: TL };
       E.set = { main: this.main, ell: { x: -6, z: 12, w: 11, d: 8, fh: 3.1 }, gallery: { x: 5, z: 2.4, w: 8, d: 3.4, fh: 3 }, base: { x: 13.5, z: 2.4, w: 9, d: 9, fh: 3.8 } };
@@ -271,7 +271,7 @@
         for (const [a, b] of [[10.2, 0], [10.2, 4.6]]) E.lounger(a, b, -1, 0, y, WT);
       }
       yield;
-      E.ground("lawn", 0x7f9a4c, -39, 39, -39, 39); E.strip("gravel", SH, [[-10, -52], [-10, -28], [-6, -18], [-6, -6]], 2.6); E.round("gravel", SH, -6, -16, 9.4); E.round("lawn", 0x7f9a4c, -6, -16, 3.8, 0.075); E.fountain(-6, -16, 1.7, 0xe9e6dc);
+      E.ground("lawn", 0x7f9a4c, -39, 39, -39, 39); E.strip("gravel", SH, [[37.2, -70.3], [16, -76], [-10, -73], [-10, -28], [-6, -18], [-6, -6]], 2.6); E.round("gravel", SH, -6, -16, 9.4); E.round("lawn", 0x7f9a4c, -6, -16, 3.8, 0.075); E.fountain(-6, -16, 1.7, 0xe9e6dc);
       E.fence(-38, -38, -13.6, -38, { kind: "picket", col: WT, h: 1.15 }); E.fence(-6.4, -38, 38, -38, { kind: "picket", col: WT, h: 1.15 }); for (const s of [-1, 1]) E.fence(s * 38, -38, s * 38, 30, { kind: "picket", col: WT, h: 1.15 }); E.gate(-10, -38, 5.2, { key: "rubble", col: 0xe9e6dc, h: 1.4, pw: 1, ph: 2.1, cap: WT, style: "timber", leaf: TL });
       { const g = E.garage({ x: 27, z: -21, f: "L", n: 4, bay: 3.6, d: 7, h: 3, wall: W, doorCol: TL, lintel: WT, frame: WT }); tin({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3 }); E.dormer({ x: g.x0 + 0.7, z: -21, f: "L", y: 3.6, w: 1.8, h: 1.3, len: 2.2, wall: W, key: "seam", col: RF, frame: WT, pitch: 0.8 }); E.ground("gravel", SH, 0, 23.4, -28.6, -13.4); }
       { const g = E.cottage({ x: -27, z: -22, w: 7, d: 9, h: 2.8, f: "R", wall: W, frame: WT, quilt: TL }); tin({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.8 }); E.strip("gravel", SH, [[-23, -22], [-14, -19]], 0.8); }
@@ -280,7 +280,9 @@
       { const g = E.poolhouse({ x: 10.4, z: 26, w: 5, d: 9, h: 2.8, f: "L", wall: W, cloth: TL, wood: 0xb9a184, post: { square: true, r: 0.09, col: WT } }); E.hip({ x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 2.8, pitch: 0.5, ov: 0.6, key: "seam", col: RF, edge: WT }); }
       // the boathouse, the slip and the dock
       { const g = E.hut({ x: -28, z: 30, w: 7.4, d: 10, h: 3.3, wall: W, inner: 0xe2d9c4, ceil: false, floorKey: "planks", floor: DK, frame: WT, cut: [["B", -2.4, 2.4, -1, 2.8], ["F", -0.5, 0.5, -1, 2.15], ["L", -2.6, -1.4, 1, 2.2, "sash"], ["L", 1.4, 2.6, 1, 2.2, "sash"], ["R", -2.6, -1.4, 1, 2.2, "sash"], ["R", 1.4, 2.6, 1, 2.2, "sash"]] }); tin({ axis: "z", x0: g.x0, x1: g.x1, z0: g.z0, z1: g.z1, y: 3.3 }); E.at("paint", RD, -29.4, 0.62, 30, 1.1, 0.5, 4.6, { skip: "" }); E.at("paint", 0x7a5434, -29.4, 0.9, 30, 0.9, 0.06, 4.2, { skip: "" }); E.solid(-30, -28.8, 27.7, 32.3, 0, 1); }
-      E.jetty(3, 37, "B", 26, 2.6, 0.55, { col: 0xa89a84 }); E.strip("planks", DK, [[3, 32], [3, 37.2]], 1.2, 0.08); E.at("planks", 0xa89a84, 10, 0.49, 59, 11.4, 0.12, 2.4, { skip: "" }); E.plat(4.3, 15.7, 57.8, 60.2, 0.55);
+      E.jetty(3, 37, "B", 40, 2.6, 0.55, { col: 0xa89a84 }); E.strip("planks", DK, [[3, 32], [3, 37.2]], 1.2, 0.08); E.at("planks", 0xa89a84, 10, 0.49, 73, 11.4, 0.12, 2.4, { skip: "" }); E.plat(4.3, 15.7, 71.8, 74.2, 0.55);
+      // the slip: two rails on sleepers from the boathouse down the sand and under the water
+      if (!E.far) { const fall = (z) => (z < 62 ? 0.1 : 0.1 - (z - 62) * 0.075); for (let z = 35.6; z < 82; z += 1.6) E.at("planks", 0x6d5d4a, -28, fall(z) - 0.02, z, 2.4, 0.14, 0.24); for (const s of [-1, 1]) for (const [a, b] of [[35, 62], [62, 82]]) E.g.bar("paint", 0x5a4a3c, [-28 + s * 0.75, fall(a) + 0.1, a], [-28 + s * 0.75, fall(b) + 0.1, b], 0.08, 0.1); }
       E.g.lathe("paint", WT, 24, 8, [[0.13, 0], [0.07, 11]], 8); E.g.bar("paint", WT, [22, 7.4, 8], [26, 7.4, 8], 0.08, 0.08); if (!E.far) { E.at("paint", RD, 24.95, 10.2, 8, 1.7, 1, 0.03, { skip: "" }); E.at("paint", WT, 24.95, 10.2, 8, 1.72, 0.3, 0.04, { skip: "" }); } E.round("gravel", SH, 24, 8, 2.4); E.firepit(24, 24, 1, 0xe9e6dc); for (const [x, z, a, b] of [[24, 26.6, 0, -1], [21.4, 24, 1, 0], [26.6, 24, -1, 0]]) E.sofa(x, z, a, b, 2.2, TL, 0.05, WT);
       for (const [x, z, h] of [[-34, -34, 9], [-33, -10, 8], [-32, 6, 10], [-22, -8, 8], [-20, 12, 9], [-18, 24, 8], [-34, 18, 9], [16, -34, 9], [34, -34, 8], [34, -8, 10], [20, -8, 8], [32, 12, 9], [34, 30, 8], [16, 34, 9], [-14, 34, 8], [4, -34, 9]]) E.tree("palm", x, z, h);
       const HY = [0x4f7a48, 0xd85f86, 0xf0c04a, 0x5f8a4e]; E.bed(-15.4, -7.8, -6, -4.8, HY, { h: 0.55 }); E.bed(-4.2, 1, -6, -4.8, HY, { h: 0.55 }); E.bed(9, 18, -3.6, -2.5, HY, { h: 0.55 }); E.bed(1.4, 8.6, -0.9, 0.3, HY, { h: 0.4 }); for (const [x, z, r] of [[18, 36, 1.1], [20.4, 37, 0.8], [30, 36.6, 1.2], [-10, 36.8, 0.9], [-36, 36, 1.2]]) E.boulder(x, z, r, 0x9a978e);
@@ -293,7 +295,7 @@
   L.push({
     id: "whitlock", name: "Whitlock Hall", address: "1 Discovery Avenue, Salt Flats", price: 72000000, beds: 3, baths: 3, sqft: 10800,
     blurb: "An oil baron's palace in white stone under a gold dome: ballroom, dining for sixteen, library, 3 baths, colonnades to a guest house and a motor stable for five, tennis, pool temple and the first derrick, still standing.",
-    x: 1656, z: -808, q: 2, land: [-50, 50, -50, 50], main: { x: 0, z: 9, w: 24, d: 14, st: 2, fh: 4.4, door: "F", wall: ["ashlar", 0xf2eee2] },
+    x: 2000, z: -772, q: 2, land: [-50, 50, -50, 50], main: { x: 0, z: 9, w: 24, d: 14, st: 2, fh: 4.4, door: "F", wall: ["ashlar", 0xf2eee2] },
     *build(E) {
       const W = ["ashlar", 0xf2eee2], ST = 0xfaf7ee, FR = 0xf4f1e8, GD = 0xc9a24a, LD = 0x8d979c, GV = 0xd9cdb2, LAWN = 0x86903f, BOX = 0x3d5a32;
       E.set = { main: this.main, ball: { x: -20, z: 9, w: 16, d: 11, fh: 5.4 }, east: { x: 19, z: 9, w: 14, d: 11, fh: 4.4 } };
@@ -342,7 +344,7 @@
   L.push({
     id: "marchetti", name: "Tenuta Marchetti", address: "Vineyard Lane, Orchard Row", price: 24800000, beds: 4, baths: 3, sqft: 9800,
     blurb: "A working vineyard with a stone farmhouse, a loggia of seven arches, a three-storey tower with a reading room, barrel hall, tasting room, 3 baths, vines, olives, pool and a cart shed for four cars.",
-    x: -2152, z: 680, q: 0, land: [-50, 50, -50, 50], main: { x: 0, z: 2, w: 24, d: 9, st: 2, fh: 3.4, door: "F", wall: ["rubble", 0xc9b48c] },
+    x: -1574, z: 672, q: 0, land: [-50, 50, -50, 50], main: { x: 0, z: 2, w: 24, d: 9, st: 2, fh: 3.4, door: "F", wall: ["rubble", 0xc9b48c] },
     *build(E) {
       const W = ["rubble", 0xc9b48c], CL = 0xb0643e, BT = 0x5f452e, GN = 0x55694a, ST = 0xd8c8a4, GV = 0xcdb68c, tr = { surround: [0.15, 0.04, ST], sill: [0.1, 0.1, ST], head: "flat", shut: GN }, bare = { trim: { surround: [0.15, 0.04, ST], sill: [0.1, 0.1, ST], shut: null } };
       const clay = (o) => E.gable(Object.assign({ pitch: 0.36, ov: 0.6, rake: 0.35, th: 0.16, key: "clay", col: CL, edge: BT, under: 0x8a6a48, wall: W, cap: 0xa35a38, capKey: "clay" }, o));
@@ -394,7 +396,7 @@
   L.push({
     id: "harkness", name: "Harkness House", address: "100 Assay Street, Iron Pass Road", price: 28900000, beds: 4, baths: 4, sqft: 9100,
     blurb: "A mining magnate's house under a curved mansard: tower, panelled hall, card room, glasshouse, dining for sixteen, 4 baths, a carriage house with four bays, tennis lawn, pool and the first ore cart on its rails.",
-    x: 1944, z: -2968, q: 2, land: [-49, 49, -49, 49], main: { x: 0, z: 8, w: 18, d: 14, st: 2, fh: 3.9, door: "F", wall: ["brick", 0x7a3f34] },
+    x: 1020, z: -2830, q: 0, land: [-49, 49, -49, 49], main: { x: 0, z: 8, w: 18, d: 14, st: 2, fh: 3.9, door: "F", wall: ["brick", 0x7a3f34] },
     *build(E) {
       const W = ["brick", 0x7a3f34], ST = 0xd9cdb2, SL = 0x4a4f5c, SL2 = 0x7a4a48, FR = 0xe9e2d0, IR = 0x1c2022, GN = 0x33483c, GV = 0xb9ae98, tr = { surround: [0.17, 0.07, ST], sill: [0.12, 0.13, ST], arch: true, keystone: true }, up = { trim: { surround: [0.15, 0.06, ST], sill: [0.12, 0.12, ST], head: "cornice" } };
       E.set = { main: this.main, tower: { x: -11.5, z: 3.5, w: 5, d: 5, st: 2, fh: 3.9 }, glass: { x: -13.5, z: 11, w: 9, d: 8, fh: 4 }, wing: { x: 14.5, z: 9, w: 11, d: 10, st: 2, fh: 3.9 } };
@@ -451,7 +453,7 @@
   L.push({
     id: "gull", name: "Gull Cottage", address: "88 Ocean Avenue, Cape Harbor", price: 38500000, beds: 4, baths: 2, sqft: 9200,
     blurb: "A shingle cottage of nineteen rooms, as its first owner put it: living hall with an inglenook, a great room 16 m long, billiard room, corner tower, 2 baths, porches, grass tennis, pool and a carriage barn for four.",
-    x: 600, z: 1832, q: 2, land: [-50, 50, -50, 50], main: { x: 0, z: 8, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["shake", 0x9a8f80] },
+    x: 72, z: 2632, q: 1, land: [-50, 50, -50, 50], main: { x: 0, z: 8, w: 18, d: 12, st: 2, fh: 3.3, door: "F", wall: ["shake", 0x9a8f80] },
     *build(E) {
       const W = ["shake", 0x9a8f80], WT = 0xf4f1e8, RF = 0x77706a, FD = 0x7d7666, GN = 0x2f5247, GV = 0xd8cdb4, FS = 0x8f887a, LAWN = 0x74913f, tr = { surround: [0.13, 0.05, WT], sill: [0.09, 0.09, WT] };
       E.set = { main: this.main, west: { x: -14, z: 8, w: 10, d: 17, st: 2, fh: 3.3 }, east: { x: 13.5, z: 9.5, w: 9, d: 9, fh: 3.1 } };
@@ -501,5 +503,8 @@
   });
 
   // the ground of each: level, bare, no town grows over it
-  if (F.reserved) for (const D of L) { const [x0, x1, z0, z1] = D.land, hx = Math.max(-x0, x1) + 2, hz = Math.max(-z0, z1) + 2, T = D.q & 1; F.reserved.push({ id: "mansion-" + D.id, kind: "estate", name: D.name, x: D.x, z: D.z, r: Math.hypot(hx, hz), hx: T ? hz : hx, hz: T ? hx : hz, flat: 1 }); }
+  if (F.reserved) for (const D of L) for (const [k, b] of [["", D.land], ["-lane", D.lane]]) if (b) {      // (lane: its own way to the road, past the gate)
+    const T = D.q & 1, c = [(b[0] + b[1]) / 2, (b[2] + b[3]) / 2], hx = (b[1] - b[0]) / 2 + 2, hz = (b[3] - b[2]) / 2 + 2, p = [[c[0], c[1]], [c[1], -c[0]], [-c[0], -c[1]], [-c[1], c[0]]][D.q];
+    F.reserved.push({ id: "mansion-" + D.id + k, kind: "estate", name: D.name, x: D.x + p[0], z: D.z + p[1], r: Math.hypot(hx, hz), hx: T ? hz : hx, hz: T ? hx : hz, flat: 1 });
+  }
 })(window.CBZ);

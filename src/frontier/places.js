@@ -210,11 +210,11 @@
       if(C.sliceAt)C.sliceAt({minX:c.x-18,maxX:c.x+18,minZ:c.z-18,maxZ:c.z+18},raise,{name:"crew house "+c.name});else raise();
     }
   };
-  F.estates=C.steps(function*(A){
-    const sites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
+  F.houseSites=[[-850,-667,"Maple Farm"],[1170,-732,"Meadow House"],[2432,135,"Dry Creek"],
       [-2368,-1680,"Alder Lodge"],[34,-3430,"Winter Cabin"],[4100,1000,"Glass Key"],[4600,2700,"Heron Point"],
       [-4400,1500,"West Sound"],[5470,-1040,"Dawn Palace"],[5500,300,"Sail House"],[-4900,500,"Plover Cottage"]];
-    for(const [i,[x,z,title]] of sites.entries()){
+  F.estates=C.steps(function*(A){
+    for(const [i,[x,z,title]] of F.houseSites.entries()){
       yield;
       const rich=[1,5,7,8].includes(i),w=rich?22:13,d=rich?18:11,st=rich?2:1;
       const side=z===-667?0:z===-732?1:(x>0?2:3);

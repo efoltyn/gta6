@@ -1292,12 +1292,27 @@
   function up(rec) { const E = M.built.get(rec.id); let o = E && E.group, n = 0; while (o && n++ < 8) { if (o === C.scene) return true; o = o.parent; } return false; }
   C.onUpdate(41.96, () => { const k = Math.round(clamp(C.litAmount || 0, 0, 1) * 20) / 20; if (k === litK) return; litK = k; for (const m of PANES) m.color.setRGB(0.15 + 0.95 * k, 0.2 + 0.58 * k, 0.23 + 0.22 * k).multiplyScalar(LOUD); });
 
+  /* A house is not raised over a road, a lot or a city's own blocks: what is on the ground, or null. (What the worlds keep before
+     anything stands is asked by tools/test-mansions.mjs; a metro lays its streets only when the world is built.) */
+  M.taken = function (A, R) {
+    const x0 = R.minX + 1, x1 = R.maxX - 1, z0 = R.minZ + 1, z1 = R.maxZ - 1, on = (a, b, c, d) => a < x1 && b > x0 && c < z1 && d > z0;
+    for (const l of (A.lots || []).concat((A.annex && A.annex.lots) || [])) if (on(l.cx - l.w / 2, l.cx + l.w / 2, l.cz - l.d / 2, l.cz + l.d / 2)) return (l.building && l.building.name) || l.kind || "a lot";
+    for (const r of A.roads || []) {
+      const h = (r.len || 0) / 2, w = (r.w || 12) / 2, a = r.ax != null ? [r.ax, r.az, r.bx, r.bz] : r.vertical ? [r.x, r.z - h, r.x, r.z + h] : [r.x - h, r.z, r.x + h, r.z];
+      if (!on(Math.min(a[0], a[2]) - w, Math.max(a[0], a[2]) + w, Math.min(a[1], a[3]) - w, Math.max(a[1], a[3]) + w)) continue;
+      for (let i = 0, n = Math.max(1, Math.ceil(Math.hypot(a[2] - a[0], a[3] - a[1]) / 3)); i <= n; i++) { const x = a[0] + (a[2] - a[0]) * i / n, z = a[1] + (a[3] - a[1]) * i / n; if (on(x - w, x + w, z - w, z + w)) return r.name || "a road"; }
+    }
+    if (C.metroPointOpen) for (const m of (C.metroCities || []).concat(C.metroCountryside || [])) for (let x = x0; x <= x1; x += 6) for (let z = z0; z <= z1; z += 6) if (!C.metroPointOpen(m, x, z, 0)) return m.name;
+    return null;
+  };
+
   M.place = function* (A, list) {
     M.list.length = 0; M.built.clear(); PANES.length = 0;
     for (const [n, D] of list.entries()) {
       yield;
       const rec = { id: D.id, name: D.name, x: D.x, z: D.z, q: D.q || 0, A: A, D: D }, E0 = new Estate(rec, true), B = D.main, [lx0, lx1, lz0, lz1] = D.land, a = E0.w(lx0, lz0), b = E0.w(lx1, lz1), odd = E0.q % 2;
       const R = { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }, f = B.door || "F", nf = NORM[f], out = E0.dir(nf[0], nf[1]);
+      const on = M.taken(A, R); if (on) { console.warn("[mansion] " + D.name + " is not raised: its ground is taken by " + on); continue; }
       const dp = E0.w((B.x || 0) + nf[0] * (B.w / 2 - 1.6), (B.z || 0) + nf[1] * (B.d / 2 - 1.6)), mid = E0.w(B.x || 0, B.z || 0), door = { x: dp[0], z: dp[1], nx: -out[0], nz: -out[1] }, sg = D.sign || [lx0 + 6, lz0 - 1.6], sp = E0.w(sg[0], sg[1]);
       const home = { id: "mansion_" + D.id, name: D.name, price: D.price, tier: 5, listed: true, owned: false, door: door, floorY: 0, beds: D.beds, baths: D.baths, sqft: D.sqft, blurb: D.blurb };
       const bd = { name: D.name, ownFar: true, mansion: D.id, x: mid[0], z: mid[1], ox: mid[0], oz: mid[1], w: odd ? B.d : B.w, d: odd ? B.w : B.d, h: B.st * B.fh, storeys: B.st, side: E0.side(f).s, sign: B.wall ? (Array.isArray(B.wall[0]) ? B.wall[0][2] : B.wall[1]) : 0xe0d8c8, door: door, home: home, isHouse: true };
