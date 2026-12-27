@@ -566,7 +566,7 @@
     { name: "Falcone Artiglio", brand: "falcone", maker: "VLT", value: 3600000, rarity: 0.99992, color: 0xd8341a, s: 0.97, body: "coupe", detailStyle: "artiglio", designStyle: "artiglio", single: true,
       specLine: "Mid V8 hybrid · Track suspension", paints: [[0xd8341a, 46], [0xe6e8ea, 20], [0x0d3f3a, 18], [0xf0b400, 16]] },
     { name: "Albion Halcyon", brand: "albion", maker: "VLT", value: 13000000, rarity: 0.99999, color: 0x4a0f1c, s: 1.05, body: "coupe", detailStyle: "halcyon", designStyle: "halcyon", single: true,
-      specLine: "Front V12 · One was built", paints: [[0x4a0f1c, 100]] },
+      specLine: "Blown straight-eight · One was built", paints: [[0x4a0f1c, 100]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full

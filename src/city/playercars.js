@@ -2224,6 +2224,12 @@
                    tum: 0.72, rcN: 0.08, rcT: 0.08, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -1.80, rows: 1,
                    hoodC: 0.030, roofC: 0.055, winF: 0.42, winR: 0.62, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
                    fp: 0, cl: 0.0, lid: "engine", ant: false, fuel: false, seats: "coupe2" },
+    // the Halcyon (city/carhalcyon.js): a hull no wider than its two chairs; the wings over the wheels are its own and stand beside it
+    halcyon:     { L: 5.30, W: 2.00, FO: 0.95, WB: 3.34, R: 0.370, WW: 0.190, gap: 0.038, yB: 0.175, nL: 0.120, tL: 0.130,
+                   cowl: -1.20, rf: -1.66, rr: -2.45, deck: -3.85, yN: 0.360, yC: 0.902, yD: 0.655, yT: 0.375, roof: 1.375, bgR: -2.84, cwD: 0.050,
+                   tum: 0.70, rcN: 0.05, rcT: 0.05, bulge: 0.0, tuck: 0.0, doors: 1, sgR: -2.72, rows: 1,
+                   hoodC: 0.110, roofC: 0.092, winF: 0.30, winR: 0.55, eTN: 0.0, eTT: 0.0, roll: 0.0, hoodBow: 0.0,
+                   fp: 0, cl: 0.0, lid: null, ant: false, fuel: false, seats: "coupe2" },
     // -- muscle: long hood, short deck, blunt nose --
     muscle:      { L: 5.02, W: 1.96, FO: 0.95, WB: 2.95, R: 0.36, WW: 0.275, gap: 0.035, yB: 0.15, nL: 0.06, tL: 0.08,
                    cowl: -0.86, rf: -1.66, rr: -2.52, deck: -3.18, yN: 0.88, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.40,

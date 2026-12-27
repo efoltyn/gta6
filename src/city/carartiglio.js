@@ -52,7 +52,7 @@
     for (const s of [1, -1]) { H.push(s > 0 ? m : flip(m)); for (const c of claws(CLAW, s, n)) H.push(c); }
     A.panel(B, M.paint, E.ring, H.map(th), (q) => E.at(q), [0, 0, 1], [0.095, 0.26]);
     for (const s of [1, -1]) {
-      const L = s > 0 ? m : flip(m); A.mouth(B, E, L, 0.20, C, { cell: 0.0190, sunk: 0.085, rim: C.carbon, w: 0.012, k: 4 }); light(B, E, CLAW, s, M.front, C, 1);
+      const L = s > 0 ? m : flip(m); A.mouth(B, E, L, 0.20, C, { cell: 0.0210, sunk: 0.085, rim: C.carbon, w: 0.026, k: 5 }); light(B, E, CLAW, s, M.front, C, 1);
       // two shelves and a post in the mouth
       for (const [y0, y1, d] of [[0.170, 0.178, -0.030], [0.208, 0.218, -0.040]]) A.rod(B, C.carbon, [0.10, 0.28, 0.46, 0.63].map((x, i) => E.on(s * x, lerp(y0, y1, i / 3), d)), [0.075, 0.007], { n: 6, k: 4, up: [0, 1, 0.12], square: 5 });
       A.rod(B, M.paint, [[0.350, 0.266], [0.332, 0.200], [0.300, 0.126]].map((q) => E.on(s * q[0], q[1], -0.070)), [0.014, 0.080], { n: 5, k: 6, up: [s * 0.3, 0, 1] });
@@ -61,6 +61,8 @@
     }
     A.lip(B, S, sec, C.carbon, C.accent, { mid: 0.075, side: 0.085, wide: 0.030, thick: 0.015 });
     for (const s of [1, -1]) { const z = 2.30, x = sec(z).pts[P.Lip][0] + 0.050, o = V(s * x, S.yB + S.noseLift, z + sweep(x, z) + 0.02), b = add(o, [s * 0.055, 0, -0.26]); B.quad(C.carbon, add(o, [0, -0.012, 0]), add(b, [0, -0.012, 0]), add(b, [s * 0.006, 0.085, 0.02]), add(o, [0, 0.026, 0]), [s, 0, 0.3]); B.quad(C.carbon, add(o, [-s * 0.007, -0.012, 0]), add(b, [-s * 0.007, -0.012, 0]), add(b, [-s * 0.001, 0.085, 0.02]), add(o, [-s * 0.007, 0.026, 0]), [-s, 0, -0.3]); A.rod(B, C.accent, [add(o, [-s * 0.003, 0.026, 0]), add(b, [s * 0.003, 0.085, 0.02]), add(b, [-s * 0.003, -0.012, 0])], 0.008, { raw: true, k: 4 }); }
+    // the chin wears no paint: a mask of carbon round the mouths, a finger thick at its edge
+    { const h = [[0.115, 0.306], [0.250, 0.312], [0.400, 0.284], [0.560, 0.262], [0.690, 0.272], [0.748, 0.300], [0.764, 0.220], [0.750, 0.116]], R = h.concat(flip(h), []), at = (q) => E.at(q, 0.009); A.panel(B, C.carbon, th(R), H.filter((q, i) => i % 4 === 0).map(th), at, [0, 0, 1], [0.11, 0.3]); A.rod(B, C.carbon, R.map((q) => E.on(q[0], q[1], 0.003)), 0.014, { closed: true, raw: true, k: 5, up: [0, 0, 1] }); for (const s of [1, -1]) A.rod(B, C.accent, h.slice(0, 6).map((q) => E.on(s * q[0], q[1] + 0.006, 0.0105)), 0.005, { n: 12, k: 4 }); }
     // the air of the mouth comes out on the hood: a ramp of carbon, a rib of paint over its middle
     { const q = (z, k, s, h) => { const o = sec(z).pts, i = k < 1 ? P.R1 : P.R2, a = o[i], c = o[i + 1], t = k < 1 ? k : k - 1, x = lerp(a[0], c[0], t); return V(s * x, lerp(a[1], c[1], t) + (h || 0), z + sweep(x, z)); }, Z = [DUCT.z1, 1.70, 1.60, DUCT.z0], dep = [-0.110, -0.085, -0.045, -0.002];
       for (const s of [1, -1]) { for (let i = 0; i < 3; i++) for (let k = 0; k < 2; k++) B.quad(C.carbon, q(Z[i], k, s, dep[i]), q(Z[i], k + 1, s, dep[i]), q(Z[i + 1], k + 1, s, dep[i + 1]), q(Z[i + 1], k, s, dep[i + 1]), [0, 1, -0.3]); for (let i = 0; i < 3; i++) B.quad(C.dark, q(Z[i], 0, s), q(Z[i + 1], 0, s), q(Z[i + 1], 0, s, dep[i + 1]), q(Z[i], 0, s, dep[i]), [-s, 0, 0]); for (let k = 0; k < 2; k++) B.quad(C.deep, q(DUCT.z1, k, s), q(DUCT.z1, k + 1, s), q(DUCT.z1, k + 1, s, -0.11), q(DUCT.z1, k, s, -0.11), [0, 0, -1]); A.rod(B, C.carbon, [q(DUCT.z0, 0, s, 0.002), q(DUCT.z1, 0, s, 0.002), q(DUCT.z1, 1, s, 0.002), q(DUCT.z1, 1.94, s, 0.002)], 0.010, { raw: true, k: 4 }); for (const k of [0.55, 1.2]) A.rod(B, C.carbon, [q(DUCT.z1 - 0.01, k, s, -0.050), q(1.66, k, s, -0.028), q(DUCT.z0 + 0.01, k, s, -0.002)], [0.006, 0.050], { n: 3, k: 4, up: [0, 1, 0], square: 5 }); }
@@ -117,7 +119,9 @@
     // the floor: from the axle up to the tail, and out behind it
     { const xs = [-0.86, -0.6, -0.3, 0, 0.3, 0.6, 0.86], F = [[-1.70, 0.098], [-1.90, 0.130], [-2.15, 0.225], [-2.36, 0.325], [-2.435, 0.360]].map(([z, y]) => xs.map((x) => V(x * (z < -2 ? 0.95 : 1), y, z))); B.skin(C.carbon, F, () => [0, -1, -0.8]); B.skin(C.carbon, F.slice(2).map((r) => r.map((q) => add(q, [0, 0.010, 0]))), () => [0, 1, 0.8]); A.rod(B, C.carbon, F[4].map((q) => add(q, [0, 0.005, 0])), [0.018, 0.016], { raw: true, k: 4, square: 5 });
       const V_ = phone ? [-0.80, -0.34, 0.34, 0.80] : [-0.81, -0.60, -0.38, -0.16, 0.16, 0.38, 0.60, 0.81]; for (const x of V_) { const out = Math.abs(x) > 0.7, y0 = out ? 0.088 : 0.118, L = [V(x, 0.105, -1.74), V(x, 0.140, -1.95), V(x, 0.238, -2.18), V(x, 0.358, -2.430), V(x * 1.01, lerp(y0, 0.37, 0.40), -2.462), V(x * 1.01, y0, -2.375), V(x, y0 - 0.012, -2.0), V(x, 0.082, -1.78)]; for (const e of [1, -1]) B.poly(C.carbon, L.map((q) => [q[2], q[1]]), null, (q) => V(x + e * 0.0035, q[1], q[0]), [e, 0, 0]); A.rod(B, C.carbon, L.slice(3, 7), 0.008, { raw: true, k: 4 }); } }
-    // what is behind the wheel stays open: a net, and the mudguard's edge
+    // between the skin's edge and the floor: a board on its edge
+    for (const s of [1, -1]) B.skin(C.carbon, [-2.345, -2.20, -2.05, -1.90, -1.775].map((z) => { const q = sec(z).pts[P.Lip], y = lerp(0.108, 0.325, ease((-1.74 - z) / 0.62)); return [V(s * (q[0] + 0.006), q[1] + 0.010, z + sweep(q[0], z)), V(s * 0.835, Math.min(q[1], y) - 0.004, z)]; }), () => [s, -0.1, -0.2]);
+    // the mudguard's edge
     for (const s of [1, -1]) { const L = [-2.34, -2.20, -2.05, -1.90, -1.775].map((z) => { const q = sec(z).pts[P.Lip]; return V(s * (q[0] + 0.030), q[1] + 0.006, z + sweep(q[0], z)); }); A.rod(B, C.carbon, L, [0.050, 0.012], { n: 6, k: 4, square: 5 }); }
   }
   /* ---- THE WING, on two swans' necks. The plane stands still; the flap behind it is its own piece. */
@@ -196,8 +200,10 @@
     if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1c2025), dark: K.matte(0x0c0e11), off: K.matte(0x23272b), carbon: A.carbon(), bright: K.metal(0xb9bfc5), mirror: K.metal(0x9fb0bf), steel: K.metal(0x8f9499), gold: K.metal(0xc79a3c), heat: K.metal(0xa1764a), blue: K.metal(0x55639a), accent: K.lacquer(0xe0a400), enamel: K.lacquer(0x7d100c), red: K.dye(0xb01512), suede: K.dye(0x26282c), lens: K.lens(), glint: K.glint() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (trim) slim.deep = slim.rib = slim.dark = trim; return slim;
   }
+  let room = null;
+  const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, rib: ink, dark: ink, off: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.artiglio = {
-    pit: function (I) { return cockpit(I, mats()); },
+    pit: function (I) { return cockpit(I, inside()); },
     well: "artiglio_well", voice: "talon", plateY: 0.300, caliper: 0xe0a400,
     engine: { kind: "mid8h", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.50 / z.h, 0.90 / z.w)); m.position.set(0, 0.36, -1.42); } },
     cabin: { tone: { struct: [0.36, 0.36, 0.38], door: [0.42, 0.42, 0.45], dash: [0.30, 0.30, 0.32], carpet: [0.26, 0.26, 0.28], head: [0.42, 0.42, 0.44], leather: [0.40, 0.40, 0.43], trim: [1.0, 1.0, 1.02] }, radio: true, seat: [0.52, 0.52, 0.55], insert: [0.36, 0.36, 0.39], seam: [2.0, 1.45, 0.10], wheel: yoke, low: true },

@@ -49,11 +49,11 @@
     const cheek = round([[0.236, 0.184], [0.590, 0.190], [0.640, 0.262], [0.622, 0.420], [0.560, 0.424], [0.440, 0.330], [0.272, 0.262]], [0.02, 0.04, 0.05, 0.028, 0.05, 0.10, 0.03], phone ? 2 : 3);
     A.panel(B, M.paint, E.ring, [th(G), th(cheek), th(flip(cheek))], (q) => E.at(q), [0, 0, 1], [0.095, 0.26]);
     // the arch: a lattice of polished wire far in, a tube round it, a second line inside, the blade up its middle
-    const g = A.mouth(B, E, G, 0.16, C, { cell: 0.0172, wire: 0.0036, sunk: 0.050, rim: C.bright, w: 0.019, k: 8 }); void g;
+    const g = A.mouth(B, E, G, 0.16, C, { cell: 0.0205, wire: 0.0038, sunk: 0.050, rim: C.bright, w: 0.019, k: 8 }); void g;
     A.rod(B, C.bright, G.map((q) => { const e = E.on(q[0] * 0.90, lerp(0.38, q[1], 0.925)); return V(e[0], e[1], e[2] - 0.034); }), 0.0065, { closed: true, raw: true, k: 4, up: [0, 0, 1] });
     A.rod(B, C.bright, [0.172, 0.26, 0.36, 0.46, 0.56, 0.624].map((y) => E.on(0, y, -0.012 + 0.010 * ease((y - 0.45) / 0.17))), (t) => [0.007 + 0.009 * t, 0.026], { n: 12, k: 8, up: [0, 0, 1], square: 3 });
     for (const s of [1, -1]) {
-      const L = cheek.map((q) => [s * q[0], q[1]]); A.mouth(B, E, L, 0.15, C, { cell: 0.0200, sunk: 0.055, rim: C.carbon, w: 0.012, k: 5 });
+      const L = cheek.map((q) => [s * q[0], q[1]]); A.mouth(B, E, L, 0.15, C, { cell: 0.0250, sunk: 0.055, rim: C.carbon, w: 0.012, k: 5 });
       // a wing of metal in the mouth, and under it the lip's own fin
       A.rod(B, C.bright, [[0.252, 0.212], [0.36, 0.236], [0.48, 0.274], [0.585, 0.340], [0.622, 0.400]].map((q) => E.on(s * q[0], q[1], -0.010)), (t) => [0.030 - 0.014 * t, 0.0065], { n: 10, k: 8, up: [0, 1, 0.15] });
       A.rod(B, C.carbon, [[0.40, 0.200], [0.50, 0.212], [0.606, 0.222]].map((q) => E.on(s * q[0], q[1], -0.022)), (t) => [0.046, 0.006], { n: 6, k: 6, up: [0, 1, 0.1], square: 4 });
@@ -73,7 +73,7 @@
   function side(B, S, sec, M, C, s) {
     A.rail(B, C.bright, S, sec, s, LINE, (t) => { const m = 1 - Math.abs(t - 0.50) * 1.35; return [0.014 + 0.012 * clamp(m, 0, 1), 0.008]; }, { n: 46, k: 5 });
     const L = pocket(B, S, sec, s, SLOT, 0.150, { wall: C.dark, floor: C.deep }), sk = A.skinAt(S, sec, s), out = L.out; void L;
-    comb(B, C.rib, [[SLOT.z0 + 0.006, 5.02], [SLOT.z1 - 0.004, 5.02], [SLOT.z1 - 0.004, 6.98], [SLOT.z0 + 0.006, 6.98]].map((q) => [q[0], q[1] * 0.22]), phone ? 0.05 : 0.0205, 0.0040, (q) => add(sk.at(q[0], q[1] / 0.22), out, -0.050), 0, out);
+    comb(B, C.rib, [[SLOT.z0 + 0.006, 5.02], [SLOT.z1 - 0.004, 5.02], [SLOT.z1 - 0.004, 6.98], [SLOT.z0 + 0.006, 6.98]].map((q) => [q[0], q[1] * 0.22]), phone ? 0.05 : 0.0260, 0.0042, (q) => add(sk.at(q[0], q[1] / 0.22), out, -0.050), 0, out);
     for (const t of [5.55, 6.35]) A.rod(B, C.bright, [0, 0.33, 0.66, 1].map((k) => add(sk.at(lerp(SLOT.z1, SLOT.z0, k), t + 0.08 * k), out, -0.014 - 0.012 * k)), [0.030, 0.0065], { n: 8, k: 6, up: [0, 1, 0] });
     // the lip the air leaves the skin at
     A.rail(B, C.dark, S, sec, s, [[SLOT.z0, 5.0], [SLOT.z0 - 0.004, 6.0], [SLOT.z0, 7.0]], [0.012, 0.006], { n: 10, k: 5 });
@@ -206,8 +206,10 @@
     if (!set) set = { deep: K.matte(0x040506), rib: K.matte(0x1d2024), dark: K.matte(0x0c0e11), carbon: K.lacquer(0x101216), second: K.lacquer(0x0b111b), bright: K.metal(0xd2d6da), mirror: K.metal(0x9fb0bf), polish: K.metal(0xd6d8d9), steel: K.metal(0x8f9499), heat: K.metal(0xa37b4c), enamel: K.lacquer(0x16356f), cognac: K.dye(0x8a4a1f), brown: K.dye(0x4b2712), thread: K.dye(0xe2c69c), dial: K.dye(0x101114), ivory: K.dye(0xe8e2d2), needle: K.dye(0xd2401c), lens: K.lens(), glint: K.glint() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (trim) slim.deep = slim.rib = slim.dark = trim; void glass; return slim;
   }
+  let room = null;
+  const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, rib: ink, dark: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.couronne = {
-    pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, mats()); B.hang(g); return g; },
+    pit: function (I) { const B = new Bench(), g = new THREE.Group(); cockpit(B, I, inside()); B.hang(g); return g; },
     well: "couronne_well", voice: "w16", plateY: 0.505, caliper: 0x0f3a70, spokes: 2,
     engine: { kind: "mid16w", fit: function (m, z) { m.scale.setScalar(Math.min(1, 0.52 / z.h, 0.98 / z.w)); m.position.set(0, 0.405, -1.385); } },
     cabin: { tone: { struct: [0.52, 0.42, 0.34], door: [1.46, 0.80, 0.36], frame: [0.4, 0.4, 0.42], dash: [0.50, 0.30, 0.20], carpet: [0.36, 0.26, 0.20], belt: [1.30, 0.72, 0.34], head: [1.10, 0.74, 0.46], leather: [0.78, 0.42, 0.20], trim: [1.9, 1.9, 1.88], chrome: [2, 2, 2] }, seat: [1.52, 0.82, 0.36], insert: [1.52, 0.82, 0.36], seam: [2.0, 1.72, 1.32], badge: { tone: [0.3, 0.55, 1.3], sides: 8 }, low: true },

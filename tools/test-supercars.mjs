@@ -8,7 +8,12 @@ const coupes = [
   ["Albion Kestrel", "kestrel", "v12", 1125000],
   ["Falcone Vortice", "vortice", "mid8", 1850000],
   ["Vitesse Aurore", "aurore", "mid12", 3250000],
+  ["Vitesse Couronne", "couronne", "mid16w", 4800000],
+  ["Falcone Artiglio", "artiglio", "mid8h", 3600000],
+  ["Albion Halcyon", "halcyon", "long8", 13000000],
 ];
+const SWING = { kestrel: 1, couronne: 1, halcyon: 1 };      // doors on upright hinges; the rest lift
+const SIXTY = { halcyon: 7 };                             // seconds to 60 mph at the most: two tonnes and a blown straight eight of 1938
 
 function dealers(W, frontier) {
   const { CBZ: C, THREE: T } = W;
@@ -31,13 +36,16 @@ function dealers(W, frontier) {
     W.load("src/city/shopplans.js");
     W.load("src/city/buildings.js");
     const pads = [];
-    for (const width of [30, 16, 30, 30]) {
+    const limited = C.cityEcon.CARS.filter(m => m.single && m.body === "coupe" && m.value >= 1000000);
+    for (const [name] of coupes) assert.ok(limited.some(m => m.name === name), name + " has a dealer");
+    for (let i = 0; i <= limited.length; i++) {
+      const width = i === 1 ? 16 : 30;
       const b = { group: new T.Group(), w: width, d: 28, lbox() {} };
       C.cityFurnishShowroomFloor(b, "carlot", { nx: 0, nz: 1 }, 0, 0);
       pads.push(C.cityShowroomCars(b.group)[0].model);
     }
-    assert.deepEqual(pads.slice(0, 3).map(m => m.name), coupes.map(([name]) => name));
-    assert.ok(!pads[3].single, "limited editions already allocated");
+    assert.deepEqual(pads.slice(0, -1).map(m => m.name), Array.from(limited, m => m.name));
+    assert.ok(!pads.at(-1).single, "limited editions already allocated");
   }
 }
 
@@ -61,7 +69,7 @@ function run(C, c, style) {
     CD.step(brake, { brake: 1 }, P, dt);
     distance += (initial + brake.vx) * dt / 2;
   }
-  assert.ok(time > 1 && time < 5 && S.vx > 60 && brake.vx <= 0.05);
+  assert.ok(time > 1 && time < (SIXTY[style] || 5) && S.vx > 60 && brake.vx <= 0.05);
   return { time, distance, speed: S.vx };
 }
 
@@ -113,11 +121,11 @@ for (const frontier of [false, true]) for (const phone of [false, true]) {
     for (const door of ["FL", "FR"]) {
       assert.ok(C.carDoorPose(c, door, 1));
       const g = C.carDoorGroup(c, door);
-      assert.ok(style === "kestrel" ? Math.abs(g.rotation.y) > 0.8 : g.rotation.x > 0.7);
+      assert.ok(SWING[style] ? Math.abs(g.rotation.y) > 0.8 : g.rotation.x > 0.7);
       assert.ok(C.carDoorPose(c, door, 0));
     }
     for (const end of C.engineBay.isRear(engine) ? ["front", "rear"] : ["front"]) {
-      const kind = end === "front" && engine !== "v12" ? "boot" : engine;
+      const kind = end === "front" && C.engineBay.isRear(engine) ? "boot" : engine;
       assert.equal(C.carHoodSpec(c, end).kind, kind);
       assert.ok(C.carHoodPose(c, 1, end));
       assert.equal(C.carHoodState(c, end), "open");

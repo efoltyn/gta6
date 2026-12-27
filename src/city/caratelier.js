@@ -42,7 +42,7 @@
   function panel(B, mat, ring, holes, at, out, step) {
     if (!mat) return;
     const v2 = (L) => L.map((q) => new THREE.Vector2(q[0], q[1])), T = THREE.ShapeUtils.triangulateShape(v2(ring), (holes || []).map(v2)), all = ring.concat(...(holes || []));
-    const s = (Array.isArray(step) ? step : [step, step]).map((q) => q * (thin ? 3.2 : 1)), e = [s[0] * 0.05, s[1] * 0.05], memo = new Map();
+    const s = (Array.isArray(step) ? step : [step, step]).map((q) => q * (thin ? 3.2 : 1.3)), e = [s[0] * 0.05, s[1] * 0.05], memo = new Map();
     const place = (q) => { const key = Math.round(q[0] * 2e4) + "," + Math.round(q[1] * 2e4); let r = memo.get(key); if (!r) { const p = at(q), a = sub(at([q[0] + e[0], q[1]]), at([q[0] - e[0], q[1]])), b = sub(at([q[0], q[1] + e[1]]), at([q[0], q[1] - e[1]])), o = typeof out === "function" ? out(q, p) : out; let n = unit(cross(a, b)); if (dot(n, o) < 0) n = [-n[0], -n[1], -n[2]]; memo.set(key, r = { p: p, n: n, o: o }); } return r; };
     for (const t of T) {
       let L = [[all[t[0]], all[t[1]], all[t[2]]]];
@@ -65,7 +65,7 @@
   // (a phone sees every second point of a line that has many)
   const few = (L, cl) => (!thin || L.length < 7 ? L : L.filter((q, i) => i % 2 === 0 || (!cl && i === L.length - 1)));
   function rod(B, mat, L, size, o) {
-    if (!mat) return; o = o || {}; const cl = !!o.closed, n = Math.max(1, Math.round((o.n || L.length * 4) * (thin ? 0.35 : 1))), k = thin ? (o.half ? 3 : 4) : o.k || 10, C = o.raw ? few(L, cl) : line(L, n, cl), N = C.length, pw = 2 / (o.square || 2), S = typeof size === "function" ? size : () => size, rows = [], mids = [];
+    if (!mat) return; o = o || {}; const cl = !!o.closed, n = Math.max(1, Math.round((o.n || L.length * 4) * (thin ? 0.35 : 0.8))), k = thin ? (o.half ? 3 : 4) : Math.min(8, o.k || 8), C = o.raw ? few(L, cl) : line(L, n, cl), N = C.length, pw = 2 / (o.square || 2), S = typeof size === "function" ? size : () => size, rows = [], mids = [];
     for (let i = 0; i < N; i++) {
       const a = C[cl ? (i + N - 1) % N : Math.max(0, i - 1)], b = C[cl ? (i + 1) % N : Math.min(N - 1, i + 1)], d = unit(sub(b, a)), t = i / (cl ? N : N - 1); let u = typeof o.up === "function" ? o.up(t, C[i]) : o.up || [0, 1, 0]; u = unit(sub(u, [d[0] * dot(u, d), d[1] * dot(u, d), d[2] * dot(u, d)])); const s = cross(u, d), z = S(t), w = (Array.isArray(z) ? z[0] : z) / 2, h = (Array.isArray(z) ? z[1] : z) / (o.half ? 1 : 2), r = [];
       const count = o.half ? k + 1 : k; for (let j = 0; j < count; j++) { const q = o.half ? Math.PI * j / k : j / k * 6.28319, c = Math.cos(q), e = Math.sin(q); r.push(add(add(C[i], s, Math.sign(c) * Math.pow(Math.abs(c), pw) * w), u, Math.sign(e) * Math.pow(Math.abs(e), pw) * h)); }

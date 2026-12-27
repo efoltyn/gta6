@@ -1315,6 +1315,7 @@
   function motorOf(kind, st) {
     const d = ENG_OF[kind]; if (!d) return null;
     const K = new Kit(), g = new THREE.Group(), Z = sizeOf(kind); K.push(-Z.cx, 0, -Z.cz); ENG[d[0]].draw(K, Math.min(st || 0, 2), d[1]); K.pop();
+    if (CBZ.isMobileDevice) { const M = K.ch.M, D = K.ch.D; for (const k of ["p", "n", "c"]) { for (const v of D[k]) M[k].push(v); D[k].length = 0; } }      // one draw on a phone
     for (const ch in K.ch) { const C = K.ch[ch]; if (!C.p.length) continue; if (st >= 3) for (let i = 0; i < C.c.length; i++) C.c[i] = C.c[i] * 0.14 + 0.012; const q = geoOf(C.p, C.n, C.c); q._shared = false; g.add(meshOf(q, ch === "M" ? matM() : matD(), "motor_" + ch)); }
     g.name = "motor"; g.userData.size = { w: Z.W, h: Z.H, l: Z.L }; return g;
   }
