@@ -286,9 +286,9 @@
   }
   // a cuff round a limb: on the lower segment, at the end's own joint
   function ring(low, end, r, up, s, turn) {
-    const p = CBZ.handcuffs.build({ r: r }), A = p.userData.cuffs[0];
+    const p = CBZ.handcuffs.build({ r: r }).userData.handcuffs, A = p.cuffs[0];
     if (A.parent) A.parent.remove(A);
-    low.add(A); A.scale.setScalar(1 / s);
+    low.add(A); A.scale.setScalar(Math.max(1, r / p.r) / s);          // (a leg iron is a bigger ring than a wrist's biggest)
     A.position.copy(end.position); A.position.y += up / s; A.rotation.set(0, turn || 0, 0);
     return A;
   }
