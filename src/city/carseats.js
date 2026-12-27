@@ -203,7 +203,7 @@
         floorY: floorY, wallH: wallH, dashTopY: dashTopY, dashD: dashD,
         dashZ: dashZ, dashFaceZ: dashFaceZ, wheelZ: wheelZ,
         wheelX: drv.x, wheelY: Math.max(cushionY + 0.28, dashTopY - 0.11),
-        wheelR: Math.min(0.185, cabW * 0.108),
+        wheelR: Math.min(0.185, cabW / 2 - Math.abs(drv.x) - 0.07),      // (as big as the door leaves room for, not as the car is wide: a narrow roadster had a toy)
         cushionY: cushionY, eyeY: eyeY, seatZ: seatZ0, seatX: Math.abs(drv.x),
       },
     };

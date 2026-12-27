@@ -308,21 +308,19 @@
     x.fillStyle = "#010203"; x.fillRect(0, 0, FACE.W, FACE.H); if (!s.on) return;
     const g = x.createLinearGradient(0, 0, 0, FACE.H); g.addColorStop(0, "#0d1318"); g.addColorStop(1, "#04070a"); x.fillStyle = g; x.fillRect(0, 0, FACE.W, FACE.H);
     const kmh = s.unit !== "MPH";
-    // (all of it stands where the rim leaves a hole: the corners of the glass are behind the wheel)
-    // the row over it: the lever, the lamps, the time
-    ["P", "R", "N", "D"].forEach((q, i) => word(x, q, 108 + i * 18, 17, 15, s.sel === q ? "#ffffff" : "#46535d", "center", s.sel === q ? "700" : "500"));
-    lampsRow(x, s, 256, 17, 17); word(x, s.clock, 414, 17, 16, "#f4f8fa", "right", "600");
-    x.fillStyle = "#1a242c"; x.fillRect(60, 31, 392, 1);
+    // (all of it stands where the rim leaves a hole: the corners of the glass, and the top of its sides, are behind the wheel)
+    ["P", "R", "N", "D"].forEach((q, i) => word(x, q, 226 + i * 20, 15, 15, s.sel === q ? "#ffffff" : "#46535d", "center", s.sel === q ? "700" : "500"));
+    lampsRow(x, s, 256, 34, 14);
     // how fast
-    word(x, String(s.n), 256, 78, 74, "#ffffff", "center", "400"); word(x, kmh ? "km/h" : "mph", 256, 121, 13, "#8e9ca6", "center", "500");
+    word(x, String(s.n), 256, 83, 68, "#ffffff", "center", "400"); word(x, kmh ? "km/h" : "mph", 256, 123, 13, "#8e9ca6", "center", "500");
     // what is in it, and how far that goes
     const q = clamp(s.fuel, 0, 1), col = s.empty || q < 0.06 ? "#ff4a3a" : s.low ? "#ffb020" : "#3fd77e";
-    x.strokeStyle = "#7f8d98"; x.lineWidth = 1.6; x.strokeRect(64, 52, 74, 24); x.fillStyle = "#7f8d98"; x.fillRect(139, 59, 4, 10); x.fillStyle = col; x.fillRect(67, 55, 68 * q, 18);
-    word(x, Math.round(q * 100) + "%", 64, 92, 17, "#f4f8fa", "left", "600"); word(x, Math.round(dist(s.range, kmh)) + (kmh ? " km" : " mi"), 64, 112, 14, "#a7b4bd", "left", "500");
-    // the way it is going
+    x.strokeStyle = "#7f8d98"; x.lineWidth = 1.6; x.strokeRect(100, 52, 64, 22); x.fillStyle = "#7f8d98"; x.fillRect(165, 58, 4, 10); x.fillStyle = col; x.fillRect(103, 55, 58 * q, 16);
+    word(x, Math.round(q * 100) + "%", 68, 92, 18, "#f4f8fa", "left", "600"); word(x, Math.round(dist(s.range, kmh)) + (kmh ? " km" : " mi"), 68, 113, 14, "#a7b4bd", "left", "500");
+    // the time, the way it is going, the road behind it
     const deg = Math.round(s.hdg) % 360, car = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(deg / 45) % 8];
-    word(x, car, 448, 62, 24, "#f4f8fa", "right", "600"); word(x, deg + "\u00b0", 448, 84, 13, "#a7b4bd", "right", "500");
-    word(x, commas(dist(s.odo, kmh)) + (kmh ? " km" : " mi"), 448, 112, 13, "#a7b4bd", "right", "500");
+    word(x, car + " " + deg + "\u00b0", 412, 64, 14, "#a7b4bd", "right", "500"); word(x, s.clock, 444, 92, 18, "#f4f8fa", "right", "600");
+    word(x, commas(dist(s.odo, kmh)) + (kmh ? " km" : " mi"), 444, 113, 14, "#a7b4bd", "right", "500");
     // what the pedal asks of it: to the right it drives, to the left it takes some back
     const X = 256, W = 150, y = 143; x.fillStyle = "#18222a"; x.fillRect(X - W, y - 3, W * 2, 7);
     if (s.power > 0) { x.fillStyle = "#f4f8fa"; x.fillRect(X, y - 3, W * s.power, 7); } else if (s.power < 0) { x.fillStyle = "#3fd77e"; x.fillRect(X + W * s.power, y - 3, -W * s.power, 7); }
@@ -371,11 +369,11 @@
     if (rec.nt2 !== s.minute || !rec.str || (rec.nk = (rec.nk | 0) + 1) % 5 === 0) { rec.nt2 = s.minute; rec.str = streetAt(c.pos.x, c.pos.z) || " "; }
     if (rec.str !== " ") { x.font = "600 19px " + SANS; const w = x.measureText(rec.str).width + 28; x.fillStyle = "rgba(4,9,13,.82)"; x.fillRect(cx - w / 2, H - 92, w, 30); word(x, rec.str, cx, H - 76, 19, "#f4f8fa"); }
     x.restore();
-    // the bar under it: the time, the radio, the tank
+    // the bar under it: the tank, the radio, the time (in the corner his arm is not before)
     x.fillStyle = "#070b0e"; x.fillRect(0, H - 54, W, 54); x.fillStyle = "#1c2830"; x.fillRect(0, H - 54, W, 2);
-    word(x, s.clock, 18, H - 26, 28, "#f4f8fa", "left", "600");
+    word(x, s.clock, W - 16, H - 26, 28, "#f4f8fa", "right", "600");
     word(x, s.radio === "on" ? "Ghost City Radio" : s.radio === "air" ? "No signal" : "Radio off", W / 2, H - 26, 20, s.radio === "on" ? "#4ce8ff" : "#6c7a84", "center", "500");
-    lamp(x, s.ev ? "volt" : "fuel", W - 128, H - 27, 24, s.low ? "#ffb020" : "#8e9ca6"); word(x, s.low && G ? far(G.dist, kmh) : Math.round(dist(s.range, kmh)) + (kmh ? " km" : " mi"), W - 16, H - 26, 24, s.low ? "#ffb020" : "#f4f8fa", "right", "600");
+    lamp(x, s.ev ? "volt" : "fuel", 28, H - 27, 24, s.low ? "#ffb020" : "#8e9ca6"); word(x, s.low && G ? far(G.dist, kmh) : Math.round(dist(s.range, kmh)) + (kmh ? " km" : " mi"), 50, H - 26, 24, s.low ? "#ffb020" : "#f4f8fa", "left", "600");
   }
 
   /* THE RADIO of a plain car, 320 x 84: its clock, and what it plays */
