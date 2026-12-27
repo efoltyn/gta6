@@ -50,9 +50,6 @@
   // existing authored field by default while the unrelated filler stays off.
   if (CFG.DESERT_CACTI == null) CFG.DESERT_CACTI = true;
   if (CFG.DESERT_PROP_SCATTER == null) CFG.DESERT_PROP_SCATTER = false;
-  // ---- DESERT_DUNES_V3 (owner: "the desert region hills are varied in size
-  // more, some massive like the dunes im saying") — see desertDuneHeightAt.
-  if (CFG.DESERT_DUNES_V3 == null) CFG.DESERT_DUNES_V3 = true;
 
   // ---- footprint (MASSIVE basin) -------------------------------------------
   // North edge is the causeway tuck to the speedway island and the west edge
@@ -89,6 +86,10 @@
   const SCAT = Math.max(1, Math.round((FSC / 1.60) * (FSC / 1.60)));
 
   // ---- palette (warm tan basin; one shared material per color) -------------
+  const SAND_LIN  = [0.480, 0.343, 0.196];  // the desert's sand, as the light meets it (the erg, the plate, the foot of a butte)
+  // ...and as the plate's palette spells it: the plate decodes its colours and
+  // takes a fifth of their strength out (CBZ.groundLinear), this puts it back
+  const SAND_PLATE = (function () { const L = SAND_LIN, l = 0.2126 * L[0] + 0.7152 * L[1] + 0.0722 * L[2]; return new THREE.Color().setRGB(l + (L[0] - l) * 1.25, l + (L[1] - l) * 1.25, l + (L[2] - l) * 1.25).convertLinearToSRGB().getHex(); })();
   const SAND      = 0xcdb486;             // sun-worn ochre, not yellow plastic
   const SAND_DK   = 0xb49a70;             // dune-shadow / riverbed
   const SAND_PALE = 0xdcc99f;             // sun-bleached dune crest
@@ -312,124 +313,53 @@
     return best;
   }
 
+  /* A RIDGE OF BLOWN SAND at phase u, where the phase turns g times a metre: a
+     long back the wind packs, steepening and then easing toward the brink, and
+     past the brink a slip face as steep as dry sand lies, so its width is
+     whatever the height asks. No taller than its spacing carries; BRINK is how
+     many metres of the crest the 7 m grid needs rounded off. */
+  const REPOSE = 0.55, CREST = 0.68, BRINK = 4.5;
+  function ridge(u, g, amp) {
+    let q = amp * g / 0.21; q *= q;
+    const H = Math.max(0.01, amp / Math.sqrt(Math.sqrt(1 + q * q))), lee = H * g / REPOSE;
+    let r = u - CREST - lee; r -= Math.floor(r);                     // 0 at the foot of the back, 1 at the foot of the slip face
+    const a = r / (1 - lee), b = (1 - r) / lee, back = a * a * (2.2 - 1.2 * a), face = 0.5 * (b + Math.sqrt(b * b + 0.012)) - 0.0548;
+    const k = Math.min(0.5, 0.75 * BRINK / H), m = Math.max(0, k - Math.abs(back - face)) / k;
+    return H * (Math.min(back, face) - m * m * k * 0.25);
+  }
+  /* THE ERG. Two winds, each with its own meander, cross-fade over hundreds of
+     metres, so ridges fork, turn and knit into families; long scallops across
+     them break the ridgelines into crescents. The sand is thin sheets with
+     ridges of 8 to 24 m 118 and 168 m apart, and where it has piled up for a
+     very long time (`core`, a field about a kilometre long) draa of 40 to 55 m,
+     640 and 900 m apart, that the small ridges ride on.
+     OWNER: "the desert region hills are varied in size more, some massive
+     like the dunes im saying." */
+  const _w = [0, 0, 0];
+  function meander(x, z, f, ox, oz, amp) {                           // a warp in metres, and its slope
+    const e = 3, n = terrainNoise(x * f + ox, z * f + oz);
+    _w[0] = (n - 0.5) * amp;
+    _w[1] = (terrainNoise((x + e) * f + ox, z * f + oz) - n) * amp / e; _w[2] = (terrainNoise(x * f + ox, (z + e) * f + oz) - n) * amp / e;
+  }
+  function scallop(v, len, shift) { return 0.30 + 0.70 * Math.pow(smooth01(0.5 + 0.5 * Math.sin(v * (Math.PI * 2 / len) + shift)), 1.2); }
   function desertDuneHeightAt(x, z) {
-    // Two slowly-changing wind fields replace the old single global sine. A
-    // single direction made the entire 880x940m erg read as corduroy from the
-    // air. These domains cross-fade over hundreds of metres, with independent
-    // warps, so ridges fork, turn and knit into broad dune families without
-    // adding another mesh, material or draw call.
-    const warpA = (terrainNoise(x * 0.0036 + 31, z * 0.0036 - 18) - 0.5) * 94;
-    const warpB = (terrainNoise(x * 0.0029 - 47, z * 0.0029 + 26) - 0.5) * 118;
-    const uA = x * 0.79 + z * 0.61 + warpA;
-    const vA = -x * 0.61 + z * 0.79;
-    const uB = x * 0.94 - z * 0.34 + warpB;
-    const vB = x * 0.34 + z * 0.94;
-    const pA = uA * (Math.PI * 2 / 72);
-    const pB = uB * (Math.PI * 2 / 104);
-    function slipFace(phase, shoulderPhase) {
-      // The second harmonic holds a long windward shoulder and a shorter lee
-      // fall instead of a symmetrical wave hill.
-      return clamp01(0.5 + Math.sin(phase) * 0.42 + Math.sin(phase * 2 + shoulderPhase) * 0.17);
-    }
-    const ridgeA = slipFace(pA, 0.72);
-    const ridgeB = slipFace(pB, 1.18);
+    meander(x, z, 0.0036, 31, -18, 94);
+    const wA = _w[0], uA = x * 0.79 + z * 0.61 + wA, gA = Math.hypot(0.79 + _w[1], 0.61 + _w[2]);
+    meander(x, z, 0.0029, -47, 26, 118);
+    const wB = _w[0], uB = x * 0.94 - z * 0.34 + wB, gB = Math.hypot(0.94 + _w[1], -0.34 + _w[2]);
+    const vA = -x * 0.61 + z * 0.79, vB = x * 0.34 + z * 0.94;
     const turn = smooth01(terrainNoise(x * 0.00165 + 7, z * 0.00165 - 13));
-    // Long cross-wind scallops break infinite ridgelines into crescent/barchan
-    // groups. A low-frequency field leaves calmer interdune basins between
-    // those groups, giving roads and settlements visual breathing room.
-    const scallopA = 0.5 + 0.5 * Math.sin(vA * (Math.PI * 2 / 255) + warpB * 0.018);
-    const scallopB = 0.5 + 0.5 * Math.sin(vB * (Math.PI * 2 / 310) - warpA * 0.014);
-
-    /* ---- DESERT_DUNES_V3 — THE ERG HAS A CHARACTER, NOT AN AMPLITUDE ------
-       OWNER: "the desert region hills are varied in size more, some massive
-       like the dunes im saying."
-
-       The ridge MECHANICS above are not the problem and are not touched: the
-       two crossing wind families, the slip-face harmonic, the barchan
-       scallops and the interdune basins all read correctly. What was wrong is
-       the ENVELOPE. Every crest in an 880x940 m erg was drawn from
-       `(10 + 16*macro) * duneField`, a ~165 m-wavelength field times a ~425 m
-       one — so the whole sea ran 7-30 m with no landform larger than a city
-       block. Sand does not work that way: an erg is mostly low sheets with a
-       few DRAA, and the draa are big because they are OLD, which is to say
-       they are long as well as tall.
-
-       Three changes, all to the envelope:
-
-       (1) ERG CHARACTER — two very long fields (~850 m and ~1410 m) sum into
-           one macro field; its top band becomes `core`, so two or three
-           isolated megadune complexes exist per basin instead of an even
-           corduroy. Over a stage-4 basin (1408 x 1504 m) the primary
-           wavelength fits ~1.7 times across, which is what makes them
-           complexes rather than a pattern.
-
-       (2) A 50 m DUNE NEEDS A 500 m WAVELENGTH, or it is a spike, not a dune.
-           The wavelength is NOT scaled pointwise — `uA * 2pi/(72*k)` makes the
-           phase gradient depend on grad(k), which at these amplitudes
-           dominates the ridge direction and shreds the field. Instead the SAME
-           domain (same warp, same wind bearing) is evaluated at a second,
-           long wavelength and cross-faded by `core`. Phase-correct everywhere,
-           two extra sines, and the megadune inherits the exact ridge geometry
-           of the small dunes it grows out of.
-
-       (3) SOME FLATS GO NEARLY BARE. duneField's floor drops 0.52 -> 0.14, so
-           interdune sheets really are sheets and the megadunes have something
-           to stand out of.
-
-       RENORMALISED, on purpose: the shape changes, the mean does not.
-         before  E[amp] = E[(10+16*macro)] x E[duneField] = 26.5 x 0.76 = 20.1
-         after   E[amp] = E[erg](13.0) x (1-E[core]) + E[mega](47.5) x E[core]
-                        = 13.0 x 0.87 + 47.5 x 0.13 = 17.5
-       i.e. ~13% under the old mean while the CEILING goes 31 -> 55 m. A shape
-       change that also raised the average would move every downstream sample
-       (drivability, the dune camera, the ground-match audit) for a reason
-       that has nothing to do with the owner's ask.
-       Revert: CBZ.CONFIG.DESERT_DUNES_V3 = false -> the exact field above.  */
-    if (CFG.DESERT_DUNES_V3 === false) {
-      const duneField0 = 0.52 + 0.48 * smooth01(terrainNoise(x * 0.00235 - 11, z * 0.00235 + 7));
-      const macro0 = 0.72 + terrainNoise(x * 0.0061 + 19, z * 0.0061 - 23) * 0.62;
-      const groupA0 = 0.12 + 0.88 * Math.pow(smooth01(scallopA), 1.55);
-      const groupB0 = 0.12 + 0.88 * Math.pow(smooth01(scallopB), 1.55);
-      const hA0 = Math.pow(clamp01(ridgeA), 1.72) * groupA0;
-      const hB0 = Math.pow(clamp01(ridgeB), 1.72) * groupB0;
-      return (hA0 * (1 - turn) + hB0 * turn) * (10 + 16 * macro0) * duneField0
-        + terrainNoise(x * 0.019 + 2, z * 0.019 - 5) * 1.15;
+    const ergA = terrainNoise(x * 0.00118 + 61, z * 0.00118 - 44), ergB = terrainNoise(x * 0.00071 - 29, z * 0.00071 + 17);
+    const core = smooth01((ergA * 0.55 + ergB * 0.45 - 0.62) / 0.26);
+    const sand = 6 + 20 * (0.12 + 0.88 * smooth01(terrainNoise(x * 0.00235 - 11, z * 0.00235 + 7)));
+    let h = 0;
+    if (turn < 1) h += (1 - turn) * ridge(uA / 118, gA / 118, sand * scallop(vA, 340, wB * 0.018));
+    if (turn > 0) h += turn * ridge(uB / 168, gB / 168, sand * scallop(vB, 410, -wA * 0.014));
+    if (core > 0) {
+      const draa = 40 + 15 * ergA;
+      h = h * (1 - 0.55 * core) + core * ((1 - turn) * ridge(uA / 640, gA / 640, draa * scallop(vA, 1100, wB * 0.018)) + turn * ridge(uB / 900, gB / 900, draa * scallop(vB, 1300, -wA * 0.014)));
     }
-    // (1) erg character: where the sand has piled up for a long time.
-    const ergA = terrainNoise(x * 0.00118 + 61, z * 0.00118 - 44);   // ~850u
-    const ergB = terrainNoise(x * 0.00071 - 29, z * 0.00071 + 17);   // ~1410u
-    const ergMix = ergA * 0.55 + ergB * 0.45;
-    const core = smooth01((ergMix - 0.62) / 0.26);                   // 0 sheet .. 1 draa
-    // (2) the same wind, read at draa wavelength. 72 -> 620 and 104 -> 880 is
-    //     8.6x for a 3.2x height rise, i.e. DELIBERATELY gentler than a
-    //     constant slip angle (which would only want ~230 m): mean flank slope
-    //     falls from atan(2*17/72) = 25 deg on the small dunes to
-    //     atan(2*55/620) = 10 deg on a draa. That is both what a real draa is
-    //     — kilometre-scale swells with small dunes riding on them, which is
-    //     exactly what the cross-fade produces at partial `core` — and the
-    //     only version of a 55 m dune you can drive over instead of into.
-    const ridgeAm = slipFace(uA * (Math.PI * 2 / 620), 0.72);
-    const ridgeBm = slipFace(uB * (Math.PI * 2 / 880), 1.18);
-    const rA = ridgeA + (ridgeAm - ridgeA) * core;
-    const rB = ridgeB + (ridgeBm - ridgeB) * core;
-    // the barchan scallops lengthen with them, or a 600 m ridge gets chopped
-    // into 255 m horns and stops reading as one landform.
-    const scallopAm = 0.5 + 0.5 * Math.sin(vA * (Math.PI * 2 / 900) + warpB * 0.018);
-    const scallopBm = 0.5 + 0.5 * Math.sin(vB * (Math.PI * 2 / 1100) - warpA * 0.014);
-    const sA = scallopA + (scallopAm - scallopA) * core;
-    const sB = scallopB + (scallopBm - scallopB) * core;
-    // (3) bare sheets between them.
-    const duneField = 0.14 + 0.86 * smooth01(terrainNoise(x * 0.00235 - 11, z * 0.00235 + 7));
-    const ergAmp = 5 + 14 * duneField;          //  7.0 .. 19.0 m of ordinary erg
-    const megaAmp = 40 + 15 * ergA;             // 40.0 .. 55.0 m at a draa crest
-    const amp = ergAmp + (megaAmp - ergAmp) * core;
-    const groupA = 0.12 + 0.88 * Math.pow(smooth01(sA), 1.55);
-    const groupB = 0.12 + 0.88 * Math.pow(smooth01(sB), 1.55);
-    const hA = Math.pow(clamp01(rA), 1.72) * groupA;
-    const hB = Math.pow(clamp01(rB), 1.72) * groupB;
-    const transverse = (hA * (1 - turn) + hB * turn) * amp;
-    const rippledFloor = terrainNoise(x * 0.019 + 2, z * 0.019 - 5) * 1.15;
-    return transverse + rippledFloor;
+    return h + terrainNoise(x * 0.019 + 2, z * 0.019 - 5) * 1.15;
   }
 
   // A 55 m DUNE MAY NOT STAND ON A ROAD. The basin's own benches (in
@@ -495,7 +425,6 @@
   };
   CBZ.desertGas = { x: GAS_X, z: GAS_Z };
   function corridorGate(x, z) {
-    if (CFG.DESERT_DUNES_V3 === false) return 1;
     const L = planLegs();
     let g = 1;
     for (let k = 0; k < L.length; k++) {
@@ -569,8 +498,8 @@
     //  of it the road is the plan's Saltlands Highway, which comes in on a
     //  diagonal now, and corridorGate below lays the dunes down under it; a
     //  bench along the old ruled line was a dead-straight trench to nowhere.)
-    h *= 1 - spineBench(x) * (1 - smooth01((Math.abs(z - HWY_Z) - 9) / (CFG.DESERT_DUNES_V3 === false ? 35 : 62)));
-    h *= flatRectFactor(x, z, TOWN_CX, TOWN_CZ, TOWN_HX + 8 + TOWN_EDGE, TOWN_HZ + 8 + TOWN_EDGE, CFG.DESERT_DUNES_V3 === false ? 42 : 90);
+    h *= 1 - spineBench(x) * (1 - smooth01((Math.abs(z - HWY_Z) - 9) / 62));
+    h *= flatRectFactor(x, z, TOWN_CX, TOWN_CZ, TOWN_HX + 8 + TOWN_EDGE, TOWN_HZ + 8 + TOWN_EDGE, 90);
     h *= flatRectFactor(x, z, GAS_X + 10, GAS_Z, 42, 30, 34);
     h *= flatRectFactor(x, z, MOTEL_X, MOTEL_Z, 36, 26, 38);
     // the played-out mine's bench. NOT scaled by FSC: the mine head, its
@@ -626,53 +555,28 @@
 
   const BGU = THREE.BufferGeometryUtils;
 
-  // ===========================================================================
-  //  DUNE SURFACE — a low-frequency, mipmapped canvas texture for the basin
-  //  ground. It keeps wind-carved grain without the aerial moire of a
-  //  high-frequency fragment shader. ONE material + ONE mesh, same draw-call
-  //  budget as the former ground path.
-  // ===========================================================================
-  function makeDuneRippleMaterial(baseHex) {
-    const base = new THREE.Color(baseHex == null ? SAND : baseHex);
-    const cv = document.createElement("canvas");
-    cv.width = cv.height = 256;
-    const ctx = cv.getContext("2d");
-    ctx.fillStyle = "#" + base.getHexString();
-    ctx.fillRect(0, 0, cv.width, cv.height);
-    // Broken, slowly-turning traces read as wind grain at player height but
-    // do not become a repeated barcode from the map camera. Each trace is
-    // deterministic and finite; the vertex-lit heightfield owns the large
-    // dune silhouette.
-    for (let row = -10, band = 0; row < 274; row += 12, band++) {
-      for (let seg = 0; seg < 4; seg++) {
-        const jitter = Math.sin(band * 7.31 + seg * 11.17);
-        const x0 = seg * 70 - 18 + jitter * 17;
-        const x1 = x0 + 39 + (0.5 + 0.5 * Math.sin(band * 3.71 + seg)) * 30;
-        ctx.beginPath();
-        for (let x = x0; x <= x1; x += 5) {
-          const bend = Math.sin(x * 0.028 + band * 0.83) * 4.5 + Math.sin(x * 0.009 - band * 1.37) * 6;
-          const y = row + bend + (x - 128) * Math.sin(band * 0.47) * 0.035;
-          if (x === x0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = "rgba(112,80,42,0.10)";
-        ctx.lineWidth = 1.8;
-        ctx.stroke();
-        ctx.translate(0, 1.8);
-        ctx.strokeStyle = "rgba(255,245,205,0.08)";
-        ctx.lineWidth = 0.7;
-        ctx.stroke();
-        ctx.setTransform(1, 0, 0, 1, 0, 0);
-      }
+  /* THE SAND ITSELF is the game's one sand (CBZ.sandSkin, world/water_shore.js):
+     grain, ripples, tongues down a slip face. `opts.weight`: how much of a pixel
+     is sand. */
+  const WIND = [0.79, 0.61];
+  function desertSand(mat, opts) { return CBZ.sandSkin ? CBZ.sandSkin(mat, Object.assign({ wind: WIND, ripple: 0.7, tread: 0.12 }, opts)) : mat; }
+  // the ground plate's own flat sand between the dunes, along the roads and round the town (city/continent.js)
+  CBZ.desertPlateSkin = function (mat) {
+    // (the plate's own light and shade stay: the far dunes are painted in it)
+    return desertSand(mat, { tread: 0.3, sand: SAND_LIN, tone: "clamp(vColor.r / 0.452, 0.6, 1.25)", weight: "(1.0 - smoothstep(0.80, 1.0, vColor.g / max(vColor.r, 0.001))) * smoothstep(0.55, 0.66, vColor.g / max(vColor.r, 0.001))" });
+  };
+  function desertSandMaterial(opts) {
+    const m = new THREE.MeshLambertMaterial({ vertexColors: true });
+    m.name = "desert-sand";
+    if (opts && opts.rock) {                                          // (a butte's mesh says per corner how far the sand has it)
+      m.onBeforeCompile = function (sh) {
+        sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float sandK;\nvarying float vSandK;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvSandK = sandK;");
+        sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vSandK;");
+      };
+      m.customProgramCacheKey = function () { return "desertRock1"; };
     }
-    const tex = new THREE.CanvasTexture(cv);
-    tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-    // One unique grain sheet covers the authored basin. Geometry supplies the
-    // detail up close, so tiling this canvas only advertised its repetition.
-    tex.repeat.set(1, 1);
-    tex.magFilter = THREE.LinearFilter;
-    tex.minFilter = THREE.LinearMipMapLinearFilter;
-    tex.generateMipmaps = true;
-    return new THREE.MeshLambertMaterial({ color: 0xffffff, map: tex, vertexColors: true });
+    desertSand(m, opts && opts.rock ? { weight: "vSandK" } : null);
+    return CBZ.terrainFogScale ? CBZ.terrainFogScale(m, 0.08) : m;    // the plate's own air
   }
 
   /* ======================================================================
@@ -899,8 +803,7 @@
     // THE DESERT'S LAND COVER, the plate's paint (an organic influence baked
     // into the continent, not a plane). Registered before the erg is baked:
     // the dunes stay inside the sand it paints (duneFieldAt). Its core is
-    // SAND as the plate draws it (0xd5b981 through the plate's colour decode
-    // is the erg's own sand under its sand sheet), so where the erg is not
+    // SAND_LIN as the plate stores it (it decodes its colours), so where the erg is not
     // built (it streams round the player) or not drawn (flat ground) the
     // desert is still sand, and the dunes round the player are no rectangle.
     // The world plan's `desert` lobes are the shape: the land cover, the biome
@@ -912,7 +815,7 @@
       // (the legacy separated-archipelago mode only: a feather ring mesh)
       spread: { west: 70 * FSC, east: 620 * FSC, north: 170 * FSC, south: 520 * FSC },
       sources: (PLAN && PLAN.lobes && PLAN.lobes.desert) || null, shaped: true,
-      inner: 0xd5b981, outer: 0x68744e, featherNorm: 0.23,
+      inner: SAND_PLATE, outer: 0x68744e, featherNorm: 0.23,
       y: 0.005, seed: 0x5dec7,
     };
     if (CFG.CITY_CONTINENT !== false && CBZ.registerBiomeBlend) DESERT_SPEC = CBZ.registerBiomeBlend(DESERT_BLEND);
@@ -927,24 +830,16 @@
       : Math.min(264, Math.max(188, Math.round(HZ * 2 / 5)));
     const GRID_X = GSEG_X * ERG_TILES, GRID_Z = GSEG_Z * ERG_TILES;   // cells across the whole basin
     const STEP_X = (HX * 2) / GRID_X, STEP_Z = (HZ * 2) / GRID_Z;
-    const duneMat = makeDuneRippleMaterial(SAND);
+    const duneMat = desertSandMaterial();
     const ergSun = new THREE.Vector3(-0.55, 0.74, 0.39).normalize();
     const ergC = new THREE.Color();
-    const ergSand = new THREE.Color(SAND), ergCrest = new THREE.Color(SAND_PALE);
-    const ergLee = new THREE.Color(SAND_DK);
     const ergN = new THREE.Vector3();
-    // The colour of one erg vertex, given its world position, its height and
-    // its surface normal. Identical maths in both bakes — only where `n` comes
-    // from differs, and that is the whole point of (2) above.
+    // The colour of one erg vertex: sand. The light on it is the light's. (Only
+    // sand: every butte is its own mesh with its own rock, and where the field
+    // ends the ground plate's own sand carries on.)
     function ergVertexColor(wx, wz, y, n, out) {
-      // Sand, lit by the dune's own slope. Only sand: the erg is drawn only
-      // where the dune field is (ergIndexFor), every butte is its own mesh
-      // with its own rock, and where the field ends the ground plate's own
-      // sand (DESERT_BLEND) carries on, then fades to scrub at the basin's rim.
-      const light = Math.max(0, n.dot(ergSun));
-      out.copy(ergLee).lerp(ergSand, 0.42 + light * 0.44);
-      out.lerp(ergCrest, smooth01((n.y - 0.72) / 0.25) * 0.24);
-      return out;
+      const n2 = CBZ.noise2, t = n2 ? 0.93 + 0.09 * n2(wx, wz, 170, 0x5de3) + 0.05 * n2(wx, wz, 46, 0x5de4) : 1;
+      return out.setRGB(SAND_LIN[0] * t, SAND_LIN[1] * t, SAND_LIN[2] * t);
     }
     /* THE FAR DUNE SEA, on the ground plate (city/continent.js calls this for
        every plate vertex, before its colour decode). The erg streams in round
@@ -993,7 +888,7 @@
       let RSIG = null, RB = null;
       if (CBZ.bakeSig && CBZ.bakeGet) {
         try {
-          RSIG = CBZ.bakeSig("ergrec|" + (PLAN ? PLAN.signature() : "") + "|" + CBZ.bakeHash({ MINX: MINX, MINZ: MINZ, HX: HX, HZ: HZ, SX: STEP_X, SZ: STEP_Z, GX: GSEG_X, GZ: GSEG_Z, T: T, GRX: GRID_X, GRZ: GRID_Z, cfg: CFG }));
+          RSIG = CBZ.bakeSig("ergrec2|" + (PLAN ? PLAN.signature() : "") + "|" + CBZ.bakeHash({ MINX: MINX, MINZ: MINZ, HX: HX, HZ: HZ, SX: STEP_X, SZ: STEP_Z, GX: GSEG_X, GZ: GSEG_Z, T: T, GRX: GRID_X, GRZ: GRID_Z, cfg: CFG }));
           RB = CBZ.bakeGet("desert-erg-rec", RSIG);
           if (RB && !(RB.y && RB.y.length === NV && RB.n && RB.n.length === NV * 3 && RB.c && RB.c.length === NV * 3)) RB = null;
         } catch (e) { RSIG = null; RB = null; }
@@ -1068,7 +963,7 @@
       const EP = [], EN = [], EC = [];
       if (CBZ.bakeSig && CBZ.bakeGet) {
         try {
-          ESIG = CBZ.bakeSig("erg|" + (PLAN ? PLAN.signature() : "") + "|" + CBZ.bakeHash({ MINX: MINX, MINZ: MINZ, HX: HX, HZ: HZ, SX: STEP_X, SZ: STEP_Z, GX: GSEG_X, GZ: GSEG_Z, T: ERG_TILES, GRX: GRID_X, GRZ: GRID_Z, cfg: CFG }));
+          ESIG = CBZ.bakeSig("erg2|" + (PLAN ? PLAN.signature() : "") + "|" + CBZ.bakeHash({ MINX: MINX, MINZ: MINZ, HX: HX, HZ: HZ, SX: STEP_X, SZ: STEP_Z, GX: GSEG_X, GZ: GSEG_Z, T: ERG_TILES, GRX: GRID_X, GRZ: GRID_Z, cfg: CFG }));
           EB = CBZ.bakeGet("desert-erg", ESIG);
           const nv = (GSEG_X + 1) * (GSEG_Z + 1) * 3 * ERG_TILES * ERG_TILES;
           if (EB && !(EB.p && EB.p.length === nv && EB.n && EB.n.length === nv && EB.c && EB.c.length === nv)) EB = null;
@@ -1155,17 +1050,9 @@
       };
     }
     /* THE SAND YOU SEE IS THE SAND YOU STAND ON. The erg is drawn as flat
-       triangles between lattice points (MINX + i·STEP_X, MINZ + j·STEP_Z),
-       5-7 m apart; physics used to read the analytic field between them. On
-       a convex crest the triangles lie under the field (feet float a little),
-       in every concave trough they lie OVER it — and a body walking a dune
-       hollow stood in the sand to the ankles. This reads the drawn surface:
-       the field at the three corners of the drawn triangle, split the way
-       r128 PlaneGeometry splits a cell (a,b,d)/(b,c,d) — the diagonal is
-       tx + tz = 1 — exactly as continent.js's TERRAIN_PHYSICS_MATCH does for
-       the plate. Both bakes (one plane, or ERG_TILES² tiles) share this one
-       global lattice, so one sampler is exact for either. */
-    // the erg's drawn triangles at (x, z)
+       triangles between lattice points (MINX + i·STEP_X, MINZ + j·STEP_Z);
+       this reads the drawn triangle under (x, z). Every tile shares the one
+       global lattice, so one sampler is exact for all of them. */
     function ergLatticeAt(x, z) {
       if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
       const fx = (x - MINX) / STEP_X, fz = (z - MINZ) / STEP_Z;
@@ -1175,13 +1062,14 @@
       const tx = fx - i0, tz = fz - j0;
       const x0 = MINX + i0 * STEP_X, x1 = MINX + (i0 + 1) * STEP_X;
       const z0 = MINZ + j0 * STEP_Z, z1 = MINZ + (j0 + 1) * STEP_Z;
-      const b = ergGridHeightAt(x0, z1), d = ergGridHeightAt(x1, z0);
-      if (tx + tz <= 1) {
-        const a = ergGridHeightAt(x0, z0);
-        return a + (d - a) * tx + (b - a) * tz;
-      }
-      return ergGridHeightAt(x1, z1) * (tx + tz - 1) + b * (1 - tx) + d * (1 - tz);
+      const a = ergGridHeightAt(x0, z0), b = ergGridHeightAt(x0, z1), c = ergGridHeightAt(x1, z1), d = ergGridHeightAt(x1, z0);
+      if (cutAC(a, b, c, d)) return tz >= tx ? a + (b - a) * tz + (c - b) * tx : a + (d - a) * tx + (c - d) * tz;
+      return tx + tz <= 1 ? a + (d - a) * tx + (b - a) * tz : c * (tx + tz - 1) + b * (1 - tx) + d * (1 - tz);
     }
+    // A cell is cut along the diagonal whose ends are nearer in height, so a
+    // cut runs along a crest and not across it (a, b, c, d: round the cell
+    // from its low corner, z first).
+    function cutAC(a, b, c, d) { return Math.abs(a - c) < Math.abs(b - d); }
     // ...and on a butte, the butte's own fine surface (its mesh follows the
     // field to a few centimetres), easing onto the erg over the outer apron
     // exactly as the butte's mesh does (buildButte)
@@ -1205,14 +1093,6 @@
       }
       const fine = desertHeightAt(x, z), wE = smooth01((dm - 1.3) / (MESA_RIM - 1.3));
       return wE <= 0 ? fine : fine + (ergLatticeAt(x, z) - fine) * wE;
-    }
-    // the PlaneGeometry(…, GSEG_X, GSEG_Z) triangle order, shared by every tile
-    let _ergIdx = null;
-    function ergIndex(sx, sz) {
-      if (_ergIdx) return _ergIdx;
-      const g = new THREE.PlaneGeometry(1, 1, sx, sz);
-      _ergIdx = g.index; g.index = null; g.dispose();
-      return _ergIdx;
     }
     function dressErg(groundMesh, mi, total) {
       groundMesh.castShadow = false; groundMesh.receiveShadow = true;
@@ -1251,33 +1131,31 @@
        dressErg) is the same sand there, so the erg's own outline is the dune
        field's and not its tiles'. yAt(v): the height of grid vertex v. */
     function ergIndexFor(g0, h0, yAt) {
-      const base = ergIndex(GSEG_X, GSEG_Z);
+      const NX = GSEG_X + 1, NZ = GSEG_Z + 1;
       const x0 = MINX + g0 * STEP_X, z0 = MINZ + h0 * STEP_Z;
       const x1 = x0 + GSEG_X * STEP_X, z1 = z0 + GSEG_Z * STEP_Z;
       const near = BUTTE_BOX.filter(function (b) { return b.maxX > x0 && b.minX < x1 && b.maxZ > z0 && b.minZ < z1; });
-      const drop = new Uint8Array((GSEG_X + 1) * (GSEG_Z + 1));
-      let any = false;
-      for (let row = 0, v = 0; row <= GSEG_Z; row++) {
+      const drop = new Uint8Array(NX * NZ);
+      for (let row = 0, v = 0; row < NZ; row++) {
         const z = z0 + row * STEP_Z;
-        for (let col = 0; col <= GSEG_X; col++, v++) {
-          if (yAt(v) < ERG_FLAT_Y) { drop[v] = 1; any = true; continue; }
+        for (let col = 0; col < NX; col++, v++) {
+          if (yAt(v) < ERG_FLAT_Y) { drop[v] = 1; continue; }
           const x = x0 + col * STEP_X;
           for (let k = 0; k < near.length; k++) {
             const b = near[k];
             if (x < b.minX || x > b.maxX || z < b.minZ || z > b.maxZ) continue;
-            if (mesaD(b.i, x, z) < ERG_HIDE_D) { drop[v] = 1; any = true; break; }
+            if (mesaD(b.i, x, z) < ERG_HIDE_D) { drop[v] = 1; break; }
           }
         }
       }
-      if (!any) return base.clone();   // own copy: a freed tile disposes its index buffer
-      const src = base.array, kept = new src.constructor(src.length);
+      const I = new (NX * NZ > 65535 ? Uint32Array : Uint16Array)(GSEG_X * GSEG_Z * 6);
       let n = 0;
-      for (let t = 0; t < src.length; t += 3) {
-        const a = src[t], b = src[t + 1], c = src[t + 2];
-        if (drop[a] && drop[b] && drop[c]) continue;
-        kept[n++] = a; kept[n++] = b; kept[n++] = c;
+      const tri = function (a, b, c) { if (drop[a] && drop[b] && drop[c]) return; I[n++] = a; I[n++] = b; I[n++] = c; };
+      for (let row = 0; row < GSEG_Z; row++) for (let col = 0; col < GSEG_X; col++) {
+        const a = row * NX + col, b = a + NX, c = b + 1, d = a + 1;
+        if (cutAC(yAt(a), yAt(b), yAt(c), yAt(d))) { tri(a, b, c); tri(a, c, d); } else { tri(a, b, d); tri(b, c, d); }
       }
-      return new THREE.BufferAttribute(kept.slice(0, Math.max(3, n)), 1);
+      return new THREE.BufferAttribute(I.slice(0, Math.max(3, n)), 1);
     }
     // the rings, in d: the centre, the cap, the brink, the sheer band, the
     // ledge, the broken slope and the talus apron out to the rim
@@ -1337,8 +1215,8 @@
       ergVertexColor(x, z, y, n, _bs);
       const mesaH = mesaProfile(i, d, x, z);
       const sandW = Math.max(Math.pow(smooth01((d - 1.0) / (MESA_RIM - 1.0)), 0.8), smooth01((y - mesaH - 0.3) / 1.5));
-      out.lerp(_bs, sandW);
-      return out;
+      out.multiplyScalar(0.62).lerp(_bs, sandW);
+      return sandW;
     }
     let _butteMat = null;
     // A butte's vertices, once: the mesh draws a copy, the ground reads these
@@ -1405,7 +1283,7 @@
     function buildButte(i) {
       const m = MESAS[i], G = butteGeom(i), R = G.R, NR = G.NR, NA = G.NA, nv = G.nv;
       const P = G.P.slice(), U = new Float32Array(nv * 2), C = new Float32Array(nv * 3);
-      const D = new Float32Array(nv), ARC = new Float32Array(nv);
+      const D = new Float32Array(nv), ARC = new Float32Array(nv), K = new Float32Array(nv);   // K: how far the sand has this corner
       const perim = 2 * Math.PI * (m.w + m.d) * 0.25;
       D[0] = 0;
       for (let k = 1; k < NR; k++) {
@@ -1441,15 +1319,16 @@
       }
       for (let v = 0; v < nv; v++) {
         ergN.set(N.getX(v), N.getY(v), N.getZ(v));
-        butteColor(i, D[v], P[v * 3 + 1], P[v * 3], P[v * 3 + 2], ARC[v], ergN, _bc);
+        K[v] = butteColor(i, D[v], P[v * 3 + 1], P[v * 3], P[v * 3 + 2], ARC[v], ergN, _bc);
         C[v * 3] = _bc.r; C[v * 3 + 1] = _bc.g; C[v * 3 + 2] = _bc.b;
       }
       geo.setAttribute("color", new THREE.BufferAttribute(C, 3));
+      geo.setAttribute("sandK", new THREE.BufferAttribute(K, 1));
       geo.computeBoundingSphere();
       if (!_butteMat) {
-        // the erg's own material (same sand sheet, same light), drawn in front
-        // of the erg where the two coincide at the rim
-        _butteMat = duneMat.clone();
+        // the erg's own sand, drawn in front of the erg where the two
+        // coincide at the rim
+        _butteMat = desertSandMaterial({ rock: true });
         _butteMat.polygonOffset = true; _butteMat.polygonOffsetFactor = -1; _butteMat.polygonOffsetUnits = -2;
       }
       const mesh = new THREE.Mesh(geo, _butteMat);
