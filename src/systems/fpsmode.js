@@ -6219,6 +6219,7 @@
     // (a hole two metres high has no room for a lens behind him: systems/burrow.js)
     if (CBZ.inBurrow && !(CBZ.player && (CBZ.player.dead || CBZ.player.driving)) && CBZ.inBurrow()) return "fp";
     const raw = handsView();
+    if (raw !== null && CBZ.boarding?.takingWheel?.()) return "tp";
     if (viewHold) {
       if (raw === viewHold.base) return raw === null ? null : (viewHold.on ? "fp" : "tp");
       viewHold = null;

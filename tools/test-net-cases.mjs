@@ -43,6 +43,21 @@ for(const frontier of [false,true]){
   assert(a.net.individualHeat&&b.net.individualHeat);
   const car=n=>({pos:{x:n===8?90:2,y:0,z:0},nid:n,_fleetId:"test-"+n});
   const set=h.C.cityCars=[car(1),car(2),car(3),car(4),car(8)];
+  // The owner reserves the car after the old driver leaves and before the
+  // new one sits. A late grant must not pull a guest off another door.
+  const reserved = car(6);
+  set.push(reserved);
+  h.C.boarding = {playerCar:()=>reserved};
+  b.net.sendEv({e:"carReq",to:id(h),nid:6});flush();
+  assert(set.includes(reserved));
+  h.C.boarding = null;
+  b.C.player._doorArc = true;
+  let returned = 0, grabbed = 0;
+  h.C.cityMakeCar=()=>{returned++;return {};};
+  b.C.cityMakeCar=()=>{grabbed++;return {};};
+  b.net.sendEv({e:"carReq",to:id(h),nid:6});flush();
+  assert(!set.includes(reserved) && returned===1 && grabbed===0);
+  b.C.player._doorArc=false;
   assert(a.C.carBomb.plant(car(1)));assert(b.C.carBomb.plant(car(1)));flush();
   assert.equal(a.stock(),5);assert.equal(b.stock(),6);assert.equal(set[0]._carBomb.owner,id(a));
   a.C.netPlantCarBomb(car(8));flush();assert.equal(a.stock(),5);

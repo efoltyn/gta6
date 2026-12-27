@@ -780,8 +780,10 @@
     return _rm.compose(_rp, _rq, _rs);
   }
   var _zero = null;
-  function roomShow(r) {
+  function roomShow(r, inside) {
     if (!_zero) _zero = new THREE.Matrix4().makeScale(0, 0, 0);
+    // A break can arrive after this frame's visibility pass.
+    r.camIn = inside == null ? roomOccupied(r) : inside;
     roomIM.setMatrixAt(r.idx, (r.hidden || r.camIn || r.dead) ? _zero : roomMatrix(r));
     roomIM.instanceMatrix.needsUpdate = true;
   }
@@ -1157,19 +1159,26 @@
      can walk up to the hole from inside it, or climb in through it: then the
      box's walls would close round him. So a room whose window the camera is
      BEHIND (on the building's side of the glass, within its storey and its
-     reach) is not drawn. A handful of rooms, a few compares a frame. */
+     reach) is not drawn. In third person the camera and player may be on
+     opposite sides of the pane. Keep the stand-in out of the player's
+     path on both sides while they approach and clear the sill. */
+  function nearOpening(r, p, outer) {
+    if (!p || p.y <= r.y0 - 1 || p.y >= r.y1 + 1) return false;
+    var horiz = r.nz !== 0, u = horiz ? p.x : p.z;
+    if (u <= r.u0 - 3 || u >= r.u1 + 3) return false;
+    var off = horiz ? (p.z - r.fixed) * r.nz : (p.x - r.fixed) * r.nx;
+    return off < outer && off > -(ROOM_DEPTH + 6);
+  }
+  function roomOccupied(r) {
+    return nearOpening(r, CBZ.camera && CBZ.camera.position, 0.05) ||
+      nearOpening(r, CBZ.player && CBZ.player.pos, 1.6);
+  }
   function roomsForCamera() {
     if (!roomIM || !rooms.length) return;
-    var cam = CBZ.camera; if (!cam) return;
-    var p = cam.position, any = false;
     for (var i = 0; i < rooms.length; i++) {
-      var r = rooms[i], horiz = r.nz !== 0;
-      var off = horiz ? (p.z - r.fixed) * r.nz : (p.x - r.fixed) * r.nx;     // + = the street side
-      var u = horiz ? p.x : p.z;
-      var inside = off < 0.05 && off > -(ROOM_DEPTH + 6) && u > r.u0 - 3 && u < r.u1 + 3 && p.y > r.y0 - 1 && p.y < r.y1 + 1;
-      if (inside !== !!r.camIn) { r.camIn = inside; roomShow(r); any = true; }
+      var r = rooms[i], inside = roomOccupied(r);
+      if (inside !== r.camIn) roomShow(r, inside);
     }
-    return any;
   }
   CBZ.onUpdate(0.34, function (dt) {
     if (!CBZ.game || CBZ.game.mode !== "city") return;

@@ -127,6 +127,8 @@ function makeWorld() {
   CBZ.arrest = { subdue: function (s, why) { log.push({ ev: "subdue", s, why }); } };
   CBZ.cityArrestTake = function (cop) { log.push({ ev: "take", cop }); return true; };
   CBZ.cityNpcArrest = function (ped, cop) { log.push({ ev: "npcArrest", ped, cop }); ped.npcWanted = 0; };
+  CBZ.boarding.seatById = (c, id) => ({ doorId: id === "driver" ? "FL" : "FR" });
+  CBZ.carGlass = { hit(c, o) { log.push({ ev: "glass", ...o }); } };
   CBZ.cityCarFrost = function () { log.push({ ev: "frost" }); };
   CBZ.cityTraits = function (p) { return { nerve: p.nerve == null ? 0.4 : p.nerve }; };
   CBZ.cityHasGun = function () { return false; };
@@ -235,7 +237,9 @@ function copOnPlayer(opts) {
   check(lk.car.locked === true, "locked: the car you drove locked itself");
   let tB = -1;
   lk.W.run(lk.car, 8, () => { if (has(lk.W.log, "exit")) { tB = lk.W.now() - lk.tStart; return true; } return false; });
-  check(has(lk.W.log, "frost") && at(lk.W.log, "frost") < at(lk.W.log, "exit"), "locked: the window goes in before the door opens");
+  check(has(lk.W.log, "glass", e => e.pane === "door_FL" && e.forceShatter) && at(lk.W.log, "glass") < at(lk.W.log, "exit"),
+    "locked: the window above the driver's handle goes in before the door opens");
+  check(!has(lk.W.log, "frost") && lk.W.log.filter(e => e.ev === "glass").length === 1, "locked: all other windows survive");
   check(tB > tA + 0.8, "locked: the smash is a slower step", "unlocked " + tA.toFixed(2) + " s, locked " + tB.toFixed(2) + " s");
   check(lk.car._pullSmashed && !lk.car.locked, "locked: the window stays in (never locked again)");
 }
@@ -312,7 +316,60 @@ function copOnPlayer(opts) {
   let clearAt = -1;
   W.run(car, 6, () => { if (clearAt < 0 && job.hooks.clear()) clearAt = W.now(); return !PO.busy(car); });
   check(has(log, "jackNow"), "yours: the car answers you through vehicles.js occJack (cityJackNow)");
+  check(job.victims.length === 1 && job.victims[0] === drv, "yours: a seat-bound driver is tracked even without car.npcDriver");
   check(clearAt > 0 && job.outcome === "done", "yours: the door clears and the arc seats you");
+}
+
+// The driver has no individual actor until the instant the seat is released.
+{
+  const W = makeWorld(), { PO, P, CBZ } = W;
+  const car = makeCar(0, 0);
+  car.seatOcc.driver = { ambient: {} };
+  const driver = ped(0, 0, { _occLastReact: "freeze" });
+  const jack = CBZ.cityJackNow;
+  CBZ.cityJackNow = (c, by, victims) => { victims.push(driver); return jack(c); };
+  const beat = CBZ.moves.carBeat;
+  let free = false;
+  CBZ.moves.carBeat = a => a === driver ? (free ? null : "astep") : beat(a);
+  P.pos.x = 4;
+  const job = PO.prepare(P, car, { seat: "driver", take: true });
+  CBZ.moves.board(P, { _car: car, ...job.hooks }, {});
+  W.run(car, 4, () => job.phase === "drag");
+  W.run(car, 0.4);
+  check(job.victims[0] === driver && !job.hooks.clear() && !job.landed, "late promotion: wait until the real body is clear");
+  free = true; driver._bf = { on: true };
+  W.run(car, 3, () => job.done);
+  check(job.outcome === "done" && !has(W.log, "stagger"), "late promotion: a fall owns the victim without a second stagger");
+}
+
+// A stopped attempt after extraction cannot exempt a later seat claim.
+{
+  const W = makeWorld(), { PO, P, CBZ } = W;
+  const car = makeCar(0, 0);
+  car.seatOcc.driver = { kind: "npc", ref: ped(0, 0) };
+  P.pos.x = 4;
+  const job = PO.prepare(P, car, { seat: "driver", take: true });
+  CBZ.moves.board(P, { _car: car, ...job.hooks }, {});
+  W.run(car, 4, () => job.phase === "drag");
+  check(!!car._jackDone, "interrupted: jack has already released the driver");
+  check(!PO.prepare(P, car, { take: true }), "interrupted: no competing job can claim the open door");
+  PO.cancel(job);
+  check(!car._jackDone && !PO.busy(car), "interrupted: the next driver still has to be pulled");
+}
+
+// A hit that drops the thief before the rider clears the door interrupts
+// the attempted theft, without double-reacting the rider or granting the car.
+{
+  const W = makeWorld(), { PO, log } = W;
+  const car = makeCar(0, 0);
+  car.seatOcc.driver = { kind: "npc", ref: ped(0, 0, { nerve: 0.1 }) };
+  const thief = ped(3, 0);
+  const job = PO.start(thief, car, { take: true });
+  W.run(car, 4, () => job.phase === "drag");
+  thief._bf = { on: true };
+  W.step(car);
+  check(job.done && job.outcome === "invalid" && !thief._boardOwn &&
+    !car._jackDone && !has(log, "stagger"), "interrupted: a downed thief cannot take the wheel");
 }
 
 // ---------------------------------------------------------------- report
