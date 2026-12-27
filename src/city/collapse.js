@@ -972,7 +972,7 @@
           }
           S.instHide.push({ im: im, i: i, m: arr.slice(o, o + 16) });
           if (lit || (glassPool && D.panes)) continue;                               // the panes come in through their records
-          _m4.fromArray(arr, o);
+          _m4.fromArray(arr, o); _m4.elements[11] = 0;                             // (a house's skin keeps its covering there: house_skin.js)
           out.push({ k: "pool", geo: im.geometry.index ? null : im.geometry, ig: im.geometry, mat: im.instanceColor ? vcMat(im.material) : im.material,
             M: new THREE.Matrix4().multiplyMatrices(S.Linv, _m4), glass: glassPool, col: im.instanceColor ? colorOf(im.instanceColor, i) : null });
         }
@@ -2257,13 +2257,13 @@
     }
     // the glass of a piece outside the region was never cut: it is still
     // its panes in the pools, so the piece takes them now, as geometry
-    const live = [];
+    const live = [], straight = (m) => { const M = new THREE.Matrix4().fromArray(m); M.elements[11] = 0; return M; };
     for (const c of list) {
       if (c.livePanes) for (const gp of c.livePanes) {
         const q = paneSrc(gp);
         if (q) live.push({ geo: q.pg, mat: q.pm, M: new THREE.Matrix4().makeScale(gp.hw * 2, gp.hh * 2, Math.max(gp.hd || 0, 0.006) * 2).setPosition(gp.x, gp.y, gp.z), col: null });
       }
-      if (c.liveInst) for (const it of c.liveInst) live.push({ geo: it.im.geometry, mat: it.mat, M: new THREE.Matrix4().fromArray(it.m), col: it.col });
+      if (c.liveInst) for (const it of c.liveInst) live.push({ geo: it.im.geometry, mat: it.mat, M: straight(it.m), col: it.col });
     }
     if (live.length) { yield; if (S.disposed) return out; for (const ms of liveMeshes(S, live, off)) out.push(ms); }
     // ... and so are the triangles it left in the merged meshes (LIVE)
