@@ -54,7 +54,6 @@
    — lit through the working day, dead at lights-out, dark under a breaker
    sabotage. Nobody had to edit those files, and nothing prints.
 
-   Flags PRISON_ROOFS_V1 (the lids) · PRISON_ROOF_LIGHTS (the fittings).
    Ratchet: CBZ.prisonRoofAudit().uncovered — indoor rooms with no ceiling
    — pinned at 0, and .unlit — roofed rooms with no scheduled fitting —
    pinned at 0 with it.
@@ -62,10 +61,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_ROOFS_V1 == null) CBZ.CONFIG.PRISON_ROOFS_V1 = true;
-  if (CBZ.CONFIG.PRISON_ROOF_LIGHTS == null) CBZ.CONFIG.PRISON_ROOF_LIGHTS = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/roofs.js", function () {
@@ -74,10 +69,6 @@
   const WORLD = CBZ.WORLD || {};
   const PD = CBZ.prisonDress || null;
   const KIT = CBZ.prisonKit || null;
-
-  CBZ.CONFIG = CBZ.CONFIG || {};
-  const ON = CBZ.CONFIG.PRISON_ROOFS_V1 !== false;
-  const LIT = CBZ.CONFIG.PRISON_ROOF_LIGHTS !== false;
 
   const T = 0.30;               // slab thickness (the cell roof's own RT)
   const C_SOFFIT = 0x6a727d;    // cellblock.js C_ROOF — the ceiling colour the
@@ -97,7 +88,7 @@
           plant  false = a bare deck (a hut), else a rooftop unit + stack
      ========================================================== */
   function prisonRoof(cfg) {
-    if (!ON || !cfg) return null;
+    if (!cfg) return null;
     const over = cfg.over != null ? cfg.over : 0.25;
     const x0 = Math.min(cfg.x0, cfg.x1) - over, x1 = Math.max(cfg.x0, cfg.x1) + over;
     const z0 = Math.min(cfg.z0, cfg.z1) - over, z1 = Math.max(cfg.z0, cfg.z1) + over;
@@ -228,7 +219,7 @@
        also how the fitting joins the schedule (world/cafeteria.js queues
        every emissive mesh the kit draws and §4 below flushes the queue). ---- */
   function fitOut(room, top) {
-    if (!LIT || !PD || typeof PD.strip !== "function") return 0;
+    if (!PD || typeof PD.strip !== "function") return 0;
     const n = room.lights | 0;
     if (n <= 0) return 0;
     const R = room.r;
@@ -310,7 +301,7 @@
         never pitch black, and prisonnight.js's LEVELS table already says
         so; the pitch-black answer is the breaker, which kills these too.)
      ========================================================== */
-  if (ON && LIT && PD && typeof PD.strip === "function") {
+  if (PD && typeof PD.strip === "function") {
     let n = 0;
     // 7.88, not 8.05: the wing's lid carries four lattice trusses now
     // (world/cellblock.js, bottom chord 7.95-8.15) and a fitting hangs UNDER
@@ -336,7 +327,7 @@
      ========================================================== */
   let flushed = 0, seenQueue = -1;
   function flush() {
-    if (!LIT || !PD || !PD.fixtures || !CBZ.prisonLights || !CBZ.prisonLights.register) return 0;
+    if (!PD || !PD.fixtures || !CBZ.prisonLights || !CBZ.prisonLights.register) return 0;
     let n = 0;
     for (let i = 0; i < PD.fixtures.length; i++) {
       const f = PD.fixtures[i];
@@ -389,7 +380,6 @@
       }
     }
     return {
-      on: ON, lit: LIT,
       rooms: ROOMS.length, roofs: laid.length,
       uncovered: uncovered,                 // MUST be 0
       unlit: unlit,                         // MUST be 0

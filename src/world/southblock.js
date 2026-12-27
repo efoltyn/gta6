@@ -448,7 +448,6 @@
      world/yardfurniture.js lays the LOCKPICK on its heap at y 1.22. Each cart
      builds its own geometry: core/batch.js disposes what it merges, so a
      static cart must never share a buffer with a moving one. */
-  const BGU = THREE.BufferGeometryUtils;
   const cartCanvas = new THREE.MeshLambertMaterial({ color: 0xc9c1aa, side: THREE.DoubleSide });
   const cartWash = new THREE.MeshLambertMaterial({ color: 0xe4e0d6 });
   const cartFrame = K ? K.skin("galv", 0xb4bcc4) : CBZ.cmat(0xb4bcc4);

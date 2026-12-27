@@ -80,11 +80,6 @@
                               Phone — what was taken off men on the way in.
      SEGREGATION              Contraband Map, in the one block nobody walks.
 
-   ---- FLAGS AND THE REVERT ----------------------------------------------
-   PRISON_WINGS_V1 = false  -> this file draws nothing and world/yard.js's
-   walls close back up (it reads the same flag for its four gate gaps), so
-   the compound is byte-for-byte the 1.8 ha it was. One line.
-
    Ratchet: CBZ.prisonWingsAudit() — `unreachable` (a locked thing with no
    route in the build) and `orphanGates` (a gap cut in a wall with no gate
    in it, i.e. a hole in the perimeter) and `doorsInWalls` (a leaf that
@@ -93,9 +88,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_WINGS_V1 == null) CBZ.CONFIG.PRISON_WINGS_V1 = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/prisonwings.js", function () {
@@ -104,12 +96,6 @@
   const { addBox } = CBZ;
   const ROOT = CBZ.prisonRoot || CBZ.scene;
   const PD = CBZ.prisonDress || null;              // world/cafeteria.js; degrade-safe
-
-  CBZ.CONFIG = CBZ.CONFIG || {};
-  // Declared with the idempotent `== null` idiom world/southblock.js documents:
-  // world/yard.js parses BEFORE this file and reads the same flag for its gate
-  // gaps, so whichever runs first sets it and the other no-ops.
-  if (!CBZ.CONFIG.PRISON_WINGS_V1) return;
 
   const OUT = CBZ.WORLD.wings || { x0: -124, x1: 124, z0: -116, z1: 128 };
   const N = CBZ.WORLD.northYard, S = CBZ.WORLD.southBlock;
@@ -373,8 +359,7 @@
         a bigger empty field.
 
         world/yard.js leaves a 6 m gap in each of the four inner boundary
-        walls when this flag is on (it reads PRISON_WINGS_V1, declared
-        above). This file is what stands in the gaps; if it did not, the
+        walls. This file is what stands in the gaps; if it did not, the
         compound would have four holes in it, which is why the audit counts
         exactly that (`orphanGates`).
 
@@ -1596,7 +1581,7 @@
      metre of service gap between them, vented doors, and the duty screens on
      their tops at reading height. (Where eight 3 m black slabs used to hang
      with nothing behind them.) */
-  const cab = K.skin("steel", 0x2a2f38, 0.5), vent = K.skin("steel", 0x1a1d22, 0.7);
+  const vent = K.skin("steel", 0x1a1d22, 0.7);
   for (let i = 0; i < 4; i++) {
     const x = -12.6 + i * 8.4;
     const c = addBox(x, 1.0, -107.2, 7.4, 2.0, 1.0, 0x2a2f38, { solid: true });

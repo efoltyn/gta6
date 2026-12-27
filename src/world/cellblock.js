@@ -53,7 +53,7 @@
        lane over this file's own colliders and is pinned at 0.
 
    ------------------------------------------------------------------
-   EVERY MAN HAS A BED (PRISON_CELL_ROWS_V3).
+   EVERY MAN HAS A BED.
 
    OWNER, 2026-08-15 (verbatim): "Scale the number of cells so every single
    NPC has a bed."
@@ -108,10 +108,6 @@
    lamps are inside row E now, so they become four gallery lamps at |x| = 9.9.
    (The two day tables were the other one — they were shuffled 6.6 -> 2.6 by
    the same collision and are now deleted outright; section 7 says why.)
-
-   REVERT: CBZ.CONFIG.PRISON_CELL_ROWS_V3 = false (or ?cfg_PRISON_CELL_ROWS_V3=0)
-   restores the 13-cell wing exactly — D and E are not built, B-5 is not
-   appended, and the lamps go back to 7.5.
 
    DRAW-CALL BUDGET. Partitions carry colliders + LOS refs, so core/batch.js
    spares them (~20 draw calls, unavoidable — they are walls). Everything
@@ -178,13 +174,6 @@
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_BUNK_PERCH == null) CBZ.CONFIG.PRISON_BUNK_PERCH = true;
-  if (CBZ.CONFIG.PRISON_BUNK_HEADROOM == null) CBZ.CONFIG.PRISON_BUNK_HEADROOM = true;
-  if (CBZ.CONFIG.PRISON_ADMIN_WING == null) CBZ.CONFIG.PRISON_ADMIN_WING = true;
-  if (CBZ.CONFIG.PRISON_PROP_HONESTY_V1 == null) CBZ.CONFIG.PRISON_PROP_HONESTY_V1 = true;
-  if (CBZ.CONFIG.PRISON_REAL_PROPS == null) CBZ.CONFIG.PRISON_REAL_PROPS = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/cellblock.js", function () {
@@ -210,7 +199,6 @@
   }
   const { WALL } = COL;
   const WH = DIM.WH;
-  const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
   const root = CBZ.prisonRoot || CBZ.scene;
 
   // The two halves of "a man sits ON his bunk": where his hips go (the pose,
@@ -245,7 +233,7 @@
      escape game. The flag is declared with the same idempotent `== null`
      idiom world/southblock.js documents, so whichever of the two files
      parses first sets it and the other no-ops. */
-  const SG = CFG.PRISON_ADMIN_WING !== false ? { x0: -4.2, x1: -2.2, z: -44, h: 2.6, t: 1 } : null;
+  const SG = { x0: -4.2, x1: -2.2, z: -44, h: 2.6, t: 1 };
   CBZ.cellblockStaffGap = SG;
   /* THE CELL WINDOWS ARE HOLES IN THIS WALL (2026-11-22). Owner: "the
      window in the jail cell should actually see outside". Each north-row
@@ -281,48 +269,22 @@
     }
     piece(at, b, 0, WH);
   }
-  if (!SG) {
-    northRun(-16, 16);                                                           // north, windows only
-  } else {
-    northRun(-16, SG.x0);                                                        // west of the gap
-    northRun(SG.x1, 16);                                                         // east of the gap
-    // the door HEAD: wall above the opening. Never solid — a full-height AABB
-    // here would seal the doorway for every body in the game (systems/
-    // actorcollide.js clamps NPCs with no vertical span, so a y-gated collider
-    // still reads full height to them). It blocks LOS, which is all a lintel owes.
-    addBox((SG.x0 + SG.x1) / 2, (SG.h + WH) / 2, -44, SG.x1 - SG.x0, WH - SG.h, 1, WALL, { cast: false, blockLOS: true });
-  }
+  northRun(-16, SG.x0);                                                        // west of the gap
+  northRun(SG.x1, 16);                                                         // east of the gap
+  // the door HEAD: wall above the opening. Never solid — a full-height AABB
+  // here would seal the doorway for every body in the game (systems/
+  // actorcollide.js clamps NPCs with no vertical span, so a y-gated collider
+  // still reads full height to them). It blocks LOS, which is all a lintel owes.
+  addBox((SG.x0 + SG.x1) / 2, (SG.h + WH) / 2, -44, SG.x1 - SG.x0, WH - SG.h, 1, WALL, { cast: false, blockLOS: true });
   addBox(-16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });  // west
   addBox(16, WH / 2, -26, 1, WH, 36, WALL, { solid: true, blockLOS: true });   // east
   addBox(-9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });  // south-left  (door gap x[-3,3])
   addBox(9.5, WH / 2, -8, 13, WH, 1, WALL, { solid: true, blockLOS: true });   // south-right
 
-  /* ==========================================================
-     PRISON_PROP_HONESTY_V1 — THE ONE-LINE REVERT FOR THE 2026-08-15 PROP PASS.
-
-     OWNER: "there's chairs and tables that are real, but then there's … rooms
-     that have, like, random blocks, just very stupid stuff. I don't like
-     stupid details. Just leave an empty room if you want, or find a way to
-     make it used."
-
-     The rule this flag turns on: EVERY PROP IS EITHER USABLE OR IT GOES.
-     Usable means at least one of — a collider (you are stopped by it or take
-     cover behind it), a propuse seat or bed anchor, it holds a placed item,
-     it is a door/lock/breach target, or it is a light fitting. Deck paint and
-     signage (~2-5 cm surface graphics) are NOT props and are untouched.
-
-     Declared HERE because this file parses first of the four that read it
-     (index.html:499, then gunroom 568, adminwing 599, prisonwings 614), using
-     the idempotent `== null` idiom world/southblock.js documents. Set it false
-     and all four fall back to the geometry and the physics they shipped with.
-
-     Ratchets it must not move: CBZ.cellblockAudit().spawnBlocked 0,
-     doorGapBlocked 0, spineBlocked 0; tools/prison-doors-check.mjs 24/24;
-     tools/prison-beds-check.mjs sleepGap <= 0 and bunkStanders 0.
-     Measured by tools/visual-presets/prison-wing-props.mjs.
-     ========================================================== */
-  const HONEST = CFG.PRISON_PROP_HONESTY_V1 !== false;
-
+  /* EVERY PROP IS EITHER USABLE OR IT GOES (owner: "random blocks, just very
+     stupid stuff. Just leave an empty room if you want, or find a way to make
+     it used"). Usable: it stops a body, it is a seat or a bed, it holds a
+     placed item, it is a door or a lock, or it is a light. */
   /* ==========================================================
      1. DIMENSIONS. Every length below is derived from the shell's own
         inner faces, so moving a shell wall moves the wing with it.
@@ -379,7 +341,7 @@
   const C_DARK = 0x3c424d;
 
   /* ==========================================================
-     EVERY PROP IS INTERACTABLE OR LOAD-BEARING (PRISON_REAL_PROPS).
+     EVERY PROP IS INTERACTABLE OR LOAD-BEARING.
 
      OWNER: "there's fake props." world/_template.js states the law and this
      wing was breaking it in the one place it matters most: the BUNK IN YOUR OWN
@@ -400,7 +362,6 @@
      wave (games/jail.js's CBZ.prisonPropAudit merges it).
      ========================================================== */
   const PP = (CBZ._prisonProps = CBZ._prisonProps || { props: 0, seats: 0, beds: 0, plain: 0 });
-  function propsOn() { return CFG.PRISON_REAL_PROPS !== false; }
 
   /* ---- LOAD ORDER WAS EATING ALL OF IT (measured 2026-08-11) ------------
      A live escape run read `CBZ._prisonProps = {props:21, seats:0, beds:0,
@@ -421,7 +382,7 @@
   let fitFlushed = false;
   function flushFittings() {
     if (!pendFit.length) return 0;
-    const okB = propsOn() && !!CBZ.propRegisterBed, okS = propsOn() && !!CBZ.propRegisterSeat;
+    const okB = !!CBZ.propRegisterBed, okS = !!CBZ.propRegisterSeat;
     let n = 0;
     for (let i = 0; i < pendFit.length; i++) {
       const j = pendFit[i];
@@ -513,10 +474,8 @@
      Pass it to every solid this file places that is SHORTER THAN A WALL.
      Structure (partitions, the shell, the grille) keeps its full-height
      collider: those boxes ARE their own height, and writing the band by hand
-     there would just be a second, driftable copy of CH. `on` carries the
-     caller's own solid gate through (the duty chair is solid only under
-     HONEST) so a flag-gated prop does not need a second spelling. */
-  function solidTo(y, hgt, on) { return { solid: on == null ? true : on, y0: 0, y1: y + hgt / 2 }; }
+     there would just be a second, driftable copy of CH. */
+  function solidTo(y, hgt) { return { solid: true, y0: 0, y1: y + hgt / 2 }; }
 
   // Every collider this file pushes, kept so CBZ.cellblockAudit() can judge
   // OUR work and never blame world/door.js or the yard for a blocked lane.
@@ -1086,7 +1045,6 @@
     // along X got a full-length blanket with no fold and a pillow parked in the
     // middle of the mattress. In this frame both orientations are the same bunk.
     const AZ = along === "z";
-    const DET = !CBZ.CONFIG || CBZ.CONFIG.FURNISH_DETAIL !== false;
     // `bb` is sbox-aware now (see sbox's note: a structural box that skips the
     // ledger makes CBZ.cellblockAudit() measure half the wing) — the two bunk
     // frames are the first boxes in this rig that carry a collider at all.
@@ -1127,16 +1085,14 @@
         bb(0, M - 0.14 - RH / 2, s * (LON / 2 - RL / 2), LAT - 2 * RL, RH, RL, C_BUNK); // end rails
       }
       bb(0, M - 0.165, 0, LAT - 2 * RL, 0.02, LON - 2 * RL, C_DARK);      // deck pan
-      if (DET) for (const t of [-0.75, 0, 0.75])
+      for (const t of [-0.75, 0, 0.75])
         bb(0, M - 0.20, t, LAT - 2 * RL, 0.04, 0.06, C_BUNK);             // straps under the pan
       soft(bb(0, M - 0.09, 0, MLAT, 0.18, MLON, C_MATT), 0.06, 0.006);   // mattress → M
-      if (DET) {
-        // a TUCKED SHEET: a thin lip of linen round the mattress's foot.
-        // It is the line that separates "mattress" from "slab on a shelf".
-        soft(bb(0, M - 0.155, 0, MLAT + 0.04, 0.05, MLON + 0.04, C_MATT), 0.02);
-      }
+      // a TUCKED SHEET: a thin lip of linen round the mattress's foot.
+      // It is the line that separates "mattress" from "slab on a shelf".
+      soft(bb(0, M - 0.155, 0, MLAT + 0.04, 0.05, MLON + 0.04, C_MATT), 0.02);
       soft(bb(0, M + 0.01, 0.55, MLAT * 0.98 + 0.06, 0.07, 1.30, blanket), 0.03, 0.012);   // blanket over the legs, over the edges
-      if (DET) soft(bb(0, M + 0.02, -0.09, MLAT * 0.97, 0.07, 0.18, C_MATT), 0.03, 0.006); // TURNED-DOWN fold
+      soft(bb(0, M + 0.02, -0.09, MLAT * 0.97, 0.07, 0.18, C_MATT), 0.03, 0.006); // TURNED-DOWN fold
       soft(bb(0, M + 0.06, -1.00, 0.72, 0.15, 0.40, 0xe6e9ed), 0.07, 0.01);             // pillow
     }
 
@@ -1164,44 +1120,41 @@
     const PT = 0.06, PLAT = LAT / 2 - PT / 2, PLON = LON / 2 - PT / 2;
     const postTop = dbl ? RAIL_TOP : LOW_TOP + 0.28;
     for (const a of [-1, 1]) for (const b2 of [-1, 1]) {
-      if (!DET && a !== b2) continue;
       bb(a * PLAT, postTop / 2, b2 * PLON, PT, postTop, PT, C_DARK);
       bb(a * PLAT, 0.01, b2 * PLON, PT + 0.03, 0.02, PT + 0.03, C_DARK);   // floor shoe
     }
-    if (DET) for (const b2 of [-1, 1]) {
+    for (const b2 of [-1, 1]) {
       bb(0, LOW_TOP + 0.22, b2 * PLON, LAT - PT, 0.04, 0.04, C_DARK);
       if (dbl) bb(0, RAIL_TOP - 0.02, b2 * PLON, LAT - PT, 0.04, 0.04, C_DARK);
     }
     if (dbl) {
       rack(UP_TOP, DECK_Y);
-      if (DET) {
-        // GUARD RAIL down the open side + the ladder at the foot: the two
-        // fittings that say "somebody sleeps up there" rather than "shelf".
-        // Two tubes from the head post and a drop at the open end — it was a
-        // 0.30 m solid plate, which is a shelf's lip, not a rail.
-        const g0 = -PLON, g1 = 0.55, GS = open || 1;   // GS: the side of the bed the room is on
-        bb(GS * PLAT, RAIL_TOP - 0.02, (g0 + g1) / 2, 0.04, 0.04, g1 - g0, C_DARK);
-        bb(GS * PLAT, UP_TOP + 0.13, (g0 + g1) / 2, 0.035, 0.035, g1 - g0, C_DARK);
-        bb(GS * PLAT, (UP_TOP - 0.14 + RAIL_TOP) / 2, g1, 0.04, RAIL_TOP - UP_TOP + 0.14, 0.04, C_DARK);
-        // A REAL FLIGHT, not two rungs starting at chest height. The rise is
-        // pinned to systems/physics.js's STEP_UP — the tallest riser a body in
-        // this engine takes in one step — so the count follows the height
-        // instead of being a literal: ceil(2.28/0.45) = 6 steps of 0.38, the
-        // sixth of which is the deck itself. Stiles carry them, because five
-        // rungs hanging off nothing is not a ladder. Outboard of the lower foot
-        // rail (which ends at LON/2 - 0.05 + 0.05) so the two never z-fight.
-        const RUNGS = Math.max(2, Math.ceil(UP_TOP / STEP_UP));
-        const LADZ = LON / 2 + 0.05;
-        for (let r = 1; r < RUNGS; r++)
-          bb(0, (UP_TOP / RUNGS) * r, LADZ, 0.50, 0.035, 0.035, C_DARK);
-        const LH = UP_TOP + 0.30;                    // stiles run past the deck: a handhold
-        for (const a of [-1, 1]) {
-          bb(a * 0.26, LH / 2, LADZ, 0.045, LH, 0.045, C_DARK);
-          // the hooks that hang it on the end rail — a ladder standing free of
-          // the bed it serves is a ladder waiting to fall over
-          bb(a * 0.26, UP_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
-          bb(a * 0.26, LOW_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
-        }
+      // GUARD RAIL down the open side + the ladder at the foot: the two
+      // fittings that say "somebody sleeps up there" rather than "shelf".
+      // Two tubes from the head post and a drop at the open end — it was a
+      // 0.30 m solid plate, which is a shelf's lip, not a rail.
+      const g0 = -PLON, g1 = 0.55, GS = open || 1;   // GS: the side of the bed the room is on
+      bb(GS * PLAT, RAIL_TOP - 0.02, (g0 + g1) / 2, 0.04, 0.04, g1 - g0, C_DARK);
+      bb(GS * PLAT, UP_TOP + 0.13, (g0 + g1) / 2, 0.035, 0.035, g1 - g0, C_DARK);
+      bb(GS * PLAT, (UP_TOP - 0.14 + RAIL_TOP) / 2, g1, 0.04, RAIL_TOP - UP_TOP + 0.14, 0.04, C_DARK);
+      // A REAL FLIGHT, not two rungs starting at chest height. The rise is
+      // pinned to systems/physics.js's STEP_UP — the tallest riser a body in
+      // this engine takes in one step — so the count follows the height
+      // instead of being a literal: ceil(2.28/0.45) = 6 steps of 0.38, the
+      // sixth of which is the deck itself. Stiles carry them, because five
+      // rungs hanging off nothing is not a ladder. Outboard of the lower foot
+      // rail (which ends at LON/2 - 0.05 + 0.05) so the two never z-fight.
+      const RUNGS = Math.max(2, Math.ceil(UP_TOP / STEP_UP));
+      const LADZ = LON / 2 + 0.05;
+      for (let r = 1; r < RUNGS; r++)
+        bb(0, (UP_TOP / RUNGS) * r, LADZ, 0.50, 0.035, 0.035, C_DARK);
+      const LH = UP_TOP + 0.30;                    // stiles run past the deck: a handhold
+      for (const a of [-1, 1]) {
+        bb(a * 0.26, LH / 2, LADZ, 0.045, LH, 0.045, C_DARK);
+        // the hooks that hang it on the end rail — a ladder standing free of
+        // the bed it serves is a ladder waiting to fall over
+        bb(a * 0.26, UP_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
+        bb(a * 0.26, LOW_TOP - 0.20, (LADZ + PLON) / 2, 0.04, 0.03, LADZ - PLON + 0.04, C_DARK);
       }
     }
     /* WHAT THE RIG PUBLISHES, and why it is more than two mattress tops now.
@@ -1340,7 +1293,7 @@
   function toiletSink(x, z, nx, nz, cell) {
     const side = Math.abs(nx) > 0.5;
     const bw = side ? 0.52 : 0.66, bd = side ? 0.66 : 0.52;
-    if (HONEST) solid(Math.min(x - bw / 2, x + nx * 0.26 - (side ? 0.08 : 0.33)),
+    solid(Math.min(x - bw / 2, x + nx * 0.26 - (side ? 0.08 : 0.33)),
       Math.min(z - bd / 2, z + nz * 0.26 - (side ? 0.33 : 0.08)),
       Math.max(x + bw / 2, x + nx * 0.26 + (side ? 0.08 : 0.33)),
       Math.max(z + bd / 2, z + nz * 0.26 + (side ? 0.33 : 0.08)), 0, 1.27);
@@ -1612,8 +1565,6 @@
     //      paper lies on the wall (they used to stand 3-8 cm proud of it).
     const side = north ? { x: c.x + c.hx, z: c.z + 0.55, nx: -1, nz: 0 }             // the "right-hand" partition
       : { x: c.x + inx * 0.55, z: c.z + c.hz, nx: 0, nz: -1 };
-    const opp = north ? { x: c.x - c.hx, z: c.z - 1.30, nx: 1, nz: 0 }                // the bunk-head partition
-      : { x: c.x + inx * 0.55, z: c.z - c.hz, nx: 0, nz: 1 };
     const seed = (h01(c.x, c.z, 5503) * 97) | 0;
     // (No posters, no photographs, no scratched tally: owner 2026-09-28, "the
     // drawing on the wall ... should ALL be removed. The whole point is that
@@ -2230,7 +2181,7 @@
     // the duty chair — a task chair on a five-star base, and still a propuse
     // seat (face looks north at the desk). Its collider is the old 0.6 box.
     const chZ = cz - d / 2 + 2.0;
-    if (HONEST) solid(cx - 0.3, chZ - 0.3, cx + 0.3, chZ + 0.3, 0, 0.9);
+    solid(cx - 0.3, chZ - 0.3, cx + 0.3, chZ + 0.3, 0, 0.9);
     {
       const seat = addBox(cx, 0.46, chZ, 0.48, 0.08, 0.46, 0x2a2e34, { cast: false });
       soft(seat, 0.03, 0.004);
@@ -2246,7 +2197,7 @@
         dress(new THREE.SphereGeometry(0.03, 8, 6), 0x1a1c1f, cx + Math.cos(a) * 0.29, 0.03, chZ - Math.sin(a) * 0.29);
       }
     }
-    if (HONEST) useSeat(cx, chZ, Math.PI, 0.45);
+    useSeat(cx, chZ, Math.PI, 0.45);
     // NO WING SIGN. The dark board and the blank amber lit strip that hung
     // over the post were a sign with nothing on it; the wing is identified
     // at its door (escape_routes.js), where a sign belongs.

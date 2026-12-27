@@ -77,17 +77,12 @@
    between them, the chair, the doors. Each frame it asks CBZ.warden which
    post he belongs on and walks him there.
 
-   Flags PRISON_ADMIN_WING, PRISON_WARDEN_SEATED.
    Ratchet CBZ.adminWingAudit(): `unreachable` (a locked thing with no route)
    and `keyBothPlaces` (the key on his hip AND in the safe) both pinned at 0.
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ;
-  // This file's CONFIG defaults are published at parse: other files read
-  // them before (or without) the prison ever being built.
-  if (CBZ.CONFIG.PRISON_ADMIN_WING == null) CBZ.CONFIG.PRISON_ADMIN_WING = true;
-  if (CBZ.CONFIG.PRISON_WARDEN_SEATED == null) CBZ.CONFIG.PRISON_WARDEN_SEATED = true;
   // Built when the prison is first needed, as if at this script's parse
   // point (core/prisonlazy.js). Body left at its old indent.
   CBZ.definePrison("world/adminwing.js", function () {
@@ -97,7 +92,6 @@
   const PD = CBZ.prisonDress || null;          // world/cafeteria.js; degrade-safe
   const HALF = Math.PI / 2;
 
-  CBZ.CONFIG = CBZ.CONFIG || {};
   /* HE SITS DOWN (owner 2026-08-11: "the warden should be seated at his own
      locked office"). He had the office, the lock and the routine, and then
      PACED it: POST.office was a three-point walking cycle, so the man whose
@@ -109,9 +103,7 @@
      CBZ.furnish.bossDesk already reports the throne's seat anchor and
      city/propuse.js already owns the seated rig (entities/character.js's
      `ch.sitting` branch owns the whole body). Nothing new is authored here:
-     this finds his own chair and puts him in it. Flag off -> the pacing cycle
-     returns byte for byte. */
-  if (!CBZ.CONFIG.PRISON_ADMIN_WING) return;
+     this finds his own chair and puts him in it. */
 
   const AW = CBZ.WORLD.adminWing || { x0: -20, x1: 20, z0: -64, z1: -44 };
   const CB = CBZ.WORLD.cellBlock || { x0: -16, x1: 16, z0: -44, z1: -8 };
@@ -126,7 +118,6 @@
   // where the paint budget went, and that difference is the whole reason a
   // player knows they have crossed out of the housing unit.
   const C_OUT = 0x8d9099, C_PART = 0x9fa5ad, C_FLOOR = 0x8b8479;
-  const C_OFFICE_FLOOR = 0x5c4630;
 
   /* ==========================================================
      1. THE SHELL. Outer walls declare `noBreach` — world/yard.js's one-line
@@ -356,16 +347,6 @@
        four uprights, ONE collider over its own footprint. The bags stand on
        the decks in a row where a property clerk would actually put them, and
        every one of them is inside reach from the aisle. */
-    // PRISON_PROP_HONESTY_V1 (world/cellblock.js) — one-line revert.
-    if (!(CBZ.CONFIG && CBZ.CONFIG.PRISON_PROP_HONESTY_V1 !== false)) {
-      for (let s2 = 0; s2 < 3; s2++) {                 // the shipped shelves, byte for byte
-        addBox(-17.6, 0.6 + s2 * 0.72, -61.0, 3.4, 0.07, 3.6, 0xb9a184, { cast: false });
-        for (let i = 0; i < 4; i++)
-          addBox(-18.8 + i * 0.82, 0.78 + s2 * 0.72, -61.0 + (i % 2) * 0.9, 0.6, 0.28, 0.5,
-            [0xc9c2a8, 0x9aa8b4, 0xbfae8c, 0xa7b09a][i], { cast: false });
-      }
-      return;
-    }
     const RX0 = -19.20, RX1 = -16.00, RZ = -63.00, RD = 0.70, RH = 2.32;
     for (let s = 0; s < 3; s++) {
       addBox((RX0 + RX1) / 2, 0.58 + s * 0.72, RZ, RX1 - RX0 - 0.14, 0.05, RD - 0.10, 0x9aa2aa, { cast: false });
@@ -1480,7 +1461,7 @@
       g.dead || (g.ko | 0) > 0 || g.asleep);
   }
   function sitAtDesk(g) {
-    if (CBZ.CONFIG.PRISON_WARDEN_SEATED === false || !CBZ.propSit) return false;
+    if (!CBZ.propSit) return false;
     if (g._propSeat) return true;
     if (!warden.seat) {
       if (warden.seatTries > 30) return false;       // the kit never furnished it; stop asking
