@@ -1158,7 +1158,7 @@
     // A HALL: timber slats behind the desk under a line of light, a pair of lifts either side of them, stone round the rest
     "    if (hall && back) { float q = abs(p.x - mid);",
     "      if (q < 2.3 && h < 2.5) { alb = vec3(0.34, 0.21, 0.12) * (fract(p.x / 0.11) < 0.3 ? 0.35 : 1.0) * (0.8 + 0.4 * fract(sin(floor(p.x / 0.11) * 12.9) * 43.7)); if (h > 2.44) self = vec3(1.0, 0.82, 0.58) * 0.8 * lampOn; }",
-    "      else { float g = abs(abs(q - 3.7) - 0.0); if (g < 0.72 && h < 2.32) alb = g > 0.62 || h > 2.22 ? vec3(0.14, 0.14, 0.15) : vec3(0.48, 0.48, 0.47) * (g < 0.012 ? 0.3 : 0.75 + 0.35 * g + 0.10 * sin(p.x * 60.0)); else if (abs(q - 4.6) < 0.05 && abs(h - 1.1) < 0.09) self = vec3(0.9, 0.35, 0.12) * lampOn; } }",
+    "      else { float g = abs(abs(q - 3.7) - 0.0); if (g < 0.72 && h < 2.32) alb = g > 0.62 || h > 2.22 ? vec3(0.14, 0.14, 0.15) : vec3(0.48, 0.48, 0.47) * (g < 0.012 ? 0.3 : 0.75 + 0.35 * g + 0.10 * sin(p.x * 60.0)); else if (abs(q - 6.7) < 1.05 && abs(h - 1.62) < 0.68) { vec2 k = vec2((p.x - mid - sign(p.x - mid) * 6.7), h - 1.62); alb = max(abs(k.x) / 1.05, abs(k.y) / 0.68) > 0.95 ? vec3(0.09, 0.08, 0.07) : mix(mix(vec3(0.58, 0.52, 0.42), vec3(0.20, 0.30, 0.34), smoothstep(-0.25, 0.25, k.y + 0.22 * sin(k.x * 3.1 + s2 * 6.0))), vec3(0.60, 0.26, 0.12), smoothstep(0.05, 0.0, length(k - vec2(0.35, 0.18)) - 0.17)); } else if (abs(q - 4.6) < 0.05 && abs(h - 1.1) < 0.09) self = vec3(0.9, 0.35, 0.12) * lampOn; } }",
     "    if (hall && ! back && h > 0.12) alb *= fract(p.z / 1.2) < 0.012 || fract(h / 0.8) < 0.016 ? 0.6 : 0.92 + 0.14 * fract(sin(floor(p.z / 1.2) * 7.1 + floor(h / 0.8) * 3.3) * 43.7);",
     "  }",
     "  vec3 bn; float tb;",

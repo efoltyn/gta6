@@ -147,7 +147,7 @@
           for (const b of bays) {
             if (k === 0 && isDoor && !F.clearsDoor(ctx, f, b.t, 3.2)) continue;
             const w = k === 0 ? step - PW - 0.5 : Math.min(2.0, step - PW - 1.0);
-            if (k === 1 && isDoor && Math.abs(b.t) - w / 2 < 2.1) continue;          // (the portal's gable stands there)
+            if (k === 1 && isDoor && Math.abs(b.t) - w / 2 < 2.3) continue;          // (the portal's gable stands there)
             ph.push({ t0: b.t - w / 2, t1: b.t + w / 2, y0: S.sill, y1: S.head, k: k, t: b.t });
           }
         }
@@ -178,7 +178,7 @@
         }
         point(ctx, F, df, 0, spring, DW + 0.4, rise - 0.1, 0.16, DARK);
         const gw = DW + 2.0, gy = spring + rise * 0.6, gh = rise + 0.5;
-        if (ctx.loft) F.gable(ctx, df, 0, spring + 0.1, DW + 3.3, rise + 1.9, 0.2, LIME, F.shade(LIME, 1.08), 0.8, 0.5);
+        if (ctx.loft) F.gable(ctx, df, 0, spring + 0.1, DW + 2.35, rise + 1.9, 0.2, LIME, F.shade(LIME, 1.08), 0.8, 0.5);
         else for (let s = 0; s < 4; s++) {
           const u = (s + 0.5) / 4;
           F.box(ctx, df, 0, gy + u * gh, gw * (1 - u * 0.85), gh / 4 + 0.02, 0.7, F.shade(LIME, 1.08));

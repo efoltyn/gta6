@@ -28,7 +28,7 @@
      portal      a pointed arch of three receding orders (0.18 / 0.3 / 0.42 m
                  proud), a dark tympanum, a steep gable hood with a finial.
      parapet     a crenellated or pierced parapet 0.8 m over the roof.
-     rose        a wheel window on the entrance face's first upper storey
+     rose        a wheel window over the entrance, on the second upper storey
                  when the face is wide enough (>= 13 m).
      colour      grey-buff limestone 0xb5ab95 off the street colour; leaded
                  glass reads dark warm from outside, never blue.
@@ -92,7 +92,7 @@
         const ww = Math.min(WIN, step - BW - 0.5);
         const isDoor = f.s === ctx.doorSide;
         plan.push({ f: f, lines: lines });
-        // the rose: centre bay of the entrance face, first upper storey
+        // the rose: centre bay of the entrance face, second upper storey
         // (only on an odd bay count: then a bay, not a buttress line, is central)
         const roseK = (isDoor && ST >= 3 && f.span >= 13 && n % 2 === 1) ? 2 : -1;            // (over the portal's gable, which would stand before it a storey lower)
 
