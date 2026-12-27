@@ -9,7 +9,7 @@
    UNDER-WEIGHTED ONE OF THEM
 
    CAUSE ONE: THE CHORD. `heightAt` is analytic and it is NOT where the
-   ground is drawn. The clipmap's finest ring samples it every 10 m and
+   ground is drawn. The clipmap's finest ring samples it every 2.5 m and
    strings flat triangles between the samples, and a flat triangle across a
    convex dune hangs below the curve. A foot placed at `heightAt` is placed
    on the mathematical surface and photographed against the rendered one, so
@@ -208,72 +208,18 @@
   }
 
   /* ============================================================ THE SURFACE
-     A SOLE IS SEATED ON — and it is the one that gets DRAWN, not the one the
-     maths believes in.
-
-     desert.js now publishes `renderHeightAt(x, z)`: the clipmap's finest ring
-     samples `heightAt` on a global 10 m lattice and strings flat triangles
-     between those samples, and that function reproduces the resulting
-     triangle exactly — same lattice, same diagonal, same barycentric
-     weights. A foot placed at `heightAt` is placed on the mathematical
-     surface and photographed against the rendered one, so it sinks by
-     exactly the chord between them.
-
-     EVERY TAP IN stand() GOES THROUGH IT, not just the centre one. That is
-     the part worth being deliberate about: the four ring samples are what
-     the LEAN is computed from, so reading them off the analytic surface
-     while seating the body on the drawn one would tilt him to a slope the
-     ground under his boots does not have. Height and normal have to come
-     from the same surface or they disagree by the chord's gradient.
-
-     THE FACETS ARE ACCEPTED, KNOWINGLY. The drawn surface is piecewise flat,
-     so its normal is discontinuous at every 10 m quad edge and a man
-     crossing one changes lean in a single frame. Two things make that a
-     non-issue and they are worth writing down rather than discovering
-     twice: the stance ring is 0.5 m against a 10 m cell, so the central
-     difference straddles an edge only within half a metre of it and blends
-     across rather than snapping; and the two triangles either side of an
-     edge differ by the terrain's own curvature over 10 m, which on this
-     island is a couple of degrees. A visibly faceted lean would be the
-     better trade anyway — matching the facet you can SEE beats matching a
-     curve that is not drawn.
-
-     THE 400 m LIMIT IS ENFORCED HERE, NOT TRUSTED. Level 0 reaches 400 m
-     from the CAMERA; past that a coarser ring draws the ground with a
-     bigger chord and a non-zero bias, and renderHeightAt is silently wrong.
-     Silently is the problem — nothing about a wrong answer 500 m out looks
-     wrong until a body is standing in a dune. So this checks the distance
-     and falls back to the analytic surface, which is the correct answer for
-     anything that far away and is what the coarse rings approximate anyway.
-     Callers who want simulation truth — pathing, the map, spawn placement,
-     a band walking the island unseen — must keep calling `heightAt`
-     directly; `groundY` is a RENDERING answer and this file will not let it
-     become the sim's. */
-  const DRAWN_RANGE = 380;                 // level 0 reaches 400; 20 m of margin
-  const DRAWN_RANGE2 = DRAWN_RANGE * DRAWN_RANGE;
+     A SOLE IS SEATED ON is the one that gets DRAWN: flat triangles over a
+     lattice, which hang below the curve on every convex dune. desert.js's
+     `drawnAt(x, z)` gives the drawn triangle under a point, and every tap in
+     stand() goes through it, the four the lean is computed from too: height and
+     normal have to come from the same surface. A battle hides the island and lays a finer floor of its
+     own, so there the curve is the closest thing to what is drawn. Whoever wants
+     the simulation's ground (pathing, the map, spawns, a band walking the island
+     unseen) must keep calling `heightAt`: this is a RENDERING answer. */
   function drawnAt(x, z) {
     const D = W.desert;
     if (!D) return 0;
-    if (!D.renderHeightAt) return D.heightAt ? D.heightAt(x, z) : 0;
-    /* AND IT IS ONLY THE RIGHT ANSWER WHILE THE CLIPMAP IS THE THING BEING
-       DRAWN. renderHeightAt reproduces the ISLAND's finest ring — a 10 m
-       lattice. A battle hides the island (desert.js's own `hide()`) and
-       battle.js lays its own floor over the same coordinates at a 2.7 m
-       resolution, whose chord is a fourteenth of the clipmap's. Seating a
-       battle line on the clipmap's triangle would therefore re-introduce up
-       to 10 cm of exactly the error this call exists to remove, against a
-       mesh that never had it. When the island is not visible the analytic
-       surface is the closest thing to what IS drawn, so that is what comes
-       back. Caught by reasoning rather than by a picture — this preset
-       photographs six campaign subjects and not one battle, so nothing here
-       would have shown it. */
-    if (D.visible && !D.visible()) return D.heightAt(x, z);
-    const c = CBZ.camera;
-    if (c) {
-      const dx = x - c.position.x, dz = z - c.position.z;
-      if (dx * dx + dz * dz > DRAWN_RANGE2) return D.heightAt(x, z);
-    }
-    return D.renderHeightAt(x, z);
+    return D.drawnAt && !(D.visible && !D.visible()) ? D.drawnAt(x, z) : D.heightAt ? D.heightAt(x, z) : 0;
   }
 
   /* HOW SOFT IS THIS GROUND. Straight off desert.js's own biome field, no
@@ -306,7 +252,7 @@
     /* A CALLER MAY HAND US THE SURFACE IT IS ACTUALLY DRAWING. battle.js has
        passed `{ ground: MAP.groundAt }` into plant() since the day it was
        written and it was DEAD — stand() always went through drawnAt, which is
-       the clipmap's 10 m lattice. During a battle the ground you can see is
+       the clipmap's lattice. During a battle the ground you can see is
        desert.js raise()'s own 2.69 m mesh, so every soldier in every battle
        was seated on a surface that is not the one being rendered under him.
        On a dune face those disagree by enough to float a boot.
@@ -335,7 +281,7 @@
        positive half is a correction (see the block comment above).
 
        ON THE DRAWN SURFACE THIS IS USUALLY EXACTLY ZERO, and that is not a
-       reason to delete it. Inside one 10 m triangle the ground IS a plane,
+       reason to delete it. Inside one triangle the ground IS a plane,
        so the residual vanishes by construction; it only fires where the
        stance straddles a concave fold BETWEEN two triangles, which is
        exactly the case a single centre sample gets wrong and the one place

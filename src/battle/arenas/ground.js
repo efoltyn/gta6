@@ -181,9 +181,9 @@ CBZ.battleGround = (function () {
 
   /* ============================================================ CRATERS */
   const SURF = {
-    // sand thrown out of a hole is the SAME sand, a shade darker for being
-    // damp from below: the old numbers drew a bright orange plate on a tan desert
-    sand:     { pit: [0.3, 0.25, 0.19], wall: [0.41, 0.345, 0.26], ejecta: [0.5, 0.425, 0.315], tint: [1, 1, 1], marks: 1, scorch: 0.9 },
+    // sand thrown out of a hole is the same sand (ERG_PAL.sand in erg.js), a
+    // shade darker for being damp from below
+    sand:     { pit: [0.262, 0.2, 0.135], wall: [0.358, 0.272, 0.178], ejecta: [0.437, 0.334, 0.216], tint: [1, 1, 1], marks: 1, scorch: 0.9 },
     snow:     { pit: [0.24, 0.2, 0.17], wall: [0.38, 0.33, 0.29], ejecta: [0.55, 0.52, 0.5], tint: [0.86, 0.92, 1.1], marks: 1, scorch: 0.8 },
     grass:    { pit: [0.24, 0.18, 0.12], wall: [0.33, 0.25, 0.17], ejecta: [0.36, 0.3, 0.2], tint: [0.95, 1, 0.92], marks: 0.55, scorch: 0.9 },
     forest:   { pit: [0.2, 0.15, 0.1], wall: [0.28, 0.21, 0.14], ejecta: [0.3, 0.24, 0.16], tint: [0.95, 0.95, 0.9], marks: 0.7, scorch: 0.9 },

@@ -595,7 +595,7 @@ function ergMaterial(P) {
         .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);\n#include <tonemapping_fragment>");
   };
   mat.customProgramCacheKey = function () { return "npcwar-erg7-" + form + "-" + surface + (turfOn ? "t" : ""); };
-  if (surface === "sand" && CBZ.sandSkin) CBZ.sandSkin(mat, { wind: [DUNE.wx, DUNE.wz], ripple: 0.6, tread: 0.25 });
+  if (surface === "sand" && CBZ.sandSkin) CBZ.sandSkin(mat, { wind: [DUNE.wx, DUNE.wz], ripple: 0.4, tread: 0.3 });
   if (CBZ.battleGround) CBZ.battleGround.patchTerrain(mat);
   return mat;
 }

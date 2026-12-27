@@ -377,6 +377,18 @@
     return F.d > 900 ? NaN : Math.max(0, -beachY(F.d, F.e0));
   };
 
+  /* Loose sand under a foot at height out.y, 0..1 (world/sandprints.js).
+     out.wet: how packed the last waves left it; out.life: seconds a mark in it
+     lasts (where the sheets run, till one of the next). */
+  CBZ.shoreSandAt = function (x, z, out) {
+    const F = shoreAt(x, z, _s), s = -F.d;
+    if (!(s > -0.4) || s > (cur.strip ? IN1 : 16) || beachK(F.e0) < 0.6 || (cur.strip && out.y > cur.seaY + beachY(F.d, F.e0) + 0.45)) return 0;
+    const run = Math.max(0.6, U.uShoreW.value.y * U.uShoreW.value.z);
+    out.wet = 1 - smooth(run * 0.8, run * 1.4, s);
+    out.life = s < run ? 4 + 2.2 * T * s / run : 230 - 110 * out.wet;
+    return 1;
+  };
+
   /* ============================================================
      THE SURF, twice: JS and GLSL, term for term
      ============================================================ */

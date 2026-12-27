@@ -455,7 +455,8 @@
   /* Assigned late, after makeLevel's scope exists. The rendered surface —
      see the block above renderHeightAt for why this is a different question
      from heightAt and must never replace it. */
-  D.renderHeightAt = function (x, z) { return renderHeightAt(x, z); };
+  D.renderHeightAt = function (x, z, lv) { return renderHeightAt(x, z, lv); };
+  D.drawnAt = function (x, z) { return drawnAt(x, z); };
   D.biomeAt = biomeAt;
   D.coastAt = coastAt;
   /* HOW MUCH SAND IS UNDER THIS POINT, 0..1. biomeAt answers with the ARGMAX
@@ -639,17 +640,24 @@
          (quadCut), which is a function of the four heights alone. A brink
          running slantwise over the grid stays a line instead of a saw.
 
-     LIMIT, stated rather than hidden: level 0 reaches RING*CELL0 = 100 m from
-     the camera. Past that the ground is drawn by a coarser ring with a bigger
-     chord and a small drop (centimetres to 200 m, two decimetres to 400 m,
-     under a pixel at those ranges). Callers wanting the analytic truth
-     (pathing, the map, spawn placement) must keep using heightAt: this is a
-     RENDERING answer and it must never become the sim's. */
+     Level 0 reaches RING*CELL0 = 100 m from the camera; past that the ground is
+     drawn by ring `lv`, twice as coarse and twice as far each time and let down
+     a little: drawnAt(x, z) asks the ring that is under the point now, and past
+     the third (a man is four pixels there) the curve. Callers wanting the analytic truth (pathing, the map,
+     spawn placement) must keep using heightAt: this is a RENDERING answer and it
+     must never become the sim's. */
   // quads with corners a (x, z), b (+x), c (+z), d (+x +z): true = the cut runs a-d
   function quadCut(a, b, c, d) { return Math.abs(a - d) < Math.abs(b - c); }
   D.quadCut = quadCut;
-  function renderHeightAt(x, z) {
-    const cell = CELL0;
+  function renderHeightAt(x, z, lv) {
+    if (lv) return ringHeightAt(x, z, CELL0 * (1 << lv)) - DROP[lv];
+    return ringHeightAt(x, z, CELL0);
+  }
+  function drawnAt(x, z) {
+    const c = CBZ.camera, d = c && !FLAG_FLATLOD ? Math.max(Math.abs(x - c.position.x), Math.abs(z - c.position.z)) / (RING * CELL0) : 0;
+    return d > 4 ? heightAt(x, z) : renderHeightAt(x, z, d < 1 ? 0 : d < 2 ? 1 : 2);
+  }
+  function ringHeightAt(x, z, cell) {
     const gx = Math.floor(x / cell) * cell;
     const gz = Math.floor(z / cell) * cell;
     const u = (x - gx) / cell, v = (z - gz) / cell;

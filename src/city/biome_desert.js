@@ -86,7 +86,7 @@
   const SCAT = Math.max(1, Math.round((FSC / 1.60) * (FSC / 1.60)));
 
   // ---- palette (warm tan basin; one shared material per color) -------------
-  const SAND_LIN  = [0.480, 0.343, 0.196];  // the desert's sand, as the light meets it (the erg, the plate, the foot of a butte)
+  const SAND_LIN  = [0.385, 0.268, 0.150];  // the desert's sand, as the light meets it (the erg, the plate, the foot of a butte)
   // ...and as the plate's palette spells it: the plate decodes its colours and
   // takes a fifth of their strength out (CBZ.groundLinear), this puts it back
   const SAND_PLATE = (function () { const L = SAND_LIN, l = 0.2126 * L[0] + 0.7152 * L[1] + 0.0722 * L[2]; return new THREE.Color().setRGB(l + (L[0] - l) * 1.25, l + (L[1] - l) * 1.25, l + (L[2] - l) * 1.25).convertLinearToSRGB().getHex(); })();
@@ -563,7 +563,7 @@
   // the ground plate's own flat sand between the dunes, along the roads and round the town (city/continent.js)
   CBZ.desertPlateSkin = function (mat) {
     // (the plate's own light and shade stay: the far dunes are painted in it)
-    return desertSand(mat, { tread: 0.3, sand: SAND_LIN, tone: "clamp(vColor.r / 0.452, 0.6, 1.25)", weight: "(1.0 - smoothstep(0.80, 1.0, vColor.g / max(vColor.r, 0.001))) * smoothstep(0.55, 0.66, vColor.g / max(vColor.r, 0.001))" });
+    return desertSand(mat, { tread: 0.3, sand: SAND_LIN, tone: "clamp(vColor.r / " + (SAND_LIN[0] * 0.945).toFixed(4) + ", 0.6, 1.25)", weight: "(1.0 - smoothstep(0.80, 1.0, vColor.g / max(vColor.r, 0.001))) * smoothstep(0.55, 0.66, vColor.g / max(vColor.r, 0.001))" });
   };
   function desertSandMaterial(opts) {
     const m = new THREE.MeshLambertMaterial({ vertexColors: true });
@@ -1366,6 +1366,8 @@
       CBZ.desertDuneHeightAt = desertDuneHeightAt;
       CBZ.desertMesaHeightAt = desertMesaHeightAt;
       CBZ.desertPlateTint = desertPlateTint;
+      // loose sand under a foot: where the dunes stand and no rock does
+      CBZ.desertSandAt = function (x, z) { return x > MINX && x < MAXX && z > MINZ && z < MAXZ && desertHeightAt(x, z) > ERG_FLAT_Y && mesaDMinAt(x, z) > MESA_RIM ? 1 : 0; };
     }
     // wind-streak patches (two tones, two merged meshes — 2 draw calls)
     const patchDk = [], patchPale = [];

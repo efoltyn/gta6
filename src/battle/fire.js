@@ -648,7 +648,7 @@ function groundMatAt() {
   return erg === "snow" ? "snow" : erg === "grass" ? "dirt" : erg === "sand" ? "sand" : HOST.terrainTrue ? "sand" : "concrete";
 }
 function groundColor(mat) {
-  return mat === "snow" ? 0xeef1f5 : mat === "dirt" ? 0x6a5a40 : mat === "sand" ? 0xcdb48a : mat === "water" ? 0xe8f2f6 : 0x8f8b84;
+  return mat === "snow" ? 0xeef1f5 : mat === "dirt" ? 0x6a5a40 : mat === "sand" ? 0xc8a87c : mat === "water" ? 0xe8f2f6 : 0x8f8b84;
 }
 // a collider's material: what the arena said it was built of, else masonry
 function colMat(c) { return (c && c.mat) || "concrete"; }

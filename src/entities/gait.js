@@ -1802,6 +1802,7 @@
     const gy = G.tread ? null : groundY(F.x, F.z, ry + 0.6);
     if (gy != null && Math.abs(gy - ry) < 0.7 && (!F.tyOk || gy > F.y)) F.y = gy;
     F.py0 = ry;
+    if (CBZ.footDown) CBZ.footDown(ch, F, i, g.Lw);     // (sand takes a print: world/sandprints.js)
   }
   // the foot pitch for ankleSolve: { psi (world, + toes down), w } or null
   const _fp = { psi: 0, w: 0 };
