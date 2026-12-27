@@ -1597,6 +1597,7 @@
     if (/\btooth\b|\bteeth\b|\bfang\b/.test(n)) return "tooth";
     if (/^gun$/.test(n)) return "gun";
     if (/lockpick|\bpicks?\b/.test(n)) return "pick";
+    if (/ crate$|gauge box$/.test(n)) return "ammo";              // the stash's cans of rounds (city/storage.js)
     if (/tattoo|drill|wrench|spanner/.test(n)) return "tool";
     if (/crowbar|prybar|pry bar/.test(n)) return "crowbar";
     if (/drone/.test(n)) return "quad";

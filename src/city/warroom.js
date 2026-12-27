@@ -1556,50 +1556,16 @@
      Authored for CBZ.handCarry (entities/character.js): origin AT THE HANDLE
      GRIP, the case hanging down -y, long axis +z, thickness x, real metres.
      userData.lid is the hinge (rotation.z opens it); inside: the black book
-     of options, the secure handset, the authenticator card. */
+     of options, the secure handset, the authenticator card. Its two parts are modelled with everything else that
+     is held (city/itemassets.js football), to these dimensions. */
   const CASE = { L: 0.46, H: 0.34, T: 0.13, top: 0.055, lidT: 0.04 };
   function briefcase() {
-    if (!THREE) return null;
-    const grp = new THREE.Group();
-    grp.name = "nuclear-football";
-    const geo = (w, h, d) => CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d);
-    const box = (par, w, h, d, x, y, z, m) => { const b = new THREE.Mesh(geo(w, h, d), m); b.position.set(x, y, z); par.add(b); return b; };
-    const leather = mat(0x131417), seam = mat(0x24262b), steel = mat(0xa9adb3), felt = mat(0x3a3d44);
-    const book = mat(0x0b0b0d), card = mat(0xd9d4c3), phone = mat(0x1d1f22);
-    const L = CASE.L, H = CASE.H, T = CASE.T, top = CASE.top, lt = CASE.lidT;
-    const y0 = -top - H, yc = -top - H / 2;        // bottom edge, centre
-    const baseT = T - lt, bx = -T / 2 + baseT / 2;  // the base: the inner (leg) side
-    // THE BASE: walls round an open tray, so an open case has an inside
-    box(grp, 0.012, H, L, -T / 2 + 0.006, yc, 0, leather);                      // its back
-    box(grp, baseT, 0.012, L, bx, -top - 0.006, 0, leather);                    // top wall
-    box(grp, baseT, 0.012, L, bx, y0 + 0.006, 0, leather);                      // bottom wall
-    box(grp, baseT, H - 0.024, 0.012, bx, yc, L / 2 - 0.006, leather);          // end walls
-    box(grp, baseT, H - 0.024, 0.012, bx, yc, -L / 2 + 0.006, leather);
-    box(grp, 0.004, H - 0.03, L - 0.03, -T / 2 + 0.014, yc, 0, felt);           // the lining
-    // inside: the black book, the handset in its cradle, the card
-    box(grp, 0.03, 0.24, 0.17, -T / 2 + 0.031, yc + 0.01, -0.11, book);
-    box(grp, 0.026, 0.07, 0.16, -T / 2 + 0.029, yc + 0.01, 0.11, phone);
-    box(grp, 0.03, 0.05, 0.035, -T / 2 + 0.031, yc + 0.01, 0.17, phone);
-    box(grp, 0.004, 0.055, 0.085, -T / 2 + 0.018, yc - 0.12, 0.10, card);
-    // the leather welt round the join
-    box(grp, 0.012, H + 0.006, L + 0.006, T / 2 - lt - 0.006, yc, 0, seam);
-    // THE LID, hinged on the bottom edge at the join
-    const lid = new THREE.Group();
-    lid.name = "football-lid";
-    lid.position.set(T / 2 - lt, y0, 0);
-    grp.add(lid);
-    box(lid, lt, H, L, lt / 2, H / 2, 0, leather);
-    box(lid, 0.004, H - 0.04, L - 0.04, 0.001, H / 2, 0, felt);                // its inside face
-    // THE HANDLE on the top edge, in the fist: a leather grip on two posts
-    box(grp, 0.03, 0.026, 0.13, bx + 0.01, -0.004, 0, leather);
-    box(grp, 0.024, top, 0.022, bx + 0.01, -top / 2, 0.066, seam);
-    box(grp, 0.024, top, 0.022, bx + 0.01, -top / 2, -0.066, seam);
-    // two latches spanning the join, either side of the handle
-    box(grp, 0.05, 0.016, 0.045, T / 2 - lt, -top + 0.004, 0.15, steel);
-    box(grp, 0.05, 0.016, 0.045, T / 2 - lt, -top + 0.004, -0.15, steel);
-    // the antenna stub by the handle
-    box(grp, 0.01, 0.075, 0.01, bx, -top + 0.037, -0.2, leather);
-    grp.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
+    if (!THREE || !CBZ.itemAssetBaked) return null;
+    const grp = new THREE.Group(), lid = new THREE.Group(), L = CASE.L, H = CASE.H, T = CASE.T, top = CASE.top;
+    grp.name = "nuclear-football"; lid.name = "football-lid";
+    const base = CBZ.itemAssetBaked(null, null, null, { kind: "football", part: "base" }), cover = CBZ.itemAssetBaked(null, null, null, { kind: "football", part: "lid" });
+    if (!base || !cover) return null;
+    lid.position.set(T / 2 - CASE.lidT, -top - H, 0); lid.add(cover); grp.add(base, lid);
     grp.userData.lid = lid;
     grp.userData.caseL = L; grp.userData.caseH = H; grp.userData.caseT = T; grp.userData.handleH = top;
     return grp;
