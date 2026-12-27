@@ -742,6 +742,8 @@ document.body.appendChild(b);}}catch(e){}})();
      CBZ.moves.step and by systems/navgrid.js. -->
 <script src="src/systems/bodydoors.js?v=crowd1+push1210"></script>
 <script src="src/entities/poses.js?v=crowds1+arms1208"></script>
+<!-- HOW A PERSON HOLDS A THING: one way for everything carried that is not a gun (after poses.js, whose measures it reads) -->
+<script src="src/entities/carry.js?v=carry1227"></script>
 <!-- A SOLDIER (entities/soldier.js): rifle carries, cover, reload, the throw,
      hit reactions, wounds, the dive and the crawl, on the shared body. -->
 <!-- SOLDIER KIT (entities/combatkit.js): plate carriers, helmets, eye pro,
@@ -1133,6 +1135,8 @@ document.body.appendChild(b);}}catch(e){}})();
      above; resolves itemicons' seams lazily so order between the two does
      not matter. -->
 <script src="src/city/itemassets.js?v=war1226a+regbag1208+cash1210+mem1220b+shops1226+freedom1226+motion1226"></script>
+<!-- the things people carry (cases, bags, boxes, bottles, papers, phones): more kinds of the same registry -->
+<script src="src/city/carryitems.js?v=carry1227"></script>
 <!-- WHAT A THING IN YOUR BAG IS: one drawn pictogram per item KIND (so
      runtime registrations — species pelts/meat, the fishing catch, produce,
      C4 — are covered structurally), plus its verb and its worth. Loads

@@ -6040,11 +6040,11 @@
     this._ikPose = this._inkFam = this._inkFrom = this._inkSeed = this._inkSeed2 = this._jew = this._jewKey = this._jewLocked = this._kneelSol =
     this._lieAim = this._lnK = this._lnN = this._lnPose = this._lnV = this._mHand = this._mHold = this._mKLandE = this._mLandD = this._mountGo =
     this._mountHalfW = this._mountOn = this._mountR = this._mountTop = this._mounts = this._people = this._peopleBrowY = this._peopleHeadBox =
-    this._phoneHold = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
+    this._phone = this._pubHype = this._pubPh = this._pubProp = this._reached = this._sAct = this._sArmHurt = this._sBlind = this._sCrawlK =
     this._sDL = this._sLegsGone = this._sNeckY = this._sTorsoHurt = this._saluting = this._stick = this._stickHead = this._stickHint = this._stickJ =
     this._swimHat = this._swims = this._treated = this._vp = this._walk = this.airPose = this.beardStyle = this.blockAt = this.blockHitT =
     this.blockK = this.clean = this.dodgeDir = this.dodgeDur = this.dodgeKind = this.fightPh = this.freezeT = this.gHit = this.gaitDir =
-    this.handCarry = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
+    this._carry = this._carryHome = this._carryM = this._carryLook = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
     this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = undefined;
@@ -7757,140 +7757,6 @@
       if (fore) fore.rotation.y = 0;
     }
   };
-  /* ---- THE PHONE HOLD — one body, every game -----------------------------
-     The phone used to be held three different wrong ways: the player's
-     third-person hold aimed charArmTo at a point by the chest (the upper arm
-     ended up horizontal across the chest, see THE ARMS HAVE A RANGE), a
-     ped's call was a hand-typed Euler (-0.55, -0.55, -0.35 / elbow -2.35)
-     that put the hand 47 cm out from the ear, beside the head, at chin
-     height, and the gawker's film pose another. Now the BODY knows how a
-     phone is held, from its own measures, and everyone asks it:
-       "ear"   upper arm down and forward, the elbow down and out in front of
-               the shoulder, the palm on the cheek, the phone up the side of
-               the face to the ear; the head leans into it.
-       "read"  the elbow at the side, the forearm up and in, the phone in
-               front of the chest with its glass to the eyes; chin down.
-       "film"  the phone up at eye height out in front, the other hand
-               steadying it.
-     Each places the WRIST CREASE and says where the forearm comes from
-     (charArmTo.wrist: exact, elbow on the reach circle, clear of the body),
-     then turns the hand so the palm faces the cheek / the eyes, untwists the
-     forearm loft to it, and holds the result to the arm's range.
-       CBZ.human.phoneHold(rig, mode, {arm: "r"|"l", k})  -> residual or null
-       CBZ.human.phoneHold.release(rig, arm)
-       CBZ.human.phoneSeat(rig, prop, {arm, scale})  the handset in that palm
-     The handset's convention (city/phone.js, city/peds.js): long axis +Y,
-     glass +Z. Seated: long axis up the hand toward the wrist, glass out of
-     the palm, back in the cupped fingers (fpHands "hold034"). */
-  const PHONE_POSE = "hold034";
-  const _phS = new THREE.Vector3(), _phE = new THREE.Vector3(), _phW = new THREE.Vector3(), _phF = new THREE.Vector3();
-  const _phN = new THREE.Vector3(), _phV = new THREE.Vector3(), _phX = new THREE.Vector3(), _phY = new THREE.Vector3(), _phZ = new THREE.Vector3();
-  const _phM = new THREE.Matrix4(), _phQ = new THREE.Quaternion(), _phBQ = new THREE.Quaternion(), _phLQ = new THREE.Quaternion();
-  const _phFW = new THREE.Vector3(), _phWW = new THREE.Vector3();
-  // a point in the NECK frame, in the body frame
-  function neckToBody(ch, x, y, z, out) {
-    out.set(x, y, z);
-    ch.neck.localToWorld(out);
-    return ch.body.worldToLocal(out);
-  }
-  function phoneHold(ch, mode, opts) {
-    opts = opts || {};
-    const arm = opts.arm === "l" ? "l" : "r";
-    const part = ch && ch.parts && ch.parts[arm === "l" ? "la" : "ra"];
-    const low = part && part.userData && part.userData.low, hand = part && part.userData && part.userData.cap;
-    if (!ch || !ch.body || !ch.neck || !part || !low || !hand || !hand.userData.fit || !ch.profile) return null;
-    if (mode !== "ear" && mode !== "read" && mode !== "film") return null;
-    const k = armWeight(opts.k);
-    if (k <= 0) return null;
-    const P = ch.profile, sg = part.position.x >= 0 ? 1 : -1;
-    const l1 = -low.position.y, l2 = -hand.userData.fit.wristY;
-    const hk = P.headSize / 0.60;
-    ch.body.updateWorldMatrix(true, false);
-    ch.neck.updateWorldMatrix(false, false);
-    _phS.set(part.position.x, part.position.y, part.userData._armRestZ || 0);
-    // the eyes and (ear) the lobe on this arm's side, body frame
-    { const E = eyeSpec(ch.headForm); neckToBody(ch, 0, E.y * hk, E.front * hk, _phE); }
-    if (mode === "ear") {
-      const H = CBZ.charHeadLandmarks ? CBZ.charHeadLandmarks(ch) : null;
-      const lb = H ? H.lobe : [0.27 * hk, 0.30 * hk, -0.02 * hk];
-      neckToBody(ch, Math.abs(lb[0]) * sg, lb[1], lb[2], _phV);
-      // the wrist under the jaw corner, a hand's thickness off the cheek: the
-      // handset runs from there up the face to the ear
-      _phW.set(_phV.x + sg * 0.06 * hk, _phV.y - 0.27 * hk, _phV.z + 0.13 * hk);
-      _phF.set(-sg * 0.12, 1, -0.10).normalize();              // fingers: up the side of the head
-      _phN.set(-sg, 0, 0.30).normalize();                      // palm: on the cheek
-      _phV.set(sg * 0.55, -1, 0.55).normalize();               // the forearm comes up from down, out and in front
-    } else if (mode === "read") {
-      // the elbow at the side, a little forward; the forearm up and in
-      _phV.set(sg * 0.12, -1, 0.42).normalize();
-      _phX.copy(_phS).addScaledVector(_phV, l1);                // the elbow
-      _phF.set(-sg * 0.36, 0.45, 0.82).normalize();             // forearm, elbow -> wrist
-      _phW.copy(_phX).addScaledVector(_phF, l2);
-      _phV.copy(_phF).negate();                                 // wrist -> elbow
-      // the glass to the eyes (the chin comes down to meet it: tiltX below)
-      _phN.copy(_phE).sub(_phW); _phN.y -= 0.10 * hk; _phN.normalize();
-      _phF.x -= sg * 0.20;                                      // the hand turns in across the body
-    } else {
-      // film: the phone up at the eyes, out in front; the other hand steadies it
-      const sup = !!opts.support;
-      _phW.set(_phE.x + sg * (sup ? 0.16 : 0.24) * hk, _phE.y - 0.32 * hk, _phE.z + 0.20 * hk);
-      _phV.set(sg * 0.55, -1, -0.30).normalize();
-      _phF.set(-sg * (sup ? 0.6 : 0.10), 1, 0.15).normalize();
-      _phN.copy(_phE).sub(_phW).normalize();
-    }
-    // the hand frame (body frame): Z_h = -fingers, Y_h = -palm normal
-    _phY.copy(_phN).negate();
-    _phZ.copy(_phF).negate();
-    _phZ.addScaledVector(_phY, -_phZ.dot(_phY)).normalize();
-    _phX.crossVectors(_phY, _phZ);
-    _phM.makeBasis(_phX, _phY, _phZ);
-    _phQ.setFromRotationMatrix(_phM);                           // hand, in the body frame
-    // the wrist and the forearm, world, then the arm
-    _phWW.copy(_phW); ch.body.localToWorld(_phWW);
-    ch.body.getWorldQuaternion(_phBQ);
-    _phFW.copy(_phV).applyQuaternion(_phBQ);
-    if (ch.setHandPose) ch.setHandPose(arm, PHONE_POSE); else setBodyHandPose(ch, arm, PHONE_POSE);
-    const res = charArmTo.wrist(ch, _phWW, arm, _phFW, k);
-    if (res == null) return null;
-    // the hand, in the elbow frame
-    low.updateWorldMatrix(true, false);
-    low.getWorldQuaternion(_phLQ);
-    _phLQ.invert().multiply(_phBQ).multiply(_phQ);
-    hand.position.set(0, hand.userData.fit.wristY, 0);
-    if (k >= 1) hand.quaternion.copy(_phLQ); else hand.quaternion.slerp(_phLQ, k);
-    clampArm(ch, arm);                                          // storage in range too
-    wristTwist(ch, arm);
-    const nu = ch.neck.userData;
-    if (!opts.support) {
-      nu.tiltX = mode === "read" ? 0.30 * k : (mode === "film" ? -0.04 * k : 0.04 * k);
-      nu.tiltZ = mode === "ear" ? -sg * 0.10 * k : 0;
-    }
-    ch._phoneHold = mode;
-    return res;
-  }
-  phoneHold.release = function (ch, arm) {
-    if (!ch) return;
-    if (ch.neck && ch.neck.userData) { ch.neck.userData.tiltX = 0; ch.neck.userData.tiltZ = 0; }
-    charArmTo.contactRelease(ch, arm || "r", "relaxed");
-    ch._phoneHold = null;
-  };
-  const _psC = new THREE.Vector3(), _psX = new THREE.Vector3(), _psY = new THREE.Vector3(), _psZ = new THREE.Vector3(), _psM = new THREE.Matrix4();
-  function phoneSeat(ch, prop, opts) {
-    opts = opts || {};
-    const part = ch && ch.parts && ch.parts[opts.arm === "l" ? "la" : "ra"];
-    const hand = part && part.userData && part.userData.cap;
-    if (!hand || !prop) return false;
-    if (prop.parent !== hand) hand.add(prop);
-    const H = CBZ.fpHands;
-    if (H && H.gripCentre) H.gripCentre(PHONE_POSE, _psC); else _psC.set(0, -0.05, -0.04);
-    if (hand.userData.side < 0) _psC.x = -_psC.x;
-    prop.position.set(_psC.x, _psC.y - 0.012, _psC.z + 0.02);
-    _psX.set(1, 0, 0); _psY.set(0, 0, 1); _psZ.set(0, -1, 0);       // long axis up the hand, glass out of the palm
-    _psM.makeBasis(_psX, _psY, _psZ);
-    prop.quaternion.setFromRotationMatrix(_psM);
-    prop.scale.setScalar(opts.scale > 0 ? opts.scale : 1);
-    return true;
-  }
   /* How far a PALM can get from its shoulder, world metres: the two bones to
      the wrist crease (what charArmTo.wrist solves) plus the crease-to-palm
      offset of a planted hand. charArmTo.span is the socket's reach, which
@@ -8949,7 +8815,7 @@
   const inHand = (o) => o.visible && !o.userData.isSocket;
   function holdLeg(ch, speed, dt) {
     const lh = ch.legHurt, side = lh ? lh.side : ch._hgS || 1, P = ch.parts, J = ch.low;
-    const on = lh && lh.sev > 0.3 && !ch.legGone && speed < 3 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !(ch._mK > 0.05) && !(ch._lnK > 0.02) && !(ch.crouchK > 0.1) && !(side < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand));
+    const on = lh && lh.sev > 0.3 && !ch.legGone && speed < 3 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !(ch._carry && CBZ.carry.busy(ch, side < 0 ? "r" : "l")) && !(ch._mK > 0.05) && !(ch._lnK > 0.02) && !(ch.crouchK > 0.1) && !(side < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand));
     ch._hgS = side;
     const k = ch._hgK = damp(ch._hgK || 0, on ? Math.min(1, 0.55 + lh.sev * 0.5) : 0, 6, dt);
     if (k < 0.01) { ch._hgK = 0; return; }
@@ -8967,7 +8833,7 @@
   // (shoulder x, y, z and the elbow, worked out for the reach across the chest: to the other upper arm, to the other forearm)
   const HOLD_UP = [-0.6, 1.15, 0.55, -1.9], HOLD_LOW = [-1, 1.03, 1, -0.87];
   function holdStump(ch, speed, dt) {
-    const st = ch._stumpAt, on = !!(st && st.parent && speed < 3.4 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch.handCarry && !ch.aimingPose && !ch.legGone && !(ch.crouchK > 0.1));
+    const st = ch._stumpAt, on = !!(st && st.parent && speed < 3.4 && ch._ab === "locomotion" && !ch.pose && !ch.verbHold && !ch._carry && !ch.aimingPose && !ch.legGone && !(ch.crouchK > 0.1));
     const other = ch.armGone < 0 ? ch.parts.ra : ch.parts.la;
     const k = ch._hsK = damp(ch._hsK || 0, on && other && other.visible !== false && !(ch.armGone < 0 && ch.sockets && ch.sockets.rightHand && ch.sockets.rightHand.children.some(inHand)) ? 1 : 0, 7, dt);
     if (k < 0.02) return;
@@ -9014,6 +8880,7 @@
     const easing = armsChange(ch, speed, dt);
     animCharBody(ch, speed, dt);
     if (easing) armsEase(ch, dt);
+    if (ch._carry || ch._carryHome) CBZ.carry.arms(ch, dt, speed);                              // (what he has in his hands: entities/carry.js)
     /* THE PELVIS TURNS AGAINST THE CHEST. The pelvis, chest, arms and neck
        are one rigid block (`body`), so the stride's counter-rotation turned
        the hips WITH the shoulders: the hip on the side of the leading leg
@@ -9070,164 +8937,10 @@
     if (ch === CBZ.playerChar && ch.fall && ch.fall.on && CBZ.bodyFall && CBZ.bodyFall.mine) CBZ.bodyFall.mine(ch, dt);
     if (ch.fall?.on && !ch.fall.dead) CBZ.gait?.settlePose?.(ch);
     if (ch._mounts) slingPose(ch);     // after every pose branch: see "A SLING GIVES"
-    if (ch.handCarry) handCarryFrame(ch, dt);   // after every pose writer: CBZ.handCarry
+    if (ch._carry || ch._carryLook) CBZ.carry.frame(ch, dt);
     syncPubProp(ch);
   }
 
-  /* ---- CBZ.handCarry — A CASE CARRIED BY ITS HANDLE ------------------------
-     OWNER (President mode): "The Secret Service guy carrying the briefcase
-     looks dumb. He doesn't carry it correctly." The case was a child of the
-     hand socket and nothing else: it took every rotation of the forearm, so
-     the walk's arm swing and elbow bend tipped it 30 degrees fore and aft,
-     the idle carry tilted it into the thigh, and the rig's 0.70 scale shrank
-     it to a lunch box.
-
-     A real case hangs from the fist by its handle. Gravity keeps it vertical;
-     the grip lets it lag the hand a little and swing back. So:
-       · the OBJECT is authored with its origin at the handle grip, hanging
-         down -y, long axis along +z, thickness along x, in REAL METRES (the
-         parent's world scale is divided out on attach);
-       · the ARM (animCharBody, "A CASE IN THE HAND") hangs straight and a
-         little wide, with a third of the free arm's swing;
-       · every frame the case is turned to hang plumb under the grip, as a
-         damped pendulum driven by the grip's own acceleration (it lags a
-         start, swings back on a stop, leans out of a turn) and never swings
-         in toward the leg past a hair. The handle never leaves the fist
-         because the pendulum pivots on it.
-     PRESENT: the carrier holds the case flat in front of him, both hands
-     under it (CBZ.charArmTo), and its lid (obj.userData.lid, a hinge about
-     local z) opens to `open` (0..1). Used for the nuclear football's "the
-     aide opens the case" beat (city/warroom.js), usable by any case.
-
-       CBZ.handCarry(ch, obj, side)     side "l" | "r"; obj null = let go
-       CBZ.handCarry.present(ch, on)    hold it out in front / back to the hand
-       CBZ.handCarry.open(ch, k)        the lid, 0 shut .. 1 open
-       CBZ.handCarry.state(ch)          { mode, pitch, roll, open } for probes */
-  const _hcQ = new THREE.Quaternion(), _hcQ2 = new THREE.Quaternion(), _hcQ3 = new THREE.Quaternion();
-  const _hcP = new THREE.Vector3(), _hcS = new THREE.Vector3(), _hcE = new THREE.Euler(0, 0, 0, "YXZ");
-  const _hcM = new THREE.Matrix4(), _hcA = new THREE.Vector3(), _hcB = new THREE.Vector3(), _hcC = new THREE.Vector3();
-  const HC_L = 0.24, HC_G = 9.8, HC_DAMP = 15, HC_DRIVE = 0.45, HC_GRIP = 0.06;
-  function hcWorldScale(o) { o.updateWorldMatrix(true, false); o.getWorldScale(_hcS); return (Math.abs(_hcS.x) + Math.abs(_hcS.y) + Math.abs(_hcS.z)) / 3 || 1; }
-  function hcAttach(ch, hc) {
-    const o = hc.obj;
-    const par = hc.mode === "present" ? ch.group : hc.sock;
-    if (!par) return;
-    if (o.parent !== par) { if (o.parent) o.parent.remove(o); par.add(o); }
-    const ps = hcWorldScale(par);
-    o.scale.setScalar(1 / ps);
-    // the socket is out at the fingertips: the handle sits in the fist, up the hand
-    if (hc.mode !== "present") o.position.set(0, HC_GRIP / ps, 0);
-    hc.px = null;
-  }
-  function handCarry(ch, obj, side) {
-    if (!ch) return null;
-    if (!obj) { ch.handCarry = null; return null; }
-    const sd = side === "r" ? "r" : "l";
-    const sock = ch.sockets && (sd === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
-    if (!sock) return null;
-    const old = ch.handCarry;
-    const hc = old && old.obj === obj ? old : { obj: obj, mode: "hang", th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, open: 0, openTo: 0, k: 0 };
-    hc.side = sd; hc.sock = sock;
-    ch.handCarry = hc;
-    hcAttach(ch, hc);
-    return hc;
-  }
-  handCarry.present = function (ch, on) {
-    const hc = ch && ch.handCarry;
-    if (!hc) return false;
-    const want = on ? "present" : "hang";
-    if (hc.mode === want) return true;
-    hc.mode = want;
-    if (!on) { hc.openTo = 0; hc.open = 0; const lid = hc.obj.userData.lid; if (lid) lid.rotation.z = 0; }
-    hc.k = 0;
-    hcAttach(ch, hc);
-    return true;
-  };
-  handCarry.open = function (ch, k) { const hc = ch && ch.handCarry; if (hc) hc.openTo = Math.max(0, Math.min(1, +k || 0)); };
-  handCarry.state = function (ch) {
-    const hc = ch && ch.handCarry;
-    return hc ? { mode: hc.mode, side: hc.side, pitch: +hc.th.toFixed(3), roll: +hc.ph.toFixed(3), open: +hc.open.toFixed(2) } : null;
-  };
-  function handCarryFrame(ch, dt) {
-    const hc = ch.handCarry, o = hc.obj;
-    if (!o) return;
-    if (hc.mode === "present") { hcPresent(ch, hc, dt); return; }
-    if (o.parent !== hc.sock) return;                  // a rig that no longer holds it
-    const sock = hc.sock;
-    sock.updateWorldMatrix(true, false);
-    sock.getWorldPosition(_hcP);
-    // the body's yaw: the frame the case's long axis follows
-    (ch.group || sock).getWorldQuaternion(_hcQ);
-    _hcE.setFromQuaternion(_hcQ, "YXZ");
-    const yaw = _hcE.y, sy = Math.sin(yaw), cy = Math.cos(yaw);
-    const h = Math.max(1e-4, Math.min(0.1, dt || 0));
-    let af = 0, al = 0;
-    if (hc.px != null && dt > 1e-4) {
-      const vx = (_hcP.x - hc.px) / h, vz = (_hcP.z - hc.pz) / h;
-      let ax = (vx - hc.vx) / h, az = (vz - hc.vz) / h;
-      const am = Math.hypot(ax, az);
-      if (am > 30) { ax *= 30 / am; az *= 30 / am; }  // a teleport is not a jolt
-      af = ax * sy + az * cy;                          // forward (+z of the body)
-      al = ax * cy - az * sy;                          // lateral (+x of the body)
-      hc.vx = vx; hc.vz = vz;
-    } else { hc.vx = 0; hc.vz = 0; }
-    hc.px = _hcP.x; hc.pz = _hcP.z;
-    // pitch th about the body's x (+ = bottom swings back), roll ph about its
-    // z (+ = bottom swings to +x). Semi-implicit Euler in small steps.
-    const n = Math.max(1, Math.ceil(h / 0.008)), s = h / n, w2 = HC_G / HC_L;
-    for (let i = 0; i < n; i++) {
-      hc.thv += (-w2 * Math.sin(hc.th) + (HC_DRIVE * af / HC_L) * Math.cos(hc.th) - HC_DAMP * hc.thv) * s;
-      hc.phv += (-w2 * Math.sin(hc.ph) - (HC_DRIVE * al / HC_L) * Math.cos(hc.ph) - HC_DAMP * hc.phv) * s;
-      hc.th += hc.thv * s; hc.ph += hc.phv * s;
-    }
-    if (!Number.isFinite(hc.th + hc.ph + hc.thv + hc.phv)) { hc.th = hc.ph = hc.thv = hc.phv = 0; }
-    hc.th = Math.max(-0.55, Math.min(0.55, hc.th));
-    // never in toward the leg: the left hand's case may not swing to -x
-    const inMax = 0.05;
-    if (hc.side === "l") { if (hc.ph < -inMax) { hc.ph = -inMax; hc.phv = Math.max(0, hc.phv); } if (hc.ph > 0.4) hc.ph = 0.4; }
-    else { if (hc.ph > inMax) { hc.ph = inMax; hc.phv = Math.min(0, hc.phv); } if (hc.ph < -0.4) hc.ph = -0.4; }
-    // world orientation wanted: yaw, then the swing; expressed in the socket
-    _hcE.set(hc.th, yaw, hc.ph, "YXZ");
-    _hcQ2.setFromEuler(_hcE);
-    sock.getWorldQuaternion(_hcQ3);
-    o.quaternion.copy(_hcQ3.invert()).multiply(_hcQ2);
-  }
-  // held out flat in front of the belt, handle toward him, lid up; both hands under it
-  const HC_PRESENT_BASIS = new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, -1), new THREE.Vector3(-1, 0, 0));
-  const HC_PRESENT_Q = new THREE.Quaternion().setFromRotationMatrix(HC_PRESENT_BASIS);
-  function hcPresent(ch, hc, dt) {
-    const o = hc.obj, g = ch.group;
-    if (!g || o.parent !== g) return;
-    const ud = o.userData || {};
-    const H = ud.caseH || 0.34, T = ud.caseT || 0.13, top = ud.handleH || 0.06;
-    hc.k = Math.min(1, hc.k + (dt || 0) / 0.45);
-    const e = hc.k * hc.k * (3 - 2 * hc.k);
-    const gs = hcWorldScale(g);
-    // the grip point (the object's origin) in the root's frame, metres -> rig units
-    const fwd = 0.22, up = 0.9 + T * 0.5;
-    const sx = (hc.side === "l" ? 0.26 : -0.26), sy0 = 0.78;
-    o.position.set(sx * (1 - e) / gs, (sy0 + (up - sy0) * e) / gs, (fwd * e) / gs);
-    _hcQ.identity().slerp(HC_PRESENT_Q, e);
-    o.quaternion.copy(_hcQ);
-    // the lid follows once the case is up
-    const want = e > 0.95 ? hc.openTo : 0;
-    hc.open += Math.max(-1, Math.min(1, want - hc.open)) * Math.min(1, (dt || 0) * 2.4);
-    if (ud.lid) ud.lid.rotation.z = -hc.open * 1.92;
-    // both hands under the near corners of the case
-    if (CBZ.charArmTo) {
-      o.updateWorldMatrix(true, false);
-      const L = ud.caseL || 0.46;
-      _hcA.set(-T * 0.5 - 0.03, -top - H * 0.22, L * 0.40);
-      _hcB.set(-T * 0.5 - 0.03, -top - H * 0.22, -L * 0.40);
-      o.localToWorld(_hcA); o.localToWorld(_hcB);
-      // which corner is on which side of the body: test against the body's x
-      g.worldToLocal(_hcC.copy(_hcA));
-      const aIsLeft = _hcC.x > 0;
-      CBZ.charArmTo(ch, aIsLeft ? _hcA : _hcB, "l", e);
-      CBZ.charArmTo(ch, aIsLeft ? _hcB : _hcA, "r", e);
-    }
-  }
-  CBZ.handCarry = handCarry;
   const _spL = new THREE.Vector3(), _spR = new THREE.Vector3(), _spU = new THREE.Vector3();
   const _spFwd = new THREE.Vector3(), _spX = new THREE.Vector3(), _spZ = new THREE.Vector3();
   const _spQ = new THREE.Quaternion(), _spPQ = new THREE.Quaternion(), _spM = new THREE.Matrix4();
@@ -10844,7 +10557,7 @@
        and his own thing to do with his hands when nothing else wants them. */
     const waits = ch.standWay || ch._wt ? !moving && !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp && !ch.carryPose && cb < 0.05 && !legGone && sev < 0.02 &&
       !(ch._mK > 0.02) && !ch.leanAt && (!poseFn || poseFn.wait) : false;
-    const WAY = (ch.standWay || ch._wt) && CBZ.stands ? CBZ.stands.step(ch, dt, waits, waits && !poseFn && !ch.handCarry) : null;
+    const WAY = (ch.standWay || ch._wt) && CBZ.stands ? CBZ.stands.step(ch, dt, waits, waits && !poseFn && !(ch._carry && ch._carry.length)) : null;
     const wtA = Math.abs(ch._wt || 0), wtK = (ch._wt < 0 ? -1 : 1) * wtA * wtA * (3 - 2 * wtA);     // (eased; + = the leg on +X)
     if (ch.aimingPose) {
       ch._aa = "aiming";
@@ -11024,24 +10737,9 @@
       armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK);
       swingArm(ch, 1, J, GA, cb, ease); swingArm(ch, -1, J, GA, cb, ease);
     }
-    /* A CASE IN THE HAND (CBZ.handCarry, below animChar). The arm that holds
-       a loaded case by its handle hangs STRAIGHT: the elbow locks, the swing
-       drops to a third of the free arm's, and the shoulder carries it a
-       little wide so the case clears the thigh. Whatever branch posed the
-       arm above (walk, idle, a held pose) is overridden on that arm only;
-       aiming / cuffed / hands-up never carry (the case is set down first). */
-    const HC = ch.handCarry;
-    if (HC && HC.mode === "hang" && !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp && !ch.carryPose) {
-      const side = HC.side === "r" ? "ra" : "la", sg = side === "la" ? 1 : -1;
-      const A = ch.parts[side];
-      const sw = moving ? sg * swing * 0.34 * (1 - 0.35 * run2) : 0;
-      A.rotation.x = damp(A.rotation.x, sw + 0.03, armRate, dt);
-      A.rotation.z = damp(A.rotation.z, sg * (0.11 + 0.05 * run2), 8, dt);
-      setElbow(J[side], -(0.05 + 0.10 * run2), armRate);
-    }
     // somebody has just run into him: his arms go where a man's go who is losing his balance
     if (ch._jos && ch._jos.on && CBZ.jostle && !ch.aimingPose && !ch.cuffed && !ch.surrender && !ch.handsUp && !ch.carryPose && !ch.verbHold && !(ch._mK > 0.3))
-      CBZ.jostle.arms(ch, dt, HC ? HC.mode === "hang" ? HC.side === "r" ? -1 : 1 : 2 : 0);
+      CBZ.jostle.arms(ch, dt, ch._carry ? CBZ.carry.hands(ch) : 0);
     // a held pose that turns the humerus (poses.js `twist: true`, folded
     // arms, carried grips) or the natural locomotion branch above owns
     // rotation.y; other branches recover rotation.y and protraction (position.z) cleanly.
@@ -13097,8 +12795,6 @@
     armAngles: armAngles,
     armInRange: armInRange,
     // THE PHONE HOLD: ear / read / film, and the handset in the palm
-    phoneHold: phoneHold,
-    phoneSeat: phoneSeat,
     // the skull entities/headwear.js fits every hat to (read live, not copied)
     headForms: HEAD_FORMS,             // (each with sdf(x, u, z), its skull as a distance)
     earSpot: earSpot,                  // (form record) -> where that head's ears are

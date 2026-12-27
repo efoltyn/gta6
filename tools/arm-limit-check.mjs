@@ -5,8 +5,9 @@
    stupid. It contorts weirdly." The third-person phone hold solved the upper
    arm horizontal across the chest (shoulder z +87 deg); a ped's call put the
    hand 47 cm out from the ear. entities/character.js now gives every arm
-   joint a range (CBZ.human.armLimits, THE ARMS HAVE A RANGE) and holds the
-   phone with the body's own measures (CBZ.human.phoneHold).
+   joint a range (CBZ.human.armLimits, THE ARMS HAVE A RANGE) and
+   entities/carry.js holds the phone with the body's own measures
+   (CBZ.carry.phone).
 
    Plain node, the REAL rig + poses + verbs (tools/lib/verbs-vm.mjs):
      1. DRAWN: across the animChar states (idle, walk, run, hands up, cuffed,
@@ -15,11 +16,13 @@
         joint's matrix composes) is in range — the elbow never bends
         backward, never past 150, the upper arm never across the chest.
      2. STORED: the phone holds write in-range rotations themselves.
-     3. THE PHONE READS AS A PHONE: at the ear the wrist sits under the ear
-        lobe on its own side, the elbow forward of the shoulder and below the
-        hand; reading, the elbow hangs at the side below the shoulder, the
-        hand is in front of the chest and the glass faces the eyes; filming,
-        the hand is in front of the face. Man, woman, teen.
+     3. THE PHONE READS AS A PHONE: at the ear the glass lies on the ear on
+        its own side, not in the head, its foot by the jaw, the elbow below
+        the hand; reading, the elbow hangs at the side below the shoulder, the
+        phone is in front of the chest and the glass faces the eyes; filming,
+        it is up before the face, a hand at each end when it lies across.
+        Nobody asks for it any more: it is gone and so are the arms. Man,
+        woman, teen, a heavy man.
      4. The old chicken wing (charArmTo to the old chest point) is drawn in
         range.
 
@@ -73,45 +76,43 @@ for (const spec of [{ build: "m" }, { build: "f" }, { build: "m", age: 15 }, { b
   const a = vmx.actor(Object.assign({ yaw: 0.9, x: 2, z: -3 }, spec));
   const ch = a.char, tag = spec.build + (spec.age ? spec.age : "") + (spec.physique || "");
   vmx.frame(1 / 60);
-  const ra = ch.parts.ra, low = ra.userData.low, cap = ra.userData.cap, P = ch.profile;
-  const l1 = -low.position.y;
-  for (const mode of ["ear", "read", "film"]) {
-    const res = H.phoneHold(ch, mode, { arm: "r" });
-    if (mode === "film") H.phoneHold(ch, mode, { arm: "l", support: true });
+  const ra = ch.parts.ra, low = ra.userData.low, cap = ra.userData.cap, P = ch.profile, k = ch.group.userData.humanScale;
+  const l1 = -low.position.y, W3 = [0.0741, 0.1501, 0.0118];
+  const prop = new T.Mesh(new T.BoxGeometry(...W3), new T.MeshBasicMaterial());
+  prop.userData.hold = { kg: 0.2, how: "read", box: W3, mid: [0, 0, 0] };
+  for (const mode of ["ear", "read", "film", "wide"]) {
+    const how = mode === "wide" ? "film" : mode, ask = () => CBZ.carry.phone(ch, how, { prop, both: mode === "wide" });
+    let got = null; for (let i = 0; i < 60; i++) { got = ask(); vmx.frame(1 / 60); }
     ch.group.updateMatrixWorld(true);
-    check(res != null && res < 0.02, tag + " " + mode + ": the wrist lands (residual " + (res == null ? "null" : res.toFixed(3)) + ")");
-    for (const arm of mode === "film" ? ["r", "l"] : ["r"]) {
+    check(got === prop && prop.parent === cap && ch._phone, tag + " " + mode + ": the handset is in his fist");
+    const B = CBZ.carry.measure(ch), Hs = CBZ.carry.slot(ch, prop), F = Hs && CBZ.carry.HOLDS[how](B, Hs.h, -1);
+    const mid = L3(ch, prop), off = F ? mid.clone().multiplyScalar(k).distanceTo(new T.Vector3().fromArray(F.c)) : 9;
+    check(off < 0.012, tag + " " + mode + ": it is where it is to be (" + (off * 1000).toFixed(1) + " mm off)");
+    for (const arm of mode === "wide" ? ["r", "l"] : ["r"]) {
       check(!inRange(ch, arm, false), tag + " " + mode + " " + arm + ": stored arm in range: " + inRange(ch, arm, false));
       check(!inRange(ch, arm, true), tag + " " + mode + " " + arm + ": drawn arm in range: " + inRange(ch, arm, true));
     }
     const S = L3(ch, ra), E = L3(ch, low), W = L3(ch, cap), hk = P.headSize / 0.6;
-    const eye = L3(ch, ch.neck, new T.Vector3(0, 0.34 * hk, 0.302 * hk));
-    const palm = L3(ch, cap, new T.Vector3(0, -0.1, 0)).sub(W).normalize();
-    const A = H.armAngles(ch, "r");
+    const eye = L3(ch, ch.neck, new T.Vector3(0, ch.faceRest.eyeY, ch.faceRest.eyeZ));
+    const glass = L3(ch, prop, new T.Vector3(0, 0, 1)).sub(mid).normalize(), top = L3(ch, prop, new T.Vector3(0, W3[1] / 2, 0)), foot = L3(ch, prop, new T.Vector3(0, -W3[1] / 2, 0));
     if (mode === "ear") {
-      const lb = CBZ.charHeadLandmarks(ch).lobe;
-      const lobe = L3(ch, ch.neck, new T.Vector3(-Math.abs(lb[0]), lb[1], lb[2]));
-      const off = W.clone().sub(lobe);
-      check(off.y < -0.12 * hk && off.y > -0.36 * hk && Math.abs(off.x) < 0.12 * hk && off.z > 0 && off.z < 0.25 * hk,
-        tag + " ear: the wrist under the lobe on its own side (" + off.toArray().map((v) => v.toFixed(2)) + ")");
-      check(E.z > S.z + 0.15 && E.y < W.y && E.y < S.y + 0.6 * l1, tag + " ear: elbow forward of the shoulder and below the hand");
-      check(A.flex > 1.9, tag + " ear: elbow folded (" + (A.flex * D).toFixed(0) + " deg)");
-      check(palm.x * (ra.position.x >= 0 ? -1 : 1) > 0.5, tag + " ear: palm to the cheek");
+      // the ear in the glass's own frame, metres: over its upper end, on its face
+      const lb = CBZ.charHeadLandmarks(ch).lobe, ear = prop.worldToLocal(ch.neck.localToWorld(new T.Vector3(-Math.abs(lb[0]), lb[1] + 0.05 * hk, lb[2]))).multiply(new T.Vector3().setFromMatrixScale(prop.matrixWorld));
+      check(ear.y > 0.03 && ear.y < 0.075 && Math.abs(ear.x) < 0.03 && ear.z > 0 && ear.z < 0.022, tag + " ear: the glass on the ear (" + ear.toArray().map((v) => (v * 1000).toFixed(0)) + " mm)");
+      check(foot.z > top.z + 0.05 && foot.y < top.y - 0.05, tag + " ear: its foot by the jaw");
+      check(E.y < W.y - 0.1 && E.z > S.z + 0.15, tag + " ear: the elbow under the hand");
+      check(H.armAngles(ch, "r").flex > 1.9, tag + " ear: elbow folded");
     } else if (mode === "read") {
       check(E.y < S.y - 0.75 * l1 && Math.abs(E.x - S.x) < 0.3 * l1, tag + " read: elbow hangs at the side");
       check(W.z > 0.2 && W.y > E.y && W.y < S.y, tag + " read: the hand in front of the chest, above the elbow");
-      check(palm.dot(eye.clone().sub(W).normalize()) > 0.8, tag + " read: glass to the eyes");
+      check(glass.dot(eye.clone().sub(mid).normalize()) > 0.9, tag + " read: glass to the eyes");
       check((ch.neck.userData.tiltX || 0) > 0.2, tag + " read: chin down");
     } else {
-      check(W.z > eye.z && W.y > S.y, tag + " film: the phone up in front of the face");
+      check(mid.z > eye.z + 0.2 && mid.y > S.y && mid.y < eye.y + 0.05, tag + " " + mode + ": the phone up before the face");
+      if (mode === "wide") { const l = L3(ch, ch.parts.la.userData.cap); check(l.x > mid.x + 0.03 && W.x < mid.x - 0.03 && Math.abs(top.y - foot.y) < 0.03, tag + " wide: across, a hand at each end"); }
     }
-    // the handset seated in the palm rides the hand
-    const prop = new T.Group();
-    H.phoneSeat(ch, prop, { arm: "r" });
-    check(prop.parent === cap, tag + " " + mode + ": handset in the palm");
-    cap.remove(prop);
-    H.phoneHold.release(ch, "r"); H.phoneHold.release(ch, "l");
-    check(!(ch.neck.userData.tiltX) && !ch._phoneHold, tag + " " + mode + ": release lets go");
+    for (let i = 0; i < 70; i++) vmx.frame(1 / 60);
+    check(!prop.parent && !ch._phone && !ch._carry && !ch._carryHome && !ch.neck.userData.tiltX, tag + " " + mode + ": not asked for, it is in his pocket");
   }
 }
 

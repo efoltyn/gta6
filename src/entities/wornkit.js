@@ -532,17 +532,31 @@
      shoulder where the cloth of it is, down the back. (It ended on the chest: its last points went
      straight for the top of a shoulder that is lower than that, and into the shirt.) Pulled
      tight it goes straight over a hollow. ends: front, back, and where it lies on the hip */
-  function overShoulder(M, B, side, ends, hw, hex) {
+  // (short: behind, it goes from the shoulder straight to ends[1], which is a bag's own end)
+  function overShoulder(M, B, side, ends, hw, hex, short) {
     const S = B.S, m = B.m, C = clothOf(B); if (!C.ok) return; const xs = -side * (C.over ? 0.60 : 0.56) * S.AX, up = C.over ? 0.013 : 0.007, ridge = [];
     // over the shoulder: on each line running out from the neck, the point that lies at xs
     for (const g of [0.62, 0.85, 1.08, 1.32, 1.57, 1.85, 2.12, 2.40]) { let best = 0, bd = 9; for (let k = 2; k < 40; k++) { const q = C.at(-side * g, k * 0.009, 0), d = Math.abs(q[0] - xs); if (d < bd) { bd = d; best = k; } } const q = bd < 0.03 && C.at(-side * g, best * 0.009, up + (C.over ? 0.012 : 0), true); if (q && q[1] > S.shoulderY + 0.035) ridge.push(q); }
     if (ridge.length < 2) return;
     const run = (f, P) => { const q = [], y1 = S.pTop + 0.02 * m, x1 = side * S.at(y1).a * 0.96; for (let i = 0; i < 18; i++) { const t = i / 18, yy = lerp(y1, P[1], t), x = lerp(x1, P[0], t), cx = Math.sign(x) * Math.min(Math.abs(x), S.at(Math.min(yy, S.shoulderY)).a * 0.93); let z; if (f) { z = C.front(cx, yy, true); if (yy > S.shoulderY - 0.045) z = Math.max(z, C.face(cx, yy) + (C.over ? 0.02 : 0)); } else z = C.back(cx, yy); q.push([x, yy, z + (f ? 1 : -1) * (up + (C.over ? 0.012 : 0.003))]); }
       q.push(P); for (let k = 0; k < 70; k++) for (let i = 1; i < 18; i++) { const z = (q[i - 1][2] + q[i + 1][2]) / 2; if (f ? z > q[i][2] : z < q[i][2]) q[i][2] = z; } q.pop(); return q; };
-    const F = run(true, ridge[0]), K = run(false, ridge[ridge.length - 1]).reverse(), hip = ends[2], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], pts = [ends[0], mid(ends[0], mid(hip, F[0])), ...F, ...ridge, ...K, ends[1]];
+    const F = run(true, ridge[0]), K = short ? toBag(C, ridge[ridge.length - 1], ends[1], up) : run(false, ridge[ridge.length - 1]).reverse(), hip = ends[2], mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], pts = [ends[0], mid(ends[0], mid(hip, F[0])), ...F, ...ridge, ...K, ends[1]];
     // its width lies on the body: across the way it runs, along the surface
     const a = [], b = [], c = S.shoulderY - 0.16 * m; pts.forEach((p, i) => { const u = pts[Math.max(0, i - 1)], v = pts[Math.min(pts.length - 1, i + 1)], t = [v[0] - u[0], v[1] - u[1], v[2] - u[2]], n = [p[0] * 0.25, Math.max(0, p[1] - c) * 1.6, p[2]]; let w = [t[1] * n[2] - t[2] * n[1], t[2] * n[0] - t[0] * n[2], t[0] * n[1] - t[1] * n[0]]; const l = Math.hypot(w[0], w[1], w[2]) || 1; w = w.map((q) => q / l * hw); a.push([p[0] + w[0], p[1] + w[1], p[2] + w[2], hex, 0, 0]); b.push([p[0] - w[0], p[1] - w[1], p[2] - w[2], dim(hex, 0.9), 0, 0]); });
     M.sheet([a, b], false);
+  }
+  function toBag(C, P, Q, up) { const q = [], N = 6; for (let i = 1; i < N; i++) { const t = i / N, x = lerp(P[0], Q[0], t), y = lerp(P[1], Q[1], t), z = lerp(P[2], Q[2], t); q.push([x, y, Math.min(z, C.back(x, y) - up)]); } return q; }
+  /* THE STRAP OF A BAG SLUNG ON THE BACK (entities/carry.js): from the bag's low end round the hip,
+     up across the chest, over the other shoulder and down to its high end. sp in metres, his frame. */
+  function sling(ch, sp, hex) {
+    const B = bodyOf(ch); if (!B) return null; const m = B.m, r2 = (v) => Math.round(v * 100), key = B.S.key + "|sling|" + m.toFixed(3) + "|" + [sp.s, r2(sp.L), r2(sp.H), r2(sp.D), r2(sp.tip), r2(sp.y), r2(sp.z), hex].join(",") + "|" + (ch._jacketMesh && ch._jacketMesh.visible && ch._jacketMesh.userData.torsoPart ? ch._jacketMesh.userData.torsoPart.key : "");
+    let g = GEO[key];
+    if (!g) {
+      const M = new Mesh(), ux = Math.cos(sp.tip), uy = Math.sin(sp.tip), end = (k) => [(ux * k * (sp.L / 2 - 0.01) - uy * sp.H * 0.16) * m, (sp.y + uy * k * (sp.L / 2 - 0.01) + ux * sp.H * 0.16) * m, (sp.z + sp.D * 0.22) * m], lo = end(-sp.s), hi = end(sp.s), th = -sp.s * 1.75;
+      const hip = B.out(Math.max(B.S.pTop - 0.02 * m, lo[1]), th, 0.014); overShoulder(M, B, -sp.s, [lo, hi, hip], 0.021 * m, hex, true); if (!M.i.length) return null;
+      g = GEO[key] = M.geometry(); g.userData.wornKit = "sling";
+    }
+    const o = new THREE.Mesh(g, material(false, null)); o.name = "sling"; o.castShadow = false; return o;
   }
   // (each edge of it is its own line on the skin: the shoulder slopes across the width of a strap)
   function shoulderStraps(M, B, at, hw, front, back) {
@@ -1161,5 +1175,5 @@ workfront: { tint: true, build(M, B) {
 
   // STOOP: the one number for a bent back and the coat that hangs from it
   const bent = (kind) => (KINDS[kind] && KINDS[kind].bent) || 0;
-  CBZ.wornKit = { KINDS, LEG, bent, cuffs, legs, wear, seat, strip, follow, geometry, material };
+  CBZ.wornKit = { KINDS, LEG, bent, cuffs, legs, wear, seat, strip, follow, geometry, material, sling };
 })();

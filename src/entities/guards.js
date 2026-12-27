@@ -793,6 +793,7 @@
       if (VT.busy(g)) { stand(g, dt); return Math.hypot(tx - p.x, tz - p.z); }
       sp *= VT.speedMul(g);
     }
+    if (g.char && g.char.loadKg > 2 && CBZ.gait) sp *= CBZ.gait.loadMul(g.char);
     // the ground's navigator knows nothing above it: up a tower he walks straight
     if (navOn() && !(p.y > 1.2)) { NAV_OPTS.speed = sp; CBZ.navGrid.step(g, p, T, dt, NAV_OPTS); }
     if ((g._navWait || 0) > 0) {                    // a shut door on his route: he stands at it
