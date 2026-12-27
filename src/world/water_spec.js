@@ -4289,7 +4289,7 @@
       "varying vec3 vPN;",
       "#include <fog_pars_fragment>",
       "void main() {",
-      // (uPoolSize.z: 0 a rectangle, 1 round, 2 a garden pond: standing water over mud, no tiles)
+      // (uPoolSize.z: 0 a rectangle, 1 round, 2 a garden pond: standing water over mud, no tiles; -n a rectangle with n steps down its -z end)
       "  bool pond = uPoolSize.z > 1.5; cbzStill = pond ? 1.0 : 0.0;",
       "  vec3 V = normalize(cameraPosition - vPW);",
       "  vec2 p = vPW.xz;",
@@ -4316,6 +4316,11 @@
       "    vec2 fpp = p + rt.xz / max(0.2, -rt.y) * uPoolDepth;",
       "    vec2 tg = abs(fract(fpp / 0.25) - 0.5);",
       "    vec3 floorC = mix(uPoolTile, uPoolLine, smoothstep(0.47, 0.5, max(tg.x, tg.y)) * 0.35);",
+      "    float deepP = uPoolDepth;",
+      "    if (uPoolSize.z < -0.5) {",
+      "      float down = (vBasin.y + 0.5) * uPoolSize.y / 0.36, stepN = floor(down);",
+      "      if (stepN < -uPoolSize.z) { deepP *= (stepN + 1.0) / (1.0 - uPoolSize.z) * 0.6; float nose = fract(down); floorC = mix(floorC * 1.12, uPoolLine * 0.7, smoothstep(0.80, 0.84, nose)); }",
+      "    }",
       "    if (pond) floorC = vec3(0.30, 0.27, 0.18);",
       "    vec2 ca = fpp * 0.34 + vec2(uSeaTime * 0.04, uSeaTime * 0.022);",
       "    vec2 cb = vec2(fpp.y, -fpp.x) * 0.27 + vec2(-uSeaTime * 0.03, uSeaTime * 0.037);",
@@ -4324,7 +4329,7 @@
       "    vec4 sh = cbzWaterShade(vPW, vPW.xz, N, V, uWaveRough.x * 0.02, uPoolDepth, 0.0, 0.0, 0.0, 1.0, fp, uSeaTime);",
       // the shade expects the floor behind it: composite it here, per channel
       "    float cosT = sqrt(max(0.0, 1.0 - (1.0 - dot(N, V) * dot(N, V)) / 1.7769));",
-      "    vec3 Tr = exp(-(vec3(0.45, 0.09, 0.06) + 0.04) * uPoolDepth * (1.0 + 1.0 / max(cosT, 0.2)));",
+      "    vec3 Tr = exp(-(vec3(0.45, 0.09, 0.06) + 0.04) * deepP * (1.0 + 1.0 / max(cosT, 0.2)));",
       "    if (uPoolSize.x>0.0) {",
       "      vec2 sides=(vec2(0.5)-abs(vBasin))*uPoolSize.xy;",
       "      float wall=uPoolSize.z>0.5 ? (0.5-length(vBasin))*uPoolSize.x : min(sides.x,sides.y);",

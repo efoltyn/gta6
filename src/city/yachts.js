@@ -321,7 +321,7 @@
       put("sofa", x, zc, IN(s), len, 0.92, 0.75, len, { F: o.F || F, pillow: F2 });
       if (room > 0.40) put("lowtable", xt, zc, IN(s), Math.min(1.8, len * 0.5), 0.72, 0.41, Math.min(1.8, len * 0.5), 0.72, k + (s > 0 ? 1 : 2));
       if (Math.abs(xc) > 1.18) for (const e of [-1, 1]) put("sofa", xc, zc + e * 0.62, OUT(s), 0.86, 0.84, 0.75, 0.86, { d: 0.84, F: F2, n: 1, legs: true });
-      for (const e of [-1, 1]) put("sidetable", x + s * 0.12, zc + e * (len / 2 + 0.30), IN(s), 0.44, 0.44, 0, 0.22, 0.55, true);
+      for (const e of CBZ.deviceClass === "phone" ? [1] : [-1, 1]) put("sidetable", x + s * 0.12, zc + e * (len / 2 + 0.30), IN(s), 0.44, 0.44, 0, 0.22, 0.55, true);
     };
     for (let i = 0; i < n; i++) {
       const R = P.rooms[i], t = R.type, mid = R.z + R.len / 2, next = P.rooms[i + 1], fa = R.z + 0.09, ff = R.z + R.len - 0.09;
@@ -380,33 +380,36 @@
   }
   const LABELS = { suite: "Owner’s suite", guest: "Guest stateroom", dining: "Dining room", charts: "Chart room", lounge: "Saloon", library: "Library", bar: "Cocktail bar", office: "Study" };
 
+  // the pool on the aft deck: a plunge pool on the small ones, eight metres square on the biggest
+  function poolOf(S) { const l = S.loa * 0.055, w = Math.min(S.halfBeam * 0.9, l); return { w: w, l: l, z: S.supZ0[0] - l * 0.9 }; }
+
   function* furnishTier(K, b, S, k) {
     const P = tierPlan(S, k), hb = P.hb, y = S.deckY[k] + 0.15, h = S.deckH - 0.60, z0 = P.z0, run = P.z1 - z0, mid = z0 + run / 2, f = CBZ.boatParts.of(b, K.M), T = CBZ.cabin.T;
     const F = T[P.bridge ? "navy" : P.suite ? "sea" : ["navy", "cognac", "sea"][k % 3]], box = (B, m, w, height, d, x, dy, z, r) => B.box(m, w, height, d, x, y + dy, z, { r: r || 0 });
-    // twenty metres or so of her at a time: what is far down the ship, or behind him, is not drawn
-    const N = Math.max(1, Math.round(run / 20)), part = run / N, C = []; for (let i = 0; i < N; i++) C.push(CBZ.cabin()); const of = (z) => C[Math.max(0, Math.min(N - 1, Math.floor((z - z0) / part)))];
+    // twenty metres or so of her at a time: what each stretch holds is drawn when somebody comes near it (world/cabinkit.js)
+    const N = Math.max(1, Math.round(run / 20)), part = run / N, C = []; for (let i = 0; i < N; i++) C.push([]); const at = (z) => Math.max(0, Math.min(N - 1, Math.floor((z - z0) / part))), of = (z) => C[at(z)];
     // the overhead's valance with the light behind it, the skirting; both stay clear of the stairwells
-    for (const s of [-1, 1]) { box(f.b, T.walnut, 0.24, 0.16, run - 0.18, s * (hb - 0.16), h - 0.08, mid, 0.01); box(f.b, "gold", 0.012, 0.012, run - 0.18, s * (hb - 0.284), h - 0.154, mid); box(f.b, T.walnut, 0.03, 0.12, run - 0.18, s * (hb - 0.125), 0.06, mid, 0.006); C.forEach((c, i) => box(c.b, "glow", 0.03, 0.02, part - 0.1, s * (hb - 0.30), h - 0.012, z0 + part * (i + 0.5))); }
+    for (const s of [-1, 1]) { box(f.b, T.walnut, 0.24, 0.16, run - 0.18, s * (hb - 0.16), h - 0.08, mid, 0.01); box(f.b, "gold", 0.012, 0.012, run - 0.18, s * (hb - 0.284), h - 0.154, mid); box(f.b, T.walnut, 0.03, 0.12, run - 0.18, s * (hb - 0.125), 0.06, mid, 0.006); C.forEach((L, i) => L.push((c) => box(c.b, "glow", 0.03, 0.02, part - 0.1, s * (hb - 0.30), h - 0.012, z0 + part * (i + 0.5)))); }
     if (P.rooms.length) {
-      const last = P.rooms[P.rooms.length - 1], a = z0 + 0.11, e = last.z + last.len - 0.11, d = P.rooms[0].z - z0; C.forEach((c, i) => { const p = Math.max(a, z0 + part * i), q = Math.min(e, z0 + part * (i + 1)); if (q > p) c.at(0, y, (p + q) / 2, 0, () => c.runner(1.24, q - p, F)); });
-      const lw = Math.min(1.04, Math.max(0.38, hb * 0.72 - 1.45)); box(C[0].b, T.walnut, lw, 0.07, d - 0.64, 0, h - 0.035, z0 + d / 2, 0.012); box(C[0].b, "glow", lw - 0.2, 0.01, d - 0.9, 0, h - 0.072, z0 + d / 2);
+      const last = P.rooms[P.rooms.length - 1], a = z0 + 0.11, e = last.z + last.len - 0.11, d = P.rooms[0].z - z0; C.forEach((L, i) => { const p = Math.max(a, z0 + part * i), q = Math.min(e, z0 + part * (i + 1)); if (q > p) L.push((c) => c.at(0, y, (p + q) / 2, 0, () => c.runner(1.24, q - p, F))); });
+      const lw = Math.min(1.04, Math.max(0.38, hb * 0.72 - 1.45)); C[0].push((c) => { box(c.b, T.walnut, lw, 0.07, d - 0.64, 0, h - 0.035, z0 + d / 2, 0.012); box(c.b, "glow", lw - 0.2, 0.01, d - 0.9, 0, h - 0.072, z0 + d / 2); });
     }
     // each room's bulkhead: panelled on both faces, an opening between teak jambs
     for (const R of P.rooms) {
-      const wing = hb - R.opening, pw = wing - 0.30, i = P.rooms.indexOf(R), c = of(R.z); K.declareRoom(b, "yc-" + k + "-" + i, LABELS[R.type]);
+      const wing = hb - R.opening, pw = wing - 0.30, i = P.rooms.indexOf(R), L = of(R.z); K.declareRoom(b, "yc-" + k + "-" + i, LABELS[R.type]);
       box(f.b, T.walnut, hb * 2 - 0.16, 0.25, 0.22, 0, h - 0.125, R.z, 0.012); box(f.b, "gold", R.opening * 2, 0.012, 0.18, 0, h - 0.256, R.z);
       for (const s of [-1, 1]) {
         box(f.b, T.walnut, wing, h, 0.12, s * (hb - wing / 2), h / 2, R.z); box(f.b, T.teak, 0.14, h - 0.24, 0.24, s * (R.opening + 0.07), (h - 0.24) / 2, R.z, 0.014); box(f.b, "gold", 0.012, h - 0.24, 0.03, s * (R.opening - 0.002), (h - 0.24) / 2, R.z);
-        for (const q of [0, Math.PI]) c.at(s * (R.opening + 0.14 + pw / 2), y, R.z + (q ? -0.06 : 0.06), q, () => c.panelling(pw, h - 0.25, F));
-        for (let j = 0; j < 3; j++) c.downlight(s * hb * 0.5, y + h, R.z + R.len * (j + 0.5) / 3);
+        for (const q of [0, Math.PI]) L.push((c) => c.at(s * (R.opening + 0.14 + pw / 2), y, R.z + (q ? -0.06 : 0.06), q, () => c.panelling(pw, h - 0.25, F)));
+        for (let j = 0; j < 2; j++) L.push((c) => c.downlight(s * hb * 0.5, y + h, R.z + R.len * (j + 0.5) / 2));
       }
       yield;
     }
-    let n = 0; for (const q of cabinPlan(S, k)) {
-      const c = of(q.z), a = q.a.map((v) => typeof v === "string" && T[v] ? T[v] : v && typeof v === "object" ? Object.assign({}, v, v.F && { F: T[v.F] }, v.pillow && { pillow: T[v.pillow] }) : v);
-      c.at(q.x, y, q.z, q.yaw, () => c[q.kind].apply(null, a)); K.markFixture(b, null); if (++n % 6 === 0) yield;
+    for (const q of cabinPlan(S, k)) {
+      const a = q.a.map((v) => typeof v === "string" && T[v] ? T[v] : v && typeof v === "object" ? Object.assign({}, v, v.F && { F: T[v.F] }, v.pillow && { pillow: T[v.pillow] }) : v);
+      of(q.z).push((c) => c.at(q.x, y, q.z, q.yaw, () => c[q.kind].apply(null, a))); K.markFixture(b, null);
     }
-    for (let i = 0; i < N; i++) { C[i].done(b, K.M, 0, y + 1, z0 + part * (i + 0.5), CBZ.deviceClass === "phone" ? 32 : 55); yield; }
+    C.forEach((L, i) => CBZ.cabin.rooms(b, K.M, 0, y + 1, z0 + part * (i + 0.5), CBZ.deviceClass === "phone" ? 28 : 48, function* (c) { for (const draw of L) { draw(c); yield; } })); yield;
   }
 
   const buildYacht = CBZ.steps(function* (S, art) {
@@ -542,6 +545,7 @@
     // across the stairs ran through a swimmer's torso halfway up the steps.
     const aft = S.sternZ + L * 0.027, end = S.sternZ + L * 0.004 + (nStep - 1) * 0.36;
     const centre = platW * 0.38, half = Math.min(1.5, platW * 0.20) * 0.5 + 0.05;
+    const Q = poolOf(S);
     const strip = (x0, x1, z0, z1) => {
       if (x1 > x0 && z1 > z0) K.addBox(b, x1 - x0, 0.16, z1 - z0, (x0 + x1) / 2, FB, (z0 + z1) / 2, teak);
     };
@@ -550,15 +554,15 @@
     strip(-centre + half, centre - half, aft, end);
     strip(centre + half, HB * 0.86, aft, end);
     // POOL + loungers on the aft main deck (the reference's stern).
-    const poolW = Math.min(HB * 0.9, L * 0.055), poolL = L * 0.055;
-    const poolZ = S.supZ0[0] - poolL * 0.9;
-    K.addBox(b, poolW + 0.5, 0.22, poolL + 0.5, 0, FB + 0.11, poolZ, teakDk);
+    const poolW = Q.w, poolZ = Q.z;
+    K.placed(b, 0, FB + 0.08, poolZ, 0, (c) => c.poolside(Q.w, Q.l, 0.165));
     // sun loungers: drawn as merged geometry, deliberately WITHOUT propuse
     // anchors — a propuse anchor is world-space and this deck sails away.
     for (let i = 0; i < 4; i++) {
       const lx = (i < 2 ? 1 : -1) * (poolW * 0.5 + 1.5), lz = poolZ + (i % 2 ? 1.4 : -1.4);
       K.placed(b, lx, FB + 0.07, lz, 0, (c) => c.lounger());
     }
+    for (const s of [-1, 1]) K.placed(b, s * (poolW * 0.5 + 1.5), FB + 0.07, poolZ, 0, (c) => { c.at(0.62 * s, 0, 0, 0, () => c.parasol(2.15)); c.sidetable(0.2, 0.42); });
 
     // SIDE DECKS as ribbons ON the deck edge. The 0.62 L boxes they used to be
     // ran at a constant half-beam through a bow that has already shed a
@@ -869,7 +873,7 @@
     const root = yield* K.finish.steps(b, {
       width: S.beam, length: L, height: S.airDraft, wheelbase: L * 0.6,
     });
-    CBZ.cityPools.add(root,"yacht",0,FB+.245,poolZ,poolW,poolL,2.05);
+    CBZ.cityPools.add(root, "yacht", 0, FB + 0.245, Q.z, Q.w, Q.l, 2.05).steps = 4;
     root.userData.yacht = { solve: S, pads: padded, doors: doors, stowed: stowed };
     return root;
   });
@@ -934,6 +938,8 @@
       x: 0, z: (S.supZ0[0] + S.sternZ + L * 0.027) * 0.5,
       w: HB * 1.72, d: Math.abs(S.supZ0[0] - S.sternZ) - L * 0.027, top: FB + 0.08,
     });
+    // the coping round the pool, a step up; the deck runs on under the water (city/swim.js takes him from there)
+    const Q = poolOf(S); for (const v of [-1, 1]) { decks.push({ x: v * (Q.w / 2 + 0.34), z: Q.z, w: 0.4, d: Q.l + 1.08, top: FB + 0.295 }); decks.push({ x: 0, z: Q.z + v * (Q.l / 2 + 0.34), w: Q.w + 0.28, d: 0.4, top: FB + 0.295 }); }
     // side decks
     [1, -1].forEach(function (side) {
       decks.push({ x: side * (HB - S.sideW * 0.5 - 0.10), z: L * 0.02, w: S.sideW, d: L * 0.62, top: FB + 0.16 });
@@ -1601,8 +1607,8 @@
     K.addBox(b, 2.74, 0.08, 4.20, 0, SHEER + 0.08, 0.50, wood);
     K.addBox(b, 2.60, 0.05, 3.60, 0, SHEER + 1.94, 0.42, liner);
     K.addSettee(b, 1.04, SHEER + 0.12, -0.10, 0.55, 1.75, 1);
-    K.addTable(b, 0.55, SHEER + 0.08, -0.10, 0.48, 0.92, wood, chrome);
-    K.addCabinet(b, -1.05, SHEER + 0.08, 0.70, 0.46, 0.86, 1.45, liner);
+    K.addTable(b, 0.55, SHEER + 0.12, -0.10, 0.48, 0.92, wood, chrome);
+    K.addCabinet(b, -1.05, SHEER + 0.12, 0.70, 0.46, 0.86, 1.45, liner);
     K.addCabinet(b, -0.48, SHEER + 0.12, 2.21, 1.12, 0.70, 0.45, liner);
     K.addScreen(b, -0.38, SHEER + 1.02, 2.02, 0.54, 0.35, 0, screen, "match");
     K.addFixtureBox(b, "saloon-light", 0.72, 0.04, 0.25, 0, SHEER + 1.90, 0.35, warm);
