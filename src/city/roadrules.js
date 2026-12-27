@@ -433,6 +433,168 @@
     return e[k];
   };
 
+  /* THE ROADS WHERE THEY REALLY LIE. A record is a straight piece along one
+     axis; the road drawn on the ground sweeps a corner or winds through a
+     town, and its records are then stand-ins that cut the bend or lie beside
+     it. This is the one list of the lines as they are drawn: every highway of
+     the net on its deck's own centreline (highways.js highwaySmoothPath, the
+     formula the deck is built with) and every street of a drawn town
+     (frontier/towns.js). The two maps draw it, the router (systems/roadgraph.js)
+     lays its ways along it, and a car that leaves a highway for a town's
+     street follows it.
+
+       CBZ.roadLines() -> { roads, list, of(record) } | null
+         a line: { id, kind: "highway"|"street", w, half, main, lane (how far
+         right of the middle one drives, null: the record says), pts [{x,z}],
+         recs [the record each chord counts as], open [all its records], x0, x1, z0, z1 }
+         of(record): true when a line is drawn for it, so nobody draws both. */
+  let lines = null;
+  function thin(P, tol) {
+    const keep = new Uint8Array(P.length), stack = [[0, P.length - 1]]; keep[0] = keep[P.length - 1] = 1;
+    while (stack.length) {
+      const [i, j] = stack.pop(), a = P[i], dx = P[j].x - a.x, dz = P[j].z - a.z, l2 = dx * dx + dz * dz || 1; let bd = tol, b = -1;
+      for (let k = i + 1; k < j; k++) { const u = Math.max(0, Math.min(1, ((P[k].x - a.x) * dx + (P[k].z - a.z) * dz) / l2)), d = Math.hypot(P[k].x - a.x - dx * u, P[k].z - a.z - dz * u); if (d > bd) { bd = d; b = k; } }
+      if (b > 0) { keep[b] = 1; stack.push([i, b], [b, j]); }
+    }
+    return P.filter(function (p, k) { return keep[k]; });
+  }
+  // a net route's records run on to the middle of the road it docks onto; so does its line
+  function dock(P, recs, end) {
+    const E = end ? P[P.length - 1] : P[0], B = end ? P[P.length - 2] : P[1], v = Math.abs(E.x - B.x) < 0.5;
+    if (!v && Math.abs(E.z - B.z) >= 0.5) return;
+    const dir = (v ? E.z - B.z : E.x - B.x) >= 0 ? 1 : -1; let far = v ? E.z : E.x;
+    for (const r of recs) if (!!r.vertical === v && Math.abs(v ? r.x - E.x : r.z - E.z) < 1.5) { const q = (v ? r.z : r.x) + dir * r.len / 2; if ((q - far) * dir > 0 && (q - (v ? E.z : E.x)) * dir < 80) far = q; }
+    P[end ? P.length - 1 : 0] = v ? { x: E.x, z: far } : { x: far, z: E.z };
+  }
+  function addLine(L, o, P, recs) {
+    P = thin(P, 0.25);
+    o.pts = P; o.recs = []; o.open = recs; o.x0 = o.z0 = Infinity; o.x1 = o.z1 = -Infinity;
+    for (const p of P) { o.x0 = Math.min(o.x0, p.x); o.x1 = Math.max(o.x1, p.x); o.z0 = Math.min(o.z0, p.z); o.z1 = Math.max(o.z1, p.z); }
+    for (let i = 0; i + 1 < P.length; i++) {
+      const x = (P[i].x + P[i + 1].x) / 2, z = (P[i].z + P[i + 1].z) / 2; let best = recs[0], bd = Infinity;
+      for (const r of recs) {
+        const h = r.len / 2, a = Math.abs(r.vertical ? z - r.z : x - r.x) - h, d = Math.max(0, a) + Math.abs(r.vertical ? x - r.x : z - r.z);
+        if (d < bd) { bd = d; best = r; }
+      }
+      o.recs.push(best);
+    }
+    L.push(o);
+  }
+  CBZ.roadLines = function () {
+    const c = CBZ.city, A = c && (c.arena && c.arena.roads ? c.arena : c), R = A && A.roads;
+    if (!R || !R.length) return null;
+    const net = (CBZ.cityHighwayNet && CBZ.cityHighwayNet()) || [];
+    if (lines && lines.roads === R && lines.n === R.length && lines.net === net && lines.m === net.length &&
+        !lines.wait.some(function (l) { return l.heads; })) return lines;
+    const by = new Map(), done = new Set(), L = [], wait = [];
+    for (const r of R) { if (!r || !(r.len > 0)) continue; const k = r.route || (r.village ? r.district : null); if (k) { let l = by.get(k); if (!l) by.set(k, l = []); l.push(r); } }
+    if (CBZ.highwaySmoothPath) for (const rt of net) {
+      const all = rt && rt.pts && rt.pts.length > 1 ? by.get(rt.id) : null; if (!all) continue;
+      const P = CBZ.highwaySmoothPath(rt.pts, rt.fillet, 9).map(function (p) { return { x: p.x, z: p.z }; }); if (P.length < 2) continue;
+      const open = all.filter(function (r) { return !r.noTraffic; }), recs = open.length ? open : all;
+      dock(P, recs, 0); dock(P, recs, 1);
+      addLine(L, { id: rt.id, kind: "highway", w: rt.width || recs[0].w, half: (rt.width || recs[0].w) / 2, main: !rt.rural, lane: null }, P, recs);
+      for (const r of all) done.add(r);
+    }
+    const F = CBZ.frontier;
+    if (F && F.on && F.places && F.layoutOf) for (let i = 0; i < F.places.length; i++) {
+      const recs = by.get("frontier" + i), lay = recs && F.hasLayout && F.hasLayout(i) ? F.layoutOf(i) : null; if (!lay || !lay.lanes) continue;
+      // (an end with a turning head runs on to it: frontier/land.js streetHeads, once the ground is laid)
+      if (!lay.heads) wait.push(lay);
+      const run = lay.heads ? lay.heads.lanes : lay.lanes.map(function (l) { return { l: l, pts: l.pts }; });
+      for (const q of run) addLine(L, { id: "frontier" + i, kind: "street", w: q.l.half * 2, half: q.l.half, main: !!q.l.main, name: q.l.name,
+        lane: Math.max(0.6, Math.min(1.5, q.l.half - 2)), heads: lay.heads ? lay.heads.heads.filter(function (h) { return h.l === q.l; }) : [] },
+        q.pts.map(function (p) { return { x: p[0], z: p[1] }; }), recs);
+      for (const r of recs) done.add(r);
+    }
+    lines = { roads: R, n: R.length, net: net, m: net.length, wait: wait, list: L, of: function (r) { return done.has(r); } };
+    return lines;
+  };
+  // the line whose asphalt lies under a point, or null
+  CBZ.roadLineAt = function (x, z, pad) {
+    const S = CBZ.roadLines(); if (!S) return null;
+    let best = null, bd = Infinity;
+    for (const l of S.list) {
+      const w = l.half + (pad || 0); if (x < l.x0 - w || x > l.x1 + w || z < l.z0 - w || z > l.z1 + w) continue;
+      for (let i = 0, P = l.pts; i + 1 < P.length; i++) {
+        const a = P[i], dx = P[i + 1].x - a.x, dz = P[i + 1].z - a.z, u = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1))), d = Math.hypot(x - a.x - dx * u, z - a.z - dz * u);
+        if (d < w && d < bd) { bd = d; best = l; }
+      }
+    }
+    return best;
+  };
+
+  /* WHERE A ROAD GOES ON ROUND A BEND: highwaynet.js knows its own curves; and
+     a highway that ends where a town's street begins goes on down that street,
+     turns round at its far end and comes back. (It had no way on at all: every
+     car that came to Lantern Key swung round on the pavement of the bend the
+     street makes there.) Same entry as CBZ.highwayBendFor; `own`: the points
+     are the driver's own line, not the middle of the road, `vs` how fast he
+     may be at each of them. */
+  const LOOP_LEAD = 35, LOOP_V = 9;
+  function endPoint(r, dir) { const a = (r.vertical ? r.z : r.x) + dir * r.len / 2; return r.vertical ? { x: r.x, z: a } : { x: a, z: r.z }; }
+  function openCrossingAt(r, E) {
+    for (const J of CBZ.roadJunctions()) if ((J.a === r || J.b === r) && Math.abs(J.x - E.x) < J.ha + 12 && Math.abs(J.z - E.z) < J.hb + 12 && CBZ.roadOpen(J.a === r ? J.b : J.a)) return true;
+    return false;
+  }
+  function streetLoop(r, dir) {
+    const S = CBZ.roadLines(); if (!S || S.roads !== roadsList() || r.oneWay || r.elevated || !(r.len > 120) || !CBZ.roadOpen(r)) return null;
+    const E = endPoint(r, dir), fx = r.vertical ? 0 : dir, fz = r.vertical ? dir : 0; let L = null, P = null;
+    for (const l of S.list) {
+      if (l.kind !== "street" || l.half < 3.5 || L) continue;
+      for (const Q of [l.pts, l.pts.slice().reverse()]) {
+        const d = Math.hypot(Q[1].x - Q[0].x, Q[1].z - Q[0].z) || 1;
+        if (Math.hypot(Q[0].x - E.x, Q[0].z - E.z) < 6 && ((Q[1].x - Q[0].x) * fx + (Q[1].z - Q[0].z) * fz) / d > 0.9) { L = l; P = Q; break; }
+      }
+    }
+    if (!L || openCrossingAt(r, E)) return null;
+    // the street's middle every three metres, from the highway's end on
+    const C = [{ x: E.x, z: E.z }], s = [0]; let k = 1; while (k < P.length - 1 && (P[k].x - E.x) * fx + (P[k].z - E.z) * fz < 3) k++;
+    for (; k < P.length; k++) { const a = C[C.length - 1], d = Math.hypot(P[k].x - a.x, P[k].z - a.z), n = Math.ceil(d / 3); for (let q = 1; q <= n; q++) { C.push({ x: a.x + (P[k].x - a.x) * q / n, z: a.z + (P[k].z - a.z) * q / n }); s.push(s[s.length - 1] + d / n); } }
+    const len = s[s.length - 1], end = P[P.length - 1], head = L.heads.some(function (h) { return h.pts.some(function (p) { return Math.hypot(p[0] - end.x, p[1] - end.z) < 3; }); });
+    // round in the turning head (its bar lies across the end of the line), or, without one, in the width of the street
+    const rad = head ? L.half : L.half - 1.1, mid = head ? len - 1 : len - rad - 1.5; if (mid < 30) return null;
+    const at = function (t) { let i = 0; while (i + 2 < s.length && s[i + 1] < t) i++; const u = (t - s[i]) / (s[i + 1] - s[i] || 1), a = C[Math.max(0, i - 1)], b = C[Math.min(C.length - 1, i + 2)], l = Math.hypot(b.x - a.x, b.z - a.z) || 1; return { x: C[i].x + (C[i + 1].x - C[i].x) * u, z: C[i].z + (C[i + 1].z - C[i].z) * u, tx: (b.x - a.x) / l, tz: (b.z - a.z) / l }; };
+    const side = function (t, o) { const p = at(t); return { x: p.x - p.tz * o, z: p.z + p.tx * o }; };
+    const lat = function (t) { const u = Math.max(0, Math.min(1, (t - mid + 11) / 11)); return L.lane + (rad - L.lane) * u * u * (3 - 2 * u); };
+    const out = [], back = [], c = at(mid), N = Math.max(2, Math.floor(mid / 3)), pts = [{ x: E.x - fx * LOOP_LEAD, z: E.z - fz * LOOP_LEAD }];
+    for (let i = 0; i <= N; i++) { const t = mid * i / N; out.push(side(t, lat(t))); back.unshift(side(t, -lat(t))); }
+    pts.push.apply(pts, out);
+    for (let i = 1; i < 24; i++) { const a = Math.PI * i / 24, o = rad * Math.cos(a), f = rad * Math.sin(a); pts.push({ x: c.x - c.tz * o + c.tx * f, z: c.z + c.tx * o + c.tz * f }); }
+    pts.push.apply(pts, back); pts.push({ x: pts[0].x, z: pts[0].z });
+    const n = pts.length, vs = new Array(n).fill(LOOP_V), gap = function (i) { return Math.hypot(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z); };
+    for (let i = 1; i + 1 < n; i++) {
+      const a = Math.atan2(pts[i].x - pts[i - 1].x, pts[i].z - pts[i - 1].z), b = Math.atan2(pts[i + 1].x - pts[i].x, pts[i + 1].z - pts[i].z), d = Math.abs(Math.atan2(Math.sin(b - a), Math.cos(b - a)));
+      if (d > 0.01) vs[i] = Math.min(LOOP_V, Math.sqrt(2.2 * Math.min(gap(i - 1), gap(i)) / d));
+    }
+    for (let i = n - 2; i >= 0; i--) vs[i] = Math.min(vs[i], Math.sqrt(vs[i + 1] * vs[i + 1] + 3 * gap(i)));
+    const along = (r.vertical ? E.z : E.x) - dir * LOOP_LEAD;
+    return { along: along, pts: pts, vs: vs, own: true, exit: r, exitDir: -dir, exitAlong: along, v: LOOP_V };
+  }
+  let onCache = new WeakMap(), onGen = -1, onLines = null;
+  function wayOn(r, dir) {
+    const R = roadsList(); if (!R) return null; ensureGrid(R);
+    if (onGen !== gridGen || onLines !== lines) { onCache = new WeakMap(); onGen = gridGen; onLines = lines; }
+    let e = onCache.get(r); if (!e) onCache.set(r, e = [undefined, undefined]);
+    const k = dir > 0 ? 1 : 0;
+    if (e[k] === undefined) {
+      const cont = CBZ.roadContinuation(r, dir) || (CBZ.highwayBendFor && CBZ.highwayBendFor(r, dir)), loop = cont ? null : streetLoop(r, dir);
+      onLines = lines;                                    // (asking for the lines may have laid them)
+      /* a road that ends and nothing leads on: he turns round while there is
+         asphalt under the whole of his swing (roadsense.js: fifteen metres on
+         from where he starts it), not at the last metre of it */
+      const dead = !cont && !loop && !openCrossingAt(r, endPoint(r, dir));
+      e[k] = { loop: loop, room: dead ? Math.max(2, Math.min(17, r.len / 4)) : 2 };
+    }
+    return e[k];
+  }
+  CBZ.roadBendFor = function (r, dir) {
+    const b = CBZ.highwayBendFor ? CBZ.highwayBendFor(r, dir) : null; if (b) return b;
+    const w = r && r.district === "highway" ? wayOn(r, dir) : null; return w ? w.loop : null;
+  };
+  // how far before the end of its record a car on it must have turned off or round
+  CBZ.roadEndRoom = function (r, dir) { const w = r && r.len > 0 ? wayOn(r, dir) : null; return w ? w.room : 2; };
+
   CBZ.roadSpeedLimit = function (x, z) {
     if (!on()) return 0;
     // 3m of pad: you are still "on" the road while straddling the shoulder,
