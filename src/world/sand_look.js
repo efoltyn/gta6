@@ -103,7 +103,8 @@ vec4 cbzAirMix( float eye, float amount ) { return vec4( 1.0 - amount * uSandAir
     return c;
   }
   const uniforms = { uSandT: { value: null }, uSandAir: { value: { x: 1100, y: 1 } } };
-  /* A PLAIN LAMBERT MATERIAL THAT IS SAND (Gang City's erg and its buttes). o.hor: its mesh has aHor; o.weight: aSand says how much of it is sand */
+  /* A PLAIN LAMBERT MATERIAL THAT IS SAND (Gang City's erg and its buttes). o.hor: its mesh has aHor; o.weight: aSand says how much of it is sand;
+     o.come: { value } 0..1, how much of it has come: a tile that arrives in view is dissolved in, by a second program, and wears the first from then on */
   function dress(m, o) {
     C.sandLook.ready;
     m.onBeforeCompile = (sh) => {
@@ -114,9 +115,10 @@ vec4 cbzAirMix( float eye, float amount ) { return vec4( 1.0 - amount * uSandAir
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + vary + decl)
         .replace("#include <color_fragment>", "#include <color_fragment>\nvec3 cbzDN = vec3( 0.0 );\n{ vec3 sn = normalize( vSandN ); cbzSand( diffuseColor.rgb, cbzDN, vSandP, sn, vSandD, " + (o.weight ? "vSandW" : "1.0") + ", ( 1.0 - smoothstep( 0.03, 0.13, length( sn.xz ) / max( sn.y, 0.2 ) ) ) * ( 1.0 - smoothstep( 3.0, 11.0, vSandP.y ) ) ); }")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * cbzDN );");
+      if (o.come) { sh.uniforms.uCome = o.come; sh.fragmentShader = "uniform float uCome;\n" + C.SIGHT_DITHER_GLSL + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif ( cbzDither( gl_FragCoord.xy ) >= uCome ) discard;"); }
       if (o.hor) sh.fragmentShader = shaded(sh.fragmentShader, "vHor");
     };
-    const key = "cbzSandSkin|" + C.sandLook.key + (o.hor ? "h" : "") + (o.weight ? "w" : ""); m.customProgramCacheKey = () => key; return m;
+    const key = "cbzSandSkin|" + C.sandLook.key + (o.hor ? "h" : "") + (o.weight ? "w" : "") + (o.come ? "c" : ""); m.customProgramCacheKey = () => key; return m;
   }
   // the land's own long shadow, in the sun's light alone (the first of the lights): a lamp shines on it all the same
   const shaded = (fs, hor) => fs.replace("#include <lights_fragment_begin>", () => THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );", "getDirectionalLightInfo( directionalLight, directLight );\n#if UNROLLED_LOOP_INDEX == 0\ndirectLight.color *= cbzDuneShade( " + hor + ".xy, inverseTransformDirection( directLight.direction, viewMatrix ) );\n#endif"));

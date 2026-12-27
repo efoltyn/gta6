@@ -37,7 +37,6 @@
   const THREE = window.THREE;
   const cmat = CBZ.cmat || CBZ.mat;
   const CFG = (CBZ.CONFIG = CBZ.CONFIG || {});
-  if (CFG.DESERT_TERRAIN_V2 == null) CFG.DESERT_TERRAIN_V2 = true;
   // ---- DESERT_ROCK_SCATTER (owner: "the desert region little gray rocks are
   // removed entirely") — DEFAULT FALSE, which is the removal. Two scatters
   // answer to it: the 140-candidate icosahedron boulder field (5) and the 22
@@ -593,7 +592,7 @@
     // a solid AABB collider (mesas + buildings you must walk around)
     function solid(x, z, w, d, y1) {
       if (!CBZ.colliders) return;
-      const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(x, z) : 0;
+      const gy = desertHeightAt(x, z);
       CBZ.colliders.push({ minX: x - w / 2, maxX: x + w / 2, minZ: z - d / 2, maxZ: z + d / 2, y0: gy, y1: gy + (y1 == null ? 30 : y1) });
     }
 
@@ -630,18 +629,14 @@
     };
     if (CFG.CITY_CONTINENT !== false && CBZ.registerBiomeBlend) DESERT_SPEC = CBZ.registerBiomeBlend(DESERT_BLEND);
     else if (CBZ.makeBiomeEdgeRing) CBZ.makeBiomeEdgeRing(root, DESERT_BLEND);
-    const TILED = CFG.DESERT_TERRAIN_V2 !== false && !!(DN && CBZ.sandLook);
-    const ERG_TILES = TILED ? 6 : 1;
-    const GSEG_X = TILED
-      ? Math.max(9, Math.round(HX * 2 / ERG_TILES / 21) * 3)       // (whole threes: the far copy takes every third point)
-      : Math.min(264, Math.max(176, Math.round(HX * 2 / 5)));
-    const GSEG_Z = TILED
-      ? Math.max(9, Math.round(HZ * 2 / ERG_TILES / 21) * 3)
-      : Math.min(264, Math.max(188, Math.round(HZ * 2 / 5)));
+    const ERG_TILES = 6;
+    const GSEG_X = Math.max(9, Math.round(HX * 2 / ERG_TILES / 21) * 3);       // (whole threes: the far copy takes every third point)
+    const GSEG_Z = Math.max(9, Math.round(HZ * 2 / ERG_TILES / 21) * 3);
     const GRID_X = GSEG_X * ERG_TILES, GRID_Z = GSEG_Z * ERG_TILES;   // cells across the whole basin
     const STEP_X = (HX * 2) / GRID_X, STEP_Z = (HZ * 2) / GRID_Z;
     const duneMat = new THREE.MeshLambertMaterial({ color: SAND });
-    if (TILED) CBZ.sandLook.dress(duneMat, { hor: true }); duneMat.name = "saltlands-sand";
+    CBZ.sandLook.dress(duneMat, { hor: true }); duneMat.name = "saltlands-sand";
+    const COME = { value: 1 }, comeMat = CBZ.sandLook.dress(new THREE.MeshLambertMaterial({ color: SAND }), { hor: true, come: COME }); comeMat.name = "saltlands-sand-coming";
     const ergN = new THREE.Vector3();
     /* A BUTTE FAR OFF, on the ground plate (city/continent.js calls this for every plate vertex, before its colour decode): its red rock. (The plate
        used to carry the dunes' light and shade as well; they stand there themselves now, to the horizon: the far copy, below.) */
@@ -651,11 +646,6 @@
       const rock = desertMesaHeightAt(x, z);
       if (rock > 3) c.lerp(_ptRock, smooth01((rock - 3) / 8) * 0.85);
       return c;
-    }
-    // ---- the ONE-PLANE bake (DESERT_TERRAIN_V2 off: a flat floor) -------------
-    // (only with DESERT_TERRAIN_V2 off: the old flat floor, no dunes, no buttes)
-    function buildErgSinglePlane() {
-      return [new THREE.Mesh(plane(CX, CZ, HX * 2, HZ * 2, 0.02), duneMat)];
     }
     // ---- the TILED bake ------------------------------------------------------
     /* A POINT OF THE LATTICE is its height and its metres to the nearest brink, in fifths of a metre, one byte: NOB, there is none near;
@@ -673,10 +663,16 @@
       _ly = latY[q]; _ld = latD[q];
     }
     // where a brink goes through the side from lattice point (i, j), st points on along x (or z): how far along, and WAY.y the height there
-    const WAY = { y: 0 };
+    // (kept as the points are: a board on a brink asks for the same four sides a thousand times a second, and each was the whole field of dunes)
+    const WAY = { y: 0 }, crossK = new Int32Array(1024).fill(-1), crossY = new Float64Array(1024);
     function through(i, j, alongX, st, ya, da, yb, db) {
       if (da === NOB || db === NOB || da === KEPT || db === KEPT) return 0;
       const t = DN.cell.way(da / FIFTH, db / FIFTH, st * 7.6); if (!t) return 0;
+      if (st === 1) {
+        const k = (j * (GRID_X + 1) + i) * 2 + (alongX ? 1 : 0), q = (k ^ (k >> 10)) & 1023;
+        if (crossK[q] !== k) { crossY[q] = ergGridHeightAt(MINX + (i + (alongX ? t : 0)) * STEP_X, MINZ + (j + (alongX ? 0 : t)) * STEP_Z); crossK[q] = k; }
+        WAY.y = Math.max(Math.min(ya, yb), crossY[q]); return t;
+      }
       WAY.y = Math.max(Math.min(ya, yb), ergGridHeightAt(MINX + (i + (alongX ? t * st : 0)) * STEP_X, MINZ + (j + (alongX ? 0 : t * st)) * STEP_Z));
       return t;
     }
@@ -691,8 +687,8 @@
     }
     /* THE LAND ROUND A POINT, every 21 m over the whole basin: how high it stands to the east and to the west (the dunes' own long shadows,
        world/sand_look.js), and the points of the far copy. ~40,000 of them, worked out once, a tile's worth when somebody first needs it. */
-    const FST = 3, FX = GRID_X / FST, FZ = GRID_Z / FST, FY = TILED ? new Float32Array((FX + 1) * (FZ + 1)).fill(NaN) : null, FD = TILED ? new Int8Array(FY.length) : null;
-    const FS = TILED ? new Float32Array(FY.length * 3) : null;                                   // (which way the slip face there looks, and how steep the back is)
+    const FST = 3, FX = GRID_X / FST, FZ = GRID_Z / FST, FY = new Float32Array((FX + 1) * (FZ + 1)).fill(NaN), FD = new Int8Array(FY.length);
+    const FS = new Float32Array(FY.length * 3);                                   // (which way the slip face there looks, and how steep the back is)
     function farPoint(i, j) {
       const k = j * (FX + 1) + i;
       if (FY[k] !== FY[k]) { FY[k] = ergGridHeightAt(MINX + i * FST * STEP_X, MINZ + j * FST * STEP_Z); FD[k] = brinkQ(); FS[k * 3] = NOTE.nx; FS[k * 3 + 1] = NOTE.nz; FS[k * 3 + 2] = NOTE.up; }
@@ -707,7 +703,7 @@
     const FAR_LOOK = [16, 26, 40, 60, 88, 126, 180, 256, 340];
     function horizon(x, z, y, sign) { let t = 0; for (let k = 0; k < FAR_LOOK.length; k++) { const d = FAR_LOOK[k], q = (farY(x + sign * d, z) - y) / d; if (q > t) t = q; } return t; }
     // (worked out at the points of the far copy, and straight between them: near and far tiles have the very same shadows. 1/256 of a tangent)
-    const FH = TILED ? new Uint8Array(FY.length * 2) : null, FK = TILED ? new Uint8Array(FY.length) : null;
+    const FH = new Uint8Array(FY.length * 2), FK = new Uint8Array(FY.length);
     function farHorizon(k) {
       if (FK[k]) return; FK[k] = 1; const i = k % (FX + 1), j = (k / (FX + 1)) | 0, y = farPoint(i, j); if (FD[k] === KEPT) return;
       const x = MINX + i * FST * STEP_X, z = MINZ + j * FST * STEP_Z; FH[k * 2] = Math.min(255, horizon(x, z, y, 1) * 256); FH[k * 2 + 1] = Math.min(255, horizon(x, z, y, -1) * 256);
@@ -805,13 +801,17 @@
         }, job = function () { for (const it = steps(); !it.next().done;); };
         if (streamed) CBZ.sliceAt({ minX: x0, maxX: x0 + TW, minZ: z0, maxZ: z0 + TD }, job, { name: "desert erg " + ti + "," + tj, gen: steps }); else job();
       }
-      if (streamed) farErg();
+      if (streamed) { farErg(); (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "dunes-coming", order: 40, upload: false, ready: function () { return !!(CBZ.game && CBZ.game.mode === "city"); }, make: comeStandIn }); }
     }
     /* THE DUNES ON THE HORIZON. The ground of this country is clear for kilometres and the erg streams in round the player: ridges of fifty metres rose
        out of a painted plain at the edge of the keep circle. Every tile has a far copy, every third point of the same lattice cut along the
        same brinks; it steps aside while the near one stands. It is made long before it can be told from the haze, the nearest first, a
        millisecond and a half a frame, and stays. */
     const FAR_FROM = 3400;
+    function comeStandIn() {
+      const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(9), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int16Array(12), 4, true)); g.setAttribute("aHor", new THREE.BufferAttribute(new Uint8Array(12), 4, true));
+      const m = new THREE.Mesh(g, comeMat); m.receiveShadow = true; return [m];
+    }
     function* farTile(k, far) {
       const T = ERG_TILES, nx = GSEG_X / FST, nz = GSEG_Z / FST, w1 = nx + 1, fi = (k % T) * nx, fj = ((k / T) | 0) * nz;
       const at = function (v) { return (fj + Math.floor(v / w1)) * (FX + 1) + fi + v % w1; };
@@ -825,18 +825,33 @@
       });
       if (!geo) return;
       const m = new THREE.Mesh(geo, duneMat); m.name = "saltlands-desert-far-" + k; m.receiveShadow = false; m.matrixAutoUpdate = false; m.updateMatrix();
-      m.userData.terrain = m.userData.worldSurface = m.userData.sparseTerrain = m.userData.sceneryScale = true; root.add(m); far.push({ m: m, k: k });
+      m.userData.terrain = m.userData.worldSurface = m.userData.sparseTerrain = m.userData.sceneryScale = true; root.add(m); far[k] = m;
     }
     function farErg() {
-      const T = ERG_TILES, TW = HX * 2 / T, TD = HZ * 2 / T, far = [], left = []; for (let k = 0; k < T * T; k++) left.push(k);
+      const T = ERG_TILES, TW = HX * 2 / T, TD = HZ * 2 / T, far = new Array(T * T).fill(null), left = []; for (let k = 0; k < T * T; k++) left.push(k);
       const stands = function (o) { for (; o; o = o.parent) { if (!o.visible) return false; if (o === CBZ.scene) return true; } return false; };
+      const away = function (k, P) { return Math.hypot(Math.max(0, Math.abs(P.x - MINX - (k % T + 0.5) * TW) - TW / 2), Math.max(0, Math.abs(P.z - MINZ - (((k / T) | 0) + 0.5) * TD) - TD / 2)); };
+      /* NOTHING STANDS THERE ALL AT ONCE: a tile that arrives in view, a near one over its far copy or a far one on the plain, is dissolved in over
+         seven tenths of a second, and what arrives meanwhile waits its turn. Behind the card or underfoot it just is there. -> it is whole */
+      const coming = [];
+      function whole(m, k, P) {
+        const u = m.userData;
+        if (u.came === undefined) { if (!P || CBZ.cardUp || away(k, P) < 40) u.came = 2; else { u.came = 0; m.geometry.setDrawRange(0, 0); } }
+        if (u.came === 0 && !COME.value) { u.came = 1; m.material = comeMat; m.geometry.setDrawRange(0, Infinity); coming.push(m); }
+        return u.came === 2;
+      }
       let now = null;
-      if (CBZ.onAlways) CBZ.onAlways(91.8, function () {
-        for (let i = 0; i < far.length; i++) far[i].m.visible = !stands(NEAR_ERG[far[i].k]);
-        const P = CBZ.camera && CBZ.camera.position; if (!P || !now && !left.length) return;
+      if (CBZ.onAlways) CBZ.onAlways(91.8, function (dt) {
+        const P = CBZ.camera && CBZ.camera.position;
+        if (coming.length) { COME.value += dt / 0.7; if (COME.value >= 1) { for (const m of coming) { m.material = duneMat; m.userData.came = 2; } coming.length = 0; COME.value = 0; } } else COME.value = 0;
+        for (let k = 0; k < T * T; k++) {
+          const n = NEAR_ERG[k], f = far[k], there = n && stands(n) && whole(n, k, P);
+          if (f) { f.visible = !there; if (!there) whole(f, k, P); }
+        }
+        if (!P || !now && !left.length) return;
         if (!now) {
           let best = -1, bd = FAR_FROM;
-          for (let i = 0; i < left.length; i++) { const x = MINX + (left[i] % T + 0.5) * TW, z = MINZ + (((left[i] / T) | 0) + 0.5) * TD, d = Math.hypot(Math.max(0, Math.abs(P.x - x) - TW / 2), Math.max(0, Math.abs(P.z - z) - TD / 2)); if (d < bd) { bd = d; best = i; } }
+          for (let i = 0; i < left.length; i++) { const d = away(left[i], P); if (d < bd) { bd = d; best = i; } }
           if (best < 0) return; now = farTile(left.splice(best, 1)[0], far);
         }
         const t = performance.now(); do { if (now.next().done) { now = null; break; } } while (performance.now() - t < 1.5);
@@ -851,7 +866,7 @@
        the lattice's own points, the square cut as the mesh cuts it. */
     // the erg's drawn triangles at (x, z)
     function ergLatticeAt(x, z) {
-      if (x < MINX || x > MAXX || z < MINZ || z > MAXZ || !TILED) return 0;
+      if (x < MINX || x > MAXX || z < MINZ || z > MAXZ) return 0;
       const fx = (x - MINX) / STEP_X, fz = (z - MINZ) / STEP_Z, i = Math.min(GRID_X - 1, Math.floor(fx)), j = Math.min(GRID_Z - 1, Math.floor(fz)), u = fx - i, v = fz - j;
       lattice(i, j); const a = _ly, da = _ld; lattice(i + 1, j); const b = _ly, db = _ld; lattice(i, j + 1); const c = _ly, dc = _ld; lattice(i + 1, j + 1);
       const n = square(i, j, 1, a, da, b, db, c, dc, _ly, _ld); return n ? DN.cell.on(n, u, v) : DN.cell.plain(a, b, c, _ly, u, v);
@@ -868,15 +883,13 @@
       // a metre off the smooth height they sample (the cap's crown, the
       // talus): you walked a butte 0.1-0.5 m inside the rock. Where one is
       // drawn the ground is the triangle under you.
-      if (TILED) {
-        let best = -Infinity;
-        for (let i = 0; i < MESAS.length; i++) {
-          if (!(mesaD(i, x, z) < MESA_RIM)) continue;
-          const h = butteHeightAt(i, x, z);
-          if (h > best) best = h;
-        }
-        if (best > -Infinity) return best;
+      let best = -Infinity;
+      for (let i = 0; i < MESAS.length; i++) {
+        if (!(mesaD(i, x, z) < MESA_RIM)) continue;
+        const h = butteHeightAt(i, x, z);
+        if (h > best) best = h;
       }
+      if (best > -Infinity) return best;
       const fine = desertHeightAt(x, z), wE = smooth01((dm - 1.3) / (MESA_RIM - 1.3));
       return wE <= 0 ? fine : fine + (ergLatticeAt(x, z) - fine) * wE;
     }
@@ -887,7 +900,7 @@
       groundMesh.userData.realGround = true;
       // drawn only where it has a shape (ergGeometry): the plate under it is
       // never carved, it IS the ground wherever the erg is not drawn
-      if (TILED) groundMesh.userData.sparseTerrain = true;
+      groundMesh.userData.sparseTerrain = true;
       groundMesh.name = total > 1 ? ("saltlands-desert-surface-" + mi) : "saltlands-desert-surface";
       root.add(groundMesh);
     }
@@ -1100,10 +1113,10 @@
         CBZ.sliceAt(rect, (function (k) { return function () { buildButte(k); }; })(i), { name: "desert butte " + i });
       }
     }
-    const ERG_STREAM = !!(TILED && CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CFG.DESERT_TILE_STREAM !== false);
-    if (TILED) buildErgTiles(); else dressErg(buildErgSinglePlane()[0], 0, 1);
-    if (TILED) scheduleButtes(ERG_STREAM);
-    if (TILED && CBZ.registerCityGroundHeight) {
+    const ERG_STREAM = !!(CBZ.slice && CBZ.slice.stream && CBZ.sliceAt && CFG.DESERT_TILE_STREAM !== false);
+    buildErgTiles();
+    scheduleButtes(ERG_STREAM);
+    if (CBZ.registerCityGroundHeight) {
       CBZ.registerCityGroundHeight(ergSurfaceAt, { name: "Saltlands dunes and mesas", biome: "desert" });
       CBZ.desertTerrainHeightAt = desertHeightAt;
       CBZ.desertTerrainNormalAt = desertNormalAt;
@@ -1116,70 +1129,6 @@
       // (how much of the dunes stands anywhere: feet, tracks and blown sand ask world/dunes.js)
       DN.field = duneAmountAt;
     }
-    // wind-streak patches (two tones, two merged meshes — 2 draw calls)
-    const patchDk = [], patchPale = [];
-    for (let i = 0; i < (CFG.DESERT_TERRAIN_V2 !== false ? 0 : 90); i++) {
-      const x = rr(MINX + 20, MAXX - 20), z = rr(MINZ + 20, MAXZ - 20);
-      const w = rr(10, 34), d = rr(8, 26);
-      const g = new THREE.PlaneGeometry(w, d);
-      g.rotateX(-Math.PI / 2); g.rotateY(rng() * Math.PI);
-      g.translate(x, 0.03, z);
-      (rng() < 0.5 ? patchDk : patchPale).push(g);
-    }
-    mergeAdd(patchDk, cmat(SAND_DK), { receive: true });
-    mergeAdd(patchPale, cmat(SAND_PALE), { receive: true });
-
-
-    // =====================================================================
-    //  2) DUNES — low rolling mounds you walk OVER visually (no colliders).
-    //     One merged mesh of squashed low-poly spheres (icosa, flat-tan).
-    //     A pale crest cap mesh on top for the sun-hit ridge read.
-    // =====================================================================
-    const duneGeoms = [], crestGeoms = [];
-    for (let i = 0; i < (CFG.DESERT_TERRAIN_V2 !== false ? 0 : 180); i++) {   // legacy prop dunes only
-      const x = rr(MINX + 14, MAXX - 14), z = rr(MINZ + 14, MAXZ - 14);
-      const r = rr(7, 22), h = rr(1.0, 3.0);
-      const stretch = rr(0.7, 1.3), turn = rng() * Math.PI;
-      // Dunes are terrain, but they are still real geometry with a 1-3m
-      // height. Letting one spawn under a road or building made the world
-      // look like a pile of independent props. Reserve each accepted dome so
-      // neither later dunes nor later props can stack through it.
-      const footprint = r * Math.max(1, stretch) + 4;
-      if (!openNature(x, z, footprint)) continue;
-      const g = new THREE.SphereGeometry(r, 7, 4, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      g.scale(1, h / r, stretch);
-      g.rotateY(turn);
-      g.translate(x, 0.0, z);
-      duneGeoms.push(g);
-      // a thin pale skullcap riding the crest
-      const c = new THREE.SphereGeometry(r * 0.6, 7, 3, 0, Math.PI * 2, 0, Math.PI * 0.5);
-      c.scale(1, (h * 0.9) / (r * 0.6), 0.9);
-      c.translate(x, h * 0.18, z);
-      crestGeoms.push(c);
-      // Claim the accepted terrain footprint after geometry generation so
-      // later cactus/rock passes cannot be planted halfway inside a mound.
-      if (layout) layout.reserveCircle("desert:dune:" + i, x, z, footprint);
-    }
-    mergeAdd(duneGeoms, cmat(SAND), { receive: true });
-    mergeAdd(crestGeoms, cmat(SAND_PALE), { receive: true });
-
-    // =====================================================================
-    //  3) DRY RIVERBED — a meandering darker channel of overlapping flat
-    //     lobes (cracked-mud read), ONE merged mesh. Cuts NW→SE so the
-    //     highway can later cross it for a "bridge over a dead river" beat.
-    // =====================================================================
-    const riverGeoms = [];
-    let rxz = { x: MINX + 60, z: MINZ + 40 };
-    for (let i = 0; i < (CFG.DESERT_TERRAIN_V2 !== false ? 0 : 30); i++) {
-      const g = new THREE.CircleGeometry(rr(5, 9), 8);
-      g.rotateX(-Math.PI / 2);
-      g.translate(rxz.x, 0.035, rxz.z);
-      riverGeoms.push(g);
-      rxz.x += rr(14, 22); rxz.z += rr(2, 16);
-      if (rxz.x > MAXX - 40) break;
-    }
-    mergeAdd(riverGeoms, cmat(SAND_DK), { receive: true });
-
     // Register the lightweight desert highway road record eagerly for the map
     // and traffic graph even when 3D desert details stream in lazily on mobile.
     let mainStreet = null;
@@ -1247,7 +1196,7 @@
     const rockIM = ROCKS ? new THREE.InstancedMesh(rockGeo, cmat(ROCK_GREY), boulders.length) : null;
     if (rockIM) { rockIM.castShadow = true; rockIM.receiveShadow = true; }
     boulders.forEach((b, i) => {
-      dummy.position.set(b.x, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(b.x, b.z) : 0) + b.s * 0.4, b.z);
+      dummy.position.set(b.x, desertHeightAt(b.x, b.z) + b.s * 0.4, b.z);
       dummy.scale.set(b.s, b.s * rr(0.6, 0.9), b.s * rr(0.8, 1.2));
       dummy.rotation.set(rng() * Math.PI, rng() * Math.PI, rng() * Math.PI);
       if (!rockIM) return;                          // rng consumed, geometry skipped
@@ -1302,8 +1251,8 @@
       CBZ.scatterRocks(root, {
         count: 22,
         pick: pickTownOutskirt,
-        heightAt: CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt : function () { return 0; },
-        normalAt: CFG.DESERT_TERRAIN_V2 !== false ? desertNormalAt : function (x, z, out) { return out.set(0, 1, 0); },
+        heightAt: desertHeightAt,
+        normalAt: desertNormalAt,
         repeatAngleDeg: 38,
         minSize: 0.6, maxSize: 1.8,                  // desert-scale clusters — smaller than mountain boulders
         baseRadius: 1, detail: 0,                    // cheaper/lower-poly than the mountain rock (desert reads small anyway)
@@ -1328,7 +1277,7 @@
       // Keep the instance count/rng stream stable, but hide any candidate that
       // lands on a shared protected footprint or one of the solid natural
       // claims above. This clears roads and landmark yards as well as town lots.
-      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(sx, sz) : 0) + 0.3, sz);
+      dummy.position.set(sx, (inTown(sx, sz) || inHollow(sx, sz) || !openNature(sx, sz, s * 0.7)) ? -50 : desertHeightAt(sx, sz) + 0.3, sz);
       dummy.scale.set(s, s * 0.7, s); dummy.rotation.set(0, rot, 0);
       dummy.updateMatrix(); scrubIM.setMatrixAt(i, dummy.matrix);
     }
@@ -1340,7 +1289,7 @@
     for (let i = 0; i < 24 * SCAT; i++) {
       const tx = rr(MINX + 10, MAXX - 10), tz = rr(MINZ + 10, MAXZ - 10);
       const s = rr(0.6, 1.1); const rx = rng() * Math.PI, ry = rng() * Math.PI, rz = rng() * Math.PI;   // draw rng FIRST
-      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0) + 0.6, tz);
+      dummy.position.set(tx, (inTown(tx, tz) || !openNature(tx, tz, s * 0.8)) ? -50 : desertHeightAt(tx, tz) + 0.6, tz);
       dummy.scale.set(s, s, s); dummy.rotation.set(rx, ry, rz);
       dummy.updateMatrix(); tumbleIM.setMatrixAt(i, dummy.matrix);
     }
@@ -1361,20 +1310,20 @@
     carcasses.forEach(c => {
       for (let r = 0; r < 7 && bi < 30; r++) {           // a curved row of ribs
         const bx = c.x + r * 0.4 - 1.4, bz = c.z + Math.sin(r) * 0.2;
-        dummy.position.set(bx, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(bx, bz) : 0) + 0.1, bz);
+        dummy.position.set(bx, desertHeightAt(bx, bz) + 0.1, bz);
         dummy.scale.set(1, rr(0.8, 1.4), 1);
         dummy.rotation.set(0, 0, 1.1 + Math.sin(r) * 0.15);
         dummy.updateMatrix(); boneIM.setMatrixAt(bi++, dummy.matrix);
       }
       if (bi < 30) {                                       // a long spine bone
-        dummy.position.set(c.x - 2.2, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(c.x - 2.2, c.z) : 0) + 0.1, c.z); dummy.scale.set(1.2, 2.4, 1.2);
+        dummy.position.set(c.x - 2.2, desertHeightAt(c.x - 2.2, c.z) + 0.1, c.z); dummy.scale.set(1.2, 2.4, 1.2);
         dummy.rotation.set(0, 0, Math.PI / 2); dummy.updateMatrix();
         boneIM.setMatrixAt(bi++, dummy.matrix);
       }
     });
     for (; bi < 30; bi++) {                                // a few lone scattered bones
       const bx = rr(MINX + 20, MAXX - 20), bz = rr(MINZ + 20, MAXZ - 20);
-      dummy.position.set(bx, (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(bx, bz) : 0) + 0.08, bz);
+      dummy.position.set(bx, desertHeightAt(bx, bz) + 0.08, bz);
       dummy.scale.set(1, rr(0.5, 1.0), 1); dummy.rotation.set(0, rng() * Math.PI, Math.PI / 2);
       dummy.updateMatrix(); boneIM.setMatrixAt(bi, dummy.matrix);
     }
@@ -1460,6 +1409,7 @@
           plane(mxr + 12, (edgeZ + (edgeZ + 10.5)) / 2, 9, 10.5, 0.045),
         ];
         mergeAdd(apronGeoms, apronMat, { cast: false, receive: true });
+        if (CBZ.registerDrawnGround) CBZ.registerDrawnGround([[gx, 16, 2.7], [gx + 26, 12, 5.8], [mxr - 12, 9, 10.5], [mxr + 12, 9, 10.5]].map(function (q) { return { x0: q[0] - q[1] / 2, x1: q[0] + q[1] / 2, z0: edgeZ, z1: edgeZ + q[2], y: 0.045 }; }), { name: "saltlands aprons" });
       }
       const OK = CBZ.outskirts && CBZ.outskirts.motel && CBZ.airfieldParts;
       let motelRec = null;
@@ -1506,7 +1456,7 @@
       // behind the off-by-default scatter flag, and was three sticks).
       let mineRec = null;
       if (CBZ.outskirts && CBZ.outskirts.mineHead && CBZ.airfieldParts) {
-        try { mineRec = CBZ.outskirts.mineHead({ root: root, x: ox, y: CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(ox, oz) : 0, z: oz, ry: 0 }); }
+        try { mineRec = CBZ.outskirts.mineHead({ root: root, x: ox, y: desertHeightAt(ox, oz), z: oz, ry: 0 }); }
         catch (e) { console.error("[desert mine]", e); mineRec = null; }
       }
       if (mineRec && CBZ.metroBuiltEvict) CBZ.metroBuiltEvict(ox + 6, oz, 32, 14);
@@ -1525,7 +1475,7 @@
         for (let i = 0; i < pa.count; i++) {
           const wx = ox + pa.getX(i);
           const wz = (tz0 + tz1) / 2 + pa.getZ(i);
-          const gy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(wx, wz) : 0;
+          const gy = desertHeightAt(wx, wz);
           pa.setXYZ(i, wx, gy + 0.08, wz);
         }
         pa.needsUpdate = true; trkGeo.computeVertexNormals(); trkGeo.computeBoundingSphere();
@@ -1533,7 +1483,7 @@
         trkMat.polygonOffset = true; trkMat.polygonOffsetFactor = -2; trkMat.polygonOffsetUnits = -2;
         const trkMesh = new THREE.Mesh(trkGeo, trkMat);
         trkMesh.name = "desert-mine-track";
-        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return (CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(x, z) : 0) + 0.08; }, { name: "mine track", minX: ox - 2.75, maxX: ox + 2.75, minZ: tz0, maxZ: tz1 });
+        if (CBZ.registerCityGroundHeight) CBZ.registerCityGroundHeight(function (x, z) { return desertHeightAt(x, z) + 0.08; }, { name: "mine track", minX: ox - 2.75, maxX: ox + 2.75, minZ: tz0, maxZ: tz1 });
         trkMesh.receiveShadow = true;
         root.add(trkMesh);
         if (city && city.roads) {
@@ -1558,7 +1508,7 @@
       // (world/ladderkit.js; systems/climb.js climbs it). It was a solid 4 m
       // block from the ground to the roof with no way up.
       const tx = ox + 26, tz = oz - 12;
-      const tgy = CFG.DESERT_TERRAIN_V2 !== false ? desertHeightAt(tx, tz) : 0;
+      const tgy = desertHeightAt(tx, tz);
       mergeAdd([
         (function () { const g = new THREE.CylinderGeometry(2.6, 2.6, 3.2, 10); g.translate(tx, tgy + 8.6, tz); return g; })(),
         (function () { const g = new THREE.ConeGeometry(2.8, 1.4, 10); g.translate(tx, tgy + 10.9, tz); return g; })(),

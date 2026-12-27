@@ -15,7 +15,6 @@
                                       HEIGHT of a ridge and not onto the finished ground: a dune that is pressed flat has no slip face
                                       o: { d, c, lee, nx, nz, wx, wz, big } where the nearest brink is (below)
      dunes.at(x,z)                    { d, c, lee, firm } of the world one is in, or null off the sand. One record, used again
-     dunes.brinks(x,z,r,out,max)      points on the great crests near by, [x, z, height, ...]
      dunes.smoke(dt)                  sand blown off the brinks near by in a high wind
      dunes.field(x,z,o)               set by the world: o.big, o.small at a place                                                     */
 (function (C) {
@@ -29,7 +28,7 @@
     return (h1(p + j, s) * (1 - a) + h1(q + j, s) * a) * (1 - b) + (h1(p + j + 1, s) * (1 - a) + h1(q + j + 1, s) * a) * b; };
 
   const TS = 0.632;                                    // tan 32.3: the slip face
-  const WIND = { x: 0.9397, z: 0.3420 }, SW = { x: 0.9848, z: 0.1737 };   // (each one long to a millionth: brinks() goes there and back, three kilometres out)
+  const WIND = { x: 0.9397, z: 0.3420 }, SW = { x: 0.9848, z: 0.1737 };   // (each one long to a millionth: the smoke's search goes there and back, three kilometres out)
   /* L: from ridge to ridge, H: how high, wm, am: how long and how far the crest swings, wh: how long till its height changes,
      wf: how many times its height the back is long, s: which throw of the dice */
   const BIG = { L: 390, H: 50, wm: 640, am: 150, wh: 460, s: 11, wf: 7.0, w: WIND };
@@ -104,19 +103,6 @@
     if (!D.field) return null; D.field(x, z, F); if (!(F.big > 0.02 || F.small > 0.02)) return null;
     height(x, z, F.big, F.small, W); R.d = W.d; R.c = W.c; R.lee = W.lee; R.firm = W.lee ? 0 : 1 - 0.5 * sm(3, 0, abs(W.d)); return R;
   }
-  function brinks(x, z, r, out, most) {
-    if (!D.field) return 0;
-    const u = x * WIND.x + z * WIND.z, v = -x * WIND.z + z * WIND.x, { L, H, wm, am, wh, s } = BIG; let n = 0;
-    for (let k = floor((u - r) / L) - 1; k <= floor((u + r) / L) + 1 && n < most; k++) for (let j = Math.ceil((v - r) / 9); j * 9 < v + r && n < most; j++) {
-      const q = j * 9, s1 = s + k * 7, o1 = h1(k, s + 1) * 50, U = k * L + (h1(k, s + 3) - 0.5) * 0.4 * L + (n1(q / wm + o1, s1) - 0.5) * 2 * am + (n1(q / (wm * 0.37) + o1, s1 + 1) - 0.5) * 0.36 * am;
-      if ((U - u) * (U - u) + (q - v) * (q - v) > r * r) continue;
-      const X = U * WIND.x - q * WIND.z, Z = U * WIND.z + q * WIND.x; D.field(X, Z, F);
-      const hh = F.big * H * (0.4 + 0.8 * n1(q / wh + o1, s1 + 2)) * sm(0.16, 0.40, n1(q / (wh * 1.7) + o1, s1 + 3)); if (hh < 4) continue;
-      height(X, Z, F.big, 0, W); if (abs(W.d) > 1.5) continue;                               // (another one has gone over it)
-      out[n * 3] = X; out[n * 3 + 1] = Z; out[n * 3 + 2] = hh; n++;
-    }
-    return n;
-  }
   /* A SQUARE OF A MESH, CUT ALONG THE BRINK. Wherever one goes through a side of a square a point is set there, at the crest's own height, and the
      square is cut from the one to the other: the crest is an edge of the mesh and no saw, from any side. Both worlds' meshes are cut by this and both
      worlds' feet stand on it (frontier/world.js, city/biome_desert.js).
@@ -157,17 +143,37 @@
     const nx = o.nx, nz = o.nz, l = max(-0.5, min(0.5, -G.x * nz + G.z * nx)), up = slip ? -sqrt(TS * TS - l * l) : o.up;
     G.x += (up * nx - l * nz - G.x) * w; G.z += (up * nz + l * nx - G.z) * w; return G;
   }
-  const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, at, brinks, cell, slope, G, field: null };
+  const D = C.dunes = { WIND, SMALL_WIND: SW, TS, height, at, cell, slope, G, field: null };
 
   /* A CREST SMOKES. In a wind of seven metres a second and more that comes over the backs (within sixty degrees of the wind that made them) a thin sheet of
      sand leaves the brinks near by and falls down the lee. At most five puffs a second, of the game's one particle engine; nothing is made for one. */
   const NEAR = 120, PTS = new Float32Array(3 * 40), PUFF = { x: 0, y: 0, z: 0, n: 1, r: 0.9, rUp: 0.2, vx: 0, vy: 0, vz: 0, vr: 0.5, life: 2.2, lifeR: 0.7, size: 0.7, grow: 4.5, color: 0xdcc096, op: 0.1, drag: 0.35, buoy: -0.25, turb: 0.5, ground: 0 };
-  let pn = 0, px = 1e9, pz = 1e9, wait = 0, turn = 0;
+  let pn = 0, wait = 0, turn = 0;
+  /* THE GREAT CRESTS NEAR BY, looked for a little at a time: every nine metres along each ridge, what the ridge's own line says of its height first,
+     and the land (how much dune there is here: roads, roofs, the edge of the sand) of no more than six points a turn. */
+  const LOOK = { x: 1e9, z: 1e9, k: 0, j: 0, n: 0, going: false }, NEXT = new Float32Array(PTS.length);
+  function look() {
+    const u = LOOK.x * WIND.x + LOOK.z * WIND.z, v = -LOOK.x * WIND.z + LOOK.z * WIND.x, { L, H, wm, am, wh, s } = BIG, kE = floor((u + NEAR) / L) + 1, j0 = Math.ceil((v - NEAR) / 9);
+    for (let asks = 0; LOOK.k <= kE && LOOK.n < 40; LOOK.k++, LOOK.j = j0) for (; LOOK.j * 9 < v + NEAR && LOOK.n < 40; LOOK.j++) {
+      const k = LOOK.k, q = LOOK.j * 9, s1 = s + k * 7, o1 = h1(k, s + 1) * 50, U = k * L + (h1(k, s + 3) - 0.5) * 0.4 * L + (n1(q / wm + o1, s1) - 0.5) * 2 * am + (n1(q / (wm * 0.37) + o1, s1 + 1) - 0.5) * 0.36 * am;
+      if ((U - u) * (U - u) + (q - v) * (q - v) > NEAR * NEAR) continue;
+      const full = H * (0.4 + 0.8 * n1(q / wh + o1, s1 + 2)) * sm(0.16, 0.40, n1(q / (wh * 1.7) + o1, s1 + 3)); if (full < 4) continue;
+      if (++asks > 6) return;
+      const X = U * WIND.x - q * WIND.z, Z = U * WIND.z + q * WIND.x; D.field(X, Z, F); if (F.big * full < 4) continue;
+      height(X, Z, F.big, 0, W); if (abs(W.d) > 1.5) continue;                               // (another one has gone over it)
+      const o = LOOK.n++ * 3; NEXT[o] = X; NEXT[o + 1] = Z; NEXT[o + 2] = F.big * full;
+    }
+    LOOK.going = false; pn = LOOK.n; PTS.set(NEXT);
+  }
   D.smoke = (dt) => {                                  // (every frame: city/biome_desert.js, this file is read before the clock is)
     const P = D.field && C.gpuParticles && C.gpuParticles.on !== undefined && C.camera && C.camera.position; if (!P || (wait -= dt) > 0) return; wait = 0.2;
     const w = C.weatherWind && C.weatherWind(); if (!w || !(w.speed > 7)) return;
     const l = Math.hypot(w.x, w.z) || 1; if ((w.x * WIND.x + w.z * WIND.z) / l < 0.5) return;
-    if (Math.hypot(P.x - px, P.z - pz) > 25) { px = P.x; pz = P.z; pn = brinks(px, pz, NEAR, PTS, 40); }
+    if (LOOK.going) look();
+    else if (Math.hypot(P.x - LOOK.x, P.z - LOOK.z) > 25 && !(C.floorAt && P.y > +C.floorAt(P.x, P.z) + 60)) {
+      LOOK.x = P.x; LOOK.z = P.z; LOOK.n = 0; LOOK.going = true;
+      LOOK.k = floor((P.x * WIND.x + P.z * WIND.z - NEAR) / BIG.L) - 1; LOOK.j = Math.ceil((-P.x * WIND.z + P.z * WIND.x - NEAR) / 9);
+    }
     if (!pn) return;
     const q = floor(h1(++turn, 77) * pn) * 3, x = PTS[q] + (h1(turn, 78) - 0.5) * 3, z = PTS[q + 1] + (h1(turn, 79) - 0.5) * 3, y = C.floorAt ? +C.floorAt(PTS[q], PTS[q + 1]) : NaN; if (y !== y || y > P.y + 60) return;
     const v = min(16, w.speed) * 0.7 / l;
