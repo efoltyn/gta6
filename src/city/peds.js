@@ -3211,7 +3211,7 @@
       _wf.style = t === "tourist" ? "amble" : null;
       WS.know(ch, _wf); ch._wsWho = ped;
     }
-    return Math.min(b, WS.pace(ch) * (ped.child ? 1 : 0.55 + 0.225 * b));
+    return WS.stroll(ch, b);
   }
   CBZ.cityStroll = strollOf;
   // the pace a record walks at: only a body that was walking an errand

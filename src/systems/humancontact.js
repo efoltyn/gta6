@@ -75,7 +75,7 @@
                               source,mode)
      gap(A, B)                how near these two are when they touch
    CBZ.humanContact: resolve(list, dt, opts), react, knockdown, inventoryOf,
-     reactionLevel, resolveAmbientPlayer, stats
+     reactionLevel, stats
 ============================================================ */
 (function () {
   "use strict";
@@ -819,6 +819,7 @@
       if (CBZ.provokeGang && a.gang >= 0) CBZ.provokeGang(a, 4 + nerve * 4);
     } else if (nerve >= 0.35) {
       a.aiState = "flee"; a.fleeT = Math.max(a.fleeT || 0, 1.8 + severity * 2);
+      if (a._crowd && a._id >= 0 && CBZ.ambient) CBZ.ambient.panic[a._id] = Math.max(CBZ.ambient.panic[a._id], 0.5);
     }
   }
 
@@ -874,7 +875,7 @@
      THE PAIR
      ============================================================ */
   function fightingYou(a) {
-    return !!(a && !isPlayer(a) && ((a.huntPlayer || 0) > 0 || (a.char && a.char.fightStance)));
+    return !!(a && !isPlayer(a) && ((a.huntPlayer || 0) > 0 || (a.char && a.char.fightStance && !a._work)));
   }
   /* HANDS ON EACH OTHER. The man being held, carried, dragged or walked is
      placed by the verb that holds him: he is not a collider (the verb puts
@@ -2810,60 +2811,6 @@
   }
 
   /* ============================================================
-     THE PRISON'S TYPED-ARRAY CROWD vs YOU (entities/crowd.js calls this per
-     agent): the same pair model on the struct of arrays.
-     ============================================================ */
-  const crowdA = { _p: true, isPlayer: true, pos: null, r: 0.55 };
-  function resolveAmbientPlayer(S, id, dt) {
-    const P = CBZ.player;
-    if (!S || S.dead[id] || S.downT[id] > 0 || P.dead || P._traversal) return;
-    const dx = S.posX[id] - P.pos.x, dz = S.posZ[id] - P.pos.z;
-    const d2 = dx * dx + dz * dz;
-    if (d2 > 1) return;
-    const d = Math.sqrt(d2) || 1, nx = d2 > 1e-8 ? dx / d : 1, nz = d2 > 1e-8 ? dz / d : 0;
-    crowdA.pos = P.pos;
-    const min = halfOf(crowdA, nx, nz) + 0.23;
-    if (d >= min) return;
-    const overlap = min - Math.min(d, min);
-    if (S.contactCD[id] <= 0) {
-      const vBx = S.velX[id] || 0, vBz = S.velZ[id] || 0;
-      const vc = (PV.x - vBx) * nx + (PV.z - vBz) * nz;
-      if (vc > V_CLOSE_MIN) {
-        const hd = S.heading ? S.heading[id] : 0;
-        _q.mA = massOf(crowdA); _q.mB = 74;
-        _q.vAx = PV.x; _q.vAz = PV.z; _q.vBx = vBx; _q.vBz = vBz; _q.nx = nx; _q.nz = nz;
-        facingOf(crowdA, _fa);
-        _q.fAx = _fa.x; _q.fAz = _fa.z; _q.fBx = Math.sin(hd || 0); _q.fBz = Math.cos(hd || 0);
-        _q.stabA = stability(crowdA, "A", Math.hypot(PV.x, PV.z)); _q.stabB = 1;
-        _q.rollA = rng(); _q.rollB = rng();
-        solve(_q, _o);
-        S.contactCD[id] = PAIR_CD;
-        const tB = _o.tierB;
-        if (tB >= SHOVE) {
-          S.velX[id] += nx * _o.dvB * (tB >= STUMBLE ? 1.4 : 1); S.velZ[id] += nz * _o.dvB * (tB >= STUMBLE ? 1.4 : 1);
-          S.posX[id] += nx * (overlap + 0.08 * _o.dvB); S.posZ[id] += nz * (overlap + 0.08 * _o.dvB);
-          if (tB === DOWN) { S.downT[id] = 2.2 + Math.random() * 0.8; downs++; }
-          S.grudge[id] = Math.min(255, (S.grudge[id] + (tB === DOWN ? 36 : 14) + (S.reactivity[id] / 255) * (tB === DOWN ? 84 : 40)) | 0);
-          S.panic[id] = Math.max(S.panic[id], tB === DOWN ? 0.9 : 0.35);
-          hardHits++;
-        }
-        if (_o.tierA > NONE) { _ev.mode = CBZ.game.mode; _ev.nx = -nx; _ev.nz = -nz; _ev.dv = _o.dvA; _ev.e = _o.eA; _ev.spin = _o.spinA; _ev.vt = 0; _ev.did = true; _ev.source = null; applyPlayer(_o.tierA, _ev, _ev.mode); _ev.did = false; }
-        if (_o.tierB > NONE || _o.tierA > NONE) impacts++;
-      }
-    }
-    // positional: you give most of it, he is planted
-    const mv = Math.sqrt(dx * dx + dz * dz) < min ? min - Math.sqrt(dx * dx + dz * dz) : 0;
-    if (mv > 0) {
-      // (the player's give goes through the one mover: never into a wall)
-      if (CBZ.bodyMove) CBZ.bodyMove(P, -nx * mv * 0.75, 0, -nz * mv * 0.75, null);
-      else { P.pos.x -= nx * mv * 0.75; P.pos.z -= nz * mv * 0.75; }
-      S.posX[id] += nx * mv * 0.25; S.posZ[id] += nz * mv * 0.25;
-      P.speed = Math.min(P.speed || 0, 1.5);
-      blocks++;
-    }
-  }
-
-  /* ============================================================
      THE CITY PASS (after pedestrians, police and cars), with the remote
      players of a multiplayer session in it
      ============================================================ */
@@ -3007,7 +2954,6 @@
     knockdown,
     inventoryOf,
     reactionLevel,
-    resolveAmbientPlayer,
     stepKicks,
     stats() { return { hardHits, blocks, impacts, downs, crossings, stepOvers }; },
   };

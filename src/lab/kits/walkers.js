@@ -16,6 +16,8 @@
                    gostop    three people start, walk, stop, turn about
                    stairs    up a flight and down the other side, and a ramp
                    stand     ten people stand about
+                   yard      what men with nothing to do do with their bodies: knee
+                             bends, boxing the air, stretching (entities/npclife.js)
                    gesture   one of each thing entities/jostle.js does to a body
                              (say=1 sorry, 2 what, 3 hand to the shoulder: all nine)
                    rows      `n` people of the instanced crowd (entities/crowdgpu.js)
@@ -30,8 +32,8 @@ CBZ.lab.kit("walkers", {
   files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/moves.js", "src/entities/moves_posture.js", "src/entities/poses.js",
     "src/systems/fphands.js", "src/entities/heritage.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/humancontact.js", "src/systems/verbs.js", "src/systems/verbs_strike.js", "src/entities/meleeposes.js", "src/systems/bodyfall.js",
-    "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js", "src/entities/crowdgpu.js"],
-  symbols: ["crowdGPU", "human", "animChar", "moves", "humanContact", "jostle", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
+    "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js", "src/entities/crowdgpu.js", "src/entities/npclife.js"],
+  symbols: ["crowdGPU", "human", "animChar", "moves", "humanContact", "jostle", "npcLife", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
   params: { scene: "parade", n: 26, seed: 1 },
   duration: 6,
   setup: function (W, P) {
@@ -102,7 +104,7 @@ CBZ.lab.kit("walkers", {
         for (let k = 0; k < all.length; k++) { const o = all[k]; if (o === a || o.dead) continue; const x = o.pos.x - p.x, z = o.pos.z - p.z; if (x * x + z * z < 64) nbr.push(o); }
         if (youIn && a.minds !== false) { const x = CBZ.player.pos.x - p.x, z = CBZ.player.pos.z - p.z; if (x * x + z * z < 64) nbr.push(CBZ.player); }
         nbr.sort(function (u, v) { return Math.hypot(u.pos.x - p.x, u.pos.z - p.z) - Math.hypot(v.pos.x - p.x, v.pos.z - p.z); });
-        if (nbr.length > 8) nbr.length = 8;
+        if (nbr.length > 12) nbr.length = 12;
         mo.nbrN = a.want > 0 ? nbr.length : 0; mo.speed = a.want; mo.leg = !!a.leg;
         mo.face = a.want > 0 ? null : a.face != null ? a.face : null;
         const m = M.motor(a);
@@ -135,6 +137,8 @@ CBZ.lab.kit("walkers", {
       const i = +P.who || 0, a = person(cast[i % cast.length], 0, 0, YAW, { leg: true }); go(a, 1000, 0, pace(i));
     } else if (S === "stand") {
       cast.forEach(function (c, i) { const a = person(c, (i - (cast.length - 1) / 2) * 1.1, 0, (i % 3 - 1) * 0.4); a.group.position.z = (i % 2) * 0.5; });
+    } else if (S === "yard") {
+      [0, 1, 2, 5, 14, 3].forEach(function (seed, i) { person(cast[[0, 4, 3, 6, 8, 2][i] % cast.length], (i - 2.5) * 1.5, 0, 0.25, { plan: function (a, dt) { CBZ.npcLife.work(a, seed, dt); } }); });
     } else if (S === "street") {
       const n = +P.n || 26, half = 2.2, len = 26;
       for (let i = 0; i < n; i++) {

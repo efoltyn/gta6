@@ -690,7 +690,7 @@
      clock says you plainly cannot get there, which is what stops a body
      walking into a rock for the rest of the match). */
   function committed(b) {
-    if (b.pause < -45) return false;                 // gave up: it cannot get there
+    if (b.pause < -75) return false;                 // gave up: it cannot get there
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     return dx * dx + dz * dz >= 1;                   // still on its way
   }
@@ -1397,7 +1397,7 @@
           const wl = ring.wl != null ? ring.wl : ring.r1;
           const dry = Math.max(0.5, wl - 0.5 - ring.r0);
           const wet = Math.max(0.5, ring.r1 - wl + 0.5);
-          const swimU = b.wet ? 0.95 : 0.995;     // see above: wet bodies swim
+          const swimU = b.wet ? 0.925 : 0.9925;     // see above: wet bodies swim
           /* THE BEARING IS RELATIVE TO THE BODY, NOT TO THE ISLAND, and this is
              the other half of the arrival fix below.
 
@@ -1483,7 +1483,8 @@
     // outside the closing zone or under a strike marker SPRINTS (~2.15×). A
     // body with a shark behind it is at the top of that scale by definition.
     const running = b.state === "flee" || b.state === "panic";
-    const spd = running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed);
+    const spd = running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : b.state === "move" ? b.baseSpeed * 1.25
+      : CBZ.walkStyle && b.char ? CBZ.walkStyle.stroll(b.char, b.baseSpeed) : b.baseSpeed;      // nowhere to be: his own walk (entities/gait.js)
     if (botTraverse(b, dt, spd)) { MV.reset(m, b.pos); return; }
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     const dist = Math.hypot(dx, dz);

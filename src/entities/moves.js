@@ -173,7 +173,7 @@
       if (d2 > SEE * SEE || d2 < 1e-6) continue;
       const d = Math.sqrt(d2), ahead = rx * hx + rz * hz, R = radius + ((om && om.radius) || radius);
       let ovx = om ? om.vx : 0, ovz = om ? om.vz : 0;
-      if (!om && o.vel) { ovx = o.vel.x || 0; ovz = o.vel.z || 0; }
+      if (!om) { if (o.vel) { ovx = o.vel.x || 0; ovz = o.vel.z || 0; } else if (o._velX || o._velZ) { ovx = o._velX || 0; ovz = o._velZ || 0; } }     // (you: systems/physics.js)
       if (d < 2) tight++;
       if (d < R + 0.06) { const k = (R + 0.06 - d) / R * 2.4; _av.x -= rx / d * k; _av.z -= rz / d * k; }
       // (whoever is behind his shoulder is that one's business)

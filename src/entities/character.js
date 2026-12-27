@@ -6263,7 +6263,7 @@
     this.handCarry = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
-    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = undefined;
+    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = this._sqK = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
@@ -9556,7 +9556,7 @@
     const way = 1 - 2 * A.back, om = GB ? GB.w / 14 : 0;            // (backing up the swing is the other way)
     A.sweep = sinP * way;
     A.swA = way * (sinP * (0.99 + 0.15 * om) + cosP * (0.99 * om - 0.15)); A.swE = way * (sinP * (0.85 + 0.52 * om) + cosP * (0.85 * om - 0.52));
-    A.amp = Math.min(0.42, 0.02 + 0.27 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
+    A.amp = Math.min(0.44, 0.02 + 0.30 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
     A.load = GT && GT.loadK ? GT.loadK(ch) : 0;
     return A;
   }
@@ -9565,7 +9565,7 @@
     const held = A.load > 0 ? A.load * (ch.loadSide ? ch.loadSide === sd ? 1 : -0.7 : 0) : 0, still = held > 0 ? 1 - 0.9 * Math.min(1, held * 2.5) : 1;
     const own = (sd > 0 ? GA.armL == null ? 1 : GA.armL : GA.armR == null ? 1 : GA.armR) * still;
     const sweep = A.sweep * sd, amp = (sweep < 0 ? 0.58 + 0.20 * A.sprint : 0.50 + 0.18 * A.sprint) * wRun * GA.armAmp * A.dir;
-    const raw = sweep * amp * still + (sd * A.swA * A.amp + 0.13 * A.pace * A.walk) * own;
+    const raw = sweep * amp * still + (sd * A.swA * A.amp + 0.18 * A.pace * A.walk) * own;
     const gd = GA.guard || 0, br = Math.sin(ch.breath * 1.9 + (sd > 0 ? 0 : 0.7)), fore = Math.max(0, -raw), aft = Math.max(0, raw);
     const pitch = -0.04 - ((ch.stoop || 0) + (GA.bend > 0 ? GA.bend * A.walk : 0)) * 0.85 * (1 - cb) - 0.18 * cb - 0.10 * A.lat * mv - 0.08 * A.back * mv;
     const x = (pitch + raw * mv + (1 - mv) * br * 0.013) * (1 - gd) - gd * 0.55;
@@ -10971,7 +10971,7 @@
     // (not while he is getting on or sitting on a downed man: the player's
     // crouch flag is only there to bring the eye down, and the crouch pose
     // dropped his hips another 27 cm THROUGH the man he was kneeling on)
-    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch) ? 1 : 0, 12, dt);
+    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch === true) ? 1 : _pc && _pc.crouch ? _pc.crouch(ch) : 0, 12, dt);
     const cb = ch._cb;
     const hipAmp = (0.30 + 0.26 * norm + 0.16 * run2) * (1 - 0.35 * cb) * GA.hipAmp;
     const swing = sinP * hipAmp;

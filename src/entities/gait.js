@@ -1835,6 +1835,9 @@
        CBZ.walkStyle.know(ch, { age, tough, tired, posh, hurry, drunk, soldier, style, seed })
                                  what somebody who knows him can say (0..1, years, a name)
        CBZ.walkStyle.pace(ch)    the speed he walks at when nobody hurries him, m/s
+       CBZ.walkStyle.stroll(ch, v)   the same for a game that has a speed of its own for him:
+                                 v says how brisk he is among its people, never more than v
+     With it comes how he stands (ch.standWay, entities/poses.js), if nobody has dealt that.
      Nobody has to say anything: a body nobody introduced is read off its build, its
      shoes and its years when it takes its first step.
      step armAmp sway yaw hipYaw toes clear bounce multiply the build's own; the rest are
@@ -1875,8 +1878,12 @@
     return R;
   }
   // (nobody's is worse than his body: a lone player is an ordinary walker, whatever the dice say)
+  function yearsOf(ch, f) {
+    const L = ch.look || NOTHING, h = L.hair | 0, a = h >> 16 & 255, b = h & 255;
+    return f.age || L.age || ch.ageYears || (a > 125 && b > 105 && a - b < 45 ? 61 : 0);      // (grey hair, when nobody says)
+  }
   function likeOf(ch, f, r) {
-    const L = ch.look || {}, age = f.age || L.age || 0, ph = ch.physique || L.physique, shoe = ch._fw && ch._fw.style;
+    const L = ch.look || {}, age = yearsOf(ch, f), ph = ch.physique || L.physique, shoe = ch._fw && ch._fw.style;
     if (f.style && WALKS_LIKE[f.style]) return f.style;
     if (f.drunk > 0.5) return "drunk";
     if (age >= 70) return "old";
@@ -1902,6 +1909,11 @@
     if (ch === CBZ.playerChar) ch._wsR = 0.2;
     else if (ch._wsR == null || f.seed != null) { const h = Math.sin((f.seed != null ? f.seed : ++_met) * 12.9898 + (ch.skinTone || 0) * 1e-5) * 43758.5453; ch._wsR = h - Math.floor(h); }
     const r = ch._wsR;
+    if (ch.standWay === undefined && CBZ.stands) {
+      const L = ch.look || NOTHING, d = Math.sin(r * 917.3) * 43758.5453;
+      ch.standWay = ch === CBZ.playerChar ? "you" : f.soldier > 0.5 ? "easy" : CBZ.stands.wayOf(d - Math.floor(d), { kid: ch.child, age: yearsOf(ch, f), f: L.build === "f", hot: f.tough || 0, broke: f.tired > 0.5 });
+      if (!ch.standSide) ch.standSide = r < 0.62 ? -1 : 1;
+    }
     if (ch.child) { ch._ws = "child"; return ch.gait; }                     // (a child's walk is its years': the build has it)
     ch._ws = likeOf(ch, f, r);
     return (ch.gait = walkLike(base, ch._ws, ch === CBZ.playerChar ? 1 : Math.floor(r * 97) % 3));
@@ -1912,7 +1924,8 @@
     const g = ch.gait || WALK0, G = geo(ch);
     return (g.pace || 1.36) * loadMul(ch) * (ch.child && G ? Math.max(0.45, Math.sqrt(G.Lw / 0.89)) * 0.95 : 1) * (0.95 + 0.1 * (ch._wsR || 0.5));
   }
-  CBZ.walkStyle = { know, pace, loadMul, list: WALKS_LIKE };
+  function stroll(ch, v) { return Math.min(v, pace(ch) * (ch.child ? 1 : 0.55 + 0.225 * v)); }
+  CBZ.walkStyle = { know, pace, stroll, loadMul, list: WALKS_LIKE };
 
   /* ---- ONE WALK, MANY WALKERS: CBZ.gait.share(ch, speed, dt, small) --------
      A hundred people in the picture were a hundred walks worked out from
