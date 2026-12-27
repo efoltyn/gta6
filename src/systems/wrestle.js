@@ -364,6 +364,7 @@
     return !!S && S === b._verbS;
   };
   // somebody (or something he is doing to somebody) has his feet: his own steering is off
+  V.holdOf = function (a) { return (pins.length && pinOf(a)) || (hauls.length && haulOf(a)) || null; };      // (the pin or the haul he is in, either end of it)
   V.engaged = function (a) { return !!(a._gnpOn || a._verbS || (ties.length && tieOf(a)) || (pins.length && pinOf(a)) || (hauls.length && haulOf(a))); };
   if (CBZ.onUpdate) CBZ.onUpdate(85.5, update);
 })();
