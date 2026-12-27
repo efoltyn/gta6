@@ -643,6 +643,8 @@
     "    float bl = step( 0.6, mfH( vec3( cellH * 91.0, seed, 5.0 ) ) ) * ( 1.0 - blur );",
     // (three in ten look into a dark room)
     "    float dk = mix( 1.0 - 0.5 * step( 0.7, mfH( vec3( cellH * 33.0, seed, 2.0 ) ) ), 0.85, blur );",
+    // (a wall of glass from slab to slab is looked through, not at: the floors behind it are in their own shade)
+    "    dk *= 1.0 - 0.56 * step( 0.85, vMfG.r );",
     "    col = mix( col, ( gc * MF_PANE + mix( 0.04, 0.16, bl ) ) * dk, gAll );",
     "    mfEmit += ge * 0.3 * nl * gAll;",
     "    float litOn = mix( step( cellH, litP ), litP, blur );",
@@ -755,7 +757,7 @@
           "vMfN = normalize( mat3( modelMatrix ) * objectNormal );",
         ].join("\n"));
     };
-    const key = "cbzMetroFabric6" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
+    const key = "cbzMetroFabric7" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
     m.customProgramCacheKey = function () { return key; };
     // atmospheric perspective of the land it stands on (see the header):
     // the fog's scale, and with it the air (terrain_overhaul.js aerialHaze)

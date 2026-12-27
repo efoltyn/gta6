@@ -110,8 +110,9 @@ export function over(THREE, b, stacks, { top = null, least = .9, skip = null, mo
     const at = (y) => { const L = S.filter((q) => q[4] < y && q[5] > y && q[5] - q[4] < step * 1.3); return L.length ? [Math.min(...L.map((q) => q[0])), Math.max(...L.map((q) => q[1])), Math.min(...L.map((q) => q[2])), Math.max(...L.map((q) => q[3])), L[0][6]] : null; }, lo = at(base + step * .5), hi = at(t - step * .5); if (!lo || !hi) continue;
     // (of the colour they have, not the one that was asked for: a kit's boxes are darkened on their way to the wall, and every tiled roof stood
     // pale grey from afar and slate from near)
+    // (and each course throws a line of shade on the next: seven tenths of it, measured in the picture)
     let n = 0; const mix = [0, 0, 0]; for (const q of S) { const k = key(q.slice(0, 6)), c = paint.get(k); courses.add(k); if (c == null || q[6] !== lo[4]) continue; n++; for (let i = 0; i < 3; i++) mix[i] += c >> 16 - i * 8 & 255; }
-    const own = n ? mix.reduce((a, v) => a * 256 + Math.round(v / n), 0) : lo[4]; if (!n && process.env.LOUD) console.log("courses without their colour at " + Math.round(b.ox) + "," + Math.round(b.oz));
+    const own = n ? mix.reduce((a, v) => a * 256 + Math.round(v / n * .72), 0) : lo[4]; if (!n && process.env.LOUD) console.log("courses without their colour at " + Math.round(b.ox) + "," + Math.round(b.oz));
     // (a storey's siding is laid in courses too, and as one plate it covered the windows it goes round)
     if (within([Math.min(lo[0], hi[0]), Math.max(lo[1], hi[1]), Math.min(lo[2], hi[2]), Math.max(lo[3], hi[3]), base, t], .15)) continue;
     C.push([own, lo[0], lo[1], lo[2], lo[3], base, t, hi[0], hi[1], hi[2], hi[3]]);
