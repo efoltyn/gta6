@@ -109,7 +109,7 @@
     CBZ.scene.remove(s.group);
     if (W.props.forget) W.props.forget(s.group);
     // wrecks burn their own copies of the paint; the rest is shared
-    s.own.forEach(function (o) { o.traverse(function (q) { if (q.isInstancedMesh) q.dispose(); if (q.material && !Array.isArray(q.material) && q.material._shared === false) q.material.dispose(); }); });
+    s.own.forEach(function (o) { o.traverse(function (q) { if (q.isInstancedMesh) q.dispose(); const m = q.material; if (m && !Array.isArray(m) && !m._shared) m.dispose(); }); });
     s.group = null; s.guns = s.bales = s.stones = s.bodies = null; s.own = null;
   }
 

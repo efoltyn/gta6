@@ -1500,7 +1500,6 @@
   let CAST = null;               // {L, bands, t, arg} — a party on the road, card not yet up
   let leaving = [];              // transient parties riding off the map: [{b, t}]
   let railT = 0;
-  let summonsFrom = null;        // which rival sent the rider being cast
 
   /* where the road goes: the destination you tapped, else the way you face */
   function heading() {
@@ -2521,87 +2520,6 @@
     },
   });
 
-  /* ---- 18. THE NAME AT THE TOP OF THE LEADERBOARD sends a rider. The
-       endgame reaching into the road-event layer, which is how a player finds
-       out there is one. It used to pick out of THE FOUR — a list frozen at
-       boot — and it picks off the live standing now, so the man who sends for
-       you is a man who is actually winning. */
-  add({
-    id: "summons", tag: "A RIDER UNDER A WHITE RAG",
-    weight: function () {
-      if (FLAG_NOEND) return 0;
-      const alive = rivals();
-      return (alive.length && size() >= 30 && S.fame >= 30) ? 1.4 : 0;
-    },
-    /* his rider, in his colours, walking in under the rag. The warlord is
-       chosen here so the man and the card agree about whose he is. */
-    cast: function () {
-      const alive = rivals();
-      if (!alive.length) return null;
-      /* THE BIGGEST OF THE TOP THREE, not a flat roll over fourteen. A summons
-         from the man in eleventh place is not the endgame reaching in, it is a
-         stranger; the board is already sorted, so this is one slice. */
-      const f = alive[Math.floor(W.rnd() * Math.min(3, alive.length))];
-      summonsFrom = f;
-      return { name: String(f.name).toUpperCase() + "'S RIDER", faction: "warlord", hostile: 0, size: 1,
-               mode: "approach", gold: 0,
-               men: function () { return [W.makeSoldier("soldier", gunFor(0.6), { battles: 6 })]; } };
-    },
-    build: function (arg) {
-      const rider = arg && arg.band;
-      const alive = rivals();
-      if (!alive.length) return null;
-      let f = alive[Math.floor(W.rnd() * Math.min(3, alive.length))];
-      if (rider && summonsFrom) {
-        for (let i = 0; i < alive.length; i++) if (alive[i].id === summonsFrom.id) f = alive[i];
-      }
-      summonsFrom = null;
-      const name = f.name;
-      /* HE ANSWERS WITH EVERY COLUMN HE HAS. The old card picked one band and
-         turned that one band around, which is what "he comes with everything
-         he has" meant when a warlord WAS one band. He is a man with holdings
-         and columns now, so the answer reaches all of them. */
-      const cols = (WL() && WL().columns) ? WL().columns(f.id) : [];
-      const tribute = Math.round(W.payroll() * 6 + size() * 9);
-      return {
-        title: esc(name) + ' SENDS A <em>RIDER</em>',
-        sub: f.men + " MEN UNDER HIS BANNER",
-        say: [name + " has been counting your column.", "Pay $" + tribute + " a season and ride where you like.", "Refuse and he comes with everything he has."],
-        band: rider, bands: arg && arg.bands,
-        choices: [
-          { key: "pay", label: "PAY THE TRIBUTE", cls: "", enabled: S.gold >= tribute,
-            hint: "-$" + tribute + " · HE LEAVES YOU ALONE",
-            run: function () {
-              if (!W.pay(tribute)) return;
-              for (let i = 0; i < cols.length; i++) { cols[i].cooldown = 600; cols[i].mood = "roam"; cols[i].hostile = 0; }
-              W.log("paid tribute to " + name + ".", "bad");
-              loyMove(-10, "you paid another warlord");
-              S.fame = Math.max(0, S.fame - 8);
-              if (rider) { rider.gold += tribute; rideOff(rider); }
-            } },
-          { key: "defy", label: "SEND HIM BACK ON FOOT", cls: "hot",
-            hint: "+FAME · " + esc(name) + " HUNTS YOU",
-            run: function () {
-              for (let i = 0; i < cols.length; i++) {
-                const c = cols[i];
-                c.mood = "hunt"; c.goal = { x: S.you.x, z: S.you.z }; c.cooldown = 0; c.hostile = 1;
-                /* the road in front of them. His nearest column is often a
-                   kilometre out, which is exactly the range at which a dust
-                   line on the sand is the only thing that can carry this. */
-                trailBehind(c, (Math.hypot(c.x - S.you.x, c.z - S.you.z) / BAND_SPEED) * 1.2);
-              }
-              S.fame += 12;
-              W.log("sent " + name + "'s rider back on foot.", "good");
-              loyMove(+11, "they have been waiting for you to say that");
-              // the rider says the threat over his own head as he goes; the
-              // dust lines above are the columns turning. No toast.
-              if (rider) { talk(rider, ["Then he comes for you."]); rideOff(rider); }   // on foot, as promised
-            } },
-        ],
-      };
-    },
-  });
-
   function libById(id) { for (let i = 0; i < LIB.length; i++) if (LIB[i].id === id) return LIB[i]; return null; }
 
   /* ============================================================ THE ROLL
@@ -2836,7 +2754,7 @@
      taken off somebody.
 
      THE FOUR'S GOOD PARTS SURVIVE, pointed at the live standing instead of a
-     frozen list: the leaderboard screen (openWar), the summons card, and the
+     frozen list: the leaderboard screen (openWar) and the
      LAST WAR — when every other rival is out, the survivor takes in what is
      left of them and comes for you. */
   function WL() { return (W.warlords && W.warlords.list) ? W.warlords : null; }
@@ -2880,8 +2798,8 @@
     return rows;
   }
   E.board = board;
-  /* the living rivals, best first — what the summons card picks from and what
-     the last war counts down to. */
+  /* the living rivals, best first — what the last war counts
+     down to. */
   function rivals() {
     return board().filter(function (r) { return r.kind === "warlord" && !r.out; });
   }
