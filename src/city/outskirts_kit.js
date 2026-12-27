@@ -34,6 +34,8 @@
     this.c = Math.cos(this.ry); this.s = Math.sin(this.ry);
     this.bk = Object.create(null);
     this.cols = []; this.plats = [];
+    // a shape drawn once at nought for many places (an instance's): what it stands on is not here
+    this.shape = !!root && !root.parent && !root.children.length && !ox && !this.oy && !oz;
   }
   Frame.prototype.w = function (x, z) {        // local -> world [x, z]
     return [this.ox + x * this.c + z * this.s, this.oz - x * this.s + z * this.c];
@@ -48,7 +50,18 @@
   // is walked on at its drawn top: any such box sitting on y=0 and low enough
   // to step onto stands its own walk platform. Without it you walked every
   // apron, collar pad and back step 5-24 cm inside the concrete.
+  // So is any other piece broad enough to put a foot on, whatever it is called:
+  // named by five colours, a kerb of "concB", a step of "adobeDk", a stage of
+  // "wood" were still walked through at the shins.
   const PAVED = { conc: 1, concDk: 1, asphalt: 1, stone: 1, gravel: 1 };
+  const NOT_FLOOR = /water|glass|lamp|bulb|ember|glow|oil|neon/i;
+  function underfoot(key, y, h, w, d) {
+    const top = y + h / 2, thin = Math.min(w, d);
+    if (y - h / 2 > 0.05 || !(top > 0.02) || top > 0.46) return false;
+    if (PAVED[key]) return thin >= 0.12;
+    // (knee high and small is a crate or a seat, not a floor)
+    return !NOT_FLOOR.test(key) && thin >= 0.5 && Math.max(w, d) >= 0.8 && (top <= 0.3 || w * d >= 3);
+  }
   Frame.prototype.box = function (key, x, y, z, w, h, d, ry, rx, rz) {
     const K = CBZ.airfieldParts;
     const g = K ? K.box(w, h, d, 1) : new THREE.BoxGeometry(w, h, d);
@@ -56,11 +69,7 @@
     if (rx) g.rotateX(rx);
     if (ry) g.rotateY(ry);
     g.translate(x, y, z);
-    if (PAVED[key] && !rx && !rz && Math.abs(y - h / 2) < 0.03 && y + h / 2 <= 0.46 && Math.min(w, d) >= 0.12) {
-      const c = Math.abs(Math.cos(ry || 0)), sn = Math.abs(Math.sin(ry || 0));
-      const hx = (w * c + d * sn) / 2, hz = (w * sn + d * c) / 2;
-      if (!(c > 1e-3 && sn > 1e-3)) this.plat(x - hx, x + hx, z - hz, z + hz, y + h / 2);
-    }
+    if (!rx && !rz && !this.shape && underfoot(key, y, h, w, d)) this.plat(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y + h / 2, ry);
     return this.put(key, g);
   };
   Frame.prototype.cyl = function (key, x, y, z, rt, rb, h, seg, rx, rz, open) {
@@ -68,7 +77,16 @@
     if (rz) g.rotateZ(rz);
     if (rx) g.rotateX(rx);
     g.translate(x, y, z);
+    if (!rx && !rz && !open && !this.shape && rt >= 0.4 && underfoot(key, y, h, rt * 2, rt * 2)) this.round(x, z, rt, y + h / 2);
     return this.put(key, g);
+  };
+  // a round floor: strips across it, each as deep as the round is there
+  Frame.prototype.round = function (x, z, r, top) {
+    const n = Math.max(3, Math.min(9, Math.ceil(r / 0.6)));
+    for (let i = 0; i < n; i++) {
+      const a = -r + 2 * r * i / n, b = a + 2 * r / n, m = (a + b) / 2, k = Math.sqrt(Math.max(0, r * r - m * m));
+      this.plat(x + a, x + b, z - k, z + k, top);
+    }
   };
   // a square-section member from a to b
   Frame.prototype.bar = function (key, ax, ay, az, bx, by, bz, t, tt) {
@@ -140,9 +158,12 @@
     c.eyes = [X ? c.minX : c.minZ, X ? c.maxX : c.maxZ, this.oy + ya, this.oy + yb];
     return c;
   };
-  Frame.prototype.plat = function (x0, x1, z0, z1, top) {
-    const a = this.w(x0, z0), b = this.w(x1, z1);
-    const p = { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]), top: this.oy + top };
+  // (ry: the piece's own turn. Not square to the world, it keeps its turned footprint, as a diagonal flight does: systems/stairs.js)
+  Frame.prototype.plat = function (x0, x1, z0, z1, top, ry) {
+    const m = this.w((x0 + x1) / 2, (z0 + z1) / 2), t = this.ry + (ry || 0), ux = Math.cos(t), uz = -Math.sin(t), hl = Math.abs(x1 - x0) / 2, hw = Math.abs(z1 - z0) / 2;
+    const ex = Math.abs(ux) * hl + Math.abs(uz) * hw, ez = Math.abs(uz) * hl + Math.abs(ux) * hw;
+    const p = { minX: m[0] - ex, maxX: m[0] + ex, minZ: m[1] - ez, maxZ: m[1] + ez, top: this.oy + top };
+    if (Math.abs(ux) > 1e-3 && Math.abs(uz) > 1e-3) p.obb = { cx: m[0], cz: m[1], ux: ux, uz: uz, hl: hl, hw: hw };
     if (CBZ.platforms) CBZ.platforms.push(p);
     this.plats.push(p);
     return p;

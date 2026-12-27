@@ -90,17 +90,14 @@
   }
   // how cold it is, 0..1: the south faces over the village the least
   const coldAt = (x, z) => 0.86 + 0.10 * sm(-1650, -3300, z);
-  // how far off the run a place lies, metres
-  const beside = (x, z) => hypot(max(0, abs(x - runX(z)) - RUN.half), max(0, RUN.z0 - 14 - z, z - RUN.z1));
-  /* how much snow a place is given, however steep it is; h: metres over the plate. Beside the run lies what the snow guns and the
-     groomer have thrown over its edge, in drifts that thin out */
+  /* THE SKI HILL. Round the run the whole slope is snow, from the summit to the valley, thinning out over sixty metres and more in
+     a wandering edge, and into patches where the slope runs out on the valley floor: a white strip down a green hill is a carpet, and
+     off it one rode on grass. */
+  const hill = (x, z) => 1 - sm(85, 170, hypot(x - runX(z), 1.4 * max(0, -1700 - z, z + 1270)) + 46 * (N(x, z, 60, 93) - 0.5));
+  // how much snow a place is given, however steep it is; h: metres over the plate
   function given(x, z, h, gx, gz, flow, cold) {
-    if (z > RUN.z0 - 120 && z < RUN.z1 + 60) { const d = beside(x, z); if (d < 90) return max(by(x, z, h, gx, gz, flow, cold), 1 - sm(-6, (12 + 62 * N(x, z, 46, 66)) * mix(0.3, 1, sm(-1285, -1430, z)), d + 22 * (N(x, z, 14, 67) - 0.5) * mix(0.4, 1, sm(-1285, -1430, z)))); }
-    return by(x, z, h, gx, gz, flow, cold);
-  }
-  function by(x, z, h, gx, gz, flow, cold) {
-    const line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return 0;
-    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee);
+    const on = hill(x, z) * sm(0.5, 9, h + 12 * (N(x, z, 27, 94) - 0.5) + 5 * (N(x, z, 9, 92) - 0.5)), line = mix(360, 45, cold) + 110 * (N(x, z, 190, 61) - 0.5) - 80 * flow; if (h < line - 120) return on;
+    const l = hypot(gx, gz) + 1e-4, sun = max(0, -gz / l), lee = -(gx * 0.94 + gz * 0.34) / l; return max(on, sm(-70, 70, h - line - 60 * sun * (1 - cold * 0.6) + 45 * lee));
   }
   const SPEC = { x0: X0 - 10, z0: Z0 - 10, w: 3220, d: 3140, salt: 47, tilt: beds,
     lift(x, z, o) {
@@ -113,7 +110,7 @@
     },
     snow(x, z, h, gx, gz, flow) {
       const g = given(x, z, h, gx, gz, flow, coldAt(x, z)); if (!g) return 0; const l = hypot(gx, gz) + 1e-4;
-      return g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5)));
+      return max(g * (1 - sm(0, 0.5, l - 0.60 - 0.30 * flow + 0.13 * (gx * 0.94 + gz * 0.34) / l + 0.30 * (N(x, z, 70, 62) - 0.5))), hill(x, z) * (1 - 0.75 * sm(0.34, 0.56, 1 - 1 / hypot(1, l))));
     } };
   /* THE RUN AND THE LIFT ARE LAID INTO IT. The run comes down a wide spur of snow off the col; beside it the ground may stand no
      higher than a skier can see over. The line of the lift is cleared under its cable. */
@@ -138,7 +135,7 @@
   function sign(lots) {
     if (!C.bakeSig) return null;
     const g = []; for (let z = Z0; z < Z0 + G.d; z += 160) for (let x = X0; x < X0 + G.w; x += 160) { SPEC.lift(x, z, OUT); g.push(OUT.up, OUT.hard, OUT.line, room(x, z)); }
-    return C.bakeSig("mercy-ground|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
+    return C.bakeSig("mercy-ground|2|" + C.bakeHash({ l: lots, r: RUN, j: JUMPS, i: LIFT }) + "|" + C.bakeHashArr(new Float32Array(g)));
   }
   const OUT = { h: 0, rock: 0, scree: 0, flow: 0, snow: 0, up: 0, hard: 0, near: 0, bed: 0, line: 0 };
   function* carve(lots) {
@@ -179,13 +176,13 @@
     if (!REL || !C.rangeLand || G.h) return;
     G.h = new Float32Array(NX * NZ); for (let j = 0; j < NZ; j++) { for (let i = 0; i < NX; i++) G.h[j * NX + i] = plate(G.x0 + i * FINE, G.z0 + j * FINE) + REL[j * NX + i]; if (!(j & 63)) yield; }
     const L = C.landSkin, pts = []; for (let z = RUN.z1 + 14; z >= RUN.z0 - 4; z -= 9) pts.push([runX(z) + DX, z + DZ]); const cum = [0]; for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + hypot(pts[i][0] - pts[i - 1][0], pts[i][1] - pts[i - 1][1]));
-    const run = L.run({ pts, cum, half: RUN.half + 1 }), here = (x, z) => relief(x, z);
+    const PISTE = { pts, cum, half: RUN.half + 1 }, run = L.run(PISTE), here = (x, z) => relief(x, z); if (C.snowLook) C.snowLook.groom("mercy", PISTE);
     LAND = C.rangeLand({ name: "Mercy Range", field: G, height: (x, z) => plate(x, z) + read(REL, x, z), level: here, wood: { from: [1.5, 8, 5, 24], line: 165 },
       coldAt: (x, z) => coldAt(x - DX, z - DZ), snowGiven: (x, z, h, gx, gz, flow, cold) => given(x - DX, z - DZ, here(x, z), gx, gz, flow, cold), cold: `(0.86+0.10*smoothstep(${(1650 - DZ).toFixed(1)},${(3300 - DZ).toFixed(1)},-lp.z))`,
       hem: (x, z) => 1 - sm(2, 18, here(x, z)), turf: TURF,
       ask: (sh) => L.ask(sh, { run, still: true, sun: !!C.aerialHaze, uniforms: Object.assign({ uGrassGrain: { value: C.grassGrain ? C.grassGrain() : null } }, LAND.shade.uniforms), decl: LAND.shade.glsl + (C.GROUND_TURF_GLSL || "") + "\n" + (C.GRASS_GRAIN_GLSL || "") + "\n" }),
       air(m, own) {
-        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-2"; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
+        m.onBeforeCompile = own; m.customProgramCacheKey = () => "mercy-range-3" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08); return m;            // (the plate's own air: city/continent.js)
       } });
     // its colour: the country's at the foot, drier and browner the higher it lies
     const high = [new THREE.Color(0x6d6c4a), new THREE.Color(0x6b665a)], low = new THREE.Color(0x5b6b43), t = new THREE.Color();
@@ -246,17 +243,20 @@
      cracks that froze again white, dark along the shore where it melts first, and a shore of gravel. vShore: how many metres
      inside the shore a place lies. */
   const ICE = `
-{ vec3 lp=vLandW; float eye=distance(cameraPosition-uShift,lp);
-  vec4 a=texture2D(uLandN,lp.xz/97.0+0.21), b=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/31.0), c=texture2D(uLandN,lp.xz/6.3+0.4), d=texture2D(uLandN,lp.xz/1.3), sw=snowAt(lp.xz,eye);
+{ vec3 lp=vLandW, sd=vec3(0.0), sc=vec3(0.43,0.455,0.485); float eye=distance(cameraPosition-uShift,lp);
+  vec4 a=texture2D(uLandN,lp.xz/97.0+0.21), b=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/31.0), c=texture2D(uLandN,lp.xz/6.3+0.4), d=texture2D(uLandN,lp.xz/1.3);
   float inside=vShore+(b.r-0.5)*4.0+(c.r-0.5)*1.5, near_=1.0-smoothstep(8.0,40.0,eye);
-  iceSnow=smoothstep(0.40,0.60,a.r*0.50+b.r*0.30+c.r*0.14+(sw.b-0.5)*0.45+0.05)*smoothstep(1.5,11.0,inside);
+#ifdef CBZ_SNOW
+  cbzSnow(sc,sd,lp,vec3(0.0,1.0,0.0),eye,1.0,0.0);
+#endif
+  iceSnow=smoothstep(0.40,0.60,a.r*0.50+b.r*0.30+c.r*0.14+(sc.g-0.44)*2.2+0.05)*smoothstep(1.5,11.0,inside);
   float crack=max(smoothstep(0.972,0.996,texture2D(uLandN,vec2(lp.x*0.9-lp.z*0.5,lp.z*0.9+lp.x*0.5)/230.0+0.1).g),0.6*smoothstep(0.972,0.996,texture2D(uLandN,lp.xz/88.0+0.6).g));
   vec3 ice=mix(vec3(0.075,0.112,0.130),vec3(0.190,0.250,0.275),b.r*0.55+a.b*0.15+c.b*0.30); ice=mix(ice,vec3(0.40,0.45,0.48),crack*0.75);
   ice=mix(vec3(0.030,0.044,0.050),ice,smoothstep(0.0,7.0,inside));
   vec3 stones=mix(vec3(0.075,0.070,0.060),vec3(0.230,0.215,0.190),clamp(c.b*0.5+(d.r-0.5)*0.9*near_+0.25,0.0,1.0))*(0.55+0.45*smoothstep(0.0,-1.6,inside));
   iceLand=1.0-smoothstep(-0.5,0.3,inside);
-  diffuseColor.rgb=mix(mix(ice,vec3(0.60,0.640,0.695)*mix(vec3(0.80,0.87,0.95),vec3(1.05),smoothstep(0.26,0.70,sw.b)),iceSnow),stones,iceLand);
-  diffuseColor.a=1.0-smoothstep(1.4,3.4,-inside); landDip=vec3(sw.r,0.0,sw.g)*iceSnow; landGlint=iceSnow*sw.a;
+  diffuseColor.rgb=mix(mix(ice,sc,iceSnow),stones,iceLand);
+  diffuseColor.a=1.0-smoothstep(1.4,3.4,-inside); cbzSnowA=iceSnow*(1.0-iceLand); cbzDN=sd*cbzSnowA; cbzSnD=cbzDN;
 }`;
   function ice(root) {
     const L = C.landSkin, RING = [0, 0.35, 0.65, 0.85, 1, 1.03, 1.07], Q = 72, pos = [], shore = [], idx = []; if (!L) return null;
@@ -270,10 +270,10 @@
       L.ask(sh, { still: true, sun: !!C.aerialHaze });
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute float aShore;\nvarying float vShore;").replace("#include <begin_vertex>", "#include <begin_vertex>\nvShore=aShore;");
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying float vShore;\nfloat iceSnow=0.0, iceLand=0.0;").replace("#include <color_fragment>", "#include <color_fragment>" + ICE)
-        .replace("#include <specularmap_fragment>", "float specularStrength=(1.0-iceSnow)*(1.0-iceLand);").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(-landDip.x,1.0,-landDip.z,0.0)).xyz);")
-        .replace("#include <aomap_fragment>", "#include <aomap_fragment>\nreflectedLight.directDiffuse*=1.0+landGlint;");
+        .replace("#include <specularmap_fragment>", "float specularStrength=(1.0-iceSnow)*(1.0-iceLand);").replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(vec3(0.0,1.0,0.0)+cbzDN,0.0)).xyz);")
+        .replace("#include <lights_fragment_end>", () => "#include <lights_fragment_end>" + L.LIGHT);
     };
-    m.customProgramCacheKey = () => "mercy-ice-1"; if (C.terrainFogScale) C.terrainFogScale(m, 0.08);
+    m.customProgramCacheKey = () => "mercy-ice-2" + L.key; if (C.terrainFogScale) C.terrainFogScale(m, 0.08);
     const I = new THREE.Mesh(g, m); I.name = "mercy-lake-ice"; I.position.set(LAKE.x + DX, 0, LAKE.z + DZ); I.receiveShadow = true; I.matrixAutoUpdate = false; I.updateMatrix(); I.userData.terrain = true; root.add(I); return I;
   }
 

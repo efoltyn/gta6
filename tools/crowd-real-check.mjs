@@ -91,7 +91,7 @@ function shoot(c, H, tag, T) {
     // his own looks
     const sp = dealt[i], S = ch.skinSlots, hex = (m) => (m && m.material && m.material.color ? m.material.color.getHex() : -1);
     if (hex(ch.head) !== sp.skin || (S.hair && S.hair[0] && hex(S.hair[0]) !== sp.hair) || hex(S.torso[0]) !== sp.torso ||
-      (sp.hairStyle && S.hair[0].userData.hairStyle !== sp.hairStyle) || !!sp.beard !== bearded(ch)) T.other++;
+      (sp.hairStyle && S.hair[0].userData.hairStyle !== sp.hairStyle) || (!!sp.beard && sp.beard !== "stubble") !== bearded(ch)) T.other++;
     // every part drawn, where he is
     if (HIDE) ch.group.traverse((o) => {
       if (!o.isMesh || o.layers.mask !== HIDE) return;
@@ -104,6 +104,7 @@ function shoot(c, H, tag, T) {
   }
   if (CBZ.scene.onAfterRender) CBZ.scene.onAfterRender(CBZ.renderer, CBZ.scene, c);
 }
+// (stubble is in the paint of the face, not a piece on it)
 const bearded = (ch) => { let y = false; ch.neck.traverse((o) => { if (o.name === "beard" && o.visible) y = true; }); return y; };
 const fresh = () => ({ seen: 0, fake: 0, fakePx: 0, light: 0, lightPx: 0, other: 0, missing: 0, astray: 0, maxPx: 0 });
 function report(tag, T) {
@@ -202,7 +203,8 @@ CBZ.CONFIG.PED_INSTANCED = true;
       if (!o.isMesh) return;
       for (let p = o; p; p = p.parent) if (p.visible === false) return;
       // where this part really is: composed fresh from the joints, whatever anybody left in matrixWorld
-      own.identity(); for (let p = o; p; p = p.parent) { inv.compose(p.position, p.quaternion, p.scale); own.premultiply(inv); }
+      // (an eyeball is written straight into its matrix, entities/faces.js ballAt: its position says nothing)
+      own.identity(); for (let p = o; p; p = p.parent) { if (!p.matrixAutoUpdate && p.position.lengthSq() === 0) inv.copy(p.matrix); else inv.compose(p.position, p.quaternion, p.scale); own.premultiply(inv); }
       let e = o.matrixWorld.elements, x = e[12], y = e[13], z = e[14];
       if (HIDE && o.layers.mask === HIDE) {
         const r = o._pinst; if (!r || r.parked || r.slot < 0 || !r.pool.mesh) return;      // drawn by nothing

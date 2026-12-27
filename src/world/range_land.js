@@ -28,8 +28,11 @@
                               ends about line
              ask(sh)          what its shader asks the card for (landSkin.ask), air(mat, patch) its haze; both know the place
              hem(x, z)        how much the ground there is still the country's round it, 0..1: lit as that is
-             cold, tint, turf, over    GLSL: how cold it is at lp.xz, 0..1; the colour of its rock, a factor; what grows on its
-                              soil, over diffuseColor (landSkin.GROUND, if it says nothing); what lies on top of it all
+             same             the country round it wears the skin of all land (landSkin.GROUND) and has snow of its own, which tone
+                              returns: at the hem snow and light are the country's, to the letter, and nobody sees where it begins
+             cold, dry, tint, turf, over    GLSL: how cold it is at lp.xz, 0..1; how far into the desert (the sand comes to its foot
+                              there); the colour of its rock, a factor; what grows on its soil, over diffuseColor (landSkin.GROUND,
+                              if it says nothing); what lies on top of it all
              made(mat)        told of the material                                                                              */
 (function(C){
   "use strict";
@@ -88,10 +91,10 @@
       if(!(j&31))yield;
     }
     // the colour of the ground, and the weather, a point every twenty metres
-    const cold=new Float32Array((W20+1)*(D20+1)),lies=new Float32Array((W20+1)*(D20+1)),col=new THREE.Color();
+    const cold=new Float32Array((W20+1)*(D20+1)),lies=new Float32Array((W20+1)*(D20+1)),hems=new Float32Array((W20+1)*(D20+1)),col=new THREE.Color();
     for(let j=0;j<=D20;j++){
       for(let i=0;i<=W20;i++){
-        const x=G.x0+i*20,z=G.z0+j*20;cold[j*(W20+1)+i]=host.coldAt(x,z);if(i===W20||j===D20)continue;
+        const x=G.x0+i*20,z=G.z0+j*20;cold[j*(W20+1)+i]=host.coldAt(x,z);hems[j*(W20+1)+i]=host.hem?host.hem(x,z):0;if(i===W20||j===D20)continue;
         const o=(j*W20+i)*4;lies[j*(W20+1)+i]=tone(col,x,z,H[j*4*NX+i*4]);K[o]=255*min(1,col.r);K[o+1]=255*min(1,col.g);K[o+2]=255*min(1,col.b);
       }
       if(!(j&15))yield;
@@ -100,7 +103,8 @@
       for(let i=0;i<W10;i++){
         const a=i*2,b=j*2,k=b*NX+a,o=(j*W10+i)*4,y=H[k],x=G.x0+i*10,z=G.z0+j*10,gx=(at(a+2,b)-at(a-2,b))/20,gz=(at(a,b+2)-at(a,b-2))/20,e=j*G.hx+i,fl=G.flow[e]/255,sc=G.scree[e]/255;
         const c=mix(cold[(j>>1)*(W20+1)+(i>>1)],cold[(j+1>>1)*(W20+1)+(i+1>>1)],.5),lv=host.level?host.level(x,z,y):y,w=lv<WOOD.from[0]?0:woodOf(x,z,lv,hypot(gx,gz),c,fl,sc);
-        B[o]=255*sc;B[o+1]=255*w;B[o+2]=255*fl;B[o+3]=255*max(host.snowGiven(x,z,y,gx,gz,fl,c),mix(lies[(j>>1)*(W20+1)+(i>>1)],lies[(j+1>>1)*(W20+1)+(i+1>>1)],.5));wood[j*W10+i]=255*w;
+        B[o]=255*sc;B[o+1]=255*w;B[o+2]=255*fl;const mid=A=>mix(A[(j>>1)*(W20+1)+(i>>1)],A[(j+1>>1)*(W20+1)+(i+1>>1)],.5),its=mid(lies);
+        B[o+3]=255*mix(max(host.snowGiven(x,z,y,gx,gz,fl,c),its),its,host.same?mid(hems):0);wood[j*W10+i]=255*w;
       }
       if(!(j&31))yield;
     }
@@ -113,7 +117,7 @@
           const dx=cos(q*PI/4),dz=sin(q*PI/4);let t=0;for(const d of far){const v=(low(Math.round(i+dx*d),Math.round(j+dz*d))-y)/(d*20);if(v>t)t=v;}
           const a=atan2(t,1);(q<4?D:E)[o+q%4]=a/(PI/2)*255;sky+=cos(a)*cos(a)/8;
         }
-        const hem=host.hem?host.hem(G.x0+i*20,G.z0+j*20):0;K[o+3]=hem>0?127.5+127.5*hem:127.5*sky;
+        const hem=hems[j*(W20+1)+i];K[o+3]=hem>0?127.5+127.5*hem:127.5*sky;
       }
       if(!(j&7))yield;
     }
@@ -166,10 +170,10 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
 `;
   const SKIN=`
 {
-  vec3 lp=vLandW; float ly=lp.y, eye=distance(cameraPosition-uShift,lp), fr=smoothstep(150.0,650.0,eye); vec2 q=(lp.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0);
+  vec3 lp=vLandW; float ly=lp.y, eye=distance(cameraPosition-uShift,lp); vec2 q=(lp.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); cbzDry=`+(host.dry||"0.0")+`;
   vec4 ra=texture2D(uRgA,${at(1)}), rb=texture2D(uRgB,${at(2)}), k1=texture2D(uLandN,lp.xz/57.0+0.13), k2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0), k3=texture2D(uLandN,lp.xz/19.0+0.4);
   vec3 N=vec3(ra.r*2.0-1.0,0.0,ra.g*2.0-1.0); N.y=sqrt(max(0.02,1.0-dot(N,N))); N=normalize(N);
-  float st=length(N.xz)/N.y, hollow=ra.a*2.0-1.0, give=rb.a, run=rb.b;
+  float st=length(N.xz)/N.y, hollow=ra.a*2.0-1.0, give=rb.a, run=rb.b; vec4 rc=texture2D(uRgC,${at(4)}); float hem=max(0.0,rc.a*2.0-1.0);
   // the rock, in four sizes: the small ones where they can be seen, the great one from afar
   vec2 an=abs(N.xz), rel=vec2(0.0); float wx=smoothstep(0.35,0.65,an.x/(an.x+an.y+1e-4)), up=smoothstep(0.64,0.84,N.y), far=smoothstep(260.0,900.0,eye), bed=ly+lp.x*0.21-lp.z*0.12+(texture2D(uLandN,lp.xz/760.0).r-0.5)*30.0; vec3 g=vec3(0.0);
   if(far>0.01)rockAt(lp,bed+9.0,167.0,vec2(1.0,0.0),wx,up,far*0.8,g,rel);
@@ -184,10 +188,13 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
   // how deep the snow is: what the place is given, less what the slope lets go. A step in a cliff holds a little, a chute more, a crack a trace
   float deep=ra.b*1.45+give*(1.15*smoothstep(0.50,0.78,N.y)+0.95*rk*smoothstep(0.58,0.84,Nr.y)*smoothstep(0.38,0.66,k1.r*0.55+k3.r*0.30+k2.r*0.15)+0.55*smoothstep(0.42,0.75,run)*smoothstep(0.42,0.60,N.y))-0.55*max(0.0,-hollow)*(1.0-0.5*give);
   float fray=rel.x*0.62+(k3.r-0.5)*0.34, sn=smoothstep(0.50,0.80,deep-fray); sn=max(sn,rk*0.55*smoothstep(0.24,0.60,deep)*smoothstep(-0.05,0.30,(k3.b-0.5)*0.7-rel.x));
-  float soil=(1.0-rk)*(1.0-sn)*(1.0-sc), duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
-  vec4 rc=texture2D(uRgC,${at(4)}); float hem=max(0.0,rc.a*2.0-1.0);
-  if(soil>0.02){ float landSnow=0.0;`+(host.turf||L.GROUND)+`
+  float soil=(1.0-rk)*(1.0-sn)*(1.0-sc);
+  if(soil>0.02`+(host.same?"||hem>0.0":"")+`){ float landSnow=`+(host.same?"hem>0.0?give:0.0":"0.0")+`;`+(host.turf||L.GROUND)+`
+#ifdef LAND_SAND
+    if(cbzSandA>0.005)cbzSand(diffuseColor.rgb,cbzDN,lp,N,eye,cbzSandA,0.0);
+#endif
   }
+`+(host.same?"  sn=mix(sn,cbzSnowA,hem*(1.0-rk)); soil=(1.0-rk)*(1.0-sn)*(1.0-sc);\n":"")+`  float duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
   vec3 base=mix(diffuseColor.rgb,${V3(.034,.036,.021)}*(0.7+0.7*k3.r),duff*0.72);
   float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/118.0)).r;
   vec3 rock=mix(${V3(.062,.062,.066)},${V3(.236,.220,.196)},smoothstep(0.24,0.64,band*0.42+k2.r*0.32+k1.r*0.14+rel.y*0.40));
@@ -197,19 +204,21 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
   float cold=`+host.cold+`;
   vec3 trees=mix(${V3(.017,.032,.019)},${V3(.050,.064,.062)},cold*0.6)*(0.62+0.76*k3.b);
   base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir); sn*=1.0-0.90*fir;
-  vec3 Ns=N, snow=${V3(.60,.640,.695)};
+  /* THE SNOW is world/snow_look.js's, like the lowland's: drifts, the crust the wind cut, ice where it scoured a steep place */
+  vec3 Ns=N, snow=${V3(.43,.455,.485)}, lean=cbzDN*soil;
+#ifdef CBZ_SNOW
   if(sn>0.02){
     // (the wind works it where it can stand; on a steep face it has slid, and is smooth)
-    vec4 sw=snowAt(lp.xz,eye); float slid=smoothstep(0.30,0.70,st); sw.rg*=1.0-0.75*slid; snow*=mix(vec3(0.78,0.85,0.94),vec3(1.06),mix(smoothstep(0.26,0.70,sw.b),0.55+0.7*(k1.r-0.5),0.8*slid)); landGlint=max(landGlint*soil,sn*sw.a);
-    Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
+    vec3 sd=vec3(0.0); cbzSnow(snow,sd,lp,N,eye,1.0,0.0); Ns=normalize(N+(1.0-rk*0.5)*(1.0-0.75*smoothstep(0.30,0.70,st))*sd); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
   }
-  base=mix(base,snow,sn);
-  vec4 rn=runSnow(lp.xz,eye); if(rn.w>0.0){base=mix(base,${V3(.63,.668,.72)}*rn.z,rn.w); Ns=normalize(mix(Ns,N-vec3(rn.x,0.0,rn.y),rn.w)); sn=max(sn,rn.w); landGlint*=1.0-0.5*rn.w;}
-  rgN=normalize(mix(mix(N-landDip*soil,Nr,max(rk,sc*0.75)),Ns,sn));
-  rgHem=hem*(1.0-rk)*(1.0-sn);
+#endif
+  base=mix(base,snow,sn)`+(host.same?"*(1.0+hem*landRim*vec3(0.62,0.56,0.46))":"")+`;
+  { vec3 dn=Ns-N; cbzSnowA=sn; landRun(base,dn,lp,N,eye); Ns=normalize(N+dn); sn=max(sn,cbzSnowA); }
+  rgN=normalize(mix(mix(N+lean,Nr,max(rk,sc*0.75)),Ns,sn)); cbzSnD=vec3(0.0);
+  rgHem=hem*(1.0-rk)`+(host.same?"":"*(1.0-sn)")+`;
   rgLit=vec3(rangeShade(lp,eye),min(1.0,rc.a*2.0)*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn);
   // (in the shade as well one side of a rock is lighter than the other: the sky is not as bright all round)
-  rgLit.y*=(1.0+0.38*(1.0-rgLit.x))*(1.0+0.9*(1.0-rgLit.x)*dot(rgN-N,normalize(vec3(-uRgSun.z,0.5,uRgSun.x)))); rgLit.xy=mix(rgLit.xy,vec2(1.0),rgHem);
+  rgLit.y*=(1.0+0.38*(1.0-rgLit.x))*(1.0+0.9*(1.0-rgLit.x)*dot(rgN-N,normalize(vec3(-uRgSun.z,0.5,uRgSun.x)))); rgLit.y=mix(rgLit.y,1.0,rgHem);`+(host.same?"":" rgLit.x=mix(rgLit.x,1.0,rgHem);")+`
   diffuseColor.rgb=base;
 }`+(host.over||"");
   function skin(opts){
@@ -226,10 +235,9 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
         .replace("#include <color_fragment>","#include <color_fragment>"+SKIN)
         .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rgN,0.0)).xyz);")
         /* THE LIGHT ON IT. The sun it gets is the sun of the hour, but never from straight above: at noon a mountain has no form,
-           and it is only its form one looks at. Where other land stands in the way there is none of it, and snow in the shade is
-           lit by the sky alone, and is blue. */
+           and it is only its form one looks at. Where other land stands in the way there is none of it: the sky alone lights it. */
         .replace("#include <lights_fragment_begin>","vec3 rgNow=(viewMatrix*vec4(uCbzHazeSun,0.0)).xyz, rgTo=(viewMatrix*vec4(uRgSun.xyz,0.0)).xyz;\n"+THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n\t\tif(dot(directLight.direction,rgNow)>0.998){directLight.direction=normalize(mix(rgTo,rgNow,rgHem));directLight.color*=rgLit.x;}"))
-        .replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=rgLit.y*mix(vec3(1.0),vec3(0.84,0.97,1.16),rgLit.z);\n{ float d=reflectedLight.directDiffuse.g; reflectedLight.directDiffuse*=(1.0-rgLit.z*0.62*max(0.0,d-0.40)/max(d,0.01))*(1.0+landGlint); }");
+        .replace("#include <lights_fragment_end>","#include <lights_fragment_end>\n#ifdef CBZ_SNOW\n{ vec3 sp=vec3(0.0); cbzSnowLight(reflectedLight.directDiffuse,reflectedLight.indirectDiffuse,sp,vLandW,rgN,distance(cameraPosition-uShift,vLandW),rgLit.z); }\n#endif\nreflectedLight.indirectDiffuse*=rgLit.y;");
     });
   }
   // the sun the range is shown by, and which of the eight horizons it stands over
@@ -256,7 +264,7 @@ void rockAt(vec3 p,float bed,float s,vec2 o,float wx,float up,float k,inout vec3
   function square(i0,j0,s){
     const P=new Float32Array(V*V*3),D=s<4?new Float32Array(V*V*2):null,NX=G.nx,lo=[1e9,1e9,1e9,1e9],hi=[-1e9,-1e9,-1e9,-1e9];
     for(let j=0,n=0;j<V;j++)for(let i=0;i<V;i++,n++){
-      const a=min(NX-1,i0+i*s),b=min(G.nz-1,j0+j*s),y=G.h[b*NX+a];P[n*3]=G.x0+a*G.fine;P[n*3+1]=y-.045;P[n*3+2]=G.z0+b*G.fine;
+      const a=min(NX-1,i0+i*s),b=min(G.nz-1,j0+j*s),y=G.h[b*NX+a];P[n*3]=G.x0+a*G.fine;P[n*3+1]=y-.01;P[n*3+2]=G.z0+b*G.fine;
       if(D){D[n*2]=s<2?coarse(a,b,2)-y:0;D[n*2+1]=coarse(a,b,4)-y;}
       for(let q=0;q<4;q++)if((q&1?i>=20:i<=20)&&(q&2?j>=20:j<=20)){lo[q]=min(lo[q],y);hi[q]=max(hi[q],y);}
     }

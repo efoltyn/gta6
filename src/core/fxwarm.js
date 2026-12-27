@@ -123,10 +123,11 @@
       if (warmMobileKey !== key) { warmMobileKey = key; warmMobileFrames = 0; }
       // (never a line the next thing one meets has to stand behind: four with the
       // driver, and the cars' sets before what is hidden)
-      if (OPEN.length >= 4 || carsFirst()) return;
+      // (the whole world is walked for it: one picture in three)
+      if (OPEN.length >= 4 || carsFirst() || frameNo % 3) return;
       const rep = queue(sc, { depth: true, limit: Math.min(6, 4 - OPEN.length) });
       lastReport = rep;
-      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 400) {
+      if (!rep || (!rep.objects && !rep.depth) || ++warmMobileFrames > 60) {
         warmed = key; warmMobileFrames = 0;
       }
       return;
@@ -870,8 +871,9 @@
   /* THE RIG'S OWN PROGRAMS. Its stand-in material draws geometry that has
      normals and geometry that has none: two programs, keyed for a render
      target, and a render target always waits for a link. The pump asks for
-     both ahead and sends its first slice only once they are linked; a stream
-     job that uploads before the pump got here finds them as it always did. */
+     both ahead and sends its first slice only once they are linked, and so does
+     whoever uploads before the pump got here: he stood 0.7 s behind everything
+     else the driver had in hand (the speedway, driving out of Gang City). */
   function upAsk() {
     const r = CBZ.renderer, U = upRig();
     if (U.asked) return false;
@@ -887,6 +889,11 @@
     try { r.setRenderTarget(U.rt); r.compile(U.scene, U.cam); }
     catch (e) {}
     finally { asking--; r.setRenderTarget(prev); U.scene.remove(a, b); }
+    return true;
+  }
+  function upLinked() {
+    const q = CBZ.renderer.properties && CBZ.renderer.properties.get(UP.mat), P = q && q.programs;
+    if (KHR && P) for (const p of P.values()) if (p.cbzLinked !== true && p.isReady() !== true) return false;
     return true;
   }
   function geoBytes(g) {
@@ -944,6 +951,8 @@
       }
       if ((++walked & 1023) === 1023 && late()) yield 0;
     }
+    upAsk();
+    for (const t0 = performance.now(); geos.length && !CBZ.hurry && !upLinked() && performance.now() - t0 < 15000;) yield 0;
     let sent = 0, total = 0;
     const draw = function (list) {
       while (U.pool.length < list.length) {
@@ -1563,7 +1572,11 @@
         mp.environment = prevEnv;
         mp.envMap = prevEnvMap;
         mp.envMapRotation = prevEnvRot;
-        mp.lightsStateVersion = prevLightsV;
+        /* WHOSE LIGHTS HE HANGS ON goes with the number, or not at all. A program that was in the cache already gets no table of its
+           own: compile() has just hung the stand-in's lights, which have no direction, into the one he is drawn with. The old number
+           back on top of that said nothing had happened, and the whole land lay without sun until the next lamp was lit (a plane over
+           Port Dawn, day turned to dusk at 450 m). No number: his next draw hangs him on the right ones, and compiles nothing. */
+        mp.lightsStateVersion = mp.uniforms === prevUnif && prevUnif !== undefined ? -1 : prevLightsV;
       }
     }
   }

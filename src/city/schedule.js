@@ -211,13 +211,21 @@
     if ((ped.cash | 0) > 140) return true;           // a mark worth re-finding
     return false;
   }
+  function reserve(sid) {
+    const m = /^p(\d+)$/.exec(sid);
+    if (m) seq = Math.max(seq, (+m[1]) + 1);
+  }
   function trim() {
+    if (list.length <= CAP) return;
+    // Keep the small set of active officeholders within the same cap.
+    const seated = CBZ.polity?.officeSids?.();
     while (list.length > CAP) {
       let oi = -1, ot = Infinity;
       for (let i = 0; i < list.length; i++) {
         const e = list[i];
-        if (liveBy[e.sid]) continue;                 // never evict a standing body
-        if (e.seen < ot) { ot = e.seen; oi = i; }
+        if (e.seen < ot && !liveBy[e.sid] && !seated?.has(e.sid)) {
+          ot = e.seen; oi = i;
+        }
       }
       if (oi < 0) return;
       delete led[list[oi].sid];
@@ -531,6 +539,7 @@
   //  world persistence surface (consumed by src/net/netpersist.js, guarded)
   // ============================================================
   CBZ.cityNpcLedger = {
+    reserve,
     serialize: function () {
       for (const sid in liveBy) {                    // bank every standing body first
         const p = liveBy[sid];
@@ -551,8 +560,7 @@
         if (String(e.arch || "").toLowerCase() === "socialite") { e.arch = "professional"; e.aff = 1; }
         e.alive = true;
         led[e.sid] = e; list.push(e);
-        const m = /^p(\d+)$/.exec(e.sid);
-        if (m) seq = Math.max(seq, (+m[1]) + 1);
+        reserve(e.sid);
       }
     },
   };

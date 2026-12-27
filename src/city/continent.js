@@ -2175,7 +2175,12 @@
     const plateMat = air(skin());
     // the cells the coast runs through, in a program that knows where it runs
     const coastMat = COAST && CBZ.shoreLand ? air(CBZ.shoreLand(skin(), { sand: CBZ.SEA_SAND })) : plateMat;
-    const plateY = COAST ? 0 : -0.06;
+    // Drawn a finger under where one stands: at the six centimetres its vertices keep, feet
+    // hung over the grass. Whatever lies on it wins by the plate's own push back in depth.
+    // (the shore fades back to its old height: at the water a raised bed would come up through the swell)
+    const plateY = 0;
+    { const p = geo.attributes.position, up = -0.01 - GROUND_Y;
+      for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > SUBMERGED_Y) p.setY(i, y + up * Math.min(1, (y - SUBMERGED_Y) / (GROUND_Y - SUBMERGED_Y))); } }
     // TIER-1 CHUNKED TERRAIN: split the single 457k-tri continent-underlay into
     // a 6x6 spatial tile grid of index-only sub-meshes SHARING the exact same
     // vertex buffers (position/normal/color — ZERO extra vertex VRAM, ZERO seams).
@@ -2395,7 +2400,7 @@
         if (COAST && shoreField(wx, wz) < 14) continue;   // the strip's, and the sea's
         const my = plateYAt(wx, wz);
         if (my == null) continue;
-        const e = Math.abs((my - GROUND_Y) - reliefAt(wx, wz));
+        const e = Math.abs(my - reliefAt(wx, wz));
         samples++; sum += e;
         if (e > maxErr) { maxErr = e; worstAt = { x: Math.round(wx), z: Math.round(wz), mesh: +my.toFixed(2), physics: +reliefAt(wx, wz).toFixed(2) }; }
       }
