@@ -362,7 +362,7 @@
     if (country) { const p = [1, 2, 3, 5, 9, 17, 31].map((f) => [f, rnd() * TAU, (f < 4 ? 0.75 : f < 10 ? 0.40 : 0.22)]); for (let x = 0; x < W; x++) { let h = 2.2; for (const [f, o, a] of p) h += a * Math.sin(x / W * TAU * f + o); top[x] = Math.max(0.5, h); tone[x] = 0.8 + 0.2 * Math.sin(x / W * TAU * 4 + 1); } }
     else for (let x = 0; x < W;) { const w = Math.max(2, Math.round(W * (0.010 + 0.026 * rnd()))), h = rnd() < 0.18 ? 0.5 : 1.2 + 3.6 * rnd() * rnd() + 0.8 * rnd(), t = 0.75 + 0.45 * rnd(); for (let k = 0; k < w && x < W; k++, x++) { top[x] = h; tone[x] = t; } }
     const soft = (A, r) => { const B = A.slice(), n = Math.max(1, Math.round(W * r / 360)); for (let pass = 0; pass < 2; pass++) { const C = pass ? A.slice() : B; for (let x = 0; x < W; x++) { let q = 0; for (let k = -n; k <= n; k++) q += C[(x + k + W) % W]; A[x] = q / (2 * n + 1); } } };
-    soft(top, country ? 1.5 : 4.5); soft(tone, 6);
+    soft(top, country ? 3 : 7); soft(tone, 9);
     // cloud: [bearing, height, half length, half depth, weight] in degrees
     const CLOUD = [[-128, 27, 46, 5, 0.55], [-40, 44, 38, 7, 0.42], [38, 23, 52, 4, 0.60], [112, 38, 40, 6, 0.45], [178, 58, 60, 9, 0.35]];
     const SUN = [Math.cos(40 * D) * Math.cos(-24 * D), Math.sin(40 * D), Math.cos(40 * D) * Math.sin(-24 * D)], c = [0, 0, 0], g = [0, 0, 0], cu = new Float32Array(CLOUD.length);
@@ -377,8 +377,8 @@
           const dot = ce * Math.cos(az * D) * SUN[0] + se * SUN[1] + ce * Math.sin(az * D) * SUN[2], a = Math.acos(Math.min(1, dot)) / D, glow = 1.6 * Math.exp(-a * a / 55) + 0.34 * Math.exp(-a * a / 260) + 0.10 * Math.exp(-a * a / 1700);
           r += glow; gr += glow * 0.93; b += glow * 0.78;
         }
-        // the skyline over the sky, the ground under both: each edge a degree or so deep
-        const up = ease((top[x] - e) / 1.3 + 0.5), dn = ease(0.5 - e / 0.8), t = tone[x], hz = country ? [0.17, 0.20, 0.145] : [0.225, 0.235, 0.26];
+        // the skyline over the sky, the ground under both: each edge a few texels deep, or a long door shows them as pleats
+        const up = ease((top[x] - e) / 2.4 + 0.5), dn = ease(0.5 - e / 2.0), t = tone[x], hz = country ? [0.17, 0.20, 0.145] : [0.225, 0.235, 0.26];
         r += (hz[0] * t - r) * up; gr += (hz[1] * t - gr) * up; b += (hz[2] * t - b) * up;
         out[i] = r + (g[0] - r) * dn; out[i + 1] = gr + (g[1] - gr) * dn; out[i + 2] = b + (g[2] - b) * dn;
       }
