@@ -304,10 +304,9 @@
     const hills=4+30*noise(x,z,480)+5*noise(x,z,110);
     return hill+k*mix(hills,dune,smooth((F.climate(x,z).e-1050)/600));
   }
-  /* THE FROSTBACK RANGE. It was noise times a hump, a point every 20 m: lumps with creases, no crest that joins two summits, no
-     valley that leads out. It is carved now (world/mountain_carve.js) out of a block that rises along the range's line and is
-     held down at every road, town, lot and shore: those are the mouths of its valleys. What is said here is where it rises and
-     where its rock is hard; crests, gullies, bowls and scree follow from that.
+  /* THE FROSTBACK RANGE, carved (world/mountain_carve.js) out of a block that rises along the range's line and is held down at
+     every road, town, lot and shore: those are the mouths of its valleys. What is said here is where it rises and where its rock
+     is hard; crests, gullies, bowls and scree follow from that.
        HORNS   [x, z, how much, how wide]  the summits: harder rock, lifted faster
        F.rangeSteps()  works it out (a builder of its own, before the ground); whoever asks sooner has it done at once
        F.range()       the range: .at(x, z, out) -> out.h, .rock, .scree, .flow                                             */
@@ -357,30 +356,14 @@
     const reach=farOff(x,z);if(reach<=35)return 0;const R=F.range();if(!R.high(x,z,12))return 0;
     COLD=northOf(x,z);return R.at(x,z,RO).h*smooth((reach-35)/60)*smooth(edge/100);
   }
-  /* THE LAND COVER, ONE function for the ground mesh (below) and the full map
-     (systems/fullmap.js reads A.mapTerrain.colorAt).
-
-     OWNER 2026-12-21: "the mountains look dumb from far away; the mountains
-     in the real game have much more realistic colors". They were a white
-     blanket: everything north of Juniper lerped to snow, rock was a flat
-     blue-grey from 80 m up and full snow from ~280 m, and the strata call
-     handed back its rock colour IN PLACE OF the ground (its return value, how
-     much rock shows, was dropped), so forest, rock and snow were one mush.
-     The palette was neon besides: lime grass, orange dunes.
-
-     Now Gang City's own grammar (city/biome_snow.js, the Greater Mercy Range;
-     city/continent.js for the lowland), on the survey's relief:
-       lowland   olive meadow mottled with dark forest, dry grass east, the
-                 Amber dunes, and in the north a winter floor: open ground
-                 under snow, the conifer stands dark through it
+  /* THE LAND COVER, one function for the ground mesh (below) and the full map (systems/fullmap.js reads A.mapTerrain.colorAt).
+       lowland   olive meadow mottled with dark forest, dry grass east, the Amber dunes, and in the north a winter floor: open
+                 ground under snow, the conifer stands dark through it
        flanks    forest to a treeline (~150-260 m), bare alpine ground above
        rock      granite strata where the slope is steep enough to scour
-       snow      a real cover: the line drops in the gullies and rises on sunlit
-                 faces, steep ground and the convex ribs shed it, so a summit
-                 reads as white couloirs between dark rock, not a plaster cap
-     paint() takes the relief terms (slope, concavity, landform slope, sun
-     on the face); the mesh reads them off its own vertex grid, the map off
-     F.height. Both colours are display sRGB values. */
+       snow      the line drops in the gullies and rises on sunlit faces; steep ground and the ribs shed it
+     It takes the relief terms (slope, concavity, landform slope, sun on the face): the mesh reads them off its own grid, the map
+     off F.height. The colours are display sRGB values. (The range's own mesh has rock and snow per pixel: range_land.js.) */
   let PAL=null;
   const SUN=(()=>{const l=Math.hypot(-.36,.83,.43);return [-.36/l,.83/l,.43/l];})();
   const _bare={v:0};let WHITE=0;

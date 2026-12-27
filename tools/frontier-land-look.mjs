@@ -4,7 +4,9 @@
    The survey's own ground mesh (src/frontier/world.js), its rock and snow
    (land.js, by the shader's JS twin), a drawn town's streets and yards with a
    plain box for every building, seen with tools/lib/soft-shot.mjs. No world, no
-   browser: for getting a surface right before anybody boots a page.
+   browser: for getting a surface right before anybody boots a page. The mountains
+   have their true shape in it, but not their skin (src/frontier/range_land.js) nor
+   the relief of the snow: those are on the card alone.
 
      node tools/frontier-land-look.mjs OUTDIR [town index, default 9] [w] [h]
        writes <town>-street.png, -up.png (at the hills), -air.png, -down.png     */
@@ -20,7 +22,7 @@ C.steps = gen => Object.assign(function (...a) {
 C.stepped = function* (fn, self, a) { return fn.steps ? yield* fn.steps.apply(self, a) : fn.apply(self, a); };
 C.pacer = () => () => false;
 C.groundLinear = (x, out) => { const c = out ? out.copy(x) : x.clone(), f = (v) => v * (v * (v * 0.305306011 + 0.682171111) + 0.012522878); c.r = f(c.r); c.g = f(c.g); c.b = f(c.b); return c; };
-load("src/core/seed.js"); load("src/world/mountain_detail.js"); C._landmassBuilders.length = 0; for (const f of ["world", "land", "flora", "trees", "towns", "places", "hulks", "life"]) if (fs.existsSync(path.join(ROOT, "src/frontier/" + f + ".js"))) load("src/frontier/" + f + ".js");
+load("src/core/seed.js"); load("src/world/mountain_detail.js"); load("src/world/mountain_carve.js"); C._landmassBuilders.length = 0; for (const f of ["world", "land", "flora", "trees", "towns", "places", "hulks", "life"]) if (fs.existsSync(path.join(ROOT, "src/frontier/" + f + ".js"))) load("src/frontier/" + f + ".js");
 const F = C.frontier, THREE = g.THREE, scene = new THREE.Scene(), cpu = () => process.cpuUsage().user / 1000, t0 = cpu(), A = { root: scene, regions: [], roads: [] };
 F.prepare(A); C._landmassBuilders.find((b) => b.bootKey === "lm:frontier-ground.js").fn(A); console.log("ground", Math.round(cpu() - t0), "ms of CPU");
 const i = +(ti || 9), L = F.layoutOf(i), [name, cx, cz] = F.places[i]; const box = (x, y, z, a, b, c, col) => { const m = new THREE.Mesh(new THREE.BoxGeometry(a, b, c), new THREE.MeshLambertMaterial({ color: col })); m.position.set(x, y, z); scene.add(m); };

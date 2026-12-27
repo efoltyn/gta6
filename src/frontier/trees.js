@@ -1,10 +1,7 @@
 /* What grows in Frontier.
 
-   The groves were two bare cones on a stick, each tree in two draws, and a town
-   had five of them on a side. A fir is five ragged whorls round a trunk, dark
-   inside and lighter at the tips, with snow lying on them in the north; dry
-   country has sage and the odd dead cottonwood. One geometry a kind, instanced
-   in cells so the ones behind you are not drawn.
+   Woods round the towns and on the range, groves, orchards, sage and the odd dead cottonwood in dry country. One geometry a
+   kind, instanced in cells so the ones behind you are not drawn; each tall kind has a near form (flora.js) and a far one.
 
      F.grow(root, kind, points)   kind: flora.js's painted ones, "palm" | "saguaro" | "sage" | "dead" | "bloom"
                                   points [{x, y, z, h, tint}]
@@ -219,8 +216,8 @@ if(uv.y>0.667)transformed.xz*=smoothstep(0.10,0.42,lookDown);
   });
   F.treesDown=()=>({down:DOWN.size,falling:FALLS.length,cells:STAND.length});
   /* THE WOOD ON THE RANGE. The mountain was grass, then rock, with a fir here and there. Where the land is painted as wood from
-     afar (land.js woodOf, the one formula) firs stand: near ones whole, and from SWAP on the same trees as eight faces each, a
-     few hundred to a draw, seen from any town. They pass into each other by the game's own crossfade (core/sight.js). */
+     afar (land.js woodOf, the one formula) firs stand: near ones whole, and from SWAP on the same trees as five skirts each, many
+     hundreds to a draw, seen from any town. They pass into each other by the game's own crossfade (core/sight.js). */
   const HIGH=[-2700,2300,-3060,-1180];
   F.highWoodSteps=function*(root){
     if(!F.woodAt)return 0;
