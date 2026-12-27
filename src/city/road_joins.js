@@ -17,7 +17,7 @@
            Round corners and a stop bar where the side road has none of its own
            (a Frontier street has: frontier/land.js).
 
-     BEND  two decks end on one corner: the road goes round it, lines, wheel
+     BEND  two decks end on one corner, or one deck's path turns square: the road goes round it, lines, wheel
            paths, edge and all, and traffic with it.
      NODE  three roads end on one corner (a town's street may be the third):
            round corners, edge lines round them, a stop bar for whoever stops.
@@ -114,6 +114,14 @@
     return LK && S.lanesPerDir < 2 && S.route ? (LK.asphalt("country").tint & 255) / (LK.asphalt("highway").tint & 255) : 1;
   }
   function lengthOf(P) { let L = 0; for (let i = 1; i < P.length; i++) L += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z); return L; }
+  function squares(S) {
+    const P = S.path, out = [];
+    if (!S.smooth && !S.isDirt) for (let i = 1; i + 1 < P.length; i++) {
+      const ax = P[i].x - P[i - 1].x, az = P[i].z - P[i - 1].z, bx = P[i + 1].x - P[i].x, bz = P[i + 1].z - P[i].z, la = Math.hypot(ax, az), lb = Math.hypot(bx, bz);
+      if (la > 30 && lb > 30 && Math.abs(ax * bx + az * bz) < 0.05 * la * lb) out.push(i);
+    }
+    return out;
+  }
   // the ends of the decks: where, and which way out
   function deckEnds(recs) {
     const out = [];
@@ -126,6 +134,11 @@
         const E = { rec: rec, end: e, x: a.x, z: a.z, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l, len: len, busy: !!(e ? S.taperB || S.headB : S.taperA || S.headA) };
         trim(E);
         out.push(E);
+      }
+      // a path that turns square is two decks that end on that corner
+      for (const i of squares(S)) for (const k of [i - 1, i + 1]) {
+        const a = P[i], b = P[k], l = Math.hypot(a.x - b.x, a.z - b.z);
+        out.push({ rec: rec, end: i + (k < i ? "-" : "+"), x: a.x, z: a.z, dx: (a.x - b.x) / l, dz: (a.z - b.z) / l, len: l, busy: false, corner: i, from: k });
       }
     }
     return out;
@@ -238,10 +251,10 @@
     for (const a of arms) {
       a.past = (a.E.x - O[0]) * -a.dx + (a.E.z - O[1]) * -a.dz;
       // how far out the arm is its own: to its first bend, to the next road across it
-      const P = a.rec.spec.path, n = P.length, p = a.end ? P[n - 1] : P[0];
+      const F = a.E, P = a.rec.spec.path, i0 = F.corner != null ? F.corner : a.end ? P.length - 1 : 0, step = F.corner != null ? F.from - F.corner : a.end ? -1 : 1, p = P[i0];
       let free = 0;
-      for (let i = 1; i < n; i++) {
-        const q = a.end ? P[n - 1 - i] : P[i], l = Math.hypot(q.x - p.x, q.z - p.z);
+      for (let i = i0 + step; i >= 0 && i < P.length; i += step) {
+        const q = P[i], l = Math.hypot(q.x - p.x, q.z - p.z);
         if (l > 1 && ((q.x - p.x) * a.dx + (q.z - p.z) * a.dz) / l < 0.9999) break;
         free = l;
       }
@@ -268,7 +281,7 @@
   let _laps = -1;
   function laps(all) {
     if (_laps === all.length) return; _laps = all.length;
-    const ends = deckEnds(all).filter(function (e) { return !e.busy; });
+    const ends = deckEnds(all).filter(function (e) { return !e.busy && e.corner == null; });
     for (const N of ends) for (const W of ends) {
       const P = W.rec.spec.path;
       if (N.rec === W.rec || N.dx * W.dx + N.dz * W.dz < 0.99 || Math.hypot(N.x - W.x, N.z - W.z) > 4 || W.rec.half <= N.rec.half + 0.5 || P.length !== 2 || N.len < W.len + 60) continue;
@@ -339,10 +352,56 @@
     if (rec.built && rec.townEnds) return null;
     const E = Object.assign({ rec: rec, len: e.L }, e), corner = cornerJoin(E, all, frontierHeads());
     if (corner) return add(corner) ? cutOf(corner, rec, e.end) : null;
+    if (e.corner != null) return null;
     const st = streetAt(E, city || world, frontierHeads());
     if (!st || st.side || e.L < 4) return null;
     const L = clearOf(E, e.L, city || world), cut = { rec: rec, end: e.end, L: L };
     return add({ kind: "end", x: E.x, z: E.z, dx: E.dx, dz: E.dz, hw: specOf(rec), st: st, rec: rec, L: L, end: e.end, own: true, cuts: [cut] }) ? cut : null;
+  }
+  // the square corners of a deck about to be laid that become bends: { x, z, a, b }, metres before and after
+  function corners(rec, city) {
+    const out = [], E = deckEnds([rec]).filter(function (e) { return e.corner != null; });
+    for (let i = 0; i < E.length; i += 2) {
+      const a = claim(rec, E[i], city), b = a && claim(rec, E[i + 1], city);
+      if (a && b) out.push({ x: E[i].x, z: E[i].z, a: a.L, b: b.L });
+    }
+    return out;
+  }
+  // will this end get a mouth onto the side of another road (find, below)? Then the deck runs up to it as it is
+  function mouth(rec, e, city) {
+    const E = Object.assign({ rec: rec, len: e.L }, e), side = besideDeck(E, (CBZ.cityHighways && CBZ.cityHighways()) || []);
+    // (a wide road gets no mouth laid, but one that stops at the other's edge keeps its own lanes up to it: "lanes")
+    if (side) return !nearCut(rec, E) && !nearCut(side.rec, E) && (rec.spec.lanesPerDir < 2 || (Math.hypot(E.x - side.x, E.z - side.z) > side.rec.half - 3 && "lanes"));
+    const st = streetAt(E, city || world, frontierHeads());
+    return !!(st && st.side);
+  }
+  /* Is this crossing of two records only a road that goes round a corner? (roadrules.js: a
+     bend has no crossings, no stop bars, nobody to give way to.) */
+  function isBend(x, z) {
+    const all = (CBZ.cityHighways && CBZ.cityHighways()) || [], near = function (p) { return Math.hypot(p.x - x, p.z - z) < 6; };
+    for (const j of list) if (near(j)) { if (j.kind === "bend") return true; if (j.kind === "node") return false; }
+    for (const rec of all) for (const i of squares(rec.spec)) if (near(rec.spec.path[i])) {
+      return !all.some(function (o) { const P = o.spec.path; return o !== rec && P.some(function (p, k) { return k && segDist(x, z, P[k - 1], p) < o.half + 1; }); });
+    }
+    return false;
+  }
+  // ... or a corner of decks at all: whatever number of roads meets there, its lines and edges are drawn here (props.js)
+  function drawn(x, z) {
+    const near = function (p) { return Math.hypot(p.x - x, p.z - z) < 6; };
+    return list.some(function (j) { return (j.kind === "bend" || j.kind === "node") && near(j); })
+      || ((CBZ.cityHighways && CBZ.cityHighways()) || []).some(function (rec) { return squares(rec.spec).some(function (i) { return near(rec.spec.path[i]); }); });
+  }
+  // how round a mouth may be to either side: it leaves the deck's own joins alone
+  function rounds(side, half) {
+    const R = [7, 7];
+    for (const j of list) for (const c of j.cuts || []) {
+      if (c.rec !== side.rec || !c.L) continue;
+      const m = j.kind === "end" ? -c.L : c.L - c.past, dx = j.kind === "end" ? j.dx : c.dx, dz = j.kind === "end" ? j.dz : c.dz, x = j.x + dx * m - side.x, z = j.z + dz * m - side.z;
+      const s = x * side.ux + z * side.uz;
+      if (Math.abs(x * -side.uz + z * side.ux) > 3) continue;
+      const k = s < 0 ? 0 : 1; R[k] = clamp(Math.abs(s) - half - 0.1, 1, R[k]);
+    }
+    return R;
   }
   function find(late, city) {
     const all = (CBZ.cityHighways && CBZ.cityHighways()) || [], F = CBZ.frontier;
@@ -350,14 +409,14 @@
     const heads = frontierHeads(), ends = deckEnds(all).sort(function (a, b) { return b.rec.half - a.rec.half; });      // (of two decks laid over each other the wide one shows)
 
     for (const E of ends) {
-      if (E.busy || list.some(function (j) { return cutOf(j, E.rec, E.end); })) continue;
+      if (E.busy || E.corner != null || list.some(function (j) { return cutOf(j, E.rec, E.end); })) continue;
       const S = specOf(E.rec), st = streetAt(E, city, heads);
       if (st && !st.side) { put({ kind: "end", x: E.x, z: E.z, dx: E.dx, dz: E.dz, hw: S, st: st, rec: E.rec, L: Math.min(45, E.len * 0.45), end: E.end, cuts: [{ rec: E.rec, end: E.end, L: 0 }] }); continue; }
       // onto the side of another deck, or of a street that runs past
       const side = besideDeck(E, all);
       if (side) {
         if (S.lanes < 2 && !nearCut(E.rec, E) && !nearCut(side.rec, E)) put({ kind: "tee", x: side.x, z: side.z, ux: side.ux, uz: side.uz, dx: -E.dx, dz: -E.dz,
-          main: { trav: side.rec.spec.trav, half: side.rec.half, tone: greyOf(side.rec) }, st: { half: S.half, foot: 0, yellow: 0.1, paved: true, line: S.half - S.trav, deck: true, tone: greyOf(E.rec) }, R: 7 });
+          main: { trav: side.rec.spec.trav, half: side.rec.half, tone: greyOf(side.rec) }, st: { half: S.half, foot: 0, yellow: 0.1, paved: true, line: S.half - S.trav, deck: true, tone: greyOf(E.rec) }, R: 7, rounds: rounds(side, S.half) });
       } else if (st && st.side) {
         const r = st.side, hz = !r.vertical, half = (r.w || 12) / 2;
         put({ kind: "tee", x: hz ? E.x : r.x, z: hz ? r.z : E.z, ux: hz ? 1 : 0, uz: hz ? 0 : 1, dx: -E.dx, dz: -E.dz,
@@ -403,7 +462,7 @@
         const a = S.path[i], b = S.path[i + 1], l = Math.hypot(b.x - a.x, b.z - a.z);
         if (l < 30) continue;
         const ux = (b.x - a.x) / l, uz = (b.z - a.z) / l, t = (E.x - a.x) * ux + (E.z - a.z) * uz, off = Math.abs((E.x - a.x) * -uz + (E.z - a.z) * ux);
-        if (t < 20 || t > l - 20 || off > S.half + 1.5 || Math.abs(ux * E.dx + uz * E.dz) > 0.4) continue;
+        if (t < E.rec.half + 7 || t > l - E.rec.half - 7 || off > S.half + 1.5 || Math.abs(ux * E.dx + uz * E.dz) > 0.4) continue;
         return { rec: rec, x: a.x + ux * t, z: a.z + uz * t, ux: ux, uz: uz };
       }
     }
@@ -421,7 +480,7 @@
      (spec.taperA/B); most callers cannot know what will stand at their end.
      Before anything is drawn, the narrow one is told. */
   function tellTapers() {
-    const E = deckEnds((CBZ.cityHighways() || []).filter(function (r) { return !r.built; }));
+    const E = deckEnds((CBZ.cityHighways() || []).filter(function (r) { return !r.built; })).filter(function (e) { return e.corner == null; });
     for (let i = 0; i < E.length; i++) for (let k = i + 1; k < E.length; k++) {
       const a = E[i], b = E[k];
       if (a.rec === b.rec || Math.hypot(a.x - b.x, a.z - b.z) > 4 || a.dx * b.dx + a.dz * b.dz > -0.9) continue;
@@ -725,6 +784,8 @@
     // (a Frontier street brings its own round kerbs to the deck's edge, its lines and its bar, which this stops short of)
     const drawn = st.painted, from = M.node ? M.half - 0.1 : M.open ? -0.6 : M.street ? Math.min(M.kit ? M.half - 0.4 : M.half * 0.45, M.ends - 1.5) : M.trav;
     const plan = teePlan({ h: st.half, R: j.R, from: from, line: drawn ? M.half : M.trav + 0.15, to: drawn ? M.half + j.R + 0.3 : M.half + (st.paved ? 7 : 5.5) });
+    const sides = (j.rounds || [j.R, j.R]).map(function (R) { return R === j.R ? plan : teePlan({ h: st.half, R: R, from: from, line: plan.line, to: plan.to }); });
+    const wide = function (v, k) { return sides[k < 0 ? 0 : 1].width(v); };
     const E = plan.to, own = function (v, lat) { const p = at(v, lat); return groundAt(p[0], p[1]); };
     const y0 = Math.max(own(M.open ? from : M.half - 0.1, 0), 0.03), yE = [0, 0.5, 0.95].map(function (k) { return Math.max(own(E, k * st.half), st.y || 0) + 0.006; });
     const street = function (lat) { const k = Math.min(1, Math.abs(lat) / st.half); return k < 0.5 ? mix(yE[0], yE[1], k * 2) : mix(yE[1], yE[2], (k - 0.5) * 2); };
@@ -753,10 +814,10 @@
       return mix(t0, t1, t * t * (3 - 2 * t)) * (0.97 + 0.06 * noise(p[0] * 0.9, p[2] * 0.9));
     };
     K.sheet(rows, function (v) {
-      const kerb = drawn && st.foot > 0, w = plan.width(v) - (kerb ? 0.02 : 0), flat = kerb || v < M.half, e = flat ? 3 : 0, b = breakUp(v), dn = flat ? 0 : -Math.min(0.09, y(v, w));
-      const C = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map(function (k) { return [k * w, Math.min(b, w * (1 - Math.abs(k)) + e)]; });
-      const lip = [w + (flat ? 0.02 : 0.02 + 0.58 * Math.min(1, v - M.half)), flat ? Math.min(b, e) : -0.8, dn];
-      return [[-lip[0], lip[1], lip[2]]].concat(C, [lip]);
+      const kerb = drawn && st.foot > 0, W = [-1, 1].map(function (k) { return wide(v, k) - (kerb ? 0.02 : 0); }), flat = kerb || v < M.half, e = flat ? 3 : 0, b = breakUp(v), dn = W.map(function (w, i) { return flat ? 0 : -Math.min(0.09, y(v, i ? w : -w)); });
+      const C = [-1, -0.66, -0.33, 0, 0.33, 0.66, 1].map(function (k) { const w = W[k < 0 ? 0 : 1]; return [k * w, Math.min(b, w * (1 - Math.abs(k)) + e)]; });
+      const lip = W.map(function (w, i) { return [(i ? 1 : -1) * (w + (flat ? 0.02 : 0.02 + 0.58 * Math.min(1, v - M.half))), flat ? Math.min(b, e) : -0.8, dn[i]]; });
+      return [lip[0]].concat(C, [lip[1]]);
     }, tone);
     if (st.paved) {
       if (!st.deck) K.joint(E - 0.08, st.half - 0.2);
@@ -768,7 +829,7 @@
         if (st.yellow) for (const q of [-1, 1]) K.stripe(bar + 0.45, E, function () { return q * st.yellow; }, T.w, T.yellow, 1.2);
       }
       // the edge line goes round the corner with the asphalt
-      if (st.line) for (const q of [-1, 1]) K.stripe(plan.line + 0.12, E, function (v) { return q * (plan.width(v) - st.line + T.w / 2); }, T.w, T.white, 0.5);
+      if (st.line) for (const q of [-1, 1]) K.stripe(plan.line + 0.12, E, function (v) { return q * (wide(v, q) - st.line + T.w / 2); }, T.w, T.white, 0.5);
     }
     j.plan = plan;
   }
@@ -867,7 +928,7 @@
   function picture(rec) {
     const P = rec.spec.path.map(function (p) { return [p.x, p.z]; }), out = [];
     for (const j of list) {
-      for (const cut of j.own && j.plan ? (j.cuts || []).filter(function (c) { return c.rec === rec; }) : []) {
+      for (const cut of j.own && j.plan ? (j.cuts || []).filter(function (c) { return c.rec === rec && typeof c.end === "number"; }) : []) {
       const Q = cut.end ? P : P.slice().reverse();
       for (let left = cut.L; left > 0 && Q.length > 1;) {
         const a = Q[Q.length - 2], b = Q[Q.length - 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
@@ -923,5 +984,5 @@
     };
   }
 
-  CBZ.roadJoins = { list: function () { return list; }, claim: claim, late: late, picture: picture, endPlan: endPlan, teePlan: teePlan, bendLine: bendLine, worn: WORN, heightAt: floorAt };
+  CBZ.roadJoins = { list: function () { return list; }, claim: claim, corners: corners, mouth: mouth, isBend: isBend, drawn: drawn, late: late, picture: picture, endPlan: endPlan, teePlan: teePlan, bendLine: bendLine, worn: WORN, heightAt: floorAt };
 })();

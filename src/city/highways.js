@@ -606,7 +606,7 @@
           const l0 = latOf(minL), l1 = latOf(maxL);
           const neg = Math.min(l0, l1) < -1 || Math.min(l0, l1) <= oh + 2;
           const pos = Math.max(l0, l1) > 1 || Math.max(l0, l1) >= -(oh + 2);
-          gaps.push({ s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true,
+          gaps.push({ s: s, s0: s - gh, s1: s + gh, neg: neg, pos: pos, m0: s - gh - 18, m1: s + gh + 18, cross: true,
             side: s - gh > 0 && s + gh < st[st.length - 1].s && !(Math.min(l0, l1) < -2 && Math.max(l0, l1) > 2) });
         }
       }
@@ -688,6 +688,11 @@
       const meets = meetsAhead(rec, p.x, p.z, dx, dz, city);
       if (meets) out.push({ p: p, dx: dx, dz: dz, meets: meets, len: len, s0: e[1] < 0 ? -1 : L - len, s1: e[1] < 0 ? len : L + 1 });
     }
+    // ... and lays the bend where this road's own path turns square
+    for (const c of CBZ.roadJoins && CBZ.roadJoins.corners ? CBZ.roadJoins.corners(rec, city) : []) {
+      let p = st[0]; for (const q of st) if (Math.hypot(q.x - c.x, q.z - c.z) < Math.hypot(p.x - c.x, p.z - c.z)) p = q;
+      out.push({ p: p, join: true, corner: true, s0: p.s - c.a, s1: p.s + c.b });
+    }
     return out;
   }
   /* CBZ.highwayEnds() -> every end, and every T, where a highway meets another
@@ -706,7 +711,7 @@
       if (st.length < 2) continue;
       const base = { shoulder: S.half - S.trav, trav: S.trav, lanesPerDir: S.lanesPerDir, laneW: S.laneW, median: S.median ? S.medianW : 0, rec: rec };
       const yOf = function (p, lat) { return rec.yAt ? rec.yAt(p, lat) : (S.heightAt ? S.heightAt(p.x + p.nx * lat, p.z + p.nz * lat) : 0) + S.deckY; };
-      for (const e of rec.townEnds || townEnds(rec, st, city)) out.push(Object.assign({ kind: "end", x: e.p.x, z: e.p.z, dirX: e.dx, dirZ: e.dz, halfW: S.half,
+      for (const e of rec.townEnds || townEnds(rec, st, city)) if (!e.corner) out.push(Object.assign({ kind: "end", x: e.p.x, z: e.p.z, dirX: e.dx, dirZ: e.dz, halfW: S.half,
         len: e.len, y: yOf(e.p, 0), road: !e.join && typeof e.meets === "object" ? e.meets : null }, base));
       const L = st[st.length - 1].s;
       for (const g of junctionGaps(rec, st, straightRuns(st), city ? city.roads : null)) {
@@ -736,7 +741,7 @@
     const runs = straightRuns(st);
     const isWater = waterOracle(city);
     const roads = city ? city.roads : null;
-    const gaps = junctionGaps(rec, st, runs, roads);
+    let gaps = junctionGaps(rec, st, runs, roads);
     const totalS = st[st.length - 1].s;
     const half = S.half;
     // WHERE THIS DECK NARROWS FROM A WIDER ONE (a freeway that ends and goes
@@ -755,6 +760,19 @@
     const ENDS = rec.townEnds = townEnds(rec, st, city);
     function inEnd(sq) { for (const e of ENDS) if (sq > e.s0 && sq < e.s1) return true; return false; }
     function gone(sq) { for (const e of ENDS) if (e.join && sq > e.s0 && sq < e.s1) return true; return false; }
+    // a crossing that a join has made one road of leaves no box behind; nor does the road this one ends on: it runs up to the
+    // mouth there as it is (it lay bare and shoulderless for thirty-six metres before it)
+    const opens = [st[0], st[st.length - 1]].map(function (p, i) {
+      const k = i ? 1 : -1;
+      return { s: p.s, how: !S.isDirt && !inEnd(p.s) && CBZ.roadJoins && CBZ.roadJoins.mouth && CBZ.roadJoins.mouth(rec, { end: i, x: p.x, z: p.z, dx: p.tx * k, dz: p.tz * k, L: totalS * 0.45 }, city) };
+    });
+    gaps = gaps.filter(function (g) {
+      if (g.s == null) return true;
+      const s = Math.max(0, Math.min(totalS, g.s));
+      const o = opens.find(function (e) { return e.how && Math.abs(e.s - s) < 3; });
+      if (o && o.how === "lanes") g.side = true;             // (rails and edge lines still open there)
+      return !gone(s) && !(o && o.how !== "lanes");
+    });
     // what the interchange pass attached to this record, as it stood when the
     // highway was built: a chunk built later (city streaming) must draw the
     // same furniture gaps the full-city build drew

@@ -1214,7 +1214,7 @@
     const R = A ? A.roads : roadsList();
     if (!R || !R.length) return [];
     if (juncN !== R.length || juncRef !== R || !junc) {
-      junc = buildJunctions(R);
+      junc = buildJunctions(R).filter(function (J) { return !(CBZ.roadJoins && CBZ.roadJoins.isBend(J.x, J.z)); });
       let lots = A ? A.lots : null;
       if (!lots) { const N = econNet(); if (N) lots = N.lots || null; else { const c = CBZ.city; const B = (c && c.arena && c.arena.lots) ? c.arena : c; lots = (B && B.lots) || null; } }
       const lotIdx = lots && lots.length > 24 ? bucketIndex(lots, function (L) {
