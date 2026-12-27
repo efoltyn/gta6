@@ -14,6 +14,7 @@
         liftover     bent forward with both arms under something heavy
         pulloff / strain    a man dragging his friend out of it, and the friend
         whistle      two fingers in his mouth
+        palmed       walking with one hand kept behind his thigh
         shoulderin / haulback / slingtray   weight on a thing, dragging it, slinging a tray
 
    2. LATE LAYERS, solved onto the live rig after every other owner of the
@@ -157,6 +158,13 @@
     trunk(ch, dt, 0.34, -0.22, 8);
     arm(ch, "la", -0.86, 0.02, -0.22, 12, dt); arm(ch, "ra", -0.86, -0.02, -0.22, 12, dt);
   };
+  // something flat along the back of his thigh where only the man behind him could see it, chin down
+  P.palmed = function (ch, dt) {
+    trunk(ch, dt, 0.07, 0.10, 8);
+    const s = ch.phase ? 0.10 * Math.sin(ch.phase) : 0;
+    arm(ch, "ra", 0.26, -0.03, -0.10, 10, dt); arm(ch, "la", -0.12 + s, 0.10, -0.35, 9, dt);
+  };
+  haul(P.palmed);
   haul(P.shoulderin); haul(P.haulback); haul(P.pulloff); haul(P.strain);
   function haul(f) { f.carry = true; }                  // kept while his feet are moving
   // a flat thing slung sidearm. ch._slingK: 0 wound up over the far hip, 1 gone

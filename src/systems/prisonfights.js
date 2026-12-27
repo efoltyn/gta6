@@ -230,6 +230,8 @@
       if (n.aiState === "fight" && n.foe && inmate(n.foe)) f = n.foe;
       else if ((n.huntPlayer || 0) > 0 && !(n.ko > 0) && n._huntStyle !== "shove" && dist(n, P) < 2.6 && n.char && n.char.fightStance) f = P;
       if (!f || dist(n, f) > 3.2 || Math.abs(pos(n).y) > 1) continue;
+      // nobody makes a ring round a blade: they get away from it
+      if (n._shankOut || (n._steelT || 0) > 0 || f._shankOut || (f._steelT || 0) > 0) { if ((n._clrT || 0) < now()) { n._clrT = now() + 4; CBZ.prisonFights.clearOut(pos(n).x, pos(n).z, 6.5, (m) => m === n || m === f || !!m._plot); } continue; }
       const d = dist(n, P); if (d < bd) { bd = d; best = [n, f]; }
     }
     return best;
@@ -492,6 +494,12 @@
 
   CBZ.prisonFights = {
     square, sitWith,
+    // the men who can read it get out of the way of something at (x, z). skip(n): the ones who are part of it
+    clearOut(x, z, r, skip) {
+      let k = 0;
+      for (const n of CBZ.npcs || []) if (inmate(n) && DUTY.free(n) && Math.hypot(pos(n).x - x, pos(n).z - z) < r && !(skip && skip(n))) { DUTY.give(n, clearDuty(x, z, r + 2 + rng() * 2)); k++; }
+      return k;
+    },
     ring() { return R; },
     reset() { if (S) breakSquare(); R = null; },
     state() { const nm = (n) => (n === P ? "you" : n && n.data && n.data.name); return { square: S ? { a: nm(S.a), b: nm(S.b), ph: S.ph, why: S.why, out: S.out, extras: S.extras.length, med: nm(S.med) } : null, ring: R ? { a: nm(R.a), b: nm(R.b), men: R.men.length, look: nm(R.look), scat: !!R.scat, pull: R.pull ? [nm(R.pull.f), nm(R.pull.n)] : null, t: +(now() - R.t0).toFixed(1) } : null }; },
