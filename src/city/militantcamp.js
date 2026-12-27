@@ -143,26 +143,8 @@
   function tyres() { return CBZ.propModel("tyres"); }
   function drum(hex) { return CBZ.propModel("drum", { hex: hex, rust: 0.7 }); }
   function jerry() { return CBZ.propModel("jerry", { hex: OLIVE }); }
-  function crate(hex) {
-    return once("crate" + hex, function () {
-      const B = CBZ.kerbBake();
-      B.box(1.1, 0.34, 0.44, hex, 0, 0.18, 0); B.box(1.14, 0.05, 0.48, 0x55492f, 0, 0.36, 0);
-      for (const s of [-1, 1]) { B.box(0.06, 0.36, 0.47, 0x4a3f28, s * 0.38, 0.18, 0); B.box(0.03, 0.05, 0.16, 0xb59a64, s * 0.565, 0.24, 0); }
-      return B.geo();
-    });
-  }
-  function firePit() {
-    return once("fire", function () {
-      const B = CBZ.kerbBake();
-      for (let i = 0; i < 10; i++) { const a = i * PI / 5; B.sph(0.17, 6, 5, [0x7d7466, 0x6b6357, 0x8c8272][i % 3], Math.cos(a) * 0.62, 0.08, Math.sin(a) * 0.62, 1.1, 0.75, 0.9); }
-      B.cyl(0.52, 0.56, 0.05, 14, 0x211c18, 0, 0.03, 0);
-      for (let i = 0; i < 5; i++) { const a = i * 1.257; B.cyl(0.045, 0.05, 0.72, 7, i & 1 ? 0x3a2a1c : 0x241a12, Math.cos(a) * 0.16, 0.2, Math.sin(a) * 0.16, 0.9 * Math.sin(a), 0, -0.9 * Math.cos(a)); }
-      // the pot on its three legs
-      for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; B.cyl(0.018, 0.018, 1.25, 5, 0x3b3936, Math.cos(a) * 0.36, 0.58, Math.sin(a) * 0.36, 0.55 * Math.sin(a), 0, -0.55 * Math.cos(a)); }
-      B.cyl(0.19, 0.15, 0.22, 12, 0x24211f, 0, 0.62, 0);
-      return B.geo();
-    });
-  }
+  function crate(hex) { return CBZ.propModel("ammoBox", { hex: hex }); }
+  function firePit() { return CBZ.propModel("campfire", { pot: 1 }); }
   function mast() {          // 13 m of lattice, three guys, a whip and a dipole
     return once("mast", function () {
       const B = CBZ.kerbBake(), H = 13, n = 11;

@@ -52,6 +52,10 @@
     for (const s of [-1, 1]) for (const e of [-1, 1]) { b.box(0.05, h, 0.018, plank(C, k++), s * (w / 2 - 0.03), h / 2, e * (d / 2 + 0.008), 0, 0, 0, WD); } for (const s of [-1, 1]) b.box(0.05, 0.018, d + 0.03, plank(C, k++), s * (w / 2 - 0.03), h + 0.008, 0, 0, 0, 0, CL);
     if (o.mark) b.text(o.mark, Math.min(0.10, h * 0.22), 0x2c241a, 0, h * 0.5, d / 2 + 0.006, 0, 0, 0, { fit: w - 0.16 });
   };
+  // an ammunition box, 1.1 by 0.44 by 0.36: the crate's boards, rope at its ends, two hasps
+  X.ammoBox = function (b, o) {
+    X.crate(b, { w: 1.08, h: 0.342, d: 0.405, hex: o.hex || 0x5e5a3c, n: 2, mark: o.mark || "7.62 X 39" }); for (const s of [-1, 1]) { b.tube([[s * 0.545, 0.24, -0.09], [s * 0.575, 0.17, -0.07], [s * 0.580, 0.155, 0], [s * 0.575, 0.17, 0.07], [s * 0.545, 0.24, 0.09]], 0.011, 6, 0xb59a64, CL); b.box(0.045, 0.11, 0.008, 0x3d3f3a, s * 0.30, 0.30, 0.215, 0, 0, 0, GV); }
+  };
   /* A PALLET, 1.2 by 1.0: seven boards on three stringers, three under them. */
   X.pallet = function (b, o) {
     const C = o.hex || 0x9b8159; let k = (o.n || 0) * 30; for (const z of [-0.46, 0, 0.46]) b.box(1.2, 0.09, 0.05, plank(C, k++), 0, 0.066, z); for (const x of [-0.55, 0, 0.55]) b.box(0.10, 0.02, 1.0, plank(C, k++), x, 0.010, 0);
@@ -428,6 +432,39 @@
     for (const e of [-1, 1]) b.cloth(N, 13, function (u, v) { const a = -u * TAU * e, k = Math.round(v * 13); return at(a, RR * 0.93 * Math.max(0, v - 0.02 * sin(a * 3 + k)), e * (H2 - 0.02 + 0.02 * v + (k % 2 ? 0.012 : 0))); }, function (u, v) { const k = Math.round(v * 13); return col(Math.round(u * N) * 7 + k, k % 2 ? 1.02 : 0.68); }, { clean: true, back: false });
     if (!b.phone) for (let i = 0; i < 46; i++) { const a = R(i, 1) * TAU, end = i % 3 === 0, x = end ? (i % 2 ? 1 : -1) * H2 * 0.985 : (R(i, 2) - 0.5) * 1.4, r = end ? 0.15 + R(i, 3) * 0.5 : RR, p = at(a, r, x); if (p[1] < 0.06) continue; const l = 0.05 + R(i, 4) * 0.09, q = at(a + (R(i, 5) - 0.5) * 0.5, r + (end ? 0 : l * 0.5), x + (end ? Math.sign(x) * l * 0.6 : (R(i, 6) - 0.5) * l * 2)); b.rod(p[0], p[1], p[2], q[0], q[1] - 0.01, q[2], 0.0028, 3, dim(0xcdb26c, 0.9 + 0.2 * R(i, 7)), { clean: true, caps: false }); }
     b.blob(12, 5, function (x, y, z) { const n = 1 + 0.12 * sin(x * 7) * cos(z * 6); return [x * 0.92 * n, Math.max(0, y) * 0.035, z * 0.62 * n]; }, dim(HAY, 0.85), 0, 0.004, 0, 0, 0, 0, CL);
+  };
+  /* A CAMP FIRE: a ring of field stones black on their inner sides, a bed of ash, split logs burnt through in the middle and
+     leaning together. The flames are the owner's (city/drumfire.js). o.pot: a tripod of poles and a kettle hung from it. */
+  X.campfire = function (b, o) {
+    for (let i = 0; i < 12; i++) { const a = (i + 0.3 * R(i, 1)) / 12 * TAU, r = 0.56 + 0.05 * R(i, 2), w = 0.125 + 0.035 * R(i, 3), h = 0.085 + 0.045 * R(i, 4), C = [0x7d776c, 0x6b665e, 0x8a8478][i % 3], ca = cos(a), sa = sin(a); b.blob(7, 5, function (x, y, z) { const n = 1 + 0.16 * sin(x * 5 + i * 2) * cos(z * 4 + i); return [x * w * n, y * h, z * w * 0.82 * n]; }, function (x, y, z) { return z < -0.02 ? mix(C, 0x26221f, Math.min(1, -z / w * 1.3)) : C; }, sa * r, h * 0.55, ca * r, 0, a, 0, CL); }
+    b.blob(16, 5, function (x, y, z) { return [x * 0.46, Math.max(0, y) * 0.07 + 0.004 * sin(x * 30 + z * 23), z * 0.46]; }, function (x, y, z) { return mix(0x8b8580, 0x2a2624, Math.max(0, Math.min(1, 1.25 - Math.hypot(x, z) * 2.6 + 0.3 * R(Math.round(x * 30), Math.round(z * 30))))); }, 0, 0.006, 0, 0, 0, 0, CL);
+    for (let i = 0; i < 6; i++) { const a = i / 6 * TAU + 0.4 * R(i, 5), l = 0.42 + 0.14 * R(i, 6), r = 0.034 + 0.012 * R(i, 7), c = cos(a), s = sin(a); b.tube([[c * l, 0.075, s * l], [c * l * 0.5, 0.17, s * l * 0.5], [c * 0.04, 0.27 + 0.05 * R(i, 8), s * 0.04]], [r, r * 0.95, r * 0.55], 6, 0x1f1a17, CL); b.tube([[c * (l + 0.10), 0.052, s * (l + 0.10)], [c * l * 0.88, 0.094, s * l * 0.88]], r * 1.1, 6, mix(0x5b4634, 0x7a6248, R(i, 9)), CL); }
+    if (!o.pot) return; for (let i = 0; i < 3; i++) { const a = i * TAU / 3 + 0.4; b.rod(cos(a) * 0.78, 0, sin(a) * 0.78, cos(a + PI) * 0.06, 1.42, sin(a + PI) * 0.06, 0.018, 6, 0x5f4a35, CL); } b.rod(0, 1.30, 0, 0, 0.80, 0, 0.005, 4, 0x2a2b2c, IR); b.tube([[-0.13, 0.66, 0], [-0.11, 0.78, 0], [0, 0.82, 0], [0.11, 0.78, 0], [0.13, 0.66, 0]], 0.006, 5, 0x2a2b2c, IR);
+    b.lathe([[0, 0.46], [0.10, 0.462], [0.145, 0.50], [0.150, 0.58], [0.135, 0.66], [0.143, 0.672], [0.130, 0.672], [0.125, 0.63], [0, 0.63]], 14, function (x, y, z) { return Math.hypot(x, z) < 0.124 && y > 0.6 ? 0x6a4a2c : 0x232425; }, 0, 0, 0, 0, 0, 0, IR);
+  };
+  /* TUMBLEWEED, 0.8 m through: a bush of thin stems all bent the one way about, broken off at the root. */
+  X.tumbleweed = function (b) {
+    for (let i = 0; i < 30; i++) { const u = R(i, 1) * 2 - 1, a = R(i, 2) * TAU, k = Math.sqrt(1 - u * u), A = [k * cos(a), u, k * sin(a)], t = R(i, 3) * TAU, U = Math.abs(A[1]) > 0.9 ? [1, 0, 0] : [-A[2] / k, 0, A[0] / k], V = [A[1] * U[2] - A[2] * U[1], A[2] * U[0] - A[0] * U[2], A[0] * U[1] - A[1] * U[0]], r = 0.24 + 0.17 * R(i, 4), arc2 = 1.5 + 1.8 * R(i, 5), off = 0.18 * R(i, 6), L = [], n = 6;
+      for (let j = 0; j <= n; j++) { const q = t + arc2 * j / n, c = cos(q) * r, s = sin(q) * r, w = off + 0.03 * sin(j * 2.1 + i); L.push([U[0] * c + V[0] * s + A[0] * w, U[1] * c + V[1] * s + A[1] * w, U[2] * c + V[2] * s + A[2] * w]); } b.tube(L, 0.0055 + 0.004 * R(i, 7), 3, mix(0x8f7a4c, 0xb9a26c, R(i, 8)), { clean: true, caps: false }); }
+  };
+  /* A CHANNEL MARK, steel, afloat on y 0. o.can: a red can with a flat top, else a green one drawn in to a cone; each with its
+     band, lifting eyes, topmark, lantern and weed at the water. o.n its number. */
+  X.channelBuoy = function (b, o) {
+    const C = o.can ? 0xb52f28 : 0x2c7f4a, W2 = 0xdfe3e2, F = { g: 0.36, clean: true }, body = o.can ? [[0.02, -0.55], [0.40, -0.52], [0.66, -0.30], [0.70, -0.10], [0.70, 0.16], [0.62, 0.24], [0.62, 1.44], [0.58, 1.50], [0, 1.50]] : [[0.02, -0.55], [0.40, -0.52], [0.66, -0.30], [0.70, -0.10], [0.70, 0.16], [0.62, 0.24], [0.62, 0.60], [0.26, 1.58], [0.20, 1.62], [0, 1.62]];
+    b.lathe(body, 20, function (x, y, z) { return y < 0.05 ? mix(0x39422c, 0x23291f, R(Math.round(Math.atan2(x, z) * 5), 3)) : y < 0.12 ? dim(C, 0.62) : C; }, 0, 0, 0, 0, 0, 0, F); b.lathe([[0.704, 0.13], [0.712, 0.14], [0.712, 0.17], [0.704, 0.18]], 20, 0x3a3d3f, 0, 0, 0, 0, 0, 0, { g: G.rubber, clean: true });
+    const r = function (y) { return o.can ? 0.624 : 0.62 - (y - 0.60) * 0.3673 + 0.005; }; b.lathe([[r(0.98), 0.98], [r(1.14), 1.14]], 20, W2, 0, 0, 0, 0, 0, 0, { g: 0.45, clean: true });
+    const y1 = o.can ? 1.50 : 1.62; for (const s of [-1, 1]) b.tube([[s * 0.44, o.can ? 1.49 : 1.12, 0], [s * 0.46, (o.can ? 1.49 : 1.12) + 0.13, 0], [s * 0.36, (o.can ? 1.49 : 1.12) + 0.15, 0], [s * (o.can ? 0.34 : 0.31), o.can ? 1.49 : 1.40, 0]], 0.018, 6, 0x565c5e, IR);
+    b.cyl(0.10, 0.12, 0.03, 10, 0x4b5052, 0, y1 + 0.012, 0, 0, 0, 0, IR); b.rod(0, y1, 0, 0, y1 + 0.95, 0, 0.026, 7, 0x54595c, IR); b.lathe([[0.085, 0], [0.09, 0.02], [0.09, 0.05], [0.06, 0.06], [0.06, 0.16], [0.075, 0.17], [0.07, 0.20], [0, 0.23]], 12, function (x, y, z) { return y > 0.055 && y < 0.165 ? (o.can ? 0xd8584c : 0x58c07a) : 0x26292b; }, 0, y1 + 0.95, 0, 0, 0, 0, { g: G.glass, clean: true });
+    if (o.can) b.lathe([[0, 0], [0.15, 0], [0.15, 0.30], [0, 0.30]], 12, C, 0, y1 + 0.42, 0, 0, 0, 0, F); else b.lathe([[0, 0], [0.19, 0], [0.03, 0.34], [0, 0.34]], 12, C, 0, y1 + 0.42, 0, 0, 0, 0, F);
+    for (let i = 0; i < 2; i++) { b.at(0, 0, 0, 0, i * PI, 0); b.text(String(o.n || 1), 0.24, W2, 0, 0.52, 0.622, 0, 0, 0, CL); b.back(); }
+  };
+  /* WHAT A SCRAPPER PICKS THROUGH, 1.2 m across: a drum on its side, a rusted sheet slumped over it, a tyre, pipe, half a pallet. */
+  X.scrapPile = function (b) {
+    b.at(0.52, 0.20, -0.16, 0, 0.35, HP, 0.68); X.drum(b, { hex: 0x3f5c74, rust: 0.95, n: 9 }); b.back(); tyre(b, -0.30, 0.085, 0.24, 0.29, 0.17, { n: 14, ry: 0.4 });
+    b.cloth(22, 5, function (u, v) { const x = (u - 0.5) * 1.02, y = 0.335 + 0.12 * cos(x * 2.2) - 0.16 * v * v; return [x * 0.96 - 0.02, y + 0.012 * sin(u * 22 * PI), (v - 0.5) * 0.66 + 0.05]; }, function (u, v) { return mix(0x8a5634, 0x55351f, R(Math.round(u * 9) + Math.round(v * 5) * 13, 3)); }, CL);
+    b.rod(-0.56, 0.035, 0.42, 0.48, 0.030, 0.36, 0.026, 8, 0x74787b, { g: G.galv }); b.rod(-0.28, 0.06, 0.44, 0.56, 0.12, 0.24, 0.020, 8, 0x7e5a3e, IR); b.tube([[-0.5, 0.02, -0.40], [0.12, 0.05, -0.44], [0.30, 0.16, -0.43], [0.32, 0.36, -0.40]], 0.018, 7, 0xa9693c, { g: G.brass }); b.box(1.0, 0.042, 0.005, 0x5f5850, 0.05, 0.024, 0.47, 0, 0.05, 0, IR); b.box(1.0, 0.005, 0.042, 0x5f5850, 0.05, 0.004, 0.49, 0, 0.05, 0, IR);
+    b.at(-0.40, 0.21, -0.24, 0, 0.4, 0.95); for (let i = 0; i < 5; i++) if (i !== 2) b.box(0.088, 0.018, i === 4 ? 0.40 : 0.62, plank(0x93815f, i), -0.18 + i * 0.1, 0, i === 4 ? -0.1 : 0, 0, 0, 0, WD); for (const z of [-0.26, 0.26]) b.box(0.46, 0.075, 0.045, plank(0x7a6548, 9), 0, -0.047, z, 0, 0, 0, WD); b.back();
+    for (let i = 0; i < 7; i++) b.box(0.05 + 0.05 * R(i, 1), 0.012 + 0.02 * R(i, 2), 0.04 + 0.04 * R(i, 3), [0x6d7276, 0x7d4a2c, 0xa9693c][i % 3], (R(i, 4) - 0.5) * 1.1, 0.012, (R(i, 5) - 0.5) * 0.9, 0, R(i, 6) * 3, 0.1);
   };
   // ---------------------------------------------------------------- a man's load: 0.56 by 0.40, 0.37 high (frontier/goods.js carries them)
   const LW = 0.56, LD = 0.40, PINE = 0xb3905f;
