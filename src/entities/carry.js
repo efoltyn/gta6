@@ -670,6 +670,18 @@
     place(H); return true;
   };
 
+  /* AS HE HOLDS IT, BUT MOVED, in his own frame about the hand that has it: m { x, y, z metres to his left, up, ahead;
+     tipped ahead by pitch, turned to his left by yaw }. Asked for on every step, after animChar; no m: as he held it. */
+  const _sw3 = new QT(), _swb = new QT();
+  carry.sway = function (ch, obj, m, lens) {
+    const H = pick(ch, obj), C = H && H.C; if (!C || C.inHand || !H.fit) return false; H.move = m || null; if (!m || lens) return carry.toward(ch, obj, null);
+    const B = measure(ch), b = ch.body, v = (a) => a.isVector3 ? a.clone() : new V3().fromArray(a), c = v(C.c); b.updateWorldMatrix(true, false); b.getWorldQuaternion(_swb); _sw3.setFromEuler(_e.set(m.pitch || 0, m.yaw || 0, m.roll || 0, "YXZ"));
+    const at = (p) => b.localToWorld(p.sub(c).applyQuaternion(_sw3).add(c).add(_a.set(m.x || 0, m.y || 0, m.z || 0)).multiplyScalar(1 / B.k)), to = (a) => v(a).applyQuaternion(_sw3).applyQuaternion(_swb);
+    const G = { how: H.kind, side: H.side, x: at(H.fit.p.clone()), q: _swb.clone().multiply(_sw3).multiply(H.fit.q), la: null, ra: null };
+    for (const k of ["la", "ra"]) if (C[k] && H.on[k]) G[k] = { p: at(v(C[k].p)), n: to(C[k].n), f: to(C[k].f), e: C[k].e ? v(C[k].e).applyQuaternion(_swb) : null, pose: C[k].pose, c: C[k].c, give: C[k].give };
+    return carry.toward(ch, obj, G, 1);
+  };
+
   // ---- every step ------------------------------------------------------------------------
   // his hands are wanted for something else altogether
   const wanted = (ch) => ch.aimingPose || ch.carryPose || ch.cuffed || ch.surrender || ch.handsUp || ch.swimming || ch.traversePose || ch.skydiving || (ch.fall && ch.fall.on);
@@ -947,8 +959,8 @@
       if (e.inHand) { const key = e.la ? "la" : "ra", C = H.move || H.pose ? moved(e[key], H.move || NONE, H.pose) : e[key], i = key === "la" ? 1 : 0; _E.q.setFromAxisAngle(X, -pitch * 0.25).multiply(HALF); _E.p.set(0, -0.006 * Math.abs(sn), 0).applyQuaternion(_E.q).multiplyScalar(U);
         lensHand(T[i], i ? handL : handR, key, _E, C, k); _E.p.copy(e.inHand.p).multiplyScalar(U).applyQuaternion(_hq2).add(_hp); _E.q.copy(_hq2).multiply(e.inHand.q);
       } else {
-        _E.q.copy(_tq); if (e.hangs) _E.q.multiply(_q.setFromAxisAngle(X, sn * 0.055)).multiply(_q2.setFromAxisAngle(AXES[2], Math.cos((ch.phase || 0) * 2) * go * 0.018)); _E.q.multiply(e.q);
-        _E.p.copy(e.c); _E.p.x += sn * 0.007; _E.p.y -= (e.hangs ? 0.014 : 0.009) * Math.abs(sn); if (e.hangs) _E.p.z += sn * 0.022 * (H.side === "l" ? 1 : -1);
+        _E.q.copy(_tq); if (e.hangs) _E.q.multiply(_q.setFromAxisAngle(X, sn * 0.055)).multiply(_q2.setFromAxisAngle(AXES[2], Math.cos((ch.phase || 0) * 2) * go * 0.018)); if (H.move) _E.q.multiply(_q.setFromEuler(_e.set(H.move.pitch || 0, H.move.yaw || 0, 0, "YXZ"))); _E.q.multiply(e.q);
+        _E.p.copy(e.c); if (H.move) { _E.p.x += H.move.x || 0; _E.p.y += H.move.y || 0; _E.p.z += H.move.z || 0; } _E.p.x += sn * 0.007; _E.p.y -= (e.hangs ? 0.014 : 0.009) * Math.abs(sn); if (e.hangs) _E.p.z += sn * 0.022 * (H.side === "l" ? 1 : -1);
         _E.p.applyQuaternion(_q.setFromAxisAngle(X, cl(-pitch * 0.35, -0.42, 0.42)).multiply(HALF)).multiplyScalar(U).sub(_a.fromArray(e.ref).multiplyScalar(U).applyQuaternion(_E.q));
       }
       let from = null; if (near) { from = lensAt(near.W, near.G, U, _F0); if (k < 1) { _E.p.lerpVectors(from.p, _b.copy(_E.p), k); _E.q.slerpQuaternions(from.q, _q2.copy(_E.q), k); _E.s = lerp(from.s, _E.s, k); } }

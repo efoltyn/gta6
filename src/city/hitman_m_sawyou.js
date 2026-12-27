@@ -311,35 +311,14 @@
     removeNow(p);
   }
 
-  /* the grey case: a box with a handle, in whichever hand holds it */
-  let caseGeo = null, caseMat = null, gripMat = null;
-  function buildCase() {
-    if (!caseGeo) {
-      caseGeo = new THREE.BoxGeometry(0.44, 0.31, 0.1); caseGeo._shared = true;
-      caseMat = new THREE.MeshLambertMaterial({ color: 0x7c8187 }); caseMat._shared = true;
-      gripMat = new THREE.MeshLambertMaterial({ color: 0x1b1c1e }); gripMat._shared = true;
-    }
-    const grp = new THREE.Group();
-    const body = new THREE.Mesh(caseGeo, caseMat); body.position.set(0, -0.2, 0); body.castShadow = true; grp.add(body);
-    const grip = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.035, 0.03), gripMat); grip.position.set(0, -0.03, 0); grp.add(grip);
-    grp.userData.transient = true;
-    return grp;
-  }
-  function caseTo(M, ped) {
-    const sock = ped && ped.char && ped.char.sockets ? ped.char.sockets.leftHand : null;
-    if (!M.caseG || !sock) return;
-    if (M.caseG.parent) M.caseG.parent.remove(M.caseG);
-    sock.add(M.caseG);
-    M.caseG.position.set(0, 0, 0); M.caseG.rotation.set(0, Math.PI / 2, 0);
-    M.caseWith = ped;
+  /* the grey case (city/carryitems.js), in the left hand of whoever has it: entities/carry.js */
+  const buildCase = function () { return CBZ.carry && CBZ.carry.model("stashcase", { metal: 1, W: 0.33, L: 0.45, HB: 0.085, HL: 0.045, kg: 6 }); };
+  function caseTo(M, ped, how) {
+    if (!M.caseG || !ped || !ped.char || !CBZ.carry) return;
+    CBZ.carry(ped.char, M.caseG, how ? { how: how, keep: true } : { side: "l", keep: true }); M.caseWith = ped; M.caseHow = how || "";
   }
   function caseDrop(M) {
-    const c = M.caseG; if (!c || !c.parent) return;
-    const A = arena(); const w = new THREE.Vector3();
-    c.getWorldPosition(w);
-    c.parent.remove(c);
-    if (A && A.root) { A.root.add(c); c.position.set(w.x, groundY(w.x, w.z, w.y) + 0.36, w.z); c.rotation.set(Math.PI / 2, 0, 0.4); }
-    M.caseWith = null;
+    const p = M.caseWith; M.caseWith = null; if (p && p.char && M.caseG && CBZ.carry && CBZ.carry.who(M.caseG) === p.char) CBZ.carry.spill(p.char, null, M.caseG);
   }
   function blade(ped) {
     const sock = ped && ped.char && ped.char.sockets ? ped.char.sockets.rightHand : null;
@@ -626,7 +605,7 @@
   function end(M, hard) {
     if (LIVE && LIVE.M === M) LIVE = null;
     if (M.ride && M.ride.cancel) { try { M.ride.cancel(); } catch (e) {} }
-    if (M.caseG) { if (M.caseG.parent) M.caseG.parent.remove(M.caseG); M.caseG = null; }
+    if (M.caseG) { if (M.caseWith && M.caseWith.char) CBZ.carry.drop(M.caseWith.char, M.caseG, { leave: true }); if (M.caseG.parent) M.caseG.parent.remove(M.caseG); M.caseG = null; }
     release(M.mark, hard); release(M.buyer, hard);
   }
   // the buyer is nobody: when it goes wrong he takes the case and runs
@@ -776,11 +755,7 @@
         M.handT += dt;
         hold(mark, ax, az, M.face0); if (buyer && !buyer.dead) hold(buyer, bx, bz, M.face0 + Math.PI);
         // the buyer holds it out; Reiss takes it
-        if (buyer && !buyer.dead && buyer.char && buyer.char.parts && buyer.char.parts.la) {
-          const k = ease(M.handT / 0.8) * (1 - ease((M.handT - 1.6) / 0.6));
-          buyer.char.parts.la.rotation.x += (-1.1 - buyer.char.parts.la.rotation.x) * k;
-          if (mark.char && mark.char.parts && mark.char.parts.la) mark.char.parts.la.rotation.x += (-0.9 - mark.char.parts.la.rotation.x) * k;
-        }
+        if (buyer && !buyer.dead && M.caseWith === buyer && !M.caseHow) caseTo(M, buyer, "present");
         if (M.handT > 1.2 && M.caseWith !== mark) caseTo(M, mark);
         if (M.handT > 2.6) { M.hand = 2; M.handT = 0; job.pay = PAY; M.notes.push("The case changed hands. The one carrying it now."); }
       } else {

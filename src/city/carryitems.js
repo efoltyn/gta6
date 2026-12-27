@@ -543,6 +543,14 @@
     g.userData.tip = [0, P[12][1], P[12][2]]; hold(g, { kg: 0.5, how: "rod", grip: [0, -0.050, 0], r: 0.0120, box: [0.06, 2.5, 0.2], tip: g.userData.tip });
   });
 
+  /* A ROD REST let into the ground: a post, and the tube at its top a rod's butt stands in, leaning out by 0.5. The rod's
+     own origin there: userData.rod { p, tilt }. */
+  build("rodrest", function (g) {
+    const st = S(0x59616a), dk1 = S(0x23272c), a = 0.5, c = Math.cos(a), s = Math.sin(a), y = 0.60;
+    cy(g, st, 0.017, 0.019, y, 0, y / 2, 0, 0, 0, 0, 8); cy(g, dk1, 0.045, 0.052, 0.014, 0, 0.007, 0, 0, 0, 0, 10); cy(g, st, 0.026, 0.026, 0.26, 0, y + 0.06 * c, 0.030 + 0.06 * s, a, 0, 0, 10); cy(g, dk1, 0.0285, 0.0285, 0.018, 0, y + 0.185 * c, 0.030 + 0.185 * s, a, 0, 0, 10); cy(g, dk1, 0.0285, 0.0285, 0.018, 0, y - 0.065 * c, 0.030 - 0.065 * s, a, 0, 0, 10);
+    const d = -0.06 + 0.352; g.userData.rod = { p: [0, y + d * c, 0.030 + d * s], tilt: a };
+  });
+
   /* HOW THE REST IS HELD: the kinds modelled in city/itemassets.js, whose models have no word for it themselves. What is not
      here goes by its size: a big thing in the arms, a middling one under the arm, a small one in the fist or the fingertips. */
   const HELD = {
