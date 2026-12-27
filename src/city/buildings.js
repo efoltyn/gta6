@@ -10474,7 +10474,7 @@
     let v = null;
     try {
       const style = (CBZ.cityInferCarStyle && CBZ.cityInferCarStyle(model)) || "muscle";
-      v = CBZ.cityBuildPlayerCarVisual(style, model && model.color);
+      v = CBZ.cityBuildPlayerCarVisual(style, model && model.color, null, model);
     } catch (e) { v = null; }
     if (!v) return false;
     v.rotation.y = rotY || 0;

@@ -18,9 +18,8 @@
    So this file is the other half. It gives the airside the traffic it SHOULD
    have, and it authors as little as it possibly can:
 
-     • the VEHICLES are new (nothing in the game looked like a baggage train),
-       built out of the repo's own primitives — cmat / boxGeom / taperBox /
-       vehicleMat — and registered through CBZ.cityRegisterVehicle, so every
+     • the VEHICLES are city/apronkit.js's (nothing in the game looked like a
+       baggage train), registered through CBZ.cityRegisterVehicle, so every
        one of them is a first-class CBZ.cityCars record: enterable, drivable,
        damageable, solid to other cars, choppable. Owner law, no dumb props.
        Stealing a baggage tug off a live apron works, and the service loop
@@ -61,10 +60,6 @@
    and his machine coasts to a stop; steal one and he is thrown out ALIVE.
    The bodies exist only inside 170 m (city/citystaff.js's CBZ.cityStaffPost),
    which is why eight ~16-draw-call rigs cost nothing when you are not there.
-   Two cab shells had to GROW to make this honest: the catering and bowser cabs
-   were 1.02 m and 1.10 m floor-to-roof — boxes no human could sit in — and the
-   follow-me's saloon greenhouse was 0.56 m. All three now clear a seated head
-   and all three stay under the 2.3 m jet-bridge underside.
 
    NOBODY DRIVES ON THE RUNWAY. Every authored waypoint sits on the apron, the
    taxiway or the service road; the audit below counts violations and it must
@@ -98,173 +93,8 @@
 
   function on() { return CBZ.CONFIG.AIRSIDE_TRAFFIC !== false; }
 
-  // ============================================================
-  //  0. PRIMITIVES — every one guard-called, every one the repo's own.
-  //     A missing helper must degrade to something that still draws, never
-  //     to a thrown error mid-worldgen (a landmass builder that throws takes
-  //     its whole island's remaining geometry with it).
-  // ============================================================
-  const mat = CBZ.mat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
-  const cmat = CBZ.cmat || mat;                       // pooled: use for anything repeated
-  const boxGeom = CBZ.boxGeom || function (w, h, d) { return new THREE.BoxGeometry(w, h, d); };
-  const taperBox = CBZ.taperBox || function (w, h, d) { return new THREE.BoxGeometry(w, h, d); };
-  const vmat = CBZ.vehicleMat || function (role, color) { return cmat(color != null ? color : 0xb0b4ba); };
-  const h01 = CBZ.hash01 || function (x, z, salt) {
-    const n = Math.sin(x * 127.1 + z * 311.7 + (salt | 0) * 0.017) * 43758.5453;
-    return n - Math.floor(n);
-  };
-  const lerpAngle = CBZ.lerpAngle || function (a, b, t) {
-    let d = b - a; while (d > Math.PI) d -= Math.PI * 2; while (d < -Math.PI) d += Math.PI * 2;
-    return a + d * t;
-  };
-
-  // Wheel/round stock is the single biggest repeat in this file (36 wheels
-  // across the fleet), so it is pooled by size and flagged _shared — the car
-  // teardown path skips _shared geometry, exactly like island_airport's tug.
-  const roundCache = new Map();
-  function cylGeom(r, len, seg) {
-    const k = r + "|" + len + "|" + (seg || 10);
-    let g = roundCache.get(k);
-    if (!g) { g = new THREE.CylinderGeometry(r, r, len, seg || 10); g._shared = true; roundCache.set(k, g); }
-    return g;
-  }
-
-  let _dome = null;
-  function domeGeom(r) {
-    if (_dome && _dome.r === r) return _dome.g;
-    const gg = new THREE.SphereGeometry(r, 14, 6, 0, Math.PI * 2, 0, Math.PI / 2);
-    gg._shared = true;
-    _dome = { r: r, g: gg };
-    return gg;
-  }
-  // Every mesh this file makes carries userData — which is also what spares it
-  // from core/batch.js's static merge. A merged service vehicle would leave a
-  // baked ghost of itself on the apron the first time it drove away.
-  function bx(parent, w, h, d, x, y, z, m, opts) {
-    const mesh = new THREE.Mesh(boxGeom(w, h, d), m);
-    mesh.position.set(x, y, z);
-    if (opts) {
-      if (opts.rx) mesh.rotation.x = opts.rx;
-      if (opts.ry) mesh.rotation.y = opts.ry;
-      if (opts.rz) mesh.rotation.z = opts.rz;
-    }
-    mesh.castShadow = !(opts && opts.noCast);
-    mesh.receiveShadow = false;
-    mesh.userData.airsidePart = true;
-    parent.add(mesh);
-    return mesh;
-  }
-  function geoMesh(parent, geo, m, x, y, z, opts) {
-    const mesh = new THREE.Mesh(geo, m);
-    mesh.position.set(x, y, z);
-    if (opts) {
-      if (opts.rx) mesh.rotation.x = opts.rx;
-      if (opts.ry) mesh.rotation.y = opts.ry;
-      if (opts.rz) mesh.rotation.z = opts.rz;
-    }
-    mesh.castShadow = !(opts && opts.noCast);
-    mesh.receiveShadow = false;
-    mesh.userData.airsidePart = true;
-    parent.add(mesh);
-    return mesh;
-  }
-  // Road wheels: forward is local +Z for every vehicle in this game (heading ->
-  // (sin h, cos h)), so the axle runs along X — cylinder rotated PI/2 about Z,
-  // spun about X. playercars.js's own wheel spin uses exactly this pair.
-  // A wheel is a tyre with a painted steel rim and a hub in it (a bare black
-  // puck read as a hockey disc). ONE geometry with vertex colours, so a
-  // wheel is still one draw: open tyre tread, sidewall rings, rim discs and
-  // hub caps merged per size.
-  const wheelCache = new Map();
-  let wheelMat = null;
-  function wheelGeom(r, wd) {
-    const k = r + "|" + wd;
-    let g = wheelCache.get(k);
-    if (g) return g;
-    const parts = [];
-    const tint = function (geo, hex) {
-      const c = new THREE.Color(hex), n = geo.attributes.position.count, a = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; }
-      geo.setAttribute("color", new THREE.BufferAttribute(a, 3));
-      return geo;
-    };
-    parts.push(tint(new THREE.CylinderGeometry(r, r, wd, 16, 1, true), 0x16181b));
-    for (const sg of [-1, 1]) {
-      const side = new THREE.RingGeometry(r * 0.6, r, 16, 1);
-      const rim = new THREE.CircleGeometry(r * 0.6, 16);
-      const hub = new THREE.CircleGeometry(r * 0.2, 10);
-      for (const g2 of [side, rim, hub]) g2.rotateX(sg > 0 ? -Math.PI / 2 : Math.PI / 2);
-      side.translate(0, sg * wd / 2, 0);
-      rim.translate(0, sg * (wd / 2 - 0.03), 0);
-      hub.translate(0, sg * (wd / 2 - 0.01), 0);
-      parts.push(tint(side, 0x202327), tint(rim, 0xaeb3b8), tint(hub, 0x4a4f55));
-    }
-    const U = THREE.BufferGeometryUtils;
-    const nonIdx = parts.map(function (q) { return q.index ? q.toNonIndexed() : q; });
-    g = U && U.mergeBufferGeometries ? U.mergeBufferGeometries(nonIdx) : parts[0];
-    g._shared = true;
-    wheelCache.set(k, g);
-    return g;
-  }
-  function wheel(parent, x, z, r, width, out) {
-    const wd = width == null ? 0.3 : width;
-    if (!wheelMat) { wheelMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.72, metalness: 0.18 }); wheelMat._shared = true; }
-    const w = geoMesh(parent, wheelGeom(r, wd), wheelMat, x, r, z, { rz: Math.PI / 2, noCast: true });
-    w.userData.playerWheel = true;      // spins when the PLAYER drives it too
-    if (out) out.push(w);
-    return w;
-  }
-  // A beacon must own a PRIVATE material: cmat() hands back a pooled instance
-  // and pulsing its emissiveIntensity would strobe every other surface that
-  // asked for the same colour.
-  function beaconLamp(parent, x, y, z, color, w, h) {
-    const m = mat(color, { emissive: color, ei: 0.9 });
-    const mesh = bx(parent, w || 0.34, h || 0.16, w || 0.34, x, y, z, m, { noCast: true });
-    mesh.userData.beaconMat = m;
-    return m;
-  }
-
-  /* COMPACT A BODY. Every box above is its own Mesh (a tug was 17 draw calls
-     and the fleet with its carts well over a hundred, all moving, so none of
-     it can ever be batched). Once a body is assembled, every STATIC part is
-     merged into one mesh per material in the vehicle's own frame. Wheels
-     (they spin), beacons (they pulse a private material) and anything with
-     its own parent (the catering lift and its scissor arms) stay live. */
-  function compact(rig, keep) {
-    const U = THREE.BufferGeometryUtils;
-    if (!U || !U.mergeBufferGeometries) return rig;
-    const g = rig.grp, skip = new Set(rig.wheels || []);
-    if (keep) for (const k of keep) skip.add(k);
-    const byMat = new Map();
-    for (const o of g.children.slice()) {
-      if (!o.isMesh || skip.has(o) || (o.userData && o.userData.beaconMat) || o.children.length) continue;
-      let list = byMat.get(o.material);
-      if (!list) { list = []; byMat.set(o.material, list); }
-      list.push(o);
-    }
-    byMat.forEach(function (list, m) {
-      if (list.length < 2) return;
-      const geos = [];
-      let cast = false;
-      for (const o of list) {
-        o.updateMatrix();
-        let gg = o.geometry.clone();
-        gg.applyMatrix4(o.matrix);
-        if (gg.index) gg = gg.toNonIndexed();
-        if (!gg.attributes.uv) return;
-        geos.push(gg);
-        cast = cast || o.castShadow;
-      }
-      const merged = U.mergeBufferGeometries(geos);
-      if (!merged) return;
-      for (const o of list) g.remove(o);
-      const mesh = new THREE.Mesh(merged, m);
-      mesh.castShadow = cast; mesh.receiveShadow = false;
-      mesh.userData.airsidePart = true;
-      g.add(mesh);
-    });
-    return rig;
-  }
+  const h01 = CBZ.hash01, lerpAngle = CBZ.lerpAngle;
+  const BODY = CBZ.airsideBodies;             // the machines themselves: city/apronkit.js
 
   // ============================================================
   //  1. TUNING — the whole behaviour of the fleet in one block.
@@ -296,274 +126,6 @@
   let nearPeds = [];
   let frame = 0;
   let bailouts = 0, holdEvents = 0, nudged = 0;
-
-  // ============================================================
-  //  3. BODIES — five machines, all box/cylinder/taper stock in the shared
-  //     material pool. Each returns {grp, wheels, ...rig} and NOTHING else:
-  //     registration, routing and driving are somebody else's job below.
-  //
-  //     HEIGHT DISCIPLINE: the head-of-stand road passes under the two jet
-  //     bridges (underside 2.3 m) and under the parked tails. Nothing here is
-  //     allowed to stand taller than ~2.1 m WHILE MOVING — which is why the
-  //     catering box only rises at a stand and the bowser's tank is squat.
-  // ============================================================
-
-  function buildTug(tone) {
-    // Pushback tug: the lowest, flattest, squattest thing on the field. Its
-    // whole silhouette is "no cab where a tailplane wants to be".
-    const g = new THREE.Group();
-    const wheels = [];
-    const paint = vmat("paint", tone);
-    const dark = cmat(0x24272b);
-    const chrome = vmat("chrome", 0xc8ccd2);
-    bx(g, 1.94, 0.40, 3.30, 0, 0.60, 0, paint);                       // ballast deck
-    geoMesh(g, taperBox(1.80, 0.34, 1.50, { nz: 0.72, top: 0.9 }), paint, 0, 0.62, 1.30);  // sloped snout
-    bx(g, 1.42, 0.64, 1.05, 0, 1.10, -0.62, paint);                   // rear-set cab tub
-    bx(g, 1.30, 0.46, 0.92, 0, 1.42, -0.62, vmat("glass", 0x1d3a4a), { noCast: true });
-    // A SEAT A HUMAN FITS IN. The cushion top is 1.11 and the hoop canopy's
-    // underside is 1.98, which leaves 0.87 of head room — a seated rig needs
-    // ~0.82 above the cushion, so the driver's head sits just under the canvas
-    // exactly the way a real tug driver's does. (Was 1.02 / top 1.27, which put
-    // his head THROUGH the canopy. See SEATS below for the anchor.)
-    bx(g, 0.52, 0.50, 0.46, 0, 0.86, -0.30, dark);                    // seat
-    bx(g, 0.86, 0.06, 0.10, 0, 1.16, -0.06, dark);                    // wheel/tiller
-    for (const s of [-1, 1]) bx(g, 0.08, 0.62, 0.08, s * 0.62, 1.72, -0.62, chrome);   // roll hoop
-    bx(g, 1.34, 0.08, 0.42, 0, 2.02, -0.62, paint);                   // hoop canopy
-    bx(g, 0.46, 0.14, 0.50, 0, 0.52, 1.86, chrome);                   // fore tow pin
-    bx(g, 0.46, 0.14, 0.50, 0, 0.52, -1.82, chrome);                  // aft tow pin
-    bx(g, 1.90, 0.10, 0.12, 0, 0.86, 1.72, cmat(0x1a1c20));           // rubber nose bumper
-    const bm = beaconLamp(g, 0, 2.14, -0.62, 0xffb648, 0.30, 0.14);
-    for (const s of [-1, 1]) for (const z of [1.06, -1.10]) wheel(g, s * 0.84, z, 0.36, 0.32, wheels);
-    return compact({ grp: g, wheels: wheels, beacon: bm, dims: { width: 2.0, length: 3.6, height: 2.1, wheelbase: 2.2 } });
-  }
-
-  function buildBaggageTractor(tone) {
-    const g = new THREE.Group();
-    const wheels = [];
-    const paint = vmat("paint", tone);
-    const dark = cmat(0x24272b);
-    bx(g, 1.42, 0.34, 2.50, 0, 0.54, 0, paint);                       // chassis deck
-    geoMesh(g, taperBox(1.26, 0.48, 1.10, { nz: 0.76 }), paint, 0, 0.86, 0.86);        // bonnet
-    // Seat pan top 1.18, canopy underside 2.025 — 0.845 of head room for a rig
-    // that needs ~0.82. The canopy posts grew 0.30 to make that true, which is
-    // also the honest height for a baggage tractor a person actually drives
-    // (the old 1.745 canopy would have been a decapitation).
-    bx(g, 0.54, 0.52, 0.48, 0, 0.92, -0.30, dark);                    // seat pan
-    bx(g, 0.54, 0.46, 0.10, 0, 1.18, -0.54, dark);                    // seat back
-    for (const s of [-1, 1]) for (const z of [0.30, -0.86]) bx(g, 0.07, 1.16, 0.07, s * 0.62, 1.47, z, cmat(0x9aa0a6));
-    bx(g, 1.44, 0.07, 1.36, 0, 2.06, -0.28, cmat(0xe6e9ec));          // canopy roof
-    bx(g, 0.30, 0.16, 0.60, 0, 0.60, -1.44, vmat("chrome", 0xc8ccd2));// drawbar
-    bx(g, 0.26, 0.10, 0.10, 0, 1.02, 1.34, mat(0xfff2cc, { emissive: 0xffe9b8, ei: 0.7 }), { noCast: true });
-    const bm = beaconLamp(g, 0, 2.16, -0.28, 0xffb648, 0.26, 0.13);
-    for (const s of [-1, 1]) for (const z of [0.86, -0.94]) wheel(g, s * 0.66, z, 0.32, 0.28, wheels);
-    return compact({ grp: g, wheels: wheels, beacon: bm, dims: { width: 1.7, length: 2.9, height: 2.15, wheelbase: 1.8 } });
-  }
-
-  function buildCart(seedX, seedZ, idx) {
-    // A towed baggage cart: open sides, canvas roof, a deterministic pile of
-    // cases. The cases are hash-picked (never Math.random) so a rebuild of the
-    // same seed loads the same bags on the same cart.
-    const g = new THREE.Group();
-    const wheels = [];
-    const frame = cmat(0x8f959c);
-    const bed = cmat(0x4a5058);
-    bx(g, 1.46, 0.16, 2.10, 0, 0.54, 0, bed);                         // flatbed
-    for (const s of [-1, 1]) bx(g, 0.06, 0.30, 2.10, s * 0.72, 0.76, 0, frame);        // side rails
-    bx(g, 1.46, 0.30, 0.06, 0, 0.76, -1.02, frame);                   // tail rail
-    for (const s of [-1, 1]) for (const z of [0.94, -0.94]) bx(g, 0.06, 0.86, 0.06, s * 0.70, 1.05, z, frame);
-    bx(g, 1.60, 0.07, 2.24, 0, 1.52, 0, cmat(0xd8dbdf));              // canvas roof
-    bx(g, 0.26, 0.14, 0.52, 0, 0.52, 1.32, frame);                    // drawbar
-    const TONES = [0x8c3b3b, 0x2f4d78, 0x3f6b4a, 0x2b2e33, 0x7a6a3c, 0x5d3f6b];
-    const n = 3 + ((h01(seedX + idx * 7.3, seedZ, 5101) * 3) | 0);
-    for (let i = 0; i < n; i++) {
-      const hx = h01(seedX + idx * 13.7, seedZ + i * 3.1, 5102);
-      const hz = h01(seedX + idx * 5.9, seedZ + i * 7.7, 5103);
-      const ht = h01(seedX + idx * 2.3, seedZ + i * 11.3, 5104);
-      const w = 0.34 + hx * 0.24, d = 0.24 + hz * 0.22, hgt = 0.20 + ht * 0.16;
-      bx(g, w, hgt, d, (hx - 0.5) * 0.9, 0.62 + hgt / 2 + (i > 2 ? 0.24 : 0), (hz - 0.5) * 1.5,
-        cmat(TONES[(ht * TONES.length) | 0]));
-    }
-    for (const s of [-1, 1]) for (const z of [0.74, -0.74]) wheel(g, s * 0.60, z, 0.26, 0.22, wheels);
-    return compact({ grp: g, wheels: wheels, dims: { width: 1.7, length: 2.4, height: 1.6, wheelbase: 1.5 } });
-  }
-
-  function buildCatering(tone) {
-    // Box body on a scissor mast. The mast is REAL geometry driven by one
-    // angle: box height = armLen * sin(theta), arms mirrored so they cross.
-    const g = new THREE.Group();
-    const wheels = [];
-    const paint = vmat("paint", tone);
-    const steel = cmat(0x9aa0a6);
-    const dark = cmat(0x24272b);
-    bx(g, 2.06, 0.42, 5.10, 0, 0.46, 0, cmat(0x40454b));              // chassis rails
-    // CAB HEIGHT IS A HUMAN MEASUREMENT. The old shell was 1.02 m floor-to-roof
-    // — a box nobody could sit in — so the roof is now 2.05, matching the lift
-    // box's own 2.06 cap and staying inside this file's ≤2.1 m moving-height
-    // discipline (jet-bridge underside 2.3). Floor 0.69, cushion 1.14, head
-    // ~1.96: the driver is visible through his own glass.
-    bx(g, 1.94, 1.36, 1.66, 0, 1.37, 1.62, paint);                    // cab
-    bx(g, 1.80, 0.60, 0.10, 0, 1.62, 2.42, vmat("glass", 0x1d3a4a), { noCast: true });
-    for (const s of [-1, 1]) bx(g, 0.10, 0.54, 1.30, s * 0.94, 1.58, 1.58, vmat("glass", 0x1d3a4a), { noCast: true });
-    bx(g, 0.52, 0.46, 0.48, -0.42, 0.91, 1.62, dark);                 // driver's seat
-    bx(g, 1.90, 0.20, 0.16, 0, 0.70, 2.52, dark);                     // bumper
-
-    // Scissor: two crossed arms a side, pivoting on the chassis behind the cab.
-    // ARM and the sweep are chosen so the box floor lands at the airliner's
-    // door sill (~3.5 m on this field) at full extension and at 0.72 stowed —
-    // which is what keeps the roof under the jet bridges while it is driving.
-    const ARM = 3.60, TH0 = 0.16, TH1 = 1.25, arms = [];
-    const pivot = { y: 0.70, z: -0.95 };
-    for (const s of [-1, 1]) {
-      const a = bx(g, 0.14, 0.14, ARM, s * 0.86, pivot.y, pivot.z, steel);
-      const b = bx(g, 0.14, 0.14, ARM, s * 0.72, pivot.y, pivot.z, steel);
-      arms.push({ mesh: a, sign: 1 }, { mesh: b, sign: -1 });
-    }
-    // the lift: box body + roller shutter, parented so ONE y drives the lot
-    const lift = new THREE.Group();
-    lift.position.set(0, 0.72, -0.95);
-    lift.userData.airsidePart = true;
-    g.add(lift);
-    bx(lift, 2.14, 1.30, 2.90, 0, 0.65, 0, paint);                    // box body
-    bx(lift, 1.90, 1.00, 0.08, 0, 0.62, -1.48, cmat(0xcfd4d9));       // roller shutter (rear)
-    bx(lift, 2.18, 0.14, 2.94, 0, 1.34, 0, cmat(0xe6e9ec), { noCast: true });   // roof cap
-    for (let i = 0; i < 4; i++) bx(lift, 0.24, 0.10, 0.10, -0.72 + i * 0.48, 0.06, -1.50, cmat(i % 2 ? 0xd8b53a : 0x24272b), { noCast: true });
-    bx(lift, 1.70, 0.06, 0.90, 0, 0.02, -1.90, steel, { noCast: true });        // fold-out platform
-    const bm = beaconLamp(g, 0, 1.80, 1.62, 0xffb648, 0.30, 0.14);
-    for (const s of [-1, 1]) for (const z of [1.70, -1.30, -2.02]) wheel(g, s * 0.94, z, 0.42, 0.34, wheels);
-    return compact({
-      grp: g, wheels: wheels, beacon: bm,
-      mast: { lift: lift, arms: arms, armLen: ARM, baseY: 0.72, th0: TH0, th1: TH1, t: 0, target: 0 },
-      dims: { width: 2.3, length: 5.4, height: 2.1, wheelbase: 3.2 },
-    }, arms.map(function (a) { return a.mesh; }));
-  }
-
-  function buildBowser(tone) {
-    const g = new THREE.Group();
-    const wheels = [];
-    const paint = vmat("paint", tone);
-    const steel = vmat("chrome", 0xc8ccd2);
-    const dark = cmat(0x24272b);
-    bx(g, 2.14, 0.40, 5.90, 0, 0.46, 0, cmat(0x3a3e44));              // chassis
-    // Same fix as the catering cab: floor 0.69, roof 2.10 (the fill hatch is
-    // already at 2.11, so the silhouette does not grow), cushion 1.14.
-    bx(g, 2.00, 1.42, 1.80, 0, 1.40, 1.90, paint);                    // cab
-    bx(g, 1.86, 0.62, 0.10, 0, 1.66, 2.76, vmat("glass", 0x1d3a4a), { noCast: true });
-    for (const s of [-1, 1]) bx(g, 0.10, 0.56, 1.40, s * 0.97, 1.62, 1.86, vmat("glass", 0x1d3a4a), { noCast: true });
-    bx(g, 0.52, 0.46, 0.48, -0.44, 0.91, 1.90, dark);                 // driver's seat
-    // the tank: one squat cylinder lying along the body (top at 2.04 — it has
-    // to clear the jet-bridge underside on the head-of-stand road)
-    geoMesh(g, cylGeom(0.72, 3.40, 14), paint, 0, 1.32, -0.80, { rx: Math.PI / 2 });
-    // dished tank heads (a pressure tank is not closed with flat discs)
-    for (const e of [[0.9, Math.PI / 2], [-2.5, -Math.PI / 2]]) {
-      const head = geoMesh(g, domeGeom(0.72), paint, 0, 1.32, e[0], { rx: e[1] });
-      head.scale.set(1, 0.32, 1);
-      geoMesh(g, cylGeom(0.745, 0.06, 14), steel, 0, 1.32, e[0], { rx: Math.PI / 2, noCast: true });   // the seam ring
-    }
-    bx(g, 1.86, 0.10, 2.90, 0, 2.02, -0.80, cmat(0xe6e9ec), { noCast: true });  // catwalk
-    bx(g, 0.30, 0.14, 0.30, 0, 2.11, -0.80, steel, { noCast: true });           // fill hatch (roof stays < 2.2)
-    bx(g, 1.10, 0.86, 0.66, 0, 0.94, -2.88, cmat(0x4a5058));                    // pump cabinet
-    geoMesh(g, cylGeom(0.34, 0.44, 12), dark, 0.62, 1.10, -2.88, { rz: Math.PI / 2, noCast: true });  // hose reel
-    bx(g, 0.70, 0.44, 0.06, 0, 1.60, -2.92, cmat(0xb02b26), { noCast: true });  // FLAMMABLE placard
-    bx(g, 2.18, 0.14, 0.14, 0, 0.92, 0.60, cmat(0xd8b53a), { noCast: true });   // hazard band
-    const bm = beaconLamp(g, 0, 1.86, 1.90, 0xffb648, 0.30, 0.14);
-    for (const s of [-1, 1]) for (const z of [1.98, -1.20, -1.96]) wheel(g, s * 0.98, z, 0.44, 0.36, wheels);
-    return compact({ grp: g, wheels: wheels, beacon: bm, dims: { width: 2.4, length: 6.0, height: 2.1, wheelbase: 3.6 } });
-  }
-
-  function buildFollowMe() {
-    // Use the lofted playercars.js SUV visual in high-vis airport yellow with
-    // a roof lightbar + chequered FOLLOW ME board instead of the legacy taperBox van.
-    if (CBZ.cityBuildPlayerCarVisual) {
-      const grp = CBZ.cityBuildPlayerCarVisual({ body: "suv", color: 0xf2c010 });
-      const wheels = [];
-      grp.traverse(function (o) {
-        if (o && o.userData && o.userData.playerWheel) wheels.push(o);
-      });
-      const dark = cmat(0x1a1c20);
-      let check = cmat(0xf2c010);
-      if (CBZ.checkerTex) {
-        try {
-          const tex = CBZ.checkerTex("#f2c010", "#1a1c20", 6);
-          tex.repeat.set(3, 1);
-          check = new THREE.MeshLambertMaterial({ map: tex });
-          check._shared = true;
-        } catch (e) { check = cmat(0xf2c010); }
-      }
-      bx(grp, 1.18, 0.09, 0.30, 0, 1.88, -0.15, dark, { noCast: true });
-      bx(grp, 1.08, 0.30, 0.07, 0, 2.06, -0.15, check, { noCast: true });
-      const bm = beaconLamp(grp, 0.36, 1.94, -0.15, 0xffb648, 0.28, 0.14);
-      return { grp: grp, wheels: wheels, beacon: bm, dims: { width: 1.95, length: 4.5, height: 2.2, wheelbase: 2.75 } };
-    }
-    const g = new THREE.Group();
-    return { grp: g, wheels: [], beacon: null, dims: { width: 1.95, length: 4.5, height: 2.2, wheelbase: 2.75 } };
-  }
-
-  // THE BODIES ARE PUBLIC: island_airport.js's scripted pushback uses the
-  // same tug instead of hand-rolling a second one out of loose boxes.
-  function buildStairs(tone) {
-    // Passenger airstairs on a light truck: a low cab at the front left, the
-    // stair flight climbing from the tail to a railed platform over the cab,
-    // canopy over the top landing. The platform floor is at the airliner's
-    // door sill (3.6 m on this field's A320-class hull at 1.45).
-    const g = new THREE.Group();
-    const wheels = [];
-    const paint = vmat("paint", tone);
-    const white = cmat(0xe9ecee);
-    const dark = cmat(0x24272b);
-    const steel = cmat(0xaeb4ba);
-    bx(g, 2.2, 0.36, 7.0, 0, 0.62, 0, cmat(0x3a3e44));                 // chassis
-    bx(g, 1.2, 1.35, 1.9, -0.5, 1.45, 2.3, paint);                     // cab (left, low)
-    bx(g, 1.1, 0.55, 0.08, -0.5, 1.8, 3.26, vmat("glass", 0x1d3a4a), { noCast: true });
-    bx(g, 0.5, 0.45, 0.46, -0.5, 1.0, 2.2, dark);                      // driver's seat
-    // the stair flight: stringers + treads from the tail (0.9 m) to the platform (3.6 m)
-    const run = 5.2, rise = 2.7, n = 14, y0 = 0.9, z0 = -3.3;
-    const ang = Math.atan2(rise, run), L = Math.hypot(run, rise);
-    for (const sx of [-0.62, 0.62]) {
-      const st = bx(g, 0.08, 0.28, L, sx, y0 + rise / 2, z0 + run / 2, paint);
-      st.rotation.x = -ang;
-      const hr = bx(g, 0.05, 0.05, L, sx * 1.05, y0 + rise / 2 + 1.0, z0 + run / 2, steel, { noCast: true });
-      hr.rotation.x = -ang;
-    }
-    for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n;
-      bx(g, 1.16, 0.04, 0.3, 0, y0 + rise * t, z0 + run * t, steel, { noCast: true });
-    }
-    // the platform, its rails, the canopy, the bumper that meets the fuselage
-    bx(g, 1.5, 0.12, 1.3, 0, y0 + rise, z0 + run + 0.6, steel);
-    for (const sx of [-0.72, 0.72]) {
-      bx(g, 0.05, 1.05, 1.3, sx, y0 + rise + 0.55, z0 + run + 0.6, white, { noCast: true });
-      bx(g, 0.07, 2.1, 0.07, sx, y0 + rise + 1.05, z0 + run + 1.2, white);
-    }
-    bx(g, 1.7, 0.06, 1.5, 0, y0 + rise + 2.1, z0 + run + 0.55, white);          // canopy
-    bx(g, 1.5, 0.18, 0.2, 0, y0 + rise + 0.05, z0 + run + 1.3, cmat(0x1a1c20)); // rubber bumper
-    // the support frame from the chassis under the platform
-    for (const sx of [-0.7, 0.7]) bx(g, 0.12, rise - 0.3, 0.12, sx, y0 + (rise - 0.3) / 2 + 0.3, z0 + run + 0.2, paint);
-    const bm = beaconLamp(g, -0.5, 2.2, 2.3, 0xffb648, 0.26, 0.13);
-    for (const s of [-1, 1]) for (const z of [2.3, -2.4]) wheel(g, s * 0.98, z, 0.42, 0.32, wheels);
-    return compact({ grp: g, wheels: wheels, beacon: bm, dims: { width: 2.3, length: 7.2, height: 4.2, wheelbase: 4.7 } });
-  }
-
-  function buildCrashTender() {
-    // Use the high-craft PBR fire engine from city/emergencykit.js instead of
-    // the legacy 30-line BoxGeometry crash tender.
-    if (CBZ.carStyleBuilders && CBZ.carStyleBuilders.firetruck) {
-      const grp = CBZ.carStyleBuilders.firetruck();
-      const wheels = [];
-      grp.traverse(function (o) {
-        if (o && o.userData && o.userData.playerWheel) wheels.push(o);
-      });
-      return { grp: grp, wheels: wheels, beacon: null, dims: { width: 2.5, length: 9.0, height: 3.1, wheelbase: 4.9 } };
-    }
-    const g = new THREE.Group();
-    return { grp: g, wheels: [], beacon: null, dims: { width: 2.5, length: 9.0, height: 3.1, wheelbase: 4.9 } };
-  }
-
-  // THE BODIES ARE PUBLIC
-  CBZ.airsideBodies = {
-    tug: buildTug, tractor: buildBaggageTractor, cart: buildCart,
-    catering: buildCatering, bowser: buildBowser, followMe: buildFollowMe,
-    stairs: buildStairs, crashTender: buildCrashTender,
-  };
 
   // ============================================================
   //  4. THE FIELD — read off the airport RECORD, never re-hardcoded.
@@ -867,7 +429,7 @@
     baggage:  { job: "baggage handler", x:  0.00, y: 0.71, z: -0.30, cushionH: 0.47 },
     catering: { job: "catering driver", x: -0.42, y: 0.69, z:  1.62, cushionH: 0.45 },
     fuel:     { job: "refueller",       x: -0.44, y: 0.69, z:  1.90, cushionH: 0.45 },
-    followme: { job: "airfield driver", x: -0.34, y: 0.62, z: -0.05, cushionH: 0.43 },
+    followme: { job: "airfield driver", x: -0.36, y: 0.52, z: -0.05, cushionH: 0.42 },
     stairs:   { job: "ramp agent",      x: -0.50, y: 0.78, z:  2.20, cushionH: 0.45 },
   };
   function crewNode(u) {
@@ -1010,13 +572,13 @@
       return o;
     }
     yield* rest(); let p = place("tug", 0.15);
-    if (p) spawn(buildTug(0xe8c020), base(p, { kind: "tug", name: "Pushback Tug", color: 0xe8c020, value: 11000, maxV: 6.0, acc: 3.0, brake: 6.0, turnK: 0.002 }));
+    if (p) spawn(BODY.tug(0xe8c020), base(p, { kind: "tug", name: "Pushback Tug", color: 0xe8c020, value: 11000, maxV: 6.0, acc: 3.0, brake: 6.0, turnK: 0.002 }));
     yield* rest(); p = place("baggage", 0.55);
-    const tractor = !p ? null : spawn(buildBaggageTractor(0xd8dbdf), base(p, { kind: "baggage", name: "Baggage Tractor", color: 0xd8dbdf, value: 7000, maxV: 4.2, acc: 2.2, brake: 5.0, turnK: 0.02 }));
+    const tractor = !p ? null : spawn(BODY.tractor(0xd8dbdf), base(p, { kind: "baggage", name: "Baggage Tractor", color: 0xd8dbdf, value: 7000, maxV: 4.2, acc: 2.2, brake: 5.0, turnK: 0.02 }));
     if (tractor && p) {
       const nCarts = 2 + ((h01(p.x, p.z, 5401) * 2) | 0);
       for (let i = 0; i < nCarts; i++) { yield* rest();
-        const cart = buildCart(p.x, p.z, i);
+        const cart = BODY.cart(p.x, p.z, i);
         cart.grp.userData.dynamic = true;
         cart.grp.userData.airsidePart = true;
         cart.grp.position.set(p.x - Math.sin(p.heading) * (3.6 + i * 3.0), 0, p.z - Math.cos(p.heading) * (3.6 + i * 3.0));
@@ -1027,13 +589,13 @@
       for (let s = 0; s <= 16; s++) tractor.trail.push({ x: p.x - Math.sin(p.heading) * s * 0.8, z: p.z - Math.cos(p.heading) * s * 0.8 });
     }
     yield* rest(); p = place("catering", 0.78);
-    if (p) spawn(buildCatering(0xe6e9ec), base(p, { kind: "catering", name: "Catering Lift", color: 0xe6e9ec, value: 14000, maxV: 4.6, acc: 2.0, brake: 5.0, turnK: 0.03 }));
+    if (p) spawn(BODY.catering(0xe6e9ec), base(p, { kind: "catering", name: "Catering Lift", color: 0xe6e9ec, value: 14000, maxV: 4.6, acc: 2.0, brake: 5.0, turnK: 0.03 }));
     yield* rest(); p = place("fuel", 0.35);
-    if (p) spawn(buildBowser(0x2f4d78), base(p, { kind: "fuel", name: "Fuel Bowser", color: 0x2f4d78, value: 18000, maxV: 4.4, acc: 1.8, brake: 4.6, turnK: 0.035 }));
+    if (p) spawn(BODY.bowser(0x2f4d78), base(p, { kind: "fuel", name: "Fuel Bowser", color: 0x2f4d78, value: 18000, maxV: 4.4, acc: 1.8, brake: 4.6, turnK: 0.035 }));
     yield* rest(); p = place("stairs", 0.25);
-    if (p) spawn(buildStairs(0xdcdfe2), base(p, { kind: "stairs", name: "Airstairs Truck", color: 0xdcdfe2, value: 16000, maxV: 3.6, acc: 1.6, brake: 4.4, turnK: 0.03 }));
+    if (p) spawn(BODY.stairs(0xdcdfe2), base(p, { kind: "stairs", name: "Airstairs Truck", color: 0xdcdfe2, value: 16000, maxV: 3.6, acc: 1.6, brake: 4.4, turnK: 0.03 }));
     yield* rest(); p = place("followme", 0.42);
-    if (p) spawn(buildFollowMe(), base(p, { kind: "followme", name: "Follow-Me Car", body: "sedan", style: "sedan", color: 0xf2c010, value: 9000, maxV: 11.0, acc: 4.5, brake: 8.0, turnK: 0.0016 }));
+    if (p) spawn(BODY.followMe(), base(p, { kind: "followme", name: "Follow-Me Car", body: "sedan", style: "sedan", color: 0xf2c010, value: 9000, maxV: 11.0, acc: 4.5, brake: 8.0, turnK: 0.0016 }));
 
     // ---- the ramp crew: a marshaller off the first stand's starboard wingtip,
     //      two handlers on the equipment line
@@ -1122,7 +684,7 @@
         let n = 0;
         for (const b of f.ap.fire.bays) {
           if (!b.open || n >= 2) continue;
-          const rig = buildCrashTender();
+          const rig = BODY.crashTender();
           rig.grp.position.set(b.x, 0, b.z);
           rig.grp.rotation.y = b.heading;
           root.add(rig.grp);

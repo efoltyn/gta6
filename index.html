@@ -1867,11 +1867,13 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carmaratona.js"></script>
 <script src="src/city/carmeridian.js"></script>
 <script src="src/city/carwheels.js?v=r42a+motion1226"></script>
+<script src="src/city/machinekit.js?v=mach1"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=cars5+slump1209+crash4"></script>
 <script src="src/city/playercars.js?v=cars5+slice1224+crash4+aviation1226+motion1226"></script>
+<script src="src/city/motorbikes.js?v=mach1"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -2168,6 +2170,7 @@ document.body.appendChild(b);}}catch(e){}})();
      enterable, drivable and damageable like anything else — never scenery.
      After roadrules.js (the access law) and island_airport.js (the apron
      geometry it works). Revert with ?cfg_AIRSIDE_TRAFFIC=0. -->
+<script src="src/city/apronkit.js?v=mach1"></script>
 <script src="src/city/airside.js?v=perf1224v+air24+pieces1"></script>
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
