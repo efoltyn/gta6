@@ -67,9 +67,14 @@
   };
 
   /* ---- jobs ---------------------------------------------------------------- */
-  C.claim = function (b, who) { if (b._svc && b._svc !== who) return false; b._svc = who; return true; };
+  C.claim = function (b, who) {
+    if (b._svc && b._svc !== who) return false;
+    if (b._svc !== who && b.life && CBZ.survLife) CBZ.survLife.giveUp(b);          // (out of whatever he was in the middle of)
+    b._svc = who; return true;
+  };
   C.idle = function (b) {
-    return !!(b && !b.dead && !b._svc && !b._aboard && !b._inj && !b.swim && C.up(b) && !(CBZ.verbs && CBZ.verbs.sessionOf && CBZ.verbs.sessionOf(b)));
+    const L = b && b.life;                                   // (not on his knees by somebody, nor on his way to be)
+    return !!(b && !b.dead && !b._svc && !b._aboard && !b._inj && !b.swim && !(L && (L.act || L.sup || L.go || L.then)) && C.up(b) && !(CBZ.verbs && CBZ.verbs.sessionOf && CBZ.verbs.sessionOf(b)));
   };
   C.hold = function (b) { b._aboard = HOLD; b._errand = null; };
   C.held = (b) => b._aboard === HOLD;
@@ -82,6 +87,7 @@
   C.free = function (b) {
     if (!b) return;
     b._bedfast = false;
+    if (b._svc && b.life && CBZ.survLife) CBZ.survLife.giveUp(b);
     if (CBZ.moves && CBZ.moves.posture && b._pz && CBZ.moves.posture(b) !== "stand" && !b.dead) CBZ.moves.stand(b, { instant: true });
     const ch = b.char;
     if (ch) { ch.sitting = false; ch.seatRef = null; ch.crouch = false; ch.carryPose = false; if (ch.pose && CBZ.setCharPose) CBZ.setCharPose(ch, "stand"); }

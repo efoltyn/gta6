@@ -161,8 +161,13 @@
     L.sort((a, b) => a._bw - b._bw);
     for (const b of L) {
       if (line.length >= 10) break;
+      if (line.indexOf(b) >= 0) continue;
       if (b._svc) C.free(b);
-      if (C.claim(b, "boat")) line.push(b);
+      if (!C.claim(b, "boat")) continue;
+      line.push(b);
+      // nobody gets on a boat without the ones he came with
+      const m = b.life && b.life.bond && b.life.bond.m;
+      if (m) for (const o of m) if (o !== b && line.length < 12 && line.indexOf(o) < 0 && !o.dead && (C.idle(o) || o._svc === "camp" || o._svc === "friend")) { if (o._svc) C.free(o); if (C.claim(o, "boat")) line.push(o); }
     }
   }
   function drop(b) { const i = line.indexOf(b); if (i >= 0) line.splice(i, 1); if (b._svc === "boat") C.free(b); }
@@ -330,7 +335,7 @@
      count any more, and nothing that happens there happens to them. */
   function clear() {
     const saved = (CBZ.survAid && CBZ.survAid.saved) || [], me = mine(); let n = 0, yours = 0;
-    for (const r of E.riders) if (!isMe(r)) { n++; if (saved.indexOf(r.b) >= 0) yours++; r.b._gone = true; const i = CBZ.bots.indexOf(r.b); if (i >= 0) CBZ.bots.splice(i, 1); }
+    for (const r of E.riders) if (!isMe(r)) { n++; if (saved.indexOf(r.b) >= 0) yours++; r.b._gone = true; if (CBZ.survLife) CBZ.survLife.untie(r.b); const i = CBZ.bots.indexOf(r.b); if (i >= 0) CBZ.bots.splice(i, 1); }
     E.trips++; E.safe += n; E.safeYours += yours; E.next = surv().stats.disastersSurvived + EVERY;
     if (me && !CBZ.player.dead && g.state === "playing") {
       const st = surv().stats; E.rescued = true; E.withYou = n; E.yoursWith = yours; st.placement = 1; st.left = CBZ.bots.length;

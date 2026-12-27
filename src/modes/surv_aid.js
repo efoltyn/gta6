@@ -1,40 +1,41 @@
 /* ============================================================
-   modes/surv_aid.js: CBZ.survAid, WHO IS HURT AND WHO GETS TO THEM.
+   modes/surv_aid.js: CBZ.survAid, WHAT IS WRONG WITH HIM, AND THE HANDS THAT MEND IT.
 
-   A disaster used to do one of two things to a survivor: kill him, or leave
-   him walking about at 10 hp as if nothing had happened. The ones it does not
-   kill it now leaves where it caught them, with what it did to them:
+   One wound on one person (b._inj), for the whole island: the crowd, the
+   ambulance crew, the camp, the boat and you all read the same one.
 
      bleed    cut open: he holds it, it soaks through, and it is a couple of
               minutes. A dressing.
      leg      broken: he is not going anywhere. A splint.
-     breath   pulled out of the water, or found in the smoke: not breathing.
-              Hands on the breastbone.
      cold     chilled through. A blanket, and somebody's hands.
-     pinned   a slab came down across his legs. It takes two to lift, or one
-              with a bar. Then the leg.
+     breath   pulled out of the water, or found in the smoke: flat on his back
+              and not breathing. Hands on the breastbone.
 
-   ONE PAIR OF HANDS DOES IT ALL. The player, a passer-by, a friend and the
-   ambulance crew go through the same treat(): kneel beside him, hands to the
-   wound (measured off his own body), the work a beat at a time, and he gets
-   up, or he does not. Nothing is instant and nothing is a dice roll: how long
-   he has left is a clock that started when he was hit.
+   A light one is a cut or a sprain: he sits with it a while and gets up by
+   himself, and somebody's hands make it shorter and the limp smaller.
+
+   HOW HE SITS WITH IT, who has the nerve to come, dragging him clear, digging
+   him out and walking him away with an arm over a shoulder are
+   entities/survivorlife.js's (hurtSit, offer, trap, carry). This file is the
+   wound: how long he has, what it does to him, and treat(): kneel beside him,
+   hands to the place (measured off his own body), the work a beat at a time.
+   Nothing is instant and nothing is a dice roll: how long he has left is a
+   clock that started when he was hit.
 
    WHAT YOU DID IS REMEMBERED. Somebody you got to follows you for a while,
-   comes when you are straining at a slab, and kneels down by YOU when you are
-   the one on the ground (modes/surv_camp.js and surv_evac.js read the same
-   list: who sits with whom, who was got off the island).
+   comes when you shout for hands, and kneels down by YOU when you are the one
+   on the ground (modes/surv_camp.js and surv_evac.js read the same list: who
+   sits with whom, who was got off the island).
 
-   The ambulance crew (modes/surv_medics.js) work off this same list.
-
-   API: hurt(actor, cause, imp) · list · treat(medic, patient, o) · close(I) ·
-        woundAt(I, out) · friends · saved · helped() · lost() · busy()
+   API: hurt(actor, cause, imp, kind, light) · treat(medic, patient, o) ·
+        playerTreat(b) · verbFor(I) · line(I) · credit(b, who) · close(I) ·
+        woundAt(I, out) · list · friends · saved · helped() · lost() · busy()
 ============================================================ */
 (function () {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, C = CBZ && CBZ.survCrew;
   if (!C) return;
-  const g = CBZ.game, clamp = C.clamp, smooth = C.smooth;
+  const clamp = C.clamp, smooth = C.smooth;
   const MV = () => CBZ.moves, h01 = (a, b, s) => CBZ.hash01 ? CBZ.hash01(a, b, s) : 0.5;
   const PHONE = CBZ.deviceClass === "phone";
   const MAX = PHONE ? 7 : 11;
@@ -50,70 +51,70 @@
   function geo() {
     if (G) return G;
     const box = CBZ.boxGeom || ((x, y, z) => new THREE.BoxGeometry(x, y, z)), mat = (h) => CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h });
-    const slab = new THREE.BoxGeometry(2.1, 0.2, 0.95, 5, 1, 3), p = slab.attributes.position;
-    for (let i = 0; i < p.count; i++) {                       // broken edges, not a tile
-      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = h01(Math.round(x * 9), Math.round(z * 9), 0x5a1);
-      if (Math.abs(x) > 1 || Math.abs(z) > 0.46) p.setXYZ(i, x * (0.86 + 0.16 * k), y * (0.8 + 0.3 * k), z * (0.84 + 0.2 * k));
-    }
-    slab.computeVertexNormals(); slab._shared = true;
-    const bar = new THREE.CylinderGeometry(0.011, 0.011, 1, 5); bar._shared = true;
     const roll = new THREE.CylinderGeometry(0.034, 0.034, 0.075, 10); roll._shared = true;
-    return (G = { slab, bar, roll, box, conc: mat(0x8f8b84), steel: mat(0x6a4a38), gauze: mat(0xeae5d8), wood: mat(0xb08d5f), mat });
+    return (G = { roll, box, gauze: mat(0xeae5d8), wood: mat(0xb08d5f) });
   }
-  function dust(x, y, z, n) { C.puff("dust", { x, y, z, n: n || 6, r: 0.8, vy: 0.5, vr: 1.3, life: 1.5, lifeR: 0.5, size: 0.35, grow: 1.5, tone: 0.3 }); }
 
   /* ---- who is hurt, and how ------------------------------------------------- */
   const LINE = {
     bleed: ["I'm bleeding! Somebody!", "Over here! I'm cut bad!", "Please, it won't stop."],
     leg: ["My leg! I can't get up!", "Don't leave me here!", "Help! It's broken!"],
     cold: ["So cold...", "I can't feel my hands."],
-    pinned: ["Get it off me!", "I'm stuck! Under here!", "Help! I can't move it!"],
   };
   const THANKS = ["Thank you. Thank you.", "I thought that was it.", "You came back for me.", "I owe you one.", "I'm with you. Lead on."];
-  AID.of = (b) => (b && b._inj) || null;
+  const SITS = { bleed: 1, leg: 1, cold: 1 };                // (and the other one lies there)
+  AID.line = (I) => { const L = LINE[I.kind]; return L ? L[(h01(I.b.pos.x, Math.floor(clock), 5) * L.length) | 0] : null; };
   function sort(b, why) {
     const k = h01(Math.round(b.pos.x * 7), Math.round(b.pos.z * 7), 0x41d);
     why = String(why || "");
     if (/drown|swept|sea|wave|flood|under water|tsunami|surf/i.test(why)) return "breath";
     if (/smoke|ash|gas|fume|chok/i.test(why)) return "breath";
     if (/cold|froz|freez|blizzard|exposure|snow/i.test(why)) return "cold";
-    if (/crush|collaps|rubble|bur(y|ied)|building|debris|quake|roof|wall/i.test(why)) return k < 0.62 ? "pinned" : k < 0.85 ? "leg" : "bleed";
+    if (/crush|collaps|rubble|building|debris|quake|roof|wall|boulder/i.test(why)) return k < 0.6 ? "leg" : "bleed";
     if (/burn|fire|flame|lava|scald|meteor|blast|glass|hail/i.test(why)) return k < 0.75 ? "bleed" : "leg";
     return k < 0.45 ? "bleed" : "leg";
   }
-  const LEFT = { bleed: 165, leg: 600, breath: 100, cold: 190, pinned: 260 };
-  AID.hurt = function (b, why, imp, kind) {
+  const LEFT = { bleed: 165, leg: 600, breath: 100, cold: 190 };
+  const L0 = () => CBZ.survLife || null;
+  AID.hurt = function (b, why, imp, kind, light) {
     if (!C.on() || !b || b.dead || b.isPlayer || b._inj || b === C.playerActor() || CBZ.bots.indexOf(b) < 0) return null;
-    let n = 0; for (const i of list) if (!i.done) n++;
+    if (b._ride || b._boat || b.life && b.life.act && b.life.act.k === "pinned") return null;
+    let n = 0; for (const i of list) if (!!i.light === !!light && i.state !== "treated") n++;
     if (n >= MAX) return null;
-    if (b._ride || b._boat) return null;
-    const I = { b, kind: kind || sort(b, why), t: 0, state: "wait", left: 0, side: h01(Math.round(b.pos.x * 3), Math.round(b.pos.z * 3), 0x77) < 0.5 ? -1 : 1,
-      zone: "", by: null, call: 2, done: false, imp: imp || null };
-    I.left = LEFT[I.kind];
+    if (!kind) { kind = sort(b, why); if (light && kind === "breath") kind = "bleed"; }
+    const I = { b, kind, light: !!light, lying: !SITS[kind], t: 0, state: "wait", left: light ? 17 + 10 * h01(b.pos.x, b.pos.z, 0x6b) : LEFT[kind], side: h01(Math.round(b.pos.x * 3), Math.round(b.pos.z * 3), 0x77) < 0.5 ? -1 : 1,
+      zone: "", by: null, coming: null, done: false, imp: imp || null };
     b._inj = I; list.push(I);
     return I;
   };
-  function lay(I) {
-    const b = I.b;
+  // it has him: down with it, where it caught him
+  function settle(I) {
+    const b = I.b, L = b.life;
     if (b._svc) C.free(b); else { C.stop(b); C.let(b); }
-    // carried over backward by it: he ends on his back, where he can be got at
-    const y = b.group.rotation.y;
-    if (CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(b, { dir: { x: -Math.sin(y), z: -Math.cos(y) }, force: 2.2, t: 999, forceDown: true });
-    b._phys && (b._phys.down = 999);
     I.state = "down"; I.t = 0;
+    if (I.kind === "leg") I.zone = I.side < 0 ? "shinL" : "shinR";
     if (I.kind === "bleed") {
       I.zone = ["thighL", "thighR", "forearmL", "ribsR"][(h01(b.pos.x, b.pos.z, 0x99) * 4) | 0];
+      if (/L$/.test(I.zone)) I.side = -1; else I.side = 1;
       const VT = CBZ.vitals;
       if (VT && VT.wound) {
         const z = I.zone === "thighL" ? "legL" : I.zone === "thighR" ? "legR" : I.zone === "forearmL" ? "armL" : "abdomen";
         try {
           VT.wound(b, { kind: "slash", zone: z, noKill: true });
           const R = VT.of(b), bl = R.bleeds[R.bleeds.length - 1];
-          if (bl) { bl.rate = bl.rate0 = 0.0025; bl.tau = 9999; bl.artery = false; }
+          if (bl) { bl.rate = bl.rate0 = I.light ? 0.0008 : 0.0025; bl.tau = I.light ? 40 : 9999; bl.artery = false; }
         } catch (e) {}
       }
-    } else if (I.kind === "leg") I.zone = I.side < 0 ? "shinL" : "shinR";
+    }
+    if (L && I.kind !== "breath" && I.kind !== "cold") { L.limpSide = I.side; if (!I.light) L.limp = Math.max(L.limp, I.kind === "leg" ? 0.9 : /thigh/.test(I.zone) ? 0.6 : 0.2); }
+    if (I.lying) {
+      // carried over backward by it: he ends on his back, where he can be got at
+      const y = b.group.rotation.y;
+      if (CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(b, { dir: { x: -Math.sin(y), z: -Math.cos(y) }, force: 2.2, t: 999, forceDown: true });
+      if (b._phys) b._phys.down = 999;
+    } else sitDown(I);
   }
+  function sitDown(I) { const K = L0(); I.loose = 0; if (K && I.b.life && !K.isHurt(I.b)) K.hurtSit(I.b, { again: true, wait: 1.5 }); }
   // where on him the hands go
   const NAME = { thighL: "thighL", thighR: "thighR", forearmL: "forearmL", ribsR: "ribsR", shinL: "thighL", shinR: "thighR" };
   const _p = new THREE.Vector3(), _q = new THREE.Vector3(), _d = { x: 0, z: 0 }, _s = new THREE.Vector3();
@@ -128,153 +129,13 @@
   }
   AID.woundAt = woundAt;
 
-  /* ---- the slab --------------------------------------------------------------- */
-  function dropSlab(I) {
-    const A = C.arena(), K = geo(), b = I.b;
-    C.lieDir(b, _d);
-    const m = new THREE.Mesh(K.slab, K.conc);
-    m.castShadow = true; m.receiveShadow = true;
-    for (let i = 0; i < 3; i++) { const r = new THREE.Mesh(K.bar, K.steel); r.rotation.z = Math.PI / 2 + (i - 1) * 0.22; r.scale.y = 0.45; r.position.set(1.1, 0.02, (i - 1) * 0.26); m.add(r); }
-    A.root.add(m);
-    C.point(b, "belt", _p);
-    const cx = _p.x - _d.x * 0.5, cz = _p.z - _d.z * 0.5;      // over the thighs
-    I.slab = { m, x: cx, z: cz, yaw: Math.atan2(_d.x, _d.z), gy: C.ground(cx, cz), h: 2.6, vy: 0, down: false, lift: 0, hands: [], ox: _d.x, oz: _d.z };
-    m.position.set(cx, I.slab.gy + 3, cz);
-    m.rotation.set(0, I.slab.yaw, 0);
-  }
-  function slabTick(I, dt) {
-    const S = I.slab; if (!S) return;
-    if (!S.down) {
-      S.vy -= 9.8 * dt; S.h += S.vy * dt;
-      if (S.h <= 0) {
-        S.h = 0; S.down = true;
-        dust(S.x, S.gy + 0.3, S.z, 14);
-        if (CBZ.sfxAt) CBZ.sfxAt("collapse", S.x, S.z, { volume: 0.5 });
-        C.say(I.b, "Aah!", 1.4);
-      }
-    }
-    // one end in the dirt, the other up on him; lifted, it goes up at the free end
-    const rest = 0.20 + S.h, up = S.lift;
-    S.m.position.set(S.x, S.gy + rest + up * 0.42 + (S.shake || 0), S.z);
-    S.m.rotation.set(0, S.yaw, 0);
-    S.m.rotateZ(0.13 - up * 0.10 + (S.shake || 0) * 0.5); S.m.rotateX(-0.06 + up * 0.30);
-  }
-  // where a lifter stands: two along the edge by his feet, then one at each end (never by his head: that is his way out)
-  const SPOT = [-0.62, 0.62, -1.46, 1.46];
-  function slabSpot(S, k, out) {
-    const ax = Math.cos(S.yaw), az = -Math.sin(S.yaw), lx = SPOT[k & 3], end = (k & 3) > 1;       // (ax, az): the slab's long way
-    out.x = S.x + ax * lx - (end ? 0 : S.ox * 0.90); out.z = S.z + az * lx - (end ? 0 : S.oz * 0.90);
-    out.face = end ? Math.atan2(-ax * lx, -az * lx) : Math.atan2(S.ox, S.oz);
-    out.lx = end ? Math.sign(lx) : lx; out.lz = end ? 0 : -0.42; out.end = end;
-    return out;
-  }
-  const strength = (a) => a === CBZ.player && CBZ.survKit && CBZ.survKit.has && CBZ.survKit.has("crowbar") ? 2 : 1;
-  // you straining at it is something people see
-  function callHands(I) {
-    const S = I.slab, L = C.near(S.x, S.z, 26, (b) => C.idle(b) || (b._svc === "friend"));
-    let want = 3 - S.hands.length;
-    L.sort((a, b) => (AID.friends.has(b) ? 1 : 0) - (AID.friends.has(a) ? 1 : 0) || a._nd - b._nd);
-    for (const b of L) {
-      if (want <= 0) break;
-      if (C.danger(b.pos.x, b.pos.z) > 0.35) continue;
-      if (b._svc === "friend") b._svc = null;
-      if (!C.claim(b, "lift")) continue;
-      S.hands.push({ a: b, k: freeSlot(S), on: false, t: 0 });
-      if (want-- === 3 - S.hands.length + 1) C.say(b, "Hold on! I've got this side.", 2.2);
-    }
-  }
-  function freeSlot(S) { for (let k = 0; k < 4; k++) if (!S.hands.some((h) => h.k === k)) return k; return 3; }
-  function startLift(I, who) {
-    const S = I.slab; if (!S || !S.down || S.hands.some((h) => h.a === who)) return false;
-    S.hands.push({ a: who, k: freeSlot(S), on: false, t: 0 });
-    if (who !== CBZ.player) C.claim(who, "lift");
-    return true;
-  }
-  const _sp = { x: 0, z: 0, face: 0, lx: 0, lz: 0, end: false };
-  const LIFT_WALK = { speed: 2.2 };
-  function liftTick(I, dt) {
-    const S = I.slab; if (!S || !S.down || I.state !== "down") return;
-    if (!S.hands.length) { S.lift = Math.max(0, S.lift - dt * 2); S.shake = 0; return; }
-    let pow = 0, you = false;
-    for (let i = S.hands.length - 1; i >= 0; i--) {
-      const h = S.hands[i], a = h.a, P = CBZ.player, me = a === P;
-      if (a.dead || (!me && (!C.up(a) || C.danger(a.pos.x, a.pos.z) > 0.6))) { if (!me) C.free(a); S.hands.splice(i, 1); continue; }
-      slabSpot(S, h.k, _sp);
-      const d = Math.hypot(a.pos.x - _sp.x, a.pos.z - _sp.z);
-      h.t += dt;
-      if (me) {
-        you = true;
-        const ch = CBZ.playerChar;
-        // (his hands are full of concrete: nothing else moves this body, so its own animation is run from here)
-        if (owned) { ch.crouch = !!h.on && S.lift < 0.42; ch.group.position.copy(P.pos); if (CBZ.animChar) CBZ.animChar(ch, h.gs || 0, dt); }
-        if (!h.on) {
-          // his feet to the edge of it, by his own legs
-          if (d > 0.22 && h.t < 2.4) { own(true); h.mv = h.mv || MV().motor(P); MV().step(h.mv, P.pos, ch.group.rotation.y, _sp.x, _sp.z, LIFT_WALK, dt); ch.group.rotation.y = h.mv.yaw; h.gs = h.mv.gs; }
-          else { h.on = true; h.t = 0; own(true); }
-          if (h.t > 0.5 && wantsOut()) { own(false); S.hands.splice(i, 1); continue; }
-        } else {
-          ch.group.rotation.y += MV().wrap(_sp.face - ch.group.rotation.y) * Math.min(1, dt * 8);
-          h.gs = 0;
-          if (P.dead || (wantsOut() && h.t > 0.4)) { own(false); S.hands.splice(i, 1); continue; }
-          if (h.t > 0.8 && S.hands.length < 3 && !S.called && strength(P) < 2) { S.called = true; S.recall = 5; if (CBZ.speech) C.say(C.playerActor(), "Somebody! Give me a hand here!", 2.4); callHands(I); }
-        }
-      } else if (!h.on) {
-        if (d > 0.5) { C.go(a, _sp.x, _sp.z, { speed: d > 5 ? 4 : 2.6, face: _sp.face }); if (h.t > 16) { C.free(a); S.hands.splice(i, 1); } }
-        else { C.stop(a); C.hold(a); h.on = true; h.t = 0; }
-      } else {
-        a.pos.x += (_sp.x - a.pos.x) * Math.min(1, dt * 5); a.pos.z += (_sp.z - a.pos.z) * Math.min(1, dt * 5);
-        a.group.rotation.y += MV().wrap(_sp.face - a.group.rotation.y) * Math.min(1, dt * 7);
-        if (a.char) a.char.crouch = S.lift < 0.42;
-        C.pose(a, dt, 0);
-        // nobody else is coming: he stops and shouts for somebody
-        if (h.t > 5 && S.hands.length < 2) { h.t = 1; S.called = false; }
-      }
-      if (h.on && h.t > 0.55) pow += strength(a);
-    }
-    if (!you && S.hands.length && !S.called) { S.called = true; S.recall = 6; callHands(I); }
-    if (S.called && (S.recall -= dt) <= 0) S.called = false;
-    S.pow = pow;
-    // one man moves it a hand's breadth and it comes back down on him; two have it
-    const goal = pow >= 2 ? 1 : pow >= 1 ? 0.13 : 0;
-    S.lift += clamp(goal - S.lift, -1.2 * dt, (pow >= 3 ? 0.9 : 0.62) * dt);
-    S.shake = pow > 0 && S.lift < 0.9 ? (Math.sin(I.t * 31) + Math.sin(I.t * 47)) * 0.006 * (pow < 2 ? 1.6 : 1) : 0;
-    if (pow > 0 && (S.gr = (S.gr || 0) - dt) <= 0) { S.gr = 1.7; if (CBZ.sfxAt) CBZ.sfxAt("rumble", S.x, S.z, { volume: 0.22, pitch: 1.5 }); dust(S.x, S.gy + 0.2, S.z, 2); }
-    if (S.lift >= 0.97) {
-      // clear of him: he drags himself back out on his elbows
-      S.out = (S.out || 0) + dt;
-      const b = I.b, v = 0.75 * smooth(Math.min(1, S.out / 0.4)) * dt;
-      b.pos.x += S.ox * v; b.pos.z += S.oz * v; b.group.position.copy(b.pos);
-      if (S.out > 1.7) {
-        for (const h of S.hands) { if (h.a === CBZ.player) { own(false); credit(I, CBZ.player); } else { C.free(h.a); I.lifter = h.a; } }
-        S.hands.length = 0; S.free = 0.001;
-        I.kind = "leg"; I.zone = I.side < 0 ? "shinL" : "shinR"; I.left = LEFT.leg; I.call = 1.5;
-        if (CBZ.sfxAt) CBZ.sfxAt("land", S.x, S.z, { volume: 0.9 });
-      }
-    }
-  }
-  // the slab let go of: it comes down where they stood under it a second ago, and stays there
-  function slabFall(I, dt) {
-    const S = I.slab; if (!S || !S.free || S.set) return;
-    S.lift -= dt * 3.2; S.shake = 0;
-    if (S.lift <= -0.42) { S.lift = -0.42; S.set = true; dust(S.x, S.gy + 0.2, S.z, 10); if (CBZ.sfxAt) CBZ.sfxAt("thud", S.x, S.z, { volume: 0.8 }); }
-  }
-
-  /* ---- the player's own body, lent to the job -------------------------------- */
-  let owned = false;
-  function own(on) {
-    const P = CBZ.player;
-    if (on === owned) return;
-    owned = on;
-    if (on) { P._doorArc = true; P._doorArcOwner = "aid"; P.vel && P.vel.set && P.vel.set(0, 0, 0); P.speed = 0; }
-    else { if (P._doorArcOwner === "aid") { P._doorArc = false; P._doorArcOwner = null; } if (CBZ.playerChar) CBZ.playerChar.crouch = false; }
-  }
   // is he pushing the stick (or the keys): he wants out of this
   function wantsOut() {
     const k = CBZ.keys || {}, t = CBZ.touchStickAxis && CBZ.touchStickAxis();
     if (k.w || k.a || k.s || k.d || k.arrowup || k.arrowdown || k.arrowleft || k.arrowright) return true;
     return !!(t && Math.abs(t.x) + Math.abs(t.y) > 0.35);
   }
-  AID.busy = () => owned || jobs.some((T) => T.me);
+  AID.busy = () => jobs.some((T) => T.me);
   AID.wantsOut = wantsOut;
 
   /* ---- hands on him ------------------------------------------------------------
@@ -287,9 +148,9 @@
     cold: [["wrapup", 2.3], ["rub", 3.2]],
   };
   const PUSH = 1.85;                                         // compressions a second (110 a minute)
-  AID.verbFor = function (I) { return !I || I.done || I.state !== "down" ? "" : { bleed: "Bandage", leg: "Splint", breath: "CPR", cold: "Blanket", pinned: "Lift" }[I.kind]; };
+  AID.verbFor = function (I) { return !I || I.done || I.state !== "down" ? "" : { bleed: "Bandage", leg: "Splint", breath: "CPR", cold: "Blanket" }[I.kind]; };
   AID.treat = function (m, b, o) {
-    const I = b && b._inj; if (!I || I.done || I.state !== "down" || I.kind === "pinned" || I.job) return false;
+    const I = b && b._inj; if (!I || I.done || I.state !== "down" || I.job) return false;
     const me = m === CBZ.player;
     if (!me && !(C.up(m))) return false;
     woundAt(I, _p); C.lieDir(b, _d);
@@ -297,52 +158,75 @@
     const mp = m.pos, sx = _d.z, sz = -_d.x, sd = (mp.x - _p.x) * sx + (mp.z - _p.z) * sz >= 0 ? 1 : -1;
     const back = 0.44, x = _p.x + sx * sd * back, z = _p.z + sz * sd * back;
     if (Math.hypot(mp.x - x, mp.z - z) > 5) return false;
-    const T = { m, I, b, me, ph: 0, t: 0, slow: (o && o.slow) || 1, kit: !!(o && o.kit), state: "go", all: 0, done: 0, sd };
+    if (!me && m._svc !== "medic" && !C.claim(m, "aid")) return false;
+    const T = { m, I, b, me, ph: 0, t: 0, slow: ((o && o.slow) || 1) * (I.light ? 0.7 : 1), kit: !!(o && o.kit), then: (o && o.then) || null, state: "go", all: 0, done: 0, sd };
     for (const q of BEATS[I.kind]) T.all += q[1];
     const ok = MV().kneel(m, { at: { x, z }, look: { x: _p.x, z: _p.z }, onDone() { T.state = "work"; }, onAbort() { T.state = "off"; } });
-    if (!ok) return false;
+    if (!ok) { if (!me && m._svc === "aid") C.free(m); return false; }
     if (!me) C.hold(m);
     I.job = T; I.sd = sd; jobs.push(T);
     return true;
   };
-  function credit(I, who) {
-    if (who !== CBZ.player) { I.b._savedBy = who; return; }
-    if (I.credited) return; I.credited = true;
-    AID.byYou++; if (AID.saved.indexOf(I.b) < 0) AID.saved.push(I.b);
-    I.b._savedBy = CBZ.player; AID.friends.add(I.b);
+  // who did it for him. Yours count once each, and they do not forget it
+  AID.credit = function (b, who) {
+    if (!b || !who) return;
+    if (who !== CBZ.player) { b._savedBy = who; return; }
+    b._savedBy = CBZ.player; AID.friends.add(b);
+    if (AID.saved.indexOf(b) < 0) { AID.saved.push(b); AID.byYou++; }
+  };
+  // off his knees, and then whatever he was going to do next (walk him out of here)
+  const rising = [];
+  function getUp(m, then, ok) { MV().stand(m); rising.push({ m, t: 1.3, then, ok }); }
+  function riseTick(dt) {
+    for (let i = rising.length - 1; i >= 0; i--) {
+      const R = rising[i], m = R.m; R.t -= dt;
+      const own = m._svc === "aid" || m._svc === "medic";
+      if (own && !m.dead) C.pose(m, dt, 0);
+      if (R.t > 0 && own && C.up(m) && (MV().posture(m) !== "stand" || MV().busy(m))) continue;
+      rising.splice(i, 1);
+      if (m._svc === "medic") C.let(m); else if (m._svc === "aid") C.free(m);
+      if (R.then && C.up(m)) R.then(R.ok);
+    }
   }
-  function finish(T, ok) {
+  function letHim(m) { if (m._svc === "aid") C.free(m); else { MV().stand(m, { instant: true }); C.let(m); } }
+  function finish(T, ok, hot) {
     const I = T.I, b = T.b, m = T.m;
     I.job = null; const i = jobs.indexOf(T); if (i >= 0) jobs.splice(i, 1);
     if (T.roll && T.roll.parent) T.roll.parent.remove(T.roll);
+    if (b.char && b.char.body) b.char.body.scale.z = 1;
     if (T.me) { if (MV().posture(m) !== "stand") MV().stand(m); }
-    else if (!m.dead) { MV().stand(m, { onDone() { C.let(m); } }); if (m.char) CBZ.setCharPose && CBZ.setCharPose(m.char, "stand"); m._aidT = 0.9; if (m._svc === "aid") m._letgo = 1.1; }
+    else if (!m.dead) { if (C.up(m) && !hot) getUp(m, T.then, ok); else letHim(m); }                // (hot: he drops it and runs)
     if (!ok) return;
-    credit(I, m);
+    AID.credit(b, m);
     I.state = "treated"; I.t = 0; I.done = true; I.by = m;
-    b.hp = Math.max(b.hp || 0, 52);
-    const VT = CBZ.vitals;
-    if (I.kind === "leg") { splint(I); I.lame = 0.85; } else I.lame = /thigh/.test(I.zone) ? 0.4 : 0;
+    b.hp = I.light ? Math.min(100, (b.hp || 0) + (T.kit ? 34 : 18)) : Math.max(b.hp || 0, 52);
+    const VT = CBZ.vitals, L = b.life;
+    if (I.kind === "leg") splint(I);
     if (I.kind === "bleed" && VT && VT.dress) { try { VT.dress(b, { blood: 0.25 }); } catch (e) {} }
-    I.up = I.kind === "breath" ? 3.2 : I.kind === "leg" ? 9 : 1.3;
+    // what it leaves him with: a splint is a limp for the rest of the match, a cut in the leg most of one
+    if (L) { const k = I.kind === "leg" ? (I.light ? 0.15 : 0.55) : /thigh/.test(I.zone) ? (I.light ? 0.1 : 0.28) : 0; L.limpSide = I.side; L.lame = Math.max(L.lame || 0, I.light ? 0 : k); L.limp = Math.max(L.lame, k); L.hp = b.hp; }
+    if (I.kind === "cold") b._blzCold = Math.min(b._blzCold || 0, 0.2);
+    // (you are getting up: he waits for your shoulder, if he is going to need one)
+    I.up = I.kind === "breath" ? 3.2 : I.light ? 1.2 : I.kind === "leg" ? 9 : T.me ? 5 : 2.2;
     if (I.kind === "breath") { if (CBZ.cough) { try { CBZ.cough(1, false, C.dist(b, CBZ.player.pos.x, CBZ.player.pos.z)); } catch (e) {} } }
     I.thank = 1.0;
   }
+  const splints = [];                                        // (on rigs that will be somebody else next match)
   function splint(I) {
     const K = geo(), s = I.b.char.low && (I.side < 0 ? I.b.char.low.ll : I.b.char.low.rl); if (!s || I.sp) return;
     const n = new THREE.Group();
     for (const x of [-0.075, 0.075]) { const w = new THREE.Mesh(K.box(0.018, 0.42, 0.06), K.wood); w.position.set(x, -0.2, 0); n.add(w); }
     for (const y of [-0.06, -0.2, -0.33]) { const c = new THREE.Mesh(wrapGeo(), K.gauze); c.position.y = y; c.scale.set(0.088, 0.05, 0.074); n.add(c); }
-    s.add(n); I.sp = n;
+    s.add(n); I.sp = n; splints.push(n);
   }
   let WG = null;
   function wrapGeo() { if (!WG) { WG = new THREE.CylinderGeometry(1, 1, 1, 12, 1, true); WG._shared = true; } return WG; }
   function jobTick(T, dt) {
     const m = T.m, I = T.I, b = T.b;
     const post = MV().posture(m);
-    if (b.dead || m.dead || I.state !== "down" || T.state === "off") return finish(T, false);
+    if (b.dead || m.dead || I.state !== "down" || T.state === "off" || !I.lying && !(L0() && L0().isHurt(b))) return finish(T, false);
     if (!T.me && !C.held(m)) { C.hold(m); }
-    if (!T.me && (CBZ.body.busy(m) || C.danger(m.pos.x, m.pos.z) > 0.55)) { if (m._svc !== "medic") C.free(m); return finish(T, false); }
+    if (!T.me && (CBZ.body.busy(m) || C.danger(m.pos.x, m.pos.z) > 0.55)) return finish(T, false, true);
     if (!T.me) C.pose(m, dt, 0);
     if (T.state === "go") { T.go = (T.go || 0) + dt; if (T.go > 6) return finish(T, false); return; }
     if (T.me && (wantsOut() && T.t + T.ph > 0.3 || post !== "kneel" || CBZ.player.dead)) return finish(T, false);
@@ -407,132 +291,75 @@
     // and his chest goes down under them
     if (T.beat === "push" && b.char.body) b.char.body.scale.z = 1 - 0.10 * (T.press || 0); else if (b.char.body && b.char.body.scale.z !== 1) b.char.body.scale.z = 1;
   }
-  function liftLate(I) {
-    const S = I.slab; if (!S || S.free) return;
-    for (const h of S.hands) {
-      if (!h.on) continue;
-      const me = h.a === CBZ.player, ch = me ? CBZ.playerChar : h.a.char; if (!ch) continue;
-      slabSpot(S, h.k, _sp);
-      // down on his haunches with his back straight (the crouch), up with his legs (liftTick lets it go)
-      const w = smooth(h.t / 0.55), dn = w * (1 - smooth(S.lift / 0.55));
-      ch.body.rotation.x += (0.24 + 0.40 * dn - ch.body.rotation.x) * w;
-      ch.group.updateMatrixWorld(true); S.m.updateMatrixWorld(true);
-      const yw = ch.group.rotation.y, rx = -Math.cos(yw), rz = Math.sin(yw);
-      for (let q = -1; q <= 1; q += 2) {
-        if (_sp.end) _s.set(_sp.lx, -0.07, q * 0.18); else _s.set(_sp.lx + q * 0.17, -0.07, _sp.lz);
-        _s.applyMatrix4(S.m.matrixWorld);
-        C.reach(ch, _s, (_s.x - ch.group.position.x) * rx + (_s.z - ch.group.position.z) * rz > 0 ? "r" : "l", w);
-      }
-      if (ch.setHandPose) { ch.setHandPose("l", "grip"); ch.setHandPose("r", "grip"); }
-      if (ch.neck) ch.neck.rotation.x = -0.1 + 0.25 * dn;
-    }
-  }
-
   /* ---- what each of them does while he waits, and after ------------------------ */
   function injTick(I, dt) {
     const b = I.b;
     I.t += dt;
     if (b.dead) { if (!I.done) AID.lostN++; end(I); return true; }
     const p = b._phys;
+    const K = L0(), a = b.life && b.life.act, wet = C.wet(b.pos.x, b.pos.z);
     if (I.state === "wait") {
-      // whatever threw him has to finish with him first; nobody lies down in water
-      if (I.kind === "breath" ? C.wet(b.pos.x, b.pos.z) > 0.55 || b.swim : C.wet(b.pos.x, b.pos.z) > 0.3 || b.swim) { if (I.t > 70) { end(I); return true; } return false; }
-      if (p && p.air || I.t < 0.35) return false;
-      lay(I); return false;
+      // whatever threw him has to finish with him first; nobody sits down in water
+      if (I.lying ? wet > 0.55 || b.swim : wet > 0.3 || b.swim) { if (I.t > 70) { end(I); return true; } return false; }
+      if (p && (p.air || !I.lying && p.down > 0) || I.t < 0.35 || !I.lying && !C.up(b)) return false;
+      settle(I); return false;
     }
     if (I.state === "down") {
-      if (p) { if (p.heldBy) { I.carried = 0.5; } else if (!(p.air)) p.down = Math.max(p.down, 999); }
-      if (I.kind === "pinned" && !I.slab && I.t > 1.5) dropSlab(I);
-      if (I.slab) { slabTick(I, dt); if (!I.slab.free) liftTick(I, dt); else slabFall(I, dt); }
+      if (I.lying) { if (p && !p.heldBy && !p.air) p.down = Math.max(p.down, 999); }
+      else if (!a && !b._aboard && C.up(b) && !b.swim && wet < 0.3) {
+        // he got up and ran for it with it, or was thrown down again: it does not let him get far
+        I.loose = C.danger(b.pos.x, b.pos.z) < 0.3 ? (I.loose || 0) + dt : 0;
+        if (I.loose > (I.kind === "leg" ? 0.4 : 2.5)) sitDown(I);
+      }
+      if (I.coming && (I.coming.dead || !(I.coming.life && I.coming.life.go))) I.coming = null;
       if (!I.job) I.left -= dt;
-      if (I.left <= 0) { AID.lostN++; const s = CBZ.surv; end(I, true); s.killBot(b, null, "nobody came"); return true; }
-      // he calls when there is somebody to hear it
-      I.call -= dt;
-      if (I.call <= 0 && I.kind !== "breath" && I.left > 14) {
-        const P = CBZ.player, d = C.dist(b, P.pos.x, P.pos.z);
-        I.call = 6 + 5 * h01(I.t, b.pos.x, 3);
-        const L = LINE[I.kind]; if (d < 30 && L && !I.job) C.say(b, L[(h01(b.pos.x, Math.floor(I.t), 5) * L.length) | 0], 2.2);
+      if (I.left <= 0) {
+        if (I.light) { end(I); if (K && K.isHurt(b)) K.stop(b); return true; }        // (it was not much: he gets up with it)
+        AID.lostN++; end(I); CBZ.surv.killBot(b, null, "nobody came"); return true;
       }
       return false;
     }
-    if (I.slab) { slabTick(I, dt); slabFall(I, dt); }
-    // treated: he gets his breath, he gets up, he goes where the others are
+    // treated: he gets his breath, he gets up (or is got up), he goes where the others are
     if (I.state === "treated") {
       if (I.thank > 0 && (I.thank -= dt) <= 0 && I.by === CBZ.player) C.say(b, THANKS[(h01(b.pos.x, b.pos.z, 9) * THANKS.length) | 0], 2.8);
-      if (I.t < I.up || I.keep) { if (p) p.down = Math.max(p.down, 1); return false; }
+      if (a && (a.k === "carried" || a.k === "dragged")) { end(I); return true; }
+      if (I.t < I.up || I.keep) { if (I.lying && p) p.down = Math.max(p.down, 1); return false; }
+      if (K && K.isHurt(b)) { if (a.by && I.t < I.up + 5) return false; K.stop(b); return false; }
       if (p && p.down > 0.05) p.down = 0.05;
-      if (C.up(b)) {
-        I.state = "up"; I.t = 0;
-        b._gaitMul = I.lame > 0.6 ? 0.5 : I.lame > 0 ? 0.8 : 0.92;
-        if (I.lame && b.char) b.char.limp = { side: I.side, sev: I.lame };          // (an old one, for good: entities/character.js)
-        b.hp = Math.max(b.hp, 58);
-        if (I.kind === "leg") b._splinted = true;
+      if (C.up(b) && !(b.life && b.life.act)) {
+        if (!I.light) b.hp = Math.max(b.hp, 58);
         end(I);
         // off to the lawn by the church, unless it is you he is going with
-        if (CBZ.survCamp && CBZ.survCamp.send && (I.by !== CBZ.player || I.lame > 0.6)) CBZ.survCamp.send(b, 1);
+        if (CBZ.survCamp && CBZ.survCamp.send && (I.by !== CBZ.player || b.life && b.life.lame > 0.4)) CBZ.survCamp.send(b, 1);
         return true;
       }
     }
     return false;
   }
-  function end(I, dying) {
-    if (I.job) { const T = I.job; I.job = null; const i = jobs.indexOf(T); if (i >= 0) jobs.splice(i, 1); if (T.roll && T.roll.parent) T.roll.parent.remove(T.roll); if (T.me) MV().stand(CBZ.player); else if (T.m && !T.m.dead) { if (T.m._svc === "aid") C.free(T.m); else { MV().stand(T.m, { instant: true }); C.let(T.m); } } }
-    if (I.slab && I.slab.hands.length) { for (const h of I.slab.hands) { if (h.a === CBZ.player) own(false); else C.free(h.a); } I.slab.hands.length = 0; }
+  function end(I) {
+    if (I.job) { const T = I.job; I.job = null; const i = jobs.indexOf(T); if (i >= 0) jobs.splice(i, 1); if (T.roll && T.roll.parent) T.roll.parent.remove(T.roll); if (T.me) MV().stand(CBZ.player); else if (T.m && !T.m.dead) { if (C.up(T.m)) getUp(T.m, null, false); else letHim(T.m); } }
     if (I.b._inj === I) I.b._inj = null;
     const i = list.indexOf(I); if (i >= 0) list.splice(i, 1);
-    if (I.slab && !dying) { I.slab.free = I.slab.free || 0.001; loose.push(I.slab); }
     if (I.b.char && I.b.char.body) I.b.char.body.scale.z = 1;
   }
   AID.close = (I) => { if (list.indexOf(I) >= 0) end(I); };
-  const loose = [];                                         // slabs lying where they were dropped, till the match is over
   function injLate(I, dt) {
     // a hand to where it hurts, and the other one up when you come near
-    const b = I.b, ch = b.char; if (!ch || b.dead || I.kind === "breath" || I.t < 1.6 || I.state !== "down" || (I.job && I.job.state === "work")) return;
+    const b = I.b, ch = b.char; if (!ch || b.dead || I.lying || I.kind === "cold" || I.t < 1.6 || I.state !== "down" || (I.job && I.job.state === "work") || !(L0() && L0().isHurt(b))) return;
     if (!(CBZ.rigEyePx ? CBZ.rigEyePx(ch) > 7 : true)) return;
-    if (I.left < 14) return;                                // he has stopped moving
-    const w = Math.min(1, (I.t - 1.6) / 0.8);
-    woundAt(I, _p); _p.y += 0.04;
+    if (I.left < 14 && !I.light) return;                    // he has stopped moving
+    const w = Math.min(1, (I.t - 1.6) / 0.8), arm = I.zone === "forearmL" ? "r" : I.zone === "ribsR" ? "l" : I.side < 0 ? "l" : "r", other = arm === "l" ? "r" : "l";
     const near = C.dist(b, CBZ.player.pos.x, CBZ.player.pos.z) < 13;
-    I.wave = clamp((I.wave || 0) + (near ? dt : -dt) * 1.6, 0, 1);
-    C.reach(ch, _p, I.side < 0 ? "l" : "r", 0.8 * w);
+    I.wave = clamp((I.wave || 0) + (near && !I.light ? dt : -dt) * 1.6, 0, 1);
+    if (I.kind === "bleed") { woundAt(I, _p); _p.y += 0.04; C.reach(ch, _p, arm, 0.8 * w); }      // (with a leg he has it by the knee already)
     if (I.wave > 0.02) {
-      C.point(b, "chest", _q); _q.y += 0.72; _q.x += 0.16 * Math.sin(I.t * 4.2); _q.z += 0.16 * Math.cos(I.t * 3.3);
-      C.reach(ch, _q, I.side < 0 ? "r" : "l", w * smooth(I.wave) * 0.95);
+      C.point(b, "chest", _q); const y = b.group.rotation.y; _q.y += 0.62; _q.x += Math.sin(y) * 0.25 + 0.16 * Math.sin(I.t * 4.2); _q.z += Math.cos(y) * 0.25 + 0.16 * Math.cos(I.t * 3.3);
+      C.reach(ch, _q, other, w * smooth(I.wave) * 0.95);
     }
-  }
-
-  /* ---- anybody near enough, brave enough, with nothing worse to do ------------- */
-  let scan = 0;
-  function bystanders(dt) {
-    scan -= dt; if (scan > 0) return; scan = 0.7;
-    for (const I of list) {
-      if (I.state !== "down" || I.job || I.t < 11 || I.coming && !I.coming.dead && I.coming._svc === "aid") continue;
-      if (C.danger(I.b.pos.x, I.b.pos.z) > 0.25) continue;
-      if (I.kind === "pinned") { if (I.slab && I.slab.down && !I.slab.hands.length) { const L = C.near(I.slab.x, I.slab.z, 20, (b) => C.idle(b) && kind(b) > 0.45); if (L.length > 1) { startLift(I, L[0]); } } continue; }
-      if (CBZ.player && !CBZ.player.dead && C.dist(I.b, CBZ.player.pos.x, CBZ.player.pos.z) < 5 && I.t < 24) continue;   // (you are standing over him)
-      const L = C.near(I.b.pos.x, I.b.pos.z, 17, (b) => C.idle(b) && kind(b) > 0.55);
-      if (!L.length) continue;
-      const m = L[0]; if (!C.claim(m, "aid")) continue;
-      I.coming = m; m._aidFor = I; m._aidGo = 0;
-    }
-  }
-  const kind = (b) => b._kindN != null ? b._kindN : (b._kindN = b._savedBy ? 0.9 : h01(Math.round((b.reactivity || 0) * 997), Math.round((b.baseSpeed || 2) * 331), 0x1cb));
-  function goers(dt) {
-    for (const I of list) {
-      const m = I.coming; if (!m || m._svc !== "aid" || m._aidFor !== I) continue;
-      if (m.dead || !C.up(m) || C.danger(m.pos.x, m.pos.z) > 0.5 || I.done) { if (!I.job) { C.free(m); I.coming = null; } continue; }
-      if (I.job) continue;
-      woundAt(I, _p); m._aidGo += dt;
-      const d = C.go(m, _p.x, _p.z, { speed: 3.4 });
-      if (m._aidGo > 18) { C.free(m); I.coming = null; continue; }
-      if (d < 1.7) { C.stop(m); C.hold(m); if (!AID.treat(m, I.b, { slow: m.inventory && m.inventory.medkit ? 1.1 : 1.7 })) { C.free(m); I.coming = null; } }
-    }
-    const L = CBZ.bots;
-    for (let i = 0; i < L.length; i++) { const b = L[i]; if (b._letgo > 0 && (b._letgo -= dt) <= 0 && b._svc === "aid") C.free(b); }
   }
 
   /* ---- the ones you got to: they stay by you, and they come when it is you ----- */
-  let fT = 0; const near = [];
+  let fT = 0;
   const fst = { who: null, t: 0, ph: "" };
   function friends(dt) {
     const P = CBZ.player; if (!P || P.dead) { if (fst.who) { C.free(fst.who); fst.who = null; } return; }
@@ -561,8 +388,11 @@
       for (const b of AID.friends) if ((C.idle(b) || b._svc === "friend") && C.danger(b.pos.x, b.pos.z) < 0.3) { const d = C.dist(b, P.pos.x, P.pos.z); if (d < bd) { bd = d; best = b; } }
       if (best) { best._svc = null; if (C.claim(best, "tend")) { fst.who = best; fst.t = 0; fst.ph = "go"; fst.dressed = false; return; } }
     }
+    // you are down on your knees at a slab, shouting: they come and get hold of it (survivorlife.js help)
+    const you = L0() && L0().me().life.act;
+    if (you && you.k === "dig") { for (const b of AID.friends) if (b._svc === "friend") C.free(b); return; }
     // and otherwise two or three of them just keep near you
-    let n = 0; near.length = 0;
+    let n = 0;
     for (const b of AID.friends) {
       if (b.dead || CBZ.bots.indexOf(b) < 0) { AID.friends.delete(b); continue; }
       const mine = b._svc === "friend";
@@ -586,56 +416,32 @@
     C.reach(ch, _l, "l", w); C.reach(ch, _r, "r", w);
   }
 
-  /* ---- what your hands can do for him (systems/handverbs.js asks) --------------- */
-  const treatVerb = { id: "treat", label: "Bandage", fn: (t) => AID.playerTreat(t) };
-  const sets = {};
-  let cardOf = null;
-  AID.playerTreat = function (t) {
-    const b = t && t._inj ? t : cardOf, I = b && b._inj, P = CBZ.player;
-    if (!I || I.state !== "down" || P.dead) return false;
+  /* ---- yours (entities/survivorlife.js puts the verb on the card) ------------------ */
+  AID.playerTreat = function (b) {
+    const I = b && b._inj, P = CBZ.player;
+    if (!I || I.state !== "down" || I.job || P.dead) return false;
     if (CBZ.heldItem && CBZ.heldItem.current && CBZ.heldItem.current() && CBZ.heldItem.clear) { try { CBZ.heldItem.clear(); } catch (e) {} }
-    if (I.kind === "pinned") return startLift(I, P);
     const kit = CBZ.survKit && CBZ.survKit.spend ? CBZ.survKit.spend(I.kind) : false;
     return AID.treat(P, b, { kit, slow: kit ? 1 : 1.45 });
   };
-  function hook() {
-    const H = CBZ.handVerbs; if (!H || !H.games || H.games.survival) return;
-    H.games.survival = {
-      downSet(t, base) {
-        const I = t && t._inj; cardOf = t;
-        if (!I || I.job || (I.slab && !I.slab.free && I.slab.hands.some((h) => h.a === CBZ.player))) return null;
-        const v = AID.verbFor(I); if (!v) return null;
-        treatVerb.label = v;
-        if (I.kind === "pinned") return sets.pin || (sets.pin = [treatVerb]);
-        return sets.one || (sets.one = [treatVerb].concat(base));
-      },
-    };
-  }
 
   /* ---- the clock ----------------------------------------------------------------- */
   C.onMatch(function () {
-    own(false);
-    for (const I of list) { if (I.slab) loose.push(I.slab); if (I.sp && I.sp.parent) I.sp.parent.remove(I.sp); if (I.b) I.b._inj = null; }
-    for (const s of loose) if (s.m.parent) s.m.parent.remove(s.m);
-    loose.length = list.length = jobs.length = 0; clock = 0;
+    for (const I of list) if (I.b) I.b._inj = null;
+    for (const n of splints) if (n.parent) n.parent.remove(n);
+    splints.length = list.length = jobs.length = rising.length = 0; clock = 0;
     AID.friends.clear(); AID.saved.length = 0; AID.lostN = AID.byYou = 0; fst.who = null;
-    hook();
   });
-  const FAKE = { slab: null };                                // (slabTick reads a case; these have none left)
   CBZ.onUpdate(24.2, function (dt) {
     if (!C.on()) return;
     clock += dt;
     for (let i = list.length - 1; i >= 0; i--) injTick(list[i], dt);
     for (let i = jobs.length - 1; i >= 0; i--) jobTick(jobs[i], dt);
-    for (let i = loose.length - 1; i >= 0; i--) if (!loose[i].set) { FAKE.slab = loose[i]; slabTick(FAKE, dt); slabFall(FAKE, dt); }
-    if (owned && !list.some((I) => I.slab && I.slab.hands.some((h) => h.a === CBZ.player))) own(false);
-    bystanders(dt); goers(dt); friends(dt);
+    riseTick(dt); friends(dt);
   });
   C.late(function (dt) {
-    for (let i = 0; i < list.length; i++) { injLate(list[i], dt); if (list[i].slab) liftLate(list[i]); }
+    for (let i = 0; i < list.length; i++) injLate(list[i], dt);
     for (let i = 0; i < jobs.length; i++) jobLate(jobs[i]);
     friendLate();
   });
-  // leaving the game with your hands under a slab does not leave you there
-  CBZ.onAlways && CBZ.onAlways(52.2, function () { if (owned && !(C.on() && g.state === "playing")) own(false); });
 })();

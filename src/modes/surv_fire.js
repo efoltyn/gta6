@@ -15,6 +15,9 @@
      (wildfire.drench), then the next thing within reach of the hose;
      and when it is out, he walks the hose back in.
 
+   And when nothing is alight they go to whoever is caught under something
+   (survivorlife.js traps), get down round him and dig, faster than anybody.
+
    Nothing here puts a fire out by being near it. If the hose cannot reach, or
    the smoke turns on them, or the sea comes, it burns.
 
@@ -165,7 +168,7 @@
   /* ---- who and what, tonight ------------------------------------------------------------ */
   const GEAR = { legs: 0xb09a6e, torso: 0xb09a6e, collar: 0xe8d44a, arms: 0xb09a6e, shoes: 0x16110d };
   function start(A) {
-    F.T = null; F.crew = []; F.N = F.B = F.op = null; F.state = "off"; F.fire = null; F.left = 0; F.out = 0; F.spray && F.spray.stop(); F.pump && F.pump.stop(); F.spray = F.pump = null; H.trail.length = 0; J.on = 0;
+    F.T = null; F.crew = []; F.N = F.B = F.op = null; F.state = "off"; F.fire = null; F.left = 0; F.out = F.dug = 0; F.spray && F.spray.stop(); F.pump && F.pump.stop(); F.spray = F.pump = null; H.trail.length = 0; J.on = 0;
     if (!A._survHose) { A._survHose = new THREE.Group(); A.root.add(A._survHose); H.mesh = hoseMesh(); A._survHose.add(H.mesh); jetMeshes(A._survHose); }
     H.mesh.visible = J.drops.visible = J.core.visible = J.nozzle.visible = false;
     const S = CBZ.survCamp && CBZ.survCamp.bay ? CBZ.survCamp.bay("firetruck") : null; if (!S || !WF() || !WF().drench) return;
@@ -202,6 +205,29 @@
     }
     return best;
   }
+  /* SOMEBODY UNDER SOMETHING (entities/survivorlife.js traps: a slab, a boulder,
+     what came off a roof). When nothing is alight, or he is nearer than the fire,
+     the engine goes to him, and all three of them get down and dig. */
+  function trapped() {
+    const L = CBZ.survLife ? CBZ.survLife.traps : null, T = F.T; let best = null, bd = 1e9;
+    if (L) for (const t of L) {
+      if (t.done || t.b.dead || (seen.get(t) || 0) > F.clock || C.danger(t.sx, t.sz) > 0.42) continue;
+      const k = C.kerb(t.sx, t.sz, _k); if (!k || k.d > 60) continue;
+      const d = Math.hypot(k.x - T.car.pos.x, k.z - T.car.pos.z) + k.d; if (d < bd) { bd = d; best = { trap: t, x: t.sx, z: t.sz, kx: k.x, kz: k.z, far: d }; }
+    }
+    return best;
+  }
+  const _dg = { x: 0, z: 0 };
+  function dig(L, t) {
+    const K = CBZ.survLife;
+    for (let i = 0; i < L.length; i++) {
+      const b = L[i]; if (b._ride || b.life && b.life.act) continue;                 // (down on his knees at it already)
+      K.digSpot(t, i, _dg);
+      if (C.go(b, _dg.x, _dg.z, { speed: 3.8, face: Math.atan2(t.sx - _dg.x, t.sz - _dg.z) }) < 0.7) { C.stop(b); K.digAt(b, t); }
+    }
+  }
+  // what they go to next: a fire, unless there is somebody closer than it with his legs under a wall
+  function next() { const s = choose(), t = trapped(); if (!s) return t; return t && t.far < 0.5 * Math.hypot(s.kx - F.T.car.pos.x, s.kz - F.T.car.pos.z) ? t : s; }
   // somewhere to stand to it: a dozen places round it, the one with a clear throw nearest the engine
   function stance(o) {
     const T = F.T, tx = T.car.pos.x, tz = T.car.pos.z, tall = o.b ? Math.min(6, (o.b._wf ? o.b._wf.storeys : 2)) : 1, S = 7.5 + tall * 0.9;
@@ -271,8 +297,8 @@
         for (let i = 0; i < L.length; i++) loiter(L[i], i);
         F.wait -= dt; if (F.wait > 0 || C.shut()) return;
         F.wait = 0.9;
-        const s = choose(); if (!s) return;
-        F.fire = s; lines(N, s.b ? "House fire! Mount up!" : "Something's burning. Mount up!");
+        const s = next(); if (!s) return;
+        F.fire = s; lines(N, s.trap ? "Somebody's trapped! Mount up!" : s.b ? "House fire! Mount up!" : "Something's burning. Mount up!");
         set(Math.hypot(s.kx - T.car.pos.x, s.kz - T.car.pos.z) < 12 ? "stop" : "board"); return;
       }
       case "board":
@@ -283,11 +309,19 @@
       case "stop": {
         T.siren = false; T.lights = true;
         if (!C.alight(T, L)) return;
+        if (o.trap) { set("dig"); return; }
         const st = stance(o); if (!st) { giveUp(o); return; }
         F.at = st; near(o, st.x, st.z, _q);
         T.at(1, 0, _t); const lx = (_t.x - T.car.pos.x) * (st.x - T.car.pos.x) + (_t.z - T.car.pos.z) * (st.z - T.car.pos.z);
         H.side = lx > 0 ? 1 : -1; H.trail.length = 0; H.full = 0; F.left = 1; F.dry = 0;
         set("take"); return;
+      }
+      case "dig": {
+        const t = o.trap;
+        if (!t.done && !t.b.dead && F.t < 75) { if (F.t > 4 && !F.k) { F.k = 1; lines(N, t.kind === "snow" ? "Get the snow off him!" : "On three. Lift!"); } dig(L, t); return; }
+        if (!t.done) seen.set(t, F.clock + 40); else if (!t.b.dead) { F.dug = (F.dug || 0) + 1; lines(N, "He's out! Stay with him."); }
+        for (const b of L) { const a = b.life && b.life.act; if (a && a.k === "dig") CBZ.survLife.stop(b); C.stop(b); }
+        F.fire = null; set("away"); return;
       }
       case "take": {                                                   // the line off the crosslay, and the pump
         T.at(H.side * (T.hw + 0.66), OZ + 0.3, _t);
@@ -354,7 +388,7 @@
       case "away": {                                                          // somewhere else alight, or home
         T.lights = false; if (F.pump) { F.pump.stop(); F.pump = null; }
         for (const b of L) if (C.held(b) && !b._ride) C.let(b);
-        if (!F.k) { const s = !C.shut() && choose(); if (s) { F.fire = s; set("board"); return; } F.k = 1; }
+        if (!F.k) { if (L.some((b) => b.life && b.life.act)) return; const s = !C.shut() && next(); if (s) { F.fire = s; set("board"); return; } F.k = 1; }
         if (Math.hypot(T.car.pos.x - T.S.x, T.car.pos.z - T.S.z) < 14) { F.wait = 3; set("base"); return; }
         if (C.board(T, L)) { if (T.goTo(T.S.x, T.S.z, () => { if (F.state === "home") F.k = 2; })) { set("home"); F.k = 1; } else { F.wait = 5; set("park"); } }
         else if (F.t > 24) { F.wait = 5; set("park"); }
@@ -364,7 +398,7 @@
       case "park": if (C.alight(T, L)) { F.wait = 4; set("base"); } return;
     }
   }
-  function giveUp(o) { if (o && o.b) seen.set(o.b, F.clock + 30); F.fire = null; set("away"); }
+  function giveUp(o) { if (o && (o.b || o.trap)) seen.set(o.b || o.trap, F.clock + 30); F.fire = null; set("away"); }
   // the one at the panel: a hand on a valve, his eyes on the gauges
   function operator(b, dt) {
     if (!b || b === F.N) return;

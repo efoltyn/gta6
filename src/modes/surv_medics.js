@@ -159,7 +159,8 @@
     const L = AID() ? AID().list : []; let best = null, bs = 1e9;
     const x = M.T.ok() ? M.T.car.pos.x : M.crew[0].pos.x, z = M.T.ok() ? M.T.car.pos.z : M.crew[0].pos.z;
     for (const I of L) {
-      if (I.done || I.state !== "down" || I.kind === "pinned" || I.job || (I.skip || 0) > AID().now()) continue;
+      if (I.done || I.light || I.state !== "down" || I.job || (I.skip || 0) > AID().now()) continue;
+      const a = I.b.life && I.b.life.act; if (a && (a.k === "carried" || a.k === "dragged" || a.k === "crawl")) continue;      // (somebody has him, or he is on the move)
       if (C.danger(I.b.pos.x, I.b.pos.z) > 0.2) continue;
       const d = C.dist(I.b, x, z); if (!M.T.ok() && d > 45) continue;
       const s = I.left + d * 0.6 + (I.kind === "leg" ? 60 : 0);                 // who has least time, then who is nearest
@@ -292,8 +293,10 @@
     C.pose(B, dt, 0);
     if (M.k === 1) {                                              // it goes down on its legs, and he is helped up
       if (R.low < 0.95) return;
-      if (!M.told) { M.told = true; C.say(A, "Up you get. Easy.", 2); I.keep = false; I.up = 0; M.kt = M.t; AID().close(I); if (p._phys) p._phys.down = 0.05; C.claim(p, "patient"); M.p = p; }
-      if (M.t - M.kt < 0.7 || !C.up(p)) { if (M.t - M.kt > 6) fail(p, B, A); return; }
+      if (!M.told) { M.told = true; C.say(A, "Up you get. Easy.", 2); I.keep = false; M.kt = M.t; AID().close(I); if (I.lying) { if (p._phys) p._phys.down = 0.05; } else CBZ.survLife.stop(p); M.p = p; }
+      // (he gets his good leg under him first)
+      if (M.t - M.kt < 0.7 || !C.up(p) || p.life && p.life.act) { if (M.t - M.kt > 6) fail(p, B, A); return; }
+      if (!C.claim(p, "patient")) { fail(p, B, A); return; }
       M.told = false; C.stop(p); C.hold(p); p._bedfast = true;
       const q = Object.assign({}, bedOf(R));
       if (MV().lie(p, q, { onDone() { M.k = 3; }, onAbort() { M.k = 4; } })) { M.k = 2; M.kt = M.t; } else M.k = 4;

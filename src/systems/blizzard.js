@@ -511,6 +511,7 @@
         const n = Math.ceil(E.half * 2 / 0.7);
         for (let k = 0; k <= n; k++) { slideAt(E, (k / n * 2 - 1) * E.half * 0.96, 0.75, _dp); P.stamp(_dp.x, _dp.z, 1.0, 0.5 + 0.15 * roll(k, 7)); slideAt(E, (k / n * 2 - 1) * E.half * 0.9, 1.6, _dp); P.stamp(_dp.x, _dp.z, 0.7, 0.26); }
         if (CBZ.shake) { const pl = player(), d = pl && pl.pos ? Math.hypot(pl.pos.x - E.b.x, pl.pos.z - E.b.z) : 99; if (d < 30) CBZ.shake(0.22 * (1 - d / 30)); }
+        let buriedNow = 0;
         const hit = function (a) {
           const lx = a.pos.x - E.b.x, lz = a.pos.z - E.b.z, out = lx * E.nx + lz * E.nz - E.off, al = Math.abs(E.nx ? lz : lx);
           if (out < -0.1 || out > 2.0 || al > E.half + 0.2 || a.pos.y > E.gy + 1.6) return;
@@ -518,6 +519,8 @@
           if (CBZ.body && CBZ.body.hit) CBZ.body.hit(a, { dir: { x: E.nx, z: E.nz }, force: 3.5, knockdown: 1.9 });
           CBZ.surv.hurt(a, 9 + Math.min(9, (E.top - E.gy) * 1.1), { cause: "buried when a roof let its snow go", dir: { x: E.nx, z: E.nz } });
           a._blzCold = clamp01((a._blzCold || 0) + 0.15);
+          // whoever was in the middle of it is under it (entities/survivorlife.js: somebody has to dig)
+          if (!a.isPlayer && !a.dead && out < 1.4 && buriedNow < 2 && roll(al * 7, 31) < 0.6 && CBZ.survLife && CBZ.survLife.bury && CBZ.survLife.bury(a, E.nx, E.nz)) buriedNow++;
           if (a.isPlayer && CBZ.sfx) CBZ.sfx("thud", { volume: 0.8 });
         };
         CBZ.surv.forEachActor(hit);

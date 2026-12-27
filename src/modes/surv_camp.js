@@ -221,13 +221,22 @@
     people.push(p);
     return p;
   }
-  // somebody who has been hurt, or is only tired: want 1 = he should lie down
-  K.send = function (b, want) {
-    if (!S || !S.ok || !b || b.dead || rec(b) || !C.idle(b) || people.length >= HOLDS + 3) return false;
-    const c = want >= 0.8 ? freeCot() : null, s = c || freeSeat();
+  /* somebody who has been hurt, or is only tired: want 1 = he should lie down.
+     by = whoever he is here for: a hand to hold if he is in a cot, else the place beside him */
+  K.send = function (b, want, by) {
+    if (!S || !S.ok || !b || b.dead || rec(b) || !C.idle(b) || people.length >= HOLDS + 3 || C.shut()) return false;
+    const r = by && rec(by);
+    if (r && r.kind === "cot" && !r.watched) return !!vigil(b, r);
+    const c = want >= 0.8 ? freeCot() : null, s = c || (r && r.kind === "seat" && beside(r.spot)) || freeSeat();
     if (!s) return false;
     return !!add(b, c ? "cot" : "seat", s);
   };
+  function beside(q) { let best = null, bd = 1.1; for (const s of K.seats) { const d = Math.hypot(s.x - q.x, s.z - q.z); if (!s.who && d < bd) { bd = d; best = s; } } return best; }
+  // on his knees by the cot with his hand in both of hers
+  function vigil(m, p) {
+    const v = add(m, "vigil", null); if (!v) return null;
+    p.watched = true; v.spot = { x: p.spot.x, z: p.spot.z, pair: "", who: null }; v.spot2 = p; return v;
+  }
   // he is standing by the cots already (off the trolley)
   K.rest = function (b) { return K.send(b, 1); };
   function drop(p, quick) {
@@ -263,7 +272,7 @@
       const s = p.spot;
       // to the open side of it: in front of the bench, the foot of the cot
       const tx = p.kind === "cot" ? s.x + 0.72 : p.kind === "vigil" ? s.x + 0.74 : s.x + Math.sin(s.face) * 0.62, tz = p.kind === "cot" ? s.z + 0.9 : p.kind === "vigil" ? s.z - 0.35 : s.z + Math.cos(s.face) * 0.62;
-      const d = C.go(b, tx, tz, { speed: b._gaitMul && b._gaitMul < 0.9 ? 2.4 : 2.7 });
+      const d = C.go(b, tx, tz, { speed: 2.7 });
       if (d < 0.9) {
         C.stop(b); C.hold(b); p.st = "down"; p.t = 0;
         let r = false;
@@ -280,7 +289,7 @@
     // set: he mends, slowly
     if (b.hp < 100) b.hp = Math.min(100, b.hp + (p.kind === "cot" ? 2.2 : 0.8) * dt);
     if (p.kind === "vigil" && (p.t > 26 || !p.spot2 || p.spot2.b.dead || people.indexOf(p.spot2) < 0)) return drop(p, false);
-    if (p.kind === "cot" && b.hp >= 99 && p.t > 30) { if (b._gaitMul < 0.9 && !b._splinted) b._gaitMul = 0; return drop(p, false); }
+    if (p.kind === "cot" && b.hp >= 99 && p.t > 30) { if (b.life && b.life.lame < 0.4) b.life.lame = 0; return drop(p, false); }
     if (p.kind === "seat") {
       p.act -= dt;
       if (p.sip > 0) p.sip = Math.max(0, p.sip - dt);
@@ -478,7 +487,7 @@
     for (const p of people) {
       if (p.kind !== "cot" || p.st !== "set" || p.watched) continue;
       const m = p.b._savedBy;
-      if (m && m !== CBZ.player && !m.dead && C.idle(m) && C.dist(m, S.x, S.z) < 70) { p.watched = true; const v = add(m, "vigil", null); if (v) { v.spot = { x: p.spot.x, z: p.spot.z, pair: "", who: null }; v.spot2 = p; } }
+      if (m && m !== CBZ.player && !m.dead && C.idle(m) && C.dist(m, S.x, S.z) < 70) vigil(m, p);
     }
     if (C.calm() < 9 || people.length >= HOLDS) return;
     // the hurt first, then the neighbors: one every little while, not a crowd on a whistle

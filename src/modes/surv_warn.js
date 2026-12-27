@@ -7,8 +7,9 @@
                   takes seconds to wind up and longer to run down, and it is
                   the nearest pole you hear, with the next one a beat behind
                   it down the street. They go for what can be seen coming
-                  (the sea, the wind, the mountain, a fire). Nobody sounds
-                  them for an earthquake.
+                  (the sea, the wind, the mountain, a fire), and they are the
+                  only siren there is. Nobody sounds them for an earthquake:
+                  that is the birds' business (systems/disaster_omens.js).
      THE RADIO    one voice, on every set there is: the weather radio hung on
                   a storm box by a front door, the set on the camp table, the
                   car you are driving, a parked one somebody left on. It says
@@ -70,11 +71,12 @@
   }
   function turn(da) { for (let i = 0; i < S.n; i++) { const p = S.L[i]; p.a += da; _o.position.set(p.x, p.y + POLE, p.z); _o.rotation.set(0, p.a, 0); _o.updateMatrix(); S.head.setMatrixAt(i, _o.matrix); } S.head.instanceMatrix.needsUpdate = true; }
 
-  const LOUD = { flood: 1, flashflood: 1, hurricane: 1, tornado: 1, volcano: 1, nuke: 1, wildfire: 1, meteor: 1, blizzard: 1 };
-  let w1 = null, w2 = null, spin = 0, blow = 0;
+  const LOUD = { flood: 1, flashflood: 1, hurricane: 1, tornado: 1, volcano: 1, nuke: 1, wildfire: 1, meteor: 1, blizzard: 1, storm: 1 };
+  let w1 = null, w2 = null, spin = 0, blow = 0, on = 0;
   function mastTick(dt, adv) {
     if (!S || !S.n) return;
-    const go = !!(adv && LOUD[adv.id] && (adv.phase === "brief" || adv.phase === "warn" || adv.tLeft > -7));
+    on = adv && adv.phase === "active" ? on + dt : 0;                                          // (and for a few seconds after it has come)
+    const go = !!(adv && LOUD[adv.id] && on < 7);
     blow = clamp(blow + (go ? dt / 1.5 : -dt / 5), 0, 1);
     spin += ((go ? 2.1 : 0) - spin) * Math.min(1, dt * (go ? 0.7 : 0.35));
     if (spin > 0.02) turn(spin * dt);
@@ -127,6 +129,7 @@
     const E = CBZ.survEvac && CBZ.survEvac.news && CBZ.survEvac.news(), F = CBZ.survFire, M = CBZ.survMedics, out = [];
     if (E && nth % 2 === 0) return E;
     if (F && F.fire && F.fire.b && F.fire.b.street && /board|roll|stop|take|walk|water/.test(F.state)) { out.push("House fire on " + F.fire.b.street + "."); out.push(F.state === "water" ? "The engine is there. Keep the street clear." : "The engine is on its way. Make room for it."); return out; }
+    if (F && F.fire && F.fire.trap && /board|roll|stop|dig/.test(F.state)) return ["Somebody is trapped" + (F.fire.trap.kind === "snow" ? " under snow. " : ". ") + (F.state === "dig" ? "The engine crew are digging." : "The engine is on its way.")];
     if (M && /roll|out|trolley/.test(M.state || "")) return ["The ambulance is out. Let it through."];
     if (E) return E;
     const D = CBZ.disasters, id = D.state() === "active" ? D.currentId() : null;
@@ -150,7 +153,7 @@
   }
 
   C.onMatch(function (A) {
-    q.length = 0; gap = 3; last = null; talkT = 0; newsT = 14; nth = 0; src = null; blow = 0; spin = 0; if (w1) { w1.stop(); w2.stop(); w1 = w2 = null; } if (voice) { voice.stop(); voice = null; }
+    q.length = 0; gap = 3; last = null; talkT = 0; newsT = 14; nth = 0; src = null; blow = 0; spin = 0; on = 0; if (w1) { w1.stop(); w2.stop(); w1 = w2 = null; } if (voice) { voice.stop(); voice = null; }
     if (A._survMasts) S = A._survMasts; else build(A);
     N.masts = S ? S.L : [];
   });

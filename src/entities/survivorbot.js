@@ -659,8 +659,8 @@
   };
   // the same person in other clothes (systems/surv_crew.js: turnout gear, ambulance blues)
   CBZ.redressSurvivorBot = function (b, spec, dress) {
-    const root = b.group && b.group.parent;
-    shelve(b);
+    const root = b.group && b.group.parent, life = b.life;
+    shelve(b); b.life = life;                          // (his clothes go back in the closet, not him)
     b._key = null; b._spec = Object.assign({}, b._spec, spec);
     const slot = wearRig(b, root);
     if (dress && !slot.dressed) { slot.dressed = true; try { dress(slot.ch); } catch (e) {} }
