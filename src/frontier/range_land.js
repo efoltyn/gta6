@@ -115,8 +115,17 @@
   // ---- the skin ---------------------------------------------------------------
   const SUN={value:new THREE.Vector4(0,1,0,.5)},WA={value:new THREE.Vector4()},WB={value:new THREE.Vector4()},LOD={value:new THREE.Vector2(PHONE?160:290,PHONE?900:1350)};
   const at=n=>`q+vec2(${(.5/(W5/n)).toFixed(7)},${(.5/(D5/n)).toFixed(7)})`,V3=(a,b,c)=>`vec3(${a.toFixed(3)},${b.toFixed(3)},${c.toFixed(3)})`;
+  /* THE MOUNTAIN'S SHADOW, for whatever lies or stands round it: 1 in the sun, 0 where the land stands in the way of it. (Low
+     ground has it from afar only: a street, a car and a man in the same place are lit by the sun of the hour.) */
+  const SHADE={uRgD:{value:null},uRgE:{value:null},uRgSun:SUN,uRgWA:WA,uRgWB:WB};
+  F.rangeShade={uniforms:SHADE,glsl:`uniform sampler2D uRgD,uRgE; uniform vec4 uRgSun,uRgWA,uRgWB;
+float rangeShade(vec3 p,float eye){
+  vec2 q=(p.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); float k=max(smoothstep(120.0,420.0,eye),smoothstep(8.0,30.0,p.y)); if(k<=0.0||min(q.x,q.y)<0.0||max(q.x,q.y)>1.0)return 1.0;
+  q+=${`vec2(${(.5/W20).toFixed(7)},${(.5/D20).toFixed(7)})`}; float h=dot(textureLod(uRgD,q,0.0),uRgWA)+dot(textureLod(uRgE,q,0.0),uRgWB); return mix(1.0,smoothstep(h-0.03,h+0.045,uRgSun.w),k);
+}
+`};
   const DECL=`
-uniform sampler2D uRgA,uRgB,uRgC,uRgD,uRgE,uRgR; uniform vec4 uRgSun,uRgWA,uRgWB;
+uniform sampler2D uRgA,uRgB,uRgC,uRgR;
 vec3 rgN=vec3(0.0,1.0,0.0); vec3 rgLit=vec3(1.0,1.0,0.0);               // which way it faces; the sun it gets, the sky, snow on it
 // one size of the broken rock: seen from the side it faces to, never drawn down a face from above. g: its slopes, r: its height and tone
 void rockAt(vec3 p,float bed,float s,float wx,float up,float k,inout vec3 g,inout vec2 r){
@@ -126,6 +135,13 @@ void rockAt(vec3 p,float bed,float s,float wx,float up,float k,inout vec3 g,inou
     if(wx<0.98){vec4 t=texture2D(uRgR,vec2(p.x,bed)/s+0.37)-0.5;g+=b*vec3(t.r,t.g,0.0);r+=b*t.ba;}
   }
   if(up>0.02){vec4 t=texture2D(uRgR,p.xz/s+0.71)-0.5;g+=k*up*vec3(t.r,0.0,t.g);r+=k*up*t.ba;}
+}
+// trees as a plane sees them, one to a square of the ground where there are as many: x its crown, y the side of it that has the sun, z the shade it throws
+vec3 treesAt(vec2 p,float many,float px){
+  const mat2 R=mat2(0.891,0.454,-0.454,0.891); vec2 c=R*p/6.6, i=floor(c), f=c-i-0.5; vec4 h=fract(vec4(i.xyx,i.y)*vec4(0.1031,0.1030,0.0973,0.1099)); h+=dot(h,h.wzxy+33.33); h=fract((h.xxyz+h.yzzw)*h.zywx);
+  if(h.w>many*0.96)return vec3(0.0,0.5,0.0);
+  vec2 s=R*normalize(uRgSun.xz+1e-4), o=f-(h.xy-0.5)*0.40; float r=0.24+0.13*h.z, w=max(0.06,px/6.6*4.0), a=dot(o,s), b=dot(o,vec2(-s.y,s.x)), t=clamp(-a/(r*1.9),0.0,1.0);
+  return vec3(1.0-smoothstep(r-w,r+w,length(o)),clamp(0.5+0.62*a/r,0.0,1.0),(1.0-smoothstep(r*(1.0-0.75*t)-w,r*(1.0-0.75*t)+w,length(vec2(a+r*1.9*t,b))))*smoothstep(0.5,0.38,max(abs(f.x),abs(f.y))));
 }
 `;
   const SKIN=`
@@ -143,7 +159,9 @@ void rockAt(vec3 p,float bed,float s,float wx,float up,float k,inout vec3 g,inou
   vec3 Nr=normalize(N-1.5*(g-N*dot(g,N)));
   float rk=smoothstep(0.58,0.80,st+(k1.r-0.5)*0.34+rel.x*0.30-0.10*smoothstep(-0.2,0.5,hollow));
   float sc=smoothstep(0.30,0.60,rb.r+rel.x*0.30+(k3.b-0.5)*0.2)*(1.0-rk);
-  float fir=smoothstep(0.30,0.56,rb.g+(k3.b-0.5)*0.42+(k3.r-0.5)*0.30)*(1.0-rk);
+  // the wood from afar (trees.js plants the trees that count, this is what stands between them)
+  float fir=0.0, side=0.5, throw_=0.0, many=smoothstep(0.06,0.62,rb.g*(1.0-rk));
+  if(many>0.01&&eye>500.0){vec3 tr=treesAt(lp.xz,many,eye*0.00025); float t=smoothstep(500.0,1200.0,eye), m=smoothstep(1400.0,3000.0,eye); fir=mix(tr.x,0.42*many,m)*t; side=mix(tr.y,0.5,m); throw_=mix(tr.z,0.30*many,m)*t;}
   // how deep the snow is: what the place is given, less what the slope lets go. A step in a cliff holds a little, a chute more, a crack a trace
   float deep=ra.b*1.45+give*(1.15*smoothstep(0.50,0.78,N.y)+0.90*rk*smoothstep(0.58,0.84,Nr.y)*(0.35+0.65*k2.r)+0.55*smoothstep(0.42,0.75,run)*smoothstep(0.42,0.60,N.y))-0.55*max(0.0,-hollow)*(1.0-0.5*give);
   float fray=rel.x*0.62+(k3.r-0.5)*0.34, sn=smoothstep(0.50,0.80,deep-fray); sn=max(sn,rk*0.55*smoothstep(0.24,0.60,deep)*smoothstep(-0.05,0.30,(k3.b-0.5)*0.7-rel.x));
@@ -157,32 +175,31 @@ void rockAt(vec3 p,float bed,float s,float wx,float up,float k,inout vec3 g,inou
   rock*=(0.58+0.84*clamp(rel.x*0.8+0.5,0.0,1.0))*(1.0-0.34*smoothstep(0.52,0.80,wet)*smoothstep(0.9,1.7,st));
   vec3 loose=mix(${V3(.150,.142,.130)},${V3(.262,.246,.222)},clamp(rel.x*0.9+0.5,0.0,1.0))*(0.84+0.32*k1.b);
   float cold=smoothstep(0.0,1.0,(-climate(lp.xz).y-1615.0)/590.0);
-  vec3 trees=mix(${V3(.018,.034,.020)},${V3(.044,.060,.054)},cold*0.6)*(0.55+0.95*k3.b);
-  base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir*mix(0.40,0.95,fr));
-  sn*=1.0-0.72*fir*fr;
+  vec3 trees=mix(${V3(.017,.032,.019)},${V3(.050,.064,.062)},cold*0.6)*(0.45+1.10*side);
+  base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir); sn*=1.0-0.90*fir;
   vec3 Ns=N, snow=${V3(.60,.640,.695)};
   if(sn>0.02){
     vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.90,0.94,0.99),vec3(1.05),smoothstep(0.30,0.68,sw.b)); landGlint=max(landGlint*soil,sn*sw.a);
     Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); if(eye<160.0)Ns-=snowLip(sn,N,0.30)*(1.0-smoothstep(60.0,160.0,eye)); Ns=normalize(Ns);
   }
-  base=mix(base,snow,sn);
+  base=mix(base,snow,sn)*(1.0-0.42*throw_*(1.0-fir));
+  vec4 rn=runSnow(lp.xz,eye); if(rn.w>0.0){base=mix(base,${V3(.63,.668,.72)}*rn.z,rn.w); Ns=normalize(mix(Ns,N-vec3(rn.x,0.0,rn.y),rn.w)); sn=max(sn,rn.w); landGlint*=1.0-0.5*rn.w;}
   rgN=normalize(mix(mix(N-landDip*soil,Nr,max(rk,sc*0.75)),Ns,sn));
-  vec4 rc=texture2D(uRgC,${at(4)}); float hz=dot(texture2D(uRgD,${at(4)}),uRgWA)+dot(texture2D(uRgE,${at(4)}),uRgWB);
-  rgLit=vec3(smoothstep(hz-0.03,hz+0.045,uRgSun.w),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn);
+  vec4 rc=texture2D(uRgC,${at(4)});
+  rgLit=vec3(rangeShade(lp,eye),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn); rgLit.y*=1.0+0.38*(1.0-rgLit.x);
   diffuseColor.rgb=base;
 }`+(F.farRoadsGLSL||"");
   function skin(opts){
-    const m=new THREE.MeshLambertMaterial(Object.assign({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts)),T={uRgA:texture("A",W5,D5),uRgB:texture("B",W10,D10),uRgC:texture("C",W20,D20,true),uRgD:texture("D",W20,D20),uRgE:texture("E",W20,D20),uRgR:texture("R",256,256,false,true)};
-    m.name="frontier-range";(F.landMats||(F.landMats=[])).push(m);m.userData._cbzFogScaled=true;m.userData.pictures=T;
+    const m=new THREE.MeshLambertMaterial(Object.assign({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts)),T={uRgA:texture("A",W5,D5),uRgB:texture("B",W10,D10),uRgC:texture("C",W20,D20,true),uRgR:texture("R",256,256,false,true)};
+    m.name="frontier-range";(F.landMats||(F.landMats=[])).push(m);m.userData._cbzFogScaled=true;SHADE.uRgD.value=texture("D",W20,D20);SHADE.uRgE.value=texture("E",W20,D20);m.userData.pictures=T;
     return F.highAir(m,sh=>{
       if(sh.vertexShader.indexOf("#include <begin_vertex>")<0||sh.fragmentShader.indexOf("#include <normal_fragment_maps>")<0)return;
-      F.landAsk(sh);for(const k in T)sh.uniforms[k]={value:T[k]};Object.assign(sh.uniforms,{uRgSun:SUN,uRgWA:WA,uRgWB:WB,uRgLod:LOD});
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+DECL);F.landAsk(sh);for(const k in T)sh.uniforms[k]={value:T[k]};sh.uniforms.uRgLod=LOD;
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute vec2 aDrop;\nuniform vec2 uRgLod;")
         .replace("#include <beginnormal_vertex>","vec3 objectNormal=vec3(0.0,1.0,0.0);")
         .replace("#include <begin_vertex>",`#include <begin_vertex>
 { float rd=distance((modelMatrix*vec4(transformed,1.0)).xyz,cameraPosition); vec2 rg=smoothstep(uRgLod*0.60,uRgLod*0.94,vec2(rd)); transformed.y+=mix(aDrop.x*rg.x,aDrop.y,rg.y); }`);
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+DECL)
-        .replace("#include <map_fragment>",`{ vec2 q=(vLandW.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); diffuseColor.rgb*=texture2D(uRgC,${at(4)}).rgb*texture2D(map,vLandW.xz/12.0).rgb; }`)
+      sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",`{ vec2 q=(vLandW.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); diffuseColor.rgb*=texture2D(uRgC,${at(4)}).rgb*texture2D(map,vLandW.xz/12.0).rgb; }`)
         .replace("#include <color_fragment>","#include <color_fragment>"+SKIN)
         .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rgN,0.0)).xyz);")
         /* THE LIGHT ON IT. The sun it gets is the sun of the hour, but never from straight above: at noon a mountain has no form,

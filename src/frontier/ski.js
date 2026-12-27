@@ -4,7 +4,7 @@
    the next one and it takes you up over the trees, eighty seconds with the town
    getting small under your boots. At the top you strap in (city/snowboard.js, which
    rides whatever ground there is) and go. The run is cut into the mountain by
-   towns.js (`ski`, F.skiRun); this file grooms it, gates it and lights it.
+   towns.js (`ski`, F.skiRun), its snow is the land's own (land.js runSnow); this file gates it and lights it.
 
      F.skiHill(A, town, i)     builds it (dress.js), posts its people
      F.lift                    the state of the ride (checks read it)              */
@@ -74,12 +74,6 @@
       }
     }
     F.finishPaint(K,M,{lamp:false});
-    // ---- the snow of the run: groomed, ribbed the way the machine leaves it
-    {const N=8,pos=[],uv=[],idx=[];for(let k=0;k<n;k++)for(let j=0;j<=N;j++){const o=(j/N*2-1)*R.half,p=off(k,o);pos.push(p[0],F.height(p[0],p[1])+(j===0||j===N?-.05:.13),p[1]);uv.push(o/2.4,R.cum[k]/9);if(k<n-1&&j<N){const a=k*(N+1)+j;idx.push(a,a+1,a+N+1,a+1,a+N+2,a+N+1);}}
-      const w=64,h=32,d=new Uint8Array(w*h*4);for(let y=0;y<h;y++)for(let x=0;x<w;x++){const r=(x%6<3?0:-11)+((x*7+y*13)%17)*.5-(y<2?7:0),e=(y*w+x)*4;d[e]=Math.min(255,234+r);d[e+1]=Math.min(255,239+r);d[e+2]=Math.min(255,247+r*.8);d[e+3]=255;}
-      const tex=new THREE.DataTexture(d,w,h,THREE.RGBAFormat,THREE.UnsignedByteType);tex.wrapS=tex.wrapT=THREE.RepeatWrapping;tex.magFilter=THREE.LinearFilter;tex.minFilter=THREE.LinearMipmapLinearFilter;tex.generateMipmaps=true;if(THREE.SRGBColorSpace)tex.colorSpace=THREE.SRGBColorSpace;tex.needsUpdate=true;
-      const geo=new THREE.BufferGeometry();geo.setAttribute("position",new THREE.Float32BufferAttribute(pos,3));geo.setAttribute("uv",new THREE.Float32BufferAttribute(uv,2));for(let i=0;i<idx.length;i+=3){const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;if((pos[b+2]-pos[a+2])*(pos[c]-pos[a])-(pos[b]-pos[a])*(pos[c+2]-pos[a+2])<0){const t=idx[i+1];idx[i+1]=idx[i+2];idx[i+2]=t;}}geo.setIndex(idx);geo.computeVertexNormals();
-      const s=new THREE.Mesh(geo,new THREE.MeshLambertMaterial({map:tex,polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-4}));s.name="ski run";s.receiveShadow=true;s.matrixAutoUpdate=false;A.root.add(s);}
     // ---- the chairs, one draw
     const c=new O.Frame(new THREE.Group(),0,0,0,0);c.box("steel",0,1.62,-.18,.09,1.9,.09);c.box("steel",0,.66,-.2,1.9,.08,.08);for(const s of [-1,1]){c.box("steel",s*.92,.34,-.16,.07,.7,.07);c.box("steel",s*.92,.24,.1,.06,.06,.6);}c.box("woodB",0,0,.06,1.9,.09,.52);c.box("woodB",0,.38,-.22,1.9,.52,.07);c.box("steel",0,.42,.46,1.9,.05,.05);c.box("steel",0,-.52,.5,1.5,.05,.05);for(const s of [-1,1])c.box("steel",s*.5,-.05,.48,.04,.95,.04);c.box("dark",0,2.55,-.18,.3,.16,.4);
     const cn=Math.max(8,Math.round(2*W.L/GAP)),im=new THREE.InstancedMesh(F.finishPaint(c,M,{}).children[0].geometry,F.vcMat?F.vcMat(false):(F._vcMat||(F._vcMat=new THREE.MeshLambertMaterial({color:0xffffff,vertexColors:true}))),cn);im.name="lift chairs";im.castShadow=false;im.frustumCulled=false;im.userData.dynamic=true;A.root.add(im);
