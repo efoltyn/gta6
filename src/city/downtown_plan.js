@@ -184,6 +184,7 @@
      surface  asphalt | pavers | lawn | gravel | worn (trampled grass)
      role     what it is, for city/downtown_blocks.js:
               carpark (bays + parked cars)  yard (a fenced working yard)
+              decks (a multi-storey, gate to the east: city/venue_carpark.js)
               court (the projects' yard)    plaza  green  alley
      options  gate: [u, v, face] where vehicles cross the footway into it
               rows: "x" | "z" which way the car park's aisles run
@@ -197,7 +198,7 @@
     [-152, -122, -80, -41, "asphalt", "carpark", { name: "Court Street car park", gate: [-154, -60.5, "x-"], rows: "x", cars: 7 }],
     // behind the Main Street shops: the public car park, off the East Quay
     // (the Velvet Club stands on its Exchange Street half)
-    [122, 152, -80, -41, "asphalt", "carpark", { name: "East Quay car park", gate: [154, -60.5, "x+"], rows: "x", cars: 6 }],
+    [122, 152, -80, -41, "asphalt", "decks", { name: "East Quay Parking", gate: [154, -60.5, "x+"] }],
     // the beach car park, at the end of the avenue, off the Back Lane
     [-42, -12, -152, -122, "asphalt", "carpark", { name: "Beach car park", gate: [-27, -120, "z+"], rows: "x", cars: 6 }],
     // between the casino and the arena, off the Back Lane

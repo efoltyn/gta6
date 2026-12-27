@@ -37,6 +37,8 @@
   let CLEAR = null; function clear() { return CLEAR || (CLEAR = mat({ color: 0xbfd6dc, transparent: true, opacity: 0.24, depthWrite: false, side: THREE.DoubleSide })); }
   function panes(b, list, m, name) { const q = V.boxes(b.group, list, { mat: m, shadow: false, name: name }); if (q) { q.renderOrder = 2; q.receiveShadow = false; } return q; }
 
+  V.ground = ground; V.record = record; V.clear = clear; V.panes = panes;            // (venue_carpark.js, venue_school.js)
+
   /* ==========================================================================
      THE CAR WASH. Its own frame: +z to South Street, -x to Quay Road; the
      tunnel runs in from +z.
