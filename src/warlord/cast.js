@@ -202,6 +202,42 @@
       arm(ch, dt, 10, "la", -1.62, -0.72, -0.1, -1.7);
       lean(ch, dt, 0.3); nod(ch, dt, 0.3);
     },
+    // a full bowl walked back to the fire, eyes on the rim of it
+    wlBowl: function (ch, dt) {
+      const s = Math.sin((ch._wlT = (ch._wlT || 0) + dt) * 6) * 0.03;
+      arm(ch, dt, 12, "la", -0.92 + s, -0.34, 0.06, -1.12);
+      arm(ch, dt, 9, "ra", -0.72, 0.4, -0.1, -1.2);
+      nod(ch, dt, 0.24);
+    },
+    // round and round the pot, and a look at the queue
+    wlStir: function (ch, dt) {
+      const t = clock(ch, dt, 1.7) * TAU, look = Math.sin(ch._wlT * 0.55) > 0.72 ? 1 : 0;
+      arm(ch, dt, 13, "ra", -1.02 + 0.14 * Math.sin(t), 0.16 * Math.cos(t), -0.1, -0.62 - 0.1 * Math.sin(t));
+      arm(ch, dt, 9, "la", -0.18, 0, 0.44, -1.2);
+      lean(ch, dt, 0.24 - 0.12 * look); nod(ch, dt, 0.3 - 0.3 * look);
+    },
+    // arms over the head and the back arched: the first thing a man does off the ground
+    wlStretch: function (ch, dt) {
+      const t = ch._wlT = (ch._wlT || 0) + dt, u = between(t, 0.1, 0.9) - between(t, 1.7, 2.5);
+      arm(ch, dt, 8, "la", -0.1 - 2.75 * u, 0, 0.1 + 0.3 * u, -0.2 - 0.5 * u);
+      arm(ch, dt, 8, "ra", -0.1 - 2.75 * u, 0, -0.1 - 0.3 * u, -0.2 - 0.5 * u);
+      lean(ch, dt, -0.16 * u); nod(ch, dt, -0.3 * u);
+    },
+    // an open palm across another man's face, once: anger with a wind-up and a follow-through
+    wlSlap: function (ch, dt) {
+      const t = ch._wlT = (ch._wlT || 0) + dt;
+      beat(ch, t, 0.52);
+      const back = between(t, 0.05, 0.4) - between(t, 0.42, 0.52), thru = between(t, 0.42, 0.54) - between(t, 0.8, 1.3);
+      arm(ch, dt, 24, "ra", -1.25 - 0.1 * thru, 0.9 * thru - 0.5 * back, -0.5 - 0.8 * back + 0.4 * thru, -0.5 - 0.6 * back + 0.35 * thru);
+      if (ch.body) ch.body.rotation.y = damp(ch.body.rotation.y, 0.5 * thru - 0.45 * back, 18, dt);
+    },
+    // and the man who took it: head round, hand to the cheek
+    wlStung: function (ch, dt) {
+      const t = ch._wlT = (ch._wlT || 0) + dt, h = between(t, 0, 0.08) - between(t, 0.5, 1.4);
+      if (ch.neck) ch.neck.rotation.y = damp(ch.neck.rotation.y, 0.8 * h, 22, dt);
+      arm(ch, dt, 8, "la", -1.75, -0.2, 0.3, -2.1);
+      lean(ch, dt, -0.12 * h); nod(ch, dt, 0.12);
+    },
     // sit and stare
     wlRest: function (ch, dt) {
       arm(ch, dt, 9, "la", -0.86, -0.3, 0.06, -0.62);
@@ -209,7 +245,7 @@
       nod(ch, dt, 0.18);
     },
   };
-  ["wlCarry", "wlJar", "wlLead", "wlBound", "wlShield"].forEach(function (k) { ROWS[k].carry = true; });
+  ["wlCarry", "wlJar", "wlLead", "wlBound", "wlShield", "wlBowl"].forEach(function (k) { ROWS[k].carry = true; });
   if (CBZ.charPoses) for (const k in ROWS) CBZ.charPoses[k] = ROWS[k];
 
   /* ============================================================ THE THINGS
@@ -241,6 +277,7 @@
     shovel: { at: "r", build: function (g) { piece(g, rod("shh", 0.018, 1.15), "wood", 0, 0, 0.26, HALF); piece(g, G("shb", function () { return new THREE.CylinderGeometry(0.12, 0.09, 0.3, 8, 1, false, 0, Math.PI); }), "metalDark", 0, 0.03, 0.94, HALF); } },
     purse: { at: "r", level: 1, build: function (g) { piece(g, lathe("prs", [[0, -0.15], [0.05, -0.145], [0.065, -0.09], [0.025, -0.02], [0.04, 0.012], [0, 0.01]], 9), "leather"); } },
     paper: { at: "r", build: function (g) { piece(g, G("ppr", function () { return new THREE.CylinderGeometry(0.018, 0.018, 0.24, 8); }), "plaster", 0, 0, 0.05, 0, 0, HALF); } },
+    ladle: { at: "r", build: function (g) { piece(g, rod("ldh", 0.011, 0.62, 6), "wood", 0, -0.12, 0.2, HALF * 0.55); piece(g, G("ldb", function () { return new THREE.SphereGeometry(0.045, 8, 5, 0, TAU, HALF, HALF); }), "wood", 0, -0.3, 0.44); } },
     rag: { at: "r", build: function (g) { piece(g, rod("rgp", 0.014, 1.5, 6), "post", 0, 0, 0.5, HALF); piece(g, G("rgc", function () { const q = new THREE.PlaneGeometry(0.55, 0.42, 5, 2), p = q.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 11) * 0.05); q.rotateX(HALF); q.translate(0.29, 0, 0); q.computeVertexNormals(); return q; }), "=plaster", 0, 0, 1.02); } },
     rifle: { at: "gun" },
   };
@@ -272,6 +309,8 @@
     jar: { pose: "wlJar", has: ["jar"], walk: 1 }, bucket: { has: ["bucket"], walk: 1 },
     lead: { pose: "wlLead", walk: 1 }, bound: { pose: "wlBound", walk: 1 }, shield: { pose: "wlShield", walk: 1 },
     pay: { pose: "wlPour", has: ["purse"] }, rag: { pose: "wlLead", has: ["rag"], walk: 1 },
+    bowl: { pose: "wlBowl", has: ["bowl"], walk: 1 }, stir: { pose: "wlStir", has: ["ladle"] },
+    stretch: { pose: "wlStretch" }, slap: { pose: "wlSlap" }, stung: { pose: "wlStung" },
     drinkUp: { pose: "wlDrink", has: ["skin"] }, dance: { pose: "dance" },
     guard: { gun: 1, walk: 1 },
     hammer: { kneel: 1, pose: "wlHammer", has: ["mallet", "peg"] }, tend: { kneel: 1, pose: "tend" },
@@ -552,7 +591,7 @@
     const C = W.campaign, S = W.state, rate = W.clock && W.clock.scale ? Math.max(0, W.clock.scale()) : 1;
     // the errands are world time: a night run fast is men moving fast, in small steps
     let left = Math.min(1.6, dt * rate);
-    while (left > 1e-5) { const h = Math.min(0.1, left); left -= h; for (let i = people.length - 1; i >= 0; i--) { const a = people[i]; if (a) stepMan(a, h); } }
+    while (left > 1e-5) { const h = Math.min(0.1, left); left -= h; for (let i = people.length - 1; i >= 0; i--) { const a = people[i]; if (!a) continue; stepMan(a, h); if (a.st) stepWork(a, h); } }
     for (let i = 0; i < people.length; i++) {
       const a = people[i], dx = a.x - S.you.x, dz = a.z - S.you.z;
       if (a.hidden || dx * dx + dz * dz > 1300 * 1300) continue;
@@ -592,6 +631,97 @@
       X.say(r[0], r[1], { important: true });
       t.wait = clamp(1.4 + r[1].length * 0.052, 1.9, 4) + 0.25;
     }
+  }
+
+  /* ============================================================ THE NOISES
+     A camp is heard before it is seen. Everything here is short, dry and made
+     from one second of noise and a few sines, dropped off with distance from
+     the EAR (the camera), and rate-limited per name so sixty men are a camp
+     and not a machine. */
+  const ear = new THREE.Vector3();
+  X.hear = function (x, z, R) { CBZ.camera.getWorldPosition(ear); return clamp(1 - Math.hypot(ear.x - x, ear.z - z) / (R || 120), 0, 1); };
+  let hiss = null;
+  function noise(ac) {
+    if (hiss && hiss.sampleRate === ac.sampleRate) return hiss;
+    hiss = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
+    const d = hiss.getChannelData(0);
+    for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
+    return hiss;
+  }
+  // [kind, at, length, frequency, end frequency, q, level]
+  const NOISE = {
+    peg: [["n", 0, 0.045, 2300, 1500, 1.6, 0.5], ["s", 0, 0.09, 460, 300, 0, 0.34]],
+    drop: [["n", 0, 0.16, 260, 120, 0.8, 0.8], ["n", 0.02, 0.12, 1500, 700, 0.7, 0.16]],
+    cloth: [["n", 0, 0.34, 520, 1300, 0.7, 0.3], ["n", 0.22, 0.2, 900, 380, 0.7, 0.34]],
+    dig: [["n", 0, 0.16, 1700, 900, 0.9, 0.36], ["n", 0.72, 0.3, 700, 420, 0.8, 0.2]],
+    dice: [["n", 0, 0.018, 3300, 3000, 3, 0.4], ["n", 0.07, 0.016, 2900, 2700, 3, 0.34], ["n", 0.13, 0.02, 3500, 3100, 3, 0.26]],
+    water: [["n", 0, 0.5, 520, 1100, 1.5, 0.3], ["n", 0.25, 0.4, 900, 480, 2, 0.22]],
+    coins: [["s", 0, 0.12, 3150, 3120, 0, 0.12], ["s", 0.06, 0.12, 2650, 2630, 0, 0.12], ["s", 0.13, 0.16, 3520, 3500, 0, 0.1]],
+    crackle: [["n", 0, 0.012, 3800, 2600, 1.4, 0.3], ["n", 0.05, 0.008, 5200, 4200, 1.4, 0.18]],
+    lit: [["n", 0, 0.6, 240, 900, 0.6, 0.42]],
+    slap: [["n", 0, 0.05, 1500, 800, 0.8, 0.8], ["s", 0, 0.05, 220, 140, 0, 0.3]],
+    ladle: [["s", 0, 0.1, 1240, 1180, 0, 0.1], ["n", 0, 0.03, 2600, 2000, 2, 0.12]],
+    camel: [["v", 0, 0.95, 96, 74, 0, 0.42]],
+    horn: [["v", 0, 0.7, 196, 196, 0, 0.5], ["v", 0.72, 1.5, 294, 290, 0, 0.55]],
+    wall: [["n", 0, 2.6, 90, 260, 0.6, 0.5]],
+  };
+  const lastSnd = Object.create(null);
+  X.snd = function (name, x, z, o) {
+    const R = NOISE[name], ac = CBZ.getAudioCtx && CBZ.getAudioCtx();
+    if (!R || !ac || ac.state !== "running" || (W.feel && W.feel.muted && W.feel.muted())) return;
+    const far = o && o.R || 110, k = X.hear(x, z, far), v = k * k * (o && o.vol || 1);
+    if (v < 0.01 || (lastSnd[name] && ac.currentTime - lastSnd[name] < 0.05)) return;
+    lastSnd[name] = ac.currentTime;
+    const bus = CBZ.audioSfxBus ? CBZ.audioSfxBus(x, z) : null;
+    if (!bus) return;
+    const wob = 0.92 + Math.random() * 0.16;
+    for (let i = 0; i < R.length; i++) {
+      const r = R[i], t = ac.currentTime + r[1] + 0.004, g = ac.createGain(), lv = r[6] * v;
+      g.gain.setValueAtTime(0.0001, t); g.gain.linearRampToValueAtTime(lv, t + Math.min(0.03, r[2] * 0.2)); g.gain.exponentialRampToValueAtTime(0.0001, t + r[2]);
+      g.connect(bus);
+      let src;
+      if (r[0] === "n") {
+        src = ac.createBufferSource(); src.buffer = noise(ac);
+        const f = ac.createBiquadFilter(); f.type = "bandpass"; f.Q.value = r[5];
+        f.frequency.setValueAtTime(r[3] * wob, t); f.frequency.exponentialRampToValueAtTime(r[4] * wob, t + r[2]);
+        src.connect(f); f.connect(g); src.start(t, Math.random() * 0.4); src.stop(t + r[2] + 0.02);
+        src.onended = function () { f.disconnect(); g.disconnect(); };
+      } else {
+        src = ac.createOscillator(); src.type = r[0] === "v" ? "sawtooth" : "sine";
+        src.frequency.setValueAtTime(r[3] * wob, t); src.frequency.exponentialRampToValueAtTime(r[4] * wob, t + r[2]);
+        if (r[0] === "v") { const f = ac.createBiquadFilter(); f.type = "lowpass"; f.frequency.value = r[3] * 5; f.Q.value = 3; src.connect(f); f.connect(g); src.onended = function () { f.disconnect(); g.disconnect(); }; }
+        else { src.connect(g); src.onended = function () { g.disconnect(); }; }
+        src.start(t); src.stop(t + r[2] + 0.02);
+      }
+    }
+  };
+
+  /* ============================================================ A DAY'S WORK
+     A man with a list: go there, do that for so long (or until this is true),
+     then the next. Tents, wells, graves and caravans are all lists.
+       step = { x, z, yaw, as, pace, near, act, secs, until(a), start(a), end(a), tick(a,dt), beat(a) } */
+  X.run = function (a, steps, done) { a.q = steps; a.qi = 0; a.qdone = done || null; a.st = null; nextStep(a); };
+  X.free = function (a) { a.q = null; a.st = null; a.qdone = null; a.onBeat = null; a.to = null; a.done = null; };
+  function nextStep(a) {
+    const st = a.q ? a.q[a.qi++] : null;
+    a.onBeat = null;
+    if (!st) { const f = a.qdone; a.q = null; a.st = null; a.qdone = null; if (f) f(a); return; }
+    a.st = st; a.stT = 0; a.on = false;
+    if (st.x != null || st.track) {
+      X.go(a, st.x == null ? a.x : st.x, st.z == null ? a.z : st.z, { pace: st.pace || a.gait || PACE, yaw: st.yaw, as: st.as, near: st.near, track: st.track, then: st.act || "stand",
+        done: function () { if (a.st === st) { a.on = true; if (st.start) st.start(a); } } });
+    } else { X.act(a, st.act || "stand"); a.on = true; if (st.start) st.start(a); }
+  }
+  function stepWork(a, dt) {
+    const st = a.st;
+    if (!st || !a.on) return;
+    // the clock of a job starts when he is down on his knee, not while he is getting there
+    if (a.act === (st.act || "stand") || !st.act) a.stT += dt;
+    a.onBeat = st.beat || null;
+    if (st.tick) st.tick(a, dt);
+    if (a.st !== st || a.stT < (st.secs || 0) || (st.until && !st.until(a))) return;
+    if (st.end) st.end(a);
+    if (a.st === st) nextStep(a);
   }
 
   /* ============================================================ MODULE */

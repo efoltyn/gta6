@@ -39,6 +39,7 @@
     return f;
   }
   const men = function () { return S.army.length + 1; };
+  const clockNow = function () { return S.day * 24 + (S.hour < 6 ? S.hour + 24 : S.hour); };   // hours; the day turns at six
   const SKIN = 22, LOAD = 170;                    // man-hours of water: on a man's back, on a camel
   M.cap = function () { return men() * SKIN + F().camels * LOAD; };
   M.water = function () { const f = F(); if (f.water == null) f.water = M.cap(); return f.water; };
@@ -67,6 +68,7 @@
     if (h < 5 || h > 21) k *= 0.93;
     const d = F().dry;
     if (d > 1) k *= clamp(1 - (d - 1) * 0.05, 0.6, 1);
+    if (F().tired > 18) k *= clamp(1 - (F().tired - 18) * 0.02, 0.72, 1);      // nobody has slept
     k *= 1 - 0.45 * storm();
     if (W.camp && W.camp.on && W.camp.on()) k = W.camp.pace();
     C.pace = k;
@@ -245,7 +247,7 @@
         // you are gone: he is off the roll, and where he fell is remembered
         W.removeSoldier(a.s.id, false);
         delete C.away[a.s.id];
-        f.lost.push({ s: a.s, x: Math.round(a.x), z: Math.round(a.z), h: S.day * 24 + S.hour, why: a.why });
+        f.lost.push({ s: a.s, x: Math.round(a.x), z: Math.round(a.z), h: clockNow(), why: a.why });
         X.gone(a);
         W.emit("march:left", { s: a.s, why: a.why });
       } else if (a.why !== "thirst" && storm() < 0.3) { X.act(a, "stand"); comeBack(a); }
@@ -253,7 +255,7 @@
     }
     // the ones you rode away from: seen again if you go back, found again if they can walk
     for (let i = f.lost.length - 1; i >= 0; i--) {
-      const r = f.lost[i], d = Math.hypot(r.x - S.you.x, r.z - S.you.z), age = S.day * 24 + S.hour - r.h;
+      const r = f.lost[i], d = Math.hypot(r.x - S.you.x, r.z - S.you.z), age = clockNow() - r.h;
       if (!r.dead && age > (r.why === "thirst" ? 15 : 30)) { r.dead = 1; W.emit("march:died", { s: r.s, why: r.why }); }
       if (r.dead) {
         if (age > 96 && d > 500) { f.lost.splice(i, 1); if (r._a) X.gone(r._a); }
@@ -285,6 +287,7 @@
     } });
   }
   function home(h) {
+    if (h.out) return;
     C.away[h.s.id] = 2;
     X.go(h, h.x, h.z, { pace: 5, near: 1.5, track: function () { h.pace = Math.max(4.6, C.speed() * 1.35 + 2); return C.slotOf[h.s.id] || S.you; }, done: function () { delete C.away[h.s.id]; X.gone(h); } });
   }
@@ -382,7 +385,9 @@
     } });
   }
   function recall(sc) { const i = scouts.indexOf(sc); if (i >= 0) scouts.splice(i, 1); home(sc.a); }
-  M.recall = function () { while (scouts.length) recall(scouts[0]); };
+  // everybody back in one place, now: the camp takes them over where they stand
+  M.callIn = function () { scouts.length = 0; fetch = null; helper = null; X.drop("scout"); X.drop("fetch"); };
+  M.refill = function (n) { const f = F(); f.water = clamp(M.water() + n, 0, M.cap()); f.dry = 0; };
   function stepScouts(dt) {
     for (let i = scouts.length - 1; i >= 0; i--) {
       const sc = scouts[i], a = sc.a;
@@ -402,7 +407,7 @@
     lookT -= dt;
     if (lookT > 0 || !scouts.length) return;
     lookT = 0.6;
-    const now = S.day * 24 + S.hour, vis = 640 * (S.hour < 5.4 || S.hour > 20.4 ? 0.45 : 1) * (1 - 0.7 * storm());
+    const now = clockNow(), vis = 640 * (S.hour < 5.4 || S.hour > 20.4 ? 0.45 : 1) * (1 - 0.7 * storm());
     for (let i = 0; i < scouts.length; i++) {
       const sc = scouts[i];
       if (sc.st !== "out" || sc.t < 2) continue;
@@ -501,8 +506,8 @@
     if (singing <= 0) {
       if (goingT < 22 || S.army.length < 8 || L < 52 || f.dry > 0 || storm() > 0.1) return;
       if (!((h > 6 && h < 9.5) || (h > 16.8 && h < 21))) return;
-      if (S.day * 24 + h - f.sang < 9) return;
-      f.sang = S.day * 24 + h; singing = 4; noteI = 0; noteT = 0.4;
+      if (clockNow() - f.sang < 9) return;
+      f.sang = clockNow(); singing = 4; noteI = 0; noteT = 0.4;
       singer = near(S.you.x, S.you.z);
       if (W.events && W.events.nudge) W.events.nudge(1.2, "they were singing");
       W.emit("march:song", { by: singer });
@@ -522,7 +527,7 @@
   /* ============================================================ THE HOUR */
   let hourWas = null, dropT = 0, mirT = 0, frontSaid = -1;
   function stepHour(dt) {
-    const hNow = S.day * 24 + (S.hour < 6 ? S.hour + 24 : S.hour);
+    const hNow = clockNow();
     if (hourWas == null || Math.abs(hNow - hourWas) > 30) { hourWas = hNow; return 0; }
     const dh = Math.max(0, hNow - hourWas); hourWas = hNow;
     if (dh <= 0) return 0;
@@ -598,7 +603,6 @@
     setPace();
     const busy = ctx.verbsOpen && ctx.verbsOpen(), inCamp = W.camp && W.camp.on && W.camp.on();
     if (!inCamp) { stepWater(g); stepScouts(g); look(g); stepDrop(g, dh); stepSong(dt); }
-    else if (scouts.length) M.recall();
     stepFallen(g, dh);
     if (sp > 3 && !busy) youDust(dt);
     chip();
@@ -619,7 +623,7 @@
      lines form, and back in the file afterwards. The fallen stay where they are. */
   function gather() {
     const f = F(), L = X.of("fallen");
-    for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.st === "down" && S.army.indexOf(a.s) >= 0) { W.removeSoldier(a.s.id, false); f.lost.push({ s: a.s, x: Math.round(a.x), z: Math.round(a.z), h: S.day * 24 + S.hour, why: a.why }); } }
+    for (let i = 0; i < L.length; i++) { const a = L[i]; if (a.st === "down" && S.army.indexOf(a.s) >= 0) { W.removeSoldier(a.s.id, false); f.lost.push({ s: a.s, x: Math.round(a.x), z: Math.round(a.z), h: clockNow(), why: a.why }); } }
     X.drop("fallen"); X.drop("scout"); X.drop("fetch"); X.drop("dead");
     reset();
   }

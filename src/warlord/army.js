@@ -2062,6 +2062,9 @@
      which turns every victory into a slow loss. Dawn is where the day's
      book-keeping already happens, so dawn is where a man stops limping. */
   function restAtDawn() {
+    /* AND IT HAS TO BE A NIGHT HE SLEPT. Riding until sunrise mends nobody:
+       the hurt get up after a camp (camp.js) or a night at a well. */
+    if (W.camp && W.camp.rested && !W.camp.rested()) return;
     let healed = 0;
     for (let i = 0; i < W.state.army.length; i++) {
       const s = W.state.army[i];

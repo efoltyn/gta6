@@ -739,7 +739,7 @@
       for (const k in folkMen) delete folkMen[k];
       for (const k in C.away) delete C.away[k];
       for (const k in C.slotOf) delete C.slotOf[k];
-      C.pace = 1; C.hourRate = 1; C.lead = 0; C.youAct = null;
+      C.pace = 1; C.hourRate = 1; C.lead = 0; C.youAct = null; C.youFoot = false;
       beastPh.clear();
       S.you.placed = false;
       outpostsRaised = false;
@@ -1894,7 +1894,7 @@
       if (!dest) { wantX = 0; wantZ = 0; }
       const dx = dest ? dest.x - S.you.x : 0, dz = dest ? dest.z - S.you.z : 0;
       const d = Math.hypot(dx, dz);
-      if (!dest || (d < 4 && !chase)) { dest = null; chase = null; }
+      if (!dest || (d < (dest.near || 4) && !chase)) { const f = dest && dest.done; dest = null; chase = null; if (f) f(); }
       else if (d > 0.5) { wantX = dx / d; wantZ = dz / d; }
     }
 
@@ -1979,7 +1979,7 @@
        and stamps the print he leaves. Guarded: without sand.js he stands on
        the analytic height plumb, which is what he did before. */
     const yc = youRig.userData.charRig || null;
-    const up = S.you.mount && seatOn(youRig, yc, S.you.mount, S.you.x, S.you.z, S.you.yaw, youRig.scale.x, "you", speed);
+    const up = S.you.mount && !C.youFoot && seatOn(youRig, yc, S.you.mount, S.you.x, S.you.z, S.you.yaw, youRig.scale.x, "you", speed);
     if (!up && yc && yc.riding) yc.riding = null;
     if (up) { /* in the saddle */ }
     else if (W.sand && W.sand.plant) {
@@ -2146,7 +2146,7 @@
     return out;
   };
   C.speed = function () { return youSpeed; };
-  C.rideTo = function (x, z) { chase = null; dest = { x: x, z: z }; };
+  C.rideTo = function (x, z, near, done) { chase = null; dest = { x: x, z: z, near: near || 0, done: done || null }; };
   C.stop = function () { chase = null; dest = null; };
   C.heading = function () { return dest; };
   function rides(s) {
@@ -2893,7 +2893,7 @@
       const y = d2 < DRAWN_GROUND_R2 && D.renderHeightAt ? D.renderHeightAt(x, z) : D.heightAt(x, z);
       c.place(x, y + (lift || 0), z, yaw, r.v, r.ph, tint, fall, manScale(Math.sqrt(d2)));
     };
-    if (S.you.mount) one("you", S.you.mount + ":bare", S.you.x, S.you.z, S.you.yaw, 0, 0, 0);
+    if (S.you.mount && !C.youFoot) one("you", S.you.mount + ":bare", S.you.x, S.you.z, S.you.yaw, 0, 0, 0);
     for (let i = 0; i < menDrawN; i++) {
       const m = menDraw[i];
       if (m.mount) one("m" + m.key, m.rig ? m.mount + ":bare" : m.mount, m.x, m.z, m.yaw, m.body, 0, 0);
@@ -3166,6 +3166,7 @@
         if (!b.goal) pickGoal(b);
         tx = b.goal.x; tz = b.goal.z;
         if (b.pause > 0) { b.pause -= dt; sp = 0; }
+        if (C.halt && C.halt(b)) sp = 0;             // after dark a party makes camp (camp.js)
       }
       const dx = tx - b.x, dz = tz - b.z;
       const d = Math.hypot(dx, dz);

@@ -2833,11 +2833,14 @@
 
     const fires = Math.max(1, Math.min(6, Math.round(Math.sqrt(men) / 1.6)));
     const R = 3.0 + Math.sqrt(men) * 0.9;
+    // where the fires and the bedrolls are, for the men who use them
+    g.userData.fires = []; g.userData.beds = []; g.userData.R = R;
     for (let i = 0; i < fires; i++) {
       const a = i / fires * TAU + 0.4;
       const f = P.fire({ seed: (opts.seed || 1) * 17 + i, smokeH: 9 });
       f.position.set(Math.cos(a) * R * 0.55, 0, Math.sin(a) * R * 0.55);
       near.add(f);
+      g.userData.fires.push({ x: f.position.x, z: f.position.z });
       /* BEDROLLS, and the first pass drew them as 2.0 x 0.72 flat slabs all
          at the same radius, which photographed as a wheel of white planks
          radiating off each fire — a diagram of a camp, not a camp. A bedroll
@@ -2868,6 +2871,8 @@
         roll.position.set(f.position.x + Math.cos(b) * rr, 0, f.position.z + Math.sin(b) * rr);
         roll.rotation.y = -b + r.range(-0.2, 0.2);
         near.add(roll);
+        // feet to the fire: he faces it, sitting or lying
+        g.userData.beds.push({ x: roll.position.x, z: roll.position.z, yaw: Math.atan2(-Math.cos(roll.rotation.y), Math.sin(roll.rotation.y)) });
       }
     }
     // STACKED ARMS — the real rifles. Three guns leaning muzzle-up in a
