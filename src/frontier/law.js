@@ -63,7 +63,10 @@
   };
   /* EVERY COUNTRY ITS OWN POLICE: the shirt and the trousers of each (the last: Kesh's, on the other side of the fence).
      What they are called is the sign over their door: a sheriff has deputies, everybody else has officers. */
-  const FORCE=[[0x3d5a8c,0x1b2a44],[0xb9734f,0x4a3a30],[0x4d7a54,0x2d3a2e],[0x8fb4d4,0x26334a],[0x23376b,0x16203c],[0x1f8a88,0x20303a],[0x5d6b75,0x24282c],[0xd0a53a,0x1f1f20],[0xa03038,0x1d1c1e],[0x7a2f3f,0x33302e],[0xd98a3c,0x27324f],[0xa06a40,0x2a2522],[0xe6e2d6,0x0f5f66],[0x86a94c,0x4a4030],[0x6f63a8,0x272545],[0x55632f,0x2e3222],[0xcfd8dc,0x23405c],[0xc2a878,0x8a744c]],UNI=[];
+  // (a hex is light here, not paint: it is seen lighter than it is written)
+  const FORCE=[[0x2c4268,0x141f33],/*Salt Flats: khaki*/[0x8a7752,0x3a2d1e],/*Pinecrest: forest green*/[0x3d4a34,0x1f2a1e],/*Westhaven: grey blue*/[0x7e94a8,0x1a2333],/*Cape Harbor: navy*/[0x16203a,0x0d1322],/*Lantern Key: white*/[0xb9b6a8,0x1a2740],/*Coldwater: slate*/[0x4a525a,0x1c2024],
+    /*Mesa Verde: sand*/[0x9a8358,0x2b1f14],/*Red Bluff: russet*/[0x5c3526,0x241a14],/*Iron Pass: black*/[0x1c1d20,0x101113],/*Marigold: straw*/[0x94743c,0x2a2a2c],/*Copper Bend: brown*/[0x6a4a30,0x241b14],/*Southport: white*/[0xb4b8b4,0x123038],/*Orchard Row: olive*/[0x5a6038,0x2a2a1c],
+    /*Rivergate: blue*/[0x1f2c4c,0x12182a],/*Timberline: drab*/[0x3c4428,0x22261a],/*Port Dawn: light blue*/[0x6f8fae,0x142036],/*Kesh*/[0x9a8560,0x6a5838]],UNI=[];
   const rank=i=>{const p=F.places[i]&&F.lawPlan(i),t=p&&C.cityLawOffice&&C.cityLawOffice({kind:"security",name:p.name});return t?t.rank:"Officer";};
   function uniform(i){if(UNI[i])return UNI[i];const K=C.cityOutfitCatalog&&C.cityOutfitCatalog(),b=K&&K.sheriff,f=FORCE[i];if(!b||!f)return null;const [s,d]=f;return UNI[i]=Object.assign({},b,{name:rank(i)+"'s uniform",capColor:d,colors:Object.assign({},b.colors,{torso:s,arms:s,collar:d,legs:d})});}
   // the uniform alone (the one behind the desk: city/peds.js)
