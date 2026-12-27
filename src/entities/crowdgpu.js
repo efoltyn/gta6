@@ -551,8 +551,9 @@
      ended and the other began. Two real hats (entities/headwear.js) hang on the baked body, and gearCode({hatKind, hat: colour})
      says who wears which. (The hair is not pressed under them: whoever has none on has his hair as it is.) */
   // Selectors 3 and 4 use the existing optional-gear path on bareheaded
-  // civilians only. A fitted shirt front rides the chest bone, including on
-  // promoted humans. No extra instance attributes, programs or crowd draws.
+  // civilians only. A fitted shirt front rides the chest bone (whoever comes near
+  // wears the garment itself: city/outfits.js LOOKS_AS). No extra instance
+  // attributes, programs or crowd draws.
   const fronts = new WeakMap();
   let cloth = null;
   function wearFront(ch, cut) {
@@ -1335,16 +1336,17 @@
     const B = BODIES[lk.body];
     return { gender: B.build, skin: lk.skin, outfit: lk.shirt, hairStyle: lk.style };
   }
+  function lookOf(id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage, front: l.cut } : null; }
   function dressRig(ch, id) {
     const lk = LOOKS[id]; if (!ch || !lk) return false;
     try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, forearms: lk.sleeve, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}
-    if (lk.cut && !ch._crowdFront) { wearFront(ch, lk.cut); ch._crowdFront = true; }
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
       paint(R.hair, lk.hair);                       // (first: the scalp under it is shaded for its colour)
       if (CBZ.charHairSoon) CBZ.charHairSoon(ch, ch.child ? CBZ.charHairStyle(ch) : lk.style);
     }
+    if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, lookOf(id));      // (the cut of those clothes: city/outfits.js)
     return true;
   }
 
@@ -1409,7 +1411,7 @@
       return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, rpm: c.rpm, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
     look: look, walkOf: walkOf, greyed: greyed,
-    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, hairStyle: l.style, heritage: l.heritage } : null; },
+    lookOf: lookOf,
     layer: layer,
     rigOpts: rigOpts,
     dressRig: dressRig,

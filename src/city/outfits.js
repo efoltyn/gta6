@@ -906,11 +906,13 @@
     F = { as, worn: list.length ? list.join("+") : undefined, hex: list.length === 1 && list[0] === neck ? own : hexW, neck: hasNeck, loose, cuffs: [[slv, slvHex != null ? dimHex(slvHex, 0.92) : 0x808080]].concat(c.shorts ? [["shorts", dimHex(c.legs != null ? c.legs : 0x4a4a42, 0.95)]] : []) };
     by.set(key, F); return F;
   }
+  // how far below the waist his shirt hangs, in metres (0: tucked in)
+  function shirtHem(ch, fix) { if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0); }
   // hangs on him what fixOf says his clothes have: how long the shirt, the collar, tie and coat over it, the cuffs, the cut of the legs
   function sewOn(ch, fix, rec, c, pp) {
     const s = ch.skinSlots;
     if (ch.profile && ch.profile.child && fix && rec && rec.id === "street") fix = Object.assign({}, fix, { worn: undefined, neck: false });      // (a child's T-shirt keeps its own band)
-    if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0);
+    shirtHem(ch, fix);
     if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
     if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as); CBZ.wornKit.cuffs(ch, fix && fix.cuffs); }
     if (CBZ.chaps && (ch._chaps || rec && rec.chaps)) CBZ.chaps.wear(ch, rec && rec.chaps);
@@ -3178,13 +3180,18 @@
      that very shirt, those trousers, those sleeves (look: crowdgpu's record): the cloth gets a
      cut, a collar and a hem of its own, and no colour of it changes. */
   const LOOKS_AS = {
-    short: { m: [["tee", "hem", { mark: 12 }], ["polo", "belt"], ["tee", "longhem", { mark: 13 }], ["shirt", "hem", { print: 6 }], ["tee", "hem", { print: 4 }], ["tee", "longhem+chain", { mark: 9 }], ["shirt", "belt"]], f: [["tee", undefined, { mark: 12 }], ["tee", undefined, { print: 4 }], ["polo"], ["crop", undefined, { mark: 10 }], ["tee", undefined, { mark: 9 }], ["shirt", "hem", { print: 1 }]] },
-    long: { m: [["hoody", "hem", { mark: 13 }], ["denimj"], ["bomber"], ["leathj"], ["shirt", "belt", { long: 1, stripe: 1 }], ["knit", undefined, { print: 4 }], ["check", "checktails"], ["work"], ["hoody", "hem", { mark: 9 }], ["cardi"]], f: [["blouse", undefined, { print: 1 }], ["blazer"], ["denimj"], ["knit", undefined, { print: 4 }], ["hoody", "hem", { mark: 11 }], ["leathj"], ["cardi"], ["check", "checktails"]] } };
+    // (the quiet ones first, as many as `calm` says: nobody of seventy goes out in a skull and a gold chain)
+    calm: 4, short: { m: [["tee", "hem"], ["polo", "belt"], ["shirt", "belt", { stripe: 1 }], ["shirt", "hem"], ["tee", "hem", { mark: 12 }], ["tee", "longhem"], ["tee", "longhem", { mark: 13 }], ["polo", "hem"], ["shirt", "hem", { print: 6 }], ["tee", "hem", { print: 4 }], ["tee", "longhem+chain", { mark: 9 }]],
+      f: [["tee"], ["polo"], ["shirt", "hem"], ["tee", undefined, { print: 4 }], ["tee", undefined, { mark: 12 }], ["crop", undefined, { mark: 10 }], ["polo", "hem"], ["tee", undefined, { mark: 9 }], ["shirt", "hem", { print: 1 }], ["tee", undefined, { mark: 2 }]] },
+    // (long sleeves: by what the painted crowd shows in front, crowdgpu's cut. Closed; 3: an open jacket on a pale shirt; 4: a zip)
+    long: { m: [["knit"], ["shirt", "belt", { long: 1, stripe: 1 }], ["check", "checktails"], ["shirt", "belt", { long: 1 }], ["knit", undefined, { print: 4 }], ["work"], ["hoody", "hem"], ["hoody", "hem", { mark: 13 }], ["hoody", "hem", { mark: 9 }]], f: [["knit"], ["blouse"], ["shirt", "hem", { long: 1 }], ["knit", undefined, { print: 4 }], ["blouse", undefined, { print: 1 }], ["hoody", "hem"], ["check", "checktails"], ["hoody", "hem", { mark: 11 }]] },
+    open: { m: [["blazer"], ["leathj"], ["cardi"]], f: [["blazer"], ["cardi"], ["leathj"]] },
+    zip: { m: [["bomber"], ["work"], ["denimj"]], f: [["denimj"], ["bomber"]] } }, SHIRT_IN = 0xd8d2c3;
   function lookFit(L, fem) {
-    const short = L.sleeve === L.skin, own = LOOKS_AS[short ? "short" : "long"][fem ? "f" : "m"], suit = !fem && !short && L.shirt === L.pants, k = h32((L.shirt | 0) ^ Math.imul(L.skin | 0, 31) ^ (L.hair | 0), 271), V = suit ? ["suit"] : own[k % own.length], X = V[2] || {}, dark = (((L.shirt >> 16) & 255) + ((L.shirt >> 8) & 255) + (L.shirt & 255)) < 330;
-    const R = { cut: V[0], worn: V[1], torso: L.shirt, leg: (k >> 5) % 3 ? "slim" : "loose", denim: ((L.pants >> 16) & 255) + 24 < (L.pants & 255) ? 1 : undefined, legs: L.pants, collar: suit ? 0xe9e6dc : dark ? 0xd9d5c8 : 0x3a3f48, accent: suit ? 0x7a2432 : V[0] === "denimj" || V[0] === "bomber" ? dimHex(L.shirt, 0.6) : dark ? [0xe8d9b0, 0xe8a83a, 0xd9d5c8][(k >> 7) % 3] : [0x24344d, 0xa8332b, 0x3a3f48][(k >> 7) % 3], wear: 1, foot: suit ? "oxford" : L.shoes === 0xd8d8d8 ? "sneaker" : (k >> 6) & 1 ? "work" : "loafer", shoes: L.shoes };
+    const short = L.sleeve === L.skin, own = LOOKS_AS[short ? "short" : L.front === 3 ? "open" : L.front === 4 ? "zip" : "long"][fem ? "f" : "m"], suit = !fem && !short && L.shirt === L.pants, k = h32((L.shirt | 0) ^ Math.imul(L.skin | 0, 31) ^ (L.hair | 0), 271), V = suit ? ["suit"] : own[k % (CBZ.crowdGPU && CBZ.crowdGPU.greyed && CBZ.crowdGPU.greyed(L.hair) ? Math.min(LOOKS_AS.calm, own.length) : own.length)], X = V[2] || {}, dark = (((L.shirt >> 16) & 255) + ((L.shirt >> 8) & 255) + (L.shirt & 255)) < 330;
+    const R = { cut: V[0], worn: V[1], torso: L.shirt, leg: (k >> 5) % 3 ? "slim" : "loose", denim: ((L.pants >> 16) & 255) + 24 < (L.pants & 255) ? 1 : undefined, legs: L.pants, collar: suit ? 0xe9e6dc : L.front === 3 && !short ? SHIRT_IN : dark ? 0xd9d5c8 : 0x3a3f48, accent: suit ? 0x7a2432 : V[0] === "denimj" || V[0] === "bomber" ? dimHex(L.shirt, 0.6) : dark ? [0xe8d9b0, 0xe8a83a, 0xd9d5c8][(k >> 7) % 3] : [0x24344d, 0xa8332b, 0x3a3f48][(k >> 7) % 3], wear: 1, foot: suit ? "oxford" : L.shoes === 0xd8d8d8 ? "sneaker" : (k >> 6) & 1 ? "work" : "loafer", shoes: L.shoes };
     Object.assign(R, X); const H = lookHat(L, fem); if (H) { R.hat = H.kind; R.hatHex = H.color; R.hatAcc = 0x2a1c12; }
-    return tradeRecord("look" + (fem ? "f" : "m") + [L.shirt, L.pants, L.shoes, short ? 1 : 0, k % 97, H ? H.kind + H.color : ""].join("."), CIVT, R, fem);
+    return tradeRecord("look" + (fem ? "f" : "m") + [L.shirt, L.pants, L.shoes, short ? 1 : 0, L.front | 0, k % 97, H ? H.kind + H.color : ""].join("."), CIVT, R, fem);
   }
   // the hat of a walker in the country, near and far the same one (src/entities/crowdgpu.js hats)
   const FELT = [0x6b5236, 0x8a6a44, 0xb9a27c, 0x3a332c, 0xd6bd84];
@@ -3196,15 +3203,28 @@
   // his clothes' shape at once, over the crowd's own paint; the cloth itself is painted when there is time (redressSoon)
   function* shapeSteps(ch, L) {
     const fem = !!(ch.profile && ch.profile.fem), rec = lookFit(L, fem), F = fixOf(rec, ch), K = CBZ.wornKit; yield;
+    if (F) shirtHem(ch, F);
     if (F && K) { K.wear(ch, F.worn, F.hex); yield; K.cuffs(ch, F.cuffs); K.legs(ch, rec.leg, false, F.as); yield; }
     if (CBZ.footwear) { CBZ.footwear.restyle(ch, rec, rec.colors); yield; }
     roleHat(ch, rec); if (ch._groomed && CBZ.charGroom) CBZ.charGroom(ch, null);
   }
+  /* ..AND THE GARMENT ITSELF, in pieces once he is out: the print on it, the zip, the seams of the jeans, the shirt in an
+     open jacket. He had the collar and the cuffs alone, on a body painted in one colour: of a blazer that was two lapels
+     on a chest of the jacket's own cloth, no shirt in it and nothing below the waist. (His sheet is 256 across and lies on
+     the pages all of them share, core/texfree.js lookTex; it is painted once a look, in a few milliseconds.) */
+  function* garmentSteps(ch, L) {
+    const rec = lookFit(L, !!(ch.profile && ch.profile.fem)); if (!CBZ.cityApplyClothes) return;
+    const n = ch._dressN, on = begunAgain(ch, function () { CBZ.cityApplyClothes(ch, rec); if (CBZ.humanDressed) CBZ.humanDressed(ch); });
+    if (CBZ.cityClothesTex) { CBZ.cityClothesTex(rec, ch); yield; }
+    while (ch._lookOn === L && ch._dressN === n && !on.next().done) yield;      // (not over what somebody else has put on him since)
+  }
   // (CBZ.lookShapeLater: a list. Whoever sets it takes the pieces out of it himself: entities/crowdstore.js)
   CBZ.cityLookShape = function (ch, L) {
     if (!ch || !L || !on("CITY_CLOTH_SHAPE") || !on("CITY_CIV_WARDROBE")) return; ch._lookOn = L;
-    const it = shapeSteps(ch, L); if (CBZ.lookShapeLater) { CBZ.lookShapeLater.push(it); return; }
+    if (ch._lookJ) { ch._lookJ.drop(); ch._lookJ = null; }
+    const it = shapeSteps(ch, L), coat = garmentSteps(ch, L); if (CBZ.lookShapeLater) { CBZ.lookShapeLater.push(it, coat); return; }
     while (!it.next().done);
+    if (CBZ.inPieces) ch._lookJ = CBZ.inPieces(coat, { name: "a walker's clothes", near: true }); else while (!coat.next().done);
   };
   function civFit(spec, seed) {
     if (spec.look) return lookFit(spec.look, isFem(spec));

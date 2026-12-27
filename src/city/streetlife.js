@@ -2501,7 +2501,6 @@
     if (ch.look) ch.look = Object.assign({}, ch.look, { face: undefined, faceId: undefined, eye: undefined, lip: undefined, age: ch.child ? ch.look.age : undefined, hairStyle: L.hairStyle || ch.look.hairStyle }, own);
     ped.skin = L.skin;
     C.dressRig(ch, look);
-    if (CBZ.cityLookShape && !ch.child) CBZ.cityLookShape(ch, L);
     ped.outfit = L.shirt;
     // and a name of his own people: a lent body kept the one it was born with, and the dark-haired man at the crossing was called Sven Keller
     if (!who && !ped.nameKnown && CBZ.cityMintName) ped.name = CBZ.cityMintName(CBZ.seedStream("passer:" + look + ":" + (nth | 0)), ped.gender, her, n);
