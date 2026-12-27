@@ -953,12 +953,13 @@
     return r < 0.16 ? DROP : r < 0.48 ? SINK : r < 0.82 ? REEL : SIT;
   }
   /* o = { zone, m (the round, 1..20), dx, dz (the way it went), px, py, pz (where it went in), how, side } */
+  let _crowd = 0;                                            // bodies solving when he was hit
   function beginDying(s, o) {
     const d = s.dy, k = s.k, p = s.p;
     const vx = s.v[0], vz = s.v[2], speed = Math.hypot(vx, vz), small = !!s.ch && eye(s.ch) < 14;
     s.gf = G_BODY;
     let how = o.how || manner(s, o.zone, o.m, speed);
-    if (small && how !== CUT) how = DROP;
+    if (how !== CUT && (small || _crowd > (PHONE ? 1 : 9) + rnd(s) * 8)) how = DROP;       // (too far off to see, or one of a whole rank going down at once)
     d.how = how; d.on = false; d.age = 0; d.run = speed;
     if (how === CUT) {
       crumple(s, 2.2, 1); s.w[3] += o.dz * 2.5; s.w[5] -= o.dx * 2.5;      // the head goes the way the round went, the rest of him just goes
@@ -1744,6 +1745,7 @@
       const t = slots[i];
       if (t.used && !t.asleep) { active++; if (t.lies && !t.pin && t.life > 0.5 && (!oldest || t.age < oldest.age)) oldest = t; }
     }
+    _crowd = active;
     if (active >= MAX_ACTIVE()) {
       if (oldest) { oldest.asleep = true; restFit(oldest); }
       else if (PHONE) {

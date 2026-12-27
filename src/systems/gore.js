@@ -314,9 +314,12 @@
   // THE SHAPES: [u, v, size] in one 256 x 256 picture. R is the shape; G and B
   // are two noises that repeat across the whole picture (G fine: grass, pores,
   // grit; B broad: how a liquid wanders) and are read in the ground's own metres.
+  // A, over the whole picture, is the fine spray behind a wound: hundreds of
+  // specks too small for a drop each (sprayPrint; aCell.z at or below -10).
   const CELL_POOL = [0, 0.25, 0.25], CELL_DROP = [0.25, 0.25, 0.25], CELL_DOT = [0.5, 0.25, 0.25], CELL_DRIP = [0.75, 0.25, 0.25];
   const CELL_SMEAR = [0, 0, 0.25], CELL_PRINT = [0.25, 0, 0.25], CELL_TREAD = [0.5, 0, 0.25];
   const CELL_SPLAT = [[0, 0.5, 0.5], [0.5, 0.5, 0.5]];                   // thrown one way, thrown all round
+  const CELL_SPECKS = [0, 0, 1];
   const POOL_THR = 0.42;                 // a pool's edge sits at 0.58 of its half-quad
 
   // R is 1 where the blood arrives first (the thick middle) falling to 0 where
@@ -473,6 +476,20 @@
     const a = ldHash(x0, y0, s), b = ldHash(x1, y0, s), c = ldHash(x0, y1, s), d = ldHash(x1, y1, s);
     return a + (b - a) * ux + (c - a) * uy + (a - b - c + d) * ux * uy;
   }
+  // SPECKS into the alpha channel: thick in the middle, thinning outward, most
+  // of them a millimetre, a few of them three
+  function fieldSpecks(px, W) {
+    const R = ldRand(7331), H = W / 2;
+    for (let i = 0; i < 1500; i++) {
+      const q = R() * R() * 0.62 + R() * 0.38, a = R() * 6.2832, u = R(), r = 0.5 + 0.55 * u + 2.7 * Math.pow(u, 14);
+      const cx = H + Math.cos(a) * q * H * 0.94, cy = H + Math.sin(a) * q * H * 0.94, top = 0.45 + 0.55 * R();
+      const x0 = Math.max(1, Math.floor(cx - r - 1)), x1 = Math.min(W - 2, Math.ceil(cx + r + 1)), y0 = Math.max(1, Math.floor(cy - r - 1)), y1 = Math.min(W - 2, Math.ceil(cy + r + 1));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const f = clamp01(r + 0.6 - Math.hypot(x - cx, y - cy)) * top * (1 - 0.45 * q), k = (y * W + x) * 4 + 3;
+        if (f * 255 > px[k]) px[k] = f * 255;
+      }
+    }
+  }
   let ldTex = null;
   function landAtlas() {
     if (ldTex) return ldTex;
@@ -481,8 +498,9 @@
       const i = (y * W + x) * 4, u = x / W, v = y / W;
       px[i + 1] = 255 * clamp01(((ldTile(u * 64, v * 64, 64, 3) * 0.6 + ldTile(u * 128, v * 128, 128, 5) * 0.4) - 0.5) * 1.9 + 0.5);
       px[i + 2] = 255 * clamp01(((ldTile(u * 8, v * 8, 8, 7) * 0.55 + ldTile(u * 16, v * 16, 16, 9) * 0.3 + ldTile(u * 32, v * 32, 32, 11) * 0.15) - 0.5) * 1.7 + 0.5);
-      px[i + 3] = 255;
+      px[i + 3] = 0;
     }
+    fieldSpecks(px, W);
     const cells = [
       [CELL_POOL, fieldPool()], [CELL_SPLAT[0], fieldSplat(41, true)], [CELL_SPLAT[1], fieldSplat(57, false)],
       [CELL_DROP, fieldDrop(71)], [CELL_DOT, fieldDot(83)], [CELL_DRIP, fieldDrip(97)], [CELL_SMEAR, fieldSmear(101)],
@@ -524,7 +542,7 @@
     "varying vec3 vN; varying vec3 vTx; varying vec3 vTy; varying vec3 vView;",
     "varying vec2 vF; varying vec4 vC; varying vec4 vG;",      // vG: the ground's metres, half a quad in metres, aCell.z
     "void main() {",
-    "  vUv = aCell.xy + (aCell.y > 0.49 ? 0.5 : 0.25) * uv;",
+    "  vUv = aCell.z < -9.0 ? uv : aCell.xy + (aCell.y > 0.49 ? 0.5 : 0.25) * uv;",
     "  float age = max(0.0, uTime - aTime.x);",
     "  float g = aTime.y > 0.0 ? clamp(age / aTime.y, 0.0, 1.0) : 1.0;",
     "  g = aTime.w + (1.0 - aTime.w) * (1.0 - pow(1.0 - g, 2.2));",   // gush, then a slow creep, then stop
@@ -568,15 +586,16 @@
     "  float gy = texture2D(uMap, vUv + vec2(0.0, 1.0 / 256.0)).r - t.r;",
     "  float grit = texture2D(uMap, vG.xy * 1.7).g;",
     "  float n1 = texture2D(uMap, vG.xy * 0.42).b - 0.5, n2 = texture2D(uMap, vG.xy * 1.9 + 0.37).b - 0.5, n3 = texture2D(uMap, vG.xy * 6.3 + 0.71).b - 0.5;",
-    "  float thr = vS.x, f = t.r, hq = max(vG.z, 0.004);",
-    "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w;",
+    "  float specks = step(vG.w, -9.0), thr = vS.x, f = mix(t.r, t.a, specks), hq = max(vG.z, 0.004);",
+    "  float pool = step(0.5, vG.w), soak = pool > 0.5 ? vG.w - 1.0 : -vG.w - 10.0 * specks;",
     // the ground's shape in the pool's edge: broad bays under a big one, small
     // teeth on any (a noise much bigger than the pool would only move it)
     "  float wander = n1 * 0.46 * smoothstep(0.18, 0.7, hq) + n2 * 0.24 * smoothstep(0.04, 0.16, hq) * min(1.0, 0.4 / hq) + n3 * 0.16 * smoothstep(0.01, 0.05, hq) * min(1.0, 0.1 / hq);",
     "  f += (pool > 0.5 ? wander : (n2 * 0.5 + n3 * 0.35) * min(1.0, soak * 2.0)) * smoothstep(0.02, 0.2, t.r) - soak * (grit - 0.35) * 0.22;",
     // a long smear over loose ground is dragged grit: it skips, frays and gives out, never a ribbon
     "  f += (1.0 - pool) * soak * smoothstep(0.25, 0.7, hq) * smoothstep(0.02, 0.3, t.r) * (n1 * 1.1 + n2 * 1.0 + n3 * 0.55 - 0.16);",
-    "  float cov = smoothstep(thr, thr + 0.018, f) * mix(1.0, smoothstep(0.24, 0.62, grit), soak * mix(0.7, 0.10, pool));",
+    // (specks fade in over a wide edge: from across the street they are a haze, not nothing)
+    "  float cov = smoothstep(thr, thr + mix(0.018, 0.34, specks), f) * mix(1.0, smoothstep(0.24, 0.62, grit), soak * mix(0.7, 0.10, pool));",
     "  float c = cov * vS.z;",
     // no surface under this texel (past a jamb, corner, window, or kerb drop): nothing
     "  if (vF.x < vC.x || vF.x > vC.y || vF.y < vC.z || vF.y > vC.w) c = 0.0;",
@@ -596,7 +615,7 @@
     // Premultiplied crimson body + additive wet glint: reads identically rich
     // wet dark-red on pale Jail concrete AND dark Gang City asphalt (old 2x
     // multiply turned near-black with dead highlights on dark city roads).
-    "  vec3 fresh = mix(vec3(0.44, 0.02, 0.016), vec3(0.32, 0.009, 0.008), body);",
+    "  vec3 fresh = mix(vec3(0.44, 0.02, 0.016), vec3(0.25, 0.006, 0.007), body);",
     "  vec3 dried = mix(vec3(0.24, 0.044, 0.024), vec3(0.15, 0.024, 0.014), body);",
     "  vec3 col = mix(fresh, dried, dry) * uLight;",
     // (blood the ground drank is darker and duller than blood lying on it)
@@ -621,8 +640,10 @@
     "    float spec = smoothstep(0.28, 0.54, pow(max(dot(N, normalize(L + V)), 0.0), 34.0));",
     "    float fres = pow(1.0 - max(dot(N, V), 0.0), 3.0);",
     "    float lip = pool * smoothstep(0.05, 0.4, rim) * (1.0 - smoothstep(0.4, 1.0, rim));",
-    "    float g = wet * clamp(spec * 0.90 + fres * 0.42 + lip * 0.10, 0.0, 0.95) * c;",
-    "    addGlint = vec3(0.68, 0.50, 0.45) * g * uLight;",
+    "    float g = wet * clamp(spec * 0.90 + lip * 0.10, 0.0, 0.95) * c;",
+    // the sky in it, more the lower you look across it
+    "    float sky = wet * c * smoothstep(0.0, 0.6, body) * (0.035 + 0.75 * fres * fres + 0.16 * fres);",
+    "    addGlint = (vec3(0.68, 0.50, 0.45) * g + vec3(0.62, 0.68, 0.74) * sky) * uLight;",
     "  }",
     "  gl_FragColor = vec4(col * a + addGlint, a);",
     "}",
@@ -2258,10 +2279,9 @@
   const AIR_MAX = 1400;                            // hard allocation; the live cap is airCap()
   function airCap() { return CBZ.qScale ? CBZ.qScale(360, 1400) : 900; }
   const AIR_G = 12;                                // world units/s^2 (a rig is ~2 units tall)
-  // what the drawn frame is MULTIPLIED by where the blood fully covers it
-  // (screen-space, the framebuffer's own sRGB values): pale concrete
-  // (190,188,182) -> (95,7,8) under a drop, (152,84,80) under a puff's core
-  const AIR_T_CORE = [0.50, 0.035, 0.045], AIR_T_MIST = [0.60, 0.09, 0.10];
+  // How fast blood takes each colour out of what is behind it (the drawn frame is
+  // multiplied by exp(-thickness x this)): a drop is thick, a puff mostly air.
+  const AIR_K_DROP = [0.95, 3.7, 3.4], AIR_K_MIST = [0.55, 2.3, 2.1];
   const AX = new Float32Array(AIR_MAX), AY = new Float32Array(AIR_MAX), AZ = new Float32Array(AIR_MAX);
   const AVX = new Float32Array(AIR_MAX), AVY = new Float32Array(AIR_MAX), AVZ = new Float32Array(AIR_MAX);
   const AR = new Float32Array(AIR_MAX);            // drop radius / puff start size (m)
@@ -2337,14 +2357,15 @@
       airGeo.instanceCount = 0;
       const mat = new THREE.ShaderMaterial({
         uniforms: {
-          tCore: { value: new THREE.Vector3(AIR_T_CORE[0], AIR_T_CORE[1], AIR_T_CORE[2]) },
-          tMist: { value: new THREE.Vector3(AIR_T_MIST[0], AIR_T_MIST[1], AIR_T_MIST[2]) },
+          uMap: { value: landAtlas() },
+          kDrop: { value: new THREE.Vector3(AIR_K_DROP[0], AIR_K_DROP[1], AIR_K_DROP[2]) },
+          kMist: { value: new THREE.Vector3(AIR_K_MIST[0], AIR_K_MIST[1], AIR_K_MIST[2]) },
           uPx: { value: 2 / 900 },
         },
         vertexShader: [
           "attribute vec4 iPos;",    // xyz where the drop IS, w radius (m)
           "attribute vec4 iVel;",    // xyz velocity (m/s), w seconds of it to draw behind (shutter)
-          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1 mist)
+          "attribute vec2 iMisc;",   // x alpha, y kind (0 drop, 1..2 mist: the rest is which cloud it is)
           "uniform float uPx;",      // one pixel, in NDC-y units
           "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
           "void main() {",
@@ -2362,7 +2383,7 @@
           "  float rad = max(rTrue, uPx * 0.75);",
           "  vec2 d = sh - st; float L = length(d);",
           "  vec2 ax = L > 1e-6 ? d / L : vec2(0.0, 1.0);",
-          "  vec2 nx = vec2(-ax.y, ax.x);",
+          "  vec2 nx = vec2(ax.y, -ax.x);",                       // (this way round, or the quad faces away and is never drawn)
           "  float along = position.y + 0.5;",                    // 0 = tail, 1 = head
           "  vec2 s = mix(st - ax * rad, sh + ax * rad, along) + nx * (position.x * 2.0) * rad;",
           "  vQ = vec2(position.x * 2.0, (along * (L + 2.0 * rad) - rad) / rad);",
@@ -2378,6 +2399,8 @@
           "  float far = 1.0 - smoothstep(45.0, 70.0, -vh.z);",
           "  vA = iMisc.x * far * (iMisc.y > 0.5 ? 1.0 : cov * smear);",
           "  vK = iMisc.y;",
+          // (a cloud the lens is inside of is not drawn over the whole view)
+          "  if (vK > 0.5) vA *= smoothstep(0.35, 1.3, -vh.z);",
           "  float w = mix(ct.w, ch.w, along);",
           "  float z = mix(ct.z / ct.w, ch.z / ch.w, along);",
           "  s.x /= asp;",
@@ -2385,31 +2408,31 @@
           "}",
         ].join("\n"),
         fragmentShader: [
-          "uniform vec3 tCore; uniform vec3 tMist;",
+          "uniform sampler2D uMap; uniform vec3 kDrop; uniform vec3 kMist;",
           "varying vec2 vQ; varying float vLen; varying float vA; varying float vK;",
           "void main() {",
           // distance to the streak's axis segment, in radii: 0 on it, 1 at the rim
           "  float d = length(vec2(vQ.x, vQ.y - clamp(vQ.y, 0.0, vLen)));",
-          "  float c; vec3 T;",
+          "  vec2 at = vec2(fract(vK * 7.13), fract(vK * 3.71));",
+          "  float n = texture2D(uMap, vQ * 0.052 + at).b, m = texture2D(uMap, vQ * 0.13 + at.yx).b;",
+          "  float c; vec3 K;",
           "  if (vK < 0.5) {",
           "    c = 1.0 - smoothstep(0.55, 1.0, d);",
           // the drop leads, the blur trails it: the head end is the dense end
-          "    c *= vLen > 0.01 ? 0.72 + 0.28 * clamp(vQ.y / vLen, 0.0, 1.0) : 1.0;",
-          "    T = tCore;",
+          "    c *= vLen > 0.01 ? 0.6 + 0.4 * clamp(vQ.y / vLen, 0.0, 1.0) : 1.0;",
+          "    K = kDrop;",
           "  } else {",
-          "    c = exp(-d * d * 3.2) * (1.0 - smoothstep(0.75, 1.0, d));",
-          "    T = tMist;",
+          // a cloud has holes and rags in it, and no rim
+          "    float e = max(0.0, 1.0 - d * (0.92 + 0.5 * (0.5 - n)));",
+          "    c = e * e * (0.25 + 1.5 * smoothstep(0.24, 0.8, n * 0.62 + m * 0.38 + e * 0.16));",
+          "    K = kMist;",
           "  }",
           "  c *= vA;",
-          "  if (c < 0.004) discard;",
-          // A FILTER, NOT A PAINT (the stain's rule, for the stain's reason):
-          // the screen is MULTIPLIED by this, so blood can only take light
-          // away, and green/blue go faster than red at partial coverage — a
-          // thin streak or the edge of a puff reads darker-red, never pink,
-          // over pale concrete and sky alike, and the scene's own light
-          // (a lamp, a dark cell, night) comes through untouched.
-          "  float e = vK < 0.5 ? 0.3 : 0.45;",
-          "  gl_FragColor = vec4(1.0 - c * (1.0 - T.r), vec2(1.0) - pow(c, e) * (vec2(1.0) - T.gb), 1.0);",
+          "  if (c < 0.003) discard;",
+          // A FILTER, NOT A PAINT: the screen is MULTIPLIED by this, so blood can
+          // only take light away and the scene's own light (a lamp, a dark cell,
+          // night) comes through; puffs over each other add up like smoke does.
+          "  gl_FragColor = vec4(exp(-c * K), 1.0);",
           "}",
         ].join("\n"),
         transparent: true, depthWrite: false, depthTest: true, fog: false, lights: false, toneMapped: false,
@@ -2505,7 +2528,7 @@
     ATR[i] = 0; ABRK[i] = 0; AKIND[i] = 1; AMARK[i] = 0; AMG[i] = 0; AMK[i] = 1; AVV[i] = -1; AVG[i] = 0;
     // swept like a drop while it still moves: aerosol that reaches a wall
     // stops there (mistStop) instead of drifting through it
-    AFL[i] = 0; AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
+    AFL[i] = Math.random(); AFT[i] = 0; AFX[i] = x; AFZ[i] = z; ASEA[i] = 0; APX[i] = x; APY[i] = y; APZ[i] = z; ASW[i] = 0; AVOL[i] = 0;
     AIR_AUDIT.mist++;
     return i;
   }
@@ -2765,36 +2788,65 @@
     const b = drawnBoxHit(x, y, z, dx, dy, dz, f ? f.t : len);
     return b ? b.t : (f ? f.t : len);
   }
+  /* THE FINE SPRAY ON WHAT IS BEHIND HIM. The aerosol of a round leaves
+     hundreds of specks no drop flies for: laid as one mark where the line
+     meets the first surface, as wide as the cone is there, cut to that
+     surface; with nothing behind him it settles along the ground. */
+  function sprayPrint(x, y, z, dx, dy, dz, k) {
+    const h = sweepHit(x, y, z, x + dx * 4.5, y + dy * 4.5, z + dz * 4.5);
+    if (h && dist2Cam(h.x, h.z) < 40 * 40) {
+      const w = (0.2 + 0.46 * h.t) * Math.min(1.5, 0.7 + 0.35 * k), thr = Math.min(0.5, 0.05 + 0.09 * h.t / Math.max(0.5, k));
+      const c = h.kind === 1 ? null : wallSlot();
+      if (h.kind === 1) { layStain(h.x, h.z, CELL_SPECKS, w, w * 1.6, dx, dz, { growT: 0.06, grow0: 0, dryT: 7, thick: 0.6, thr: thr }); return; }
+      if (!c) return;
+      const m = c.m, off = h.drawn || h.proved ? 0.0045 : 0.0205, sinA = Math.max(0.3, Math.abs(dx * h.nx + dy * h.ny + dz * h.nz));
+      if (h.kind === 0) {
+        const ry = Math.atan2(h.nx, h.nz), u = dx * Math.cos(ry) - dz * Math.sin(ry);
+        m.position.set(h.x + h.nx * off, h.y, h.z + h.nz * off);
+        m.rotation.set(0, ry, sinA < 0.9 ? Math.atan2(-u, dy) : Math.random() * 6.28);
+      } else { m.position.set(h.x, h.y - off, h.z); m.rotation.set(Math.PI / 2, 0, Math.random() * 6.28); }
+      m.scale.set(Math.random() < 0.5 ? -w : w, w / sinA, 1);
+      ldWrite(c.slot, m, CELL_SPECKS, h.kind === 0 ? 1 : 2, 0.05, 6 + Math.random() * 4, 0, 0.6, thr, 1, h.t / 11);
+      ldGround(c.slot, -10);
+      if (h.kind === 0) { const th = h.nx * h.z - h.nz * h.x; ldClip(c.slot, th - h.a1, th - h.a0, h.b0 - h.y, h.b1 - h.y); }
+      else if (h.a0 > -1e3) ldClip(c.slot, h.a0 - h.x, h.a1 - h.x, h.b0 - h.z, h.b1 - h.z);
+      walls.push(anchorTo({ m, slot: c.slot, t: 0, hold: 60, fade: 10 }, h.c));
+      return;
+    }
+    if (h) return;
+    const hl = Math.hypot(dx, dz), fy = decalFloorAt(x, z, y, true), drop = Math.max(0.1, y - fy);
+    if (!(hl > 0.2) || drop > 4) return;
+    const reach = Math.min(2.1, dy < -0.05 ? drop * hl / -dy : 2.1);
+    layStain(x + dx / hl * reach, z + dz / hl * reach, CELL_SPECKS, 0.7 + 0.3 * reach, 1.1 + 1.0 * reach, dx / hl, dz / hl,
+      { growT: 0.5, grow0: 0, dryT: 7, thick: 0.6, thr: Math.min(0.55, 0.3 / Math.max(0.6, k)) });
+  }
   /* A ROUND THROUGH FLESH. (dx,dy,dz): the shot line, shooter -> victim.
        entry: a small cone of FINE drops thrown back toward the shooter (back
               spatter), and a wisp of mist at the hole
-       exit (`through`): the blood the round carries out of the far side,
-              as real drops down the bullet's line, and a mist puff
+       exit (`through`): the blood the round carries out of the far side, as
+              real drops down the bullet's line, a fan of mist with them that
+              hangs a moment, and its specks on what is behind him (sprayPrint)
      THE EXIT SPRAY is three populations of the same blood, by how it left:
-       heavy   the bulk of it, torn off whole: 2.4-4.6 mm drops in a tight
-               cone (sd ~3 deg) at 4.5-8.5 m/s. They carry most of the
-               volume (~3 ml for a body, more for a head) and make the core.
-       medium  0.9-2.2 mm at 6.5-12 m/s, sd ~7 deg: the ring round the core.
-       fine    0.3-0.9 mm at 9-15 m/s, sd ~14 deg out to ~40 deg: the
-               satellites and the long, glancing outliers. Drag slows them
-               within a metre or two (their terminal speed is 2-5 m/s).
+       heavy   the bulk of it, torn off whole, in a tight cone: most of the
+               volume, and the wet core that runs down a wall
+       medium  the ring round the core
+       fine    the satellites and the long, glancing outliers; drag slows them
+               within a metre or two
      Nothing is aimed at a wall. Each drop flies on its own under gravity and
-     drag and marks whatever it meets (WHERE A DROP STOPS); at a metre from a
-     wall a body's exit lays a core ~15-25 cm across, darker where the heavy
-     marks overlap, with satellites and outliers further out. `amt` ~0.3 a
+     drag and marks whatever it meets (WHERE A DROP STOPS). `amt` ~0.3 a
      pellet .. ~1 a body .. 1.3+ a head (head/pop scale it further). */
   function shotBlood(x, y, z, dx, dy, dz, amt, through, head, lod, pop) {
-    const nE = Math.round((4 + 8 * amt) * lod);
+    const nE = Math.round((5 + 9 * amt) * lod);
     for (let i = 0; i < nE; i++) {
       const v = cone(-dx, -dy + 0.2, -dz, 0.62);
       const sp = 1.2 + Math.random() * 3.8;
-      airDrop(x, y, z, v.x * sp, v.y * sp, v.z * sp, rMM(0.25, 1.4), 0, 0, 0);
+      airDrop(x, y, z, v.x * sp, v.y * sp, v.z * sp, rMM(0.3, 1.7), 0, 0, 0);
     }
     const nEM = lod < 0.5 ? 0 : (amt >= 0.5 ? 2 : 1);
     for (let i = 0; i < nEM; i++) {
-      airMist(x - dx * 0.03, y, z - dz * 0.03,
-        -dx * (0.8 + Math.random()) + (Math.random() - 0.5) * 0.5, 0.15 + Math.random() * 0.3, -dz * (0.8 + Math.random()) + (Math.random() - 0.5) * 0.5,
-        0.02, 0.07 + 0.07 * amt, 0.18 + Math.random() * 0.08, 0.26);
+      const v = cone(-dx, -dy + 0.15, -dz, 0.5), sp = 0.8 + Math.random() * 2.2;
+      airMist(x - dx * 0.03, y - dy * 0.03, z - dz * 0.03, v.x * sp, v.y * sp, v.z * sp,
+        0.015, (0.05 + 0.06 * Math.random()) * (0.6 + 0.5 * amt), 0.14 + Math.random() * 0.12, 0.24);
     }
     if (!through) return;
     // the exit hole: through the body along the line, but never past a wall
@@ -2808,24 +2860,25 @@
     const vv = lod >= 0.6 ? vehicleSpray(ex, ey, ez, dx, dy, dz, amt, head, lineWallT(ex, ey, ez, dx, dy, dz, 3.4)) : -1;
     airVV = vv;
     const K = Math.min(2.6, amt * (head ? 1.6 : 1) * (pop ? 1.6 : 1)) * lod;
-    const nH = Math.round(10 * K), nM = Math.round(44 * K), nF = Math.round(34 * K);
+    const nH = Math.round(15 * K), nM = Math.round(46 * K), nF = Math.round(30 * K);
     for (let i = 0, n = nH + nM + nF; i < n; i++) {
       let sd, sp, r;
-      if (i < nH) { const q = Math.random(); sd = 0.06; sp = 4.5 + Math.random() * 4; r = (1.3 + q * q * 1.9) * 0.001; }   // 2.6-6.4 mm across, few of the big ones
-      else if (i < nH + nM) { sd = 0.12; sp = 6.5 + Math.random() * 5.5; r = (0.7 + Math.random() * 1.0) * 0.001; }
-      else { sd = 0.24; sp = 9 + Math.random() * 6; r = (0.3 + Math.random() * 0.6) * 0.001; }
+      if (i < nH) { const q = Math.random(); sd = 0.085; sp = 3.8 + Math.random() * 5; r = (1.4 + q * q * q * 3.2) * 0.001; }
+      else if (i < nH + nM) { const q = Math.random(); sd = 0.15; sp = 6 + Math.random() * 6; r = (0.7 + q * q * 1.6) * 0.001; }
+      else { sd = 0.27; sp = 8 + Math.random() * 7; r = (0.35 + Math.random() * 0.6) * 0.001; }
       const v = gcone(dx, dy + 0.02, dz, sd);
       airDrop(ex + (Math.random() - 0.5) * 0.03, ey + (Math.random() - 0.5) * 0.03, ez + (Math.random() - 0.5) * 0.03,
-        v.x * sp, v.y * sp, v.z * sp, r, 0, 0, 0);
+        v.x * sp, v.y * sp, v.z * sp, r, i < nH ? 0.012 : 0, 0.05, 0);
     }
     airVV = -1;
-    const nXM = lod < 0.35 ? 1 : (head ? 4 : 2) + (amt > 0.8 ? 1 : 0) + (pop ? 3 : 0);
-    const big = (head ? 1.45 : 1) * (pop ? 1.5 : 1) * (0.7 + 0.4 * Math.min(1.4, amt));
+    if (vv < 0 && lod >= 0.35) sprayPrint(ex, ey, ez, dx, dy, dz, K);
+    const big = (head ? 1.3 : 1) * (pop ? 1.35 : 1) * (0.7 + 0.35 * Math.min(1.4, amt));
+    const nXM = lod < 0.35 ? 2 : Math.round((5 + 3 * Math.min(1.4, amt) + (head ? 3 : 0) + (pop ? 4 : 0)) * (lod < 1 ? 0.6 : 1));
     for (let i = 0; i < nXM; i++) {
-      const v = cone(dx, dy + 0.1, dz, 0.35);
-      const sp = 2.5 + Math.random() * 3.5;
+      // the first of them hang at the hole, the last go farthest down the line
+      const q = (i + Math.random()) / nXM, sp = 0.8 + 11 * q * q, v = gcone(dx, dy + 0.03, dz, 0.13 + 0.1 * (1 - q));
       airMist(ex, ey, ez, v.x * sp, v.y * sp, v.z * sp,
-        0.03, (0.16 + Math.random() * 0.12) * big, 0.22 + Math.random() * 0.16, head ? 0.34 : 0.27);
+        0.02, (0.075 + 0.1 * q + Math.random() * 0.05) * big, 0.2 + Math.random() * 0.34, (0.42 - 0.2 * q) * (head ? 1.15 : 1));
     }
   }
   // no shot line (a fall, a disaster, an unknown cause): a short burst all round
@@ -3178,7 +3231,7 @@
         ap[o + 3] = AR[i] + (AS1[i] - AR[i]) * (1 - q * q * q);   // opens fast, then hangs
         av[o + 3] = 0.035;                                         // smeared a little down its flight
         am[o2] = AA[i] * q * Math.sqrt(q) * (t < 0.03 ? t / 0.03 : 1);
-        am[o2 + 1] = 1;
+        am[o2 + 1] = 1 + AFL[i] * 0.99;                            // which cloud it is
       } else {
         let tr = airShutter;
         // a stream drop holds its full stretch (joined to the next) for the
@@ -5279,7 +5332,7 @@
     c.m.scale.set(w, l, 1);
     ldWrite(c.slot, c.m, cell, 0, o.growT || 0, o.dryT || 30, o.grow0 != null ? o.grow0 : 1, o.thick || 0.8, o.thr || 0.08, o.alpha || 1, 0);
     const soak = soilAt(x, z, c.m.position.y);
-    ldGround(c.slot, -Math.min(1, soak + (o.broken || 0)));
+    ldGround(c.slot, -Math.min(1, soak + (o.broken || 0)) - (cell === CELL_SPECKS ? 10 : 0));
     clipGroundSlot(c.slot, x, z, c.m.position.y - landLift(s), (Math.abs(dx) * l + Math.abs(dz) * w) * 0.5, (Math.abs(dz) * l + Math.abs(dx) * w) * 0.5, s, l > 0.7);
     const near = dist2Cam(x, z) < 24 * 24;
     const rec = {
@@ -7800,7 +7853,13 @@
         // opts.exit: the fire path's own answer (verbs_strike V.roundExits);
         // absent = the old assumption that a killing round went through
         const through = opts.exit != null ? !!opts.exit : true;
-        if (!sprayedHere(x, z)) shotBlood(x - dx * 0.12, y + hy, z - dz * 0.12, dx, 0, dz, amt, through, head, al, popHead);
+        if (!sprayedHere(x, z)) {
+          // where the round met him and the way it was going, up or down, when the kill knows
+          const ip = ctx && ctx.imp && ctx.imp.point && ctx.imp.point.x != null ? ctx.imp.point : null, ol = opts.dir ? Math.hypot(opts.dir.x || 0, opts.dir.y || 0, opts.dir.z || 0) : 0;
+          const sy = ol > 0 ? Math.max(-0.9, Math.min(0.9, (opts.dir.y || 0) / ol)) : 0, sh = Math.sqrt(1 - sy * sy);
+          if (ip && Math.abs(ip.x - x) + Math.abs(ip.z - z) < 1.5) shotBlood(ip.x, ip.y, ip.z, dx * sh, sy, dz * sh, amt, through, head, al, popHead);
+          else shotBlood(x - dx * 0.12, y + hy, z - dz * 0.12, dx * sh, sy, dz * sh, amt, through, head, al, popHead);
+        }
       }
     }
     // --- LAYER 3: chunky GIBS — limbs/torso, heavier, tumble then settle ------
