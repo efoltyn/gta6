@@ -166,14 +166,40 @@
 
   /* ---- THE ROOM. Turned steel from door to door; clocks with cream faces let into it; under it ivory
      knobs in a row. The rib that holds the roof together is left to be seen. */
+  // the faces, on one picture: centre and radius of each in it. The first two keep the scale the needles turn by.
+  const CELLS = [[128, 128, 124], [384, 128, 124], [85, 341, 82], [256, 341, 82], [427, 341, 82]];
+  const dialMat = () => {
+    const mat = A.picture("halcyon-dials", 512, null, (c) => {
+      const INK = "#1c130d", RED = "#8e1a1c"; c.fillStyle = "#e3d6b2"; c.fillRect(0, 0, 512, 512); c.textAlign = "center"; c.textBaseline = "middle";
+      const A0 = Math.PI * 1.25, SWEEP = -Math.PI * 1.5, at = (k, a, q) => [k[0] + Math.cos(a) * k[2] * q, k[1] - Math.sin(a) * k[2] * q];
+      const mark = (k, a, q0, q1, w, col) => { c.strokeStyle = col || INK; c.lineWidth = w; c.beginPath(); c.moveTo(...at(k, a, q0)); c.lineTo(...at(k, a, q1)); c.stroke(); };
+      const word = (k, t, x, y, px, col) => { c.fillStyle = col || INK; c.font = "600 " + px + "px Georgia, 'Times New Roman', serif"; c.fillText(t, k[0] + x * k[2], k[1] + y * k[2]); };
+      const ringed = (k) => { c.strokeStyle = INK; c.lineWidth = 1.5; for (const q of [0.955, 0.915]) { c.beginPath(); c.arc(k[0], k[1], k[2] * q, 0, 6.2832); c.stroke(); } };
+      const scale = (k, n, each, text, red) => { ringed(k); for (let i = 0; i <= n; i++) { const t = i / n, a = A0 + SWEEP * t, big = i % each === 0, col = red && t >= red ? RED : INK; mark(k, a, big ? 0.80 : 0.86, 0.95, big ? 4 : 1.6, col); if (big) { const p = at(k, a, 0.66), s = text(t); c.fillStyle = col; c.font = "600 " + Math.round(k[2] * 0.165) + "px Georgia, 'Times New Roman', serif"; c.fillText(s, p[0], p[1]); } } };
+      const [V0, R0, H0, F0, B0] = CELLS;
+      scale(V0, 32, 4, (t) => String(Math.round(t * 160))); word(V0, "ALBION", 0, -0.30, 17); word(V0, "miles an hour", 0, 0.36, 14);
+      scale(R0, 32, 4, (t) => String(Math.round(t * 8)), 0.72); word(R0, "ALBION", 0, -0.30, 17); word(R0, "revolutions", 0, 0.32, 14); word(R0, "in thousands", 0, 0.46, 12);
+      ringed(H0); for (let i = 0; i < 60; i++) mark(H0, Math.PI / 2 - i / 60 * 6.2832, i % 5 ? 0.88 : 0.82, 0.95, i % 5 ? 1 : 3); for (const [t, a] of [["XII", 0], ["III", 3], ["VI", 6], ["IX", 9]]) { const p = at(H0, Math.PI / 2 - a / 12 * 6.2832, 0.64); c.fillStyle = INK; c.font = "600 17px Georgia, serif"; c.fillText(t, p[0], p[1]); } mark(H0, 2.42, -0.12, 0.44, 5); mark(H0, 0.52, -0.16, 0.76, 3);
+      scale(F0, 8, 4, (t) => (t < 0.1 ? "E" : t > 0.9 ? "F" : "½")); word(F0, "petrol", 0, 0.44, 13); mark(F0, A0 + SWEEP * 0.72, -0.16, 0.72, 3, RED);
+      scale(B0, 12, 3, (t) => String(Math.round(t * 12)), 0.76); word(B0, "blower", 0, 0.42, 13); word(B0, "lb", 0, 0.60, 11); mark(B0, A0, -0.16, 0.72, 3, RED);
+    }, { roughness: 0.34, metalness: 0, envMapIntensity: 0.35 });
+    if (!mat.emissiveMap) { mat.emissiveMap = mat.map; mat.emissive.setHex(0x3a3222); }      // a lamp behind the rim, for the night
+    return mat;
+  };
   function cockpit(I, C) {
     const B = new Bench(), g = new THREE.Group(), fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.060, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials, n = phone ? 14 : 30, xs = phone ? [-1, -0.5, 0, 0.5, 1] : [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1], z = fz - 0.034, face = (x, y, d) => V(x * hw, y - 0.014 * Math.pow(Math.abs(x), 3), z + (d || 0)), y0 = yd - 0.082;
     B.skin(C.turned, [y0 + 0.060, y0, y0 - 0.060].map((y) => xs.map((x) => face(x, y))), () => me); for (const k of [0.062, -0.062]) A.rod(B, C.bright, xs.map((x) => face(x, y0 + k, -0.002)), 0.008, { raw: true, k: 6 });
     // over it a roll of hide, under it another
     B.skin(C.cream, [[yd + 0.002, 0.120], [yd + 0.010, 0.050], [yd + 0.004, -0.008], [yd - 0.016, -0.016]].map(([y, d]) => xs.map((x) => face(x, y, d))), () => [0, 1, -0.7]); B.skin(C.cream, [[y0 - 0.062, 0.002], [y0 - 0.085, -0.014], [y0 - 0.110, 0.006], [y0 - 0.115, 0.05]].map(([y, d]) => xs.map((x) => face(x, y, d))), () => [0, -0.6, -1]);
-    for (const d of D) B.lathe(C.bright, V(d.x, d.y, d.z - 0.003), me, [[d.r * 1.20, 0], [d.r * 1.17, 0.018], [d.r * 1.08, 0.022], [d.r * 1.03, 0.012]], n);
-    // three clocks for whoever is not driving: height, hour, how hard the blower blows
-    const clocks = [[-0.02, 0.044], [-0.135, 0.044], [-0.250, 0.044]]; clocks.forEach(([x, r], i) => { const o = add(face(x / hw, y0 + 0.002, 0), me, 0.002); B.lathe(C.bright, o, me, [[r * 1.14, 0], [r * 1.10, 0.014], [r * 0.99, 0.009]], n); B.disc(C.dialc, add(o, me, 0.004), me, r, n); const at = (a, q, h) => add(o, [-Math.sin(a) * q, Math.cos(a) * q, -(h || 0.005)]); const m = phone ? 4 : 12; for (let k = 0; k < m; k++) { const a = k / m * 6.28319; B.ribbon(C.ink, at(a, r * 0.74), at(a, r * 0.90), k % 3 ? 0.0018 : 0.0036, me); } for (const [a, q, w] of [[0.9 + i * 1.3, 0.70, 0.0024], [-2.0 + i * 0.7, 0.46, 0.0036]]) B.ribbon(C.ink, at(a, -r * 0.14, 0.0062), at(a, r * q, 0.0062), w, me); if (!phone) B.disc(C.bright, add(o, me, 0.0066), me, 0.0045, 8, 0.002); });
+    // five clocks, each in a cup of chrome: speed and revs before the wheel, where the needles turn; then the hour, the fuel, the blower's breath
+    const F = []; for (const d of D) F.push([V(d.x, d.y, d.z + 0.0035), d.r * 1.35, d.kind === "speed" ? 0 : 1]); [-0.02, -0.135, -0.250].forEach((x, i) => F.push([add(face(x / hw, y0, 0), me, 0.012), 0.044, i + 2]));
+    const pos = [], nor = [], uv = [], m = phone ? 12 : 24;
+    for (const [o, r, k] of F) {
+      const c = CELLS[k], deep = fz - 0.030 - o[2]; B.lathe(C.bright, o, me, [[r * 1.15, -deep], [r * 1.15, 0.004], [r * 1.09, 0.013], [r * 1.005, 0.008], [r * 0.99, -0.002]], n);
+      for (let j = 0; j < m; j++) for (const [q, a] of [[0, 0], [1, j], [1, j + 1]]) { const t = a / m * 6.28319, X = Math.cos(t) * q, Y = Math.sin(t) * q; pos.push(o[0] - X * r, o[1] + Y * r, o[2]); nor.push(0, 0, -1); uv.push((c[0] + X * c[2]) / 512, 1 - (c[1] - Y * c[2]) / 512); }
+      if (!phone) B.lathe(C.bright, add(o, me, 0.0045), me, [[0.0058, 0], [0.0045, 0.0030], [0, 0.0036]], 10);
+    }
+    { const q = new THREE.BufferGeometry(); for (const [k, v, w] of [["position", pos, 3], ["normal", nor, 3], ["uv", uv, 2]]) q.setAttribute(k, new THREE.Float32BufferAttribute(v, w)); g.add(new THREE.Mesh(q, dialMat())); }
     // a glove box in the same steel, its edge, its catch
     { const a = face(-0.94, y0 + 0.040, -0.0015), b = face(-0.56, y0 + 0.040, -0.0015), c = face(-0.56, y0 - 0.040, -0.0015), d = face(-0.94, y0 - 0.040, -0.0015); for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) B.ribbon(C.deep, p, q, 0.003, me); B.lathe(C.bright, add(mixV(a, b, 0.5), [0, -0.012, 0]), me, [[0.011, 0], [0.010, 0.012], [0, 0.014]], 12); }
     // knobs, the key among them
@@ -222,21 +248,21 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xd6dade), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f9499), mirror: K.metal(0x9fb0bf), enamel: K.lacquer(0x4a0f1c), turned: A.turned(), cream: K.dye(0xb29a70), piping: K.dye(0x4a0f1c), ivory: K.dye(0xd8cba6), dialc: K.dye(0xcfc3a0), ink: K.dye(0x15100c), glow: K.dye(0xffe2a8, 1.4), lens: K.lens() };
+    if (!set) set = { deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xd6dade), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f9499), mirror: K.metal(0x9fb0bf), enamel: K.lacquer(0x4a0f1c), turned: A.turned(), cream: K.dye(0xb29a70), shade: K.dye(0x5e4f36), piping: K.dye(0x4a0f1c), ivory: K.dye(0xd8cba6), dialc: K.dye(0xcfc3a0), ink: K.dye(0x15100c), glow: K.dye(0xffe2a8, 1.4), lens: K.lens() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null }); if (trim) slim.deep = slim.dark = trim; return slim;
   }
   let room = null;
   const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, dark: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.halcyon = {
     pit: (I) => cockpit(I, inside()), voice: "blown8", door: ["door_open", "car_door_soft"], plateY: 0.415, handles: true,
-    cabin: { tone: { struct: [0.92, 0.78, 0.54], door: [1.42, 1.22, 0.86], frame: [0.30, 0.10, 0.12], dash: [0.62, 0.50, 0.34], carpet: [0.40, 0.11, 0.14], belt: [1.30, 1.12, 0.80], head: [1.30, 1.14, 0.84], leather: [0.92, 0.78, 0.54], trim: [2.0, 2.0, 2.05], chrome: [2.4, 2.4, 2.5] }, seat: [1.46, 1.26, 0.90], insert: [1.46, 1.26, 0.90], seam: [0.46, 0.10, 0.14], badge: { tone: [0.6, 0.1, 0.14], sides: 16 }, radio: true, wheel: banjo, low: true },
+    cabin: { tone: { struct: [0.92, 0.78, 0.54], door: [1.42, 1.22, 0.86], frame: [0.30, 0.10, 0.12], dash: [0.62, 0.50, 0.34], carpet: [0.40, 0.11, 0.14], belt: [1.30, 1.12, 0.80], head: [1.30, 1.14, 0.84], leather: [0.92, 0.78, 0.54], trim: [2.0, 2.0, 2.05], chrome: [2.4, 2.4, 2.5] }, seat: [1.46, 1.26, 0.90], insert: [1.46, 1.26, 0.90], seam: [0.46, 0.10, 0.14], badge: { tone: [0.6, 0.1, 0.14], sides: 16 }, radio: true, wheel: banjo, low: true, clocks: 0.073 },
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.78; S.hoodLip = 0.60; S.trackHalf = 0.800; S.sillPaint = true; S.wipers = false; void b;
       S.hoodKeys = [[1.20, 0.888], [1.70, 0.848], [2.10, 0.762], [2.35, 0.640], [2.52, 0.512], [2.61, 0.412]]; S.beltKeys = [[0.10, 0.902], [-0.80, 0.900], [-1.30, 0.872], [-1.70, 0.805]]; S.deckKeys = [[-2.45, 0.505]];
       for (const d of S.doors) d.coach = true; S.holes = [GRILLE, { b0: 8, b1: 12, z0: -S.L / 2, z1: S.backGlassR }]; S.extraStations = phone ? [-2.50, -2.35, -1.45, -0.2, 0.9, 2.25, 2.40, 2.50] : [-2.58, -2.50, -2.40, -2.28, -2.05, -1.90, -1.75, -1.60, -1.44, -1.28, -0.94, -0.30, 0.0, 0.26, 0.66, 0.80, 0.96, 1.16, 1.40, 1.65, 1.90, 2.20, 2.29, 2.37, 2.44, 2.50, 2.55, 2.625];
     },
     dress: function (root, S, loft, M) {
-      const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); B.hang(root);
+      const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); A.bulkhead(B, S, sec, C.shade); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },
   };

@@ -222,7 +222,7 @@
       const C = mats(M.trim), B = new Bench(), sec = loft.section, rail = (z) => A.skinAt(S, sec, 1).at(z, 10.45)[1];
       // the tub shows: under a line that climbs from the front wheel to the tail, and all the roof
       const low = flow([[-2.36, 0.40], [-1.36, 0.30], [-0.90, 0.36], [-0.50, 0.33], [0.40, 0.26], [0.94, 0.20], [1.60, 0.12], [2.36, 0.05]]); A.twoTone(root, (x, y, z) => Math.max(low(z) - y, z < 0.80 && z > -1.95 && Math.abs(x) < 0.72 ? y - rail(z) : -1), C.carbon);
-      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } fin(B, S, sec, M, C); deck(B, S, sec, M, C); tail(B, S, sec, M, C); wing(B, S, sec, M, C); seams(B, S, sec, M, C); B.hang(root); root.add(flap(M, C));
+      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } fin(B, S, sec, M, C); deck(B, S, sec, M, C); tail(B, S, sec, M, C); wing(B, S, sec, M, C); seams(B, S, sec, M, C); A.bulkhead(B, S, sec, C.dark); B.hang(root); root.add(flap(M, C));
       const W = new Bench(), g = new THREE.Group(); g.name = "artiglio_well"; g.userData.engineBay = true; well(W, S, sec, C); W.hang(g); root.add(g); A.fix(root);
     },
   };

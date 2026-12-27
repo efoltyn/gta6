@@ -1445,7 +1445,7 @@
     const seats = Lay.seats, driver = seats[0];
     const RAKE = 0.42;
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
-    const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
+    const clY = dashTopY - clH * 0.1 - ((roomOf(styleKey) || {}).clocks || 0), clZ = fz - 0.04;      // (a car with clocks of its own says how far down its dash they sit)
     const dialsOut = ATLAS.dials.map(function (d) {
       // atlas u runs to the driver's RIGHT (-X): the left dial sits at +X
       return {
@@ -1665,11 +1665,13 @@
     // the cluster: a bezel, the atlas face, and a hood that shades it
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
-    A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
-    const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
-    hood.rotateX(Math.PI / 2);
-    hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
-    A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
+    if (!theme.clocks) {
+      A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
+      const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
+      hood.rotateX(Math.PI / 2);
+      hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
+      A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
+    }
     // outer round vents at the dash corners, two slot vents over the screen
     [1, -1].forEach(function (s) {
       const vx = s * cabW * 0.40, m = mtx(vx, dashTopY - 0.055, fz - 0.004, 0, Math.PI, 0);
@@ -1768,18 +1770,21 @@
 
     yield;
     // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
-    const glassGeo = quadsGeo([
-      atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
+    const lit = [
+      theme.clocks ? null : atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
       theme.radio ? null : atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),    // (an old car has a radio there, not a picture)
-    ].filter(Boolean));
-    if (sharedGeo) glassGeo._shared = true;
-    glassGeo._cbzFar = CABIN_FAR;
-    const glassM = new THREE.Mesh(glassGeo, screenMat());
-    glassM.name = "cabin_screens";
-    glassM.castShadow = false;
-    glassM.userData.noSeal = true;
-    glassM.userData.carScreen = 0.03;
-    root.add(glassM);
+    ].filter(Boolean);
+    if (lit.length) {
+      const glassGeo = quadsGeo(lit);
+      if (sharedGeo) glassGeo._shared = true;
+      glassGeo._cbzFar = CABIN_FAR;
+      const glassM = new THREE.Mesh(glassGeo, screenMat());
+      glassM.name = "cabin_screens";
+      glassM.castShadow = false;
+      glassM.userData.noSeal = true;
+      glassM.userData.carScreen = 0.03;
+      root.add(glassM);
+    }
 
     yield;
     // ---- THE WHEEL: a live group so it can turn ----------------------------

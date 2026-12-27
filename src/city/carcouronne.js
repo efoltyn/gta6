@@ -227,7 +227,7 @@
     dress: function (root, S, loft, M) {
       const C = mats(M.trim, M.glass), B = new Bench(), sec = loft.section, poly = LINE.map(([z, t]) => { const q = A.skinAt(S, sec, 1).at(z, t); return [q[2], q[1]]; }).reverse().concat([[1.02, 0.96], [3, 0.96], [3, -0.2], [0.99, -0.2]]), far = A.outside(poly);
       A.twoTone(root, (x, y, z) => (z > 1.0 ? -1 : far(z, y)), C.second);
-      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } spine(B, S, sec, M, C); deck(B, S, sec, M, C); tail(B, S, sec, M, C); seams(B, S, sec, M, C); B.hang(root); root.add(blade(S, sec, C));
+      nose(B, S, sec, M, C); for (const s of [1, -1]) { lamp(B, S, sec, M, C, s); side(B, S, sec, M, C, s); } spine(B, S, sec, M, C); deck(B, S, sec, M, C); tail(B, S, sec, M, C); seams(B, S, sec, M, C); A.bulkhead(B, S, sec, C.dark); B.hang(root); root.add(blade(S, sec, C));
       const W = new Bench(), g = new THREE.Group(); g.name = "couronne_well"; g.userData.engineBay = true; well(W, S, sec, C); W.hang(g); root.add(g);
     },
   };

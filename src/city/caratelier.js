@@ -169,7 +169,7 @@
   const pics = new Map();
   function picture(name, size, tile, draw, o) {
     let m = pics.get(name); if (m) return m; const c = document.createElement("canvas"); c.width = c.height = size; draw(c.getContext("2d"), size);
-    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; m = new THREE.MeshStandardMaterial(Object.assign({ map: t, color: 0xffffff, envMapIntensity: 1.0 }, o)); m.name = "hero-" + name; m._shared = true; m.userData.tile = tile; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); pics.set(name, m); return m;
+    const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; m = new THREE.MeshStandardMaterial(Object.assign({ map: t, color: 0xffffff, envMapIntensity: 1.0 }, o)); m.name = "hero-" + name; m._shared = true; if (tile) m.userData.tile = tile; if (CBZ.ENV) m.envMap = CBZ.ENV; else if (CBZ.pbrTwins) CBZ.pbrTwins.push(m); pics.set(name, m); return m;
   }
   // two over, two under
   const carbon = () => (thin ? K.lacquer(0x0e0f12) : picture("carbon", 64, 0.030, (g, n) => { const q = n / 8; for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) { const warp = ((x + y) & 3) < 2, G = warp ? g.createLinearGradient(x * q, 0, (x + 1) * q, 0) : g.createLinearGradient(0, y * q, 0, (y + 1) * q), a = warp ? ["#202226", "#34373d", "#1c1e22"] : ["#0b0c0e", "#16181b", "#090a0c"]; G.addColorStop(0, a[0]); G.addColorStop(0.5, a[1]); G.addColorStop(1, a[2]); g.fillStyle = G; g.fillRect(x * q, y * q, q, q); } }, { roughness: 0.20, metalness: 0.35 }));
@@ -186,5 +186,11 @@
     return g;
   }
 
-  CBZ.carAtelier = { through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
+  // the bulkhead under the foot of the windscreen: a skin has no inside, and past the dash one would see the road through the hood
+  function bulkhead(B, S, sec, mat) {
+    const z = S.zCowl + 0.030, p = sec(z).pts, top = [P.G0, P.G0b, P.G1, P.R1, P.R2, P.RC].map((i) => [p[i][0], p[i][1] - 0.006]), y0 = top[0][1] - 0.120;
+    for (const s of [1, -1]) for (let i = 0; i + 1 < top.length; i++) { const a = top[i], b = top[i + 1]; if (Math.abs(a[0] - b[0]) > 1e-4) B.quad(mat, V(s * a[0], a[1], z), V(s * b[0], b[1], z), V(s * b[0], y0, z), V(s * a[0], y0, z), [0, 0, -1]); }
+  }
+
+  CBZ.carAtelier = { bulkhead: bulkhead, through: through, line: line, panel: panel, grid: grid, rod: rod, rail: rail, skinAt: skinAt, tOf: tOf, end: end, mouth: mouth, lip: lip, foil: foil, quilt: quilt, twoTone: twoTone, arches: arches, outside: outside, carbon: carbon, turned: turned, fix: fix, picture: picture };
 })();
