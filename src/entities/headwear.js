@@ -2686,20 +2686,30 @@
 
   /* ---- HAIR UNDER THE HAT ---------------------------------------------- */
   const HAIR_CACHE = new WeakMap();
+  // (a grown person's cut is one shape at every size of head: it is pressed once, and sized; its strands keep the light they had)
   function compressHair(geo, cover, form, k, tails) {
     if (!geo || !cover) return geo;
+    const unit = geo._cbzSize;
     let byCover = HAIR_CACHE.get(geo);
     if (!byCover) HAIR_CACHE.set(geo, byCover = new Map());
     const ck = form + "|" + k.toFixed(4) + (tails ? "|t" : "");
     let perForm = byCover.get(cover);
     if (!perForm) byCover.set(cover, perForm = Object.create(null));
     if (perForm[ck]) return perForm[ck];
-    const H = Head(form);
-    const shell = cover.shell ? cover.shell(tails) : null, body = shell ? bodyMap(form) : null;
-    const out = geo.clone();
     // a hat holds the hair still: no follow morphs on the compressed copy
     // (character.js hairFollowSync then keeps every influence at 0)
-    out.morphAttributes = {}; out.morphTargetsRelative = false;
+    const out = new THREE.BufferGeometry(), pressed = unit ? compressHair(unit.geo, cover, form, 1, tails) : null;
+    for (const n in geo.attributes) out.setAttribute(n, n === "position" ? (pressed || geo).attributes.position.clone() : geo.attributes[n]);
+    out.setIndex(geo.index); out.userData = geo.userData;
+    const done = () => {
+      out.computeBoundingBox(); out.computeBoundingSphere(); out._shared = true;
+      const mid = geo._cbzMid && CBZ.human.hairMid ? CBZ.human.hairMid(out, geo._cbzMid.index) : null;
+      if (pressed) { out._cbzUnit = { geo: pressed, L: unit.L }; if (mid) mid._cbzUnit = { geo: pressed._cbzMid || pressed, L: unit.L }; }
+      return (perForm[ck] = out);
+    };
+    if (pressed) { out.attributes.position.applyMatrix4(unit.L); return done(); }
+    const H = Head(form);
+    const shell = cover.shell ? cover.shell(tails) : null, body = shell ? bodyMap(form) : null;
     const pos = out.attributes.position;
     const BL = 0.045;
     for (let i = 0; i < pos.count; i++) {
@@ -2721,17 +2731,15 @@
         // 1. the smooth squeeze under the band (the shape of hair under a hat)
         const R = H.hitDir(d);
         let room = cover.room ? cover.room(a, y) : HA_HAIR;
-        let allowed = R + room + (1 - w) * (1 - w) * 0.6;
-        if (r > allowed) {
+        let allowed = room + (1 - w) * (1 - w) * 0.6;
+        if (r > R + allowed && cover.room) {
           // pulled in along the ray the vertex drops: the room where it LANDS
           // may be tighter (a strap under a cap's opening), so take the smaller
-          if (cover.room) {
-            const y1 = HC[1] + d[1] * allowed;
-            const room1 = cover.room(a, y1);
-            if (room1 < room) { room = room1; allowed = R + room + (1 - w) * (1 - w) * 0.6; }
-          }
-          nr = Math.max(R + 0.001, allowed);
+          const room1 = cover.room(a, HC[1] + d[1] * (R + allowed));
+          if (room1 < room) { room = room1; allowed = room + (1 - w) * (1 - w) * 0.6; }
         }
+        // (what lay over it still does: hair is many layers, and none of them comes out of the hat)
+        if (r > R) nr = Math.max(R + 0.001, R + allowed * Math.tanh((r - R) / allowed));
       }
       if (shell) {
         // 2. the guarantee: whatever the band says, no hair beyond the hat's
@@ -2745,15 +2753,10 @@
       }
       if (nr !== r) pos.setXYZ(i, (HC[0] + d[0] * nr) * k, (HC[1] + d[1] * nr) * k, (HC[2] + d[2] * nr) * k);
     }
-    pos.needsUpdate = true;
-    out.computeVertexNormals();
-    out.computeBoundingBox(); out.computeBoundingSphere();
-    out._shared = true;
-    perForm[ck] = out;
-    return out;
+    return done();
   }
   /* character.js keeps each hair mesh's near/far pair in userData.hairLods
-     and its setHairLod swaps between them with the body's LOD. Under a hat
+     (the near one with its middle tier) and its wearHair swaps between them. Under a hat
      this REPLACES the pair with compressed versions (keeping the originals
      in hairLods0) and puts the right one on now; taking the hat off puts the
      originals back. */
@@ -2768,7 +2771,7 @@
   }
   // styles that hang or stand off the scalp: a durag goes over short hair
   // only (long hair is tied away under it), and hanging tails go behind them
-  const LONG_HAIR = { bob: 1, long: 1, pony: 1, bun: 1, pigtail: 1, locs: 1, afro: 1 };
+  const LONG_HAIR = { bob: 1, long: 1, straight: 1, waves: 1, curls: 1, pony: 1, ponylow: 1, bun: 1, lowbun: 1, pigtail: 1, locs: 1, braids: 1, afro: 1 };
   // hide / show a mesh for the hat without fighting the NPC detail LOD, which
   // re-shows its members unless they carry _cbzDetailSuppressed
   function hwHide(m, on) {
@@ -2802,7 +2805,7 @@
       if (!cover && !ud.hairLods0) continue;                 // never touched, nothing to undo
       // an afro stands through any crown: under a hat the base is the curly cut
       // (and a high ponytail stands where the crown is: under one it is tied at the nape)
-      const base = hairPair(m, cover && !cover.slice ? { afro: "curly", pony: "ponylow", bun: "ponylow" }[ud.hairStyle] : null);
+      const base = hairPair(m, cover && !cover.slice ? { afro: "curly", pony: "ponylow", bun: "lowbun" }[ud.hairStyle] : null);
       // Only the LOD on screen is compressed: character.js's setHairLod always
       // goes through headwear.setLod -> fitHair first, which fills the other
       // slot for real before it is ever shown (the hat's far geometry is not
@@ -2811,13 +2814,13 @@
       if (cover) {
         const cv = (geometry(act.kind, form, act.variant, far ? 1 : 0, act.beard) || {}).cover || cover;
         const g = compressHair(far ? base.far : base.near, cv, form, k, !longShown);
-        // (heads of one form differ in size alone: near, only the very same shape is shared; far, whatever fits)
-        if (CBZ.bodyKin) CBZ.bodyKin(g, "hair " + ud.hairStyle + (far ? " far" : ""), far ? undefined : 0.002);
+        // (far, whatever fits is drawn as one)
+        if (CBZ.bodyKin && far) CBZ.bodyKin(g, "hair " + ud.hairStyle + " far");
         pair = far ? { near: base.near, far: g } : { near: g, far: base.far };
       }
       if (ahead !== undefined) continue;
       ud.hairLods = pair;
-      m.geometry = far ? pair.far : pair.near;
+      m.geometry = far ? pair.far : (rig._hairMid && pair.near._cbzMid) || pair.near;
     }
     if (ahead !== undefined) return;
     const beard = S.beard || [];
@@ -2935,10 +2938,11 @@
     }
     return meshes;
   }
-  // the beard a rig wears (character.js skinSlots.beard: one merged mesh)
+  // the beard a rig wears, as a strap finds it: the closed shape of its cut on the form's mean jaw, whoever has it
   function beardOf(rig) {
-    const b = rig && rig.skinSlots && rig.skinSlots.beard;
-    return b && b[0] && b[0].geometry && b[0].geometry.attributes ? b[0].geometry : null;
+    const b = rig && rig.skinSlots && rig.skinSlots.beard, R = rig && rig.faceRest, G = CBZ.human && CBZ.human.geometry;
+    if (!(b && b[0] && b[0].geometry && b[0].geometry.attributes)) return null;
+    return R && R.beard && G && G.beard ? G.beard(R.beard, R.form, 1) : b[0].geometry;
   }
   function wear(rig, kind, opts) {
     if (!rig) return null;

@@ -467,7 +467,7 @@
     if (!CBZ.programTicket || !rig.head || !HU().geometry) return true;
     if (nearAsk === undefined) {
       const R = rig.faceRest, o = Object.create(rig.head);
-      o.geometry = HU().geometry.head(R.id, null, 0, (R.shade | 0) + 8 * (R.grown | 0)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
+      o.geometry = HU().geometry.head(R.id, null, 0, HU().headShade(R)); o.morphTargetInfluences = undefined; o.updateMorphTargets();
       nearAsk = CBZ.programTicket(o);
     }
     if (!CBZ.programLinked(nearAsk)) return false;

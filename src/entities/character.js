@@ -3081,8 +3081,9 @@
       if (!far) hairFollowMorph(g, k, yk ? yoke : null);
       const one = S >= 0.53 && !g.morphAttributes.position, M = unit._midIx ? hairMid(g, unit._midIx) : null;
       g.computeBoundingBox(); g.computeBoundingSphere(); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
-      // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit)
-      if (one) { const L = new THREE.Matrix4().makeScale(k, k, k); g._cbzUnit = { geo: unit, L }; if (M) M._cbzUnit = { geo: unit._cbzMid || hairMid(unit, unit._midIx), L }; }
+      // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit,
+      // and a hat presses it once, headwear.js _cbzSize)
+      if (S >= 0.53) { const L = new THREE.Matrix4().makeScale(k, k, k), mid = M && (unit._cbzMid || hairMid(unit, unit._midIx)); g._cbzSize = { geo: unit, L }; if (one) { g._cbzUnit = g._cbzSize; if (M) M._cbzUnit = { geo: mid, L }; } }
       return g;
     });
   }
@@ -12522,7 +12523,7 @@
     hairStyles: function () { return Object.keys(HAIR_STYLES).filter((k) => !HAIR_STYLES[k].under); },
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
-    hairTier: hairTier, hairMid: hairMid,
+    hairTier: hairTier, hairMid: hairMid, headShade: headShade,
     hairFollow: hairFollowSync,
     hairFollowSpec: HAIR_FOLLOW,
     // THE NECK HAS A RANGE: the limits (radians), an in-place clamp for
