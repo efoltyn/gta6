@@ -247,7 +247,9 @@ def weights(P):
     mix(W, N0, on * ss(-.075, .06, u)); mix(W, N1, ss(acc[1] - .06, acc[1] + .05, u) * on); mix(W, N2, ss(acc[2] - .055, acc[2] + .05, u) * on)
     # the head past the throat
     t = ((x - POLL[0]) * HX[0] + (y - POLL[1]) * HX[1]) / HL; v = ((x - POLL[0]) * HU[0] + (y - POLL[1]) * HU[1]) / HL
-    hd = onhead(x, y, -.20, .15); mix(W, HEAD_, hd)
+    # under the throat the skin is the upper neck's right up to the jaw: what the head carried of it swung out as a corner when he stretched
+    lowr = ss(-.20, -.42, v); tt = t - 1.9 * np.maximum(0, -v - .30); at = ss(.85, .87, y) * ss(.50, .52, x)
+    mix(W, N2, lowr * ss(-.50, -.08, tt) * at); hd = ss(-.20 + .17 * lowr, .15 - .01 * lowr, tt) * (y > .85) * (x > .50); mix(W, HEAD_, hd)
     lip = -.168 - .02 * np.clip((.9 - t) / .5, 0, 1); low = ss(.012, -.012, v - lip) * ss(.62, .80, t); back = ss(-.24, -.33, v) * ss(.16, .34, t) * (1 - ss(.62, .80, t))
     mix(W, JAW, np.maximum(low, back) * (hd > .5))
     # the hind leg: thigh from the hip, then down it
