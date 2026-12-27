@@ -9,7 +9,8 @@
    to the fight, an hp gauge.
 
    params: red, blue   how many a side (default 1 v 1)
-           rw, bw      what they hold: fists | knife | bat | a gun by name
+           rw, bw      what they hold: fists | knife | shank | machete | katana |
+                       hatchet | bat | baton | crowbar | a gun by name
                        (Pistol, AK-47, SMG, Rifle ...): a man with a gun fights
                        on the city's gun brain (systems/combat_iq.js), its gun
                        discipline and arms (systems/actorweapons.js) and shows
@@ -35,7 +36,7 @@
            bend        pitch:turn:side[:hips] rad: every trunk held there
            do          a list of  t:who:what  orders instead of the fighters:
                        what = a blow (jab cross hook upper body overhand elbow
-                       stab slash bat front round low knee ...), block, slip,
+                       stab slash bat front round low knee ...), guard, block, slip,
                        shot-<zone>, miss-<blow>, floor-<sore>[:back|face]
                        (put down, awake); who = r0, b0 ...
    probe:  blows thrown and landed, knockdowns, the longest foot skid. */
@@ -46,7 +47,7 @@ CBZ.lab.kit("fight", {
     "src/systems/grapple.js", "src/systems/verbs.js", "src/entities/verbposes.js", "src/entities/meleeposes.js", "src/systems/humancontact.js",
     "src/systems/verbs_strike.js", "src/systems/wrestle.js", "src/entities/riflefight.js", "src/entities/bladefight.js", "src/systems/melee.js",
     "src/systems/bodyfall.js", "src/systems/reactions.js", "src/systems/wounds.js", "src/systems/gore.js", "src/systems/combat_iq.js", "src/systems/actorweapons.js", "src/systems/gunhands.js", "src/systems/aitactics.js", "src/systems/gunfx.js", "src/entities/soldier.js",
-    "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js"],
+    "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/entities/carry.js"],
   symbols: ["human", "animChar", "cityOutfitCatalog", "cityApplyClothes", "verbs", "melee", "bodyParts"],
   params: { red: 1, blue: 1 },
   duration: 8,
@@ -60,7 +61,8 @@ CBZ.lab.kit("fight", {
     };
     const SKIN = [0xf3d2bd, 0xe8b996, 0xd4a07a, 0xb98262, 0x9a6648, 0x7a4c34, 0x5c3826, 0x3e271b];
     const HAIR = [0x1a1410, 0x3a2418, 0x0e0c0a, 0x2b2018], GREY = 0x8a8a8a;
-    const WEAPON = { knife: { kind: "knife", blade: true, mass: 0.3 }, bat: { kind: "bat", mass: 1 } };
+    const WEAPON = { knife: { kind: "knife", blade: true, mass: 0.3 }, shank: { kind: "shank", blade: true, mass: 0.1 }, machete: { kind: "machete", blade: true, sever: true, mass: 0.6 },
+      katana: { kind: "katana", blade: true, sever: true, mass: 1.1 }, hatchet: { kind: "hatchet", blade: true, sever: true, mass: 0.8 }, bat: { kind: "bat", mass: 1 }, baton: { kind: "baton", mass: 0.6 }, crowbar: { kind: "crowbar", mass: 1.6 } };
     const V = CBZ.verbs, IQ = CBZ.combatIQ, rnd = CBZ.lab.rand;
     const MAP = { street: "-5.2:-1.6:0.45:3.6:0.95/-1.6:-3.6:1.9:4.4:1.35/-4.6:4.4:1.3:1.3:2.4/5.4:1.8:0.45:3.6:0.95/1.9:3.8:1.9:4.4:1.35/5.0:-4.0:1.3:1.3:2.4/0.2:0.2:0.45:2.6:0.95",
       yard: "-4:-1.5:2.6:0.45:0.95/-3.4:2.6:1.5:1.5:2.4/3.6:-2.8:1.5:1.5:2.4/4.2:1.8:2.6:0.45:0.95" };
@@ -94,7 +96,7 @@ CBZ.lab.kit("fight", {
         const w = P[k + "w"] && P[k + "w"] !== "fists" ? P[k + "w"] : null;
         a.weaponSpec = w ? WEAPON[w] || null : null;
         a.gun = !!w && !a.weaponSpec;
-        if (w) { a.armed = true; a.weapon = w === "knife" ? "Knife" : w === "bat" ? "Bat" : w; CBZ.syncActorWeapon(a); }
+        if (w) { a.armed = true; a.weapon = a.weaponSpec ? w[0].toUpperCase() + w.slice(1) : w; CBZ.syncActorWeapon(a); }
         if (a.gun) {
           a._roleSeedX = i * 13.7 + si * 101; a._roleSeedZ = CBZ.lab.seed * 3.1 + i; a.state = "fight"; a.attackCD = rnd() * 0.5;
           if (P[k + "t"]) { a.swat = P[k + "t"] === "swat"; a.kind = P[k + "t"]; }
@@ -295,7 +297,7 @@ CBZ.lab.kit("fight", {
         if (what === "block") return V.block(m, +arg || 1);
         if (what === "slip" || what === "duck" || what === "pull") return V.slip(m, +arg || 1, what);
         if (what === "cover") return V.cover ? V.cover(m, +arg || 1) : V.block(m, +arg || 1, true);
-        if (what === "guard") return V.guard ? V.guard(m, e) : 0;
+        if (what === "guard") { if (m.weaponSpec) V.armed(m.char, m.weaponSpec); return V.guard(m, arg !== "off"); }
         if (what === "cond") { const c = V.condition(m); c.wind = +arg; c.gst = 0.5 * arg; return 0; }
         if (q[0] === "shot") {
           // shot-<head|chest|gut|armL|armR|legL|legR>[:calibre], from the other man
