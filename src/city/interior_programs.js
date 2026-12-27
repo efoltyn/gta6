@@ -1611,7 +1611,8 @@
     since: function (m) { const out = []; for (let i = 0; i < UNIT_DOORS.length; i++) if (UNIT_DOORS[i]._seq > m) out.push(UNIT_DOORS[i]); return out; },
     drop: function (items) { for (let i = 0; i < items.length; i++) unitDrop(items[i]); },
   });
-  if (CBZ.onBuildingDown) CBZ.onBuildingDown(function (lot, b, realB) {
+  // (this file is read before city/buildings.js, which takes up whoever waits here)
+  (CBZ.onBuildingDown || function (fn) { (CBZ._downWaiting = CBZ._downWaiting || []).push(fn); })(function (lot, b, realB) {
     for (let i = UNIT_DOORS.length - 1; i >= 0; i--) {
       const d = UNIT_DOORS[i];
       if (!d) continue;

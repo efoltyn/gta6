@@ -777,6 +777,7 @@
   CBZ.markBuildingDown = markBuildingDown;
   CBZ.clearBuildingDown = clearBuildingDown;
   CBZ.onBuildingDown = onBuildingDown;
+  (CBZ._downWaiting || []).forEach(onBuildingDown); CBZ._downWaiting = null;      // (city/interior_programs.js is read first)
 
   // ---- WORLD-SPACE POOL TEARDOWN / RESTORE FOR DEMOLISHED BUILDINGS ---------
   // Every window frame/sill/mullion/lintel (`facade-trim` in glassPools),
