@@ -41,7 +41,8 @@
       z = clamp(z, D.b, D.a); const u = (D.a - z) / D.n0, t = (z - D.b) / D.n1, e = (u < 1 ? Math.sqrt(Math.max(0, 1 - (1 - u) * (1 - u))) : 1) * (t < 1 ? Math.pow(clamp(t, 0, 1), 0.62) * (1.28 - 0.28 * t) * Math.min(1, 1) : 1), c = u < 1 ? D.tip : D.end, w = D.w(z), yc = D.c(z), yl = D.l(z), ym = lerp(yl, yc, 0.54); let x, y;
       if (v > 0.24 && v < 0.76) { const a = Math.PI * (1 - (v - 0.24) / 0.52), k = Math.cos(a); x = D.x(z) + Math.sign(k) * Math.pow(Math.abs(k), 0.92) * w; y = ym + (yc - ym) * Math.pow(Math.max(0, Math.sin(a)), 0.92); }
       else { const o = v >= 0.5 ? 1 : -1, k = o > 0 ? (v - 0.76) / 0.24 : (0.24 - v) / 0.24; x = D.x(z) + o * w * (1 - 0.16 * k * k); y = lerp(ym, yl, k); }
-      return V(s * lerp(c[0], x, Math.min(1, e)), lerp(c[1], y, Math.min(1, e)), z);
+      x = lerp(c[0], x, Math.min(1, e)); if (z > -1.25 && z < 0.56) x = Math.max(x, 0.704);      // (beside the room it ends in the skin: who sits there does not see the wing from behind)
+      return V(s * x, lerp(c[1], y, Math.min(1, e)), z);
     };
     const mid = (z) => { const q = at(z, 0), r = at(z, 1), c = at(z, 0.5); return V((q[0] + r[0]) / 2, lerp(c[1], (q[1] + r[1]) / 2, 0.55), z); };
     const out = (z, v) => { const e = 0.004, z0 = clamp(z, D.b + 0.006, D.a - 0.004), a = at(z0 - e, v), b = at(z0 + e, v), v0 = clamp(v, 0.01, 0.99), c = at(z0, v0 - 0.01), d = at(z0, v0 + 0.01), n = unit(cross(sub(b, a), sub(d, c))); return dot(n, sub(at(z0, v), add(mid(z0), [0, 0, z > D.a - 0.05 ? -0.05 : 0]))) < 0 ? [-n[0], -n[1], -n[2]] : n; };
@@ -251,7 +252,7 @@
     wheel: WHEEL, motor: MOTOR, pit: (I) => cockpit(I, inside()), voice: "blown8", door: ["door_open", "car_door_soft"], plateY: 0.415, handles: true,
     // cream hide in fat rolls corded with claret, turned steel before them, oxblood wool below
     cabin: { chair: "lounge", short: 0.50, fill: "pleat", hide: [0xd8c294, "hide"], insert: [0xdecb9f, "hide"], back: [0xc9b283, "hide"], thread: [0x7a2230, "thread"], pipe: [0x5a1420, "hide"], top: [0xcdb584, "hide"], low: [0xc6ae7e, "hide"], band: [0xb9bdc1, "metal"], bandH: 0.130,
-      gauge: "own", clocks: [["speed", 0.064, -0.131, 0.046], ["tach", -0.064, -0.131, 0.046]], face: [0xe3d6b2, "strip"], vent: "none", mid: "bare", con: "tunnel", gate: true, wheel: banjo, rim: [0xe8dbb6, "gloss"], door: [0xd2bb8c, "hide"], doorTop: [0x5a1420, "hide"], doorMid: [0xdecb9f, "hide"],
+      gauge: "own", clocks: [["speed", 0.064, -0.131, 0.046], ["tach", -0.064, -0.131, 0.046]], face: [0xe3d6b2, "strip"], vent: "none", mid: "bare", con: "tunnel", gate: true, panel: [0x4e151e, "cloth"], wheel: banjo, rim: [0xe8dbb6, "gloss"], door: [0xd2bb8c, "hide"], doorTop: [0x5a1420, "hide"], doorMid: [0xdecb9f, "hide"],
       carpet: [0x4e151e, "cloth"], head: [0xd6c49c, "cloth"], belt: [0xcdb98e, "cloth"], metal: [0xd6dade, "metal"], badge: { sides: 16, tone: [0x5a1420, "gloss"] } },
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.78; S.hoodLip = 0.60; S.trackHalf = 0.800; S.sillPaint = true; S.wipers = false; void b;

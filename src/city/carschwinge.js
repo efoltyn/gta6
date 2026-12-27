@@ -284,7 +284,7 @@
   let set = null, slim = null;
   function mats(trim) {
     if (!set) set = {
-      deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), hide: K.matte(0x15100d), strap: K.matte(0x34180a), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f959a), cut: K.metal(0xe6eef5),
+      deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), hide: K.dye(0x26201d), strap: K.matte(0x34180a), bright: K.metal(0xd2d7dc), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f959a), cut: K.metal(0xe6eef5),
       pipe: K.metal(0xb9bcc0), pipeHot: K.metal(0x8d8274), brass: K.metal(0xb08a42), red: K.lacquer(0x9c0f0d), amber: K.lacquer(0xc05a08), navy: K.lacquer(0x0c1a38), wood: K.lacquer(0x7a3c14),
       dial: K.dye(0x050506), ink: K.dye(0xf2efe4), redInk: K.dye(0xc01810), belt: K.dye(0x4a4438), lens: K.lens(), glint: K.glint(),
     };

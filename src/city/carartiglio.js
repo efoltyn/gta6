@@ -197,7 +197,7 @@
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null, glint: null }); if (trim) slim.deep = slim.rib = slim.dark = trim; return slim;
   }
   let room = null;
-  const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, rib: ink, dark: ink, off: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
+  const inside = () => { if (!phone) return room || (room = Object.assign({}, mats(), { carbon: A.carbon(true) })); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, rib: ink, dark: ink, off: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.artiglio = {
     wheel: WHEEL, motor: MOTOR, pit: function (I) { return cockpit(I, inside()); },
     well: "artiglio_well", voice: "talon", plateY: 0.300, caliper: 0xe0a400,

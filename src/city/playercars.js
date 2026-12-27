@@ -807,7 +807,10 @@
   function cabinHook(sh) {
     sh.uniforms.cabDay = CAB_DAY; sh.uniforms.cabNight = CAB_NIGHT;
     sh.vertexShader = "varying vec2 vCab;\nvarying vec3 vCabP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvCab = uv; vCabP = position;");
-    sh.fragmentShader = "varying vec2 vCab;\nvarying vec3 vCabP;\nuniform float cabDay;\nuniform float cabNight;\n" + sh.fragmentShader
+    sh.fragmentShader = "varying vec2 vCab;\nvarying vec3 vCabP;\nuniform float cabDay;\nuniform float cabNight;\n" + `
+// a cloth or a seam laid flat on what it covers: along the car and up on a door, across and up elsewhere
+vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x ) > 0.75 * length( n ) ? vCabP.zy : vec2( vCabP.x, vCabP.y - vCabP.z ); }
+` + sh.fragmentShader
       .replace("#include <color_fragment>", `
 	vec3 cabA = vec3( 0.05 );
 	#ifdef USE_COLOR
@@ -821,8 +824,7 @@
 		cabS = vec3( 0.026, 0.26, 0.35 );
 		if ( cabK == 12.0 ) {
 			// sewn in diamonds, straight across a seat or a door: each a small pillow, light above and dark below, and a thread in the furrow
-			vec3 cabGn = cross( dFdx( cabQ ), dFdy( cabQ ) );
-			vec2 cabD = abs( cabGn.x ) > 0.75 * length( cabGn ) ? cabQ.zy : vec2( cabQ.x, cabQ.y - cabQ.z ), cabF2 = fract( vec2( cabD.x + cabD.y, cabD.x - cabD.y ) / 0.072 ) - 0.5;
+			vec2 cabD = cabFlat(), cabF2 = fract( vec2( cabD.x + cabD.y, cabD.x - cabD.y ) / 0.072 ) - 0.5;
 			vec2 cabL = ( 0.5 - abs( cabF2 ) ) * 0.051; float cabM = min( cabL.x, cabL.y ), cabWd = 1.0 - smoothstep( 0.004, 0.016, cabPx );
 			cabA *= 1.0 + cabWd * ( 0.30 * ( cabF2.x - cabF2.y ) + 0.10 - 0.62 * ( 1.0 - smoothstep( 0.0008, 0.0085, cabM ) ) );
 			cabA = mix( cabA, cabA * 2.6 + 0.05 * cabO, cabFine * ( 1.0 - smoothstep( 0.0006, 0.0011, cabM ) ) * step( 0.3, fract( ( cabD.x + 2.0 * cabD.y ) * 170.0 ) ) );
@@ -846,7 +848,7 @@
 	} else if ( cabK == 10.0 ) {
 		// a tartan: warp and weft, each its ground, a paler band, a thread of cream, a thread of red
 		cabS = vec3( 0.0, 0.05, 0.0 );
-		vec2 cabT = abs( fract( vec2( cabQ.x, cabQ.y - cabQ.z ) / 0.104 ) - 0.5 ) * 0.208;
+		vec2 cabT = abs( fract( cabFlat() / 0.104 ) - 0.5 ) * 0.208;
 		vec2 cabE = vec2( max( cabPx, 0.0006 ) ), cabBand = smoothstep( 0.052 - cabE, 0.052 + cabE, cabT ), cabCream = 1.0 - smoothstep( 0.0055 - cabE, 0.0055 + cabE, abs( cabT - 0.030 ) ), cabRed = smoothstep( 0.0965 - cabE, 0.0965 + cabE, cabT );
 		vec3 cabG0 = cabA * ( 1.0 + 0.55 * ( cabBand.x + cabBand.y ) );
 		cabA = mix( cabG0, vec3( 0.46, 0.44, 0.38 ) * cabO, 0.5 * ( cabCream.x + cabCream.y ) );
@@ -914,6 +916,7 @@
        carpet head belt metal badge
        shelf   how high over the cushion the floor behind the seats lies (else a shelf at the belt)   harness  straps of a racing car
        short   seats without heads, so high   gate  the car's file brings the lever and what lies round it
+       panel   the top of the console, if not as the band   conTop  how high over the cushion it runs
        spine   gullwing doors take the roof along: a strip so wide is what stays, and no post, no visor, no belt on it
      Whatever a row leaves out comes from DEFAULT. */
   const DEFAULT = {
@@ -1378,7 +1381,7 @@
     if (shell && A.q) for (const e of [1, -1]) A.pillow(0.075, 0.034, 0.02, 0.7, stuff(0x0b0b0c), at(e * w * 0.17, bh * 0.93, D + 0.004, 0, 0, e * 0.35), 10, 4);     // where a harness goes through
     if (R.harness) {   // four straps to a turning lock
       const at2 = (t) => { let i = 1; while (i < bk.length - 1 && bk[i][0] < t) i++; const a = bk[i - 1], b = bk[i], k = (t - a[0]) / (b[0] - a[0]); return D + a[1] + (b[1] - a[1]) * k; }, T = A.pick([0.93, 0.5, 0.16], [0.93, 0.66, 0.4, 0.15], [0.93, 0.78, 0.6, 0.42, 0.26, 0.14]);
-      for (const e of [1, -1]) { A.strap(T.map((t) => [e * w * (0.075 + 0.095 * (t - 0.14) / 0.79), bh * t, at2(t) + 0.007]), 0.042, R.harness, { M: bf, side: [1, 0, 0] }); A.strap([[s.x + e * w * 0.04, cy + 0.048, s.z - 0.112], [s.x + e * w * 0.20, cy + 0.032, s.z - 0.104], [s.x + e * w * 0.33, cy + 0.050, s.z - 0.106], [s.x + e * w * 0.42, cy + 0.078, s.z - 0.112], [s.x + e * w * 0.50, cy + 0.040, s.z - 0.122]], 0.042, R.harness, { side: [0, 0, 1] }); }
+      for (const e of [1, -1]) { A.strap(T.map((t) => [e * w * (0.075 + 0.095 * (t - 0.14) / 0.79), bh * t, at2(t) + 0.007]), 0.042, R.harness, { M: bf, side: [1, 0, 0] }); A.strap([[s.x + e * w * 0.04, cy + 0.048, s.z - 0.112], [s.x + e * w * 0.20, cy + 0.032, s.z - 0.104], [s.x + e * w * 0.33, cy + 0.050, s.z - 0.106], [s.x + e * w * 0.42, cy + 0.078, s.z - 0.112], [s.x + e * w * 0.50, cy + 0.036, s.z - 0.120], [s.x + e * w * 0.515, cy - 0.085, s.z - 0.135]], 0.042, R.harness, { side: [0, 0, 1] }); }
       if (A.q) A.tube([[0, bh * 0.13, at2(0.13) + 0.004], [0, bh * 0.13, at2(0.13) + 0.024]], 0.028, R.metal, { M: bf, n: A.pick(6, 8, 14), side: [1, 0, 0] });
     }
     // what it stands on
@@ -1411,7 +1414,7 @@
     const lean = leanOf(room, bh), M4 = mtx(0, cy, z - 0.22, lean.r * 0.8, 0, 0), bk = cut(A.pick([[-0.06, 0.045, 1], [0.45, 0.064, 1], [0.92, 0.044, 1], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.18, 0.064, 1], [0.55, 0.062, 1], [0.86, 0.052, 1], [0.97, 0.034, 0], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.12, 0.062, 1], [0.35, 0.068, 1], [0.6, 0.060, 1], [0.82, 0.053, 1], [0.92, 0.046, 0], [0.98, 0.028, 0], [1.0, 0.0, 0]]), 0.12, 0.78, A.pick(3, 4, 6)).concat([[0.985, -0.045 * lean.k, 0], [0.9, -0.065 * lean.k, 0], [-0.06, -0.07 * lean.k, 0]]);
     A.grid(nc, bk.length - 1, (i, j) => { const c = cols[i], q = bk[j], fr = q[1] > 0; return [c[0], q[0] * bh, q[1] + (fr ? c[1] * (q[2] ? 1.1 : 0.4) - (q[3] && c[3] !== "h" ? 0.007 : 0) : 0), fr ? (q[3] && c[3] !== "h" ? 0.45 : c[2]) : 0.7]; }, (i, j) => (j >= bk.length - 3 ? R.back : bk[j + 1][2] ? M[cols[i][3]] : R.hide), { M: M4, mid: () => [xc, bh * 0.4, -0.02] });
     for (const e of [X0, X1]) A.put(boxGeo(0.006, bh, 0.10), R.hide, M4.clone().multiply(mtx(e + (e < xc ? 0.004 : -0.004), bh * 0.46, 0)), 0.8);
-    for (const s of rs) { if (R.short) break; const mid = s.side === 0; A.pillow(Math.min(0.26, s.w * 0.5), mid ? 0.10 : 0.155, 0.09, 0.52, R.hide, M4.clone().multiply(mtx(s.x, bh + (mid ? 0.055 : 0.11), -0.006, 0.08))); if (A.q && !mid) for (const e of [-0.05, 0.05]) A.tube([[s.x + e, bh - 0.02, -0.02], [s.x + e, bh + 0.07, -0.014]], 0.0055, R.metal, { M: M4, n: 5, cap: null }); }
+    for (const s of rs) { if (R.short) break; const mid = s.side === 0; A.pillow(Math.min(0.26, s.w * 0.5), mid ? 0.10 : 0.155, 0.09, 0.52, R.hide, M4.clone().multiply(mtx(s.x, bh + (mid ? 0.075 : 0.11), -0.006, 0.08))); if (A.q) for (const e of [-0.05, 0.05]) A.tube([[s.x + e, bh - 0.02, -0.02], [s.x + e, bh + (mid ? 0.05 : 0.07), -0.014]], 0.0055, R.metal, { M: M4, n: 5, cap: null }); }
     if (rs.length === 3 && A.q > 1) { const c = rs.find((s) => s.side === 0); A.pillow(0.19, 0.30, 0.05, 0.3, R.hide, M4.clone().multiply(mtx(c.x, bh * 0.52, 0.055))); A.put(boxGeo(0.05, 0.006, 0.006), R.metal, M4.clone().multiply(mtx(c.x, bh * 0.52 + 0.142, 0.082))); }
   }
   // ---- THE DASH. One surface from the glass to the knees, its ends swept into the doors.
@@ -1443,7 +1446,7 @@
   function console_(A, R, F) {
     const con = R.con, floorY = F.floorY, T = F.dashTopY, fz = F.fz, w = F.conW, top = F.conTop, z1 = F.driver.z - 0.30, sh = F.driver.z + 0.13, high = con === "bridge", yT = T - 0.075 - F.bandH - (R.mid === "stack" && !R.own ? 0.150 : 0);
     const path = con === "tray" ? [[0, top - 0.005, fz + 0.06], [0, top, fz - 0.06], [0, top, sh], [0, top + 0.004, z1]] : A.pick([[0, yT, fz + 0.022], [0, top + (yT - top) * 0.3, fz - 0.03], [0, top, fz - 0.14], [0, top, z1]], [[0, yT, fz + 0.022], [0, lerpN(top, yT, 0.55), fz + 0.004], [0, lerpN(top, yT, 0.18), fz - 0.055], [0, top + 0.004, fz - 0.15], [0, top, sh - 0.06], [0, top, z1]], [[0, yT, fz + 0.022], [0, lerpN(top, yT, 0.72), fz + 0.014], [0, lerpN(top, yT, 0.42), fz - 0.008], [0, lerpN(top, yT, 0.16), fz - 0.052], [0, top + 0.010, fz - 0.115], [0, top, fz - 0.19], [0, top, sh - 0.06], [0, top, z1]]);
-    const n = path.length, deep = (j) => (con !== "tray" && j < n - A.pick(2, 3, 4) ? 0.10 : path[j][1] - floorY), wd = (j) => w * (high && j < n - 2 ? 1.18 : 1), side = R.low, panel = con === "tray" ? stuff(0x17181a, GLOSS) : R.band.k === METAL && !high ? stuff(0x18191b, GLOSS) : R.band;
+    const n = path.length, deep = (j) => (con !== "tray" && j < n - A.pick(2, 3, 4) ? 0.10 : path[j][1] - floorY), wd = (j) => w * (high && j < n - 2 ? 1.18 : 1), side = R.low, panel = R.panel ? R.panel : con === "tray" ? stuff(0x17181a, GLOSS) : R.band.k === METAL && !high ? stuff(0x18191b, GLOSS) : R.band;
     A.sweep(path, function (j) { const h = deep(j), a = wd(j) / 2; return A.pick([[-a, -h], [-a, 0], [a, 0], [a, -h]], [[-a, -h], [-a, -0.016], [-a + 0.012, 0], [-a * 0.70, 0.002], [a * 0.70, 0.002], [a - 0.012, 0], [a, -0.016], [a, -h]], [[-a, -h], [-a, -0.018], [-a + 0.005, -0.005], [-a + 0.018, 0.001], [-a * 0.70, 0.002], [-a * 0.68, -0.002], [a * 0.68, -0.002], [a * 0.70, 0.002], [a - 0.018, 0.001], [a - 0.005, -0.005], [a, -0.018], [a, -h]]); },
       A.pick((i) => (i === 1 ? panel : side), (i) => (i === 3 ? panel : side), (i) => (i === 5 ? panel : i === 4 || i === 6 ? R.metal : side)), { side: [-1, 0, 0], cap: side });
     if (!A.q) return;
@@ -1667,13 +1670,15 @@
        z ring   the wall ahead of the feet, behind the tyre: its outline from the sill up over the hood, half of it
        pan      [z, x]: how far out the floor runs, to the sill
        z0 back  the same at the back edge of the doors: [x, y] from the sill to the belt
+       edge     [z, x, y]: the foot of the glass, from the back wall to the back edge of the doors
        arch     [x, y, z]: the rear wheel's house, how far in, how high, how far forward, where it stands in the room */
   function hullOf(S, sec, spans, zR) {
     const P = CBZ.carBody.P, r = (v) => Math.round(v * 1e3) / 1e3, J = (S.jamb || 0.09) - 0.012; if (!spans.length) return null;
     const z0 = Math.min.apply(null, spans.map((s) => s[0])), z1 = Math.max.apply(null, spans.map((s) => s[1])), z = Math.max(z1 + 0.004, Math.min(S.zCowl + 0.03, S.axles[0] - S.wheelR - (S.archGap || 0.05) - 0.012)), p = sec(z).pts, q = sec(z0).pts, ring = [], back = [], pan = [];
     for (let i = P.R; i <= P.RC; i++) ring.push([r(Math.max(0, p[i][0] - (i < P.R1 ? 0.03 : 0))), r(p[i][1] - (i < P.G0 ? 0 : 0.014))]); for (let i = P.R; i <= P.G0; i++) back.push([r(q[i][0] - J), r(q[i][1] - (i < P.G0 ? 0 : 0.012))]);
     for (let i = 0; i < 5; i++) { const t = lerpN(z0, z, i / 4); pan.push([r(t), r(sec(t).pts[P.R][0] - J)]); }
-    const R = S.wheelR + (S.archGap || 0.05), H = { z: r(z), ring: ring, z0: r(z0), back: back, pan: pan, arch: [r(S.trackHalf - S.wheelW / 2 - 0.062), r(S.wheelR + R + 0.022), r(S.axles[1] + R + 0.012)] };
+    const edge = []; for (let i = 0; i < 5; i++) { const t = lerpN(zR, z0, i / 4), g = sec(t).pts[P.G0]; edge.push([r(t), r(g[0] - 0.010), r(g[1] - 0.030)]); }
+    const R = S.wheelR + (S.archGap || 0.05), H = { z: r(z), ring: ring, z0: r(z0), back: back, pan: pan, edge: edge, arch: [r(S.trackHalf - S.wheelW / 2 - 0.062), r(S.wheelR + R + 0.022), r(S.axles[1] + R + 0.012)] };
     if (!(H.arch[2] > zR + 0.08)) H.arch = null; return H;
   }
   // where the dials are and which cell shows them, from the room's own numbers alone (the needles stand on them)
@@ -1748,10 +1753,12 @@
     const spans = (o.doorSpans || []).slice().sort((a, b) => a[0] - b[0]);
     for (const s of [1, -1]) {
       const segs = []; let z = zR + 0.02; for (const d of spans) { if (d[0] - z > 0.04) segs.push([z, d[0]]); z = Math.max(z, d[1]); } if (zF - 0.02 - z > 0.04) segs.push([z, zF - 0.02]);
-      // (where the wheel's house comes into the room the wall stands before it, up to its top: a ledge to lay an arm on)
+      /* (where the wheel's house comes into the room the wall stands before it, up to its top: a ledge to lay an arm on. The tyre
+         goes before the hip: a seat wider than the room between the wheels disappears into the wall) */
       for (const g of segs) {
-        const ar = o.hull && o.hull.arch, xw = halfW - 0.055, xa = ar && g[0] < ar[2] - 0.04 ? Math.min(xw, Math.max(ar[0], ...seats.filter((t) => t.side === s && t.z + 0.27 > g[0] && t.z - 0.38 < g[1]).map((t) => Math.abs(t.x) + t.w / 2 + 0.012))) : xw;
-        cardOf(A, R, s, g[0], g[1], floorY, beltY - 0.012, xa < xw - 0.015 ? (z, y) => (y < ar[1] ? xa : xw) : () => xw, { bare: g[1] - g[0] < 0.5, rest: xa < xw - 0.015 ? 0.010 : 0.046, a0: 0.12, a1: 0.7, row: 1 });
+        const ar = o.hull && o.hull.arch, xw = halfW - 0.055, xa = ar && g[0] < ar[2] - 0.04 ? Math.min(xw, ar[0] + 0.040, Math.max(ar[0], ...seats.filter((t) => t.side === s && t.z + 0.27 > g[0] && t.z - 0.38 < g[1]).map((t) => Math.abs(t.x) + t.w / 2 + 0.012))) : xw, in_ = xa < xw - 0.015, zf = in_ ? Math.min(g[1], ar[2]) : 0, yt = beltY - 0.012;
+        cardOf(A, R, s, g[0], g[1], floorY, yt, in_ ? (z, y) => (y < ar[1] ? lerpN(xw, xa, Math.max(0, Math.min(1, (zf - z) / 0.04))) : xw) : () => xw, { bare: g[1] - g[0] < 0.5, rest: in_ ? 0.010 : 0.046, a0: 0.12, a1: 0.7, row: 1 });
+        if (o.hull && g[0] < o.hull.z0) { const E = o.hull.edge; A.grid(1, E.length - 1, (i, j) => { const e = E[j]; return [s * (i ? Math.max(xw - 0.024, e[1]) : xw - 0.024), i ? Math.min(yt - 0.004, e[2]) : yt, Math.max(g[0], Math.min(g[1], e[0])), i ? 0.6 : 1]; }, R.doorTop, { face: [0, 1, 0] }); }      // from the top of it out to the skin
       }
       if (q) for (const d of spans) A.box(0.060, 0.010, d[1] - d[0] - 0.05, s * (halfW - 0.085), floorY + 0.008, (d[0] + d[1]) / 2, R.metal);       // the sill one steps over
       // the post a door shuts on, and its rubber: without it daylight stood in the gap
@@ -1792,7 +1799,7 @@
     for (const s of seats) {
       const RR = s.row && R.rearVinyl ? Object.assign({}, R, { hide: R.rearVinyl, insert: R.rearVinyl, fill: "plain" }) : s.row && R.chair === "shell" ? Object.assign({}, R, { chair: "sport" }) : R;
       if (s.bench) { if (!done[s.row]) { done[s.row] = true; bench(s.row ? B1 : A, seats.filter((t) => t.row === s.row), RR, backOf, behind(s)); yield; } } else { chair(s.row ? B1 : A, s, RR, { bh: backOf(s), room: behind(s) }); if (q) yield; }
-      if (s.side && roofed && !R.spine) {
+      if (s.side && roofed && !R.spine && !R.harness) {
         const e = s.side, bx = s.x - e * s.w * 0.52, cy = s.cushionY;
         if (s.row === 0) {      // it hangs down the post, as it does when nobody sits there (no post: out of the wall at his shoulder)
           const on = bPost != null && Math.abs(bPost - (s.z - 0.31)) < 0.34, k = on ? 0.56 : 0.05, z = on ? bPost + 0.058 : s.z - 0.31, lx = lerpN(halfW - 0.095, roofW / 2 - 0.066, k) - (on ? 0.012 : 0.03), ly = beltY + gh * k;
@@ -1802,8 +1809,16 @@
         if (lap) { A.pillow(0.030, 0.075, 0.022, 0.35, stuff(0x1b1c1e), mtx(bx, cy + 0.010, s.z - 0.13, 0.15, 0, e * 0.10), 8, 4); A.box(0.018, 0.010, 0.012, bx, cy + 0.050, s.z - 0.127, RED); }
       }
     }
-    // behind the last row: a shelf with two loudspeakers in it (a saloon); a tailgate car has its cargo floor
-    { const last = seats[seats.length - 1].z - 0.31, d = last - (zR + 0.09), sy = R.shelf != null ? cushionY + R.shelf : beltY - 0.045; if (d > 0.12) { A.grid(2, 2, (i, j) => [(i - 1) * cabW * 0.43, sy + (j === 1 ? 0.006 : 0), lerpN(zR + 0.09, last, j / 2)], o.openRear ? R.carpet : R.doorTop, { face: [0, 1, 0] }); if (q && !o.openRear && R.shelf == null) for (const e of [1, -1]) { const M = mtx(e * cabW * 0.26, sy + 0.009, (zR + 0.09 + last) / 2, -Math.PI / 2, 0, 0), r = Math.min(0.075, d * 0.34); A.ring(r, 0.005, R.metal, M); A.disc(r, r, stuff(0x1a1b1d, CLOTH), M); } } }
+    /* BEHIND THE LAST ROW a shelf with two loudspeakers in it (a saloon), a cover over the load (a tailgate), a floor (R.shelf).
+       It begins where the backs end at its height, rolls over there, and if no bench closes it below a wall goes down to the floor. */
+    {
+      const s = seats[seats.length - 1], bh = backOf(s), l = leanOf(behind(s), bh), sy = R.shelf != null ? cushionY + R.shelf : beltY - 0.045, up = Math.min(bh, Math.max(0, sy - s.cushionY)), ze = zR + 0.04, zs = s.z - 0.222 - up * Math.tan(-l.r) - 0.105 * l.k / Math.cos(l.r) - 0.022, d = zs - ze, xs = cabW / 2 - 0.064;
+      if (d > 0.10) {
+        const L = [[sy, ze], [sy + 0.006, (ze + zs) / 2], [sy + 0.002, zs - 0.020], [sy - 0.006, zs - 0.004], [sy - 0.020, zs]]; if (s.bench || o.openRear) L.push([sy - 0.075, zs - 0.004]); else L.push([floorY - 0.01, zs]);
+        A.grid(2, L.length - 1, (i, j) => [(i - 1) * xs, L[j][0], L[j][1], j > 4 ? 0.6 : 1], (i, j) => (j < 4 ? (o.openRear ? R.carpet : R.doorTop) : R.low), { face: [0, 1, 1] });
+        if (q && !o.openRear && R.shelf == null) for (const e of [1, -1]) { const M = mtx(e * cabW * 0.26, sy + 0.009, (ze + zs) / 2, -Math.PI / 2, 0, 0), r = Math.min(0.075, d * 0.34); A.ring(r, 0.005, R.metal, M); A.disc(r, r, stuff(0x1a1b1d, CLOTH), M); }
+      }
+    }
     yield;
     // ---- THE FRONT of the room
     const F = { dashTopY: T, fz: fz, zF: zF, dW: cabW - 0.12, bandH: R.line ? 0.030 : R.bandH || 0.052, floorY: floorY, wheelX: wheelX, cabW: cabW, driver: driver }, benchFront = front.length === 3;
