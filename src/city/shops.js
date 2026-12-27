@@ -1703,7 +1703,7 @@
     // ---- crates from another town (Frontier: src/frontier/goods.js)
     if (CBZ.frontier && CBZ.frontier.tradeCounter) CBZ.frontier.tradeCounter(lot, add, vsay);
     // ---- what he buys
-    const sell = kind === "pawn" && CBZ.cityPawnLive && CBZ.cityPawnLive(lot) ? 0 : sellTotal(kind, lot);      // (at a pawn desk that is the desk's: city/pawnshop.js)
+    const sell = (kind === "pawn" && CBZ.cityPawnLive && CBZ.cityPawnLive(lot)) || !econ.stockFor(kind, lot).length ? 0 : sellTotal(kind, lot);      // (at a pawn desk that is the desk's: city/pawnshop.js)
     if (sell > 0) add("sell", (kind === "pawn" ? "Fence " : "Sell ") + fmt$(sell), function (vv) { if (sellAll(kind, lot) > 0) vsay(vv, "Pleasure."); });
     // ---- the price, the job, the crew
     // (a jeweller's pieces are priced on their cards: nothing there is rung up to be talked down)

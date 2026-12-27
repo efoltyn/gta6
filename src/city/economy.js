@@ -82,7 +82,7 @@
     Prawns:        { value: 16,  tag: "food", heal: 30, art: "prawns" },
     Sausages:      { value: 9,   tag: "food", heal: 34, art: "sausages" },
     Steak:         { value: 18,  tag: "meat", meat: true, dogfeed: true, art: "steak" },
-    "Fresh Fish":  { value: 14,  tag: "meat", meat: true, dogfeed: true, art: "fish" },
+    "Fresh Fish":  { value: 14,  tag: "food", heal: 20, fish: true, wild: true, meat: true, art: "fish" },
     // --- DRINK. `booze` is what it does to your head (city/drinking.js). Its
     //     own tag, so the pocket that feeds you by itself never opens a bottle.
     Beer:          { value: 4,   tag: "liquor", heal: 5, drink: true, booze: 1, art: "beer" },

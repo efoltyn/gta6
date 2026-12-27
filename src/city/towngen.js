@@ -1566,7 +1566,8 @@
               let roomPlan = null;
               // (a hatter's or a bootmaker's goods are not the outfitter's racks: city/trades.js `shelved`)
               const trade = CBZ.shopTradeOf ? CBZ.shopTradeOf(sk, pick.name) : null;
-              if (PLANNED_TRADES[sk] && !(trade && trade.shelved) && CBZ.shopRoomPlan && CBZ.shopPlans) {
+              const sellsNothing = !!(trade && trade.stock && !trade.stock.length);      // (a bail bondsman is an office, not a pawn shop)
+              if (PLANNED_TRADES[sk] && !(trade && (trade.shelved || sellsNothing)) && CBZ.shopRoomPlan && CBZ.shopPlans) {
                 b.townShop = true;
                 if (sk === "security") { b.secVariant = secVariant(pick.name); bb.secVariant = b.secVariant; }
                 try { roomPlan = CBZ.shopRoomPlan(b, sk); } catch (e) { roomPlan = null; }
@@ -1628,7 +1629,7 @@
               // ceiling finished, the stockroom, and for the everyday trades
               // their working rooms (city/fitout_trades.js). Town shops were a
               // brown box on a bare slab under a raw ceiling without it.
-              if ((TOWN_FIT[sk] || roomPlan) && CBZ.fitoutDeclare && b.localDoor) {
+              if ((TOWN_FIT[sk] || roomPlan || (trade && (trade.shelved || sellsNothing))) && CBZ.fitoutDeclare && b.localDoor) {
                 try {
                   CBZ.fitoutDeclare(b, 0, "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
                     { kind: sk, name: pick.name, town: true, counter: { x: ccx, z: ccz, w: cw, d: cdp2 }, door: b.localDoor, flags: { retail: true } });
