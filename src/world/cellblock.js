@@ -3114,6 +3114,9 @@
       // in place that prisonschedule.js's herd() already warns about.
       if (n._propLie || n._propBed || (CBZ.propArcActive && CBZ.propArcActive(n))) continue;
       const hold = held(n);
+      // at his sink, making his bunk (systems/prisoncell.js): he knows where he
+      // is going and it is all in here. His floor is still this cell's.
+      if (n._life && n._life.indoors) { if (hold && c.fy) n.group.position.y = c.fy; continue; }
       if (pre) wanderBox(c, n, hold);
       if (!hold) {
         // THE DOOR IS OPEN (or he is already through it): no box, no post.
@@ -3241,6 +3244,7 @@
       if (held(n)) n._goHome = null;
       else if (homeStep(n)) return true;
     }
+    if (n._life && n._life.indoors) return false;      // (his basin and his bunk are outside the box a pacing man keeps to)
     if (held(n)) {
       const c = cells[n._cellIdx];
       clampInto(paceBox(c, !!(n.char && n.char.sitting)), n.target);

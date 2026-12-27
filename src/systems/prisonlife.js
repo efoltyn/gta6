@@ -1119,7 +1119,7 @@
 
   const API = {
     lives: lives, start: start, end: end, spot: spot, spots: spots, on: function (fn) { later.push(fn); if (ready) fn(API); }, resets: [], lates: [],
-    trait: trait, free: free, walk: walk, halt: halt, go: go, ramp: ramp, hold: hold, unhold: unhold, sit: sit, rise: rise, reach: reach, sfx: sfx, say: say, pick: pick, close: close,
+    trait: trait, free: free, fit: fit, inmate: inmate, posted: posted, walk: walk, halt: halt, go: go, ramp: ramp, hold: hold, unhold: unhold, sit: sit, rise: rise, reach: reach, sfx: sfx, say: say, pick: pick, close: close,
     pool: pool, put: put, hide: hide, fuse: fuse, root: root, blockId: blockId, clock: clock, raining: raining, meBody: meBody, pushups: pushups,
     chow: chow, ate: function (n) { return n._ate === C.meal && C.meal > 0 && !n._life; }, idle: idle, state: C, tables: tables, phones: phones, wet: wet,
     audit: function () {

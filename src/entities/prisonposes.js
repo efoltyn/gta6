@@ -230,11 +230,12 @@
   /* ============================================================
      THE WEIGHT PILE
      ============================================================ */
-  /* BENCH PRESS. His group stands where his hips lie, facing down the bench
-     (feet toward +z, the rack behind his head). p.lie 0..1 is getting down:
-     sat on the end, then back onto the pad. p.pad the pad's height, p.bar how
-     high the bar is off his chest 0..1, p.rack 0..1 the bar still on its hooks
-     (p.hook = {y, z} of the racked bar in his frame), p.tilt a tired bar. */
+  /* BENCH PRESS. His group stays where he stood at the foot of the bench, his
+     back to it; p.sit takes his hips down onto the end (p.sz behind him) and
+     p.lie back along the pad (p.hz). p.f0 / p.f1 are where his feet stood and
+     where they end up. p.pad is the pad's height, p.bar how high the bar is off
+     his chest 0..1, p.rack 0..1 the bar still on its hooks (p.hook = {y, z} of
+     the racked bar in his frame), p.tilt a tired bar. */
   const PRESS = { grip: 0.36, low: 0.30, top: 0.605, back: 0.13 };
   POSES.bench = function (ch, T, p, B) {
     const lie = sm(p.lie), sit = sm(p.sit == null ? 1 : p.sit), pad = p.pad || 0.52, H = hipH(ch);
@@ -556,14 +557,50 @@
       put(B, "r", -0.045 - 0.02 * lift, hy + rub, hz, -0.45, -0.8 + 0.6 * lift, 0.35 * lift, 0.1, 0.25 + 0.75 * lift, 0.8 - 0.6 * lift, "open", bend);
     }
   };
+  /* AT THE MIRROR over the basin, one hand on the rim, the other at his face.
+     p.mode "shave": strokes down one cheek, under the chin, down the other, a
+     rinse under the tap between; "teeth": small quick ones across the mouth.
+     p.y the rim, p.z how far ahead it is. p.tip is where the blade is. */
+  POSES.shave = function (ch, T, p, B) {
+    const k = p.k, on = seg(k, 0, 0.07) * (1 - seg(k, 0.94, 1)), teeth = p.mode === "teeth";
+    // eight strokes with a rinse in the middle; a brush just goes
+    const n = Math.min(7.999, k * 8), i = n | 0, f = n - i, rinse = !teeth && i === 4 ? Math.sin(PI * c01(f)) : 0;
+    p.on = on; p.rinse = rinse; p.i = i;
+    p.f = teeth ? 0.5 + 0.5 * Math.sin(B.t * 17) : seg(f, 0.12, 0.72); p.off = teeth ? 0 : 1 - Math.sin(PI * c01(f / 0.84));
+    p.side = teeth ? 0 : i < 3 ? -1 : i < 6 ? 0 : 1;
+    torso(T, (0.22 + 0.20 * rinse) * on, 0, 0); head(T, (teeth ? 0.10 : p.side ? 0.02 : -0.22) * on + 0.25 * rinse, -0.38 * p.side * on * (1 - rinse), 0);
+    stand(B, ch, T, 0.02, 0.06, 0.05, -0.06, 0.05);
+    arm(T, "l", -0.5, 0.12, -0.7); arm(T, "r", -0.9, 0.35, -1.9);
+    return ALL;
+  };
+  LATE.shave = function (ch, p, B) {
+    if (p.on < 0.05) return;
+    const y = p.y || 1.12, z = p.z || 0.6, g = B.n.group, r = g.rotation.y, c = Math.cos(r), s = Math.sin(r);
+    put(B, "l", 0.22, y + 0.02, z - 0.20, 0.3, 0.9, -0.2, 0, -0.2, 1, "cupover", p.on);
+    mouth(ch, _m); _m.x -= g.position.x; _m.y -= g.position.y; _m.z -= g.position.z;
+    const mx = _m.x * c - _m.z * s, mz = _m.x * s + _m.z * c, sd = p.side, w = p.rinse;
+    // where the edge is on his face
+    const fx = p.mode === "teeth" ? mx - 0.03 + 0.05 * p.f : mx + sd * 0.058, fz = mz - (sd ? 0.045 : 0.004), fy = p.mode === "teeth" ? _m.y : sd ? _m.y + 0.055 - 0.085 * p.f : _m.y - 0.09 + 0.045 * p.f;
+    if (!p.tip) p.tip = new THREE.Vector3();
+    const tx = mix(fx, 0.02, w), ty = mix(fy, y + 0.05, w), tz = mix(fz + 0.03 * p.off, z, w);
+    world(B, tx, ty, tz, p.tip);
+    put(B, "r", tx - mix(0.055, 0.02, w), ty - mix(0.075, -0.09, w), tz + mix(0.055, -0.05, w), mix(-0.75, -0.6, w), mix(-0.2, 0.7, w), mix(0.6, -0.2, w), mix(0.45, 0.2, w), mix(0.85, -0.5, w), mix(0.1, 0.8, w), "card", p.on);
+  };
   /* MAKING THE BUNK: bent over the mattress, the blanket pulled up and across
-     (p.k 0..0.55), tucked down the side (..0.8), smoothed. p.y the mattress top */
+     (p.k 0..0.55), tucked down the side (..0.8), smoothed. p.y the mattress top,
+     p.dir which way along the bed he is pulling it (+1 to his left), p.go how
+     far he has gone along it (m): he side-steps it, a foot at a time */
   POSES.bunk = function (ch, T, p, B) {
-    const k = p.k, y = p.y || 0.62, pull = seg(k, 0, 0.5), tuck = Math.max(0, Math.sin(PI * 3 * c01((k - 0.55) / 0.27))), wipe = seg(k, 0.82, 1), bend = seg(k, 0, 0.1) * (1 - seg(k, 0.95, 1));
-    torso(T, 0.95 * bend, mix(-0.35, 0.35, pull) * bend, 0); head(T, -0.10 * bend, 0);
+    const k = p.k, y = p.y || 0.62, pull = seg(k, 0, 0.5), tuck = Math.max(0, Math.sin(PI * 3 * c01((k - 0.55) / 0.27))), wipe = seg(k, 0.82, 1), bend = seg(k, 0, 0.1) * (1 - seg(k, 0.95, 1)), d = p.dir || 1;
+    torso(T, 0.95 * bend, d * mix(-0.35, 0.35, pull) * bend, 0); head(T, -0.10 * bend, 0);
     stand(B, ch, T, 0.12 * bend, 0.10, 0.08, -0.14, 0.08);
+    const st = (p.go || 0) / 0.32, f = st - Math.floor(st);
+    if (f > 0.01) for (const s of ["l", "r"]) {
+      const lead = (s === "l") === (d > 0), q = lead ? c01(f * 2) : c01(f * 2 - 1), l = s === "l";
+      foot(B, ch, T, s, (l ? 1 : -1) * (hipX(ch) + 0.08) + d * (sm(q) - f) * 0.32, 0.05 * Math.sin(PI * q), l ? 0.10 : -0.14);
+    }
     arm(T, "l", -1.1, 0.12, -0.5); arm(T, "r", -1.1, 0.12, -0.5);
-    const x = mix(-0.34, 0.30, pull) - 0.5 * wipe * (1 - wipe), yy = y + 0.03 + 0.10 * Math.sin(PI * pull) - 0.07 * tuck;
+    const x = d * (mix(-0.34, 0.30, pull) - 0.5 * wipe * (1 - wipe)), yy = y + 0.03 + 0.10 * Math.sin(PI * pull) - 0.07 * tuck;
     put(B, "l", x + 0.16, yy, 0.50 - 0.10 * tuck, 0.1, 0.95, -0.2, 0, -0.1, 1, tuck > 0.1 || wipe > 0 ? "plant" : "fist", bend);
     put(B, "r", x - 0.16, yy, 0.50 - 0.10 * tuck, -0.1, 0.95, -0.2, 0, -0.1, 1, tuck > 0.1 || wipe > 0 ? "plant" : "fist", bend);
     return ALL;

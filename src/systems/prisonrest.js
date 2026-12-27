@@ -548,6 +548,9 @@
         continue;
       }
 
+      // a letter to finish, his face to wash: bed after (systems/prisoncell.js)
+      if (a._life && a._life.indoors) continue;
+
       if (bedTime) {
         if (a._propSeat) { getUp(a); continue; }
         if (a._propLie || a._propBed) { a.pause = Math.max(a.pause || 0, 2.5); continue; }

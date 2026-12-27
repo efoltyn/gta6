@@ -912,7 +912,7 @@
     for (let k = 0; k < list.length; k++) {
       const n = list[k];
       if (!housed(n) || n._propLie || !n._muster) continue;
-      if (n.ko > 0 || n.aiState === "fight" || n.aiState === "flee") { n._homeT = 0; continue; }
+      if (n.ko > 0 || n.aiState === "fight" || n.aiState === "flee" || (n._life && n._life.indoors)) { n._homeT = 0; continue; }
       /* MEASURED AGAINST THE LEG HE IS WALKING, NOT THE BED. A route is a
          dog-leg by construction — up the hall, across the cross-aisle, into
          the door — so a man obeying it perfectly spends whole legs getting
