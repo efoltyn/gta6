@@ -1723,6 +1723,7 @@
     f.v.tint = q[7] | 0; f.v.rx = +q[8] || 0; f.v.rz = +q[9] || 0;
     f.glass = opening(q[4], q[5], q[6]);
     f.v.door = q[10] >= 0 ? [2, 0, 3, 1][q[10]] : -1; if (q[11] >= 0) { f.shop = true; f.v.awn = q[11]; }
+    if (q[12] > 2) f.fh = q[12];
   }
   function opening(share, sill, head) {
     const c = function (v) { return Math.max(0, Math.min(255, Math.round(v * 2.55))); };

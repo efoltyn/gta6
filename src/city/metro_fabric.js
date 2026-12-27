@@ -641,7 +641,9 @@
     "    vec3 ge = gk < 0.5 ? vec3( 0.247, 0.541, 0.651 ) : gk < 1.5 ? vec3( 0.247, 0.612, 0.49 ) : vec3( 0.651, 0.502, 0.247 );",
     "    gc = mix( gc, vec3( 0.88, 0.87, 0.82 ), 0.7 );",
     "    float bl = step( 0.6, mfH( vec3( cellH * 91.0, seed, 5.0 ) ) ) * ( 1.0 - blur );",
-    "    col = mix( col, gc * MF_PANE + mix( 0.04, 0.16, bl ), gAll );",
+    // (three in ten look into a dark room)
+    "    float dk = mix( 1.0 - 0.5 * step( 0.7, mfH( vec3( cellH * 33.0, seed, 2.0 ) ) ), 0.85, blur );",
+    "    col = mix( col, ( gc * MF_PANE + mix( 0.04, 0.16, bl ) ) * dk, gAll );",
     "    mfEmit += ge * 0.3 * nl * gAll;",
     "    float litOn = mix( step( cellH, litP ), litP, blur );",
     // (a lit room at two hundred metres is a dim room behind glass, two in five by a warm lamp; the glow is what is left of it from afar)
@@ -753,7 +755,7 @@
           "vMfN = normalize( mat3( modelMatrix ) * objectNormal );",
         ].join("\n"));
     };
-    const key = "cbzMetroFabric5" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
+    const key = "cbzMetroFabric6" + (opts.raw ? "r" : "") + (opts.plain ? "p" : "");
     m.customProgramCacheKey = function () { return key; };
     // atmospheric perspective of the land it stands on (see the header):
     // the fog's scale, and with it the air (terrain_overhaul.js aerialHaze)
@@ -2435,10 +2437,14 @@
         continue;
       }
       const x0 = s[1], x1 = s[2], z0 = s[3], z1 = s[4], y0 = s[5], y1 = s[6], f = s.length > 7, X0 = f ? s[7] : x0, X1 = f ? s[8] : x1, Z0 = f ? s[9] : z0, Z1 = f ? s[10] : z1, h = y1 - y0;
+      const end = s.length === 12, along = end && X1 - X0 < (x1 - x0) * 0.2;      // (a gable: its ends are wall, along z or along x)
+      if (along) plain(s[11]);
       quad(x0, y0, z0, x1, y0, z0, X1, y1, Z0, X0, y1, Z0, 0, (Z0 - z0) / h, -1, 0, 0, x1 - x0, h);
       quad(x0, y0, z1, x1, y0, z1, X1, y1, Z1, X0, y1, Z1, 0, (z1 - Z1) / h, 1, 0, 0, x1 - x0, h);
+      if (end) plain(s[along ? 0 : 11]);
       quad(x0, y0, z0, x0, y0, z1, X0, y1, Z1, X0, y1, Z0, -1, (X0 - x0) / h, 0, 0, 0, z1 - z0, h);
       quad(x1, y0, z0, x1, y0, z1, X1, y1, Z1, X1, y1, Z0, 1, (x1 - X1) / h, 0, 0, 0, z1 - z0, h);
+      if (end) plain(s[0]);
       if (X1 - X0 > 0.1 && Z1 - Z0 > 0.1) quad(X0, y1, Z0, X1, y1, Z0, X1, y1, Z1, X0, y1, Z1, 0, 1, 0, 0, 0, X1 - X0, Z1 - Z0);
       if (y0 > 2.4) quad(x0, y0, z0, x1, y0, z0, x1, y0, z1, x0, y0, z1, 0, -1, 0, 0, 0, x1 - x0, z1 - z0);      // (an eave, a balcony: one sees it from below)
     }
