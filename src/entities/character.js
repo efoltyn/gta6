@@ -2540,7 +2540,7 @@
   function hairYarn() {
     const P = [], N = [], U = [], F = [], I = [], M = [], nets = [], by = (v) => v < 0 ? 0 : v > 1 ? 255 : Math.round(v * 255);
     return {
-      P, N, I, M, nets, locks: 0,
+      P, N, I, M, nets, locks: 0, tail: 0,      // (tail: the first corner that hangs from a tie; what comes before it grows out of the scalp)
       // a corner: place and normal in metres, its place on the hair map, how deep in the hair, how thin it grows, the way it is combed, what grows
       put: function (p, n, u, v, deep, thin, t, kind) {
         let x = n[0] * HM[0], y = n[1] * HM[1], z = n[2] * HM[2], l = Math.sqrt(x * x + y * y + z * z) || 1; x /= l; y /= l; z /= l;
@@ -2555,7 +2555,7 @@
       geo: function () {
         const g = new THREE.BufferGeometry();
         g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(N), 3)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
-        g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(F), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); if (M.length) { g._midIx = new THREE.BufferAttribute(new Uint16Array(M), 1); g._nets = nets; } return g;
+        g.setAttribute("bodyFx", new THREE.BufferAttribute(new Uint8Array(F), 4, true)); g.setIndex(new THREE.BufferAttribute(new Uint16Array(I), 1)); if (M.length) { g._midIx = new THREE.BufferAttribute(new Uint16Array(M), 1); g._nets = nets; } g._tail = this.tail; return g;
       },
     };
   }
@@ -2946,6 +2946,7 @@
   const hairPts = (axis, n) => hairPath(axis.map((p) => [p[0] * HM[0], p[1] * HM[1], p[2] * HM[2]]), n);
   // a gathered tail along axis (head units): a body, the locks round it that make it, a band at the tie. r(s) metres
   function hairTail(Y, axis, r, dice, o) {
+    Y.tail = Y.tail || Y.P.length / 3;
     const n = o.far ? 5 : 9, P = hairPts(axis, n); hairRope(Y, P, (s) => r(s) * (o.far ? 1 : 0.86), { seg: o.far ? 5 : 7, twist: 0.12, deep: o.far ? 0.22 : 0.4, flat: 0.86, thin: o.far ? null : (s) => sm01((s - 0.62) / 0.34) });
     const B = hairPts(axis, 21).slice(2, 5); hairRope(Y, B, (s) => r(0.14) * 1.04 + 0.0018 * Math.sin(Math.PI * s), { seg: o.far ? 5 : 8, deep: 0.9, flat: 0.95 });
     if (o.far) return;
@@ -3173,7 +3174,7 @@
     locs: function (Y, far) {
       const dice = hairDice(43), C = cutComb(far, 28, { root: poleAt([0, 0.60, -0.04]), line: "m", rise: 0.020, T: (d) => hairT(0.012, 0.008, 0.010, 0.009, d) });
       hairCap(Y, C, { far, lie: 0.7, deep: 0.5, kind: far ? CROPPED : COIL, feather: (aa) => FEATHER(aa) * 0.6 });
-      const D = hangRopes(far, partRoot(0.070, "m", 0.72, 0.004).root), N = far ? 14 : 46;
+      const D = hangRopes(Y, far, partRoot(0.070, "m", 0.72, 0.004).root), N = far ? 14 : 46;
       for (let i = 0; i < N; i++) {
         const c = (i + 0.5 + dice(-0.2, 0.2)) / N * (D.W - 1), u = 1 - Math.abs(c - D.N) / D.N, t = i % 3, r = dice(0.0042, 0.0056) * (far ? 2.5 : 1), k = far ? 5 : 13, r0 = t * 1.4 + dice(0, 0.4), r1 = D.R - 1 - dice(0, 1.1), pts = [], ph = dice(0, 6.28), w = 1.2 * dice(-0.3, 0.3);
         for (let q = 0; q <= k; q++) { const s = Math.pow(q / k, 1.25), x = c + w * s, y = lerpN(r0, r1, s), [p, n] = D.spot(x, y); pts.push(v3add(v3add(p, n, (0.004 + (2 - t) * 0.0036) * sm01(s / 0.30) + 0.0015 * Math.sin(ph + s * 7)), [1, 0, 0], 0.0015 * Math.sin(ph * 2 + s * 9))); }
@@ -3184,7 +3185,7 @@
     braids: function (Y, far) {
       const dice = hairDice(47), C = cutComb(far, 28, { root: poleAt([0, 0.60, -0.04]), line: "f", ragged: 0.002, rise: 0.016, T: (d) => 0.007 });
       hairCap(Y, C, { far, lie: 0.45, deep: 0.35, kind: CROPPED, feather: (aa) => FEATHER(aa) * 0.6 });
-      const D = hangRopes(far, partRoot(0.002, "f", 0.72, 0.004).root, true), N = far ? 14 : 52;
+      const D = hangRopes(Y, far, partRoot(0.002, "f", 0.72, 0.004).root, true), N = far ? 14 : 52;
       for (let i = 0; i < N; i++) {
         const c = (i + 0.5 + dice(-0.15, 0.15)) / N * (D.W - 1), t = i % 3, r = 0.0036 * (far ? 2.7 : 1), r0 = t * 1.5 + dice(0, 0.3), r1 = D.R - 1 - dice(0, 0.5), k = far ? 5 : 15, pts = [], w = dice(-0.3, 0.3), ph = dice(0, 6.28);
         for (let q = 0; q <= k; q++) { const s = q / k, x = c + w * s, y = lerpN(r0, r1, s), [p, n] = D.spot(x, y); pts.push(v3add(p, n, (0.003 + (2 - t) * 0.0030) * sm01(s / 0.26) + 0.001 * Math.sin(ph + s * 5))); }
@@ -3295,7 +3296,7 @@
     for (let i = 0; i < 22; i++) { const a0 = dice(0, 6.28), l = dice(0.8, 2.0), h = dice(0.2, 1), rad = R + r * lerpN(0.95, 0.3, h), K2 = 6, P = [], O2 = { w: dice(0.006, 0.012), thin: 0.12, deep: 0.25, deepTip: 0, tip: 0.4, root: 0.25, u: dice(0, 1), roll: dice(-0.3, 0.3) }, off = dice(0.0005, 0.0025) + (i % 4 === 0 ? 0.004 * loose : 0); for (let q = 0; q <= K2; q++) { const a = a0 + l * q / K2, p = at(a, rad + off * (1 + q / K2), 0.007 + r * lerpN(0.2, 1.9, h)); P.push(lockAt(O2, p, v3unit(v3add(v3add(p, O, -1), n, -0.004)), q / K2)); } hairLock(Y, P, O2); }
   }
   // what locs and braids hang on
-  const hangRopes = (far, root, long) => hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? -0.170 - 0.14 * sm01((aa - 1.0) / 1.4) : 0.060 - 0.21 * sm01((aa - 1.30) / 1.0), back: true, fall: 7 });
+  const hangRopes = (Y, far, root, long) => (Y.tail = Y.P.length / 3, hairDrape({ far, n: 12, front: 0.98, root, T: (d) => hairT(0.008, 0.007, 0.009, 0.007, d), partT: 0.15, hang: 0.004, end: (aa) => long ? -0.170 - 0.14 * sm01((aa - 1.0) / 1.4) : 0.060 - 0.21 * sm01((aa - 1.30) / 1.0), back: true, fall: 7 }));
   // three strands over and under: a rope whose waist wanders from side to side
   function plait(Y, pts, r, o) {
     const n = pts.length; hairRope(Y, pts.map((p, i) => { const t = v3unit(v3add(pts[Math.min(n - 1, i + 1)], pts[Math.max(0, i - 1)], -1)), u = o.up || hairUnit(p[0], 0, p[2]), s = v3unit(v3x(t, u)); return v3add(p, s, (i & 1 ? 1 : -1) * r * (o.weave || 0.24) * (o.start ? sm01(i / 3) : 1)); }), (s, i) => r * (1 + 0.12 * (i & 1)) * (1 - o.end * sm01((s - 0.86) / 0.14)) * (o.start ? lerpN(o.start, 1, sm01(s / 0.10)) : 1), { seg: o.seg || 5, mid: o.mid, flat: o.flat, u: o.u, twist: 0, deep: (s, i, k) => 0.10 + 0.30 * ((i + k) & 1) });
@@ -3359,7 +3360,7 @@
       g.setAttribute("position", pos); g.setAttribute("normal", U.normal); g.setAttribute("uv", U.uv); g.setAttribute("bodyFx", U.bodyFx); g.setIndex(unit.index);
       if (S < 0.53) hairChildFit(g, S, yk ? yoke : null);
       for (let i = 0; i < P.length; i++) P[i] *= k;
-      const moves = far ? 0 : hairFollowMorph(g, k, yk ? yoke : null);
+      const moves = far ? 0 : hairFollowMorph(g, k, yk ? yoke : null, unit._tail);
       const one = S >= 0.53 && !g.morphAttributes.position, M = unit._midIx ? hairMid(g, unit._midIx) : null;
       FC.bounds(g, moves); if (M) { M.boundingBox = g.boundingBox; M.boundingSphere = g.boundingSphere; }
       // (that is the only thing between two grown people's cut: the crowd's sets draw the one shape, pedinstance.js _cbzUnit,
@@ -3454,9 +3455,9 @@
     return Math.min(skull, y < 0.20 ? neck : 1);
   }
   // (how far any of it is moved by them, 0 for hair that does not hang)
-  function hairFollowMorph(g, k, yoke) {
+  function hairFollowMorph(g, k, yoke, tail) {
     const P = g.attributes.position.array, n = P.length / 3, W = new Float32Array(n), S = k * 0.60, yT = yoke ? yoke.top : hairYokeTop(S), F = HAIR_FOLLOW; let hangs = false, top = -9, far = 0;
-    for (let i = 0; i < n; i++) {
+    for (let i = tail; i < n; i++) {
       const x = P[i * 3] / k, y = P[i * 3 + 1] / k, z = P[i * 3 + 2] / k, w = W[i] = hairFollowW(x, y, z, S, yoke); if (w <= 0.5) continue;
       if (y > top) top = y; if (!hangs && y < yT + 0.03 && hairHeadDist(x, y, z) > 0.035) hangs = true;
     }
@@ -3466,7 +3467,11 @@
       const w = W[i]; if (!w) continue; const x = P[j], y = P[j + 1], z = P[j + 2];
       // a neck turned by a is turned back by -a * w; tipped back by b, forward by b * w
       for (let h = 0; h < 4; h++) { const a = F.max * [-0.5, -1, 0.5, 1][h] * w, c = Math.cos(a), s = Math.sin(a), dx = c * x + s * z - x, dz = c * z - s * x - z; T[h][j] = dx; T[h][j + 2] = dz; far = Math.max(far, dx * dx + dz * dz); }
-      for (let h = 0; h < 2; h++) { const b = F.pitch * (h ? 1 : 0.5) * w, c = Math.cos(b), s = Math.sin(b); T[4 + h][j + 1] = c * y - s * z - y; T[4 + h][j + 2] = s * y + c * z - z; }
+      // (the back of the head comes down as it tips: what hangs from it slides down the back by as much, and does not fold up at the nape)
+      for (let h = 0; h < 2; h++) {
+        const B = F.pitch * (h ? 1 : 0.5), c = Math.cos(B * w), s = Math.sin(B * w), C = Math.cos(B), S1 = Math.sin(B), dn = -w * ((1 - C) * 0.28 * k + S1 * Math.max(0, -z)), dy = c * y - s * z - y + dn * (C - 0.4 * S1), dz = s * y + c * z - z + dn * (S1 + 0.4 * C);
+        T[4 + h][j + 1] = dy; T[4 + h][j + 2] = dz; far = Math.max(far, dy * dy + dz * dz);
+      }
       // off the body by SWAY.lift, turning on the place where it leaves the head: every other lock of it, and the ones between (what hangs by the face stays there)
       const r = Math.sqrt(x * x + z * z) || 1, a = Math.atan2(x, z), d = Math.max(0, top * k - y), m = w * d * sm01(d / (0.10 * k)) * sm01((0.04 - z / k) / 0.18), q = 0.5 * Math.sin(a * 5 + 2.2 * Math.sin(a * 2 + 1));
       for (let h = 0; h < 2; h++) { const l = m * (h ? 0.5 - q : 0.5 + q); T[6 + h][j] = x / r * sl * l; T[6 + h][j + 1] = cl * l; T[6 + h][j + 2] = z / r * sl * l; }
