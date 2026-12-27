@@ -207,6 +207,7 @@
     for (let i = 0; i < _selfLitMats.length; i++) _selfLitMats[i].emissiveIntensity = _selfLitMats[i]._cbzDayEi * k;
     if (CBZ.windowGlass) CBZ.windowGlass.night(n);
     if (CBZ.shopSign) CBZ.shopSign.night(n);
+    if (CBZ.wallSkin) CBZ.wallSkin.night(n);
   }
 
   /* GLASS SITS IN ITS FRAME, AT EVERY RANGE. A pane is 2 cm thick and the
@@ -6145,6 +6146,13 @@
        `wid` across it in the face, `dep` along the face normal (nx, nz).
        Merged per colour into one mesh at the flush, like the deco boxes. */
     const beamList = [];
+    // A CROWN IS FLOODLIT: what a tall front of an ornamental kind carries over its last storey
+    const FLOOD = { artdeco: 1, sunburst: 1, neogothic: 1, ziggurat: 1, pyramid: 1, postmodern: 1, pencil: 1, stone: 1 };
+    let litFrom = null;
+    function crownLit(y) {
+      if (litFrom == null) litFrom = CBZ.wallSkin && dressDef && FLOOD[dressDef.id] && storeys >= 8 && (CBZ.hash01 ? CBZ.hash01(ox, oz, 0x4c7) : 0) < 0.72 ? rTop - 1.2 : Infinity;
+      return y >= litFrom ? CBZ.wallSkin.LIT : 0;
+    }
     let surf = null;                              // which material a box of the front is (surfacesOf), once the facade has run
     function beam(x0, y0, z0, x1, y1, z1, wid, dep, nx, nz, col) {
       if (!(wid > 0) || !(dep > 0) || !Number.isFinite(x0 + y0 + z0 + x1 + y1 + z1)) return;
@@ -6181,10 +6189,11 @@
     }
     function loftKind(r) {
       if (!surf) return 0;
-      if (r[3] && r[3].kind) return CBZ.wallSkin.KIND[r[3].kind] || 0;
+      const up = Math.min(r[0][0][1], r[1][0][1]);
+      if (r[3] && r[3].kind) return (CBZ.wallSkin.KIND[r[3].kind] || 0) | crownLit(up);
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
       for (const L of [r[0], r[1]]) for (const p of L) for (let i = 0; i < 3; i++) { if (p[i] < lo[i]) lo[i] = p[i]; if (p[i] > hi[i]) hi[i] = p[i]; }
-      return surf(r[2], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]);
+      return surf(r[2], hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) | crownLit(up);
     }
     const _bU = new THREE.Vector3(), _bV = new THREE.Vector3(), _bN = new THREE.Vector3(), _bM = new THREE.Matrix4();
     function flushBeams() {
@@ -6200,18 +6209,18 @@
         const g = new THREE.BoxGeometry(L, r[6], r[7]);
         _bM.makeBasis(_bU, _bV, _bN).setPosition((r[0] + r[3]) / 2, (r[1] + r[4]) / 2, (r[2] + r[5]) / 2);
         g.applyMatrix4(_bM);
-        const key = r[10] * 8 + (surf ? surf(r[10], 9, 0.2, 9) : 0);
+        const key = r[10] * 16 + (surf ? surf(r[10], 9, 0.2, 9) | crownLit(Math.min(r[1], r[4])) : 0);
         let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
         arr.push(g);
       }
       for (const r of loftList) {
-        const key = r[2] * 8 + loftKind(r);
+        const key = r[2] * 16 + loftKind(r);
         let arr = byCol.get(key); if (!arr) { arr = []; byCol.set(key, arr); }
         arr.push(loftGeometry(r[0], r[1], !!(r[3] && r[3].base), r[3] ? r[3].sides : 1));
       }
       beamList.length = loftList.length = 0;
       byCol.forEach(function (geos, key) {
-        const matD = skinMat(Math.floor(key / 8), key % 8);
+        const matD = skinMat(Math.floor(key / 16), key % 16);
         const geo = (BGU && BGU.mergeBufferGeometries && geos.length > 1) ? BGU.mergeBufferGeometries(geos) : null;
         const list = geo ? [geo] : geos;
         for (const g of list) {
@@ -6229,7 +6238,7 @@
       if (CBZ.facadeOpenings && decoList.length) { yield* paced(CBZ.facadeOpenings.resolveCoplanarSteps(decoList, fixed || null, undefined, late), pace); if (late()) { yield; pace(true); } }
       const decoGeos = new Map();
       for (const r of decoList) {
-        const key = r[6] * 8 + (surf ? surf(r[6], r[3], r[4], r[5]) : 0);
+        const key = r[6] * 16 + (surf ? surf(r[6], r[3], r[4], r[5]) | crownLit(r[1] - r[4] / 2) : 0);
         let arr = decoGeos.get(key);
         if (!arr) { arr = []; decoGeos.set(key, arr); }
         arr.push(r[0], r[1], r[2], r[3], r[4], r[5]);
@@ -6237,7 +6246,7 @@
       for (const r of decoList) decoFixed.push([r[0] - r[3] / 2, r[0] + r[3] / 2, r[1] - r[4] / 2, r[1] + r[4] / 2, r[2] - r[5] / 2, r[2] + r[5] / 2]);
       decoList.length = 0;
       decoGeos.forEach(function (boxes, key) {
-        const matD = skinMat(Math.floor(key / 8), key % 8);
+        const matD = skinMat(Math.floor(key / 16), key % 16);
         const n = boxes.length / 6;
         if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
@@ -6563,7 +6572,7 @@
     {
       const bhash = (salt) => (CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42);
       const addMesh = (geo, col, lx, ly, lz, emissive) => {
-        const mm = emissive ? doorLampMat(col, 1.2) : skinMat(col, surf ? surf(col, 0.5, 3, 0.5) : 0);
+        const mm = emissive ? doorLampMat(col, 1.2) : skinMat(col, surf ? surf(col, 0.5, 3, 0.5) | crownLit(ly) : 0);
         const m = new THREE.Mesh(geo, mm);
         m.position.set(lx, ly, lz);
         m._cbzExterior = true;

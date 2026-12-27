@@ -355,6 +355,17 @@
     if (half - wid / 2 > 0.02) for (const sg of [-1, 1]) F.box(ctx, f, t + sg * (half + wid / 2) / 2, (y + top) / 2, half - wid / 2, top - y, proj, col, i);
     return true;
   };
+  // THE OPAQUE BAND OF A CURTAIN WALL at a floor: a sheet held back between two transom caps, a dark gasket along each
+  F.sheetBand = function (ctx, f, y0, y1, col, cap) {
+    if (!(y1 - y0 > 0.05)) return;
+    F.band(ctx, f, (y0 + y1) / 2, y1 - y0, 0.05, col, 0.05);
+    if (ctx.lite || ctx.grid || y1 - y0 < 0.4) return;
+    for (const s of [-1, 1]) {
+      const y = s < 0 ? y0 + 0.03 : y1 - 0.03;
+      F.band(ctx, f, y, 0.06, 0.088, cap, 0.088);
+      F.band(ctx, f, y - s * 0.042, 0.024, 0.058, 0x0d0e10, 0.058);
+    }
+  };
   /* What a colour of this front is faced with, where it is neither the field nor the trim (buildings.js surfacesOf): a granite
      podium under a steel tower. word: brick ashlar concrete stone metal render. Gives the colour back. */
   F.faced = function (ctx, col, word) { (ctx.__faced || (ctx.__faced = {}))[col] = word; return col; };

@@ -970,15 +970,15 @@
   const _nm3 = new THREE.Matrix3();
   const _SP = new Float32Array(72), _SN = new Float32Array(72);   // one trim box (city/buildings.js _cbzBoxSource)
   // (a full bucket is 2,700 boxes, 40 ms: it may stop between two of them, run below)
-  /* WHAT A CORNER IS MADE OF (core/wallskin.js) goes in the lowest bit of its r, g and b. Every corner of a building's own
+  /* WHAT A CORNER IS MADE OF (core/wallskin.js) goes in the lowest bit of its r and g and the two lowest of its b. Every corner of a building's own
      buckets is written, those with nothing to say as 0. The side of an outer wall that looks into the room (_cbzWallOut, the
      face it belongs to) is plaster. */
   const SKINNED = (key) => !!CBZ.wallSkin && /^L\|[01]\|[01]\|0\|1$/.test(key);
   function writeKinds(m, g, col, o0, o1) {
     const k = CBZ.wallSkin.kindOf(m.material), side = k ? m._cbzWallOut : undefined;
-    if (side === undefined) { const r = k & 1, gg = k >> 1 & 1, b = k >> 2; for (let o = o0; o < o1; o += 3) { col[o] = col[o] & 254 | r; col[o + 1] = col[o + 1] & 254 | gg; col[o + 2] = col[o + 2] & 254 | b; } return; }
+    if (side === undefined) { const r = k & 1, gg = k >> 1 & 1, b = k >> 2; for (let o = o0; o < o1; o += 3) { col[o] = col[o] & 254 | r; col[o + 1] = col[o + 1] & 254 | gg; col[o + 2] = col[o + 2] & 252 | b; } return; }
     const N = g.attributes.normal, ax = side < 2 ? 2 : 0, sg = side & 1 ? 1 : -1, n = N.array;
-    for (let o = o0, i = ax; o < o1; o += 3, i += 3) { const q = n[i] * sg < 0 ? 0 : k; col[o] = col[o] & 254 | q & 1; col[o + 1] = col[o + 1] & 254 | q >> 1 & 1; col[o + 2] = col[o + 2] & 254 | q >> 2; }
+    for (let o = o0, i = ax; o < o1; o += 3, i += 3) { const q = n[i] * sg < 0 ? 0 : k; col[o] = col[o] & 254 | q & 1; col[o + 1] = col[o + 1] & 254 | q >> 1 & 1; col[o + 2] = col[o + 2] & 252 | q >> 2; }
   }
   function bakeMergeV2(meshes, quantPos) { const it = bakeSteps(meshes, quantPos, null); let r; do r = it.next(); while (!r.done); return r.value; }
   function* bakeSteps(meshes, quantPos, tired, skinned) {

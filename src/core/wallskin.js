@@ -7,13 +7,15 @@
    cast stone; then what weather does to it: rain streaks, soot, splash at the foot. No picture is stretched over anything, and
    it costs no draw: the same meshes, one more program.
 
-   THE KIND travels with the corners. Three bits: the lowest bit of the 8-bit r, g and b a merged corner has anyway (one level
-   of 255, which nobody sees). A mesh that is not merged says it by its material (mat()).
+   THE KIND travels with the corners. Four bits: the lowest bit of the 8-bit r and g a merged corner has anyway and the two
+   lowest of its b (a level or three of 255, which nobody sees). A mesh that is not merged says it by its material (mat()).
+   The fourth is LIT: a tower's crown, washed by floodlights after dark (add it to a kind).
 
      CBZ.wallSkin.KIND                    names -> numbers
      CBZ.wallSkin.mat(hex, kind, vc)      a Lambert of that colour and kind (shared; vc: it has a colour attribute)
      CBZ.wallSkin.wear(material)          a merged material reads the kind from its corners
      CBZ.wallSkin.kindOf(material)        0: nothing
+     CBZ.wallSkin.night(n)                0..1: the floodlights
 
    EVERY PATTERN GOES TO ITS OWN MEAN, not to noise: a joint is a box filter over the pixel's own footprint, a brick's tone fades
    as bricks go under two pixels, and bricks are darkened by what their joints add. Past FAR metres nothing is left but the
@@ -27,6 +29,7 @@
   if (CBZ.CONFIG && CBZ.CONFIG.WALL_SKIN == null) CBZ.CONFIG.WALL_SKIN = true;
   if (CBZ.CONFIG && CBZ.CONFIG.WALL_SKIN === false) return;
 
+  const LIT = 8, NIGHT = { value: 0 };
   const KIND = { none: 0, brick: 1, ashlar: 2, concrete: 3, pier: 4, band: 5, metal: 6, render: 7 };
   const LOW = CBZ.deviceClass === "phone";
   const OWN = Object.prototype.hasOwnProperty;
@@ -73,19 +76,21 @@
     "  vWkP = ( wkM * vec4( transformed, 1.0 ) ).xyz;\n" +
     "  vWkN = normal;\n  vWkN.x /= max( dot( wkM[0].xyz, wkM[0].xyz ), 1e-9 ); vWkN.y /= max( dot( wkM[1].xyz, wkM[1].xyz ), 1e-9 ); vWkN.z /= max( dot( wkM[2].xyz, wkM[2].xyz ), 1e-9 );\n  vWkN = normalize( mat3( wkM ) * vWkN );\n" +
     "  vWkK = wkFix;\n#if defined( USE_COLOR ) || defined( USE_COLOR_ALPHA )\n" +
-    "  if ( wkFix < 0.0 ) { vec3 wkB = mod( floor( color.rgb * 255.0 + 0.5 ), 2.0 ); vWkK = wkB.r + 2.0 * wkB.g + 4.0 * wkB.b; }\n#endif\n}\n";
+    "  if ( wkFix < 0.0 ) { vec3 wkB = mod( floor( color.rgb * 255.0 + 0.5 ), vec3( 2.0, 2.0, 4.0 ) ); vWkK = wkB.r + 2.0 * wkB.g + 4.0 * wkB.b; }\n#endif\n}\n";
 
   // joints(x, w, f): how much of a pixel f wide at x (a cell is 1 long, its joint the first w of it) is joint
   const F_HEAD = "varying vec3 vWkP;\nvarying vec3 vWkN;\nflat varying float vWkK;\nuniform sampler2D wkTex;\n" + (LOW ? "#define WK_LOW\n" : "") +
-    "vec3 wkBump = vec3( 0.0 );\nfloat wkRough = 0.0;\nfloat wkMetal = 0.0;\n" +
+    "uniform float wkNight;\nvec3 wkGlow = vec3( 0.0 );\nvec3 wkBump = vec3( 0.0 );\nfloat wkRough = 0.0;\nfloat wkMetal = 0.0;\n" +
     "float wkJoint( float x, float w, float f ) { f = max( f, 1e-4 ); float a = x - 0.5 * f; a -= floor( a ); float b = a + f; return clamp( ( floor( b ) * w + min( fract( b ), w ) - min( a, w ) ) / f, 0.0, 1.0 ); }\n" +
     "float wkHash( vec2 p ) { p = fract( p * vec2( 0.1031, 0.1130 ) ); float q = dot( p, p.yx + 33.33 ); return fract( ( p.x + p.y + q ) * ( p.x * 17.0 + q ) ); }\n" +
     // the two edges of a joint: the wall falls into it over e metres and comes out of it again (y metres into the cell, the joint its first j)
     "float wkEdge( float y, float len, float j, float e ) { float d = min( y, len - y ); float up = smoothstep( e, 0.0, abs( y - j ) ); return up - smoothstep( e, 0.0, d ); }\n" +
     "vec3 wkWall( vec3 base ) {\n" +
-    "  int k = int( vWkK + 0.5 );\n" +
+    "  int k = int( vWkK + 0.5 ); float dist = length( vViewPosition );\n" +
+    // floodlights: from below, a pool each three metres
+    "  if ( k > 7 ) { k -= 8; if ( wkNight > 0.0 ) { vec3 fn = normalize( vWkN ); float s = dot( vWkP.xz, vec2( fn.z, - fn.x ) ), pool = 0.5 + 0.5 * cos( s * 2.1 );\n" +
+    "    wkGlow = ( base * 0.95 + 0.03 ) * vec3( 1.0, 0.80, 0.54 ) * wkNight * ( 0.55 + 0.45 * pool ) * ( fn.y > 0.5 ? 0.12 : fn.y < -0.5 ? 1.2 : 1.0 ) * ( 1.0 - 0.8 * smoothstep( 250.0, 420.0, dist ) ); } }\n" +
     "  if ( k == 0 ) return base;\n" +
-    "  float dist = length( vViewPosition );\n" +
     "  vec3 n = normalize( vWkN );\n" +
     "  bool flatOne = abs( n.y ) > 0.6;\n" +
     "  vec3 T = flatOne ? vec3( 1.0, 0.0, 0.0 ) : normalize( vec3( n.z, 0.0, - n.x ) ), B = flatOne ? vec3( 0.0, 0.0, 1.0 ) : vec3( 0.0, 1.0, 0.0 );\n" +
@@ -184,12 +189,13 @@
     const v = sh.vertexShader, f = sh.fragmentShader;
     if (v.indexOf("#include <project_vertex>") < 0 || f.indexOf("#include <color_fragment>") < 0 || f.indexOf("#include <normal_fragment_maps>") < 0 && f.indexOf("#include <normal_fragment_begin>") < 0) return;
     if (!TEX.value) TEX.value = noise();
-    sh.uniforms.wkTex = TEX; sh.uniforms.wkFix = { value: fix };
+    sh.uniforms.wkTex = TEX; sh.uniforms.wkFix = { value: fix }; sh.uniforms.wkNight = NIGHT;
     sh.vertexShader = v.replace("#include <common>", "#include <common>\n" + V_HEAD).replace("#include <project_vertex>", "#include <project_vertex>" + V_BODY);
     const at = f.indexOf("#include <normal_fragment_maps>") >= 0 ? "#include <normal_fragment_maps>" : "#include <normal_fragment_begin>";
     // (vViewPosition is declared after common: the wall's own functions go where main begins)
     sh.fragmentShader = f.replace("void main() {", F_HEAD + "void main() {")
       .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = wkWall( diffuseColor.rgb );")
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\ntotalEmissiveRadiance += wkGlow;")
       .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nif ( vWkK > 0.5 ) roughnessFactor = wkRough;")
       .replace("#include <metalnessmap_fragment>", "#include <metalnessmap_fragment>\nif ( vWkK > 0.5 ) metalnessFactor = wkMetal;")
       .replace(at, at + "\nif ( vWkK > 0.5 ) normal = normalize( normal + mat3( viewMatrix ) * wkBump );");
@@ -200,7 +206,7 @@
     const fix = kind == null ? -1 : kind;
     m._cbzWallSkin = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh, fix); };
-    m.customProgramCacheKey = function () { return key + "|wall2" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|wall3" + (LOW ? "l" : ""); };
     return m;
   }
 
@@ -213,11 +219,13 @@
   const mats = new Map();
   CBZ.wallSkin = {
     KIND: KIND,
+    LIT: LIT,
+    night: function (n) { NIGHT.value = n; },
     stand: STAND,
     wear: wear,
     kindOf: function (m) { return m && m._cbzWK || 0; },
     mat: function (hex, kind, vc) {
-      const k = hex * 16 + (kind | 0) * 2 + (vc ? 1 : 0);
+      const k = hex * 32 + (kind | 0) * 2 + (vc ? 1 : 0);
       let m = mats.get(k); if (m) return m;
       m = new THREE.MeshLambertMaterial({ color: hex, vertexColors: !!vc }); m._shared = true; m._cbzWK = kind | 0;
       wear(m, kind | 0); mats.set(k, m); return m;
