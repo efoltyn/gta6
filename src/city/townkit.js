@@ -612,6 +612,9 @@
       // walls: the front in three pieces round its door, the back, two sides (one round a window)
       B("board", -W / 2 + 0.45, H0 / 2, -D / 2, 0.9, H0, T); B("board", W / 2 - 0.55, H0 / 2, -D / 2, 1.1, H0, T); B("board", -0.1, H0 - 0.12, -D / 2, 1.0, 0.24, T);
       B("board", 0, H1 / 2, D / 2, W, H1, T);
+      // (the walls close up to the slope of the roof)
+      for (const c of [-1, 1]) B("board", c * W / 2, 1.955, 0, T + 0.012, 0.44, D, Math.atan2(H0 - H1, D));
+      B("board", 0, H1 + 0.03, D / 2, W, 0.08, T + 0.01); B("board", 0, H0 + 0.02, -D / 2, W, 0.08, T + 0.01);
       B("board", -W / 2, H1 / 2, 0, T, H1, D);
       const sill = .82, lintel = 1.66, mid = (sill + lintel) / 2;
       B("board", W / 2, sill / 2, 0, T, sill, D);
@@ -620,17 +623,26 @@
       B("glass", W / 2, mid, 0, .02, lintel - sill, 1);
       for (const y of [sill - .025, lintel + .025]) B("trim", W / 2 + .03, y, 0, .08, .05, 1.12);
       for (const c of [-1, 1]) for (const e of [-1, 1]) B("trim", c * W / 2, H1 / 2, e * D / 2, 0.1, H1, 0.1);
-      // the door: boards, two ledges and a brace, a hasp
-      B("door", -0.1, 1.0, -D / 2 - 0.02, 0.96, 1.98, 0.05);
-      for (const ly of [0.35, 1.65]) B("trim", -0.1, ly, -D / 2 - 0.055, 0.9, 0.1, 0.02);
-      B("iron", 0.3, 1.05, -D / 2 - 0.06, 0.14, 0.05, 0.02);
+      // the door stands open, square to the wall: boards, two ledges, a hasp
+      const S = function (u0, u1, v0, v1, y0, y1) { const a = q ? -fs * v0 : u0, b = q ? -fs * v1 : u1, c = q ? u0 : -fs * v0, d = q ? u1 : -fs * v1; F.solid(sx + Math.min(a, b), sx + Math.max(a, b), sz + Math.min(c, d), sz + Math.max(c, d), y0, y1); };
+      B("door", -0.63, 1.0, -D / 2 - 0.52, 0.05, 1.96, 0.96);
+      for (const ly of [0.35, 1.65]) B("trim", -0.594, ly, -D / 2 - 0.52, 0.022, 0.1, 0.9);
+      B("iron", -0.59, 1.05, -D / 2 - 0.93, 0.02, 0.05, 0.12);
+      S(-0.66, -0.58, -D / 2 - 1, -D / 2, 0, 1.98);
+      S(-W / 2, -0.6, -D / 2 - T / 2, -D / 2 + T / 2, 0, H1); S(0.4, W / 2, -D / 2 - T / 2, -D / 2 + T / 2, 0, H1); S(-0.6, 0.4, -D / 2 - T / 2, -D / 2 + T / 2, 2.01, H0);
+      // inside: a bench down one wall with a drawer and a vice, a shelf of tins at the back, a spade and a rake in the corner
+      B("board", -1.17, 0.86, 0.1, 0.54, 0.05, 1.9); for (const e of [-0.78, 0.98]) for (const u of [-1.38, -0.96]) B("board", u, 0.46, e, 0.06, 0.76, 0.06);
+      B("door", -0.915, 0.76, 0.3, 0.03, 0.13, 0.5); B("iron", -0.95, 0.96, -0.55, 0.16, 0.15, 0.12); S(-1.46, -0.9, -0.85, 1.05, 0, 0.9);
+      B("board", 0.45, 1.35, D / 2 - 0.19, 1.9, 0.03, 0.28);
+      for (let i = 0; i < 6; i++) { const h = 0.1 + 0.05 * ((i * 5) % 4); B(i % 3 ? "tin" : "iron", -0.3 + i * 0.28, 1.365 + h / 2, D / 2 - 0.19, 0.13, h, 0.13); }
+      for (const e of [0, 1]) { B("trim", 1.3 - e * 0.2, 0.85, D / 2 - 0.5, 0.032, 1.3, 0.032); B("iron", 1.3 - e * 0.2, e ? 0.2 : 0.24, D / 2 - 0.5, e ? 0.36 : 0.18, e ? 0.05 : 0.28, 0.03); }
       // a tin roof falling to the back, with its fascia
       B("tin", 0, (H0 + H1) / 2 + 0.1, 0, W + 0.5, 0.05, D + 0.6, Math.atan2(H0 - H1, D));
       B("trim", 0, H0 + 0.06, -D / 2 - 0.26, W + 0.5, 0.12, 0.04);
       const hw = (q ? D : W)/2, hd = (q ? W : D)/2;
       for (const side of [-1, 1]) {
-        F.glazedWall(sx-hw, sx+hw, sz+side*hd-T/2, sz+side*hd+T/2, 0, H1);
-        F.glazedWall(sx+side*hw-T/2, sx+side*hw+T/2, sz-hd, sz+hd, 0, H1);
+        if (q || side !== fs) F.glazedWall(sx-hw, sx+hw, sz+side*hd-T/2, sz+side*hd+T/2, 0, H1);
+        if (!q || side !== fs) F.glazedWall(sx+side*hw-T/2, sx+side*hw+T/2, sz-hd, sz+hd, 0, H1);
       }
       F.solid(sx-hw,sx+hw,sz-hd,sz+hd,H1,H0+.12);
     }
