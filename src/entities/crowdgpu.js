@@ -1334,14 +1334,13 @@
   }
   function dressRig(ch, id) {
     const lk = LOOKS[id]; if (!ch || !lk) return false;
-    try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}
+    try { if (CBZ.human && CBZ.human.dress) CBZ.human.dress(ch, { torso: lk.shirt, collar: lk.shirt, arms: lk.shirt, forearms: lk.sleeve, legs: lk.pants, shoes: lk.shoes }); } catch (e) {}
     if (lk.cut && !ch._crowdFront) { wearFront(ch, lk.cut); ch._crowdFront = true; }
     const R = CBZ.human && CBZ.human.regions ? CBZ.human.regions(ch) : null;
     if (R && CBZ.paintMesh) {
       const paint = function (list, hex) { if (list) for (let i = 0; i < list.length; i++) if (list[i]) CBZ.paintMesh(list[i], hex); };
       if (!ch.child && CBZ.charHairSoon) CBZ.charHairSoon(ch, lk.style);
       paint(R.hair, lk.hair);
-      paint(R.armsLower, lk.sleeve);
     }
     return true;
   }

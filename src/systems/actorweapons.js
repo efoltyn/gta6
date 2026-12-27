@@ -607,7 +607,9 @@
                      walk with nothing in front of you yet. */
     const HIGH = { pitch: -0.52, yaw: 0.14, blade: 0.20 };
     const PATROL = { pitch: 0.95, yaw: 0.62, blade: 0.08, drop: 0.24, inb: 0.04 };
-    const CARRY_MODES = { low: LOW, lowc: LOW_CROUCH, high: HIGH, patrol: PATROL };
+    // folded down behind a wall: the butt under his arm against the ribs, the muzzle up beside his face
+    const DUCK = { pitch: -1.2, yaw: 0.10, blade: 0.12, drop: 0.30, inb: 0.02 };
+    const CARRY_MODES = { low: LOW, lowc: LOW_CROUCH, high: HIGH, duck: DUCK, patrol: PATROL };
     function solveReady(ch, prop, spec, C, pitch, mode, force) {
       maySolve(ch); solves++;
       const low0 = !!CARRY_MODES[mode];
@@ -2670,7 +2672,7 @@
     if (CBZ.holds.hands(prop, { view: "tp" }) >= 2) {
       let ok = false;
       // (folded down behind something the muzzle goes up past his face: down is into the floor)
-      try { ok = (ch._sDuck > 0.5 && GH.carry(ch, prop, "high")) || GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
+      try { ok = (ch._sDuck > 0.5 && GH.carry(ch, prop, "duck")) || GH.lowReady(ch, prop) || !!prop.userData._low; } catch (e) { ok = false; }
       if (!ok) setReadyPose(ch, prop);
       return;
     }

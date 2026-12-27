@@ -499,7 +499,7 @@
     if (d > 0.01 && P.la && P.ra) { add(ch, P.la.position, "y", 0.05 * d); add(ch, P.ra.position, "y", 0.05 * d); }
     ch._sLow = -(ch.postureSink || 0);
     if (S && S.carry && !aimed) {
-      const prop = gunOf(ch), mode = d > 0.5 ? "high" : S.carry === "patrol" ? "low" : S.carry;
+      const prop = gunOf(ch), mode = d > 0.5 ? "duck" : S.carry === "patrol" ? "low" : S.carry;
       let held = false;
       if (prop && CBZ.gunHold && CBZ.gunHold.carry) { try { held = CBZ.gunHold.carry(ch, prop, mode); } catch (x) { held = false; } }
       if (!held) { const C = CARRY[mode] || CARRY.low; setArm(P.ra, J.ra, C.ra, 1, dt, 14); setArm(P.la, J.la, C.la, 1, dt, 14); }

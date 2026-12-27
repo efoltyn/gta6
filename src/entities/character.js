@@ -2058,7 +2058,7 @@
   function browMat(hex) {
     if (_hairMats[hex]) return _hairMats[hex]; let map = null; try { map = typeof document !== "undefined" ? FC.hairs() : null; } catch (e) { map = null; }
     if (map) map._shared = true;
-    const m = lookMat(new THREE.MeshLambertMaterial({ color: hex, map: map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2 })); m._shared = true;
+    const m = lookMat(new THREE.MeshLambertMaterial({ color: hex, map: map, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2, side: THREE.DoubleSide, forceSinglePass: true })); m._shared = true;      // (both sides: lashes turn over when the lid comes down, and one eye had none)
     return (_hairMats[hex] = m);
   }
   const LASH = 0x15100d;
@@ -2094,12 +2094,14 @@
     if (p.still || R.look) { const look = p.still ? (blink > 0.7 ? 1 : 0) | (open > 0.010 ? 2 : 0) : 0; if (look !== (R.look | 0)) { R.look = look; if (R.mid || !R.near) faceDress(rig); } }
     if (R.mid || !R.near) return true;
     const K = R.K, yaw = Math.max(-0.55, Math.min(0.55, p.yaw || 0)), pitch = Math.max(-0.38, Math.min(0.38, p.pitch || 0)), verge = p.verge || 0;
-    FC.ballAt(f.eyeL.matrix, K, -1, yaw + verge, pitch - EYE_DOWN); FC.ballAt(f.eyeR.matrix, K, 1, yaw - verge, pitch - EYE_DOWN);
-    f.eyeL.matrixWorldNeedsUpdate = f.eyeR.matrixWorldNeedsUpdate = true;
     const E = R.ease || (R.ease = new Float32Array(NDO + 3)), k = p.dt > 0 ? 1 - Math.exp(-13 * p.dt) : 1, W = _infl, L0 = FC.lidRest(K);
     // the lids: how much of the open eye the upper one covers
     const c = blink + (1 - blink) * Math.max(-0.12, Math.min(1, L0[0] + ((p.lidU || 0) + (R.heavy || 0) - pitch * 0.55) / 0.80));
     W[AT.half] = c < 0.5 ? 2 * c : 2 * (1 - c); W[AT.shut] = c < 0.5 ? 0 : 2 * c - 1;
+    // (from half shut to shut the lid takes the straight way and the ball is round: it gives way by what lies between, or its pupil looked out through the skin)
+    const back = 2.8 * W[AT.shut] * (1 - W[AT.shut]);
+    FC.ballAt(f.eyeL.matrix, K, -1, yaw + verge, pitch - EYE_DOWN, back); FC.ballAt(f.eyeR.matrix, K, 1, yaw - verge, pitch - EYE_DOWN, back);
+    f.eyeL.matrixWorldNeedsUpdate = f.eyeR.matrixWorldNeedsUpdate = true;
     W[AT.squint] = E[AT.squint] += (Math.min(1, Math.max(-0.2, L0[1] + (p.lidL || 0) / 0.28 - pitch * 0.25)) - E[AT.squint]) * k;
     W[AT.browA] = E[AT.browA] += ((p.brow === "a" ? 1 : 0) - E[AT.browA]) * k; W[AT.browF] = E[AT.browF] += ((p.brow === "f" ? 1 : 0) - E[AT.browF]) * k;
     W[AT.browUp] = E[AT.browUp] += (Math.max(-0.45, Math.min(1, (p.browY || 0) * 62)) - E[AT.browUp]) * k;
@@ -13407,9 +13409,9 @@
     };
     paint(s.torso, colors.torso); paint(s.collar, colors.collar != null ? colors.collar : colors.torso);
     const arms = colors.arms != null ? colors.arms : colors.torso;
-    paint(s.arms, arms); paint(s.armsLower, arms);
+    paint(s.arms, arms); paint(s.armsLower, colors.forearms != null ? colors.forearms : arms);
     paint(s.legs, colors.legs); paint(s.legsLower, colors.legs); paint(s.pelvis, colors.legs);
-    paint(s.shoes, colors.shoes);
+    paint(s.shoes, colors.shoes); dressed(rig);
     return true;
   }
   CBZ.human = {

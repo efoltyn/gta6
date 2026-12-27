@@ -200,9 +200,10 @@
     const far = (x) => { if (!ks.length) return 0.65; let i = 0; while (i + 2 < ks.length && ks[i + 1][0] < x) i++; if (ks.length < 2) return ks[0][1]; return lerp(ks[i][1], ks[i + 1][1], cl((x - ks[i][0]) / Math.max(1e-3, ks[i + 1][0] - ks[i][0]))); };
     const [ex, ey, ez, r] = K.eye, out = [0.28, 1].map(() => new Float32Array(B.idx.length * 3));      // (0.28 of the way covers half of what one sees of the ball)
     for (let j = 0; j < B.idx.length; j++) {
-      const v = B.idx[j]; if (v >= N) continue; const o = v * 3, k = far(P[o]), h0 = Math.hypot(P[o] - ex, P[o + 1] - ey, P[o + 2] - ez) - r, m = r + Math.min(2.0, h0);
+      const v = B.idx[j]; if (v >= N) continue; const o = v * 3, k = far(P[o]), h0 = Math.hypot(P[o] - ex, P[o + 1] - ey, P[o + 2] - ez) - r;
       for (let s = 0; s < 2; s++) {
-        const w = k * (s ? 1 : 0.28); let x = P[o] + B.d[j * 3] * w - ex, y = P[o + 1] + B.d[j * 3 + 1] * w - ey, z = P[o + 2] + B.d[j * 3 + 2] * w - ez; const l = Math.sqrt(x * x + y * y + z * z);
+        // (what sweeps over the ball goes over the swell of its cornea, 0.055 of r, and the straight way from one station to the next has to clear it too: a pupil looked out through a closing lid)
+        const w = k * (s ? 1 : 0.28), m = r + Math.max(Math.min(2.0, h0), (0.055 * r + (s ? 0.95 : 0.35)) * sm(Math.hypot(B.d[j * 3], B.d[j * 3 + 1], B.d[j * 3 + 2]) * w / (s ? 4 : 1.4))); let x = P[o] + B.d[j * 3] * w - ex, y = P[o + 1] + B.d[j * 3 + 1] * w - ey, z = P[o + 2] + B.d[j * 3 + 2] * w - ez; const l = Math.sqrt(x * x + y * y + z * z);
         if (l < m && z > -4) { const q = m / l; x *= q; y *= q; z *= q; }
         out[s][j * 3] = MID[v] ? 0 : x + ex - P[o]; out[s][j * 3 + 1] = y + ey - P[o + 1]; out[s][j * 3 + 2] = z + ez - P[o + 2];
       }
@@ -524,11 +525,12 @@
     const g = geometry(Float32Array.from(P), Float32Array.from(Q), Float32Array.from(uv), Uint16Array.from(idx), null); g.setAttribute("bodyFx", attr(Uint8Array.from(X), 4, true)); return g;      // (x: the shade of the lids and the lashes over it)
   }
   // yaw to his left, pitch up, in radians; into `m` (a mesh's own matrix, in the space the head's mesh is in)
-  const _e1 = {}; function ballAt(m, K, s, yaw, pitch) {
+  // (back: millimetres it gives way to the lid)
+  function ballAt(m, K, s, yaw, pitch, back) {
     const U = K.U, r = K.eye[3], cy = Math.cos(yaw), sy = Math.sin(yaw), cp = Math.cos(pitch), sp = Math.sin(pitch);
     // R = turn about y (yaw), then about x (pitch up): its columns
     const c0 = [cy, 0, -sy], c1 = [-sy * sp, cp, -cy * sp], c2 = [sy * cp, sp, cy * cp], q = [r / U[0], r / U[1], r / U[2]];
-    m.set(c0[0] * q[0], c1[0] * q[0], c2[0] * q[0], s * K.eye[0] / U[0], c0[1] * q[1], c1[1] * q[1], c2[1] * q[1], (K.eye[1] + s * K.off[2]) / U[1] - 0.30, c0[2] * q[2], c1[2] * q[2], c2[2] * q[2], K.eye[2] / U[2], 0, 0, 0, 1); return m;
+    m.set(c0[0] * q[0], c1[0] * q[0], c2[0] * q[0], s * K.eye[0] / U[0], c0[1] * q[1], c1[1] * q[1], c2[1] * q[1], (K.eye[1] + s * K.off[2]) / U[1] - 0.30, c0[2] * q[2], c1[2] * q[2], c2[2] * q[2], (K.eye[2] - (back || 0)) / U[2], 0, 0, 0, 1); return m;
   }
   function eyeCanvas(hex, state) {                                           // state: true or "raw" a drinker's, "blind" gone to milk
     const blind = state === "blind", raw = !!state && !blind;

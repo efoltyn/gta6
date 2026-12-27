@@ -373,16 +373,22 @@
      cabinet, the top floor), and at every distance the game shows a person it
      read as the owner's "suits are weirdly spotted". A worsted at game range
      IS a solid; those styles are "solid" now. */
+  /* A STRIPE IS NOT PAINTED ANY MORE. A texel is four millimetres and a chalk line is two: a striped suit wore smears as broad as
+     a finger, broader still where the cloth is drawn out over the shoulder. The cloth says by how opaque it is which weave it has, and
+     the shader draws the lines, true to size, in the body's own metres (world/materials.js cbzWeave). Whatever is painted over it
+     afterwards is opaque again, so a button, a shirt and a tie have none. */
+  const WEAVE = { pinstripe: 230, chalk: 222, windowpane: 214, glen: 206 };      // (of 255; four less on a sleeve or a trouser leg, where the lines run round the limb)
+  function weaveOver(R, ctx, kind, y, h) {
+    ctx.save(); ctx.globalCompositeOperation = "destination-out"; const css = "rgba(0,0,0," + ((255 - WEAVE[kind] + (R.limb ? 4 : 0)) / 255).toFixed(4) + ")";
+    for (const col of ["front", "back", "side"]) R.rect(col, 0, y || 0, 1, h != null ? h : 1, css);
+    ctx.restore(); R.weave = kind;
+  }
   function patternRow(R, ctx, bodyHex, kind, accentHex) {
     if (kind === "solid" || !kind) return;
+    if (WEAVE[kind]) return weaveOver(R, ctx, kind);
     ctx.save(); ctx.globalCompositeOperation = "source-atop";
     const light = tone(bodyHex, 0.22), dark = tone(bodyHex, -0.18);
-    if (kind === "pinstripe" || kind === "chalk") {
-      // (chalk: a softer, wider stripe further apart — an executive's)
-      // (as far apart on a sleeve as on the chest: a quarter of an arm is a quarter as broad)
-      for (const col of ["front", "back", "side"]) { const k = R.limb ? 3.2 : col === "side" ? 2.6 : 1, step = (kind === "chalk" ? 0.13 : 0.105) * k, w = (kind === "chalk" ? 0.016 : 0.012) * Math.min(k, 2);
-        for (let x = step * 0.45; x < 1; x += step) R.rect(col, x, 0, w, 1, kind === "chalk" ? rgba(0xffffff, 0.16) : light); }
-    } else if (kind === "linen" || kind === "tweed") {
+    if (kind === "linen" || kind === "tweed") {
       // Low contrast cross threads on flax, paired check on the tweed.
       const check = kind === "tweed";
       for (const col of ["front", "back", "side"]) {
@@ -395,18 +401,6 @@
           R.rect(col, 0, y, 1, 0.012, rgba(0xffffff, check ? 0.09 : 0.05));
           if (check) R.rect(col, 0, y+0.026, 1, 0.012, rgba(0,0.19));
         }
-      }
-    } else if (kind === "windowpane") {
-      for (const col of ["front", "back", "side"]) {
-        for (let x = 0.12; x < 1; x += 0.26) R.rect(col, x, 0, 0.016, 1, light);
-        for (let y = 0.1; y < 1; y += 0.26) R.rect(col, 0, y, 1, 0.016, light);
-      }
-    } else if (kind === "glen") {                                  // dense small houndstooth-ish check
-      for (const col of ["front", "back", "side"]) {
-        for (let y = 0; y < 1; y += 0.1)
-          for (let x = 0; x < 1; x += 0.1)
-            R.rect(col, x, y, 0.05, 0.05, ((x * 10 + y * 10) & 1) ? dark : light);
-        for (let x = 0.06; x < 1; x += 0.18) R.rect(col, x, 0, 0.01, 1, dark);  // faint windowpane over-check
       }
     } else if (kind === "gingham") {
       // GINGHAM — the summer-dress check, and the replacement for the deleted
@@ -3757,7 +3751,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const jeans = kind === "trade" && c.denim || cut === "farmer";
     const short = kind === "kidtee" || kind === "romper" || kind === "pinafore";
     const crop = cut === "crop", open = parts.bareNeck || parts.sleeves === "none";
-    const dim = "rgba(10,12,18,0.17)", edge = "rgba(252,240,214,0.085)";
+    const dim = "rgba(10,12,18,0.17)";
     // a pressed crease: light at its lip, dark beside it
     function press(R, col, x0, y0, x1, y1, width) {
       const row = ROWS[R === P.A ? "arm" : R === P.L ? "leg" : R === P.J ? "jacket" : "torso"];
@@ -3790,10 +3784,11 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
       const waist = crop ? 0.48 : 0.70;
       // a coat's darts, from under the chest to the waist
       if (pressed && parts.jacket) { for (const x of [0.27, 0.722]) body.rect("front", x, 0.40, 0.008, 0.30, dim); for (const x of [0.286, 0.706]) body.rect("back", x, 0.35, 0.008, 0.40, dim); }
-      // A turned side seam. Work jackets have a second row of warm thread.
+      // A turned side seam. Work jackets have a second row of warm thread. (A texel of this column is a centimetre and a half: a light
+      // line beside the dark one was a pale strap down everybody's side.)
       const top = open ? 0.36 : 0.23, length = waist + 0.066 - top;
       body.rect("side", 0.44, top, 0.064, length, dim);
-      body.rect("side", 0.505, top, 0.062, length, denim ? "#f5c58140" : edge);
+      if (denim) body.rect("side", 0.505, top, 0.062, length, "#f5c58140");
       if (denim || cut === "western" || cut === "work") {
         body.rect("back", 0, 0.207, 1, 0.010, dim);
         body.rect("back", 0, 0.218, 1, 0.006, "#f5c58138");
@@ -3831,6 +3826,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     // (in the armhole the shirt under it shows a finger wide, its stripes drawn out along the seam: there it is plain cloth)
     if (parts && parts.jacket && (parts.fp || c.cut === "coat")) { const h = askedOnce(known, "shell", () => modalHex(ctx, "jacket", "front", 0.02, 0.22, 0.32, 0.6)); if (h != null) { P.T.rect("front", 0, 0, 0.19, 0.50, hx(h)); P.T.rect("front", 0.81, 0, 0.19, 0.50, hx(h)); P.T.rect("side", 0, 0, 1, 0.50, hx(h)); P.T.rect("back", 0, 0, 0.26, 0.50, hx(h)); P.T.rect("back", 0.74, 0, 0.26, 0.50, hx(h)); } }
     if (parts && P.T.tied) parts.tied = P.T.tied;
+    if (parts && P.L.weave) parts.weave = P.L.weave;
     if (parts && parts.legs && !parts.hips && !parts.seat) { hipPanel(ctx, parts, c, known); parts.panel = 1; }
     if (parts) fabricFinish(P, parts, kind, c);
     return parts;
@@ -3847,6 +3843,7 @@ if (!c.tie) T.poly("front", [[0.42, 0], [0.58, 0], [0.5, 0.17]], tone(under, -0.
     const rect = (col, x, y, w, q, css) => R.rect(col, x, y0 + y * h, w, q * h, css), poly = (col, p, css) => R.poly(col, p.map((a) => [a[0], y0 + a[1] * h]), css);
     const seam = tone(hex, -0.20), st = c.denim ? tone2(hex, 0.18) : null, stc = st == null ? tone(hex, -0.10) : hx(st), thin = 0.35 / (h * 100);
     for (const col of ["front", "back", "side", "cap"]) rect(col, 0, 0, 1, 1, hx(hex));
+    if (parts.weave) weaveOver(R, ctx, parts.weave, y0, h);
     for (const col of ["front", "back", "side"]) { rect(col, 0, 0.20, 1, thin * 2.4, seam); }
     rect("front", 0.495, 0.20, 0.010, 0.62, seam); poly("front", [[0.535, 0.22], [0.545, 0.22], [0.545, 0.62], [0.505, 0.80], [0.505, 0.76], [0.535, 0.60]], stc);
     for (const s of [0, 1]) { const m = (x) => (s ? 1 - x : x); poly("front", [[m(0.205), 0.22], [m(0.222), 0.22], [m(0.052), 0.72], [m(0.035), 0.72]], seam); if (st != null) poly("front", [[m(0.232), 0.22], [m(0.240), 0.22], [m(0.070), 0.74], [m(0.062), 0.74]], stc);
