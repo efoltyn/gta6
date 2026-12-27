@@ -39,7 +39,7 @@
     vx: 0, vz: 0, vy: 0, dirX: 0, dirZ: 1,
     steer: 0, airT: 0, airSpin: 0, points: 0, bestAir: 0,
     spaceWas: false, lastGround: 0, justLanded: 0,
-    slip: 0, skid: 0, side: 1, lean: 0, flex: 0, sw: false, swE: 0, thump: 0,
+    sunk: 0, slip: 0, skid: 0, side: 1, lean: 0, flex: 0, sw: false, swE: 0, thump: 0,
   };
   const RIDE_Y = 0.042;
   const up = new THREE.Vector3(), forward = new THREE.Vector3(), right = new THREE.Vector3();
@@ -173,7 +173,7 @@
     P.pos.y = gy + RIDE_Y; P.vy = 0; P.grounded = true;
     Object.assign(state, { mounted:true, grounded:true, steer:0, tuck:0, brake:0, airT:0, airSpin:0,
       bestAir:0, points:0, spaceWas:!!keys[" "], lastGround:gy, justLanded:0, crash:null, impact:0,
-      slip:0, side:1, lean:0, flex:0, sw:false, swE:0, thump:0, askX:1e9,
+      slip:0, side:1, lean:0, flex:0, sunk:0, sw:false, swE:0, thump:0, askX:1e9,
       cameraFree:0, camYaw:null, camPitch:null, pitch:0, dirX:0, dirZ:1, arena:CBZ.city?.arena });
     const yaw = CBZ.cam?.yaw || 0;
     setFacing(opts.dirX ?? -Math.sin(yaw), opts.dirZ ?? -Math.cos(yaw));
@@ -197,13 +197,7 @@
     if (state.grounded && !P.driving && !P.dead && CBZ.game.mode === "city" && state.arena === CBZ.city?.arena) { P.pos.y = floorAt(P.pos.x, P.pos.z); P.vy = 0; P.grounded = true; }
     P.speed = 0;
     ch.group.rotation.set(0, Math.atan2(state.dirX,state.dirZ) + (state.sw ? Math.PI : 0), 0);
-    if (ch.model) { ch.model.rotation.set(0,0,0); ch.model.position.set(0,0,0); }
-    for (const limb of ["ll","rl","la","ra"]) {
-      ch.parts?.[limb]?.rotation.set(0,0,0,"XYZ"); ch.low?.[limb]?.rotation.set(0,0,0);
-      ch.parts?.[limb]?.userData?.foot?.rotation.set(0,0,0);
-    }
-    ch.body?.rotation.set(0,0,0); ch.neck?.rotation.set(0,0,0);
-    CBZ.lockCharacterHips?.(ch);
+    straight(ch);
     state.arena = null;
     if (hud) hud.style.display = "none";
     return true;
@@ -240,6 +234,41 @@
     }
     state.camYaw = c.yaw; state.camPitch = c.pitch;
   }
+  // off the board: every joint back to nought
+  function straight(ch) {
+    if (ch.model) { ch.model.rotation.set(0,0,0); ch.model.position.set(0,0,0); }
+    for (const limb of ["ll","rl","la","ra"]) {
+      ch.parts?.[limb]?.rotation.set(0,0,0,"XYZ"); ch.low?.[limb]?.rotation.set(0,0,0);
+      ch.parts?.[limb]?.userData?.foot?.rotation.set(0,0,0);
+    }
+    ch.body?.rotation.set(0,0,0); ch.neck?.rotation.set(0,0,0);
+    CBZ.lockCharacterHips?.(ch);
+  }
+  /* HOW ONE STANDS ON IT, any body on any board: q { edge, bend, tuck, steer, squat, sand, look 1 nose first .. -1 tail first, turn }.
+     The rider stands across the board. Two equal leg segments fold in opposite directions, then the ankle cancels the thigh's spread. */
+  const how = { edge:0, bend:0, tuck:0, steer:0, squat:0, sand:0, look:1, turn:0 };
+  function stance(ch, board, q) {
+    board.rotation.z = q.edge; if (!ch.model || !ch.parts || !ch.low) return;
+    const scale = ch.model.scale.y, leg = -(ch.low.ll?.position.y || -.58)*2, bend = q.bend;
+    const spread = Math.asin(Math.min(.48, (.265 / scale - (ch.profile?.hipX || .13)) / (leg*Math.cos(bend))));
+    ch.model.rotation.set(0, Math.PI/2, 0);
+    ch.model.position.y = .036 - scale*leg*(1-Math.cos(bend)*Math.cos(spread));
+    ch.model.position.x = -.045 - q.edge*.34;
+    for (const s of SIDES) {
+      const k = s < 0 ? "ll" : "rl", a = s < 0 ? "la" : "ra";
+      ch.parts[k].rotation.set(-bend, 0, s*spread, "ZXY");
+      ch.low[k].rotation.set(2*bend,0,0);
+      ch.parts[k].userData.foot?.rotation.set(-bend,0,-s*spread,"XYZ");
+      ch.parts[a].rotation.set(-.24-s*.42*q.steer, .08*s, -s*(.9-.48*q.tuck+.22*q.squat));
+      ch.low[a].rotation.x = -.36 - .32*q.tuck;
+    }
+    ch.body.position.set(ch._hipCompX || 0, ch._hipCompY || 0, ch._hipCompZ || 0);
+    // (his shoulders stay over the way he goes, whichever end of the board is in front)
+    ch.body.rotation.set(.14+.33*q.tuck+.22*q.squat-.05*q.sand,-.52*q.look+q.turn,.08);
+    CBZ.lockCharacterHips?.(ch);
+    ch.neck.rotation.set(-.14-.25*q.tuck,-.84*q.look+q.turn*.6,-.04);
+  }
+  const SIDES = [-1,1];
   function pose(dt) {
     const sp = speed();
     // (the nose points where the board does, which is not where he is going; backwards after half a spin)
@@ -259,42 +288,24 @@
       airEuler.set(state.pitch, Math.atan2(nx, nz) + state.airSpin, state.steer * 0.17);
       ch.group.quaternion.setFromEuler(airEuler);
     }
-    // The rider stands across the board. Two equal leg segments fold in
-    // opposite directions, then the ankle cancels the thigh's spread.
-    const edge = state.grounded ? state.lean*nose*.28 + state.brake*state.side*Math.min(.16,sp*.05)*nose : 0;
-    board.rotation.z = edge;
-    const compress = Math.min(1, state.justLanded * 2.6);
-    const bend = .36 + .23*state.tuck + .21*Math.abs(state.steer) + .16*state.brake + .32*compress + state.flex - .06*grain.sand + (!state.grounded ? .23 : 0);
-    if (ch.model && ch.parts && ch.low) {
-      const scale = ch.model.scale.y, leg = -(ch.low.ll?.position.y || -.58)*2;
-      const spread = Math.asin(Math.min(.48, (.265 / scale - (ch.profile?.hipX || .13)) / (leg*Math.cos(bend))));
-      ch.model.rotation.set(0, Math.PI/2, 0);
-      ch.model.position.y = .036 - scale*leg*(1-Math.cos(bend)*Math.cos(spread));
-      ch.model.position.x = -.045 - edge*.34;
-      for (const s of [-1,1]) {
-        const k = s < 0 ? "ll" : "rl", a = s < 0 ? "la" : "ra";
-        ch.parts[k].rotation.set(-bend, 0, s*spread, "ZXY");
-        ch.low[k].rotation.set(2*bend,0,0);
-        ch.parts[k].userData.foot?.rotation.set(-bend,0,-s*spread,"XYZ");
-        ch.parts[a].rotation.set(-.24-s*.42*state.steer, .08*s, -s*(.9-.48*state.tuck+.22*compress));
-        ch.low[a].rotation.x = -.36 - .32*state.tuck;
-      }
-      ch.body.position.set(ch._hipCompX || 0, ch._hipCompY || 0, ch._hipCompZ || 0);
-      // (his shoulders stay over the way he goes, whichever end of the board is in front)
-      const look = 1-2*state.swE, turn = Math.max(-.5,Math.min(.5,state.slip*.5))*nose;
-      ch.body.rotation.set(.14+.33*state.tuck+.22*compress-.05*grain.sand,-.52*look+turn,.08);
-      CBZ.lockCharacterHips?.(ch);
-      ch.neck.rotation.set(-.14-.25*state.tuck,-.84*look+turn*.6,-.04);
-    }
+    const q = how; q.edge = state.grounded ? state.lean*nose*.28 + state.brake*state.side*Math.min(.16,sp*.05)*nose : 0;
+    q.tuck = state.tuck; q.steer = state.steer; q.sand = grain.sand; q.squat = Math.min(1, state.justLanded * 2.6);
+    q.bend = .36 + .23*q.tuck + .21*Math.abs(q.steer) + .16*state.brake + .32*q.squat + state.flex - .06*q.sand + (!state.grounded ? .23 : 0);
+    q.look = 1-2*state.swE; q.turn = Math.max(-.5,Math.min(.5,state.slip*.5))*nose;
+    stance(ch,board,q);
     ch.group.position.copy(P.pos);
     // (rolled about its middle the board would dig in by half its width: it stands on the edge instead)
     if (roll) ch.group.position.addScaledVector(up, .135*Math.abs(Math.sin(roll)));
+    // It lies in the snow, not on it: up to the top sheet in powder and loose sand while it is slow. Speed lifts it out again, nose first.
+    const deep = state.grounded ? .036*grain.soft*Math.min(1,grain.snow+grain.sand)*(1-.65*smooth(2,10,sp)) : 0;
+    state.sunk += (deep-state.sunk)*ease(6);
+    if (state.sunk > .001) { ch.group.position.addScaledVector(up,-state.sunk); ch.group.quaternion.multiply(tip.setFromAxisAngle(AX,-nose*state.sunk*smooth(.4,2,sp)*1.1)); }
     P.speed = sp; P.vy = state.vy; P.grounded = state.grounded;
     chase(dt,sp);
   }
 
   const GRAVITY = 9.81, RAD = Math.PI/180, SIDECUT = 8;
-  const tip = new THREE.Quaternion(), AZ = new THREE.Vector3(0,0,1), sensed = new THREE.Vector3();
+  const tip = new THREE.Quaternion(), AZ = new THREE.Vector3(0,0,1), AX = new THREE.Vector3(1,0,0), sensed = new THREE.Vector3();
   const smooth = (a,b,v) => { v = (v-a)/(b-a); v = v<0?0:v>1?1:v; return v*v*(3-2*v); };
 
   /* WHAT IT RUNS ON. firm: what CBZ.surfaceAt says (snow 0 powder .. .88 groomed .. 1 ice; sand 0 the fresh slip face .. 1).
@@ -313,7 +324,7 @@
   function under() {
     const p = P.pos, L = CBZ.snowLook; if (Math.abs(p.x-state.askX) + Math.abs(p.z-state.askZ) < .5) return;
     state.askX = p.x; state.askZ = p.z;
-    const s = CBZ.surfaceAt?.(p.x,p.z), run = !!L?.onRun?.(p.x,p.z), kind = run ? "snow" : s ? s.kind : CBZ.ground ? CBZ.ground.at(p.x,p.z) : "snow";
+    const s = CBZ.surfaceAt?.(p.x,p.z,p.y), run = !!L?.onRun?.(p.x,p.z), kind = run ? "snow" : s ? s.kind : CBZ.ground ? CBZ.ground.at(p.x,p.z,p.y) : "snow";
     const snow = kind === "snow" || kind === "packed" || kind === "ice" || (kind !== "sand" && inSnow() && (kind !== "asphalt" || sensed.y < .99)), sand = !snow && kind === "sand";
     let f = s && !run ? s.firm : null;
     if (f == null) f = snow ? L ? L.firmAt(p.x,p.z,p.y,Math.acos(Math.min(1,sensed.y||1)),run) : kind === "packed" ? .88 : .45 : 1-smooth(20*RAD,30*RAD,Math.acos(Math.min(1,sensed.y||1)));
@@ -379,21 +390,28 @@
     // rubbing (stood across the hill he digs himself a step, the deeper the softer it is)
     const down = -ty/Math.max(.2,Math.hypot(tx,tz)), bite = Math.min(g.grip*(1+.45*g.soft),Math.max(g.skid,down+.30)), slow = 1-smooth(.4,1.6,sp);
     const across = Math.abs(Math.sin(slip)), skid = g.skid+(bite-g.skid)*Math.max(B,slow);
-    const mu = g.mu + (g.sand ? .10 : g.snow ? .04 : 0)*(1-smooth(1.5,3,sp));
+    const mu = g.mu + (g.sand ? .06 : g.snow ? .04 : 0)*(1-smooth(1.5,3,sp));
     const drag = (mu+skid*across)*N*load + (.0038-.0014*v.tuck)*sp*sp + g.dig8+(g.dig0-g.dig8)*Math.max(0,1-sp/8);
     let fx = gx-a*lx, fz = gz-a*lz, fy = gy-a*(n.z*tx-n.x*tz);
-    if (sp < 1.4 && v.tuck > .1 && g.snow+g.sand) {                                  // a shove with the back foot (on sand he hops it along, and up the back of a dune to its brink)
-      const f = (g.sand ? mu*N+1.2+Math.max(0,Math.min(2.2,-(gx*v.dirX+gz*v.dirZ))) : 2.6)*v.tuck; fx += v.dirX*f; fz += v.dirZ*f; fy -= (n.x*v.dirX+n.z*v.dirZ)/n.y*f;
+    const go = g.sand ? 1-smooth(1.5,2.3,sp) : sp < 1.4 ? 1 : 0;
+    if (go > 0 && v.tuck > .1 && g.snow+g.sand) {                                  // a shove with the back foot (on sand he hops it along, and up the back of a dune to its brink)
+      const f = (g.sand ? mu*N+1.2+Math.max(0,Math.min(4.2,-(gx*v.dirX+gz*v.dirZ))) : 2.6)*v.tuck*go; fx += v.dirX*f; fz += v.dirZ*f; fy -= (n.x*v.dirX+n.z*v.dirZ)/n.y*f;
     }
     v.vx += fx*dt; v.vy += fy*dt; v.vz += fz*dt;
     const to = Math.hypot(v.vx,v.vy,v.vz), keep = to > 0 ? Math.max(0,to-drag*dt)/to : 0;
     v.vx *= keep; v.vy *= keep; v.vz *= keep; sp = to*keep;
     // the board comes round to where the feet want it, and about freely when he hardly moves
     // (and pushed off from a stand it swings its nose down the hill by itself, where the hill is steep enough to take him)
-    const free = 1-smooth(.8,3,sp);
-    let pivot = s*1.6*free*dt;
+    const free = 1-(g.sand ? smooth(1.2,3.8,sp) : smooth(.8,3,sp));
+    let pivot = s*(g.sand ? 2 : 1.6)*free*dt;
     if (v.tuck > .1 && S < .2 && pull > .6*mu*N && free > 0) pivot += Math.max(-1,Math.min(1,3*wrap(Math.atan2(v.dirX,v.dirZ)-Math.atan2(n.x,n.z))))*1.8*v.tuck*free*dt;
     if (sp > .3) {
+      /* AT A WALK HE TURNS BY HOPPING IT ROUND. No edge carries him there: he takes the weight off and sets the board down
+         on another line, and what little way he has goes with it. (else the board was turned and dragged straight back, and on sand he never came round) */
+      if (free > 0 && B < .5) {
+        const c = Math.cos(pivot), n = Math.sin(pivot), x = v.vx*c-v.vz*n, z = v.vx*n+v.vz*c, y = -(up.x*x+up.z*z)/up.y, f = Math.hypot(v.vx,v.vy,v.vz)/Math.max(1e-4,Math.hypot(x,y,z));
+        v.vx = x*f; v.vz = z*f; v.vy = y*f; pivot = 0;
+      }
       slip += (want-slip)*(1-Math.exp(-(B > .1 ? 7 : 5)*dt)) + pivot;
       aim(v.vx,v.vz,slip);
     } else aim(v.dirX,v.dirZ,pivot);
@@ -472,7 +490,7 @@
     const tx = v.vx/sp, tz = v.vz/sp, x = P.pos.x, z = P.pos.z, y = P.pos.y-RIDE_Y, turn = v.lean, T = Math.min(1,Math.abs(turn)/.45), into = turn < 0 ? -1 : 1;
     const at = (dx,dz) => y-(up.x*dx+up.z*dz)/up.y;
     if (M?.line) {
-      if (pen < 0) pen = M.slot();
+      if (pen < 0) pen = M.slot(0);
       // the working edge alone in a clean turn, the whole base when he runs flat, a scraped band when he slides
       const carve = g.sand ? .30 : g.firm < .45 ? .35-.47*g.firm : g.firm < .88 ? .14-.186*(g.firm-.45) : .06;
       const flat = carve+(Math.max(.28,carve)-carve)*(1-T), slid = smooth(.09,.26,v.skid), w = flat+(1.5*v.skid+.25-flat)*slid, inside = .12*T*(1-slid)*into, dx = -tz*inside, dz = tx*inside;
@@ -548,6 +566,45 @@
     return true;
   }
 
+  /* SOMEBODY ELSE ON HIS (net/netactors.js). He says how he stands on it, five small numbers beside where he is; the slope under
+     him, the line he draws and what flies off it are worked out here from the ground everybody has. */
+  const r2 = (v) => Math.round(v*100)/100, tell = [0,0,0,0,0];
+  function said() {
+    if (!state.mounted) return null;
+    tell[0] = r2(state.lean); tell[1] = r2(state.steer); tell[2] = r2(state.tuck-state.brake); tell[3] = state.grounded ? 0 : 1; tell[4] = state.sw ? 1 : 0; return tell.slice();
+  }
+  function facing() { return Math.atan2(state.dirX,state.dirZ) + (state.sw ? Math.PI : 0) + (state.grounded ? 0 : state.airSpin); }
+  const oUp = new THREE.Vector3(), oF = new THREE.Vector3(), oR = new THREE.Vector3(), oM = new THREE.Matrix4(), oq = { edge:0, bend:0, tuck:0, steer:0, squat:0, sand:0, look:1, turn:0 };
+  function other(R, s, sb, dt) {
+    const ch = R.ch; let O = R.board;
+    if (!O || O.ch !== ch) { O = R.board = { ch, mesh:createSnowboard(), up:new THREE.Vector3(0,1,0), lean:0, steer:0, tuck:0, look:1, vx:0, vz:0, x:s.x, z:s.z, y:s.y, vy:0, pitch:0, pen:-1, clods:0, soft:.5 }; ch.group.add(O.mesh); ch.airPose = ch.landPose = null; }
+    const e = 1-Math.exp(-12*dt), d = Math.max(dt,.004), nose = sb[4] ? -1 : 1, fly = !!sb[3];
+    O.lean += (sb[0]-O.lean)*e; O.steer += (sb[1]-O.steer)*e; O.tuck += (sb[2]-O.tuck)*e; O.look += ((sb[4] ? -1 : 1)-O.look)*(1-Math.exp(-5*dt));
+    if (Math.abs(s.x-O.x)+Math.abs(s.z-O.z) < 6) { O.vx += ((s.x-O.x)/d-O.vx)*e; O.vz += ((s.z-O.z)/d-O.vz)*e; O.vy += ((s.y-O.y)/d-O.vy)*e; } O.x = s.x; O.z = s.z; O.y = s.y;
+    const sp = Math.hypot(O.vx,O.vz), hx = Math.sin(s.h), hz = Math.cos(s.h), cam = CBZ.camera?.position, near = !cam || cam.distanceToSquared(ch.group.position) < 90*90;
+    if (near) feel(s.x,s.z,hx,hz,oUp); else oUp.set(0,1,0);
+    if (fly) { O.pitch += (Math.atan2(-O.vy,Math.max(1,sp))*nose-O.pitch)*(1-Math.exp(-3.4*dt)); airEuler.set(O.pitch,s.h,O.steer*.17); ch.group.quaternion.setFromEuler(airEuler); O.up.copy(oUp); }
+    else {
+      O.up.lerp(oUp,1-Math.exp(-dt/.08)).normalize(); O.pitch = 0;
+      oF.set(hx,-(O.up.x*hx+O.up.z*hz)/O.up.y,hz).normalize(); oR.crossVectors(O.up,oF).normalize(); const roll = O.lean*nose*.8;
+      ch.group.quaternion.setFromRotationMatrix(oM.makeBasis(oR,O.up,oF)).multiply(tip.setFromAxisAngle(AZ,roll)); ch.group.position.addScaledVector(O.up,.135*Math.abs(Math.sin(roll))-.02*O.soft);
+    }
+    const q = oq, tuck = Math.max(0,O.tuck), brake = Math.max(0,-O.tuck); q.edge = fly ? 0 : O.lean*nose*.28; q.tuck = tuck; q.steer = O.steer; q.look = O.look;
+    q.bend = .36+.23*tuck+.21*Math.abs(O.steer)+.16*brake+(fly ? .23 : 0); stance(ch,O.mesh,q);
+    // his line and his spray: the same as ours, as far as they are seen
+    const M = CBZ.marks, on = !fly && near && sp > .3 ? CBZ.ground?.lying(CBZ.ground.at(s.x,s.z,s.y)) : null, kind = on === "packed" || on === "ice" ? "snow" : on;
+    if (kind !== "snow" && kind !== "sand") { if (O.pen >= 0) M?.lift?.(O.pen); O.clods = 0; return; }
+    const f = CBZ.surfaceAt?.(s.x,s.z,s.y), firm = f ? f.firm : .45, T = Math.min(1,Math.abs(O.lean)/.45), into = O.lean < 0 ? -1 : 1, tx = O.vx/sp, tz = O.vz/sp, skid = Math.min(1,Math.abs(hx*tz-hz*tx)), slid = smooth(.09,.26,skid);
+    O.soft = kind === "sand" ? 1-.45*firm : 1-.85*firm; const w = .30+(.12-.30)*T*smooth(.4,.9,kind === "sand" ? 0 : firm)+1.2*skid*slid;
+    if (M?.line) { if (O.pen < 0) O.pen = M.slot(1); if (O.pen >= 0 && M.line(O.pen,"board",s.x,s.y-RIDE_Y,s.z,Math.atan2(tx,tz),w,.55+.45*Math.max(T,slid),-into*Math.max(T*.6,slid)*(T > .13 || slid > .2 ? 1 : 0),1) == null) O.pen = -1; }
+    const much = Math.min(1,(skid+(O.soft > .5 ? .10*T+.02 : 0))*sp*O.soft*.32); O.clods = Math.min(1.5,O.clods+dt*12);
+    if (much > .05 && O.clods >= 1 && CBZ.hoofDirt?.fling) { O.clods -= 1; const ox = -tz*into, oz = tx*into, u = sp*(.34+.2*much); CBZ.hoofDirt.fling(kind,s.x+ox*.16,s.y,s.z+oz*.16,(ox*.8+tx*.4)*u,.7+u*.3,(oz*.8+tz*.4)*u,.5+u*.22,3+Math.round(6*much),.8); }
+  }
+  function otherOff(R) {
+    const O = R.board; if (!O) return; R.board = null; if (O.pen >= 0) CBZ.marks?.lift?.(O.pen);
+    O.ch.group.remove(O.mesh); O.ch.group.rotation.set(0,O.ch.group.rotation.y,0); straight(O.ch);
+  }
+  CBZ.snowboardNet = { said, facing, ride:other, off:otherOff };
   CBZ.citySnowboardStep = step;
   CBZ.mountSnowboard = mount;
   CBZ.dismountSnowboard = dismount;
@@ -571,7 +628,7 @@
     if (Math.abs(p.x-D.x)+Math.abs(p.z-D.z) < .7 && Math.abs(yaw-D.yaw) < .2) return D.is;
     D.x = p.x; D.z = p.z; D.yaw = yaw; const ax = p.x+Math.sin(yaw)*8, az = p.z+Math.cos(yaw)*8;
     const falls = steep(p.x,p.z) || (steep(ax,az) && floorAt(ax,az) < p.y);
-    D.sand = (falls || inSnow()) && CBZ.ground?.lying(CBZ.ground.at(p.x,p.z)) === "sand"; D.is = falls && D.sand;
+    D.sand = (falls || inSnow()) && CBZ.ground?.lying(CBZ.ground.at(p.x,p.z,p.y)) === "sand"; D.is = falls && D.sand;
     return D.is;
   }
   // (sand under him makes it a dune, whatever the country is called: the desert runs up to the snow's foot)

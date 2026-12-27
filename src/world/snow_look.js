@@ -16,7 +16,8 @@
      packed     where the wind scours: sastrugi, 70 cm apart, along the wind,
                 and ripples of 17 cm across it
      groomed    ribs an inch apart, in the five metre passes of the machine
-     ice        greyer, smooth, a hard light on it: scoured steep places
+     ice        dark for snow, smooth, wavy; near by one looks into it, further off the sky lies on it: scoured steep places,
+                broken at their edges where the wind left a skin of snow
 
    Nothing here asks a texture for anything: the noise is arithmetic and brings its own
    slope, one evaluation where three taps were needed. What is smaller than a
@@ -66,13 +67,16 @@
   }
   function hook() { if (!hooked && CBZ.onAlways) { hooked = true; CBZ.onAlways(91.72, wind); } }
 
-  const DECL = `
+  // (written when a material first asks: config.js, which knows what device this is, comes after this file)
+  let text = "";
+  const decl = () => { if (text) return text; const PHONE = CBZ.deviceClass === "phone" || !!CBZ.isMobileDevice; return (text = `
 #ifndef CBZ_SNOW
 #define CBZ_SNOW
 uniform vec4 uSnSun;
 uniform vec3 uSnShift;
 vec3 cbzSnD = vec3( 0.0 );      // what cbzSnow did to the normal, how firm it found it, how much sky the hollow sees
 float cbzSnF = 0.0;
+float cbzSnI = 0.0;             // how much of it is bare ice, as seen: ragged, where firm is smooth
 float cbzSnA = 1.0;
 float cbzSnH( ivec2 p ) {
   uint h = ( uint( p.x ) * 374761393u ) ^ ( uint( p.y ) * 668265263u );
@@ -112,37 +116,44 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
       vec2 dg = d.yz * d.x * vec2( 1.0 / 9.5, 1.0 / 4.6 );
       dg.x *= dg.x < 0.0 ? 2.6 : 0.8;
       g += dg * 0.78 * k * ( 1.0 - 0.45 * pack );
-      ao -= 0.13 * ( 1.0 - d.x ) * k;
+      ao -= 0.24 * ( 1.0 - d.x ) * k;
       // the hand's breadth between: hollows and lips a metre apart
       float q = 1.0 - smoothstep( 0.07, 0.30, px );
       if ( q > 0.01 ) {
         vec3 n = cbzSnN( w / vec2( 1.55, 0.95 ) + vec2( 21.7, 4.1 ) + 0.55 * d.x );
         vec2 ng = n.yz * vec2( 1.0 / 1.55, 1.0 / 0.95 ) * ( 0.030 + 0.045 * n.x );
         ng.x *= ng.x < 0.0 ? 1.8 : 0.8;
-        g += ng * q; ao -= 0.05 * ( 1.0 - n.x ) * q;
+        g += ng * q; ao -= 0.11 * ( 1.0 - n.x ) * q;
         if ( pack > 0.02 ) {
           // sastrugi: the wind has cut the crust into tongues, their noses toward it and undercut
           vec3 r = cbzSnN( vec2( w.x / 2.6 + 0.8 * n.x, w.y / 0.62 ) + vec2( 11.3, 0.3 ) );
           float t = clamp( ( r.x - 0.40 ) / 0.26, 0.0, 1.0 ), du = 6.0 * t * ( 1.0 - t ) / 0.26;
           vec2 rg = r.yz * vec2( 1.0 / 2.6, 1.0 / 0.62 ) * du * 0.052;
           rg.x *= rg.x > 0.0 ? 3.0 : 0.8;
-          g += rg * pack * q; ao -= 0.12 * ( 1.0 - t ) * pack * q;
+          g += rg * pack * q; ao -= 0.18 * ( 1.0 - t ) * pack * q;
         }
-        float f = 1.0 - smoothstep( 0.030, 0.080, px );
+        float f = 1.0 - smoothstep( ${PHONE ? "0.018, 0.045" : "0.030, 0.080"}, px );
         if ( f > 0.01 ) {
           // ripples: a hand apart, bent and broken, in patches where the snow is half firm
           float ph = 6.2832 * ( w.x / 0.17 + 0.95 * n.x + 1.4 * d.x ), m = smoothstep( 0.50, 0.72, d.x * 0.45 + n.x * 0.55 + 0.12 * pack ) * ( 1.0 - 0.6 * smoothstep( 0.6, 0.76, firm ) ) * f;
           g += vec2( cos( ph ) + 0.35 * cos( 2.0 * ph + 0.9 ), 0.5 * cos( ph ) * n.z ) * 0.070 * m;
         }
       }
-      float cr = 1.0 - smoothstep( 0.006, 0.022, px );
-      if ( cr > 0.01 ) g += cbzSnN( p / 0.045 + 7.0 * d.x ).yz * 0.050 * cr * ( 1.0 - 0.5 * pack );        // the crumb of it
+${PHONE ? "" : `      float cr = 1.0 - smoothstep( 0.006, 0.022, px );
+      if ( cr > 0.01 ) g += cbzSnN( p / 0.045 + 7.0 * d.x ).yz * 0.050 * cr * ( 1.0 - 0.5 * pack );        // the crumb of it`}
     }
-    white *= mix( vec3( 1.0 ), vec3( 0.955, 0.965, 0.975 ), pack );
+    // (light goes from grain to grain in it and comes out less from a hollow: with no sun on it that is all there is to see it by)
+    white *= mix( vec3( 1.0 ), vec3( 0.955, 0.965, 0.975 ), pack ) * mix( vec3( 1.0 ), vec3( 0.90, 0.945, 1.0 ), clamp( ( 1.0 - ao ) * 1.5, 0.0, 1.0 ) );
   }
   float ice = smoothstep( 0.90, 0.995, firm );
-  if ( groom < 0.5 ) g *= 1.0 - 0.85 * ice;
-  white = mix( white, vec3( 0.66, 0.735, 0.79 ), ice );
+  if ( ice > 0.0 ) {
+    // glazed: long low waves in it, and tongues of blown snow frozen on, along the wind
+    float q = 1.0 - smoothstep( 0.10, 0.45, px ); vec3 e = cbzSnN( vec2( w.x / 1.9, w.y / 0.42 ) + 31.7 ), o = cbzSnN( w / vec2( 0.62, 0.47 ) + 5.9 );
+    ice *= mix( 0.86, smoothstep( 0.20, 0.42, 0.62 * e.x + 0.18 * o.x + 0.45 * ice - 0.20 ), q );
+    g = g * ( 1.0 - 0.85 * ice ) + ( e.yz * vec2( 0.012, 0.040 ) + o.yz * 0.030 ) * ice * q;
+    white = mix( white, mix( vec3( 0.40, 0.53, 0.62 ), vec3( 0.60, 0.70, 0.76 ), mix( 0.5, o.x, q ) ), ice );
+  }
+  cbzSnI = ice;
   alb = mix( alb, white, amount );
   cbzSnD = vec3( -( ${WX.toFixed(3)} * g.x - ${WZ.toFixed(3)} * g.y ), 0.0, -( ${WZ.toFixed(3)} * g.x + ${WX.toFixed(3)} * g.y ) ) * amount;
   dN += cbzSnD; cbzSnF = firm; cbzSnA = ao;
@@ -150,7 +161,7 @@ void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float 
 /* The groomer's work. run: metres across the run and along it; side: the world direction (x, z) that the first of them grows in. */
 void cbzCord( inout vec3 alb, inout vec3 dN, vec2 run, vec2 side, float eye ) {
   float s = run.y, u = run.x + 0.16 * sin( s * 0.093 ) + 0.05 * sin( s * 0.31 + 2.0 ), fw = fwidth( u );        // (nobody drives it dead straight)
-  float q = u / 5.0 + 0.5, pass = floor( q ), t = ( q - pass - 0.5 ) * 5.0, ice = smoothstep( 0.90, 0.995, cbzSnF ), way = mod( pass, 2.0 ) * 2.0 - 1.0;
+  float q = u / 5.0 + 0.5, pass = floor( q ), t = ( q - pass - 0.5 ) * 5.0, ice = cbzSnI, way = mod( pass, 2.0 ) * 2.0 - 1.0;
   float tone = way * 0.6 + cbzSnH( ivec2( int( pass ), 7 ) ) - 0.5;
   // (ridden: the ribs are gone where the boards went)
   vec3 r = cbzSnN( vec2( run.x / 1.7, s / 13.0 ) + 5.1 ), l = cbzSnN( vec2( u / 0.45, s / 1.9 ) );
@@ -172,9 +183,11 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
   indirect *= mix( vec3( 1.0 ), mix( vec3( 1.0 ), vec3( 0.82, 0.93, 1.12 ), uSnSun.w ) * cbzSnA, amount );
   if ( amount < 0.05 ) return;
   vec3 V = normalize( cameraPosition - uSnShift - wp ), L = uSnSun.xyz, B = normalize( V + L ), N = normalize( wn + cbzSnD );
-  float ice = smoothstep( 0.90, 0.995, cbzSnF ), nb = max( dot( N, B ), 0.0 ), fr = pow( 1.0 - max( dot( V, B ), 0.0 ), 5.0 );
+  float ice = cbzSnI, nb = max( dot( N, B ), 0.0 ), fr = pow( 1.0 - max( dot( V, B ), 0.0 ), 5.0 );
   // crystals lie flat: toward a low sun the whole field shines a little, and ice like a wet road
   direct += direct * amount * ( ( 0.10 + 1.3 * fr ) * pow( nb, 26.0 ) * smoothstep( 0.2, 0.9, cbzSnF + 0.3 ) + ice * ( 1.4 + 9.0 * fr ) * pow( nb, 190.0 ) );
+  // the sky in ice: next to nothing straight down, all of it along the ground. (indirect is that sky, less what the ice took: ~.6)
+  if ( ice > 0.0 ) { float gl = 0.03 + 0.97 * pow( 1.0 - max( dot( N, V ), 0.0 ), 5.0 ); indirect = mix( indirect, indirect * ( 1.0 - 0.6 * gl ) + indirect * 2.6 * gl, ice * amount ); }
   /* SPARKLE. One crystal in a cell of an inch, nailed to the ground: it lights when the way it happens to lie throws
      the sun at the eye, so it winks as one walks and never swims. A pixel wide at any distance. */
   float far = 1.0 - smoothstep( 9.0, 20.0, eye );
@@ -187,12 +200,12 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
   }
 }
 #endif
-`;
+`); };
 
   /* The albedo alone, for tools/lib/soft-shot.mjs (which lights a surface by its mesh). */
   function soft(c, x, y, z, nx, ny, nz, dist, amount, groom) {
     const a = amount == null ? 1 : amount, slope = Math.acos(Math.max(0, Math.min(1, ny))), f = firmAt(x, z, y, slope, groom > 0.5), ice = sm(0.90, 0.995, f), k = groom > 0.5 ? 0 : sm(0.35, 0.70, f);
-    const W = [0.87, 0.89, 0.91], P = [0.955, 0.965, 0.975], I = [0.66, 0.735, 0.79];
+    const W = [0.87, 0.89, 0.91], P = [0.955, 0.965, 0.975], I = [0.50, 0.615, 0.69];
     for (let i = 0; i < 3; i++) { const w = W[i] * (1 + (P[i] - 1) * k); c[i] += (w + (I[i] - w) * ice - c[i]) * a; }
   }
 
@@ -272,7 +285,7 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
       Object.assign(sh.uniforms, look.uniforms);
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec4 aRun;\nuniform vec3 uSnShift;\nvarying vec4 vSnRun;\nvarying vec3 vSnW;\nvarying vec3 vSnN;")
         .replace("#include <project_vertex>", "#include <project_vertex>\nvSnRun = aRun; vSnW = ( modelMatrix * vec4( transformed, 1.0 ) ).xyz - uSnShift; vSnN = mat3( modelMatrix ) * objectNormal;");
-      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + DECL + dith + "varying vec4 vSnRun;\nvarying vec3 vSnW;\nvarying vec3 vSnN;\nvec3 snDn = vec3( 0.0 ); vec3 snWn = vec3( 0.0, 1.0, 0.0 ); float snEye = 0.0;")
+      sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + decl() + dith + "varying vec4 vSnRun;\nvarying vec3 vSnW;\nvarying vec3 vSnN;\nvec3 snDn = vec3( 0.0 ); vec3 snWn = vec3( 0.0, 1.0, 0.0 ); float snEye = 0.0;")
         .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + (dith && !lod ? `if ( cbzDither( gl_FragCoord.xy ) < smoothstep( ${(half - 1.75).toFixed(2)}, ${(half - 0.55).toFixed(2)}, abs( vSnRun.x ) + ( cbzSnN( vSnW.xz / 0.55 ).x - 0.5 ) * 0.9 ) ) discard;` : ""))
         .replace("#include <color_fragment>", "#include <color_fragment>\nsnWn = normalize( vSnN ); snEye = distance( cameraPosition - uSnShift, vSnW );\ncbzSnow( diffuseColor.rgb, snDn, vSnW, snWn, snEye, 1.0, 1.0 );\ncbzCord( diffuseColor.rgb, snDn, vSnRun.xy, normalize( vSnRun.zw ), snEye );")
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\nnormal = normalize( normal + mat3( viewMatrix ) * snDn );")
@@ -283,5 +296,5 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     return mat;
   }
 
-  const look = CBZ.snowLook = { key: "snow1", decl: DECL, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
+  const look = CBZ.snowLook = { key: "snow2", get decl() { return decl(); }, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
 })();
