@@ -5876,6 +5876,7 @@
   const HOUSE_STYLES = { terracevilla: 1, manor: 1, ranch: 1, techhouse: 1, plantation: 1, greekrev: 1, spanish: 1, romanvilla: 1, machiya: 1, desertmod: 1, adobe: 1, metrohouse: 1, trailer: 1 };
   function shellDoorKind(opts, dressDef, storeys, FACADE) {
     if (opts.garageGround) return "deck";          // the drive-in bays on every face are its entrances
+    if (dressDef && dressDef.door) return dressDef.door;   // the grammar says what its entrance is
     if (opts.showroom || opts.retail || opts.storefront) return "shop";
     if (opts.district === "industrial" || opts.industrial) return "service";
     if (dressDef && TOWNHOUSE_STYLES[dressDef.id] && storeys <= 4) return "townhouse";
@@ -6342,6 +6343,7 @@
       }
       for (let i = 0; i < keepRects.length; i++) {
         const r = keepRects[i];
+        if (r.levels && level && r.levels.indexOf(level) < 0) continue;
         if (lx > r.x0 - pad && lx < r.x1 + pad && lz > r.z0 - pad && lz < r.z1 + pad) return false;
       }
       return lx > ixMin + pad && lx < ixMax - pad && lz > izMin + pad && lz < izMax - pad;
@@ -6536,6 +6538,13 @@
     // ---- WHAT KIND OF STREET DOOR -------------------------------------------
     const dressDef = DRESS && DRESS.style && CBZ.facadeDef ? CBZ.facadeDef(DRESS.style) : null;
     const doorKind = shellDoorKind(opts, dressDef, storeys, FACADE);
+    // a way out the back: the caller's (opts.backDoor, a plan or what plans it
+    // for this shell: city/shopplans.js rear), or the grammar's own
+    const BACK = opts.garageGround || opts.showroom ? null
+      : typeof opts.backDoor === "function" ? opts.backDoor({ w: w, d: d, wt: WT, ox: ox, oz: oz, FH: FH, storeys: storeys, stairs: opts.stairs, doorSide: doorSide, localDoor: localDoor, air: opts.wallAir })
+      : opts.backDoor !== undefined ? opts.backDoor
+      : dressDef && dressDef.backDoor ? dressDef.backDoor(w, d, WT, doorSide, ox, oz) : null;
+    if (BACK && BACK.clear) keepRects.push(BACK.clear);
     // the hole: a transom light over the leaf where the storey has the height
     const DOOR_SILL = 0.13;                       // threshold top (the slab's top is 0.14)
     const transomDoor = (doorKind === "townhouse" || doorKind === "lobby" || doorKind === "office") && FH >= 3.0;
@@ -6634,6 +6643,10 @@
         // the shell's real doorway, so the kit's door carve cuts the hole the
         // door module frames (a transom door is taller)
         doorW: DOORW, doorH: doorTop,
+        // the real door in the back wall, where one is fixed: face s, centre t,
+        // w x h. A grammar hangs its hood and its step on this one, or on none
+        backDoor: BACK && BACK.lat != null && BACK.lat0 === BACK.lat1
+          ? { s: doorSide ^ 1, t: BACK.lat * (doorSide < 2 ? -localDoor.nz : localDoor.nx), w: DOORW, h: DOORH } : null,
         /* A BODY FOR A DRESSING. dbox trim is merged into one deco mesh per
            colour, so a facade that draws something you would walk into — a
            column order on the front walk, cheek walls, a fire escape's hanging
@@ -7208,8 +7221,8 @@
     // place of a ground-floor window, so it stands in a bay of the wall
     // instead of being cut across a pier; the windows give way round it.
     let backDoor = null;
-    if (opts.backDoor && opts.backDoor.lat != null && !opts.garageGround && !opts.showroom) {
-      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = opts.backDoor;
+    if (BACK && BACK.lat != null) {
+      const bs = doorSide ^ 1, f = FACES[bs], sp = faceSpan(f), BD = BACK;
       const kk = f.horiz ? -localDoor.nz : localDoor.nx;        // lateral -> this face's own t (both are +-1)
       const half = DOORW / 2;
       let t = BD.lat * kk;
@@ -7268,8 +7281,8 @@
       // { lat, lat0, lat1 } along the street door's tangent) is not built in
       // front of: the rig, foot to far landing, keeps 0.3 m off its whole span
       let keepOff = null;
-      if (opts.backDoor && opts.backDoor.lat != null && (doorSide ^ 1) === fs) {
-        const BD = opts.backDoor, kk = localDoor.nx || 1;
+      if (BACK && BACK.lat != null && (doorSide ^ 1) === fs) {
+        const BD = BACK, kk = localDoor.nx || 1;
         const ta = Math.min((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
         const tb = Math.max((BD.lat0 != null ? BD.lat0 : BD.lat) * kk, (BD.lat1 != null ? BD.lat1 : BD.lat) * kk);
         keepOff = [ta - DOORW / 2 - 0.3, tb + DOORW / 2 + 0.3];
@@ -7510,7 +7523,7 @@
       // the man posted inside it or a passer-by in the yard
       if (dr) { dr.back = true; dr.home = true; doorRecs.push(dr); }
       FO.door(E, f, { t: backDoor.t, w: DOORW, y: DOOR_SILL, top: DOORH, leafTop: leafTop, leafW: DOORW - 0.16, recess: FO.DOOR.LEAF_RECESS, depth: WT * 0.5 },
-        "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
+        BACK.kind || "house", { number: null, frameCol: 0x2b2824, stoneCol: WPAL.stone, light: true, lampSide: 1 });
       backDoor.x = ld.x; backDoor.z = ld.z; backDoor.nx = ld.nx; backDoor.nz = ld.nz;
     }
     // Panel each solid stall riser directly below the real shop pane. The
@@ -7888,7 +7901,7 @@
       for (const bb of bays) holes.push({ s: bb.s, t0: bb.t0, t1: bb.t1, y0: -1, y1: bb.y1, reach: 1.2 });
       // the back door is walked through: a water table or plinth the grammar
       // ran across it goes as well (reach)
-      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 0.6 });
+      if (backDoor) holes.push({ s: backDoor.s, t0: backDoor.t - DOORW / 2, t1: backDoor.t + DOORW / 2, y0: -1, y1: DOORH, reach: 1.2 });
       for (const f of kitLate) f(holes);
       if (kitRecs.length) yield* paced(FO.cutRecsSteps(kitRecs, holes, { w: w, d: d, wt: WT, isGlass: kitIsGlass }, late), pace);
       /* A HOUSE'S PAINTED PANES. What stands proud of the wall (a bay, a turret, a
@@ -7969,7 +7982,7 @@
       rollBay: (function (r) { return r ? { s: r.s, t0: r.t0, t1: r.t1, y1: r.y1 } : null; })(bays.find(function (q) { return q.rollup; })),   // a drive-in bay's opening: whoever pulls its shutter down (city/modshop.js)
       // the back door (opts.backDoor), building-local on the back wall's outer
       // face + its INWARD normal (like localDoor), its face and t; or null
-      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t } : null,
+      backDoor: backDoor && backDoor.x != null ? { x: backDoor.x, z: backDoor.z, nx: backDoor.nx, nz: backDoor.nz, s: backDoor.s, t: backDoor.t, room: BACK.room || null } : null,
       // THE SKIN (city/facade_openings.js): every opening cut in this shell,
       // the street door's kind and kit, the house number, and the window
       // pattern the distance proxy paints (core/farcull.js)
@@ -11704,6 +11717,8 @@
           placed.push(lot);
           continue;
         }
+        // (a way out the back, where the shop's floor leads to one: city/shopplans.js)
+        if (CBZ.shopPlans && !civicSpec && !porticoLive) shopOpts.backDoor = function (q) { return CBZ.shopPlans.rear(shop.kind, q); };
         const b = yield* makeBuilding.steps(root, lot.cx, lot.cz, w, d, shopStoreys, color, side, shopOpts);
         if (!porticoLive) signAwning(b, side, w, d, shop.sign, shop.name, shop.kind);
         // Counter toward the back, vendor behind it. The back wall is also

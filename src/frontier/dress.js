@@ -171,7 +171,7 @@
       }
       const curb=F.kerbside?yield* F.kerbside(K,A,town,lay,clear,tired):[];                // before, beside and behind the shops (kerbside.js)
       if(D.stack){smelter(K,D.stack);yield;tired(true);}
-      F.forecourtDress?.(K,A,town,lay,clear);if(tired()){yield;tired(true);}
+      F.forecourtDress?.(K,A,town,lay,clear);F.lawBay?.(K,A,town.id,x0,z0);if(tired()){yield;tired(true);}
       if(D.auction){F.auctionDress?.(K,A,town,D.auction);yield;tired(true);}
       if(D.mine){
         const m=D.mine;

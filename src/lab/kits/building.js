@@ -12,6 +12,7 @@
      sign     Lock_%26_Load:guns:394b2e = that trade's front, with its name over the door (with retail=1)
      sky      day | dusk | night: the city's own light at that hour (core/lights.js's tables; default the lab's stage light),
               the lamps on in the rooms behind the windows after dark
+     dress    k:v,k:v  the rest of the facade's spec (mat:brick,form:gable)
      fit      0 = size the shell from the parcel alone, no fence (the pre-43abc8af
               build): the spill probe must then FAIL a deep grammar
 
@@ -33,7 +34,10 @@ CBZ.lab.kit("building", {
     const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(String(P.lot || "30x30"));
     const lot = m ? [+m[1], +m[2]] : [30, 30];
     const street = W.add("street", { name: "street", lot: lot, road: P.road, footway: P.footway });
+    const dress = {};
+    for (const q of String(P.dress || "").split(",")) { const i = q.indexOf(":"); if (i > 0) dress[q.slice(0, i)] = isFinite(+q.slice(i + 1)) ? +q.slice(i + 1) : q.slice(i + 1); }
     W.add("building", {
+      dress: dress,
       name: "building", street: street, style: P.style && P.style !== "none" ? P.style : null,
       storeys: P.storeys, doorSide: P.door != null ? +P.door : 1, setback: P.setback, retail: P.retail === "1", sign: P.sign ? String(P.sign).replace(/\+|_/g, " ").split(":") : null, fit: P.fit !== "0",
       // color=8a3b26 — the street's wall colour (buildings.js STREET_STYLE.walls)

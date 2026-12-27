@@ -1489,11 +1489,11 @@
         door.position.set(sx + 5.05, QUAY_TOP + 1.5, sz); root.add(door);
       } else {
         /* A STEEL-CLAD SHED: trapezoidal sheet walls on a concrete upstand, a
-           pitched roof with its ridge and barge boards, a roller door with its
-           box and guides, a personnel door, gutters and downpipes (it was a
-           grey box, a dark box for a door and a slab for an eave). */
+           pitched roof with its ridge and barge boards, a roller door, down,
+           with its box and guides, gutters and downpipes (it was a grey box, a
+           dark box for a door and a slab for an eave). */
         const Y = QUAY_TOP, W = 10, D = 7, EH = 4.0, RH = 1.3;
-        const clad = [], roofG = [], trim = [], dark = [], upst = [];
+        const clad = [], roofG = [], trim = [], upst = [];
         upst.push(K.put(K.boxM(W, 0.3, D, 1), sx, Y + 0.15, sz));
         // long walls (ribs vertical), gable walls up to the ridge
         clad.push(K.put(K.boxM(W, EH - 0.3, D - 0.02, 1), sx, Y + 0.3 + (EH - 0.3) / 2, sz));
@@ -1523,12 +1523,10 @@
         roofG.push(K.put(K.boxM(0.06, 3.0, 3.4, 1, true), sx + W / 2 + 0.03, Y + 0.3 + 1.5, ddz));
         trim.push(K.put(new THREE.BoxGeometry(0.45, 0.45, 3.7), sx + W / 2 + 0.2, Y + 3.55, ddz));
         for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 3.0, 0.1), sx + W / 2 + 0.06, Y + 1.8, ddz + sg * 1.75));
-        dark.push(K.put(new THREE.BoxGeometry(0.06, 2.1, 0.95), sx + W / 2 + 0.03, Y + 0.3 + 1.05, sz + 2.1));
         K.addMerged(root, upst, concMat, {});
         K.addMerged(root, clad, K.corrugatedMat(0x8fa3ad), { cast: true });
         K.addMerged(root, roofG, K.corrugatedMat(0xb9bec2), { cast: true });
         K.addMerged(root, trim, cmat(0x4d555c), { cast: true });
-        K.addMerged(root, dark, cmat(0x2c3338), {});
       }
       solid(sx, sz, 10, 7, null, 0, QUAY_TOP + 5.3);
     }

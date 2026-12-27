@@ -161,7 +161,11 @@
       // (storeys) -> key. Omitted -> picked from `structure` as before. The
       // author knows a 1905 loft wears a Chicago window and a 1930 tower a
       // steel casement; a table of materials does not.
-      window: def.window || null });
+      window: def.window || null,
+      // the entrance it is drawn round (a facade_openings FO.door kind), and
+      // the real door it wants in its back wall: (w, d, wt, doorSide, ox, oz)
+      // -> buildings.js opts.backDoor, or null
+      door: def.door || null, backDoor: def.backDoor || null });
   };
   CBZ.facadeList = function () { return Array.from(REG.values()).map((f) => ({ id: f.id, label: f.label })); };
   CBZ.facadeDef = function (id) { return REG.get(id) || null; };

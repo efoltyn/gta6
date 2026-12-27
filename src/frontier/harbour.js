@@ -207,13 +207,14 @@
     const O=C.outskirts;if(!O?.Frame)return;
     const L=O.mats(),K=new O.Frame(A.root,town.x+at.x,0,town.z+at.z,0),R=y=>3.1-1.05*y/21;
     K.cyl("rock",0,.5,0,4.4,5.2,1.2,18);for(let i=0;i<7;i++){const y=1+i*3;K.cyl(i%2?"red":"white",0,y+1.5,0,R(y+3),R(y),3,24);}
-    for(let i=0;i<4;i++)K.box("dark",0,4.2+i*4.6,R(4.2+i*4.6)-.03,.5,.85,.14);K.box("red",0,2.1,R(2)+.02,1.0,2.1,.12);
+    for(let i=0;i<4;i++)K.box("dark",0,4.2+i*4.6,R(4.2+i*4.6)-.03,.5,.85,.14);
     K.cyl("dark",0,22.1,0,3.0,2.6,.26,24);for(let i=0;i<16;i++){const a=i/16*6.2832;K.rod("dark",Math.cos(a)*2.85,22.2,Math.sin(a)*2.85,Math.cos(a)*2.85,23.2,Math.sin(a)*2.85,.03,5);}K.cyl("dark",0,23.2,0,2.88,2.88,.05,24);
     K.cyl("lantern",0,23.6,0,1.35,1.35,2.5,12,0,0,true);for(let i=0;i<12;i++){const a=i/12*6.2832;K.rod("dark",Math.cos(a)*1.38,22.3,Math.sin(a)*1.38,Math.cos(a)*1.38,24.9,Math.sin(a)*1.38,.04,5);}K.cyl("lampOn",0,23.6,0,.42,.42,1.3,10);K.cyl("red",0,25.6,0,.12,1.75,1.5,16);K.cyl("dark",0,26.6,0,.05,.05,1.2,6);
-    // the keeper's house beside it
-    K.box("white",7.4,1.7,1.5,6,3.4,5);const g=new THREE.CylinderGeometry(.01,3.1,2,4,1);g.rotateY(Math.PI/4);g.scale(1.42,1,1.2);g.translate(7.4,4.4,1.5);K.put("roof",g);K.box("dark",7.4,1.1,4.02,1,2.1,.06);for(const s of [-1,1])K.box("lampDim",7.4+s*1.9,1.9,4.02,.9,1,.05);K.box("stoneB",9.4,5.1,1.5,.6,1.5,.6);
-    K.solid(-3.2,3.2,-3.2,3.2,0,24);K.solid(4.4,10.4,-1,4,0,3.6);
-    K.finish({rock:L.conc(0x6a665d),white:L.paint(0xd9d6cc),red:L.paint(0x9c3327),dark:L.paint(0x25272a),lantern:L.glass(),lampOn:L.glow(0xffe6b0,1.4),lampDim:L.glow(0xffcf8a,.35),roof:L.paint(0x4a4e52),stoneB:L.conc(0x7a4638)},{lantern:false});
+    // the keeper's house beside it, open, and the covered way from it to the tower: the stair is reached from the house
+    F.hut?.(K,{x:7.4,z:1.5,w:6,d:5,h:3.4,face:"z+",at:0,dw:1.1,dh:2.15,wall:"white",leaf:"wood",iron:"dark",floor:"wood",windows:[["front",-1.9,.9,1.3,2.3],["front",1.9,.9,1.3,2.3],["right",0,1.1,1.3,2.3]]});K.box("lampOn",7.4,3.1,1.5,.34,.1,.34);
+    K.box("white",3.7,1.15,1.5,1.5,2.3,1.5);K.box("roof",3.7,2.36,1.5,1.5,.12,1.8);const g=new THREE.CylinderGeometry(.01,3.1,2,4,1);g.rotateY(Math.PI/4);g.scale(1.42,1,1.2);g.translate(7.4,4.4,1.5);K.put("roof",g);K.box("stoneB",9.73,4.75,-.33,.6,2.2,.6);
+    K.solid(-3.2,3.2,-3.2,3.2,0,24);K.solid(2.9,4.45,.75,2.25,0,2.4);
+    K.finish({rock:L.conc(0x6a665d),white:L.paint(0xd9d6cc),red:L.paint(0x9c3327),dark:L.paint(0x25272a),lantern:L.glass(),lampOn:L.glow(0xffe6b0,1.4),wood:L.paint(0x6b4f36),roof:L.paint(0x4a4e52),stoneB:L.conc(0x7a4638)},{lantern:false});
     F.lightAt?.(A,town.x+at.x+5,4.6,town.z+at.z+6,0);
     const b=new THREE.Group();b.position.set(town.x+at.x,23.6,town.z+at.z);b.name="lighthouse beam";b.userData.dynamic=true;b.visible=false;
     const mat=new THREE.MeshBasicMaterial({color:0xfff0cc,transparent:true,opacity:.0,blending:THREE.AdditiveBlending,depthWrite:false,side:THREE.DoubleSide,fog:false});

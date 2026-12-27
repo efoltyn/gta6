@@ -19,6 +19,8 @@
          setback  the street's minimum build line (default 1.5, the downtown's)
          retail   true = a storefront ground storey (the shop program)
          sign     [name, trade, its colour]: the trade's front over it (awnings, fascia, sign)
+         dress    the rest of the facade's spec ({mat, form, ...}, what the
+                  call site would write beside its style)
          color    the shell's wall colour
    handle: b (the cityMakeBuilding record), fit (cityFitShell's answer),
            measure() the spill numbers (see kits/building.js) */
@@ -45,7 +47,7 @@ CBZ.lab.ingredient("building", {
     const side = o.doorSide != null ? +o.doorSide : 1;
     const opts = { district: o.district || (o.retail ? "commercial" : "core"), facade: "office" };
     if (o.retail) { opts.retail = true; opts.storefront = true; }
-    if (style) opts.dress = { style: style };
+    if (style) opts.dress = Object.assign({}, o.dress, { style: style });
     const minSb = o.setback != null ? +o.setback : 1.5;
     // fit:false = the shell sized from the parcel alone and no fence: how every
     // host built before 43abc8af, kept so the spill probe can be shown to bite
