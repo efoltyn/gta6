@@ -151,6 +151,7 @@
        wrap's centre; its quat keeps +Y UP like every grip (the fist closes
        round a level handle), and the handle's own axis rides along as `axis`,
        running from the butt toward the point (-Z). */
+    g.userData.grips = { handle: { z: WRAP0 + WRAP_LEN * 0.5, y: Y0, w: 0.047 * OVAL[0], h: 0.047 * OVAL[1], round: true }, support: null, hold: null };
     if (CBZ.gunAnchors) CBZ.gunAnchors.stamp(THREE, g, {
       k: 2.2,
       grip: { pos: [0, Y0, WRAP0 + WRAP_LEN * 0.5], rake: 0, axis: [0, 0, -1] },
@@ -186,9 +187,11 @@
     ML = { mat, gCyl, gBox };
     return ML;
   }
-  function stampMelee(THREE, g, tipZ, gripZ) {
+  // w x h: the handle where the hand is; round: turned, not planed
+  function stampMelee(THREE, g, tipZ, gripZ, w, h, round) {
     g.userData.muzzle = new THREE.Vector3(0, 0, tipZ);
     g.userData.meleeTip = g.userData.muzzle;
+    g.userData.grips = { handle: { z: gripZ, w: w, h: h, round: !!round }, support: null, hold: null };
     if (CBZ.gunAnchors) CBZ.gunAnchors.stamp(THREE, g, {
       k: 2.2,
       grip: { pos: [0, 0, gripZ], rake: 0, axis: [0, 0, -1] },
@@ -204,7 +207,7 @@
     part(g, T, L.gCyl(0.026, 0.024, 0.025, 12), L.mat.darkWood, 0, 0, 0.21);
     part(g, T, L.gCyl(0.036, 0.021, 0.62, 14), L.mat.wood, 0, 0, -0.35);
     part(g, T, L.gCyl(0.030, 0.036, 0.04, 14), L.mat.wood, 0, 0, -0.68);
-    return stampMelee(T, g, -0.70, 0.08);
+    return stampMelee(T, g, -0.70, 0.08, 0.039, 0.039, true);
   };
   CBZ.weaponAppearance.knife = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
@@ -212,7 +215,7 @@
     part(g, T, L.gBox(0.032, 0.068, 0.014), L.mat.darkSteel, 0, 0, -0.015);
     part(g, T, L.gBox(0.006, 0.032, 0.21), L.mat.steel, 0, 0.002, -0.125);
     part(g, T, L.gBox(0.005, 0.018, 0.065), L.mat.steel, 0, 0.005, -0.255, 0.16, 0, 0);
-    return stampMelee(T, g, -0.29, 0.06);
+    return stampMelee(T, g, -0.29, 0.06, 0.024, 0.030);
   };
   CBZ.weaponAppearance.machete = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
@@ -220,7 +223,7 @@
     part(g, T, L.gBox(0.007, 0.044, 0.36), L.mat.darkSteel, 0, 0.006, -0.18);
     part(g, T, L.gBox(0.005, 0.056, 0.22), L.mat.steel, 0, 0.012, -0.44, -0.05, 0, 0);
     part(g, T, L.gBox(0.004, 0.012, 0.54), L.mat.steel, 0, -0.016, -0.28);
-    return stampMelee(T, g, -0.56, 0.07);
+    return stampMelee(T, g, -0.56, 0.07, 0.024, 0.034);
   };
   CBZ.weaponAppearance.katana = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
@@ -232,7 +235,7 @@
     part(g, T, L.gBox(0.006, 0.026, 0.48), L.mat.darkSteel, 0, 0.005, -0.265);
     part(g, T, L.gBox(0.005, 0.022, 0.44), L.mat.steel, 0, 0.017, -0.715, -0.045, 0, 0);
     part(g, T, L.gBox(0.004, 0.010, 0.88), L.mat.steel, 0, -0.006, -0.47, -0.022, 0, 0);
-    return stampMelee(T, g, -0.95, 0.09);
+    return stampMelee(T, g, -0.95, 0.09, 0.024, 0.034);
   };
   CBZ.weaponAppearance.sword = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
@@ -241,14 +244,14 @@
     part(g, T, L.gBox(0.18, 0.022, 0.022), L.mat.gold, 0, 0, -0.018);
     part(g, T, L.gBox(0.008, 0.040, 0.72), L.mat.steel, 0, 0, -0.38);
     part(g, T, L.gBox(0.006, 0.024, 0.16), L.mat.steel, 0, 0, -0.80);
-    return stampMelee(T, g, -0.89, 0.08);
+    return stampMelee(T, g, -0.89, 0.08, 0.031, 0.031, true);
   };
   CBZ.weaponAppearance.hatchet = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
     part(g, T, L.gBox(0.024, 0.036, 0.42), L.mat.wood, 0, 0, -0.10);
     part(g, T, L.gBox(0.028, 0.095, 0.11), L.mat.darkSteel, 0, -0.032, -0.30);
     part(g, T, L.gBox(0.010, 0.052, 0.125), L.mat.steel, 0, -0.088, -0.305);
-    return stampMelee(T, g, -0.37, 0.06);
+    return stampMelee(T, g, -0.37, 0.06, 0.024, 0.036);
   };
   CBZ.weaponAppearance.pickaxe = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
@@ -256,7 +259,7 @@
     part(g, T, L.gBox(0.036, 0.34, 0.048), L.mat.darkSteel, 0, 0, -0.64);
     part(g, T, L.gBox(0.018, 0.14, 0.032), L.mat.steel, 0, -0.21, -0.61, 0.25, 0, 0);
     part(g, T, L.gBox(0.022, 0.12, 0.036), L.mat.steel, 0, 0.20, -0.61, -0.22, 0, 0);
-    return stampMelee(T, g, -0.69, 0.08);
+    return stampMelee(T, g, -0.69, 0.08, 0.028, 0.038);
   };
   CBZ.weaponAppearance.shovel = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
@@ -267,19 +270,19 @@
     part(g, T, L.gBox(0.115, 0.009, 0.09), L.mat.steel, 0, 0.026, -0.985, 0.18, 0, 0);
     part(g, T, L.gBox(0.012, 0.030, 0.19), L.mat.darkSteel, -0.092, 0.018, -0.86, 0.10, 0, 0);
     part(g, T, L.gBox(0.012, 0.030, 0.19), L.mat.darkSteel, 0.092, 0.018, -0.86, 0.10, 0, 0);
-    return stampMelee(T, g, -0.95, 0.08);
+    return stampMelee(T, g, -0.95, 0.08, 0.035, 0.035, true);
   };
   CBZ.weaponAppearance.crowbar = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
     part(g, T, L.gBox(0.020, 0.020, 0.56), L.mat.red, 0, 0, -0.18);
     part(g, T, L.gBox(0.022, 0.072, 0.045), L.mat.darkSteel, 0, -0.028, -0.46, 0.45, 0, 0);
     part(g, T, L.gBox(0.026, 0.014, 0.07), L.mat.steel, 0, 0.006, 0.12, -0.25, 0, 0);
-    return stampMelee(T, g, -0.50, 0.04);
+    return stampMelee(T, g, -0.50, 0.04, 0.020, 0.020);
   };
   CBZ.weaponAppearance.baton = function (ctx) {
     const T = ctx.THREE, L = meleeLocals(T), g = new T.Group();
     part(g, T, L.gCyl(0.018, 0.018, 0.58, 12), L.mat.grip, 0, 0, -0.18);
     part(g, T, L.gCyl(0.015, 0.015, 0.13, 10), L.mat.grip, 0, -0.065, -0.04, Math.PI / 2, 0, 0);
-    return stampMelee(T, g, -0.47, 0.05);
+    return stampMelee(T, g, -0.47, 0.05, 0.036, 0.036, true);
   };
 })();

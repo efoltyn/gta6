@@ -467,7 +467,7 @@
     polymer: new THREE.MeshLambertMaterial({ color: 0x232a24 }),
     brass: new THREE.MeshLambertMaterial({ color: 0xd6a33b, emissive: 0x2b1600, emissiveIntensity: 0.2 }),
     redShell: new THREE.MeshLambertMaterial({ color: 0x9d2523, emissive: 0x210000, emissiveIntensity: 0.12 }),
-    skin: lookMat(new THREE.MeshLambertMaterial({ color: 0xe8c4b4 })),   // the player's skin (entities/player.js)
+    skin: lookMat(new THREE.MeshLambertMaterial({ color: 0xe8c4b4, transparent: true })),   // hands with no body behind them (fphands.js wearBody)
   };
 
   function box(parent, sx, sy, sz, mat, x, y, z, rx, ry, rz) {
@@ -545,6 +545,8 @@
     });
     return out;
   }
+  // a man's forearm, wrist (u 0) to elbow (1): how thick, metres
+  const foreR = (u) => 0.0336 + 0.0124 * Math.sin(Math.min(1, u / 0.72) * Math.PI / 2) - Math.max(0, u - 0.72) * 0.02;
   function clearFiringFore(model, fire) {
     const boxes = gunPartBoxes(model);
     // the wrist and the hand's frame in model space, and the hand's model units per metre
@@ -559,7 +561,7 @@
     const clearance = (dir) => {
       let worst = Infinity;
       for (let u = 0.3; u <= 1.0001; u += 0.1) {
-        const s = FPH.math.foreHalf(u), r = Math.max(s.rx, s.ry) * kM;
+        const r = foreR(u) * kM;
         p.copy(W).addScaledVector(dir, L * u);
         for (let i = 0; i < boxes.length; i++) worst = Math.min(worst, boxes[i].distanceToPoint(p) - r);
       }
@@ -780,7 +782,7 @@
   });
   // (the first gun he draws: core/fxwarm.js draws one of each kind of its parts behind the loading card)
   (CBZ.drawBehindCard || (CBZ.drawBehindCard = [])).push(function () {
-    [handR, handL].forEach(function (h) { const v = h.visible; h.visible = true; wearBodyHand(h); h.visible = v; });
+    if (FPH) [handR, handL].forEach(FPH.wearBody);
     weaponModels.forEach(function (m, i) { if (m && hasWeaponIndex(i) && CBZ.sights && CBZ.sights.fpReady) CBZ.sights.fpReady(m, WEAPONS[i]); });
     const L = [vm, carriedGun], S = CBZ.warmStandIn;
     // (and of the kinds that guns he has not got yet are made of)
@@ -895,14 +897,6 @@
   // vm space: the root sits 0.30 m under the eye, so chin height is y ≈ +0.15
   const GUARD_R = { x: 0.17, y: 0.10, z: 0.20, roll: 1.15, bend: 0.10 };
   const GUARD_L = { x: -0.19, y: 0.09, z: 0.15, roll: 1.15, bend: 0.10 };
-  // THE FIST WEARS WHAT YOU WEAR: hand (skin or glove), forearm (bare for a
-  // tee, a sleeve with a cuff for a jacket), upper arm (the shirt) — read off
-  // the live body every frame by fphands.dressOf (heritage skin comes through
-  // the rig). The jumpsuit literals are only the floor with no body at all.
-  const FIST_SLEEVE_FALLBACK = 0xff7a1a;
-  const FIST_SKIN_FALLBACK = 0xe8c4b4;
-  const fistSleeve = lookMat(new THREE.MeshLambertMaterial({ color: FIST_SLEEVE_FALLBACK }));
-  const fistUpper = lookMat(new THREE.MeshLambertMaterial({ color: FIST_SLEEVE_FALLBACK }));
   const HAND_K = 1.9;                 // FP hand size (the viewmodel world is ~2x real)
   const handR = FPH ? FPH.makeHand(1, "relaxed", mat.skin) : new THREE.Group();
   const handL = FPH ? FPH.makeHand(-1, "fist", mat.skin) : new THREE.Group();
@@ -912,45 +906,12 @@
   // the two arms: shared by the fists AND the gun (one pair of arms, whatever you hold)
   const fpArms = new THREE.Group();
   fpArms.name = "fp_arms";
-  const armR = FPH ? FPH.makeArm({ fore: fistSleeve, upper: fistUpper }, 1) : new THREE.Group();
-  const armL = FPH ? FPH.makeArm({ fore: fistSleeve, upper: fistUpper }, -1) : new THREE.Group();
+  const armR = FPH ? FPH.makeArm(mat.skin, 1) : new THREE.Group();
+  const armL = FPH ? FPH.makeArm(mat.skin, -1) : new THREE.Group();
+  armR.userData.order = armL.userData.order = 1000;
   fpArms.add(armR, armL);
-  let armSleeved = false;
-  let fistSleeveHex = -1, fistUpperHex = -1, fistSkinHex = -1;
-  function dressFists() {
-    const d = FPH ? FPH.dressOf(CBZ.playerChar, { skin: FIST_SKIN_FALLBACK, sleeve: FIST_SLEEVE_FALLBACK }) : null;
-    const handHex = d ? d.hand : FIST_SKIN_FALLBACK;
-    const foreHex = d ? d.fore : FIST_SLEEVE_FALLBACK;
-    const upperHex = d ? d.upper : FIST_SLEEVE_FALLBACK;
-    armSleeved = !!(d && d.sleeved);
-    if (fistSleeveHex !== foreHex) { fistSleeveHex = foreHex; fistSleeve.color.setHex(foreHex); }
-    if (fistUpperHex !== upperHex) { fistUpperHex = upperHex; fistUpper.color.setHex(upperHex); }
-    if (fistSkinHex !== handHex) { fistSkinHex = handHex; mat.skin.color.setHex(handHex); }
-  }
-  /* THE HAND WEARS THE BODY'S HAND: the rig's own hand material (skin tone,
-     glove, the ink chart its hand carries, the same shading model) as a
-     viewmodel twin (fphands bodyHandMaterial), so the hand on the gun is the
-     hand the chase camera sees. mat.skin (tinted by dressFists) is only the
-     floor with no body. tattoo.js may swap in its first-person ink twin of
-     whatever this hand wears as it draws; that twin is left alone. */
-  function wearBodyHand(h) {
-    if (!h || !h.isMesh || !h.visible) return;
-    const want = (FPH.bodyHandMaterial && FPH.bodyHandMaterial(h.userData.side < 0 ? -1 : 1, mat.skin)) || mat.skin;
-    const cur = h.material;
-    if (cur === want || (cur && cur.userData && cur.userData.cbzFp && h.userData.inkBase === want)) return;
-    h.material = want;
-  }
-
   vm.add(gun, fists, fpArms);
-  [fists, fpArms].forEach((grp) => grp.traverse((obj) => {
-    obj.renderOrder = obj.isGroup ? 0 : 1000;
-    obj.frustumCulled = false;
-    if (obj.material) {
-      obj.material.depthTest = true;     // hands self-occlude like the guns
-      obj.material.depthWrite = true;
-      obj.material.transparent = true;   // same late-queue ride as the guns
-    }
-  }));
+  [handR, handL].forEach((h) => { h.renderOrder = 1000; h.frustumCulled = false; });
   // the gun's own hands (firing + support) ride the same flags via the gun traverse
   // DEPTH-CLEAR SENTINEL: a degenerate, invisible triangle that renders just
   // before the viewmodel (renderOrder 999 < 1000, opaque queue) and wipes the
@@ -1463,7 +1424,6 @@
      contact on screen; the palm lies flat on the top, fingers along the move,
      and it carries exactly the body plant's weight (it arrives and lets go
      with it). Unarmed only: a drawn gun keeps both hands. */
-  const FP_SH = [[0.30, -0.45, 0.12], [-0.30, -0.45, 0.12]];   // shoulders, camera space (as fpPickup)
   const _fpC = new THREE.Vector3(), _fpS = new THREE.Vector3(), _fpG = new THREE.Vector3(), _fpO = new THREE.Vector3();
   const _fpX = new THREE.Vector3(), _fpY = new THREE.Vector3(0, 1, 0), _fpZ = new THREE.Vector3();
   const _fpM = new THREE.Matrix4(), _fpQ = new THREE.Quaternion(), _fpCQ = new THREE.Quaternion(), _fpVI = new THREE.Matrix4();
@@ -1507,14 +1467,22 @@
       const D = _fpC.length() || 1;
       _fpC.multiplyScalar(1 / D);
       if (_fpC.z > -0.25) { _fpC.z = -0.25; _fpC.normalize(); }
-      const sh = FP_SH[i];
+      const sh = SHOULDER_CAM[i];
       _fpS.set(sh[0], sh[1], sh[2]);
       const us = _fpC.dot(_fpS), disc = us * us - _fpS.lengthSq() + 1;
       const dR = Math.max(0.5, Math.min(D, Math.min(1.0, disc > 0 ? us + Math.sqrt(disc) : 0.8)));
       _fpG.copy(_fpC).multiplyScalar(dR).applyMatrix4(_fpVI);              // the palm's point, vm space
       // the hand's frame: +Y the back of the hand, fingers (-Z); a vault's
       // palm is flat on the top with the fingers along the move; world -> camera -> vm
-      if (pl.bk && pl.fg) { _fpY.copy(pl.bk); _fpZ.copy(pl.fg).negate(); }
+      if (pl.bk && pl.fg) {
+        _fpY.copy(pl.bk); _fpZ.copy(pl.fg).negate();
+        const shut = FPH.POSES[pl.pose], turn = CBZ.charArmTo && CBZ.charArmTo.barTurn;
+        if (shut && shut.wrap && turn) {                                      // (round a bar to where the wrist is easy, as the body's)
+          _fpO.set(sh[0], sh[1], sh[2]); cam.localToWorld(_fpO); _fpX.copy(pl.p).sub(_fpO); _fpX.y += 0.3 * _fpX.length();
+          const d = turn(Math.atan2(_fpX.dot(_fpY), -_fpX.dot(_fpZ))), c = Math.cos(d), n = Math.sin(d);
+          _fpX.copy(_fpY); _fpY.multiplyScalar(c).addScaledVector(_fpZ, -n); _fpZ.multiplyScalar(c).addScaledVector(_fpX, n);
+        }
+      }
       else { _fpY.set(0, 1, 0); _fpZ.set(-(tp ? tp.dirX : 0), 0, -(tp ? tp.dirZ : 1)); }
       _fpZ.addScaledVector(_fpY, -_fpZ.dot(_fpY)).normalize();
       _fpX.crossVectors(_fpY, _fpZ);
@@ -1542,11 +1510,7 @@
      move the hands against the shoulders the way a real body does. The elbow
      pole is always down and OUT on the arm's own side. */
   const SHOULDER_CAM = [[0.30, -0.45, 0.12], [-0.30, -0.45, 0.12]];
-  /* upper, fore (vm metres at HAND_K): the BODY's arm at the fist's scale
-     (fphands bodyArmLens, read per frame off the player rig: the arm drawn is
-     the rig's own). These are a real man's, for when there is no body. They
-     were 0.46 / 0.44 — a 24 cm upper arm on a 23 cm forearm, a child's arm on
-     a man's fist. */
+  // upper, fore (vm metres at HAND_K) when there is no body to ask (fphands.js bodyArmLens)
   const ARM_FIST = [0.30 * 1.9, 0.265 * 1.9];
   /* ARMED, THE BODY IS THE GUN'S SCALE: the viewmodel is a ~2.56x world (the
      guns are built ~2x real and vm scales them 1.28), so shoulders and bones
@@ -1679,8 +1643,11 @@
     if (!G || !G.shot) return;
     const on = !(fps.reloading > 0) && (sinceShot < 0.6 || (triggerHeld && fps.rounds[fps.weapon] > 0));
     trigK = clampTo(trigK + (on ? dt / 0.06 : -dt / 0.2), on && sinceShot < 0.1 ? 0.67 : 0, 1);
-    const P = FPH.trigPoses(G);
-    fire.userData.pose0 = P[Math.round(trigK * (P.length - 1))];
+    const P = FPH.trigPoses(G), u = fire.userData;
+    u.pose0 = P[Math.round(trigK * (P.length - 1))];
+    // (made ahead, one every few frames: a near hand is some 8 ms, and the first shot would ask for three of them)
+    if (u.trigFor !== G || u.trigKind !== u.kind) { u.trigFor = G; u.trigKind = u.kind; u.trigN = -12; }
+    if (!on && !trigK && u.trigN < P.length * 4 && ++u.trigN > 0 && u.trigN % 4 === 0) FPH.handGeometry(u.side, P[u.trigN / 4 - 1], u.kind);
   }
   // every frame from the hold: the hands are placed, not accumulated
   function homeHands(fire, sup) {
@@ -1748,7 +1715,6 @@
     const model = gun.visible && vm.visible ? weaponModels[fps.weapon] : null;
     fpArms.visible = !!(showFists || model);
     if (!fpArms.visible) return;
-    dressFists();
     // the hands are this body's size: the fists at once, a gun's solved hands
     // re-closed the first time it is drawn after the body changed
     if (CBZ.playerChar !== _handCh) {
@@ -1766,6 +1732,7 @@
         hand.visible = T.vis; arm.visible = T.vis;
         if (!T.vis) continue;
         FPH.setPose(hand, T.curl);
+        FPH.wearBody(hand);
         _aW.set(T.x, T.y, T.z);
         shoulderVm(i, _aS);
         elbowFor(i, _aW, _aS, defaultPole(side, T.hook, _poleArr), FPH.bodyArmLens ? FPH.bodyArmLens(HAND_K, undefined, side) : ARM_FIST, _aE);
@@ -1774,8 +1741,7 @@
         if (T.plantW > 0 && T.plantQ) hand.quaternion.slerp(T.plantQ, T.plantW);   // flat on the ledge (fpPlants)
         else if (T.handW > 0 && T.handQ) hand.quaternion.slerp(T.handQ, T.handW);   // a held thing's own frame (city/phone.js)
         hand.position.copy(_aW);
-        FPH.poseArm(arm, _aW, _aE, _aS, hand.quaternion, HAND_K, armSleeved);
-        wearBodyHand(hand);
+        FPH.poseArm(arm, _aW, _aE, _aS, hand.quaternion, HAND_K);
       }
       return;
     }
@@ -1811,7 +1777,6 @@
       if (k2 < 1) sup.position.addScaledVector(FP_SUP_DROP, (1 - k2) * (1 - k2) / worldScaleInVm(sup.parent));
       gunArm(1, sup, armL);
     }
-    wearBodyHand(fire); wearBodyHand(sup);
   }
   // the off hand's share of a one-hand-at-the-hip gun (eased: it travels)
   let fpSupEase = 1;
@@ -1831,15 +1796,15 @@
      side on: the support shoulder comes round the spine as far as that arm
      needs it to, and the firing one goes back with the stock; down the sights
      the head has come over the stock and forward, so both shoulders lie further
-     left and back of the eye. Down a handgun's sights the shoulders roll
-     forward, or the head does, until the arms are nearly straight. */
-  const HEAD_OVER = [0.10, -0.03, 0.08], BLADE = [0.25, 0.80], REACH_LONG = 0.90, REACH_SIGHTS = 0.97;
+     left and back of the eye. Down a handgun's sights the shoulders come up
+     beside the jaw and roll in, and forward, until the arms are nearly straight. */
+  const HEAD_OVER = [0.10, -0.03, 0.08], BLADE = [0.25, 0.80], REACH_LONG = 0.90, REACH_SIGHTS = 0.985, ROLL_IN = 0.32, ROLL_UP = 0.055;
   const _stand = [new THREE.Vector3(), new THREE.Vector3()], _sw = new THREE.Vector3(), _boneK = [0.30, 0.265];
   const clampTo = (v, lo, hi) => v < lo ? lo : v > hi ? hi : v;
   function bonesOf(i) { return FPH.bodyArmLens ? FPH.bodyArmLens(1, undefined, i === 0 ? 1 : -1, _boneK) : ARM_BODY; }
   function standTo(fire, sup, long, ads) {
     for (let i = 0; i < 2; i++) _stand[i].fromArray((FPH.bodyShoulder && FPH.bodyShoulder(i === 0 ? 1 : -1)) || SHOULDER_BODY[i]);
-    if (!fire || !sup) return;
+    if (!fire) return;
     const R = _stand[0], L = _stand[1], k = worldScaleInVm(fire);
     if (long) {
       const b = bonesOf(1), r = REACH_LONG * (b[0] + b[1]), c = (R.x - L.x) / 2, x = -HEAD_OVER[0] * ads, y = R.y + HEAD_OVER[1] * ads, z = R.z + HEAD_OVER[2] * ads;
@@ -1847,11 +1812,12 @@
       const px = _sw.x - x, py = _sw.y - y, pz = _sw.z - z, q = (r * r - px * px - py * py - pz * pz - c * c) / (2 * c);
       const a = clampTo(Math.atan2(pz, px) + Math.acos(clampTo(q / (Math.hypot(px, pz) || 1), -1, 1)), BLADE[0], BLADE[1]);
       R.set(x + c * Math.cos(a), y, z + c * Math.sin(a)); L.set(x - c * Math.cos(a), y, z - c * Math.sin(a));
-    } else if (ads > 0) for (let i = 0; i < 2; i++) {
+    } else if (ads > 0) for (let i = 0; i < (sup ? 2 : 1); i++) {
       const S = _stand[i], b = bonesOf(i), r = REACH_SIGHTS * (b[0] + b[1]);
+      S.x *= 1 - ROLL_IN * ads; S.y += ROLL_UP * ads;
       inVm(i ? sup : fire, null, _sw); _sw.applyMatrix4(vm.matrix).multiplyScalar(1 / k);
       const dx = _sw.x - S.x, dy = _sw.y - S.y;
-      S.z += clampTo(_sw.z + Math.sqrt(Math.max(0, r * r - dx * dx - dy * dy)) - S.z, -0.10, 0.08) * ads;
+      S.z += clampTo(_sw.z + Math.sqrt(Math.max(0, r * r - dx * dx - dy * dy)) - S.z, -0.10, i ? 0.08 : 0.18) * ads;
     }
   }
   /* AN ARM TO A HAND ON A GUN, solved in camera space: the elbows that join the
@@ -1861,7 +1827,7 @@
      way the hold wants its forearm (`foreLocal`). It eases from frame to frame
      (dt), so it never jumps. Out of reach the arm is straight and the hand still
      on the gun. Leaves wrist _aW, hand _aQ, elbow _aE, shoulder _aS (vm space). */
-  const REACH_MAX = 0.97, ELBOW_OWN = [0.10, 0.06], ELBOW_UNDER = 0.08, ELBOW_DOWN = 0.16, LENS_LOW = 0.80;
+  const REACH_MAX = 0.97, LEAN = 0.16, ELBOW_OWN = [0.10, 0.06], ELBOW_UNDER = 0.08, ELBOW_DOWN = 0.16, LENS_LOW = 0.80;
   const _aF = new THREE.Vector3(), _cW = new THREE.Vector3(), _cE = new THREE.Vector3(), _cQ = new THREE.Quaternion();
   const _swU = new THREE.Vector3(), _swA = new THREE.Vector3(), _swB = new THREE.Vector3(), _swC = new THREE.Vector3(), _swD = new THREE.Vector3();
   const elbowTh = [0, 0], elbowOf = [null, null];
@@ -1885,8 +1851,10 @@
     _cQ.multiplyQuaternions(vm.quaternion, _aQ);
     _aS.copy(_stand[i]);
     _swU.subVectors(_cW, _aS);
-    const D = _swU.length() || 1e-6, d = clampTo(D, Math.abs(L1 - L2) + 1e-3, L1 + L2), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
-    _swU.multiplyScalar(1 / D);
+    // (past his reach he leans after it: the shoulder goes along, the bones keep their length)
+    const D0 = _swU.length() || 1e-6, lean = clampTo(D0 - 0.99 * (L1 + L2), 0, LEAN), D = D0 - lean;
+    _swU.multiplyScalar(1 / D0); _aS.addScaledVector(_swU, lean);
+    const d = clampTo(D, Math.abs(L1 - L2) + 1e-3, L1 + L2), a = (L1 * L1 - L2 * L2 + d * d) / (2 * d);
     _swSide = i === 0 ? 1 : -1; _swI = i; _swLim = hand.userData.wristLim || null;
     _aF.set(0, 0, 1); if (fl) _aF.copy(fl).normalize(); _aF.applyQuaternion(_cQ);
     _swR = Math.sqrt(Math.max(0, L1 * L1 - a * a));
@@ -1904,7 +1872,7 @@
       }
     }
     elbowCost(th);
-    _aReach = D / (L1 + L2);
+    _aReach = D0 / (L1 + L2);
     _aE.copy(_cE).multiplyScalar(k).applyMatrix4(_vmInv);
     _aS.multiplyScalar(k).applyMatrix4(_vmInv);
     return k;
@@ -1912,7 +1880,8 @@
   let armDt = 0;
   function gunArm(i, hand, arm) {
     const k = armSolve(i, hand, armDt);
-    FPH.poseArm(arm, _aW, _aE, _aS, _aQ, k, armSleeved);
+    FPH.wearBody(hand);
+    FPH.poseArm(arm, _aW, _aE, _aS, _aQ, k);
   }
   /* WHAT A WRIST CAN DO. The hand's angle off its forearm, decomposed the
      way a wrist moves: extension (back of the hand toward the forearm) and

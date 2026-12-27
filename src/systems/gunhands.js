@@ -234,7 +234,7 @@
         [0.94, 1.00, "bolt", "grip", 0.03],
       ],
       grab: 0.45, seat: 0.78, bolt: [0.08, 0.13, 0.13, 0.20, 0.86, 0.91, 0.91, 0.94], carry: "r", fresh: "clip",
-      at: [-0.08, 1.46, 0.84], work: [0.25, -0.25, 0.93], fp: ["port", 0.06, -0.17, -0.40, 0.10, 0.06, -0.16],
+      at: [-0.08, 1.46, 0.78], work: [0.25, -0.25, 0.93], fp: ["port", 0.06, -0.17, -0.40, 0.10, 0.06, -0.16],
     },
   };
   // between shots (CBZ.fpsBoltCycle, 0..1): up, back, forward, down
@@ -1069,6 +1069,23 @@
      exactly where the fist had it — the support hand has it — and the fresh
      magazine / shell / speedloader / round is put in the hand carrying it. */
   const _gw = new THREE.Matrix4(), _gl = new THREE.Matrix4(), _gs = new THREE.Vector3();
+  const _wq = new THREE.Quaternion(), _wa = new THREE.Quaternion(), _wb = new THREE.Quaternion(), _wd = new THREE.Vector3(), _we = new THREE.Vector3(), _ws = new THREE.Vector3();
+  // the firing hand to a place on its own gun, the elbow out and down: swung across the chest, the shoulder stops it short
+  function workHand(ch, at, w) {
+    const part = ch.parts.ra, low = part.userData.low, sock = ch.sockets.rightHand;
+    _wa.copy(part.quaternion); _wb.copy(low.quaternion);
+    CBZ.charArmTo.rest(ch, "r", 0);
+    _wd.set(-0.45, -0.60, -0.55).applyQuaternion(ch.body.getWorldQuaternion(_wq));
+    CBZ.charArmTo.crease(ch, "r", _we);
+    for (let n = 0; n < 8; n++) {
+      sock.updateWorldMatrix(true, false);
+      _ws.subVectors(at, sock.getWorldPosition(_ws));
+      if (n && _ws.lengthSq() < 4e-6) break;
+      _we.addScaledVector(_ws, 0.65);                     // (the hand swings with the forearm: a full step overshoots)
+      CBZ.charArmTo.wrist(ch, _we, "r", _wd, 1);
+    }
+    if (w < 1) { part.quaternion.copy(_wa.slerp(part.quaternion, w)); low.quaternion.copy(_wb.slerp(low.quaternion, w)); }
+  }
   let partsProp = null;
   function reloadParts(dt) {
     const ch = CBZ.playerChar;
@@ -1108,9 +1125,8 @@
       ch.sockets.rightHand.updateWorldMatrix(true, false);
       ch.sockets.rightHand.getWorldPosition(_hm);          // the fist on the grip: this hand's home
       const s = pathWorld(ch, prop, gripsOf(prop), rows, reloading ? R.p : cyc, _hm, _t, -1);
-      CBZ.charArmTo.rest(ch, "r", 0);
-      CBZ.charArmTo(ch, _t, "r", reloading ? armWeight() : 1);
       if (ch.setHandPose) ch.setHandPose("r", s.dwell ? "grip" : "relaxed");
+      workHand(ch, _t, reloading ? armWeight() : 1);
       // the gun does not follow the hand off its grip: it stays where it was
       if (prop.parent) {
         prop.parent.updateWorldMatrix(true, false);
@@ -1138,9 +1154,8 @@
      be, and everything below is about when that is and is not reachable. */
   let blend = 0, drove = false;
   const seen = { pass: 0, drive: 0, why: "never ran" };
-  const LANDED = 0.03;                     // 3 cm — a fist's worth of slop
   const _sh = new THREE.Vector3(), _fwd = new THREE.Vector3();
-  const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3();
+  const _rt = new THREE.Vector3(), _ext = new THREE.Vector3(), _sp = new THREE.Vector3(), _sp0 = new THREE.Vector3();
   function release(ch) {
     blend = 0;
     // hand the off hand back ONCE: a per-frame "relaxed" here fought every
@@ -1235,9 +1250,8 @@
         GH.lowReady(ch, prop);
         seen.why = "low ready";
       }
-      // where the solve put the gun (the support hand is on it there)
-      prop.updateWorldMatrix(true, false);
-      _m0.copy(prop.matrixWorld);
+      // where the solve has the support hand on the gun
+      GH.supportPoint(ch, prop, _sp0);
       /* OFF THE GROUND WITH THE HANDS. The cached hold knows nothing about
          the floor; entities/character.js gunGroundRest measures how far the
          drawn gun must come up to clear it and publishes the lift. Spend it
@@ -1245,14 +1259,10 @@
          hand re-lands below because the gun has moved. */
       const lift = ch._gunRestY || 0;
       if (lift > 1e-4) {
-        // straight up at the wrist, the forearm kept on its own line (not a
-        // fresh fist solve: that re-seats the whole hold and, switched on and
-        // off at a threshold, walked the gun 3 cm every few frames)
+        // straight up, the hand as it lies
         CBZ.charArmTo.crease(ch, "r", _a);
         _a.y += lift;
-        ch.parts.ra.userData.low.getWorldQuaternion(_eq);
-        _t.set(0, 1, 0).applyQuaternion(_eq);
-        CBZ.charArmTo.wrist(ch, _a, "r", _t, 1);
+        GH.moveHand(ch, "r", _a);
       }
       // presenting, exactly onto the crosshair: the last half-degree the
       // pitch table leaves, turned into the gun and the fist together
@@ -1264,18 +1274,16 @@
          (actorweapons.js seatBlended) and that turn can tip the stock 1-2 cm
          into the chest on a steep down-aim (gun-hold-check, aim-down). */
       gunOffBody(ch, prop, aimed, false);
-      /* THE SUPPORT HAND STAYS WHERE THE SOLVE PUT IT unless the gun really
-         moved (the trim is a fraction of a degree: the hand is still on the
-         gun). Only a stand-off off the chest re-lands it: a fresh solve from
-         here finds a worse local answer than the cached one. */
-      prop.updateWorldMatrix(true, false);
-      _tp.setFromMatrixPosition(prop.matrixWorld);
-      _t.setFromMatrixPosition(_m0);
-      if ((_tp.distanceTo(_t) > 0.012 || Math.abs(prop.userData._pumpDz || 0) > 0.002) && GH.specOf(prop) && GH.specOf(prop).sup) {
-        GH.supportPoint(ch, prop, _sp);
+      /* THE SUPPORT HAND STAYS WHERE THE SOLVE PUT IT unless its place on the
+         gun really moved: a stand-off off the chest, a barrel swung round
+         ahead of a body that is still turning. A fresh solve from here finds a
+         worse local answer than the cached one, so a trim of a fraction of a
+         degree leaves the hand alone. */
+      GH.supportPoint(ch, prop, _sp);
+      if ((_sp.distanceTo(_sp0) > 0.012 || Math.abs(prop.userData._pumpDz || 0) > 0.002) && spec.sup) {
         const floorY = floorUnder(_sp);
         const gap = GH.support(ch, prop, 1, 0, 3, floorY);
-        if (gap != null && gap > LANDED) { GH.supportLand(ch, prop, 1, LANDED, 4, floorY); seen.slid = 1; }
+        if (gap != null && gap > GH.LANDED) { GH.supportLand(ch, prop, 1, GH.LANDED, 6, floorY); seen.slid = 1; }
       }
       seen.residual = GH.last.supGap; seen.placed = aimed ? 2 : 3;
       easeArms(ch, blend);
@@ -1319,9 +1327,9 @@
        and the off arm goes back to the walk. (The old answer, tucking a
        hanging pistol inboard for the other hand, parked the gun and both
        forearms inside the belly — tools/gun-hold-check.mjs.) */
-    if (!ch.aimingPose && gap != null && gap > LANDED) {
-      if (blend > 0.9) { gap = GH.supportLand(ch, prop, blend, LANDED, 4, floorY); seen.slid = 1; }
-      if (gap > LANDED) {
+    if (!ch.aimingPose && gap != null && gap > GH.LANDED) {
+      if (blend > 0.9) { gap = GH.supportLand(ch, prop, blend, GH.LANDED, 6, floorY); seen.slid = 1; }
+      if (gap > GH.LANDED) {
         snapRestoreArm("l");
         release(ch);
         seen.why = "carry: support grip out of reach — off hand at rest";
@@ -1403,8 +1411,8 @@
        the weapon FURTHER BACK rather than floating off the end of it: walk the
        grip along the gun toward the receiver until the hand lands (bisection
        on the MEASURED gap, so it needs no notion of reach at all). */
-    if (blend > 0.9 && gap != null && gap > LANDED) {
-      gap = GH.supportLand(ch, prop, blend, LANDED, 4, floorY);
+    if (blend > 0.9 && gap != null && gap > GH.LANDED) {
+      gap = GH.supportLand(ch, prop, blend, GH.LANDED, 6, floorY);
       seen.slid = 1;
     }
     seen.residual = gap;
@@ -1413,7 +1421,7 @@
   /* The hold is laid over the animated arms: while it is coming in (blend
      rising from 0 as the gun comes up) the arms travel there from where the
      animation had them this frame, instead of snapping. */
-  const _eq = new THREE.Quaternion(), _m0 = new THREE.Matrix4();
+  const _eq = new THREE.Quaternion();
   /* THE BARREL ON THE CROSSHAIR, WITHOUT RE-SOLVING THE ARM. The pitch table
      (gunHold.pitchNpc, 0.05 rad levels blended) and the camera's parallax
      leave the barrel a fraction of a degree off the aim; turn the gun about
@@ -1642,7 +1650,6 @@
       const want = -a * BLADE_NECK;
       ch.neck.rotation.y += want - (ch._bladeNeck || 0);
       ch._bladeNeck = want;
-      GH.weld(ch, bladeK * (1 - Math.max(0, Math.min(1, ch.adsK || 0))));      // (down the sights the pose itself puts it there: animChar, adsK)
     }
   }
 

@@ -129,7 +129,9 @@
      (CBZ.eyeLook, CBZ_EYE) is wet: the lamp and the sky are in it.
      w OVER .77 (and under .98) IS A HAND'S SKIN: the same skin, and z is how much
      of the palm it is, 0 .. 0.8 (paler and pinker, on dark skin most of all);
-     0.86 a nail, 1 its free edge. CBZ.handRec(shut, blood, palm, shine) writes it.
+     0.86 a nail, 1 its free edge. Blood under a half, a tenth at most, is how far
+     the veins stand out on the back of it, and on the palm side the line a joint
+     folds along; on the palm the shine only says which hand it is (over 0: a right). CBZ.handRec(shut, blood, palm, shine) writes it.
      A hand is drawn in metres, so its grain is the same size down the player's
      own lens as on a body.
      HAIR has a material of its own (hairMat, the define CBZ_HAIR: it may drop
@@ -183,13 +185,23 @@
     // cbzGrain: six waves that cross every way, -1..1, p in radians: no direction, no repeat an eye finds
     "float cbzGrain( vec3 p ) { p += 2.1 * sin( p.yzx * 0.31 + vec3( 0.0, 2.1, 4.2 ) ) + 1.3 * sin( p.zxy * 0.73 + vec3( 1.0, 3.7, 5.3 ) ); vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
     "#ifndef CBZ_HAIR\nvec3 cbzSkin( vec3 c, float near, float fine ) {\n" +
-    "\tfloat fair = smoothstep( 0.24, 0.74, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), bl = max( 0.0, vBodyFx.y ), ha = 0.72 * smoothstep( 0.22, 0.62, - vBodyFx.y ) + 0.40 * max( 0.0, - vBodyFx.y ) * ( 1.0 - smoothstep( 0.22, 0.62, - vBodyFx.y ) ), dry = max( 0.0, 4.0 - vBodyFx.w ), hd = step( 1.5, vBodyFx.z ), pk = hd * ( vBodyFx.z - 2.0 ), nl = smoothstep( 0.80, 1.0, pk ), lz = mix( vBodyFx.z, 0.30, hd ), lip = smoothstep( 0.455, 0.545, lz );\n" +
+    "\tfloat fair = smoothstep( 0.24, 0.74, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), bl = max( 0.0, vBodyFx.y ), ha = 0.72 * smoothstep( 0.22, 0.62, - vBodyFx.y ) + 0.40 * max( 0.0, - vBodyFx.y ) * ( 1.0 - smoothstep( 0.22, 0.62, - vBodyFx.y ) ), hd = step( 1.5, vBodyFx.z ), dry = max( 0.0, 4.0 - vBodyFx.w ) * ( 1.0 - step( 2.4, vBodyFx.z ) ), cr = 1.0 - hd * ( 1.0 - smoothstep( 0.0, 0.03, - vBodyP.z ) ), pk = hd * ( vBodyFx.z - 2.0 ), nl = smoothstep( 0.80, 1.0, pk ), lz = mix( vBodyFx.z, 0.30, hd ), lip = smoothstep( 0.455, 0.545, lz );\n" +
     // (a fair skin in the sun is not white: what is picked for it is its colour in shade)
     "\tc *= mix( vec3( 1.0 ), vec3( 0.90, 0.84, 0.82 ), fair );\n" +
-    "\tif ( hd > 0.5 ) { c = mix( c, mix( c * vec3( 1.10, 0.96, 0.93 ), vec3( 0.80, 0.55, 0.46 ), 0.42 ), min( pk, 0.8 ) * 0.75 ); c = mix( c, vec3( 0.90, 0.82, 0.74 ), nl * 0.55 ); }\n" +
+    "\tif ( hd > 0.5 ) { c = mix( c, mix( c * vec3( 1.10, 0.96, 0.93 ), vec3( 0.80, 0.55, 0.46 ), mix( 0.78, 0.40, fair ) ), min( pk, 0.8 ) * 0.75 ); c = mix( c, vec3( 0.90, 0.82, 0.74 ), nl * 0.44 ); ha = 0.0; }\n" +
     "\tif ( near > 0.0 ) {\n" +
     // no skin is one colour: the blood in it lies in clouds
-    "\t\tfloat a = cbzNoise( vBodyP * 24.0 + 5.0 ) - 0.5, b = cbzNoise( vBodyP * 92.0 ) - 0.5;\n" +
+    // (not where a hand meets its arm: the arm has clouds of its own there)
+    "\t\tfloat a = ( cbzNoise( vBodyP * 24.0 + 5.0 ) - 0.5 ) * cr, b = ( cbzNoise( vBodyP * 92.0 ) - 0.5 ) * cr;\n" +
+    // a hand (mm; the thumb is on the side of x < 0): on its back the veins, up from between the knuckles, across, and off
+    // either side of the wrist; in its palm the lines of the heart, the head and life; the fold of every joint
+    "\t\tif ( hd > 0.5 && fine < 0.0016 ) { float vn = 10.0 * max( 0.0, - vBodyFx.y ), u = - vBodyP.z * 1000.0, x = vBodyP.x * 1000.0, seen = 1.0 - smoothstep( 0.0005, 0.0016, fine );\n" +
+    "\t\t\tif ( pk > 0.45 && nl < 0.01 ) { x *= sign( vBodyFx.w - 4.0 ); float r = clamp( ( u - 30.0 ) / 36.0, 0.0, 1.0 ), r3 = r * r * r; vec3 d = vec3( u - 84.0 + 0.28 * x + 0.0025 * x * x, u - 67.0 + 23.0 * smoothstep( -14.0, 34.0, x ), ( x + 5.0 + 30.0 * r3 * r ) * inversesqrt( 1.0 + 11.0 * r3 * r3 ) );\n" +
+    "\t\t\t\td = exp( - d * d * 1.1 ) * vec3( smoothstep( -24.0, -16.0, x ), 1.0 - smoothstep( 18.0, 30.0, x ), smoothstep( 6.0, 24.0, u ) * ( 1.0 - smoothstep( 66.0, 70.0, u ) ) );\n" +
+    "\t\t\t\tfloat w = seen * max( 0.8 * max( max( d.x, d.y ), d.z ) * smoothstep( -0.032, -0.026, vBodyP.y ), smoothstep( 0.42, 0.95, vn ) ); cbzFold -= 0.10 * w; c *= 1.0 - w * vec3( 0.15, 0.25, 0.27 ); }\n" +
+    "\t\t\telse if ( vn > 0.02 ) { vec4 d = vec4( x + 18.0 + 4.5 * sin( u * 0.062 + 0.6 ) + 1.2 * sin( u * 0.21 ), x + 1.0 + 6.0 * sin( u * 0.055 + 2.2 ), x - 15.0 + 5.0 * sin( u * 0.070 + 1.1 ) + 1.1 * sin( u * 0.19 + 2.0 ), u - 46.0 - 7.0 * sin( x * 0.09 + 0.4 ) );\n" +
+    "\t\t\t\td = exp( - d * d * vec4( 0.32, 0.38, 0.30, 0.42 ) ) * vec4( 1.0, smoothstep( 38.0, 56.0, u ), 0.9, 0.75 * smoothstep( -21.0, -14.0, x ) * ( 1.0 - smoothstep( 8.0, 15.0, x ) ) );\n" +
+    "\t\t\t\tfloat w = seen * vn * ( 0.75 + a ) * max( max( d.x, d.y ), max( d.z, d.w ) ); cbzFold += 0.11 * w; c *= 1.0 - w * mix( vec3( 0.06, 0.05, 0.02 ), vec3( 0.13, 0.05, 0.00 ), fair ); }\n\t\t}\n" +
     "\t\tc *= 1.0 + near * ( vec3( 0.010, 0.075, 0.085 ) * a + vec3( 0.030, 0.055, 0.060 ) * b );\n" +
     "\t\tfloat spots = clamp( ( 0.30 - lz ) * 3.4, 0.0, 1.0 );\n" +
     // (freckles are dots, big ones and small ones, thick in one place and thin in the next: three waves multiplied, bent so that no row is left)
@@ -199,8 +211,8 @@
     "\t\tfloat p1 = 1.0 - smoothstep( 0.30, 0.95, fine * 900.0 ), p2 = 1.0 - smoothstep( 0.35, 1.1, fine * 430.0 );\n" +
     "\t\tif ( p1 > 0.0 ) { float g = cbzGrain( vBodyP * 4300.0 ); cbzFold += p1 * g * 0.0085; c *= 1.0 + p1 * 0.020 * g; }\n" +
     "\t\tif ( p2 > 0.0 ) { float g = cbzGrain( vBodyP * 1700.0 ); cbzFold += p2 * g * ( 0.0060 + 0.012 * max( 0.0, a ) ) * ( 1.0 - max( lip, nl ) ); }\n" +
-    "\t\tif ( dry > 0.02 && p2 > 0.0 ) { vec3 q = hd > 0.5 ? vBodyP.xzy : vBodyP; float w = 0.5 + 0.5 * sin( q.y * 690.0 + 7.0 * cbzNoise( q * vec3( 15.0, 11.0, 15.0 ) + 2.0 ) + 1.6 * cbzNoise( q * vec3( 60.0, 30.0, 60.0 ) ) ); w *= w; w *= w;\n" +
-    "\t\t\tw *= p2 * dry * smoothstep( 0.28, 0.58, cbzNoise( q * vec3( 26.0, 90.0, 26.0 ) + 4.0 ) ); cbzFold -= 0.20 * w; c *= 1.0 - vec3( 0.16, 0.22, 0.24 ) * w; }\n" +
+    "\t\tif ( dry > 0.02 && p2 > 0.0 ) { vec3 q = hd > 0.5 ? vBodyP.xzy : vBodyP; float w = 0.5 + 0.5 * sin( q.y * mix( 690.0, 1500.0, hd ) + 7.0 * cbzNoise( q * vec3( 15.0, 11.0, 15.0 ) + 2.0 ) + 1.6 * cbzNoise( q * vec3( 60.0, 30.0, 60.0 ) ) ); w *= w; w *= w;\n" +
+    "\t\t\tw *= p2 * dry * smoothstep( 0.28, 0.58, cbzNoise( q * vec3( 26.0, 90.0, 26.0 ) + 4.0 ) ); w *= 1.0 - 0.6 * hd; cbzFold -= 0.20 * w; c *= 1.0 - vec3( 0.16, 0.22, 0.24 ) * w; }\n" +
     "\t}\n" +
     "\tif ( ha > 0.0 ) { float w = 1.0 - smoothstep( 0.35, 1.2, fine * 1500.0 ), d = w > 0.0 ? mix( 0.5, smoothstep( -0.25, 0.55, cbzGrain( vBodyP * 3900.0 ) ), w * near ) : 0.5; \n" +
     // (its colour: black and grey, brown, red or fair, out of the head's own record)
@@ -299,7 +311,7 @@
     "\t\t\toutgoingLight += reflectedLight.indirectDiffuse / max( diffuseColor.rgb, vec3( 0.004 ) ) * ( vec3( 0.040 ) + 0.40 * diffuseColor.rgb ) * pow( max( 0.0, 1.0 - d * d ), 16.0 ) * ( 1.0 - 0.9 * vBodyFx.x ) * ( 0.3 + 1.4 * cbzH.g ) * ( 1.0 - 0.6 * cbzCrop ); }\n" +
     "\t\toutgoingLight *= mix( vec3( 0.42 ) + cbzFair * vec3( 0.40, 0.34, 0.28 ), vec3( 1.0 ), smoothstep( - 0.35, 0.05, back ) );\n" +
     "\t\t#else\n" +
-    "\t\tk += ( vBodyFx.w > 2.0 ? 0.30 * max( 0.0, vBodyFx.w - 4.0 ) : clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 ) * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
+    "\t\tk += ( vBodyFx.w > 2.0 ? 0.30 * max( 0.0, vBodyFx.w - 4.0 ) * ( 1.0 - step( 2.4, vBodyFx.z ) * step( vBodyFx.z, 2.83 ) ) : clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 ) * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
     "\t\t#endif\n\t\toutgoingLight *= 1.0 + k;\n" +
     // the sky in a wet eye: a window of it on the upper half of the iris, a little to one side, as bright as what the eye stands in
     "\t\t#if defined( CBZ_EYE ) && defined( LAMBERT )\n\t\tvec3 cR = reflect( - cV, normal ); float up = dot( cR, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\n" +
@@ -308,7 +320,7 @@
   // the light on skin and on an eye (three's own Lambert else)
   const FX_DIRECT = "\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n" +
     "\t#if defined( CBZ_LOOK ) && ! defined( CBZ_HAIR )\n\tif ( vBodyFx.w > 2.0 ) {\n" +
-    "\t\tfloat sh = vBodyFx.w - 4.0, ro = 0.50 - 0.13 * clamp( sh, 0.0, 1.0 ) + 0.14 * max( 0.0, - sh ) - 0.10 * ( vBodyFx.z < 1.5 ? smoothstep( 0.455, 0.60, vBodyFx.z ) : smoothstep( 2.80, 2.86, vBodyFx.z ) ), a2 = ro * ro * ro * ro;\n" +
+    "\t\tfloat sh = ( vBodyFx.w - 4.0 ) * ( 1.0 - step( 2.4, vBodyFx.z ) * step( vBodyFx.z, 2.83 ) ), ro = 0.50 - 0.13 * clamp( sh, 0.0, 1.0 ) + 0.14 * max( 0.0, - sh ) - 0.10 * ( vBodyFx.z < 1.5 ? smoothstep( 0.455, 0.60, vBodyFx.z ) : smoothstep( 2.80, 2.86, vBodyFx.z ) ), a2 = ro * ro * ro * ro;\n" +
     "\t\tvec3 hv = normalize( directLight.direction + geometryViewDir ); float nh = saturate( dot( geometryNormal, hv ) ), lh = saturate( dot( directLight.direction, hv ) ), d = nh * nh * ( a2 - 1.0 ) + 1.0001, f5 = 1.0 - lh;\n" +
     "\t\tf5 *= f5 * f5 * f5 * f5; float oil = ( 0.030 + 0.97 * f5 ) * a2 / ( 4.0 * d * d * max( 0.1, lh * lh ) * ( ro + 0.5 ) ) * ( 1.0 - vBodyFx.x ) * ( 1.0 - 0.3 * vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
     "\t\treflectedLight.directDiffuse += directLight.color * ( pow( vec3( dotNL ), vec3( 0.90, 0.99, 1.0 ) ) * BRDF_Lambert( material.diffuseColor ) + dotNL * oil * RECIPROCAL_PI );\n\t\treturn;\n\t}\n\t#endif\n" +
@@ -319,8 +331,8 @@
     const foldAt = (p) => { const r = 0.5 + 0.5 * Math.sin(p[1] * 135 + (p[0] - p[2]) * 46 + 11 * noise(p[0] * 11 + 3.7, p[1] * 14 + 3.7, p[2] * 11 + 3.7)), m = ss(0.30, 0.72, noise(p[0] * 7 + 11, p[1] * 7 + 11, p[2] * 7 + 11)); return [r * r * m, m]; };
     // (skin, as cbzSkin and the light on it have it, without what is finer than a hair's breadth)
     const skinJS = (s) => {
-      const fx = s.fx, p = s.O, lum = 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2], fair = ss(0.24, 0.74, lum), bl = Math.max(0, fx[1] * 2 - 1), h0 = Math.max(0, 1 - fx[1] * 2), h1 = ss(0.22, 0.62, h0), ha = 0.72 * h1 + 0.40 * h0 * (1 - h1), hd = fx[3] > 0.77, pk = hd ? fx[2] : 0, lz = hd ? 0.30 : fx[2], nl = ss(0.80, 1, pk), pw = Math.min(pk, 0.8) * 0.75, lip = ss(0.455, 0.545, lz), x = fx[0], a = noise(p[0] * 24 + 5, p[1] * 24 + 5, p[2] * 24 + 5) - 0.5, b = noise(p[0] * 92, p[1] * 92, p[2] * 92) - 0.5, spots = Math.max(0, Math.min(1, (0.30 - lz) * 3.4)) * 0.3;
-      let c = s.col.map((v, i) => mx(mx(v * mx(1, [0.90, 0.84, 0.82][i], fair), mx(v * mx(1, [0.90, 0.84, 0.82][i], fair) * [1.10, 0.96, 0.93][i], [0.80, 0.55, 0.46][i], 0.42), pw), [0.90, 0.82, 0.74][i], nl * 0.55) * (1 + [0.010, 0.075, 0.085][i] * a + [0.030, 0.055, 0.060][i] * b) * mx(1, [0.80, 0.64, 0.52][i], spots) * mx(1, [0.44, 0.45, 0.50][i], ha) * mx(1, mx([1.01, 0.90, 0.88][i], [1.05, 0.79, 0.76][i], fair), bl * (1 - lip)));
+      const fx = s.fx, p = s.O, lum = 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2], fair = ss(0.24, 0.74, lum), bl = Math.max(0, fx[1] * 2 - 1), hd = fx[3] > 0.77, h0 = hd ? 0 : Math.max(0, 1 - fx[1] * 2), h1 = ss(0.22, 0.62, h0), ha = 0.72 * h1 + 0.40 * h0 * (1 - h1), cr = hd ? ss(0, 0.03, -p[2]) : 1, pk = hd ? fx[2] : 0, lz = hd ? 0.30 : fx[2], nl = ss(0.80, 1, pk), pw = Math.min(pk, 0.8) * 0.75, lip = ss(0.455, 0.545, lz), x = fx[0], a = (noise(p[0] * 24 + 5, p[1] * 24 + 5, p[2] * 24 + 5) - 0.5) * cr, b = (noise(p[0] * 92, p[1] * 92, p[2] * 92) - 0.5) * cr, spots = Math.max(0, Math.min(1, (0.30 - lz) * 3.4)) * 0.3;
+      let c = s.col.map((v, i) => mx(mx(v * mx(1, [0.90, 0.84, 0.82][i], fair), mx(v * mx(1, [0.90, 0.84, 0.82][i], fair) * [1.10, 0.96, 0.93][i], [0.80, 0.55, 0.46][i], mx(0.78, 0.40, fair)), pw), [0.90, 0.82, 0.74][i], nl * 0.44) * (1 + [0.010, 0.075, 0.085][i] * a + [0.030, 0.055, 0.060][i] * b) * mx(1, [0.80, 0.64, 0.52][i], spots) * mx(1, [0.44, 0.45, 0.50][i], ha) * mx(1, mx([1.01, 0.90, 0.88][i], [1.05, 0.79, 0.76][i], fair), bl * (1 - lip)));
       const paint = 0.80 * ss(0.42, 0.56, bl), deep = ss(0.6, 0.85, bl); if (lip) c = c.map((v, i) => mx(v, mx(v * mx(1, mx([1.02, 0.84, 0.86][i], [0.90, 0.63, 0.62][i], fair), 0.58 + 0.42 * ss(0.05, 0.32, bl)), mx(v * [0.78, 0.40, 0.42][i], [0.26, 0.07, 0.10][i], deep), paint), lip));
       if (x > 0.975) c = [0.22, 0.07, 0.07];
       const e = 1 - Math.max(0, Math.min(1, s.N[0] * s.V[0] + s.N[1] * s.V[1] + s.N[2] * s.V[2]));
