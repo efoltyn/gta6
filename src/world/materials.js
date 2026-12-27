@@ -170,7 +170,7 @@
     "position", "normal", (t) => "cbzTurn * " + t, "uv") + "#endif\n";
   const FX_FPARS = "\n#ifdef CBZ_LOOK\n" +
     "varying vec4 vBodyFx;\nvarying vec3 vBodyP;\nfloat cbzFold = 0.0;\n" + HAIR_PARS +
-    "#ifdef CBZ_HAIR\nuniform highp sampler2DArray cbzHairMap;\nvec4 cbzH = vec4( 0.5 );\nfloat cbzNV = 1.0, cbzHA = 1.0, cbzHFar = 0.0, cbzCrop = 0.0, cbzFair = 0.0;\nvec3 cbzHT = vec3( 0.0, 1.0, 0.0 );\n" +
+    "#ifdef CBZ_HAIR\nuniform highp sampler2DArray cbzHairMap; uniform vec2 cbzHairDots;\nvec4 cbzH = vec4( 0.5 );\nfloat cbzNV = 1.0, cbzHA = 1.0, cbzHFar = 0.0, cbzCrop = 0.0, cbzFair = 0.0;\nvec3 cbzHT = vec3( 0.0, 1.0, 0.0 );\n" +
     "vec4 cbzStrands( vec2 uv, vec2 dx, vec2 dy, vec2 k, float sheet, inout float lv, inout float px ) {\n" +
     "\tuv *= k; dx *= k; dy *= k; px = 512.0 * length( vec2( dx.x, dy.x ) ); if ( sheet == 1.0 ) px = max( px, 256.0 * length( vec2( dx.y, dy.y ) ) );\n" +
     // (combed strands only grow wider, coils all ways, cropped hairs wider and half as much longer: a grain, not a fur)
@@ -243,8 +243,9 @@
     "\tif ( thin > 0.008 ) { cbzHA = clamp( ( cbzH.r - thin * ( 1.0 + w ) ) / w + 1.0, 0.0, 1.0 );\n" +
     // (cropped hair finer than the screen is a shade on the skin, and so is a day's growth of coils; a dot has four samples
     // and so five shades of it, and the hairs' own order goes over the steps between them)
-    "\t\t#ifdef ALPHA_TO_COVERAGE\n\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * ( 0.5 - 0.3 * nap * fair ), 0.85 * cbzCrop * ( kind > 0.5 ? max( smoothstep( 0.2, 2.2, lv ), fair ) : max( smoothstep( 1.0, 2.6, lv ), nap * mix( smoothstep( 0.30, 0.70, thin ), 1.0 - smoothstep( 0.35, 0.60, thin ), fair ) ) ) ) );\n\t\tif ( cbzHA < 0.10 ) discard;\n" +
-    "\t\t#else\n\t\tif ( cbzHA < 0.5 ) discard;\n\t\t#endif\n\t}\n" +
+    "\t\tcbzHA = saturate( mix( cbzHA, 1.0 - thin + ( cbzH.r - 0.5 ) * ( 0.5 - 0.3 * nap * fair ), 0.85 * cbzCrop * ( kind > 0.5 ? max( smoothstep( 0.2, 2.2, lv ), fair ) : max( smoothstep( 1.0, 2.6, lv ), nap * mix( smoothstep( 0.30, 0.70, thin ), 1.0 - smoothstep( 0.35, 0.60, thin ), fair ) ) ) ) );\n" +
+    // (a picture without samples: some dots are hair and some skin, by another pattern than what dissolves far off, core/sight.js)
+    "\t\tif ( cbzHA < max( 0.10 + 0.12 * cbzHairDots.x, cbzHairDots.x * fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) ) ) ) discard;\n\t\tif ( cbzHairDots.x > 0.0 ) cbzHA = 1.0;\n\t}\n" +
     // (light goes through many hairs before it comes out again, and is the more their colour for it: brown in the sun is no khaki)
     "\tvec3 hue = c / max( max( c.r, max( c.g, c.b ) ), 0.004 ); \n\tfloat sat = 1.0 - min( hue.r, min( hue.g, hue.b ) ); c *= pow( hue, vec3( ( 0.24 - 0.18 * smoothstep( 0.52, 0.70, sat ) ) * ( 1.0 - 0.6 * fair ) ) ) * 1.04;\n" +
     // (and cut close there are few to go through: fair hair is sand then, whatever it is grown)
@@ -420,11 +421,14 @@
     sheet(2);
     return { W, H, data: out };
   }
+  // Has the picture being drawn samples to a dot? A canvas may (config.js pixelPlan: many a tablet has none), a scope's
+  // or a camera's target has not. One vector for every hair material
+  const HAIR_DOTS = new THREE.Vector2(); HAIR_DOTS.clone = function () { return this; };
   function hairMap() {
     const M = paintHair(), t = new THREE.DataArrayTexture(M.data, M.W, M.H, 3);
     t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true;
     t.clone = function () { return this; };      // (three copies a material kind's uniforms for every material: this one is everybody's)
-    THREE.ShaderLib.lambert.uniforms.cbzHairMap = { value: t };
+    THREE.ShaderLib.lambert.uniforms.cbzHairMap = { value: t }; THREE.ShaderLib.lambert.uniforms.cbzHairDots = { value: HAIR_DOTS };
     CBZ.hairMap = M;
   }
   const lookOn = (function installLook() {
@@ -482,7 +486,9 @@
   // the first time it draws one.
   const HAIR_OFF = new THREE.Color(0);
   function hairCover(r) {
-    const st = r.state, set = st && st.setMaterial; if (!set || st._cbzCover) return; st._cbzCover = true;
+    if (!r.isWebGLRenderer) return;
+    const t = r.getRenderTarget(); HAIR_DOTS.x = (t ? t.samples : r.capabilities.samples) > 0 ? 0 : 1;
+    const st = r.state, set = st.setMaterial; if (st._cbzCover) return; st._cbzCover = true;
     st.setMaterial = function (m, cw) { set(m, cw); if (m.alphaToCoverage) st.setBlending(THREE.CustomBlending, THREE.AddEquation, THREE.OneFactor, THREE.ZeroFactor, THREE.AddEquation, THREE.OneFactor, THREE.OneMinusSrcAlphaFactor, HAIR_OFF, 0, false); };
   }
   // hair: the look mark, and the shader above. Its edges are drawn with the
