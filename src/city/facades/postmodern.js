@@ -95,7 +95,7 @@
         const span = Math.abs(bays[i1].t - bays[i0].t) - pw;
         if (span <= 2) return null;
         const h = Math.min(FH * 2.4, span * 0.55, yAttic - yBase - FH);
-        return h > FH ? { h: h, y0: yAttic - 0.3 - h, half: span * 0.46 } : null;
+        return h > 1.6 ? { h: h, y0: yAttic - 0.3 - h, half: span * 0.46 } : null;
       };
       for (const f of F.faces(ctx)) {
         const n = F.bayCount(f, PITCH, 3, 24);

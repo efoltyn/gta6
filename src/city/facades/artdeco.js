@@ -201,8 +201,8 @@
         // course 0.5 m tall standing proud of the piers, a metal lip on it
         if (tower) {
           const by = yBase - 0.46;
-          boxCut(ctx, F, f, by + 0.25, 0.5, PP + 0.16, pier, isDoor && pTop + 0.6 > by ? cut + 0.35 : 0);
-          boxCut(ctx, F, f, by + 0.54, 0.08, PP + 0.22, metal, isDoor && pTop + 0.6 > by ? cut + 0.35 : 0);
+          boxCut(ctx, F, f, by + 0.25, 0.5, PP + 0.16, pier, isDoor && pTop + 0.6 > by ? cut : 0);
+          boxCut(ctx, F, f, by + 0.54, 0.08, PP + 0.22, metal, isDoor && pTop + 0.6 > by ? cut : 0);
         }
       }
 
@@ -222,6 +222,7 @@
         // the grille over the door: a bronze panel, vertical bars, two
         // stepped chevron rails. Starts above the door head (2.9 m).
         const g0 = 2.95, g1 = pTop;
+        F.box(ctx, f, 0, g0 / 2, portalHalf * 2, g0, 0.05, F.shade(pier, 0.80));      // the wall in the portal, either side of the door
         if (g1 - g0 > 0.3) {
           F.box(ctx, f, 0, (g0 + g1) / 2, portalHalf * 2, g1 - g0, 0.06, F.shade(VAR.frame, 0.9));
           const nbar = 7;
@@ -234,6 +235,7 @@
             F.box(ctx, f, 0, y, portalHalf * 2 * (1 - fr * 0.5), 0.06, 0.13, metal);
           }
         }
+        F.cheeks(ctx, f, bayGrid(F, f, PITCH, CW, PW).lines, PW, portalHalf + 0.9, pTop + 0.65, SP + 0.02, F.shade(pier, 0.94));
         // a stepped crest over the portal
         for (let i = 0; i < 3; i++) {
           F.box(ctx, f, 0, pTop + 1.05 + i * 0.22, (portalHalf + 0.9) * 2 * (1 - i * 0.28), 0.22, 0.62 - i * 0.08, i % 2 ? metal : pier);

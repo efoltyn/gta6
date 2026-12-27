@@ -1154,7 +1154,7 @@
     "    alb = h > 2.15 || h < 0.12 || bare || (back ? eats && abs(p.x - cx) > cw : eats || p.z > -1.3) ? wall : cases ? (h < 0.9 ? wall * 0.55 : goods(vec2(back ? p.x : p.z, h - 0.12), 0.62, s) * 1.25) : goods(vec2(back ? p.x : p.z, h - 0.12), 0.42, s);",
     // (a dado below, and a board or a picture every few metres above it)
     "    if ((eats || desk) && h < 1.0) alb *= 0.72;",
-    "    if ((eats || desk) && h > 1.35 && h < 1.95 && (back ? abs(p.x - cx) > cw : true) && fract((back ? p.x : p.z) / 2.7 + s2) < 0.3) alb = mix(vec3(0.14, 0.12, 0.10), vec3(0.34, 0.36, 0.38), s3);",
+    "    if ((eats || desk) && h > 1.35 && h < 1.95 && (back ? abs(p.x - cx) > cw : true) && fract((back ? p.x : p.z) / 2.7 + s2) < 0.3) { vec2 g = vec2(abs(fract((back ? p.x : p.z) / 2.7 + s2) - 0.15) * 2.7, abs(h - 1.65)); alb = g.x > 0.375 || g.y > 0.27 ? vec3(0.10, 0.08, 0.06) : g.x > 0.29 || g.y > 0.19 ? vec3(0.62, 0.60, 0.55) : mix(vec3(0.16, 0.22, 0.24), vec3(0.42, 0.34, 0.22), smoothstep(-0.10, 0.10, h - 1.62 + 0.05 * sin(g.x * 14.0))); }",
     // A HALL: timber slats behind the desk under a line of light, a pair of lifts either side of them, stone round the rest
     "    if (hall && back) { float q = abs(p.x - mid);",
     "      if (q < 2.3 && h < 2.5) { alb = vec3(0.34, 0.21, 0.12) * (fract(p.x / 0.11) < 0.3 ? 0.35 : 1.0) * (0.8 + 0.4 * fract(sin(floor(p.x / 0.11) * 12.9) * 43.7)); if (h > 2.44) self = vec3(1.0, 0.82, 0.58) * 0.8 * lampOn; }",

@@ -168,7 +168,9 @@
     "    c = mix( c, sgE.rgb * 1.15, onRim );\n" +
     "    c *= 1.0 - 0.45 * exp( - abs( in1 - rim ) / 0.010 );\n" +
     "    if ( onRim > 0.5 && px < 0.012 ) { float s = ( in1 / rim - 0.45 ) * 1.6; n = normalize( N - s * ( hs.x - abs( p.x ) < hs.y - abs( p.y ) ? T * sign( p.x ) : vec3( 0.0, sign( p.y ), 0.0 ) ) ); }\n" +
-    "    if ( sgF.w > 0.5 ) { float u = ( p.x / sgB.x + 0.5 ) * sgF.w, k = ( fract( u ) - 0.5 ) * sgB.x / sgF.w; sgGlow = c * vec3( 1.0, 0.84, 0.62 ) * sgNight * 2.6 * exp( - k * k / 0.22 ) * ( 0.62 + 0.38 * p.y / hs.y ); }\n" +
+    // (paint gives no light, but a street lamp or the board's own swan necks fall on it: a name is read from over the road)
+    "    sgGlow = c * vec3( 1.0, 0.84, 0.62 ) * sgNight * 0.55;\n" +
+    "    if ( sgF.w > 0.5 ) { float u = ( p.x / sgB.x + 0.5 ) * sgF.w, k = ( fract( u ) - 0.5 ) * sgB.x / sgF.w; sgGlow += c * vec3( 1.0, 0.84, 0.62 ) * sgNight * ( 2.9 - 1.9 * smoothstep( 0.10, 0.45, max( paint.r, paint.g ) ) ) * exp( - k * k / 0.30 ) * ( 0.70 + 0.30 * p.y / hs.y ); }\n" +
     "    return c;\n" +
     "  }\n" +
     "  if ( st == 5 ) {\n" +
@@ -232,7 +234,7 @@
           .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n  normal = normalize( ( viewMatrix * vec4( sgOut, 0.0 ) ).xyz );")
           .replace("#include <emissivemap_fragment>", "totalEmissiveRadiance += sgGlow;");
       };
-      m.customProgramCacheKey = function () { return "shop-sign-2"; };
+      m.customProgramCacheKey = function () { return "shop-sign-3"; };
       return m;
     };
     const m = make(false); let sheet = null;

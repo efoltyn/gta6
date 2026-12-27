@@ -357,6 +357,16 @@
   F.lunette = function (ctx, f, t, y, wid, rise, proj, col, kind, inset) {
     return F.plate(ctx, f, F.curve(kind, wid, rise, ctx.lite ? 6 : 12).map((p) => [t + p[0], y + p[1]]), proj, col, inset, { sides: 0 });
   };
+  /* WHERE A PORTAL MEETS THE WINDOWS BESIDE IT: `edge` its outer jamb, `lines` the face's piers, pw wide. A cheek of plain wall
+     keeps the glass a forearm off it, and closes what is left before the next pier where that is no window any more. */
+  F.cheeks = function (ctx, f, lines, pw, edge, top, proj, col) {
+    for (const sg of [-1, 1]) {
+      let next = f.span / 2;
+      for (const t of lines) if (sg * t > edge && sg * t - pw / 2 < next) next = sg * t - pw / 2;
+      const w = next - edge < 1.5 ? next - edge : 0.4;
+      if (w > 0.05) F.rib(ctx, f, sg * (edge + w / 2), 0, top, w, proj, col);
+    }
+  };
   // the wall over an arch: from its curve up to `top`, and out to `half` either side
   F.spandrel = function (ctx, f, t, y, wid, rise, top, half, proj, col, kind, inset, count) {
     if (!ctx.loft) return false;

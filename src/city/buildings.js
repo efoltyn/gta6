@@ -7485,7 +7485,7 @@
        of flats is a pair of glass leaves in dark metal, or in what its grammar says (facadeDef.door: "timber" a panelled pair,
        "bronze"). The steel leaf with a port and a kick plate is a service door, and hangs at the back. */
     const SHOPFRAME = framePick("storefront"), WAYIN = (doorKind === "lobby" || doorKind === "office") ? (kitDressedDef && kitDressedDef.door) || "glass" : "";
-    const TIMBER = [0x4a2c1a, 0x5b3a22, 0x3a241a, 0x64402a][(h01b(0x1d4) * 4) | 0];
+    const TIMBER = [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020][(h01b(0x1d4) * 4) | 0];
     const DOORFRAME = WAYIN === "timber" ? shadeHex(TIMBER, 0.8) : WAYIN === "bronze" ? 0x6a4c2c : WAYIN ? (kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : 0x2a2e33) : doorKind === "shop" ? SHOPFRAME : doorKind === "derelict" ? 0x2b2824 : shadeHex(color, 0.45);
     // a showroom's drive-in bay: the roll-up shutter wound up tight in its head
     // (0.22 m drop, leaving >=2.53 m clear drive-through height for SUVs/trucks)
