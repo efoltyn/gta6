@@ -339,7 +339,6 @@
     flushed += n;
     return n;
   }
-  CBZ.prisonRoofFlush = flush;
   CBZ.onUpdate(21.4, function () {          // just ahead of prisonnight's own driver
     // O(1) in the steady state: the queue only ever grows, so comparing its
     // LENGTH is enough to know whether a later builder added a fitting. (A

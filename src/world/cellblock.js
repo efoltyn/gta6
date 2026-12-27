@@ -1214,7 +1214,6 @@
     } catch (e) {}
     return crown <= headroom;
   }
-  CBZ.prisonBunkSeatFits = seatFits;
 
   /* The cell is already the venue's best furniture. South-block housing must
      compound that owner, not redraw a cheaper bunk beside it. This is the one
@@ -1241,7 +1240,7 @@
      So `prisonRestAudit().beds` deliberately does NOT move for these sixteen.
      What moves is the thing the owner actually asked for: they stopped being
      mattresses no body in the game can lie on. */
-  const punitiveStacks = (CBZ.prisonPunitiveStacks = CBZ.prisonPunitiveStacks || []);
+  const punitiveStacks = [];
   CBZ.prisonBunk = function (spec) {
     spec = spec || {};
     const stack = {
@@ -1430,7 +1429,6 @@
     m._prSkip = true;
     return m;
   })();
-  CBZ.cellWindowGlass = GLASS_MAT;
   function flushGlass() {
     if (!GLASS.length) return null;
     const geo = THREE.BufferGeometryUtils.mergeBufferGeometries(GLASS, false);

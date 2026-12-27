@@ -807,7 +807,6 @@
       if (d.home) openNow(d);
     }
   }
-  CBZ.resetCorridorDoors = resetDoors;
   let resetHooked = false;
   CBZ.onUpdate(41.46, function (dt) {
     if (!resetHooked && CBZ.jailBoost && CBZ.jailBoost.onStateExit) {
@@ -1026,7 +1025,6 @@
       for (let i = 0; i < 6; i++) addBox(KBX - 0.32 + i * 0.13, 1.72 - (i % 2) * 0.22, KBZ + 0.04 * D, 0.02, 0.05, 0.02, 0x8b95a1, { cast: false });
       const keyAt = [cfg.gateKey || "Gate Key", KBX + 0.1, 1.42, KBZ + 0.08 * D];
       if (CBZ.prisonPlaceItem) { try { CBZ.prisonPlaceItem.apply(null, keyAt); } catch (e) {} }
-      else (CBZ._prisonLateItems || (CBZ._prisonLateItems = [])).push(keyAt);
       strip(X + side * (BX + 2.1), B.h - 0.02, wc, 2.2, "z");
       door({ id: cfg.id + "-booth", label: "The gate booth", axis: "z", fixed: side > 0 ? B.x1 : B.x0, a0: wc - 0.6, a1: wc + 0.6, t: 0.5, h: 2.3, keys: ["Keycard"], lb: 5, hinge: -1, swing: side, headLamp: false, build: detentionLeaf({ color: 0x4f6f60 }) });
       K.sign("AUTHORIZED\nPERSONNEL ONLY", (side > 0 ? B.x1 : B.x0) + side * 0.28, 2.6, wc, 0.9, 0.42, side > 0 ? Math.PI / 2 : -Math.PI / 2, "#f3f3ef", "#b3261e");

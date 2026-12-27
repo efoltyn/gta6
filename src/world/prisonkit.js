@@ -838,15 +838,6 @@
   CBZ.TOWER_DECK = TOWER_DECK;
   CBZ.guardTower = guardTower;
   CBZ.prisonTowers = towerRecs;   // entities/towerwatch.js posts an officer on each manned one
-  // the tower whose catwalk (x, z, y) is on, or null (towerwatch.js, capture.js)
-  CBZ.prisonTowerAt = function (x, z, y, pad) {
-    for (let i = 0; i < towerRecs.length; i++) {
-      const T = towerRecs[i];
-      if (y != null && (y < T.floor - 0.6 || y > T.floor + 3)) continue;
-      if (Math.hypot(x - T.x, z - T.z) < T.deckR + (pad || 0)) return T;
-    }
-    return null;
-  };
 
   /* ==========================================================
      6. CHAIN-LINK FENCE.
@@ -997,7 +988,6 @@
     root().add(m);
     return m;
   }
-  CBZ.prisonSign = signPlate;
 
   /* ==========================================================
      7. FLOODLIGHT MAST. 18 m, four heads on a crossarm, on the flood
@@ -1107,7 +1097,6 @@
     c.setRGB((c.r * 0.7 + g * 0.3) * 0.84, (c.g * 0.7 + g * 0.3) * 0.84, (c.b * 0.7 + g * 0.3) * 0.84);
     return addBox(x, y != null ? y : 0.023, z, w, 0.004, d, c.getHex(), { cast: false });
   }
-  CBZ.prisonPaint = paint;
   function program(id, x0, x1, z0, z1) { programs.push({ id, x0, x1, z0, z1, m2: (x1 - x0) * (z1 - z0) }); }
 
   /* ==========================================================

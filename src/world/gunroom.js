@@ -1051,10 +1051,6 @@
   };
 
   armory.inner = inner;
-  // The contract the rest of the game may hold on the second door. Anything
-  // that earns the right to open it (a scripted beat, a warden's death, a
-  // future loyalty tier) calls setOpen(true) and nothing else.
-  CBZ.gunroomInner = inner;
 
   armory.resetSlots = function () {
     // a new run restocks the crate exactly as it re-arms the rack (the bag it
