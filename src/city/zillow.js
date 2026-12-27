@@ -569,7 +569,7 @@
     const w = lot.w || b.w || 20, d = lot.d || b.d || 20, storeys = (raised && raised.storeys) || rec.storeys || 1;
     const sqft = rec.sqft || Math.round((w * d * storeys * (dwelling ? 7.2 : 10.76)) / 50) * 50;
     const beds = !dwelling ? 0 : rec.beds || Math.max(1, Math.min(6, Math.round((w * d * storeys) / 145)));
-    const baths = !dwelling ? 0 : (home && home.baths) || Math.max(1, Math.min(8, Math.round(beds * 0.55 + Math.min(2.5, sqft / 3000))));
+    const baths = !dwelling ? 0 : (home && home.baths) || Math.max(1, Math.ceil(beds * 2 / 3), Math.min(9, Math.round(beds * 0.55 + Math.min(2.5, sqft / 3000))));   // (at least two to every three bedrooms; a house that has been counted says its own)
     const addr = String(rec.address || "").replace(/,\s*$/, "").trim(), name = String(nameOf(rec) || "").trim();
     return { id: rec.id, name: name, address: addr || name, named: !!name && name !== addr && !/^(house|home|apartments?|residence|island tower)\b/i.test(name),
       land: land, beds: beds, baths: baths, sqft: sqft, w: Math.round(w), d: Math.round(d), storeys: storeys,

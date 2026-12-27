@@ -828,7 +828,7 @@
       if (r.state === "escorted") { letGo(ped, "set"); r.state = "cuffed"; r.officer = null; }
       ped.bounty = 0; ped.bountyTag = null;
       ped.npcHeat = 0; ped.npcWanted = 0; ped.rage = null; ped.rampage = null;
-      const S = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
+      const S = deskAt(ped.pos.x, ped.pos.z) || (CBZ.cityPoliceStation && CBZ.cityPoliceStation());
       if (!CU.intake(ped, S || { x: ped.pos.x, z: ped.pos.z }, { by: "player" })) return false;
       if (pay > 0) {
         CBZ.city && CBZ.city.addCash(pay);
@@ -1310,14 +1310,24 @@
   });
 
   // ---- THE DESK: hand-over zone at the precinct (police.js owns the point) ----
+  // whose desk it is: the precinct's, or any sheriff's or police office's (city/trades.js), at its door or its counter
+  function deskAt(px, pz) {
+    const near = function (q, r) { return !!q && Math.hypot(px - q.x, pz - q.z) <= r; };
+    const s = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
+    if (near(s, STATION_R)) return s;
+    const A = CBZ.city && CBZ.city.arena;
+    if (A && A.lots && CBZ.cityLawOffice) for (const lot of A.lots) {
+      const b = lot && lot.building; if (!b || lot.demolished || !b.door) continue;
+      if ((near(b.door, STATION_R) || near(b.vendorSpot, STATION_R)) && CBZ.cityLawOffice(lot)) return { x: b.door.x, z: b.door.z, lot: lot };
+    }
+    return null;
+  }
   const stationToken = {};
   I.registerZone({
     id: "zone-station", thumb: "foot held armed", look: false, kind: "station", prio: 13,
     find: function (px, pz) {
-      const s = CBZ.cityPoliceStation && CBZ.cityPoliceStation();
-      if (!s) return null;
-      if (Math.hypot(px - s.x, pz - s.z) > STATION_R) return null;
-      if (!deskCaptive(px, pz)) return null;          // the desk only lights up with a body in tow
+      if (!restrained.length || !deskCaptive(px, pz)) return null;          // the desk only lights up with a body in tow
+      const s = deskAt(px, pz); if (!s) return null;
       stationToken.x = s.x; stationToken.z = s.z;
       return stationToken;
     },
@@ -1349,7 +1359,8 @@
     const note = p
       ? (isWanted(p) ? "They've got paper on this one, the desk pays cash" : "This one's clean, the desk doesn't pay for citizens")
       : "The desk takes collars";
-    return { label: "Precinct Desk", note };
+    const s = deskAt(CBZ.player.pos.x, CBZ.player.pos.z), o = s && s.lot && CBZ.cityLawOffice && CBZ.cityLawOffice(s.lot);
+    return { label: o && o.kind === "sheriff" ? "Sheriff's desk" : "Police desk", note };
   });
 
   // ---- exports: the net layer calls these, same as the keys do --------------

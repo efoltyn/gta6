@@ -308,7 +308,7 @@
     P.span(B, 0.05, 0.69, 0.04, 0.66, y, 0.92, 0xd4d6d4, { solid: true });       // body
     P.span(B, 0.07, 0.67, 0.08, 0.6, y + 0.92, 0.07, 0x9a9ea2);                   // scanner lid
     P.span(B, 0.5, 0.66, 0.5, 0.64, y + 0.92, 0.03, C.dark);                      // control panel
-    P.span(B, 0.52, 0.62, 0.53, 0.61, y + 0.95, 0.008, C.screen, { glow: true });  // its screen
+    P.span(B, 0.52, 0.62, 0.53, 0.61, y + 0.95, 0.008, C.screen, { glow: true, screen: "login" });  // its screen
     P.span(B, 0.1, 0.4, 0.66, 0.9, y + 0.62, 0.02, 0x9a9ea2);                     // output tray
     P.span(B, 0.12, 0.38, 0.68, 0.88, y + 0.64, 0.03, C.paper);                   // printed sheets
     P.span(B, 0.08, 0.66, 0.66, 0.67, y + 0.12, 0.62, 0xbfc2c0);                  // drawer faces
@@ -319,19 +319,10 @@
     P.span(B, 1.2, 1.21, 0.451, 0.46, y + 0.2, 0.55, 0x6a6f74);                   // cabinet door seam
   }
   function waterCooler(B, P) {                   // len 0.45, dep 0.45
-    const y = B.fy;
-    P.span(B, 0.07, 0.39, 0.06, 0.38, y, 1.0, C.white);
-    P.span(B, 0.1, 0.36, 0.09, 0.35, y + 1.0, 0.42, C.water);
-    P.span(B, 0.16, 0.3, 0.15, 0.29, y + 1.42, 0.04, 0x5f8fb5);
-    P.span(B, 0.1, 0.2, 0.38, 0.43, y + 0.82, 0.05, C.blue);                      // cold tap
-    P.span(B, 0.26, 0.36, 0.38, 0.43, y + 0.82, 0.05, C.red);                     // hot tap
-    P.span(B, 0.12, 0.34, 0.38, 0.44, y + 0.55, 0.02, C.grey);                    // drip tray
+    B.kit("watercooler", P.x(0.23, 0.02), B.fy, P.z(0.23, 0.02), P.yaw(0, 1));
   }
   function extinguisher(B, P) {                  // len 0.3, dep 0.22
-    const y = B.fy;
-    P.span(B, 0.02, 0.28, 0.0, 0.02, y + 0.35, 0.62, 0x9a9ea2);                   // wall plate
-    P.span(B, 0.07, 0.23, 0.03, 0.19, y + 0.42, 0.5, C.red);                      // cylinder
-    P.span(B, 0.11, 0.19, 0.07, 0.15, y + 0.92, 0.08, C.dark);                    // head
+    B.kit("extinguisher", P.x(0.15, 0.005), B.fy + 0.35, P.z(0.15, 0.005), P.yaw(0, 1));
   }
   function shelfUnit(B, x, z, yaw, len, salt) {
     // bare boards. (The rows of anonymous taped cartons on them were stock
@@ -341,9 +332,7 @@
     return B.furn("shelf", x, z, yaw, { len: len, deep: 0.45, h: 2.0 });
   }
   function mopBucket(B, x, z) {
-    box(B, x, B.fy, z, 0.36, 0.32, 0.3, C.yellow);
-    box(B, x + 0.1, B.fy + 0.32, z, 0.12, 0.1, 0.26, 0x9a8a3a);                   // wringer
-    box(B, x - 0.06, B.fy + 0.1, z, 0.03, 1.25, 0.03, 0x8a6a3a);                  // handle
+    B.kit("mopbucket", x, B.fy, z, 0);
   }
   function stepladder(B, x, z, alongX) {
     const W = alongX ? function (a, b) { return [a, b]; } : function (a, b) { return [b, a]; };
@@ -1117,6 +1106,7 @@
               box(B, x+a*.28, eY, zc+e*(RACK_SEG/2-.03), .05, 2.2, .05, C.charcoal);
             for (let lv=0; lv<5; lv++) box(B, x, eY+.085+lv*.52, zc, .6, .03, RACK_SEG, C.grey);
           }
+          if (B.info.stocked) continue;                                // the bay came with its files on it
           for (let lv = 0; lv < 4; lv++) {
             const yb = eY + 0.1 + lv * 0.52 + 0.015;
             let u = -RACK_SEG / 2 + 0.08, q = 0;
@@ -1602,7 +1592,13 @@
 
     // ---- THE STOCKROOM: a back corner beside the counter ----
     const extraRooms = [];
-    if (STOCK_KINDS[kind] && !backWalled && !planned && K) {
+    // (a shell with a back door keeps that corner for it: city/shopplans.js rear)
+    const rear = b.backDoor && b.backDoor.room;
+    if (rear && STOCK_KINDS[kind] && !planned && K) {
+      const lo = Math.min(rear.s * rear.li, rear.s * Ti), hiL = Math.max(rear.s * rear.li, rear.s * Ti);
+      buildStockroom(B, F, rear.s, rear.s * rear.li, Ti, Bi, rear.deep, cIn, hIn, extraRooms, latOf(b.backDoor.x, b.backDoor.z));
+      occ.add(F.rect(lo - 0.1, Bi - rear.deep - T - 0.8, hiL + 0.1, Bi));
+    } else if (STOCK_KINDS[kind] && !backWalled && !planned && K) {
       const SRd = 2.2 + 0.8 * B.h(3, 7, 0x5c);
       const pref = kind === "drugs" || kind === "gym" ? [-1, 1] : kind === "hospital" ? [1, -1]
         : (B.h(2, 2, 0x5d) < 0.5 ? [-1, 1] : [1, -1]);
@@ -1891,7 +1887,7 @@
       const cu = du - st.s * 0.75;
       B.furn("chair", F.x(cu, dv), F.z(cu, dv), F.yaw(st.s, 0), {});
       F.box(B, du + st.s * 0.12, dv, y + 0.76, 0.06, 0.36, 0.56, C.dark);                       // the monitor
-      F.box(B, du + st.s * 0.08, dv, y + 0.8, 0.005, 0.3, 0.5, 0x3f6e58, { glow: true });         // four camera feeds
+      F.box(B, du + st.s * 0.08, dv, y + 0.8, 0.005, 0.3, 0.5, 0x3f6e58, { glow: true, screen: "cctv" });         // four camera feeds
       F.box(B, du, dv - 0.45, y + 0.745, 0.3, 0.02, 0.22, C.paper);                              // the transfer book
       // filing cabinets and a gun safe on the front wall (its windows: low pieces only)
       const fu = st.s > 0 ? st.u0 + 1.5 : st.u1 - 1.5;
@@ -1967,7 +1963,8 @@
     B.light(Fs.x(ia + RW / 2, RD / 2), Fs.z(ia + RW / 2, RD / 2), { kind: "dome", r: 2.4, i: 0.6, rect: R, color: 0xf6f8ff });
   }
 
-  function buildStockroom(B, F, s, Li, Ti, Bi, SRd, cIn, hIn, rooms) {
+  // rearLat: where the shell's back door opens into it (null: none)
+  function buildStockroom(B, F, s, Li, Ti, Bi, SRd, cIn, hIn, rooms, rearLat) {
     const y = B.fy;
     const vFront = Bi - SRd;                                  // the front wall's room face
     const wo = { tint: 0xe6e2d8 };
@@ -1983,15 +1980,19 @@
     const W = hi - lo;
     // shelving across the back wall (faces the room: forward = -n)
     const backYaw = F.yaw(0, -1);
-    const bl = Math.min(W - 0.2, 2.2);
-    const bc = s > 0 ? hi - 0.1 - bl / 2 : lo + 0.1 + bl / 2;
-    shelfUnit(B, F.x(bc, Bi - 0.24), F.z(bc, Bi - 0.24), backYaw, bl, 0x51);
-    B.loot(F.x(bc, Bi - 0.5), F.z(bc, Bi - 0.5), "stockroom");
+    // (beside the back door only when there is a unit's length left)
+    const bl = Math.min((rearLat == null ? W : Math.abs(s * Ti - rearLat) - 0.95) - 0.2, 2.2);
+    const bc = s > 0 ? hi - 0.1 - bl / 2 : lo + 0.1 + bl / 2, shelved = bl >= 0.7;
+    if (shelved) {
+      shelfUnit(B, F.x(bc, Bi - 0.24), F.z(bc, Bi - 0.24), backYaw, bl, 0x51);
+      B.loot(F.x(bc, Bi - 0.5), F.z(bc, Bi - 0.5), "stockroom");
+    }
     // a second unit down the outer side wall when the room is deep enough
     if (SRd >= 2.4) {
       const sl = Math.min(SRd - 0.55 - 0.15, 1.6);
       const sideYaw = F.yaw(-s, 0);
-      const sv = Bi - 0.5 - sl / 2 - 0.02;
+      const sv = Bi - (shelved ? 0.5 : 0.1) - sl / 2 - 0.02;
+      if (!shelved) B.loot(F.x(s * (Ti - 0.5), sv), F.z(s * (Ti - 0.5), sv), "stockroom");
       shelfUnit(B, F.x(s * (Ti - 0.24), sv), F.z(s * (Ti - 0.24), sv), sideYaw, sl, 0x52);
     }
     // a small desk against the front wall, facing it, where there is width
@@ -2158,31 +2159,10 @@
       const P = pieceFrame(x, z, yaw || 0), y = B.fy;
       // u runs the table's length: swap so the long side lies across `yaw`
       const L = 2.34, Wd = 1.3, top = y + 0.8;
-      const Q = Frame(P.ox, P.oz, P.ax, P.az, P.nx, P.nz);
-      for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2)
-        Q.box(B, a * (L / 2 - 0.16), c * (Wd / 2 - 0.14), y, 0.14, 0.62, 0.14, C.walnut);           // legs
-      Q.box(B, 0, 0, y + 0.52, L - 0.1, 0.1, Wd - 0.1, 0x3a2618);                                  // stretcher frame
-      Q.box(B, 0, 0, y + 0.62, L, 0.15, Wd, C.walnut, { solid: true });                            // apron / body
-      Q.box(B, 0, 0, top - 0.03, L - 0.24, 0.03, Wd - 0.24, C.felt);                               // the bed
-      for (let s = -1; s <= 1; s += 2) {
-        Q.box(B, 0, s * (Wd / 2 - 0.09), top - 0.03, L - 0.24, 0.05, 0.06, 0x1a5a38);               // long cushions
-        Q.box(B, s * (L / 2 - 0.09), 0, top - 0.03, 0.06, 0.05, Wd - 0.24, 0x1a5a38);               // short cushions
-        Q.box(B, 0, s * (Wd / 2 - 0.03), top - 0.03, L, 0.06, 0.06, 0x5a3a24);                     // rail caps
-        Q.box(B, s * (L / 2 - 0.03), 0, top - 0.03, 0.06, 0.06, Wd, 0x5a3a24);
-      }
-      for (let a = -1; a <= 1; a++) for (let c = -1; c <= 1; c += 2)                                 // six pockets
-        Q.box(B, a * (L / 2 - 0.11), c * (Wd / 2 - 0.11), top - 0.025, 0.1, 0.03, 0.1, 0x0c0c0c);
-      // the rack of fifteen, and the cue ball at the head spot
-      const bc = [0xe8c23a, 0x2a4f9a, 0xb3342e, 0x5a2a7a, 0xe07a2a, 0x1f6b43, 0x7a1f1f, 0x111111];
-      let i = 0;
-      for (let row = 0; row < 5; row++) for (let k = 0; k <= row; k++) {
-        const u = 0.45 + row * 0.05, v = (k - row / 2) * 0.058;
-        Q.box(B, u, v, top, 0.055, 0.055, 0.055, bc[i % bc.length]);
-        i++;
-      }
-      Q.box(B, -0.58, 0, top, 0.055, 0.055, 0.055, 0xf4f2ea);
-      // cues: on a rack on the nearest wall if there is one within reach,
-      // otherwise laid across the rails
+      const alongX = Math.abs(P.ax) > 0.5;
+      B.kit("pooltable", x, y, z, yaw || 0, { len: L, wide: Wd, cloth: C.felt, wood: C.walnut });
+      B.solid(x - (alongX ? L : Wd) / 2, x + (alongX ? L : Wd) / 2, z - (alongX ? Wd : L) / 2, z + (alongX ? Wd : L) / 2, y, top + 0.02);
+      // the cues' rack on the nearest wall within reach
       const S = shellOf(B);
       const cands = [
         { d: x - S.x0, ok: true, wx: S.x0, axis: "x", s: 1 }, { d: S.x1 - x, ok: true, wx: S.x1, axis: "x", s: -1 },
@@ -2190,18 +2170,7 @@
       ].filter(function (c) { return c.ok && c.d > 0.9 && c.d < 2.8; }).sort(function (a, b) { return a.d - b.d; });
       if (cands.length) {
         const c = cands[0];
-        const hx = c.axis === "x" ? c.wx + c.s * 0.03 : x, hz = c.axis === "z" ? c.wz + c.s * 0.03 : z;
-        if (c.axis === "x") {
-          box(B, hx, y + 0.35, hz, 0.04, 0.06, 0.62, C.walnut);
-          box(B, hx, y + 1.5, hz, 0.04, 0.08, 0.62, C.walnut);
-          for (let q = 0; q < 3; q++) box(B, hx + c.s * 0.04, y + 0.36, hz - 0.2 + q * 0.2, 0.025, 1.42, 0.025, q === 1 ? 0x8a6a3a : 0xc9a06a);
-        } else {
-          box(B, hx, y + 0.35, hz, 0.62, 0.06, 0.04, C.walnut);
-          box(B, hx, y + 1.5, hz, 0.62, 0.08, 0.04, C.walnut);
-          for (let q = 0; q < 3; q++) box(B, hx - 0.2 + q * 0.2, y + 0.36, hz + c.s * 0.04, 0.025, 1.42, 0.025, q === 1 ? 0x8a6a3a : 0xc9a06a);
-        }
-      } else {
-        for (let s = -1; s <= 1; s += 2) Q.box(B, -0.1, s * (Wd / 2 - 0.03), top + 0.03, 1.45, 0.025, 0.025, 0xc9a06a);
+        B.kit("cuerack", c.axis === "x" ? c.wx : x, y, c.axis === "z" ? c.wz : z, c.axis === "x" ? c.s * Math.PI / 2 : c.s > 0 ? 0 : Math.PI, { wood: C.walnut });
       }
       B.light(x, z, { kind: "pendant", drop: pendantDrop(B, 1.75), r: 3.2, i: 0.55, shade: 0x1f4a33, color: 0xfff0d0 });
     });

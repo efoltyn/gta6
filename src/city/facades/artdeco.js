@@ -91,7 +91,7 @@
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     // the steel casement of 1925-40: slim black steel, horizontal bars
-    window: "deco", door: "bronze",
+    window: "deco", leaf: "bronze",
     canopy: false,                      // (its portal is the entrance)
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;

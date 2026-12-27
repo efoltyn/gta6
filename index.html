@@ -638,6 +638,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
+<!-- the pictures on every monitor, till, slot machine and framed print: before anything that draws one -->
+<script src="src/city/screens.js?v=1"></script>
 <script src="src/city/furniture.js?v=sp1224e"></script>
 <!-- NEWS ONE (city/newsroom.js): what happened, the one store of news every
      screen, phone and paper reads. aerial.js: a true place drawn from the air.
@@ -1344,7 +1346,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/country_setup.js?v=country1226+career1226"></script>
 <script src="src/city/interior_programs.js?v=whole-people+career1226+harbor1226"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
-<script src="src/city/office_kit.js?v=whole-people+cash1210"></script>
+<script src="src/city/office_kit.js?v=l3d1205+cash1210"></script>
+<script src="src/city/rec_kit.js?v=1"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
      take something off a person moves them. MUST load before city/buildings.js
@@ -1382,6 +1385,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/victorian.js?v=mrg10200048+roof1206"></script>
 <script src="src/city/facades/house_skin.js?v=1"></script>
 <script src="src/city/facades/house_parts.js?v=sweep1222c"></script>
+<script src="src/city/facades/estate_kit.js?v=est1227"></script>
+<script src="src/city/facades/estate_house.js?v=est1227"></script>
+<script src="src/city/facades/estate_classic.js?v=est1227"></script>
+<script src="src/city/facades/estate_country.js?v=est1227"></script>
 <!-- TOWER GRAMMARS. Same contract, written for the 40-storey end of the range
      (buildings.js's own makeMegaTower is 52 storeys / ~166m). These declare
      minStoreys so FACADE_KIT_CITY only ever hands them to real towers. -->
@@ -1419,6 +1426,8 @@ document.body.appendChild(b);}}catch(e){}})();
      automatic pick gives it to every 1-2 storey shop with no spec) -->
 <script src="src/city/facades/townfronts.js?v=1"></script>
 <script src="src/city/facades/mainstreet.js?v=nv1224b"></script>
+<!-- the sheriff's building (its plan and its rooms: city/lawoffice.js) -->
+<script src="src/city/facades/lawoffice.js?v=law1"></script>
 <script src="src/city/facade_demo.js?v=fk2"></script>
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
@@ -1435,6 +1444,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fracture.js?v=big1225"></script>
 <script src="src/city/ruin.js?v=war1225f"></script>
 <script src="src/city/demolition.js?v=war1226a+raid1222+r24b+rubblecol1214+rubblephys1214+mem1220l"></script>
+<!-- what a lift landing looks like: the car, the surround, the panel (elevators.js draws with it) -->
+<script src="src/city/lift_cab.js?v=1"></script>
 <script src="src/city/elevators.js?v=perf1224r+l3dh+dts3+roof1206+aptflow1209+bagbody1210+mem1220e+mem1220k+mem1220l"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <script src="src/city/tower_lobby.js?v=whole-people"></script>
@@ -1696,6 +1707,11 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=smoke1224c+career1226"></script>
+<!-- WHAT STANDS OUTDOORS: one builder for every street, yard, farm and quay thing (propkit.js), and the things themselves by name. Pure builders, before whoever places them. -->
+<script src="src/world/propkit.js?v=prop1227"></script>
+<script src="src/world/propmodels.js?v=prop1227"></script>
+<script src="src/world/propmodels_country.js?v=prop1227"></script>
+<script src="src/world/propmodels_yard.js?v=prop1227"></script>
 <script src="src/city/trolley.js?v=trolley1222q"></script>
 <script src="src/city/props.js?v=roads-99+brk2+tsn6+sign1226+career1226"></script>
 <script src="src/city/streetprops_kit.js?v=l3d1205+l3d3h+sign1226+career1226"></script>
@@ -2292,6 +2308,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_house.js?v=census1224+career1226+harbor1226"></script>
 <script src="src/city/fitout_work.js?v=more1223+safe1203+civ3+shops1226+harbor1226"></script>
 <script src="src/city/civic_rooms.js?v=clock1224+harbor1226"></script>
+<!-- a small town's law office: one plan, its rooms, its cells, its rear door -->
+<script src="src/city/lawoffice.js?v=law1"></script>
 <script src="src/city/civic_upper.js?v=upper1205"></script>
 <script src="src/city/downtown_rooms.js?v=dtrooms1205+civ3+regbag1208+harbor1226"></script>
 <script src="src/city/venues.js?v=1"></script>
@@ -3409,6 +3427,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/airports.js?v=roads-99+dawn1+pieces1"></script>
 <script src="src/frontier/racing.js?v=race1226"></script>
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
+<script src="src/frontier/sites.js"></script>
+<script src="src/frontier/sites_farm.js"></script>
+<script src="src/frontier/sites_civic.js"></script>
+<script src="src/frontier/sites_road.js"></script>
+<script src="src/frontier/sites_high.js"></script>
+<script src="src/frontier/sites_shore.js"></script>
 <script src="src/frontier/mesas.js?v=war1226a"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
 <script src="src/frontier/kerbside.js?v=1"></script>

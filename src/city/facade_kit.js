@@ -143,7 +143,7 @@
       canopy: def.canopy !== false,
       portal: def.portal || null,
       // what hangs in its street door: "timber" a panelled pair, "bronze" or none a glass one (buildings.js WAYIN)
-      door: def.door || null,
+      leaf: def.leaf || null,
       // WHAT IS IT MADE OF. A key into city/collapse.js's MATERIALS table
       // ("masonry" | "brick" | "adobe" | "stone" | "concrete" | "steel" |
       // "glassbox" | "timber"). The grammar's AUTHOR knows this and nobody
@@ -163,7 +163,11 @@
       // (storeys) -> key. Omitted -> picked from `structure` as before. The
       // author knows a 1905 loft wears a Chicago window and a 1930 tower a
       // steel casement; a table of materials does not.
-      window: def.window || null });
+      window: def.window || null,
+      // the entrance it is drawn round (a facade_openings FO.door kind), and
+      // the real door it wants in its back wall: (w, d, wt, doorSide, ox, oz)
+      // -> buildings.js opts.backDoor, or null
+      door: def.door || null, backDoor: def.backDoor || null });
   };
   CBZ.facadeList = function () { return Array.from(REG.values()).map((f) => ({ id: f.id, label: f.label })); };
   CBZ.facadeDef = function (id) { return REG.get(id) || null; };
@@ -231,6 +235,9 @@
   // halfN + inset + proj/2 — get that wrong and your ornament floats.
   F.box = function (ctx, f, t, cy, len, h, proj, col, inset) {
     if (!(proj > 0)) return;                     // a zero/negative depth inverts the geometry
+    /* a shallow band laid a little past both ends of the wall (f.span + 0.1) turns the corner: its ends stop at its own depth, where
+       they close with the next wall's band. Stopped anywhere else they lie in that wall's skin, and one of the two has to give. */
+    if (t === 0 && !inset && proj <= 0.15 && len > f.span && len < f.span + 0.4) len = f.span + 2 * proj;
     const n = f.halfN + (inset || 0) + proj / 2;
     if (f.horiz) ctx.dbox(t, cy, f.out * n, len, h, proj, col);
     else ctx.dbox(f.out * n, cy, t, proj, h, len, col);
@@ -243,6 +250,9 @@
     const q = f.out * (f.halfN + n), p = Object.assign({}, o); p.out = (p.out == null ? n + 0.25 : p.out) - n;
     if (f.horiz) ctx.fix(kind, t, y, q, 0, f.out, p); else ctx.fix(kind, q, y, t, f.out, 0, p);
   };
+  /* A SHUT DOOR DRAWN ON THE WALL (a roller): the host cuts no window behind it or within 30 cm of it
+     (facade_openings.js scan: it glazes a wall the grammar left blank on a rhythm of its own). */
+  F.shut = function (ctx, f, t0, t1, y1) { (ctx.__shut || (ctx.__shut = [])).push({ s: f.s, t0: t0, t1: t1, y1: y1 }); };
   // F.box's collider twin: the SAME placement args (t, cy, len, h, proj,
   // inset), registered as a y-banded solid through ctx.solid (buildings.js)
   // instead of drawn. Pass the numbers you drew with, so the body cannot

@@ -64,7 +64,7 @@
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
     minStoreys: 18,
-    canopy: false, door: "bronze",
+    canopy: false, leaf: "bronze",
     window: "sash",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;

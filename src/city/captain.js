@@ -1118,14 +1118,11 @@
     const THREE = window.THREE;
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (!THREE || !root) return;
-    const cm = CBZ.cmat || function (c) { return new THREE.MeshLambertMaterial({ color: c }); };
     const q = dock.quay || dock;                        // crates stand on the quay
     for (let i = 0; i < n; i++) {
       const grp = new THREE.Group();
-      const bx = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.7, 0.9), cm(i % 2 ? 0x9a6b32 : 0x74572a));
-      bx.position.y = 0.35; bx.castShadow = true; grp.add(bx);
-      const band = new THREE.Mesh(new THREE.BoxGeometry(0.94, 0.1, 0.94), cm(0x2e3238));
-      band.position.y = 0.35; grp.add(band);
+      const bx = new THREE.Mesh(CBZ.propModel("crate", { w: 0.9, h: 0.7, d: 0.86, hex: i % 2 ? 0x9a7d55 : 0x86704f, n: i % 4, mark: ["KINGSPORT", "THIS SIDE UP", "FRAGILE", "LOT 47"][i % 4] }), CBZ.propMaterial());
+      bx.castShadow = bx.receiveShadow = true; grp.add(bx);
       grp.position.set(q.x + (i % 3) * 1.1 - 1.1, 0.4, q.z + Math.floor(i / 3) * 1.1 - 1.5);
       grp.userData.dynamic = true;
       root.add(grp);

@@ -1235,7 +1235,9 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
     const lotNow = lotOf(meta.id);
     let cx = meta.x;
     let cz = meta.z;
-    await streamAndFocusAt(cx, cz, meta.source === "storage" ? meta.propId : null);
+    // (he stands out in the street: in the middle of the lot he is in the hall, and the front door opens for him)
+    const from = lotNow && meta.badge !== "LAND" && CBZ.homePhoto ? CBZ.homePhoto.view(lotNow, w / h) : null, back = from ? Math.min(45, from.dist) / from.dist : 0;
+    await streamAndFocusAt(from ? from.box.x + (from.cam[0] - from.box.x) * back : cx, from ? from.box.z + (from.cam[2] - from.box.z) * back : cz, meta.source === "storage" ? meta.propId : null);
 
     // Re-read coordinates after streaming/resolution (storage units & metro houses resolve exact sites!)
     let bw = 20, bd = 20, bh = 10, gy = floorYAt(cx, cz);
@@ -1365,21 +1367,17 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       const distScales = [1.0, 0.82, 1.18];
       let chosen = null;
 
-      /* A HOUSE FILLS ITS PICTURE. homephoto.js says where the photographer
-         stands for a house (from the street, a third of the way round, just
-         above head height, the whole place in frame); he walks round it until
-         nothing stands between, and only then goes up. */
+      /* homephoto.js knows where a house is photographed from: he goes round
+         the places it names, best first, until nothing stands in the way. */
       if (!isLand && !isSpireDeck && lotNow && angName === "front34" && CBZ.homePhoto) {
-        for (const rise of [null, 0.3, 0.5, 0.8]) {
-          for (const turn of [0.6, -0.6, 0.35, -0.35, 0.9, -0.9, 0.08]) {
-            const V = CBZ.homePhoto.view(lotNow, w / h, rise == null ? { turn: turn } : { turn: turn, rise: rise });
-            if (V.cam[1] < floorYAt(V.cam[0], V.cam[2]) + 1.2) continue;
-            const c = V.cam, l = V.look;
-            // the middle and both ends of the front: a tree across half a house is not a clear view
-            const rx = (c[2] - l[2]) / V.dist, rz = -(c[0] - l[0]) / V.dist, half = Math.min(V.box.w, V.box.d) * 0.36;
-            if (![0, -half, half].every(function (o) { return sightlineClear(c[0], c[1], c[2], l[0] + rx * o, l[1], l[2] + rz * o, ownBox); })) continue;
-            return { id: angName, label: preset.label, cam: c, target: l, fov: V.fov, near: 0.3, far: Math.max(2500, V.dist * 6) };
-          }
+        for (const stand of CBZ.homePhoto.stands(lotNow, w / h)) {
+          const V = stand();
+          if (V.cam[1] < floorYAt(V.cam[0], V.cam[2]) + 1.2) continue;
+          const c = V.cam, l = V.look;
+          // the middle and both ends of the front: a tree across half a house is not a clear view
+          const rx = (c[2] - l[2]) / V.dist, rz = -(c[0] - l[0]) / V.dist, half = Math.min(V.box.w, V.box.d) * 0.36;
+          if (![0, -half, half].every(function (o) { return sightlineClear(c[0], c[1], c[2], l[0] + rx * o, l[1], l[2] + rz * o, ownBox); })) continue;
+          return { id: angName, label: preset.label, cam: c, target: l, fov: V.fov, near: 0.3, far: Math.max(2500, V.dist * 6) };
         }
       }
 
@@ -1424,12 +1422,11 @@ export const IN_PAGE_STUDIO = String.raw`(function () {
       };
     });
 
-    let res;
-    if (shots.length === 1) {
-      res = M.renderShot(CBZ.scene, Object.assign({}, shots[0], { width: w, height: h, quality: quality }));
-    } else {
-      res = M.renderTiledMultiCam(CBZ.scene, shots, { cellW: w, cellH: h, quality: quality, labels: true, divider: true });
-    }
+    const shoot = function () {
+      return shots.length === 1 ? M.renderShot(CBZ.scene, Object.assign({}, shots[0], { width: w, height: h, quality: quality }))
+        : M.renderTiledMultiCam(CBZ.scene, shots, { cellW: w, cellH: h, quality: quality, labels: true, divider: true });
+    };
+    const res = lotNow && CBZ.homePhoto ? CBZ.homePhoto.still(lotNow, shoot) : shoot();      // (its doors shut, nobody on the step)
 
     return {
       ok: true,

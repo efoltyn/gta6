@@ -2669,7 +2669,7 @@
       pen.box("yellow", 3.7, 0.012, 0.1, wx, 0.1, wz - 1.85);
       pen.box("frame", 0.12, 1.6, 0.12, wx + 2.3, 0.8, wz - 1.6);
       pen.box("frame", 0.6, 0.4, 0.12, wx + 2.3, 1.75, wz - 1.6);
-      pen.box("screen", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
+      pen.screen("depart", 0.5, 0.28, 0.01, wx + 2.3, 1.75, wz - 1.53);
     }
     // ---- THE MACHINES: two forklifts and a cargo tug
     const fork = function (x, z, yaw) {
@@ -2707,7 +2707,7 @@
       rack: P.steelMat(0x2d5b8c), orange: cmat(0xd2661c), pallet: P.woodMat(0x9a7a52), carton: cmat(0xa9865a), wrap: cmat(0xc9cfd3),
       drum: cmat(0x2c4f7a), yellow: cmat(0xe0b020), rubber: cmat(0x17191c), roller: P.steelMat(0xb8bec4), net: cmat(0x2a2d30),
       uld: P.cladMat(0xb9bfc5), wall: P.plasterMat(0x9c9a92), glass: P.glassMat(0.4), wood: P.woodMat(0xa68461), dark: cmat(0x2b3037),
-      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }) };
+      pad: cmat(0x22252a), door: cmat(0x34506b), lit: mat(0xfff4dc, { emissive: 0xfff4dc, ei: 0.6 }), screen: mat(0x8fe0a0, { emissive: 0x8fe0a0, ei: 0.6 }), pic: CBZ.screens ? CBZ.screens.mat() : null };
     for (const k of Object.keys(B)) yield* merged(g, B[k], HM[k] || cmat(0x808080), { cast: k !== "glass" && k !== "slab" && k !== "lit" });
     return plats;
   });
@@ -4186,22 +4186,9 @@
   /* TRAFFIC CONES + WHEEL CHOCKS: instanced. */
   P.cones = function (parent, pts) {
     if (!pts.length) return null;
-    const body = new THREE.CylinderGeometry(0.035, 0.16, 0.7, 10, 1, true);
-    body.translate(0, 0.37, 0);
-    const base = new THREE.BoxGeometry(0.38, 0.03, 0.38);
-    base.translate(0, 0.015, 0);
-    const bands = mergeGeos([
-      put(new THREE.CylinderGeometry(0.078, 0.101, 0.1, 10, 1, true), 0, 0.5, 0),
-      put(new THREE.CylinderGeometry(0.118, 0.138, 0.08, 10, 1, true), 0, 0.27, 0),
-    ]);
-    const list = pts.map(function (p) { return [p[0], p[1], "w", 0.05, 0]; });
-    const out = [];
-    for (const spec of [[body, 0xf0561c], [base, 0x1d1f22], [bands, 0xeef0f2]]) {
-      if (!spec[0]) continue;
-      const im = instanceAt(spec[0], cmat(spec[1]), list, 0.05);
-      parent.add(im); out.push(im);
-    }
-    return out;
+    const im = instanceAt(CBZ.propModel("cone"), CBZ.propMaterial(), pts.map(function (p) { return [p[0], p[1], "w", 0.05, p[0] * 1.7 + p[1]]; }), 0.05);
+    parent.add(im);
+    return [im];
   };
   P.chocks = function (parent, pts) {
     if (!pts.length) return null;

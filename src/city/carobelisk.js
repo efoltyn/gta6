@@ -66,13 +66,16 @@
     B.loop(C.bright, L.map((e) => add(e, front, 0.002)), 0.010, 0.009, front);
   }
 
-  /* ---- THE BACK: two towers of red glass at its corners, floors laid on each other with
-     a line of steel between; the cornice ends on them. */
+  /* ---- THE BACK: two towers of red glass at its corners, each drawn once round with a line
+     of light; the cornice ends on them. */
   function tail(B, S, sec, M, C) {
     const zT = -S.L / 2, p = sec(zT).pts, w = p[P.M][0], back = [0, 0, -1], f = (x) => zT + sweep(x, zT), at = (x, y, d) => V(x, y, f(x) - (d || 0));
     for (const s of [1, -1]) {
       const x0 = w - 0.142, x1 = w - 0.022, y0 = 0.585, y1 = 0.918, R = round([[x0, y0], [x1, y0 + 0.004], [x1 - 0.006, y1], [x0, y1]], 0.016, thin ? 1 : 3).map((q) => [s * q[0], q[1]]), Q = s > 0 ? R : R.slice().reverse(), N = Q.length, T = Q.map((q) => at(q[0], q[1], 0.022)); B.poly(C.deep, Q, null, (q) => at(q[0], q[1], 0.004), back); for (let i = 0; i < N; i++) { const j = (i + 1) % N; B.quad(C.bright, at(Q[i][0], Q[i][1], 0), at(Q[j][0], Q[j][1], 0), T[j], T[i], sub(mixV(T[i], T[j], 0.5), at(s * (x0 + x1) / 2, 0.75, 0.01))); } B.loop(C.bright, T, 0.010, 0.008, back);
-      const n = 5; for (let i = 0; i < n; i++) { const a = lerp(y0 + 0.012, y1 - 0.012, i / n), b = lerp(y0 + 0.012, y1 - 0.012, (i + 1) / n) - 0.006, m = (a + b) / 2, q = (x, y, d) => at(s * x, y, d), l = x0 + 0.010, r = x1 - 0.010, lit = i !== 2; B.quad(lit ? M.tail : C.ruby, q(l, b, 0.012), q(r, b, 0.012), q(r - 0.014, m, 0.034), q(l + 0.014, m, 0.034), add(back, [0, 1, 0], 0.5)); B.quad(i & 1 ? M.tail : C.ruby, q(l, a, 0.012), q(r, a, 0.012), q(r - 0.014, m, 0.034), q(l + 0.014, m, 0.034), add(back, [0, -1, 0], 0.5)); for (const [x, xx] of [[l, l + 0.014], [r, r - 0.014]]) B.tri(C.ruby, q(x, a, 0.012), q(x, b, 0.012), q(xx, m, 0.034), add(back, [s * (x === l ? -1 : 1), 0, 0], 0.5)); if (i && !thin) B.bar(C.bright, q(l - 0.004, a - 0.003, 0.018), q(r + 0.004, a - 0.003, 0.018), 0.004, 0.012, back); }
+      // one piece of deep red glass, a little full; a thread of light round it; at the foot, behind clear ribs, the lamp to go back by
+      const q = (x, y, d) => at(s * x, y, d), l = x0 + 0.009, r = x1 - 0.009, yb = y0 + 0.074, yt = y1 - 0.010, nx = thin ? 2 : 6, ny = thin ? 2 : 8, R2 = []; for (let i = 0; i <= ny; i++) { const v = i / ny, k = []; for (let j = 0; j <= nx; j++) { const u = j / nx; k.push(q(lerp(l, r, u), lerp(yb, yt, v), 0.013 + 0.015 * Math.pow(Math.sin(Math.PI * lerp(0.08, 0.92, u)) * Math.sin(Math.PI * lerp(0.04, 0.96, v)), 0.45))); } R2.push(k); } B.skin(C.ruby, R2, () => back);
+      B.loop(M.tail, [q(l + 0.013, yb + 0.013, 0.029), q(r - 0.013, yb + 0.013, 0.029), q(r - 0.013, yt - 0.013, 0.029), q(l + 0.013, yt - 0.013, 0.029)], 0.0085, 0.007, back);
+      B.bar(C.bright, q(l - 0.004, yb - 0.006, 0.018), q(r + 0.004, yb - 0.006, 0.018), 0.006, 0.012, back); B.quad(C.cut, q(l, y0 + 0.010, 0.012), q(r, y0 + 0.010, 0.012), q(r, yb - 0.010, 0.014), q(l, yb - 0.010, 0.014), back); if (!thin) for (let i = 0; i < 4; i++) B.bar(C.steel, q(lerp(l, r, (i + 1) / 5), y0 + 0.012, 0.015), q(lerp(l, r, (i + 1) / 5), yb - 0.012, 0.016), 0.0022, 0.004, back);
       // the lines: the cornice's last yard, the bumper's
       { const X = [0, 0.26, 0.50, x0 - 0.008], br = C.bright; for (let i = 0; i < 3; i++) B.bar(br, at(s * X[i], 0.905, 0.006), at(s * X[i + 1], 0.905, 0.006), 0.019, 0.013, back); const Y = [0, 0.30, 0.60, w - 0.008]; for (let i = 0; i < 3; i++) B.bar(C.bright, at(s * Y[i], 0.505, 0.005), at(s * Y[i + 1], 0.505, 0.005), 0.020, 0.018, back); const z = NOSE.map((d) => zT + d).concat([S.axles[1] - S.wheelR - 0.075]); strip(B, C.bright, S, sec, s, z.map((q) => [q, null, 0.505]), 0.020, 0.009); }
       // a pipe that does not want to be one: a slit of steel in the black

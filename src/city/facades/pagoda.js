@@ -70,7 +70,7 @@
   CBZ.registerFacade("pagoda", {
     label: "Tiered Eaves",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a pagoda is interlocking timber with no nails.
-    structure: "timber", door: "timber",
+    structure: "timber", leaf: "timber",
     crownsRoof: true,
     // the lattice: a mullion pair, a transom, a grid of small lights
     window: "lancet",

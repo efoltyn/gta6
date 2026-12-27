@@ -1078,7 +1078,7 @@
   function huntRow(v, add, word, kinds) {
     const c = CBZ.cityContract && CBZ.cityContract();
     if (c) {
-      if (c.target && !c.target.dead) add("law-trail", "Ask about " + String(c.targetName).split(" ").pop(), function (vv) { desks(vv, "Last seen " + whereabouts(c.target.pos) + "."); CBZ.cityContractPing(); });
+      if (kinds[c.kind] && c.target && !c.target.dead) add("law-trail", "Ask about " + String(c.targetName).split(" ").pop(), function (vv) { desks(vv, "Last seen " + whereabouts(c.target.pos) + "."); CBZ.cityContractPing(); });
       return;
     }
     const L = ((CBZ.cityContracts && CBZ.cityContracts()) || []).filter(function (o) { return kinds[o.kind] && o.ref && !o.ref.dead && !o.ref.restraint; })
@@ -1103,7 +1103,7 @@
   }
   function report(v, q) {
     const p = q.p; if (p.dead) { desks(v, "He won't trouble anybody now."); return; }
-    if (q.you && CBZ.cityNpcOffense) CBZ.cityNpcOffense(p, 30, "assault");
+    if ((q.you || !(p.npcWanted | 0)) && CBZ.cityNpcOffense) CBZ.cityNpcOffense(p, 30, "assault");      // (an officer goes only for a man somebody wants)
     const sent = CBZ.cityPoliceCall && CBZ.cityPoliceCall({ x: p.pos.x, z: p.pos.z, ped: p, lot: null, last: function () { return p.dead || !p.pos ? null : { x: p.pos.x, z: p.pos.z }; } });
     desks(v, sent ? "We'll send somebody " + whereabouts(p.pos) + ". Stay in here." : "Everybody's out. I'll put it on the radio.", 3.4);
   }
@@ -1114,10 +1114,9 @@
         const cost = fineCost(); if (!CBZ.city.spend(cost)) { desks(vv, fmt$(cost) + ". Come back with it, or take a seat in the back."); return; }
         coin(); if (CBZ.city.clearWanted) CBZ.city.clearWanted(); desks(vv, "That settles it. Don't make me write another."); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
       });
-      if (CBZ.cityGiveUp) add("law-give", "Surrender", function (vv) {
-        desks(vv, "Hands where I can see them. Somebody's coming round to you."); let c = null, bd = 45;
-        for (const q of CBZ.cityCops || []) if (q && !q.dead && !(q.ko > 0) && q.pos && apart(q.pos, vv.pos) < bd) { bd = apart(q.pos, vv.pos); c = q; }
-        if (c) { c.curTarget = CBZ.city.playerActor; c.sees = true; }
+      if (CBZ.cityGiveUp && !(CBZ.cityHandsUp && CBZ.cityHandsUp())) add("law-give", "Surrender", function (vv) {
+        desks(vv, "Hands where I can see them. Somebody's coming round to you."); 
+        if (CBZ.cityPoliceFetch) CBZ.cityPoliceFetch(vv.pos, 45);
         CBZ.cityGiveUp();
       });
       return;

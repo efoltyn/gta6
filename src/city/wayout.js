@@ -173,7 +173,7 @@
   function drop() { UP = null; g._citySurrender = false; if (CBZ.playerChar && !g.busted) CBZ.playerChar.handsUp = false; }
   function upStep(dt) {
     const P = CBZ.player; if (!UP) return;
-    if (!P || P.dead || g.busted || !after()) { UP = null; g._citySurrender = false; return; }
+    if (!P || P.dead || g.busted || !after()) { drop(); return; }
     const gun = CBZ.isAimingWeapon && safe(function () { return CBZ.isAimingWeapon(); }, false);
     // RUNNING AWAY IS WHAT YOU DO, NOT WHAT IS DONE TO YOU. (P.speed is how fast you
     // want to go, systems/physics.js.) It used to be a distance from where you stood: the

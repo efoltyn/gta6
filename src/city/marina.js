@@ -1489,11 +1489,11 @@
         door.position.set(sx + 5.05, QUAY_TOP + 1.5, sz); root.add(door);
       } else {
         /* A STEEL-CLAD SHED: trapezoidal sheet walls on a concrete upstand, a
-           pitched roof with its ridge and barge boards, a roller door with its
-           box and guides, a personnel door, gutters and downpipes (it was a
-           grey box, a dark box for a door and a slab for an eave). */
+           pitched roof with its ridge and barge boards, a roller door, down,
+           with its box and guides, gutters and downpipes (it was a grey box, a
+           dark box for a door and a slab for an eave). */
         const Y = QUAY_TOP, W = 10, D = 7, EH = 4.0, RH = 1.3;
-        const clad = [], roofG = [], trim = [], dark = [], upst = [];
+        const clad = [], roofG = [], trim = [], upst = [];
         upst.push(K.put(K.boxM(W, 0.3, D, 1), sx, Y + 0.15, sz));
         // long walls (ribs vertical), gable walls up to the ridge
         clad.push(K.put(K.boxM(W, EH - 0.3, D - 0.02, 1), sx, Y + 0.3 + (EH - 0.3) / 2, sz));
@@ -1523,12 +1523,10 @@
         roofG.push(K.put(K.boxM(0.06, 3.0, 3.4, 1, true), sx + W / 2 + 0.03, Y + 0.3 + 1.5, ddz));
         trim.push(K.put(new THREE.BoxGeometry(0.45, 0.45, 3.7), sx + W / 2 + 0.2, Y + 3.55, ddz));
         for (const sg of [-1, 1]) trim.push(K.put(new THREE.BoxGeometry(0.1, 3.0, 0.1), sx + W / 2 + 0.06, Y + 1.8, ddz + sg * 1.75));
-        dark.push(K.put(new THREE.BoxGeometry(0.06, 2.1, 0.95), sx + W / 2 + 0.03, Y + 0.3 + 1.05, sz + 2.1));
         K.addMerged(root, upst, concMat, {});
         K.addMerged(root, clad, K.corrugatedMat(0x8fa3ad), { cast: true });
         K.addMerged(root, roofG, K.corrugatedMat(0xb9bec2), { cast: true });
         K.addMerged(root, trim, cmat(0x4d555c), { cast: true });
-        K.addMerged(root, dark, cmat(0x2c3338), {});
       }
       solid(sx, sz, 10, 7, null, 0, QUAY_TOP + 5.3);
     }
@@ -1544,7 +1542,7 @@
            skirted frame, a glass-panel balustrade on the three open sides
            (the quay side is where you step up), and tables under parasols. */
         const deckG = [K.put(K.boxM(TW, 0.12, TD, 1, true), tx, TT - 0.06, tz)];
-        const skirt = [], rail = [], glassG = [], furn = [], canvas = [];
+        const skirt = [], rail = [], glassG = [], tables = [], chairs = [];
         for (const sg of [-1, 1]) {
           skirt.push(K.put(K.boxM(TW, TT - QUAY_TOP - 0.1, 0.06, 1), tx, (TT + QUAY_TOP) / 2 - 0.05, tz + sg * TD / 2));
           skirt.push(K.put(K.boxM(0.06, TT - QUAY_TOP - 0.1, TD, 1), tx + sg * TW / 2, (TT + QUAY_TOP) / 2 - 0.05, tz));
@@ -1572,20 +1570,10 @@
         // three tables with four chairs and a parasol each
         for (let i = 0; i < 3; i++) {
           const fx = tx - TW / 2 + 2.5 + i * 3.4, fz = tz + (i % 2 ? 1.6 : -1.4);
-          furn.push(K.put(new THREE.CylinderGeometry(0.45, 0.45, 0.04, 14), fx, TT + 0.74, fz));
-          furn.push(K.put(new THREE.CylinderGeometry(0.03, 0.03, 0.72, 6), fx, TT + 0.36, fz));
-          furn.push(K.put(new THREE.CylinderGeometry(0.22, 0.25, 0.03, 10), fx, TT + 0.015, fz));
-          furn.push(K.put(new THREE.CylinderGeometry(0.02, 0.02, 2.3, 6), fx, TT + 1.15, fz));
-          canvas.push(K.put(new THREE.ConeGeometry(1.35, 0.45, 8, 1, true), fx, TT + 2.2, fz));
+          tables.push([fx, TT, fz, i]);
           for (let c = 0; c < 4; c++) {
             const a = c * Math.PI / 2 + 0.3, cx2 = fx + Math.cos(a) * 0.72, cz2 = fz + Math.sin(a) * 0.72;
-            furn.push(K.put(new THREE.BoxGeometry(0.42, 0.04, 0.42), cx2, TT + 0.45, cz2, -a));
-            furn.push(K.put(new THREE.BoxGeometry(0.04, 0.45, 0.42), cx2 + Math.cos(a) * 0.2, TT + 0.68, cz2 + Math.sin(a) * 0.2, -a));
-            for (const lx of [-0.17, 0.17]) for (const lz of [-0.17, 0.17]) {
-              const g2 = new THREE.CylinderGeometry(0.012, 0.012, 0.45, 4);
-              g2.translate(lx, 0.225, lz); g2.rotateY(-a); g2.translate(cx2, TT, cz2);
-              furn.push(g2);
-            }
+            chairs.push([cx2, TT, cz2, Math.atan2(fx - cx2, fz - cz2)]);
           }
           solid(fx, fz, 1.0, 1.0, null, TT, TT + 0.78);
         }
@@ -1593,9 +1581,7 @@
         K.addMerged(root, skirt, K.deckMat(0xb09a82), {});
         K.addMerged(root, rail, K.steelMat(0xc8ccd0), { cast: true });
         K.addMerged(root, glassG, K.glassMat(0.3), {});
-        K.addMerged(root, furn, cmat(0x2f3338), { cast: true });
-        const pm = new THREE.MeshLambertMaterial({ color: 0xece6d6, side: THREE.DoubleSide });
-        K.addMerged(root, canvas, pm, { cast: true });
+        CBZ.propStand(root, "bistroTable", null, tables, { cast: true }); CBZ.propStand(root, "bistroChair", null, chairs, { cast: true }); CBZ.propStand(root, "parasol", { hex: 0xd8cfb8 }, tables, { cast: true });
       }
       plat(tx - TW / 2, tx + TW / 2, tz - TD / 2, tz + TD / 2, TT);
     }
@@ -1944,18 +1930,8 @@
         if (!waterAt(b.x, b.z)) continue;
         const buoy = new THREE.Group();
         buoy.position.set(b.x, SEA_Y, b.z);
-        const hull = new THREE.Mesh(b.can
-          ? new THREE.CylinderGeometry(0.62, 0.62, 1.5, 8)          // CAN (flat top) = red, Region B
-          : new THREE.ConeGeometry(0.68, 1.7, 8),                   // NUN (conical) = green
-          m(b.c));
-        hull.position.y = 0.75; buoy.add(hull);
-        // a staff with the topmark: a can on a red buoy, a cone on a green one
-        const staff = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.8, 6), m(0x2c3035));
-        staff.position.y = (b.can ? 1.5 : 1.7) + 0.4; buoy.add(staff);
-        const top = new THREE.Mesh(b.can ? new THREE.CylinderGeometry(0.16, 0.16, 0.3, 8) : new THREE.ConeGeometry(0.2, 0.34, 8), m(b.c));
-        top.position.y = (b.can ? 1.5 : 1.7) + 0.9; buoy.add(top);
-        const band = new THREE.Mesh(b.can ? new THREE.CylinderGeometry(0.63, 0.63, 0.14, 8, 1, true) : new THREE.CylinderGeometry(0.36, 0.44, 0.14, 8, 1, true), m(0xeef0f2));
-        band.position.y = b.can ? 1.2 : 0.95; buoy.add(band);
+        const mark = new THREE.Mesh(CBZ.propModel("channelBuoy", { can: b.can, n: b.can ? 2 : 1 }), CBZ.propMaterial());
+        mark.castShadow = true; buoy.add(mark);
         root.add(buoy);
         // buoys ride the swell like anything else afloat
         if (CBZ.waterFloat) {

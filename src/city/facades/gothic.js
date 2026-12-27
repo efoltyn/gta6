@@ -58,7 +58,7 @@
     structure: "masonry",
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
-    canopy: false, door: "timber",
+    canopy: false, leaf: "timber",
     window: "lancet",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, ST = Math.max(1, ctx.storeys | 0), H = ctx.rTop;

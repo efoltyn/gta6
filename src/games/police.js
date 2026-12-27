@@ -1019,9 +1019,12 @@
     // ---- EXTRACTION beater at the curb. Its own group and its own merged
     //      meshes, because the ending is this car LEAVING (see carLeaves).
     V.car = new THREE.Group(); V.car.userData.mover = true; V.car.position.set(CAR[0], 0, CAR[1]); g.add(V.car);
-    if (K) { const kb = K.create(); beaterCar(kb, 0, 0); kb.build(V.car); }
-    { const lamp = new THREE.MeshBasicMaterial({ color: 0xffe9b0 });                       // headlights ON: he is waiting
-      for (const z of [-0.38, 0.38]) ctx.box(V.car, -2.17, 0.68, z, 0.02, 0.12, 0.26, lamp); }
+    { let car = null;                                                                      // the street's own muscle car, in brown
+      try { car = CBZ.cityBuildPlayerCarVisual && CBZ.cityBuildPlayerCarVisual("muscle", PAL.beater); } catch (e) { car = null; }
+      if (car) {
+        const low = new THREE.Box3().setFromObject(car).min.y;
+        car.rotation.y = -Math.PI / 2; car.position.y = isFinite(low) ? -low : 0; V.car.add(car);   // nose to -x, on its tyres
+      } }
     V.extract = { x: CAR[0], z: CAR[1], r: 3.6 };
 
     if (k) k.build(g);
@@ -1275,31 +1278,6 @@
     ctx.solid(x - w / 2, z - d / 2, x + w / 2, z + d / 2);
   }
   // the getaway: a tired mid-size sedan facing -x (nose at x - 2.1), 4.2 m long
-  function beaterCar(k, x, z) {
-    k.frame(x, 0, z, -Math.PI / 2);                                                       // local +Z = the nose (-x)
-    const P = PAL.beater, Pd = 0x4a3626, gl = 0x26303a, ch = 0x9aa0a6;
-    k.box(0, 0.55, 0, 1.78, 0.5, 4.2, P, "gloss");                                        // lower body
-    k.box(0, 0.86, 1.45, 1.74, 0.14, 1.2, P, "gloss", -0.05);                             // hood
-    k.box(0, 0.86, -1.6, 1.74, 0.14, 0.9, P, "gloss", 0.06);                              // trunk lid
-    k.box(0, 1.1, -0.1, 1.6, 0.45, 2.0, Pd, "gloss");                                     // cabin
-    k.box(0, 1.1, 0.92, 1.5, 0.42, 0.02, gl, "gloss", -0.75);                             // windscreen
-    k.box(0, 1.1, -1.12, 1.5, 0.4, 0.02, gl, "gloss", 0.8);                               // rear screen
-    for (const e of [-1, 1]) {
-      k.box(e * 0.805, 1.12, -0.1, 0.012, 0.36, 1.86, gl, "gloss");                       // side glass
-      k.box(e * 0.8, 1.12, -0.1, 0.03, 0.4, 0.06, Pd, "gloss");                           // B pillar
-      k.box(e * 0.895, 0.62, 0.1, 0.012, 0.03, 3.6, 0x2a221a);                            // body crease
-      k.box(e * 0.9, 0.78, 0.55, 0.04, 0.025, 0.14, 0x1a1c20, "metal");                   // door handles
-      k.box(e * 0.9, 0.78, -0.55, 0.04, 0.025, 0.14, 0x1a1c20, "metal");
-      for (const f of [-1, 1]) {
-        k.cyl(e * 0.78, 0.33, f * 1.3, 0.33, 0.33, 0.22, 0x141414, "solid", 0, 0, Math.PI / 2, 18);   // tyre
-        k.cyl(e * 0.895, 0.33, f * 1.3, 0.19, 0.19, 0.02, ch, "metal", 0, 0, Math.PI / 2, 14);        // hubcap
-      }
-    }
-    k.box(0, 0.42, 2.12, 1.82, 0.16, 0.1, ch, "metal");                                   // bumpers
-    k.box(0, 0.42, -2.12, 1.82, 0.16, 0.1, ch, "metal");
-    k.box(0, 0.64, 2.11, 0.8, 0.14, 0.02, 0x1a1c20);                                      // grille
-    for (const e of [-1, 1]) k.box(e * 0.66, 0.66, -2.11, 0.28, 0.1, 0.02, 0xb02020, "glow");   // tail lamps
-  }
   // REX — a chunky voxel quadruped (a PROP with a mechanic: the smell check),
   // animated via ctx.anim. Built from ctx.box so the package stays self-contained.
   function buildRex(ctx, g, x, z) {

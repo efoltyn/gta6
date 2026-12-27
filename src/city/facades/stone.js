@@ -52,7 +52,7 @@
     structure: "stone",
     skin: { field: "ashlar", trim: "stone" },
     crownsRoof: true,
-    window: "civic", door: "timber",
+    window: "civic", leaf: "timber",
     build: function (ctx, F, spec) {
       const FH = ctx.FH, H = ctx.rTop, ST = Math.max(1, ctx.storeys | 0);
       const grid = !!ctx.grid;
