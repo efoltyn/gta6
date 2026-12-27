@@ -151,7 +151,7 @@ function foldSeg(ax, az, bx, bz, fn) {
    skin is lit per pixel now); `tint` is what the world's far terrain is worked
    toward so the horizon matches the window. */
 const ERG_PAL = {
-  sand:   { form: "dune",  surface: "sand", sand: 0xc9b088, crest: 0xdac59e, trough: 0xa9916c, slip: 0xcfb890, pan: 0xa39478,
+  sand:   { form: "dune",  surface: "sand", sand: 0xb08a5c, crest: 0xbd986a, trough: 0x9a774e, slip: 0xb38e60, pan: 0x927c5e,
             amp: 0.4, tint: null, tuft: 0x9a8a5a, tufts: 0, rough: 0.96 },
   snow:   { form: "drift", surface: "snow", sand: 0xe4e9ee, crest: 0xf4f7fa, trough: 0xd1d9e1, slip: 0xc7d3df, pan: 0xd6dce1,
             amp: 1, tint: [0.88, 0.91, 0.94], tuft: 0x857e6c, tufts: 160, rough: 0.72 },
@@ -392,32 +392,6 @@ function ergSurfaceGLSL(form, surface) {
     "  wN.xz *= fS;\n" +
     "  normal = normalize(normal + (viewMatrix * vec4(wN, 0.0)).xyz);\n" +
     "  diffuseColor.rgb *= 1.0 - smoothstep(160.0, 800.0, dist) * 0.04; }\n";
-  if (form === "dune") return head +
-    /* NO DRAWN RIPPLES. Twice now a sine has been laid across the sand to
-       be wind ripples (0.7-1.1 m crest to crest out to 120 m, then 9-14 cm
-       inside 16 m) and twice the owner has called the result fake: "the
-       lines on the sand look super unrealistic" (2026-11-10). A regular
-       wave narrower than a few pixels does not read as ripples, it beats
-       against the pixel grid into big curved contour bands that crawl as the
-       lens moves. Real sand at fighting distance is tone and grain, which is
-       what is below; nothing periodic is drawn on it. */
-    /* THE SAND ITSELF, at every range: tone drifts over metres (wet-dark
-       hollows, pale dry crests, mineral streaks the wind lays along it) and
-       the surface is grainy, never one flat colour */
-    "  float tone = 0.9 + 0.2 * egN(rel * 0.11 + 3.0) + 0.08 * (egN(rel * 0.37) - 0.5);\n" +
-    "  float streak = egN(vec2(q.x * 0.9, q.y * 0.12) + 9.0);\n" +
-    "  diffuseColor.rgb *= tone * (1.0 - 0.06 * smoothstep(0.55, 0.85, streak) * (1.0 - lee));\n" +
-    "  diffuseColor.rgb *= mix(vec3(1.0), vec3(0.93, 0.9, 0.86), trough * 0.5);\n" +
-    // the slip face: grainflow tongues down the fall line
-    "  float gf = egN(vec2(q.y * 1.7, q.x * 0.12));\n" +
-    "  diffuseColor.rgb *= 1.0 + 0.07 * (gf - 0.5) * lee;\n" +
-    "  wN += vec3(-uW.y, 0.0, uW.x) * (egN(vec2(q.y * 1.7 + 0.15, q.x * 0.12)) - gf) * 0.9 * lee * (1.0 - smoothstep(20.0, 80.0, dist));\n" +
-    // grain, where the lens is close: a rough surface, not a painted one
-    "  float gr = egH(floor(vEW.xz * 60.0));\n" +
-    "  float gk = 1.0 - smoothstep(2.0, 9.0, dist);\n" +
-    "  diffuseColor.rgb *= 1.0 + (gr - 0.5) * 0.14 * gk;\n" +
-    "  wN += vec3(egN(vEW.xz * 9.0) - 0.5, 0.0, egN(vEW.xz * 9.0 + 4.0) - 0.5) * 0.12 * (1.0 - smoothstep(4.0, 30.0, dist));\n" +
-    tail;
   if (form === "drift") return head +
     // SASTRUGI: sharp wind-carved ridges along the wind, irregular, in fields
     "  float kS = 1.0 - smoothstep(30.0, 140.0, dist);\n" +
@@ -594,7 +568,7 @@ function ergMaterial(P) {
       sh.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\nvED = aD; vEW = (modelMatrix * vec4(transformed, 1.0)).xyz;");
     if (turfOn && CBZ.grassGrain) sh.uniforms.uGrassGrain = { value: CBZ.grassGrain() };
-    let surf = ergSurfaceGLSL(form, surface).replace("TURF_CALL",
+    let surf = surface === "sand" ? "" : ergSurfaceGLSL(form, surface).replace("TURF_CALL",
       turfOn ? "turf = groundTurf(vEW.xz, dist, 0.35);" : "turf = vec3(0.92 + 0.16 * egN(rel * 0.043) + 0.08 * (egN(vEW.xz * 0.6) - 0.5) * kF);");
     sh.fragmentShader = "varying vec4 vED;\nvarying vec3 vEW;\nuniform vec2 uC;\nuniform vec2 uW;\nuniform vec2 uF;\n" +
       "uniform sampler2D uCanopy;\nuniform vec4 uCanopyR;\nuniform vec4 uParcel;\nuniform sampler2D uParcelT;\n" +
@@ -605,21 +579,23 @@ function ergMaterial(P) {
       (turfOn ? CBZ.GROUND_TURF_GLSL + "\n" + (CBZ.GRASS_GRAIN_GLSL || "") + "\n" : "") +
       sh.fragmentShader
         .replace("void main() {", "void main() {\n  float vSpark = 0.0; float vShade = 1.0;")
-        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + surf + (surface === "sand" ?
-          /* the skin's own colours (crest, trough, grain) survive only as a
-             ratio on top of the world's paint, and even that fades out over
-             the last 300 m, so from the air there is no square */
-          "\n{ vec2 d = vEW.xz - uC; vec2 q = vec2(dot(d, uW), dot(d, vec2(-uW.y, uW.x)));" +
-          " float e = smoothstep(" + (DUNE.R0 * 0.45).toFixed(1) + ", " + (DUNE.R1 - 40).toFixed(1) + ", length(d));" +
+        .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + surf)
+        /* the skin's own colours (crest, trough) survive only as a ratio on top
+           of the world's paint, and even that fades out over the last 300 m, so
+           from the air there is no square */
+        .replace("#include <alphamap_fragment>", (surface === "sand" ?
+          "{ float e = smoothstep(" + (DUNE.R0 * 0.45).toFixed(1) + ", " + (DUNE.R1 - 40).toFixed(1) + ", length(vEW.xz - uC));" +
           " vec3 rel = clamp(diffuseColor.rgb / " + (function () { const c = new THREE.Color((DUNE.pal || ERG_PAL.sand).sand); return "vec3(" + c.r.toFixed(4) + "," + c.g.toFixed(4) + "," + c.b.toFixed(4) + ")"; })() + ", 0.6, 1.4);" +
-          " diffuseColor.rgb = ergPaint(" + ergSandBase(DUNE.pal || ERG_PAL.sand) + ", vEW.xz) * mix(mix(vec3(1.0), rel * 1.06, 0.5), vec3(1.0), e); }\n" : ""))
+          " diffuseColor.rgb = ergPaint(" + ergSandBase(DUNE.pal || ERG_PAL.sand) + ", vEW.xz) * mix(mix(vec3(1.0), rel, 0.3), vec3(1.0), e); }\n" : "") +
+          "#include <alphamap_fragment>")
         // dappled shade is light the canopy took away: it darkens what the sun
         // and sky put on the floor, both
         .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n" +
           "reflectedLight.directDiffuse *= vShade; reflectedLight.indirectDiffuse *= mix(1.0, vShade, 0.7);")
         .replace("#include <tonemapping_fragment>", "gl_FragColor.rgb += vSpark * vec3(0.9, 0.95, 1.0);\n#include <tonemapping_fragment>");
   };
-  mat.customProgramCacheKey = function () { return "npcwar-erg6-" + form + "-" + surface + (turfOn ? "t" : ""); };
+  mat.customProgramCacheKey = function () { return "npcwar-erg7-" + form + "-" + surface + (turfOn ? "t" : ""); };
+  if (surface === "sand" && CBZ.sandSkin) CBZ.sandSkin(mat, { wind: [DUNE.wx, DUNE.wz], ripple: 0.6, tread: 0.25 });
   if (CBZ.battleGround) CBZ.battleGround.patchTerrain(mat);
   return mat;
 }
