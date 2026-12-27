@@ -1361,7 +1361,7 @@
       BX(root, dark, s * (hhw - 0.002), s * (hhw + 0.003), 1.225, 1.235, zh + 0.05, A.hoodF - 0.03);
     });
     bolts(root, steel, [].concat(along(zh + 0.12, 2.98, 0.24).flatMap((z) => [1, -1].map((s) => [s * hhw, 1.18, z, s, 0, 0])), along(-0.8, 0.8, 0.2).map((x) => [x, ht(1.56), 1.56, 0, 1, 0])));
-    put(root, rbGeo(0.9, 0.035, 0.6, 0.015), dark, 0, ht(2.12) + 0.006, 2.12, 0.127, 0, 0);   // hood vent, on the hood's fall
+    put(root, rbGeo(0.9, 0.035, 0.6, 0.015), steel, 0, ht(2.12) + 0.006, 2.12, 0.127, 0, 0);   // hood vent, on the hood's fall
     for (let i = 0; i < 5; i++) { const z = 1.92 + i * 0.10; put(root, rbGeo(0.80, 0.02, 0.055, 0.006), steel, 0, ht(z) + 0.028, z, 0.45, 0, 0); }
     // ---- the grille, lamps, the ram ----
     const fz = A.hoodF;
