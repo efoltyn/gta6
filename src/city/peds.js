@@ -857,7 +857,7 @@
   // believing he was in plain clothes. Let redressPed own that field: it either
   // repaints (and stamps the new fit) or the record stays TRUE to the rig.
   function clearCastCache(ped) {
-    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null;
+    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) struck(ped._busk, 0); ped._busk = null;
     ped._dripKey = null;
   }
   // NEVER RE-DRESS A BODY IN YOUR FACE — the identical gate the trade deal uses.
@@ -985,7 +985,7 @@
     }
     // wipe the cached life so aigoals re-derives a workplace, a shift and a
     // commute for the person they now are (same fields cityRecastForHour clears).
-    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null;
+    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) struck(ped._busk, 0); ped._busk = null;
     ped._dripKey = null; ped._castFit = null;
     // NEVER RE-DRESS A BODY IN YOUR FACE. crowd.js's resetToPlain exists
     // because a promoted crowd body that got repainted on camera was the
@@ -1026,7 +1026,7 @@
     this._home = this._leanAt = this._leanNext = this._longHair = this._memT = this._microT = this._mv = this._named = this._nav = this._noGrabT =
     this._notedT = this._on = this._prevSteerX = this._prevSteerZ = this._probeT = this._revT = this._rigSeed = this._role = this._roleSeedX =
     this._roleSeedZ = this._screamT = this._seenT = this._sfCD = this._shadowOn = this._snapAt = this._spawnHidden = this._tailorJ = this._tailorT = this._rigReady = this._stage = this._stuck =
-    this._thinkBank = this._thinkDue = this._tick = this._brolly = this._dry = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
+    this._thinkBank = this._thinkDue = this._tick = this._brolly = this._busk = this._playedT = this._dry = this._traversal = this._traverseProbeT = this._windup = this._work = this._wornOutfit =
     this.affluent = this.ageYears = this.aggr = this.alarmed = this.ammo = this.approach = this.archetype = this.armed = this.attackCD = this.band =
     this.baseSpeed = this.behavior = this.bounty = this.bountyTag = this.callT = this.cash = this.char = this.chatT = this.child = this.dead =
     this.deadLoot = this.deadT = this.drugUser = this.enterT = this.erratic = this.faction = this.family = this.fear = this.finalGoal = this.gang =
@@ -1898,7 +1898,7 @@
     ped._castNight = _nightShift;
     // wipe the cached life so the new cast re-derives fresh (workplace, role,
     // club-drip all key off who this person is NOW)
-    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; ped._dripKey = null;
+    ped._role = null; ped._work = null; ped._snapAt = null; ped._stage = null; if (ped._busk) struck(ped._busk, 0); ped._busk = null; ped._dripKey = null;
     if (!_nightShift) {
       // DAWN: the night cast washes off — the saved daytime person comes back.
       const dc = ped._dayCast;
@@ -5960,7 +5960,7 @@
       // peds get nudged to stop and watch (a small gathering, GTA street act).
       const d = Math.hypot(ped.pos.x - ped._stage.x, ped.pos.z - ped._stage.z);
       if (d < 8) {
-        ped.pause = Math.max(ped.pause, 2.0 + rng() * 2.0); ped.speed = 0;
+        ped.pause = Math.max(ped.pause, 24 + rng() * 24); ped.speed = 0; ped._microT = ped.pause + 3;      // (a song or two, and then he goes)
         // draw a couple of nearby walkers in to watch (bounded, soft pause only)
         const peds = CBZ.cityPeds; let drawn = 0;
         for (let i = 0; i < peds.length && drawn < 3; i++) {
@@ -6053,6 +6053,7 @@
       case "busker": {
         // posts up at the nearest plaza/park and performs (draws a small crowd via
         // the micro-loop). Holds the spot; only re-picks if there's no park at all.
+        if (ped._playedT && (CBZ.now || 0) - ped._playedT < 240e3) return null;      // (he has just played there)
         const park = nearestLotKind(A, ped.pos.x, ped.pos.z, ["park"], 90);
         if (park) { ped._stage = { x: park.cx, z: park.cz }; return { x: park.cx + (rng() - 0.5) * 5, z: park.cz + (rng() - 0.5) * 5 }; }
         return null;
@@ -9545,11 +9546,42 @@
     if (!p._dry) CBZ.carry.umbrella(ch, CLOTHS[(u * 7 | 0) % CLOTHS.length]);
   }
 
+  /* A MUSICIAN has his guitar with him: in its case on the way to his pitch; there the case lies open before him and he
+     plays, and when he has played it goes back in and he takes it up again (systems/verbs_pickup.js bends him to it).
+     at: "" it is in his hand | down | out | plays | in | up. _busk 0: he ran and left it lying. */
+  const PITCHES = []; let _pitchT = 0;
+  function busks(p, ch) {
+    const C = CBZ.carry, V = CBZ.verbs, root = p.group && p.group.parent; if (p._busk === 0 || !C || !V || !V.putDown || !root || ch.sitting || V.pickupOf(p)) return;
+    let K = p._busk; if (!K) { K = p._busk = { p, at: "", spot: null, shut: C.model("guitarcase"), open: C.model("guitarcase", { open: 4 }), guitar: C.model("aguitar") }; PITCHES.push(K); } if (!K.shut || !K.open || !K.guitar) return;
+    if (p.state === "flee" || p.state === "fight" || p.rage) { if (K.at) { C.spill(ch); struck(K, 60); p._busk = 0; } return; }
+    const s = K.spot, on = p.pause > 0.9 && !(p.speed > 0.15) && Math.hypot(p.pos.x - p._stage.x, p.pos.z - p._stage.z) < 8, stay = (t) => { p.pause = Math.max(p.pause || 0, t); p.speed = 0; }, laid = (o) => C.put(o, root, s.x, s.y, s.z, s.yaw);
+    if (K.at === "") {
+      if (!C.has(ch, K.shut) && (C.hands(ch) === 2 || !C(ch, K.shut, { side: "r", now: true })) || !on) return;
+      const a = p.group.rotation.y; K.spot = { x: p.pos.x + Math.sin(a) * 0.74, y: p.pos.y, z: p.pos.z + Math.cos(a) * 0.74, yaw: a + Math.PI / 2, root }; stay(3); K.at = "down"; V.putDown(p, K.shut, K.spot, { carry: true });
+    } else if (K.at === "down") {
+      root.remove(K.shut); laid(K.open); C.put(K.guitar, root, s.x + Math.sin(s.yaw) * 0.10, s.y + 0.014, s.z + Math.cos(s.yaw) * 0.10, s.yaw); stay(3); K.at = "out"; V.pickup(p, K.guitar, { carry: { how: "play", side: "r" } });
+    } else if (K.at === "out") K.at = "plays";
+    else if (K.at === "plays") {
+      if (on && C.has(ch, K.guitar)) return; stay(3); K.at = "in"; if (C.has(ch, K.guitar)) V.putDown(p, K.guitar, { x: s.x + Math.sin(s.yaw) * 0.10, y: s.y + 0.014, z: s.z + Math.cos(s.yaw) * 0.10, yaw: s.yaw, root }, { carry: true });
+    } else if (K.at === "in") { root.remove(K.guitar); root.remove(K.open); laid(K.shut); stay(2.5); K.at = "up"; V.pickup(p, K.shut, { carry: { how: "hang", side: "r" } }); }
+    else { K.at = ""; p._stage = null; p._playedT = CBZ.now || 0; }                 // (and on, to somewhere else)
+  }
+  // what of it is still about once he is not there to play it: gone, or lying there for s seconds
+  function struck(K, s) {
+    const C = CBZ.carry, i = PITCHES.indexOf(K); if (i >= 0) PITCHES.splice(i, 1);
+    for (const o of [K.shut, K.open, K.guitar]) { const ch = o && C.who(o); if (ch) C.drop(ch, o, { leave: true }); if (!o || !o.parent) continue; if (s && !ch) C.leave(o, s); else o.parent.remove(o); }
+  }
+  function pitches(dt) {
+    if (!PITCHES.length || (_pitchT -= dt) > 0) return; _pitchT = 1; const me = CBZ.player && CBZ.player.pos; if (!me) return;
+    for (let i = PITCHES.length - 1; i >= 0; i--) { const K = PITCHES[i], p = K.p, near = Math.hypot(p.pos.x - me.x, p.pos.z - me.z) < 90; if (p._busk === K && p._role === "busker" && near && p.char && !p.dead) continue; struck(K, near ? 60 : 0); if (p._busk === K) p._busk = p.dead ? 0 : null; }
+  }
+
   CBZ.onUpdate(34, function (dtFrame) {
     _pendingVisReveal.length = 0;
     _pendingSpawnReveal.length = 0;
     let dt = dtFrame;
     if (!econ()) return;
+    pitches(dt);
     if (CBZ.net && CBZ.net.noSim && CBZ.net.noSim() && !(CBZ.cityPeds && CBZ.cityPeds.length)) {
       if (_nearFrame >= 0) { _nearList.length = 0; _nearFrame = CBZ._matrixOwnStamp || 0; }
       return;
@@ -10246,6 +10278,7 @@
             }
           } else if (p.state === "film" && ch.parts.la) CBZ.carry.phone(ch, "film", { both: roleHash(p, 0x5f11) < 0.45 });
           if (_wet > 0 && d2 < 70 * 70) brolly(p, ch);
+          if (p._role === "busker" && p._stage && d2 < 55 * 55) busks(p, ch);
         }
       }
       // Unlock pedinstance.js quickWalk() (17-joint path instead of full 50-node walk)

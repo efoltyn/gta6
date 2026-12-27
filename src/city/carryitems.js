@@ -628,6 +628,56 @@
     const d = -0.06 + 0.352; g.userData.rod = { p: [0, y + d * c, 0.030 + d * s], tilt: a };
   });
 
+  /* A GUITAR CASE, lying on its back: black cloth over wood in the outline of the guitar, a steel lip where the lid meets it,
+     four latches and a handle at the waist (+X: up when it is carried), what its owner has stuck on it. opts { open: it lies
+     open, the lid over beside it, plush and what people have thrown in: true, or how many notes; hex } */
+  const GCASE = [[0.485, 0.100], [0.474, 0.137], [0.448, 0.170], [0.408, 0.194], [0.350, 0.210], [0.270, 0.215], [0.200, 0.207], [0.140, 0.188], [0.090, 0.173], [0.040, 0.168], [-0.020, 0.166], [-0.070, 0.155], [-0.110, 0.133], [-0.160, 0.108], [-0.220, 0.092], [-0.320, 0.084], [-0.450, 0.080], [-0.580, 0.080], [-0.650, 0.075], [-0.675, 0.060], [-0.685, 0.036]].map((q) => [q[0] + 0.10, q[1]]);
+  const gcaseAt = (z) => { let i = 0; while (i + 2 < GCASE.length && GCASE[i + 1][0] > z) i++; const a = GCASE[i], b = GCASE[i + 1], k = clamp((z - a[0]) / (b[0] - a[0]), 0, 1); return mix(a[1], b[1], k); };
+  // the way round it, x and z, and the way out at each point; `inn` further in
+  function gcaseRim(inn) {
+    const R = GCASE.map((q) => [q[1], q[0]]).concat(GCASE.slice().reverse().map((q) => [-q[1], q[0]])), n = R.length;
+    return R.map(function (p, i) { const a = R[(i + n - 1) % n], b = R[(i + 1) % n], dx = b[0] - a[0], dz = b[1] - a[1], l = hyp(dx, dz) || 1, nx = -dz / l, nz = dx / l; return [p[0] - nx * inn, p[1] - nz * inn, nx, nz]; });
+  }
+  // half of it as a tray h deep: its outside (and the lip), or the plush inside
+  function gTray(h, inside) {
+    return G("gtray" + h + (inside ? "i" : "o"), function () {
+      const P = [], N = [], I = [], O = gcaseRim(0), Q = gcaseRim(0.011), n = O.length, quad = (a, b, c, d, u, v) => { const k = P.length / 3; for (const q of [a, b, c, d]) P.push(q[0], q[1], q[2]); for (const m of [u, v, v, u]) N.push(m[0], m[1], m[2]); I.push(k, k + 1, k + 2, k, k + 2, k + 3); };
+      for (let i = 0; i < n; i++) {
+        const a = O[i], b = O[(i + 1) % n], c = Q[i], d = Q[(i + 1) % n], y0 = 0.012;
+        if (!inside) { quad([a[0], 0, a[1]], [b[0], 0, b[1]], [b[0], h, b[1]], [a[0], h, a[1]], [a[2], 0, a[3]], [b[2], 0, b[3]]); quad([a[0], h, a[1]], [b[0], h, b[1]], [d[0], h, d[1]], [c[0], h, c[1]], [0, 1, 0], [0, 1, 0]); }
+        else quad([d[0], y0, d[1]], [c[0], y0, c[1]], [c[0], h - 0.002, c[1]], [d[0], h - 0.002, d[1]], [-d[2], 0, -d[3]], [-c[2], 0, -c[3]]);
+      }
+      if (inside) for (let i = 0, m = GCASE.length; i + 1 < m; i++) { const a = Q[i], b = Q[i + 1], c = Q[n - 1 - i], d = Q[n - 2 - i]; quad([a[0], 0.012, a[1]], [b[0], 0.012, b[1]], [d[0], 0.012, d[1]], [c[0], 0.012, c[1]], [0, 1, 0], [0, 1, 0]); }
+      // (every face looks the way its normal says)
+      for (let i = 0; i < I.length; i += 3) { const v = (k) => [P[I[i + k] * 3], P[I[i + k] * 3 + 1], P[I[i + k] * 3 + 2]], a = v(0), b = v(1), c = v(2), u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]], m = I[i] * 3; if ((u[1] * w[2] - u[2] * w[1]) * N[m] + (u[2] * w[0] - u[0] * w[2]) * N[m + 1] + (u[0] * w[1] - u[1] * w[0]) * N[m + 2] < 0) { const t = I[i + 1]; I[i + 1] = I[i + 2]; I[i + 2] = t; } }
+      const q = new THREE.BufferGeometry(); q.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); q.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); q.setIndex(I); return q;
+    });
+  }
+  build("guitarcase", function (g, C, name, row, o) {
+    o = o || {}; const hex = o.hex != null ? o.hex : 0x1b1b1e, D = 0.135, SEAM = 0.088, steel = S(0xb4b9be), steelD = S(0x6d7277), dark = S(0x101012), plush = S(0x5e1822), plushD = S(0x49121a), y = D / 2, z0 = 0.150, x0 = gcaseAt(z0);
+    const latch = (z, up) => { const x = gcaseAt(z), t = Math.atan2(gcaseAt(z - 0.02) - gcaseAt(z + 0.02), 0.04), q = new THREE.Group(); q.position.set(x, up, z); q.rotation.y = t; g.add(q); bx(q, steelD, 0.004, 0.050, 0.034, 0.0012, 0, 0); bx(q, steel, 0.007, 0.030, 0.022, 0.0035, 0.002, 0); cy(q, steel, 0.0045, 0.0045, 0.026, 0.006, 0.014, 0, LZ, 0, 0, 8); };
+    if (o.open) {
+      const lid = new THREE.Group(); lid.position.x = -0.434; g.add(lid); put(g, gTray(SEAM), S(hex)); put(g, gTray(SEAM, 1), plush); put(lid, gTray(0.050), S(hex)); put(lid, gTray(0.050, 1), plush);
+      soft(g, plushD, 0.150, 0.046, 0.140, 0.008, 0, 0.034, -0.190); bx(g, plush, 0.044, 0.003, 0.142, 0, 0.0565, -0.190); for (const z of [0.42, 0.02, -0.30]) cy(g, steelD, 0.006, 0.006, 0.060, -0.217, SEAM - 0.022, z + 0.0, LZ, 0, 0, 8);
+      for (const z of [0.44, 0.05, -0.36]) latch(z, SEAM - 0.024);
+      // what the street has given him: a few notes and some silver
+      const N = o.open === true ? 5 : +o.open | 0, note = [S(0x7d8f74), S(0x8d9c82), S(0x72856c)], coin = [S(0xb9bdc2), S(0xa9793f), S(0xc8ccd0)], h = (k, m) => { const v = Math.sin(k * 127.1 + m * 311.7) * 43758.5453; return v - Math.floor(v); };
+      for (let i = 0; i < N; i++) { const z = 0.03 + h(i, 1) * 0.40, x = (h(i, 2) - 0.5) * 1.3 * (gcaseAt(z) - 0.05); bx(g, note[i % 3], 0.066, 0.0012, 0.156, x, 0.0135 + i * 0.0022, z, (h(i, 4) - 0.5) * 0.07, h(i, 3) * 6.3, (h(i, 5) - 0.5) * 0.10); bx(g, note[(i + 1) % 3], 0.034, 0.0010, 0.050, x, 0.0144 + i * 0.0022, z, (h(i, 4) - 0.5) * 0.07, h(i, 3) * 6.3, (h(i, 5) - 0.5) * 0.10); }
+      for (let i = 0; i < N * 3; i++) { const z = 0.00 + h(i, 6) * 0.44; cy(g, coin[i % 3], 0.0125, 0.0125, 0.0022, (h(i, 7) - 0.5) * 1.7 * (gcaseAt(z) - 0.03), 0.0145 + (h(i, 8) > 0.7 ? 0.004 : 0), z, 0, 0, 0, 8); }
+      hold(g, { kg: 5.5, how: "arms", box: [0.86, 0.10, 1.17] }); return;
+    }
+    const R = GCASE.map((q) => ({ c: [0, y, q[0]], a: [q[1], 0, 0], b: [0, y, 0], e: 11 })), base = hex, worn = lt(hex, 0.10);
+    put(g, gLoft("gcase" + hex, R, 20, { paint: (p, i, a) => (Math.abs(Math.abs(Math.sin(a)) - 0.72) < 0.2 && wave(p[0] * 9, p[2] * 7, 3) > 0.35 ? worn : p[1] > SEAM ? lt(base, 0.012) : base) }), vc());
+    const rim = gcaseRim(-0.0008).filter((q, i) => i % 21 !== 2 && i % 21 !== 6 && i % 21 !== 10 && i % 21 !== 16), ring = rim.concat([rim[0]]); strap(g, steel, "gcase", ring.map((q) => [q[0], SEAM, q[1]]), 0.0075, 0.0026, ring.map((q) => [q[2], 0, q[3]])); strap(g, dark, "gcase2", ring.map((q) => [q[0], SEAM + 0.0002, q[1]]), 0.0016, 0.0034, ring.map((q) => [q[2], 0, q[3]]));
+    for (const z of [0.44, 0.035, -0.08, -0.36]) latch(z, SEAM - 0.004);
+    const h = x0 + 0.0440; tb(g, dark, "gcase", [[x0, y, z0 - 0.066], [x0 + 0.022, y, z0 - 0.066], [h - 0.004, y, z0 - 0.048], [h, y, z0 - 0.022], [h, y, z0 + 0.022], [h - 0.004, y, z0 + 0.048], [x0 + 0.022, y, z0 + 0.066], [x0, y, z0 + 0.066]], 0.0110, 14); for (const q of [-1, 1]) { bx(g, steelD, 0.005, 0.030, 0.034, gcaseAt(z0 + q * 0.066) + 0.0015, y, z0 + q * 0.066); cy(g, steel, 0.0125, 0.0125, 0.012, x0 + 0.017, y, z0 + q * 0.066, 0, 0, LZ, 10); }
+    for (const z of [0.40, 0.26, -0.22, -0.46]) cy(g, dark, 0.009, 0.011, 0.007, -gcaseAt(z) - 0.0025, y, z, 0, 0, LZ, 8);
+    // stuck on by its owner
+    const T = D + 0.0004, cream = S(0xe6dec8), red = S(0xa3261f); cy(g, cream, 0.046, 0.046, 0.0010, 0.055, T, 0.335, 0, 0, 0, 20); cy(g, red, 0.038, 0.038, 0.0012, 0.055, T + 0.0002, 0.335, 0, 0, 0, 20); bx(g, cream, 0.012, 0.0014, 0.046, 0.055, T + 0.0004, 0.335, 0, 0.6, 0); bx(g, S(0xd0a02c), 0.062, 0.0010, 0.118, -0.082, T, 0.255, 0, 0.34, 0); bx(g, dark, 0.012, 0.0014, 0.094, -0.082, T + 0.0002, 0.255, 0, 0.34, 0); bx(g, dark, 0.008, 0.0014, 0.060, -0.066, T + 0.0002, 0.250, 0, 0.34, 0);
+    bx(g, S(0x2d5f73), 0.070, 0.0010, 0.044, 0.040, T, 0.090, 0, -0.22, 0); bx(g, cream, 0.050, 0.0014, 0.008, 0.040, T + 0.0002, 0.090, 0, -0.22, 0); bx(g, S(0xcfcabd), 0.034, 0.0010, 0.125, -0.012, T, -0.380, 0, 0.05, 0); for (let i = 0; i < 4; i++) bx(g, dark, 0.012, 0.0013, 0.004 + (i % 2) * 0.004, -0.012 + (i % 2 ? 0.002 : -0.002), T + 0.0002, -0.425 + i * 0.026, 0, 0.3 - i * 0.2, 0);
+    hold(g, { kg: 5.5, how: "hang", grip: [h, y, z0], r: 0.0110, up: [1, 0, 0], long: [0, 0, 1], box: [0.43, D, 1.17], mid: [0, y, 0] });
+  });
+
   /* HOW THE REST IS HELD: the kinds modelled in city/itemassets.js, whose models have no word for it themselves. What is not
      here goes by its size: a big thing in the arms, a middling one under the arm, a small one in the fist or the fingertips. */
   const HELD = {
@@ -637,7 +687,7 @@
     medkit: { kg: 2, how: "hang", grip: [-0.094, 0.050, 0], r: 0.0080, up: [-1, 0, 0], long: [0, 0, 1], box: [0.09, 0.17, 0.26] },
     firstaid: { kg: 1, how: "hang", grip: [0, 0.134, 0], r: 0.0070, up: [0, 1, 0], long: [1, 0, 0], box: [0.07, 0.13, 0.20] },
     boombox: { kg: 5, how: "hang", grip: [0, 0.268, -0.020], r: 0.0100, up: [0, 1, 0], long: [1, 0, 0], box: [0.12, 0.24, 0.46] },
-    eguitar: { kg: 4, how: "arms" }, aguitar: { kg: 2, how: "arms" }, flattv: { kg: 14, how: "arms" }, amp: { kg: 12, how: "arms" }, speakers: { kg: 8, how: "arms" }, console: { kg: 3, how: "under" }, laptop: { kg: 2, how: "under" },
+    eguitar: { kg: 4, how: "arms", play: { neck: [0, 0.026, -0.300], r: 0.021, rest: [0, 0, 0.170], strings: [0.004, 0.047, 0.200] } }, aguitar: { kg: 2, how: "arms", play: { neck: [0, 0.085, -0.385], r: 0.022, rest: [0, 0, 0.190], strings: [0.004, 0.105, 0.150] } }, flattv: { kg: 14, how: "arms" }, amp: { kg: 12, how: "arms" }, speakers: { kg: 8, how: "arms" }, console: { kg: 3, how: "under" }, laptop: { kg: 2, how: "under" },
     waterbottle: { kg: 0.5, how: "neck", neck: [0, 0.170, 0], nr: 0.020, grip: [0, 0.075, 0], r: 0.033, box: [0.067, 0.211, 0.067], top: 0.211 },
     coffeecup: { kg: 0.4, how: "cup", grip: [0, 0.060, 0], r: 0.040, box: [0.093, 0.131, 0.093], top: 0.131 },
     sodacan: { kg: 0.35, how: "cup", grip: [0, 0.060, 0], r: 0.033, box: [0.066, 0.123, 0.066], top: 0.122 }, energycan: { kg: 0.3, how: "cup", grip: [0, 0.080, 0], r: 0.027, box: [0.054, 0.165, 0.054], top: 0.165 },
@@ -647,7 +697,7 @@
   CBZ.itemHold = function (kind, box) {
     const k = HELD[kind]; if (k && k.box) return k; if (!box) return k || null;
     const s = [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z], big = Math.max(s[0], s[1], s[2]), kg = (k && k.kg) || Math.min(14, 0.02 + s[0] * s[1] * s[2] * 260);
-    return { kg, how: (k && k.how) || (big > 0.42 ? "arms" : big > 0.24 && Math.min(s[0], s[1], s[2]) > 0.02 ? "under" : big > 0.10 ? "fist" : "card"), box: s, mid: [(box.max.x + box.min.x) / 2, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], r: Math.min(s[0], s[1], s[2]) / 2 };
+    return { kg, how: (k && k.how) || (big > 0.42 ? "arms" : big > 0.24 && Math.min(s[0], s[1], s[2]) > 0.02 ? "under" : big > 0.10 ? "fist" : "card"), box: s, mid: [(box.max.x + box.min.x) / 2, (box.max.y + box.min.y) / 2, (box.max.z + box.min.z) / 2], r: Math.min(s[0], s[1], s[2]) / 2, play: k && k.play };
   };
 
   CBZ.carryItems = { hardcase, holdall, pack, packRings, gLoft, gStrap, onRing, smooth, wave, print, AREA };
