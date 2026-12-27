@@ -139,8 +139,8 @@
   /* ---- BEFORE HIS OWN EYES: the back of it, the bar in his fist, his forearm in the strap, the world through the sheet.
      Where the middle of the sheet is from between his eyes (m: left, up, ahead) and how it is turned (yaw, pitch, roll). */
   const EYE = {
-    clear: { up: [0.15, -0.17, 0.46, 0.05, -0.02, 0.02], low: [0.37, -0.60, 0.40, 0.62, 0.05, 0.30], gun: [0.27, -0.22, 0.46, 0.12, -0.02, 0.02], lowgun: [0.40, -0.52, 0.42, 0.50, 0.02, 0.24], cr: [0.06, -0.10, 0.46, 0.0, 0.0, 0.0], ads: [0.355, -0.24, 0.45, 0.16, 0.0, 0.03] },
-    ballistic: { up: [0.12, -0.45, 0.46, 0.04, -0.02, 0.01], low: [0.38, -0.72, 0.42, 0.62, 0.05, 0.28], gun: [0.27, -0.44, 0.46, 0.12, -0.02, 0.02], lowgun: [0.40, -0.66, 0.42, 0.50, 0.02, 0.24], cr: [0.02, -0.255, 0.46, 0.0, 0.0, 0.0], ads: [0.33, -0.43, 0.45, 0.14, 0.0, 0.02] },
+    clear: { up: [0.15, -0.17, 0.46, 0.05, -0.02, 0.02], low: [0.37, -0.60, 0.40, 0.62, 0.05, 0.30], gun: [0.27, -0.22, 0.46, 0.12, -0.02, 0.02], lowgun: [0.33, -0.50, 0.50, 0.40, 0.02, 0.18], cr: [0.06, -0.10, 0.46, 0.0, 0.0, 0.0], ads: [0.355, -0.24, 0.45, 0.16, 0.0, 0.03] },
+    ballistic: { up: [0.12, -0.45, 0.46, 0.04, -0.02, 0.01], low: [0.38, -0.72, 0.42, 0.62, 0.05, 0.28], gun: [0.27, -0.44, 0.46, 0.12, -0.02, 0.02], lowgun: [0.33, -0.60, 0.50, 0.40, 0.02, 0.18], cr: [0.02, -0.255, 0.46, 0.0, 0.0, 0.0], ads: [0.33, -0.43, 0.45, 0.14, 0.0, 0.02] },
   };
   const HALF = new QT().setFromAxisAngle(new V3(0, 1, 0), Math.PI), X = new V3(1, 0, 0), _o = [0, 0, 0, 0, 0, 0], _c = new V3(), _sq = new QT(), _f = new V3(), _n = new V3(), _x = new V3(), _z = new V3(), _W = new V3(), _E = new V3(), _S = new V3(), _g = new V3(), _pt = new V3(), _hq = new QT(), _t = new QT(), _vq = new QT(), _m = new THREE.Matrix4(), _vi = new THREE.Matrix4(), _e = new THREE.Euler(0, 0, 0, "YXZ"), L2 = [0, 0];
   let view = null, bob = 0;

@@ -35,5 +35,5 @@ CBZ.lab.kit("shieldhand", {
     return out;
   },
   frame: function () { const p = CBZ.playerChar.parts; return [p.ra.userData.cap, p.la.userData.cap]; },
-  probe: function () { const s = CBZ.shieldHand.state(); return { ok: !!s, summary: JSON.stringify(s) + " first person " + !!CBZ.fps.active + ", gun " + CBZ.fpsArmed() }; },
+  probe: function () { const s = CBZ.shieldHand.state(); const H = CBZ.riotShield.of(CBZ.player); return { ok: !!s, summary: JSON.stringify(s) + (H ? " cr " + H.cr.toFixed(2) + " up " + H.up.toFixed(2) : "") + " first person " + !!CBZ.fps.active + ", gun " + CBZ.fpsArmed() }; },
 });

@@ -20,7 +20,7 @@
   // ---- how he has it -----------------------------------------------------------------
   //                fl    ab    yaw    pitch  roll
   const UP =      [0.74, 0.24, -0.03, -0.05, 0.02], LOW =   [0.06, 0.20, 1.16, 0.02, 0.40], RUN = [0.34, 0.16, 0.72, 0.10, 0.20],
-        CROUCH =  [0.56, 0.24, -0.02, -0.02, 0.00], GUN =   [0.61, 0.62, 0.10, -0.04, 0.02], LOWGUN = [0.10, 0.24, 1.02, 0.02, 0.34], LAY = [0.52, 0.10, 0.04, -0.02, 0.02];
+        CROUCH =  [0.56, 0.24, -0.02, -0.02, 0.00], GUN =   [0.61, 0.62, 0.10, -0.04, 0.02], LOWGUN = [0.10, 0.24, 1.02, 0.02, 0.34], LAY = [0.12, 0.08, 0.04, 0.02, 0.02];
   /* THE BLOWS (p 0..1, the shared clock of entities/meleeposes.js: it arrives at 0.43). Each: wound up, out, and
      what the body does with it is its row there. pz: the shoulder goes with it (m). */
   const BLOWS = RS.BLOWS = {
@@ -70,12 +70,12 @@
     if (CBZ.carry && CBZ.carry.of(ch, "l")) CBZ.carry.drop(ch, "l");
     let from = null; if (obj.parent && obj.parent !== ch.body && !o.now) { obj.updateWorldMatrix(true, false); ch.body.updateWorldMatrix(true, false); from = { p: new V3(), q: new QT(), k: 0 }; _m2.copy(ch.body.matrixWorld).invert().multiply(obj.matrixWorld).decompose(from.p, from.q, _g); }
     if (obj.parent !== ch.body) { obj.removeFromParent(); ch.body.add(obj); } obj.visible = true;
-    const H = { ch, obj, S, K: S.K, up: o.up ? 1 : 0, want: !!o.up, slung: !!o.sling, back: o.sling ? 1 : 0, k: o.now ? 1 : 0, gun: 0, cr: 0, run: 0, br: 0, P: new Float64Array(5), A: solved(), key: 1e9, kick: new Float64Array(6), yaw0: null, turn: 0, lean: 0, own: a, far: false, from, hid: false, lay: -1, t: 0, solveN: 0 };
+    const H = { ch, obj, S, K: S.K, up: o.up ? 1 : 0, want: !!o.up, slung: !!o.sling, back: o.sling ? 1 : 0, k: o.now ? 1 : 0, gun: 0, cr: 0, run: 0, br: 0, rt: 0, P: new Float64Array(5), A: solved(), key: 1e9, kick: new Float64Array(6), yaw0: null, turn: 0, lean: 0, own: a, far: false, from, hid: false, lay: -1, t: 0, solveN: 0 };
     ch._rsh = H; LIVE.push(H); if (ch.setHandPose && !H.slung) ch.setHandPose("l", CBZ.fpHands && CBZ.carry && CBZ.carry.measure(ch) ? poseOf(CBZ.carry.measure(ch)) : "grip"); arms(ch, 0, 0); return H;
   };
   RS.guard = function (a, on) { const H = RS.of(a); if (H) H.want = !!on; return !!H; };
   RS.sling = function (a, on) { const H = RS.of(a); if (!H) return false; if (H.slung !== !!on) { H.slung = !!on; H.S.want = 0; const ch = H.ch; if (ch.setHandPose) ch.setHandPose("l", on ? "relaxed" : poseOf(CBZ.carry.measure(ch))); if (CBZ.sfx && ch === CBZ.playerChar) CBZ.sfx("cloth", { volume: 0.5 }); } return true; };
-  function off(H) { const i = LIVE.indexOf(H); if (i >= 0) LIVE.splice(i, 1); const ch = H.ch; if (ch._rsh === H) ch._rsh = null; if (H.belt) { H.belt.removeFromParent(); H.belt = null; } if (ch._rsLean) { ch.body.rotation.x -= ch._rsLean; ch._rsLean = 0; } if (ch.parts && ch.parts.la) { ch.parts.la.position.z = ch.parts.la.userData._armRestZ || 0; const c = ch.parts.la.userData.cap; if (c && !H.slung) ch._rsHome = { q: ch.parts.la.quaternion.clone(), e: ch.low ? ch.low.la.rotation.x : 0, k: 0 }; } if (ch.setHandPose && !H.slung) ch.setHandPose("l", "relaxed"); }
+  function off(H) { const i = LIVE.indexOf(H); if (i >= 0) LIVE.splice(i, 1); const ch = H.ch, lean = ch._rsLean || 0; if (ch._rsh === H) ch._rsh = null; if (H.belt) { H.belt.removeFromParent(); H.belt = null; } if (ch._rsLean) { ch.body.rotation.x -= ch._rsLean; ch._rsLean = 0; } if (ch.parts && ch.parts.la) { ch.parts.la.position.z = ch.parts.la.userData._armRestZ || 0; const c = ch.parts.la.userData.cap; if (c && !H.slung) ch._rsHome = { q: ch.parts.la.quaternion.clone(), e: ch.low ? ch.low.la.rotation.x : 0, k: 0, lean }; } if (ch.setHandPose && !H.slung) ch.setHandPose("l", "relaxed"); }
   // set down before him: he bends, it stands on its edge, and leans on the wall that is there or goes over
   RS.setDown = function (a) { const H = RS.held(a); if (!H || H.lay >= 0 || H.S.letGo > 0) return false; H.lay = 0; return true; };
   // not drawn, and still his (he sits in a car)
@@ -90,7 +90,7 @@
     const sp = Math.abs(speed || 0), P = _P, up = sm(H.up), gun = H.gun, cr = sm(cl(H.cr, 0, 1)), run = H.run;
     for (let i = 0; i < 5; i++) { let u = lerp(UP[i], CROUCH[i], cr), l = lerp(LOW[i], RUN[i], run); u = lerp(u, GUN[i], gun); l = lerp(l, LOWGUN[i], gun * (1 - run)); P[i] = lerp(l, u, up); }
     if (H.lay >= 0) { const k = sm(cl(H.lay / 0.34, 0, 1)); for (let i = 0; i < 5; i++) P[i] = lerp(P[i], LAY[i], k); }
-    if (cr > 0 && up < 1) for (let i = 0; i < 5; i++) P[i] = lerp(P[i], CROUCH[i], cr * (1 - up) * 0.65);
+    if (cr > 0 && up < 1) for (let i = 0; i < 5; i++) P[i] = lerp(P[i], CROUCH[i], cr * (1 - up) * 0.9);
     // the walk is in it: the shoulder swings a little, the weight comes round after the step
     const ph = ch.phase || 0, go = cl(sp / 1.4, 0, 1.4), s1 = Math.sin(ph), s2 = Math.cos(ph * 2), wt = H.K.kg > 6 ? 0.7 : 1;
     P[0] += go * (s1 * lerp(0.075, 0.018, up) + s2 * 0.012) * wt; P[2] += go * s1 * lerp(0.05, 0.022, up); P[3] += go * s2 * 0.014; P[4] += go * lerp(0.045, 0.016, up) * Math.cos(ph) + Math.sin((ch.breath || 0) * 1.6) * 0.006;
@@ -110,7 +110,7 @@
     // (every one of them starts and ends at the ready, whatever way he had it)
     for (let i = 0; i < 5; i++) P[i] = lerp(P[i], UP[i], all) + B.wind[i] * w + B.out[i] * d; H.pz = B.pz * d; H.blow = d;
   }
-  const _tn = new QT(), _sh = new V3(), REST_Q = new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 0, 1), new V3(1, 0, 0), new V3(0, 1, 0)));
+  const _eb = new THREE.Euler(), _tn = new QT(), _sh = new V3(), REST_Q = new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 0, 1), new V3(1, 0, 0), new V3(0, 1, 0)));
   // how far its lowest corner is over the floor under his feet
   function overFloor(H, B) {
     const K = H.K, A = H.A, b = H.ch.body; let low = 1e9; for (let s = -1; s < 2; s += 2) { _g.set(s * K.w * 0.46, -K.h / 2, 0).applyQuaternion(A.sq).add(A.c).applyQuaternion(b.quaternion); if (_g.y < low) low = _g.y; }
@@ -125,13 +125,14 @@
       const aimed = ch.aimingPose || H.gunT > H.t - 0.25, full = !!gunIn(ch);
       const sp = Math.abs(speed || 0), wantUp = H.want || aimed || ch.blockT > 0 || H.alarm > H.t || blowing(ch) ? 1 : 0;
       H.up = damp(H.up, wantUp, wantUp ? 13 : 5.5, dt); if (H.up < 0.002) H.up = 0; if (H.up > 0.998) H.up = 1;
-      H.gun = damp(H.gun, full ? 1 : 0, 9, dt); H.cr = damp(H.cr, ch.crouchK || 0, 14, dt); H.run = damp(H.run, sp > 3.0 && !wantUp ? 1 : 0, 6, dt); H.back = damp(H.back, H.slung ? 1 : 0, 7, dt); if (H.back > 0.995) H.back = 1; if (H.back < 0.005) H.back = 0; H.k = Math.min(1, H.k + dt / 0.24); if (H.from && (H.from.k += dt / 0.34) >= 1) H.from = null;
-      if (H.lay >= 0 && (H.lay += dt) > 0.5) { H.lay = -1; RS.drop(ch, { x: 0, y: 0, z: 0, speed: 0 }); return; }
+      H.gun = damp(H.gun, full ? 1 : 0, 9, dt); H.cr = damp(H.cr, ch._cb || 0, 14, dt); H.run = damp(H.run, sp > 3.0 && !wantUp ? 1 : 0, 6, dt); H.back = damp(H.back, H.slung ? 1 : 0, 7, dt); if (H.back > 0.995) H.back = 1; if (H.back < 0.005) H.back = 0; H.k = Math.min(1, H.k + dt / 0.24); if (H.from && (H.from.k += dt / 0.34) >= 1) H.from = null;
+      if (H.lay >= 0) H.lay += dt;
       if (H.S.letGo > 0 && (H.S.letGo -= dt) <= 0) { RS.drop(ch); return; }
       const cam = CBZ.camera; if (cam && ch.group) { const p = ch.group.position, dx = cam.position.x - p.x, dz = cam.position.z - p.z, d2 = dx * dx + dz * dz; RS.lod(S, d2 > 26 * 26); H.far = d2 > 40 * 40; }
     }
     const P = aim5(H, ch, dt, speed); blow5(H, ch, P);
-    const turn = _tn.identity().slerp(_q3.copy(ch.body.quaternion).invert(), lerp(0.5, 0.94, H.up));
+    const bend = H.lay >= 0 ? 0.80 * sm(cl(H.lay / 0.4, 0, 1)) : 0; _q3.copy(ch.body.quaternion); if (bend) { _eb.copy(ch.body.rotation); _eb.x += bend; _q3.setFromEuler(_eb); }
+    const turn = _tn.identity().slerp(_q3.invert(), Math.max(lerp(0.5, 0.94, H.up), H.lay >= 0 ? sm(cl(H.lay / 0.3, 0, 1)) : 0));
     H.P.set(P);
     const key = P[0] * 3 + P[1] * 5 + P[2] * 7 + P[3] * 11 + P[4] * 13 + (H.pz || 0) * 17 + turn.x * 21 + turn.y * 19 + turn.z * 15, tol = H.far ? 0.12 : 0.004;
     if (H.back < 1) {
@@ -151,8 +152,9 @@
       }
     }
     seat(H, B); if (dt > 0) H.br = damp(H.br, handFree(ch) && !H.slung && (blowing(ch) ? ch.punchKind !== "shieldSweep" : ch.blockT > 0 || ch.fightStance) ? 1 : 0, 16, dt); if (H.br > 0.02) brace(H, B, sm(H.br));
+    if (dt > 0) H.rt = damp(H.rt, blowing(ch) && !handFree(ch) && gunIn(ch) ? 1 : 0, 24, dt); if (H.rt > 0.02) retain(H, B, sm(H.rt));
     // the blow of what hit it goes on into his trunk
-    if (dt > 0 && !again) { const l = cl(-H.kick[0] * 0.30 - H.kick[2] * 0.05, -0.16, 0.05) + (H.lay >= 0 ? 0.42 * sm(cl(H.lay / 0.4, 0, 1)) : 0); if (Math.abs(l) > 0.002) { ch.body.rotation.x += l; ch._rsLean = l; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); } }
+    if (dt > 0 && !again) { const l = cl(-H.kick[0] * 0.30 - H.kick[2] * 0.05, -0.16, 0.05) + bend; if (Math.abs(l) > 0.002) { ch.body.rotation.x += l; ch._rsLean = l; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); } }
   }
   const blowing = (ch) => ch.punchT > 0 && !!BLOWS[ch.punchKind];
   /* HIS OTHER HAND, with nothing in it, goes against the back of the sheet, knuckles first: two arms behind it. */
@@ -161,6 +163,11 @@
   function brace(H, B, k) {
     const A = H.A, K = H.K; RS.at(K, -0.175, 0.06, -K.t - 0.002, _g).applyQuaternion(A.sq).add(A.c).toArray(PALM.p); const ra = H.ch.parts.ra.position; k *= step(0.43, 0.55, Math.hypot(_g.x - ra.x * B.k, _g.y - ra.y * B.k, _g.z)); if (k < 0.01) return; _g.set(-0.75, 0.66, 0).applyQuaternion(A.sq).toArray(PALM.n); _g.set(0.10, 0.12, 1).normalize().applyQuaternion(A.sq).toArray(PALM.f);
     H.A2 = CBZ.carry.solve(B, -1, PALM, H.A2); if (!H.A2) return; CBZ.carry.poseArm(H.ch, "r", H.A2, k); if (k > 0.5 && H.ch.setHandPose) H.ch.setHandPose("r", "fist");
+  }
+  /* A PISTOL IN IT: back beside his ribs, past the right edge of the sheet, the muzzle ahead. It does not go through the shield. */
+  const RIB = { c: [0, 0.004, -0.098], p: [0, 0, 0], n: [-1, 0, 0], f: [0, 0, 1], e: null, pose: null, give: 0.4 };
+  function retain(H, B, k) {
+    const r = H.ch.parts.ra.position; RIB.p[0] = r.x * B.k - 0.05; RIB.p[1] = r.y * B.k - 0.27; RIB.p[2] = 0.07; H.A3 = CBZ.carry.solve(B, -1, RIB, H.A3); if (H.A3) CBZ.carry.poseArm(H.ch, "r", H.A3, k);
   }
   const gunIn = (ch) => { const s = ch.sockets && ch.sockets.thirdPersonWeapon; if (ch === CBZ.playerChar && CBZ.fpsArmed) return CBZ.fpsArmed(); const o = s && s.children[0]; return o && o.visible ? o : null; };
   const RIBS = [0.15, 0.45, 0.75, 1];
@@ -187,7 +194,7 @@
   // the pistol has just been put in its hand (actorweapons.js): the left arm is the shield's again
   RS.again = function (ch) { const H = ch._rsh; if (!H || H.slung) return; arms(ch, 0, 0, true); };
   // the arm goes home when it has been let go
-  RS.homeward = function (ch, dt) { const R = ch._rsHome; if (!R) return; R.k += dt / 0.3; if (R.k >= 1 || ch._rsh || (ch.fall && ch.fall.on)) { ch._rsHome = null; return; } const i = 1 - sm(R.k), p = ch.parts.la, l = ch.low.la; p.quaternion.slerp(R.q, i); l.rotation.x = lerp(l.rotation.x, R.e, i); };
+  RS.homeward = function (ch, dt) { const R = ch._rsHome; if (!R) return; R.k += dt / 0.3; if (R.k >= 1 || ch._rsh || (ch.fall && ch.fall.on)) { ch._rsHome = null; return; } const i = 1 - sm(R.k), p = ch.parts.la, l = ch.low.la; p.quaternion.slerp(R.q, i); l.rotation.x = lerp(l.rotation.x, R.e, i); if (R.lean) { ch._rsLean = R.lean * i; ch.body.rotation.x += ch._rsLean; if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch); } };
 
   // ---- WHAT IT STOPS ---------------------------------------------------------------------
   const _o = new V3(), _d = new V3(), _hit = { H: null, S: null, t: 0, s: 0, y: 0, front: true, point: new V3(), normal: new V3() };
@@ -376,7 +383,7 @@
   };
   RS.racks = RACKS;
   RS.nearestLying = function (x, y, z, r) { let b = null, bd = r * r; for (const L of LYING) { if (L.on || L.S.dead) continue; const p = L.obj.position, d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd && Math.abs(p.y - y) < 1.4) { bd = d; b = L; } } return b; };
-  RS.tick = function (dt) { if (SHARDS.length) stepShards(dt); if (LYING.length) stepLying(dt); for (let i = LIVE.length - 1; i >= 0; i--) { const H = LIVE[i], a = H.own; if (!H.obj.parent || (H.ch.group && !H.ch.group.parent)) RS.clear(H.ch); else if (a && a.pos && (a.dead || a.ko > 0) && !H.slung) RS.drop(H.ch); } };
+  RS.tick = function (dt) { if (SHARDS.length) stepShards(dt); if (LYING.length) stepLying(dt); for (let i = LIVE.length - 1; i >= 0; i--) { const H = LIVE[i], a = H.own; if (!H.obj.parent || (H.ch.group && !H.ch.group.parent)) RS.clear(H.ch); else if (H.lay > 0.5) RS.drop(H.ch, { x: 0, y: 0, z: 0, speed: 0 }); else if (a && a.pos && (a.dead || a.ko > 0) && !H.slung) RS.drop(H.ch); } };
   if (CBZ.onUpdate) CBZ.onUpdate(91.45, RS.tick);
 
   // a blast: he is thrown with it, and it takes the worst of it
@@ -386,7 +393,7 @@
      shield is in the way of it from there. from: the muzzle {x,y,z}; u, v: 0..1. -> what of it reaches him: 0..1 */
   const _cf = new V3(), _ct = new V3(), _cd = new V3();
   RS.cover = function (a, from, round, u, v, o) {
-    const H = RS.of(a); if (!H || H.S.dead || !H.ch.group) return 1; const ch = H.ch, g = ch.group, k = 1 - 0.36 * (ch.crouchK || 0), dx = g.position.x - from.x, dz = g.position.z - from.z, l = Math.hypot(dx, dz) || 1;
+    const H = RS.of(a); if (!H || H.S.dead || !H.ch.group) return 1; const ch = H.ch, g = ch.group, k = 1 - 0.36 * (ch._cb || 0), dx = g.position.x - from.x, dz = g.position.z - from.z, l = Math.hypot(dx, dz) || 1;
     // most of them at his trunk, some at his head, a few at his legs
     const hgt = (v < 0.80 ? 0.90 + 0.60 * (v / 0.80) : v < 0.90 ? 1.52 + 1.4 * (v - 0.80) : 0.25 + 5.4 * (v - 0.90)) * k, side = (u - 0.5) * 0.34;
     _cf.set(from.x, from.y != null ? from.y : g.position.y + 1.4, from.z); _ct.set(g.position.x - dz / l * side, g.position.y + hgt, g.position.z + dx / l * side); _cd.subVectors(_ct, _cf); const far = _cd.length(); _cd.multiplyScalar(1 / (far || 1));

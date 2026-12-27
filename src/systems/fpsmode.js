@@ -1674,7 +1674,7 @@
     _wkQ.setFromEuler(_wkE.set(W.turn[0] + 0.05 * push - 0.04 * pull, W.turn[1], W.turn[2], "YXZ"));
     _wkP.copy(W.p).applyMatrix4(chainTo(model, vm, _fh)).applyQuaternion(_wkQ);
     const out = c && W.rec.fpCharge && p > W.rec.seat ? smoothstep01((p - W.rec.seat) / 0.05) * W.rec.fpCharge * (handgun ? 0.4 : 1) : 0;
-    _wkA.set(W.at[0] - (shieldArm() ? 0.07 / k : 0), W.at[1] + 0.014 * push - 0.15 * out, W.at[2] + 0.02 * pull - out).multiplyScalar(k).sub(_wkP);
+    _wkA.set(W.at[0], W.at[1] - (shieldArm() ? 0.13 : 0) + 0.014 * push - 0.15 * out, W.at[2] + 0.02 * pull - out).multiplyScalar(k).sub(_wkP);
     vm.position.lerp(_wkA, workK); vm.quaternion.slerp(_wkQ, workK);
     vm.updateMatrix(); _vmInv.copy(vm.matrix).invert();
   }
@@ -1800,6 +1800,7 @@
     homeHands(fire, sup);
     applyHip(model, fire, twoHip ? model.userData.fpSupport : null, adsK);
     applyWork(model, fire, dt);
+    if (shd) CBZ.riotShield.fp(vm, handS, armL, 0, HAND_K);      // (the gun has just been moved to where it is held or worked: the shield stays where it was)
     fpReloadHands(model, fire, sup);
     standTo(fire, twoHip || k2 > 0.02 ? sup : null, twoHip, adsK);
     armR.visible = !!fire;
