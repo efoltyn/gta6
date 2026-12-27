@@ -2646,25 +2646,6 @@
       bx(g, S(0xb92a24), W - 0.030, 0.010, 0.0014, 0, 0.060, D / 2 + 0.0008);
       bx(g, S(0x3a3d44), 0.008, 0.120, D * 0.6, W / 2 - 0.006, 0.090, 0);         // the level window
     },
-    // A GAS CAN: the red 2-gallon plastic can, the moulded handle over the
-    // top, the yellow flex spout and its cap. 30 cm long.
-    gascan: function (g) {
-      const red = S(0xc8261e), redD = S(0x9a1a14), black = S(0x1c1d20), spout = S(0xe8c21e), lbl = S(0xf2efe6);
-      const W = 0.150, H = 0.235, L = 0.300;
-      bx(g, red, W, H, L, 0, H / 2, 0);
-      bx(g, redD, W + 0.002, 0.012, L + 0.002, 0, 0.006, 0);                    // the foot
-      for (const s of [-1, 1]) {                                                 // the stiffening X on each side
-        bx(g, redD, 0.004, 0.012, 0.300, s * (W / 2 + 0.001), H * 0.5, 0, 0.62, 0, 0);
-        bx(g, redD, 0.004, 0.012, 0.300, s * (W / 2 + 0.001), H * 0.5, 0, -0.62, 0, 0);
-      }
-      for (const z of [-0.095, 0.065]) bx(g, red, 0.036, 0.052, 0.026, 0, H + 0.026, z);   // the handle's posts
-      bx(g, black, 0.040, 0.022, 0.186, 0, H + 0.062, -0.015);                  // the grip, a hand's gap under it
-      cy(g, red, 0.022, 0.024, 0.030, 0, H + 0.012, 0.118, 0, 0, 0, 12);        // the fill neck
-      cy(g, spout, 0.012, 0.016, 0.110, 0, H + 0.060, 0.150, 0.75, 0, 0, 10);    // the spout, raised
-      cy(g, black, 0.014, 0.014, 0.014, 0, H + 0.098, 0.190, 0.75, 0, 0, 10);
-      bx(g, lbl, 0.0012, 0.080, 0.120, W / 2 + 0.0008, H * 0.55, -0.040);        // the warning label
-      bx(g, lbl, 0.0012, 0.080, 0.120, -W / 2 - 0.0008, H * 0.55, -0.040);
-    },
     // BATTERIES: four AAs in a blister on a hang card, the card standing.
     batteries: function (g) {
       const card = S(0x1d1d22), copper = S(0xc8782a), copperL = S(0xe8a050), cell = S(0x26262a), top = S(0xc9ced4), blister = S(0xdde6ea);

@@ -500,6 +500,27 @@
     hold(g, { kg: 1.8, how: "tray", box: [0.365, 0.02, 0.365] });
   });
 
+  /* A GAS CAN, the moulded plastic kind: a body with soft edges that falls away to the neck in front, the raised cross and
+     frame on each side, the handle moulded out of its back over the top, the screwed collar and the yellow spout. */
+  build("gascan", function (g) {
+    const red = 0x93261f, W = 0.079, L = 0.152, H = 0.236, body = S(red), hi = S(lt(red, 0.05)), blk = S(0x191a1d), yel = S(0xd0a21f), yelD = S(0x9a7614), pap = S(0xe9e5d8), ink = S(0x24262a), warn = S(0xb03a22);
+    const Y = [[0, 0.90, 0.95, 0], [0.005, 0.965, 0.98, 0], [0.018, 1, 1, 0], [0.050, 1, 1, 0], [0.054, 0.985, 0.992, 0], [0.060, 0.985, 0.992, 0], [0.064, 1, 1, 0], [0.176, 1, 1, 0], [0.200, 0.985, 0.985, 0.35], [0.217, 0.93, 0.95, 0.7], [0.229, 0.80, 0.88, 0.9], [H, 0.62, 0.78, 1]];
+    put(g, gLoft("gascan", Y.map((q) => ({ c: [0, q[0], 0], a: [W * q[1], 0, 0], b: [0, 0, L * q[2]], e: 6 })), 28, {
+      move(v, i) { const k = Y[i][3]; if (k && v[2] > 0.045) v[1] -= k * Math.min(1, (v[2] - 0.045) / 0.09) * 0.034; const s = clamp((v[1] - 0.075) / 0.12, 0, 1); if (s > 0 && s < 1) v[0] += Math.sign(v[0]) * 0.0022 * Math.sin(s * Math.PI); },
+      paint(v, i) { return i === 4 || i === 5 ? dk(red, 0.72) : v[1] < 0.012 ? dk(red, 0.62) : i === Y.length - 1 ? dk(red, 0.92) : red; },
+    }), vc(), 0, 0, 0);
+    for (const s of [-1, 1]) {
+      const x = s * (W + 0.0012), rib = (l, y, z, rx) => cy(g, hi, 0.0056, 0.0056, l, x - s * 0.0022, y, z, LZ + rx, 0, 0, 6);
+      rib(0.226, 0.079, 0, 0); rib(0.226, 0.182, 0, 0); rib(0.103, 0.1305, -0.112, LZ); rib(0.103, 0.1305, 0.112, LZ); if (s < 0) { rib(0.243, 0.1305, 0, 0.43); rib(0.243, 0.1305, 0, -0.43); }
+      else { rib(0.123, 0.1305, -0.072, 0.93); rib(0.123, 0.1305, -0.072, -0.93); bx(g, pap, 0.0012, 0.080, 0.102, x + 0.0004, 0.131, 0.045); bx(g, warn, 0.0014, 0.018, 0.102, x + 0.0005, 0.158, 0.045); bx(g, warn, 0.0014, 0.026, 0.026, x + 0.0006, 0.126, 0.016, LZ / 2, 0, 0); for (let i = 0; i < 4; i++) bx(g, ink, 0.0014, 0.0032, i === 3 ? 0.036 : 0.054, x + 0.0006, 0.140 - i * 0.0095, 0.066 - (i === 3 ? 0.009 : 0)); }
+    }
+    tb(g, body, "gascan", [[0, 0.205, -0.128], [0, 0.246, -0.124], [0, 0.280, -0.108], [0, 0.2965, -0.078], [0, 0.297, -0.030], [0, 0.2955, 0.020], [0, 0.284, 0.050], [0, 0.262, 0.066], [0, 0.215, 0.070]], 0.0150, 16);
+    const nz = 0.113, ny = 0.204; cy(g, body, 0.026, 0.030, 0.022, 0, ny + 0.004, nz, 0.30, 0, 0, 14); cy(g, blk, 0.0275, 0.0275, 0.022, 0, ny + 0.022, nz + 0.005, 0.30, 0, 0, 14); for (let i = 0; i < 8; i++) { const a = i / 8 * TAU; bx(g, ink, 0.0035, 0.019, 0.0035, Math.cos(a) * 0.0278, ny + 0.022 - Math.sin(a) * 0.0082, nz + 0.005 + Math.sin(a) * 0.0266, 0.30, 0, 0); }
+    tb(g, yel, "gasspout", [[0, ny + 0.030, nz + 0.008], [0, ny + 0.052, nz + 0.016], [0, ny + 0.083, nz + 0.034], [0, ny + 0.112, nz + 0.062]], 0.0125, 8); cy(g, yelD, 0.0165, 0.0165, 0.008, 0, ny + 0.038, nz + 0.0105, 0.30, 0, 0, 12); cy(g, blk, 0.0145, 0.0145, 0.020, 0, ny + 0.118, nz + 0.069, 0.80, 0, 0, 10);
+    cy(g, yelD, 0.0095, 0.011, 0.012, 0.034, 0.233, -0.085, 0, 0, 0, 10);
+    hold(g, { kg: 9, how: "hang", grip: [0, 0.297, -0.028], r: 0.0150, up: [0, 1, 0], long: [0, 0, 1], box: [0.162, 0.236, 0.304] });
+  });
+
   // ================================================================ A PHONE
   /* A SMARTPHONE, 71.5 x 147.5 x 8 mm, in the frame a hand holds it by when opts.hand (its long side +Y, the glass +Z, centred),
      else lying on its back. A case round it (opts.shell; false: none), the bump with its three lenses, the island, the keys, and
@@ -553,7 +574,6 @@
      here goes by its size: a big thing in the arms, a middling one under the arm, a small one in the fist or the fingertips. */
   const HELD = {
     banksack: { kg: 10, how: "arms", one: 1, round: 1, grip: [0, 0.325, 0], r: 0.040, up: [0, 1, 0], long: [0, 0, 1], box: [0.35, 0.44, 0.35], soft: 1 },
-    gascan: { kg: 9, how: "hang", grip: [0, 0.297, -0.015], r: 0.015, up: [0, 1, 0], long: [0, 0, 1], box: [0.154, 0.235, 0.30] },
     toolbox: { kg: 9, how: "hang", grip: [0, 0.220, 0], r: 0.0115, up: [0, 1, 0], long: [0, 0, 1], box: [0.194, 0.18, 0.41] },
     ammo: { kg: 6, how: "hang", grip: [0, 0.192, 0], r: 0.0070, up: [0, 1, 0], long: [0, 0, 1], box: [0.10, 0.18, 0.28] },
     medkit: { kg: 2, how: "hang", grip: [-0.094, 0.050, 0], r: 0.0080, up: [-1, 0, 0], long: [0, 0, 1], box: [0.09, 0.17, 0.26] },

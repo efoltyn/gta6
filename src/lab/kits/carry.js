@@ -3,7 +3,7 @@
    things  a comma list of the ids below (a person holding it), worn_<kind> (on him), arm_<name> (a club or a blade in his fist),
            m_<model> for a thing on its own
    act     stand | walk | run (the bodies really move) | take: it lies before him (away, yaw, on = how high), he
-           takes it up at `up` and sets it down at `down` s | fall, hit, draw: at `up` s he goes over (going at `speed`),
+           takes it up at `up` and sets it down at `down` s | off: at `up` s it comes off his back into his hand (to) | fall, hit, draw: at `up` s he goes over (going at `speed`),
            is struck, takes aim
    from, till   when he has the telephone out (phoneear, phoneread, phonefilm, phonewide, phonelamp)
    eyes    with take: the first of them is the player, in first person (W.eyes(i, pitch) looks out of a man's head)
@@ -124,6 +124,7 @@
         t += dt;
         for (const r of W.rigs) if (r.ch && r.ch.arms) CBZ.syncActorWeapon(r.ch.arms);
         for (const r of W.rigs) if (r.ch) { const s = (W.gone && P.act === "fall" ? 0 : v) * CBZ.gait.loadMul(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); if (P.tip && r.H && t > (+P.from || 0.4)) CBZ.carry.sway(r.ch, r.obj, { pitch: -P.tip * Math.min(1, (t - (+P.from || 0.4)) / 0.4), y: 0.1 * P.tip }, !!P.eyes); }
+        if (P.act === "off" && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.H) CBZ.carry.as(r.ch, r.obj, P.to || "hang", { side: P.side }); }
         if (falls && !W.gone && t >= t1) { W.gone = 1; for (const r of W.rigs) if (r.ch) { if (P.act === "draw") r.ch.aimingPose = true; else if (P.act === "hit") V.react({ ch: r.ch, pos: r.ch.group.position, group: r.ch.group }, { zone: "head", kind: "hook", power: 0.8, stagger: true, dir: { x: 0.3, z: -1 } }); else CBZ.meleePoses.startFall(r.ch, { variant: P.variant || "back", ko: true, hold: true }); } }
         if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }
           const p = u.ch.group.position, look = CBZ.camera, was = [look.position.clone(), look.quaternion.clone()]; look.position.set(p.x - 0.12, 1.62, p.z); look.lookAt(p.x - 0.12, +P.at || 1.35, +P.wall || 1); look.updateMatrixWorld(true); u.tick(dt); look.position.copy(was[0]); look.quaternion.copy(was[1]); look.updateMatrixWorld(true); }

@@ -421,8 +421,8 @@
   /* The thing taken into this way of holding it, from wherever it and the arms are. */
   function settle(H, how, at, grab) {
     const ch = H.ch, B = measure(ch); if (!B) return false;
-    const s = H.side === "l" ? 1 : -1, o = H.obj, h = H.h;
-    H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.eye = H.up = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
+    const s = H.side === "l" ? 1 : -1, o = H.obj, h = H.h, off0 = H.obj.parent === ch.body ? VIA[H.kind] : null;
+    H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.worn = H.eye = H.up = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
     let par = ch.body;
     if (LIVE[how]) {
       H.live = hangOf(B, h, s, how); par = how === "pull" ? ch.group : (H.side === "l" ? ch.sockets.leftHand : ch.sockets.rightHand) || ch.low[keyOf(H.side)];
@@ -454,7 +454,7 @@
     // (too far to have been in his hands: it is there, it does not fly in)
     if (far || H.from.P.length() * ps > 3.2) { H.from.P = null; }
     H.T = 0.34 + Math.min(0.30, H.kg * 0.018); H.k = at ? 1 : 0;
-    const by = VIA[how]; if (by && H.P && H.from.P) H.via = by(B, s).multiplyScalar(2 / ps).addScaledVector(H.from.P, -0.5).addScaledVector(H.P, -0.5);
+    const by = VIA[how] || off0; if (by && H.from.P) { if (H.P) H.via = by(B, s).multiplyScalar(2 / ps).addScaledVector(H.from.P, -0.5).addScaledVector(H.P, -0.5); else if (how !== "pull") { H.via = by(B, s).setY(B.sh * 0.72).multiplyScalar(B.u); H.worn = new M4().copy(ch.body.matrixWorld).invert().multiply(_m); } }
     for (const k of ["la", "ra"]) { const A = H.on[k]; if (A) CBZ.charSetHandPose(ch, k === "la" ? "l" : "r", A.pose); }
     if (H.on.la || H.on.ra) { const c = ch._stA; if (ch._stHk > 0 && CBZ.stands && c) CBZ.stands.clear(ch, 0); }
     if (!H.live) place(H);
@@ -866,8 +866,11 @@
     const o = H.obj, F = H.from; par.updateWorldMatrix(true, false); _m.copy(par.matrixWorld).invert(); _c.copy(p).applyMatrix4(_m);
     par.getWorldQuaternion(_q3); _q3.invert().multiply(q); const u = H.k >= 1 || !F || !F.P ? 1 : sm(cl(H.k, 0, 1));
     if (u >= 1) { o.position.copy(_c); o.quaternion.copy(_q3); o.scale.copy(H.size).multiplyScalar(1 / H.ps); return; }
+    // (off his back or his shoulder: from there, wherever this arm is by now, and round his side)
+    if (H.worn) { _m2.multiplyMatrices(H.ch.body.matrixWorld, H.worn).premultiply(_m).decompose(F.P, F.Q, F.S); _w.copy(H.via).applyMatrix4(H.ch.body.matrixWorld).applyMatrix4(_m); }
     // (its handle stays in the fist: the rest of it swings under that)
-    _s.fromArray(H.live.G).multiplyScalar(1 / H.ps); _c.add(_b.copy(_s).applyQuaternion(_q3)); _a.copy(_s).applyQuaternion(F.Q).add(F.P).lerp(_c, u);
+    _s.fromArray(H.live.G).multiplyScalar(1 / H.ps); _c.add(_b.copy(_s).applyQuaternion(_q3)); _a.copy(_s).applyQuaternion(F.Q).add(F.P);
+    if (H.worn) { _w.multiplyScalar(2).addScaledVector(_a, -0.5).addScaledVector(_c, -0.5); _a.multiplyScalar((1 - u) * (1 - u)).addScaledVector(_w, 2 * u * (1 - u)).addScaledVector(_c, u * u); } else _a.lerp(_c, u);
     o.quaternion.copy(F.Q).slerp(_q3, u); o.position.copy(_a).sub(_b.copy(_s).applyQuaternion(o.quaternion)); o.scale.copy(F.S).lerp(_s.copy(H.size).multiplyScalar(1 / H.ps), u);
   }
   /* ON ITS WHEELS: they stay on the ground and follow the hand, as a trailer follows. */
