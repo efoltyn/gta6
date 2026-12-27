@@ -23,7 +23,9 @@
                        wall), over (up over it), left, right (out round a
                        corner), pinned, prone, reload, wade, wadeover (in
                        water to the thigh, gun across the chest / over the
-                       head); a trailing ~s.s walks him at that speed
+                       head); a trailing ~s.s walks him at that speed,
+                       and prone~0~1.3~kneel has him go over into another
+                       state at 1.3 s
            rs, bs      skill 0..1 (default .5)
            ra, ba      aggression 0..1 (default .7)
            gap         metres between the sides at the start (default 2.4)
@@ -122,7 +124,7 @@ CBZ.lab.kit("fight", {
     if (W.armedMen.length) { CBZ.game.mode = "city"; CBZ.cityPeds = W.men; CBZ.cityCops = []; }
     if (P.show) W.men.forEach(function (m, i) {
       const s = String(P.show).split(",")[i] || "aim", f = s.split("~"), g = m.group;
-      m.show = f[0]; m.walk = +f[1] || 0; m.x0 = (i - (W.men.length - 1) / 2) * 1.9; g.position.set(m.x0, 0, 0); g.rotation.y = Math.PI / 2;
+      m.show = f[0]; m.walk = +f[1] || 0; m.next = f[3] ? { t: +f[2], show: f[3] } : null; m.x0 = (i - (W.men.length - 1) / 2) * 1.9; g.position.set(m.x0, 0, 0); g.rotation.y = Math.PI / 2;
       const low = m.show === "wall" || m.show === "over", side = m.show === "left" ? 1 : m.show === "right" ? -1 : 0;
       if (m.show.indexOf("wade") === 0 && !W.water) {
         W.water = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.MeshStandardMaterial({ color: 0x35606b, roughness: 0.25, transparent: true, opacity: 0.55 }));
@@ -203,6 +205,7 @@ CBZ.lab.kit("fight", {
       wade: { low: 1, wade: 0.9 }, wadeover: { low: 1, wade: 1, over: 1 },
     };
     const showMan = function (m, dt) {
+      if (m.next && (m.showT = (m.showT || 0) + dt) >= m.next.t) { m.show = m.next.show; m.next = null; }
       const s = SHOW[m.show] || {}, ch = m.char, S = ch.soldier || (ch.soldier = { carry: null, stance: "stand", cover: null, arms: true, ready: true, late: true });
       S.stance = s.st || "stand"; S.cover = s.cover || null; S.duck = s.duck || 0; S.wade = s.wade || 0; S.over = !!s.over;
       m.speed = m.walk; m.group.position.x += m.walk * dt;
