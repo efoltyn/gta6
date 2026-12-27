@@ -1554,8 +1554,8 @@
     }
     if (CBZ.roomSeatAnchor) {
       try {
-        CBZ.roomSeatAnchor(x, 0, 108.4, Math.PI, "stool", null, { cushion: 0.46, floorBelow: 0 });
-        CBZ.roomSeatAnchor(x, 0, 111.6, 0, "stool", null, { cushion: 0.46, floorBelow: 0 });
+        CBZ.roomSeatAnchor(x, 0, 108.4, 0, "stool", null, { cushion: 0.46, floorBelow: 0 });
+        CBZ.roomSeatAnchor(x, 0, 111.6, Math.PI, "stool", null, { cushion: 0.46, floorBelow: 0 });
       } catch (e) {}
     }
   }
