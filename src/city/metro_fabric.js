@@ -3743,7 +3743,7 @@
   function shellSign(b0, built, style) {
     const q = built.kitSign, text = worksName(b0); if (!q || !text || !CBZ.shopSign) return null;
     let m = SHELL_SIGNS.get(b0);
-    if (!m) { SHELL_SIGNS.set(b0, m = nameMesh(q, q.on != null ? q.on : built.color || 0x8b8f94, text, style)); m.name = "metro sign"; m.raycast = noRaycast; m.userData.shopSign = true; }
+    if (!m) { SHELL_SIGNS.set(b0, m = nameMesh(q, lamp8(q.on != null ? q.on : built.color || 0x8b8f94), text, style)); m.name = "metro sign"; m.raycast = noRaycast; m.userData.shopSign = true; }
     const s = q.s, n = (s < 2 ? built.d : built.w) / 2 + q.proj + 0.012;
     m.position.set(s < 2 ? 0 : s === 3 ? n : -n, q.y, s < 2 ? (s === 1 ? n : -n) : 0);
     m.rotation.y = [Math.PI, 0, -Math.PI / 2, Math.PI / 2][s];
