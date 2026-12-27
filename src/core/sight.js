@@ -331,6 +331,9 @@
                 "object" (each mesh by its origin). Default "world".
        swap     a uniform {value} with the swap distance (metres from the
                 eye); default the shared `detail` ring (CBZ.sightU.cbzSightSwap)
+       band     a uniform {value}: over how many metres (default BAND below)
+       ball     true: metres through the air, not over the ground (what flies
+                over a wood is as far from the trees below as it is high)
        ready    a uniform {value} 0..1 for this material (default 1)
        readyMap { map: uniform(texture), size: uniform(vec2), attr } a per-
                 building ready read from a texture by a vertex attribute id
@@ -489,7 +492,7 @@
     o = o || {};
     const far = which === "far";
     const anchor = o.anchor === "instance" || o.anchor === "object" ? o.anchor : "world";
-    const swapU = o.swap || U.cbzSightSwap, readyU = o.ready || ONE;
+    const swapU = o.swap || U.cbzSightSwap, bandU = o.band || U.cbzSightBand, readyU = o.ready || ONE;
     const RM = o.readyMap && o.readyMap.map ? o.readyMap : null;
     const idAttr = RM ? (RM.attr || "aFarId") : null;
     mat.userData = mat.userData || {};
@@ -500,7 +503,7 @@
       mat.polygonOffsetFactor = Math.min(mat.polygonOffsetFactor || 0, -1);
       mat.polygonOffsetUnits = Math.min(mat.polygonOffsetUnits || 0, -4);
     }
-    const tag = "|fade-" + which + "-" + anchor + (RM ? "-rm" : "");
+    const ball = !!o.ball && anchor !== "world", tag = "|fade-" + which + "-" + anchor + (ball ? "-ball" : "") + (RM ? "-rm" : "");
     // r128's default key is this.onBeforeCompile.toString(), which after the
     // wrap below is the same text for every faded material: key on the
     // material's own key, else on the hook it had before (two materials with
@@ -518,7 +521,7 @@
       if (prev) prev.call(this, sh, r);
       if (sh.vertexShader.indexOf("#include <project_vertex>") < 0 || sh.fragmentShader.indexOf("#include <clipping_planes_fragment>") < 0) return;
       sh.uniforms.cbzSightEye = U.cbzSightEye;
-      sh.uniforms.cbzSightBand = U.cbzSightBand;
+      sh.uniforms.cbzSightBand = bandU;
       sh.uniforms.cbzFadeSwap = swapU;
       sh.uniforms.cbzFadeReady = readyU;
       if (RM) { sh.uniforms.cbzReadyMap = RM.map; sh.uniforms.cbzReadySize = RM.size; }
@@ -538,10 +541,10 @@
       } else {
         vHead += "varying float vCbzT;\n";
         vBody =
-          (anchor === "instance" ? "#ifdef USE_INSTANCING\n  vec2 cbzRoot = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xz;\n#else\n" : "") +
-          "  vec2 cbzRoot = ( modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xz;\n" +
+          (anchor === "instance" ? "#ifdef USE_INSTANCING\n  vec3 cbzRoot = ( modelMatrix * instanceMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;\n#else\n" : "") +
+          "  vec3 cbzRoot = ( modelMatrix * vec4( 0.0, 0.0, 0.0, 1.0 ) ).xyz;\n" +
           (anchor === "instance" ? "#endif\n" : "") +
-          "  vCbzT = " + fadeOf("length( cbzRoot - cbzSightEye.xz )") + ";\n" +
+          "  vCbzT = " + fadeOf(ball ? "distance( cbzRoot, cbzSightEye )" : "length( cbzRoot.xz - cbzSightEye.xz )") + ";\n" +
           // wholly the other form's: not even a vertex of it
           (far ? "  if ( vCbzT <= 0.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );\n"
                : "  if ( vCbzT >= 1.0 ) gl_Position = vec4( 2.0, 2.0, 2.0, 1.0 );\n");

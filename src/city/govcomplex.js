@@ -2530,7 +2530,7 @@
         const g0 = sp[2] === 0 ? s0 + 0.3 : s0 - 0.05, g1 = sp[2] === 1 ? s1 - 0.3 : s1 + 0.05, gl = g1 - g0, gx = horiz ? (g0 + g1) / 2 : x, gz = horiz ? z : (g0 + g1) / 2;
         box(root, gx, plH / 2, gz, horiz ? gl : T, plH, horiz ? T : gl, M.stoneD);
         box(root, gx, plH + 0.06, gz, horiz ? gl : T + 0.16, 0.12, horiz ? T + 0.16 : gl, M.stone, { cast: false });
-        col(x, z, horiz ? len : T, horiz ? T : len, 0, h);
+        const rail = col(x, z, horiz ? len : T, horiz ? T : len, 0, h); if (rail) rail.foot = plH + 0.12;       // (a foot on the plinth, and over: systems/physics.js)
         // the gate end of a span carries the big gate pier instead of a plain one
         const gEnd = sp[2];
         if (gEnd === 1) { const gp = horiz ? { x: s1 - 0.65, z: fixed } : { x: fixed, z: s1 - 0.65 }; gatePts.push(gp); s1 -= 1.3; }

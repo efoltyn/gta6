@@ -503,7 +503,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/slice.js?v=horse1227+bld1122g+bld1123a+lo1123+front1221+shell1222"></script>
 <!-- WHAT THE CAMERA CAN SEE: the one fog/horizon + full-detail rule every spawner,
      the streamer, farcull and the scatter hand-overs read (CBZ.sight()). -->
-<script src="src/core/sight.js?v=crowds6+airhz1220+q4+agl1226+career1226+street1226"></script>
+<script src="src/core/sight.js?v=air1227+airhz1220+q4+agl1226+career1226+street1226"></script>
 <!-- the far night lights (GTA "LOD lights"): one sprite per real lamp, lit window, car, beacon and airfield light; three draws, to the horizon -->
 <script src="src/core/lodlights.js?v=smoke1224c+book1224+slice1224"></script>
 <!-- GANG CITY STREAMS: the live city is a slice that follows the player (?stream=0 = whole city). -->
@@ -539,9 +539,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/world/treeaudit.js?v=allmain1+nat1206"></script>
 <!-- Shared scenery-scale vegetation archetypes. Biomes own ecology/placement;
      this owns mature wood, irregular crowns, canopy roof and thicket grammar. -->
-<script src="src/world/vegetation.js?v=perf1223s"></script>
+<script src="src/world/vegetation.js?v=air1227"></script>
 <!-- one tree at every distance: near -> mid copy -> octahedral impostor, dithered crossfades (CBZ.treeLod) -->
-<script src="src/world/treelod.js?v=horse1227+airhz1220"></script>
+<script src="src/world/treelod.js?v=air1227+airhz1220"></script>
 <!-- where a tree meets the ground: instanced contact shade + mulch rings every
      tree spawner lays beside its own pools (CBZ.treeFoot) -->
 <script src="src/world/treefoot.js?v=sight1011"></script>
@@ -945,7 +945,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/input.js?v=horse1226"></script>
 <script src="src/systems/spatialgrid.js?v=pf0930v"></script>
 <script src="src/systems/camera.js?v=horse1227+ceil1210+duck1210+fa1221+portrait1226+career1226+dawn1226+street1226"></script>
-<script src="src/systems/physics.js?v=whole-people+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226"></script>
+<script src="src/systems/physics.js?v=air1227+fall1208+arms1208b+reach1209+gnd1209+cage1210+ceil1210+duck1210+drag1212+corpse1213+impact1220+mem1220c+chop1222+jail5+career1226"></script>
 <script src="src/systems/doorleaf.js?v=leaf1209+gap1210+box1210"></script>
 <script src="src/systems/meshcollider.js?v=meshcol1+gnd1209"></script>
 <!-- THE ONE MOVER (CBZ.bodyMove) every human body is moved through, and the per-frame net (onUpdate 99.97) that puts back anything that crossed a wall. After physics.js (sweepCircle/collide/walkGroundAt). -->
@@ -1051,7 +1051,7 @@ document.body.appendChild(b);}}catch(e){}})();
      for the context back if it has not returned. AFTER state.js (it pauses
      through CBZ.setState, so there is exactly one kind of paused).
      ?cfg_GL_CONTEXT_GUARD=0 reverts. -->
-<script src="src/systems/glcontext.js?v=safeboot1014"></script>
+<script src="src/systems/glcontext.js?v=air1227"></script>
 <!-- THE SIM ADVANCES IN WHOLE TICKS (survival only, by default). core/loop.js
      measures TIME, which is right for one player and is the reason two machines
      can never run the same match — a phone at 47 fps and a laptop at 60 take
@@ -1459,8 +1459,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/horse_sound.js?v=horse1226"></script>
 <script src="src/city/hoof_dirt.js?v=horse1226"></script>
 <!-- the two racing venues (CBZ.courses): what both are made of, the horse course, the dog track -->
-<script src="src/city/course_kit.js?v=whole-people"></script>
-<script src="src/city/course_horse.js?v=whole-people"></script>
+<script src="src/city/course_kit.js?v=air1227"></script>
+<script src="src/city/course_horse.js?v=race1227c"></script>
 <script src="src/city/course_dog.js?v=race1227c"></script>
 <script src="src/city/wade.js?v=horse1226"></script>
 <script src="src/city/riding.js?v=horse1226"></script>
@@ -1607,7 +1607,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashfx.js?v=blast1+blasts1214+fix1214+impact1220b+mem1220j+mem1220k+mem1220n+real785e1d+warm1222+blood1224d+brk1224+blast1224+crash1+career1226"></script>
 <!-- city/enginebay.js: the hood cut out of the body and the engine bay under it.
      Before crashdeform.js, whose crashes open it. -->
-<script src="src/city/enginebay.js?v=cars2222+warm1222+crash4"></script>
+<script src="src/city/enginebay.js?v=air1227+warm1222+crash4"></script>
 <script src="src/city/crashdeform.js?v=blast1+mem1220b+mem1220j+front1220+engine1222222+blast1224+crash3"></script>
 <!-- the lamps, mirrors, bumpers, doors and wheels a crash takes off, as you see them. After crashdeform.js. -->
 <script src="src/city/crashburst.js?v=3"></script>
@@ -1617,7 +1617,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/crashparts.js?v=cars2+chop1222+crash3"></script>
 <script src="src/city/emergencykit.js?v=cars5+mem1220b+crash4"></script>
 <script src="src/city/fueltanker.js"></script>
-<script src="src/city/fuel_hazards.js?v=cars2+warm1222+crash4"></script>
+<script src="src/city/fuel_hazards.js?v=air1227+warm1222+crash4"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
 <script src="src/city/groundgrip.js?v=drive1222+motion1226"></script>
@@ -2894,10 +2894,10 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/core/loop.js?v=crowds5+hd1220+mem1220i+mem1220j+net1224+latency1226c+motion1226"></script>
 <script src="src/frontier/world.js?v=horse1227+sea1224d&frontier1220+front1221+mtn1221+fc1221-feet+dawn1224+jun1224+career1226+freedom1226"></script>
 <script src="src/frontier/far_roads.js?v=war1226a"></script>
-<script src="src/frontier/land.js?v=war1226b+sea1224d+jail4+ends1224+sl1+career1226"></script>
+<script src="src/frontier/land.js?v=air1227+sea1224d+jail4+ends1224+sl1+career1226"></script>
 <script src="src/frontier/flora.js?v=war1225f"></script>
-<script src="src/frontier/trees.js?v=war1226a+brk2+jun1224+career1226"></script>
-<script src="src/frontier/brush.js?v=war1225f"></script>
+<script src="src/frontier/trees.js?v=air1227+brk2+jun1224+career1226"></script>
+<script src="src/frontier/brush.js?v=air1227"></script>
 <script src="src/frontier/towns.js?v=horse1227+dawn1224+dawn1+jun1224+ends1224+career1226+harbor1226"></script>
 <script src="src/frontier/far_walls.js?v=juniper1224+dawn1224+jun1224+ends1224+career1226"></script>
 <script src="src/frontier/far_car_shapes.js?v=sp1224a+career1226"></script>
