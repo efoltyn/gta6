@@ -705,6 +705,7 @@
     startRadiusKm: 110,
     wars: [
       ["rome", "carthage"],         // declared spring 218 after Saguntum
+      ["carthage", "massalia"],     // Massaliot ships and horse went with Scipio to the Rhone and the Ebro (Polybius 3.41, 3.95)
       ["rome", "cisalpine"],        // Boii and Insubres rose in 218
       ["carthage", "celtiberi"],    // Hannibal's campaigns on the Tagus, 221-220
       ["egypt", "seleucid"],        // Fourth Syrian War, 219-217
@@ -773,5 +774,42 @@
     startDate: { year: 218, month: 3, day: 1, era: "BC" },
     battle: { biome: { plains: "gravel", desert: "dune", hills: "rock", mountains: "rock", forest: "gravel", marsh: "wadi" } },
     win: { share: 0.6 },
+    /* THE AGE (war/age.js). Ships: Polybius 3.41 (Rome 220 quinqueremes and 20
+       light), 3.33 and Livy 21 (Carthage 57 in Spain, more at home), 5.62 (forty
+       Ptolemaic ships taken at Tyre), 5.2 (Philip on the oars). The rest are
+       guesses of the right size. */
+    age: {
+      ships: { rome: 220, carthage: 105, syracuse: 30, massalia: 20, macedon: 40, aetolia: 12, achaea: 10, illyria: 50, egypt: 150, seleucid: 90, pergamon: 25, rhodes: 50 },
+      seamen: { rhodes: 1.45, carthage: 1.15, rome: 1.1, egypt: 1.05, massalia: 1.2, illyria: 0.7, aetolia: 0.8, macedon: 0.8 },
+      // Polybius 3.42 and 3.33; Raphia, Polybius 5.79
+      elephants: { "Hannibal": 37, "Hasdrubal": 21, "Antiochus III": 102, "Sosibius": 73 },
+      knows: ["rome", "syracuse", "macedon", "egypt", "seleucid", "numidia", "celtiberi"],
+      /* who might open a gate. The towns that went over after Cannae (Livy 22.61)
+         and the peoples Carthage had only just beaten */
+      loyal: { capua: 0.44, arpi: 0.46, tarentum: 0.5, croton: 0.52, rhegium: 0.72, neapolis: 0.8, agrigentum: 0.55, lilybaeum: 0.75, caralis: 0.55, tharros: 0.5,
+        saguntum: 0.35, castulo: 0.5, akra_leuke: 0.6, utica: 0.55, placentia: 0.7, cremona: 0.7, mutina: 0.55, tyre: 0.45, ptolemais: 0.45, sidon: 0.6, gaza: 0.7, hierosolyma: 0.5, damascus: 0.55, corinth: 0.55, epidamnus: 0.55, apollonia: 0.6, corcyra: 0.6, thebes: 0.45 },
+      aims: {
+        carthage: [{ army: "Hannibal", road: ["taurasia", "placentia", "mutina", "arretium", "arpi", "capua", "tarentum", "neapolis", "roma"] }, { army: "Hasdrubal", road: ["tarraco", "toletum", "segeda", "numantia"] }, { road: ["lilybaeum", "panormus", "agrigentum", "caralis"] }],
+        rome: [{ army: "P. Cornelius Scipio", road: ["tarraco", "saguntum", "castulo", "carthago_nova"] }, { army: "Ti. Sempronius Longus", road: ["melita", "utica", "hadrumetum", "carthago"] }, { road: ["felsina", "mediolanum", "comum", "saguntum", "carthago_nova", "utica", "carthago"] }],
+        cisalpine: [{ road: ["placentia", "cremona", "mutina", "genua", "ariminum"] }],
+        seleucid: [{ road: ["sidon", "damascus", "philadelphia", "joppa", "hierosolyma", "gaza", "pelusium", "memphis", "alexandria"] }],
+        egypt: [{ road: ["ptolemais", "tyre", "aradus", "laodicea", "seleucia_p", "antiochia"] }],
+        macedon: [{ road: ["thermon", "elis", "sparta", "naupactus", "ambracia", "delphi", "apollonia", "epidamnus"] }],
+        aetolia: [{ road: ["aegium", "larissa", "demetrias", "corinth"] }],
+        achaea: [{ road: ["elis", "sparta", "naupactus"] }],
+        pergamon: [{ road: ["cyme", "smyrna", "sardis", "ephesus"] }],
+      },
+      court: {
+        rome: { name: "THE SENATE", spare: ["Q. Fabius Maximus", "M. Livius Salinator", "C. Terentius Varro", "M. Claudius Marcellus"] },
+        carthage: { name: "THE COUNCIL", spare: ["Hanno", "Maharbal", "Bomilcar", "Hasdrubal Gisco"] },
+        aetolia: { name: "THE LEAGUE", spare: ["Scopas", "Ariston", "Agetas"] },
+        achaea: { name: "THE LEAGUE", spare: ["Timoxenus", "Philopoemen", "Lycortas"] },
+      },
+      stubborn: { rome: 2, carthage: 5, macedon: 4, egypt: 6, seleucid: 6 },
+      // the fasti
+      consuls: { 217: ["C. Flaminius", "Cn. Servilius Geminus"], 216: ["C. Terentius Varro", "L. Aemilius Paullus"], 215: ["Q. Fabius Maximus", "Ti. Sempronius Gracchus"], 214: ["Q. Fabius Maximus", "M. Claudius Marcellus"],
+        213: ["Q. Fabius the Younger", "Ti. Sempronius Gracchus"], 212: ["Q. Fulvius Flaccus", "Ap. Claudius Pulcher"], 211: ["Cn. Fulvius Centumalus", "P. Sulpicius Galba"], 210: ["M. Claudius Marcellus", "M. Valerius Laevinus"], 209: ["Q. Fabius Maximus", "Q. Fulvius Flaccus"],
+        208: ["M. Claudius Marcellus", "T. Quinctius Crispinus"], 207: ["C. Claudius Nero", "M. Livius Salinator"], 206: ["L. Veturius Philo", "Q. Caecilius Metellus"], 205: ["P. Cornelius Scipio the Younger", "P. Licinius Crassus"], 204: ["M. Cornelius Cethegus", "P. Sempronius Tuditanus"] },
+    },
   };
 })();

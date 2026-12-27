@@ -29,6 +29,8 @@
     for (const a of G.armies) if (a.owner === f && a.home < 0 && !a.free && !a.dead) mine.push(a);
     diplomacy(G, f, mine);
 
+    const age = G.age ? WAR.age : null, alarm = age ? age.alarm(G, f) : -1;
+
     // stand up an army when we have none, or one per six towns
     const want = Math.max(1, Math.round(F.towns / 6));
     if (mine.length < want && G.day - (F.lastLevy == null ? -99 : F.lastLevy) >= 12) {
@@ -63,12 +65,26 @@
       for (const b of G.armies) {
         if (b.dead || b.naval || b.home >= 0 || !S.hostile(G, f, b.owner) || b.free) continue;
         const d = Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-        if (d > 14 || d >= td) continue;
+        if (d > (a.order.kind === "siege" ? 5 : 14) || d >= td) continue;
         const o = G.owner[b.tile];
         if (o !== f && !(b.order.kind === "move" && G.owner[b.order.to] === f)) continue;
         if (S.strength(G, b) * 1.2 < my) { threat = b; td = d; }
       }
       if (threat) { if (a.order.kind !== "chase" || a.order.target !== threat.id) S.order(G, a, { kind: "chase", target: threat.id }); continue; }
+
+      // in front of a wall: a siege is not something to wander off from
+      if (age && a.order.kind === "siege" && age.general(G, a)) continue;
+      // somebody at the gates of the capital: everyone who can get there comes home
+      if (alarm >= 0 && !a.naval) {
+        const C = M.towns[alarm], d = Math.hypot(C.x - a.x, C.y - a.y);
+        if (d <= 3) { if (a.order.kind !== "hold") S.order(G, a, { kind: "hold" }); continue; }
+        if (d < 75) {
+          if (a.order.kind === "move" && a.order.to === C.tile && a.path) continue;
+          S.order(G, a, { kind: "move", to: C.tile, far: true }); a.aiTarget = null;
+          if (a.order.kind === "move" && !age.wait(G, a)) continue;
+          S.order(G, a, { kind: "hold" });
+        }
+      }
 
       // keep marching: a road already chosen is only dropped when the town
       // at its end is no longer worth taking
@@ -78,26 +94,27 @@
       }
       if (a.order.kind === "chase") continue;
 
-      // pick the next town
-      let best = -1, bs = -1e9;
+      // pick the next town: the best three, in case there is no road to the first
+      const aim = age ? age.aim(G, f, a) : -1;           // what this general was sent for
+      const pick = [], dry = !!age && age.dry(G, f);
       for (let t = 0; t < M.towns.length; t++) {
         if (!takeable(G, f, t)) continue;
         const T = M.towns[t];
         const d = Math.hypot(T.x - a.x, T.y - a.y);
-        if (d > 90) continue;
+        if (t !== aim && (d > 90 || (dry && G.comp[T.tile] !== G.comp[a.tile]))) continue;
+        if (aim >= 0 && !G.townOwner[t] && d > 20) continue;               // he was sent to a war, not to see the world
         const def = G.garrison[t] + (G.sallied[t] ? (S.army(G, G.sallied[t]) || { men: 0 }).men : 0);
         if (my < def * 1.45 + 40) continue;
         const value = Math.log10(10 + G.townPop[t] + G.townCatch[t]);
-        const s = value * 10 - d * 0.35 - (G.townOwner[t] ? 0 : 4);
-        if (s > bs) { bs = s; best = t; }
+        const s = value * 10 - d * (t === aim ? 0.12 : 0.35) - (G.townOwner[t] ? 0 : 4) + (t === aim ? 26 : 0);
+        let k = pick.length; while (k > 0 && pick[k - 1].s < s) k--;
+        if (k < 3) { pick.splice(k, 0, { t: t, s: s }); if (pick.length > 3) pick.pop(); }
       }
-      if (best >= 0) {
-        const to = M.towns[best].tile;
-        S.order(G, a, { kind: "move", to: to });
-        if (a.order.kind === "move") { a.aiTarget = best; continue; }
+      if (pick.length && go(G, f, a, pick, aim, age, dry)) continue;
+      if (pick.length) {
         // no road: try from a port we hold
         const port = nearestOwnPort(G, f, a);
-        if (port >= 0 && a.tile !== M.towns[port].tile) { S.order(G, a, { kind: "move", to: M.towns[port].tile }); a.aiTarget = null; continue; }
+        if (port >= 0 && a.tile !== M.towns[port].tile && !dry) { S.order(G, a, { kind: "move", to: M.towns[port].tile }); a.aiTarget = null; continue; }
       }
       // nothing worth taking yet: walk to the town of ours with the most men
       // to spare and take them. That is how a weak army becomes a strong one.
@@ -114,6 +131,20 @@
     }
   };
 
+  // set him on the road to the first of them that has one
+  function go(G, f, a, pick, aim, age, dry) {
+    const S = sim(), M = G.M;
+    for (const q of pick) {
+      const to = M.towns[q.t].tile;
+      S.order(G, a, { kind: "move", to: to, far: q.t === aim, land: dry });
+      if (dry && q.t === aim && a.order.kind === "hold") S.order(G, a, { kind: "move", to: to, far: true });   // no other way: risk the ships
+      if (a.order.kind === "siege" || a.battle || G.townOwner[q.t] === f) return true;       // it was standing in that gate already
+      if (a.order.kind !== "move") continue;
+      if (age && age.wait(G, a)) { S.order(G, a, { kind: "hold" }); a.aiTarget = null; continue; }   // the sea is shut until March
+      a.aiTarget = q.t; return true;
+    }
+    return false;
+  }
   function takeable(G, f, t) {
     const o = G.townOwner[t];
     if (o === f) return false;
@@ -156,7 +187,8 @@
       const Pe = power(G, e);
       // losing: sue for peace. The other side (AI) accepts when it has had
       // the better of it; the player gets asked.
-      if (P < Pe * 0.55 || F.towns <= 2) {
+      const last = G.age ? WAR.age.stubborn(G, f) : 0;
+      if (last ? F.towns <= last : P < Pe * 0.55 || F.towns <= 2) {
         if (e === G.player) G.events.push({ type: "offer", from: f, to: e });
         else if (S.peaceAcceptable(G, e, f) || S.peaceAcceptable(G, f, e)) S.makePeace(G, f, e);
       }
