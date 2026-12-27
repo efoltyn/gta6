@@ -1252,7 +1252,7 @@
     const _rigSeed = DORM_ON ? (opts.rigSeed != null ? opts.rigSeed >>> 0 : (++_rigSeedN * 2654435761) >>> 0) : null;
     const _faceSeed = _rigSeed != null ? _rigSeed : opts.rigSeed != null ? opts.rigSeed >>> 0 : null;
     // (his own number: his cut, his beard, which of his brothers he looks like, whether he is past forty)
-    const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (_faceSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
+    const own = (Math.imul((skin ^ outfit) | 0, 40503) ^ Math.imul((roll * 65536) | 0, 2654435761) ^ (opts.rigSeed | 0) ^ Math.imul(String(opts.name || "").length + 1, 7919)) | 0;
     const her = from ? from.heritage : CBZ.heritageLike ? CBZ.heritageLike(skin, null, own, told ? [told] : demo?.home) : null;
     const _look = {
       legs: pick(PANTS, r()), torso: outfit, collar: outfit, arms: outfit, skin, hair: hairFor(r()),
@@ -3215,13 +3215,15 @@
      fight, a run to a policeman are multiples of it, and other files scale it. Strolled at, it had a whole town on the march.
      A walk is the man's own (entities/gait.js walkStyle: his years, his weight, his shoes, his trade), near 1.3 m/s, a little
      quicker for whoever is quick on his feet. */
-  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, soldier: 0, style: null, seed: 0 };
+  const _wf = { age: 0, tough: 0, tired: 0, posh: 0, hurry: 0, drunk: 0, soldier: 0, style: null, seed: 0 };
   const TOUGH = { thug: 1, gangster: 1, mobster: 1, made: 1, security: 1, militant: 1 }, OFFICE = { professional: 1, exec: 1, official: 1, office: 1 }, TOIL = { worker: 1, laborer: 1 };
   function strollOf(ped) {
     const ch = ped.char, WS = CBZ.walkStyle, b = ped.baseSpeed || 1.5;
     if (!WS || !ch || !ch.parts) return b;
+    if (ped.drunk && !(ped.drunk > CBZ.now)) { ped.drunk = 0; ch._wsWho = null; }
     if (ch._wsWho !== ped) {
       const h = roleHash(ped, 0x3A1C), t = ped.archetype;
+      _wf.drunk = ped.drunk || ped.vagrant && h > 0.72 ? 1 : 0;
       _wf.age = ped.ageYears || 0; _wf.seed = h * 1000;
       _wf.soldier = ped.milRank || t === "military" || t === "soldier" ? 1 : 0;
       _wf.tough = ped.gang || TOUGH[t] ? 0.4 + h * 0.6 : ped.aggr > 0.8 ? 0.6 : 0;
@@ -3230,9 +3232,11 @@
       _wf.style = t === "tourist" ? "amble" : null;
       WS.know(ch, _wf); ch._wsWho = ped;
     }
-    return Math.min(b, WS.pace(ch) * (ped.child ? 1 : 0.55 + 0.225 * b));
+    return WS.stroll(ch, b);
   }
   CBZ.cityStroll = strollOf;
+  // he has had too many, for so many seconds: his walk has it (ped.drunk: until when)
+  CBZ.cityPedDrunk = function (ped, s) { if (!ped || !ped.char || ped.char.child) return; ped.drunk = (CBZ.now || 0) + s * 1000; ped.char._wsWho = null; };
   // the pace a record walks at: only a body that was walking an errand
   const REC_WALK = { walk: 1, wander: 1 };
   function recPace(p) {
@@ -3343,7 +3347,7 @@
      third time and the diff applied. Hands, limbs, hair, torso and face are
      put on their near tier first: the tier a fresh build has.
      A wounded, knocked-down, falling or real-bodied (entities/people.js)
-     sleeper keeps his rig. While it is gone p.char is null (every caller
+     sleeper keeps his rig, and so does whoever holds something (entities/carry.js). While it is gone p.char is null (every caller
      guards it; the sleeper is off the roster) and p.group a bare group
      standing on p.pos. ?cfg_PHONE_RIG_RELEASE=0 keeps every rig. */
   if (CBZ.CONFIG.PHONE_RIG_RELEASE == null) CBZ.CONFIG.PHONE_RIG_RELEASE = true;
@@ -3357,8 +3361,10 @@
     const R0 = Math.random;
     let s = (seed >>> 0) || 1;
     Math.random = function () { s = (Math.imul(s, 1664525) + 1013904223) >>> 0; return s / 4294967296; };
+    // (in one of the crowd's heads, as nearTier leaves the sleeper: his own is cut when somebody is near enough to see it, systems/facial.js)
     let ch;
-    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; }
+    CBZ.crowdHeads = true;
+    try { ch = trying ? CBZ.characterTry(look) : makeCharacter(look); } finally { Math.random = R0; CBZ.crowdHeads = false; }
     if (typeof ch === "function") return ch;                 // (something for him must be cut first: aheadSteps)
     if (ch && ch.group) { let k = 0; ch.group.traverse(function (o) { o._rb = k++; }); }
     return ch;
@@ -3377,7 +3383,7 @@
   }
   function rigReleasable(p) {
     const ch = p.char, g0 = p.group;
-    if (!ch || !g0 || p._rigSeed == null || !ch.look || ch._people || p.dead || p._rigRel || p._rigKeep) return false;
+    if (!ch || !g0 || ch._carry || p._rigSeed == null || !ch.look || ch._people || p.dead || p._rigRel || p._rigKeep) return false;
     if (g0._rb !== 0 || !g0.children.length) return false;
     if ((p.maxHp && p.hp < p.maxHp) || p.ko > 0 || p._wounds || p.ragdoll) return false;
     if ((ch.fall && ch.fall.on) || (ch.hitReact && ch.hitReact.on)) return false;
@@ -3478,7 +3484,7 @@
   const SKIP_FIELD = /^_(ww|fa|face|lod|rb)/;
   function nearTier(ch) {
     try { if (ch.setHandLod) ch.setHandLod(1); } catch (e) {}
-    try { const H = CBZ.human; if (H && H.faceLod) { H.faceLod(ch, true); if (H.facePose && H.faceRestPose) H.facePose(ch, H.faceRestPose); } } catch (e) {}
+    try { const H = CBZ.human; if (H && H.faceLod) { if (H.faceMid) H.faceMid(ch, true); H.faceLod(ch, true); if (H.facePose && H.faceRestPose) H.facePose(ch, H.faceRestPose); } } catch (e) {}
   }
   function indexRig(g0) { const map = []; g0.traverse(function (o) { if (o._rb != null) map[o._rb] = o; }); return map; }
   // live vs probe -> the diff, or null when it cannot be written down
@@ -5932,7 +5938,7 @@
     else if (phase === "evening") prefer = ["bar", "casino", "food", "gym"][(rng() * 4) | 0];
     if (prefer) {
       const l = lotNear(A.shopLots, ped, 260, (q, d) => q.kind === prefer && openDoor(q, d));
-      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true };
+      if (l) return { x: l.building.door.x, z: l.building.door.z, enter: true, bar: prefer === "bar" };
     }
     return null;
   }
@@ -8930,7 +8936,10 @@
           // sees the doorway: in view he just stands at it and walks on.
           // It used to blink him out on the step and back in where he stood.
           if (ped.finalGoal && ped.finalGoal.home && inForNight(ped)) { if (!CBZ.leave || CBZ.leave.unseen(ped.pos)) ped.enterT = 20 + rng() * 20; }
-          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) { ped.enterT = 3 + rng() * 5; }
+          else if (ped.finalGoal && ped.finalGoal.enter && rng() < 0.5 && (!CBZ.leave || CBZ.leave.unseen(ped.pos))) {
+            ped.enterT = 3 + rng() * 5;
+            if (ped.finalGoal.bar && /evening|night/.test(dayPhase()) && roleHash(ped, 0x51D) < 0.45) CBZ.cityPedDrunk(ped, 150 + rng() * 150);
+          }
           if (st !== "flee") ped.pause = Math.max(ped.pause, 0.4 + rng() * 1.5);
         }
       }
@@ -9548,7 +9557,7 @@
     }
     const camY0 = CBZ.camera ? CBZ.camera.position.y : 0;
     const inPlane = !!(CBZ.player && CBZ.player._aircraft);
-    const highAir = !!(CBZ.sight && CBZ.sight().airborne && camY0 > (inPlane ? 95 : 220));
+    const highAir = !!(CBZ.sight && CBZ.sight().airborne && !CBZ.sight().onHill && camY0 > (inPlane ? 95 : 220));
     const airHideY = inPlane ? 95 : 220;
     if (highAir) {
       // High-altitude aircraft cruise: ground pedestrians 220+ m below are <2 px.
@@ -10190,10 +10199,11 @@
           const LEG = legible();
           // THE PHONE is in his hand for as long as it is asked for
           // (entities/carry.js): he stops calling, and puts it away himself.
-          const onCall = p.reportState === "phone" || p._onCall === true;      // (_onCall: a call that is nobody's report, city/president_rings.js)
-          if (onCall) {
+          // (_onCall: a call that is nobody's report, city/president_rings.js; the goal: a call paced out on the pavement, city/aigoals.js)
+          const paces = p._goalKind === "phone" && (p.state === "walk" || p.state === "wander" || p.state === "idle");
+          if (p.reportState === "phone" || p._onCall === true || paces) {
             CBZ.carry.phone(ch, "ear");
-            if (LEG) {
+            if (LEG && !paces) {
               // …and the glance back over the turned shoulder. ch.breath is
               // animChar's own per-frame clock (already advanced this frame),
               // and the phase is the body's own hash, so a street of callers
@@ -10236,7 +10246,7 @@
       // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
       if (_wasPoseHeld && !_movedThisFrame && vis &&
           !p.dead && !(p.ko > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
-          !p.reportState && !p._onCall && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
+          !p.reportState && !p._onCall && !(p.char && p.char._phone) && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
           !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
         p._poseHeld = false;
       } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&
