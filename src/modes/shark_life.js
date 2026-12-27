@@ -148,6 +148,7 @@
   }
 
   // ---- what it sees ---------------------------------------------------------
+  const night = () => clamp(CBZ.nightAmount || 0, 0, 1);
   function sense(a, s, dt) {
     s.seenT += dt;
     if ((s.sT -= dt) > 0) return;
@@ -166,6 +167,7 @@
         r = below > 0.55 ? 5 + 7 * fast + big : ahead > -0.25 ? 17 + 7 * big + 5 * fast : 7 + 9 * fast + 2 * big;
         if (s.mode === "stand") r *= below > 0.55 ? 0.8 : 1.25;                // it is looking about, over the surface and under
       }
+      r *= 1 - 0.42 * night();                                                 // eyes, not magic: after dark you can come much nearer
       const d = hyp(d2, q.y - p.y);
       if (d < r) { const k = 1.6 + 5 * (1 - d / r); if (k > bk) { bk = k; best = o; bd = d; } }
     }
@@ -203,7 +205,7 @@
   const lookAtSea = () => (rock ? rock.a : 0);
   function lie(a, s, dt) {
     a._ashore = true; s.lift = 0; s.nose = 0; s.v = 0;
-    s.t -= dt; s.actT -= dt;
+    s.t -= dt * (1 + 1.6 * night()); s.actT -= dt;                             // (they fish by night)
     const aware = s.know >= 1 && s.seenT < 3.5, on = COL.watch === a;
     if (aware) {
       // a fin on the water: up on its chest, face to it, and it does not take its eyes off
@@ -540,7 +542,7 @@
         }
         s.fear = max(0, s.fear - 0.03);
       }
-      if ((s.t -= dt) <= 0) { s.t = 40 + R() * 90; if (R() < 0.7 && !(hunters.some((o) => hyp(o.pos.x - p.x, o.pos.z - p.z) < 25))) { rayLift(a, s, null); s.mode = "cruise"; s.v = 0.6; } }
+      if ((s.t -= dt * (1 + 2 * night())) <= 0) { s.t = 40 + R() * 90; if (R() < 0.7 && !(hunters.some((o) => hyp(o.pos.x - p.x, o.pos.z - p.z) < 25))) { rayLift(a, s, null); s.mode = "cruise"; s.v = 0.6; } }
     },
     burst: function (a, s, dt) { s.t -= dt; s.amp = 0.62; s.hz = 3.1; fly(a, s, a.pos.x + cos(s.h0) * 6, a.pos.z + sin(s.h0) * 6, 6.9, 5.5, 1.5, dt); if (s.t <= 0) s.mode = "cruise"; },
     cruise: function (a, s, dt) {
@@ -644,6 +646,25 @@
     if (abs(leanY) > 0.004 || abs(leanZ) > 0.004) { C[1].bone.rotation.y += leanY * 0.45; nod(S.swim, leanY * 0.55, leanZ); }
   }
 
+  /* AFTER DARK THE WATER BURNS WHERE IT IS STIRRED. Every body that swims hard
+     leaves cold sparks off its nose, its fins and its tail, and that is how you
+     see at night: your own strokes, and somebody else's, coming. */
+  let glowT = 0;
+  function burn(dt) {
+    const k = (night() - 0.45) / 0.55; if (!M || k <= 0 || (glowT -= dt) > 0) return; glowT = PHONE ? 0.07 : 0.045;
+    for (let i = 0; i < hunters.length; i++) {
+      const o = hunters[i]; if (o.dead || !o.swim || !o.group || o.group.visible === false) continue;
+      const v = speedOf(o), d = lens(o.pos.x, o.pos.z); if (v < 2.2 || d > 58) continue;
+      const L = o.swim.len * o.group.scale.x, hx = cos(o.heading), hz = sin(o.heading), n = o.ridden ? 3 : d < 30 ? 2 : 1;
+      if (seaY(o.pos.x, o.pos.z) - o.pos.y < -0.2) continue;
+      for (let q = 0; q < n; q++) {
+        const w = R(), f = w < 0.5 ? -0.42 - R() * 0.08 : w < 0.8 ? 0.12 : 0.46, s = f > 0.4 ? (R() - 0.5) * 0.08 : f > 0 ? (R() < 0.5 ? -1 : 1) * 0.17 : (R() - 0.5) * 0.10, b = (0.35 + 0.65 * R()) * k * clamp(v / 7, 0.35, 1);
+        M.put(o.pos.x + (hx * f - hz * s) * L, o.pos.y + (R() - 0.5) * (f < 0 ? 0.24 : 0.06) * L, o.pos.z + (hz * f + hx * s) * L, hx * v * 0.10 + (R() - 0.5) * 0.7, (R() - 0.5) * 0.7, hz * v * 0.10 + (R() - 0.5) * 0.7, 0.8 + R() * 1.5, 0.05 + 0.05 * R() + 0.012 * L, 0.18 * b, 0.85 * b, 0.95 * b, 0.95, GLOW);
+      }
+    }
+  }
+  const GLOW = { glow: 1, drag: 1.5, fall: 0, grow: 0.7 };
+
   // ============================================================
   //  ONE RUN'S WORTH OF THEM
   // ============================================================
@@ -670,7 +691,7 @@
     if (!buildRock()) return;
     if (match !== S.match) begin();
     dt = !dt || dt > 0.5 ? 0.05 : min(dt, 0.1);
-    listHunters(dt); colony(dt); feel(dt);
+    listHunters(dt); colony(dt); feel(dt); burn(dt);
     for (let i = RAYS.list.length - 1; i >= 0; i--) if (RAYS.list[i].dead || RAYS.list[i]._despawned) RAYS.list.splice(i, 1);
     if (RAYS.list.length < RAYS.n && (RAYS.addT -= dt) <= 0) { RAYS.addT = 14 + R() * 12; if (sandAnywhere(_w) && lens(_w.x, _w.z) > 45) newRay(_w.x, _w.z); }
     // you grew out of the last body: the spines come with you. One that is gone takes its own with it

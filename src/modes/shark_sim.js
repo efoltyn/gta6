@@ -1731,6 +1731,7 @@
       if (sim.on || sim.needsTeardown) teardown();
       const m = CBZ.modes.survival;
       if (m && m.reset) m.reset(game);
+      if (CBZ.dayPhase) CBZ.dayPhase(0.10);        // every life starts on a morning with the whole day in front of it
     },
     /* The capability declaration systems/modecaps.js reads off this
        descriptor: same island verbs as survival, every funnel routed to

@@ -8,6 +8,7 @@
               small bright fish hanging over every head. They live in it: come
               near and each cloud pours down into the branches and is gone, and
               comes out again by ones when the water has been quiet a while.
+              By night nearly all of them are asleep in the branches.
      KELP     two forests, holdfast to surface. A shark that is not bleeding
               can lose a hunting pod in there: the orcas cannot see through it.
      GRASS    low meadows in the shallows.
@@ -127,7 +128,7 @@
   const _m = new THREE.Matrix4(), _q = new THREE.Quaternion(), _e = new THREE.Euler(0, 0, 0, "YZX"), _v = new THREE.Vector3(), _s = new THREE.Vector3(), _c = new THREE.Color();
   function seat(f, h, fresh) { f.h = h; f.t = Math.random() * TAU; f.r = (0.25 + Math.random() * 0.75) * h.r; f.u = Math.random() * 1.15; f.w = (0.5 + Math.random() * 0.9) * (Math.random() < 0.5 ? -1 : 1); f.in = h.quiet < 3 ? 1 : 0; f.nerve = Math.random(); f.x = h.x; f.y = h.y - 0.3; f.z = h.z; f.sz = 0.075 + Math.random() * 0.07; f.fresh = fresh; h.n++; }
   function clouds(dt, C) {
-    const T = U.value, fish = F.fish, L = CBZ.sharkLife ? CBZ.sharkLife.hunters : [];
+    const T = U.value, dark = (CBZ.nightAmount || 0) > 0.6, fish = F.fish, L = CBZ.sharkLife ? CBZ.sharkLife.hunters : [];
     if ((F.scanT -= dt) <= 0) {                                                  // the heads near the eye have their fish; one left behind gives its own up
       F.scanT = 0.5; const near = F.heads.filter((h) => { h.d = hyp(h.x - C.x, h.y - C.y, h.z - C.z); return h.d < 34; }).sort((a, b) => a.d - b.d).slice(0, PHONE ? 7 : 14), per = Math.floor(F.N / max(1, PHONE ? 7 : 14));
       for (let i = fish.length - 1; i >= 0; i--) if (near.indexOf(fish[i].h) < 0) { fish[i].h.n--; fish.splice(i, 1); }
@@ -138,7 +139,7 @@
     for (const h of F.near || []) h.quiet += dt;
     const im = F.fm; let n = 0;
     for (let i = 0; i < fish.length; i++) {
-      const f = fish[i], h = f.h, hid = h.quiet < 2.6 + f.nerve * 5; f.t += dt * f.w * (hid ? 0.4 : 1);
+      const f = fish[i], h = f.h, hid = h.quiet < 2.6 + f.nerve * 5 || (dark && f.nerve > 0.12); f.t += dt * f.w * (hid ? 0.4 : 1);
       f.in += ((hid ? 1 : 0) - f.in) * ez(hid ? 9 + 5 * f.nerve : 1.1, dt);
       const k = 1 - f.in, r = f.r * (0.25 + 0.75 * k), bob = 0.12 * sin(T * 1.1 + f.nerve * 9), tx = h.x + cos(f.t) * r, ty = h.y - 0.75 * f.in + (f.u + bob) * k, tz = h.z + sin(f.t) * r, e = ez(hid ? 14 : 5, dt), vx = (tx - f.x) * e, vy = (ty - f.y) * e, vz = (tz - f.z) * e;
       f.x += vx; f.y += vy; f.z += vz; const l = hyp(vx, vz); if (l > 0.0008) { const a = Math.atan2(-vz, vx); let d = a - (f.a || 0); while (d > Math.PI) d -= TAU; while (d < -Math.PI) d += TAU; f.a = (f.a || 0) + d * ez(8, dt); f.p = clamp(Math.atan2(vy, l), -1, 1); }
@@ -155,6 +156,17 @@
       const x = dx + cos(S.heading) * L * k, z = dz + sin(S.heading) * L * k, u = x * W.ux + z * W.uz, n = x * W.nx + z * W.nz, y = S.pos.y - W.y; if (Math.abs(u) > 9.6 || y > 3.3 || y < -3) continue;
       const w = 2.9 * (1 - 0.35 * Math.abs(u) / 9.6) + 0.3; if (Math.abs(n) >= w) continue;
       const out = (n >= 0 ? w - n : -w - n), k2 = clamp(out, -0.5, 0.5); S.pos.x += W.nx * k2; S.pos.z += W.nz * k2; if (P && P.pos) { P.pos.x = S.pos.x; P.pos.z = S.pos.z; } if (S._waterMove) { S._waterMove.x = S.pos.x; S._waterMove.z = S.pos.z; }
+    }
+  }
+  // and a rock is the rock you see, not a circle round it (world/sea_scene.js S.skins): nose and shoulders come off its real side
+  function rockSolid(S) {
+    const Q = CBZ.sharkSeaScene, L = S.swim ? S.swim.len * S.group.scale.x : 2.8, P = CBZ.player; if (!Q || !Q.skins || !Q.skinR) return;
+    for (const r of Q.skins) {
+      if (hyp(S.pos.x - r.x, S.pos.z - r.z) > r.r + L) continue;
+      for (let e = 0; e < 2; e++) {
+        const f = e ? 0.12 : 0.46, w = L * (e ? 0.10 : 0.03) + 0.05, x = S.pos.x + cos(S.heading) * L * f - r.x, z = S.pos.z + sin(S.heading) * L * f - r.z, d = hyp(x, z) || 1, want = Q.skinR(r, S.pos.y, x, z); if (!want || d >= want + w) continue;
+        const k = min(want + w - d, 0.45); S.pos.x += x / d * k; S.pos.z += z / d * k; if (P && P.pos) { P.pos.x = S.pos.x; P.pos.z = S.pos.z; } if (S._waterMove) { S._waterMove.x = S.pos.x; S._waterMove.z = S.pos.z; }
+      }
     }
   }
   /* LOST IN THE KELP. The pod hunts by eye at the end of it: a shark well inside
@@ -176,7 +188,7 @@
     const A = arena(); if (A && F.root.parent !== A.root) A.root.add(F.root); F.root.visible = true;
     if (g.state === "paused") return; dt = !dt || dt > 0.5 ? 0.05 : min(dt, 0.1); U.value += dt;
     const c = CBZ.camera && CBZ.camera.position; if (c) clouds(dt, c);
-    if (Q.shark && !Q.shark.dead && g.state === "playing") { wreckSolid(Q.shark); cover(Q.shark, dt); }
+    if (Q.shark && !Q.shark.dead && g.state === "playing") { wreckSolid(Q.shark); rockSolid(Q.shark); cover(Q.shark, dt); }
   });
   CBZ.sharkFloor = { zoneAt: zoneAt, ZONES: ZONES, read: function () { return F ? { heads: F.heads.length, fish: F.fish.length, shown: F.fm.count, hidden: hidT > 1.4, wreck: [F.wreck.x, F.wreck.y, F.wreck.z].map((v) => +v.toFixed(1)) } : null; }, get F() { return F; } };
 })();
