@@ -79,7 +79,7 @@
     if (m.st === "yield") { loop("aYield", m); S0.noArm = true; return S0; }
     if (m.st === "led") { if (sp > 0.1) go("aLed", m, sp); else still("aLed", 0); S0.noArm = true; return S0; }
     if (m.st === "held") { loop("aSpent", m); S0.noArm = true; return S0; }
-    if (a && (B.phase !== "after" || BUILT[a.id])) { still(a.id, Math.min(1, a.t / a.T)); S0.rt = 1 / a.T; S0.bare = !!BUILT[a.id]; return S0; }
+    if (a && (B.phase !== "after" || BUILT[a.id])) { still(a.id, Math.min(1, a.t / a.T)); S0.rt = 1 / a.T; S0.bare = !!BUILT[a.id]; S0.noArm = !!(a.x && a.x.stone); return S0; }
     if (m.lad && m.hi >= 0) { still("aClimb", frac(m.way / 0.6)); S0.rt = sp / 0.6; S0.noArm = true; return S0; }
     if (m.st === "haul" && m.haul) {
       S0.noArm = true; if (m.haul === B.siege.ram) { if (m.glue) { const id = B.siege.logRight(m) ? "aRamR" : "aRamL"; still(id, frac(m.way / strideOf(id))); return S0; } }
@@ -144,7 +144,7 @@
         const P = pools[l.k]; if (!P) continue; _e.set((PI / 2 - 0.03) * (0.4 + 0.6 * fall), l.yaw, 0); _q.setFromEuler(_e); _p.set(l.x, y0 + 0.9 * (1 - fall) + 0.035, l.z); P.put(_p, _q, null, l.broke ? 0.55 : 1);
       }
     }
-    for (const p of B.shots) { if (p.st === "gone") continue; if (p.stone) { const a = p.st === "air" ? acc : 0; _e.set(p.x * 5, p.t * (p.st === "air" ? 7 : 0) + p.z, 0); _q.setFromEuler(_e); _p.set(p.x + p.vx * a, p.y + p.vy * a + (a ? 0 : 0.10), p.z + p.vz * a); pools.stone.put(_p, _q); continue; } if (p.st === "air") { _v.set(p.vx, p.vy, p.vz).normalize(); _p.set(p.x + p.vx * acc, p.y + p.vy * acc, p.z + p.vz * acc); shaft(_p, _v, 0); } else { _v.set(p.vx, p.vy * 0.8 - 2, p.vz).normalize(); _p.set(p.x, p.y, p.z); shaft(_p, _v, 0.16); } }
+    for (const p of B.shots) { if (p.st === "gone") continue; if (p.stone) { const a = p.st === "air" ? acc : 0; _e.set(p.x * 5, p.t * (p.st === "air" ? 7 : 0) + p.z, 0); _q.setFromEuler(_e); _p.set(p.x + p.vx * a, p.y + p.vy * a + (a ? 0 : 0.10), p.z + p.vz * a); pools.stone.put(_p, _q, null, p.light ? 0.5 : 1); continue; } if (p.st === "air") { _v.set(p.vx, p.vy, p.vz).normalize(); _p.set(p.x + p.vx * acc, p.y + p.vy * acc, p.z + p.vz * acc); shaft(_p, _v, 0); } else { _v.set(p.vx, p.vy * 0.8 - 2, p.vz).normalize(); _p.set(p.x, p.y, p.z); shaft(_p, _v, 0.16); } }
   }
   // what they brought to the wall: ladders on shoulders, against it, on the ground, and the trunk between its two files
   function gearOfWar() {
@@ -156,6 +156,7 @@
     const s = Math.sin(yaw), c = Math.cos(yaw), at = (px, py, pz) => _p3.set(x + c * px + s * pz, y + py, z - s * px + c * pz);
     if (m.sj && m.shield && !S0.bare && !m.h) { const mar = id === "aMarch" || id === "aMarchS" || id === "aEase" || id === "aEaseS" || id === "aLean"; at(mar ? 0.30 : 0.05, mar ? 0.88 : 1.02 - 0.2 * m.fat, mar ? 0.18 : 0.42); _e.set(0, yaw + (mar ? 0.92 : 0), 0); _qs.setFromEuler(_e); stuckIn(m.sj, _p3, _qs); }
     if (m.act && m.act.id === "aHeave" && m.act.t < m.act.T * 0.55) { const k = m.act.t / m.act.T, u = ease(cl((k - 0.02) / 0.34, 0, 1)), f = ease(cl((k - 0.42) / 0.14, 0, 1)); at(0, 1.10 + 0.86 * u - 0.3 * f, 0.42 - 0.34 * u + 0.3 * f); _q.setFromAxisAngle(_UP, m.i); pools.stone.put(_p3, _q); }
+    else if (m.act && m.act.x && m.act.x.stone && !m.act.done) { const k = m.act.t / m.act.T, u = ease(cl(k / 0.40, 0, 1)), f = ease(cl((k - 0.44) / 0.12, 0, 1)); at(-0.42 + 0.20 * f, 1.0 + 0.55 * u + 0.14 * f, 0.10 - 0.46 * u + 0.76 * f); _q.identity(); pools.stone.put(_p3, _q, null, 0.5); }
     if (m.bear === "standard") {
       // it stands beside him when he needs his hand, and goes with him when he walks
       const hold = id === "aEase" || id === "aMarch" || id === "aMarchS" || id === "aEaseS";
@@ -333,7 +334,8 @@
       else if (a.id !== "aOrder") { if (was2 < at * 0.62 && Y.t >= at * 0.62 && a.id !== "aCast" && CBZ.sfx) CBZ.sfx("whoosh", { volume: 0.5, pitch: a.id === "aCut" ? 0.9 : 1.15 }); if (!Y.hit && Y.t >= at) { Y.hit = true; if (a.id === "aCast") release(); else { const q = B.youBlow(a.id, Y.yaw, cl(1.18 + (Y.pitch + 0.16) * 1.5, 0.35, 1.68), a.id === "aThrust" ? 1.55 : 1.45); if (q) { Y.stop = 0.055; shake(0.10); } } } }
       if (Y.t >= a.T || a.id !== "aOrder" && Y.buf > 0 && Y.t > a.T * 0.80 && Y.hit) { Y.act = null; m.act = null; Y.take = null; if (Y.throwing) Y.throwing = false; }
     }
-    if (!Y.act || Y.act.id === "aOrder") {
+    if (m.air || m.lad && m.hi < 0.7) Y.buf = 0;          // both hands are on the rungs
+    else if (!Y.act || Y.act.id === "aOrder") {
       if (Y.buf > 0) { Y.buf = 0; Y.combo = (Y.combo + 1) % 3; const cut = Y.guardWas ? false : sprint || Y.combo === 0 || Y.pitch > 0.12; strike(cut ? "aCut" : "aThrust"); }
       else if ((I.pressed("KeyQ") || Y.pressJ) && m.jav > 0) { strike("aCast"); Y.throwing = true; }
       else if (Y.prompt && !Y.act && (I.pressed("KeyE") || Y.pressE)) { if (Y.prompt.k === "leave") { endNow = true; return; } if (Y.prompt.k === "climb") { B.siege.use(m, Y.prompt); Y.prompt = null; Y.yaw = turn(Y.yaw, F.wall.yawIn, 0.9); return; } if (SHOVE[Y.prompt.k]) { Y.take = Y.prompt; Y.act = { id: "siege", pose: SHOVE[Y.prompt.k], T: Y.prompt.k === "stone" ? 1.15 : 0.95 }; Y.t = 0; Y.hit = false; Y.prompt = null; return; } Y.take = Y.prompt; Y.act = { id: "take", T: 0.75 }; Y.t = 0; Y.hit = false; }
@@ -423,7 +425,7 @@
         poseOf(m); if (m.sp > 0.05 && m.st !== "dead") { vx = m.vx; vz = m.vz; x += vx * acc; z += vz * acc; if (m.lad && m.hi >= 0 && !m.ov) y += (m.down ? -m.sp : m.sp) * acc * 0.95; }
       }
       layer.add(x, y, z, yaw, lookOf(m), S0.id, S0.ph, S0.rt, m.tall, 0, 0, gearOf(m, S0.bare, S0.noArm), 0, m.i, 0);
-      if (m.sj || m.bear || m.act && m.act.id === "aHeave") onMan(m, x, y, z, yaw, S0.id);
+      if (m.sj || m.bear || m.act && (m.act.id === "aHeave" || m.act.x && m.act.x.stone)) onMan(m, x, y, z, yaw, S0.id);
     }
     for (const u of B.units) if (u.std) flagAt(u.std.x, (u.std.y != null ? u.std.y : F.h(u.std.x, u.std.z)) + 0.04, u.std.z, u.std.yaw + 0.8, 1.5 * Math.pow(Math.min(1, u.std.t / 0.75), 2), u.s);
     for (const e of B.eles) {

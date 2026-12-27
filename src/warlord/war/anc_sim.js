@@ -251,8 +251,9 @@
     }
     B.loose = loose;
     function castNow(m) {
-      const x = m.act.x; if (!x || m.jav <= 0) return; m.jav--; const f = x.foe, lead = 0.55; if (f && f.big) { f.vx = Math.sin(f.yaw) * f.v; f.vz = Math.cos(f.yaw) * f.v; }
+      const x = m.act.x; if (!x || !x.stone && m.jav <= 0) return; if (!x.stone) m.jav--; const f = x.foe, lead = 0.55; if (f && f.big) { f.vx = Math.sin(f.yaw) * f.v; f.vz = Math.cos(f.yaw) * f.v; }
       const tx = f && alive(f) ? f.x + f.vx * lead : x.tx, tz = f && alive(f) ? f.z + f.vz * lead : x.tz;
+      if (x.stone) { const p = loose(m, tx, tz, 1.15 + (f && f.top ? f.y - H(tx, tz) + 0.25 : 0), 15.5, 1.5, 1.7); if (p) p.stone = p.light = 1; return; }          // what lay at his feet
       loose(m, tx, tz, (f && f.big ? 2.0 : f && f.h ? 1.7 : 1.05) + (f && f.top ? f.y - H(tx, tz) + 0.25 : 0), m.K.horse ? 20 : m.k === "skirm" ? 19 : 17.5, m.h ? 1.5 : 1.15, m.h ? 2.5 : 1.85);
       if (m.k === "legion" && m.jav <= 0) m.w = "sword"; else if (m.jav <= 0 && m.k !== "legion") m.w = m.k === "nomad" || m.k === "skirm" ? "sword" : m.w;
     }
@@ -268,7 +269,7 @@
           if (!p.hitM) for (const m of around(p.x, p.z, 0.62)) {
             if (m.s === p.s && p.t < 0.45 || m.st === "down" || m === p.by) continue;
             const top = m.h ? 2.6 : 1.82, up = p.y - m.y; if (up > top || up < -0.05 || Math.hypot(m.x - p.x, m.z - p.z) > (m.shield ? 0.46 : 0.34)) continue;
-            const v = Math.hypot(p.vx, p.vy, p.vz), res = hurt(m, p.by, p.x - p.vx * 0.2, p.z - p.vz * 0.2, p.stone ? Math.max(up, 1.5) : up, p.stone ? 28 + v * 3 : 40 + v * 2.6, p.stone ? "stone" : "javelin");
+            const v = Math.hypot(p.vx, p.vy, p.vz), res = hurt(m, p.by, p.x - p.vx * 0.2, p.z - p.vz * 0.2, p.stone ? Math.max(up, 1.5) : up, p.light ? 8 + v * 1.7 : p.stone ? 28 + v * 3 : 40 + v * 2.6, p.stone ? "stone" : "javelin");
             if (res === "miss") continue; if (p.stone) { ev("stone", m.x, m.z, res); p.vx *= -0.2; p.vz *= -0.2; p.vy = 0.5; p.hitM = 1; p.by = m; break; }
             if (res === "shield") {                     // it stands in the board, and hangs there
               const a = Math.atan2(p.vx, p.vz) - m.yaw; (m.sj || (m.sj = [])).push({ y: cl(up, 0.5, 1.5) - 0.92, x: R() * 0.44 - 0.22, a: a + bell() * 0.5, e: Math.atan2(p.vy, Math.hypot(p.vx, p.vz)) }); p.st = "gone"; ev("thud", m.x, m.z); if (m.sj.length >= (m === B.you ? 4 : 3) && !m.h) dropShield(m);          // that is what the javelins were for: nobody can hold it up now

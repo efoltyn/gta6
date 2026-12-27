@@ -108,7 +108,7 @@
 
   // ============================================================ the siege
   SI.create = function (B, P, D, api) {
-    const { men, units, R, rr, around, act, ev, flee, loose, fights, alive, yieldTo, slot, turn, wrap } = api;
+    const { men, units, R, rr, around, act, ev, loose, fights, alive, yieldTo, slot, turn } = api;
     const A = 1 - D, GO = { advance: 1, charge: 1, flank: 1 }, G = { x: 0, z: 0, max: 1, face: 0, look: 0 }, AT = { x: 0, y: 0, z: 0 };
     const gate = { hp: 100, open: false, t: 0, jolt: 0, bar: 0, how: "" };
     const SG = { P, D, A, ladders: [], ram: null, gate, over: 0, wall0: 0 };
@@ -311,6 +311,8 @@
       const dx = gx - u.x, dz = gz - u.z, d = Math.hypot(dx, dz), slack = cl(1.55 - u.lag * 0.62, 0.06, 1); u.yaw = turn(u.yaw, gy, 0.5 * dt); u.v = sp && d > 0.3 ? sp * slack : 0; if (u.v) { const s = Math.min(d, u.v * dt); u.x += dx / d * s; u.z += dz / d * s; }
       u.ord += ((u.run ? 0.6 : 0.92) - u.ord) * dt * 0.4; u.roof = b > -25 && !u.run && !K.loose;          // boards up over their heads: what comes now comes from above
       for (const m of u.men) if (m.st === "form" && m.jav > 0 && !m.act && m.cool <= 0 && !m.foe) { const t = mark(m); m.cool = t ? rr(2.4, 4.6) * (K.loose ? 0.8 : 1.6) : 0.8; if (t) { act(m, "aCast", { foe: t }); if (R() < 0.6) t.warnAt = B.t + 0.5; } }
+      // no javelins left: there are stones enough lying about, the watch sees to that. It keeps the heads down up there
+      if (go && b > -20 && !P.open) for (const m of u.men) if (m.st === "form" && m.jav <= 0 && !m.bear && !m.act && m.w !== "pike" && (m.cool -= dt * 0.5) <= 0 && !m.foe) { const t = mark(m); m.cool = rr(1.6, 3.6); if (t) { act(m, "aCast", { foe: t, stone: 1 }); if (R() < 0.45) t.warnAt = B.t + 0.55; } }
       // the gate is open: in, whoever stands nearest first
       if (go && P.open) { u.rel = (u.rel || 0) - dt; if (u.rel <= 0) { u.rel = 0.16; let q = null, bd = 1e9; for (const m of u.men) if (m.st === "form" && (m.jav <= 0 || !K.loose || B.t % 3 < 0.2)) { const e = Math.hypot(m.x - P.gx, m.z - P.zOf(-4)); if (e < bd) { bd = e; q = m; } } if (q) { q.st = "siege"; if (q.w === "pike" || q.w === "javelin" && !K.loose) q.w = "sword"; if (q.bear === "horn") q.bear = null; } } }
       else if (!go) for (const m of u.men) if (m.st === "siege" && zone(m) === 0) m.st = "form";
@@ -337,7 +339,7 @@
     }
     // stones, and what else he has, at those below
     function throwDown(m) {
-      let best = null, bs = 1e9; const y = P.b(m.z); void y;
+      let best = null, bs = 1e9;
       if (m.stones > 0) for (const q of around(m.x, P.zOf(-3.2), 3.6)) if (q.s === A && !q.top && fights(q) && P.b(q.z) < -P.half && !(q.lad && q.hi > 0.6)) { const s = Math.abs(q.x - m.x) + (q.haul ? -1.4 : 0) + (q.lad ? -1.0 : 0) + (q.roof ? 0.8 : 0) + R(); if (s < bs) { bs = s; best = q; } }
       if (best) { m.stones--; act(m, "aHeave", { foe: best, tx: best.x, tz: best.z }); if (best.shield && R() < 0.5) best.warnAt = B.t + 0.35; return rr(3.0, 5.2); }
       if (m.jav <= 0) return 0.7; let bd = 25; for (let i = 0; i < 9; i++) { const q = men[(R() * men.length) | 0]; if (q.s === A && fights(q) && !q.top && P.b(q.z) < 0) { const d = Math.hypot(q.x - m.x, q.z - m.z); if (d < bd && d > 3) { bd = d; best = q; } } }
@@ -407,7 +409,6 @@
       gate.t += dt; gate.jolt = Math.max(0, gate.jolt - dt * 2.6); for (const L of SG.ladders) L.def = 0; for (const m of men) { if (m.task && (!fights(m) || !m.top)) m.task = null; if (m.task) m.task.def++; m.roof = m.st === "form" && m.shield && m.u && m.u.roof && !m.act ? 1 : 0; }
       for (const L of SG.ladders) stepLadder(L, dt); stepRam(dt); SG.sh = (SG.sh || 2) - dt; if (SG.sh <= 0 && B.phase === "fight") { SG.sh = 1.4; shift(); }
     };
-    void wrap; void flee;
     return SG;
   };
   if (typeof module !== "undefined" && module.exports) module.exports = SI;
