@@ -216,7 +216,7 @@ for (const [who, c] of BODIES.slice(0, 2)) for (const sleeve of [false, true]) {
     if (F.wristOf(sd, We, Ee, hq, null, L).viol > 0.02) continue;
     F.vm.add(hand); hand.position.copy(We); hand.quaternion.copy(hq); hand.scale.setScalar(k); arm.visible = hand.visible = true;
     F.vm.position.set(0, 0, 0); F.vm.quaternion.identity();
-    H.poseArm(arm, We, Ee, Se, hq, k, false);
+    H.wearBody(hand); H.poseArm(arm, We, Ee, Se, hq, k);
     judge(`first person, ${kind}, every bend`, `${who} ${s} hand ${k} ext ${(ext * DEG).toFixed(0)} dev ${(dev * DEG).toFixed(0)}`, lensSeam(s, hand), sleeve ? MAY.sleeve : MAY.bent);
   }
 }
