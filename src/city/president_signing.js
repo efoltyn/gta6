@@ -22,9 +22,7 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presSign) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, WW = function () { return CBZ.presWing || null; }, P = function () { return CBZ.player; };
-  const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, me = function () { const S = PG.state(); return S ? S.c[PG.me()] : null; };
-  const rnd = Math.random, LIGHT = !!CBZ.touchMode, smooth = function (k) { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
+  const { PG, PO, WW, P, hour, rnd, LIGHT, smooth, print } = CC.kit;
   // you, as a body the hands can be asked of
   const mine = function () { const c = CBZ.playerChar; return c && c.group ? { pos: P().pos, char: c, group: c.group } : null; };
 
@@ -93,7 +91,7 @@
   function begin(f) { if (C || !WW() || !WW().rooms() || !CC.quiet()) return false; MEM.last = CBZ.now || 0; C = { f: f, law: lawOf(f), st: "in", men: [], lens: [], flash: 0 }; C.task = CC.run(scene, { name: "signing", keep: function () { return CC.quiet(); }, off: over }); return true; }
   const spot = function (L, face) { for (const q of L) { const a = WW().onDesk(q[0], 0, q[1]), y = WW().rooms().y; if (a && PO().standableAt(a.x, a.z, y, 0.3) && !C.lens.concat(C.men).some(function (A) { return A.spot && CC.hyp(A.spot, a) < 0.8; })) return { x: a.x, y: y, z: a.z, face: face || 0 }; } return null; };
   function* scene() {
-    const c = C, R = WW().rooms(), desk = WW().onDesk(0, 0, 0), look = function (q) { return Math.atan2(desk.x - q.x, desk.z - q.z); }, key = c.f.m.id + ":" + (PG.key || "");
+    const c = C, desk = WW().onDesk(0, 0, 0), look = function (q) { return Math.atan2(desk.x - q.x, desk.z - q.z); }, key = c.f.m.id + ":" + (PG.key || "");
     for (let i = 0; i < (LIGHT ? 1 : 2); i++) { const A = CC.hire({ key: "lens:" + i + ":" + (PG.key || ""), title: "Photographer", job: "photographer", archetype: "worker", wealth: 0.35 }); A.spot = spot(i ? [[0.95, -2.05], [1.35, -1.75], [0.5, -2.4]] : [[-0.80, -2.05], [-1.3, -1.8], [-0.4, -2.4]]); if (A.spot) { A.spot.face = look(A.spot); c.lens.push(A); } }
     for (let i = 0; i < (LIGHT ? 1 : 2); i++) { const A = CC.hire({ key: "law:" + i + ":" + key, title: i ? "Representative" : "Senator", job: "politician", archetype: "professional", wealth: 0.85 }); A.spot = spot(i ? [[-1.52, 0.42], [-1.58, 0.12], [-1.50, -0.35]] : [[1.52, 0.36], [1.58, 0.08], [1.50, -0.35]]); if (A.spot) { A.spot.face = look(A.spot); c.men.push(A); } }
     const all = c.men.concat(c.lens), S1 = c.men[0]; if (!S1) return; all.forEach(function (A, i) { walkIn(A, i, c); });
@@ -110,7 +108,7 @@
   function votes(f) { const m = /(\d+) to (\d+)/.exec(((f.m.memo || {}).body || [])[0] || ""); return m ? +m[1] : 0; }
   function walkIn(A, i, c) {
     const R = WW().rooms(); CC.run(function* () {
-      yield i * 0.9; let n = 0; const O2 = R.door.out2; while (!CC.come(A, [{ x: O2.x + (i % 2) * 0.8, y: R.y, z: O2.z + 0.7 * (i >> 1) }, { x: R.outer.x, y: R.y, z: R.outer.z + i * 0.7 - 1 }, { x: R.lobby.x, y: R.lobby.y, z: R.lobby.z + i * 0.7 - 1 }, R.out].filter(Boolean)) && n++ < 40) yield 0.7; if (!CC.live(A)) return;
+      yield i * 0.9; const O2 = R.door.out2; if (!(yield* CC.comeS(A, [{ x: O2.x + (i % 2) * 0.8, y: R.y, z: O2.z + 0.7 * (i >> 1) }, { x: R.outer.x, y: R.y, z: R.outer.z + i * 0.7 - 1 }, { x: R.lobby.x, y: R.lobby.y, z: R.lobby.z + i * 0.7 - 1 }, R.out]))) return;
       const lens = c.lens.indexOf(A) >= 0; if (lens) CC.carry(A.p, "camera"); if (yield* CC.walkS(A, A.spot)) { A.in = true; if (!lens) { CC.pulse(A, "presLapels", 0.9); } } else A.in = CC.live(A);
       while (lens && C === c && CC.fit(A)) {
         CC.turn(A, P().pos); const hot = c.flash > 0 || c.st === "read"; if (c.st === "in" || (!hot && rnd() < 0.45)) { CC.carry(A.p, "camera"); yield 1.0 + rnd() * 1.8; continue; }
@@ -120,13 +118,13 @@
   }
   const other = function (c, A) { return c.men.find(function (B) { return B !== A && CC.fit(B); }) || null; };
   function* signed(c, S1) {
-    c.st = "signed"; c.flash = 4; yield [function () { return !c.f.ink; }, 4]; for (const A of c.men) if (CC.fit(A)) { CC.pose(A, "presClap"); smile(A); } yield 2.6; for (const A of c.men) if (CC.fit(A)) CC.pose(A, null);
+    c.st = "signed"; c.flash = 4; yield [function () { return !c.f.ink; }, 4]; for (const A of c.men) if (CC.fit(A)) { CC.pose(A, "presClap"); CC.mood(A, "smile"); } yield 2.6; for (const A of c.men) if (CC.fit(A)) CC.pose(A, null);
     yield [function () { return !CC.busy(); }, 8]; if (!CC.fit(S1) || !CC.here()) return;
     // he wants the pen, and comes round for it
     const p = P().pos, R = WW().rooms(), k = around(p, 0.92, R.y); if (k) yield* CC.walkS(S1, k); if (!CC.fit(S1)) return; CC.turn(S1, p); yield 0.4;
     const r = yield* CC.askS(S1.name, "Could I keep the pen, sir?", [{ id: "give", dir: "left", label: "Give it" }, { id: "keep", dir: "right", label: "It's my pen" }], S1.p, function () { return CC.here() && CC.fit(S1); }, 30); if (!CC.fit(S1)) return;
-    if (r === "give" && CC.near(S1.p.pos, 1.7)) { let ok = 0; handPen(S1, function () { ok = 1; }); yield [function () { return ok; }, 4]; if (!CC.fit(S1)) return; CC.pulse(S1, "presLapels", 0.7); CC.say(S1, CC.vary("pen", ["That goes on my wall, sir.", "My mother will want this in her window."])); yield 2; S1.given = true; } else if (r === "keep") { CC.say(S1, "Of course, sir."); yield 1.4; }
-    if (CC.near(S1.p.pos, 1.7)) { let ok = 0; CC.shake(S1.p, P(), { end: function () { ok = 1; } }); c.flash = 2; yield [function () { return ok; }, 4]; } if (CC.fit(S1)) CC.say(S1, "Thank you, Mr. President."); yield 1.4;
+    if (r === "give" && CC.near(S1.p.pos, 1.7)) { yield* CC.byHand(function (end) { handPen(S1, end); }); if (!CC.fit(S1)) return; CC.pulse(S1, "presLapels", 0.7); CC.say(S1, CC.vary("pen", ["That goes on my wall, sir.", "My mother will want this in her window."])); yield 2; } else if (r === "keep") { CC.say(S1, "Of course, sir."); yield 1.4; }
+    if (CC.near(S1.p.pos, 1.7)) { c.flash = 2; yield* CC.byHand(function (end) { CC.shake(S1.p, P(), { end: end }); }); } if (CC.fit(S1)) CC.say(S1, "Thank you, Mr. President."); yield 1.4;
   }
   function around(p, r, y) { const O = PO(); let best = null, bd = 9; for (let i = 0; i < 16; i++) { const a = i * 0.3927, q = { x: p.x + Math.cos(a) * r, y: y, z: p.z + Math.sin(a) * r }; if (!O.standableAt(q.x, q.z, y, 0.24)) continue; const d = C && C.men[0] && C.men[0].p ? CC.hyp(q, C.men[0].p.pos) : 0; if (d < bd) { bd = d; best = q; } } return best; }
   // from your fingers to his: the pen is held by both a moment
@@ -137,15 +135,14 @@
     CC.touch(A.p, { arm: "r", into: 0.80, hold: 0.55, out: 0.45, grip: "card", n: { x: -G.z, y: 0.5, z: G.x }, f: G, at: function (out, R) { const u = Math.max(0, R.t - R.into - 0.12) / 0.43; out.lerpVectors(mv, fin, smooth(u)); if (R.hit && u > 0) m.position.copy(out); }, end: function () { CC.free(m); done(); } });
   }
   function* vetoed(c, S1) {
-    c.st = "vetoed"; c.flash = 5; const B = other(c, S1), d = votes(c.f); yield 1.3; if (!CC.fit(S1)) return; for (const A of c.men) if (CC.fit(A)) { grim(A); CC.turn(A, P().pos); }
+    c.st = "vetoed"; c.flash = 5; const B = other(c, S1), d = votes(c.f); yield 1.3; if (!CC.fit(S1)) return; for (const A of c.men) if (CC.fit(A)) { CC.mood(A, "angry", 7); CC.turn(A, P().pos); }
     CC.say(S1, S1.name.length % 2 ? "You let me walk in here for that?" : "In front of the cameras. That's how you do it."); yield 2.6; if (B) { CC.pose(B, "foldarms"); CC.say(B, d >= 66 ? "We have the votes to do it without you, sir." : "People will remember who stood where today, sir."); yield 2.6; if (CC.fit(B)) CC.pose(B, null); } c.flash = 3; yield 0.5;
   }
-  const smile = function (A) { try { if (CBZ.faceMood) CBZ.faceMood(A.p.char, "smile", 1, 6000); } catch (e) {} }, grim = function (A) { try { if (CBZ.faceMood) CBZ.faceMood(A.p.char, "angry", 1, 7000); } catch (e) {} };
   // they go; what the papers have is what the room saw
   function over(why) {
     const c = C; if (!c) return; C = null; let i = 0; const vet = c.st === "vetoed";
     for (const A of c.men.concat(c.lens)) { if (!CC.live(A)) continue; const X = A; if (why) X.pace = 2.7; else if (vet) X.pace = 1.9; CC.run(function* () { yield (i++) * 0.7; if (CC.live(X)) { if (CC.holding(X.p)) CC.carry(X.p, "camera"); CC.go(X, "signing"); } }, { name: "signing out" }); }
-    if (c.st !== "signed" && !vet) return; const T = String((me() || {}).capital || "Washington").toUpperCase(); if (PG.news) PG.news(c.st === "signed" ? "President signs the " + c.law + " with the cameras in the room" : "President vetoes the " + c.law + " with its authors standing there", { cat: T });
+    if (c.st !== "signed" && !vet) return; print(vet ? "President vetoes the " + c.law + " with its authors standing there" : "President signs the " + c.law + " with the cameras in the room");
     // the ones with the cameras like being let in; the ones who write remember it either way
     const L = CBZ.presPresser && CBZ.presPresser.MEM.corps; if (L) for (const A of L) A.like = Math.max(0, Math.min(1, A.like + (vet ? 0.02 : 0.05))); const W = WW().staff().comms; if (W) W.faith = Math.max(0, Math.min(1, W.faith + (vet ? -0.04 : 0.05)));
   }

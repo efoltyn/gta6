@@ -2492,7 +2492,7 @@
     else { const w = p._guestWas; p._presGuest = false; if (w) { p.armed = w.armed; p.weapon = w.weapon; p._govPass = w.pass; p._iOnly = w.iOnly; p._navOk = w.nav; p.npcWanted = Math.max(p.npcWanted | 0, w.wanted | 0); p.npcHeat = Math.max(p.npcHeat || 0, w.heat || 0); p._guestWas = null; } }
   }
   function startGuest(v) {
-    const T = MT(), who = T.faceOf(v), rec = ROOM.rec;
+    const T = MT(), who = T.faceOf(v);
     if (!who) { endVisit(v, "gone"); return; }
     const house = who.from === "house" && !v.sub, gate = who.from === "gate";
     let p = v.sub || gate ? null : whole(T.bodyOf(who)), lent = null, posted = false, car = null;
