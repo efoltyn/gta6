@@ -425,14 +425,15 @@
   /* WHOEVER'S TILL IT IS, EMPTYING IT FOR YOU: on the counter, by his own
      hands (city/tillwork.js), for as long as a gun is on him. Out of anybody's
      sight, or with no body to do it, it is only the arithmetic.
-     o: max dollars, open() as the drawer springs, done(dollars, cut) */
+     o: max dollars, done(dollars, cut) */
   function handOver(p, rec, o) {
     o = o || {};
     if (!p || !rec || !(rec.left() > 0)) return false;
+    if (rec.job) return true;                               // (hands are in it already)
     const k = K(p), W = CBZ.tillWork, Pl = P();
     let seen = now();
     const J = W && W.hand && workable(p) && d2(p, rec.x, rec.z) < 36 && d2(p, Pl.pos.x, Pl.pos.z) < 60 * 60 ? W.hand(p, rec, {
-      fear: k.fear, max: o.max, open: o.open,
+      fear: k.fear, max: o.max,
       broken: function () {
         const t = now(), away = d2(p, Pl.pos.x, Pl.pos.z);
         if (p.rage || (p.hp || 0) < k.hp - 0.5) return "hurt";
@@ -450,7 +451,7 @@
     }) : null;
     if (J) { p._keepBusy = true; k.hp = p.hp || k.hp; return true; }
     const n = rec.take(Math.min(rec.left(), o.max > 0 ? o.max : 1e9), 1) | 0;
-    if (o.open) o.open(); else if (CBZ.cityRegisters) CBZ.cityRegisters.pop(rec);
+    if (CBZ.cityRegisters) CBZ.cityRegisters.pop(rec);
     if (n > 0) { if (rec.lot && CBZ.cityTakeToHands) CBZ.cityTakeToHands(rec.lot, n); else if (CBZ.city && CBZ.city.addCash) CBZ.city.addCash(n); }
     if (o.done) o.done(n, null);
     return true;

@@ -3771,6 +3771,7 @@
     if (sf._breachReg && CBZ.unregisterBreachTarget) { try { CBZ.unregisterBreachTarget(sf._breachReg); } catch (e) {} }
     sf._breachReg = null;
     if (sf.job && !sf.job.done) sf.job.stop("stopped");
+    if (CBZ.boltwork) CBZ.boltwork.empty(sf);
     if (sf.col && CBZ.colliders) {
       if (CBZ.colliderRemove) CBZ.colliderRemove(sf.col);
       else { const k = CBZ.colliders.indexOf(sf.col); if (k >= 0) { CBZ.colliders.splice(k, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); } }
@@ -4042,7 +4043,7 @@
     if (TL && TL.declare && TL.holds && TL.take && TL.points && TL.points(lot).indexOf("safe") >= 0) {
       TL.declare(sf, { name: nm, kind: "safe", point: "safe",
         amount: function () { return TL.holds(lot, { point: "safe" }).amount || 0; },
-        drain: function (n) { TL.take(lot, { point: "safe", max: n, by: "player" }); } });
+        drain: function (n) { TL.take(lot, { point: "safe", max: n, by: "player", hit: sf.how !== "owner" && sf._crimeT == null }); } });      // (the first handful is the robbery the shop remembers)
     }
     if (st.wasOpen && paceNow() - st.openT < 1) {
       sf.open = true; sf.openT = st.openT; sf.hp = 0; sf.how = "hand"; sf.breached = !!st.breached;

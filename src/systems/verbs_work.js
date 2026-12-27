@@ -258,7 +258,7 @@
       const hp = p.hp; if (hp < J.hp - 2) return "hurt"; J.hp = hp;
       return null;
     }
-    if (!a || a.dead || a.ko > 0 || a.inCar || a.restraint || a._npcAttached || a._dormant || a._phys) return "down";
+    if (!a || a.dead || a.ko > 0 || a.inCar || a.restraint || a._npcAttached || a._dormant || (CBZ.body && CBZ.body.floored(a))) return "down";
     const hp = a.hp; if (hp < J.hp - 2) return "hurt"; J.hp = hp;
     if (!J.spec.calm && (a.rage || a.state === "fight" || a.state === "flee")) return "stopped";
     return null;

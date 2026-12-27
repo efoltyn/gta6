@@ -87,5 +87,30 @@ for (const [what, of] of [["till", 0], ["window", 9400], ["window", 24800], ["wi
   P.pos.set(x + 0.3, 0, 0.4); armed = true; const was = sum(src);
   assert.ok(C.cityKeeper.emptyDrawer(man, src)); assert.equal(left(src), 0); assert.equal(sum(src), was);
 }
+// asked twice while he is at it: one job, one take, and nothing by arithmetic behind his back
+{
+  x += 20; clean(); C.verbs.works.length = 0;
+  const src = C.cityBankDrawerDeclare(null, 0, x, 0.85, 9000); src.y = 0; src.drawerPos = { x, y: 0.70, z: 1.96, outX: 0, outZ: 1 };
+  const man = clerk(x, 2.42, { _venueStaff: "bank", job: "bank teller" }), rec = C.cityRegisters.forBankDrawer(src);
+  C.body.phys(man);                                                // (somebody once had him by the collar: that is over, and his hands are as good as anybody's)
+  P.pos.set(x + 0.3, 0, 0.4); armed = true; const all = left(src);
+  assert.ok(C.cityKeeper.handOver(man, rec)); run(src, () => !!rec.job, "asked twice"); const J = rec.job, had = left(src);
+  assert.ok(C.cityKeeper.handOver(man, rec)); assert.equal(rec.job, J, "the same job"); assert.equal(left(src), had); assert.equal(C.cityRegisters.grab(rec), false, "and not your hands beside his");
+  run(src, () => idle() && !left(src), "asked twice"); assert.equal(heaps().reduce((n, b) => n + b.amount, 0), all);
+}
+// on the Isles there are no shop lots: the drawer that was asked for stays while he empties it, and goes when you have
+{
+  x += 20; clean(); C.verbs.works.length = 0; g.mode = "archipelago";
+  assert.ok(C.economyMode(g.mode));
+  const src = C.cityBankDrawerDeclare(null, 0, x, 0.85, 5200); src.y = 0; src.drawerPos = { x, y: 0.70, z: 1.96, outX: 0, outZ: 1 };
+  const man = clerk(x, 2.42, { _venueStaff: "bank", job: "bank teller" }), rec = C.cityRegisters.forBankDrawer(src), all = left(src), sites = C.updaters.filter(u => u.order === 38.55);
+  assert.equal(sites.length, 1);
+  P.pos.set(x + 0.3, 0, 0.4); armed = true;
+  assert.ok(C.cityKeeper.handOver(man, rec));
+  run(src, () => { sites[0].fn(0.05); return idle() && !left(src); }, "the Isles");
+  assert.ok(rec.mesh); assert.equal(heaps().reduce((n, b) => n + b.amount, 0), all, "and it is on his counter");
+  P.pos.set(x + 400, 0, 0); sites[0].fn(0.05); assert.ok(!rec.mesh && !src._regSite, "gone with you");
+  g.mode = "city";
+}
 const A = C.cityTillAudit(); assert.equal(A.minted, 0);
 G.print(out.join("\n") + "\nno dollar made, none lost");

@@ -525,6 +525,7 @@
       }
       return true;
     }
+    if (lot._regSite && lot._regSite.job) return true;      // (he is at it: asking again does not make a second robbery of it)
 
     // A GUN-COUNTER KEEPER GOES FOR HIS IRON. The armed trades resist: how
     // often is your intimidation: your respect, your drip, the drawn gun,

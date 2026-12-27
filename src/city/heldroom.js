@@ -39,7 +39,7 @@
   }
   const staff = function (p) { return !!(p.vendor || p.staffPost || p._venueStaff); };
   const seated = function (p) { const ch = p.char; return !!(p.state === "sit" || p._propSeat || p._propBed || p._propLie || p._deskAnchor || p._npcAttached || (ch && (ch.sitting || ch.lying))); };
-  const out = function (p) { return !p || p.dead || p.ko > 0 || p.inCar || p.restraint || p._phys || p._dormant || p._parked; };
+  const out = function (p) { return !p || p.dead || p.ko > 0 || p.inCar || p.restraint || (CBZ.body && CBZ.body.floored(p)) || p._dormant || p._parked; };
 
   function of(p) { for (let i = 0; i < L.length; i++) if (L[i].p === p) return L[i]; return null; }
 
@@ -289,8 +289,6 @@
 
   CBZ.heldRoom = {
     hear: hear, of: of, tick: tick, list: L,
-    release: function (p) { const r = of(p); if (!r) return; if (r.J && !r.J.done) r.J.stop("stopped"); else drop(r); },
-    clear: function () { for (let i = L.length - 1; i >= 0; i--) { const r = L[i]; if (r.J && !r.J.done) r.J.stop("stopped"); else drop(r); } },
   };
   // after the bodies have been animated, ahead of the jobs that put them down (systems/verbs_work.js 91.45)
   if (CBZ.onUpdate) CBZ.onUpdate(91.4, tick);
