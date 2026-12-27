@@ -2598,7 +2598,8 @@
   /* ============================================================
      THE PASS
      ============================================================ */
-  const _live = [];
+  const _live = [], _grid = [], _ones = [];      // (_grid: whoever may be touched, _live: whose touching is asked for)
+  function nearOne(p) { for (let i = 0; i < _ones.length; i++) { const q = _ones[i]; if ((q.x - p.x) * (q.x - p.x) + (q.z - p.z) * (q.z - p.z) < 81) return true; } return false; }
   function resolve(list, dt, opts) {
     opts = opts || {};
     const m = opts.mode || CBZ.game.mode;
@@ -2610,13 +2611,16 @@
     if (!grid) grid = grids[m] = CBZ.makeGrid(opts.cell || CELL);
     // standing bodies only: a man on the floor is stepped over (below), a man
     // in somebody's hands belongs to the verb that holds him
-    _live.length = 0;
+    _live.length = _grid.length = _ones.length = 0; for (let i = 0; i < list.length; i++) if (isPlayer(list[i]) || list[i]._remote) { const p = posOf(list[i]); if (p) _ones.push(p); }
     for (let i = 0; i < list.length; i++) {
       const a = list[i], p = posOf(a);
       if (!p) continue;
       a._bcSkip = false;
       if (!a._remote && lying(a)) { a._bcDown = true; a._bcGoing = false; continue; }
       a._bcDown = false;
+      // one of a crowd, out of any player's reach: the crowd keeps its own people a shoulder apart (city/mob.js), and two hundred of
+      // them pressed together were three thousand pairs a frame, three times over. Whoever else walks into him is still stopped by him
+      if (a._mob && m === "city" && !nearOne(p) && marcher(a)) { a._bcGoing = false; a._bcSess = null; measure(a, p); a._bcX0 = p.x; a._bcZ0 = p.z; a._contactIndex = 1e9; _grid.push(a); continue; }
       a._bcGoing = !a._remote && going(a);
       const S = a._remote ? null : sessionOf(a);
       a._bcSess = S;
@@ -2630,9 +2634,9 @@
       measure(a, p);
       a._bcX0 = p.x; a._bcZ0 = p.z;     // where this pass found him (the city clamp skips the unmoved)
       a._contactIndex = _live.length;
-      _live.push(a);
+      _live.push(a); _grid.push(a);
     }
-    grid.rebuild(_live, posOf);
+    grid.rebuild(_grid, posOf);
     for (let i = 0; i < _live.length; i++) {
       const A = _live[i], ap = posOf(A);
       const gx = grid.cellIndex(ap.x), gz = grid.cellIndex(ap.z);

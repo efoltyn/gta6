@@ -1,26 +1,18 @@
 #!/usr/bin/env node
-/* tools/crowd-front-check.mjs — THE FRONT LINE IS REAL, in plain node.
-
-   Owner (2026-10-09): "When I tell my Secret Service to shoot at a protester,
-   the bullets don't show up on them... The front line, the people you're
-   interacting with, should not be fake." And: "Shoot a protester. The sign
-   stays up like a ghost is holding it."
+/* tools/crowd-front-check.mjs — EVERYBODY IN A CROWD IS A PERSON, in plain node.
 
    Loads the real entities/crowdstore.js + city/mob.js + systems/debris.js
-   on three r128 in a vm, with the rig factory stubbed to a THREE.Group body
+   on three in a vm, with the rig factory stubbed to a THREE.Group body
    (cityPostNpc) and the wound / kill funnels recording, then:
-     A. a 2,000-strong protest held behind a police line: after the rig ticks
-        the front rows (pressed on the line, in front of the player) are full
-        rigs, inside the device budget;
-     B. a round at a FRONT-ROW member (from the line): the man is a rig and
-        the wound is on HIS body in the same step;
-     C. a round at a MID-CROWD instanced member: the store promotes them on
-        that very call (no step between) and the wound is on the new rig;
-     D. a SIGN-HOLDER shot mid-crowd: the rig holds the sign at its hands the
-        instant it is promoted; killed, the sign leaves the hands that
-        instant as a loose rigid body, falls, and lies on the ground;
-     E. a sign-holder who dies still instanced (no promotion): the sign drops
-        (a loose body near the lens, flat on the ground past it), never hangs.
+     A. a protest held behind a police line: whoever can be seen of it is a
+        whole body, back rows as well as front, and nobody is drawn twice;
+     B. a round at a FRONT-ROW member (from the line): the wound is on HIS
+        body in the same step;
+     C. a round at somebody in the MIDDLE of it: the same;
+     D. a SIGN-HOLDER there holds it in his hands; killed, the sign leaves
+        them that instant as a loose rigid body, falls, and lies down;
+     E. he goes away: their bodies are given back. A round from out there at
+        one who has none: he gets it on that very call, and the wound with it.
 
      node tools/crowd-front-check.mjs      exit 0 = PASS, 1 = FAIL */
 import { readFileSync } from "node:fs";
@@ -98,16 +90,15 @@ M.line(id, { at: { x: 0, z: -1.6 }, face: 0, width: 16, n: 10, kind: "police" })
 step(150);                                   // 5 s: the rig ticks run 25 times
 const A = M._agents(), B = M.budget(), au = M.audit();
 const G = M.group(id);
-let front = 0, frontRig = 0, rigs = 0;
+let rows = 0, whole = 0, twice = 0;
 for (const i of G.rows) {
   if (A.amob[i] < 0 || A.aside[i] !== 0) continue;
-  if (M.rigOf(i)) rigs++;
-  if (M.tierOf(i) <= 3) { front++; if (M.rigOf(i)) frontRig++; }
+  rows++; const p = M.rigOf(i); if (p) whole++; if (!!p !== !!ST.S.hide[i]) twice++;
 }
-console.log(`A. protest ${G.rows.length} rows, budget ${B.rigs} rigs (+${B.cops} officers): ${rigs} civilian rigs, front-tier ${frontRig}/${front} real, officers real ${au.copRigs}`);
-ok(G.rows.length >= 1900, "the store holds " + G.rows.length + " rows, not 2,000");
-ok(rigs <= B.rigs + 1, "over the rig budget: " + rigs);
-ok(frontRig >= Math.min(front, B.rigs) - 2, "front rows not real: " + frontRig + " of " + front);
+console.log(`A. protest ${rows} people (cap ${B.agents}): ${whole} whole, officers ${au.copRigs}`);
+ok(rows >= Math.min(300, B.agents * 0.7), "only " + rows + " people for a protest of 2,000");
+ok(whole === rows, (rows - whole) + " people of the crowd have no body");
+ok(!twice, twice + " rows do not know whether a body stands for them");
 ok(au.copRigs > 0, "no line officer is a rig");
 
 // a shooter's round through the shared path (mob.js lineFire): whoever is in
@@ -138,42 +129,36 @@ if (fRow >= 0) {
   ok(w.length === 1 && w[0].step === s0, "the front-row wound was not on his body in the same step");
 }
 
-// ---- C. mid-crowd: an instanced body ten metres into the knot, shot from above
+// ---- C. ten metres into the knot, shot from above
 function midRow(pred) {
   for (const i of G.rows) {
-    if (A.amob[i] < 0 || A.aside[i] !== 0 || M.rigOf(i) || ST.S.hide[i] || ST.life(i) !== ST.ALIVE) continue;
+    if (A.amob[i] < 0 || A.aside[i] !== 0 || ST.life(i) !== ST.ALIVE) continue;
     const x = ST.S.x[i], z = ST.S.z[i];
-    if (z > 8 && z < 14 && Math.abs(x) < 6 && pred(i)) return i;
+    if (z > 5 && z < 14 && Math.abs(x) < 8 && pred(i)) return i;
   }
   return -1;
 }
-const cRow = midRow(() => true);
-ok(cRow >= 0, "no instanced mid-crowd member");
+function above(i) { const p = M.rigOf(i); return fire({ x: p.pos.x, y: 9, z: p.pos.z - 0.5 }, p, p.pos.x, 1.2, p.pos.z); }
+const cRow = midRow((i) => !A.arole[i]);
+ok(cRow >= 0, "nobody in the middle of it");
 if (cRow >= 0) {
-  const x = ST.S.x[cRow], z = ST.S.z[cRow], w0 = WOUNDS.length, s0 = STEP, r0 = M.audit().rigs;
-  const r = fire({ x: x, y: 9, z: z - 0.5 }, null, x, 1.2, z);
-  const ped = M.rigOf(cRow);
-  const w = WOUNDS.slice(w0).filter((q) => q.actor === ped);
-  console.log(`C. mid-crowd #${cRow}: struck row ${r && r.row}, rig now ${!!ped} (hidden ${ST.S.hide[cRow]}), wounds on the new rig this step ${w.length}, rigs ${r0} -> ${M.audit().rigs}`);
-  ok(r && r.row === cRow, "the round did not strike the mid-crowd member");
-  ok(!!ped && ST.S.hide[cRow] === 1, "the struck mid-crowd member is still instanced");
-  ok(w.length === 1 && w[0].step === s0, "the mid-crowd wound did not land on the new rig in the same step");
-  ok(M.audit().rigs <= B.rigs + 1, "the forced promotion blew the budget");
+  const ped = M.rigOf(cRow), w0 = WOUNDS.length, s0 = STEP, r = above(cRow), w = WOUNDS.slice(w0).filter((q) => q.actor === ped);
+  console.log(`C. mid-crowd #${cRow}: wounds on him this step ${w.length}`);
+  ok(r && r.ped === ped && w.length === 1 && w[0].step === s0, "the mid-crowd wound was not on his body in the same step");
 }
 
 // ---- D. a sign-holder, shot mid-crowd, then killed
 const ROLE_SIGN = 3;
 const dRow = midRow((i) => A.arole[i] === ROLE_SIGN);
-ok(dRow >= 0, "no instanced sign-holder mid-crowd");
+ok(dRow >= 0, "no sign-holder mid-crowd");
 if (dRow >= 0) {
-  const x = ST.S.x[dRow], z = ST.S.z[dRow], s0 = STEP;
-  fire({ x: x, y: 9, z: z - 0.5 }, null, x, 1.2, z);
+  const x = ST.S.x[dRow], z = ST.S.z[dRow];
   const ped = M.rigOf(dRow);
   const pr = ped && ped._pubProp;
   const held = !!(pr && pr.parent === ped.group && Math.abs(pr.position.y - 1.8) < 0.05);
-  console.log(`D. sign-holder #${dRow}: rig ${!!ped} on step ${STEP - s0}, sign in his hands ${held}, instanced role now ${A.arole[dRow]}`);
-  ok(!!ped, "the shot sign-holder was not promoted");
-  ok(held, "the promoted rig is not holding the sign at its hands");
+  console.log(`D. sign-holder #${dRow}: sign in his hands ${held}`);
+  ok(!!ped, "the sign-holder has no body");
+  ok(held, "he is not holding the sign at his hands");
   if (ped && pr) {
     const live0 = D.stats().live;
     ST.roundOnPed(ped, { head: true, cal: 1, fromX: x, fromZ: z - 6 });     // the kill
@@ -185,28 +170,28 @@ if (dRow >= 0) {
     ok(live1 > live0, "the sign did not become a loose rigid body");
     // fall: track the newest body until it lies down
     const body = D._internal.live[D._internal.live.length - 1];
-    const g0 = body ? new THREE.Box3().setFromObject(body.mesh) : null;
+    const g0 = body ? new THREE.Box3().setFromObject(body.mesh, true) : null;
     // follow it down until it settles (sleeps) or is baked where it lies
     let g = g0, n = 0;
-    while (n < 240 && body && D._internal.live.indexOf(body) >= 0 && !body.asleep) { step(1); n++; body.mesh.updateMatrixWorld(true); g = new THREE.Box3().setFromObject(body.mesh); }
+    while (n < 240 && body && D._internal.live.indexOf(body) >= 0 && !body.asleep) { step(1); n++; body.mesh.updateMatrixWorld(true); g = new THREE.Box3().setFromObject(body.mesh, true); }
     console.log(`   the sign fell: top ${g0 ? g0.max.y.toFixed(2) : "?"} m -> lying with its top at ${g ? g.max.y.toFixed(2) : "?"} m, lowest point ${g ? g.min.y.toFixed(3) : "?"} m, after ${(n / 30).toFixed(1)} s (${body && body.asleep ? "asleep" : "baked"})`);
     ok(!!g0 && g0.max.y > 2, "the sign was not up at the hands when it let go");
     ok(!!g && g.max.y < 0.6 && g.min.y > -0.08, "the dropped sign did not come to rest on the ground");
   }
 }
 
-// ---- E. an instanced sign-holder killed without promotion (a mass death)
-const eRow = midRow((i) => A.arole[i] === ROLE_SIGN);
-if (eRow >= 0) {
-  const live0 = D.stats().live, fl0 = M._fallen().length;
-  ST.shoot(eRow, { head: true, noPromote: true, fromX: 0, fromZ: -10 });
-  const dead = ST.life(eRow) !== ST.ALIVE;
-  const dropped = D.stats().live > live0 || M._fallen().length > fl0;
-  console.log(`E. instanced sign-holder #${eRow} down (${dead}) without promotion: sign dropped ${dropped} (role now ${A.arole[eRow]})`);
-  ok(!dead || dropped, "an instanced death left the sign in the air");
-  ok(!dead || A.arole[eRow] !== ROLE_SIGN, "the instanced body still carries the sign");
+// ---- E. from far off: no bodies, and one on the call for whoever is hit
+P.pos.set(0, 0, -900); CBZ.camera.position.set(0, 1.7, -900); CBZ.camera.updateMatrixWorld(true);
+step(240);
+const eRow = G.rows.find((i) => A.amob[i] >= 0 && A.aside[i] === 0 && ST.life(i) === ST.ALIVE && !M.rigOf(i));
+console.log(`E. nine hundred metres off: ${M.audit().rigs} bodies left`);
+ok(eRow != null && M.audit().rigs < 12, "the bodies were not given back");
+if (eRow != null) {
+  const x = ST.S.x[eRow], z = ST.S.z[eRow], w0 = WOUNDS.length, s0 = STEP, r = fire({ x, y: 9, z: z - 0.5 }, null, x, 1.2, z), ped = r && M.rigOf(r.row), w = WOUNDS.slice(w0).filter((q) => q.actor === ped);
+  console.log(`   struck #${r && r.row}: body ${!!ped}, wounds on it this step ${w.length}`);
+  ok(!!ped && ST.S.hide[r.row] === 1 && w.length === 1 && w[0].step === s0, "whoever was hit out there did not get his body and his wound on that call");
 }
 
-console.log("audit " + JSON.stringify(M.audit(), ["rigs", "copRigs", "rigCap", "realized", "front", "propsPhys", "propsFlat", "fallen"]));
+console.log("audit " + JSON.stringify(M.audit(), ["rigs", "copRigs", "realized", "propsPhys", "propsFlat", "fallen"]));
 if (fails.length) { console.log("FAIL\n  " + fails.join("\n  ")); process.exit(1); }
 console.log("PASS");

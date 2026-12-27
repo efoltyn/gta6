@@ -322,7 +322,7 @@
   /* WHO STANDS DOWN THE STREET. A town in Frontier has thirty people and no crowd, and in Gang City some are put somewhere to
      stand there (flowers before a gate, a man at a door: p._stands): these few are drawn, whole, until they are three and a half
      points tall, or the haze has them. */
-  let _stR = 0, _stT = -1e9;
+  let _stR = 0, _stT = -1e9, _cutX = 1e9, _cutZ = 1e9, _cutT = 0;
   function standR() {
     const t = CBZ.now || 0; if (_stR && Math.abs(t - _stT) < 500) return _stR; _stT = t;
     const V = CBZ.sight && CBZ.sight(); return (_stR = Math.max(Math.sqrt(VIS_D2) + 8, Math.min(300, V ? V.far * 0.94 : 300, CBZ.sightTo ? CBZ.sightTo(1.75, 3.5) : 150)));
@@ -6184,14 +6184,21 @@
   };
 
   // ---- routine waypoint picking (route through an intersection to cross) ----
+  // off along the pavements, round the corners, to somewhere away from (x, z)
+  function walkAway(ped, x, z) {
+    const A = pedArena(); if (!A || !A.randomSidewalkPoint) return false;
+    const dx = ped.pos.x - x, dz = ped.pos.z - z; let b = null, bs = -1e9;
+    for (let i = 0; i < 7; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d = Math.hypot(p.x - x, p.z - z), s = Math.min(d, 110) + ((p.x - ped.pos.x) * dx + (p.z - ped.pos.z) * dz > 0 ? 40 : 0) - Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) * 0.25; if (s > bs) { bs = s; b = p; } }
+    if (!b) return false;
+    ped._goalKind = "away"; ped.finalGoal = { x: b.x, z: b.z }; ped.path = CBZ.cityByCorners ? CBZ.cityByCorners(ped.pos.x, ped.pos.z, ped.finalGoal, A) : [ped.finalGoal]; const q = ped.path[0] || ped.finalGoal; ped.target.set(q.x, 0, q.z); ped.pause = 0; ped.state = "walk"; return true;
+  }
+  CBZ.cityWalkAway = walkAway;
   const _loud = { x: 0, z: 0 };
   function pickRoutineGoal(ped) {
     const A = pedArena();
     // where they are shooting, or were a moment ago, nobody has an errand: away from there, and at a good pace
     if (A && !ped.gang && !ped.guard && !ped._emerge && ped.kind === "civilian" && CBZ.cityLoudFrom && CBZ.cityLoudFrom(ped.pos.x, ped.pos.z, _loud)) {
-      const dx = ped.pos.x - _loud.x, dz = ped.pos.z - _loud.z; let b = null, bs = -1e9;
-      for (let i = 0; i < 7; i++) { const p = A.randomSidewalkPoint(ped.pos); if (!p) break; const d = Math.hypot(p.x - _loud.x, p.z - _loud.z), s = Math.min(d, 110) + ((p.x - ped.pos.x) * dx + (p.z - ped.pos.z) * dz > 0 ? 40 : 0) - Math.hypot(p.x - ped.pos.x, p.z - ped.pos.z) * 0.25; if (s > bs) { bs = s; b = p; } }
-      if (b) { ped._goalKind = "away"; ped.finalGoal = { x: b.x, z: b.z }; ped.path = CBZ.cityByCorners ? CBZ.cityByCorners(ped.pos.x, ped.pos.z, ped.finalGoal, A) : [ped.finalGoal]; const q = ped.path[0] || ped.finalGoal; ped.target.set(q.x, 0, q.z); ped.pause = 0; ped.state = "walk"; return; }
+      if (walkAway(ped, _loud.x, _loud.z)) return;
     }
     // ===== SCHED-1: EMERGE first-leg ========================================
     // A place-spawned resident (SPAWN-1 / H5 set ped._emerge at their home door)
@@ -9590,10 +9597,12 @@
   // off-screen (never behind a thin pole/car bumper); past 40 m allows solid
   // building occlusion.
   if (CBZ.onAlways) CBZ.onAlways(95.5, function (dt) {
+    const cam = CBZ.camera, cx = cam ? cam.position.x : 0, cy = cam ? cam.position.y : 0, cz = cam ? cam.position.z : 0;
+    // THE PICTURE CUT (he woke up somewhere, was driven there, came out of a door): nobody saw the street without them. And whoever
+    // has stood in plain view and undrawn for two seconds is shown: somebody missing is worse than somebody coming
+    if (Math.abs(cx - _cutX) + Math.abs(cz - _cutZ) > 40) _cutT = 1.5; else _cutT -= dt || 0; _cutX = cx; _cutZ = cz;
     if (!_pendingVisReveal.length && !_pendingSpawnReveal.length) return;
-    const cam = CBZ.camera;
     if (cam) cam.updateMatrixWorld();
-    const cx = cam ? cam.position.x : 0, cy = cam ? cam.position.y : 0, cz = cam ? cam.position.z : 0;
     // BORN PAST THE BAND IS NOT BORN IN VIEW. A body minted out where no rig
     // is drawn was never seen appearing, so it is not held as a spawn: it is
     // an ordinary far body, and coming into the band is the LOD's business
@@ -9623,7 +9632,7 @@
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       // (who sits in an aeroplane has a hull about him, as long as you are not in there with him. Half a cabin was never shown:
       // whoever was on the side you came from was in your view)
-      const ok = occFast || p._aircraftCabin && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
+      const ok = occFast || _cutT > 0 || p._aircraftCabin && !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 });
       if (ok) {
         p._spawnHidden = false; p._hidT = 0;
         if (CBZ.npcRevealStats) CBZ.npcRevealStats.revealed++;
@@ -9645,8 +9654,8 @@
       const occFast = d2 > 40 * 40 && CBZ.isSphereOccluded && CBZ.isSphereOccluded(p.pos.x, (p.pos.y || 0) + 1.05, p.pos.z, 1.35);
       if (occFast || !CBZ.npcTransitionSafe || CBZ.npcTransitionSafe(p.pos.x, p.pos.z, { minDistance: 0, maxDistance: 1e9, y: (p.pos.y || 0) + 1.05, occlusion: d2 > 40 * 40 })) {
         p.group.visible = true;
-      } else if (d2 >= fadeD2 && (plain || CBZ.rigFadeIn && CBZ.rigFadeIn(p))) {
-        p.group.visible = true;
+      } else if (_cutT > 0 || d2 >= fadeD2 && (plain || CBZ.rigFadeIn && CBZ.rigFadeIn(p)) || (p._hidT = (p._hidT || 0) + 0.2) > 2) {
+        p.group.visible = true; p._hidT = 0;
       }
     }
     _pendingVisReveal.length = 0;
@@ -10040,10 +10049,12 @@
       // (one of a crowd round you: whoever is not at somebody's throat takes his turn from four metres off, every
       // second picture, every third past eight, every fourth behind your back. There are a hundred of them.)
       const mobIn = MOBILE_STAGGER && p._mob && !p._stormer && p.kind !== "cop" && !p.rage && !p.controlled && !p.reportState && !(p.ko > 0) && !p._ragActive && p.state !== "flee" && d2 > 4 * 4;
+      // (and who only stands there, no arm up: nothing about him changes from one picture to the next but his breath)
+      const mobStill = mobIn && !p._mobPose && (p.speed || 0) < 0.15 && !p._traversal;
       const back = (strFar || mobIn) && (p.pos.x - camx) * _cfx + (p.pos.z - camz) * _cfz < 0;
       if (CBZ.CONFIG.PED_BRAIN_STAGGER && !inGlass && ((strFar || mobIn || d2 > stagMinD2 && (quiet || farHot)) || phoneAlarmStag || muted) && mayStride(p)) {
         const farD2 = (CBZ.deviceClass === "phone" && _plS && _plS.driving) ? 80 * 80 : FAR_STAGGER_D2;
-        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (back ? 4 : d2 > 8 * 8 ? 3 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3)); if (seen) every = Math.min(every, seen);
+        let every = muted ? 3 : mobIn && d2 < 55 * 55 ? (mobStill ? (back || d2 > 20 * 20 ? 8 : d2 > 8 * 8 ? 5 : 2) : back || d2 > 20 * 20 ? 5 : d2 > 8 * 8 ? 4 : 2) : phoneAlarmStag ? (d2 > 55 * 55 ? 6 : 3) : (farHot ? (d2 > farD2 ? 4 : 2) : (d2 > leanMinD2 ? (p.group.visible !== false ? 5 : 8) : back ? 4 : strFar && d2 < 55 * 55 ? 2 : 3)); if (seen) every = Math.min(every, seen);
         // (whoever is drawn is drawn between his steps: he was set down where he stood for three to six
         // frames and then put a stride further, and at a distance everybody walked in jerks)
         if (p.group.visible !== false) between(p, every);

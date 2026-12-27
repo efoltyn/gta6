@@ -56,6 +56,7 @@
   function garden(lot, fetch) {
     const m = lot._yard && lot._yard.mesh, G = m && m.geometry, P = G && G.attributes.position; if (!P || P.isInterleavedBufferAttribute) return null;
     if ((!P.array || (G.index && !G.index.array)) && !(fetch && CBZ.batchReadbackGeo && CBZ.batchReadbackGeo(G))) return null;
+    if (!G.attributes.position.array) return null;
     m.updateWorldMatrix(true, false); return { P, I: G.index, at: (i) => _v.fromBufferAttribute(P, i).applyMatrix4(m.matrixWorld) };
   }
   const SOFT = { patio: 1, table: 1, bed: 1, hedge: 1, tree: 1, bush: 1, planter: 1, lounger: 1, bench: 1, bbq: 1 };

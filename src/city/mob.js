@@ -2308,7 +2308,7 @@
     const act = aact[i]; if (act === ACT.throw) return "pubThrow"; if (act === ACT.flee) return runPose(i); if (holds(arole[i]) || act === ACT.wait || act === ACT.leave || act === ACT.down) return null;
     const c = m.clash, on = c && c.on, d = on && acb[i] >= 0 ? acb[i] : 99, ran = function (secs, salt) { return h01(i, (m.t / secs + h01(i, 2, 147) * secs) | 0, salt); };
     if (d < 5.5) { const u = ran(3, 158); return d < 1.7 ? (u < 0.6 ? "pubPush" : "pubJeer") : u < 0.5 ? "pubPush" : u < 0.85 ? "pubJeer" : "pubFist"; }
-    if (act === ACT.ring) { const u = ran(4, 138); return m.him || ramHot(m) ? (m.support ? (m.him && m.him.guard ? (u < 0.5 ? "pubJeer" : null) : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubFist" : null) : u < 0.5 ? "pubJeer" : u < 0.8 ? "pubFist" : null) : atmp[i] > 0.6 ? "pubFist" : null; }
+    if (act === ACT.ring) { const u = ran(4, 138); return m.him || ramHot(m) ? (m.support && !(ramHot(m) && m.ram.n > 0) ? (m.him && m.him.guard ? (u < 0.5 ? "pubJeer" : null) : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubFist" : null) : u < 0.5 ? "pubJeer" : u < 0.8 ? "pubFist" : null) : atmp[i] > 0.6 ? "pubFist" : null; }
     if (act === ACT.cheer || act === ACT.climb) return "pubCheer";
     if (m.breached) { const u = ran(4, 155); return u < 0.3 ? "pubFist" : u < 0.5 ? "pubCheer" : u < 0.7 ? "pubJeer" : null; }
     if (act === ACT.fight) return h01(i, 8, 146) < 0.7 ? "pubJeer" : "pubPush";
@@ -2392,6 +2392,13 @@
       if (CBZ.cityFleeFrom) { try { CBZ.cityFleeFrom(ped, fx, fz); } catch (e) { ped.state = "flee"; } }
       else ped.state = "flee";
       return;
+    }
+    // GOING HOME he is one more man in the street: his own errand, along the pavements and round the corners. (They were all
+    // sent thirty metres straight out from the middle, whatever stood there, and ran on the spot against the walls.)
+    if (m.stage === "disperse" && !m.flee && aside[i] === 0 && !ped._stormer && !m.breached && CBZ.cityWalkAway) {
+      ped.moveOrder = null;
+      if (ped._mobHome !== m.id && CBZ.cityWalkAway(ped, m.centroid.x, m.centroid.z)) ped._mobHome = m.id;
+      if (ped._mobHome === m.id) return;
     }
     // a car: out of its lane; a slow one nosing into him gets the hood banged
     const cr = rigCar(i, m, ped, R);

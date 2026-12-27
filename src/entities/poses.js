@@ -110,12 +110,17 @@
   function gripPole(ch, arm, x, y, z, rate, dt, nx, ny, nz, fx, fy, fz) {
     const A = CBZ.charArmTo;
     if (!A || !A.plant || !ch.body) return false;
+    // (one of a crowd on a phone: solved one step in four and held between, in his own body's frame; a stick sways two centimetres a second)
+    const part = ch.inCrowd && ch.parts ? ch.parts[arm === "l" ? "la" : "ra"] : null, low = part && part.userData.low, cap = part && part.userData.cap, K = low && cap ? part.userData.grip || (part.userData.grip = { n: 0, pose: "", a: new THREE.Quaternion(), b: new THREE.Quaternion(), c: new THREE.Quaternion(), p: new THREE.Vector3() }) : null;
+    if (K && K.pose === ch.pose && (++K.n & 3)) { part.quaternion.copy(K.a); low.quaternion.copy(K.b); cap.quaternion.copy(K.c); cap.position.copy(K.p); return true; }
     ch.body.updateWorldMatrix(true, false);
     const s = sideOf(ch, arm);
     if (nx == null) { nx = 0.65 * s; ny = 0; nz = 1.0; }
     if (fx == null) { fx = -1.0 * s; fy = 0; fz = 0.25; }
     const r = A.plant(ch, bodyPt(ch, x, y, z, _ikW), arm, bodyDir(ch, nx, ny, nz, _ikN), bodyDir(ch, fx, fy, fz, _ikF), 1 - Math.exp(-(rate || 10) * dt), "grip");
     ch._ikPose = ch.pose || ch._ikPose || "grip";
+    // (the first steps still swing the arm up to it: held once it is there)
+    if (K) { if (K.pose !== ch.pose) { K.pose = ""; if (++K.n > 8) { K.pose = ch.pose; K.n = 0; } } K.a.copy(part.quaternion); K.b.copy(low.quaternion); K.c.copy(cap.quaternion); K.p.copy(cap.position); }
     return r != null;
   }
   // bent forward over legs that go on walking (crowdWeight is for who stands)

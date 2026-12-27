@@ -9,7 +9,7 @@ const observed=process.argv.includes("--observe");
 function setup(files) {
   const ticks={},pos=new THREE.Vector3(0,0,-20),player={pos,radius:.55,speed:0};
   const C={game:{mode:"city",state:"playing"},city:{},cityPeds:[],cityCops:[],player,camera:{position:pos},
-    deviceClass:"desktop",CONFIG:{MOB_RIGS:0,CROWD_CAP:1800},floorAt:()=>0,onUpdate:(n,f)=>ticks[n]=f,onAlways(){},onReset(){}};
+    deviceClass:"desktop",CONFIG:{CROWD_CAP:1800},floorAt:()=>0,onUpdate:(n,f)=>ticks[n]=f,onAlways(){},onReset(){}};
   const ctx=vm.createContext({window:{CBZ:C,THREE},CBZ:C,THREE,console,Math,performance});
   for(const file of files)vm.runInContext(readFileSync(new URL("../src/"+file+".js",import.meta.url),"utf8"),ctx,{filename:file});
   return {C,ticks,pos,player};
