@@ -1357,7 +1357,7 @@
 {"f":"src/lab/kits/person-chair.js","k":"c94fc8973b1a","d":[],"s":[],"m":{},"h":{"lab":["kit"]},"l":["lab"],"o":101356,"x":1},
 {"f":"src/lab/kits/quake.js","k":"216a9a7585b0","d":["stepSim"],"s":[],"m":{},"h":{"lab":["kit"]},"l":["lab"],"o":101357,"x":1},
 {"f":"src/lab/kits/rider.js","k":"1aa91e3e5a5e","d":["__rider"],"s":[],"m":{"CONFIG":["PEOPLE_SKINNED"]},"h":{"lab":["kit"],"CONFIG":[],"human":["build","dress"],"tack":["dressJockey"],"headwear":["wear"]},"l":["lab"],"o":101358,"x":1},
-{"f":"src/lab/kits/shoproom.js","k":"bf9acaaad305","d":["cityArenaLive","now"],"s":["city","game","player"],"m":{"game":["mode","state"],"city":["arena"],"player":["pos","x","y","z"]},"h":{"cityMakeBuilding":[],"storeGoodsBuildNow":[],"fitoutDeclare":[],"fitoutSiteOf":[],"fitoutBuildNow":[],"fitoutAudit":[],"lab":["kit"]},"l":["lab"],"o":101359,"x":1},
+{"f":"src/lab/kits/shoproom.js","k":"bf24203fc7f6","d":["cityArenaLive","now"],"s":["city","game","player"],"m":{"game":["mode","state"],"city":["arena"],"player":["pos","x","y","z"]},"h":{"cityMakeBuilding":[],"storeGoodsBuildNow":[],"fitoutDeclare":[],"fitoutSiteOf":[],"fitoutBuildNow":[],"fitoutAudit":[],"lab":["kit"]},"l":["lab"],"o":101359,"x":1},
 {"f":"src/lab/kits/sinkhole.js","k":"c782ba8cbc17","d":["stepSim"],"s":[],"m":{},"h":{"lab":["kit"],"groundShaftCollapse":[]},"l":["lab"],"o":101360,"x":1},
 {"f":"src/lab/kits/stair-drop.js","k":"3e38eb6baf9b","d":["keys"],"s":[],"m":{},"h":{"cityStairCore":[],"lab":["kit"],"groundAt":[]},"l":["lab"],"o":101361,"x":1},
 {"f":"src/lab/kits/standoff.js","k":"8f7e6929c3c1","d":[],"s":[],"m":{},"h":{"lab":["kit"]},"l":["lab"],"o":101362,"x":1},
