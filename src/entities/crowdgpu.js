@@ -314,6 +314,7 @@
   function slotOf(mesh, region) {
     const nm = mesh.name || "";
     if (nm === "armBare") return S_SLEEVE;
+    if (nm === "legBare") return S_PANTS;
     switch (region) {
       case "head": case "hands": return S_SKIN;
       case "hair": return S_HAIR;
@@ -417,7 +418,7 @@
     const seen = {}; let small = 0;
     for (let b = 0; b < bones.length; b++) {
       const T = at[b], m = bones[b]; if (!T.length) continue;
-      const slot = M.part[T[0] * 2 + 1], cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 ? "gear" : bare ? "armsLower" : regionOf.get(m) || "";
+      const slot = M.part[T[0] * 2 + 1], cls = Math.floor(slot / 16 + 0.001), bare = m.name === "armBare", r = m.name === "shoe_sole" ? "sole" : m.name === "farEyes" ? "eyes" : cls && cls !== 3 ? "gear" : bare ? "armsLower" : m.name === "legBare" ? "legsLower" : regionOf.get(m) || "";
       const S = new THREE.Vector3(); m.matrixWorld.decompose(t, q, S); const sc = [S.x || 1, S.y || 1, S.z || 1], P = function (v, k) { return M.position[v * 3 + k] * sc[k]; };
       const lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) { const x = P(T[i], k); if (x < lo[k]) lo[k] = x; if (x > hi[k]) hi[k] = x; }
       const c0 = [0, 0, 0]; for (let i = 0; i < T.length; i++) for (let k = 0; k < 3; k++) c0[k] += M.color[T[i] * 3 + k] / T.length;

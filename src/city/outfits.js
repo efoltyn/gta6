@@ -939,6 +939,7 @@
     if (rec && rec.composite && CBZ.cityApplyComposite) {
       CBZ.cityApplyComposite(ch, rec.composite);
       if (rec.western) paint(s.shoes, c.shoes); if (CBZ.chaps && ch._chaps) CBZ.chaps.wear(ch, null);
+      if (CBZ.humanDressed) CBZ.humanDressed(ch);
       sheen(s.shoes, !!c.gloss);
       // a composite is never a gang fit → make sure no stale bandana lingers
       if (ch._bandana && CBZ.cityAttachBandana) CBZ.cityAttachBandana(ch, null);
@@ -1016,6 +1017,7 @@
       }
       paint(s.collar, yokeHex);
     }
+    if (CBZ.humanDressed) CBZ.humanDressed(ch);               // (arms, legs and chest: bare or in cloth, entities/character.js)
     paint(s.shoes, c.shoes != null ? c.shoes : 0x2b2b2b);
     sheen(s.shoes, !!c.gloss);
     if (CBZ.footwear && CBZ.footwear.eachFoot) CBZ.footwear.eachFoot(ch);      // (one boot, and something else)
