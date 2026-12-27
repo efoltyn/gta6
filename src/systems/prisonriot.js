@@ -445,8 +445,8 @@
   }
   // your hands on it, from inside or out
   CBZ.prisonRiotPull = function () {
-    if (!B || !P || KIT.slots() === 0) return false;
-    B.pulls++; B.D.wedge(false); B.push = Math.min(1, B.push + 0.34); KIT.shove(B.push); sfx("thud", DOOR.x, 14, 0.9); if (CBZ.shake) CBZ.shake(0.2);
+    if (!B || !P || KIT.slots() === 0 || now() < (B.pulled || 0)) return false;
+    B.pulls++; B.pulled = now() + 0.8; B.D.wedge(false); B.push = Math.min(1, B.push + 0.34); KIT.shove(B.push); sfx("thud", DOOR.x, 14, 0.9); if (CBZ.shake) CBZ.shake(0.2);
     for (const r of B.men) if (dist(r.n, P) < 5 && clear(pos(r.n), P.pos)) { DUTY.say(r.n, SAY.pulled, 1.6); if (r.nerve > 0.45 && CBZ.requestInmateHunt) { if (mine(r.n)) DUTY.drop(r.n, "you"); CBZ.requestInmateHunt(r.n, 9, "riot"); } break; }
     if (B.push >= 0.98) fell();
     return true;
@@ -665,6 +665,8 @@
     if (L) { L.st = "hold"; L.t = now(); }
   }
   function overTick() {
+    // nobody holding it up any more: it comes away from the door
+    if (KIT.slots() && now() - R.end > 2.5) { const D = doorSpec(); for (const X of KIT.pieces) if (X.st === "slot") KIT.topple(X); sfx("thud", DOOR.x - 1, 14, 0.9); if (D && !D.permanent()) { D.wedge(false); D.npcSet(true); } }
     const down = R.men.filter((r) => r.st === "down" && DUTY.of(r.n, "down") && !r.up);
     if (down.length && now() > R.upAt) { R.upAt = now() + 1.3 + rng(); const r = down[0]; r.up = 1; let g = null, bd = 8; for (const k of CBZ.guards || []) if (k && k.group && !k.dead && !(k.ko > 0)) { const d = dist(k, r.n); if (d < bd) { bd = d; g = k; } } if (g) DUTY.say(g, SAY.up, 1.5); }
     if (!down.length && !R.men.some((r) => r.st === "down" && DUTY.of(r.n, "down")) || now() - R.end > 90) close();
