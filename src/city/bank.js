@@ -3728,7 +3728,7 @@
       floorY: spec.floorY != null ? spec.floorY : (spec.gy || 0) + spec.ly,
       of: Math.max(0, Math.round(spec.of || 0)), refillDays: spec.refillDays || 3,
       _bal: Math.max(0, Math.round(spec.of || 0)), _t: null,
-      hp0: G.hp, hp: G.hp, sev: G.sev,
+      hp0: G.hp, hp: G.hp, sev: G.sev, own: spec.keeps || null,
       open: false, opening: 0, swing: 0, openT: 0,
       group: B.group, pivot: B.pivot, leaf: B.leaf, dims: B.dims, col: null, _breachReg: null,
     };
@@ -3823,13 +3823,31 @@
     if (sf.told || safeInsider(sf)) return "insider";      // (told: somebody gave him the numbers)
     return null;
   }
+  // beside the money in one of three lies something of worth; once it is taken, not before the safe has filled up again
+  const KEEPS = ["Rolex", "Gold Chain", "Diamond Ring", "Gold Bar"], keptGone = new Map();
+  function safeKeeps(sf) {
+    const t = keptGone.get(sf.id), h = CBZ.hash01 ? CBZ.hash01(sf.x, sf.z, 331) : 1;
+    if (t != null && paceNow() - t < sf.refillDays) return null;
+    return sf.own || (h < 0.34 ? KEEPS[Math.floor(h / 0.34 * KEEPS.length)] : null);
+  }
+  function safeThing(sf) {
+    const m = sf.stock && sf.stock.thing, MW = CBZ.moneyWork; if (!m || busyAt(sf)) return;
+    const st = sf.stock, K = CBZ.boltwork.lies(sf, m.position, m.quaternion);
+    MW.root().attach(m);
+    const J = MW.thing(m, K, true, { took: function () {
+      st.thing = null; sf.keeps = null; keptGone.set(sf.id, paceNow());
+      CBZ.cityEcon.add(m.userData.item, 1); if (CBZ.cityHudDirty) CBZ.cityHudDirty();
+      if (sf.how !== "owner" && CBZ.cityCrime) { try { CBZ.cityCrime(45, { x: sf.x, z: sf.z, type: "burglary" }); } catch (e) {} }
+    }, done: function () { if (st.thing) { if (sf.stock === st) sf.group.attach(m); else if (m.parent) m.parent.remove(m); } } });
+    if (J) sf.job = J; else sf.group.attach(m);
+  }
   /* IT IS OPEN, and what was in it is still in it: on its shelves, as much as
      the books say, until somebody takes it out by hand (safeEmpty). */
   function safeOpen(sf, how) {
     if (!sf || sf.open) return false;
     const loud = how === "blast", forced = loud || how === "pry" || how === "drill", amount = safeHolds(sf);
     sf.open = true; sf.opening = 1; sf.hit = 0; sf.openT = paceNow(); sf.hp = 0; sf.how = how; sf.breached = loud; sf._crimeT = null;
-    CBZ.boltwork.fill(sf, amount);
+    sf.keeps = safeKeeps(sf); CBZ.boltwork.fill(sf, amount);
     if (loud) {
       CBZ.boltwork.blow(sf);
       if (CBZ.cityAlarm && CBZ.city) { try { CBZ.cityAlarm(sf.x, sf.z, 30, 1.4, CBZ.city.playerActor); } catch (e) {} }
@@ -3964,6 +3982,8 @@
           label: function (sf) { return "Take $" + safeLeft(sf).toLocaleString("en-US"); },
           canShow: function (sf) { const r = safeRoute(sf); return (r === "open" || r === "hand") && safeLeft(sf) > 0 && !busyAt(sf); },
           onSelect: function (sf) { if (sf.open) safeEmpty(sf); else safeWork(null, sf, "hand", function (cut) { if (!cut) safeEmpty(sf); }); } },
+        { id: "safe-thing", slot: "e", prio: 6, bad: true, label: function (sf) { return "Take the " + (sf.keeps === "Rolex" ? "watch" : sf.keeps.toLowerCase()); },
+          canShow: function (sf) { return !!(sf.open && sf.stock && sf.stock.thing && CBZ.cityEcon) && !busyAt(sf); }, onSelect: safeThing },
         { id: "safe-key", slot: "e", prio: 7, bad: true, label: "Unlock",
           canShow: function (sf) { return safeRoute(sf) === "key" && !busyAt(sf); },
           onSelect: function (sf) { safeWork(null, sf, "key"); } },
@@ -4047,7 +4067,7 @@
     }
     if (st.wasOpen && paceNow() - st.openT < 1) {
       sf.open = true; sf.openT = st.openT; sf.hp = 0; sf.how = "hand"; sf.breached = !!st.breached;
-      CBZ.boltwork.stand(sf); CBZ.boltwork.fill(sf, safeHolds(sf));
+      sf.keeps = safeKeeps(sf); CBZ.boltwork.stand(sf); CBZ.boltwork.fill(sf, safeHolds(sf));
     }
     lot._realSafe = sf;
     return sf;

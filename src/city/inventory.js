@@ -1046,13 +1046,13 @@
   const FILLS = [0, 0.12, 0.3, 0.52, 0.76, 1];          // the shapes there are; between two of them the nearer one is stretched
   function fillOf(bag) { return Math.min(1, (bag.amount || 0) / BAG_FILL); }
   function bagRow(bag) {
-    if (bag.style === "sack") return { kind: "banksack", canvas: bag.dyed ? 0x863632 : (bag.tone != null ? bag.tone : 0xc6b48c), dyed: !!bag.dyed };
+    if (bag.style === "sack") return { kind: "banksack", canvas: bag.tone != null ? bag.tone : 0xc6b48c, dyed: bag.dyed ? bag._soak || 1 : 0 };
     const f = fillOf(bag);
     let q = 0;
     for (let i = 1; i < FILLS.length; i++) if (Math.abs(FILLS[i] - f) < Math.abs(FILLS[q] - f)) q = i;
     if (f > 0 && !q) q = 1;
     bag._fq = q;
-    return { kind: "moneybag", canvas: bag.dyed ? 0x7a2a26 : (bag.tone != null ? bag.tone : 0x2f3a2c), dyed: !!bag.dyed,
+    return { kind: "moneybag", canvas: bag.tone != null ? bag.tone : 0x2f3a2c, dyed: bag.dyed ? bag._soak || 1 : 0,
       flash: bag.flash != null ? bag.flash : 0xc9a227, fill: FILLS[q], open: !!bag.open && !bag.worn, bare: !!bag.open && !bag.worn, worn: bag.worn || undefined };
   }
   // what the canvas is stretched by to be exactly as full as it is
@@ -1063,7 +1063,7 @@
   // how large it is drawn: said on the mesh for whoever has it (entities/carry.js), and put on it where it stands
   function sized(bag, m) { const k = m.userData._bagScale || 1; return (m.userData.size = [k, k * stretch(bag), k]); }
   function fit(bag) { if (bag && bag.mesh) bag.mesh.scale.fromArray(sized(bag, bag.mesh)); }
-  // the mesh. `dyed` swaps the canvas for the ruined red a burst pack leaves.
+  // the mesh. `dyed`: the red a burst pack leaves in the canvas, as far as it has soaked (_soak).
   // `style === "sack"` uses the tied treasury canvas sack (bank cash room).
   function bagMesh(bag) {
     let m = null;
@@ -1093,7 +1093,7 @@
   /* MORE OR LESS IN IT THAN A MOMENT AGO, OR THE ZIP RUN: the same object, the
      canvas of the nearest shape stretched to exactly this fill. */
   function shape(bag) {
-    const m = bag.mesh, row = bagRow(bag), now = bag._fq + (bag.worn || (bag.open ? "open" : "shut")), b = m.userData._fit !== now && CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, row);
+    const m = bag.mesh, row = bagRow(bag), now = bag._fq + (bag.worn || (bag.open ? "open" : "shut")) + (bag.dyed ? bag._soak || 1 : ""), b = m.userData._fit !== now && CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, null, null, row);
     if (b) { m.geometry = b.geometry; m.material = b.material; m.userData.hold = b.userData.hold; m.userData._fit = now; }
   }
   function refit(bag) {
@@ -1495,7 +1495,7 @@
     if (!bag || bag.dyed) return 0;
     const burn = Math.round(bag.amount * Math.max(0, Math.min(0.9, frac || 0.2)));
     bag.amount = Math.max(0, bag.amount - burn);
-    bag.dyed = true;
+    bag.dyed = true; bag._soak = 0.4; bag._soakT = 0;
     BAG_TALLY.dyed++;
     reskin(bag);
     return burn;
@@ -1888,6 +1888,10 @@
     // (money is real on the islands too: a vault there drops duffels, CBZ.economyMode)
     if (!(CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city")) { if (BAGS.length) bagsClear(); return; }
     if (!BAGS.length) return;
+    for (let i = 0; i < BAGS.length; i++) {                  // (the red comes through it)
+      const b = BAGS[i]; if (!(b._soak < 1)) continue;
+      const s = Math.min(1, 0.4 + 0.2 * Math.floor((b._soakT += dt) / 0.3)); if (s !== b._soak) { b._soak = s; reskin(b); }
+    }
     const P = CBZ.player;
     // ---- the carried bag ----------------------------------------------------
     if (_carried) {
@@ -1978,6 +1982,7 @@
     sling: function (hold) {
       const bag = _carried, MW = CBZ.moneyWork;
       if (!bag) return false;
+      if (hold.open === false) { hold.openRamp(); return false; }      // (not through a shut door)
       if (!bag.goods && MW && MW.intoHold && MW.intoHold(CBZ.player, bag, hold, { lens: { pitch: 0.36, boom: 3.4, up: 1.3 } })) return true;
       return !!CBZ.vehicleHoldPut(hold, letGo(bag));
     },

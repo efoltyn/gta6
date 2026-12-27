@@ -317,6 +317,14 @@
     }
     return { x: 0.66, lean: 1.1 };
   }
+  /* Down at something h over his floor, edge from its front: how far off he is,
+     and how his body is. In a box with a top on it he is on both knees with his
+     head outside. */
+  function down(h, edge, roof) {
+    const low = h < 0.72, T = low && roof != null ? tuck(h, edge, roof) : null;
+    return { low: low, off: T ? T.x : edge + (low ? 0.47 : 0.40), kneel: low ? 1 : 0, both: T ? 1 : 0, lean: low ? 0.16 : 0.08, leanMax: T ? T.lean + 0.12 : low ? 1.2 : 0.95, arms: T ? 0.97 : 0.86 };
+  }
+  function bow(b, D, look) { b.kneel = D.kneel; b.both = D.both; b.lean = D.lean; b.leanMax = D.leanMax; b.arms = D.arms; b.look = look; }
   // where this armful goes in: up and down the length of the mouth, so the heap comes up even
   Mover.prototype.aim = function () {
     const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), z = this.front ? (hash(this.trips, 8) - 0.5) * 0.22 : 0.10 + 0.06 * hash(this.trips, 8), d = this.front ? 1 : Math.sign(s * this.fx + c * this.fz) || 1;
@@ -397,7 +405,7 @@
     if (this.tuck) {                                       // (he sees to the bag a little way off, then moves in)
       const in_ = this.ph === "come" && !(this.bag && this.bag.open) || this.ph === "throw" || this.ph === "unzip" ? 0.26 : 0;
       J.at.x = this.sx - this.fx * in_; J.at.z = this.sz - this.fz * in_; J.at.speed = this.ph === "come" ? 1.7 : 0.9;
-      b.lean = in_ ? 0.3 : 0.2; b.arms = 0.97; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.12;
+      b.both = 1; b.lean = in_ ? 0.3 : 0.2; b.arms = 0.97; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.12;
     }
 
     if (this.ph === "come") {                              // to his place; the rolled-up bag comes out from behind his belt
@@ -654,12 +662,12 @@
   MW.pocket = function (actor, S, o) {
     const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S.n()) return null;
     o = o || {};
-    const pos = CBZ.player.pos, floor = pos.y || 0, many = !S.pile && S.n() > 24, two = !!S.pile || many, most = S.pile ? 9 : many ? 16 : 4, h = S.y - floor, low = !S.stand && h < 0.72;
+    const pos = CBZ.player.pos, floor = pos.y || 0, many = !S.pile && S.n() > 24, two = !!S.pile || many, most = S.pile ? 9 : many ? 16 : 4, D = down(S.stand ? 1 : S.y - floor, S.edge, S.pile ? null : S.roof), low = D.low;
     let got = 0, ph = 0, u = 0;
     const mats = [], src = []; for (let i = 0; i < 16; i++) { mats.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const M = { k: 0, mat: mats, note: S.note(), seen: true, dollars: 0, J: null, S: S };
     const C = new V3(S.x, S.y, S.z), A = new V3(S.x, S.y, S.z), from = new V3(), look = new V3(S.x, S.y, S.z), yaw = Math.atan2(S.fx, S.fz), lx = S.fz, lz = -S.fx, rx = -lx, rz = -lz;
-    const off = S.pile ? (onTop(S) ? S.edge + 0.40 : 0.42) : S.edge + (low ? 0.47 : 0.40), sh = two ? 0 : 0.12;                      // (his right shoulder on it)
+    const off = S.pile ? (onTop(S) ? S.edge + 0.40 : 0.42) : D.off, sh = two ? 0 : 0.12;                      // (his right shoulder on it)
     const spot = function () {                                 // the next handful
       const n = S.n(), k = Math.min(n, most); A.set(0, 0, 0);
       for (let i = 0; i < k; i++) { S.slot(n - k + i, src[i]); _p.setFromMatrixPosition(src[i]); A.add(_p); }
@@ -669,7 +677,7 @@
     const J = V.work(actor, {
       key: "gather", focus: look, at: { x: A.x - S.fx * off - rx * sh, z: A.z - S.fz * off - rz * sh, yaw: yaw }, calm: true, broken: o.broken, lens: S.pile || low ? null : { pitch: 0.34, boom: 2.3, up: 1.12 },
       tick: function (J, dt) {
-        const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08; M.seen = J.near;
+        const P = J.B.pos; bow(J.body, D, look); M.seen = J.near;
         if (S.ok && !S.ok()) return true;
         if (ph === 0) {
           if (u <= 0) { k = spot(); from.copy(C); M.note = S.note(); }
@@ -690,7 +698,7 @@
         const e = smooth(u / 0.82), ax = P.x + S.fx * 0.14 + lx * 0.05, az = P.z + S.fz * 0.14 + lz * 0.05, ay = floor + (low ? 0.66 : 1.10);
         C.set(lerp(from.x, ax, e), lerp(from.y, ay, e) + 0.07 * Math.sin(Math.PI * e), lerp(from.z, az, e));
         if (two) both(J, C, lx, lz, S.fx, S.fz, 0.075, "clasp"); else { single(J, C, S, "clasp", 0.036); rest(J, low); }
-        b.look = u < 0.7 ? C : null;
+        J.body.look = u < 0.7 ? C : null;
         const cols = M.k > 4 ? 2 : 1, q = smooth(u / 0.4);
         for (let i = 0; i < M.k; i++) {
           const c = i % cols, l = Math.floor(i / cols);
@@ -728,15 +736,15 @@
   MW.lay = function (S, dollars, o) {
     const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S || !(dollars > 0)) return null;
     o = o || {};
-    const floor = CBZ.player.pos.y || 0, low = S.y - floor < 0.72, unit = S.unit(), yaw = Math.atan2(S.fx, S.fz), look = new V3(S.x, S.y, S.z), two = dollars / unit > 24, most = two ? 16 : 4;
+    const floor = CBZ.player.pos.y || 0, D = down(S.y - floor, S.edge, S.roof), low = D.low, unit = S.unit(), yaw = Math.atan2(S.fx, S.fz), look = new V3(S.x, S.y, S.z), two = dollars / unit > 24, most = two ? 16 : 4;
     const M = { k: 0, mat: [], note: S.note(), seen: true, dollars: 0, J: null, S: S }, dst = [], src = []; for (let i = 0; i < most; i++) { M.mat.push(new THREE.Matrix4()); dst.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const C = new V3(), A = new V3(S.x, S.y, S.z), B0 = new V3();
     let left = dollars, ph = 0, u = 0;
     const hold = function (J, pose) { if (two) both(J, C, S.fz, -S.fx, S.fx, S.fz, 0.075, pose); else { single(J, C, S, pose, 0.036); rest(J, low); } };
-    const off = S.edge + (low ? 0.47 : 0.40), sh = two ? 0 : 0.12, J = V.work(CBZ.player, {
+    const off = D.off, sh = two ? 0 : 0.12, J = V.work(CBZ.player, {
       key: "stash", focus: look, at: { x: S.x - S.fx * off + S.fz * sh, z: S.z - S.fz * off - S.fx * sh, yaw: yaw }, calm: true, broken: o.broken,
       tick: function (J, dt) {
-        const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08; M.seen = J.near;
+        const P = J.B.pos; bow(J.body, D, look); M.seen = J.near;
         if (S.ok && !S.ok()) return true;
         if (ph === 0) {                                      // in for it
           breast(P, S, floor, low, C); hold(J, u > 0.6 ? "clasp" : "scoop");
@@ -773,19 +781,19 @@
     return J;
   };
   /* ONE THING by hand, between his jacket and its place K: { x, y, z, q, fx, fz,
-     edge } in the world. out: it is his when the hand closes (o.took), else it
+     edge, roof } in the world. out: it is his when the hand closes (o.took), else it
      lies there when the hand opens (o.laid). */
   MW.thing = function (mesh, K, out, o) {
     const V = CBZ.verbs; if (!V || !V.work || !mesh) return null;
     o = o || {};
-    const floor = CBZ.player.pos.y || 0, low = K.y - floor < 0.72, yaw = Math.atan2(K.fx, K.fz), off = (K.edge || 0) + (low ? 0.47 : 0.40), look = new V3(K.x, K.y, K.z);
+    const floor = CBZ.player.pos.y || 0, D = down(K.y - floor, K.edge || 0, K.roof), low = D.low, yaw = Math.atan2(K.fx, K.fz), off = D.off, look = new V3(K.x, K.y, K.z);
     const C = new V3(), A = new V3(K.x, K.y + 0.02, K.z), B0 = new V3(), Q0 = new THREE.Quaternion().copy(K.q || mesh.quaternion), Q1 = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.5));
     let ph = 0, u = 0, his = !out;
     if (!out) mesh.visible = false;
     return V.work(CBZ.player, {
       key: "stash", focus: look, at: { x: K.x - K.fx * off + K.fz * 0.12, z: K.z - K.fz * off - K.fx * 0.12, yaw: yaw }, calm: true, broken: o.broken,
       tick: function (J, dt) {
-        const b = J.body, P = J.B.pos; b.kneel = low ? 1 : 0; b.look = look; b.leanMax = low ? 1.2 : 0.95; b.lean = low ? 0.16 : 0.08;
+        const P = J.B.pos; bow(J.body, D, look);
         rest(J, low);
         if (ph === 0) {
           if (out) C.copy(A); else breast(P, K, floor, low, C);

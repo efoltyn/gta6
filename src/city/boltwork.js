@@ -500,9 +500,39 @@
   const _b1 = new V3(), _b2 = new V3(), _b3 = new V3();
   function toolAt(m, p, f, up) {
     _b3.copy(f).normalize(); _b1.crossVectors(up, _b3).normalize(); _b2.crossVectors(_b3, _b1);
-    m.matrixAutoUpdate = false; m.matrix.makeBasis(_b1, _b2, _b3).setPosition(p); m.matrixWorldNeedsUpdate = true;
+    if (m) { m.matrixAutoUpdate = false; m.matrix.makeBasis(_b1, _b2, _b3).setPosition(p); m.matrixWorldNeedsUpdate = true; }
   }
-  BW.toolAt = toolAt;
+  // a hand on that tool: where, the back of it and its fingers, in the tool's own frame
+  const mix = function (k, x, y, z) { return _b1[k] * x + _b2[k] * y + _b3[k] * z; };
+  function hold(h, p, x, y, z, bx, by, bz, fx, fy, fz, pose) {
+    h.to(p.x + mix("x", x, y, z), p.y + mix("y", x, y, z), p.z + mix("z", x, y, z), mix("x", bx, by, bz), mix("y", bx, by, bz), mix("z", bx, by, bz), mix("x", fx, fy, fz), mix("y", fx, fy, fz), mix("z", fx, fy, fz), pose);
+    h.rate = 40;
+  }
+  /* HE HAS IT UNDER HIS JACKET. p, f, up are where a tool is wanted and how it
+     lies there; k 1 there .. 0 back against his ribs, across them or along. */
+  const _c0 = new V3(), _c1 = new V3(), AWAY = [];
+  function coat(J, k, p, f, up, across) {
+    if (k >= 1) return;
+    const B = J.B, g = B.ch && B.ch.group, y = g ? g.rotation.y : 0, s = Math.sin(y), c = Math.cos(y), l = J.c.lean.x, sl = Math.sin(l), cl = Math.cos(l), d = across ? 0.10 : 0.20, o = across ? 0.07 : 0.05, a = d * sl + o * cl;
+    _c0.set(B.pos.x + s * a, (B.pos.y || 0) + (B.hipY || 0.9) + (J.c.sink || 0) + d * cl - o * sl, B.pos.z + c * a);
+    p.sub(_c0).multiplyScalar(k).add(_c0);
+    if (across) { f.lerp(_c1.set(c, 0, -s), 1 - k).normalize(); up.lerp(_c1.set(0, 1, 0), 1 - k); }
+    else { f.lerp(_c1.set(s * sl, cl, c * sl), 1 - k).normalize(); up.lerp(_c1.set(s * cl, -sl, c * cl), 1 - k); }
+  }
+  // broken off with it in his hand: back under there it goes
+  function putAway(m, J, across) {
+    if (!m) return;
+    if (!J || !J.near || !m.visible) { if (m.parent) m.parent.remove(m); return; }
+    const e = m.matrix.elements; AWAY.push({ m: m, J: J, across: across, t: 0, p: new V3(e[12], e[13], e[14]), f: new V3(e[8], e[9], e[10]), up: new V3(e[4], e[5], e[6]) });
+  }
+  if (CBZ.onUpdate) CBZ.onUpdate(91.6, function (dt) {
+    for (let i = AWAY.length - 1; i >= 0; i--) {
+      const r = AWAY[i]; r.t += dt / 0.26;
+      if (r.t < 1) { const p = r.p.clone(), f = r.f.clone(), up = r.up.clone(); coat(r.J, 1 - smooth(r.t), p, f, up, r.across); toolAt(r.m, p, f, up); }
+      else { if (r.m.parent) r.m.parent.remove(r.m); AWAY.splice(i, 1); }
+    }
+  });
+  Object.assign(BW, { toolAt: toolAt, coat: coat, putAway: putAway });
   const tool = BW.tool = function (kind) {
     const m = CBZ.itemAssetBaked ? safely(function () { return CBZ.itemAssetBaked(null, null, null, { kind: kind }); }) : null;
     const r = CBZ.moneyWork && CBZ.moneyWork.root ? CBZ.moneyWork.root() : CBZ.scene;
@@ -549,7 +579,7 @@
       lens: { pitch: low ? 0.40 : 0.16, boom: 2.2, up: low ? 0.92 : 1.2, x: D.u.x * 0.6, z: D.u.z * 0.6 },
       tick: function (J, dt) {
         const b = J.body, n = D.see().n, R = D.u;                                       // R: his right
-        b.kneel = low && J.there ? 1 : 0; b.look = look; b.leanMax = low ? 0.85 : 0.6; b.drop = 0; b.twist = null; b.roll = 0;
+        b.kneel = low && J.there ? 1 : 0; b.both = how === "pry" ? 0 : 1; b.look = look; b.leanMax = low ? 0.85 : 0.6; b.drop = 0; b.twist = null; b.roll = 0;      // (on both knees: a foot out in front would be in the leaf's way)
         b.lean = low ? 0.16 : 0.08;
         if (ph === "lock" && lock) {
           D.at(W.dial.x, W.dial.y, W.dial.z + W.dial.r * 0.9, pt); look.copy(pt);
@@ -591,7 +621,7 @@
           pt.addScaledVector(n, 0.05 + out);
           pinch(J.r, pt, n, R, roll - 0.2);
           lend(J.l, n, R);
-          if (m) { m.visible = J.near; q.copy(R).multiplyScalar(Math.cos(roll)).addScaledVector(UP, -Math.sin(roll)); _p.copy(J.r.q).addScaledVector(n, 0.012); toolAt(m, _p, focus.clone().copy(n).multiplyScalar(-1), q.clone()); }
+          if (m) { m.visible = J.near && J.r.w > 0.9; q.copy(R).multiplyScalar(Math.cos(roll)).addScaledVector(UP, -Math.sin(roll)); _p.copy(J.r.q).addScaledVector(n, 0.012); toolAt(m, _p, focus.clone().copy(n).multiplyScalar(-1), q.clone()); }
           if (!J.there || J.t < 0.55) return false;
           u += dt * (o.pace || 1) / 0.7;
           if (u >= 1) { sfx("switch", pt.x, pt.z, 0.8); drop(); ph = "handle"; u = 0; }
@@ -599,16 +629,11 @@
         }
         if (ph === "lock" && how === "drill") {
           const S0 = W.dial || W.pad || W.key, dx = S0.x + (S0.r || 0.05) * 1.75, dy = S0.y - (S0.r || 0.05) * 0.4, T = SECS.drill[sf.grade];
-          const go = J.there && J.t > (low ? 0.7 : 0.45), bore = sf.bore || 0, buzzing = go && bore < 1;
+          const go = J.there && J.t > (low ? 0.8 : 0.7), bore = sf.bore || 0, buzzing = go && bore < 1;
           const jx = buzzing ? (Math.random() - 0.5) * 0.0022 : 0, jy = buzzing ? (Math.random() - 0.5) * 0.0022 : 0;
-          D.at(dx + jx, dy + jy, W.face + 0.012 + 0.07 * (1 - smooth((J.t - 0.3) / 0.3)) - 0.030 * bore, pt);
+          D.at(dx + jx, dy + jy, W.face + 0.012 + 0.07 * (1 - smooth((J.t - 0.55) / 0.2)) - 0.030 * bore, pt);
           look.copy(pt); stand(dx + 0.04, 0.62);
-          // the tool: +z into the door, its bit's tip at pt
-          const F = q.copy(n).multiplyScalar(-1); _p.copy(pt).addScaledVector(F, -0.18); _p.y -= 0.215;
-          if (m) { m.visible = J.near; toolAt(m, _p, F, UP); }
-          J.r.to(_p.x + n.x * 0.045, _p.y + 0.125, _p.z + n.z * 0.045, R.x, 0.15, R.z, -n.x, -0.1, -n.z, "grip");
-          J.l.to(_p.x - n.x * 0.02 - R.x * 0.038, _p.y + 0.222, _p.z - n.z * 0.02 - R.z * 0.038, -R.x, 0.35, -R.z, -n.x, 0.2, -n.z, "clasp");
-          J.l.rate = J.r.rate = 40;
+          drillAt(J, smooth((J.t - 0.12) / 0.45), n, R);
           b.lean = lerp(low ? 0.26 : 0.16, low ? 0.36 : 0.26, bore);
           if (!go) return false;
           if (!sf.hole) { sf.hole = holeAt(sf, dx, dy, W.face); }
@@ -617,7 +642,13 @@
           sparks -= dt;
           if (sparks <= 0 && J.near) { sparks = 0.05 + 0.05 * Math.random(); if (CBZ.volfx) CBZ.volfx.sparks(pt.x + n.x * 0.01, pt.y, pt.z + n.z * 0.01, 3 + (bite > 0.8 ? 3 : 0), { r: 0.01, speed: 2.6, nrm: { x: n.x * 0.7, y: -0.35, z: n.z * 0.7 }, floorY: floor, life: 0.30 }); }
           if (o.noise) { kn -= dt; if (kn <= 0) { kn = 3; o.noise(how); } }
-          if (sf.bore >= 1) { motor(false, pt.x, pt.z); sfx("thud", pt.x, pt.z); sfx("switch", pt.x, pt.z); drop(); ph = "handle"; u = 0; }
+          if (sf.bore >= 1) { motor(false, pt.x, pt.z); sfx("thud", pt.x, pt.z); sfx("switch", pt.x, pt.z); ph = "away"; u = 0; }
+          return false;
+        }
+        if (ph === "away") {                                  // out of the hole, and back where he had it
+          u += dt / 0.46; pt.copy(focus).addScaledVector(n, 0.05 * smooth(u / 0.3)); b.lean = low ? 0.24 : 0.14;
+          drillAt(J, 1 - smooth((u - 0.2) / 0.8), n, R);
+          if (u >= 1) { drop(); ph = "handle"; u = 0; }
           return false;
         }
         if (ph === "lock" && how === "pry") return pry(J, dt, b, n, R);
@@ -649,7 +680,7 @@
         return true;
       },
       end: function (J, cut) {
-        drop(); motor(false, sf.x, sf.z);
+        putAway(m, J, how === "drill"); m = null; motor(false, sf.x, sf.z);
         if (o.done) o.done(cut, ph);
       },
     });
@@ -658,28 +689,38 @@
     function stand0(x, z) { at.x = F0.x + F0.ux * x + F0.nx * z; at.z = F0.z + F0.uz * x + F0.nz * z; at.yaw = Math.atan2(-F0.nx, -F0.nz); }
     function go() { if (!opened) { opened = true; if (o.open) o.open(); } }
     function drop() { if (m && m.parent) m.parent.remove(m); m = null; }
+    // the drill: +z into the door, the tip of its bit at pt; a hand on the grip, the other over the motor
+    function drillAt(J, k, n, R) {
+      if (ph === "lock") focus.copy(pt);
+      q.copy(n).negate(); _p.copy(pt).addScaledVector(q, -0.18); _p.y -= 0.215; up.copy(UP);
+      coat(J, k, _p, q, up, true); toolAt(m, _p, q, up); if (m) m.visible = J.near && J.r.w > 0.8;
+      hold(J.r, _p, 0, 0.125, -0.045, -1, 0.15, 0, 0, -0.1, 1, "grip");
+      if (k > 0.75) hold(J.l, _p, 0.038, 0.222, 0.02, 1, 0.35, 0, 0, 0.2, 1, "clasp"); else lend(J.l, n, R);
+    }
     function grip(h, p, n, R, a, arm) {
       if (arm) { const c = Math.cos(a), s = Math.sin(a); h.to(p.x, p.y, p.z, -R.x * s * 0.8 + n.x * 0.6, c * 0.8 + 0.1, -R.z * s * 0.8 + n.z * 0.6, -n.x * 0.9 - R.x * 0.1, -0.35, -n.z * 0.9 - R.z * 0.1, "grip"); }
       else h.to(p.x, p.y, p.z, n.x * 0.6, 0.8, n.z * 0.6, -n.x, -0.35, -n.z, "card");
+    }
+    const up = new V3(), pw = new V3(), fw = new V3();
+    function barAt(J, k) {
+      _p.copy(pw); q.copy(fw); up.copy(UP); coat(J, k, _p, q, up, false); toolAt(m, _p, q, up); if (m) m.visible = J.near && J.r.w > 0.8;
+      hold(J.r, _p, 0, 0.014, 0.182, -0.15, 0.95, -0.07, 0.9, -0.2, -0.2, "grip");
     }
     /* THE BAR: its flat end in the seam on the lock side, and his weight on the
        other end of it, again and again, until the bolts let go. */
     function pry(J, dt, b, n, R) {
       const T = SECS.pry[sf.grade], D0 = sf.forced || 0, seam = W.x0 + W.w + 0.006;
       D.at(seam, spot.y, W.face, pt); pt.addScaledVector(n, 0.004);
-      const ready = J.there && J.t > (low ? 0.75 : 0.5), beat = 0.95, c = (u % beat) / beat;
+      const ready = J.there && J.t > (low ? 0.8 : 0.7), beat = 0.95, c = (u % beat) / beat;
       const push = ready ? (c < 0.55 ? smooth(c / 0.55) : 1 - smooth((c - 0.55) / 0.45)) : 0, give = 0.10 + 0.42 * D0;
       const a = lerp(-0.34, give, push) + (push > 0.7 ? 0.012 * Math.sin(J.t * 60) : 0);          // (the bar shakes when he is all on it)
-      const back = 0.10 * (1 - smooth((J.t - 0.25) / 0.35));
+      const back = 0.08 * (1 - smooth((J.t - 0.5) / 0.2)), k = smooth((J.t - 0.12) / 0.45);
       // along the bar from the seam to his hands
       const L = q.copy(n).multiplyScalar(Math.cos(a)).addScaledVector(R, Math.sin(a)); L.y += 0.10; L.normalize();
       stand(seam + 0.10 + 0.12 * push, 0.62 + 0.05 * push, 0.34);
       look.copy(pt);
-      if (m) { _p.copy(pt).addScaledVector(L, 0.318 + back); _p.y -= 0.014; m.visible = J.near; toolAt(m, _p, L, UP); }
-      const e = 0.50 + back, i0 = 0.30 + back, bx = R.x * 0.75 + n.x * 0.35, bz = R.z * 0.75 + n.z * 0.35;
-      J.r.to(pt.x + L.x * e, pt.y + L.y * e, pt.z + L.z * e, -bx * 0.2, 0.95, -bz * 0.2, R.x * 0.9 - n.x * 0.2, -0.2, R.z * 0.9 - n.z * 0.2, "grip");
-      J.l.to(pt.x + L.x * i0, pt.y + L.y * i0, pt.z + L.z * i0, -bx * 0.2, 0.95, -bz * 0.2, R.x * 0.9 - n.x * 0.2, -0.2, R.z * 0.9 - n.z * 0.2, "grip");
-      J.l.rate = J.r.rate = 40;
+      _p.copy(pt).addScaledVector(L, 0.318 + back); _p.y -= 0.014; pw.copy(_p); fw.copy(L); barAt(J, k);
+      if (k > 0.75) hold(J.l, _p, 0, 0.014, -0.018, -0.15, 0.95, -0.07, 0.9, -0.2, -0.2, "grip"); else lend(J.l, n, R);
       b.lean = (low ? 0.24 : 0.22) + 0.16 * push; b.roll = 0.20 * push; b.twist = -0.16 + 0.42 * push; if (!low) b.drop = 0.12 + 0.08 * push;
       if (!ready) return false;
       const was = Math.floor(u / beat); u += dt * (o.pace || 1);
@@ -701,7 +742,8 @@
         // it lets go all at once, and he with it
         u += dt; const b = J.body; b.kneel = low ? 1 : 0; b.lean = 0.30 * (1 - smooth(u / 0.5)); b.twist = 0.35 * (1 - smooth(u / 0.5));
         at.speed = 1.6; stand0(x0 + 0.1, clear); look.set(sf.x, sf.y + sf.h * 0.55, sf.z); b.look = look; focus.copy(look);
-        if (m && u > 0.25) drop(); if (u > 0.2) { J.l.off(); J.r.off(); }
+        J.l.off(); if (m) barAt(J, 1 - smooth((u - 0.3) / 0.45)); else J.r.off();
+        if (m && u > 0.76) drop();
         return u > 0.9;
       };
     }
@@ -723,7 +765,7 @@
     const J = V.work(actor, {
       key: "shut", at: at, calm: true, focus: look, broken: o.broken, lens: { pitch: low ? 0.40 : 0.16, boom: 2.2, up: low ? 0.92 : 1.2, x: R.x * 0.6, z: R.z * 0.6 },
       tick: function (J, dt) {
-        const b = J.body, m = D.see().n; b.kneel = low && J.there ? 1 : 0; b.lean = low ? 0.12 : 0.05; b.leanMax = 0.6; b.look = look;
+        const b = J.body, m = D.see().n; b.kneel = low && J.there ? 1 : 0; b.both = 1; b.lean = low ? 0.12 : 0.05; b.leanMax = 0.6; b.look = look;
         if (ph === 0) {
           D.at(W.x0 + W.w * 0.86, W.cy, W.face + 0.004, edge); look.copy(edge);
           const k = smooth((sf.swing - 0.55) / 0.5);          // his fingers round its edge, then the flat of his hand on it
@@ -953,6 +995,7 @@
     const st = sf.stock; sf.stock = null;
     if (!st) return;
     if (st.mesh) { if (st.mesh.parent) st.mesh.parent.remove(st.mesh); if (st.mesh.dispose) st.mesh.dispose(); }
+    if (st.thing && st.thing.parent) st.thing.parent.remove(st.thing);
     if (st.props && st.props.parent) { st.props.parent.remove(st.props); st.props.traverse(function (o) { if (o.isMesh && o.geometry && !o.geometry._shared) o.geometry.dispose(); }); }
   };
   // papers: what else people keep in one. Behind and beside the money, never under it.
@@ -964,12 +1007,22 @@
       let yy = y; const n = 2 + Math.floor(r(1) * 3), MAN = [0xd9bd7f, 0xcfae6a, 0xb9c2c9, 0xe6dfcc];
       for (let i = 0; i < n; i++) { const th = 0.008 + 0.022 * r(10 + i); k.box(-iw * 0.18 + 0.02 * (r(20 + i) - 0.5), yy + th / 2, zc + 0.01 * (r(30 + i) - 0.5), Math.min(0.30, iw * 0.55), th, Math.min(0.235, d * 0.5), MAN[Math.floor(r(40 + i) * 4)], "solid", 0, 0.14 * (r(50 + i) - 0.5), 0); yy += th + 0.001; }
       k.box(-iw * 0.18, yy + 0.002, zc + 0.02, 0.215, 0.002, 0.10, 0xf0eee6, "solid", 0, 0.35 * (r(3) - 0.5), 0);       // an envelope on top
+      if (sf.keeps && CBZ.itemAssetBaked) {                  // and on that, sometimes, a thing of worth (city/bank.js)
+        let m = null; try { m = CBZ.itemAssetBaked(null, sf.keeps); } catch (e) { m = null; }
+        if (m) { m.geometry._shared = true; if (!m.geometry.boundingBox) m.geometry.computeBoundingBox(); m.name = "kept"; m.userData.item = sf.keeps; m.position.set(-iw * 0.18, yy + 0.005 - m.geometry.boundingBox.min.y, zc + 0.05); m.rotation.y = 0.9 * (r(5) - 0.5); sf.group.add(m); st.thing = m; }
+      }
       if (iw > 0.42) { const bx = iw * 0.27; for (let i = 0; i < 3; i++) k.box(bx + i * 0.034 - 0.04, y + 0.115, zc - 0.03, 0.030, 0.23, 0.17, [0x5b2f2a, 0x23364a, 0x2f4433][i], "solid", 0, 0, i === 2 ? -0.10 : 0); }
     } else if (h < 0.6) k.box(0, h - t - 0.05, zc - d * 0.18, iw * 0.7, 0.004, 0.10, 0xf0eee6, "solid", -0.9, 0, 0);
     k.build(g); g.name = "safe-papers"; sf.group.add(g);
     return g;
   }
   BW.left = function (sf) { const st = sf.stock; return st ? Math.ceil(st.left / st.unit) : 0; };
+  // a thing that lies in it, for a hand: p its place in the safe's own metres
+  BW.lies = function (sf, p, q) {
+    sf.group.updateWorldMatrix(true, false);
+    const G = sf.group.matrixWorld, e = G.elements, L = Math.hypot(e[8], e[10]) || 1, edge = sf.dims.d / 2 - p.z, w = new V3().copy(p).applyMatrix4(G);
+    return { x: w.x, y: w.y, z: w.z, q: new THREE.Quaternion().setFromRotationMatrix(G).multiply(q), fx: -e[8] / L, fz: -e[10] / L, edge: edge, roof: e[13] + sf.dims.h };
+  };
   /* take(want) -> dollars that really left the books (city/bank.js) */
   BW.store = function (sf, take, mark, adding) {
     const st = sf.stock; if (!st) return null;

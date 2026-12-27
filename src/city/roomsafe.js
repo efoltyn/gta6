@@ -60,8 +60,7 @@
     const busy = function () { return !!(sf.job && !sf.job.done); }, done = function () { if (o.done) o.done(); };
     // a pistol stands on its grip along the right wall, the first at the front of it
     const place = function (i) {
-      const G = B.group.matrixWorld, q = new THREE.Quaternion().setFromRotationMatrix(G).multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, -0.16)));
-      const p = new THREE.Vector3(o.w / 2 - 0.062 - i * 0.036, 0.155, 0.02 - i * 0.01).applyMatrix4(G); return { x: p.x, y: p.y, z: p.z, q: q, fx: -G.elements[8], fz: -G.elements[10], edge: o.d / 2 };
+      return BW.lies(sf, new THREE.Vector3(o.w / 2 - 0.062 - i * 0.036, 0.155, 0.02 - i * 0.01), new THREE.Quaternion().setFromEuler(new THREE.Euler(0, Math.PI, -0.16)));
     };
     const root = function () { return MW.root(); };
     const show = function () {

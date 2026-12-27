@@ -138,7 +138,7 @@
     const G = W.group.matrixWorld, n = new V3(G.elements[8], 0, G.elements[10]).normalize(), R = new V3(G.elements[0], 0, G.elements[2]).normalize();
     const at = { x: 0, z: 0, yaw: Math.atan2(-n.x, -n.z), speed: 1.6 }, look = new V3(), focus = new V3(), pt = new V3(), A = new V3(), L = new V3(), T = new V3(), Lh = new V3(), Hh = new V3(), bar = BW.tool("crowbar");
     const loc = function (x, y, z, out) { return out.set(x, y, z).applyMatrix4(G); };
-    let c = null, r = null, ph = "", u = 0, v = 0, hang = 1, live = null, item = null, from = new V3(), q0 = new THREE.Quaternion(), fall = null;
+    let c = null, r = null, ph = "", u = 0, v = 0, hang = 0, live = null, item = null, from = new V3(), q0 = new THREE.Quaternion(), fall = null, bup = new V3();
     const stand = function (x, z) { loc(x, 0, z, _p); at.x = _p.x; at.z = _p.z; };
     // one part of the live box, in the wall's frame
     const part = function (fn) { const g = new THREE.Group(), k = CBZ.storeFixtureKit.create(); fn(k); k.build(g); g.matrixAutoUpdate = false; W.group.add(g); return g; };
@@ -170,7 +170,9 @@
         Hh.set(P.x - R.x * 0.27 + n.x * -0.10, y0 + 0.90, P.z - R.z * 0.27 + n.z * -0.10); Lh.copy(n).multiplyScalar(0.55).addScaledVector(R, -0.10); Lh.y = 0.80; Lh.normalize();
         L.lerp(Lh, k).normalize(); Hh.addScaledVector(Lh, -0.30); T.lerp(Hh, k);
       }
-      if (bar) { bar.visible = J.near; _p.copy(T).addScaledVector(L, 0.318); BW.toolAt(bar, _p, L, Math.abs(L.y) > 0.9 ? n : UP); }
+      _p.copy(T).addScaledVector(L, 0.318); bup.copy(Math.abs(L.y) > 0.9 ? n : UP);
+      if (J.t < 0.6) { BW.coat(J, smooth((J.t - 0.12) / 0.45), _p, L, bup, false); T.copy(_p).addScaledVector(L, -0.318); }
+      if (bar) { bar.visible = J.near && J.l.w > 0.8; BW.toolAt(bar, _p, L, bup); }
       const bx = R.x * 0.75 + n.x * 0.35, bz = R.z * 0.75 + n.z * 0.35;
       J.l.to(T.x + L.x * 0.30, T.y + L.y * 0.30, T.z + L.z * 0.30, lerp(-bx * 0.2, -R.x, k), 0.95 - 0.75 * k, lerp(-bz * 0.2, -R.z, k), lerp(R.x * 0.9 - n.x * 0.2, -n.x, k), -0.2, lerp(R.z * 0.9 - n.z * 0.2, -n.z, k), "grip"); J.l.rate = 40;
       if (k <= 0) J.r.to(T.x + L.x * 0.48, T.y + L.y * 0.48, T.z + L.z * 0.48, R.x * 0.25, 0.95, R.z * 0.25, -R.x * 0.7 - n.x * 0.6, -0.1, -R.z * 0.7 - n.z * 0.6, "grip");
@@ -182,7 +184,7 @@
         const b = J.body, pace = dt * (o.pace || 1); b.look = look; b.leanMax = 0.6; b.lean = 0.10; b.drop = 0; b.roll = 0; b.twist = null; look.copy(focus);
         if (live && ph !== "bar") spring(dt);
         if (ph === "bar") {
-          const ready = J.there && J.t > 0.35; if (hang > 0) hang = Math.max(0, hang - pace / 0.26);
+          const ready = J.there && J.t > 0.6; if (hang > 0) hang = Math.max(0, hang - pace / 0.26);
           const push = ready && hang <= 0 ? smooth((u - 0.10) / 0.26) : 0; if (ready && hang <= 0) u += pace;
           lever(J, lerp(-0.30, 0.62, push), 0.05 * (1 - smooth(u / 0.10)), hang); if (hang > 0) J.r.to(J.l.p.x + L.x * 0.18, J.l.p.y + L.y * 0.18, J.l.p.z + L.z * 0.18, 0, 1, 0, -R.x * 0.7 - n.x * 0.6, -0.1, -R.z * 0.7 - n.z * 0.6, "grip");
           b.lean = 0.12 + 0.08 * push; b.twist = -0.10 + 0.34 * push; b.roll = 0.10 * push; b.drop = 0.06 * push;
@@ -238,7 +240,7 @@
         return ph === "";
         function done() { lower(); const j = X.next(W, J.B.pos); if (j < 0 || o.once) { ph = ""; return; } begin(j); }
       },
-      end: function (J, cut) { if (item && ph === "pocket" && item.parent) { item.parent.remove(item); item = null; } if (fall) r.s = 4; lower(); if (bar && bar.parent) bar.parent.remove(bar); if (o.done) o.done(cut); },
+      end: function (J, cut) { if (item && ph === "pocket" && item.parent) { item.parent.remove(item); item = null; } if (fall) r.s = 4; lower(); BW.putAway(bar, J); if (o.done) o.done(cut); },
     });
     if (!J) { lower(); if (bar && bar.parent) bar.parent.remove(bar); }
     return J;

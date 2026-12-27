@@ -15,7 +15,7 @@
                           ("moved" | "gun" | "hurt" | "down" | "far" | "stopped") or null
        spec.keep          true: his feet may take him away (carrying as he goes)
        spec.broken(J)     a reason of the caller's own to stop, or null
-     J.body   {kneel 0..1, drop m, stride rad (how far his feet are apart, one ahead), lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
+     J.body   {kneel 0..1, both (on both knees, nothing of him ahead of them), drop m, stride rad (how far his feet are apart, one ahead), lean rad, leanMax rad, twist rad | null, roll rad, look Vector3 | null}
               lean is the least he bends; he bends further if a hand does not reach
               (arms: how much of his reach he is content to use, 0.86;
               own: the trunk and the legs stay his animation's, the hands are the job's)
@@ -141,6 +141,7 @@
     const CA = CBZ.charArmTo, low = ch.low || {};
     if (!again) {
       ch.kneelB = c.kneel > 0.002 ? smooth(c.kneel) : 0;        // animChar puts the legs and the hips there
+      ch.kneelBoth = ch.kneelB > 0 ? smooth(c.both) : 0;
       J.knelt = ch.kneelB > 0;
       const drop = c.drop.x * w * (1 - c.kneel);
       if (J.body.own) { c.lean.x = ch.body.rotation.x; c.lean.v = 0; }        // (where the job's stance would take over from)
@@ -191,6 +192,7 @@
   function stance(J, dt) {
     const B = J.B, ch = B.ch, b = J.body, c = J.c;
     c.kneel = clamp(c.kneel + (!J.leaving && b.kneel > 0.5 ? dt / 0.42 : -dt / 0.38), 0, 1);
+    if (!J.leaving) c.both = c.kneel < 0.4 ? (b.both ? 1 : 0) : clamp(c.both + (b.both ? dt : -dt) / 0.36, 0, 1);
     spring(c.drop, J.leaving ? 0 : b.drop || 0, 12, dt);
     spring(c.roll, J.leaving ? 0 : b.roll || 0, 10, dt);
     if (!ch || !ch.group || !B.pos) return;
@@ -286,13 +288,20 @@
     const J = {
       actor: pl ? CBZ.player : actor, isP: pl, B: B, spec: spec, key: spec.key || "work", t: 0, w: 0, done: false, leaving: false,
       at: spec.at || null, there: !spec.at, near: true, focus: spec.focus || null, side: null, lensOff: false, lensY: null, lensP: 0, lensF: false, hp: pl ? CBZ.player.hp : actor.hp, hadCtl: null, knelt: false, sunk: false, quick: 0, stuck: 0,
-      body: { kneel: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null, own: false },
-      c: { kneel: 0, drop: S(), lean: S(), tw: S(), roll: S(), nx: S(), ny: S(), twist: 0, sink: 0 },
+      body: { kneel: 0, both: 0, drop: 0, stride: 0, lean: 0.05, leanMax: 1.15, twist: null, roll: 0, look: null, own: false },
+      c: { kneel: 0, both: 0, drop: S(), lean: S(), tw: S(), roll: S(), nx: S(), ny: S(), twist: 0, sink: 0 },
       l: null, r: null, stop: null, seed: 0,
     };
     J.l = new Hand(J, "l"); J.r = new Hand(J, "r");
     const ch = B.ch;
-    if (ch && ch.body) { J.c.lean.x = ch.body.rotation.x; if (ch.kneelB > 0) J.c.kneel = Math.min(1, ch.kneelB); }
+    if (ch && ch.body) { J.c.lean.x = ch.body.rotation.x; if (ch.kneelB > 0) { J.c.kneel = Math.min(1, ch.kneelB); J.c.both = +ch.kneelBoth || 0; } }
+    // one thing after another: this begins with the body as the last one has it
+    for (let i = jobs.length - 1; i >= 0; i--) {
+      const O = jobs[i]; if (!O.done || !ch || O.B.ch !== ch) continue;
+      J.c = O.c; J.w = O.w; J.knelt = O.knelt; J.sunk = O.sunk; J.lensOff = O.lensOff;
+      for (const k of ["l", "r"]) { const a = J[k], b = O[k]; a.w = b.w; a.posed = b.posed; for (const v of ["p", "n", "f", "q", "qn", "qf"]) a[v].copy(b[v]); a.pose = b.pose; }
+      jobs.splice(i, 1);
+    }
     if (!pl) { J.hadCtl = !!actor.controlled; actor.controlled = true; actor.path = null; actor.moveOrder = null; actor.speed = 0; }
     J.stop = function (w) { finish(J, w || "stopped"); };
     jobs.push(J);
@@ -312,12 +321,16 @@
     const dx = B.pos.x - cam.position.x, dz = B.pos.z - cam.position.z;
     return dx * dx + dz * dz < NEAR2;
   }
+  let turnNo = 0;
   function update(dt) {
     if (!jobs.length && !(CBZ.cam && CBZ.cam.work > 0)) return;
     dt = Math.min(0.1, Math.max(0, dt || 0));
     boom(V.workOf(CBZ.player), dt);
+    turnNo++;
     for (let i = jobs.length - 1; i >= 0; i--) {
       const J = jobs[i];
+      if (J.turn === turnNo) continue;
+      J.turn = turnNo;
       if (!J.isP && J.actor.char && J.B.ch !== J.actor.char) J.B = bodyOf(J.actor) || J.B;       // a rig handed back or lent anew
       J.near = near(J);
       if (!J.done) {
@@ -330,6 +343,7 @@
           if (!over) try { over = J.spec.tick(J, dt) === true; } catch (e) { console.error("[work " + J.key + "]", e); over = true; }
           if (over) finish(J, null);
         }
+        if (jobs[i] !== J) { i = jobs.length; continue; }      // (what he went on to has his body now)
       }
       J.w = clamp(J.w + (J.leaving ? -dt / OUT : dt / IN), 0, 1);
       if (J.isP) lens(J, dt);
@@ -342,7 +356,7 @@
     if (!ch) return;
     // whoever has the body next (another job on the same man) keeps what it set
     for (let i = 0; i < jobs.length; i++) if (jobs[i] !== J && jobs[i].B.ch === ch) return;
-    ch.kneelB = 0;
+    ch.kneelB = ch.kneelBoth = 0;
     if (J.sunk && ch.model) ch.model.position.y = 0;
     if (CBZ.charArmTo && CBZ.charArmTo.contactRelease) for (const h of [J.l, J.r]) if (h.posed) CBZ.charArmTo.contactRelease(ch, h.side, "relaxed");
   }

@@ -26,11 +26,14 @@
                   home      your own safe: what he has on him goes in (wallet=),
                             comes out (outAt= s), a bag off the pile beside it
                             (bags= n, bagAt= s) and back onto it (stowAt= s)
+                  truck     the armoured truck's back is blown open; what is in it
+                            into a bag (goAt= s)
                   dye       bank money on his shoulder (pocket=1: in his jacket) in
                             sight of the police until the dye pack goes off
            who    player | man      who works the door / the safe
            grade  box|wall|floor|office|strong
            how    insider | key | ear | pry | drill | hand | blast   (the safe)
+           keeps  a thing of worth in the safe ("Rolex"), which he takes instead
            stop   s: he breaks off then
            tier   branch | reserve
            fp     1: through the player's own eyes (0, room: from behind him with
@@ -45,7 +48,7 @@ CBZ.lab.kit("heist", {
   uses: ["person", "player", "gun", "car"],
   files: ["src/city/economy.js", "src/city/shops.js", "src/city/bank.js", "src/city/bank_fitout.js", "src/city/boltwork.js", "src/city/boxwork.js", "src/city/tillwork.js", "src/city/inventory.js",
     "src/city/itemicons.js", "src/city/itemassets.js", "src/city/keepers.js", "src/city/keys.js", "src/city/stickup.js", "src/systems/interactions.js", "src/city/interactions.js",
-    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/platforms_moving.js", "src/city/vehicle_hold.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
+    "src/systems/fphands.js", "src/systems/verbs.js", "src/systems/verbs_pickup.js", "src/systems/verbs_work.js", "src/city/moneywork.js", "src/city/heldroom.js", "src/city/crewbags.js", "src/city/armored.js", "src/city/roomsafe.js", "src/city/cashstore.js", "src/city/carseats.js", "src/city/enginebay.js", "src/city/cartrunk.js", "src/systems/platforms_moving.js", "src/city/vehicle_hold.js", "src/systems/spatialgrid.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/wornkit.js", "src/city/carryitems.js", "src/entities/npclife.js", "src/entities/footwear.js",
     "src/systems/smokeair.js", "src/systems/smokebodies.js", "src/systems/volfx.js", "src/systems/breach.js", "src/systems/fpsmode.js", "src/systems/camera.js"],
   mode: "city",
   depth: 0,
@@ -103,7 +106,7 @@ CBZ.lab.kit("heist", {
     if (beat === "safe") {
       const sg = W.safeAt = { x: 0, z: 3.2 };
       box(0, 1.2, 4.0, 5, 2.4, 0.2, 0xa9a294);
-      W.safe = CBZ.citySafe({ parent: root, lx: sg.x, ly: P.grade === "wall" ? 1.05 : P.grade === "box" ? 0.76 : 0, lz: sg.z, yaw: Math.PI, grade: P.grade || "floor", of: +P.amount || 46000, refillDays: 1e9, name: "Office safe", id: "labsafe" });
+      W.safe = CBZ.citySafe({ parent: root, lx: sg.x, ly: P.grade === "wall" ? 1.05 : P.grade === "box" ? 0.76 : 0, lz: sg.z, yaw: Math.PI, grade: P.grade || "floor", keeps: P.keeps, of: +P.amount || 46000, refillDays: 1e9, name: "Office safe", id: "labsafe" });
       if (P.grade === "box") box(0, 0.38, 3.2, 1.2, 0.76, 0.6, 0x6a4a30, { solid: true });
       W.sum0 = CBZ.cityTill.holds(W.safe, {}).amount;
     }
@@ -141,12 +144,18 @@ CBZ.lab.kit("heist", {
       W.sum0 = W.holds();
       CBZ.cityHasGun = function () { return P.who === "man"; };
     }
-    const at = beat === "safe" || beat === "home" ? [0.1, 1.9] : beat === "room" ? [0.2, -0.35] : counter ? [W.site.x, P.who === "man" || +P.over ? 0.55 : 2.55] : vaultBeat ? [0.2, beat === "load" || beat === "crew" || beat === "boxes" ? W.vault.z + 1.0 : W.vault.z - 1.6] : beat === "stow" ? [1.0, -7.3] : beat === "dye" ? [0, -5.2] : [0, 1.0];
+    const at = beat === "safe" || beat === "home" ? [0.1, 1.9] : beat === "room" ? [0.2, -0.35] : counter ? [W.site.x, P.who === "man" || +P.over ? 0.55 : 2.55] : vaultBeat ? [0.2, beat === "load" || beat === "crew" || beat === "boxes" ? W.vault.z + 1.0 : W.vault.z - 1.6] : beat === "truck" ? [2.4, -8.4] : beat === "stow" ? [1.0, -7.3] : beat === "dye" ? [0, -5.2] : [0, 1.0];
     W.add("player", { name: "player", at: P.px != null ? [+P.px, +P.pz] : beat === "crew" ? [-1.0, W.vault.z - 2.1] : counter ? [at[0] + (P.who === "man" ? 0.35 : 0), at[1] - (P.who === "man" ? 0.25 : 0)] : P.who === "man" ? [at[0] - 2.4, at[1] - 1.4] : at, yaw: counter && beat !== "room" && P.who !== "man" && !+P.over ? 180 : 0 });
     CBZ.player.floorY = 0; CBZ.player.grounded = true;
-    if (beat === "stow") CBZ.playerChar.group.rotation.y = Math.PI;
-    if (CBZ.cam) { CBZ.cam.yaw = (beat === "stow" ? -Math.PI : 0) + (counter && beat !== "room" && P.who !== "man" && !+P.over ? 0 : Math.PI) + (+P.yaw || 0); CBZ.cam.pitch = P.pitch != null ? +P.pitch : 0.35; }      // behind him, looking the way he stands
+    if (beat === "stow" || beat === "truck") CBZ.playerChar.group.rotation.y = Math.PI;
+    if (CBZ.cam) { CBZ.cam.yaw = (beat === "stow" || beat === "truck" ? -Math.PI : 0) + (counter && beat !== "room" && P.who !== "man" && !+P.over ? 0 : Math.PI) + (+P.yaw || 0); CBZ.cam.pitch = P.pitch != null ? +P.pitch : 0.35; }      // behind him, looking the way he stands
     if (+P.fp && CBZ.setFPS) CBZ.setFPS(true);
+    if (beat === "truck") {
+      const AR = CBZ.cityArmored; W.car = null;
+      if (AR.make) W.car = AR.make(0.6, -14, Math.PI, false);
+      else { city.arena.roads = [{ x: 0.6, z: -14, len: 0.01, w: 0, vertical: true, lanes: 1 }]; CBZ.roadLanesPerDir = function () { return 1; }; CBZ.roadLaneCenter = function () { return 0; }; CBZ.player.pos.z = 200; AR.spawn(); W.car = AR.truck(); }
+      W.car.v = W.car.baseV = 0; W.car.ai = false; W.sum0 = CBZ.cityTill.holds(W.car, {}).amount; W.holds = function () { return CBZ.cityTill.holds(W.car, {}).amount; };
+    }
     if (beat === "crew" || beat === "stow") {
       const c = W.add("car", { name: "car", at: [+P.carX || 0.6, +P.van ? -13.2 : -11.2], heading: P.carH != null ? +P.carH : 180, model: P.model || (+P.van ? "Bison Hauler" : "Bison Vista") });
       c.car.owned = true; W.car = c.car;
@@ -301,11 +310,10 @@ CBZ.lab.kit("heist", {
     if (beat === "stow" && +P.van) {
       const at = function (k, d) { return P[k] != null ? +P[k] : d; };
       let hold = null;
-      s.push([0.1, function () { hold = CBZ.cityVehicleHoldAdopt && CBZ.cityVehicleHoldAdopt(W.car); if (!hold) { W.event("player", "the van has no hold"); return; } CBZ.cityVehicleHoldAdopt = function () { return hold; }; hold.open(); }, "the back of the van opens"]);
+      s.push([0.1, function () { hold = CBZ.cityVehicleHoldAdopt && CBZ.cityVehicleHoldAdopt(W.car); if (!hold) { W.event("player", "the van has no hold"); return; } CBZ.cityVehicleHoldAdopt = function () { return hold; }; hold.openRamp(); }, "the back of the van opens"]);
       s.push([at("upAt", 1.2), function () { CBZ.cashBags.pickup(W.bag); }, "takes it up"]);
       s.push([at("inAt", 3.6), function () { if (hold) { if (CBZ.cashBags.sling) CBZ.cashBags.sling(hold); else CBZ.vehicleHoldPut(hold, CBZ.cashBags.stow()); } }, "into the van"]);
       s.push([at("outAt", 8), function () { CBZ.cashBags.pickup(W.bag); }, "out of it again"]);
-      s.push([at("lidAt", 12), function () { if (hold) hold.close(); }, "shuts it"]);
       return s;
     }
     if (beat === "stow") {
@@ -318,9 +326,15 @@ CBZ.lab.kit("heist", {
     }
     // (stow, dye) off with it: the way he faces, at the pace a man runs with that much on him
     if (P.runAt) { s.push([+P.runAt, function () { CBZ.keys.w = true; CBZ.keys.shift = true; }, "runs"]); if (P.stopAt) s.push([+P.stopAt, function () { CBZ.keys.w = CBZ.keys.shift = false; }, "stops"]); }
+    if (beat === "truck") {
+      const AR = CBZ.cityArmored;
+      s.push([0.6, function () { if (AR.open) AR.open(W.car, true); else AR.crack(); }, "its back is blown open"]);
+      s.push([+P.goAt || 3.0, function () { if (AR.take) AR.take(AR.back()); else { const b = CBZ.cashBags.nearest && CBZ.cashBags.nearest(CBZ.player.pos.x, CBZ.player.pos.z, 4); if (b) CBZ.cashBags.pickup(b); } }, "at it"]);
+    }
     if (beat === "dye") {
       s.push([0.2, function () {
         const pp = CBZ.player.pos; CBZ.game.wanted = 2; CBZ.cityStickup.took(W.lot, W.sum0, "vault");
+        const dye = CBZ.cashBags.dye; let ruined = 0; if (dye) CBZ.cashBags.dye = function (b, f) { const n = dye(b, f); ruined += n || 0; return n; }; W.holds = function () { return ruined; };
         if (P.pocket) CBZ.game.cash = W.sum0; else W.bag = CBZ.cashBags.spawn(pp.x - 0.1, 0, pp.z + 0.62, W.sum0, { src: "lab", srcName: "Harbour Trust", rot: 1.5 });
       }, "bank money"]);
       if (!P.pocket) s.push([0.8, function () { CBZ.cashBags.pickup(W.bag); }, "takes it up"]);
@@ -339,7 +353,7 @@ CBZ.lab.kit("heist", {
       s.push([0.4, function () {
         const who = P.who === "man" ? W.get("man").actor : CBZ.player;
         if (how === "blast") CBZ.contactBreach ? CBZ.contactBreach(W.safe.x, W.safe.y + W.safe.h * 0.6, W.safe.z - 0.4, { lb: 5, contact: true, byPlayer: true }) : W.safe._breachReg.defeat();
-        else if (CBZ.citySafeWork) CBZ.citySafeWork(who, W.safe, how, function (cut) { if (!cut) CBZ.citySafeEmpty(W.safe, who); });
+        else if (CBZ.citySafeWork) CBZ.citySafeWork(who, W.safe, how, function (cut) { if (!cut) { if (P.keeps) W.press("safe", W.safe, "safe-thing"); else CBZ.citySafeEmpty(W.safe, who); } });
         else CBZ.citySafeOpen(W.safe, how);
         if (how === "blast" && !W.safe.open) W.safe._breachReg.defeat();
       }, "the safe: " + how]);
