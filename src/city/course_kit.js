@@ -30,7 +30,8 @@
   // ------------------------------------------------------------------ places
   const SITES = {
     gang: { horse: { x: 750, z: -1790, q: 1 }, dog: { x: -1600, z: 880, q: 2, road: [-1614, 776] } },
-    frontier: { horse: { x: 660, z: -490, q: 2, way: [576, -700, 576, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
+    // (Frontier's horses ran across the highway from the White House: they run west of Westhaven now)
+    frontier: { horse: { x: -3200, z: -490, q: 2, way: [-3284, -700, -3284, -680] }, dog: { x: 1660, z: -800, q: 0, way: [1674, -738, 1674, -700], grass: [1.32, 1.12, 1.4] } },
   };
   const COS = [1, 0, -1, 0], SIN = [0, 1, 0, -1];
 
