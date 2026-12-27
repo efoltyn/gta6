@@ -319,15 +319,17 @@
       const e = 1 - Math.max(0, Math.min(1, s.N[0] * s.V[0] + s.N[1] * s.V[1] + s.N[2] * s.V[2]));
       return { col: c.map((v, i) => Math.pow(Math.max(0, v), 1 + 0.6 * x) * (1 - [0.38, 0.42, 0.42][i] * x)), N: null, rim: 1 + 0.55 * e * e * e * e };
     };
-    const cut = (e, z, p) => e > 0.02 && e > 0.42 + 0.60 * noise(z * 9, p[1] * 3, (p[0] + p[2]) * 18.2);      // the hair's feathered edge
+// (hair: one of a sheet of them is a number, which says whether it grows here and how light it is; curls, a blur of them)
+    const num = (n) => { const q = Math.sin(n * 127.1 + 3.7) * 43758.5453; return q - Math.floor(q); };
+    const strand = (uv, grows) => (grows < 0.5 ? noise(uv[0] * 120, uv[1] * 120, uv[0] * 40) : num(Math.floor(uv[0] * 90 + 1.2 * Math.sin(uv[1] * 11 + Math.floor(uv[0] * 12) * 2.1))));
+    const cut = (thin, uv, grows) => thin > 0.02 && strand(uv, grows) < thin;
     CBZ.bodyDetailJS = function (s) {
       const fx = s.fx, p = s.O; if (!s.hair && (fx[3] > 0.01 && fx[3] < 0.26 || fx[3] > 0.77 && fx[3] < 0.98)) return skinJS(s);
       const VU = s.up || [0, 1, 0], H = [0, 1, 2].map((a) => s.V[a] + 0.75 * VU[a] + 0.35 * (s.toCam || s.V)[a]), hl = Math.hypot(H[0], H[1], H[2]), dt = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
       if (s.hair) {
-        const q = (p[0] + p[2]) * 14, W = Math.max(0, (fx[3] - 0.502) * 4), S = Math.sin, R = p.map((v, i) => v * 220 + 1.9 * S(p[(i + 1) % 3] * 97 + [0.7, 2.9, 5.1][i])), cu = Math.min(1, 0.62 * Math.abs(S(R[0] + 1.3 * S(R[1])) + S(R[1] + 1.3 * S(R[2])) + S(R[2] + 1.3 * S(R[0])))) * 0.92 - 0.02, a = W > 0.1 ? cu : noise(fx[2] * 9, p[1] * 14, q), b = W > 0.1 ? cu : noise(fx[2] * 26 + 7, p[1] * 22, q * 1.7), fair = 1 - 0.55 * ss(0.035, 0.16, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), k = 1.02 + fair * (0.40 * a + 0.24 * b - 0.32);
-        const e = 1 - Math.max(0, Math.min(1, dt(s.N, s.V))), ny = dt(s.N, VU), T = VU.map((v, i) => v - s.N[i] * ny), tl = Math.hypot(T[0], T[1], T[2]) || 1;
-        const d = dt(T, H) / tl / hl + 0.35 * ((0.55 * a + 0.45 * b) * 0.30 * fair - 0.12);
-        return { col: s.col.map((c) => Math.pow(Math.max(0, c * k), 1 + 0.6 * fx[0]) * (1 - 0.4 * fx[0])), N: null, rim: 1 + 0.55 * e * e * e * e + 0.85 * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(s.N, s.toCam || s.V) + 0.2)) };
+        const n = s.N, x = fx[0], q0 = fx[2] * 2 - 1, q1 = (fx[3] * 255 - 128) / 63, grows = Math.hypot(q0, q1), a = 1 / Math.max(1 + n[1], 0.02), b = -n[0] * n[2] * a, T = [q0 * (1 - n[0] * n[0] * a) + q1 * b, -q0 * n[0] - q1 * n[2], q0 * b + q1 * (1 - n[2] * n[2] * a)];
+        const g = strand(s.uv || [0, 0], grows) - 0.5, fair = ss(0.06, 0.40, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), e = 1 - Math.max(0, Math.min(1, dt(n, s.V))), d = dt(T, H) / (Math.hypot(T[0], T[1], T[2]) || 1) / hl + 0.2 * g;
+        return { col: s.col.map((c, i) => Math.pow(Math.max(0, c * (1 + g * mx(1.0, 0.5, fair))), 1 + 0.45 * x) * (1 - x * mx(0.62, [0.36, 0.42, 0.44][i], fair))), N: null, rim: 1 + 0.55 * e * e * e * e + (grows > 0.8 ? 0.85 : 0.2) * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(n, s.toCam || s.V) + 0.2)) };
       }
       let k = 1 + 0.030 * (noise(p[0] * 62, p[1] * 62, p[2] * 62) - 0.5), N = null;
       if (fx[2] > 0.02) {
