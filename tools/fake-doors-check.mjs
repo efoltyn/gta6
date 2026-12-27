@@ -133,6 +133,16 @@ for (const g of CBZ.facadeList()) {
 // the grammars that dress a shell's rear door, asked for one
 for (const [w, d] of [[14, 15], [20, 17]]) for (const lat of [-3.4, 3.4]) kinds.push({ id: "mainstreet", st: 1, w, d, rear: true, opts: { retail: true, dress: { style: "mainstreet" }, backDoor: { lat, lat0: lat, lat1: lat, kind: "service" } } });
 
+// the check checked: a painted door, a framed one and a car-wide one on a bare back wall must all be seen
+{
+  const { b } = raise({ x: -900, z: -900, w: 16, d: 14, storeys: 1, side: 0, opts: { dress: false } }), y = b.d / 2;
+  const slab = (t0, t1, y0, y1, n0, n1) => [t0, t1, y0, y1, y + n0, y + n1, 0];
+  const ctl = { handle: [slab(-0.5, 0.5, 0.1, 2.2, 0, 0.05), slab(0.3, 0.42, 1.0, 1.06, 0.05, 0.1)],
+    frame: [slab(-0.5, 0.5, 0.1, 2.2, 0, 0.05), slab(-0.62, 0.62, 0, 2.32, -0.02, 0.03)],
+    garage: [slab(-1.4, 1.4, 0, 2.2, 0, 0.05), slab(-1.54, 1.54, 0, 2.34, -0.02, 0.03)] };
+  for (const k in ctl) if (doorsDrawn(b, 1, ctl[k]).length !== 1) { console.log("FAIL  this check cannot see a painted door (" + k + ")"); process.exit(1); }
+  while (root.children.length) root.remove(root.children[0]);
+}
 let n = 0, walls = 0, bad = 0;
 const lines = new Map();
 for (const k of kinds) {

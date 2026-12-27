@@ -6235,6 +6235,7 @@
       }
       for (let i = 0; i < keepRects.length; i++) {
         const r = keepRects[i];
+        if (r.levels && level && r.levels.indexOf(level) < 0) continue;
         if (lx > r.x0 - pad && lx < r.x1 + pad && lz > r.z0 - pad && lz < r.z1 + pad) return false;
       }
       return lx > ixMin + pad && lx < ixMax - pad && lz > izMin + pad && lz < izMax - pad;

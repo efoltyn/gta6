@@ -739,8 +739,10 @@
       if (lv && lv.indexOf(floor.k) < 0 && lv.indexOf(floor.k + 1) < 0) continue;
       SHAFTS.push({ x0: sr[i].x0 - 0.1, x1: sr[i].x1 + 0.1, z0: sr[i].z0 - 0.1, z1: sr[i].z1 + 0.1 });
     }
+    // (a shop's way to its back door is kept on its own floor only, and by its
+    // stockroom itself where it opens into one: city/shopplans.js rear)
     for (let i = 0, kr = b.keepRects || []; i < kr.length; i++)
-      MOUTHS.push({ x0: kr[i].x0 - 0.1, x1: kr[i].x1 + 0.1, z0: kr[i].z0 - 0.1, z1: kr[i].z1 + 0.1 });
+      if (!kr[i].room && (!kr[i].levels || kr[i].levels.indexOf(floor.k) >= 0)) MOUTHS.push({ x0: kr[i].x0 - 0.1, x1: kr[i].x1 + 0.1, z0: kr[i].z0 - 0.1, z1: kr[i].z1 + 0.1 });
     function hits(L, x0, x1, z0, z1) {
       for (let i = 0; i < L.length; i++) {
         const R = L[i];

@@ -371,7 +371,7 @@
       const a = [inx * (v0 - halfIn) + tx * u0, inz * (v0 - halfIn) + tz * u0], c = [inx * (v1 - halfIn) + tx * u1, inz * (v1 - halfIn) + tz * u1];
       return { x0: Math.min(a[0], c[0]), x1: Math.max(a[0], c[0]), z0: Math.min(a[1], c[1]), z1: Math.max(a[1], c[1]) };
     };
-    const out = function (u, clear, room) { return { lat: u, lat0: u, lat1: u, kind: "service", clear: clear || null, room: room || null }; };
+    const out = function (u, clear, room) { if (clear) { clear.levels = [0]; clear.room = !!room; } return { lat: u, lat0: u, lat1: u, kind: "service", clear: clear || null, room: room || null }; };
     // the shell as it will be: its stair core stands in a back corner
     const b = { w: q.w, d: q.d, wt: q.wt, ox: q.ox, oz: q.oz, FH: q.FH, localDoor: dr, shaftRects: [], keepRects: [], townShop: !!town };
     let core = 0;
@@ -381,7 +381,14 @@
     }
     if (how === "plan") {
       const P = CBZ.shopRoomPlan ? CBZ.shopRoomPlan(b, kind) : null;
-      if (!P || P.backWall || P.ub - P.ua < 10) return null;
+      if (!P) return null;
+      if (P.backWall) {
+        // a hall behind the back room: the end of the staff's side hall, where no stair stands
+        const u = halfTan - 1.7;
+        if (!P.wallB || u - 1 < P.ub + T || hits(cores(b, P), u - 0.95, u + 0.95, P.vEnd, Bi, 0.1)) return null;
+        return out(u, rect(u - 0.95, Bi - 1.6, u + 0.95, Bi));
+      }
+      if (P.ub - P.ua < 6.2) return null;                        // (narrower, the door takes the rear wall's shelving)
       return out(Math.min(P.ub - 0.95, halfTan - 1.5));
     }
     const s = REAR_SIDE[kind] || (core ? -core : (CBZ.hash01(q.ox, q.oz, 0x5d1) < 0.5 ? -1 : 1));
