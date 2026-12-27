@@ -91,6 +91,7 @@
       root() { return CBZ.ggDocks ? CBZ.ggDocks.root() : null; },
       floorAt(x, z) { return CBZ.ggDocks.floorAt(x, z); },
       sea() { return -Infinity; },
+      sights() { return CBZ.ggDocks.sights; },
     },
     jail: {
       id: "jail", label: "The Jail", cover: 15,
@@ -279,7 +280,7 @@
     for (let k = 0; k < N; k++) if (walk[k] && clear[k] >= 2) open.push(k);
     return {
       x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN, tight: !!map.tight,
-      base: walk.slice(), expo: new Float32Array(N).fill(-1), look: new Float32Array(N),
+      base: walk.slice(), expo: new Float32Array(N).fill(-1), look: new Float32Array(N), out: new Float32Array(N), gap: new Float32Array(N),
       g: new Float32Array(N), from: new Int32Array(N), stamp: new Uint32Array(N), closed: new Uint32Array(N), gen: 0,
       heap: new Int32Array(N), hf: new Float32Array(N),
     };
@@ -437,14 +438,16 @@
      a line to, head or chest, however far off he stands; away from where people
      are being shot right now; not out in the open (`expo`, how many metres of
      clear ground look at the cell, worked out the first time a cell is asked
-     about); near enough to the fight to be in it again. `face` is the way out:
-     the longest clear run from there, the side the enemies are on if two are
-     alike, so nobody comes back with his nose to a wall. */
+     about); near enough to the fight to be in it again. `face` is the way out of
+     there: a lane that runs a good way and leans toward the middle, clear to
+     either side, and never a wall within 7 m; a cell that has none is not used.
+     The first one of a match also looks at something you will know the place by
+     (the map's `sights`), so the lights come on over a view. */
   const _probe = { pos: { x: 0, y: 0, z: 0 }, isPlayer: false };
   const trouble = [];                                     // where shots and deaths were: {x, z, t}
   function troubleAt(x, z) { trouble.push({ x, z, t: gg.match ? gg.match.t : 0 }); if (trouble.length > 24) trouble.shift(); }
   gg.troubleAt = troubleAt;
-  const RAYS = 12;
+  const RAYS = 24, AHEAD = 7, _run = new Float32Array(RAYS);
   function exposure(N, k) {
     if (N.expo[k] >= 0) return N.expo[k];
     const x = cellX(N, k), z = cellZ(N, k), y = N.floor[k] + 1.45;
@@ -452,16 +455,37 @@
     for (let i = 0; i < RAYS; i++) {
       const a = (i / RAYS) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
       const hit = CBZ.rayColliders(x, y, z, dx * 45, 0, dz * 45, 1, _ggHit, GG_FAR), d = hit ? 45 * _ggHit.t : 45;
-      sum += d; if (d > far) { far = d; N.look[k] = a; }
+      _run[i] = d; sum += d; if (d > far) { far = d; N.look[k] = a; }
+    }
+    // the way out
+    const bb = zoneBox(curMap().zone), mid = bb ? Math.atan2((bb.minX + bb.maxX) / 2 - x, (bb.minZ + bb.maxZ) / 2 - z) : 0; let best = -1e9;
+    for (let i = 0; i < RAYS; i++) {
+      const a = (i / RAYS) * Math.PI * 2, d = _run[i], side = Math.min(_run[(i + 1) % RAYS], _run[(i + RAYS - 1) % RAYS]), gap = Math.min(d, side);
+      let q = Math.min(d, 45) * 0.5 + Math.min(side, 14) * 1.2 + 12 * Math.cos(a - mid) - (gap < AHEAD ? 100 - gap * 8 : 0);
+      for (let m = 1; m <= 4; m++) { const c = cellOf(N, x + Math.sin(a) * m, z + Math.cos(a) * m); if (c < 0 || !N.walk[c]) { q -= 8 * (5 - m); break; } }   // (and ground to go out on)
+      if (q > best) { best = q; N.out[k] = a; N.gap[k] = gap; }
     }
     return (N.expo[k] = sum / RAYS);
+  }
+  // something to look at from here, straight ahead with room before it: {a: the angle, open: metres of room}, or null
+  function sightFrom(x, y, z) {
+    const S = curMap().sights ? curMap().sights() : null; if (!S) return null;
+    let got = null;
+    for (const s of S) {
+      const d = Math.hypot(s.x - x, s.z - z); if (d < s.near || d > s.far) continue;
+      const a = Math.atan2(s.x - x, s.z - z); let open = 1e9;
+      for (const o of [0, -0.12, 0.12, -0.3, 0.3]) { const hit = CBZ.rayColliders(x, y + 1.45, z, Math.sin(a + o) * 30, 0, Math.cos(a + o) * 30, 1, _ggHit, GG_FAR), room = hit ? 30 * _ggHit.t : 30; open = Math.min(open, Math.abs(o) > 0.2 ? room * 2 : room); if (open < AHEAD * 2) break; }
+      if (open < AHEAD * 2 || (got && open <= got.open) || segBlocked(x, y + 1.6, z, s.x, s.y, s.z)) continue;
+      got = { a, open };
+    }
+    return got;
   }
   function seenAt(a, x, y, z) {
     const ex = a.pos.x, ey = eyeY(a), ez = a.pos.z;
     return !segBlocked(ex, ey, ez, x, y + 1.25, z) || !segBlocked(ex, ey, ez, x, y + 1.68, z);
   }
   gg.seenAt = seenAt;
-  function spawnPoint(self) {
+  function spawnPoint(self, first) {
     const N = gg.nav;
     if (!N || !N.open.length) {
       const Z = curMap().zone;
@@ -470,17 +494,19 @@
     const now = gg.match ? gg.match.t : 0;
     let best = null, bestS = -Infinity;
     // 40 looks; if everyone of them is in somebody's sight, 80 more
-    for (let n = 0; n < 120 && (n < 40 || !best || best.seen); n++) {
+    for (let n = 0; n < (first ? 320 : 120) && (n < 40 || !best || best.seen || (first && !best.sight)); n++) {
       const k = N.open[(rand() * N.open.length) | 0];
       if (!N.walk[k]) continue;
       const x = cellX(N, k), z = cellZ(N, k), y = N.floor[k];
       if (self !== "player" && CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(x, z, { minDistance: 12, maxDistance: 1e6 })) continue;
-      let dmin = 1e9, ex = 0, ez = 0;
-      const dist = (a) => { const d = Math.hypot(a.pos.x - x, a.pos.z - z); if (d < dmin) { dmin = d; ex = a.pos.x; ez = a.pos.z; } };
+      let dmin = 1e9;
+      const dist = (a) => { dmin = Math.min(dmin, Math.hypot(a.pos.x - x, a.pos.z - z)); };
       if (self !== "player" && !CBZ.player.dead) dist(PLAYER_TGT);
       for (const b of gg.bots) if (!b.dead && b !== self) dist(b);
       let score = Math.min(dmin, 34) - Math.max(0, Math.min(dmin, 90) - 48) * 0.25 - exposure(N, k) * 0.55 + rand() * 3;
       if (dmin < 14) score -= 40;
+      if (N.gap[k] < AHEAD) score -= 90;
+      const view = first ? sightFrom(x, y, z) : null; if (view) score += 45 + Math.min(30, view.open) * 1.5;
       for (const q of trouble) if (now - q.t < 7 && now >= q.t && Math.hypot(q.x - x, q.z - z) < 13) score -= 9;
       if (score <= bestS && best && !best.seen) continue;   // the sight lines are the dear part: only for a place worth it
       let seen = 0;
@@ -489,11 +515,10 @@
       score -= seen * 200;
       if (score > bestS) {
         bestS = score;
-        const L = N.look[k], to = Math.atan2(ex - x, ez - z), run = CBZ.rayColliders(x, y + 1.45, z, Math.sin(to) * 14, 0, Math.cos(to) * 14, 1, _ggHit, GG_FAR);
-        best = { x, z, seen, face: dmin < 1e8 && !run ? to : L };
+        best = { x, z, seen, face: view ? view.a : N.out[k], sight: !!view };
       }
     }
-    if (!best) { const k = N.open[(rand() * N.open.length) | 0]; best = { x: cellX(N, k), z: cellZ(N, k), seen: 0, face: 0 }; }
+    if (!best) { const k = N.open[(rand() * N.open.length) | 0]; exposure(N, k); best = { x: cellX(N, k), z: cellZ(N, k), seen: 0, face: N.out[k], sight: false }; }
     return best;
   }
 
@@ -746,6 +771,7 @@
     for (let i = 0; i < n; i++) {
       const p = spawnPoint(null);
       const b = gg.ai.make(i, p.x, p.z);
+      b.group.rotation.y = p.face;
       root.add(b.group);
       gg.bots.push(b);
       BR.register(b, "gg_bot", { game: "gungame", faction: "ffa", personality: gg.ai.personality(b) });
@@ -804,7 +830,7 @@
     if (CBZ.vitals) CBZ.vitals.reset(b);          // a fresh body: no bleeds, no daze
     b.pos.set(p.x, mapFloor(p.x, p.z), p.z);
     b.lastX = p.x; b.lastZ = p.z;
-    b.group.rotation.set(0, rand() * 6.28, 0);
+    b.group.rotation.set(0, p.face, 0);
     MV.reset(MV.motor(b), b.pos);
     if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = 0; b._phys.kz = 0; b._phys.heldBy = null; }
     b.spawnT = 1.2;
@@ -930,8 +956,6 @@
   function respawnPlayer() {
     const p = spawnPoint("player");
     reviveAt(p.x, p.z, p.face);
-    if (CBZ.cam) { CBZ.cam.yaw = p.face + Math.PI; CBZ.cam.pitch = 0.1; }
-    if (CBZ.fps) CBZ.fps.fp = 0;
     gg.spawnProtectT = 2.0;
     gg.killer = null;
     grantPlayerRung();
@@ -949,6 +973,9 @@
     CBZ.playerChar.group.position.copy(CBZ.player.pos);
     CBZ.playerChar.group.rotation.set(0, face, 0);
     CBZ.playerChar.group.scale.y = 1;
+    if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.04; }
+    if (CBZ.fps) CBZ.fps.fp = -0.04;
+    _ppx = x; _ppz = z; playerSpeed = 0;          // (put there, not run there: the bots aim by your speed)
   }
 
   // ---- rung advancement -------------------------------------------------------------
@@ -1542,30 +1569,21 @@
     gg.match = { t: 0, over: false };
     trouble.length = 0;
     gg.matchesPlayed++;
+    // (you first, on a view; then they are kept out of your sight, and not out of
+    // the sight of wherever you stood when the last match ended)
+    const p = spawnPoint("player", true);
+    reviveAt(p.x, p.z, p.face);
     spawnBots(Math.max(1, CBZ.CONFIG.GUNGAME_BOTS | 0));
-
-    const p = spawnPoint("player");
-    const gy = mapFloor(p.x, p.z);
-    CBZ.player.pos.set(p.x, gy, p.z);
-    _ppx = p.x; _ppz = p.z; playerSpeed = 0; lastRounds = -1;
-    CBZ.player.vy = 0; CBZ.player.grounded = true;
-    CBZ.player.hp = 100; CBZ.player.dead = false; CBZ.player.ko = 0; CBZ.player.stun = 0;
-    CBZ.player._death = null;
-    if (CBZ.vitals) CBZ.vitals.reset(CBZ.player);
-    if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
-    CBZ.player.stamina = (CBZ.SURV && CBZ.SURV.staminaMax) || 100;
+    lastRounds = -1;
     CBZ.player.sprint = false; CBZ.player.crouch = false;
     CBZ.player.captureState = "normal"; CBZ.player.captureT = 0;
     if (CBZ.playerChar.cuffed) CBZ.playerChar.cuffed = false;
     if (CBZ.player._bandMesh) CBZ.player._bandMesh.visible = false;
-    CBZ.playerChar.group.position.copy(CBZ.player.pos);
-    const face = p.face;
-    CBZ.playerChar.group.rotation.set(0, face, 0);
-    CBZ.playerChar.group.scale.y = 1;
-    if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.1; }
     if (CBZ.resetZoom) CBZ.resetZoom();
     gg.spawnProtectT = 2.0;
     grantPlayerRung();
+    if (CBZ.fpsApplyView) CBZ.fpsApplyView(true);   // in your own head from the first picture, not flown in to
+    if (CBZ.camHandsSnap) CBZ.camHandsSnap();
     if (CBZ.setObjective) CBZ.setObjective("Gun Game on " + map.label + ". Win on bare fists.");
     swapButtonIsMelee(true);
     playerQuietT = 0;

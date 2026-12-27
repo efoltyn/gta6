@@ -91,6 +91,9 @@
   const D = { O, built: false, shown: false, props: [], doors: [], rolls: [], lamps: [], crane: null };
   CBZ.ggDocks = D;
   D.floorAt = floorAt;
+  // the things a man knows the place by, for whoever stands somewhere and wants to face one: {x, y, z, near, far}
+  D.sights = [{ x: -2, y: 17, z: -19, near: 24, far: 75 }, { x: -24.6, y: 6.4, z: 1, near: 11, far: 40 }, { x: 20.6, y: 6.4, z: -4.4, near: 11, far: 40 }, { x: -2, y: 6, z: -8.5, near: 13, far: 40 }, { x: -7, y: 6.4, z: 13.8, near: 13, far: 40 }]
+    .map((s) => ({ x: O.x + s.x, y: s.y, z: O.z + s.z, near: s.near, far: s.far }));
   D.zone = { kind: "rect", minX: O.x - 44, maxX: O.x + 44, minZ: O.z - 27, maxZ: O.z + 27 };
   D.root = function () { return root; };
 
@@ -103,26 +106,24 @@
   const K = () => CBZ.prisonKit;
   function skin(kind, tint) { const k = K(); return k && k.skin ? k.skin(kind, tint) : CBZ.cmat(tint == null ? 0x888888 : tint); }
   const _own = new Map();
-  // the shed's inside has a lighting of its own: a share of the surface's own
-  // colour given back while its lamps burn, none when they are out (no light
-  // is ever added to the scene: the count is pinned)
-  const insideMats = [];
-  function inside(kind, tint, glow) {
+  /* UNDER A ROOF. The sky's light falls on everything as if there were no roof,
+     so whatever stands inside gives back only a share of it: DAY of it comes in
+     by the doors and the rooflights, LAMP of it is the lamps, and goes with them
+     (no light is ever added to the scene: the count is pinned). */
+  const DAY = 0.27, LAMP = 0.29, insideMats = [];
+  function indoors(m) { m.userData.ggBase = m.color.clone(); m._shared = true; insideMats.push(m); return m; }
+  function inside(kind, tint) {
     const key = "in:" + kind + ":" + tint;
     if (_own.has(key)) return _own.get(key);
-    const m = skin(kind, tint).clone();
-    m.emissive = new THREE.Color(tint == null ? 0xffffff : tint); m.emissiveMap = m.map || null;
-    m.userData = Object.assign({}, m.userData, { ggGlow: glow == null ? 0.34 : glow });
-    m.emissiveIntensity = m.userData.ggGlow; m._shared = true; m.name = "gg-docks-" + key;
-    insideMats.push(m); _own.set(key, m);
+    const m = skin(kind, tint).clone(); m.userData = Object.assign({}, m.userData); m.name = "gg-docks-" + key;
+    _own.set(key, indoors(m));
     return m;
   }
   let vcMat = null, vcIn = null;
   function paint(isIn) {                                  // small painted things: one material, colour in the vertex
     if (!vcMat) {
       vcMat = new THREE.MeshLambertMaterial({ vertexColors: true }); vcMat._shared = true;
-      vcIn = new THREE.MeshLambertMaterial({ vertexColors: true, emissive: 0x4a4438 }); vcIn._shared = true;
-      vcIn.userData.ggGlow = 0.75; vcIn.emissiveIntensity = 0.75; insideMats.push(vcIn);
+      vcIn = indoors(new THREE.MeshLambertMaterial({ vertexColors: true }));
     }
     return isIn ? vcIn : vcMat;
   }
@@ -308,7 +309,7 @@
     g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
     const m = new THREE.Mesh(g, concrete); m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = "gg-docks-yard"; stage.add(m);
     // the port beyond the wall, and the basin
-    const far = new THREE.Mesh(new THREE.PlaneGeometry(900, 420), CBZ.cmat(0x565450)); far.rotation.x = -Math.PI / 2; far.position.set(0, -0.06, 38 + 210); far.updateMatrix(); far.matrixAutoUpdate = false; stage.add(far);
+    outside();
     const sea = new THREE.Mesh(new THREE.PlaneGeometry(1400, 700), new THREE.MeshLambertMaterial({ color: 0x24363c })); sea.rotation.x = -Math.PI / 2; sea.position.set(0, -2.4, -27.9 - 350); sea.updateMatrix(); sea.matrixAutoUpdate = false; stage.add(sea);
     slab(skin("concrete", 0x55524c), -60, 60, -6, -0.002, -28.1, -27.9);                                     // the quay face
     // paint on the slab
@@ -329,25 +330,57 @@
     solid(23.1, 24.0, 13.5, 15.9, 0, 1.2, "steel", 0.06);
   }
 
+  /* WHAT IS OUT THERE, from the office and the top of the stack: the quay goes on
+     both ways, the port road behind the wall, sheds, a tank farm, and land going
+     off into the haze. One sheet, its colour in its corners; nothing here is ever
+     walked on. */
+  function outside() {
+    const X = [-1100, -700, -420, -260, -170, -110, -75, -55, -30, 0, 30, 55, 75, 110, 170, 260, 420, 700, 1100], Z = [-27.9, -8, 12, 28, 31.9, 32, 40, 40.1, 52, 74, 110, 170, 260, 420, 700, 1100];
+    const P = [], N = [], C = [], I = [], w = X.length, slabC = [0.275, 0.27, 0.258], roadC = [0.17, 0.17, 0.176], dirt = [0.27, 0.265, 0.215], haze = [0.35, 0.385, 0.395], c = [0, 0, 0];
+    const mix = function (a, k) { for (let i = 0; i < 3; i++) c[i] += (a[i] - c[i]) * k; };
+    Z.forEach(function (z, j) { X.forEach(function (x, i) {
+      const far = Math.max(Math.abs(x) - 60, z - 40, 0);
+      for (let q = 0; q < 3; q++) c[q] = slabC[q];
+      if (z >= 32 && z <= 40) mix(roadC, 1); else mix(dirt, Math.min(1, Math.max(0, (far - 60) / 200)));
+      mix(haze, Math.min(0.85, far / 900));
+      const l = 1 + (hash(i * 7 + 3, j * 5 + 1, 61) - 0.5) * 0.12;
+      P.push(x, -0.06, z); N.push(0, 1, 0); C.push(c[0] * l, c[1] * l, c[2] * l);
+    }); });
+    for (let j = 0; j + 1 < Z.length; j++) for (let i = 0; i + 1 < w; i++) { const a = j * w + i, b = a + 1, d = a + w, e = d + 1; I.push(a, d, b, b, d, e); }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.Float32BufferAttribute(N, 3)); g.setAttribute("color", new THREE.Float32BufferAttribute(C, 3)); g.setIndex(I);
+    const m = new THREE.Mesh(g, paint(false)); m.receiveShadow = true; m.matrixAutoUpdate = false; m.name = "gg-docks-land"; stage.add(m);
+    const Q = paint(false), box = (x0, x1, y0, y1, z0, z1, hex) => slab(Q, x0, x1, y0, y1, z0, z1, { hex, cast: false });
+    for (const e of [-1, 1]) box(e * 60, e * 1100, -6, -0.07, -28.1, -27.9, 0x55524c);                                  // the quay face, on and on
+    for (let x = -300; x < 300; x += 12) box(x, x + 5, -0.05, -0.03, 35.93, 36.07, 0xb9b7ac);                             // the road's middle line
+    // sheds along the road and down the quay, the gable to us; a tank farm behind them
+    const hut = function (x, z, W, L, h, hex, roof) { box(x - W / 2, x + W / 2, -0.06, h, z - L / 2, z + L / 2, hex); for (const s of [-1, 1]) { const q = new THREE.BoxGeometry(W / 2 + 0.8, 0.25, L + 1.2); q.rotateZ(-s * 0.16); q.translate(x + s * W / 4, h + W * 0.04, z); put(Q, q, { hex: roof, cast: false }); } box(x - W * 0.2, x + W * 0.2, 0, h * 0.62, z - L / 2 - 0.12, z - L / 2, 0x3a4246); };
+    hut(-92, 84, 26, 60, 9, 0x3c4245, 0x47525a); hut(-52, 90, 26, 60, 9, 0x423f37, 0x4f4c46); hut(18, 96, 30, 66, 10, 0x373d40, 0x3f4a50); hut(66, 92, 30, 60, 9, 0x433c2f, 0x4a453c);
+    hut(116, 6, 24, 50, 8.5, 0x3d4442, 0x465157); hut(-118, 6, 24, 50, 8.5, 0x413d35, 0x4a453c); hut(170, 12, 26, 60, 10, 0x3c4245, 0x3f4a50); hut(-176, 14, 26, 60, 10, 0x373d40, 0x47525a); hut(140, 110, 34, 70, 11, 0x404344, 0x47525a);
+    for (const q of [[-150, 130, 11, 13], [-122, 148, 11, 13], [-152, 164, 9, 11], [-196, 142, 13, 14]]) { const t = new THREE.CylinderGeometry(q[2], q[2], q[3], 28); t.translate(q[0], q[3] / 2, q[1]); put(Q, t, { hex: 0x6a6e6b, cast: false }); }
+    // the town behind the port: blocks, paler the further off
+    const _hz = new THREE.Color(0.47, 0.52, 0.545);
+    for (let i = 0; i < 46; i++) { const a = -1.15 + 2.3 * hash(i, 3, 17), r = 330 + 380 * hash(i, 9, 17), x = Math.sin(a) * r, z = 60 + Math.cos(a) * r * 0.9, h = 9 + 34 * Math.pow(hash(i, 5, 17), 2.2), W = 14 + 22 * hash(i, 7, 17), k = Math.min(0.8, r / 900); _c.setRGB(0.33, 0.325, 0.31).lerp(_hz, k); box(x - W / 2, x + W / 2, -0.06, h, z - W / 2, z + W / 2, _c.getHex()); }
+  }
+
   function shed() {
     const sheetO = skin("corrugated", 0x7f9298), blk = skin("block", 0xa9a397), frame = skin("steel", 0x3d5560), base = skin("concrete", 0x77736b);
-    const inFloor = inside("concrete", 0x6d6a63, 0.30), inSheet = inside("corrugated", 0x9aa7aa, 0.26), beam = inside("steel", 0x55707c, 0.30);
+    const inBlk = inside("block", 0xa9a397), inFloor = inside("concrete", 0x6d6a63), inSheet = inside("corrugated", 0x9aa7aa), beam = inside("steel", 0x55707c);
     const E = 7.6, HB = DECK + 1.1;                         // eaves, top of the block
     // the deck: a concrete box 1.1 m high with a rubber-faced platform edge
     slab(base, -24, 20, 0, DECK - 0.02, -8, 13); slab(inFloor, -24, 20, DECK - 0.02, DECK, -7.9, 9.9, { cast: false }); slab(base, -24, 20, DECK - 0.02, DECK, 9.9, 13, { cast: false });
     solid(-24, 20, -8, 13, 0, DECK - 0.06, "concrete");
     slab(skin("steel", 0x1f2021), -24, 20, 0.62, 0.94, 13, 13.1); slab(skin("steel", 0xc99a20), -24, 20, DECK - 0.12, DECK + 0.006, 12.86, 13.02, { cast: false });
     /* a wall: block to 1.1 m over the floor, sheet on steel above it, with
-       openings [from, to, bottom, top] cut clean through. The inside of the
-       sheet is its own skin, so the shed's lamps are its light */
+       openings [from, to, bottom, top] cut clean through. Its inner face is a
+       skin of its own, in the shed's light and not the yard's */
     const wall = function (ax, at, a0, a1, holes) {
       const s = at > 0 ? -1 : 1;
       const piece = function (u0, u1, y0, y1) {
         if (u1 - u0 < 0.02 || y1 - y0 < 0.02) return;
         if (y0 < HB - 0.01 && y1 > HB + 0.01) { piece(u0, u1, y0, HB); piece(u0, u1, HB, y1); return; }
         const low = y1 <= HB + 0.01, t = low ? 0.1 : 0.03, m = low ? blk : sheetO;
-        if (ax === "x") { slab(m, u0, u1, y0, y1, at - t, at + t); solid(u0, u1, at - Math.max(0.05, t), at + Math.max(0.05, t), y0, y1, low ? "block" : "sheet", low ? 0 : 0.0009); if (!low) slab(inSheet, u0, u1, y0, y1, at + s * 0.045 - 0.01, at + s * 0.045 + 0.01, { cast: false }); }
-        else { slab(m, at - t, at + t, y0, y1, u0, u1); solid(at - Math.max(0.05, t), at + Math.max(0.05, t), u0, u1, y0, y1, low ? "block" : "sheet", low ? 0 : 0.0009); if (!low) slab(inSheet, at + s * 0.045 - 0.01, at + s * 0.045 + 0.01, y0, y1, u0, u1, { cast: false }); }
+        if (ax === "x") { slab(m, u0, u1, y0, y1, at - t, at + t); solid(u0, u1, at - Math.max(0.05, t), at + Math.max(0.05, t), y0, y1, low ? "block" : "sheet", low ? 0 : 0.0009); const q = at + s * (low ? 0.105 : 0.045); slab(low ? inBlk : inSheet, u0, u1, y0, y1, q - 0.01, q + 0.01, { cast: false }); }
+        else { slab(m, at - t, at + t, y0, y1, u0, u1); solid(at - Math.max(0.05, t), at + Math.max(0.05, t), u0, u1, y0, y1, low ? "block" : "sheet", low ? 0 : 0.0009); const q = at + s * (low ? 0.105 : 0.045); slab(low ? inBlk : inSheet, q - 0.01, q + 0.01, y0, y1, u0, u1, { cast: false }); }
       };
       const cuts = [a0, a1]; for (const h of holes) cuts.push(h[0], h[1]); cuts.sort((p, q) => p - q);
       for (let i = 0; i + 1 < cuts.length; i++) {
@@ -400,9 +433,9 @@
   }
 
   function office() {
-    const blk = skin("block", 0x9c968a), gyp = inside("panel", 0xb9b2a0, 0.30), flr = inside("wood", 0x7a6248, 0.30), steel = skin("steel", 0x3b4a52), yel = skin("steel", 0xd6a51c);
+    const blk = skin("block", 0x9c968a), gyp = inside("panel", 0xb9b2a0), flr = inside("wood", 0x7a6248), steel = skin("steel", 0x3b4a52), yel = skin("steel", 0xd6a51c);
     // the store under it: solid block, no way in and nothing that says there is
-    slab(inside("block", 0xa39c8e, 0.28), -23.85, -16.5, DECK, OFF - 0.24, 0, 9.85); solid(-23.95, -16.5, 0, 9.95, DECK, OFF - 0.06, "block");
+    slab(inside("block", 0xa39c8e), -23.85, -16.5, DECK, OFF - 0.24, 0, 9.85); solid(-23.95, -16.5, 0, 9.95, DECK, OFF - 0.06, "block");
     slab(steel, -23.95, -16.4, OFF - 0.24, OFF - 0.02, -0.06, 9.95); slab(flr, -23.9, -16.5, OFF - 0.02, OFF, 0, 9.9, { cast: false });
     // the ceiling
     slab(gyp, -23.95, -16.4, 6.62, 6.74, -0.05, 9.95); solid(-23.95, -16.4, -0.05, 9.95, 6.62, 6.78, "gyp", 0.025);
@@ -468,7 +501,7 @@
     solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y, y + h, "wood", 0.05);
   }
   function goods() {
-    const up = inside("steel", 0x2f5f9a, 0.3), bm = inside("steel", 0xc8641e, 0.3);
+    const up = inside("steel", 0x2f5f9a), bm = inside("steel", 0xc8641e);
     // two rack rows, a gap to walk through in the middle of each
     for (const R of [[-3.1, [-9.6, -6.9, -4.2], [0.2, 2.9]], [4.9, [-9.6, -6.9], [-1.0, 1.7, 4.4]]]) {
       const z = R[0];
@@ -761,6 +794,7 @@
       if (want || !D.power) d.hold = 5; d.hold -= dt;
       const dir = d.hold > 0 ? 1 : -1, k0 = d.k; d.k = Math.max(0, Math.min(1, d.k + dir * dt * (dir > 0 ? 1.35 : 0.5)));
       if (d.k !== k0) {
+        lampsDirty = true;                                  // (the day comes in with it)
         if (d.dir !== dir) { d.dir = dir; sound("switch", d.x, d.y + d.h, d.z, { volume: 0.6 }); }
         d.hum -= dt; if (d.hum <= 0) { d.hum = 0.16; sound("cloth", d.x, d.y + 2, d.z, { volume: 0.7, gap: 0.05, pitch: 1.2 }); }
         d.cur.scale.y = Math.max(0.02, 1 - d.k); d.foot.position.y = -d.h * (1 - d.k) + 0.04;
@@ -778,7 +812,7 @@
   function lampsBuild() {
     const house = skin("steel", 0x2a2f33), n = LAMP_AT.length + 2, list = LAMP_AT.map((p) => [p[0], 6.5, p[1], DECK]).concat([[-20.2, 6.58, 3.4, OFF], [-20.2, 6.58, 7.6, OFF]]);
     const lens = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.27, 0.27, 0.05, 16), new THREE.MeshBasicMaterial({ color: 0xffffff }), n); lens.name = "gg-docks-lamps";
-    const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c2 = cv.getContext("2d"), gr = c2.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,232,190,.5)"); gr.addColorStop(0.45, "rgba(255,226,176,.2)"); gr.addColorStop(1, "rgba(255,220,170,0)"); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
+    const cv = document.createElement("canvas"); cv.width = cv.height = 64; const c2 = cv.getContext("2d"), gr = c2.createRadialGradient(32, 32, 2, 32, 32, 32); gr.addColorStop(0, "rgba(255,255,255,.21)"); gr.addColorStop(0.42, "rgba(255,255,255,.10)"); gr.addColorStop(1, "rgba(255,255,255,0)"); c2.fillStyle = gr; c2.fillRect(0, 0, 64, 64);
     const pp = [], pn = [], pu = [], pi = [];
     list.forEach(function (p, i) {
       cyl(house, p[0], p[1] + 0.16, p[2], 0.3, 0.28, { r1: 0.12, seg: 14, cast: false }); if (p[3] === DECK) bar(house, [p[0], p[1] + 0.3, p[2]], [p[0], 8.0, p[2]], 0.012, { cast: false });
@@ -790,11 +824,21 @@
       const L = { i, x: p[0], y: p[1], z: p[2], r, fl: p[3], lit: true, k: 1, flick: 0, kind: "lamp", rad: 0.31 };
       D.lamps.push(L); D.props.push(L);
     });
-    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute("normal", new THREE.Float32BufferAttribute(pn, 3)); pg.setAttribute("uv", new THREE.Float32BufferAttribute(pu, 2)); pg.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(n * 12), 3)); pg.setIndex(pi);
+    // and the day's, on the same sheet: under each rooflight, and in at every opening, brightest on the sill. A roll door's comes with the door
+    const day = function (x0, x1, z0, z1, u, k, roll) {
+      const o = pp.length / 3; for (const q of [[x0, z0, u[0], u[2]], [x0, z1, u[0], u[3]], [x1, z1, u[1], u[3]], [x1, z0, u[1], u[2]]]) { pp.push(q[0], DECK + 0.024, q[1]); pn.push(0, 1, 0); pu.push(q[2], q[3]); }
+      pi.push(o, o + 1, o + 2, o, o + 2, o + 3); D.days.push({ o, k, roll });
+    };
+    D.days = [];
+    for (const x of [-16, -2, 12]) for (const z of [-3.6, 5.6]) day(x - 2.3, x + 2.3, z - 4.2 < -7.9 ? -7.9 : z - 4.2, z + 4.2 > 9.9 ? 9.9 : z + 4.2, [0, 1, 0, 1], 1.15);
+    day(-19.2, -10.3, -7.9, -1.2, [0, 1, 0.5, 1], 2.3, 0); day(5.8, 14.7, -7.9, -1.2, [0, 1, 0.5, 1], 2.3, 1);
+    for (const q of [[-15.6, -12.4], [-3, 1], [11.4, 14.6]]) day(q[0] - 1.6, q[1] + 1.6, 5.2, 9.9, [0, 1, 0, 0.5], 1.5);
+    day(14.6, 19.9, -4.4, 2, [0, 0.5, 0, 1], 1.7);
+    const pg = new THREE.BufferGeometry(); pg.setAttribute("position", new THREE.Float32BufferAttribute(pp, 3)); pg.setAttribute("normal", new THREE.Float32BufferAttribute(pn, 3)); pg.setAttribute("uv", new THREE.Float32BufferAttribute(pu, 2)); pg.setAttribute("color", new THREE.Float32BufferAttribute(new Float32Array(pp.length), 3)); pg.setIndex(pi);
     const pool = new THREE.Mesh(pg, new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(cv), vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -6 })); pool.name = "gg-docks-pools";
     lens.frustumCulled = false; stage.add(lens); stage.add(pool); D.lens = lens; D.pool = pool;
     // the breaker panel, by the west side door
-    slab(inside("steel", 0x6d7a72, 0.3), -23.88, -23.72, DECK + 1.0, DECK + 1.95, -3.7, -3.0); for (let i = 0; i < 6; i++) slab(paint(true), -23.72, -23.69, DECK + 1.15 + i * 0.12, DECK + 1.21 + i * 0.12, -3.5, -3.2, { hex: 0x16181a, cast: false }); bar(inside("steel", 0x9aa3a6, 0.3), [-23.8, DECK + 1.95, -3.35], [-23.8, 7.4, -3.35], 0.03, { cast: false });
+    slab(inside("steel", 0x6d7a72), -23.88, -23.72, DECK + 1.0, DECK + 1.95, -3.7, -3.0); for (let i = 0; i < 6; i++) slab(paint(true), -23.72, -23.69, DECK + 1.15 + i * 0.12, DECK + 1.21 + i * 0.12, -3.5, -3.2, { hex: 0x16181a, cast: false }); bar(inside("steel", 0x9aa3a6), [-23.8, DECK + 1.95, -3.35], [-23.8, 7.4, -3.35], 0.03, { cast: false });
     D.panel = { kind: "panel", x: -23.78, y: DECK + 1.48, z: -3.35, rad: 0.44, ok: true }; D.props.push(D.panel);
   }
   const _m4 = new THREE.Matrix4(), _p3 = new THREE.Vector3(), _s3 = new THREE.Vector3(), _q0 = new THREE.Quaternion();
@@ -812,14 +856,16 @@
     const want = lit / LAMP_AT.length; glowNow = glowNow < 0 ? want : glowNow + (want - glowNow) * Math.min(1, dt * 14);
     if (!lampsDirty && !amber) return; lampsDirty = Math.abs(glowNow - want) > 0.004;
     const br = amber ? 0.62 + 0.38 * Math.sin(CBZ.now * 0.0052) : 1;
-    for (const m of insideMats) m.emissiveIntensity = m.userData.ggGlow * (0.12 + 0.88 * glowNow * br);
+    const G = amber ? 0.52 : 0.92, B = amber ? 0.12 : 0.74, lamp = LAMP * glowNow * br;
+    for (const m of insideMats) { const c = m.userData.ggBase; m.color.setRGB(c.r * (DAY + lamp * (amber ? 1.15 : 1.04)), c.g * (DAY + lamp * (amber ? 0.66 : 1)), c.b * (DAY * 1.04 + lamp * (amber ? 0.24 : 0.88))); }
     const pc = D.pool.geometry.attributes.color;
     for (const L of D.lamps) {
       D.lens.setMatrixAt(L.i, _m4.compose(_p3.set(L.x, L.y, L.z), _q0, _s3.set(1, 1, 1)));
-      const k = L.k * br, G = amber ? 0.52 : 1, B = amber ? 0.12 : 1;
-      D.lens.setColorAt(L.i, _c.setRGB(0.09 + 0.91 * k, 0.08 + 0.86 * k * G, 0.07 + 0.71 * k * B));
+      const k = L.k * br;
+      D.lens.setColorAt(L.i, _c.setRGB(0.09 + 0.91 * k, 0.08 + 0.92 * k * G, 0.07 + 0.95 * k * B));
       for (let v = 0; v < 4; v++) pc.setXYZ(L.i * 4 + v, k, k * G, k * B);
     }
+    for (const q of D.days) { const k = q.k * (q.roll == null ? 1 : D.rolls[q.roll].k); for (let v = 0; v < 4; v++) pc.setXYZ(q.o + v, k * 0.86, k * 0.95, k); }
     pc.needsUpdate = D.lens.instanceMatrix.needsUpdate = true; D.lens.instanceColor.needsUpdate = true;
   }
 

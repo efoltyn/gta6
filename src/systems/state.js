@@ -703,7 +703,11 @@
     g._arrestIntake = false;
     // a prison run that is NOT an arrest from Gang City is the plain escape game
     if (g.mode === "escape" && !arrestIntake) g._cityArrestRun = false;
-    if (!plainCitySandbox && !arrestIntake) CBZ.startIntro(introOpts);
+    // GUN GAME opens on its own start (modes/gungame_match.js: the pistol made
+    // ready, three lights, the horn), and stands you facing the way out. The
+    // reveal took those three seconds over from outside your head, and turns the
+    // look right round as it ends: the match began nose to the wall behind you.
+    if (!plainCitySandbox && !arrestIntake && g.mode !== "gungame") CBZ.startIntro(introOpts);
     CBZ.requestLock();
   });
   CBZ.startRun = startRun;
