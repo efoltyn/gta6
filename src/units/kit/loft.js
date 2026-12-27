@@ -507,10 +507,11 @@
      Rooted a little under the skin, leaning along the flow and out by
      `lift`, lit with the surface normal (so a fringe shades as coat, not as
      a forest of facets). The root and tip carry their own colour context
-     (aux 1 / 2) so a coat can paint black-tipped guard hair.             */
+     (aux 1 / 2) so a coat can paint black-tipped guard hair. o.long and
+     o.thin scale them. Returns [first of its four points, root point] each. */
   function tufts(G, o) {
     o = o || {};
-    const roots = G.tuftRoots || [];
+    const roots = G.tuftRoots || [], made = [], long = o.long || 1, thin = o.thin || 1;
     G.tuftRoots = [];
     let seed = (o.seed | 0) || 7;
     function rnd() { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; }
@@ -530,7 +531,7 @@
       // a little scatter so the fringe is not a comb
       ax += (rnd() - 0.5) * 0.25; ay += (rnd() - 0.5) * 0.25; az += (rnd() - 0.5) * 0.25;
       const al = Math.hypot(ax, ay, az) || 1; ax /= al; ay /= al; az /= al;
-      const len = r.len * (0.75 + rnd() * 0.5), w = r.w * (0.8 + rnd() * 0.4);
+      const len = r.len * (0.75 + rnd() * 0.5) * long, w = r.w * (0.8 + rnd() * 0.4) * thin;
       // base triangle in the plane across the spike, sunk under the skin
       let e1 = cross3([ax, ay, az], [nx, ny, nz]);
       if (Math.hypot(e1[0], e1[1], e1[2]) < 1e-4) e1 = cross3([ax, ay, az], [0, 1, 0]);
@@ -547,14 +548,14 @@
       const bend = (rnd() - 0.5) * 0.3;
       const tip = G.vx(r.x + (ax + nx * bend) * len, r.y + (ay + ny * bend) * len, r.z + (az + nz * bend) * len, 0x808080, r.wts,
         [r.part, r.tag, r.ca, r.sa, r.t, 2], [ax, ay, az, r.k * 0.6, 0.003]);
-      ids.push(tip);
+      ids.push(tip); made.push([ids[0], r.i]);
       for (let k = 0; k < 3; k++) {
         const a = ids[k], b = ids[(k + 1) % 3];
         G.ix.push(a, b, tip);
       }
       for (let k = 0; k < 4; k++) G.normalAt(ids[k], nx, ny, nz);
     }
-    return roots.length;
+    return made;
   }
 
   /* build(G, o) -> { geo, shape }

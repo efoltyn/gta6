@@ -135,7 +135,11 @@
       if (E.lid !== false) ball("lid" + n, [c[0] + up[0] * er * .4, c[1] + up[1] * er * .4, c[2] - s * er * 1.15], er * 1.12, C.lid, [B.lid, 1], 8, { lod: 0, flat: .8 });
       if (H.pads) { const N = H.pads, q = hp(N[0], N[1], s * N[2]), r = N[3] * hl * W; runs["wh" + n] = run("wh", [-.8, -.25, .35, .85].map(function (k) { const e = Math.sqrt(1.05 - k * k); return { c: [q[0] + ax[0] * k * r * 1.25, q[1] + ax[1] * k * r * 1.25, q[2]], ru: r * e, rd: r * e, w: r * .95 * e, wts: [B.head, 1] }; }), { S: 7, farS: 4, far: [0, 1, 3], capA: .3, capB: .3 }); welds.push(["head", "wh" + n, .05 * hl * W]); }
       if (H.pad && s > 0) { const N = H.pad, L2 = hl * W, q = hp(N[0], N[1]); runs.nose = run("nos", [-1, -.45, .45, 1].map(function (k) { const e = Math.sqrt(1.12 - k * k); return { c: [q[0] - Math.abs(k) * N[2] * .25 * L2, q[1], k * N[2] * L2], ru: N[3] * e * L2, rd: N[3] * e * L2, w: N[3] * 1.1 * e * L2, wts: [B.head, 1], tag: C.nose }; }), { S: 7, farS: 4, far: [0, 1, 2, 3], capA: .3, capB: .3, up: [0, 0, 1], flatCap: true }); }
-      if (H.nostril) { const N = H.nostril, q = hp(N[0], N[1], s * N[2]); runs["nos" + n] = run("nos" + n, [{ c: [q[0], q[1], q[2] - s * .01 * hl * W], ru: N[3] * hl * W, rd: N[3] * hl * W, w: N[3] * 1.5 * hl * W, wts: [B.head, 1], tag: 0x0d0a09 }, { c: [q[0] + ax[0] * .008 * hl * W, q[1] + ax[1] * .008 * hl * W, q[2] + s * .012 * hl * W], ru: N[3] * .8 * hl * W, rd: N[3] * .8 * hl * W, w: N[3] * 1.2 * hl * W, wts: [B.head, 1], tag: 0x0d0a09 }], { S: 6, capA: false, capB: .1, flatCap: true, lod: 0 }); }
+      if (H.nostril) {
+        // on the skin there, wherever the row put it
+        const N = H.nostril, L = H.sts; let i = 0; while (i < L.length - 2 && L[i + 1][0] < N[0]) i++;
+        const f = clamp((N[0] - L[i][0]) / (L[i + 1][0] - L[i][0]), 0, 1), hi = lerp(L[i][1], L[i + 1][1], f), lo = lerp(L[i][2], L[i + 1][2], f), rim = lerp(L[i][3], L[i + 1][3], f) * Math.sqrt(Math.max(.04, 1 - Math.pow((N[1] - (hi + lo) / 2) / ((hi - lo) / 2), 2)));
+        const q = hp(Math.min(N[0], L[L.length - 1][0] + .01), N[1], s * Math.min(N[2], rim * .94)); runs["nos" + n] = run("nos" + n, [{ c: [q[0], q[1], q[2] - s * .01 * hl * W], ru: N[3] * hl * W, rd: N[3] * hl * W, w: N[3] * 1.5 * hl * W, wts: [B.head, 1], tag: 0x0d0a09 }, { c: [q[0] + ax[0] * .008 * hl * W, q[1] + ax[1] * .008 * hl * W, q[2] + s * .012 * hl * W], ru: N[3] * .8 * hl * W, rd: N[3] * .8 * hl * W, w: N[3] * 1.2 * hl * W, wts: [B.head, 1], tag: 0x0d0a09 }], { S: 6, capA: false, capB: .1, flatCap: true, lod: 0 }); }
     }
     // ears: a cup, open to the front
     if (o.ear) for (const s of [-1, 1]) {
@@ -613,12 +617,15 @@
       feet: "cloven", hoofH: .055, legF: { z: boar ? .1 : .15, zt: boar ? .085 : .13, up: .95, lo: boar ? .8 : 1.15 }, legH: { z: boar ? .105 : .155, zt: boar ? .09 : .135, up: .92, lo: boar ? .8 : 1.12 },
       head: boar ? { L: .5, ang: 33, hinge: [.18, -.3], muz: .8, nose: false, sts: [[-.08, -.02, -.48, .24], [.08, .05, -.5, .26], [.26, .03, -.44, .23], [.44, -.02, -.34, .165], [.62, -.05, -.27, .115], [.8, -.07, -.235, .09], [.93, -.075, -.235, .09], [.99, -.07, -.235, .1]], capB: .1, jaw: [[.3, -.32, -.48, .14], [.5, -.25, -.39, .1], [.72, -.21, -.32, .075], [.88, -.2, -.28, .055]], eye: { t: .34, u: -.06, r: .026, s: .175 }, nostril: [1.0, -.13, .04, .022], mouth: [.92, -.22] }
         : { L: .46, ang: 34, hinge: [.18, -.32], muz: .82, nose: false, sts: [[-.1, -.02, -.6, .36], [.08, .04, -.62, .38], [.28, .02, -.56, .33], [.46, -.06, -.45, .24], [.62, -.13, -.39, .18], [.8, -.14, -.36, .155], [.94, -.13, -.36, .155], [1.0, -.12, -.36, .165]], capB: .1, jaw: [[.3, -.42, -.64, .24], [.5, -.36, -.54, .17], [.72, -.33, -.46, .12], [.88, -.31, -.41, .09]], eye: { t: .36, u: -.12, r: .028, s: .235 }, nostril: [1.01, -.22, .065, .026], mouth: [.92, -.34] },
-      ear: boar ? { t: .14, u: 0, s: .2, len: .15, w: .1, dir: [-.2, .85, .45], face: [1, 0, .4], kind: "point" } : { t: .16, u: -.02, s: .27, len: .24, w: .19, dir: [.65, .5, .55], face: [.6, -.7, .1], kind: "drop", droop: .45 },
+      ear: boar ? { t: .14, u: 0, s: .2, len: .15, w: .1, dir: [-.2, .85, .45], face: [1, 0, .4], kind: "point" } : { t: .12, u: -.02, s: .24, len: .2, w: .15, dir: [.62, .72, .4], face: [.75, -.6, .25], kind: "drop", droop: .4 },
       tail: boar ? { sts: [[-.58, .79, .02], [-.62, .73, .015], [-.635, .6, .012], [-.635, .5, .012], [-.635, .44, .02], [-.635, .38, .005]], far: [0, 2, 5] } : { sts: [[-.66, .87, .018], [-.71, .86, .015], [-.735, .81, .013], [-.71, .775, .012], [-.695, .82, .011], [-.735, .86, .008]], far: [0, 2, 5] },
       coat: c, fur: { all: boar ? [1, .01] : [.12, .004] },
       hair: boar ? [{ on: "trunk", len: .1 * W, w: .011 * W, dir: [-1, .35, 0], out: .4, n: 4, col: function (v, t) { return t ? 0x5a4636 : 0x1f1712; }, at: function (v) { return v.ca > .82 && v.r.t > .25 ? smooth(.2, .5, v.r.t) : 0; } }, { on: "trunk", len: .06 * W, w: .013 * W, dir: [-.8, -.5, 0], out: .25, n: 1, at: function (v) { return v.ca < .8 && v.ca > -.8 && v.r.t > .1 ? .8 : 0; } }] : null,
       move: { gait: "pig", lie: "cow", nod: .05, swishA: .8, swish: .5, toe: .06 * W, wary: .12, tailRun: boar ? 1.8 : .3, grazeHead: .95, lieT: 1.3 },
-      paint: function (n, v, col, h) { if (n === "head" && v.r.t > .985) return v.ca === 0 && v.sa === 0 ? c.nose : c.nose; if (!boar && n === "trunk") return mix(col, 0xeec4b6, .5 * noise(v.x * 5, v.y * 5, v.z * 5)); return null; },
+      paint: function (n, v, col, h) { if (n === "head" && v.r.t > .985) return v.ca === 0 && v.sa === 0 ? c.nose : c.nose; if (boar) return null;
+        // rosy on the ears, snout and belly, grey with dried mud below the knee and along the flanks
+        const m = noise(v.x * 7 + 3, v.y * 9, v.z * 7), d = smooth(.42, .12, h) * .4 + smooth(.5, .8, m) * smooth(.85, .5, h) * .45;
+        return mix(mix(col, n === "trunk" ? 0xf0cabb : 0xd98f86, (n === "trunk" ? .55 : .3) * m), 0x8f7464, LEG[n] || n === "trunk" || n === "jaw" ? d : 0); },
       extra: boar ? function (E) { for (const s of [-1, 1]) { horn(E, s, "t", [[0, 0, 0], [.05, .02, .05], [.03, .1, .08], [-.04, .17, .08]], .022, [.74, -.24, .07], 0xe8dcc2, 0xf4ecd8, { S: 5, n: 1, far: [0, 3] }); } } : null,
     });
   }
@@ -817,9 +824,16 @@
       head: { L: .5, ang: 26, hinge: [.2, -.3], muz: .62, sts: [[-.08, -.04, -.44, .24], [.08, .06, -.46, .35], [.25, .09, -.45, .39], [.42, .03, -.4, .33], [.55, -.07, -.35, .21], [.7, -.13, -.32, .14], [.87, -.17, -.3, .1], [.97, -.2, -.28, .07]], capB: .6, nose: false, pad: [1.0, -.215, .04, .036], jaw: [[.25, -.33, -.49, .2], [.5, -.31, -.43, .13], [.75, -.29, -.38, .08], [.9, -.28, -.35, .05]], eye: { t: .5, u: -.08, r: .045, s: .2 }, mouth: [.9, -.29] },
       ear: { t: .16, u: .05, s: .27, len: .17, w: .16, dir: [-.1, .85, .45], face: [1, 0, .35], kind: "round" }, tail: { sts: [[-.8, .85, .07], [-.92, .74, .1], [-1.08, .58, .11], [-1.26, .46, .112], [-1.44, .4, .1], [-1.6, .4, .04]], far: [0, 1, 2, 3, 4, 5], S: 8, n: 2 },
       coat: c, fur: { all: [1, .007], leg: [.5, .004] }, hair: [{ on: "trunk", len: .09 * W, w: .022 * W, dir: [-.7, -.4, 0], out: .35, n: 1, p: .4, at: function (v) { return v.r.t > .1 && v.r.t < .85 ? .9 : 0; } }, { on: "tail", len: .09 * W, w: .024 * W, dir: [-.7, -.2, 0], out: .6, n: 1, p: .5, at: function (v) { return 1; } }],
+      pattern: { name: "raccoon", on: { head: [0, 0, 1, .5], tail: [0, .5, .96, .96] } },
       move: { gait: "bear", lie: "cat", nod: .04, sway: 1.2, flat: 1, toe: .06 * W, carry: -.12, wary: .3, grazeHead: .8, lieT: .9, tailRun: .3, swishA: .2, gapeA: .6 },
       paint: function (n, v, col, h) {
-        if (n === "head") { const t = v.r.t; if (t > .42 && t < .68 && v.ca < .72 && v.ca > -.35 && Math.abs(v.sa) > .35) return 0x1a1614; if (t > .3 && t < .44 && v.ca > .3 && v.ca < .92) return 0xe9e4da; if (Math.abs(v.sa) < .22 && v.ca > 0 && t > .35 && t < .85) return 0x3a3330; if (t >= .68) return c.muzzle; if (t < .3) return mix(0x6e6761, 0xcfc8be, v.ca < 0 ? .6 : 0); }
+        // black from eye to cheek, a white bar over it and round behind it, a dark line down the nose
+        if (n === "head") {
+          const t = v.r.t, u = v.ca, m = t + (u < .35 ? (.35 - u) * .16 : (u - .35) * .1);
+          let k = mix(0x6e6761, 0xe9e4da, smooth(.26, .36, m) * smooth(1, .8, u)); k = mix(k, c.muzzle, smooth(.64, .7, m));
+          k = mix(k, 0x1a1614, smooth(.41, .45, m) * smooth(.68, .63, m) * smooth(.9, .8, u) * smooth(-.75, -.5, u));
+          return mix(k, 0x3a3330, smooth(.93, .985, u) * smooth(.3, .4, t) * smooth(.92, .84, t));
+        }
         if (n === "tail") return Math.sin(v.r.t * 36 + .8) > .15 || v.r.t > .9 ? 0x231e1c : 0x9f978c; if (n === "trunk") return mix(col, noise(v.x * 60, v.y * 60, v.z * 60) > .55 ? 0x9a9288 : 0x55504a, .45); return null;
       },
     });
