@@ -91,6 +91,7 @@
     "tesla-s": "Voltra Surge",
     kestrel: "Albion Kestrel", vortice: "Falcone Vortice", aurore: "Vitesse Aurore",
     saetta: "Falcone Saetta", lido: "Falcone Lido", obelisk: "Albion Obelisk", massiv: "Adler Massiv",
+    spinnaker: "Albion Spinnaker", schwinge: "Adler Schwinge", menhir: "Albion Menhir",
     vista: "Bison Vista", kanzler: "Adler Kanzler",           // (labelled, not in STYLE_ORDER: saved [C] indices)
     "tesla-3": "Voltra Ion",
     "tesla-x": "Voltra Nova",
@@ -160,6 +161,11 @@
     obelisk:    { class: "sedan", dyn: "state", wb: 3.66, accel: 0.90, top: 1.12, turn: 0.80, grip: 1.02, brake: 1.06, drift: 0.85, roll: 0.95 },
     // it goes up what others go round, and stands on its outer wheels when asked to hurry through a bend
     massiv:     { class: "suv", dyn: "rover", wb: 2.96, accel: 1.22, top: 1.10, turn: 0.86, grip: 0.98, brake: 1.02, drift: 1.05, roll: 1.05 },
+    // three tons of boat: it surges, it does not dart; the nose lifts first and the rest follows
+    spinnaker:  { class: "sedan", dyn: "yacht", wb: 3.62, accel: 1.02, top: 1.16, turn: 0.76, grip: 1.00, brake: 1.04, drift: 0.95, roll: 1.05 },
+    // eleven hundred kilos, three hundred horses, tyres as wide as a hand and drums: it is balanced on the throttle
+    schwinge:   { class: "sports", dyn: "mille", wb: 2.38, accel: 1.06, top: 1.26, turn: 1.10, grip: 0.84, brake: 0.84, drift: 1.48, roll: 0.80 },
+    menhir:     { class: "suv", dyn: "lounge", wb: 3.30, accel: 1.18, top: 1.18, turn: 0.82, grip: 1.02, brake: 1.06, drift: 0.90, roll: 0.95 },
     // the front wheels pull, and there is not much to pull with: it goes where one points it and takes its time
     vista:      { class: "compact", accel: 0.87, top: 1.10, turn: 1.0, grip: 1.0, brake: 1.0, drift: 1.0, roll: 0.80 },
     // two tons and a half: it gathers itself, then nothing passes it; it leans before it turns
@@ -792,6 +798,9 @@
     lido:       { metalness: 0.44, roughness: 0.12, envMapIntensity: 1.40 },   // cellulose, sprayed and flatted by one man
     obelisk:    { metalness: 0.60, roughness: 0.07, envMapIntensity: 1.65 },   // one looks into it, not at it
     massiv:     { metalness: 0.46, roughness: 0.30, envMapIntensity: 1.05 },
+    spinnaker:  { metalness: 0.62, roughness: 0.08, envMapIntensity: 1.60 },
+    schwinge:   { metalness: 0.66, roughness: 0.20, envMapIntensity: 1.30 },   // silver bronze over aluminium one can still see the hammer in
+    menhir:     { metalness: 0.58, roughness: 0.09, envMapIntensity: 1.60 },
     kanzler:    { metalness: 0.58, roughness: 0.10, envMapIntensity: 1.55 },   // twelve coats, rubbed down between each
     "tesla-x":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
     "tesla-y":  { metalness: 0.54, roughness: 0.33, envMapIntensity: 1.1 },
@@ -885,7 +894,9 @@
        radio  no screen in the middle of the dash
        rim spokes   a thin wheel: what its rim is made of, and three drilled spokes of this
        gate   it has a lever and a gate of its own, and nowhere to put a cup
-       low    seats without heads, so high in the back (m) */
+       low    seats without heads, so high in the back (m)
+       gauges it brings its own dials, with their own hands
+       spine  its doors take the roof along (gullwings): what stays over the middle is so wide (m) */
   const TONES = TONE, roomOf = (style) => { const H = CBZ.carHero && CBZ.carHero[style]; return (H && H.cabin) || null; };
   // upholstery per seat model: the body, and the centre insert panels
   const THEMES = {
@@ -1455,7 +1466,7 @@
       cushionY: cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
       wheel: { x: wheelX, y: wheelY, z: wheelZ, r: wheelR, rake: RAKE },
       steerName: "cabin_steer",
-      cluster: { dials: dialsOut },
+      cluster: { dials: (roomOf(styleKey) || {}).gauges ? [] : dialsOut },
       dashFaceZ: fz, dashTopY: dashTopY,
       eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
       doorX: halfW, windowTopY: roofY - 0.05,
@@ -1542,7 +1553,8 @@
     // headliner: PALE — the biggest surface a camera above the belt sees, and a
     // dark one turns the cabin into a hole
     const roofed = !o.open;                       // (an open car has no headliner, no pillars, no visors and no belts)
-    if (roofed) A.rbox(Math.max(0.4, roofW - 0.10), 0.035, Math.max(0.30, (zTF - zTR) * 0.98), 0.012, 0, roofY - 0.028, (zTR + zTF) * 0.5, TONE.head);
+    const spine = theme.spine;                     // (doors that take the roof along leave a strip this wide in the middle, and no pillar)
+    if (roofed) A.rbox(spine || Math.max(0.4, roofW - 0.10), 0.035, Math.max(0.30, (zTF - zTR) * 0.98), 0.012, 0, roofY - 0.028, (zTR + zTF) * 0.5, TONE.head);
 
     yield;
     // ---- PILLARS, handles, the sill -------------------------------------
@@ -1552,10 +1564,10 @@
       // from both front seats, as a second pale pillar floating in the glass a
       // hand's width from the body's own (measured in the car-showcase FP plates)
       if (roofed) A.bar([xIn, beltY - 0.02, zR + 0.05], [xTop, roofY - 0.065, zTR + 0.01], 0.07, 0.04, TONE.head);   // C-pillar
-      if (roofed) A.box(0.045, gh - 0.06, 0.10, s * ((halfW - 0.09) + (roofW * 0.5 - 0.07)) * 0.5, beltY + gh * 0.5 - 0.03, bpZ, TONE.head, 0, 0, s * Math.atan2((halfW - 0.09) - (roofW * 0.5 - 0.07), gh));   // B-pillar
+      if (roofed && !spine) A.box(0.045, gh - 0.06, 0.10, s * ((halfW - 0.09) + (roofW * 0.5 - 0.07)) * 0.5, beltY + gh * 0.5 - 0.03, bpZ, TONE.head, 0, 0, s * Math.atan2((halfW - 0.09) - (roofW * 0.5 - 0.07), gh));   // B-pillar
       // grab handles over every passenger door
       seats.forEach(function (st) {
-        if (st.side !== s || st.isDriver || !roofed) return;
+        if (st.side !== s || st.isDriver || !roofed || spine) return;
         A.rbox(0.03, 0.028, 0.18, 0.01, s * (roofW * 0.5 - 0.08), roofY - 0.07, st.z + 0.05, TONE.struct);
       });
       A.box(0.065, 0.012, Math.min(1.3, cl * 0.7), s * (halfW - 0.09), floorY + 0.008, cz + 0.05, TONE.trim);   // sill scuff
@@ -1622,7 +1634,7 @@
       // THE BELT: pillar loop over the outboard shoulder, across the chest to
       // the inboard buckle, and the lap strap. The one object that crosses a
       // first-person frame at the shoulder.
-      if (s.side && roofed) {
+      if (s.side && roofed && !spine) {
         const sg = s.side;
         const inX = s.x - sg * s.w * 0.5;
         const loopX = Math.min(Math.abs(s.x) + s.w * 0.42, (halfW + roofW * 0.5) * 0.5 - 0.10);
@@ -1655,11 +1667,11 @@
     // the cluster: a bezel, the atlas face, and a hood that shades it
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
-    A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
+    if (!theme.gauges) A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
     const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
     hood.rotateX(Math.PI / 2);
     hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
-    A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
+    if (!theme.gauges) A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
     // outer round vents at the dash corners, two slot vents over the screen
     [1, -1].forEach(function (s) {
       const vx = s * cabW * 0.40, m = mtx(vx, dashTopY - 0.055, fz - 0.004, 0, Math.PI, 0);
@@ -1758,18 +1770,21 @@
 
     yield;
     // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
-    const glassGeo = quadsGeo([
-      atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
+    const lit = [
+      theme.gauges ? null : atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
       theme.radio ? null : atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),    // (an old car has a radio there, not a picture)
-    ].filter(Boolean));
-    if (sharedGeo) glassGeo._shared = true;
-    glassGeo._cbzFar = CABIN_FAR;
-    const glassM = new THREE.Mesh(glassGeo, screenMat());
-    glassM.name = "cabin_screens";
-    glassM.castShadow = false;
-    glassM.userData.noSeal = true;
-    glassM.userData.carScreen = 0.03;
-    root.add(glassM);
+    ].filter(Boolean);
+    if (lit.length) {
+      const glassGeo = quadsGeo(lit);
+      if (sharedGeo) glassGeo._shared = true;
+      glassGeo._cbzFar = CABIN_FAR;
+      const glassM = new THREE.Mesh(glassGeo, screenMat());
+      glassM.name = "cabin_screens";
+      glassM.castShadow = false;
+      glassM.userData.noSeal = true;
+      glassM.userData.carScreen = 0.03;
+      root.add(glassM);
+    }
 
     yield;
     // ---- THE WHEEL: a live group so it can turn ----------------------------
@@ -2199,6 +2214,24 @@
                    tum: 0.935, rcN: 0.05, rcT: 0.04, bulge: 0.0, tuck: 0.0, doors: 2, bp: -1.66, sgR: -3.88, dp: [-2.72], rows: 2,
                    hoodC: 0.022, roofC: 0.025, winF: 0.04, winR: 0.03, eTN: 0.0, eTT: 0.0, archTrim: true, roll: 0.0, hoodBow: 0.0,
                    lid: "gate", ant: false, fuel: false, shIn: 0.020, shD: 0.018, cl: 0.0, seats: "rover4" },
+    // the Spinnaker (city/carspinnaker.js): two metres of hood, no roof, a tail drawn in like a boat's
+    spinnaker:   { L: 5.92, W: 2.06, FO: 0.85, WB: 3.62, R: 0.415, WW: 0.260, gap: 0.036, yB: 0.185, nL: 0.05, tL: 0.15,
+                   cowl: -1.30, rf: -1.82, rr: -3.60, deck: -3.62, yN: 0.955, yC: 1.040, yD: 0.985, yT: 0.800, roof: 1.440, cwD: 0.06,
+                   tum: 0.86, rcN: 0.16, rcT: 0.42, bulge: 0.012, tuck: 0.010, doors: 1, sgR: -3.64, rows: 2,
+                   hoodC: 0.045, deckC: 0.040, roofC: 0.030, winF: 0.12, winR: 0.3, eTN: 0.045, eTT: 0.17, roll: 0.02, hoodBow: 0.02,
+                   fp: 0.0, shIn: 0.055, shD: 0.045, cl: 0.0, cy: 0.74, lid: "boot", ant: false, fuel: false, seats: "yacht4" },
+    // the Schwinge (city/carschwinge.js): 1955, 4.36 m, the engine laid over so the hood could be this low
+    schwinge:    { L: 4.36, W: 1.76, FO: 0.80, WB: 2.38, R: 0.345, WW: 0.185, gap: 0.032, yB: 0.165, nL: 0.06, tL: 0.075,
+                   cowl: -0.95, rf: -1.36, rr: -1.96, deck: -2.92, yN: 0.60, yC: 0.865, yD: 0.850, yT: 0.60, roof: 1.215, cwD: 0.05,
+                   tum: 0.72, rcN: 0.40, rcT: 0.46, bulge: 0.035, tuck: 0.012, doors: 1, sgR: -1.90, rows: 1,
+                   hoodC: 0.05, deckC: 0.05, roofC: 0.075, winF: 0.30, winR: 0.42, eTN: 0.08, eTT: 0.13, roll: 0.05, hoodBow: 0.03,
+                   fp: 0.03, cl: 0.0, lid: "boot", ant: false, fuel: false, seats: "sport2" },
+    // the Menhir (city/carmenhir.js): the Obelisk's house on taller legs; the rear doors open towards the tail
+    menhir:      { L: 5.34, W: 2.03, FO: 0.89, WB: 3.30, R: 0.420, WW: 0.280, gap: 0.044, yB: 0.265, nL: 0.06, tL: 0.10,
+                   cowl: -0.80, rf: -1.40, rr: -3.92, deck: -4.24, yN: 1.115, yC: 1.200, yD: 1.215, yT: 1.180, roof: 1.840,
+                   tum: 0.855, rcN: 0.13, rcT: 0.13, bulge: 0.010, tuck: 0.004, doors: 2, bp: -1.86, sgR: -3.84, dp: [-3.06], rows: 2,
+                   hoodC: 0.040, roofC: 0.045, deckC: 0.02, winF: 0.12, winR: 0.10, eTN: 0.035, eTT: 0.030, roll: 0.015, hoodBow: 0.025, fp: 0.0,
+                   shIn: 0.050, shD: 0.040, cl: 0.0, cy: 0.74, lid: "gate", ant: false, fuel: false, seats: "lounge4" },
     // -- muscle: long hood, short deck, blunt nose --
     muscle:      { L: 5.02, W: 1.96, FO: 0.95, WB: 2.95, R: 0.36, WW: 0.275, gap: 0.035, yB: 0.15, nL: 0.06, tL: 0.08,
                    cowl: -0.86, rf: -1.66, rr: -2.52, deck: -3.18, yN: 0.88, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.40,
@@ -2244,6 +2277,7 @@
     "tesla-s": 0xd1262f, "tesla-3": 0x67717b, "tesla-x": 0x185bd6, "tesla-y": 0x1470e3,
     kestrel: 0xcf6734, vortice: 0xc6e726, aurore: 0x059da7,
     saetta: 0x1337c4, lido: 0x6d1016, obelisk: 0x101f1c, massiv: 0x3c4334,
+    spinnaker: 0x0b3a48, schwinge: 0xb4b9be, menhir: 0x2a1420,
     vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
@@ -2666,7 +2700,8 @@
       ? sharedMat("caliper-red", 0xc23030, { emissive: 0x2a0808, ei: 0.4 })
       : sharedMat("caliper-dk", 0x3a3f45);
     const rf = ({ ferrari: 0.72, enzo: 0.72, aventador: 0.73, veyron: 0.72, porsche: 0.71, muscle: 0.62, lowrider: 0.57,
-      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70, vortice: 0.75, aurore: 0.74, kestrel: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66 })[style] || 0.67;
+      hatch: 0.63, suv: 0.58, pickup: 0.56, "tesla-x": 0.64, "tesla-y": 0.64, interceptor: 0.62, pursuit: 0.62, kanzler: 0.70, vista: 0.70, vortice: 0.75, aurore: 0.74, kestrel: 0.70, saetta: 0.74, lido: 0.64, obelisk: 0.71, massiv: 0.66,
+      spinnaker: 0.70, schwinge: 0.61, menhir: 0.71 })[style] || 0.67;
     const own = CBZ.carHero && CBZ.carHero[style]; if (own && own.dress) own.dress(root, S, B, { paint: paint, trim: trim, glass: glass, front: lightFrontMat(), tail: lightTailMat(), chrome: chromeMat() });
     yield;
     placeWheels(root, S, rimStyle, calMat, rf);

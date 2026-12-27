@@ -1426,11 +1426,13 @@
   /* A DOOR THAT GOES UP (carDoor.up: a Falcone's): it comes out of its frame a hand's
      breadth and then turns about the front of the car, tail first, to where it stands
      by itself. up: { y, z } its pivot in the leaf's own frame, a: how far (rad); r: and how
-     far it leans out over the road while it does (a Saetta's stand like wings). */
+     far it leans out over the road while it does (a Saetta's stand like wings); x: how far
+     from the car's middle it hangs, if from the roof (a Schwinge's). */
   const _dp = new THREE.Vector3();
   function doorUp(g, d, t) {
     const e = t * t * (3 - 2 * t), out = Math.min(1, t * 4); g.rotation.order = "YXZ"; g.rotation.set(d.up.a * e, -d.side * 0.13 * out, d.side * (d.up.r || 0) * e);
-    _dp.set(0, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
+    const px = d.up.x == null ? 0 : d.side * d.up.x - d.hx;
+    _dp.set(-px, -d.up.y, -d.up.z).applyEuler(g.rotation); g.position.set(d.hx + px + _dp.x, d.up.y + _dp.y, d.hz + d.up.z + _dp.z);
   }
   // A DOOR HUNG AT ITS BACK EDGE (carDoor.coach, how long it is): it opens against the wind, and one steps out forward (an Obelisk's rear ones)
   function doorCoach(g, d, t) { const a = d.side * 1.30 * t; g.rotation.y = a; g.position.set(d.hx + Math.sin(a) * d.coach, 0, d.hz - d.coach + Math.cos(a) * d.coach); }
@@ -7779,7 +7781,7 @@
   }
   /* WHICH VOICE (systems/carsound.js): the engine that lies under its lid says it (enginebay.js kindOf), a car
      with a file of its own says it itself, a motorcycle by what it is built as. */
-  const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", ev: "ev" };
+  const VOICE = { i4: "sedan", v6: "v6", v8: "truck", v8c: "muscle", i6: "diesel", midi6: "diesel", flat6: "flat6", mid8: "sports", mid12: "v12", mid12g: "hyper", v12: "hush", v12c: "spyder", v8t: "massif", i8: "eight", ev: "ev" };
   CBZ.carVoice = engineFlavor;
   function engineFlavor(car) {
     const feel = car._playerCarFeel, cls = feel && feel.class, u = car.group && car.group.userData;
@@ -7797,7 +7799,7 @@
     const n = _snd, G = D.ground || {}, nm = (car.model && car.model.name) || ""; n.voice = voice; n.rev = 0.06 + S.rpm * 0.9; n.throttle = S.throttleOut; n.shifted = S.shifted; n.gear = S.gear; n.v = Math.hypot(S.vx, S.vy);
     n.skid = S.squeal; n.scrape = car._scrapeAmt || 0; n.air = !!(car._airborne || car._offGround); n.ground = G.on || "asphalt"; n.wet = G.wet || 0;
     if (car._sndTone == null) { let h = 7; for (let i = 0; i < nm.length; i++) h = (h * 31 + nm.charCodeAt(i)) % 9973; car._sndTone = 0.96 + (h % 100) / 1250; } n.tone = car._sndTone;      // no two models quite alike
-    const u = car.group && car.group.userData; n.open = (car._playerCarFeel && car._playerCarFeel.twoWheel) || (u && u.carStyle === "lido") ? 1 : car._parts && car._parts.roof > 0.6 ? 0.6 : 0;
+    const u = car.group && car.group.userData; n.open = (car._playerCarFeel && car._playerCarFeel.twoWheel) || (u && u.carVisual && u.carVisual.userData.partCtx && u.carVisual.userData.partCtx.open) ? 1 : car._parts && car._parts.roof > 0.6 ? 0.6 : 0;
     return n;
   }
   // THE GEARBOX lives in city/cardyn.js now (gear points, per-gear torque

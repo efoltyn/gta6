@@ -508,11 +508,12 @@
   //             is a fleet-livery Vista)
   //   voltra  — the EV disruptor              (Ion / Halo / Surge / Nova /
   //             Colossus)
-  //   adler   — German precision marque       (Kanzler / 901 Turbo / Massiv)
+  //   adler   — German precision marque       (Kanzler / 901 Turbo / Massiv /
+  //             Schwinge)
   //   falcone — Italian exotic house          (Furia / Rondine / Tempesta /
   //             Saetta / Lido)
   //   vitesse — French hyper-luxury           (Millenne)
-  //   albion  — British coachbuilder          (Obelisk)
+  //   albion  — British coachbuilder          (Obelisk / Menhir / Spinnaker)
   // `detailStyle` still selects the playercars.js SILHOUETTE (those keys are
   // load-bearing across racing/modshop/net code); `designStyle` + `brand`
   // drive the carparts.js identity chain. `maker` ("KAI" = Kaido Motors for
@@ -561,6 +562,12 @@
       specLine: "Mid V8 · Track suspension", paints: [[0xc6e726, 48], [0xff4822, 24], [0xeaedf1, 16], [0x151f26, 12]] },
     { name: "Vitesse Aurore", brand: "vitesse", maker: "VLT", value: 3250000, rarity: 0.9995, color: 0x059da7, s: 1, body: "coupe", detailStyle: "aurore", designStyle: "aurore", single: true,
       specLine: "Mid V12 · All-wheel drive", paints: [[0x059da7, 45], [0x082d5e, 25], [0x761648, 16], [0xbeb9ae, 14]] },
+    { name: "Albion Menhir", brand: "albion", maker: "VLT", value: 620000, rarity: 0.9983, color: 0x2a1420, s: 1.2, body: "suv", detailStyle: "menhir", designStyle: "menhir", single: true,
+      specLine: "Twin-turbo V12 · Rear lounge", paints: [[0x2a1420, 34], [0x0c0d10, 26], [0x9aa39c, 22], [0x14304a, 18]] },
+    { name: "Albion Spinnaker", brand: "albion", maker: "VLT", value: 28000000, rarity: 0.9999, color: 0x0b3a48, s: 1.2, body: "coupe", detailStyle: "spinnaker", designStyle: "spinnaker", single: true,
+      specLine: "Coachbuilt drophead · V12 · Teak deck", paints: [[0x0b3a48, 46], [0x3b1016, 22], [0x10182e, 18], [0x1c3a28, 14]] },
+    { name: "Adler Schwinge", brand: "adler", maker: "VLT", value: 142000000, rarity: 0.99999, color: 0xb4b9be, s: 0.94, body: "coupe", detailStyle: "schwinge", designStyle: "schwinge", single: true,
+      specLine: "1955 · Chassis No. 2 · Straight eight", paints: [[0xb4b9be, 1]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full

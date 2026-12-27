@@ -160,6 +160,9 @@
     roadster: { wf: 0.50, drive: 0.0, rs: 0.52, iz: 0.94, h: 0.47, t: 1.38, noAbs: true },   // 1961: a live axle, and brakes that lock
     state:    { wf: 0.51, drive: 0.0, rs: 0.60, iz: 1.30, h: 0.60, t: 1.73 },
     rover:    { wf: 0.53, drive: 0.42, rs: 0.58, iz: 1.10, h: 0.86, t: 1.70 },
+    yacht:    { wf: 0.49, drive: 0.0, rs: 0.59, iz: 1.36, h: 0.56, t: 1.76 },              // three tons on a long keel
+    mille:    { wf: 0.48, drive: 0.0, rs: 0.50, iz: 0.88, h: 0.46, t: 1.40, noAbs: true },   // 1955: gearbox at the back, swing axles, drums
+    lounge:   { wf: 0.52, drive: 0.50, rs: 0.61, iz: 1.20, h: 0.76, t: 1.71 },
     coupe:    { wf: 0.48, drive: 0.15, rs: 0.52, iz: 0.92, h: 0.47, t: 1.60 },
     muscle:   { wf: 0.53, drive: 0.0, rs: 0.53, iz: 1.06, h: 0.53, t: 1.62, noAbs: true },    // nose-heavy V8, all the torque at the back: the tail steps out
     lowrider: { wf: 0.55, drive: 0.0, rs: 0.57, iz: 1.12, h: 0.52, t: 1.60, noAbs: true },

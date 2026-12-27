@@ -282,6 +282,12 @@
     wire48:  { face: 0.10, lugs: 0, metal: "chrome", silver: true },                                  // the Lido's: four dozen spokes and an eared nut
     mono:    { face: 0.48, lugs: 5, metal: "alloy", twoTone: true, silver: true },                   // the Massiv's: five blocks one could stand on
   };
+  /* A car with a file of its own may bring its wheel: CBZ.carHero[style].wheel = the fields above and
+       name     what carparts.js rimStyleFor calls it
+       band     [a, b] a white ring on the sidewall, shares of its height up from the rim
+       bare     it draws what stands behind its spokes and its hub itself
+       draw(k)  k: acc R rr h t yF yH rHub s0 s1 lathe spoke pt COL CH rgb phone */
+  for (const key in CBZ.carHero || {}) { const w = CBZ.carHero[key].wheel; if (w && w.name) STYLE[w.name] = w; }
   const SEG_SIDE = 24, SEG_RIM = 20, SEG_HUB = 10, SEG_ROTOR = 14, TREAD_N = 24;
 
   // rotor plane + thickness, shared by the wheel and the caliper so they agree
@@ -363,6 +369,7 @@
     }
     out.push(pt(rr * 1.065, 0.90 * h, Sd, CH.side));
     out.push(pt(rr, 0.80 * h, Sd, CH.side));
+    if (st.band) out.splice(3, out.length - 5, pt(rr + st.band[1] * s, 1.00 * h, rgb(0xe9e4d6), CH.satin), pt(rr + st.band[0] * s, 0.985 * h, Sd, CH.side));
     // sidewall rings: only as many as the tread-edge caps can hide the chord
     // sag of (the shoulder starts 0.35 g under the block tops, caps reach g)
     const segSide = Math.max(18, Math.min(SEG_SIDE, Math.ceil(Math.PI / Math.acos(1 - 0.6 * g / R))));
@@ -392,7 +399,7 @@
     //      the step up to a dark hat. Spins with the wheel as a rotor does. ---
     const yR = rf_.yR, TT = rf_.T;
     const rOut = rr * 0.84, rIn = rr * 0.52, rHat = rr * 0.50, hatY = yR + 0.016;
-    lathe(acc, [
+    if (!st.bare) lathe(acc, [
       pt(barrelIn, yR - 0.034, COL.shield, CH.satin),
       pt(rOut, yR - TT, COL.rotorEdge, CH.rotor, true),
       pt(rOut, yR, COL.rotor, CH.rotor, true),
@@ -423,7 +430,7 @@
     const rCap = rHub * 0.5;
     const hubC = st.twoTone ? COL.pocket : mc, hubCh = st.twoTone ? CH.pocket : mch;
     const capCol = chrome ? COL.chrome : COL.cap, capCh = chrome ? CH.chrome : CH.gloss;
-    lathe(acc, [
+    if (!st.bare) lathe(acc, [
       pt(rHub, yH - 0.035, hubC, hubCh),
       pt(rHub * 0.97, yH + 0.004, hubC, hubCh, true),
       pt(rCap * 1.08, yH + 0.004, faceC, faceCh, true),       // a machined ring round the cap
@@ -452,7 +459,8 @@
         }, extra.col || faceC, extra.ch == null ? faceCh : extra.ch);
       }
     }
-    if (S === "blade") {
+    if (st.draw) st.draw({ acc: acc, R: R, rr: rr, h: h, t: t, yF: yF, yH: yH, rHub: rHub, s0: s0, s1: s1, lathe: lathe, spoke: spoke, pt: pt, COL: COL, CH: CH, rgb: rgb, phone: !!CBZ.isMobileDevice });
+    else if (S === "blade") {
       // ten blades in pairs, each twisted a little so the lit edge runs from hub to lip in a curve
       for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + (i & 1 ? 0.10 : -0.10); spoke(acc, { a0: a, a1: a + 0.34, r0: s0, r1: s1, w0: rr * 0.085, w1: rr * 0.15, yf0: yH, yf1: yF, t: t * 1.15, caps: false }, COL.pocket, CH.pocket); spoke(acc, { a0: a + 0.045, a1: a + 0.395, r0: s0 * 1.02, r1: s1, w0: rr * 0.026, w1: rr * 0.050, yf0: yH + 0.0025, yf1: yF + 0.0025, t: 0.006, caps: false, back: false }, faceC, faceCh); }
       const nut = [0.62, 0.42, 0.12]; lathe(acc, [pt(rHub * 0.62, yH + 0.004, nut, CH.gloss), pt(rHub * 0.60, yH + 0.030, nut, CH.gloss, true), pt(rHub * 0.40, yH + 0.034, nut, CH.gloss, true), pt(rHub * 0.36, yH + 0.026, COL.pocket, CH.pocket), pt(0, yH + 0.026, COL.pocket, CH.pocket)], 6, { smooth: false });

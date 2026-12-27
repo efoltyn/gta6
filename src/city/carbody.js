@@ -816,7 +816,7 @@
         const e = inw(a), f = inw(b);
         if (floorY < e[1] - 0.02) quadDir(acc.under, e, f, [f[0], floorY, f[2]], [e[0], floorY, e[2]], [side, 0, 0]);
         const c = V(s0, P.G1, side), dd = V(s1, P.G1, side);
-        if (!S.open) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);
+        if (!S.open && !(S.gull && zs[s0] < zRoofF - 1e-6)) quadToward(J1, c, dd, inw(dd), inw(c), [c[0], c[1] - 1, c[2]]);      // (a gullwing takes the roof along: there is no header)
       }
       // BACKING behind the vertical shut lines: a black flange at the jamb's
       // depth, 3 cm into the opening, so looking straight into the gap finds

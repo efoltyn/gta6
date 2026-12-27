@@ -61,6 +61,7 @@
     "tesla-3": { kotori: "i4", adler: "i4" }, "tesla-s": { bison: "v6" },
     "tesla-y": { bison: "v6" }, "tesla-x": { bison: "v6" }, porsche: { kotori: "v6", bison: "v8" },
   };
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m) ENGINE[st] = m.kind; }      // (a car with a file of its own says which, and may draw it: motor { kind, draw(K, stage), opt })
   const isRear = (k) => /^(flat6|mid)/.test(k || "");
   /* WHAT LIES UNDER WHICH LID. An engine behind the seats leaves a box in the nose; a body
      whose cover is at the back and whose engine stands in front (a Kaze, an Apex on the
@@ -520,6 +521,7 @@
     mid12g: ["mid", { n: 6, crackle: 0x17181b }], v12: ["vee", { n: 6, cover: 0x2a2c30, rib: 0xc8ccd0, plen: 0xc2c5c8 }], v12c: ["v12old", {}], v8t: ["vee", { n: 4, cover: 0x1b1d20, rib: 0xa12018, hot: 1 }],
   };
 
+  for (const st in CBZ.carHero || {}) { const m = CBZ.carHero[st].motor; if (m && m.draw) { ENG[m.kind] = { draw: m.draw }; ENG_OF[m.kind] = [m.kind, m.opt || {}]; } }
   const sizes = new Map();
   function sizeOf(kind) {
     let S = sizes.get(kind); if (S) return S;

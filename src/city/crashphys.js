@@ -66,6 +66,9 @@
     lido:    { own: true, kg: 1090, h: 0.48, t: 1.38, K: 0.60, b: 0.46, bare: true },
     obelisk: { own: true, kg: 2750, h: 0.60, t: 1.73, K: 1.25, b: 0.52 },
     massiv:  { own: true, kg: 2680, h: 0.86, t: 1.70, K: 2.1, b: 0.72 },
+    spinnaker: { own: true, kg: 2960, h: 0.56, t: 1.76, K: 1.20, b: 0.52, bare: true },
+    schwinge:  { own: true, kg: 1117, h: 0.46, t: 1.40, K: 0.75, b: 0.44 },
+    menhir:    { own: true, kg: 2740, h: 0.76, t: 1.71, K: 1.60, b: 0.66 },
   };
   const DEF = BODY.sedan;
   const body = (kind) => BODY[kind] || DEF;
