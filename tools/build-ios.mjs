@@ -56,7 +56,7 @@ rmSync(path.join(ROOT, "dist-ios"), { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 
 // ---- 1. the bundle ---------------------------------------------------------
-// (the loading screen keeps its own tag: it is up before the bundle is read, and it loads itself again as a worker)
+// (the loading screen keeps its own tag: it is up before the bundle is read)
 const alone = (s) => /src\/core\/loadscreen\.js/.test(s);
 const scripts = [...page.matchAll(/<script src="([^"]+)"><\/script>/g)].map((m) => m[1]).filter((s) => !alone(s));
 const parts = [];
@@ -188,7 +188,7 @@ function copyTree(rel) {
    time (assets/audio/ + name + ".m4a"), so only the prefix is visible in the
    code and the directory is copied whole. */
 const copy = new Set(cssFiles);
-copy.add("src/core/loadscreen.js");
+copy.add("src/core/loadscreen.js").add("src/workers");
 for (const w of wanted) {
   const seg = w.split("/");
   if (seg[0] === "assets") { copy.add(seg.slice(0, Math.min(2, seg.length)).join("/")); continue; }

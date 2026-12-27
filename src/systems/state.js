@@ -878,12 +878,11 @@
     };
     // (into a room: the message comes after the picture this frame makes, which has the card in it)
     if (CBZ.net && CBZ.net.joining && !gate) { requestAnimationFrame(function () { const d = new MessageChannel(); d.port1.onmessage = function () { d.port1.close(); run(); }; d.port2.postMessage(0); }); return; }
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        if (!gate) { run(); return; }
-        if (CBZ.bootStep) CBZ.bootStep("boot:bakes");
-        Promise.resolve(gate).then(run, run);
-      });
+    // (the build may take the thread for good: not before the card's picture is on the screen)
+    CBZ.loadScreen.shown(function () {
+      if (!gate) { run(); return; }
+      if (CBZ.bootStep) CBZ.bootStep("boot:bakes");
+      Promise.resolve(gate).then(run, run);
     });
   }
   // an unbuilt city's gate: its shipped terrain bakes
