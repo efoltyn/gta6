@@ -1375,16 +1375,17 @@
   };
 
   /* THE HAND THAT WAS ON IT is red afterwards, and stays red: the hand's own
-     triangles once more, under what the wet cloth is drawn with. Thick on the
-     palm and the pads, thin over the knuckles, nothing at the wrist. */
+     triangles once more, under what the wet cloth is drawn with. Thick where the
+     skin faces the palm, less down the sides of the fingers, where it ran between
+     them patches over the back, nothing at the wrist. */
   const HAND_RED = new WeakMap(), RED = [], RED_MAX = CBZ.deviceClass === "phone" ? 8 : 36;
   function handRed(g) {
     let b = HAND_RED.get(g); if (b) return b;
-    const P = g.attributes.position, n = P.count, C = new Float32Array(n * 4);
+    const P = g.attributes.position, N = g.attributes.normal, n = P.count, C = new Float32Array(n * 4), cl01 = (v) => Math.min(1, Math.max(0, v));
     for (let i = 0; i < n; i++) {
-      const x = P.getX(i), y = P.getY(i), z = P.getZ(i);
-      const out = Math.min(1, Math.max(0, (-z - 0.018) / 0.045)), palm = Math.min(1, Math.max(0, 0.5 - y / 0.026)), blot = 0.5 + 0.5 * Math.sin(x * 260 + z * 90 + 1.3) * Math.sin(z * 150 - y * 120);
-      const c = Math.min(1, out * (0.30 + 0.72 * palm) * (0.62 + 0.5 * blot)), t = c * c;
+      const x = P.getX(i), y = P.getY(i), z = P.getZ(i), up = N ? N.getY(i) : Math.max(-1, Math.min(1, y / 0.02));
+      const out = cl01((-z - 0.018) / 0.045), under = cl01(0.72 - 0.80 * up), blot = Math.sin(x * 173 + z * 61 + 1.3) * Math.sin(z * 97 - x * 55 + 0.4), ran = cl01((blot + 0.16) / 0.42);
+      const c = out * cl01(under * (0.80 + 0.25 * blot) + (1 - under) * (0.10 + 0.74 * ran)), t = c * c;
       for (let k = 0; k < 3; k++) C[i * 4 + k] = 1 - c * (1 - (SOAK_THIN[k] + (SOAK_THICK[k] - SOAK_THIN[k]) * t * 0.7));
       C[i * 4 + 3] = 1;
     }

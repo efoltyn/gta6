@@ -160,6 +160,9 @@
        stub 0 like a gun hold: the hand bends at the crease, it does not slide. */
     plant:   { flex: [[0.10, 0.12, 0.08], [0.09, 0.11, 0.07], [0.10, 0.12, 0.08], [0.12, 0.14, 0.09]], splay: 1.6,
                thumb: [[-0.85, 0.00, -0.52], [-0.72, 0.03, -0.69], [-0.58, 0.03, -0.81]], cup: 0.0015, stub: 0 },
+    // the same hand pressed on a wound: the fingers together, the thumb lying along them
+    press:   { flex: [[0.12, 0.16, 0.10], [0.11, 0.15, 0.09], [0.13, 0.17, 0.10], [0.16, 0.20, 0.12]], splay: 0.7,
+               thumb: [[-0.62, -0.06, -0.78], [-0.26, -0.03, -0.96], [-0.08, 0.00, -1.00]], cup: 0.002, stub: 0 },
     /* ONE FINGER ON A BUTTON (a lift call, a floor button, a keypad): the
        index straight out, the other three closed into the palm and the thumb
        laid over them. CBZ.verbs.touch puts the index PAD (contactOf "point")

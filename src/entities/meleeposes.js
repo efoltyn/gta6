@@ -1848,7 +1848,7 @@
         _pf.set(-sg * _pn.z, i ? 0.10 : 0.32, sg * _pn.x);
       }
       b.localToWorld(_pp); _pn.transformDirection(b.matrixWorld); _pf.transformDirection(b.matrixWorld);
-      CA.plant(ch, _pp, L ? "l" : "r", _pn, _pf, k);
+      CA.plant(ch, _pp, L ? "l" : "r", _pn, _pf, k, "press");
       if (k > 0.9 && ch._hurt && ch._hurt.on && CBZ.bloodHand) CBZ.bloodHand(ch, L ? "l" : "r");
       ch._press |= bit;
     }
