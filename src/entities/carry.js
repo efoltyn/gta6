@@ -470,7 +470,7 @@
     for (const k of ["la", "ra"]) { const A = H.on[k]; if (A && !(H.round && k === key)) CBZ.charSetHandPose(ch, k === "la" ? "l" : "r", A.pose); }
     if (H.on.la || H.on.ra) { const c = ch._stA; if (ch._stHk > 0 && CBZ.stands && c) CBZ.stands.clear(ch, 0); }
     if (H.live) hangThing(ch, H, 1); else place(H);
-    weigh(ch);
+    weigh(ch); ch._tierN = (ch._tierN | 0) + 1;                 // (there is something new on him: entities/pedinstance.js)
     return true;
   }
   function grabArm(ch, k) { const p = ch.parts[k], l = ch.low[k], c = p && p.userData.cap; return p && l ? { q: p.quaternion.clone(), e: l.rotation.x, pz: p.position.z, h: c ? c.quaternion.clone() : new QT() } : null; }
@@ -588,8 +588,15 @@
       const p = ch.parts && ch.parts[k]; if (!p) continue; const cap = p.userData.cap, was = H.on[k].free ? null : grabArm(ch, k);
       if (cap && !cap.userData._planted) CBZ.charSetHandPose(ch, k === "la" ? "l" : "r", "relaxed"); if (was) { was.k = 0; (ch._carryHome || (ch._carryHome = {}))[k] = was; }
     }
-    if (!L.length) ch._carry = null; weigh(ch);
+    if (!L.length) ch._carry = null; weigh(ch); ch._tierN = (ch._tierN | 0) + 1;
   }
+  // what moves of him besides his joints because he holds something, for whoever draws a crowd by its joints (entities/pedinstance.js)
+  const _moves = new Set();
+  carry.joints = function (ch) {
+    _moves.clear(); if (ch._carry) for (const H of ch._carry) { _moves.add(H.obj); if (H.pen) _moves.add(H.pen); }
+    for (const k of ["la", "ra"]) if (ch._carryHome && ch._carryHome[k] || ch._carry && ch._carry.some((H) => H.on[k])) { const u = ch.parts[k].userData; _moves.add(u.cap); if (u.lower) _moves.add(u.lower); }
+    return _moves;
+  };
   // off his body, where it was in the world
   function free(H) {
     const o = H.obj, sc = CBZ.scene; o.updateWorldMatrix(true, false); _m.copy(o.matrixWorld);
@@ -870,7 +877,7 @@
     const side = ["l", "r"].find((s) => !taken(ch, s) && !armLost(ch, s)), obj = side && carry.model("umbrella", { hex }); if (!obj) return null;
     const H = carry(ch, obj, { side, T: 0.8 }); if (!H) return null; H.ask = ch._brolly = { at: "_brolly", obj, own: false, miss: 0, side, H }; return obj;
   };
-  function pocket(ch, P) { const o = P.obj; ch[P.at] = null; if (ch._carry && ch._carry.indexOf(P.H) >= 0) off(P.H); if (o.parent) o.parent.remove(o); if (P.own && IDLE.length < 24) IDLE.push(o); }
+  function pocket(ch, P) { const o = P.obj; ch[P.at] = null; if (ch._carry && ch._carry.indexOf(P.H) >= 0) off(P.H, ch); if (o.parent) o.parent.remove(o); if (P.own && IDLE.length < 24) IDLE.push(o); }
   function rings(ch, P) { if (!ch._carry || ch._carry.indexOf(P.H) < 0) { ch[P.at] = null; return; } if (++P.miss > 3 && P.H.dir > 0) { P.H.dir = -1; P.H.T = 0.34; } }
   // he turns his head: it stays against it
   function toHead(ch, H) {

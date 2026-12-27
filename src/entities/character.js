@@ -1043,7 +1043,7 @@
       m.userData.handPose = pose;
       m.userData._planted = false;
       m.userData._plantedPose = null;
-      drawHand(m);
+      drawHand(m); rig._tierN = (rig._tierN | 0) + 1;
       placeBodyHand(m);
       const fore = foreOf(rig, m);
       if (fore) fore.rotation.y = 0;               // a new pose starts untwisted (wristTwist)
