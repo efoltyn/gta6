@@ -6,7 +6,8 @@
    CBZ.surfaceAt), and both work out the same integer hash, so where the ice is
    seen is where it is slid on. Change the two together: tools read `soft`.
 
-   SNOW IS WHITE. It gives back .96 to .99 of what falls on it, evenly. The blue
+   SNOW IS WHITE, but the picture is exposed for streets: at the .9 it truly gives back, all of a sunny
+   slope was past the end of the scale, and its forms and every mark in it were gone. So it is written as .45. The blue
    of a snowfield is the sky's, and is only in the light of the shade
    (cbzSnowLight), never painted in. So is every form: drifts, wind ripples,
    sastrugi and the groomer's ribs are slopes the sun falls on and no stripes of
@@ -94,7 +95,7 @@ vec3 cbzSnN( vec2 q ) {
 void cbzSnow( inout vec3 alb, inout vec3 dN, vec3 wp, vec3 wn, float eye, float amount, float groom ) {
   vec2 p = wp.xz, w = vec2( ${WX.toFixed(3)} * p.x + ${WZ.toFixed(3)} * p.y, ${WX.toFixed(3)} * p.y - ${WZ.toFixed(3)} * p.x );      // along the wind, across it
   float px = fwidth( w.x ) + fwidth( w.y ), slope = acos( clamp( wn.y, 0.0, 1.0 ) );
-  vec3 white = vec3( 0.87, 0.89, 0.91 );
+  vec3 white = vec3( 0.43, 0.455, 0.485 );
   vec2 g = vec2( 0.0 );                                   // the slope of the small forms, along the wind and across it
   float firm, ao = 1.0;
   if ( groom > 0.5 ) {
@@ -151,7 +152,7 @@ ${PHONE ? "" : `      float cr = 1.0 - smoothstep( 0.006, 0.022, px );
     float q = 1.0 - smoothstep( 0.10, 0.45, px ); vec3 e = cbzSnN( vec2( w.x / 1.9, w.y / 0.42 ) + 31.7 ), o = cbzSnN( w / vec2( 0.62, 0.47 ) + 5.9 );
     ice *= mix( 0.86, smoothstep( 0.20, 0.42, 0.62 * e.x + 0.18 * o.x + 0.45 * ice - 0.20 ), q );
     g = g * ( 1.0 - 0.85 * ice ) + ( e.yz * vec2( 0.012, 0.040 ) + o.yz * 0.030 ) * ice * q;
-    white = mix( white, mix( vec3( 0.40, 0.53, 0.62 ), vec3( 0.60, 0.70, 0.76 ), mix( 0.5, o.x, q ) ), ice );
+    white = mix( white, mix( vec3( 0.23, 0.31, 0.38 ), vec3( 0.35, 0.41, 0.46 ), mix( 0.5, o.x, q ) ), ice );
   }
   cbzSnI = ice;
   alb = mix( alb, white, amount );
@@ -205,7 +206,7 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
   /* The albedo alone, for tools/lib/soft-shot.mjs (which lights a surface by its mesh). */
   function soft(c, x, y, z, nx, ny, nz, dist, amount, groom) {
     const a = amount == null ? 1 : amount, slope = Math.acos(Math.max(0, Math.min(1, ny))), f = firmAt(x, z, y, slope, groom > 0.5), ice = sm(0.90, 0.995, f), k = groom > 0.5 ? 0 : sm(0.35, 0.70, f);
-    const W = [0.87, 0.89, 0.91], P = [0.955, 0.965, 0.975], I = [0.50, 0.615, 0.69];
+    const W = [0.43, 0.455, 0.485], P = [0.955, 0.965, 0.975], I = [0.29, 0.36, 0.42];
     for (let i = 0; i < 3; i++) { const w = W[i] * (1 + (P[i] - 1) * k); c[i] += (w + (I[i] - w) * ice - c[i]) * a; }
   }
 
@@ -296,5 +297,5 @@ void cbzSnowLight( inout vec3 direct, inout vec3 indirect, inout vec3 spec, vec3
     return mat;
   }
 
-  const look = CBZ.snowLook = { key: "snow2", get decl() { return decl(); }, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
+  const look = CBZ.snowLook = { key: "snow3", get decl() { return decl(); }, get uniforms() { hook(); if (CBZ.worldShift) U.uSnShift = CBZ.worldShift; return U; }, soft, wind, firmAt, noise: N, onRun, strip, runGeometry, columns };
 })();

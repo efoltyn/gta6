@@ -68,7 +68,7 @@
   /* ---------------------------------------------------------------- how deep, m
      sand: firm windward, loose, a fresh slip face. snow: powder, settled, piste. */
   const DEPTH = {
-    shoe:   { sand: [0.020, 0.050, 0.090], snow: [0.100, 0.060, 0.010], dirt: 0.004 },
+    shoe:   { sand: [0.020, 0.050, 0.090], snow: [0.110, 0.070, 0.028], dirt: 0.004 },
     bare:   { sand: [0.022, 0.050, 0.090], snow: [0.100, 0.060, 0.008], dirt: 0.004 },
     paw:    { sand: [0.010, 0.025, 0.050], snow: [0.060, 0.030, 0.006], dirt: 0.003 },
     hoof:   { sand: [0.030, 0.060, 0.090], snow: [0.090, 0.060, 0.015], dirt: 0.008 },
@@ -77,7 +77,7 @@
     tyre:   { sand: [0.018, 0.040, 0.100], snow: [0.100, 0.060, 0.010], dirt: 0.006 },
     rut:    { sand: [0.034, 0.050, 0.100], snow: [0.100, 0.060, 0.012], dirt: 0.010 },
     track:  { sand: [0.030, 0.070, 0.100], snow: [0.120, 0.080, 0.020], dirt: 0.020 },
-    board:  { sand: [0.030, 0.040, 0.050], snow: [0.160, 0.060, 0.012], dirt: 0 },
+    board:  { sand: [0.030, 0.040, 0.050], snow: [0.160, 0.060, 0.020], dirt: 0 },
   };
   const SAND = 0, SNOW = 1, DIRT = 2, HARD = 3, LYING = 4;       // (LYING: snow the weather laid; it goes when that melts)
   function depthOf(kind, cls, firm) {
@@ -324,7 +324,7 @@ void main() {
   vec2 sl = r1.rg * ${STEEP}.0 * kk * dep / dim * flip; float m = length( sl ), top = snow > 0.5 ? 2.5 : cls < 0.5 ? 0.67 : 1.2;
   sl /= max( 1.0, m / top );
   vec3 normal = N, nonPerturbedNormal = N;                      // (what the game's own light chunks ask for)
-  vec3 alb = snow > 0.5 ? vec3( 0.87, 0.89, 0.91 ) : cls < 0.5 ? vec3( 0.45, 0.28, 0.15 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
+  vec3 alb = snow > 0.5 ? vec3( 0.43, 0.455, 0.485 ) : cls < 0.5 ? vec3( 0.45, 0.28, 0.15 ) : cls < 2.5 ? vec3( 0.20, 0.15, 0.10 ) : vec3( 0.07 );
   MarkMaterial material; material.diffuseColor = alb; material.n1 = normalize( N - T * sl.x - B * sl.y ); material.self = 1.0; material.over = 1.0; material.sun = vec3( 0.0 );
   vec2 far2 = vec2( 0.0 );
   #if NUM_DIR_LIGHTS > 0
@@ -358,6 +358,8 @@ void main() {
   // the sky a hollow sees, and the light its own walls throw about in it
   float well = max( -hm, 0.0 ), half_ = dim.y * 0.27, sky = half_ / sqrt( half_ * half_ + well * well ); sky = mix( sky, 1.0 - 0.18 * rough * clamp( -2.2 * r0.b, 0.0, 1.0 ), off );
   vec3 I1 = I0 * ( 0.5 + 0.5 * dot( material.n1, N ) ) * sky + mix( vec3( dot( alb, vec3( 0.333 ) ) ), alb, 0.45 ) * ( 1.0 - sky ) * ( 0.55 * D0 + 0.4 * I0 );
+  // what was trodden lies closer and gives back less: by that a print is a whole foot at noon, and not only the shadow of one wall
+  if ( ! line || vMk.z < 10.5 ) { float trod = max( r1.a, smoothstep( 0.2, 0.75, -r1.b ) ) * clamp( vMw.x, 0.0, 1.0 ) * smoothstep( 0.0, 0.012, dep ) * ( 1.0 - 0.6 * off ); float tk = 1.0 - ( snow > 0.5 ? 0.30 : 0.18 ) * trod; D1 *= tk; I1 *= tk; }
   if ( snow > 0.5 ) { I1 *= mix( vec3( 1.0 ), vec3( 0.93, 0.985, 1.05 ), clamp( well * 9.0, 0.0, 1.0 ) ); D1 *= 1.0 + 0.03 * r1.a; }
   vec3 l0 = ( D0 + I0 ) * alb * RECIPROCAL_PI, l1 = ( D1 + I1 ) * alb * RECIPROCAL_PI;
   // rubber takes light, a scratch gives it back
@@ -428,7 +430,7 @@ void main() {
     return true;
   }
   (CBZ.warmSets || (CBZ.warmSets = [])).push({ id: "ground-marks", order: 8, upload: true,
-    ready: function () { if (failed || !(CBZ.game && CBZ.game.mode === "city")) return false; if (made < LAYERS) { layer(made++); return false; } return true; },
+    ready: function () { return !failed && made >= LAYERS && !!CBZ.game && CBZ.game.mode === "city"; },
     make: function () { return build() ? [mesh] : []; } });
 
   function send(i) {
@@ -500,7 +502,9 @@ void main() {
     let d = depthOf(kind, G.cls, G.firm); if (!(d > 0)) return false;
     const seed = hash(floor(x * 97), floor(z * 97), 41); d *= Math.pow(max(.2, press_ || 1), .7) * (.88 + .24 * seed);
     let lay = lay0, len = size, wide = W_[lay0], lean = 0;
-    if (G.cls === SAND && G.firm < 0.55 && lay0 !== PAD) { lay = SCOOP; len = size * (1.4 - .45 * G.firm); wide = lay0 === SHOE || lay0 === BARE ? W_[SCOOP] : 1.35; }
+    // (a foot goes in and comes out again: what it leaves in loose stuff is longer and wider than its sole. These people wear big shoes, too)
+    if (lay0 === SHOE || lay0 === BARE) { const loose = G.cls === DIRT ? 0 : 1 - G.firm; len = size * (1.22 + .16 * loose); wide *= 1.16 + .10 * loose; }
+    if (G.cls === SAND && G.firm < 0.55 && lay0 !== PAD) { lay = SCOOP; len = Math.max(len, size * (1.5 - .45 * G.firm)); wide = lay0 === SHOE || lay0 === BARE ? W_[SCOOP] : 1.35; }
     if (G.cls === SAND && slope > .4) lean = max(-1, min(1, -sb / Math.sin(slope) * 1.0)) * -1;        // (down the slope is where it piles up)
     const hl = len * L_[lay] * .5, hw = len * wide * .5, i = take(who | 0), o = i * STRIDE, w = edge(hw, lean, side < 0 ? -1 : 1), yw = yaw + (seed - .5) * .05;
     const cx = sin(yw) * hl, cz = cos(yw) * hl;
@@ -601,6 +605,8 @@ void main() {
   // under six metres a second sand lies still; at nine a print has a quarter of an hour, at fourteen four minutes
   const blow = (v) => (v <= 6 ? 0 : v < 9 ? (v - 6) / 3 / 900 : v < 14 ? 1 / 900 + (v - 9) / 5 * (1 / 240 - 1 / 900) : 1 / 240);
   function tick(dt) {
+    // (the relief, a shape a frame from the first one on. Asked for by the warm set it came one every thirty frames, and nobody left a print for his first ten seconds)
+    if (made < LAYERS && !failed && CBZ.game && CBZ.game.mode === "city") layer(made++);
     if (!(dt > 0)) return; now += dt; if (!mesh) return;
     const g = CBZ.game, w = CBZ.weatherWind ? CBZ.weatherWind() : null, W = CBZ.weather, v = w ? +w.speed || 0 : 0, fall = W ? +W.intensity || 0 : 0, sn = W ? +W.snow || 0 : 0, k = blow(v);
     sandW += dt * (k + fall * (1 - sn) / 360); snowW += dt * (k + fall * sn / 480);
