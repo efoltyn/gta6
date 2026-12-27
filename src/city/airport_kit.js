@@ -2697,12 +2697,12 @@
     const body = prism([[-0.78, 0], [0.78, 0], [0.78, 1.53], [-0.4, 1.53], [-1.23, 1.0], [-1.23, 0.0]], 1.53);
     body.translate(0, 0, -0.765);
     // the dolly: a ladder frame with rollers across it, four stops, a front axle that turns under its tow bar; the container's own frame and doors
-    const MK = CBZ.machine, few = MK.few(), b = MK.bag({ lean: few }), GRY = [0x6c737a, "satin"], bar = function (w, h, d, x, y, z, F) { b.box(F || GRY, w, h, d, x, y, z, { r: 0.008 }); };
+    const MK = CBZ.machine, few = MK.few(), b = MK.bag({ lean: few }), GRY = [0x6c737a, "satin"], bar = function (w, h, d, x, y, z, F) { b.box(F || GRY, w, h, d, x, y, z, { r: 0 }); };
     for (const s of [-1, 1]) { bar(2.6, 0.13, 0.07, 0, 0.485, s * 0.915); bar(0.07, 0.13, 1.76, s * 1.265, 0.485, 0); bar(0.1, 0.14, 1.3, s * 0.95, 0.37, 0, "castDk"); for (const z of [-0.62, 0.62]) bar(0.035, 0.1, 0.24, s * 1.27, 0.6, z, "yellow"); }
-    for (const z of [-0.3, 0.3]) bar(2.46, 0.09, 0.05, 0, 0.46, z); for (let i = 0, n = few ? 6 : 11; i < n; i++) b.cyl("alloy", 0.034, 1.72, -1.1 + 2.2 * i / (n - 1), 0.525, 0, "z", { seg: 10 });
-    b.cyl("castDk", 0.3, 0.05, 0.95, 0.43, 0, "y", { seg: 18 });
-    for (const x of [-0.95, 0.95]) for (const s of [-1, 1]) { b.push(x, 0.2, s * 0.8, s * Math.PI / 2); b.lathe("rubber", [[0.11, -0.07], [0.185, -0.075], [0.2, -0.05], [0.2, 0.05], [0.185, 0.075], [0.11, 0.07]], 0, 0, 0, "y", { seg: 22 }); b.lathe("white", [[0.11, 0.07], [0.1, 0.03], [0.045, 0.03], [0.045, 0.06], [0, 0.06]], 0, 0, 0, "y", { seg: 18 }); b.pop(); }
-    for (const s of [-1, 1]) b.bar(GRY, [1.0, 0.36, s * 0.24], [2.1, 0.36, s * 0.03], 0.06, 0.05, 0.006); b.torus("steel", 0.06, 0.018, 2.18, 0.36, 0, "y", { seg: 14 });
+    for (const z of [-0.3, 0.3]) bar(2.46, 0.09, 0.05, 0, 0.46, z); for (let i = 0, n = few ? 6 : 11; i < n; i++) b.cyl("alloy", 0.034, 1.72, -1.1 + 2.2 * i / (n - 1), 0.525, 0, "z", { seg: 6 });
+    b.cyl("castDk", 0.3, 0.05, 0.95, 0.43, 0, "y", { seg: 12 });
+    for (const x of [-0.95, 0.95]) for (const s of [-1, 1]) { b.push(x, 0.2, s * 0.8, s * Math.PI / 2); b.lathe("rubber", [[0, -0.07], [0.18, -0.07], [0.2, -0.05], [0.2, 0.05], [0.18, 0.07], [0.11, 0.07]], 0, 0, 0, "y", { seg: few ? 26 : 16 }); b.lathe("white", [[0.115, 0.068], [0.09, 0.035], [0, 0.05]], 0, 0, 0, "y", { seg: few ? 26 : 12 }); b.pop(); }
+    for (const s of [-1, 1]) b.bar(GRY, [1.0, 0.36, s * 0.24], [2.1, 0.36, s * 0.03], 0.06, 0.05, 0); b.torus("steel", 0.06, 0.018, 2.18, 0.36, 0, "y", { seg: 10 });
     const dolly = b.geometry(""), t = MK.bag({ lean: few }), z = 0.775, post = function (x0, y0, x1, y1) { for (const s of [-1, 1]) t.bar("alloy", [x0, y0, s * z], [x1, y1, s * z], 0.05, 0.03, 0); };
     post(-1.23, 0.02, 0.78, 0.02); post(0.78, 0, 0.78, 1.53); post(0.78, 1.51, -0.4, 1.51); post(-0.4, 1.53, -1.23, 1.0); post(-1.23, 1.0, -1.23, 0);
     for (const q of [[0.79, 0.02], [0.79, 1.51], [-0.4, 1.54], [-1.24, 1.0], [-1.24, 0.02]]) t.box("alloy", 0.045, 0.05, 1.55, q[0], q[1], 0, { r: 0 });
