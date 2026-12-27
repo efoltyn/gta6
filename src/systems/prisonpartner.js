@@ -106,7 +106,7 @@
     say(n, loyal > 0.6 ? "I can't. I'm sorry." : "You're on your own.", true);
     leave(n, 300);
     // the kind who would rather it was somebody else's problem
-    if (s.in && loyal < 0.6 && trait(n, "snitch") > 0.3) { const J = job.x != null ? job : at(P()); s.tell = now() + 28 + 30 * loyal; s.where = { x: J.x, z: J.z }; }
+    if (s.in && loyal < 0.6 && trait(n, "snitch") > 0.3) { const J = job.x != null ? job : P().pos; s.tell = now() + 28 + 30 * loyal; s.where = { x: J.x, z: J.z }; }
   }
   function beyond(n) { const p = at(n); return !!(CBZ.prisonOutOfBounds && CBZ.prisonOutOfBounds(p.x, p.z)); }
 
@@ -291,7 +291,7 @@
   // will this officer stop for an inmate with a question
   // (`n`: the man walking up to him; one man at a time asks him anything)
   function free(gd, n) {
-    return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.asleep && !gd.tied && !(gd.hunt > 0) && !(gd.alert > 0.6) && !gd.investigate && !gd._duty && !gd._yardCase && !gd._escort && !(gd._stallBy && gd._stallBy !== n) && gd.post !== "tower");
+    return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.asleep && !gd.tied && !(gd.hunt > 0) && !(gd.alert > 0.6) && !gd.investigate && !gd._duty && !gd._yardCase && !gd._escort && !(gd._stallBy && gd._stallBy !== n) && !(gd._talked > now()) && gd.post !== "tower");
   }
   function nearestTo(x, z, r) {
     let b = null, bd = r;
@@ -300,7 +300,7 @@
   }
   function hush(n) {
     const S = n._stall, s = rec(n);
-    if (S && S.gd) { if (S.gd._duty && S.gd._duty.S === S) S.gd._duty = null; if (S.gd._stallBy === n) S.gd._stallBy = null; if (S.on) S.gd._returning = true; }
+    if (S && S.gd) { if (S.gd._duty && S.gd._duty.S === S) S.gd._duty = null; if (S.gd._stallBy === n) S.gd._stallBy = null; if (S.on) { S.gd._returning = true; S.gd._talked = now() + 45; } }
     n._stall = null; pose(n, s, null);
   }
   function over(n) { hush(n); if (n.pfFriend && !PT.quit(n)) { n.aiState = "shadowPlayer"; n.shadowT = Math.max(n.shadowT || 0, 30); } }
@@ -464,7 +464,7 @@
       q.y = A.y0;
     } else if (hard || A.ph !== "done") {
       // half way in he comes back out of it; past half way he is on the other side
-      const K = CBZ.prisonCrawlKit, v = A.ph === "down" || A.ph === "in" ? A.v : A.v.dest, L = K ? K.landAt(v) : at(P());
+      const K = CBZ.prisonCrawlKit, v = A.ph === "down" || A.ph === "in" ? A.v : A.v.dest, L = K ? K.landAt(v) : P().pos;
       q.set(L.x, (v.mouth.kind === "floor" && v.mouth.y) || 0, L.z);
     }
     if (CBZ.bodyTeleported) CBZ.bodyTeleported(n);
@@ -694,7 +694,7 @@
       if (n._stall) hush(n);
       if (n._pt) { pose(n, n._pt, null); stoop(n, n._pt, false); n._pt = null; }
     }
-    for (const gd of CBZ.guards || []) { gd._ptD = gd._ptWarn = gd._stallBy = null; if (gd._duty && gd._duty.kind === "stalled") gd._duty = null; }
+    for (const gd of CBZ.guards || []) { gd._ptD = gd._ptWarn = gd._stallBy = gd._talked = null; if (gd._duty && gd._duty.kind === "stalled") gd._duty = null; }
     crew.length = 0; job.x = null; job.idle = 9; ME.set = false; ME.v = 0; hot = 0; shaky = null;
   }
   PT.reset = reset;
