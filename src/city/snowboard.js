@@ -39,7 +39,7 @@
     vx: 0, vz: 0, vy: 0, dirX: 0, dirZ: 1,
     steer: 0, airT: 0, airSpin: 0, points: 0, bestAir: 0,
     spaceWas: false, lastGround: 0, justLanded: 0,
-    slip: 0, skid: 0, side: 1, lean: 0, flex: 0, sw: false, swE: 0, still: 0,
+    slip: 0, skid: 0, side: 1, lean: 0, flex: 0, sw: false, swE: 0, thump: 0,
   };
   const RIDE_Y = 0.042;
   const up = new THREE.Vector3(), forward = new THREE.Vector3(), right = new THREE.Vector3();
@@ -173,7 +173,7 @@
     P.pos.y = gy + RIDE_Y; P.vy = 0; P.grounded = true;
     Object.assign(state, { mounted:true, grounded:true, steer:0, tuck:0, brake:0, airT:0, airSpin:0,
       bestAir:0, points:0, spaceWas:!!keys[" "], lastGround:gy, justLanded:0, crash:null, impact:0,
-      slip:0, side:1, lean:0, flex:0, sw:false, swE:0, still:0, askX:1e9,
+      slip:0, side:1, lean:0, flex:0, sw:false, swE:0, thump:0, askX:1e9,
       cameraFree:0, camYaw:null, camPitch:null, pitch:0, dirX:0, dirZ:1, arena:CBZ.city?.arena });
     const yaw = CBZ.cam?.yaw || 0;
     setFacing(opts.dirX ?? -Math.sin(yaw), opts.dirZ ?? -Math.cos(yaw));
@@ -382,22 +382,22 @@
     const mu = g.mu + (g.sand ? .10 : g.snow ? .04 : 0)*(1-smooth(1.5,3,sp));
     const drag = (mu+skid*across)*N*load + (.0038-.0014*v.tuck)*sp*sp + g.dig8+(g.dig0-g.dig8)*Math.max(0,1-sp/8);
     let fx = gx-a*lx, fz = gz-a*lz, fy = gy-a*(n.z*tx-n.x*tz);
-    if (sp < 1.4 && v.tuck > .1 && g.snow+g.sand) {                                  // a shove with the back foot
-      const f = (g.sand ? 1 : 2.6)*v.tuck; fx += v.dirX*f; fz += v.dirZ*f; fy -= (n.x*v.dirX+n.z*v.dirZ)/n.y*f;
+    if (sp < 1.4 && v.tuck > .1 && g.snow+g.sand) {                                  // a shove with the back foot (on sand he hops it along, and up the back of a dune to its brink)
+      const f = (g.sand ? mu*N+1.2+Math.max(0,Math.min(2.2,-(gx*v.dirX+gz*v.dirZ))) : 2.6)*v.tuck; fx += v.dirX*f; fz += v.dirZ*f; fy -= (n.x*v.dirX+n.z*v.dirZ)/n.y*f;
     }
     v.vx += fx*dt; v.vy += fy*dt; v.vz += fz*dt;
     const to = Math.hypot(v.vx,v.vy,v.vz), keep = to > 0 ? Math.max(0,to-drag*dt)/to : 0;
     v.vx *= keep; v.vy *= keep; v.vz *= keep; sp = to*keep;
     // the board comes round to where the feet want it, and about freely when he hardly moves
-    // (and pushed off from a stand it swings its nose down the hill by itself)
+    // (and pushed off from a stand it swings its nose down the hill by itself, where the hill is steep enough to take him)
     const free = 1-smooth(.8,3,sp);
     let pivot = s*1.6*free*dt;
-    if (v.tuck > .1 && S < .2 && pull > .4 && free > 0) pivot += Math.max(-1,Math.min(1,3*wrap(Math.atan2(v.dirX,v.dirZ)-Math.atan2(n.x,n.z))))*1.8*v.tuck*free*dt;
+    if (v.tuck > .1 && S < .2 && pull > .6*mu*N && free > 0) pivot += Math.max(-1,Math.min(1,3*wrap(Math.atan2(v.dirX,v.dirZ)-Math.atan2(n.x,n.z))))*1.8*v.tuck*free*dt;
     if (sp > .3) {
       slip += (want-slip)*(1-Math.exp(-(B > .1 ? 7 : 5)*dt)) + pivot;
       aim(v.vx,v.vz,slip);
     } else aim(v.dirX,v.dirZ,pivot);
-    v.slip = sp > .3 ? slip : 0; v.skid = across; v.still = sp;
+    v.slip = sp > .3 ? slip : 0; v.skid = across;
   }
 
   function integrate(dt, jump) {
@@ -484,7 +484,7 @@
     const out = Math.abs(v.slip) > .12 ? (v.slip > 0 ? 1 : -1) : into, ox = tz*out, oz = -tx*out, fore = .25+.6*v.skid;      // (outward: away from the side the nose has gone to)
     if (amount > .03 && clods >= 1 && CBZ.hoofDirt?.fling) {
       clods -= 1; const u = sp*(.34+.2*amount), dx = ox*.16, dz = oz*.16, long = (((x*7.13+z*3.71)%1+1)%1-.5)*1.2, hx = v.dirX*long, hz = v.dirZ*long;
-      CBZ.hoofDirt.fling(g.firm >= .97 ? "ice" : g.kind === "snow" && g.firm >= .8 ? "packed" : g.kind,x+dx+hx,at(dx+hx,dz+hz)+.03,z+dz+hz,(ox*.8+tx*fore)*u,(g.sand ? .5+u*.16 : .9+u*(.18+.24*g.soft)),(oz*.8+tz*fore)*u,.5+u*.22,3+Math.round(7*amount),g.firm > .97 ? .35 : g.sand ? .7 : .6+.7*g.soft);
+      CBZ.hoofDirt.fling(g.snow && g.firm >= .8 ? "packed" : g.kind,x+dx+hx,at(dx+hx,dz+hz)+.03,z+dz+hz,(ox*.8+tx*fore)*u,(g.sand ? .5+u*.16 : .9+u*(.18+.24*g.soft)),(oz*.8+tz*fore)*u,.5+u*.22,3+Math.round(7*amount),g.firm > .97 ? .35 : g.sand ? .7 : .6+.7*g.soft);
     }
     // what is fine enough hangs behind him: powder a man high, sand only where a wind takes it
     const powder = g.snow*smooth(.25,.8,g.soft)*amount, W = CBZ.weatherWind?.(), dusty = g.sand*amount*smooth(5,9,W?.speed || 0);
@@ -509,6 +509,7 @@
       src.buffer = b; src.loop = true; hi.type = "highpass"; body.type = "bandpass"; gain.gain.value = 0;
       src.connect(hi); hi.connect(body); body.connect(gain); gain.connect(bus); src.start(); voice = {ctx,src,hi,body,gain};
     }
+    voice.told = performance.now();
     const v = state, g = grain, sp = speed(), t = ctx.currentTime, on = v.grounded && (g.snow || g.sand || sp > .3) ? 1 : 0, edge = Math.max(v.skid,Math.min(1,Math.abs(v.lean)*.7)), fast = Math.min(1,sp/18);
     //             hush of powder ............ scrape of a groomed run ......... rattle of ice;  dry sand hisses high and thin
     const hard = g.sand ? 0 : g.snow ? g.firm : 1, f = g.sand ? 3600+1500*fast : 520+900*hard*hard+(700+2200*hard)*edge+500*fast, q = g.sand ? .45 : .4+.9*smooth(.9,1,hard)+.5*hard*edge;
@@ -552,6 +553,7 @@
   CBZ.snowboardState = state;
 
   CBZ.onAlways?.(10.7, () => {
+    if (voice?.told && performance.now()-voice.told > 250) { voice.told = 0; hush(); }      // (a menu stops the ride and not the clock of the sound)
     if (state.mounted && (CBZ.game.mode !== "city" || CBZ.game.state === "menu" || P.dead || P.driving)) dismount(true);
   });
 
