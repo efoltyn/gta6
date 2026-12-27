@@ -179,6 +179,7 @@ function dropRifle(m, imp) {
       vx: (m._vx || (imp && imp.vx) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4), vy: (lying ? 0.1 : 0.35) + lcg() * 0.3, vz: (m._vz || (imp && imp.vz) || 0) * 0.6 + (lcg() - 0.5) * (lying ? 0.4 : 1.4),
       source: "npcwar-death",
     });
+    m._dropped = prop;
     dropGuns.push(prop);
     if (dropGuns.length > 140) {
       const old = dropGuns.shift();

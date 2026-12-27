@@ -515,6 +515,19 @@
               "city/cityground.js", "city/streetkit.js", "city/towngen.js"],
       publishes: ["cityMakeBuilding", "buildTown", "streetKit"],
     },
+    /* A TOWN BUILT OF BRICK AND STONE. citycore alone raises every shell as a
+       glass curtain wall; this is the facade kit the big city wears, with the
+       five grammars an old port is made of. Name one in a prefab's own opts:
+       { dress: { style: "brick" | "brickhouse" | "mainstreet" | "stone" | "artdeco" } }. */
+    oldtown: {
+      gives: "brick lofts, terraces, main street shops, stone banks and stepped " +
+             "deco blocks for CBZ.studio.town(): name the grammar in a prefab's " +
+             "opts.dress.style",
+      needs: ["citycore"],
+      files: ["world/textures_masonry.js", "city/facade_kit.js", "city/facades/house_parts.js", "city/facades/brick.js",
+              "city/facades/brickhouse.js", "city/facades/mainstreet.js", "city/facades/stone.js", "city/facades/artdeco.js"],
+      publishes: ["dressFacade"],
+    },
     militaryisland: {
       gives: "the REAL military island from the Gang City map, raised at its " +
              "authored place (centre -620,-700), laid out by world/basekit.js: " +
@@ -831,6 +844,14 @@
       needs: ["look", "water"],
       files: ["systems/fx.js", "systems/debris.js"],
       publishes: ["fx", "debris"],
+    },
+    weather: {
+      gives: "rain and snow that fall round the lens, the ground wet or white " +
+             "under it, lightning and the thunder after. Ask for it once the " +
+             "page's camera is up; CBZ.weatherDrive says what falls",
+      needs: ["look"],
+      files: ["systems/weather.js"],
+      publishes: ["weatherDrive"],
     },
     blood: {
       gives: "what a body does when something opens it: the directional spray, " +

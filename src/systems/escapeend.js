@@ -127,6 +127,7 @@
      prison; it has already flipped the state, which shows #escEnd. */
   function fmt(t) { return CBZ.fmtTime ? CBZ.fmtTime(t) : String(Math.round(t)); }
   function winLine(reason, actor) {
+    if (reason === "stripes") return "Sergeant.";             // the officer's shift (systems/prisonshift.js)
     // THE CROWN: breaking out of a harder wing says which one, and banks the
     // ladder (systems/prisontiers.js clears it back to the county farm)
     const beat = CBZ.prisonTier && CBZ.prisonTier.crown ? CBZ.prisonTier.crown() : "";
@@ -135,12 +136,18 @@
       return who.charAt(0).toUpperCase() + who.slice(1) + " walked you out.";
     }
     if (reason === "served") return "Time served.";
+    if (reason === "parole") return "Paroled.";
     const t = g.elapsed || 0;
     const best = CBZ.bestEscape ? CBZ.bestEscape() : 0;
     const where = beat ? "Out of " + beat : "Out";
-    return where + " in " + fmt(t) + (best && t < best ? ". A new best." : ".");
+    // the men who came over with you (systems/prisonpartner.js)
+    const with_ = CBZ.prisonPartner ? CBZ.prisonPartner.names() : "";
+    return where + " in " + fmt(t) + (with_ ? " with " + with_ : "") + (best && t < best ? ". A new best." : ".");
   }
+  // an officer's day that ended his job: no harder wing for him, just the gate
+  const JOB = { fired: "They took your keys.", dirty: "You left in cuffs." };
   function loseLine(reason) {
+    if (JOB[reason]) return JOB[reason];
     if (reason === "dead") return String(g._deathLine || "Dead").replace(/\.*$/, ".");
     const T = CBZ.prisonTier && CBZ.prisonTier.card ? CBZ.prisonTier.card() : null;
     if (T) return T.line;
@@ -152,7 +159,7 @@
     if (won) line = winLine(reason, actor);
     else {
       line = loseLine(reason);
-      const T = reason !== "dead" && CBZ.prisonTier && CBZ.prisonTier.card ? CBZ.prisonTier.card() : null;
+      const T = reason !== "dead" && !JOB[reason] && g.role !== "cop" && CBZ.prisonTier && CBZ.prisonTier.card ? CBZ.prisonTier.card() : null;
       if (T && T.button) again = T.button;
     }
     if (lineEl) lineEl.textContent = line;

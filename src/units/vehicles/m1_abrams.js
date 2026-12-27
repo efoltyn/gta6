@@ -845,7 +845,8 @@
     CBZ.scene.add(FX.pts);
     return true;
   }
-  const DUST = lin(0xb8a888), EXH = lin(0x6e665c);
+  const DUST = lin(0xb8a888), EXH = lin(0x6e665c), MUD = lin(0x6a6257);
+  const wetGround = function () { return !!(CBZ.npcwar && CBZ.npcwar.sky && CBZ.npcwar.sky.wet); };      // (a battle in the rain: conditions.js)
   function fxEmit(x, y, z, vx, vy, vz, s0, grow, a0, life, col) {
     if (!FX.pts) return;
     const i = FX.head; FX.head = (FX.head + 1) % FX.n;
@@ -973,6 +974,13 @@
   Rig.prototype.damage = function (vs) {
     this.vs = vs || this.vs;
     this.lastHurt = this.t;
+    if (this.trackOff && !this._shed) { this._shed = true; this.layGear(true); }
+  };
+  // what is left of its ammunition goes at once (battle/hulls.js): one in three lifts the turret, the rest burn through the roof
+  Rig.prototype.blow = function () {
+    if (!this.wrecked) this.wreck(true);
+    this.cookT = 3; this.fireT = 90;
+    if (!this.toss && Math.random() < 0.35) this.toss = { t: 0, vy: 10 + Math.random() * 4, vx: (Math.random() - 0.5) * 7, vz: (Math.random() - 0.5) * 7, spin: (Math.random() - 0.5) * 5, roll: (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.6) };
   };
   // paint scheme by ground and the nation's flag on the turret sides
   Rig.prototype.mark = function (nation, ground) {
@@ -1072,6 +1080,7 @@
       for (let i = 0; i < 7; i++) wy[i] = DM.wheelY + this.off[s * 7 + i];
       b.solve(wy);
       b.place(la, s * N, N, s === 0 ? DM.trackX : -DM.trackX, s === 0 ? this.sL : this.sR);
+      if (this.trackOff && (this.trackOff > 0) === (s === 0)) la.fill(0, s * N * 16, (s + 1) * N * 16);      // thrown: it lies on the ground behind (battle/hulls.js)
     }
     this.imT.instanceMatrix.needsUpdate = true;
   };
@@ -1157,6 +1166,7 @@
           const lz = (v >= 0 ? -3.4 : 3.2) + (Math.random() - 0.5) * 0.6;
           const wx = e[0] * lx + e[8] * lz + P.x, wz = e[2] * lx + e[10] * lz + P.z;
           const fx = e[8], fz = e[10], back = v >= 0 ? -1 : 1;
+          if (wetGround()) { fxEmit(wx, P.y + 0.3, wz, fx * back * (1.5 + sp * 0.3) + (Math.random() - 0.5), 1.4 + Math.random() * 1.2, fz * back * (1.5 + sp * 0.3) + (Math.random() - 0.5), 0.25, 1.5, 0.3, 0.45 + Math.random() * 0.25, MUD); continue; }
           fxEmit(wx, P.y + 0.35, wz, fx * back * (1 + sp * 0.15) + (Math.random() - 0.5), 0.5 + Math.random() * 0.6, fz * back * (1 + sp * 0.15) + (Math.random() - 0.5),
             1.0, 2.2 + sp * 0.32, Math.min(0.42, 0.10 + sp * 0.025), 2.4 + Math.random() * 1.6, DUST);
         }
@@ -1184,7 +1194,7 @@
       this.burnAcc = 0.12;
       // the bustle's blow-off panels venting: two jets of flame straight up
       // (flame-sized: at scale 4 to 7 they drew one eight-metre white ball)
-      if (CBZ.muzzleFlash) for (let s = -1; s <= 1; s += 2) {
+      if (CBZ.muzzleFlash && !this.flamed) for (let s = -1; s <= 1; s += 2) {
         const ox = e[0] * s * 0.78, oz = e[2] * s * 0.78;
         try { CBZ.muzzleFlash({ x: x + ox, y: y + 0.6 + Math.random() * 1.6, z: z + oz }, { scale: 1.3 + Math.random() * 1.3, life: 0.2, color: 0xff9030 }); } catch (e2) {}
       }
@@ -1192,7 +1202,7 @@
     if (smoke) {
       // ONE COLUMN of black smoke off the hull, leaning downwind
       this.smokeAcc = cookoff ? 0.3 : 0.45;
-      if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(x, y, z, { count: cookoff ? 2 : 1, scale: cookoff ? 1.7 : 1.35, flame: true, column: true, shade: 0.045 }); } catch (e3) {} }
+      if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(x, y, z, { count: cookoff ? 2 : 1, scale: cookoff ? 1.7 : 1.35, flame: !this.flamed, column: true, shade: 0.045 }); } catch (e3) {} }
     }
   };
 

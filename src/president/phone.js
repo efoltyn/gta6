@@ -1,0 +1,297 @@
+/* ============================================================
+   president/phone.js — THE REAL WORLD ON HIS PHONE.
+
+   The phone in his pocket is Gang City's (city/phone.js, phone_apps.js,
+   holler.js). In this game the people on it are this world's:
+
+     CALLS    the leaders that matter to you today, by their real offices. He
+              says how things stand and what he needs; you put a paper to him,
+              warn him, or talk him into stopping a war. Your General, your
+              Treasury, the bank and the trade office answer from the same
+              numbers the book prints.
+     HOLLER   what citizens and governments post about what really happened
+              (president/holler.js), and what you post: every post is the act
+              (world.js "post", "war", "peace", "deal", "alliance").
+     TEXTS    the people who write rather than walk in.
+
+   Nothing is decided here. Every answer is an order through presGame.submit,
+   so in a room of presidents the host still runs the day.
+
+   Seams used: CBZ.phoneBook (phone_apps.js), CBZ.presLand (holler.js reads it
+   where it would read Frontier's countries), holler.add / dm / kind.
+   PUBLIC  CBZ.presPhone = { day(S, me), near() }
+============================================================ */
+(function () {
+  "use strict";
+  const CBZ = window.CBZ;
+  if (!CBZ || CBZ.presPhone) return;
+  const PW = function () { return CBZ.presWorld; }, H = function () { return CBZ.presHoller; }, PP = function () { return CBZ.presPapers; };
+  const G = function () { return CBZ.presGame && CBZ.presGame.on ? CBZ.presGame : null; };
+  // the world and my chair in it, or null once I am out of it
+  function W() { const g = G(), S = g && g.state(), me = g ? g.me() : -1; return S && S.c[me] && !S.c[me].out ? { S: S, me: me, c: S.c[me] } : null; }
+  function submit(a) { const g = G(); return g ? g.submit(a) : null; }
+
+  /* WHO MATTERS TODAY: whoever I fight, whoever stands on my border, whoever
+     is waiting for an answer, my neighbours, my friends, and the big ones. */
+  let NEAR = [], NEAR_AT = "", ROWS = [];
+  function near() {
+    const w = W(); if (!w) return [];
+    const S = w.S, c = w.c, key = S.day + ":" + w.me + ":" + c.war.length + ":" + c.allies.length + ":" + c.matters.length;
+    if (key === NEAR_AT) return NEAR;
+    let top = 1; for (const o of S.c) if (o.gdp > top) top = o.gdp;
+    const L = [];
+    for (const o of S.c) {
+      if (!o.alive || o.id === w.me) continue;
+      let s = 34 * Math.sqrt(o.gdp / top) + Math.abs(S.rel[w.me][o.id]) / 5;
+      if (c.war.indexOf(o.id) >= 0) s += 200;
+      if (o.mob && o.mob.t === w.me || c.mob && c.mob.t === o.id) s += 150;
+      if (c.matters.some(function (m) { return m.from === "leader:" + o.id; })) s += 120;
+      if (PW().neighbours(S, w.me, o.id)) s += 26;
+      if (c.allies.indexOf(o.id) >= 0) s += 12;
+      if (o.lord === w.me) s += 20;
+      L.push({ id: o.id, s: s });
+    }
+    L.sort(function (a, b) { return b.s - a.s || a.id - b.id; });
+    NEAR = L.slice(0, 16).map(function (q) { return q.id; }); NEAR_AT = key;
+    ROWS = NEAR.map(function (i) { return { id: "c:" + S.c[i].key, i: i, name: S.c[i].short }; });
+    return NEAR;
+  }
+  function rows() { near(); return W() ? ROWS : []; }
+
+  // ============================================================ ON THE LINE
+  // a paper in half a line: what we give, for what we get
+  function bit(S, t, me) {
+    const h = H(), my = t.by === me ? "our " : "their ";
+    switch (t.k) {
+      case "deal": return "free trade"; case "pact": return "an alliance"; case "nonagg": return "no attack on either side"; case "border": return "the border settled";
+      case "tariff0": return my + "tariffs off"; case "lift": return "sanctions off"; case "supply": return my + h.goodName(t.g);
+      case "loan": return "a " + h.money(t.amt) + " loan"; case "cash": return h.money(t.amt); case "arms": return my + "weapons"; case "base": return "a base there";
+      case "freeze": return my + "bomb stopped"; case "cede": return h.pname(S, t.p); case "gate": return "the border held"; case "stopArms": return "no weapons for " + h.the(S, t.u);
+      case "quit": return my + "pact with " + h.the(S, t.u) + " ended"; case "pump": return "more oil pumped";
+    }
+    return "";
+  }
+  function paper(S, terms, me) {
+    const both = H().BOTH, give = [], get = [], shared = [];
+    terms.forEach(function (t) { const s = bit(S, t, me); if (s) (both[t.k] ? shared : t.by === me ? give : get).push(s); });
+    const a = give.concat(shared.splice(0, give.length ? 0 : 1)), b = get.concat(shared);
+    return H().cap1(a.join(" and ") + (b.length ? (a.length ? " for " : "") + b.join(" and ") : ""));
+  }
+  const pick = function (a, S, id) { return a[(S.day * 7 + id * 13) % a.length]; };
+  function greet(w, o) {
+    const S = w.S, h = H(), r = S.rel[w.me][o.id];
+    if (w.c.war.indexOf(o.id) >= 0) return o.will != null && o.will < 30 ? "My people want it to stop. So say something new." : pick(["You have a nerve, calling here.", "Say it quickly.", "Are you calling to end this?"], S, o.id);
+    if (o.mob && o.mob.t === w.me) return "You have seen where my army is.";
+    if (w.c.mob && w.c.mob.t === o.id) return "Take your army off my border. Then we talk.";
+    if (o.lord === w.me) return "What do you need from us?";
+    const A = PW().aims ? PW().aims(S, o)[0] : null, need = A && A.w > 0.3 && h.want ? " " + h.want(S, o.id, A.k, w.me) : "";
+    return (r > 40 ? pick(["Good to hear you.", "I was about to call you.", "My friend."], S, o.id) : r > -10 ? pick(["Go ahead.", "Yes, I'm listening."], S, o.id) : r > -45 ? "I didn't expect this call." : "Make it short.") + need;
+  }
+  function answerTo(r, o, S, yes, no) {
+    if (!r) return { ok: false, why: "The line went dead." };
+    if (r.queued || r.pending) return { ok: true, line: "I'll call you back." };
+    if (r.ok) return { ok: true, line: r.counter ? "Nearly. I'll send you what it would take." : yes };
+    return { ok: false, why: r.why === "refused" ? "My people say yours aren't moving." : r.why === "no" ? no : PP().why(r) };
+  }
+  function offers(w, o) {
+    const L = (PW().menu ? PW().menu(w.S, w.me, o.id) : []).slice(0, 4);
+    if (!L.length) return { ok: false, why: "There's nothing on the table between us." };
+    return { ok: true, pending: true, line: "What do you have?", choices: L.map(function (p, i) {
+      return { id: "of" + i, label: paper(w.S, p.terms, w.me), run: function () { return answerTo(submit({ type: "offer", t: o.id, terms: p.terms }), o, w.S, "Good. My people will bring the paper.", pick(["Not for that.", "No. You know what I need.", "Ask me again when it's worth my while."], w.S, o.id)); } };
+    }).concat([{ id: "of-no", label: "Never mind", run: function () { return { ok: true, line: "Then why did you call?" }; } }]) };
+  }
+  function stop(w, o, terms) {
+    const held = w.S.p.filter(function (p) { return p.owner === o.id && p.ctl === w.me; }).sort(function (a, b) { return b.pop - a.pop; })[0];
+    return answerTo(submit({ type: "peace", t: o.id, terms: terms }), o, w.S, "Then it stops at midnight.", held ? "Not while you stand in " + held.name + "." : "Not yet.");
+  }
+  function leader(w, o) {
+    const S = w.S, t = o.id, war = w.c.war.indexOf(t) >= 0, ch = [];
+    if (war) {
+      ch.push({ id: "white", label: "Everyone goes home", run: function () { return stop(w, o, "white"); } });
+      ch.push({ id: "truce", label: "Stop where we stand", run: function () { return stop(w, o, "truce"); } });
+      ch.push({ id: "surrender", label: "Surrender", run: function () { return answerTo(submit({ type: "surrender", t: t }), o, S, "You leave me nothing else.", "Come and get it."); } });
+    } else if (o.lord !== w.me) {
+      ch.push({ id: "offer", label: "Make an offer", run: function () { return offers(w, o); } });
+      if (o.war.length === 1 && w.c.war.indexOf(o.war[0]) < 0) ch.push({ id: "host", label: "Talk to " + H().cname(S, o.war[0]), run: function () { return answerTo(submit({ type: "mediate", t: t, u: o.war[0] }), o, S, "At your table. All right.", "With them? No."); } });
+      if (w.c.mob && w.c.mob.t === t) ch.push({ id: "home", label: "We'll pull back", run: function () { return answerTo(submit({ type: "standDown" }), o, S, "That is the first sensible thing I've heard.", ""); } });
+      ch.push({ id: "warn", label: "Threaten", run: function () {
+        const r = submit({ type: "post", v: "threaten", t: t }), mine = PW().warStrength(w.c), his = PW().warStrength(o);
+        return answerTo(r, o, S, o.leader.aggr > 0.6 && his > mine * 0.5 ? "Try it." : mine > his * 2.5 ? "There is no need for that." : "This call is over.", "");
+      } });
+    }
+    return { line: greet(w, o), choices: ch };
+  }
+
+  // ---- your own people, from the same numbers the book prints
+  function order(label, act, yes) { return { id: "o:" + label, label: label, run: function () { const r = submit(act); return !r ? { ok: false, why: "The line went dead." } : r.ok ? { ok: true, line: yes } : { ok: false, why: PP().why(r) }; } }; }
+  function fire(role, seat) {
+    return { id: "resign", label: "Fire", run: function () {
+      submit({ type: "fire", role: role });
+      const PS = CBZ.presidentStaff; if (seat && PS && PS.dismiss) { try { return PS.dismiss(seat, { via: "phone" }); } catch (e) {} }
+      return { ok: true, line: "I see. Goodbye, then." };
+    } };
+  }
+  function general(w) {
+    const S = w.S, c = w.c, ch = [], h = H(), D = c.draft | 0;
+    if (c.war.length) {
+      const e = c.war[0], at = c.posture[e] === "attack", q = PW().weakest && !(c.push && S.day < c.push.until) ? PW().weakest(S, c) : null, tg = PW().bestTarget(S, e, w.me);
+      ch.push(order(at ? "Hold the line" : "Attack " + S.c[e].short, { type: "posture", t: e, v: at ? "hold" : "attack" }, at ? "We dig in." : "We go at first light."));
+      if (q != null) ch.push(order("Everything at " + h.pname(S, q), { type: "push", p: q }, "Then it's that road, and nothing else."));
+      if (tg) ch.push(order("Bomb " + h.pname(S, tg.p), { type: "strike", t: e, p: tg.p, what: tg.what }, "They're fueling now."));
+    } else if (c.mob) {
+      ch.push(order("Attack", { type: "war", t: c.mob.t }, "God help us. We go at dawn."));
+      ch.push(order("Bring them home", { type: "standDown" }, "They'll be glad to hear it."));
+    } else if (!(c.alert > S.day)) ch.push(order("Army on alert", { type: "alert" }, "All leave is off."));
+    if (D < 2) ch.push(order(D ? "Call up every man" : "Call them up", { type: "draft", v: D + 1 }, "The letters go out tomorrow."));
+    if (D > 0) ch.push(order("Send them home", { type: "draft", v: D - 1 }, "I'll tell the barracks."));
+    ch.push(fire("general", "general"));
+    return { line: h.standing(S, w.me, "general") || "Sir.", choices: ch };
+  }
+  function treasury(w) {
+    const c = w.c, ch = (PW().wayOut ? PW().wayOut(w.S, c) : []).filter(function (o) { return o.act && o.act.type !== "noop"; }).slice(0, 3).map(function (o) { return order(o.label, o.act, "I'll take it to them."); });
+    ch.push(order("Print money", { type: "print", v: c.print + 1 }, "You know what that does to prices."));
+    if (c.print > 0) ch.push(order("Stop the presses", { type: "print", v: 0 }, "Thank God."));
+    if (c.spr && c.spr.days > 1) ch.push(c.spr.out > 0 ? order("Close the oil reserve", { type: "reserve", on: 0 }, "I'll shut the pumps.") : order("Open the oil reserve", { type: "reserve", on: 1 }, "It'll be at the pumps in a week."));
+    ch.push(fire("treasury", "treasury"));
+    return { line: H().standing(w.S, w.me, "treasury"), choices: ch };
+  }
+  function bank(w) {
+    const c = w.c;
+    return { line: H().standing(w.S, w.me, "bank"), choices: [
+      order("Cut rates", { type: "rate", v: Math.max(0, +(c.rate - 1).toFixed(2)) }, "If you say so. It will be in the papers."),
+      order("Raise rates", { type: "rate", v: +(c.rate + 1).toFixed(2) }, "It will hurt. It should."), fire("bank", null)] };
+  }
+  // the trade office always has one paper ready: the best one somebody would sign today
+  let BEST = null, BEST_AT = "";
+  function best(w) {
+    const key = w.S.day + ":" + w.me; if (key === BEST_AT) return BEST;
+    BEST_AT = key; BEST = null;
+    for (const t of near().slice(0, 10)) {
+      if (w.c.war.indexOf(t) >= 0 || !PW().menu) continue;
+      for (const p of PW().menu(w.S, w.me, t)) if (p.yes && p.mine > 0.4 && (!BEST || p.mine > BEST.mine)) BEST = { t: t, terms: p.terms, mine: p.mine };
+    }
+    return BEST;
+  }
+  function trade(w) {
+    const b = best(w), S = w.S, h = H(), ch = [];
+    let line = h.standing(S, w.me, "trade");
+    if (b) {
+      line = h.cap1(h.the(S, b.t)) + " would sign today. " + b.terms.map(function (t) { return h.page(S, t, w.me); }).join(". ") + ".";
+      ch.push(order("Put it to them", { type: "offer", t: b.t, terms: b.terms }, "I'll have it signed by tonight."));
+    }
+    const q = PW().plans && (w.c.works || []).length < 2 ? PW().plans(S, w.me)[0] : null;
+    if (q) ch.push(order("Build " + h.workName(S, q), { type: "build", k: q.k, g: q.g }, "We break ground this month."));
+    ch.push(fire("trade", null));
+    return { line: line, choices: ch };
+  }
+  const DESK = { general: general, treasury: treasury, "pw:bank": bank, "pw:trade": trade };
+  (CBZ.phoneBook = CBZ.phoneBook || []).push({
+    contacts: function () {
+      const w = W(); if (!w) return [];
+      const S = w.S, out = [{ id: "pw:bank", name: w.c.cab.bank.name, role: "Central Bank Governor", kind: "staff" }, { id: "pw:trade", name: w.c.cab.trade.name, role: "Trade Representative", kind: "staff" }];
+      for (const id of near()) { const o = S.c[id]; out.push({ id: "pw:" + o.key, name: o.leader.name, role: (o.leader.title || "Leader") + ", " + o.name, kind: "leader" }); }
+      return out;
+    },
+    script: function (id) {
+      const w = W(); if (!w) return null;
+      if (DESK[id]) return DESK[id](w);
+      if (id.indexOf("pw:") !== 0) return null;
+      const o = w.S.c.find(function (q) { return q.key === id.slice(3); });
+      return o && o.alive ? leader(w, o) : { line: "Nobody answers there any more.", choices: [] };
+    },
+  });
+
+  // ============================================================ HOLLER: whose countries these are
+  const byKey = function (k) { const w = W(); return w ? w.S.c.findIndex(function (o) { return o.key === k; }) : -1; };
+  const at = function (i) { const w = W(); return w ? w.S.c[i] : null; };
+  // why not, or null: may a ruler do that to them today
+  function may(k, me, i) {
+    const w = W(), o = at(i); if (!w || !o || !o.alive || i === me) return "no";
+    const c = w.c, war = c.war.indexOf(i) >= 0, ally = c.allies.indexOf(i) >= 0;
+    if (k === "peace") return war ? null : "no";
+    if (war) return "no";
+    return k === "trade" ? c.deals.indexOf(i) >= 0 ? "have" : null : k === "ally" ? ally || w.S.rel[me][i] < 0 ? "no" : null : k === "threaten" ? ally ? "no" : null : k === "war" ? ally || o.lord === me ? "no" : null : "no";
+  }
+  const POSTED = { trade: "deal", ally: "alliance", war: "war", peace: "peace" };
+  function decree(k, me, i) {
+    const w = W(), o = at(i); if (!w || !o) return null;
+    const r = submit(k === "threaten" ? { type: "post", v: "threaten", t: i } : k === "peace" ? { type: "peace", t: i, terms: "white" } : { type: POSTED[k], t: i });
+    if (!r) return null;
+    const strong = PW().warStrength(o) > PW().warStrength(w.c) * 0.7;
+    if (r.queued || r.pending) return { ok: true, line: "We have read it." };
+    if (k === "threaten") return { ok: true, line: strong ? "Say that again when your army is closer." : "We will not be spoken to like this." };
+    if (k === "war") return r.ok ? { ok: true, line: "Then God judge between us." } : { ok: false, line: "He posts. His army stays home." };
+    if (k === "peace") return r.ok ? { ok: true, line: "Agreed. Tonight." } : { ok: false, line: "Posts do not end wars. Leave our land." };
+    return r.ok ? { ok: true, line: k === "ally" ? "We stand with you." : "Agreed. Bring a pen." } : { ok: false, line: "Not on these terms." };
+  }
+  // a man at his desk is one account; what he is asked and what he says come from the same mouth as in the room
+  const SEAT = { general: "General", treasury: "Treasury Secretary", security: "Bureau Director", bank: "Central Bank Governor", trade: "Trade Representative" };
+  function account(id) {
+    const w = W(); if (!w) return null;
+    if (id.indexOf("c:") === 0) return ruler(w, id);
+    if (id.indexOf("m:") !== 0) return null;
+    const role = id.slice(2), m = w.c.cab[role]; if (!m) return null;
+    return { id: id, kind: "person", get name() { const q = W(); return q && q.c.cab[role] ? q.c.cab[role].name : m.name; }, handle: "@" + role + "office", f: 21000, bio: SEAT[role] + ".", col: { general: "#4c5a34", treasury: "#2f6a4a", security: "#3a3f55", bank: "#6a5a2f", trade: "#2f5a7a" }[role],
+      words: [["ask", "How is it going?"], ["thanks", "Good work"]],
+      write: function (k) { const q = W(); if (!q) return null; return k === "ask" ? { x: "How is it going?", back: H().standing(q.S, q.me, role) || "Nothing new." } : { x: "Good work.", back: q.c.cab[role].loyalty > 45 ? "Thank you. The team will hear that." : "Noted." }; } };
+  }
+  // a head of government: his office, his country's colour, and what he writes back
+  function ruler(w, id) {
+    const i = byKey(id.slice(2)); if (i < 0) return null;
+    const o = w.S.c[i];
+    return { id: id, kind: "ruler", cid: o.key, get name() { const q = at(i); return q ? q.leader.name : o.leader.name; }, handle: "@" + o.short.toLowerCase().replace(/[^a-z]/g, "") + "gov", col: o.color, mark: o.short.charAt(0), town: "",
+      f: 20000 + Math.round(o.pop * 9000), get bio() { const q = at(i); return ((q || o).leader.title || "Leader") + ", " + o.name + "."; },
+      words: [["ask", "What do you need?"], ["warn", "Threaten"]],
+      write: function (k) {
+        const q = W(), t = q && q.S.c[i]; if (!t || !t.alive) return null;
+        if (k === "warn") { const r = decree("threaten", q.me, i); return { x: "I would think again.", back: r ? r.line : "" }; }
+        const A = PW().aims ? PW().aims(q.S, t)[0] : null;
+        return { x: "What do you need?", back: q.c.war.indexOf(i) >= 0 ? "Your soldiers gone." : A ? H().want(q.S, i, A.k, q.me) : "Nothing from you today." };
+      } };
+  }
+  let PLACES = [];
+  CBZ.presLand = {
+    get places() { const w = W(); if (w && PLACES.length !== w.S.c.length) PLACES = w.S.c.map(function (o) { return [o.name]; }); return PLACES; },
+    townId: function (i) { const o = at(i); return o ? o.key : ""; }, townHere: function () { return -1; }, account: account,
+    realm: { index: byKey, id: function (i) { const o = at(i); return o ? o.key : ""; }, short: function (i) { const o = at(i); return o ? o.short : ""; }, name: function (i) { const o = at(i); return o ? o.name : ""; },
+      ruler: function (i) { const o = at(i), w = W(); return o ? { name: o.leader.name, you: !!w && i === w.me } : null; } },
+    moves: { mine: function () { const w = W(); return w ? w.me : -1; }, list: rows, may: may, act: decree },
+  };
+  // what he can say to everybody besides: each is a post the model hears
+  function statements() {
+    const Ho = CBZ.holler; if (!Ho || !Ho.kind) return false;
+    const opt = function (v) { const w = W(); return w ? H().options(w.S, w.me).find(function (o) { return o.act.v === v; }) || null : null; };
+    [["calm", "Call for calm"], ["blame", "Blame"], ["promise", "Promise"], ["deny", "Deny"], ["victory", "Claim victory"], ["enemies", "Attack press"]].forEach(function (q) {
+      const v = q[0], aimed = v === "blame";
+      Ho.kind("pw-" + v, { label: q[1], rule: 2, can: function () { return !!opt(v); },
+        to: aimed ? rows : null,
+        text: function (t) { const w = W(); return w ? [H().voice(w.S, v, aimed && t ? t.i : null)] : [""]; },
+        act: function (t) { const o = opt(v), a = o ? Object.assign({}, o.act) : null; if (!a) return { ok: false, why: "Not today." }; if (aimed && t) a.t = t.i; const r = submit(a); return r && (r.ok || r.queued) ? { ok: true, line: aimed ? "Look at your own books." : null } : { ok: false, why: PP().why(r) || "It did not go out." }; } });
+    });
+    return true;
+  }
+
+  // ============================================================ THE DAY: what is new on it
+  const D = { day: -1, seen: {}, words: false };
+  function fresh(k) { if (D.seen[k]) return false; D.seen[k] = D.day + 1; return true; }
+  function day(S, me) {
+    if (S.day === D.day) return; const first = D.day < 0; D.day = S.day;
+    const Ho = CBZ.holler; if (!Ho || !Ho.add || !Ho.dm) return;
+    if (!D.words) D.words = statements();
+    if (S.day % 60 === 0) for (const k in D.seen) if (D.seen[k] < S.day - 220) delete D.seen[k];
+    // two posts a day at the most, the oldest first; News One tells its own (holler.js told)
+    const P = H().feed(S, me, 10).filter(function (f) { return f.kind !== "press" && S.day - f.d <= 2; }).reverse(); let n = 0;
+    for (const f of P) {
+      if (n >= 2 || !fresh(f.kind + f.text)) continue;
+      const mine = f.kind === "leader" && f.cid === me;
+      if (Ho.add(mine ? "you" : f.kind === "leader" ? "c:" + S.c[f.cid].key : "p:" + f.who, f.text, { key: "pw" + S.day })) n++;
+    }
+    const T = H().messages(S, me, 6).filter(function (t) { return S.day - t.d <= 2; }).reverse(), cab = S.c[me].cab;
+    for (const t of T) {
+      if (!fresh("t" + t.d + t.from + t.text) || first) continue;
+      const role = Object.keys(cab).find(function (r) { return cab[r].name === t.from; }), o = role ? null : S.c.find(function (q) { return q.leader.name === t.from; });
+      if (role) Ho.dm("m:" + role, t.text); else if (o) Ho.dm("c:" + o.key, t.text);
+    }
+  }
+  CBZ.presPhone = { day: day, near: near };
+})();

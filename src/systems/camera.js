@@ -682,7 +682,7 @@
 
   // scroll wheel zooms the third-person camera (ignored in first-person)
   addEventListener("wheel", (e) => {
-    if ((CBZ.simView && CBZ.simView.active) || (CBZ.fullMap && CBZ.fullMap.active)) return; // overview/map owns the pointer
+    if (CBZ.fullMap && CBZ.fullMap.active) return; // the map owns the pointer
     if ((CBZ.fps && CBZ.fps.active) || (CBZ.weaponThirdPersonActive && CBZ.weaponThirdPersonActive())) return;
     CBZ.camZoom(e.deltaY * 0.012);
   }, { passive: true });
@@ -1460,22 +1460,6 @@
       camV.x.v = camV.y.v = camV.z.v = 0;
       lookV.x.v = lookV.y.v = lookV.z.v = 0;
     }
-    const sv = CBZ.simView;
-    if (sv && sv.active && CBZ.game.mode === "escape") {
-      introT = 0;
-      prev.copy(player.pos); // prevent a false velocity spike on hand-off
-      shakeAmt = 0;
-      const targetX = sv.x, targetY = sv.height, targetZ = sv.z + sv.height * 0.16;
-      camera.position.x = smoothDamp(camera.position.x, targetX, camV.x, 0.16, fdt);
-      camera.position.y = smoothDamp(camera.position.y, targetY, camV.y, 0.16, fdt);
-      camera.position.z = smoothDamp(camera.position.z, targetZ, camV.z, 0.16, fdt);
-      look.set(sv.x, 0, sv.z);
-      camera.lookAt(look);
-      fov = smoothDamp(fov, 52, fovV, 0.16, fdt);
-      if (Math.abs(camera.fov - fov) > 0.01) { camera.fov = fov; camera.updateProjectionMatrix(); }
-      return;
-    }
-
     // FIRST-PERSON (systems/fpsmode.js) fully owns the camera POSITION + LOOK +
     // FOV every frame at onAlways(52) — AFTER this. Bow out entirely while it's
     // active so we never race its lens. The old city `cc.fp` branch above was the
@@ -1917,6 +1901,13 @@
     carCeilCap = 1e9; carRoofK = 0; _carCamAudit.roofK = 0; _carCamAudit.ceilY = null; _carCamAudit.clipped = false;
     if (Math.hypot(player.pos.x - prev.x, player.pos.y - prev.y, player.pos.z - prev.z) > 4.0) roomT = 0;
     vel.set((player.pos.x - prev.x) / Math.max(dt, 1e-4), 0, (player.pos.z - prev.z) / Math.max(dt, 1e-4));
+    // SET DOWN SOMEWHERE ELSE (out of hospital, a cell, into a mission): the lens is there too. It came after him from the
+    // old place, over the roofs, for the better part of ten pictures, and his nine hundred metres in one step were a speed.
+    // (a seat that goes ten metres a step, and thirty in a slow one, is a way and not a cut)
+    const went = Math.abs(player.pos.x - prev.x) + Math.abs(player.pos.z - prev.z);
+    const setDown = went > 25 && !(wentLast > 2 && went < wentLast * 12) && !player._aircraft && !player.driving;
+    wentLast = setDown ? 0 : went;
+    if (setDown) vel.set(0, 0, 0);
     prev.copy(player.pos);
     const spd = Math.hypot(vel.x, vel.z);
 
@@ -2480,7 +2471,7 @@
     // V2 boom a slight breath; default stays the decisive 0.02s.
     const breathe = TP && CBZ.CONFIG.CAM_TP_V2 && CBZ.CONFIG.CAM_TP_BREATHE;
     const posS = TP ? (CBZ.CONFIG.CAM_TP_V2 ? (breathe ? 0.07 : 0.02) : (tpPresent ? 0.07 : TP.DAMP_POS)) : 0.085;
-    if (maulCut) {
+    if (maulCut || setDown) {
       camera.position.set(dx, dy, dz);
       look.set(ltx, lty, ltz);
       camV.x.v = camV.y.v = camV.z.v = lookV.x.v = lookV.y.v = lookV.z.v = 0;
@@ -2687,7 +2678,7 @@
   }
   // A connected swipe can end without a sustained seize. Show that impact
   // briefly too. Never change viewHold (the player's requested view).
-  let maulTime = 0, maulCut = false, mauling = false;
+  let maulTime = 0, maulCut = false, mauling = false, wentLast = 0;
   CBZ.cameraMaulHit = function () { maulTime = 0.65; };
   function handsDrive(dt) {
     const attacked = CBZ.game?.mode === "city" && CBZ.game.state === "playing" &&

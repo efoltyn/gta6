@@ -189,7 +189,8 @@
       setAim(false); setFire(false);
       const startE = edge(pad, B.START), aE = edge(pad, B.A);
       if (g.state === "title") {
-        if (startE || aE) { const b = document.getElementById("playBtn"); if (b) b.click(); }
+        // (the menu reads the pad itself: systems/title_library.js)
+        if ((startE || aE) && !(CBZ.menu && CBZ.menu.pad)) { const b = document.getElementById("playBtn"); if (b) b.click(); }
       } else if (g.state === "paused") {
         if (startE || aE) { const b = document.getElementById("resumeBtn"); if (b && b.offsetParent !== null) b.click(); else if (CBZ.setState) CBZ.setState("playing"); }
       } else {

@@ -2360,6 +2360,43 @@
     }
     return false;
   };
+  /* HE IS SET DOWN IN THERE (city/fitout.js roomHere): what is owed of this house is furnished, merged and baked now, not two
+     thousandths of a second a picture while he stands in it. Only the floor he stands on of what is packed; the ones over
+     and under it come as ever. inside(x, z): within its walls; tall: how high a floor is there (the upper
+     half of a bank's hall is a piece of its own). -> had it anything to do with a house here */
+  CBZ.batchRoomNow = function (p, inside, tall) {
+    const A = CBZ.city && CBZ.city.arena, cur = A && A.root, y = p.y || 0;
+    const owed = function (rec) {
+      const b = rec.b; if (!b || !b.group || !b.group.parent || lazyDown(b) || rec.root && cur && rec.root !== cur || rec.minY != null && y < rec.minY - 1 || y > lazyTop(b) + 2) return false;
+      const r = b.frameYaw ? Math.max(b.w || 16, b.d || 16) / 2 : 0;
+      return Math.abs(p.x - rec.ox) < (r || (b.w || 16) / 2) + 0.5 && Math.abs(p.z - rec.oz) < (r || (b.d || 16) / 2) + 0.5;
+    };
+    let any = false;
+    if (lazyWork && !lazyWork.job.done && owed(lazyWork.rec)) { lazyWork.job.finish(); any = true; }
+    if (lazyWork && lazyWork.job.done) lazyWork = null;
+    for (const rec of lazyQueue.filter(function (q) { return !q.done && owed(q); })) {
+      const i = lazyQueue.indexOf(rec); if (i < 0 || !lazyStands(rec.b.group)) continue;
+      lazyQueue.splice(i, 1); any = true;
+      if (LAZY_MERGE()) lazyDrain(lazySteps(rec)); else lazyFurnish(rec);
+    }
+    _intT = 0; interiorTick(0);
+    for (const m of _wantedRooms.slice()) {
+      const I = m._cbzInterior; if (!m._cbzPacked || m._cbzDead || Math.abs(p.x - I.x) > (I.hw || 8) + 0.5 || Math.abs(p.z - I.z) > (I.hd || 8) + 0.5 || inside && !inside(I.x, I.z)) continue;
+      const bb = m.geometry && m.geometry.boundingBox; if (bb && (bb.min.y > y + (tall || 4) || y > bb.max.y + 1)) continue;
+      const R = m._cbzRoom; any = true;
+      if (!R) expandRoom(m);
+      else if (R.built) m._cbzPacked = false;
+      else {
+        _roomDeadline = Infinity;
+        const it = _roomJob && _roomJob.m === m ? _roomJob.it : bakeRecipeSteps(R, _roomTired); if (_roomJob && _roomJob.m === m) _roomJob = null;
+        let q; do q = it.next(); while (!q.done);
+        finishRoomBuild(m, q.value.geometry);
+      }
+      m.visible = !!m._near;
+    }
+    return any;
+  };
+  (CBZ.atCut = CBZ.atCut || []).push(function () { _intT = 0; interiorTick(0); });       // (set down somewhere: the rooms seen from there, in that picture)
   CBZ.batchInteriorAudit = function () { let on = 0, built = 0; for (const it of interiorMeshes) { const m = it.deref ? it.deref() : it; if (!m) continue; if (m.visible) on++; if (m._cbzRoom && m._cbzRoom.built) built++; } return { meshes: interiorMeshes.length, shown: on, built: built, R: INTERIOR_R }; };
 
   /* ---- THE FAR INTERIOR: NOT BUILT UNTIL SOMEBODY CAN USE IT, THEN BATCHED
@@ -2609,7 +2646,7 @@
   CBZ.lazyInteriorAudit = function () {
     let looseMeshes = 0;
     for (const rec of lazyLoose) if (rec.minted) rec.minted.forEach(function (o) { if (o.isMesh && o.parent && o.visible !== false) looseMeshes++; });
-    return Object.assign({ on: LAZY_MERGE(), queued: lazyQueue.length, loose: lazyLoose.length, looseMeshes: looseMeshes }, LZ);
+    return Object.assign({ on: LAZY_MERGE(), inHand: lazyWork ? [lazyWork.rec.ox, lazyWork.rec.oz, lazyWork.job.done] : null, waits: lazyQueue.map(function (q) { return [Math.round(q.ox), Math.round(q.oz), q.minY, q.b && q.b.w, q.b && q.b.d, !!(q.b && q.b.group && lazyStands(q.b.group))]; }), queued: lazyQueue.length, loose: lazyLoose.length, looseMeshes: looseMeshes }, LZ);
   };
 
   // TIER-1 REUSABLE VERTEX-COLOR STATIC SUBTREE MERGER:

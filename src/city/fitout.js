@@ -1929,14 +1929,14 @@
        What the plan put on the list is made (`later`), each material's corners are lit and packed, and its mesh stands, without
        being drawn, in the floor's group; then the group goes into the house, with its walls and whoever works there. It
        pauses every `ms` thousandths of a second: nothing of this is seen before its end (B.finish: all of it at once). */
-    function lighten() {
+    function* lighten(ms) {
       const MOST = B.most || ROOM_MOST; let sum = 400; for (const f of later) sum += f.w || 60;
       for (const m of FG.children) if (m.isMesh && m.geometry) { const q = m.geometry; sum += (q.index ? q.index.count : q.attributes.position.count) / 3 * (m.isInstancedMesh ? m.count : 1); }
       if (sum <= MOST) return;
       const KIT = CBZ.storeFixtureKit;
       if (KIT && KIT.coarse) for (const m of FG.children.slice()) if (m.name === "kit" && !m.material.map) {
-        const it = KIT.coarse(m, LIGHT ? 0.05 : 0.011, LIGHT ? 300 : 1500); let q = it.next(); while (!q.done) q = it.next(); if (!q.value) continue;
-        const f = q.value; sum -= (m.geometry.index.count - f.geometry.index.count) / 3; f.name = "kit"; FG.remove(m); FG.add(f); extra[extra.indexOf(m)] = f; m.geometry.dispose();
+        const f = yield* paced(KIT.coarse(m, LIGHT ? 0.05 : 0.011, LIGHT ? 300 : 1500), ms); if (!f) continue;
+        sum -= (m.geometry.index.count - f.geometry.index.count) / 3; f.name = "kit"; FG.remove(m); FG.add(f); extra[extra.indexOf(m)] = f; m.geometry.dispose();
       }
       const least = LIGHT ? 5 : 7;
       // (first the small round ones lose a side or two, then the least of them go)
@@ -1945,29 +1945,53 @@
       can.sort(function (a, c) { return later[a].s / later[a].w - later[c].s / later[c].w || a - c; });
       for (let i = 0; i < can.length && sum > MOST; i++) { sum -= later[can[i]].w; later[can[i]] = null; }
     }
-    // the kit's pieces come a mesh to a material each: one mesh a material for the room
-    function joinKits(small) {
+    // (steps that pause at every turn, taken till `ms` are gone)
+    function* paced(it, ms) { let q, t0 = performance.now(); while (!(q = it.next()).done) if (performance.now() - t0 > ms) { yield; t0 = performance.now(); } return q.value; }
+    // an attribute's numbers as they lie: [array, how many to a corner, what one of them is worth]
+    function plain(a) {
+      const R = a.array, w = !a.normalized ? 1 : R instanceof Int8Array ? 1 / 127 : R instanceof Uint8Array ? 1 / 255 : R instanceof Int16Array ? 1 / 32767 : R instanceof Uint16Array ? 1 / 65535 : 0;
+      if (w && R && !a.isInterleavedBufferAttribute && !a.isFloat16BufferAttribute) return [R, a.itemSize, w];
+      const n = a.itemSize, F = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let k = 0; k < n; k++) F[i * n + k] = a.getComponent(i, k);
+      return [F, n, 1];
+    }
+    // corners i0 to i1 of one piece, turned and moved by e, put behind the `o` that are there
+    function corners(o, i0, i1, e, P, p, ps, pw, N, r, rs, rw, nk, C, h, hs, hw, ck, U, u, us, uw) {
+      const e0 = e[0], e1 = e[1], e2 = e[2], e4 = e[4], e5 = e[5], e6 = e[6], e8 = e[8], e9 = e[9], e10 = e[10], e12 = e[12], e13 = e[13], e14 = e[14];
+      for (let i = i0; i < i1; i++) {
+        const j = (o + i) * 3; let a = i * ps, x = p[a] * pw, y = p[a + 1] * pw, z = p[a + 2] * pw;
+        P[j] = e0 * x + e4 * y + e8 * z + e12; P[j + 1] = e1 * x + e5 * y + e9 * z + e13; P[j + 2] = e2 * x + e6 * y + e10 * z + e14;
+        if (r) {
+          a = i * rs; x = r[a] * rw; y = r[a + 1] * rw; z = r[a + 2] * rw;
+          const nx = e0 * x + e4 * y + e8 * z, ny = e1 * x + e5 * y + e9 * z, nz = e2 * x + e6 * y + e10 * z, s = nk / (Math.sqrt(nx * nx + ny * ny + nz * nz) || 1);
+          N[j] = nx * s; N[j + 1] = ny * s; N[j + 2] = nz * s;
+        }
+        if (h) { a = i * hs; C[j] = h[a] * hw; C[j + 1] = h[a + 1] * hw; C[j + 2] = h[a + 2] * hw; } else C[j] = C[j + 1] = C[j + 2] = ck;
+        if (u) { U[(o + i) * 2] = u[i * us] * uw; U[(o + i) * 2 + 1] = u[i * us + 1] * uw; }
+      }
+    }
+    /* The kit's pieces come a mesh to a material each: one mesh a material for the room. (A gang's room of guns is a hundred
+       and fifty thousand corners on a phone: read through three's getters, in one breath, it stood the picture still for a
+       second, on the way to its door as well.) */
+    function* joinKits(small, ms) {
       const by = new Map(); for (const m of kits) if (m.parent === FG) { const k = m.material.uuid + (m.geometry.attributes.uv && m.material.map ? "u" : ""); if (!by.has(k)) by.set(k, []); by.get(k).push(m); }
-      const v = new THREE.Vector3();
+      const nk = small ? 127 : 1, ck = small ? 255 : 1; let t0 = performance.now();
       for (const L of by.values()) {
         if (L.length < 2 && !LIGHT) continue;
         let n = 0, ni = 0; for (const m of L) { const g = m.geometry; n += g.attributes.position.count; ni += g.index ? g.index.count : g.attributes.position.count; }
         const uvs = !!(L[0].material.map && L[0].geometry.attributes.uv), P = new Float32Array(n * 3), N = small ? new Int8Array(n * 3) : new Float32Array(n * 3), C = small ? new Uint8Array(n * 3) : new Float32Array(n * 3), U = uvs ? new Float32Array(n * 2) : null, I = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
         let o = 0, q = 0;
         for (const m of L) {
-          m.updateMatrix(); const A = m.geometry.attributes, X = m.geometry.index, c = A.position.count;
-          for (let i = 0; i < c; i++) {
-            const j = (o + i) * 3; v.fromBufferAttribute(A.position, i).applyMatrix4(m.matrix); P[j] = v.x; P[j + 1] = v.y; P[j + 2] = v.z;
-            if (A.normal) { v.fromBufferAttribute(A.normal, i).transformDirection(m.matrix); const s = small ? 127 : 1; N[j] = v.x * s; N[j + 1] = v.y * s; N[j + 2] = v.z * s; }
-            const s = small ? 255 : 1; C[j] = (A.color ? A.color.getX(i) : 1) * s; C[j + 1] = (A.color ? A.color.getY(i) : 1) * s; C[j + 2] = (A.color ? A.color.getZ(i) : 1) * s;
-            if (U) { U[(o + i) * 2] = A.uv.getX(i); U[(o + i) * 2 + 1] = A.uv.getY(i); }
-          }
-          for (let i = 0; i < (X ? X.count : c); i++) I[q++] = o + (X ? X.getX(i) : i);
+          m.updateMatrix(); const A = m.geometry.attributes, X = m.geometry.index, c = A.position.count, e = m.matrix.elements;
+          const [p, ps, pw] = plain(A.position), [r, rs, rw] = A.normal ? plain(A.normal) : [], [h, hs, hw] = A.color ? plain(A.color) : [], [u, us, uw] = U && A.uv ? plain(A.uv) : [];
+          for (let i = 0; i < c; i += 4096) { corners(o, i, Math.min(c, i + 4096), e, P, p, ps, pw, N, r, rs, rw, nk, C, h, hs, hw * ck, ck, U, u, us, uw); if (performance.now() - t0 > ms) { yield; t0 = performance.now(); } }
+          const xa = X && X.array, xn = X ? X.count : c; for (let i = 0; i < xn; i++) I[q++] = o + (xa ? xa[i] : i);
           o += c; FG.remove(m);
         }
         const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3, small)); g.setAttribute("color", new THREE.BufferAttribute(C, 3, small)); if (U) g.setAttribute("uv", new THREE.BufferAttribute(U, 2));
         g.setIndex(new THREE.BufferAttribute(I, 1)); g.computeBoundingSphere();
-        let m = new THREE.Mesh(g, L[0].material); if (LIGHT && !U && CBZ.storeFixtureKit && CBZ.storeFixtureKit.coarse) { const it = CBZ.storeFixtureKit.coarse(m, 0.032); let q2 = it.next(); while (!q2.done) q2 = it.next(); if (q2.value) { g.dispose(); m = q2.value; m.material = L[0].material; } } m.castShadow = false; m.receiveShadow = L[0].receiveShadow; m.renderOrder = L[0].renderOrder; m.name = "kit"; FG.add(m); extra.push(m);
+        let m = new THREE.Mesh(g, L[0].material); FG.add(m); extra.push(m);      // (put away with the rest, should he turn round before it is done)
+        if (LIGHT && !U && CBZ.storeFixtureKit && CBZ.storeFixtureKit.coarse) { const f = yield* paced(CBZ.storeFixtureKit.coarse(m, 0.032), ms); if (f) { FG.remove(m); FG.add(f); extra[extra.indexOf(m)] = f; g.dispose(); m = f; m.material = L[0].material; } t0 = performance.now(); }
+        m.castShadow = false; m.receiveShadow = L[0].receiveShadow; m.renderOrder = L[0].renderOrder; m.name = "kit";
       }
       kits.length = 0;
     }
@@ -1980,8 +2004,8 @@
       g.userData.dynamic = true;                        // never folded by core/batch.js
       g.userData.fitout = true;
       g.visible = false;
-      if (kits.length) joinKits(!!CBZ.isMobileDevice);
-      lighten();
+      if (kits.length) yield* joinKits(!!CBZ.isMobileDevice, ms);
+      yield* lighten(ms); t0 = performance.now();
       for (let i = 0; i < later.length; i++) { if (later[i]) later[i](); if ((i & 7) === 7 && long()) { yield; t0 = performance.now(); } }
       later.length = 0;
       // (what the shell's own dressers stood here: a counter, a case, a partition; its walls are the grid's edge)
@@ -2491,22 +2515,60 @@
     return true;
   };
 
-  /* HE IS SET DOWN IN A ROOM (a lift, a cut, back at his desk from the gate). A floor is freed twenty metres off and drawn
-     again by the scan below, every half a second, one a scan, and not at all while the eye moves fast, which a cut is: the
-     curtain opened after a quarter of a second on bare walls, a white floor and no furniture (page, r74, his office). Whoever
-     moves him behind a curtain asks for the floor he stands on before it opens. True: it stands. */
-  CBZ.fitoutHere = function (q) {
-    const g = CBZ.game, p = q || (CBZ.player && CBZ.player.pos); if (!p || !g || g.mode !== "city" || CFG.FITOUT === false || !SITES.size) return false;
-    const s = CBZ.fitoutSiteAt(p.x, p.z); if (!s || isSiteDown(s)) return false; s.dist = footDist(s, p.x, p.z); if (s.dist > 1.2) return false;
-    const k = floorIndexOf(s.b, p.y - (s.wy || 0)); if (k < 0 || !s.floors[k]) return false;
-    if (!s.live[k]) {
+  /* HE IS SET DOWN IN A ROOM: a lift, a cut, out of the hospital, out of a cell, home, into a mission. Walk up to a house and
+     all of it stands when he is at the door: it is made in the two and a half seconds before, a few thousandths of a second a
+     picture. Set down inside he had none of that, and watched it: the furniture after a third of a second, a phone's shelves
+     after four seconds and more (they stood in one line with the cars, the clothes and the posters), and its keeper and the
+     people who work there not at all, because nobody appears where he looks, and he looked (measured 27 Dec 2026, 12 of 21
+     kinds of house were never whole). Only the three who asked for it had their floor made at once, and of that only the
+     fit-out, not the goods, not the people.
+       CBZ.roomHere(q)   all of the floor he stands on, now: its furniture, its fit-out, its goods and displays, its keeper and
+                         its staff (each by its owner: CBZ.roomPart's now), and its glass clear. True: a house of the fit-out's stands here.
+     Nobody has to ask: whoever is set down more than 25 metres off in one step has it before that step's picture (below).
+     A curtain that moves him less than that, or up and down, asks. */
+  const HERE = CBZ.roomHereStats = { n: 0, ms: 0, last: null, world: 0 };
+  function stands(o) { while (o && o.parent) o = o.parent; return !!(o && o.isScene); }
+  CBZ.roomHere = function (q) {
+    const g = CBZ.game, p = q || (CBZ.player && CBZ.player.pos); if (!p || !g || g.mode !== "city") return false;
+    const t0 = performance.now(), here = function () {
+      const s = CFG.FITOUT !== false ? CBZ.fitoutSiteAt(p.x, p.z) : null;
+      return s && !isSiteDown(s) && (s.dist = footDist(s, p.x, p.z)) <= 1.2 && stands(s.b.group) ? s : null;       // (or its parcel is not back in the world)
+    };
+    let s = here(); const inside = function (x, z) { return footDist(s, x, z) < 0.6; };
+    let any = CBZ.batchRoomNow ? CBZ.batchRoomNow(p, s && inside, s && s.b.FH) : false;
+    if (any && !s && (s = here())) CBZ.batchRoomNow(p, inside, s.b.FH);          // (a house is known here from when it is first furnished)
+    const k = s ? floorIndexOf(s.b, p.y - (s.wy || 0)) : 0;
+    if (s && s.floors[k] && !s.live[k]) {
       if (JOB && JOB.s === s && JOB.k === k) JOB.J.finish(); else { if (JOB && JOB.s === s) dropJob(); buildFloor(s, k); }
       if (LIVE.indexOf(s) < 0) LIVE.push(s);
     }
-    if (!s.live[k]) return false;
-    showGlass(s, k, true, true); scanT = 0;
-    return true;
+    const L = s ? s.live[k] || null : null;                       // (no house known here: a home without a fit-out, or one that is still coming)
+    for (let i = 0; i < PARTS.length; i++) if (PARTS[i].now) try { PARTS[i].now(p, s && s.b, s && s.lot, k, L); } catch (e) { console.error("[room at once]", e); }
+    if (s && CBZ.cityStaffHere) try { CBZ.cityStaffHere(p, inside, CBZ.isMobileDevice ? 250 : 180); } catch (e) { console.error("[its people]", e); }
+    if (L) { L.ready = true; showGlass(s, k, true, true); }
+    scanT = 0; HERE.n++; HERE.ms = Math.round(performance.now() - t0); HERE.last = s ? (s.lot && s.lot.kind || "house") + " " + k : any ? "house" : null;
+    return !!s;
   };
+  /* (98.5: after whatever moved him in this step, before the rooms are packed out at 99.9 and the picture. First the parcels
+     he stands on, core/citystream.js; should his house still not stand, it is asked for ten times in forty steps, while he
+     is there.) */
+  const SET = { x: NaN, z: NaN, ax: 0, az: 0, left: 0, step: 0, dead: false };
+  CBZ.onUpdate(98.5, function () {
+    const g = CBZ.game, P = CBZ.player; if (!P || !P.pos || !g || g.mode !== "city" || g.state !== "playing") { SET.x = NaN; SET.left = 0; return; }
+    const x = P.pos.x, z = P.pos.z;
+    // (a seat in an airliner goes ten metres a step too, and thirty in a slow one: that is a way, not a cut)
+    const gone = Math.abs(x - SET.x) + Math.abs(z - SET.z), woke = SET.dead && !P.dead,           // (he died upstairs in his own house, and wakes at its door)
+      cut = woke || !(gone < 25) && !(SET.step > 2 && gone < SET.step * 12); SET.step = cut ? 0 : gone; SET.dead = !!P.dead;
+    if (cut && !P._aircraft && !P.driving) {
+      SET.left = 40; SET.ax = x; SET.az = z; const t = performance.now();
+      if (CBZ.streamEnsurePoint) try { CBZ.streamEnsurePoint(x, z, 14, 700); } catch (e) { console.error("[the ground under him]", e); }
+      if (CBZ.farcullCut) CBZ.farcullCut();                         // (what was put away for the distance: core/farcull.js)
+      HERE.world = Math.round(performance.now() - t);
+    }
+    SET.x = x; SET.z = z;
+    if (!SET.left || --SET.left % 4 !== 3) return;
+    if (P.dead || Math.abs(x - SET.ax) + Math.abs(z - SET.az) > 3 || CBZ.roomHere()) SET.left = 0;
+  });
 
   /* ---- WHO IS NEXT ----------------------------------------------------------
      Four times a second: which houses stand round him or will in the next two and a half seconds, by when he is there. One
@@ -2518,7 +2580,7 @@
   let scanT = 0, JOB = null, was = null;
   const PARTS = CBZ.roomParts || [];              // (city/interiorlight.js roomPart)
   // (whoever works or lives there and is in at this hour: city/citystaff.js puts two a round)
-  if (CBZ.roomPart) CBZ.roomPart(function (b, lot, k, L) {
+  if (CBZ.roomPart) CBZ.roomPart(function (b, lot, k, L) {      // (at once: CBZ.cityStaffHere, in roomHere)
     if (L.posts) for (const p of L.posts) if (!p.ped && !p.lost && p.fails < 3 && p.alive(p)) return true;
     return false;
   });

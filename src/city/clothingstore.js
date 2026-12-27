@@ -1418,7 +1418,7 @@
   };
 
   // ---- per-frame --------------------------------------------------------------
-  SF().part(STORES);
+  SF().part(STORES, dress, function () { townScanT = 0; townStores(0, true); });
   CBZ.onThirdDriving(38.6, function (dt) {
     const econOn = !!g && (CBZ.economyMode ? CBZ.economyMode(g.mode) : g.mode === "city");
     const cityOn = econOn && (CBZ.cityArenaLive ? CBZ.cityArenaLive() : (g.mode === "city"));

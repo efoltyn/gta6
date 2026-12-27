@@ -237,6 +237,7 @@
     // already on top of him: every press is the next blow on him
     const onHim = CBZ.player._gnpOn && floored(CBZ.player._gnpOn) && !CBZ.player._gnpOn.escaped ? CBZ.player._gnpOn : null;
     const low = onHim || (actor ? (floored(actor) && actor.group && !actor.escaped ? actor : null) : floorTarget());
+    if (CBZ.prisonStory && CBZ.prisonStory.custody()) return { ok: false, msg: "" };      // (an officer has him by the arm)
     if (low) return groundBlow(low, !!(opts && opts.blade) && shankOn(), opts && opts.floorKick);
     const hasTarget = punchable(actor);
     if (actor && !hasTarget) return { ok: false, msg: "" };
@@ -504,6 +505,7 @@
     const inPen = CBZ.game.mode === "escape" && CBZ.game.role !== "cop";
     const nowT = CBZ.game.elapsed || 0;
     const selfDefense = !guardish && (((actor.huntPlayer || 0) > 0) || (nowT - (actor._lawHitPlayerT || -1e9)) < 10);
+    if (CBZ.game.role === "cop" && CBZ.prisonShiftMen) CBZ.prisonShiftMen.force(actor, blade, selfDefense);     // the officer's own hands, and who saw them
     CBZ.reportCrime(7, { type: "melee", actorRole: CBZ.game.role, selfDefense: selfDefense && !blade });
     if (inPen) {
       if (guardish) {

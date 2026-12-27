@@ -774,7 +774,7 @@
       document.body.appendChild(fadeEl);
     }
     fadeEl.style.opacity = "1";
-    setTimeout(function () { try { cb(); } catch (e) {} if (CBZ.fitoutHere) pz(function () { CBZ.fitoutHere(); }); setTimeout(function () { fadeEl.style.opacity = "0"; }, 220); }, 300);
+    setTimeout(function () { try { cb(); } catch (e) {} if (CBZ.roomHere) pz(function () { CBZ.roomHere(); }); setTimeout(function () { fadeEl.style.opacity = "0"; }, 220); }, 300);
   }
   function movePlayer(x, y, z, face, instant) {
     const P = CBZ.player; if (!P || !P.pos) return;
@@ -2792,7 +2792,6 @@
   }
   function applyStance(L, st) {
     const sp = L.sp;
-    const c = current();
     // the crowd does not hear a speech in a vacuum: a hostile crowd makes a
     // good line land softer and a bad one land harder
     const share = CROWD.protesters / Math.max(1, CROWD.protesters + CROWD.supporters);
@@ -3534,7 +3533,7 @@
     PROT.active = true;
     PROT.anger = a;
     PROT.why = R;
-    PROT.told = {};
+    PROT.told = {}; PROT.rifles = 0; PROT.rifleT = 0;
     PROT.breached = false;
     PROT.storm = false; PROT.stormHow = null; PROT.fleeAfter = false;
     PROT.rival = null; PROT.rivalT = 0; PROT.called = false; PROT.loudT = 0;
@@ -3729,7 +3728,7 @@
     if (doors.length) CBZ.mob.yard(PROT.mob, { x0: x0, x1: x1, z0: z0, z1: z1, doors: doors });
     if (Pr && Pr.fallBack && doors.length) { try { Pr.fallBack(doors); } catch (e) { console.error("[pub] fall back", e); } }
     const blood = bloodNow(), on = CBZ.presStorm && CBZ.presStorm.crowd && CBZ.presStorm.crowd({
-      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
+      mob: PROT.mob, gate: { x: gp.x, z: gp.z, ox: o.x, oz: o.z }, what: R ? R.what : "you", blood: blood, arms: PROT.rifles | 0, anger: ms ? ms.anger : 0.9, line: overHim(), heard: PROT.heard, ended: stormEnds });
     // (his own people did not come to stand between a mob and a house)
     if (PROT.rival && CBZ.mob.get(PROT.rival)) { CBZ.mob.disperse(PROT.rival, true, { x: gp.x + o.x * 20, z: gp.z + o.z * 20 }); PROT.told.rivalEnd = true; }
     PROT.storm = !!on;
@@ -4036,6 +4035,18 @@
     if (lost > 0.3 && ms.stage === "confront" && ms.push > 0) racksGo(lost);
     if (CBZ.perimeter && CBZ.perimeter.yieldPen) CBZ.perimeter.yieldPen("execmansion", lost);
     if (CBZ.protection && CBZ.protection.giveGround) CBZ.protection.giveGround(lost);
+    /* THEY HAVE RIFLES. What was carried out of the army's own magazine, or sold to them off a lorry (src/frontier/rising.js),
+       comes up under the coats: a minute at the racks like any other crowd, and then the front of it shoots. A line of police
+       with shields does not stand against that. They go through the gate armed, and room by room (president_storm.js). */
+    const RI = CBZ.frontier && CBZ.frontier.rising, guns = RI && !PROT.breached ? RI.armed(0) : 0;
+    if (guns >= 24 && !PROT.rifles && ms.stage !== "disperse" && (PROT.rifleT += dt) > (ms.stage === "confront" ? 14 : 34)) {
+      PROT.rifles = Math.min(40, guns); const gp = gatePoint(), line = M.lineOf ? M.lineOf(id) : null;
+      news("Shots at the Executive Mansion. People in the crowd are carrying army rifles."); gateSays("rifles", "Rifles! They've got rifles! Get him downstairs!"); shock(-3);
+      if (gp && CBZ.cityPanicRaise) { try { CBZ.cityPanicRaise(gp.x, gp.z, 1.6); } catch (e) {} }
+      const front = M.promoteStormers ? M.promoteStormers(id, 6, gp ? { x: gp.x, z: gp.z, r: 40 } : null) : [], cop = PROT.captain && !PROT.captain.dead ? PROT.captain : null;
+      front.forEach(function (p, k) { p.armed = true; p.weapon = k % 2 ? "AK-47" : "Rifle"; p.ammo = 240; if (CBZ.syncActorWeapon) { try { CBZ.syncActorWeapon(p); } catch (e) {} } if (cop) { p.controlled = false; p.rage = cop; p.state = "fight"; } });
+      if (line && line.id != null && M.breakLine) M.breakLine(line.id); RI.spent(0, 0.6);
+    }
     if (!PROT.breached && (ms.stage === "breach" || ms.stage === "inside")) breachGate();
   }
   function tickProtest(dt) {

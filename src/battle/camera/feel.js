@@ -61,6 +61,7 @@ function feelHand() {
   if (s === "hero") return 0.0048;
   if (s === "wing") return 0.0026;              // a chase plane in rough air
   if (s === "round") return 0.006;              // strapped to a rocket
+  if (s === "story") return 0.0024;             // a man with a camera, holding still
   if (s === "tripod") return 0.0011;            // sticks, a long lens: it only breathes
   if (s === "establish") return 0.0012;
   return 0.0005;                                // the crane

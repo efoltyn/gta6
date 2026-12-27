@@ -250,7 +250,7 @@ function rideSkipStep() {
   const hit = warRoll(5, CURTAIN.on ? 170 : COARSE ? 16 : 30, K.first ? rideReady : function () { return rideHappens(K.S); });
   K.done += warRoll.done;
   if (over) { R.skip = null; R.wantDark = 0; return; }
-  // (behind a black picture for half a second and no longer; the opening has a still over it: loop.js CURTAIN)
+  // (behind a black picture for half a second and no longer; the opening has the loading screen over it: loop.js CURTAIN)
   const late = !CURTAIN.on && ++K.rolled > (COARSE ? 24 : 14);
   if (!hit && !late && K.done < K.max) return;
   const m = R.m, bad = !m || m.dead || m.downed || m.fled || (m.group && !m.group.parent);
@@ -451,9 +451,11 @@ function rideAlive(dt) {
   if (RIDE.skip) { rideSkipStep(); if (!RIDE.on) return null; return RIDE.m; }
   let m = RIDE.m;
   const gone = !m || m.fled || m.inVeh || (m.group && !m.group.parent);
-  if (!gone && (m.dead || m.downed)) {
+  // (his hands are up: you are there while they come for him, and then he is out of it)
+  const taken = !gone && !m.dead && MASS.on && STORE && m.row >= 0 && STORE.cols.down[m.row] === 2;
+  if (!gone && (m.dead || m.downed || taken)) {
     RIDE.deadT += dt;
-    const hold = m.dead ? 1.05 : 1.25;          // (it has been nine seconds, and then two and a half; what is worth seeing of it is the first one)
+    const hold = taken ? 9 : m.dead ? 1.05 : 1.25;          // (it has been nine seconds, and then two and a half; what is worth seeing of it is the first one)
     RIDE.wantDark = RIDE.deadT > hold - 0.28 ? 1 : 0;
     if (RIDE.deadT < hold) return m;
   } else if (!gone) {
@@ -496,7 +498,7 @@ const RIDE_EYE = { back: 0.32, up: 0.088, left: 0.095 };
 const _rl = { p: null, q: null, b: null, u: null, r: null, h: null, d: null, e: null };
 function rideArmed(m) {
   const ch = m && m.char, w = m && m._weaponProp;
-  return !!(ch && w && w.visible && w.parent && !m.dead && !m.downed && !m.ragdoll && CBZ.gunHold && CBZ.gunHold.ready && CBZ.gunAnchors);
+  return !!(ch && w && w.visible && w.parent && !m.dead && !m.downed && !m.ragdoll && !m._hands && CBZ.gunHold && CBZ.gunHold.ready && CBZ.gunAnchors);
 }
 /* THE GUN IS ON THE LINE OF HIS LOOK, UPRIGHT, IN EVERY POSE. The hold is solved
    against a chest, and a chest leans, crouches, lies down, is knocked about.
@@ -539,7 +541,7 @@ function rideLens(m, yaw, pitch, ads, o) {
 function rideBody(m, own) {
   const ch = m && m.char, g = m && m.group;
   if (!ch || !g) return;
-  const armed = rideArmed(m), J = armed || (m.fists && !m.dead && !m.downed) ? ch.low || {} : {}, w = armed ? m._weaponProp : null;        // (down, or empty-handed: nothing of him)
+  const armed = rideArmed(m), J = armed || m._hands || (m.fists && !m.dead && !m.downed) ? ch.low || {} : {}, w = armed ? m._weaponProp : null;        // (down, or empty-handed: nothing of him)
   g.traverse(function (o) {
     if (!o.isMesh) return;
     let keep = !own;
@@ -549,7 +551,7 @@ function rideBody(m, own) {
 }
 /* END OF THE LENS */
 const RIDE_H = { stand: 1.62, crouch: 1.1, rush: 1.45, prone: 0.36 };
-const _rv = { a: null, b: null }, _ro = { x: 0, y: 0, z: 0 };
+const _rv = { a: null, b: null, e: null }, _ro = { x: 0, y: 0, z: 0 };
 function rideEyes(m, dt) {
   const R = RIDE, C = STORE && m.row != null && m.row >= 0 && MASS.on ? STORE.cols : null, r = m.row, ch = m.char;
   if (R.m !== m && !R.on) { R.m = m; R.fresh = true; R.exert = 0; R.hurt = 0; R.lookT = 0; R.ads = 0; }
@@ -628,6 +630,11 @@ function rideEyes(m, dt) {
   if (lie != null) { wy = lie + (m.dead ? 0 : 0.3 * Math.sin(simT * 0.7)); wp = Math.max(0.06, wp); quick = 4.2; }
   else if (m.dead) { wy = R.yaw; wp = R.pitch * 0.9; quick = 2; }
   else if (R.lookT > 0 && !(R.lookIn > 0)) { R.lookT -= dt; at(R.look.x, R.look.y, R.look.z); quick = 6; }
+  else if (!m.dead && CBZ.warActing && CBZ.warActing.eyes(m, _rv.e || (_rv.e = V()))) {
+    // his hands on somebody, or on himself: he looks at what he is doing, and up now and then
+    const e = _rv.e, dx = e.x - R.x, dz = e.z - R.z, d = Math.hypot(dx, dz), up = Math.max(0, Math.sin(simT * 0.9 + (r || 0)) - 0.8) * 3.5;
+    wy = d > 0.12 ? Math.atan2(dx, dz) : m.yaw; wp = Math.max(-1.1, Math.atan2(e.y - R.y, Math.max(0.2, d))) * (1 - up); quick = 5;
+  }
   else if (m.reloadT > 0 && !m.downed && run < 1) {
     // down at the magazine, and up again before it is home
     R.relT += dt; const u = Math.min(1, R.relT / 0.35) * Math.min(1, m.reloadT / 0.5);
@@ -687,7 +694,9 @@ function rideEyes(m, dt) {
   /* the gun up, and the eye behind it (above). Its place is kept about his own
      body, so a man running does not leave his rifle behind the lens. */
   let gk = 0;
-  if (rideHold(m, R.yaw, R.pitch) && rideLens(m, R.yaw, R.pitch, R.ads, _ro)) {
+  const held = rideHold(m, R.yaw, R.pitch);
+  if (held && CBZ.warActing) CBZ.warActing.over(m);          // (it has stopped firing: his left hand is at it)
+  if (held && rideLens(m, R.yaw, R.pitch, R.ads, _ro)) {
     gk = 1;
     const ox = _ro.x - m.pos.x, oy = _ro.y - m.pos.y, oz = _ro.z - m.pos.z;
     if (cut || !(R.gunK > 0.02)) { R.gx = ox; R.gy = oy; R.gz = oz; }
@@ -695,7 +704,7 @@ function rideEyes(m, dt) {
   }
   R.gunK = cut ? gk : (R.gunK || 0) + (gk - (R.gunK || 0)) * Math.min(1, dt * 9);
   if (R.gunK > 0.01) { const j = R.gunK; E.set(E.x + (m.pos.x + R.gx - E.x) * j, E.y + (m.pos.y + R.gy - E.y) * j, E.z + (m.pos.z + R.gz - E.z) * j); }
-  const up_ = gk + (m.dead || m.downed ? 2 : 0);
+  const up_ = gk + (m.dead || m.downed ? 2 : 0) + (m._hands ? 4 : 0);
   if (R.bodyOf !== m || R.bodyUp !== up_ || (R.bodyT = (R.bodyT || 0) - dt) < 0) { R.bodyOf = m; R.bodyUp = up_; R.bodyT = 0.5; rideBody(m, true); }        // (at once when he goes down; twice a second for a gun drawn, a pack dropped)
   if (!cam.fpEye) cam.fpEye = V();
   cam.fpEye.copy(E);

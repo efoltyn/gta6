@@ -405,6 +405,32 @@
   }
   CBZ.onAlways(60, tick);
 
+  /* MAKING THE BED. What a sleeper left is a heap; a man pulls it up from the
+     foot to the head (k 0..0.55), tucks the sides under and smooths it (..1),
+     and then there is nothing over the bed but its own flat blanket.
+       CBZ.bedCoverLeft(bed)      somebody slept in it and has not made it
+       CBZ.bedCoverMake(bed, k)   as far as k of the way there; false: nothing to do */
+  CBZ.bedCoverLeft = function (bed) { return !!bed && !bed.occupant && covers.has(bed); };
+  CBZ.bedCoverMake = function (bed, k) {
+    const cv = covers.get(bed);
+    if (!cv || bed.occupant) return false;
+    if (k >= 1) { dispose(bed, cv); return true; }
+    if (!cv.from || k < cv.k) cv.from = new Float32Array(cv.P);        // (somebody left off half way: from where it is now)
+    const s = cv.spec, W = s.clothW, B = s.boxes[2] || s.boxes[1], edge = B[1] + THICK, top = B[3] + THICK, back = Math.max(0, Math.min(1, (k - 0.55) / 0.3));
+    for (let r = 0; r < cv.nv; r++) {
+      const at = r / (cv.nv - 1), q = Math.max(0, Math.min(1, (k / 0.55) * 1.7 - at * 0.7)), e = q * q * (3 - 2 * q), wave = Math.sin(Math.PI * q) * 0.10;
+      for (let c = 0; c < cv.nu; c++) {
+        const i = (r * cv.nu + c) * 3, u = -W / 2 + W * c / (cv.nu - 1), over = Math.max(0, Math.abs(u) - edge), sg = u < 0 ? -1 : 1;
+        // what hangs over the side goes in under the mattress
+        const tu = over > 0 ? sg * (edge - over * 0.8 * back) : u, ty = over > 0 ? -over * (1 - back) + (top - 0.19) * back : top, tv = s.foot + (s.topMax - 0.17 - s.foot) * at;
+        cv.P[i] = cv.from[i] + (tu - cv.from[i]) * e; cv.P[i + 1] = cv.from[i + 1] + (ty - cv.from[i + 1]) * e + wave * (over > 0 ? 0.3 : 1); cv.P[i + 2] = cv.from[i + 2] + (Math.max(tv, B[4] - THICK) - cv.from[i + 2]) * e;
+      }
+    }
+    cv.Q.set(cv.P); cv.asleep = true; cv.sig = "none"; cv.k = k;
+    upload(cv);
+    return true;
+  };
+
   // wake every cover and lift the time cap (probes: "where does it really end up")
   CBZ.bedCoverWake = function (noCap) {
     covers.forEach(function (cv) { cv.asleep = false; cv.still = 0; cv.awakeT = noCap ? -1e9 : 0; });

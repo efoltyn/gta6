@@ -21,7 +21,7 @@
    Frame of one cuff: ring axis +Y (a forearm's own axis), the lock box and
    swivel toward +X, ring centre at the origin.
 
-     CBZ.handcuffs.build({ r, open })  -> THREE.Group, a pair: userData
+     CBZ.handcuffs.build({ r, open })  -> THREE.Group, a pair: userData.handcuffs
           { cuffs: [A, B], chain, links, r }. A and B are separate children
           (so either can be re-parented onto a wrist) and so is the chain.
      CBZ.handcuffs.buildOpen(opts)     -> a pair with both swing arms open

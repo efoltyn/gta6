@@ -161,8 +161,9 @@ async function runOnce(film) {
   if (film) await send("Page.stopScreencast").catch(() => {});
   let wtape = null;
   if (playing) {
-    await evl("CBZ.bootMeter.askTape()").catch(() => {});
-    await sleep(200);
+    // the card fades over the first moment of play, and its thread hands its tape over as it goes
+    for (let i = 0; i < 40 && !(await evl("(document.getElementById('bootload')||{style:{display:'none'}}).style.display==='none'")); i++) await sleep(100);
+    await sleep(300);
     wtape = JSON.parse(await evl("JSON.stringify(CBZ.bootMeter.tape()||null)"));
   }
   return {

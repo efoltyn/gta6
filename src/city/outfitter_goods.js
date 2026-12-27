@@ -175,9 +175,11 @@
     slow -= dt; if (slow > 0) return; slow = .3; const P = CBZ.player.pos;
     for (const S of O.shops()) {
       const d = Math.hypot(P.x - S.cx, P.z - S.cz); if (d > (S.group ? 75 : 48)) { if (S.group) empty(S); continue; }
-      if (!S.group && SF() && W() && CBZ.human) { S.off = Math.max(0, d - 12); if (!S.clear) S.clear = () => empty(S); till(S); SF().stand(S, fill); } if (S.group && S.dressed) S.group.visible = true;
+      if (!S.group) { S.off = Math.max(0, d - 12); stock(S); } if (S.group && S.dressed) S.group.visible = true;
     }
   });
+  function stock(S, now) { if (!SF() || !W() || !CBZ.human) return; if (!S.clear) S.clear = () => empty(S); till(S); SF().stand(S, fill, now); }
+  if (SF()) SF().part(O.shops, stock);          // (its window waits for it, and who is set down in there finds it full)
   let wired = false;
   function wire() {
     const I = CBZ.interactions; if (wired || !I || !I.registerFixtures) return; wired = true; const L = [], asIs = (s) => { const V = CBZ.cityVerbWord; if (V && V.keep) V.keep(s); return s; }, shop = (s) => s.kind === "wear" || s.kind === "tack", have = (s) => s.kind === "tack" ? CBZ.stable.room()[s.id] | 0 : 0;

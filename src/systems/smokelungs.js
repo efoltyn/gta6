@@ -60,7 +60,7 @@
   const me = { d: 0, c: 1, f: 0, k: 0, kind: "" }; let arm = 0, kick = 0, br = 0, inh = false; const _m = new THREE.Vector3();
   function him(dt) {
     const P = CBZ.player, G = CBZ.game; if (!P || !P.pos || !G || G.state !== "playing" || P.dead) { me.d = 0; arm = 0; if (P) P._smoke = 0; return; }
-    const y = P.pos.y + (P.prone ? 0.35 : P.crouch ? 1.0 : 1.62), car = !!P.driving && !(P.driving.kind === "motorcycle"); take(me, P.pos.x, y, P.pos.z, car ? dt * 0.12 : dt); P._smoke = me.d;
+    const y = P.pos.y + (P.prone ? 0.35 : P.crouch ? 1.0 : 1.62), car = !!P.driving && !(P.driving.kind === "motorcycle"); take(me, P.pos.x, y, P.pos.z, (car ? dt * 0.12 : dt) * (P._dustMask ? 0.22 : 1)); P._smoke = me.d;
     if (!me.grey && (me.kind === "fall" || me.kind === "dust" || me.kind === "ash")) { me.in = (me.in || 0) + dt * Math.min(1.5, me.k); if (me.in > 1.6) { me.grey = true; if (CBZ.dustOn && CBZ.playerChar) CBZ.dustOn(P, 0xb3aca0, 0.7); } } else if (me.d < 0.02) { me.in = 0; me.grey = false; }
     if (fit(me, dt)) { if (CBZ.cough) CBZ.cough(Math.min(1, me.d), !!(CBZ.playerChar && CBZ.playerChar.female), 0); kick = 0.35 + 0.5 * Math.min(1, me.d); if (CBZ.shake) CBZ.shake(0.10 + 0.12 * me.d); if (me.d > 1.05 && HARM[me.kind] && CBZ.cityHurtPlayer && G.mode === "city") try { CBZ.cityHurtPlayer(4 * HARM[me.kind] * Math.min(1.6, me.k), null, null, "smoke", false, null, false); } catch (e) {} }
     // his head goes down with each fit and comes up again

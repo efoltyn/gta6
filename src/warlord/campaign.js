@@ -601,6 +601,9 @@
   }
   function pickGoal(b) {
     const D = W.desert;
+    // a party with a job has somewhere to be: caravans and raiders (oasis.js)
+    const job = C.goalFor ? C.goalFor(b) : null;
+    if (job) { b.goal = job; b.mood = "roam"; return; }
     const r = W.rnd();
     /* THEY GO SOMEWHERE, and where is the difference between a world and a
        screensaver. Half the time an outpost (that is where the money is),
@@ -737,6 +740,10 @@
       // and the outpost staff, for the same reason: those keys name outposts
       // on an island that no longer exists
       for (const k in folkMen) delete folkMen[k];
+      for (const k in C.away) delete C.away[k];
+      for (const k in C.slotOf) delete C.slotOf[k];
+      C.pace = 1; C.hourRate = 1; C.lead = 0; C.youAct = null; C.youFoot = false;
+      beastPh.clear();
       S.you.placed = false;
       outpostsRaised = false;
       clockH = null;
@@ -1341,6 +1348,8 @@
       const o = S.outposts[i];
       const dx0 = o.x - S.you.x, dz0 = o.z - S.you.z;
       if (dx0 * dx0 + dz0 * dz0 > FOLK_DRAW * FOLK_DRAW) continue;
+      // oasis.js gives these people something to do; without it they stand
+      if (C.folkDriver && C.folkDriver(o, i, g, list)) continue;
       /* THE COMPOUND'S OWN ROTATION, and it has to be props.place's, not a
          second opinion about it. A child at local (lx, lz) under a group
          with rotation.y = yaw sits at (lx cos + lz sin, -lx sin + lz cos) —
@@ -1464,6 +1473,8 @@
       g.fillRect(p.x - 3.5, p.y - 3.5, 7, 7);
       g.fillStyle = "rgba(255,255,255,.85)"; g.fillText(o.name, p.x + 6, p.y + 3);
     }
+    // what somebody told you about, in the pencil he used
+    for (let i = 0; i < C.mapMarks.length; i++) { const L = C.mapMarks[i](); for (let k = 0; k < L.length; k++) { const p = P(L[k].x, L[k].z), r = L[k].big ? 5.5 : 3.5; g.strokeStyle = L[k].big ? "#e8c27a" : "rgba(232,210,170,.8)"; g.lineWidth = L[k].big ? 2.4 : 1.6; g.beginPath(); g.moveTo(p.x - r, p.y - r); g.lineTo(p.x + r, p.y + r); g.moveTo(p.x + r, p.y - r); g.lineTo(p.x - r, p.y + r); g.stroke(); } }
     for (let i = 0; i < S.bands.length; i++) {
       const b = S.bands[i], p = P(b.x, b.z);
       // RADIUS CARRIES THE SIZE on the map exactly as the banner does in the
@@ -1777,7 +1788,7 @@
     if (!FLAG_NOCLOCK) {
       if (clockH === null || Math.abs(((clockH % 24) + 24) % 24 - S.hour) > 0.5) clockH = S.hour;
       const prev = clockH;
-      clockH += dt / HOUR_SECS;
+      clockH += dt / HOUR_SECS * C.hourRate;
       S.hour = ((clockH % 24) + 24) % 24;
       const dawns = Math.floor((clockH - 6) / 24) - Math.floor((prev - 6) / 24);
       for (let i = 0; i < Math.min(dawns, 8); i++) W.dawn();
@@ -1888,7 +1899,7 @@
       if (!dest) { wantX = 0; wantZ = 0; }
       const dx = dest ? dest.x - S.you.x : 0, dz = dest ? dest.z - S.you.z : 0;
       const d = Math.hypot(dx, dz);
-      if (!dest || (d < 4 && !chase)) { dest = null; chase = null; }
+      if (!dest || (d < (dest.near || 4) && !chase)) { const f = dest && dest.done; dest = null; chase = null; if (f) f(); }
       else if (d > 0.5) { wantX = dx / d; wantZ = dz / d; }
     }
 
@@ -1901,7 +1912,7 @@
          becomes a route decision instead of scenery. */
       const ahead = D.heightAt(S.you.x + wantX * 6, S.you.z + wantZ * 6);
       const grade = (ahead - D.heightAt(S.you.x, S.you.z)) / 6;
-      sp *= clamp(1 - Math.max(0, grade) * 1.15, 0.22, 1);
+      sp *= clamp(1 - Math.max(0, grade) * 1.15, 0.22, 1) * C.pace;
       let nx = S.you.x + wantX * sp * dt, nz = S.you.z + wantZ * sp * dt;
       /* THE SEA IS THE EDGE OF THE MAP and it does not need a wall: he
          simply will not walk into it. Slide along the shore instead of
@@ -1972,7 +1983,11 @@
        height is up to 1.6 m off on a steep face), leans him into the slope,
        and stamps the print he leaves. Guarded: without sand.js he stands on
        the analytic height plumb, which is what he did before. */
-    if (W.sand && W.sand.plant) {
+    const yc = youRig.userData.charRig || null;
+    const up = S.you.mount && !C.youFoot && seatOn(youRig, yc, S.you.mount, S.you.x, S.you.z, S.you.yaw, youRig.scale.x, "you", speed);
+    if (!up && yc && yc.riding) yc.riding = null;
+    if (up) { /* in the saddle */ }
+    else if (W.sand && W.sand.plant) {
       W.sand.plant(youRig, S.you.x, S.you.z, S.you.yaw,
                    { id: "you", dt: dt, speed: speed, r: 0.54 });
     } else {
@@ -1988,8 +2003,9 @@
        and nothing moves. */
     const lie = manScale(camera.position.distanceTo(youRig.position));
     if (youRig.scale.x !== lie) youRig.scale.setScalar(lie);
-    if (CBZ.animChar && youRig.userData.charRig) {
-      try { CBZ.animChar(youRig.userData.charRig, speed > 0.3 ? Math.min(speed, 6.2) : 0, dt); } catch (e) {}
+    if (CBZ.animChar && yc) {
+      if (C.youAct && W.cast && !up) W.cast.beforeYou(yc, C.youAct, dt);
+      try { CBZ.animChar(yc, speed > 0.3 ? Math.min(speed, 6.2) : 0, dt); } catch (e) {}
     }
   }
 
@@ -2110,9 +2126,37 @@
     if (!m) m = menDraw[menDrawN] = {};
     m.key = key; m.x = x; m.z = z; m.y = y; m.yaw = yaw; m.bob = bob; m.ms = ms;
     m.body = mk.body; m.legs = mk.legs; m.head = mk.head; m.look = mk.look == null ? -1 : mk.look; m.s = s; m.band = band; m.spd = spd;
-    m.d2 = 0; m.rig = null;
+    m.d2 = 0; m.rig = null; m.act = null; m.actor = null; m.mount = null; m.lift = 0; m.limp = 0;
     menDrawN++;
     return m;
+  }
+  /* ONE MORE MAN, FROM ANOTHER FILE. cast.js (the men in a camp, an oasis's
+     people, an envoy) hands its people to the same queue everybody on this
+     island goes through: the same 48 bodies, the same crowd past them, the
+     same clothes and the same ground. */
+  C.put = function (key, x, z, yaw, s, band, spd) {
+    if (menDrawN >= MEN_CAP) return null;
+    const dx = x - camera.position.x, dz = z - camera.position.z, d2 = dx * dx + dz * dz;
+    return pushMan(key, x, z, manGroundY(x, z, d2), yaw, 0, manScale(Math.sqrt(d2)), s ? markOf(s, band || null) : flatMark(0x8a7a5c, 0xc79a63), s, band || null, spd || 0);
+  };
+  C.extras = [];                   // fn(dt), called once a frame before the bodies are handed out
+  C.away = Object.create(null);    // soldier id -> 1 not in the column, 2 walking back to his place in it
+  C.slotOf = Object.create(null);  // where that place is, this frame
+  C.pace = 1; C.hourRate = 1; C.lead = 0; C.tail = 0;
+  // the path your column is on: where you were `back` meters ago, and the way it ran there
+  C.trailAt = function (back, out) {
+    const c = sampleTrail(back);
+    out.x = c.x; out.z = c.z; out.tx = c.tx; out.tz = c.tz;
+    out.short = back > trailHead() - (breadcrumbs.length ? breadcrumbs[0].s : 0);
+    return out;
+  };
+  C.speed = function () { return youSpeed; };
+  C.rideTo = function (x, z, near, done) { chase = null; dest = { x: x, z: z, near: near || 0, done: done || null }; };
+  C.stop = function () { chase = null; dest = null; };
+  C.heading = function () { return dest; };
+  function rides(s) {
+    const M = W.mounts;
+    return M && M.isMounted && M.isMounted(s) ? s.mount : null;
   }
 
   /* THE GROUND A MAN STANDS ON, and it is two different questions at two
@@ -2353,6 +2397,7 @@
     v.march += (want - v.march) * Math.min(1, dt * 1.6);
     return v;
   }
+  function v0(v, k) { return v.p[k]; }
   /* Place man k of a formation in the world. Writes _fp. */
   const _fp = { x: 0, z: 0, yaw: 0 };
   function formPos(v, k, bx, bz, yaw, size, spread, t) {
@@ -2406,6 +2451,8 @@
 
   function releaseSlot(slot) {
     if (slot.key != null) delete rigByKey[slot.key];
+    if (slot.act && W.cast) W.cast.clear(slot);
+    if (slot.char) slot.char.riding = null;
     slot.key = null;
     slot.rig.visible = false;
   }
@@ -2495,12 +2542,16 @@
        would be sixty times the cost for a mark four pixels wide", so the
        column's ground record is laid off the PLAYER's path instead. The
        stance radius scales with the man because the size lie scales him. */
-    if (W.sand && W.sand.plant) {
+    const up = m.mount && seatOn(g, slot.char, m.mount, m.x, m.z, m.yaw, m.ms, "m" + m.key, slot.spd);
+    if (!up && slot.char && slot.char.riding) slot.char.riding = null;
+    if (up) { /* in the saddle */ }
+    else if (W.sand && W.sand.plant) {
       W.sand.plant(g, m.x, m.z, m.yaw, { r: 0.5 * m.ms });
     } else {
       g.position.set(m.x, m.y, m.z);
       g.rotation.set(0, m.yaw, 0);
     }
+    if (m.lift) g.position.y += m.lift * m.ms;
     if (g.scale.x !== m.ms) g.scale.setScalar(m.ms);
     /* THE FACE IS FOUR DRAW CALLS AND IT IS SUB-PIXEL AT 26 m. Eyes, brow
        and mouth off entities/npc.js's own LOD pattern (n.char.detail); the
@@ -2543,9 +2594,12 @@
       // frame at 95 m is indistinguishable from one resolved every frame.
       const every = m.d2 < ANIM_EVERY_1 * ANIM_EVERY_1 ? 1 : m.d2 < ANIM_EVERY_2 * ANIM_EVERY_2 ? 2 : 4;
       slot.animF = (slot.animF + 1) & 1023;
+      const doing = W.cast && (m.act || m.limp || slot.act) && !up;
       if ((slot.animF % every) === 0) {
+        if (doing) W.cast.before(slot, m, dt * every);
         try { CBZ.animChar(slot.char, slot.spd, dt * every); } catch (e) {}
-      }
+        if (doing) W.cast.after(slot, m, dt * every);
+      } else if (doing) W.cast.hold(slot, m);
     }
   }
 
@@ -2607,13 +2661,23 @@
        column concertina'd every time the trail grew. Damped at rate 2.5 the
        whole column breathes into a new spacing over about a second, which is
        what men closing up actually looks like. */
-    const gapWant = Math.max(1.15, Math.min(2.15 * spread, avail / Math.max(1, drawN),
+    // a horse is two and a half meters long: a mounted column opens out
+    let ridden = 0;
+    if (W.mounts && W.mounts.mountedN) ridden = army.length ? W.mounts.mountedN() / army.length : 0;
+    const gapWant = Math.max(1.15 + 1.5 * ridden, Math.min((2.15 + 2 * ridden) * spread, avail / Math.max(1, drawN),
                              (camDist * 0.40) / Math.max(1, drawN)));
     gapCur = gapCur > 0 ? gapCur + (gapWant - gapCur) * Math.min(1, dt * 2.5) : gapWant;
     const gap = gapCur;
     trailCur = breadcrumbs.length - 2;
-    for (let i = 0; i < drawN; i++) {
-      const back = 4 + i * gap;                        // metres behind you
+    C.tail = 3;
+    /* THE COLUMN IS MADE OF THE MEN WHO ARE IN IT. A scout out ahead, a man
+       pitching a tent or one lying by the track (C.away[id] = 1) has no place
+       in the file; one on his way back (2) has his place kept so he has
+       somewhere to walk to, and is drawn by whoever is walking him there. */
+    for (let i = 0, ai = 0; ai < army.length && i < drawN; ai++) {
+      const man = army[ai], gone = C.away[man.id];
+      if (gone === 1) continue;
+      const back = 4 + (C.lead || 0) + i * gap;        // metres behind you
       const c = sampleTrail(back);
       /* THE OFFSET RIDES THE PATH FRAME, not the world axes. It used to be a
          fixed ±3.5 m on world X and ±1.5 on world Z, which meant the column
@@ -2629,7 +2693,7 @@
          opposite sides of the track; the hash only jitters within the lane so
          it does not read as a marching band. */
       const lane = (radInv2(i + 1) - 0.5) + (W.hash01(i * 31 + 7, 3, 21) - 0.5) * 0.22;
-      const lat = lane * 4.4 * (1 + (spread - 1) * 0.7);
+      const lat = lane * 4.4 * (1 + (spread - 1) * 0.7) * (1 + ridden * 0.7);
       const lon = (W.hash01(i * 17 + 5, 9, 23) - 0.5) * 1.5;
       const x = c.x + nx * lat + c.tx * lon, z = c.z + nz * lat + c.tz * lon;
       const dx = x - cam.x, dz = z - cam.z;
@@ -2649,7 +2713,12 @@
          off the same fit battle.js hands to studio.cast — so the green
          militiaman in your column is a green militiaman when the fight
          starts and is the same green at both LODs. */
-      pushMan("a" + army[i].id, x, z, y, yaw, bob, ms, markOf(army[i], null), army[i], null, youSpeed);
+      i++;
+      if (gone === 2) { const sl = C.slotOf[man.id] || (C.slotOf[man.id] = {}); sl.x = x; sl.z = z; sl.yaw = yaw; continue; }
+      const mm = pushMan("a" + man.id, x, z, y, yaw, bob, ms, markOf(man, null), man, null, youSpeed);
+      mm.mount = rides(man);
+      C.tail = back;
+      if (C.onColumnMan) C.onColumnMan(mm, man, i - 1, back, dt);
       if (menDrawN >= MEN_CAP) break;
     }
     /* NEAREST PARTY FIRST, and it is not cosmetic: MEN_CAP is a real budget
@@ -2697,8 +2766,12 @@
            fourteen identical specks in the faction colour. The banner already
            carries "which army is that" at any range. */
         const s = (b.men && b.men[k]) || null;
-        pushMan("b" + b.id + ":" + k, x, z, y, f.yaw, bob, manScale(Math.sqrt(d2)),
+        // road.js has him out of the ranks: his place stays empty, and this is where it is
+        if (s && C.away[s.id]) { const sl = C.slotOf[s.id] || (C.slotOf[s.id] = {}); sl.x = x; sl.z = z; sl.yaw = f.yaw; continue; }
+        const bm = pushMan("b" + b.id + ":" + k, x, z, y, f.yaw, bob, manScale(Math.sqrt(d2)),
                 s ? markOf(s, b) : flatMark(b.colour, 0xc79a63), s, b, bspd);
+        if (s) bm.mount = rides(s);
+        if (C.onBandMan) C.onBandMan(bm, b, k, v0(bv, k), dt);
       }
       if (bn < BANNER_CAP) bn = party(bn, b.x, b.z, size, b.colour, b.yaw);
     }
@@ -2755,6 +2828,7 @@
        decides who is dropped at MEN_CAP, and losing the last men in a
        thousand-body field is the right thing to lose. */
     folkShown = drawFolk();
+    for (let i = 0; i < C.extras.length; i++) { try { C.extras[i](dt); } catch (e) { console.error("[warlord/campaign] extra", e); } }
 
     // ---- hand out the bodies, then instance whoever did not get one ----
     assignRigs(dt);
@@ -2769,7 +2843,9 @@
       menLayer.begin();
       for (let i = 0; i < menDrawN; i++) {
         const m = menDraw[i];
-        if (m.rig || m.look < 0) continue;
+        if (m.rig || m.look < 0 || (m.mount && W.mounts && W.mounts.warmed(m.mount))) continue;
+        const act = m.act && W.cast ? W.cast.clipOf(m) : null;
+        if (act) { menLayer.put(m.x, m.y + (act.y || 0) * m.ms, m.z, m.yaw, m.look, act.id, act.ph, act.rate, m.ms); n++; continue; }
         const sp = m.spd || 0, ph = ((i * 0.6180339887) + (m.s ? m.s.id * 0.37 : 0)) % 1;
         if (sp > 2.4) menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "run", ph, sp * GAIT_R / TAU, m.ms);
         else if (sp > 0.3) menLayer.put(m.x, m.y, m.z, m.yaw, m.look, "walk", ph, sp * GAIT_W / TAU, m.ms);
@@ -2779,10 +2855,75 @@
       menLayer.end(camera);
     }
     menShown = n;
+    drawMounts(dt);
     pole.count = bn; banner.count = bn;
     pole.instanceMatrix.needsUpdate = banner.instanceMatrix.needsUpdate = true;
     if (banner.instanceColor) banner.instanceColor.needsUpdate = true;
     menMs = menMs * 0.9 + (performance.now() - _t0) * 0.1;
+  }
+
+  /* ============================================================ THE ANIMALS
+     A MOUNTED MAN IS A MAN ON AN ANIMAL. Near the camera he is his own dressed
+     body in the saddle (placeRig lifts him onto the seat the bake measured)
+     and the animal under him is the bare saddled instance; past the rig band
+     the whole pair is one instance. Everything else on four legs (a baggage
+     camel, a picket line, a caravan's string) arrives through C.beast(). */
+  const beastPh = new Map();       // key -> { x, z, ph, v, f }: the gait is driven by the ground covered
+  const beasts = [];
+  let beastN = 0, beastFrame = 0;
+  C.beast = function (key, kind, x, z, yaw, o) {
+    let b = beasts[beastN];
+    if (!b) b = beasts[beastN] = {};
+    b.key = key; b.kind = kind; b.x = x; b.z = z; b.yaw = yaw; b.tint = (o && o.tint) || 0; b.fall = (o && o.fall) || 0; b.lift = (o && o.lift) || 0;
+    beastN++;
+  };
+  function gait(key, x, z, dt) {
+    let r = beastPh.get(key);
+    if (!r) { r = { x: x, z: z, ph: W.hash01(strSeed(key), 5, 9) * TAU, v: 0, f: 0 }; beastPh.set(key, r); }
+    const d = Math.sqrt((x - r.x) * (x - r.x) + (z - r.z) * (z - r.z));
+    if (d < 12) { r.ph += d * 1.9; if (dt > 0) r.v += (d / dt - r.v) * Math.min(1, dt * 8); }
+    r.x = x; r.z = z; r.f = beastFrame;
+    return r;
+  }
+  function drawMounts(dt) {
+    const M = W.mounts;
+    if (!M || !M.beginFrame || !M.warm) { beastN = 0; return; }
+    M.warm(dt);
+    beastFrame++;
+    M.beginFrame();
+    const host = M.root(), D = W.desert, cam = camera.position;
+    const one = function (key, kind, x, z, yaw, tint, fall, lift) {
+      if (!M.warmed(kind)) return;
+      const c = M.column(kind, host, 260);
+      if (!c) return;
+      const dx = x - cam.x, dz = z - cam.z, d2 = dx * dx + dz * dz, r = gait(key, x, z, dt);
+      const y = d2 < DRAWN_GROUND_R2 && D.renderHeightAt ? D.renderHeightAt(x, z) : D.heightAt(x, z);
+      c.place(x, y + (lift || 0), z, yaw, r.v, r.ph, tint, fall, manScale(Math.sqrt(d2)));
+    };
+    if (S.you.mount && !C.youFoot) one("you", S.you.mount + ":bare", S.you.x, S.you.z, S.you.yaw, 0, 0, 0);
+    for (let i = 0; i < menDrawN; i++) {
+      const m = menDraw[i];
+      if (m.mount) one("m" + m.key, m.rig ? m.mount + ":bare" : m.mount, m.x, m.z, m.yaw, m.body, 0, 0);
+    }
+    for (let i = 0; i < beastN; i++) { const b = beasts[i]; one(b.key, b.kind, b.x, b.z, b.yaw, b.tint, b.fall, b.lift); }
+    beastN = 0;
+    M.endFrame();
+    if ((beastFrame & 511) === 0) beastPh.forEach(function (r, k) { if (beastFrame - r.f > 400) beastPh.delete(k); });
+  }
+  /* INTO THE SADDLE: the hips go on the seat, the seat goes with the gait. */
+  function seatOn(g, ch, kind, x, z, yaw, ms, key, spd) {
+    const M = W.mounts;
+    if (!ch || !M || !M.warmed || !M.warmed(kind + ":bare")) return false;
+    const seat = M.seatOf(kind + ":bare"), r = beastPh.get(key), hs = (g.userData && g.userData.humanScale) || 1;
+    const hip = (ch.hipY > 0 ? ch.hipY : 0.95) * hs, moving = r ? r.v > 0.4 : false;
+    const y = W.desert.renderHeightAt ? W.desert.renderHeightAt(x, z) : W.desert.heightAt(x, z);
+    const bob = r && moving ? Math.sin(r.ph * 2) * 0.045 : 0;
+    g.position.set(x + Math.sin(yaw) * seat.x * ms, y + (seat.y - (seat.stand ? 0 : hip) + bob) * ms, z + Math.cos(yaw) * seat.x * ms);
+    g.rotation.set(0, yaw, 0);
+    if (seat.stand) { ch.riding = null; return true; }
+    const R = ch.riding || (ch.riding = { width: seat.w, moving: false, airborne: false, phase: 0, speed: 0 });
+    R.width = seat.w; R.moving = moving; R.phase = r ? r.ph : 0; R.speed = spd || 0;
+    return true;
   }
 
   /* ONE BANNER RULE for AI bands, peers and anything else that is a party:
@@ -3032,6 +3173,7 @@
         if (!b.goal) pickGoal(b);
         tx = b.goal.x; tz = b.goal.z;
         if (b.pause > 0) { b.pause -= dt; sp = 0; }
+        if (C.halt && C.halt(b)) sp = 0;             // after dark a party makes camp (camp.js)
       }
       const dx = tx - b.x, dz = tz - b.z;
       const d = Math.hypot(dx, dz);
@@ -3319,7 +3461,7 @@
     // army.js owns the card. It may not exist yet — this file must not be
     // the reason the page dies when a sibling module is missing.
     if (W.army && W.army.encounter) { try { W.army.encounter(b); } catch (e) { console.error("[warlord] encounter", e); } }
-    else W.toast(b.name + " — " + W.bandSize(b) + " men (army.js not loaded)", "bad");
+    else W.toast(b.name + ", " + W.bandSize(b) + " men (army.js not loaded)", "bad");
     return true;
   }
 
@@ -3429,6 +3571,8 @@
     }
     return out;
   };
+  C.folkMan = folkMan;
+  C.mapMarks = [];               // fn() -> [{x, z, big}]: crosses on the map
   C.outpostGroup = function (o) {
     const i = S.outposts.indexOf(o);
     return i < 0 ? null : (outpostGroups[i] || null);

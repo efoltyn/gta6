@@ -85,6 +85,7 @@
       case "key":
         return img(tryCall(CBZ.itemIcon, e.name || "Key", {}));
       case "throwable":
+        if (e.held && CBZ.heldItem && CBZ.heldItem.face) { const f = CBZ.heldItem.face(e.held); if (f != null) return img(f); }
         return img(tryCall(CBZ.itemIcon, e.name, itemRow(e.name)));
       case "detonator":
         return tryCall(CBZ.detonatorFaceHtml);
@@ -173,6 +174,7 @@
       if (planted > 0) out.push({ kind: "detonator", item: "Detonator", held: "detonator", count: planted, active: held === "detonator" });
       return out;
     }
+    if (mode() === "survival") return CBZ.survKit && CBZ.survKit.cells ? CBZ.survKit.cells(held) : [];      // what you took out of somebody's storm box
     if (!HM || !H) return [];
     const live = CBZ.modeHas ? CBZ.modeHas("blast") : false;
     if (!live) return [];
@@ -216,7 +218,7 @@
       const keys = [];
       for (let i = 0; i < M.DOOR_KEYS.length; i++) if (inv[M.DOOR_KEYS[i]] > 0) keys.push(M.DOOR_KEYS[i]);
       // an officer carries the staff card from the first frame
-      return { hasKeycard: !!(G.hasKey || inv["Keycard"] > 0 || (G.role === "cop" && !G.copKeysPulled)), cards: [], keys: keys };
+      return { hasKeycard: !!(G.hasKey || inv["Keycard"] > 0 || (G.role === "cop" && (CBZ.prisonStaffKey ? CBZ.prisonStaffKey() : !G.copKeysPulled))), cards: [], keys: keys };
     }
     if (city()) {
       // a city key is an ordinary item in g.cityInv (city/keys.js); the bar

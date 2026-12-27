@@ -180,16 +180,8 @@
    own CAP for exactly the same quantity.
 
    ------------------------------------------------------------ FLAGS
-     ?deaths=old   THE A/B. Every path in here reverts to what battle.js did
-                   before this file existed: pose on frame zero, one-axis
-                   coin-flip plank at 2.4/s, no blood, no time, no rim. It is
-                   implemented HERE rather than left behind in battle.js so
-                   there is one death path in the game and not two.
      ?deaths=1     log every tier decision to the console
      ?blood=0      do not fetch systems/gore.js (the studio "blood" pack)
-     ?rim=old      no rim marks. The words are gone from battle.js for good
-                   (deleting a redundant text panel is not a switchable
-                   behaviour), so this reverts the PICTURE and nothing else.
 
    WHAT THIS FILE REUSES AND DOES NOT REIMPLEMENT: CBZ.gore, CBZ.cityRagdoll /
    ragdollStep / ragdollDrop / ragdollAudit, CBZ.deathPose, CBZ.bodyWound (via
@@ -209,10 +201,8 @@
     try { return new URLSearchParams(G.location ? G.location.search : ""); }
     catch (e) { return { get: function () { return null; } }; }
   })();
-  const OLD = QP.get("deaths") === "old" || QP.get("deaths") === "0";
   const DEBUG = QP.get("deaths") === "1";
   const NO_BLOOD = QP.get("blood") === "0";
-  const RIM_OLD = QP.get("rim") === "old";
 
   /* EVERY SWALLOW LEAVES A RECEIPT. This file calls five engine services that
      are each allowed to be absent, so it has to catch — and a bare catch is
@@ -336,7 +326,7 @@
      reaches a fight should not pay for the fight's files. It resolves during
      the first battle's opening walk, long before anybody dies. */
   function askBlood() {
-    if (bloodAsked || NO_BLOOD || OLD) return;
+    if (bloodAsked || NO_BLOOD) return;
     bloodAsked = true;
     if (CBZ.gore) { bloodReady = true; return; }
     if (!(CBZ.studio && CBZ.studio.need)) return;
@@ -370,7 +360,7 @@
     for (const k in stat) stat[k] = 0;
     askBlood();
     ensureRim();
-    if (DEBUG) console.log("[deaths] armed", { old: OLD, blood: bloodReady });
+    if (DEBUG) console.log("[deaths] armed", { blood: bloodReady });
     return true;
   };
   D.disarm = function () {
@@ -380,7 +370,6 @@
     if (rim && rim.parentNode) rim.parentNode.removeChild(rim);
     rim = null; rimN = 0; rimGen++;
   };
-  D.on = function () { return !OLD; };
 
   /* ============================================================ A MAN FALLS
      Called from battle.js's killMan the instant the record dies. Everything
@@ -431,7 +420,7 @@
          0.17; nothing gives less than 0.12. The whole point of reusing the
          formula rather than picking one: a man who gets a verlet body and the
          man beside him who did not are hit for the same length of time. */
-      struck: OLD ? 0 : clamp(0.34 - (energy - 1) * 0.012, 0.12, 0.34),
+      struck: clamp(0.34 - (energy - 1) * 0.012, 0.12, 0.34),
       dx: dx, dz: dz,
       energy: energy,
       head: !!(imp && imp.headshot),
@@ -449,18 +438,6 @@
       rx: 0, rz: 0, tx: 0, tz: 0,
     };
     if (THREE && m.group.quaternion) f.q0 = m.group.quaternion.clone();
-
-    if (OLD) {
-      /* ?deaths=old — battle.js's original two lines, byte for byte, so the
-         A/B photographs the real before and not an approximation of it. */
-      if (m.char && CBZ.deathPose) safe(function () { CBZ.deathPose(m.char, m.i * 3.7 + 1.3, A.rand()); });
-      f.posed = true;
-      f.old = true;
-      f.dieDir = A.rand() < 0.5 ? -1 : 1;
-      f.t = 0.0001;
-      legacyBody(m, imp, energy);
-      return true;
-    }
 
     foldTarget(m, f);
 
@@ -483,23 +460,6 @@
                                         head: f.head, tier: tier });
     return true;
   };
-
-  /* ---- the legacy body path, kept only for ?deaths=old --------------------
-     battle.js's manDeathPhysics, moved here whole so battle.js carries ONE
-     death path. It is dead unless the flag is set. */
-  function legacyBody(m, imp, energy) {
-    if (!m.char || !CBZ.cityRagdoll) return;
-    const by = imp && imp.by;
-    let dx = 0, dz = 0;
-    if (by && by.pos) { dx = m.pos.x - by.pos.x; dz = m.pos.z - by.pos.z; }
-    const dl = Math.hypot(dx, dz);
-    if (dl > 0.01) { dx /= dl; dz /= dl; }
-    else { const a = A.rand() * Math.PI * 2; dx = Math.cos(a); dz = Math.sin(a); }
-    _kdir.x = dx; _kdir.y = 0; _kdir.z = dz;
-    _kpt.x = m.pos.x - dx * 0.28; _kpt.y = m.pos.y + 1.28; _kpt.z = m.pos.z - dz * 0.28;
-    const got = safe(function () { return CBZ.cityRagdoll(m, _kpt, _kdir, energy); });
-    if (got) { m.ragdoll = true; m.fall.ragdoll = true; m.fall.t = 0; A.solving(1); }
-  }
 
   /* ============================================================ THE TIER
      The rule from the header, in code, in the order it is argued.
@@ -543,11 +503,11 @@
        1. spend the previous frame's deaths in rank order
        2. advance the hit-stop / slow-mo clock and return the warped dt
 
-     Returns the dt battle.js should actually step. Under ?deaths=old, and
-     above 2x game speed, it returns dt untouched. */
+     Returns the dt battle.js should actually step. Above 2x
+     game speed it returns dt untouched. */
   D.warpDt = function (dt) {
     drain();
-    if (OLD || fastForward()) { CBZ.hitstop = 0; CBZ.slowmo = 0; return dt; }
+    if (fastForward()) { CBZ.hitstop = 0; CBZ.slowmo = 0; return dt; }
     let scale = 1;
     if (CBZ.hitstop > 0) { CBZ.hitstop = Math.max(0, CBZ.hitstop - dt); scale = 0.06; }
     else if (CBZ.slowmo > 0) { CBZ.slowmo = Math.max(0, CBZ.slowmo - dt); scale = 0.32; }
@@ -759,14 +719,6 @@
     if (!A || !f || m.retired) return;    // A is null between battles
     if (m.ragdoll) return;              // the verlet solver owns the transform
 
-    if (f.old) {                        // ?deaths=old — the original plank
-      if (f.t > 0 && f.t < 1) {
-        f.t = Math.min(1, f.t + sdt * 2.4);
-        const k = 1 - (1 - f.t) * (1 - f.t);
-        m.group.rotation.x = f.dieDir * k * FLAT;
-      }
-      return;
-    }
     // a settled body that a round (CBZ.corpseHit) woke: the collapse drives
     // it again until it sleeps
     if (f.done && !(f.bf && CBZ.bodyFall && CBZ.bodyFall.active(m) && !CBZ.bodyFall.asleep(m))) return;
@@ -941,7 +893,7 @@
      ring. Oldest goes first. */
   const RIM_DOWN = "#c4453a", RIM_BREAK = "#e2c14a";
   function ensureRim() {
-    if (RIM_OLD || OLD || typeof document === "undefined") return;
+    if (typeof document === "undefined") return;
     if (rim && rim.parentNode) return;
     rim = null;                                   // detached: build a fresh one
     if (!document.getElementById("wbRimCss")) {
@@ -980,7 +932,6 @@
      through a Vector3 + applyQuaternion, because this runs on a death and a
      volley is a burst of them. */
   function mark(x, z, kind) {
-    if (RIM_OLD || OLD) return;
     ensureRim();
     if (!rim || !CBZ.camera) return;
     if (rimN >= RIM_CAP && rim.firstChild) { rim.removeChild(rim.firstChild); rimN--; }
@@ -1036,7 +987,7 @@
   D.audit = function () {
     const ra = (CBZ.ragdollAudit && safe(function () { return CBZ.ragdollAudit(); })) || null;
     return {
-      on: !OLD, blood: bloodReady, rim: !RIM_OLD && !OLD,
+      blood: bloodReady,
       fell: stat.fell, tier2: stat.tier2, tier1: stat.tier1, tier0: stat.tier0,
       bloodEvents: stat.blood, bodies: stat.bodies, denied: stat.denied,
       marks: stat.marks, breaks: stat.breaks, warpS: Math.round(stat.warpS * 100) / 100,

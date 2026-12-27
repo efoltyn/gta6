@@ -126,7 +126,7 @@
   const SEAT = ["driver", "gun", "shotgun", "rearR"];
   function person(g, t, role, x, z) {
     const A = arena(); if (!CBZ.cityPostNpc || !A) return null;
-    const p = CBZ.cityPostNpc(x, z, { src: "kites:road", parent: A.root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.68, armed: true, weapon: role === "driver" ? "Pistol" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
+    const p = CBZ.cityPostNpc(x, z, { src: "kites:road", parent: A.root, rng: rng, kind: "civilian", archetype: "militant", job: role === "driver" ? "militant driver" : role === "gun" ? "militant gunner" : "militant", gender: "m", aggr: 0.68, armed: true, weapon: role === "driver" ? "Pistol" : CBZ.frontier && CBZ.frontier.arms && CBZ.frontier.arms.gunOf("kites", role.length + t.i) === "LMG" ? "LMG" : "AK-47", controlled: true, hp: 130, wealth: 0.2, allowVisibleSpawn: true });
     if (!p) return null;
     p.organization = K.ORG; p._cellRank = "runner"; p._kite = g.id; p.ammo = 240; p._role = role; p._hp = p.hp; p._goalCD = 1e9; p._reach = 85;
     return p;

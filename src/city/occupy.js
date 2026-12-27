@@ -1521,7 +1521,7 @@
     setTimeout(function () {
       try { cb(); } catch (e) {}
       // the room he stands in now is furnished before the black goes (city/fitout.js), and has been drawn twice
-      if (CBZ.fitoutHere) { try { CBZ.fitoutHere(); } catch (e) {} }
+      if (CBZ.roomHere) { try { CBZ.roomHere(); } catch (e) {} }
       const open = function () { setTimeout(function () { fadeEl.style.opacity = "0"; }, 240); };
       if (typeof requestAnimationFrame === "function" && !document.hidden) requestAnimationFrame(function () { requestAnimationFrame(open); }); else open();
     }, 320);

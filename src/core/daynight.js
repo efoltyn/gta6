@@ -69,7 +69,7 @@
      ?daysecs=150 gives back the old toy city day).
      ============================================================ */
   const DEFAULT_CYCLE = 150;
-  const MODE_CYCLE = { city: 48 * 60, escape: 720, survival: 900, archipelago: 48 * 60 };
+  const MODE_CYCLE = { city: 48 * 60, escape: 720, survival: 900, sharksim: 600, archipelago: 48 * 60 };
   CBZ.DAY_SECONDS = MODE_CYCLE;         // the dial, published where it is read
   let urlDay = 0;
   try {

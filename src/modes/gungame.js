@@ -15,23 +15,13 @@
    walked for a minute to find anyone. Spawns, bot movement and the player are
    all held inside the zone.
 
-   THE BOTS (2026-09-27 rewrite). The old brain chased the nearest body
-   through walls it could not path around, knew where everyone was, and hit on
-   a flat dice roll. Now:
+   THE BOTS.
      NAV    a 1 m walk grid rasterised from CBZ.colliders over the zone (plus
             sea and slope on the island), the main connected region only, A*
             with string-pulling, budgeted per frame.
-     SIGHT  a view cone + range + line of sight against the same colliders
-            (and CBZ.losBlockers before a shot). Bots HEAR gunfire and go to it.
-            A bot that is shot turns on its shooter.
-     AIM    a reaction delay on a new target, aim that settles the longer a bot
-            tracks, worse against a moving/crouching target, falloff by the
-            weapon's real effective range, and misses that visibly crack past
-            you. Each bot has its own skill.
-     PLAY   each rung is played to its gun: shotguns and SMGs push in, rifles
-            hold mid range and strafe, the sniper holds still, fists sprint and
-            weave. Low on health, a bot breaks line of sight. Everyone hunts
-            the leader a little harder, which keeps the race close.
+     THEM   the opponents themselves (who they are, what they see and hear,
+            what they decide, their aim, their rounds, their bodies) are
+            modes/gungame_bots.js, called through gg.ai.
 
    IT BORROWS THE GEOMETRY, NEVER THE GAME. The prison's own simulation
    (detection, breakout props, killstreak cards) is gated to mode "escape" at
@@ -88,29 +78,23 @@
     return i >= ladder().length - 1 ? 1 : Math.max(1, CBZ.CONFIG.GUNGAME_KILLS_PER_RUNG | 0);
   }
 
-  // How each gun is PLAYED by a bot. band = the distance window it tries to
-  // hold; eff = the range at which its hit chance has halved; still = plants
-  // its feet to shoot (the sniper). Anything unlisted plays like a rifle.
-  const PLAY = {
-    sidearm: { band: [7, 16], eff: 22 },
-    smg: { band: [4, 12], eff: 18 },
-    shotgun: { band: [2.5, 7], eff: 9 },
-    carbine: { band: [12, 28], eff: 46 },
-    ak47: { band: [11, 26], eff: 40 },
-    lmg: { band: [12, 30], eff: 40 },
-    sniper: { band: [24, 70], eff: 120, still: true },
-    deagle: { band: [6, 16], eff: 26 },
-    fists: { band: [0.9, 1.4], eff: 2 },
-  };
-  function playOf(r) { return PLAY[r && r.id] || PLAY.carbine; }
-
   // ---- MAPS -----------------------------------------------------------------
   // Borrowed worlds. `zone` is the play area inside the borrowed world; `phase`
   // pins the time of day for the whole match (a deathmatch is one light, not a
   // 150-second day that turns to night halfway through a duel).
   const MAPS = {
+    // THE DOCKS is the one built for this game (modes/gungame_docks.js)
+    docks: {
+      id: "docks", label: "The Docks",
+      phase: 0.435, cliffs: "low", tight: true, zone: null,
+      ensure() { const D = CBZ.ggDocks; if (!D || !D.ensure()) return false; this.zone = D.zone; return true; },
+      root() { return CBZ.ggDocks ? CBZ.ggDocks.root() : null; },
+      floorAt(x, z) { return CBZ.ggDocks.floorAt(x, z); },
+      sea() { return -Infinity; },
+      sights() { return CBZ.ggDocks.sights; },
+    },
     jail: {
-      id: "jail", label: "The Jail", small: "yard, courtyard, cell blocks",
+      id: "jail", label: "The Jail", cover: 15,
       phase: 0.34,
       // the inner compound: the yard (walls x = +-30, z -8..52) and the south
       // courtyard (walls x = +-44, z 52..128). Measured off CBZ.colliders.
@@ -121,8 +105,8 @@
       sea() { return -Infinity; },
     },
     island: {
-      id: "island", label: "Disaster Island", small: "downtown, towers, wrecks",
-      phase: 0.40,
+      id: "island", label: "Disaster Island", cover: 16,
+      phase: 0.40, cliffs: "both",
       zone: null,      // filled from the built arena (a circle over downtown)
       ensure() {
         // ONE island for two modes: survival's own build() keeps surv.built the
@@ -141,8 +125,8 @@
       sea(x, z) { return CBZ.survSeaHeightAt ? CBZ.survSeaHeightAt(x, z) : 0; },
     },
   };
-  function curMap() { return MAPS[g.gungameMap] || MAPS.jail; }
-  if (!g.gungameMap) g.gungameMap = "jail";
+  function curMap() { return MAPS[g.gungameMap] || MAPS.docks; }
+  if (!MAPS[g.gungameMap]) g.gungameMap = "docks";
   CBZ.gungameWorlds = function () {
     return { jail: curMap().id === "jail", island: curMap().id === "island" };
   };
@@ -213,30 +197,44 @@
     const w = Math.ceil((bb.maxX - bb.minX) / CS), h = Math.ceil((bb.maxZ - bb.minZ) / CS);
     const N = w * h;
     const blocked = new Uint8Array(N), floor = new Float32Array(N);
-    const island = map.id === "island";
     for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
       const k = j * w + i, x = x0 + (i + 0.5) * CS, z = z0 + (j + 0.5) * CS;
       if (!inZone(x, z, 0.6)) { blocked[k] = 1; continue; }
       const f = map.floorAt(x, z);
       floor[k] = isFinite(f) ? f : 0;
-      if (island && floor[k] < map.sea(x, z) + 0.25) blocked[k] = 1;
+      if (floor[k] < map.sea(x, z) + 0.25) blocked[k] = 1;
     }
-    if (island) {
-      // cliffs: a step of more than ~0.8 m between neighbouring cells
+    if (map.cliffs) {
+      // a step of more than ~0.8 m between neighbouring cells. On the island's
+      // slopes the cell itself goes; on built floors ("low") the one at the foot
+      // of the step goes, so a deck is walked right up to its edge and a stair
+      // one cell wide stays a stair
+      const low = map.cliffs === "low";
+      const step = function (k, n) {
+        const d = floor[k] - floor[n]; if (Math.abs(d) <= 0.8) return;
+        const at = low ? (d > 0 ? n : k) : k; if (blocked[at] !== 1) blocked[at] = 2;
+      };
       for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
         const k = j * w + i; if (blocked[k] === 1) continue;
-        if ((i + 1 < w && Math.abs(floor[k] - floor[k + 1]) > 0.8) || (j + 1 < h && Math.abs(floor[k] - floor[k + w]) > 0.8)) blocked[k] = 2;
+        if (i + 1 < w) step(k, k + 1);
+        if (j + 1 < h) step(k, k + w);
       }
     }
     const cityOn = g.mode === "city";
     const prisonOn = !CBZ.prisonRoot || CBZ.prisonRoot.visible !== false;
     const cols = [];
+    // which cells a wall takes. As a rule every one it touches; on a map drawn
+    // with real door widths ("tight") the ones whose middle a body cannot stand
+    // in, so a 1.2 m door is a way through. (0.1 of slack either side of the
+    // middle: with it no wall, however thin, slips between two middles)
+    const lo = map.tight ? (v) => Math.ceil(v / CS - 0.6) : (v) => Math.floor(v / CS);
+    const hi = map.tight ? (v) => Math.floor(v / CS - 0.4) : (v) => Math.floor(v / CS);
     for (const c of CBZ.colliders || []) {
-      if (!c || (c._city && !cityOn) || (c._prison && !prisonOn)) continue;
+      if (!c || c.ggDoor || (c._city && !cityOn) || (c._prison && !prisonOn)) continue;
       if (c.maxX < bb.minX - 2 || c.minX > bb.maxX + 2 || c.maxZ < bb.minZ - 2 || c.minZ > bb.maxZ + 2) continue;
       cols.push(c);
-      const i0 = Math.max(0, Math.floor((c.minX - BODY_R - x0) / CS)), i1 = Math.min(w - 1, Math.floor((c.maxX + BODY_R - x0) / CS));
-      const j0 = Math.max(0, Math.floor((c.minZ - BODY_R - z0) / CS)), j1 = Math.min(h - 1, Math.floor((c.maxZ + BODY_R - z0) / CS));
+      const i0 = Math.max(0, lo(c.minX - BODY_R - x0)), i1 = Math.min(w - 1, hi(c.maxX + BODY_R - x0));
+      const j0 = Math.max(0, lo(c.minZ - BODY_R - z0)), j1 = Math.min(h - 1, hi(c.maxZ + BODY_R - z0));
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         const k = j * w + i;
         if (c.y0 != null && c.y1 != null) {
@@ -281,11 +279,22 @@
     const open = [];
     for (let k = 0; k < N; k++) if (walk[k] && clear[k] >= 2) open.push(k);
     return {
-      x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN,
+      x0, z0, w, h, walk, clear, floor, cols, open, cells: bestN, tight: !!map.tight,
+      base: walk.slice(), expo: new Float32Array(N).fill(-1), look: new Float32Array(N), out: new Float32Array(N), gap: new Float32Array(N),
       g: new Float32Array(N), from: new Int32Array(N), stamp: new Uint32Array(N), closed: new Uint32Array(N), gen: 0,
       heap: new Int32Array(N), hf: new Float32Array(N),
     };
   }
+  /* A WALL THAT COMES AND GOES (a crane's box set down across a lane): the cells
+     under it are taken out of the grid, and given back when it is lifted. */
+  gg.navBlock = function (x0, x1, z0, z1, on) {
+    const N = gg.nav; if (!N) return;
+    for (let j = Math.max(0, Math.floor((z0 - N.z0) / CS)); j <= Math.min(N.h - 1, Math.floor((z1 - N.z0) / CS)); j++)
+      for (let i = Math.max(0, Math.floor((x0 - N.x0) / CS)); i <= Math.min(N.w - 1, Math.floor((x1 - N.x0) / CS)); i++) {
+        const k = j * N.w + i; N.walk[k] = on ? 0 : N.base[k];
+      }
+    N.rev = (N.rev || 0) + 1;                             // whoever holds a path plans it again
+  };
   function cellOf(N, x, z) {
     const i = Math.floor((x - N.x0) / CS), j = Math.floor((z - N.z0) / CS);
     if (i < 0 || j < 0 || i >= N.w || j >= N.h) return -1;
@@ -316,6 +325,8 @@
     for (let s = 0; s <= steps; s++) {
       const t = s / steps, k = cellOf(N, ax + dx * t, az + dz * t);
       if (k < 0 || !N.walk[k]) return false;
+      // (beside a wall on a tight grid only the middle of the cell is known to be free)
+      if (N.tight && N.clear[k] <= 1 && Math.abs((cellX(N, k) - ax) * dz - (cellZ(N, k) - az) * dx) > 0.24 * L) return false;
     }
     return true;
   }
@@ -399,12 +410,16 @@
   // grid was built from, plus anything registered since the match began —
   // not a linear scan of a match-start snapshot per sight line.
   const _ggHit = { hit: false, c: null, t: 0, x: 0, y: 0, z: 0, nx: 0, ny: 0, nz: 0 };
-  const GG_RAY = { any: true, inside: true };
+  // (a man is seen, and shot, through a window)
+  const noGlass = (c) => !c.isGlass;
+  const GG_RAY = { any: true, inside: true, filter: noGlass }, GG_FAR = { inside: true, filter: noGlass };
   function segBlocked(ax, ay, az, bx, by, bz) {
     return !!CBZ.rayColliders(ax, ay, az, bx - ax, by - ay, bz - az, 1, _ggHit, GG_RAY);
   }
-  function eyeY(a) { return (a.pos.y || 0) + (a.isPlayer ? ((CBZ.player && CBZ.player.crouch) ? 1.05 : 1.55) : 1.5); }
-  function chestY(a) { return (a.pos.y || 0) + (a.isPlayer && CBZ.player && CBZ.player.crouch ? 0.85 : 1.25); }
+  // flat on the floor (knocked down, out cold): his chest is not where it was
+  function lying(a) { const c = a.isPlayer ? CBZ.playerChar : a.char, f = c && c.fall; return !!(f && f.on && f.variant !== "kneel" && f.phase !== "getup"); }
+  function eyeY(a) { return (a.pos.y || 0) + (lying(a) ? 0.45 : a.isPlayer ? ((CBZ.player && CBZ.player.crouch) ? 1.05 : 1.55) : a.crouch ? 1.02 : 1.5); }
+  function chestY(a) { return (a.pos.y || 0) + (lying(a) ? 0.3 : (a.isPlayer ? CBZ.player && CBZ.player.crouch : a.crouch) ? 0.85 : 1.25); }
   /* SIGHT IS CBZ.brain's (systems/brain.js perception); THE WALLS ARE THIS
      MAP'S. The walk grid's collider list is installed as the brain's occlusion
      for the length of a match (startMatch / gungameExit), so the bots' cone,
@@ -418,67 +433,101 @@
   function sees(a, b) {
     return !BR.perception.occluded(a.pos.x, eyeY(a), a.pos.z, b.pos.x, chestY(b), b.pos.z);
   }
-  function canFire(a, b) {
-    if (!sees(a, b)) return false;
-    if (CBZ.clearLineOfFire && !CBZ.clearLineOfFire(a.pos.x, eyeY(a) - 0.1, a.pos.z, b.pos.x, chestY(b), b.pos.z)) return false;
-    return true;
-  }
-
-  // ---- bot cosmetics ------------------------------------------------------------
-  // Real people dressed for a fight: work jackets, fatigues, hoodies, denim and
-  // cargo in muted colours, some in a plate carrier and a helmet. (The old
-  // roster wore fourteen candy colours and read as a toy box.)
-  const SKIN = [0xf0c39a, 0xe8b58c, 0xc08a5a, 0x8a5a3a, 0x6b4a32, 0xd8a177, 0xf2cbb0, 0x9c6b47];
-  const HAIR = [0x2a2018, 0x4a3526, 0x121315, 0x6d655c, 0x7a4a2e, 0x1c1c1c, 0x3b2a1d];
-  const TOPS = [0x4b5320, 0x6b5b3e, 0x2f3236, 0x1f2a3a, 0x7d6f52, 0x55595e, 0x5a2a2a, 0x2b3b36, 0x3d3a34, 0x6e7069, 0x28303f, 0x4a4436];
-  const LEGS = [0x2e3b52, 0x1e1f22, 0x5f5543, 0x3f4a2a, 0x46494e, 0x33302b, 0x243049];
-  const FIRST = ["Liam", "Mia", "Noah", "Ava", "Kai", "Zoe", "Leo", "Ivy", "Max", "Ada",
-    "Finn", "Cleo", "Ravi", "Yuki", "Omar", "Nina", "Jude", "Wren", "Theo", "Iris",
-    "Hugo", "Vera", "Eli", "Luna", "Remy", "Sol", "Reed", "Beau", "Esme", "Nico",
-    "Dane", "Arlo", "Cole", "Mara", "Kofi", "Tess", "Anya", "Dex", "Lena", "Quinn"];
-  const LAST_I = "ABCDEFGHJKLMNPRSTVW";
-  function pick(a) { return a[(rand() * a.length) | 0]; }
-  function pickName(taken) {
-    for (let i = 0; i < 20; i++) { const n = pick(FIRST) + " " + LAST_I[(rand() * LAST_I.length) | 0] + "."; if (!taken[n]) { taken[n] = 1; return n; } }
-    return pick(FIRST) + " " + ((rand() * 90) | 0);
-  }
-
   // ---- spawns -------------------------------------------------------------------
-  // A spawn is a roomy walkable cell (clearance >= 2) as far as possible from
-  // every living enemy AND out of their sight: a spawn in an enemy's view is a
-  // spawn kill. The player also never gets a bot materialising on screen.
+  /* NOBODY COMES BACK INTO A SIGHT. A spawn is a roomy cell no living enemy has
+     a line to, head or chest, however far off he stands; away from where people
+     are being shot right now; not out in the open (`expo`, how many metres of
+     clear ground look at the cell, worked out the first time a cell is asked
+     about); near enough to the fight to be in it again. `face` is the way out of
+     there: a lane that runs a good way and leans toward the middle, clear to
+     either side, and never a wall within 7 m; a cell that has none is not used.
+     The first one of a match also looks at something you will know the place by
+     (the map's `sights`), so the lights come on over a view. */
   const _probe = { pos: { x: 0, y: 0, z: 0 }, isPlayer: false };
-  function spawnPoint(self) {
+  const trouble = [];                                     // where shots and deaths were: {x, z, t}
+  function troubleAt(x, z) { trouble.push({ x, z, t: gg.match ? gg.match.t : 0 }); if (trouble.length > 24) trouble.shift(); }
+  gg.troubleAt = troubleAt;
+  const RAYS = 24, AHEAD = 7, _run = new Float32Array(RAYS);
+  function exposure(N, k) {
+    if (N.expo[k] >= 0) return N.expo[k];
+    const x = cellX(N, k), z = cellZ(N, k), y = N.floor[k] + 1.45;
+    let sum = 0, far = -1;
+    for (let i = 0; i < RAYS; i++) {
+      const a = (i / RAYS) * Math.PI * 2, dx = Math.sin(a), dz = Math.cos(a);
+      const hit = CBZ.rayColliders(x, y, z, dx * 45, 0, dz * 45, 1, _ggHit, GG_FAR), d = hit ? 45 * _ggHit.t : 45;
+      _run[i] = d; sum += d; if (d > far) { far = d; N.look[k] = a; }
+    }
+    // the way out
+    const bb = zoneBox(curMap().zone), mid = bb ? Math.atan2((bb.minX + bb.maxX) / 2 - x, (bb.minZ + bb.maxZ) / 2 - z) : 0; let best = -1e9;
+    for (let i = 0; i < RAYS; i++) {
+      const a = (i / RAYS) * Math.PI * 2, d = _run[i], side = Math.min(_run[(i + 1) % RAYS], _run[(i + RAYS - 1) % RAYS]), gap = Math.min(d, side);
+      let q = Math.min(d, 45) * 0.5 + Math.min(side, 14) * 1.2 + 12 * Math.cos(a - mid) - (gap < AHEAD ? 100 - gap * 8 : 0);
+      for (let m = 1; m <= 4; m++) { const c = cellOf(N, x + Math.sin(a) * m, z + Math.cos(a) * m); if (c < 0 || !N.walk[c]) { q -= 8 * (5 - m); break; } }   // (and ground to go out on)
+      if (q > best) { best = q; N.out[k] = a; N.gap[k] = gap; }
+    }
+    return (N.expo[k] = sum / RAYS);
+  }
+  // something to look at from here, straight ahead with room before it: {a: the angle, open: metres of room}, or null
+  function sightFrom(x, y, z) {
+    const S = curMap().sights ? curMap().sights() : null; if (!S) return null;
+    let got = null;
+    for (const s of S) {
+      const d = Math.hypot(s.x - x, s.z - z); if (d < s.near || d > s.far) continue;
+      const a = Math.atan2(s.x - x, s.z - z); let open = 1e9;
+      for (const o of [0, -0.12, 0.12, -0.3, 0.3]) { const hit = CBZ.rayColliders(x, y + 1.45, z, Math.sin(a + o) * 30, 0, Math.cos(a + o) * 30, 1, _ggHit, GG_FAR), room = hit ? 30 * _ggHit.t : 30; open = Math.min(open, Math.abs(o) > 0.2 ? room * 2 : room); if (open < AHEAD * 2) break; }
+      if (open < AHEAD * 2 || (got && open <= got.open) || segBlocked(x, y + 1.6, z, s.x, s.y, s.z)) continue;
+      got = { a, open };
+    }
+    return got;
+  }
+  function seenAt(a, x, y, z) {
+    const ex = a.pos.x, ey = eyeY(a), ez = a.pos.z;
+    return !segBlocked(ex, ey, ez, x, y + 1.25, z) || !segBlocked(ex, ey, ez, x, y + 1.68, z);
+  }
+  gg.seenAt = seenAt;
+  function spawnPoint(self, first) {
     const N = gg.nav;
     if (!N || !N.open.length) {
       const Z = curMap().zone;
-      return Z && Z.kind === "circle" ? { x: Z.cx, z: Z.cz } : { x: 0, z: 40 };
+      return Z && Z.kind === "circle" ? { x: Z.cx, z: Z.cz, face: 0 } : { x: 0, z: 40, face: 0 };
     }
+    const now = gg.match ? gg.match.t : 0;
     let best = null, bestS = -Infinity;
-    for (let n = 0; n < 28; n++) {
+    // 40 looks; if everyone of them is in somebody's sight, 80 more
+    for (let n = 0; n < (first ? 320 : 120) && (n < 40 || !best || best.seen || (first && !best.sight)); n++) {
       const k = N.open[(rand() * N.open.length) | 0];
-      const x = cellX(N, k), z = cellZ(N, k);
+      if (!N.walk[k]) continue;
+      const x = cellX(N, k), z = cellZ(N, k), y = N.floor[k];
       if (self !== "player" && CBZ.npcTransitionSafe && !CBZ.npcTransitionSafe(x, z, { minDistance: 12, maxDistance: 1e6 })) continue;
-      _probe.pos.x = x; _probe.pos.z = z; _probe.pos.y = N.floor[k];
-      let dmin = 1e9, seen = 0;
-      const test = (a) => {
-        const d = Math.hypot(a.pos.x - x, a.pos.z - z);
-        if (d < dmin) dmin = d;
-        if (d < 55 && sees(a, _probe)) seen++;
-      };
-      if (self !== "player" && !CBZ.player.dead) test(PLAYER_TGT);
-      for (const b of gg.bots) if (!b.dead && b !== self) test(b);
-      const score = Math.min(dmin, 60) - seen * 22 + N.clear[k] * 0.5 + rand() * 3;
-      if (score > bestS) { bestS = score; best = { x, z }; }
+      let dmin = 1e9;
+      const dist = (a) => { dmin = Math.min(dmin, Math.hypot(a.pos.x - x, a.pos.z - z)); };
+      if (self !== "player" && !CBZ.player.dead) dist(PLAYER_TGT);
+      for (const b of gg.bots) if (!b.dead && b !== self) dist(b);
+      let score = Math.min(dmin, 34) - Math.max(0, Math.min(dmin, 90) - 48) * 0.25 - exposure(N, k) * 0.55 + rand() * 3;
+      if (dmin < 14) score -= 40;
+      if (N.gap[k] < AHEAD) score -= 90;
+      const view = first ? sightFrom(x, y, z) : null; if (view) score += 45 + Math.min(30, view.open) * 1.5;
+      for (const q of trouble) if (now - q.t < 7 && now >= q.t && Math.hypot(q.x - x, q.z - z) < 13) score -= 9;
+      if (score <= bestS && best && !best.seen) continue;   // the sight lines are the dear part: only for a place worth it
+      let seen = 0;
+      if (self !== "player" && !CBZ.player.dead && seenAt(PLAYER_TGT, x, y, z)) seen++;
+      for (const b of gg.bots) if (!b.dead && b !== self && seenAt(b, x, y, z)) seen++;
+      score -= seen * 200;
+      if (score > bestS) {
+        bestS = score;
+        best = { x, z, seen, face: view ? view.a : N.out[k], sight: !!view };
+      }
     }
-    if (!best) { const k = N.open[(rand() * N.open.length) | 0]; best = { x: cellX(N, k), z: cellZ(N, k) }; }
+    if (!best) { const k = N.open[(rand() * N.open.length) | 0]; exposure(N, k); best = { x: cellX(N, k), z: cellZ(N, k), seen: 0, face: N.out[k], sight: false }; }
     return best;
   }
+
+  gg.spawnPoint = spawnPoint;
 
   // ---- floor handoff ---------------------------------------------------------------
   function mapFloor(x, z) { return curMap().floorAt(x, z); }
   function installFloor() {
-    CBZ.registerGroundBase("gungame", function (x, z) { return mapFloor(x, z); });
+    CBZ.registerGroundBase("gungame", mapFloor);
   }
 
   // ---- THE ZONE EDGE YOU CAN SEE ---------------------------------------------------
@@ -659,7 +708,7 @@
     const root = curMap().root() || CBZ.scene;
     try {
       root.attach(prop);                   // keeps the world pose it had in the hand
-      b._weaponProp = null; b._weaponPropId = null;   // armBot builds him a fresh one on respawn
+      b._weaponProp = null; b._weaponPropId = null;   // he is armed afresh on respawn
       let dx = b.pos.x - (fromX != null ? fromX : b.pos.x - 1), dz = b.pos.z - (fromZ != null ? fromZ : b.pos.z);
       const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
       const sp = 0.8 + rand() * 1.4, side = rand() * 1.2 - 0.6;
@@ -667,7 +716,7 @@
         vx: dx * sp - dz * side, vy: 1.2 + rand() * 1.2, vz: dz * sp + dx * side,
         source: "gungame-death", sound: "shell", corpseCollision: true,
       });
-      drops.push(prop);
+      drops.push(prop); b._dropped = prop;
       while (drops.length > DROP_CAP) disposeDrop(drops.shift());
     } catch (e) { console.error("[gungame drop]", e); }
   }
@@ -700,12 +749,10 @@
   }
 
   // ---- bots ---------------------------------------------------------------------------
-  const ANIM_DIST2 = 70 * 70;
-  // THE ONE LOCOMOTION LAYER (entities/moves.js) walks every bot; one options
-  // record, mutated per bot per frame (no allocation). Combat footwork is
-  // sharper than a pedestrian's: quicker to speed up and to stop.
+  // THE OPPONENTS ARE modes/gungame_bots.js (gg.ai): who they are, what they
+  // notice, how they aim, move and show it. This file puts them on the map,
+  // counts their rungs and says when they are dead.
   const MV = CBZ.moves;
-  const _mo = { speed: 0, stop: 0.55, leg: false, accel: 6.5, decel: 5.5, face: null, strafe: false, nbrs: null, nbrN: 0, lod: 0, radius: 0.42 };
   const PLAYER_TGT = {
     isPlayer: true, name: "You",
     get pos() { return CBZ.player.pos; },
@@ -718,71 +765,19 @@
   };
   gg.playerTarget = PLAYER_TGT;
 
-  function makeBot(x, z, taken, idx) {
-    const top = pick(TOPS), skin = pick(SKIN);
-    const lookOpts = {
-      legs: pick(LEGS), torso: top, collar: top, arms: top,
-      skin: skin, hair: pick(HAIR), shoes: rand() < 0.5 ? 0x1f1d1b : 0x3a3129,
-      beard: rand() < 0.3 ? pick(["stubble", "full", "goatee"]) : undefined,
-    };
-    const ch = CBZ.makeCharacter(lookOpts);
-    ch.group.position.set(x, mapFloor(x, z), z);
-    ch.group.rotation.y = rand() * 6.28;
-    const name = pickName(taken);
-    const b = {
-      kind: "gungame", _ggBot: true, isPlayer: false,
-      char: ch, group: ch.group, pos: ch.group.position,
-      name: name, data: { name: name },
-      hp: 100, maxHp: 100, dead: false, ko: 0, escaped: false,
-      armed: true, weapon: rungAt(0).name,
-      rung: 0, rungKills: 0, kills: 0, deaths: 0,
-      outfit: top, skin: skin,
-      // skill: 0.45 (sloppy) .. 0.9 (sharp). Spread across the roster so a
-      // match has a couple of genuinely dangerous players and some fodder.
-      skill: 0.45 + ((idx * 0.37 + rand() * 0.3) % 1) * 0.45,
-      speed: 0, target: new THREE.Vector3(x, 0, z),
-      foe: null, foeSeen: false, lostT: 99, react: 0, track: 0,
-      hurtBy: null, hurtT: 99, glance: null, giveUpT: -1e9, percT: -1, coverAt: null,
-      path: null, pathI: 0, pathGoal: null, repathT: 0,
-      stuckT: 0, lastX: x, lastZ: z,
-      strafe: rand() < 0.5 ? 1 : -1, strafeT: 0,
-      fireCD: 0.8 + rand() * 1.0, burst: 0, meleeCD: 0,
-      thinkT: rand() * 0.2, spawnT: 1.2, respawnT: 0, _hpSeen: 100,
-      mode: "hunt", _lookOpts: lookOpts,
-    };
-    // a third of the roster wears plates + helmet, a third a soft vest: pure
-    // costume (nothing in this mode reads the armour pool), pooled meshes
-    const kitRoll = rand();
-    if (CBZ.cityArmorDressPed) {
-      try {
-        if (kitRoll < 0.33) CBZ.cityArmorDressPed(b, ["plateCarrier", "helmet"]);
-        else if (kitRoll < 0.6) CBZ.cityArmorDressPed(b, ["softVest"]);
-      } catch (e) {}
-      b._armor = 0;
-    }
-    return b;
-  }
-  function armBot(b) {
-    const r = rungAt(b.rung);
-    if (r.melee) { b.armed = false; b.weapon = null; }
-    else { b.armed = true; b.weapon = r.name; }
-    if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b);
-  }
   function spawnBots(n) {
     const root = curMap().root() || CBZ.scene;
-    const taken = {};
+    gg.ai.deal(n);
     for (let i = 0; i < n; i++) {
       const p = spawnPoint(null);
-      const b = makeBot(p.x, p.z, taken, i);
+      const b = gg.ai.make(i, p.x, p.z);
+      b.group.rotation.y = p.face;
       root.add(b.group);
       gg.bots.push(b);
-      BR.register(b, "gg_bot", {
-        game: "gungame", faction: "ffa",
-        personality: { courage: 0.5 + b.skill * 0.5, aggression: 0.6 + b.skill * 0.4, discipline: b.skill },
-      });
+      BR.register(b, "gg_bot", { game: "gungame", faction: "ffa", personality: gg.ai.personality(b) });
       CBZ.bots.push(b);   // grapple.js's shared body physics steps CBZ.bots in every non-escape mode
       CBZ.npcs.push(b);   // fpsmode's non-city bullet/punch scan reads CBZ.npcs
-      armBot(b);
+      gg.ai.arm(b);
     }
   }
   function despawnBots() {
@@ -806,13 +801,6 @@
     gg.bots.length = 0;
     if (CBZ.corpses) CBZ.corpses.clear("gungame");   // the match is over: its dead go with it
   }
-  function resetBrain(b) {
-    b.foe = null; b.foeSeen = false; b.lostT = 99; b.react = 0; b.track = 0;
-    BR.memory.forget(b);                              // lastSeen, heard, awareness
-    b.hurtBy = null; b.hurtT = 99; b.glance = null; b.giveUpT = -1e9; b.percT = -1; b.coverAt = null;
-    b.path = null; b.pathI = 0; b.pathGoal = null; b.repathT = 0; b.stuckT = 0;
-    b.mode = "hunt"; b.meleeCD = 0; b.burst = 0;
-  }
   /* THE BODY STAYS WHERE HE FELL. A respawn used to teleport the same rig
      to a spawn point, so the man you shot vanished off the floor three seconds
      later. Now the dead rig is handed to the corpse keeper (it lies there under
@@ -829,25 +817,26 @@
     b.char = ch; b.group = ch.group; b.pos = ch.group.position;
     b._phys = null; b._mv = null;
     root.add(ch.group);
-    if (b._armorKit && b._armorKit.length && CBZ.cityArmorDressPed) { try { CBZ.cityArmorDressPed(b, b._armorKit); } catch (e) { /* armour off */ } b._armor = 0; }
+    gg.ai.dress(b);
     return true;
   }
   function respawnBot(b) {
     const p = spawnPoint(b);
+    // his body is gone from where he fell: the gun beside it has nothing left
+    // to rest against, and stops measuring itself against everybody every frame
+    const old = b._dropped && b._dropped.userData && b._dropped.userData.weaponBody; if (old) old.corpseCollision = false; b._dropped = null;
     freshBody(b);
     b.dead = false; b.hp = 100; b._hpSeen = 100; b.ko = 0; b.respawnT = 0;
     if (CBZ.vitals) CBZ.vitals.reset(b);          // a fresh body: no bleeds, no daze
     b.pos.set(p.x, mapFloor(p.x, p.z), p.z);
     b.lastX = p.x; b.lastZ = p.z;
-    b.group.rotation.set(0, rand() * 6.28, 0);
+    b.group.rotation.set(0, p.face, 0);
     MV.reset(MV.motor(b), b.pos);
     if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = 0; b._phys.kz = 0; b._phys.heldBy = null; }
-    b._lvy = 0;
-    b.fireCD = 0.6 + rand() * 0.6;
     b.spawnT = 1.2;
-    resetBrain(b);
+    gg.ai.reset(b);
     if (b.group && !b.group.parent) (curMap().root() || CBZ.scene).add(b.group);
-    armBot(b);
+    gg.ai.arm(b);
   }
 
   // ---- who killed whom --------------------------------------------------------------
@@ -864,13 +853,22 @@
   }
   function nameOf(kRec) { return kRec === "player" ? "You" : (kRec ? kRec.name : ""); }
 
+  // the last man down, who did it, and what each had in his hand (for the picture of it: modes/gungame_match.js)
+  function fell(who, by) {
+    const gun = (w) => { if (!w) return null; if (w !== "player") return w.armed && w.weapon || null; const r = rungAt(gg.playerRung); return r.melee ? null : r.id; };
+    gg.lastFall = { who, by, gun: gun(who), byGun: gun(by) };
+  }
+
   // ---- deaths (bots) ------------------------------------------------------------------
   // cause "melee" = a humiliation: the victim drops a rung (gun game's knife rule).
-  function botDeath(b, killer, cause, headshot) {
+  function botDeath(b, killer, cause, headshot, shot) {
     if (!b || b.dead) return;
-    b.dead = true; b.hp = 0; b.ko = 0; b.deaths++;
-    b.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
     const kRec = resolveKiller(killer);
+    gg.ai.died(b, kRec === "player" ? PLAYER_TGT : kRec);
+    b.dead = true; b.hp = 0; b.ko = 0; b.deaths++;
+    troubleAt(b.pos.x, b.pos.z);
+    b.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
+    fell(b, kRec);
     const melee = cause === "melee" || cause === "fists";
     const humiliate = melee;
     let label = cause || (kRec ? killerWeaponName(kRec) : "crossfire");
@@ -881,10 +879,16 @@
     const kp = kRec === "player" ? CBZ.player.pos : (kRec ? kRec.pos : null);
     dropBotGun(b, kp ? kp.x : null, kp ? kp.z : null);
     // HE FALLS, HE IS NOT LAUNCHED: the one collapse (systems/bodyfall.js via
-    // grapple's knockdown), along the round, legs first. The old fling threw
-    // every dead bot into the air spinning on two axes.
+    // grapple's knockdown), along the round, legs first, with the speed he was
+    // running at still in him. `shot` is what killed him (the part it hit, its
+    // line, its weight, how far it came), so a round in the leg, one in the
+    // chest on the run and one in the head are three different falls.
     if (CBZ.body) {
-      if (kp) CBZ.body.knockdown(b, { fromX: kp.x, fromZ: kp.z, force: 6 + rand() * 3, t: 9999 });
+      const m = b._mv, fall = { cause: melee ? "beaten" : "shot", vx: m ? m.vx || 0 : 0, vz: m ? m.vz || 0 : 0 };
+      if (shot && !melee) { fall.zone = shot.head || headshot ? "head" : shot.zone === "gut" ? "torso" : shot.zone || null; fall.cal = shot.cal || 1; fall.wkey = shot.wkey || ""; fall.dist = shot.dist; fall.point = shot.point || null; }
+      else if (!melee) { fall.cal = 1; if (headshot) fall.zone = "head"; }
+      const line = shot && shot.dir ? { x: shot.dir.x, z: shot.dir.z } : shot && shot.dirX != null ? { x: shot.dirX, z: shot.dirZ } : null;
+      if (kp || line) CBZ.body.knockdown(b, { fromX: kp ? kp.x : 0, fromZ: kp ? kp.z : 0, dir: line, force: 6 + rand() * 3, t: 9999, fall: fall });
       else {
         const yw = b.group ? b.group.rotation.y : 0;
         CBZ.body.knockdown(b, { dir: { x: -Math.sin(yw), z: -Math.cos(yw) }, force: 1, t: 9999 });
@@ -905,7 +909,7 @@
     if (kRec === "player") {
       emit("kill", { victim: b.name, weapon: label, melee: melee, headshot: !!headshot });
       advancePlayer();
-    } else if (kRec) advanceBot(kRec);
+    } else if (kRec) { gg.ai.scored(kRec, b); advanceBot(kRec); }
   }
 
   // ---- deaths (player) -------------------------------------------------------------
@@ -915,6 +919,7 @@
     if (CBZ.player.dead) return;
     CBZ.player.dead = true;
     CBZ.player.hp = 0;
+    fell("player", byBot || null);
     gg.playerDeaths++;
     gg.respawnT = Math.max(1, +CBZ.CONFIG.GUNGAME_RESPAWN_SEC || 3);
     const melee = cause === "melee" || cause === "fists";
@@ -946,12 +951,19 @@
       gg.playerRung--; gg.playerRungKills = 0;
       emit("demote", { rung: gg.playerRung, by: byBot.name });
     }
-    if (byBot && byBot._ggBot) advanceBot(byBot);
+    if (byBot && byBot._ggBot) { gg.ai.scored(byBot, PLAYER_TGT); advanceBot(byBot); }
   }
   function respawnPlayer() {
     const p = spawnPoint("player");
-    const gy = mapFloor(p.x, p.z);
-    CBZ.player.pos.set(p.x, gy, p.z);
+    reviveAt(p.x, p.z, p.face);
+    gg.spawnProtectT = 2.0;
+    gg.killer = null;
+    grantPlayerRung();
+    if (CBZ.fpsReady) CBZ.fpsReady();
+    emit("respawn", {});
+  }
+  function reviveAt(x, z, face) {
+    CBZ.player.pos.set(x, mapFloor(x, z), z);
     CBZ.player.vy = 0; CBZ.player.grounded = true;
     CBZ.player.hp = 100; CBZ.player.dead = false; CBZ.player.ko = 0; CBZ.player.stun = 0;
     CBZ.player._death = null;
@@ -959,18 +971,11 @@
     if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
     CBZ.player.stamina = (CBZ.SURV && CBZ.SURV.staminaMax) || 100;
     CBZ.playerChar.group.position.copy(CBZ.player.pos);
-    // face the middle of the zone, not a wall
-    const Z = curMap().zone, bb = zoneBox(Z);
-    const mx = bb ? (bb.minX + bb.maxX) / 2 : 0, mz = bb ? (bb.minZ + bb.maxZ) / 2 : 0;
-    const face = Math.atan2(mx - p.x, mz - p.z);
     CBZ.playerChar.group.rotation.set(0, face, 0);
     CBZ.playerChar.group.scale.y = 1;
-    if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.1; }
-    if (CBZ.fps) CBZ.fps.fp = 0;
-    gg.spawnProtectT = 2.0;
-    gg.killer = null;
-    grantPlayerRung();
-    emit("respawn", {});
+    if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.04; }
+    if (CBZ.fps) CBZ.fps.fp = -0.04;
+    _ppx = x; _ppz = z; playerSpeed = 0;          // (put there, not run there: the bots aim by your speed)
   }
 
   // ---- rung advancement -------------------------------------------------------------
@@ -992,8 +997,11 @@
     gg.playerRung++;
     gg.playerRungKills = 0;
     CBZ.player.hp = 100;
+    // the old gun goes, out of the hand and onto the floor; the next one comes
+    // up and is made ready (fpsmode.js). Nothing says so: you see it
+    if (CBZ.fpsTossGun) CBZ.fpsTossGun();
     grantPlayerRung();
-    if (CBZ.sfx) CBZ.sfx("key");
+    if (CBZ.fpsReady) CBZ.fpsReady();
     const r = rungAt(gg.playerRung);
     emit("promote", { rung: gg.playerRung, weaponId: r.id, label: rungLabel(r) });
     if (r.melee) emit("final", { name: "You", you: true });
@@ -1006,11 +1014,11 @@
     if (b.rung >= ladder().length - 1) { matchWon(b); return; }
     b.rung++;
     b.rungKills = 0;
-    b.hp = 100;
-    armBot(b);
+    b.hp = 100; b._hpSeen = 100;
+    gg.ai.arm(b, true);
     if (rungAt(b.rung).melee) {
       emit("final", { name: b.name, you: false });
-      if (CBZ.sfx) CBZ.sfx("alarm");
+      if (!CBZ.ggMatch && CBZ.sfx) CBZ.sfx("alarm");
     }
   }
 
@@ -1019,10 +1027,33 @@
     if (!gg.match || gg.match.over) return;
     gg.match.over = true;
     gg.winner = who === "player" ? "You" : who.name;
-    emit("matchend", { win: who === "player", winner: gg.winner });
-    if (who === "player") { if (CBZ.winGame) CBZ.winGame("gungame"); }
-    else if (CBZ.loseGame) CBZ.loseGame("outgunned");
+    emit("matchend", { win: who === "player", winner: gg.winner, who: who });
+    if (!CBZ.ggMatch) gg.finish(who === "player");       // (it shows the winner first: modes/gungame_match.js)
   }
+  gg.finish = function (win) {
+    if (win) { if (CBZ.winGame) CBZ.winGame("gungame"); }
+    else if (CBZ.loseGame) CBZ.loseGame("outgunned");
+  };
+  /* THE END PUTS PEOPLE SOMEWHERE (modes/gungame_match.js): on his feet, whole,
+     there, facing that way. */
+  gg.standBot = function (b, x, y, z, yaw) {
+    if (b.dead || floored(b)) freshBody(b);
+    b.dead = false; b.hp = 100; b._hpSeen = 100; b.ko = 0; b.speed = 0; b.foe = null; b.foeSeen = false;
+    if (CBZ.vitals) CBZ.vitals.reset(b);
+    b.pos.set(x, y, z); b.group.rotation.set(0, yaw, 0); b.group.visible = true;
+    if (!b.group.parent) (curMap().root() || CBZ.scene).add(b.group);
+    MV.reset(MV.motor(b), b.pos);
+    if (b._phys) { b._phys.down = 0; b._phys.air = false; b._phys.kx = b._phys.kz = 0; b._phys.heldBy = null; }
+    b.armed = false; b.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(b);
+  };
+  gg.standPlayer = function () { if (CBZ.player.dead) reviveAt(CBZ.player.pos.x, CBZ.player.pos.z, CBZ.playerChar.group.rotation.y); if (CBZ.resetWeaponInventory) CBZ.resetWeaponInventory(); };
+  // the floor here if a man can stand here, else null; the nearest cell with r clear metres round it
+  gg.floorIf = function (x, z) { const N = gg.nav, k = N ? cellOf(N, x, z) : -1; return k >= 0 && N.walk[k] ? mapFloor(x, z) : null; };
+  gg.roomNear = function (x, z, r) {
+    const N = gg.nav; let best = null, bd = 1e9;
+    if (N) for (const k of N.open) { if (!N.walk[k] || N.clear[k] < r) continue; const cx = cellX(N, k), cz = cellZ(N, k), d = (cx - x) * (cx - x) + (cz - z) * (cz - z); if (d < bd) { bd = d; best = { x: cx, z: cz, y: N.floor[k] }; } }
+    return best || { x, z, y: mapFloor(x, z) };
+  };
 
   function standings() {
     const rows = [{ name: "You", you: true, rung: gg.playerRung, kills: gg.playerKills }];
@@ -1063,6 +1094,7 @@
       setText("slDis", gg.playerKills); setLabelAfter("slDis", "Kills");
     }
     if (CBZ.gungameResultCard) { try { CBZ.gungameResultCard(win); } catch (e) { console.error("[gungame result]", e); } }
+    if (CBZ.ggMatch) CBZ.ggMatch.vote(document.getElementById(win ? "survwin" : "survlose"), win);
   };
 
   // ---- damage funnel ---------------------------------------------------------------
@@ -1096,16 +1128,33 @@
       if (actor.dead) return;
       actor.hp -= dmg;
       actor._hpSeen = actor.hp;
-      if (imp.by) { actor.hurtBy = imp.by; actor.hurtT = 0; }
-      if (actor.hp <= 0) botDeath(actor, imp.by, imp.cause, imp.head);
+      gg.ai.hit(actor, imp.by, dmg);
+      if (actor.hp <= 0) botDeath(actor, imp.by, imp.cause, imp.head, imp.round ? imp : null);
       // a round that did not finish him lands on his rig (CBZ.verbs.shot);
       // a fist's reaction is the strike's own
       else if (imp.cause !== "melee" && imp.by && imp.by.pos && CBZ.verbs && CBZ.verbs.shot) {
-        CBZ.verbs.shot(actor, { fromX: imp.by.pos.x, fromZ: imp.by.pos.z, head: !!imp.head, cal: imp.cal || 1 });
+        CBZ.verbs.shot(actor, { fromX: imp.by.pos.x, fromZ: imp.by.pos.z, head: !!imp.head, cal: imp.cal || 1, point: imp.point, dir: imp.dir, wkey: imp.wkey, dist: imp.dist });
       }
     }
   }
   gg.hurt = hurt;
+  /* A BLAST IN THE ARENA (a drum, a gas bottle): everybody in the open within R
+     is hurt by how near he stood; whoever set it off gets the kill. A wall or a
+     floor between keeps a man whole. by: "player", a bot, or null. */
+  gg.blast = function (x, y, z, R, dmg, by) {
+    const byT = by === "player" ? PLAYER_TGT : by;
+    const one = function (a) {
+      if (a.dead) return;
+      const dx = a.pos.x - x, dy = (a.pos.y || 0) + 1 - y, dz = a.pos.z - z, d = Math.hypot(dx, dy, dz); if (d >= R) return;
+      if (d > 1.2 && segBlocked(x, y + 0.35, z, a.pos.x, (a.pos.y || 0) + 1.2, a.pos.z)) return;
+      const f = 1 - d / R, hit = dmg * f * Math.sqrt(f);
+      if (hit > 4) hurt(a, hit, { by: byT === a ? null : byT || null, cause: "explosion", cal: 2, fromX: x, fromZ: z });
+      if (!a.dead && !a.isPlayer && hit > 40 && CBZ.body && CBZ.body.knockdown) CBZ.body.knockdown(a, { fromX: x, fromZ: z, force: 5, t: 1.1 });
+    };
+    one(PLAYER_TGT);
+    for (const b of gg.bots) one(b);
+    gg.ai.noise(null, x, z, 80, "gunshot");
+  };
 
   // ---- CBZ.aiKill wrap ---------------------------------------------------------------
   // fpsmode's gunHit and combat.js's melee finish a non-city kill through
@@ -1119,7 +1168,7 @@
         // bot had left unless it found the head
         const w = CBZ.weaponById && CBZ.weaponById(rungAt(gg.playerRung).id);
         const head = !!(w && victim._hpSeen > (w.damage || 30) * 1.05);
-        botDeath(victim, killer, opts && opts.melee ? "melee" : (opts && opts.cause), head);
+        botDeath(victim, killer, opts && opts.melee ? "melee" : (opts && opts.cause), head, opts && opts.shot);
       } else if (!victim.dead) { victim.dead = true; victim.hp = 0; victim.ko = 0; }
       return;
     }
@@ -1320,421 +1369,34 @@
   // ---- NOISE: gunfire is heard (through CBZ.brain.perception.noise) --------------------
   // Every registered bot inside the radius hears it; through a wall the
   // radius halves (the map's colliders are the brain's occlusion this match).
-  // The brain keeps the nearest/newest sound in memory.heard. A bot already in
-  // a fight it can see simply doesn't act on it (decide() reads heard only
-  // when nobody is in sight), which is what the old "busy" skip did.
-  function noise(src, x, z, radius) {
-    BR.perception.noise(x, z, radius, "gunshot", src);
-  }
+  // The brain keeps the nearest/newest sound in memory.heard; what a bot makes
+  // of it (a place, give or take) is gungame_bots.js ears().
   let lastRounds = -1;
   function playerShotWatch() {
     const f = CBZ.fps; if (!f || !f.rounds) return;
     const n = f.rounds[f.weapon] | 0;
     if (lastRounds >= 0 && n < lastRounds && !CBZ.player.dead) {
       gg.spawnProtectT = 0;                          // firing ends your spawn shield
-      noise(PLAYER_TGT, CBZ.player.pos.x, CBZ.player.pos.z, 48);
+      gg.ai.noise(PLAYER_TGT, CBZ.player.pos.x, CBZ.player.pos.z, 66, "gunshot");
     }
     lastRounds = n;
   }
 
-  // ---- BOT BRAIN ----------------------------------------------------------------------
-  function enemiesOf(b, out) {
-    out.length = 0;
-    if (!CBZ.player.dead) out.push(PLAYER_TGT);
-    for (const o of gg.bots) if (o !== b && !o.dead) out.push(o);
-    return out;
-  }
-  const _cands = [];
-  function leaderRung() {
-    let r = gg.playerRung;
-    for (const o of gg.bots) if (o.rung > r) r = o.rung;
-    return r;
-  }
-  /* WHO IS THIS BOT FIGHTING? The senses are CBZ.brain's: the gg_bot archetype
-     is this file's old numbers (70 m, the ~200 degree cone cos > -0.2, a 5 m
-     touch radius), and a candidate now has to be SPOTTED — the brain's
-     awareness meter, which fills fast close and centre-of-cone, slower at the
-     edge of vision and on a crouched or still target, and holds 1.4 s after
-     sight breaks. Before, anybody inside the cone with a clear line was seen
-     on the frame he stepped into it, at 70 m, crouched or not. Three things
-     skip the meter, because they are not a question of noticing: a man inside
-     5 m, the man who just shot you, and the man you were already fighting.
-     A candidate that is half-noticed becomes the bot's GLANCE: with nobody to
-     fight it turns and checks where it caught the movement.
-     Scoring (distance, who shot me, the leader is hunted, stickiness) and the
-     aim model below are unchanged. */
-  const GG_FOV = 1.77, GG_RANGE = 70;
-  const _spot = { range: GG_RANGE, fovHalf: GG_FOV, eyeY: 1.5, targetY: 1.25 };
-  function perceive(b) {
-    const t = BR.now();
-    const dt = b.percT < 0 ? 0 : Math.min(0.6, Math.max(0, t - b.percT));
-    b.percT = t;
-    const top = leaderRung();
-    let best = null, bestS = Infinity, glance = null, glanceA = 0.25;
-    enemiesOf(b, _cands);
-    for (let i = 0; i < _cands.length; i++) {
-      const e = _cands[i];
-      if (!e.isPlayer && e.spawnT > 0) continue;
-      if (e.isPlayer && gg.spawnProtectT > 0) continue;
-      const dx = e.pos.x - b.pos.x, dz = e.pos.z - b.pos.z, d = Math.hypot(dx, dz);
-      if (d > GG_RANGE) continue;
-      const known = e === b.hurtBy || e === b.foe;
-      _spot.fovHalf = known ? Math.PI : GG_FOV;                 // you turn to the man shooting you
-      _spot.eyeY = eyeY(b) - (b.pos.y || 0);
-      _spot.targetY = chestY(e) - (e.pos.y || 0);
-      const aw = BR.perception.awareness(b, e, dt, _spot);
-      const rec = BR.memory.lastSeen(b, e);
-      if (!rec || !rec.visible) continue;                       // no line this think
-      const primed = d < 5 || (e === b.hurtBy && b.hurtT < 4) || (e === b.foe && b.lostT < 1.5);
-      if (aw < 1 && !primed) {
-        if (aw > glanceA) { glanceA = aw; glance = e; }         // something moved over there
-        continue;
-      }
-      let s = d;
-      if (e === b.foe) s -= 10;
-      if (e.isPlayer) s -= 5;                          // the human is the one everybody noticed
-      if (e === b.hurtBy && b.hurtT < 4) s -= 18;
-      const er = e.isPlayer ? gg.playerRung : e.rung;
-      if (er >= top && top > 0) s -= 12 + er * 1.5;    // everybody hunts the leader
-      if (e.isPlayer && top - gg.playerRung >= 3) s += 12;   // a trailing player gets breathing room
-      if (s < bestS) { bestS = s; best = e; }
-    }
-    b.glance = best ? null : glance;
-    if (best) {
-      if (best !== b.foe || !b.foeSeen) {
-        // reaction time: shorter if we were already looking for them
-        const primed = (best === b.foe && b.lostT < 1.5) || (best === b.hurtBy && b.hurtT < 1.5);
-        b.react = primed ? 0.12 + rand() * 0.1 : (0.55 - b.skill * 0.35) + rand() * 0.25;
-        if (best !== b.foe) b.track = 0;
-      }
-      b.foe = best; b.foeSeen = true; b.lostT = 0;
-      BR.memory.see(b, best);                          // where the fight is
-    } else if (b.foe) {
-      b.foeSeen = false;
-    }
-  }
-
-  /* DECISIONS GO THROUGH CBZ.brain.act, EXECUTION THROUGH CBZ.moves. The
-     "gungame" executor only writes the goal (b.goal + b.moveKind); the frame
-     loop below plans the path on this map's walk grid (steer / ggTraverse)
-     and CBZ.moves.step walks it. prefer: true so a future generic
-     CBZ.moves.moveTo (which knows nothing of this nav grid) never bypasses it. */
-  function gait(b, kind) {
-    const r = rungAt(b.rung);
-    return kind === "strafe" ? 2.3 : kind === "back" ? 2.6 : b.mode === "retreat" ? 4.6
-      : (r.melee && b.foeSeen) ? 5.4 : b.foeSeen ? 3.6 : 4.2;
-  }
-  BR.act.use("gungame", {
-    prefer: true,
-    moveTo: function (a, x, z, o) {
-      const G = a.goal || (a.goal = { x: 0, z: 0 });
-      G.x = x; G.z = z;
-      a.moveKind = (o && o.kind) || "run";
-      return true;
-    },
-    stop: function (a) { a.goal = null; a.moveKind = "hold"; return true; },
-    // one frame's bounded turn through the motor (called per frame while it matters)
-    face: function (a, x, z) {
-      a.group.rotation.y = MV.faceAt(MV.motor(a), a.group.rotation.y, a.pos, x, z, 1 / 60);
-      return true;
-    },
-  });
-  const _go = { speed: 0, kind: "run", arrive: 0.6, face: false };
-  function go(b, x, z, kind) {
-    _go.kind = kind; _go.speed = gait(b, kind);
-    BR.act.moveTo(b, x, z, _go);
-  }
-
-  // where should this bot be going right now? (through go() / act.stop) + b.mode
-  function decide(b) {
-    const r = rungAt(b.rung), P = playOf(r);
-    const foe = b.foe && !b.foe.dead ? b.foe : null;
-    if (foe && b.foeSeen) {
-      const dx = foe.pos.x - b.pos.x, dz = foe.pos.z - b.pos.z, d = Math.hypot(dx, dz) || 1;
-      const ux = dx / d, uz = dz / d;
-      // hurt and holding a gun: break line of sight
-      if (b.hp < 38 && !r.melee && b.mode !== "retreat" && rand() < 0.7) {
-        const hide = findCover(b, foe);
-        if (hide) { b.mode = "retreat"; b.coverAt = hide; b.path = null; go(b, hide.x, hide.z, "run"); return; }
-      }
-      if (b.mode === "retreat" && b.coverAt && Math.hypot(b.coverAt.x - b.pos.x, b.coverAt.z - b.pos.z) > 1.2 && (b.hp < 60 || (r.melee && foeHasGun(foe)))) return;   // fists hold the cover they ran for
-      b.mode = "engage"; if (!(r.melee && foeHasGun(foe))) b.coverAt = null;
-      const lo = P.band[0], hi = P.band[1];
-      let gx, gz, kind;
-      if (d > hi) { gx = foe.pos.x - ux * (hi * 0.8); gz = foe.pos.z - uz * (hi * 0.8); kind = "close"; }
-      else if (d < lo && !r.melee) { gx = b.pos.x - ux * (lo - d + 2); gz = b.pos.z - uz * (lo - d + 2); kind = "back"; }
-      else if (P.still && b.track > 0.4) { BR.act.stop(b); return; }
-      else if (r.melee && foeHasGun(foe)) {
-        /* FISTS AGAINST A GUN (CBZ.brain.threat's knife window): he goes flat
-           out only when he is already inside RUSH_R and the gun is being
-           reloaded or pointed away; with its back turned he closes quietly;
-           with the muzzle on him he breaks the line and waits. It used to be
-           a straight sprint at a levelled gun from anywhere on the map. */
-        _gth.x = foe.pos.x; _gth.z = foe.pos.z; _gth.distance = d;
-        _gth.reloading = foeReloading(foe); _gth.yaw = foeYaw(foe); _gth.facingAway = null;
-        const gap = _gth.reloading || BR.threat.facingAway(b, _gth);
-        if (gap) b.coverAt = null;
-        if (gap && d <= BR.threat.RUSH_R) { gx = foe.pos.x; gz = foe.pos.z; kind = "close"; }
-        else if (gap) { gx = foe.pos.x; gz = foe.pos.z; kind = "strafe"; }          // closing on his back, not running
-        else {
-          // already in the cover he ran for: hold it and wait for the gap
-          if (b.coverAt && Math.hypot(b.coverAt.x - b.pos.x, b.coverAt.z - b.pos.z) <= 1.2) { b.mode = "retreat"; BR.act.stop(b); return; }
-          const hide = findCover(b, foe);
-          if (hide) { b.mode = "retreat"; b.coverAt = hide; b.path = null; go(b, hide.x, hide.z, "run"); return; }
-          gx = b.pos.x - ux * 4; gz = b.pos.z - uz * 4; kind = "back";
-        }
-      }
-      else if (r.melee) { gx = foe.pos.x; gz = foe.pos.z; kind = "close"; }
-      else {
-        // strafe across the line, swapping sides on a human rhythm
-        gx = b.pos.x - uz * b.strafe * 3.5; gz = b.pos.z + ux * b.strafe * 3.5; kind = "strafe";
-        if (gg.nav && !navLine(gg.nav, b.pos.x, b.pos.z, gx, gz)) {
-          b.strafe = -b.strafe;
-          gx = b.pos.x - uz * b.strafe * 3.5; gz = b.pos.z + ux * b.strafe * 3.5;
-        }
-      }
-      go(b, gx, gz, kind);
-      return;
-    }
-    // no one in sight: go where the fight was (memory.lastSeen), then check the
-    // movement it half-caught (the glance), then where the shooting is
-    // (memory.heard), then hunt the nearest enemy (bots know roughly where
-    // people are, like a radar ping every few seconds, otherwise a big map
-    // goes quiet). A goal the grid could not path to is given up (giveUpT).
-    b.mode = "hunt";
-    const t = BR.now();
-    const ls = foe ? BR.memory.lastSeen(b, foe) : null;
-    if (ls && t - ls.t < 6 && ls.t > b.giveUpT) { go(b, ls.x, ls.z, "run"); return; }
-    const gl = b.glance && !b.glance.dead ? BR.memory.lastSeen(b, b.glance) : null;
-    if (gl && t - gl.t < 3 && gl.t > b.giveUpT) {
-      go(b, gl.x, gl.z, "run");
-      return;
-    }
-    const h = BR.memory.heard(b);
-    if (h && t - h.t < 8 && h.t > b.giveUpT) { go(b, h.x, h.z, "run"); return; }
-    if (!b.huntGoal || b.huntT <= 0) {
-      let best = null, bd = Infinity;
-      enemiesOf(b, _cands);
-      for (const e of _cands) {
-        let d = Math.hypot(e.pos.x - b.pos.x, e.pos.z - b.pos.z);
-        const er = e.isPlayer ? gg.playerRung : e.rung;
-        d -= er * 4;                                   // drawn to the leaders
-        if (d < bd) { bd = d; best = e; }
-      }
-      if (best) {
-        const jit = 10;
-        b.huntGoal = { x: best.pos.x + (rand() - 0.5) * jit, z: best.pos.z + (rand() - 0.5) * jit };
-      } else if (gg.nav && gg.nav.open.length) {
-        const k = gg.nav.open[(rand() * gg.nav.open.length) | 0];
-        b.huntGoal = { x: cellX(gg.nav, k), z: cellZ(gg.nav, k) };
-      }
-      b.huntT = 5 + rand() * 4;
-    }
-    if (b.huntGoal) go(b, b.huntGoal.x, b.huntGoal.z, "run");
-  }
-
-  // the foe as a shooter, for the fists rung's window (CBZ.brain.threat)
-  const _gth = { x: 0, z: 0, distance: 0, reloading: false, yaw: null, facingAway: null, source: null };
-  let _aimV = null;
-  function foeHasGun(foe) { return !rungAt(foe.isPlayer ? gg.playerRung : foe.rung).melee; }
-  function foeReloading(foe) { return !!(foe.isPlayer && CBZ.fps && CBZ.fps.reloading > 0); }
-  function foeYaw(foe) {
-    if (foe.isPlayer) {
-      try {
-        if (CBZ.playerAimDir && typeof THREE !== "undefined") {
-          _aimV = _aimV || new THREE.Vector3();
-          CBZ.playerAimDir(_aimV);
-          if (_aimV.x || _aimV.z) return Math.atan2(_aimV.x, _aimV.z);
-        }
-      } catch (e) {}
-    }
-    return foe.group ? foe.group.rotation.y : null;
-  }
-  // a nearby walkable spot the foe cannot see from where it stands
-  function findCover(b, foe) {
-    const N = gg.nav; if (!N) return null;
-    let best = null, bd = Infinity;
-    for (let n = 0; n < 14; n++) {
-      const a = (n / 14) * Math.PI * 2 + rand() * 0.3, rr = 4 + rand() * 7;
-      const x = b.pos.x + Math.cos(a) * rr, z = b.pos.z + Math.sin(a) * rr;
-      const k = cellOf(N, x, z);
-      if (k < 0 || !N.walk[k]) continue;
-      _probe.pos.x = x; _probe.pos.z = z; _probe.pos.y = N.floor[k];
-      if (!segBlocked(foe.pos.x, eyeY(foe), foe.pos.z, x, _probe.pos.y + 1.2, z)) continue;
-      const d = Math.hypot(x - b.pos.x, z - b.pos.z) - Math.hypot(x - foe.pos.x, z - foe.pos.z) * 0.3;
-      if (d < bd) { bd = d; best = { x, z }; }
-    }
-    return best;
-  }
-
-  // steer toward b.goal: straight when the grid says the line is open,
-  // otherwise along an A* path (re-planned when the goal moves or we stall)
-  let pathBudget = 0;
-  const _steer = { x: 0, z: 0 };
-  function steer(b, dt) {
-    const N = gg.nav, goal = b.goal;
-    if (!goal) return null;
-    const gdx = goal.x - b.pos.x, gdz = goal.z - b.pos.z, gd = Math.hypot(gdx, gdz);
-    if (gd < 0.6) { b.path = null; return null; }
-    if (!N || navLine(N, b.pos.x, b.pos.z, goal.x, goal.z)) {
-      b.path = null; _steer.x = goal.x; _steer.z = goal.z; return _steer;
-    }
-    b.repathT -= dt;
-    const moved = b.pathGoal ? Math.hypot(b.pathGoal.x - goal.x, b.pathGoal.z - goal.z) : 1e9;
-    if ((!b.path || moved > 4 || b.repathT <= 0) && pathBudget > 0) {
-      pathBudget--;
-      b.path = findPath(N, b.pos.x, b.pos.z, goal.x, goal.z);
-      b.pathI = 0; b.pathGoal = { x: goal.x, z: goal.z };
-      b.repathT = 1.6 + rand() * 0.8;
-      if (!b.path) { b.huntT = 0; b.giveUpT = BR.now(); }
-    }
-    if (!b.path) return null;
-    // advance through reached waypoints; skip ahead when a later one is directly walkable
-    while (b.pathI < b.path.length - 1) {
-      const wp = b.path[b.pathI];
-      if (Math.hypot(wp.x - b.pos.x, wp.z - b.pos.z) < 0.9) { b.pathI++; continue; }
-      const nx = b.path[b.pathI + 1];
-      if (navLine(N, b.pos.x, b.pos.z, nx.x, nx.z)) { b.pathI++; continue; }
-      break;
-    }
-    const wp = b.path[Math.min(b.pathI, b.path.length - 1)];
-    _steer.x = wp.x; _steer.z = wp.z;
-    return _steer;
-  }
-
-  // ---- bot weapons ------------------------------------------------------------------
-  function botWeapon(b) { const r = rungAt(b.rung); return r.melee ? null : (CBZ.weaponById && CBZ.weaponById(r.id)); }
-  let playerSpeed = 0, _ppx = 0, _ppz = 0;
-  const _mz = new THREE.Vector3();
-  function botFire(b, dt) {
-    const foe = b.foe;
-    b.meleeCD = Math.max(0, b.meleeCD - dt);
-    if (!foe || foe.dead || !b.foeSeen) { b.track = Math.max(0, b.track - dt * 2); return; }
-    if (foe.isPlayer && gg.spawnProtectT > 0) return;
-    b.track += dt;
-    if (b.react > 0) { b.react -= dt; return; }
-    const dx = foe.pos.x - b.pos.x, dz = foe.pos.z - b.pos.z;
-    const dh = Math.hypot(dx, dz);
-    const r = rungAt(b.rung);
-    // MELEE: fists always; a gun-holder bashes when someone is in its face
-    if ((r.melee || (dh < 1.7 && rand() < 0.5)) && dh < 2.0 && Math.abs((foe.pos.y || 0) - (b.pos.y || 0)) < 1.5) {
-      if (b.meleeCD > 0) return;
-      b.meleeCD = r.melee ? 0.62 + rand() * 0.25 : 0.9;
-      // a real swing on his rig (CBZ.verbs.strike): it costs what it costs
-      // only if the fist (or the gun butt) actually reaches the man
-      const V = CBZ.verbs;
-      if (V && V.strike) {
-        const dmg = (r.melee ? 34 + rand() * 10 : 45) * (foe.isPlayer ? 1 : 0.7);
-        V.strike(b, foe.isPlayer && V.playerActor ? V.playerActor() : foe, {
-          kind: r.melee ? (rand() < 0.5 ? "jab" : "hook") : "hook", heavy: !r.melee,
-          onLand: function (res) {
-            if (b.dead || foe.dead) { res.reaction = "none"; return; }
-            if (CBZ.sfx) CBZ.sfx("punch");
-            hurt(foe, dmg * Math.min(1, res.dmgMul + 0.2), { by: b, cause: "melee", zone: res.zone, power: res.power, weapon: r.melee ? "fist" : "blunt", heavy: !r.melee });
-            if (foe.dead || (foe.isPlayer && CBZ.player.dead)) res.reaction = "dead";
-          },
-        });
-      }
-      return;
-    }
-    if (r.melee) return;
-    const w = botWeapon(b);
-    if (!w) return;
-    b.fireCD -= dt;
-    if (b.fireCD > 0) return;
-    const P = playOf(r);
-    if (dh > Math.min((w.range || 80) * 1.1, 110)) { b.fireCD = 0.3; return; }
-    if (!canFire(b, foe)) { b.fireCD = 0.2 + rand() * 0.2; return; }
-    if (CBZ.actorAimAt) CBZ.actorAimAt(b, foe);
-    // cadence: autos rip short bursts and breathe; the rest run their action
-    if (w.auto) {
-      b.burst = (b.burst || 0) + 1;
-      if (b.burst >= 3 + (rand() * 4 | 0)) { b.burst = 0; b.fireCD = 0.45 + rand() * 0.5; }
-      else b.fireCD = Math.max(0.07, (w.interval || 0.1) * 1.15);
-    } else {
-      b.fireCD = (w.interval || 0.5) * 1.1 + 0.12 + rand() * 0.3 + (1 - b.skill) * 0.25;
-    }
-    const from = CBZ.actorMuzzle ? CBZ.actorMuzzle(b, _mz) : { x: b.pos.x, y: (b.pos.y || 0) + 1.4, z: b.pos.z };
-    const ty = chestY(foe) + 0.1;
-    const d3 = Math.hypot(dh, ty - from.y);
-    // THE HIT MODEL
-    let p = 0.25 + b.skill * 0.6;                                  // 0.52 .. 0.79 at point blank, settled
-    p *= 1 / (1 + Math.pow(d3 / P.eff, 2));                        // the gun's effective range
-    p *= 0.45 + 0.55 * Math.min(1, b.track / (1.4 - b.skill * 0.6)); // aim settles while tracking
-    if (b.speed > 0.5) p *= P.still ? 0.4 : 0.8;                   // shooting on the move
-    if (foe.isPlayer) {
-      p *= 1 / (1 + playerSpeed * 0.07);                           // a moving target is harder
-      if (CBZ.player.crouch) p *= 0.82;
-      if (gg.match.t < 20) p *= 0.7;                               // the opening is a warm-up
-      if (CBZ.player.hp < 30) p *= 0.8;                            // one more chance
-      if (leaderRung() - gg.playerRung >= 3) p *= 0.85;           // trailing: a little mercy
-    } else {
-      // bots fighting bots is the backdrop, not the race: they trade slower
-      // than they fight you, so the ladder is decided by the one human in it
-      p *= 0.33 / (1 + (foe.speed || 0) * 0.06);
-    }
-    if (w.pellets > 1 || r.id === "shotgun") p = Math.min(0.95, p * 1.25);
-    const hit = rand() < p;
-    let to;
-    if (hit) to = { x: foe.pos.x + (rand() - 0.5) * 0.3, y: ty, z: foe.pos.z + (rand() - 0.5) * 0.3 };
-    else {
-      // a miss cracks PAST the target, not through it
-      const side = (rand() < 0.5 ? -1 : 1) * (0.5 + rand() * 1.2);
-      const nx = -dz / (dh || 1), nz = dx / (dh || 1);
-      to = { x: foe.pos.x + nx * side + dx / (dh || 1) * 3, y: ty + (rand() - 0.3) * 0.8, z: foe.pos.z + nz * side + dz / (dh || 1) * 3 };
-    }
-    if (CBZ.tracer) CBZ.tracer(from, to, { shooter: b, targetActor: foe.isPlayer ? CBZ.player : foe });
-    else if (CBZ.muzzleFlash) CBZ.muzzleFlash(from, {});
-    if (CBZ.gunVoice) CBZ.gunVoice(b.weapon, Math.hypot(from.x - CBZ.player.pos.x, from.z - CBZ.player.pos.z));
-    else if (CBZ.sfx) CBZ.sfx("report");
-    noise(b, b.pos.x, b.pos.z, 42);
-    if (hit) {
-      const fall = CBZ.weaponFalloffMul ? CBZ.weaponFalloffMul(w, d3) : 1;
-      const head = rand() < 0.06 + b.skill * 0.08;
-      const base = (w.damage || 20) * (foe.isPlayer ? 0.55 : 0.45);
-      let dmg = Math.max(7, base * fall * (head ? 1.9 : 1));
-      if (!foe.isPlayer) dmg = Math.min(dmg, 55);                  // no one-shot trades between bots
-      hurt(foe, dmg, { by: b, cause: (r.name || "gunfire").toLowerCase(), head: head });
-    }
-  }
-
-  // ---- VAULT (systems/physics.js characterTraversal) ---------------------------------
-  function ggTraverse(b, dt, tx, tz, spd) {
-    const T = CBZ.characterTraversal;
-    if (!T || !b.char || !(CBZ.modeHas && CBZ.modeHas("traverse"))) return false;
-    if (b._traversal) {
-      if (b.dead || b.ko > 0) { T.cancel(b, b.char, false, "interrupted"); return false; }
-      const owned = T.step(b, b.char, dt, true);
-      if (!b._traversal) b._ggTravT = 0.36;
-      return owned;
-    }
-    b._ggTravT = (b._ggTravT || 0) - dt;
-    if (b._ggTravT > 0) return false;
-    const vx = tx - b.pos.x, vz = tz - b.pos.z;
-    if (Math.hypot(vx, vz) < 0.9) return false;
-    b._ggTravT = 0.15;
-    const started = T.start(b, b.char, vx, vz, {
-      speed: spd, radius: 0.5,
-      height: (b.char.metric && b.char.metric.height) || 1.7,
-      allowTop: false, cars: false, npc: true, running: true, sprinting: spd > 4,
-    });
-    return !!(started && T.step(b, b.char, dt, true));
-  }
-
   // ---- THE FRAME -----------------------------------------------------------------------
   let lastLeader = null;
+  let playerSpeed = 0, _ppx = 0, _ppz = 0;
   CBZ.onUpdate(23.2, function (dt) {
     if (g.mode !== "gungame" || g.state !== "playing" || !gg.match) return;
-    if (!gg.match.over) gg.match.t += dt;
-    pathBudget = 3;
+    if (!gg.match.over && !(gg.match.hold > 0)) gg.match.t += dt;
     meleeTick(dt);
     if (gg.spawnProtectT > 0) gg.spawnProtectT = Math.max(0, gg.spawnProtectT - dt);
     if (!gg.match.over) regen(dt);
 
-    // the player: speed (for the bots' aim), shots (noise), the zone fence
+    // the player: speed (how plain he is to the bots), shots (noise), the zone fence
     const P = CBZ.player.pos;
     if (dt > 0) playerSpeed = playerSpeed * 0.8 + (Math.hypot(P.x - _ppx, P.z - _ppz) / dt) * 0.2;
     _ppx = P.x; _ppz = P.z;
+    gg.playerSpeed = playerSpeed;
     playerShotWatch();
     if (!CBZ.player.dead && !CBZ.player._death) clampZone(P, 0.5);
 
@@ -1750,87 +1412,7 @@
       if (gg.respawnT <= 0) respawnPlayer();
     }
 
-    const camx = CBZ.camera.position.x, camz = CBZ.camera.position.z;
-    for (let i = 0; i < gg.bots.length; i++) {
-      const b = gg.bots[i];
-      if (b.dead) {
-        if (!gg.match.over) { b.respawnT -= dt; if (b.respawnT <= 0) respawnBot(b); }
-        continue;
-      }
-      // OUT COLD / DOWN / TASED (systems/vitals.js): he lies there, no gun,
-      // no brain, until he comes to or somebody finishes him
-      if (floored(b) || b.ko > 0) {
-        if (b.ko > 0) b.ko = Math.max(0, b.ko - dt);
-        b.speed = 0; b.track = 0;
-        if (!(CBZ.body && CBZ.body.busy(b)) && CBZ.animChar) CBZ.animChar(b.char, 0, dt);
-        continue;
-      }
-      // shot by the player through fpsmode (hp moved without passing hurt())
-      if (b.hp < b._hpSeen - 0.5) { b.hurtBy = PLAYER_TGT; b.hurtT = 0; b.react = Math.min(b.react, 0.15); }
-      b._hpSeen = b.hp;
-      b.hurtT += dt; b.lostT += dt; b.spawnT = Math.max(0, b.spawnT - dt);
-      b.huntT = (b.huntT || 0) - dt;
-      b.strafeT -= dt;
-      if (b.strafeT <= 0) { b.strafe = -b.strafe; b.strafeT = 0.6 + rand() * 1.3; }
-      const m = MV.motor(b);
-      if (gg.match.over) { b.speed = 0; MV.reset(m, b.pos); continue; }
-      // a grab / knockdown owns the body: the motor starts from rest after it
-      if (CBZ.body && CBZ.body.busy(b)) { MV.reset(m, b.pos); continue; }
-
-      const dx = b.pos.x - camx, dz = b.pos.z - camz;
-      const d2cam = dx * dx + dz * dz;
-      const near = d2cam < ANIM_DIST2;
-      b.thinkT -= dt;
-      if (b.thinkT <= 0) {
-        b.thinkT = near ? 0.12 + rand() * 0.06 : 0.3 + rand() * 0.1;
-        perceive(b);
-        decide(b);
-      }
-
-      // locomotion: the brain picked a goal and a pace (the "gungame" act
-      // executor writes b.goal / b.moveKind; gait() prices the pace); CBZ.moves
-      // walks it. In a fight the torso holds the foe and the legs go wherever
-      // the goal is (strafe / back-pedal / close), at a bounded turn rate.
-      const st = steer(b, dt);
-      const fighting = !!(b.foe && b.foeSeen && !b.foe.dead);
-      let spd = 0;
-      if (st) {
-        spd = gait(b, b.moveKind);
-        if (ggTraverse(b, dt, st.x, st.z, spd)) { MV.reset(m, b.pos); continue; }
-      }
-      const O = _mo;
-      // on a knee from a round (the rig's own fall): no legs to walk on and
-      // no turning round on the knee, the motor brakes where he went down
-      const onRig = !!(b.char && b.char.fall && b.char.fall.on);
-      O.speed = onRig ? 0 : spd;
-      O.leg = !!(st && b.goal && (st.x !== b.goal.x || st.z !== b.goal.z));   // a path waypoint: pass through
-      O.face = fighting && !onRig ? Math.atan2(b.foe.pos.x - b.pos.x, b.foe.pos.z - b.pos.z) : null;
-      O.strafe = fighting;
-      O.nbrs = gg.bots; O.nbrN = gg.bots.length;
-      O.lod = MV.lodFor(d2cam, near);
-      // no goal: brake where we stand (the target rides the body, so it slows, never reverses)
-      MV.step(m, b.pos, b.group.rotation.y, st ? st.x : b.pos.x, st ? st.z : b.pos.z, O, dt);
-      b.group.rotation.y = m.yaw;
-      if (CBZ.collide) CBZ.collide(b.pos, 0.5, b.pos.y, b.pos.y + 1.7);
-      clampZone(b.pos, 0.6);
-      b.pos.y = mapFloor(b.pos.x, b.pos.z);
-      b.speed = m.gs;   // MEASURED: the rig, the hit model and foes' aim all read what it really did
-      // stall detection: carrying speed but not getting anywhere -> replan / flip the strafe side
-      if (spd > 0 && m.speed > spd * 0.5) {
-        const moved = Math.hypot(b.pos.x - b.lastX, b.pos.z - b.lastZ);
-        if (moved < spd * dt * 0.25) b.stuckT += dt; else b.stuckT = Math.max(0, b.stuckT - dt * 2);
-        if (b.stuckT > 0.8) { b.stuckT = 0; b.path = null; b.repathT = 0; b.strafe = -b.strafe; b.huntT = 0; }
-      }
-      b.lastX = b.pos.x; b.lastZ = b.pos.z;
-      if (near && CBZ.animChar) CBZ.animChar(b.char, m.gs, dt);
-      // hold the gun on the foe every animated frame (animChar just wrote walk-swing over the
-      // arms). actorAimAt owns the ready pose; the motor owns the yaw, so put it back after.
-      if (fighting && near && b.armed && CBZ.actorAimAt) {
-        CBZ.actorAimAt(b, b.foe, dt);
-        b.group.rotation.y = m.yaw;
-      }
-      botFire(b, dt);
-    }
+    gg.ai.frame(dt);                                 // the nine of them (gungame_bots.js)
 
     // the race: announce leader changes
     let lead = { name: "You", rung: gg.playerRung, kills: gg.playerKills, you: true };
@@ -1849,17 +1431,24 @@
     sepList.length = 0;
     for (let i = 0; i < gg.bots.length; i++) {
       const b = gg.bots[i];
-      if (!b.dead && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
+      // (half way over a wall he is the vault's: put back on the floor here, he never got over)
+      if (!b.dead && !b._traversal && !(CBZ.body && CBZ.body.busy(b))) sepList.push(b);
     }
     if (!CBZ.player.dead) { playerEntry.pos = CBZ.player.pos; playerEntry.r = CBZ.player.radius || 0.55; sepList.push(playerEntry); }
     CBZ.humanContact.resolve(sepList, dt, {
       mode: "gungame",
       clamp(a) {
         if (CBZ.collide) CBZ.collide(a.pos, a.r || 0.5, a.pos.y, a.pos.y + 1.7);
-        if (!a._p) a.pos.y = mapFloor(a.pos.x, a.pos.z);
+        if (!a._p) a.pos.y = mapFloor(a.pos.x, a.pos.z) + (a.hopY || 0);
       },
     });
   });
+
+  // ---- what gungame_bots.js stands on (this map, its walk grid, its walls, the funnel) ----
+  gg.core = {
+    rungAt, mapFloor, clampZone, cellOf, cellX, cellZ, snapCell, navLine, findPath,
+    segBlocked, eyeY, chestY, hurt, floored, respawnBot,
+  };
 
   // ---- the light ------------------------------------------------------------------------
   // One time of day per map, held for the whole match (daynight.js advances
@@ -1907,7 +1496,7 @@
     note.textContent = curMap().label + ". " + ladder().length + " rungs, every kill climbs one. A melee kill drops the victim a rung. Win on bare fists.";
   }
   function setMap(id) {
-    g.gungameMap = MAPS[id] ? id : "jail";
+    g.gungameMap = MAPS[id] ? id : "docks";
     const holder = document.getElementById("gungameMapSelect");
     if (holder) Array.from(holder.children).forEach((c) => c.classList.toggle("active", c.dataset.map === g.gungameMap));
     refreshNote();
@@ -1930,6 +1519,7 @@
     refreshNote();
   }
   buildMapButtons();
+  CBZ.gungameMaps = function () { return Object.keys(MAPS).map((id) => ({ id: id, label: MAPS[id].label })); };
 
   // ---- the mode descriptor ----------------------------------------------------------------
   function startMatch() {
@@ -1945,6 +1535,7 @@
       A.root.visible = map.id === "island";
       if (map.id === "island" && A.reset) { try { A.reset(); } catch (e) { console.error("[gungame arena reset]", e); } }
     }
+    if (CBZ.ggDocks) { CBZ.ggDocks.show(map.id === "docks"); CBZ.ggDocks.reset(); }
     if (map.id === "jail") hidePrisonCast(); else restorePrisonCast();
     clearDrops();
     showZoneFence(map.id === "island");
@@ -1961,40 +1552,38 @@
     if (map.phase != null && CBZ.dayPhase) CBZ.dayPhase(map.phase);
 
     despawnBots();
+    const C = CBZ.ggCover;
+    if (C) C.hide();
     gg.nav = buildNav();
+    // the borrowed maps get something to stand behind (modes/gungame_cover.js)
+    if (C && map.cover && gg.nav) {
+      if (!map.pieces) map.pieces = C.plan(gg.nav, exposure, map.cover);
+      if (map.pieces.length) { C.show(map.pieces, map.root() || CBZ.scene, mapFloor); gg.nav = buildNav(); }
+    }
     // the brain's walls, for this match: the same collider boxes the rounds hit
     // (cleared in gungameExit; see the contract gap noted on ggOcclusion)
     BR.perception.setOcclusion(ggOcclusion);
     gg.spawnPool = gg.nav ? gg.nav.open.map((k) => ({ x: cellX(gg.nav, k), z: cellZ(gg.nav, k) })) : [];
     gg.playerRung = 0; gg.playerRungKills = 0; gg.playerKills = 0; gg.playerDeaths = 0;
-    gg.respawnT = 0; gg.winner = null; gg.killer = null; gg.leader = null; lastLeader = null;
+    gg.respawnT = 0; gg.winner = null; gg.killer = null; gg.leader = null; lastLeader = null; gg.lastFall = null;
     gg.match = { t: 0, over: false };
+    trouble.length = 0;
     gg.matchesPlayed++;
+    // (you first, on a view; then they are kept out of your sight, and not out of
+    // the sight of wherever you stood when the last match ended)
+    const p = spawnPoint("player", true);
+    reviveAt(p.x, p.z, p.face);
     spawnBots(Math.max(1, CBZ.CONFIG.GUNGAME_BOTS | 0));
-
-    const p = spawnPoint("player");
-    const gy = mapFloor(p.x, p.z);
-    CBZ.player.pos.set(p.x, gy, p.z);
-    _ppx = p.x; _ppz = p.z; playerSpeed = 0; lastRounds = -1;
-    CBZ.player.vy = 0; CBZ.player.grounded = true;
-    CBZ.player.hp = 100; CBZ.player.dead = false; CBZ.player.ko = 0; CBZ.player.stun = 0;
-    CBZ.player._death = null;
-    if (CBZ.vitals) CBZ.vitals.reset(CBZ.player);
-    if (CBZ.player._phys) { CBZ.player._phys.air = false; CBZ.player._phys.down = 0; CBZ.player._phys.kx = CBZ.player._phys.kz = 0; }
-    CBZ.player.stamina = (CBZ.SURV && CBZ.SURV.staminaMax) || 100;
+    lastRounds = -1;
     CBZ.player.sprint = false; CBZ.player.crouch = false;
     CBZ.player.captureState = "normal"; CBZ.player.captureT = 0;
     if (CBZ.playerChar.cuffed) CBZ.playerChar.cuffed = false;
     if (CBZ.player._bandMesh) CBZ.player._bandMesh.visible = false;
-    CBZ.playerChar.group.position.copy(CBZ.player.pos);
-    const bb = zoneBox(map.zone);
-    const face = bb ? Math.atan2((bb.minX + bb.maxX) / 2 - p.x, (bb.minZ + bb.maxZ) / 2 - p.z) : rand() * 6.28;
-    CBZ.playerChar.group.rotation.set(0, face, 0);
-    CBZ.playerChar.group.scale.y = 1;
-    if (CBZ.cam) { CBZ.cam.yaw = face + Math.PI; CBZ.cam.pitch = 0.1; }
     if (CBZ.resetZoom) CBZ.resetZoom();
     gg.spawnProtectT = 2.0;
     grantPlayerRung();
+    if (CBZ.fpsApplyView) CBZ.fpsApplyView(true);   // in your own head from the first picture, not flown in to
+    if (CBZ.camHandsSnap) CBZ.camHandsSnap();
     if (CBZ.setObjective) CBZ.setObjective("Gun Game on " + map.label + ". Win on bare fists.");
     swapButtonIsMelee(true);
     playerQuietT = 0;
@@ -2007,10 +1596,13 @@
     despawnBots();
     clearDrops();
     showZoneFence(false);
+    if (CBZ.ggDocks) CBZ.ggDocks.show(false);
+    if (CBZ.ggCover) CBZ.ggCover.hide();
     restorePrisonCast();
     gg.match = null;
     gg.respawnT = 0;
     gg.nav = null;
+    gg.ai.clear();
     BR.perception.setOcclusion(null);                 // back to the brain's default walls
     CBZ.player._death = null;
     if (CBZ.resetWeaponInventory) CBZ.resetWeaponInventory();
@@ -2057,7 +1649,7 @@
     const N = gg.nav;
     return {
       maps: Object.keys(MAPS),
-      map: g.gungameMap || "jail",
+      map: g.gungameMap || "docks",
       rungs: L.length,
       killsPerRung: Math.max(1, CBZ.CONFIG.GUNGAME_KILLS_PER_RUNG | 0),
       bots: gg.bots.length,

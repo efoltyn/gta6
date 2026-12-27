@@ -203,7 +203,11 @@
       if (!rec) { visual.dispose(); return; }
       rec._raceCar = true; rec._raceEntry = e; rec.owned = true; rec.stolen = false;
       rec._raceHelm = helm;
-      view.gauges = () => (CBZ.carDash ? CBZ.carDash.read(rec) : null);        // its tank, its water, its oil, the time
+      // the water, the tank and how far it goes, for the screen in it: the city's own of this very car (city/cardash.js)
+      const read = () => (CBZ.carDash ? CBZ.carDash.read(rec) : null), motor = { water: 90 };
+      Object.defineProperty(view, "motor", { get: () => { const G = read(); motor.water = G ? G.temp : 90; return motor; } });
+      Object.defineProperty(view, "fuel", { get: () => { const T = CBZ.vehicleFuel && CBZ.vehicleFuel(rec); return T ? T.litres : 0; } });
+      view.fuelLaps = () => { const G = read(); return G ? G.range / D.L : 9; };
       const fc = { e, visual, rec, view, paint: F._buildLiv[e.i].base }; faceOf(e.name);
       F.cars.push(fc);
       pose(fc, 0, false);

@@ -1252,6 +1252,8 @@
     heli: function () { return S.heli; },
     jet: function () { return S.jet; },
     boats: function () { return S.boats.map(function (r) { return r.car; }); },
+    // a hull somebody else put in the water (your own boat: world/isles_life.js) floats and is boarded like these
+    addBoat: function (car) { if (!S.boats.some(function (r) { return r.car === car; })) S.boats.push({ car: car, spot: null, out: false }); },
     pad: function () { return S.pad; },
     rebuild: function () { if (S.stats) teardown(); scrapFleet(); S.stats = null; },
     // the island world is going away (world/archipelago.js leaving its mode):

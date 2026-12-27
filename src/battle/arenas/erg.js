@@ -920,7 +920,7 @@ function ergSkin(world) {
   // rim of the dune window, the lip of a crater) the gap used to show the
   // bright bottom of the sky; now it shows more sand.
   if (P.surface === "sand") {
-    const c = new THREE.Color(P.sand);
+    const c = new THREE.Color(P.sand).multiplyScalar(CBZ.npcwar.sky ? CBZ.npcwar.sky.lum : 1);
     const under = new THREE.Mesh(new THREE.PlaneGeometry(80000, 80000),
       new THREE.MeshBasicMaterial({ color: new THREE.Color(c.r * 0.86, c.g * 0.9, c.b * 1.02), fog: true }));
     under.rotation.x = -Math.PI / 2;

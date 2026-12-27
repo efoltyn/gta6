@@ -136,7 +136,7 @@ function droneTick(sdt) {
   for (let i = 0; i < DRONES.tubes.length; i++) { const T = DRONES.tubes[i]; if (!T.v.dead) dronePlaceOn(T.obj, T.v, T.C, T.k); }
 }
 function droneStowed(u, sdt) {
-  const dr = u.dr, D = u.def.drone || {};
+  const dr = u.dr;
   if (!dr.bound) { droneBind(u); if (!dr.bound) return; }
   if (dr.carrier) dronePlaceStowed(u);
   if (over) return;
@@ -732,7 +732,7 @@ function droneLose(u) {
   if (dr.op) droneOpLanded(dr.op, u);
 }
 function droneTimeToGo(u) {
-  const dr = u.dr, t = dr.tgt;
+  const dr = u.dr;
   const p = droneAimPoint(u, _dv2);
   if (!p) return 99;
   return Math.hypot(p.x - u.pos.x, p.y - u.pos.y, p.z - u.pos.z) / Math.max(5, dr.spd || 1);
@@ -785,7 +785,6 @@ function droneSetup(u, out) {
 }
 
 /* ------------------------------------------------------------- THE QUAD */
-const _dP = { x: 0, y: 0, z: 0 };
 function droneQuad(u, sdt) {
   const dr = u.dr, D = u.def.drone || {};
   const enemy = u.team === "red" ? "blue" : "red";
@@ -1008,7 +1007,7 @@ function droneWing(u, sdt) {
 function droneWingFly(u, sdt, tx, ty, tz, spdW, rate, free) {
   const dr = u.dr;
   // the direction it wants, and the most it can turn toward it this step
-  const dx = tx - u.pos.x, dy = ty - u.pos.y, dz = tz - u.pos.z, d = Math.hypot(dx, dy, dz) || 1e-3;
+  const dx = tx - u.pos.x, dy = ty - u.pos.y, dz = tz - u.pos.z;
   const wantH = Math.atan2(dx, dz);
   let wantG = Math.atan2(dy, Math.max(1e-3, Math.hypot(dx, dz)));
   if (!free) wantG = droneClampN(wantG, -0.32, 0.28);        // cruise: no dives, a sane climb

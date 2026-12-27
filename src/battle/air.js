@@ -31,7 +31,7 @@ function densestCellOf(team) {
 function spawnPlanes() {
   ["red", "blue"].forEach(function (team) {
     const opt = team === "red" ? SET.redS : SET.blueS;
-    if (opt === "none") return;
+    if (opt === "none" || opt === "mortar") return;      // (a tube section: mortars.js)
     const count = opt === "bomber2" ? 2 : 1;
     for (let i = 0; i < count; i++) spawnBomber(team, i, opt === "nuke" && i === 0, 0);
   });
