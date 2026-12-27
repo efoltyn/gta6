@@ -221,7 +221,9 @@
                       //   quarry   15 cm fired clay tile, a kitchen's or a fishmonger's
                       //   plank    12 rough-sawn boards of 20 cm, nailed
                       //   deck     ribbed steel roof deck, a rib every 15 cm
-                      tin: 0.6, bead: 0.72, hex: 0.4, quarry: 0.6, plank: 2.4, deck: 0.6 };
+                      tin: 0.6, bead: 0.72, hex: 0.4, quarry: 0.6, plank: 2.4, deck: 0.6,
+                      //   rubber   gym flooring: black crumb with flecks, butt-jointed metre tiles
+                      rubber: 2.0 };
   const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
   const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
@@ -615,6 +617,12 @@
       }
       noise(x, n, 0, 0.06, 2500, 1.2, 132);
     },
+    rubber: function (x, n) {
+      x.fillStyle = "#8a8b8d"; x.fillRect(0, 0, n, n); noise(x, n, 0, 0.3, 9000, 1.6, 171);
+      const r = rnd(172), C = ["#e8eaec", "#7fa6c8", "#c8cacc", "#4a4c50"];
+      for (let i = 0; i < 900; i++) { x.fillStyle = C[i % 4]; x.globalAlpha = 0.35 + r() * 0.5; x.fillRect(r() * n, r() * n, 1 + r() * 1.6, 1 + r() * 1.6); }
+      x.globalAlpha = 1; x.fillStyle = "rgba(0,0,0,0.34)"; for (const q of [0, n / 2]) { x.fillRect(q, 0, 1, n); x.fillRect(0, q, n, 1); }
+    },
     quarry: function (x, n) {                        // 15 cm fired clay, 8 mm joint, no two the same red
       x.fillStyle = "#77716a"; x.fillRect(0, 0, n, n);
       const c = 4, q = n / c, m = q * 0.027, r = rnd(141);
@@ -664,7 +672,7 @@
   const FIT_LIT = { value: 0.12 };
   /* A POLISHED FLOOR gives back the ceiling at a low angle (Schlick), and that is most of what tells waxed vinyl, terrazzo and
      glazed tile from paper. How much, per finish; walls and everything upright get none. */
-  const GLOSS = { checker: 0.55, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08 };
+  const GLOSS = { checker: 0.55, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
      fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one
      beside it is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
@@ -821,7 +829,7 @@
   /* A COLOUR AS IT IS SEEN. The renderer takes a hex for light, not for paint (colour management is off and the screen's curve
      comes last), so a vinyl typed brick red came out salmon and every shop was chalk. The rooms of these programs give the
      colour they mean and it is turned here; the homes were each tuned by eye to the raw one and keep it. */
-  const TRUE_COLOUR = CBZ.fitoutTrueColour = { shop: 1 };
+  const TRUE_COLOUR = CBZ.fitoutTrueColour = { shop: 1, civicroom: 1, civicward: 1, civicupper: 1, bankupper: 1 };
   function seenRGB(hex) { const c = hexRGB(hex); for (let i = 0; i < 3; i++) c[i] = c[i] <= 0.04045 ? c[i] / 12.92 : Math.pow((c[i] + 0.055) / 1.055, 2.4); return c; }
   const FACES = [
     // normal, u axis, v axis  (each face spans ±1 in u,v about centre + n)
@@ -1210,7 +1218,7 @@
         seg(g0, g1, y0 + (g.h || 2.1), y0 + wh);       // lintel / wall over the door
         // a painted door casing, because a hole in plaster reads as damage
         if (!o.noCasing && g1 - g0 > 0.5) {
-          const ch = g.h || 2.1, cc = o.casing == null ? 0xf2efe8 : o.casing;
+          const ch = g.h || 2.1, cc = o.casing != null ? o.casing : B.leafCol != null ? B.leafCol : 0xf2efe8;
           if (axis === "x") {
             // (1 cm into the opening on three sides: ending where the wall ends, the
             // paint and the plaster lay in one plane in every doorway of the city)
@@ -1230,14 +1238,14 @@
         if (g.leaf && g1 - g0 > 0.5) {
           const ch = (g.h || 2.1) - 0.02, lw = g1 - g0 - 0.05, hs = g.leaf.hinge < 0 ? g0 + 0.035 : g1 - 0.035;
           const sd = g.leaf.side < 0 ? -1 : 1, pc = at + sd * (t / 2 + lw / 2 + 0.01);
-          const lc = g.leaf.color == null ? 0xf1eee7 : g.leaf.color, kc = 0xb9b4aa;
+          const lc = g.leaf.color != null ? g.leaf.color : B.leafCol != null ? B.leafCol : 0xf1eee7, kc = 0xb9b4aa, pl = lc === 0xf1eee7 ? 0xe4e0d7 : ((lc >> 16 & 255) * 0.82 << 16) | ((lc >> 8 & 255) * 0.82 << 8) | ((lc & 255) * 0.82 | 0);
           if (axis === "x") {
             box(hs, y0 + 0.01 + ch / 2, pc, 0.04, ch, lw, lc);
-            for (const e of [-1, 1]) box(hs + e * 0.022, y0 + 0.01 + ch * 0.36, pc, 0.004, ch * 0.5, lw - 0.16, 0xe4e0d7);   // lower panel
+            for (const e of [-1, 1]) box(hs + e * 0.022, y0 + 0.01 + ch * 0.36, pc, 0.004, ch * 0.5, lw - 0.16, pl);   // lower panel
             for (const e of [-1, 1]) box(hs + e * 0.03, y0 + 1.0, at + sd * (t / 2 + lw - 0.07), 0.02, 0.03, 0.12, kc);  // lever
           } else {
             box(pc, y0 + 0.01 + ch / 2, hs, lw, ch, 0.04, lc);
-            for (const e of [-1, 1]) box(pc, y0 + 0.01 + ch * 0.36, hs + e * 0.022, lw - 0.16, ch * 0.5, 0.004, 0xe4e0d7);
+            for (const e of [-1, 1]) box(pc, y0 + 0.01 + ch * 0.36, hs + e * 0.022, lw - 0.16, ch * 0.5, 0.004, pl);
             for (const e of [-1, 1]) box(at + sd * (t / 2 + lw - 0.07), y0 + 1.0, hs + e * 0.03, 0.12, 0.03, 0.02, kc);
           }
         }
@@ -1343,9 +1351,9 @@
       }
       return true;
     }
-    // the same finish on a partition's face: r = one of B.runs, side +1/-1
+    // the same finish on a partition's face: r = one of B.runs, side +1/-1 (a skin's thickness past each end: round a corner it meets the other face's)
     lining.run = function (r, side, from, to, o) {
-      finishFace(r.axis, r.at + side * r.t / 2, from, to, side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = true; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
+      finishFace(r.axis, r.at + side * r.t / 2, Math.min(from, to) - 0.017, Math.max(from, to) + 0.017, side, r.gaps.map(function (g) { const q = [g.c - g.w / 2, g.c + g.w / 2, y0 - 1, y0 + (g.h || 2.1)]; q.bare = true; return q; }), Object.assign({}, o, { top: Math.min(r.top, ceil) }));
     };
     // A SKIN: paint a thin finish panel over an existing (eager) wall face,
     // offset `off` into the room. side = +1/-1 (which way the room is).
@@ -1410,7 +1418,7 @@
       } else if (kind === "globe") {                   // the schoolhouse globe: canopy, stem, brass fitter, opal glass
         const dy = o.drop || 0.45, m = o.shade == null ? 0x9a7a44 : o.shade, cy = { shape: "cyl", seg: 12 }, g = function (t) { return { glow: true, shape: "cyl", seg: 12, taper: t, faces: 15 }; };
         box(x, ceil - 0.02, z, 0.12, 0.03, 0.12, m, cy); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, m, { shape: "cyl", seg: 6 }); box(x, ceil - dy - 0.025, z, 0.1, 0.05, 0.1, m, cy);
-        for (const q of [[0.066, 0.032, 0.21, 0xffecc8, 1.5], [0.098, 0.032, 0.262, 0xfff0d2, 1.25], [0.139, 0.05, 0.286, 0xfff4dc, 1.09], [0.189, 0.05, 0.286, 0xfff2d6, 0.92], [0.23, 0.032, 0.262, 0xffeec8, 0.8], [0.262, 0.032, 0.21, 0xffe8ba, 0.6]]) box(x, ceil - dy - q[0], z, q[2], q[1], q[2], q[3], g(q[4]));
+        for (const q of [[0.05, 0.034, 0.14, 0.212, 0xffecc8], [0.084, 0.034, 0.212, 0.262, 0xfff0d2], [0.118, 0.05, 0.262, 0.286, 0xfff4dc], [0.168, 0.05, 0.286, 0.262, 0xfff2d6], [0.218, 0.034, 0.262, 0.205, 0xffeec8], [0.252, 0.03, 0.205, 0.11, 0xffe8ba]]) box(x, ceil - dy - q[0] - q[1] / 2, z, q[2], q[1], q[2], q[4], g(q[3] / q[2]));
       } else if (kind === "cone") {                    // an enamelled reflector on a stem, white inside
         const dy = o.drop || 0.5, sh = o.shade == null ? 0x2b2e33 : o.shade;
         box(x, ceil - 0.015, z, 0.11, 0.03, 0.11, sh, { shape: "cyl", seg: 12 }); box(x, ceil - dy / 2, z, 0.016, dy, 0.016, 0x1d1d1f, { shape: "cyl", seg: 6 });

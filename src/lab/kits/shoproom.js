@@ -11,10 +11,51 @@
      storeys  default 1
      town     1 = declared as a town's shop
 
+     rooms    several at once, 60 m apart along x: kind:SIGN:WxD:town;kind:SIGN...
+
    Cameras: at:x,y,z:lx,ly,lz in the shell's own frame, floor about 0.2; the
    street door is in the middle of the +z wall.
    probe(): the fit-out's draws and triangles, its colliders, and whether a
    1.2 m wide walk from the street door to the counter is clear of them. */
+(function () {
+  function room(root, ox, P) {
+    const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(String(P.size || "16x14"));
+    const w = m ? +m[1] : 16, d = m ? +m[2] : 14, kind = P.shop || "food", name = P.name || "THE SHOP", storeys = +P.storeys || 1, town = String(P.town) === "1";
+    const b = CBZ.cityMakeBuilding(root, ox, 0, w, d, storeys, 0x8a5a48, 1, { retail: true, storefront: true, facade: "shop", district: "commercial", dress: P.style ? { style: P.style } : null });
+    const door = { nx: 0, nz: -1 };
+    let K = { ccx: 0, ccz: -(d / 2 - 2.8), cw: Math.min(w - 2, 4.5), cd: 0.8 };
+    if (CBZ.cityFitCounter) K = CBZ.cityFitCounter(b, 0, K.ccx, K.ccz, K.cw, K.cd);
+    const lot = { cx: ox, cz: 0, w: w, d: d, kind: kind, town: town ? "Lab" : null };
+    lot.building = Object.assign({}, b, { shop: { kind: kind, name: name }, name: name, group: b.group });
+    const civ = CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, kind) : null;
+    if (civ) b._civicRoom = lot.building._civicRoom = civ;
+    if (!civ) b.lbox(K.ccx, 0.6, K.ccz, K.cw, 1.2, K.cd, 0x6b4a2a, { solid: true });
+    if (CBZ.cityFurnishInterior) CBZ.cityFurnishInterior(b, kind, door);
+    if (CBZ.storeGoodsMount && !civ) { b.counterLocal = lot.building.counterLocal = { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }; const s = CBZ.storeGoodsMount(lot); if (s && s.plan) CBZ.storeGoodsBuildNow(s.plan); }
+    CBZ.fitoutDeclare(b, 0, civ ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
+      { kind: kind, name: name, town: town, counter: { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }, door: b.localDoor, flags: { retail: true } });
+    const site = CBZ.fitoutSiteOf(b); if (site) site.lot = lot;
+    const live = CBZ.fitoutBuildNow(b, 0);
+    // the lab has no canopy of its own sky inside: what the painted panes hide is not wanted here
+    if (CBZ.cityInteriorGlowClear) try { CBZ.cityInteriorGlowClear(ox - w, ox + w, 0, 5, -d, d, true, true, null); } catch (e) {}
+    return { live: live, b: b, K: K, civ: civ, name: name };
+  }
+  function probe(R) {
+    const L = R.live, b = R.b, K = R.K;
+    if (!L || !L.group) return { ok: false, summary: R.name + ": no fit-out: " + JSON.stringify(CBZ.fitoutAudit().stats) };
+    let tris = 0, draws = 0; const by = {};
+    L.group.traverse(function (o) {
+      if (!o.isMesh || !o.geometry) return;
+      const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
+      draws++; tris += n; by[(o.material && o.material.name || "?").replace("fitout:", "")] = Math.round(n);
+    });
+    // the walk from the door to the till, which stands 0.7 left of the counter's middle
+    const z0 = b.d / 2 - 0.5, z1 = K.ccz + K.cd / 2 + 0.5, blocked = [], ox = b.ox || 0;
+    if (!R.civ) for (const c of L.cols) if (c.minX - ox < K.ccx - 0.15 && c.maxX - ox > K.ccx - 1.25 && c.minZ < z0 && c.maxZ > z1 && (c.y1 == null || c.y1 > 0.5) && (c.y0 == null || c.y0 < 1.6)) blocked.push([+(c.minX - ox).toFixed(2), +c.minZ.toFixed(2)]);
+    const st = CBZ.fitoutAudit().stats;
+    return { ok: !st.errors && !blocked.length, summary: R.name + " " + b.w + "x" + b.d + " fit " + Math.round(tris) + " tris, " + draws + " draws, " + L.cols.length + " colliders" +
+      (blocked.length ? ", WALK BLOCKED at " + JSON.stringify(blocked.slice(0, 4)) : R.civ ? "" : ", walk clear") + (st.errors ? ", PLAN ERROR " + st.lastError : ""), data: by };
+  }
 CBZ.lab.kit("shoproom", {
   about: "one shop's room fitted out (kind + sign), photographed from inside; probe = draws, triangles, clear walk to the counter",
   uses: [],
@@ -22,53 +63,22 @@ CBZ.lab.kit("shoproom", {
     "src/city/economy.js", "src/city/trades.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/storegoods.js",
     "src/city/interior_programs.js", "src/city/furniture.js", "src/city/propuse.js", "src/city/television.js",
     "src/city/fitout.js", "src/city/fitout_work.js", "src/city/fitout_trades.js", "src/city/fitout_rooms.js", "src/city/shopfloor.js", "src/city/gunstore.js", "src/city/shopplans.js",
-    "src/city/civic_rooms.js"],
+    "src/city/civic_rooms.js", "src/city/civic_upper.js", "src/city/downtown_rooms.js"],
   depth: 1,
   duration: 0.1,
   setup: function (W, P) {
-    const THREE = window.THREE;
-    const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(String(P.size || "16x14"));
-    const w = m ? +m[1] : 16, d = m ? +m[2] : 14, kind = P.shop || "food", name = P.name || "THE SHOP";
-    const root = new THREE.Group(); W.scene.add(root); W._room = root;
+    const root = new window.THREE.Group(); W.scene.add(root); W._room = root;
     CBZ.game = CBZ.game || {}; CBZ.game.mode = "city";
-    const storeys = +P.storeys || 1;
-    const b = CBZ.cityMakeBuilding(root, 0, 0, w, d, storeys, 0x8a5a48, 1, { retail: true, storefront: true, facade: "shop", district: "commercial", dress: P.style ? { style: P.style } : null });
-    W._b = b;
-    const door = { nx: 0, nz: -1 };
-    let K = { ccx: 0, ccz: -(d / 2 - 2.8), cw: Math.min(w - 2, 4.5), cd: 0.8 };
-    if (CBZ.cityFitCounter) K = CBZ.cityFitCounter(b, 0, K.ccx, K.ccz, K.cw, K.cd);
-    const lot = { cx: 0, cz: 0, w: w, d: d, kind: kind, town: P.town === "1" ? "Lab" : null };
-    lot.building = Object.assign({}, b, { shop: { kind: kind, name: name }, name: name, group: b.group });
-    W._lot = lot;
-    const civ = CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, kind) : null;
-    if (civ) b._civicRoom = lot.building._civicRoom = civ;
-    if (!civ) b.lbox(K.ccx, 0.6, K.ccz, K.cw, 1.2, K.cd, 0x6b4a2a, { solid: true });
-    if (CBZ.cityFurnishInterior) CBZ.cityFurnishInterior(b, kind, door);
-    if (CBZ.storeGoodsMount && !civ) { b.counterLocal = lot.building.counterLocal = { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }; const s = CBZ.storeGoodsMount(lot); if (s && s.plan) CBZ.storeGoodsBuildNow(s.plan); }
-    CBZ.fitoutDeclare(b, 0, civ ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
-      { kind: kind, name: name, town: P.town === "1", counter: { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }, door: b.localDoor, flags: { retail: true } });
-    const site = CBZ.fitoutSiteOf(b); if (site) site.lot = lot;
-    W._live = CBZ.fitoutBuildNow(b, 0);
+    // rooms=kind:NAME:WxD[:town];...  each 60 m along x from the last; or the one room of shop, name, size, town
+    const list = P.rooms ? String(P.rooms).split(";").filter(Boolean).map(function (r) { const q = r.split(":"); return { shop: q[0], name: q[1], size: q[2], town: q[3], storeys: q[4] }; })
+      : [{ shop: P.shop, name: P.name, size: P.size, town: P.town, storeys: P.storeys, style: P.style }];
+    W._rooms = list.map(function (r, i) { return room(root, i * 60, r); });
     if (CBZ.cityFlushPools) CBZ.cityFlushPools();
-    // the lab has no canopy of its own sky inside: what the painted panes hide is not wanted here
-    if (CBZ.cityInteriorGlowClear) try { CBZ.cityInteriorGlowClear(-w, w, 0, 5, -d, d, true, true, null); } catch (e) {}
-    W._K = K;
   },
   frame: function (W) { return [W._room]; },
   probe: function (W) {
-    const L = W._live, b = W._b, K = W._K;
-    if (!L || !L.group) return { ok: false, summary: "no fit-out: " + JSON.stringify(CBZ.fitoutAudit().stats) };
-    let tris = 0, draws = 0; const by = {};
-    L.group.traverse(function (o) {
-      if (!o.isMesh || !o.geometry) return;
-      const g = o.geometry, n = (g.index ? g.index.count : g.attributes.position.count) / 3 * (o.isInstancedMesh ? o.count : 1);
-      draws++; tris += n; by[(o.material && o.material.name || "?").replace("fitout:", "")] = Math.round(n);
-    });
-    // the walk from the door to the counter, 1.2 m wide
-    const z0 = b.d / 2 - 0.5, z1 = K.ccz + K.cd / 2 + 0.5, blocked = [];
-    for (const c of L.cols) if (c.minX < K.ccx + 0.6 && c.maxX > K.ccx - 0.6 && c.minZ < z0 && c.maxZ > z1 && (c.y1 == null || c.y1 > 0.5) && (c.y0 == null || c.y0 < 1.6)) blocked.push([+c.minX.toFixed(2), +c.minZ.toFixed(2)]);
-    const st = CBZ.fitoutAudit().stats;
-    return { ok: !st.errors && !blocked.length, summary: b.w + "x" + b.d + " FH " + b.FH + " fit " + Math.round(tris) + " tris, " + draws + " draws, " + L.cols.length + " colliders" +
-      (blocked.length ? ", WALK BLOCKED at " + JSON.stringify(blocked.slice(0, 4)) : ", walk clear") + (st.errors ? ", PLAN ERROR " + st.lastError : ""), data: by };
+    const all = W._rooms.map(probe), bad = all.filter(function (r) { return !r.ok; });
+    return { ok: !bad.length, summary: all.map(function (r) { return r.summary; }).join("\n      "), data: all.length === 1 ? all[0].data : null };
   },
 });
+})();

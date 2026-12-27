@@ -329,6 +329,10 @@
   function finish(P, a0, v0, a1, v1, mat, tint, o) {
     o = o || {};
     P.plane(a0, v0, a1, v1, mat, tint);
+    if (P.kind && !o.noCeil && !o.skip && o.ceil == null && CBZ.fitoutRooms) {                          // (the building's own ceiling and lamps: city/fitout_rooms.js)
+      const F = P.F, xa = F.X(a0, v0), xb = F.X(a1, v1), za = F.Z(a0, v0), zb = F.Z(a1, v1);
+      if (CBZ.fitoutRooms.civicCeiling(P.B, P.kind, { x0: min(xa, xb), x1: max(xa, xb), z0: min(za, zb), z1: max(za, zb) }, o)) return;
+    }
     if (!o.noCeil) P.ceiling(a0, v0, a1, v1, o.ceil);
     const W = Math.abs(a1 - a0), D = Math.abs(v1 - v0), mod = o.mod || 3.0;
     const na = max(1, Math.round(W / mod)), nv = max(1, Math.round(D / mod));
@@ -1583,21 +1587,27 @@
   function build(B) {
     const info = B.info || {}, Q = planOf(B.b, info.kind);
     if (!Q) return;
-    const P = Pl(B, Q.F);
+    const P = Pl(B, Q.F), LK = CBZ.fitoutRooms && CBZ.fitoutRooms.civic(info.kind);
+    if (LK) { P.kind = info.kind; B.leafCol = LK.wall.casing; }
     if (Q.type === "extra") EXTRA[info.kind].build(P, Q, B);
     else if (Q.type === "hospital") hospitalGround(P, Q);
     else if (Q.type === "court") courthouse(P, Q);
     else counterHall(P, Q, info.kind);
+    if (LK) CBZ.fitoutRooms.civicWalls(B, info.kind);
   }
   function buildWard(B) {
     const Q = planOf(B.b, "hospital");
     if (!Q) return;
-    hospitalWard(Pl(B, Q.F), Q);
+    const P = Pl(B, Q.F), LK = CBZ.fitoutRooms && CBZ.fitoutRooms.civic("hospital");
+    if (LK) { P.kind = "hospital"; B.leafCol = LK.wall.casing; }
+    hospitalWard(P, Q); if (LK) CBZ.fitoutRooms.civicWalls(B, "hospital");
   }
   function buildUpper(B) {
     const info = B.info || {}, U = UPPER[info.kind], Q = U ? (planOf(B.b, info.kind) || upperShell(B.b, info.kind)) : null;
     if (!Q || !U) return;
-    U.build(Pl(B, Q.F), Q, B);
+    const P = Pl(B, Q.F), LK = CBZ.fitoutRooms && CBZ.fitoutRooms.civic(info.kind);
+    if (LK) { P.kind = info.kind; B.leafCol = LK.wall.casing; }
+    U.build(P, Q, B); if (LK) CBZ.fitoutRooms.civicWalls(B, info.kind);
   }
   if (CBZ.fitoutPlan) { CBZ.fitoutPlan("civicroom", build); CBZ.fitoutPlan("civicward", buildWard); CBZ.fitoutPlan("civicupper", buildUpper); }
   CBZ.civicRooms = {

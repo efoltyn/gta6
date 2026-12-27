@@ -1398,111 +1398,27 @@
 
   // These groups live with the streamed shop floor, including their seat
   // anchors and solids. Reserve the approach as well as the furniture.
-  function shopGroups(B,F,occ,kind,Ti,Bi) {
-    const y=B.fy, bar=kind==="bar", optics=kind==="eyewear";
-    const take=(u,v,w,d)=>{
-      if(Math.abs(u)+w/2>Ti-.5 || v-d/2<2.6 || v+d/2>Bi-3.6)return false;
-      const r=F.rect(u-w/2,v-d/2,u+w/2,v+d/2);
-      if(!rectFree(B,occ,r,.12))return false;
-      occ.add(r);return true;
+  // THE VELVET CLUB'S LOUNGE GROUPS, up both sides of the floor. The middle is the dancers', the outside three metres the DJ's,
+  // the speakers' and the booths' (city/club.js).
+  function clubGroups(B, F, occ, Ti, Bi) {
+    const y = B.fy, tone = { cloth: 0x772639, wood: 0x43282a }; let posted = 0;
+    const take = function (u, v, w, d) { if (Math.abs(u) + w / 2 > Ti - 0.5 || v - d / 2 < 2.6 || v + d / 2 > Bi - 3.6) return false; const r = F.rect(u - w / 2, v - d / 2, u + w / 2, v + d / 2); if (!rectFree(B, occ, r, 0.12)) return false; occ.add(r); return true; };
+    const put = function (name, u, v, facing, o) { return B.furn(name, F.x(u, v), F.z(u, v), F.yaw(0, facing), o); };
+    const guest = function (piece) {
+      const st = piece && piece.seats && piece.seats[0]; if (!st || !st.rec || !B.person || posted >= 2) return;
+      const when = function () { const h = CBZ.cityHour ? CBZ.cityHour() : 12; return h >= 20 || h < 3; };
+      if (B.person({ x: st.x - B.ox, z: st.z - B.oz, face: st.face, seat: st.rec, job: "patron", when: when, opts: { aggr: 0.08 } })) posted++;
     };
-    const put=(name,u,v,facing,o)=>B.furn(name,F.x(u,v),F.z(u,v),F.yaw(0,facing),o);
-    const tone={cloth:bar?0x772639:optics?0x325865:0x335249,wood:bar?0x43282a:C.walnut};
-    let posted=0;
-    const guest=piece=>{
-      const st=piece?.seats?.[0];
-      if(!st?.rec || !B.person || posted>=(bar?2:1))return;
-      const when=()=>{const h=CBZ.cityHour?.()??12;return bar ? h>=20||h<3 : h>=10&&h<18;};
-      if(B.person({x:st.x-B.ox,z:st.z-B.oz,face:st.face,seat:st.rec,job:"patron",when,opts:{aggr:.08}}))posted++;
-    };
-    if(optics){
-      // A dispensing desk with a stand mirror and a tray of sample frames.
-      // Fit between the through aisle and the stock the shop already sells.
-      for(const side of [-1,1]){
-        const u=side*3.22, v=Bi*.44;
-        if(Ti<5.96||!take(u,v,2.48,3.5))continue;
-        const h=y+.74;
-        put("table",u,v,1,{len:1.74,deep:.72,seats:0,tone:{wood:C.oak}});
-        for(const a of [-1,1]){
-          const chair=put("chair",u,v+a*.9,-a,{tone,frameCol:C.walnut});
-          if(a<0)guest(chair);
-        }
-        F.box(B,u-.57,v,h,.32,.032,.23,C.brass);
-        F.box(B,u-.57,v,h+.032,.046,.19,.045,C.brass);
-        F.box(B,u-.57,v,h+.22,.39,.47,.035,C.charcoal);
-        for(const a of [-1,1])F.box(B,u-.57,v+a*.019,h+.24,.35,.43,.006,C.mirror);
-        F.box(B,u+.23,v,h,.92,.027,.46,C.dark);
-        for(let i=-1;i<=1;i++){
-          const x=u+.23+i*.285;
-          F.box(B,x,v-.075,h+.067,.208,.012,.013,i===1?C.chrome:C.brass);
-          for(const a of [-1,1]){
-            F.box(B,x+a*.055,v-.075,h+.028,.085,.052,.014,[0x282238,0x683c2e,0x194353][i+1]);
-            F.box(B,x+a*.098,v+.011,h+.054,.011,.012,.17,C.steel);
-          }
-        }
-      }
-      return;
-    }
-    // Keep the club's centre clear for dancers and the outside 3 m on
-    // both sides for the DJ, speakers and existing VIP booths. At the
-    // barber the same strips belong to the chairs, basin and product bays.
-    // Smaller shopfronts still fit one row at a time. Wash islands have
-    // no outboard planter, leaving the barber room to stand at the mirrors.
-    const u0=Math.min(Ti-(bar?5:4.8),Math.max(bar?6.2:4.2,Ti*.54));
-    if(u0<(bar?6:3.52))return;
-    const rows=bar?[.23,.5,.755]:[.28,.61];
-    for(const side of [-1,1])for(const ratio of rows){
-      const u=side*u0,v=Math.max(5.25,Bi*ratio);
-      if(!take(u,v,bar?4.7:4.14,4.9))continue;
-      const rug=bar?0x4d2532:0x384540;
-      F.box(B,u,v,y,4.1,.012,4.22,bar?0xc79c67:0xc7b697,{mat:"carpet",faces:4});
-      F.box(B,u,v,y+.012,3.94,.005,4.05,rug,{mat:"carpet",faces:4});
-      const a=ratio<.4?-1:1;
-      if(!bar && side<0){
-        // Backwash island. The basin meets the back of the armchair.
-        // Each pair has a double-sided mirror and dry towels.
-        put("credenza",u,v,1,{len:3.2,h:.75,deep:.86,tone});
-        for(const i of [-1,1]){
-          const x=u+i*.87;
-          put("armchair",x,v-1,-1,{tone:{cloth:0x67232c}});
-          F.box(B,x,v-.28,y+.75,.7,.19,.62,C.white);
-          F.box(B,x,v-.28,y+.94,.57,.01,.48,C.mirror);
-          F.box(B,x,v-.57,y+.94,.32,.06,.09,C.dark);
-          F.box(B,x,v+.04,y+.94,.04,.22,.04,C.chrome);
-          F.box(B,x,v-.04,y+1.16,.04,.04,.19,C.chrome);
-          for(let j=0;j<4;j++)F.box(B,x,v+.67,y+1.04+j*.07,.65,.069,.3,j%2?C.white:C.laminate);
-        }
-        put("credenza",u,v+.66,1,{len:3.16,h:1.04,deep:.45,tone});
-        F.box(B,u,v+.25,y+.75,2.9,1.46,.14,C.walnut);
-        for(const f of [-1,1])F.box(B,u,v+.25+f*.075,y+1.08,2.74,1.02,.012,C.mirror);
-        F.box(B,u,v+.25,y+2.21,3.1,.062,.36,C.glowWarm,{glow:true});
-        const r=F.rect(u-1.45,v+.18,u+1.45,v+.32);
-        B.solid(r.x0,r.x1,r.z0,r.z1,y+.75,y+2.27);
-        continue;
-      }
-      const couch=put("sofa",u,v+a*1.42,-a,{len:2.45,tone});
-      if(!bar || ratio===.5)guest(couch);
-      if(bar&&ratio!==.5)put("sofa",u,v-a*1.42,a,{len:2.45,tone});
-      else for(const s of [-1,1])put("armchair",u+s*.74,v-a*1.42,a,{tone});
-      put("coffee",u,v,1,{len:1.6,deep:.54,tone});
-      plant(B,F.x(u+side*1.72,v),F.z(u+side*1.72,v),.92);
-      if(bar){
-        F.box(B,u+.63,v,y+.4,.114,.238,.114,0x264439);
-        F.box(B,u+.63,v,y+.638,.056,.118,.056,0x244038);
-        F.box(B,u+.63,v,y+.48,.116,.084,.116,C.paper);
-        F.box(B,u-.62,v,y+.4,.098,.16,.098,0xd9aa6b);
-        B.light(F.x(u,v),F.z(u,v),{kind:"pendant",drop:pendantDrop(B,2.3),r:3.3,i:.34,color:0xffb16a,shade:0x4a2027});
-      }else{
-        // Hair magazines and a towel cabinet behind the waiting seats.
-        for(let i=0;i<3;i++)F.box(B,u+.57+i*.02,v,y+.4+i*.022,.28,.022,.21,[C.red,C.paper,C.blue][i]);
-        put("credenza",u,v+a*2.12,a,{len:2.38,h:.94,deep:.4,tone});
-        for(let i=0;i<4;i++)F.box(B,u-.68,v+a*2.12,y+.94+i*.078,.54,.075,.32,i%2?C.white:C.laminate);
-        for(let i=0;i<5;i++){
-          const x=u+.22+i*.15,h=i%2?.18:.25;
-          F.box(B,x,v+a*2.12,y+.94,.11,h,.11,i%2?C.chrome:0x335249);
-          F.box(B,x,v+a*2.12,y+.94+h,.063,.05,.063,C.dark);
-        }
-      }
+    const u0 = Math.min(Ti - 5, Math.max(6.2, Ti * 0.54)); if (u0 < 6) return;
+    for (const side of [-1, 1]) for (const ratio of [0.23, 0.5, 0.755]) {
+      const u = side * u0, v = Math.max(5.25, Bi * ratio), a = ratio < 0.4 ? -1 : 1; if (!take(u, v, 4.7, 4.9)) continue;
+      F.box(B, u, v, y, 4.1, 0.012, 4.22, 0xc79c67, { mat: "carpet", faces: 4 }); F.box(B, u, v, y + 0.012, 3.94, 0.005, 4.05, 0x4d2532, { mat: "carpet", faces: 4 });
+      const couch = put("sofa", u, v + a * 1.42, -a, { len: 2.45, tone: tone }); if (ratio === 0.5) guest(couch);
+      if (ratio !== 0.5) put("sofa", u, v - a * 1.42, a, { len: 2.45, tone: tone }); else for (const s of [-1, 1]) put("armchair", u + s * 0.74, v - a * 1.42, a, { tone: tone });
+      put("coffee", u, v, 1, { len: 1.6, deep: 0.54, tone: tone }); plant(B, F.x(u + side * 1.72, v), F.z(u + side * 1.72, v), 0.92);
+      const q = { shape: "cyl", seg: 10 }; F.box(B, u + 0.63, v, y + 0.4, 0.09, 0.2, 0.09, 0x1f3a2c, q); F.box(B, u + 0.63, v, y + 0.6, 0.035, 0.12, 0.035, 0x1f3a2c, q); F.box(B, u + 0.63, v, y + 0.45, 0.092, 0.08, 0.092, C.paper, q);
+      for (const k of [-0.62, -0.5, 0.42]) { F.box(B, u + k, v + 0.05, y + 0.4, 0.075, 0.1, 0.075, 0xdcecf2, { glass: true, shape: "cyl", seg: 9 }); F.box(B, u + k, v + 0.05, y + 0.402, 0.064, 0.035, 0.064, 0xb87a2a, q); }
+      B.light(F.x(u, v), F.z(u, v), { kind: "pendant", drop: pendantDrop(B, 2.3), r: 3.3, i: 0.34, color: 0xffb16a, shade: 0x4a2027 });
     }
   }
 
@@ -1542,6 +1458,7 @@
     const RM = CBZ.fitoutRooms || null, form = RM ? RM.formOf(B.lot, kind, I.name || b.name) : kind;
     const LK = RM ? RM.look(form, B.h(5, 5, 0x100c)) : null;
     const door = I.door || b.localDoor;
+    if (LK && LK.wall && LK.wall.casing != null) B.leafCol = LK.wall.casing;                     // (its inner doors in its own timber)
     const wt = S.wt;
     if (!door || door.nx == null) {                         // no frame: the finishes only
       const f = FLOOR[kind] || ["vinyl", 0xffffff];
@@ -1606,20 +1523,6 @@
     };
     const hi2 = 2 * halfIn;
     if (kind === "drugs") { eagerAt(hi2 - 4.0, halfTan - 1.7, 0.9, 1.4); eagerAt(hi2 - 6.0, halfTan - 2.4, 0.9, 0.8); }
-    if (kind === "gym") { for (let i = 0; i < 2; i++) for (let s = -1; s <= 1; s += 2) eagerAt(5.4 + i * 3.0, s * (halfTan - 1.8), 0.9, 1.0); eagerAt(hi2 - 3.4, halfTan - 1.6, 0.7, 1.4); }
-    if (kind === "hospital") { for (let i = 0; i < 2; i++) eagerAt(5.6 + i * 3.2, -(halfTan - 1.9), 0.9, 1.3); }
-    if (kind === "barber") {
-      // the row of stations and the basin down the -tangent wall, the waiting row down the other
-      const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
-      for (const dIn of ST) { eagerAt(dIn, -(Ti - 0.25), 0.05, 0.7); eagerAt(dIn, -(Ti - 1.3), 0.6, 0.6); }
-      if (ST.length) { const bIn = ST[ST.length - 1] + 1.8; eagerAt(bIn, -(Ti - 0.3), 0.05, 0.6); eagerAt(bIn, -(Ti - 1.15), 0.5, 0.6); }
-      for (let i = 0; i < 5; i++) eagerAt(2.6 + i * 0.62, Ti - 0.34, 0.2, 0.35);
-    }
-    if (kind === "pharmacy") {
-      // the dispensary behind the counter, the waiting chairs by its end
-      for (const lat of [-2.15, -1.05, 0, 1.05, 2.15]) eagerAt(Bi - 0.2, lat, 0.05, 0.55);
-      for (let i = 0; i < 3; i++) eagerAt(hi2 - 4.5 + i * 0.62, -(Ti - 0.36), 0.2, 0.35);
-    }
     // (hardware/gas/electronics/security/generic eager floor pieces are gone:
     //  their sales floors are storegoods.js's, already in the ledger above)
     // (the diner's four eager booth tables are gone: fitout_trades.js lays
@@ -1681,7 +1584,7 @@
         const drop = pendantDrop(B, 2.25);
         for (let i = -1; i <= 1; i++) {
           const la = cLat + i * Math.min(1.2, hLat * 0.6);
-          B.light(F.x(la, cIn), F.z(la, cIn), { kind: "pendant", drop: drop, r: 3.6, i: 0.55, color: 0xffc98a, shade: 0x6a2a1a });
+          B.light(F.x(la, cIn), F.z(la, cIn), { kind: "pendant", drop: drop, r: 3.6, i: 0.55, color: 0xffc98a, shade: LK && LK.seat ? LK.seat.shade : 0x6a2a1a });
           pend.push(1);
         }
       }
@@ -1758,7 +1661,7 @@
     if (K && TV_KINDS[kind] && !NO_TV[form] && !(planned && kind === "security") && B.tv && B.ceil - y >= 2.7) {
       const side = B.h(6, 2, 0x7b) < 0.5 ? -1 : 1;
       const tw = Math.min(1.0, Math.max(0.7, hLat * 0.6));
-      const over = kind === "food" && Math.abs(cLat + side * (hLat + 0.4)) < Ti - 0.8;       // (the menu hangs over the middle of a food counter: the set goes past its end)
+      const over = (kind === "food" || (kind === "bar" && I.town)) && Math.abs(cLat + side * (hLat + 0.4)) < Ti - 0.8;       // (the menu, or the back bar, is over the middle of the counter: the set goes past its end)
       const la = over ? cLat + side * (hLat + 0.4) : cLat + side * Math.min(hLat * (kind === "bar" || kind === "casino" ? 0.3 : 0.55), Math.max(0, hLat - tw / 2));
       const vd = cIn - hIn + 0.05;
       const tx2 = F.x(la, vd), tz2 = F.z(la, vd);
@@ -1817,8 +1720,8 @@
     // (city/fitout_trades.js: the diner's kitchen line and dining room, the
     //  gym's machines, a town bar's back bar and room)
     const TR = CBZ.fitoutTrades;
-    const ROOM = RM && !planned && RM.room(form);
-    if (TR && (ROOM || kind === "food" || kind === "gym" || townBar)) {
+    const ROOM = RM && !planned && (kind !== "bar" || townBar) && RM.room(form);         // (the bar with no town is the Velvet Club: club.js)
+    if (TR && (ROOM || kind === "food" || kind === "gym")) {
       const KK = K ? { cIn: cIn, cLat: cLat, hIn: hIn, hLat: hLat } : null;
       const ctx = {
         K: KK, Bi: Bi, Ti: Ti, wt: wt, top: cTop + 0.04, drop: pendantDrop(B, 2.0),
@@ -1839,15 +1742,9 @@
       if (ROOM) ROOM(B, F, ctx);
       else if (kind === "food") { if (KK) TR.dinerKitchen(B, F, ctx); TR.dinerRoom(B, F, ctx); }
       if (RM) RM.notices(B, F, ctx, latOf(door.x, door.z), kind);
-      if (kind === "gym") TR.gymFloor(B, F, ctx);
-      if (townBar) TR.barRoom(B, F, ctx);
     }
-    if(!planned && (kind==="barber" || kind==="eyewear" || (kind==="bar"&&!townBar))) shopGroups(B,F,occ,kind,Ti,Bi);
+    if (!planned && kind === "bar" && !townBar) clubGroups(B, F, occ, Ti, Bi);
     // (the bar is the Velvet Club: its back bar and dance floor are club.js's)
-    if (kind === "hardware" && !ROOM) shopPegboard(B, F, S, Ti, wt, inSg);
-    if (kind === "barber") shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn);
-    if (kind === "gym") { shopGymMirror(B, F, Ti, wt, Bi, inSg); shopGymMats(B, F, ept, along, halfIn); }
-    if (kind === "hospital") shopWaiting(B, F, S, Ti, wt, occ);
     if (!planned && SEATED_RETAIL[kind] && !ROOM && !b.gunstore && !b.jewelry) {
       waitingNook(B, F, occ, wt, Ti, B.h(1, 3, 0x79) < 0.5 ? 0x53433b : accent);
     }
@@ -2048,68 +1945,6 @@
     if (!desk) F.box(B, Li + s * 0.9, vFront + 0.04, y, 0.7, 0.9, 0.04, C.carton2);
   }
 
-  function shopPegboard(B, F, S, Ti, wt, inSg) {
-    const d0 = wt + 1.1, d1 = d0 + 2.4;
-    if (inSg(d0, d1)) return;
-    for (let pass = 0; pass < 2; pass++) {
-      const s = pass === 0 ? -1 : 1;
-      const la = s * Ti;
-      // wall frame: u = inDepth, v = off the wall
-      const P = Frame(F.x(la, d0), F.z(la, d0), F.nx, F.nz, -s * F.ax, -s * F.az);
-      if (winHit(B, P, 0, 2.4, B.fy + 0.9, B.fy + 2.3)) continue;
-      if (!B.clear(F.x(la - s * 0.1, (d0 + d1) / 2), F.z(la - s * 0.1, (d0 + d1) / 2), 0.05)) continue;
-      const y = B.fy;
-      P.span(B, 0, 2.4, 0, 0.02, y + 0.9, 1.4, 0xa88258);
-      // the peg hooks, bare: a shelf holds nothing or a real catalog item
-      // (city/storegoods.js stands the hardware store's real stock), and the
-      // painted hammers and blister packs that hung here could not be bought
-      for (let r2 = 0; r2 < 3; r2++) for (let i = 0; i < 5; i++) {
-        const u = 0.3 + i * 0.45, yy = y + 1.05 + r2 * 0.42;
-        P.span(B, u - 0.006, u + 0.006, 0.02, 0.1, yy + 0.24, 0.012, 0x8a9098);
-      }
-      return;
-    }
-  }
-  // a mirror over each station of the row city/buildings.js stands down the
-  // -tangent wall (CBZ.cityBarberStations: the same depths), a lamp over it
-  function shopBarberMirrors(B, F, ept, halfTan, Ti, inSg, halfIn) {
-    const ST = CBZ.cityBarberStations ? CBZ.cityBarberStations(halfIn) : [];
-    const s = -1;
-    for (const dIn of ST) {
-      if (!ept(dIn, s * (halfTan - 1.3), 0.6) || !ept(dIn, s * (halfTan - 2.3), 0.5)) continue;
-      // Retail shelves are across the room on the waiting side.
-      // Only a fixture on this side can cover a station mirror.
-      if (inSg(dIn - 0.6, dIn + 0.6) && (CBZ.storeGoodsRects?.(B.b)||[]).some(r=>
-        r.wall && overlap(r,F.rect(-Ti,dIn-.6,-Ti+.5,dIn+.6)))) continue;
-      const P = Frame(F.x(s * Ti, dIn - 0.55), F.z(s * Ti, dIn - 0.55), F.nx, F.nz, -s * F.ax, -s * F.az);
-      if (winHit(B, P, 0, 1.1, B.fy + 0.95, B.fy + 2.2)) continue;
-      const y = B.fy;
-      P.span(B, 0, 1.1, 0, 0.03, y + 0.98, 1.25, 0x2a2d31);
-      P.span(B, 0.04, 1.06, 0.03, 0.035, y + 1.02, 1.17, C.mirror);
-      P.span(B, 0.2, 0.9, 0.02, 0.1, y + 2.28, 0.07, 0x2a2d31);                         // the lamp over it
-      P.span(B, 0.22, 0.88, 0.1, 0.105, y + 2.29, 0.05, 0xfff3d6);
-    }
-  }
-  function shopGymMirror(B, F, Ti, wt, Bi, inSg) {
-    for (let d0 = wt + 1.4; d0 + 3.0 < Bi - 0.5; d0 += 0.5) {
-      if (inSg(d0, d0 + 3.0)) continue;
-      const s = -1;
-      const P = Frame(F.x(s * Ti, d0), F.z(s * Ti, d0), F.nx, F.nz, -s * F.ax, -s * F.az);
-      if (winHit(B, P, 0, 3.0, B.fy + 0.3, B.fy + 2.2)) continue;
-      if (!B.clear(F.x(s * (Ti - 0.1), d0 + 1.5), F.z(s * (Ti - 0.1), d0 + 1.5), 0.05)) continue;
-      P.span(B, 0, 3.0, 0, 0.02, B.fy + 0.35, 1.85, C.mirror);
-      P.span(B, 0, 3.0, 0, 0.04, B.fy + 0.3, 0.05, C.chrome);
-      return;
-    }
-  }
-  function shopGymMats(B, F, ept, along, halfIn) {
-    void halfIn;
-    for (let i = 0; i < 3; i++) {
-      const p = ept(5.5 + i * 2.6, 0, 0.9);
-      if (!p) continue;
-      box(B, p.x, B.fy, p.z, along ? 1.6 : 1.8, 0.02, along ? 1.8 : 1.6, [0x222931, 0x2a323a][i % 2]);
-    }
-  }
   // the apparatus bay's edge stripes (the eager pair lie under the slab, and
   // their 12 m length ran out through the facade of a shallow house: clip it)
   function shopBayStripes(B, F, ept, along, halfIn, wt) {
@@ -2120,22 +1955,6 @@
     if (v1 - v0 < 1) return;
     for (let i = -1; i <= 1; i += 2) F.span(B, i * 2.1 - 0.08, i * 2.1 + 0.08, v0, v1, B.fy, 0.006, 0xd8c05a);
   }
-  function shopWaiting(B, F, S, Ti, wt, occ) {
-    const s = 1;
-    const la = s * (Ti - 0.33);
-    const yaw = F.yaw(-s, 0);
-    let n = 0;
-    for (let i = 0; i < 3; i++) {
-      const v = wt + 1.7 + i * 0.62;
-      const x = F.x(la, v), z = F.z(la, v);
-      const R = { x0: x - 0.3, x1: x + 0.3, z0: z - 0.3, z1: z + 0.3 };
-      if (!rectFree(B, occ, R, 0.05)) continue;
-      occ.add(R);
-      if (B.furn("chair", x, z, yaw, { tone: "clinic" })) n++;
-    }
-    return n;
-  }
-
   /* ========================================================================
      REGISTRATION
      ======================================================================== */
