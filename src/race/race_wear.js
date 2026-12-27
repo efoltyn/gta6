@@ -158,10 +158,10 @@
 
   // the direction and place of a knock in the car's own frame, kept for the shell
   const KEEP = 24;
-  Real.prototype.dent = function (lx, lz, nx, nz, depth, wall, by) {
+  Real.prototype.dent = function (lx, lz, nx, nz, depth, wall, by, mag) {
     const car = this.car, H = car.hits, k = car.hitSeq % KEEP;
     const h = H[k] || (H[k] = {});
-    h.lx = lx; h.lz = lz; h.nx = nx; h.nz = nz; h.depth = depth; h.wall = wall; h.by = by; h.scrape = false; h.seq = ++car.hitSeq;
+    h.lx = lx; h.lz = lz; h.nx = nx; h.nz = nz; h.depth = depth; h.wall = wall; h.by = by; h.mag = mag || 0; h.scrape = !mag; h.seq = ++car.hitSeq;
   };
   /* rx,rz: contact in the world from the car's centre; n points into this car */
   Real.prototype.hit = function (part, mag, rx, rz, nx, nz, other) {
@@ -169,7 +169,7 @@
     const lx = rx * cy - rz * sy, lz = rx * sy + rz * cy, ln = nx * cy - nz * sy, lm = nx * sy + nz * cy;
     const depth = clamp((mag - 0.9) * (other ? 0.02 : 0.026), 0, 0.42);
     if (depth <= 0.004) return;
-    this.dent(lx, lz, ln, lm, depth, !other, other ? other.id : -1);
+    this.dent(lx, lz, ln, lm, depth, !other, other ? other.id : -1, mag);
     // the sheet metal round a wheel goes onto the tyre
     for (let i = 0; i < 4; i++) {
       if (WHEEL_X[i] * lx < 0 && Math.abs(lx) > 0.3) continue;
@@ -193,7 +193,6 @@
     car._rubT = 0;
     const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw), lx = rx * cy - rz * sy, lz = rx * sy + rz * cy;
     this.dent(lx, lz, nx * cy - nz * sy, nx * sy + nz * cy, 0.004, !other, other ? other.id : -1);
-    car.hits[(car.hitSeq - 1) % KEEP].scrape = true;
     if (!other) this.w.say("wall", car, 0.5, null);
   };
 
@@ -372,7 +371,7 @@
       drop(kind, car, lx, lz, big) {
         if (W.debris.length >= 16) W.debris.shift().gone = true;
         const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw), x = car.pos.x + lx * cy + lz * sy, z = car.pos.z - lx * sy + lz * cy;
-        W.debris.push({ kind, big: !!big, car: car.id, x, z, y: car.pos.y + 0.3, vx: car.vel.x * 0.86 + (W.rand() - 0.5) * 3, vy: 1.4 + W.rand() * 2.6, vz: car.vel.z * 0.86 + (W.rand() - 0.5) * 3,
+        W.debris.push({ kind, big: !!big, from: car.id, car: car.id, x, z, y: car.pos.y + 0.3, vx: car.vel.x * 0.86 + (W.rand() - 0.5) * 3, vy: 1.4 + W.rand() * 2.6, vz: car.vel.z * 0.86 + (W.rand() - 0.5) * 3,
           yaw: car.yaw, tip: 0, wy: (W.rand() - 0.5) * 9, wt: (W.rand() - 0.5) * 11, s: car.s, u: car.u, still: 0, t: 0, half: big ? 0.8 : 0.45, gone: false, own: 0.6 });
         W.say("part", car, big ? 1 : 0.4, null);
       },
