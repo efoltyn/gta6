@@ -2310,6 +2310,7 @@
   function beardFit(rig) {
     const R = rig.faceRest, m = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0]; if (!m || !R || !R.beard || !m.geometry || !m.geometry._shared) return;
     let g = R.near && !R.mid ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, R.near ? 2 : 1); if (rig._hairMid && g._cbzMid) g = g._cbzMid;
+    if (rig._hw && CBZ.headwear) g = CBZ.headwear.beardUnder(rig, g);      // (a chin strap lies in it)
     if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; }
     if (beardNear(R.beard)) m.visible = !!R.near && !R.mid && !rig._hairMid;
   }
@@ -2416,7 +2417,7 @@
     buzz: { far: "buzz pixie" }, short: { far: "short pixie" }, crop: { far: "short pixie" }, fade: { far: "buzz pixie" }, messy: { far: "short pixie" }, slick: { far: "short pixie" }, swept: { far: "short pixie" },
     receding: { far: "short pixie" }, balding: { far: "balding pixie" },
     bob: { long: 1, far: "bob bob" }, pixie: { far: "short pixie" }, long: { long: 2, far: "long long" }, straight: { long: 2, far: "long long" }, waves: { long: 2, far: "long long" },
-    pony: { long: 2, hat: "ponylow", far: "long bun" }, ponylow: { long: 2, far: "long bun" }, bun: { long: 1, hat: "lowbun", far: "long bun" }, lowbun: { long: 1, far: "long bun" }, pigtail: { long: 1, far: "long bun" },
+    pony: { long: 2, hat: "ponylow", far: "long bun" }, ponylow: { long: 2, far: "long bun" }, bun: { long: 1, hat: "tucked", far: "long bun" }, lowbun: { long: 1, hat: "tucked", far: "long bun" }, tucked: { long: 1, under: 1, far: "long bun" }, pigtail: { long: 1, far: "long bun" },
     afro: { long: 1, hat: "curly", far: "afro afro" }, curly: { far: "curly afro" }, curls: { long: 2, far: "long curls" }, locs: { long: 2, far: "long long" }, braids: { long: 2, far: "long long" }, cornrows: { far: "buzz bun" },
   };
   /* WHO WEARS WHAT. GROWS: how hair grows, by heritage, in parts of straight, wavy, curly, coily. WORN: the cuts it is worn in,
@@ -3230,13 +3231,15 @@
     },
     bun: function (Y, far) { const dice = hairDice(89), c = [0, 0.555, -0.235]; pulledBack(Y, far, dice, c); coiledBun(Y, far, dice, c, 0.0210, 0.0145, 0.5); },
     // loose at the nape, strands left out by the face
-    lowbun: function (Y, far) {
-      const dice = hairDice(97), c = [0, 0.235, -0.280]; pulledBack(Y, far, dice, c, 1.35); coiledBun(Y, far, dice, c, 0.0225, 0.0140, 1.5); if (far) return;
+    lowbun: function (Y, far, under) {
+      const dice = hairDice(97), c = [0, 0.235, -0.280]; pulledBack(Y, far, dice, c, 1.35); coiledBun(Y, far, dice, c, 0.0225, 0.0140, 1.5); if (far || under) return;
       for (const [sg, a0, lo, w] of [[1, 1.12, -0.78, 0.013], [1, 1.20, -0.40, 0.008], [-1, 1.15, -0.60, 0.012]]) for (let i = 0; i < 3; i++) {
         const j = dice(-0.022, 0.022), h = hairlineDir(sg * (a0 + 0.06), hairEdge("f", a0 + 0.06) + dice(0.020, 0.040)), e0 = Math.asin(h[1]), l = lo + dice(-0.10, 0.05), at = (t, a) => hairDir(sg * (a0 + a + j), lerpN(e0, l, t));
         sweepLock(Y, [h, at(0.25, -0.030), at(0.60, -0.040), at(1, 0.020)], [0.002, 0.0070, 0.0075, 0.0050 + dice(0, 0.003)], { u: dice(0, 1), v0: dice(0, 0.4), w: w * dice(0.7, 1.1), k: 11, deep: 0.05, deepTip: 0.05, thin: 0.10, thinTip: 0.90, root: 0.15, tip: 0.25, roll: dice(-0.9, 0.9), edge: [0.45, 0.45] });
       }
     },
+    // a bun under a hat: those strands are under it too
+    tucked: function (Y, far) { this.lowbun(Y, far, true); },
     pigtail: function (Y, far) {
       const dice = hairDice(101), pr = partRoot(0, "f", 0.95, 0.045), tie = (sg) => { const d = hairDir(sg * 1.98, 0.30), r = skinR(d) + 0.010; return [d[0] * r, HAIR_CY + d[1] * r, d[2] * r]; };
       const C = cutComb(far, 32, { aPart: 0, reach: 0.95, root: pr.root, line: "f", rise: 0.022, gap: far ? 0 : 0.0002, T: (d) => hairT(0.012, 0.009, 0.010, 0.010, d) });
@@ -12895,8 +12898,9 @@
     },
     regions: humanRegions,
     headAtlas: HEAD_ATLAS,
-    hairStyles: () => Object.keys(HAIR_STYLES),
+    hairStyles: () => Object.keys(HAIR_STYLES).filter((s) => !HAIR_STYLES[s].under),
     hairInfo: (id) => HAIR_STYLES[id] || {},
+    beardFit,
     // HAIR FOLLOW: sync one hair mesh's morph influences to its neck's yaw now
     // (the renderer does it in onBeforeRender; tools call it after posing)
     hairTier: hairTier, hairMid: hairMid, headShade: headShade,
