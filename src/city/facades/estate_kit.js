@@ -294,7 +294,7 @@
     return this.at(f.x + f.tx * a + f.nx * c, f.y, f.z + f.tz * a + f.nz * c, f.tx * cs + f.nx * sn, f.tz * cs + f.nz * sn, -f.tx * sn + f.nx * cs, -f.tz * sn + f.nz * cs, fn);
   };
   SP.world = function (a, b, c) { const f = this.f; return [f.x + f.tx * a + f.nx * c, f.y + b, f.z + f.tz * a + f.nz * c]; };
-  const HEX = new Map();
+  const HEX = new Map(), HAIR = 0.04;
   function rgb(h) { let c = HEX.get(h); if (!c) HEX.set(h, c = [((h >> 16) & 255), ((h >> 8) & 255), (h & 255)]); return c; }
   /* a convex piece, its corners in order as seen from outside (or its normals given: ns, frame directions) */
   SP.poly = function (pts, lay, col, o) {
@@ -304,6 +304,11 @@
     let nx = 0, ny = 0, nz2 = 0;
     for (let i = 0; i < n; i++) { const j = (i + 1) % n, a = i * 3, b = j * 3; nx += (q[a + 1] - q[b + 1]) * (q[a + 2] + q[b + 2]); ny += (q[a + 2] - q[b + 2]) * (q[a] + q[b]); nz2 += (q[a] - q[b]) * (q[a + 1] + q[b + 1]); }
     const l = Math.hypot(nx, ny, nz2); if (l < 1e-9) return this; nx /= l; ny /= l; nz2 /= l;
+    // (a phone: no face narrower than HAIR, which is a board's edge or a glazing bar, and no underside that nobody can stoop to)
+    if (PHONE) {
+      let e = 0, top = -1e9; for (let i = 0; i < n; i++) { const a = i * 3, b = (i + 1) % n * 3; e = Math.max(e, Math.hypot(q[a] - q[b], q[a + 1] - q[b + 1], q[a + 2] - q[b + 2])); top = Math.max(top, q[a + 1]); }
+      if (l / (n === 3 ? 1 : 2) < HAIR * e || ny < -0.95 && this.ground != null && top - this.ground < 1.3) return this;
+    }
     // the sheet's own axes: u level across the face, v up it
     let ux = nz2, uy = 0, uz = -nx, ul = Math.hypot(ux, uz);
     if (ul < 0.02) { ux = 1; uz = 0; } else { ux /= ul; uz /= ul; }
