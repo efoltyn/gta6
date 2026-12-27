@@ -316,7 +316,7 @@
        the glass and behind the frame's face, so a pane reads as SET IN a
        moulded frame and the light picks out a line round it. Four thin boxes
        per light, merged with the trim: geometry, not draw calls. */
-    if (S.bead && bo1 - bo0 > 0.006) {
+    if (S.bead && bo1 - bo0 > 0.006 && !(CBZ.facadeLite && CBZ.facadeLite())) {      // (not on a phone: 22 mm)
       const bw = 0.022;
       for (const c of cols) for (const r of rows) {
         if (c[1] - c[0] < 0.2 || r[1] - r[0] < 0.2) continue;
@@ -327,7 +327,7 @@
       }
     }
     if (S.muntin && bo1 - bo0 > 0.004) {
-      const bw = 0.03;
+      const bw = 0.03, few = !!(CBZ.facadeLite && CBZ.facadeLite());          // (a phone: the meeting rail alone)
       for (let ci = 0; ci < cols.length; ci++) for (const r of rows) {
         const c = cols[ci];
         const cw = c[1] - c[0], rh = r[1] - r[0];
@@ -335,8 +335,8 @@
           // meeting rail + one glazing bar each way per sash
           const my = (r[0] + r[1]) / 2;
           emitBox(E, f, c[0], c[1], my - bw * 0.8, my + bw * 0.8, bo0, bo1 + 0.006, FC);
-          if (cw > 0.7) emitBox(E, f, (c[0] + c[1]) / 2 - bw / 2, (c[0] + c[1]) / 2 + bw / 2, r[0], r[1], bo0, bo1, FC);
-          if (rh > 1.2) for (const fy of [0.25, 0.75]) { const yy = r[0] + rh * fy; emitBox(E, f, c[0], c[1], yy - bw / 2, yy + bw / 2, bo0, bo1, FC); }
+          if (cw > 0.7 && !few) emitBox(E, f, (c[0] + c[1]) / 2 - bw / 2, (c[0] + c[1]) / 2 + bw / 2, r[0], r[1], bo0, bo1, FC);
+          if (rh > 1.2 && !few) for (const fy of [0.25, 0.75]) { const yy = r[0] + rh * fy; emitBox(E, f, c[0], c[1], yy - bw / 2, yy + bw / 2, bo0, bo1, FC); }
         } else if (S.muntin === "sashSide") {
           // the Chicago window: the narrow side lights are double-hung (a
           // meeting rail), the wide centre is one fixed sheet

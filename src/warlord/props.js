@@ -2768,30 +2768,34 @@
     g.add(im);
   }
 
+  // a two wheeled cart, its bed along x and its shafts to -x; k its scale. The axle is under the middle, across the bed.
+  function oxCart(k) {
+    const g = new THREE.Group(), W = M("wood"), D = M("woodDark"), R = 0.7;
+    for (let i = 0; i < 6; i++) box(g, 2.8 + 0.03 * (i % 3), 0.04, 0.215, W, 0, 0.92, -0.5625 + i * 0.225);          // the bed's planks
+    for (const s of [-1, 1]) {
+      box(g, 2.86, 0.13, 0.09, D, 0, 0.835, s * 0.48);
+      for (const y of [1.08, 1.33]) box(g, 2.8, 0.22, 0.035, W, 0, y, s * 0.70);
+      for (const x of [-1.3, -0.45, 0.45, 1.3]) box(g, 0.06, 0.66, 0.05, D, x, 1.14, s * 0.742);
+      box(g, 0.24, 0.10, 0.12, D, 0, 0.73, s * 0.48);                                                                 // the bolster the axle is held under
+      rod(g, 0.05, 0.045, [-1.3, 0.83, s * 0.48], [-2.4, 0.78, s * 0.45], M("post"), 6); rod(g, 0.045, 0.032, [-2.4, 0.78, s * 0.45], [-3.6, 0.92, s * 0.38], M("post"), 6);
+      const w = new THREE.Group(); w.position.set(0, R, s * 0.90); g.add(w);
+      const rim = new THREE.Mesh(new THREE.TorusGeometry(R - 0.05, 0.05, 5, 20), D); rim.castShadow = true; w.add(rim);
+      cyl(w, 0.085, 0.10, 0.26, 9, D, 0, 0, 0, Math.PI / 2);
+      for (let i = 0; i < 10; i++) { const a = (i / 10) * TAU; rod(w, 0.026, 0.02, [Math.cos(a) * 0.07, Math.sin(a) * 0.07, 0], [Math.cos(a) * (R - 0.07), Math.sin(a) * (R - 0.07), 0], W, 4); }
+    }
+    for (const y of [1.08, 1.33]) box(g, 0.035, 0.22, 1.36, W, -1.38, y, 0);
+    rod(g, 0.05, 0.05, [0, R, -0.98], [0, R, 0.98], D, 7);
+    rod(g, 0.028, 0.028, [-2.9, 0.84, -0.43], [-2.9, 0.84, 0.43], M("post"), 5);
+    g.scale.setScalar(k);
+    return g;
+  }
+
   /* A DEAD CARAVAN. The one wreck with a story in it: a toppled cart, the
      bones of the animals still in the traces, spilled crates, and a strip of
      cloth that never got buried. Nothing in the engine ships this. */
   function caravanInto(g, r, opts) {
     // the cart, on its side
-    const cart = new THREE.Group();
-    box(cart, 3.2, 0.24, 1.9, M("woodDark"), 0, 0.6, 0);
-    box(cart, 3.2, 0.7, 0.14, M("wood"), 0, 0.95, 0.9);
-    box(cart, 3.2, 0.7, 0.14, M("wood"), 0, 0.95, -0.9);
-    box(cart, 0.14, 0.7, 1.9, M("wood"), -1.6, 0.95, 0);
-    for (let s = -1; s <= 1; s += 2) {
-      const wheel = new THREE.Mesh(new THREE.TorusGeometry(0.72, 0.09, 4, 10), M("woodDark"));
-      wheel.position.set(0.2, 0.72, s * 1.05);
-      wheel.rotation.y = Math.PI / 2;
-      wheel.castShadow = true;
-      cart.add(wheel);
-      for (let k = 0; k < 6; k++) {
-        box(cart, 1.36, 0.07, 0.07, M("woodDark"), 0.2, 0.72, s * 1.05, 0, 0, k * Math.PI / 6)
-          .rotation.set(0, Math.PI / 2, k * Math.PI / 6);
-      }
-    }
-    // shafts, pointing where the animals were
-    box(cart, 2.6, 0.1, 0.1, M("post"), -2.7, 0.7, 0.4);
-    box(cart, 2.6, 0.1, 0.1, M("post"), -2.7, 0.7, -0.4);
+    const cart = oxCart(1.12);
     cart.rotation.set(r.range(0.9, 1.25), r.range(-0.3, 0.3), 0);
     cart.position.y = 0.35;
     g.add(cart);
@@ -2888,26 +2892,10 @@
     pl.position.set(0, 0, -R * 0.98);
     near.add(pl);
     // the cart your baggage lives in
-    const cart = new THREE.Group();
-    box(cart, 2.8, 0.18, 1.5, M("woodDark"), 0, 0.78, 0);
-    box(cart, 2.8, 0.5, 0.12, M("wood"), 0, 1.05, 0.7);
-    box(cart, 2.8, 0.5, 0.12, M("wood"), 0, 1.05, -0.7);
-    box(cart, 0.12, 0.5, 1.5, M("wood"), -1.4, 1.05, 0);
-    for (let s = -1; s <= 1; s += 2) {
-      const wl = new THREE.Mesh(new THREE.TorusGeometry(0.7, 0.09, 4, 12), M("woodDark"));
-      wl.position.set(0.15, 0.72, s * 0.86); wl.rotation.y = Math.PI / 2; wl.castShadow = true;
-      cart.add(wl);
-      for (let k = 0; k < 5; k++) {
-        const sp = box(cart, 1.34, 0.07, 0.07, M("woodDark"), 0.15, 0.72, s * 0.86);
-        sp.rotation.set(0, Math.PI / 2, k * Math.PI / 5);
-      }
-    }
-    // shafts, so it reads as a CART and not a crate on wheels
-    box(cart, 2.2, 0.09, 0.09, M("post"), -2.5, 0.62, 0.4);
-    box(cart, 2.2, 0.09, 0.09, M("post"), -2.5, 0.62, -0.4);
+    const cart = oxCart(1);
     // the load: a tarpaulin over it, sagging, not a lid
     const load = new THREE.Mesh(sagGeo(2.6, 1.5, 0.35, 3), MD("canvas"));
-    load.position.set(0, 1.35, 0);
+    load.position.set(0, 1.47, 0);
     load.castShadow = true;
     cart.add(load);
     cart.position.set(R * 1.05, 0, R * 0.45);

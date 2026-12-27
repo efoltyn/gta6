@@ -53,20 +53,19 @@
       // the band of coloured squares over the glass
       const n = Math.floor(df.span / 0.8); for (let i = 0; i < n; i++) if ((i * 5) % 7 < 5) F.box(ctx, df, -df.span / 2 + (i + 0.5) * df.span / n, 4.55 + ((i * 3) % 4) * 0.12, 0.62, 0.62, S + 0.05, [TEAL, CORAL, YEL, 0xcfd9d6][(i * 7) % 4]);
       F.box(ctx, df, 0, par - 0.06, df.span + 0.3, 0.2, S + 0.16, TEAL);
-      // flanks: painted block, a pilaster every bay, a colour stripe down the length; the back: a dock door and the machine-room door
+      // flanks: painted block, a pilaster every bay, a colour stripe down the length; the back: a dock shutter, and the machine room's own door
       const BL = 0xd9d2c0, BD = F.shade(BL, 0.86);
       for (const f of F.flanks(ctx)) {
         const back = (f.s ^ 1) === ctx.doorSide;
-        F.box(ctx, f, 0, par / 2, f.span + 0.08, par, 0.04, BL); F.box(ctx, f, 0, 0.3, f.span + 0.1, 0.6, 0.075, 0x5a6a6c);
-        for (let y = 0.8; y < par - 0.2; y += 0.8) F.box(ctx, f, 0, y, f.span, 0.022, 0.05, BD);
+        const way = V.backHoles(ctx, f); F.cladAround(ctx, f, 0, par, way, 0.04, BL); F.cladAround(ctx, f, 0, 0.7, way, 0.1, 0x5a6a6c);
+        for (let y = 0.8; y < par - 0.2; y += 0.8) F.cladAround(ctx, f, y - 0.011, y + 0.011, way, 0.05, BD, { over: 0 });
         const m = max(3, Math.round(f.span / 5.2)), L = F.bayLines(f, m, 0.3); for (const t of L) F.rib(ctx, f, t, 0.6, par - 0.2, 0.5, 0.15, BD);
         F.box(ctx, f, 0, 3.7, f.span, 0.34, 0.09, TEAL); F.box(ctx, f, 0, 4.02, f.span, 0.12, 0.09, CORAL); F.box(ctx, f, 0, par - 0.06, f.span + 0.26, 0.18, 0.22, TEAL);
         const b0 = F.bays(f, m, 0.3);
         if (back) {
-          const t = b0[0].t; F.box(ctx, f, t, 1.55, 2.9, 3.0, 0.09, 0x8a9097); for (let i = 1; i < 11; i++) F.box(ctx, f, t, i * 0.28, 2.86, 0.03, 0.11, 0x6c727a); F.box(ctx, f, t, 3.2, 3.2, 0.36, 0.36, 0x5c6168);
-          const t2 = b0[b0.length - 1].t; F.box(ctx, f, t2, 1.1, 1.05, 2.2, 0.08, 0x3a3f45); F.box(ctx, f, t2, 1.08, 0.9, 2.08, 0.11, 0x4f7f86); F.box(ctx, f, t2 + 0.34, 1.05, 0.05, 0.16, 0.16, 0xc9ced0);
+          const t = b0[ctx.backDoor && ctx.backDoor.t < 0 ? b0.length - 1 : 0].t; F.box(ctx, f, t, 1.55, 2.9, 3.0, 0.09, 0x8a9097); for (let i = 1; i < 11; i++) F.box(ctx, f, t, i * 0.28, 2.86, 0.03, 0.11, 0x6c727a); F.box(ctx, f, t, 3.2, 3.2, 0.36, 0.36, 0x5c6168);
+          V.backHood(ctx, F, f, 0.1, 0x3a3f45);
         } else {
-          const t = b0[1].t; F.box(ctx, f, t, 1.12, 1.9, 2.24, 0.08, 0x2a2d31); for (const e of [-0.45, 0.45]) { F.box(ctx, f, t + e, 1.08, 0.84, 2.08, 0.11, CORAL); F.box(ctx, f, t + e, 1.0, 0.7, 0.05, 0.15, 0xc9ced0); } F.box(ctx, f, t, 2.5, 2.3, 0.1, 0.6, 0x4a4f55);
           for (let i = 3; i < b0.length; i += 2) { F.box(ctx, f, b0[i].t, 2.7, 1.1, 0.7, 0.1, 0x6c727a); for (let q = 0; q < 5; q++) F.box(ctx, f, b0[i].t, 2.45 + q * 0.125, 1.0, 0.03, 0.13, 0x8a9097); }
         }
         for (const e of [-1, 1]) F.rib(ctx, f, e * (f.span / 2 - 0.7), 0.1, par - 0.4, 0.1, 0.16, 0x6c727a, 0.05);
@@ -297,6 +296,7 @@
   }
 
   V.add("bowling", {
+    back: 7.4,
     name: "Kingpin Lanes", sign: CORAL, w: 20, d: 36, storeys: 1, color: WHITE, keeper: "Lane attendant",
     hours: [10, 2], till: 360, trade: { cat: "goods", cls: "night" }, stock: ["Burger", "Fries", "Hotdog", "Beer", "Soda", "Water", "Chips", "Candy Bar"],
     icon: { c: "#2fa6ae", r: 59, n: "Bowling alley", g: function (g) { g.beginPath(); g.moveTo(-1.4, -8); g.quadraticCurveTo(2.4, -8.6, 1.8, -4); g.quadraticCurveTo(1, -2, 3.2, 1.6); g.quadraticCurveTo(4.2, 5, 2.4, 7.8); g.lineTo(-3.4, 7.8); g.quadraticCurveTo(-5.2, 5, -4, 1.6); g.quadraticCurveTo(-1.8, -2, -2.8, -4); g.quadraticCurveTo(-3.4, -7.6, -1.4, -8); g.fill(); g.beginPath(); g.arc(6, 4.6, 3.2, 0, 7); g.fill(); } },

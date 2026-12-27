@@ -44,7 +44,7 @@
   const ROWS = [
     // ---- the law: a desk, not a shop
     ["security", LAW, { id: "law", desk: true, stock: [] }],
-    ["security", /authority|office/i, { id: "office", keeper: "Harbour officer", desk: true, stock: [] }],
+    ["security", /authority|office/i, { id: "office", keeper: "Harbour clerk", desk: true, stock: [] }],
 
     // ---- food you take home
     [SHOP, /liquor|off.?licen[cs]e|spirits/i, { id: "liquor", hours: [10, 0], board: ["COLD BEER", "six for the price of five"], bag: true, keeper: "Clerk", room: WITH_COLD,
@@ -195,12 +195,12 @@
     bank: "Teller", pawn: "Pawnbroker", guns: "Gunsmith", jewelry: "Jeweler", bar: "Bartender", barber: "Barber", hospital: "Nurse", food: "Cook", gas: "Clerk", drugs: "Dealer",
     store: "Grocer", hardware: "Clerk", electronics: "Clerk", eyewear: "Optician", pharmacy: "Pharmacist", clothing: "Clerk", carlot: "Car dealer", chop: "Mechanic", gym: "Trainer",
     casino: "Cashier", realtor: "Realtor", lodging: "Desk clerk", motel: "Desk clerk", raceway: "Race marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
-    cityhall: "Clerk", airfield: "Dispatcher", racepark: "Bookie",
+    cityhall: "Clerk", cityannex: "Clerk", dmv: "Clerk", federal: "Clerk", courthouse: "Court clerk", library: "Librarian", postoffice: "Postal clerk", fire: "Firefighter", airfield: "Dispatcher", racepark: "Bookie",
   };
   CBZ.shopKeeper = function (lot) {
     const o = CBZ.cityLawOffice(lot), t = o ? null : CBZ.shopTrade(lot);
     if (o) return o.rank === "Deputy" ? "Sheriff's deputy" : "Police officer";
-    return (t && t.keeper) || (lot.kind === "security" ? "Private security" : KEEPER[lot.kind]) || "Store owner";
+    return (t && t.keeper) || (lot.kind === "security" ? "Private security" : KEEPER[lot.kind]) || "Clerk";
   };
 
   const offices = new Map();

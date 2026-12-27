@@ -5581,7 +5581,7 @@
     { kind: "bank",     name: "Meridian Trust",  sign: 0x5b8bff, storeys: 2 },
     { kind: "hardware", name: "Hammer & Nail Hardware", sign: 0xffd166, storeys: 1, retail: true },
     { kind: "gym",      name: "Iron Temple Gym", sign: 0x66d9c0, storeys: 1, retail: true },
-    { kind: "security", name: "Sentinel Security", sign: 0x49566b, storeys: 1 },
+    { kind: "security", name: "Bayfront Security", sign: 0x49566b, storeys: 1 },
     { kind: "hospital", name: "City Hospital",   sign: 0xe8e8ee, storeys: 2, hospital: true },
     { kind: "barber",   name: "Fresh Cuts",      sign: 0x6bb6ff, storeys: 1, retail: true },
     // SHADES — the sunglass store. Its whole stock is the glasses slot
@@ -5708,6 +5708,31 @@
       get: function () { if (!a._cbzLazyDone) { arr = get(); a._cbzLazyDone = true; } return arr; },
       set: function (v) { arr = v; a._cbzLazyDone = true; } });
     return a;
+  }
+  /* A PHONE'S TRIM: the same boxes without the faces nobody sees: the edges of a board under 55 mm (a stick keeps its sides), the top of a ledge over one's head, the back against the wall
+     (hw, hd: the walls' outer planes, up to the roof at top), the underside of what stands on the ground. About half. */
+  function leanBoxGeometry(boxes, n, hw, hd, top) {
+    const P = [], N = [], U = [], I = [], near = 0.06;
+    const face = function (ax, sg, x0, x1, y0, y1, z0, z1) {
+      const o = P.length / 3, q = ax === 0 ? [[sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z0 : z1], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0]]
+        : ax === 1 ? [[x0, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z1 : z0], [x1, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1], [x0, sg > 0 ? y1 : y0, sg > 0 ? z0 : z1]]
+          : [[sg > 0 ? x0 : x1, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y0, sg > 0 ? z1 : z0], [sg > 0 ? x1 : x0, y1, sg > 0 ? z1 : z0], [sg > 0 ? x0 : x1, y1, sg > 0 ? z1 : z0]];
+      for (let i = 0; i < 4; i++) { P.push(q[i][0], q[i][1], q[i][2]); N.push(ax === 0 ? 127 * sg : 0, ax === 1 ? 127 * sg : 0, ax === 2 ? 127 * sg : 0); U.push(i === 1 || i === 2 ? 1 : 0, i > 1 ? 1 : 0); }
+      I.push(o, o + 1, o + 2, o, o + 2, o + 3);
+    };
+    for (let b = 0; b < n; b++) {
+      const k = b * 6, w = boxes[k + 3], h = boxes[k + 4], d = boxes[k + 5];
+      const x0 = boxes[k] - w / 2, x1 = x0 + w, y0 = boxes[k + 1] - h / 2, y1 = y0 + h, z0 = boxes[k + 2] - d / 2, z1 = z0 + d, on = y1 < top + 0.05;
+      const e = w + h + d - Math.min(w, h, d) - Math.max(w, h, d) > 0.08 ? 0.055 : 0;
+      if (h >= e && d >= e) { if (!(on && x1 < 0 && x1 > -hw - near)) face(0, 1, x0, x1, y0, y1, z0, z1); if (!(on && x0 > 0 && x0 < hw + near)) face(0, -1, x0, x1, y0, y1, z0, z1); }
+      if (w >= e && d >= e) { if (!(on && y0 > 1.8 && Math.min(w, d) < 0.16)) face(1, 1, x0, x1, y0, y1, z0, z1); if (y0 > 0.05) face(1, -1, x0, x1, y0, y1, z0, z1); }
+      if (w >= e && h >= e) { if (!(on && z1 < 0 && z1 > -hd - near)) face(2, 1, x0, x1, y0, y1, z0, z1); if (!(on && z0 > 0 && z0 < hd + near)) face(2, -1, x0, x1, y0, y1, z0, z1); }
+    }
+    if (!I.length) return null;
+    const g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(new Int8Array(N), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(U), 2));
+    g.setIndex(new THREE.BufferAttribute(P.length / 3 > 65535 ? new Uint32Array(I) : new Uint16Array(I), 1)); g.computeBoundingSphere();
+    return g;
   }
   function mergedBoxGeometry(boxes, n) {
     const mob = !!CBZ.isMobileDevice;
@@ -5911,7 +5936,7 @@
     const ctx = {
       ox: ox, oz: oz, w: w, d: d, storeys: st, FH: FH, WT: 0.4, rTop: st * FH, pp: 0.8, doorSide: doorSide || 0,
       slabCx: 0, slabCz: 0, slabW: w - 0.8, slabD: d - 0.8, garageGround: !!opts.garageGround, showroom: !!opts.showroom,
-      civic: null, dress: dress, openRoof: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
+      civic: null, dress: dress, openRoof: true, dry: true, keepClear: shellKeepClear(w, d, doorSide || 0, FH, opts),
       pal: cw.mpal || { wall: wall, stone: shadeHex(wall, 0.72), dirt: 0x2a2420, kind: "brick", id: null },
       color: wall, TRIM: shadeHex(wall, 0.72), BASE: shadeHex(wall, 0.55), PIL: shadeHex(wall, 0.85), MULL: 0x262b31,
       hash: function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, doorW: 1.6, doorH: 2.6,
@@ -6359,7 +6384,10 @@
       decoGeos.forEach(function (boxes, key) {
         const matD = skinMat(Math.floor(key / 16), key % 16);
         const n = boxes.length / 6;
-        if (BGU && BGU.mergeBufferGeometries && n > 1) {
+        if (CBZ.facadeLite && CBZ.facadeLite()) {
+          const g = leanBoxGeometry(boxes, n, w / 2, d / 2, storeys * FH); if (!g) return;
+          const m = new THREE.Mesh(g, matD); m._cbzExterior = true; m.castShadow = false; m.receiveShadow = true; bgroup.add(m);
+        } else if (BGU && BGU.mergeBufferGeometries && n > 1) {
           const m = new THREE.Mesh(mergedBoxGeometry(boxes, n), matD);
           m._cbzExterior = true;
           m.castShadow = false; m.receiveShadow = true;
@@ -6832,17 +6860,17 @@
         disc: function (lx, ly, lz, r, horiz, sg, faceCol, handCol, accentCol) {
           const rotY = horiz ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2);
           const nx = horiz ? 0 : sg, nz = horiz ? sg : 0;
-          const brass = accentCol != null ? accentCol : 0xc5a358;
+          const brass = accentCol != null ? accentCol : 0xc5a358, LO = CBZ.deviceClass === "phone";
           // 1. Solid ivory backing cylinder sunk into wall (stays crisp past far-LOD)
           const backGeo = new THREE.CylinderGeometry(r * 1.01, r * 1.01, 0.16, 28);
           backGeo.rotateX(Math.PI / 2);
           if (rotY) backGeo.rotateY(rotY);
           addMesh(backGeo, faceCol, lx + nx * 0.04, ly, lz + nz * 0.04);
           // 2. Sculpted 3D bronze outer bezel torus + antique brass inner fillet ring
-          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), 10, 32);
+          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), LO ? 5 : 10, LO ? 20 : 32);
           if (rotY) bezGeo.rotateY(rotY);
           addMesh(bezGeo, handCol, lx + nx * 0.125, ly, lz + nz * 0.125);
-          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), 8, 32);
+          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), LO ? 4 : 8, LO ? 20 : 32);
           if (rotY) rimGeo.rotateY(rotY);
           addMesh(rimGeo, brass, lx + nx * 0.155, ly, lz + nz * 0.155);
           // 3. Textured Roman-numeral clock dial (1 shared CanvasTexture city-wide)
@@ -6882,6 +6910,13 @@
           if (f.horiz) { m.position.set(0, cy, f.out * (halfN + (out != null ? out + 0.012 : 0.38))); m.rotation.y = f.out > 0 ? 0 : Math.PI; }
           else { m.position.set(f.out * (halfN + (out != null ? out + 0.012 : 0.38)), cy, 0); m.rotation.y = f.out > 0 ? Math.PI / 2 : -Math.PI / 2; }
           m.renderOrder = 2; bgroup.add(m);
+        },
+        // words on a face: centre (t, y), n off the wall (city/shop_signs.js; o as its mesh() takes it)
+        words: function (f, t, y, w, h, n, text, o) {
+          if (!CBZ.shopSign) return;
+          const m = CBZ.shopSign.mesh(Object.assign({ text: text, w: w, h: h, back: 0 }, o)), q = f.out * (f.halfN + n);
+          m.position.set(f.horiz ? t : q, y, f.horiz ? q : t); m.rotation.y = f.horiz ? (f.out > 0 ? 0 : Math.PI) : f.out > 0 ? Math.PI / 2 : -Math.PI / 2;
+          m.userData.shopSign = true; bgroup.add(m);
         },
         // a painted panel on a wall: centre (t along the face, y), n off it, a
         // shared textured material and the part of its sheet [u0, v0, u1, v1]
@@ -7033,6 +7068,7 @@
       kitFaced = ctxC.__faced || null;
       kitWinFrame = ctxC.__winFrame != null ? ctxC.__winFrame : null;
       kitSign = ctxC.__sign || null;
+      if (opts.doorPaint) kitTint = opts.doorPaint;               // (what it wore on the street before it was raised: city/metro_walkin.js)
       kitFlankSigns = ctxC.__flankSigns || null;
       if (dressed) dressedId = dressed.id;
       ctxC.dbox = hostDbox; ctxC.lbox = hostLbox;
@@ -7700,7 +7736,7 @@
        of flats is a pair of glass leaves in dark metal, or in what its grammar says (facadeDef.leaf: "timber" a panelled pair,
        "bronze"). The steel leaf with a port and a kick plate is a service door, and hangs at the back. */
     const SHOPFRAME = framePick("storefront"), WAYIN = (doorKind === "lobby" || doorKind === "office") ? (kitDressedDef && kitDressedDef.leaf) || "glass" : "";
-    const TIMBER = [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020][(h01b(0x1d4) * 4) | 0];
+    const TIMBER = opts.doorWood != null ? opts.doorWood : [0x3e2616, 0x4c301c, 0x30201a, 0x4a3020][(h01b(0x1d4) * 4) | 0];
     const DOORFRAME = MAKE ? MAKE.trim : WAYIN === "timber" ? shadeHex(TIMBER, 0.8) : WAYIN === "bronze" ? 0x6a4c2c : WAYIN ? (kitWinFrame != null && skinLum(kitWinFrame) < 0.35 ? kitWinFrame : 0x2a2e33) : doorKind === "shop" ? SHOPFRAME : doorKind === "derelict" ? 0x2b2824 : shadeHex(color, 0.45);
     // a showroom's drive-in bay: the roll-up shutter wound up tight in its head
     // (0.22 m drop, leaving >=2.53 m clear drive-through height for SUVs/trucks)
@@ -10064,118 +10100,18 @@
       const lob = dressFloorWith(b, baseY, "lobby", { flavor: "residential" });
       if (lob) return;
     }
-    return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY, idx); });
+    return bounded(b, "apartment", function () { return furnishApartmentFloorBody(b, baseY); });
   }
-  function furnishApartmentFloorBody(b, baseY, idx) {
-    const W = b.w, D = b.d, Y = baseY || 0;
-    const lvl = floorIdx(b, baseY);
-    idx = idx | 0;
-    // INTERIORS INTENTIONALITY: one building is ONE design. The plan/palette
-    // key stops rotating per storey — every floor of a tower repeats the SAME
-    // flat exactly (the sanctioned monotony); variety lives BETWEEN buildings
-    // via a per-building hash. And a slice of towers is simply VACANT: every
-    // under-floor an intentionally empty, lit shell — clean floor, windows,
-    // light, nothing else — instead of a scatter pretending to be a home.
-    // (The listed top-floor HOME and pool floors are dressed elsewhere and
-    // keep their tier program.) Seed-stable; flag-off restores idx rotation.
-    const doctrine = CBZ.CONFIG.INTERIORS_INTENTIONAL_V1 !== false && CBZ.hash01;
-    const vacant = doctrine && CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34;
-    if (doctrine) idx = (CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A98) * 4) | 0;
-    function put(x, y, z, w, h, d, color, pad) {
-      if (!b.clearFloorPoint || b.clearFloorPoint(x, z, pad, lvl)) { b.lbox(x, Y + y, z, w, h, d, color, { cast: false }); return true; }
-      return false;
-    }
-    const LINEN = [0x6b7da0, 0x7a6f8c, 0x5a6f9a, 0x6f8a7a];
-    const SOFA = [0x8a5a2b, 0x55606e, 0x6b4a3a, 0x4a5a6b];
-    const linen = LINEN[idx & 3], sofa = SOFA[(idx + 1) & 3];
-
-    const k = roomKit(b, baseY);
-    // emissive CEILING fixture so the flat reads lit (one rare emissive piece),
-    // FLUSH with the slab underside: walked into, the fit-out's plaster
-    // ceiling covers it and its own fittings light the rooms (it used to hang
-    // 13 cm under that ceiling as a glowing plank).
+  /* A plate the flats' program has no hall for: its stair, a landing, and the
+     flat or two the stair leaves, drawn when you come near (fitout_plans.js
+     "flat"). One building in three of them stands empty. */
+  function furnishApartmentFloorBody(b, baseY) {
+    const Y = baseY || 0, k = roomKit(b, baseY), lv = Math.round(Y / (b.FH || FH));
+    // what the street sees of it until then: a light against the slab
     b.lbox((k.xLo + k.xHi) / 2, Y + (b.FH || FH) - 0.205, 0, 1.8, 0.01, 0.5, 0xffd9a0, { emissive: 0xffd9a0, ei: 0.4, cast: false });
-    // tinted hardwood FLOOR slab over the solid plate (-x stair strip stays open).
-    b.lbox((k.xLo + k.xHi) / 2, Y + 0.02, 0, Math.max(1, k.xHi - k.xLo), 0.04, k.zHi - k.zLo, 0x33373f, { cast: false });
-    // VACANT building: the shell above (light + finished floor) IS the design.
-    if (CBZ.fitoutDeclare) CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, Math.round(Y / (b.FH || FH))) : null,
-      { vacant: !!vacant, idx: idx, door: b.localDoor });
-    if (vacant) return;
-
-    // ---- PROGRAMMED FLAT (only when the plate is big enough to zone) ----------
-    // 1 vertical + 1 horizontal partition split the solid half into: entry/hall
-    // by the door, a living room facing the facade glass, a kitchen+small dining
-    // strip across the back (+z), an enclosed bedroom in the back +x corner, and a
-    // small bath nook beside it. Doorways keep every room reachable (≥1.6u gaps).
-    if (k.xHi - k.xLo >= 10 && k.zHi - k.zLo >= 10) {
-      const midX = k.xLo + (k.xHi - k.xLo) * 0.46;   // vertical split: living (left) | private wing (right)
-      const midZ = (idx & 1) ? k.zLo + (k.zHi - k.zLo) * 0.58 : k.zLo + (k.zHi - k.zLo) * 0.42;  // horizontal split rotates by idx
-      // bedroom corner rotates by idx so stacked flats don't read cloned
-      const bedTop = (idx & 2) === 0;
-      const bedZ0 = bedTop ? k.zLo : midZ, bedZ1 = bedTop ? midZ : k.zHi;
-      const bathZ0 = bedTop ? midZ : k.zLo, bathZ1 = bedTop ? k.zHi : midZ;
-      // VERTICAL partition (along Z) at midX, doorway into the private wing
-      k.wallZ(midX, k.zLo, k.zHi, (bedZ0 + bedZ1) / 2, 1.7);
-      // split the private wing into bedroom + bath where the two meet (it stood across the
-      // middle of the bedroom, and its end in the middle of that doorway: two slots of
-      // 0.77 m, and half the floor, or the stair of a tower, behind them)
-      k.wallX(midZ, midX, k.xHi, (midX + k.xHi) / 2, 1.6);
-      // LIVING fills the left (facade) band; KITCHEN+DINING share the back strip
-      const livR = { x0: k.xLo, x1: midX - 0.3, z0: k.zLo + 0.3, z1: midZ - 0.3 };
-      const dinR = { x0: k.xLo, x1: midX - 0.3, z0: midZ + 0.3, z1: k.zHi };
-      const bedR = { x0: midX + 0.3, x1: k.xHi, z0: bedZ0 + 0.3, z1: bedZ1 - 0.3 };
-      const bathR = { x0: midX + 0.3, x1: k.xHi, z0: bathZ0 + 0.3, z1: bathZ1 - 0.3 };
-      // INTERIOR_ROOMPLAN: the two rooms that are ROOMS (as opposed to a
-      // counter run and a tiled nook) go through the layout planner, which is
-      // also what finally gives a flat's sofa and bed real propuse cushions.
-      // Seeded off the building only, so every storey of one tower plans the
-      // identical flat — the monotony this function already enforces.
-      // `idx` is already the per-BUILDING palette key under the intentionality
-      // doctrine, so it picks the plan's tone too: one coherent palette per
-      // tower, four towers apart, and not one new colour bucket.
-      const ftone = ["warm", "cool", "exec", "clinic"][idx & 3];
-      const livPlan = planSet(b, Y, livR, "lounge", { x: midX, z: (livR.z0 + livR.z1) / 2 }, ftone);
-      if (livPlan) planMediaWall(b, Y, livR, livPlan);
-      else setLiving(k, livR, sofa);
-      setKitchen(k, dinR);
-      if (!planSet(b, Y, bedR, "bedroom", { x: midX, z: (bedR.z0 + bedR.z1) / 2 }, ftone)) setBedroom(k, bedR, linen);
-      if (bathR.z1 - bathR.z0 >= 2.2) setBath(k, bathR);
-      if (CBZ.fitoutSiteOf) {
-        const fs = CBZ.fitoutSiteOf(b), fk = fs && fs.floors[Math.round(Y / (b.FH || FH))];
-        if (fk && fk.info) fk.info.zones = { liv: livR, din: dinR, bed: bedR, bath: bathR, midX: midX, midZ: midZ };
-      }
-      return;
-    }
-
-    // ---- OPEN-PLAN FALLBACK (tiny plates) — the original studio dressing -------
-    // PROPS_PURPOSE: bed enlarged (lie axis 1.3→2.2) + registered sleepable.
-    const abx = b.ox != null ? b.ox : 0, abz = b.oz != null ? b.oz : 0;
-    const bx = W / 2 - 2.0, bz = -D / 2 + 2.6;
-    // KIT BED, yaw PI so the pillow end is the -z end the old boxes used.
-    if (!kitPiece(k, "bed", bx, bz, Math.PI, { len: 2.2, wide: 1.8, tone: { linen: linen } }, 1.1)) {
-      if (put(bx, 0.35, bz, 1.9, 0.4, 2.2, 0x4a4036, 1.1)) {
-        if (put(bx, 0.62, bz, 1.8, 0.2, 2.1, linen, 1.1) && CBZ.propRegisterBed)
-          CBZ.propRegisterBed(abx + bx, Y, abz + bz, 0, -1, 2.1, Y + 0.72, "bed", null);   // head at the -z pillow end
-        put(bx, 0.8, bz - 0.75, 1.74, 0.2, 0.5, 0xe8e8ee, 1.1);
-      }
-    }
-    const kw = Math.min(W * 0.32, 3.6), kz = D / 2 - 1.6;
-    if (put(W / 2 - 2.6, 0.5, kz, kw, 1.0, 0.9, 0x55606e, 1.0))
-      put(W / 2 - 2.6, 1.06, kz, kw + 0.1, 0.08, 1.0, 0xe6e8ee, 1.0);
-    put(1.2, RUG_Y, 0.2, 3.0, RUG_H, 2.4, 0x4a3f55, 1.6);
-    // KIT SOFA (back at +z → the sitters look -z, unchanged) and a KIT coffee
-    // table at the real 0.40 instead of a 0.46-topped slab.
-    if (!kitPiece(k, "sofa", 1.2, 1.0, Math.PI, { len: 2.2, tone: { cloth: sofa } }, 1.2)) {
-      if (put(1.2, 0.42, 1.0, 2.2, 0.55, 0.9, sofa, 1.2)) {
-        put(1.2, 0.85, 1.35, 2.2, 0.5, 0.22, sofa, 1.2);
-        if (CBZ.propRegisterSeat) for (const sx of [-0.65, 0.65])          // couch back at +z → faces -z
-          CBZ.propRegisterSeat(abx + 1.2 + sx, Y, abz + 1.0, Math.PI, "sofa", null);
-      }
-    }
-    if (!kitPiece(k, "coffee", 1.2, -0.5, 0, { len: 1.1, deep: 0.7 }, 0.9))
-      put(1.2, 0.3, -0.5, 1.1, 0.32, 0.7, 0x6b4a2a, 0.9);
-    if (put(W / 2 - 1.2, 0.7, -0.6, 0.12, 1.4, 0.12, 0x2a2f37, 0.7))
-      put(W / 2 - 1.2, 1.5, -0.6, 0.42, 0.3, 0.42, 0xffe6b0, 0.7);
+    if (!CBZ.fitoutDeclare) return;
+    CBZ.fitoutDeclare(b, Y, "flat", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, lv) : null, { vacant: CBZ.hash01(b.ox || 0, b.oz || 0, 0x0A97) < 0.34 });
+    if (CBZ.fitoutSmallDoors) CBZ.fitoutSmallDoors(b, lv, Y);
   }
   // the island annex (city/expansion.js) builds shells through cityMakeBuilding
   // but has no dresser of its own — this is its furnishing hook.
@@ -11183,7 +11119,7 @@
             return {cx,cz,w,d,bw,bd,side,y:yLot,nx,nz,verge,streetFront:true};
           }
           const yard=CBZ.houseLot.plan({cx,cz,w,d,nx,nz,want:{w:width,d:depth},
-            minW:width,minD:depth,front:10,rear:8,garageW:6});
+            minW:width,minD:depth,front:10,rear:8,garageW:6,tier:"rich",estate:true});
           return {cx,cz,w,d,yard,side,y:yLot};
         }
       }
@@ -11683,17 +11619,20 @@
         // (city/facades/commercial.js), the trade's colour on its brand wall.
         const shopDress = porticoLive ? false
           : (shop.kind === "bank" || shop.kind === "security") ? ({ style: "stone" })
+          : shop.kind === "hospital" || shop.kind === "transit" ? { style: shop.kind }
           : (driveIn && shopStoreys <= 2) ? (shop.carlot ? { style: "showroom", accent: shop.sign } : shop.chop ? { style: "garage", accent: shop.sign } : false)
           : (streetDress(lot, shopStoreys, true) || false);
         // THE FIRE HOUSE stands its engines on a storey an engine fits
         // under (4.6 m) behind two engine doors (makeBuilding: apparatusBays)
         const engines = shop.kind === "firestation";
+        // (a grammar with a street floor of its own hangs its own canopy and glass: city/facades/bigbuildings.js)
+        const ownFront = !porticoLive && !!(shopDress && CBZ.facadeDef && (CBZ.facadeDef(shopDress.style) || 0).ownFront);
         const shopOpts = {
           showroom: driveIn && !engines,
           apparatus: engines ? { w: 3.7, h: 4.2 } : null, fh: engines ? 4.6 : undefined,
-          retail: !!shop.retail, facade: specialFacade, district: dk,
+          retail: !!shop.retail && !ownFront, facade: specialFacade, district: dk,
           civic: civicSpec, dress: shopDress,
-          storefront: !porticoLive, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
+          storefront: !porticoLive && !ownFront, nameOver: !porticoLive, watched: !!CBZ.cctvGuards && CBZ.cctvGuards(shop.kind), houseNumber: addrNum, wallAir: CBZ.cityWallAir(city.lots, lot, lot.cx, lot.cz, w, d),
         };
         standBack(shopStoreys, shopOpts);
         shopOpts.reach = setback;
@@ -11754,7 +11693,7 @@
         // hospital, the courthouse, the counter halls). The plan says where the
         // desk the clerk stands behind is; the fit-out builds it and everything
         // else, so no brown counter box and no eager dresser here.
-        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlan) ? CBZ.civicRoomPlan(b, shop.kind) : null;
+        const civPlan = (!gunPlan && !roomPlan && !ownPlan && CBZ.civicRoomPlanLift) ? CBZ.civicRoomPlanLift(b, shop.kind, shopStoreys) : null;
         if (civPlan) { b._civicRoom = civPlan; if (civPlan.goodsHint) b.planHints = Object.assign(b.planHints || {}, civPlan.goodsHint); }
         const planBox = (roomPlan || gunPlan || civPlan || ownPlan || {}).counterBox || null;
         if (planBox) ({ ccx, ccz, cw, cd } = planBox);
@@ -12603,7 +12542,6 @@
     }
     const plW = runW - 0.40, letters = Math.min(plW - 0.4, Math.max(4.2, plH * 7.5)), lamps = LOOK.style === "board" && reach >= 0.8 ? Math.max(2, Math.round(plW / 1.9)) : 0;
     const plate = onFront(CBZ.shopSign.mesh(Object.assign({}, LOOK, { text: name, w: plW, h: plH, letter: 0.32, maxText: letters, lamps: lamps, back: 0 })), fasC, LOOK.style === "letters" || LOOK.style === "pin" ? OUT - 0.008 : PNL + 0.012);
-    b._namePlate = plate; b._nameBlade = [];
     for (let i = 0; i < lamps; i++) {
       // a swan neck over the board: up from the cornice, out, a shade looking back at the letters
       const t = ((i + 0.5) / lamps - 0.5) * plW;
@@ -12623,7 +12561,7 @@
       onFront(bl, bY, bOut, bOff); bl.rotation.y += Math.PI / 2;
       slab(arm, 0.035, 0.035, bIn + bW + 0.03, bOff, aY, (bIn + bW + 0.03) / 2);
       for (const o of [bIn + 0.09, bIn + bW - 0.09]) slab(arm, 0.02, 0.10, 0.02, bOff, aY - 0.05, o);
-      b._nameBlade.push(bl, ...addMerged(arm, mat(0x24272c)));
+      addMerged(arm, mat(0x24272c));
     }
     addMerged(wood, mat(shadeHex(LOOK.style === "box" ? 0x232529 : LOOK.panel, 0.86)));
     addMerged(iron, mat(0x24272c));

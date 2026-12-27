@@ -312,16 +312,17 @@
   }
 
   // ---- A FARM'S ----------------------------------------------------------
-  // a drive tyre: tall lugs in two rows, leaning to the middle, on a dished rim
+  // a tyre on a dished rim. n lugs a side, tall, in two rows leaning to the middle; 0 a road tread; -1 the inner tyre of a pair, whose rim nobody sees
   const lugged = new Map();
   function lugWheel(r, w, rim, n) {
     const key = [r, w, rim, n, M.few()].join(); let g = lugged.get(key); if (g) return g;
-    const b = M.bag(), h = w / 2, q = r * 0.62, R = [rim, "gloss"], f = -h * 0.1, t0 = r * 0.955;
-    b.lathe("rubber", [[q, -h * 0.84], [r * 0.8, -h], [r * 0.92, -h * 0.9], [t0, -h * 0.72], [t0, -h * 0.72], [t0, h * 0.72], [t0, h * 0.72], [r * 0.92, h * 0.9], [r * 0.8, h], [q, h * 0.84]], 0, 0, 0, "y", { seg: n < 0 ? 18 : 30 }); if (n < 0) { g = b.geometry(""); g._shared = true; lugged.set(key, g); return g; }      // (the inner tyre of a pair: nobody sees its rim)
-    if (n) for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const t = (i + (s > 0 ? 0.5 : 0)) * PI * 2 / n; b.push(Math.cos(t) * r * 0.965, s * h * 0.48, Math.sin(t) * r * 0.965, 0, -t, 0); b.box("rubber", r * 0.075, h * 1.06, r * 0.085, 0, 0, 0, { r: 0, rx: s * 0.72 }); b.pop(); } else for (const y of [-0.42, 0, 0.42]) b.torus("rubber", t0, r * 0.03, 0, h * y, 0, "y", { seg: 26, tube: 4 });
-    b.lathe(R, [[q, h * 0.84], [q * 0.95, h * 0.88], [q * 0.9, h * 0.7], [q * 0.88, f + 0.02], [q * 0.8, f], [q * 0.42, f + h * 0.12], [q * 0.4, f + h * 0.3], [0, f + h * 0.3]], 0, 0, 0, "y", { seg: 22 }); b.lathe(R, [[q * 0.9, -h * 0.8], [q, -h * 0.84]], 0, 0, 0, "y", { seg: 22 }); b.cyl(R, q * 0.94, 0.012, 0, -h * 0.55, 0, "y", { seg: 18 });
-    b.lathe("castDk", [[q * 0.24, f + h * 0.3], [q * 0.22, f + h * 0.55], [q * 0.12, f + h * 0.62], [0, f + h * 0.62]], 0, 0, 0, "y", { seg: 12 }); b.bolts("steel", 8, q * 0.32, r * 0.022, 0, f + h * 0.31, 0, "y", 0.02);
-    g = b.geometry(""); g._shared = true; lugged.set(key, g); return g;
+    const b = M.bag(), h = w / 2, q = r * 0.62, R = [rim, "gloss"], f = -h * 0.1, t0 = r * (n > 0 ? 0.955 : 0.985), seg = n > 0 ? 30 : n ? 16 : 24, done = () => { g = b.geometry(""); g._shared = true; lugged.set(key, g); return g; };
+    const tread = n ? [[t0, h * 0.72]] : [-0.36, 0, 0.36].reduce((L, y) => { L.push([t0, h * (y - 0.05)], [r * 0.955, h * (y - 0.03)], [r * 0.955, h * (y + 0.03)], [t0, h * (y + 0.05)]); return L; }, []).concat([[t0, h * 0.72]]);
+    b.lathe("rubber", [[q, -h * 0.84], [r * 0.8, -h], [r * 0.92, -h * 0.9], [t0, -h * 0.72], [t0, -h * 0.72]].concat(n < 0 ? [[t0, h * 0.72], [r * 0.8, h], [q, h * 0.84]] : tread.concat([[t0, h * 0.72], [r * 0.92, h * 0.9], [r * 0.8, h], [q, h * 0.84]])), 0, 0, 0, "y", { seg: seg }); if (n < 0) return done();
+    for (let i = 0; i < n; i++) for (const s of [-1, 1]) { const t = (i + (s > 0 ? 0.5 : 0)) * PI * 2 / n; b.push(Math.cos(t) * r * 0.965, s * h * 0.48, Math.sin(t) * r * 0.965, 0, -t, 0); b.box("rubber", r * 0.075, h * 1.06, r * 0.085, 0, 0, 0, { r: 0, rx: s * 0.72 }); b.pop(); }
+    b.lathe(R, [[q, h * 0.84], [q * 0.95, h * 0.88], [q * 0.9, h * 0.7], [q * 0.88, f + 0.02], [q * 0.8, f], [q * 0.42, f + h * 0.12], [q * 0.4, f + h * 0.3], [0, f + h * 0.3]], 0, 0, 0, "y", { seg: 20 }); b.cyl(R, q * 0.98, 0.012, 0, -h * 0.75, 0, "y", { seg: 16 });
+    b.lathe("castDk", [[q * 0.24, f + h * 0.3], [q * 0.22, f + h * 0.55], [q * 0.12, f + h * 0.62], [0, f + h * 0.62]], 0, 0, 0, "y", { seg: 10 }); b.bolts("steel", n > 0 ? 8 : 6, q * 0.32, r * 0.024, 0, f + h * 0.31, 0, "y", 0.02);
+    return done();
   }
   // parked or drawn along whole: its wheels go into the one mesh with the rest of its hard parts
   function still(key, draw, wheels) {

@@ -1528,7 +1528,7 @@
      handset on each side, and a bolted pedestal stool each side. The
      "screen" was an opaque pale-blue slab. */
   const boothBase = K.skin("steel", 0x8f8574, 0.6), boothTop = K.skin("steel", 0xa9a294, 0.45);
-  const boothFrame = K.skin("steel", 0x39424e), boothGlass = K.skin("glass"), phone = K.skin("steel", 0x1c1e22, 0.6);
+  const boothFrame = K.skin("steel", 0x39424e), boothGlass = K.skin("glass"), phonePlate = K.skin("steel", 0xb5bbc1, 0.35);
   const stoolSeat = K.skin("steel", 0x52606d, 0.5), stoolPost = K.skin("galv", 0x9aa0a8);
   for (let i = 0; i < 6; i++) {
     const x = 66 + i * 5, z = 110;
@@ -1542,8 +1542,12 @@
     // side screens between the stalls, both sides of the glass
     for (const s of [-1, 1]) {
       stat(new THREE.BoxGeometry(0.05, 1.55, 0.9), boothFrame, x + s * 1.66, 1.535, z, { cast: false });
-      // the handsets, on the side screens at ear height, one each side of the glass
-      for (const f of [-1, 1]) stat(new THREE.BoxGeometry(0.05, 0.2, 0.07), phone, x + s * 1.6, 1.35, z + f * 0.3, { cast: false });
+      // the telephones, on the side screens at ear height, one each side of the glass
+      for (const f of [-1, 1]) {
+        const fx = x + s * 1.635;
+        stat(new THREE.BoxGeometry(0.02, 0.3, 0.2), phonePlate, fx - s * 0.01, 1.32, z + f * 0.26, { cast: false });
+        K.handset(fx - s * 0.02, 1.42, z + f * 0.26 - 0.045, -s * Math.PI / 2, { cord: [s * 0.075, -0.2] });
+      }
     }
     // bolted pedestal stools, one each side
     for (const f of [-1, 1]) {
@@ -1618,29 +1622,30 @@
      was a grey 16 m box with twelve glowing coloured tiles. The BUTTON is
      the one thing in this room that is not scenery. */
   const deskMat = K.skin("steel", 0x39424e, 0.55), deskTop = K.skin("steel", 0x5d636c, 0.4), inset = K.skin("steel", 0x1c1f23, 0.6);
-  const bezel = K.skin("steel", 0x14171b, 0.5);
-  const screen = new THREE.MeshLambertMaterial({ color: 0x1d3f55, emissive: 0x1b4c6b, emissiveIntensity: 0.45 });
   const leds = [0x2e9e4f, 0xd9a21b, 0xc0392b].map((c) => new THREE.MeshLambertMaterial({ color: c, emissive: c, emissiveIntensity: 0.6 }));
   CBZ.colliders.push({ minX: -8, maxX: 8, minZ: -97, maxZ: -95 });
   const desk = K.profileGeo([[0.92, 0], [0.92, 0.1], [1.0, 0.1], [1.0, 0.9], [1.06, 0.93], [1.06, 0.97], [0.45, 0.97], [-0.45, 1.3], [-1.0, 1.3], [-1.0, 0]], 16, 0.02);
   stat(desk, deskMat, 0, 0, -96, {});
   const slope = Math.atan2(0.33, 0.9);
+  /* each panel on the slope: the plan of its wing, lit, and two rows of pushbuttons in their collars under it */
+  const lit = [[], [], []], collars = [], onSlope = function (g, px, along, up) {        // `along` runs up the slope from its middle
+    g.rotateX(slope); g.translate(px, 1.16 + along * Math.sin(slope) + up * Math.cos(slope), -96.0 - along * Math.cos(slope) + up * Math.sin(slope)); return g;
+  };
   for (let i = 0; i < 12; i++) {
     const px = -7.0 + i * 1.27;
-    const g = new THREE.BoxGeometry(0.9, 0.012, 0.8); g.rotateX(slope); stat(g, inset, px, 1.16, -96.0, { cast: false });
-    for (let k = 0; k < 6; k++) {
-      const lg = new THREE.BoxGeometry(0.04, 0.02, 0.03); lg.rotateX(slope);
-      const t = (k % 3) / 2 - 0.5, row = k < 3 ? 0.2 : -0.1;
-      stat(lg, leds[(i + k) % 3], px + t * 0.6, 1.175 + row * Math.sin(slope), -96.0 - row * Math.cos(slope), { cast: false });
+    stat(onSlope(new THREE.BoxGeometry(0.9, 0.012, 0.8), px, 0, 0), inset, 0, 0, 0, { cast: false });
+    const pic = K.picture(i % 3 === 2 ? "net" : "plan", 0, 0, 0, 0.6, 0.375, { rx: -Math.PI / 2 }); if (pic) onSlope(pic, px, 0.15, 0.0095);
+    for (let k = 0; k < 16; k++) {
+      const bx = px - 0.35 + (k % 8) * 0.1, al = k < 8 ? -0.14 : -0.26;
+      collars.push(onSlope(new THREE.CylinderGeometry(0.026, 0.028, 0.012, CBZ.isMobileDevice ? 8 : 14), bx, al, 0.012));
+      lit[(i * 5 + k * 3 + (k >> 2)) % 7 < 4 ? 0 : (i + k) % 5 ? 1 : 2].push(onSlope(new THREE.CylinderGeometry(0.018, 0.019, 0.016, CBZ.isMobileDevice ? 8 : 14), bx, al, 0.02));
     }
   }
+  stat(THREE.BufferGeometryUtils.mergeBufferGeometries(collars, false), deskTop, 0, 0, 0, { cast: false });
+  for (let k = 0; k < 3; k++) stat(THREE.BufferGeometryUtils.mergeBufferGeometries(lit[k], false), leds[k], 0, 0, 0, { cast: false });
   stat(new THREE.BoxGeometry(16.1, 0.03, 0.62), deskTop, 0, 1.0, -95.3, { cast: false });                    // the writing ledge
-  for (let i = 0; i < 8; i++) {
-    const mx = -7.0 + i * 2.0;
-    stat(new THREE.BoxGeometry(0.62, 0.4, 0.05), bezel, mx, 1.62, -96.72, {});
-    stat(new THREE.BoxGeometry(0.57, 0.35, 0.01), screen, mx, 1.62, -96.69, { cast: false });
-    stat(new THREE.BoxGeometry(0.06, 0.14, 0.06), bezel, mx, 1.37, -96.75, { cast: false });
-  }
+  const FEEDS = ["cam1", "cctv", "net", "cam2", "map", "cctv", "cam1", "sheet", "cam2"];
+  for (let i = 0; i < 8; i++) K.monitor(FEEDS[i], -7.0 + i * 2.0, 1.62, -96.7, 0.66, 0.41, 0, { foot: 1.3 });
   /* THE EQUIPMENT RUN: four relay cabinets along the north wall, solid, a
      metre of service gap between them, vented doors, and the duty screens on
      their tops at reading height. (Where eight 3 m black slabs used to hang
@@ -1656,12 +1661,7 @@
       stat(new THREE.BoxGeometry(0.7, 0.25, 0.01), vent, dx, 1.65, -106.695, { cast: false });             // vent grille
       stat(new THREE.BoxGeometry(0.03, 0.2, 0.04), vent, dx + 0.5, 1.1, -106.68, { cast: false });         // handle
     }
-    for (let m = 0; m < 3; m++) {
-      const mx = x - 2.4 + m * 2.4;
-      stat(new THREE.BoxGeometry(1.1, 0.66, 0.06), bezel, mx, 2.45, -107.25, {});
-      stat(new THREE.BoxGeometry(1.03, 0.59, 0.01), screen, mx, 2.45, -107.215, { cast: false });
-      stat(new THREE.BoxGeometry(0.1, 0.12, 0.1), bezel, mx, 2.06, -107.3, { cast: false });
-    }
+    for (let m = 0; m < 3; m++) K.monitor(FEEDS[(i * 3 + m * 2 + 1) % FEEDS.length], x - 2.4 + m * 2.4, 2.46, -107.2, 1.1, 0.66, 0, { foot: 2.0 });
   }
   /* THE WATCH: chairs at the console (the button's place in the middle left free), the shift's own desks behind it, the table
      the day is handed over at, keys and radios on the west wall. One desk stood alone in fifteen hundred square metres. */

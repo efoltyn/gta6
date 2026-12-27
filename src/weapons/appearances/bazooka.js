@@ -92,15 +92,13 @@
     return m[key];
   }
   function mats(ctx) {
+    const K = CBZ.gunKit(ctx);
     return {
-      steel: paint(ctx, "rpg_steel", (T) => new T.MeshPhongMaterial({ color: 0x2b2f33, shininess: 22, specular: 0x3a4046 })),
-      edge: paint(ctx, "rpg_edge", (T) => new T.MeshPhongMaterial({ color: 0x5b6168, shininess: 40, specular: 0x5c636b })),
-      wood: paint(ctx, "rpg_wood", (T) => new T.MeshPhongMaterial({ color: 0x9a5426, shininess: 26, specular: 0x4a2a12 })),
+      steel: K.fin("parker"), edge: K.fin("edge"), wood: K.fin("rpgWood"), grip: K.fin("bakelite"), scope: K.fin("odStock"),
       od: paint(ctx, "rpg_od", (T) => new T.MeshPhongMaterial({ color: 0x4d5337, shininess: 10, specular: 0x1f2218 })),
       band: paint(ctx, "rpg_band", (T) => new T.MeshLambertMaterial({ color: 0x15170f })),
       fuze: paint(ctx, "rpg_fuze", (T) => new T.MeshPhongMaterial({ color: 0xa8a492, shininess: 50, specular: 0x8a8778 })),
-      black: paint(ctx, "rpg_black", (T) => new T.MeshLambertMaterial({ color: 0x0b0c0d })),
-      lens: paint(ctx, "rpg_lens", (T) => new T.MeshPhongMaterial({ color: 0x1d2a33, shininess: 80, specular: 0x8fb4cc })),
+      black: K.fin("rubber"), lens: K.fin("lens"),
     };
   }
 
@@ -115,40 +113,38 @@
   /* the seated PG-7V as a group: origin at the muzzle (the neck's tail),
      nose toward -Z. Used for the launcher's round and the reload's round. */
   function buildWarhead(ctx, M) {
-    const THREE = ctx.THREE;
+    const THREE = ctx.THREE, K = CBZ.gunKit(ctx, true), n = K.fine ? 22 : 10;
     const w = new THREE.Group();
     w.name = "pg7v";
-    const body = lathe(THREE, "pg7v:body", WARHEAD, S, 18);
-    place(ctx, w, body, M.od, 0, 0, 0, -Math.PI / 2);
+    const turned = function (key, pts, m, segs) { return place(ctx, w, lathe(THREE, "pg7v:" + key, pts, S, segs || n), m, 0, 0, 0, -Math.PI / 2); };
+    turned("body", WARHEAD, M.od);
     // the stencilled band at the back of the bulb and the fuze cap in bare metal
-    place(ctx, w, cached("pg7v:band", function () {
-      const g = new THREE.CylinderGeometry(0.0428 * S, 0.0428 * S, 0.012 * S, 18, 1, true);
-      g.rotateX(-Math.PI / 2); return g;
-    }), M.band, 0, 0, -0.118 * S);
-    place(ctx, w, cached("pg7v:fuze", function () {
-      const g = new THREE.CylinderGeometry(0.0045 * S, 0.0068 * S, 0.022 * S, 10);
-      g.rotateX(-Math.PI / 2); return g;
-    }), M.fuze, 0, 0, -0.389 * S);
+    turned("band", [[0.0426, 0.112], [0.0429, 0.113], [0.0429, 0.123], [0.0426, 0.124]], M.band);
+    turned("fuze", [[0.0094, 0.376], [0.0088, 0.384], [0.0072, 0.386], [0.0068, 0.397], [0.0042, 0.4005], [0, 0.4005]], M.fuze, K.fine ? 12 : 6);
+    if (K.fine) {
+      // where the cone is crimped to the bulb, the two joints of the neck, its ring of flats for the spanner
+      turned("crimp", [[0.0424, 0.199], [0.0433, 0.200], [0.0433, 0.203], [0.0424, 0.206]], M.od);
+      turned("joint", [[0.0199, 0.004], [0.0212, 0.005], [0.0212, 0.012], [0.0199, 0.013]], M.steel);
+      turned("joint2", [[0.0214, 0.036], [0.0238, 0.037], [0.0262, 0.044], [0.0250, 0.050]], M.steel);
+      turned("line", [[0.0427, 0.130], [0.0429, 0.1303], [0.0429, 0.1323], [0.0427, 0.1326]], M.band);
+      turned("yellow", [[0.0302, 0.292], [0.0308, 0.2925], [0.0287, 0.3015], [0.0281, 0.301]], K.fin("brass"));
+      // the marking stencilled along the bulb, both sides
+      const marks = []; let f = 0.142; [5, 2, 6, 3, 5, 2, 4, 6].forEach(function (l) { marks.push([[f, -0.0035], [f + l * 0.0011, -0.0035], [f + l * 0.0011, 0.0035], [f, 0.0035]].map(function (p) { return [p[0] * S, p[1] * S]; })); f += l * 0.0011 + 0.0014; });
+      K.prof(w, "pg7v.marks", marks, 0.0857 * S, M.band, { bevel: 0 });
+    }
     return w;
   }
 
   CBZ.weaponAppearance.bazooka = function (ctx) {
     const { THREE, box, cyl, mat } = ctx;
-    const K = CBZ.gunKit(ctx);   // sidearm.js (the appearances index) loads first on every page
+    const K = CBZ.gunKit(ctx, true), n = K.fine ? 22 : 10;   // sidearm.js (the appearances index) loads first on every page
     const M = mats(ctx);
     const g = new THREE.Group();
 
     // ---- the tube: steel, 50 mm, muzzle ring, bore -------------------------
-    const tubeLen = TAIL_Z - MUZZLE_Z;
-    place(ctx, g, cached("rpg:tube", function () {
-      const t = new THREE.CylinderGeometry(TUBE_R, TUBE_R, tubeLen, 16, 1, true);
-      t.rotateX(-Math.PI / 2); return t;
-    }), M.steel, 0, BY, (MUZZLE_Z + TAIL_Z) / 2).name = "rpg:tube";
+        K.lathe(g, "rpg.tube", [[TUBE_R, -TAIL_Z], [TUBE_R, -MUZZLE_Z]], 22, M.steel, 0, BY, 0).name = "rpg:tube";
     // muzzle ring: a thickened lip you can see around the warhead's neck
-    place(ctx, g, cached("rpg:muzzleRing", function () {
-      const t = new THREE.CylinderGeometry(TUBE_R * 1.10, TUBE_R * 1.10, 0.03 * S, 16);
-      t.rotateX(-Math.PI / 2); return t;
-    }), M.edge, 0, BY, MUZZLE_Z + 0.015 * S);
+    K.lathe(g, "rpg.muzzleRing", [[TUBE_R, 0], [TUBE_R * 1.10, 0.004], [TUBE_R * 1.10, 0.056], [TUBE_R * 1.06, 0.060], [BORE_R, 0.060], [BORE_R, 0.030]], 22, M.steel, 0, BY, MUZZLE_Z + 0.060);
     const bore = cyl(g, BORE_R, 0.004, mat.bore || mat.black, 0, BY, MUZZLE_Z + 0.012, Math.PI / 2);
     if (bore) bore.userData.weaponBore = true;
 
@@ -157,19 +153,20 @@
       [TUBE_R / S, 0.000], [0.0265, 0.020], [0.0330, 0.050], [0.0460, 0.080], [0.0500, 0.090],
       [0.0460, 0.090], [0.0300, 0.060], [0.0220, 0.030], [BORE_R / S, 0.000],
     ];
-    place(ctx, g, lathe(THREE, "rpg:bell", bell, S, 18), M.steel, 0, BY, TAIL_Z, Math.PI / 2).name = "rpg:venturi";
+    place(ctx, g, lathe(THREE, "rpg:bell", bell, S, n), M.steel, 0, BY, TAIL_Z, Math.PI / 2).name = "rpg:venturi";
     cyl(g, BORE_R, 0.004, mat.bore || mat.black, 0, BY, TAIL_Z + 0.004, Math.PI / 2);   // the throat seen from behind
 
     // ---- the two wooden heat shields, clamped with steel bands ------------
     function woodSleeve(z0, z1) {
-      const L = (z1 - z0) / S, R = WOOD_R / S, r = TUBE_R / S;
-      const pts = [[r, 0], [R - 0.004, 0.006], [R, 0.018], [R, L - 0.018], [R - 0.004, L - 0.006], [r, L]];
-      const m = place(ctx, g, lathe(THREE, "rpg:wood:" + L.toFixed(3), pts, S, 18), M.wood, 0, BY, z1, -Math.PI / 2);
-      for (const bz of [z0 + 0.012 * S, z1 - 0.012 * S]) {
-        place(ctx, g, cached("rpg:clamp", function () {
-          const t = new THREE.CylinderGeometry(WOOD_R + 0.003, WOOD_R + 0.003, 0.010 * S, 18, 1, true);
-          t.rotateX(-Math.PI / 2); return t;
-        }), M.steel, 0, BY, bz);
+      const L = z1 - z0, R = WOOD_R, r = TUBE_R, key = L.toFixed(3);
+      const m = K.lathe(g, "rpg.wood" + key, [[r, 0], [R - 0.008, 0.008], [R, 0.030], [R, L - 0.030], [R - 0.008, L - 0.008], [r, L]], 22, M.wood, 0, BY, z1);
+      for (const bz of [z0 + 0.024, z1 - 0.024]) {
+        K.lathe(g, "rpg.clamp", [[R - 0.002, -0.011], [R + 0.004, -0.010], [R + 0.004, 0.010], [R - 0.002, 0.011]], 22, M.steel, 0, BY, bz);
+        if (!K.fine) continue;
+        // each band is drawn tight by a screw through two turned-out ears under the tube
+        K.prof(g, "rpg.clampEar", [[-0.010, 0.000], [0.010, 0.000], [0.010, -0.018], [-0.010, -0.018]], 0.006, M.steel, { bevel: 0.0014, x: -0.006, y: BY - R, z: bz });
+        K.prof(g, "rpg.clampEar", [[-0.010, 0.000], [0.010, 0.000], [0.010, -0.018], [-0.010, -0.018]], 0.006, M.steel, { bevel: 0.0014, x: 0.006, y: BY - R, z: bz });
+        K.lathe(g, "rpg.clampScrew", [[0, -0.014], [0.0055, -0.014], [0.0055, -0.009], [0.0028, -0.009], [0.0028, 0.012], [0, 0.012]], 10, M.edge, 0, BY - R - 0.010, bz, { axis: "y", rz: Math.PI / 2 });
       }
       return m;
     }
@@ -189,7 +186,7 @@
     // the raked pistol grip (black bakelite, finger swells)
     const R = 0.26;
     K.prof(g, "rpg.grip", K.grip(0.050, tubeBot - 0.032, 0.100, 0.215, R, { swellF: 0.006, swellB: 0.008, grooves: 3 }),
-      0.066, M.black, { bevel: 0.007 }).name = "rpg:pistolGrip";
+      0.066, M.grip, { bevel: 0.007 }).name = "rpg:pistolGrip";
     // the guard: a pressed steel loop from the housing's nose round the
     // trigger to the grip's front strap, a real hole for the finger
     K.prof(g, "rpg.guard2", [
@@ -204,7 +201,7 @@
     // ---- the second (rear) grip under the rear heat shield ---------------
     const REAR_Z = 0.26;                                 // grip centre, model z
     K.prof(g, "rpg.rear", K.grip(-REAR_Z + 0.042, BY - WOOD_R + 0.004, 0.084, 0.180, 0.12, { swellF: 0.004, swellB: 0.004 }),
-      0.060, M.black, { bevel: 0.006 }).name = "rpg:rearGrip";
+      0.060, M.grip, { bevel: 0.006 }).name = "rpg:rearGrip";
 
     // ---- PGO-7 on its bracket, on the LEFT (-x) ---------------------------
     // the sight bracket: a plate welded along the tube's left flank, and the
@@ -218,15 +215,15 @@
     const SX = -TUBE_R - 0.058, SY = BY + 0.126;
     K.prof(g, "rpg.pgo", [
       [-0.120, -0.040], [0.110, -0.040], [0.124, -0.026], [0.124, 0.030], [0.100, 0.040], [-0.090, 0.040], [-0.120, 0.024],
-    ], 0.058, M.od, { bevel: 0.006, x: SX, y: SY }).name = "rpg:scope";
+    ], 0.058, M.scope, { bevel: 0.006, x: SX, y: SY }).name = "rpg:scope";
     // objective with its sun hood and recessed glass; rubber eyecup behind
     place(ctx, g, lathe(THREE, "rpg:pgoObj", [
       [0.020, 0], [0.029, 0.006], [0.029, 0.048], [0.033, 0.054], [0.033, 0.070], [0.029, 0.070], [0.027, 0.060], [0, 0.060],
-    ], 1, 16), M.steel, SX, SY + 0.004, -0.118, -Math.PI / 2);
+    ], 1, K.fine ? 18 : 8), M.steel, SX, SY + 0.004, -0.118, -Math.PI / 2);
     cyl(g, 0.026, 0.002, M.lens, SX, SY + 0.004, -0.179, Math.PI / 2);                   // objective glass
     place(ctx, g, lathe(THREE, "rpg:pgoEye", [
       [0.018, 0], [0.025, 0.004], [0.025, 0.030], [0.029, 0.040], [0.035, 0.058], [0.032, 0.060], [0.023, 0.046], [0, 0.046],
-    ], 1, 16), M.black, SX, SY + 0.004, 0.118, Math.PI / 2);
+    ], 1, K.fine ? 18 : 8), M.black, SX, SY + 0.004, 0.118, Math.PI / 2);
     // range drum on top, the reticle lamp's battery cap on the left flank
     K.lathe(g, "rpg.drum", [[0.017, 0], [0.017, 0.014], [0.014, 0.020], [0, 0.020]], 12, M.steel, SX, SY + 0.040, -0.030, { axis: "y" });
     K.lathe(g, "rpg.lamp", [[0.012, 0], [0.012, 0.018], [0.009, 0.024], [0, 0.024]], 12, M.steel, SX - 0.029, SY - 0.004, 0.040,
@@ -250,6 +247,32 @@
       0.028, M.steel, { bevel: 0.002 });
     K.prof(g, "rpg.rsLeaf", [[-0.017, 0], [0.017, 0], [0.017, 0.060], [0.005, 0.060], [0.003, 0.054], [-0.003, 0.054],
       [-0.005, 0.060], [-0.017, 0.060]], 0.006, M.steel, { axis: "z", bevel: 0.001, y: 0.104, z: RZ });
+
+    if (K.fine) {
+      // the housing's pins and screws, the cross-bolt safety, the cocking hammer standing at its back
+      K.heads(g, "rpg", [[-0.040, -0.012, 0.0080, 0.0230], [0.020, -0.010, 0.0065, 0.0230], [0.110, -0.008, 0.0065, 0.0230], [0.160, -0.004, 0.0080, 0.0230, 0.6]], M.edge);
+      K.lathe(g, "rpg.safety", [[0, -0.032], [0.0070, -0.032], [0.0070, 0.032], [0, 0.032]], 12, M.edge, 0, -0.022, 0.002, { axis: "y", rz: Math.PI / 2 });
+      K.prof(g, "rpg.hammer", [[-0.056, 0.000], [-0.052, -0.022], [-0.066, -0.034], [-0.088, -0.030], [-0.094, -0.020], [-0.080, -0.020], [-0.070, -0.012], [-0.072, 0.002]], 0.018, M.steel, { bevel: 0.0020 });
+      // the grips' cut panels, the screw through each
+      const gA = K.grip(0.050, tubeBot - 0.032, 0.100, 0.215, R, { swellF: 0.006, swellB: 0.008, grooves: 3 }), gB = K.grip(-REAR_Z + 0.042, BY - WOOD_R + 0.004, 0.084, 0.180, 0.12, { swellF: 0.004, swellB: 0.004 });
+      K.prof(g, "rpg.gripPanel", K.panel(gA, 1, 7, 0.16, 0.84), 0.0675, K.fin("checkered"), { bevel: 0.0010 });
+      K.prof(g, "rpg.rearPanel", K.panel(gB, 2, 7, 0.16, 0.84), 0.0615, K.fin("checkered"), { bevel: 0.0010 });
+      const c0 = K.gripCentre(0.050, tubeBot - 0.032, 0.100, R, 0.110); K.heads(g, "rpg.gripScrew", [[-c0[2], c0[1], 0.0080, 0.0335, 0.8]], M.edge);
+      // the rear grip hangs from its own band round the tube, between the two woods' clamps
+      K.prof(g, "rpg.rearSaddle", [[-REAR_Z - 0.052, BY - WOOD_R - 0.004], [-REAR_Z + 0.052, BY - WOOD_R - 0.004], [-REAR_Z + 0.048, BY - WOOD_R - 0.018], [-REAR_Z - 0.048, BY - WOOD_R - 0.018]], 0.066, M.steel, { bevel: 0.0030 });
+      // SIGHT: the lever that locks it to the bracket, the bracket's two bolts, screws in its body, the drum's ribs
+      K.prof(g, "rpg.sightLever", [[-0.034, 0.106], [0.020, 0.104], [0.026, 0.110], [0.020, 0.117], [-0.034, 0.115]], 0.006, M.edge, { bevel: 0.0014, x: -0.138 });
+      K.prof(g, "rpg.pgoPlate", [[-0.080, -0.022], [0.060, -0.022], [0.060, 0.018], [-0.080, 0.018]], 0.0605, M.steel, { bevel: 0.0014, x: SX, y: SY });
+      K.prof(g, "rpg.drumRibs", K.ribs(0.0190, 0.0172, 14), 0.010, M.steel, { axis: "z", bevel: 0.0008, x: SX, y: SY + 0.047, z: -0.030, rx: Math.PI / 2 });
+      for (const f of [-0.024, 0.044]) K.lathe(g, "rpg.bolt", [[0, 0], [0.0085, 0], [0.0085, 0.005], [0.0065, 0.007], [0, 0.007]], 6, M.edge, -TUBE_R - 0.011, 0.058, -f, { axis: "y", rz: Math.PI / 2 });
+      // the sling's two loops, the weld bead where the bell meets the tube, the bell's rolled lip
+      for (const z of [MUZZLE_Z + 0.180, TAIL_Z - 0.120]) {
+        K.lathe(g, "rpg.slingBand", [[TUBE_R, -0.012], [TUBE_R + 0.004, -0.011], [TUBE_R + 0.004, 0.011], [TUBE_R, 0.012]], 22, M.steel, 0, BY, z);
+        K.prof(g, "rpg.slingLoop", [[-0.018, 0.002], [0.018, 0.002], [0.014, -0.026], [-0.014, -0.026]], 0.006, M.steel, { bevel: 0.0014, y: BY - TUBE_R - 0.004, z: z, holes: [[[-0.012, -0.004], [-0.009, -0.020], [0.009, -0.020], [0.012, -0.004]]] });
+      }
+      K.lathe(g, "rpg.weld", [[TUBE_R, -0.006], [TUBE_R + 0.003, -0.003], [TUBE_R + 0.003, 0.003], [TUBE_R, 0.006]], 22, M.steel, 0, BY, TAIL_Z);
+      K.lathe(g, "rpg.lip", [[0.0960, 0], [0.1020, -0.002], [0.1035, -0.006], [0.1020, -0.011], [0.0960, -0.012]].reverse(), 22, M.steel, 0, BY, TAIL_Z + BELL_LEN - 0.007);
+    }
 
     // ---- the round, seated ------------------------------------------------
     const warhead = buildWarhead(ctx, M);

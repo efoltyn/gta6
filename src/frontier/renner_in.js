@@ -96,7 +96,7 @@
     const I=C.interactions;if(wired||!I||!I.registerFixtures)return;wired=true;
     F.fixtures({id:"renner-gate",kind:"rennergate",prio:8,
       list:(ctx,px,pz)=>{const L=P.life;if(!L||L.alarm>0||Math.abs(px-P.x)>90||Math.abs(pz-P.z)>80)return null;const o=[];const q=L.gateman;if(q&&!q.dead&&!(q.ko>0)&&!q.rage&&!q._ladder&&Math.hypot(q.pos.x-px,q.pos.z-pz)<6)o.push({who:"gate",ped:q,x:q.pos.x,y:1.2,z:q.pos.z});const s=P.service;if(Math.abs(P.x+s.x-px)<3&&Math.abs(P.z+W.z0-pz)<3)o.push({who:"door",x:P.x+s.x,y:1.2,z:P.z+W.z0});return o.length?o:null;},
-      reach:r=>r.who==="gate"?5.4:2.6,dot:()=>-.2,name:r=>r.who==="gate"?"Gate guard":"Kitchen door",
+      reach:r=>r.who==="gate"?5.4:2.6,dot:()=>-.2,name:r=>r.who==="gate"?C.cityPersonTitle&&C.cityPersonTitle(r.ped)||r.ped.name||"":"Kitchen door",
       verbs:[
         {id:"renner-expected",slot:"e",prio:9,label:()=>"Ask to enter",canShow:r=>r.who==="gate"&&!(P.life.pass&&P.life.pass.kind!=="kitchen"),onSelect:r=>{const L=P.life,d=P.now(),w=worn();
           if(L.pass){P.openGate(12);return;}if(armed()){say(r.ped,"Not with that in your hand.");return;}

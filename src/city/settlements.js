@@ -274,10 +274,7 @@
     store:    { shopKind: "hardware", storeys: 1, colorKey: "wood" },
     bar:      { shopKind: "bar",      storeys: 1, colorKey: "accent" },
     gas:      { shopKind: "gas",      storeys: 1, colorKey: "wood" },
-    // a clinic is a clinic in every flavour: two storeys of white render and
-    // clean glass (no auto grammar), and towngen hangs its entrance canopy.
-    // It is the door the ER sends you out of, so it must read as one.
-    clinic:   { shopKind: "hospital", storeys: 2, color: 0xe6eaec, opts: { retail: true, dress: false } },
+    clinic:   { shopKind: "hospital", storeys: 2, color: 0xe6eaec, opts: { retail: true } },
     gunsmith: { shopKind: "guns",     storeys: 1, colorKey: "accent" },
     pawn:     { shopKind: "pawn",     storeys: 1, colorKey: "wood" },
     clothing: { shopKind: "clothing", storeys: 1, colorKey: "wood" },

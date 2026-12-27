@@ -2393,7 +2393,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     kestrel: 0xcf6734, vortice: 0xc6e726, aurore: 0x059da7,
     saetta: 0x1337c4, lido: 0x6d1016, obelisk: 0x101f1c, massiv: 0x3c4334,
     spinnaker: 0x0b3a48, schwinge: 0xb4b9be, menhir: 0x2a1420,
-    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c, maratona: 0xa3141a, meridian: 0x0f3d2c,
+    couronne: 0x2f6fae, artiglio: 0xd8341a, halcyon: 0x4a0f1c, maratona: 0xb01510, meridian: 0x0f3d2c,
     vista: 0x3c6fd6, kanzler: 0x18213c, porsche: 0xf3cf39, aventador: 0xf28c28, ferrari: 0xd1262f, enzo: 0xe02025, veyron: 0x202225,
     muscle: 0x161922, lowrider: 0x7d2bd6, hatch: 0x2ec4d6, suv: 0x2e3a4a, pickup: 0xe24b4b, cybertruck: 0xa8afb2,
     interceptor: 0x111317, pursuit: 0x111317,
@@ -2756,7 +2756,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     dressCabin(root, {
       cabW: xG0 * 2, zR: cabRear + lined, zF: cabFront,
       zTR: S.zRoofR + lined, zTF: S.zRoofF, roofW: (xRail - 0.05) * 2,
-      beltY: midCab.yEdge, roofY: S.open ? midCab.yEdge + 0.52 : S.yRoof - S.roofCrown - 0.02,      // (an open car: the sky is where a head needs it)
+      beltY: midCab.yEdge, roofY: S.open ? midCab.yEdge + 0.52 : S.yRoof - S.roofCrown - (S.zRoofF - S.zRoofR < 0.3 ? 0.075 : 0.02),      // (a roof that is only a ridge falls away over the heads)
+           // (an open car: the sky is where a head needs it)
       floorY: S.floorY, rows: b.rows, doorSpans: spans, seatLayout: b.seats || undefined, hull: hullOf(S, B.section, spans, cabRear),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
       // a tailgate opens onto the cargo floor (no back wall to the room)
@@ -3096,6 +3097,131 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     };
   })();
 
+  /* THE CONVENTIONAL TRACTOR: cab, hood, face, tanks and stacks, on whoever's frame. The semi
+     and the fuel tanker both wear it. T: cabB cabF hoodF steerZ R; the cab is always 1.55 deep,
+     the hood is as long as hoodF - cabF. m: its materials (paint glass trim chrome alu deck head
+     marker), and stripe, a second colour along the hood and over the doors. */
+  function tractor(root, T, m) {
+    const paint = m.paint, glass = m.glass, trim = m.trim, chrome = m.chrome, alu = m.alu, deck = m.deck, head = m.head, marker = m.marker;
+    const c = T.cabF - 5.0, n = T.hoodF - 6.86, w = T.steerZ, hl = T.hoodF - T.cabF, cabX = 1.08, floor = 1.02, belt = 2.04, roof = 3.13, roofF = 4.82 + c, sides = (f) => { f(1); f(-1); };
+    // the bumper: rolled at its edges, drawn back at its ends, tow eyes and two lamps let into it
+    { const rows = [], P = [[0.50, -0.05], [0.53, 0], [0.68, 0.012], [0.83, 0], [0.86, -0.05]], X = [-1.23, -1.21, -1.10, -0.92, 0, 0.92, 1.10, 1.21, 1.23], Z = [-0.34, -0.20, -0.07, 0, 0, 0, -0.07, -0.20, -0.34];
+      for (const p of P) rows.push(X.map((x, i) => [x, p[0], 7.24 + n + p[1] + Z[i]])); putMesh(root, CBZ.carBody.sheet(rows, [0, 0, 1]), chrome);
+      putMesh(root, CBZ.carBody.sheet([X.map((x, i) => [x, 0.86, 7.19 + n + Z[i]]), X.map((x) => [x * 0.985, 0.852, 6.88 + n])], [0, 1, 0]), chrome); }
+    RBX(root, trim, -1.18, 1.18, 0.51, 0.84, 6.96 + n, 7.06 + n, 0.01); RBX(root, trim, -0.95, 0.95, 0.44, 0.52, 6.96 + n, 7.14 + n, 0.01);
+    putMesh(root, boxGeo(0.31, 0.155, 0.012), plateMat(), 0, 0.67, 7.258 + n);
+    sides(function (s) {
+      RBX(root, trim, s * 0.34, s * 0.48, 0.60, 0.74, 7.235 + n, 7.255 + n, 0.02); CYLX(root, chrome, 0.022, 0.14, s * 0.41, 0.67, 7.262 + n, "x", 8);
+      CYLX(root, trim, 0.075, 0.03, s * 0.74, 0.68, 7.245 + n, "z", 18); CYLX(root, head, 0.055, 0.03, s * 0.74, 0.68, 7.252 + n, "z", 16);
+    });
+    RBX(root, trim, -0.58, 0.58, 0.84, 0.96, 6.78 + n, 6.99 + n, 0.01);
+    // the grille: chrome surround, dark core, vertical bars, the badge
+    RBX(root, chrome, -0.58, 0.58, 0.92, 2.01, 6.80 + n, 7.02 + n, 0.05);
+    RBX(root, trim, -0.50, 0.50, 0.99, 1.93, 6.82 + n, 7.03 + n, 0.01);
+    for (let i = 0; i < 13; i++) { const x = -0.46 + i * (0.92 / 12); RBX(root, chrome, x - 0.014, x + 0.014, 1.0, 1.92, 7.0 + n, 7.045 + n, 0.006); }
+    RBX(root, chrome, -0.50, 0.50, 1.40, 1.44, 7.0 + n, 7.05 + n, 0.01);
+    RBX(root, trim, -0.15, 0.15, 1.95, 2.06, 6.98 + n, 7.05 + n, 0.03);
+    RBX(root, chrome, -0.12, 0.12, 1.97, 2.04, 7.0 + n, 7.058 + n, 0.02);
+    // the hood: crowned, flat-sided, tapering to the grille
+    const ring = (z, top, hwh) => ({ z: z, y: (top + 0.92) / 2, hw: hwh, hh: (top - 0.92) / 2, pt: 5, pb: 14 });
+    addLoft(root, paint, [ring(T.cabF - 0.04, 2.04, 0.64), ring(T.cabF + 0.38 * hl, 2.035, 0.635), ring(T.cabF + 0.806 * hl, 2.02, 0.61), ring(T.hoodF, 2.0, 0.585)], 28);
+    sides(function (s) {
+      for (let i = 0; i < 5; i++) { const z = w - 0.15 + i * 0.1; RBX(root, trim, s * 0.606, s * 0.625, 1.52, 1.84, z - 0.022, z + 0.022, 0.006); }
+      if (m.stripe) barBetween(root, m.stripe, [s * 0.632, 1.36, T.cabF + 0.01], [s * 0.596, 1.36, T.hoodF - 0.05], 0.03, 0.22, 0.004);
+      else RBX(root, chrome, s * 0.60, s * 0.64, 1.10, 1.16, T.cabF + 0.1, T.hoodF - 0.16, 0.01);
+      // the hood's latch
+      RBX(root, trim, s * 0.62, s * 0.655, 1.40, 1.56, T.cabF + 0.10, T.cabF + 0.14, 0.008);
+    });
+    // fenders over the steer wheels, a rolled lip on each, the well liners under them
+    sides(function (s) {
+      addArc(root, paint, 0.60, 0.62, 0.05, -0.06, Math.PI + 0.26, s * 0.92, T.R, w, 24);
+      addArc(root, paint, 0.575, 0.03, 0.075, -0.06, Math.PI + 0.26, s * 1.222, T.R, w, 24);
+      addArc(root, trim, 0.57, 0.50, 0.02, 0.05, Math.PI, s * 0.88, T.R, w, 18);
+      // headlamp pods on the fender crowns, twin rectangular lenses set back in their bezel
+      RBX(root, chrome, s * 0.72, s * 1.10, 1.02, 1.25, w + 0.25, w + 0.47, 0.05);
+      RBX(root, trim, s * 0.75, s * 1.07, 1.05, 1.22, w + 0.44, w + 0.476, 0.01);
+      for (const y of [[1.022, 1.05], [1.22, 1.248]]) RBX(root, chrome, s * 0.725, s * 1.095, y[0], y[1], w + 0.44, w + 0.515, 0.008);
+      for (const x of [0.735, 0.91, 1.085]) RBX(root, chrome, s * (x - 0.012), s * (x + 0.012), 1.03, 1.24, w + 0.44, w + 0.505, 0.006);
+      [[0.755, 0.892], [0.928, 1.065]].forEach(function (xr) { RBX(root, head, s * xr[0], s * xr[1], 1.06, 1.21, w + 0.47, w + 0.488, 0.02); });
+      RBX(root, marker, s * 1.10, s * 1.13, 1.06, 1.16, w + 0.29, w + 0.45, 0.01);
+      // cylinder air cleaner on the cowl, with its bands and elbow into the hood
+      CYLX(root, chrome, 0.17, 0.86, s * 0.84, 1.48, T.cabF + 0.24, "y", 22);
+      CYLX(root, chrome, 0.185, 0.05, s * 0.84, 1.93, T.cabF + 0.24, "y", 22);
+      for (const y of [1.22, 1.72]) CYLX(root, trim, 0.174, 0.035, s * 0.84, y, T.cabF + 0.24, "y", 22);
+      rodBetween(root, chrome, [s * 0.84, 1.76, T.cabF + 0.24], [s * 0.60, 1.76, T.cabF + 0.24], 0.075, 0.075, 14);
+      // hood mirror on the fender
+      rodBetween(root, chrome, [s * 1.0, 1.15, w - 0.25], [s * 1.18, 1.52, w - 0.20], 0.012);
+      CYLX(root, chrome, 0.075, 0.04, s * 1.19, 1.58, w - 0.20, "z", 14);
+    });
+
+    // the cab: lower tub, roof, rear wall, pillars, glass
+    const DZ0 = 3.712 + c, DZ1 = 4.700 + c; cabTub(root, paint, { x: cabX, y0: floor, floor: floor + 0.24, y1: belt, zB: T.cabB, zF: T.cabF, z0: DZ0, z1: DZ1 });
+    RBX(root, paint, -cabX + 0.01, cabX - 0.01, 2.92, roof, T.cabB, roofF, 0.09);
+    RBX(root, paint, -cabX, cabX, belt - 0.04, 2.96, T.cabB, T.cabB + 0.11, 0.03);
+    RBX(root, trim, -0.47, 0.47, 2.27, 2.81, T.cabB - 0.008, T.cabB + 0.004, 0.01); RBX(root, glass, -0.42, 0.42, 2.32, 2.76, T.cabB - 0.014, T.cabB + 0.002, 0.01);
+    sides(function (s) {
+      RBX(root, paint, s * (cabX - 0.08), s * cabX, belt - 0.04, 2.96, T.cabB, 3.72 + c, 0.02);       // panel behind the door glass
+      RBX(root, paint, s * (cabX - 0.08), s * cabX, 2.86, 2.96, T.cabB, roofF, 0.02);                 // door header
+      RBX(root, paint, s * (cabX - 0.08), s * cabX, belt - 0.04, 2.9, 4.66 + c, 4.72 + c, 0.01);      // vent post
+      plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: cabX + 0.004, t: 0.075, z0: DZ0, z1: DZ1, zu: 4.655 + c, y0: floor + 0.055, y1: 2.862, belt: belt - 0.03, paint: paint, glass: glass, dark: trim, chrome: chrome, pull: 1.845,
+        extra: m.stripe ? (g, X, Z) => RBX(g, m.stripe, X(-0.002), X(0.010), 1.25, 1.47, Z(DZ0 + 0.008), Z(DZ1 - 0.008), 0.004) : null });
+      if (m.stripe) for (const q of [[T.cabB + 0.03, DZ0 - 0.008], [DZ1 + 0.008, T.cabF - 0.03]]) RBX(root, m.stripe, s * (cabX - 0.01), s * (cabX + 0.010), 1.25, 1.47, q[0], q[1], 0.004);
+      RBX(root, glass, s * (cabX - 0.03), s * (cabX - 0.012), belt + 0.01, 2.78, 4.71 + c, 4.86 + c, 0.01);
+      barBetween(root, paint, [s * (cabX - 0.05), belt - 0.02, T.cabF - 0.02], [s * (cabX - 0.05), 2.95, roofF - 0.02], 0.10, 0.10);
+      // grab handles, cab marker
+      rodBetween(root, chrome, [s * (cabX + 0.05), 1.25, 4.86 + c], [s * (cabX + 0.05), 2.45, 4.86 + c], 0.018);
+      rodBetween(root, chrome, [s * (cabX + 0.05), 1.25, 3.55 + c], [s * (cabX + 0.05), 2.30, 3.55 + c], 0.018);
+      RBX(root, marker, s * cabX, s * (cabX + 0.02), 1.90, 1.97, 4.88 + c, 4.97 + c, 0.01);
+      // steps ahead of the tank
+      RBX(root, deck, s * 0.88, s * 1.12, 0.54, 0.58, 4.54 + c, 4.92 + c, 0.01);
+      RBX(root, deck, s * 0.90, s * 1.10, 0.82, 0.86, 4.56 + c, 4.90 + c, 0.01);
+      RBX(root, trim, s * 0.86, s * 0.90, 0.52, 1.0, 4.56 + c, 4.90 + c, 0.01);
+      // saddle tank with straps, filler cap and a tread plate on top
+      CYLX(root, chrome, 0.30, 1.0, s * 0.82, 0.70, 3.98 + c, "z", 26);
+      [3.70, 4.26].forEach(function (z) { CYLX(root, trim, 0.313, 0.05, s * 0.82, 0.70, z + c, "z", 26); });
+      CYLX(root, chrome, 0.055, 0.04, s * 0.92, 0.99, 4.36 + c, "y", 12);
+      RBX(root, deck, s * 0.66, s * 0.96, 0.985, 1.005, 3.74 + c, 4.20 + c, 0.005);
+      // exhaust stack with its cut mouth, its heat shield, elbow and the bracket to the cab
+      const ez = T.cabB - 0.15;
+      CYLX(root, chrome, 0.075, 2.56, s * 0.97, 2.28, ez, "y", 16); rodBetween(root, chrome, [s * 0.97, 3.54, ez], [s * 0.97, 3.70, ez - 0.07], 0.075, 0.078, 16); rodBetween(root, trim, [s * 0.97, 3.694, ez - 0.067], [s * 0.97, 3.704, ez - 0.0715], 0.068, 0.068, 16);
+      CYLX(root, alu, 0.095, 0.95, s * 0.97, 1.80, ez, "y", 16);
+      rodBetween(root, chrome, [s * 0.97, 1.02, ez], [s * 0.52, 0.74, ez], 0.07, 0.07, 12);
+      RBX(root, trim, s * 0.97, s * 1.0, 2.55, 2.62, ez, T.cabB + 0.01, 0.01);
+      // west-coast mirror on two tube arms, convex spot under it
+      const mz = 4.80 + c;
+      rodBetween(root, chrome, [s * cabX, 2.62, mz - 0.04], [s * 1.40, 2.62, mz], 0.016);
+      rodBetween(root, chrome, [s * cabX, 2.10, mz - 0.04], [s * 1.40, 2.06, mz], 0.016);
+      rodBetween(root, chrome, [s * 1.40, 2.0, mz], [s * 1.40, 2.68, mz], 0.016);
+      RBX(root, chrome, s * 1.37, s * 1.47, 2.12, 2.58, mz - 0.06, mz + 0.06, 0.03);
+      RBX(root, trim, s * 1.38, s * 1.46, 2.15, 2.55, mz - 0.067, mz - 0.055, 0.004);
+      CYLX(root, chrome, 0.08, 0.05, s * 1.43, 1.96, mz, "z", 16);
+      // air horn on the roof
+      CYLX(root, chrome, 0.07, 0.52, s * 0.26, roof + 0.07, 4.25 + c, "z", 12, 0.03);
+      RBX(root, trim, s * 0.22, s * 0.30, roof - 0.01, roof + 0.04, 4.10 + c, 4.30 + c, 0.01);
+    });
+    // the split raked windscreen, its black gasket and its centre post
+    { const zb = T.cabF - 0.02, yb = belt, zt = roofF - 0.02, yt = 2.93, fl = Math.hypot(zt - zb, yt - yb), ang = Math.atan2(zb - zt, yt - yb), at = (x, u, o) => [x, yb + (yt - yb) * u + o * Math.sin(ang), zb + (zt - zb) * u + o * Math.cos(ang)];
+      sides(function (s) {
+        const g = putMesh(root, rboxGeo(0.95, fl * 0.97, 0.016, 0.006), glass, s * 0.50, (yb + yt) / 2, (zb + zt) / 2 + 0.004); g.rotation.x = -ang;
+        for (const u of [0.035, 0.955]) barBetween(root, trim, at(s * 0.04, u, 0.010), at(s * 0.96, u, 0.010), 0.030, 0.022, 0.006);
+        barBetween(root, trim, at(s * 0.965, 0.03, 0.010), at(s * 0.965, 0.96, 0.010), 0.026, 0.022, 0.006);
+        // a wiper, parked
+        rodBetween(root, trim, at(s * 0.16, 0.04, 0.03), at(s * 0.74, 0.16, 0.028), 0.008, 0.006, 6);
+      });
+      barBetween(root, paint, [0, yb, zb], [0, yt, zt], 0.07, 0.05); }
+    // sun visor with five cab markers on its lip
+    RBX(root, paint, -1.04, 1.04, 2.99, 3.05, roofF - 0.04, 5.10 + c, 0.02);
+    [-0.6, -0.3, 0, 0.3, 0.6].forEach(function (x) { RBX(root, marker, x - 0.05, x + 0.05, 2.985, 3.035, 5.08 + c, 5.12 + c, 0.01); });
+    /* THE CABIN, through the ONE shared solver: it publishes cushionY / seatX / eye / wheel, which is
+       what puts the driver at the wheel and the first-person eye in the cab. */
+    dressCabin(root, {
+      cabW: (cabX - 0.08) * 2, zR: T.cabB + 0.14, zF: T.cabF - 0.10,
+      zTR: T.cabB + 0.14, zTF: roofF - 0.06, roofW: (cabX - 0.1) * 2,
+      beltY: belt, roofY: 2.90,
+      floorY: floor + 0.28, rows: 1, seatLayout: "cab2",
+      doorSpans: [[DZ0, DZ1]], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ0, z1: DZ1 })),
+    });
+  }
   /* THE TRACTOR, rebuilt (2026-10-31, Opus 5.5). A 4x2 long-nose day cab of
      the Peterbilt 389 / Kenworth W900 school, at real metric scale:
        cab 2.16 m wide, 1.55 m deep, roof 3.13 m; hood 1.9 m with the steer
@@ -3131,8 +3257,8 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     const trim = roleMat("semi-trim", "plastic", 0x1b1f24);
     const rubber = roleMat("semi-rubber", "plastic", 0x121315);
     const chrome = chromeMat();
-    const alu = roleMat("semi-alu", "plastic", 0xb4bbc2);
-    const skirtM = roleMat("semi-skirt", "plastic", 0x8e959c);
+    const alu = sharedMat("semi-alu", 0xaab1b8);      // (the "plastic" role is one black whatever colour it is asked for)
+    const skirtM = paint;
     // scuffed steel — the bed, and the tailgate. It has to be a DIFFERENT tone
     // from the body: a ramp painted in the trailer's own white vanished on the
     // Freeport's pale concrete. "plastic", not "metal": carfx's metal role
@@ -3222,137 +3348,27 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     /* ---- 3. THE TAILGATE (the door AND the ramp; unchanged contract) ------- */
     addTailgate(root, "semi_tailgate", {
       w: S.holdW, len: S.leaf, sillZ: S.tailZ, sillTop: S.floorTop,
-      closedRx: S.closedRx, mat: deck, skin: boxPaint, trimMat: trim, rods: alu, hinges: [0.08, 0.36, 0.64, 0.92], leafT: 0.09,
+      closedRx: S.closedRx, mat: deck, skin: boxPaint, trimMat: trim, rods: trim, hinges: [0.08, 0.36, 0.64, 0.92], leafT: 0.09,
     });
 
-    /* ---- 4. THE TRACTOR ---------------------------------------------------- */
-    const T = {
-      cabB: 3.45, cabF: 5.0, cabX: 1.08, floor: 1.02, belt: 2.04, roof: 3.13, roofF: 4.82,
-      hoodF: 6.86, steerZ: 6.15, driveZ: 2.95, R: S.wheelR,
-    };
+    /* ---- 4. THE TRACTOR (the tanker wears the same one) --------------------- */
+    const T = { cabB: 3.45, cabF: 5.0, hoodF: 6.86, steerZ: 6.15, driveZ: 2.95, R: S.wheelR };
+    tractor(root, T, { paint: paint, glass: glass, trim: trim, chrome: chrome, alu: alu, deck: deck, head: head, marker: marker });
     // frame rails + crossmembers (top at 0.80, under the trailer's deck)
     sides(function (s) { RBX(root, trim, s * 0.40, s * 0.50, 0.56, 0.80, 0.6, 6.96, 0.01); });
     [6.6, 5.2, 3.9, 1.2].forEach(function (z) { RBX(root, trim, -0.40, 0.40, 0.60, 0.76, z - 0.05, z + 0.05, 0.005); });
     // the fifth wheel and the deck plate behind the cab
     CYLX(root, trim, 0.42, 0.04, 0, 0.82, 2.0, "y", 24);
     RBX(root, deck, -0.56, 0.56, 0.80, 0.84, 2.42, T.cabB - 0.02, 0.005);
-    // bumper, valance, front plate
-    RBX(root, chrome, -1.22, 1.22, 0.50, 0.86, 6.98, 7.24, 0.07);
-    RBX(root, trim, -0.95, 0.95, 0.46, 0.52, 6.96, 7.16, 0.01);
-    putMesh(root, boxGeo(0.31, 0.155, 0.012), plateMat(), 0, 0.67, 7.247);
-    RBX(root, trim, -0.58, 0.58, 0.84, 0.96, 6.78, 6.99, 0.01);
-    // the grille: chrome surround, dark core, vertical bars, the badge
-    RBX(root, chrome, -0.58, 0.58, 0.92, 2.01, 6.80, 7.02, 0.05);
-    RBX(root, trim, -0.50, 0.50, 0.99, 1.93, 6.82, 7.03, 0.01);
-    for (let i = 0; i < 13; i++) {
-      const x = -0.46 + i * (0.92 / 12);
-      RBX(root, chrome, x - 0.014, x + 0.014, 1.0, 1.92, 7.0, 7.045, 0.006);
-    }
-    RBX(root, chrome, -0.50, 0.50, 1.40, 1.44, 7.0, 7.05, 0.01);
-    RBX(root, trim, -0.15, 0.15, 1.95, 2.06, 6.98, 7.05, 0.03);
-    RBX(root, chrome, -0.12, 0.12, 1.97, 2.04, 7.0, 7.058, 0.02);
-    // the hood: crowned, flat-sided, tapering to the grille
-    const hoodRing = (z, top, hwh) => ({ z: z, y: (top + 0.92) / 2, hw: hwh, hh: (top - 0.92) / 2, pt: 5, pb: 14 });
-    addLoft(root, paint, [hoodRing(T.cabF - 0.04, 2.04, 0.64), hoodRing(5.7, 2.035, 0.635), hoodRing(6.5, 2.02, 0.61), hoodRing(T.hoodF, 2.0, 0.585)], 28);
+    // drive-axle quarter fenders, mud flaps with a polished weight on their edge
     sides(function (s) {
-      for (let i = 0; i < 5; i++) {                       // hood-side louvres
-        const z = 6.0 + i * 0.1;
-        RBX(root, trim, s * 0.606, s * 0.625, 1.52, 1.84, z - 0.022, z + 0.022, 0.006);
-      }
-      RBX(root, chrome, s * 0.60, s * 0.64, 1.10, 1.16, 5.1, 6.7, 0.01);   // hood-side trim strip
+      addArc(root, alu, 0.60, 0.64, 0.025, Math.PI * 0.42, Math.PI * 1.02, s * 0.92, T.R, T.driveZ, 14);
+      RBX(root, rubber, s * 0.62, s * 1.22, 0.14, 0.62, 2.28, 2.31, 0.01); RBX(root, chrome, s * 0.64, s * 1.20, 0.15, 0.19, 2.272, 2.282, 0.004);
     });
-    // fenders over the steer wheels, the well liners under them
-    sides(function (s) {
-      addArc(root, paint, 0.60, 0.62, 0.05, -0.06, Math.PI + 0.26, s * 0.92, T.R, T.steerZ, 24);
-      addArc(root, trim, 0.57, 0.50, 0.02, 0.05, Math.PI, s * 0.88, T.R, T.steerZ, 18);
-      // headlamp pods on the fender crowns, twin rectangular lenses
-      RBX(root, chrome, s * 0.72, s * 1.10, 1.02, 1.25, 6.40, 6.64, 0.04);
-      RBX(root, trim, s * 0.75, s * 1.07, 1.05, 1.22, 6.60, 6.655, 0.01);
-      [[0.77, 0.90], [0.92, 1.05]].forEach(function (xr) { RBX(root, head, s * xr[0], s * xr[1], 1.07, 1.20, 6.62, 6.67, 0.02); });
-      RBX(root, marker, s * 1.10, s * 1.13, 1.06, 1.16, 6.44, 6.60, 0.01);
-      // cylinder air cleaner on the cowl, with its band and elbow into the hood
-      CYLX(root, chrome, 0.17, 0.86, s * 0.84, 1.48, 5.24, "y", 22);
-      CYLX(root, chrome, 0.185, 0.05, s * 0.84, 1.93, 5.24, "y", 22);
-      CYLX(root, trim, 0.176, 0.06, s * 0.84, 1.28, 5.24, "y", 22);
-      rodBetween(root, chrome, [s * 0.84, 1.76, 5.24], [s * 0.60, 1.76, 5.24], 0.075, 0.075, 14);
-      // hood mirror on the fender
-      rodBetween(root, chrome, [s * 1.0, 1.15, 5.9], [s * 1.18, 1.52, 5.95], 0.012);
-      CYLX(root, chrome, 0.075, 0.04, s * 1.19, 1.58, 5.95, "z", 14);
-    });
-
-    // the cab: lower tub, roof, rear wall, pillars, glass
-    const DZ0 = 3.712, DZ1 = 4.700; cabTub(root, paint, { x: T.cabX, y0: T.floor, floor: T.floor + 0.24, y1: T.belt, zB: T.cabB, zF: T.cabF, z0: DZ0, z1: DZ1 });
-    RBX(root, paint, -T.cabX + 0.01, T.cabX - 0.01, 2.92, T.roof, T.cabB, T.roofF, 0.09);
-    RBX(root, paint, -T.cabX, T.cabX, T.belt - 0.04, 2.96, T.cabB, T.cabB + 0.11, 0.03);
-    RBX(root, glass, -0.42, 0.42, 2.32, 2.76, T.cabB - 0.012, T.cabB + 0.004, 0.01);
-    sides(function (s) {
-      RBX(root, paint, s * (T.cabX - 0.08), s * T.cabX, T.belt - 0.04, 2.96, T.cabB, 3.72, 0.02);       // panel behind the door glass
-      RBX(root, paint, s * (T.cabX - 0.08), s * T.cabX, 2.86, 2.96, T.cabB, T.roofF, 0.02);            // door header
-      RBX(root, paint, s * (T.cabX - 0.08), s * T.cabX, T.belt - 0.04, 2.9, 4.66, 4.72, 0.01);         // vent post
-      plateDoor(root, { id: s > 0 ? "FL" : "FR", side: s, x: T.cabX + 0.004, t: 0.075, z0: DZ0, z1: DZ1, zu: 4.655, y0: T.floor + 0.055, y1: 2.862, belt: T.belt - 0.03, paint: paint, glass: glass, dark: trim, chrome: chrome, pull: 1.845 });
-      RBX(root, glass, s * (T.cabX - 0.03), s * (T.cabX - 0.012), T.belt + 0.01, 2.78, 4.71, 4.86, 0.01);
-      barBetween(root, paint, [s * (T.cabX - 0.05), T.belt - 0.02, T.cabF - 0.02], [s * (T.cabX - 0.05), 2.95, T.roofF - 0.02], 0.10, 0.10);
-      // (the door is a door: plateDoor above) grab handles, cab marker
-      rodBetween(root, chrome, [s * (T.cabX + 0.05), 1.25, 4.86], [s * (T.cabX + 0.05), 2.45, 4.86], 0.018);
-      rodBetween(root, chrome, [s * (T.cabX + 0.05), 1.25, 3.55], [s * (T.cabX + 0.05), 2.30, 3.55], 0.018);
-      RBX(root, marker, s * T.cabX, s * (T.cabX + 0.02), 1.90, 1.97, 4.88, 4.97, 0.01);
-      // steps ahead of the tank
-      RBX(root, deck, s * 0.88, s * 1.12, 0.54, 0.58, 4.54, 4.92, 0.01);
-      RBX(root, deck, s * 0.90, s * 1.10, 0.82, 0.86, 4.56, 4.90, 0.01);
-      RBX(root, trim, s * 0.86, s * 0.90, 0.52, 1.0, 4.56, 4.90, 0.01);
-      // saddle tank with straps, filler cap and a tread plate on top
-      CYLX(root, chrome, 0.30, 1.0, s * 0.82, 0.70, 3.98, "z", 26);
-      [3.70, 4.26].forEach(function (z) { CYLX(root, trim, 0.313, 0.05, s * 0.82, 0.70, z, "z", 26); });
-      CYLX(root, chrome, 0.055, 0.04, s * 0.92, 0.99, 4.36, "y", 12);
-      RBX(root, deck, s * 0.66, s * 0.96, 0.985, 1.005, 3.74, 4.20, 0.005);
-      // exhaust stack, its heat shield, elbow and the bracket to the cab
-      CYLX(root, chrome, 0.075, 2.72, s * 0.97, 2.36, 3.30, "y", 16);
-      CYLX(root, trim, 0.082, 0.05, s * 0.97, 3.70, 3.30, "y", 16);
-      CYLX(root, alu, 0.095, 0.95, s * 0.97, 1.80, 3.30, "y", 16);
-      rodBetween(root, chrome, [s * 0.97, 1.02, 3.30], [s * 0.52, 0.74, 3.30], 0.07, 0.07, 12);
-      RBX(root, trim, s * 0.97, s * 1.0, 2.55, 2.62, 3.30, T.cabB + 0.01, 0.01);
-      // west-coast mirror on two tube arms, convex spot under it
-      rodBetween(root, chrome, [s * T.cabX, 2.62, 4.76], [s * 1.40, 2.62, 4.80], 0.016);
-      rodBetween(root, chrome, [s * T.cabX, 2.10, 4.76], [s * 1.40, 2.06, 4.80], 0.016);
-      rodBetween(root, chrome, [s * 1.40, 2.0, 4.80], [s * 1.40, 2.68, 4.80], 0.016);
-      RBX(root, chrome, s * 1.37, s * 1.47, 2.12, 2.58, 4.74, 4.86, 0.03);
-      RBX(root, trim, s * 1.38, s * 1.46, 2.15, 2.55, 4.733, 4.745, 0.004);
-      CYLX(root, chrome, 0.08, 0.05, s * 1.43, 1.96, 4.80, "z", 16);
-      // air horn on the roof
-      CYLX(root, chrome, 0.07, 0.52, s * 0.26, T.roof + 0.07, 4.25, "z", 12, 0.03);
-      RBX(root, trim, s * 0.22, s * 0.30, T.roof - 0.01, T.roof + 0.04, 4.10, 4.30, 0.01);
-      // drive-axle quarter fender + mud flap
-      addArc(root, rubber, 0.60, 0.64, 0.025, Math.PI * 0.42, Math.PI * 1.02, s * 0.92, T.R, T.driveZ, 14);
-      RBX(root, rubber, s * 0.62, s * 1.22, 0.14, 0.62, 2.28, 2.31, 0.01);
-    });
-    // the split raked windscreen and its centre post
-    (function () {
-      const zb = T.cabF - 0.02, yb = T.belt, zt = T.roofF - 0.02, yt = 2.93;
-      const fl = Math.hypot(zt - zb, yt - yb), ang = Math.atan2(zb - zt, yt - yb);
-      sides(function (s) {
-        const m = putMesh(root, rboxGeo(0.95, fl * 0.97, 0.016, 0.006), glass, s * 0.50, (yb + yt) / 2, (zb + zt) / 2 + 0.004);
-        m.rotation.x = -ang;
-      });
-      barBetween(root, paint, [0, yb, zb], [0, yt, zt], 0.07, 0.05);
-    })();
-    // sun visor with five cab markers on its lip
-    RBX(root, paint, -1.04, 1.04, 2.99, 3.05, T.roofF - 0.04, 5.10, 0.02);
-    [-0.6, -0.3, 0, 0.3, 0.6].forEach(function (x) { RBX(root, marker, x - 0.05, x + 0.05, 2.985, 3.035, 5.08, 5.12, 0.01); });
     // air + electrical lines from the back of the cab to the trailer nose
     [[0.12, airR], [0.0, airB], [-0.12, airY]].forEach(function (a) {
       rodBetween(root, a[1], [a[0], 2.45, T.cabB - 0.01], [a[0] * 1.4, 1.65, 2.95], 0.014);
       rodBetween(root, a[1], [a[0] * 1.4, 1.65, 2.95], [a[0] * 1.6, 1.12, S.gapZ + 0.05], 0.014);
-    });
-
-    /* ---- 5. THE CABIN, through the ONE shared solver ----------------------
-       dressCabin publishes cushionY / seatX / eye / wheel: what puts the
-       driver at the wheel and the first-person eye in the cab. */
-    dressCabin(root, {
-      cabW: (T.cabX - 0.08) * 2, zR: T.cabB + 0.14, zF: T.cabF - 0.10,
-      zTR: T.cabB + 0.14, zTF: T.roofF - 0.06, roofW: (T.cabX - 0.1) * 2,
-      beltY: T.belt, roofY: 2.90,
-      floorY: T.floor + 0.28, rows: 1, seatLayout: "cab2",
-      doorSpans: [[DZ0, DZ1]], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ0, z1: DZ1 })),
     });
 
     /* ---- 6. WHEELS ---------------------------------------------------------
@@ -3576,307 +3592,6 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     return root;
   }
 
-  // --- superbike (Fable art pass): true sportbike stance — raked twin forks,
-  //     wrapping nose fairing + screen, sculpted tank with a rising tail over a
-  //     real swingarm, side exhaust can, and a rider folded into the tank.
-  //     PROPORTION LAW (real 1000cc sportbike, meters): wheel R≈0.33 (17" rim +
-  //     tire), wheelbase 1.42, seat height 0.83, tank peak 0.95, screen 1.13.
-  //     The old draft's 0.42m wheels + 1.56m wheelbase read as a cartoon
-  //     minibike under a fridge-torso rider; every mass below is placed off
-  //     the axle line (y = wheelR) the way the real machine hangs off its
-  //     spine: engine slung LOW between the axles, tank ABOVE the frame spine,
-  //     tail kicked UP past the rear axle. ---
-  /* THE SUPERBIKE, rebuilt (2026-10-31, Opus 5.5). A litre-class sportbike
-     (R1 / Panigale school) at its own numbers: 1.42 m wheelbase, 0.66 m
-     wheels (120/70 front, 190/55 rear), seat 0.86 m, screen top 1.14 m,
-     24-degree rake. What was here was boxes: a slab tank, slab panels, box
-     fork legs, a box rider. What is here:
-       chassis   twin aluminium beam spars head-to-pivot, a braced swingarm
-                 to the rear axle, the chain on its sprockets, the shock
-       front     inverted fork (black stanchions, gold lowers) on two triple
-                 clamps, twin 320 mm discs with radial calipers, a mudguard
-       engine    an inline-four: crankcase, the inclined cylinder block with
-                 its fins, the cam cover, clutch and alternator covers, the
-                 radiator behind the front wheel, four headers into the
-                 collector and a stubby underslung-style side silencer
-       bodywork  lofted fairing nose with twin LED slits and the ram intake,
-                 smoked double-bubble screen, side fairings, the tank, the
-                 seat, the tail cowl kicking up to its LED tail, a hugger
-       controls  clip-ons with grips and levers, fairing mirrors, rearsets
-       rider     the same contract (a Group named moto_rider, leaned by the
-                 drive loop): a tucked rider in leathers built from real
-                 limb segments — pelvis, torso with its aero hump, thighs to
-                 the tank, shins to the pegs, arms to the bars — wearing the
-                 full-face lid from entities/headwear.js.
-     Nose +Z; the drive loop spins the two playerWheel tyres. */
-  function makeMotorcycle(type) {
-    const trail = type === "enduro" || type === "rally";
-    const rally = type === "rally";
-    const root = new THREE.Group();
-    // the body paint: a _bodyPaint material, so recolorBody gives each bike its
-    // catalogue colour (the old roleMat was never recoloured: every bike was blue)
-    const paint = paintMat("motorcycle", 0x16a0e0, { metalness: 0.4, roughness: 0.35 });
-    const black = roleMat("moto-black", "plastic", 0x101317);
-    const frameM = roleMat("moto-frame", "plastic", 0x7f878e);
-    const engineM = roleMat("moto-engine", "plastic", 0x2a2d31);
-    const chrome = chromeMat();
-    const gold = roleMat("moto-gold", "plastic", 0xc08624);
-    const seatM = roleMat("moto-seat", "interior", 0x18191c);
-    const leather = roleMat("moto-rider", "plastic", 0x20242c);
-    const accent = roleMat("moto-rider-acc", "plastic", 0xd0d4da);
-    const glass = glassMat();
-    const red = lightTailMat();
-    const white = lightFrontMat();
-    const R = 0.33, wb = 0.71;                  // wheel radius, half wheelbase
-    const FZ = wb, RZ = -wb, AY = R;            // axles
-    // wheels: rear fatter than the front
-    [[FZ, trail ? .105 : .13], [RZ, trail ? .14 : .19]].forEach(function (p) {
-      const wheel = makeWheel(R,p[1],trail ? "knobby" : "moto");
-      wheel.rotation.z = Math.PI / 2;
-      wheel.position.set(0, AY, p[0]);
-      root.add(wheel);
-    });
-
-    /* ---- FRONT END: head at (z .42, y .95), 24 deg rake to the axle ---- */
-    const head = [0, 0.95, 0.43];
-    const rk = [(FZ - head[2]) / (head[1] - AY), 1];      // dz per unit drop
-    const along = (y) => head[2] + (head[1] - y) * rk[0];
-    [0.085, -0.085].forEach(function (x) {
-      rodBetween(root, black, [x, 1.0, along(1.0)], [x, 0.62, along(0.62)], 0.027, 0.027, 12);   // stanchion
-      rodBetween(root, gold, [x, 0.64, along(0.64)], [x, AY + 0.02, along(AY + 0.02)], 0.034, 0.031, 12);  // lower
-      // 320 mm disc + radial caliper
-      addArc(root,frameM,.16,.007,.032,0,Math.PI*2,x*.82,AY,FZ,28);
-      for (let k=0;k<6;k++) {
-        const t=k*Math.PI/3;
-        rodBetween(root,frameM,[x*.82,AY,FZ],[x*.82,AY+.144*Math.cos(t),FZ+.144*Math.sin(t)],.007);
-      }
-      barBetween(root, gold, [x * 0.95, AY + 0.06, FZ - 0.15], [x * 0.95, AY + 0.17, FZ - 0.07], 0.03, 0.05, 0.01);
-    });
-    CYLX(root, chrome, 0.02, 0.24, 0, AY, FZ, "x", 8);                     // axle
-    RBX(root, frameM, -0.13, 0.13, 0.98, 1.02, along(1.0) - 0.06, along(1.0) + 0.06, 0.02);   // top clamp
-    RBX(root, frameM, -0.13, 0.13, 0.86, 0.90, along(0.88) - 0.06, along(0.88) + 0.06, 0.02); // bottom clamp
-    if (!trail) addArc(root, paint, R + 0.03, 0.13, 0.012, 0.35, 1.85, 0, AY, FZ, 14);  // front mudguard
-
-    /* ---- CHASSIS ---- */
-    const pivot = [0, 0.44, -0.22];
-    [0.15, -0.15].forEach(function (x) {
-      barBetween(root, frameM, [x * 0.55, 0.93, 0.40], [x, 0.80, 0.05], 0.05, 0.13, 0.02);      // beam spar (head to tank)
-      barBetween(root, frameM, [x, 0.80, 0.05], [x, pivot[1] + 0.02, pivot[2]], 0.05, 0.13, 0.02);   // down to the pivot
-      barBetween(root, frameM, [x * 0.92, pivot[1], pivot[2]], [x * 0.85, AY, RZ], 0.045, 0.10, 0.02); // swingarm
-    });
-    barBetween(root, frameM, [-0.14, 0.40, -0.40], [0.14, 0.40, -0.40], 0.04, 0.05, 0.01);        // swingarm brace
-    CYLX(root, chrome, 0.02, 0.30, 0, AY, RZ, "x", 8);
-    // Rear subframe carries the seat and silencer. Tie the top of the
-    // damper to a crossbar rather than leaving it suspended below the saddle.
-    for (const s of [-1,1]) {
-      rodBetween(root,frameM,[s*.127,.48,-.23],[s*.12,.82,-.435],.019);
-      rodBetween(root,frameM,[s*.12,.82,-.435],[s*.10,.842,-.105],.02);
-      rodBetween(root,black,[s*.08,.88,-.645],[s*.042,.72,-.85],.012);
-    }
-    rodBetween(root,frameM,[-.12,.825,-.167],[.12,.825,-.167],.023);
-    rodBetween(root,chrome,[0,.72,-.204],[0,.825,-.167],.019);
-    rodBetween(root,black,[.12,.79,-.418],[.221,.46,-.568],.019);
-    for(let i=0;i<7;i++) CYLX(root,red,.041,.011,0,.51+.029*i,-.30+.012*i,"y",10).rotation.x=.39;
-    // chain run + sprockets (left side), rear disc + caliper (right)
-    CYLX(root, engineM, 0.105, 0.012, 0.135, AY, RZ, "x", 22);
-    CYLX(root, engineM, 0.045, 0.02, 0.125, 0.42, -0.12, "x", 14);
-    barBetween(root, black, [0.13, 0.46, -0.12], [0.135, AY + 0.10, RZ], 0.012, 0.012, 0.004);
-    barBetween(root, black, [0.13, 0.38, -0.12], [0.135, AY - 0.10, RZ], 0.012, 0.012, 0.004);
-    CYLX(root, chrome, 0.11, 0.006, -0.11, AY, RZ, "x", 22);
-    RBX(root, black, -0.13, -0.10, AY + 0.04, AY + 0.12, RZ + 0.06, RZ + 0.14, 0.01);
-    rodBetween(root, gold, [0, 0.50, -0.30], [0, 0.78, -0.18], 0.028, 0.028, 10);                  // shock
-    CYLX(root, chrome, 0.024, 0.12, 0, 0.62, -0.25, "y", 12).rotation.x=.39;
-
-    /* ---- ENGINE: inline four ---- */
-    RBX(root, engineM, -0.17, 0.17, 0.22, 0.50, -0.20, 0.24, 0.05);                               // crankcase
-    const blk = putMesh(root, rboxGeo(0.34, 0.26, 0.20, 0.03), engineM, 0, 0.62, 0.20);          // cylinder block, leaning forward
-    blk.rotation.x = 0.55;
-    for (let i = 0; i < 4; i++) {                                                                   // fins
-      const f = putMesh(root, rboxGeo(0.36, 0.012, 0.22, 0.004), black, 0, 0.54 + i * 0.045, 0.24 + i * 0.024);
-      f.rotation.x = 0.55;
-    }
-    const cam = putMesh(root, rboxGeo(0.30, 0.06, 0.18, 0.025), frameM, 0, 0.77, 0.31);           // cam cover
-    cam.rotation.x = 0.55;
-    CYLX(root, frameM, 0.11, 0.03, -0.185, 0.37, -0.02, "x", 22);                                  // clutch cover
-    CYLX(root, frameM, 0.08, 0.03, 0.185, 0.36, 0.06, "x", 20);                                    // alternator cover
-    const rad = putMesh(root, rboxGeo(0.40, 0.30, 0.05, 0.015), black, 0, 0.66, 0.36);             // radiator
-    rad.rotation.x = -0.35;
-    // four headers down and back into the collector, the silencer out the right
-    [-0.11, -0.037, 0.037, 0.11].forEach(function (x) {
-      rodBetween(root, chrome, [x, 0.56, 0.36], [x * 0.7, 0.24, 0.30], 0.02, 0.02, 8);
-      rodBetween(root, chrome, [x * 0.7, 0.24, 0.30], [x * 0.3, 0.19, 0.02], 0.02, 0.02, 8);
-    });
-    RBX(root, chrome, -0.09, 0.09, 0.14, 0.24, -0.20, 0.06, 0.04);                                  // collector box
-    rodBetween(root, chrome, [0.06, 0.20, -0.18], [0.20, 0.36, -0.40], 0.035, 0.035, 10);
-    rodBetween(root, chrome, [0.20, 0.38, -0.40], [0.22, 0.52, -0.70], 0.07, 0.06, 18);              // silencer
-    rodBetween(root, black, [0.22, 0.52, -0.70], [0.222, 0.53, -0.73], 0.045, 0.045, 14);          // carbon tip
-
-    /* ---- BODYWORK (lofted) ---- */
-    if (trail) {
-      // High mudguard, fork guards, bolted bash plate and a narrow mask.
-      addLoft(root,paint,[
-        {z:1.03,y:.85,hw:.05,hh:.012,p:2.2}, {z:.87,y:.86,hw:.078,hh:.022,p:3},
-        {z:.64,y:.81,hw:.087,hh:.025,p:3}, {z:.43,y:.84,hw:.085,hh:.035,p:3}],12);
-      RBX(root,frameM,-.145,.145,.135,.175,-.125,.225,.012);
-      barBetween(root,frameM,[0,.15,.20],[0,.35,.37],.29,.024,.008);
-      barBetween(root,paint,[0,.84,.53],[0,1.15,.42],.265,.11,.027);
-      RBX(root,black,-.11,.11,.915,1.045,.51,.56,.014);
-      RBX(root,white,-.084,.084,.942,1.03,.548,.572,.011);
-      for(const s of [-1,1]) {
-        barBetween(root,paint,[s*.093,.38,.69],[s*.093,.61,.59],.054,.067,.013);
-        barBetween(root,frameM,[s*.163,.22,.26],[s*.195,.78,.225],.03,.038,.01);
-        barBetween(root,paint,[s*.17,.72,.06],[s*.187,.87,.31],.052,.245,.013);
-        barBetween(root,accent,[s*.20,.75,.077],[s*.216,.87,.29],.012,.046,.006);
-        // Bark guards ahead of the grips.
-        barBetween(root,paint,[s*.25,1.11,.355],[s*.425,1.098,.31],.024,.072,.009);
-        rodBetween(root,frameM,[s*.425,1.098,.31],[s*.405,1.09,.24],.011);
-        if(rally) {
-          // Frame-mounted hard cases with brushed lids, stays and latches.
-          barBetween(root,chrome,[s*.14,.8,-.48],[s*.292,.66,-.55],.024,.024,.004);
-          RBX(root,frameM,s*.18,s*.385,.56,.877,-.84,-.41,.035);
-          RBX(root,black,s*.17,s*.393,.858,.91,-.845,-.4,.023);
-          for(const y of [.59,.825]) RBX(root,black,s*.22,s*.35,y,y+.035,-.855,-.83,.006);
-          RBX(root,red,s*.226,s*.343,.693,.733,-.85,-.838,.006);
-        }
-      }
-      if (rally) {
-        barBetween(root,glass,[0,1.035,.544],[0,1.355,.411],.296,.016,.007);
-        RBX(root,black,-.10,.10,1.07,1.191,.31,.382,.02);
-      }
-    } else {
-    // nose fairing: from the tip back to the tank, wrapping the head
-    addLoft(root, paint, [
-      { z: 0.84, y: 0.78, hw: 0.05, hh: 0.06, p: 2.4 },
-      { z: 0.76, y: 0.80, hw: 0.15, hh: 0.13, p: 2.6 },
-      { z: 0.60, y: 0.80, hw: 0.21, hh: 0.20, p: 2.8, hhB: 0.24 },
-      { z: 0.42, y: 0.78, hw: 0.22, hh: 0.20, p: 3, hhB: 0.30 },
-    ], 22);
-    // side fairings over the engine sides, open at the bottom
-    [1, -1].forEach(function (s) {
-      addLoft(root, paint, [
-        { z: 0.44, y: 0.56, hw: 0.025, hh: 0.20, p: 3, x: s * 0.20 },
-        { z: 0.20, y: 0.52, hw: 0.025, hh: 0.24, p: 3, x: s * 0.215 },
-        { z: -0.06, y: 0.56, hw: 0.02, hh: 0.16, p: 3, x: s * 0.20 },
-      ], 12);
-      RBX(root, black, s * 0.21, s * 0.235, 0.52, 0.62, 0.06, 0.30, 0.01);     // the vent cut in the panel
-    });
-    addLoft(root, paint, [                                                     // belly pan
-      { z: 0.30, y: 0.22, hw: 0.17, hh: 0.06, p: 3 },
-      { z: -0.06, y: 0.22, hw: 0.19, hh: 0.07, p: 3 },
-      { z: -0.22, y: 0.28, hw: 0.10, hh: 0.04, p: 3 },
-    ], 16);
-    // twin LED slits, the ram-air intake between them, number board
-    [0.085, -0.085].forEach(function (x) {
-      const l = putMesh(root, rboxGeo(0.09, 0.03, 0.03, 0.012), white, x, 0.82, 0.78);
-      l.rotation.y = x > 0 ? 0.35 : -0.35;
-    });
-    RBX(root, black, -0.045, 0.045, 0.70, 0.78, 0.80, 0.85, 0.02);
-    // screen
-    const scr = putMesh(root, seLoftGeo([
-      { z: 0.0, y: 0, hw: 0.15, hh: 0.008, p: 2.2 },
-      { z: 0.22, y: 0.02, hw: 0.16, hh: 0.008, p: 2.2 },
-      { z: 0.30, y: 0.0, hw: 0.13, hh: 0.008, p: 2.2 },
-    ], 16), glass, 0, 0.98, 0.45);
-    scr.rotation.x = -0.62;
-    RBX(root, black, -0.09, 0.09, 0.95, 1.02, 0.36, 0.42, 0.02);             // clocks
-    }
-    // tank
-    addLoft(root, paint, [
-      { z: 0.38, y: 0.95, hw: 0.12, hh: 0.07, p: 2.6, hhB: 0.10 },
-      { z: 0.22, y: 0.99, hw: 0.17, hh: 0.10, p: 2.8, hhB: 0.14 },
-      { z: 0.0, y: 0.97, hw: 0.17, hh: 0.10, p: 2.8, hhB: 0.14 },
-      { z: -0.14, y: 0.90, hw: 0.12, hh: 0.05, p: 2.6, hhB: 0.08 },
-    ], 22);
-    CYLX(root, chrome, 0.035, 0.012, 0, 1.095, 0.20, "y", 14);                 // filler
-    // seat, tail cowl, tail lamp, hugger
-    addLoft(root, seatM, [
-      { z: -0.10, y: 0.86, hw: 0.13, hh: 0.03, p: 3 },
-      { z: -0.40, y: 0.88, hw: 0.12, hh: 0.035, p: 3 },
-    ], 16);
-    addLoft(root, paint, [
-      { z: -0.30, y: 0.80, hw: 0.15, hh: 0.06, p: 3 },
-      { z: -0.60, y: 0.88, hw: 0.12, hh: 0.08, p: 3 },
-      { z: -0.86, y: 0.98, hw: 0.06, hh: 0.04, p: 3 },
-    ], 18);
-    RBX(root, red, -0.05, 0.05, 0.96, 1.0, -0.875, -0.86, 0.01);
-    addArc(root, black, R + 0.03, 0.20, 0.01, 0.95, 2.0, 0, AY, RZ, 12);      // hugger
-    barBetween(root, black, [0, 0.82, -0.78], [0, 0.62, -0.92], 0.05, 0.02, 0.006);   // plate hanger
-    putMesh(root, boxGeo(0.17, 0.10, 0.008), plateMat(), 0, 0.60, -0.93, 0.25, 0, 0);
-    [1, -1].forEach(function (s) { RBX(root, sharedMat("semi-marker", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 }), s * 0.10, s * 0.14, 0.63, 0.66, -0.92, -0.88, 0.01); });
-
-    /* ---- CONTROLS ---- */
-    [1, -1].forEach(function (s) {
-      if (trail) {
-        barBetween(root,frameM,[0,1.0,.41],[s*.28,1.10,.278],.031,.031,.008);
-        rodBetween(root,black,[s*.267,1.1,.28],[s*.407,1.09,.24],.021);
-        rodBetween(root,chrome,[s*.239,1.114,.30],[s*.38,1.103,.294],.007);
-      } else {
-      const c0 = [s * 0.11, 0.92, along(0.92)], c1 = [s * 0.30, 0.90, along(0.92) - 0.08];
-      barBetween(root, black, c0, c1, 0.03, 0.03, 0.01);                         // clip-on
-      rodBetween(root, black, [s * 0.24, 0.90, c1[2] + 0.015], [s * 0.33, 0.90, c1[2] - 0.01], 0.019, 0.019, 10);  // grip
-      barBetween(root, frameM, [s * 0.17, 0.93, c1[2] + 0.06], [s * 0.31, 0.93, c1[2] + 0.08], 0.012, 0.012, 0.004); // lever
-      rodBetween(root, black, [s * 0.19, 0.95, 0.56], [s * 0.26, 1.00, 0.54], 0.008);                 // mirror stalk
-      const mir = putMesh(root, rboxGeo(0.12, 0.06, 0.05, 0.02), paint, s * 0.29, 1.01, 0.53);
-      mir.rotation.y = s * 0.2;
-      }
-      // rearsets
-      rodBetween(root, chrome, [s * 0.15, 0.42, -0.24], [s * 0.20, 0.42, -0.24], 0.012);
-      barBetween(root, frameM, [s * 0.15, 0.42, -0.24], [s * 0.15, 0.62, -0.32], 0.02, 0.05, 0.008);
-    });
-
-    /* ---- THE RIDER: tucked, in leathers ---- */
-    const r = new THREE.Group();
-    const lean = function (a, b, r0, r1, m) { rodBetween(r, m || leather, a, b, r0, r1, 12); };
-    const joint = function (p, rad, m) { putMesh(r, sphereGeo(rad), m || leather, p[0], p[1], p[2]); };
-    const hip = [0, 0.96, -0.30], chest = trail ? [0,1.37,-.15] : [0, 1.20, 0.02];
-    // pelvis and torso, with the aero hump on the back
-    putMesh(r, rboxGeo(0.33, 0.20, 0.28, 0.08), leather, hip[0], hip[1], hip[2]);
-    barBetween(r, leather, [0, 0.98, -0.26], chest, 0.36, 0.22, 0.09);
-    // Shoulder girdle joins the sleeves and the neck at the top of the jacket.
-    const shY = trail ? 1.355 : 1.205, shZ = trail ? -.141 : .05;
-    putMesh(r,rboxGeo(.393,.149,.155,.056),leather,0,shY,shZ);
-    for (const side of [-1,1]) {
-      putMesh(r,rboxGeo(.113,.055,.147,.022),accent,side*.158,shY+.059,shZ);
-      rodBetween(r,leather,[side*.089,shY,shZ],[0,trail?1.46:1.274,trail?-.097:.108],.056);
-    }
-    if (trail) {
-      barBetween(r,accent,[0,1.08,-.337],[0,1.375,-.243],.27,.055,.026);
-      for (let i=0;i<5;i++) RBX(r,leather,-.108,.108,1.12+i*.052,1.157+i*.052,-.37+i*.016,-.338+i*.016,.01);
-    } else barBetween(r, accent, [0, 1.12, -0.20], [0, 1.24, -0.04], 0.16, 0.06, 0.03);
-    joint(trail ? [0,1.42,-.107] : [0, 1.24, 0.08], 0.062);                                               // neck
-    [1, -1].forEach(function (s) {
-      const sh = trail ? [s*.19,1.36,-.138] : [s * 0.19, 1.22, 0.06];
-      const el = trail ? [s*.313,1.19,-.01] : [s * 0.25, 1.06, 0.20];
-      const gr = trail ? [s*.34,1.10,.26] : [s * 0.29, 0.92, along(0.92) - 0.10];
-      const kn = [s * 0.21, 0.86, 0.05], an = [s * 0.17, 0.48, -0.26];
-      joint(sh, 0.065); lean(sh, el, 0.055, 0.048); joint(el, 0.048); lean(el, gr, 0.046, 0.038);
-      joint(gr, 0.042, black);                                                   // glove
-      lean([s * 0.12, 0.96, -0.28], kn, 0.085, 0.065); joint(kn, 0.066, accent); // thigh to the tank, knee slider
-      lean(kn, an, 0.06, 0.045);
-      putMesh(r, rboxGeo(0.09, 0.10, 0.24, 0.035), black, an[0], an[1] - 0.02, an[2] + 0.05);   // boot on the peg
-    });
-    // the helmet: entities/headwear.js's full-face lid, chin down behind the screen
-    const lid = CBZ.headwear && CBZ.headwear.build("moto", { color: 0x0d0f12 });
-    if (lid) {
-      const k = 0.128 / 0.33;
-      lid.scale.setScalar(k);
-      lid.position.set(0, (trail ? 1.53 : 1.30) - 0.30 * k, trail ? -.085 : .17);
-      lid.rotation.x = trail ? .065 : .25;
-      if (trail) barBetween(r,leather,[0,1.627,-.039],[0,1.598,.162],.235,.014,.005);
-      lid.traverse(function (o) { if (o.isMesh) o.castShadow = false; });
-      r.add(lid);
-    } else {
-      putMesh(r, sphereGeo(0.15), sharedMat("moto-helmet", 0x0d0f12, { emissive: 0x05080a, ei: 0.3 }), 0, 1.33, 0.18).scale.set(1, 0.92, 1.1);
-    }
-    r.name = "moto_rider";
-    r.visible = false;
-    root.add(r);
-    // The clone resolves the actual group by name. Never serialise an
-    // entire Object3D graph in the template's userData.
-    root.userData.leanRider = true;
-    root.userData.vehicleDims = { width: trail ? .86 : .74, length: wb * 2 + 0.7, height: trail ? 1.72 : 1.55, wheelbase: wb * 2 };
-    return root;
-  }
   // --- light helicopter (art pass): plan-tapered fuselage pod with a glass
   //     nose bubble, engine cowl + exhaust stub, TAPERED tail boom carrying a
   //     raked fin + stabilizer, 4-blade tapered main rotor on a real hub/mast,
@@ -4176,7 +3891,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       // road car: a truck spawn that quietly becomes a hatchback is worse than
       // an empty yard, because it hides the revert.
       else if (style === "semi") { if (CFG.SEMI_TRUCK_V1 === false) return null; template = makeSemi(); }
-      else if (style === "motorcycle" || style === "enduro" || style === "rally") template = makeMotorcycle(style);
+      else if (CBZ.motorbikes && CBZ.motorbikes.is(style)) template = CBZ.motorbikes.build(style);      // (city/motorbikes.js)
       else if (style === "helicopter") template = makeHelicopter();
       // REGISTERED BODIES (city/emergencykit.js: ambulance, fire engine, SWAT
       // truck) build themselves from CBZ.cityCarKit — the same materials,
@@ -4213,7 +3928,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
       return template;
   }
   function makeProcedural(style, color, model) {
-    if (style === "motorcycle" && (model?.designStyle === "enduro" || model?.designStyle === "rally")) style = model.designStyle;
+    if (style === "motorcycle") style = CBZ.motorbikes ? CBZ.motorbikes.designOf(model) : style;
     let template = procTemplates.get(style);
     if (!template) { const it = templateSteps(style); let q; do q = it.next(); while (!q.done); template = q.value; if (!template) return null; }
     procTemplateAt.set(style, performance.now());
@@ -4573,7 +4288,7 @@ vec2 cabFlat() { vec3 n = cross( dFdx( vCabP ), dFdy( vCabP ) ); return abs( n.x
     // curved solids for the non-loft bodies (semi, motorcycle, CIT truck)
     shape: SHAPE,
     // and their doors, with the cab they shut (the tractor, the armoured truck, the tanker)
-    plateDoor: plateDoor, plateCard: plateCard, cabTub: cabTub,
+    plateDoor: plateDoor, plateCard: plateCard, cabTub: cabTub, tractor: tractor,
   };
   /* ============================================================
      CBZ.carCabinAudit() — THE RATCHET for this wave.

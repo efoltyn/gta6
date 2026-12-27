@@ -157,7 +157,6 @@
 
     gd._reinf = true;              // OUR tag — the only guards we ever touch
     gd._enterT = ENTER_GRACE;      // brief arrival flair window
-    if (gd.data) gd.data.name = (gd.data.name || "Officer") + " (riot)";
     // make sure it actually starts at the tower corner it radioed from
     if (gd.group.position && gd.group.position.set) {
       gd.group.position.set(slot.start[0], 0, slot.start[1]);

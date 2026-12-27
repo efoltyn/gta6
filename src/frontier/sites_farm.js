@@ -31,7 +31,7 @@
       const c0=mx-2.6,c1=mx+2.6;
       S.walls({k:"clad",in:"cladIn",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y0:E.eave+4*(1-2.6/((E.x1-E.x0)/2))-.04,y1:E.cup+1.4,t:.18,corner:"white",skirt:false,f:[win(mx-1.2,27.4,.8,1.2),win(mx+1.2,27.4,.8,1.2)],b:[win(mx,27.4,.9,1.2)],l:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],r:[win(-2.6,27.4,.9,1.2),win(.5,27.4,.9,1.2),win(3.4,27.4,.9,1.2)],soft:true});
       K.solid(c0,c1,E.z0+.3,E.z0+.5,25.6,29.6);K.solid(c0,c1,E.z1-.5,E.z1-.3,25.6,29.6);K.solid(c0,c0+.2,E.z0+.3,E.z1-.3,25.6,29.6);K.solid(c1-.2,c1,E.z0+.3,E.z1-.3,25.6,29.6);
-      S.gable({k:"roof",under:"soffit",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y:E.cup+1.4,rise:1.7,axis:"z",over:.35,rake:.3,gable:"clad",wt:.18});
+      S.gable({k:"roof",under:"soffit",x0:c0,x1:c1,z0:E.z0+.3,z1:E.z1-.3,y:E.cup+1.4,rise:1.7,axis:"z",over:.35,rake:.3,gable:"clad",gin:"cladIn",wt:.18});
       for(const y of [6.6,12.6,18.6])for(const z of [E.z0,E.z1])S.b("white",E.x0-.02,E.x1+.02,y,y+.14,z===E.z0?z-.035:z,z===E.z0?z:z+.035);
       // the name, painted across it, read from the highway and from the fields
       const name=(x,w,h)=>{x.globalAlpha=.94;T(x,"WESTHAVEN",w/2,h*.3,w*.94,h*.42,"#efe9da","700 $px 'Arial Narrow', Oswald, Arial, sans-serif");T(x,"GRAIN  CO-OPERATIVE",w/2,h*.72,w*.94,h*.24,"#efe9da","700 $px 'Arial Narrow', Oswald, Arial, sans-serif");x.globalAlpha=1;x.globalCompositeOperation="destination-out";for(let i=0;i<160;i++){x.fillStyle="rgba(0,0,0,"+(.2+.5*H(i,4,1))+")";x.fillRect(H(i,1,2)*w,H(i,2,3)*h,2+16*H(i,3,4),1.5);}};
@@ -144,7 +144,7 @@
       S.b("stone",B.x0-.06,B.x0+.3,0,.5,B.z0,B.z1);S.b("stone",B.x1-.3,B.x1+.06,0,.5,B.z0,B.z1);for(const z of [B.z0,B.z1])for(const [a,b] of [[B.x0-.06,bx-2.2],[bx+2.2,B.x1+.06]])S.b("stone",a,b,0,.5,z-(z===B.z0?.06:.3),z+(z===B.z0?.3:.06));
       const sw=z=>({c:z,w:.9,y0:1.5,y1:2.3,is:"win",panes:[2,2]}),st=[-.9,2.7,6.3,9.9,13.5,17.1,20.7].map(z=>sw(z));
       const big=[{c:bx,w:4.4,y0:0,y1:4.1,is:"open"}];
-      S.walls({k:"red",in:"boardIn",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y0:0,y1:B.y,t:.18,corner:"white",skirt:false,f:[...big,{c:B.x0+2,w:.9,y0:1.5,y1:2.3,is:"win",panes:[2,2]},{c:B.x1-2,w:.9,y0:1.5,y1:2.3,is:"win",panes:[2,2]}],b:big,l:st,r:st});
+      S.walls({k:"red",in:"boardIn",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y0:0,y1:B.y,t:.18,corner:"white",skirt:false,f:[...big,{c:B.x0+2,w:.9,y0:1.5,y1:2.3,is:"win",panes:[2,2]},{c:B.x1-2,w:.9,y0:1.5,y1:2.3,is:"win",panes:[2,2]}],b:big,l:st,r:st.slice(1)});
       const P=[[8.05,-.35],[5.15,3.0],[0,5.15]];S.gambrel({k:"roof",under:"soffit",x0:B.x0,x1:B.x1,z0:B.z0,z1:B.z1,y:B.y,half:7.5,p:P,rake:.55,gable:"red",gin:"boardIn",t:.12});
       // the hood over the hay door, its beam and its hook, the door with its white cross
       for(const [z,s] of [[B.z0,-1],[B.z1,1]]){
@@ -250,15 +250,21 @@
   /* ---- THE WINERY. Stone, cut into nothing: a long cellar with a tasting room at its end, a crush pad under a roof, and the rows
      it all comes from between it and the road. ---- */
   const WN={x0:-15,x1:13,z0:8,z1:21,y:4.4,t:.5},WS=-5;
-  // a shoot's leaves on one card: five lobes each, the veins a little lighter
+  // the vine, painted: a shoot's leaves (16 to a square, u 0 to .75), a bunch of grapes (the strip beside them), and plain wood (its foot)
   let VINE=null;
   function vineSkin(){
-    if(VINE)return VINE;const n=C.deviceClass==="phone"?128:256,t=C.airfieldParts.canvasTex(n,n,(x,W)=>{x.clearRect(0,0,W,W);
-      for(let i=0;i<9;i++){const X=W*(.2+.3*(i%3)+.1*(H(i,1,21)-.5)),Y=W*(.2+.3*Math.floor(i/3)+.1*(H(i,2,21)-.5)),r=W*(.155+.03*H(i,3,21)),v=176+70*H(i,4,21);x.save();x.translate(X,Y);x.rotate((H(i,5,21)-.5)*2.6);x.fillStyle="rgb("+v+","+v+","+v+")";x.beginPath();x.moveTo(0,-r*.5);
+    if(VINE)return VINE;const n=C.deviceClass==="phone"?192:384,t=C.airfieldParts.canvasTex(n*4/3,n,x=>{const W=n;x.clearRect(0,0,W*4/3,W);
+      for(let i=0;i<16;i++){const X=W*(.13+.247*(i%4)+.08*(H(i,1,21)-.5)),Y=W*(.13+.247*Math.floor(i/4)+.08*(H(i,2,21)-.5)),r=W*(.118+.022*H(i,3,21)),v=176+70*H(i,4,21);x.save();x.translate(X,Y);x.rotate((H(i,5,21)-.5)*2.6);x.fillStyle="rgb("+v+","+v+","+v+")";x.beginPath();x.moveTo(0,-r*.5);
           for(const [a,b,c,d] of [[-.35,-.98,-.62,-.72],[-.6,-.42,-.98,-.3],[-1.0,.1,-.62,.2],[-.7,.55,-.34,.62],[-.1,.72,0,1.02],[.1,.72,.34,.62],[.7,.55,.62,.2],[1.0,.1,.98,-.3],[.6,-.42,.62,-.72],[.35,-.98,0,-.5]])x.quadraticCurveTo(a*r,b*r,c*r,d*r);x.closePath();x.fill();
-          x.strokeStyle="rgba(255,255,255,.35)";x.lineWidth=Math.max(1,W/200);x.beginPath();for(const [a,b] of [[0,.9],[-.8,-.25],[.8,-.25],[-.5,.5],[.5,.5]]){x.moveTo(0,-r*.45);x.lineTo(a*r,b*r);}x.stroke();x.restore();}},false);
+          x.strokeStyle="rgba(255,255,255,.35)";x.lineWidth=Math.max(1,W/256);x.beginPath();for(const [a,b] of [[0,.9],[-.8,-.25],[.8,-.25],[-.5,.5],[.5,.5]]){x.moveTo(0,-r*.45);x.lineTo(a*r,b*r);}x.stroke();x.restore();}
+      // (berries, the near ones last)
+      for(let i=0;i<46;i++){const u=(i%23)/23,w=(1-u*.78)*W*.105,X=W*1.17+(H(i,1,22)-.5)*2*w,Y=W*(.07+.66*u),r=W*.034,g=x.createRadialGradient(X-r*.35,Y-r*.4,r*.1,X,Y,r);g.addColorStop(0,"#fff");g.addColorStop(.35,i<23?"#8a8a8a":"#c4c4c4");g.addColorStop(1,i<23?"#4a4a4a":"#6e6e6e");x.fillStyle=g;x.beginPath();x.arc(X,Y,r,0,7);x.fill();}
+      x.fillStyle="#fff";x.fillRect(W*1.06,W*.86,W*.26,W*.14);},false);
     t.name="vine leaves";t._shared=true;return VINE=Object.assign(new THREE.MeshLambertMaterial({map:t,alphaTest:.42,vertexColors:true,side:THREE.DoubleSide,name:"vine leaves"}),{_shared:true});
   }
+  // cards of it: where in the picture a piece's own uv goes
+  const onVine=(g,what)=>{const U=g.attributes.uv,[a,b,c,d]=what==="leaf"?[0,.75,0,1]:what==="bunch"?[.78,.98,.2,.97]:[.88,.9,.05,.07];for(let i=0;i<U.count;i++)U.setXY(i,a+(b-a)*U.getX(i),c+(d-c)*U.getY(i));return g;},
+    vineCard=(x,y,z,s,a,b,what,h)=>onVine(new THREE.PlaneGeometry(s,h||s),what||"leaf").rotateX(b).rotateY(a).translate(x,y,z);
   F.site({id:"winery",name:"Old Ford Winery",note:"the red is good, the white is honest",icon:"bar",town:6,x:-1330,z:528,q:2,w:120,d:88,door:[-10,2],
     ground:[["gravel",[{path:[[0,-72],[0,-20],[0,0]],half:3.1},{x:4,z:1,w:46,d:10},{path:[[17,2],[27,9],[27,17]],half:4}]],["terrace",[{x:-10,z:3.4,w:11,d:8.4}]]],
     *shell(S){
@@ -294,16 +300,15 @@
       S.board(-6.2,.62,-42.42,4,.66,PI,(x,w,h)=>{T(x,"OLD FORD WINERY",w/2,h*.55,w*.95,h*.72,"#2b211a","700 $px Georgia, serif");},{clear:1});
       // the rows, on their wires, with a rose at the end of each as is the custom
       const list=[],posts=[],end=[];for(const s of [-1,1])for(let i=0;i<20;i++){const x=s*(6.4+i*2.55);if(Math.abs(x)>56)continue;const z0=-39,z1=s>0&&x<26?-8:-6;for(let z=z0;z<z1;z+=2){if(H(x*10|0,z,5)>.975)continue;list.push([x+(H(x*9|0,z,1)-.5)*.1,z+1,H(x*9|0,z,2)>.5?0:PI,.92+.2*H(x*9|0,z,3)]);}for(let z=z0;z<=z1;z+=6)posts.push([x,z]);end.push([x,z0-.7]);K.solid(x-.16,x+.16,z0-.1,z1+.1,0,1.5);for(const y of [.8,1.25,1.62])K.rod("steelD",x,y,z0,x,y,z1,.008,3);}
-      const leaf=(r,x,y,z,sx,sy,sz,e)=>{const g=new THREE.IcosahedronGeometry(r,1),p=g.attributes.position;for(let i=0;i<p.count;i++){const v=1+.42*(H(Math.round(p.getX(i)*50)+e*31,Math.round(p.getY(i)*50),Math.round(p.getZ(i)*50))-.5);p.setXYZ(i,p.getX(i)*v*sx,p.getY(i)*v*sy,p.getZ(i)*v*sz);}g.computeVertexNormals();return g.translate(x,y,z);},P=C.airfieldParts;
-      const tr=new THREE.CylinderGeometry(.03,.05,.82,5);tr.translate(0,.41,0);const arm=new THREE.CylinderGeometry(.025,.025,1.9,5);arm.rotateX(PI/2);arm.translate(0,.82,0);
-      // leaves by the shoot: a card carries nine of them, each as broad as a hand; darker cards stand down the middle of the row
-      const few=C.deviceClass==="phone",cards=[],card=(x,y,z,s,a,b,hex)=>{const g=new THREE.PlaneGeometry(s,s);g.rotateX(b);g.rotateY(a);g.translate(x,y,z);cards.push([g,hex]);};
-      for(let i=0;i<(few?3:5);i++)card((H(i,1,8)-.5)*.1,1.2+.16*(i%2),-1+(i+.5)*2.1/(few?3:5),.62,PI/2+(H(i,2,8)-.5)*.5,(H(i,3,8)-.5)*.3,0x46602a);
-      for(let i=0;i<(few?16:34);i++){const e=i%2?1:-1,z=(i+.5)/(few?16:34)*2.16-1.08+(H(i,1,9)-.5)*.1,h=H(i,2,9),top=h>.8;card(top?(H(i,3,9)-.5)*.24:e*(.15+.13*H(i,3,9)),top?1.68+.08*H(i,4,9):.92+.95*h,z,.4+.12*H(i,5,9),e*PI/2+(H(i,6,9)-.5)*1.1,(top?-1.1:-.25)+(H(i,7,9)-.5)*.7,[0x6f8f3f,0x5f8036,0x7d9a45,0x93a04e][Math.floor(H(i,8,9)*3.4)]);}
-      // two bunches a vine, berry by berry
-      const parts=[[tr,0x4a3a2a],[arm,0x4a3a2a]];for(const [e,z] of [[1,-.42],[-1,.46]])for(let i=0;i<11;i++){const g=new THREE.OctahedronGeometry(.027,few?0:0),p=g.attributes.position,n=g.attributes.normal;for(let j=0;j<p.count;j++)n.setXYZ(j,p.getX(j)/.027,p.getY(j)/.027,p.getZ(j)/.027);const u=i/11,r=.052*(1-u*.8),a=i*2.4;g.translate(.2*e+Math.cos(a)*r,.98-u*.2,z+Math.sin(a)*r);parts.push([g,i%4?0x3f2140:0x5a3154]);}
-      S.scatter(cards,list,"vine leaves",vineSkin());S.scatter(parts,list,"vines");const po=new THREE.BoxGeometry(.07,1.75,.07);po.translate(0,.87,0);S.scatter([[po,0x8a7a63]],posts,"vine posts");
-      const st=new THREE.CylinderGeometry(.02,.03,.6,4);st.translate(0,.3,0);const ro=leaf(.3,0,.75,0,1,.9,1,7),pet=[];for(const [a,b,c] of [[.2,.85,.1],[-.15,.95,.12],[.05,.8,-.22],[-.2,.72,-.1],[.1,1,0]]){const g=new THREE.IcosahedronGeometry(.055,0);g.translate(a,b,c);pet.push([g,0xb0303a]);}S.scatter([[st,0x4a3a2a],[ro,0x3f5a2a],...pet],end,"roses");
+      // two metres of a row to a piece: the stem and its arm, leaves by the shoot (a card carries sixteen, each as broad as a hand), darker ones down the middle, the grapes under them
+      const few=C.deviceClass==="phone",parts=[],n=few?6:19,m=few?1:3,wood=(g)=>onVine(g,"wood");
+      if(few)parts.push([wood(new THREE.PlaneGeometry(.08,.82)).rotateY(PI/2).translate(0,.41,0),0x4a3a2a]);else{parts.push([wood(new THREE.CylinderGeometry(.03,.05,.82,3,1,true)).translate(0,.41,0),0x4a3a2a],[wood(new THREE.CylinderGeometry(.025,.025,1.9,3,1,true)).rotateX(PI/2).translate(0,.82,0),0x4a3a2a]);}
+      for(let i=0;i<m;i++)parts.push([vineCard((H(i,1,8)-.5)*.1,1.24+.12*(i%2),few?0:-1+(i+.5)*2.1/m,few?1.5:.86,PI/2+(H(i,2,8)-.5)*.4,(H(i,3,8)-.5)*.3,"leaf",few?.9:.86),0x46602a]);
+      for(let i=0;i<n;i++){const e=i%2?1:-1,z=(i+.5)/n*2.1-1.05+(H(i,1,9)-.5)*.1,h=H(i,2,9),top=h>.8;parts.push([vineCard(top?(H(i,3,9)-.5)*.24:e*(.15+.13*H(i,3,9)),top?1.68+.08*H(i,4,9):.98+.86*h,z,(few?.84:.56)+.12*H(i,5,9),e*PI/2+(H(i,6,9)-.5)*1.0,(top?-1.1:-.25)+(H(i,7,9)-.5)*.6),[0x6f8f3f,0x5f8036,0x7d9a45,0x93a04e][Math.floor(H(i,8,9)*3.4)]]);}
+      for(const [e,z] of few?[[1,-.3]]:[[1,-.42],[-1,.46],[1,.7],[-1,-.75]])parts.push([vineCard(.27*e,.9,z,few?.2:.15,e*PI/2+(z>0?.35:-.3),0,"bunch",.27),z>.6?0x6a3a62:0x55305a]);
+      S.scatter(parts,list,"vines",vineSkin());const po=few?new THREE.CylinderGeometry(.045,.045,1.75,3,1,true):new THREE.BoxGeometry(.07,1.75,.07);po.translate(0,.87,0);S.scatter([[po,0x8a7a63]],posts,"vine posts");
+      const bush=[[wood(new THREE.CylinderGeometry(.02,.03,.6,3,1,true)).translate(0,.3,0),0x4a3a2a]];for(let i=0;i<(few?3:7);i++){const a=i*2.4;bush.push([vineCard(Math.sin(a)*.12,.72+.16*H(i,1,12),Math.cos(a)*.12,few?.5:.38,a,(H(i,2,12)-.5)*.9),i%2?0x3f5a2a:0x4c6a31]);}
+      for(const [a,b,c] of [[.2,.85,.1],[-.15,.95,.12],[.05,.8,-.22],[-.2,.72,-.1],[.1,1,0]].slice(0,few?3:5))bush.push([wood((few?new THREE.TetrahedronGeometry(.07,0):new THREE.IcosahedronGeometry(.055,0))).translate(a,b,c),0xb0303a]);S.scatter(bush,end,"roses",vineSkin());
       if(C.townKit&&C.townKit.trees){const T4=(x,z,s)=>{const p=S.w(x,z);return{x:p[0],z:p[1],s};};C.townKit.trees({root:S.A.root,y:0,list:[T4(-20,12,1.15),T4(-20.5,20,1),T4(-14,27,1.2),T4(-2,27.5,1.05),T4(9,27,1.2),T4(30,27,1.1),T4(34,6,1)],key:"winery"});}
     },
     *rooms(S){

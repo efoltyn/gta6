@@ -573,6 +573,7 @@
   // registered by city/westernwear.js, long after this file)
   function tradeStock(t) {
     if (t._goods) return t._goods;
+    if (!t.stock) return null;                                  // (a trade that only names its keeper: the kind's own list)
     if (typeof t.stock === "string") return SHOP_STOCK[t.stock] || [];
     const L = t.stock.filter(function (n) { return !!ITEMS[n]; });
     if (L.length === t.stock.length) t._goods = L;
@@ -657,8 +658,8 @@
       specLine: "Mid V8 hybrid · Track suspension", paints: [[0xd8341a, 46], [0xe6e8ea, 20], [0x0d3f3a, 18], [0xf0b400, 16]] },
     { name: "Albion Halcyon", brand: "albion", maker: "VLT", value: 13000000, rarity: 0.99999, color: 0x4a0f1c, s: 1.05, body: "coupe", detailStyle: "halcyon", designStyle: "halcyon", single: true,
       specLine: "Blown straight-eight · One was built", paints: [[0x4a0f1c, 100]] },
-    { name: "Falcone Maratona", brand: "falcone", maker: "VLT", value: 52000000, rarity: 0.99999, color: 0xa3141a, s: 0.95, body: "coupe", detailStyle: "maratona", designStyle: "maratona", single: true,
-      specLine: "1962 · V12 · Won its class at 24 hours", paints: [[0xa3141a, 1]] },
+    { name: "Falcone Maratona", brand: "falcone", maker: "VLT", value: 52000000, rarity: 0.99999, color: 0xb01510, s: 0.95, body: "coupe", detailStyle: "maratona", designStyle: "maratona", single: true,
+      specLine: "1962 · V12 · Won its class at 24 hours", paints: [[0xb01510, 1]] },
     { name: "Adler Meridian", brand: "adler", maker: "VLT", value: 7900000, rarity: 0.99998, color: 0x0f3d2c, s: 1, body: "coupe", detailStyle: "meridian", designStyle: "meridian", single: true,
       specLine: "Coachbuilt targa · Front V12 · Nine built", paints: [[0x0f3d2c, 40], [0x1b2433, 24], [0x5a1a22, 20], [0xc3b69c, 16]] },
   ];

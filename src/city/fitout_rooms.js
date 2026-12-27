@@ -169,7 +169,7 @@
     guns: { floor: ["concrete", 0xc8c2b6], ceil: ["tbar", 0xeeece4], wall: { mat: "veneer", tint: 0xa87e54, dado: { h: 0.16, mat: "flat", tint: 0x26221e }, skirt: 0x26221e, casing: 0x4a3626 }, lamp: TROFF },
     jewelry: { floor: ["carpet", 0x5a5e6a], ceil: ["plaster", 0xf4f1ea, 0xf8f6f0], wall: { tint: 0xd8d2c6, dado: { h: 1.0, mat: "veneer", tint: 0x6a4630, cap: BRASS }, skirt: 0x3a261a, casing: 0x5a3c28, crown: 0xf8f6f0 }, lamp: { kind: "can", module: 1.7, r: 4.4, i: 0.44, color: 0xfff2da } },
     pawn: { floor: ["vinyl", 0xcfc2aa], ceil: ["tbar", 0xe8e0cc], wall: { tint: 0xd2c6a8, dado: { h: 1.1, mat: "veneer", tint: 0x9a7650, cap: 0x4a3626 }, skirt: 0x3a2c22, casing: 0x5a4430 }, lamp: { kind: "strip", module: 2.6, r: 5.0, i: 0.42, len: 1.5 } },
-    carlot: { floor: ["terrazzo", 0xdadddf], ceil: ["plaster", 0xf4f5f5, 0xffffff], wall: { tint: 0xe6e8e8, skirt: 0x3a3e42, casing: 0x3a3e42 }, lamp: { kind: "can", module: 2.0, r: 5.4, i: 0.5, color: 0xfbfcff } },
+    carlot: { floor: ["terrazzo", 0xb6babd], ceil: ["plaster", 0xf4f5f5, 0xffffff], wall: { tint: 0xe6e8e8, skirt: 0x3a3e42, casing: 0x3a3e42 }, lamp: { kind: "can", module: 2.0, r: 5.4, i: 0.5, color: 0xfbfcff } },
     casino: { floor: ["gaming", 0xffffff], ceil: ["plaster", 0xc8a888, BRASS], wall: { tint: 0xa8484a, dado: { h: 1.05, mat: "veneer", tint: 0x7a4e32, cap: BRASS }, skirt: 0x3a2418, casing: BRASS, crown: BRASS }, lamp: { kind: "dome", module: 3.4, r: 5.0, i: 0.42, color: 0xffdcb4 } },
     bank: [
       { floor: ["terrazzo", 0xf2ebdc], ceil: ["plaster", 0xf4eedf, 0xf4eedf], wall: { tint: 0xe2d8c0, dado: { h: 1.08, mat: "marble", tint: 0xb9ad94, cap: 0x4a3a28 }, skirt: 0x2a221a, casing: 0x4a2e1c, crown: 0xf2ead8 }, lamp: { kind: "globe", module: 3.4, r: 5.4, i: 0.5, color: 0xfff0d4, drop: 0.5 } },
@@ -992,7 +992,7 @@
   function logs(P) { for (let r = 0; r < 4; r++) for (let i = 0; i < 5 - r; i++) P.rod(-0.28 + i * 0.14 + r * 0.07, 0.07 + r * 0.12, 0.2, 0.4, 0.066, "z", (i + r) % 2 ? 0x8a6440 : 0x6a4a2e, 8); P.solid(-0.36, 0.36, 0, 0.42, 0.5); }
   // the first clear run of side wall for one big piece: w along the wall, d off it
   function wallPiece(B, F, ctx, w, d, fn, o) {
-    o = o || {}; const s0 = B.h(w * 7, 4, 0x5c2) < 0.5 ? 1 : -1; for (const s of [s0, -s0]) for (let v = ctx.wt + (o.from || 1.2) + w / 2; v + w / 2 < ctx.Bi - 0.4; v += 0.3) { const R = F.rect(Math.min(s * ctx.Ti, s * (ctx.Ti - d)), v - w / 2 - 0.1, Math.max(s * ctx.Ti, s * (ctx.Ti - d)), v + w / 2 + 0.1); if (!ctx.free(R) || (ctx.winSide && ctx.winSide(s, v - w / 2, v + w / 2, B.fy + (o.low || 0.9), B.fy + (o.high || 1.9)))) continue; ctx.take(R); ctx.shelves.push([s, v - w / 2, v + w / 2]); fn(Piece(B, F, s * (ctx.Ti - 0.005), v, -s, 0), s, v); return true; } return false;
+    o = o || {}; const s0 = B.h(w * 7, 4, 0x5c2) < 0.5 ? 1 : -1; for (const s of o.sides || [s0, -s0]) for (let v = ctx.wt + (o.from || 1.2) + w / 2; v + w / 2 < ctx.Bi - 0.4; v += 0.3) { const R = F.rect(Math.min(s * ctx.Ti, s * (ctx.Ti - d)), v - w / 2 - 0.1, Math.max(s * ctx.Ti, s * (ctx.Ti - d)), v + w / 2 + 0.1); if (!ctx.free(R) || (ctx.winSide && ctx.winSide(s, v - w / 2, v + w / 2, B.fy + (o.low || 0.9), B.fy + (o.high || 1.9)))) continue; ctx.take(R); ctx.shelves.push([s, v - w / 2, v + w / 2]); fn(Piece(B, F, s * (ctx.Ti - 0.005), v, -s, 0), s, v); return true; } return false;
   }
   function poolTable(B, F, ctx) {
     const K = ctx.K, v0 = ctx.wt + 2.0, v1 = K.cIn - K.hIn - 1.8; if (v1 - v0 < 4.2) return false;
@@ -1126,13 +1126,17 @@
      its sill between them, so the middle of the floor is a hall with the reception at its end. */
   const PARTS = {
     hospital: function (B, F, c) {
-      const DEEP = 3.3, u = c.Ti - DEEP, v0 = c.wt + 2.6, v1 = (c.K ? c.K.cIn - c.K.hIn : c.Bi) - 0.9; if (u < 2.9 || v1 - v0 < 5.2) return null;
+      const DEEP = 3.3, u = c.Ti - DEEP, va = c.wt + 2.6, vb = (c.K ? c.K.cIn - c.K.hIn : c.Bi) - 0.9; if (u < 2.9 || vb - va < 5.2) return null;
+      // the longest clear stretch of each side wall: a ward shorter than the wall, rather than beds open to the waiting room
+      const clear = function (s, a, z) { return c.free(F.rect(Math.min(s * u, s * c.Ti), a, Math.max(s * u, s * c.Ti), z)); };
+      let v0 = va, v1 = vb, got = 0; for (let len = vb - va; len >= 5.2 && !got; len -= 0.3) for (let a = va; a + len <= vb + 1e-6; a += 0.3) if (clear(-1, a, a + len) || clear(1, a, a + len)) { v0 = a; v1 = a + len; got = 1; break; }
+      if (!got) return null;
       const n = Math.max(1, Math.floor((v1 - v0) / 5.3)), L = (v1 - v0) / n, out = { u: u, v0: v0, v1: v1, L: L, sides: [] };
       for (const s of [-1, 1]) {
-        if (!c.free(F.rect(Math.min(s * u, s * c.Ti), v0, Math.max(s * u, s * c.Ti), v1))) continue;
-        const gaps = []; for (let i = 0; i < n; i++) gaps.push({ c: v0 + (i + 0.5) * L, w: 1.5, h: 2.2 });
-        F.wallV(B, s * u, v0, v1, gaps, { tint: 0xf0f2ee }); F.wallU(B, v0, Math.min(s * u, s * c.Ti), Math.max(s * u, s * c.Ti), [], { tint: 0xf0f2ee });
-        c.take(F.rect(s * u - 0.12, v0, s * u + 0.12, v1)); c.take(F.rect(Math.min(s * u, s * c.Ti), v0 - 0.1, Math.max(s * u, s * c.Ti), v0 + 0.1)); out.sides.push(s);
+        if (!clear(s, v0, v1)) continue;
+        const gaps = [], ua = Math.min(s * u, s * c.Ti), ub = Math.max(s * u, s * c.Ti); for (let i = 0; i < n; i++) gaps.push({ c: v0 + (i + 0.5) * L, w: 1.5, h: 2.2 });
+        F.wallV(B, s * u, v0, v1, gaps, { tint: 0xf0f2ee }); for (const v of vb - v1 > 0.1 ? [v0, v1] : [v0]) { F.wallU(B, v, ua, ub, [], { tint: 0xf0f2ee }); c.take(F.rect(ua, v - 0.1, ub, v + 0.1)); }
+        c.take(F.rect(s * u - 0.12, v0, s * u + 0.12, v1)); out.sides.push(s);
       }
       return out.sides.length ? out : null;
     },
@@ -1158,7 +1162,11 @@
     if (W) for (const s of W.sides) { const G = W.L, list = [hung("ward", 1.6, 0.96, 0.64, 0xb8c0c4), hung("hand", 1.55, 0.42, 0.56, 0x2f5a7a), hung("recall", 1.55, 0.42, 0.56, 0x1f6a5a), ART.clock]; let k = s < 0 ? 0 : 2;
       for (let v = W.v0 + 0.8; v < W.v1 - 0.5; v += 1.25) { const q = ((v - W.v0) % G) - G / 2; if (Math.abs(q) < 1.25 || (ctx.winSide && ctx.winSide(s, v - 0.5, v + 0.5, B.fy + 1.3, B.fy + 1.95))) continue; list[k++ % list.length](Piece(B, F, s * (W.u - 0.075), v, -s, 0), 0.5); } }
     else { waitRow(B, F, ctx, 4, "clinic", seats); walls(B, F, ctx, [ART.framed, ART.clock, hung("hand", 1.55, 0.42, 0.56, 0x2f5a7a), hung("ward", 1.6, 0.96, 0.64, 0xb8c0c4)], { pitch: 2.4 }); }
-    wallRun(B, F, ctx, 0.7, 0.55, function (P) { P.box(0, 0.12, 0.27, 0.62, 0.82, 0.46, 0xb8282a); for (let r = 0; r < 5; r++) { P.box(0, 0.16 + r * 0.155, 0.506, 0.58, 0.14, 0.012, 0xc83a36); P.box(0, 0.25 + r * 0.155, 0.518, 0.3, 0.014, 0.014, CHROME); } P.box(0, 0.94, 0.27, 0.66, 0.03, 0.5, 0xd8dcde); P.box(-0.1, 0.97, 0.24, 0.34, 0.2, 0.28, 0xe8ecec); P.box(-0.1, 1.05, 0.382, 0.2, 0.09, 0.004, 0x3ad080, { glow: true }); P.box(0.22, 0.97, 0.26, 0.12, 0.14, 0.12, 0xf0c838); for (const a of [-1, 1]) for (const b of [-1, 1]) P.rod(a * 0.26, 0.06, 0.27 + b * 0.18, 0.03, 0.06, "x", BLK, 10); P.solid(-0.33, 0.33, 0.02, 0.52, 0.97); }, 1);
+    const hall = W ? [-1, 1].filter(function (s) { return W.sides.indexOf(s) < 0; }) : null, side = { sides: hall && hall.length ? hall : null };
+    wallPiece(B, F, ctx, 0.7, 0.55, function (P) { P.box(0, 0.12, 0.27, 0.62, 0.82, 0.46, 0xb8282a); for (let r = 0; r < 5; r++) { P.box(0, 0.16 + r * 0.155, 0.506, 0.58, 0.14, 0.012, 0xc83a36); P.box(0, 0.25 + r * 0.155, 0.518, 0.3, 0.014, 0.014, CHROME); } P.box(0, 0.94, 0.27, 0.66, 0.03, 0.5, 0xd8dcde); P.box(-0.1, 0.97, 0.24, 0.34, 0.2, 0.28, 0xe8ecec); P.box(-0.1, 1.05, 0.382, 0.2, 0.09, 0.004, 0x3ad080, { glow: true }); P.box(0.22, 0.97, 0.26, 0.12, 0.14, 0.12, 0xf0c838); for (const a of [-1, 1]) for (const b of [-1, 1]) P.rod(a * 0.26, 0.06, 0.27 + b * 0.18, 0.03, 0.06, "x", BLK, 10); P.solid(-0.33, 0.33, 0.02, 0.52, 0.97); }, Object.assign({ low: 0.5, high: 1.2 }, side));
+    // on the hall's own side: the drinks machine, and two wheelchairs waiting by the door
+    if (H > 2.4) wallPiece(B, F, ctx, 1.0, 0.95, function (P) { if (P.kit("vending", 0, 0, 0.45)) P.solid(-0.48, 0.48, 0.02, 0.88, 1.85); }, Object.assign({ low: 0.2, high: 1.9, from: 3 }, side));
+    const KC = CBZ.civicRooms && CBZ.civicRooms.kit; if (KC && KC.wheelchair) wallPiece(B, F, ctx, 1.7, 1.0, function (P) { for (const e of [-0.42, 0.42]) KC.wheelchair({ box: function (x, z, y, w, h, d, col, o) { P.box(x + e, y, z + 0.4, w, h, d, col, o); }, hcylR: function (x, z, y, l, d, col, o) { P.rod(x + e, y, z + 0.4, l, d / 2, "x", col, o && o.seg); }, solid: function (x0, z0, x1, z1, y0, y1) { P.solid(x0 + e, x1 + e, z0 + 0.4, z1 + 0.4, y1); } }); }, Object.assign({ low: 0.95, high: 1.0 }, side));
     people(B, seats, 3);
   };
 

@@ -79,6 +79,12 @@
     };
   })();
 
+  // THE SURNAMES ON A UNIFORM, one roster for whoever wears one (city/roles.js cityBadgeName deals the city's off it too)
+  CBZ.badgeNames = ["Diaz", "Kowalski", "Brennan", "Okafor", "Reyes", "Haskell", "Morrow", "Pruitt", "Nguyen", "Castellano", "Doyle", "Whitaker", "Boone", "Ferris", "Lindqvist", "Tate",
+    "Mendez", "Harlan", "Sutter", "Greer", "Dunleavy", "Abernathy", "Rourke", "Vasquez", "Bell", "Kincaid", "Oduya", "Marsh", "Tillman", "Soto", "Ruiz", "Castillo", "Haines", "Novak", "Pryor",
+    "Delgado", "Walsh", "Kimura", "Ferreira", "Lund", "Abara", "Mercer", "Szabo", "Holloway", "Salcedo", "Brandt", "McCabe", "Ortega", "Whitlock", "Dunne", "Farrow", "Bishop", "Costa", "Keller",
+    "Moreno", "Sandoval", "Griggs", "Teague", "Yates", "Vance", "Lomax", "Quintero", "Hobbs", "Barlow", "Hale"];
+
   // This file's CONFIG defaults are published at parse: other files read
   // them before (or without) the prison ever being built.
   if (CBZ.CONFIG.JAIL_GUARD_BARKS == null) CBZ.CONFIG.JAIL_GUARD_BARKS = true;
@@ -92,9 +98,6 @@
   // guards call out their state changes ("STOP RIGHT THERE!") near the player.
 
   let guardNo = 0;
-  const CO_NAMES = ["Diaz", "Kowalski", "Brennan", "Okafor", "Reyes", "Haskell", "Morrow", "Pruitt", "Nguyen", "Castellano",
-    "Doyle", "Whitaker", "Boone", "Ferris", "Lindqvist", "Tate", "Mendez", "Harlan", "Sutter", "Greer", "Dunleavy", "Abernathy",
-    "Rourke", "Vasquez", "Bell", "Kincaid", "Oduya", "Marsh", "Tillman", "Soto"];
   function addFlashlight(ch) {
     // ONE MODEL at every scale: weapons/flashlight.js also feeds the physical
     // death drop and the inventory thumbnail.  Its +Z is the light direction;
@@ -141,7 +144,7 @@
     const flashlight = addFlashlight(ch);
 
     // a CO has a surname on his shirt; inmates use it ("Officer #3" was a spreadsheet row)
-    const name = warden ? "the Warden" : "Officer " + CO_NAMES[guardNo % CO_NAMES.length] + (guardNo++ >= CO_NAMES.length ? " " + Math.ceil(guardNo / CO_NAMES.length) : "");
+    const name = warden ? "Warden Pike" : "Officer " + CBZ.badgeNames[guardNo++ % CBZ.badgeNames.length];
     const id = guardNo || 0;
     const g = {
       char: ch, group: ch.group, pos: ch.group.position, name, wedge, flashlight,
@@ -235,7 +238,6 @@
     g.viewDist *= 0.6;
     g.data.pool = "goods";
     g.data.offer = CBZ.econ.pickOffer("goods");
-    g.data.name += " (bent)";
   });
 
   function nameOf(g) {

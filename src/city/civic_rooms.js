@@ -107,10 +107,11 @@
      build is the fit-out. UPPER is the same for the storeys over a ground plan
      (city/civic_upper.js): { ok(b, kind, k, n, Q) -> bool, build(P, Q, B) }. */
   const EXTRA = Object.create(null), UPPER = Object.create(null);
+  const keyOf = function (b, kind) { return Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind; };
   function planOf(b, kind) {
     const type = TYPE[kind] || (EXTRA[kind] ? "extra" : null);
     if (!type || !b) return null;
-    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    const key = keyOf(b, kind);
     if (PLANS.has(key)) return PLANS.get(key);
     let P = null;
     try { P = makePlan(b, kind, type); } catch (e) { P = null; if (window.console) console.warn("[civic rooms] plan", kind, e); }
@@ -137,7 +138,7 @@
   const SHELLS = new Map();
   function upperShell(b, kind) {
     if (!b) return null;
-    const key = Math.round((b.ox || 0) * 4) + "|" + Math.round((b.oz || 0) * 4) + "|" + kind;
+    const key = keyOf(b, kind);
     if (SHELLS.has(key)) return SHELLS.get(key);
     let P = null;
     try { const F = frame(b); P = F ? shellOf(F, kind, "upper") : null; } catch (e) { P = null; }
@@ -198,6 +199,37 @@
     return P;
   }
   CBZ.civicRoomPlan = function (b, kind) { return planOf(b, kind); };
+  /* THE LIFT, THEN THE ROOMS ROUND IT. A lift that goes up after the rooms are
+     drawn stands in one of them, so its place is asked for first: against a
+     side wall, `at` metres in from the door (the end of an upper corridor),
+     the wall opposite the stair's before the stair's own. A place this kind's
+     rooms cannot be drawn round, on the ground floor or on any of the n
+     storeys, is given up for the next one. Returns the ground plan. */
+  const LIFT_V = [11.5, 10.7, 12.3, 9.9, 13.1, 9.1, 13.9, 8.4];
+  CBZ.civicRoomPlanLift = function (b, kind, n, at) {
+    const ground = !!(TYPE[kind] || EXTRA[kind]), F = (ground || UPPER[kind]) && n >= 2 && CBZ.cityLiftPick && frame(b);
+    if (!F || F.lift) return planOf(b, kind);
+    const ud = b.group.userData, key = keyOf(b, kind);
+    const forget = function () { delete ud.liftPick; PLANS.delete(key); SHELLS.delete(key); };
+    const ask = function (e, v) {
+      forget();
+      const x = F.X(e * F.Ti, v), z = F.Z(e * F.Ti, v), want = F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
+      const got = CBZ.cityLiftPick(b, want);
+      return !!(got && got.f) && Math.abs(got.lat - want.lat) < 0.7 && (F.along ? got.f.nz * z : got.f.nx * x) > 0;
+    };
+    let fair = null;                                            // a place the ground floor takes and a storey over it does not
+    for (const e of [-1, 1]) for (const v of at ? [at].concat(LIFT_V) : LIFT_V) {
+      if (!ask(e, v)) continue;
+      const Q = ground ? planOf(b, kind) : upperShell(b, kind);
+      if (!Q) continue;
+      let all = true;
+      if (UPPER[kind]) for (let k = 1; k < n && all; k++) all = !!CBZ.civicRoomUpper(b, kind, k, n);
+      if (all) return ground ? Q : null;
+      fair = fair || [e, v];
+    }
+    if (fair) ask(fair[0], fair[1]); else forget();
+    return planOf(b, kind);
+  };
   /* WHAT STANDS AT WORLD BUILD: the flags, and they are the game's own
      (city/flags.js staff flags: the stand, the pole, the cloth in its folds,
      the right design for the nation or the city). Everything else is the
@@ -628,7 +660,7 @@
       L.box(r, -0.13, y + 0.41, 0.05, 0.1, 0.05, C.grey);
       if (!noReg) L.seat(r, 0.03, 0, 1, "bench", 0.45);
     }
-    L.solid(-len / 2, -0.3, len / 2, 0.26, 0, y + 0.5);
+    L.solid(-len / 2, -0.3, len / 2, 0.05, 0, y + 0.5);                             // (the front of the pans stops nobody: rows are walked along)
   }
   /* A QUEUE POST: a weighted dome base, a tube, the belt cassette at its
      head with a cap. queueLine stands a row of them and runs the belts. */
@@ -1096,7 +1128,7 @@
     L.box(0, -0.1, 0.06, len - 0.14, 0.34, 0.03, C.walnut);                                                             // the board under the seat
     const n = max(1, Math.floor((len - 0.2) / 0.62));
     for (let i = 0; i < n; i++) L.seat(-((n - 1) * 0.62) / 2 + i * 0.62, 0.04, 0, 1, "pew", 0.45);
-    L.solid(-len / 2, -0.3, len / 2, 0.28, 0, 0.5);
+    L.solid(-len / 2, -0.3, len / 2, 0.05, 0, 0.5);
   }
   // the bar: a rail on turned balusters between posts, from a0 to a1 at depth v
   function balustrade(P, a0, a1, v, wood, cap) {
@@ -1277,6 +1309,11 @@
       // the cell is the far two thirds of the room, behind bars; the officer's chair on this side of them
       const bf = min(1.7, W * 0.36);
       cellBars(L, -D / 2, D / 2, bf, 0);
+      // painted steel over the court's panelling on the prisoner's side of them, and bars before the window
+      for (const e of [-1, 1]) L.box(e * (D / 2 - 0.035), (bf + W) / 2 + 0.03, 0, 0.07, 1.3, W - bf - 0.08, 0x8b9690);
+      L.box(0, W - 0.05, 0, D - 0.02, 0.96, 0.1, 0x8b9690);
+      for (const y of [1.0, 1.72, 2.46]) L.box(0, W - 0.07, y, D - 0.1, 0.05, 0.025, 0x4a525e);
+      for (let i = 0, n = max(4, Math.round(D / (CBZ.deviceClass === "phone" ? 0.28 : 0.14))); i <= n; i++) L.cyl(-D / 2 + 0.06 + (D - 0.12) * i / n, W - 0.07, 1.0, 0.012, 1.5, 0x5a626e, { seg: 5 });
       L.box(0, W - 0.24, 0.42, min(D - 0.3, 2.4), 0.06, 0.44, 0x5a5e66);                                       // the bench on the far wall
       for (const e of [-0.9, 0, 0.9]) L.box(e, W - 0.24, 0, 0.06, 0.42, 0.4, 0x3a3e46);
       L.seat(0, W - 0.3, 0, -1, "bench", 0.48);
@@ -1293,7 +1330,7 @@
   function volumes(L, r0, r1, y, f, clear, rnd, fine, law) {
     const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [], PB = CBZ.fitoutRooms && CBZ.fitoutRooms.printedBooks, mid = (r0 + r1) / 2;
     // (a phone's, and the boards out of the eye's level, are printed: city/fitout_rooms.js)
-    if (PB && (few || y < 0.6 || y > 1.6) && PB(r1 - r0, y, clear, Math.floor(rnd() * 97), function (x, ym, w, h, uv) { L.sheet(mid + x, f, ym, w, h, "spines", uv); })) return;
+    if (PB && L.sheet && (few || y < 0.6 || y > 1.6) && PB(r1 - r0, y, clear, Math.floor(rnd() * 97), function (x, ym, w, h, uv) { L.sheet(mid + x, f, ym, w, h, "spines", uv); })) return;
     // (only the faces somebody can see: the spine, the top below eye height, a side where the next one is shorter)
     const side = function (r, g) { const x = P.X(L.a(r, g), L.v(r, g)) - P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(r, g), L.v(r, g)) - P.Z(L.a(0, 0), L.v(0, 0)); return Math.abs(x) > 0.5 ? (x > 0 ? 1 : 2) : z > 0 ? 16 : 32; };
     const FR = side(0, 1), RT = side(1, 0), LT = side(-1, 0), TOP = y < 1.5 ? 4 : 0;
@@ -1686,7 +1723,7 @@
       T: T, C: C, frame: frame, Pl: Pl, finish: finish, shade: shade, column: column, spans: spans, liftLobby: liftLobby,
       backed: backed, castor: castor, casework: casework, shelving: shelving, fileCab: fileCab, serviceDesk: serviceDesk, seatRow: seatRow,
       queuePost: queuePost, queueLine: queueLine, screening: screening, wallClock: wallClock, writingDesk: writingDesk, bin: bin,
-      doubleDoors: doubleDoors, pew: pew, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
+      doubleDoors: doubleDoors, pew: pew, wheelchair: wheelchair, balustrade: balustrade, highChair: highChair, judgeBench: judgeBench, seal: seal,
       juryBox: juryBox, witnessStand: witnessStand, counselTable: counselTable, bookcase: bookcase, volumes: volumes, counterWall: counterWall,
       numberBoard: numberBoard, ticketKiosk: ticketKiosk, sortingFrame: sortingFrame, locker: locker, curtain: curtain, cellBars: cellBars, leafOf: leafOf,
     },

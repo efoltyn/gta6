@@ -1027,18 +1027,23 @@
         lit(P, front, tu, tv, { kind: "cage", drop: 0.7, r: 3.8, i: 0.95 });
       }
       guard(P, Math.min(us - 1.0, 4.4), 1.3, -1, 0); guard(P, us - 1.2, -1.2, -1, 0);
+      // one room does for what the big house has five: the card table, the goods on their shelves, the guns, the beds
+      if (two) { dressGuards(P, front, "u0"); dressStore(P, front, "v0"); dressArmoury(P, front); dressBunks(P, front, "v1", { beds: "floor", n: 2 }); dressStash(P, rear); }
     } else if (kind === "kitchen") {
       front.fin = ["vinyl", 0xc2bcaa];
       dressLab(P, front, "u1");
-      if (rear) dressPack(P, rear, "u0");
+      if (two) { dressChem(P, front, "v0"); dressPack(P, front, "v1"); dressLockers(P, front); }
+      if (rear) { dressPack(P, rear, "u0"); dressStash(P, rear); }
     } else if (kind === "boss") {
       front.fin = ["wood", 0x7e6450];
       P.homely = true;
       dressBoss(P, front, "u1");
-      if (rear) dressBed(P, rear, "u0");
+      if (two) { dressDiner(P, front); dressGuards(P, front, "v0"); it(P, "gunrack", rAny(P, front, ["v0", "v1", "u0"], 1.45, 0.34, { front: 0.7 })); }
+      if (rear) { dressBed(P, rear, "u0"); dressBed(P, rear, "v1", { kids: true }); }
     } else {
       front.fin = ["wood", 0x9a8a78];
       dressBunks(P, front, "u1", { beds: "floor", n: 4 });
+      if (two) { dressGuards(P, front, "v0"); dressLockers(P, front); dressDiner(P, front); }
       if (rear) dressDay(P, rear, "u0");
     }
     for (let i = P.guards.length; i < 4; i++) {
@@ -1097,9 +1102,9 @@
      ======================================================================== */
   const COL = {
     metal: 0x3c4046, steel: 0xaeb3b7, steelD: 0x7d8387, black: 0x17181a,
-    crate: 0x8a6a45, crateD: 0x6b5236,
+    crate: 0x8a6a45,
     glass: 0xcfe3e0, tarp: 0x3f6784, sheet: 0xdfe6e8,
-    card: 0xa9875a, cardD: 0x8c6d45, web: 0x151613,
+    card: 0xa9875a,
   };
   const CAN = [0xc0392b, 0x2e6fbf, 0xd8d8d0, 0x2f7d3a, 0xd9a520, 0x1f1f22];
   const SHEETS = [0xc9b8a0, 0x8fa3b8, 0xb89a9a, 0xd8d2c0, 0x7f8f78, 0x9d8ab0];
@@ -1122,19 +1127,10 @@
     };
   }
   function piece(B, x, z, yaw) { return frame(B, x, z, Math.sin(yaw), Math.cos(yaw), B.fy); }
-  // ROUND THINGS from two crossed boxes: an octagon at room scale. Upright
-  // (y0 = bottom) and lying (yc = axis height). The twin is a hair shorter so
-  // the two caps never share a plane.
-  function cyl(B, x, y0, z, r, h, col, o) {
-    const a = 2 * r, b2 = a * 0.72;
-    B.box(x, y0 + h / 2, z, a, h, b2, col, o);
-    B.box(x, y0 + h / 2 - 0.0005, z, b2, h - 0.001, a, col, o);
-  }
-  function cylH(B, x, yc, z, r, len, ax, col, o) {
-    const a = 2 * r, b2 = a * 0.72;
-    B.box(x, yc, z, ax ? len : b2, a, ax ? b2 : len, col, o);
-    B.box(x, yc, z, ax ? len - 0.001 : a, b2, ax ? a : len - 0.001, col, o);
-  }
+  // ROUND THINGS, in the floor's own buckets. Upright (y0 = bottom) and lying
+  // (yc = axis height).
+  function cyl(B, x, y0, z, r, h, col, o) { B.box(x, y0 + h / 2, z, 2 * r, h, 2 * r, col, Object.assign({ shape: "cyl" }, o || {})); }
+  function cylH(B, x, yc, z, r, len, ax, col, o) { B.box(x, yc, z, len, 2 * r, 2 * r, col, Object.assign({ shape: "hcyl", yaw: ax ? 0 : HP }, o || {})); }
   // a thin square ring (lamp cages, pot rims, tank collars)
   function ring(B, x, y, z, r, t, col) {
     B.box(x, y, z - r, 2 * r, t, t, col); B.box(x, y, z + r, 2 * r, t, t, col);
@@ -1473,15 +1469,12 @@
     B.kit("foldseat", x, B.fy, z, yaw);
     B.solid(x - 0.23, x + 0.23, z - 0.23, z + 0.23, B.fy, B.fy + 0.86);
   }
+  // a boarded crate (the yards' own); returns its top
   function crateBox(B, x, y0, z, w, h, d, col, o) {
-    B.box(x, y0 + h / 2, z, w, h, d, col, o);
-    // proud slats round it and a lid rim: reads as a crate
-    B.box(x, y0 + h * 0.25, z, w + 0.02, 0.07, d + 0.02, COL.crateD);
-    B.box(x, y0 + h * 0.75, z, w + 0.02, 0.07, d + 0.02, COL.crateD);
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2)
-      B.box(x + a * (w / 2 - 0.02), y0 + h / 2, z + c * (d / 2 - 0.02), 0.05, h - 0.004, 0.05, COL.crateD);   // corner posts
-    B.box(x, y0 + h + 0.01, z, w * 0.96, 0.02, d * 0.96, col);
-    return y0 + h + 0.02;
+    const r = function (v) { return Math.round(v * 20) / 20; }; w = r(w); h = r(h); d = r(d);
+    B.kit("thing", x, y0, z, 0, { prop: "crate", o: { w: w, h: h, d: d, hex: col, n: Math.floor(B.h(x, z, 0x42) * 3) } });
+    if (o && o.solid) B.solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y0, y0 + h);
+    return y0 + h + 0.018;                                                       // (its lid battens)
   }
   function milkCrate(B, x, y0, z, col) {
     const s = 0.33, t = 0.02, dk = mulHex(col, 0.75);
@@ -1498,15 +1491,13 @@
     return y0 + s;
   }
   function can(B, x, y, z, col, lying, alongX) {
-    if (lying) cylH(B, x, y + 0.033, z, 0.033, 0.123, alongX, col);
-    else { cyl(B, x, y, z, 0.033, 0.118, col); cyl(B, x, y + 0.118, z, 0.027, 0.004, 0xc8c8c8); }
+    const ends = 0xc4cbd2;
+    if (lying) { cylH(B, x, y + 0.033, z, 0.033, 0.1, alongX, col); cylH(B, x, y + 0.033, z, 0.0275, 0.122, alongX, ends); }
+    else { cyl(B, x, y + 0.008, z, 0.033, 0.1, col); cyl(B, x, y, z, 0.0275, 0.122, ends); }
   }
   function ashtray(B, x, y, z) {
-    cyl(B, x, y, z, 0.06, 0.028, 0x55595e);
-    B.box(x, y + 0.029, z, 0.09, 0.002, 0.09, 0x2a2b2c);                            // ash
-    B.box(x + 0.02, y + 0.034, z, 0.05, 0.008, 0.009, 0xe8e2d0);                     // butts
-    B.box(x - 0.02, y + 0.034, z + 0.02, 0.009, 0.008, 0.045, 0xe8e2d0);
-    B.box(x + 0.035, y + 0.034, z + 0.035, 0.012, 0.008, 0.009, 0xc98a4a);           // filter tips
+    cyl(B, x, y, z, 0.062, 0.026, 0x7d8a90, { taper: 1.12 }); cyl(B, x, y + 0.0265, z, 0.054, 0.001, 0x3a3b3c);   // glass, and the ash in it
+    for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, u = x + Math.cos(a) * 0.026, w = z + Math.sin(a) * 0.026; B.box(u, y + 0.031, w, 0.034, 0.007, 0.007, i % 2 ? 0xe8e2d0 : 0xc98a4a, { shape: "hcyl", yaw: a * 2 }); }
   }
   function pizzaBox(B, x, y, z, n) {
     for (let i = 0; i < n; i++) {
@@ -1731,70 +1722,10 @@
   function drawBottles(B, t) {
     B.kit("gasbottles", t.x, B.fy, t.z, face(t.fx, t.fz), { n: t.n || 4 }); solidAt(B, t, t.len, 0.3, 1.4);
   }
-  // A CARTON: the box, its flaps' seam, the tape down it, a label
-  function carton(B, x, y, z, w, h, d, tone, ax) {
-    const c = mulHex(COL.card, tone);
-    B.box(x, y + h / 2, z, w, h, d, c);
-    B.box(x, y + h + 0.001, z, ax ? w - 0.01 : 0.055, 0.002, ax ? 0.055 : d - 0.01, 0xcdb98a);       // tape
-    B.box(x + (ax ? 0 : w / 2 + 0.001), y + h * 0.55, z + (ax ? d / 2 + 0.001 : 0), ax ? w * 0.4 : 0.002, h * 0.3, ax ? 0.002 : d * 0.4, 0xe8e6de);   // label
-    return y + h;
-  }
-  // A PALLET (1200 x 1000): three runners, the deck boards, the foot boards;
-  // and what is stacked on it
   function drawPallet(B, t) {
-    const y = B.fy, ax = t.ax;                     // ax: its 1.2 m side runs along local x
-    const W = ax ? 1.2 : 1.0, Dp = ax ? 1.0 : 1.2, wood = 0xb39a6c, woodD = 0x9a8258;
-    for (let i = -1; i <= 1; i++) {
-      if (ax) B.box(t.x, y + 0.072, t.z + i * 0.45, 1.2, 0.1, 0.1, woodD, { mat: "wood", uv: 1.2 });
-      else B.box(t.x + i * 0.45, y + 0.072, t.z, 0.1, 0.1, 1.2, woodD, { mat: "wood", uv: 1.2 });
-      if (ax) B.box(t.x + i * 0.55, y + 0.011, t.z, 0.1, 0.022, 1.0, wood, { mat: "wood", uv: 1.2 });
-      else B.box(t.x, y + 0.011, t.z + i * 0.55, 1.0, 0.022, 0.1, wood, { mat: "wood", uv: 1.2 });
-    }
-    for (let i = 0; i < 5; i++) {
-      const a = -0.55 + i * 0.275;
-      if (ax) B.box(t.x + a, y + 0.133, t.z, 0.1, 0.022, 1.0, wood, { mat: "wood", uv: 1.2 });
-      else B.box(t.x, y + 0.133, t.z + a, 1.0, 0.022, 0.1, wood, { mat: "wood", uv: 1.2 });
-    }
-    const T = y + 0.144, h = function (a, c) { return B.h(t.x + a, t.z + c, 0x41); };
-    let top = T;
-    if (t.load === "tvs") {
-      // flat-screen cartons stood on edge, the picture of the set printed on each
-      for (let i = 0; i < 4; i++) {
-        const a = -0.3 + i * 0.2;
-        const bx = t.x + (ax ? 0 : a), bz = t.z + (ax ? a : 0);
-        B.box(bx, T + 0.36, bz, ax ? 1.12 : 0.15, 0.72, ax ? 0.15 : 0.95, 0xe6e2d8);
-        B.box(bx + (ax ? 0 : 0.076), T + 0.38, bz + (ax ? 0.076 : 0), ax ? 0.8 : 0.002, 0.44, ax ? 0.002 : 0.68, 0x1b2a3c);
-        B.box(bx + (ax ? -0.42 : 0.076), T + 0.1, bz + (ax ? 0.076 : -0.34), ax ? 0.2 : 0.002, 0.06, ax ? 0.002 : 0.2, 0xc23a36);
-      }
-      top = T + 0.72;
-    } else if (t.load === "bales") {
-      // bricks of product taped in tan, stacked square and wrapped in film
-      for (let k = 0; k < 4; k++) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-        if (k === 3 && (i + j) % 3 === 0) continue;
-        const a = -0.36 + i * 0.24, c = -0.26 + j * 0.26;
-        B.box(t.x + (ax ? a : c), T + 0.035 + k * 0.072, t.z + (ax ? c : a), ax ? 0.225 : 0.245, 0.068, ax ? 0.245 : 0.225, (i + j + k) & 1 ? 0xc9b48a : 0xbfa97c);
-      }
-      B.box(t.x, T + 0.15, t.z, ax ? 1.0 : 0.82, 0.3, ax ? 0.82 : 1.0, 0xdfe6e8, { glass: true });
-      for (let s = -1; s <= 1; s += 2) B.box(t.x + (ax ? s * 0.3 : 0), T + 0.15, t.z + (ax ? 0 : s * 0.3), ax ? 0.03 : 0.83, 0.302, ax ? 0.83 : 0.03, 0x151515);
-      top = T + 0.3;
-    } else if (t.load === "sacks") {
-      // 25 kg paper sacks, each course laid across the one under it
-      for (let k = 0; k < 5; k++) for (let i = 0; i < 2; i++) {
-        const cross = (k & 1) === 0, a = (i - 0.5) * 0.5;
-        const sx = (cross === ax) ? 0.46 : 0.86, sz = (cross === ax) ? 0.86 : 0.46;
-        B.box(t.x + ((cross === ax) ? a : 0), T + 0.065 + k * 0.125, t.z + ((cross === ax) ? 0 : a), sx, 0.12, sz, k & 1 ? 0xc2ad84 : 0xb8a274);
-        B.box(t.x + ((cross === ax) ? a : 0), T + 0.127 + k * 0.125, t.z + ((cross === ax) ? 0 : a), sx * 0.5, 0.002, sz * 0.5, 0x7d6a48);
-      }
-      top = T + 0.63;
-    } else {
-      // cartons, two courses and an odd one on top
-      for (let k = 0; k < 2; k++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-        if (k === 1 && i === 1 && j === 1 && h(1, 1) < 0.6) continue;
-        carton(B, t.x + (i - 0.5) * (W / 2 - 0.02), T + k * 0.42, t.z + (j - 0.5) * (Dp / 2 - 0.02), W / 2 - 0.05, 0.4, Dp / 2 - 0.05, 0.9 + 0.14 * h(i + k, j), ax);
-      }
-      top = T + 0.84;
-    }
-    B.solid(t.x - W / 2, t.x + W / 2, t.z - Dp / 2, t.z + Dp / 2, y, top);
+    const load = t.load || "boxes", hx = t.ax ? 0.6 : 0.5, hz = t.ax ? 0.5 : 0.6;                    // (ax: its 1.2 m side runs along local x)
+    B.kit("palletload", t.x, B.fy, t.z, t.ax ? 0 : HP, { load: load, v: Math.floor(B.h(t.x, t.z, 0x41) * 2) });
+    B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, B.fy, B.fy + ({ tvs: 0.86, bales: 0.42, sacks: 0.72 }[load] || 0.94));
   }
   // CRATES by a wall: a row of them, one stacked on two
   function drawCrates(B, t) {

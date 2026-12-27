@@ -52,7 +52,7 @@
       0.040, parker, { bevel: 0.003, holes: [[[0.126, -0.040], [0.120, -0.088], [0.034, -0.088], [0.018, -0.046]]] }), "part_guard");
     // the blade hangs in the rear half of the bow, as on the real gun (it was
     // 1 cm further forward, past the reach of a hand on the wrist)
-    K.prof(g, "870.trigger", K.trigger(0.061, -0.060, -0.036), 0.011, mat.black, { bevel: 0.0012 });
+    K.pull(g, "870.trigger", 0.061, -0.060, -0.036, 0.011, mat.black, 0.0012);
 
     // BARREL over the MAGAZINE TUBE; cap + barrel lug tie them together
     K.tube(g, 0.021, 0.022, 0.760, 14, steel, 0, BORE, -0.725);

@@ -603,7 +603,13 @@
         // THE DOOR: its colour, a casing, the hood over it on two brackets
         H.doorColour(nearHex(S.door));
         H.doorcase("casing", { col: trim, skin: SK, w: 0.12 });
-        if (!H.noDoor) {
+        if (!H.noDoor && S.hood.porch) {
+          // the porch the tile draws: a deck, its posts, a roof on them; boards underfoot in front of a boarded house, and a rail on some
+          const df = H.df, pw = S.hood.w, dep = S.hood.d, base = S.hood.y + 0.15 - 0.02 - dep * 0.23 - 0.04, railed = wood && H.hash(0x4e6) < 0.5;
+          const p = H.porch(df, -pw / 2, pw / 2, dep, { boards: wood, deckCol: wood ? HP.mix(0x8a7a62, wall, 0.15) : 0xa8a59c, postCol: trim, post: 0.14, bay: S.posts.length > 2 ? pw / 3 : pw, beamB: base - 0.2, beamH: 0.2,
+            ceilCol: trim, skirtCol: stone, railCol: railed ? trim : null });
+          H.roofF(df, -pw / 2, pw / 2, 0, dep, { base: p.top, kind: "shed", pitch: 0.23, step: 0.12, eave: 0.05, rake: 0.05, roof: roof, roof2: shade(roof, 0.9), soffit: trim, fascia: trim, rakeBoard: true, mat: roofMat });
+        } else if (!H.noDoor) {
           const df = H.df, hw2 = S.hood.w / 2, hy = S.hood.y;
           H.roofF(df, -hw2, hw2, 0, S.hood.d, { base: hy - 0.2, kind: "shed", pitch: 0.24, step: 0.12, eave: 0.03, rake: 0.03, roof: roof, roof2: shade(roof, 0.9), soffit: trim, fascia: trim, fasciaH: 0.12, rakeBoard: true, mat: roofMat });
           for (const sg of [-1, 1]) {

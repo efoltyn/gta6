@@ -482,6 +482,13 @@
       }, false);
     },
     /* One printed picture for over the bed: a harbour at dusk. */
+    // silvered glass as it hangs over a vanity: the far wall and the ceiling's light in it, darker to the foot, a sheen across
+    mirror: function () {
+      return lazyTileTex("mirror", 128, 128, function (cc) {
+        const g = cc.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, "#d6d9d2"); g.addColorStop(0.34, "#c2c5ba"); g.addColorStop(0.62, "#9da39b"); g.addColorStop(1, "#6d736f"); cc.fillStyle = g; cc.fillRect(0, 0, 128, 128);
+        cc.save(); cc.translate(64, 64); cc.rotate(-0.62); for (const q of [[-30, 15, 0.2], [-9, 5, 0.26], [26, 22, 0.12]]) { cc.fillStyle = "rgba(255,255,255," + q[2] + ")"; cc.fillRect(q[0], -120, q[1], 240); } cc.restore();
+      });
+    },
     print: function () {
       return lazyTileTex("print", 256, 160, function (cc) {
         const sky = cc.createLinearGradient(0, 0, 0, 110);
@@ -603,7 +610,7 @@
       chairTeal: std({ color: 0x0b4641, roughness: 0.5, metalness: 0.2 }),
       iceWhite: std({ color: 0xeef1f2, roughness: 0.45 }),
       machineRed: std({ color: 0x730406, roughness: 0.45 }),
-      mirror: std({ color: 0xc9d3d6, roughness: 0.08, metalness: 0.9 }),
+      mirror: std({ map: PAINT.mirror(), roughness: 0.3 }),
       glassDark: std({ color: 0x070b0e, roughness: 0.08, metalness: 0.6, transparent: true, opacity: 0.6, depthWrite: false }),
       glassFrost: std({ color: 0xa9b9bc, roughness: 0.9, emissive: 0x9aa7aa, ei: 0.08 }),
       lampOn: std({ color: 0xfff6e0, emissive: 0xffe6b0, ei: 0.95, roughness: 1 }),
@@ -729,8 +736,12 @@
   };
   Batch.prototype.box = function (key, w, h, d, x, y, z, rx, ry, rz) { this.add(boxGeo(w, h, d), key, x, y, z, rx, ry, rz); };
   Batch.prototype.rbox = function (key, w, h, d, r, x, y, z, rx, ry, rz, seg) {
-    this.add(this.lite ? boxGeo(w, h, d) : roundBox(w, h, d, r, seg), key, x, y, z, rx, ry, rz);
+    this.add(this.lite ? boxGeo(w, h, d) : roundBox(w, h, d, r, seg || (r < 0.025 ? 1 : 2)), key, x, y, z, rx, ry, rz);
   };
+  // turned pieces with no more sides than their size shows: a knob is not cut like a lampshade
+  const sides = function (B, r, n) { return Math.max(B.lite ? 5 : 6, Math.min(n, Math.round((B.lite ? 5 : 7) + r * (B.lite ? 30 : 75)))); };
+  Batch.prototype.cyl = function (r0, r1, h, n, hs, open) { return new THREE.CylinderGeometry(r0, r1, h, sides(this, Math.max(r0, r1), n), hs || 1, !!open); };
+  Batch.prototype.ball = function (r, w, h) { return new THREE.SphereGeometry(r, sides(this, r, w), Math.max(3, Math.min(h, r < 0.04 ? 4 : h))); };
   // own: { mat: {key: material} (looked up before the shared table), geos: [] (the merged geometries, for disposal) }
   // flags: { frozen, cast: true | {key: 1} }
   const never = function () { return false; };
@@ -1007,22 +1018,22 @@
     S.box("ceramic", tl, T.h - 0.1, 0.05, tcx, T.h / 2 + 0.05, T.z0 + 0.025);
     S.rbox("ceramic", 0.08, T.h - 0.1, tw, 0.02, T.x1 - 0.04, T.h / 2 + 0.05, tcz);
     S.box("ceramic", 0.05, T.h - 0.1, tw, T.x0 + 0.025, T.h / 2 + 0.05, tcz);
-    S.add(new THREE.CylinderGeometry(0.025, 0.025, 0.004, 10), "steel", T.x0 + 0.3, 0.122, tcz);          // the drain
+    S.add(S.cyl(0.025, 0.025, 0.004, 10), "steel", T.x0 + 0.3, 0.122, tcz);          // the drain
     // spout, two taps, the riser and the shower head on the end wall
     S.add(rod(0, 0.12, 0.018, 0.016, 8), "steel", T.x0 + 0.0, 0.62, tcz);
     for (const s of [-1, 1]) S.add(rod(0, 0.05, 0.022, 0.022, 8), "steel", T.x0, 0.78, tcz + s * 0.11);
-    S.add(new THREE.CylinderGeometry(0.009, 0.009, 1.1, 6), "steel", T.x0 + 0.02, 1.4, tcz);
+    S.add(S.cyl(0.009, 0.009, 1.1, 6), "steel", T.x0 + 0.02, 1.4, tcz);
     S.add(rod(0, 0.16, 0.009, 0.009, 6), "steel", T.x0 + 0.02, 1.95, tcz, 0, 0, -0.35);
-    S.add(new THREE.CylinderGeometry(0.05, 0.02, 0.05, 12), "steel", T.x0 + 0.18, 1.89, tcz, 0, 0, 1.2);
+    S.add(S.cyl(0.05, 0.02, 0.05, 12), "steel", T.x0 + 0.18, 1.89, tcz, 0, 0, 1.2);
     // the curtain rod and the curtain, pushed back to the tap end
     S.add(rod(T.x0, T.x1, 0.011, 0.011, 8), "steel", 0, 2.0, T.z1 - 0.03);
     S.add(pleatGeo(0.62, 1.82, 0.05, 12), "linen", T.x0 + 0.36, 0.16, T.z1 - 0.05);
     // the toilet: pedestal, bowl, seat and lid, the tank on the wall
     const tx = LAY.TOILET.x, tz = LAY.TOILET.z;
     S.rbox("ceramic", 0.22, 0.3, 0.34, 0.03, tx, 0.15, tz + 0.02);
-    const bowl = new THREE.CylinderGeometry(0.19, 0.13, 0.16, 16); bowl.scale(1, 1, 1.25);
+    const bowl = S.cyl(0.19, 0.13, 0.16, 16); bowl.scale(1, 1, 1.25);
     S.add(bowl, "ceramic", tx, 0.33, tz + 0.08);
-    const seat = new THREE.CylinderGeometry(0.195, 0.195, 0.025, 16); seat.scale(1, 1, 1.25);
+    const seat = S.cyl(0.195, 0.195, 0.025, 16); seat.scale(1, 1, 1.25);
     S.add(seat, "bathDoor", tx, 0.425, tz + 0.08);
     S.rbox("ceramic", 0.44, 0.36, 0.18, 0.02, tx, 0.62, -HZ + 0.1);
     S.rbox("ceramic", 0.46, 0.03, 0.2, 0.01, tx, 0.815, -HZ + 0.1);
@@ -1033,7 +1044,7 @@
     S.add(rod(-0.3, 0.3, 0.009, 0.009, 6), "steel", -1.25, 1.25, PZ - PT - 0.06);
     for (const s of [-1, 1]) S.box("steel", 0.02, 0.02, 0.06, -1.25 + s * 0.3, 1.25, PZ - PT - 0.03);
     S.rbox("linen", 0.46, 0.5, 0.025, 0.01, -1.25, 1.02, PZ - PT - 0.075);
-    S.add(new THREE.CylinderGeometry(0.11, 0.09, 0.26, 12), "plastic", -1.92, 0.13, PZ - PT - 0.18);
+    S.add(S.cyl(0.11, 0.09, 0.26, 12), "plastic", -1.92, 0.13, PZ - PT - 0.18);
     // the frosted window over the tub
     const BW = U.BWIN, bwx = (BW.x0 + BW.x1) / 2, bwy = (BW.y0 + BW.y1) / 2;
     if (!out) {
@@ -1045,20 +1056,20 @@
     S.box("black", vw - 0.08, 0.1, 0.36, vcx, 0.05, vcz - 0.02);
     S.box("walnut", vw - 0.02, V.top - 0.14, 0.46, vcx, 0.1 + (V.top - 0.14) / 2, vcz - 0.01);
     S.box("black", 0.004, V.top - 0.22, 0.004, vcx, 0.1 + (V.top - 0.14) / 2, V.z1 - 0.018);              // the seam between its two doors
-    for (const s of [-1, 1]) S.add(new THREE.SphereGeometry(0.012, 8, 6), "brass", vcx + s * 0.05, 0.6, V.z1 - 0.008);
+    for (const s of [-1, 1]) S.add(S.ball(0.012, 8, 6), "brass", vcx + s * 0.05, 0.6, V.z1 - 0.008);
     S.rbox("ceramic", vw, 0.04, V.z1 - V.z0 + 0.02, 0.012, vcx, V.top - 0.02, vcz + 0.01);
-    const rim = new THREE.CylinderGeometry(0.2, 0.2, 0.012, 20); rim.scale(1, 1, 0.78);
+    const rim = S.cyl(0.2, 0.2, 0.012, 20); rim.scale(1, 1, 0.78);
     S.add(rim, "ceramic", vcx, V.top + 0.006, vcz + 0.02);
-    const well = new THREE.CylinderGeometry(0.17, 0.17, 0.004, 20); well.scale(1, 1, 0.76);
+    const well = S.cyl(0.17, 0.17, 0.004, 20); well.scale(1, 1, 0.76);
     S.add(well, "caseTrim", vcx, V.top + 0.014, vcz + 0.02);
-    S.add(new THREE.CylinderGeometry(0.012, 0.014, 0.14, 8), "steel", vcx, V.top + 0.07, V.z0 + 0.09);
+    S.add(S.cyl(0.012, 0.014, 0.14, 8), "steel", vcx, V.top + 0.07, V.z0 + 0.09);
     S.add(rod(0, 0.11, 0.009, 0.009, 6).rotateY(-Math.PI / 2), "steel", vcx, V.top + 0.13, V.z0 + 0.09);
-    for (const s of [-1, 1]) S.add(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 8), "steel", vcx + s * 0.09, V.top + 0.015, V.z0 + 0.09);
+    for (const s of [-1, 1]) S.add(S.cyl(0.016, 0.016, 0.03, 8), "steel", vcx + s * 0.09, V.top + 0.015, V.z0 + 0.09);
     S.box("frameWood", 0.96, 0.76, 0.02, vcx, 1.5, -HZ + 0.012);
     wz(S, "mirror", vcx - 0.44, vcx + 0.44, 1.16, 1.84, -HZ + 0.024, 1);
     // what a motel leaves on the vanity: the ice bucket, two wrapped glasses, a folded towel
-    S.add(new THREE.CylinderGeometry(0.075, 0.065, 0.16, 14), "steel", V.x1 - 0.14, V.top + 0.08, vcz - 0.06);
-    for (const s of [0, 1]) S.add(new THREE.CylinderGeometry(0.03, 0.026, 0.085, 10), "cupWhite", V.x1 - 0.3 - s * 0.075, V.top + 0.043, vcz - 0.12);
+    S.add(S.cyl(0.075, 0.065, 0.16, 14), "steel", V.x1 - 0.14, V.top + 0.08, vcz - 0.06);
+    for (const s of [0, 1]) S.add(S.cyl(0.03, 0.026, 0.085, 10), "cupWhite", V.x1 - 0.3 - s * 0.075, V.top + 0.043, vcz - 0.12);
     S.rbox("linen", 0.24, 0.05, 0.16, 0.015, V.x0 + 0.17, V.top + 0.025, vcz - 0.04);
   }
 
@@ -1085,8 +1096,8 @@
     // (24 cm under it: city/hiding.js)
     S.rbox("walnut", bl - 0.04, 0.09, bw - 0.02, 0.02, bcx + 0.01, 0.285, bcz);
     for (const sx of [BED.x0 + 0.1, BED.x1 - 0.08]) for (const sz of [BED.z0 + 0.08, BED.z1 - 0.08]) S.box("walnut", 0.06, 0.25, 0.06, sx, 0.125, sz);
-    S.rbox("linen", bl - 0.1, 0.24, bw - 0.08, 0.05, bcx + 0.03, 0.425, bcz, 0, 0, 0, 3);
-    S.rbox("spread", bl - 0.42, 0.07, bw + 0.02, 0.03, bcx + 0.2, BED.top - 0.02, bcz, 0, 0, 0, 3);
+    S.rbox("linen", bl - 0.1, 0.24, bw - 0.08, 0.05, bcx + 0.03, 0.425, bcz);
+    S.rbox("spread", bl - 0.42, 0.07, bw + 0.02, 0.03, bcx + 0.2, BED.top - 0.02, bcz);
     S.rbox("spread", 0.06, 0.36, bw + 0.02, 0.025, BED.x1 - 0.02, BED.top - 0.2, bcz);
     S.rbox("spread", bl - 0.42, 0.34, 0.04, 0.018, bcx + 0.2, BED.top - 0.19, BED.z0);
     S.rbox("spread", bl - 0.42, 0.34, 0.04, 0.018, bcx + 0.2, BED.top - 0.19, BED.z1);
@@ -1098,32 +1109,35 @@
     // the print over the bed, in a frame
     S.box("frameWood", 0.02, 0.5, 0.78, -HX + 0.012, 1.72, bcz);
     S.add(panelGeo(0.7, 0.42, 0, 0, 1, 1), "print", -HX + 0.024, 1.72, bcz, 0, Math.PI / 2, 0);
-    // ---- nightstands, a lamp on the back one ----
+    // ---- nightstands, a lamp on each (the hitman keeps his ashtray where the front one was) ----
     function stand(cx, cz) {
       S.rbox("walnut", 0.46, 0.56, 0.44, 0.012, cx, 0.3, cz);
       S.box("black", 0.005, 0.16, 0.36, cx + 0.232, 0.44, cz);
-      S.add(new THREE.SphereGeometry(0.014, 8, 6), "brass", cx + 0.24, 0.44, cz);
+      S.add(S.ball(0.014, 8, 6), "brass", cx + 0.24, 0.44, cz);
     }
     stand(LAY.STAND_A.x, LAY.STAND_A.z);
     stand(LAY.STAND_B.x, LAY.STAND_B.z);
-    const lx = LAY.STAND_A.x - 0.03, lz = LAY.STAND_A.z - 0.05;
-    S.add(new THREE.CylinderGeometry(0.07, 0.085, 0.05, 16), "ceramic", lx, 0.605, lz);
-    S.add(new THREE.CylinderGeometry(0.06, 0.07, 0.2, 16), "ceramic", lx, 0.73, lz);
-    S.add(new THREE.CylinderGeometry(0.012, 0.012, 0.16, 8), "brass", lx, 0.9, lz);
-    S.add(new THREE.CylinderGeometry(0.12, 0.17, 0.22, 20, 1, true), "shadeOn", lx, 1.05, lz);
+    const bedLamp = function (lx, lz) {
+      S.add(S.cyl(0.07, 0.085, 0.05, 16), "ceramic", lx, 0.605, lz);
+      S.add(S.cyl(0.06, 0.07, 0.2, 16), "ceramic", lx, 0.73, lz);
+      S.add(S.cyl(0.012, 0.012, 0.16, 8), "brass", lx, 0.9, lz);
+      S.add(S.cyl(0.12, 0.17, 0.22, 20, 1, true), "shadeOn", lx, 1.05, lz);
+    };
+    bedLamp(LAY.STAND_A.x - 0.03, LAY.STAND_A.z - 0.05);
+    if (!o.story) bedLamp(LAY.STAND_B.x - 0.1, LAY.STAND_B.z + 0.08);
     // the radio beside it, its dial towards the bed (city/nightradio.js speaks out of it)
     S.rbox("walnut", 0.1, 0.115, 0.2, 0.012, -1.77, 0.638, 0.185);
     S.box("shadeOn", 0.003, 0.03, 0.15, -1.7195, 0.665, 0.185);
     S.box("black", 0.002, 0.036, 0.15, -1.7195, 0.617, 0.185);
-    for (const kz of [-0.045, 0.045]) S.add(new THREE.CylinderGeometry(0.011, 0.011, 0.014, 10), "brass", -1.714, 0.617, 0.185 + kz, 0, 0, Math.PI / 2);
+    for (const kz of [-0.045, 0.045]) S.add(S.cyl(0.011, 0.011, 0.014, 10), "brass", -1.714, 0.617, 0.185 + kz, 0, 0, Math.PI / 2);
     // the room telephone on the front stand
-    const px = LAY.STAND_B.x - 0.02, pz = LAY.STAND_B.z + 0.04;
+    const px = LAY.STAND_B.x + (o.story ? -0.02 : 0.1), pz = LAY.STAND_B.z + (o.story ? 0.04 : -0.08);
     S.rbox("plastic", 0.2, 0.05, 0.16, 0.012, px, 0.605, pz, 0, 0.2, 0);
     S.rbox("plastic", 0.05, 0.04, 0.2, 0.014, px - 0.05, 0.65, pz, 0, 0.2, 0);
     if (o.story) {
       // his ashtray, a cigarette on the rim, a lighter
-      S.add(new THREE.CylinderGeometry(0.06, 0.055, 0.025, 14), "glassAsh", px + 0.13, 0.595, pz - 0.14);
-      S.add(new THREE.CylinderGeometry(0.035, 0.035, 0.004, 12), "black", px + 0.13, 0.605, pz - 0.14);
+      S.add(S.cyl(0.06, 0.055, 0.025, 14), "glassAsh", px + 0.13, 0.595, pz - 0.14);
+      S.add(S.cyl(0.035, 0.035, 0.004, 12), "black", px + 0.13, 0.605, pz - 0.14);
       S.rbox("cupWhite", 0.08, 0.008, 0.012, 0.003, px + 0.16, 0.61, pz - 0.145, 0, 0.5, 0);
       S.rbox("wireRed", 0.025, 0.07, 0.012, 0.004, px + 0.14, 0.59, pz + 0.16, Math.PI / 2, 0, 0.3);
     }
@@ -1133,15 +1147,15 @@
     S.box("walnut", 0.04, 0.72, 0.52, dx - 0.62, 0.36, dz);
     S.rbox("walnut", 0.42, 0.72, 0.52, 0.01, dx + 0.44, 0.36, dz);
     S.box("black", 0.36, 0.006, 0.004, dx + 0.44, 0.5, dz + 0.262);
-    S.add(new THREE.SphereGeometry(0.013, 8, 6), "brass", dx + 0.44, 0.62, dz + 0.265);
-    S.add(new THREE.SphereGeometry(0.013, 8, 6), "brass", dx + 0.44, 0.36, dz + 0.265);
+    S.add(S.ball(0.013, 8, 6), "brass", dx + 0.44, 0.62, dz + 0.265);
+    S.add(S.ball(0.013, 8, 6), "brass", dx + 0.44, 0.36, dz + 0.265);
     S.box("walnut", 1.2, 0.3, 0.02, dx - 0.02, 0.55, PZ + 0.02);
     chair(S, dx - 0.05, PZ + 0.95, 0.12);
     if (o.story) {
       // on the desk: a paper cup of coffee in its sleeve, a folded paper bag, a motel pen
-      S.add(new THREE.CylinderGeometry(0.043, 0.032, 0.12, 16), "cupWhite", dx - 0.4, 0.817, dz + 0.06);
-      S.add(new THREE.CylinderGeometry(0.046, 0.046, 0.012, 16), "coffeeLid", dx - 0.4, 0.882, dz + 0.06);
-      S.add(new THREE.CylinderGeometry(0.044, 0.044, 0.035, 16, 1, true), "kraft", dx - 0.4, 0.83, dz + 0.06);
+      S.add(S.cyl(0.043, 0.032, 0.12, 16), "cupWhite", dx - 0.4, 0.817, dz + 0.06);
+      S.add(S.cyl(0.046, 0.046, 0.012, 16), "coffeeLid", dx - 0.4, 0.882, dz + 0.06);
+      S.add(S.cyl(0.044, 0.044, 0.035, 16, 1, true), "kraft", dx - 0.4, 0.83, dz + 0.06);
       S.rbox("kraft", 0.18, 0.22, 0.11, 0.01, dx + 0.42, 0.87, dz - 0.06, 0, 0.25, 0);
       S.box("kraft", 0.18, 0.03, 0.08, dx + 0.42, 0.99, dz - 0.06, 0.35, 0.25, 0);
       S.add(rod(0, 0.14, 0.004, 0.004, 6), "black", dx + 0.05, 0.762, dz + 0.1, 0, 0.4, 0);
@@ -1170,7 +1184,7 @@
     // ---- the table under the window and its chair ----
     S.rbox("oak", TB.w, 0.035, TB.d, 0.01, TB.x, TB.top - 0.018, TB.z);
     for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
-      S.add(new THREE.CylinderGeometry(0.02, 0.018, TB.top - 0.035, 8), "steel", TB.x + sx * (TB.w / 2 - 0.07), (TB.top - 0.035) / 2, TB.z + sz * (TB.d / 2 - 0.07));
+      S.add(S.cyl(0.02, 0.018, TB.top - 0.035, 8), "steel", TB.x + sx * (TB.w / 2 - 0.07), (TB.top - 0.035) / 2, TB.z + sz * (TB.d / 2 - 0.07));
     }
     chair(S, TB.x + 0.92, TB.z + 0.03, Math.PI / 2 - 0.2);
     // ---- the heater and cooler under the window (its sleeve goes through the wall) ----
@@ -1194,14 +1208,14 @@
         vamp.scale(1.55, 0.95, 0.78);
         S.add(vamp, "black", sx - 0.055, 0.022, sz);
         S.rbox("black", 0.13, 0.085, 0.088, 0.025, sx + 0.075, 0.066, sz);
-        S.add(new THREE.CylinderGeometry(0.036, 0.036, 0.004, 10).scale(1.25, 1, 1), "grille", sx + 0.07, 0.11, sz);
+        S.add(S.cyl(0.036, 0.036, 0.004, 10).scale(1.25, 1, 1), "grille", sx + 0.07, 0.11, sz);
       }
     } else {
       // three bare hangers
       for (let i = 0; i < 3; i++) {
         const hz = RAIL.z0 + 0.3 + i * 0.27;
         S.box("oak", 0.4, 0.014, 0.012, RAIL.x, RAIL.y - 0.08, hz, 0, 0.1 * (i - 1), 0);
-        S.add(new THREE.CylinderGeometry(0.003, 0.003, 0.08, 5), "steel", RAIL.x, RAIL.y - 0.04, hz);
+        S.add(S.cyl(0.003, 0.003, 0.08, 5), "steel", RAIL.x, RAIL.y - 0.04, hz);
       }
     }
     // ---- the luggage rack by the door: crossed legs, three straps ----

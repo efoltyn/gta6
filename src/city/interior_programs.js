@@ -960,6 +960,7 @@
     };
     // a round along z (a knob, a rose) at (cx, cy) from z0 to z1, its cap at the far end
     const cylZ = function (A, cx, cy, z0, z1, r, seg) {
+      if (CBZ.deviceClass === "phone") seg = 6;
       const s = z1 > z0 ? 1 : -1;
       for (let i = 0; i < seg; i++) {
         const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
@@ -976,6 +977,7 @@
     };
     // a hinge knuckle: an upright round at (cx, cz)
     const cylY = function (A, cx, cz, y0, y1, r, seg) {
+      if (CBZ.deviceClass === "phone") seg = 6;
       for (let i = 0; i < seg; i++) {
         const a0 = i / seg * Math.PI * 2, a1 = (i + 1) / seg * Math.PI * 2;
         const c0 = Math.cos(a0), s0 = Math.sin(a0), c1 = Math.cos(a1), s1 = Math.sin(a1);
@@ -1006,11 +1008,12 @@
     // THE PANELS: a sunk field round a raised centre, both faces, in each of
     // the six openings (the field 1 cm down from the frame, the raise 5 mm)
     let panels = 0;
-    const zf = h2 - 0.01, zr = h2 - 0.005;
+    const PH = CBZ.deviceClass === "phone", zf = h2 - 0.01, zr = h2 - 0.005;
     for (const r of rows) for (const cxs of [[sw, xm - mw / 2], [xm + mw / 2, L - sw]]) {
       const x0 = cxs[0], x1 = cxs[1], y0 = r[0], y1 = r[1];
       if (x1 - x0 < 0.1 || y1 - y0 < 0.1) continue;
       const bw = Math.min(0.05, (x1 - x0) * 0.2, (y1 - y0) * 0.2);
+      if (PH) { box(W, x0, x1, y0, y1, -zf, zf, SC, 48); panels++; continue; }        // (a phone: the field alone)
       box(W, x0, x1, y0, y0 + bw, -zf, zf, SC, 63 & ~11);
       box(W, x0, x1, y1 - bw, y1, -zf, zf, SC, 63 & ~7);
       box(W, x0, x0 + bw, y0 + bw, y1 - bw, -zf, zf, SC, 63 & ~14);
@@ -1020,14 +1023,14 @@
     }
     // THE BRASS: a knob on its rose and a keyhole escutcheon on each face,
     // three hinge knuckles on the swing face's edge
-    const kx = L - 0.068, ky = Math.min(1.0, H * 0.47);
+    const kx = L - 0.068, ky = Math.min(1.0, H * 0.47), rough = PH ? 0.42 : 1, sd = function (n) { return Math.max(4, Math.round(n * rough)); };
     for (const s of [1, -1]) {
-      cylZ(Bz, kx, ky, s * h2, s * (h2 + 0.008), 0.03, 16);
-      cylZ(Bz, kx, ky, s * (h2 + 0.008), s * (h2 + 0.036), 0.009, 10);
-      cylZ(Bz, kx, ky, s * (h2 + 0.036), s * (h2 + 0.062), 0.029, 16);
+      if (!PH) cylZ(Bz, kx, ky, s * h2, s * (h2 + 0.008), 0.03, sd(16));
+      cylZ(Bz, kx, ky, s * (h2 + 0.008), s * (h2 + 0.036), 0.009, sd(10));
+      cylZ(Bz, kx, ky, s * (h2 + 0.036), s * (h2 + 0.062), 0.029, sd(16));
       box(Bz, kx - 0.011, kx + 0.011, ky - 0.11, ky - 0.06, s > 0 ? h2 : -h2 - 0.004, s > 0 ? h2 + 0.004 : -h2, 1, s > 0 ? 63 & ~32 : 63 & ~16);
     }
-    for (const yc of [0.25, H / 2, H - 0.27]) cylY(Bz, 0.0, hf * h2, yc - 0.05, yc + 0.05, 0.012, 12);
+    for (const yc of [0.25, H / 2, H - 0.27]) cylY(Bz, 0.0, hf * h2, yc - 0.05, yc + 0.05, 0.012, sd(12));
     const mk = function (A) {
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.Float32BufferAttribute(A.pos, 3));

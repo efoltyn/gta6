@@ -169,6 +169,8 @@
     cord: [0xd9d2c0, 0, 0, 0, "diamond"],               // a katana's handle: black cord over white ray skin
     iron: [0x2b2a29, 26, 0x4a4641, 0, "scale"],         // a sword guard
     brass: [0xb8903c, 60, 0xd8b868, 0, "brushed"],      // fittings
+    rpgWood: [0x8a4a20, 18, 0x3a2010, 0, "grain"],     // the launcher's varnished heat shields
+    bakelite: [0x2a1712, 26, 0x4a2c22, 0, "stipple"],   // pressed brown-black plastic grips
     paintRed: [0x9c2420, 30, 0x4a2a28, 0, "scale"],     // enamel on a crowbar
     whiteDot: [0xe8e6dc, 0, 0, 0x222222],  // sight dots
     redDot: [0xff2a1e, 0, 0, 0xff2a1e],    // reflex dot / emitter
@@ -178,6 +180,7 @@
     redInsert: [0xd01e14, 0, 0, 0x3a0604], // red ramp-sight insert
     caseBrass: [0xc99a3e, 40, 0x7a5a20],   // cartridge case heads
     mglTan: [0x7a6d4e, 0, 0, 0],           // MGL flat dark earth polymer
+    stippleTan: [0x6a5f44, 0, 0, 0, "stipple"],       // the same polymer, moulded rough for the hand
     taserYellow: [0xf0c418, 0, 0, 0x2a1c00], // X26 safety-yellow polymer
     cartGrey: [0x3a3d40, 6, 0x222428],     // TASER cartridge housing
   };
@@ -414,7 +417,7 @@
   function gripOutline(ff, fy, depth, len, rake, o) {
     o = o || {};
     const s = Math.sin(rake), c = Math.cos(rake), dx = -s, dy = -c, nx = c, ny = -s;
-    const N = 8, fr = [], bk = [];
+    const N = o.few ? 4 : 8, fr = [], bk = [];
     for (let i = 0; i <= N; i++) {
       const t = i / N;
       const fo = (o.swellF || 0) * Math.sin(Math.PI * t) + (o.grooves ? 0.005 * Math.abs(Math.sin(Math.PI * o.grooves * t)) : 0);
@@ -717,8 +720,12 @@
     return [cut(0, last), cut(0, 1)].concat(o.slice(1, m - 1), [cut(m - 1, m - 2), cut(m - 1, m), cut(m, m - 1), cut(m, m + 1)], o.slice(m + 1, last), [cut(last, last - 1), cut(last, 0)]);
   }
 
-  CBZ.gunKit = function (ctx) {
-    return {
+  /* plain: on a phone this gun's plates lose their rounded edges and its turned
+     parts half their facets, on top of whatever the maker leaves behind K.fine. */
+  CBZ.gunKit = function (ctx, plain) {
+    plain = !!plain && !FINE;
+    const few = function (n) { return plain ? Math.max(6, Math.round(n * 0.5)) : n; };
+    const kit = {
       // stamps the anchors (the builder's last call), then bakes a no-hand /
       // display model's static parts (see THE BAKE)
       anchors: function (model, spec) {
@@ -728,9 +735,9 @@
       },
       opticAnchors: function (group, o) { return GA.optic(ctx.THREE, group, o); },
       fin: function (name) { return finish(ctx, name); },
-      prof: function (parent, key, outlines, width, material, o) { return prof(ctx, parent, key, outlines, width, material, o); },
-      tube: function (parent, rF, rB, len, segs, material, x, y, z) { return tube(ctx, parent, rF, rB, len, segs, material, x, y, z); },
-      lathe: function (parent, key, pts, segs, material, x, y, z, o) { return lathe(ctx, parent, key, pts, segs, material, x, y, z, o); },
+      prof: function (parent, key, outlines, width, material, o) { return prof(ctx, parent, key, outlines, width, material, plain ? Object.assign({}, o, { bevel: 0 }) : o); },
+      tube: function (parent, rF, rB, len, segs, material, x, y, z) { return tube(ctx, parent, rF, rB, len, few(segs), material, x, y, z); },
+      lathe: function (parent, key, pts, segs, material, x, y, z, o) { return lathe(ctx, parent, key, pts, few(segs), material, x, y, z, o); },
       bar: function (parent, key, path, sides, material, o) { return bar(ctx, parent, key, path, sides, material, o); },
       blade: function (parent, key, secs, flat, honed) { return blade(ctx, parent, key, secs, flat, honed); },
       heads: function (parent, key, list, material, dark) { return heads(ctx, parent, key, list, material, dark); },
@@ -741,14 +748,20 @@
       // CBZ.gunReload) finds the moving parts by it ("part_mag", "part_bolt", ...)
       tag: function (m, name) { if (m) m.name = name; return m; },
       arc: arc,
-      grip: gripOutline,
+      grip: plain ? function (ff, fy, d, l, r, o) { return gripOutline(ff, fy, d, l, r, Object.assign({}, o, { few: true, grooves: 0 })); } : gripOutline,
       rail: railOutline,
       ribs: ribbedRing,
       trigger: triggerBlade,
+      // the whole trigger; a phone's is one plain bent plate
+      pull: function (parent, key, f, y, top, width, material, bevel, plus) {
+        return FINE ? prof(ctx, parent, key, triggerBlade(f, y, top), width, material, { bevel: bevel, plus: plus })
+          : prof(ctx, parent, key, [[f - 0.009, top], [f - 0.001, top], [f + 0.007, y - 0.022], [f - 0.005, y - 0.014]], width, material, { bevel: 0 });
+      },
       gripCentre: gripCentre,
       strips: strips,
       panel: panelOf,
     };
+    return kit;
   };
 
   /* PRESSED SHEET: fn(u, w) -> [x, y, z] for u, w in 0..1, given a thickness
@@ -811,7 +824,7 @@
       holes: [[[0.214, -0.038], [0.222, -0.088], [0.120, -0.088], [0.104, -0.040]]] });
     box(g, 0.050, 0.006, 0.110, mat.black, 0, -0.034, -0.320);          // rail slot shadow
     // trigger blade with its safety tongue
-    K.prof(g, "g17.trigger", K.trigger(0.130, -0.064, -0.034), 0.014, mat.black, { bevel: 0.0014, plus: K.fine ? [[K.trigger(0.1322, -0.064, -0.046), 0.005]] : null });
+    K.pull(g, "g17.trigger", 0.130, -0.064, -0.034, 0.014, mat.black, 0.0014, [[K.trigger(0.1322, -0.064, -0.046), 0.005]]);
 
     // GRIP: 22-degree rake, finger grooves on the front strap, beavertail
     const R = 22 * Math.PI / 180, dx = -Math.sin(R), dy = -Math.cos(R), nx = Math.cos(R), ny = -Math.sin(R);

@@ -1188,15 +1188,21 @@
     };
     if (k) kbox.faces = function (list, hex, X, Y, Z) {
       const n = list.length, P = new Float32Array(n * 12), N = new Float32Array(n * 12), I = [];
-      list.forEach(function (q, i) { for (let e = 0; e < 12; e++) { P[i * 12 + e] = q[e]; N[i * 12 + e] = q[12 + e % 3]; } const b = i * 4; I.push(b, b + 1, b + 2, b, b + 2, b + 3); });
+      list.forEach(function (q, i) { for (let e = 0; e < 12; e++) { P[i * 12 + e] = q[e]; N[i * 12 + e] = q.length > 15 ? q[12 + e] : q[12 + e % 3]; } const b = i * 4; I.push(b, b + 1, b + 2, b, b + 2, b + 3); });
       const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(P, 3)); g.setAttribute("normal", new THREE.BufferAttribute(N, 3)); g.setIndex(I);
       _t.makeTranslation(X, Y, Z); k.put(g, _t, hex, "solid", true);
     };
     const FK = CBZ.furnish;
+    // cloth, leather, leaves and turned wood are given as the eye sees them; this room's light takes linear ones and washed them out
+    const eye = function (hex) { let q = 0; for (const n of [16, 8, 0]) { const c = ((hex >> n) & 255) / 255; q |= Math.round(255 * (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4))) << n; } return q; };
+    const eyeBox = function (x, y, z, w, h, d, col, q) { return kbox(x, y, z, w, h, d, eye(col), q); };
+    if (kbox.faces) eyeBox.faces = function (list, hex, X, Y, Z) { return kbox.faces(list, eye(hex), X, Y, Z); };
+    const SOFT = { sofa: 1, armchair: 1, planter: 1, coffee: 1 }, LOOSE = { chair: 1, taskChair: 1 };
     const piece = function (name, u, v, du, dv, o) {
       if (!FK || typeof FK[name] !== "function") return null;
-      const oo = { box: kbox, ox: wx, oz: wz };
+      const oo = { box: k && SOFT[name] ? eyeBox : kbox, ox: wx, oz: wz };
       if (o) for (const kk in o) oo[kk] = o[kk];
+      if (LOOSE[name] && oo.tone && typeof oo.tone === "object") { const t = {}; for (const kk in oo.tone) t[kk] = eye(oo.tone[kk]); oo.tone = t; }
       if (oo.loose === undefined && b.group && b.group.isObject3D && Array.isArray(b.colliders)) oo.loose = { parent: b.group, ledger: b.colliders, mode: "city" };
       try { return name === "lamp" ? FK.lamp(P.lx(u, v), fy, P.lz(u, v), oo) : FK[name](P.lx(u, v), fy, P.lz(u, v), P.yaw(du, dv), oo); }
       catch (e) { return null; }
@@ -1206,7 +1212,7 @@
     // a leafy plant standing on a top, at a place in the kit's present frame
     const plantOn = function (x, y, z) {
       _v.set(x, y, z).applyMatrix4(k.F); if (!FK || !FK.planter) return;
-      try { FK.planter(_v.x, _v.y, _v.z, 0, { box: kbox, ox: wx, oz: wz, kind: "tree", s: 0.32, pot: 0xe9e5db }); } catch (e) {}
+      try { FK.planter(_v.x, _v.y, _v.z, 0, { box: eyeBox, ox: wx, oz: wz, kind: "tree", s: 0.32, pot: 0xe9e5db }); } catch (e) {}
     };
     /* WHERE A WALL IS WALL: the stretches of an outer wall between lo and hi (u
        along the back, v along a side) with no window or door in them, from a
@@ -1335,7 +1341,7 @@
           const du = g * col, dv = rows[r], DL = 1.6, DD = 0.76, n = (col > 5 ? 2 : 0) + r;
           kbox(P.lx(du, dv), fy + 0.7275, P.lz(du, dv), P.along ? DL : DD, 0.035, P.along ? DD : DL, C.oak, { solid: true, noStep: true, noBreach: true, y0: fy, y1: fy + 0.745 });
           piece("taskChair", du + g * (DD / 2 + 0.42), dv, -g, 0);
-          piece("chair", du - g * (DD / 2 + 0.52), dv, g, 0, { tone: { cloth: 0x3f5a54 } });
+          piece("chair", du - g * (DD / 2 + 0.52), dv, g, 0, { tone: { cloth: 0x3f5a54, wood: 0x7a5a3c } });
           if (k) { at(du, dv, -g, 0); agentDesk(k, sh, fy, DL, DD, n); }
         }
       }
@@ -1377,47 +1383,102 @@
         }
       }
     } else {
-      // ---- a small shop: the name and a row of listings behind the counter, a
-      // place to wait on one side, two desks on the other ----
-      const D = P.desk || { u: 0, v: Bi - 2.8, L: 2.4, D: 0.78 }, backRun = bare(BACK, -Ti + 0.25, Ti - 0.25);
-      if (k) for (const w of [4.4, 3.58, 2.76, 1.94]) {
-        const c = onWall(backRun, D.u, w); if (c == null || Math.abs(c - D.u) > 1.6) continue;
-        at(c, Bi, 0, -1); brandWall(k, sh, fy, w, 12); break;
+      // ---- a small shop: the name behind the counter, homes along both side
+      // walls, the agents' desks on one side, the waiting corner on the other ----
+      const D = P.desk || { u: 0, v: Bi - 2.8, L: 2.4, D: 0.78 }, wide = Ti > 6.8, vEnd = D.v - D.D / 2;
+      const len = function (sd) { return bare(SIDE(sd), V0 + 1.5, Bi - 0.5).reduce(function (m, q) { return Math.max(m, q[1] - q[0]); }, 0); };
+      const W = P.s ? -P.s : len(1) >= len(-1) ? 1 : -1;        // the waiting side: away from the stair, or the longer bare wall
+      // is there floor for a thing hu by hv (half sizes) here: inside the walls, clear of the stair and the way in
+      const stands = function (u, v, hu, hv) {
+        if (Math.abs(u) + hu > Ti + 0.02 || v - hv < V0 || v + hv > Bi) return false;
+        for (const i of [-1, 0, 1]) for (const j of [-1, 0, 1]) if (!free(u + i * (hu - 0.12), v + j * (hv - 0.12), 0.05)) return false;
+        return Math.abs(u - D.u) > hu + D.L / 2 + 0.75 || v + hv < vEnd - 1.1;
+      };
+      // the homes: a panel on every stretch of side wall that holds one, no card twice until all have hung
+      const up = Math.max(0, Math.min(0.2, ceil - fy - 2.66)); let first = 6;
+      const hung = [];
+      for (const sd of [W, -W]) for (const q of bare(SIDE(sd), V0 + 1.3, Bi - 0.35)) {
+        let lo = q[0]; const hi = q[1];
+        while (hi - lo >= 1.98) {
+          const lw = hi - lo >= 3.6 ? 3.6 : hi - lo >= 2.78 ? 2.78 : 1.96, cols = Math.min(4, Math.floor((lw - 0.3) / 0.82)), left = hi - lo - lw;
+          const v = left < 2.2 ? lo + (hi - lo) / 2 : lo + lw / 2;
+          if (free(sd * (Ti - 0.45), v, 0.1)) {
+            if (k) { at(sd * Ti, v, -sd, 0); listingsWall(k, sh, fy, lw, up, first); }
+            hung.push({ sd: sd, v: v }); first += cols * 2;
+          }
+          if (left < 2.2) break;
+          lo += lw + 0.25;
+        }
       }
-      // the waiting side is the one with the longer bare wall: the listings hang there
-      const len = function (sd) { return bare(SIDE(sd), V0 + 1.7, Bi - 0.6).reduce(function (m, q) { return Math.max(m, q[1] - q[0]); }, 0); };
-      const W = P.s ? -P.s : len(1) >= len(-1) ? 1 : -1, wall = bare(SIDE(W), V0 + 1.5, Bi - 0.5), sv = V0 + Math.min(deep * 0.36, 3.3);
-      if (free(W * (Ti - 0.6), sv, 0.9)) {
-        if (k) { at(W * (Ti - 1.6), sv, 0, -1); rug(k, sh, fy, 2.7, 2.9); }
-        piece("sofa", W * (Ti - 0.5), sv, -W, 0, { len: 2.0, tone: { cloth: 0x3f5a54, frame: 0x3a2b1e } });
-        if (Ti > 4.4) piece("coffee", W * (Ti - 1.75), sv, -W, 0, { len: 1.0, deep: 0.55 });
-        if (Ti > 5.6) piece("armchair", W * (Ti - 1.7), sv - 1.25, 0, 1, { tone: { cloth: 0x8a8477, frame: 0x3a2b1e } });
+      yield;
+      // ---- the waiting corner: a sofa under the homes, two armchairs across a low table of brochures ----
+      const sv = V0 + Math.min(deep * 0.3, 3.5), RW = Math.min(3.5, Ti - 1.5), across = Ti > 5.6;
+      if (stands(W * (Ti - 0.55), sv, 0.5, 1.05)) {
+        if (k) { at(W * (Ti - 0.15 - RW / 2), sv, 0, -1); rug(k, sh, fy, RW, 2.9); }
+        piece("sofa", W * (Ti - 0.52), sv, -W, 0, { len: 2.0, tone: { cloth: 0x3f5a54, frame: 0x3a2b1e } });
+        if (Ti > 4.4) {
+          const cu = W * (Ti - 1.78);
+          piece("coffee", cu, sv, -W, 0, { len: 1.1, deep: 0.6 });
+          if (k) {
+            at(cu, sv, -W, 0); holder(k, sh, 0.3, fy + 0.42, 0, 13);
+            for (let i = 0; i < 4; i++) k.box(-0.24 + i * 0.012, fy + 0.424 + i * 0.006, 0.02, 0.21, 0.006, 0.29, [C.green, 0xf7f5ef, 0x2a4f8f, 0xf7f5ef][i], "gloss", 0, 0.2 - i * 0.16);
+          }
+        }
+        if (across) for (const dv of [-0.66, 0.66]) piece("armchair", W * (Ti - 3.05), sv + dv, W, 0, { tone: { cloth: 0x8a8477, frame: 0x3a2b1e } });
+        piece("lamp", W * (Ti - 0.42), sv + 1.35, 0, 0, { h: 1.6 });
+        if (sv - 1.9 > V0 + 0.3) piece("planter", W * (Ti - 0.5), sv - 1.6, 0, -1, { kind: "tree", s: 0.95, pot: 0xe9e5db });
       }
-      const lw = onWall(wall, sv, 2.76) != null ? 2.76 : 1.94, lv = onWall(wall, sv, lw);
-      if (k && lv != null) { at(W * Ti, lv, -W, 0); listingsWall(k, sh, fy, lw, Math.max(0, Math.min(0.2, ceil - fy - 2.66)), 6); }
-      if (Ti > 5) piece("planter", W * (Ti - 0.5), V0 + 1.15, 0, -1, { kind: "tree", s: 0.95, pot: 0xe9e5db });
-      const rv = onWall(wall, sv + 2.1, RACK.w + 0.1);
-      if (rv != null && rv - sv > 1.45 && free(W * (Ti - 0.5), rv, 0.4)) rackOn(W * Ti, rv, -W, 0, 0);
-      // a model house beyond them, where the shop is deep enough
-      const hv = sv + 4.0;
-      if (Ti > 5.4 && hv < D.v + 0.3 && rv != null && free(W * (Ti - 1.3), hv, 0.8)) { body(W * (Ti - 1.3), hv, fy + 0.66, 0.84, 1.28, 0.06, C.oakD, fy + 1.1); if (k) { at(W * (Ti - 1.3), hv, -W, 0); modelHouse(k, sh, fy); } }
-      // the desks, a metre and a half and more behind the window's cards, clear of the counter
-      const du = -W * (Ti - 1.8), DL = 1.5, DD = 0.76, inner = Ti - 1.8 - DD / 2 - 0.85;
-      for (let i = 0; i < 2; i++) {
-        const dv = V0 + 2.7 + i * 2.3;
-        if (dv > Bi - 1.4 || dv + DL / 2 + 0.9 > D.v - D.D / 2 && inner < Math.abs(D.u) + D.L / 2 + 0.5 || !free(du, dv, 0.9) || !free(du - W * 0.9, dv, 0.4)) continue;
+      // ---- past it on that side: leaflets on the wall, a model house on its table ----
+      const rv = sv + 2.5;
+      if (free(W * (Ti - 0.3), rv, 0.3) && rv + 0.4 < Bi - 0.4 && stands(W * (Ti - 0.25), rv, 0.2, 0.36) && onWall(bare(SIDE(W), V0 + 0.4, Bi - 0.3), rv, RACK.w) === rv) rackOn(W * Ti, rv, -W, 0, 0);
+      const hu = W * (Ti - 1.5), hv = sv + 4.6;
+      if (Ti > 5.4 && stands(hu, hv, 0.5, 0.75)) {
+        body(hu, hv, fy + 0.66, 0.84, 1.28, 0.06, C.oakD, fy + 1.1);
+        if (k) { at(hu, hv, -W, 0); modelHouse(k, sh, fy); pendant(k, 0, ceil, 0, Math.max(0.3, ceil - fy - 2.35), 0.2); }
+      }
+      yield;
+      // ---- the agents: each with his back to the wall, a screen, two chairs across the desk ----
+      const DL = 1.6, DD = 0.76, du = -W * (Ti - (wide ? 2.5 : 1.8)), pitch = wide ? 3.1 : 2.4;
+      for (let i = 0, n = 0; i < 4 && n < 2; i++) {
+        const dv = V0 + 2.8 + i * pitch;
+        if (!stands(du, dv, DD / 2 + 0.75, DL / 2)) continue;
+        if (wide && k) { at(du - W * 0.05, dv, W, 0); rug(k, sh, fy, 2.6, 3.0); }
         kbox(P.lx(du, dv), fy + 0.7275, P.lz(du, dv), P.along ? DL : DD, 0.035, P.along ? DD : DL, C.oak, { solid: true, noStep: true, noBreach: true, y0: fy, y1: fy + 0.745 });
         piece("taskChair", du - W * (DD / 2 + 0.42), dv, W, 0);
-        piece("chair", du + W * (DD / 2 + 0.52), dv, -W, 0, { tone: { cloth: 0x3f5a54 } });
-        if (k) { at(du, dv, W, 0); agentDesk(k, sh, fy, DL, DD, i); }
+        for (const e of wide ? [-0.42, 0.42] : [0]) piece("chair", du + W * (DD / 2 + 0.52), dv + e, -W, 0, { tone: { cloth: 0x3f5a54, wood: 0x7a5a3c } });
+        if (k) { at(du, dv, W, 0); agentDesk(k, sh, fy, DL, DD, n); }
+        n++;
       }
-      // over the desks: the map of what is sold, the licences
-      if (k) {
-        const dw = bare(SIDE(-W), V0 + 1.5, Bi - 0.5), mv = onWall(dw, V0 + 3.2, 1.5);
-        if (mv != null) { at(-W * Ti, mv, W, 0); framed(k, sh, "map", 0, fy + 1.72, 1.28, 0.88, C.dark, "metal"); }
-        const cv = onWall(dw, V0 + 5.3, 1.0);
-        if (cv != null && (mv == null || cv - mv > 1.4)) { at(-W * Ti, cv, W, 0); framed(k, sh, "cert0", -0.24, fy + 1.72, 0.34, 0.44, C.oakD); framed(k, sh, "cert1", 0.24, fy + 1.72, 0.34, 0.44, C.oakD); }
+      if (wide) piece("planter", -W * (Ti - 0.5), V0 + 0.75, 0, -1, { kind: "tree", s: 0.95, pot: 0xe9e5db });
+      // ---- in the middle of a wide floor, off the way to the counter: the model of the town ----
+      const mu = W * 2.3, mv = (V0 + 1.5 + vEnd) / 2;
+      if (wide && vEnd - V0 > 9 && stands(mu, mv, 1.1, 0.7)) {
+        body(mu, mv, fy + 0.08, 2.1, 1.3, 0.78, C.char, fy + 1.56);
+        if (k) {
+          at(mu, mv, 0, -1); modelTable(k, sh, fy, 2.2, 1.4); for (const x of [-0.6, 0.6]) pendant(k, x, ceil, 0, Math.max(0.3, ceil - fy - 2.35), 0.2);
+          model = function (grp) { townModel(b, grp, { x: P.lx(mu, mv), z: P.lz(mu, mv) }, (P.along ? 1.4 : 2.2) / 2 - 0.055, (P.along ? 2.2 : 1.4) / 2 - 0.055, fy); };
+        }
       }
+      yield;
+      // ---- the back wall: the name and its homes over the counter; the map of what is sold and the licences, files under them ----
+      const backRun = bare(BACK, -Ti + 0.25, Ti - 0.25); let used = null;
+      if (k) for (const w of [4.4, 3.58, 2.76, 1.94]) {
+        const c = onWall(backRun, D.u, w); if (c == null || Math.abs(c - D.u) > 1.6) continue;
+        at(c, Bi, 0, -1); brandWall(k, sh, fy, w, 12); used = [c - w / 2 - 0.3, c + w / 2 + 0.3]; break;
+      }
+      const rest = !used ? backRun : backRun.reduce(function (m, q) { if (used[0] - q[0] > 0.2) m.push([q[0], Math.min(q[1], used[0])]); if (q[1] - used[1] > 0.2) m.push([Math.max(q[0], used[1]), q[1]]); return m; }, []);
+      const fc = onWall(rest, -W * (Ti - 2.6), 2.3);
+      if (fc != null && free(fc, Bi - 0.4, 0.2)) {
+        piece("credenza", fc, Bi - 0.26, 0, -1, { len: 2.2, h: 0.9, n: 4, tone: { wood: 0xd8d5cd } });
+        if (k) {
+          at(fc, Bi, 0, -1);
+          framed(k, sh, "map", -0.42, fy + 1.75, 1.28, 0.88, C.dark, "metal");
+          framed(k, sh, "cert0", 0.66, fy + 1.95, 0.3, 0.39, C.oakD); framed(k, sh, "cert1", 0.66, fy + 1.43, 0.3, 0.39, C.oakD);
+          for (let i = 0; i < 5; i++) k.box(-0.85 + i * 0.075, fy + 1.06, 0.26, 0.065, 0.32, 0.26, [C.green, 0x2a4f8f, C.red, 0x2b2f33, C.green][i]);
+        }
+      }
+      const pc = onWall(rest, W * (Ti - 2.6), 1.9);
+      if (k && pc != null && (fc == null || Math.abs(pc - fc) > 2.4)) { at(pc, Bi, 0, -1); framed(k, sh, "star", 0, fy + 1.72, 1.7, 0.67, C.dark, "metal"); }
     }
 
     // =====================================================================
@@ -1537,7 +1598,7 @@
           // the principal: a desk facing the door, two chairs across it, files behind, a sofa, a plant
           const du = r.c + g * Math.min(0.9, r.w / 2 - 1.6), dv = Bi - 2.2;
           piece("desk", du, dv, 0, -1, { len: 1.8, deep: 0.85, tone: "exec" });
-          for (const sx of [-0.48, 0.48]) piece("chair", du + sx, dv - 0.425 - 0.55, 0, 1, { tone: { cloth: 0x3f5a54 } });
+          for (const sx of [-0.48, 0.48]) piece("chair", du + sx, dv - 0.425 - 0.55, 0, 1, { tone: { cloth: 0x3f5a54, wood: 0x7a5a3c } });
           piece("credenza", du, Bi - 0.26, 0, -1, { len: 2.2, h: 0.78, tone: "exec" });
           const inner = g > 0 ? r.lo : r.hi;                       // the wall it shares with the next room
           if (r.w > 5.6 && rd > 5) {
