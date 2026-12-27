@@ -1,5 +1,6 @@
 /* ============================================================
-   core/clockface.js — the HANDS of every wall clock and tower dial.
+   core/clockface.js — THE HANDS of every clock face, and every lit screen
+   that shows the time.
 
    The one clock is CBZ.clock (core/daynight.js). A room or a tower paints
    its face (a plate, a dial texture) with NO hands and calls
@@ -13,7 +14,22 @@
           the face along the normal
    range  how near the camera must be (metres, default 20; a tower says more)
 
-   FOUR PAIRS OF HANDS, NOT ONE PAIR A CLOCK. A city has hundreds of faces
+   A LIT FACE goes up by the same call: { group, x, y, z, yaw, face, w, h },
+   face a material of the two below, w x h metres. It is one flat mesh.
+     CBZ.clock.digits(col)          "3:07 PM" in that colour on nothing, 8:3
+                                    (h may be left out). One texture a colour.
+     CBZ.clock.screen(w, h, paint)  a material whose picture is paint(cc, w, h)
+   Both are painted when they are drawn and the game minute is not the one
+   they show, so a screen nobody can see costs nothing. (The picture changed
+   for another reason: material.stale(), and the next draw paints it.)
+
+   A HAND ON A MODEL (a watch in a case, on the pavement, on a wrist):
+     CBZ.clock.turn(geometry, { axis, at, hands: [[from, count, "h"|"m"|"s"]] })
+   the geometry is drawn at twelve; those vertices are turned about `axis`
+   ("x" "y" "z", the way the dial looks) through `at`. Every copy of the model
+   shares the geometry, so all of them tell the time and none is on a list.
+
+   EIGHT PAIRS OF HANDS, NOT ONE PAIR A CLOCK. A city has hundreds of faces
    and the player can read at most a few: one small box geometry and one
    flat material per colour serve a pool of POOL pairs, which every 0.25 s
    are moved onto the nearest faces that are in range, in front of the
@@ -27,7 +43,7 @@
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !CBZ.clock || !THREE) return;
   const C = CBZ.clock;
-  const POOL = 4, STEP = 0.25, LOST = 80, NEVER = 600;
+  const POOL = 8, STEP = 0.25, LOST = 80, NEVER = 600;
   const sites = [];
   let acc = 0, geo = null, slots = null;
   const mats = Object.create(null);
@@ -60,6 +76,7 @@
   /* THE CLOCK HANGS IN THE HOUSE, NOT THE HOUSE ON THE CLOCK. A site knows its room weakly: held, it kept every room that ever had
      a clock, and through its parents the house, after both had gone (7.5 MB after three rounds of two towns, 24 Dec 2026). A
      house that is only put away is held by its street and comes back; one that is gone takes its clock off the list. */
+  const weak = (g) => typeof WeakRef === "function" ? new WeakRef(g) : { deref: function () { return g; } };
   const NONE = {};
   function roomOf(s) { return s.ref ? s.ref.deref() || NONE : null; }
   function resolve(s, g) {
@@ -90,6 +107,7 @@
   }
   const _cand = [];
   function tick() {
+    turnAll();
     if (!sites.length) { if (slots) for (let i = 0; i < slots.length; i++) slots[i].hr.visible = slots[i].mn.visible = false; return; }
     const cam = viewer();
     if (!cam) return;
@@ -120,9 +138,83 @@
       put(sl.mn, s, s.d2, s.lm, s.wm, H.m);
     }
   }
-  const weak = (g) => typeof WeakRef === "function" ? new WeakRef(g) : { deref: function () { return g; } };
+
+  /* ---- LIT FACES ---- */
+  C.screen = function (w, h, paint, opts) {
+    const A = CBZ.liveCanvas(w, h);
+    let shows = -1;
+    const draw = function () { shows = C.minute(); paint(A.cc, w, h); };
+    A.paintWith(draw);
+    const m = new THREE.MeshBasicMaterial(Object.assign({ map: A.tex }, opts || {}));
+    m._shared = A.tex._shared = true;
+    m.onBeforeRender = function () { if (C.minute() !== shows) A.paintWith(draw); };
+    m.stale = function () { shows = -1; };
+    return m;
+  };
+  const lcds = Object.create(null);
+  C.digits = function (col) {
+    if (col == null) col = 0x9fe6b8;
+    return lcds[col] || (lcds[col] = C.screen(128, 48, function (cc, w, h) {
+      cc.clearRect(0, 0, w, h);
+      cc.font = "700 31px Arial, sans-serif"; cc.textAlign = "center"; cc.textBaseline = "middle";
+      cc.fillStyle = "#" + new THREE.Color(col).getHexString(); cc.fillText(C.text(), w / 2, h / 2 + 2, w - 4);
+    }, { transparent: true, depthWrite: false }));
+  };
+  let pane = null;
+  function plate(o) {
+    if (!pane) { pane = new THREE.PlaneGeometry(1, 1); pane._shared = true; }
+    const m = new THREE.Mesh(pane, o.face);
+    m.name = "clock-face"; m.castShadow = m.receiveShadow = false;
+    m.position.set(o.x, o.y, o.z); m.rotation.y = o.yaw || 0; m.scale.set(o.w, o.h || o.w * 0.375, 1);
+    m.updateMatrix(); m.matrixAutoUpdate = false;
+    (o.group || CBZ.scene).add(m);
+    return m;
+  }
+
+  /* ---- HANDS ON MODELS ---- */
+  const turned = [];
+  let turnedMin = -1, turnedSec = -1;
+  const AXIS = { x: 0, y: 1, z: 2 };
+  function turnOne(t, g, H) {
+    const P = g.attributes.position, N = g.attributes.normal, u = (t.ax + 1) % 3, v = (t.ax + 2) % 3, a = P.array, b = N && N.array;
+    for (const [from, count, k] of t.hands) {
+      const c = Math.cos(H[k]), s = -Math.sin(H[k]);               // clockwise, seen from in front of the dial
+      for (let i = from * 3, e = i + count * 3; i < e; i += 3) {
+        const y = t.p[i + u] - t.at[u], z = t.p[i + v] - t.at[v];
+        a[i + u] = t.at[u] + y * c - z * s; a[i + v] = t.at[v] + y * s + z * c;
+        if (b) { const m = t.n[i + u], n = t.n[i + v]; b[i + u] = m * c - n * s; b[i + v] = m * s + n * c; }
+      }
+    }
+    P.needsUpdate = true; if (N) N.needsUpdate = true;
+  }
+  // (a second hand goes by real seconds, as the one on the wrist does: entities/watch.js)
+  function handsNow() { const H = C.hands(); return { h: H.h, m: H.m, s: Math.floor(performance.now() / 1000) % 60 / 60 * Math.PI * 2 }; }
+  function turnAll() {
+    if (!turned.length) return;
+    const mn = C.minute(), sc = Math.floor(performance.now() / 1000);
+    if (mn === turnedMin && sc === turnedSec) return;
+    const H = handsNow();
+    for (let i = turned.length - 1; i >= 0; i--) {
+      const t = turned[i], g = t.ref.deref();
+      if (!g) { turned.splice(i, 1); continue; }
+      if (mn !== turnedMin || t.sec) turnOne(t, g, H);
+    }
+    turnedMin = mn; turnedSec = sc;
+  }
+  C.turn = function (g, o) {
+    const P = g.attributes.position, N = g.attributes.normal, at = o.at || [0, 0, 0];
+    const t = { ref: weak(g), ax: AXIS[o.axis || "z"], at: at, hands: o.hands, p: P.array.slice(), n: N ? N.array.slice() : null, sec: o.hands.some(function (q) { return q[2] === "s"; }) };
+    if (o.hands.length === 1 && o.hands[0][1] === P.count) {       // nothing but the hand: its sphere is what it sweeps
+      let r = 0; for (let i = 0; i < t.p.length; i += 3) r = Math.max(r, Math.hypot(t.p[i] - at[0], t.p[i + 1] - at[1], t.p[i + 2] - at[2]));
+      g.boundingSphere = new THREE.Sphere(new THREE.Vector3(at[0], at[1], at[2]), r);
+    }
+    turnOne(t, g, handsNow()); turned.push(t);
+    return g;
+  };
+
   C._hang = function (o) {
     if (!o || !isFinite(o.x) || !isFinite(o.y) || !isFinite(o.z)) return null;
+    if (o.face) return plate(o);
     const r = o.r > 0 ? o.r : 0.15;
     const s = {
       ref: o.group ? weak(o.group) : null, x: o.x, y: o.y, z: o.z, yaw: o.yaw || 0, r: r,

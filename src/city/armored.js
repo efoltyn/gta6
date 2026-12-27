@@ -242,7 +242,7 @@
       zTR: A.cabB + 0.12, zTF: 1.36, roofW: (cx - 0.12) * 2,
       beltY: 1.80, roofY: 2.44, floorY: 1.26, rows: 1, seatLayout: "cab2",
       doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })),
-    });
+    }, { style: "armored" });
 
     /* ---- THE ARMOURED BOX ---- */
     const bF = A.cabB - 0.04, bB = A.boxB, bm = (bF + bB) / 2;

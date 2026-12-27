@@ -203,6 +203,7 @@
       if (!rec) { visual.dispose(); return; }
       rec._raceCar = true; rec._raceEntry = e; rec.owned = true; rec.stolen = false;
       rec._raceHelm = helm;
+      view.gauges = () => (CBZ.carDash ? CBZ.carDash.read(rec) : null);        // its tank, its water, its oil, the time
       const fc = { e, visual, rec, view, paint: F._buildLiv[e.i].base }; faceOf(e.name);
       F.cars.push(fc);
       pose(fc, 0, false);

@@ -1137,6 +1137,7 @@
     const cx = (BP.d2.c + (BP.d2seg.ca != null ? BP.d2seg.ca : BP.d2.c + 2)) / 2;
     K.lbox(cx, FIT.ceil(b, 0) - 0.55, BP.sw0 - 0.02, 0.36, 0.36, 0.04, 0x2a2c30);
     K.lbox(cx, FIT.ceil(b, 0) - 0.55, BP.sw0 - 0.045, 0.3, 0.3, 0.01, 0xf2efe6);
+    if (CBZ.clock && CBZ.clock.hang) CBZ.clock.hang({ group: b.group, x: cx, y: FIT.ceil(b, 0) - 0.55, z: BP.sw0 - 0.05, yaw: Math.PI, r: 0.15, d1: 0.004, d2: 0.007 });
     return null;
   }
   /* ---- THE CHEQUE CASHER'S FRONT (the loan shark's shop) ------------------

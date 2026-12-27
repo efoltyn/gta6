@@ -269,11 +269,10 @@
   /* sRGB, as it should look on the airframe (see ONE COLOUR SPACE above).
      `frame` is the windscreen frame: body colour, a shade under the paint
      (typed near black it drew as a mid grey; this is that grey, a little
-     darker). `glow` is light, not paint: the displays behind tinted glass,
-     as bright as they always drew. */
+     darker). */
   const C = {
     skin: 0x4b5158, belly: 0x464b51, dark: 0x2a2e33, frame: 0x40454c, glass: 0x1b2633, mouth: 0x050607,
-    glow: 0x78b0ad, gear: 0x9aa0a6, hub: 0xb0b5bb, tire: 0x151618, well: 0x24272b,
+    screen: 0x06090c, gear: 0x9aa0a6, hub: 0xb0b5bb, tire: 0x151618, well: 0x24272b,
     mk84: 0x4d5434, blu: 0x5a5f4a, jdam: 0x7c8081, band: 0xc9a227, rla: 0x3a3e42,
     suit: 0x5d6150, helmet: 0x3f434a, visor: 0x2b2416, skinT: 0xa47d62, seat: 0x23262a,
   };
@@ -892,10 +891,13 @@
       deck(0, .51, 3.19, 1.8, .54, .12, C.dark, .42);
       for (const x of [-.68, -.23, .23, .68]) {
         deck(x, .52, 3.26, .424, .382, .06, C.frame, .42);
+        deck(x, .52, 3.31, .36, .28, .022, C.screen, .42);        // dark glass: the pilot's own panel is the live one (city/cockpit.js)
         for (let j = -2; j <= 2; j++)
           deck(x + j * .067, .37, 3.385, .038, .019, .021, C.seat, .42);
       }
       deck(0, 0.24, 4.2, 0.4, 0.3, 1.3, C.dark);                    // centre console
+      deck(0, 0.44, 3.78, 0.3, 0.1, 0.34, C.seat, 0.25);            // throttle quadrant
+      deck(0, 1.25, 5.12, 0.56, 0.1, 0.64, C.frame, -0.2);          // overhead panel, on the roof behind the panes
       for (const x of [-0.62, 0.62]) {
         yield;
         deck(x, 0.2, 4.45, 0.6, 0.16, 0.62, C.seat);                // ACES II seat pan
@@ -932,12 +934,6 @@
       // the two crew are their own mesh: a host empties a parked B-2
       yield;
       G.crew = mergeG(crewParts);
-      const glow = [];
-      const gl = function (x, y, z, w, h, d, rx) { glow.push(paintG(xf(new THREE.BoxGeometry(w, h, d), x, D + y, APEX - z, rx || 0), C.glow)); };
-      for (const x of [-.68, -.23, .23, .68]) gl(x, .52, 3.31, .36, .28, .022, .42);
-      gl(0, 0.44, 3.78, 0.3, 0.1, 0.34, 0.25);                      // throttle quadrant lights
-      gl(0, 1.25, 5.12, 0.56, 0.1, 0.64, -0.2);                     // overhead panel, on the roof behind the panes
-      G.glow = mergeG(glow);
     }
     yield;
     // ---- the gear (own group: it retracts) ----
@@ -1118,7 +1114,6 @@
     mesh(G.mouth, M.mouth, lean, false, "b2-mouth");
     mesh(G.parts, M.vc, lean, true, "b2-fittings");
     const crewMesh = mesh(G.crew, M.vc, lean, false, "b2-crew");
-    mesh(G.glow, M.glow, lean, false, "b2-glow");
     const cabin = mesh(G.cabin, M.vc, lean, false, "b2-cabin");
     // the outer panels hang off the outer notch so a kill can tear one away
     const wings = {};

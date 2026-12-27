@@ -707,10 +707,12 @@
     const acc = new Acc(THREE), kit = Kit(THREE, acc);
     cage(kit, true); cabinShell(kit, false); windowNet(kit);
     // dash panel housing + switch panel + column + shifter + mirrors + pedal box cover
-    kit.box(EYE.x, 0.84, 0.36, 0.36, 0.14, 0.05, 0x151618, -0.45, 0, 0);
-    kit.box(-0.08, 0.78, 0.44, 0.34, 0.2, 0.04, 0x1d1f22, -0.35, 0, 0);
+    // (a panel leans its head away from the driver: +x here)
+    kit.box(EYE.x, 0.862, 0.362, 0.36, 0.15, 0.05, 0x151618, 0.45, 0, 0);
+    kit.box(EYE.x, 0.862, 0.336, 0.236, 0.126, 0.006, 0x0a0b0c, 0.45, 0, 0);
+    kit.box(-0.08, 0.80, 0.37, 0.34, 0.2, 0.04, 0x1d1f22, 0.35, 0, 0);
     const sw = [0xd22b2b, 0xe3b21a, 0x2f8f3a, 0xe8e8e8, 0x2f6fd2, 0xd22b2b];
-    for (let k = 0; k < 12; k++) kit.box(-0.2 + (k % 6) * 0.045, 0.83 - Math.floor(k / 6) * 0.06, 0.415, 0.022, 0.022, 0.02, sw[k % 6], -0.35, 0, 0);
+    for (let k = 0; k < 12; k++) kit.box(-0.2 + (k % 6) * 0.045, 0.835 - Math.floor(k / 6) * 0.06, 0.358 - Math.floor(k / 6) * 0.022, 0.022, 0.022, 0.02, sw[k % 6], 0.35, 0, 0);
     kit.tube([EYE.x, 0.79, 0.14], [EYE.x, 0.66, 0.66], 0.022, 0x2a2c30, 8);
     kit.tube([0.03, 0.2, -0.08], [0.02, 0.58, -0.02], 0.012, 0x9a9da3, 6);
     kit.sphere(0.02, 0.6, -0.02, 0.028, 0.03, 0.028, 0x111111, 8);
@@ -958,9 +960,11 @@
   }
 
   // ---- dash display --------------------------------------------------------------------------
+  /* its one screen. G is what the city knows of the same car (city/cardash.js
+     read: tank, water, oil, clock); a car with no city round it shows none of it. */
   function drawDash(ctx, car, redline) {
-    const W = 256, H = 128;
-    ctx.fillStyle = "#040506"; ctx.fillRect(0, 0, W, H);
+    const W = 256, H = 128, G = typeof car.gauges === "function" ? car.gauges() : null;
+    ctx.setTransform(2, 0, 0, 2, 0, 0); ctx.fillStyle = "#040506"; ctx.fillRect(0, 0, W, H);
     const rpm = car.rpm || 0, f = clamp((rpm / redline - 0.55) / 0.43, 0, 1), lit = Math.round(f * 12);
     const flash = rpm > redline * 0.975 && ((Date.now() / 90) | 0) % 2 === 0;
     for (let k = 0; k < 12; k++) {
@@ -971,12 +975,20 @@
     ctx.fillStyle = "#16181b"; ctx.fillRect(10, 28, 236, 10);
     ctx.fillStyle = rpm > redline * 0.9 ? "#ff2a1a" : "#e8e8e8"; ctx.fillRect(10, 28, 236 * clamp(rpm / redline, 0, 1), 10);
     ctx.fillStyle = "#f2f2f2"; ctx.textBaseline = "middle"; ctx.textAlign = "center";
-    ctx.font = "900 64px 'Helvetica Neue', Arial, sans-serif"; ctx.fillText(car.gear === 0 ? "N" : car.gear < 0 ? "R" : String(car.gear | 0), 128, 86);
-    ctx.font = "700 30px 'Helvetica Neue', Arial, sans-serif";
-    ctx.textAlign = "left"; ctx.fillText(String(Math.round(Math.abs(car.speed || 0) * 2.23694)), 12, 86);
-    ctx.textAlign = "right"; ctx.fillText(String(Math.round(rpm / 10) * 10), 246, 86);
-    ctx.font = "600 12px Arial, sans-serif"; ctx.fillStyle = "#8a8f96";
-    ctx.textAlign = "left"; ctx.fillText("MPH", 12, 114); ctx.textAlign = "right"; ctx.fillText("RPM", 246, 114);
+    const y = G ? 64 : 82;
+    ctx.font = "900 " + (G ? 48 : 64) + "px 'Helvetica Neue', Arial, sans-serif"; ctx.fillText(car.gear === 0 ? "N" : car.gear < 0 ? "R" : String(car.gear | 0), 128, y);
+    ctx.font = "700 28px 'Helvetica Neue', Arial, sans-serif";
+    ctx.textAlign = "left"; ctx.fillText(String(Math.round(Math.abs(car.speed || 0) * 2.23694)), 12, y - 4);
+    ctx.textAlign = "right"; ctx.fillText(String(Math.round(rpm / 10) * 10), 246, y - 4);
+    ctx.font = "600 10px Arial, sans-serif"; ctx.fillStyle = "#8a8f96";
+    ctx.textAlign = "left"; ctx.fillText("MPH", 12, y + 16); ctx.textAlign = "right"; ctx.fillText("RPM", 246, y + 16);
+    if (!G) return;
+    const psi = G.run ? Math.round((18 + 52 * clamp(rpm / 5200, 0, 1)) * G.oil) : 0, F = Math.round(G.temp * 1.8 + 32);
+    [["WATER", F + "\u00b0", G.temp > 114], ["OIL", String(psi), G.run && G.oil < 0.3], ["FUEL", Math.round(G.fuel * 100) + "%", G.low], ["TIME", G.clock.split(" ")[0], false]].forEach(function (q, k) {
+      const x = 10 + k * 59.5; ctx.fillStyle = q[2] ? "#5a0d08" : "#111417"; ctx.fillRect(x, 88, 57, 34);
+      ctx.textAlign = "left"; ctx.fillStyle = "#8a8f96"; ctx.font = "600 8px Arial, sans-serif"; ctx.fillText(q[0], x + 4, 95);
+      ctx.fillStyle = q[2] ? "#ff5a48" : "#ffd23a"; ctx.font = "700 17px 'Helvetica Neue', Arial, sans-serif"; ctx.fillText(q[1], x + 4, 111);
+    });
   }
 
   // ---- BUILD ---------------------------------------------------------------------------------
@@ -1081,14 +1093,14 @@
       if (cockpit) return cockpit;
       const grp = new THREE.Group();
       const inner = new THREE.Mesh(cockpitGeo(THREE), S.mats.trim);
-      const col_ = new THREE.Group(); col_.position.set(EYE.x, 0.79, 0.12); col_.rotation.x = -0.36;
+      const col_ = new THREE.Group(); col_.position.set(EYE.x, 0.79, 0.12); col_.rotation.x = 0.25;             // (square to its column)
       const wheel = new THREE.Mesh(steeringGeo(THREE), S.mats.trim); col_.add(wheel);
-      const dc = makeCanvas(256, 128);
+      const dc = makeCanvas(512, 256);
       let dtex = null;
       if (dc) { dtex = new THREE.CanvasTexture(dc.c); dtex.colorSpace = THREE.SRGBColorSpace; }
       const dmat = new THREE.MeshBasicMaterial({ map: dtex, color: dtex ? 0xffffff : 0x0a0b0c, toneMapped: false });
-      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.19, 0.095), dmat);
-      screen.position.set(EYE.x, 0.868, 0.335); screen.rotation.set(-0.45, Math.PI, 0, "YXZ");
+      const screen = new THREE.Mesh(new THREE.PlaneGeometry(0.22, 0.11), dmat);
+      screen.position.set(EYE.x, 0.864, 0.3315); screen.rotation.set(-0.45, Math.PI, 0, "YXZ");
       grp.add(inner, col_, screen);
       near.add(grp);
       cockpit = { grp, inner, wheel, screen, dc, dtex, dmat, t: 1 };

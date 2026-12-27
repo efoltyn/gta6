@@ -1068,7 +1068,8 @@
             if (ue - u >= 1.5) {
               K.span(B, ue - 0.58, ue - 0.06, 0.06, 0.42, y + 0.9, 0.3, 0x2a2d31);
               K.span(B, ue - 0.56, ue - 0.2, 0.42, 0.43, y + 0.93, 0.24, 0x14171c);
-              K.span(B, ue - 0.17, ue - 0.09, 0.42, 0.43, y + 1.12, 0.03, 0x7cf0a0, { glow: true });
+              K.span(B, ue - 0.19, ue - 0.07, 0.42, 0.43, y + 1.11, 0.05, 0x14171c);   // its clock
+              if (B.hang) B.hang(K.x(ue - 0.13, 0.4315), y + 1.135, K.z(ue - 0.13, 0.4315), K.yaw(0, 1), { face: CBZ.clock.digits(0x7cf0a0), w: 0.115 });
             }
             if (ue - u >= 2.1) {
               const cm = ue - 0.95;

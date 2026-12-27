@@ -2062,7 +2062,7 @@
     if (!P || P.dead || !P.driving || !P._vehicle || P._aircraft) { over = 0; return; }
     const car = P._vehicle;
     const feel = car._playerCarFeel;
-    if (feel && feel.class === "marine") { over = 0; return; }
+    if (feel && feel.marine) { over = 0; return; }
     // Already wanted? Then you are not being ticketed for speeding, you are
     // being chased — piling a traffic charge on top of a pursuit is noise.
     if ((g.wanted | 0) >= 1) { over = 0; return; }

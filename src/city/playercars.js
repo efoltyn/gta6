@@ -814,7 +814,7 @@
     if (!geo) {
       // a steering-wheel-sized ring at half a metre is the most looked-at
       // object in a first-person cabin; small rings keep the cheap tessellation
-      geo = r >= 0.12 ? new THREE.TorusGeometry(r, tube, 9, 30) : new THREE.TorusGeometry(r, tube, 5, 14);
+      geo = r >= 0.12 ? new THREE.TorusGeometry(r, tube, tube < 0.005 ? 5 : 10, 44) : new THREE.TorusGeometry(r, tube, 5, 14);
       geo._shared = true;
       rings.set(key, geo);
     }
@@ -847,17 +847,70 @@
          trim satin, carpet dark). The material's emissive lift is multiplied
          by that colour (sharedMat vcol), so value AND hue live in the vertex
          and the whole room is one draw call.
-       • THE LIT GLASS IS ONE MESH on one shared canvas atlas: a hooded
-         cluster (speedo + tach faces, drawn once for the whole fleet) and a
-         centre screen. No needle is painted — a gauge that lies is worse than
-         none (carcluster.js's rule); the needles are live meshes only in the
-         car the player sits in (vehicles.js seatDriver).
+       • THE GLASS IS ONE MESH on one shared picture: a hooded cluster and
+         what is in the middle of the dash (a map screen, a radio), dark as
+         they are with the key out. The car the player sits in gets live
+         instruments over it (city/cardash.js); nothing here says a number.
        • THE WHEEL IS ITS OWN GROUP ("cabin_steer" > "cabin_steer_spin"), so
          the driven car turns it with the steering input and the driver's
          hands (vehicles.js) hold its rim.
      Net draw cost for a dressed car: 3 (room, glass, wheel), down from ~11.
   ============================================================ */
-  const cabinMat = () => sharedMat("interior-v5", 0x0f1114, { emissive: 0x141719, ei: 1.0, vcol: true });
+  const ROOM = { uLift: { value: 1 }, uSky: { value: 1 }, uGrain: { value: null } };
+  /* THE STUFF IT IS MADE OF. Every surface of a room is one material, so what
+     tells hide from plastic from metal is the tone in its corners and these
+     lines: a fine grain (it bends the light as well as dimming it, and there
+     is none on a tone bright enough to be metal), the sky lying on whatever
+     is turned to it at a flat angle, and a lift that goes down with the sun:
+     a parked car at midnight is dark inside. */
+  function shadeRoom(sh) {
+    sh.uniforms.uLift = ROOM.uLift; sh.uniforms.uSky = ROOM.uSky; sh.uniforms.uGrain = ROOM.uGrain;
+    sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoomP; varying vec3 vRoomN;")
+      .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvRoomP = position; vRoomN = normal;");
+    sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\nvarying vec3 vRoomP; varying vec3 vRoomN;\nuniform float uLift; uniform float uSky; uniform sampler2D uGrain;" + (CBZ.isMobileDevice ? "" : "\nuniform mat3 normalMatrix;"))
+      .replace("#include <emissivemap_fragment>", [
+        "#include <emissivemap_fragment>",
+        "float roomL = dot( vColor.rgb, vec3( 0.3, 0.5, 0.2 ) ), roomM = smoothstep( 1.75, 2.3, roomL ), roomS = roomM;",
+        CBZ.isMobileDevice ? "" : [
+          "vec3 roomA = abs( vRoomN ); vec4 roomG;",
+          "if ( roomA.y > roomA.x && roomA.y > roomA.z ) { roomG = texture2D( uGrain, vRoomP.xz * 21.0 ); roomA = vec3( roomG.g - 0.5, 0.0, roomG.b - 0.5 ); }",
+          "else if ( roomA.x > roomA.z ) { roomG = texture2D( uGrain, vRoomP.zy * 21.0 ); roomA = vec3( 0.0, roomG.b - 0.5, roomG.g - 0.5 ); }",
+          "else { roomG = texture2D( uGrain, vRoomP.xy * 21.0 ); roomA = vec3( roomG.g - 0.5, roomG.b - 0.5, 0.0 ); }",
+          "roomM = max( roomM, 0.72 * smoothstep( 1.05, 1.4, roomL ) * step( roomL, 1.75 ) * step( abs( vColor.r - vColor.b ), 0.3 ) );      // (cloth: a headliner, a pillar's lining)",
+          "roomG.r = ( roomG.r - 0.5 ) * ( 1.0 - roomM );",
+          "normal = normalize( normal - normalMatrix * roomA * ( 0.62 - 0.52 * roomM ) );",
+          "diffuseColor.rgb *= 1.0 + 0.6 * roomG.r;",
+          "totalEmissiveRadiance *= 1.0 + 0.6 * roomG.r;",
+        ].join("\n"),
+        "totalEmissiveRadiance *= vColor.rgb * uLift;",
+        "vec3 roomV = normalize( vViewPosition ), roomR = inverseTransformDirection( reflect( - roomV, normal ), viewMatrix );",
+        "float roomF = 1.0 - saturate( dot( roomV, normal ) ); roomF = roomF * roomF * roomF;",
+        "totalEmissiveRadiance += vec3( 0.80, 0.90, 1.0 ) * uSky * smoothstep( 0.0, 0.75, roomR.y ) * ( 0.012 + 0.12 * roomF + roomS * 0.10 );",
+      ].join("\n"));
+  }
+  // the grain: height, and how it slopes, on a tile that meets itself
+  function grainTex() {
+    const N = 128, H = new Float32Array(N * N), P = []; let sd = 7; const rnd = () => ((sd = (sd * 16807) % 2147483647) / 2147483647);
+    for (let i = 0; i < 520; i++) P.push([rnd() * N, rnd() * N]);
+    const cell = new Map(), C = 8; P.forEach((q) => { const k = ((q[0] / C) | 0) + ((q[1] / C) | 0) * 100; (cell.get(k) || cell.set(k, []).get(k)).push(q); });
+    const wrap = (d) => (d > N / 2 ? d - N : d < -N / 2 ? d + N : d), M = N / C;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {          // pebbles: how near the second nearest is to the nearest
+      let a = 1e9, b = 1e9; const cx = (x / C) | 0, cy = (y / C) | 0;
+      for (let j = -1; j < 2; j++) for (let i = -1; i < 2; i++) for (const q of cell.get(((cx + i + M) % M) + ((cy + j + M) % M) * 100) || []) { const dx = wrap(q[0] - x), dy = wrap(q[1] - y), d = Math.sqrt(dx * dx + dy * dy); if (d < a) { b = a; a = d; } else if (d < b) b = d; }
+      H[y * N + x] = Math.min(1, (b - a) / 2.6);
+    }
+    const D = new Uint8Array(N * N * 4), at = (x, y) => H[((y + N) % N) * N + (x + N) % N], u8 = (v) => Math.max(0, Math.min(255, Math.round(v * 255)));
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) { const o = (y * N + x) * 4; D[o] = u8(0.18 + 0.5 * at(x, y) + 0.05 * rnd()); D[o + 1] = u8(0.5 + 0.30 * (at(x + 1, y) - at(x - 1, y))); D[o + 2] = u8(0.5 + 0.30 * (at(x, y + 1) - at(x, y - 1))); D[o + 3] = 255; }
+    const t = new THREE.DataTexture(D, N, N); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t;
+  }
+  function cabinMat() {
+    if (mats.has("interior")) return mats.get("interior");
+    const m = sharedMat("interior", 0x0f1114, { emissive: 0x141719, vcol: true });
+    if (!CBZ.isMobileDevice) ROOM.uGrain.value = grainTex();
+    m.onBeforeCompile = shadeRoom; m.customProgramCacheKey = () => "cabin-room";
+    return m;
+  }
+  if (CBZ.onAlways) CBZ.onAlways(41, function () { const n = Math.max(0, Math.min(1, CBZ.nightAmount || 0)); ROOM.uLift.value = 1 - 0.80 * n; ROOM.uSky.value = 1 - 0.93 * n; });
   // the body builders still read these two (roof tumble, pillar trims)
   if (CFG.CAR_CABIN_V3 == null) CFG.CAR_CABIN_V3 = true;
   const cabinV3 = () => CFG.CAR_CABIN_V3 !== false;
@@ -866,14 +919,13 @@
   let _cabinStyle = null;
 
   /* TONES — multipliers on the one dark material (base 0x0f1114, lift
-     0x141719). sRGB + ACES: a vertex colour of ~2 is the old pale headliner,
-     ~1.3 the old seat, 1 the old structure. Nothing here may push a big
-     surface past ~2.2 or the sun through the windscreen bleaches it. */
+     0x141719), kept as they are written: 0.3 is a black dash, 1 a mid grey, 2
+     a pale headliner, and from there up it is metal (shadeRoom). */
   const TONE = {
-    struct: [1, 1, 1], carpet: [0.74, 0.72, 0.7], head: [1.95, 1.9, 1.82],
-    trim: [2.15, 2.15, 2.22], chrome: [2.9, 2.9, 3.0], leather: [0.9, 0.88, 0.86],
-    belt: [0.84, 0.85, 0.9], mirror: [0.5, 0.58, 0.68], pedal: [1.6, 1.6, 1.62],
-    grille: [0.55, 0.55, 0.56], lamp: [2.4, 2.3, 2.1],
+    struct: [0.42, 0.42, 0.44], dash: [0.30, 0.30, 0.32], door: [0.40, 0.40, 0.42], carpet: [0.30, 0.29, 0.29], head: [1.62, 1.58, 1.50],
+    trim: [2.10, 2.10, 2.18], chrome: [3.1, 3.1, 3.25], leather: [0.27, 0.265, 0.265],
+    belt: [0.30, 0.30, 0.32], mirror: [0.5, 0.58, 0.68], pedal: [1.5, 1.5, 1.55],
+    grille: [0.11, 0.11, 0.12], lamp: [2.4, 2.3, 2.1],
   };
   /* A CAR WITH A FILE OF ITS OWN BRINGS ITS OWN ROOM (CBZ.carHero[style].cabin):
        tone   what differs from TONE (a black dash, a cream headliner); also
@@ -887,18 +939,24 @@
        gate   it has a lever and a gate of its own, and nowhere to put a cup
        low    seats without heads, so high in the back (m) */
   const TONES = TONE, roomOf = (style) => { const H = CBZ.carHero && CBZ.carHero[style]; return (H && H.cabin) || null; };
-  // upholstery per seat model: the body, and the centre insert panels
+  // what each kind of car is upholstered in: the seat, its centre panels, its thread, and what of TONE it has its own way
   const THEMES = {
-    coupe2: { seat: [1.02, 1.0, 0.99], insert: [1.75, 0.5, 0.42] },     // black hide, red inserts
-    coupe4: { seat: [1.62, 1.14, 0.78], insert: [1.42, 0.98, 0.66] },   // tan leather
-    sedan5: { seat: [1.24, 1.25, 1.28], insert: [1.04, 1.05, 1.09] },   // grey cloth
-    suv6:   { seat: [1.5, 1.1, 0.8], insert: [1.3, 0.94, 0.68] },       // saddle brown
-    suv7:   { seat: [1.3, 1.3, 1.32], insert: [1.12, 1.12, 1.16] },
-    pickup6: { seat: [1.06, 1.12, 1.22], insert: [0.94, 0.99, 1.08] },  // work vinyl
-    van3:   { seat: [1.06, 1.12, 1.22], insert: [0.94, 0.99, 1.08] },
-    van6:   { seat: [1.06, 1.12, 1.22], insert: [0.94, 0.99, 1.08] },
-    cab2:   { seat: [1.1, 1.1, 1.12], insert: [0.98, 0.98, 1.0] },
+    coupe2: { seat: [0.36, 0.355, 0.36], insert: [1.32, 0.24, 0.19], stitch: [1.7, 0.28, 0.22], tone: { head: [0.52, 0.52, 0.54] } },                                            // black hide, red panels
+    coupe4: { seat: [1.62, 0.94, 0.50], insert: [1.40, 0.79, 0.41], stitch: [1.9, 1.7, 1.35], tone: { door: [0.92, 0.54, 0.30], head: [1.30, 1.22, 1.08] } },                      // tan hide
+    sedan5: { seat: [0.80, 0.82, 0.87], insert: [0.60, 0.62, 0.68], tone: {} },                                                                                                   // grey cloth
+    suv6: { seat: [1.18, 0.68, 0.38], insert: [1.02, 0.57, 0.31], stitch: [1.8, 1.55, 1.15], wood: [0.42, 0.22, 0.115], tone: { door: [0.70, 0.42, 0.25], carpet: [0.36, 0.31, 0.27] } },   // saddle brown and walnut
+    suv7: { seat: [0.52, 0.52, 0.55], insert: [0.64, 0.64, 0.68], stitch: [1.2, 1.2, 1.25], tone: {} },
+    pickup6: { seat: [0.58, 0.64, 0.75], insert: [0.47, 0.53, 0.64], tone: { struct: [0.46, 0.47, 0.50], carpet: [0.24, 0.24, 0.25] } },                                          // work vinyl on rubber
+    van3: { seat: [0.58, 0.64, 0.75], insert: [0.47, 0.53, 0.64], tone: { struct: [0.46, 0.47, 0.50], carpet: [0.24, 0.24, 0.25] } },
+    cab2: { seat: [0.62, 0.62, 0.65], insert: [0.48, 0.48, 0.52], tone: { struct: [0.46, 0.46, 0.48], carpet: [0.24, 0.24, 0.25] } },
   };
+  THEMES.van6 = THEMES.van3;
+  function themeOf(style, kind) {
+    const own = roomOf(style), T = THEMES[kind || (CBZ.carSeats && CBZ.carSeats.KIND_BY_STYLE[style])] || THEMES.sedan5;
+    const o = Object.assign({}, own ? { seat: T.seat, insert: T.insert } : T, own || {}); o.own = !!own; o.tone = Object.assign({}, TONES, own ? own.tone : T.tone);
+    if (own && own.tone && !own.tone.door) o.tone.door = o.tone.struct; if (own && own.tone && !own.tone.dash) o.tone.dash = o.tone.struct;
+    if (!o.stitch) o.stitch = o.seam || null; return o;
+  }
 
   /* A ROUNDED BOX. BoxGeometry with two segments a side, every vertex pulled
      onto a radius-r round of its inner box, normals from the same solve —
@@ -1183,7 +1241,7 @@
     }
     const pos = new Float32Array(n * 3);
     const nrm = new Int8Array(n * 3);
-    const col = new Uint8Array(n * 3);
+    const col = new Uint16Array(n * 3), half = THREE.DataUtils.toHalfFloat;      // (half floats: a tone above 1 is the point of a tone. In bytes every pale hide, wood and metal came out the one grey)
     const idx = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
     let vo = 0, io = 0;
     for (let i = 0; i < A.list.length; i++) {
@@ -1195,8 +1253,7 @@
       for (let k = 0; k < pc * 3; k++) {
         const qn = Math.round(ns[k] * 127);
         nrm[o3 + k] = qn < -127 ? -127 : qn > 127 ? 127 : qn;
-        const qc = Math.round(cs[k] * 255);
-        col[o3 + k] = qc < 0 ? 0 : qc > 255 ? 255 : qc;
+        col[o3 + k] = half(cs[k]);
       }
       if (g.index) {
         const ia = g.index.array;
@@ -1214,7 +1271,7 @@
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+    geo.setAttribute("color", new THREE.Float16BufferAttribute(col, 3));
     geo.setIndex(new THREE.BufferAttribute(idx, 1));
     geo.computeBoundingSphere();
     if (shared !== false) geo._shared = true;
@@ -1224,94 +1281,21 @@
     return geo;
   }
 
-  /* ---- THE GLASS ATLAS: one canvas for the whole fleet ------------------
-     512 x 512. Rows 0..163: the instrument cluster (speedometer left, tach
-     right, faces only). Rows 176..486: the centre screen (a map with a
-     route). No brand, no clock, no number the game does not know. */
-  const ATLAS = { W: 512, H: 512, cl: [0, 0, 512, 163], sc: [0, 176, 512, 310],
-    dials: [{ cx: 128, cy: 84, r: 70, kind: "speed", max: 160 }, { cx: 384, cy: 84, r: 70, kind: "tach", max: 8 }],
-    a0: Math.PI * 1.25, a1: -Math.PI * 0.25 };
+  /* ---- THE FLEET'S GLASS: one picture of dark dials and black screens, as a
+     dash is with its key out (city/cardash.js off). The car the player sits in,
+     and a running one beside him, get live glass over it from the same file. */
   let _atlasMat = null;
-  function drawAtlas(ctx) {
-    const W = ATLAS.W;
-    ctx.fillStyle = "#020304"; ctx.fillRect(0, 0, W, ATLAS.H);
-    // cluster backing: a soft pool of light behind each dial
-    ATLAS.dials.forEach(function (d) {
-      const gr = ctx.createRadialGradient(d.cx, d.cy, 4, d.cx, d.cy, d.r + 10);
-      gr.addColorStop(0, "#0b1a24"); gr.addColorStop(1, "#020304");
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r + 10, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#5c6a74"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, Math.PI * 2); ctx.stroke();
-      const steps = d.kind === "speed" ? 16 : 16, major = d.kind === "speed" ? 2 : 2;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps, a = ATLAS.a0 + (ATLAS.a1 - ATLAS.a0) * t;
-        const big = i % major === 0;
-        const red = d.kind === "tach" && t * d.max >= 6.5;
-        ctx.strokeStyle = red ? "#ff4a3a" : big ? "#e8eef2" : "#9aa6ae";
-        ctx.lineWidth = big ? 3 : 1.5;
-        const r0 = d.r - (big ? 14 : 8), r1 = d.r - 3;
-        ctx.beginPath();
-        ctx.moveTo(d.cx + Math.cos(a) * r0, d.cy - Math.sin(a) * r0);
-        ctx.lineTo(d.cx + Math.cos(a) * r1, d.cy - Math.sin(a) * r1);
-        ctx.stroke();
-        if (big) {
-          const v = d.kind === "speed" ? Math.round(t * d.max) : Math.round(t * d.max);
-          ctx.fillStyle = red ? "#ff6a5a" : "#cfd8de";
-          ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          const rt = d.r - 26;
-          ctx.fillText(String(v), d.cx + Math.cos(a) * rt, d.cy - Math.sin(a) * rt);
-        }
-      }
-      if (d.kind === "tach") {
-        ctx.strokeStyle = "#ff3a2a"; ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(d.cx, d.cy, d.r - 2, -(ATLAS.a0 + (ATLAS.a1 - ATLAS.a0) * (6.5 / 8)), -ATLAS.a1);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#3cd8f8"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(d.kind === "speed" ? "MPH" : "RPM x1000", d.cx, d.cy + d.r * 0.52);
-      ctx.fillStyle = "#11181d"; ctx.beginPath(); ctx.arc(d.cx, d.cy, 9, 0, Math.PI * 2); ctx.fill();
-    });
-    // the strip between the dials: gear letters, a fuel bar outline
-    ctx.fillStyle = "#cfd8de"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("D", 256, 70);
-    ctx.fillStyle = "#6c7880"; ctx.font = "bold 11px sans-serif";
-    ctx.fillText("P R N", 256, 96);
-    ctx.strokeStyle = "#5c6a74"; ctx.lineWidth = 1.5; ctx.strokeRect(222, 124, 68, 9);
-    ctx.fillStyle = "#3cd8f8"; ctx.fillRect(224, 126, 44, 5);
-    // ---- the centre screen: a street map with a route ------------------
-    const S = ATLAS.sc, x0 = S[0], y0 = S[1], w = S[2], h = S[3];
-    ctx.fillStyle = "#0a1015"; ctx.fillRect(x0, y0, w, h);
-    ctx.strokeStyle = "#1f2a33"; ctx.lineWidth = 6;
-    for (let i = 0; i < 7; i++) {
-      ctx.beginPath(); ctx.moveTo(x0 + i * 82 + 20, y0); ctx.lineTo(x0 + i * 82 - 30, y0 + h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x0, y0 + i * 52 + 14); ctx.lineTo(x0 + w, y0 + i * 52 + 34); ctx.stroke();
-    }
-    ctx.fillStyle = "#12301f"; ctx.fillRect(x0 + 300, y0 + 40, 120, 70);        // a park block
-    ctx.fillStyle = "#0e2230"; ctx.fillRect(x0 + 40, y0 + 200, 150, 60);         // water
-    ctx.strokeStyle = "#3cd8f8"; ctx.lineWidth = 7; ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(x0 + 250, y0 + h - 40); ctx.lineTo(x0 + 262, y0 + 190); ctx.lineTo(x0 + 350, y0 + 176);
-    ctx.lineTo(x0 + 372, y0 + 70); ctx.stroke();
-    ctx.fillStyle = "#ffaa24";
-    ctx.beginPath(); ctx.moveTo(x0 + 250, y0 + h - 62); ctx.lineTo(x0 + 238, y0 + h - 30); ctx.lineTo(x0 + 262, y0 + h - 30); ctx.fill();
-    // bottom bar: fan + seat-heat marks (icons, no values)
-    ctx.fillStyle = "#050809"; ctx.fillRect(x0, y0 + h - 22, w, 22);
-    ctx.fillStyle = "#9aa6ae";
-    for (let i = 0; i < 4; i++) ctx.fillRect(x0 + 200 + i * 10, y0 + h - 8 - i * 3, 6, 4 + i * 3);
-    ctx.fillRect(x0 + 30, y0 + h - 14, 22, 5); ctx.fillRect(x0 + w - 52, y0 + h - 14, 22, 5);
-  }
   function screenMat() {
     if (_atlasMat) return _atlasMat;
     let tex = null;
     try {
       if (typeof document !== "undefined" && document.createElement) {
         const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-        const dw = phone ? 256 : ATLAS.W, dh = phone ? 256 : ATLAS.H;
+        const D = CBZ.carDash, W = D.OFF.W, H = D.OFF.H, dw = phone ? 256 : W, dh = phone ? 256 : H;
         const paint = function (ctx) {
           ctx.save();
-          if (phone) ctx.scale(dw / ATLAS.W, dh / ATLAS.H);
-          drawAtlas(ctx);
+          if (phone) ctx.scale(dw / W, dh / H);
+          D.off(ctx);
           ctx.restore();
         };
         if (CBZ.lazyCanvasTexture) {
@@ -1338,8 +1322,8 @@
     const g = new THREE.PlaneGeometry(w, h);
     g.rotateY(Math.PI);                       // face the seats: u runs to the driver's right
     const uv = g.attributes.uv;
-    const u0 = rect[0] / ATLAS.W, u1 = (rect[0] + rect[2]) / ATLAS.W;
-    const v1 = 1 - rect[1] / ATLAS.H, v0 = 1 - (rect[1] + rect[3]) / ATLAS.H;
+    const A = CBZ.carDash.OFF, u0 = rect[0] / A.W, u1 = (rect[0] + rect[2]) / A.W;
+    const v1 = 1 - rect[1] / A.H, v0 = 1 - (rect[1] + rect[3]) / A.H;
     for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) < 0.5 ? u0 : u1, uv.getY(i) < 0.5 ? v0 : v1);
     g.applyMatrix4(m);
     return g;
@@ -1416,6 +1400,20 @@
     if (o.doorSpans && o.doorSpans.length) out.doorSpans = o.doorSpans.map(function (s) { return [s[0], s[1]]; });
     return out;
   }
+  /* what stands in the middle of the dash: a map screen (bigger, and standing
+     free of the pad, in an electric one), a radio, or where a car's own file
+     says its radio's window is (cabin.radio { dy, dz, w }, under and out of the
+     dash's top edge). The live glass and the dark one are put on the same place. */
+  function midOf(dash, own, cabW, top, fz, wheelX) {
+    const R = own && own.radio, sg = Math.sign(wheelX || 1);
+    if (R && R.w) { dash.mid = "din"; dash.midAt = { x: 0, y: top + R.dy, z: fz + R.dz, w: R.w, h: R.w * 84 / 320 }; return; }
+    if (dash.mid === "din") dash.midAt = { x: 0, y: top - 0.121, z: fz - 0.0345, w: 0.106, h: 0.106 * 84 / 320 };
+    else if (dash.mid === "nav") {
+      const ev = dash.look === "ev", w = ev ? Math.min(0.35, cabW * 0.225) : Math.min(0.28, cabW * 0.16), h = w * 0.6;
+      const f = { x: 0, y: ev ? top + 0.045 - h * 0.5 : top - 0.075 - h * 0.1, z: fz - (ev ? 0.062 : 0.044), rx: 0.10, ry: -0.15 * sg, w: w, h: h };
+      _cp.set(0, 0, -0.0085).applyEuler(_ce.set(f.rx, f.ry, 0, "XYZ")); f.fx = f.x; f.fy = f.y; f.fz = f.z; f.x += _cp.x; f.y += _cp.y; f.z += _cp.z; dash.midAt = f;
+    }
+  }
   function dressCabin(root, o, opts) {
     const SEATS = CBZ.carSeats;
     if (!SEATS) return null;
@@ -1436,15 +1434,8 @@
     const RAKE = 0.42;
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
-    const dialsOut = ATLAS.dials.map(function (d) {
-      // atlas u runs to the driver's RIGHT (-X): the left dial sits at +X
-      return {
-        kind: d.kind, max: d.max, a0: ATLAS.a0, a1: ATLAS.a1,
-        x: wheelX + clW * 0.5 - (d.cx / ATLAS.W) * clW,
-        y: clY + clH * 0.5 - (d.cy / ATLAS.cl[3]) * clH,
-        z: clZ - 0.016, r: (d.r / ATLAS.W) * clW,
-      };
-    });
+    const own = roomOf(styleKey), dash = CBZ.carDash.layout(styleKey, { x: wheelX, y: clY, z: clZ - 0.012, w: clW, radio: !!(own && own.radio) });
+    midOf(dash, own, cabW, dashTopY, fz, wheelX);
     const rear = seats.find((s) => s.row === 1);
     const info = {
       // legacy four (occupancy has read these for ages)
@@ -1455,7 +1446,7 @@
       cushionY: cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
       wheel: { x: wheelX, y: wheelY, z: wheelZ, r: wheelR, rake: RAKE },
       steerName: "cabin_steer",
-      cluster: { dials: dialsOut },
+      cluster: { dials: dash.dials }, dash: dash,
       dashFaceZ: fz, dashTopY: dashTopY,
       eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
       doorX: halfW, windowTopY: roofY - 0.05,
@@ -1486,7 +1477,7 @@
   function buildCabinMeshes(root, o, Lay, D, sharedGeo) { const it = cabinSteps(root, o, Lay, D, sharedGeo); while (!it.next().done) {} }
   // (the same a piece at a time: ahead, for the car he walks up to, cabinSoon below. It was 20 to 60 ms in the frame he got in, on a Mac)
   function* cabinSteps(root, o, Lay, D, sharedGeo) {
-    const own = roomOf(root.userData._cabinSpec && root.userData._cabinSpec.style), theme = Object.assign({}, THEMES[Lay.kind] || THEMES.sedan5, own || {}), TONE = own && own.tone ? Object.assign({}, TONES, own.tone) : TONES;
+    const styleIs = root.userData._cabinSpec && root.userData._cabinSpec.style, own = roomOf(styleIs), theme = themeOf(styleIs, Lay.kind), TONE = theme.tone;
     const A = cabinAcc();
     const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
     const beltY = D.beltY, roofY = D.roofY, gh = D.gh, zTR = D.zTR, zTF = D.zTF;
@@ -1524,7 +1515,7 @@
       }
       segs.forEach(function (sg) {
         const len = sg[1] - sg[0], zc = (sg[0] + sg[1]) * 0.5, xw = s * (halfW - 0.08);
-        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.door || TONE.struct);             // card
+        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.door);             // card
         if (len < 0.35) return;
         A.rbox(0.06, 0.06, len * 0.9, 0.02, xw - s * 0.05, beltY - 0.06, zc, TONE.trim);  // belt ledge
         A.rbox(0.06, 0.07, Math.min(0.42, len * 0.5), 0.025, xw - s * 0.06, beltY - 0.22, zc, TONE.leather);  // armrest
@@ -1643,7 +1634,7 @@
     // ---- DASH: a deep slab to the glass, a sloped padded top, a rolled
     //      leading edge, a knee wall, and a HOOD over the cluster ----------
     const dW = cabW - 0.12;
-    const DASH = TONE.dash || TONE.struct;
+    const DASH = TONE.dash;
     A.box(dW, 0.15, dashD, 0, dashTopY - 0.075, dashZ, DASH);
     A.rbox(dW, 0.04, dashD * 0.96, 0.015, 0, dashTopY - 0.008, dashZ + 0.01, DASH, 0.1);     // top pad, falling to the glass
     A.put(new THREE.CylinderGeometry(0.05, 0.05, dW - 0.02, 10), DASH, mtx(0, dashTopY - 0.035, fz + 0.03, 0, 0, Math.PI / 2));   // the roll
@@ -1651,15 +1642,16 @@
     A.rbox(dW, kneeH, 0.12, 0.03, 0, (dashTopY - 0.15 + floorY + 0.28) * 0.5, fz + 0.12, TONE.struct);
     A.box(dW, 0.022, 0.02, 0, dashTopY - 0.085, fz - 0.004, TONE.trim);                         // satin accent strip
     if (theme.wood) { A.rbox(dW, 0.062, 0.022, 0.008, 0, dashTopY - 0.128, fz - 0.010, theme.wood); A.box(dW, 0.004, 0.006, 0, dashTopY - 0.163, fz - 0.018, TONE.chrome); }
-    if (theme.seam) A.box(dW - 0.04, 0.0035, 0.004, 0, dashTopY - 0.062, fz - 0.018, theme.seam);       // the hide is sewn along the roll
+    if (theme.stitch) A.box(dW - 0.04, 0.0035, 0.004, 0, dashTopY - 0.062, fz - 0.018, theme.stitch);       // the hide is sewn along the roll
     // the cluster: a bezel, the atlas face, and a hood that shades it
     const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
     const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
     A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
-    const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
-    hood.rotateX(Math.PI / 2);
-    hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
-    A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
+    // the brow over it: a shell with a lip, its ends let into the bezel (it used to be a bare half pipe standing 11 cm proud, and its corners were two spikes from a high seat)
+    const brow = [], hx = (clW + 0.04) * 0.5, hy = clH * 0.72, z0 = clZ + 0.03, z1 = clZ - 0.05; for (let i = 0; i <= 16; i++) { const a = Math.PI * (i / 16 * 1.10 - 0.05); brow.push([Math.cos(a) * hx, Math.max(-0.012, Math.sin(a)) * hy + 0.004]); }
+    const bp = [], bi = []; brow.forEach(function (q, i) { const k = 1 - 0.5 * Math.pow(Math.abs(i / 8 - 1), 3); for (const e of [[1, z0], [1.02, z0 + (z1 - z0) * k], [0.955, z0 + (z1 - z0) * k + 0.004], [0.94, z0]]) bp.push(q[0] * e[0], q[1] * e[0], e[1]); if (i) for (let j = 0; j < 3; j++) { const a = (i - 1) * 4 + j, b = i * 4 + j; bi.push(a, b, a + 1, b, b + 1, a + 1); } });
+    let hood = new THREE.BufferGeometry(); hood.setAttribute("position", new THREE.Float32BufferAttribute(bp, 3)); hood.setIndex(bi); hood = hood.toNonIndexed(); hood.computeVertexNormals(); hood.setAttribute("uv", new THREE.Float32BufferAttribute(new Float32Array(hood.attributes.position.count * 2), 2));
+    A.put(hood, DASH, mtx(wheelX, clY, 0));
     // outer round vents at the dash corners, two slot vents over the screen
     [1, -1].forEach(function (s) {
       const vx = s * cabW * 0.40, m = mtx(vx, dashTopY - 0.055, fz - 0.004, 0, Math.PI, 0);
@@ -1677,11 +1669,19 @@
     A.box(0.06, 0.018, 0.022, gx - Math.sign(gx) * 0.12, dashTopY - 0.105, fz - 0.012, TONE.trim);
     yield;
     // ---- CENTRE STACK: screen housing, climate row, down to the console --
-    const scW = Math.min(0.28, cabW * 0.16), scH = scW * 0.6;
-    const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - (own ? 0.044 : 0.018);
-    // housing and glass share ONE frame, so the tilted glass can never dip into its bezel
-    const scF = mtx(0, scY, scZ, -0.12, -0.15 * Math.sign(wheelX || 1), 0);
-    if (!theme.radio) A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
+    const dash = root.userData.cabinInfo.dash, mid = dash.midAt;
+    if (dash.mid === "nav") {
+      // housing and glass share ONE frame, so the tilted glass can never dip into its bezel
+      const scF = mtx(mid.fx, mid.fy, mid.fz, mid.rx, mid.ry, 0);
+      A.put(rboxGeo(mid.w + 0.022, mid.h + 0.022, dash.look === "ev" ? 0.016 : 0.035, 0.007), TONE.grille, scF.clone().multiply(mtx(0, 0, dash.look === "ev" ? 0.0025 : 0.012)));
+      if (dash.look === "ev") A.put(rboxGeo(0.10, 0.07, 0.07, 0.02), TONE.struct, scF.clone().multiply(mtx(0, -mid.h * 0.18, 0.045)));       // (the foot it stands on)
+    } else if (dash.mid === "din" && !theme.radio) {
+      // a radio with two knobs and six buttons under its window
+      const y = mid.y - 0.006, z = mid.z;
+      A.rbox(0.205, 0.066, 0.05, 0.006, 0, y, z + 0.0275, TONE.trim); A.rbox(0.192, 0.056, 0.05, 0.004, 0, y, z + 0.0262, TONE.grille);
+      [1, -1].forEach(function (s) { A.put(new THREE.CylinderGeometry(0.0125, 0.014, 0.022, 14).rotateX(Math.PI / 2), TONE.struct, mtx(s * 0.076, y + 0.002, z - 0.007)); A.put(new THREE.CylinderGeometry(0.0118, 0.0118, 0.003, 14).rotateX(Math.PI / 2), TONE.chrome, mtx(s * 0.076, y + 0.002, z - 0.0185)); });
+      for (let i = 0; i < 6; i++) A.rbox(0.0145, 0.0075, 0.008, 0.002, (i - 2.5) * 0.0175, y - 0.0195, z - 0.0005, TONE.trim);
+    }
     const stackTop = dashTopY - 0.15, stackBot = benchFront ? floorY + 0.18 : cushionY + 0.02;
     if (stackTop - stackBot > 0.08) {
       A.rbox(0.30, stackTop - stackBot, 0.14, 0.03, 0, (stackTop + stackBot) * 0.5, fz + 0.03, TONE.struct);
@@ -1758,9 +1758,10 @@
 
     yield;
     // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
+    const DS = CBZ.carDash, fa = dash.face;
     const glassGeo = quadsGeo([
-      atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
-      theme.radio ? null : atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),    // (an old car has a radio there, not a picture)
+      atlasQuad(fa.w, fa.h, DS.offRect(dash.look), mtx(fa.x, fa.y, fa.z)),
+      mid ? atlasQuad(mid.w, mid.h, DS.offRect(dash.look, dash.mid), mtx(mid.x, mid.y, mid.z, mid.rx, mid.ry, 0)) : null,
     ].filter(Boolean));
     if (sharedGeo) glassGeo._shared = true;
     glassGeo._cbzFar = CABIN_FAR;
@@ -1772,19 +1773,32 @@
     root.add(glassM);
 
     yield;
-    // ---- THE WHEEL: a live group so it can turn ----------------------------
+    root.add(yield* wheelSteps(theme, wheelX, wheelY, wheelZ, wheelR, RAKE, sharedGeo));
+  }
+  function* wheelSteps(theme, wheelX, wheelY, wheelZ, wheelR, RAKE, sharedGeo) {
+    // THE WHEEL: a live group so it can turn
     const W = cabinAcc();
-    W.ring(wheelR, theme.rim ? 0.017 : 0.024, null, theme.rim || TONE.leather);                                                // the rim
-    if (theme.seam) W.ring(wheelR - 0.0225, 0.0022, null, theme.seam);                         // and its thread, on the inside, where a hand feels it
-    if (theme.badge) { W.put(new THREE.CylinderGeometry(0.021, 0.021, 0.006, theme.badge.sides || 6), theme.badge.tone, mtx(0, 0.004, -0.037, Math.PI / 2, 0, 0)); W.ring(0.024, 0.0022, mtx(0, 0.004, -0.037, 0, 0, 0), TONE.chrome); }
-    W.rbox(0.12, 0.10, 0.06, 0.03, 0, 0, 0.012, TONE.struct);                                 // hub
-    W.rbox(0.09, 0.07, 0.02, 0.012, 0, 0, -0.025, TONE.leather);                              // horn pad
-    if (theme.spokes) for (let i = 0; i < 3; i++) { const a = i * 2.0944 - Math.PI / 2, m = (r, w, z, t) => mtx(Math.cos(a) * r, Math.sin(a) * r, z, 0, 0, a); W.put(boxGeo(wheelR * 0.86, 0.036, 0.004), theme.spokes, m(wheelR * 0.54, 0, 0.004)); for (let k = 0; k < 3; k++) W.put(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0062, 8).rotateX(Math.PI / 2), TONE.grille, m(wheelR * (0.40 + k * 0.17), 0, 0.004)); }      // (drilled alloy, three of them)
-    else [1, -1].forEach(function (s) {
-      W.rbox(wheelR * 0.86, 0.034, 0.022, 0.01, s * wheelR * 0.5, -0.01, 0.004, TONE.struct); // 3 and 9 o'clock spokes
-      W.rbox(0.03, 0.03, 0.012, 0.008, s * wheelR * 0.42, -0.005, -0.012, TONE.trim);        // spoke buttons
-    });
-    if (!theme.spokes) W.rbox(0.035, wheelR * 0.8, 0.02, 0.01, 0, -wheelR * 0.52, 0.006, TONE.struct);          // 6 o'clock spoke
+    W.ring(wheelR, theme.rim ? 0.017 : 0.0175, null, theme.rim || TONE.leather);                                                // the rim
+    if (!theme.rim) [0, Math.PI].forEach(function (a) { W.put(new THREE.TorusGeometry(wheelR, 0.0195, 10, 12, 0.86).rotateZ(a - 0.43 + (a ? -0.10 : 0.10)), TONE.leather); });      // fuller under the palms
+    if (theme.stitch) W.ring(wheelR - (theme.rim ? 0.0175 : 0.0192), 0.0016, null, theme.stitch);                         // and its thread, on the inside, where a hand feels it
+    const badge = theme.badge || { sides: 24, tone: TONE.trim }, face = theme.spokes ? -0.037 : -0.0405;
+    W.put(new THREE.CylinderGeometry(theme.badge ? 0.021 : 0.0125, theme.badge ? 0.021 : 0.0125, 0.005, badge.sides || 6), badge.tone, mtx(0, 0.004, face, Math.PI / 2, 0, 0)); W.ring(theme.badge ? 0.024 : 0.0165, 0.0018, mtx(0, 0.004, face + 0.001, 0, 0, 0), TONE.chrome);
+    if (theme.spokes) {
+      W.rbox(0.12, 0.10, 0.06, 0.03, 0, 0, 0.012, TONE.struct); W.rbox(0.09, 0.07, 0.02, 0.012, 0, 0, -0.025, TONE.leather);
+      for (let i = 0; i < 3; i++) { const a = i * 2.0944 - Math.PI / 2, m = (r, w, z, t) => mtx(Math.cos(a) * r, Math.sin(a) * r, z, 0, 0, a); W.put(boxGeo(wheelR * 0.86, 0.036, 0.004), theme.spokes, m(wheelR * 0.54, 0, 0.004)); for (let k = 0; k < 3; k++) W.put(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0062, 8).rotateX(Math.PI / 2), TONE.grille, m(wheelR * (0.40 + k * 0.17), 0, 0.004)); }
+    } else {
+      // the airbag under a soft cushion, with its seam round it; three arms, the level two with their switches
+      W.rbox(0.142, 0.112, 0.05, 0.024, 0, -0.004, 0.016, TONE.struct);
+      W.put(new THREE.SphereGeometry(1, 20, 7, 0, Math.PI * 2, 0, Math.PI / 2).rotateX(-Math.PI / 2).scale(0.068, 0.053, 0.030), TONE.leather, mtx(0, -0.001, -0.0095));
+      W.put(new THREE.TorusGeometry(0.0685, 0.0022, 6, 28).scale(1, 0.782, 1), TONE.grille, mtx(0, -0.001, -0.0092));
+      [1, -1].forEach(function (s) {
+        const x0 = 0.058, x1 = wheelR - 0.012, xm = s * (x0 + x1) / 2, w = x1 - x0;
+        W.rbox(w, 0.046, 0.018, 0.008, xm, -0.006, 0.004, TONE.struct); W.rbox(w * 0.86, 0.005, 0.006, 0.002, xm, -0.0325, -0.001, TONE.trim);
+        W.rbox(0.040, 0.031, 0.008, 0.0035, s * (x0 + 0.032), -0.005, -0.0065, TONE.grille);
+        for (let i = 0; i < 4; i++) W.rbox(0.0125, 0.0085, 0.004, 0.0018, s * (x0 + 0.032) + ((i & 1) - 0.5) * 0.0165, -0.005 + ((i >> 1) - 0.5) * 0.0125, -0.0113, TONE.pedal);
+      });
+      const yl = wheelR - 0.055; [1, -1].forEach(function (s) { W.rbox(0.0125, yl, 0.013, 0.005, s * 0.0165, -0.045 - yl / 2, 0.006, TONE.trim, 0, 0, s * 0.10); }); W.rbox(0.028, yl * 0.9, 0.010, 0.004, 0, -0.045 - yl / 2, 0.010, TONE.struct);
+    }
     const wheelGeo2 = yield* bakeSteps(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 }, sharedGeo);
     wheelGeo2._cbzFar = CABIN_FAR;
     const steer = new THREE.Group();
@@ -1798,8 +1812,10 @@
     wheelMesh.castShadow = false;
     wheelMesh.userData.noSeal = true;
     spin.add(wheelMesh);
-    root.add(steer);
+    return steer;
   }
+  // the same wheel, for a cab this file did not dress (cardash.js fit)
+  CBZ.carSteerWheel = function (style, w) { const g = wheelSteps(themeOf(style, null), w.x, w.y, w.z, w.r, w.rake == null ? 0.42 : w.rake, false); let q; do q = g.next(); while (!q.done); return q.value; };
 
   // Mobile on-demand cabin build (on board/enter/cockpit) & >30 m exit disposal
   const _mobCabins = [];
@@ -1872,7 +1888,6 @@
 
   /* LIVE PARTS for the car the player sits in (city/vehicles.js hangs these
      on the cabin while he is in it and takes them off when he leaves):
-       needles  two thin lit bars, pivoting on the cluster dials
        hands    systems/fphands.js's hands closed on the rim, parented to the
                 wheel's spin group so they turn with it; the ARMS are not —
                 they hang off the steer group and are solved every tick from
@@ -1885,25 +1900,6 @@
     if (style) _cabinStyle = style;
     try { return dressCabin(root, o); } finally { _cabinStyle = was; }
   };
-  const needleMat = () => sharedMat("cabin-needle", 0x330c0c, { emissive: 0xff5a3a, ei: 1.0 });
-  CBZ.carCabinNeedles = function (ci) {
-    if (!ci || !ci.cluster || !ci.cluster.dials) return null;
-    const g = new THREE.Group();
-    g.name = "cabin_needles";
-    ci.cluster.dials.forEach(function (d) {
-      const piv = new THREE.Group();
-      piv.position.set(d.x, d.y, d.z);
-      const len = d.r * 0.86;
-      const geo = new THREE.BoxGeometry(len, Math.max(0.002, d.r * 0.07), 0.003);
-      geo.translate(len * 0.5, 0, 0);
-      const m = new THREE.Mesh(geo, needleMat());
-      m.castShadow = false;
-      piv.add(m);
-      piv.userData.dial = { kind: d.kind, max: d.max, a0: d.a0, a1: d.a1 };
-      g.add(piv);
-    });
-    return g;
-  };
   /* THE DRIVER'S HANDS. They used to be a rounded box on the rim with a
      forearm box parented to the SPINNING wheel group, so the whole arm turned
      with the rim like a clock hand — at full lock the right elbow stood up in
@@ -1913,7 +1909,7 @@
      side, so the forearms follow the hands round the wheel and never cross.
      Returns the hands group (goes on the spin group); `userData.arms` goes on
      the steer group; `userData.tick(spin, shoulders)` poses the arms. */
-  const WHEEL_POSE = { wrap: 0.021, thumb: [[-0.34, -0.66, -0.67], [-0.12, -0.96, -0.24], [0.18, -0.62, -0.76]], cup: 0.005, name: "rim" };
+  const WHEEL_POSE = { wrap: 0.0185, thumb: [[-0.34, -0.66, -0.67], [-0.12, -0.96, -0.24], [0.18, -0.62, -0.76]], cup: 0.005, name: "rim" };
   /* WHAT THE DRIVER WEARS. The cabin arms used to borrow the RIG's own
      materials (skinSlots.armsLower / arms / hands). A worn garment there is
      clothes.js's painted ATLAS material — a canvas laid out for the body's
@@ -2324,18 +2320,19 @@
     const g = new THREE.Group();
     g.name = "door_" + d.id;
     g.position.set(hx, 0, hz);
-    const own = roomOf(_loftStyle), base = own && own.tone ? own.tone.door || own.tone.struct || null : null, tones = new Map();
-    const tint = (g, t) => { if (own && t) tones.set(g, t); return g; };
+    const own = themeOf(_loftStyle), base = own.tone.door, tones = new Map();
+    const tint = (g, t) => { if (t) tones.set(g, t); return g; };
     const darkGeos = D.geos.dark ? [D.geos.dark] : [];
     const len = d.z1 - d.z0, zc = (d.z0 + d.z1) * 0.5;
     const inner = Math.abs(D.hx) - 0.075;          // the card's inner face
     const box = (w, h, dd, x, y, z) => { const b = new THREE.BoxGeometry(w, h, dd).toNonIndexed(); b.translate(x, y, z); return b; };
-    darkGeos.push(tint(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04), own && own.seat));   // armrest
-    if (own && own.wood) darkGeos.push(tint(box(0.012, 0.045, len * 0.74, side * (inner - 0.004), D.belt - 0.062, zc - 0.02), own.wood));
-    if (own && own.seam) { darkGeos.push(tint(box(0.005, 0.0045, len * 0.76, side * (inner - 0.002), D.belt - 0.20, zc - 0.02), own.seam)); darkGeos.push(tint(box(0.005, 0.0045, len * 0.40, side * (inner - 0.051), D.belt - 0.112, zc - 0.04), own.seam)); }
-    darkGeos.push(box(0.04, 0.16, len * 0.30, side * (inner - 0.02), D.y0 + 0.17, zc + 0.02));      // door pocket
-    darkGeos.push(box(0.03, 0.03, 0.09, side * (inner - 0.035), D.belt - 0.10, zc - 0.10));         // window switch pod
-    darkGeos.push(box(0.04, 0.03, 0.14, side * (inner - 0.02), D.belt - 0.24, zc + 0.14));          // pull
+    darkGeos.push(tint(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04), own.seat));   // armrest
+    if (own.wood) darkGeos.push(tint(box(0.012, 0.045, len * 0.74, side * (inner - 0.004), D.belt - 0.062, zc - 0.02), own.wood));
+    if (own.stitch) { darkGeos.push(tint(box(0.005, 0.0045, len * 0.76, side * (inner - 0.002), D.belt - 0.20, zc - 0.02), own.stitch)); darkGeos.push(tint(box(0.005, 0.0045, len * 0.40, side * (inner - 0.051), D.belt - 0.112, zc - 0.04), own.stitch)); }
+    darkGeos.push(tint(box(0.04, 0.16, len * 0.30, side * (inner - 0.02), D.y0 + 0.17, zc + 0.02), own.tone.struct));      // door pocket
+    darkGeos.push(tint(box(0.03, 0.03, 0.11, side * (inner - 0.035), D.belt - 0.088, zc + 0.10), own.tone.dash));          // window switch pod
+    for (let i = 0; i < (d.row ? 1 : 2); i++) darkGeos.push(tint(box(0.012, 0.007, 0.022, side * (inner - 0.036), D.belt - 0.071, zc + 0.082 + i * 0.034), own.tone.trim));      // and its switches
+    darkGeos.push(tint(box(0.012, 0.022, 0.105, side * (inner - 0.004), D.belt - 0.115, d.z1 - Math.min(0.30, len * 0.28)), own.tone.chrome));          // the pull that opens it
     /* OUTSIDE HANDLE, lying on the skin (tilted to the panel's lean): a dark
        recess plate flush with the door and a body-colour pull bar standing
        proud of it with rounded-off ends, so it reads as a handle with a
@@ -2353,7 +2350,7 @@
       const geo = concatGeos(list);
       if (shade) {
         shadeDoorCard(geo, D.y0, D.belt);
-        if (own) { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t0 = tones.get(x) || base, fr = own.tone && own.tone.frame && x === D.geos.dark ? own.tone.frame : null, py = list[i].attributes.position; if (t0 || fr) for (let k = o; k < o + n; k++) { const t = fr && py.getY(k - o) > D.belt + 0.012 ? fr : t0 || fr; c.setXYZ(k, Math.min(1, c.getX(k) * t[0]), Math.min(1, c.getY(k) * t[1]), Math.min(1, c.getZ(k) * t[2])); } o += n; }); }
+        { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t0 = tones.get(x) || base, fr = own.tone.frame && x === D.geos.dark ? own.tone.frame : null, py = list[i].attributes.position; if (t0 || fr) for (let k = o; k < o + n; k++) { const t = fr && py.getY(k - o) > D.belt + 0.012 ? fr : t0 || fr; c.setXYZ(k, c.getX(k) * t[0], c.getY(k) * t[1], c.getZ(k) * t[2]); } o += n; }); }
       }
       geo.translate(-hx, 0, -hz);
       geo._shared = true;
@@ -3379,6 +3376,8 @@
                  the tank, shins to the pegs, arms to the bars — wearing the
                  full-face lid from entities/headwear.js.
      Nose +Z; the drive loop spins the two playerWheel tyres. */
+  // where a bike's clock stands; it is lit when somebody rides it (city/cardash.js)
+  function bikeClock(root, x, y, z, w, rx) { const D = CBZ.carDash; if (!D) return; const I = D.layout("bike", { x: 0, y: 0, z: 0, w: w }); I.at = { x: x, y: y, z: z, rx: rx }; root.userData.bikeDash = I; }
   function makeMotorcycle(type) {
     const trail = type === "enduro" || type === "rally";
     const rally = type === "rally";
@@ -3509,9 +3508,10 @@
           RBX(root,red,s*.226,s*.343,.693,.733,-.85,-.838,.006);
         }
       }
+      if (!rally) { RBX(root, black, -.066, .066, 1.128, 1.178, .322, .352, .01); bikeClock(root, 0, 1.153, .3205, .122, 0.25); }
       if (rally) {
         barBetween(root,glass,[0,1.035,.544],[0,1.355,.411],.296,.016,.007);
-        RBX(root,black,-.10,.10,1.07,1.191,.31,.382,.02);
+        RBX(root,black,-.10,.10,1.07,1.191,.31,.382,.02); bikeClock(root, 0, 1.131, .3085, .176, 0);
       }
     } else {
     // nose fairing: from the tip back to the tank, wrapping the head
@@ -3548,7 +3548,7 @@
       { z: 0.30, y: 0.0, hw: 0.13, hh: 0.008, p: 2.2 },
     ], 16), glass, 0, 0.98, 0.45);
     scr.rotation.x = -0.62;
-    RBX(root, black, -0.09, 0.09, 0.95, 1.02, 0.36, 0.42, 0.02);             // clocks
+    RBX(root, black, -0.105, 0.105, 1.005, 1.075, 0.36, 0.42, 0.02); bikeClock(root, 0, 1.04, 0.3585, 0.19, 0);             // clocks
     }
     // tank
     addLoft(root, paint, [

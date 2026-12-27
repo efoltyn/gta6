@@ -95,6 +95,15 @@
     return out;
   }
 
+  /* THE SEAT AT ITS WHEEL, as the city's cars say it (city/playercars.js cabinInfo): for a truck that is a car like
+     any other (city/baselorry.js, city/presjunta.js). */
+  function cabSeat() {
+    const S = CBZ.carSeats, L = S ? S.layout({ cabW: 2.1, zR: 1.46, zF: 3.3, beltY: 2.08, roofY: 2.86, floorY: 1.47 }, "cab2") : null, y = 1.82;
+    const seats = L ? L.seats.map(function (q) { const x = q.side * 0.55; return Object.assign({}, q, { x: x, z: 2.25, cushionY: y, eye: { x: x, y: 2.50, z: 2.31 } }); }) : [];
+    return { dressed: true, baseY: 2.08, peakY: 0.78, cx: 2.38, w: 2.1, beltY: 2.08, roofY: 2.86, floorY: 1.47, zRear: 1.46, zFront: 3.3, zRoofRear: L ? L.drive.zTR : 1.8, rows: 1, kind: L ? L.kind : "cab2",
+      cushionY: y, seatX: 0.55, seatZ: 2.25, rearSeatZ: null, wheel: { x: 0.55, y: 2.14, z: 2.74, r: 0.21, rake: 0.62 }, board: { y: 2.105, z: 3.02, w: 0.36, rx: 0.32 }, steerName: "cabin_steer",
+      dashFaceZ: 3.07, dashTopY: 1.99, eye: { x: 0.55, y: 2.50, z: 2.31 }, doorX: CAB.w, windowTopY: 2.68, seatLayout: { kind: L ? L.kind : "cab2", rows: 1, seats: seats, doors: L ? L.doors : [] } };
+  }
   /* ---- THE BODY: built once into shared geometry (one per material) -------- */
   // `flat`: the ammunition truck's (city/ammotruck.js): no benches, no bows, no canvas
   function* bodySteps(flat) {
@@ -166,10 +175,13 @@
       G.restore();
     });
     // ---------------------------------------------------------- the LTAS cab
-    G.m("paint").c(1);
+    /* A ROOM (units/kit/hull.js cabShell). It was one solid block with glass stuck on it: from the driver's seat one
+       looked at the back of the windscreen's frame, with the sky all round it. The wheel and the board are live (fit, below). */
     const zr = CAB.zf - (CAB.y1 - 0.12 - CAB.wsy) * CAB.rake;            // the top of the raked windscreen
-    G.prof(-CAB.w, CAB.w, [[CAB.zb, CAB.y0], [CAB.zf, CAB.y0], [CAB.zf + 0.01, CAB.wsy], [zr, CAB.y1 - 0.12], [zr - 0.12, CAB.y1],
-      [CAB.zb + 0.10, CAB.y1], [CAB.zb, CAB.y1 - 0.08]]);
+    HK.cabShell(G, { hw: CAB.w, zr: CAB.zb, y0: CAB.y0, y1: CAB.y1, belt: 2.32, head: 2.68, wind: [2.13, 2.73],
+      edge: [[CAB.zf, CAB.y0], [CAB.zf + 0.01, CAB.wsy], [zr, CAB.y1 - 0.12], [zr - 0.12, CAB.y1]], win: [[1.94, 2.90]],
+      floor: 1.47, seat: 1.82, seats: [0.55, -0.55], seatZ: 2.25, wheel: 0.55, bare: true });
+    G.m("paint").c(1);
     // the drip rail round the roof, the roof's stiffening ribs
     G.c(0.9);
     yield;
@@ -189,7 +201,7 @@
     G.box(0, 0.04, 0.01, 2.26, 0.06, 0.04); G.box(0, 0.66, 0.01, 2.26, 0.06, 0.04);
     yield;
     [-1, 0, 1].forEach(function (s) { G.box(s * 1.07, 0.35, 0.01, s ? 0.10 : 0.07, 0.66, 0.04); });
-    G.m("glass").c(1);
+    G.m("glassT").c(1);
     yield;
     [-1, 1].forEach(function (s) { G.box(s * 0.53, 0.35, 0.015, 0.96, 0.56, 0.02); });
     G.m("black").c(1);
@@ -221,7 +233,6 @@
       G.m("paint").c(0.85);
       G.box(x + s * 0.05, 2.70, 2.42, 0.06, 0.06, 0.92); G.box(x + s * 0.05, 2.30, 2.42, 0.06, 0.06, 0.92);
       G.box(x + s * 0.05, 2.50, 2.93, 0.06, 0.46, 0.06); G.box(x + s * 0.05, 2.50, 1.91, 0.06, 0.46, 0.06);
-      G.m("glass").c(1).box(x + s * 0.03, 2.50, 2.42, 0.02, 0.36, 0.96);
       // the two-step ladder behind the front wheel
       G.m("paint").c(0.8);
       G.box(x - s * 0.05, 0.78, 1.66, 0.30, 0.03, 0.34); G.box(x - s * 0.05, 1.12, 1.66, 0.30, 0.03, 0.34);
@@ -476,6 +487,7 @@
     // stands up through his hatch into the ring to fight; sixteen on the benches
     const seed = (ctx.seed | 0) >>> 0;
     const fig = function (kind, k) { return HK.figMesh(kind, sc, (seed + k) % 4, M); };
+    const seat = cabSeat(); if (CBZ.carDash && CBZ.carDash.fit) CBZ.carDash.fit(bodyG, seat); root.userData.cabSeat = seat;        // its wheel and its board
     const driver = fig("seated", 0); driver.position.set(0.55, 1.90, 2.30); bodyG.add(driver);
     const cdr = fig("seated", 1); cdr.position.set(-0.55, 1.90, 2.30); bodyG.add(cdr);
     const stand = fig("gunner", 2); stand.position.set(0, -0.17, RING.r - 0.02 - 0.62); stand.castShadow = true; turret.add(stand);

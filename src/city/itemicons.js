@@ -1869,9 +1869,10 @@
         if (E.equip && E.equip(name)) { note("Wearing " + name + "."); return true; }
         return false;
       case "fuel": {
-        const P = CBZ.player, car = P && P.driving ? P._vehicle : null;
+        const P = CBZ.player, car = P && P.driving ? P._vehicle || P._aircraft : null;
         if (!car || !CBZ.fuelPour) { note("Get in the car first, then pour the can in."); return false; }
-        const f = CBZ.vehicleFuel ? CBZ.vehicleFuel(car) : null;
+        if (P._aircraft && !car.onGround) { note("Land first, then pour the can in."); return false; }
+        const f = P._aircraft ? CBZ.aircraftFuel(car) : CBZ.vehicleFuel ? CBZ.vehicleFuel(car) : null;
         if (f && f.frac >= 0.999) { note("The tank's already full."); return false; }
         if (!E.take(name, 1)) return false;
         const got = CBZ.fuelPour(car, row.fuel || 10);

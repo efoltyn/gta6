@@ -949,9 +949,7 @@
       const state = o.state || "idle";
       cc.fillStyle = state === "idle" ? "#050607" : "#0b1016";
       cc.fillRect(0, 0, 360, 740);
-      const hh = CBZ.cityHour ? CBZ.cityHour() : 12;
-      const h = Math.floor(hh), m = Math.floor((hh - h) * 60);
-      const t = (h < 10 ? "0" : "") + h + ":" + (m < 10 ? "0" : "") + m;
+      const t = CBZ.clock.text();
       cc.fillStyle = "rgba(230,236,240,.85)"; cc.font = "600 22px " + SANS; cc.fillText(t, 22, 40);
       cc.fillRect(300, 26, 34, 14); cc.fillRect(334, 30, 4, 6);
       if (state === "ringing") {
@@ -976,7 +974,7 @@
         }
       } else {
         cc.textAlign = "center";
-        cc.fillStyle = "rgba(230,236,240,.9)"; cc.font = "200 96px " + SANS; cc.fillText(t, 180, 300);
+        cc.fillStyle = "rgba(230,236,240,.9)"; cc.font = "200 76px " + SANS; cc.fillText(t, 180, 300, 320);
         cc.textAlign = "left";
       }
       // cracked glass in one corner, a burner that has lived in pockets

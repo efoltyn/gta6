@@ -274,6 +274,8 @@
     const m = new THREE.Mesh(concatGeos(parts), material);
     m.position.set(x || 0, y || 0, z || 0);
     m.castShadow = false;
+    // it turns (world/water_dash.js), so it is a mesh of its own, and not drawn from where nobody could tell
+    m.name = "helm_wheel"; m.userData.noMerge = true; m.geometry._cbzFar = { out: 70, in: 60 };
     root.add(m);
     return markFixture(root, m, kind || "helm-wheel");
   }
@@ -313,12 +315,23 @@
     }
     return cabinet;
   }
-  function addScreen(root, x, y, z, w, h, yaw, material) {
+  /* A SCREEN IS DARK GLASS IN A BEZEL, and the hull keeps a list of them
+     (userData.helmGlass): world/water_dash.js puts live ones over those round
+     the station somebody is at. It looks aft (-z), turned by yaw, and `pitch`
+     leans it back to look up at whoever stands over it. */
+  function addScreen(root, x, y, z, w, h, yaw, material, pitch) {
     const m = addFixtureBox(root, "display", w, h, 0.035, x, y, z, material);
-    m.rotation.y = yaw || 0;
-    const s = Math.sin(yaw || 0), c = Math.cos(yaw || 0);
-    addBox(root, w + 0.05, h + 0.05, 0.055, x + s * 0.025, y, z + c * 0.025, M.dark()).rotation.y = yaw || 0;
+    m.rotation.set(pitch || 0, yaw || 0, 0, "YXZ");
+    const b = addBox(root, w + 0.05, h + 0.05, 0.055, 0, 0, 0.025, M.dark()); b.position.applyEuler(m.rotation).add(m.position); b.rotation.copy(m.rotation);
+    (root.userData.helmGlass || (root.userData.helmGlass = [])).push({ x: x, y: y, z: z, w: w, h: h, yaw: yaw || 0, pitch: pitch || 0 });
     return m;
+  }
+  // a steering compass: a dark bowl, and its card (which is alive whether or not she has power)
+  function addCompass(root, x, y, z, r, tilt) {
+    const t = tilt || 0, c = Math.cos(t), s = Math.sin(t), at = (k) => [x, y + c * r * k, z - s * r * k], put = (R, h, k, m) => { const q = at(k), o = addCyl(root, r * R, r * h, q[0], q[1], q[2], m, 18); o.rotation.x = -t; return o; };
+    const bowl = put(1.18, 0.9, -0.47, M.dark()); put(1.27, 0.12, -0.09, M.chrome()); const q = at(0.03);
+    (root.userData.helmCards || (root.userData.helmCards = [])).push({ x: q[0], y: q[1], z: q[2], r: r, tilt: t });
+    return bowl;
   }
   // Thin sea-glass, one visible face in either direction. A solid box of
   // double-sided car glass applied its transmission twice per pane, and two
@@ -518,6 +531,8 @@
     // procedural clones instead of turning every Captain trawler black.
     root.userData.marineLivery = true;
     root.userData.marineRooms = (body.userData.marineRooms || []).slice();
+    if (body.userData.helmGlass) root.userData.helmGlass = body.userData.helmGlass;
+    if (body.userData.helmCards) root.userData.helmCards = body.userData.helmCards;
     root.userData.marineFixtureCount = body.userData.marineFixtureCount || 0;
     root.userData.marineRigAudit = Object.assign({ anchors: 0, segments: 0, gaps: 0 }, body.userData.marineRigAudit || {});
     const prop = body.getObjectByName("boat_prop");
@@ -985,7 +1000,7 @@
     pad: () => sharedMat("mh-pad", 0xd8dde4, { emissive: 0x363b42, ei: 0.30 }),
     liner: () => sharedMat("mh-liner", 0xe7e0d2, { emissive: 0x4a4336, ei: 0.34, double: true }),
     wood: () => sharedMat("mh-wood", 0x6f4b30, { emissive: 0x24150b, ei: 0.22 }),
-    screen: () => sharedMat("mh-screen", 0x183b50, { emissive: 0x0d5f7a, ei: 0.72 }),
+    screen: () => sharedMat("mh-screen", 0x05080b, { emissive: 0x05090c, ei: 1 }),      // (off. What a live one says is world/water_dash.js)
     warm: () => sharedMat("mh-warm", 0xe8c889, { emissive: 0x9a6830, ei: 0.28 }),
     dark: () => sharedMat("mh-dark", 0x101317),
     grey: () => sharedMat("mh-grey", 0x6d757e, { emissive: 0x121519, ei: 0.18 }),
@@ -1741,7 +1756,7 @@
     addTubeBetween: addTubeBetween,
     declareRoom: declareRoom, markFixture: markFixture,
     addFixtureBox: addFixtureBox, addFixtureCyl: addFixtureCyl, addWheel: addWheel,
-    addSeat: addSeat, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen,
+    addSeat: addSeat, addTable: addTable, addCabinet: addCabinet, addScreen: addScreen, addCompass: addCompass,
     addCabinShell: addCabinShell,
     addRail: addRail, addStairs: addStairs, stairDecks: stairDecks, addSlab: addSlab,
     mergeByMaterial: mergeByMaterial, finish: finish,
@@ -2301,8 +2316,9 @@
     const scr = addBox(b, 0.46, 0.26, 0.03, 0, SOLE + 0.90, cz + 0.20, glass);
     scr.rotation.x = -0.35;
     markFixture(b, scr, "windscreen");
-    markFixture(b, addBox(b, 0.24, 0.24, 0.035, -0.12, SOLE + 0.70, cz + 0.10, dark), "wheel");
-    addScreen(b, 0.14, SOLE + 0.70, cz + 0.115, 0.17, 0.12, 0, screen);
+    addWheel(b, "wheel", 0.135, -0.11, SOLE + 0.70, cz - 0.30, dark, 3).rotation.x = Math.PI / 2 - 0.35;
+    addCyl(b, 0.022, 0.16, -0.11, SOLE + 0.68, cz - 0.23, dark, 8).rotation.x = Math.PI / 2 - 0.35;
+    addScreen(b, 0.07, SOLE + 0.785, cz - 0.08, 0.20, 0.13, 0, screen, 0.55);
     addFixtureBox(b, "throttle", 0.06, 0.24, 0.06, 0.30, SOLE + 0.62, cz - 0.05, chrome);
     addBox(b, 0.50, 0.04, 0.04, 0, SOLE + 0.78, cz + 0.28, chrome);          // console grab rail
     const jockey = addBox(b, 0.44, 0.16, 0.58, 0, SOLE + 0.42, -0.42, pad);   // straddle seat
@@ -2441,9 +2457,11 @@
     // CONSOLE + a wraparound windscreen made of THREE REAL PANES: a centre
     // pane over the dash and a wing each side raked and swept back to the
     // gunwale, with a chrome header capping the centre.
-    addPrism(b, W * 0.62, [[0.24, 0], [0.28, 0.44], [0.72, 0.50], [0.80, 0]], SOLE, dark);
-    markFixture(b, addBox(b, 0.26, 0.26, 0.04, -0.34, SOLE + 0.60, 0.44, dark), "wheel");
-    addScreen(b, 0.22, SOLE + 0.58, 0.46, 0.30, 0.18, 0, screen);
+    addPrism(b, W * 0.62, [[0.26, 0], [0.32, 0.56], [0.46, 0.70], [0.74, 0.72], [0.80, 0]], SOLE, dark);
+    addWheel(b, "wheel", 0.17, -0.42, SOLE + 0.70, 0.21, dark, 3).rotation.x = Math.PI / 2 - 0.42;
+    addCyl(b, 0.026, 0.20, -0.42, SOLE + 0.66, 0.30, dark, 8).rotation.x = Math.PI / 2 - 0.42;
+    addScreen(b, -0.42, SOLE + 0.805, 0.49, 0.36, 0.19, 0, screen, 0.34);
+    addCompass(b, -0.08, SOLE + 0.745, 0.52, 0.045, 0.25);
     addFixtureBox(b, "throttle", 0.06, 0.26, 0.06, 0.02, SOLE + 0.54, 0.28, chrome);
     const wsY = SOLE + 0.62, wsZ = 0.78;
     const mid = addBox(b, W * 0.56, 0.34, 0.03, 0, wsY + 0.14, wsZ, glass);
@@ -2576,9 +2594,13 @@
     const cz = -0.15;
     addPrism(b, 0.78, [[cz - 0.42, 0], [cz - 0.38, 1.02], [cz + 0.34, 1.08], [cz + 0.42, 0]], SOLE, liner);
     addBox(b, 0.72, 0.10, 0.62, 0, SOLE + 1.10, cz, dark);                        // dash top
-    markFixture(b, addBox(b, 0.30, 0.30, 0.05, -0.20, SOLE + 0.92, cz + 0.36, dark), "wheel");
-    addScreen(b, 0.18, SOLE + 0.94, cz + 0.375, 0.34, 0.22, 0, screen);
-    addFixtureBox(b, "throttle", 0.07, 0.30, 0.07, 0.30, SOLE + 0.86, cz + 0.10, chrome);
+    addWheel(b, "wheel", 0.185, 0, SOLE + 0.90, cz - 0.50, chrome, 3).rotation.x = Math.PI / 2 - 0.25;
+    addCyl(b, 0.026, 0.14, 0, SOLE + 0.885, cz - 0.44, dark, 8).rotation.x = Math.PI / 2 - 0.25;
+    addPrism(b, 0.70, [[cz - 0.24, 0], [cz - 0.10, 0.28], [cz + 0.10, 0.30], [cz + 0.20, 0]], SOLE + 1.13, dark);
+    addScreen(b, -0.165, SOLE + 1.285, cz - 0.185, 0.30, 0.20, 0, screen, 0.42);
+    addScreen(b, 0.165, SOLE + 1.285, cz - 0.185, 0.30, 0.20, 0, screen, 0.42);
+    addCompass(b, 0, SOLE + 1.47, cz + 0.02, 0.05, 0.2);
+    addFixtureBox(b, "throttle", 0.05, 0.22, 0.05, 0.30, SOLE + 1.10, cz - 0.42, chrome);
     const wsc = addBox(b, 0.66, 0.28, 0.03, 0, SOLE + 1.24, cz + 0.24, glass);
     wsc.rotation.x = -0.38;
     markFixture(b, wsc, "windscreen");
@@ -2842,7 +2864,12 @@
     addPrism(b, 2.0, [[1.6, 0], [1.7, 0.95], [2.4, 1.0], [2.5, 0]], 3.81, dark);   // helm console
     const fbGlass = addBox(b, 2.3, 0.60, 0.06, 0, 4.95, 2.55, cabinGlass());
     fbGlass.rotation.x = -0.45;
-    addWheel(b, "helm-wheel", 0.20, 0, 4.66, 1.60, chrome, 3).rotation.x = Math.PI / 2;
+    addWheel(b, "helm-wheel", 0.20, 0, 4.60, 1.49, chrome, 3).rotation.x = Math.PI / 2 - 0.2;
+    addCyl(b, 0.028, 0.20, 0, 4.58, 1.60, dark, 8).rotation.x = Math.PI / 2 - 0.2;
+    addPrism(b, 1.5, [[1.72, 0], [1.86, 0.24], [2.10, 0.26], [2.24, 0]], 4.77, dark);
+    addScreen(b, -0.30, 4.895, 1.765, 0.46, 0.25, 0, screen, 0.5);
+    addScreen(b, 0.30, 4.895, 1.765, 0.46, 0.25, 0, screen, 0.5);
+    addCompass(b, 0, 5.07, 1.98, 0.06, 0.1);
     [0.65, -0.65].forEach(function (x) {
       addBox(b, 0.52, 0.16, 0.52, x, 3.97, 1.15, pad);
       addBox(b, 0.52, 0.42, 0.12, x, 4.26, 0.90, pad);
@@ -3479,12 +3506,12 @@
     addWheel(b, "helm-wheel", 0.20, -0.62, DIVE.house + 0.90, 3.39, chrome, 3).rotation.x = Math.PI / 2;
     addCabinet(b, 1.02, DIVE.house, 2.10, 0.50, 0.90, 1.60, liner);
     addBox(b, 0.54, 0.05, 1.65, 1.02, DIVE.house + 0.925, 2.10, teak);
-    addScreen(b, 0.34, WY0 + 1.04, WH1 - 0.65, 0.71, 0.35, 0, screen);
+    addScreen(b, 0.30, WY0 + 1.06, WH1 - 0.63, 0.62, 0.31, 0, screen, 0.3);
     addBox(b, 0.06, 0.22, 0.08, 0.34, WY0 + 0.85, WH1 - 0.60, dark);
     addFixtureBox(b, "task-light", 0.78, 0.05, 0.18, 0, WY1 - 0.18, 2.40, M.warm());
     addFixtureBox(b, "helm-console", 2.4, 0.78, 0.50, 0, WY0 + 0.43, WH1 - 0.38, dark);
-    addScreen(b, -0.55, WY0 + 1.0, WH1 - 0.64, 0.46, 0.26, 0, screen);
-    addSeat(b, -0.62, WY0 + 0.06, 3.1, 0, pad, chrome);
+    addScreen(b, -0.62, WY0 + 1.06, WH1 - 0.63, 0.50, 0.28, 0, screen, 0.3);
+    addSeat(b, -0.62, WY0 + 0.06, 2.46, 0, pad, chrome);
     // THE HARDTOP over the dive deck, joined to the wheelhouse roof, on posts
     const TOP = WY1 + 0.02;
     addBox(b, 3.30, 0.10, 5.9, 0, TOP, -1.95, liner);
@@ -3938,6 +3965,7 @@
       addBox(b, ww, 1.1, 0.12, side * wx, yB + 0.55, BZF - 0.26, white);
       addBox(b, 0.12, 1.1, 3.4, side * (x1 - 0.06), yB + 0.55, BZF - 1.9, white);
       addBox(b, 0.5, 1.2, 0.5, side * (x1 - 0.5), yB + 0.6, BZF - 1.0, grey);   // wing console
+      addScreen(b, side * (x1 - 0.5), yB + 1.24, BZF - 1.02, 0.40, 0.25, 0, screen, 0.95);
       yield;
     }
     yield;
@@ -4374,7 +4402,7 @@
       heelSign: -1, heelGain: 0.055, maxHeel: 0.42,    // leans hard into a turn
       rideAbove: 0.03, waveGain: 1.15, slamV: 2.2,
       deckY: 0.42, boardY: 0.26, sternOffset: 1.65,
-      helm: { x: 0, y: 1.34, z: 0.16 },                // seated at the bars
+      helm: { x: 0, y: 1.32, z: -0.08 },               // seated at the bars
       wakeScale: 0.55, audio: "bike",
       stab: {
         gm: 0.25, phiV: 1.00, freeboard: 0.30, swampT: 4, crew: 2,
@@ -4403,7 +4431,7 @@
       rideAbove: 0.04, waveGain: 1.0, slamV: 2.8,       // thrown around by everything
       deckY: 0.15, boardY: 0.30, sternOffset: 2.25,
       // driven STANDING at the little console, one hand on the grab rail
-      helm: { x: 0, y: 1.62, z: 0.30 },
+      helm: { x: 0, y: 1.58, z: -0.30 },
       wakeScale: 0.6, audio: "bike",                    // small outboard buzz
       // A RIB's freeboard is the TOP OF THE TUBE, not the sheer: the collar is
       // what green water has to get over, and it is 0.24 m of it above a
@@ -4488,7 +4516,7 @@
       rideAbove: 0.05, waveGain: 0.90, slamV: 3.6,
       deckY: 0.26, boardY: 0.26, sternOffset: 3.75,
       // driven STANDING against the leaning post behind the console
-      helm: { x: 0, y: 1.86, z: 0.20 },
+      helm: { x: 0, y: 1.92, z: -0.98 },
       wakeScale: 1.1, audio: "sports",
       stab: {
         gm: 0.90, phiV: 1.20, freeboard: 0.72, swampT: 18, crew: 4,
@@ -4612,12 +4640,12 @@
       heelSign: -1, heelGain: 0.020, maxHeel: 0.16,
       rideAbove: 0.05, waveGain: 0.65, slamV: 4.0,
       deckY: 0.59, boardY: 0.28, sternOffset: 6.0,
-      helm: { x: -0.62, y: DIVE.house + 1.46, z: 3.1 },              // seated in the wheelhouse chair
+      helm: { x: -0.62, y: DIVE.house + 1.50, z: 2.66 },              // stood at the wheel, clear of the chair
       wakeScale: 1.8, audio: "truck",
       stab: {
         gm: 1.10, phiV: 1.35, freeboard: 1.10, swampT: 45, crew: 8,
         seats: [
-          { x: -0.62, y: DIVE.house + 0.52, z: 3.1, yaw: 0, floor: DIVE.house },   // skipper
+          { x: -0.62, y: DIVE.house + 0.52, z: 2.46, yaw: 0, floor: DIVE.house },   // skipper
           { x: 1.20, y: 1.04, z: -4.2, yaw: -Math.PI / 2, floor: 0.59 },
           { x: -1.20, y: 1.04, z: -4.2, yaw: Math.PI / 2, floor: 0.59 },
           { x: 1.20, y: 1.04, z: -2.9, yaw: -Math.PI / 2, floor: 0.59 },

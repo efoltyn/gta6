@@ -24,7 +24,7 @@
   const cabin=()=>{
     const S=seats(),d=S[0];
     return{baseY:M.belt,peakY:M.head-M.belt,cx:-.4,w:M.W-.12,floorY:M.floor,roofY:2.4,beltY:M.belt,zRear:-5.2,zFront:5.2,rows:M.rows+1,kind:"coach",zRoofRear:-5.2,cushionY:M.cushion,seatX:d.x,seatZ:d.z,rearSeatZ:M.first,
-      wheel:{x:d.x,y:1.86,z:4.72,r:.23,rake:.9},steerName:"cabin_steer",cluster:{dials:[]},dashFaceZ:4.86,dashTopY:1.78,eye:{x:d.x,y:d.eye.y,z:d.eye.z},doorX:M.hw,windowTopY:M.head-.06,
+      wheel:{x:d.x,y:1.84,z:4.66,r:.22,rake:.8},board:{y:1.90,z:4.90,w:.32,rx:.45},steerName:"cabin_steer",cluster:{dials:[]},dashFaceZ:4.86,dashTopY:1.78,eye:{x:d.x,y:d.eye.y,z:d.eye.z},doorX:M.hw,windowTopY:M.head-.06,
       seatLayout:{kind:"coach",rows:M.rows+1,seats:S,doors:[{id:"FR",side:-1,row:0,z0:M.door[0],z1:M.door[1],virtual:true}]},dressed:true};
   };
   const lit=[];let words=null,flank=null;
@@ -81,13 +81,14 @@
       box(chair,x-.225,x+.225,1.36,M.cushion,z-.24,z+.24);const b=K.addBox(root,.45,.72,.11,x,1.8,z-.31,chair);b.rotation.x=-.12;box(lining,x-.15,x+.15,2.08,2.19,z-.4,z-.34);if(S.window)box(steel,S.side*.24,S.side*1.16,1.14,1.18,z-.02,z+.02);if(S.window)box(steel,S.side*.26,S.side*.3,M.floor,1.36,z-.02,z+.02);
     }
     // ---- where he drives: the board, the wheel
-    RB(root,dark,.12,hw-.1,1.36,1.8,4.84,5.16,.05);box(lining,.2,1.1,1.2,1.36,4.9,5.1);{const w=new THREE.Mesh(new THREE.TorusGeometry(.23,.018,6,20),dark);w.geometry._shared=true;w.position.set(.72,1.88,4.7);w.rotation.x=-1.05;w.name="cabin_steer";root.add(w);H.rod(root,dark,[.72,1.4,4.95],[.72,1.86,4.71],.03);}
+    RB(root,dark,.12,hw-.1,1.36,1.8,4.84,5.16,.05);box(lining,.2,1.1,1.2,1.36,4.9,5.1);H.rod(root,dark,[.72,1.4,5.02],[.72,1.82,4.68],.03);
     // ---- the door: one leaf of glass in a green frame, it goes back along the flank
     {const d=new THREE.Group(),z0=M.door[0]+.02,z1=M.door[1]-.02,X=-hw+.03,p=(m,y0,y1,a,b,t)=>K.addBox(d,t||.05,y1-y0,b-a,X,(y0+y1)/2,(a+b)/2,m);p(green,.5,.98,z0,z1);p(green,2.38,2.48,z0,z1);p(green,.98,2.38,z0,z0+.08);p(green,.98,2.38,z1-.08,z1);p(green,1.52,1.58,z0,z1);p(glass,1.0,2.38,z0+.06,z1-.06,.018);d.name="coach_door";root.add(d);}
     // ---- wheels: one before, two behind
     sides(s=>{const f=K.makeWheel(M.R,.27,"steel",.55);f.rotation.z=-s*Math.PI/2;f.position.set(s*1.07,M.R,M.zF);root.add(f);for(const x of [1.07,.78]){const r=K.makeWheel(M.R,.26,"steel",.55);r.rotation.z=-s*Math.PI/2;r.position.set(s*x,M.R,M.zR);root.add(r);}});
     for(const s of [-1,1]){const m=word(root,K,2.1,.245,s*(hw+.012),1.575,-.4,s*Math.PI/2,false);if(m.material.map){m.material=flank||(flank=new THREE.MeshLambertMaterial({map:m.material.map}));flank._shared=true;}}      // (paint on its side: only the board in front is lit)
-    root.userData.cabinInfo=cabin();root.userData._cabinBuilt=true;root.userData.loftBody=true;root.userData.vehicleDims={width:M.W,length:M.L,height:M.top+.13,wheelbase:M.zF-M.zR};
+    root.userData.cabinInfo=cabin();if(C.carDash)C.carDash.fit(root,root.userData.cabinInfo);          // the wheel and the board (city/cardash.js)
+    root.userData._cabinBuilt=true;root.userData.loftBody=true;root.userData.vehicleDims={width:M.W,length:M.L,height:M.top+.13,wheelbase:M.zF-M.zR};
     return root;
   }
   C.carStyleBuilders=C.carStyleBuilders||{};C.carStyleBuilders.coach=build;

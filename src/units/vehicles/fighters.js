@@ -140,8 +140,7 @@
     put("dash",plate(.78,.30,.103,0,eye-.394,cz+.73,.23),pit);
     put("dash",plate(.811,.057,.229,0,eye-.227,cz+.77,.12),trim);
     for(let j=-1;j<=1;j++){
-      put("dash",plate(.217,.185,.025,j*.245,eye-.385,cz+.66,.23),j?0x103344:0x1f4842);
-      for(let i=0;i<3;i++)put("dash",plate(.146-i*.031,.008,.008,j*.245,eye-.361-i*.036,cz+.651-i*.008,.23),j?0x56849a:0x7bc4a8);
+      put("dash",plate(.217,.185,.025,j*.245,eye-.385,cz+.66,.23),0x06090c);      // dark glass
     }
     put("pilot",oval(0,eye-.337,cz-.053,.228,.32,.161),0x5f6951);
     put("pilot",oval(0,eye-.012,cz-.049,.161,.171,.174),jump?0x9fa7aa:0x59636c);

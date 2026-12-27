@@ -877,22 +877,19 @@
       k.box(0, 3.25, -0.7, 3.2, 1.6, 0.14, 0x14161a, "gloss");
     }
     {
-      const tex = ctx.canvasTex(512, 256, (cc, w, h) => {
-        cc.fillStyle = "#0b0f14"; cc.fillRect(0, 0, w, h);
-        cc.fillStyle = "#e8b64c"; cc.fillRect(0, 0, w, 44);
+      // the firm's name over the field's own board: the airline's timetable (city/airport_kit.js fidsTex)
+      const name = ctx.canvasTex(512, 48, (cc, w, h) => {
+        cc.fillStyle = "#e8b64c"; cc.fillRect(0, 0, w, h);
         cc.fillStyle = "#0b0f14"; cc.font = "900 28px Arial"; cc.textBaseline = "middle"; cc.textAlign = "left";
-        cc.fillText("REDEYE CHARTER", 16, 23); cc.textAlign = "right"; cc.fillText("DEPARTURES", w - 16, 23);
-        const rows = [["N407RD", "CAPE HARBOR", "BOARDING"], ["N211KX", "HALLORAN", "ON TIME"], ["N88VL", "THE ISLES", "DELAYED"], ["N604TT", "FORT BRANDT", "CANCELLED"]];
-        cc.font = "700 24px 'Courier New', monospace";
-        rows.forEach((r, i) => {
-          const y = 76 + i * 46;
-          cc.fillStyle = i % 2 ? "#121820" : "#0e131a"; cc.fillRect(0, y - 22, w, 44);
-          cc.textAlign = "left"; cc.fillStyle = "#ffd977"; cc.fillText(r[0], 16, y); cc.fillStyle = "#e8eef4"; cc.fillText(r[1], 150, y);
-          cc.textAlign = "right"; cc.fillStyle = r[2] === "DELAYED" ? "#ffb43a" : (r[2] === "CANCELLED" ? "#ff5a4a" : "#5ae08a"); cc.fillText(r[2], w - 16, y);
-        });
+        cc.fillText("REDEYE CHARTER", 16, 25);
       });
-      const board = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 1.5), new THREE.MeshBasicMaterial({ map: tex }));
-      board.position.set(0, 3.25, -0.62); g.add(board);
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 0.28), new THREE.MeshBasicMaterial({ map: name }));
+      strip.position.set(0, 3.835, -0.62); g.add(strip);
+      const ap = CBZ.airportNearest && CBZ.airportNearest(o.x, o.z, 1500), kit = CBZ.airfieldParts;
+      if (ap && kit && kit.fidsTex) {
+        const board = new THREE.Mesh(new THREE.PlaneGeometry(3.0, 3.0 * 300 / 768), new THREE.MeshBasicMaterial({ map: kit.fidsTex(ap) }));
+        board.position.set(0, 3.1, -0.62); g.add(board);
+      }
     }
     ctx.solid(-1.6, -0.7, 1.6, 0.7, 0, 1.3);
     ctx.light(0, 3.4, 0, 0xffca72, 0.8, 12);

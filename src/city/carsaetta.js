@@ -445,7 +445,8 @@
       const o = V(-0.315, y + 0.02, z);
       B.lathe(accent, o, rear, [[0.046, -0.023], [0.048, 0.005], [0.041, 0.008]], 16);
       B.disc(ink, o, rear, 0.041, 16);
-      for (const [dx, dy] of [[0.033, 0.012], [-0.017, 0.018]]) B.bar(accent, add(o, rear, 0.005), add(o, [dx, dy, -0.005]), 0.004, 0.003, rear);
+      for (let i = 0; i < 12; i += phone ? 3 : 1) { const a = i * Math.PI / 6, q = r => add(o, [Math.sin(a) * r, Math.cos(a) * r, -0.002]); B.bar(accent, q(0.034), q(0.038), i % 3 ? 0.0014 : 0.003, 0.001, rear); }
+      K.clockHands(root, accent, o, rear, 0.005, [[0.019, 0.004, 0.0035], [0.031, 0.0026, 0.0055]]);
     } else {
       for (const s of [-1, 1]) {
         const wheel = I.wheel;
@@ -460,7 +461,7 @@
   for (const [style, version] of Object.entries(versions)) {
     C.carHero[style] = {
       plateY: version.plateY, cabin: version.cabin, voice: version.voice,
-      pit: I => cockpit(I, version),
+      pit: I => cockpit(I, version), live: version === versions.kestrel ? K.tellTime : null,
       spec: S => body(S, style, version),
       dress(root, S, loft, M) {
         const B = new Bench();

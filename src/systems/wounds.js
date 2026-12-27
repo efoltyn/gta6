@@ -702,6 +702,7 @@
     const ix = new Uint32Array(cap * K.I); if (old) ix.set(old.index.array); const ia = new THREE.BufferAttribute(ix, 1); ia.setUsage(THREE.DynamicDrawUsage); g.setIndex(ia);
     if (!K.mesh) {
       const m = K.mesh = new THREE.SkinnedMesh(g, K.mat); m.name = K.name; m.renderOrder = K.ro; m.frustumCulled = false; m.castShadow = m.receiveShadow = false;
+      m.boundingSphere = new THREE.Sphere(new THREE.Vector3(), 1e5);        // (given, never worked out: working it out walks every bone, and a freed one is null)
       m.matrixAutoUpdate = false; m.raycast = function () {}; m.bind(skeleton(), new THREE.Matrix4());
     } else { K.mesh.geometry = g; old.dispose(); }
     K.geo = g; K.cap = cap;

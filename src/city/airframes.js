@@ -88,7 +88,10 @@
       shell: sh(lam(0x8f969f)),
       panel: sh(lam(0x2a2e34)),
       wood: sh(lam(0x5a3d28)),
-      screen: sh(cmat(0x0b1622, { emissive: 0x12304a, ei: 0.85 })),
+      // glass with nothing behind it: nobody is flying her, so no screen is on
+      // (the pilot's own panel is the live one, city/cockpit.js). No shine: the
+      // cabin's light on a glossy black came out mid grey
+      screen: sh(lam(0x030405)),
       clight: sh(cmat(0xfff3dc, { emissive: 0xffeac4, ei: 0.8 })),
       blade: sh(vmat("metal", 0x24292f)),
       navR: basic(0xff2a1e), navG: basic(0x1eff4a), navW: basic(0xf4f8ff),
@@ -726,7 +729,7 @@
     };
     D.put("panel", onPanel(KT.rbox(pw, pH, PD, 0.03, 2), 0, 0, -PD / 2));
     // the displays: PFD and ND in front of each pilot, the engine display in
-    // the middle when there are five or more. Each is a lit screen in a
+    // the middle when there are five or more. Each is a dark screen in a
     // raised bezel with its row of knobs under it.
     const sz = Math.min(0.2, pH * 0.72), lim = pw / 2 - sz / 2 - 0.03;
     const scr = [];
@@ -2010,8 +2013,9 @@
       D.put("dark", dash(new THREE.BoxGeometry(0.324, 0.23, 0.02), sd * 0.255, 0.006, 0.068));
       D.put("screen", dash(new THREE.PlaneGeometry(0.29, 0.192).rotateY(Math.PI), sd * 0.255, 0.009, 0.08));
       D.put("metal", dash(new THREE.CircleGeometry(0.046, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.075));
-      D.put("dark", dash(new THREE.CircleGeometry(0.039, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.078));
-      D.put("metal", dash(new THREE.BoxGeometry(0.005, 0.038, 0.003).rotateZ(sd * 0.51), 0.005, 0.06 * sd + 0.01, 0.081));
+      D.put("screen", dash(new THREE.CircleGeometry(0.039, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.078));
+      // (its hand on the stop at half past seven: nothing drives it)
+      D.put("metal", dash(new THREE.BoxGeometry(0.005, 0.03, 0.003).rotateZ(Math.PI / 4), 0.0095, 0.06 * sd - 0.0095, 0.081));
       for (let i = 0; i < 5; i++) D.put("metal", dash(new THREE.BoxGeometry(0.023, 0.015, 0.015), sd * (0.14 + i * 0.056), -0.125, 0.075));
       D.put("dark", KT.tube([[sd * 0.25, CY + 0.12, zd(1.86)], [sd * 0.25, CY + 0.12, zd(2.1)]], 0.015, 2, 6));
       D.put("dark", KT.xf(new THREE.TorusGeometry(0.1, 0.014, 5, 14, Math.PI), sd * 0.25, CY + 0.05, zd(2.12)));
@@ -2113,7 +2117,7 @@
       for (const x of [0.06, 0.69]) R.put("metal", KT.tube([[x, -0.2, -0.63], [x, -0.02, -0.52], [x, -0.02, 0.53], [x, -0.2, 0.62]], 0.017, 10, 6));
       box("panel", 0.455, 0.3, 0.118, 0.25, 0.52, zWall + 0.058);
       box("screen", 0.335, 0.222, 0.01, 0.22, 0.52, zWall + 0.12);
-      for (let i = 0; i < 3; i++) box("clight", 0.024, 0.017, 0.01, 0.429, 0.46 + i * 0.048, zWall + 0.12);
+      for (let i = 0; i < 3; i++) box("shell", 0.024, 0.017, 0.01, 0.429, 0.46 + i * 0.048, zWall + 0.12);
     } else if (variant === "police" || variant === "news") {
       // Operator displays on the backs of the front seats.
       for (const x of [-0.42, 0.42]) {
@@ -2354,18 +2358,6 @@
       for (const x of [0.42, 0.15, -0.15, -0.42]) {
         D.put("dark", onP(new THREE.BoxGeometry(0.21, 0.19, 0.02), x, 0.02, 0.01));
         D.put("screen", onP(new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI), x, 0.02, 0.021));
-        // Passive attitude references and engine tapes for the unoccupied
-        // cockpit. The live gauges replace this whole panel when you fly.
-        if (Math.abs(x) > 0.3) {
-          D.put("shell", onP(new THREE.PlaneGeometry(0.115, 0.007).rotateY(Math.PI), x, 0.012, 0.022));
-          for (const d of [0.029, 0.046]) D.put("shell", onP(new THREE.PlaneGeometry(0.041, 0.004).rotateY(Math.PI), x, d, 0.022));
-          D.put("dark", onP(new THREE.PlaneGeometry(0.147, 0.049).rotateY(Math.PI), x, -0.024, 0.022));
-        } else {
-          for (let k = 0; k < 4; k++) {
-            const ht = [0.07, 0.1, 0.063, 0.092][k];
-            D.put("shell", onP(new THREE.PlaneGeometry(0.014, ht).rotateY(Math.PI), x - 0.056 + 0.037 * k, -0.034 + ht * 0.5, 0.022));
-          }
-        }
         for (let k = 0; k < 3; k++) D.put("shell", onP(new THREE.BoxGeometry(0.02, 0.014, 0.016), x - 0.05 + k * 0.05, -0.115, 0.008));
       }
       D.put("dark", KT.xf(KT.rbox(1.24, 0.06, 0.26, 0.025, 2), 0, PY + 0.19, PZ + 0.02));
@@ -2708,7 +2700,7 @@
     }
     // props, fans and rotors spin with power; blur discs take over the blades
     const power = s.power || 0;
-    st.spin += dt * (s.running === false ? 0 : (6 + 60 * power));
+    st.spin += dt * (s.turn != null ? 66 * s.turn : s.running === false ? 0 : (6 + 60 * power));      // (turn: what the engine really does, 0..1)
     const blurA = s.running === false ? 0 : clamp((power - 0.08) * 1.6, 0, 0.42);
     for (let i = 0; i < rig.props.length; i++) {
       rig.props[i].rotation.z = st.spin * (i % 2 ? -1 : 1);

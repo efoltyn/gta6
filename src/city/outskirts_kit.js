@@ -1074,12 +1074,16 @@
     }
     for (let k = 0; k < 3; k++) F.cyl("log", (k - 1) * 0.05, 0.36 + (k === 2 ? 0.12 : 0), 0.32 + k * 0.14 - (k === 2 ? 0.14 : 0), 0.08, 0.08, 0.95, 8, 0, Math.PI / 2);
     F.box("ember", 0, 0.42, 0.42, 0.7, 0.3, 0.3);
-    F.cyl("brass", -0.6, 1.95, D + 0.1, 0.08, 0.06, 0.26, 10);                       // candlesticks / a clock
-    F.cyl("brass", 0.6, 1.95, D + 0.1, 0.08, 0.06, 0.26, 10);
-    F.box("wood", 0, 2.05, D + 0.05, 0.5, 0.45, 0.18);
+    for (const sx of [-1, 1]) F.cyl("brass", sx * 0.6, 1.95, D + 0.1, 0.08, 0.06, 0.26, 10);      // two candlesticks
+    // the clock between them: a wooden case, a brass ring, a pale dial, twelve marks, its hands
+    F.box("wood", 0, 2.045, D + 0.05, 0.5, 0.45, 0.18);
+    F.cyl("brass", 0, 2.06, D + 0.143, 0.175, 0.175, 0.012, 24, Math.PI / 2);
+    F.cyl("dial", 0, 2.06, D + 0.146, 0.158, 0.158, 0.012, 24, Math.PI / 2);
+    for (let k = 0; k < 12; k++) { const a = k * Math.PI / 6; F.box("iron", Math.sin(a) * 0.138, 2.06 + Math.cos(a) * 0.138, D + 0.153, k % 3 ? 0.005 : 0.01, 0.026, 0.003, 0, 0, -a); }
+    { const p = F.wp(0, 2.06, D + 0.152); CBZ.clock.hang({ group: o.root, x: p.x, y: p.y, z: p.z, yaw: F.ry, r: 0.155, d1: 0.004, d2: 0.008, th: 0.003, wh: 0.013, wm: 0.009 }); }
     F.solid(-W / 2 - 0.3, W / 2 + 0.3, 0, D + 0.2, 0, H);
     const mats = { stone: L.conc(0x8f877c), wood: L.wood(0x5a3e26), soot: L.paint(0x191512), iron: L.paint(0x2a2a2a),
-      log: L.wood(0x5e4128), ember: L.glow(0xff7a2a, 0.9, true), brass: L.paint(0x9a7a3a) };
+      log: L.wood(0x5e4128), ember: L.glow(0xff7a2a, 0.9, true), brass: L.paint(0x9a7a3a), dial: L.paint(0xf0ebdc) };
     const grp = F.finish(mats, { ember: false });
     return { group: grp, frame: F, front: F.wp(0, 0, 1.6) };
   }

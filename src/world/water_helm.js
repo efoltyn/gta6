@@ -303,6 +303,8 @@
     if (k["a"]) steer += 1;                           // +1 = to PORT (+heading)
     if (k["d"]) steer -= 1;
     if (moored) throttle = steer = 0;
+    // the tank (city/fuel.js) prices the key he holds, and a dry one drives nothing. Paddles need none
+    if (S.engine !== false) { car._lastThrottle = throttle; if (CBZ.fuelStarved && CBZ.fuelStarved(car)) throttle = 0; }
     // Helm input eases at the hull's own rate: a yacht's wheel is many turns
     // lock to lock, a RIB's tiller is instant.
     const sr = S.steerRate;
@@ -570,13 +572,11 @@
     // in a hull. Voice per class — a 4.5m outboard is not a pair of diesels.
     // A paddled hull (spec.engine === false: the kayak) has no voice at all —
     // without this guard `S.audio || "truck"` gave a kayak a sedan engine.
+    car._rev01 = S.engine === false ? 0 : throttle > 0 && spd < 0.15 * S.topMs ? 0.55 : (0.10 + 0.78 * Math.min(1, spd / Math.max(1, S.topMs))) * (throttle || backDown ? 1 : 0.55);      // (what is heard here is what the rev counter at the helm says: world/water_dash.js)
     if (car.player && CBZ.carAudio && S.engine === false) {
       CBZ.carAudio.stop();                      // idempotent: a no-op once the voice is gone
     } else if (car.player && CBZ.carAudio) {
-      const sN = Math.min(1, spd / Math.max(1, S.topMs));
-      let rev = 0.10 + sN * 0.78;
-      if (throttle > 0 && sN < 0.15) rev = Math.max(rev, 0.55);   // opening up at the dock
-      if (throttle === 0 && !backDown) rev = Math.max(0.08, rev * 0.55);
+      const rev = Math.max(0.08, car._rev01);
       const voice = CFG.BOAT_AUDIO_VOICE === false ? "truck" : (S.audio || "truck");
       CBZ.carAudio.update(rev, throttle > 0 || backDown ? 1 : 0, 0, voice, false);
     }

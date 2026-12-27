@@ -224,7 +224,7 @@ const cruise = all().filter(shown);
 {
   const LIMIT = {       // [proud of the top, under the belly], metres
     "b2-fittings": [0.10, 0.24],     // the frame posts' own section; the blade antennas under the centrebody
-    "b2-crew": [-0.10, 0], "b2-glow": [-0.05, 0],                  // inside, with room
+    "b2-crew": [-0.10, 0],                  // inside, with room
     "b2-cabin": [1e-6, 0],                                         // hung from the panes' own edge: never over it
   };
   const names = Array.from(new Set(cruise.map((o) => o.name)));

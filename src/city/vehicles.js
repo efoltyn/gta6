@@ -3201,7 +3201,7 @@
       cushionY: D.cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
       wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: 0.42 },
       eye: { x: drv.eye.x, y: drv.eye.y, z: drv.eye.z },
-      doorX: D.halfW, windowTopY: roofY - 0.05,
+      doorX: D.halfW, windowTopY: roofY - 0.05, dashTopY: D.dashTopY, dashFaceZ: D.dashFaceZ,
       seatLayout: { kind: L.kind, rows: L.rows, seats: L.seats, doors: L.doors },
       dressed: false, derived: true, src: ci.baseY + "|" + ci.peakY + "|" + ci.cx,
     };
@@ -3261,33 +3261,28 @@
   }
   CBZ.carPlayerSeat = playerSeatOf;
 
-  /* THE LIVE COCKPIT — only in the car the player sits in. Two needles on
-     the cluster dials, the wheel turning with the steering input, and in
+  /* THE LIVE COCKPIT — only in the car the player sits in. Its instruments
+     (city/cardash.js), the wheel turning with the steering input, and in
      driver first person a pair of forearms and hands ON the rim (the rig's
      own arms are hidden there: its shoulders are at the lens). They are
      dressed off the live body (fphands.dressOf, in playercars.js), so the
      hands wear what he wears. */
-  const live = { car: null, needles: null, spin: null, hands: null };
+  const live = { car: null, spin: null, hands: null };
   const _armInv = new THREE.Matrix4(), _armS = [new THREE.Vector3(), new THREE.Vector3()];
   function dropLive() {
-    if (live.needles) {
-      if (live.needles.parent) live.needles.parent.remove(live.needles);
-      live.needles.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
-    }
+    if (CBZ.carDash) CBZ.carDash.leave();
     if (live.hands && live.hands.parent) live.hands.parent.remove(live.hands);
     const arms = live.hands && live.hands.userData.arms;
     if (arms && arms.parent) arms.parent.remove(arms);
     if (live.spin) live.spin.rotation.z = 0;
-    live.car = null; live.needles = null; live.spin = null; live.hands = null;
+    live.car = null; live.spin = null; live.hands = null;
   }
   function tickLive(car, vis, ci, ch, seat, fp, steerLeft) {
     if (live.car !== car) {
       dropLive();
       live.car = car;
-      if (CBZ.carCabinNeedles) {
-        live.needles = CBZ.carCabinNeedles(ci);
-        if (live.needles) vis.add(live.needles);
-      }
+      if (CBZ.carDash && !ci.dash) CBZ.carDash.fit(vis, ci);      // (a cab nobody gave a board gets one)
+      if (CBZ.carDash) CBZ.carDash.board(car, vis, ci);           // its instruments (city/cardash.js), which run themselves from here
       const steer = vis.getObjectByName(ci.steerName || "cabin_steer");
       live.spin = steer ? (steer.getObjectByName("cabin_steer_spin") || null) : null;
       if (live.spin && CBZ.carCabinHands && ch && ch.skinSlots) {
@@ -3317,23 +3312,6 @@
           else _armS[i].set(x * 0.20, 0.04, -0.50);
         }
         live.hands.userData.tick(live.spin, _armS);
-      }
-    }
-    if (live.needles) {
-      const spd = Number.isFinite(car.v) ? Math.abs(car.v) : Math.hypot(car.vx || 0, car.vz || 0);
-      const mph = spd * 2.4;                                         // carcluster.js's own scale
-      // revs: the drive loop's gear band when it publishes one, else the
-      // same five-gear sawtooth shape, off the same speed
-      let rev = car._rev;
-      if (!Number.isFinite(rev)) {
-        const sN = Math.min(1, spd / 38), g = Math.min(4.999, sN * 5);
-        rev = spd < 0.3 ? 0.12 : 0.18 + (g - Math.floor(g)) * 0.62 + Math.floor(g) * 0.02;
-      }
-      for (let i = 0; i < live.needles.children.length; i++) {
-        const piv = live.needles.children[i], d = piv.userData.dial;
-        const t = Math.max(0, Math.min(1, d.kind === "speed" ? mph / d.max : rev * 0.95));
-        const a = d.a0 + (d.a1 - d.a0) * t;
-        piv.rotation.z = Math.PI - a;                                // canvas angle -> the driver-facing dial
       }
     }
   }
@@ -4281,7 +4259,7 @@
     this.lastCrashScore = this._pullHoldT = this._arrestRide = this._flats = this._onFire = this._pursuit = this._lift = this._yawRate = this._fuse =
     this._burnByPlayer = this._perfBaseFeel = this._cbzDrive = this._airY = this._airVy = this._captive = this._unitResp = this._flooded =
     this._liftUp = this._mark = this._trunk = this._anchor = this._scrapeAmt = this._pitch = this._airPitch = this._gunSeenT = this._gigFare =
-    this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._fireT =
+    this._odo = this._warm = this._warmAt = this._handbrake = this._dashD = this._boatRec = this._gigLate = this._jackDone = this._airRoll = this._airborne = this._gunLowered = this._yoursErrand = this._fireT =
     this._gunMount = this._rimT = this._steerInput = this._burnTickCD = this._modLaunchCD = this._huskT = this._gig = this._gigBest = this._standing =
     this._burnsOut = this._fuseOnly = this._everDriven = this._anchorLight = this._agroundNoted = this._post = this._deadNoted = this._boatKey =
     this._suspGy = this._gigProp = this._scrapeT = this._beltT = this._waterT = this._engineCutNoted = this._islandCar = this._campaignBaseV0 =
@@ -8593,7 +8571,7 @@
     const vmag = Math.hypot(S.vx, S.vy);
     car._drift = Math.abs(S.vy);
     // brake lights: the brake pedal while rolling, or the handbrake at speed
-    setBrake(car, (S.braking && vmag > 0.4) || (handbrake && vmag > 1));
+    setBrake(car, (S.braking && vmag > 0.4) || (handbrake && vmag > 1)); car._handbrake = handbrake;
     // ---- THE TYRES' RECEIPT: one honest slip number from the chassis ------
     // lateral slide past the peak, wheelspin, the locked handbrake rear and
     // brakes at the limit. It drives rubber, smoke, dust and the squeal.

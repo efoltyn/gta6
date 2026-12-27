@@ -1397,18 +1397,27 @@
 
   /* ------------------------------------------------------------ a display piece
      A watch on a shop pillow (city/jewelry.js): wrapped round a cylinder of
-     radius `radius` whose axis is +X, dial tilted `tilt` rad up from +Z, hands
-     at 10:10 like every watch in every shop window. Real metres. */
+     radius `radius` whose axis is +X, dial tilted `tilt` rad up from +Z, the
+     right way up for whoever stands there.
+     Real metres. Nobody ticks it: its hands are shapes that turn themselves
+     (core/clockface.js turn), shared by every copy of the piece. */
+  const _shopHands = Object.create(null);
+  function shopHands(style) {
+    if (_shopHands[style]) return _shopHands[style];
+    const H = handGeometries(style), out = {};
+    for (const k of ["hour", "minute", "second"]) { const g = out[k] = H[k].clone(); g._shared = true; CBZ.clock.turn(g, { axis: "z", hands: [[0, g.attributes.position.count, k[0]]] }); }
+    return (_shopHands[style] = out);
+  }
   function display(look, radius, tilt) {
     const style = styleKey(look) || "steel";
     const f = makeFit(radius, radius, 0.7);
     const inst = buildInstance(style, f, false);
     setNear(inst, true);
-    tickInstance(inst, { h: 10 + 10 / 60, m: 10, real: 38 });
-    inst.userData.ww.near.sweep = false;
+    const n = inst.userData.ww.near;
+    if (!n.lcd) { const H = shopHands(style); for (const k of ["hour", "minute", "second"]) { n[k].geometry = H[k]; n[k].rotation.z = 0; n[k].userData.live = true; } }
     const t = tilt || 0, c = Math.cos(t), s = Math.sin(t);
     inst.quaternion.setFromRotationMatrix(_m4.makeBasis(
-      new THREE.Vector3(0, -c, s), new THREE.Vector3(1, 0, 0), new THREE.Vector3(0, s, c)));
+      new THREE.Vector3(0, c, -s), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, s, c)));
     return inst;
   }
 

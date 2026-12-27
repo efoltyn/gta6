@@ -369,7 +369,8 @@
       }
       c.fillStyle = "#6c737b"; c.fillRect(0, H - 14, W, 14);           // bottom rail
     }),
-    // the pump operator's panel: stainless with colour-coded discharge tags and gauges
+    // the pump operator's panel: stainless, colour-coded discharge tags, and gauges with their hands on the pin: no pump in this
+    // city is ever put in gear, so nought is what they read
     pump: () => decalMat("pump", 256, 512, function (c, W, H) {
       c.fillStyle = "#c3c8ce"; c.fillRect(0, 0, W, H);
       for (let x = 0; x < W; x += 3) { c.fillStyle = x % 6 ? "#bcc1c7" : "#cbd0d5"; c.fillRect(x, 0, 1, H); }
@@ -378,7 +379,7 @@
         c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2); c.fillStyle = "#f6f6f2"; c.fill();
         c.lineWidth = 3; c.strokeStyle = "#2c2f33"; c.stroke();
         for (let i = 0; i <= 10; i++) { const a = Math.PI * (0.75 + i * 0.15); c.beginPath(); c.moveTo(x + Math.cos(a) * r * 0.78, y + Math.sin(a) * r * 0.78); c.lineTo(x + Math.cos(a) * r * 0.95, y + Math.sin(a) * r * 0.95); c.stroke(); }
-        c.strokeStyle = "#b51d1d"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + r * 0.6, y - r * 0.4); c.stroke();
+        c.strokeStyle = "#b51d1d"; c.beginPath(); c.moveTo(x, y); c.lineTo(x + Math.cos(Math.PI * 0.75) * r * 0.74, y + Math.sin(Math.PI * 0.75) * r * 0.74); c.stroke();
       };
       gauge(84, 92, 50); gauge(172, 92, 50);
       gauge(60, 190, 26); gauge(128, 190, 26); gauge(196, 190, 26);
@@ -838,7 +839,7 @@
       floorY: S.floorY, rows: 1, seatLayout: "cab2",
       doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]),
       doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })),
-    });
+    }, { style: "ambulance" });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
 
     // ---- THE MODULE: a hollow aluminium box on the chassis ----
@@ -1080,7 +1081,7 @@
       floorY: 1.22, rows: 2, seatLayout: "van6",
       doorSpans: [[cD.z0, cD.z1], [fD.z0, fD.z1]],
       doors: doors.map(function (g) { const d = g.userData.carDoor; return { id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 }; }),
-    });
+    }, { style: "firetruck" });
     // ---- the face: chrome grille, quad lamps, the bumper, the Q, horns ----
     const fz = F.cabF;
     RB(root, chrome, -0.58, 0.58, 1.02, 1.62, fz - 0.02, fz + 0.03, 0.03);
@@ -1318,7 +1319,7 @@
       floorY: 1.15, rows: 1, seatLayout: "cab2",
       doorSpans: [[dz0, dz1]],
       doors: doors.map(function (g) { const d = g.userData.carDoor; return { id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 }; }),
-    });
+    }, { style: "bearcat" });
     // ---- THE BOX behind the cab ----
     const wf = zR + Ra, wb = zR - Ra, wTop = 1.06;
     RB(root, paint, -hw, hw, wTop, A.top, zT + 0.05, A.cabB, 0.04);
@@ -1411,7 +1412,7 @@
     root.userData.loftBody = true;
     const doors = B.doors.map(function (Dd) { return K.loftDoor(root, Dd, paint, glass, K.cabinMat()); }), mid = B.section((zCowl + cabBack) / 2);
     K.dressCabin(root, { cabW: mid.xG0 * 2, zR: cabBack + 0.02, zF: zCowl - 0.02, zTR: cabBack + 0.04, zTF: zRoofF, roofW: (mid.xG0 * S.tumble - 0.05) * 2, beltY: mid.yEdge, roofY: yRoof - roofC - 0.03, floorY: S.floorY, rows: 1, seatLayout: "cab2",
-      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) });
+      doorSpans: S.doors.filter((d) => d.side > 0).map((d) => [d.z0, d.z1]), doors: S.doors.map((d) => ({ id: d.id, side: d.side, row: d.row, z0: d.z0, z1: d.z1 })) }, { style: "towtruck" });
     K.addMirrors(root, B.section, lead - 0.1, trim, trim, 1.45);
     // the cab's back wall, its window, the headboard that keeps a load out of it
     RB(root, paint, -0.95, 0.95, 0.66, 2.02, zc - 0.03, zc + 0.02, 0.04); RB(root, M.tint(), -0.55, 0.55, 1.45, 1.86, zc - 0.038, zc - 0.03, 0.02);

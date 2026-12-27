@@ -99,12 +99,11 @@
   function clean() { return CFG.COCKPIT_CLEAN_V2 !== false; }
 
   // Hard draw-call budget per cockpit. 26 was authored before the bomber
-  // costume existed; that costume builds ~34 and the B-2 deck's two mission
-  // stacks make 36, so 26 had become a warn on EVERY bomber build — a warning
-  // that always fires is a warning nobody reads (this repo has been burned by
-  // exactly that once already, in clearanceSweep). 40 is the measured heaviest
+  // costume existed; that costume builds ~34, so 26 had become a warn on EVERY
+  // bomber build — a warning that always fires is a warning nobody reads (this
+  // repo has been burned by exactly that once already, in clearanceSweep). 40 is the measured heaviest
   // costume plus small headroom; a NEW costume that trips it is still a bug.
-  // CLEAN_MAX is the V2 budget: the measured heaviest V2 costume (bomber, 19)
+  // CLEAN_MAX is the V2 budget: the measured heaviest V2 costume (18)
   // plus headroom. A costume that trips it has grown props back.
   const MAX_MESHES = 40;
   const CLEAN_MAX = 22;
@@ -320,7 +319,6 @@
       frame: 0.42, console: 0.60, seat: 0.50, ctrl: 0.38,
       soloBow: 0.55, seatRails: true, pillars: false, lamp2: false, lampEi: 0.90,
       sightDown: 16,      // heads-down by design, but still a certified cockpit
-      stacks: true,       // the two lit mission blocks — see MISSION STACKS below
       bubble: false, wiper: false,   // small faceted windows, no wiper
       sillDrop: 0.14,
     },
@@ -402,7 +400,7 @@
     HOOD_H: 0.085,     // the hood box's authored height (see the taper call below)
     HOOD_NZ: 0.94,     // ...and its taper factors, which scale the box's HALF-HEIGHT
     HOOD_TZ: 0.99,     // at the nose/tail ends (taperBox scales Y by the z factor)
-    LIP_H: 0.075,      // the coaming roll's height
+    LIP_H: 0.055,      // the coaming roll's height
     DECK_LEN: 0.62,    // default nose-deck length
     DECK_H: 0.05, DECK_NZ: 0.55, DECK_TZ: 0.34,
     MARGIN: 0.006,     // m of slack under the vision line, so a rounding
@@ -1055,13 +1053,29 @@
       lampMats.push(m);
       return m;
     }
+    const floodY = topY + gRise * 0.62, floodZ = topZ - gDepth * 0.3;      // up behind the lip: you see its light, not the lamp
+    // THE GLASS HANGS IN SIGHT. The shelf's near edge used to cover the top of
+    // the screens from the seat, whichever way you turned your head: 11% of a
+    // fighter's, 17% of an airliner's, 23% of a bomber's, so no page showed its
+    // first line. The face slides down in its own plane until its top edge lies
+    // on the line from the eye past the lowest thing in the way.
+    {
+      const ca = Math.cos(SS.hoodTilt), sa = Math.sin(SS.hoodTilt), hy = topY + gRise - ey, hz = topZ - gDepth * 0.5 - ez, hb = SIGHT.HOOD_H / 2 * SIGHT.HOOD_TZ;
+      let m = Infinity;
+      const under = function (y, z) { if (z > 0.05) m = Math.min(m, y / z); };
+      under(hy + gDepth / 2 * sa - hb * ca, hz - gDepth / 2 * ca - hb * sa);
+      if (D.lip) under(hy + gDepth / 2 * sa - SIGHT.LIP_H, hz - gDepth / 2 * ca);
+      under(floodY - 0.015 - ey, floodZ - ez);
+      const slide = Math.max(0, pH / 2 - (m * (pCz - ez) - (pCy - ey)) / (upY - m * upZ)) + 0.004;
+      for (const o of [panelMesh, bezel]) { o.position.y -= slide * upY; o.position.z -= slide * upZ; }
+    }
+
     // the panel flood: a strip tucked under the hood's aft lip washing the face.
     // V2 welds the flood and the overhead strip into ONE emissive object: they
     // are the same lamp circuit, they ramp off the same CBZ.nightAmount, and
     // one material instead of two is one less thing the animator writes.
     const lampW = V2 ? weld() : null;
     const floodGeo = taper(pW * 0.92, 0.028, 0.05, { nz: 0.9, tz: 0.9 });
-    const floodY = topY + gRise * 0.42, floodZ = topZ - gDepth * 0.55;
     if (V2) lampW.add(floodGeo, ex, floodY, floodZ);
     else {
       const flood = put(floodGeo, lampMat());
@@ -1081,36 +1095,6 @@
       }
     }
     if (V2) emit(lampW, lampMat(), "cockpit-flood");
-
-    // ---- MISSION STACKS (bomber dressing only) ------------------------------
-    // b2code.html's front office is not a wall of gauges — it is two LIT BLOCKS
-    // flanking the crew: a stores list on one side, a BDA readout on the other,
-    // both in the same phosphor the flight symbology uses. That contrast is most
-    // of why a strategic cockpit reads differently from a fighter's, and it is
-    // two faces, not a system. They ride the consoles the spec ALREADY declares
-    // (no new spec fields, no new material family), sit on each console's own
-    // top surface and cant up toward the crew's eyeline. Being minted through
-    // lampMat() means the caller's existing CBZ.nightAmount ramp drives them for
-    // free — there is no second lighting path here and there must not be one.
-    if (D.stacks) {
-      const hosts = [S.consoleL, S.consoleR];
-      const stackW = V2 ? weld() : null;
-      for (let i = 0; i < hosts.length; i++) {
-        const c = hosts[i];
-        if (!c) continue;
-        const cw = num(c.w, 0.2), cd = num(c.d, 0.5), chh = num(c.h, 0.2);
-        const faceGeo = taper(cw * 0.78, 0.022, cd * 0.62, { nz: 0.94, tz: 0.94 });
-        const fx = ex + num(c.x, 0), fy = ey + num(c.y, 0) + chh / 2 + 0.014, fz = ez + num(c.z, 0);
-        if (V2) stackW.add(faceGeo, fx, fy, fz, -0.10);   // canted up out of the console top
-        else {
-          const face = put(faceGeo, lampMat());
-          face.position.set(fx, fy, fz);
-          face.rotation.x = -0.10;
-          face.name = "cockpit-stack-" + (i ? "R" : "L");
-        }
-      }
-      if (V2) emit(stackW, lampMat(), "cockpit-stacks");
-    }
 
     // -----------------------------------------------------------------
     // 6. CONTROLS — the parts that MOVE. Every animated handle is a GROUP

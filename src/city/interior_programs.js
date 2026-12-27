@@ -8119,7 +8119,7 @@
     F.rug((D0 + D1) / 2, 0, W - 0.3, D1 - D0 - 0.3, FED.carpet);
     // ---- THE VIDEO WALL on the far wall, facing the room -----------------------
     const vwH = Math.min(3.0, F.ceil - 0.95), vwY = 0.85, vwD = D1 - 0.32, vwW = Math.min(W - 2.4, 18);
-    B(A.at(vwD + 0.1, 0), 0, vwW + 0.8, vwY, 0.34, P.bezel, { solid: true });       // the plinth under it
+    B(A.at(vwD + 0.1, 0), 0, vwW + 1.8, vwY, 0.34, P.bezel, { solid: true });       // the plinth under it
     B(A.at(vwD, 0), vwY, vwW + 0.3, vwH + 0.3, 0.16, P.bezel);                       // the frame
     F.lit(A.at(vwD - 0.09, 0), vwY + 0.15, vwW, vwH, 0.02, P.glow, 0.42);            // the field (one draw)
     // tile seams: 6 across, 3 high
@@ -8139,12 +8139,17 @@
         CBZ.cctvAddScreen(h.ox + sp.x, r.y + ty, h.oz + sp.z, -A.nx, -A.nz, { w: tileW, h: tileH, channel: col });
       }
     }
-    // the clock row over the wall: six faces, no words
-    if (F.ceil - (vwY + vwH + 0.3) > 0.5) for (let i = 0; i < 6; i++) {
-      const cl = -vwW / 2 + vwW * (i + 0.5) / 6, cy = vwY + vwH + 0.42;
-      B(A.at(vwD - 0.02, cl), cy, 0.42, 0.42, 0.06, P.bezel);
-      B(A.at(vwD - 0.06, cl), cy + 0.04, 0.34, 0.34, 0.02, P.marble);
-      B(A.at(vwD - 0.08, cl), cy + 0.2, 0.02, 0.14, 0.01, P.bezel);
+    // a clock either side of the wall, on a panel of its own (the hands: core/clockface.js)
+    for (const sg of [-1, 1]) {
+      const cl = sg * (vwW / 2 + 0.5), cy = Math.min(2.7, F.ceil - 0.6), p = A.at(vwD - 0.12, cl);
+      B(A.at(vwD, cl), vwY, 0.7, vwH + 0.3, 0.16, P.bezel);
+      B(A.at(vwD - 0.09, cl), cy - 0.23, 0.46, 0.46, 0.02, FED.steel);
+      B(A.at(vwD - 0.11, cl), cy - 0.2, 0.40, 0.40, 0.02, P.marble);
+      for (const e of [-1, 1]) {                                                    // twelve and six, three and nine
+        B(A.at(vwD - 0.121, cl), cy - 0.02 + e * 0.17, 0.02, 0.04, 0.004, P.bezel);
+        B(A.at(vwD - 0.121, cl + e * 0.17), cy - 0.01, 0.04, 0.02, 0.004, P.bezel);
+      }
+      CBZ.clock.hang({ group: h.b.group, x: p.x, y: r.y + cy, z: p.z, yaw: Math.atan2(-A.nx, -A.nz), r: 0.2, d1: 0.008, d2: 0.014 });
     }
     // ---- CONSOLE ROWS facing the wall ------------------------------------------
     const rowLen = Math.min(W - 3.4, 16), seat = 1.6;

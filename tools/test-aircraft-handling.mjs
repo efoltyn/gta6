@@ -46,6 +46,8 @@ const make = (type, start=null, full=false) => {
   }
   const c=start?C.cityAirborneStart(rec,{alt:500,heading:0,speed:0,here:true,...start}):C.citySpawnFlyableFromProp(rec);
   if(!c) throw Error('failed '+type);
+  // boarded cold: the engines take a moment to start before she answers the lever
+  if(!start) run(60,5);
   return c;
 };
 const run=(hz,s,keys={},axis=null)=>{C.keys=keys;stick=axis;for(let i=0;i<Math.round(hz*s);i++)tick(1/hz)};

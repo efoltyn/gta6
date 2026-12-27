@@ -365,10 +365,8 @@
         at(box(0.044, 0.096, 0.046), 0.065, y + 0.32, z + 0.282, -0.15)], C.black);
       for (const side of [-1, 1]) {
         const x = side * 0.155;
-        put("body", at(box(0.221, 0.20, 0.016), x, sy, sz - 0.064, 0.18), C.lens);
+        put("body", at(box(0.221, 0.20, 0.016), x, sy, sz - 0.064, 0.18), 0x06090c);      // dark: the pilot's own panel is the live one (city/cockpit.js)
         for (let i = 0; i < 4; i++) put("body", at(box(0.024, 0.014, 0.011), x - 0.075 + i * 0.05, sy + 0.118, sz - 0.043), C.edge);
-        put("body", [at(box(0.19, 0.007, 0.006), x, sy, sz - 0.073, 0.18),
-          at(box(0.071, 0.007, 0.006), x, sy + 0.031, sz - 0.068, 0.18)], 0x7bcab1);
         put("body", at(box(0.045, 0.53, 0.012), x, y + 0.362, z - 0.133, 0, 0, -side * 0.095), C.black);
         put("crew", at(box(0.045, 0.482, 0.022), x * 0.765, y + 0.459, z + 0.118, 0, 0, -side * 0.174), C.black);
       }

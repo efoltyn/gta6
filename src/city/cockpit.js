@@ -195,7 +195,7 @@
       panel: { w: 1.52, h: 0.52, dist: 0.86, drop: 0.44, tilt: 0.22 },
       // the 737-style glareshield is a real physical SHELF carrying the mode
       // control panel — deep, and it casts the shadow line that reads "deck"
-      glare: { depth: 0.34, rise: 0.16, w: 1.72 },
+      glare: { depth: 0.24, rise: 0.16, w: 1.72 },
       tub: { w: 2.10, h: 1.55, d: 2.05, floorDrop: 1.10 },
       frame: { railY: 0.42, railHalfW: 0.92, bows: 2, bowR: 0.045, postW: 0.11, windscreenTilt: 0.40 },
       consoleL: { w: 0.26, h: 0.22, d: 0.66, x: -0.86, y: -0.48, z: 0.20 },
@@ -215,7 +215,7 @@
       // heads-down by design and deliberately dark: the B-2's cockpit lighting
       // is kept low so nothing shows from outside. Small faceted windows.
       panel: { w: 1.10, h: 0.46, dist: 0.76, drop: 0.40, tilt: 0.26 },
-      glare: { depth: 0.32, rise: 0.14, w: 1.24 },
+      glare: { depth: 0.22, rise: 0.14, w: 1.24 },
       tub: { w: 1.80, h: 1.36, d: 1.90, floorDrop: 1.06 },
       frame: { railY: 0.34, railHalfW: 0.80, bows: 3, bowR: 0.050, postW: 0.14, windscreenTilt: 0.72 },
       consoleL: { w: 0.26, h: 0.20, d: 0.70, x: -0.70, y: -0.46, z: 0.24 },
@@ -603,7 +603,7 @@
   //  something to be tuned back into agreement later.
   // ============================================================
   const _px = new THREE.Vector3(), _py = new THREE.Vector3(), _pz = new THREE.Vector3();
-  const _state = {};
+  const _state = {}, NONE = [], NIL = {};
 
   CBZ.cockpitFlightState = function (craft, out) {
     const S = out || _state;
@@ -660,18 +660,18 @@
       while (dh > 180) dh -= 360;
       while (dh < -180) dh += 360;
       const yawRate = (dh * D2R) / dtG;
+      rec.turn = fin(rec.turn, 0) + (clamp(dh / dtG, -40, 40) - fin(rec.turn, 0)) * Math.min(1, dtG * 4);
       slip = clamp((Math.tan(clamp(bankRad, -1.2, 1.2)) - yawRate * tas / 9.81) * 0.6, -1, 1);
       rec._hPrev = hdgDeg;
       rec.slip = fin(rec.slip, 0) + (slip - fin(rec.slip, 0)) * Math.min(1, dtG * 5);
       slip = rec.slip;
     }
 
-    // ---- rotor / engine (helicopter). rotorRate is the eased spin-up the
-    // flight model already keeps; autorotation drops the engine needle away
-    // from the rotor needle, which is exactly what the married needles are
-    // FOR — the split IS the emergency.
-    // The flight step uses radians per second, nominally 30 at flight RPM.
-    const rotorRate = clamp(fin(craft.rotorRate, craft.onGround ? 0 : 30) / 30, 0, 1.2);
+    // ---- the rotor turns at craft.rotorRate (radians a second, 30 in flight);
+    // the engines are their own (playeraircraft.js enginesStep). When they stop
+    // in the air their needle falls away from the rotor's, and that split IS
+    // the emergency: nothing here acts it out.
+    const rotorRate = clamp(fin(craft.rotorRate, 0) / 30, 0, 1.2);
     const auto = !!craft.autorotating;
     const thr01 = craft.collective != null ? clamp(fin(craft.collective, 0), 0, 1)
       : craft.thr != null ? clamp(fin(craft.thr, 0), 0, 1)
@@ -690,14 +690,45 @@
     S.roll = bankRad;
     S.aoa = fin(craft.aoa, 0);
     S.slip = slip;
-    S.slipDeg = slip * 8;
+    S.turn = rec && tas > 4 ? fin(rec.turn, 0) : 0;      // degrees a second
+    // how far she really goes sideways of her nose (a helicopter does; a plane here does not)
+    { const h = craft.heading || 0, vx = fin(craft.vx, 0), vz = fin(craft.vz, 0), f = vx * Math.sin(h) + vz * Math.cos(h), r = -vx * Math.cos(h) + vz * Math.sin(h);
+      S.slipDeg = Math.hypot(f, r) > 3 ? Math.atan2(r, f) * R2D : 0; }
     S.g = rec ? fin(rec.g, 1) : 1;
     S.thr = thr01;
-    S.rpm = clamp(0.18 + thr01 * 0.72, 0, 1);
-    S.rotor = auto ? clamp(rotorRate * 0.94, 0, 1.2) : rotorRate;
-    S.ng = auto ? 0.12 : clamp(0.62 + thr01 * 0.42, 0, 1.2);
-    S.torque = auto ? 0.05 : clamp(0.15 + thr01 * 0.85, 0, 1.2);
-    S.fuel = clamp(fin(craft.fuel, 1), 0, 1);
+    S.rotor = rotorRate;
+    // ---- engines and tanks, as they are
+    const udE = (craft.group && craft.group.userData) || NIL, E = udE.airEngines || null, W = craft.wnd;
+    S.eng = E ? E.list : NONE; S.engType = E ? E.type : "fan";
+    let nSum = 0; for (let i = 0; i < S.eng.length; i++) nSum += S.eng[i].n;
+    S.ng = S.eng.length ? nSum / S.eng.length : 0;
+    S.torque = E ? E.torque : 0;
+    // (a fixed propeller is wound up a little by the air it flies into)
+    S.rpm = 2700 * S.ng * (0.87 + 0.13 * clamp(tas / 110, 0, 1));
+    S.burner = fin(craft.afterburner, 0);
+    const F = CBZ.aircraftFuel ? CBZ.aircraftFuel(craft) : null, hour = CBZ.hourSeconds ? CBZ.hourSeconds() : 120;
+    S.fuel = F ? F.frac : 0; S.fuelKg = F ? F.litres * F.kg : 0; S.fuelCapKg = F ? F.capacity * F.kg : 0; S.fuelL = F ? F.litres : 0;
+    S.flowKg = F ? F.flow * F.kg * hour : 0; S.flowL = F ? F.flow * hour : 0;      // an hour of the clock beside it
+    S.left = F ? F.left / hour : 0; S.running = !!(F && F.flow > 0);
+    S.kgH = F ? F.kg * hour : 0; S.lowFrac = F ? F.lowFrac : 0;
+    S.fuelLow = !!(F && F.low); S.fuelOut = !!(F && F.empty);
+    S.fuelLeak = !!(W && W.fuel);
+    // ---- the time, the one clock everybody has
+    const K = CBZ.clock;
+    S.clock = K ? K.text() : ""; S.hands = K ? K.hands() : null;
+    S.emptyAt = F && F.flow > 0 && K ? K.textIn(F.left) : "";
+    // ---- where she is, and who else
+    S.x = craft.pos ? craft.pos.x : 0; S.y = y; S.z = craft.pos ? craft.pos.z : 0;
+    S.fire = false; for (let i = 0; i < S.eng.length; i++) if (S.eng[i].fire) S.fire = true;
+    S.warn = W && W.word ? W.word : "";
+    S.profile = craft.flightProfile || "";
+    // ---- what is on board to fire
+    S.gun = fin(craft.gun, 0); S.flares = fin(craft.flares, 0); S.maxFlares = craft.armed ? 8 : 0; S.hasGun = craft.airClass === "jet" && craft.armed !== false;
+    const row = craft.armed !== false && CBZ.munitionTable ? CBZ.munitionTable.get(craft.kind === "heli" ? "atgm" : "aam") : null;
+    S.wpn = row ? row.name : "";
+    S.stores = CBZ.strategicStores ? CBZ.strategicStores() || NONE : NONE;
+    const T = S.threats = !craft.onGround && craft.armed !== false && CBZ.cityAirThreats ? CBZ.cityAirThreats() : null;
+    S.inbound = false; if (T) for (const m of T.missiles) if (m && m.inbound) S.inbound = true;
     S.hp = craft.maxHp > 0 ? clamp(craft.hp / craft.maxHp, 0, 1) : 1;
     S.ammo = fin(craft.ammo, 0);
     S.maxAmmo = fin(craft.maxAmmo, 0);
@@ -1255,7 +1286,7 @@
   //               it is the real build and not a table of intentions.
   //               **MAY ONLY GO DOWN.** Baseline before COCKPIT_CLEAN_V2:
   //               fighter 29 · heli 31 · airliner 30 · bomber 37 · prop 26,
-  //               total 153. With V2: 16 · 17 · 18 · 19 · 16, total 86.
+  //               total 153. With V2: 16 · 17 · 18 · 18 · 16, total 85.
   //  overBudget — costumes above the V2 prop budget (cockpit_shapes CLEAN_MAX).
   //               Pinned at ZERO: a new costume, or props growing back into an
   //               old one, is what this catches.

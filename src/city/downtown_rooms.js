@@ -108,22 +108,41 @@
     L.box(tr + 0.42, 0.26, 1.24, 0.05, 0.08, 0.05, C.dark); L.box(tr + 0.42, 0.26, 1.32, 0.09, 0.05, 0.15, 0x2a2d31);         // card reader
     L.solid(-len / 2, -D / 2, len / 2, D / 2, 0, 1.24);
   }
-  // the departures board: a long housing hung on two rods, rows of lit lines (time, place, bay) and a clock at its end
+  /* THE COACHES' TIMETABLE: each town has its interval, its minutes past and its bay, the same every day; the board
+     shows the next to go by the town's clock (core/clockface.js repaints it when the minute turns). */
+  function nextCoaches(n) {
+    const now = CBZ.clock.minute(), out = [], C0 = (CBZ.metroCities || []).filter(function (c) { return c && c.name; });
+    const names = C0.length ? C0.map(function (c) { return c.name; }) : ["Cape Harbor", "Kingsport", "Karvel", "Goldspire", "Neon Reef"];
+    names.forEach(function (to, k) {
+      const every = [30, 45, 60, 40, 90][k % 5], past = (k * 35 + 10) % every, first = Math.ceil((now - past) / every) * every + past;
+      for (let t = first; t < first + every * n; t += every) out.push({ in: t - now, at: CBZ.clock.textAt(t / 60), to: to.toUpperCase(), bay: 1 + k % 8 });
+    });
+    return out.sort(function (a, b) { return a.in - b.in; }).slice(0, n);
+  }
+  const BOARDS = Object.create(null);
+  function coachBoard(w, h, rows) {
+    const H = Math.round(1024 * h / w / 8) * 8, key = H + "|" + rows;
+    return BOARDS[key] || (BOARDS[key] = CBZ.clock.screen(1024, H, function (cc) {
+      cc.fillStyle = "#0c0d0f"; cc.fillRect(0, 0, 1024, H);
+      const p = H / rows; cc.font = "700 " + Math.round(p * 0.74) + "px 'Courier New', monospace"; cc.textBaseline = "middle";
+      nextCoaches(rows).forEach(function (d, i) {
+        const y = (i + 0.54) * p; cc.fillStyle = "#ffb43c";
+        cc.textAlign = "right"; cc.fillText(d.at, 235, y, 225); cc.textAlign = "left"; cc.fillText(d.to, 285, y, 590);
+        if (d.in <= 10) cc.fillStyle = "#58e0a0";                        // (she stands at the bay)
+        cc.textAlign = "right"; cc.fillText("BAY " + d.bay, 1010, y, 125);
+      });
+    }));
+  }
+  // the departures board: a long housing hung on two rods, the next coaches (time, place, bay) and a clock at its end
   function departures(L, len) {
     // (hung clear of heads: its foot at 2.12 m or higher, whatever the storey)
     const H = L.P.H, y0 = max(2.12, H - 0.98), h = max(0.5, H - 0.1 - y0), rows = max(3, Math.floor((h - 0.12) / 0.145));
     for (const e of [-1, 1]) L.cyl(e * (len / 2 - 0.5), 0, y0 + h, 0.05, max(0.02, H - (y0 + h)), C.grey, { seg: 8 });
     L.box(0, 0, y0, len, h, 0.16, 0x16181b); L.box(0, 0.082, y0 + 0.03, len - 0.1, h - 0.06, 0.006, 0x0c0d0f);
-    const m = L.P.hand;
-    for (let i = 0; i < rows; i++) {
-      const y = y0 + h - 0.17 - i * 0.145;
-      L.box(m * (-len / 2 + 0.42), 0.087, y, 0.44, 0.07, 0.004, 0xffb43c, { glow: true });                               // the time
-      L.box(m * (-len / 2 + 0.9 + (len - 2.9) * (0.3 + ((i * 7) % 5) * 0.035)), 0.087, y, (len - 2.9) * (0.6 + ((i * 7) % 5) * 0.07), 0.07, 0.004, 0xffb43c, { glow: true });   // the place
-      L.box(m * (len / 2 - 1.5), 0.087, y, 0.26, 0.07, 0.004, i === 1 ? 0x58e0a0 : 0xffb43c, { glow: true });            // the bay
-    }
-    // the clock at the end: a face, the hands
-    const cr = m * (len / 2 - 0.55), cd = min(0.56, h - 0.12);
-    L.hcylF(cr, 0.085, y0 + h / 2, 0.01, cd, 0xf4f2ea, { seg: 20 }); L.box(cr, 0.094, y0 + h / 2, 0.02, cd * 0.38, 0.004, 0x1c1d20); L.box(cr + cd * 0.14, 0.094, y0 + h / 2 - 0.01, cd * 0.3, 0.02, 0.004, 0x1c1d20);
+    const m = L.P.hand, y = y0 + h / 2, cr = m * (len / 2 - 0.55), cd = min(0.56, h - 0.12), w = len - 1.0, bh = h - 0.12, br = m * -0.4;
+    L.P.hang(L.a(br, 0.088), L.v(br, 0.088), L.fa, L.fv, y, { face: coachBoard(w, bh, rows), w: w, h: bh });
+    L.hcylF(cr, 0.085, y, 0.01, cd, 0xf4f2ea, { seg: 20 });
+    L.P.hang(L.a(cr, 0), L.v(cr, 0), L.fa, L.fv, y, { r: cd / 2, d1: 0.092, d2: 0.096, col: 0x1c1d20 });
   }
   // the network map on a floor stand: a frame on two legs, the lines in their colours, the stops, where you are
   function routeMap(L) {

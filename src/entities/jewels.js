@@ -52,12 +52,12 @@
     else P(K, K.cyl(caseR, caseR, 0.5, { n: 20 }), o.metal, false, { p: [1.62, 0, 0], r: [0, 0, Math.PI / 2] });
     if (o.square) P(K, K.box(0.06, caseR * 1.3, caseR * 1.3), o.dial || M.dial, true, { p: [1.89, 0, 0] });
     else P(K, K.cyl(caseR * 0.82, caseR * 0.82, 0.06, { n: 20 }), o.dial || M.dial, true, { p: [1.89, 0, 0], r: [0, 0, Math.PI / 2] });
-    if (!o.square) {
-      // the hands of the clock, on the dial
-      P(K, K.box(0.03, 0.8, 0.09), o.hands || M.white, true, { p: [1.93, 0.34, 0], r: [0.4, 0, 0] });
-      P(K, K.box(0.03, 0.6, 0.09), o.hands || M.white, true, { p: [1.93, 0.0, 0.25], r: [-1.2, 0, 0] });
-    } else P(K, K.box(0.03, 0.26, 0.9), o.hands || M.green, true, { p: [1.93, 0, 0] });
-    P(K, K.cyl(0.13, 0.13, 0.22, { n: 8 }), o.metal, false, { p: [1.62, 0, caseR + 0.08], r: [Math.PI / 2, 0, 0] });
+    // the hands, drawn at twelve (-z, along the strap; three is toward the hand, -y, where the crown is): parts() has
+    // core/clockface.js turn them, in the one shape every wearer of this watch shares. A square one is a digital
+    if (!o.square) for (const [k, w, l, x] of [["h", 0.13, caseR * 0.42, 1.93], ["m", 0.09, caseR * 0.66, 1.97]]) {
+      P(K, K.box(0.03, w, l), o.hands || M.white, true, { p: [x, 0, 0.06 - l / 2] }); K.parts[K.parts.length - 1].hand = k;
+    } else K.lcd = { hex: o.hands || M.green, w: caseR * 1.24 };
+    P(K, K.cyl(0.13, 0.13, 0.22, { n: 8 }), o.metal, false, { p: [1.62, -caseR * (o.square ? 0.8 : 1) - 0.08, 0] });
     if (o.bezel) {
       P(K, K.torus(caseR * 0.9, 0.16, { n: 24, m: 6 }), o.bezel, false, { p: [1.88, 0, 0], r: [0, Math.PI / 2, 0] });
       if (o.stones) for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; P(K, K.ball(0.15, 6), o.stones, false, { p: [1.97, Math.cos(a) * caseR * 0.9, Math.sin(a) * caseR * 0.9] }); }
@@ -201,6 +201,7 @@
     return MATS;
   }
   const GEO = new Map();
+  let LCD = null;
   function parts(id) {
     const d = BY[id]; if (!d) return null;
     let r = GEO.get(id);
@@ -208,7 +209,10 @@
     const K = CBZ.hats.kit(0);
     d.build(K);
     const met = K.parts.filter(function (p) { return !p.e; }), ena = K.parts.filter(function (p) { return p.e; });
-    r = { metal: met.length ? CBZ.hats.merge(met, {}, true) : null, enamel: ena.length ? CBZ.hats.merge(ena, {}, true) : null };
+    r = { metal: met.length ? CBZ.hats.merge(met, {}, true) : null, enamel: ena.length ? CBZ.hats.merge(ena, {}, true) : null, lcd: K.lcd || null };
+    const hands = []; let at = 0;
+    for (const p of ena) { const n = p.g.attributes.position.count; if (p.hand) hands.push([at, n, p.hand]); at += n; }
+    if (hands.length) CBZ.clock.turn(r.enamel, { axis: "x", hands: hands });
     GEO.set(id, r);
     return r;
   }
@@ -218,6 +222,10 @@
     g.name = "jewel:" + id; g.userData.jewelId = id;
     if (pr.metal) { const a = new THREE.Mesh(pr.metal, m.metal); a.castShadow = false; g.add(a); }
     if (pr.enamel) { const b = new THREE.Mesh(pr.enamel, m.enamel); b.castShadow = false; g.add(b); }
+    if (pr.lcd) {      // the digits on the dial, reading toward the hand
+      if (!LCD) { LCD = new THREE.PlaneGeometry(1, 0.375); LCD.applyMatrix4(new THREE.Matrix4().makeBasis(new V3(0, -1, 0), new V3(0, 0, -1), new V3(1, 0, 0))); LCD._shared = true; }
+      const c = new THREE.Mesh(LCD, CBZ.clock.digits(pr.lcd.hex)); c.position.x = 1.94; c.scale.set(1, pr.lcd.w, pr.lcd.w); c.castShadow = false; g.add(c);
+    }
     return g;
   }
   CBZ.jewels = {

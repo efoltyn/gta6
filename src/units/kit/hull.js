@@ -1296,7 +1296,8 @@
      block with glass stuck on it used to be. o: { hw, zr (back wall), y0, y1 (roof), belt, head (the side windows'
      sill and lintel), wind: [sill, lintel] of the windscreen, edge: [[z, y]...] the front from the foot to the roof,
      win: [[z0, z1]...] the side windows, floor, seat (the cushion's top, y), seats: [x...], seatZ, wheel: x,
-     hatch: [x, z, r] left open in nothing but paint } */
+     hatch: [x, z, r] left open in nothing but paint, bare: no wheel and no dials (the truck
+     hangs live ones: city/cardash.js fit) } */
   function cabShell(G, o) {
     const E = o.edge, t = 0.05, hw = o.hw;
     const at = function (y) { for (let i = 1; i < E.length; i++) if (y <= E[i][1] + 1e-6) { const a = E[i - 1], b = E[i]; return a[0] + (b[0] - a[0]) * clamp((y - a[1]) / ((b[1] - a[1]) || 1), 0, 1); } return E[E.length - 1][0]; };
@@ -1332,15 +1333,14 @@
     // the dashboard across, the dials before the driver, the panel with the switches
     G.m("black").c(1).box(0, S - 0.02, w0 - 0.10, 2 * hw - 0.14, 0.32, 0.24).box(0, S + 0.16, w0 - 0.10, 2 * hw - 0.14, 0.04, 0.32, 0.15);
     const D = w0 - 0.225;
-    G.m("lamp").c(0.85); [-0.19, -0.06, 0.08, 0.2].forEach(function (d, i) { G.cyl(o.wheel + d, S + 0.05, D, i & 1 ? 0.05 : 0.038, i & 1 ? 0.05 : 0.038, 0.012, "z", 12); });
-    G.m("amber").c(1); for (let i = 0; i < 4; i++) G.box(o.wheel - 0.14 + i * 0.09, S - 0.05, D, 0.03, 0.02, 0.012);
+    if (!o.bare) { G.m("black").c(0.6); [-0.19, -0.06, 0.08, 0.2].forEach(function (d, i) { G.cyl(o.wheel + d, S + 0.05, D, i & 1 ? 0.05 : 0.038, i & 1 ? 0.05 : 0.038, 0.012, "z", 12); }); }
     G.m("dark").c(1.0).box(-o.wheel * 0.55, S + 0.03, D - 0.01, 0.52, 0.22, 0.05);
     G.m("metal").c(1); for (let r = 0; r < 2; r++) for (let i = 0; i < 6; i++) G.box(-o.wheel * 0.55 - 0.2 + i * 0.08, S - 0.01 + r * 0.09, D - 0.045, 0.014, 0.035, 0.02);
     G.m("tail").c(1).box(-o.wheel * 0.55 + 0.22, S + 0.10, D - 0.045, 0.03, 0.03, 0.02);
     // the wheel on its column, the lever, two pedals
-    const wy = S + 0.34, wz = o.seatZ + 0.47, tilt = -0.9; G.m("black").c(1).save().tf(o.wheel, wy, wz, tilt, 0, 0);
+    const wy = S + 0.34, wz = o.seatZ + 0.47, tilt = -0.9; if (!o.bare) { G.m("black").c(1).save().tf(o.wheel, wy, wz, tilt, 0, 0);
     for (let i = 0; i < 16; i++) { const a = i * PI / 8, b = a + PI / 8; G.tube([Math.cos(a) * 0.21, 0, Math.sin(a) * 0.21], [Math.cos(b) * 0.21, 0, Math.sin(b) * 0.21], 0.015, 0.015, 5); }
-    [0.5, 2.6, 4.71].forEach(function (a) { G.tube([0, 0, 0], [Math.cos(a) * 0.21, 0, Math.sin(a) * 0.21], 0.012, 0.012, 5); }); G.cyl(0, 0, 0, 0.045, 0.045, 0.04, "y", 10).restore();
+    [0.5, 2.6, 4.71].forEach(function (a) { G.tube([0, 0, 0], [Math.cos(a) * 0.21, 0, Math.sin(a) * 0.21], 0.012, 0.012, 5); }); G.cyl(0, 0, 0, 0.045, 0.045, 0.04, "y", 10).restore(); } else G.m("black").c(1);
     G.tube([o.wheel, wy - 0.02, wz], [o.wheel, S - 0.1, w0 - 0.08], 0.022, 0.028, 7);
     G.tube([o.wheel - 0.33, F, o.seatZ + 0.42], [o.wheel - 0.35, S + 0.06, o.seatZ + 0.36], 0.012, 0.012, 5).sphere(o.wheel - 0.35, S + 0.08, o.seatZ + 0.36, 0.032, 6);
     [-0.1, 0.08].forEach(function (d) { G.box(o.wheel + d, F + 0.10, w0 - 0.10, 0.07, 0.11, 0.02, -0.5); });

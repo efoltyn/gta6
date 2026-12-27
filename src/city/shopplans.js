@@ -772,8 +772,7 @@
     const cu2 = Math.min(P.gateU - 1.0, m1 + 0.75), cy = y + 1.95, hy = Math.atan2(-F.nz, F.nx);
     B.box(F.x(cu2, wv - 0.03), cy, F.z(cu2, wv - 0.03), 0.05, 0.46, 0.46, BRASS, { shape: "hcyl", yaw: hy });
     B.box(F.x(cu2, wv - 0.058), cy, F.z(cu2, wv - 0.058), 0.008, 0.4, 0.4, 0xf4f1e6, { shape: "hcyl", yaw: hy });
-    F.span(B, cu2 - 0.008, cu2 + 0.008, wv - 0.066, wv - 0.062, cy, 0.15, 0x1a1a1c);                 // the hands, at ten past nine
-    F.span(B, cu2 - 0.11, cu2, wv - 0.066, wv - 0.062, cy - 0.008, 0.016, 0x1a1a1c);
+    if (B.hang) B.hang(F.x(cu2, wv - 0.062), cy, F.z(cu2, wv - 0.062), F.yaw(0, -1), { r: 0.2, d1: 0.005, d2: 0.008, lm: 0.14, col: 0x1a1a1c });   // hands: core/clockface.js
     for (let q = 0; q < 4; q++) {
       const a = q * Math.PI / 2, du = Math.sin(a) * 0.17, dy = Math.cos(a) * 0.17;
       F.span(B, cu2 + du - 0.012, cu2 + du + 0.012, wv - 0.064, wv - 0.062, cy + dy - 0.012, 0.024, BRASS);

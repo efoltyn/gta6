@@ -134,6 +134,18 @@
     g.add(m);
     return m;
   }
+  // A PART THAT TELLS THE TIME (a watch's hands, a phone's clock) changes: it
+  // is never baked, it hangs on the baked piece as itself (section 4b)
+  function live(m) { m.userData.live = true; m.castShadow = false; return m; }
+  const HANDS = Object.create(null);
+  // a hand w wide reaching l from the middle of a dial that looks up (+Y, twelve at -Z)
+  function gHand(k, w, l) {
+    if (HANDS[k]) return HANDS[k];
+    const g = new THREE.BoxGeometry(w, 0.0008, l + 0.003); g.translate(0, 0, 0.0015 - l / 2); g._shared = true;
+    return (HANDS[k] = CBZ.clock.turn(g, { axis: "y", hands: [[0, g.attributes.position.count, k]] }));
+  }
+  let PANE = null;                                  // 1 x 1, face up, its top at -Z
+  function gPane() { if (!PANE) { PANE = new THREE.PlaneGeometry(1, 1); PANE.rotateX(-Math.PI / 2); PANE._shared = true; } return PANE; }
   function bx(g, mat, w, h, d, x, y, z, rx, ry, rz) { return put(g, gBox(w, h, d), mat, x, y, z, rx, ry, rz); }
   function cy(g, mat, rt, rb, h, x, y, z, rx, ry, rz, seg) { return put(g, gCyl(rt, rb, h, seg), mat, x, y, z, rx, ry, rz); }
   function wg(g, mat, r, h, ts, tl, x, y, z, rx, ry, rz) { return put(g, gCyl(r, r, h, 18, ts, tl), mat, x, y, z, rx, ry, rz); }
@@ -1890,14 +1902,13 @@
     // A SMARTPHONE face up, 71.5 x 147 x 7.8 mm: the rounded graphite frame,
     // the glass with its lit lock screen, the island at the top, the side keys.
     phone: function (g) {
-      const frame = S(0x3a3d44), glass = S(0x0b0d10), wall = S(0x23406e), wallL = S(0x5a7fb8), key = S(0x2a2d33), clock = S(0xe8eef6);
+      const frame = S(0x3a3d44), glass = S(0x0b0d10), wall = S(0x23406e), wallL = S(0x5a7fb8), key = S(0x2a2d33);
       const W = 0.0715, L = 0.147, T = 0.0078;
       put(g, gRRect(W, L, 0.010, T), frame, 0, 0, 0);
       put(g, gRRect(W - 0.0026, L - 0.0026, 0.009, 0.0006), glass, 0, T, 0);
       put(g, gRRect(W - 0.0066, L - 0.0066, 0.007, 0.0004), wall, 0, T + 0.0003, 0);
-      const glow = cy(g, wallL, 0.030, 0.030, 0.0003, 0.008, T + 0.0008, 0.020, 0, 0, 0, 18); glow.scale.set(1, 1, 1.8);
-      bx(g, clock, 0.026, 0.0003, 0.010, 0, T + 0.0009, -0.040);                // the time
-      bx(g, clock, 0.016, 0.0003, 0.0025, 0, T + 0.0009, -0.030);               // the date
+      const glow = cy(g, wallL, 0.024, 0.024, 0.0003, 0.006, T + 0.0008, 0.022, 0, 0, 0, 18); glow.scale.set(1, 1, 1.8);
+      live(put(g, gPane(), CBZ.clock.digits(0xe8eef6), 0, T + 0.0014, -0.040)).scale.set(0.044, 1, 0.0165);   // the time
       put(g, gRRect(0.018, 0.005, 0.0024, 0.0004), glass, 0, T + 0.0009, -0.0655);   // the island
       bx(g, key, 0.0012, 0.0035, 0.020, W / 2 + 0.0004, T / 2, -0.030);          // power
       for (const z of [-0.045, -0.026]) bx(g, key, 0.0012, 0.0035, 0.012, -W / 2 - 0.0004, T / 2, z);
@@ -2104,8 +2115,7 @@
       bd(g, metalD, 0.0215, 0.003, 0.0185, 24);                                        // the bezel ring
       cy(g, dial, 0.0175, 0.0175, 0.001, 0, 0.0185, 0, 0, 0, 0, 24);                  // the dial
       for (let i = 0; i < 12; i++) { const a = i * TAU / 12; bx(g, hand, 0.0012, 0.0006, 0.0035, Math.sin(a) * 0.0148, 0.0192, Math.cos(a) * 0.0148, 0, a, 0); }
-      bx(g, hand, 0.0014, 0.0008, 0.012, 0.003, 0.0196, -0.004, 0, 0.6, 0);            // the hands
-      bx(g, hand, 0.0012, 0.0008, 0.016, -0.004, 0.0198, -0.005, 0, -0.85, 0);
+      live(put(g, gHand("h", 0.0016, 0.0085), hand, 0, 0.0196, 0)); live(put(g, gHand("m", 0.0012, 0.0135), hand, 0, 0.0200, 0));   // the hands
       cy(g, metalD, 0.0035, 0.0035, 0.004, 0.0235, 0.012, 0, 0, 0, Math.PI / 2, 10);  // the crown
       for (const s of [-1, 1]) for (let i = 0; i < 6; i++)                              // the bracelet, links lying out
         bx(g, i % 2 ? metalD : metal, 0.020 - i * 0.0004, 0.0045, 0.0088, 0, 0.0035, s * (0.025 + i * 0.0092));
@@ -3015,7 +3025,7 @@
     let paper = false;
     if (ATLAS) root.traverse(function (o) { if (o.isMesh && o.material && o.material.map === ATLAS) paper = true; });
     root.traverse(function (o) {
-      if (!o.isMesh || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
+      if (!o.isMesh || o.userData.live || !o.geometry || !o.geometry.attributes || !o.geometry.attributes.position) return;
       for (let p = o; p && p !== root; p = p.parent) if (!p.visible) return;
       const src = o.geometry, geo = src.index ? src.toNonIndexed() : src;
       if (!geo.attributes.normal) geo.computeVertexNormals();
@@ -3063,6 +3073,13 @@
     out._shared = true;
     return out;
   }
+  // the live parts of a group, seated in its own frame: what every copy of its bake carries
+  function livesOf(root) {
+    let out = null;
+    root.updateMatrixWorld(true); _bi.copy(root.matrixWorld).invert();
+    root.traverse(function (o) { if (o.isMesh && o.userData.live) { const m = new THREE.Mesh(o.geometry, o.material); m.userData.live = true; m.applyMatrix4(_bm.multiplyMatrices(_bi, o.matrixWorld)); (out = out || []).push(m); } });
+    return out;
+  }
   const BAKED = new Map();
   function bakeKey(name, opts) {
     let k = String(name == null ? "" : name) + "|";
@@ -3080,7 +3097,7 @@
     const at = function (f) { const lod0 = LOD; LOD = lod; try { return f(); } finally { LOD = lod0; } };
     const grp = at(function () { return CBZ.itemAsset(name, null, opts); }); if (!grp) return; yield;
     const geo = BAKED.has(k) ? null : at(function () { return bakeGroup(grp); });
-    if (geo) BAKED.set(k, { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName });
+    if (geo) BAKED.set(k, { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName });
   };
   CBZ.itemAssetBaked = function (key, name, row, opts) {
     const k = key || bakeKey(name, opts);
@@ -3092,13 +3109,14 @@
       try { grp = CBZ.itemAsset(name, row, opts); geo = grp ? bakeGroup(grp) : null; } finally { LOD = lod0; }
       if (!grp) return null;
       if (!geo) return null;
-      e = { geo: geo, kind: grp.userData.itemAsset, name: grp.userData.itemName };
+      e = { geo: geo, live: livesOf(grp), kind: grp.userData.itemAsset, name: grp.userData.itemName };
       BAKED.set(k, e);
     }
     const m = new THREE.Mesh(e.geo, e.geo.userData.paper ? atlasVcMat() : vcMat());
     m.castShadow = true; m.receiveShadow = true;
     m.userData.itemAsset = e.kind;
     m.userData.itemName = e.name;
+    if (e.live) for (const q of e.live) m.add(q.clone());
     return m;
   };
   // for callers that author their own group (systems/resources.js's scrap pile)

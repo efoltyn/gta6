@@ -110,7 +110,7 @@
   const RGB = function (hex) { return [(hex >> 16 & 255) / 255, (hex >> 8 & 255) / 255, (hex & 255) / 255]; };
   const C = {
     seam: 0x1d201a, gunmetal: 0x2a2c2d, black: 0x0c0d0e, rubber: 0x161718, steel: 0x55595c,
-    interior: 0x3a3f37, floor: 0x1f2120, panel: 0x18191a, screen: 0x1b2a2e, canvas: 0x5d5a45,
+    interior: 0x3a3f37, floor: 0x1f2120, panel: 0x18191a, screen: 0x06090c, canvas: 0x5d5a45,
     blade: 0x26292b, edge: 0x7a7e80, tipCap: 0x8a8d8e,
     suit: 0x5c6150, vest: 0x4b4d3c, helmet: 0x494d3d, visor: 0x101213, skin: 0xa77f63, glove: 0x2a2924,
     boot: 0x4a3f30, uniform: 0x6c6a52, kit: 0x575540, rifle: 0x1c1d1e, rope: 0x2b2a26, pack: 0x5a5641,
@@ -463,7 +463,8 @@
     put("body", [at(box(1.95, 0.55, 0.12), 0, 1.40, 4.05, -0.25), at(box(1.85, 0.08, 0.36), 0, 1.70, 3.95, -0.10),
       at(box(0.36, 0.32, 1.05), 0, 0.95, 3.35), at(box(0.45, 0.10, 0.70), 0, 2.12, 3.25)], C.panel);
     yield;
-    // Keep the display faces coplanar with the raked instrument panel.
+    // Keep the display faces coplanar with the raked instrument panel. They are
+    // dark glass: the pilot's own panel is the live one (city/cockpit.js).
     // The old six screens intersected each other and disappeared into it.
     const panel = function (x, y, depth, w, h, d) {
       return at(box(w, h, d), x, 1.40 + 0.969 * y - 0.247 * depth, 4.05 - 0.247 * y - 0.969 * depth, -0.25);
@@ -472,15 +473,6 @@
       put("body", panel(x, 0, 0.076, 0.338, 0.33, 0.038), C.black);
       put("body", panel(x, 0.01, 0.097, 0.286, 0.244, 0.009), C.screen);
       for (let i = 0; i < 4; i++) put("body", panel(x + (i - 1.5) * 0.06, -0.14, 0.098, 0.032, 0.015, 0.018), C.steel);
-      if (x) {
-        put("body", [panel(x, 0, 0.104, 0.235, 0.007, 0.006),
-          panel(x, 0.032, 0.104, 0.087, 0.006, 0.006), panel(x, -0.032, 0.104, 0.087, 0.006, 0.006)], 0x97d4cc);
-      } else {
-        for (let i = 0; i < 5; i++) {
-          const h = 0.09 + (i % 3) * 0.036;
-          put("body", panel((i - 2) * 0.048, h * 0.5 - 0.084, 0.104, 0.019, h, 0.007), 0x74bb9a);
-        }
-      }
     }
     for (const z of [3.12, 3.285, 3.45, 3.615]) {
       put("body", at(box(0.213, 0.015, 0.106), 0, 1.114, z), C.screen);

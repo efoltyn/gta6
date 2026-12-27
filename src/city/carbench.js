@@ -198,5 +198,15 @@
   }
   let tendT = 0; if (CBZ.onUpdate) CBZ.onUpdate(37.94, function (dt) { for (const c of alive) { const F = c._hero, H = F && F.pit && HERO[c.group && c.group.userData.carStyle]; if (H) H.sway(F.pit, c, dt); } if ((tendT -= dt) > 0 || !CBZ.camera) return; tendT = 0.25; tend(CBZ.camera.position); });
 
-  CBZ.carBench = { P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, pocket: pocket, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, metal: metal, lacquer: lacquer, matte: matte, phone: PHONE, lens: lensMat, glint: glintMat, tend: tend };
+  /* A CLOCK ON A DASH THAT IS RIGHT. clockHands puts the two hands on a dial at o that looks along n (back at the seats):
+     the hour's and the minute's [length, width, how far off o], each with a tail behind the pin. tellTime is the hero's live(). */
+  function clockHands(G, mat, o, n, tail, two) {
+    two.forEach(([len, w, off], i) => { const b = new Bench(), g = new THREE.Group(), p = add(o, n, off); b.bar(mat, V(0, -tail, 0), V(0, len, 0), w, 0.0012, [0, 0, 1]); b.hang(g); g.name = i ? "hand_m" : "hand_h"; g.position.set(p[0], p[1], p[2]); g.rotation.set(Math.atan2(n[1], -n[2]), Math.PI, 0, "YXZ"); G.add(g); });
+  }
+  function tellTime(pit) {
+    const u = pit.userData, H = CBZ.clock.hands(); if (!u.hands) u.hands = [pit.getObjectByName("hand_h"), pit.getObjectByName("hand_m")];
+    if (u.hands[0]) { u.hands[0].rotation.z = -H.h; u.hands[1].rotation.z = -H.m; }
+  }
+
+  CBZ.carBench = { clockHands: clockHands, tellTime: tellTime, P: P, line: line, lerp: lerp, clamp: clamp, ease: ease, V: V, sub: sub, add: add, cross: cross, dot: dot, unit: unit, mixV: mixV, Bench: Bench, comb: comb, flip: flip, orderRing: orderRing, round: round, seam: seam, strip: strip, pocket: pocket, atY: atY, std: std, flat: flat, dye: dye, chrome: chrome, bright: bright, tone: tone, metal: metal, lacquer: lacquer, matte: matte, phone: PHONE, lens: lensMat, glint: glintMat, tend: tend };
 })();

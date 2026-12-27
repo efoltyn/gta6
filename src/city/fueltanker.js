@@ -232,7 +232,7 @@
       put(root, cached("tk_cl", () => new THREE.BoxGeometry(0.11, 0.06, 0.09)), m.amber, li * 0.42, 2.95, 3.08);
     }
     // the room: the one solver every cab uses (seats, wheel, dials; whoever drives it is seen)
-    K.dressCabin(root, { cabW: 2.20, zR: 1.95, zF: 3.16, zTR: 2.05, zTF: 3.02, roofW: 2.16, beltY: 2.015, roofY: 2.655, floorY: 1.285, rows: 1, seatLayout: "cab2", doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })) });
+    K.dressCabin(root, { cabW: 2.20, zR: 1.95, zF: 3.16, zTR: 2.05, zTF: 3.02, roofW: 2.16, beltY: 2.015, roofY: 2.655, floorY: 1.285, rows: 1, seatLayout: "cab2", doorSpans: [DZ], doors: [1, -1].map((s) => ({ id: s > 0 ? "FL" : "FR", side: s, row: 0, z0: DZ[0], z1: DZ[1] })) }, { style: "tanker" });
 
     // ---- 3. THE ICONIC POLISHED CYLINDRICAL FUEL TANK (z: -4.55 .. +1.35) ----
     const tankGroup = new THREE.Group();

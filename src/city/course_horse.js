@@ -58,7 +58,6 @@
     T.clock = S.add(Math.round(240 * k), Math.round(240 * k), (x, w) => {
       const c = w / 2; x.fillStyle = "#f7f1df"; x.beginPath(); x.arc(c, c, c * 0.97, 0, 7); x.fill(); x.lineWidth = c * 0.07; x.strokeStyle = "#23382c"; x.stroke(); x.fillStyle = "#23382c"; x.textAlign = "center"; x.textBaseline = "middle"; x.font = `bold ${c * 0.2}px Georgia, serif`;
       ["XII", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI"].forEach((s, i) => { x.save(); x.translate(c + Math.sin(i * PI / 6) * c * 0.75, c - Math.cos(i * PI / 6) * c * 0.75); x.rotate(i * PI / 6); x.fillText(s, 0, 0); x.restore(); });
-      for (const [a, l, w2] of [[PI * 0.62, 0.45, 0.07], [PI * 1.12, 0.66, 0.045]]) { x.strokeStyle = "#1b1b1b"; x.lineWidth = c * w2; x.lineCap = "round"; x.beginPath(); x.moveTo(c, c); x.lineTo(c + Math.sin(a) * c * l, c - Math.cos(a) * c * l); x.stroke(); }
     });
     T.finish = t(360, 64, "FINISH", { bg: "#b3242a", fg: "#fff" });
     T.bet = t(420, 62, "BETTING HALL", { bg: "#1d3f2b", fg: "#f0e2b4", rim: "#c9a24c" });
@@ -310,7 +309,7 @@
       P.box(cx, y0 - 0.02, zf + dir * 0.1, hw * 2 + 0.6, 0.34, 0.36, GREEN); P.lathe(cx, top - 0.1, zf + dir * 0.74, [[0.16, 0], [0.1, 0.5], [0.26, 0.8], [0.12, 1.1], [0.02, 1.9]], 8, BRASS);
       const cy = y0 + (top - y0) * (big ? 0.4 : 0.34), r = big ? 1.75 : 0.95;
       P.at(cx, cy, zf + dir * 0.03, dir > 0 ? 0 : PI, B => { for (let i = 0; i < 20; i++) { const a = i / 20 * 2 * PI, c = (i + 1) / 20 * 2 * PI; B.bar(Math.cos(a) * r, Math.sin(a) * r, 0.06, Math.cos(c) * r, Math.sin(c) * r, 0.06, big ? 0.24 : 0.16, GREEN); } if (!big) { B.in(LIT.lamp, D => D.at(0, 0, 0.03, 0, E2 => { for (let i = 0; i < 12; i++) { const a = i / 12 * 2 * PI, c = (i + 1) / 12 * 2 * PI; E2.tri([0, 0, 0], [Math.cos(a) * r, Math.sin(a) * r, 0], [Math.cos(c) * r, Math.sin(c) * r, 0], 0xe9cf8e); } })); for (const a of [0, PI / 4, PI / 2, -PI / 4]) B.bar(-Math.cos(a) * r, -Math.sin(a) * r, 0.07, Math.cos(a) * r, Math.sin(a) * r, 0.07, 0.07, WHITE); } });
-      if (big) { b.s.in(LIT.lamp - 5, B => B.board(cx, cy, zf + dir * 0.08, r * 2, r * 2, T.clock, dir > 0 ? 0 : PI)); if (dir < 0) b.s.board(cx, y0 + 0.72, zf + dir * 0.09, 11.5, 1.35, T.name, PI, 0x2c4a38); else b.s.board(cx, y0 + 0.72, zf + dir * 0.09, 11.5, 1.35, T.name, 0, 0x2c4a38); }
+      if (big) { CBZ.clock.hang({ group: C.far, x: cx, y: cy, z: zf + dir * 0.08, yaw: dir > 0 ? 0 : PI, r, range: 260, d1: 0.05, d2: 0.09, lh: r * 0.48, lm: r * 0.68, wh: 0.13, wm: 0.08, th: 0.03, col: 0x1b1b1b }); b.s.in(LIT.lamp - 5, B => B.board(cx, cy, zf + dir * 0.08, r * 2, r * 2, T.clock, dir > 0 ? 0 : PI)); if (dir < 0) b.s.board(cx, y0 + 0.72, zf + dir * 0.09, 11.5, 1.35, T.name, PI, 0x2c4a38); else b.s.board(cx, y0 + 0.72, zf + dir * 0.09, 11.5, 1.35, T.name, 0, 0x2c4a38); }
     };
     gable(MID, 10.5, 31.6, E.zf - 0.9, -1, true); gable(MID, 10.5, 31.6, E.zb + 0.9, 1, true); for (const x of [-98, 26]) { gable(x, 5.4, 26.2, E.zf - 0.5, -1); gable(x, 5.4, 26.2, E.zb + 0.5, 1); }
     yield;

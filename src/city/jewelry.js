@@ -160,6 +160,7 @@
         piece.geometry._shared = true;
         piece.applyMatrix4(o.matrixWorld);
         piece.position.y -= base;
+        if (o.userData.live) piece.userData.live = true;          // (a watch's hands: city/itemassets.js bakes the rest)
         prop.add(piece);
       });
       prop.userData.jewelDisplay = kind;

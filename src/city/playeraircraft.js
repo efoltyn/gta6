@@ -112,6 +112,96 @@
     jet:      { vmax: 420, thrust: 13, burner: .26,  dragK: 0.0000606, vstall: 42, vminfly: 34, vr: 55, wheel: 11, gacc: 14, rollMax: 1.05, rollRate: 3.4, rollGain: 6.5, turnK: 0.76, pitchMax: 0.85, pitchRate: 1.05, bleed: 9.8, span: 10.8, corner: 210, cornerK: 1.12, turnBleed: 24, fight: 165 },
     airliner: { vmax: 240, thrust: 8.5, dragK: 0.000121, vstall: 46, vminfly: 38, vr: 62, wheel: 26, gacc: 9,  rollMax: 0.60, rollRate: 1.48, rollGain: 5.2, turnK: 0.55, pitchMax: 0.40, pitchRate: 0.42, bleed: 9.8, span: 34 },
   };
+  /* THE ENGINES. A throttle setting is what the pilot asks for; this is what is
+     turning. One small model for all of them, kept on the airframe (so an engine
+     you left hot is still running down when you come back), stepped where the
+     machine is flown: a spool that is lit or not and follows its load, the heat
+     that follows the load and the wounds, the oil that follows the spool. The
+     cockpit reads these numbers and nothing else (city/cockpit.js).
+       idle   share of full speed it idles at    start  seconds from cold to idle
+       tau    how it follows the throttle, s     down   how it runs down unlit, s
+       hot    exhaust deg C at [idle, full]      oil    psi at full speed */
+  const POWER = {
+    piston: { idle: .3, start: 1.2, tau: .45, down: .7, hot: [420, 760], oil: 80 },
+    prop:   { idle: .62, start: 2.6, tau: .9,  down: 4,  hot: [430, 760], oil: 60 },
+    fan:    { idle: .22, start: 3,   tau: 1.2, down: 4.5, hot: [390, 860], oil: 52 },
+    jet:    { idle: .64, start: 2.4, tau: .7,  down: 4,  hot: [360, 900], oil: 58 },
+    shaft:  { idle: .63, start: 2.2, tau: .6,  down: 3.4, hot: [470, 810], oil: 66 },
+  };
+  const ENGINES = {
+    prop: ["piston", 1], turboprop: ["prop", 2], cargo: ["prop", 4], bizjet: ["fan", 2], airliner: ["fan", 2], widebody: ["fan", 2],
+    bomber: ["fan", 8], spirit: ["fan", 4], jet: ["jet", 1], f16: ["jet", 1], harrier: ["jet", 1], f15: ["jet", 2], rafale: ["jet", 2],
+    heli: ["shaft", 2],
+  };
+  function enginesOf(craft) {
+    const ud = craft.group.userData;
+    if (ud.airEngines) return ud.airEngines;
+    const row = ENGINES[craft.flightProfile] || ENGINES[craft.kind === "heli" ? "heli" : "jet"], n = row[1], list = [];
+    for (let i = 0; i < n; i++) list.push({ n: 0, egt: 18, flow: 0, oil: 0, lit: false, health: 1, fire: false });
+    return (ud.airEngines = { type: row[0], idle: POWER[row[0]].idle, list: list, power: 0, out: false, at: 0, fresh: true, torque: 0 });
+  }
+  // time passes for an engine nobody turns: it runs down and cools
+  function enginesRest(E, dt) {
+    const T = POWER[E.type];
+    for (const e of E.list) { e.lit = false; e.flow = 0; e.n *= Math.exp(-dt / T.down); if (e.n < .004) e.n = 0; e.egt += (18 - e.egt) * (1 - Math.exp(-dt / 40)); e.oil = T.oil * Math.min(1, e.n / T.idle) * .5; }
+    E.power = 0; E.torque = 0;
+  }
+  /* One step. `load` 0..1: the power asked of each engine (the lever; a
+     helicopter's rotor, by what it is doing). Returns the engines. */
+  function enginesStep(craft, dt, load) {
+    const E = enginesOf(craft), T = POWER[E.type], now = CBZ.now || 0;
+    // somebody has just sat down: they have run down since the last one left. Handed over in the air, or with the
+    // rotor still turning, they are running
+    if (E.fresh && E.at) enginesRest(E, Math.max(0, now - E.at) / 1000);
+    if (E.fresh && (!craft.onGround || craft.rotorRate > 8)) { for (const e of E.list) { e.n = Math.max(e.n, T.idle + (1 - T.idle) * load); e.egt = T.hot[0]; e.oil = T.oil * .7; } E.power = 1; }
+    E.at = now; E.fresh = false;
+    const tank = craft.fuel, fed = !tank || tank.litres > 0, W = craft.wnd, L = E.list, N = L.length, ab = craft.afterburner || 0;
+    let ready = 0, able = 0, flow = 0;
+    for (let i = 0; i < N; i++) {
+      const e = L[i], k = W ? Math.min(W.eng.length - 1, Math.floor(i * W.eng.length / N)) : 0;      // (a pod of two is one wound: city/airbreak.js)
+      e.health = W && W.eng.length ? W.eng[k] : craft.hp <= 0 ? 0 : 1;
+      e.fire = !!(W && W.fire === k + 1);
+      e.lit = fed && e.health > 0 && !craft.destroyed;
+      const full = e.health > .75 ? 1 : .8 + .27 * e.health;      // a hurt engine does not reach its speed
+      if (e.lit) {
+        const want = (T.idle + (1 - T.idle) * load) * full;
+        if (e.n < T.idle * .98) e.n = Math.min(T.idle, e.n + T.idle * dt / T.start); else e.n += (want - e.n) * (1 - Math.exp(-dt / T.tau));
+        e.flow = tank && CBZ.airFlow ? CBZ.airFlow(tank, load, ab) / N * Math.min(1, e.n / T.idle) : 0;
+        ready += Math.max(0, Math.min(1, (e.n / T.idle - .6) / .3));
+      } else {
+        // out: it runs down, and the air keeps a fan or a propeller turning
+        const mill = E.type === "shaft" || craft.onGround ? 0 : Math.min(.3, (craft.airspeed || 0) / ((craft.perfVmax || 200) * 1.6));
+        e.n += (mill - e.n) * (1 - Math.exp(-dt / T.down)); if (e.n < .004) e.n = 0;
+        e.flow = 0;
+      }
+      if (e.health > 0) able++;
+      flow += e.flow;
+      const heat = e.lit ? T.hot[0] + (T.hot[1] - T.hot[0]) * Math.min(1.1, load) + ab * 90 + (1 - e.health) * 190 : 18;
+      e.egt += ((e.fire ? Math.max(heat, 700) + 260 : heat) - e.egt) * (1 - Math.exp(-dt / (e.lit ? 2.4 : 14)));
+      e.oil += (T.oil * (e.n <= 0 ? 0 : .45 + .55 * Math.min(1, e.n)) * Math.min(1, e.n / (T.idle * .7)) * (.35 + .65 * Math.min(1, e.health * 1.25)) - e.oil) * (1 - Math.exp(-dt / 1.1));
+    }
+    // what they can give: nothing until they idle, nothing a moment after they go out
+    const give = able ? ready / able : 1; E.power += (give - E.power) * (1 - Math.exp(-dt / (give > E.power ? .15 : .35)));
+    E.out = !fed;
+    if (CBZ.aircraftBurn) CBZ.aircraftBurn(craft, flow, dt);
+    fuelWords(craft, fed);
+    return E;
+  }
+  // said once each: the tanks are low, the tanks are dry
+  function fuelWords(craft, fed) {
+    const f = CBZ.aircraftFuel && CBZ.aircraftFuel(craft), t = craft.fuel;
+    if (!f || _aircraftFlying() !== craft || craft._auto) return;
+    if (!f.low) t.told = 0;
+    else if (fed && !t.told) { t.told = 1; aircraftNote("Low fuel. Set down at an airfield or a pad, get out and refuel.", 4, "Flight Ops"); }
+    else if (!fed && t.told !== 2) { t.told = 2; aircraftNote(craft.onGround ? "Out of fuel." : craft.kind === "heli" ? "Out of fuel. The rotor still turns: ride it down." : "Out of fuel. Glide her in.", 4, "Flight Ops"); }
+  }
+  /* What the rotor asks of its engines, share of full torque: a hover is dear,
+     fifty knots is cheap, flat out is dear again, and a climb is on top. */
+  function rotorLoad(craft) {
+    const r = Math.min(1.1, (craft.rotorRate || 0) / 30), v = craft.airspeed || 0, top = craft.perfVmax || HELI_TOP, a = v / (top * .25), b = v / top;
+    if (craft.onGround) return .13 * r * r + .3 * (craft.collective || 0);
+    return Math.max(.08, Math.min(1.1, r * r * (.15 + .55 / Math.sqrt(1 + a * a) + .55 * b * b * b) + ((craft.vy || 0) - (craft._windAppliedY || 0)) * .022));
+  }
   CBZ.cityWingRow = function (cls) { return WING_V2[cls] || null; };      // (the enemy flies the same aeroplane: city/aircraft.js flyPilot)
   // A heavy wing takes about 0.4 s of maximum roll rate to cross from
   // full bank to level. The flying wing responds faster, while fighters
@@ -578,6 +668,7 @@
       craft.rotorParts.mains.concat(craft.rotorParts.tails).forEach(function (o) { o.matrixAutoUpdate = true; });
     }
     grp.userData.craft = craft;
+    if (CBZ.aircraftTank) CBZ.aircraftTank(craft);
     return craft;
   }
 
@@ -708,7 +799,7 @@
     heli.heading = 0; heli.pitch = 0; heli.roll = 0;
     heli.vx = heli.vy = heli.vz = 0; heli.speed = 0; heli.yawRate = 0; heli.bank = 0; heli.autorotating = false;
     setCraftRotation(heli, 0, 0, 0);
-    if (RESUPPLY_AT_BASE) { heli.flares = FLARE_BURSTS; heli.ammo = heli.maxAmmo; heli.hp = heli.maxHp; rearmRig(heli); }
+    if (RESUPPLY_AT_BASE) { heli.flares = FLARE_BURSTS; heli.ammo = heli.maxAmmo; heli.hp = heli.maxHp; rearmRig(heli); if (heli.fuel) heli.fuel.litres = heli.fuel.capacity; }
   }
 
   // base the F-35 on the deck hangar
@@ -730,7 +821,7 @@
     jet.vx = jet.vy = jet.vz = 0; jet.speed = JET_MIN; jet.throttle = JET_MIN;
     jet.airspeed = 0; jet.thr = null; jet.sag = 0; jet.onGround = true;
     setCraftRotation(jet, 0, hh, 0);
-    if (RESUPPLY_AT_BASE) { jet.gun = GUN_ROUNDS; jet.flares = FLARE_BURSTS; jet.ammo = jet.maxAmmo; jet.hp = jet.maxHp; rearmRig(jet); }
+    if (RESUPPLY_AT_BASE) { jet.gun = GUN_ROUNDS; jet.flares = FLARE_BURSTS; jet.ammo = jet.maxAmmo; jet.hp = jet.maxHp; rearmRig(jet); if (jet.fuel) jet.fuel.litres = jet.fuel.capacity; }
   }
 
   // the airframe's own stores back on their racks (the F-35's AMRAAMs)
@@ -1017,6 +1108,7 @@
     // by flyWing to the setting that holds that speed level.
     if (craft.flightProfile === "harrier" && spd > WING_V2.harrier.vr) { craft.hover = false; craft.vector = 0; }
     craft.airspeed = spd; craft.thr = null; craft.sag = 0;
+    if (CBZ.aircraftTank) CBZ.aircraftTank(craft, 0.85);      // (you did not get to look at the gauge first)
     craft.onGround = false; craft._down = false; craft.stalled = false; craft._roof = null;
     const cp = Math.cos(pitch);
     craft.vx = Math.sin(h) * cp * spd;
@@ -1599,6 +1691,9 @@
     if (P._vehicle && CBZ.cityExitVehicle) CBZ.cityExitVehicle();   // can't fly from a car
     P.driving = true;                       // physics.js yields the transform
     P._aircraft = craft;
+    // (you got out a moment ago and the rotor has not stopped: it goes on from there)
+    for (const s of spinDown) if (s.craft.group === craft.group && s.craft !== craft) craft.rotorRate = s.rate;
+    enginesOf(craft).fresh = true;
     // The first flight tick and the first network snapshot both need the
     // bomber's actual handling and loadout, even before the HUD updates.
     if (CBZ.strategicEquipB2) CBZ.strategicEquipB2(craft);
@@ -1629,6 +1724,7 @@
     if (craft.externalGroup && craft.sourceRec) {
       const name = craftLabel(craft);
       parkExternalCraft(craft);
+      runDown(craft);
       aircraftNote(name + " left where you landed. It remains hot and can be taken again.", 2.6, "Flight Ops");
       return true;
     }
@@ -1658,6 +1754,12 @@
     const u = craft.group.userData || {}, p = craft.pos; if (u.pilot) u.pilot.visible = false; if (u.canopy) u.canopy.visible = false;
     if (CBZ.cityCrashSmoke) { try { CBZ.cityCrashSmoke(p.x, p.y + 1.5, p.z, { count: 3, scale: 0.8, shade: 0.7, flame: true }); } catch (e) {} }
     if (CBZ.sfx) { try { CBZ.sfx("explosion", { volume: 0.45, pitch: 1.7 }); } catch (e) {} } if (CBZ.shake) { try { CBZ.shake(0.6); } catch (e) {} }
+  }
+  // a rotor or a propeller on a parked machine that has just been left turns itself out
+  function runDown(craft) {
+    const E = craft.group.userData.airEngines, plane = craft.kind !== "heli" && E && E.list[0].n > .05 && CBZ.airframes && CBZ.airframes.rig(craft.group);
+    if (!craft.externalGroup || !(plane || craft.kind === "heli" && craft.rotorRate > .3)) return;
+    spinDown.push({ craft: craft, rate: craft.rotorRate || 0 });
   }
   function exitAircraft() {
     const P = CBZ.player; if (!P) return;
@@ -1749,6 +1851,7 @@
         // your own bird stands where you set it down, solid again, on the
         // roof it landed on (parkExternalCraft reads craft._roof)
         if (craft.externalGroup) parkExternalCraft(craft);
+        runDown(craft);
         sr.taken = false;
         sr.reboard = true;
         sr.heading = craft.heading + (craft.externalGroup ? (craft.modelYawOffset || 0) : 0);
@@ -2200,7 +2303,7 @@
     if (!rig) {
       // another module's model (military, the Raptor): its own simple hooks
       if (ud && ud.gear) ud.gear.visible = agl < 9;
-      if (ud && ud.prop) ud.prop.rotation.z += dt * (6 + 55 * (craft.thr || 0));
+      if (ud && ud.prop) ud.prop.rotation.z += dt * 61 * (ud.airEngines ? ud.airEngines.list[0].n : 0);
       // a military airframe is an NPC War unit (island_military.js unitBuild):
       // its own animate moves it (rotors, props, gear, surfaces, lights) off
       // what this flight is doing
@@ -2240,7 +2343,10 @@
     st.elev = Math.max(-1, Math.min(1, pr * 1.5));
     st.rud = Math.max(-1, Math.min(1, craft.onGround ? hr * 1.2 : hr * 0.6));
     st.flap = (craft.onGround && as < (C ? C.vr : 30) * 1.1) || (!craft.onGround && agl < 300 && as < vs * 1.8) ? 0.65 : 0;
-    st.power = craft.kind === "heli" ? 1 : (craft.thr != null ? craft.thr : 0.5);
+    // what turns is the engine, not the lever (a dry tank stops the propeller, a cold one winds up)
+    const En = craft.kind === "heli" ? null : ud.airEngines;
+    st.turn = En ? En.list[0].n : null; st.running = !En || En.list[0].n > .02;
+    st.power = !En ? 1 : Math.max(0, (En.list[0].n - En.idle) / (1 - En.idle));
     st.lights = agl > 2 ? "on" : "nav";
     st.landing = agl < 250;
     st.rotor = false;                              // spinRotors owns a helicopter's rotor
@@ -3032,6 +3138,12 @@
   //             pull held a full bank and the plane went round in circles.
   //             THR +/- pills hold Space/Ctrl. No rudder pills: the bank
   //             turns it, and on the runway the same push steers the wheel.
+  // the angle between the nose and where she really goes, degrees, + = the nose above the path
+  function angleOfAttack(craft) {
+    const v = Math.hypot(craft.vx, craft.vy, craft.vz); if (craft.onGround || v < 5 || craft.hover) return 0;
+    const cp = Math.cos(craft.pitch), sp = Math.sin(craft.pitch), along = craft.vx * Math.sin(craft.heading) + craft.vz * Math.cos(craft.heading);
+    return Math.atan2(along * sp - craft.vy * cp, along * cp + craft.vy * sp) * 180 / Math.PI;
+  }
   const _wingIn = { pitch: 0, roll: 0, yaw: 0, thr: 0 };
   const _wingEnv = { onGround: false, agl: 0, authority: 1, groundMul: 1 };
   function flyWing(craft, dt) {
@@ -3112,12 +3224,15 @@
     const E = CBZ.airBreak ? CBZ.airBreak.effects(craft, dt) : null;
     env.onGround = craft.onGround; env.agl = agl; env.authority = controlAuthority(craft) * (E ? E.auth : 1); env.dead = dead;
     env.load = craft.load; env.ramp = ramp;
-    env.thrustMul = E ? E.thrust : 1; env.yawPull = E ? E.yaw : 0; env.rollPull = E ? E.roll : 0; env.shake = E ? E.shake : 0; env.glide = dead ? 0.085 : E ? (1 - E.thrust) * 0.05 : 0;
+    // the lever asks, the engines answer (dry tanks: no thrust, the stick is whole, she glides)
+    const rate = C.burner ? Math.min(1, craft.thr / .88) : craft.thr, En = enginesStep(craft, dt, rate);
+    env.dead = dead || En.out && En.power < .05;
+    env.thrustMul = (E ? E.thrust : 1) * En.power; env.yawPull = E ? E.yaw : 0; env.rollPull = E ? E.roll : 0; env.shake = E ? E.shake : 0; env.glide = env.dead ? 0.085 : E ? (1 - E.thrust) * 0.05 : 0;
     env.groundMul = (A && !craft.onGround && agl < C.span * 1.25) ? A.groundEffectMul(agl, C.span) : 1;
     if (!A || !A.planeStep) return;
     A.planeStep(craft, inp, dt, env, C);
     craft.speed = craft.airspeed; gunTick(craft, dt);
-    craft.aoa = craft.stalled ? 24 : Math.abs(craft.pitch) * 12;
+    craft.aoa = angleOfAttack(craft);
 
     // engine visuals: burner glow + throttle-driven plume
     const ud = craft.group.userData;
@@ -3185,9 +3300,12 @@
   function heliPhysics(craft, inp, dt) {
     const A = CBZ.aeroPhysics;
     const E = CBZ.airBreak ? CBZ.airBreak.effects(craft, dt) : null, authority = controlAuthority(craft) * (E ? E.auth : 1);
-    craft.autorotating = !!craft._noPilot || !!E && E.thrust <= 0 || (craft.maxHp > 0 && (craft.hp / craft.maxHp) <= AUTOROTATE_AT);
     const row = ROTOR[craft.flightProfile];
     craft.perfVmax = rotorTop(craft);
+    if (craft.rotorRate == null) craft.rotorRate = craft.onGround ? 0 : 30;
+    const load = rotorLoad(craft), En = enginesStep(craft, dt, load);
+    craft.autorotating = !!craft._noPilot || En.out || !!E && E.thrust <= 0 || (craft.maxHp > 0 && (craft.hp / craft.maxHp) <= AUTOROTATE_AT);
+    En.torque += ((craft.autorotating ? 0 : load * En.power) - En.torque) * (1 - Math.exp(-dt / .35));
 
     // ETL + ground effect feed the collective's authority (rooftop-aware AGL,
     // measured against the skids' REST height)
@@ -3213,8 +3331,7 @@
       const excess = Math.max(0, craft.speed - 6);
       env.vlift = Math.min(env.vlift, 1.65 + 0.68 * agl + 0.6 * excess);
     }
-    if (craft.rotorRate == null) craft.rotorRate = craft.onGround ? 8 : 30;
-    if (inp.coll > 0) env.vlift *= 0.4 + 0.6 * Math.min(1, craft.rotorRate / 27);
+    if (inp.coll > 0) env.vlift *= (0.4 + 0.6 * Math.min(1, craft.rotorRate / 27)) * Math.min(1, (craft.rotorRate / 9) ** 2);      // (a disc that hardly turns lifts nothing)
     env.autorotating = craft.autorotating;
     if (craft.autorotating) {
       // engine out: capped sink, collective near the deck flares it off
@@ -3242,7 +3359,8 @@
     // rotor spin-up/down: the commanded rate is eased, so lifting off from
     // cold visibly winds the disc up and settling down lets it sigh back
     const busy = inp.coll || inp.cycF || inp.cycR || inp.pedal;
-    const wantRate = craft.autorotating ? 18 : (craft.onGround && !busy ? 10 : 30);
+    // (engines out on the ground: nothing drives it and it stops; in the air the wind does)
+    const wantRate = craft.autorotating ? (craft.onGround && En.out ? 0 : 18) : (craft.onGround && !busy ? 10 : 30) * (craft.onGround ? En.power : 1);
     craft.rotorRate += (wantRate - craft.rotorRate) * (1 - Math.exp(-dt * env.response * (wantRate > craft.rotorRate ? 1.65 : 0.9)));
     spinRotors(craft, dt, craft.rotorRate);
     craft.speed = Math.hypot(craft.vx, craft.vz);
@@ -3342,15 +3460,11 @@
 
   CBZ.onUpdate(12, function (dt) {
     if (!(CBZ.vehicleModeOn ? CBZ.vehicleModeOn(g.mode) : g.mode === "city")) return;
-    // idle rotor spin for a parked-but-owned heli (it reads as "ready" — slow
-    // enough that spinRotors keeps the blur disc fully faded out)
-    if (heli && _aircraftFlying() !== heli && heli.group && !heli._ferry) spinRotors(heli, dt, heli.rotorRate > 6 ? heli.rotorRate : 6);
-    if (heli && heli.rotorRate > 6 && !heli._ferry && _aircraftFlying() !== heli) heli.rotorRate += (6 - heli.rotorRate) * Math.min(1, dt * 0.35);
-    // a world-parked flyable left with its rotor still turning winds DOWN
-    // (rotorRate eases toward zero, the disc fades) instead of freezing
-    for (let i = 0; i < worldParked.length; i++) {
-      const c = worldParked[i];
-      if (c === _aircraftFlying() || c.destroyed || !c.group || !(c.rotorRate > 0.05)) continue;
+    // left with its rotor still turning: it winds DOWN (the disc fades) and
+    // stands. Your own used to turn on the roof for ever with nobody in it.
+    for (let i = heli ? -1 : 0; i < worldParked.length; i++) {
+      const c = i < 0 ? heli : worldParked[i];
+      if (c === _aircraftFlying() || c._ferry || c.destroyed || !c.group || !(c.rotorRate > 0.05)) continue;
       c.rotorRate += (0 - c.rotorRate) * Math.min(1, dt * 0.35);
       spinRotors(c, dt, c.rotorRate);
     }
@@ -3423,6 +3537,8 @@
       const ln = leanTo(craft, dt), fk = craft.camFar || 0;      // (in a fight the view keeps up with the turn too)
       CBZ.cam.yaw = CBZ.lerpAngle(CBZ.cam.yaw, craft.heading + Math.PI + ln + (craft.look ? craft.look.rh * 0.17 * fk : 0), 1 - Math.pow(0.04, dt * (1 + 0.8 * fk)));
     }
+    // the tanks fill while she stands on her own pad or in your hangar
+    if (craft.fuel && craft.fuel.litres < craft.fuel.capacity && g.mode === "city" && settled(craft) && CBZ.aircraftTopUp) CBZ.aircraftTopUp(craft, dt);
     // resupply if you settle back onto the base
     if (RESUPPLY_AT_BASE && craft.armed && settled(craft) && (craft.ammo < craft.maxAmmo || craft.gun < GUN_ROUNDS || craft.flares < FLARE_BURSTS)) {
       const t = tower();
@@ -3622,6 +3738,11 @@
     let lock = 0, msl = 0; if (th) { for (let i = 0; i < th.jets.length; i++) lock = Math.max(lock, th.jets[i].lock || 0); for (let i = 0; i < th.missiles.length; i++) if (th.missiles[i].inbound) msl++; }
     if ((_tickT -= dt) <= 0 && (msl || lock > 0.12)) { _tickT = msl ? 0.13 : 0.62 - 0.46 * lock; if (CBZ.sfx) try { CBZ.sfx("key", { pitch: msl ? 2.3 : 1.7, volume: msl ? 0.42 : 0.16 + 0.16 * lock }); } catch (e) {} }
   }
+  // the tank, for whoever flies from outside and has no gauge before him
+  function fuelStrip(craft) {
+    const f = CBZ.aircraftFuel && CBZ.aircraftFuel(craft);
+    return f ? "  " + (f.empty ? "NO FUEL" : (f.low ? "LOW FUEL " : "FUEL ") + Math.ceil(f.frac * 100) + "%") : "";
+  }
   function drawHud(craft) {
     const el = hudEl(); if (!el) return;
     if (!craft || campaignActive()) { el.style.display = "none"; hideRwr(); if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; return; }
@@ -3648,6 +3769,7 @@
     el.textContent = "↥" + alt.toFixed(0) + "m  ›" + (craft.speed || 0).toFixed(0) +
       (craft.armed === false ? "" : "  ◉" + craft.ammo + "/" + craft.maxAmmo + (fighter(craft) ? "  ▮" + craft.gun : "") + "  ✺" + craft.flares) +
       "  ♥" + hpPct + "%" + (craft.afterburner > .04 ? "  AB" : "") +
+      fuelStrip(craft) +
       (craft.flightProfile === "harrier" && !CBZ.touchMode ? "  [J] " + (craft.hover ? (craft.speed > 24 ? "BRAKING" : "HOVER") : "FLIGHT") : "") + warning;
   }
   function hideHud() { if (_hudEl) _hudEl.style.display = "none"; if (_sight) _sight.cross.style.display = _sight.ring.style.display = "none"; hideRwr(); }
@@ -3724,6 +3846,8 @@
       cruiseY: 0, best: 1e9, stall: 0, downT: 0, hold: craft.heading || 0, dead: false,
     };
     craft._ferry = f;
+    enginesOf(craft).fresh = true;
+    if (CBZ.aircraftTank) CBZ.aircraftTank(craft, 0.6);      // (he has filled her up before he comes)
     craft.vx = craft.vy = craft.vz = 0;
     if (o.air) {
       // coming in from out of sight: already flying, nose on the pad
@@ -3887,6 +4011,7 @@
   CBZ.airFlyTo = function (o) {
     const c = _aircraftFlying();
     if (!c || c.kind !== "heli" || c.destroyed || !o || !o.to) return null;
+    if (CBZ.aircraftTank) CBZ.aircraftTank(c, 0.6);
     const f = c._auto = { craft: c, rec: null, to: { x: o.to.x, y: o.to.y != null ? o.to.y : floorY(o.to.x, o.to.z), z: o.to.z }, pilot: null, low: o.low > 0 ? o.low : 0, phase: c.onGround ? "spool" : "climb", t: 0,
       onLanded: o.onLanded || null, onFail: o.onFail || null, cruiseY: o.low > 0 ? o.low : ferryCruiseY(c.pos.x, c.pos.z, o.to.x, o.to.z), best: 1e9, stall: 0, downT: 0, hold: c.heading || 0, dead: false };
     return {
@@ -3976,8 +4101,14 @@
       try { ferryStep(f, dt); } catch (e) { ferryEnd(f, "error"); }
     }
     for (let i = spinDown.length - 1; i >= 0; i--) {
-      const s = spinDown[i], c = s.craft;
-      if (!c.group || c.destroyed || c === _aircraftFlying() || c._ferry) { spinDown.splice(i, 1); continue; }
+      const s = spinDown[i], c = s.craft, F = _aircraftFlying();
+      if (!c.group || c.destroyed || F && F.group === c.group || c._ferry) { spinDown.splice(i, 1); continue; }
+      if (c.kind !== "heli") {      // (its propellers, off the engines' own speed)
+        const E = c.group.userData.airEngines; enginesRest(E, dt); E.at = CBZ.now || 0;
+        animateAirframe(c, 0, dt);
+        if (E.list[0].n < .02) { CBZ.airframes.animate(c.group, { gear: 1, turn: 0, running: false, lights: "nav" }, dt); spinDown.splice(i, 1); }
+        continue;
+      }
       s.rate += (0 - s.rate) * Math.min(1, dt * 0.35);
       spinRotors(c, dt, s.rate);
       if (s.rate < 0.3) spinDown.splice(i, 1);
