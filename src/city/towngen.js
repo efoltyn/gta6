@@ -1284,7 +1284,7 @@
         const hStyle = estateStyle ? (estateStyle==="intl" ? "terracevilla" : estateStyle)
           : !HUTS && isHouse && TRAILER && CBZ.facadeDef && CBZ.facadeDef("trailer") ? "trailer"
           : !HUTS && isHouse && HK.styleFor && !(pick.opts && pick.opts.dress !== undefined)
-          ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district }, storeys, hWealth) : null;
+          ? HK.styleFor({ cx: lt.cx, cz: lt.cz, town: cfg.name, district: district, nx: lt.door.nx, nz: lt.door.nz, d: lt.door.nx ? lt.w : lt.d, hw: HLOT ? HLOT.hw : 0 }, storeys, hWealth) : null;
         /* SHOP FRONTS STAND SIDE BY SIDE. A shop in the row on Main Street
            runs from lot line to lot line less 15 cm a side, so the next
            shop's wall is 30 cm away: a street front, not boxes with alleys
@@ -1321,7 +1321,7 @@
           const rawCol = cw ? cw.color : shellColor;
           return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
-            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" || hStyle === "terracevilla" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : FRONT ? FRONT.roof : "flat",
+            roof: isHouse ? (HK.roofOf ? HK.roofOf(hStyle, bx, bz) : "gable") : FRONT ? FRONT.roof : "flat",
             style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2,
             look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(bx, bz, w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, shellColor, shellOpts); } : null };
         };

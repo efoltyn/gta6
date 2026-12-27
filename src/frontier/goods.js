@@ -230,5 +230,5 @@
   });
   if(C.onAlways)C.onAlways(94.7,()=>{if(g.mode==="city"&&C.city&&C.city.arena)draw();});
   F.tradeAnew=()=>{if(F.data)delete F.data.trade;saved="";L.clear();};
-  F.crates={near:list,offer,sell,unload,buy,fill:(i,c)=>{const S=STANDS[i];S.c=c;return buy(S,Math.min(L.room(c,L.place(c)),left(S),Math.floor((g.cash||0)/G[S.id].cost)),c);},harm,shot,blast,stands:STANDS,boards:BOARDS,draw,looks:LOOKS,shape,tail,carBy,shopsBy,second,reads,IM};
+  F.crates={near:list,offer,sell,unload,buy,fill:(i,c)=>{const S=STANDS[i];S.c=c;return buy(S,Math.min(L.room(c,L.place(c)),left(S),Math.floor((g.cash||0)/G[S.id].cost)),c);},harm,shot,blast,stands:STANDS,boards:BOARDS,draw,shape,tail,carBy,shopsBy,second,reads,IM};
 })(window.CBZ);
