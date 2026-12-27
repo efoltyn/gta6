@@ -235,6 +235,8 @@
   // a short blade: something to put in a man, not to swing at him
   function isShiv(w) { return !!w && (w.kind === "knife" || w.kind === "shank" || (!!w.blade && !WEAPON[w.kind])); }
   V.isShiv = isShiv;
+  // something is in his right hand, and the hand is round it (actorweapons.js CBZ.gunHold)
+  function handFull(ch) { const s = ch.sockets && ch.sockets.thirdPersonWeapon, o = s && s.children[0]; return !!(o && o.visible); }
   function weaponRow(w) {
     if (!w) return null;
     const row = WEAPON[w.kind] || null;
@@ -476,7 +478,11 @@
         ch.punchKind = kind; ch.punchArm = S.arm; ch.punchDur = S.dur; ch.punchT = S.dur;
         ch.punchLandP = -1; ch.punchAim = null; ch.punchLevel = S.level;
       }
-      if (typeof ch.setHandPose === "function" && !kick) ch.setHandPose(kind === "shove" ? "both" : S.arm, kind === "shove" ? "open" : S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
+      if (typeof ch.setHandPose === "function" && !kick) {
+        const full = handFull(ch);
+        if (kind === "shove") ch.setHandPose(full ? "l" : "both", "open");
+        else if (!full || S.arm === "l") ch.setHandPose(S.arm, S.weapon ? CBZ.carry && CBZ.carry.wielding(ch) || "grip" : "fist");
+      }
       if (!kick) { ch.knifeOut = isShiv(S.weapon) ? 1 : 0; ch.armedR = S.weapon ? 1 : 0; }
     }
     // ---- square up, and step in if he is out of reach ----
@@ -1266,7 +1272,7 @@
     const B = bod(a), ch = B && B.ch;
     if (!ch) return false;
     ch.fightStance = !!on;
-    if (typeof ch.setHandPose === "function") ch.setHandPose("both", on ? "fist" : "relaxed");
+    if (typeof ch.setHandPose === "function") ch.setHandPose(handFull(ch) ? "l" : "both", on ? "fist" : "relaxed");
     return true;
   };
   V.block = function (a, dur, held) {

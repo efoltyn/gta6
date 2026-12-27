@@ -153,6 +153,7 @@
        wrap's centre; its quat keeps +Y UP like every grip (the fist closes
        round a level handle), and the handle's own axis rides along as `axis`,
        running from the butt toward the point (-Z). */
+    g.userData.grips = { handle: { z: WRAP0 + WRAP_LEN * 0.5, y: Y0, w: 0.047 * OVAL[0], h: 0.047 * OVAL[1], round: true }, support: null, hold: null };
     if (CBZ.gunAnchors) CBZ.gunAnchors.stamp(THREE, g, {
       k: 2.2,
       grip: { pos: [0, Y0, WRAP0 + WRAP_LEN * 0.5], rake: 0, axis: [0, 0, -1] },

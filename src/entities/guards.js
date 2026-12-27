@@ -171,9 +171,15 @@
     // the derivation would read as a yard patrol)
     if (opts.post) { g.post = opts.post; g.rank = opts.rank != null ? opts.rank : 1; }
     g.group.position.copy(g.start);
+    // how he goes and stands (entities/gait.js, poses.js): boots and a loaded belt, no two of them alike
+    if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { seed: id * 13 + 5, posh: warden ? 0.9 : 0, style: warden ? null : [null, "boots", "tough", null, "march", "boots", null][id % 7] });
+    ch.standWay = warden ? "back" : "belt";
     CBZ.guards.push(g);
     return g;
   }
+  // on his round he walks: his own pace, `k` times it when the clock is on him. (A hunt runs: g.speed.)
+  function roundPace(g, k) { const WS = CBZ.walkStyle; return WS && g.char ? Math.min(g.speed, WS.stroll(g.char, g.speed) * (k || 1)) : g.speed; }
+  CBZ.guardPace = roundPace;
 
   // indoor patrol guarding the cell-block exit
   makeGuard([[0, -13], [0, -39]], 3.0, 12, 0.62);
@@ -400,6 +406,7 @@
     if (!on && g.wedge && g.wedge.material) {
       g.wedge.material.opacity = 0;
     }
+    if (g.char && g.kind !== "warden") g.char.standWay = present ? "easy" : "belt";      // (the arm with the torch in it is not on his belt)
     if (!on) return;
     const m = g.wedge.material;
     if (g.hunt > 0) {
@@ -815,7 +822,7 @@
     O.accel = sp > 3 ? 5.2 : 0;
     O.lod = guardLod(g);
     O.nbrs = null; O.nbrN = 0;
-    if (O.lod === 0 && CBZ.jailNbrs) { O.nbrN = CBZ.jailNbrs(p, _gNbrs); O.nbrs = _gNbrs; }
+    if (O.lod === 0 && CBZ.jailNbrs) { O.nbrN = CBZ.jailNbrs(p, _gNbrs, sp < 2.3 && !(g.hunt > 0)); O.nbrs = _gNbrs; }
     const x0 = p.x, z0 = p.z;
     M.step(m, p, g.group.rotation.y, T.x, T.z, O, dt);
     g.group.rotation.y = m.yaw;
@@ -1502,7 +1509,7 @@
     if (!wps || !wps.length) { noteState(g, "patrol"); stand(g, dt); updateFlashlight(g, dt); return true; }
     if (g.wi >= wps.length || g.wi < 0) g.wi = 0;
     const wp = wps[g.wi];
-    const d = walkTo(g, wp.x, wp.z, g.speed, dt, 0.3, !g._returning && patrolCorner(g, wps));
+    const d = walkTo(g, wp.x, wp.z, roundPace(g), dt, 0.3, !g._returning && patrolCorner(g, wps));
     if (g._returning) {
       noteState(g, "return");
       if (d < 1.0) g._returning = false;

@@ -250,10 +250,20 @@
     if (blackEl) blackEl.style.opacity = "0";
   }
 
+  // ---- how he walks with it: the drunk's own walk (entities/gait.js walkStyle)
+  let reels = null;
+  function walkIt() {
+    const ch = CBZ.playerChar, P = CBZ.player, on = econOn() && state.level > (reels ? 1.1 : 1.6) && !(P && P.dead) ? ch : null;
+    if (on === reels) return;
+    if (CBZ.walkStyle) { if (reels) CBZ.walkStyle.know(reels, null); if (on) CBZ.walkStyle.know(on, { drunk: 1 }); }
+    reels = on;
+  }
+
   // ---- master per-frame update --------------------------------------------
   CBZ.onUpdate(34, function (dt) {
     const P = CBZ.player;
     const inCity = econOn();
+    walkIt();
     // out of city: nothing should be left smeared on screen. A stray
     // mid-blackout state (e.g. the player quit to the menu mid-fade) also
     // can't be left hanging — snap back to awake so re-entering city never

@@ -528,8 +528,8 @@
      parade. The weight goes over ONE leg; that hip comes up and out over the
      foot, the other knee gives and its foot stands a little in front, turned
      out; and after a while he changes legs. What the hands do meanwhile is the
-     man himself: ch.standWay names a row of STANDS, and city/tells.js deals the
-     rows by temper, age and purse.
+     man himself: ch.standWay names a row of STANDS, dealt once a person (wayOf:
+     city/tells.js in the city, CBZ.walkStyle.know everywhere else).
        w      how much of the weight goes over (1 = all of it)
        still  seconds until he changes legs, about
        out    each foot that much further out, body units
@@ -548,6 +548,24 @@
     you: { w: 0.8, still: 18, from: 2.5 },
     belt: { w: 0.7, still: 22, out: 0.03, pose: "handsBelt" },
   };
+  // WHO STANDS HOW, by his years, sex, temper and purse (h: his own dice, 0..1)
+  const WHO = {
+    kid:     [["easy", 0.62], ["pocket", 0.14], ["back", 0.14], ["front", 0.10]],
+    oldMan:  [["back", 0.46], ["front", 0.18], ["pocket", 0.14], ["folded", 0.10], ["easy", 0.12]],
+    oldWoman:[["front", 0.50], ["folded", 0.20], ["easy", 0.20], ["back", 0.10]],
+    broke:   [["pockets", 0.60], ["folded", 0.22], ["easy", 0.18]],
+    hot:     [["wide", 0.40], ["folded", 0.28], ["hip", 0.14], ["pockets", 0.18]],
+    manMid:  [["folded", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["easy", 0.16], ["hip", 0.14]],
+    womanMid:[["folded", 0.30], ["hip", 0.28], ["easy", 0.22], ["pocket", 0.20]],
+    manMild: [["easy", 0.28], ["pocket", 0.24], ["pockets", 0.18], ["front", 0.14], ["back", 0.16]],
+    womanMild:[["easy", 0.28], ["front", 0.28], ["folded", 0.16], ["hip", 0.14], ["pocket", 0.14]],
+  };
+  function wayOf(h, q) {
+    const age = q.age || 0, hot = q.hot || 0, f = q.f;
+    const row = q.kid || (age > 0 && age < 13) ? "kid" : age >= 55 ? (f ? "oldWoman" : "oldMan") : hot >= 0.55 ? "hot" : q.broke ? "broke" : hot >= 0.3 ? (f ? "womanMid" : "manMid") : (f ? "womanMild" : "manMild");
+    for (const w of WHO[row]) if ((h -= w[1]) < 0) return w[0];
+    return "easy";
+  }
   // HANDS THAT ARE PUT SOMEWHERE ON HIMSELF. Where the wrist goes (body units; m: his
   // measures, s: +1 the left arm, -1 the right), the way from there up the forearm, and
   // how the hand lies: [its back, its fingers]. Solved once per body (charArmTo: his own
@@ -657,6 +675,39 @@
     armsTo(ch, dt, 12, 0.07, -0.05, 0.215 + roll, -0.38 - roll * 0.4, 0.07, 0.05, -0.215 + roll, -0.38 + roll * 0.4);
   };
   POSES.swagger.twist = true;
+  /* EXERCISE (entities/npclife.js work): knee bends, ten of them and a breather, the arms
+     coming up in front as he goes down; and stretching: over to one side and the other with
+     an arm overhead, the arms round in circles, the trunk turned left and right. His own
+     dice (ch._wsR) say where in it he is, so no two are at the same count. */
+  const _ez = (k) => { k = Math.max(0, Math.min(1, k)); return k * k * (3 - 2 * k); };
+  POSES.squats = function (ch, dt) {
+    ch._pubT = (ch._pubT || 0) + dt;
+    const T = 2.5, t = (ch._pubT + (ch._wsR || 0) * 60) % (T * 10 + 7), on = t < T * 10, k = on ? 0.5 - 0.5 * Math.cos(t / T * 2 * Math.PI) : 0, puff = on ? 0 : Math.sin((t - T * 10) * 3.4) * 0.03;
+    ch._sqK = _ez(k);
+    armsTo(ch, dt, 11, -0.06 - 1.34 * k, -0.05, 0.11 - 0.06 * k, -0.24 + 0.1 * k + puff, -0.06 - 1.34 * k, 0.05, -0.11 + 0.06 * k, -0.24 + 0.1 * k + puff);
+    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x || 0, -0.16 * k, 10, dt);
+  };
+  POSES.squats.twist = true;
+  POSES.squats.crouch = (ch) => ch._sqK || 0;
+  POSES.stretch = function (ch, dt) {
+    ch._pubT = (ch._pubT || 0) + dt;
+    const t = (ch._pubT + (ch._wsR || 0) * 60) % 19;
+    if (t < 8) {                                  // side to side, one arm over the head, the other on the hip
+      const u = (t % 4) / 4, s = t < 4 ? 1 : -1, k = _ez(Math.min(u / 0.28, (1 - u) / 0.22)), up = -3.0 * k, tw = 1.35 * k, over = -0.22 - 0.62 * k, back = 0.46 * k - 0.05, out = 0.12 + 0.46 * k, bent = -0.24 - 1.30 * k;
+      if (s > 0) armsTo(ch, dt, 7, up, -tw, 0.1 - 0.1 * k, over, back, 0.5 * k, -out, bent);
+      else armsTo(ch, dt, 7, back, -0.5 * k, out, bent, up, tw, 0.1 * k - 0.1, over);
+      crowdWeight(ch, dt, 0, s * 0.36 * k, 0.02, 0, 0.05);
+    } else if (t < 13) {                          // round and round
+      const w = (t - 8) * 3.6, k = _ez(Math.min((t - 8) / 0.7, (13 - t) / 0.7)), c = Math.cos(w) * 0.30, q = Math.sin(w) * 0.30;
+      armsTo(ch, dt, 10, q * k - 0.05, 0, (1.42 + c) * k + 0.1, -0.16, q * k - 0.05, 0, -(1.42 + c) * k - 0.1, -0.16);
+      crowdWeight(ch, dt, 0, 0, 0, 0, 0);
+    } else {                                      // the trunk turned, the arms before the chest
+      const w = (t - 13) / 6, k = _ez(Math.min(w / 0.14, (1 - w) / 0.14)), y = Math.sin(w * 6 * Math.PI) * 0.62 * k;
+      armsTo(ch, dt, 9, -1.05 * k, -0.5 * k, 0.42 * k + 0.1, -1.75 * k - 0.2, -1.05 * k, 0.5 * k, -0.42 * k - 0.1, -1.75 * k - 0.2);
+      crowdWeight(ch, dt, 0, 0, 0.02, y, 0);
+    }
+  };
+  POSES.stretch.twist = true;
   // (held by people who only wait: their weight is on one leg as well)
   for (const k of ["foldarms", "phone", "smoke", "talk", "film", "pockets", "pocket", "handHip", "handsFront", "handsBack", "handsBelt", "swagger"]) POSES[k].wait = true;
 
@@ -666,13 +717,14 @@
   function standStep(ch, dt, idle, free) {
     if (CBZ.now - ch._wtAt > 250) standClear(ch, 0);                    // (he was sitting, down, or carried since: he begins again)
     ch._wtAt = CBZ.now;
-    const W = STANDS[ch.standWay] || STANDS.easy, t = ch._stT = idle ? (ch._stT || 0) + dt : 0;
+    // (who spins on his heel is not at rest, and who has only just stopped keeps his arms for a second or two)
+    const W = STANDS[ch.standWay] || STANDS.easy, turns = ch._gv && Math.abs(ch._gv.yawRate) > 1.8, t = ch._stT = idle && !turns ? (ch._stT || 0) + dt : 0;
     if (!(t > (W.from || 0.45))) ch._wtS = 0;
     else if (!ch._wtS || (ch._wtN -= dt) < 0) { ch._wtS = ch._wtL = -(ch._wtL || ch.standSide || 1); ch._wtN = W.still * (0.6 + 0.8 * frac((ch.breath || 0) * 7.13)); }
     const to = ch._wtS * W.w, was = ch._wt || 0, most = (idle ? 0.95 : 5) * dt;
     ch._wt = dt >= 1 ? to : was + Math.max(-most, Math.min(most, to - was));
     ch._wtO = ch._wtS ? W.out || 0 : 0;
-    return free && W.pose && ch.standWay && t > 0.6 ? POSES[W.pose] : null;
+    return free && W.pose && ch.standWay && t > 0.8 + 1.8 * frac((ch._wsR || 0.4) * 7.3) ? POSES[W.pose] : null;
   }
   // his hands are his own again (animChar, once a frame while they are not)
   function handsBackAgain(ch, dt) { if (CBZ.now !== ch._stHf && ch._stA) handsTurn(ch, ch._stA, ch.aimingPose || ch.carryPose ? 0 : Math.max(0, ch._stHk - dt * 5)); }
@@ -680,7 +732,7 @@
   function standClear(ch, side) {
     if (ch._stHk > 0 && ch._stA) handsTurn(ch, ch._stA, 0);
     const W = side ? STANDS[ch.standWay] : null;
-    ch._stT = W ? 1 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
+    ch._stT = W ? 9 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
   }
   /* ---- ONE HAND GOES WITH THE WORDS ---------------------------------------------
      Whoever speaks near you uses a hand (systems/speech.js says what kind of thing it
@@ -764,7 +816,7 @@
   }
   CBZ.sayHand = { on: sayOn, off: sayOff, KINDS: SAYING };
 
-  CBZ.stands = { WAYS: STANDS, step: standStep, handsOff: handsBackAgain, clear: standClear };
+  CBZ.stands = { WAYS: STANDS, wayOf, step: standStep, handsOff: handsBackAgain, clear: standClear };
 
   // contract-vocabulary aliases so packages/ped brains can name poses naturally
   POSES.handsOnTable = POSES.table;

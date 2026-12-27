@@ -2566,7 +2566,7 @@
     const _cam = lens || CBZ.camera;
     // At cruising altitude (1.7 m peds are <1 px), skip pedinst scans/uploads
     // and hide the instanced ped root so zero ped pools submit during flight.
-    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220)) &&
+    const _highAir = !!((P && P._aircraft && P.pos && P.pos.y > 160) || (_cam && _cam.position && _cam.position.y > 220 && !(CBZ.sight && CBZ.sight().onHill))) &&
       !(CBZ.cityCabinAboard && CBZ.cityCabinAboard()) &&      // (in the cabin of an airliner they sit beside him)
       !(CBZ.bots && CBZ.bots.length);             // a spectator over the island still has people under him
     if (_highAir) {

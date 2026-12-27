@@ -352,15 +352,17 @@
     // eases back to it: a shin drawn narrower than its box (P.shinK) still
     // starts at the width the thigh ends at. "@84", a woman's forearm: it
     // starts at her slim elbow and is itself by the belly of the muscle)
-    // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem)
-    const cutAt = name.split("#"), hemK = cutAt[1] ? cutAt[1] / 100 : 1, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
+    // ("#115": a trouser leg cut wider, or closer, below the knee: that much % at its hem. "#98,92": a forearm that ends in
+    // the wrist of its hand, that much % of its table's thickness and width; one that must grow grows over its lower half)
+    const cutAt = name.split("#"), hems = cutAt[1] ? cutAt[1].split(",") : null, hemK = hems ? hems[0] / 100 : 1, hemW = hems && hems[1] ? hems[1] / 100 : hemK, at = cutAt[0].split("@"), fit = at[1] ? at[1] / 100 : 1, q = at[0].split("+"), T = LIMB_SHAPES[kind][q[0]], lv = q[1] ? +q[1] : 0, r = T.rows;
     const cloth = !/^bare/.test(q[0]), shorts = /horts/.test(q[0]), tee = /^tee/.test(q[0]);
     const ts = r.map((x) => x[0]), f = [1, 2, 3, 4].map((k) => pchip(ts, r.map((x) => (k === 4 ? x[4] || 2 : x[k]))));
     const M = (T.mus || []).map((m) => [m[0], m[1], m[2], m[3] * Math.PI / 180, m[4], (m[5] + LIMB_DEF[lv] * m[6]) * (T.musK || 1), m[7] || 0]);
     const PI = Math.PI, lobe = (d, s) => { if (d > PI) d -= 2 * PI; else if (d < -PI) d += 2 * PI; d /= s; return d > 2.6 || d < -2.6 ? 0 : _exp(-d * d); };
     S = _limbSh[id] = {
       top: T.top, bot: T.bot, rows: r, smooth: !M.length, grown: !!T.grown, open: !!T.open, ts: T.grown ? GROWN_TS[kind + (cloth ? "Cloth" : "")] : null,
-      at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))) * (hemK === 1 ? 1 : lerpN(1, hemK, sm01(t / 0.8))); return [f[0](t) * w, f[1](t) * w, f[2](t), f[3](t)]; },
+      at: function (t) { const w = (fit === 1 ? 1 : lerpN(fit, 1, sm01(t / (fit < 1 ? 0.32 : 0.45)))), grow = (k) => k === 1 ? 1 : lerpN(1, k, sm01(kind === "armLo" && k > 1 ? (t - 0.5) / 0.5 : t / 0.8));
+        return [f[0](t) * w * grow(hemK), f[1](t) * w * grow(hemW), f[2](t), f[3](t)]; },
       // (side: which way the outer side of the limb lies, 1 or -1; unsaid, both halves are the mean of the two)
       mus: function (t, a, side) {
         let v = !cloth ? 0 : T.grown ? drape(kind, shorts, tee, t, a) : clothRelief(kind, shorts, t, a);
@@ -519,8 +521,8 @@
           dry = 0.55 * gss(t - 0.985, 0.05) * sm01(-1.6 * back - 0.2);
           fold = cloth ? 0.40 * gss(t - 0.95, 0.20) + 0.35 * gss(t - 0.14, 0.14) + 0.03 : 0;
         } else if (kind === "armLo") {
-          occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12));
-          red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back) + 0.06 * sm01((t - 0.9) / 0.1);
+          occ = lerpN(occ, 0.05 * sm01(back), gss(t, 0.12)) * (cloth ? 1 : 1 - sm01((t - 0.86) / 0.13));      // (as light as the hand it meets)
+          red = cloth ? 0 : 0.16 * gss(t, 0.12) * sm01(-back);
           dry = 0.55 * gss(t, 0.05) * sm01(-1.6 * back - 0.2) + 0.30 * gss(t - 0.985, 0.02); hair = 0.17 * sm01((t - 0.14) / 0.2) * sm01((0.96 - t) / 0.12) * (0.45 + 0.55 * sm01(0.5 - back));
           fold = cloth ? 0.42 * gss(t - 0.04, 0.20) + 0.40 * gss(t - 0.92, 0.09) + 0.03 : 0;
         } else if (kind === "legUp") {
@@ -638,7 +640,11 @@
     // a FLAT upper arm is only the sleeve (spec.cut); the bare arm below it is
     // its own piece wearing the forearm's colour (limb()). Painted, the atlas
     // draws the sleeve hem itself, so the whole segment bakes.
-    if (spec.end && lod < 2) spec = Object.assign({}, spec, { shape: (spec.shape || spec.variant) + "#" + spec.end });      // (wristFit)
+    if (spec.wrist && lod < 2) {      // (wristFit: skin ends on the hand's own outline, a sleeve only closes on it)
+      const nm = spec.shape || spec.variant, R = limbShape(spec.kind, nm).at(1), k = spec.wrist * 101.5, part = Math.min(100, Math.round(90 * HAND_ARM * spec.wrist / (HAND_LIFE * spec.w)));
+      const end = /^bare/.test(nm) ? Math.round(k * 0.0234 / (R[0] * spec.w / 2)) + "," + Math.round(k * 0.0320 / (R[1] * spec.d / 2)) : part < 100 ? String(part) : "";
+      if (end) spec = Object.assign({}, spec, { shape: nm + "#" + end });
+    }
     const cut = paint && !paint.short ? null : (spec.cut || null);      // (paint.short: a sleeve of a printed cloth, the arm under it his own)
     // (spec.shape: a table of its own for the same variant — the trained arm)
     // (far, every definition is one shape: one crowd pool per segment)
@@ -921,19 +927,14 @@
      SIZE. The hand is authored in metres; this rig is authored in 1/0.70
      units (model.scale = HUMAN_SCALE), so life size is x1/0.70 (bodyHandFit).
 
-     HOLDING. rig.sockets.* never move (weapons hang off them). A HOLD pose
-     (pistol / grip / support / cupover / wheel) slides the hand down its own
-     wrist until the closed hand's grip centre sits on that side's socket —
-     the thirdPersonWeapon socket on the right, leftHand on the left — so the
-     fingers close round the thing held rather than above it. The wrist stub
-     is long enough that the slide never opens a gap at the cuff. The slide
-     is ALONG the forearm only (sideways it pushed the stub out through the
-     slim wrist and a watch).
-     A GUN is held properly instead: systems/actorweapons.js CBZ.gunHold puts
-     a hand sized to the part (fphands trigNN / holdNN) at the crease,
-     oriented ON the gun's own grip frame, and solves the arm to it with
-     charArmTo.wrist (below charArmTo) — the hand's local transform is then
-     the hold's, until the next setHandPose change resets it here.
+     HOLDING. rig.sockets.* are what the arm solves reach with and what things
+     hang from: out by the fingers of an open hand; in a HOLD pose (pistol /
+     grip / support / cupover / wheel) at the middle of the closed fist, so
+     what hangs there is in it and what is reached for ends up in it.
+     A GUN or a BLADE is held properly instead: systems/actorweapons.js
+     CBZ.gunHold closes the hand on that thing's own grip and seats the thing
+     in it; the hand's local transform is then the hold's, until the next
+     setHandPose change resets it here.
 
      API: rig.setHandPose("l" | "r" | "both", pose)  pose = a fpHands.POSES name
           rig.setHandLod(0 | 1 | 2)                  (default 1)
@@ -948,13 +949,12 @@
   const HAND_ARM = 0.205;
   const HAND_REST_YAW = 0.30;          // a hanging palm turns a little back toward the thigh
   const HAND_HOLD = { pistol: 1, grip: 1, support: 1, cupover: 1, wheel: 1 };
-  const HAND_STUB_M = 0.06;            // how far the hand may slide down (its wrist stub reaches 0.07 m back)
   let _handWarned = false;
   let _footWarned = false;
   // the forearm ends in the wrist its hand was cut for, whatever is on it
-  function wristFit(arm, P) {
-    const m = arm.userData.lower, ls = m && m.userData.limb, end = ls && P.wristW ? Math.round(90 * P.wristW / ls.w) : 100;
-    if (end !== 100) { ls.end = end; m.geometry = limbGeometry(m); }
+  function wristFit(arm, fit) {
+    const m = arm.userData.lower, ls = m && m.userData.limb;
+    if (ls) { ls.wrist = fit.s; m.geometry = limbGeometry(m); }
   }
   function bodyHandFit(P) {
     // (a child's forearm is thick for its hand: never smaller than the wrist it hangs from)
@@ -963,8 +963,7 @@
     return {
       s,
       wristY: P.handH - P.armLo,                         // the crease = the forearm box's bottom
-      socketY: -P.armLo - 0.01, socketZ: 0.035,          // rig.sockets.leftHand/rightHand (fixed)
-      maxDrop: HAND_STUB_M * s,
+      socketY: -P.armLo - 0.01, socketZ: 0.035,          // rig.sockets.leftHand/rightHand, the hand open
     };
   }
   const _hq = new THREE.Quaternion(), _hyq = new THREE.Quaternion(), _hm4 = new THREE.Matrix4();
@@ -983,22 +982,19 @@
     if (!hold) _hq.premultiply(_hyq.setFromAxisAngle(_hY, side > 0 ? HAND_REST_YAW : -HAND_REST_YAW));
     m.quaternion.copy(_hq);
     m.position.set(0, fit.wristY, 0);
-    if (hold && CBZ.fpHands && CBZ.fpHands.gripCentre) {
-      // the grip centre (hand frame, right-handed; mirrored for the left)
-      CBZ.fpHands.gripCentre(pose, _hgc);
-      if (side < 0) _hgc.x = -_hgc.x;
+    const sk = m._socket;
+    if (!sk) return;
+    if (hold) {
+      CBZ.fpHands.gripCentre(pose, _hgc); if (side < 0) _hgc.x = -_hgc.x;
       _hgc.multiplyScalar(fit.s).applyQuaternion(_hq);
-      // the target height: the socket this side holds with (the weapon
-      // socket's drop on the right, the bare wrist socket on the left)
-      const ty = fit.socketY + (side > 0 ? -0.03 : 0);
-      // ALONG THE FOREARM ONLY. The slide used to move the hand sideways too
-      // (up to 0.6 x maxDrop), which parked the wrist stub outside the slim
-      // lofted wrist and pushed it up through a wristwatch. The hand stays on
-      // the forearm's axis; a hold that needs the grip somewhere else moves
-      // the ARM there (charArmTo.wrist) and orients the hand on the thing
-      // held (systems/gunhands.js CBZ.gunHold) instead of shearing the hand.
-      m.position.set(0, Math.max(fit.wristY - fit.maxDrop, Math.min(fit.wristY, ty - _hgc.y)), 0);
-    }
+      sk.position.set(0, fit.wristY + _hgc.y, _hgc.z);
+    } else sk.position.set(0, fit.socketY, fit.socketZ);
+    if (m._held) m._held.position.set(hold ? _hgc.x : 0.02, hold ? 0 : -0.03, hold ? 0 : 0.06);
+  }
+  // (not userData: Object3D.copy JSON-clones that)
+  function ownSockets(m, socket, held) {
+    Object.defineProperty(m, "_socket", { value: socket, writable: true, configurable: true, enumerable: false });
+    if (held) Object.defineProperty(m, "_held", { value: held, writable: true, configurable: true, enumerable: false });
   }
   function handKind(P, c) { return P.child ? "child" : c.age >= 60 ? "old" : P.fem ? "woman" : "man"; }
   function drawHand(m) {
@@ -1045,8 +1041,7 @@
       m.userData._plantedPose = null;
       drawHand(m); rig._tierN = (rig._tierN | 0) + 1;
       placeBodyHand(m);
-      const fore = foreOf(rig, m);
-      if (fore) fore.rotation.y = 0;               // a new pose starts untwisted (wristTwist)
+      wristTwist(rig, m.userData.side);
     }
   }
   function foreOf(rig, hand) {
@@ -1061,8 +1056,8 @@
      both sides of the hand. A real forearm twists with the hand; so does this
      one: the lower loft turns about its own axis (+Y, through the crease) to
      the hand's roll, mod 180 (the section is symmetric under a half turn, so
-     the twist never exceeds a quarter turn). Called by systems/actorweapons.js
-     after it writes a gun hand's rotation; setHandPose resets it. The elbow
+     the twist never exceeds a quarter turn). Called for every pose a hand takes
+     and by whoever turns a hand itself (systems/actorweapons.js). The elbow
      end is near round, so the elbow does not visibly turn with it. */
   const _twx = new THREE.Vector3();
   function wristTwist(rig, side) {
@@ -2086,7 +2081,7 @@
     W[AT.browUp] = E[AT.browUp] += (Math.max(-0.45, Math.min(1, (p.browY || 0) * 62)) - E[AT.browUp]) * k;
     for (let i = 0; i < 5; i++) { const a = AT[MOUTHS[i]]; W[a] = E[a] += ((p.mouth === MOUTHS[i] ? MOUTH_K[i] : 0) - E[a]) * k; }
     W[AT.jaw] = open / JAW_OPEN; W[AT.pucker] = E[AT.pucker] += (cl01(p.round || 0) - E[AT.pucker]) * k;
-    for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length === NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
+    for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length >= NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
     const bd = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0], B = bd && bd.morphTargetInfluences; if (B && B.length === FC.CARRY.length) for (let i = 0; i < B.length; i++) B[i] = W[CARRY0 + i];
     if (rig.faceHang) for (const m of rig.faceHang) { const I = m.morphTargetInfluences; if (I) for (let i = 0; i < I.length; i++) I[i] = W[CARRY0 + i]; }      // (a mask, a chin strap: headwear.js)
     if (M) {
@@ -2104,10 +2099,12 @@
   /* WHICH HEAD HE WEARS, all of it: near his own, with eyes, brows, lashes and
      teeth that move; middle one of the crowd's (its brows are in the skin, its
      eyes one small mesh everybody shares); far with nothing on it at all. */
+  // (put on inside the scene's before-render hook, after the matrices are done: what comes into the picture there finds its place itself)
+  function showNow(o, on) { if (on && !o.visible) o.updateWorldMatrix(false, true); o.visible = on; }
   function faceDress(rig) {
     const R = rig.faceRest, f = rig.face, N = rig.faceNodes, t = !R.near ? 1 : R.mid ? 2 : 0, h = rig.head, fit = (m, g) => { if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; } };
     if (h && h.geometry && h.geometry._shared) { fit(h, headGeometry(R.id, t, headShade(R), t ? R.look : 0)); if (rig.neck) neckWeights(rig.neck); }
-    if (N) { N.near.visible = t === 0; N.far.visible = t === 2 && !(R.look & 1); }
+    if (N) { showNow(N.near, t === 0); showNow(N.far, t === 2 && !(R.look & 1)); }
     if (t === 0) { const E = nearFace(R.id); fit(f.brow, E.brow()); fit(f.lashes, E.lash()); }
     beardFit(rig);
     if (t === 0) facePose(rig, REST_POSE);
@@ -3536,6 +3533,9 @@
     weights[0] = -reach * m[1] * s.y / (s.x * s.x);
     weights[1] = 1 - reach * m[5] / s.y;
     weights[2] = -reach * m[9] * s.y / (s.z * s.z);
+    // and how far the head is turned about its own upright, which the last two take out of the neck again (faces.js twist)
+    const n = weights.length, a = m[0] / s.x + m[10] / s.z, b = m[8] / s.z - m[2] / s.x, h = Math.hypot(a, b); if (n < 5 || h < 1e-6) return;
+    weights[n - 2] = a / h - 1; weights[n - 1] = b / h;
   }
   // the drawn neck: Object3D.updateMatrix with the angles held to the range
   // (userData.tiltX / tiltZ: a DRAWN-only nod/tilt a holder lays over whatever
@@ -6165,7 +6165,7 @@
     this._wornLoad = this._carry = this._carryHome = this._carryM = this._carryLook = this._nod = this.loadLean = this.loadTip = this.heritage = this.ink = this.koT = this.leanAt = this.leanTilt = this.legGone = this.legHurt = this.mount = this.reachAmt =
     this.reachArm = this.reachDur = this.reachHigh = this.reachKind = this.reachSide = this.reachT = this.reachTarget = this.selfDrawn =
     this.soldier = this.staggerT = this.taserT = this.windup = this.yardCar = this._blow = this._inkBy =
-    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = undefined;
+    this._ws = this._wsR = this._wsWho = this._hsY = this._hsT = this._jyD = this._turnTo = this._slip = this.loadKg = this.loadSide = this.loadFore = this._jos = this._sqK = undefined;
   }
   Object.defineProperties(Rig.prototype, {
     // THE ARMS HANG CLEAR OF WHAT IS WORN (CBZ.humanArmGear): the idle carry is
@@ -6401,9 +6401,9 @@
     const handFit = bodyHandFit(P);
     const handL = makeBodyHand(-1, handFit, c.skin, handKind(P, c));
     const handR = makeBodyHand(1, handFit, c.skin, handKind(P, c));
-    wristFit(la, P); wristFit(ra, P);
-    if (handL) { la.userData.low.add(handL); la.userData.cap = handL; }
-    if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; }
+    wristFit(la, handFit); wristFit(ra, handFit);
+    if (handL) { la.userData.low.add(handL); la.userData.cap = handL; ownSockets(handL, leftHand); }
+    if (handR) { ra.userData.low.add(handR); ra.userData.cap = handR; ownSockets(handR, rightHand, thirdPersonWeapon); }
     // THE ARMS HAVE A RANGE: the drawn shoulder / elbow / wrist hold to it
     // (a shoulder only while it hangs on THIS body: a severed arm tumbles free)
     for (const a of [la, ra]) {
@@ -6697,6 +6697,7 @@
     rig.look = c;
     if (!later) facePose(rig, REST_POSE);      // (his lids at rest from the first picture on, not only once systems/facial.js has seen him)
     rig.handFit = handFit;
+    wristTwist(rig);
     rig.setHandPose = function (side, pose) { setBodyHandPose(rig, side, pose); };
     // one distance LOD for the whole body: the hands (fphands body LODs) and
     // the limb lofts (LIMBS block) swap together
@@ -7094,9 +7095,9 @@
      HIT — a support hand on a handguard is off by however much dx there was.
 
      This one is exact, and it is exact for THIS rig rather than for an
-     idealised two-link chain, because the wrist is not at the end of the
-     forearm: makeCharacter parks the hand socket at (0, -(armLo+0.01), 0.035)
-     inside the elbow group, i.e. a hair FORWARD of the bone. Fold that offset
+     idealised two-link chain, because what is reached with is not at the end
+     of the forearm: the hand socket sits in the elbow group at (0, y, z), out
+     by the fingers or in the closed fist (placeBodyHand). Fold that offset
      into the second link as a length l2 with a built-in tilt t and the closed
      form survives:
 
@@ -7157,7 +7158,8 @@
     ch.body.worldToLocal(_armT);
 
     const l1 = Math.max(0.12, P.armUp - 0.02);          // shoulder → elbow pivot
-    const fy = -(P.armLo + 0.01), fz = 0.035;           // elbow → wrist socket
+    const sock = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
+    const fy = sock ? sock.position.y : -(P.armLo + 0.01), fz = sock ? sock.position.z : 0.035;           // elbow → socket (a closed fist's middle, an open hand's fingers)
     const l2 = Math.hypot(fy, fz);
     const t = Math.atan2(fz, -fy);                      // the wrist's forward tilt
 
@@ -7199,10 +7201,9 @@
     low.rotation.z += (0 - low.rotation.z) * blend;
 
     // residual, measured off the real socket rather than trusted from the math
-    const socket = ch.sockets && (arm === "l" ? ch.sockets.leftHand : ch.sockets.rightHand);
-    if (!socket) return Math.max(0, d0 - maxR);
+    if (!sock) return Math.max(0, d0 - maxR);
     part.updateMatrixWorld(true);
-    socket.getWorldPosition(_armWrist);
+    sock.getWorldPosition(_armWrist);
     return _armWrist.distanceTo(worldPoint);
   }
   /* Remember the pose's own shoulder-forward value so protraction is measured
@@ -7755,11 +7756,21 @@
      along the hand's width), "card" presses the held card's pinch onto a
      reader. `normal` is always where the BACK of the hand faces and `along`
      where the straight fingers would point; systems/verbs_pickup.js
-     CBZ.verbs.touch picks those per kind. charArmTo.contactRelease(ch, arm,
+     CBZ.verbs.touch picks those per kind. A bar is as well held from a little
+     further round it: a closed hand goes round to where its wrist is easy. charArmTo.contactRelease(ch, arm,
      pose) hands any of them back. */
   const _plN = new THREE.Vector3(), _plF = new THREE.Vector3(), _plX = new THREE.Vector3(), _plZ = new THREE.Vector3();
   const _plW = new THREE.Vector3(), _plC = new THREE.Vector3(), _plS = new THREE.Vector3(), _plT = new THREE.Vector3();
   const _plM = new THREE.Matrix4(), _plQ = new THREE.Quaternion(), _plLQ = new THREE.Quaternion(), _plR = new THREE.Quaternion();
+  const _plA = new THREE.Vector3(), _plB = new THREE.Vector3(), _plAim = { x: _plX, n: _plN, f: _plF };
+  /* rad: a hand on a bar bends its wrist this far back (forward) before it goes round the bar instead, goes round so
+     far, and has the wrist bend on to HARD before it goes further (the knuckles come to what the bar is fixed to) */
+  const BAR = { back: 0.70, fwd: 0.50, round: 1.0, hard: 1.0 };
+  function barTurn(u) {                      // u: the wrist's bend if it does not go round at all
+    const s = u < 0 ? 1 : -1, d = s > 0 ? -u - BAR.back : u - BAR.fwd;
+    return d <= 0 ? 0 : s * (d <= BAR.round ? d : Math.max(BAR.round, Math.abs(u) - BAR.hard));
+  }
+  charArmTo.barTurn = barTurn;
   // the planted palm's world frame (+Y = the back of the hand = the surface
   // normal, -Z = the fingers, X = Y x Z) into _plQ, and the wrist crease that
   // puts its contact point on `point` into _plW
@@ -7817,17 +7828,26 @@
     if (ch.setHandPose) ch.setHandPose(arm, pose);
     else setBodyHandPose(ch, arm, pose);
     const side = hand.userData.side < 0 ? -1 : 1;
-    // Forearm arrival direction (wrist -> elbow): arrive cleanly behind the
-    // palm (-_plF, opposite the fingers) with a slight downward bias (-_plN)
-    // so the elbow always drops naturally beneath the shoulder-wrist line
-    // (never flips overhead when reaching forward to a ledge, never shoots
-    // sideways into wrist radial/ulnar deviation or 180-deg shoulder twist).
-    if (pose === "plant") {
-      _plT.copy(_plF).multiplyScalar(-0.98).addScaledVector(_plN, -0.20).normalize();
-    } else {
-      _plT.copy(_plF).multiplyScalar(-0.96).addScaledVector(_plN, -0.28).normalize();
+    const bar = !!H.POSES[pose].wrap, z0 = part.position.z, ex = low.rotation.x, ey = low.rotation.y, ez = low.rotation.z;
+    _plR.copy(part.quaternion);
+    for (let i = 0, round = 0; ; i++) {
+      // Forearm arrival direction (wrist -> elbow): arrive cleanly behind the
+      // palm (-_plF, opposite the fingers) with a slight downward bias (-_plN)
+      // so the elbow always drops naturally beneath the shoulder-wrist line
+      // (never flips overhead when reaching forward to a ledge, never shoots
+      // sideways into wrist radial/ulnar deviation or 180-deg shoulder twist).
+      const s = pose === "plant" ? 0.98 : 0.96;
+      _plT.copy(_plF).multiplyScalar(-s).addScaledVector(_plN, pose === "plant" ? -0.20 : -0.28).normalize();
+      charArmTo.wrist(ch, _plW, arm, _plT, w, _plAim);
+      if (!bar || i > 1) break;
+      _plA.copy(_awF).applyQuaternion(part.parent.getWorldQuaternion(_plLQ));        // the forearm of that solve, whatever w
+      const d = barTurn(Math.atan2(_plA.dot(_plN), _plA.dot(_plF)) - round) - round, c = Math.cos(d), n = Math.sin(d);
+      if (Math.abs(d) < 0.02) break;
+      round += d;
+      _plA.copy(_plN).multiplyScalar(c).addScaledVector(_plF, n); _plB.copy(_plF).multiplyScalar(c).addScaledVector(_plN, -n);
+      plantFrame(hand, low, point, _plA, _plB, pc);
+      part.quaternion.copy(_plR); part.position.z = z0; low.rotation.set(ex, ey, ez);
     }
-    charArmTo.wrist(ch, _plW, arm, _plT, w, { x: _plX, n: _plN, f: _plF });
     // the hand, on the surface (in the elbow frame), blended from its rest
     low.updateWorldMatrix(true, false);
     low.getWorldQuaternion(_plLQ);
@@ -7837,8 +7857,6 @@
       hand.userData._planted = true;
       hand.userData._plantedPose = pose;
     }
-    // a gun hold slides its hand down the wrist onto a socket; a touch keeps
-    // the hand ON its crease (the wrist solve above put the crease there)
     hand.position.set(0, hand.userData.fit.wristY, 0);
     if (w >= 1) hand.quaternion.copy(_plR); else hand.quaternion.slerp(_plR, w);
     ch._ikUsed = true;
@@ -7861,7 +7879,7 @@
     }
   };
   // any touch (plant / point / grip / card) lets go: the hand takes `pose`
-  // (default relaxed) back in its rest frame on the forearm, untwisted
+  // (default relaxed) back in its rest frame on the forearm
   charArmTo.contactRelease = function (ch, arm, pose) {
     const hs = handsOf(ch, arm || "both");
     for (let i = 0; i < hs.length; i++) {
@@ -7872,8 +7890,7 @@
       m.userData._plantedPose = null;
       setBodyHandPose(ch, side, pose || "relaxed");
       placeBodyHand(m);
-      const fore = foreOf(ch, m);
-      if (fore) fore.rotation.y = 0;
+      wristTwist(ch, side);
     }
   };
   /* How far a PALM can get from its shoulder, world metres: the two bones to
@@ -8993,7 +9010,7 @@
         fix.active = false;
       }
     }
-    if (ch._nodX || ch._nodZ) { ch.neck.rotation.x -= ch._nodX; ch.neck.rotation.z -= ch._nodZ; ch._nodX = ch._nodZ = 0; }      // (the cheek on a stock: gunHold.weld)
+    if (ch._weldK || ch._weldL) CBZ.gunHold.weld(ch, 0);      // (the cheek on a stock)
     ch._animAt = CBZ.now;              // this rig's legs were stepped this frame (systems/verbs.js asks)
     ch._pelvT = 0; ch._pelvR = 0;
     if (ch._sp) CBZ.spine.tick(ch, dt);
@@ -9138,10 +9155,13 @@
      AT A WALK AN ARM IS A PENDULUM THE SHOULDER KEEPS GOING: back further than it comes
      forward (20 degrees and 10), a little after the other leg, the elbow opening behind
      him and closing in front, the hand the last of all. (Written for a joint that follows
-     at 14 a second: see `lead` in the body half.) A run pumps bent elbows.
+     at 14 a second: see `lead` in the body half.)
+     A RUN: the elbow near a right angle and far behind him, never far in front; the hand
+     from his hip up to his breastbone and a little across; furthest ahead with the other
+     knee. The upper arm of a 5 m/s run goes 45 degrees back and 15 forward.
      A load (ch.loadKg, loadSide: entities/gait.js) hangs its arm straight and still and
      has him hold the other one out. */
-  const _aw = { mv: 0, wRun: 0, vr: 0, sprint: 0, pace: 0, lat: 0, back: 0, yawR: 0, dir: 1, walk: 0, sweep: 0, swA: 0, swE: 0, amp: 0, load: 0 };
+  const _aw = { mv: 0, wRun: 0, vr: 0, sprint: 0, pace: 0, lat: 0, back: 0, yawR: 0, dir: 1, walk: 0, runA: 0, runW: 0, mid: 0, swA: 0, swE: 0, amp: 0, load: 0 };
   function armsWay(ch, speed, run2, GT, GB, GA, sinP, cosP, cb, aimK) {
     const A = _aw, G = GT && ch._gv, M = G && G.M;
     A.mv = smooth01((speed - 0.08) / 0.38);
@@ -9152,9 +9172,10 @@
     A.dir = (1 - 0.45 * A.lat - 0.35 * A.back) * (1 - 0.38 * cb);
     A.walk = (1 - A.wRun) * (1 - 0.8 * aimK) * (1 - 0.65 * cb);
     const way = 1 - 2 * A.back, om = GB ? GB.w / 14 : 0;            // (backing up the swing is the other way)
-    A.sweep = sinP * way;
+    A.runA = way * (sinP * (0.82 - 0.57 * om) + cosP * (0.57 + 0.82 * om)); A.mid = 0.27 * (1 - A.back) * (1 - 0.6 * A.lat);
+    A.runW = Math.min(0.86, 0.24 + 0.062 * A.vr + 0.17 * A.sprint) * GA.armAmp * A.dir;
     A.swA = way * (sinP * (0.99 + 0.15 * om) + cosP * (0.99 * om - 0.15)); A.swE = way * (sinP * (0.85 + 0.52 * om) + cosP * (0.85 * om - 0.52));
-    A.amp = Math.min(0.42, 0.02 + 0.27 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
+    A.amp = Math.min(0.44, 0.02 + 0.30 * A.vr / 1.4) * A.walk * GA.armAmp * A.dir;
     A.load = GT && GT.loadK ? GT.loadK(ch) : 0;
     return A;
   }
@@ -9162,23 +9183,25 @@
     const A = _aw, dt = _abDt, arm = sd > 0 ? ch.parts.la : ch.parts.ra, low = sd > 0 ? J.la : J.ra, mv = A.mv, wRun = A.wRun;
     const held = A.load > 0 ? A.load * (ch.loadSide ? ch.loadSide === sd ? 1 : -0.7 : 0) : 0, still = held > 0 ? 1 - 0.9 * Math.min(1, held * 2.5) : ch._wornLoad && ch._wornLoad.side === sd ? 0.4 : 1;
     const own = (sd > 0 ? GA.armL == null ? 1 : GA.armL : GA.armR == null ? 1 : GA.armR) * still;
-    const sweep = A.sweep * sd, amp = (sweep < 0 ? 0.58 + 0.20 * A.sprint : 0.50 + 0.18 * A.sprint) * wRun * GA.armAmp * A.dir;
-    const raw = sweep * amp * still + (sd * A.swA * A.amp + 0.13 * A.pace * A.walk) * own;
+    const raw = wRun * (sd * A.runA * A.runW * still + A.mid) + (sd * A.swA * A.amp + 0.18 * A.pace * A.walk) * own;
     const gd = GA.guard || 0, br = Math.sin(ch.breath * 1.9 + (sd > 0 ? 0 : 0.7)), fore = Math.max(0, -raw), aft = Math.max(0, raw);
     const pitch = -0.04 - ((ch.stoop || 0) + (GA.bend > 0 ? GA.bend * A.walk : 0)) * 0.85 * (1 - cb) - 0.18 * cb - 0.10 * A.lat * mv - 0.08 * A.back * mv;
     const x = (pitch + raw * mv + (1 - mv) * br * 0.013) * (1 - gd) - gd * 0.55;
     // off the ribs and the hips, a little more behind him; the outer arm flares in a sharp turn
-    const out = (ch.armOutZ != null ? ch.armOutZ : 0.105) - (0.04 - (GA.armOut || 0)) * A.pace * A.walk * mv + (0.055 + 0.035 * A.sprint) * wRun * mv +
+    const out = (ch.armOutZ != null ? ch.armOutZ : 0.105) - (0.04 - (GA.armOut || 0)) * A.pace * A.walk * mv + (0.075 + 0.035 * A.sprint) * wRun * mv +
       0.085 * cb + 0.065 * (A.lat + A.back * 0.5) * mv + gd * 0.85 + aft * mv * (0.045 + 0.045 * wRun) + mv * Math.max(0, -sd * A.yawR) * 0.020 + (1 - mv) * br * 0.006 + (held < 0 ? -0.55 * held : 0);
     // the forearm comes a little across him in front, it does not run on rails
-    const y = (0.07 + 0.07 * cb + 0.15 * mv * A.walk + mv * fore * (0.28 + 0.16 * wRun)) * (1 - gd);
+    const y = (0.07 + 0.07 * cb + mv * (0.15 * A.walk + 0.20 * wRun + fore * (0.28 + 0.62 * wRun))) * (1 - gd);
     arm.rotation.x = damp(arm.rotation.x, x, 14 * ease, dt);
     arm.rotation.y = damp(arm.rotation.y, -sd * y, 12 * ease, dt);
     arm.rotation.z = damp(arm.rotation.z, sd * out, 12 * ease, dt);
-    const base = (0.22 + 0.44 * cb) * (1 - mv) + ((0.25 + 0.13 * A.pace + 0.34 * cb + (GA.elbow || 0)) * (1 - wRun) + (1.14 + 0.16 * A.sprint) * wRun) * mv;
-    const fold = mv * wRun * (fore * 0.52 - aft * 0.14) + (1 - mv) * br * 0.015;
+    const base = (0.22 + 0.44 * cb) * (1 - mv) + ((0.25 + 0.13 * A.pace + 0.34 * cb + (GA.elbow || 0)) * (1 - wRun) + 1.62 * wRun) * mv;
+    const fold = mv * wRun * (fore * 1.25 - aft * 0.10) + (1 - mv) * br * 0.015;
     const bend = base + fold + gd * 0.55 - sd * A.swE * A.amp * 0.66 * mv * own;
     setElbow(low, -(held > 0 ? bend * still + 0.06 * (1 - still) : bend), 14 * ease);
+    // a runner's hands are half shut
+    const cap = arm.userData.cap, hold = cap && cap.userData.handPose, shut = wRun * mv;
+    if (hold === "relaxed" ? shut > 0.7 && !cap.userData._planted : hold === "hook28" && shut < 0.3) setBodyHandPose(ch, sd > 0 ? "l" : "r", shut > 0.5 ? "hook28" : "relaxed");
   }
   function animCharBody(ch, speed, dt) {
     _abDt = dt;
@@ -10585,7 +10608,7 @@
     // (not while he is getting on or sitting on a downed man: the player's
     // crouch flag is only there to bring the eye down, and the crouch pose
     // dropped his hips another 27 cm THROUGH the man he was kneeling on)
-    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch) ? 1 : 0, 12, dt);
+    ch._cb = damp(ch._cb || 0, (ch.crouch && !ch.mount && !ch._mountGo) || (_pc && _pc.crouch === true) ? 1 : _pc && _pc.crouch ? _pc.crouch(ch) : 0, 12, dt);
     const cb = ch._cb;
     const hipAmp = (0.30 + 0.26 * norm + 0.16 * run2) * (1 - 0.35 * cb) * GA.hipAmp;
     const swing = sinP * hipAmp;
@@ -10742,8 +10765,8 @@
       // sights); recoil folds the elbow a touch — the arm absorbs the kick.
       setElbow(J.ra, ((oneHand ? -0.16 : -0.10) - recoil * 0.25) * (1 - 0.8 * adsP), ar);
       if (ch.neck && (adsK > 0.001 || ch._adsNeck)) {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.20 * adsL + 0.06 * adsP, ar, dt);
-        ch.neck.rotation.z = damp(ch.neck.rotation.z, 0.24 * adsL, ar, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.06 * adsP, ar, dt);          // (a long gun's cheek weld: gunHold.weld)
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, 0, ar, dt);
         ch._adsNeck = adsK > 0.001 || Math.abs(ch.neck.rotation.z) > 0.005 || Math.abs(ch.neck.rotation.x) > 0.005;
       }
     } else if (ch.cuffed) {
@@ -10941,7 +10964,7 @@
     // (a walk leans ~4 degrees, not the 7 it had; a run keeps its 12.5)
     // (...which every pace from a 3.4 m/s jog up shared: a jog leans ~7, a
     // flat sprint ~13; the start's extra lean is the measured acceleration's)
-    let leanTarget = (norm * 0.07 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
+    let leanTarget = (norm * 0.07 + runK * 0.045 + run2 * 0.06 + run3 * 0.10) * (1 - 1.4 * backK) + cb * 0.16;
     if (GB) leanTarget = leanTarget * (1 - 0.6 * aimK) + 0.05 * aimK + GB.lean;
     if (ch.stoop) leanTarget += ch.stoop * (1 - aimK) * (1 - cb) * (1 - 0.5 * run2);      // (bent by years of cold: CBZ.charGroom)
     // (as he carries himself when he walks, and half of it when he stands: CBZ.walkStyle)
@@ -10952,7 +10975,7 @@
     // foot): subtle at a walk, athletic twist at a sprint.
     // TURNING, his head is there first, then his shoulders, and the hips come after
     const yr = GB ? Math.max(-4, Math.min(4, ch._gv.yawRate)) * (1 - aimK) : 0, yTurn = Math.max(-0.20, Math.min(0.20, yr * 0.055));
-    const turnW = GB ? (0.074 * wkK * paceK + (0.09 + 0.02 * run2) * runK) * GA.yaw : 0;
+    const turnW = GB ? (0.074 * wkK * paceK + (0.13 + 0.03 * run2) * runK) * GA.yaw : 0;
     const yGait = (moving ? GB ? s10 * (1 - 2 * backK) * turnW : sinP * (0.04 + 0.03 * norm + 0.05 * run2) * GA.yaw : 0) + yTurn;
     // the pelvis's own turn, relative to the chest: the hip of the leading leg
     // forward (see animChar). Not under a fight stance, a crouch or a raised gun.
@@ -11200,8 +11223,8 @@
         ch.neck.rotation.z = damp(ch.neck.rotation.z, -0.02 + Math.sin(huT * 1.15 + seed) * 0.018, 9, dt);
         ch._huNeck = true;
       } else {
-        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
-        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz : 0)) * 0.85, 14, dt);
+        ch.neck.rotation.x = damp(ch.neck.rotation.x, (GA.look || 0) * (0.4 + 0.6 * wkK) * (1 - runK) + (GB ? GB.look : 0) - (ch.lean + (GB ? GB.jx * (1 - 1.5 * (GA.reel || 0)) : 0)) * 0.7 + (moving ? Math.sin(ch.phase * 2) * 0.02 * (1 - 0.6 * wkK) : 0), 9, dt);
+        ch.neck.rotation.z = damp(ch.neck.rotation.z, -(ch.sway + (GB ? GB.jz * (1 - 1.9 * (GA.reel || 0)) : 0)) * 0.85, GA.reel ? 4 : 14, dt);      // (a drunk's goes over after it)
         // (the shoulders turn under it: taken off again before the next step reads the neck)
         const hs = 0.88 * ch._hsT + 0.6 * (ch._jyD || 0);
         if (hs > 0.0005 || hs < -0.0005) { ch._hsY = -hs * (1 - Math.min(1, ch._mK || 0)); ch.neck.rotation.y += ch._hsY; }

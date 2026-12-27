@@ -194,9 +194,9 @@
     }
     for (let i = 0; i < CBZ.npcs.length; i++) {
       const n = CBZ.npcs[i];
-      if (!standing(n) || n._crowd) continue;
+      if (!standing(n) || (n._crowd && !n._solid)) continue;      // (the crowd's rows near you: entities/crowd.js)
       if (furnitureHeld(n)) { stampRest(n); continue; }
-      if (vaultOn && !inVerb(n) && traverse(n, dt)) continue;
+      if (vaultOn && !n._crowd && !inVerb(n) && traverse(n, dt)) continue;
       list.push(n);
     }
     for (let i = 0; i < list.length; i++) settleFeet(list[i], dt);

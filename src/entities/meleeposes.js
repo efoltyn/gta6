@@ -3022,7 +3022,7 @@
       out.set(0, 0.02, -0.08);
       return at(L ? ch.low.la : ch.low.ra, out);
     }
-    out.set(0, k === "stab" ? -0.16 : -0.02, 0.02);
-    return at(L ? ch.sockets.leftHand : ch.sockets.rightHand, out);
+    out.set(0, D.fy - (k === "stab" ? 0.16 : 0.02), D.fz + 0.02);
+    return at(L ? ch.low.la : ch.low.ra, out);
   };
 })();

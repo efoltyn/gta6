@@ -171,7 +171,8 @@
        foot rolls up onto its toe to make the reach (ankleFrom, post). */
     const sMax = L * (lerp(0.99 + 0.11 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.00 - 0.08 * crouch, wRun)) * (1 - 0.60 * lat) * (1 - 0.30 * back);
     let fc = steps / 2;
-    if (o.tread > 0 && wRun < 0.5) fc = Math.max(fc, Math.min(1.7, Math.abs(v) / (2 * o.tread)));
+    // (one tread a step; still coming in at his street pace he brakes, he does not patter)
+    if (o.tread > 0 && wRun < 0.5) fc = Math.max(fc, Math.min(1.25 + 0.45 * sstep(1.2, 1.6, Math.abs(v)), Math.abs(v) / (2 * o.tread)));
     if (v > 1e-3) {
       let sweep = duty * Math.abs(v) / fc;
       if (sweep > sMax) {
@@ -280,7 +281,7 @@
   function footRec() {
     return { sw: false, u: 0, ur: 3, dur: 0.3, x: 0, y: 0, z: 0, yaw: 0,
       ax: 0, ay: 0, az: 0, sx: 0, sy: 0, sz: 0, syaw: 0, spsi: 0, tx: 0, ty: 0, tz: 0, tyaw: 0,
-      tyOk: false, ex: 0, ey: 0, ez: 0, tyL: null, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null, over: false,
+      tyOk: false, ex: 0, ey: 0, ez: 0, tyL: null, kx: 0, kz: 0, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null, over: false,
       cx: 0, cz: 0, cyaw: 0, psL: 0 };                       // this frame's contact (a planted foot turned on its ball)
   }
   function state(ch) {
@@ -324,17 +325,26 @@
     G.jzv = clamp((G.jzv || 0) - side, -7, 7); G.jxv = clamp((G.jxv || 0) + fore, -7, 7); G.jyv = clamp((G.jyv || 0) + turn, -9, 9);
     G.jOn = true;
   }
+  // A DRUNK HAS NO UPRIGHT: his trunk wanders off it, slowly and never twice the same, and his way goes after it
+  // (entities/moves.js). -1..1, + his head toward -X; the walk's own `reel`
+  let _reelT = 0;
+  function reelOf(ch) {
+    const R = ch.gait && ch.gait.reel; if (!R) return 0;
+    _reelT = clock + (ch._wsR || 0) * 40; return R * (0.62 * Math.sin(_reelT * 1.55) + 0.38 * Math.sin(_reelT * 2.63 + 1.3));
+  }
   function balance(ch, G, dt) {
     // (a start and a stop as the root did them: a walk's 3 m/s2 is ~7 degrees)
     // (a shoulder turned to slip by somebody: entities/moves.js says how close and which side.
     // Most turn the near one back and their chest to him, many women the near one forward)
     let sp = ch._slip ? -ch._slip * 0.62 * (ch.profile && ch.profile.fem && (ch._wsR || 0) > 0.35 ? -1 : 1) * (1 - G.aimK) * (1 - (ch._cb || 0)) : 0; ch._slip = 0;
     const tc = ch._jos; if (tc && tc.on) sp += tc.twist;       // (round to who it was: entities/jostle.js)
-    const sl = Math.abs(G.acL) + Math.abs(G.acS) > 0.35 || sp !== 0;
+    const rl = ch.gait && ch.gait.reel ? reelOf(ch) * (1 - G.aimK) : 0;
+    const sl = Math.abs(G.acL) + Math.abs(G.acS) > 0.35 || sp !== 0 || rl !== 0;
     if (!G.jOn && !sl) return;
     G.jOn = true;
     const W2 = SWAY_W * SWAY_W, D = 2 * SWAY_Z * SWAY_W, n = dt > 0.024 ? 3 : 1, h = Math.min(dt, 0.08) / n;
-    const tx = clamp(G.acL * (G.acL > 0 ? 0.045 : 0.036), -0.14, 0.16), tz = clamp(-G.acS * 0.022, -0.09, 0.09);
+    const tx = clamp(G.acL * (G.acL > 0 ? 0.045 : 0.036), -0.14, 0.16) + (rl ? 0.05 * ch.gait.reel + 0.10 * Math.sin(_reelT * 1.13 + 2) : 0), tz = clamp(-G.acS * 0.022, -0.09, 0.09) + 0.17 * rl;
+    if (rl) sp -= 0.22 * rl;
     for (let i = 0; i < n; i++) {
       G.jxv += ((tx - G.jx) * W2 - G.jxv * D) * h; G.jx += G.jxv * h;
       G.jzv += ((tz - G.jz) * W2 - G.jzv * D) * h; G.jz += G.jzv * h;
@@ -473,7 +483,7 @@
     else if (run > 1e-4) {
       const kk = Math.exp(-run / 0.70); G.gR = (G.gR || 0) * kk + y - G.py; G.gN = (G.gN || 0) * kk + run;
       const gr = Math.abs(G.gR) / Math.max(G.gN, 0.45);
-      G.stair = G.sees || (G.stair ? gr > 0.22 : gr > 0.36);
+      G.stair = G.sees || !G.slope && (G.stair ? gr > 0.22 : gr > 0.36);
     }
     // (the hill his body leans to: a stair's is the mean of its treads)
     G.hill = damp(G.hill || 0, G.stair ? clamp(G.gR / Math.max(G.gN, 0.45), -0.7, 0.7) : G.grad, 5, dt);
@@ -582,7 +592,7 @@
     // (the start's and the stop's own: jx, his balance, which the caller adds as it is)
     // (up a hill or a stair he leans into it; down a hill back; down a stair he stays over his feet and looks at them)
     const hill = G.hill || 0, onStair = G.stair && G.moving;
-    out.lean = hill * (!G.moving ? 0.15 : onStair && hill < 0 ? -0.05 : 0.42) * fwd;
+    out.lean = hill * (!G.moving ? 0.15 : onStair ? hill < 0 ? -0.05 : 0.42 : hill < 0 ? 0.32 : 0.56) * fwd;
     out.look = damp(G.look || 0, G.moving ? (hill < 0 ? -hill * (onStair ? 0.55 : 0.35) : hill * 0.2) : 0, 5, G.dtB || 0); G.look = out.look;
     out.jx = G.jx; out.jz = G.jz; out.jy = G.jy;
     out.lean += ch.loadLean || 0; out.tip = ch.loadTip || 0;
@@ -788,13 +798,15 @@
      leaves the ground: two treads, one behind the other, in the metre ahead. */
   function seesStair(ch, G) {
     const v = Math.hypot(G.vx, G.vz), g = ch.group; if (v < 0.25 || G.back > 0.5 || G.M.wRun > 0.4 || G.tread) return false;
-    const hx = G.vx / v, hz = G.vz / v, y0 = g.position.y; let last = null, n = 0, way = 0;
+    const hx = G.vx / v, hz = G.vz / v, y0 = g.position.y; let last = null, n = 0, way = 0, flat = 0, lo = 9, hi = -9; G.slope = false;
     for (let d = 0.10; d < 1.0; d += 0.11) {
       const q = groundY(g.position.x + hx * d, g.position.z + hz * d, (last != null ? last : y0) + 0.6); if (q == null) return false;
-      if (last != null) { const s = q - last; if (Math.abs(s) > 0.30) return false; if (Math.abs(s) > 0.07) { if (way && (s > 0) !== (way > 0)) return false; way = s; n++; } }
+      if (last != null) { const s = q - last; if (Math.abs(s) > 0.30) return false; if (s < lo) lo = s; if (s > hi) hi = s; if (Math.abs(s) < 0.02) flat++; if (Math.abs(s) > 0.07) { if (way && (s > 0) !== (way > 0)) return false; way = s; n++; } }
       last = q;
     }
-    return n >= 2;
+    // (a stair lies level between its rises; a hillside goes on rising)
+    G.slope = !flat && lo * hi > 0 && hi - lo < 0.045;
+    return n >= 2 && flat > 0;
   }
   // the landing: contact under the predicted hip, half a stance ahead of it
   function swingTarget(ch, G, g, i, F, tRem) {
@@ -874,9 +886,12 @@
     if (BP && BP.near(ch) && BP.footSpot(ch, tx, F.gy != null ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
     // (the landing's move onto one tread, decided once a step below; on a stair as he lifts
     // the foot, and looked at once more on its way down)
-    const wsx = F.tsx || 0, wsz = F.tsz || 0;
     if (F.tyOk === 1 && F.u > 0.5) F.tyOk = false;
-    if (F.tyOk && (F.tsx || F.tsz)) { tx += F.tsx; tz += F.tsz; }
+    // (the tread he chose stays where it is: braking, his landing ran back from it onto the floor he was leaving)
+    const held = G.stair && F.tyAsk && !F.idle && Math.hypot(F.kx - tx, F.kz - tz) < 0.62 * g.Lw;
+    if (held) { F.tsx = F.kx - tx; F.tsz = F.kz - tz; }
+    const wsx = F.tsx || 0, wsz = F.tsz || 0;
+    if (held || F.tyOk) { tx += wsx; tz += wsz; }
     F.tx = tx; F.tz = tz;
     F.tyaw = yawP + toe;
     // the ground there: asked once the foot is on its way down (one query a step)
@@ -890,7 +905,7 @@
          whole stance. Feel along the sole for a riser (the floor a step
          higher ahead of the heel's tread) and put the whole foot on one side
          of it: back on this tread or up on the next, whichever is nearer. */
-      F.tsx = 0; F.tsz = 0;
+      F.tsx = held ? wsx : 0; F.tsz = held ? wsz : 0;
       if (gy != null) {
         const fx = Math.sin(F.tyaw), fz = Math.cos(F.tyaw);
         const tfW = g.tf * g.s, hbW = g.hb * g.s;
@@ -911,8 +926,8 @@
           d0 = d;
         }
         if (d1 >= 0) {
-          const back = tfW - d0 + 0.02, fwd = d1 + hbW + 0.02;
-          const sh = back <= fwd ? -back : fwd;
+          const back = tfW - d0 + 0.02, fwd = d1 + hbW + 0.02, top = groundY(tx + fx * fwd, tz + fz * fwd, ry);
+          const sh = back <= fwd || (M.wRun < 0.5 && !F.idle && top != null && top - O.y > 0.24) ? -back : fwd;
           F.tsx += fx * sh; F.tsz += fz * sh;
           tx += fx * sh; tz += fz * sh; F.tx = tx; F.tz = tz;
           gy = groundY(tx, tz, ry);
@@ -924,6 +939,12 @@
             const sh = hbW - hbW * (k - 1) / 3 + 0.01, q2 = groundY(tx + fx * sh, tz + fz * sh, ry);
             if (q2 != null && Math.abs(q2 - gy) < 0.03) { F.tsx += fx * sh; F.tsz += fz * sh; tx += fx * sh; tz += fz * sh; }
             break;
+          }
+          // (nor is he stood on the nosing: the ball of the foot is on the tread, as far back as his heel has room)
+          if (gy < O.y - 0.06 && !F.idle) for (let k = 0; k < 7; k++) {
+            const b = groundY(tx + fx * tfW * 0.6, tz + fz * tfW * 0.6, ry), h = groundY(tx - fx * (hbW + 0.02), tz - fz * (hbW + 0.02), ry);
+            if (b == null || b > gy - 0.04 || h == null || h > gy + 0.04) break;
+            F.tsx -= fx * 0.02; F.tsz -= fz * 0.02; tx -= fx * 0.02; tz -= fz * 0.02;
           }
         }
         // ...and either side of it: a foot set across the stair's edge (a man
@@ -942,7 +963,7 @@
         }
       }
       F.gy = gy != null && Math.abs(gy - grp.position.y) < 0.7 ? gy : null;
-      F.tx = tx; F.tz = tz;
+      F.tx = F.kx = tx; F.tz = F.kz = tz;
       if (G.stair && gy != null && !F.idle) {
         const hx = Math.sin(yawP), hz = Math.cos(yawP), up = Math.abs(gy - O.y), run = Math.abs((tx - O.x) * hx + (tz - O.z) * hz);
         if (up > 0.06 && up < 0.26 && run > 0.18 && run < 0.42) G.tl = G.tl ? G.tl + (run - G.tl) * 0.4 : run;
@@ -1474,7 +1495,7 @@
           const BPs = G.tread ? null : CBZ.bodyParts;
           if (BPs && BPs.near(ch)) {
             for (let q = 1; q <= 3; q++) {
-              const tp = BPs.topAt(ch, lerp(F.sx, F.tx, q * 0.25), lerp(F.sz, F.tz, q * 0.25)) - grp.position.y;
+              const tp = BPs.topAt(ch, lerp(F.sx, F.tx, q * 0.25), lerp(F.sz, F.tz, q * 0.25), 0, grp.position.y + 0.45) - grp.position.y;
               if (tp > F.top) F.top = tp;
             }
           }
@@ -1894,6 +1915,9 @@
        CBZ.walkStyle.know(ch, { age, tough, tired, posh, hurry, drunk, soldier, style, seed })
                                  what somebody who knows him can say (0..1, years, a name)
        CBZ.walkStyle.pace(ch)    the speed he walks at when nobody hurries him, m/s
+       CBZ.walkStyle.stroll(ch, v)   the same for a game that has a speed of its own for him:
+                                 v says how brisk he is among its people, never more than v
+     With it comes how he stands (ch.standWay, entities/poses.js), if nobody has dealt that.
      Nobody has to say anything: a body nobody introduced is read off its build, its
      shoes and its years when it takes its first step.
      step armAmp sway yaw hipYaw toes clear bounce multiply the build's own; the rest are
@@ -1934,8 +1958,12 @@
     return R;
   }
   // (nobody's is worse than his body: a lone player is an ordinary walker, whatever the dice say)
+  function yearsOf(ch, f) {
+    const L = ch.look || NOTHING, h = L.hair | 0, a = h >> 16 & 255, b = h & 255;
+    return f.age || L.age || ch.ageYears || (a > 125 && b > 105 && a - b < 45 ? 61 : 0);      // (grey hair, when nobody says)
+  }
   function likeOf(ch, f, r) {
-    const L = ch.look || {}, age = f.age || L.age || 0, ph = ch.physique || L.physique, shoe = ch._fw && ch._fw.style;
+    const L = ch.look || {}, age = yearsOf(ch, f), ph = ch.physique || L.physique, shoe = ch._fw && ch._fw.style;
     if (f.style && WALKS_LIKE[f.style]) return f.style;
     if (f.drunk > 0.5) return "drunk";
     if (age >= 70) return "old";
@@ -1961,6 +1989,11 @@
     if (ch === CBZ.playerChar) ch._wsR = 0.2;
     else if (ch._wsR == null || f.seed != null) { const h = Math.sin((f.seed != null ? f.seed : ++_met) * 12.9898 + (ch.skinTone || 0) * 1e-5) * 43758.5453; ch._wsR = h - Math.floor(h); }
     const r = ch._wsR;
+    if (ch.standWay === undefined && CBZ.stands) {
+      const L = ch.look || NOTHING, d = Math.sin(r * 917.3) * 43758.5453;
+      ch.standWay = ch === CBZ.playerChar ? "you" : f.soldier > 0.5 ? "easy" : CBZ.stands.wayOf(d - Math.floor(d), { kid: ch.child, age: yearsOf(ch, f), f: L.build === "f", hot: f.tough || 0, broke: f.tired > 0.5 });
+      if (!ch.standSide) ch.standSide = r < 0.62 ? -1 : 1;
+    }
     if (ch.child) { ch._ws = "child"; return ch.gait; }                     // (a child's walk is its years': the build has it)
     ch._ws = likeOf(ch, f, r);
     return (ch.gait = walkLike(base, ch._ws, ch === CBZ.playerChar ? 1 : Math.floor(r * 97) % 3));
@@ -1971,7 +2004,8 @@
     const g = ch.gait || WALK0, G = geo(ch);
     return (g.pace || 1.36) * (ch.child && G ? Math.max(0.45, Math.sqrt(G.Lw / 0.89)) * 0.95 : 1) * (0.95 + 0.1 * (ch._wsR || 0.5));
   }
-  CBZ.walkStyle = { know, pace, loadMul, list: WALKS_LIKE };
+  function stroll(ch, v) { return Math.min(v, pace(ch) * (ch.child ? 1 : 0.55 + 0.225 * v)); }
+  CBZ.walkStyle = { know, pace, stroll, loadMul, list: WALKS_LIKE };
 
   /* ---- ONE WALK, MANY WALKERS: CBZ.gait.share(ch, speed, dt, small) --------
      A hundred people in the picture were a hundred walks worked out from
@@ -2007,7 +2041,7 @@
   }
   function unchanged(ch, W) {
     if (ch.crouch || ch._cb > 0.01) return false;             // stable crouches also pass the flag-change test below
-    if (ch.limp || ch.stoop) return false;                   // (a man bent by years outside, or lame: his walk is not lent and he borrows none)
+    if (ch.limp || ch.stoop || ch.gait && ch.gait.reel) return false;      // (a man bent by years outside, lame or drunk: his walk is not lent and he borrows none)
     if (ch._ease) return false;                              // (being blended out of something: his own until that is over)
     for (let i = 0; i < PLAIN.length; i++) if (ch[PLAIN[i]] !== W.was[i]) return false;
     for (let i = 0; i < BUSY.length; i++) { const r = ch[BUSY[i]]; if (r && r.on) return false; }
@@ -2062,7 +2096,8 @@
     if (!G || G.far || G.w < 0.999 || !G.moving || G.lat > 0.12 || G.back > 0.12 || Math.abs(G.yawRate) > 0.6 || Math.abs(G.grad || 0) > 0.04 || (ch.group && Math.abs(ch.group.rotation.x) > 0.02)) { W.run = 0; return false; }
     if (++W.run > SETTLED && (T.own == null || T.own === ch.gait.own)) {     // (a man getting into his stride is not walking it yet; and one man's poses, not three men's)
       const c = frac((ch.phase || 0) / TAU) * PH, i = Math.round(c) % PH;
-      if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17) { T.at[i] = keep(ch, W, G); T.own = ch.gait.own; T.n++; }
+      // (a stride in step with the frames never comes near some points of it: the longer he goes, the less exact it has to be)
+      if (!T.at[i] && Math.abs(c - Math.round(c)) < 0.17 + 0.0015 * (W.run - SETTLED)) { T.at[i] = keep(ch, W, G); T.own = ch.gait.own; T.n++; }
       T.fc = T.fc ? T.fc + (G.M.fc * (sp * DV) / speed - T.fc) * 0.05 : G.M.fc * (sp * DV) / speed;
     }
     return false;
@@ -2138,7 +2173,7 @@
   CBZ.gait = {
     shareKey, practise, practiseStep,
     share, sharePlain: PLAIN, shareBusy: BUSY, shareWalks: WALKS,
-    mix, pre, phaseDelta, body, post, settlePose, strideFloor, jolt, loadK, loadMul, footPitch, contacts, reset, geo, legIK, ankleFrom,
+    mix, pre, phaseDelta, body, post, settlePose, strideFloor, jolt, reelOf, loadK, loadMul, footPitch, contacts, reset, geo, legIK, ankleFrom,
     LEG_LIMITS, legInRange, TD, SIDE,
   };
 })();

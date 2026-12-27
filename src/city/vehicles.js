@@ -3115,9 +3115,8 @@
   /* THE LIVE COCKPIT — only in the car the player sits in. Two needles on
      the cluster dials, the wheel turning with the steering input, and in
      driver first person a pair of forearms and hands ON the rim (the rig's
-     own arms are hidden there: its shoulders are at the lens). They are
-     dressed off the live body (fphands.dressOf, in playercars.js), so the
-     hands wear what he wears. */
+     own arms are hidden there: its shoulders are at the lens). They are his
+     body's own, mirrored (fphands.js). */
   const live = { car: null, needles: null, spin: null, hands: null };
   const _armInv = new THREE.Matrix4(), _armS = [new THREE.Vector3(), new THREE.Vector3()];
   function dropLive() {
@@ -3142,8 +3141,7 @@
       const steer = vis.getObjectByName(ci.steerName || "cabin_steer");
       live.spin = steer ? (steer.getObjectByName("cabin_steer_spin") || null) : null;
       if (live.spin && CBZ.carCabinHands && ch && ch.skinSlots) {
-        // dressed off the live body by fphands.dressOf (playercars.js)
-        live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r);
+        live.hands = CBZ.carCabinHands(ci.wheel && ci.wheel.r, ci.wheel && ci.wheel.tube);
         live.spin.add(live.hands);
         // the ARMS hang off the steer group: the rim turns, the shoulders do not
         if (live.hands.userData.arms && live.spin.parent) live.spin.parent.add(live.hands.userData.arms);
@@ -8651,7 +8649,7 @@
         if (car._waterT > GRACE + BAIL) {
           // driver bails: the car is a drowned wreck for good
           car.dead = true;
-          car.group.position.set(car.pos.x, sinkY, car.pos.z);
+          car.group.position.set(car.pos.x, sinkY + Math.min(0, car._terrY || 0), car.pos.z);
           CBZ.cityExitVehicle();
           CBZ.city && CBZ.city.note("The car went under, swim!", 2.0);
           return;
@@ -8671,7 +8669,7 @@
     // attitude belongs to the jump.
     let terrY = 0;
     if (!marine && !(noWater && onWater)) terrY = terrainSeat(car, true, dt);
-    else { car._terrY = 0; car._terrPitch = 0; car._terrRoll = 0; }
+    else { terrY = car._terrY = marine ? 0 : Math.min(0, car._terrY || 0); car._terrPitch = 0; car._terrRoll = 0; }      // (off a beach he goes in as deep as the sand took him, not up a step first)
     // A bad landing may have ejected the player. Do not seat or hide
     // the player a second time after throwYou has released the driver.
     if (!P.driving || P._vehicle !== car || P.dead) return;

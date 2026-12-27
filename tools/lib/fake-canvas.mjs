@@ -60,9 +60,10 @@ class Ctx2D {
   get _buf() { return this.canvas._data(); }
   save() { this._stack.push({ fillStyle: this.fillStyle, globalAlpha: this.globalAlpha, gco: this.globalCompositeOperation, tx: this._tx.slice(), font: this.font }); }
   restore() { const s = this._stack.pop(); if (!s) return; this.fillStyle = s.fillStyle; this.globalAlpha = s.globalAlpha; this.globalCompositeOperation = s.gco; this._tx = s.tx; this.font = s.font; }
-  // transforms (translate/scale only are honoured for paths; enough for the painters)
-  translate(x, y) { this._tx[4] += x * this._tx[0]; this._tx[5] += y * this._tx[3]; }
-  scale(x, y) { this._tx[0] *= x; this._tx[3] *= y; }
+  transform(a, b, c, d, e, f) { const t = this._tx; this._tx = [t[0] * a + t[2] * b, t[1] * a + t[3] * b, t[0] * c + t[2] * d, t[1] * c + t[3] * d, t[0] * e + t[2] * f + t[4], t[1] * e + t[3] * f + t[5]]; }
+  translate(x, y) { this.transform(1, 0, 0, 1, x, y); }
+  scale(x, y) { this.transform(x, 0, 0, y, 0, 0); }
+  rotate(r) { const c = Math.cos(r), s = Math.sin(r); this.transform(c, s, -s, c, 0, 0); }
   setTransform(a, b, c, d, e, f) { this._tx = [a, b, c, d, e, f]; }
   resetTransform() { this._tx = [1, 0, 0, 1, 0, 0]; }
   _p(x, y) { const t = this._tx; return [t[0] * x + t[2] * y + t[4], t[1] * x + t[3] * y + t[5]]; }
@@ -94,6 +95,7 @@ class Ctx2D {
     d[o + 3] = Math.round(oa * 255);
   }
   fillRect(x, y, w, h) {
+    if (Math.abs(this._tx[1]) + Math.abs(this._tx[2]) > 1e-9) { const P = this._path, q = this._sub; this.beginPath(); this.rect(x, y, w, h); this.fill(); this._path = P; this._sub = q; return; }      // (turned)
     const a = this._p(x, y), b = this._p(x + w, y + h);
     const x0 = Math.min(a[0], b[0]), x1 = Math.max(a[0], b[0]), y0 = Math.min(a[1], b[1]), y1 = Math.max(a[1], b[1]);
     for (let j = Math.max(0, Math.ceil(y0 - 0.5)); j < Math.min(this.canvas.height, Math.ceil(y1 - 0.5)); j++)
