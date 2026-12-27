@@ -1,6 +1,7 @@
 /* lab kit "home": one real house with every room fitted out, photographed at eye height.
 
    lab.html?kit=home&style=queenanne&w=11&d=12&storeys=2&wealth=0.5&at=40,60
+     name     a building's name: "Harbour Inn" is planned as an inn (city/house_plan.js useOf)
      style    a facade id (default brickhouse)      w, d, storeys   the shell
      name     the sign: "SEAVIEW INN", "MA'S BOARDING HOUSE", "DOCK ROW FLATS" plan what they name (city/house_plan.js useOf)
      wealth   0..1: poor under 0.36, rich from 0.64 (city/house_plan.js tierOf)
@@ -36,11 +37,11 @@ CBZ.lab.kit("home", {
       else { CBZ.cityFurnishApartment(b, y, 1); F = { P: function (x, z) { return { x: x, z: z }; } }; const s = CBZ.fitoutSiteOf(b).floors[1]; s.info.vacant = false; (b._small && b._small[1] ? b._small[1].units : s.info.units || []).forEach(function (U) { rooms.push({ type: "flat", d0: U.x0, d1: U.x1, t0: U.z0, t1: U.z1 }); }); const q = b._small && b._small[1] && b._small[1].box(b._small[1].hall); if (q) rooms.push({ type: "hall", d0: q.x0, d1: q.x1, t0: q.z0, t1: q.z1 }); }
       W._home = { b: b, root: root, pick: pent ? 2 : 1, plan: { F: F, floors: [{ y: y, rooms: rooms }] } };
     }
-    const lot = { cx: at[0], cz: at[1], w: w + 10, d: d + 12, wealth: +P.wealth, kind: "home", i: 1, j: 1 };
+    const lot = { cx: at[0], cz: at[1], w: w + 10, d: d + 12, wealth: +P.wealth, kind: "home", i: 1, j: 1, name: P.name };
     if (P.ownPlan) lot.ownPlan = (new Function("CBZ", "return (" + P.ownPlan + ");"))(CBZ);
     const own = W._home, backDoor = own ? null : CBZ.cityHouse.backDoor ? CBZ.cityHouse.backDoor(w, d, st, 1, at[0], at[1], null, lot) : null;
     const b = own ? own.b : CBZ.cityMakeBuilding(root, at[0], at[1], w, d, st, 0xcfc4b0, 1, { facade: "office", dress: { style: P.style }, stairs: false, house: true, backDoor: backDoor });
-    lot.building = b; if (P.name) b.name = P.name; b.home = { id: "lab", name: "Lab house", price: 1, tier: 3 };
+    lot.building = b; if (P.name) b.name = P.name; else b.home = { id: "lab", name: "Lab house", price: 1, tier: 3 };
     const plan = own ? own.plan : CBZ.cityHouse.furnish(b, lot);
     if (!plan) throw new Error("no plan for this shell");
     if (P.rooms) { const of = P.rooms.split(","), L = []; plan.floors.forEach(function (fl) { fl.rooms.forEach(function (r) { if (!/hall|landing/.test(r.type)) L.push(r); }); }); L.sort(function (a, c) { return (c.d1 - c.d0) * (c.t1 - c.t0) - (a.d1 - a.d0) * (a.t1 - a.t0); }); of.forEach(function (n, i) { if (L[i]) L[i].type = n; }); }

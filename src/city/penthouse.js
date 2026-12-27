@@ -430,7 +430,7 @@
      ======================================================================== */
   CBZ.fitoutPlan && CBZ.fitoutPlan("penthouse", function (B) {
     const P = (B.info && B.info.pent) || null;
-    if (!P || !CBZ.homeProps) return; B.home(2);
+    if (!P || !CBZ.homeProps) return; B.home(4);
     const F = P.F, fy = B.fy, R = P.rooms, K = CBZ.fitoutProps || {}, HP = CBZ.homeProps;
     const rr = function (name) { return R[name] ? roomRect(P, R[name]) : null; };
     const U = function (u, v) { return F.pt(u, v); };

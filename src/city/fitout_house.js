@@ -88,7 +88,7 @@
     const k = info.floor | 0, fl = plan.floors[k];
     if (!fl) return;
     const F = plan.F, fy = B.fy, y0 = B.y0, ceil = B.ceil;
-    const T = TIERS[plan.tier] || TIERS.mid, CL = T.cls, FK = CBZ.forms; B.home(CL);
+    const T = TIERS[plan.tier] || TIERS.mid, CL = T.cls, FK = CBZ.forms; B.home(plan.use === "house" || plan.use === "farm" ? CL : 3);
     const G = FP.frame(F.U);                              // the same frame, as the flat's parts take it
     const salt = Math.round(plan.ox * 3.1 + plan.oz * 7.7) + k * 13;
     const pick = function (arr, s) { return arr[(H(plan.ox + s, plan.oz - s * 0.7, 0x7E50 + s) * arr.length) | 0]; };
@@ -1459,8 +1459,7 @@
         cf.put({ round: 0.014 }, 0, 1.025, -0.02, cL + 0.08, 0.045, 0.68, shade(look.wood, 0.7), { mat: "grain" }); cf(0, 0.06, 0.29, cL, 0.12, 0.02, shade(look.wood, 0.6), { mat: "grain" });
         cf.stand({ lathe: "disc", seg: 12 }, 0.25, 1.048, 0.12, 0.1, 0.02, 0.1, 0x3a3430); cf.stand({ lathe: "dome", seg: 12, form: CBZ.forms.pose(CBZ.forms.shape({ lathe: "dome", seg: 12 }, 0.09, 0.045, 0.09), Math.PI, 0, 0) }, 0.25, 1.09, 0.12, 1, 0.045, 1, 0xc9a34a);        // the bell
         cf.put({ round: 0.004 }, -0.3, 1.06, 0, 0.36, 0.026, 0.25, 0x5a2a22); for (const e of [-1, 1]) cf.put({ round: 0.004 }, -0.3 + e * 0.088, 1.076, 0, 0.17, 0.012, 0.23, 0xf2eee2); { const lp = cf.P(-cL / 2 + 0.2, -0.05); FP.tableLamp(B, lp.x, lp.z, fy + 1.048, { rect: loc(r), shade: 0x1f5a3c, h: 0.42 }); }          // the register, a lamp
-        const fl0 = at(r, O.spine, hatch.a + hatch.w / 2 - FL / 2, 0.3);
-        hb(fl0.d, fy + 1.55, fl0.t + O.sd * 0.26, FL - 0.06, 1.0, 0.04, shade(look.wood, 0.8));    // the flap, up against its post
+        hb(hatch.a + hatch.w / 2 - 0.045, fy + 1.03 + (FL - 0.08) / 2, p0.t, 0.045, FL - 0.08, 0.62, shade(look.wood, 0.7), { mat: "grain" });    // the flap, lifted on its hinge against the jamb
         const R = F.R(p0.d - cL / 2, p0.d + cL / 2, Math.min(p0.t - 0.28, p0.t + 0.28), Math.max(p0.t - 0.28, p0.t + 0.28));
         B.solid(R.x0, R.x1, R.z0, R.z1, fy, fy + 1.05);
         r._keep.push({ d0: p0.d - cL / 2 - 0.1, d1: hatch.a + hatch.w / 2 + 0.1, t0: Math.min(p0.t, p0.t + O.sd * 1.4), t1: Math.max(p0.t, p0.t + O.sd * 1.4) });
@@ -1486,18 +1485,18 @@
           f.solid(-BW / 2, BW / 2, 0, 0.34, 0.75);
         }); }
       // the clerk's desk and chair, a filing cabinet, a safe-coloured cash box
-      const dk = put(r, O.outer, (r.d0 + r.d1) / 2, 1.2, 0.62, 0.8, { chair: true });
+      const dk = put(r, O.outer, r.d0 + 0.72, 1.2, 0.62, 0.8, { chair: true });
       if (dk) { B.furn("desk", dk.x, dk.z, F.yaw(-dk.dd, -dk.dt), { len: 1.2, deep: 0.6, style: "home", tone: TC }); FP.tableLamp(B, F.P(dk.d, dk.t).x, F.P(dk.d, dk.t).z, fy + 0.745, { rect: loc(r) }); }
-      const fc = put(r, "back", O.sd > 0 ? r.t1 - 0.4 : r.t0 + 0.4, 0.48, 0.62, 0.5);
-      if (fc) { const f = pp(fc); f.put({ round: 0.006 }, 0, 0.67, -0.01, 0.46, 1.3, 0.58, 0x7d8288); for (let q = 0; q < 4; q++) { f.put({ round: 0.005 }, 0, 0.19 + q * 0.32, 0.286, 0.43, 0.3, 0.016, 0x8a9096); f.put({ round: 0.004 }, 0, 0.27 + q * 0.32, 0.3, 0.11, 0.018, 0.014, 0xc6cbce); f(0, 0.22 + q * 0.32, 0.2955, 0.08, 0.035, 0.002, 0xf2eee2); } }
+      // a filing cabinet, four drawers or, under a window, two (the back wall is the key board's)
+      let fc = null, dr = 4;
+      for (const q of [["back", 4], ["front", 4], [O.outer, 4], ["front", 2], [O.outer, 2], ["back", 2]]) { fc = put(r, q[0], O.sd > 0 ? r.t1 - 0.4 : r.t0 + 0.4, 0.48, 0.62, 0.5, { noWin: true, tall: q[1] > 2 ? 2 : 0.7 }); if (fc) { dr = q[1]; break; } }
+      if (fc) { const f = pp(fc), h = dr * 0.32 + 0.02; f.put({ round: 0.006 }, 0, 0.02 + h / 2, -0.01, 0.46, h, 0.58, 0x7d8288); for (let q = 0; q < dr; q++) { f.put({ round: 0.005 }, 0, 0.19 + q * 0.32, 0.286, 0.43, 0.3, 0.016, 0x8a9096); f.put({ round: 0.004 }, 0, 0.27 + q * 0.32, 0.3, 0.11, 0.018, 0.014, 0xc6cbce); f(0, 0.22 + q * 0.32, 0.2955, 0.08, 0.035, 0.002, 0xf2eee2); } f.solid(-0.23, 0.23, -0.3, 0.29, h + 0.02); const g = pp(fc, fy + h + 0.02); if (dr < 4) { TH.vase(g, 0.08, 0, 0, salt); TH.books(g, -0.1, 0, 0.1, salt + 1, { n: 2 }); } else TH.basket(g, 0, 0, 0, 0.3, 0.2); }
       if (dk) { const f = pp(dk, fy + 0.74); TH.books(f, 0.42, 0, -0.1, salt, { n: 3 }); TH.mug(f, 0.12, 0, 0.12, salt); f.put({ round: 0.001 }, -0.14, 0.004, 0.06, 0.3, 0.005, 0.22, 0xf2eee2, { turn: 0.12 }); const wb = pp(dk).at(0.76, 0); TH.basket(wb, 0, 0, 0, 0.24, 0.28); }
-      // a safe on its plinth, a post rack over it, last week's notices
+      // a safe on its plinth
       const sf = put(r, "front", O.sd > 0 ? r.t1 - 0.45 : r.t0 + 0.45, 0.56, 0.52, 0.5, { noWin: true });
       if (sf) {
         const f = pp(sf); f(0, 0.04, 0, 0.54, 0.08, 0.48, 0x2a2c2e); f.put({ round: 0.012 }, 0, 0.44, 0, 0.52, 0.72, 0.46, 0x3d4a45); f.put({ round: 0.006 }, 0, 0.44, 0.236, 0.44, 0.62, 0.02, 0x47564f); f.disc(-0.02, 0.52, 0.262, 0.1, 0.03, 0xb9bec0); f.disc(-0.02, 0.52, 0.283, 0.05, 0.014, 0x2a2c2e);
         for (let i = 0; i < 3; i++) { const a = i * 2.094 + 0.4; f.tube([[0.12, 0.4, 0.262], [0.12 + Math.cos(a) * 0.055, 0.4 + Math.sin(a) * 0.055, 0.268]], 0.006, 0xb9bec0, { seg: 5 }); } f.solid(-0.27, 0.27, -0.24, 0.24, 0.8);
-        const g = wp(r, "front").at(sf.a, 0.012), n = 5; g.put({ round: 0.004 }, 0, 1.45, 0.01, 0.7, 0.52, 0.02, shade(look.wood, 0.8), { mat: "grain" }); for (const e of [-1, 1]) g.put({ round: 0.003 }, e * 0.34, 1.45, 0.08, 0.02, 0.52, 0.14, look.wood, { mat: "grain" });
-        for (let i = 0; i < n; i++) { g.put({ round: 0.002 }, 0, 1.2 + i * 0.125, 0.08, 0.66, 0.012, 0.13, look.wood, { mat: "grain" }); if (i < n - 1) for (let q = 0; q < 4; q++) if (H(salt, i * 5 + q, 0xB1C) < 0.6) g.put({ round: 0.001 }, -0.24 + q * 0.16, 1.212 + i * 0.125 + 0.018, 0.09, 0.12, 0.024, 0.1, [0xf2eee2, 0xe8dcc0, 0xd9d2c0][(i + q) % 3]); }
       }
       if (r.d1 - r.d0 > 2.2 && r.t1 - r.t0 > 2.4) rug((r.d0 + r.d1) / 2, (r.t0 + r.t1) / 2 + O.sd * 0.3, Math.min(1.8, r.d1 - r.d0 - 1), Math.min(1.2, r.t1 - r.t0 - 1.4), look.rug);
       // his chair for the slow hours, the town in a frame
