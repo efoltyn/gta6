@@ -38,24 +38,45 @@
       }
       tex.needsUpdate = true;
     }
+    /* CRUMBS: 3.2 m of road, soft bits of rolled rubber two to five centimetres
+       long. Red a few, green more, blue most. It has its mipmaps, so they melt
+       into a tone with distance instead of sparkling. */
+    const crumbs = (function () {
+      const N = 256, d = new Uint8Array(N * N * 4); let q = 41; const rnd = () => ((q = (q * 16807) % 2147483647) / 2147483647);
+      [260, 480, 800].forEach((n, c) => {
+        for (let i = 0; i < n; i++) {
+          const x = rnd() * N, y = rnd() * N, r = 0.9 + rnd() * rnd() * 1.7, a = 1.1 + rnd() * 0.9, t = rnd() * Math.PI, ct = Math.cos(t), st = Math.sin(t), dark = 150 + rnd() * 105, R0 = Math.ceil(r * a + 1);
+          for (let j = -R0; j <= R0; j++) for (let k = -R0; k <= R0; k++) {
+            const X = Math.floor(x) + k, Y = Math.floor(y) + j, ex = X + 0.5 - x, ey = Y + 0.5 - y, e = Math.hypot((ex * ct + ey * st) / a, ey * ct - ex * st) / r, v = clamp((1.25 - e) / 0.75, 0, 1); if (v <= 0) continue;
+            const o = (((Y + N) % N) * N + (X + N) % N) * 4 + c; d[o] = Math.max(d[o], v * v * (3 - 2 * v) * dark);
+          }
+        }
+      });
+      for (let i = 3; i < d.length; i += 4) d[i] = 255;
+      const t = new T.DataTexture(d, N, N, T.RGBAFormat); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = hi ? 8 : 2; t.needsUpdate = true;
+      return t;
+    })();
     const U = { value: tex }, done = new Set();
     function worn(m) {
       if (!m || done.has(m)) return; done.add(m);
       const was = m.onBeforeCompile, key = m.customProgramCacheKey;
       m.onBeforeCompile = function (sh, r) {
-        was.call(m, sh, r); sh.uniforms.uWorn = U;
-        sh.fragmentShader = "uniform sampler2D uWorn;\nvec4 wornAt;\n" +
+        was.call(m, sh, r); sh.uniforms.uWorn = U; sh.uniforms.uCrumb = { value: crumbs };
+        sh.fragmentShader = "uniform sampler2D uWorn, uCrumb;\nvec4 wornAt;\n" +
           "float wH(vec2 p){ p = fract(p * vec2(123.34, 345.45)); p += dot(p, p + 34.345); return fract(p.x * p.y); }\n" +
           "float wN(vec2 p){ vec2 i = floor(p), f = fract(p); f *= f * (3.0 - 2.0 * f); return mix(mix(wH(i), wH(i + vec2(1.0, 0.0)), f.x), mix(wH(i + vec2(0.0, 1.0)), wH(i + vec2(1.0, 1.0)), f.x), f.y); }\n" +
           sh.fragmentShader.replace("#include <map_fragment>", ["#include <map_fragment>",
-            "{ vec2 rd = vec2(vMapUv.x * " + REP.toFixed(1) + ", vMapUv.y * 19.0);",                        // metres along, metres up from the bottom line
-            "  wornAt = texture2D(uWorn, vec2(rd.x / " + L.toFixed(3) + ", vMapUv.y));",
-            "  float rub = wornAt.r * 2.0, lines = 0.74 + 0.36 * wN(vec2(rd.x * 0.05, rd.y * 7.0)) + 0.12 * (wN(vec2(rd.x * 0.4, rd.y * 26.0)) - 0.5) * (1.0 - clamp(fwidth(rd.y) * 26.0, 0.0, 1.0));",
-            "  float pale = smoothstep(0.02, 0.30, dot(diffuseColor.rgb, vec3(0.333)));",                       // rubber shows on concrete; blacktop is black already
-            "  diffuseColor.rgb *= 1.0 - clamp(rub * mix(0.20, 0.42, pale) * lines, 0.0, 0.62);",
-            "  vec2 cq = vec2(mod(rd.x, 64.0), rd.y) * vec2(24.0, 32.0), ci = floor(cq); float far = clamp(max(fwidth(cq.x), fwidth(cq.y)) * 1.1 - 0.15, 0.0, 1.0);",
-            "  float crumb = step(1.0 - wornAt.g * 0.13, wH(ci)) * (1.0 - smoothstep(0.22, 0.42, length(fract(cq) - 0.5 + 0.3 * (vec2(wH(ci + 3.1), wH(ci + 7.7)) - 0.5))));",
-            "  diffuseColor.rgb *= 1.0 - mix(crumb * 0.62, wornAt.g * 0.07, far);",
+            "{ vec2 rd = vec2(vMapUv.x * " + REP.toFixed(1) + ", vMapUv.y * 19.0), at = vec2(rd.x / " + L.toFixed(3) + ", vMapUv.y);",                        // metres along, metres up from the bottom line
+            "  wornAt = texture2D(uWorn, at) * 0.4 + (texture2D(uWorn, at + vec2(0.0, 0.035)) + texture2D(uWorn, at - vec2(0.0, 0.035))) * 0.3;",      // (the cells are a metre: blurred to one slope)
+            // old concrete under a hundred lamps: the paint of it is for daylight and would burn out white. What is dark, and the lines, keep their own
+            "  float top = max(diffuseColor.r, diffuseColor.g), pale = smoothstep(0.05, 0.26, top);",
+            "  diffuseColor.rgb *= mix(mix(vec3(1.0), vec3(0.45, 0.44, 0.415), pale), vec3(0.85), smoothstep(0.52, 0.70, top));",
+            "  float rub = wornAt.r * 2.0, passes = 0.90 + 0.20 * wN(vec2(rd.x * 0.04, rd.y * 2.6));",
+            "  diffuseColor.rgb *= 1.0 - clamp(rub * mix(0.14, 0.36, pale) * passes, 0.0, 0.60);",                       // rubber shows on concrete; blacktop is black already
+            // crumbs: three sprinklings in one tile, each let in as they pile up; swept where the cars run, and from far off only a tone
+            "  float den = wornAt.g * (1.0 - smoothstep(0.35, 1.0, rub)) * 3.0; vec3 lay = clamp(vec3(den, den - 1.0, den - 2.0), 0.0, 1.0);",
+            "  float crumb = dot(texture2D(uCrumb, rd / 3.2).rgb, lay) + 0.8 * dot(texture2D(uCrumb, rd.yx / 2.43 + vec2(0.37, 0.71)).rgb, lay);",
+            "  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.018), min(crumb, 1.0) * 0.72 * (1.0 - 0.6 * smoothstep(20.0, 90.0, length(vViewPosition))));",
             "  float oil = smoothstep(0.10, 0.55, wornAt.b * (0.55 + 0.9 * wN(rd * vec2(0.35, 1.3))));",
             "  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.010, 0.010, 0.012), oil * 0.86); wornAt.b = oil; }"].join("\n"))
             // oil shines, and rubber laid thick shines a little: the lamps are all round the bowl, so what it returns is the angle
@@ -105,10 +126,10 @@
 
     // ---- per car: what has been written down already ---------------------------------------------
     const mem = [];
-    function note(id) { return mem[id] || (mem[id] = { car: null, seq: 0, s: 0, t: -9, x: new Float64Array(4), z: new Float64Array(4), on: [false, false, false, false] }); }
+    function note(id) { return mem[id] || (mem[id] = { car: null, seq: 0, s: 0, t: -9, x: new Float64Array(4), z: new Float64Array(4), on: [false, false, false, false], lay: [0, 0, 0, 0] }); }
     let now = 0;
     function touched(c, m) {
-      if (m.car !== c) { m.car = c; m.seq = 0; m.t = -9; m.on.fill(false); }
+      if (m.car !== c) { m.car = c; m.seq = 0; m.t = -9; m.on.fill(false); m.lay.fill(0); }
       const H = c.hits; if (!H) return;
       for (let i = Math.max(m.seq, c.hitSeq - H.length); i < c.hitSeq; i++) {
         const h = H[i % H.length]; if (!h.wall || c.u < 0) continue;
@@ -122,14 +143,16 @@
       m.seq = c.hitSeq;
     }
     const WX = [0.84, -0.84, 0.84, -0.84], WZ = [1.397, 1.397, -1.397, -1.397];
-    function rubber(c, m) {
+    function rubber(c, m, dt) {
       const W = c.wheels, v = Math.hypot(c.vel.x, c.vel.z), cy = Math.cos(c.yaw), sy = Math.sin(c.yaw);
       for (let i = 0; i < 4; i++) {
-        const w = W[i], limit = i < 2 ? 0.55 : 0.45, lay = v > 3 && !w.onGrass && !w.rim && (w.slip > limit ? clamp((w.slip - limit) * 2.2, 0.15, 1) : w.flat ? 0.32 : 0);
-        if (!lay) { m.on[i] = false; continue; }
+        // it comes up as the tire lets go and dies away as it bites again: no hard ends, and no dashes out of one that chatters
+        const w = W[i], limit = i < 2 ? 0.55 : 0.45, want = v > 3 && !w.onGrass && !w.rim ? Math.max(w.slip > limit ? clamp((w.slip - limit) * 1.7, 0.06, 0.8) : 0, w.flat ? 0.26 : 0) : 0;
+        const lay = m.lay[i] += (want - m.lay[i]) * Math.min(1, dt * (want > m.lay[i] ? 9 : 6));
+        if (lay < 0.02 || v < 1) { m.on[i] = false; continue; }
         const x = c.pos.x + WX[i] * cy + WZ[i] * sy, z = c.pos.z - WX[i] * sy + WZ[i] * cy;
         const dx = x - m.x[i], dz = z - m.z[i]; if (m.on[i] && dx * dx + dz * dz < 0.5) continue;
-        track.skid(x, c.pos.y, z, c.yaw, w.flat ? 0.22 : 0.30, lay); m.x[i] = x; m.z[i] = z; m.on[i] = true;
+        track.skid(x, c.pos.y, z, c.yaw, w.flat ? 0.22 : 0.27, lay, c.id * 4 + i); m.x[i] = x; m.z[i] = z; m.on[i] = true;
       }
     }
 
@@ -151,11 +174,11 @@
       if (n || tires.count) tires.instanceMatrix.needsUpdate = true; tires.count = n;
     }
 
-    bin.push(tex, wg, wm, scrapG, carG, black);
+    bin.push(tex, crumbs, wg, wm, scrapG, carG, black);
     return {
       update(dt) {
         now += dt; if (!(dt > 0)) return; redraw();
-        const cars = o.cars(); for (let i = 0; i < cars.length; i++) { const c = cars[i]; if (!c) continue; const m = note(c.id); touched(c, m); rubber(c, m); }
+        const cars = o.cars(); for (let i = 0; i < cars.length; i++) { const c = cars[i]; if (!c) continue; const m = note(c.id); touched(c, m); rubber(c, m, dt); }
         flush(); litter();
       },
       dispose() { for (const q of bin) q.dispose(); for (const q of [wall, scraps, tires]) if (q.parent) q.parent.remove(q); scraps.dispose(); tires.dispose(); },

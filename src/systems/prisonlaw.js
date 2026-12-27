@@ -154,6 +154,7 @@
     fight.lastT = t;
   };
   CBZ.prisonFightStarter = function () { return now() - fight.lastT < 8 ? fight.starter : null; };
+  CBZ.prisonFightFoe = function () { return now() - fight.lastT < 30 ? fight.foe : null; };
 
   // ---- BREAK IT UP ------------------------------------------------------------
   const BREAK_R = 30, STAND_DOWN_R = 8;

@@ -17,8 +17,8 @@
      what you do about it, with the yard watching.
      THE TIP. A man with something to tell will only tell it to you alone. It
      is about somebody who is really carrying, unless he is using you.
-     THE SPRAY. It works on eyes: he is out of it, folded over, and can be
-     cuffed. The man beside him gets some too.
+     THE SPRAY is any officer's (systems/prisonforce.js): the same can, the
+     same stream, the same eyes. Here is what using it on him says about you.
      THE WALK. A hurt man goes to medical on his own feet, ahead of you, as
      long as you are behind him.
      THE JUMP. Men you have leaned on wait until you are alone with them. One
@@ -58,6 +58,7 @@
   const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
   const S = () => SH().state;
   const T = () => S().t;
+  const OB = () => CBZ.officerBody;
   const per = (n) => n.personality || {};
   const nerve = (n) => (per(n).nerve != null ? per(n).nerve : 0.5);
   const greed = (n) => (per(n).greed != null ? per(n).greed : 0.5);
@@ -103,7 +104,7 @@
     m.t += dt;
     const p = n.group.position, q = P().pos, sp = n.baseSpeed || 1.5, dq = Math.hypot(p.x - q.x, p.z - q.z);
     // somebody has gone for him, or he for somebody: that is a fight now, and it is his
-    if (m.k === "sprayed" || m.k === "spent" || m.k === "run" || m.k === "hide") n.huntPlayer = 0;
+    if (m.k === "spent" || m.k === "run" || m.k === "hide") n.huntPlayer = 0;
     else if ((n.aiState === "fight" && n.foe) || (n.huntPlayer || 0) > 0) { done(n); return null; }
     if (n.aiState === "flee" && (m.k === "clear" || m.k === "test" || m.k === "tell" || m.k === "walk" || m.k === "ward")) { done(n); return null; }
     // a hand is on him (a pat-down, the cuffs going on): his body is that verb's
@@ -140,17 +141,6 @@
         }
         return 0;
       }
-      case "sprayed": {
-        stop(n); pose(n, "sprayed");
-        n.huntPlayer = 0;
-        if (m.t > 0.9 && !m.said) { m.said = true; say(n, pick(["My eyes!", "I can't see, man!", "Get it off me!"]), 2.4); }
-        // blind feet: a step, a stop, a step the other way
-        if (m.t < 1.1) { n.target.set(p.x + m.sx, 0, p.z + m.sz); return 0.9; }
-        if ((m.c = (m.c == null ? 1.8 : m.c) - dt) < 0) { m.c = 1.4 + Math.random() * 1.6; const a = Math.random() * 6.283; m.sx = Math.sin(a) * 0.6; m.sz = Math.cos(a) * 0.6; m.step = 0.55; if (CBZ.worldSfx) CBZ.worldSfx("whoosh", p.x, p.z, { ref: 5, volume: 0.22 }); }
-        if (m.t > m.max) { n._sprayT = 0; done(n); return 0; }
-        if ((m.step = (m.step || 0) - dt) > 0) { n.target.set(p.x + m.sx, 0, p.z + m.sz); return 0.55; }
-        return 0;
-      }
       case "hide": {
         // he lies still until a light is nearly on him, or he thinks it is
         const d = Math.hypot(m.x - p.x, m.z - p.z);
@@ -162,7 +152,7 @@
         let who = null, bd = 9;
         if (dq < 9) { who = q; bd = dq; }
         const G = CBZ.guards || [];
-        for (let i = 0; i < G.length; i++) if (alive(G[i]) && G[i]._shift) { const g2 = D(G[i], n); if (g2 < bd) { bd = g2; who = G[i].group.position; } }
+        for (let i = 0; i < G.length; i++) if (alive(G[i]) && SH().job(G[i]) === "sweep") { const g2 = D(G[i], n); if (g2 < bd) { bd = g2; who = G[i].group.position; } }
         if (!who) return 0;
         if ((m.l = (m.l || 0) - dt) < 0) { m.l = 0.9; if (CBZ.worldSfx && bd < 8 && Math.random() < 0.5) CBZ.worldSfx("cloth", p.x, p.z, { ref: 6, volume: 0.5 }); if (CBZ.npcStare) CBZ.npcStare(n, 1.2, who); }
         if (bd > 3.4 + nerve(n) * 2.6) return 0;           // the more nerve, the sooner he goes
@@ -189,7 +179,7 @@
           m.l = 1.6 + Math.random() * 2.2;
           if (n !== H.K && dq < 24 && Math.random() < 0.6) look(n, P(), 1.4); else look(n, H.V.group.position, 1.3);
         }
-        if (!(CBZ.officerKit && CBZ.officerKit.busy(n))) pose(n, "huddle");
+        if (!(OB() && OB().arm(n, "r"))) pose(n, "huddle");      // (unless his hand is passing something)
         return 0;
       }
       case "stalk": {                                      // he has made up his mind and is walking over
@@ -343,16 +333,15 @@
     if (CBZ.worldSfx) CBZ.worldSfx("metal_hit", p.x, p.z, { ref: 7, volume: 0.35 });
   }
   function wrap() {
-    const B = CBZ.prisonBrain; if (!B || !B.inmateThink) return false; if (B._shift) return true;
-    const was = B.inmateThink; B._shift = true;
+    const B = CBZ.prisonBrain; if (!B || !B.inmateThink) return false; if (B._men) return true;
+    const was = B.inmateThink; B._men = true;
     B.inmateThink = function (n, dt) {
       const r = was.call(B, n, dt), m = n._sm;
       if (!m) return r;
       if (r == null) return think(n, dt);
-      // cuffs, a case or an officer's word has him now. Eyes full of spray do
-      // not clear for a shout, and a runner is still a runner after one.
+      // cuffs, a case, an officer's word or a face full of spray has him now;
+      // a runner is still a runner after any of them but the first
       if (n.cuffed) { done(n); return r; }
-      if (m.k === "sprayed") return think(n, dt);
       if (m.k === "run" || m.k === "spent" || m.k === "hide") { pose(n, null); return r; }
       done(n);
       return r;
@@ -366,20 +355,22 @@
   // a reason he would have to admit is one
   function reason(n) { return n._shankOut || (n.huntPlayer || 0) > 0 || n.aiState === "fight" || n.copMarked > 0 || (HIT && (HIT.K === n || HIT.L.indexOf(n) >= 0)) || (TEST && TEST.n === n) || (n._tipped || 0) > T() || caught(n); }
   const caught = (n) => n._psCaught != null && T() - n._psCaught < 40;
+  // what a hand would find on him. On his own bars while his cell is gone through, what he keeps in there is in there
+  const onHim = (n) => (n._toss && CBZ.cellToss && CBZ.cellToss.keeps(n) ? [] : SH().carried(n));
   function search(n) {
     if (!SH().free() || (n._sm && (n._sm.k === "bolt" || n._sm.k === "run"))) return { ok: false, msg: "" };
     n._copSearched = (n._copSearched | 0) + 1;              // the Warden's "toss that man", done (systems/prisonwarden.js)
     if (n.intimidMode && CBZ.intimidateRelease) CBZ.intimidateRelease(n);
     if (CBZ.prisonDemand && CBZ.prisonDemand.cancel) CBZ.prisonDemand.cancel(n);
-    const has = SH().carried(n), why = reason(n), st = S();
+    const has = onHim(n), why = reason(n), st = S();
     st.searches++; st.daySearch++;
-    const still = n.cuffed || (n.char && (n.char.handsUp || n.char.surrender)) || n._sm && (n._sm.k === "sprayed" || n._sm.k === "spent");
+    const still = n.cuffed || (n.char && (n.char.handsUp || n.char.surrender)) || n._ocT > 0 || (n._sm && n._sm.k === "spent");
     // steel or keys on him, nerve, and room to run
     const flight = nerve(n) - 0.52 - word() + (has.some(isBlade) ? 0.14 : 0) + (has.indexOf(KEYS) >= 0 ? 0.3 : 0);
     if (has.length && !still && flight > 0 && Math.random() < flight * 1.6) {
       up(n); say(n, pick(["Nah. Not today.", "I didn't do nothing!"]), 1.6);
       if (HIT && HIT.K === n) broke("ran");
-      set(n, { k: "bolt", item: has[0] }); n._psCaught = T() + 20; n._psWhat = "running";
+      n._toss = null; set(n, { k: "bolt", item: has[0] }); n._psCaught = T() + 20; n._psWhat = "running";
       SH().me("Stop!", 1.2);
       const g2 = nearGuard(n, 26); if (g2) later(1.2, function () { if (alive(n) && CBZ.prisonBrain) CBZ.prisonBrain.beginCase(g2, n, "fight"); });
       return { ok: true, msg: "" };
@@ -393,7 +384,7 @@
   function felt(n, why) {
     if (n.copMarked > 0) n.copMarked = 0;
     if (!alive(n)) return;
-    const items = SH().carried(n);
+    const items = onHim(n);
     if (!items.length) {
       n._psEmpty = T();
       if (why) say(n, pick(["See? Nothing.", "Happy?"]), 1.8);
@@ -422,18 +413,19 @@
       else say(n, pick(["Holding it for a friend.", "Never seen it before."]), 2.6);
     });
   }
-  function show(it) { if (CBZ.officerKit) CBZ.officerKit.act(P(), "show", { item: it }); if (CBZ.sfx) CBZ.sfx(isBlade(it) || it === KEYS ? "coin" : "cloth", { volume: 0.4 }); }
+  // held up between the two of you
+  function show(it) { if (OB()) OB().start(P(), "show", { item: it, secs: 2.4 }); if (CBZ.sfx) CBZ.sfx(isBlade(it) || it === KEYS ? "coin" : "cloth", { volume: 0.4 }); }
   const found = (n) => (n._sm && n._sm.k === "held" ? n._sm : n.cuffed && n._found ? n._found : null);
   // the ring back on your belt, and the set he had off your shoulder with it
   function gotKeys() {
-    const st = S(); st.has.keys = true; st.stolen = null;
+    const st = S(), R = CBZ.shiftRoom; st.has.keys = true; st.stolen = null; if (R) R.mesh.keys.visible = false;
     if (st.radioGone) { st.radioGone = false; st.has.radio = true; }
     if (CBZ.sfx) CBZ.sfx("coin", { volume: 0.5 });
     SH().good(2, "keys back", "Good. Keep them on your belt.");
   }
   function takeIt(n) {
     const m = found(n); if (!m || !m.items.length || !SH().free()) return;
-    const it = m.items.shift(), V = CBZ.verbs;
+    const it = m.items.shift(), V = CBZ.verbs; if (OB()) OB().stop(P(), "show");
     const got = function () {
       if (it === KEYS) {
         const L = n.loadout.items, i = L.indexOf(KEYS); if (i >= 0) L.splice(i, 1);
@@ -454,12 +446,13 @@
      stays there while the yard is open. A blade, your keys or the third one,
      and an officer comes, cuffs him and walks him. */
   function write(n) {
-    if (!SH().free() || !CBZ.officerKit) return;
+    if (!SH().free() || !OB()) return;
     const m = found(n), what = (m && m.items[0]) || n._psWhat || "";
     const hot = /shiv|shank|gun|pistol|revolver|blade|keys/i.test(what);
     if (m && m.t != null) m.t = 0;
-    CBZ.officerKit.act(P(), "write", { secs: 2.2, onDone: function (full) {
-      if (!full || !alive(n)) return;
+    // the clipboard out, three lines on it, and it is done when it is away again
+    const B = OB().start(P(), "board", { mode: "write", secs: 2.6, onEnd: function (a, whole) {
+      if (!whole || !alive(n)) return;
       const st = S(); st.writes++; st.dayWrites++;
       n._tickets = (n._tickets || 0) + 1; n._psCaught = null; n._psWhat = null;
       grudge(n, 2 + (1 - nerve(n))); respect(hot ? 1 : 0.7);
@@ -472,6 +465,7 @@
       if (hot || n._tickets >= 3) { const g2 = nearGuard(n, 60); if (g2 && CBZ.prisonBrain) { say(g2, "I got him.", 1.6); later(1.2, function () { if (alive(n) && !n.cuffed) CBZ.prisonBrain.beginCase(g2, n, "contraband"); }); return; } }
       keepIn(n, hot ? 150 : 75);
     } });
+    if (B) [0, 1.15, 1.85].forEach(function (t) { later(t, function () { if (OB().on(P(), "board") === B) B.tick(); }); });
   }
   // to his cell on his own feet, and kept there (systems/brain_prison.js KEPT IN)
   function keepIn(n, secs) {
@@ -480,7 +474,7 @@
   }
   function bribe(n) {
     const m = n._sm; if (!m || m.k !== "held" || !(m.offer > 0) || !SH().free()) return;
-    const amt = Math.min(m.offer, n.loadout ? n.loadout.cigs | 0 : m.offer), V = CBZ.verbs, st = S();
+    const amt = Math.min(m.offer, n.loadout ? n.loadout.cigs | 0 : m.offer), V = CBZ.verbs, st = S(); if (OB()) OB().stop(P(), "show");
     const got = function () {
       if (n.loadout) n.loadout.cigs = Math.max(0, n.loadout.cigs - amt);
       if (CBZ.econ && CBZ.econ.addCigs) CBZ.econ.addCigs(amt);
@@ -495,43 +489,34 @@
   }
   function letGo(n) { SH().me("Go on.", 1.4); const m = found(n); if (m && m.items.length) { n._psSoft = !n._psOwed; if (!n._psOwed) respect(-0.7); n._psOwed = false; n.playerGrudge = Math.max(0, (n.playerGrudge || 0) - 1); later(0.6, function () { say(n, pick(["Thanks, boss.", "I owe you one."]), 2); }); } n._found = null; done(n); }
   function nearGuard(n, r) {
-    const L = SH().officers().filter(function (g2) { return !g2._yardCase && !g2._duty && !g2._escort && !(g2.hunt > 0) && !g2._shift && D(g2, n) < r; });
+    const L = SH().officers().filter(function (g2) { return !g2._yardCase && !g2._duty && !g2._escort && !(g2.hunt > 0) && !(g2._job && !g2._job.soft) && D(g2, n) < r; });
     L.sort(function (a, b) { return D(a, n) - D(b, n); });
     return L[0] || null;
   }
 
-  /* ---------------- the spray ---------------- */
+  /* ---------------- the spray ----------------
+     The can, the stream and what it does to a pair of eyes are any officer's
+     (systems/prisonforce.js). What is yours is having used it. */
   function spray(n) {
-    const st = S(); if (!(st.has.spray > 0) || !SH().free() || !CBZ.officerKit) return;
-    st.has.spray--;
-    CBZ.officerKit.act(P(), "spray", { onWork: function () { later(0.14, function () { cone(n); }); } });
+    const st = S(), F = CBZ.prisonForce; if (!(st.has.spray > 0) || !SH().free() || !F) return;
+    if (F.spray(P(), n, { secs: 0.9, hit: function (o) { burned(o, n); } })) st.has.spray--;
   }
-  function cone(n) {
-    const q = P().pos, L = CBZ.npcs || [], fp = CBZ.fpsActive && CBZ.fpsActive() && CBZ.cam;
-    const y = CBZ.playerChar.group.rotation.y, fx = fp ? -Math.sin(CBZ.cam.yaw) : Math.sin(y), fz = fp ? -Math.cos(CBZ.cam.yaw) : Math.cos(y);
-    let hit = 0;
-    for (let i = 0; i < L.length; i++) {
-      const o = L[i]; if (!alive(o) || !inmate(o)) continue;
-      const p = o.group.position, dx = p.x - q.x, dz = p.z - q.z, along = dx * fx + dz * fz, off = Math.abs(dx * fz - dz * fx);
-      if (along < 0.2 || along > 3.8 || off > 0.35 + along * 0.16 || Math.abs((p.y || 0) - (q.y || 0)) > 1.2) continue;
-      // a man with his back to you gets it in the hair
-      const f = o.group.rotation.y, facing = -(dx * Math.sin(f) + dz * Math.cos(f)) / (Math.hypot(dx, dz) || 1);
-      if (facing < -0.25) { o._psCaught = T(); if (o.foe) o.foe = null; look(o, P(), 2); continue; }
-      if (o === n) force(o, false, reason(o));
-      eyes(o, dx, dz, o === n ? 11 : 7); hit++;
-      if (o !== n && !reason(o)) { grudge(o, 2); o._psWhat = null; }
-    }
-    return hit;
-  }
-  function eyes(o, dx, dz, secs) {
+  // told while he is still doing what he was doing
+  function burned(o, meant) {
+    if (!live() || o === P()) return;
+    if (!inmate(o)) { SH().bad(1, "spray"); if (CBZ.guardLookAt) CBZ.guardLookAt(o, P().pos.x, P().pos.z); return; }
+    const mad = o.foe || (o.huntPlayer || 0) > 0 || o._shankOut, why = reason(o) || hostile(o), m = o._sm;
+    // (it has him by now: whether he had given up is a question about the second before)
+    const quit = o.cuffed || o.ko > 0 || (o.char && (o.char.handsUp || o.char.surrender)) || (m && m.k === "spent");
     up(o);
-    const L = Math.hypot(dx, dz) || 1, f = o.foe, mad = f || (o.huntPlayer || 0) > 0 || o._shankOut;
-    if (HIT && HIT.K === o) broke("spray");
-    if (f && f.foe === o && alive(f) && f.aiState === "fight") { f.foe = null; f.aiState = "wander"; f._brokenUpT = 12; }
+    if (o === meant) { if (why && !quit && !beaten(o)) o._psFair = T(); else force(o, false, null); } else if (!why) grudge(o, 2);
     if (mad) { o._psWhat = o._shankOut ? "blade" : "fighting"; respect(0.5); }
-    o.foe = null; o.huntPlayer = 0; o.aiState = "wander"; o._brokenUpT = Math.max(o._brokenUpT || 0, 20); o._sprayT = secs; o._psCaught = T();
+    if (mad || o === meant) o._psCaught = T();
+    o._brokenUpT = Math.max(o._brokenUpT || 0, 20);
     if (o.char) o.char.fightStance = false;
-    set(o, { k: "sprayed", max: secs, sx: dx / L * 1.2 + (Math.random() - 0.5), sz: dz / L * 1.2 + (Math.random() - 0.5) });
+    if (HIT && HIT.K === o) broke("spray");
+    if (TEST && TEST.n === o) TEST = null;
+    if (m && m.k !== "run" && m.k !== "spent" && m.k !== "hide") done(o);
   }
 
   /* ==========================================================
@@ -571,7 +556,7 @@
     log.brews++; S().brewN++;
   }
   function again(fn, h) { S().events.push({ h: CBZ.clock.hour() + h, fn: fn }); }
-  function scatter(H, keep) { [H.K].concat(H.L).forEach(function (n) { if (n === keep || !n._sm || n._sm.k === "held" || n._sm.k === "sprayed" || n._sm.k === "bolt") return; const a = awayFrom(n.group.position, H.V.group.position, 9 + Math.random() * 5); pose(n, null); set(n, { k: "clear", x: a.x, z: a.z }); }); if (H.V._sm && H.V._sm.k === "shelter") done(H.V); }
+  function scatter(H, keep) { [H.K].concat(H.L).forEach(function (n) { if (n === keep || !n._sm || n._sm.k === "held" || n._sm.k === "bolt") return; const a = awayFrom(n.group.position, H.V.group.position, 9 + Math.random() * 5); pose(n, null); set(n, { k: "clear", x: a.x, z: a.z }); }); if (H.V._sm && H.V._sm.k === "shelter") done(H.V); }
   function broke(how) {
     const H = HIT; if (!H) return;
     HIT = null; H.phase = "over"; log.broke++;
@@ -595,6 +580,8 @@
     });
   }
   function drop(H) { HIT = null; H.phase = "over"; scatter(H, null); }
+  // out of one hand and into another, low, between them (entities/officerbody.js)
+  function hand2(a, b, it, meet) { const B = OB(); if (B) { B.start(a, "pass", { gives: it, meet: meet }); B.start(b, "pass", { takes: it, meet: meet }); } }
   function hitTick(dt) {
     const H = HIT; if (!H) return;
     H.t += dt;
@@ -612,7 +599,7 @@
         if (i >= 0) {
           const it = H.bringer.loadout.items.splice(i, 1)[0]; CBZ.econ.rollDrops(K, { peek: true }); if (K.loadout) K.loadout.items.push(it);
           pose(K, null); pose(H.bringer, null);
-          if (CBZ.officerKit) { CBZ.officerKit.act(H.bringer, "pass", { item: it, meet: meet }); CBZ.officerKit.act(K, "pass", { meet: meet }); }
+          hand2(H.bringer, K, it, meet);
           H.L.forEach(function (o) { if (o !== H.bringer) look(o, P(), 2); });
         }
       }
@@ -775,7 +762,7 @@
      ========================================================== */
   const hostile = (n) => !!(n._shankOut || (n.huntPlayer || 0) > 0 || (n.aiState === "fight" && n.foe) || (n._sm && (n._sm.k === "bolt" || n._sm.k === "run" || n._sm.k === "stalk")));
   const beaten = (n) => (n._psBeat && T() - n._psBeat.t < 25 ? n._psBeat : null);
-  const given = (n) => n.ko > 0 || n.cuffed || (n.char && (n.char.handsUp || n.char.surrender)) || (n._sm && (n._sm.k === "sprayed" || n._sm.k === "spent"));
+  const given = (n) => n.ko > 0 || n.cuffed || (n.char && (n.char.handsUp || n.char.surrender)) || n._ocT > 0 || (n._sm && n._sm.k === "spent");
   // a gun or a blade wants more than a fist does: he has steel, he is on you,
   // he is about to cut somebody, or he is on his way over the wire
   const deadly = (n) => !!(n._shankOut || (n.huntPlayer || 0) > 0 || (n._sm && (n._sm.k === "stalk" || (n._sm.k === "run" && SH().hunting()))));
@@ -806,8 +793,8 @@
       say(g2, over ? pick(["He's done! Get off him!", "He gave up! Back off!"]) : pick(["Hey! That's enough!", "Enough! Walk away from him."]), 2.2);
     });
     if (g2.towerPost || g2._yardCase || g2._escort) return;
-    if (g2._shift && g2._shift.k === "partner") { later(3.2, function () { if (g2._shift && g2._shift.k === "partner") { say(g2, "I'm not standing next to this.", 2.2); g2._shift = null; g2._returning = true; } }); return; }
-    if (!g2._shift) { g2._duty = null; g2._shift = { k: "backup", t: 0, x: P().pos.x, z: P().pos.z }; }
+    if (SH().job(g2) === "partner") { later(3.2, function () { if (SH().job(g2) === "partner") { say(g2, "I'm not standing next to this.", 2.2); SH().release(g2); } }); return; }
+    if (!g2._job || g2._job.soft) SH().errand(g2, "backup", { x: P().pos.x, z: P().pos.z });
   }
   // your sidearm went off (systems/detection.js, every shot, hit or miss)
   function shot() {
@@ -891,7 +878,7 @@
     if (t.price > 0) {
       if ((CBZ.game.cigs || 0) < t.price) n._psOwed = true;       // no smokes on you: then it is a favor, and he will want it back
       else if (CBZ.econ && CBZ.econ.addCigs) CBZ.econ.addCigs(-t.price);
-      if (!n._psOwed && CBZ.officerKit) { const a = P().pos, b = n.group.position, meet = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }; CBZ.officerKit.act(P(), "pass", { item: "Cigarette Carton", meet: meet }); CBZ.officerKit.act(n, "pass", { meet: meet }); }
+      if (!n._psOwed) { const a = P().pos, b = n.group.position; hand2(P(), n, "Cigarette Carton", { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }); }
     }
     const o = t.about, it = SH().carried(o)[0], nm = SH().name(o), H = HIT;
     const line = it === KEYS ? nm + "'s got your keys." : H && H.K === o ? nm + "'s about to stick " + SH().name(H.V) + "." : t.truth && it ? nm + "'s holding. " + (isBlade(it) ? "A blade." : "Check him.") : nm + "'s holding. Check him.";
@@ -921,10 +908,11 @@
     if (m && m.k === "tell" && TIP && TIP.n === a && TIP.phase === "talk") return ["ps:hear", "ps:brush"];
     if (m && m.k === "test" && TEST && TEST.phase === "stand") return ["ps:step", "ps:write", "search"];
     if (a.cuffed) return caught(a) ? ["search", "ps:write", "uncuff"] : null;
+    if (a._ocT > 0) return base.indexOf("detain") >= 0 ? ["detain", "search", "ps:write"] : ["search", "ps:write"];
     if (m && (m.k === "bolt" || m.k === "run")) return S().has.spray > 0 ? ["ps:spray"] : [];      // nobody is patted down at a run
-    const can = S().has.spray > 0 && !(m && m.k === "sprayed"), hostile = a._shankOut || (a.huntPlayer || 0) > 0 || (a.aiState === "fight" && a.foe) || (m && m.k === "stalk");
+    const can = S().has.spray > 0, hostile = a._shankOut || (a.huntPlayer || 0) > 0 || (a.aiState === "fight" && a.foe) || (m && m.k === "stalk");
     if (hostile && can) return [a._shankOut ? "odrop" : "oback", "ps:spray", base.indexOf("detain") >= 0 ? "detain" : "search"];
-    if (m && (m.k === "sprayed" || m.k === "spent")) return base.indexOf("detain") >= 0 ? ["detain", "search", "ps:write"] : ["search", "ps:write"];
+    if (m && m.k === "spent") return base.indexOf("detain") >= 0 ? ["detain", "search", "ps:write"] : ["search", "ps:write"];
     if (m && (m.k === "gather" || m.k === "screen")) return ["ps:spread", "search"];
     if (caught(a)) return base.slice(0, 2).concat(["ps:write"]);
     return null;
@@ -934,8 +922,8 @@
     if (!live()) return null;
     if (a.kind === "warden") return CBZ.warden && CBZ.warden.verbs ? CBZ.warden.verbs(a) : null;
     if (a === S().sgt || a.towerPost || S().phase !== "day") return null;
-    if (a._shift && a._shift.k === "partner") return ["ps:back"];
-    return SH().partner() || a._shift ? null : ["ps:with"];
+    if (SH().job(a) === "partner") return ["ps:back"];
+    return SH().partner() || SH().job(a) ? null : ["ps:with"];
   }
   function words() {
     const V = CBZ.prisonVerbTable; if (!V) return false; if (V["ps:take"]) return true;
@@ -954,6 +942,45 @@
     return true;
   }
 
+  /* ---------------- what their bodies do ---------------- */
+  const damp = (a, b, r, dt) => a + (b - a) * (1 - Math.exp(-r * dt));
+  const PS = CBZ.charPoses || (CBZ.charPoses = {});
+  function two(ch, dt, lx, lz, rx, rz, el, er, r) {
+    const p = ch.parts || {}, J = ch.low || {};
+    if (p.la) { p.la.rotation.x = damp(p.la.rotation.x, lx, r, dt); p.la.rotation.z = damp(p.la.rotation.z, lz, r, dt); }
+    if (p.ra) { p.ra.rotation.x = damp(p.ra.rotation.x, rx, r, dt); p.ra.rotation.z = damp(p.ra.rotation.z, rz, r, dt); }
+    if (J.la) J.la.rotation.x = damp(J.la.rotation.x, Math.min(0, el), r, dt);
+    if (J.ra) J.ra.rotation.x = damp(J.ra.rotation.x, Math.min(0, er), r, dt);
+  }
+  // hands on the back of his head, elbows out: found with something on him
+  PS.headHands = function (ch, dt) {
+    const s = Math.sin((ch.breath || 0) * 1.1);
+    two(ch, dt, -2.28, 0.78 + 0.02 * s, -2.28, -0.78 - 0.02 * s, -2.0, -2.0, 8);
+    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.2, 6, dt);
+  };
+  // down behind something, small, listening
+  PS.layLow = function (ch, dt) {
+    const s = Math.sin((ch.breath || 0) * 1.6);
+    two(ch, dt, -0.72 + 0.02 * s, -0.12, -0.80, 0.14, -1.2, -0.9, 7);
+    if (ch.body) { ch.lean = damp(ch.lean || 0, 0.42, 6, dt); ch.body.rotation.x = ch.lean; }
+    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.26, 6, dt);
+  };
+  PS.layLow.crouch = true;                 // his legs fold under him (character.js reads it)
+  // winded: hands on his knees, back heaving
+  PS.spent = function (ch, dt) {
+    const s = Math.sin((ch.breath || 0) * 3.4);
+    two(ch, dt, -0.92, 0.10, -0.92, -0.10, -0.12, -0.12, 9);
+    if (ch.body) { ch.lean = damp(ch.lean || 0, 0.78 + 0.05 * s, 8, dt); ch.body.rotation.x = ch.lean; }
+    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, -0.22, 7, dt);
+  };
+  // the huddle: shoulders in, chin down, hands low in front of him
+  PS.huddle = function (ch, dt) {
+    const s = Math.sin((ch.breath || 0) * 0.9 + (ch.phase || 0));
+    two(ch, dt, -0.34 + 0.03 * s, -0.16, -0.40 - 0.03 * s, 0.18, -1.02, -1.12, 6);
+    if (ch.body) { ch.lean = damp(ch.lean || 0, 0.13, 5, dt); ch.body.rotation.x = ch.lean; }
+    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.16, 5, dt);
+  };
+
   const log = { brews: 0, broke: 0, stabs: 0, lost: 0, tips: 0, jumps: 0, landed: 0 };
   let ok1 = false, ok2 = false, jumpT = 0;
   CBZ.onUpdate(39.96, function (dt) {
@@ -961,12 +988,10 @@
     if (!live()) { wasDown = false; return; }
     hitTick(dt); jumpTick(dt); walkTick(dt); downTick();
     if ((jumpT -= dt) < 0) { jumpT = 4; maybeJump(); }
-    // spray wears off in his eyes even while an officer has him
-    const L = CBZ.npcs || []; for (let i = 0; i < L.length; i++) if (L[i]._sprayT > 0) L[i]._sprayT -= dt;
   });
 
   CBZ.prisonShiftMen = {
-    KEYS: KEYS, set: set, done: done, brew: brew, informant: informant, test: test, verbs: verbs, staff: staff, search: search, take: takeIt, write: write, bribe: bribe, letGo: letGo, spray: spray, cone: cone, eyes: eyes,
+    KEYS: KEYS, set: set, done: done, brew: brew, informant: informant, test: test, verbs: verbs, staff: staff, search: search, take: takeIt, write: write, bribe: bribe, letGo: letGo, spray: spray, burned: burned, gotKeys: gotKeys,
     spread: spread, stepBack: stepBack, hear: hear, think: think, order: order, hurt: hurt, force: force, shot: shot, complaint: complaint, killed: killed, log: log,
     hit: function () { return HIT; }, tip: function () { return TIP; }, tester: function () { return TEST; }, jump: function () { return JUMP; },
     // the man worth watching: whoever is carrying steel, the boldest first
@@ -975,7 +1000,7 @@
       HIT = TIP = TEST = JUMP = null; wasDown = false;
       (CBZ.npcs || []).forEach(function (n) {
         if (n._sm) done(n); if (n._smPose) pose(n, null);
-        n._psCaught = null; n._psWhat = null; n._sprayT = 0; n._tipped = 0; n._found = null; n._psEmpty = null; n._psBeat = null; n._psFair = null;
+        n._psCaught = null; n._psWhat = null; n._tipped = 0; n._found = null; n._psEmpty = null; n._psBeat = null; n._psFair = null;
         if (n.loadout && n.loadout.items) { const i = n.loadout.items.indexOf(KEYS); if (i >= 0) n.loadout.items.splice(i, 1); }
         if (!keep) { n._tickets = 0; n._psSoft = false; n._psClean = 0; n._psBought = 0; n._psOwed = false; }
       });

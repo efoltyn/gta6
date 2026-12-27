@@ -634,6 +634,7 @@
       I.stats.losBy[losTag]++;
       const dx = bx - ax, dz = bz - az, d = Math.sqrt(dx * dx + dz * dz);
       if (d < 0.8) return true;
+      if (losTag < 2 && I.veil && I.veil(ax, ay, az, bx, by, bz)) return false;      // smoke between them (src/battle/veil.js)
       const dy = by - ay;
       const s0 = 0.35, s1 = d - 0.35;
       const fine = Math.min(7, d * 0.5);
@@ -928,7 +929,7 @@
     /* DETECTION HAZARD, per second, of b by a. 0.7 m2 is a standing man. */
     /* THE HOST'S MAN IN THE DARK (Gang City's player): I.hostSee is how far off he can be made out in the light he
        stands in; farther than that nobody finds him and nobody keeps him. His muzzle flash is the host's to add. */
-    function inDark(r, o) { if (o !== I.hostRow || !(I.hostSee < 1e8)) return false; const x = G.x[o] - G.x[r], z = G.z[o] - G.z[r]; return x * x + z * z > I.hostSee * I.hostSee; }
+    function inDark(r, o) { if (I.dark && I.dark(r, o)) return true; /* the night, the storm, the sun in his eyes: src/battle/conditions.js */ if (o !== I.hostRow || !(I.hostSee < 1e8)) return false; const x = G.x[o] - G.x[r], z = G.z[o] - G.z[r]; return x * x + z * z > I.hostSee * I.hostSee; }
     function hazard(a, b, d, area) {
       if (inDark(a, b)) return 0;
       if (area <= 0) {
@@ -3982,6 +3983,8 @@
     I.cut = []; I.cutT = [];
     const flT = [];                       // knocked off his feet: until when (sim time)
     I.floored = function (r) { return (flT[r] || 0) > I.simT; };
+    // something is on its way down on him: he throws himself flat where he is (src/battle/mortars.js)
+    I.flat = function (r) { if (!fighting(r) || G.ext[r] || G.anc[r] || G.vlt[r] > 0) return false; leaveSpot(r); G.supp[r] += 0.6 * D_(r).suppK; G.mv[r] = MOVE.hold; setPost(r, POST.prone, true); return true; };
     I.floor = function (r, s) { flT[r] = I.simT + s; wdB[r] = 0; G.supp[r] += 0.5; };      // (put down by somebody outside the core: you)
     const dryA = [];                      // he has been counted as out of ammunition (the ledger)
     I.meleeKind = function (r) { return MELEE_KIND[mkA[r] | 0]; };

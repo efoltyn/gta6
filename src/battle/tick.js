@@ -25,6 +25,7 @@ function simSubStep(sdt) {
   for (let i = 0; i < men.length; i++) stepMan(men[i], sdt);
   if (DRONES.list.length) droneTick(sdt);   // drones in packs, tubes and racks (src/battle/drones.js)
   if (MASS.on) MASS.step(sdt);          // the MID and FAR tiers (src/battle/mass.js)
+  if (CBZ.npcwar.machines) CBZ.npcwar.machines.step(sdt);   // fires, crews getting out, smoke, mortars (hulls.js and its neighbours: NPC War only)
   // the struck slide on their own momentum; hulls drive over what lies in their path
   if (PHYS.knock.length) stepKnock(sdt);
   physMid(sdt);
@@ -76,7 +77,7 @@ function simSubStep(sdt) {
   }
   rebuildFine();                       // bodies moved: the body grid is stale
   separateSolve(Math.min(0.9, sdt * 26));
-  if (!SEP_OLD) { rebuildFine(); pinnedPass(); }   // and what no sweep can fix: a wall
+  rebuildFine(); pinnedPass();         // and what no sweep can fix: a wall
   stepRockets(sdt);
   if (AIR.on) {
     if (simT - airAimT > 3) {
@@ -264,7 +265,7 @@ function animFrame(dt, realDt) {
       }
     }
     if (m._weaponProp) {
-      const showGun = d2 < 130 * 130 && !m.flying && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
+      const showGun = d2 < 130 * 130 && !m.flying && !m._exit && !(m.puppet && m.downed);    // a drone pilot's rifle is slung while he flies
       if (m._weaponProp.visible !== showGun && !(m.char && m.char.bf && m.char.bf.on && !m.char.bf.long)) m._weaponProp.visible = showGun;
     }
   }

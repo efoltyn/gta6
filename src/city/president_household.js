@@ -25,10 +25,8 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presHouse) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, WW = function () { return CBZ.presWing || null; };
-  const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; }, me = function () { const S = PG.state(); return S ? S.c[PG.me()] : null; };
-  const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, hyp = CC.hyp, clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; }, wrap = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
-  const P = function () { return CBZ.player; };
+  const { PG, PO, WW, P, me, hour, today, rnd, pick } = CC.kit;
+  const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; }, wrap = function (a) { return Math.atan2(Math.sin(a), Math.cos(a)); };
 
   // ================================================================ THE DOG
   const NAMES = ["Major", "Biscuit", "Duke", "Scout", "Walter", "Chief", "Penny", "Hank"];
@@ -133,16 +131,16 @@
   let ST = null;
   // a free place on your side of the desk for a cup, the reader's right first
   function cupSpot() { const O = PO(), w = WW(); if (!O || !w || !w.rooms()) return null; let L = []; try { L = O.deskParts(); } catch (e) {} for (const q of [[0.62, -0.02], [0.72, 0.16], [0.66, -0.20], [0.34, -0.06], [-0.46, 0.02], [-0.42, -0.16], [0.30, -0.30]]) if (!L.some(function (b) { return b.max[0] - b.min[0] < 1.2 && q[0] - 0.05 < b.max[0] && q[0] + 0.07 > b.min[0] && q[1] - 0.05 < b.max[2] && q[1] + 0.05 > b.min[2]; })) { const a = w.onDesk(q[0], 0.004, q[1]); if (a) { a.lx = q[0]; a.lz = q[1]; return a; } } return null; }
-  function standFor(at) { const O = PO(), w = WW(), y = w.rooms().y; for (const q of at.lx > 0 ? [[1.46, at.lz], [1.52, at.lz - 0.25], [at.lx, -1.10], [at.lx - 0.2, -1.12]] : [[-1.46, at.lz], [at.lx, -1.10], [at.lx + 0.2, -1.12]]) { const a = w.onDesk(q[0], 0, q[1]); if (a && O.standableAt(a.x, a.z, y, 0.26)) return { x: a.x, y: y, z: a.z }; } return null; }
+  function standFor(at) { const w = WW(), sg = at.lx > 0 ? 1 : -1; return CC.clear([[1.46 * sg, at.lz], [1.52 * sg, at.lz - 0.25], [at.lx, -1.10], [at.lx - 0.2 * sg, -1.12]].map(function (q) { return w.onDesk(q[0], 0, q[1]); }), w.rooms().y, 0.26); }
   function pour(m, full) { if (m && m.children[1]) m.children[1].visible = full; CUP.full = full; }
   function clearCup() { if (CUP.m) { pour(CUP.m, true); CC.free(CUP.m); } CUP.m = null; CUP.at = null; CUP.full = false; }
   function steward() { if (!ST || ST.dead) ST = CC.hire({ key: "house:steward:" + (PG.key || "") + (ST ? today() : ""), title: "Steward", job: "butler", archetype: "worker", wealth: 0.4 }); return ST; }
   function* serve(kind) {
-    const w = WW(), R = w && w.rooms(), O = PO(), A = steward(); if (!R) return; let n = 0; while (!CC.come(A, [{ x: R.outer.x, y: R.y, z: R.outer.z + 1.6 }, { x: R.lobby.x, y: R.lobby.y, z: R.lobby.z }, R.out].filter(Boolean)) && n++ < 30) yield 0.8; if (!CC.live(A)) return; A.pace = 1.35;
+    const w = WW(), R = w && w.rooms(), A = steward(); if (!R) return; if (!(yield* CC.comeS(A, [{ x: R.outer.x, y: R.y, z: R.outer.z + 1.6 }, R.lobby, R.out], 24))) return; A.pace = 1.35;
     CC.carry(A.p, "tray"); const wait = { x: R.door.out1.x, y: R.y, z: R.door.out1.z }; if (!(yield* CC.walkS(A, wait))) return; CC.turn(A, R.door.door); yield 0.6; let t = 0; while (t < 45 && (CC.busy() || !CC.here() || near2())) { yield 0.6; t += 0.6; } if (!CC.here()) return;
     const at = CUP.m ? CUP.at : cupSpot(), q = at && standFor(at); if (!q || !(yield* CC.walkS(A, q)) || !CC.here()) return; CC.turn(A, at); yield 0.6; const ch = CC.chOf(A.p), T = ch._ph && ch._ph.mesh, onT = function (x) { const v = new THREE.Vector3(x, 0.012, 0.02); if (T && T.parent) { T.updateWorldMatrix(true, false); T.localToWorld(v); } else v.set(A.p.pos.x, A.p.pos.y + 1.05, A.p.pos.z); return v; };
     if (CUP.m) {                                                 // the last one goes back on the tray
-      const was = CUP.full, m = CUP.m; let ok = 0; if (was) SV.left++; else SV.left = 0; CC.say(A, was ? (SV.left > 1 ? "You never drink it, sir." : "This one's gone cold, sir.") : "I'll take that, sir."); CC.setDown(A.p, m, CUP.at, onT(-0.02), { fetch: true, end: function () { ok = 1; } }); yield [function () { return ok; }, 4]; CUP.m = null; pour(m, true); CC.free(m); yield 0.3;
+      const was = CUP.full, m = CUP.m; if (was) SV.left++; else SV.left = 0; CC.say(A, was ? (SV.left > 1 ? "You never drink it, sir." : "This one's gone cold, sir.") : "I'll take that, sir."); yield* CC.byHand(function (end) { CC.setDown(A.p, m, CUP.at, onT(-0.02), { fetch: true, end: end }); }); CUP.m = null; pour(m, true); CC.free(m); yield 0.3;
     }
     const spot = cupSpot() || at, m2 = CC.put("mug", onT(0.06), w.deskYaw()); pour(m2, true); let ok = 0; CC.setDown(A.p, m2, onT(0.06), spot, { end: function () { ok = 1; } }); yield 0.7; const k = SV.left > 1 && kind === "Coffee" ? "Tea" : kind;
     if (CC.near(A.p.pos, 7)) CC.say(A, k !== kind ? "Tea today, sir. You leave the coffee." : hour() > 12 ? "Something warm, sir. It's a long one today." : me().approval < 38 ? "Coffee, sir. I made it strong." : "Your coffee, sir."); yield [function () { return ok; }, 4]; CUP.m = m2; CUP.at = spot; CUP.kind = k; CUP.t = 0; CUP.full = true;
@@ -163,19 +161,19 @@
   function cleaner() { if (!CL || CL.dead) CL = CC.hire({ key: "house:cleaner:" + (PG.key || "") + (CL ? today() : ""), title: "Housekeeper", job: "housekeeper", archetype: "worker", wealth: 0.25 }); return CL; }
   // the tops she does: the outer office first, the Oval last, each with where she stands for it
   function tops(R) {
-    const w = WW(), O = PO(), L = [], add = function (at, near0, along, len) { let q = null; for (const k of near0) if (O.standableAt(k.x, k.z, R.y, 0.26)) { q = { x: k.x, y: R.y, z: k.z }; break; } if (q && at) L.push({ at: at, q: q, along: along, len: len }); };
-    for (const k in R.seat) { const s = R.seat[k]; if (!s || Math.abs(s.y - R.y) > 0.8) continue; const A = w.staff()[k]; if (A && A.st === "sit") continue; const F = { x: Math.sin(s.face), z: Math.cos(s.face) }, S = { x: F.z, z: -F.x }, at = { x: s.x + F.x * 1.02, y: s.y + 0.765, z: s.z + F.z * 1.02 }; add(at, [{ x: s.x + F.x * 1.62, z: s.z + F.z * 1.62 }, { x: s.x + F.x * 1.55 + S.x * 0.5, z: s.z + F.z * 1.55 + S.z * 0.5 }, { x: s.x + F.x * 1.55 - S.x * 0.5, z: s.z + F.z * 1.55 - S.z * 0.5 }], S, 0.6); }
+    const w = WW(), L = [], add = function (at, near0, along, len) { const q = CC.clear(near0, R.y, 0.26); if (q && at) L.push({ at: at, q: q, along: along, len: len }); };
+    for (const k in R.seat) { const s = R.seat[k]; if (!s || Math.abs(s.y - R.y) > 0.8) continue; const A = w.staff()[k]; if (A && A.st === "sit") continue; add(CC.off(s, 1.02, 0, s.y + 0.765), [CC.off(s, 1.62), CC.off(s, 1.55, 0.5), CC.off(s, 1.55, -0.5)], { x: Math.cos(s.face), z: -Math.sin(s.face) }, 0.6); }
     const y = w.deskYaw(), X = { x: Math.cos(y), z: -Math.sin(y) }; for (const lx of [-0.48, 0.46]) { const at = w.onDesk(lx, 0.004, -0.47), a = w.onDesk(lx, 0, -1.02), b = w.onDesk(lx * 0.6, 0, -1.06); if (at && a && b) add(at, [a, b], X, 0.46); } return L;
   }
   function* sweep() {
-    const w = WW(), R = w && w.rooms(), A = cleaner(); if (!R) return; let n = 0; while (!CC.come(A, [{ x: R.outer.x, y: R.y, z: R.outer.z - 1.4 }, { x: R.lobby.x, y: R.lobby.y, z: R.lobby.z }, R.out].filter(Boolean)) && n++ < 40) yield 0.8; if (!CC.live(A)) return; A.pace = 1.25; CC.carry(A.p, "duster"); let asked = false, ok = true;
+    const w = WW(), R = w && w.rooms(), A = cleaner(); if (!R) return; if (!(yield* CC.comeS(A, [{ x: R.outer.x, y: R.y, z: R.outer.z - 1.4 }, R.lobby, R.out]))) return; A.pace = 1.25; CC.carry(A.p, "duster"); let asked = false, ok = true;
     for (const T of tops(R)) {
       if (!CC.fit(A)) return; const inO = Math.hypot(T.at.x - R.oval.x, T.at.z - R.oval.z) < Math.max(R.oval.w, R.oval.d) / 2;
       if (inO && CC.here() && !asked) {
         asked = true; yield* CC.walkS(A, { x: R.door.out1.x, y: R.y, z: R.door.out1.z }); CC.turn(A, R.door.door); yield 0.5; w.rap(A, false, "l"); yield 1.2; yield [function () { return !CC.busy(); }, 30]; if (CC.here()) { yield* CC.walkS(A, { x: R.door.inside.x, y: R.y, z: R.door.inside.z }); CC.turn(A, P().pos); yield 0.3; const r = yield* CC.askS(A.name, CM.sent ? "It's me again, sir. Are you still working?" : "Sorry, sir. I thought you'd gone up. I can come back.", [{ id: "go", dir: "left", label: "Go ahead" }, { id: "later", dir: "right", label: "Come back later" }], A.p, CC.here, 30);
           if (r !== "go") { CM.sent++; if (r) { CC.say(A, CM.sent > 1 ? "You should sleep, sir." : "Of course, sir."); yield 1.4; } CM.day = -1; CM.wait = 40; ok = false; break; } CC.say(A, "You won't know I'm here."); yield 1.2; }
       }
-      if (!(yield* CC.walkS(A, T.q))) continue; CC.turn(A, T.at); yield 0.5; if (!CC.fit(A)) return; let done = 0; CC.wipe(A.p, T.at, 3.2 + rnd() * 1.4, { along: T.along, len: T.len, end: function () { done = 1; } }); yield [function () { return done; }, 9]; yield 0.4; if (!CC.fit(A)) return;
+      if (!(yield* CC.walkS(A, T.q))) continue; CC.turn(A, T.at); yield 0.5; if (!CC.fit(A)) return; yield* CC.byHand(function (end) { CC.wipe(A.p, T.at, 3.2 + rnd() * 1.4, { along: T.along, len: T.len, end: end }); }, 9); yield 0.4; if (!CC.fit(A)) return;
       if (inO && D && Math.hypot(D.x - T.q.x, D.z - T.q.z) < 1.8 && D.st !== "go") { CC.turn(A, D); CC.say(A, "Move over, " + D.name + "."); D.t = 0.5; D.bore = 0; yield 1.5; }
       if (inO && CC.near(A.p.pos, 4) && rnd() < 0.35 && !CC.busy()) { CC.turn(A, P().pos); CC.say(A, pick(["My daughter saw you on the television.", me().approval > 50 ? "My street likes you, sir. Mostly." : "They talk about you on my bus, sir. I don't join in.", me().infl > 5 ? "Eggs are dear again, sir. I thought you should know." : "I found your pen, sir. It's in the cup."])); yield 2.6; }
     }

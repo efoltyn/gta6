@@ -66,6 +66,7 @@ function stepMan(m, sdt) {
     return;
   }
   if (m.fled) return;              // off the field; updateMorale splices him out
+  if (m._exit) { if (!m.downed) CBZ.npcwar.machines.exitStep(m, sdt); return; }      // climbing out of a hull (hulls.js)
   if (m.you) { stepYou(m, sdt); return; }
   // a man on the ground, wounded: he bleeds, crawls, waits for a mate (ai/squad.js)
   if (m.downed) { downedStep(m, sdt); return; }

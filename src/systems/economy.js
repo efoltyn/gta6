@@ -42,8 +42,12 @@
     Lockpick:          { value: 15, tag: "tools",     rarity: "uncommon" },
     "Handcuff Key":    { value: 20, tag: "tools",     rarity: "uncommon" },
     "Bedsheet Rope":   { value: 8,  tag: "tools",     rarity: "common" },
+    Sheet:             { value: 1,  tag: "tools",     rarity: "common" },        // off a linen cart; four make the rope (systems/prisonsheets.js)
     "Hacksaw Blade":   { value: 26, tag: "tools",     rarity: "rare" },
+    "Wire Cutters":    { value: 24, tag: "tools",     rarity: "rare" },          // a chain-link fence, a strand at a time (systems/prisonwire.js)
     "Contraband Map":  { value: 18, tag: "tools",     rarity: "uncommon" },
+    // off a mess hall table: it eats mortar slowly and quietly (systems/prisonwork.js)
+    Spoon:             { value: 2,  tag: "tools",     rarity: "common" },
     // --- valuables (loot you fence for cigs) ---
     "Stolen Wallet":   { value: 12, tag: "valuables", rarity: "uncommon" },
     "Cash Roll":       { value: 35, tag: "valuables", rarity: "rare" },

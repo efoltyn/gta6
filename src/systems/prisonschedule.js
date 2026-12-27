@@ -1023,7 +1023,7 @@
   // on somebody else's job (the warden's, an arrest, a yard case, a door)
   function otherJob(gd) {
     return !!(gd._escort || gd._wardenEscort || gd._wardenCall || gd._shakedown || gd._snitchTask ||
-      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail || gd._job || gd._shift);
+      gd._pcEscort || gd._yardCase || gd._doorCase || gd._wardenDetail || gd._job);
   }
   function freeGuard(gd) {
     return ableGuard(gd) && !gd._duty && !otherJob(gd) && !(gd.hunt > 0) &&
@@ -1489,7 +1489,7 @@
     }
     // at the bars
     ST(gd, dt); F(gd, gp.x - c.dx * 4, gp.z - c.dz * 4, 0.0001, dt);
-    const n = dweller(c), here = inCell(c), bed = c.bunk || c, who = here && n ? (n === "player" ? P() : n.group.position) : bed;
+    const n = dweller(c), bed = c.bunk || c; let here = inCell(c), who = here && n ? (n === "player" ? P() : n.group.position) : bed;
     D.at.set(who.x, (c.fy || 0) + (here ? 0.9 : 0.6), who.z);
     if (D.ph === "look") {
       const L = 0.42 + T.look + (D.second ? 0.9 : 0);
@@ -1500,7 +1500,12 @@
       CBZ.guardLookAt && CBZ.guardLookAt(gd, D.at.x + c.dz * sw, D.at.z + c.dx * sw);
       if (D.t < L) return true;
       if (!here && T.twice && !D.second) { D.second = true; D.t = 0.3; say(gd, n === "player" ? "On your feet." : "Let me see you.", 1.4); return true; }
-      if (n === "player") { count.checked = true; count.present = here; count.by = gd; }
+      if (n === "player") {
+        // a shape under the blanket is a man, to an officer who does not look long (systems/prisondummy.js)
+        const shape = !here && CBZ.prisonDummy ? CBZ.prisonDummy.look(gd, count.kind) : null;
+        if (shape === "asleep") here = count.fooled = true; else if (shape === "dummy" && !D.again) say(gd, "That's a dummy!", 1.8);
+        count.checked = true; count.present = here; count.by = gd; D.dummy = shape === "dummy";
+      }
       if (here) {
         count.n++; D.ph = "mark"; D.t = 0; if (S && S.tick) S.tick();
         if (D.again && n) say(gd, "There you are.", 1.2);
@@ -1508,7 +1513,7 @@
         D.missed.push(w);
         // a strict man does not finish the row first, if it is you
         if (n === "player" && T.name === "strict" && !D.again) { callCount(gd, D, [w]); return true; }
-        if (!D.again) say(gd, n === "player" ? "Where is he?" : "This one's empty.", 1.6);
+        if (!D.again && !(n === "player" && D.dummy)) say(gd, n === "player" ? "Where is he?" : "This one's empty.", 1.6);
         D.ph = "walk"; D.i++;
       }
       return true;
@@ -2095,6 +2100,7 @@
     if (D.kind === "take") return stepTake(gd, dt);
     if (D.kind === "count") return stepCount(gd, D, dt);
     if (D.kind === "haul") return stepHaul(gd, D, dt);
+    if (D.step) return D.step(gd, dt);        // a duty another file drives (a cell turned over: systems/prisonstash.js)
     return false;
   }
 
@@ -2286,7 +2292,7 @@
     dutyStep: dutyStep,
     moving: function () { return !!move; },
     taking: function () { return !!take; },
-    countLive: function () { return !!count; },
+    countLive: function () { return !!count || leverUp(); },      // (or it is yours to take: nobody changes shift or tosses a cell in the middle of it)
     searching: function () { return !!search; },
     // a count right now, unannounced (as at night)
     countNow: function () { if (count || search || countDue) return false; countDue = "night"; countDueT = 0; return true; },

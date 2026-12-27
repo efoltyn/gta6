@@ -139,7 +139,7 @@
     const C = opts.color != null ? opts.color : 0x4f5d6b;
     const STOP = 0x363f49, KICK = 0xa7adb3, HW = 0x9aa2aa, CASE = 0x2a3038;
     const glass = K.skin("glass", 0xa9bcc4);
-    return function (g, w, h, dir, i) {
+    return function (g, w, h, dir, i, pair) {
       const P = new Paint(), xs = function (u) { return dir * u; };
       const lite = opts.lite !== false && w >= 0.7;
       const vw = Math.min(0.2, w * 0.2), vx1 = w - 0.26, vx0 = vx1 - vw;
@@ -150,6 +150,11 @@
         P.box(xs((vx0 + vx1) / 2), vy0 / 2, 0, vw, vy0, LT, C);                          // under the lite
         P.box(xs((vx0 + vx1) / 2), (vy1 + h) / 2, 0, vw, h - vy1, LT, C);                // over it
       } else P.box(xs(w / 2), h / 2, 0, w, h, LT, C);
+      // THE ASTRAGAL: a pair meets on a steel strip welded down one leaf that
+      // laps the other, on the side they open to. Without it the joint was a
+      // slot a centimetre wide, floor to head, that light and a bullet went
+      // through (a shot down the middle of the shut yard doors never hit steel).
+      if (pair && i === 0) P.box(xs(w + 0.016), h / 2, pair * (LT / 2 + 0.005), 0.062, h - 0.01, 0.008, STOP);
       for (const f of [-1, 1]) {
         P.box(xs(w / 2), 0.16, f * (LT / 2 + 0.001), w - 0.05, 0.28, 0.002, KICK);        // kick plate
         if (lite) {                                                                       // the glazing stop
@@ -398,7 +403,9 @@
       const g = new THREE.Group();
       g.position.set(0, y0 + 0.008, -open * LT / 2);
       pivot.add(g);
-      const slab = cfg.build(g, s[2] - s[1] - 0.004, lh, dir, leaves.length) || null;
+      // (the last argument: +1 / -1 when this leaf is one of a pair that meets
+      // mid-span, the side they open to)
+      const slab = cfg.build(g, s[2] - s[1] - 0.004, lh, dir, leaves.length, hinge === 0 ? open : 0) || null;
       // hinges: knuckles on the frame at the pivot line (static), leaves on the leaf
       for (const hy of [0.24, lh * 0.5, lh - 0.26]) {
         const k = W(hx, pz + open * 0.004);
@@ -449,58 +456,149 @@
       return false;
     };
   }
-  /* A LEAF IS SOLID UNTIL IT HAS PHYSICALLY MOVED OUT OF THE WAY (owner,
-     2026-09-28: "you don't actually open it up. You just walk straight
-     through it"). An opening leaf keeps its collider until it has swung 40%
-     clear; a closing one is solid again at once — unless a body is standing
-     in the doorway, in which case the leaf waits for him (a closer does not
-     crush a man into the frame, and a box that appears around him would). */
-  function colIn(d) { return !!d._colIn; }
-  function colAdd(d) {
-    if (!d || !d.collider || d._colIn) return;
-    d.collider.door = true;
-    if (CBZ.colliderAdd) CBZ.colliderAdd(d.collider);
-    else { CBZ.colliders.push(d.collider); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
-    d._colIn = true;
-  }
-  function colDrop(d) {
-    if (!d || !d.collider || !d._colIn) return;
-    if (CBZ.colliderRemove) CBZ.colliderRemove(d.collider);
+  /* ==========================================================
+     3a. WHAT A HUNG LEAF DOES (CBZ.corridorKit.hang). ONE body for every
+        swinging door in the compound: the corridor doors here, the sally
+        gates and cages (world/prisonwings.js), the staff wing
+        (world/adminwing.js), the armory and its cage (world/gunroom.js) and
+        the unit door (world/door.js). Each of those had its own copy of
+        "splice the collider, splice the sight slab, ramp t, ring a cue" and
+        no two agreed: a yard door that had only begun to move was already
+        gone from the physics, a shut one rang its thud while the leaf was
+        still a metre off the frame, and sight and bullets passed a leaf your
+        body could not.
+
+        The leaf is the truth now. Steel, sight and shots all go in and out
+        with it, together:
+          OPENING  solid until it has swung 40% clear.
+          CLOSING  solid once it is back across the opening, never on top of
+                   somebody: a leaf that meets a body stands ajar against him
+                   and finishes when he has moved.
+          HOME     the bolt goes over and THEN it sounds shut.
+        A leaf shut by hand is thrown; one left to its closer comes home
+        slow and is checked over the last of the swing.
+
+        hang(d, { cols, slabs, pose(u), at }) gives d:
+          d.solid(on)        its colliders and its sight slabs, as one
+          d.go(v, quiet)     start it moving (d.open is the owner's to set)
+          d.move(dt)         advance it; true while it is travelling
+          d.snap(v)          there now, no motion (a reset, a slam)
+          d.shutHard         set before go(false): thrown home by a hand
+     ========================================================== */
+  function colPut(c, on) {
+    if (on) {
+      if (CBZ.colliderAdd) CBZ.colliderAdd(c);
+      else if (CBZ.colliders.indexOf(c) < 0) { CBZ.colliders.push(c); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    } else if (CBZ.colliderRemove) CBZ.colliderRemove(c);
     else {
-      const i = CBZ.colliders.indexOf(d.collider);
+      const i = CBZ.colliders.indexOf(c);
       if (i >= 0) { CBZ.colliders.splice(i, 1); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
     }
-    d._colIn = false;
   }
-  // a shut steel leaf blocks sight; a barred one never did
-  function losSet(d, on) {
+  function losPut(m, on) {
     const L = CBZ.losBlockers;
-    if (!L || !d.slabs) return;
-    for (const s of d.slabs) {
-      const i = L.indexOf(s);
-      if (on && i < 0) L.push(s);
-      else if (!on && i >= 0) L.splice(i, 1);
-    }
+    if (!L || !m) return;
+    const i = L.indexOf(m);
+    if (on && i < 0) L.push(m);
+    else if (!on && i >= 0) L.splice(i, 1);
   }
-  const BODY_R = 0.42;
-  function bodyIn(d) {
-    const c = d.collider;
-    const hit = function (p) {
-      return !!p && p.x > c.minX - BODY_R && p.x < c.maxX + BODY_R && p.z > c.minZ - BODY_R && p.z < c.maxZ + BODY_R;
-    };
-    if (hit(CBZ.player && CBZ.player.pos)) return true;
+  const BODY_R = 0.42, YOU_R = 0.18;      // how near the slab a man is "in the doorway"
+  function inSlab(c, p, r) {
+    if (!p || p.x <= c.minX - r || p.x >= c.maxX + r || p.z <= c.minZ - r || p.z >= c.maxZ + r) return false;
+    const y = p.y || 0;
+    return !(c.y0 != null && (y > c.y1 - 0.1 || y + 1.7 < c.y0));
+  }
+  // anybody standing where the shut leaf would be. The player is measured
+  // tight: he has his hand on it, and the leaf only nudges him off the frame.
+  function bodyIn(cols) {
+    const P = CBZ.player;
     const lists = [CBZ.guards, CBZ.npcs];
-    for (let L = 0; L < lists.length; L++) {
-      const list = lists[L] || [];
-      for (let i = 0; i < list.length; i++) {
-        const n = list[i];
-        if (!n || n.dead || n._crowd || !n.group) continue;
-        const p = n.group.position;
-        if (Math.abs(p.x - d.x) > 4 || Math.abs(p.z - d.z) > 4) continue;
-        if (hit(p)) return true;
+    for (let k = 0; k < cols.length; k++) {
+      const c = cols[k];
+      if (P && inSlab(c, P.pos, YOU_R)) return true;
+      const cx = (c.minX + c.maxX) / 2, cz = (c.minZ + c.maxZ) / 2;
+      for (let L = 0; L < lists.length; L++) {
+        const list = lists[L] || [];
+        for (let i = 0; i < list.length; i++) {
+          const n = list[i];
+          if (!n || n.dead || n._crowd || !n.group) continue;
+          const p = n.group.position;
+          if (Math.abs(p.x - cx) > 4 || Math.abs(p.z - cz) > 4) continue;
+          if (inSlab(c, p, BODY_R)) return true;
+        }
       }
     }
     return false;
+  }
+  const CLEAR = 0.4, AJAR = 0.44;          // open enough to pass; where a leaf waits on a body
+  function hang(d, o) {
+    const cols = (o.cols || [d.collider]).filter(Boolean), slabs = (o.slabs || []).filter(Boolean);
+    const at = o.at || function () { return d; };
+    d.t = d.t || 0; d.tv = 0; d.shutHard = false; d.waiting = false;
+    d._colIn = false; d._voiced = true;
+    for (const c of cols) c.door = true;
+    d.solid = function (on) {
+      on = !!on;
+      if (on === d._colIn) return;
+      d._colIn = on;
+      for (let i = 0; i < cols.length; i++) colPut(cols[i], on);
+      for (let i = 0; i < slabs.length; i++) losPut(slabs[i], on);
+    };
+    function say(cue, vol, pitch) {
+      if (!CBZ.worldSfx) return;
+      const p = at();
+      CBZ.worldSfx(cue, p.x, p.z, { y: (cols[0] && cols[0].y0 || 0) + 1.2, ref: 10, volume: vol, pitch: pitch });
+    }
+    d.go = function (v, quiet) {
+      if (v) {
+        if (!quiet) say("door_open", 0.55);
+        d._voiced = true;
+        d.shutHard = false;
+      } else d._voiced = !!quiet;          // it speaks when it lands
+      d.waiting = false;
+    };
+    d.snap = function (v) {
+      d.t = v ? 1 : 0; d.tv = 0; d.shutHard = false; d.waiting = false; d._voiced = true;
+      o.pose(d.t);
+      d.solid(!v && !d.blown);
+    };
+    d.move = function (dt) {
+      dt = Math.min(0.05, dt || 0.016);
+      const want = d.open ? 1 : 0;
+      if (d.t === want && !d.tv && (want === 1 || d._colIn || d.blown)) return false;
+      if (d.blown) { d.t = want; d.tv = 0; return false; }
+      if (want === 1) {
+        // out: the latch lets go, it swings to its stop and settles
+        d.tv += (30 * (1 - d.t) - 7.5 * d.tv) * dt;
+        d.t += d.tv * dt;
+        if (d.t >= 1) { d.t = 1; d.tv = d.tv > 0.7 ? -d.tv * 0.28 : 0; }
+        else if (d.t > 0.985 && Math.abs(d.tv) < 0.12) { d.t = 1; d.tv = 0; }
+        o.pose(d.t);
+        if (d.t >= CLEAR && d._colIn) d.solid(false);
+        return true;
+      }
+      // home
+      const blocked = !d._colIn && bodyIn(cols);
+      const v = d.shutHard ? (d.t > 0.12 ? -1.9 : -1.3) : (d.t > 0.2 ? -0.62 : -0.26);
+      d.tv += (v - d.tv) * Math.min(1, dt * (d.tv > 0 ? 9 : d.shutHard ? 8 : 5));
+      let t = d.t + d.tv * dt;
+      if (blocked && t < AJAR) {
+        if (!d.waiting) { d.waiting = true; if (d.tv < -0.9) say("door_close", 0.35, 0.8); }   // it met somebody
+        t = d.t < AJAR ? Math.min(AJAR, d.t + 0.5 * dt) : AJAR; d.tv = 0;
+      } else d.waiting = false;
+      if (!blocked && !d._colIn && t <= 0.6) d.solid(true);
+      if (t <= 0.004) {
+        t = 0;
+        if (!d._voiced) { d._voiced = true; say("door_close", d.shutHard ? 0.95 : 0.5, d.shutHard ? 0.92 : 1); }
+        d.tv = 0; d.shutHard = false;
+      }
+      d.t = t;
+      o.pose(t);
+      return true;
+    };
+    o.pose(d.t);
+    d.solid(!d.open && !d.blown);
+    return d;
   }
   function lampTo(d, v) {
     if (d.lamp && !d.lamp._exitSignal) {
@@ -517,9 +615,10 @@
   function registerDoor(d, cfg) {
     d.open = false; d.t = 0; d.openT = 0; d.blown = false; d.keys = cfg.keys || null;
     d.pending = false;
-    colAdd(d); losSet(d, true);
+    hang(d, { cols: [d.collider], slabs: d.slabs, pose: d.set.set });
     d.setOpen = function (v, quiet) {
       v = !!v;
+      if (v && d.wedged && !d.blown) return d.open;                    // tied shut from the other side
       if (v === d.open) { if (!v) d.pending = false; return v; }
       if (v && !d.blown && !interlockClear(d)) {
         // THE INTERLOCK: the out door will not release while the inner door
@@ -532,13 +631,10 @@
       }
       d.pending = false;
       d.open = v; d.openT = 0;
-      // a closing leaf is solid again at once (the tick holds it for a body
-      // in the doorway); an opening one keeps its collider until it clears
-      if (!v && !bodyIn(d)) colAdd(d);
-      if (!v) losSet(d, true);
-      else if (d.blown) { colDrop(d); losSet(d, false); }
+      d.shutHard = !v && d._by === "player";
+      d.go(v, quiet);
+      if (v && d.blown) d.solid(false);
       lampTo(d, v);
-      if (!quiet && CBZ.worldSfx) CBZ.worldSfx(v ? "door_open" : "door_close", d.x, d.z, { ref: 10 });
       if (v && !quiet && d.alarm && d._by === "player") portAlarm(d);
       return v;
     };
@@ -551,7 +647,7 @@
           // the leaf goes as its own steel, thrown off the charge (breach.js)
           if (CBZ.breachBlowOut) CBZ.breachBlowOut(d.pivots, hit, { owner: "door:" + cfg.id, lb: hit && hit.lb });
           for (const p of d.pivots) p.visible = false;
-          d.blown = true; d.setOpen(true); colDrop(d); losSet(d, false);
+          d.blown = true; d.setOpen(true); d.solid(false);
           if (d.alarm) portAlarm(d);
         },
       });
@@ -570,6 +666,9 @@
       set: function (v) { d._by = "player"; d.setOpen(v); d._by = null; return d.open === !!v; },
       // a body's hand (systems/bodydoors.js): never books the port alarm
       npcSet: function (v) { d.setOpen(v); return d.open === !!v; },
+      // systems/prisonriot.js: its handles lashed together, and a pull at them (0..1 of a hand's width)
+      wedge: function (v) { d.wedged = !!v; }, wedged: function () { return !!d.wedged; }, home: function () { return !d.open && d.t <= 0.001; },
+      jolt: function (k) { if (!d.open && !d.blown && d.t <= 0.001) d.set.set(k * 0.05); },
     });
     doors.push(d);
     return d;
@@ -669,8 +768,8 @@
     return d;
   }
   function openNow(d) {
-    d.open = true; d.pending = false; d.t = 1; d.openT = 0;
-    d.set.set(1); colDrop(d); losSet(d, false); lampTo(d, true);
+    d.open = true; d.pending = false; d.openT = 0;
+    d.snap(true); lampTo(d, true);
   }
   /* A PARTITION ACROSS AN OPENING WITH A STEEL PAIR IN IT: the corridor
      doors and a sally port's inner door. cfg { id, label, axis, a0, a1 (the
@@ -704,16 +803,14 @@
     for (let i = 0; i < doors.length; i++) {
       const d = doors[i];
       if (d.blown && CBZ.breachClearBlown) CBZ.breachClearBlown("door:" + d.id);
-      d.blown = false; d.pending = false; d._by = null;
+      d.blown = d.wedged = false; d.pending = false; d._by = null;
       for (const p of d.pivots) p.visible = true;
-      d.t = 0; d.openT = 0;
-      d.set.set(0);
-      colAdd(d); losSet(d, true);
+      d.openT = 0;
       d.setOpen(false, true);
+      d.snap(false);
       if (d.home) openNow(d);
     }
   }
-  CBZ.resetCorridorDoors = resetDoors;
   let resetHooked = false;
   CBZ.onUpdate(41.46, function (dt) {
     if (!resetHooked && CBZ.jailBoost && CBZ.jailBoost.onStateExit) {
@@ -734,17 +831,7 @@
         if (far && !staffFor(d)) d.pending = false;
         else if (interlockClear(d)) d.setOpen(true);
       }
-      // a shut leaf held off a body in the doorway closes on the frame once he is clear
-      if (!d.open && !d.blown && !colIn(d) && !bodyIn(d)) colAdd(d);
-      const want = d.open ? 1 : 0;
-      if (d.t !== want) {
-        // a leaf waiting on a body stands just off the frame
-        const goal = (!d.open && !colIn(d)) ? Math.min(d.t, 0.4) : want;
-        const sw = dt * 1.8;
-        if (sw >= Math.abs(goal - d.t)) d.t = goal; else d.t += Math.sign(goal - d.t) * sw;
-        d.set.set(d.t);
-        if (want === 1 && d.t >= 0.4) { colDrop(d); losSet(d, false); }   // swung clear enough to pass
-      }
+      d.move(dt);
       if (d.open && !d.blown) {
         d.openT += dt;
         const near = (P ? (P.x - d.x) * (P.x - d.x) + (P.z - d.z) * (P.z - d.z) < 3.2 * 3.2 : false) || !!staffFor(d);
@@ -942,7 +1029,6 @@
       for (let i = 0; i < 6; i++) addBox(KBX - 0.32 + i * 0.13, 1.72 - (i % 2) * 0.22, KBZ + 0.04 * D, 0.02, 0.05, 0.02, 0x8b95a1, { cast: false });
       const keyAt = [cfg.gateKey || "Gate Key", KBX + 0.1, 1.42, KBZ + 0.08 * D];
       if (CBZ.prisonPlaceItem) { try { CBZ.prisonPlaceItem.apply(null, keyAt); } catch (e) {} }
-      else (CBZ._prisonLateItems || (CBZ._prisonLateItems = [])).push(keyAt);
       strip(X + side * (BX + 2.1), B.h - 0.02, wc, 2.2, "z");
       door({ id: cfg.id + "-booth", label: "The gate booth", axis: "z", fixed: side > 0 ? B.x1 : B.x0, a0: wc - 0.6, a1: wc + 0.6, t: 0.5, h: 2.3, keys: ["Keycard"], lb: 5, hinge: -1, swing: side, headLamp: false, build: detentionLeaf({ color: 0x4f6f60 }) });
       K.sign("AUTHORIZED\nPERSONNEL ONLY", (side > 0 ? B.x1 : B.x0) + side * 0.28, 2.6, wc, 0.9, 0.42, side > 0 ? Math.PI / 2 : -Math.PI / 2, "#f3f3ef", "#b3261e");
@@ -966,7 +1052,7 @@
 
   CBZ.corridorKit = {
     door, crossDoor, doorSet, infill, detentionLeaf, steelLeaf, barLeaf, glassLeaf, BARS, Paint,
-    cardReader, intercom, lining, exitSign, strip, cagedLamp, keyTest, doors, leafCollider,
+    cardReader, intercom, lining, exitSign, strip, cagedLamp, keyTest, doors, leafCollider, hang,
   };
   CBZ.buildSallyPort = buildSallyPort;
 })();

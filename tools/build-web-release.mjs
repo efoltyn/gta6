@@ -116,7 +116,7 @@ async function copyTree(rel){
   for(const e of readdirSync(from0,{withFileTypes:true})){
     const r=path.join(rel,e.name),from=path.join(source,r),to=path.join(output,r);
     if(!portal && (r==='assets/portal'||r==='css/portal.css'||r==='assets/catalog'))continue;
-    if(standaloneKeep && r.startsWith('src/') && r.endsWith('.js') && !r.includes('/vendor/') && !standaloneKeep.has(r))continue;
+    if(standaloneKeep && r.startsWith('src/') && r.endsWith('.js') && !r.includes('/vendor/') && !r.startsWith('src/workers/') && !standaloneKeep.has(r))continue;   // (a worker is asked for by a script: no page names it)
     if(/^assets\/catalog\/contact-sheet-.*\.png$/.test(r))continue;
     if(e.name.startsWith('.')||e.name.endsWith('.orig')||e.name.endsWith('.map'))continue;
     if(e.isDirectory()){await copyTree(r);continue;}

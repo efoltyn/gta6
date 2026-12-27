@@ -1399,10 +1399,6 @@
       return true;
     }
 
-    // ---- AN ERRAND OF THE OFFICER YOU ARE PLAYING (systems/prisonshift.js):
-    // standing roll call, sweeping the yard, coming when you call.
-    if (g._shift && CBZ.prisonShift && CBZ.prisonShift.guardStep(g, dt)) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
-
     // ---- A SCHEDULE JOB (systems/prisonschedule.js): walking the count, or
     // sending a man where the timetable wants him. That file walks his legs;
     // he still sees (perceive above) and a hunt above still comes first.
@@ -1412,7 +1408,8 @@
       if (own) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
       g._duty = null;
     }
-    // a job another file gave him (systems/officers.js: a cell search, the squad, his relief)
+    // a job another file gave him (systems/officers.js: a cell search, the squad, his relief,
+    // an errand of the officer you are playing)
     if (g._job && CBZ.officers && CBZ.officers.jobStep(g, dt)) { noteState(g, "duty"); updateFlashlight(g, dt); return true; }
 
     // ---- YARD LAW (systems/brain_prison.js): he saw two inmates at it and is
@@ -1518,6 +1515,7 @@
     // (what he does at the end of a leg: systems/officers.js)
     if (CBZ.officers && CBZ.officers.postStep(g, dt)) { noteState(g, "patrol"); updateFlashlight(g, dt); return true; }
     const wps = g.waypoints;
+    if (g._scan && lookRound(g, dt)) { noteState(g, "patrol"); updateFlashlight(g, dt); return true; }
     if (!wps || !wps.length) { noteState(g, "patrol"); stand(g, dt); updateFlashlight(g, dt); return true; }
     if (g.wi >= wps.length || g.wi < 0) g.wi = 0;
     const wp = wps[g.wi];
@@ -1535,6 +1533,20 @@
       g._returning = false;
     }
     updateFlashlight(g, dt);
+    return true;
+  }
+
+  /* A LOOK ROUND, mid-round (systems/difficulty.js says when): he stops, looks
+     over one shoulder, comes further round for the other, and walks on. The
+     head goes first and the body follows it only as far as it has to. */
+  function lookRound(g, dt) {
+    const S = g._scan, k = ((CBZ.game.elapsed || 0) - S.at) / S.dur;
+    if (!(k >= 0 && k < 1) || g._returning) { g._scan = null; return false; }
+    const first = k > 0.14 && k < 0.44, second = k >= 0.50 && k < 0.88;
+    const yaw = S.yaw + S.side * (first ? 0.35 : second ? -0.75 : 0), eye = S.yaw + S.side * (first ? 1.25 : second ? -1.65 : 0), p = g.group.position;
+    stand(g, dt);
+    faceTo(g, p.x + Math.sin(yaw) * 6, p.z + Math.cos(yaw) * 6, 0.0001, dt);
+    lookAtPoint(g, p.x + Math.sin(eye) * 6, p.z + Math.cos(eye) * 6);
     return true;
   }
 
@@ -1566,6 +1578,8 @@
     opts = opts || {};
     const G0 = CBZ.game;
     if (!G0 || G0.mode !== "escape" || G0.state !== "playing" || !(radius > 0)) return 0;
+    // running water or a machine beside it covers anything but a shot (systems/prisonsound.js)
+    if (CBZ.prisonNoiseMask && !/gun|explosion|alarm/.test(String(opts.type || ""))) radius *= CBZ.prisonNoiseMask(x, z);
     // every brain in earshot hears it (the yard scatters from a gunshot);
     // WHICH screws walk over is decided below
     if (CBZ.prisonBrain && CBZ.prisonBrain.noise) CBZ.prisonBrain.noise(x, z, radius, opts.type, opts.player ? player : null);
@@ -1788,6 +1802,7 @@
     if (navOn()) CBZ.navGrid.frame(2, 1.5);
     auditPre();
     for (const g of CBZ.guards) {
+      if (g._borne) continue;                                           // a dead officer on the litter (systems/prisonmedics.js)
       if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(g)) continue;   // a body a verb holds is the verb's
       if (CBZ.climb && CBZ.climb.owns(g)) continue;                     // a body on a ladder is the ladder's (systems/climb.js)
       if (CBZ.towerWatch && CBZ.towerWatch.owns(g, dt)) continue;      // an officer on his tower post (entities/towerwatch.js)

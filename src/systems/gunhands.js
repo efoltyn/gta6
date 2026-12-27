@@ -917,7 +917,7 @@
     mesh.castShadow = true;
     return mesh;
   }
-  function dropEmpty(prop) {
+  function dropEmpty(prop, who) {
     const obj = RL.ejectObject(prop);
     const root = CBZ.scene;
     if (!obj || !root || !CBZ.debris || !CBZ.debris.adopt) return;
@@ -925,7 +925,7 @@
     if (!m) return;
     root.add(m);
     m.updateMatrixWorld(true);
-    const p = CBZ.player;
+    const p = who ? who._mv : CBZ.player;
     _dv.set((p && p.vx ? p.vx * 0.5 : 0) + (Math.random() - 0.5) * 0.5, -0.4,
       (p && p.vz ? p.vz * 0.5 : 0) + (Math.random() - 0.5) * 0.5);
     _dw.set((Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7, (Math.random() - 0.5) * 7);
@@ -934,7 +934,8 @@
     // the body carries its own copy of the geometry; the template goes
     root.remove(m);
     m.geometry.dispose();
-    if (CBZ.sfx) setTimeout(function () { try { CBZ.sfx("shell"); } catch (e) {} }, 380);
+    const at = who ? { x: who.pos.x, z: who.pos.z } : null;       // (somebody else's is heard where he stands)
+    if (CBZ.sfx) setTimeout(function () { try { if (at) CBZ.sfxAt("shell", at.x, at.z, { volume: 0.5, force: true, ghost: true }); else CBZ.sfx("shell"); } catch (e) {} }, 380);
   }
 
   /* ---- the reload walks the OFF hand through the gun's anchors ------------
@@ -963,6 +964,8 @@
     if (fl != null && out.y < fl) out.y = fl;
     return s;
   }
+  // the same table on somebody else's body (modes/gungame_bots.js)
+  RL.pathWorld = pathWorld; RL.dropEmpty = dropEmpty;
   function reloadOffHand(ch, prop, dt, spec) {
     // Between bolt-action shots the firing hand must also reach the knob.
     // Move the rifle out of the shoulder pocket while the support hand

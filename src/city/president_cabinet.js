@@ -27,11 +27,8 @@
   "use strict";
   const CBZ = window.CBZ, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presCabinet) return;
-  const PG = CBZ.presGame, Pz = function () { return CBZ.presidency || null; }, PS = function () { return CBZ.presidentStaff || null; }, PO = function () { return CBZ.presidentOffice || null; };
-  const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
-  const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
+  const { PG, PO, PS, Pz, W, me, hour, today, cname, cap } = CC.kit;
   const pct = function (v) { return (Math.round(v * 10) / 10).toString().replace(/\.0$/, ""); };
-  const cname = function (id) { return CC.named(W().c[id]); };
 
   // ---- the room, measured off the house itself
   let RM = null;
@@ -46,7 +43,6 @@
     return (RM = { r: r, t: { x: t.x, y: r.floorY, z: t.z }, A: A, B: B, a0: mid(A), b0: mid(B), lobby: { x: lob.x, y: r.floorY, z: lob.z }, y: r.floorY, top: top });
   }
   function inside(p, pad) { const R = room(); if (!R || !p) return false; const w = R.r.w / 2 + (pad || 0), d = R.r.d / 2 + (pad || 0); return Math.abs(p.x - R.r.x) < w && Math.abs(p.z - R.r.z) < d && Math.abs((p.y || 0) - R.y) < 2; }
-  function outside() { const s = Pz() && Pz().site ? Pz().site() : null, d = s && s.security && s.security.doors ? s.security.doors.wing : null; return d ? { x: d.x - d.nx * 5.2, y: 0.1, z: d.z - d.nz * 5.2 } : null; }
 
   // ---- who sits there. role: the world's word for the post; post: the Mansion's
   const POSTS = [
@@ -103,7 +99,6 @@
     L.sort(function (a, b) { return b.w - a.w; });
     return L.slice(0, 3);
   }
-  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
   const MEM = { day: {}, met: null, asked: null, sulk: null };
 
   // ================================================================ the hour
@@ -111,13 +106,10 @@
   const holds = function (role) { if (M && M.lent[role]) return true; const h = GIVEBACK[role]; return !!h && CC.playing() && !(CC.unseen(h) || (GIVEBACK[role] = null)); };
   const GIVEBACK = {};
   function invite(why) {
-    if (MEM.asked === today() && !why) return false; const O = PO(), R = room(); if (!O || !R || M) return false;
+    if ((MEM.asked === today() && !why) || M || !room()) return false;
     MEM.asked = today();
-    const ask = function (V) {
-      O.offer({ id: "house:cabinet:" + today() + (why || ""), topic: "schedule", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90,
-        line: CC.adr("The cabinet is coming in downstairs, sir. They start when you sit down."), yes: { label: "On my way", reply: CC.adr("I'll tell them, sir."), run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
-    };
-    if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
+    CC.summon({ id: "house:cabinet:" + today() + (why || ""), line: "The cabinet is coming in downstairs, sir. They start when you sit down.",
+      yes: { label: "On my way", reply: "I'll tell them, sir.", run: function () { begin(true); } }, no: { label: "Start without me", reply: "I'll let the Vice President know.", run: function () { begin(false); } } });
     return true;
   }
   // yes: you are coming down; else the Vice President has the chair
@@ -144,7 +136,7 @@
     if (P.post && Pz() && Pz().officers && Pz().officers()[P.post]) { M.lent[P.post] = 1; if (!Pz().lendOfficer(P.post)) { delete M.lent[P.post]; return null; } }
     if (P.post) M.lent[P.post] = 1;
     A.wire = null; A.died = function () { if (P.role) { try { const h = P.post && Pz().cabinetRecord(P.post); if (h) h.dead = true; if (P.post && Pz().emit) Pz().emit("cabinet-death", { role: P.post, name: rec.name }); } catch (e) {} PG.submit({ type: "fire", role: P.role }); } };
-    const o = outside(), a = (i % 3) * 0.9 - 0.9, lob = R.lobby; A.from = [{ x: lob.x, y: R.y, z: lob.z + a }, { x: lob.x + 1.0, y: R.y, z: lob.z + a }]; if (o) A.from.push({ x: o.x + a, y: 0.1, z: o.z + 0.6 * i });
+    const o = CC.outside("wing", 5.2), a = (i % 3) * 0.9 - 0.9, lob = R.lobby; A.from = [{ x: lob.x, y: R.y, z: lob.z + a }, { x: lob.x + 1.0, y: R.y, z: lob.z + a }]; if (o) A.from.push({ x: o.x + a, y: 0.1, z: o.z + 0.6 * i });
     return A;
   }
   // he puts his folder down before him and opens it
@@ -153,7 +145,7 @@
     unfold(A); return true;
   }
   function unfold(A) {
-    const R = room(), s = A.chair, F = { x: Math.sin(s.face), z: Math.cos(s.face) }, at = { x: s.x + F.x * 0.60, y: R.top, z: s.z + F.z * 0.60 };
+    const R = room(), s = A.chair, at = CC.off(s, 0.60, 0, R.top);
     const open = function () { if (!M || A.file) return; A.file = CC.put("open", at, s.face + Math.PI); M.props.push(A.file); };
     if (CC.holding(A.p)) CC.layDown(A.p, at, s.face + Math.PI, { edge: 0.05, touch: open }); else open();
   }
@@ -170,7 +162,7 @@
     M.all = all;
     for (const A of all) {
       CC.run(function* () {
-        let n = 0; while (!CC.live(A) && n++ < 40) { if (CC.come(A, A.from)) break; yield 0.7; }
+        yield* CC.comeS(A, A.from);
         if (!CC.live(A) || !M) return;
         CC.carry(A.p, A.look); yield all.indexOf(A) * 0.9 * (0.6 + A.hot);
         if (A.P.key === "treasury" || A.P.key === "trade") {                     // (a word by the end of the table first)
@@ -230,8 +222,8 @@
     const can = B && CC.fit(B) && B.st === "sit", rude = can && (B.hot > 0.42 || B.rec.loyalty < 45);
     if (rude) {
       // he does not wait for the end of it
-      CC.say(A, I.cut + "..."); yield CC.talkT(I.cut) * 0.72; CC.pulse(B, "presSlap", 0.45); yield 0.35; CC.sfx("thud", B.p.pos, 0.28); CC.pose(B, "presTable"); mood(B, "angry"); CC.say(B, I.no); listen(all, B); yield CC.talkT(I.no) + 0.3;
-      CC.say(A, B.rec.loyalty < 40 ? "Let me finish." : "I was not done."); mood(A, "angry"); yield 2.0;
+      CC.say(A, I.cut + "..."); yield CC.talkT(I.cut) * 0.72; CC.pulse(B, "presSlap", 0.45); yield 0.35; CC.sfx("thud", B.p.pos, 0.28); CC.pose(B, "presTable"); CC.mood(B, "angry"); CC.say(B, I.no); listen(all, B); yield CC.talkT(I.no) + 0.3;
+      CC.say(A, B.rec.loyalty < 40 ? "Let me finish." : "I was not done."); CC.mood(A, "angry"); yield 2.0;
     } else {
       yield* CC.sayS(A, I.want, 0.4); if (can) { listen(all, B); CC.pose(B, "presTable"); yield* CC.sayS(B, "With respect. " + I.no, 0.3); }
     }
@@ -252,10 +244,10 @@
     if (ans !== "a" && ans !== "b") { I.done = "later"; yield* CC.sayS(asker, "Then it keeps, sir."); return; }
     I.done = ans; const O = ans === "a" ? I.a : I.b, r = PG.submit(Object.assign({}, O.act)) || { ok: false };
     const won = ans === "a" ? A : B || A, lost = ans === "a" ? B : A;
-    if (!r.ok) { yield* CC.sayS(won, r.why === "refused" ? "I won't put my name to it, sir." : O.bad || "It can't be done today, sir."); if (r.why === "refused") mood(won, "angry"); return; }
-    write(won); mood(won, "smile"); CC.say(won, won.rec.loyalty < 40 ? "About time." : "Yes, Mr. President."); nudge(won, 2);
+    if (!r.ok) { yield* CC.sayS(won, r.why === "refused" ? "I won't put my name to it, sir." : O.bad || "It can't be done today, sir."); if (r.why === "refused") CC.mood(won, "angry"); return; }
+    write(won); CC.mood(won, "smile"); CC.say(won, won.rec.loyalty < 40 ? "About time." : "Yes, Mr. President."); nudge(won, 2);
     if (lost && CC.fit(lost) && lost !== won) {
-      yield 1.2; nudge(lost, -3); M.lost = lost; CC.pose(lost, "foldarms"); lost.sulk = true; mood(lost, "stern");
+      yield 1.2; nudge(lost, -3); M.lost = lost; CC.pose(lost, "foldarms"); lost.sulk = true; CC.mood(lost, "stern");
       if (lost.hot > 0.5) { yield 0.6; CC.say(lost, lost.rec.loyalty < 35 ? "Remember who told you no." : "For the record, I was against it."); yield 2.4; }
     }
     yield 1.2;
@@ -268,7 +260,6 @@
     }
   }
   function write(A) { if (A && A.st === "sit" && CC.fit(A)) CC.pose(A, "presWrite"); }
-  function mood(A, m) { try { if (CBZ.faceMood && A.p.char) CBZ.faceMood(A.p.char, m, 1, 5200); } catch (e) {} }
   function nudge(A, d) { if (A && A.P && A.P.post && PS() && PS().nudge) { try { PS().nudge(A.P.post, d); } catch (e) {} } }
 
   // ---- they take their folders and go; two of them stop in the lobby

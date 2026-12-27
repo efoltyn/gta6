@@ -513,6 +513,9 @@
      Officers within R; an inmate only for a door with no lock, and closer. */
   function openerNear(s, x, z, R) {
     if (!s) return null;
+    // shut on purpose a moment ago (systems/interactions.js doorAct): the
+    // reader does not fire for a man who only happens to be standing there
+    if (s._shutBy && CBZ.game && CBZ.game.elapsed < s._shutBy && s._shutBy - CBZ.game.elapsed <= 4) return null;
     R = R || 2.4;
     const G = CBZ.guards || [];
     for (let i = 0; i < G.length; i++) {

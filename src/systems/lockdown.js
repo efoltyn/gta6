@@ -198,7 +198,8 @@
   // a count never interrupts a fight
   function busy(n) {
     const s = n.aiState;
-    return !!((n.huntPlayer || 0) > 0 || n.foe || n._demand || n.intimidMode ||
+    // (a man with something in his hands finishes it: systems/prisonduty.js)
+    return !!((n.huntPlayer || 0) > 0 || n.foe || n._demand || n.intimidMode || n._duty ||
       s === "fight" || s === "snitch" || s === "flee" || s === "demandPlayer" ||
       s === "interceptThreat" || s === "diversion" ||
       // a man running for the outer gate is not walked back to count

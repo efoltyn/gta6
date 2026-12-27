@@ -121,24 +121,6 @@ function setLockBar() {
   const f = bar.querySelector('[data-k="fp"]');
   if (f) f.classList.toggle("lit", cam.mode === "fp");
 }
-/* AUTO -> FOLLOW RED -> FOLLOW BLUE -> STUDY -> (the water postures) -> FREE.
-   Both armies have a front and which one you ride is the question a
-   spectator has; which ANIMAL you are looking at is the question this map
-   was built to answer, so STUDY is in the ring for every venue. UNDER and
-   WAVE are only in it where there is a waterline to be on the wrong side
-   of — offering "look up through the sea" on the kill box is a control that
-   does nothing, which is worse than no control. */
-function cycleCam() {
-  const wet = !!(MAP && MAP.water && !SWIM_OLD);
-  const ring = ["auto", "followRed", "followBlue", "lock", "study"]
-    .concat(wet ? ["under", "surface"] : []).concat(["free"]);
-  const now = cam.mode === "follow" ? "follow" + (cam.followTeam === "red" ? "Red" : "Blue") : cam.mode === "fp" ? "lock" : cam.mode;
-  let i = ring.indexOf(now);
-  const next = ring[(i + 1) % ring.length];
-  if (next === "followRed") setCamMode("follow", "red");
-  else if (next === "followBlue") setCamMode("follow", "blue");
-  else setCamMode(next);
-}
 /* ============================================================ THE HANDS
    Spectating, the pointers are the FREE camera and the finger that takes a
    unit over:

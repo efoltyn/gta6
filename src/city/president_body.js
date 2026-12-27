@@ -22,9 +22,12 @@
                order, and whatever stops it (an alarm, a death, you are out of
                office) runs its own cleanup.
 
-   PUBLIC  CBZ.presCast = { run, wait, hire, come, walk, sit, stand, go, turn,
-     carry, drop, layDown, take, give, knock, shake, touch, pose, say, near,
-     here, quiet, unseen, room, seats, thing, audit }
+   PUBLIC  CBZ.presCast = {
+     scenes: run, walkS, sitS, standS, sayS, askS, comeS, byHand, filmS, summon
+     people: hire, come, adopt, release, vanish, go, walk, turn, sit, stand, pose, pulse, mood, say
+     hands:  carry, drop, take, give, layDown, setDown, wipe, knock, shake, touch, point, you
+     places: room, seats, clear, off, beside, outside, near, unseen, here, quiet, busy, taken
+     kit:    the world, the hour and the house's other halves, for the scene files }
    LOAD: after city/president_office.js, city/president_game.js.
    ============================================================ */
 (function () {
@@ -33,7 +36,6 @@
   if (!CBZ || !THREE || !CBZ.onUpdate || !CBZ.presGame || !CBZ.presGame.on || CBZ.presCast) return;
   const g = CBZ.game || (CBZ.game = {});
   const PO = function () { return CBZ.presidentOffice || null; };
-  const now = function () { return CBZ.now || 0; };
   const smooth = function (k) { k = k < 0 ? 0 : k > 1 ? 1 : k; return k * k * (3 - 2 * k); };
   const damp = function (a, b, r, dt) { return a + (b - a) * (1 - Math.exp(-r * dt)); };
   const hyp = function (a, b) { return Math.hypot(a.x - b.x, a.z - b.z); };
@@ -377,6 +379,8 @@
   /* A HANDSHAKE: they stand a metre apart, the hands meet between them, three times up
      and down, and let go. Yours too, if one of them is you. */
   const CLASP = 1.02;
+  // you, as a body the hands can be asked of
+  function you() { const c = CBZ.playerChar; return c && c.group ? { pos: CBZ.player.pos, char: c, group: c.group } : null; }
   function shake(p, q, o) {
     o = o || {}; let n = 0; const end = function () { if (++n === 2 && o.end) o.end(); }; if (!p || !q || !p.pos || !q.pos) { if (o.end) o.end(); return; }
     const hand = function (a, b) {
@@ -384,7 +388,7 @@
       return touch(a, { arm: "r", into: 0.42, hold: 0.95, out: 0.45, f: dir, n: function (out) { dir(out); return out.set(-out.z, 0.05, out.x); },
         at: function (out, R) { const u = R.t - R.into, y = ((a.pos.y || 0) + (b.pos.y || 0)) / 2 + CLASP + (u > 0 && u < 0.85 ? Math.sin(u * 22) * 0.022 * (1 - u) : 0); out.set((a.pos.x + b.pos.x) / 2, y, (a.pos.z + b.pos.z) / 2); }, end: end });
     };
-    const A = p === CBZ.player ? { pos: p.pos, char: CBZ.playerChar, group: CBZ.playerChar && CBZ.playerChar.group } : p, B = q === CBZ.player ? { pos: q.pos, char: CBZ.playerChar, group: CBZ.playerChar && CBZ.playerChar.group } : q;
+    const A = p === CBZ.player ? you() || p : p, B = q === CBZ.player ? you() || q : q;
     hand(A, B); hand(B, A); sfx("cloth", p.pos, 0.3);
   }
 
@@ -545,10 +549,38 @@
     }
   }
   // inside a scene: `yield* walkS(A, to)` and he is there
-  function* walkS(A, to, o) { let d = 0; walk(A, to, function (ok) { d = ok ? 1 : -1; }, o); yield [function () { return d || !live(A); }, 75]; return d > 0; }
+  function* walkS(A, to, o) { let d = 0; walk(A, to, function (ok) { d = ok ? 1 : -1; }, o); yield [function () { return d || !live(A); }, (o && o.max) || 75]; return d > 0; }
+  // he comes into the house at the first of these spots nobody is looking at; false: somebody was, all that time
+  function* comeS(A, spots, secs) { const till = Math.ceil((secs || 30) / 0.7); for (let n = 0; n < till && !come(A, spots); n++) yield 0.7; return live(A); }
   function* sitS(A, seat, o) { let d = 0; sit(A, seat, function (ok) { d = ok ? 1 : -1; }, o); yield [function () { return d || !live(A); }, 75]; if (d > 0 && !(o && o.instant)) yield 1.0; return d > 0; }
   function* standS(A) { if (A.st !== "sit") return; stand(A); yield [function () { return upYet(A); }, 5]; }
   function* sayS(A, line, extra) { say(A, line); yield talkT(line) + (extra || 0); }
+
+  /* the same with his hands: `yield* byHand(function (end) { take(A.p, ..., { end: end }); })`, and he has it */
+  function* byHand(start, max) { let d = false; start(function () { d = true; }); yield [function () { return d; }, max || 4]; return d; }
+
+  /* A CAMERA AT WORK. see() is asked every time he looks: null when he is done, else { at: who it is about, hot }:
+     0 nothing (the camera is down), 1 something (up more often than not, a picture or two), 2 the moment itself. */
+  function* filmS(A, see) {
+    while (fit(A)) {
+      const v = see(); if (!v) return; if (v.at) turn(A, v.at);
+      if (!v.at || v.hot < 1 || (v.hot < 2 && Math.random() < 0.3)) { carry(A.p, "camera"); yield 1.0 + Math.random() * 1.9; continue; }
+      carry(A.p, "cameraUp"); yield v.hot > 1 ? 0.25 : 0.9;
+      for (let n = v.hot > 1 ? 7 : 1 + Math.floor(Math.random() * 3); n > 0 && live(A); n--) { sfx("click", A.p.pos, 0.38); yield 0.11 + Math.random() * 0.11; }
+      yield 0.3 + Math.random() * (v.hot > 1 ? 0.5 : 1.8);
+    }
+  }
+
+  /* SOMEBODY COMES TO TELL YOU: the Staff Secretary if you are in your office, else the house's own aide.
+     o: { id, topic, line, yes, no, ifIgnored }; still(): is it still so by the time he gets there? */
+  function summon(o, still) {
+    const O = PO(), w = CBZ.presWing; if (!O) return; const said = function (q) { return q && q.reply ? Object.assign({}, q, { reply: adr(q.reply) }) : q; };
+    const tell = function (V) {
+      const ok = (!still || still()) && O.offer({ id: o.id, topic: o.topic || "schedule", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: adr(o.line), yes: said(o.yes), no: said(o.no), ifIgnored: o.ifIgnored });
+      if (!ok && V && w) w.takeBack(V.p);
+    };
+    if (w && here()) w.fetch(tell); else tell(null);
+  }
 
   /* A COUNTRY, AS PEOPLE SAY IT: the map's short names are cut to fit a map. */
   const LONG = [[/^N\. /, "North "], [/^S\. /, "South "], [/^W\. /, "West "], [/^Eq\. /, "Equatorial "], [/ Rep\.$/, " Republic"], [/ Is\.$/, " Islands"], [/^New Hamp\.$/, "New Hampshire"], [/^CAR$/, "Central African Republic"], [/^PNG$/, "Papua New Guinea"]];
@@ -566,6 +598,14 @@
     if (!RM) { const L = CBZ.presidentInteriorRooms ? CBZ.presidentInteriorRooms() : []; if (!L.length) return null; RM = L; }
     return RM.find(function (r) { return r.key === key && (y == null || Math.abs(r.floorY - y) < 1); }) || null;
   }
+  // the first of these places a man fits on, on this floor (i: which one it was)
+  function clear(L, y, r) { const O = PO(); if (O) for (let i = 0; i < L.length; i++) { const q = L[i]; if (q && O.standableAt(q.x, q.z, y, r || 0.28)) return { x: q.x, y: y, z: q.z, i: i }; } return null; }
+  // from a chair, the way it faces: so far ahead of it, so far to its left
+  function off(s, ahead, left, y) { const x = Math.sin(s.face), z = Math.cos(s.face), l = left || 0; return { x: s.x + x * ahead + z * l, y: y == null ? s.y : y, z: s.z + z * ahead - x * l }; }
+  // at arm's length from somebody: on the side of `from`, or beside him
+  function beside(q, from, y) { const dx = q.x - from.x, dz = q.z - from.z, l = Math.hypot(dx, dz) / 0.95 || 1, x = dx / l, z = dz / l; return clear([{ x: q.x - x, z: q.z - z }, { x: q.x - z, z: q.z + x }, { x: q.x + z, z: q.z - x }], y); }
+  // outside a door of the house, `d` metres clear of it (presidency.js's own doors: "wing", "mansion")
+  function outside(door, d) { const Pz = CBZ.presidency, s = Pz && Pz.site ? Pz.site() : null, q = s && s.security && s.security.doors ? s.security.doors[door] : null; return q ? { x: q.x - q.nx * d, y: 0.1, z: q.z - q.nz * d } : null; }
   // the free, reachable chairs in a box of one storey
   function seats(x0, x1, z0, z1, y) { const L = CBZ.propSeats || [], out = []; for (const s of L) if (s && s.x > x0 && s.x < x1 && s.z > z0 && s.z < z1 && Math.abs(s.y - y) < 0.8 && !s.tipped) out.push(s); return out; }
   const me = function () { return CBZ.player && CBZ.player.pos; };
@@ -584,16 +624,30 @@
   const here = function () { const O = PO(); try { const a = O && O.audit ? O.audit() : null; return !!(a && a.inOffice); } catch (e) { return false; } };
 
   // the house is in the middle of something with you in it
-  const taken = function () { const a = CBZ.presCabinet, b = CBZ.presPresser, c = CBZ.presSitroom, d = CBZ.presSign; return !!((a && a.state()) || (b && b.on()) || (c && c.on() && c.inside()) || (d && d.on())); };
+  const taken = function () { const a = CBZ.presCabinet, b = CBZ.presPresser, c = CBZ.presSitroom, d = CBZ.presSign, e = CBZ.presVisit; return !!((a && a.state()) || (b && b.on()) || (c && c.on() && c.inside()) || (d && d.on()) || (e && e.on())); };
+
+  const mood = function (A, m, secs) { const ch = chOf(A.p); if (ch && CBZ.faceMood) CBZ.faceMood(ch, m, 1, (secs || 6) * 1000); };
+
+  /* WHAT EVERY SCENE FILE ASKS FOR: the world as the game holds it, your country in it, the hour, the house's other halves */
+  const PG = CBZ.presGame, rnd = Math.random, world = function () { return PG.state(); }, mine = function () { const S = world(); return S ? S.c[PG.me()] : null; };
+  const kit = {
+    PG: PG, PO: PO, Pz: function () { return CBZ.presidency || null; }, PS: function () { return CBZ.presidentStaff || null; }, WW: function () { return CBZ.presWing || null; }, P: function () { return CBZ.player; },
+    W: world, me: mine, cname: function (i) { return named(world().c[i]); },
+    hour: function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today: function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; },
+    rnd: rnd, pick: function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, cap: function (s) { return s.charAt(0).toUpperCase() + s.slice(1); }, smooth: smooth,
+    LIGHT: !!CBZ.touchMode,                           // a phone carries fewer of them
+    // a line for the papers, from the capital
+    print: function (t) { const c = mine(); if (t && c) PG.news(adr(t), { cat: String(c.capital || c.name).toUpperCase() }); },
+  };
 
   CBZ.onUpdate(41.7, function (dt) { dt = Math.min(dt || 0, 0.1); if (!playing()) return; tickTasks(dt); tickCast(dt); tickHold(); });
   CBZ.onUpdate(91.35, function (dt) { if (REACH.length) tickReach(Math.min(dt || 0, 0.1)); });
 
   CBZ.presCast = {
-    run: run, walkS: walkS, sitS: sitS, standS: standS, sayS: sayS, hire: hire, mint: mint, come: come, adopt: adopt, release: release, vanish: vanish, go: go, walk: walk, turn: turn, sit: sit, stand: stand, upYet: upYet,
+    run: run, walkS: walkS, sitS: sitS, standS: standS, sayS: sayS, hire: hire, come: come, adopt: adopt, release: release, vanish: vanish, go: go, walk: walk, turn: turn, sit: sit, stand: stand, upYet: upYet,
     pose: setPose, pulse: pulse, say: say, talkT: talkT, live: live, fit: fit, carry: carry, drop: drop, holding: holding, layDown: layDown, take: take, give: give, knock: knock, shake: shake, touch: touch, point: point, setDown: setDown, wipe: wipe, chOf: chOf, named: named, vary: vary, adr: adr, ask: ask, askS: askS, hush: hush, taken: taken,
-    thing: thing, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
-    list: LIST, log: LOG, tasks: function () { return TASKS.map(function (t) { return t.name + ":" + t.t.toFixed(0); }); }, handErr: function () { return REACH.map(function (r) { return r.err; }); }, KINDS: Object.keys(HELD), POSES: Object.keys(SPEC),
+    kit: kit, byHand: byHand, comeS: comeS, filmS: filmS, summon: summon, you: you, clear: clear, off: off, beside: beside, outside: outside, mood: mood, free: free, put: put, room: room, seats: seats, near: near, unseen: unseen, seated: seated, quiet: quiet, busy: busy, here: here, sfx: sfx, hyp: hyp, playing: playing, fwd: fwd,
+    list: LIST, log: LOG, tasks: function () { return TASKS.map(function (t) { return t.name + ":" + t.t.toFixed(0); }); }, handErr: function () { return REACH.map(function (r) { return r.err; }); },
     audit: function () { return { cast: LIST.map(function (A) { return [A.key, A.st, A.p ? [+A.p.pos.x.toFixed(1), +(A.p.pos.y || 0).toFixed(1), +A.p.pos.z.toFixed(1)] : null, holding(A.p)]; }), tasks: TASKS.map(function (t) { return t.name; }), props: made, reach: REACH.length }; },
   };
 })();

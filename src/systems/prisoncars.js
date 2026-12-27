@@ -478,7 +478,17 @@
       setTarget(n, n._carErrand.x, n._carErrand.z);
       return true;
     }
-    // otherwise: his car's spot on the yard, about half the time
+    // otherwise: his car's spot on the yard. A place in the ring round the man
+    // who runs it, or the one facing out (systems/prisonturf.js)...
+    if (rnd() < 0.62) {
+      const q = CBZ.prisonTurf && CBZ.prisonTurf.post(n, car);
+      if (q) {
+        n._carErrand = { kind: "yard", block: blk, until: t + q.secs, x: q.x, z: q.z, yaw: q.yaw, post: q.post };
+        setTarget(n, q.x, q.z);
+        return true;
+      }
+    }
+    // ...or just somewhere on it
     if (rnd() < 0.5) {
       const Y = CARS[car].yard;
       const a = rnd() * Math.PI * 2, r = 1 + rnd() * (Y.r - 1);

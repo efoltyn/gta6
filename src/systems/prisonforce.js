@@ -22,7 +22,9 @@
 
      CBZ.prisonForce.use(officer, inmate)   for the authority's force rung
      CBZ.prisonForce.onYou(officer, d, swinging)   for capture.js's chase
-     CBZ.prisonForce.spray(officer, target) · baton(officer, target)
+     CBZ.prisonForce.spray(officer, target, {secs, hit(who)}) · baton(officer, target)
+                                           the officer may be CBZ.player: your can
+                                           is this can, and goes where you look
      CBZ.prisonForce.think(n, dt)           a blinded inmate's feet
    ============================================================ */
 (function () {
@@ -98,6 +100,7 @@
     if (a._ocE < HIT_S) return;
     const fresh = !(a._ocT > 0); a._ocT = Math.min(13, Math.max(a._ocT || 0, 7) + (fresh ? 1.5 : dt * 6));
     if (!fresh) return;
+    const SP = by && by._spraying; if (SP && SP.hit) { try { SP.hit(a); } catch (e) {} }           // (whose doing it is, while he is still doing what he was doing)
     a._ocWalk = Math.random() * 6.28;
     if (CBZ.officerBody) CBZ.officerBody.start(a, "burning", { secs: 8.5 + Math.random() * 2, keep: (q) => q._ocT > 0.6 });
     if (CBZ.guards && CBZ.guards.indexOf(a) >= 0) {
@@ -152,10 +155,10 @@
      the way a hand follows: a beat behind. Whoever ducks out of it is missed. */
   function spray(gd, tgt, o) {
     const OB = CBZ.officerBody, secs = (o && o.secs) || 0.95;
-    if (!OB || !gd || !gd.char || OB.on(gd, "oc") || !posOf(tgt)) return false;
+    if (!OB || !gd || !chOf(gd) || OB.on(gd, "oc") || !posOf(tgt)) return false;
     if (!pts) build();
-    const S = { tgt: tgt, live: 0, aim: new V3(), noz: new V3(), emit: 0, till: now() + 3.2 };
-    eyes(tgt, S.aim);
+    const S = { tgt: tgt, live: 0, aim: new V3(), noz: new V3(), emit: 0, till: now() + 3.2, hit: (o && o.hit) || null };
+    eyes(tgt, S.aim); if (you(gd)) yourAim(S.aim);
     const s = OB.start(gd, "oc", {
       secs: secs,
       at: function (out) {
@@ -163,7 +166,7 @@
         return !!posOf(tgt) && (you(tgt) || !tgt.dead);
       },
       onSpray: function (g, noz, aim, dt) {
-        const w = gd.group.position, first = !S.live; S.live += dt; S.noz.copy(noz);
+        const w = posOf(gd), first = !S.live; S.live += dt; S.noz.copy(noz);
         if (first) { OB.hiss(gd, secs); if (CBZ.guardHear) CBZ.guardHear(w.x, w.z, 7, { ambient: true }); }
         _d.copy(aim).sub(S.noz); const dl = _d.length() || 1; _d.multiplyScalar(1 / dl); _d.y += dl * 0.012; _d.normalize();      // (held a hair high: it drops)
         S.emit += dt * 130; pts.visible = true;
@@ -181,16 +184,34 @@
     gd._spraying = S; gd._ocNext = now() + 9;
     return true;
   }
+  // where YOU hold it: on his face while you are looking his way, and where you look when you are not
+  function yourAim(out) {
+    const cam = CBZ.camera, p = CBZ.player.pos; if (!cam) return;
+    cam.getWorldDirection(_c); const dx = out.x - p.x, dz = out.z - p.z, l = Math.hypot(dx, dz) || 1, f = Math.hypot(_c.x, _c.z) || 1;
+    if ((dx * _c.x + dz * _c.z) / (l * f) > 0.86 && l < RANGE + 1) return;
+    out.set(p.x + _c.x / f * 3, (p.y || 0) + (inFirst() ? 1.62 + _c.y / f * 3 : 1.5), p.z + _c.z / f * 3);
+  }
   // he stands and holds it on him; nobody walks and sprays
   function sprayTick(dt) {
-    const G = CBZ.guards || [];
+    const G = CBZ.guards || [], N1 = CBZ.npcs || [];
     for (let i = 0; i < G.length; i++) {
       const g = G[i]; if (!g) continue;
       if (g._ocT > 0) { g._ocT -= dt; if (g._ocT <= 0) g._ocE = 0; }
-      const S = g._spraying; if (!S) continue;
-      if (now() > S.till || g.dead || g.ko > 0 || !CBZ.officerBody.on(g, "oc")) { g._spraying = null; continue; }
-      if (posOf(S.tgt)) { eyes(S.tgt, _a); S.aim.lerp(_a, 1 - Math.exp(-6 * dt)); if (CBZ.guardFaceTo) CBZ.guardFaceTo(g, S.aim.x, S.aim.z, 0.002, dt); }
+      hold(g, dt);
     }
+    // (in cuffs his feet are not his own, think() is not asked: it wears off all the same)
+    for (let i = 0; i < N1.length; i++) { const n = N1[i]; if (n && n.cuffed && n._ocT > 0) { n._ocT -= dt; if (n._ocT <= 0) n._ocT = n._ocE = 0; } }
+    if (CBZ.player && CBZ.player._spraying) hold(CBZ.player, dt);
+  }
+  function hold(g, dt) {
+    const S = g._spraying; if (!S) return;
+    if (now() > S.till || g.dead || g.ko > 0 || !CBZ.officerBody.on(g, "oc")) { g._spraying = null; return; }
+    if (!posOf(S.tgt)) return;
+    eyes(S.tgt, _a); if (you(g)) yourAim(_a);
+    S.aim.lerp(_a, 1 - Math.exp(-6 * dt));
+    if (!you(g)) { if (CBZ.guardFaceTo) CBZ.guardFaceTo(g, S.aim.x, S.aim.z, 0.002, dt); return; }
+    const ch = CBZ.playerChar; if (inFirst() || !ch) return;
+    const p = CBZ.player.pos; let d = Math.atan2(S.aim.x - p.x, S.aim.z - p.z) - ch.group.rotation.y; d = Math.atan2(Math.sin(d), Math.cos(d)); ch.group.rotation.y += d * (1 - Math.exp(-12 * dt));
   }
 
   // ---------------------------------------------------------------- THE STICK
@@ -344,7 +365,7 @@
 
   function reset() {
     eyeK = 0; eyeHit = false; youSprayed = 0; if (eyeShown && CBZ.canvasFilter) { eyeShown = 0; CBZ.canvasFilter("pepper", ""); }
-    LIFE.fill(0); AGE.fill(1); if (pts) pts.visible = false;
+    LIFE.fill(0); AGE.fill(1); if (pts) pts.visible = false; if (CBZ.player) CBZ.player._spraying = null;
     for (const L of [CBZ.guards || [], CBZ.npcs || []]) for (const a of L) if (a) { a._ocT = 0; a._ocE = 0; a._spraying = null; a._ocNext = 0; a._ocAsked = 0; a._stickN = 0; a._stickOn = 0; if (a._stick != null) stickIn(a); }
   }
   const newRun = CBZ.jailBoost ? CBZ.jailBoost.newRunWatcher(0.5) : null;
