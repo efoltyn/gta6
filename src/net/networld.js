@@ -759,7 +759,7 @@
   function awayCar(C) { if (C._proxy && CBZ.carInstances) CBZ.carInstances.release(C); C._body = null; CBZ.cityShedCar(C); }
   // one body a picture at the most, and one put away
   function bringCars(want, wantD, spare, spareD, due2) {
-    const FF = CBZ.farForms, most = CBZ.deviceClass === "phone" ? 24 : 120, form = !!want && !!(FF && FF.can && FF.can(want));
+    const FF = CBZ.farForms, most = CBZ.deviceClass === "phone" ? 28 : 120, form = !!want && !!(FF && FF.can && FF.can(want));
     if (spare && (spareD > due2 * 1.5 || (want && carsBuilt >= most && spareD > wantD))) { awayCar(spare); carsBuilt--; }
     if (want && (carsBuilt < most || !form || wantD < 28 * 28) && (!form || wantD < 28 * 28 || !CBZ.cityCarLookReady || CBZ.cityCarLookReady(want.model))) bodyCar(want);
   }
