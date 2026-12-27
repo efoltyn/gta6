@@ -2480,7 +2480,7 @@
   function railOf(seat, i) { return seat.x > 0.05 ? -1 : seat.x < -0.05 ? 1 : (i & 1) ? 1 : -1; }
   /* HIS ROD: in both his hands while he fishes, let fall on the deck beside him when he has something else to do,
      and taken up from there again. */
-  const _sway = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }, LYING = new THREE.Quaternion(0, Math.cos(0.8), Math.sin(0.8), 0), _at = new THREE.Vector3();      // (flat, on its reel)
+  const _sway = { x: 0, y: 0, z: 0, pitch: 0, yaw: 0, roll: 0 }, LYING = new THREE.Quaternion(Math.sin(0.8), 0, 0, Math.cos(0.8)), _at = new THREE.Vector3();      // (flat, on its reel)
   function rodInHand(rec, b, seat, side, on, dt) {
     const C = CBZ.carry, ch = b.char; let r = b._rod;
     if (on) {

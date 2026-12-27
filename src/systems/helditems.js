@@ -39,7 +39,7 @@
   if (!CBZ || !THREE || !CBZ.heldItemModel) return;
   const M = CBZ.heldItemModel;
 
-  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | null
+  let held = null;          // "c4" | "mine" | "detonator" | "grenade" | "smoke" | "bandage" | "phone" | "rod" | null
   let down = false, downT = 0;
   let pressedT = 0;         // the push-and-return after a brick goes on
   let squeezeT = -1, squeezeFired = false;
@@ -66,7 +66,7 @@
   function wrapping() { try { return !!(CBZ.vitals && CBZ.player && CBZ.vitals.bandaging(CBZ.player) >= 0); } catch (e) { return false; } }
   function state() {
     const live = blastLive();
-    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
+    return { c4: live ? c4Count() : 0, mines: live ? CBZ.cityMineCount?.() || 0 : 0, planted: live ? planted() : 0, grenades: grenades(), rod: !!(CBZ.fishRodOut && CBZ.fishRodOut()), smokes: smokes(), bandages: rolls(), wrapping: wrapping(), held: held };
   }
   function gunDrawn() { try { return !!(CBZ.fpsArmed && CBZ.fpsArmed()); } catch (e) { return false; } }
   function holsterGun() {
@@ -116,6 +116,7 @@
       if (isDown && squeezeT < 0) { squeezeT = 0; squeezeFired = false; }
       return true;
     }
+    if (held === "rod") { if (isDown && CBZ.fishUse) CBZ.fishUse(); return true; }      // strike, or reel in
     if (held === "bandage") {
       // hold = wrap the worst open wound (vitals keeps the clock and finishes
       // it); let go before it is done = stop. Nothing open: nothing happens.
@@ -228,6 +229,7 @@
     else if (kind === "mine") m = CBZ.buildProximityMine?.(THREE) || CBZ.cityMineMesh?.();
     else if (kind === "detonator" && CBZ.buildC4Detonator) m = CBZ.buildC4Detonator(THREE);
     else if (kind === "bandage") m = buildRoll();
+    else if (kind === "rod" && CBZ.fishRodProp) m = CBZ.fishRodProp();             // city/fishing.js's
     else if (kind === "phone" && CBZ.phoneBuildProp) m = CBZ.phoneBuildProp();   // city/phone.js's handset
     else if (kind === "grenade" && CBZ.grenadeMesh) m = CBZ.grenadeMesh(THREE);
     else if (kind.indexOf("smoke") === 0 && CBZ.smokeCanMesh) m = CBZ.smokeCanMesh(THREE, kind.slice(6));
@@ -273,10 +275,12 @@
     if (now && (now.kind !== want || now.ch !== ch)) putAway();
     if (!want) return;
     if (!now || !C.has(ch, now.obj)) {
-      const o = thing(want); if (!o || !handFree(ch)) return; const H = C(ch, o, { side: "r", keep: true, T: 0.3 }); if (!H) return; now = { kind: want, obj: o, ch, H };
+      const o = thing(want), rod = held === "rod"; if (!o || (!rod && !handFree(ch))) return; if (rod) CBZ.fishRodFrom(o);      // (out of its rest, into both hands)
+      const H = C(ch, o, { side: "r", keep: true, T: 0.3 }); if (!H) return; now = { kind: want, obj: o, ch, H };
     }
     const o = now.obj, H = now.H, gone = throwGone > 0 && flown, stuck = placeable() && !down && pressedT > 0 && !!lastPl;
     o.visible = !gone && !stuck; animProp(o, held); H.move = null; H.pose = gone ? "relaxed" : "";
+    if (held === "rod") { CBZ.fishRodTip(ch, o, CBZ.fishRodLift(), !seen()); return; }
     if (held === "detonator" && squeezeT >= 0 && squeezeT < 0.6) { if (squeezeT > 0.03 && squeezeT < 0.42) H.pose = C.grip(ch, HOLD.squeezed, "r").pose; }
     // pressed on to where it goes: the thing is laid there with the flat of the hand, and the other smooths the tape down
     const at = placeable() && !winding() ? pressAt() : null, e = !at ? 0 : down ? s01(0.10, M.PLACE_HOLD, downT) : s01(0, 0.3, pressedT);
@@ -594,6 +598,8 @@
     surface: surface,
     placeable: placeable,
     current: function () { return held; },
+    // the drawn copy, whichever view it is in (null while nothing is held)
+    prop: function () { return !now || !now.obj.visible ? null : seen() ? now.obj : CBZ.carry.fpPart(now.ch, now.obj); },
     select: select,
     clear: function () { setHeld(null); },
     use: use,

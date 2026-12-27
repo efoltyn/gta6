@@ -2174,24 +2174,7 @@
       }
     }
     dbox(cx, 0.46, dz - 0.40, 2.46, 0.52, 0.02, 0x5d646c);                            // modesty panel
-    // two monitors on stands, facing the chair
-    for (const s of [-1, 1]) {
-      const mx = cx + s * 0.34, mz = dz - 0.18;
-      dress(new THREE.CylinderGeometry(0.10, 0.11, 0.015, 16), 0x24282d, mx, TOP + 0.008, mz);
-      dbox(mx, TOP + 0.16, mz - 0.03, 0.04, 0.30, 0.03, 0x24282d);
-      dbox(mx, TOP + 0.32, mz, 0.56, 0.34, 0.035, 0x1d2025, -s * 0.18);               // bezel, angled in
-    }
-    // the screens: dim, the way a desk screen reads across a room
-    const scr = addBox(cx, TOP + 0.32, dz - 0.18 + 0.02, 0.5, 0.29, 0.004, 0x1c2a36, { emissive: 0x2a4f6c, ei: 0.55, cast: false });
-    const sg = [];
-    for (const s of [-1, 1]) {
-      const g = new THREE.BoxGeometry(0.5, 0.29, 0.004);
-      g.rotateY(-s * 0.18); g.translate(s * 0.34, 0, 0);
-      sg.push(g);
-    }
-    scr.geometry.dispose();
-    scr.geometry = packCellGeo(THREE.BufferGeometryUtils.mergeBufferGeometries(sg, false), false);
-    for (let si = 0; si < sg.length; si++) sg[si].dispose();
+    if (CBZ.prisonKit) for (const s of [-1, 1]) CBZ.prisonKit.monitor(s < 0 ? "sheet" : "cctv", cx + s * 0.34, TOP + 0.32, dz - 0.16, 0.58, 0.36, -s * 0.18, { foot: TOP });
     dbox(cx, TOP + 0.012, dz + 0.10, 0.44, 0.02, 0.14, 0x2a2e33);                     // keyboard
     dbox(cx + 0.32, TOP + 0.012, dz + 0.12, 0.06, 0.02, 0.1, 0x2a2e33);               // mouse
     dbox(cx - 1.05, TOP + 0.01, dz + 0.05, 0.42, 0.02, 0.30, 0x2f3d52, 0.12);         // the shift log, open

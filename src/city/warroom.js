@@ -453,11 +453,16 @@
     }
     {
       const hx = cx + w / 2 - 12, hz = cz + d / 2 + SH + 3.5;          // behind the shoulder, clear of the bombers' wings
-      put(HUT, hx, top + 1.5, hz, 8, 3, 5);
-      put(ASPH, hx, top + 3.1, hz, 8.6, 0.2, 5.6);                          // its roof
-      put(JOINT, hx - 2, top + 1.05, hz - 2.52, 1, 2.1, 0.06);              // the door
-      put(JOINT, hx + 1.5, top + 1.7, hz - 2.52, 2.6, 1, 0.06);             // the window
-      if (CBZ.colliders) CBZ.colliders.push({ minX: hx - 4, maxX: hx + 4, minZ: hz - 2.5, maxZ: hz + 2.5, y0: 0, y1: top + 3.2 });
+      // the crews' shelter: three walls under a roof, open to the stands, a bench along the back
+      const wall = function (x, z, ww, dd) { put(HUT, x, top + 1.5, z, ww, 3, dd); if (CBZ.colliders) CBZ.colliders.push({ minX: x - ww / 2, maxX: x + ww / 2, minZ: z - dd / 2, maxZ: z + dd / 2, y0: 0, y1: top + 3 }); };
+      wall(hx, hz + 2.4, 8, 0.2); wall(hx - 3.9, hz - 0.1, 0.2, 4.8); wall(hx + 3.9, hz - 0.1, 0.2, 4.8);
+      put(CONC, hx, (y0 + top) / 2, hz - 0.4, 8.6, top - y0, 6.4);         // its floor runs on from the shoulder
+      if (top > 0.3) (CBZ.platforms = CBZ.platforms || []).push({ minX: hx - 4.3, maxX: hx + 4.3, minZ: hz - 7.5, maxZ: hz + 2.8, top: top, _warroom: true });
+      put(ASPH, hx, top + 3.1, hz, 8.6, 0.2, 5.6);
+      put(MAST, hx, top + 2.85, hz - 2.4, 7.6, 0.3, 0.16);                  // the beam over the open side
+      put(JOINT, hx, top + 0.46, hz + 1.95, 6.6, 0.07, 0.5);
+      for (const e of [-3, -1, 1, 3]) put(MAST, hx + e, top + 0.21, hz + 1.95, 0.08, 0.42, 0.42);
+      if (CBZ.colliders) { CBZ.colliders.push({ minX: hx - 3.3, maxX: hx + 3.3, minZ: hz + 1.7, maxZ: hz + 2.2, y0: top, y1: top + 0.5 }); CBZ.colliders.push({ minX: hx - 4.3, maxX: hx + 4.3, minZ: hz - 2.8, maxZ: hz + 2.8, y0: top + 3, y1: top + 3.2 }); }
     }
     for (const col in geo) {
       const L = geo[col];

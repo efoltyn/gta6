@@ -79,6 +79,12 @@
     };
   })();
 
+  // THE SURNAMES ON A UNIFORM, one roster for whoever wears one (city/roles.js cityBadgeName deals the city's off it too)
+  CBZ.badgeNames = ["Diaz", "Kowalski", "Brennan", "Okafor", "Reyes", "Haskell", "Morrow", "Pruitt", "Nguyen", "Castellano", "Doyle", "Whitaker", "Boone", "Ferris", "Lindqvist", "Tate",
+    "Mendez", "Harlan", "Sutter", "Greer", "Dunleavy", "Abernathy", "Rourke", "Vasquez", "Bell", "Kincaid", "Oduya", "Marsh", "Tillman", "Soto", "Ruiz", "Castillo", "Haines", "Novak", "Pryor",
+    "Delgado", "Walsh", "Kimura", "Ferreira", "Lund", "Abara", "Mercer", "Szabo", "Holloway", "Salcedo", "Brandt", "McCabe", "Ortega", "Whitlock", "Dunne", "Farrow", "Bishop", "Costa", "Keller",
+    "Moreno", "Sandoval", "Griggs", "Teague", "Yates", "Vance", "Lomax", "Quintero", "Hobbs", "Barlow", "Hale"];
+
   // This file's CONFIG defaults are published at parse: other files read
   // them before (or without) the prison ever being built.
   if (CBZ.CONFIG.JAIL_GUARD_BARKS == null) CBZ.CONFIG.JAIL_GUARD_BARKS = true;
@@ -92,9 +98,6 @@
   // guards call out their state changes ("STOP RIGHT THERE!") near the player.
 
   let guardNo = 0;
-  const CO_NAMES = ["Diaz", "Kowalski", "Brennan", "Okafor", "Reyes", "Haskell", "Morrow", "Pruitt", "Nguyen", "Castellano",
-    "Doyle", "Whitaker", "Boone", "Ferris", "Lindqvist", "Tate", "Mendez", "Harlan", "Sutter", "Greer", "Dunleavy", "Abernathy",
-    "Rourke", "Vasquez", "Bell", "Kincaid", "Oduya", "Marsh", "Tillman", "Soto"];
   /* THE TORCH IN HIS FIST (systems/playerflashlight.js torchHold: one grip and one arm for anybody with
      a light): held up beside the jaw with the lens ahead and down, or where the arm swings when he is
      running a man down. */
@@ -133,7 +136,7 @@
     // (that was a gold cube on the wrong side of the chest): they ride the
     // corrections record as entities/dutykit.js's one merged kit.
     // a CO has a surname on his shirt; inmates use it ("Officer #3" was a spreadsheet row)
-    const surname = CO_NAMES[guardNo % CO_NAMES.length], name = warden ? "the Warden" : "Officer " + surname + (guardNo++ >= CO_NAMES.length ? " " + Math.ceil(guardNo / CO_NAMES.length) : "");
+    const surname = CBZ.badgeNames[guardNo % CBZ.badgeNames.length], name = warden ? "Warden Pike" : "Officer " + surname; if (!warden) guardNo++;
     // and he is of the people whose name it is (entities/heritage.js somebody): the shift was one man, thirty times over
     const who = CBZ.somebody ? CBZ.somebody("keeper|" + name, warden ? { fem: false, heritage: "white", age: [58, 58], duty: true } : { name: surname, fem: 16, age: [23, 58], duty: true }) : { skin: 0xba8b6f, hair: 0x2a2018 };
     const ch = makeCharacter(Object.assign(warden ? {
@@ -248,7 +251,6 @@
     g.viewDist *= 0.6;
     g.data.pool = "goods";
     g.data.offer = CBZ.econ.pickOffer("goods");
-    g.data.name += " (bent)";
   });
 
   function nameOf(g) {

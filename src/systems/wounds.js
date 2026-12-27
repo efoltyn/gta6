@@ -763,6 +763,8 @@
     K.free.push(r.s); boneDrop(r.b); nSet--;
     if (--K.n === 0) { K.free.length = 0; K.hi = 0; K.geo.setDrawRange(0, 0); K.mesh.visible = false; }
   }
+  // whoever bends or moves the cloth a mark lies on writes it again (entities/spine.js, character.js marks)
+  CBZ.woundRedraw = function (m) { const r = m && m._wset; if (r) setWrite(r.K, r.s, m, r.b); };
   // -> how many marks are drawn by the sets, how many draw themselves, and the sets' own draw calls
   CBZ.woundSetAudit = function () {
     let own = 0; for (const r of wounds) if (!r.m._wset) own++;

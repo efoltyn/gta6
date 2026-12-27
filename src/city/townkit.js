@@ -612,6 +612,9 @@
       // walls: the front in three pieces round its door, the back, two sides (one round a window)
       B("board", -W / 2 + 0.45, H0 / 2, -D / 2, 0.9, H0, T); B("board", W / 2 - 0.55, H0 / 2, -D / 2, 1.1, H0, T); B("board", -0.1, H0 - 0.12, -D / 2, 1.0, 0.24, T);
       B("board", 0, H1 / 2, D / 2, W, H1, T);
+      // (the walls close up to the slope of the roof)
+      for (const c of [-1, 1]) B("board", c * W / 2, 1.955, 0, T + 0.012, 0.44, D, Math.atan2(H0 - H1, D));
+      B("board", 0, H1 + 0.03, D / 2, W, 0.08, T + 0.01); B("board", 0, H0 + 0.02, -D / 2, W, 0.08, T + 0.01);
       B("board", -W / 2, H1 / 2, 0, T, H1, D);
       const sill = .82, lintel = 1.66, mid = (sill + lintel) / 2;
       B("board", W / 2, sill / 2, 0, T, sill, D);
@@ -620,17 +623,26 @@
       B("glass", W / 2, mid, 0, .02, lintel - sill, 1);
       for (const y of [sill - .025, lintel + .025]) B("trim", W / 2 + .03, y, 0, .08, .05, 1.12);
       for (const c of [-1, 1]) for (const e of [-1, 1]) B("trim", c * W / 2, H1 / 2, e * D / 2, 0.1, H1, 0.1);
-      // the door: boards, two ledges and a brace, a hasp
-      B("door", -0.1, 1.0, -D / 2 - 0.02, 0.96, 1.98, 0.05);
-      for (const ly of [0.35, 1.65]) B("trim", -0.1, ly, -D / 2 - 0.055, 0.9, 0.1, 0.02);
-      B("iron", 0.3, 1.05, -D / 2 - 0.06, 0.14, 0.05, 0.02);
+      // the door stands open, square to the wall: boards, two ledges, a hasp
+      const S = function (u0, u1, v0, v1, y0, y1) { const a = q ? -fs * v0 : u0, b = q ? -fs * v1 : u1, c = q ? u0 : -fs * v0, d = q ? u1 : -fs * v1; F.solid(sx + Math.min(a, b), sx + Math.max(a, b), sz + Math.min(c, d), sz + Math.max(c, d), y0, y1); };
+      B("door", -0.63, 1.0, -D / 2 - 0.52, 0.05, 1.96, 0.96);
+      for (const ly of [0.35, 1.65]) B("trim", -0.594, ly, -D / 2 - 0.52, 0.022, 0.1, 0.9);
+      B("iron", -0.59, 1.05, -D / 2 - 0.93, 0.02, 0.05, 0.12);
+      S(-0.66, -0.58, -D / 2 - 1, -D / 2, 0, 1.98);
+      S(-W / 2, -0.6, -D / 2 - T / 2, -D / 2 + T / 2, 0, H1); S(0.4, W / 2, -D / 2 - T / 2, -D / 2 + T / 2, 0, H1); S(-0.6, 0.4, -D / 2 - T / 2, -D / 2 + T / 2, 2.01, H0);
+      // inside: a bench down one wall with a drawer and a vice, a shelf of tins at the back, a spade and a rake in the corner
+      B("board", -1.17, 0.86, 0.1, 0.54, 0.05, 1.9); for (const e of [-0.78, 0.98]) for (const u of [-1.38, -0.96]) B("board", u, 0.46, e, 0.06, 0.76, 0.06);
+      B("door", -0.915, 0.76, 0.3, 0.03, 0.13, 0.5); B("iron", -0.95, 0.96, -0.55, 0.16, 0.15, 0.12); S(-1.46, -0.9, -0.85, 1.05, 0, 0.9);
+      B("board", 0.45, 1.35, D / 2 - 0.19, 1.9, 0.03, 0.28);
+      for (let i = 0; i < 6; i++) { const h = 0.1 + 0.05 * ((i * 5) % 4); B(i % 3 ? "tin" : "iron", -0.3 + i * 0.28, 1.365 + h / 2, D / 2 - 0.19, 0.13, h, 0.13); }
+      for (const e of [0, 1]) { B("trim", 1.3 - e * 0.2, 0.85, D / 2 - 0.5, 0.032, 1.3, 0.032); B("iron", 1.3 - e * 0.2, e ? 0.2 : 0.24, D / 2 - 0.5, e ? 0.36 : 0.18, e ? 0.05 : 0.28, 0.03); }
       // a tin roof falling to the back, with its fascia
       B("tin", 0, (H0 + H1) / 2 + 0.1, 0, W + 0.5, 0.05, D + 0.6, Math.atan2(H0 - H1, D));
       B("trim", 0, H0 + 0.06, -D / 2 - 0.26, W + 0.5, 0.12, 0.04);
       const hw = (q ? D : W)/2, hd = (q ? W : D)/2;
       for (const side of [-1, 1]) {
-        F.glazedWall(sx-hw, sx+hw, sz+side*hd-T/2, sz+side*hd+T/2, 0, H1);
-        F.glazedWall(sx+side*hw-T/2, sx+side*hw+T/2, sz-hd, sz+hd, 0, H1);
+        if (q || side !== fs) F.glazedWall(sx-hw, sx+hw, sz+side*hd-T/2, sz+side*hd+T/2, 0, H1);
+        if (!q || side !== fs) F.glazedWall(sx+side*hw-T/2, sx+side*hw+T/2, sz-hd, sz+hd, 0, H1);
       }
       F.solid(sx-hw,sx+hw,sz-hd,sz+hd,H1,H0+.12);
     }
@@ -745,29 +757,16 @@
   //  grown to a field tree's size: three instanced draws for the town.
   //  o: { root, y, list: [{ x, z, s (scale) }], conifer }
   // ===================================================================
-  const _treeGeo = {};
   function trees(o) {
-    if (!o.list || !o.list.length || !CBZ.treeCrownGeo || !CBZ.treeTrunkGeo) return null;
-    const VK = CBZ.vegetationKit || null, cmat = CBZ.cmat || CBZ.mat;
-    const key = o.conifer ? "c" : "b";
-    let G = _treeGeo[key];
-    if (!G) {
-      let tg = CBZ.treeTrunkGeo({ rTop: 0.09, rBase: 0.15, h: 2.9, seg: 7, roots: 4, rise: 0.18, dip: 0.04, spread: 1.6, flare: 1.4, uvRepeat: 3, site: "street" });
-      if (tg && CBZ.streetPropKit && CBZ.streetPropKit.barkShade) tg = CBZ.streetPropKit.barkShade(tg);
-      const cg = CBZ.treeCrownGeo(o.conifer ? { tiers: 3, r: 1.05, h: 3.9, seg: 7, site: "street", leaf: !!VK, cards: 12 }
-                                            : { tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66, site: "street", leaf: !!VK, cards: 12 });
-      if (!tg || !cg) return null;
-      G = _treeGeo[key] = { tg: tg, cg0: cg, cg: VK && VK.leaves ? VK.leaves(cg).geometry : cg };
-    }
-    const trunkM = VK ? VK.material("wood", 0x8c6a48) : cmat(0x6e4a2c);
-    const leaf = function (c) { return VK.leaves ? VK.leaves(G.cg0 || G.cg, c).material : VK.material("foliage", c); };
-    const crownMs = VK ? [leaf(o.conifer ? 0x47744f : 0x5f9a4c), leaf(o.conifer ? 0x52805a : 0x76a856)] : [cmat(0x3f7d3a), cmat(0x4f9942)];
+    const VK = CBZ.vegetationKit;
+    if (!o.list || !o.list.length || !VK || !VK.planted) return null;
+    const PT = VK.planted(o.conifer ? "fir" : "street"), trunkM = VK.material("wood", PT.bark), crownMs = PT.hex.map(function (c) { return VK.leaves(PT.crown, c).material; });
     const n = o.list.length, pick = o.list.map(function (t) { return h01(t.x, t.z, 0x7e2) < 0.5 ? 0 : 1; });
     /* Each town draws its own copy. The crown is the vegetation kit's cached
        card cloud, the very object the street trees of every town and of
        downtown draw: a streamed town that is freed disposes the geometry of
        whatever it holds, and it held that one. */
-    const tg = G.tg.clone(), cg = G.cg.clone();
+    const tg = PT.wood.clone(), cg = VK.leaves(PT.crown).geometry.clone();
     const tIM = new THREE.InstancedMesh(tg, trunkM, n);
     const cIM = [0, 1].map(function (ci) { return new THREE.InstancedMesh(cg, crownMs[ci], Math.max(1, pick.filter(function (p) { return p === ci; }).length)); });
     const d = new THREE.Object3D(), used = [0, 0];
@@ -775,7 +774,7 @@
       const t = o.list[i], sc = (t.s || 1.9) * (0.9 + 0.25 * h01(t.x, t.z, 0x7e3)), y = o.y || 0;
       d.position.set(t.x, y, t.z); d.rotation.set(0, h01(t.x, t.z, 0x7e1) * 6.283, 0); d.scale.set(sc, sc, sc); d.updateMatrix();
       tIM.setMatrixAt(i, d.matrix);
-      d.position.y = y + 2.3 * sc; d.updateMatrix();
+      d.position.y = y + PT.seat * sc; d.updateMatrix();
       cIM[pick[i]].setMatrixAt(used[pick[i]]++, d.matrix);
       if (CBZ.colliders) CBZ.colliders.push({ minX: t.x - 0.2 * sc, maxX: t.x + 0.2 * sc, minZ: t.z - 0.2 * sc, maxZ: t.z + 0.2 * sc, y0: 0, y1: 2.6 * sc, noCam: true });
     }
@@ -791,10 +790,11 @@
   // the same trees from afar, before the town is built (world/far_stand.js); o as above
   function farTrees(root, o) {
     if (!CBZ.farStand || !o || !o.list || !o.list.length) return null;
+    const PT = CBZ.vegetationKit && CBZ.vegetationKit.planted && CBZ.vegetationKit.planted(o.conifer ? "fir" : "street"); if (!PT) return null;
     return CBZ.farStand.trees(o.key, root, o.list.map(function (t) {
       const sc = (t.s || 1.9) * (0.9 + 0.25 * h01(t.x, t.z, 0x7e3)), a = h01(t.x, t.z, 0x7e2) < 0.5;
-      return { x: t.x, y: o.y || 0, z: t.z, h: 2.3 * sc, top: (2.3 + (o.conifer ? 3.9 : 2.7)) * sc, r: (o.conifer ? 1.05 : 1.25) * sc, bole: 0.13 * sc, conifer: !!o.conifer,
-        hex: o.conifer ? (a ? 0x47744f : 0x52805a) : a ? 0x5f9a4c : 0x76a856, ry: h01(t.x, t.z, 0x7e1) * 6.283 };
+      return { x: t.x, y: o.y || 0, z: t.z, h: PT.seat * sc, top: (PT.seat + PT.h) * sc, r: PT.r * sc, bole: PT.bole * sc, conifer: PT.conifer,
+        hex: PT.hex[a ? 0 : 1], ry: h01(t.x, t.z, 0x7e1) * 6.283 };
     }));
   }
 

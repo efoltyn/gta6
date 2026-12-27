@@ -780,6 +780,8 @@
         }
         CBZ.carParks.register({ id: "speedway:" + (P.side < 0 ? "west" : "east"), stalls: st, door: { x: P.feeder.x, z: P.feeder.z0 } });
       });
+      // the line that runs out here waits in the first of the coach bays, doors to the plaza
+      if (CBZ.busKit) CBZ.busKit.stand("speedway:coach", [{ x: PARKS.coach.x0 + 8, z: PARKS.coach.z, h: Math.PI / 2, line: "speedway" }]);
       if (SP) CBZ.carParks.register({ id: "speedway:south", stalls: southSlots(SP), door: { x: CX, z: SP.feeder.z0 } });
     }
 

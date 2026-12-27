@@ -5,11 +5,12 @@
    Everything can be existing in the world."
 
    The deeds, the prices and the mortgages are city/zillow.js's ledger. The
-   FOR SALE sign in the yard is city/plots.js's. This file is everything a
+   board in the yard of a house that is up for sale is city/plots.js's. This file is everything a
    house IS once those two exist, and there is no menu in it:
 
-   THE DOOR. A house on the market is locked. The sign in its yard has a
-   lockbox: take the key (E at the sign) and the front door, and every room
+   THE DOOR. A house that is not yours is locked. The board in its yard has a
+   lockbox (the agent has the key to the ones without a board): take the key
+   (E at the sign) and the front door, and every room
    door behind it, opens for you while you look round. Buy it and the key
    is yours for good (a real key in your pockets, city/keys.js); your crew
    and your tenants walk in and out, nobody else does.
@@ -18,7 +19,9 @@
    Ask him and he tells you one, out loud: what it is, where it is, what it
    costs. Dearer / Cheaper turns the page; See it puts the key in your hand
    and the house on your map; Buy closes it there and then; Finance and Rent
-   are on his wheel. He is the one who sells the penthouse its hangar.
+   are on his wheel. Businesses are the other half of his book: a shop or an
+   office has no board outside, so he and the phone are where it is sold.
+   He is the one who sells the penthouse its hangar.
 
    BY THE WEEK. Whoever cannot buy takes it for the week, the first one paid on
    the step: everything below is his as well while he pays. The woman who shows
@@ -148,7 +151,8 @@
     if (!lot || hasKey(lot)) return false;
     g.cityViewing = { k: lotKey(lot), until: T + VIEW_SECS };
     sfx("pickup");
-    if (by) say(by, pick(["Here's the key. Have a look round, then come and tell me.", "Take the key. Sign's out front, you can't miss it."], lot.cx + lot.cz));
+    const z = Z(), up = !!(z && z.onMarket && z.onMarket(lot));
+    if (by) say(by, up ? "Take the key. Our board's out front, you can't miss it." : "Here's the key. Have a look round, then come and tell me.");
     if (CBZ.interactions && CBZ.interactions.refresh) { try { CBZ.interactions.refresh(); } catch (e) {} }
     return true;
   }
@@ -246,11 +250,14 @@
         own vendor, city/peds.js), with a book.
      ============================================================ */
   function isAgent(p) { return !!(p && !p.dead && p.vendor && p.vendor.building && p.vendor.building.realtor && !p.vendor.demolished && p.pos); }
-  // every home on the market, cheapest first
-  function market() {
+  // every home there is to buy, cheapest first; or every business (biz)
+  function market(biz) {
     const A = arena(), z = Z(); if (!A || !z || !z.canBuyLot) return [];
     const out = [];
-    for (const lot of houseLots(A)) {
+    if (biz) {
+      for (const rec of z.listings() || []) if (rec.category === "commercial" && rec.legal && !rec.lot.demolished && z.canBuyLot(rec.lot)) out.push({ lot: rec.lot, price: z.buyPriceForLot(rec.lot) });
+    }
+    else for (const lot of houseLots(A)) {
       if (!homeOf(lot) || lot.demolished || !z.canBuyLot(lot)) continue;
       const p = z.buyPriceForLot(lot);
       if (p != null) out.push({ lot: lot, price: p });
@@ -272,10 +279,11 @@
   }
   function describe(m, from) {
     const lot = m.lot, h = homeOf(lot), b = lot.building;
-    const bits = [];
-    const beds = (h && h.beds) || 1;
-    bits.push(beds > 1 ? beds + " bedrooms" : "one bedroom");
-    if (isHouse(lot)) { bits.push("its own front door"); if (standOf(lot)) bits.push("a drive"); }
+    const bits = [], z = Z(), F = z && z.facts ? z.facts(lot) : null;
+    if (!h) bits.push((b && b.storeys > 1 ? b.storeys + " storeys, " : "") + (F ? F.sqft.toLocaleString("en-US") + " square feet" : "a going concern"));
+    else { const beds = (F && F.beds) || h.beds || 1; bits.push(beds > 1 ? beds + " bedrooms" : "one bedroom"); }
+    if (!h) { /* what it is, its name says */ }
+    else if (isHouse(lot)) { bits.push("its own front door"); if (standOf(lot)) bits.push("a drive"); }
     else if (b && b.storeys) bits.push("top of a " + b.storeys + " storey block");
     const place = placeWords(lot), addr = addressOf(lot);
     const what = bits.join(", ") + ", " + whereWords(from, lot);
@@ -288,22 +296,22 @@
     s.until = T + 90;
     say(p, describe(s.list[s.i], p.pos), 5.5);
   }
-  function startPitch(p) {
-    const list = market();
+  function startPitch(p, biz) {
+    const list = market(biz);
     if (!list.length) { say(p, "Nothing on the books today. Come back."); return; }
     // open the book at the best house you could close on today
     const have = (g.cash || 0) + (g.cityBank || 0);
     let i = 0;
     for (let k = 0; k < list.length; k++) if (list[k].price <= have) i = k;
     p._own = null;
-    p._pitch = { list: list, i: i, until: T + 90 };
+    p._pitch = { list: list, i: i, until: T + 90, biz: !!biz };
     tell(p);
   }
   function turn(p, d) {
     const s = pitchOf(p); if (!s) return;
     // the book is re-read (a house may have sold, a price may have moved)
     const cur = s.list[s.i].lot;
-    s.list = market();
+    s.list = market(s.biz);
     let i = s.list.findIndex(function (m) { return m.lot === cur; });
     if (i < 0) i = Math.min(s.i, s.list.length - 1);
     s.i = Math.max(0, Math.min(s.list.length - 1, i + d));
@@ -640,7 +648,7 @@
   function carCap(lot) {
     const h = homeOf(lot); if (!standOf(lot)) return 0;
     const gs = lot.building.garage && lot.building.garage.stands;
-    return gs && gs.length ? Math.min(2, gs.length) : Math.max(1, Math.min(2, (h && h.garage) | 0));
+    return gs && gs.length ? Math.min(lot.building.garage.bays || 2, gs.length) : Math.max(1, Math.min(2, (h && h.garage) | 0));
   }
   function standN(lot, n) {
     // a lot that says where each of its cars stands (city/house_yard.js: side
@@ -1021,6 +1029,7 @@
     // ---- the agent: ONE WORD LEADS TO THE NEXT (city/interactions.js `next`). Three words at the most, always.
     //   Homes -> See it / Dearer / Cheaper (the house is named in what he says) -> Buy / Finance / Rent once the key is in your hand
     //   My homes (only when you own one) -> which one (names, nearest first) -> Sell / Pay off / Pay half;  Sell -> Accept / Reject
+    //   Businesses -> the same words (Show me puts it on the map: there is no key to a shop)
     //   Hangar when the penthouse is yours and the hangar is not
     const fin = function (l) { const z = Z(), fq = l && z && z.financeQuoteForLot ? z.financeQuoteForLot(l) : null; return fq && fq.approved !== false ? fq : null; };
     const rentOf = function (l) { const z = Z(); return l && z && z.rentEstimateForLot ? z.rentEstimateForLot(l) : null; };
@@ -1028,15 +1037,16 @@
     // what stands on the agent's tongue about the house he named (and, once you hold its key, how you take it)
     function pitchSet(p) {
       const s = pitchOf(p), l = s && pitchLot(p); if (!s || !l) return [];
-      if (hasKey(l)) {
-        const L = [w("home-buy", "Buy " + money(s.list[s.i].price), function (q) { if (buy(l, "cash", q)) q._pitch = null; })], f = fin(l), r = rentOf(l);
+      if (hasKey(l) || s.shown === l) {
+        const L = [w("home-buy", "Buy " + money(s.list[s.i].price), function (q) { if (buy(l, "cash", q)) q._pitch = null; })], f = fin(l), r = s.biz ? null : rentOf(l);
         if (f) L.push(w("home-finance", "Finance " + money(f.down) + " down", function (q) { if (buy(l, "finance", q)) q._pitch = null; }));
         if (r != null) L.push(w("home-rent", "Rent, " + money(r) + " a week", function (q) { if (buy(l, "rent", q)) q._pitch = null; }));
         return L;
       }
-      const L = [w("home-see", "See it", function (q) {
+      const L = [w("home-see", s.biz ? "Show me" : "See it", function (q) {
         const d = l.building && l.building.door;
-        if (!view(l, q)) return;
+        if (s.biz) { s.shown = l; say(q, "It's on your map. They're open in the daytime, walk in like anybody."); }
+        else if (!view(l, q)) return;
         if (d && CBZ.fullMap && CBZ.fullMap.setWaypoint) { try { CBZ.fullMap.setWaypoint(d.x, d.z, nameOf(l)); } catch (e) {} }
       }, pitchSet)];
       if (s.i < s.list.length - 1) L.push(w("home-dearer", "Dearer", function (q) { turn(q, 1); }, pitchSet));
@@ -1075,7 +1085,7 @@
       if (!isAgent(p)) return [];
       const L = ["home-ask"];
       if (ownedList().length > 0) L.push("own-ask");
-      if (g.cityOwnsPenthouse && !g.cityOwnsHangar) L.push("home-hangar");
+      L.push(g.cityOwnsPenthouse && !g.cityOwnsHangar ? "home-hangar" : "biz-ask");
       return L;
     };
     const A = function (id, prio, label, run, nx) {
@@ -1083,7 +1093,8 @@
       if (nx) o.next = nx;
       I.register("ped:vendor", o);
     };
-    A("home-ask", 74, "Homes", function (p) { if (!pitchOf(p)) startPitch(p); else tell(p); }, pitchSet);
+    A("home-ask", 74, "Homes", function (p) { const s = pitchOf(p); if (!s || s.biz) startPitch(p); else tell(p); }, pitchSet);
+    A("biz-ask", 71, "Businesses", function (p) { const s = pitchOf(p); if (!s || !s.biz) startPitch(p, true); else tell(p); }, pitchSet);
     A("own-ask", 72, "My homes", function (p) { const s = ownPitch(p); if (s && !s.chosen && s.list.length > 3) { s.page = (s.page | 0) + 1; s.until = T + 90; } else startOwn(p); }, function (p) { return ownActs(p); });
     A("home-hangar", 70, function () { return "Buy hangar " + money(hangarPrice()); }, buyHangar);
     // ---- the bank's own counter takes a mortgage payment too ----

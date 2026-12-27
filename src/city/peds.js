@@ -464,6 +464,10 @@
   // real SURNAMES pool; exported below as CBZ.cityMintName so births.js can
   // mint a gendered first name and then graft on a parent's surname (the
   // dynasty rule) instead of a fresh random one.
+  /* A JOB IS NOT A NAME. Whoever is put into the world under the word for what he does ("Gate Sentry", "Hiker", "Bouncer") has
+     that job and a name of his own like everybody else. It comes off the place he stands on: one more draw from the stream he
+     was made with would deal everybody after him another hand. */
+  const JOBNAME = /^(?:the )?(?:(?:gate|desk|door|city|border|tower|base|club|bank|park|farm|port|night|store|shop|private|police|front) )?(guard|sentry|security|soldier|trooper|clerk|bouncer|doorman|ranger|hiker|hunter|farmhand|rancher|farmer|mechanic|drifter|biker|loner|prospector|wanderer|reinforcement|agent|officer|deputy|marshal|bartender|cook|waiter|vendor|driver|pilot|worker|attendant|lifeguard|medic|nurse|janitor|fisherman|docker|miner|skier|tourist|local|resident)( \d+)?$/i;
   function name(r, gender, heritage, own) {
     if (CBZ.townName) return CBZ.townName(r(), r(), gender === "f" || (gender !== "m" && ((_s >>> 9) & 1) === 1), heritage, own);
     const pool = gender === "f" ? FIRST_F : gender === "m" ? FIRST_M : FIRST;
@@ -1293,7 +1297,8 @@
     // rig was actually built from, so it can never drift out of sync with it.
     const _pf = ch && ch.profile;
     const legSpeedMul = (_pf ? Math.max(0.28, (_pf.legUp + _pf.legLo) / 0.95) : 1) * (elder ? 0.80 : 1);
-    const nm = opts.name || (demo && demo.name) || name(r, gender, her, own);
+    const trade = !!opts.name && JOBNAME.test(opts.name);
+    const nm = (!trade && opts.name) || (demo && demo.name) || name(trade ? CBZ.seedStream("name:" + opts.name + ":" + Math.round(x) + ":" + Math.round(z)) : r, gender, her, own);
     // Identity is read through the aim dossier / interaction UI. Never attach
     // a name, job, bounty or level board to a living person's skeleton.
     const tag = null;
@@ -2794,17 +2799,6 @@
     }
   }
 
-  function vendorName(lot) {
-    const t = {
-      guns: "Gunsmith", jewelry: "Jeweler", pawn: "Pawnbroker", gas: "Clerk", clothing: "Stylist", drugs: "Dealer",
-      food: "Cook", bar: "Bartender", bank: "Teller", hardware: "Clerk", gym: "Trainer", security: "Recruiter",
-      hospital: "Medic", barber: "Barber", electronics: "Clerk", pharmacy: "Pharmacist", carlot: "Salesman", realtor: "Realtor", chop: "Mechanic",
-      casino: "Pit Boss", raceway: "Race Marshal", arena: "Promoter", paintball: "Referee", transit: "Dispatcher",
-      cityhall: "Clerk", airfield: "Handler", racepark: "Bookie",
-    };
-    return t[lot.kind] || "Owner";
-  }
-
   CBZ.clearCityPeds = function () {
     // the phone budget's sleepers are part of the roster being cleared
     if (CBZ.cityDormantReturn) CBZ.cityDormantReturn(true);
@@ -2883,7 +2877,7 @@
   function vendorPlaceSafe(x, z) { return !CBZ.npcMintSafe || CBZ.npcMintSafe(x, z, 0); }
   function postVendor(lot) {
     const b = lot.building, vs = b && b.vendorSpot; if (!vs) return null;
-    // the Ammu-Nation gunsmith (and the security firm) keep a gun behind the
+    // the Ammu-Nation gunsmith (and the security firm, and the law) keep a gun behind the
     // counter — of course. Robbing/downing them drops it for the taking. A
     // higher nerve makes them stand their ground rather than flee.
     const packsHeat = lot.kind === "guns" || lot.kind === "security";
@@ -2896,11 +2890,13 @@
     const ped = makePed(vs.x, vs.z, his, {
       rigSeed: ((Math.imul(Math.round(vs.x * 8), 73856093) ^ Math.imul(Math.round(vs.z * 8), 19349663)) + (lot._keeperNo | 0) * 7919) >>> 0,
       vendor: lot, kind: "vendor", wealth: 0.7, cash: 80 + ((vrng() * 200) | 0),
-      name: vendorName(lot), aggr: packsHeat ? 0.55 : 0.3,
-      archetype: "merchant", job: vendorName(lot).toLowerCase(),
+      aggr: packsHeat ? 0.55 : 0.3, outfit: b.keeperWear || undefined,
+      archetype: "merchant", job: CBZ.shopKeeper ? CBZ.shopKeeper(lot).toLowerCase() : "clerk",
       armed: packsHeat, weapon: packsHeat ? (lot.kind === "guns" ? "Carbine" : "Pistol") : null,
     });
     if (packsHeat) { ped.nerve = 0.85; ped.ammo = 40; }
+    // (a country's own uniform: src/frontier/law.js)
+    if (CBZ.frontier && CBZ.frontier.lawDress && CBZ.cityLawOffice && CBZ.cityLawOffice(lot)) CBZ.frontier.lawDress(ped, CBZ.frontier.townOfLot(lot));
     ped.group.rotation.y = vs.face;
     const root = (pedArena() && pedArena().root) || CBZ.scene;
     root.add(ped.group);
@@ -4386,7 +4382,7 @@
         // (somebody is at his side already: he leaves the wrapping to them)
         if (helped(p) && Math.hypot(p._aidBy.pos.x - p.pos.x, p._aidBy.pos.z - p.pos.z) < 5) return false;
         if (p.alarmed > 3 || p.restraint || p.surrender) return false;
-        if (p.kind === "cop") return !(p.curTarget || p.npcTarget || p.rage);   // an officer on a suspect finishes that first
+        if (p.kind === "cop") { const t = p.npcTarget || p.curTarget; return !(t && !t.dead || p.rage); }   // an officer on a suspect finishes that first
         const V = CBZ.vitals, st = V ? V.state(p) : "ok";
         if (st === "down") return true;              // on the floor: the alarm is the only question
         return !(p.rage || p.fleeing || p.state === "flee" || p.state === "fight" || p.state === "confront");
@@ -6313,7 +6309,7 @@
     if (sic && !sic.dead && !(sic.ko > 0) && !sic.surrender) return sic;
     let best = null, bd = 26 * 26;
     if ((g.wanted | 0) >= 1 && CBZ.cityCops) {                 // cops, while you're wanted
-      for (const c of CBZ.cityCops) { if (c.dead) continue; const dx = c.pos.x - ped.pos.x, dz = c.pos.z - ped.pos.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = c; } }
+      for (const c of CBZ.cityCops) { if (c.dead || c.ko > 0) continue; const dx = c.pos.x - ped.pos.x, dz = c.pos.z - ped.pos.z, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = c; } }
     }
     for (const p of CBZ.cityPeds) {                            // anyone attacking YOU
       if (p.dead || p === ped || p.recruited) continue;

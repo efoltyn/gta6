@@ -56,7 +56,7 @@
     plinth: lin(0x8f8b84), pylon: lin(0xa9a59c), car: lin(0xd4d4cf),
     paving: lin(0xb8b3a8), edge: lin(0xe2b81c), steel: lin(0x3b4045), steelLight: lin(0x737a80),
     roof: lin(0x55595d), fascia: lin(0x9aa2a8), lamp: lin(0xfff3d6), sign: lin(0x1c3b66), signFrame: lin(0xd6d9db),
-    wood: lin(0x8a6440), machine: lin(0x2d5b88), screen: lin(0x0e1418), lift: lin(0x6f767c), liftDoor: lin(0xa3aaaf),
+    wood: lin(0x8a6440), lift: lin(0x6f767c), liftDoor: lin(0xa3aaaf),
     glass: lin(0xa8c2cc), tread: lin(0x8c8880), rail: lin(0x2c3034),
     stone: lin(0xcbbfa6), stoneDark: lin(0xa89c84), flag: lin(0xb0201a), post: lin(0x26292c), globe: lin(0xfff0cc),
   };
@@ -258,6 +258,20 @@
   }
 
   /* ONE STATION over the street, in its own frame (a along the track) */
+  // a ticket machine, 0.86 m wide, back to -z: the lit header, the touch screen
+  // over its card reader and keypad, note and coin slots, the tray it all lands in
+  function ticketMachine(k) {
+    const few = !!CBZ.isMobileDevice, B = 0x1f5f9a, S = 0xb9c0c6, D = 0x15181c, sg = few ? 8 : 14, F = 0.5;
+    k.box(0, 0.05, 0.25, 0.8, 0.1, 0.44, D); k.pill(0, 0.93, 0.25, 0.86, 1.68, 0.5, S, "metal", 0, 3, 0.03, 0, 0, few ? 0 : 0.012);
+    k.box(0, 1.64, F + 0.004, 0.8, 0.16, 0.012, B, "gloss"); k.box(0, 1.64, F + 0.012, 0.3, 0.026, 0.003, 0xf4f8fb, "glow"); k.box(0, 1.6, F + 0.012, 0.2, 0.014, 0.003, 0xf4f8fb, "glow");
+    k.pill(-0.12, 1.3, F + 0.006, 0.52, 0.38, 0.03, D, "gloss", 0, 2, 0.014); k.box(-0.12, 1.3, F + 0.0225, 0.47, 0.295, 0.003, "ticket", "screen");
+    k.pill(0.28, 1.36, F + 0.006, 0.18, 0.24, 0.024, B, "gloss", 0, 2, 0.012); k.box(0.28, 1.42, F + 0.02, 0.1, 0.012, 0.008, D); k.box(0.28, 1.4, F + 0.021, 0.12, 0.006, 0.006, 0x39e07a, "glow"); k.pill(0.28, 1.31, F + 0.02, 0.09, 0.055, 0.012, D, "gloss", 0, 2, 0.006); k.torus(0.28, 1.31, F + 0.027, 0.014, 0.0025, 0xe8eef2, "solid", 0, 0, 0, null, 12);
+    k.pill(0.28, 1.05, F + 0.008, 0.16, 0.17, 0.03, S, "metal", -0.2, 2, 0.01); for (let r = 0; r < 4; r++) for (let c = 0; c < 3; c++) k.box(0.24 + c * 0.04, 1.108 - r * 0.036, F + 0.03 - r * 0.0073 + 0.0085, 0.028, 0.024, 0.008, r === 3 && c !== 1 ? (c ? 0x2f9a4a : 0xc23a2e) : 0x33383d, "gloss", -0.2);
+    k.pill(-0.24, 0.98, F + 0.006, 0.22, 0.09, 0.03, 0x2f7d46, "gloss", 0, 2, 0.012); k.box(-0.24, 0.985, F + 0.0225, 0.16, 0.012, 0.004, D); k.cyl(0.04, 0.98, F + 0.01, 0.04, 0.045, 0.02, S, "metal", Math.PI / 2, 0, 0, sg); k.box(0.04, 0.98, F + 0.0215, 0.005, 0.036, 0.003, D);
+    k.box(-0.08, 0.66, F - 0.03, 0.5, 0.2, 0.08, 0x0d0f12); for (const e of [-1, 1]) k.box(-0.08 + e * 0.262, 0.66, F + 0.014, 0.024, 0.25, 0.03, S, "metal"); k.box(-0.08, 0.545, F + 0.02, 0.548, 0.03, 0.05, S, "metal", 0.2); k.box(-0.08, 0.7, F + 0.012, 0.49, 0.13, 0.004, 0x2a3138, "gloss", 0.12);
+    k.box(0, 0.44, F + 0.0025, 0.78, 0.006, 0.004, D); k.cyl(0.34, 0.6, F + 0.006, 0.016, 0.016, 0.014, D, "metal", Math.PI / 2, 0, 0, 10); k.box(0, 0.27, F + 0.0025, 0.5, 0.05, 0.004, B, "gloss");
+  }
+  let kit = null;                         // open while a line is being built: its stations' machines, one mesh a finish
   function station(W, G, f, st, mv, cols, plats, ground, bridge) {
     const D = mv.deckY, FL = D + STN.rise, RT = FL + STN.roof, hl = STN.L / 2, e0 = STN.e0, e1 = STN.e1;
     const gC = ground(st.x, st.z);
@@ -338,8 +352,10 @@
       lbox(W, f, -1.55, 1.55, nb - 0.09, nb + 0.09, RT - 1.0, RT - 0.42, C.signFrame);
       lbox(W, f, -1.45, 1.45, nb - 0.11, nb + 0.11, RT - 0.95, RT - 0.47, C.sign);
       for (const l of [-1.2, 1.2]) lbox(W, f, l - 0.02, l + 0.02, nb - 0.02, nb + 0.02, RT - 0.42, RT, C.steel, null, true);
-      lbox(W, f, hl - 3.6, hl - 2.8, sd * (e1 - 0.95), sd * (e1 - 0.42), FL, FL + 1.75, C.machine);
-      lbox(W, f, hl - 3.5, hl - 2.9, sd * (e1 - 0.97), sd * (e1 - 0.94), FL + 1.0, FL + 1.5, C.screen, null, true);
+      if (kit) {
+        const p = f.at(hl - 3.2, sd * (e1 - 0.42));
+        kit.frame(p[0], FL, p[1], Math.atan2(-sd * f.c, sd * f.s)); ticketMachine(kit);
+      }
       // lamps under the canopy
       for (let a = -hl + 3; a <= hl - 3 + 0.01; a += 4.7) lbox(W, f, a - 0.6, a + 0.6, sd * (e0 + 2.4) - 0.12, sd * (e0 + 2.4) + 0.12, RT - 0.1, RT - 0.02, C.lamp, null, false);
     }
@@ -638,7 +654,9 @@
         return y == null ? 0.16 : y;
       };
       const W = new Writer(), G = new Writer(), cols = [], plats = [];
+      kit = S.mover && CBZ.storeFixtureKit && CBZ.screens ? CBZ.storeFixtureKit.create() : null;
       if (S.mover) buildMover(W, G, M.plan, S.mover, cols, plats, ground);
+      if (kit) { kit.build(M.group); kit = null; }
       for (const m of S.monuments || []) {
         if (m.kind === "tribune") buildTribune(W, m, cols, plats, ground);
         else if (m.kind === "masts") buildMasts(W, m, cols, ground);

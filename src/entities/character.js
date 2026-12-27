@@ -446,6 +446,7 @@
     const key = "C|" + kind + "|" + variant + "|" + lod + "|" + aq + (cut ? "|" + cut.join(",") : "") + (side ? "|" + side : "") + (skin ? "|skin" : "");
     let g = LIMB_GEO[key];
     if (g) return g;
+    if (ASK) wantFirst(function () { limbCanon(kind, variant, lod, aq, cut, side, skin); });
     const sh = limbShape(kind, variant);
     const t0 = cut ? cut[0] : 0, t1 = cut ? cut[1] : sh.rows[sh.rows.length - 1][0], sc = cut ? cut[2] : 1;      // (shorts end above the joint)
     const ts = [t0].concat(limbTs(sh, lod).filter((t) => t > t0 + 0.015 && t < t1 - 0.015), [t1]);
@@ -6136,8 +6137,8 @@
     return fleshKeep(key, { g, i: new Uint16Array(I), f: new Float32Array(F), oy });
   }
   function foreMove(L, g, H) {
-    const F = L.f, I = L.i, P = g.attributes.position.array, N = g.attributes.normal.array;
-    for (let j = 0, o = 0; j < I.length; j++, o += 6) { const k = I[j] * 3, e = elbowTurn(-F[o + 1], -1, F[o + 1], F[o + 2], F[o + 4], F[o + 5], H.bend); P[k + 1] = e[0] + L.oy; P[k + 2] = e[1]; N[k + 1] = e[2]; N[k + 2] = e[3]; }
+    const F = L.f, I = L.i, P = g.attributes.position.array, N = g.attributes.normal.array, c = Math.cos(H.turn), s = Math.sin(H.turn);
+    for (let j = 0, o = 0; j < I.length; j++, o += 6) { const k = I[j] * 3, x = F[o], z = F[o + 2], nx = F[o + 3], nz = F[o + 5], X = c * x + s * z, M = c * nx + s * nz, e = elbowTurn(-F[o + 1], -1, F[o + 1], c * z - s * x, F[o + 4], c * nz - s * nx, H.bend); P[k] = c * X - s * e[1]; P[k + 1] = e[0] + L.oy; P[k + 2] = s * X + c * e[1]; N[k] = c * M - s * e[3]; N[k + 1] = e[2]; N[k + 2] = s * M + c * e[3]; }
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true;
   }
   /* moves them. Every point turns about one line through the pivot by its share of the
@@ -6211,12 +6212,12 @@
     H.a = Math.max(sm01((ang - 0.40) / 0.40), sm01((Math.hypot(tx, ty, tz) - 0.02) / 0.05)); H.elbow = sm01((bend - 0.45) / 1.5); H.bend = bend; H.fore = LIMB_TUCK - S.P.armUp; H.up = sm01((th - 0.35) / 1.15); H.G = G;
     const out = -side * e[4], B = H.B, C = H.BA; H.over = sm01((th - 1.75) / 0.65) * (1 - sm01((out - 0.28) / 0.42)); H.tilt = Math.max(0, out) / Math.max(0.3, -e[5]);
     B[0] = side; B[5] = 1; C[0] = side * e[0]; C[1] = side * e[4]; C[2] = side * e[8]; C[3] = side * tx; C[4] = e[1]; C[5] = e[5]; C[6] = e[9]; C[7] = ty;      // (out and up, on the trunk and in the arm's own frame)
-    const L = H.L; let k = Math.abs(tx - L[9]) + Math.abs(ty - L[10]) + Math.abs(tz - L[11]) + 0.5 * Math.abs(bend - L[12]); for (let i = 0; i < 9; i++) k += Math.abs(D[i] - L[i]);
-    H.moved = k; if (k > 0.012) { for (let i = 0; i < 9; i++) L[i] = D[i]; L[9] = tx; L[10] = ty; L[11] = tz; L[12] = bend; }
+    const L = H.L, turn = H.turn = G.userData.lower && G.userData.low ? G.userData.lower.rotation.y + G.userData.low.rotation.y : 0; let k = Math.abs(tx - L[9]) + Math.abs(ty - L[10]) + Math.abs(tz - L[11]) + 0.5 * (Math.abs(bend - L[12]) + Math.abs(turn - L[13])); for (let i = 0; i < 9; i++) k += Math.abs(D[i] - L[i]);
+    H.moved = k; if (k > 0.012) { for (let i = 0; i < 9; i++) L[i] = D[i]; L[9] = tx; L[10] = ty; L[11] = tz; L[12] = bend; L[13] = turn; }
     return H;
   }
   const fleshBody = (ch) => ({ ch, d2: 0, at: -1, parts: [], L: fleshArm(), R: fleshArm(), s: 0, s0: 0, v: 0, y: null, vy: 0, rest: 0 });
-  const fleshArm = () => ({ X: [1, 0, 0], Y: [1, 0, 0], m: [0, 0, 0], mA: [0, 0, 0], g: [0, 0, 0], gA: [0, 0, 0], T: [0, 0, 0], U: [0, 0, 0], L: new Float32Array(13).fill(9), r: 1, all: 0, dn: 0, v: [0, 0], B: [1, 0, 0, 0, 0, 1, 0, 0], BA: [1, 0, 0, 0, 0, 1, 0, 0], over: 0, tilt: 0, bend: 0, fore: 0, c: 1, s: 0, c2: 1, s2: 0, a: 0, elbow: 0, up: 0, moved: 1, G: null });
+  const fleshArm = () => ({ X: [1, 0, 0], Y: [1, 0, 0], m: [0, 0, 0], mA: [0, 0, 0], g: [0, 0, 0], gA: [0, 0, 0], T: [0, 0, 0], U: [0, 0, 0], L: new Float32Array(14).fill(9), turn: 0, r: 1, all: 0, dn: 0, v: [0, 0], B: [1, 0, 0, 0, 0, 1, 0, 0], BA: [1, 0, 0, 0, 0, 1, 0, 0], over: 0, tilt: 0, bend: 0, fore: 0, c: 1, s: 0, c2: 1, s2: 0, a: 0, elbow: 0, up: 0, moved: 1, G: null });
   function fleshSeen(mesh, camera) {
     const p = mesh._cbzPelvRig, ch = p && p.ch; if (!ch || !ch.torsoShape || ch.torsoShape.kid || CBZ.CONFIG.CHAR_FLESH === false || (CBZ.camera && camera !== CBZ.camera) || !camera) return;
     const a = mesh.matrixWorld.elements, c = camera.matrixWorld.elements, dx = a[12] - c[12], dy = a[13] - c[13], dz = a[14] - c[14], d2 = dx * dx + dy * dy + dz * dz; if (d2 > FLESH.near * FLESH.near) return;
@@ -6224,15 +6225,22 @@
     f.d2 = d2; if (f.at !== FLESH.stamp) { f.at = FLESH.stamp; FLESH.seen.push(f); }
   }
   // what he has on that moves, as pairs: a mesh, and the arm it is on or null
+  const KITPART = { lod: 1 };
+  // what lies on the shirt goes with it: not what follows the legs in its own copy (wornkit.js follow), nor what is wider than the shirt and hangs over the arm
+  function onShirt(ch) {
+    const k = ch._wornKit, g = k && k.geometry, S = ch.torsoShape; if (!g || !g.attributes.position) return null; const u = g.userData || (g.userData = {}); if (u.low) return null;
+    if (u.reach == null) { const P = g.attributes.position, y0 = S.shoulderY - 1.5 * S.R - k.position.y; let x = 0; for (let i = 0; i < P.count; i++) if (P.getY(i) > y0) x = Math.max(x, Math.abs(P.getX(i))); u.reach = (x - S.AX) / S.R; }
+    return u.reach < 0.25 ? k : null;      // (the shirt itself: 0.17)
+  }
   function fleshParts(ch, l, r) {
-    const M = _fMesh; M.length = 0; const put = (m, H) => { if (!m || m.visible === false || !m.geometry) return; const g = m.geometry, tp = H ? null : m.userData.torsoPart, sp = H ? H.G.userData.main.userData.limb : tp;
+    const M = _fMesh; M.length = 0; const put = (m, H) => { if (!m || m.visible === false || !m.geometry) return; const g = m.geometry, tp = H ? null : m === ch._dutyKit || m === ch._wornKit ? (g.userData.torso || (g.userData.torso = { origin: 0, part: "kit", sk: 0.5 }), KITPART) : m.userData.torsoPart, sp = H ? H.G.userData.main.userData.limb : tp;
       if ((g.morphAttributes.position && !g.morphTargetsRelative) || g._cutOwn || !sp || sp.lod >= 2 || (tp && !(g.userData && g.userData.torso))) return; M.push(m, H); };
-    for (const H of [l, r]) { const m = H.G.userData.main; if (m) { put(m, H); put(m.userData.bare, H); put(H.G.userData.lower, H); } }
+    for (const H of [l, r]) { const m = H.G.userData.main; if (m) { put(m, H); put(m.userData.bare, H); put(H.G.userData.lower, H); for (const c of m.children) if (c.name === "cuff") put(c, H); } }
     if (ch._sleeveHeads) for (const m of ch._sleeveHeads) put(m, m.parent === l.G ? l : r);
-    put(ch.skinSlots.torso && ch.skinSlots.torso[0], null); put(ch._jacketMesh, null); return M;
+    put(ch.skinSlots.torso && ch.skinSlots.torso[0], null); put(ch._jacketMesh, null); put(ch._dutyKit, null); put(onShirt(ch), null); return M;
   }
   const fleshUnder = (ch, m) => m !== ch._jacketMesh && !!ch._jacketMesh && ch._jacketMesh.visible !== false;
-  const armList = (ch, m, H, l) => { const S = ch.torsoShape; return armFlesh(m.geometry, m.position.y, S, S.P.armUp - LIMB_TUCK, H === l ? 1 : -1, ARM_HANG[S.fem ? "F" : "M"]); };
+  const armList = (ch, m, H, l) => { const S = ch.torsoShape; return armFlesh(m.geometry, m.name === "cuff" ? m.parent.position.y + m.position.y : m.position.y, S, S.P.armUp - LIMB_TUCK, H === l ? 1 : -1, ARM_HANG[S.fem ? "F" : "M"]); };
   // his lists, two milliseconds a frame -> true when they lie ready
   function fleshReady(f) {
     const ch = f.ch, S = ch.torsoShape, M = fleshParts(ch, f.L, f.R), t = performance.now(), n = FLESH.made, late = () => FLESH.made > n && performance.now() - t > 2;
@@ -6254,13 +6262,13 @@
       let q = P[i]; if (!q || q.m !== m || q.base !== g) { if (q) { fleshBack(q, ch); fleshFree(q.live); } q = P[i] = { m, base: g, live: fleshOf(g), fresh: true, bare: !!m.userData.limbPiece }; }
       if (!still || q.fresh) {
         q.fresh = false;
-        if (H && m === H.G.userData.lower) foreMove(foreFlesh(g, -m.position.y), q.live, H);
-        else if (H) fleshMove(armList(ch, m, H, l), q.live, H, true, H.elbow, H.up);
-        else { const u = fleshUnder(ch, m); fleshMove(trunkFlesh(g, S, 1, u), q.live, l, false, l.up, soft); fleshMove(trunkFlesh(g, S, -1, u), q.live, r, false, r.up, soft); }
+        if (H && m === H.G.userData.lower) foreMove(q.a || (q.a = foreFlesh(g, -m.position.y)), q.live, H);
+        else if (H) fleshMove(q.a || (q.a = armList(ch, m, H, l)), q.live, H, true, H.elbow, H.up);
+        else { const u = fleshUnder(ch, m); if (q.u !== u) { q.u = u; q.a = q.b = null; } fleshMove(q.a || (q.a = trunkFlesh(g, S, 1, u)), q.live, l, false, l.up, soft); fleshMove(q.b || (q.b = trunkFlesh(g, S, -1, u)), q.live, r, false, r.up, soft); }
       }
     }
     for (const q of P) {
-      if (q.bare) q.m._fleshGeo = q.live; else q.m.geometry = q.live;
+      if (q.bare) q.m._fleshGeo = q.live; else q.m.geometry = q.live; marks(q, true);
       if (!q.m.userData.pedInstSkip) { q.m.userData.pedInstSkip = q.skip = true; ch._tierN = (ch._tierN | 0) + 1; }
     }
     for (let i = n; i < P.length; i++) { fleshBack(P[i], ch); if (P[i].m.geometry === P[i].live) P[i].m.geometry = P[i].base; fleshFree(P[i].live); }
@@ -6270,8 +6278,19 @@
   const _fMesh = [];
   function fleshBack(q, ch) { if (q.skip) { q.m.userData.pedInstSkip = false; q.skip = false; ch._tierN = (ch._tierN | 0) + 1; } }
   // back into the shared shapes everybody else in the game knows him by
-  function fleshOff(f) { for (const q of f.parts) { if (q.bare) q.m._fleshGeo = null; else if (q.m.geometry === q.live) q.m.geometry = q.base; } }
-  function fleshDrop(f) { fleshOff(f); for (const q of f.parts) { fleshBack(q, f.ch); fleshFree(q.live); } f.parts.length = 0; f.rest = 0; f.L.L.fill(9); f.R.L.fill(9); }
+  function marks(q, on) {
+    const C = q.m.children, B = q.base.attributes.position, L = q.live.attributes.position;
+    for (let i = 0; i < C.length; i++) {
+      const c = C[i]; if (!c._baseGeo) continue; let k = c._fleshK, p = c.position;
+      if (k && k.on) { p.set(k.x, k.y, k.z); k.on = false; if (!c.matrixAutoUpdate) c.updateMatrix(); }
+      if (!on) continue;
+      if (!k || k.g !== q.base || k.x !== p.x || k.y !== p.y || k.z !== p.z) { k = c._fleshK = { g: q.base, i: 0, on: false, x: 0, y: 0, z: 0 }; let d = 1e9; for (let j = 0; j < B.count; j++) { const e = Math.hypot(B.getX(j) - p.x, B.getY(j) - p.y, B.getZ(j) - p.z); if (e < d) { d = e; k.i = j; } } }
+      k.x = p.x; k.y = p.y; k.z = p.z; k.on = true; const j = k.i; p.set(p.x + L.getX(j) - B.getX(j), p.y + L.getY(j) - B.getY(j), p.z + L.getZ(j) - B.getZ(j)); if (!c.matrixAutoUpdate) c.updateMatrix(); if (c._wset && CBZ.woundRedraw) CBZ.woundRedraw(c);
+    }
+  }
+  function marksHome(q) { for (const c of q.m.children) if (c._fleshK && c._wset && CBZ.woundRedraw) CBZ.woundRedraw(c); }
+  function fleshOff(f) { for (const q of f.parts) { marks(q, false); if (q.bare) q.m._fleshGeo = null; else if (q.m.geometry === q.live) q.m.geometry = q.base; } }
+  function fleshDrop(f) { fleshOff(f); for (const q of f.parts) { marksHome(q); fleshBack(q, f.ch); fleshFree(q.live); } f.parts.length = 0; f.rest = 0; f.L.L.fill(9); f.R.L.fill(9); }
   // what is soft on him comes after the body: a weight on a spring, driven by the body's own rise and fall
   function softLag(f, dt) {
     const m = f.ch.skinSlots.torso && f.ch.skinSlots.torso[0], y = m ? m.matrixWorld.elements[13] : null; if (y == null || !(dt > 0)) return 0;
@@ -6289,7 +6308,7 @@
   }
   const fleshNearer = (a, b) => a.d2 - b.d2;
   const fleshNeeds = (f, soft) => { const l = armHas(f.ch, f.ch.torsoShape, 1, f.L), r = armHas(f.ch, f.ch.torsoShape, -1, f.R), n = l.a > 0 || r.a > 0 || l.elbow > 0.25 || r.elbow > 0.25 || Math.abs(soft) > 0.0012; f.L.L.fill(9); f.R.L.fill(9); return n; };
-  function fleshRest() { for (const f of FLESH.on) fleshOff(f); }
+  function fleshRest() { if (FLESH.on.length && CBZ.spine) CBZ.spine.restore(); for (const f of FLESH.on) fleshOff(f); }
   // off again as soon as the picture is drawn (and, where somebody else has that hook, before the next step)
   function fleshHook(scene) {
     if (FLESH.scene === scene || !scene) return; FLESH.scene = scene; const was = scene.onAfterRender;

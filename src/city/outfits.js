@@ -232,7 +232,7 @@
     warden:    { id: "suit", uniform: "warden", name: "Warden's Three-Piece", tier: "law", who: "the prison warden", price: 0, drip: 9, formal: "suit",
                  style: null, styleName: "Charcoal 3-Piece Suit",
                  colors: { legs: 0x24272e, torso: 0x2c2f36, collar: 0xf1f2ec, arms: 0x2c2f36, shoes: 0x0c0d10, shirt: 0xf1f2ec, tie: 0x7a1f2b, belt: 0x16171b } },
-    sheriff:   { id: "sheriff", hat: "campaign:sheriff",   name: "Sheriff Khakis",   tier: "law",    who: "county deputies",  price: 0,    drip: 0, cap: true, capColor: 0x8a7752, duty: "sheriff",
+    sheriff:   { id: "sheriff", hat: "campaign:sheriff",   name: "Sheriff Khakis",   tier: "law",    who: "county deputies",  price: 0,    drip: 0, cop: true, cap: true, capColor: 0x8a7752, duty: "sheriff",
                  colors: { legs: 0x5a4632, torso: 0xb8a070, collar: 0x7a6a4a, arms: 0xb8a070, shoes: 0x2b241c, belt: 0x1a140c } },
     // the city's soldiers wear the Republic's issue (entities/combatkit.js
     // "rifleman": OCP, the ACH, a plate carrier; the cap is under the helmet)
@@ -912,7 +912,7 @@
     if (ch.profile && ch.profile.child && fix && rec && rec.id === "street") fix = Object.assign({}, fix, { worn: undefined, neck: false });      // (a child's T-shirt keeps its own band)
     if (CBZ.humanShirtHem) CBZ.humanShirtHem(ch, fix && fix.loose && !ch.child && ch.group && ch.group.userData.humanScale ? fix.loose / ch.group.userData.humanScale : 0);
     if (CBZ.wornKit) CBZ.wornKit.wear(ch, fix ? fix.worn : rec && rec.worn, fix ? fix.hex : rec ? rec.wornHex : undefined);
-    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.cuffs(ch, fix && fix.cuffs); CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as); }
+    if (CBZ.wornKit && CBZ.wornKit.cuffs) { CBZ.wornKit.legs(ch, rec && rec.leg, !!c.shorts, fix && fix.as); CBZ.wornKit.cuffs(ch, fix && fix.cuffs); }
     if (CBZ.chaps && (ch._chaps || rec && rec.chaps)) CBZ.chaps.wear(ch, rec && rec.chaps);
     // (a round neck is a ring of ribbing on the shoulders, not a stand-up collar with a ring on it)
     // (_bareNeck, clothes.js: hidden on purpose. The sweep that mends holes in clothes took a hidden band for one, and
@@ -1652,7 +1652,7 @@
   // THE CLAIM. kind/gid let the hot reads compare without building strings.
   function claimOf(rec) {
     if (!rec) return null;
-    if (rec.cop) return { org: "police", kind: "police", gid: null, role: rec.id === "swat" ? "SWAT" : "Officer", arms: "gun" };
+    if (rec.cop) return { org: "police", kind: "police", gid: null, role: rec.id === "swat" ? "SWAT" : rec.id === "sheriff" ? "Deputy" : "Officer", arms: "gun" };
     if (rec.gang) return { org: "gang:" + rec.gang, kind: "gang", gid: rec.gang, role: "Soldier", arms: "gun" };
     // stamped by the corpse swap: what the body you took it off really was
     if (rec._claimRole) {
@@ -3016,7 +3016,7 @@
       { cut: "tee", torso: 0xd8c08a, legs: DENIM, denim: 1, wear: 1, foot: "sneaker", hat: "bucket", hatHex: 0xb8a57a, worn: "bibapron", wornHex: 0x4a6a4a }], f: [
       { cut: "tee", torso: 0xb85a3a, legs: DENIM, denim: 1, wear: 1, foot: "sneaker", hat: "sun", hatHex: 0xd8bf86, worn: "bibapron", wornHex: 0xe2d8bc },
       { cut: "shirt", torso: 0x4a6a7a, legs: 0x4a4438, wear: 1, foot: "work", worn: "bibapron", wornHex: 0x9a9f8c, groom: { hair: "bun" } }] },
-    { re: /bookkeeper|librarian|importer|shipbroker|sorter|tally clerk|dispatcher|town clerk|harbour clerk|\bkeeper of the books/, name: "Office Cardigan", who: "the ledger", tier: "work", m: [
+    { re: /bookkeeper|librarian|importer|shipbroker|sorter|tally clerk|dispatcher|(?:town|harbour|court) clerk|\bkeeper of the books/, name: "Office Cardigan", who: "the ledger", tier: "work", m: [
       { cut: "cardi", torso: 0x4a5a4c, collar: 0xe6e2d4, accent: 0x6a2f33, tie: 1, legs: 0x4a4438, foot: "loafer", groom: { life: 4 } }], f: [
       { cut: "cardi", torso: 0x7a4a56, collar: 0xf0ece0, legs: 0x33363e, foot: "court", groom: { hair: "bun" } }] },
     { re: /\bclerk\b|cashier|retail|ticket (seller|clerk)|kind:(gas|electronics|transit|drugstore)/, name: "Shop Polo", who: "the till", tier: "work", m: [

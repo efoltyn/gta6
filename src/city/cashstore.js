@@ -98,7 +98,7 @@
   // A home safe / closet holds a full carload of duffels (up to 12 bags) so you
   // can stash & deposit a bank haul at your apartment; Freeport still holds 90+.
   const HOME_CAP = 12;
-  const REACH_SALE = 7.0;      // the sale office counter / for-sale board
+  const REACH_SALE = 7.0;      // the office counter / the yard's sign
   const REACH_DOCK = 16.0;     // "unload here" — a truck's length from the dock
   const REACH_RACK = 2.4;      // an arm and a step from a place on the racks
   const REACH_SAFE = 3.6;      // standing at a home safe
@@ -572,7 +572,7 @@
       if (t.kind === "home") return putHome(t.home, amt, dyed);
       return putShelf(amt, dyed, t.at.i);
     };
-    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book })) return true;
+    if (K && MW && MW.shelve && MW.shelve(bag, K, { take: book, kept: function (cut) { if (cut === "far" && !bag.dead && CBZ.cashBags.carried() === bag) book(bag); } })) return true;
     return book(bag);
   }
 
@@ -834,72 +834,60 @@
   }
 
   /* ============================================================
-     THE FOR-SALE BOARD — the one piece of geometry this file does draw,
-     because it is the piece that has to CHANGE when you buy the place.
+     THE YARD'S SIGN, at the gate: whose yard it is. The one piece of
+     geometry this file draws, because its foot changes when you buy the
+     place (at this sign: interact.js zone-freeport).
      ============================================================ */
-  let _board = null, _boardOwned = null;
-  // THE SIGN IS PRINTED. It was a red box glowing at 28% emissive with two
-  // white slabs standing in for words: a placeholder that lit up at night like
-  // a vending machine. A real agent's board is printed vinyl on a panel, lit by
-  // whatever lights the yard. One shared material per face (FOR SALE / SOLD).
-  const BOARD_MAT = {};
-  function boardMat(own) {
-    const k = own ? "sold" : "sale";
-    if (BOARD_MAT[k]) return BOARD_MAT[k];
-    const bg = own ? "#2f5b8c" : "#b43a32";
-    let m = null;
-    try {
-      if (typeof document === "undefined" || !document.createElement) throw 0;
-      const c = document.createElement("canvas");
-      c.width = 512; c.height = 232;
-      const x = c.getContext("2d");
-      if (!x) throw 0;
-      x.fillStyle = bg; x.fillRect(0, 0, 512, 232);
-      x.strokeStyle = "#f1f1ec"; x.lineWidth = 8; x.strokeRect(16, 16, 480, 200);
-      x.fillStyle = "#f1f1ec"; x.textAlign = "center"; x.textBaseline = "middle";
-      x.font = "bold 104px Arial, Helvetica, sans-serif";
-      x.fillText(own ? "SOLD" : "FOR SALE", 256, 118);
-      const t = new THREE.CanvasTexture(c);
-      const R = CBZ.renderer;
-      if (R && R.outputColorSpace === THREE.SRGBColorSpace) t.colorSpace = THREE.SRGBColorSpace;
-      t.anisotropy = 4;
-      m = new THREE.MeshLambertMaterial({ map: t });
-      m._shared = true;
-    } catch (e) { m = null; }
-    if (!m) m = CBZ.cmat ? CBZ.cmat(own ? 0x2f5b8c : 0xb43a32) : new THREE.MeshLambertMaterial({ color: own ? 0x2f5b8c : 0xb43a32 });
-    BOARD_MAT[k] = m;
-    return m;
+  let _board = null, _boardOwned = null, _boardTex = null, _boardMat = null;
+  function paintBoard(x, own) {
+    const W = 512, H = 232;
+    x.fillStyle = "#17324a"; x.fillRect(0, 0, W, H);
+    x.fillStyle = "#c98a2b"; x.fillRect(0, 150, W, 5);
+    x.fillStyle = "#eef0ec"; x.textAlign = "left"; x.textBaseline = "middle";
+    x.font = "bold 74px Arial, Helvetica, sans-serif"; x.fillText("FREEPORT", 104, 62, 384);
+    x.font = "26px Arial, Helvetica, sans-serif"; x.fillText("BONDED FREIGHT YARD", 106, 118, 384);
+    // three stacked containers
+    for (const c of [[18, 84, "#c98a2b"], [54, 84, "#8fa3b2"], [36, 50, "#eef0ec"]]) { x.fillStyle = c[2]; x.fillRect(c[0], c[1], 33, 30); x.fillStyle = "#17324a"; for (let i = 1; i < 5; i++) x.fillRect(c[0] + i * 6.4, c[1] + 4, 2, 22); }
+    x.fillStyle = own ? "#9c2a22" : "#eef0ec"; x.fillRect(0, 176, W, H - 176);
+    x.fillStyle = own ? "#eef0ec" : "#17324a"; x.textAlign = "center"; x.font = "bold 25px Arial, Helvetica, sans-serif";
+    x.fillText(own ? "PRIVATE PROPERTY. NO ENTRY." : "ALL VISITORS REPORT TO THE GATE OFFICE", W / 2, 205, 480);
   }
   function ensureBoard() {
     const root = arenaRoot(), W = wh();
     if (!root || !W || !THREE) return;
     const own = owned();
-    if (_board && _board.parent === root && _boardOwned === own) return;
-    if (_board && _board.parent) _board.parent.remove(_board);
-    _board = null;
-    const grp = new THREE.Group();
-    const y = floorY(W.board.x, W.board.z);
-    grp.position.set(W.board.x, y, W.board.z);
-    grp.userData.transient = true;
-    const post = CBZ.cmat ? CBZ.cmat(0x3c4046) : new THREE.MeshLambertMaterial({ color: 0x3c4046 });
-    const edge = CBZ.cmat ? CBZ.cmat(0xe6e6e0) : new THREE.MeshLambertMaterial({ color: 0xe6e6e0 });
-    const bgeo = function (w, h, d) { return CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d); };
-    for (const sx of [-1, 1]) {
-      const p = new THREE.Mesh(bgeo(0.10, 3.0, 0.10), post);       // square steel posts
-      p.position.set(sx * 1.7, 1.5, 0); grp.add(p);
-      const cap = new THREE.Mesh(bgeo(0.13, 0.04, 0.13), post);
-      cap.position.set(sx * 1.7, 3.02, 0); grp.add(cap);
+    if (_board && _board.parent === root) {
+      if (_boardOwned !== own) { _boardOwned = own; if (!CBZ.lazyCanvasTexture) paintBoard(_boardTex.image.getContext("2d"), own); _boardTex.needsUpdate = true; }
+      return;
     }
-    // the panel: printed faces front and back, white aluminium edges
-    const face = boardMat(own);
-    const panel = new THREE.Mesh(bgeo(3.2, 1.45, 0.04), [edge, edge, edge, edge, face, face]);
-    panel.position.set(0, 2.2, 0.07); grp.add(panel);
-    for (const sy of [2.2 - 0.62, 2.2 + 0.62]) {                    // the two rails it is bolted to
-      const rail = new THREE.Mesh(bgeo(3.5, 0.06, 0.05), post);
-      rail.position.set(0, sy, 0.02); grp.add(rail);
+    const KIT = CBZ.storeFixtureKit; if (!KIT) return;
+    if (_board && _board.parent) _board.parent.remove(_board);
+    _boardOwned = own;
+    const grp = new THREE.Group(), k = KIT.create();
+    grp.position.set(W.board.x, floorY(W.board.x, W.board.z), W.board.z);
+    grp.userData.transient = true;
+    for (const s of [-1, 1]) {
+      k.box(s * 1.7, 1.5, 0, 0.12, 3.0, 0.12, 0x3c4046);
+      k.box(s * 1.7, 3.012, 0, 0.144, 0.024, 0.144, 0x2c2f33);
+      k.box(s * 1.7, 0.05, 0, 0.42, 0.1, 0.42, 0x8d8e8a);
+    }
+    for (const y of [1.5, 2.9]) k.box(0, y, 0, 3.4, 0.07, 0.07, 0x3c4046);
+    k.box(0, 2.2, 0, 3.24, 1.47, 0.04, 0xc9ccc8);
+    for (const m of k.build(grp)) m.castShadow = true;
+    if (!_boardTex) {
+      const paint = function (x) { paintBoard(x, _boardOwned); };
+      if (CBZ.lazyCanvasTexture) _boardTex = CBZ.lazyCanvasTexture(512, 232, paint);
+      else { const c = document.createElement("canvas"); c.width = 512; c.height = 232; paint(c.getContext("2d")); _boardTex = new THREE.CanvasTexture(c); }
+      _boardTex.anisotropy = 4;
+      _boardMat = new THREE.MeshLambertMaterial({ map: _boardTex }); _boardMat._shared = true;
+    }
+    for (const s of [1, -1]) {
+      const f = new THREE.Mesh(new THREE.PlaneGeometry(3.2, 1.43), _boardMat);
+      f.position.set(0, 2.2, s * 0.0215); if (s < 0) f.rotation.y = Math.PI;
+      grp.add(f);
     }
     root.add(grp);
-    _board = grp; _boardOwned = own;
+    _board = grp;
   }
 
   /* ============================================================

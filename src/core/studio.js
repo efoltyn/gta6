@@ -440,19 +440,27 @@
              "A400M, UH-60M, AH-64, M1A2, FMTV...) through CBZ.milModels, and " +
              "the B-2. milModels.load(kinds) brings a unit's file; until then a " +
              "factory answers null and the page falls back. Real geometry, not boxes",
-      needs: ["look"],
+      needs: ["look", "props"],
       files: ["world/basekit.js", "city/mil_air.js", "units/unitkit.js", "units/manifest.js", "units/kit/vehicle.js",
         "city/unitmodels.js", "city/island_military.js", "city/strategic.js"],
       publishes: ["milModels", "strategicModels"],
     },
 
     // ---- worlds ------------------------------------------------------------
+    props: {
+      gives: "what stands outdoors, by name: CBZ.propModel(\"sandbags\", ..), barrels, " +
+             "crates, tyres, masts, winches. One builder for every yard, quay and base",
+      needs: ["look"],
+      files: ["world/propkit.js", "world/propmodels.js", "world/propmodels_country.js",
+              "world/propmodels_yard.js", "world/propmodels_works.js"],
+      publishes: ["propModel", "propMaterial"],
+    },
     desert: {
       gives: "a desert basin with one city in it: 200 towers on a grid, a " +
              "park, shelters, dunes, an inland sea, salt flats and a mountain " +
              "rim. Analytic terrain, so heightAt(x,z) is a pure function",
       needs: ["look", "green"],
-      files: ["world/desertcity.js"],
+      files: ["world/rockscliffs.js", "world/desertcity.js"],      // (its boulders are the one rock maker's)
       publishes: ["desertCity"],
     },
     airbase: {
@@ -502,7 +510,8 @@
          windows and door at build time (CBZ.facadeOpenings.faces). Missing,
          makeBuilding threw inside towngen's try and EVERY lot came up empty:
          the NPC War downtown was 85 bare lawns and not one building. */
-      files: ["city/facade_openings.js", "city/buildings.js", "city/furniture.js",
+      files: ["city/screens.js", "city/window_glass.js", "city/shop_signs.js", "core/wallskin.js",
+              "city/facade_openings.js", "city/buildings.js", "city/furniture.js",
               "city/cityground.js", "city/streetkit.js", "city/towngen.js"],
       publishes: ["cityMakeBuilding", "buildTown", "streetKit"],
     },
@@ -538,7 +547,7 @@
       // The field itself (runway, taxiways, aprons, terminal, hangars, fence) is drawn by the
       // one airfield builder since the redraw of 29 September, and the island asks for it with
       // `CBZ.buildAirfield ?`: without the kit it stood here as a bare control tower on sand.
-      files: ["systems/airports.js", "city/airframe_kit.js", "city/airframes.js", "city/airport_kit.js", "city/island_airport.js"],
+      files: ["systems/airports.js", "city/airframe_kit.js", "city/airframes.js", "city/machinekit.js", "city/airport_kit.js", "city/island_airport.js"],
       publishes: ["cityCivilAircraftRayTest", "buildAirfield"],
     },
 
@@ -560,8 +569,8 @@
              "are computed at build time (CBZ.govComplexes lists them once " +
              "raised), so measure the footprint rather than assuming a centre",
       // buildStrongroom raises real shells; the capitol, the finca and the cliff house have pools
-      needs: ["look", "citycore", "water"],
-      files: ["systems/stairs.js", "city/pools.js", "city/govcomplex.js"],
+      needs: ["look", "citycore", "water", "props"],
+      files: ["world/vegetation.js", "city/facades/house_skin.js", "city/railstock.js", "systems/stairs.js", "city/pools.js", "city/govcomplex.js"],
       publishes: ["govComplexes", "govComplexAudit"],
     },
     marina: {
@@ -571,7 +580,7 @@
       // find navigable water east of the seawall, and returns null rather than
       // put a basin on a field. waterfield.js is where that answer lives, so
       // it is part of the venue, not an optional extra.
-      needs: ["look"],
+      needs: ["look", "props"],
       files: ["city/waterfield.js", "city/marina.js"],
       publishes: ["cityWaterAt"],
     },
@@ -586,12 +595,12 @@
       // throws into raise()'s try/catch and the venue is just as empty.
       // registerCityRegion is fine — studio stubs it above — and
       // cityStaffPost is guarded at the call site.
-      needs: ["look"],
+      needs: ["look", "props"],
       // ...and a THIRD: the kit's mergeGeos() needs THREE.BufferGeometryUtils,
       // returns null without it, and a stem/pole built from that null threw
       // "reading 'isBufferGeometry'" out of raise() with half a harbour drawn
       // and a mesh with no geometry left in the scene (every render threw).
-      files: ["systems/airports.js", "city/airport_kit.js", "city/airport_capeharbor.js"],
+      files: ["systems/airports.js", "city/machinekit.js", "city/airport_kit.js", "city/airport_capeharbor.js"],
       publishes: ["buildAirfield", "airportKit", "registerAirport"],
     },
     speedway: {
@@ -612,7 +621,7 @@
     casino: {
       gives: "the REAL casino: floor, tables and the back of house",
       needs: ["look"],
-      files: ["city/casino.js"],
+      files: ["city/screens.js", "city/shop_signs.js", "city/casino.js"],
       publishes: [],
     },
 

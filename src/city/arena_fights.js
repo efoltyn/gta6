@@ -1249,7 +1249,7 @@ CBZ.addLandmass(function(city){
     // A STALL IS A LITTLE BUILDING WITH A HATCH IN IT. These were a dark
     // cube under a red or blue lid with a grey slab and a white slab stuck on
     // it: the race stadium's lemonade stands. Each is now a kiosk: a plinth,
-    // three panelled walls and a back door, a counter cabinet with a timber
+    // three panelled walls, a counter cabinet with a timber
     // top on brackets, an open serving hatch under a roller-shutter box, a
     // canvas awning on struts with a scalloped valance, a lit sign on the
     // roof, and inside what it sells (a grill, fryer and drinks fountain and
@@ -1293,11 +1293,6 @@ CBZ.addLandmass(function(city){
       for(e=-1;e<=1;e+=2)P(steel,e*1.1,2.86,0.2,0.06,0.18,0.06);
       stallSigns.push({x:sx2,y:PY+3.1,z:sz2+face*(0.2+0.085),yaw:face>0?0:Math.PI,kind:kind});
       stallSigns.push({x:sx2,y:PY+3.1,z:sz2+face*(0.2-0.085),yaw:face>0?Math.PI:0,kind:kind});
-      // back door: a framed leaf with a handle and a step
-      P(cream,0.9,1.15,-HD-0.03,1.02,2.12,0.04);
-      P(dark,0.9,1.13,-HD-0.06,0.88,2.0,0.04);
-      P(gold,0.55,1.1,-HD-0.1,0.04,0.04,0.12);
-      P(concrete,0.9,0.06,-HD-0.35,1.1,0.12,0.5);
       // inside, seen through the hatch
       if(kind==="food"){
         P(steel,-0.45,0.47,-HD+0.4,2.4,0.94,0.6);                          // back counter
@@ -1486,6 +1481,7 @@ CBZ.addLandmass(function(city){
       // inward would be a truck bay inside the building.
       concrete.push({x:CX+FACE_X+2.4,y:PY+0.6,z:CZ,sx:4.4,sy:1.2,sz:9});
       plat(CX+FACE_X+0.2,CZ-4.5,CX+FACE_X+4.6,CZ+4.5,PY+1.2);
+      solid(CX+FACE_X+0.2,CZ-4.5,CX+FACE_X+4.6,CZ+4.5,PY,PY+1.14);
       // A 1.2 m dock is well over physics.js's 0.45 STEP_UP, so it needs steps
       // or it is a platform nothing can reach. Three treads at 0.4 each — and
       // they climb INWARD, alongside the dock, instead of marching east out of
@@ -1502,20 +1498,33 @@ CBZ.addLandmass(function(city){
       if(SOLID&&CBZ.stairs)CBZ.stairs.flight({
         bottom:{x:CX+FACE_X+3.05,y:PY,z:CZ+5.6},top:{x:CX+FACE_X+1.25,y:PY+1.2,z:CZ+5.6},
         width:2.6,overlap:0.3,kind:"stair",owner:"arena-dock"});
-      // THE DOCK DOOR is an opening with a door in it, not a grey slab on
-      // the wall: concrete jambs and a lintel, the roller door set back in
-      // them with its slats, guide rails and bottom bar, the coil box over
-      // it, rubber dock bumpers and a lamp on an arm.
+      // THE DOCK DOOR STANDS UP, and one walks through the wall by it: the
+      // facade has a portal here, two metres deep, onto the concourse. The
+      // dock's floor runs on through it, and beside that steps go down.
       var DX=CX+FACE_X, DH=3.4, DW=6.0;
       for(var dj=-1;dj<=1;dj+=2){
         concrete.push({x:DX+0.35,y:PY+1.2+DH/2,z:CZ+dj*(DW/2+0.95),sx:0.7,sy:DH+0.2,sz:1.9});  // jambs (fill the facade portal to its edge)
         steel.push({x:DX+0.12,y:PY+1.2+DH/2,z:CZ+dj*(DW/2-0.04),sx:0.12,sy:DH,sz:0.08});       // guide rails
         dark.push({x:DX+4.68,y:PY+0.85,z:CZ+dj*2.6,sx:0.16,sy:0.45,sz:0.3});                    // bumpers on the dock face
+        solid(DX,CZ+dj*DW/2,DX+0.7,CZ+dj*(DW/2+1.9),PY,PY+1.2+DH);
       }
       concrete.push({x:DX+0.35,y:PY+1.2+DH+0.35,z:CZ,sx:0.7,sy:0.5,sz:DW+3.8});              // lintel
-      steel.push({x:DX+0.05,y:PY+1.2+DH/2,z:CZ,sx:0.06,sy:DH,sz:DW});                        // door leaf
-      for(var sl=0;sl<11;sl++)concrete.push({x:DX+0.1,y:PY+1.35+sl*0.3,z:CZ,sx:0.03,sy:0.05,sz:DW-0.1});   // slat joints
-      dark.push({x:DX+0.12,y:PY+1.26,z:CZ,sx:0.08,sy:0.1,sz:DW});                            // bottom bar
+      var top=PY+1.2+DH;
+      steel.push({x:DX+0.05,y:top-0.18,z:CZ,sx:0.06,sy:0.44,sz:DW});                         // the last of the leaf, under its box
+      concrete.push({x:DX+0.1,y:top-0.15,z:CZ,sx:0.03,sy:0.05,sz:DW-0.1});                   // a slat joint
+      dark.push({x:DX+0.06,y:top-0.42,z:CZ,sx:0.1,sy:0.1,sz:DW});                            // bottom bar
+      // through the wall: the landing, its edge and rail, six steps down to the concourse
+      concrete.push({x:DX-0.9,y:PY+0.6,z:CZ-1.5,sx:2.2,sy:1.2,sz:3.0});
+      plat(DX-2.0,CZ-3.0,DX+0.2,CZ,PY+1.2); solid(DX-2.0,CZ-3.0,DX+0.2,CZ,PY,PY+1.14);
+      gold.push({x:DX-1.96,y:PY+1.205,z:CZ-1.5,sx:0.1,sy:0.02,sz:3.0});
+      for(var st2=0;st2<6;st2++){ var sh2=1.2-st2*0.2; concrete.push({x:DX+0.05-st2*0.3,y:PY+sh2/2,z:CZ+1.5,sx:0.3,sy:sh2,sz:3.0}); }
+      if(SOLID&&CBZ.stairs)CBZ.stairs.flight({
+        bottom:{x:DX-1.8,y:PY,z:CZ+1.5},top:{x:DX+0.05,y:PY+1.2,z:CZ+1.5},
+        width:3.0,overlap:0.3,kind:"stair",owner:"arena-dock"});
+      for(var rl=0;rl<2;rl++)steel.push({x:DX-1.0,y:PY+1.72+rl*0.5,z:CZ-0.05,sx:2.0,sy:0.05,sz:0.05});
+      for(var rp=0;rp<3;rp++)steel.push({x:DX-1.95+rp*0.95,y:PY+1.71,z:CZ-0.05,sx:0.05,sy:1.02,sz:0.05});
+      solid(DX-2.0,CZ-0.1,DX,CZ,PY+1.2,PY+2.25);
+      glowW.push({x:DX-0.9,y:top+0.05,z:CZ,sx:0.24,sy:0.08,sz:3.0});
       dark.push({x:DX+0.55,y:PY+1.2+DH+0.95,z:CZ,sx:0.7,sy:0.6,sz:DW+0.4});                  // coil box
       steel.push({x:DX+0.9,y:PY+5.0,z:CZ+DW/2+0.9,sx:1.1,sy:0.06,sz:0.06});                  // lamp arm
       glowW.push({x:DX+1.4,y:PY+4.94,z:CZ+DW/2+0.9,sx:0.3,sy:0.08,sz:0.3});

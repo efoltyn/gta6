@@ -261,6 +261,17 @@
   const cache = {};
   function once(key, make) { return cache[key] || (cache[key] = make()); }
 
+  /* A steel post's foot, standing on its footing at y: the plate on its anchor bolts, the weld round the post. The door over the
+     wires is on the walk's side (-z: the arm goes over the road), its number beside it on a plate. */
+  function postFoot(p, y, w, rPost, rDoor) {
+    p.box(w, 0.032, w, GALV_DK, 0, y + 0.016, 0);
+    for (let i = 0; i < 4; i++) { const x = (i & 1 ? 1 : -1) * w * 0.38, z = (i & 2 ? 1 : -1) * w * 0.38; p.tube([x, y + 0.03, z], [x, y + 0.062, z], 0.026, 0.026, 6, 0x55595d, { cap1: true }); p.tube([x, y + 0.06, z], [x, y + 0.092, z], 0.012, 0.012, 5, 0x55595d, { cap1: true }); }
+    p.tube([0, y + 0.03, 0], [0, y + 0.058, 0], rPost + 0.028, rPost + 0.004, 12, GALV_DK, {});
+    const D0 = y + 0.52, zd = -(rDoor + 0.002); p.box(0.13, 0.30, 0.022, GALV_DK, 0, D0, zd); p.box(0.104, 0.274, 0.012, GALV, 0, D0, zd - 0.014);
+    for (const e of [-0.115, 0.115]) p.box(0.018, 0.018, 0.01, 0x55595d, 0, D0 + e, zd - 0.023);
+  }
+  // (a number in black on a yellow plate, strapped round the post)
+  function postTag(p, y, r) { p.box(0.07, 0.19, 0.008, 0x8a7414, 0, y, -(r + 0.004)); for (let i = -1; i < 2; i++) p.box(0.034, 0.036, 0.004, HOUSING, 0, y + i * 0.055, -(r + 0.0095)); for (const e of [-0.075, 0.075]) p.tube([0, y + e - 0.008, 0], [0, y + e + 0.008, 0], r + 0.003, r + 0.003, 10, GALV_DK, {}); }
   function footing(p, r, h) {
     p.at(0, 0, 0);
     p.tube([0, -0.1, 0], [0, h, 0], r, r * 0.96, 10, CONCRETE, { cap1: true });
@@ -269,16 +280,11 @@
     return once("mastPole", function () {
       const p = new Proto();
       footing(p, 0.42, 0.24);
-      p.box(0.56, 0.05, 0.56, GALV_DK, 0, 0.265, 0);                  // anchor base plate
-      for (let i = 0; i < 4; i++) {                                     // anchor nuts
-        const a = Math.PI / 4 + i * Math.PI / 2;
-        p.box(0.07, 0.07, 0.07, 0x55595d, Math.cos(a) * 0.22, 0.32, Math.sin(a) * 0.22);
-      }
+      postFoot(p, 0.24, 0.56, D.MAST_R0, D.mastRAt(0.76)); postTag(p, 2.1, D.mastRAt(2.1));
       p.tube([0, 0.25, 0], [0, D.MAST_TOP, 0], D.MAST_R0, D.MAST_R1, 14, GALV, { cap1: true });
       // arm-root clamp band at the mast-arm height (both arms bolt through it)
       p.tube([0, D.ARM_Y - 0.28, 0], [0, D.ARM_Y + 0.28, 0], D.mastRAt(D.ARM_Y) + 0.035, D.mastRAt(D.ARM_Y) + 0.03, 14, GALV_DK, { cap0: true, cap1: true });
-      // handhole cover near the base
-      p.box(0.14, 0.26, 0.03, GALV_DK, 0, 0.75, D.mastRAt(0.75) + 0.005);
+      for (let k = -1; k <= 1; k += 2) p.tube([0, D.ARM_Y + k * 0.28 - 0.02, 0], [0, D.ARM_Y + k * 0.28 + 0.02, 0], D.mastRAt(D.ARM_Y) + 0.055, D.mastRAt(D.ARM_Y) + 0.055, 14, GALV_DK, { cap0: true, cap1: true });
       return p.geometry();
     });
   }
@@ -294,7 +300,10 @@
     return once("pedPole", function () {
       const p = new Proto();
       footing(p, 0.26, 0.2);
-      p.tube([0, 0.18, 0], [0, 0.55, 0], 0.17, 0.13, 10, ALU, { cap0: true });   // cast base collar
+      // a cast foot, square below and round above, that breaks away when a car takes it; its door
+      p.box(0.34, 0.05, 0.34, ALU, 0, 0.225, 0); p.tube([0, 0.25, 0], [0, 0.52, 0], 0.165, 0.135, 10, ALU, {}); p.tube([0, 0.52, 0], [0, 0.56, 0], 0.145, 0.14, 12, ALU, { cap0: true, cap1: true });
+      for (let i = 0; i < 4; i++) { const x = (i & 1 ? 1 : -1) * 0.135, z = (i & 2 ? 1 : -1) * 0.135; p.tube([x, 0.25, z], [x, 0.285, z], 0.02, 0.02, 6, 0x55595d, { cap1: true }); }
+      p.box(0.10, 0.15, 0.02, GALV_DK, 0, 0.385, -0.152);
       p.tube([0, 0.2, 0], [0, D.PED_POLE_TOP, 0], D.PED_R0, D.PED_R1, 12, ALU, { cap1: true });
       p.dome(D.PED_R1 + 0.01, 0.06, D.PED_R1 + 0.01, 10, 3, ALU, 0, D.PED_POLE_TOP, 0, 1);
       return p.geometry();
@@ -305,6 +314,8 @@
     return once("vehHead:" + mount, function () {
       const p = new Proto();
       p.box(0.37, D.HEAD_HALF_H * 2, 0.26, HOUSING, 0, 0, 0);                   // housing
+      // three boxes one on another, each with its own door: the joints, the wing screws
+      for (let k = -1; k <= 1; k++) { if (k) p.box(0.378, 0.012, 0.264, BACKPLATE, 0, k * D.LENS_DY / 2, 0); p.box(0.02, 0.05, 0.03, GALV_DK, 0.192, k * D.LENS_DY, 0.09); }
       // backplate: yellow border behind a black field, real depth apart
       p.box(0.71, 1.44, 0.02, SIG_YELLOW, 0, 0, -0.155);
       p.box(0.56, 1.29, 0.022, BACKPLATE, 0, 0, -0.143);
@@ -359,8 +370,7 @@
       const p = new Proto();
       const top = LM.poleH - 0.3;
       if (withPole) {
-        footing(p, 0.3, 0.2);
-        p.tube([0, 0.18, 0], [0, 0.62, 0], 0.2, 0.16, 12, 0x3b3f44, { cap1: true });   // anchor-base shroud
+        footing(p, 0.3, 0.2); postFoot(p, 0.2, 0.42, 0.155, 0.152); postTag(p, 2.0, 0.155 + (LM.poleR - 0.155) * (1.8 / (top - 0.2)));
         p.tube([0, 0.2, 0], [0, top, 0], 0.155, LM.poleR, 12, GALV, { cap1: true });
       }
       // DAVIT: rises vertically out of the shaft top and bends out over the
@@ -378,6 +388,7 @@
       // slip fitter + the head: a domed shell with a flat belly the lens hangs from
       p.tube([0, yT, LM.tipZ - 0.14], [0, yT, LM.tipZ + 0.02], 0.075, 0.08, 10, LUM_BODY, {});
       p.dome(0.26, 0.2, 0.5, 14, 5, LUM_BODY, 0, o.bellyY, o.headZ, 1, null);
+      p.tube([0, o.bellyY + 0.17, o.headZ - 0.16], [0, o.bellyY + 0.235, o.headZ - 0.16], 0.042, 0.04, 8, 0x5b6670, { cap1: true });   // the eye that lights it at dusk
       // the belly is an open SKIRT: a shallow elliptical rim hangs 4 cm below
       // the shell, and the flat glass lens sits recessed inside it, so from
       // the side by day you see a grey housing edge, not a glowing disc

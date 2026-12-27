@@ -930,6 +930,7 @@
     oc.openT = Math.max(oc.openT, 0.22 + 0.25 * k);
     if (k < 0.5 || (ch.footStep && ch.footStep.on)) return;
     const yaw = S.Ba.yaw(), side = ob.side * 0.45, dx = Math.sin(yaw) - Math.cos(yaw) * side, dz = Math.cos(yaw) + Math.sin(yaw) * side;
+    S.lunge.D = 0;                                                      // (his step in is over: this one is another, not that one again)
     stepAlong(S.att, S.Ba, ch, dx, dz, 0.10 + 0.16 * k, 0.36);
   }
 
@@ -1263,7 +1264,7 @@
     let blocked = zone === "block";
     const Bt = bod(hit), tch = Bt.ch;
     if (blocked) zone = S.level === "body" ? "body" : "head";
-    else if ((zone === "jaw" || zone === "head") && tch && (tch.blockK || 0) > 0.55) {
+    else if ((zone === "jaw" || zone === "head" || S.kind === "stab") && tch && (tch.blockK || 0) > 0.55) {   // (a low thrust is swept aside by the same forearms)
       // a high guard covers the head from the front even where the forearm test missed
       const yaw = Bt.yaw(), fx = Math.sin(yaw), fz = Math.cos(yaw);
       const ax = ap.x - Bt.pos.x, az = ap.z - Bt.pos.z, al = Math.hypot(ax, az) || 1;

@@ -1075,7 +1075,7 @@
   const _crNm = THREE ? new THREE.Matrix3() : null;
   function isCrackGlassMesh(o) {
     if (!o || !o.isMesh || !o.visible || o.isSkinnedMesh || o.isInstancedMesh) return false;
-    if (o._bulletHole || o.name === "screen-crack" || o.name === "cabin_screens" || o.name === "cabin_room" || o.name === "cabin_steer") return false;
+    if (o._bulletHole || o.name === "screen-crack" || o.name === "cabin_screens" || o.name === "cabin_room" || o.name === "cabin_lite" || o.name === "cabin_steer") return false;
     const u = o.userData;
     if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.charRig || u.pilot)) return false;
     const mat = o.material;

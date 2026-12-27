@@ -409,6 +409,49 @@
   /* ==========================================================
      4. SMALL SHAPES the builders share.
      ========================================================== */
+  // a lit picture off the shared sheet (city/screens.js), standing on what it is on
+  function picture(name, x, y, z, w, h, o) {
+    const S = CBZ.screens; if (!S) return null;
+    const g = new THREE.PlaneGeometry(w, h); S.map(g.attributes.uv.array, name);
+    g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(12).fill(1), 3));
+    return stat(g, S.mat(), x, y, z, Object.assign({ cast: false }, o));
+  }
+  /* A MONITOR, its middle at (x, y, z), looking along `ry`: a slim frame, the case stepped in behind it, the picture. `o.foot` is the
+     height of the desk it stands on (a neck and a round foot); without it the caller hangs it. */
+  function monitor(name, x, y, z, w, h, ry, o) {
+    o = o || {}; const c = Math.cos(ry || 0), s = Math.sin(ry || 0), L = [];
+    const part = function (g, lx, ly, lz) { g.translate(lx, ly, lz); L.push(g); };
+    part(new THREE.BoxGeometry(w, h, 0.026), 0, 0, -0.013); part(new THREE.BoxGeometry(w * 0.7, h * 0.66, 0.03), 0, -h * 0.06, -0.04);
+    if (o.foot != null) {
+      const y0 = o.foot - y; part(new THREE.BoxGeometry(0.055, -y0 - h * 0.1, 0.016), 0, (y0 - h * 0.1) / 2, -0.062);
+      part(new THREE.CylinderGeometry(0.105, 0.115, 0.014, 20), 0, y0 + 0.007, -0.04);
+    }
+    const g = THREE.BufferGeometryUtils.mergeBufferGeometries(L, false); for (const q of L) q.dispose();
+    stat(g, skin("steel", 0x15181c, 0.55), x, y, z, { ry: ry || 0, cast: false });
+    picture(name, x + s * 0.003, y + h * 0.012, z + c * 0.003, w - 0.02, h - 0.032, { ry: ry || 0 });
+  }
+  const V = function (a, b, c) { return new THREE.Vector3(a, b, c); };
+  // a telephone's handset stood on end: the ear cup's middle at the origin, the mouth cup 17 cm under it, both looking to -z, the grip bowed off to +z
+  function receiver() {
+    const few = CBZ.isMobileDevice, L = [];
+    for (const q of [[0, 0.12], [-0.17, -0.12]]) {
+      const g = new THREE.LatheGeometry([[0, 0], [0.019, 0], [0.031, 0.01], [0.034, 0.022], [0.031, 0.028], [0, 0.026]].map(function (e) { return new THREE.Vector2(e[0], e[1]); }), few ? 10 : 18);
+      g.rotateX(-Math.PI / 2 - q[1]); g.translate(0, q[0], 0.066); L.push(g);
+    }
+    L.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, 0.012, 0.062), V(0, -0.02, 0.078), V(0, -0.085, 0.086), V(0, -0.15, 0.078), V(0, -0.182, 0.062)]), few ? 8 : 14, 0.0135, few ? 6 : 10, false));
+    const g = THREE.BufferGeometryUtils.mergeBufferGeometries(L, false); for (const e of L) e.dispose(); return g;
+  }
+  /* A HANDSET ON ITS HOOK, hung on a face that looks along `ry`: the hook's fork under the ear end, the armoured cord down from the mouth
+     end and back into the wall `o.cord` ([across, down] from the hook). */
+  function handset(x, y, z, ry, o) {
+    const steel = skin("steel", 0xb5bbc1, 0.35), H = [];
+    for (const e of [-1, 1]) { const f = new THREE.CylinderGeometry(0.0045, 0.0045, 0.06, 8); f.rotateX(Math.PI / 2); f.translate(e * 0.022, -0.03, 0.035); H.push(f); const u = new THREE.CylinderGeometry(0.0045, 0.0045, 0.022, 8); u.translate(e * 0.022, -0.02, 0.064); H.push(u); }
+    const plate = new THREE.BoxGeometry(0.075, 0.1, 0.006); plate.translate(0, -0.03, 0.003); H.push(plate);
+    const c = (o && o.cord) || [0.1, -0.2], lo = Math.min(-0.42, c[1] - 0.14);
+    H.push(new THREE.TubeGeometry(new THREE.CatmullRomCurve3([V(0, -0.18, 0.06), V(0.004, -0.27, 0.075), V(c[0] * 0.45, lo, 0.07), V(c[0], c[1] - 0.08, 0.045), V(c[0], c[1], 0.012), V(c[0], c[1] + 0.012, 0)]), CBZ.isMobileDevice ? 14 : 26, 0.006, 6, false));
+    const g = THREE.BufferGeometryUtils.mergeBufferGeometries(H, false); for (const e of H) e.dispose();
+    stat(g, steel, x, y, z, { ry: ry || 0, cast: false }); stat(receiver(), skin("steel", 0x1c1e22, 0.6), x, y, z, { ry: ry || 0, cast: false });
+  }
   // eight boxes on the edges of an octagon of circumradius R (flats on the axes)
   function octRing(R, y, h, t, mat, x, z, o) {
     const r = R * Math.cos(Math.PI / 8), len = 2 * R * Math.sin(Math.PI / 8) + t;
@@ -1732,7 +1775,7 @@
   };
 
   CBZ.prisonKit = {
-    skin, skinBox, worldUV, stat, octRing, post, coilRun, fence, floodMast, ground, paint, program, sign: signPlate, toneUp,
+    skin, skinBox, worldUV, stat, picture, monitor, handset, receiver, octRing, post, coilRun, fence, floodMast, ground, paint, program, sign: signPlate, toneUp,
     tube, rbox, rtube, picnicTable, hoop, canopy, drum, pallet,
     courtHalf, bleacher, profileGeo, vehicle, dumpster, workbench, combi,
     TOWER_DECK, TILE,

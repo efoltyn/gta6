@@ -486,7 +486,7 @@
       }
       return [Float32Array.from(P), Float32Array.from(Q)];
     };
-    for (const s of [1, -1]) { const V = [[K.fem ? 0.02 : 0.16, 0.46, 0.94], [1.10, 1.92], [K.fem ? 0.04 : 0.2, 0.94]]; let b = uv.length / 2; for (const R of V) { for (const v of R) for (let i = 0; i < n; i++) uv.push(0.01 + 0.98 * i / (n - 1), v <= 1 ? (v * 44) / 256 : (46 + (v - 1) * 16) / 256); for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i + 1 < n; i++) { const a = b + j * n + i, c = a + n; idx.push(a, a + 1, c, a + 1, c + 1, c); } b += R.length * n; } }
+    for (let e = 0; e < 2; e++) { const V = [[K.fem ? 0.02 : 0.16, 0.46, 0.94], [1.10, 1.92], [K.fem ? 0.04 : 0.2, 0.94]]; let b = uv.length / 2; for (const R of V) { for (const v of R) for (let i = 0; i < n; i++) uv.push(0.01 + 0.98 * i / (n - 1), v <= 1 ? (v * 44) / 256 : (46 + (v - 1) * 16) / 256); for (let j = 0; j + 1 < R.length; j++) for (let i = 0; i + 1 < n; i++) { const a = b + j * n + i, c = a + n; idx.push(a, a + 1, c, a + 1, c + 1, c); } b += R.length * n; } }
     const rest = lay(m.rest, 0); return moving(geometry(rest[0], rest[1], Float32Array.from(uv), Uint16Array.from(idx), null), rest, m.does.map((w, i) => lay(w, i + 1)));
   }
   /* THE HAIRS: one small picture, white on nothing, four rows from the top: a man's brow, a woman's, an old man's, and the lashes (their

@@ -54,7 +54,7 @@
   const PENDING_LAY = [];          // mobile: casinos whose interior layout/vault waits until within LAYOUT_R
 
   function h01(x, z, s) { return CBZ.hash01 ? CBZ.hash01(x, z, s) : 0.5; }
-  function kit() { return CBZ.storeFixtureKit ? CBZ.storeFixtureKit.create() : null; }
+  function kit() { return CBZ.storeFixtureKit ? CBZ.storeFixtureKit.create({ seen: true }) : null; }
 
   // Pack storeFixtureKit's non-indexed Float32 output into compact indexed
   // Uint16 (deduped) + Int8 normalized normal + Uint8 normalized color, drop
@@ -187,69 +187,6 @@
   function toLD(F, x, z) { const dx = x - F.ox, dz = z - F.oz; return { lat: dx * F.tx + dz * F.tz, dep: dx * F.inx + dz * F.inz }; }
 
   // ---- EXTERIOR: framed marquee with a bulb border + the mast sign ----------
-  let _marqueeTex = null, _mastTex = null;
-  function casinoMarqueeTex() {
-    if (_marqueeTex || typeof document === "undefined") return _marqueeTex;
-    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-    const dw = phone ? 512 : 1024, dh = phone ? 96 : 192;
-    const paint = function (x) {
-      x.save();
-      if (phone) x.scale(0.5, 0.5);
-      const gr = x.createLinearGradient(0, 0, 0, 192);
-      gr.addColorStop(0, "#240a0e"); gr.addColorStop(1, "#0d0608");
-      x.fillStyle = gr; x.fillRect(0, 0, 1024, 192);
-      x.strokeStyle = "#f2c43d"; x.lineWidth = 8; x.strokeRect(10, 10, 1004, 172);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillStyle = "#ffe27a"; x.font = "900 84px Georgia, 'Times New Roman', serif";
-      x.fillText("GOLDEN ACE CASINO", 512, 82);
-      x.fillStyle = "#f2a43d"; x.font = "800 30px 'Helvetica Neue', Arial, sans-serif";
-      x.fillText("HIGH STAKES  ·  24 HOURS  ·  VIP LOUNGE", 512, 146);
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) {
-      _marqueeTex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "casino-marquee" });
-    } else {
-      const c = document.createElement("canvas"); c.width = dw; c.height = dh;
-      paint(c.getContext("2d"));
-      _marqueeTex = new THREE.CanvasTexture(c);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_marqueeTex);
-    }
-    _marqueeTex.anisotropy = 4;
-    if (THREE.SRGBColorSpace) _marqueeTex.colorSpace = THREE.SRGBColorSpace;
-    return _marqueeTex;
-  }
-  function casinoMastTex() {
-    if (_mastTex || typeof document === "undefined") return _mastTex;
-    const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-    const dw = phone ? 128 : 256, dh = phone ? 256 : 512;
-    const paint = function (x) {
-      x.save();
-      if (phone) x.scale(0.5, 0.5);
-      const gr = x.createLinearGradient(0, 0, 0, 512);
-      gr.addColorStop(0, "#2b0c12"); gr.addColorStop(1, "#0e0709");
-      x.fillStyle = gr; x.fillRect(0, 0, 256, 512);
-      x.strokeStyle = "#f2c43d"; x.lineWidth = 10; x.strokeRect(10, 10, 236, 492);
-      x.textAlign = "center"; x.textBaseline = "middle";
-      x.fillStyle = "#ffe27a"; x.font = "900 58px Georgia, serif";
-      x.fillText("GOLDEN", 128, 120); x.fillText("ACE", 128, 190);
-      x.fillStyle = "#e23a3a"; x.font = "900 68px Arial"; x.fillText("♦ ♠", 128, 286);
-      x.fillStyle = "#ffffff"; x.font = "900 44px 'Helvetica Neue', Arial, sans-serif";
-      x.fillText("CASINO", 128, 380);
-      x.fillStyle = "#f2c43d"; x.font = "800 24px Arial"; x.fillText("OPEN 24/7", 128, 444);
-      x.restore();
-    };
-    if (CBZ.lazyCanvasTexture) {
-      _mastTex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "casino-mast" });
-    } else {
-      const c = document.createElement("canvas"); c.width = dw; c.height = dh;
-      paint(c.getContext("2d"));
-      _mastTex = new THREE.CanvasTexture(c);
-      if (CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(_mastTex);
-    }
-    _mastTex.anisotropy = 4;
-    if (THREE.SRGBColorSpace) _mastTex.colorSpace = THREE.SRGBColorSpace;
-    return _mastTex;
-  }
   function dressExterior(root, lot) {
     const b = lot.building || {};
     const F = frameOf(lot);
@@ -296,27 +233,14 @@
     k.box(0, poleH + 0.08, 0, mastW + 0.4, 0.16, mastD + 0.1, 0x1c1a17, "metal");
     const extOut = k.build(root);
     if (Array.isArray(extOut)) for (let i = 0; i < extOut.length; i++) packKitMesh(extOut[i]);
-    // Backlit printed marquee face + double-sided mast faces (clear 3 cm proud, zero Z-fighting)
-    const mqTex = casinoMarqueeTex();
-    if (mqTex) {
-      const mqMat = new THREE.MeshBasicMaterial({ map: mqTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const mqMesh = new THREE.Mesh(new THREE.PlaneGeometry(boardW - 0.16, 1.16), mqMat);
-      mqMesh.position.set(p.x + Math.sin(yaw) * 0.22, 4.25, p.z + Math.cos(yaw) * 0.22);
-      mqMesh.rotation.y = yaw;
-      mqMesh.userData.casinoSign = true;
-      root.add(mqMesh);
-    }
-    const msTex = casinoMastTex();
-    if (msTex) {
-      const msMat = new THREE.MeshBasicMaterial({ map: msTex, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 });
-      const msGeo = new THREE.PlaneGeometry(mastW, mastH);
-      for (const e of [1, -1]) {
-        const mf = new THREE.Mesh(msGeo, msMat);
-        mf.position.set(mp.x + Math.sin(mastYaw) * e * (mastD / 2 + 0.04), mgy + poleH - 2.2, mp.z + Math.cos(mastYaw) * e * (mastD / 2 + 0.04));
-        mf.rotation.y = e > 0 ? mastYaw : mastYaw + Math.PI;
-        mf.userData.casinoSign = true;
-        root.add(mf);
-      }
+    // the name in gold channel letters across the marquee, and in neon on both faces of the mast (city/shop_signs.js)
+    const name = String((b.shop && b.shop.name) || b.name || "Golden Ace Casino").replace(/^the\s+/i, "");
+    if (CBZ.shopSign) {
+      const mq = CBZ.shopSign.mesh({ text: name, style: "letters", font: "serif", w: boardW - 0.16, h: 1.16, letter: 0.62, maxText: boardW - 0.9, back: 0.075, panel: 0x150406, face: 0xe8b84a, trim: 0x1a1210 });
+      mq.position.set(p.x + Math.sin(yaw) * 0.262, 4.25, p.z + Math.cos(yaw) * 0.262); mq.rotation.y = yaw;
+      const ms = CBZ.shopSign.mesh({ text: name, style: "neon", w: mastW, h: mastH, two: mastD + 0.06, letter: 0.52, lines: 3, panel: 0x0e0406, face: 0xff5a4a, trim: 0x1c1a17 });
+      ms.position.set(mp.x, mgy + poleH - 2.2, mp.z); ms.rotation.y = mastYaw;
+      for (const q of [mq, ms]) { q.userData.casinoSign = true; root.add(q); }
     }
     if (CBZ.colliders) CBZ.colliders.push({ minX: mp.x - 0.45, maxX: mp.x + 0.45, minZ: mp.z - 0.45, maxZ: mp.z + 0.45, y0: mgy, y1: mgy + poleH });
     void b;
@@ -581,7 +505,7 @@
       }
       // Solid back-wall liner across BOH so street/alley windows never expose the count room
       wallBox(bohL0, bohL1, F.hDeep - 0.20, F.hDeep, F.slab, topY, LINER);
-      L.boh = { bohDep: bohDep, bohL0: bohL0, bohL1: bohL1, segs: bohSegs, staffDoorLat: staffDoorLat, doorW: DOOR_W, doorH: DOOR_H, pt: PT };
+      L.boh = { tx: F.tx, tz: F.tz, bohDep: bohDep, bohL0: bohL0, bohL1: bohL1, segs: bohSegs, staffDoorLat: staffDoorLat, doorW: DOOR_W, doorH: DOOR_H, pt: PT };
 
       // Hang the ONE staff-only door (locked to public; keyable or forceable for heists)
       if (CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
@@ -961,7 +885,7 @@
   function stool(k, x, z, h, yaw, ff) {
     const VF = CBZ.cityVenueFixtures;
     k.frame(x, ff, z, yaw);
-    if (VF && VF.barStool) { VF.barStool(k, 0, 0, h, { pad: 0x5a1a1e, metal: 0x2a2620 }); return; }
+    if (VF && VF.barStool) { VF.barStool(k, 0, 0, h, { pad: 0x5a1a1e, metal: 0xb08a4a, back: true }); return; }
     k.cyl(0, h / 2, 0, 0.03, 0.03, h, 0xb08a4a, "metal", 0, 0, 0, 8);
     k.cyl(0, h - 0.03, 0, 0.19, 0.19, 0.06, 0x5a1a1e, "solid", 0, 0, 0, 16);
   }
@@ -1016,23 +940,22 @@
     k.frame(T.x, ff, T.z, T.yaw);
     const noWheel = !!(opts && opts.noWheel);
     const Lh = 1.25, Dh = 0.6;
-    k.box(0, 0.36, 0, 2 * Lh - 0.2, 0.64, 2 * Dh - 0.2, 0x2a1c14, "gloss");    // cabinet
-    k.box(0, 0.04, 0, 2 * Lh - 0.3, 0.08, 2 * Dh - 0.3, 0x0e0c0a);
-    k.box(0, 0.715, 0, 2 * Lh, 0.07, 2 * Dh, 0x3a2618, "gloss");               // top frame
-    k.box(0.35, 0.752, 0, 2 * Lh - 0.9, 0.01, 2 * Dh - 0.16, FELT);            // layout felt
-    // the betting grid: 3 x 12 red/black with the zero at the wheel end
-    const gx0 = -0.2, cw = (2 * Lh - 1.1) / 12, ch = 0.22;
-    for (let r = 0; r < 3; r++) for (let c = 0; c < 12; c++) {
-      const n = c * 3 + (3 - r);
-      const red = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 25, 27, 30, 32, 34, 36].indexOf(n) >= 0;
-      k.box(gx0 + (c + 0.5) * cw, 0.759, (r - 1) * ch, cw - 0.012, 0.002, ch - 0.012, red ? 0x9a1c1c : 0x121214);
-    }
-    k.box(gx0 - 0.07, 0.759, 0, 0.1, 0.002, 3 * ch - 0.012, 0x1d7a3a);
-    // padded rail round the edge
+    // two carved pedestals on plinths, a rail between them, the apron, the top
+    const WD = 0x3a2114, WL = 0x4e2e1c, BR = 0xb08a4a, soft = mob ? 0 : 0.006, sgP = mob ? 14 : 26;
     for (const e of [-1, 1]) {
-      k.cyl(0, 0.79, e * Dh, 0.05, 0.05, 2 * Lh, 0x2a1410, "gloss", 0, 0, Math.PI / 2, mob ? 6 : 8);
-      k.cyl(e * Lh, 0.79, 0, 0.05, 0.05, 2 * Dh, 0x2a1410, "gloss", Math.PI / 2, 0, 0, mob ? 6 : 8);
+      const x = e * (Lh - 0.42); k.pill(x, 0.04, 0, 0.5, 0.9, 0.08, WD, "gloss", -Math.PI / 2, 3, 0.05, 0, 0, soft); k.pill(x, 0.1, 0, 0.4, 0.78, 0.05, WL, "gloss", -Math.PI / 2, 3, 0.05, 0, 0, soft);
+      for (const q of [-1, 1]) { k.lathe(x, 0.12, q * 0.24, [[0.1, 0], [0.105, 0.03], [0.07, 0.07], [0.062, 0.12], [0.092, 0.22], [0.1, 0.3], [0.075, 0.38], [0.055, 0.42], [0.08, 0.46], [0.09, 0.48]], WL, "gloss", sgP); k.torus(x, 0.565, q * 0.24, 0.058, 0.008, BR, "metal", Math.PI / 2, 0, 0, null, sgP); }
     }
+    k.box(0, 0.15, 0, 2 * Lh - 1.1, 0.06, 0.12, WD, "gloss");
+    k.box(0, 0.645, 0, 2 * Lh - 0.16, 0.1, 2 * Dh - 0.16, WL, "gloss"); for (const e of [-1, 1]) { k.box(0, 0.645, e * (Dh - 0.078), 2 * Lh - 0.3, 0.05, 0.008, WD, "gloss"); k.box(0, 0.605, e * (Dh - 0.076), 2 * Lh - 0.2, 0.008, 0.01, BR, "metal"); }
+    k.pill(0, 0.715, 0, 2 * Lh, 2 * Dh, 0.07, WD, "gloss", -Math.PI / 2, 4, 0.12);
+    k.box(0.45, 0.752, 0, 1.56, 0.01, 2 * Dh - 0.14, FELT);                   // layout felt
+    // the layout, printed: 3 x 12 numbers from x -0.2, the zero at the wheel
+    // end, the outside bets on the players' side (city/screens.js "rlfelt")
+    if (CBZ.screens) k.box(0.44, 0.7585, 0, 1.52, 0.003, 1.04, "rlfelt", "print");
+    // padded rail round the edge
+    const RP = []; for (let i = 0; i <= (mob ? 24 : 44); i++) { const a = i / (mob ? 24 : 44) * Math.PI * 2, c = Math.cos(a), s1 = Math.sin(a), p = 0.16; RP.push([Math.sign(c) * Math.pow(Math.abs(c), p) * Lh, 0.785, Math.sign(s1) * Math.pow(Math.abs(s1), p) * Dh]); }
+    k.tube(RP, 0.048, 0x2a1410, "gloss", mob ? 60 : 140, mob ? 6 : 9);
     // the wheel: wood bowl, pocket ring, cone and turret
     const wx = -Lh + 0.48;
     const wSeg = mob ? 18 : 28;
@@ -1058,50 +981,78 @@
     // chip stacks and the dolly (1 cylinder per stack)
     for (let i = 0; i < 5; i++) k.cyl(0.9 - i * 0.07, 0.765 + 0.0102, -0.45, 0.019, 0.019, 0.0204, [0xc0392b, 0x2a7a3a, 0x1f4a8a, 0xe8e2c8, 0x7a2a8a][i], "solid", 0, 0, 0, 8);
   }
-  const SCREEN = [0x2a5a9a, 0x7a2a6a, 0x2a7a5a, 0x8a5a1a, 0x5a2a8a];
-  // opts.reels: a mechanical reel window instead of the video screen (games/
-  // casino.js mounts three real spinning reels at local (+-0.15|0, 1.34, 0.02)).
+  /* A SLOT MACHINE: a gloss cabinet with a player's shelf in front of it (five
+     bet buttons and the big one that spins), the note acceptor and the ticket
+     mouth under the glass, the game, the pay table between its two speakers,
+     and the machine's name on a sign on top with the attendant's lamp.
+     opts.reels: a window onto three real reels instead of the game's glass
+     (games/casino.js mounts them at local (+-0.144 | 0, 1.34, -0.03), r 0.12). */
+  const TRIM = [0xff4a3a, 0x3ab8ff, 0xc06aff, 0x5ae07a];
   function slot(k, S2, ff, opts) {
     wrapKitPack(k);
-    const reels = !!(opts && opts.reels);
+    const reels = !!(opts && opts.reels), mob = !!CBZ.isMobileDevice, n = S2.hue % 4, lit = !!CBZ.screens;
     k.frame(S2.x, ff, S2.z, S2.yaw);                                // local +Z = the player's side
-    const cab = 0x1c1c22, trim = 0xc9a24a;
-    k.box(0, 0.06, 0, 0.62, 0.12, 0.58, 0x0e0e10);                  // plinth
-    k.box(0, 0.5, -0.04, 0.6, 0.76, 0.5, cab, "gloss");             // base cabinet
-    k.box(0, 0.93, 0.08, 0.6, 0.08, 0.3, 0x24242a, "gloss", 0.28);  // raked button deck
-    for (let i = 0; i < 5; i++) k.box(-0.2 + i * 0.1, 0.975, 0.1, 0.06, 0.012, 0.04, [0xe8e2c8, 0xe8e2c8, 0x9fe0ff, 0xffd46a, 0xff5a5a][i], "glow", 0.28);
-    k.box(0.2, 0.84, 0.23, 0.08, 0.05, 0.02, 0x0e0e10, "gloss");    // bill acceptor
-    if (!reels) k.box(0, 1.34, -0.1, 0.6, 0.78, 0.4, cab, "gloss");             // head cabinet
-    else {                                                          // head cabinet opened round the reel recess
-      k.box(0, 1.34, -0.19, 0.6, 0.78, 0.22, cab, "gloss");
-      for (const e of [-1, 1]) k.box(e * 0.275, 1.34, 0.0, 0.05, 0.78, 0.2, cab, "gloss");
-      k.box(0, 1.65, 0.0, 0.5, 0.16, 0.2, cab, "gloss");
-      k.box(0, 1.055, 0.0, 0.5, 0.21, 0.2, cab, "gloss");
+    const CAB = 0x17171d, IN = 0x23232b, CHR = 0xc4c9d0, on1 = lit ? CBZ.screens.lamp : function (c) { return c; }, LED = on1(TRIM[n]), Z = 0.1;
+    k.box(0, 0.04, -0.02, 0.54, 0.08, 0.46, 0x0a0a0c);              // the plinth, set back
+    const side = [[-0.28, 0.08], [0.2, 0.08], [0.23, 0.11], [0.23, 0.7], [0.3, 0.79], [0.3, 0.85], [0.13, 0.95], [0.13, 1.72], [0.08, 1.78], [-0.24, 1.78], [-0.28, 1.74]];
+    for (const e of [-1, 1]) k.prof(side, e > 0 ? 0.26 : -0.31, e > 0 ? 0.31 : -0.26, CAB, "gloss", mob ? 0 : 0.006);
+    // between the cheeks: the base with its shelf, then the head (cut round the reels)
+    k.prof([[-0.27, 0.09], [0.215, 0.09], [0.215, 0.7], [0.285, 0.79], [0.285, 0.845], [Z, 0.94], [Z, 1.0], [-0.27, 1.0]], -0.262, 0.262, IN, "gloss");
+    if (!reels) k.box(0, 1.385, -0.085, 0.524, 0.77, 0.37, IN, "gloss");
+    else {
+      k.box(0, 1.385, -0.22, 0.524, 0.77, 0.1, IN, "gloss");
+      k.box(0, 1.13, -0.035, 0.524, 0.27, 0.27, IN, "gloss");
+      k.box(0, 1.595, -0.035, 0.524, 0.35, 0.27, IN, "gloss");
+      for (const e of [-1, 1]) k.box(e * 0.241, 1.34, -0.035, 0.044, 0.16, 0.27, IN, "gloss");
+      k.box(0, 1.34, -0.168, 0.44, 0.16, 0.006, 0x050506);
     }
+    k.box(0, 1.775, -0.1, 0.52, 0.012, 0.34, CAB, "gloss");
+    // the light down each cheek's edge, and the chrome beside it
+    for (const e of [-1, 1]) {
+      const x = e * 0.285;
+      k.box(x, 0.4, 0.2325, 0.014, 0.56, 0.006, LED, "glow"); k.box(x, 1.335, 0.1325, 0.014, 0.75, 0.006, LED, "glow");
+      for (const q of [-1, 1]) { k.box(x + q * 0.012, 0.4, 0.232, 0.006, 0.58, 0.01, CHR, "metal"); k.box(x + q * 0.012, 1.335, 0.132, 0.006, 0.77, 0.01, CHR, "metal"); }
+    }
+    // the belly door: a dark pane in a chrome frame, the machine's name in it, its lock
+    k.box(0, 0.4, 0.2165, 0.47, 0.53, 0.006, CHR, "metal"); k.box(0, 0.4, 0.221, 0.45, 0.51, 0.006, 0x08080b, "gloss");
+    if (lit) k.box(0, 0.45, 0.2245, 0.42, 0.105, 0.004, "top" + n, "screen");
+    k.cyl(0.195, 0.23, 0.225, 0.011, 0.011, 0.01, CHR, "metal", Math.PI / 2, 0, 0, 10);
+    k.box(0, 0.2, 0.225, 0.3, 0.014, 0.006, 0x2c2c34, "metal");                              // the cash door's seam
+    // the shelf: a chrome lip, its buttons lying on the slope
+    k.cyl(0, 0.848, 0.289, 0.011, 0.011, 0.52, CHR, "metal", 0, 0, Math.PI / 2, mob ? 6 : 10);
+    const SL = 0.4730, on = function (u, t, h) { return [u, 0.892 + t * 0.4556 + h * 0.8902, 0.1935 - t * 0.8902 + h * 0.4556]; };   // (along, up the slope, off it)
+    for (let i = 0; i < 5; i++) {
+      const p = on(-0.205 + i * 0.062, 0, 0.003), q = on(-0.205 + i * 0.062, 0, 0.009);
+      k.box(p[0], p[1], p[2], 0.054, 0.008, 0.05, CHR, "metal", SL); k.box(q[0], q[1], q[2], 0.044, 0.008, 0.04, on1([0xfff2d0, 0xfff2d0, 0x9fe0ff, 0x9fe0ff, 0xffd46a][i]), "glow", SL);
+    }
+    { const p = on(0.175, 0, 0.005), q = on(0.175, 0, 0.013), sg = mob ? 14 : 24; k.cyl(p[0], p[1], p[2], 0.046, 0.05, 0.012, CHR, "metal", SL, 0, 0, sg); k.cyl(q[0], q[1], q[2], 0.036, 0.039, 0.014, on1(0xff3b2a), "glow", SL, 0, 0, sg); }
+    // the riser under the glass: note acceptor, ticket mouth, the players' card, a jack
+    k.box(0.15, 1.05, Z + 0.012, 0.12, 0.062, 0.024, 0x101014, "gloss"); k.box(0.15, 1.044, Z + 0.0255, 0.088, 0.009, 0.004, on1(0x5aff8a), "glow"); k.box(0.15, 1.062, Z + 0.0255, 0.05, 0.006, 0.003, 0xd8dce0);
+    k.box(-0.02, 1.05, Z + 0.008, 0.1, 0.04, 0.016, 0x101014, "gloss"); k.box(-0.02, 1.05, Z + 0.0175, 0.078, 0.007, 0.003, on1(0x9ad0ff), "glow");
+    k.box(-0.17, 1.05, Z + 0.006, 0.09, 0.05, 0.012, 0x101014, "gloss"); k.box(-0.17, 1.058, Z + 0.0135, 0.062, 0.02, 0.003, on1(0xff7a3a), "glow"); k.box(-0.17, 1.035, Z + 0.0135, 0.05, 0.004, 0.003, 0x000000);
     if (!reels) {
-      k.box(0, 1.34, 0.105, 0.56, 0.62, 0.02, 0x0e0e10, "gloss");     // bezel
-      k.box(0, 1.34, 0.117, 0.5, 0.54, 0.004, SCREEN[S2.hue % SCREEN.length], "glow");
+      k.box(0, 1.34, Z + 0.006, 0.522, 0.336, 0.014, CHR, "metal"); k.box(0, 1.34, Z + 0.011, 0.51, 0.324, 0.012, 0x050506, "gloss");
+      k.box(0, 1.34, 0.117, 0.5, 0.3125, 0.004, lit ? "slot" + n : 0x7a2a6a, lit ? "screen" : "glow");
     } else {
-      // reel window: a chrome bezel round a 0.13 m slot onto the three reels
-      // (22-stop strips at r 0.12, three symbols showing), a pay line across
-      // it, the paytable glass above and the credit meter below
-      k.box(0, 1.34, -0.17, 0.5, 0.36, 0.02, 0x060608);                              // recess back
-      k.box(0, 1.215, 0.05, 0.5, 0.11, 0.1, cab, "gloss");                           // fill under the window
-      k.box(0, 1.5, 0.05, 0.5, 0.16, 0.1, cab, "gloss");                             // fill over it
+      // the window: a chrome surround 0.43 x 0.13 onto the reels, their dividers, the pay line
       for (const e of [-1, 1]) {
-        k.box(0, 1.34 + e * 0.078, 0.108, 0.48, 0.026, 0.024, 0xb8bcc2, "metal");
-        k.box(e * 0.228, 1.34, 0.108, 0.026, 0.182, 0.024, 0xb8bcc2, "metal");
+        k.cyl(0, 1.34 + e * 0.073, Z + 0.004, 0.012, 0.012, 0.47, CHR, "metal", 0, 0, Math.PI / 2, mob ? 6 : 10);
+        k.cyl(e * 0.225, 1.34, Z + 0.004, 0.012, 0.012, 0.146, CHR, "metal", 0, 0, 0, mob ? 6 : 10);
+        k.box(e * 0.072, 1.34, Z - 0.006, 0.01, 0.13, 0.008, 0x2a2a30, "metal");
       }
-      for (const e of [-1, 1]) k.box(e * 0.072, 1.34, 0.1, 0.008, 0.13, 0.01, 0x2a2a30, "metal");  // reel dividers
-      k.box(0, 1.34, 0.118, 0.43, 0.005, 0.002, 0xff3a2a, "glow");                   // the pay line
-      k.box(0, 1.5, 0.103, 0.46, 0.13, 0.004, SCREEN[S2.hue % SCREEN.length], "glow"); // paytable glass
-      k.box(0, 1.215, 0.103, 0.26, 0.045, 0.004, 0xff4a2a, "glow");                  // credit meter
+      k.box(0, 1.34, 0.1, 0.43, 0.004, 0.003, on1(0xff3a2a), "glow");
+      k.box(0, 1.215, Z + 0.001, 0.3, 0.062, 0.004, CHR, "metal"); k.box(0, 1.215, Z + 0.0025, 0.29, 0.052, 0.005, 0x0a0606, "gloss");   // the credit meter's bezel
+      if (lit) k.box(0, 1.46, Z + 0.002, 0.42, 0.075, 0.004, "top" + n, "screen");
     }
-    for (const e of [-1, 1]) k.box(e * 0.3, 1.2, 0.08, 0.012, 1.3, 0.012, trim, "glow");   // LED edge strips
-    k.box(0, 1.86, -0.05, 0.58, 0.26, 0.3, cab, "gloss");           // topper
-    k.box(0, 1.86, 0.102, 0.52, 0.2, 0.004, SCREEN[(S2.hue + 2) % SCREEN.length], "glow");
-    k.cyl(0.24, 2.06, -0.05, 0.03, 0.03, 0.12, 0xff6a3a, "glow", 0, 0, 0, 8);           // candle
-    k.box(-0.2, 1.73, 0.1, 0.1, 0.012, 0.02, trim, "metal");
+    // the pay table between two speakers
+    k.box(0, 1.63, Z + 0.004, 0.33, 0.21, 0.01, CHR, "metal");
+    k.box(0, 1.63, Z + 0.009, 0.316, 0.1975, 0.004, lit ? "pays" : 0x2a5a9a, lit ? "screen" : "glow");
+    for (const e of [-1, 1]) { k.cyl(e * 0.212, 1.63, Z + 0.004, 0.034, 0.034, 0.01, 0x0c0c0f, "solid", Math.PI / 2, 0, 0, mob ? 10 : 18); k.torus(e * 0.212, 1.63, Z + 0.008, 0.035, 0.004, CHR, "metal", 0, 0, 0, null, mob ? 10 : 18); k.cyl(e * 0.212, 1.63, Z + 0.0095, 0.012, 0.016, 0.004, CHR, "metal", Math.PI / 2, 0, 0, 10); }
+    // the sign on top, the same from behind, and the lamp that calls the attendant
+    for (const e of [-1, 1]) k.cyl(e * 0.16, 1.8, -0.06, 0.012, 0.012, 0.06, CHR, "metal", 0, 0, 0, 8);
+    k.pill(0, 1.91, -0.06, 0.62, 0.18, 0.09, CHR, "metal", 0, mob ? 5 : 9); k.pill(0, 1.91, -0.06, 0.6, 0.16, 0.1, LED, "glow", 0, mob ? 5 : 9); k.pill(0, 1.91, -0.06, 0.584, 0.144, 0.104, 0x0a0608, "solid", 0, mob ? 5 : 9);
+    if (lit) k.box(0, 1.91, -0.06, 0.5, 0.125, 0.11, "top" + n, "screen");
+    k.cyl(0.21, 2.01, -0.06, 0.024, 0.03, 0.03, CHR, "metal", 0, 0, 0, 10); k.cyl(0.21, 2.045, -0.06, 0.021, 0.021, 0.045, on1(0xffa63a), "glow", 0, 0, 0, 10); k.cyl(0.21, 2.085, -0.06, 0.021, 0.021, 0.035, 0xf4f4ee, "glow", 0, 0, 0, 10); k.cyl(0.21, 2.105, -0.06, 0.012, 0.022, 0.01, CHR, "metal", 0, 0, 0, 10);
   }
   function lampOver(k, Lp, ff, ceil) {
     const drop = Math.min(1.9, ceil - ff - 0.2);
@@ -1268,7 +1219,7 @@
     L.lamps.forEach(function (Lp) { lampOver(k, Lp, ff, F.ceil); });
     const group = new THREE.Group();
     if (L.cage) cage(k, L.cage, ff, group);
-    // Mahogany door casing, brass threshold & baseboard trim on the BOH partition
+    // the staff door's casing and brass threshold (the partition itself is papered with the room: city/fitout_work.js)
     if (L.boh) {
       const BH = L.boh, dp = W(F, BH.staffDoorLat, BH.bohDep);
       const yawP = yawOf(F, 0, -1);
@@ -1277,16 +1228,6 @@
       for (const sd of [-1, 1]) k.box(sd * (dw / 2 + 0.04), dh / 2, 0, 0.08, dh + 0.06, pt, 0x1c1410, "gloss");
       k.box(0, dh + 0.04, 0, dw + 0.16, 0.08, pt, 0x1c1410, "gloss");
       k.box(0, 0.008, 0, dw, 0.016, BH.pt, 0xc9a24a, "metal");
-      // Brass dado/wainscot rail along each solid segment of the public BOH wall
-      const segs = BH.segs || [[BH.bohL0, BH.bohL1]];
-      for (let si = 0; si < segs.length; si++) {
-        const s0 = segs[si][0], s1 = segs[si][1], sw = s1 - s0;
-        if (sw < 0.15) continue;
-        const pm = W(F, (s0 + s1) / 2, BH.bohDep - BH.pt / 2 - 0.015);
-        k.frame(pm.x, ff, pm.z, yawP);
-        k.box(0, 0.08, 0, sw, 0.16, 0.025, 0x1c1410, "gloss");
-        k.box(0, 1.05, 0, sw, 0.05, 0.025, 0xc9a24a, "metal");
-      }
     }
     if (L.bar) {
       const VF = CBZ.cityVenueFixtures, B2 = L.bar;
@@ -1444,6 +1385,14 @@
   }, 90);
 
   CBZ.dressCasino = dressCasino;
+  // the count room's partition, for the fit-out that papers it (city/fitout_work.js). A phone's floor waits in PENDING_LAY
+  // until he is near, and the walls can be finished before that: then it is laid out here.
+  CBZ.casinoBoh = function (group) {
+    const mine = function (l) { return !!(l && l.building && l.building.group === group); };
+    let lot = LOTS.find(mine);
+    if (!lot && (lot = PENDING_LAY.find(mine)) && !isCasinoDown(lot)) { runLayout(lot); if (CBZ.markCollidersDirty) CBZ.markCollidersDirty(); }
+    return (lot && !isCasinoDown(lot) && lot._casinoLay && lot._casinoLay.boh) || null;
+  };
   /* A TOWN CASINO WHOSE SHELL LANDS AFTER THE PASS. A town is built when you
      come near it, long after the order-90 pass, and a parcel already in sight
      builds its shell at once (city/towngen.js: not "late"), so nothing ever

@@ -1357,6 +1357,8 @@
     // the gun kit's lie along the bore, the quarter turn in their geometry
     else if (g.type === "LatheGeometry" && pr.points && pr.points.length > 2) {
       s = { kind: 3, pts: pr.points.map(function (v) { return [v.x, v.y]; }) };
+      // (a turned part that is hollow, a tube or a sleeve, is full to a hand: nobody's thumb is in the barrel)
+      const n = s.pts.length; if (n && s.pts.every(function (p) { return p[0] > 1e-6; })) s.pts.push([0, s.pts[n - 1][1]], [0, s.pts[0][1]]);
       let y1 = -Infinity; pr.points.forEach(function (v) { y1 = Math.max(y1, v.y); });
       if (Math.abs(bb.max.y - y1) > 1e-4 && Math.abs(bb.min.z + y1) < 1e-4) M = _sT.copy(M).multiply(LAID);
     }
@@ -1751,9 +1753,17 @@
       const p1 = past(b1, 0, 0.95), p2 = past(b2, 0, 1.2), p0 = past(s0, 0, 0.55);
       return padCost(F, own, C, 1, THUMB_PADS, 1, false, meet) + 700 * (p0 * p0 + p1 * p1 + p2 * p2) + 16 * s0 * s0 + 14 * b1 * b1 + 22 * b2 * b2 + 60 * tw * tw + 34 * w1 * w1 + 46 * w2 * w2;
     };
-    const x = [0, 0, 0, 0, 0, 0];
-    const c = descend(cost, x, [0.16, 0.16, 0.2, 0.2, 0.2, 0.2], 3);
+    const x = [0, 0, 0, 0, 0, 0], step = [0.16, 0.16, 0.2, 0.2, 0.2, 0.2];
+    let c = descend(cost, x, step, 3);
+    // (nothing under it where it lies, or run right into the thing: it looks for its face, all ways round)
     at(x);
+    const g = F.d(C[6] + (C[9] - C[6]) * 0.7, C[7] + (C[10] - C[7]) * 0.7, C[8] + (C[11] - C[8]) * 0.7);
+    if (g > 16 || g < 3) {
+      let y = null, yc = Infinity;
+      for (let a = -0.5; a < 0.6; a += 0.25) for (let b = -0.5; b < 0.6; b += 0.25) for (let e = -0.6; e < 0.7; e += 0.6) for (let f = -0.6; f < 0.7; f += 0.6) { const t = [a, b, e, f, e, f], v = cost(t); if (v < yc) { yc = v; y = t; } }
+      yc = descend(cost, y, step, 3); if (yc < c) { c = yc; for (let i = 0; i < 6; i++) x[i] = y[i]; }
+      at(x);
+    }
     return { C: Array.from(C), cost: c };
   }
   const chainM = function (C) { return [0, 1, 2, 3].map(function (j) { return [C[j * 3] / 1000, C[j * 3 + 1] / 1000, C[j * 3 + 2] / 1000]; }); };

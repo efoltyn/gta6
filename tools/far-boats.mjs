@@ -12,7 +12,7 @@ const load = (f) => { try { vm.runInThisContext(fs.readFileSync(R + f, "utf8"), 
 const cm = (c) => new THREE.MeshLambertMaterial({ color: c }), any = () => ({ add() {}, box() {}, put() {} });
 const C = globalThis.CBZ = { CONFIG: {}, deviceClass: "desktop", cmat: cm, mat: cm, colliders: [], platforms: [], updaters: [], scene: new THREE.Scene(), camera: new THREE.PerspectiveCamera(), onUpdate() {}, onAlways() {}, addLandmass() {}, game: { mode: "city" }, qScale: () => 1, cityPools: any(), flags: null };
 const page = fs.readFileSync(R + "index.html", "utf8"), listed = [...new Set([...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]))];
-load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|water_hulls|water_stability|water_spec)|city\/(economy|yachts|piracy|ferry_hull))\.js/.test(f)) load(f);
+load("src/config.js"); for (const f of listed) if (/src\/(core\/seed|world\/(hull_loft|cabinkit|boatparts|water_hulls|water_stability|water_spec)|city\/(machinekit|economy|yachts|piracy|ferry_hull))\.js/.test(f)) load(f);
 // A partial refresh preserves the other artists’ existing silhouettes.
 const path = R + "src/city/far_boat_shapes.js", requested = process.argv.slice(2), MH = C.marineHulls;
 if (requested.length) load("src/city/far_boat_shapes.js");
@@ -32,14 +32,14 @@ for (const key of requested.length ? requested : MH.keys()) {
         const dim = m.transparent ? 0.55 : 1, c = m.color || { r: 1, g: 1, b: 1 }, one = [], col = [0, 0, 0];
         for (let i = q.start; i + 2 < Math.min(q.start + q.count, n); i += 3) {
           for (let j = 0; j < 3; j++) { const v = ix ? ix.getX(i + j) : i + j; A[j].fromBufferAttribute(P, v).applyMatrix4(M); }
-          const v = ix ? ix.getX(i) : i, rgb = [c.r, c.g, c.b].map((x, j) => x * dim * (K && m.vertexColors ? [K.getX(v), K.getY(v), K.getZ(v)][j] : 1));
+          const v = ix ? ix.getX(i) : i, rgb = [c.r, c.g, c.b].map((x, j) => x * dim * (K && m.vertexColors ? [K.getX(v), K.getY(v), K.getZ(v)].map(o.userData.noSeal ? Math.sqrt : (q) => q)[j] : 1));      // (machinekit writes its colours linear)
           if (m.emissive) rgb.forEach((_, j) => rgb[j] += [m.emissive.r, m.emissive.g, m.emissive.b][j] * (m.emissiveIntensity || 1) * 0.5);
           one.push([A.map((a) => a.toArray()), rgb]); rgb.forEach((x, j) => col[j] += x);
         }
         if (!one.length) continue;
         // a mast, a rail, a stay: a thin long thing would fall flat on the grid
         const V = one.flatMap((t) => t[0]), far = (a) => V.reduce((b, p) => Math.hypot(p[0] - a[0], p[1] - a[1], p[2] - a[2]) > Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) ? p : b, a), a = far(V[0]), b = far(a), ax = b.map((x, j) => x - a[j]), len = Math.hypot(...ax) || 1, u = ax.map((x) => x / len);
-        const off = Math.max(...V.map((p) => { const d = p.map((x, j) => x - a[j]), t = d[0] * u[0] + d[1] * u[1] + d[2] * u[2]; return Math.hypot(d[0] - t * u[0], d[1] - t * u[1], d[2] - t * u[2]); }));
+        const off = V.reduce((most, p) => { const d = p.map((x, j) => x - a[j]), t = d[0] * u[0] + d[1] * u[1] + d[2] * u[2]; return Math.max(most, Math.hypot(d[0] - t * u[0], d[1] - t * u[1], d[2] - t * u[2])); }, 0);
         if (len > cell * 3 && off < cell * 0.7) {
           const w = Math.max(off * 0.6, loa * 0.002, 0.025), n1 = Math.abs(u[1]) < 0.9 ? [u[2], 0, -u[0]] : [0, -u[2], u[1]], l1 = Math.hypot(...n1), v = n1.map((x) => x / l1 * w), q = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
           const rgb = col.map((x) => x / one.length), at = (e, s1, s2) => (e ? b : a).map((x, j) => x + s1 * v[j] + s2 * q[j]);

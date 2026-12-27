@@ -88,7 +88,7 @@
       shell: sh(lam(0x8f969f)),
       panel: sh(lam(0x2a2e34)),
       wood: sh(lam(0x5a3d28)),
-      screen: sh(cmat(0x0b1622, { emissive: 0x12304a, ei: 0.85 })),
+      screen: CBZ.screens ? CBZ.screens.plain() : sh(cmat(0x0b1622, { emissive: 0x12304a, ei: 0.85 })),
       clight: sh(cmat(0xfff3dc, { emissive: 0xffeac4, ei: 0.8 })),
       blade: sh(vmat("metal", 0x24292f)),
       navR: basic(0xff2a1e), navG: basic(0x1eff4a), navW: basic(0xf4f8ff),
@@ -627,6 +627,8 @@
   // ---------------------------------------------------------------------------
   // Octagonal outline, gently domed front and back. Shared vertices matter
   // here: two pads per seat, up to several hundred seats on a single plane.
+  // a picture out of city/screens.js on a face of the "screen" material
+  function shows(name, g) { if (CBZ.screens) CBZ.screens.map(g.attributes.uv.array, name); return g; }
   function seatPad(w, h, d, r) {
     const x = w / 2, y = h / 2;
     const outline = [[x-r,y], [-x+r,y], [-x,y-r], [-x,-y+r], [-x+r,-y], [x-r,-y], [x,-y+r], [x,y-r]];
@@ -660,11 +662,11 @@
       P.put(opts.fabric || "fabric", back(seatPad(sw - 0.05, backH, 0.11, 0.065), 0, 0));
       P.put("shell", back(seatPad(sw - 0.045, backH - 0.07, 0.045, 0.04), -0.045, -0.057));
       P.put("cover", back(seatPad(sw - 0.15, 0.17, 0.048, 0.035), backH / 2 - 0.11, 0.052));
-      const rear = function (w, h, y, z) { return back(new THREE.PlaneGeometry(w, h).rotateY(Math.PI), y, z); };
+      const rear = function (w, h, y, z, name) { const g = new THREE.PlaneGeometry(w, h).rotateY(Math.PI); return back(name ? shows(name, g) : g, y, z); };
       P.put("liner", rear(sw - 0.12, 0.19, -0.14, -0.082));
       P.put("floor", rear(0.075, 0.027, -0.047, -0.085));
       P.put("panel", rear(sw - 0.135, 0.183, 0.096, -0.082));
-      P.put("screen", rear(sw - 0.165, 0.154, 0.096, -0.085));
+      P.put("screen", rear(sw - 0.165, 0.154, 0.096, -0.085, i % 3 === 1 ? "match" : "world"));
     }
     for (let i = 0; i <= n; i++) {
       const ax = -W / 2 + sw * i;
@@ -737,7 +739,7 @@
     if ((dk.screens || 6) >= 5) scr.push(0);
     for (const x of scr) {
       D.put("dark", onPanel(new THREE.BoxGeometry(sz + 0.05, sz + 0.05, 0.025), x, 0.02, 0.0125));
-      D.put("screen", onPanel(new THREE.PlaneGeometry(sz, sz).rotateY(Math.PI), x, 0.02, 0.026));
+      D.put("screen", onPanel(shows(x === 0 || (scr.length < 5 && x === scr[3]) ? "eicas" : x === scr[0] || x === scr[2] ? "pfd" : "nd", new THREE.PlaneGeometry(sz, sz).rotateY(Math.PI)), x, 0.02, 0.026));
       for (let k = 0; k < 4; k++) D.put("shell", onPanel(new THREE.BoxGeometry(0.022, 0.016, 0.018), x - sz * 0.36 + k * sz * 0.24, 0.02 - sz / 2 - 0.045, 0.009));
     }
     // ---- glareshield: the hood over the panel, its autopilot strip and knobs
@@ -794,7 +796,7 @@
       const pz0 = zK, pz1 = dk.zSeat + 0.1, len = pz0 - pz1, top = F + 0.64;
       D.put("panel", KT.xf(KT.rbox(0.42, top - F, len, 0.03, 2), 0, (F + top) / 2, (pz0 + pz1) / 2));
       for (const s of [1, -1]) {
-        D.put("screen", KT.xf(new THREE.PlaneGeometry(0.13, 0.09), s * 0.1, top + 0.012, pz0 - 0.1, -HP));
+        D.put("screen", KT.xf(shows("radio", new THREE.PlaneGeometry(0.13, 0.09).rotateZ(Math.PI)), s * 0.1, top + 0.012, pz0 - 0.1, -HP));
         D.put("dark", KT.xf(new THREE.BoxGeometry(0.16, 0.02, 0.26), s * 0.1, top + 0.005, pz0 - 0.16));
         for (let r = 0; r < 3; r++) for (let c = 0; c < 4; c++) {
           D.put("shell", KT.xf(new THREE.BoxGeometry(0.022, 0.012, 0.018), s * 0.1 - 0.045 + c * 0.03, top + 0.017, pz0 - 0.18 - r * 0.03));
@@ -1702,7 +1704,7 @@
       C.put("int", "wood", KT.xf(KT.rbox(dw, dh - 0.03, 0.035, 0.01, 1), dw / 2 + 0.01, FL + (dh - 0.03) / 2, zb - 0.025));   // the pocket door, half out
       C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.03, 0.14, 0.04), 0.05, FL + 0.95, zb - 0.025));
       C.put("int", "dark", KT.xf(new THREE.BoxGeometry(0.16, 0.05, 0.01), 0, FL + dh + 0.12, zb + 0.006));
-      C.put("int", "screen", KT.xf(new THREE.BoxGeometry(0.12, 0.03, 0.006), 0, FL + dh + 0.12, zb + 0.012));
+      C.put("int", "clight", KT.xf(new THREE.BoxGeometry(0.12, 0.03, 0.006), 0, FL + dh + 0.12, zb + 0.012));
       // the floor in stone
       C.put("int", "cover", KT.xf(new THREE.BoxGeometry(1.5, 0.012, zb - zd(14.0) - 0.08), 0, FL + 0.006, (zb + zd(14.0)) / 2));
       // the toilet: a pedestal and bowl turned on a lathe, the seat, the lid up, the flush plate
@@ -2008,7 +2010,7 @@
         return g.translate(x, y, -offset).rotateX(-0.12).translate(0, CY + 0.2, zd(1.78));
       };
       D.put("dark", dash(new THREE.BoxGeometry(0.324, 0.23, 0.02), sd * 0.255, 0.006, 0.068));
-      D.put("screen", dash(new THREE.PlaneGeometry(0.29, 0.192).rotateY(Math.PI), sd * 0.255, 0.009, 0.08));
+      D.put("screen", dash(shows(sd > 0 ? "pfd" : "nd", new THREE.PlaneGeometry(0.29, 0.192).rotateY(Math.PI)), sd * 0.255, 0.009, 0.08));
       D.put("metal", dash(new THREE.CircleGeometry(0.046, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.075));
       D.put("dark", dash(new THREE.CircleGeometry(0.039, 12).rotateY(Math.PI), 0, 0.06 * sd, 0.078));
       D.put("metal", dash(new THREE.BoxGeometry(0.005, 0.038, 0.003).rotateZ(sd * 0.51), 0.005, 0.06 * sd + 0.01, 0.081));
@@ -2112,13 +2114,13 @@
       for (const z of [-0.43, 0.35]) box("fabric", 0.602, 0.14, 0.091, 0.375, -0.15, z);
       for (const x of [0.06, 0.69]) R.put("metal", KT.tube([[x, -0.2, -0.63], [x, -0.02, -0.52], [x, -0.02, 0.53], [x, -0.2, 0.62]], 0.017, 10, 6));
       box("panel", 0.455, 0.3, 0.118, 0.25, 0.52, zWall + 0.058);
-      box("screen", 0.335, 0.222, 0.01, 0.22, 0.52, zWall + 0.12);
+      R.put("screen", KT.xf(shows("match", new THREE.PlaneGeometry(0.335, 0.222)), 0.22, 0.52, zWall + 0.125));
       for (let i = 0; i < 3; i++) box("clight", 0.024, 0.017, 0.01, 0.429, 0.46 + i * 0.048, zWall + 0.12);
     } else if (variant === "police" || variant === "news") {
       // Operator displays on the backs of the front seats.
       for (const x of [-0.42, 0.42]) {
         box("panel", 0.417, 0.288, 0.072, x, 0.38, 1.184, -0.2);
-        box("screen", 0.362, 0.22, 0.015, x, 0.395, 1.139, -0.2);
+        R.put("screen", KT.xf(shows(x < 0 ? "map" : "cam2", new THREE.PlaneGeometry(0.362, 0.22).rotateY(Math.PI)), x, 0.395, 1.131, -0.2));
         for (const k of [-1, 0, 1]) box("shell", 0.035, 0.016, 0.01, x + k * 0.071, 0.281, 1.16);
       }
     }
@@ -2353,26 +2355,14 @@
       D.put("panel", onP(KT.rbox(1.2, 0.34, PDp, 0.03, 2), 0, 0, -PDp / 2));
       for (const x of [0.42, 0.15, -0.15, -0.42]) {
         D.put("dark", onP(new THREE.BoxGeometry(0.21, 0.19, 0.02), x, 0.02, 0.01));
-        D.put("screen", onP(new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI), x, 0.02, 0.021));
-        // Passive attitude references and engine tapes for the unoccupied
-        // cockpit. The live gauges replace this whole panel when you fly.
-        if (Math.abs(x) > 0.3) {
-          D.put("shell", onP(new THREE.PlaneGeometry(0.115, 0.007).rotateY(Math.PI), x, 0.012, 0.022));
-          for (const d of [0.029, 0.046]) D.put("shell", onP(new THREE.PlaneGeometry(0.041, 0.004).rotateY(Math.PI), x, d, 0.022));
-          D.put("dark", onP(new THREE.PlaneGeometry(0.147, 0.049).rotateY(Math.PI), x, -0.024, 0.022));
-        } else {
-          for (let k = 0; k < 4; k++) {
-            const ht = [0.07, 0.1, 0.063, 0.092][k];
-            D.put("shell", onP(new THREE.PlaneGeometry(0.014, ht).rotateY(Math.PI), x - 0.056 + 0.037 * k, -0.034 + ht * 0.5, 0.022));
-          }
-        }
+        D.put("screen", onP(shows(Math.abs(x) > 0.3 ? "pfd" : x > 0 ? "nd" : "eicas", new THREE.PlaneGeometry(0.17, 0.15).rotateY(Math.PI)), x, 0.02, 0.021));
         for (let k = 0; k < 3; k++) D.put("shell", onP(new THREE.BoxGeometry(0.02, 0.014, 0.016), x - 0.05 + k * 0.05, -0.115, 0.008));
       }
       D.put("dark", KT.xf(KT.rbox(1.24, 0.06, 0.26, 0.025, 2), 0, PY + 0.19, PZ + 0.02));
       // centre console from the panel down to the floor, radios on its top
       D.put("panel", KT.xf(KT.rbox(0.22, 0.5, 0.63, 0.03, 2), 0, -0.25, 2.235));
       for (const z of [2.42, 2.2]) {
-        D.put("screen", KT.xf(new THREE.PlaneGeometry(0.14, 0.07), 0, 0.006, z, -HP));
+        D.put("screen", KT.xf(shows("radio", new THREE.PlaneGeometry(0.14, 0.07).rotateZ(Math.PI)), 0, 0.006, z, -HP));
         for (const x of [-0.06, 0.06]) D.put("shell", KT.xf(new THREE.CylinderGeometry(0.012, 0.012, 0.02, 8), x, 0.01, z - 0.07));
       }
       for (const s of [1, -1]) {

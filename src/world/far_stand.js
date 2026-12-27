@@ -109,16 +109,15 @@
   function treeKit() {
     if (kit) return kit;
     const VK = CBZ.vegetationKit;
-    if (!VK || !VK.midOf || !CBZ.treeCrownGeo) return null;
-    const crown = function (o) {
-      const g = CBZ.treeCrownGeo(o), m = VK.midOf(g), t = m && VK.thin ? VK.thin(m) : null, q = (t || m || g).clone();
+    if (!VK || !VK.planted) return null;
+    const crown = function (kind) {
+      const g = VK.planted(kind).crown, m = VK.midOf(g), t = m && VK.thin ? VK.thin(m) : null, q = (t || m || g).clone();
       q.computeBoundingBox(); const b = q.boundingBox, r = Math.max(b.max.x, -b.min.x, b.max.z, -b.min.z);
       q.translate(0, -b.min.y, 0); q.scale(1 / r, 1 / (b.max.y - b.min.y), 1 / r);      // (a crown one metre high, one metre from its middle)
       q._shared = true; return { geo: q, thin: !!t };
     };
     const bole = new THREE.CylinderGeometry(0.62, 1, 1, 4, 1, true); bole.translate(0, 0.5, 0); bole._shared = true;
-    kit = { bole: bole, broad: crown({ tiers: 2, r: 1.25, h: 2.7, seg: 7, taper: 0.66, site: "street", leaf: true, cards: 12 }),
-      fir: crown({ tiers: 3, r: 1.05, h: 3.9, seg: 7, site: "street", leaf: true, cards: 12 }) };
+    kit = { bole: bole, broad: crown("street"), fir: crown("fir") };
     return kit;
   }
   function dressed(base) {                       // a clone keeps no hook of its own

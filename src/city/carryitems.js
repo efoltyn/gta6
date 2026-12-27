@@ -576,18 +576,6 @@
     soft(g, bk, 0.031, 0.128, 0.036, 0.0135, 0, -0.008, 0.002, 0.10, 0, 0); soft(g, bk, 0.036, 0.018, 0.060, 0.007, 0, 0.040, 0.010); soft(g, rd, 0.012, 0.030, 0.012, 0.004, 0, 0.020, 0.024); bx(g, gr, 0.004, 0.008, 0.012, 0.036, 0.120, 0.010);
     hold(g, { kg: 1.6, how: "horn", grip: [0, 0, 0], r: 0.0165, box: [0.236, 0.27, 0.32] });
   });
-  /* A FISHING ROD along +Y from its butt, the hand at the origin: cork above and below the reel seat, the reel under it, rings
-     out to the tip, and the bend of a rod with a line on it. The tip in userData.tip. */
-  build("fishrod", function (g) {
-    const cork = S(0xc8a06a), blank = S(0x2b3038), foil = S(0xa9b0b8), dark = S(0x17191d), P = []; for (let i = 0; i <= 12; i++) { const t = i / 12; P.push([0, 0.28 + t * 1.95, 0.16 * t * t * t]); }
-    cy(g, cork, 0.0135, 0.0155, 0.200, 0, -0.235, 0, 0, 0, 0, 10); cy(g, dark, 0.0165, 0.0165, 0.020, 0, -0.342, 0, 0, 0, 0, 10); cy(g, dark, 0.0110, 0.0110, 0.150, 0, -0.060, 0, 0, 0, 0, 10); cy(g, foil, 0.0135, 0.0135, 0.016, 0, 0.022, 0, 0, 0, 0, 10); cy(g, cork, 0.0095, 0.0145, 0.200, 0, 0.130, 0, 0, 0, 0, 10); cy(g, foil, 0.0098, 0.0098, 0.010, 0, 0.234, 0, 0, 0, 0, 10);
-    const taper = G("rodblank", () => { const q = new THREE.TubeGeometry(new THREE.CatmullRomCurve3([[0, 0.23, 0]].concat(P).map((p) => new THREE.Vector3(...p))), 18, 1, 6, false), A = q.attributes.position, N = q.attributes.normal; for (let i = 0; i < A.count; i++) { const y = A.getY(i) - N.getY(i), r = mix(0.0068, 0.0014, clamp((y - 0.23) / 2.0, 0, 1)); A.setXYZ(i, A.getX(i) - N.getX(i) * (1 - r), A.getY(i) - N.getY(i) * (1 - r), A.getZ(i) - N.getZ(i) * (1 - r)); } return q; }); put(g, taper, blank, 0, 0, 0);
-    for (const i of [2, 5, 8, 10, 12]) { const p = P[i], r = mix(0.014, 0.0035, i / 12); K.to(g, foil, r, 0.0011, p[0], p[1], p[2] - r - 0.003, LZ, 0, 0); bx(g, dark, 0.004, 0.018, 0.005, p[0], p[1], p[2] - 0.003); }
-    cy(g, dark, 0.004, 0.004, 0.050, 0, -0.052, -0.030, LZ, 0, 0, 6); soft(g, dark, 0.030, 0.050, 0.034, 0.010, 0, -0.050, -0.066); cy(g, foil, 0.0215, 0.0235, 0.030, 0, -0.018, -0.068, 0, 0, 0, 14); cy(g, S(0xd9e4d2), 0.0180, 0.0180, 0.022, 0, 0.004, -0.068, 0, 0, 0, 14); cy(g, foil, 0.0225, 0.0225, 0.004, 0, 0.018, -0.068, 0, 0, 0, 14); tb(g, foil, "bail", [[-0.026, 0.004, -0.068], [-0.020, 0.018, -0.090], [0, 0.024, -0.098], [0.020, 0.018, -0.090], [0.026, 0.004, -0.068]], 0.0013, 8); cy(g, foil, 0.0030, 0.0030, 0.050, 0.030, -0.058, -0.066, 0, 0, LZ, 6); cy(g, dark, 0.0065, 0.0065, 0.026, 0.055, -0.058, -0.052, LZ, 0, 0, 8);
-    const l = []; for (const i of [2, 5, 8, 10, 12]) l.push([P[i][0], P[i][1], P[i][2] - mix(0.014, 0.0035, i / 12) - 0.003]); tb(g, S(0xdfe7ea), "rodline", [[0, 0.018, -0.090]].concat(l), 0.00055, 14);
-    g.userData.tip = [0, P[12][1], P[12][2]]; hold(g, { kg: 0.5, how: "rod", grip: [0, -0.050, 0], r: 0.0120, box: [0.06, 2.5, 0.2], tip: g.userData.tip });
-  });
-
   /* AN UMBRELLA, up: eight gores drawn tight between their ribs, the edge scalloped, lighter on top than underneath; the
      ribs, the stretchers and the runner on its shaft; a wooden crook, its straight part in the fist. opts.hex the cloth. */
   build("umbrella", function (g, C, name, row, o) {
@@ -618,14 +606,6 @@
     cy(g, st, 0.0050, 0.0050, 0.680, 0, 0.500, 0, 0, 0, 0, 7); cy(g, bk, 0.0105, 0.0105, 0.046, 0, 0.612, 0, 0, 0, 0, 8); cy(g, bk, 0.0052, 0.0150, 0.012, 0, 0.843, 0, 0, 0, 0, 8); cy(g, st, 0.0032, 0.0050, 0.052, 0, 0.874, 0, 0, 0, 0, 6);
     cy(g, S(0xc2a25a), 0.0098, 0.0112, 0.016, 0, 0.170, 0, 0, 0, 0, 10); tb(g, wood, "crook", [[0, 0.164, 0], [0, 0.120, 0], [0, 0.072, 0], [0, 0.036, 0.004], [0, 0.012, 0.020], [0, 0.011, 0.045], [0, 0.030, 0.062], [0, 0.050, 0.064]], 0.0113, 16); K.sh(g, wood, 0.0113, 0, 0.050, 0.064, 1, 1, 1);
     hold(g, { kg: 0.5, how: "brolly", grip: [0, 0.110, 0], r: 0.0115, top: TOP, box: [2 * R, 0.90, 2 * R] });
-  });
-
-  /* A ROD REST let into the ground: a post, and the tube at its top a rod's butt stands in, leaning out by 0.5. The rod's
-     own origin there: userData.rod { p, tilt }. */
-  build("rodrest", function (g) {
-    const st = S(0x59616a), dk1 = S(0x23272c), a = 0.5, c = Math.cos(a), s = Math.sin(a), y = 0.60;
-    cy(g, st, 0.017, 0.019, y, 0, y / 2, 0, 0, 0, 0, 8); cy(g, dk1, 0.045, 0.052, 0.014, 0, 0.007, 0, 0, 0, 0, 10); cy(g, st, 0.026, 0.026, 0.26, 0, y + 0.06 * c, 0.030 + 0.06 * s, a, 0, 0, 10); cy(g, dk1, 0.0285, 0.0285, 0.018, 0, y + 0.185 * c, 0.030 + 0.185 * s, a, 0, 0, 10); cy(g, dk1, 0.0285, 0.0285, 0.018, 0, y - 0.065 * c, 0.030 - 0.065 * s, a, 0, 0, 10);
-    const d = -0.06 + 0.352; g.userData.rod = { p: [0, y + d * c, 0.030 + d * s], tilt: a };
   });
 
   /* A GUITAR CASE, lying on its back: black cloth over wood in the outline of the guitar, a steel lip where the lid meets it,

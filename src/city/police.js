@@ -950,6 +950,7 @@
     // no squad-wide same-frame retarget: each officer's first look is his own
     cop.retarget = LAW.jitter(cop, 1) * 0.6;
     if (ranksOn()) { const rk = rosterRank(); if (rk) cop.copRank = rk; }
+    if (CBZ.cityBadgeName) cop.name = CBZ.cityBadgeName(cop);      // "Officer Walsh", for whoever prints the bare name
     if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(cop);
     // BODY ARMOR (armor.js, feature-detected): SWAT wear a full plate carrier +
     // helmet; a regular beat cop sometimes wears a concealable soft vest. The API
@@ -1066,7 +1067,7 @@
       const c = makeCop(px, pz, false, false);
       if (!c) continue;
       c.copRank = spec.key;                            // the roster slot does not decide brass
-      c.name = spec.pip;                               // the killfeed says who you dropped
+      if (CBZ.cityBadgeName) c.name = CBZ.cityBadgeName(Object.assign(c, { name: "" }));      // the killfeed says who you dropped
       c._watch = true;
       // THE SHARED POST RECORD (city/garrison.js) — see the roadblock site for
       // why. The watch names NO {org, verb}: the brass ARE the authority, and
@@ -1110,21 +1111,34 @@
     const F = F_();
     if (!F || !F.canJoin || !F.join) return;
     const can = F.canJoin(POLICE_ID);
-    if (!can.ok) { copBark(c, [can.why || "No."]); return; }
+    if (!can.ok) { copSay(c, can.why || "No.", 2.4); return; }
     if (!F.join(POLICE_ID, "enlisted")) return;
+    const deputy = c.kind === "cop" ? c._rankWord === "Deputy" : !!(CBZ.cityLawOffice && c.vendor && (CBZ.cityLawOffice(c.vendor) || {}).rank === "Deputy");
     // A resignation and immediate return cannot refill a duty belt.
     const alreadyIssued = !!g.cityOutfitsOwned?.police;
     try {
       const own = g.cityOutfitsOwned || (g.cityOutfitsOwned = {});
       own.police = true;
-      if (CBZ.cityWearOutfit) CBZ.cityWearOutfit("police", { silent: true });
+      if (deputy) own.sheriff = true;
+      if (CBZ.cityWearOutfit) CBZ.cityWearOutfit(deputy ? "sheriff" : "police", { silent: true });
       if (!alreadyIssued && CBZ.cityGiveWeapon) CBZ.cityGiveWeapon("Pistol");
       if (!alreadyIssued && CBZ.cityAddAmmo) CBZ.cityAddAmmo(36);
       const inv = g.cityInv || (g.cityInv = {});
       if (!(inv.Handcuffs > 0)) inv.Handcuffs = 1;          // the duty belt's cuffs
     } catch (e) {}
-    copBark(c, ["Welcome to the department, officer."]);
+    copSay(c, deputy ? "You're a deputy now. Wear the badge like it matters." : "Welcome to the department, officer.", 3);
   }
+  // the nearest call on the radio, marked; or nothing doing
+  function sendMe(c) {
+    const q = dispatchFor(c);
+    if (!q) { copSay(c, "Radio's quiet. Stay on patrol.", 2.4); return; }
+    const what = q.crash ? "Traffic collision" : q.alarm ? "Alarm" : q.body ? "Body reported" : "Police call";
+    if (CAREER.call !== q) { clearDutyCall(); CAREER.call = q; }
+    CAREER.route = CBZ.fullMap?.setWaypoint?.(q.x, q.z, what, { exact: true });
+    copSay(c, what + ". I've marked the scene.", 2.6);
+  }
+  // the same from behind the desk of a law office (city/civic.js)
+  CBZ.cityPoliceDesk = { member: copMember, enlist, work: sendMe };
   function appointChief(why) {
     const F = F_();
     if (!F || !F.promote) return false;
@@ -1187,16 +1201,7 @@
       canShow:c=>free(c) && (copMember() || station(c)),
       label:()=>copMember() ? "Ask for work" : "Enlist", onSelect(c) {
         if (!free(c)) return;
-        if (!copMember()) { if (station(c)) enlist(c); return; }
-        const q = dispatchFor(c);
-        if (!q) { copBark(c,["Radio's quiet. Stay on patrol."]); return; }
-        const what = q.crash ? "Traffic collision" : q.alarm ? "Alarm" : q.body ? "Body reported" : "Police call";
-        if (CAREER.call !== q) {
-          clearDutyCall();
-          CAREER.call = q;
-        }
-        CAREER.route = CBZ.fullMap?.setWaypoint?.(q.x,q.z,what,{exact:true});
-        copBark(c,[what + ". I've marked the scene."]);
+        if (copMember()) sendMe(c); else if (station(c)) enlist(c);
       } });
     I.register("ped:cop", { id:"cop-resign", prio:29, campaignSafe:true, forceYes:true,
       canShow:c=>free(c) && station(c) && copMember(), label:"Quit",
@@ -1217,7 +1222,7 @@
     const key = c.copRank;
     vacancy[key] = (key === "chief") ? 150 : 60;       // seconds without a holder
     if (key === "chief" && CBZ.city && CBZ.city.big) CBZ.city.big("THE CHIEF IS DOWN. NO STAND-DOWN ORDER");
-    else if (CBZ.cityFeed) CBZ.cityFeed("MPD command post vacant: " + (c.name || "an officer") + " is down.", "#ff9e6b");
+    else if (CBZ.cityFeed) CBZ.cityFeed("MPD command post vacant: " + (CBZ.cityBadgeName && CBZ.cityBadgeName(c) || c.name || "an officer") + " is down.", "#ff9e6b");
   }
 
   // spawn a cop at a specific spot (used by the car-biz police RAID in empire.js)
@@ -1922,8 +1927,8 @@
       else { p.dead = true; p.deadT = 0; }
       // the ONE sanctioned death popup is the killfeed — cityHurtCop predates
       // the kill bus and never logs deaths itself, so the line is ours to file.
-      if (CBZ.cityLogDeath) CBZ.cityLogDeath(p.name || "Officer", "helicopter crash", { by: "You" });
-      else if (CBZ.cityKillFeed) CBZ.cityKillFeed("You", p.name || "Officer", "helicopter crash");
+      if (CBZ.cityLogDeath) CBZ.cityLogDeath(CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer", "helicopter crash", { by: "You" });
+      else if (CBZ.cityKillFeed) CBZ.cityKillFeed("You", CBZ.cityBadgeName && CBZ.cityBadgeName(p) || p.name || "Officer", "helicopter crash");
     }
   }
   // ballistic wreck ride-down: carries forward momentum into a burning
@@ -2563,6 +2568,20 @@
     car.ai = false; _responding.push(car); call.unit = car; call.car = false;
     return true;
   };
+  // somebody has given himself up at a desk: whoever is nearest and free comes and takes him. The man on the step only when there
+  // is nobody else; he goes back to it when it is over (the loop below).
+  CBZ.cityPoliceFetch = function (at, r) {
+    let c = null, bd = 1e9;
+    for (const q of CBZ.cityCops) {
+      if (!q || q.dead || q.ko > 0 || !q.pos || q._call || q._custodyJob || q._airPilot || q._swatPassenger) continue;
+      const d = Math.hypot(q.pos.x - at.x, q.pos.z - at.z); if (d > r) continue;
+      const w = d + (q._post ? 1000 : 0); if (w < bd) { bd = w; c = q; }
+    }
+    if (!c) return null;
+    if (c._post) { c._postWas = c._post; c._post = null; }
+    c.curTarget = CBZ.city.playerActor; c.sees = true;
+    return c;
+  };
   function callDone(c) { c._call = null; c._callAt = 0; c._callWay = null; c._callBest = null; c._callStuck = 0; c._callTry = 0; if (c._postWas) { c._post = c._postWas; c._postWas = null; } }
   // an officer on his way to it, and at it. -> true: that is what he does this frame
   /* A CRASH (city/crashscene.js): the two of a car stay as long as the wreck does, one at the tail of his car waving the
@@ -2634,6 +2653,7 @@
   function shotDown(cop, imp) {
     const V = CBZ.vitals, by = imp && imp.attacker;
     if (!V || !by || !by.pos || !imp.shot || imp.cause || imp.headshot || imp.byPlayer !== false || by === CBZ.city.playerActor) return false;
+    if (cop._airPilot || cop._milPilot || cop._swatPassenger || cop._npcAttached || cop.inCar || cop._inUnitSeat) return false;   // (nobody drops out of a seat: he dies in it)
     _sdO.point = imp.point || null; _sdO.by = by; _sdO.cal = imp.cal || 1; _sdO.fromX = by.pos.x; _sdO.fromZ = by.pos.z;
     _sdO.dirX = cop.pos.x - by.pos.x; _sdO.dirZ = cop.pos.z - by.pos.z;
     cop.hp = 1;
@@ -2763,7 +2783,7 @@
       const byPlayer = imp ? imp.byPlayer !== false : true;
       if (att && att !== CBZ.city.playerActor) { if (att.kind !== "cop" && CBZ.cityNpcOffense) CBZ.cityNpcOffense(att, 140, "cop-killer"); }
       else if (byPlayer) {
-        g._cityKillDetail = { cop: true, armed: true, victim: cop.name || "officer" };
+        g._cityKillDetail = { cop: true, armed: true, victim: CBZ.cityBadgeName && CBZ.cityBadgeName(cop) || cop.name || "officer" };
         CBZ.city && CBZ.city.addKill();
         CBZ.city && CBZ.city.addRespect(8);
         // A DEAD OFFICER CALLS NOTHING IN. The killing is charged the way every
@@ -4380,7 +4400,7 @@
     _mateT = 0.5;
     const V = CBZ.vitals, L = CBZ.cityCops, AID = CBZ.cityAid; if (!V || !AID) return;
     for (let i = 0; i < L.length; i++) {
-      const q = L[i]; if (q.dead || !(q.ko > 0) || !q._vt || V.state(q) !== "down" || !(V.bleedRate(q) > 0.0006) || AID.helped(q)) continue;
+      const q = L[i]; if (q.dead || !(q.ko > 0) || !q._vt || V.state(q) !== "down" || !(V.unbandaged(q) > 0) || AID.helped(q)) continue;
       let best = null, bd = 24, up = 0;
       for (let j = 0; j < L.length; j++) {
         const c = L[j]; if (c === q || !spared(c)) continue;
@@ -4500,6 +4520,7 @@
       // A foreign bulletin is for the receiving agency. The original
       // pursuit returns to its own station, even if local stars remain.
       const local = CBZ.jurisdiction?.mayPursue(c) !== false;
+      if (c._postWas && !c._call && !((g.wanted | 0) >= 1) && !g._citySurrender) { c._post = c._postWas; c._postWas = null; }      // (cityPoliceFetch)
       const suspect=c._fugitive||c.curTarget;
       const remoteCase=suspect?.netKind==="player"&&CBZ.netWanted?.(suspect.netId)>0&&CBZ.jurisdiction?.mayPursue(c,suspect)!==false;
       if (!local && !remoteCase && !c.npcTarget && !c._call && !c._arrestingPlayer) {

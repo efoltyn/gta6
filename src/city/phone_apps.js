@@ -1226,9 +1226,11 @@
       .replace(/^-+|-+$/g, "")
       .slice(0, 72) || "item";
   }
+  // (a lot's own picture is asked for by the lot: city/homephoto.js. This is for the things with a name: the lock-ups, the Spire's deck)
   function zillowPhotoPaths(id, badge) {
+    const HP = CBZ.homePhoto;
     return {
-      photo: "assets/catalog/homes/" + catalogSlug(id) + ".jpg",
+      photo: HP ? HP.file(HP.idKey(id)) : null,
       photoFallback: "assets/catalog/homes/" + catalogSlug("fallback-" + (badge || "home")) + ".jpg",
     };
   }
@@ -1346,6 +1348,8 @@
         const rec = raw[i];
         if (!rec || !rec.lot) continue;
         const owned = !!(Z.isOwned && Z.isOwned(rec));
+        if (rec.isPublic && !owned) continue;                 // (the public's own is on nobody's list)
+        if (rec.marketable === false && !owned && !(Z.leaseOf && Z.leaseOf(rec.lot))) continue;      // (nor is what its owner will not sell)
         if (rec.lot.metroHome && !owned) {
           const d = Math.hypot((rec.lot.cx || 0) - me.x, (rec.lot.cz || 0) - me.z);
           const p = (Z.buyPriceOf ? Z.buyPriceOf(rec) : rec.baseValue) | 0;
@@ -1371,7 +1375,9 @@
   function wrapZillowRec(rec, me, Z, PL, CK) {
     const lot = rec.lot;
     const owned = !!(Z.isOwned && Z.isOwned(rec));
-    const price = (Z.buyPriceOf ? Z.buyPriceOf(rec) : rec.baseValue) | 0;
+    // an operation on ground you hold is taken over, for a good deal less than it is worth
+    const take = !owned && !rec.legal && Z.canSeizeLot && Z.canSeizeLot(lot) ? Z.seizePriceForLot(lot) : null;
+    const price = (take != null ? take : Z.buyPriceOf ? Z.buyPriceOf(rec) : rec.baseValue) | 0;
     const canB = !!(Z.canBuy && Z.canBuy(rec));
     const canF = !!(Z.canFinance && Z.canFinance(rec));
     const fq = canF && Z.financeQuote ? Z.financeQuote(rec) : null;
@@ -1398,9 +1404,7 @@
     const cleanAddr = String(rec.address || "").replace(/,\s*$/, "").trim();
     const rawName = String(rec.name || "").trim();
     const isGenericHomeName = !rawName || /^(house|home|apartments?|residence|island tower)\b/i.test(rawName);
-    const storeys = raised && raised.storeys || rec.storeys || 1;
-    const sqft = rec.sqft || Math.round((lotW * lotD * storeys * (badge === "HOME" ? 7.2 : 10.76)) / 50) * 50;
-    const beds = badge === "HOME" ? (rec.beds || Math.max(1, Math.min(6, Math.round((lotW * lotD * storeys) / 145)))) : 0;
+    const F = Z.facts(rec.id), storeys = F.storeys, sqft = F.sqft, beds = badge === "HOME" ? F.beds : 0, baths = badge === "HOME" ? F.baths : 0;
     const floorTag = badge === "HOME" ? homeFloorTag(lot) : "";
 
     // On real Zillow, residences ALWAYS headline with the street address (never "House"!)
@@ -1411,7 +1415,7 @@
       const specBits = [];
       if (!isGenericHomeName && rawName !== displayName) specBits.push(rawName);
       if (floorTag) specBits.push(floorTag);
-      if (beds > 0) specBits.push(beds + " bd");
+      if (beds > 0) specBits.push(beds + " bd", baths + " ba");
       if (lease) specBits.unshift("You rent this, " + fmtMoney(lease.rent) + " a week");
       if (sqft > 0) specBits.push(sqft.toLocaleString() + " sqft");
       displaySub = specBits.length ? specBits.join(" · ") : (Math.round(lotW) + "×" + Math.round(lotD) + "m");
@@ -1432,9 +1436,9 @@
       subtitle: displaySub,
       badge: badge,
       category: isLand ? "land" : rec.category === "residence" ? "homes" : "biz",
-      // A sequential parcel number is not an image identity across world seeds.
-      photo: badge === "HOME" || lot.outskirtsId ? null : zlPhotos.photo,
-      photoFallback: badge === "HOME" || lot.outskirtsId ? null : zlPhotos.photoFallback,
+      photo: badge === "LAND" ? zlPhotos.photoFallback : null,
+      photoFallback: badge === "LAND" ? zlPhotos.photoFallback : null,
+      takeOver: take != null, onMarket: !!(Z.onMarket && Z.onMarket(rec)),
       price: price,
       owned: owned,
       isHome: isHome,
@@ -1445,7 +1449,7 @@
       x: px, z: pz,
       dist: Math.round(Math.hypot(px - me.x, pz - me.z)),
       sqft: sqft,
-      beds: beds,
+      beds: beds, baths: baths,
       storeys: storeys,
       cleared: cleared,
       hasHangar: hasPieceHangar,
@@ -2298,7 +2302,6 @@
     land: { us: us, isPresident: isPresident, playerName: playerName, leaderOf: leaderOf, shortName: shortName, foreignCountries: foreignCountries, enemy: enemy, dissentStage: dissentStage, gangs: gangs,
       canWar: function () { const w = W(); try { return w && w.canWar ? w.canWar() : null; } catch (e) { return null; } }, decree: decree },
     markRead: function (app) { if (app in UNREAD) UNREAD[app] = 0; },
-    isPresident: isPresident,
     // Zillow & Carvana apps
     zillowWallet: zillowWallet,
     zillowList: zillowList,

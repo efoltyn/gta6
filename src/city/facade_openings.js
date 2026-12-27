@@ -27,7 +27,9 @@
      E.glass(x, y, z, w, h, d, o)         one breakable pane (o: {tint, kind, role, win: the opening, face})
      E.glow(x, y, z, w, h, nrm, o)        the lit room behind a window (optional)
      E.lamp(x, y, z, w, h, d, col)        a self-lit fitting (optional)
-     E.number(x, y, z, nrm, text, h)      a house number (optional)
+     E.fix(kind, x, y, z, nx, nz, o)      a fitting of world/wallfix.js (optional); o.flat: this far off the wall's plane,
+                                          and the host finds the surface that is really there
+     E.number(x, y, z, nrm, text, h, {t, w, top})   a house number, and the door it belongs to (optional)
      E.plat(x0, x1, z0, z1, top)          a walk surface (optional)
 
    THE ONE RULE THAT KILLS THE FLICKER: nothing this file emits shares a
@@ -82,7 +84,9 @@
      [[a0, a1, y0, y1]]. The wall is built from these, so every opening has
      real reveal faces and nothing has to be laid over it. (Lifted from
      world/disaster_arena.js, which now calls this one.) */
-  FO.solidRects = function (a0, a1, y0, y1, hs) {
+  // lap: how far a piece runs under the solid piece over or under it, never into an opening
+  // (pieces that only touch let what is behind them through as a dotted hairline)
+  FO.solidRects = function (a0, a1, y0, y1, hs, lap) {
     const mine = hs.filter(function (h) { return h.a1 > a0 + 0.01 && h.a0 < a1 - 0.01 && h.y1 > y0 + 0.01 && h.y0 < y1 - 0.01; });
     if (!mine.length) return [[a0, a1, y0, y1]];
     const clampA = function (v) { return Math.max(a0, Math.min(a1, v)); };
@@ -121,7 +125,8 @@
       open = next;
     }
     open.forEach(function (r) { rects.push([r.i0, r.i1, r.j0, Y.length - 2]); });
-    return rects.map(function (r) { return [X[r[0]], X[r[1] + 1], Y[r[2]], Y[r[3] + 1]]; });
+    const solidRow = function (r, j) { if (!lap || j < 0 || j > Y.length - 2) return 0; for (let i = r[0]; i <= r[1]; i++) if (!solidCell(i, j)) return 0; return lap; };
+    return rects.map(function (r) { return [X[r[0]], X[r[1] + 1], Y[r[2]] - solidRow(r, r[2] - 1), Y[r[3] + 1] + solidRow(r, r[3] + 1)]; });
   };
 
   // ---- STYLES ---------------------------------------------------------------
@@ -311,7 +316,7 @@
        the glass and behind the frame's face, so a pane reads as SET IN a
        moulded frame and the light picks out a line round it. Four thin boxes
        per light, merged with the trim: geometry, not draw calls. */
-    if (S.bead && bo1 - bo0 > 0.006) {
+    if (S.bead && bo1 - bo0 > 0.006 && !(CBZ.facadeLite && CBZ.facadeLite())) {      // (not on a phone: 22 mm)
       const bw = 0.022;
       for (const c of cols) for (const r of rows) {
         if (c[1] - c[0] < 0.2 || r[1] - r[0] < 0.2) continue;
@@ -322,7 +327,7 @@
       }
     }
     if (S.muntin && bo1 - bo0 > 0.004) {
-      const bw = 0.03;
+      const bw = 0.03, few = !!(CBZ.facadeLite && CBZ.facadeLite());          // (a phone: the meeting rail alone)
       for (let ci = 0; ci < cols.length; ci++) for (const r of rows) {
         const c = cols[ci];
         const cw = c[1] - c[0], rh = r[1] - r[0];
@@ -330,8 +335,8 @@
           // meeting rail + one glazing bar each way per sash
           const my = (r[0] + r[1]) / 2;
           emitBox(E, f, c[0], c[1], my - bw * 0.8, my + bw * 0.8, bo0, bo1 + 0.006, FC);
-          if (cw > 0.7) emitBox(E, f, (c[0] + c[1]) / 2 - bw / 2, (c[0] + c[1]) / 2 + bw / 2, r[0], r[1], bo0, bo1, FC);
-          if (rh > 1.2) for (const fy of [0.25, 0.75]) { const yy = r[0] + rh * fy; emitBox(E, f, c[0], c[1], yy - bw / 2, yy + bw / 2, bo0, bo1, FC); }
+          if (cw > 0.7 && !few) emitBox(E, f, (c[0] + c[1]) / 2 - bw / 2, (c[0] + c[1]) / 2 + bw / 2, r[0], r[1], bo0, bo1, FC);
+          if (rh > 1.2 && !few) for (const fy of [0.25, 0.75]) { const yy = r[0] + rh * fy; emitBox(E, f, c[0], c[1], yy - bw / 2, yy + bw / 2, bo0, bo1, FC); }
         } else if (S.muntin === "sashSide") {
           // the Chicago window: the narrow side lights are double-hung (a
           // meeting rail), the wide centre is one fixed sheet
@@ -428,6 +433,41 @@
     else if (o.light !== false) r = Math.max(r, 0.17);   // the wall lantern
     return r;
   };
+  /* A clipped box hedge, l x h x d metres about its middle, along x (or z): a dark body and `n` leaves set in its skin, each
+     turned a little its own way and lit as the hedge is where it grows. Returns [body, leaves, leaves]. */
+  function hedge(l, h, d, n, seed, alongX) {
+    const T = window.THREE, R = function (i, k) { return CBZ.hash01(i + 0.5, seed, 0x5b0 + k); };
+    const a = l / 2, b = h / 2, c = d / 2, out = [];
+    // on the skin of the rounded box, out from the middle along v: the point and the normal
+    const skin = function (v) {
+      const x = v[0] / a, y = v[1] / b, z = v[2] / c, s = Math.pow(x * x * x * x + y * y * y * y + z * z * z * z, -0.25);
+      const N = [x * x * x / a, y * y * y / b, z * z * z / c], m = 1 / Math.hypot(N[0], N[1], N[2]);
+      return [[v[0] * s, v[1] * s, v[2] * s], [N[0] * m, N[1] * m, N[2] * m]];
+    };
+    const body = new T.IcosahedronGeometry(1, 2), P = body.attributes.position, Q = body.attributes.normal;
+    for (let i = 0; i < P.count; i++) { const q = skin([P.getX(i) * a, P.getY(i) * b, P.getZ(i) * c]); P.setXYZ(i, q[0][0] * 0.94, q[0][1] * 0.94, q[0][2] * 0.94); Q.setXYZ(i, q[1][0], q[1][1], q[1][2]); }
+    out.push(body);
+    for (let half = 0; half < 2; half++) {
+      const pos = [], nor = [], idx = [];
+      for (let i = half; i < n; i += 2) {
+        const up = R(i, 0) * 1.7 - 0.7, th = R(i, 1) * Math.PI * 2, r = Math.sqrt(Math.max(0, 1 - up * up));
+        const q = skin([Math.cos(th) * r * a, up * b, Math.sin(th) * r * c]), N = q[1], sz = 0.032 + 0.020 * R(i, 2);
+        const F = new T.Vector3(N[0] + (R(i, 3) - 0.5) * 1.1, N[1] + (R(i, 4) - 0.2) * 0.9, N[2] + (R(i, 5) - 0.5) * 1.1).normalize();
+        const U = new T.Vector3(R(i, 6) - 0.5, R(i, 7) - 0.5, R(i, 8) - 0.5).cross(F).normalize(), V = F.clone().cross(U), o = pos.length / 3, lift = R(i, 9) * 0.02;
+        for (const e of [[-1, 0], [0, -0.55], [1, 0], [0, 0.55]]) {
+          for (let k = 0; k < 3; k++) pos.push(q[0][k] + N[k] * lift + (U.getComponent(k) * e[0] + V.getComponent(k) * e[1]) * sz);
+          nor.push(N[0], N[1], N[2]);
+        }
+        idx.push(o, o + 1, o + 2, o, o + 2, o + 3);
+      }
+      const g = new T.BufferGeometry();
+      g.setAttribute("position", new T.BufferAttribute(new Float32Array(pos), 3)); g.setAttribute("normal", new T.BufferAttribute(new Float32Array(nor), 3));
+      g.setAttribute("uv", new T.BufferAttribute(new Float32Array(pos.length / 3 * 2), 2)); g.setIndex(idx);
+      out.push(g);
+    }
+    if (!alongX) for (const g of out) g.rotateY(Math.PI / 2);
+    return out;
+  }
   FO.door = function (E, f, dr, kind, o) {
     o = o || {};
     const W = dr.w || FO.DOOR.W;
@@ -461,15 +501,9 @@
     } else if (top - leafTop > 0.004) {
       emitBox(E, f, t - W / 2, t + W / 2, leafTop - 0.03, top, s0, s1, FC);            // head stop
     }
-    // Beaded door stop on the street side, returning to the interior at
-    // the plaster line. Only the stationary jamb carries it. No member
-    // crosses the path of the moving leaf or fills a transom.
-    if (dr.depth > 0.12 && jTop > yb + 1.6) {
-      const metal = kind === "house" || kind === "townhouse" ? 0xb79863 :
-        kind === "office" || kind === "shop" ? 0x879197 : 0x645c51;
+    // the architrave round the same hole on the room's side (o.inside false: the rooms behind it case their own doors, city/fitout_house.js)
+    if (dr.depth > 0.12 && jTop > yb + 1.6 && o.inside !== false) {
       for (const s of [-1, 1]) {
-        const u = t + s * (W / 2 - cw * 0.46);
-        emitBox(E, f, u - 0.018, u + 0.018, yb, jTop, s1, -0.008, metal);
         const edge = t + s * (W / 2 + 0.042);
         emitBox(E, f, edge - 0.042, edge + 0.042, yb, top,
           -2 * dr.depth - 0.039, -2 * dr.depth + 0.006, FC);
@@ -511,16 +545,28 @@
       const CW = W + 1.4, CD = kind === "shop" ? FO.DOOR.CANOPY_SHOP : FO.DOOR.CANOPY;
       const cy = Math.max(top + 0.12, yb + 2.45);
       const CC = o.canopyCol != null ? o.canopyCol : 0x33373c;
-      // a real canopy: a thin deck, a deeper fascia at its outer edge (where
-      // the name goes and the rain drips off), a lighter soffit you see from
-      // the step, and two hanger rods back to the wall above it
-      emitBox(E, f, t - CW / 2, t + CW / 2, cy + 0.02, cy + 0.14, 0, CD - 0.06, CC);
-      emitBox(E, f, t - CW / 2 - 0.04, t + CW / 2 + 0.04, cy - 0.12, cy + 0.2, CD - 0.06, CD, shadeHex(CC, 1.15));
-      emitBox(E, f, t - CW / 2 + 0.04, t + CW / 2 - 0.04, cy, cy + 0.02, 0.02, CD - 0.08, shadeHex(CC, 1.6));
+      /* A steel marquee: a channel round three sides, a sheet let into it on cross ribs, a boarded soffit with the lamps in it, a
+         gutter lip in front, and what holds it up: two tie rods from plates on the wall down to the front corners, or, where
+         the wall over it ends too soon for them (o.rodTop: a window's sill), two tapered arms on its back. */
+      const CD1 = shadeHex(CC, 0.7), CL = shadeHex(CC, 1.25), a = t - CW / 2, b = t + CW / 2;
+      emitBox(E, f, a, b, cy - 0.06, cy + 0.14, CD - 0.07, CD, CC);                                       // the channel, its two flanges
+      for (const y of [cy - 0.06, cy + 0.12]) emitBox(E, f, a - 0.012, b + 0.012, y, y + 0.02, CD - 0.07, CD + 0.018, CL);
+      for (const x of [a, b - 0.06]) emitBox(E, f, x, x + 0.06, cy - 0.06, cy + 0.14, 0, CD - 0.07, CC);
+      emitBox(E, f, a + 0.06, b - 0.06, cy + 0.05, cy + 0.075, 0, CD - 0.07, CD1);                      // the sheet, on its ribs
+      for (let i = 1; i < 4; i++) { const x = a + CW * i / 4; emitBox(E, f, x - 0.022, x + 0.022, cy + 0.075, cy + 0.115, 0.02, CD - 0.08, CC); }
+      emitBox(E, f, a + 0.06, b - 0.06, cy - 0.012, cy + 0.008, 0.01, CD - 0.07, shadeHex(CC, 1.7));      // the soffit
+      const hi = Math.min(cy + 1.02, o.rodTop != null ? o.rodTop : Infinity);
       for (const sg of [-1, 1]) {
-        const ht = t + sg * (CW / 2 - 0.18);
-        emitBox(E, f, ht - 0.025, ht + 0.025, cy + 0.14, cy + 0.95, 0, 0.05, shadeHex(CC, 0.85));
-        emitBox(E, f, ht - 0.025, ht + 0.025, cy + 0.14, cy + 0.2, 0.05, CD - 0.1, shadeHex(CC, 0.85));
+        const x = t + sg * (CW / 2 - 0.03);
+        if (hi < cy + 0.5) {
+          if (!E.loft) continue;
+          const at = function (y, z, k) { const q = FO.at(f, x + k * 0.025, y, z, 0, 0, 0); return [q[0], q[1], q[2]]; }, rise = Math.max(0.10, Math.min(0.26, hi - cy - 0.14 + 0.09));
+          E.loft([at(cy + 0.13, 0, -1), at(cy + 0.13, 0, 1), at(cy + 0.14 + rise, 0, 1), at(cy + 0.14 + rise, 0, -1)], [at(cy + 0.13, CD - 0.1, -1), at(cy + 0.13, CD - 0.1, 1), at(cy + 0.18, CD - 0.1, 1), at(cy + 0.18, CD - 0.1, -1)], CD1);
+          continue;
+        }
+        emitBox(E, f, x - 0.07, x + 0.07, hi - 0.09, hi + 0.09, 0, 0.022, CD1);
+        emitBox(E, f, x - 0.018, x + 0.018, cy + 0.14, cy + 0.21, CD - 0.10, CD - 0.02, CD1);
+        if (E.rod) E.rod(FO.at(f, x, hi, 0.03, 0, 0, 0), FO.at(f, x, cy + 0.18, CD - 0.06, 0, 0, 0), 0.026, CD1);
       }
       out.push("canopy");
       if (E.lamp && o.light !== false) {
@@ -530,14 +576,38 @@
         }
         out.push("light");
       }
-    } else if (E.lamp && o.light !== false) {
-      // a wall lantern beside the door: a backplate and a lit glass box
+    } else if ((E.fix || E.lamp) && o.light !== false) {
+      // a wall lantern beside the door: a plain cylinder where the door is an office's or a shop's
       const lt = t + (W / 2 + 0.34) * (o.lampSide || 1);
       const ly = Math.min(top + 0.12, yb + 2.0);
+      if (E.fix) {
+        const q = FO.at(f, lt, ly, 0.12, 0, 0, 0);
+        E.fix(kind === "shop" || kind === "office" || kind === "service" ? "sconce" : "lantern", q[0], q[1], q[2], f.horiz ? 0 : f.out, f.horiz ? f.out : 0, { flat: 0.12 });
+        out.push("light"); numberAt(); return out;
+      }
       emitBox(E, f, lt - 0.07, lt + 0.07, ly - 0.15, ly + 0.15, 0, 0.03, 0x24272b);
       const b = FO.at(f, lt, ly, 0.03 + 0.07, 0.13, 0.22, 0.14);
       E.lamp(b[0], b[1], b[2], b[3], b[4], b[5], o.lampCol != null ? o.lampCol : 0xffd79a);
       out.push("light");
+    }
+    // two troughs of clipped box either side of a big building's door (o.planters: how far from its middle, the host found the room)
+    if (o.planters && E.put && E.solid) {
+      const L = 1.1, D0 = 0.34, D1 = 0.86, H = 0.60, n = (D0 + D1) / 2, G = o.planterCol != null ? o.planterCol : 0x4a4c4e;
+      const at = function (x, y, z) { const q = FO.at(f, x, y, z, 0, 0, 0); return [q[0], q[1], q[2]]; };
+      for (const sg of [-1, 1]) {
+        const c = t + sg * o.planters, ring = function (y, k) { return [at(c - L / 2 + k, y, D0 + k), at(c + L / 2 - k, y, D0 + k), at(c + L / 2 - k, y, D1 - k), at(c - L / 2 + k, y, D1 - k)]; };
+        E.loft(ring(0.04, 0.07), ring(H - 0.09, 0.02), G);
+        for (const s2 of [-1, 1]) {
+          emitBox(E, f, c - L / 2, c + L / 2, H - 0.09, H, s2 < 0 ? D0 : D1 - 0.06, s2 < 0 ? D0 + 0.06 : D1, shadeHex(G, 1.12));
+          emitBox(E, f, s2 < 0 ? c - L / 2 : c + L / 2 - 0.06, s2 < 0 ? c - L / 2 + 0.06 : c + L / 2, H - 0.09, H, D0 + 0.06, D1 - 0.06, shadeHex(G, 1.12));
+        }
+        emitBox(E, f, c - L / 2 + 0.05, c + L / 2 - 0.05, H - 0.10, H - 0.045, D0 + 0.05, D1 - 0.05, 0x2a211a);
+        const p = at(c, H + 0.10, n), LEAF = [0x1b2b16, 0x2a4420, 0x3a5729];
+        hedge(L - 0.16, 0.44, D1 - D0 - 0.13, CBZ.deviceClass === "phone" ? 160 : 460, sg, f.horiz).forEach(function (g, i) { E.put(g, LEAF[i], p[0], p[1], p[2]); });
+        const m = at(c, 0, n), hx = f.horiz ? L / 2 : (D1 - D0) / 2, hz = f.horiz ? (D1 - D0) / 2 : L / 2;
+        E.solid(m[0] - hx, m[0] + hx, m[2] - hz, m[2] + hz, 0, H + 0.34);
+      }
+      out.push("planters");
     }
     numberAt();
     return out;
@@ -550,7 +620,7 @@
       const ny = yb + 1.5;                         // (at eye height: at 1.9 the awning's valance or the canopy hung before it from across the street)
       // Stand proud of facade cladding (SKIN 0.05..0.12) and trim so digits never clip inside.
       const c = FO.at(f, nt, ny, o.numberAt ? o.numberAt.n : 0.12, 0, 0, 0);
-      E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.18);
+      E.number(c[0], c[1], c[2], f.horiz ? { x: 0, z: f.out } : { x: f.out, z: 0 }, String(o.number), 0.18, { t: t, w: W, top: top });
       out.push("number");
     }
   };
@@ -836,6 +906,7 @@
             for (let i = 0; i < want; i++) {
               const tc = -half + (i + 0.5) * (span / want);
               const u0 = tc - winW / 2, u1 = tc + winW / 2;
+              if (o.shut && o.shut.some(function (q) { return q.s === f.s && u1 > q.t0 - 0.3 && u0 < q.t1 + 0.3 && fv0 < q.y1 + 0.1; })) continue;
               if (doorBand && u1 > -o.doorHalf && u0 < o.doorHalf) continue;
               if (overlapsMade(u0 - 0.25, u1 + 0.25, fv0, fv1)) continue;
               let blocked = false;

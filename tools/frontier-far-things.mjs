@@ -8,10 +8,12 @@
 // in whole five centimetres about its middle, with a colour a triangle.
 // Run it again after changing one of their builders, or a town (the page says so on its console when one has moved):
 //     node tools/frontier-far-things.mjs
+//     node tools/frontier-far-things.mjs pieces "place Ke"    writes nothing: only what has that in its name, and what it is made of
 //     node tools/frontier-far-things.mjs city      Gang City's ten seats of government: src/city/far_things.js
 import { farGround } from "./lib/far-ground.mjs";
 import fs from "node:fs";
 import vm from "node:vm";
+import { isKit } from "./lib/far-needs.mjs";
 import { fileURLToPath } from "node:url";
 import { canvas, triangles, seen } from "./lib/far-shape.mjs";
 import { rest } from "./lib/far-over.mjs";
@@ -30,10 +32,10 @@ C.addLandmass = (fn, at) => LAND.push([file, at, fn]);
 C.pacer = () => () => false; C.lazyCanvasTexture = () => Object.assign(new THREE.CanvasTexture(canvas()), { _cbzRelease() {}, _cbzUse() {} });
 C.waterPoolMaterial = () => new THREE.MeshLambertMaterial({ color: 0x1d5f74 });
 C.cmat = C.mat = C.lambert = (c) => new THREE.MeshLambertMaterial({ color: typeof c === "number" ? c : 0xffffff }); C.rng = C.rand = () => 0.5;
-const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", "src/world/fuel_station.js", "src/systems/meshcollider.js", "src/systems/stairs.js", ...(GC ? ["src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/systems/airports.js"] : []),
-  ...("airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen townkit pools compoundkit roof_house buildings_civic govcomplex militantcamp militants props" + (GC ? " rng assets placement cityground houselot shopplans lodging settlements streetkit villagekit minicities countries biome_desert biome_farmland biome_forest farm_town_works island_airport airport_capeharbor airframes airside lowport_harbour kingsport_docks" : "")).split(" ").map((f) => "src/city/" + f + ".js"),
-  ..."world land trees towns first_hour capital estate_south estate_west vane renner places street harbour hulks border resort carlots oil airstrip ski sawmill prison port dress yards thrift".split(" ").map((f) => "src/frontier/" + f + ".js")]);
-for (const f of [...new Set(listed)]) if (want.has(f) && !(GC && /^src\/frontier/.test(f)) || /^src\/city\/facades\//.test(f)) load(f);
+const listed = [...page.matchAll(/<script src="(src\/[^"?]+)/g)].map((m) => m[1]), want = new Set(["src/core/seed.js", "src/world/mountain_detail.js", "src/world/fuel_station.js", "src/world/propkit.js", ...page.match(/src\/world\/propmodels\w*\.js/g), "src/systems/meshcollider.js", "src/systems/stairs.js", ...(GC ? ["src/core/rng.js", "src/core/rectgrid.js", "src/world/worldplan.js", "src/systems/airports.js"] : []),
+  ...("airport_kit outskirts_kit citytemplates townplan furniture interior_programs facade_openings buildings facade_kit house_plan house_yard fitout fitout_plans fitout_house towngen townkit pools compoundkit roof_house buildings_civic govcomplex militantcamp militants props railstock machinekit motorbikes boatparts apronkit" + (GC ? " rng assets placement cityground houselot shopplans lodging settlements streetkit villagekit highways minicities countries biome_desert biome_farmland biome_forest farm_town_works island_airport airport_capeharbor airframes airside lowport_harbour kingsport_docks" : "")).split(" ").map((f) => "src/city/" + f + ".js"),
+  ..."world land trees towns first_hour capital estate_south estate_west vane renner places street harbour hulks border resort carlots oil airstrip ski sawmill prison port dress yards thrift sites sites_farm sites_civic sites_road sites_high sites_shore".split(" ").map((f) => "src/frontier/" + f + ".js")]);
+for (const f of [...new Set(listed)]) if (want.has(f) && !(GC && /^src\/frontier/.test(f)) || isKit(f)) load(f);
 const F = C.frontier || {}; C.floorAt = GC ? () => 0 : (x, z) => F.height(x, z);
 const root = new THREE.Group(), A = { root, lots: [], shopLots: [], homeLots: [], abandonedLots: [], elevatorLots: [], fireEscapeLots: [], roads: [], regions: [], waterBodies: [], _authoredSurfaceBounds: [], center: { x: 0, z: -700 }, minX: -156, maxX: 156, minZ: -804, maxZ: -596 }, jobs = [];
 C.city = { arena: A }; if (!GC) { F.motels = F.motelSites(); F.crewLots = F.crewSites(); } F.townGround = null; C.slice = null;
@@ -50,13 +52,14 @@ const body = (b) => { const w = new THREE.Color().setHex((b.skin && b.skin.hex !
 const OUT = [], WALL = (s) => s[1] >= 1.8 && s[2] >= 2.6, TALL = (s, b) => b[4] - b[1] >= 1.5 && !(s[2] > 30 && s[0] < 1) && (s[0] >= .5 && s[1] >= 1.6 && s[2] >= 2.6 || s[1] >= 3 || s[2] > 7 && s[0] > .5);      // (of a street: no bank of snow, no boardwalk, no wire)
 // what `run` adds to the world, as one thing: its name (the streamer's own), its middle, its triangles
 function take(name, x, z, run, o = {}) {
+  if (process.argv[2] === "pieces" && process.argv[3] && !name.includes(process.argv[3])) return 0;
   const was = new Set(root.children), at = SHELLS.length; try { run(); } catch (e) { bad.push(name + ": " + String(e.stack || e).split("\n").slice(0, 2).join(" ").slice(0, 160)); }
   const G = new THREE.Group(), mine = root.children.filter((c) => !was.has(c)); for (const c of mine) { root.remove(c); G.add(c); }
   for (const b of SHELLS.slice(at)) G.add(body(b));
   G.position.set(-x, 0, -z); G.updateMatrixWorld(true);
   const T = triangles(THREE, G, { big: o.big || ((s) => s[1] >= 1.1 && s[2] >= 1.9 || s[2] >= 5 && s[1] >= .6), fine: o.fine || .5, small: 14, tint, skip: (p) => p.isLine || p.visible === false || o.film && p.isMesh && p.material && p.material.transparent }).filter((t) => Math.hypot(t.p[0], t.p[2]) < (o.reach || 1e9));      // (the other seat of government is raised with this one)
   let r = 0; for (const t of T) for (let i = 0; i < 9; i += 3) r = Math.max(r, Math.hypot(t.p[i], t.p[i + 2]), t.p[i + 1]);
-  const keep = seen(T, { span: r * 2.1, up: [.05, .3, .7, 1.25], least: o.least || 10 });
+  const keep = seen(T, { span: r * 2.1, up: [.05, .3, .7, 1.25], least: o.least || 10, most: o.most || 2600 });
   if (keep.length) OUT.push({ name, x, z, T: keep, all: T.length, miss: o.outline ? outline(G, keep, SHELLS.slice(at).filter((b) => Math.hypot(b.ox - x, b.oz - z) < o.reach), x, z) : o.each ? each(o.each, keep, x, z) : "" }); return keep.length;
 }
 // the outline of its houses, real and far, both ways (tools/lib/far-over.mjs): what is missing of it is put in
@@ -91,8 +94,10 @@ for (const j of jobs.slice()) {
   else if (/^dead shop/.test(j.name)) take(j.name, x, z, run, { big: WALL });
   else if (/^town lot/.test(j.name)) { const L = A.lots.find((l) => l.building && l.building.fuelStation && Math.abs(l.cx - x) < 20 && Math.abs(l.cz - z) < 20); if (L) take(j.name, x, z, run, { big: WALL }); }
 }
+// the places in and between the towns (src/frontier/sites.js): their outside, without what stands in their rooms
+if (F.sitesStand) { const n = jobs.length; F.sitesStand(A); for (const j of jobs.slice(n)) if (/^place /.test(j.name)) take(j.name, Math.round((j.rect.minX + j.rect.maxX) / 2), Math.round((j.rect.minZ + j.rect.maxZ) / 2), () => { for (const f of [].concat(j.fn)) f(); }); }
 const land = (f) => LAND.filter((l) => l[0].endsWith("/" + f + ".js"));
-for (const id of Object.keys(F.government || {})) { const keep = F.government; F.government = { [id]: keep[id] }; const [x, z] = keep[id]; take("gov site " + id, x, z, () => land("govcomplex")[0][2](A), { least: 12, reach: 190, outline: true }); F.government = keep; }
+for (const id of Object.keys(F.government || {})) { const keep = F.government; F.government = { [id]: keep[id] }; const [x, z] = keep[id]; take("gov site " + id, x, z, () => land("govcomplex")[0][2](A), { least: 12, reach: 190, outline: true, most: 5200 }); F.government = keep; }
 if (GC) {
   // every site a job of its own, wherever it finds ground here; the free port turns its yard to the city, so it is raised all four ways round
   C.slice = { stream: true, x: 1e9, z: 1e9 }; C.sliceKeepsRect = () => false;
@@ -100,7 +105,7 @@ if (GC) {
   for (let k = 0; k < (port ? 4 : 1); k++) {
     const n = jobs.length; if (port) port.gateOn = () => k; C.govComplexDefs.length = 0; C.govComplexDefs.push(...(k ? [port] : all)); A.regions.length = A._authoredSurfaceBounds.length = 0;
     land("govcomplex")[0][2](A); const S = C.govComplexes.slice();
-    for (const j of jobs.slice(n)) { const s = S.find((s) => "gov site " + s.id === j.name); if (s) take(j.name + (s.def === port ? "#" + k : ""), s.cx, s.cz, j.fn, { least: 12, reach: 230, outline: true }); }
+    for (const j of jobs.slice(n)) { const s = S.find((s) => "gov site " + s.id === j.name); if (s) take(j.name + (s.def === port ? "#" + k : ""), s.cx, s.cz, j.fn, { least: 12, reach: 230, outline: true, most: 5200 }); }
   }
   if (port) port.gateOn = side;
   for (const o of OUT) o.x = o.z = 0;                              // (where it stands is that world's own affair)

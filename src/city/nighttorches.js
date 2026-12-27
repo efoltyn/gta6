@@ -77,6 +77,8 @@
   function lightOf(p) {
     if (p._inDark) return p.armed ? "gun" : onDuty(p) ? "torch" : "phone";       // (nobody goes down there without one: city/prestunnel.js)
     if (onDuty(p)) return p.armed ? "gun" : "torch";
+    // (his phone is at his ear or filming, or both his hands are full: no light)
+    const T = p.char && p.char._phone; if (T ? T.how !== "lamp" : CBZ.carry && CBZ.carry.hands(p.char) === 2) return null;
     if (p.armed || p.vagrant || p.child || p.reportState === "phone" || p.state === "film") return null;
     return hash(p, 0x70ac) < CIV_SHARE ? "phone" : null;
   }
@@ -261,7 +263,7 @@
       } else S.torch.visible = false;
       return;
     }
-    if (S.kind === "phone" && CBZ.carry && !run) {
+    if (S.kind === "phone" && CBZ.carry) {
       const o = CBZ.carry.phone(ch, "lamp");
       // (its light is the little one beside its lenses)
       if (o) { o.updateWorldMatrix(true, false); _o.set(0.0075, 0.064, -0.009).applyMatrix4(o.matrixWorld).addScaledVector(_d, 0.03); }

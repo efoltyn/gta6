@@ -109,6 +109,26 @@
   const RES_FLAVOR = ["renovated", "sun-filled", "corner-unit", "loft-style", "park-view", "quiet-street", "modern", "classic"];
   const COM_FLAVOR = ["high-traffic", "established", "turnkey", "flagship", "well-known", "busy-corner"];
 
+  /* ---- WHAT IS NEVER SOLD ---------------------------------------------------
+     The public's own buildings and ground: nobody has a price for the
+     courthouse, the sheriff's office or the park, on a board, on the phone or
+     across the agent's desk. Buying, financing, renting and taking over all
+     ask this first. (A sheriff's office is written down as a "security" trade:
+     its name says what it is.) */
+  const PUBLIC_KINDS = {
+    cityhall: 1, cityannex: 1, federal: 1, courthouse: 1, postoffice: 1, dmv: 1, library: 1, museum: 1, school: 1,
+    firestation: 1, hospital: 1, police: 1, sheriff: 1, prison: 1, park: 1, transit: 1, station: 1, airport: 1,
+    church: 1, chapel: 1, cemetery: 1, monument: 1, memorial: 1, landmark: 1,
+  };
+  const LAW_NAME = /\b(sheriff|marshal|police|constable|rangers?)\b/i;
+  function publicLot(lot) {
+    if (!lot) return false;
+    const b = lot.building || null, kind = lot.kind || "", trade = (b && b.shop && b.shop.kind) || "";
+    if (PUBLIC_KINDS[kind] || PUBLIC_KINDS[trade]) return true;
+    if (b && b.owner && (b.owner.type === "city" || b.owner.type === "state")) return true;
+    return (kind === "security" || trade === "security" || kind === "cabin") && LAW_NAME.test((b && b.name) || "");
+  }
+
   // ---- per-lot deterministic RNG (stable value/address across opens) ---------
   function lotRng(lot, idx) {
     let s = (((lot.i | 0) + 1) * 73856093) ^ (((lot.j | 0) + 1) * 19349663)
@@ -267,7 +287,7 @@
           business = { name, kind };
         }
         ownerId = "underworld";
-      } else if (b && b.shop || COMMERCIAL_BASE[kind] || kind === "gas" || kind === "carlot") {
+      } else if (b && b.shop || COMMERCIAL_BASE[kind] || kind === "gas" || kind === "carlot" || b && !b.home && /^(vacant|office)$/.test(kind)) {      // (an empty shop, a warehouse, a tower of offices: nobody lives there)
         category = "commercial";
         const base = COMMERCIAL_BASE[kind] || 30000;
         value = round500(base * (0.8 + 0.22 * storeys) * loc * noise);
@@ -304,11 +324,15 @@
       const stamp = (b && b.owner) || null;
       const occupant = stamp && stamp.name ? stamp.name : null;     // human-readable holder
       const occType = stamp && stamp.type ? stamp.type : null;       // business|landlord|gang|city|player
-      // EVERY PROPERTY & LAND LOT IS BUYABLE on Zillow (parks/land, residences,
-      // businesses, civic buildings, and even illegal ops at market price or
-      // seized at 35% discount when you control the turf).
-      // (all but a house whose owner says no: lot.private, until lot.forSale. frontier/renner.js, vane_will.js)
-      const marketable = !lot.private || !!lot.forSale;
+      // Homes, businesses and land can be bought, and a gang's operation bought
+      // out (or taken for 35% on turf you hold). Not the public's own, and not
+      // a house whose owner says no (lot.private, until lot.forSale:
+      // frontier/renner.js, vane_will.js).
+      const isPublic = publicLot(lot);
+      if (isPublic) ownerId = "city";
+      // Nor beds that go with a post ("Guards' Quarters"), nor a business whose owner says no (city/motel.js).
+      const house = b && category === "residence" ? String(b.name || "") : "", hotel = HOTEL.test(house);
+      const marketable = !isPublic && (!lot.private || !!lot.forSale) && !QUARTERS.test(house) && !(category === "commercial" && stamp && stamp.type === "business" && stamp.buyable === false);
 
       const flavor = category === "residence" ? RES_FLAVOR[(rnd() * RES_FLAVOR.length) | 0]
         : category === "commercial" ? COM_FLAVOR[(rnd() * COM_FLAVOR.length) | 0] : "";
@@ -324,7 +348,7 @@
         flagship: !!(home && home.flagship),
         blurb: (home && home.blurb) || "",
         storeys, business, flavor,
-        occupant, occType, marketable,
+        occupant, occType, marketable, isPublic, hotel,
         beta: 0.7 + rnd() * 0.6,            // stable per-lot market "beta"
         initialOwnerId: ownerId, ownerId,
         initialLegal: legal, initialCategory: category,   // restored on per-life reset
@@ -443,6 +467,9 @@
                   for (const ux of [-0.45, 0, 0.45]) for (const uz of [-0.45, 0, 0.45]) {
                     if (!CBZ.metroPointOpen(m, tx + ux * sp.w, tz + uz * sp.d, 2)) { open = false; break; }
                   }
+                  // (a shop's car park, a park, a square and a school's field are open ground, but not for sale)
+                  for (const k of ["parking", "parks", "plazas"]) for (const g of (m.plan && m.plan[k]) || [])
+                    if (g.x0 < tx + sp.w / 2 && g.x1 > tx - sp.w / 2 && g.z0 < tz + sp.d / 2 && g.z1 > tz - sp.d / 2) open = false;
                   if (!open) break;
                 }
                 if (!open) continue;
@@ -487,8 +514,72 @@
     // gate and the sale signs (it was a linear find over every listing).
     const byLot = new Map();
     for (const rec of listings) byLot.set(rec.lot, rec);
+    openMarket(listings);
     A.realty = { listings, byId, byLot, landLots };
     return A.realty;
+  }
+
+  /* ---- WHAT IS ON THE MARKET TODAY -------------------------------------------
+     Any house can be bought by asking (the agent, the phone). A few are UP FOR
+     SALE: those have the agency's board on the lawn (city/plots.js) and their
+     picture in its window (city/realtor_office.js). A home that is the only one
+     of its name always is, the mansions among them; of a street of the same
+     villas about one in three, in a town about one house in six, none next door
+     to another. A suburb deals its own (city/house_metro.js). The mark is
+     lot.forSale either way. */
+  const HOTEL = /\bhotel\b/i, QUARTERS = /\b(quarters|bunkhouse|bunk|staff|barracks)\b/i;       // (a hotel lets its rooms and is nobody's house)
+  const SALE_SHARE = 0.16, STREET_SHARE = 0.3, SALE_GAP = 42;
+  // a dwelling with its own front door and a lawn or a stoop to stand a board
+  // on: not a block of flats, a hotel, or the beds of a post or a works
+  function yardHome(lot) {
+    const b = lot && lot.building; if (!b || !b.home || lot.demolished) return false;
+    if (HOTEL.test(b.name || "") || QUARTERS.test(b.name || "") || /\b(tenement|walk-up|flats|apartments|buildings)\b/i.test(b.name || "")) return false;
+    if (lot.outskirtsId) return true;
+    const H = CBZ.cityHome, st = b.storeys | 0;
+    if (H && H.isHouse && !H.isHouse(lot)) return false;
+    return st <= 2 || (st === 3 && (b.w || 0) * (b.d || 0) <= 180);
+  }
+  function openMarket(listings) {
+    const H01 = CBZ.hash01; if (typeof H01 !== "function") return;
+    const towns = new Map(), streets = new Map();
+    for (const rec of listings) {
+      const lot = rec.lot;
+      if (rec.category !== "residence" || !rec.marketable || lot.private || lot.metroHome || !yardHome(lot)) continue;
+      const named = rec.homeListed || lot.outskirtsId, m = named ? streets : towns, t = named ? rec.name : String(lot.town || lot.district || ""), l = m.get(t);
+      if (l) l.push(rec); else m.set(t, [rec]);
+    }
+    for (const m of [streets, towns]) for (const l of m.values()) {
+      const roll = function (r) { return H01(r.lot.cx, r.lot.cz, 0x5a1e); };
+      l.sort(function (a, b) { return roll(a) - roll(b); });
+      const want = Math.max(1, Math.round(l.length * (m === streets ? STREET_SHARE : SALE_SHARE))), up = [];
+      for (const r of l) {
+        if (up.length >= want) break;
+        if (up.some(function (q) { return Math.hypot(q.lot.cx - r.lot.cx, q.lot.cz - r.lot.cz) < SALE_GAP; })) continue;
+        r.lot.forSale = true; up.push(r);
+      }
+    }
+  }
+  // has a board of its own: a home or a parcel, up for sale, and not sold
+  function onMarket(rec) {
+    if (!rec || !canBuy(rec)) return false;
+    if (rec.lot.isLandParcel) return true;
+    return !!rec.lot.forSale && yardHome(rec.lot);
+  }
+
+  /* ---- THE PARTICULARS, once: the phone, the board on the lawn and the card in
+     the window all print the same beds, baths and floor area. */
+  function factsOf(rec) {
+    const lot = rec.lot, b = lot.building || {}, home = homeObj(rec);
+    const raised = (lot.survey && lot.survey.building) || lot._raised || null;
+    const land = rec.category === "land" || !!lot.isLandParcel, dwelling = rec.category === "residence" && !land;
+    const w = lot.w || b.w || 20, d = lot.d || b.d || 20, storeys = (raised && raised.storeys) || rec.storeys || 1;
+    const sqft = rec.sqft || Math.round((w * d * storeys * (dwelling ? 7.2 : 10.76)) / 50) * 50;
+    const beds = !dwelling ? 0 : rec.beds || Math.max(1, Math.min(6, Math.round((w * d * storeys) / 145)));
+    const baths = !dwelling ? 0 : (home && home.baths) || Math.max(1, Math.ceil(beds * 2 / 3), Math.min(9, Math.round(beds * 0.55 + Math.min(2.5, sqft / 3000))));   // (at least two to every three bedrooms; a house that has been counted says its own)
+    const addr = String(rec.address || "").replace(/,\s*$/, "").trim(), name = String(nameOf(rec) || "").trim();
+    return { id: rec.id, name: name, address: addr || name, named: !!name && name !== addr && !/^(house|home|apartments?|residence|island tower)\b/i.test(name),
+      land: land, beds: beds, baths: baths, sqft: sqft, w: Math.round(w), d: Math.round(d), storeys: storeys,
+      price: buyPriceOf(rec), owned: isOwned(rec), up: onMarket(rec) };
   }
 
   function reg() { return ensureRegistry(); }
@@ -583,7 +674,7 @@
     }
     return rec.ownerId;
   }
-  function canBuy(rec) { return !!rec && rec.marketable !== false && !isOwned(rec); }         // (whoever rents it may buy it)
+  function canBuy(rec) { return !!rec && !rec.isPublic && rec.marketable !== false && !rec.hotel && !isOwned(rec); }         // (whoever rents it may buy it; a hotel only lets its rooms)
   function canRent(rec) { return !!rec && rec.legal && rec.marketable !== false && rec.category === "residence" && !!homeObj(rec) && !isOwned(rec) && !isRenting(rec); }
   function canFinance(rec) { return canBuy(rec) && rec.legal && buyPriceOf(rec) >= 8000; }
   // A side-effect-FREE financing quote for a listing — what the realtor (and the
@@ -631,7 +722,7 @@
   // (they hand it to a trusted ally). Otherwise it stays SEIZE-locked: ranked for
   // the empire board, but yours only by force in the world, not at a desk.
   function canSeize(rec) {
-    if (rec.legal || isOwned(rec)) return false;
+    if (rec.legal || rec.isPublic || isOwned(rec)) return false;
     if (controlClass(rec) === "mine") return true;           // your gang runs this district
     const gid = holdingGangId(rec);
     if (gid && CBZ.cityGangStanding && CBZ.cityGangStanding(gid) >= SEIZE_STANDING) return true;
@@ -790,6 +881,7 @@
   function buy(id, direct) {
     const r = reg(); if (!r) return;
     const rec = r.byId[id]; if (!rec) return;
+    if (rec.isPublic) { flash(rec.name + " belongs to the public. It is not for sale."); if (CBZ.sfx) CBZ.sfx("empty"); return; }
     if (!rec.legal) {
       if (canSeize(rec)) return seize(id);
       // Direct buy (Zillow phone app / cash buyout): allow buying out illegal
@@ -1242,6 +1334,10 @@
     // these: the sale sign's price, whether the lot can be bought here, the
     // name/address on the deed, and the sell path.
     listingForLot: (lot) => recForLot(lot),
+    // the public's own (never sold); up for sale with a board; its particulars
+    isPublic: (lot) => publicLot(lot),
+    onMarket: (x) => { const rec = x && x.cx != null ? recForLot(x) : resolveRec(x); return onMarket(rec); },
+    facts: (x) => { const rec = x && x.cx != null ? recForLot(x) : resolveRec(x); return rec ? factsOf(rec) : null; },
     canBuyLot: (lot) => { const rec = recForLot(lot); return rec ? canBuy(rec) : false; },
     sellByLot: (lot) => { const rec = recForLot(lot); if (rec && isOwned(rec)) sell(rec.id); return rec ? !isOwned(rec) : false; },
     sellPriceForLot: (lot) => { const rec = recForLot(lot); return rec ? Math.round(mval(rec) * SELL_CUT) : null; },

@@ -335,8 +335,9 @@
     const ch = o.children;
     for (let i = 0; i < ch.length; i++) collect(ch[i], list);
   }
+  const isRoom = (o) => o.name === "cabin_room" || o.name === "cabin_lite";      // (the two finenesses of one cabin: city/playercars.js)
   // this car's own copy of a shared panel, unpacked (clearCars/explodeCar may dispose it)
-  function panelCopy(geo) { const c = geo.clone(); c._shared = false; ensureFloatNormal(c); return c; }
+  function panelCopy(geo) { const c = geo.clone(); c._shared = false; c._cbzFar = geo._cbzFar; ensureFloatNormal(c); return c; }
   /* A PANEL CAN ONLY BEND WHERE IT HAS CORNERS. The flat face of a nose or a
      tail is a couple of dozen big triangles round its rim, so a hit in the
      middle of it moved the grille, the plate and the lamps in and left the
@@ -404,7 +405,7 @@
      other thread opens it, then it is copied, then it gets its corners; the hit itself comes last. true: something was done, or is
      being waited for; false: ready() has little left to do. */
   function towards(e, r, idle) {
-    if (r.base || e.air || r.lined !== undefined || (e.lined && r.mesh.name === "cabin_room")) return false;
+    if (r.base || e.air || r.lined !== undefined || (e.lined && isRoom(r.mesh))) return false;
     const mesh = r.mesh, geo = mesh.geometry._carLodSrc || mesh.geometry; if (!geo._shared) return false;
     mesh.updateWorldMatrix(true, false); _gInv.copy(e.car.group.matrixWorld).invert();
     let near = false; for (let i = 0; i < e.hits.length && !near; i++) if (e.hits[i].i > r.n && reaches(e, r, e.hits[i])) near = true;
@@ -420,7 +421,7 @@
     return false;
   }
   function ready(e, r) {
-    const lined = e.lined && r.mesh.name === "cabin_room" && !r.lined;
+    const lined = e.lined && isRoom(r.mesh) && !r.lined;
     if (r.base && !lined) return r;
     const mesh = r.mesh; let geo = lined && r.orig ? r.orig : mesh.geometry;
     // a far car wearing its simplified twin (carlod.js) dents its REAL body
@@ -433,7 +434,7 @@
       /* The cabin's lining is a few long planes a hand inside the skin. Caved in
          with it they stayed straight between their far corners and came out through
          the door: a car struck in the side gets a lining that can bend. */
-      if (lined) { r.lined = true; r.n = 0; if (geo.index) { const g = geo.toNonIndexed(); g._shared = false; g.boundingSphere = geo.boundingSphere; geo = g; } refine(geo); }
+      if (lined) { r.lined = true; r.n = 0; if (geo.index) { const g = geo.toNonIndexed(); g._shared = false; g._cbzFar = geo._cbzFar; g.boundingSphere = geo.boundingSphere; geo = g; } refine(geo); }
       else if (!fine && (mesh.material._bodyPaint || mesh.material._playerCarOwned)) refine(geo);
       mesh.geometry = geo;
     } else { if (lined) r.lined = true; ensureFloatNormal(geo); }
@@ -454,7 +455,7 @@
   }
   // give a mesh every hit it has not had
   function catchUp(e, r) {
-    if (e.lined && r.mesh.name === "cabin_room" && !r.lined) ready(e, r);
+    if (e.lined && isRoom(r.mesh) && !r.lined) ready(e, r);
     if (r.n >= (e.hitN || 0) && (r.base || !r.lined)) return;
     const grp = e.car.group; r.mesh.updateWorldMatrix(true, false); _gInv.copy(grp.matrixWorld).invert();
     for (let i = 0; i < e.hits.length; i++) { const h = e.hits[i]; if (h.i <= r.n) continue; if (r.base || reaches(e, r, h)) { ready(e, r); replay(e, [r], h.i - 1, h.i); } }
@@ -475,7 +476,7 @@
     const L = dimsOf(car.group).length || 4.6; car.group.updateWorldMatrix(true, true); _gInv.copy(car.group.matrixWorld).invert();
     for (const r of e.meshes) {
       if (r.base || r.far) continue; const mesh = r.mesh, geo = mesh.geometry._carLodSrc || mesh.geometry; if (!geo.boundingSphere) { if (!geo.attributes.position.array) { r.far = true; continue; } geo.computeBoundingSphere(); }
-      _rv.copy(geo.boundingSphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(_gInv); if ((_rv.z * end) + geo.boundingSphere.radius < L * 0.2 || mesh.name === "cabin_room") { r.far = true; continue; }
+      _rv.copy(geo.boundingSphere.center).applyMatrix4(mesh.matrixWorld).applyMatrix4(_gInv); if ((_rv.z * end) + geo.boundingSphere.radius < L * 0.2 || isRoom(mesh)) { r.far = true; continue; }
       if (geo._shared && !r.copy) { const H = CBZ.held; let here = true; if (H && H.want && (r.wait || 0) < 20) for (const k in geo.attributes) { const a = geo.attributes[k]; if (a && a._cbzZ && !H.want(a)) here = false; } if (!here) { r.wait = (r.wait || 0) + 1; continue; } r.of = geo; r.fine = false; r.copy = panelCopy(geo); return true; }
       if (geo._shared && !r.fine && (mesh.material._bodyPaint || mesh.material._playerCarOwned)) { refine(r.copy); r.fine = true; return true; }
       ready(e, r); return true;
@@ -2061,7 +2062,7 @@
       const o = vis.children[i];
       if (!o || !o.isMesh || !o.geometry || !o.material || Array.isArray(o.material)) continue;
       if (o.userData && (o.userData.doorsShut || o.userData._cbzCarPane || o.userData._cbzCarGlassTeeth || o.userData.carScreen || o.userData.goreDecal)) continue;
-      if (o.name === "cabin_screens" || o.name === "cabin_room") continue;
+      if (o.name === "cabin_screens" || isRoom(o)) continue;
       if (o.userData.carGlass || isGlassMat(o.material)) bodyGlassMeshes.push(o);
     }
     for (let bi = 0; bi < bodyGlassMeshes.length; bi++) {
@@ -2628,7 +2629,7 @@
         if (!ensureScratch()) break; e.car.group.updateWorldMatrix(true, true); let left = false;
         let _donePanel = false;
         for (const r of e.meshes) {
-          if (r.n >= e.hitN && !(e.lined && r.mesh.name === "cabin_room" && !r.lined)) continue;
+          if (r.n >= e.hitN && !(e.lined && isRoom(r.mesh) && !r.lined)) continue;
           if (did && (now() - t0 > share || tight || (_donePanel && now() - t0 > 2))) { left = true; break; }
           const w = idle.n; if (towards(e, r, idle)) { left = true; if (idle.n === w) { did = true; _donePanel = true; _doneCar = true; } continue; }
           did = true; _donePanel = true; _doneCar = true; catchUp(e, r);
@@ -2645,7 +2646,7 @@
       // the metal first, as much of it as this frame has room for
       if (e.behind && !e.soon) {
         car.group.updateWorldMatrix(true, true); let left = false;
-        for (let k = 0; k < e.meshes.length; k++) { const r = e.meshes[k]; if (r.n >= e.hitN && !(e.lined && r.mesh.name === "cabin_room" && !r.lined)) continue; if (did && now() - t0 > SHARE) { left = true; break; } did = true; catchUp(e, r); }
+        for (let k = 0; k < e.meshes.length; k++) { const r = e.meshes[k]; if (r.n >= e.hitN && !(e.lined && isRoom(r.mesh) && !r.lined)) continue; if (did && now() - t0 > SHARE) { left = true; break; } did = true; catchUp(e, r); }
         e.behind = left;
       }
       if (e.behind) continue;

@@ -507,7 +507,7 @@
     const cx = crewPed.pos.x, cz = crewPed.pos.z;
     if ((g.wanted | 0) >= 1 && CBZ.cityCops) {
       const cops = CBZ.cityCops;
-      for (let i = 0; i < cops.length; i++) { const c = cops[i]; if (!c || c.dead) continue; const dx = c.pos.x - cx, dz = c.pos.z - cz, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = c; } }
+      for (let i = 0; i < cops.length; i++) { const c = cops[i]; if (!c || c.dead || c.ko > 0) continue; const dx = c.pos.x - cx, dz = c.pos.z - cz, dd = dx * dx + dz * dz; if (dd < bd) { bd = dd; best = c; } }
     }
     const peds = CBZ.cityPeds;
     for (let i = 0; i < peds.length; i++) {

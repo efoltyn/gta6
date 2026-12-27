@@ -371,7 +371,7 @@
       W.over = lerp(W.F.rest, turnOver(part, W.az, W.square, WD, k * S.wk), k * S.wk);
       C.wield(ch, W.prop);
       if (i > 1 || !(S.wf > 0.01)) break;
-      C.held(ch, S.wl, _h0); ofArm(part, _h0);
+      C.held(ch, S.wl * D.scale, _h0); ofArm(part, _h0);   // (held() takes metres, S.wl is the rig's own units)
       WR.addScaledVector(_h0.sub(WT), -S.wf);
       solveArm(ch, "R", WR, PR, 0, S.pzR, k * S.aR, ext, S.upR);
     }
