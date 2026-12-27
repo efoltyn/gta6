@@ -7,7 +7,7 @@
    by (put slides a piece along a wall until it stands free of doors and
    windows, hb is a box in the room's own frame, rw a box on a wall).
 
-     cinema  games  bookroom  gallery  gym  cellar  orangery  spa  tatami
+     cinema  games  bar  bookroom  gallery  gym  cellar  orangery  spa  tatami
 ============================================================ */
 (function (C) {
   "use strict";
@@ -54,6 +54,14 @@
     for (const w2 of ["back", "lo", "hi", "front"]) { const q = k.put(r, w2, null, 2, 0.48, 0.6, { noWin: true }); if (!q) continue; k.kit("credenza", q, { len: 2, h: 0.95, deep: 0.46, n: 3, tone: k.tone }); bottles(k, r, w2, q.a, k.fy + 0.96, 1.6, 0.24); picture(k, r, w2, q.a, k.fy + 2.05, 1.5, 0.85, 1); break; }
     for (const w2 of L.ends.concat(L.sides)) { const q = k.put(r, w2, null, 2.1, 0.9, 0.5); if (q) { k.kit("sofa", q, { len: 2.1, tone: { cloth: 0x5a2f28, wood: OAK } }); break; } }
     const e2 = L.at(L.len / 2 - 0.9, 0); light(k, e2[0], e2[1], { r: 4.5, i: 0.4 });
+  });
+
+  // ---- a bar in the house: a counter with stools, the bottles lit behind it, two low chairs
+  def("bar", (r, k) => {
+    const L = long(r), w = blank(r, k, ["lo", "hi", "front", "back"]), W = k.wallOf(r, w), S = w === "front" || w === "back", room = S ? r.d1 - r.d0 : r.t1 - r.t0, len = Math.min(2.8, W.hi - W.lo - 1.4), s = k.put(r, w, null, len, 0.42, 0.9, { noWin: true, tall: 2.2 });
+    if (s) { k.rw(r, w, s.a, k.fy + 0.46, 0.21, len, 0.92, 0.4, OAK, { mat: "wood" }); k.rw(r, w, s.a, k.fy + 0.94, 0.22, len + 0.06, 0.05, 0.46, 0x2a2c2e); k.rw(r, w, s.a, k.fy + 1.6, 0.03, len, 1.2, 0.03, 0x6f5a44); k.rw(r, w, s.a, k.fy + 1.62, 0.05, len - 0.1, 0.02, 0.02, 0xffd9a0, { glow: true }); for (const y of [1.36, 1.78]) { k.rw(r, w, s.a, k.fy + y, 0.15, len - 0.1, 0.03, 0.24, OAK, { mat: "wood" }); bottles(k, r, w, s.a, k.fy + y + 0.015, len - 0.3, 0.15); }
+      if (room > 3.2) { const b = k.at(r, w, s.a, 1.5), n = Math.max(2, Math.floor(len / 0.7)); k.rw(r, w, s.a, k.fy + 0.53, 1.5, len, 1.02, 0.42, 0x7a5230, { mat: "wood" }); k.rw(r, w, s.a, k.fy + 1.06, 1.55, len + 0.14, 0.05, 0.6, 0x2a2c2e); k.rw(r, w, s.a, k.fy + 0.2, 1.76, len, 0.03, 0.03, BRASS); solid(k, b.d, b.t, S ? 0.28 : len / 2, S ? len / 2 : 0.28, 1.08); keep(r, b.d, b.t, S ? 0.9 : len / 2, S ? len / 2 : 0.9); const d = w === "front" ? [-1, 0] : w === "back" ? [1, 0] : w === "lo" ? [0, -1] : [0, 1]; for (let i = 0; i < n; i++) { const q = k.at(r, w, s.a + (i - (n - 1) / 2) * 0.68, 2.12); furn(k, "stool", q.d, q.t, d[0], d[1], { h: 0.74, tone: k.tone }); } light(k, b.d, b.t, { kind: "pendant", drop: 0.7, r: 4, i: 0.5, shade: BRASS }); } }
+    for (let i = 0; i < 2; i++) for (const e of ["front", "back", "lo", "hi"]) { if (e === w) continue; const q = k.put(r, e, null, 0.85, 0.85, 0.4); if (q) { k.kit("armchair", q, { tone: { cloth: 0x5a2f28, wood: OAK } }); break; } } const m = L.at(L.len * 0.25, 0); light(k, m[0], m[1], { r: 4.5, i: 0.4 });
   });
 
   // ---- the library: books to the cornice on every plain wall, a desk, chairs at the fire, a globe
