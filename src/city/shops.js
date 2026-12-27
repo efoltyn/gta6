@@ -1766,7 +1766,7 @@
         Electronics: { Phones: ["Phone", "Burner Phone", "Phone Charger"], Cameras: { "": ["Camera"], Film: ["Film", "Photo Frame"], Drones: ["Scout Drone", "FPV Drone"] },
           Home: { Screens: ["Laptop", "Flat TV", "Game Console"], Sound: ["Boombox", "Speakers"], Guitars: ["Electric Guitar", "Acoustic Guitar"] } },
         Kiosk: { Reading: { News: ["Newspaper", "Magazine", "Comic Book"], Books: ["Paperback", "Hardcover"], Maps: ["Road Map", "Postcard"] }, Smokes: ["Cigarettes", "Cigar", "Lighter"], "": ["Flowers"] },
-        Outdoors: { Flying: ["Parachute", "Wingsuit", "Headset"], Sea: ["Life Jacket", "Compass", "Binoculars"], Beach: ["Beach Towel", "Board Wax"] } } },
+        Outdoors: { Flying: ["Parachute", "Wingsuit", "Headset"], Sea: ["Life Jacket", "Compass", "Binoculars"], Beach: ["Beach Towel", "Board Wax"], Camp: ["Tent", "Sleeping Bag", "Backpack", "Camp Stove"] } } },
   };
   CBZ.shopSorts = SORTS;
   // a word that leads on is opened at once where its words still have room beside the others

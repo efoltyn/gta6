@@ -140,7 +140,7 @@
       for (const e of [-1, 1]) for (const z of [0.15, -0.15]) b.tube([[e * 0.16, 0.42, z], [e * 0.172, 0.3, z * 1.1], [e * 0.18, 0.2, z * 1.18], [e * 0.2, 0, z * 1.36]], [0.014, 0.021, 0.014, 0.012], w, n);
       for (const e of [-1, 1]) b.tube([[e * 0.18, 0.2, 0.177], [e * 0.18, 0.2, 0], [e * 0.18, 0.2, -0.177]], [0.009, 0.014, 0.009], w, 5); b.tube([[-0.18, 0.2, 0], [0, 0.2, 0], [0.18, 0.2, 0]], [0.009, 0.014, 0.009], w, 5);
       const rail = function (t) { const a = Math.PI * (1.16 * t - 0.08); return [0.255 * Math.cos(a), 0.69 + 0.05 * Math.sin(a), 0.02 - 0.24 * Math.sin(a)]; }; b.tube(arc(12, rail), arc(12, function (t) { return 0.016 + 0.01 * Math.sin(Math.PI * t); }), w, n);
-      for (let i = 0; i <= 6; i++) { const t = i / 6, q = rail(t), a = Math.PI * (1.16 * t - 0.08); b.tube([[0.205 * Math.cos(a), 0.44, 0.01 - 0.195 * Math.sin(a)], [(q[0] + 0.205 * Math.cos(a)) / 2, 0.57, (q[2] + 0.01 - 0.195 * Math.sin(a)) / 2], q], [0.008, 0.012, 0.008], w, 5); }
+      for (let i = 0; i <= 6; i += n < 6 ? 3 : 1) { const t = i / 6, q = rail(t), a = Math.PI * (1.16 * t - 0.08); b.tube([[0.205 * Math.cos(a), 0.44, 0.01 - 0.195 * Math.sin(a)], [(q[0] + 0.205 * Math.cos(a)) / 2, 0.57, (q[2] + 0.01 - 0.195 * Math.sin(a)) / 2], q], [0.008, 0.012, 0.008], w, 5); }
       b(0, 0.77, -0.222, 0.3, 0.06, 0.026, w, { round: 0.011 });
     },
     shell: function (b, w, c, n) {
@@ -152,7 +152,7 @@
     const fn = CHAIRS[kind], w = S.frame == null ? S.wood : S.frame, c = S.cloth;
     if (fn && B.loose) {
       const rec = seatAt(B, x, z, yaw, "chair", 0.455);
-      if (B.loose("chair:" + kind + ":" + w + ":" + c, x, z, yaw, function (b) { if (b.tube) fn(b, w, c, CBZ.deviceClass === "phone" ? 5 : 7); }, { seatRec: rec, mass: 6 })) return rec ? [{ x: x, z: z, face: yaw, rec: rec }] : [];
+      if (B.loose("chair:" + kind + ":" + w + ":" + c, x, z, yaw, function (b) { if (b.tube) fn(b, w, c, CBZ.deviceClass === "phone" ? 5 : 6); }, { seatRec: rec, mass: 6 })) return rec ? [{ x: x, z: z, face: yaw, rec: rec }] : [];
     }
     return furnSeats(B, B.furn("chair", x, z, yaw, { frameCol: w, tone: { wood: S.wood, cloth: c } }));
   }

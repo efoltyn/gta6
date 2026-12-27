@@ -41,7 +41,7 @@
   if (!CBZ || !CBZ.fitoutPlan) return;
 
   const PI = Math.PI;
-  const T = 0.12;                                  // partition thickness
+  const T = 0.12, PP = CBZ.fitoutProps;            // partition thickness; the shared fittings (city/fitout_parts.js)
 
   // ---- palette ---------------------------------------------------------
   const C = {
@@ -329,7 +329,13 @@
     // that was never anything: owner, 2026-12-03, "i dont like fake shit in
     // interiors like fake shit on shelves". The stockroom's one real find is
     // its loot spot, B.loot.)
-    return B.furn("shelf", x, z, yaw, { len: len, deep: 0.45, h: 2.0 });
+    // Bolted steel racking: four slotted uprights on feet, a beam front and back and a chipboard deck to each bay, braced behind.
+    const f = PP.pen(B, x, z, yaw), D = 0.45, H = 2.0, UP = 0x39495c, BM = 0xc8642a, BD = 0xb79a6c, a = len / 2 - 0.02, d = D / 2 - 0.02;
+    for (const e of [-1, 1]) { for (const k of [-1, 1]) { f(e * a, H / 2, k * d, 0.04, H, 0.04, UP); f(e * a, 0.006, k * d, 0.075, 0.012, 0.06, UP); } for (const h of [0.3, 1.0, 1.7]) f(e * a, h, 0, 0.022, 0.03, D - 0.08, UP); }
+    for (const h of [0.14, 0.72, 1.3, 1.88]) { for (const k of [-1, 1]) f(0, h, k * (d + 0.004), len - 0.05, 0.05, 0.032, BM); f(0, h + 0.033, 0, len - 0.03, 0.016, D - 0.02, BD); }
+    f.tube([[-a, 0.2, -d - 0.012], [a, 1.84, -d - 0.012]], 0.006, UP, { seg: 4 }); f.tube([[a, 0.2, -d - 0.018], [-a, 1.84, -d - 0.018]], 0.006, UP, { seg: 4 });
+    f.solid(-len / 2, len / 2, -D / 2, D / 2, H); void salt;
+    return f;
   }
   function mopBucket(B, x, z) {
     B.kit("mopbucket", x, B.fy, z, 0);
@@ -405,39 +411,21 @@
       const R = F.rect(ru0, v0, ru1, vF);
       rooms.push(R);
       B.plane(R.x0, R.z0, R.x1, R.z1, y + 0.004, "tile", 0xffffff, { holes: [], cell: 0.8 });
-      // wet wall tiled to 1.5 m (the back wall), skirting-free
-      const alongX = Math.abs(F.ax) > 0.5;
-      const back = F.at(0, v0);
-      if (alongX) B.skin("x", back.z(0, 0), F.x(ru0, v0), F.x(ru1, v0), F.nz, { mat: "subway", h: 1.5, noSkirt: true, tint: 0xffffff });
-      else B.skin("z", back.x(0, 0), F.z(ru0, v0), F.z(ru1, v0), F.nx, { mat: "subway", h: 1.5, noSkirt: true, tint: 0xffffff });
+      // the wet wall, furred out flush over the hall's own dado and tiled to a cap
+      sp(0, RW, v0, v0 + 0.055, y + 1.5, B.ceil - y - 1.5, C.plaster); sp(0, RW, v0, v0 + 0.055, y, 1.5, 0xffffff, { mat: "subway" }); sp(0, RW, v0, v0 + 0.068, y + 1.5, 0.03, 0xdfe3e0);
       // --- the stall: partition, pilaster, ajar leaf ---
       sp(0.985, 1.015, v0, v0 + 1.5, y + 0.15, 1.7, 0xc9ccc8);                 // side partition
       sp(0.0, 0.3, v0 + 1.485, v0 + 1.515, y + 0.15, 1.7, 0xc9ccc8);           // pilaster panel
       sp(0.28, 0.32, v0 + 1.485, v0 + 1.515, y, 2.0, C.chrome);                // pilaster post
       sp(0.3, 0.33, v0 + 0.86, v0 + 1.5, y + 0.15, 1.6, 0xb6bab6);              // the leaf, swung in
-      // --- the WC ---
-      sp(0.3, 0.7, v0 + 0.0, v0 + 0.18, y + 0.42, 0.36, C.porcelain);          // cistern
-      sp(0.36, 0.64, v0 + 0.03, v0 + 0.15, y + 0.78, 0.03, 0xe2e2de);          // cistern lid
-      sp(0.4, 0.6, v0 + 0.18, v0 + 0.5, y, 0.26, C.porcelain);                 // trap pedestal
-      sp(0.33, 0.67, v0 + 0.18, v0 + 0.56, y + 0.26, 0.12, C.porcelain);       // bowl
-      sp(0.36, 0.64, v0 + 0.56, v0 + 0.68, y + 0.26, 0.12, C.porcelain);       // its rounded front
-      sp(0.32, 0.68, v0 + 0.2, v0 + 0.72, y + 0.38, 0.03, 0xfafaf6);           // seat
-      sp(0.88, 0.98, v0 + 0.55, v0 + 0.66, y + 0.7, 0.1, C.chrome);            // roll holder
-      sp(0.89, 0.97, v0 + 0.56, v0 + 0.65, y + 0.64, 0.1, C.paper);            // the roll
-      // --- the vanity ---
-      const s0 = 1.14, s1 = RW - 0.05;
-      sp(s0, s1, v0, v0 + 0.5, y + 0.1, 0.72, 0xd9d6d0, { solid: true });      // cabinet
-      sp(s0 + 0.03, s1 - 0.03, v0, v0 + 0.46, y, 0.1, 0x6a6f74);               // kick
-      sp(s0 - 0.02, s1 + 0.0, v0, v0 + 0.53, y + 0.82, 0.04, C.stone);         // top
-      const sc = (s0 + s1) / 2;
-      sp(sc - 0.2, sc + 0.2, v0 + 0.12, v0 + 0.42, y + 0.858, 0.004, 0xa8b0b6); // basin
-      sp(sc - 0.02, sc + 0.02, v0 + 0.04, v0 + 0.08, y + 0.86, 0.2, C.chrome);   // tap post
-      sp(sc - 0.02, sc + 0.02, v0 + 0.04, v0 + 0.2, y + 1.04, 0.03, C.chrome);   // spout
-      sp(s0 + 0.02, s1 - 0.02, v0 + 0.0, v0 + 0.02, y + 1.12, 0.78, C.mirror);   // mirror
-      sp(s1 - 0.14, s1 - 0.04, v0 + 0.0, v0 + 0.08, y + 1.0, 0.16, C.white);     // soap
+      // --- the WC, its paper on the partition; a basin on its pedestal under a framed glass ---
+      const at = function (a, v) { return [F.x(us(a), v), F.z(us(a), v)]; }, wet = F.yaw(0, 1), q0 = at(0.5, v0 + 0.055); PP.wc(B, q0[0], q0[1], wet);
+      const q1 = at(0.985, v0 + 0.74); PP.paper(PP.pen(B, q1[0], q1[1], F.yaw(-mir, 0)), 0, 0.72);
+      sanitary(B, F, us((1.1 + RW) / 2), v0 + 0.07);
       // towel dispenser + bin on the divider/end wall beside the vanity
       sp(RW - 0.1, RW, v0 + 0.8, v0 + 1.1, y + 1.2, 0.36, C.white);
-      sp(RW - 0.34, RW - 0.04, v0 + 0.8, v0 + 1.1, y, 0.5, 0x8a9098);
+      B.box(F.x(us(RW - 0.2), v0 + 0.95), y + 0.27, F.z(us(RW - 0.2), v0 + 0.95), 0.26, 0.54, 0.26, 0x8a9098, { shape: "cyl", seg: 14 });
+      sp(RW - 0.075, RW - 0.025, v0 + 0.86, v0 + 1.04, y + 1.16, 0.045, 0x2a2d31);
       // the room's door leaf, open flat to the hinge wall
       const hs = doorU(mir);
       sp(hs - 0.03, hs, vF - 0.8, vF, y + 0.02, 2.05, 0xd8d3c8);
@@ -1325,7 +1313,7 @@
     library: ["carpet", 0x9ab09a], realtor: ["wood", 0xffffff], firestation: ["concrete", 0xc8c2b8],
     electronics: ["vinyl", 0xf4f4f4], pharmacy: ["vinyl", 0xf2f4f2], hardware: ["concrete", 0xe0dace], security: ["vinyl", 0xccd0d6],
     pawn: ["vinyl", 0xd8ccb8], gas: ["vinyl", 0xffffff], raceway: ["vinyl", 0xd8dce6],
-    carlot: ["tile", 0xe6e8ea],
+    carlot: ["terrazzo", 0xdadddf],
   };
   // trades whose counter a flagship file dresses (never touched here)
   const FLAG_COUNTER = { guns: 1, jewelry: 1, pawn: 1, bank: 1, casino: 1, realtor: 1, carlot: 1, chop: 1, clothing: 1, raceway: 1 };
@@ -1942,6 +1930,13 @@
       }
     }
   }
+  // a basin on its pedestal at u on the wall v, the glass over it in a steel frame, a soap box beside it
+  function sanitary(B, F, u, v) {
+    const f = PP.pen(B, F.x(u, v), F.z(u, v), F.yaw(0, 1));
+    PP.basin(f, 0, 0.54, "poor", { kind: "pedestal" });
+    f(0, 1.5, 0.012, 0.5, 0.7, 0.018, C.chrome); f(0, 1.5, 0.0235, 0.46, 0.66, 0.006, C.mirror);
+    f(0.33, 1.2, 0.045, 0.1, 0.2, 0.085, C.white); f(0.33, 1.09, 0.05, 0.05, 0.022, 0.05, 0x3a3e44);
+  }
   // one WC room on a wall (frame Fs: u along the wall 0..RW+2T, v off it 0..RD)
   function staffToilet(B, Fs, RW, RD, y, s) {
     const wo = { tint: C.plaster, t: T };
@@ -1952,16 +1947,10 @@
     const R = Fs.rect(ia, 0, ib, RD);
     B.plane(R.x0, R.z0, R.x1, R.z1, y + 0.004, "tile", 0xffffff, { holes: [], cell: 0.6 });
     const sp = function (u0, u1, v0, v1, yb, h, col, o) { Fs.span(B, ia + u0, ia + u1, v0, v1, yb, h, col, o); };
-    // the WC
-    sp(0.2, 0.6, 0.0, 0.18, y + 0.42, 0.36, C.porcelain);
-    sp(0.3, 0.5, 0.18, 0.5, y, 0.26, C.porcelain);
-    sp(0.23, 0.57, 0.18, 0.56, y + 0.26, 0.12, C.porcelain);
-    sp(0.22, 0.58, 0.2, 0.72, y + 0.38, 0.03, 0xfafaf6);
-    sp(0.78, 0.88, 0.0, 0.1, y + 0.7, 0.1, C.chrome);
-    // the basin by the door, a mirror over it
-    sp(RW - 0.55, RW - 0.05, 0.0, 0.42, y + 0.8, 0.06, C.porcelain);
-    sp(RW - 0.32, RW - 0.28, 0.0, 0.08, y + 0.86, 0.18, C.chrome);
-    sp(RW - 0.52, RW - 0.08, 0.0, 0.015, y + 1.1, 0.6, C.mirror);
+    // (its back is the hall's own wall, whose dado and rails stand proud of it: furred out flush, then tiled to a cap)
+    sp(0, RW, 0.0, 0.055, y + 1.5, B.ceil - y - 1.5, C.plaster); sp(0, RW, 0.0, 0.055, y, 1.5, 0xffffff, { mat: "subway" }); sp(0, RW, 0.0, 0.068, y + 1.5, 0.03, 0xdfe3e0);
+    const wet = Fs.yaw(0, 1); PP.wc(B, Fs.x(ia + 0.42, 0.055), Fs.z(ia + 0.42, 0.055), wet); PP.paper(PP.pen(B, Fs.x(ia, 0.74), Fs.z(ia, 0.74), Fs.yaw(1, 0)), 0, 0.72);
+    sanitary(B, Fs, ia + RW - 0.36, 0.07);
     B.light(Fs.x(ia + RW / 2, RD / 2), Fs.z(ia + RW / 2, RD / 2), { kind: "dome", r: 2.4, i: 0.6, rect: R, color: 0xf6f8ff });
   }
 
@@ -2017,6 +2006,9 @@
     // the mop bucket by the door, on the room side
     const mu = Li + s * 0.35;
     mopBucket(B, F.x(mu, vFront + 0.3), F.z(mu, vFront + 0.3));
+    // on the front wall: the breaker panel on its conduit by the door, over the desk the rota on its board
+    F.box(B, Li + s * 0.42, vFront + 0.045, y + 1.35, 0.36, 0.56, 0.09, 0x8d949a); F.box(B, Li + s * 0.42, vFront + 0.096, y + 1.38, 0.31, 0.5, 0.012, 0xa3aab0); F.box(B, Li + s * 0.42 + s * 0.12, vFront + 0.106, y + 1.6, 0.02, 0.06, 0.012, 0x2a2d31); F.box(B, Li + s * 0.42, vFront + 0.03, y + 1.91, 0.026, Math.max(0.05, B.ceil - y - 1.93), 0.026, 0xb4bac0);
+    if (desk) { const du = s > 0 ? hi - 1.12 : lo + 1.12; F.box(B, du, vFront + 0.014, y + 1.32, 0.76, 0.5, 0.018, 0xb58a5a); for (const q of [[-0.24, 0.1, 0.2, 0.28, 0xf6f4ec], [0.02, 0.06, 0.21, 0.297, 0xf2eccc], [0.25, 0.17, 0.15, 0.2, 0xe4ecf2]]) F.box(B, du + q[0], vFront + 0.026, y + 1.32 + q[1], q[2], q[3], 0.004, q[4]); }
     // a flattened carton leaning on the front wall, where the desk is not
     if (!desk) F.box(B, Li + s * 0.9, vFront + 0.04, y, 0.7, 0.9, 0.04, C.carton2);
   }

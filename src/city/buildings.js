@@ -10594,8 +10594,8 @@
       for (let i = 0; i < DP.spots.length && placed < MAXPF; i++) {
         const sp = DP.spots[i], lx = DP.lx(sp.u, sp.v), lz = DP.lz(sp.u, sp.v);
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, 1.8)) continue;
-        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });
+        b.lbox(lx, Y + 0.16, lz, 3.7, 0.04, 3.7, 0xb4b9bf, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.6, 0.015, 3.6, PADC, { cast: false, plat: true });   // the dark top inside its bright rim
         const use = limited(placed) || (stock && stock.length ? stock[idx % stock.length] : null) || pickCarModel(0xe88a3c);
         const rec = queueIndoorCar(b, { kind: kind, model: use, color: use && use.color, lx: lx, ly: Y + 0.18, lz: lz, ang: DP.front + sp.a, floorY: Y });
         if (rec && b.group) { let L = SHOWCARS.get(b.group); if (!L) SHOWCARS.set(b.group, L = []); L.push(rec); }
@@ -10611,8 +10611,8 @@
         const lz = rows > 1 ? (zLo + r * dzc) : (zLo + zHi) * 0.5;
         if (b.clearFloorPoint && !b.clearFloorPoint(lx, lz, groundFloor ? 1.8 : 1.4)) continue;   // skip stair/door aisle
         // Flush low-profile turntable pad (4 cm) so real drivable tyres roll smoothly off it
-        b.lbox(lx, Y + 0.16, lz, 3.6, 0.04, 3.6, PADC, { cast: false });
-        b.lbox(lx, Y + 0.185, lz, 3.7, 0.015, 3.7, 0x6a7078, { cast: false, plat: true });   // subtle chrome rim
+        b.lbox(lx, Y + 0.16, lz, 3.7, 0.04, 3.7, 0xb4b9bf, { cast: false });
+        b.lbox(lx, Y + 0.185, lz, 3.6, 0.015, 3.6, PADC, { cast: false, plat: true });   // the dark top inside its bright rim
         // Alternate angle gently (~20 deg) so every nose aims cleanly toward the bay/glass
         const model = cars ? cars[idx % cars.length] : pickCarModel(kind === "chop" ? 0x8a1f24 : 0xe88a3c);
         const ang = yaw + ((r + c) & 1 ? 0.34 : -0.34);

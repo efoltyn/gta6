@@ -1291,13 +1291,15 @@
      cloth, the odd one leaning into a gap, a set of one binding now and then. `fine` false: no gilt, thicker volumes. */
   const CLOTHS = [0x6b1f24, 0x1f3a2a, 0x1b2a44, 0x4a2e22, 0x8a6a2a, 0x2a2d33, 0xa89a7c, 0x7a3a2a, 0x3a5a6a, 0x5a5a3a, 0xc8bea4, 0x40284a];
   function volumes(L, r0, r1, y, f, clear, rnd, fine, law) {
-    const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [];
+    const few = CBZ.deviceClass === "phone", N = law ? 5 : CLOTHS.length, P = L.P, row = [], PB = CBZ.fitoutRooms && CBZ.fitoutRooms.printedBooks, mid = (r0 + r1) / 2;
+    // (a phone's, and the boards out of the eye's level, are printed: city/fitout_rooms.js)
+    if (PB && (few || y < 0.6 || y > 1.6) && PB(r1 - r0, y, clear, Math.floor(rnd() * 97), function (x, ym, w, h, uv) { L.sheet(mid + x, f, ym, w, h, "spines", uv); })) return;
     // (only the faces somebody can see: the spine, the top below eye height, a side where the next one is shorter)
     const side = function (r, g) { const x = P.X(L.a(r, g), L.v(r, g)) - P.X(L.a(0, 0), L.v(0, 0)), z = P.Z(L.a(r, g), L.v(r, g)) - P.Z(L.a(0, 0), L.v(0, 0)); return Math.abs(x) > 0.5 ? (x > 0 ? 1 : 2) : z > 0 ? 16 : 32; };
     const FR = side(0, 1), RT = side(1, 0), LT = side(-1, 0), TOP = y < 1.5 ? 4 : 0;
     let u = r0, set = 0, col = 0, w = 0, hh = 0;
     while (u < r1 - 0.03) {
-      if (set-- <= 0) { set = rnd() < (law ? 0.8 : 0.22) ? 3 + (rnd() * 6 | 0) : 0; col = CLOTHS[rnd() * N | 0]; w = (few ? 0.06 : fine ? 0.022 : 0.034) + rnd() * (few ? 0.05 : law ? 0.03 : 0.028); hh = min(clear - 0.02, (law ? 0.24 : 0.19) + rnd() * 0.09); }
+      if (set-- <= 0) { set = rnd() < (law ? 0.8 : 0.22) ? 3 + (rnd() * 6 | 0) : 0; col = CLOTHS[rnd() * N | 0]; w = (few ? 0.06 : fine ? 0.022 : 0.04) + rnd() * (few ? 0.05 : law ? 0.03 : 0.034); hh = min(clear - 0.02, (law ? 0.24 : 0.19) + rnd() * 0.09); }
       if (u + w > r1) break;
       if (!few && rnd() < 0.035 && u + w + 0.09 < r1) {                                                       // one leaning on the last
         const a = 0.2, c = u + 0.02 + (w * Math.cos(a) + hh * Math.sin(a)) / 2; L.beam(c + hh * Math.sin(a) / 2, f - 0.085, y + 0.006, c - hh * Math.sin(a) / 2, f - 0.085, y + hh * Math.cos(a), w, 0.16, col);

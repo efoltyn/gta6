@@ -324,6 +324,8 @@
     [0, 1, 2, 1], [0, 2, 1, -1], [1, 2, 0, 1], [1, 0, 2, -1], [2, 0, 1, 1], [2, 1, 0, -1],
   ];
   // bent: (p [x, y, z]) moves a corner; the same piece after it was hit
+  // (a phone's chair: bars of three and four sides, an edge finer than 3 cm square)
+  const LIGHT = CBZ.deviceClass === "phone";
   function recordGeo(key, build, bent) {
     if (GEO.has(key)) return GEO.get(key);
     const THREE = window.THREE;
@@ -335,7 +337,7 @@
       C.setHex(hex >>> 0);
       // a SHAPED box (city/furniture.js: a rounded cushion, a turned leg) bakes
       // its real geometry, which fits the same extents, instead of six faces
-      const SG = shape && CBZ.furnishShape ? CBZ.furnishShape(shape, w, h, d) : null;
+      const SG = shape && !(LIGHT && (shape.round > 0 && shape.round < 0.03 || Math.max(w, h, d) < 0.05)) && CBZ.furnishShape ? CBZ.furnishShape(shape, w, h, d) : null;
       if (SG) {
         const sp = SG.attributes.position.array, sn = SG.attributes.normal.array, b0 = pos.length / 3;
         for (let i = 0; i < sp.length; i += 3) {
@@ -376,6 +378,10 @@
     };
     // a round bar bent through points [[x, y, z], ...]: a hoop back, a tubular frame, a splayed leg. r: one radius, or one a point
     box.tube = function (P, r, hex, seg) {
+      if (LIGHT) { seg = Math.max.apply(null, r.length ? r : [r]) > 0.013 ? 4 : 3; if (P.length > 6) { const keep = function (q, i, L) { return i === L.length - 1 || i % 3 === 0; }; if (r.length) r = r.filter(keep); P = P.filter(keep); }
+        // (a leg turned or raked by less than its own width is a straight one)
+        const e = P.length - 1, A = P[0], Z = P[e], off = function (q) { const t = ((q[0] - A[0]) * (Z[0] - A[0]) + (q[1] - A[1]) * (Z[1] - A[1]) + (q[2] - A[2]) * (Z[2] - A[2])) / (Math.pow(Z[0] - A[0], 2) + Math.pow(Z[1] - A[1], 2) + Math.pow(Z[2] - A[2], 2) || 1); return Math.hypot(q[0] - A[0] - t * (Z[0] - A[0]), q[1] - A[1] - t * (Z[1] - A[1]), q[2] - A[2] - t * (Z[2] - A[2])); };
+        if (e > 1 && P.every(function (q) { return off(q) < 0.03; })) { P = [A, Z]; if (r.length) r = [r[0], r[r.length - 1]]; } }
       const n = seg || 6, b0 = pos.length / 3, m = P.length, V = function (i) { return new THREE.Vector3(P[i][0], P[i][1], P[i][2]); };
       C.setHex(hex >>> 0); let side = null;
       for (let k = 0; k < m; k++) {
@@ -403,12 +409,14 @@
     try { build(box); } catch (e) { if (window.console) console.warn("[pushables] piece " + key + " build failed", e); }
     if (!pos.length) { GEO.set(key, null); return null; }
     if (bent) { const p = [0, 0, 0]; for (let i = 0; i < pos.length; i += 3) { p[0] = pos[i]; p[1] = pos[i + 1]; p[2] = pos[i + 2]; bent(p); pos[i] = p[0]; pos[i + 1] = p[1]; pos[i + 2] = p[2]; } }
-    const g = new THREE.BufferGeometry();
+    let g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     g.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     g.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     g.setIndex(idx); if (bent) g.computeVertexNormals();
     g.computeBoundingSphere();
+    const KIT = LIGHT && !bent && CBZ.storeFixtureKit;
+    if (KIT && KIT.coarse && idx.length > 660) for (const cell of [0.036, 0.05, 0.065]) { const it = KIT.coarse(new THREE.Mesh(g), cell, 150); let q = it.next(); while (!q.done) q = it.next(); if (q.value) { g.dispose(); g = q.value.geometry; break; } }
     g._shared = true;                   // survives any host teardown traversal
     const G = { geo: g, x0: x0, x1: x1, z0: z0, z1: z1, h: y1, boxes: pos.length / 24 };
     GEO.set(key, G);

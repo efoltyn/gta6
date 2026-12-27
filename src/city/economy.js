@@ -133,6 +133,11 @@
     Compass:         { value: 38, tag: "goods", art: "compass" },
     Binoculars:      { value: 140, tag: "goods", art: "binoculars" },
     Lantern:         { value: 32, tag: "goods", art: "lantern" },
+    // the outfitter's: what you sleep in, and carry it in
+    Backpack:        { value: 95, tag: "goods", art: "backpack" },
+    Tent:            { value: 180, tag: "goods", art: "tentroll" },
+    "Sleeping Bag":  { value: 75, tag: "goods", art: "bedroll" },
+    "Camp Stove":    { value: 48, tag: "goods", art: "campstove" },
     "Work Gloves":   { value: 14, tag: "goods", art: "gloves" },
     "Seed Packet":   { value: 3,  tag: "goods", art: "seeds" },
     "Chicken Feed":  { value: 18, tag: "goods", art: "feedsack" },

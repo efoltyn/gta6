@@ -132,6 +132,10 @@
       stock: ["Indigo Chore Coat", "Denim Jacket", "Varsity Jacket", "Cream Varsity Jacket", "Gingham Sundress", "Blue Sundress", "Black Dress", "Graphic Tee", "Grey Hoodie", "Tan Blazer", "Brown Glen-Check Suit",
         "Fedora", "Ripped Jeans", "Retro Frames"] }],
 
+    // (an outfitter that is none of those sells the outdoors)
+    ["clothing boutique store hardware electronics", /outfitter|outdoor|camping|expedition|mountaineer|trailhead/i, { id: "outdoors", board: ["PACKS AND TENTS", "the weather is your problem"], keeper: "Outfitter", shelved: true,
+      stock: ["Puffer Jacket", "Oilskin duster", "Work boots, square toe", "Backpack", "Tent", "Sleeping Bag", "Camp Stove", "Lantern", "Flashlight", "Compass", "Binoculars", "Rope", "Wool Blanket", "Beanie", "Work Gloves", "Hatchet", "Knife", "Beef Jerky"] }],
+
     ["store", /\bdiv(e|ing)\b/i, { id: "dive", keeper: "Dive master", stock: ["Life Jacket", "Compass", "Flashlight", "Batteries", "Rope", "Sunscreen", "Water", "First Aid Kit"] }],
 
     // ---- who brings you a bottle on ice with a sparkler in it (a saloon does not)
@@ -157,14 +161,15 @@
   for (const r of ROWS) for (const k of r[0].split(" ")) (BY_KIND[k] || (BY_KIND[k] = [])).push(r);
 
   const signOf = (lot) => { const b = lot.building; return String((b && (b.name || (b.shop && b.shop.name))) || lot.name || ""); };
-  const memo = new Map();
+  const memo = new Map(), OPEN = { store: ["hardware", "clothing", "electronics"], hardware: ["clothing", "electronics"] };
   function tradeOf(kind, sign) {
     const key = kind + "|" + sign;
     let t = memo.get(key);
     if (t === undefined) {
-      const L = BY_KIND[kind] || [];
-      t = null;
-      for (let i = 0; i < L.length; i++) if (L[i][1].test(sign)) { t = L[i][2]; break; }
+      const read = function (L) { for (const r of L || []) if (r[1].test(sign)) return r[2]; return null; };
+      t = read(BY_KIND[kind]);
+      // (a plain "store" or "hardware" shell is whatever its sign says, in any trade that stands its goods on shelves)
+      if (!t && OPEN[kind]) for (const k of OPEN[kind]) if ((t = read(BY_KIND[k]))) break;
       memo.set(key, t);
     }
     return t;
