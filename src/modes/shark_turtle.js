@@ -64,10 +64,10 @@
   function begin(a, s, o) {
     s.on = true; s.by = o; s.t = 0; s.idle = 0; s.h = a.heading; s.roll = a.swim ? a.swim.roll : 0; s.yv = 0;
     s.x = a.pos.x; s.y = a.pos.y + up(a); s.z = a.pos.z; const v = a.swim && a.swim.vS > 0 ? a.swim.vS * lenOf(a) : 0.6; s.vx = cos(s.h) * v; s.vz = sin(s.h) * v; s.vy = 0;
-    s.order = a.group.rotation.order; a.group.rotation.order = "YZX"; a.brain = hold;
+    s.order = a.group.rotation.order; a.group.rotation.order = "YZX"; a.seaMind = hold;
   }
   function end(a, s) {
-    if (!s.on) return; s.on = false; s.by = null; s.k = 0; if (a.brain === hold) a.brain = null;
+    if (!s.on) return; s.on = false; s.by = null; s.k = 0; if (a.seaMind === hold) a.seaMind = null;
     const G = a.group; G.rotation.x = G.rotation.z = 0; if (s.order) G.rotation.order = s.order; if (a.swim) a.swim.roll = a.swim.pitch = 0;
     if (!a.dead) a.pos.y = s.y - up(a); if (a._mm) a._mm.v = -1; if (a._waterMove) { a._waterMove.x = a.pos.x; a._waterMove.z = a.pos.z; }
   }
@@ -76,7 +76,7 @@
   const _u = new THREE.Vector3();
   function hold(a, dt) {
     const s = a._shell; dt = min(dt || 0, 0.05);
-    if (!s || !s.on || g.mode !== "sharksim") { if (s) end(a, s); else a.brain = null; return false; }
+    if (!s || !s.on || g.mode !== "sharksim") { if (s) end(a, s); else a.seaMind = null; return false; }
     if (!(dt > 0)) return true;
     s.t += dt; let k = 1, wantRoll = 0;
     if ((s.look -= dt) <= 0) { s.look = 0.12; const n = soonest(a, s.h, true); if (n) s.by = n; }          // two of them at once: it faces the nearer thing, and the other one has it

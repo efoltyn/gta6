@@ -3,7 +3,7 @@
    live on. Bodies: city/wildlife/reef_animals.js. They are ordinary wildlife
    actors (bitten, held, killed, hunted by the wild sharks through the same
    doors as everything else in the sea); only their lives are written here, as
-   a species `brain` that city/wildlife.js calls in place of its own steering.
+   a species `seaMind` that city/wildlife.js calls in place of its own steering.
 
    THE SEALS haul out on a low skerry off the beach: they sleep, stretch,
    scratch, bicker, and one of them at a time keeps a look out. In ones and
@@ -477,7 +477,7 @@
     }
   }
   const SEALS = { lie: lie, up: crawl, down: crawl, out: out, stand: stand, eye: eye, home: home, hop: hop };
-  CBZ.reefAnimals.seal.brain = function (a, dt) {
+  CBZ.reefAnimals.seal.seaMind = function (a, dt) {
     const s = a._life; if (!s || !rock) return false;
     if (!(dt > 0)) return true; dt = min(dt, 0.05);
     sense(a, s, dt);
@@ -609,7 +609,7 @@
     if (C[0]) C[0].bone.rotation.z += 0.05 * s.up;                               // the crown lifts with the breath
   }
   const WR = ["wR1", "wR2", "wR3"], WL = ["wL1", "wL2", "wL3"];
-  CBZ.reefAnimals.stingray.brain = function (a, dt) {
+  CBZ.reefAnimals.stingray.seaMind = function (a, dt) {
     const s = a._life; if (!s) return false; if (!(dt > 0)) return true; dt = min(dt, 0.05);
     if (a.hp < s.hp) { s.hp = a.hp; if (s.mode === "lie" || s.mode === "bury") rayLift(a, s, shark()); else { s.mode = "burst"; s.t = 1.4; } }
     RAYM[s.mode](a, s, dt); place(a, s, dt); rayBody(a, s, dt);

@@ -232,7 +232,7 @@
     for (const P of rig.pecs || []) P.bone.rotateX(0.95 * q * P.s);
   }
   function ritual(a, dt) {
-    const s = a._rit, S = Sm() && Sm().shark; if (!s) { a.brain = null; return false; }
+    const s = a._rit, S = Sm() && Sm().shark; if (!s) { a.seaMind = null; return false; }
     dt = min(dt || 0, 0.05); if (!(dt > 0)) return true;
     if (!S || S.dead || a._seizing || g.mode !== "sharksim") { endRit(a, 20); return false; }
     const p = a.pos, q = S.pos, dx = p.x - q.x, dz = p.z - q.z, d = hyp(dx, dz) || 1, LS = lenOf(S), LA = lenOf(a), sv = S.swim ? max(0, S.swim.vS) * LS : 3;
@@ -276,7 +276,7 @@
   function endRit(a, cool) {
     // (the stroke only writes the sideways bend: the arch of the posture is ours to take off again)
     const C = a.swim && a.swim.chain; if (C) for (let i = 1; i < C.length; i++) C[i].bone.rotation.z = 0;
-    a.brain = null; a._ritCool = T + cool; a._rit = null; if (RIT.a === a) { RIT.a = null; RIT.coolT = 9; } if (a._mm) a._mm.v = -1; }
+    a.seaMind = null; a._ritCool = T + cool; a._rit = null; if (RIT.a === a) { RIT.a = null; RIT.coolT = 9; } if (a._mm) a._mm.v = -1; }
   function rituals(dt, S) {
     RIT.coolT -= dt;
     if ((RIT.scanT -= dt) > 0 || !S || S.dead) return; RIT.scanT = 0.3;
@@ -295,7 +295,7 @@
       start(o, "show", 3.4 + R() * 2.6); RIT.a = o;
     }
   }
-  function start(o, mode, len) { o._rit = { mode: mode, t: 0, met: false, beside: 0, T: len, side: R() < 0.5 ? 1 : -1, v: o.swim && o.swim.vS > 0 ? o.swim.vS * lenOf(o) : 3, w: 0, k: 0, ph: R() * TAU, gape: 0, hp: o.hp, nerve: R(), h: o.heading }; const S = Sm().shark; if (mode === "show") o._rit.side = (o.pos.x - S.pos.x) * -sin(S.heading) + (o.pos.z - S.pos.z) * cos(S.heading) >= 0 ? 1 : -1; o.brain = ritual; }
+  function start(o, mode, len) { o._rit = { mode: mode, t: 0, met: false, beside: 0, T: len, side: R() < 0.5 ? 1 : -1, v: o.swim && o.swim.vS > 0 ? o.swim.vS * lenOf(o) : 3, w: 0, k: 0, ph: R() * TAU, gape: 0, hp: o.hp, nerve: R(), h: o.heading }; const S = Sm().shark; if (mode === "show") o._rit.side = (o.pos.x - S.pos.x) * -sin(S.heading) + (o.pos.z - S.pos.z) * cos(S.heading) >= 0 ? 1 : -1; o.seaMind = ritual; }
 
   // ============================================================
   let match = -1;

@@ -4523,9 +4523,9 @@
       }
       // ---- A SPECIES WITH ITS OWN LIFE (modes/shark_life.js: seals that haul
       //      out, rays that lie under the sand): it moves the body, all of it.
-      //      Or one animal for a moment (a.brain: two sharks squaring up).
+      //      Or one animal for a moment (a.seaMind: two sharks squaring up).
       //      True back means it moved the body this frame.
-      if ((a.brain && a.brain(a, dt, P)) || (sp.brain && sp.brain(a, dt, P))) continue;
+      if ((a.seaMind && a.seaMind(a, dt, P)) || (sp.seaMind && sp.seaMind(a, dt, P))) continue;
       // ---- SNAKES slither (own locomotion + strike/rear/constrict logic) --
       if (a.snake) { snakeTick(a, dt, P); continue; }
       // ---- aquatic: water-mask navigation + synced wave/depth lanes -------
