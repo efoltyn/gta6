@@ -95,9 +95,10 @@
      colour. One canvas each for the whole game. A print is laid in model units
      along the gun (kitUV below), so grain runs down a stock and the stippling
      is the same size on every grip. `per` = model units one print covers,
-     [along, across]. No canvas (node): plain colours. */
+     [along, across]; `mean` = its average, for a bake that keeps colours only
+     (city/itemassets.js). No canvas (node): plain colours. */
   const PRINT = {
-    grain: { w: 256, h: 64, per: [0.62, 0.15], draw: function (g, w, h, r) {
+    grain: { w: 256, h: 64, per: [0.62, 0.15], mean: 0.74, draw: function (g, w, h, r) {
       g.fillStyle = "#d2d2d2"; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 46; i++) {                                   // the figure: long lines that wander together
         const y0 = r() * h, k = r(), dark = r() < 0.72;
@@ -106,31 +107,31 @@
       }
       for (let i = 0; i < 150; i++) { g.fillStyle = "rgba(0,0,0," + (0.16 + r() * 0.24) + ")"; g.fillRect(r() * w, r() * h, 3 + r() * 11, 0.8); }     // pores
     } },
-    stipple: { w: 64, h: 64, per: [0.064, 0.064], draw: function (g, w, h, r) {
+    stipple: { w: 64, h: 64, per: [0.064, 0.064], mean: 0.80, draw: function (g, w, h, r) {
       g.fillStyle = "#d2d2d2"; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 520; i++) { const X = Math.floor(r() * w), Y = Math.floor(r() * h); g.fillStyle = "rgba(255,255,255,0.36)"; g.fillRect(X, Y, 1, 1); g.fillStyle = "rgba(0,0,0,0.17)"; g.fillRect((X + 1) % w, (Y + 1) % h, 2, 1); }
     } },
-    checker: { w: 64, h: 64, per: [0.052, 0.052], draw: function (g, w, h) {
+    checker: { w: 64, h: 64, per: [0.052, 0.052], mean: 0.72, draw: function (g, w, h) {
       g.fillStyle = "#e6e6e6"; g.fillRect(0, 0, w, h); g.lineWidth = 3.2; g.strokeStyle = "rgba(0,0,0,0.62)";
       for (let i = -w; i <= w * 2; i += 16) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.moveTo(i, h); g.lineTo(i + h, 0); g.stroke(); }
     } },
-    phosphate: { w: 64, h: 64, per: [0.11, 0.11], draw: function (g, w, h, r) {
+    phosphate: { w: 64, h: 64, per: [0.11, 0.11], mean: 0.86, draw: function (g, w, h, r) {
       g.fillStyle = "#dcdcdc"; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 900; i++) { g.fillStyle = r() < 0.5 ? "rgba(0,0,0,0.13)" : "rgba(255,255,255,0.22)"; g.fillRect(r() * w, r() * h, 1.4, 1.4); }
     } },
-    brushed: { w: 128, h: 64, per: [0.30, 0.085], draw: function (g, w, h, r) {
+    brushed: { w: 128, h: 64, per: [0.30, 0.085], mean: 0.84, draw: function (g, w, h, r) {
       g.fillStyle = "#d8d8d8"; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 260; i++) { const x = r() * w, y = r() * h, l = 20 + r() * 80; g.fillStyle = r() < 0.55 ? "rgba(0,0,0,0.09)" : "rgba(255,255,255,0.24)"; for (const o of [-w, 0]) g.fillRect(x + o, y, l, 0.7); }
     } },
-    scale: { w: 64, h: 64, per: [0.16, 0.16], draw: function (g, w, h, r) {                                 // steel as it came off the forge
+    scale: { w: 64, h: 64, per: [0.16, 0.16], mean: 0.75, draw: function (g, w, h, r) {                                 // steel as it came off the forge
       g.fillStyle = "#c4c4c4"; g.fillRect(0, 0, w, h);
       for (let i = 0; i < 60; i++) { const x = r() * w, y = r() * h, q = 2 + r() * 6; g.fillStyle = r() < 0.6 ? "rgba(0,0,0,0.04)" : "rgba(255,255,255,0.07)"; for (const a of [-w, 0]) for (const b of [-h, 0]) { g.beginPath(); g.ellipse(x + a + 8, y + b + 8, q, q * 0.7, r() * 3, 0, 7); g.fill(); } }
       for (let i = 0; i < 240; i++) { g.fillStyle = "rgba(0,0,0,0.13)"; g.fillRect(r() * w, r() * h, 1.2, 1.2); }
     } },
-    wound: { w: 32, h: 32, per: [0.030, 0.12], draw: function (g, w, h) {                                    // tape or cord wound round a handle
+    wound: { w: 32, h: 32, per: [0.030, 0.12], mean: 0.76, draw: function (g, w, h) {                                    // tape or cord wound round a handle
       g.fillStyle = "#dedede"; g.fillRect(0, 0, w, h); g.fillStyle = "rgba(0,0,0,0.5)"; g.fillRect(0, 0, 4, h); g.fillStyle = "rgba(0,0,0,0.2)"; g.fillRect(4, 0, 5, h); g.fillStyle = "rgba(255,255,255,0.5)"; g.fillRect(17, 0, 7, h);
     } },
-    diamond: { w: 64, h: 64, per: [0.052, 0.054], draw: function (g, w, h) {                                 // cord crossed over ray skin
+    diamond: { w: 64, h: 64, per: [0.052, 0.054], mean: 0.42, draw: function (g, w, h) {                                 // cord crossed over ray skin
       g.fillStyle = "#2c2c2c"; g.fillRect(0, 0, w, h); g.strokeStyle = "rgba(255,255,255,0.13)"; g.lineWidth = 2; for (let i = -w; i < w * 2; i += 8) { g.beginPath(); g.moveTo(i, 0); g.lineTo(i + h, h); g.stroke(); }
       for (const y of [0, h]) for (const x of [32]) { g.fillStyle = "#f4f4f4"; g.beginPath(); g.moveTo(x - 17, y); g.lineTo(x, y - 14); g.lineTo(x + 17, y); g.lineTo(x, y + 14); g.closePath(); g.fill(); }
     } },
@@ -143,7 +144,7 @@
     cv.width = P.w; cv.height = P.h; cv._cbzKeepSize = true;
     let q = 48271; P.draw(g, P.w, P.h, function () { q = (q * 16807) % 2147483647; return q / 2147483647; });
     const t = new THREE.CanvasTexture(cv);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / P.per[0], 1 / P.per[1]); t.anisotropy = 4; t._shared = true;
+    t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(1 / P.per[0], 1 / P.per[1]); t.anisotropy = 4; t._shared = true; t._mean = P.mean;
     return (prints[name] = t);
   }
 
