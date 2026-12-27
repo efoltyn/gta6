@@ -170,7 +170,7 @@
     "  }\n" +
     // THE WEATHER. Rain runs down in tongues, blotches lie under it, what faces down keeps its soot, what faces up its dust
     "  float run = smoothstep( 0.52, 0.86, rain ) - 0.24;\n" +
-    "  if ( flatOne ) run = 0.0;\n" +
+    "  if ( flatOne ) run = 0.0; run *= mix( 0.45, 1.0, smoothstep( 4.0, 30.0, dist ) );\n" +
     "  c *= 1.0 - wet * run * ( 0.7 + 0.6 * blot.r );\n" +
     "  c *= 1.0 + ( blot.g - 0.5 ) * ( k == 6 ? 0.05 : 0.20 );\n" +
     // the foot of a wall (the city's streets lie at 0): what the pavement splashes up, in tongues, and the dark line it stands in

@@ -70,9 +70,8 @@
   }
   let box=null;const bounds=()=>{if(!box){box=[1e9,-1e9,1e9,-1e9];for(const q of LIST){const t=table(q);box=[Math.min(box[0],q.x-t.far),Math.max(box[1],q.x+t.far),Math.min(box[2],q.z-t.far),Math.max(box[3],q.z+t.far)];}}return box;};
   const inBox=(x,z)=>{const b=box||bounds();return x>b[0]&&x<b[1]&&z>b[2]&&z<b[3];};
-  // the land as drawn if they were not there: world.js F.bare on the survey's own 20 m points, the same two triangles a cell
-  const PTS=new Map(),pt=(i,j)=>{const k=i*4096+j;let v=PTS.get(k);if(v===undefined)PTS.set(k,v=F.bare?F.bare(i*20,j*20):FLOOR);return v;};
-  const dune=(x,z)=>{x/=20;z/=20;const i=Math.floor(x),j=Math.floor(z),u=x-i,v=z-j,a=pt(i,j),b=pt(i+1,j),c=pt(i,j+1),d=pt(i+1,j+1);return u+v<=1?a+(b-a)*u+(c-a)*v:d+(c-d)*(1-u)+(b-d)*(1-v);};
+  // the land as drawn if they were not there: world.js, the very triangles
+  const dune=(x,z)=>F.bareDrawn?F.bareDrawn(x,z):FLOOR;
   // every point of its mesh, once: [x, z from its middle along its own axes, y in the world, rock]. The last ring goes under the sand
   function net(q){
     if(q.net)return q.net;const t=table(q),w=t.last+1,V=new Float64Array(t.N*w*4);
@@ -97,6 +96,8 @@
   }
   F.mesaHeight=(x,z)=>{if(!inBox(x,z))return-Infinity;const h=on(x,z);return h?h.y:-Infinity;};
   F.mesaGround=(x,z,h)=>{if(!inBox(x,z))return h;const k=sand(x,z);return k>=1?h:mix(FLOOR-5,h,k);};
+  F.mesaSand=(x,z)=>inBox(x,z)?sand(x,z):1;
+  F.mesaGap=(x,z)=>{let d=1e9;for(const q of LIST)d=Math.min(d,Math.hypot(x-q.x,z-q.z)-table(q).far);return d;};                  // (metres off the nearest one's foot: no great dune leans on it)
   F.mesaList=()=>LIST.map(q=>({id:q.id,x:q.x,z:q.z,far:table(q).far,top:table(q).top}));
 
   /* ---- THE ROCK. The beds by height, unequal: a massive red one, thin pale ones that stand out, a dark soft one that
@@ -121,7 +122,7 @@ if(vMesa.x>0.01){
   vec3 qt=mix(mix(${v3(OCHRE)},${v3(PALE)},0.35+0.4*q4.r),diffuseColor.rgb,0.55*smoothstep(0.45,0.7,q4.b))*(0.80+0.34*q3.r); qt=mix(qt,vec3(0.115,0.100,0.052),0.75*smoothstep(0.70,0.80,q3.b*0.5+q4.g*0.5));
   float qk=smoothstep(0.24,0.40,ql+(q1.b-0.5)*0.10), qu=(1.0-smoothstep(0.05,0.13,ql))*smoothstep(0.90,0.99,vMesa.x)*smoothstep(26.0,31.0,qp.y);
   vec3 qo=mix(mix(qr,qt,qu),qc,qk);
-  diffuseColor.rgb=mix(diffuseColor.rgb,qo,smoothstep(0.0,0.85,vMesa.x+(q3.r-0.5)*0.5*(1.0-vMesa.x)));
+  float qw=smoothstep(0.0,0.85,vMesa.x+(q3.r-0.5)*0.5*(1.0-vMesa.x)); diffuseColor.rgb=mix(diffuseColor.rgb,qo,qw); cbzDN*=1.0-qw;
 }`;
   F.redRock=(c,x,y,z,nx,ny,nz,dist,rock,bed)=>{
     if(!(rock>.01))return;const S=F.landSample,l=1-Math.max(0,Math.min(1,ny)),ax=Math.abs(nx),az=Math.abs(nz),wx=sm(.35,.65,ax/(ax+az+1e-4)),two=(q,k,s)=>mix(S(q,x/s,y*k/s),S(q,z/s,y*k/s),wx),f=dist==null?0:sm(120,900,dist),av=(v,m)=>mix(v,m,f);
@@ -163,7 +164,7 @@ if(vMesa.x>0.01){
       sh.vertexShader="attribute vec2 aMesa;\nvarying vec2 vMesa;\n"+sh.vertexShader.replace("#include <begin_vertex>","#include <begin_vertex>\nvMesa=aMesa;");
       sh.fragmentShader="varying vec2 vMesa;\n"+sh.fragmentShader.replace("#include <alphamap_fragment>",GLSL+"\n#include <alphamap_fragment>");
     };
-    m.customProgramCacheKey=function(){return key.call(this)+"|mesa1";};
+    m.customProgramCacheKey=function(){return key.call(this)+"|mesa2";};
     // (the twin, for a picture from Node; what stands over the ground there is a fallen block)
     m.userData.soft=(c,x,y,z,nx,ny,nz,d)=>{soft(c,x,y,z,nx,ny,nz,d);const h=inBox(x,z)?on(x,z):null;F.redRock(c,x,y,z,nx,ny,nz,d,h&&y<h.y+.12?h.rock:1,y);};
     return m;

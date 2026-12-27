@@ -1786,7 +1786,7 @@
   function isHoleTarget(o, isCar) {
     if (!o || !o.isMesh || !o.visible || o.isSkinnedMesh || o.isInstancedMesh || o._bulletHole) return false;
     if (o.name === "screen-crack") return false;
-    if (isCar && (o.name === "cabin_room" || o.name === "cabin_screens" || o.name === "cabin_steer")) return false;
+    if (isCar && (o.name === "cabin_room" || o.name === "cabin_lite" || o.name === "cabin_screens" || o.name === "cabin_steer")) return false;
     const u = o.userData;
     if (u && (u.occupant || u.goreDecal || u.decal || u.noHit || u.fx || u.transient || u.charRig || u.pilot || u.roadPaint)) return false;
     const mat = o.material;

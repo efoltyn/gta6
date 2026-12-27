@@ -40,10 +40,29 @@
   // a coach shelter, open to the road (ry 0: the road lies north of it): three walls, a bench, a timetable, a lamp
   F.shelter=(A,x,z,ry,name,times)=>{
     const O=C.outskirts;if(!O?.Frame||!F.finishPaint)return;const L=O.mats(),K=new O.Frame(A.root,x,0,z,ry),M=stopPaint(L),w=(a,b)=>K.w(a,b);
-    for(const s of [-1,1])K.box("steel",s*2.5,1.25,-1.1,.09,2.5,.09);K.box("green",0,1.2,1.05,5.1,2.4,.1);for(const s of [-1,1]){K.box("green",s*2.5,.45,0,.09,.9,2.1);K.box("glass",s*2.5,1.6,0,.03,1.4,2);K.box("steel",s*2.5,2.36,0,.09,.09,2.2);}K.box("cream",0,2.56,-.15,5.7,.14,2.9);K.box("green",0,2.56,-1.62,5.7,.26,.06);
-    K.box("wood",-.3,.46,.7,3.4,.07,.46);K.box("wood",-.3,.84,.93,3.4,.36,.05);for(const x of [-1.8,-.3,1.2])K.box("steel",x,.23,.7,.06,.46,.42);K.solid(-2.6,2.6,.95,1.15,0,2.5);for(const s of [-1,1])K.solid(s*2.5-.08,s*2.5+.08,-1,1,0,2.4);K.solid(-2,1.4,.5,.95,0,.5);K.box("lamp",0,2.44,0,.9,.06,.22);
-    K.box("paper",1.9,1.5,.98,.8,1.1,.03);K.box("dark",1.9,1.86,.955,.6,.14,.02);for(let i=0;i<5;i++)K.box("dark",1.9,1.62-i*.11,.955,.56,.03,.02);
-    K.box("green",0,2.9,-1.6,3.75,.51,.1);
+    const LT=C.deviceClass==="phone",b=(k,x,y,z,w,h,d,rx)=>K.box(k,x,y,z,w,h,d,0,rx||0);
+    // six posts on shoes, a rail at the knee and one at the head, glass between them; the back boarded to the knee
+    b("conc",0,.045,-.05,5.9,.09,3);
+    for(const px of [-2.5,0,2.5])for(const z of px?[-1.1,1.05]:[1.05]){b("dark",px,1.28,z,.08,2.42,.08);if(!LT)b("dark",px,.11,z,.2,.03,.2);}
+    for(const y of LT?[2.38]:[.62,2.38])b("dark",0,y,1.05,4.94,.06,.06);
+    for(const s of [-1,1]){b("glass",s*1.25,1.5,1.05,2.4,1.68,.02);b("glass",s*2.5,1.42,.02,.02,1.7,1.9);if(!LT)for(const y of [.52,2.3])b("dark",s*2.5,y,-.02,.05,.05,2.1);b("green",s*2.5,.31,.02,.04,.36,1.9);
+      if(!LT)b("cream",s*1.25,1.42,1.034,2.3,.07,.004);}
+    for(let i=0;i<(LT?1:4);i++)b("green",0,LT?.34:.17+i*.115,1.05,4.9,LT?.48:.1,.03);
+    // the roof: a thin tray falling to the back, its ribs, a gutter with its pipe, a deep board along the front for the name
+    const pitch=.075;b("cream",0,2.6,-.12,5.8,.05,2.9,pitch);if(!LT)b("steel",0,2.655,-.12,5.86,.03,2.96,pitch);
+    if(!LT)for(let i=0;i<9;i++){b("steel",-2.8+i*.7,2.685,-.12,.04,.04,2.94,pitch);if(i%2)b("dark",-2.8+i*.7,2.55,-.1,.05,.07,2.7,pitch);}
+    b("green",0,2.66,-1.6,5.9,.3,.07);if(!LT){b("steel",0,2.5,1.36,5.86,.09,.1);b("steel",2.72,1.3,1.33,.07,2.36,.07);}
+    b("green",0,2.99,-1.6,3.75,.42,.1);if(!LT)for(const x of [-1.5,1.5])b("dark",x,2.95,-1.5,.06,.5,.06);
+    // the bench: slats on cast feet, an arm in the middle so that nobody sleeps on it
+    for(let i=0;i<(LT?1:4);i++)b("wood",-.3,.47,LT?.7:.53+i*.115,3.4,.04,LT?.44:.095);for(let i=0;i<(LT?1:2);i++)b("wood",-.3,LT?.84:.75+i*.17,.95+(LT?0:i*.03),3.4,LT?.3:.13,.035,.12);
+    for(const x of [-1.8,-.3,1.2]){b("dark",x,.25,.7,.05,.4,.36);if(!LT){b("dark",x,.7,.93,.05,.5,.05,.12);b("dark",x,.66,.66,.05,.04,.46);}}
+    K.solid(-2.6,2.6,.95,1.15,0,2.5);for(const s of [-1,1])K.solid(s*2.5-.08,s*2.5+.08,-1,1,0,2.4);K.solid(-2,1.4,.5,.95,0,.5);
+    b("lamp",0,2.5,0,1.5,.05,.16);if(!LT)b("dark",0,2.545,0,1.6,.05,.22);
+    // the times in their frame, the map beside them, the bin by the post
+    b("dark",1.9,1.5,1.0,.92,1.2,.04);b("paper",1.9,1.5,.975,.8,1.08,.02);b("green",1.9,1.93,.96,.72,.14,.014);
+    for(let i=0;i<(LT?2:8);i++)for(const [x,w] of LT?[[0,.6]]:[[-.24,.12],[.08,.38]])b("dark",1.9+x,1.76-i*(LT?.34:.095),.962,w,.03,.01);
+    if(!LT){b("red",1.62,1.06,.962,.1,.05,.012);b("dark",1.9,1.06,.962,.34,.05,.01);}
+    K.cyl("green",-2.95,.48,-1.0,.21,.19,.78,LT?6:10);if(!LT)K.cyl("dark",-2.95,.89,-1.0,.225,.225,.05,10);K.solid(-3.17,-2.73,-1.22,-.78,0,.92);
     F.finishPaint(K,M,{lamp:false,glass:false});const l=w(0,-1.4),p=w(0,-1.66),q=w(0,-1.66);F.lightAt?.(A,l[0],3,l[1],0);
     F.board?.(A,name,3.6,.42,p[0],2.92,p[1],Math.PI+ry,"#2f5a4c","#e9e2cc");F.board?.(A,times,2.4,.2,q[0],2.58,q[1],Math.PI+ry,"#e9e2cc","#2a2e30");
   };

@@ -44,7 +44,8 @@
       z = clamp(z, D.b, D.a); const u = (D.a - z) / D.n0, t = (z - D.b) / D.n1, e = (u < 1 ? Math.sqrt(Math.max(0, 1 - (1 - u) * (1 - u))) : 1) * (t < 1 ? Math.pow(clamp(t, 0, 1), 0.62) * (1.28 - 0.28 * t) * Math.min(1, 1) : 1), c = u < 1 ? D.tip : D.end, w = D.w(z), yc = D.c(z), yl = D.l(z), ym = lerp(yl, yc, 0.54); let x, y;
       if (v > 0.24 && v < 0.76) { const a = Math.PI * (1 - (v - 0.24) / 0.52), k = Math.cos(a); x = D.x(z) + Math.sign(k) * Math.pow(Math.abs(k), 0.92) * w; y = ym + (yc - ym) * Math.pow(Math.max(0, Math.sin(a)), 0.92); }
       else { const o = v >= 0.5 ? 1 : -1, k = o > 0 ? (v - 0.76) / 0.24 : (0.24 - v) / 0.24; x = D.x(z) + o * w * (1 - 0.16 * k * k); y = lerp(ym, yl, k); }
-      return V(s * lerp(c[0], x, Math.min(1, e)), lerp(c[1], y, Math.min(1, e)), z);
+      x = lerp(c[0], x, Math.min(1, e)); if (D === REAR && z > -1.25) x = Math.max(x, 0.770);      // (beside the room it ends in the skin: who sits there does not see the wing from behind)
+      return V(s * x, lerp(c[1], y, Math.min(1, e)), z);
     };
     const mid = (z) => { const q = at(z, 0), r = at(z, 1), c = at(z, 0.5); return V((q[0] + r[0]) / 2, lerp(c[1], (q[1] + r[1]) / 2, 0.55), z); };
     const out = (z, v) => { const e = 0.004, z0 = clamp(z, D.b + 0.006, D.a - 0.004), a = at(z0 - e, v), b = at(z0 + e, v), v0 = clamp(v, 0.01, 0.99), c = at(z0, v0 - 0.01), d = at(z0, v0 + 0.01), n = unit(cross(sub(b, a), sub(d, c))); return dot(n, sub(at(z0, v), add(mid(z0), [0, 0, z > D.a - 0.05 ? -0.05 : 0]))) < 0 ? [-n[0], -n[1], -n[2]] : n; };
@@ -200,15 +201,13 @@
     return mat;
   };
   function cockpit(I, C) {
-    const B = new Bench(), g = new THREE.Group(), fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.060, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials, n = phone ? 14 : 30, xs = phone ? [-1, -0.5, 0, 0.5, 1] : [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1], z = fz - 0.034, face = (x, y, d) => V(x * hw, y - 0.014 * Math.pow(Math.abs(x), 3), z + (d || 0)), y0 = yd - 0.082;
-    B.skin(C.turned, [y0 + 0.060, y0, y0 - 0.060].map((y) => xs.map((x) => face(x, y))), () => me); for (const k of [0.062, -0.062]) A.rod(B, C.bright, xs.map((x) => face(x, y0 + k, -0.002)), 0.008, { raw: true, k: 6 });
-    // over it a roll of hide, under it another
-    B.skin(C.cream, [[yd + 0.002, 0.120], [yd + 0.010, 0.050], [yd + 0.004, -0.008], [yd - 0.016, -0.016]].map(([y, d]) => xs.map((x) => face(x, y, d))), () => [0, 1, -0.7]); B.skin(C.cream, [[y0 - 0.062, 0.002], [y0 - 0.085, -0.014], [y0 - 0.110, 0.006], [y0 - 0.115, 0.05]].map(([y, d]) => xs.map((x) => face(x, y, d))), () => [0, -0.6, -1]);
+    const B = new Bench(), g = new THREE.Group(), fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.064, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials, n = phone ? 14 : 30, xs = phone ? [-1, -0.5, 0, 0.5, 1] : [-1, -0.8, -0.6, -0.4, -0.2, 0, 0.2, 0.4, 0.6, 0.8, 1], z = fz - 0.016, face = (x, y, d) => V(x * hw, y, z + (d || 0) + 0.045 * Math.pow(Math.abs(x), 5)), y0 = yd - 0.131;      // (y0: the middle of the common dash's band, which is as high as the steel: bandH)
+    B.skin(C.turned, [y0 + 0.064, y0, y0 - 0.064].map((y) => xs.map((x) => face(x, y))), () => me); for (const k of [0.066, -0.066]) A.rod(B, C.bright, xs.map((x) => face(x, y0 + k, -0.002)), 0.008, { raw: true, k: 6 });
     // five clocks, each in a cup of chrome: speed and revs before the wheel, where the needles turn; then the hour, the fuel, the blower's breath
-    const F = []; for (const d of D) F.push([V(d.x, d.y, d.z + 0.0035), d.r * 1.35, d.kind === "speed" ? 0 : 1]); [-0.02, -0.135, -0.250].forEach((x, i) => F.push([add(face(x / hw, y0, 0), me, 0.012), 0.044, i + 2]));
+    const F = []; for (const d of D) F.push([V(d.x, d.y, d.z + 0.0035), d.r * 1.10, d.kind === "speed" ? 0 : 1]); [-0.02, -0.135, -0.250].forEach((x, i) => F.push([V(x, y0, fz - 0.040), 0.040, i + 2]));
     const pos = [], nor = [], uv = [], m = phone ? 12 : 24;
     for (const [o, r, k] of F) {
-      const c = CELLS[k], deep = fz - 0.030 - o[2]; B.lathe(C.bright, o, me, [[r * 1.15, -deep], [r * 1.15, 0.004], [r * 1.09, 0.013], [r * 1.005, 0.008], [r * 0.99, -0.002]], n);
+      const c = CELLS[k], deep = fz - 0.008 - o[2]; B.lathe(C.bright, o, me, [[r * 1.15, -deep], [r * 1.15, 0.004], [r * 1.09, 0.013], [r * 1.005, 0.008], [r * 0.99, -0.002]], n);
       for (let j = 0; j < m; j++) for (const [q, a] of [[0, 0], [1, j], [1, j + 1]]) { const t = a / m * 6.28319, X = Math.cos(t) * q, Y = Math.sin(t) * q; pos.push(o[0] - X * r, o[1] + Y * r, o[2]); nor.push(0, 0, -1); uv.push((c[0] + X * c[2]) / 512, 1 - (c[1] - Y * c[2]) / 512); }
       if (!phone) B.lathe(C.bright, add(o, me, 0.0045), me, [[0.0058, 0], [0.0045, 0.0030], [0, 0.0036]], 10);
     }
@@ -216,18 +215,16 @@
     // a glove box in the same steel, its edge, its catch
     { const a = face(-0.94, y0 + 0.040, -0.0015), b = face(-0.56, y0 + 0.040, -0.0015), c = face(-0.56, y0 - 0.040, -0.0015), d = face(-0.94, y0 - 0.040, -0.0015); for (const [p, q] of [[a, b], [b, c], [c, d], [d, a]]) B.ribbon(C.deep, p, q, 0.003, me); B.lathe(C.bright, add(mixV(a, b, 0.5), [0, -0.012, 0]), me, [[0.011, 0], [0.010, 0.012], [0, 0.014]], 12); }
     // knobs, the key among them
-    for (let i = 0; i < 7; i++) { const o = face((0.050 - i * 0.052) / hw, y0 - 0.086, -0.010); if (i === 3) { B.lathe(C.bright, o, me, [[0.013, 0], [0.012, 0.010], [0, 0.011]], 12); B.bar(C.bright, add(o, me, 0.010), add(o, me, 0.036), 0.004, 0.022, up); continue; } B.lathe(C.bright, o, me, [[0.008, 0], [0.005, 0.004], [0.005, 0.014]], 8); B.lathe(C.ivory, o, me, [[0.005, 0.013], [0.012, 0.017], [0.0125, 0.026], [0.008, 0.032], [0, 0.033]], phone ? 7 : 14); }
+    for (let i = 0; i < 7; i++) { const o = face((0.050 - i * 0.052) / hw, y0 - 0.090, 0.012); if (i === 3) { B.lathe(C.bright, o, me, [[0.013, 0], [0.012, 0.010], [0, 0.011]], 12); B.bar(C.bright, add(o, me, 0.010), add(o, me, 0.036), 0.004, 0.022, up); continue; } B.lathe(C.bright, o, me, [[0.008, 0], [0.005, 0.004], [0.005, 0.014]], 8); B.lathe(C.ivory, o, me, [[0.005, 0.013], [0.012, 0.017], [0.0125, 0.026], [0.008, 0.032], [0, 0.033]], phone ? 7 : 14); }
     // the tunnel's plate, a lever as long as an arm, the brake, two ivory balls
-    { const q = I.seatLayout.seats[0], cz = q.z + 0.30, y = q.cushionY + 0.055, w = 0.070; B.quad(C.turned, V(-w, y, cz - 0.10), V(w, y, cz - 0.10), V(w, y, cz + 0.12), V(-w, y, cz + 0.12), up); A.rod(B, C.bright, [V(-w, y, cz - 0.10), V(w, y, cz - 0.10), V(w, y, cz + 0.12), V(-w, y, cz + 0.12)], 0.007, { raw: true, closed: true, k: 5 }); for (const [r, h] of [[0.036, 0.012], [0.029, 0.030], [0.021, 0.048]]) B.lathe(C.ink, V(0, y, cz + 0.02), up, [[r, h - 0.014], [r * 0.98, h], [r * 0.70, h + 0.004]], phone ? 8 : 16); const top = V(0.006, y + 0.235, cz - 0.055); A.rod(B, C.bright, [V(0, y + 0.03, cz + 0.02), V(0.002, y + 0.13, cz + 0.006), top], (t) => 0.014 - 0.004 * t, { n: 6, k: 8 }); B.lathe(C.ivory, top, unit([0.02, 0.9, -0.42]), [[0.007, -0.006], [0.019, 0.004], [0.0235, 0.018], [0.019, 0.034], [0.008, 0.042], [0, 0.043]], phone ? 8 : 18); A.rod(B, C.bright, [V(-0.050, y, cz - 0.02), V(-0.052, y + 0.11, cz - 0.10)], 0.010, { n: 2, k: 6 }); B.lathe(C.ivory, V(-0.052, y + 0.11, cz - 0.10), unit([0, 0.8, -0.6]), [[0.006, -0.004], [0.013, 0.008], [0.011, 0.022], [0, 0.028]], phone ? 6 : 14); }
-    // the chairs: fat rolls side by side, a cord of claret along their edges
-    for (const q of I.seatLayout.seats) { const T = 0.2, a = (y, d, u) => V(q.x + u, q.cushionY + y * Math.cos(T) + d * Math.sin(T), q.z - 0.22 - y * Math.sin(T) + d * Math.cos(T)), nb = [0, Math.sin(T), Math.cos(T)], m = phone ? 3 : 6, w = 0.27 / m; for (let i = 0; i < m; i++) { const u = (i + 0.5) * w - 0.135; A.rod(B, C.cream, [a(0.075, 0.058, u), a(0.25, 0.064, u), a(0.455, 0.056, u)], [w * 0.98, 0.024], { n: 4, half: true, k: 5, up: nb }); A.rod(B, C.cream, [V(q.x + u, q.cushionY + 0.012, q.z - 0.15), V(q.x + u, q.cushionY + 0.018, q.z + 0.05), V(q.x + u, q.cushionY + 0.006, q.z + 0.215)], [w * 0.98, 0.020], { n: 4, half: true, k: 5, up: up }); } for (const s of [1, -1]) A.rod(B, C.piping, [V(q.x + s * 0.142, q.cushionY + 0.010, q.z + 0.215), V(q.x + s * 0.142, q.cushionY + 0.020, q.z - 0.13), a(0.10, 0.062, s * 0.142), a(0.45, 0.058, s * 0.140)], 0.008, { raw: true, k: 5 }); }
+    { const q = I.seatLayout.seats[0], cz = q.z + 0.30, y = q.cushionY + 0.078, w = 0.070; B.quad(C.turned, V(-w, y, cz - 0.10), V(w, y, cz - 0.10), V(w, y, cz + 0.12), V(-w, y, cz + 0.12), up); A.rod(B, C.bright, [V(-w, y, cz - 0.10), V(w, y, cz - 0.10), V(w, y, cz + 0.12), V(-w, y, cz + 0.12)], 0.007, { raw: true, closed: true, k: 5 }); for (const [r, h] of [[0.036, 0.012], [0.029, 0.030], [0.021, 0.048]]) B.lathe(C.ink, V(0, y, cz + 0.02), up, [[r, h - 0.014], [r * 0.98, h], [r * 0.70, h + 0.004]], phone ? 8 : 16); const top = V(0.006, y + 0.235, cz - 0.055); A.rod(B, C.bright, [V(0, y + 0.03, cz + 0.02), V(0.002, y + 0.13, cz + 0.006), top], (t) => 0.014 - 0.004 * t, { n: 6, k: 8 }); B.lathe(C.ivory, top, unit([0.02, 0.9, -0.42]), [[0.007, -0.006], [0.019, 0.004], [0.0235, 0.018], [0.019, 0.034], [0.008, 0.042], [0, 0.043]], phone ? 8 : 18); A.rod(B, C.bright, [V(-0.050, y, cz - 0.02), V(-0.052, y + 0.11, cz - 0.10)], 0.010, { n: 2, k: 6 }); B.lathe(C.ivory, V(-0.052, y + 0.11, cz - 0.10), unit([0, 0.8, -0.6]), [[0.006, -0.004], [0.013, 0.008], [0.011, 0.022], [0, 0.028]], phone ? 6 : 14); }
     B.hang(g); return A.fix(g);
   }
-  // a rim of ivory as thin as a finger on four bundles of wire
-  function banjo(W, k) {
-    const r = k.r * 1.04, iv = [2.05, 1.86, 1.42], st = [2.2, 2.2, 2.24]; W.ring(r, 0.0105, null, iv); W.ring(r * 0.985, 0.0040, k.mtx(0, 0, -0.010, 0, 0, 0), st);
-    for (const a of [0.42, Math.PI - 0.42, Math.PI + 0.62, -0.62]) for (let i = -1; i <= 1; i++) { const u = i * 0.030, c = Math.cos(a), e = Math.sin(a), o = [-e * u, c * u]; W.bar([c * 0.030 + o[0] * 0.5, e * 0.030 + o[1] * 0.5, 0.006], [c * r + o[0], e * r + o[1], 0.002], 0.0040, 0.0040, st); }
-    W.put(new THREE.CylinderGeometry(0.044, 0.048, 0.022, 20), st, k.mtx(0, 0, 0.004, Math.PI / 2, 0, 0)); W.put(new THREE.CylinderGeometry(0.034, 0.034, 0.010, 20), iv, k.mtx(0, 0, -0.010, Math.PI / 2, 0, 0)); W.put(new THREE.CylinderGeometry(0.014, 0.014, 0.010, 12), [0.62, 0.10, 0.14], k.mtx(0, 0, -0.015, Math.PI / 2, 0, 0)); W.bar([0.012, -0.030, 0.014], [0.120, -0.052, 0.018], 0.007, 0.007, st);
+  // a rim of ivory as thin as a finger on four bundles of wire (playercars.js steeringWheel)
+  function banjo(W, r, R, k) {
+    const steel = R.metal, ivory = R.rim; W.ring(r, 0.0105, ivory); if (W.q > 1) W.ring(r * 0.982, 0.0034, steel, k.mtx(0, 0, -0.0095));
+    for (const a of [0.42, Math.PI - 0.42, Math.PI + 0.62, -0.62]) for (let i = W.q ? -1 : 0; i <= (W.q ? 1 : 0); i++) { const u = i * 0.026, c = Math.cos(a), e = Math.sin(a); W.tube([[c * 0.030 - e * u * 0.5, e * 0.030 + c * u * 0.5, 0.006], [c * r - e * u, e * r + c * u, 0.001]], W.q ? 0.0021 : 0.005, steel, { n: 4, cap: null }); }
+    W.tube([[0, 0, 0.016], [0, 0, -0.008]], 0.045, steel, { n: W.pick(6, 12, 20) }); W.pillow(0.070, 0.070, 0.020, 0.8, ivory, k.mtx(0, 0, -0.009), W.pick(6, 12, 20)); if (W.q) W.tube([[0, 0, -0.016], [0, 0, -0.0225]], 0.014, k.stuff(0x5a1420, "gloss"), { n: 12 });
   }
 
   /* ---- EIGHT IN A ROW: two trunks of polished metal over the cams, sixteen plugs between them, eight iron
@@ -259,21 +256,24 @@
 
   let set = null, slim = null;
   function mats(trim) {
-    if (!set) set = { deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xd6dade), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f9499), mirror: K.metal(0x9fb0bf), enamel: K.lacquer(0x4a0f1c), turned: A.turned(), cream: K.dye(0xb29a70), ruby: K.lacquer(0x4c0306), piping: K.dye(0x4a0f1c), ivory: K.dye(0xd8cba6), dialc: K.dye(0xcfc3a0), ink: K.dye(0x15100c), glow: K.dye(0xffe2a8, 1.4), lens: K.lens() };
+    if (!set) set = { deep: K.matte(0x040506), dark: K.matte(0x0c0d0f), bright: K.metal(0xd6dade), silver: K.lacquer(0xaab2b8), steel: K.metal(0x8f9499), mirror: K.metal(0x9fb0bf), enamel: K.lacquer(0x4a0f1c), turned: A.turned(), ruby: K.lacquer(0x4c0306), piping: K.dye(0x4a0f1c), ivory: K.dye(0xd8cba6), ink: K.dye(0x15100c), glow: K.dye(0xffe2a8, 1.4), lens: K.lens() };
     if (!phone) return set; if (!slim) slim = Object.assign({}, set, { lens: null }); if (trim) slim.deep = slim.dark = trim; return slim;
   }
   let room = null;
   const inside = () => { if (!phone) return mats(); if (!room) { const ink = K.dye(0x0d0f12); room = Object.assign({}, mats(), { deep: ink, dark: ink }); } return room; };      // (a phone draws the cockpit's darks with its hides)
   CBZ.carHero.halcyon = {
     wheel: WHEEL, motor: MOTOR, pit: (I) => cockpit(I, inside()), voice: "blown8", door: ["door_open", "car_door_soft"], plateY: 0.415, handles: true,
-    cabin: { tone: { struct: [0.92, 0.78, 0.54], door: [1.42, 1.22, 0.86], frame: [0.30, 0.10, 0.12], dash: [0.62, 0.50, 0.34], carpet: [0.40, 0.11, 0.14], belt: [1.30, 1.12, 0.80], head: [1.30, 1.14, 0.84], leather: [0.92, 0.78, 0.54], trim: [2.0, 2.0, 2.05], chrome: [2.4, 2.4, 2.5] }, seat: [1.46, 1.26, 0.90], insert: [1.46, 1.26, 0.90], seam: [0.46, 0.10, 0.14], badge: { tone: [0.6, 0.1, 0.14], sides: 16 }, radio: true, wheel: banjo, low: true, gauges: 0.073 },
+    // cream hide in fat rolls corded with claret, turned steel before them, oxblood wool below
+    cabin: { chair: "lounge", short: 0.50, fill: "pleat", hide: [0xd8c294, "hide"], insert: [0xdecb9f, "hide"], back: [0xc9b283, "hide"], thread: [0x7a2230, "thread"], pipe: [0x5a1420, "hide"], top: [0xcdb584, "hide"], low: [0xc6ae7e, "hide"], band: [0xb9bdc1, "metal"], bandH: 0.130,
+      gauge: "own", clocks: [["speed", 0.064, -0.131, 0.046], ["tach", -0.064, -0.131, 0.046]], face: [0xe3d6b2, "strip"], vent: "none", mid: "bare", con: "tunnel", gate: true, panel: [0x4e151e, "cloth"], wheel: banjo, rim: [0xe8dbb6, "gloss"], door: [0xd2bb8c, "hide"], doorTop: [0x5a1420, "hide"], doorMid: [0xdecb9f, "hide"],
+      carpet: [0x4e151e, "cloth"], head: [0xd6c49c, "cloth"], belt: [0xcdb98e, "cloth"], metal: [0xd6dade, "metal"], badge: { sides: 16, tone: [0x5a1420, "gloss"] } },
     spec: function (S, b) {
       S.sculpt = sculpt; S.sweep = sweep; S.soft = S.round = true; S.openNose = S.openTail2 = true; S.hoodXk = 0.78; S.hoodLip = 0.60; S.trackHalf = 0.800; S.sillPaint = true; S.wipers = false; void b;
       S.hoodKeys = [[1.20, 0.888], [1.70, 0.848], [2.10, 0.762], [2.35, 0.640], [2.52, 0.512], [2.61, 0.412]]; S.beltKeys = [[0.10, 0.902], [-0.80, 0.900], [-1.30, 0.872], [-1.70, 0.805]]; S.deckKeys = [[-2.45, 0.505]];
-      for (const d of S.doors) d.coach = true; S.holes = [GRILLE, { b0: 8, b1: 12, z0: -S.L / 2, z1: S.backGlassR }]; S.extraStations = phone ? [-2.50, -2.35, -1.45, -0.2, 0.9, 2.25, 2.40, 2.50] : [-2.58, -2.50, -2.40, -2.28, -2.05, -1.90, -1.75, -1.60, -1.44, -1.28, -0.94, -0.30, 0.0, 0.26, 0.66, 0.80, 0.96, 1.16, 1.40, 1.65, 1.90, 2.20, 2.29, 2.37, 2.44, 2.50, 2.55, 2.625];
+      for (const d of S.doors) d.coach = true; S.holes = [GRILLE, { b0: 8, b1: 12, z0: -S.L / 2, z1: S.backGlassR }]; S.extraStations = phone ? [-2.50, -2.35, -1.45, -0.2, 0.9, 2.25, 2.40, 2.50] : [-2.58, -2.50, -2.40, -2.28, -2.05, -1.90, -1.75, -1.60, -1.44, -1.28, -0.94, -0.30, -0.19, -0.09, 0.0, 0.10, 0.26, 0.66, 0.80, 0.96, 1.16, 1.40, 1.65, 1.90, 2.20, 2.29, 2.37, 2.44, 2.50, 2.55, 2.625];
     },
     dress: function (root, S, loft, M) {
-      const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); A.bulkhead(B, S, sec, M.paint, 0.130); B.hang(root);
+      const C = mats(M.trim), sec = loft.section, B = new Bench(); nose(B, S, sec, M, C); wings(B, S, sec, M, C); hull(B, S, sec, M, C); tail(B, S, sec, M, C); B.hang(root);
       for (const D of loft.doors) { const g = root.children.find((o) => o.name === "door_" + D.spec.id); if (!g) continue; const L = new Bench(); leaf(L, S, sec, M, C, D.spec, D.handle); L.hang(g, null, [g.position.x, 0, g.position.z]); }
     },
   };

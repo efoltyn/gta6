@@ -3,7 +3,8 @@
 
    A cinema, a grand hotel, a parish church, an art museum, a bowling
    alley, a supermarket with its own car park, a laundromat, a brewery
-   with a taproom, a palm house and a car wash.
+   with a taproom, a palm house, a car wash, a multi-storey car park and
+   a college.
    Each type lives in its own city/venue_*.js and hands its spec to
    CBZ.cityVenues.add(kind, spec). This file is what they share: raising
    one on a lot as an ordinary shop lot (door, clerk, till, lift, fit-out),
@@ -20,6 +21,7 @@
      icon             { c, r, n, g } for systems/fullmap.js
      make, build      the ground floor (city/civic_rooms.js CR.extra)
      upper            the storeys over it (CR.upper)
+     lift             metres in from the door the lift stands (a shell of two storeys or more)
      after(lot, b, r, env)         what stands on or round the shell
      raise(env, r, D) a structure of its own (returns { b, lot })
      ask(v, lot, add) what the clerk does for you (city/shops.js)
@@ -102,7 +104,7 @@
     const plan0 = !lift && CBZ.civicRoomPlan ? CBZ.civicRoomPlan(b, r.kind) : null;
     lot.building = Object.assign({}, b, { shop: shop, name: D.name, sign: D.sign, side: side, door: door, venue: r.kind, trade: "venue-" + r.kind, keeperWear: D.wear || null });
     // the lift's slot first where there is one: the plan is drawn round it
-    if (lift) { try { CBZ.cityLiftPick(lot.building); } catch (e) { console.warn("[venue lift]", r.kind, e); } }
+    if (lift) { try { CBZ.cityLiftPick(lot.building, D.lift ? liftAt(b, D.lift) : null); } catch (e) { console.warn("[venue lift]", r.kind, e); } }
     const plan = plan0 || (CBZ.civicRoomPlan ? CBZ.civicRoomPlan(lift ? lot.building : b, r.kind) : null);
     if (!plan) console.warn("[venue] no plan fits", r.kind, w, d);
     if (plan) {
@@ -127,6 +129,11 @@
     if (D.after) { try { D.after(lot, b, R, env); } catch (e) { console.error("[venue after]", r.kind, e); } }
     file(env, r, lot);
     return { b: b, lot: lot };
+  }
+  // the slot asked for a lift: on the wall opposite the stair's, v metres in from the door (the end of an upper corridor)
+  function liftAt(b, v) {
+    const F = CBZ.civicRooms && CBZ.civicRooms.kit.frame(b); if (!F) return null;
+    const x = F.X(-F.Ti, v), z = F.Z(-F.Ti, v); return F.along ? { side: z < 0 ? 0 : 1, lat: x } : { side: x < 0 ? 2 : 3, lat: z };
   }
   function file(env, r, lot) {
     if (!r.lot && env.lots) env.lots.push(lot);
@@ -155,6 +162,12 @@
   /* ---- SIGNS: ONE ATLAS A VENUE. draw(c, W, H) paints the sheet once; every
      board is a quad that shows a part of it, all of them one mesh. ------- */
   const SHEETS = Object.create(null);
+  /* Every finish of a fitted room is pulled a slope's worth toward the eye
+     (city/fitout.js texMat): a board that is not goes under its own backing
+     when it is seen aslant. The same slope, a few steps more. */
+  function over(m) { m.polygonOffset = true; m.polygonOffsetFactor = -1; m.polygonOffsetUnits = -8; return m; }
+  // one cell of a sheet: what draw() paints cannot run into the next one
+  function cell(c, x, y, w, h, draw) { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); draw(c); c.restore(); }
   function sheet(id, W, H, draw, o) {
     if (SHEETS[id]) return SHEETS[id];
     if (typeof document === "undefined") return null;
@@ -165,7 +178,7 @@
     const lit = !!(o && o.lit), m = lit ? new THREE.MeshBasicMaterial({ map: t }) : new THREE.MeshLambertMaterial({ map: t });
     if (o && o.cut) { m.alphaTest = 0.5; m.transparent = false; }
     if (o && o.both) m.side = THREE.DoubleSide;
-    m._shared = true;
+    over(m)._shared = true;
     return (SHEETS[id] = { mat: m, tex: t, W: W, H: H });
   }
   /* boards [{ px: [x, y, w, h] on the sheet, x, y, z (centre, in parent space),
@@ -196,7 +209,7 @@
   const PANES = [];
   function daylit(sh) {
     if (!sh) return null;
-    const mk = function () { const m = new THREE.MeshBasicMaterial({ map: sh.tex, alphaTest: 0.5 }); m._shared = true; return { mat: m, tex: sh.tex, W: sh.W, H: sh.H }; };
+    const mk = function () { const m = over(new THREE.MeshBasicMaterial({ map: sh.tex, alphaTest: 0.5 })); m._shared = true; return { mat: m, tex: sh.tex, W: sh.W, H: sh.H }; };
     const o = { inside: mk(), outside: mk() }; PANES.push(o); return o;
   }
   let paneAt = 0;
@@ -252,6 +265,25 @@
     if (parent) parent.add(m);
     return m;
   }
+  // the city's own articles standing about (on a belt, on a till's shelf), one mesh: [name, x, y, z, yaw], each on its base
+  function wares(list, name) {
+    const pos = [], nor = [], col = [];
+    for (const q of list) {
+      let m = null; try { m = CBZ.itemAssetBaked && CBZ.itemAssetBaked(null, q[0], null, { lod: 0.5 }); } catch (e) { m = null; }
+      const g0 = m && m.geometry; if (!g0 || !g0.attributes.position) continue;
+      const g = g0.index ? g0.toNonIndexed() : g0, P = g.attributes.position, N = g.attributes.normal, K = g.attributes.color, c = Math.cos(q[4] || 0), s = Math.sin(q[4] || 0);
+      if (!g0.boundingBox) g0.computeBoundingBox(); const b = g0.boundingBox, mx = (b.min.x + b.max.x) / 2, mz = (b.min.z + b.max.z) / 2;
+      for (let i = 0; i < P.count; i++) {
+        const x = P.getX(i) - mx, z = P.getZ(i) - mz, nx = N ? N.getX(i) : 0, nz = N ? N.getZ(i) : 0;
+        pos.push(q[1] + x * c + z * s, q[2] + P.getY(i) - b.min.y, q[3] - x * s + z * c); nor.push(nx * c + nz * s, N ? N.getY(i) : 1, -nx * s + nz * c);
+        if (K) col.push(K.getX(i), K.getY(i), K.getZ(i)); else col.push(1, 1, 1);
+      }
+    }
+    if (!pos.length) return null;
+    const G = new THREE.BufferGeometry();
+    G.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3)); G.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
+    const m = new THREE.Mesh(G, paint()); m.name = name || "venue-wares"; m.castShadow = false; return m;
+  }
   // round limbs for a figure: a tapered bar between two points, a stretched ball
   const UPV = new THREE.Vector3(0, 1, 0);
   function limb(list, col, a, r0, b, r1, seg) {
@@ -259,6 +291,17 @@
     g.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(UPV, d.normalize())); list.push({ geo: g, color: col, x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, z: (a[2] + b[2]) / 2 });
   }
   function orb(list, col, x, y, z, rx, ry, rz, seg) { const g = new THREE.SphereGeometry(1, seg || 10, Math.max(6, (seg || 10) - 3)); g.scale(rx, ry || rx, rz || rx); list.push({ geo: g, color: col, x: x, y: y, z: z }); }
+  /* A SKIN OVER RINGS, for what is neither a bar nor a ball (a breastplate, a visor, a face): rings [x, y, z, rx, rz, point]
+     from the foot up, each an ellipse, `point` drawing its front (+z) out to a ridge. W(x, y, z) sets it in the parent. */
+  function loft(list, col, W, rings, seg) {
+    const n = seg || 14, pos = [], idx = [], O = W(0, 0, 0), X = W(1, 0, 0), Y = W(0, 1, 0), Z = W(0, 0, 1), m = function (a) { return [a[0] - O[0], a[1] - O[1], a[2] - O[2]]; };
+    const x = m(X), y = m(Y), z = m(Z), flip = x[0] * (y[1] * z[2] - y[2] * z[1]) - x[1] * (y[0] * z[2] - y[2] * z[0]) + x[2] * (y[0] * z[1] - y[1] * z[0]) < 0;
+    const tri = function (a, b, c) { if (flip) idx.push(a, b, c); else idx.push(a, c, b); };
+    for (const r of rings) for (let i = 0; i < n; i++) { const a = i * Math.PI * 2 / n, c = Math.cos(a), k = 1 + (r[5] || 0) * Math.pow(Math.max(0, c), 5); pos.push.apply(pos, W(r[0] + Math.sin(a) * r[3], r[1], r[2] + c * r[4] * k)); }
+    for (let j = 0; j + 1 < rings.length; j++) for (let i = 0; i < n; i++) { const a = j * n + i, b = j * n + (i + 1) % n; tri(a, a + n, b + n); tri(a, b + n, b); }
+    for (const e of [0, 1]) { const r = rings[e ? rings.length - 1 : 0], q = pos.length / 3, j = e ? (rings.length - 1) * n : 0; pos.push.apply(pos, W(r[0], r[1], r[2])); for (let i = 0; i < n; i++) { if (e) tri(j + i, q, j + (i + 1) % n); else tri(j + (i + 1) % n, q, j + i); } }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); list.push({ geo: g, color: col, x: 0, y: 0, z: 0 });
+  }
   /* A STATUE, robed, standing, its feet at (x, y, z), h tall, looking along yaw; k picks what it carries. */
   function statue(list, col, x, y, z, h, yaw, k, seg) {
     const n = seg || 9, u = h / 1.9, c = Math.cos(yaw), s = Math.sin(yaw), W = function (a, b, d) { return [x + (a * c + d * s) * u, y + b * u, z + (-a * s + d * c) * u]; };
@@ -347,7 +390,7 @@
 
   CBZ.cityVenues = {
     kinds: KINDS, add: add, raise: raise, shell: shellOf, shopOf: shopOf, lots: LOTS, file: file, wire: wire, door: doorPoint, side: HSIDE,
-    sheet: sheet, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, limb: limb, orb: orb, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
+    sheet: sheet, sheets: SHEETS, over: over, cell: cell, daylit: daylit, boards: boards, boardOn: boardOn, faceOf: faceOf, words: words, boxes: boxes, wares: wares, limb: limb, orb: orb, loft: loft, statue: statue, paint: paint, solid: solid, deck: deck, lamps: lamps, floorAt: floorAt,
     pay: pay, say: say, zone: zone, pile: pile, prize: prize,
     lotOf: function (kind) { for (const l of LOTS) if (l.building && l.building.venue === kind && !l.demolished) return l; return null; },
   };

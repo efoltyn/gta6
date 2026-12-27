@@ -134,6 +134,8 @@
         gg.setAttribute(names[j], new THREE.BufferAttribute(out, a.itemSize));
       }
     }
+    // the paint of a part. `seen`: the hex is the colour meant (city/fitout.js TRUE_COLOUR rooms), so a wine red is not salmon
+    Kit.prototype.ink = function (color, kind) { _c.setHex(color == null ? 0xffffff : color); if (this.seen && kind !== "glow") _c.convertSRGBToLinear(); };
     Kit.prototype.put = function (geo, matrix, color, kind, own, vertexColors) {
       const gg = geo.index ? geo.toNonIndexed() : geo.clone();   // non-indexed: ANY primitive merges with any other
       if (own) geo.dispose();
@@ -144,7 +146,7 @@
       const n = gg.attributes.position.count;
       if (!gg.attributes.normal) gg.computeVertexNormals();
       if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(n * 2), 2));
-      _c.setHex(color == null ? 0xffffff : color);
+      this.ink(color, kind);
       const col = new Float32Array(n * 3);
       // An already batched item carries its paint in the vertices. Its
       // white material is a tint, not the colour of the whole model.
@@ -178,7 +180,7 @@
       _m.compose(_p, _q, _s); _m.premultiply(this.F); _n3.getNormalMatrix(_m);
       const N = 36, P = new Float32Array(108), M = new Float32Array(108), C = new Float32Array(108), hw = Math.fround(w / 2), hh = Math.fround(h / 2), hd = Math.fround(d / 2);
       const pic = typeof color === "string" ? color : null;
-      _c.setHex(pic || color == null ? 0xffffff : color);
+      this.ink(pic ? null : color, kind);
       for (let i = 0; i < N; i++) {
         const q = i * 3;
         _cv.set(UB.p[q] > 0 ? hw : -hw, UB.p[q + 1] > 0 ? hh : -hh, UB.p[q + 2] > 0 ? hd : -hd).applyMatrix4(_m); P[q] = _cv.x; P[q + 1] = _cv.y; P[q + 2] = _cv.z;
@@ -547,8 +549,8 @@
     /* THE SAME MESH FOR WHO STANDS TWENTY METRES OFF: corners that lie in one cell (a few centimetres) come to one place, and what
        has no width left is not drawn. A garment's cloth goes from thousands of triangles to a hundred or two. In steps; null
        where it would save little. */
-    function* coarse(mesh, cell) {
-      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < 3000) return null;
+    function* coarse(mesh, cell, least) {
+      const g = mesh.geometry, A = g.attributes, I = g.index && g.index.array, P = A.position && A.position.array; if (!I || !P || !A.normal || !A.color || I.length < (least || 1000) * 3) return null;
       const N = A.normal.array, C = A.color.array, nv = P.length / 3, nk = N instanceof Int8Array ? 1 : 127, ck = C instanceof Uint8Array ? 1 : 255, id = new Int32Array(nv), cells = new Map(), corners = new Map();
       const mid = [], pos = [], nor = [], col = [];
       for (let v = 0; v < nv; v++) {
@@ -577,7 +579,7 @@
       return m2;
     }
 
-    CBZ.storeFixtureKit = { create: function () { return new Kit(); }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
+    CBZ.storeFixtureKit = { create: function (o) { const k = new Kit(); k.seen = !!(o && o.seen); return k; }, coarse: coarse, yawOf, seat, counterOf, dressCounter, till, showcase, tagCard, tentCard, rng };
   })();
   const KIT = CBZ.storeFixtureKit;
   const SF = function () { return CBZ.shopFloor || null; };

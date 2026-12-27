@@ -70,7 +70,8 @@
     skin: { field: "brick", trim: "stone", dark: "stone" },
     crownsRoof: true,
     minStoreys: 14,
-    window: "deco",
+    window: "deco", leaf: "bronze",
+    canopy: false,
     build: function (ctx, F, spec) {
       const FH = ctx.FH, H = ctx.rTop, ST = Math.max(1, ctx.storeys | 0);
       const W2 = ctx.w / 2, D2 = ctx.d / 2;
@@ -158,16 +159,19 @@
         }
         // the fan: rays of a half sunburst between the door head and the
         // portal head, nickel on a black granite tympanum
+        F.box(ctx, f, 0, 2.95 / 2, portalHalf * 2, 2.95, 0.06, GRAN);                 // the wall in the portal, either side of the door
         const y0 = 2.95, fr = Math.min(portalHalf * 0.95, pTop - y0);
         if (fr > 0.3) {
           F.box(ctx, f, 0, (y0 + pTop) / 2, portalHalf * 2, pTop - y0, 0.08, GRAN);
           const rays = 9;
           for (let i = 0; i < rays; i++) {
-            const a = Math.PI * (i + 0.5) / rays;
+            const a = Math.PI * (i + 0.5) / rays, at = (r, d) => [Math.cos(a + d) * r, y0 + Math.sin(a + d) * r];
+            if (F.plate(ctx, f, [at(fr * 0.28, -0.03), at(fr * 0.96, -0.075), at(fr * 0.96, 0.075), at(fr * 0.28, 0.03)], 0.06, i % 2 ? NICK : NLIT, 0.08)) continue;
             const t = Math.cos(a) * fr * 0.9, hy = Math.sin(a) * fr;
             F.box(ctx, f, t, y0 + hy / 2, 0.12, Math.max(0.15, hy), 0.16, i % 2 ? NICK : NLIT);
           }
         }
+        F.cheeks(ctx, f, bayGrid(F, f, PITCH, CW, PW).lines, PW + 0.2, portalHalf + 0.6, pTop + 1.4, SP + 0.06, GRAN);
         // a nickel crest over the portal
         F.box(ctx, f, 0, pTop + 0.95, (portalHalf + 0.9) * 2, 0.2, 0.7, NLIT);
       }

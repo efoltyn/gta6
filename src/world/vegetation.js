@@ -590,14 +590,14 @@
   /* A TREE SOMEBODY PLANTED: raised in a nursery with one straight clean stem, forking at head height into limbs that go up into
      the crown. Drawn whole, in metres; `reach` is how far out the limbs get by `top`. */
   function plantedWood(o) {
-    const rnd = vrng(0x9a17 ^ (o.seed | 0)), parts = [], f = o.fork, r = o.r, R1 = r * 0.72;
-    const pts = [0, 0.10, 0.45, f * 0.6, f, o.top].map(function (y) { const t = y / o.top; return new THREE.Vector3(0.035 * Math.sin(t * 5), y - (y ? 0 : 0.06), 0.03 * Math.sin(t * 4 + 1) * t); });
-    parts.push(tube(pts, [r * 1.42, r * 1.12, r, r * 0.86, R1, r * 0.16], o.sides || 8, o.around || 1, o.metres || 0.9));
-    const n = o.limbs || 5; let az = rnd() * 6.283;
+    const rnd = vrng(0x9a17 ^ (o.seed | 0)), parts = [], f = o.fork, r = o.r, R1 = r * 0.72, small = !!CBZ.isMobileDevice;      // (five thousand stand in one of the big cities: 102 triangles each, 66 on a phone)
+    const pts = [0, 0.30, f, o.top].map(function (y) { const t = y / o.top; return new THREE.Vector3(0.035 * Math.sin(t * 5), y - (y ? 0 : 0.06), 0.03 * Math.sin(t * 4 + 1) * t); });
+    parts.push(tube(pts, [r * 1.40, r * 1.02, R1, r * 0.16], o.sides || (small ? 5 : 7), o.around || 1, o.metres || 0.9));
+    const n = Math.min(o.limbs || 5, small ? 3 : 9); let az = rnd() * 6.283;
     for (let i = 0; i < n; i++) {
       az += GOLDEN + (rnd() - 0.5) * 0.4; const t = i / Math.max(1, n - 1), y0 = f * (0.96 + 0.20 * t) + 0.02, y1 = o.top - (o.top - f) * (0.10 + 0.30 * t * (1 - t)), out = o.reach * (0.72 + 0.4 * rnd()) * (1 - 0.35 * t), c = Math.cos(az), z = Math.sin(az);
-      const L = arc(new THREE.Vector3(0, y0, 0), new THREE.Vector3(c * out * 0.75, y0 + (y1 - y0) * 0.35, z * out * 0.75), new THREE.Vector3(c * out, y1, z * out), 3), r0 = R1 * (0.62 - 0.16 * t);
-      parts.push(tube(L, [r0, r0 * 0.72, r0 * 0.46, r0 * 0.18], o.limbSides || 4, 1, o.metres || 0.9));
+      const L = arc(new THREE.Vector3(0, y0, 0), new THREE.Vector3(c * out * 0.75, y0 + (y1 - y0) * 0.35, z * out * 0.75), new THREE.Vector3(c * out, y1, z * out), 2), r0 = R1 * (0.62 - 0.16 * t);
+      parts.push(tube(L, [r0, r0 * 0.6, r0 * 0.2], o.limbSides || 3, 1, o.metres || 0.9));
     }
     const g = merged(parts, parts[0]); g.computeBoundingBox();
     const p = g.attributes.position, col = new Float32Array(p.count * 3); for (let i = 0; i < p.count; i++) { const y = p.getY(i), v = (0.72 + 0.28 * Math.min(1, Math.max(0, y) / 0.7)) * (1 - 0.38 * Math.max(0, Math.min(1, (y - f) / 1.2))); col[i * 3] = v; col[i * 3 + 1] = v * 0.99; col[i * 3 + 2] = v * 0.97; }

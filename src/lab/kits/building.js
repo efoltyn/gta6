@@ -9,7 +9,9 @@
      door     0 -z | 1 +z (default) | 2 -x | 3 +x
      setback  the street's build line (default 1.5)
      retail   1 = a storefront ground storey
-     sign     Lock_%26_Load:guns:394b2e = that trade's front, with its name over the door (with retail=1)
+     sign     Lock_%26_Load:guns:394b2e = that trade's front, with its name over the door (a shop, then, unless retail=0)
+     look     0..15 what its shop window shows (city/interiorlight.js shopColor)      office=1  floors of desks, not flats
+     batch    0 = leave it in the pieces it was built of; else it is merged as the city merges it, and that is what is drawn
      sky      day | dusk | night: the city's own light at that hour (core/lights.js's tables; default the lab's stage light),
               the lamps on in the rooms behind the windows after dark
      dress    k:v,k:v  the rest of the facade's spec (mat:brick,form:gable)
@@ -30,6 +32,7 @@ CBZ.lab.kit("building", {
   uses: ["street", "building"],
   params: { style: "brick", lot: "30x30" },
   duration: 0.5,
+  mode: "city",                      // (a shop's front is the city's own: buildings.js cityRetail)
   setup: function (W, P) {
     const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(String(P.lot || "30x30"));
     const lot = m ? [+m[1], +m[2]] : [30, 30];
@@ -39,7 +42,7 @@ CBZ.lab.kit("building", {
     W.add("building", {
       dress: dress,
       name: "building", street: street, style: P.style && P.style !== "none" ? P.style : null,
-      storeys: P.storeys, doorSide: P.door != null ? +P.door : 1, setback: P.setback, retail: P.retail === "1", sign: P.sign ? String(P.sign).replace(/\+|_/g, " ").split(":") : null, fit: P.fit !== "0",
+      office: P.office === "1", storeys: P.storeys, doorSide: P.door != null ? +P.door : 1, setback: P.setback, retail: P.retail === "1" || (!!P.sign && P.retail !== "0"), sign: P.sign ? String(P.sign).replace(/\+|_/g, " ").split(":") : null, fit: P.fit !== "0",
       // color=8a3b26 — the street's wall colour (buildings.js STREET_STYLE.walls)
       color: P.color ? parseInt(String(P.color).replace(/^#|^0x/, ""), 16) : undefined,
     });
@@ -53,10 +56,21 @@ CBZ.lab.kit("building", {
       if (R) R.toneMappingExposure = 1.16;
       CBZ.game.mode = "city"; CBZ.nightAmount = CBZ.litAmount = SKY[6]; for (const q of [CBZ.windowGlass, CBZ.shopSign, CBZ.wallSkin]) if (q) q.night(SKY[6]);
     }
+    CBZ.lab.registry.kits.building.finish(W, P);
+  },
+  // (setup's end) the panes show their painted rooms, for nobody furnishes a lab's shop; then the pieces are merged
+  finish: function (W, P) {
+    const root = W.get("building").root, L = W.get("building").lot;
+    if (CBZ.cityInteriorGlowClear) CBZ.cityInteriorGlowClear(L.x0 - 5, L.x1 + 5, -5, 500, L.z0 - 5, L.z1 + 5, false, true);
+    if (P.look != null && CBZ.cityInteriorGlowLook) CBZ.cityInteriorGlowLook(L.x0 - 5, L.x1 + 5, L.z0 - 5, L.z1 + 5, +P.look);
+    W._built = this.measure(W);
+    if (P.batch === "0" || !CBZ.batchStaticUnder) return;
+    CBZ.CONFIG.BATCH_V2 = true;
+    const it = CBZ.batchStaticUnder(root); if (it && it.next) while (!it.next().done);
   },
   // frame the building and its lot, not the whole street ring
   frame: function (W) { return [W.get("building").root]; },
-  probe: function (W, P) {
+  measure: function (W) {
     const THREE = window.THREE;
     const B = W.get("building"), S = W.get("street");
     const lot = B.lot, FW = S.footway;
@@ -98,7 +112,18 @@ CBZ.lab.kit("building", {
     }
     let colOver = 0;
     for (const c of B.colliders) colOver = Math.max(colOver, past(c.minX, c.minZ), past(c.maxX, c.maxZ));
-    const st = B.state();
+    return { over: over, overTris: overTris, onWalk: onWalk, onRoad: onRoad, worst: worst, colOver: colOver, meshes: meshes, draws: draws, tris: tris };
+  },
+  probe: function (W, P) {
+    const THREE = window.THREE, B = W.get("building");
+    const Q = W._built || CBZ.lab.registry.kits.building.measure(W), over = Q.over, overTris = Q.overTris, onWalk = Q.onWalk, onRoad = Q.onRoad, worst = Q.worst, colOver = Q.colOver;
+    let draws = 0, tris = 0, meshes = Q.meshes;
+    B.root.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || o.visible === false) return;
+      const n = o.isInstancedMesh ? o.count : 1; if (!n) return;
+      draws++; tris += n * (o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count) / 3;
+    });
+    const TOL = 0.02, st = B.state();
     const styleOk = !B.style || st.style === B.style;
     const data = Object.assign(st, {
       over: Math.round(over * 100) / 100, overTris: overTris, onWalk: onWalk, onRoad: onRoad, worst: worst,
@@ -113,7 +138,7 @@ CBZ.lab.kit("building", {
       summary: (B.style || "bare") + (styleOk ? "" : " (wore " + st.style + ")") + " " + st.storeys + "st on " + st.lot.join("x") +
         " lot: shell " + st.shell.join("x") + ", setback " + st.setback + " m (facade needs " + st.facadeNeeds + ")" +
         (overTris ? ", SPILLS " + data.over + " m past the lot line (" + onWalk + " tris on the footway, " + onRoad + " in the road; worst " + worst + ")" : ", nothing past the lot line") +
-        "; " + st.colliders + " colliders, " + draws + " draws, " + tris + " tris",
+        "; " + st.colliders + " colliders, " + meshes + " pieces, " + draws + " draws, " + tris + " tris",
       data: data,
     };
   },

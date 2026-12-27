@@ -162,10 +162,7 @@
         const PM = CBZ.renderer.isWebGPURenderer ? THREE.WebGPU.PMREMGenerator : THREE.PMREMGenerator;
         const pmrem = new PM(CBZ.renderer);
         const rt = pmrem.fromEquirectangular(tex);
-        if (CBZ._carfxEnvRT && CBZ._carfxEnvRT !== rt && CBZ._carfxEnvRT.dispose) {
-          try { CBZ._carfxEnvRT.dispose(); } catch (_) {}
-          CBZ._carfxEnvRT = null;
-        }
+        // (CBZ.ENV stays: every car, pane and plate wears it by name, and freed under them it is a black sky)
         CBZ.scene.environment = rt.texture;
         CBZ.cityEnvironmentTarget = rt;
         tex.dispose(); pmrem.dispose();

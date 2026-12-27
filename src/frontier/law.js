@@ -42,6 +42,8 @@
     const far=a=>{const [x,z]=at(a,-1.75);return Math.hypot(x-d.x,z-d.z);},[x,z]=at(far(3.3)>far(-3.3)?3.3:-3.3,-1.75),t=/POLICE/i.test(p.name)?"POLICE":"SHERIFF",f=Math.atan2(c*o,-s*o);
     K.cyl("steel",x-x0,1.15,z-z0,.03,.03,2.3,8);K.solid(x-x0-.05,x-x0+.05,z-z0-.05,z-z0+.05,0,2.3);
     F.board&&F.board(A,t+" ONLY",.62,.3,x+c*o*.04,2.08,z-s*o*.04,f,"#f2f0ea","#1d3a7a");
+    // three posts on the kerb line keep a bumper off the pavement
+    if(paved&&C.wallFix)for(const a of [-1.9,0,1.9]){const [x,z]=at(a,-1.6);C.wallFix.hang(K.root,"bollard",x,.03,z,c*o,-s*o);K.solid(x-x0-.09,x-x0+.09,z-z0-.09,z-z0+.09,0,1.05);}
   };
   F.lawAt=(x,z)=>{
     // whose ground it is, his police: nobody comes over a border for it (lands.js)

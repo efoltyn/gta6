@@ -9,6 +9,8 @@
    page and script that names it. --check only lists the stale ones (exit 1). */
 import { execSync } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+process.chdir(fileURLToPath(new URL("..", import.meta.url)));      // (from any folder)
 const [ref, key] = process.argv.slice(2), check = process.argv.includes("--check");
 if (!ref || !key) { console.error("usage: bump-keys.mjs <since-ref> <new-key> [--check]"); process.exit(2); }
 const sh = (c) => execSync(c, { maxBuffer: 1 << 28 }).toString().split("\n").filter(Boolean);

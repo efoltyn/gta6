@@ -159,9 +159,7 @@
       }
     }
     // a dartboard on the back wall, the name over the counter end
-    K.lbox(R.x0 + (W * 0.55), y + 1.73, R.z1 - 0.04, 0.46, 0.46, 0.04, 0x1a1612);
-    K.lbox(R.x0 + (W * 0.55), y + 1.73, R.z1 - 0.065, 0.36, 0.36, 0.01, 0xd8cfa8);
-    K.lbox(R.x0 + (W * 0.55), y + 1.73, R.z1 - 0.07, 0.12, 0.12, 0.01, 0xa02020);
+    K.piece("dartboard", R.x0 + W * 0.55, y + 1.73, R.z1 - 0.01, Math.PI);
     if (b.name && FIT.text && FIT.panel) {
       const tex = FIT.text([b.name.toUpperCase()], { bg: "#1a120c", fg: "#e2b86a", w: 512, h: 96, border: false });
       if (tex) FIT.panel(b, null, R.x1 - 0.05, ceil - 0.3, czc + CL * 0.15, 1.8, 0.34, -Math.PI / 2, tex, false);

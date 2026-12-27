@@ -585,7 +585,7 @@
       const alongX = longU ? !F.onZ : F.onZ;
       it(P, "cookbench", { x: m.x, z: m.z, alongX: alongX }, { rect: R.rect });
       const W = 0.8;
-      P.post.cook = alongX ? { x: m.x + 0.55, z: m.z - (W / 2 + 0.42), face: 0 } : { x: m.x - (W / 2 + 0.42), z: m.z + 0.55, face: HP };
+      P.post.cook = alongX ? { x: m.x + 0.55, z: m.z - (W / 2 + 0.42), face: 0 } : { x: m.x - (W / 2 + 0.42), z: m.z - 0.55, face: HP };
       lit(P, R, m.u, m.v, { kind: "shop", ax: alongX, r: 4.6, i: 0.72 });
     }
     const fs = hs === "v1" ? "v0" : "v1";
@@ -1097,15 +1097,10 @@
      ======================================================================== */
   const COL = {
     metal: 0x3c4046, steel: 0xaeb3b7, steelD: 0x7d8387, black: 0x17181a,
-    crate: 0x8a6a45, crateD: 0x6b5236,
-    // a US note, seen as a strapped bundle: the face note is a dark green-grey,
-    // the cut edges of a hundred notes read a shade lighter
-    billFace: 0x5d6b56, billEdge: 0x86907a,
-    rubber: 0xb8864f, glass: 0xcfe3e0, jug: 0xe8ece6, tarp: 0x3f6784, sheet: 0xdfe6e8,
-    card: 0xa9875a, cardD: 0x8c6d45, web: 0x151613,
+    crate: 0x8a6a45,
+    glass: 0xcfe3e0, tarp: 0x3f6784, sheet: 0xdfe6e8,
+    card: 0xa9875a,
   };
-  // currency straps: mustard ($100s), violet ($20s), brown ($50s)
-  const STRAPS = [0xc9a13b, 0x8a5aa0, 0x9a6b45];
   const CAN = [0xc0392b, 0x2e6fbf, 0xd8d8d0, 0x2f7d3a, 0xd9a520, 0x1f1f22];
   const SHEETS = [0xc9b8a0, 0x8fa3b8, 0xb89a9a, 0xd8d2c0, 0x7f8f78, 0x9d8ab0];
   const BLANKETS = [0x3f4d6b, 0x6e3434, 0x55613f, 0x5c5c63, 0x7a6248];
@@ -1127,19 +1122,10 @@
     };
   }
   function piece(B, x, z, yaw) { return frame(B, x, z, Math.sin(yaw), Math.cos(yaw), B.fy); }
-  // ROUND THINGS from two crossed boxes: an octagon at room scale. Upright
-  // (y0 = bottom) and lying (yc = axis height). The twin is a hair shorter so
-  // the two caps never share a plane.
-  function cyl(B, x, y0, z, r, h, col, o) {
-    const a = 2 * r, b2 = a * 0.72;
-    B.box(x, y0 + h / 2, z, a, h, b2, col, o);
-    B.box(x, y0 + h / 2 - 0.0005, z, b2, h - 0.001, a, col, o);
-  }
-  function cylH(B, x, yc, z, r, len, ax, col, o) {
-    const a = 2 * r, b2 = a * 0.72;
-    B.box(x, yc, z, ax ? len : b2, a, ax ? b2 : len, col, o);
-    B.box(x, yc, z, ax ? len - 0.001 : a, b2, ax ? a : len - 0.001, col, o);
-  }
+  // ROUND THINGS, in the floor's own buckets. Upright (y0 = bottom) and lying
+  // (yc = axis height).
+  function cyl(B, x, y0, z, r, h, col, o) { B.box(x, y0 + h / 2, z, 2 * r, h, 2 * r, col, Object.assign({ shape: "cyl" }, o || {})); }
+  function cylH(B, x, yc, z, r, len, ax, col, o) { B.box(x, yc, z, len, 2 * r, 2 * r, col, Object.assign({ shape: "hcyl", yaw: ax ? 0 : HP }, o || {})); }
   // a thin square ring (lamp cages, pot rims, tank collars)
   function ring(B, x, y, z, r, t, col) {
     B.box(x, y, z - r, 2 * r, t, t, col); B.box(x, y, z + r, 2 * r, t, t, col);
@@ -1466,39 +1452,24 @@
   // A FOLDING CHAIR is the lightest thing in the room: loose (B.loose, an
   // instance you shove and bowl over, its seat riding along), and only drawn
   // static when the fit-out has no loose pieces.
-  function foldChairParts(p) {
-    const m = COL.metal, s = 0x5d6166;
-    for (let a = -1; a <= 1; a += 2) {
-      p(a * 0.19, 0, 0.17, 0.025, 0.42, 0.025, m);             // front legs
-      p(a * 0.19, 0, -0.19, 0.025, 0.86, 0.025, m);            // rear legs, up into the back
-      p(a * 0.19, 0.4, -0.01, 0.022, 0.022, 0.36, m);           // seat rails
-    }
-    p(0, 0.18, 0.17, 0.36, 0.02, 0.02, m);                     // stretchers
-    p(0, 0.18, -0.19, 0.36, 0.02, 0.02, m);
-    p(0, 0.42, 0, 0.42, 0.03, 0.42, s);                        // seat -> 0.45
-    p(0, 0.6, -0.195, 0.4, 0.22, 0.022, s);                    // back panel
-  }
   // `post`: a chair somebody is posted in (the lookout's, the counter's). It
   // is fixed and has no collider: a body posted on a loose chair shoved it
   // off across the floor and was left sitting on air.
   function foldChair(B, x, z, yaw, seat, post) {
     const rec = seat ? seatAt(B.ox + x, B.fy, B.oz + z, yaw, "chair", 0.45, B.lot) : null;
-    if (post) { foldChairParts(piece(B, x, z, yaw)); return; }
+    if (post) { B.kit("foldseat", x, B.fy, z, yaw); return; }
     if (B.loose && B.loose("foldchair", x, z, yaw, function (box) {
-      foldChairParts(function (lat, up, fwd, across, h, deep, col) { box(lat, up + h / 2, fwd, across, h, deep, col); });
+      CBZ.officeKit.put({ add: box.mesh }, "foldseat", 0, 0, 0, 0);
     }, { mass: 4, seatRec: rec })) return;
-    foldChairParts(piece(B, x, z, yaw));
+    B.kit("foldseat", x, B.fy, z, yaw);
     B.solid(x - 0.23, x + 0.23, z - 0.23, z + 0.23, B.fy, B.fy + 0.86);
   }
+  // a boarded crate (the yards' own); returns its top
   function crateBox(B, x, y0, z, w, h, d, col, o) {
-    B.box(x, y0 + h / 2, z, w, h, d, col, o);
-    // proud slats round it and a lid rim: reads as a crate
-    B.box(x, y0 + h * 0.25, z, w + 0.02, 0.07, d + 0.02, COL.crateD);
-    B.box(x, y0 + h * 0.75, z, w + 0.02, 0.07, d + 0.02, COL.crateD);
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2)
-      B.box(x + a * (w / 2 - 0.02), y0 + h / 2, z + c * (d / 2 - 0.02), 0.05, h - 0.004, 0.05, COL.crateD);   // corner posts
-    B.box(x, y0 + h + 0.01, z, w * 0.96, 0.02, d * 0.96, col);
-    return y0 + h + 0.02;
+    const r = function (v) { return Math.round(v * 20) / 20; }; w = r(w); h = r(h); d = r(d);
+    B.kit("thing", x, y0, z, 0, { prop: "crate", o: { w: w, h: h, d: d, hex: col, n: Math.floor(B.h(x, z, 0x42) * 3) } });
+    if (o && o.solid) B.solid(x - w / 2, x + w / 2, z - d / 2, z + d / 2, y0, y0 + h);
+    return y0 + h + 0.018;                                                       // (its lid battens)
   }
   function milkCrate(B, x, y0, z, col) {
     const s = 0.33, t = 0.02, dk = mulHex(col, 0.75);
@@ -1515,15 +1486,13 @@
     return y0 + s;
   }
   function can(B, x, y, z, col, lying, alongX) {
-    if (lying) cylH(B, x, y + 0.033, z, 0.033, 0.123, alongX, col);
-    else { cyl(B, x, y, z, 0.033, 0.118, col); cyl(B, x, y + 0.118, z, 0.027, 0.004, 0xc8c8c8); }
+    const ends = 0xc4cbd2;
+    if (lying) { cylH(B, x, y + 0.033, z, 0.033, 0.1, alongX, col); cylH(B, x, y + 0.033, z, 0.0275, 0.122, alongX, ends); }
+    else { cyl(B, x, y + 0.008, z, 0.033, 0.1, col); cyl(B, x, y, z, 0.0275, 0.122, ends); }
   }
   function ashtray(B, x, y, z) {
-    cyl(B, x, y, z, 0.06, 0.028, 0x55595e);
-    B.box(x, y + 0.029, z, 0.09, 0.002, 0.09, 0x2a2b2c);                            // ash
-    B.box(x + 0.02, y + 0.034, z, 0.05, 0.008, 0.009, 0xe8e2d0);                     // butts
-    B.box(x - 0.02, y + 0.034, z + 0.02, 0.009, 0.008, 0.045, 0xe8e2d0);
-    B.box(x + 0.035, y + 0.034, z + 0.035, 0.012, 0.008, 0.009, 0xc98a4a);           // filter tips
+    cyl(B, x, y, z, 0.062, 0.026, 0x7d8a90, { taper: 1.12 }); cyl(B, x, y + 0.0265, z, 0.054, 0.001, 0x3a3b3c);   // glass, and the ash in it
+    for (let i = 0; i < 4; i++) { const a = i * 1.7 + 0.4, u = x + Math.cos(a) * 0.026, w = z + Math.sin(a) * 0.026; B.box(u, y + 0.031, w, 0.034, 0.007, 0.007, i % 2 ? 0xe8e2d0 : 0xc98a4a, { shape: "hcyl", yaw: a * 2 }); }
   }
   function pizzaBox(B, x, y, z, n) {
     for (let i = 0; i < n; i++) {
@@ -1558,171 +1527,28 @@
   function flatTV(B, x, z, yaw, up, on, W) {
     if (B.tv) B.tv(x, z, yaw, { w: W - 0.03, mount: "stand", base: B.fy + up, on: on });
   }
-  // a folding table (top at 0.74); returns the top y
-  function foldTable(B, x, z, alongX, L, W, topCol) {
-    const lx = alongX ? L : W, lz = alongX ? W : L;
-    B.box(x, B.fy + 0.722, z, lx, 0.036, lz, topCol || 0xcfc8b6);
-    B.box(x, B.fy + 0.742, z, lx - 0.004, 0.004, lz - 0.004, mulHex(topCol || 0xcfc8b6, 0.94));   // the worn top sheet
-    B.box(x, B.fy + 0.69, z, lx - 0.06, 0.028, lz - 0.06, COL.metal);                   // apron
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2)
-      B.box(x + a * (lx / 2 - 0.06), B.fy + 0.345, z + c * (lz / 2 - 0.06), 0.03, 0.69, 0.03, COL.metal);
-    for (let a = -1; a <= 1; a += 2)                                                  // leg braces
-      if (alongX) B.box(x + a * (lx / 2 - 0.06), B.fy + 0.12, z, 0.02, 0.02, lz - 0.12, COL.metal);
-      else B.box(x, B.fy + 0.12, z + a * (lz / 2 - 0.06), lx - 0.12, 0.02, 0.02, COL.metal);
-    B.solid(x - lx / 2, x + lx / 2, z - lz / 2, z + lz / 2, B.fy, B.fy + 0.76);
-    return B.fy + 0.744;
+  // what a yaw has to be for a piece's +z to look along (fx, fz)
+  function face(fx, fz) { return Math.atan2(fx, fz); }
+  // a working table of city/gang_kit.js, len x deep, worked from its (fx, fz) side
+  function worktable(B, name, x, z, fx, fz, len, deep, o) {
+    B.kit(name, x, B.fy, z, face(fx, fz), o); const hx = (fx ? deep : len) / 2, hz = (fx ? len : deep) / 2;
+    B.solid(x - hx, x + hx, z - hz, z + hz, B.fy, B.fy + 0.76);
   }
-
-  // ---- MONEY -----------------------------------------------------------------
-  // ONE STRAPPED BUNDLE: 100 notes, 15.6 x 6.6 x 1.5 cm, a paper strap round
-  // the middle. p is a frame; rot turns the long side onto the fwd axis.
-  function bundle(p, a, up, c, strap, rot) {
-    const L = rot ? 0.066 : 0.156, D = rot ? 0.156 : 0.066;
-    p(a, up, c, L, 0.0128, D, COL.billEdge);
-    p(a, up + 0.0128, c, L - 0.003, 0.0018, D - 0.003, COL.billFace);
-    p(a, up, c, rot ? L + 0.003 : 0.034, 0.0154, rot ? 0.034 : D + 0.003, strap);
-  }
-  // a brick of bundles: nx along lat, nz along fwd, n high
-  function brick(p, a, up, c, nx, nz, n, strap) {
-    for (let k = 0; k < n; k++) for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++)
-      bundle(p, a + (i - (nx - 1) / 2) * 0.158, up + k * 0.0152, c + (j - (nz - 1) / 2) * 0.068, strap, false);
-    return up + n * 0.0152;
-  }
-  // loose counted notes, rubber-banded, in an untidy pile
-  function loosePile(p, a, up, c, n, h) {
-    for (let k = 0; k < n; k++) {
-      const rot = h(k, 21) < 0.3;
-      const da = (h(k, 22) - 0.5) * 0.05, dc = (h(k, 23) - 0.5) * 0.04;
-      const L = rot ? 0.066 : 0.156, D = rot ? 0.156 : 0.066, yy = up + k * 0.011;
-      p(a + da, yy, c + dc, L, 0.009, D, COL.billEdge);
-      p(a + da, yy + 0.009, c + dc, L - 0.003, 0.0016, D - 0.003, COL.billFace);
-      p(a + da + (rot ? 0 : 0.03), yy, c + dc + (rot ? 0.03 : 0), rot ? L + 0.002 : 0.004, 0.0112, rot ? 0.004 : D + 0.002, COL.rubber);   // the band
-    }
-  }
-  function pistol(p, a, up, c) {
-    // a compact pistol lying on its side, muzzle along -lat, grip toward +fwd
-    p(a, up, c, 0.186, 0.028, 0.03, 0x1b1c1e);                  // slide
-    p(a - 0.075, up + 0.028, c, 0.03, 0.002, 0.028, 0x2a2b2e);  // rear serrations
-    p(a + 0.01, up, c + 0.026, 0.15, 0.024, 0.024, 0x222326);   // frame
-    p(a - 0.015, up, c + 0.052, 0.046, 0.006, 0.03, 0x222326);  // trigger guard
-    p(a - 0.02, up, c + 0.046, 0.006, 0.02, 0.012, 0x0f0f10);   // trigger
-    p(a - 0.062, up, c + 0.082, 0.052, 0.026, 0.07, 0x202124);  // grip
-    p(a - 0.066, up, c + 0.12, 0.056, 0.022, 0.008, 0x151516);  // magazine base
-  }
-  function digitalScale(p, a, up, c) {
-    p(a, up, c, 0.2, 0.024, 0.2, 0x2b2e32);                     // body
-    p(a, up + 0.024, c - 0.015, 0.17, 0.006, 0.15, 0xb9bec2);   // platter
-    p(a, up + 0.006, c + 0.1, 0.075, 0.014, 0.003, 0x9fe8a8, { glow: true });   // LCD
-    p(a + 0.06, up + 0.01, c + 0.1, 0.02, 0.008, 0.003, 0x8a8e92);
-  }
-
-  // THE COUNT TABLE: a bill counter, strapped bricks, a banded pile in front
-  // of the counter, a ledger, a scale, a pistol. `full` false = the count is
-  // gone (torn straps and rubber bands). `sgn` is the side the counter sits on.
+  // THE COUNT TABLE. `full` false = the count is gone (torn straps, rubber
+  // bands). `sgn` is the side the counter sits on.
   function countTable(B, x, z, alongX, full, h, sgn) {
-    const T = foldTable(B, x, z, alongX, 1.8, 0.9, 0xd2cbb8);
-    const sg = sgn < 0 ? -1 : 1;
-    // lat = along the table, fwd = across it toward the counter's chair
-    const p = alongX ? frame(B, x, z, 0, sg, T) : frame(B, x, z, sg, 0, T);
-    // THE BILL COUNTER (~28 x 26 x 22 cm): notes go in the sloped hopper at
-    // the back, drop counted into the stacker pocket at the front, the count
-    // shows on the LCD facing him.
-    // Two-tone like the real machines: a light grey body, a dark top deck.
-    // The hopper is an open V of bright guide wings rising at the BACK with a
-    // fan of notes leaning in it; the stacker pocket is a dark mouth at the
-    // FRONT with the counted stack in it; the display and keys sit on the top
-    // deck, angled to the man counting. (It read as a grey box with a slot.)
-    const mA = -0.48, mk = 0xc4c7c9, mkD = 0x1d1f22, TOPC = 0x2e3236, WING = 0xb9bec4;
-    p(mA, 0, 0.06, 0.28, 0.13, 0.26, mk);                          // body
-    p(mA, 0, 0.06, 0.29, 0.012, 0.27, 0x2a2d31);                   // rubber feet line
-    p(mA, 0.13, 0.1, 0.28, 0.025, 0.18, TOPC);                     // top deck
-    p(mA - 0.05, 0.155, 0.13, 0.12, 0.006, 0.07, 0x1a1c1e);        // display bezel
-    p(mA - 0.05, 0.161, 0.13, 0.1, 0.002, 0.05, 0x9fe8a0, { glow: true });   // display
-    for (let q = 0; q < 4; q++) p(mA + 0.04 + q * 0.024, 0.157, 0.14, 0.018, 0.008, 0.018, q ? 0x8a8e92 : 0xb8453a);   // keys
-    p(mA, 0.13, -0.04, 0.24, 0.012, 0.1, mkD);                     // hopper bed
-    for (let s = -1; s <= 1; s += 2) {
-      p(mA + s * 0.118, 0.13, -0.03, 0.01, 0.1, 0.12, WING);        // hopper guide wings
-      p(mA + s * 0.118, 0.23, -0.075, 0.01, 0.05, 0.05, WING);      //   ...their raised backs
-    }
-    p(mA, 0.13, -0.095, 0.25, 0.16, 0.012, 0x2a2d31);              // hopper back plate
-    p(mA, 0.0, 0.2, 0.2, 0.012, 0.08, mkD);                        // stacker pocket floor
-    p(mA, 0.012, 0.2, 0.2, 0.07, 0.004, mkD);                      // pocket mouth (dark)
-    for (let s = -1; s <= 1; s += 2) p(mA + s * 0.1, 0.0, 0.2, 0.012, 0.08, 0.08, 0x3a3e42);   // pocket cheeks
-    if (full) {
-      // a fan of notes leaning back in the hopper: offset slabs, each a note
-      for (let q = 0; q < 6; q++) {
-        p(mA, 0.145 + q * 0.012, -0.04 - q * 0.006, 0.156, 0.004, 0.066, q & 1 ? COL.billEdge : COL.billFace);
-      }
-      p(mA, 0.012, 0.2, 0.156, 0.03, 0.066, COL.billEdge);         // counted notes in the pocket
-      p(mA, 0.042, 0.2, 0.153, 0.0016, 0.063, COL.billFace);
-      // strapped bricks along the far side, the day's count
-      brick(p, -0.12, 0, -0.27, 2, 3, 3 + Math.floor(h(1, 1) * 3), STRAPS[0]);
-      brick(p, 0.2, 0, -0.27, 2, 3, 3 + Math.floor(h(2, 1) * 2), STRAPS[1]);
-      if (h(3, 1) < 0.7) brick(p, 0.53, 0, -0.3, 2, 2, 2 + Math.floor(h(3, 2) * 3), STRAPS[2]);
-      // the banded pile in front of him, waiting for straps
-      loosePile(p, -0.08, 0, 0.19, 4 + Math.floor(h(4, 1) * 3), h);
-      loosePile(p, 0.14, 0, 0.23, 2 + Math.floor(h(5, 1) * 3), function (a, c) { return h(a + 9, c); });
-      // a box of fresh straps
-      p(-0.8, 0, 0.26, 0.1, 0.07, 0.13, COL.card);
-      p(-0.8, 0.07, 0.26, 0.09, 0.004, 0.12, STRAPS[0]);
-    } else {
-      // torn straps where the bricks were
-      for (let i = 0; i < 5; i++) p(-0.15 + h(i, 31) * 0.7, 0, -0.3 + h(i, 32) * 0.2, 0.034, 0.002, 0.07, STRAPS[i % 3]);
-    }
-    // rubber bands
-    for (let i = 0; i < 7; i++) p(-0.25 + h(i, 7) * 0.6, 0, 0.0 + h(i, 8) * 0.09, 0.045, 0.004, 0.006 + h(i, 9) * 0.012, COL.rubber);
-    // the ledger and a pen
-    p(0.42, 0, 0.2, 0.21, 0.012, 0.15, 0x2a3a5a);
-    p(0.42, 0.012, 0.2, 0.2, 0.001, 0.14, 0xe8e4d8);
-    p(0.545, 0.012, 0.2, 0.01, 0.009, 0.14, 0x1a1a1a);
-    digitalScale(p, -0.78, 0, -0.26);
-    pistol(p, 0.74, 0, 0.19);
-    return T;
+    const sg = sgn < 0 ? -1 : 1; worktable(B, "counttable", x, z, alongX ? 0 : sg, alongX ? sg : 0, 1.8, 0.9, { out: !full });
   }
   // A DUFFEL: a soft 85 cm holdall, webbing bands, two carry handles, a zip;
   // `open` shows the bricks inside
   function duffelBag(B, x, z, alongX, open) {
-    const p = alongX ? frame(B, x, z, 0, 1, B.fy) : frame(B, x, z, 1, 0, B.fy);
     B.kit("duffel", x, B.fy, z, alongX ? 0 : Math.PI / 2, { open: !!open });
-    if (open) for (let i = -1; i <= 1; i++) bundle(p, i * 0.17, 0.3, 0, STRAPS[(i + 3) % 3], false);
   }
-  // a steel wire shelving unit; put(level, lat, fwd, w, h, d, col, o)
-  function steelShelf(B, x, z, yaw) {
-    const p = piece(B, x, z, yaw);
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) p(a * 0.48, 0, c * 0.17, 0.025, 1.8, 0.025, COL.steelD);
-    const lv = [0.12, 0.6, 1.08, 1.56];
-    for (let i = 0; i < lv.length; i++) {
-      p(0, lv[i], 0, 0.98, 0.012, 0.36, COL.steel);                              // the deck
-      p(0, lv[i] - 0.03, 0.18, 0.98, 0.03, 0.012, COL.steelD);                   // front rail
-      p(0, lv[i] - 0.03, -0.18, 0.98, 0.03, 0.012, COL.steelD);                  // back rail
-    }
-    B.solid(x - 0.5, x + 0.5, z - 0.2, z + 0.2, B.fy, B.fy + 1.8);
-    return function (lvl, lat, fwd, w, h, d, col, up) { p(lat, lv[lvl] + 0.012 + (up || 0), fwd, w, h, d, col); };
-  }
-  function dressCountShelf(B, t) {
-    const put = steelShelf(B, t.x, t.z, t.yaw);
-    const cb = COL.card, cbD = COL.cardD;
-    // the cash box: a grey steel box, lid seam, fold-down handle
-    put(1, -0.22, 0, 0.33, 0.09, 0.25, 0x55615a);
-    put(1, -0.22, 0, 0.335, 0.012, 0.255, 0x46504a, 0.07);
-    put(1, -0.22, 0.02, 0.1, 0.012, 0.02, 0x2a2a2a, 0.09);
-    // the vacuum sealer and a roll of bags beside it
-    put(1, 0.22, 0, 0.38, 0.08, 0.16, 0x2a2b2d);
-    put(1, 0.22, 0.02, 0.3, 0.004, 0.06, 0x6c7074, 0.08);
-    // a banker's box of receipts: lid overhang, hand hole
-    put(0, -0.2, 0, 0.4, 0.26, 0.3, cb);
-    put(0, -0.2, 0, 0.41, 0.05, 0.31, cbD, 0.21);
-    put(0, -0.2, 0.156, 0.1, 0.03, 0.004, 0x2a2016, 0.15);
-    // a slab of bottled water under it
-    put(0, 0.25, 0, 0.4, 0.21, 0.27, 0xd9e3e8);
-    put(0, 0.25, 0, 0.405, 0.06, 0.275, 0x2a6fb5, 0.07);
-    // a shoebox and a carton on the next shelf up
-    put(2, -0.25, 0, 0.28, 0.12, 0.2, 0x7a2f2f);
-    put(2, -0.25, 0, 0.29, 0.03, 0.21, 0x5c2323, 0.09);
-    put(2, 0.2, 0, 0.3, 0.1, 0.3, cb);
-    put(2, 0.2, 0, 0.31, 0.02, 0.31, cbD, 0.08);
-    // the roll: lying across the top shelf
-    B.box(t.x, B.fy + 1.56 + 0.012 + 0.07, t.z, 0.34, 0.14, 0.14, 0xdadfda, { shape: "hcyl", yaw: t.ax ? 0 : HP });
+  // steel wire shelving and what it carries
+  function wireShelf(B, t, load) {
+    B.kit("wireshelf", t.x, B.fy, t.z, t.yaw, { load: load, v: Math.floor(B.h(t.x, t.z, 0x51) * 3) });
+    const along = Math.abs(Math.cos(t.yaw)) > 0.7, hx = along ? 0.5 : 0.2, hz = along ? 0.2 : 0.5;
+    B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, B.fy, B.fy + 1.8);
   }
   // A TIPPED TABLE: the top stands on edge toward the door; legs point away.
   function tippedTable(B, c) {
@@ -1847,27 +1673,10 @@
     B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, B.fy, B.fy + h);
   }
 
-  // A 200 L STEEL DRUM: the barrel, its two rolling hoops, the chime round
-  // the head, the lid set down inside it, the two bungs
+  // the steel drum the yards have (world/propmodels_country.js); open: one a fire is kept in
   function drum(B, x, z, col, open) {
-    const y = B.fy, r = rnd(B, x, z, 0, 1, y), dk = mulHex(col, 0.72);
-    r.cyl(0, 0, 0, 0.57, 0.88, col);
-    r.cyl(0, 0.27, 0, 0.6, 0.03, dk); r.cyl(0, 0.58, 0, 0.6, 0.03, dk);       // rolling hoops
-    r.cyl(0, 0, 0, 0.59, 0.025, dk); r.cyl(0, 0.862, 0, 0.59, 0.025, dk);     // chimes
-    if (open) {
-      r.cyl(0, 0.8, 0, 0.53, 0.07, 0x16130f);                                  // the black inside
-      B.box(x + 0.06, y + 0.875, z - 0.04, 0.3, 0.012, 0.05, 0x3a3128);        // a charred board end
-      B.box(x - 0.08, y + 0.88, z + 0.07, 0.05, 0.012, 0.26, 0x2a231c);
-      for (let i = 0; i < 4; i++) {                                            // draught holes punched round the foot
-        const a = i * HP + 0.4;
-        B.box(x + Math.cos(a) * 0.286, y + 0.16, z + Math.sin(a) * 0.286, 0.05, 0.05, 0.05, 0x0d0b09);
-      }
-    } else {
-      r.cyl(0, 0.862, 0, 0.53, 0.006, mulHex(col, 0.86));                      // the head, set down in the chime
-      r.cyl(0.17, 0.866, 0.05, 0.07, 0.022, 0xb9b4a6);                         // 2" bung
-      r.cyl(-0.18, 0.866, -0.1, 0.035, 0.018, 0xb9b4a6);                       // vent bung
-    }
-    B.solid(x - 0.27, x + 0.27, z - 0.27, z + 0.27, y, y + 0.88);
+    B.kit("thing", x, B.fy, z, B.h(x, z, 0x33) * 6.28, open ? { prop: "firedrum" } : { prop: "drum", o: { hex: col, rust: Math.round(B.h(z, x, 0x34) * 2) * 0.3 } });
+    B.solid(x - 0.27, x + 0.27, z - 0.27, z + 0.27, B.fy, B.fy + 0.88);
   }
   function drawDrums(B, t) {
     const cols = t.blue ? [0x2f5f9a, 0x2f5f9a, 0x24507f, 0x356aa8] : [0x4a4d4f, 0x7a3326, 0x3d5a3a, 0x2c2e31];
@@ -1883,24 +1692,11 @@
     B.box(px + 0.09, B.fy + 1.28, pz, 0.2, 0.03, 0.03, 0x9aa0a4);
     B.box(px, B.fy + 1.34, pz, 0.05, 0.05, 0.05, 0xc23a36);
   }
-  // A JERRYCAN: the pressed body with its cross ribs, the three-bar handle,
-  // the cam spout
-  function jerry(B, x, z, ax, col) {
-    const p = ax ? frame(B, x, z, 0, 1, B.fy) : frame(B, x, z, 1, 0, B.fy), dk = mulHex(col, 0.8);
-    p(0, 0, 0, 0.165, 0.4, 0.34, col);
-    p(0, 0.4, -0.03, 0.15, 0.05, 0.26, col);                              // shoulder
-    for (let s = -1; s <= 1; s += 2) {                                    // the pressed X on each face
-      p(s * 0.084, 0.08, 0, 0.004, 0.26, 0.05, dk); p(s * 0.084, 0.19, 0, 0.004, 0.05, 0.24, dk);
-    }
-    for (let i = -1; i <= 1; i++) p(i * 0.05, 0.45, -0.04, 0.02, 0.025, 0.2, dk);    // three-bar handle
-    p(0, 0.45, 0.13, 0.05, 0.05, 0.05, 0x2a2a2a);                         // spout neck
-    p(0, 0.5, 0.13, 0.06, 0.015, 0.07, 0x9a9a94);                         // cam lever
-  }
   function drawJerry(B, t) {
     const cols = [0xa8322a, 0x3d5a3a, 0xa8322a, 0xc9b23a];
     for (let i = 0; i < (t.n || 3); i++) {
       const a = -0.34 + i * 0.3 + (B.h(i, 3, 0x32) - 0.5) * 0.04;
-      jerry(B, t.x + (t.ax ? a : 0), t.z + (t.ax ? 0 : a), t.ax, cols[i % cols.length]);
+      B.kit("thing", t.x + (t.ax ? a : 0), B.fy, t.z + (t.ax ? 0 : a), t.ax ? HP : 0, { prop: "jerry", o: { hex: cols[i % cols.length] } });
     }
     solidAt(B, t, t.len, 0.38, 0.5);
   }
@@ -1917,87 +1713,14 @@
     solidAt(B, t, 1.1, 0.66, 0.72);
     B.lamp(t.x, t.z, y + 1.0, { color: 0xfff0d0, r: 2.6, i: 0.18 });
   }
-  // GAS BOTTLES chained to the wall: the cylinder, its domed shoulder, the
-  // valve guard cap
+  // GAS BOTTLES chained to the wall
   function drawBottles(B, t) {
-    const y = B.fy, r = rnd(B, t.x, t.z, t.fx, t.fz, y), p = frame(B, t.x, t.z, t.fx, t.fz, y);
-    const n = t.n || 4, cols = [0x8a8f93, 0x7a2f2a, 0x8a8f93, 0x2f5f4a];
-    for (let i = 0; i < n; i++) {
-      const lat = -t.len / 2 + (i + 0.5) * (t.len / n);
-      r.cyl(lat, 0, 0, 0.23, 1.15, cols[i % 4]);
-      r.cyl(lat, 1.15, 0, 0.19, 0.07, mulHex(cols[i % 4], 1.1));
-      r.cyl(lat, 1.22, 0, 0.12, 0.05, mulHex(cols[i % 4], 1.15));
-      r.cyl(lat, 1.27, 0, 0.1, 0.13, 0x2a2c2e);                              // valve guard
-      r.cyl(lat, 0, 0, 0.245, 0.03, 0x2a2c2e);                               // foot ring
-    }
-    p(0, 0.86, 0.13, t.len + 0.1, 0.02, 0.012, 0x6a6e72);                    // the chain across them
-    for (let s = -1; s <= 1; s += 2) p(s * (t.len / 2 + 0.05), 0.84, -0.02, 0.03, 0.06, 0.3, 0x4a4d50);   // its wall eyes
-    solidAt(B, t, t.len, 0.3, 1.4);
+    B.kit("gasbottles", t.x, B.fy, t.z, face(t.fx, t.fz), { n: t.n || 4 }); solidAt(B, t, t.len, 0.3, 1.4);
   }
-  // A CARTON: the box, its flaps' seam, the tape down it, a label
-  function carton(B, x, y, z, w, h, d, tone, ax) {
-    const c = mulHex(COL.card, tone);
-    B.box(x, y + h / 2, z, w, h, d, c);
-    B.box(x, y + h + 0.001, z, ax ? w - 0.01 : 0.055, 0.002, ax ? 0.055 : d - 0.01, 0xcdb98a);       // tape
-    B.box(x + (ax ? 0 : w / 2 + 0.001), y + h * 0.55, z + (ax ? d / 2 + 0.001 : 0), ax ? w * 0.4 : 0.002, h * 0.3, ax ? 0.002 : d * 0.4, 0xe8e6de);   // label
-    return y + h;
-  }
-  // A PALLET (1200 x 1000): three runners, the deck boards, the foot boards;
-  // and what is stacked on it
   function drawPallet(B, t) {
-    const y = B.fy, ax = t.ax;                     // ax: its 1.2 m side runs along local x
-    const W = ax ? 1.2 : 1.0, Dp = ax ? 1.0 : 1.2, wood = 0xb39a6c, woodD = 0x9a8258;
-    for (let i = -1; i <= 1; i++) {
-      if (ax) B.box(t.x, y + 0.072, t.z + i * 0.45, 1.2, 0.1, 0.1, woodD, { mat: "wood", uv: 1.2 });
-      else B.box(t.x + i * 0.45, y + 0.072, t.z, 0.1, 0.1, 1.2, woodD, { mat: "wood", uv: 1.2 });
-      if (ax) B.box(t.x + i * 0.55, y + 0.011, t.z, 0.1, 0.022, 1.0, wood, { mat: "wood", uv: 1.2 });
-      else B.box(t.x, y + 0.011, t.z + i * 0.55, 1.0, 0.022, 0.1, wood, { mat: "wood", uv: 1.2 });
-    }
-    for (let i = 0; i < 5; i++) {
-      const a = -0.55 + i * 0.275;
-      if (ax) B.box(t.x + a, y + 0.133, t.z, 0.1, 0.022, 1.0, wood, { mat: "wood", uv: 1.2 });
-      else B.box(t.x, y + 0.133, t.z + a, 1.0, 0.022, 0.1, wood, { mat: "wood", uv: 1.2 });
-    }
-    const T = y + 0.144, h = function (a, c) { return B.h(t.x + a, t.z + c, 0x41); };
-    let top = T;
-    if (t.load === "tvs") {
-      // flat-screen cartons stood on edge, the picture of the set printed on each
-      for (let i = 0; i < 4; i++) {
-        const a = -0.3 + i * 0.2;
-        const bx = t.x + (ax ? 0 : a), bz = t.z + (ax ? a : 0);
-        B.box(bx, T + 0.36, bz, ax ? 1.12 : 0.15, 0.72, ax ? 0.15 : 0.95, 0xe6e2d8);
-        B.box(bx + (ax ? 0 : 0.076), T + 0.38, bz + (ax ? 0.076 : 0), ax ? 0.8 : 0.002, 0.44, ax ? 0.002 : 0.68, 0x1b2a3c);
-        B.box(bx + (ax ? -0.42 : 0.076), T + 0.1, bz + (ax ? 0.076 : -0.34), ax ? 0.2 : 0.002, 0.06, ax ? 0.002 : 0.2, 0xc23a36);
-      }
-      top = T + 0.72;
-    } else if (t.load === "bales") {
-      // bricks of product taped in tan, stacked square and wrapped in film
-      for (let k = 0; k < 4; k++) for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-        if (k === 3 && (i + j) % 3 === 0) continue;
-        const a = -0.36 + i * 0.24, c = -0.26 + j * 0.26;
-        B.box(t.x + (ax ? a : c), T + 0.035 + k * 0.072, t.z + (ax ? c : a), ax ? 0.225 : 0.245, 0.068, ax ? 0.245 : 0.225, (i + j + k) & 1 ? 0xc9b48a : 0xbfa97c);
-      }
-      B.box(t.x, T + 0.15, t.z, ax ? 1.0 : 0.82, 0.3, ax ? 0.82 : 1.0, 0xdfe6e8, { glass: true });
-      for (let s = -1; s <= 1; s += 2) B.box(t.x + (ax ? s * 0.3 : 0), T + 0.15, t.z + (ax ? 0 : s * 0.3), ax ? 0.03 : 0.83, 0.302, ax ? 0.83 : 0.03, 0x151515);
-      top = T + 0.3;
-    } else if (t.load === "sacks") {
-      // 25 kg paper sacks, each course laid across the one under it
-      for (let k = 0; k < 5; k++) for (let i = 0; i < 2; i++) {
-        const cross = (k & 1) === 0, a = (i - 0.5) * 0.5;
-        const sx = (cross === ax) ? 0.46 : 0.86, sz = (cross === ax) ? 0.86 : 0.46;
-        B.box(t.x + ((cross === ax) ? a : 0), T + 0.065 + k * 0.125, t.z + ((cross === ax) ? 0 : a), sx, 0.12, sz, k & 1 ? 0xc2ad84 : 0xb8a274);
-        B.box(t.x + ((cross === ax) ? a : 0), T + 0.127 + k * 0.125, t.z + ((cross === ax) ? 0 : a), sx * 0.5, 0.002, sz * 0.5, 0x7d6a48);
-      }
-      top = T + 0.63;
-    } else {
-      // cartons, two courses and an odd one on top
-      for (let k = 0; k < 2; k++) for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
-        if (k === 1 && i === 1 && j === 1 && h(1, 1) < 0.6) continue;
-        carton(B, t.x + (i - 0.5) * (W / 2 - 0.02), T + k * 0.42, t.z + (j - 0.5) * (Dp / 2 - 0.02), W / 2 - 0.05, 0.4, Dp / 2 - 0.05, 0.9 + 0.14 * h(i + k, j), ax);
-      }
-      top = T + 0.84;
-    }
-    B.solid(t.x - W / 2, t.x + W / 2, t.z - Dp / 2, t.z + Dp / 2, y, top);
+    const load = t.load || "boxes", hx = t.ax ? 0.6 : 0.5, hz = t.ax ? 0.5 : 0.6;                    // (ax: its 1.2 m side runs along local x)
+    B.kit("palletload", t.x, B.fy, t.z, t.ax ? 0 : HP, { load: load, v: Math.floor(B.h(t.x, t.z, 0x41) * 2) });
+    B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, B.fy, B.fy + ({ tvs: 0.86, bales: 0.42, sacks: 0.72 }[load] || 0.94));
   }
   // CRATES by a wall: a row of them, one stacked on two
   function drawCrates(B, t) {
@@ -2020,96 +1743,12 @@
       B.box(t.x + (ax ? q * 0.615 : 0), fy + 0.3, t.z + (ax ? 0 : q * 0.615), ax ? 0.02 : 0.16, 0.03, ax ? 0.16 : 0.02, 0x8a7a5a);
     if (t.loot) B.loot(t.x, t.z, t.loot, { lot: B.lot || null });
   }
-  // what a steel shelf carries
-  function ammoCan(put, lvl, lat, fwd) {
-    put(lvl, lat, fwd, 0.15, 0.18, 0.28, 0x4d5a3a);
-    put(lvl, lat, fwd, 0.16, 0.02, 0.29, 0x3d4a2e, 0.18);                     // lid
-    put(lvl, lat, fwd, 0.03, 0.02, 0.12, 0x2a2a2a, 0.2);                      // carry handle
-    put(lvl, lat, fwd + 0.146, 0.06, 0.05, 0.008, 0x2a2a2a, 0.12);            // latch
-  }
-  function drawShelf(B, t) {
-    const put = steelShelf(B, t.x, t.z, t.yaw);
-    const h = function (a, c) { return B.h(t.x + a, t.z + c, 0x51); };
-    const load = t.load || "boxes";
-    if (load === "product" || load === "cash") {
-      // kilo bricks wrapped in tan tape, a stamp on each; or cash in vacuum bags
-      for (let lvl = 1; lvl <= 2; lvl++) for (let i = 0; i < 4; i++) {
-        const nk = 1 + Math.floor(h(i, lvl) * 3);
-        for (let k = 0; k < nk; k++) {
-          if (load === "cash" && lvl === 2) {
-            put(lvl, -0.36 + i * 0.24, 0, 0.2, 0.07, 0.3, COL.billEdge, k * 0.075);
-            put(lvl, -0.36 + i * 0.24, 0, 0.205, 0.073, 0.305, 0xdfe6e8, k * 0.075);
-          } else {
-            put(lvl, -0.36 + i * 0.24, 0, 0.2, 0.062, 0.13, k & 1 ? 0xc9b48a : 0xbfa97c, k * 0.064);
-            put(lvl, -0.36 + i * 0.24, 0.02, 0.06, 0.002, 0.06, 0x8a2f24, k * 0.064 + 0.062);
-          }
-        }
-      }
-      put(0, -0.2, 0, 0.42, 0.3, 0.3, COL.card); put(0, -0.2, 0, 0.43, 0.02, 0.31, COL.cardD, 0.28);
-      put(0, 0.26, 0, 0.36, 0.22, 0.3, 0x2d3128);                                // a holdall
-      put(3, 0, 0, 0.5, 0.16, 0.26, 0x9aa0a4);                                   // a roll of film, boxed
-    } else if (load === "jugs") {
-      for (let lvl = 1; lvl <= 2; lvl++) for (let i = 0; i < 5; i++) {
-        const col = (i + lvl) % 3 === 0 ? 0x3d6fa8 : COL.jug;
-        put(lvl, -0.38 + i * 0.19, 0, 0.16, 0.27, 0.14, col);
-        put(lvl, -0.38 + i * 0.19, 0, 0.12, 0.03, 0.1, col, 0.27);
-        put(lvl, -0.38 + i * 0.19 + 0.04, 0, 0.04, 0.035, 0.04, 0xd0452f, 0.3);
-      }
-      put(0, -0.2, 0, 0.42, 0.28, 0.3, COL.card); put(0, 0.25, 0, 0.36, 0.3, 0.28, 0xe0e0da);
-      put(3, 0.1, 0, 0.5, 0.14, 0.28, 0xb9bec2);                                 // foil trays
-    } else if (load === "ammo") {
-      for (let i = 0; i < 4; i++) ammoCan(put, 0, -0.33 + i * 0.22, 0);
-      for (let i = 0; i < 3; i++) ammoCan(put, 1, -0.3 + i * 0.3, 0);
-      for (let i = 0; i < 6; i++) put(2, -0.4 + i * 0.16, 0, 0.13, 0.05 + (i % 3) * 0.05, 0.11, [0xb8392e, 0xd9a520, 0x2e6fbf][i % 3]);   // boxed shells
-      put(3, -0.2, 0, 0.44, 0.08, 0.3, 0x23262a); put(3, -0.2, 0, 0.4, 0.08, 0.28, 0x2d3034, 0.08);   // folded vests
-      put(3, 0.3, 0, 0.3, 0.14, 0.24, 0x23262a);
-    } else if (load === "tools") {
-      put(1, -0.2, 0, 0.46, 0.2, 0.22, 0xb8322a); put(1, -0.2, 0, 0.2, 0.03, 0.03, 0x1a1a1a, 0.21);   // a toolbox
-      put(1, 0.28, 0, 0.26, 0.2, 0.18, 0x23262a); put(1, 0.28, -0.05, 0.03, 0.02, 0.03, 0xb8322a, 0.2); put(1, 0.36, -0.05, 0.03, 0.02, 0.03, 0x2a2a2a, 0.2);   // a battery
-      put(0, -0.22, 0, 0.3, 0.3, 0.3, 0xd9722a); put(0, -0.22, 0, 0.32, 0.03, 0.32, 0x23262a, 0.13);    // a cable reel
-      put(0, 0.25, 0, 0.2, 0.26, 0.14, 0x2f4a6d); put(0, 0.25, 0, 0.06, 0.04, 0.06, 0x1a1a1a, 0.26);     // oil
-      for (let i = 0; i < 4; i++) put(2, -0.36 + i * 0.22, 0, 0.1, 0.16, 0.1, [0x8a8f93, 0xc23a36, 0x2f5f9a, 0xd8d8d0][i]);   // tins
-      put(3, 0, 0, 0.6, 0.1, 0.3, COL.card);
-    } else {
-      for (let lvl = 0; lvl <= 2; lvl++) for (let i = 0; i < 2; i++) {
-        const w = 0.34 + h(i, lvl) * 0.1, hh = 0.22 + h(lvl, i + 3) * 0.14;
-        put(lvl, -0.24 + i * 0.47, 0, w, hh, 0.3, mulHex(COL.card, 0.9 + 0.15 * h(i + 5, lvl)));
-        put(lvl, -0.24 + i * 0.47, 0, 0.05, 0.002, 0.3, 0xcdb98a, hh);
-      }
-      put(3, -0.15, 0, 0.46, 0.2, 0.3, COL.card);
-    }
-  }
-  // the vacuum sealer's table in the count room: the machine, a roll of bags,
-  // blocks of cash already sealed
-  function drawSealer(B, t) {
-    const T = foldTable(B, t.x, t.z, t.ax, 1.5, 0.7, 0xcfc8b6);
-    const p = frame(B, t.x, t.z, t.fx, t.fz, T), r = rnd(B, t.x, t.z, t.fx, t.fz, T);
-    p(-0.4, 0, 0, 0.42, 0.1, 0.2, 0x2a2b2d);                                 // the sealer
-    p(-0.4, 0.1, -0.04, 0.42, 0.02, 0.1, 0x3a3d41); p(-0.4, 0.1, 0.07, 0.36, 0.006, 0.02, 0xb8453a);
-    p(-0.54, 0.105, 0.02, 0.03, 0.006, 0.03, 0x7fe08a, { glow: true });
-    r.hcyl(-0.4, 0.07, -0.24, 0.3, 0.13, "lat", 0xdadfda);                    // the roll of bag film
-    for (let i = 0; i < 3; i++) for (let k = 0; k < 2 + (i & 1); k++) {
-      p(0.1 + i * 0.24, k * 0.058, 0.02, 0.2, 0.055, 0.3, COL.billEdge);     // sealed blocks of notes
-      p(0.1 + i * 0.24, k * 0.058, 0.02, 0.205, 0.058, 0.305, 0xdfe6e8, { glass: true });
-    }
-    p(0.6, 0, -0.2, 0.1, 0.1, 0.06, 0x23262a); p(0.6, 0.1, -0.2, 0.012, 0.03, 0.012, 0x9aa0a4);   // a marker pot
-  }
-  // THE ARMOURER'S BENCH: a rifle stripped on a rag, rods, oil, loaded mags
+  function drawShelf(B, t) { wireShelf(B, t, t.load || "boxes"); }
+  // the vacuum sealer's table in the count room; the armourer's bench
+  function drawSealer(B, t) { worktable(B, "sealtable", t.x, t.z, t.fx, t.fz, 1.5, 0.7); }
   function drawBench(B, t) {
-    const T = foldTable(B, t.x, t.z, t.ax, 1.5, 0.7, 0x8f8a7c);
-    const p = frame(B, t.x, t.z, t.fx, t.fz, T), r = rnd(B, t.x, t.z, t.fx, t.fz, T);
-    p(-0.1, 0, 0, 1.0, 0.004, 0.44, 0x6d6a5c);                               // the rag
-    p(-0.3, 0.004, -0.08, 0.5, 0.05, 0.05, 0x1b1c1e);                        // receiver
-    p(-0.72, 0.004, -0.08, 0.34, 0.03, 0.03, 0x2a2b2e);                      // barrel
-    p(0.1, 0.004, -0.09, 0.3, 0.05, 0.1, 0x3a2a1c);                          // stock
-    p(-0.32, 0.004, 0.02, 0.05, 0.03, 0.14, 0x202124);                       // grip
-    p(-0.1, 0.004, 0.12, 0.36, 0.022, 0.03, 0x2a2b2e);                       // the bolt carrier, out
-    r.hcyl(-0.2, 0.012, 0.2, 0.6, 0.008, "lat", 0xb9b4a6);                   // cleaning rod
-    for (let i = 0; i < 3; i++) p(0.42 + i * 0.07, 0.004, 0.12, 0.05, 0.022, 0.16, 0x202124);    // magazines
-    r.cyl(0.62, 0, -0.2, 0.05, 0.13, 0x2f4a6d); r.cyl(0.62, 0.13, -0.2, 0.02, 0.04, 0xd0452f);   // oil
-    p(0.45, 0, -0.2, 0.14, 0.05, 0.1, 0xb8392e);                              // a box of rounds
-    const sx = t.x + t.fx * 0.62, sz = t.z + t.fz * 0.62;
-    foldChair(B, sx, sz, Math.atan2(-t.fx, -t.fz), true);
+    worktable(B, "gunbench", t.x, t.z, t.fx, t.fz, 1.5, 0.7);
+    foldChair(B, t.x + t.fx * 0.62, t.z + t.fz * 0.62, Math.atan2(-t.fx, -t.fz), true);
   }
   // A STEEL BUNK: four posts, two sprung frames, the top one railed, a ladder
   // at the foot; each with a thin mattress, a pillow and a blanket
@@ -2203,8 +1842,7 @@
       for (let k = 0; k < 3; k++) B.box(cx + (h(i, k) - 0.5) * 0.08, T + 0.001 + k * 0.0012, cz + (h(k, i) - 0.5) * 0.08, 0.063, 0.001, 0.088, 0xf0ede4);
     }
     B.box(t.x, T + 0.006, t.z, 0.063, 0.012, 0.088, 0x2f4a8a);                 // the deck
-    const q = frame(B, t.x, t.z, 0, 1, T);
-    loosePile(q, 0.14, 0, 0.05, 3, h);                                        // the pot
+    B.kit("thing", t.x + 0.14, T, t.z + 0.05, 0.4, { kind: "cashpile", o: { amount: 5000 } });      // the pot
     cyl(B, t.x - 0.36, T, t.z + 0.24, 0.035, 0.22, 0x3a5a2a, { glass: true }); cyl(B, t.x - 0.36, T + 0.22, t.z + 0.24, 0.014, 0.07, 0x3a5a2a, { glass: true });
     ashtray(B, t.x + 0.38, T, t.z - 0.22);
     can(B, t.x - 0.2, T, t.z - 0.28, CAN[1], false, false); can(B, t.x + 0.3, T, t.z + 0.3, CAN[4], false, false);
@@ -2465,137 +2103,23 @@
     cageLight(B, mx, mz, { cage: false, drop: 0.5, r: 4.6, i: 0.55, color: 0xffe0b0, rect: s.rect || null });
   }
 
-  // THE COOK'S BENCH (top 0.9): two hotplates and their pots, the glassware,
-  // solvent jugs, a scale, the gas bottle at its end and the hose from it,
-  // buckets, the work lamp; a tarp under all of it
-  function drawCookBench(B, k) {
-    const fy = B.fy, L = 2.4, W = 0.8;
-    const t = { x: k.x, z: k.z, alongX: k.alongX, L: L, W: W };
-    const h = function (a, c) { return B.h(a, c, 0xc1); };
-    const tw = t.alongX ? 3.2 : 1.9, td = t.alongX ? 1.9 : 3.2;
+  // THE COOK'S BENCH on its tarp, the gas bottle past one end, a work lamp past
+  // the other. He stands at -z of it (at -x when it runs along z).
+  function drawCookBench(B, t) {
+    const fy = B.fy, ax = t.alongX, yaw = ax ? PI : -HP, tw = ax ? 3.4 : 1.9, td = ax ? 1.9 : 3.4;
+    const at = function (u, w) { return [t.x + u * Math.cos(yaw) + w * Math.sin(yaw), t.z - u * Math.sin(yaw) + w * Math.cos(yaw)]; };
     B.box(t.x, fy + 0.002, t.z, tw, 0.004, td, COL.tarp);
     for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) B.box(t.x + a * (tw / 2 - 0.05), fy + 0.0045, t.z + c * (td / 2 - 0.05), 0.03, 0.001, 0.03, 0xb8b8b0);
-    const lx = t.alongX ? t.L : t.W, lz = t.alongX ? t.W : t.L;
-    B.box(t.x, fy + 0.885, t.z, lx, 0.03, lz, COL.steel);
-    B.box(t.x, fy + 0.855, t.z, lx - 0.04, 0.03, lz - 0.04, COL.steelD);           // the top's turned-down edge
-    B.box(t.x, fy + 0.2, t.z, lx - 0.1, 0.02, lz - 0.1, COL.steelD);               // under-shelf
-    for (let a = -1; a <= 1; a += 2) for (let c = -1; c <= 1; c += 2) {
-      B.box(t.x + a * (lx / 2 - 0.04), fy + 0.435, t.z + c * (lz / 2 - 0.04), 0.035, 0.87, 0.035, COL.steelD);
-      B.box(t.x + a * (lx / 2 - 0.04), fy + 0.015, t.z + c * (lz / 2 - 0.04), 0.045, 0.03, 0.045, 0x2a2a2a);   // feet
-    }
-    B.solid(t.x - lx / 2, t.x + lx / 2, t.z - lz / 2, t.z + lz / 2, fy, fy + 0.9);
-    const T = fy + 0.9;
-    // a runs along the table toward the gas bottle's end, c across it toward
-    // the cook; p(a, up, c, sizeA, h, sizeC, col, o) stands on the top
-    const at = function (a, c) { return t.alongX ? [t.x + a, t.z - c] : [t.x - c, t.z + a]; };
-    const p = function (a, up, c, sa, hh, sc, col, o) {
-      const q = at(a, c);
-      return B.box(q[0], T + up + hh / 2, q[1], t.alongX ? sa : sc, hh, t.alongX ? sc : sa, col, o);
-    };
-    const rc = function (q, y, dia, hh, col, o) { return B.box(q[0], y + hh / 2, q[1], dia, hh, dia, col, Object.assign({ shape: "cyl" }, o || {})); };
-    // two single hotplates (one a propane ring off the bottle), pots on them
-    for (let i = 0; i < 2; i++) {
-      const a = 0.85 - i * 0.5;
-      p(a, 0, 0.05, 0.3, 0.07, 0.3, 0x2a2b2d);                                  // hotplate body
-      p(a, 0.03, 0.2, 0.05, 0.03, 0.012, 0xb8b8b0);                              // knob
-      const q = at(a, 0.03);
-      rc(q, T + 0.07, 0.2, 0.008, 0x151515);                                     // the cast-iron plate
-      const pr = i ? 0.14 : 0.12, ph = i ? 0.24 : 0.14, pc = i ? 0x9aa0a4 : 0x7f8589;
-      rc(q, T + 0.078, pr * 2, ph, pc);                                          // the pot
-      rc(q, T + 0.078 + ph - 0.012, pr * 2 + 0.014, 0.012, mulHex(pc, 1.1));     // its rolled rim
-      rc(q, T + 0.078 + ph - 0.03, pr * 2 - 0.02, 0.031, 0xd8d2bc);              // what is in it
-      if (i) {                                                                    // a stockpot's side handles
-        B.box(q[0] + pr + 0.03, T + 0.078 + ph - 0.05, q[1], 0.05, 0.02, 0.07, 0x55595e);
-        B.box(q[0] - pr - 0.03, T + 0.078 + ph - 0.05, q[1], 0.05, 0.02, 0.07, 0x55595e);
-      } else {                                                                    // a saucepan's handle
-        const hq = at(a, 0.03 + pr + 0.1);
-        B.box(hq[0], T + 0.078 + ph - 0.03, hq[1], t.alongX ? 0.03 : 0.18, 0.02, t.alongX ? 0.18 : 0.03, 0x1c1c1c);
-      }
-    }
-    // glassware: two conical flasks, three beakers, a measuring cylinder;
-    // the liquid is a body of its own inside the glass
-    const LIQ = [0xc9a45a, 0xe8e2c8, 0xa8c8b0];
-    for (let i = 0; i < 2; i++) {
-      const q = at(-0.1 - i * 0.16, -0.2);
-      B.box(q[0], T + 0.045, q[1], 0.06, 0.09, 0.06, COL.glass, { shape: "cyl", taper: 2.0, glass: true });
-      rc(q, T + 0.09, 0.036, 0.07, COL.glass, { glass: true });
-      rc(q, T + 0.002, 0.1, 0.03, LIQ[i]);
-    }
-    for (let i = 0; i < 3; i++) {
-      const q = at(-0.12 - i * 0.13, 0.05), bh = 0.1 + h(i, 1) * 0.04;
-      rc(q, T, 0.09, bh, COL.glass, { glass: true });
-      rc(q, T + 0.002, 0.076, bh * (0.3 + h(i, 2) * 0.4), LIQ[(i + 1) % 3]);
-    }
-    { const q = at(-0.52, -0.22); rc(q, T, 0.07, 0.012, 0x2a2a2a); rc(q, T + 0.012, 0.04, 0.26, COL.glass, { glass: true }); }
-    // solvent jugs with handles and caps
-    for (let i = 0; i < 3; i++) {
-      const a = -0.66 - i * 0.2, col = i === 1 ? 0x3d6fa8 : COL.jug;
-      p(a, 0, 0.22, 0.16, 0.27, 0.12, col);
-      p(a, 0.27, 0.22, 0.12, 0.03, 0.09, col);
-      p(a + 0.04, 0.3, 0.22, 0.04, 0.035, 0.04, 0xd0452f);                       // cap
-      p(a - 0.05, 0.22, 0.22, 0.03, 0.08, 0.03, col);                             // the handle
-    }
-    digitalScale(p, 0.35, 0, -0.26);
-    // the cook's respirator, put down on the bench by the burners
-    respirator(B, at(0.6, 0.3), T, 0.6);
-    // on the under-shelf: a case of jugs, a carton of foil pans
-    p(-0.5, -0.69, 0, 0.4, 0.26, 0.3, COL.card);
-    p(-0.5, -0.43, 0, 0.41, 0.01, 0.31, COL.cardD);
-    p(0.3, -0.69, 0, 0.36, 0.12, 0.26, 0xb9bec2);
-    // the gas bottle at the end: a 20 lb cylinder, its collar and valve, the
-    // hose up to the burner
-    const tk = t.alongX ? { x: t.x + L / 2 + 0.3, z: t.z } : { x: t.x, z: t.z + L / 2 + 0.3 };
-    const tq = [tk.x, tk.z];
-    rc(tq, fy + 0.03, 0.31, 0.4, 0xd8d8d0);
-    rc(tq, fy, 0.26, 0.03, 0x8a8a84);                                           // foot ring
-    rc(tq, fy + 0.43, 0.22, 0.03, 0xd8d8d0);                                    // shoulder
-    B.box(tk.x, fy + 0.5, tk.z, 0.2, 0.08, 0.2, 0xc8c8c0, { shape: "cyl", faces: 0 });    // collar
-    B.box(tk.x, fy + 0.49, tk.z, 0.04, 0.06, 0.04, 0xb89a3a);                    // valve
-    B.box(tk.x, fy + 0.53, tk.z, 0.06, 0.012, 0.012, 0x2a2a2a);                  // handwheel
-    const e0 = t.L / 2 + 0.3, e1 = t.L / 2 - 0.03;
-    const hose = function (a0, a1, y0, y1, c) {
-      const q = at((a0 + a1) / 2, c), la = Math.abs(a1 - a0) + 0.014;
-      B.box(q[0], (y0 + y1) / 2, q[1], t.alongX ? la : 0.014, Math.abs(y1 - y0) + 0.014, t.alongX ? 0.014 : la, 0x151515);
-    };
-    hose(e0 - 0.02, e1, fy + 0.52, fy + 0.52, 0.0);
-    hose(e1, e1, fy + 0.52, T - 0.04, 0.0);
-    hose(e1, 1.0, T + 0.007, T + 0.007, 0.0);
-    B.solid(tk.x - 0.16, tk.x + 0.16, tk.z - 0.16, tk.z + 0.16, fy, fy + 0.55);
-    // buckets on the floor along the table's back side
-    for (let i = 0; i < 2; i++) {
-      const q = at(-0.3 + i * 0.38, -(t.W / 2 + 0.2)), col = i ? 0xe0e0da : 0x2f6fbf;
-      B.box(q[0], fy + 0.18, q[1], 0.3, 0.36, 0.3, col, { shape: "cyl", taper: 0.8 });
-      rc(q, fy + 0.34, 0.31, 0.02, mulHex(col, 0.85));
-    }
-    // the work lamp on a stand, beside the cook
-    const lp = at(-t.L / 2 + 0.02, 0.75);
-    B.box(lp[0], fy + 0.02, lp[1], 0.4, 0.04, 0.4, COL.black);
-    B.box(lp[0], fy + 0.8, lp[1], 0.03, 1.56, 0.03, 0xd8b43a);
-    B.box(lp[0], fy + 1.63, lp[1], 0.24, 0.16, 0.14, 0xd8b43a);
-    B.box(lp[0], fy + 1.63, lp[1] + (t.alongX ? 0.072 : 0), t.alongX ? 0.2 : 0.004, 0.12, t.alongX ? 0.004 : 0.12, 0xfff4e0, { glow: true });
-    B.lamp(t.x, t.z, fy + 1.6, { color: 0xfff4e0, r: 3.4, i: 0.5, rect: k.rect || null });
+    B.kit("cookbench", t.x, fy + 0.004, t.z, yaw);
+    const hx = ax ? 1.2 : 0.4, hz = ax ? 0.4 : 1.2, g = at(-1.5, 0); B.solid(t.x - hx, t.x + hx, t.z - hz, t.z + hz, fy, fy + 0.9); B.solid(g[0] - 0.16, g[0] + 0.16, g[1] - 0.16, g[1] + 0.16, fy, fy + 0.5);
+    respirator(B, at(-0.62, 0.29), fy + 0.904, yaw + 0.6);
+    const l = at(1.55, 0.2); B.kit("worklight", l[0], fy, l[1], yaw - HP);
+    B.lamp(t.x, t.z, fy + 1.6, { color: 0xfff4e0, r: 3.4, i: 0.5, rect: t.rect || null });
   }
-  // A BAGGING TABLE against a wall, a chair at it: a tray of product, rows of
-  // filled baggies, the scale, the box of empties
+  // A BAGGING TABLE against a wall, a chair at it
   function drawBagTable(B, g) {
-    const ax = g.ax;
-    const T2 = foldTable(B, g.x, g.z, ax, 1.5, 0.7, 0xcfc8b6);
-    const inx = g.fx, inz = g.fz;
-    const q = frame(B, g.x, g.z, inx, inz, T2);
-    q(-0.45, 0, 0, 0.36, 0.02, 0.26, 0x9aa0a4);
-    q(-0.45, 0.02, 0, 0.2, 0.02, 0.14, 0xefefe8); q(-0.45, 0.04, 0, 0.12, 0.018, 0.08, 0xefefe8);
-    q(-0.3, 0.02, 0.07, 0.1, 0.006, 0.02, 0xb8b8b0);
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) {
-      const a = -0.08 + i * 0.1, c = -0.12 + j * 0.1;
-      q(a, 0, c, 0.07, 0.008, 0.085, 0xf4f4ee);
-      q(a, 0, c, 0.08, 0.012, 0.1, 0xe6eef0, { glass: true });
-      q(a, 0.012, c + 0.04, 0.078, 0.002, 0.006, 0x3a78c8);                   // the zip strip
-    }
-    digitalScale(q, 0.45, 0, -0.1);
-    q(0.5, 0, 0.18, 0.14, 0.07, 0.1, 0xe8e2d4);
-    q(0.5, 0.07, 0.18, 0.12, 0.002, 0.08, 0x3a78c8);
-    q(0.34, 0, 0.2, 0.08, 0.004, 0.1, 0xe6eef0, { glass: true });
-    if (g.seat) foldChair(B, g.x + inx * 0.62, g.z + inz * 0.62, Math.atan2(-inx, -inz), true);
+    worktable(B, "bagtable", g.x, g.z, g.fx, g.fz, 1.5, 0.7);
+    if (g.seat) foldChair(B, g.x + g.fx * 0.62, g.z + g.fz * 0.62, Math.atan2(-g.fx, -g.fz), true);
     if (g.loot) B.loot(g.x, g.z, g.loot, { lot: B.lot || null });
   }
 
@@ -2636,7 +2160,7 @@
       if (!S.looted && !S.ours) B.loot(t.x, t.z, "countroom", { lot: B.lot || null });
     },
     duffel: function (B, t, P, h, S) { duffelBag(B, t.x, t.z, t.ax, t.open === false ? false : !S.looted); },
-    countshelf: function (B, t) { dressCountShelf(B, t); },
+    countshelf: function (B, t) { wireShelf(B, t, "count"); },
     sealer: function (B, t) { drawSealer(B, t); },
     shelf: function (B, t) { drawShelf(B, t); },
     pallet: function (B, t) { drawPallet(B, t); },
@@ -2701,7 +2225,7 @@
       // on the desk (the kit's monitor stands at lat +0.55): a brick of cash,
       // the phone, a bottle and a glass, an ashtray
       const q = frame(B, d.x, d.z, fx, fz, fy + 0.74), r = rnd(B, d.x, d.z, fx, fz, fy + 0.74);
-      brick(q, -0.72, 0, 0.12, 2, 2, 3, STRAPS[0]);
+      const cq = [d.x - 0.72 * fz + 0.12 * fx, d.z + 0.72 * fx + 0.12 * fz]; B.kit("thing", cq[0], fy + 0.74, cq[1], d.yaw + 0.2, { kind: "cashbrick" });
       q(-0.3, 0, 0.25, 0.075, 0.009, 0.15, 0x111111);                          // phone
       q(-0.3, 0.009, 0.25, 0.067, 0.001, 0.138, 0x1c2430);
       r.cyl(1.05, 0, 0.25, 0.08, 0.2, 0x6b3a1a, { glass: true });              // the bottle
@@ -3221,34 +2745,10 @@
     B.solid(mid.x - (rx * W / 2 + Math.abs(nx) * 0.03), mid.x + (rx * W / 2 + Math.abs(nx) * 0.03),
       mid.z - (rz * W / 2 + Math.abs(nz) * 0.03), mid.z + (rz * W / 2 + Math.abs(nz) * 0.03), y + sill, y + head);
   }
-  // THE DEALER'S COUNTER behind the hatch: a carcass with open shelves on his
-  // side, the cash box, the scale, the product bagged and ready, a pistol
+  // THE DEALER'S COUNTER behind the hatch, its shelves on his side
   function drawTrapCounter(B, t) {
-    const y = B.fy, p = frame(B, t.x, t.z, t.fx, t.fz, y), L = t.len, D = t.deep;
-    // forward = toward the dealer
-    p(0, 0, -D / 2 + 0.02, L, 1.06, 0.04, 0x55504a);                    // the back panel (against the hatch wall)
-    for (const s of [-1, 1]) p(s * (L / 2 - 0.02), 0, 0, 0.04, 1.06, D, 0x55504a);
-    p(0, 0, 0, 0.04, 1.06, D, 0x55504a);                                // a divider
-    // (the -lat bay is left open: the shop's floor safe is built into it,
-    //  buildings.js storeSafeBehindCounter, its door to the dealer)
-    p(L / 4, 0.08, 0, L / 2 - 0.08, 0.03, D - 0.04, 0x4a4540); p(L / 4, 0.56, 0, L / 2 - 0.08, 0.03, D - 0.04, 0x4a4540);   // his shelves
-    p(0, 1.06, 0.02, L + 0.04, 0.04, D + 0.08, 0x3a3d41);              // the top -> 1.10
-    B.solid(t.x - (t.ax ? L / 2 : D / 2), t.x + (t.ax ? L / 2 : D / 2), t.z - (t.ax ? D / 2 : L / 2), t.z + (t.ax ? D / 2 : L / 2), y, y + 1.1);
-    const q = frame(B, t.x, t.z, t.fx, t.fz, y + 1.1);
-    // on the top, his side of the bars: the cash box, the scale, bags ready
-    q(-L / 2 + 0.3, 0, 0.1, 0.3, 0.09, 0.22, 0x55615a); q(-L / 2 + 0.3, 0.09, 0.1, 0.305, 0.012, 0.225, 0x46504a); q(-L / 2 + 0.3, 0.102, 0.12, 0.1, 0.012, 0.02, 0x2a2a2a);
-    digitalScale(q, L / 2 - 0.35, 0, 0.08);
-    for (let i = 0; i < 5; i++) {
-      q(0.5 + (i % 3) * 0.1, 0, -0.02 + Math.floor(i / 3) * 0.12, 0.07, 0.008, 0.085, 0xf4f4ee);
-      q(0.5 + (i % 3) * 0.1, 0, -0.02 + Math.floor(i / 3) * 0.12, 0.08, 0.012, 0.1, 0xe6eef0, { glass: true });
-    }
-    pistol(q, -0.5, 0, 0.14);
-    // on the shelves: bagged product in a tub, a shoebox of notes, a bat
-    const s2 = frame(B, t.x, t.z, t.fx, t.fz, y + 0.59);
-    s2(L / 4 - 0.3, 0, 0.02, 0.5, 0.16, 0.36, 0x2f6fbf); s2(L / 4 - 0.3, 0.14, 0.02, 0.44, 0.03, 0.3, 0xe6eef0);
-    s2(L / 4 + 0.3, 0, 0.02, 0.32, 0.12, 0.2, 0x7a2f2f); s2(L / 4 + 0.32, 0.12, 0.02, 0.156, 0.02, 0.066, COL.billFace);
-    const s1 = frame(B, t.x, t.z, t.fx, t.fz, y + 0.11);
-    s1(L / 4 - 0.2, 0, 0.02, 0.5, 0.3, 0.4, COL.card); s1(L / 4 + 0.1, 0.3, 0.04, 0.7, 0.06, 0.06, 0x8a6a45);
+    B.kit("trapcounter", t.x, B.fy, t.z, face(t.fx, t.fz), { len: Math.round(t.len * 20) / 20, deep: Math.round(t.deep * 20) / 20 });
+    solidAt(B, t, t.len, t.deep, 1.1);
   }
   // a fire in a drum, out: the squat's stove
   function drawBurnBarrel(B, t) { drum(B, t.x, t.z, 0x4a3a30, true); }

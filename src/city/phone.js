@@ -869,8 +869,8 @@
     } catch (e) {}
     entry.img = null;
   }
+  let nearestX = Infinity, nearestZ = Infinity;                       // where the housing list was last sorted by distance
   function clearThumbCache() {
-    portraits.clear();
     thumbCache.forEach(function (entry) { releaseThumbEntry(entry); });
     thumbCache.clear();
   }
@@ -1740,7 +1740,6 @@
         // Crisp left studio vehicle thumbnail
         const tx = 28, ty = y + 14, tw = 148, th = 92;
         drawThumbBox(tx, ty, tw, th, 11, it.photo, it.photoFallback, it.badge, false);
-        if (it.pending) again();
         if (it.kind === "stored") drawMicroTag(tx + 6, ty + th - 26, it.tag || "STORED", "rgba(0,168,198,0.92)");
         else if (it.owned) drawMicroTag(tx + 6, ty + th - 26, "OWNED", "rgba(43,182,115,0.92)");
         // Right text column

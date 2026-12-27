@@ -220,7 +220,8 @@
   function isRow(b) { return b.type === "row" || ((b.type === "office" || b.type === "apt") && b.style === "row"); }
   function dressFor(P, b, storeys) {
     if (!CBZ.facadeDef) return false;
-    const MF = CBZ.metroFabric;
+    const MF = CBZ.metroFabric, wk = MF && MF.worksDress ? MF.worksDress(b) : null;
+    if (wk && CBZ.facadeDef(wk.style)) return { style: wk.style, use: wk.use, brick: wk.brick, big: wk.big };
     let id = MF && MF.kitGrammar ? MF.kitGrammar(P, b) : null;
     if (!id) {
       if (b.style === "civic") id = "stone";

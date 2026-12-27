@@ -70,7 +70,8 @@
   CBZ.registerFacade("pagoda", {
     label: "Tiered Eaves",
     // WHAT IT IS MADE OF (city/collapse.js MATERIALS) — a pagoda is interlocking timber with no nails.
-    structure: "timber",
+    structure: "timber", leaf: "timber",
+    canopy: false,                      // (the gate porch)
     crownsRoof: true,
     // the lattice: a mullion pair, a transom, a grid of small lights
     window: "lancet",
@@ -93,7 +94,11 @@
         ];
         for (const r of rects) {
           ctx.dbox((r[0] + r[1]) / 2, T / 2, (r[2] + r[3]) / 2, r[1] - r[0], T, r[3] - r[2], STONE);
-          ctx.plat(r[0], r[1], r[2], r[3], T, null);
+          // (no floor in the air where the doorway is cut through it)
+          const df = ent.f, gap = ent.driveIn ? 0 : F.DOOR_W / 2 + 0.3, mine = !ctx.noDoor && gap && (df.horiz ? r[3] - r[2] <= O + 0.01 && (r[2] + r[3]) * df.out > 0 : r[1] - r[0] <= O + 0.01 && (r[0] + r[1]) * df.out > 0);
+          if (!mine) ctx.plat(r[0], r[1], r[2], r[3], T, null);
+          else if (df.horiz) { ctx.plat(r[0], -gap, r[2], r[3], T, null); ctx.plat(gap, r[1], r[2], r[3], T, null); }
+          else { ctx.plat(r[0], r[1], r[2], -gap, T, null); ctx.plat(r[0], r[1], gap, r[3], T, null); }
         }
         F.ring(ctx, T + 0.03, 0.06, O + 0.02, F.shade(STONE, 1.12), O + 0.02);
       }
@@ -195,12 +200,13 @@
 
       // ---- 6. THE GATE PORCH -------------------------------------------------
       if (!ent.driveIn) {
-        const f = ent.f, out = 1.0, hw = 1.6;
+        const f = ent.f, out = 1.0, hw = 2.0;             // (clear of the lantern and the number beside the door)
         const ph = Math.min(FH - 0.35, 2.95);
         for (const sg of [-1, 1]) {
           const nC = f.halfN + out;
           const x = f.horiz ? sg * hw : f.out * nC, z = f.horiz ? f.out * nC : sg * hw;
-          ctx.column(x, 0.4, z, 0.14, ph - 0.4, TIM, 10);
+          ctx.dbox(x, 0.11, z, 0.44, 0.22, 0.44, STONE);
+          ctx.column(x, 0.22, z, 0.14, ph - 0.22, TIM, 10);
         }
         F.box(ctx, f, 0, ph + 0.08, hw * 2 + 0.6, 0.18, out + 0.12, TIM);
         F.box(ctx, f, 0, ph + 0.26, hw * 2 + 0.9, 0.16, out + 0.2, TILE);

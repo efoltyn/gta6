@@ -133,6 +133,11 @@
     Compass:         { value: 38, tag: "goods", art: "compass" },
     Binoculars:      { value: 140, tag: "goods", art: "binoculars" },
     Lantern:         { value: 32, tag: "goods", art: "lantern" },
+    // the outfitter's: what you sleep in, and carry it in
+    Backpack:        { value: 95, tag: "goods", art: "backpack" },
+    Tent:            { value: 180, tag: "goods", art: "tentroll" },
+    "Sleeping Bag":  { value: 75, tag: "goods", art: "bedroll" },
+    "Camp Stove":    { value: 48, tag: "goods", art: "campstove" },
     "Work Gloves":   { value: 14, tag: "goods", art: "gloves" },
     "Seed Packet":   { value: 3,  tag: "goods", art: "seeds" },
     "Chicken Feed":  { value: 18, tag: "goods", art: "feedsack" },
@@ -652,6 +657,10 @@
       specLine: "Mid V8 hybrid · Track suspension", paints: [[0xd8341a, 46], [0xe6e8ea, 20], [0x0d3f3a, 18], [0xf0b400, 16]] },
     { name: "Albion Halcyon", brand: "albion", maker: "VLT", value: 13000000, rarity: 0.99999, color: 0x4a0f1c, s: 1.05, body: "coupe", detailStyle: "halcyon", designStyle: "halcyon", single: true,
       specLine: "Blown straight-eight · One was built", paints: [[0x4a0f1c, 100]] },
+    { name: "Falcone Maratona", brand: "falcone", maker: "VLT", value: 52000000, rarity: 0.99999, color: 0xa3141a, s: 0.95, body: "coupe", detailStyle: "maratona", designStyle: "maratona", single: true,
+      specLine: "1962 · V12 · Won its class at 24 hours", paints: [[0xa3141a, 1]] },
+    { name: "Adler Meridian", brand: "adler", maker: "VLT", value: 7900000, rarity: 0.99998, color: 0x0f3d2c, s: 1, body: "coupe", detailStyle: "meridian", designStyle: "meridian", single: true,
+      specLine: "Coachbuilt targa · Front V12 · Nine built", paints: [[0x0f3d2c, 40], [0x1b2433, 24], [0x5a1a22, 20], [0xc3b69c, 16]] },
   ];
 
   // ---- NO-DECOY FIX: motorcycles + a boat — playercars.js already has full

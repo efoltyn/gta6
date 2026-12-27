@@ -39,7 +39,7 @@ function blade(lot,sh){
   const wall=new T.Box3(new T.Vector3(-sh.w/2,0,-sh.d/2),new T.Vector3(sh.w/2,lot.front?lot.front.st*lot.front.fh:6,sh.d/2));
   const board=box(K.bk.dark[0]);
   assert(!wall.intersectsBox(board));
-  assert.equal(K.bk.steel.length,2);
+  assert.equal(K.bk.steel.length,1);      // (the foot's rod; the arm above is a fitting: world/wallfix.js signArm)
   for(const g of K.bk.steel)assert(box(g).intersectsBox(wall)&&box(g).intersectsBox(board));
   bars++;
 }
