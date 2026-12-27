@@ -7493,7 +7493,7 @@
     // protraction, as charArmTo
     const rest = part.userData._armRestZ != null ? part.userData._armRestZ : 0;
     let push = Math.hypot(_awT.x - part.position.x, _awT.y - part.position.y, _awT.z - rest) - (l1 + l2) * 0.985;
-    push = Math.max(0, Math.min(0.24, push));
+    push = Math.max(0, Math.min(part.userData.pushMax || 0.24, push));
     part.position.z += (rest + push - part.position.z) * blend;
     // direction and (reachable) distance shoulder -> wrist
     _awD.subVectors(_awT, part.position);

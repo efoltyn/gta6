@@ -227,6 +227,14 @@ CBZ.lab.kit("heist", {
   },
   script: function (W, P) {
     const beat = P.beat || "vault", v = W.vault, s = [];
+    // a hand that is at its work and a quarter of a second later still not on the thing: which, by how much, when
+    const far = W.far = {};
+    W.every(function (dt) {
+      for (const J of CBZ.verbs && CBZ.verbs.works || []) if (J.near && !J.leaving && J.there) for (const h of [J.l, J.r]) {
+        h._far = h.w > 0.98 && !h.own && h.miss > 0.03 ? (h._far || 0) + dt : 0;
+        const k = J.key + " " + h.side; if (h._far > 0.25 && !(far[k] && far[k][0] >= h.miss)) far[k] = [h.miss, W.t()];
+      }
+    });
     // (city/peds.js is not in the lab: its people breathe, stand and run by this)
     if (!CBZ._heistPeds) {
       CBZ._heistPeds = true;
@@ -372,7 +380,7 @@ CBZ.lab.kit("heist", {
     const st = W.vault && W.vault.stock ? W.vault.stock.cash.reduce(function (a, b) { return a + b; }, 0) : null;
     return {
       ok: sum === W.sum0 && (st == null || st === W.ledger),
-      summary: "$" + W.sum0 + " at the start; now $" + still + " where it was, $" + inBags + " in " + L.length + " bag(s), $" + hands + " in hands, $" + (CBZ.game.cash || 0) + " in the wallet: " + (sum === W.sum0 ? "every dollar" : "OFF BY " + (sum - W.sum0)) + (st == null ? "" : "; shelves say $" + st),
+      summary: "$" + W.sum0 + " at the start; now $" + still + " where it was, $" + inBags + " in " + L.length + " bag(s), $" + hands + " in hands, $" + (CBZ.game.cash || 0) + " in the wallet: " + (sum === W.sum0 ? "every dollar" : "OFF BY " + (sum - W.sum0)) + Object.keys(W.far || {}).map(function (k) { return "; " + k + " short by " + Math.round(W.far[k][0] * 100) + " cm at " + W.far[k][1].toFixed(1) + " s"; }).join("") + (st == null ? "" : "; shelves say $" + st),
       data: { bags: L.map(function (b) { return { amount: b.amount, state: b.state || null, x: +b.x.toFixed(2), z: +b.z.toFixed(2) }; }), door: W.vault ? { open: W.vault.open, swing: W.vault.swing, x: W.vault.x, z: W.vault.z, inz: W.vault.inz, dw: W.vault.dw, dh: W.vault.dh } : null,
         trays: W.vault ? (W.vault.trays || []).map(function (t) { return [t.id, +t.x.toFixed(2), +t.ay.toFixed(2), +t.z.toFixed(2), t.cart ? "cart" : "shelf", t.cols]; }) : null,
         trunk: W.car && CBZ.carTrunk ? (function (T) { return T && { kind: T.kind, floorY: T.floorY, topY: T.topY, z0: T.z0, z1: T.z1, halfX: T.halfX, holds: CBZ.cashBags.inVehicle(W.car).map(function (b) { return [b.where, b.slot, +b.x.toFixed(2), +b.y.toFixed(2), +b.z.toFixed(2), b.mesh.visible, +b.mesh.scale.x.toFixed(2)]; }) }; })(CBZ.carTrunk.of(W.car)) : null,

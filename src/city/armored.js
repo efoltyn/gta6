@@ -511,10 +511,7 @@
         if (n > 0) MW.spill(b.x + nx * a - nz * l, floor + 0.3, b.z + nz * a + nx * l, n, { src: "armored", srcName: b.name, note: 0, unit: 10000, by: "player" });
       }
       if (MW && MW.notes) MW.notes(b.x + nx * 0.2, y, b.z + nz * 0.2, 80, { spread: 1.5, up: 2.6, vx: nx * 2.6, vz: nz * 2.6, life: 70, floorY: floor, note: 0 });
-      if (CBZ.volfx) {
-        CBZ.volfx.sparks(b.x + nx * 0.1, y, b.z + nz * 0.1, 40, { speed: 8, nrm: { x: nx, y: 0.3, z: nz }, floorY: floor, ember: 0.4, life: 0.9 });
-        CBZ.volfx.fire(b.x + nz * 0.82, at.y + 0.02, b.z - nx * 0.82, { size: 0.08, dur: 5, smoke: 1.5 });      // (at the sill, by the hinge)
-      }
+      if (CBZ.volfx) CBZ.volfx.sparks(b.x + nx * 0.1, y, b.z + nz * 0.1, 40, { speed: 8, nrm: { x: nx, y: 0.3, z: nz }, floorY: floor, ember: 0.4, life: 0.9 });
     } else for (const D of b.doors) { D.a = D.to - 0.6; hang(D); }
     BW.fill(b, inBack(b));
     return b;

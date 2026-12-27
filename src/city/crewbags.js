@@ -37,9 +37,8 @@
   function filledBy(bag, p) {                              // somebody else's open bag, his or yours
     if (bag._by && bag._by !== p) return true;
     const q = bag._filler;
-    if (q && q !== p && !q.dead && q._cbzBag && q._cbzBag.fill === bag) return true;
-    const P = CBZ.player;
-    return !!(bag.open && q !== p && P && !P.dead && hyp(bag.x, bag.z, P.pos.x, P.pos.z) < 2.6);
+    if (!q || q === p || q.dead) return false;
+    return !!(q === CBZ.player ? bag.open && hyp(bag.x, bag.z, q.pos.x, q.pos.z) < 2.6 : q._cbzBag && q._cbzBag.fill === bag);
   }
   const lies = function (b) { return !(b.dead || b.carried || b.air || b._cbzBy || b.car || b.goods); };
 
@@ -153,7 +152,7 @@
     if (!w) return true;
     stand(p);
     job.goal = null; job.at = G.ref;
-    if (G.kind === "bag") { if (!CB.take(p, G.ref)) skip(job, G.ref); else { if (job.fill === G.ref) job.fill = null; job.fails = 0; } return true; }
+    if (G.kind === "bag") { if (!CB.take(p, G.ref)) skip(job, G.ref); else if (job.fill === G.ref) job.fill = null; return true; }
     const MW = CBZ.moneyWork, mine = job.fill && lies(job.fill) && hyp(job.fill.x, job.fill.z, p.pos.x, p.pos.z) < 3.6 ? job.fill : null;
     const then = function (b, cut) {
       if (b && !b.dead) { job.fill = b; b._filler = p; }
@@ -271,6 +270,7 @@
       if (p.dead) { TALLY.fell++; C.fall(bag, 0, 0, 0); return; }
       if (!CBZ.carry.who(bag.mesh) && !C.mount(bag, p.char)) bag.mesh.visible = false;                // (nobody is drawing him)
       p._cbzHeldBag = bag; if (on.indexOf(p) < 0) on.push(p);
+      if (p._cbzBag) p._cbzBag.fails = 0;
       TALLY.carried++;
     };
     const lift = function () {
@@ -279,7 +279,7 @@
       if (p.char && CBZ.verbs && CBZ.verbs.pickup) CBZ.verbs.pickup(p, bag.mesh, { carry: C.hold(bag, p.char), onDone: up });
       else up();
     };
-    if (bag.open && MW && MW.shut) MW.shut(p, bag, function (b, cut) { if (cut || b.dead) leave(); else lift(); });
+    if (bag.open && MW && MW.shut) MW.shut(p, bag, function (b, cut) { if (cut || b.dead) { leave(); if (cut && cut !== "stopped" && p._cbzBag) skip(p._cbzBag, bag); } else lift(); });
     else lift();
     return true;
   };

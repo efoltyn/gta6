@@ -305,26 +305,40 @@
     this.D.set(0, 0, 0);
     this.focus = new V3((S.x + this.bx) / 2, S.y - 0.1, (S.z + this.bz) / 2);
   }
-  /* On one knee at something with a top on it: how far off he kneels and how far
-     he bends so that his hand gets to the money and his head stays outside. */
+  /* On both knees at something with a top on it (its front `edge` before the
+     thing, its top at `roof`, the thing at h): how far from the front his knees
+     are, and how far he bends, so that his hand gets to it, he sees what he
+     takes and his head is not in the lid. Hip, shoulder, nape and head as the
+     body has them; the shoulder of the hand that goes in is turned forward. */
+  const TURN = 0.42;
   function tuck(h, edge, roof) {
-    const HIP = 0.44, LT = 0.62, R = 0.58;
-    for (let th = 0.15; th < 1.15; th += 0.05) {
-      const s = Math.sin(th), c = Math.cos(th), dy = HIP + LT * c - h - 0.03, r2 = R * R - dy * dy;
+    const HIP = 0.449, R = 0.60, t = 0.198 * Math.sin(TURN);
+    let best = null, cost = 1e9;
+    for (let th = 0.2; th < 1.42; th += 0.05) {
+      const s = Math.sin(th), c = Math.cos(th), dy = HIP + 0.495 * c - t * s - h - 0.03, r2 = R * R - dy * dy;
       if (r2 <= 0) continue;
-      const far = LT * s - edge + Math.sqrt(r2), hy = HIP + (LT + 0.27) * c, near = Math.max(0.34, hy - 0.14 < roof ? (LT + 0.27) * s + 0.15 : 0);
-      if (near <= far) return { x: Math.min(far, near + 0.05), lean: th };
+      const far = 0.495 * s + t * c - edge + Math.sqrt(r2), hx = 0.645 * s + 0.17 * Math.sin(th + 0.2), hy = HIP + 0.645 * c + 0.17 * Math.cos(th + 0.2);
+      const x = hy + 0.13 < roof - 0.05 ? far - 0.02 : Math.max(0.3, hx + 0.15);
+      if (x > far || x < 0.3 || hx < x && hy + (h - hy) * (x - hx) / (x + edge - hx) > roof - 0.03) continue;
+      const w = th + 3 * Math.max(0, hx + 0.13 - x); if (w < cost) { cost = w; best = { x: x, lean: th }; }
     }
-    return { x: 0.66, lean: 1.1 };
+    return best || { x: 0.76, lean: 1.38 };
   }
-  /* Down at something h over his floor, edge from its front: how far off he is,
-     and how his body is. In a box with a top on it he is on both knees with his
-     head outside. */
-  function down(h, edge, roof) {
-    const low = h < 0.72, T = low && roof != null ? tuck(h, edge, roof) : null;
-    return { low: low, off: T ? T.x : edge + (low ? 0.47 : 0.40), kneel: low ? 1 : 0, both: T ? 1 : 0, lean: low ? 0.16 : 0.08, leanMax: T ? T.lean + 0.12 : low ? 1.2 : 0.95, arms: T ? 0.97 : 0.86 };
+  /* Down at K, floor under him: how far off he is, and how his body is. */
+  function down(K, floor) {
+    const h = K.y - floor, low = h < 0.72 && !K.stand, edge = K.edge || 0, T = low && K.roof != null ? tuck(h, edge, K.roof - floor) : null;
+    return { low: low, tuck: T, brace: T && K.brace || null, off: edge + (T ? T.x : low ? 0.47 : 0.40), lean: T ? T.lean - 0.04 : low ? 0.16 : 0.08, leanMax: T ? T.lean + 0.08 : low ? 1.2 : 0.95 };
   }
-  function bow(b, D, look) { b.kneel = D.kneel; b.both = D.both; b.lean = D.lean; b.leanMax = D.leanMax; b.arms = D.arms; b.look = look; }
+  // (up: out of it again, his hand at his jacket; two: both hands in it)
+  function bow(b, D, look, up, two) {
+    const T = D.tuck; b.kneel = D.low ? 1 : 0; b.both = T ? 1 : 0; b.look = look;
+    b.lean = T && up ? 0.36 : D.lean; b.leanMax = D.leanMax; b.arms = T ? 0.97 : 0.86; b.twist = T && !up && !two ? TURN : null;
+  }
+  // his hand is not on it yet, the body is still on its way: it waits, not for long, and not for a man nobody sees
+  function short(J, W, dt, h, i) {
+    if (!J.near || !(h.miss > 0.045 || i && i.miss > 0.045) || W.late > 0.6) { W.late = 0; return false; }
+    W.late = (W.late || 0) + dt; return true;
+  }
   // where this armful goes in: up and down the length of the mouth, so the heap comes up even
   Mover.prototype.aim = function () {
     const b = this.bag, s = Math.sin(b.rot || 0), c = Math.cos(b.rot || 0), z = this.front ? (hash(this.trips, 8) - 0.5) * 0.22 : 0.10 + 0.06 * hash(this.trips, 8), d = this.front ? 1 : Math.sign(s * this.fx + c * this.fz) || 1;
@@ -405,7 +419,8 @@
     if (this.tuck) {                                       // (he sees to the bag a little way off, then moves in)
       const in_ = this.ph === "come" && !(this.bag && this.bag.open) || this.ph === "throw" || this.ph === "unzip" ? 0.26 : 0;
       J.at.x = this.sx - this.fx * in_; J.at.z = this.sz - this.fz * in_; J.at.speed = this.ph === "come" ? 1.7 : 0.9;
-      b.both = 1; b.lean = in_ ? 0.3 : 0.2; b.arms = 0.97; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.12;
+      const at = this.ph === "reach" || this.ph === "close";      // (in it, or up again and at the bag)
+      b.both = 1; b.arms = 0.97; b.twist = at ? -this.m * TURN : null; b.lean = in_ ? 0.3 : at ? this.tuck.lean - 0.04 : 0.2; b.leanMax = in_ ? 1.1 : this.tuck.lean + 0.08;
     }
 
     if (this.ph === "come") {                              // to his place; the rolled-up bag comes out from behind his belt
@@ -445,6 +460,7 @@
       return false;
     }
     if (this.ph === "unzip") {                             // one hand on the end of it, the other runs the slider back
+      if (u > 0.16 && !this.zs && short(J, this, dt, J.R, J.L)) this.u = 0.16;
       const bag = this.bag, bs = Math.sin(this.byaw), bc = Math.cos(this.byaw), y = this.mouth() + 0.012, z = lerp(-0.25, 0.26, smooth((u - 0.12) / 0.76));
       look.set(bag.x + bs * z, y, bag.z + bc * z);
       J.L.to(bag.x - bs * 0.29, y, bag.z - bc * 0.29, this.lx * 0.4, 1, this.lz * 0.4, bs * 0.7 - this.lx * 0.5, -0.5, bc * 0.7 - this.lz * 0.5, "card");
@@ -463,7 +479,7 @@
       if (this.trips % 3 === 2 && u < 0.62) look.set(P.x - this.lx * 2.4 - this.fx * 0.6, this.floor + 1.5, P.z - this.lz * 2.4 - this.fz * 0.6);
       else look.copy(this.C0);
       if (this.one) this.oneHand(J, lerp(0.09, 0.036, e), C.y + 0.02, "scoop", true);
-      if (u >= 1) this.close(J);
+      if (u >= 1 && !short(J, this, dt, J.L, this.one ? null : J.R)) this.close(J);
       return false;
     }
     if (this.ph === "close") {
@@ -571,7 +587,7 @@
       const heap = MW.spill(h.x, h.y, h.z, d, { mats: this.mat.slice(0, k), unit: this.unit, note: this.note, src: this.S.src || null, srcName: this.S.name, by: J.isP ? "player" : "ped" });
       if (heap && this.S.mark) this.S.mark(heap, d);
     }
-    if (this.bag) this.bag._by = null;
+    if (this.bag) { this.bag._by = null; this.bag._filler = J.actor; }
     if (this.o.done) this.o.done(this.bag, cut, this);
   };
 
@@ -662,7 +678,7 @@
   MW.pocket = function (actor, S, o) {
     const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S.n()) return null;
     o = o || {};
-    const pos = CBZ.player.pos, floor = pos.y || 0, many = !S.pile && S.n() > 24, two = !!S.pile || many, most = S.pile ? 9 : many ? 16 : 4, D = down(S.stand ? 1 : S.y - floor, S.edge, S.pile ? null : S.roof), low = D.low;
+    const pos = CBZ.player.pos, floor = pos.y || 0, many = !S.pile && S.n() > 24, two = !!S.pile || many, most = S.pile ? 9 : many ? 16 : 4, D = down(S, floor), low = D.low;
     let got = 0, ph = 0, u = 0;
     const mats = [], src = []; for (let i = 0; i < 16; i++) { mats.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const M = { k: 0, mat: mats, note: S.note(), seen: true, dollars: 0, J: null, S: S };
@@ -677,7 +693,7 @@
     const J = V.work(actor, {
       key: "gather", focus: look, at: { x: A.x - S.fx * off - rx * sh, z: A.z - S.fz * off - rz * sh, yaw: yaw }, calm: true, broken: o.broken, lens: S.pile || low ? null : { pitch: 0.34, boom: 2.3, up: 1.12 },
       tick: function (J, dt) {
-        const P = J.B.pos; bow(J.body, D, look); M.seen = J.near;
+        const P = J.B.pos; bow(J.body, D, look, ph === 1, two); M.seen = J.near;
         if (S.ok && !S.ok()) return true;
         if (ph === 0) {
           if (u <= 0) { k = spot(); from.copy(C); M.note = S.note(); }
@@ -686,8 +702,8 @@
           u += dt / (two ? 0.30 : 0.26);
           const e = smooth(u), lift = 0.05 * Math.sin(Math.PI * e);
           if (two) { C.set(A.x, A.y + 0.03, A.z); both(J, C, lx, lz, S.fx, S.fz, 0.13 - 0.05 * e, "scoop"); }
-          else { C.copy(from).lerp(A, e); C.y += lift; single(J, C, S, "scoop", 0.045 * (1 - e) + 0.036); rest(J, low); }
-          if (u >= 1) {
+          else { C.copy(from).lerp(A, e); C.y += lift; single(J, C, S, "scoop", 0.045 * (1 - e) + 0.036); rest(J, D, S); }
+          if (u >= 1 && !short(J, M, dt, J.r, two ? J.l : null)) {
             got = S.take(k, J.actor) | 0; M.dollars = got; M.k = got > 0 ? k : 0; ph = 1; u = 0; sfx("paper", C.x, C.z);
             if (!M.k) return true;
             C.copy(A); from.copy(A);
@@ -697,7 +713,7 @@
         u += dt / 0.40;
         const e = smooth(u / 0.82), ax = P.x + S.fx * 0.14 + lx * 0.05, az = P.z + S.fz * 0.14 + lz * 0.05, ay = floor + (low ? 0.66 : 1.10);
         C.set(lerp(from.x, ax, e), lerp(from.y, ay, e) + 0.07 * Math.sin(Math.PI * e), lerp(from.z, az, e));
-        if (two) both(J, C, lx, lz, S.fx, S.fz, 0.075, "clasp"); else { single(J, C, S, "clasp", 0.036); rest(J, low); }
+        if (two) both(J, C, lx, lz, S.fx, S.fz, 0.075, "clasp"); else { single(J, C, S, "clasp", 0.036); rest(J, D, S); }
         J.body.look = u < 0.7 ? C : null;
         const cols = M.k > 4 ? 2 : 1, q = smooth(u / 0.4);
         for (let i = 0; i < M.k; i++) {
@@ -721,7 +737,8 @@
   };
   // his right hand round a stack in front of him; the other on his knee, or at his side
   function single(J, C, S, pose, w) { const rx = -S.fz, rz = S.fx; J.r.rate = 45; J.r.to(C.x + rx * w - S.fx * 0.05, C.y + 0.018, C.z + rz * w - S.fz * 0.05, rx, 0.35, rz, S.fx - rx * 0.25, -0.5, S.fz - rz * 0.25, pose); }
-  function rest(J, low) { if (low) J.l.knee(); else J.l.off(); }
+  // the hand that has nothing to do: on top of the box, on his knee, or at his side
+  function rest(J, D, S) { const b = D.brace; if (b) J.l.to(b.x, b.y, b.z, 0, 1, 0, S.fx + S.fz * 0.2, 0, S.fz - S.fx * 0.2, "plant"); else if (D.low) J.l.knee(); else J.l.off(); }
   // inside his jacket, on the left
   function breast(P, S, floor, low, out) { return out.set(P.x + S.fx * 0.14 + S.fz * 0.05, floor + (low ? 0.66 : 1.10), P.z + S.fz * 0.14 - S.fx * 0.05); }
   function stack(mats, k, C, S, yaw, note) {
@@ -736,15 +753,15 @@
   MW.lay = function (S, dollars, o) {
     const V = CBZ.verbs; if (!V || !V.work || !CBZ.moneyBundles || !S || !(dollars > 0)) return null;
     o = o || {};
-    const floor = CBZ.player.pos.y || 0, D = down(S.y - floor, S.edge, S.roof), low = D.low, unit = S.unit(), yaw = Math.atan2(S.fx, S.fz), look = new V3(S.x, S.y, S.z), two = dollars / unit > 24, most = two ? 16 : 4;
+    const floor = CBZ.player.pos.y || 0, D = down(S, floor), low = D.low, unit = S.unit(), yaw = Math.atan2(S.fx, S.fz), look = new V3(S.x, S.y, S.z), two = dollars / unit > 24, most = two ? 16 : 4;
     const M = { k: 0, mat: [], note: S.note(), seen: true, dollars: 0, J: null, S: S }, dst = [], src = []; for (let i = 0; i < most; i++) { M.mat.push(new THREE.Matrix4()); dst.push(new THREE.Matrix4()); src.push(new THREE.Matrix4()); }
     const C = new V3(), A = new V3(S.x, S.y, S.z), B0 = new V3();
     let left = dollars, ph = 0, u = 0;
-    const hold = function (J, pose) { if (two) both(J, C, S.fz, -S.fx, S.fx, S.fz, 0.075, pose); else { single(J, C, S, pose, 0.036); rest(J, low); } };
+    const hold = function (J, pose) { if (two) both(J, C, S.fz, -S.fx, S.fx, S.fz, 0.075, pose); else { single(J, C, S, pose, 0.036); rest(J, D, S); } };
     const off = D.off, sh = two ? 0 : 0.12, J = V.work(CBZ.player, {
       key: "stash", focus: look, at: { x: S.x - S.fx * off + S.fz * sh, z: S.z - S.fz * off - S.fx * sh, yaw: yaw }, calm: true, broken: o.broken,
       tick: function (J, dt) {
-        const P = J.B.pos; bow(J.body, D, look); M.seen = J.near;
+        const P = J.B.pos; bow(J.body, D, look, ph === 0, two); M.seen = J.near;
         if (S.ok && !S.ok()) return true;
         if (ph === 0) {                                      // in for it
           breast(P, S, floor, low, C); hold(J, u > 0.6 ? "clasp" : "scoop");
@@ -766,7 +783,7 @@
           src[i].decompose(_p, _q2, _u); dst[i].decompose(_t, _q, _u);
           M.mat[i].compose(_p.lerp(_t, smooth((u - 0.6) / 0.4)), _q2.slerp(_q, smooth((u - 0.6) / 0.4)), _s.set(1, 1, 1));
         }
-        if (u < 1) return false;
+        if (u < 1 || short(J, M, dt, J.r, two ? J.l : null)) return false;
         S.give(M.dollars); M.dollars = 0; M.k = 0; sfx("paper", A.x, A.z, 0.6);
         ph = 0; u = 0;
         return left <= 0;
@@ -781,24 +798,24 @@
     return J;
   };
   /* ONE THING by hand, between his jacket and its place K: { x, y, z, q, fx, fz,
-     edge, roof } in the world. out: it is his when the hand closes (o.took), else it
+     edge, roof, brace } in the world. out: it is his when the hand closes (o.took), else it
      lies there when the hand opens (o.laid). */
   MW.thing = function (mesh, K, out, o) {
     const V = CBZ.verbs; if (!V || !V.work || !mesh) return null;
     o = o || {};
-    const floor = CBZ.player.pos.y || 0, D = down(K.y - floor, K.edge || 0, K.roof), low = D.low, yaw = Math.atan2(K.fx, K.fz), off = D.off, look = new V3(K.x, K.y, K.z);
+    const floor = CBZ.player.pos.y || 0, D = down(K, floor), low = D.low, yaw = Math.atan2(K.fx, K.fz), off = D.off, look = new V3(K.x, K.y, K.z);
     const C = new V3(), A = new V3(K.x, K.y + 0.02, K.z), B0 = new V3(), Q0 = new THREE.Quaternion().copy(K.q || mesh.quaternion), Q1 = new THREE.Quaternion().setFromAxisAngle(new V3(0, 1, 0), yaw).multiply(new THREE.Quaternion().setFromAxisAngle(new V3(0, 0, 1), 0.5));
-    let ph = 0, u = 0, his = !out;
+    let ph = 0, u = 0, his = !out; const W = {};
     if (!out) mesh.visible = false;
     return V.work(CBZ.player, {
       key: "stash", focus: look, at: { x: K.x - K.fx * off + K.fz * 0.12, z: K.z - K.fz * off - K.fx * 0.12, yaw: yaw }, calm: true, broken: o.broken,
       tick: function (J, dt) {
-        const P = J.B.pos; bow(J.body, D, look);
-        rest(J, low);
+        const P = J.B.pos; bow(J.body, D, look, out ? ph === 1 : ph === 0);
+        rest(J, D, K);
         if (ph === 0) {
           if (out) C.copy(A); else breast(P, K, floor, low, C);
           single(J, C, K, "scoop", 0.030);
-          if (!J.there || J.t < 0.2 || J.r.q.distanceTo(J.r.p) > 0.05 && J.t < 1.3) return false;
+          if (!J.there || J.t < 0.2 || J.r.q.distanceTo(J.r.p) > 0.05 && J.t < 1.3 || out && u <= 0 && short(J, W, dt, J.r)) return false;
           if ((u += dt / 0.12) < 1) return false;
           ph = 1; u = 0; B0.copy(C); mesh.visible = true;
           if (out) { his = true; if (o.took) o.took(); }
@@ -830,11 +847,14 @@
   /* ============================================================
      PRESS IT DOWN AND ZIP IT, AND GET IT ONTO A SHOULDER
      ============================================================ */
-  // where he stands to work on it: beside its long side, on the side he is already
+  // where he stands to work on it: beside its long side, on the side he is already unless there is no room there
   function beside(bag, pos, off) {
     const s = Math.sin(bag.rot || 0), c = Math.cos(bag.rot || 0), dx = pos.x - bag.x, dz = pos.z - bag.z;
-    const side = dx * c - dz * s >= 0 ? 1 : -1, along = clamp(dx * s + dz * c, -0.10, 0.10);
-    return { x: bag.x + c * side * off + s * along, z: bag.z - s * side * off + c * along, yaw: Math.atan2(-c * side, s * side), side: side, s: s, c: c };
+    const his = dx * c - dz * s >= 0 ? 1 : -1, along = clamp(dx * s + dz * c, -0.10, 0.10), y = pos.y || 0;
+    const at = function (side) { return { x: bag.x + c * side * off + s * along, z: bag.z - s * side * off + c * along, yaw: Math.atan2(-c * side, s * side), side: side, s: s, c: c }; };
+    const room = function (A) { if (!CBZ.collideSlide) return true; _p.set(A.x, y, A.z); CBZ.collideSlide(_p, 0.24, y + 0.45, y + 1.5); return Math.hypot(_p.x - A.x, _p.z - A.z) < 0.12; };
+    const A = at(his); if (room(A)) return A;
+    const B = at(-his); return room(B) ? B : A;
   }
   MW.shut = function (actor, bag, done) {
     const V = CBZ.verbs, B = bags(), pl = !actor || actor.isPlayer || actor === CBZ.player, pos = pl ? CBZ.player.pos : actor.pos;

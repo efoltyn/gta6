@@ -672,7 +672,7 @@
           at.speed = 2; stand0(x0, clear);
           if (sf.swing < 0.75) {
             const a = H.a0 + H.turn; D.at(H.x + Math.cos(a) * H.L, H.y + Math.sin(a) * H.L, H.z + (H.L ? 0.03 : 0), pt); grip(J.r, pt, n, R, a, H.L);
-            look.copy(pt); J.l.off();
+            look.copy(pt); if (low) J.l.knee(); else J.l.off();
           } else { J.r.off(); J.l.off(); look.set(sf.x, sf.y + sf.h * 0.55, sf.z); focus.copy(look); }
           b.lean = 0.04;
           return sf.swing > 1.15 || u > 2;
@@ -1021,18 +1021,20 @@
   BW.lies = function (sf, p, q) {
     sf.group.updateWorldMatrix(true, false);
     const G = sf.group.matrixWorld, e = G.elements, L = Math.hypot(e[8], e[10]) || 1, edge = sf.dims.d / 2 - p.z, w = new V3().copy(p).applyMatrix4(G);
-    return { x: w.x, y: w.y, z: w.z, q: new THREE.Quaternion().setFromRotationMatrix(G).multiply(q), fx: -e[8] / L, fz: -e[10] / L, edge: edge, roof: e[13] + sf.dims.h };
+    return { x: w.x, y: w.y, z: w.z, q: new THREE.Quaternion().setFromRotationMatrix(G).multiply(q), fx: -e[8] / L, fz: -e[10] / L, edge: edge, roof: e[13] + sf.dims.h, brace: braceOf(sf) };
   };
+  // where a hand goes that holds on to it: the front of its top, on his left
+  function braceOf(sf) { return sf.grade === "wall" ? null : new V3(-sf.dims.w * 0.27, sf.dims.h + 0.004, sf.dims.d / 2 - 0.09).applyMatrix4(sf.group.matrixWorld); }
   /* take(want) -> dollars that really left the books (city/bank.js) */
   BW.store = function (sf, take, mark, adding) {
     const st = sf.stock; if (!st) return null;
     sf.group.updateWorldMatrix(true, false);
     const e = sf.group.matrixWorld.elements, fx = -e[8], fz = -e[10], L = Math.hypot(fx, fz) || 1, G = sf.group.matrixWorld;
     const top = st.slots.length ? st.slots[clamp(BW.left(sf) - (adding ? 0 : 1), 0, st.slots.length - 1)] : [0, 0.1, 0, 0, 0];
-    const _p2 = new V3(0, sf.dims.h, 0).applyMatrix4(G), braceAt = sf.grade === "wall" ? null : new V3(-sf.dims.w * 0.27, sf.dims.h + 0.004, sf.dims.d / 2 - 0.09).applyMatrix4(G);
+    const _p2 = new V3(0, sf.dims.h, 0).applyMatrix4(G);
     _p.set(0, top[1], st.slots.length ? top[2] : 0).applyMatrix4(G);
     return {
-      x: _p.x, y: _p.y - 0.02, z: _p.z, fx: fx / L, fz: fz / L, edge: sf.dims.d / 2 + 0.02 - (st.slots.length ? top[2] : 0), low: 0, side: -1, one: sf.dims.w < 0.8, safe: sf, roof: _p2.y, brace: braceAt,
+      x: _p.x, y: _p.y - 0.02, z: _p.z, fx: fx / L, fz: fz / L, edge: sf.dims.d / 2 + 0.02 - (st.slots.length ? top[2] : 0), low: 0, side: -1, one: sf.dims.w < 0.8, safe: sf, roof: _p2.y, brace: braceOf(sf),
       name: sf.name, src: sf.id,
       n: function () { return BW.left(sf); }, unit: function () { return st.unit; }, note: function () { return NOTE[st.unit]; },
       slot: function (j, out) { return slotLocal(st, j, out).premultiply(G); },

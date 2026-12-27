@@ -103,23 +103,27 @@
     this.rec.w = smooth(this.w); this.rec.pose = this.pose;
   };
 
+  // from his hip up to his shoulder's joint, as this body is built
+  function trunk(B) { const a = B.ch && B.ch.parts && B.ch.parts.ra; return a && B.scale ? Math.max(0.2, a.position.y * B.scale - (B.hipY || 0.889)) : 0.5; }
+
   /* ---- the reach: how far he bends so that both hands get there ---- */
   function leanFor(J, B, drop, sink) {
     const b = J.body, lo = b.lean || 0, hi = b.leanMax != null ? b.leanMax : 1.15;
     const ch = B.ch, CA = CBZ.charArmTo;
     if (!ch || !CA || !CA.palmSpan) return lo;
-    const Lt = (B.shoulderY || 1.29) - (B.hipY || 0.665), hipY = (B.hipY || 0.665) - drop + sink;
-    const yaw = ch.group.rotation.y + J.c.twist, sy = Math.sin(yaw), cy = Math.cos(yaw), px = B.pos.x, py = B.pos.y || 0, pz = B.pos.z;
+    const Lt = trunk(B), hipY = (B.hipY || 0.889) - drop + sink, k = B.scale || 0.7;
+    const yaw = ch.group.rotation.y, sy = Math.sin(yaw), cy = Math.cos(yaw), st = Math.sin(J.c.twist), ct = Math.cos(J.c.twist), px = B.pos.x, py = B.pos.y || 0, pz = B.pos.z;
     const R = CA.palmSpan(ch, "r") * (b.arms || 0.86);
     let best = lo, worst = 1e9;
     for (let th = lo; th <= hi + 1e-6; th += 0.08) {
-      const fx = Lt * Math.sin(th), hy = hipY + Lt * Math.cos(th);
+      const s = Math.sin(th), c = Math.cos(th);
       let m = -1e9;
       for (let i = 0; i < 2; i++) {
         const h = i ? J.r : J.l;
         if (!h.on || h.own) continue;
-        const dx = h.p.x - px, dz = h.p.z - pz, f = dx * sy + dz * cy, l = Math.abs(dx * cy - dz * sy) - 0.19;
-        m = Math.max(m, Math.hypot(f - fx, h.p.y - py - hy, l) - R);
+        // this shoulder: turned about his spine, then bent over with it
+        const dx = h.p.x - px, dz = h.p.z - pz, sx = ch.parts[i ? "ra" : "la"].position.x * k, z = -sx * st;
+        m = Math.max(m, Math.hypot(dx * cy - dz * sy - sx * ct, h.p.y - py - hipY - (Lt * c - z * s), dx * sy + dz * cy - (Lt * s + z * c)) - R);
       }
       if (m < worst - 1e-4) { worst = m; best = th; }
       if (m <= 0) return th;
@@ -212,8 +216,8 @@
     let nx = 0.1, ny = 0;
     if (b.look && !J.leaving) {
       const dx = b.look.x - B.pos.x, dz = b.look.z - B.pos.z, yaw = ch.group.rotation.y + c.tw.x;
-      const Lt = (B.shoulderY || 1.29) - (B.hipY || 0.665), out = (Lt + 0.2) * Math.sin(c.lean.x);
-      const hy = (B.pos.y || 0) + (B.hipY || 0.665) + c.sink + (Lt + 0.2) * Math.cos(c.lean.x);
+      const Lt = trunk(B) + 0.32, out = Lt * Math.sin(c.lean.x);
+      const hy = (B.pos.y || 0) + (B.hipY || 0.889) + c.sink + Lt * Math.cos(c.lean.x);
       nx = clamp(Math.atan2(hy - b.look.y, Math.max(0.16, Math.hypot(dx, dz) - out)) - c.lean.x, -0.75, 0.6);
       ny = clamp(turn(yaw, Math.atan2(dx, dz)), -0.95, 0.95) * 0.85;
     }
@@ -304,6 +308,7 @@
     }
     if (!pl) { J.hadCtl = !!actor.controlled; actor.controlled = true; actor.path = null; actor.moveOrder = null; actor.speed = 0; }
     J.stop = function (w) { finish(J, w || "stopped"); };
+    push(ch, 0.08);
     jobs.push(J);
     return J;
   };
@@ -351,12 +356,14 @@
       if (J.leaving && (!J.near || (J.w <= 0 && J.c.kneel <= 0 && J.l.w <= 0 && J.r.w <= 0))) { letGo(J); jobs.splice(i, 1); }
     }
   }
+  // how far an arm may pull its shoulder out of the coat: the back does the rest
+  function push(ch, m) { if (ch && ch.parts) for (const k of ["la", "ra"]) if (ch.parts[k]) ch.parts[k].userData.pushMax = m; }
   function letGo(J) {
     const ch = J.B.ch;
     if (!ch) return;
     // whoever has the body next (another job on the same man) keeps what it set
     for (let i = 0; i < jobs.length; i++) if (jobs[i] !== J && jobs[i].B.ch === ch) return;
-    ch.kneelB = ch.kneelBoth = 0;
+    ch.kneelB = ch.kneelBoth = 0; push(ch, 0);
     if (J.sunk && ch.model) ch.model.position.y = 0;
     if (CBZ.charArmTo && CBZ.charArmTo.contactRelease) for (const h of [J.l, J.r]) if (h.posed) CBZ.charArmTo.contactRelease(ch, h.side, "relaxed");
   }
