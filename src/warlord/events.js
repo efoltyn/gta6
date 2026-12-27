@@ -2890,9 +2890,12 @@
      itself into). This is only the moment it is noticed. */
   function checkVictory() {
     if (FLAG_NOEND) return;
-    if (ev().over) return;
-    if (land().won) victory();
+    if (ev().over || S.flags.end) return;
+    if (!land().won) return;
+    // ending.js: they come to you and lay it down. This is only what happens when they cannot
+    if (!(W.ending && W.ending.begin())) victory();
   }
+  E.plainEnd = victory;
 
   /* ============================================================ THE END
      LOSING HAS TO FEEL RECOVERABLE UNTIL IT ISN'T, so there are exactly three
@@ -2911,10 +2914,10 @@
           running. Two warnings, then the salt.
 
      WINNING IS LAND — 80% of the island's provinces, and see checkVictory. */
-  function endRun(kind, why) {
+  function endRun(kind, why, title) {
     const v = ev();
     if (v.over) return;
-    v.over = { kind: kind, why: why, day: S.day };
+    v.over = { kind: kind, why: why, day: S.day, title: title || null };
     W.emit("events:over", { kind: kind, why: why });
     W.setPhase("over");
     summary();
@@ -2946,7 +2949,7 @@
   function title() {
     const st = S.stats || {};
     const v = ev();
-    if (v.over && v.over.kind === "won") return "THE DESERT WARLORD";
+    if (v.over && v.over.kind === "won") return v.over.title || "THE DESERT WARLORD";
     if ((st.executed || 0) >= 14) return "THE BUTCHER OF THE PAN";
     if ((st.conscripted || 0) > (st.recruited || 0) * 2.5 && v.peak > 40) return "THE PRESS-GANG";
     if ((st.recruited || 0) > (st.conscripted || 0) * 2 && v.peak > 40) return "THE PAYMASTER";

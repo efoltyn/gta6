@@ -245,6 +245,14 @@
       nod(ch, dt, 0.18);
     },
   };
+  // straight up over his head, and the kick comes down through the elbow
+  ROWS.wlVolley = function (ch, dt) {
+    const t = clock(ch, dt, 1.5); beat(ch, t, 0.3);
+    const kick = t > 0.3 && t < 0.52 ? 1 - (t - 0.3) / 0.22 : 0;
+    arm(ch, dt, kick > 0.8 ? 40 : 10, "ra", -2.86 + 0.24 * kick, 0.06, -0.12, -0.16 - 0.42 * kick);
+    arm(ch, dt, 9, "la", -0.3, 0, 0.22, -0.4);
+    lean(ch, dt, -0.06 - 0.05 * kick); nod(ch, dt, -0.26);
+  };
   ["wlCarry", "wlJar", "wlLead", "wlBound", "wlShield", "wlBowl", "wlPoint"].forEach(function (k) { ROWS[k].carry = true; });
   if (CBZ.charPoses) for (const k in ROWS) CBZ.charPoses[k] = ROWS[k];
 
@@ -312,7 +320,7 @@
     bowl: { pose: "wlBowl", has: ["bowl"], walk: 1 }, stir: { pose: "wlStir", has: ["ladle"] },
     stretch: { pose: "wlStretch" }, slap: { pose: "wlSlap" }, stung: { pose: "wlStung" },
     drinkUp: { pose: "wlDrink", has: ["skin"] }, dance: { pose: "dance" },
-    guard: { gun: 1, walk: 1 },
+    guard: { gun: 1, walk: 1 }, volley: { gun: 1, pose: "wlVolley" },
     hammer: { kneel: 1, pose: "wlHammer", has: ["mallet", "peg"] }, tend: { kneel: 1, pose: "tend" },
     kneel: { kneel: 1, pose: "wlBound" }, blow: { kneel: 1, pose: "wlWarm" },
     sit: { sit: 1, pose: "wlRest" }, sitWarm: { sit: 1, pose: "wlWarm" }, sitTalk: { sit: 1, pose: "talk" },
@@ -360,7 +368,8 @@
     const wid = m.s && m.s.wid, own = wid && wid !== "fists" ? wid : "ak47";
     a.weapon = own;
     const prop = CBZ.syncActorWeapon(a);
-    if (prop) { try { CBZ.gunHold.lowReady(ch, prop); } catch (e) {} }
+    // a row of his own for the arms means it is not being carried, it is being used
+    if (prop && !(ACTS[slot.act] || NONE).pose) { try { CBZ.gunHold.lowReady(ch, prop); } catch (e) {} }
   }
 
   /* before animChar: what state is this body in */
