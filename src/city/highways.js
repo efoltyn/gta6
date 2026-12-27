@@ -37,9 +37,9 @@
    PHYSICS OF THE FURNITURE: every barrier, guardrail and sound wall that is
    drawn is solid (CBZ.orientedCollider, height-banded), and nothing that is
    not drawn is. Colliders are only placed on straight axis-aligned runs,
-   where AI lane-followers stay inside the lines; on filleted bends the AI
-   drives the axis-aligned legs across the fillet, so furniture there is
-   visual only (a traffic limitation, reported, not hidden). Every junction
+   where AI lane-followers stay inside the lines; on filleted bends the
+   furniture is visual only (cars follow the drawn bend: city/roadrules.js
+   CBZ.roadLines). Every junction
    another road record makes with a highway gaps the barrier and the edge
    furniture, so traffic can still turn.
 
