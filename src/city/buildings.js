@@ -6826,17 +6826,17 @@
         disc: function (lx, ly, lz, r, horiz, sg, faceCol, handCol, accentCol) {
           const rotY = horiz ? (sg > 0 ? 0 : Math.PI) : (sg > 0 ? Math.PI / 2 : -Math.PI / 2);
           const nx = horiz ? 0 : sg, nz = horiz ? sg : 0;
-          const brass = accentCol != null ? accentCol : 0xc5a358;
+          const brass = accentCol != null ? accentCol : 0xc5a358, LO = CBZ.deviceClass === "phone";
           // 1. Solid ivory backing cylinder sunk into wall (stays crisp past far-LOD)
           const backGeo = new THREE.CylinderGeometry(r * 1.01, r * 1.01, 0.16, 28);
           backGeo.rotateX(Math.PI / 2);
           if (rotY) backGeo.rotateY(rotY);
           addMesh(backGeo, faceCol, lx + nx * 0.04, ly, lz + nz * 0.04);
           // 2. Sculpted 3D bronze outer bezel torus + antique brass inner fillet ring
-          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), 10, 32);
+          const bezGeo = new THREE.TorusGeometry(r * 1.045, Math.max(0.055, r * 0.072), LO ? 5 : 10, LO ? 20 : 32);
           if (rotY) bezGeo.rotateY(rotY);
           addMesh(bezGeo, handCol, lx + nx * 0.125, ly, lz + nz * 0.125);
-          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), 8, 32);
+          const rimGeo = new THREE.TorusGeometry(r * 0.98, Math.max(0.022, r * 0.026), LO ? 4 : 8, LO ? 20 : 32);
           if (rotY) rimGeo.rotateY(rotY);
           addMesh(rimGeo, brass, lx + nx * 0.155, ly, lz + nz * 0.155);
           // 3. Textured Roman-numeral clock dial (1 shared CanvasTexture city-wide)

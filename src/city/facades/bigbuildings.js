@@ -362,7 +362,7 @@
       else if (ctx.beam) ctx.beam(f.out * (f.halfN + D * 0.82), y + 0.06, a, f.out * f.halfN, y1, a, 0.05, 0.05, 0, 1, DK);
       F.box(ctx, f, a, y1, 0.16, 0.3, 0.06, DK);
     }
-    if (ctx.lamp) for (let i = 0, k = Math.max(1, Math.round(W / 3)); i < k; i++) {
+    if (ctx.lamp) for (let i = 0, k = Math.max(1, Math.round(W / (ctx.lite ? 7 : 3))); i < k; i++) {
       const a = t + ((i + 0.5) / k - 0.5) * W, q = f.out * (f.halfN + D * 0.55);
       if (f.horiz) ctx.lamp(a, y - 0.07, q, 0.09, 0xfff0d0); else ctx.lamp(q, y - 0.07, a, 0.09, 0xfff0d0);
     }
