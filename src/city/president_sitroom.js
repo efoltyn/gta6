@@ -30,11 +30,8 @@
   "use strict";
   const CBZ = window.CBZ, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presSitroom) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, Pz = function () { return CBZ.presidency || null; };
-  const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
-  const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
-  const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, LIGHT = !!CBZ.touchMode, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
-  const cname = function (id) { return CC.named(W().c[id]); }, place = function (p) { const q = W().p[p]; return q ? q.name : "the coast"; };
+  const { PG, PO, Pz, W, me, hour, today, rnd, pick, cap, cname, LIGHT } = CC.kit;
+  const place = function (p) { const q = W().p[p]; return q ? q.name : "the coast"; };
   const men = function (n) { n = Math.max(0, Math.round(n)); if (n < 100) return String(n); const k = n < 10000 ? 50 : 1000; return String(Math.round(n / k) * k).replace(/\B(?=(\d{3})+$)/g, ","); };
 
   // ---- the room, as presidency.js built it
@@ -48,8 +45,8 @@
     const lead = first([[T.len / 2 + 1.25, 2.3], [T.len / 2 + 1.25, -2.3], [T.len / 2 + 0.9, 2.7], [T.len / 2 + 0.9, -2.7], [T.len / 2 + 0.2, 2.7]]), post = first([[-T.len / 2 - 1.2, 1.7], [-T.len / 2 - 1.2, -1.7], [-T.len / 2 - 1.0, 2.4], [-T.len / 2 - 0.9, -2.5]]);
     const F = { x: T.head.x - T.x, z: T.head.z - T.z }, fl = Math.hypot(F.x, F.z) || 1, wall = { x: T.x + F.x / fl * (T.len / 2 + 2.4), y: y + 1.85, z: T.z + F.z / fl * (T.len / 2 + 2.4) };
     RM = { src: T, s: s, y: y, top: y + 0.76, head: head, desks: D, lead: lead || post, post: post || lead, wall: wall, c: { x: T.x, y: y, z: T.z } };
-    const S1 = Pz().site ? Pz().site() : null, d = S1 && S1.security && S1.security.doors ? S1.security.doors.main || S1.security.doors.mansion || S1.security.doors.house : null, hall = CC.room("statehall");
-    RM.door = s.doorPt ? { x: s.doorPt.x, y: y, z: s.doorPt.z } : null; RM.from = [RM.door, hall ? { x: hall.x, y: hall.floorY, z: hall.z } : null, d ? { x: d.x - d.nx * 5, y: 0.1, z: d.z - d.nz * 5 } : null].filter(Boolean);
+    const hall = CC.room("statehall");
+    RM.door = s.doorPt ? { x: s.doorPt.x, y: y, z: s.doorPt.z } : null; RM.from = [RM.door, hall ? { x: hall.x, y: hall.floorY, z: hall.z } : null, CC.outside("mansion", 5)].filter(Boolean);
     if (RM.lead) RM.lead.face = Math.atan2(T.x - RM.lead.x, T.z - RM.lead.z); if (RM.post) RM.post.face = Math.atan2(T.x - RM.post.x, T.z - RM.post.z);
     return RM;
   }
@@ -107,13 +104,13 @@
   }
   function report(A, c, rn) {
     const R = room(), i = c.all.length; CC.run(function* () {
-      yield i * 0.8; const spot = A.chair ? { x: A.chair.x, y: R.y, z: A.chair.z, face: A.chair.face } : A.j.key === "lead" ? R.lead : R.post, here = CC.unseen(R.c) && CC.unseen(spot); let n = 0;
-      while (!CC.come(A, here ? [spot].concat(R.from) : R.from) && n++ < 60) yield 0.8; if (!CC.live(A)) return;
+      yield i * 0.8; const spot = A.chair ? { x: A.chair.x, y: R.y, z: A.chair.z, face: A.chair.face } : A.j.key === "lead" ? R.lead : R.post, here = CC.unseen(R.c) && CC.unseen(spot);
+      if (!(yield* CC.comeS(A, here ? [spot].concat(R.from) : R.from, 48))) return;
       if (!here && A.chair) CC.carry(A.p, "folder:manila"); else if (!here) CC.carry(A.p, A.j.key === "lead" ? "folder" : "mug");
       if (A.chair) { if (yield* CC.sitS(A, A.chair, { table: R.top, instant: here && CC.unseen(spot) })) { CC.drop(A.p); lay(A, c); } } else { yield* CC.walkS(A, spot, { speed: 2.0 }); if (A.j.key === "legs") CC.drop(A.p); if (spot.face != null) CC.turn(A, spot.face); }
     }, { name: "watch:" + A.j.key, keep: function () { return c === C && c.run === rn && CC.quiet(); } });
   }
-  const front = function (s, d, l) { const F = { x: Math.sin(s.face), z: Math.cos(s.face) }; return { x: s.x + F.x * d + F.z * (l || 0), y: room().top, z: s.z + F.z * d - F.x * (l || 0) }; };
+  const front = function (s, d, l) { return CC.off(s, d, l, room().top); };
   // her place at the table: the open file, the telephone
   function lay(A, c) { if (A.props) return; const s = A.chair; A.props = [CC.put("open", front(s, 0.60, 0.05), s.face + Math.PI), CC.put("phone", front(s, 0.66, -0.36), s.face + Math.PI), CC.put("handset", Object.assign(front(s, 0.66, -0.36), { y: room().top + 0.055 }), s.face + Math.PI)]; A.props[2].rotation.set(-Math.PI / 2, 0, s.face + Math.PI, "YXZ"); c.left.push.apply(c.left, A.props); }
   function pickUp(A) { if (!A.props || !CC.fit(A) || A.st !== "sit") return false; A.props[2].visible = false; CC.sfx("click", A.p.pos, 0.35); CC.carry(A.p, "handset"); return true; }
@@ -145,6 +142,7 @@
     if (!F) return null; const n = c.k === "nuke";
     return { say: n ? "If we do nothing they will think they can do it again." : hawk > 0.5 ? "Put a carrier on their doorstep. They understand that." : "I would not start a war over it. Let the diplomats shout.", a: { label: n ? "Warn them" : "Send the carrier", act: { type: "post", v: "threaten", t: t }, yes: "She turns around tonight, sir." }, b: { label: n ? "Call for calm" : "Let it go", act: { type: "post", v: "calm" }, yes: "I'll tell them to stand easy." }, d: { label: "Cut off their trade", act: { type: "sanction", t: t, on: 1 }, yes: "The Treasury has the list. It's done." } };
   }
+  const faceTo = function (p, q) { if (p.group) p.group.rotation.y = Math.atan2(q.x - p.pos.x, q.z - p.pos.z); };
   function* brief(c) {
     const R = room(), L = at("lead"); if (!L) return; c.brief = true; c.briefDay = W().day; const F = facts(c), here = function () { return inside() && c === C; };
     if (L.st === "walk") yield [function () { return L.st !== "walk"; }, 8];
@@ -152,7 +150,7 @@
       if (!here() || !CC.fit(L)) { c.brief = false; return; } if (i === (F.length > 1 ? 1 : 0)) { CC.turn(L, Math.atan2(R.c.x - L.p.pos.x, R.c.z - L.p.pos.z)); CC.point(L.p, R.wall, Math.max(1.2, CC.talkT(F[i]) - 0.8), { arm: side(L, R.wall) }); } else CC.turn(L, CBZ.player.pos);
       yield* CC.sayS(L, F[i], 0.35);
     }
-    const Q = choice(c), G = general(); if (!Q) return; const spk = G && !G.dead ? G : CC.fit(L) ? L.p : null; if (!spk) { c.brief = false; return; } if (G) { try { G.group.rotation.y = Math.atan2(CBZ.player.pos.x - G.pos.x, CBZ.player.pos.z - G.pos.z); } catch (e) {} }
+    const Q = choice(c), G = general(); if (!Q) return; const spk = G && !G.dead ? G : CC.fit(L) ? L.p : null; if (!spk) { c.brief = false; return; } if (G) faceTo(G, CBZ.player.pos);
     CC.say(spk, Q.say); yield CC.talkT(Q.say) + 0.2; yield [function () { return !CC.busy(); }, 15]; if (!here()) { c.brief = false; return; }
     c.asking = true; const opts = [{ id: "a", dir: "left", label: Q.a.label }, { id: "b", dir: "right", label: Q.b.label }]; if (Q.d) opts.push({ id: "d", dir: "down", label: Q.d.label });
     const r = yield* CC.askS(spk.name || "General", "Your orders, sir?", opts, spk, here, 75); c.asking = false;
@@ -172,12 +170,12 @@
       yield 1.4; CC.say(T, pick(["Say again. Slowly.", "Go ahead, I'm writing.", "Who confirmed it?", "How many?"])); yield 2.4; hangUp(T); yield 1.4;
       if (G && G.st === "stand") {
         // (at her shoulder, on the side the telephone is not; behind the chair if there is no room there)
-        const by = [[-0.58, 0.46], [-0.66, 0.30], [-0.40, 0.66], [-0.86, 0.12]].map(function (k) { const w = front(T.chair, k[0], k[1]); return { x: w.x, y: R.y, z: w.z }; }), q = by.find(function (w) { return PO().standableAt(w.x, w.z, R.y, 0.26); }) || null;
+        const s = T.chair, q = CC.clear([CC.off(s, -0.58, 0.46), CC.off(s, -0.66, 0.30), CC.off(s, -0.40, 0.66), CC.off(s, -0.86, 0.12)], R.y, 0.26);
         if (q && (yield* CC.walkS(G, q, { speed: 2.1 })) && CC.fit(T)) {
-          CC.turn(G, T.chair); CC.say(T, ev.k === "nuke" || ev.k === "war" ? "Now. Go." : ev.k === "peace" || ev.k === "capitulated" ? "Read it twice. It's real." : ev.k === "incident" ? "He won't like this one." : /^We lost|hit /.test(ev.line) ? CC.vary("legs", ["It's bad. Take it.", "Straight to him."]) : CC.vary("legs", ["Take him this.", "It's confirmed. Go."])); yield 0.4; let ok = 0; const hand = Object.assign(front(T.chair, 0.02, 0.40), { y: R.top + 0.16 });
-          CC.take(G.p, hand, T.chair.face, "folder:red", { end: function () { ok = 1; } }); yield [function () { return ok; }, 3];
-          const n = { x: L.p.pos.x - R.c.x, z: L.p.pos.z - R.c.z }, l = Math.hypot(n.x, n.z) || 1, near = [{ x: L.p.pos.x - n.x / l * 0.95, z: L.p.pos.z - n.z / l * 0.95 }, { x: L.p.pos.x - n.z / l * 0.95, z: L.p.pos.z + n.x / l * 0.95 }, { x: L.p.pos.x + n.z / l * 0.95, z: L.p.pos.z - n.x / l * 0.95 }].find(function (k) { return PO().standableAt(k.x, k.z, R.y, 0.28); });
-          if (near && CC.fit(L) && (yield* CC.walkS(G, { x: near.x, y: R.y, z: near.z }, { speed: 2.1 })) && CC.fit(L)) { CC.turn(G, L.p.pos); CC.turn(L, G.p.pos); yield 0.45; let g2 = 0; CC.drop(L.p); CC.give(G.p, L.p, { end: function () { g2 = 1; } }); yield [function () { return g2; }, 4]; yield 1.0; }
+          CC.turn(G, T.chair); CC.say(T, ev.k === "nuke" || ev.k === "war" ? "Now. Go." : ev.k === "peace" || ev.k === "capitulated" ? "Read it twice. It's real." : ev.k === "incident" ? "He won't like this one." : /^We lost|hit /.test(ev.line) ? CC.vary("legs", ["It's bad. Take it.", "Straight to him."]) : CC.vary("legs", ["Take him this.", "It's confirmed. Go."])); yield 0.4;
+          yield* CC.byHand(function (end) { CC.take(G.p, CC.off(s, 0.02, 0.40, R.top + 0.16), s.face, "folder:red", { end: end }); });
+          const near = CC.beside(L.p.pos, R.c, R.y);
+          if (near && CC.fit(L) && (yield* CC.walkS(G, { x: near.x, y: R.y, z: near.z }, { speed: 2.1 })) && CC.fit(L)) { CC.turn(G, L.p.pos); CC.turn(L, G.p.pos); yield 0.45; CC.drop(L.p); yield* CC.byHand(function (end) { CC.give(G.p, L.p, { end: end }); }); yield 1.0; }
           if (CC.live(G)) { CC.drop(G.p); CC.walk(G, R.post); }
         }
       }
@@ -195,7 +193,7 @@
   function* standDown(c) {
     const R = room(), L = at("lead"), G = general(); if (L && CC.near(R.c, 40, 9)) {
       CC.say(L, c.done === "peace" ? "That's it. They've stopped shooting. It's over." : "All right. We can stand down."); yield 2.6;
-      if (G && c.done === "peace") { const d = { x: G.pos.x - R.c.x, z: G.pos.z - R.c.z }, l = Math.hypot(d.x, d.z) || 1, q = [{ x: G.pos.x - d.z / l * 0.95, z: G.pos.z + d.x / l * 0.95 }, { x: G.pos.x + d.z / l * 0.95, z: G.pos.z - d.x / l * 0.95 }].find(function (k) { return PO().standableAt(k.x, k.z, R.y, 0.28); }); if (q && (yield* CC.walkS(L, { x: q.x, y: R.y, z: q.z })) && !G.dead) { CC.drop(L.p); CC.turn(L, G.pos); G.group.rotation.y = Math.atan2(L.p.pos.x - G.pos.x, L.p.pos.z - G.pos.z); yield 0.6; let ok = 0; CC.shake(L.p, G, { end: function () { ok = 1; } }); yield [function () { return ok; }, 4]; CC.say(L, "General."); yield 1.4; } }
+      if (G && c.done === "peace") { const q = CC.beside(G.pos, R.c, R.y); if (q && (yield* CC.walkS(L, { x: q.x, y: R.y, z: q.z })) && !G.dead) { CC.drop(L.p); CC.turn(L, G.pos); faceTo(G, L.p.pos); yield 0.6; yield* CC.byHand(function (end) { CC.shake(L.p, G, { end: end }); }); CC.say(L, "General."); yield 1.4; } }
     }
     for (const A of c.all) if (CC.fit(A) && A.st === "sit") { hangUp(A); CC.stand(A); CC.carry(A.p, "folder:manila"); yield 0.5; } yield 0.8;
   }
@@ -211,10 +209,9 @@
   const WHAT = ["There was shooting on the line, sir.", "The Bureau found a spy ring, sir.", "Somebody took one of our ships, sir.", "We lost a drone, sir. It didn't fall down by itself."];
   function fetch(c) {
     c.fetched = true; if (c.k === "incident" && MEM.last && (CBZ.now || 0) - MEM.last < 540000) return; MEM.last = CBZ.now || 0;      // (small things wait for the next time you go down)
-    const O = PO(); if (!O) return; MEM.asked[c.k + ":" + c.foe] = today();
-    const ask = function (V) { if (C !== c || c.done) return; O.offer({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", via: "aide", urgent: true, who: { name: V ? V.name : "Your aide", role: "aide" }, body: V && V.p || undefined, expires: 90, line: CC.adr(c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident),
-      yes: { label: "I'm coming", reply: CC.adr("They're all in there, sir."), run: function () {} }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }); };
-    if (CBZ.presWing && CC.here()) CBZ.presWing.fetch(ask); else ask(null);
+    MEM.asked[c.k + ":" + c.foe] = today();
+    CC.summon({ id: "house:watch:" + c.k + ":" + c.day, topic: "security", line: c.k === "incident" && c.e && WHAT[c.e.kind | 0] ? WHAT[c.e.kind | 0] + " The watch has it downstairs." : LINES[c.k] || LINES.incident,
+      yes: { label: "I'm coming", reply: "They're all in there, sir." }, no: { label: "Tell the General to handle it", reply: "I'll tell him.", run: function () { c.brief = true; } } }, function () { return C === c && !c.done; });
   }
   let tick = 2, retry = 0;
   CBZ.onUpdate(42.0, function (dt) {

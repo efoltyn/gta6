@@ -26,11 +26,7 @@
   "use strict";
   const CBZ = window.CBZ, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presPresser) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; }, PS = function () { return CBZ.presidentStaff || null; };
-  const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
-  const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
-  const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, LIGHT = !!CBZ.touchMode;
-  const cname = function (id) { return CC.named(W().c[id]); }, cap = function (s) { return s.charAt(0).toUpperCase() + s.slice(1); };
+  const { PG, PO, PS, W, me, hour, today, rnd, pick, cname, LIGHT, print } = CC.kit;
 
   // who they are: what each one asks about first, and how hard
   const CORPS = [
@@ -54,7 +50,7 @@
       lobby: cab ? { x: cab.landmarks.lobby.x, y: y, z: cab.landmarks.lobby.z } : null };
     // two places on the floor before the stage, off to the sides, for the cameras
     RM.lens = [[2.5, 3.1], [2.5, -2.6], [2.2, 2.4], [3.0, -3.2], [2.2, -1.9]].map(function (k) { const q = at(k[0], k[1], y); q.face = Math.atan2(pod.x - q.x, pod.z - q.z); return q; }).filter(function (q) { return PO() && PO().standableAt(q.x, q.z, y, 0.34); });
-    const st = CBZ.presidency.site ? CBZ.presidency.site() : null, d = st && st.security && st.security.doors ? st.security.doors.wing : null; RM.out = d ? { x: d.x - d.nx * 5.6, y: 0.1, z: d.z - d.nz * 5.6 } : null;
+    RM.out = CC.outside("wing", 5.6);
     return RM;
   }
   const P = function () { return CBZ.player; };
@@ -131,7 +127,7 @@
     const R = room(), b = B; CC.run(function* () {
       yield i * 1.1; const from = [R.lobby && { x: R.lobby.x, y: R.lobby.y, z: R.lobby.z + (i % 3) * 0.8 - 0.8 }, R.out && { x: R.out.x + (i % 3) - 1, y: 0.1, z: R.out.z + i * 0.5 }], seat = { x: A.chair.x, y: A.chair.y, z: A.chair.z };
       const e = CBZ.propEntryPoint ? CBZ.propEntryPoint(A.chair) : null; if (CC.unseen(seat)) from.unshift({ x: e && e.ok ? e.x : seat.x, y: seat.y, z: e && e.ok ? e.z : seat.z, face: A.chair.face });
-      let n = 0; while (!CC.come(A, from) && n++ < 40) yield 0.7; if (!CC.live(A)) return; CC.carry(A.p, "pad");
+      if (!(yield* CC.comeS(A, from))) return; CC.carry(A.p, "pad");
       yield* CC.sitS(A, A.chair, { pose: "presLapPad" }); if (CC.live(A) && A.st === "sit") CC.carry(A.p, "lapPad");
     }, { name: "press:" + A.c.key, keep: function () { return B === b; } });
   }
@@ -139,12 +135,8 @@
      the shutter goes when he lifts a hand, says something, or looks tired. */
   function lens(A, i) {
     const R = room(), b = B; CC.run(function* () {
-      yield 1.5 + i; const from = [A.lens, R.lobby, R.out]; let n = 0; while (!CC.come(A, from) && n++ < 40) yield 0.7; if (!CC.live(A)) return; CC.carry(A.p, "camera"); yield* CC.walkS(A, A.lens);
-      while (B && CC.fit(A)) {
-        const on = B.st === "ask" || B.st === "enter" || B.st === "end", who = B.you ? P().pos : B.boss && B.boss.p && B.boss.p.pos; if (who) CC.turn(A, who);
-        if (!on || !who || rnd() < 0.2) { CC.carry(A.p, "camera"); yield 1.2 + rnd() * 2; continue; }
-        CC.carry(A.p, "cameraUp"); yield 0.8 + rnd() * 0.8; const k = B && B.st === "enter" ? 5 : 1 + Math.floor(rnd() * 3); for (let j = 0; j < k && CC.live(A); j++) { CC.sfx("click", A.p.pos, 0.35); yield 0.16 + rnd() * 0.12; } yield 0.6 + rnd() * 1.8;
-      }
+      yield 1.5 + i; const from = [A.lens, R.lobby, R.out]; if (!(yield* CC.comeS(A, from))) return; CC.carry(A.p, "camera"); yield* CC.walkS(A, A.lens);
+      yield* CC.filmS(A, function () { return B === b ? { at: b.you ? P().pos : b.boss && b.boss.p && b.boss.p.pos, hot: b.st === "enter" ? 2 : b.st === "ask" || b.st === "end" ? 1 : 0 } : null; });
     }, { name: "lens", keep: function () { return B === b; } });
   }
   // you come round the lectern: the room gets up, she says one word, it sits
@@ -208,8 +200,8 @@
   function paper(b) {
     if (!PG.news || !W()) return; let t = null; const L = b ? b.ans : [];
     const duck = L.filter(function (x) { return x.st === "duck"; }), flip = L.find(function (x) { return x.flip === "deny" || x.flip === "own"; }), loud = L.find(function (x) { return x.label && (x.st === "hard" || x.st === "deny"); }), kind = L.find(function (x) { return x.label; });
-    if (!b || !b.you) t = "President stays upstairs as the press waits"; else if (flip) t = flip.flip === "deny" ? CC.adr("President denies @his own words to the press") : CC.adr("President changes @his answer: \"") + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
-    if (t) PG.news(t, { cat: String(me().capital || "Washington").toUpperCase() });
+    if (!b || !b.you) t = "President stays upstairs as the press waits"; else if (flip) t = flip.flip === "deny" ? "President denies @his own words to the press" : "President changes @his answer: \"" + flip.label + "\""; else if (duck.length >= 2) t = "President ducks " + duck.length + " questions in one hour"; else if (loud) t = "\"" + loud.label + "\": the President faces the press"; else if (kind) t = "President to the press: \"" + kind.label + "\"";
+    if (t) print(t);
   }
   function over(why) {
     const b = B; if (!b) return; B = null; if (b.asking) CC.hush();

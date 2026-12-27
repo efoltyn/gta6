@@ -35,11 +35,8 @@
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE, CC = CBZ && CBZ.presCast;
   if (!CC || CBZ.presWing) return;
-  const PG = CBZ.presGame, PO = function () { return CBZ.presidentOffice || null; };
-  const W = function () { return PG.state(); }, me = function () { const S = W(); return S ? S.c[PG.me()] : null; };
-  const hour = function () { return CBZ.citySunHour ? CBZ.citySunHour() : 12; }, today = function () { return CBZ.dayCount ? CBZ.dayCount() | 0 : 0; };
-  const rnd = Math.random, pick = function (a) { return a[Math.floor(rnd() * a.length) % a.length]; }, first = function (n) { return String(n || "").split(" ")[0]; };
-  const LIGHT = !!CBZ.touchMode;                      // a phone carries three of them, not five
+  const { PG, PO, W, me, hour, today, rnd, pick, cap, LIGHT, print } = CC.kit;
+  const first = function (n) { return String(n || "").split(" ")[0]; };
 
   // view: what he will not swallow
   const JOBS = [
@@ -68,9 +65,7 @@
     const D = R.door, cl = function (x, z, r) { return O.standableAt(x, z, R.y, r || 0.36); };
     // where people stop to talk: clear of the way in, in the outer office
     R.talk = []; for (let x = oo.x - oo.w / 2 + 0.8; x < oo.x + oo.w / 2 - 0.8; x += 0.5) for (let z = oo.z - oo.d / 2 + 0.8; z < oo.z + oo.d / 2 - 0.8; z += 0.5) if (cl(x, z, 0.5) && cl(x + 0.95, z, 0.45) && CC.hyp({ x: x, z: z }, D.out1) > 1.8 && CC.hyp({ x: x, z: z }, D.out1) < 7) R.talk.push({ x: x, y: R.y, z: z });
-    const s = CBZ.presidency.site ? CBZ.presidency.site() : null, d = s && s.security && s.security.doors ? s.security.doors.wing : null;
-    R.out = d ? { x: d.x - d.nx * 5.4, y: 0.1, z: d.z - d.nz * 5.4 } : null;
-    return R;
+    R.out = CC.outside("wing", 5.4); return R;
   }
   const topY = function (s) { return s.y + 0.76; };
 
@@ -112,14 +107,14 @@
     if (full || CC.hyp(A.p.pos, at) > 1.35) CC.sfx("thud", at, 0.4); else CC.knock(A.p, at, n, { arm: arm || "r" });
   }
   function* paper(T) {
-    const A = TEAM.runner, O = PO(), P = CBZ.player; going = T; A.busy = "paper";
+    const A = TEAM.runner; going = T; A.busy = "paper";
     try {
       const batch = IN.slice(), many = batch.length > 1, fetch = !batch.length;
       yield* CC.standS(A); if (!CC.fit(A)) return;
       if (!fetch) {
         // off his own desk
-        const s = A.seat0, F = s ? { x: Math.sin(s.face), z: Math.cos(s.face) } : null;
-        if (s && Math.hypot(A.p.pos.x - s.x, A.p.pos.z - s.z) < 1.6) { const t = { x: s.x + F.x * 0.62, y: topY(s), z: s.z + F.z * 0.62 }; CC.turn(A, t); yield 0.5; let ok = 0; CC.take(A.p, t, s.face + Math.PI, many ? "stack" : "folder", { end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; }
+        const s = A.seat0;
+        if (s && CC.hyp(A.p.pos, s) < 1.6) { const t = CC.off(s, 0.62, 0, topY(s)); CC.turn(A, t); yield 0.5; yield* CC.byHand(function (end) { CC.take(A.p, t, s.face + Math.PI, many ? "stack" : "folder", { end: end }); }); }
         if (!CC.holding(A.p)) CC.carry(A.p, many ? "stack" : "folder");
       }
       const D = R.door, wait = { x: D.out1.x, y: R.y, z: D.out1.z };
@@ -135,14 +130,14 @@
       if (!fetch && batch.length) {
         const pile = q.end ? onDesk(-0.78, 0, 0.18) : onDesk(-0.52, 0, -0.36); CC.turn(A, pile); yield 0.45;
         let done = 0; CC.layDown(A.p, pile, yaw, { touch: function () { for (const b of batch) { const i = IN.indexOf(b); if (i >= 0) IN.splice(i, 1); land(b); } }, end: function () { done = 1; } });
-        yield 0.5; const k = batch[0].f.m, more = IN.length; if (CC.near(A.p.pos, 6)) CC.say(A, many ? cap(count(batch.length)) + " for you, sir." : k.kind && SAYS[k.kind] && rnd() < 0.7 ? SAYS[k.kind] : A.tired > 0.8 ? "One more, sir. I'm sorry." : "This just came up, sir."); void more;
+        yield 0.5; const k = batch[0].f.m; if (CC.near(A.p.pos, 6)) CC.say(A, many ? cap(count(batch.length)) + " for you, sir." : k.kind && SAYS[k.kind] && rnd() < 0.7 ? SAYS[k.kind] : A.tired > 0.8 ? "One more, sir. I'm sorry." : "This just came up, sir.");
         yield [function () { return done; }, 4]; yield 0.4;
         // a law is worth a picture (city/president_signing.js)
         if (CBZ.presSign && CC.fit(A)) { for (const b of batch) CBZ.presSign.laid(b.f); const law = CBZ.presSign.due(); if (law) yield* CBZ.presSign.offer(A, law); }
       }
       if (OUT.length && CC.fit(A)) {
-        const top = OUT[OUT.length - 1]; CC.turn(A, top.at); yield 0.45; let ok = 0; const n = OUT.length;
-        CC.take(A.p, top.at, yaw, n > 1 ? "stack" : "folder", { touch: function () { while (OUT.length) CC.free(OUT.pop().mesh); }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3];
+        const top = OUT[OUT.length - 1]; CC.turn(A, top.at); yield 0.45; const n = OUT.length;
+        yield* CC.byHand(function (end) { CC.take(A.p, top.at, yaw, n > 1 ? "stack" : "folder", { touch: function () { while (OUT.length) CC.free(OUT.pop().mesh); }, end: end }); });
         if (CC.near(A.p.pos, 6) && rnd() < 0.6) CC.say(A, n > 1 ? "I'll get these out today." : "It goes out within the hour.");
       }
       // out, and what is signed goes to the deputy
@@ -155,18 +150,20 @@
     }
   }
   function count(n) { return ["no", "one", "two", "three", "four", "five"][n] || String(n); }
-  function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
+  // in front of a desk, or at its end
+  const atDesk = function (s, d) { return CC.clear([CC.off(s, d), CC.off(s, d - 0.03, 0.48), CC.off(s, d - 0.03, -0.48), CC.off(s, 0.18, 1.0), CC.off(s, 0.18, -1.0)], s.y); };
+  // a paper that lies there a while, and has been filed the next time you look
+  const clearLater = function (m, secs) { if (m) CC.run(function* () { yield secs; }, { name: "filed", off: function () { CC.free(m); } }); };
   // a paper from one to another at his desk: he looks up, takes it, one word
   function* deliver(A, B) {
-    const s = B.seat0, F = { x: Math.sin(s.face), z: Math.cos(s.face) }; let q = null;
-    for (const k of [[1.55, 0], [1.5, 0.5], [1.5, -0.5], [0.2, 1.05], [0.2, -1.05]]) { const x = s.x + F.x * k[0] + F.z * k[1], z = s.z + F.z * k[0] - F.x * k[1]; if (PO().standableAt(x, z, s.y, 0.3)) { q = { x: x, y: s.y, z: z }; break; } }
+    const s = B.seat0, q = atDesk(s, 1.5);
     if (!q || !(yield* CC.walkS(A, q)) || !CC.fit(B)) return false;
-    CC.turn(A, s); yield 0.5; const at = { x: s.x + F.x * 0.75, y: topY(s), z: s.z + F.z * 0.75 }; let ok = 0, m = null;
-    CC.pose(B, "presTable"); CC.layDown(A.p, at, s.face + Math.PI, { leave: true, touch: function (k) { m = k; }, end: function () { ok = 1; } }); yield [function () { return ok; }, 4];
+    CC.turn(A, s); yield 0.5; let m = null; CC.pose(B, "presTable");
+    yield* CC.byHand(function (end) { CC.layDown(A.p, CC.off(s, 0.75, 0, topY(s)), s.face + Math.PI, { leave: true, touch: function (k) { m = k; }, end: end }); });
     const L = pick([["@He signed it.", "All of it?"], ["This goes out today.", "Everything goes out today."], ["@He wants it done tonight.", "Of course @he does."]]);
     if (heard(A)) { CC.say(A, L[0]); yield CC.talkT(L[0]); CC.say(B, L[1]); CC.pose(B, "presRead"); yield CC.talkT(L[1]); }
-    CC.pose(B, "presWrite"); const T0 = CC.run(function* () { yield 16 + rnd() * 20; }, { off: function () { if (m) CC.free(m); } }); void T0; return true;
+    CC.pose(B, "presWrite"); clearLater(m, 16 + rnd() * 20); return true;
   }
   const heard = function (A) { return CC.near(A.p.pos, 15); };
   // a law he laid down while the room was full of people: he comes back about it when it is not
@@ -279,10 +276,10 @@
     if (!CC.fit(A) || !CC.fit(B) || CC.hyp(A.p.pos, B.p.pos) > 2) return; CC.turn(A, B.p.pos); CC.turn(B, A.p.pos); yield 0.7;
     const L = [[A, T[0]], [B, T[1][B.j.view]]];
     const row = quarrel ? CC.vary("row", ROWS) : null; if (row) L.push([A, row[0]], [B, pick(row[1])], [A, row[2]]); else L.push([A, T[1][A.j.view]]);
-    if (quarrel) { CC.pose(A, "foldarms"); face(A, "angry"); face(B, "angry"); }
+    if (quarrel) { CC.pose(A, "foldarms"); CC.mood(A, "angry"); CC.mood(B, "angry"); }
     let hushed = false;
     for (const l of L) {
-      const P = CBZ.player.pos; if (CC.near(A.p.pos, 4.6) && !CC.busy()) { hushed = true; break; } void P;
+      if (CC.near(A.p.pos, 4.6) && !CC.busy()) { hushed = true; break; }
       if (!CC.fit(l[0])) return; if (heard(A)) CC.say(l[0], l[1]); yield CC.talkT(l[1]) + 0.35;
     }
     if (!CC.fit(A) || !CC.fit(B)) return;
@@ -290,7 +287,6 @@
     else if (quarrel) { CC.pose(A, null); CC.turn(A, B.p.pos.x < A.p.pos.x ? Math.PI / 2 : -Math.PI / 2); yield 0.6; }
     CC.pose(A, null); CC.pose(B, null);
   }
-  function face(A, m) { try { if (CBZ.faceMood && A.p.char) CBZ.faceMood(A.p.char, m, 1, 6000); } catch (e) {} }
 
   // what each order costs each of them: read off the world's log once
   const COST = { people: { crackdown: -0.24, martial: -0.3, war: -0.16, postponed: -0.22, cancelled: -0.4, nuke: -0.6, freePress: 0.14, peace: 0.16, deal: 0.04 }, votes: { postponed: -0.2, cancelled: -0.45, crackdown: -0.08, tariff: 0.02, default: -0.2 },
@@ -311,28 +307,27 @@
     A.busy = "resign"; const D = R.door; yield* CC.standS(A); CC.carry(A.p, "folder:manila");
     try {
       if (!(yield* CC.walkS(A, { x: D.out1.x, y: R.y, z: D.out1.z }))) return; CC.turn(A, D.door); yield 0.5;
-      let q = null; for (const k of [[0, -1.12], [-0.4, -1.14], [0.45, -1.14]]) { const w = onDesk(k[0], 0, k[1]); if (w && PO().standableAt(w.x, w.z, R.y, 0.28)) { q = { x: w.x, y: R.y, z: w.z }; break; } }
+      const q = CC.clear([onDesk(0, 0, -1.12), onDesk(-0.4, 0, -1.14), onDesk(0.45, 0, -1.14)], R.y);
       if (!q || !(yield* CC.walkS(A, q))) return; const at = onDesk(0.0, 0.004, -0.40); CC.turn(A, at); yield 0.6; if (!CC.here()) return;
       let L = null; CC.layDown(A.p, at, deskYaw() + Math.PI, { leave: true, touch: function (m) { L = m; } }); yield 1.5; CC.turn(A, CBZ.player.pos);
-      yield* CC.sayS(A, WHY[A.why] || CC.vary("why", ["I don't recognize this place any more.", "I can't defend it at dinner any more, sir.", "I came here to do some good, sir. I don't think I am."])); let r = null;
-      r = yield* CC.askS(A.name, "That's my resignation, sir.", [{ id: "stay", dir: "left", label: "Stay" }, { id: "go", dir: "right", label: "Let them go" }], A.p, CC.here, 45);
+      yield* CC.sayS(A, WHY[A.why] || CC.vary("why", ["I don't recognize this place any more.", "I can't defend it at dinner any more, sir.", "I came here to do some good, sir. I don't think I am."]));
+      const r = yield* CC.askS(A.name, "That's my resignation, sir.", [{ id: "stay", dir: "left", label: "Stay" }, { id: "go", dir: "right", label: "Let them go" }], A.p, CC.here, 45);
       A.quit = false; if (LEAVER === A) LEAVER = null; QUIET = (CBZ.now || 0) + 720000;
-      if (r === "stay" && A.faith + 0.012 * me().approval + 0.2 * (1 - A.hot) > 0.62) { A.faith = 0.42; yield* CC.sayS(A, "Until the end of the month. Not a day more."); let ok = 0; CC.take(A.p, at, deskYaw() + Math.PI, "folder:manila", { touch: function () { if (L) CC.free(L); L = null; }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; return; }
-      yield* CC.sayS(A, r === "stay" ? "I can't, sir. I'm sorry." : "Thank you, sir. Good luck."); const m = L; CC.run(function* () { yield 90; }, { off: function () { if (m) CC.free(m); } });
-      if (PG.news) PG.news("President's " + A.title.toLowerCase() + " " + A.name + " quits", { cat: String(me().capital || "Washington").toUpperCase() }); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
+      if (r === "stay" && A.faith + 0.012 * me().approval + 0.2 * (1 - A.hot) > 0.62) { A.faith = 0.42; yield* CC.sayS(A, "Until the end of the month. Not a day more."); yield* CC.byHand(function (end) { CC.take(A.p, at, deskYaw() + Math.PI, "folder:manila", { touch: function () { if (L) CC.free(L); L = null; }, end: end }); }); return; }
+      yield* CC.sayS(A, r === "stay" ? "I can't, sir. I'm sorry." : "Thank you, sir. Good luck."); clearLater(L, 90);
+      print("President's " + A.title.toLowerCase() + " " + A.name + " quits"); try { CBZ.politics && CBZ.politics.event && CBZ.politics.event("staff-quit", {}); } catch (e) {}
       yield* pack(A);
     } finally { if (CC.live(A) && CC.holding(A.p) !== "box") CC.drop(A.p); A.busy = null; A.quit = false; if (LEAVER === A) LEAVER = null; }
   }
   /* HIS DESK IN A BOX */
   function* pack(A) {
-    A.leaving = true; A.busy = "pack"; const s = A.seat0, F = { x: Math.sin(s.face), z: Math.cos(s.face) }; yield* CC.standS(A);
-    let q = null; for (const k of [[1.5, 0], [1.45, 0.45], [1.45, -0.45], [0.15, 0.95], [0.15, -0.95]]) { const x = s.x + F.x * k[0] + F.z * k[1], z = s.z + F.z * k[0] - F.x * k[1]; if (PO().standableAt(x, z, s.y, 0.28)) { q = { x: x, y: s.y, z: z }; break; } }
-    if (q) yield* CC.walkS(A, q); if (!CC.fit(A)) return; CC.turn(A, { x: s.x + F.x * 0.7, z: s.z + F.z * 0.7 }); yield 0.6; if (!CC.fit(A)) return;
+    A.leaving = true; A.busy = "pack"; const s = A.seat0, top = CC.off(s, 0.7); yield* CC.standS(A);
+    const q = atDesk(s, 1.48); if (q) yield* CC.walkS(A, q); if (!CC.fit(A)) return; CC.turn(A, top); yield 0.6; if (!CC.fit(A)) return;
     // (the box on the part of the desk he can reach from where he stands)
-    const dx = s.x + F.x * 0.7 - A.p.pos.x, dz = s.z + F.z * 0.7 - A.p.pos.z, dl = Math.hypot(dx, dz) || 1, dk = Math.min(dl, 0.60) / dl, bx = { x: A.p.pos.x + dx * dk, y: topY(s), z: A.p.pos.z + dz * dk }, box = CC.put("box", bx, s.face), f = CC.fwd(A.p);
+    const dx = top.x - A.p.pos.x, dz = top.z - A.p.pos.z, dl = Math.hypot(dx, dz) || 1, dk = Math.min(dl, 0.60) / dl, bx = { x: A.p.pos.x + dx * dk, y: topY(s), z: A.p.pos.z + dz * dk }, box = CC.put("box", bx, s.face), f = CC.fwd(A.p);
     for (let i = 0; i < 3; i++) {                    // the picture, the mug, the last drawer
-      const side = (i % 2 ? 1 : -1) * (0.26 + i * 0.05); let ok = 0;
-      CC.touch(A.p, { arm: i % 2 ? "l" : "r", into: 0.5, hold: 0.25, out: 0.5, grip: "grip", at: { x: bx.x - f.x * 0.06 + f.z * side, y: bx.y + 0.05, z: bx.z - f.z * 0.06 - f.x * side }, n: { x: 0, y: 1, z: 0 }, f: { x: f.x, y: -0.4, z: f.z }, touch: function () { CC.sfx(i === 1 ? "paper" : "cloth", bx, 0.4); if (i === 1 && A.desk) clear(A); }, end: function () { ok = 1; } }); yield [function () { return ok; }, 3]; yield 0.15;
+      const side = (i % 2 ? 1 : -1) * (0.26 + i * 0.05);
+      yield* CC.byHand(function (end) { CC.touch(A.p, { arm: i % 2 ? "l" : "r", into: 0.5, hold: 0.25, out: 0.5, grip: "grip", at: { x: bx.x - f.x * 0.06 + f.z * side, y: bx.y + 0.05, z: bx.z - f.z * 0.06 - f.x * side }, n: { x: 0, y: 1, z: 0 }, f: { x: f.x, y: -0.4, z: f.z }, touch: function () { CC.sfx(i === 1 ? "paper" : "cloth", bx, 0.4); if (i === 1) clear(A); }, end: end }); }); yield 0.15;
     }
     clear(A); CC.free(box); CC.carry(A.p, "box"); CC.sfx("cloth", bx, 0.4); yield 0.8;
     const B = partner(A); if (B && CC.fit(B)) { CC.pose(B, "presTable"); yield 0.6; if (heard(A)) { CC.say(B, pick(["You were good at this, " + first(A.name) + ".", "Call me when you land somewhere.", "I can't believe it."])); yield 2.2; CC.say(A, pick(["Look after yourself.", "Turn the light off when you go."])); yield 1.6; } }
