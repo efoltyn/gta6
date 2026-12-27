@@ -267,7 +267,7 @@
     // the roll's axle along the grip axis, held in the fingers
     bandage: { pose: "hold34", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0, 0, 0] },
     // the handset's long edge up the fingers, its back in the palm, the glass out
-    phone: { pose: "hold034", basis: [[1, 0, 0], [0, 0, 1], [0, -1, 0]], off: [0, -0.012, 0.02] },
+    phone: { pose: "hold34", basis: [[1, 0, 0], [0, 0, 1], [0, -1, 0]], off: [0, -0.012, 0.02] },
     // the rod by its reel seat, tip out past the thumb, the reel hanging under the fist
     rod: { pose: "hold22", basis: [[0, 0, 1], [-1, 0, 0], [0, -1, 0]], off: [0, 0, 0] },
   };
