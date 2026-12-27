@@ -31,7 +31,7 @@
 
 // vendorDir defaults to the repo's own convention (src/vendor/sqlite-wasm/
 // jswasm/, resolved relative to the PAGE — see src/entities/crowd.js's
-// `new Worker("src/workers/crowd-worker.js?v=...")` for the same root-
+// `new Worker("src/workers/crowd-worker.js?v=real1227b")` for the same root-
 // relative-path convention this repo already uses for worker scripts);
 // the init message can override it (kept configurable, not hardcoded
 // twice, in case a future path change only needs to edit sqlitedb.js).
