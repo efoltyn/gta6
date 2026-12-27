@@ -505,7 +505,7 @@
       }
       // Solid back-wall liner across BOH so street/alley windows never expose the count room
       wallBox(bohL0, bohL1, F.hDeep - 0.20, F.hDeep, F.slab, topY, LINER);
-      L.boh = { bohDep: bohDep, bohL0: bohL0, bohL1: bohL1, segs: bohSegs, staffDoorLat: staffDoorLat, doorW: DOOR_W, doorH: DOOR_H, pt: PT };
+      L.boh = { tx: F.tx, tz: F.tz, bohDep: bohDep, bohL0: bohL0, bohL1: bohL1, segs: bohSegs, staffDoorLat: staffDoorLat, doorW: DOOR_W, doorH: DOOR_H, pt: PT };
 
       // Hang the ONE staff-only door (locked to public; keyable or forceable for heists)
       if (CBZ.cityUnitDoors && CBZ.cityUnitDoors.add) {
@@ -1395,6 +1395,11 @@
   }, 90);
 
   CBZ.dressCasino = dressCasino;
+  // the count room's partition, for the fit-out that papers it (city/fitout_work.js): laid out now if nobody has come this near yet
+  CBZ.casinoBoh = function (group) {
+    const lot = LOTS.find(function (l) { return l && l.building && l.building.group === group; }); if (!lot || isCasinoDown(lot)) return null;
+    if (!lot._casinoLay) runLayout(lot); return (lot._casinoLay && lot._casinoLay.boh) || null;
+  };
   /* A TOWN CASINO WHOSE SHELL LANDS AFTER THE PASS. A town is built when you
      come near it, long after the order-90 pass, and a parcel already in sight
      builds its shell at once (city/towngen.js: not "late"), so nothing ever

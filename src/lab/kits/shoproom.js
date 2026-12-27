@@ -51,11 +51,11 @@
     CBZ.fitoutDeclare(b, 0, civ ? "civicroom" : "shop", CBZ.interiorFloorRoom ? CBZ.interiorFloorRoom(b, 0) : null,
       { kind: kind, name: name, town: town, counter: { x: K.ccx, z: K.ccz, w: K.cw, d: K.cd }, door: b.localDoor, flags: { retail: true } });
     const site = CBZ.fitoutSiteOf(b); if (site) site.lot = lot;
+    if (kind === "casino" && CBZ.dressCasino) try { CBZ.dressCasino(root, lot); } catch (e) { W0(e); }
     const live = CBZ.fitoutBuildNow(b, 0);
     // the rooms their own files dress
     try {
       if (kind === "bank" && CBZ.cityBankDress) CBZ.cityBankDress(lot);
-      if (kind === "casino" && CBZ.dressCasino) CBZ.dressCasino(root, lot);
       if ((RP && kind !== "security") || kind === "bank" || kind === "casino") {
         CBZ.city = CBZ.city || {}; CBZ.city.arena = { root: root, lots: [lot], shopLots: [lot], homeLots: [] }; lot.town = "Lab";
         CBZ.player = CBZ.player || {}; CBZ.player.pos = Object.assign(CBZ.player.pos || {}, { x: ox, y: 0.2, z: d / 2 - 2 }); CBZ.cityArenaLive = function () { return true; }; CBZ.now = (CBZ.now || 0) + 5000;

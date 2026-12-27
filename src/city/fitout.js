@@ -201,7 +201,7 @@
      Every painter is SEAMLESS (what crosses an edge is drawn again on the
      other side), so no tile boundary shows as a line across the floor.
      ======================================================================== */
-  const TEX_SCALE = { wood: 2.0, carpet: 2.0, tile: 1.2, vinyl: 1.2, checker: 1.2, concrete: 4.5,
+  const TEX_SCALE = { wood: 2.0, carpet: 2.0, gaming: 2.4, tile: 1.2, vinyl: 1.2, checker: 1.2, concrete: 4.5,
                       plaster: 2.5, subway: 0.45, brick: 0.61, terrazzo: 2.0, ceiling: 2.4,
                       // the finishes of a house of state (interior_programs.js THE FINISH):
                       //   marble   one 1.2 m tile = four 60 cm slabs, veined, 1 mm joints
@@ -224,7 +224,7 @@
                       tin: 0.6, bead: 0.72, hex: 0.4, quarry: 0.6, plank: 2.4, deck: 0.6,
                       //   rubber   gym flooring: black crumb with flecks, butt-jointed metre tiles
                       rubber: 2.0 };
-  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
+  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
   const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
@@ -314,6 +314,17 @@
       noise(x, n, 0, 0.3, 30000, 1.1, 22);          // heather fleck of the loops
       x.fillStyle = "rgba(0,0,0,0.12)";
       for (let k = 0; k < 4; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
+    },
+    gaming: function (x, n) {                        // a casino's woven carpet, 2.4 m repeat: medallions in gold and teal on wine, scrolls between them, loud on purpose
+      x.fillStyle = "#6e1a26"; x.fillRect(0, 0, n, n); const h = n / 2, T = Math.PI * 2;
+      const petal = function (r0, r1, w, c, k, turn) { x.fillStyle = c; for (let i = 0; i < k; i++) { x.save(); x.rotate(i / k * T + turn); x.beginPath(); x.moveTo(r0, 0); x.quadraticCurveTo((r0 + r1) / 2, w, r1, 0); x.quadraticCurveTo((r0 + r1) / 2, -w, r0, 0); x.fill(); x.restore(); } };
+      const disc = function (r, c) { x.fillStyle = c; x.beginPath(); x.arc(0, 0, r, 0, T); x.fill(); };
+      const medal = function (X, Y, s, a, b2) { x.save(); x.translate(X, Y); x.scale(s, s); disc(n * 0.2, "#4a0f1c"); petal(n * 0.05, n * 0.2, n * 0.05, a, 12, 0); petal(n * 0.05, n * 0.15, n * 0.03, b2, 12, T / 24); disc(n * 0.062, "#4a0f1c"); disc(n * 0.048, a); disc(n * 0.026, "#7a2030"); x.strokeStyle = a; x.lineWidth = n * 0.007; x.beginPath(); x.arc(0, 0, n * 0.21, 0, T); x.stroke(); x.restore(); };
+      const scroll = function (X, Y, a) { x.save(); x.translate(X, Y); x.rotate(a); x.lineCap = "round"; for (const e of [-1, 1]) { x.strokeStyle = e > 0 ? "#c79a3c" : "#2f7d7a"; x.lineWidth = n * 0.013; x.beginPath(); x.moveTo(0, 0); x.bezierCurveTo(e * n * 0.03, n * 0.05, e * n * 0.1, n * 0.05, e * n * 0.1, 0); x.bezierCurveTo(e * n * 0.1, -n * 0.035, e * n * 0.045, -n * 0.03, e * n * 0.055, 0); x.stroke(); } x.restore(); };
+      for (const p of [[0, 0], [n, 0], [0, n], [n, n], [h, h]]) medal(p[0], p[1], 1, p[0] === h ? "#c79a3c" : "#d2a548", p[0] === h ? "#2f7d7a" : "#b8402f");
+      for (const p of [[h, 0], [h, n], [0, h], [n, h]]) medal(p[0], p[1], 0.52, "#2f7d7a", "#d2a548");
+      for (const p of [[0.27, 0.27, 0.785], [0.73, 0.27, -0.785], [0.27, 0.73, -0.785], [0.73, 0.73, 0.785]]) scroll(p[0] * n, p[1] * n, p[2]);
+      noise(x, n, 0, 0.26, 34000, 1.1, 24);
     },
     tile: function (x, n) {                          // 30 cm glazed ceramic, 5 mm grout
       x.fillStyle = "#b4b2ab"; x.fillRect(0, 0, n, n);

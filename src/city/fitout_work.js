@@ -1427,7 +1427,7 @@
   /* THE WALLS OF A SHOP: the shell lined in the trade's finish round its windows and doors, the partitions of its back
      rooms faced to match where they look on the floor, and those rooms' own shell walls plain painted. */
   /* THE PARTITIONS SOMEBODY ELSE STOOD, as B.runs records, and the rooms they shut off: a planned shop's (city/gunstore.js
-     CBZ.shopRoomPlan; city/shopplans.js and gunstore.js draw them) and a bank's (city/bank.js CBZ.bankPlan). The public room's walls,
+     CBZ.shopRoomPlan; city/shopplans.js and gunstore.js draw them) a bank's (city/bank.js CBZ.bankPlan) and a casino's. The public room's walls,
      ceiling and lamps then stop where the public room does.
        main   the public room;  rooms  the others, none overlapping: look "back" | "shop" | null (its own file finished the walls) */
   function builtRooms(B, F, kind, wt, Ti, Bi) {
@@ -1443,6 +1443,12 @@
       runU(P.SD + t / 2, u0, u1, t, [{ c: P.gateU, w: P.gateW, h: 2.12 }]); if (P.backWall) runU(P.SD + t + P.BD + t / 2, u0, u1, t);
       if (P.wallA) runV(P.ua - t / 2, wt, P.vEnd, t, door(P.staffDoorA)); if (P.wallB) runV(P.ub + t / 2, wt, P.vEnd, t, door(P.staffDoor));
       return { runs: runs, rooms: rooms, main: F.rect(P.ua, wt, P.ub, P.SD) };
+    }
+    const C = kind === "casino" && CBZ.casinoBoh ? CBZ.casinoBoh(b.group) : null;
+    if (C) {                                                                                               // (city/casino.js: the count room behind its partition)
+      const g = C.tx * F.ax + C.tz * F.az < 0 ? -1 : 1, v = C.bohDep + (alongX ? b.d : b.w) / 2, ua = Math.min(g * C.bohL0, g * C.bohL1), ub = Math.max(g * C.bohL0, g * C.bohL1), h = C.pt / 2;
+      runU(v, ua, ub, C.pt, [{ c: g * C.staffDoorLat, w: C.doorW, h: C.doorH }]); room(ua, v + h, ub, Bi, "back"); room(-Ti, v + h, ua, Bi, "shop"); room(ub, v + h, Ti, Bi, "shop");
+      return { runs: runs, rooms: rooms, main: F.rect(-Ti, wt, Ti, v - h) };
     }
     const Q = kind === "bank" && CBZ.bankPlan ? CBZ.bankPlan(b) : null;
     if (Q && (Q.full || Q.mid)) {
