@@ -36,7 +36,7 @@ function blade(lot,sh){
   const K=frame(),lot0={...lot,cx:0,cz:0};
   A.lots=[{...sh,cx:0,cz:0}];
   Array.from(F.streetLife(K,A,{x:0,z:0,id:1},{def:{},lots:[lot0],dead:[]},()=>false,()=>false));
-  const wall=new T.Box3(new T.Vector3(-sh.w/2,0,-sh.d/2),new T.Vector3(sh.w/2,6,sh.d/2));
+  const wall=new T.Box3(new T.Vector3(-sh.w/2,0,-sh.d/2),new T.Vector3(sh.w/2,lot.front?lot.front.st*lot.front.fh:6,sh.d/2));
   const board=box(K.bk.dark[0]);
   assert(!wall.intersectsBox(board));
   assert.equal(K.bk.steel.length,2);

@@ -5794,7 +5794,8 @@
       const hz = doorSide === 0 || doorSide === 1;
       const span = hz ? w : d, half = (hz ? d : w) / 2;
       const sgn = (doorSide === 0 || doorSide === 2) ? -1 : 1;
-      const n0 = sgn > 0 ? half - 0.05 : -half - 40, n1 = sgn > 0 ? half + 40 : -half + 0.05;
+      const out = opts.dress && opts.dress.front ? 0.12 : 40;      // (a town front stands its own walk and board there and leaves the glass and the door open: facades/townfronts.js)
+      const n0 = sgn > 0 ? half - 0.05 : -half - out, n1 = sgn > 0 ? half + out : -half + 0.05;
       const t0 = -span / 2 + 0.7, t1 = span / 2 - 0.7;
       kc.push(hz ? { x0: t0, x1: t1, y0: -1, y1: FH - 0.02, z0: n0, z1: n1 }
                  : { x0: n0, x1: n1, y0: -1, y1: FH - 0.02, z0: t0, z1: t1 });
@@ -6061,7 +6062,7 @@
     // structural.js / collapse.js ask facadePick the same question and get
     // the same answer.
     const DRESS = shellDress(ox, oz, storeys, opts);
-    const openRoof = shellOpenRoof(storeys, DRESS, opts);
+    const openRoof = shellOpenRoof(storeys, DRESS, opts), OWNFRONT = !!(DRESS && DRESS.front);      // (its belts, corners and shop board are the grammar's: facades/townfronts.js)
     const facadeTakesRoof = !!(CBZ.facadeCrownsRoof && CBZ.facadeCrownsRoof(DRESS,
       function (salt) { return CBZ.hash01 ? CBZ.hash01(ox, oz, salt) : 0.42; }, storeys));
     const MPAL = CW.mpal;
@@ -7574,6 +7575,8 @@
       // corner PILASTERS tying the floors to the parapet line (masonry only)
       for (const sxp of [-1, 1]) for (const szp of [-1, 1])
         dbox(sxp * (w / 2 - 0.02), (rTop + pp) / 2, szp * (d / 2 - 0.02), 0.5, rTop + pp, 0.5, PIL);
+    } else if (OWNFRONT) {
+      // a town front turns its own corners
     } else if (MASONRY) {
       // masonry corners are QUOINED (alternating long/short corner stones) by
       // bldMasonryDress — neither a fat pilaster nor a glass-tower hairline.
@@ -7607,7 +7610,7 @@
       };
       const belt = (y, proj, th, c) => beltAt(0, 0, w, d, y, proj, th, c);
       // ---- BASE: a two-step belt cornice capping the podium (storeys >= 3) ----
-      if (storeys >= 3) {
+      if (storeys >= 3 && !OWNFRONT) {
         const baseFloors = storeys >= 8 ? 2 : 1;
         const by = baseFloors * FH;
         belt(by - 0.03, 0.16, 0.30, BASE);        // deep lower course
@@ -7620,7 +7623,7 @@
         for (let L = startF + every; L < storeys; L += every) belt(L * FH - 0.02, 0.09, 0.16, TRIM);
       }
       // ---- MAIN ROOFLINE: a two-step projecting cornice under the parapet ----
-      if (storeys >= 2) {
+      if (storeys >= 2 && !OWNFRONT) {
         belt(rTop - 0.06, 0.14, 0.22, TRIM);
         belt(rTop + 0.12, 0.22, 0.14, shadeHex(color, 0.80));
       }
@@ -12335,7 +12338,10 @@
     // per-kind storefront variety: the awning band picks up the trade accent and
     // the neon trim glows that accent so each storefront reads differently.
     const accent = kindAccent(kind);
-    const awnCol = (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
+    // (a grammar that paints its own board has its canvas from the same tins: the darker of the two)
+    const paint = b.kitSign && b.kitSign.paint, lum = (c) => (c >> 16) * 0.3 + (c >> 8 & 255) * 0.59 + (c & 255) * 0.11;
+    const awnCol = paint ? (lum(paint.bg) < lum(paint.fg) ? paint.bg : paint.fg)
+      : (kind === "bank" || kind === "cityhall" || kind === "hospital") ? color : accent;
     // CANOPY awning over the door (angled colour band, kind-tinted). The pitch
     // rotates about the FACADE-TANGENT axis (x for a ±z door, z for a ±x door —
     // the old axes were swapped, rolling the band sideways instead of pitching
@@ -12374,7 +12380,7 @@
     // a bank, a clinic or a public office does not hang striped canvas over
     // its windows: its front is the stone and the lettering
     const formal = { bank: 1, hospital: 1, cityhall: 1, courthouse: 1, federal: 1, dmv: 1, postoffice: 1, transit: 1, security: 1 };
-    if (!driveIn && !formal[kind]) {
+    if (!driveIn && !formal[kind] && !(b.kitSign && b.kitSign.awn === false)) {
       const tx = along ? 0 : 1, tz = along ? 1 : 0;           // the front's tangent (local)
       let bays = (b.shopBays && b.shopBays.length) ? b.shopBays.map(function (q) { return [q[0], q[1]]; }) : null;
       if (!bays) {
@@ -12467,8 +12473,8 @@
     }
     const KS = b.kitSign;
     if (KS && KS.s === side) {
-      const ksH = Math.max(0.55, KS.h - 0.08), ksW = Math.min(KS.w, ksH * 5.6);
-      const ksMat = new THREE.MeshBasicMaterial({
+      const ksH = KS.paint ? KS.h - 0.08 : Math.max(0.55, KS.h - 0.08), ksW = KS.paint ? KS.w : Math.min(KS.w, ksH * 5.6);
+      const ksMat = KS.paint && CBZ.paintedSignMat ? CBZ.paintedSignMat(name, KS.paint, ksW / ksH) : new THREE.MeshBasicMaterial({
         map: signFaceTex(name, color),
         polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
       });

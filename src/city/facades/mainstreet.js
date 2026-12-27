@@ -44,15 +44,17 @@
    CBZ.mainstreetWall tells a town what colour a lot's shell should be, so
    a street is many colours and the shop front matches the front above it.
 
-   NO COVERED WALK. A western main street's porch roof over the boardwalk
-   is 2.5-3 m deep; a grammar may stand 0.6 m proud before the shell has to
-   shrink on its lot, and the parcel fence cuts anything past the lot line.
-   It belongs to the town's own street-front pass (towngen.js, which builds
-   the clinic's canopy), where it would replace the shop's awnings.
+   THE COVERED WALK, the painted board and the pitched roof behind a false
+   front are the parts in facades/townfronts.js, built only where the spec
+   asks for them and says `front: true` (the shell then stands back far enough
+   and hangs no board or awning of its own over them).
 
    spec: { style: "mainstreet", flavor: "desert" | "snow" | ... (the
    town's settlement flavour, towngen.js), material: "brick" | "painted" |
-   "timber" | "adobe" (optional: forces the wall kind) }
+   "timber" | "adobe" | "stone" (optional: forces the wall kind) }
+   and from a town that chooses front by front (src/frontier/towns.js):
+   front, trim, corn, frame, shape, lift (0..1), walk { d, kind }, sign
+   { bg, fg, face }, form "gable" (the roof behind a false front), roof, iron
 ============================================================ */
 (function () {
   "use strict";
@@ -80,6 +82,7 @@
     painted: [0xd9cba3, 0x93a184, 0xc0857a, 0x8296a3, 0xc49a4a, 0xd8c27a, 0xe0dccf, 0xb4654a],
     timber:  [0x8d8678, 0x8e3a2c, 0xb98d45, 0xdcd6c6, 0x7f8c6c, 0x6f8190, 0x6b4a32, 0xc0a050],
     adobe:   [0xb98a5e, 0xc79a7a, 0xd2b48c, 0xc99b5c, 0xe3d9c2, 0xa8765a],
+    stone:   [0xc9bfa8, 0xb8b0a0, 0xd8cfb8, 0xa79c8a],
   };
   // a desert's boards are sun-bleached, a mountain town's freshly painted, a
   // fishing town's in what is left of the boats' paint
@@ -220,6 +223,7 @@
         painted: { pier: 0.58, pierP: 0.14, ret: [0.9, 1.3], lift1: [1.6, 2.3], lift2: [1.0, 1.45] },
         timber:  { pier: 0.44, pierP: 0.12, ret: [0.8, 1.1], lift1: [2.0, 2.5], lift2: [1.4, 1.9] },
         adobe:   { pier: 0.66, pierP: 0.18, ret: [1.0, 1.5], lift1: [1.4, 2.1], lift2: [1.0, 1.5] },
+        stone:   { pier: 0.66, pierP: 0.2, ret: [1.0, 1.4], lift1: [1.6, 2.2], lift2: [1.0, 1.5] },
       }[kind];
       /* FEW COLOURS. Every distinct colour is its own material bucket once
          the city is batched, so a building uses its wall, a dark (WD) and,
@@ -252,12 +256,23 @@
         cornKind = "board";
         FRAME = pick(0x3b04, [0xe6e1d4, TRIM, 0x2f3a33]);
         shape = weighted(H(0x3b05), [["square", 0.35], ["stepped", 0.25], ["gable", 0.2], ["crest", 0.2]]);
+      } else if (kind === "stone") {
+        TRIM = WL; TD = F.shade(WALL, 0.84); COPE = WL; BASEC = TD; CORN = WL; CD = WD;
+        cornKind = "metal";
+        FRAME = pick(0x3b04, [0x2f3a33, 0x1f2326, 0x4a3a2e]);
+        shape = weighted(H(0x3b05), [["balustrade", 0.4], ["pediment", 0.35], ["flat", 0.25]]);
       } else {
         TRIM = pick(0x3b01, [0xe8dcc4, 0xdccbb0, 0xeae2d2]); TD = WD; COPE = TRIM; BASEC = WD; CORN = TRIM; CD = WD;
         cornKind = "none";
         FRAME = pick(0x3b04, [0x2f6f7f, 0x3a5a7a, 0x6b4a2e, 0xe6e1d4]);
         shape = weighted(H(0x3b05), [["mission", 0.4], ["pueblo", 0.35], ["flat", 0.25]]);
       }
+      const S0 = spec || {}, own = !!S0.front && !!CBZ.TOWN_PARTS, TP = CBZ.TOWN_PARTS, walk = own ? S0.walk || null : null;
+      if (S0.trim != null) { if (COPE === TRIM) COPE = S0.trim; if (CORN === TRIM) CORN = S0.trim; TRIM = S0.trim; TD = F.shade(TRIM, 0.8); }
+      if (S0.corn != null && cornKind === "metal") { CORN = S0.corn; CD = F.shade(CORN, 0.6); }
+      if (S0.frame != null) FRAME = S0.frame;
+      if (S0.shape) shape = S0.shape;
+      const HB = own ? CBZ.HOUSE_PARTS.begin(ctx, F) : null, pitched = own && S0.form === "gable";
       F.windowFrame(ctx, FRAME);
       // a frame building's and an adobe's windows are casements in a plain frame
       if (kind === "adobe") for (let s = 0; s < 4; s++) F.windowStyle(ctx, s, "*", "house");
@@ -268,11 +283,12 @@
       const PW = K.pier, PP = K.pierP;
       const Yb = FH + 0.02;                    // over the shop front (its keep-clear ends at FH - 0.02)
       const span = df.span, half = span / 2;
-      const lift = ST === 1 ? lerp(K.lift1[0], K.lift1[1], H(0x3b10)) : lerp(K.lift2[0], K.lift2[1], H(0x3b10));
+      const hL = S0.lift != null ? S0.lift : H(0x3b10);
+      const lift = ST === 1 ? lerp(K.lift1[0], K.lift1[1], hL) : lerp(K.lift2[0], K.lift2[1], hL);
       // always clear of the side parapets, whatever the shell's own parapet
       // is, and the peak of a stepped or gabled top no more than 3 m up
       const missionRise = lerp(0.5, 0.8, H(0x3b22));
-      const RISE = { stepped: 0.9, pediment: 0.93, panel: 0.4, gable: 1.2, crest: 0.6, mission: missionRise + 0.08, pueblo: 0.86 }[shape] || 0;
+      const RISE = { stepped: 0.9, pediment: 0.93, panel: 0.4, gable: 1.2, crest: 0.6, mission: missionRise + 0.08, pueblo: 0.86, balustrade: 0.9 }[shape] || 0;
       let Ytop = rTop + Math.min(2.5, Math.max(lift, pp + 0.75));
       Ytop = Math.min(Ytop, rTop + Math.max(pp + 0.75, 3.0 - RISE));
       const Ps = rTop + pp + 0.18;             // the side and back parapets: over the host's coping
@@ -334,8 +350,8 @@
       for (const f of flanks) BF(f, PIN + 0.05, R + 0.06, Ytop, Ytop + CAP, -PIN - 0.05, PSK + 0.06, COPE);
 
       // ---- over the shop front: the lintel course and a shop cornice -----
-      B(df, inT0, inT1, Yb, Yb + 0.18, 0, PSK + 0.08, kind === "adobe" ? WD : TRIM);
-      if (ST >= 2 || kind === "timber") {
+      if (!walk) B(df, inT0, inT1, Yb, Yb + 0.18, 0, PSK + 0.08, kind === "adobe" ? WD : TRIM);
+      if (!walk && (ST >= 2 || kind === "timber")) {
         B(df, inT0 - 0.04, inT1 + 0.04, Yb + 0.18, Yb + 0.26, 0, PSK + 0.18, CD);
         B(df, inT0 - 0.08, inT1 + 0.08, Yb + 0.26, Yb + 0.38, 0, PSK + 0.26, CORN);
       }
@@ -343,7 +359,7 @@
       // ---- a two-part block's roof line where no cornice is: a plain band.
       // It also covers the host's own roofline belts (buildings.js MASSING
       // lays two, 0.14 and 0.22 m proud, on every face of a 2+ storey shell).
-      const roofBand = ST >= 2 && (cornKind === "board" || cornKind === "none");
+      const roofBand = !own && ST >= 2 && (cornKind === "board" || cornKind === "none");
       const BANDC = roofBand ? TRIM : CORN;
       if (roofBand) layer(rTop - 0.24, rTop + 0.24, 0.27, BANDC);
 
@@ -354,7 +370,7 @@
         const l0 = ST >= 2 ? rTop + 0.3 : fr0 + 0.3;
         for (let y = l0; y < fr1 - 0.15; y += 0.32) B(df, inT0, inT1, y, y + 0.03, PSK, PSK + 0.02, WD);
       }
-      if (ST === 1 && (kind === "brick" || kind === "painted") && (shape === "panel" || fr1 - fr0 > 0.6)) {
+      if (!own && ST === 1 && (kind === "brick" || kind === "painted") && (shape === "panel" || fr1 - fr0 > 0.6)) {
         const pw = Math.min(span * 0.5, 6.5) / 2, py0 = fr0 + 0.14, py1 = fr1 - 0.12;
         if (py1 - py0 > 0.35) {
           const bc = TRIM, bw = 0.1;
@@ -382,6 +398,7 @@
 
       // ---- the top of the front: its shape -------------------------------
       topShape();
+      if (own) ownFront();
 
       // ============================================================
       //  2. THE SIDES
@@ -407,12 +424,12 @@
         // the water table, and the band that caps a two-part block's wall
         B(f, -L / 2 - PSK - 0.06, L / 2 + PSK + 0.06, 0, 0.7, 0, PSK + 0.06, BASEC);
         if (ST >= 2) {
-          BF(f, R, L + PSK, rTop - 0.24, rTop + 0.24, 0, 0.27, BANDC);
+          if (!pitched) BF(f, R, L + PSK, rTop - 0.24, rTop + 0.24, 0, own ? 0.16 : 0.27, BANDC);
           if (ST >= 3) BF(f, -PSK, L + PSK, FH - 0.2, FH + 0.18, 0, 0.19, TRIM);
         }
         for (const hl of holes) dressWindow(f, hl.t0, hl.t1, hl.y0, hl.y1, false);
         if (ghost) ghostSign(f, Lg);
-        sideParapet(f);
+        if (!pitched) sideParapet(f);
         if (fi === chimSide) chimney(f);
         if (kind === "adobe") canales(f);
       });
@@ -426,6 +443,33 @@
       // ============================================================
       //  the parts
       // ============================================================
+
+      /* WHAT A TOWN ASKS FOR FRONT BY FRONT (facades/townfronts.js TOWN_PARTS):
+         the walk, the iron shop front or dressed stone, the name on a board, the
+         roof behind a false front. The board hangs where that front has room for
+         it: on the false front, on the edge of the walk, or on the header over
+         the glass. */
+      function ownFront() {
+        const paint = Object.assign({ bg: 0x2a2f2c, fg: 0xe8dcc0, face: "serif" }, S0.sign), T = TRIM === WD ? WD : TRIM;
+        let W = null;
+        if (walk) W = TP.walk(HB, Object.assign({ y: 2.7, kind: "shed", post: kind === "timber" ? 0.15 : 0.17, bay: 3, trim: walk.kind === "arcade" ? WALL : T, roof: walk.kind === "arcade" ? TRIM : S0.roof != null ? S0.roof : 0x7a7f82, deck: walk.kind === "arcade" ? 0xa9a396 : 0x7f6f5a, ribs: 0.75, rail: walk.kind === "gallery" || walk.kind === "flat" ? (S0.rail != null ? S0.rail : T) : null }, walk));
+        const y0 = (W ? Math.max(W.top + 0.1, Yb + 0.1) : Yb + 0.3), y1 = (Hc ? Yc : Ytop) - 0.14, room = y1 - y0;
+        if (ST === 1 && room > 0.55) { const h = Math.min(0.95, room); TP.sign(HB, { y0: y0 + (room - h) / 2 + 0.02, y1: y0 + (room + h) / 2 - 0.02, w: Math.min(span * 0.72, h * 9), at: PSK + 0.03, paint: paint, awn: W ? false : S0.awn }); }
+        else if (W) { const e = W.edge; TP.sign(HB, { y0: e + 0.08, y1: e + 0.6, w: Math.min(5.2, span * 0.6), at: W.d - 0.03, paint: paint, awn: false }); }
+        else TP.sign(HB, { y0: FH - 0.74, y1: FH - 0.18, w: Math.min(6.4, span * 0.62), at: 0.13, paint: paint, awn: S0.awn });
+        if (S0.iron != null && !walk) {
+          // cast-iron: a slim column each side of the door and at the ends of the glass, a beam on them
+          const I = S0.iron, yb = FH - 0.98;
+          for (const t of [-half + 0.86, -1.32, 1.32, half - 0.86]) { B(df, t - 0.06, t + 0.06, 0.3, yb, 0.12, 0.24, I); B(df, t - 0.11, t + 0.11, 0, 0.32, 0.12, 0.29, I); B(df, t - 0.11, t + 0.11, yb - 0.2, yb, 0.12, 0.29, I); }
+          B(df, inT0, inT1, yb, yb + 0.16, 0.12, 0.27, I);
+        }
+        if (kind === "stone" && !lite) for (const sg of [-1, 1]) for (let y = 0.6, r = 0; y < pierTop - 0.4; y += 0.46, r++) { const l = r % 2 ? 0.5 : 0.78; B(df, sg < 0 ? -half - PSK - 0.05 : half - l, sg < 0 ? -half + l : half + PSK + 0.05, y, y + 0.4, PP, PP + 0.04, r % 2 ? WL : TD); }
+        for (let k = 2; k < ST; k++) B(df, inT0, inT1, k * FH + 0.2, k * FH + 0.36, PSK, PSK + 0.07, TRIM);
+        if (pitched) {
+          const C = half + 0.08, y = rTop + pp + 0.14, back = 0.35;
+          TP.gable(HB, { ridge: "in", pitch: Math.max(0.2, Math.min(0.5, (Ytop + 0.25 - y) / C)), front: -0.42, back: back, side: Math.min(0.45, (S0.side || 0.7) - 0.1), roof: S0.roof != null ? S0.roof : 0x7a7f82, wall: WALL, trim: T, proj: PSK, ribs: 0.75, rib: F.shade(S0.roof != null ? S0.roof : 0x7a7f82, 0.82), snow: S0.snow });
+        }
+      }
 
       // n windows over a side wall between aLo and aHi metres from the front,
       // wide enough together to keep the host's forced rhythm off the wall
@@ -459,6 +503,10 @@
             B(f, t0 + W * 0.12, t1 - W * 0.12, y1 + 0.12, y1 + 0.22, 0, PSK + 0.05, WL);
             B(f, tc - 0.1, tc + 0.1, y1 + 0.02, y1 + 0.26, 0, PSK + 0.08, TRIM);
           } else B(f, t0 - 0.14, t1 + 0.14, y1, y1 + 0.2, 0, PSK + 0.05, TRIM);
+        } else if (kind === "stone") {
+          B(f, t0 - 0.14, t1 + 0.14, y0 - 0.12, y0, 0, PSK + 0.09, TRIM);
+          B(f, t0 - 0.16, t1 + 0.16, y1, y1 + 0.2, 0, PSK + 0.06, TRIM);
+          if (front) { B(f, tc - 0.12, tc + 0.12, y1 - 0.02, y1 + 0.28, 0, PSK + 0.1, TRIM); for (const e of [t0 - 0.16, t1]) B(f, e, e + 0.16, y0, y1, 0, PSK + 0.04, TD); }
         } else if (kind === "painted") {
           B(f, t0 - 0.1, t1 + 0.1, y0 - 0.09, y0, 0, PSK + 0.06, TRIM);
           B(f, t0 - 0.06, t1 + 0.06, y1, y1 + 0.15, 0, PSK + 0.03, TRIM);
@@ -496,7 +544,7 @@
         // brackets: one over each corner pier, then on a 2.2 m rhythm
         const by0 = y + 0.02, by1 = y + fz + bd + so;
         const ends = [-half + PW / 2, half - PW / 2];
-        const n = lite ? 0 : Math.max(0, Math.round((inT1 - inT0) / 2.2) - 1);
+        const n = lite ? 0 : Math.max(0, Math.round((inT1 - inT0) / (own ? 1.5 : 2.2)) - 1);
         const ts = ends.slice();
         for (let i = 1; i <= n; i++) ts.push(inT0 + i * (inT1 - inT0) / (n + 1));
         for (const t of ts) B(df, t - 0.09, t + 0.09, by0, by1, 0, Pc * 0.86, CORN);
@@ -576,6 +624,11 @@
             B(df, -hw, hw, y + i * rise / 4, y + (i + 1) * rise / 4, -PIN, PSK, WALL);
           }
           B(df, -A * 0.32, A * 0.32, y + rise, y + rise + 0.08, -PIN - 0.03, PSK + 0.05, COPE);
+        } else if (shape === "balustrade") {
+          const p = 0.85, n = Math.max(6, Math.round((2 * half - 1) / (lite ? 0.7 : 0.36)));
+          for (const t of [-half + 0.3, 0, half - 0.3]) B(df, t - 0.36, t + 0.36, y, y + p, -0.34, PSK - 0.02, WALL);
+          for (let i = 0; i < n; i++) { const t = -half + 0.5 + (i + 0.5) * (2 * half - 1) / n; B(df, t - 0.07, t + 0.07, y, y + p - 0.16, -0.2, -0.04, WL); }
+          B(df, -half - PSK, half + PSK, y + p - 0.16, y + p, -0.36, PSK + 0.04, WL);
         } else if (shape === "pueblo") {
           raise(half * 0.55, y, y + 0.36);
           raise(half * 0.22, y + 0.36 + CAP, y + 0.36 + CAP + 0.3);

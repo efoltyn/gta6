@@ -1187,7 +1187,7 @@
         // Decide the program before construction. Integrated skyline lots are
         // still the same shop/home records; only their final shell height differs.
         const isShop = (pick.lotKind || (lt.zone === "residential" ? "home" : "shop")) === "shop";
-        const storeysBase = storeysFor(pick.storeys, lt.ring, lt, isShop); // one shell, final height
+        const storeysBase = lt.front ? lt.front.st : storeysFor(pick.storeys, lt.ring, lt, isShop); // one shell, final height
         /* WHO LIVES ON THIS STREET (city/house_plan.js wealth: the town's own
            level, nudged by what the home rents for). A street with money
            builds two storeys where a poor one builds a bungalow, and each
@@ -1222,7 +1222,7 @@
         const shopFlavor = comp ? comp.flavor : (CBZ.settlementFlavorOf ? CBZ.settlementFlavorOf(cfg) : "generic");
         const townStyle = cfg.shopDress && storeysBase <= 4 ? { style: cfg.shopDress }
           : storeys <= 2 && !baseOpts0.showroom && !baseOpts0.garageGround && CBZ.facadeDef && CBZ.facadeDef("mainstreet")
-            ? { style: "mainstreet", flavor: shopFlavor, material: (pick.walls || (LAY && LAY.def && LAY.def.walls)) || undefined } : null;
+            ? { style: "mainstreet", flavor: shopFlavor } : null;
         /* A BLOCK OF FLATS IS NOT A HOUSE. Every home went through the house
            lot below, and the hotels on the resort's front, the tenements and
            the flats at Rivergate's gate, four to seven storeys on lots of
@@ -1239,8 +1239,10 @@
         // its shell is painted in what that grammar builds this lot of (the
         // shop front's piers are the shell's own wall); the trade's colour
         // stays on the sign
-        const shellColor = baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
-          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor, pick.walls || (LAY && LAY.def && LAY.def.walls)) : color;
+        // (a drawn town has dealt its fronts already, sizes, colours and all: src/frontier/towns.js fronts())
+        const FRONT = isShop && lt.front && baseOpts.dress === lt.front.dress ? lt.front : null;
+        const shellColor = FRONT ? FRONT.wall : baseOpts.dress && baseOpts.dress.style === "mainstreet" && CBZ.mainstreetWall
+          ? CBZ.mainstreetWall(lt.cx, lt.cz, shopFlavor) : color;
         /* THE SHELL FITS ITS FACADE ON ITS OWN LOT. A town lot is its parcel
            (the footway runs round the block outside it, the next lot abuts
            it), and the shell used to be the lot less 0.75 m a side whatever
@@ -1287,15 +1289,15 @@
            between them. Its depth is still fitted to its facade (the front
            and back setbacks its own grammar needs). */
         const ROW = isShop && lt.role === "shop";
-        const fit = !HLOT && CBZ.cityFitShell ? CBZ.cityFitShell(lt.cx, lt.cz, lt.w, lt.d, 0.75, storeys,
-          typeof sideArg === "number" ? sideArg : null, baseOpts) : null;
+        const fit = FRONT || (!HLOT && CBZ.cityFitShell ? CBZ.cityFitShell(lt.cx, lt.cz, lt.w, lt.d, 0.75, storeys,
+          typeof sideArg === "number" ? sideArg : null, baseOpts) : null);
         let w = HLOT ? HLOT.w : Math.max(8, fit ? fit.w : lt.w - 1.5), d = HLOT ? HLOT.d : Math.max(8, fit ? fit.d : lt.d - 1.5);
         if (ROW) { if (lt.door.nz) w = lt.w - 0.3; else d = lt.d - 0.3; }
         const bx = HLOT ? HLOT.x : lt.cx, bz = HLOT ? HLOT.z : lt.cz;
         // the lot fence: a house's yards are its own margins (the plan keeps
         // them clear), so only a shell filling its parcel is fenced (a row
         // shop: by its front and back)
-        const lotReach = HLOT ? -1 : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
+        const lotReach = HLOT ? -1 : FRONT ? FRONT.reach : ROW ? (lt.door.nz ? lt.d - d : lt.w - w) / 2 : Math.min(lt.w - w, lt.d - d) / 2;
         // (a boarding house's stair is its plan's, beside its corridor, as a
         //  house's is: no service core, whose slab hole the plan would not use)
         const lodgingPick = isShop && (pick.shopKind || inferShopKind(pick.name)) === "lodging";
@@ -1317,7 +1319,7 @@
           const rawCol = cw ? cw.color : shellColor;
           return { storeys: storeys, color: CBZ.cityGradeHex ? CBZ.cityGradeHex(rawCol) : rawCol,
             facade: cw ? cw.facade : "office", masonry: !!(cw && cw.masonry), isHouse: !!isHouse,
-            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" || hStyle === "terracevilla" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : "flat",
+            roof: isHouse ? (hStyle === "adobe" || hStyle === "desertmod" || hStyle === "techhouse" || hStyle === "terracevilla" ? "flat" : (hStyle === "ranch" || hStyle === "manor" || hStyle === "spanish" || hStyle === "plantation" ? "hip" : "gable")) : FRONT ? FRONT.roof : "flat",
             style: hStyle || null, fh: (shellOpts && shellOpts.fh > 2.4 && shellOpts.fh < 8) ? +shellOpts.fh : 3.2,
             look: CBZ.cityShellSkin ? function () { return CBZ.cityShellSkin(bx, bz, w, d, storeys, typeof sideArg === "number" ? sideArg : lt.doorSide, shellColor, shellOpts); } : null };
         };
@@ -2194,7 +2196,7 @@
     // farm town, not to a finance district's glass towers or a casino strip.
     const FRONTIER = { desert: 1, farmland: 1, forest: 1, village: 1, snow: 1 };
     const frontier = !comp || !comp.flavor || FRONTIER[comp.flavor] === 1;
-    const railN = frontier ? Math.min(8, lots.length) : 0;
+    const railN = frontier && !LAY ? Math.min(8, lots.length) : 0;      // (a drawn town's kerb: src/frontier/kerbside.js)
     if (railN > 0) {
       const railIM = new THREE.InstancedMesh(new THREE.BoxGeometry(3.2, 0.18, 0.18), cmat(WOOD), railN);
       const postIM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.18, 1.1, 0.18), cmat(WOOD), railN * 2);
