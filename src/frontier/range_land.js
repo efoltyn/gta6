@@ -179,8 +179,8 @@ vec3 treesAt(vec2 p,float many,float px){
   base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir); sn*=1.0-0.90*fir;
   vec3 Ns=N, snow=${V3(.60,.640,.695)};
   if(sn>0.02){
-    vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.90,0.94,0.99),vec3(1.05),smoothstep(0.30,0.68,sw.b)); landGlint=max(landGlint*soil,sn*sw.a);
-    Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); if(eye<160.0)Ns-=snowLip(sn,N,0.30)*(1.0-smoothstep(60.0,160.0,eye)); Ns=normalize(Ns);
+    vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.78,0.85,0.94),vec3(1.06),smoothstep(0.26,0.70,sw.b)); landGlint=max(landGlint*soil,sn*sw.a);
+    Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
   }
   base=mix(base,snow,sn)*(1.0-0.42*throw_*(1.0-fir));
   vec4 rn=runSnow(lp.xz,eye); if(rn.w>0.0){base=mix(base,${V3(.63,.668,.72)}*rn.z,rn.w); Ns=normalize(mix(Ns,N-vec3(rn.x,0.0,rn.y),rn.w)); sn=max(sn,rn.w); landGlint*=1.0-0.5*rn.w;}
@@ -206,7 +206,7 @@ vec3 treesAt(vec2 p,float many,float px){
            and it is only its form one looks at. Where other land stands in the way there is none of it, and snow in the shade is
            lit by the sky alone, and is blue. */
         .replace("#include <lights_fragment_begin>","vec3 rgNow=(viewMatrix*vec4(uCbzHazeSun,0.0)).xyz, rgTo=(viewMatrix*vec4(uRgSun.xyz,0.0)).xyz;\n"+THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n\t\tif(dot(directLight.direction,rgNow)>0.998){directLight.direction=rgTo;directLight.color*=rgLit.x;}"))
-        .replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=rgLit.y*mix(vec3(1.0),vec3(0.84,0.97,1.16),rgLit.z);\nreflectedLight.directDiffuse*=1.0+landGlint;");
+        .replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=rgLit.y*mix(vec3(1.0),vec3(0.84,0.97,1.16),rgLit.z);\n{ float d=reflectedLight.directDiffuse.g; reflectedLight.directDiffuse*=(1.0-rgLit.z*0.62*max(0.0,d-0.40)/max(d,0.01))*(1.0+landGlint); }");
     },"frontier-range-1",false,true);
   }
   // the sun the range is shown by, and which of the eight horizons it stands over

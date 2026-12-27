@@ -85,9 +85,10 @@
   vec4 m1=texture2D(uLandN,lp.xz/57.0+0.13), m2=texture2D(uLandN,vec2(lp.x+lp.z*0.4,lp.z-lp.x*0.4)/211.0);
   // where snow lies: all of it far north, then with holes, then in patches, to an edge one can step over
   if(landSnow>0.002){
-    float hole=m1.r*0.52+m2.r*0.24+0.12; hole+=0.24*(eye<420.0?mix(texture2D(uLandN,lp.xz/9.1+0.2).r,0.5,smoothstep(160.0,420.0,eye)):0.5)-0.12; if(eye<60.0)hole+=(texture2D(uLandN,lp.xz/1.7).b-0.5)*0.10*(1.0-smoothstep(20.0,60.0,eye));
-    float cv=smoothstep(hole-0.045,hole+0.075,landSnow*1.12-0.06); diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.60,0.640,0.695)*(0.95+0.10*m2.r),cv);
-    if(eye<90.0)landDip+=snowLip(cv,vec3(0.0,1.0,0.0),0.16)*(1.0-smoothstep(30.0,90.0,eye));
+    float wide_=m1.r*0.52+m2.r*0.24, near_=landSnow*1.12-0.06, h1=holeAt(lp.xz,eye)+wide_, cv=smoothstep(h1-0.045,h1+0.075,near_);
+    diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.60,0.640,0.695)*(0.95+0.10*m2.r),cv);
+    // the edge of a sheet of snow: lit where it looks at the sun, its shadow on the ground behind it
+    if(eye<70.0&&near_-wide_<0.62){float h2=holeAt(lp.xz+normalize(uCbzHazeSun.xz+1e-4)*max(0.09,eye*0.005),eye)+wide_, rim=(cv-smoothstep(h2-0.045,h2+0.075,near_))*(1.0-smoothstep(30.0,70.0,eye)); diffuseColor.rgb*=1.0+rim*vec3(0.62,0.56,0.46)*(rim>0.0?0.45:1.15);}
   }
   float cmax=max(diffuseColor.r,max(diffuseColor.g,diffuseColor.b)), white=smoothstep(0.74,0.88,min(diffuseColor.r,min(diffuseColor.g,diffuseColor.b))/max(cmax,0.001))*smoothstep(0.07,0.18,cmax);
   // (a 7 m tile seen from a hill is wallpaper: it goes before its repeats can be counted)
@@ -128,7 +129,7 @@
     diffuseColor.rgb=mix(diffuseColor.rgb,vec3(dot(diffuseColor.rgb,vec3(0.36,0.52,0.12)))*vec3(1.16,1.02,0.58),grass*0.45);     // (rough pasture, not a lawn)
     diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(0.050,0.062,0.028),vec3(0.105,0.100,0.056),sand)*(0.45+0.6*t1.b+0.6*fray),brush*(1.0-0.60*white));
     // snow: as the wind has laid it
-    if(white>0.01){vec4 sw=snowAt(lp.xz,eye); landDip+=white*vec3(sw.r,0.0,sw.g); landGlint=white*sw.a; diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(0.90,0.94,0.99),vec3(1.05),smoothstep(0.30,0.68,sw.b)),white);
+    if(white>0.01){vec4 sw=snowAt(lp.xz,eye); landDip+=white*vec3(sw.r,0.0,sw.g); landGlint=white*sw.a; diffuseColor.rgb*=mix(vec3(1.0),mix(vec3(0.80,0.87,0.95),vec3(1.05),smoothstep(0.26,0.70,sw.b)),white);
     }
   }
 `, LAND_GLSL="\n{\n#ifdef USE_COLOR_ALPHA\nfloat landSnow=1.0-vColor.a;\n#else\nfloat landSnow=0.0;\n#endif\n"+GROUND_GLSL+`  { vec4 rn=runSnow(lp.xz,eye); if(rn.w>0.0){diffuseColor.rgb=mix(diffuseColor.rgb,vec3(0.63,0.668,0.72)*rn.z,rn.w); landDip=mix(landDip,vec3(rn.x,0.0,rn.y),rn.w); landGlint*=1.0-0.5*rn.w;} }
@@ -251,7 +252,11 @@ gl_FragColor.rgb=mix(gl_FragColor.rgb,${(THREE.ShaderChunk.fog_fragment||"").ind
   /* SNOW THE WIND HAS WORKED (F.snowTile): drifts and sastrugi in three sizes, each gone before its repeats can be counted. xz of
      the answer: how it leans (metres a metre, off the ground's own slope); b its height, 0..1; a the glitter of single crystals,
      each of which looks its own way and flashes when the eye and the sun stand right for it. */
-  const SNOW_GLSL=`vec3 landDip=vec3(0.0); float landGlint=0.0;
+  const SNOW_GLSL=`// how much snow it takes to cover a place: nothing in a hollow, much on a tuft
+float holeAt(vec2 p,float eye){
+  float h=0.24*(eye<420.0?mix(texture2D(uLandN,p/9.1+0.2).r,0.5,smoothstep(160.0,420.0,eye)):0.5); if(eye<60.0)h+=(texture2D(uLandN,p/1.7).b-0.5)*0.10*(1.0-smoothstep(20.0,60.0,eye)); return h;
+}
+vec3 landDip=vec3(0.0); float landGlint=0.0;
 vec4 snowAt(vec2 p,float eye){
   vec2 w=vec2(p.x*0.94+p.y*0.34,p.y*0.94-p.x*0.34); vec4 a=texture2D(uSnowT,w/61.0+0.17)-0.5, b=eye<330.0?texture2D(uSnowT,w/14.3)-0.5:vec4(0.0), c=eye<40.0?texture2D(uSnowT,w/3.7+0.31)-0.5:vec4(0.0);
   vec2 d=a.rg*0.40*(1.0-smoothstep(500.0,1400.0,eye))+b.rg*0.52*(1.0-smoothstep(70.0,330.0,eye))+c.rg*0.30*(1.0-smoothstep(9.0,40.0,eye)); float gl=0.0;
@@ -259,12 +264,7 @@ vec4 snowAt(vec2 p,float eye){
     float cell=exp2(floor(log2(max(eye,0.7)*0.0026))); vec2 i=floor(p/cell); vec3 h=fract(vec3(i.xyx)*vec3(0.1031,0.1030,0.0973)); h+=dot(h,h.yxz+33.33); h=fract((h.xxy+h.yzz)*h.zyx);
     vec3 v=normalize(cameraPosition-uShift-vLandW); gl=smoothstep(0.9965,0.9995,dot(normalize(v+uCbzHazeSun+vec3(0.0,0.02,0.0)),normalize(vec3(h.x-0.5,0.32,h.y-0.5))))*step(0.45,h.z)*(1.0-smoothstep(16.0,46.0,eye))*1.6;
   }
-  return vec4(d.x*0.94-d.y*0.34,d.x*0.34+d.y*0.94,0.5+a.b*0.6+b.b*0.5+c.b*0.25+(b.a+c.a)*0.10,gl);
-}
-// the lip of a sheet of snow that covers k of the pixel and is h metres deep: how the ground leans there
-vec3 snowLip(float k,vec3 n,float h){
-  vec3 px=dFdx(vLandW), py=dFdy(vLandW), r1=cross(py,n), r2=cross(n,px); float det=dot(px,r1); vec3 g=(dFdx(k)*r1+dFdy(k)*r2)*sign(det)*h/max(abs(det),1e-5);
-  return g*min(1.0,0.8/(length(g)+1e-4));
+  return vec4(d.x*0.94-d.y*0.34,d.x*0.34+d.y*0.94,0.5+a.b*0.6+b.b*0.5+c.b*0.42*(1.0-smoothstep(9.0,40.0,eye))+(b.a+c.a)*0.14,gl);
 }
 `;
   /* THE GROOMED RUN (towns.js F.skiRun) is the land's own snow, whatever mesh lies there: a picture four metres a point of how far
