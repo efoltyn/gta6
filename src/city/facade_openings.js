@@ -498,8 +498,8 @@
     } else if (top - leafTop > 0.004) {
       emitBox(E, f, t - W / 2, t + W / 2, leafTop - 0.03, top, s0, s1, FC);            // head stop
     }
-    // the architrave round the same hole on the room's side
-    if (dr.depth > 0.12 && jTop > yb + 1.6) {
+    // the architrave round the same hole on the room's side (o.inside false: the rooms behind it case their own doors, city/fitout_house.js)
+    if (dr.depth > 0.12 && jTop > yb + 1.6 && o.inside !== false) {
       for (const s of [-1, 1]) {
         const edge = t + s * (W / 2 + 0.042);
         emitBox(E, f, edge - 0.042, edge + 0.042, yb, top,

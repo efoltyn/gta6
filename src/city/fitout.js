@@ -206,7 +206,8 @@
                       plaster: 2.5, subway: 0.45, brick: 0.61, terrazzo: 2.0, ceiling: 2.4,
                       // the finishes of a house of state (interior_programs.js THE FINISH):
                       //   marble   one 1.2 m tile = four 60 cm slabs, veined, 1 mm joints
-                      //   parquet  one 1.2 m tile of oak herringbone, 7 x 40 cm blocks
+                      //   stone    the same, unjointed: worktops, mantels, sills
+                      //   parquet  one 1.2 m tile of oak herringbone, 8.5 x 42 cm blocks
                       //   veneer   1.6 m of quarter-cut walnut/oak: panelling, doors, desks
                       //   paint    0.8 m of eggshell on joinery (casings, skirtings, mouldings)
                       //   fabric   0.6 m of silk damask / linen weave (curtains, upholstery)
@@ -214,7 +215,7 @@
                       //   oil      a 1.2 m canvas of brushed paint (the portraits)
                       //   uph      0.5 m of upholstery weave (sofas, chairs): a tight
                       //            basket weave, no folds, no figure
-                      marble: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5,
+                      marble: 1.2, stone: 1.2, parquet: 1.2, veneer: 1.6, paint: 0.8, fabric: 0.6, rug: 2.4, oil: 1.2, uph: 0.5,
                       // the trades' own finishes (fitout_work.js LOOKS):
                       //   tin      0.6 m pressed-metal ceiling panel
                       //   bead     8 tongue-and-groove boards of 9 cm
@@ -224,8 +225,10 @@
                       //   deck     ribbed steel roof deck, a rib every 15 cm
                       tin: 0.6, bead: 0.72, hex: 0.4, quarry: 0.6, plank: 2.4, deck: 0.6,
                       //   rubber   gym flooring: black crumb with flecks, butt-jointed metre tiles
-                      rubber: 2.0 };
-  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, parquet: 512, rug: 512 };
+                      rubber: 2.0,
+                      //   grain    0.9 m of furniture timber, pale: the vertex colour is the wood
+                      grain: 0.9 };
+  const TEX_SIZE = { ceiling: 512, plank: 512, wood: 1024, brick: 512, concrete: 512, carpet: 512, gaming: 512, terrazzo: 512, marble: 512, stone: 512, parquet: 512, rug: 512 };
   const MATS = {};
   function rnd(seed) { let s = seed >>> 0; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
   function canvas(n) { const c = document.createElement("canvas"); c.width = c.height = n; return c; }
@@ -390,11 +393,11 @@
     plaster: function (x, n) {                       // painted plaster: near-white, the tint is the paint
       x.fillStyle = "#f4f4f2"; x.fillRect(0, 0, n, n);
       const r = rnd(70);
-      for (let i = 0; i < 14; i++) blot(x, n, r() * n, r() * n, 20 + r() * 60, r() < 0.5 ? "0,0,0" : "255,255,255", 0.012 + r() * 0.014);
-      noise(x, n, 0, 0.05, 7000, 2.2, 71);            // roller stipple
+      for (let i = 0; i < 10; i++) blot(x, n, r() * n, r() * n, 40 + r() * 70, r() < 0.5 ? "0,0,0" : "255,255,255", 0.006 + r() * 0.008);
+      noise(x, n, 0, 0.022, 9000, 1.0, 71);           // roller stipple: a millimetre, and hardly there
     },
     subway: function (x, n) {                        // 15 x 7.5 cm gloss subway tile, 3 mm grout
-      x.fillStyle = "#b3b6b5"; x.fillRect(0, 0, n, n);
+      x.fillStyle = "#cfd0cc"; x.fillRect(0, 0, n, n);
       const rows = 6, cols = 3, th = n / rows, tw = n / cols, r = rnd(76);
       for (let j = 0; j < rows; j++) for (let i = -1; i < cols; i++) {
         const off = (j & 1) ? tw / 2 : 0, t = 238 + ((r() * 12) | 0);
@@ -433,7 +436,9 @@
     // ---- THE FINISHES OF A HOUSE OF STATE ----------------------------------
     // All painted near-neutral: the vertex colour (the room's own tint) is the
     // stone, the stain or the paint, so one canvas serves every room.
-    marble: function (x, n) {                        // honed white marble, 60 cm slabs, grey veining
+    // honed white stone, grey veining: one slab (a worktop, a mantel), or laid
+    // as 60 cm slabs (a floor, a wall)
+    stone: function (x, n) {
       const r = rnd(301), q = n / 2;
       x.fillStyle = "#f1efea"; x.fillRect(0, 0, n, n);
       for (let i = 0; i < 2; i++) for (let j = 0; j < 2; j++) {
@@ -458,28 +463,25 @@
         }
       }
       noise(x, n, 0, 0.03, 9000, 1.0, 302);
-      // the joints: a 1 mm hairline with its catch-light
+    },
+    marble: function (x, n) {
+      PAINT.stone(x, n); const q = n / 2;            // the joints: a 1 mm hairline with its catch-light
       x.fillStyle = "rgba(70,68,64,0.45)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q, 0, 1, n); x.fillRect(0, k * q, n, 1); }
       x.fillStyle = "rgba(255,255,255,0.35)"; for (let k = 0; k < 2; k++) { x.fillRect(k * q + 1, 0, 1, n); x.fillRect(0, k * q + 1, n, 1); }
     },
-    parquet: function (x, n) {                       // oak herringbone, 70 x 400 mm blocks, 1.2 m tile
-      x.fillStyle = "#6e4f33"; x.fillRect(0, 0, n, n);
-      const r = rnd(311), bw = n / 17.14, bl = bw * 5.71;        // 7 cm x 40 cm on a 1.2 m tile
-      // the herringbone as rows of chevrons: blocks at +-45 deg, stepped
-      for (let row = -4; row < 26; row++) for (let col = -3; col < 6; col++) {
-        for (let side = 0; side < 2; side++) {
-          const t = 0.86 + r() * 0.26, warm = (r() - 0.5) * 14;
-          const cx0 = col * bl * 1.414 + (side ? bl * 0.707 : 0), cy0 = row * bw * 1.414;
-          x.setTransform(1, 0, 0, 1, 0, 0);
-          x.translate(cx0, cy0); x.rotate(side ? -Math.PI / 4 : Math.PI / 4);
-          x.fillStyle = rgb(150 * t + warm, 110 * t + warm * 0.4, 72 * t - warm * 0.3);
-          x.fillRect(0, 0, bl, bw);
-          for (let g = 0; g < 5; g++) {
-            const al = 0.04 + r() * 0.08;
-            x.fillStyle = r() < 0.6 ? "rgba(60,36,18," + al.toFixed(3) + ")" : "rgba(255,230,190," + (al * 0.6).toFixed(3) + ")";
-            x.fillRect(0, 1 + r() * (bw - 2), bl, 0.7 + r());
-          }
-          x.fillStyle = "rgba(30,18,8,0.55)"; x.fillRect(0, 0, bl, 1); x.fillRect(0, 0, 1, bw);
+    parquet: function (x, n) {                       // oak herringbone, 85 x 424 mm blocks: two bays and ten courses to a 1.2 m tile
+      x.fillStyle = "#3f2a18"; x.fillRect(0, 0, n, n);
+      const W = n * Math.SQRT2 / 20, L = W * 5, s = W / Math.SQRT2;
+      for (let bay = -1; bay < 4; bay++) for (let c = -6; c < 16; c++) for (let up = 0; up < 2; up++) {
+        const r = rnd(311 + ((bay + 2) % 2) * 400 + ((c + 20) % 10) * 37 + up * 1009); r(); r();       // (a block that runs over the tile's edge is the same block on the other side)
+        // the block lies one way or the other, its end on the next one's side
+        x.setTransform(1, 0, 0, 1, bay * 10 * s + (up ? 9 * s : 0), (2 * c - (up ? 9 : 0)) * s); x.rotate(Math.PI / 4);
+        const w = up ? W : L, h = up ? L : W, t = 0.9 + r() * 0.2, warm = (r() - 0.5) * 12;
+        x.fillStyle = rgb(158 * t + warm, 116 * t + warm * 0.4, 76 * t - warm * 0.3); x.fillRect(0.4, 0.4, w - 0.8, h - 0.8);
+        for (let g = 0; g < 6; g++) {
+          const al = 0.04 + r() * 0.07, a = 1 + r() * (W - 3), b = 0.6 + r();
+          x.fillStyle = r() < 0.6 ? "rgba(60,36,18," + al.toFixed(3) + ")" : "rgba(255,230,190," + (al * 0.6).toFixed(3) + ")";
+          if (up) x.fillRect(a, 0.4, b, h - 0.8); else x.fillRect(0.4, a, w - 0.8, b);
         }
       }
       x.setTransform(1, 0, 0, 1, 0, 0);
@@ -497,6 +499,16 @@
       for (let i = 0; i < 26; i++) blot(x, n, r() * n, r() * n, 10 + r() * 40, r() < 0.5 ? "70,40,18" : "255,236,200", 0.04 + r() * 0.05);
       for (let i = 0; i < 300; i++) { x.fillStyle = "rgba(255,240,215,0.10)"; wrapFill(x, n, r() * n, r() * n, 3 + r() * 6, 0.8); }   // ray fleck
       noise(x, n, 0, 0.04, 4000, 1.0, 322);
+    },
+    grain: function (x, n) {                         // furniture timber, the grain up v: pale, so any wood is a tint of it
+      x.fillStyle = "#efe9e0"; x.fillRect(0, 0, n, n);
+      const r = rnd(327);
+      for (let i = 0; i < 90; i++) { x.fillStyle = "rgba(74,46,22," + (0.01 + r() * 0.026).toFixed(3) + ")"; wrapFill(x, n, r() * n, 0, 0.7 + r() * 2.4, n); }
+      for (let i = 0; i < 7; i++) {                  // the cathedral figure: a few long nested arches
+        const cx = r() * n, w = 8 + r() * 12, y0 = r() * n, h = n * (0.4 + r() * 0.3);
+        for (let k = 0; k < 5; k++) for (let oy = -n; oy <= n; oy += n) { x.strokeStyle = "rgba(80,48,22," + (0.034 - k * 0.005).toFixed(3) + ")"; x.lineWidth = 1.1; x.beginPath(); x.ellipse(cx, y0 + oy, w * (1 - k * 0.17), h * (1 - k * 0.13) / 2, 0, 0, Math.PI * 2); x.stroke(); }
+      }
+      for (let i = 0; i < 500; i++) { x.fillStyle = "rgba(60,36,16,0.07)"; wrapFill(x, n, r() * n, r() * n, 0.8, 4 + r() * 12); }     // pores
     },
     paint: function (x, n) {                         // eggshell on joinery: almost smooth, a faint brush lay
       x.fillStyle = "#f6f5f1"; x.fillRect(0, 0, n, n);
@@ -531,7 +543,7 @@
       x.fillStyle = "#cdcac4"; x.fillRect(0, 0, n, n);
       const r = rnd(351);
       for (let i = 0; i < 9; i++) {                   // abrash: wide soft bands, seamless
-        const y = r() * n, h = n * (0.06 + r() * 0.14), a = 0.03 + r() * 0.05;
+        const y = r() * n, h = n * (0.06 + r() * 0.14), a = 0.01 + r() * 0.018;
         x.fillStyle = (r() < 0.5 ? "rgba(0,0,0," : "rgba(255,255,255,") + a.toFixed(3) + ")";
         wrapFill(x, n, 0, y, n, h);
       }
@@ -677,14 +689,14 @@
   // no UVs and lands on the flat-colour bucket too. One program for all.
   const FIT_NOISE =
     "float fitH(vec3 p){ p = mod(p, 512.0); p = fract(p * vec3(0.1031, 0.1030, 0.0973)); p += dot(p, p.yzx + 33.33); return fract((p.x + p.y) * p.z); }\n" +
-    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = fract(x); f = f * f * (3.0 - 2.0 * f);\n" +
+    "float fitN(vec3 x){ vec3 i = floor(x); vec3 f = clamp(x - i, 0.0, 1.0); f = f * f * (3.0 - 2.0 * f);\n" +
     "  return mix(mix(mix(fitH(i), fitH(i + vec3(1.0,0.0,0.0)), f.x), mix(fitH(i + vec3(0.0,1.0,0.0)), fitH(i + vec3(1.0,1.0,0.0)), f.x), f.y),\n" +
     "             mix(mix(fitH(i + vec3(0.0,0.0,1.0)), fitH(i + vec3(1.0,0.0,1.0)), f.x), mix(fitH(i + vec3(0.0,1.0,1.0)), fitH(i + vec3(1.0,1.0,1.0)), f.x), f.y), f.z); }\n" +
     "float fitMottle(vec3 p){ p = mod(p, 1024.0); return 0.955 + 0.06 * fitN(p * 0.9) + 0.03 * fitN(p * 3.1 + 17.0); }\n";
   const FIT_LIT = { value: 0.12 };
   /* A POLISHED FLOOR gives back the ceiling at a low angle (Schlick), and that is most of what tells waxed vinyl, terrazzo and
      glazed tile from paper. How much, per finish; walls and everything upright get none. */
-  const GLOSS = { checker: 0.55, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
+  const GLOSS = { checker: 0.55, vinyl: 0.42, tile: 0.55, terrazzo: 0.62, marble: 0.7, stone: 0.45, wood: 0.34, parquet: 0.42, quarry: 0.3, hex: 0.32, concrete: 0.2, plank: 0.08, rubber: 0.06 };
   /* A HOUSE WITH NO LIGHT ON (city/household.js, systems/nightsight.js): up to
      fourteen boxes (x0 z0 x1 z1, and floor and lid: a flat or a room is dark, the one
      beside it is not) in which the rooms give off nothing and the lamps are out. Asked at the vertices: a room is all in or all out. */
@@ -719,14 +731,17 @@
     sh.uniforms.uFitLit = FIT_LIT;
     sh.uniforms.uFitDark = FIT_DARK; sh.uniforms.uFitDarkY = FIT_DARK_Y;
     sh.vertexShader = sh.vertexShader
-      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvarying float vFitDown;\nvoid main() {")
+      .replace("void main() {", FIT_ON_HEAD + "varying vec3 vFitW;\nvarying float vFitDown;\nattribute vec4 fitL;\nvarying vec4 vFitL;\nvoid main() {\n#ifdef FIT_LOOSE\n\tvFitL = vec4(0.28, 0.32, 0.45, 0.0);\n#else\n\tvFitL = fitL;\n#endif\n")
       .replace("#include <project_vertex>", "#include <project_vertex>\n\tvFitW = (modelMatrix * vec4(transformed, 1.0)).xyz;\n\tvFitDown = smoothstep(0.5, 0.9, -normal.y);" + FIT_ON);
     sh.uniforms.uFitGloss = { value: GLOSS[String(this && this.name || "").slice(7)] || 0 };
     sh.fragmentShader = "#define CBZ_SELF_LIT\n" + sh.fragmentShader      // (its share of the room's light is uFitLit: core/renderer.js cbzRoom)
-      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nuniform float uFitGloss;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying float vFitDown;\nvoid main() {")
+      .replace("void main() {", FIT_NOISE + "uniform float uFitLit;\nuniform float uFitGloss;\nvarying float vFitOn;\nvarying vec3 vFitW;\nvarying float vFitDown;\nvarying vec4 vFitL;\nvoid main() {")
       .replace("#include <opaque_fragment>", FIT_SHEEN + FIT_CEIL + "#include <opaque_fragment>")
-      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);")
-      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn;");
+      .replace("#include <color_fragment>", "#include <color_fragment>\n\tdiffuseColor.rgb *= fitMottle(vFitW);\n#ifdef FIT_LOOSE\n\tdiffuseColor.rgb *= 0.76;\n#endif\n")
+      // (and the sky's blue and the ground's brown, which the open street is lit by, are nearly out of it: a room's light has been round its own walls)
+      // fitL (city/roomshade.js): day, lamp, warmth of this corner; w = 1, or no such attribute: evenly lit, as baked into its colour
+      .replace("#include <emissivemap_fragment>", "#include <emissivemap_fragment>\n\ttotalEmissiveRadiance += diffuseColor.rgb * uFitLit * vFitOn * (vFitL.w > 0.5 ? vec3(1.0) : vFitL.y * 2.0 * mix(vec3(1.0), vec3(1.08, 0.86, 0.60), vFitL.z));")
+      .replace("#include <aomap_fragment>", "#include <aomap_fragment>\n\tif (vFitL.w < 0.5) { vec3 fitK = vec3(0.30, 0.59, 0.11); float fitA = dot(reflectedLight.indirectDiffuse, fitK) / max(0.004, dot(diffuseColor.rgb, fitK));\n\t\treflectedLight.indirectDiffuse = mix(reflectedLight.indirectDiffuse, diffuseColor.rgb * fitA * vec3(1.02, 1.0, 0.95), 0.7) * vFitL.x * 2.0; reflectedLight.directDiffuse *= min(1.0, vFitL.x * 2.6); }");
   }
   // the LOOSE pieces' material (chairs and stools in their instance pools):
   // white vertex colour like every fit-out bucket, the same surface program
@@ -734,23 +749,23 @@
   function looseMat(seen) {
     if (seen) {                                              // (the same surface for a room that gives its colours as seen: TRUE_COLOUR)
       if (LOOSE_SEEN) return LOOSE_SEEN;
-      const m = LOOSE_SEEN = looseMat().clone();
+      const m = LOOSE_SEEN = looseMat().clone(); m.defines = Object.assign({}, m.defines); delete m.defines.FIT_LOOSE; m.color.setHex(0xd8d6d2);      // (its light is the shop's own even one: the grey is what a floor's worth of the room's lamps leaves on a chair)
       m.onBeforeCompile = function (sh) { fitShader.call(this, sh); sh.vertexShader = sh.vertexShader.replace("#include <color_vertex>", "#include <color_vertex>\n\tvColor.rgb = pow(vColor.rgb, vec3(2.2));"); };
       m.name = "fitout:loose"; m._shared = true;
       if (CBZ.softEdge) CBZ.softEdge(m);
       return m;
     }
     if (LOOSE_MAT) return LOOSE_MAT;
-    // (a pool has no light baked into it: the grey is what a floor's worth of the room's lamps leaves on a chair)
-    LOOSE_MAT = new THREE.MeshLambertMaterial({ color: 0xd8d6d2, vertexColors: true });
+    LOOSE_MAT = new THREE.MeshLambertMaterial({ color: 0xffffff, vertexColors: true });
     LOOSE_MAT.onBeforeCompile = fitShader;
-    LOOSE_MAT.name = "fitout:loose";
+    LOOSE_MAT.name = "fitout:loose"; LOOSE_MAT.defines = Object.assign({}, LOOSE_MAT.defines, { FIT_LOOSE: "" });      // (they move about: lit as the middle of a room is, not by the street's whole sky; and as dark as the cloth and timber they are cut from, whose textures they go without)
     LOOSE_MAT._shared = true;
     if (CBZ.softEdge) CBZ.softEdge(LOOSE_MAT);              // (its pools thin out at their end, core/sight.js: put on at the first of them it was another program than the one asked for ahead)
     return LOOSE_MAT;
   }
   // the decals' canvases (B.decal): registered once by whoever paints them
   const DECALS = Object.create(null);
+  CBZ.fitoutMat = function (key, m) { MATS[key] = m; };             // a material of somebody else's as one more bucket (city/roomshade.js)
   CBZ.fitoutDecalTex = function (id, tex) { if (id && tex) DECALS[id] = tex; return DECALS[id] || null; };
   function texMat(key) {
     if (MATS[key]) return MATS[key];
@@ -810,7 +825,7 @@
   CBZ.fitoutShade = function (m) { if (m) m.onBeforeCompile = fitShader; return m; };
   CBZ.fitoutWarmObjects = function () {
     const g = new THREE.BoxGeometry(0.01, 0.01, 0.01);
-    const out = ["flat", "glow", "glass", "plaster"].map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
+    const out = ["flat", "glow", "glass", "plaster"].concat(CBZ.roomShade && CBZ.roomShade.mat() ? ["shade"] : []).map(function (k) { try { return new THREE.Mesh(g, texMat(k)); } catch (e) { return null; } }).filter(Boolean);
     // the loose pieces (chairs, stools): the same surface, instanced
     try { const im = new THREE.InstancedMesh(g, looseMat(), 1); im.setMatrixAt(0, new THREE.Matrix4()); out.push(im); } catch (e) {}
     // the buildings' own lamps (city/buildings.js emisMat), as they are drawn: single, pooled, shaded
@@ -1467,6 +1482,7 @@
     // read is a dark or pale object with a bright face, not a glowing cube.
     function fixture(x, z, kind, o, col) {
       o = o || {};
+      if (CBZ.fitoutProps && CBZ.fitoutProps.fitting && CBZ.fitoutProps.fitting(B, x, z, kind, o)) return;      // a home's, with its form (city/fitout_parts.js)
       if (kind === "panel") {                          // 600x600 LED lay-in panel in the T-bar grid
         box(x, ceil - 0.024, z, 0.62, 0.02, 0.62, 0xd2d4d2);
         box(x, ceil - 0.038, z, 0.56, 0.008, 0.56, 0xf8f8f3, { glow: true, faces: 8 });
@@ -1558,19 +1574,26 @@
     // (ei ~0.3) is lit by the lamp's baked source like any other surface, so
     // it reads as cloth with light behind it and not as a glowing block.
     function kitBox(lx, ly, lz, w, h, d, color, o) {
-      box(lx, ly, lz, w, h, d, color, o && o.emissive != null && (o.ei == null || o.ei >= 0.34) ? { glow: true } : null);
+      const lit = o && o.emissive != null && (o.ei == null || o.ei >= 0.34), FK = CBZ.forms, G = FK && o && (o.furnShape || o.mat || o.turn) ? FK.shape(o.furnShape || { round: 0 }, w, h, d) : null;
+      if (G) {                                       // (its real form, city/forms.js, and what it is made of)
+        if (inCore(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2)) return true;
+        const key = lit ? "glow" : o.glass ? "glass" : o.mat === "grain" && !FK.timber(color) ? "paint" : (o.mat || "flat"), bk = bucket(key);
+        later.push(function () { FK.emit(bk, G, lx, ly, lz, o.turn || 0, hexRGB(color), TEX_SCALE[key] || 1, o); });
+      } else box(lx, ly, lz, w, h, d, color, lit ? { glow: true } : null);
       // THE KIT'S COLLIDERS. This dropped o.solid on the floor, so every
       // fit-out sofa, bed, desk and chair was a picture you walked through.
       // The kit hands its own band (a seat is solid floor-to-cushion, its
       // back and arms higher); solid() ledgers it with the floor's colliders,
       // so it dies with the floor like every wall here.
       if (o && o.solid) {
-        const c = solid(lx - w / 2, lx + w / 2, lz - d / 2, lz + d / 2,
+        const T = o.turn || 0, tc = Math.abs(Math.cos(T)), ts = Math.abs(Math.sin(T)), rx = (w * tc + d * ts) / 2, rz = (w * ts + d * tc) / 2;
+        const c = solid(lx - rx, lx + rx, lz - rz, lz + rz,
           o.y0 != null ? o.y0 : ly - h / 2, o.y1 != null ? o.y1 : ly + h / 2);
         if (c && o.noStep) c.noStep = true;   // furniture: a blocker, never a stair
       }
       return true;
     }
+    kitBox.turns = kitBox.finish = true;           // (a piece may stand at any angle here, and says what it is made of)
     // four-cornered faces about a point (city/furniture.js form: a tree in a pot): straight into the floor's one paint
     kitBox.faces = function (list, hex, X, Y, Z) {
       const bk = bucket("flat");
@@ -1619,10 +1642,12 @@
         // (a loose piece is drawn by its pool, not here: a seat's worth of shade under it)
         if (oo.loose && (name === "chair" || name === "stool")) shade(x - 0.2, x + 0.2, fy + 0.4, fy + 0.46, z - 0.2, z + 0.2, 0.6);
       }
+      if (r && yy === fy && CBZ.roomShade) CBZ.roomShade.piece(B, name, x, z, yaw || 0, r);
       return r;
     }
     // world <-> local helpers the planners need
     const B = {
+      bucket: bucket, later: later, inCore: inCore, rooms: [],       // for what draws itself (city/forms.js), and the rooms light lies in (city/roomshade.js)
       site: site, b: b, floor: floor, lot: site.lot, k: floor.k, y0: y0, fy: fy, ceil: ceil, FH: FH,
       ox: ox, oz: oz, rect: floor.rect, info: floor.info || {},
       box: box, beam: beam, loft: loft, drape: drape, plane: plane, wall: wall, skin: skin,
@@ -1801,7 +1826,8 @@
         if (mx > IN.x0 && mx < IN.x1 && mz > IN.z0 && mz < IN.z1) shade(c.minX - ox, c.maxX - ox, Math.max(c.y0, fy), Math.min(c.y1, ceil), c.minZ - oz, c.maxZ - oz, 1);
       }
       if (long()) { yield; t0 = performance.now(); }
-      const occ = shadeGrid(BODIES, IN, fy, ceil);
+      const SH = B.rooms.length && CBZ.roomShade ? CBZ.roomShade.begin(B.rooms, B.windows()) : null;      // (a planner that says where its rooms are gets the light of each)
+      const occ = SH ? null : shadeGrid(BODIES, IN, fy, ceil);
       if (long()) { yield; t0 = performance.now(); }
       const meshes = [], lit = binLights(lights), amb = floor.info && floor.info.amb != null ? floor.info.amb : AMB_OF[floor.prog] || AMB, small = !!CBZ.isMobileDevice;
       for (const key in buckets) {
@@ -1811,10 +1837,12 @@
         const n = bk.pos.length / 3, big = n > 65535;
         const pos = new Float32Array(bk.pos), nor = new Float32Array(bk.nor), col = new Float32Array(bk.col), uv = bk.tex ? new Float32Array(bk.uv) : null, idx = big ? new Uint32Array(bk.idx) : new Uint16Array(bk.idx);
         buckets[key] = null;
+        const fit = SH && key !== "glow" && key !== "screen" && key !== "shade" ? new Uint8Array(n * 4) : null;
         const qn = small ? new Int8Array(n * 3) : null, qc = small ? new Uint8Array(n * 3) : null;
         for (let a = 0; a < n; a += 600) {
           const e = Math.min(n, a + 600);
-          if (key !== "glow" && key !== "screen") bake(pos, nor, col, a, e, lit, fy, ceil, amb, occ);
+          if (fit) SH(pos, nor, fit, a, e, lit, BIN);
+          else if (key !== "glow" && key !== "screen") bake(pos, nor, col, a, e, lit, fy, ceil, amb, occ);
           if (small) for (let qi = a * 3; qi < e * 3; qi++) {
             const nv = Math.round(nor[qi] * 127); qn[qi] = nv < -127 ? -127 : (nv > 127 ? 127 : nv);
             const cv = Math.round(col[qi] * 255); qc[qi] = cv < 0 ? 0 : (cv > 255 ? 255 : cv);
@@ -1826,19 +1854,20 @@
         geo.setAttribute("normal", small ? new THREE.BufferAttribute(qn, 3, true) : new THREE.BufferAttribute(nor, 3));
         geo.setAttribute("color", small ? new THREE.BufferAttribute(qc, 3, true) : new THREE.BufferAttribute(col, 3));
         if (uv) geo.setAttribute("uv", new THREE.BufferAttribute(uv, 2));
+        if (fit) geo.setAttribute("fitL", new THREE.BufferAttribute(fit, 4, true));
         geo.setIndex(new THREE.BufferAttribute(idx, 1));
         geo.computeBoundingSphere();
-        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "index"]);
+        if (small && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["position", "normal", "color", "uv", "fitL", "index"]);
         const m = new THREE.Mesh(geo, texMat(key));
-        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass";
+        m.castShadow = false; m.receiveShadow = key !== "glow" && key !== "screen" && key !== "glass" && key !== "shade";
         m.matrixAutoUpdate = false;
         if (small) m.raycast = _noopRaycast;
-        if (key === "glass") m.renderOrder = 2;
+        if (key === "glass") m.renderOrder = 2; else if (key === "shade") m.renderOrder = 1;
         g.add(m);
         meshes.push(m);
       }
       if (long()) { yield; t0 = performance.now(); }
-      if (meshes.length > 1) { const sm = floorShade(BODIES, IN, fy, HOLES); if (sm) { g.add(sm); meshes.push(sm); } }
+      if (!SH && meshes.length > 1) { const sm = floorShade(BODIES, IN, fy, HOLES); if (sm) { g.add(sm); meshes.push(sm); } }
       BODIES.length = 0;
       if (long()) { yield; t0 = performance.now(); }
       // the televisions' glass (one material to a channel; city/television.js

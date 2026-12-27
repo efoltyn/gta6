@@ -65,7 +65,7 @@
   }
   function yawOf(dx, dz) { return Math.atan2(dx, dz); }
 
-  const STEEL = 0xb9bec4, DARK = 0x2a2d31, CHROME = 0xd0d4d8, WHITE = 0xf1f1ee, GLASS = 0x8fa6b4;
+  const STEEL = 0xb9bec4, DARK = 0x2a2d31, CHROME = 0xd0d4d8, WHITE = 0xf1f1ee;
 
   /* ---- THE MAILBOX BANK: a recessed aluminium cabinet on the wall. A door
      per flat (lock, name card), an outgoing-mail slot in the header, two
@@ -361,15 +361,13 @@
     const units = info.units || [], rooms = info.rooms || [];
     const doors = units.concat(rooms);
     for (let i = 0; i < doors.length; i++) doors[i].wall = wallOf(doors[i]);
-    const paint = [0xd8d2c4, 0xc9cfc8, 0xd4ccbf][(B.h(1, 2, 0x4A11) * 3) | 0];
-    const PWH = 0.08;                                    // half a partition
+    const S = props.HALLS[(B.h(1, 2, 0x4A11) * 3) | 0], PWH = 0.08;                                    // half a partition
 
     // ---- the halls ---------------------------------------------------------
+    props.open(B, P.halls);
     for (let i = 0; i < P.halls.length; i++) {
       const R = P.halls[i], lob = R.kind === "lobby";
-      if (ground) B.plane(R.x0, R.z0, R.x1, R.z1, fy, "terrazzo", lob ? 0xffffff : 0xf1eee6, { cell: 1.2 });
-      else B.plane(R.x0, R.z0, R.x1, R.z1, fy, "carpet", R.kind === "landing" ? 0xa89a94 : 0xb8a8a0, { cell: 1.2 });
-      B.plane(R.x0, R.z0, R.x1, R.z1, B.ceil - 0.01, "plaster", 0xf2f0ea, { down: true, cell: 1.2 });
+      props.slab(B, R, fy, ground ? "terrazzo" : "rug", ground ? (lob ? 0xffffff : 0xf1eee6) : R.kind === "landing" ? 0x8a7468 : 0x9a8272); props.slab(B, R, B.ceil - 0.01, "plaster", 0xf5f2ea, { down: true });
       const lx = R.x1 - R.x0, lz = R.z1 - R.z0, along = lx >= lz;
       const n = Math.max(1, Math.round((along ? lx : lz) / 4.2));
       for (let q = 0; q < n; q++) {
@@ -379,39 +377,20 @@
       }
       if (lob) for (const e of [-1, 1]) B.light((R.x0 + R.x1) / 2 + (along ? 0 : e * lx * 0.3), (R.z0 + R.z1) / 2 + (along ? e * lz * 0.3 : 0), { kind: "can", r: 4.5, i: 0.5, rect: R });
       // paint every partition that faces this hall
-      for (let w = 0; w < P.walls.length; w++) {
-        const W = P.walls[w];
-        if (W.axis === "x") {
-          for (const e of [[R.z0, 1], [R.z1, -1]]) {
-            if (Math.abs(W.at - e[0]) > 0.03) continue;
-            const a = Math.max(W.a - PWH, R.x0), b2 = Math.min(W.b + PWH, R.x1);
-            if (b2 - a < 0.1) continue;
-            const gaps = hallGaps(doors, "x", W.at).filter(function (g) { return g.c > a && g.c < b2; });
-            B.skin("x", W.at + e[1] * PWH, a, b2, e[1], { tint: paint, gaps: gaps });
-          }
-        } else {
-          for (const e of [[R.x0, 1], [R.x1, -1]]) {
-            if (Math.abs(W.at - e[0]) > 0.03) continue;
-            const a = Math.max(W.a - PWH, R.z0), b2 = Math.min(W.b + PWH, R.z1);
-            if (b2 - a < 0.1) continue;
-            const gaps = hallGaps(doors, "z", W.at).filter(function (g) { return g.c > a && g.c < b2; });
-            B.skin("z", W.at + e[1] * PWH, a, b2, e[1], { tint: paint, gaps: gaps });
-          }
+      for (const W of P.walls) {
+        const ax = W.axis === "x";
+        for (const e of ax ? [[R.z0, 1], [R.z1, -1]] : [[R.x0, 1], [R.x1, -1]]) {
+          if (Math.abs(W.at - e[0]) > 0.03) continue;
+          const a = Math.max(W.a - PWH, ax ? R.x0 : R.z0), b2 = Math.min(W.b + PWH, ax ? R.x1 : R.z1); if (b2 - a < 0.1) continue;
+          props.hallWall(B, W.axis, W.at + e[1] * PWH, a, b2, e[1], Object.assign({ doors: hallGaps(doors, W.axis, W.at).map(function (g) { return g.c; }) }, S));
         }
       }
     }
-    // ---- every front door: a frame on the hall side, a mat ------------------
+    // ---- every front door: a mat, a brass number --------------------------------
     for (let i = 0; i < doors.length; i++) {
-      const U = doors[i], ax = U.alongX, w = U.wall;
-      const out = -(ax ? U.inZ : U.inX);                  // toward the hall
-      const off = w.at + out * (PWH + 0.03), fc = 0x6a5a48;
-      for (const s2 of [-1, 1]) B.box(ax ? w.c + s2 * 0.62 : off, B.y0 + 1.1, ax ? off : w.c + s2 * 0.62, ax ? 0.07 : 0.06, 2.2, ax ? 0.06 : 0.07, fc);
-      B.box(ax ? w.c : off, B.y0 + 2.23, ax ? off : w.c, ax ? 1.32 : 0.06, 0.07, ax ? 0.06 : 1.32, fc);
-      const mo = w.at + out * (PWH + 0.35);
-      if (U.id && B.h(w.c, i, 0x4A12) < 0.7)
-        B.box(ax ? w.c : mo, fy + 0.006, ax ? mo : w.c, ax ? 0.8 : 0.5, 0.012, ax ? 0.5 : 0.8, [0x4a3a2a, 0x3a4a5a, 0x5a2a2a][i % 3], { faces: 4 });
-      // a brass number plate beside a flat's door
-      if (U.id) B.box(ax ? w.c + 0.80 : off - out * 0.02, B.y0 + 1.55, ax ? off - out * 0.02 : w.c + 0.80, ax ? 0.12 : 0.012, 0.08, ax ? 0.012 : 0.12, 0xb99347);
+      const U = doors[i], ax = U.alongX, w = U.wall, out = -(ax ? U.inZ : U.inX), mo = w.at + out * (PWH + 0.36); if (!U.id) continue;
+      if (B.h(w.c, i, 0x4A12) < 0.7) props.mat(B, ax ? w.c : mo, ax ? mo : w.c, ax ? 0.75 : 0.45, ax ? 0.45 : 0.75, [0x8a6a42, 0x5a6a7a, 0x7a4238][i % 3]);
+      props.face(B, ax ? "x" : "z", w.at + out * PWH, out).put({ round: 0.004 }, w.c + 0.8, B.y0 + 1.55 - fy, 0.018, 0.12, 0.08, 0.012, 0xb99347);
     }
     // ---- the flats -----------------------------------------------------------
     for (let i = 0; i < units.length; i++) {
@@ -536,14 +515,11 @@
     return { f: f, D: f.D, tLo: f.tLo, tHi: f.tHi,
       tFront: frontLo ? f.tLo : f.tHi, tBack: frontLo ? f.tHi : f.tLo, sgn: frontLo ? 1 : -1 };
   }
-  function roomFinish(B, R, floorMat, tint, wallTint) {
-    const P = props();
-    B.plane(R.x0, R.z0, R.x1, R.z1, B.fy, floorMat, tint, { cell: floorMat === "tile" ? 0.6 : 1.0 });
-    B.plane(R.x0, R.z0, R.x1, R.z1, B.ceil - 0.01, "plaster", 0xf4f2ec, { down: true, cell: 1.2 });
-    const f = P.frame(R);
-    P.skinAt(B, R, f, "d", 0, f.tLo, f.tHi, { side: 1, tint: wallTint, gaps: [{ c: 0, w: 1.24, h: 2.2 }] });
-    if (R.partyLo) P.skinAt(B, R, f, "t", f.tLo, 0, f.D, { side: 1, tint: wallTint });
-    if (R.partyHi) P.skinAt(B, R, f, "t", f.tHi, 0, f.D, { side: -1, tint: wallTint });
+  // its floor, ceiling and walls (o.tile: a tint, tiled to 1.5 m), the windows trimmed
+  function roomFinish(B, R, floorMat, tint, paint, o) {
+    const P = props(), f = P.frame(R), Q = { d0: 0, d1: f.D, t0: f.tLo, t1: f.tHi }, glass = function (w) { return { holes: P.panes(B, f, Q, w) }; };
+    P.shell(B, f, Q, { cls: 1, crown: null, trim: 0xefebe0, paint: paint, floor: [floorMat, tint], ceil: 0xf4f2ec, tile: o && o.tile ? { mat: "subway", tint: o.tile, h: 1.5 } : null,
+      walls: { front: { holes: [{ a0: -0.57, a1: 0.57, y0: B.fy - 1, y1: B.y0 + 2.16, door: true }] }, back: glass("back"), lo: glass("lo"), hi: glass("hi") } });
   }
 
   /* THE LAUNDRY. The machines stand along the wall it shares with the flats
@@ -551,10 +527,7 @@
      the far end. The folding table is under the street windows. */
   function laundry(B, R, F) {
     const Q = roomFrame(R, F), f = Q.f, D = Q.D, sg = Q.sgn;
-    roomFinish(B, R, "tile", 0xe6ecee, 0xdfe6e4);
-    const P = props();
-    // tile behind the machines to 1.5 m
-    P.skinAt(B, R, f, "t", Q.tBack - sg * 0.008, 0.6, D - 0.1, { side: -sg, mat: "subway", tint: 0xffffff, h: 1.5, noSkirt: true });
+    roomFinish(B, R, "tile", 0xe6ecee, 0xdfe6e4, { tile: 0xffffff });
     const yM = f.yaw(0, -sg);                              // the machines face the street side
     const tM = Q.tBack - sg * 0.37;
     let d = Math.min(1.5, Math.max(0.8, D * 0.25));
@@ -606,7 +579,7 @@
     const tMid = (f.tLo + f.tHi) / 2 + sg * 0.14;
     const dDesk = Math.min(D - 2.2, Math.max(3.0, D * 0.5));
     // a rug under the desk group
-    { const p = f.P(dDesk - 0.4, tMid); B.box(p.x, B.fy + 0.006, p.z, R.alongX ? 2.6 : 3.4, 0.012, R.alongX ? 3.4 : 2.6, 0x6d5148, { faces: 4 }); }
+    { const p = f.P(dDesk - 0.4, tMid); P.rug(B, p.x, p.z, R.alongX ? 2.6 : 3.4, R.alongX ? 3.4 : 2.6, "bordered", 0x7d5a48); }
     { const p = f.P(dDesk, tMid); B.furn("desk", p.x, p.z, f.yaw(-1, 0), { len: 1.7, deep: 0.8 }); }
     for (const e of [-1, 1]) { const p = f.P(dDesk - 1.35, tMid + e * 0.5); B.furn("chair", p.x, p.z, f.yaw(1, 0)); }
     // behind him, against the party wall at the back of the room
@@ -654,23 +627,10 @@
     // (the seat stands clear of the chase: the fit-out draws nothing inside it)
     const seat = back - (passes ? 0.72 : 0.34);
     { const p = F.pt(seat, F.s0 + ss * 0.2); B.furn("bench", p.x, p.z, face(-1, 0), { len: 1.5, loose: false, back: !passes });
-      const q = F.pt(back - (passes ? 0.045 : 0.02), F.s0 + ss * 0.2); picture(B, q.x, q.z, face(-1, 0), 0.9, 0.62, 1.62, 5 + B.k, passes); }
+      const q = F.pt(back - (passes ? 0.045 : 0.02), F.s0 + ss * 0.2); props().picture(props().pen(B, q.x, q.z, face(-1, 0), { free: passes }), 0, 1.62, 0.9, 0.62, { cell: ["hills", "sea", "peaks", "oak"][B.k & 3], frame: "wood", mount: true }); }
   }
-  /* a framed print: a moulded frame, a mount, a picture in three bands */
-  function picture(B, x, z, yaw, w, h, yc, salt, free) {
-    const f = at(B, x, z, yaw), o = free ? { free: true } : null;
-    const TONE = [[0x8fa9bd, 0x5f7f6a, 0xcbb994], [0xd6a777, 0x8b5e4a, 0x3f4f63], [0xbfc8cf, 0x7d8a72, 0x4a5a48], [0xe1c9a0, 0xb0705a, 0x5a4a5a]][(salt | 0) % 4];
-    f(0, yc, 0.014, w, h, 0.028, 0x2b2622, o);
-    f(0, yc, 0.03, w - 0.07, h - 0.07, 0.004, 0xf3efe6, o);
-    const iw = w - 0.2, ih = h - 0.2;
-    f(0, yc + ih * 0.27, 0.033, iw, ih * 0.46, 0.002, TONE[0], o);
-    f(0, yc - ih * 0.1, 0.033, iw, ih * 0.28, 0.002, TONE[1], o);
-    f(0, yc - ih * 0.37, 0.033, iw, ih * 0.26, 0.002, TONE[2], o);
-    f(-iw * 0.2, yc + ih * 0.02, 0.0345, iw * 0.3, ih * 0.16, 0.002, TONE[2], o);
-  }
-
   CBZ.homeProps = { at: at, mailboxes: mailboxes, noticeBoard: noticeBoard, entryPanel: entryPanel, washer: washer,
     dryerStack: dryerStack, tubSink: tubSink, foldTable: foldTable, basket: basket, soapVendor: soapVendor,
     wallClock: wallClock, fileCabinet: fileCabinet, keyCabinet: keyCabinet, wallPlanner: wallPlanner,
-    coatStand: coatStand, directory: directory, picture: picture };
+    coatStand: coatStand, directory: directory };
 })();
