@@ -7,7 +7,7 @@
 
 /* ============================================================ BEGIN */
 function begin(asBench) {
-  el("menu").style.display = "none";
+  el("menu").style.display = "none"; LOADS.step("ground");
   // a restart must not inherit a body from the last war: apeReset drops every
   // live hold and puts anything still in the air back on its feet, unowned
   if (CBZ.apeReset) { try { CBZ.apeReset(); } catch (e) {} }

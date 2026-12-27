@@ -68,7 +68,7 @@ try {
   }
   let endState = null;
   try {
-    endState = await rig.evl("(()=>{try{return {state:CBZ.game.state,mode:CBZ.game.mode,boot:!!document.getElementById('sharkBoot'),launch:CBZ.sharkTitle&&CBZ.sharkTitle.launch&&{started:CBZ.sharkTitle.launch.started,gone:CBZ.sharkTitle.launch.bootGone,live:CBZ.sharkTitle.launch.live}}}catch(e){return String(e)}})()");
+    endState = await rig.evl("(()=>{try{return {state:CBZ.game.state,mode:CBZ.game.mode,boot:document.documentElement.classList.contains('boot-sharksim'),launch:CBZ.sharkTitle&&CBZ.sharkTitle.launch&&{started:CBZ.sharkTitle.launch.started,gone:CBZ.sharkTitle.launch.bootGone,live:CBZ.sharkTitle.launch.live}}}catch(e){return String(e)}})()");
   } catch (_) {}
   console.log("end state", JSON.stringify(endState));
   send("Page.stopScreencast");

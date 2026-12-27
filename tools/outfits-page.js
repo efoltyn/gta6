@@ -24,7 +24,7 @@
 (async () => {
   const C = window.CBZ, A = C.city.arena, P = C.player, scene = window.__fc || "street", out = { scene }, raf = () => new Promise((r) => requestAnimationFrame(r)), wait = (s) => new Promise((r) => setTimeout(r, s * 1000));
   const floor = (x, z) => { try { const y = C.floorAt ? +C.floorAt(x, z, 3) : 0; return isFinite(y) ? y : 0; } catch (e) { return 0; } };
-  const veil = () => [...document.querySelectorAll("div,section")].some((e) => /BUILDING THE WORLD/i.test(e.textContent || "") && e.offsetParent !== null && getComputedStyle(e).opacity !== "0" && e.children.length < 6);
+  const veil = () => !!(C.loadScreen && C.loadScreen.up());
   for (let i = 0; i < 300 && veil(); i++) await wait(0.3);
   // the last scene's people go home
   const S = window.__held || (window.__held = { list: [], on: false });

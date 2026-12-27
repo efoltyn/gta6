@@ -115,7 +115,7 @@ CBZ.npcwar.onBoot(function () {
     // NEXT ROUND carries the score; a decided series (or a best of 1) is a
     // REMATCH: the same war from nothing
     const S = SERIES_AFTER && !SERIES_AFTER.over ? SERIES_AFTER : null;
-    location.href = warURL({ series: S });
+    LOADS.go("npcwar", warURL({ series: S }));
   });
   el("endLoser").addEventListener("click", function () {
     // a new head count is a new war: the series starts over
@@ -127,7 +127,7 @@ CBZ.npcwar.onBoot(function () {
     const o = {};
     if (winner === "red") { o.blue = Math.max(SET.blueN + 1, Math.ceil(SET.blueN * 1.5)); o.bu = more(SET.blueU); }
     else if (winner === "blue") { o.red = Math.max(SET.redN + 1, Math.ceil(SET.redN * 1.5)); o.ru = more(SET.redU); }
-    location.href = warURL(o);
+    LOADS.go("npcwar", warURL(o));
   });
   el("endMenu").addEventListener("click", function () {
     location.href = location.pathname;

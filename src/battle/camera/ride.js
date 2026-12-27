@@ -250,7 +250,7 @@ function rideSkipStep() {
   const hit = warRoll(5, CURTAIN.on ? 170 : COARSE ? 16 : 30, K.first ? rideReady : function () { return rideHappens(K.S); });
   K.done += warRoll.done;
   if (over) { R.skip = null; R.wantDark = 0; return; }
-  // (behind a black picture for half a second and no longer; the opening has a still over it: loop.js CURTAIN)
+  // (behind a black picture for half a second and no longer; the opening has the loading screen over it: loop.js CURTAIN)
   const late = !CURTAIN.on && ++K.rolled > (COARSE ? 24 : 14);
   if (!hit && !late && K.done < K.max) return;
   const m = R.m, bad = !m || m.dead || m.downed || m.fled || (m.group && !m.group.parent);

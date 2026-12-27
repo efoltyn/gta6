@@ -15,7 +15,10 @@ const sh = (c) => execSync(c, { maxBuffer: 1 << 28 }).toString().split("\n").fil
 const changed = sh(`git diff --name-only ${ref} -- src css`).filter((f) => /\.(js|css)$/.test(f));
 /* A loader hands its OWN key on to files it fetches later, so when one of those
    changed the loader needs a new key too, though its text is the same.       */
-const PULLS = { "src/city/army.js": /^src\/(battle|units)\// };   // army.js: every battle and unit file, in Gang City and the disaster page
+const PULLS = {
+  "src/city/army.js": /^src\/(battle|units)\//,          // every battle and unit file, in Gang City and the disaster page
+  "src/core/loadscreen.js": /^src\/workers\/loadscene/,  // the thread that draws the loading screens
+};
 for (const [loader, re] of Object.entries(PULLS)) if (!changed.includes(loader) && changed.some((f) => re.test(f))) changed.push(loader);
 const old = (f) => { try { return execSync(`git show ${ref}:${f}`, { maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "ignore"] }).toString(); } catch (e) { return ""; } };
 const pages = sh("git ls-files '*.html' 'src/*.js'").filter((f) => !/vendor/.test(f));

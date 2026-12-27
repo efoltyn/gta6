@@ -27,10 +27,6 @@
     background-size:cover,cover,auto,auto,auto,auto;
     background-position:center,center 32%,0 0,0 0,0 0,0 0;
     background-repeat:no-repeat}
-  /* STRAIGHT INTO A BATTLE (a rematch, a next round: ?auto=1): only the
-     loading bar, never the setup screen flashing up while the field builds */
-  html.auto #menu .in>*:not(.dock),html.auto #menu #start,html.auto #menu .setlink{display:none}
-  html.auto #menu .dock{position:fixed;left:0;right:0;top:46%}
   #menu .in{max-width:980px;margin:0 auto;padding:0 0 28px}
   #menu .hero{padding:calc(3vh + env(safe-area-inset-top,0px)) 0 4px;text-align:center}
   #menu h1{margin:8px 0 6px;font:400 clamp(44px,9vw,76px)/.9 var(--disp);letter-spacing:.02em;
@@ -171,8 +167,7 @@
   #start:hover{filter:brightness(1.06)}
   #start:active{transform:translateY(4px);box-shadow:0 2px 0 #b4531c,0 8px 20px rgba(255,138,61,.2)}
   #menu:not(.ready) #start{opacity:.55;cursor:progress}
-  #bootst{margin-top:12px;font-size:10px;font-weight:700;letter-spacing:.24em;opacity:.45;text-align:center;min-height:13px}
-  #boottrack{margin:7px auto 0;max-width:320px;height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
+  #boottrack{margin:16px auto 0;max-width:320px;height:3px;border-radius:3px;background:rgba(255,255,255,.1);overflow:hidden}
   #bootbar{height:100%;width:0;border-radius:3px;background:linear-gradient(90deg,#ff8a3d,#ffc56e);transition:width .18s linear}
   #boottrack.done{opacity:0;transition:opacity .5s}
 
@@ -389,12 +384,3 @@ body.full-map-open #speech, body.sim-view #speech{ display:none !important; }
 #menu .setlink{display:block;margin:8px auto 0;background:none;border:0;opacity:.6;cursor:pointer;
   font:700 11px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.12em}
 
-/* the curtain over a battle's first frames (loop.js CURTAIN) */
-#warCurtain{position:fixed;inset:0;z-index:60;overflow:hidden;background:#b9ab8e;transition:opacity .3s ease;pointer-events:none}
-#warCurtain i{position:absolute;inset:0;animation:warDrift 9s linear both}
-#warCurtain b{position:absolute;left:0;right:0;bottom:calc(26px + env(safe-area-inset-bottom,0px));text-align:center;color:#fff;opacity:.8;
-  font:600 12px/1 ui-sans-serif,system-ui,sans-serif;letter-spacing:.28em;text-shadow:0 1px 6px rgba(0,0,0,.55)}
-#warCurtain.up{opacity:0}
-@keyframes warDrift{from{transform:scale(1.02)}to{transform:scale(1.12)}}
-/* __battle.still(true): the picture and nothing over it */
-body.still>*:not(canvas):not(:has(canvas)){visibility:hidden !important}

@@ -11,7 +11,7 @@ const el = function (id) { return document.getElementById(id); };
    STUDIO, never CBZ.studio, so a host with no studio (Gang City,
    city/armyrealm.js) hands its own routes to the same names. */
 const STUDIO = CBZ.studio;
-const bootst = function (t) { const n = el("bootst"); if (n) n.textContent = t; };
+const LOADS = CBZ.loadScreen;            // (core/loadscreen.js: from START, or a rematch's first paint, to the first smooth frames)
 
 /* ============================================================ SETTINGS
    URL params override localStorage so a benchmark or a shared link can

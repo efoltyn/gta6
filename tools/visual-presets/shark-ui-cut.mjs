@@ -49,8 +49,7 @@ async function stageUiCut(input) {
         // the launch intro overlay leaves on first input; the shot is of play
         const intro = document.getElementById("sharkIntro");
         if (intro) intro.classList.remove("on");
-        const boot = document.getElementById("sharkBoot");
-        if (boot) boot.remove();
+        if (CBZ.loadScreen) CBZ.loadScreen.hide();
         document.documentElement.classList.remove("boot-sharksim");
         D._rafOrig = window.requestAnimationFrame;
         window.requestAnimationFrame = function () { return 0; };

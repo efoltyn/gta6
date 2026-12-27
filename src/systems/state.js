@@ -37,6 +37,8 @@
 
   function syncTitleArt(showTitle) {
     if (!CBZ.isMobileDevice || !screens.title) return;
+    // (the loading screen is still coming up over it, core/loadscreen.js: when it is closed)
+    if (!showTitle && CBZ.loadScreen && CBZ.loadScreen.coming()) { setTimeout(function () { if (bootBusy || g.state !== "title") syncTitleArt(false); }, 260); return; }
     if (!showTitle && !titleArtReleased) {
       titleArtReleased = true;
       const imgs = screens.title.querySelectorAll("img.mode-art");
@@ -60,11 +62,15 @@
     }
   }
 
+  // on a menu: the loading screen of what PLAY would load gets ready (core/loadscreen.js warm; for a game of another page the menu asks itself)
+  function cardAhead() { if (CBZ.bootMeter && g.state !== "playing" && g.state !== "paused" && !(CBZ.menu && CBZ.menu.away())) CBZ.bootMeter.ahead(g.mode); }
+
   function setState(s) {
     if (s !== "title") menuFree();
     else if (CBZ.jailHost && CBZ.jailHost.on) CBZ.jailHost.leave();
     if (s === "paused" && g.state !== "paused") pausedAt = performance.now();
     g.state = s;
+    cardAhead();
     document.body.classList.toggle("state-playing", s === "playing");
     // the ARENA modes (survival + gungame) share one pair of result cards
     // (#survwin/#survlose); each fills/relabels them at show time. The
@@ -716,10 +722,10 @@
   // This does not make the build one millisecond faster. It paints a REAL
   // progress meter first and hands the thread over only after that meter is
   // on screen, so the freeze happens behind a percentage that keeps counting.
-  // The drawing and the arithmetic live in systems/bootprogress.js: an
-  // OffscreenCanvas on a worker thread (which paints straight through a
-  // blocked main thread) driven by per-step checkpoints weighted by what each
-  // step actually cost on THIS machine last run. The checkpoints are the
+  // The drawing and the arithmetic live in core/loadscreen.js (a worker thread
+  // paints straight through a blocked main thread), the plan in systems/
+  // bootprogress.js: checkpoints weighted by what each step actually cost on
+  // THIS machine last run. They are the
   // `CBZ.bootStep(...)` calls in city/world.js, city/worldmap.js (one per
   // landmass builder) and city/mode.js.
   //
@@ -742,7 +748,9 @@
   // meter until frames are actually cheap (3 in a row under 90 ms), with a
   // hard 25 s cap so a genuinely slow GPU still gets its game back.
   function waitForCheapFrames(done) {
-    if (CBZ.bootStep) CBZ.bootStep("boot:frames");
+    // (three steps of the line: the first frame, the frames till they are cheap, the last look)
+    let at = ""; const step = function (k) { if (k !== at && CBZ.bootStep) CBZ.bootStep(at = k); };
+    step("boot:frame");
     /* NOTHING IS BEING DRAWN, SO THERE ARE NO FRAMES TO GET CHEAP. With
        ?cfg_RENDER_FRAMES=0 (core/loop.js) the page produces no frames at all,
        and requestAnimationFrame is scheduled against frame production — the
@@ -810,7 +818,7 @@
     (function tick() {
       const t = performance.now(), d = t - prev; prev = t;
       if (CBZ.cardUp === 1 && g.state === "playing" && t < first) { deadline = t + cap; since = t; lastSig = sig(); requestAnimationFrame(tick); return; }
-      n++;
+      n++; if (at === "boot:frame") step("boot:frames");
       cheap = d < 90 ? cheap + 1 : 0;
       last8.push(d); if (last8.length > 8) last8.shift();
       const calm = last8.length >= 3 && Math.max.apply(null, last8.slice(-3)) <= Math.min.apply(null, last8) * 1.5;
@@ -820,13 +828,13 @@
       // (the people of the town are still coming in: city/peds.js)
       if (t < deadline && CBZ.citySpawnBusy && CBZ.citySpawnBusy()) { cheap = still = last8.length = 0; requestAnimationFrame(tick); return; }
       if (CBZ.cardStill || settle || room && n >= 2 || (cheap >= 3 && n >= 4) || (V2 && calm && n >= 5) || (info && (V2 ? still >= 4 && n >= 5 : still >= 5 && n >= 6)) || t > deadline) {
-        if (g.state === "playing" && !(settle > 0) && CBZ.programsReady && !CBZ.programsReady(t - since)) { CBZ.cardStill = true; requestAnimationFrame(tick); return; }
+        if (g.state === "playing" && !(settle > 0) && CBZ.programsReady && !CBZ.programsReady(t - since)) { CBZ.cardStill = true; step("boot:look"); requestAnimationFrame(tick); return; }
         /* AND ITS FIRST SECOND. While everything stood still for the driver nothing was brought in; with the first steps after
            it the streets, the rooms and the people of a second came at once, five hundred buffers a picture, in eleven pictures
            of a tenth of a second and more, and he watched that (looks/r162, 0 to 1.2 s). Those steps are made here: till three
            of them run are cheap or as cheap as this device gets, two seconds at the most. Then the driver is asked once more. */
         if (g.state === "playing" && CBZ.isMobileDevice && settle >= 0) {
-          if (CBZ.cardStill || !settle) { CBZ.cardStill = false; settle = t; sn = 0; last8.length = 0; cheap = 0; requestAnimationFrame(tick); return; }
+          if (CBZ.cardStill || !settle) { step("boot:look"); CBZ.cardStill = false; settle = t; sn = 0; last8.length = 0; cheap = 0; requestAnimationFrame(tick); return; }
           if (++sn < 6 || !(cheap >= 3 && Math.max.apply(null, last8.slice(-3)) < 45 || sn > 9 && Math.max.apply(null, last8.slice(-3)) <= Math.min.apply(null, last8) * 1.3) && t - settle < 2000) { requestAnimationFrame(tick); return; }
           settle = -1; requestAnimationFrame(tick); return;
         }
@@ -835,22 +843,20 @@
     })();
   }
 
-  // One presented heavy operation: paint the meter, hand the thread over only
-  // once it is actually on screen, hold it until frames are cheap again.
-  // Two frames, not one: the first flushes style/layout, the second only runs
-  // after the compositor has PAINTED the card. Handing the thread over on the
-  // first frame draws nothing and we are back to a frozen blank page. ~32 ms,
-  // so pointer-lock user activation survives it.
+  // One presented heavy operation: paint the card, hand the thread over only
+  // once it is actually on screen (core/loadscreen.js shown(): a fraction of a
+  // second, so the press still counts as his for pointer lock), hold it until
+  // frames are cheap again.
   // `gate` (optional, a promise): waited out BEHIND the card before the work
   // runs: the city's shipped terrain bakes (core/bakecache.js CBZ.
   // bakeShipReady, capped), which the one synchronous build cannot use if
   // they land after it starts. Its wait is the meter's "boot:bakes" step.
   function present(mode, work, gate) {
     bootBusy = true;
-    if (CBZ.sunForLife) CBZ.sunForLife(true);                      // (core/quality.js: does a phone's sun cast in this one)
+    if (CBZ.sunForLife) CBZ.sunForLife(true);                            // (core/quality.js: does a phone's sun cast in this one)
     syncTitleArt(false);
     CBZ.bootMeter.show(mode);
-    if (CBZ.net && CBZ.net.joining) CBZ.loopHold = true;                 // (the title behind the card is not drawn any more: run() lets go)
+    CBZ.loopHold = true;                                                 // (the title behind the card is not drawn any more: the card's picture gets those turns; run() lets go)
     const built = function () {
       waitForCheapFrames(function () {
         CBZ.bootMeter.finish(function () { bootBusy = false; });
@@ -863,8 +869,13 @@
        touch is answered); the game's own loop stands still between them (core/loop.js
        loopHold: nothing walks through half a world). */
     const slice = CBZ.net && CBZ.net.joining && !CBZ.isMobileDevice ? 200 : 66;
+    // it did not come up: that is said, with a way on. (It was the title again, without a word.)
+    const failed = function () {
+      if (g.state === "playing") { built(); return; }
+      CBZ.loopHold = false; bootBusy = false; CBZ.bootMeter.fail({ back: function () { CBZ.bootMeter.hide(); setState("title"); } });
+    };
     const run = function () {
-      if (!work.steps) { try { work(); } finally { built(); } return; }
+      if (!work.steps) { MB.hold = false; CBZ.loopHold = false; try { work(); } catch (e) { failed(); throw e; } built(); return; }
       const it = work.steps(), door = typeof MessageChannel === "function" ? new MessageChannel() : null;
       const again = door ? function () { door.port2.postMessage(0); } : function () { setTimeout(turn, 0); };
       const over = function () { CBZ.loopHold = false; if (door) door.port1.close(); built(); };
@@ -876,7 +887,7 @@
             if (waitingForRoom) { setTimeout(turn, 4); return; }
           } while (performance.now() - t0 < (CBZ.net && CBZ.net.joining ? 24 : slice));
         }
-        catch (e) { over(); throw e; }
+        catch (e) { if (door) door.port1.close(); CBZ.loopHold = false; failed(); throw e; }
         again();
       };
       if (door) door.port1.onmessage = turn;
@@ -885,12 +896,11 @@
     };
     // (into a room: the message comes after the picture this frame makes, which has the card in it)
     if (CBZ.net && CBZ.net.joining && !gate) { requestAnimationFrame(function () { const d = new MessageChannel(); d.port1.onmessage = function () { d.port1.close(); run(); }; d.port2.postMessage(0); }); return; }
-    requestAnimationFrame(function () {
-      requestAnimationFrame(function () {
-        if (!gate) { run(); return; }
-        if (CBZ.bootStep) CBZ.bootStep("boot:bakes");
-        Promise.resolve(gate).then(run, run);
-      });
+    // (the build may take the thread for good: not before the card's picture is on the screen)
+    CBZ.loadScreen.shown(function () {
+      if (!gate) { run(); return; }
+      if (CBZ.bootStep) CBZ.bootStep("boot:bakes");
+      Promise.resolve(gate).then(run, run);
     });
   }
   // an unbuilt city's gate: its shipped terrain bakes
@@ -1034,16 +1044,14 @@
     // bakecache.js, capped), behind the card when there is one: the build is
     // one synchronous task and a file that lands after it starts cannot help.
     if ((mode === "city" || mode === "archipelago") && CBZ.cityWorldStoreReady) {
-      bootBusy = true;
       if (now && bootMeterOn()) {
         saveIn = false; const got = function () { saveIn = true; }; CBZ.cityWorldStoreReady(6000).then(got, got);
         present(mode, run); return;
       }
-      const bakes = mode === "city" ? cityBakesGate() : null;
-      Promise.all([CBZ.cityWorldStoreReady(6000), bootMeterOn() ? null : bakes]).then(function () {
-        bootBusy = false;
-        if (!bootMeterOn()) run(); else present(mode, run, bakes);
-      });
+      // (both are waited for behind the card: PLAY answers when it is pressed, not when the save is in)
+      const gate = Promise.all([CBZ.cityWorldStoreReady(6000), mode === "city" ? cityBakesGate() : null]);
+      if (bootMeterOn()) { present(mode, run, gate); return; }
+      bootBusy = true; const go = function () { bootBusy = false; run(); }; gate.then(go, go);
       return;
     }
     if (!bootMeterOn()) { run(); return; }

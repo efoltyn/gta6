@@ -61,7 +61,9 @@
 <link rel="stylesheet" href="../src/battle/battle.css?v=fight1222+war1222k">
 </head>
 <body>
-<script>if (/[?&]auto=1/.test(location.search)) document.documentElement.classList.add("auto");</script>
+<script src="../src/core/loadscreen.js?v=real1227" data-next="npcwar"></script>
+<!-- straight into a battle (a rematch, a next round): never the setup screen while the field is built -->
+<script>if (/[?&]auto=1/.test(location.search)) CBZ.loadScreen.load("npcwar", { cut: true, slot: "npcwar.auto", steps: [["files", 3000], ["ground", 2500], ["frames", 4500]] }).step("files");</script>
 
 <div id="menu"><div class="in">
   <a class="hubLink" href="../index.html">MAIN MENU</a>
@@ -127,7 +129,6 @@
 
   <div class="dock"><div class="din">
     <button id="start">START BATTLE</button>
-    <div id="bootst"></div>
     <div id="boottrack"><div id="bootbar"></div></div>
   </div></div>
 </div></div>
