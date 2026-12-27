@@ -30,7 +30,7 @@
                only every four metres he goes
      marks.slot() -> int, marks.free(slot)       a pen for whoever draws lines (-1: none left)
      marks.line(slot, kind, x, y, z, yaw, width, press, lean, who)
-        kind   "tyre" "track" "board" "rubber" "scratch"
+        kind   "tyre" "rut" (a tyre that slips: no tread) "track" "board" "rubber" "scratch"
         yaw    the way it travels;  lean  -1 the bank thrown to the left,
                1 to the right, 0 to both.  Call it every frame.
         null: the pen was given to another (ask for a new one)
@@ -64,7 +64,7 @@
   const W_ = [0.80, 0.86, 1.4, 1.5, 1.5, 1.35, 1.0, 1.7, 1.8, 1.45, 1.8, 1.05, 1.6, 0.62];
   const PER = [0, 0, 0, 0, 0, 0, 0, 0.36, 1.7, 0.64, 2.6, 3.1, 1.3, 0];
   const PRINTS = { shoe: SHOE, bare: BARE, paw: PAW, hoof: HOOF, cloven: CLOVEN, pad: PAD };
-  const LINES = { tyre: TREAD, track: TANK, board: BOARD, rubber: RUBBER, scratch: SCRATCH };
+  const LINES = { tyre: TREAD, rut: RUT, track: TANK, board: BOARD, rubber: RUBBER, scratch: SCRATCH };
 
   /* ---------------------------------------------------------------- how deep, m
      sand: firm windward, loose, a fresh slip face. snow: powder, settled, piste. */
@@ -75,9 +75,10 @@
     hoof:   { sand: [0.030, 0.060, 0.090], snow: [0.090, 0.060, 0.015], dirt: 0.008 },
     cloven: { sand: [0.024, 0.045, 0.070], snow: [0.090, 0.055, 0.012], dirt: 0.007 },
     pad:    { sand: [0.018, 0.045, 0.080], snow: [0.090, 0.055, 0.010], dirt: 0.006 },
-    tyre:   { sand: [0.012, 0.040, 0.100], snow: [0.100, 0.060, 0.010], dirt: 0.006 },
+    tyre:   { sand: [0.018, 0.040, 0.100], snow: [0.100, 0.060, 0.010], dirt: 0.006 },
+    rut:    { sand: [0.034, 0.050, 0.100], snow: [0.100, 0.060, 0.012], dirt: 0.010 },
     track:  { sand: [0.030, 0.070, 0.100], snow: [0.120, 0.080, 0.020], dirt: 0.020 },
-    board:  { sand: [0.030, 0.040, 0.050], snow: [0.160, 0.060, 0.006], dirt: 0 },
+    board:  { sand: [0.030, 0.040, 0.050], snow: [0.160, 0.060, 0.012], dirt: 0 },
   };
   const SAND = 0, SNOW = 1, DIRT = 2, HARD = 3, LYING = 4;       // (LYING: snow the weather laid; it goes when that melts)
   function depthOf(kind, cls, firm) {
@@ -181,7 +182,7 @@
     // x in turns. A road tyre's floor: two grooves round it, slanted cuts, blocks
     const g = noise(x * 60, y * 22 + 90, 60, 16), d = abs(y) - .5 + (noise(x * 14, y * 3 + 90, 14, 17) - .5) * .03, ay = abs(y);
     const ring = sstep(.028, .012, abs(ay - .15)), slant = Math.abs((((x * 9 + (ay - .15) * (ay > .15 ? 2.6 : -1.6) + (y > 0 ? .5 : 0)) % 1) + 1) % 1 - .5), cut = sstep(.40, .46, slant) * (ay > .15 ? 1 : .55);
-    o.h = press(d, .06, .30, .26 * lumps(x, y, 7, 18), -.92 + .42 * max(ring, cut) + (g - .5) * .10); o.a = sstep(0, .06, -d);
+    o.h = press(d, .06, .30, .26 * lumps(x, y, 7, 18), -.92 + max(.34 * ring, cut * (.12 + .30 * noise(x * 18, y * 5 + 40, 18, 37))) + (g - .5) * .14); o.a = sstep(0, .06, -d);
   };
   SHAPE[RUT] = function (x, y, o) {
     // loose stuff: it ran in behind the wheel. A trough with soft walls and a wandering edge
@@ -208,8 +209,8 @@
   };
   SHAPE[TONGUE] = function (x, y, o) {
     // what ran down below the foot: a thin sheet, lobed, thickest where it stopped, no edge anywhere
-    const g = noise(x * 5 + 90, y * 8 + 90, 512, 34), q = noise(x * 18 + 90, y * 22 + 90, 512, 35), u = (x + .5) / .98, w = .11 + .12 * sstep(0, .9, u) + (g - .5) * .09, k = max(0, 1 - y * y / (w * w));
-    o.h = u <= 0 || u >= 1 ? 0 : k * k * sstep(0, .22, u) * sstep(1, .62, u) * (.35 + .65 * sstep(.2, .7, u)) * (.75 + .5 * (q - .5) + .5 * g); o.a = 0;
+    const g = noise(x * 5 + 90, y * 8 + 90, 512, 34), q = .6 * noise(x * 13 + y * 9 + 90, y * 15 - x * 7 + 90, 512, 35) + .4 * noise(x * 29 - y * 17 + 90, y * 31 + x * 19 + 90, 512, 38), u = (x + .5) / .98, w = .11 + .12 * sstep(0, .9, u) + (g - .5) * .09, k = max(0, 1 - y * y / (w * w));
+    o.h = u <= 0 || u >= 1 ? 0 : k * k * sstep(0, .22, u) * sstep(1, .62, u) * (.35 + .65 * sstep(.2, .7, u)) * (.8 + .34 * (q - .5) + .4 * g); o.a = 0;
   };
   function layer(l) {
     const H = new Float32Array(TW * TH), A = new Float32Array(TW * TH), line = PER[l] > 0, f = SHAPE[l];
@@ -299,12 +300,13 @@ void RE_IndirectDiffuse_Mark( const in vec3 irr, const in vec3 gp, const in vec3
 #define RE_Direct RE_Direct_Mark
 #define RE_IndirectDiffuse RE_IndirectDiffuse_Mark
 vec4 relief( vec2 uv, float soft ) { return ( texture( uRelief, vec3( uv, floor( vMk.z + 0.5 ) ), soft ) * 255.0 - vec4( 128.0, 128.0, 128.0, 0.0 ) ) / vec4( 127.0, 127.0, 127.0, 255.0 ); }
-float rise( float h, float v, vec3 k ) { return h > 0.0 ? h * k.x * ( 1.0 + ( v > 0.5 ? -k.y : k.y ) ) : h * k.z; }
+float bank( float v, vec3 k ) { return k.x * ( 1.0 + k.y * ( 1.0 - 2.0 * smoothstep( 0.25, 0.75, v ) ) ); }
+float rise( float h, float v, vec3 k ) { return h > 0.0 ? h * bank( v, k ) : h * k.z; }
 void main() {
   vec3 N = normalize( vMN ), T = normalize( vMT - N * dot( N, vMT ) ), B = cross( N, T ), V = normalize( vViewPosition );
   float cls = floor( vMw.z + 0.5 ), mir = vMw.w, dep = vMk.w, snow = cls > 3.5 || ( cls > 0.5 && cls < 1.5 ) ? 1.0 : 0.0;
   // dry sand runs: the deeper the print the less of the sole is left in it. An old one is softer still
-  float soft = ( 1.0 - clamp( vMw.x, 0.0, 1.0 ) ) * 2.6 + ( cls < 0.5 ? 0.25 + 1.5 * smoothstep( 0.018, 0.055, dep ) : 0.0 );
+  float soft = ( 1.0 - clamp( vMw.x, 0.0, 1.0 ) ) * 2.6 + ( cls < 0.5 ? 0.7 + 1.1 * smoothstep( 0.018, 0.055, dep ) : 0.0 );
   vec3 K = vec3( vMw.y * ( snow > 0.5 ? 0.62 : 0.80 ), vMs.w * mir, vMw.x ); bool line = vMk.z > 6.5 && vMk.z < 12.5;
   vec2 dim = max( vMs.xy, vec2( 1e-3 ) ), uv = vMk.xy, flip = vec2( 1.0, mir );
   vec4 r0 = relief( uv, soft );
@@ -315,7 +317,7 @@ void main() {
   if ( ! line ) uv1.x = clamp( uv1.x, 0.004, 0.996 );
   vec4 r1 = relief( uv1, soft );
   float h1 = rise( r1.b, uv1.y, K ), hm = h1 * dep;
-  float kk = r1.b > 0.0 ? K.x * ( 1.0 + ( uv1.y > 0.5 ? -K.y : K.y ) ) : K.z;
+  float kk = mix( K.z, bank( uv1.y, K ), smoothstep( -0.03, 0.0, r1.b ) );
   vec2 sl = r1.rg * ${STEEP}.0 * kk * dep / dim * flip; float m = length( sl ), top = snow > 0.5 ? 2.5 : cls < 0.5 ? 0.67 : 1.2;
   sl /= max( 1.0, m / top );
   vec3 normal = N, nonPerturbedNormal = N;                      // (what the game's own light chunks ask for)
@@ -341,12 +343,14 @@ void main() {
   vec3 D0 = reflectedLight.directDiffuse, D1 = reflectedLight.directSpecular, I0 = reflectedLight.indirectDiffuse;
   // (a wall square to a low sun is three times as bright as the flat; grain and all, it never looks more than twice)
   { float g0 = max( D0.g, 1e-4 ), g = D1.g / g0; if ( g > 1.3 ) D1 *= ( 1.3 + ( g - 1.3 ) / ( 1.0 + ( g - 1.3 ) * 1.1 ) ) / g; }
-  // smaller than a pixel: the walls one sees from here are the lit ones, or the others (never nothing: a trail shows from a crest)
-  float px = max( length( fwidth( uv * dim ) ), 1e-5 ) / dim.y, off = smoothstep( 0.16, 0.7, px );
-  float rough = 2.6 * dep * vMw.x / dim.y; rough = min( rough, top ); vec2 vt = Vt.xy / Vt.z;
-  D1 = mix( D1, D0 * clamp( 1.0 + 0.35 * rough * rough * dot( far2, vt / max( 1.0, length( vt ) / 3.0 ) ) - 0.25 * rough, 0.5, 1.5 ), off );
+  /* smaller than a pixel. A trough gives back as much light as the flat did, but not evenly: with the sun behind him he
+     sees the lit walls, against it the shadow in them. As much of it as is in shadow. So a trail shows from a crest */
+  float px = max( length( fwidth( uv * dim ) ), 1e-5 ) / dim.y, off = smoothstep( 0.09, 0.34, px );
+  float rough = min( 2.6 * dep * vMw.x / dim.y, top ), shade = min( 0.6, 1.25 * dep * vMw.x * length( far2 ) / dim.y ) * clamp( ( line ? -2.2 : -5.5 ) * r0.b, 0.0, 1.0 );
+  vec2 vt = Vt.xy / max( length( vec3( Vt.xy, 0.45 ) ), 1e-3 ), lt = far2 / max( length( far2 ), 1e-3 ); if ( line ) { vt.x *= 0.25; }
+  D1 = mix( D1, D0 * ( 1.0 + shade * ( 1.05 * dot( lt, vt ) - 0.22 ) ), off );
   // the sky a hollow sees, and the light its own walls throw about in it
-  float well = max( -hm, 0.0 ), half_ = dim.y * 0.27, sky = half_ / sqrt( half_ * half_ + well * well ); sky = mix( sky, 1.0 - 0.18 * rough, off );
+  float well = max( -hm, 0.0 ), half_ = dim.y * 0.27, sky = half_ / sqrt( half_ * half_ + well * well ); sky = mix( sky, 1.0 - 0.18 * rough * clamp( -2.2 * r0.b, 0.0, 1.0 ), off );
   vec3 I1 = I0 * ( 0.5 + 0.5 * dot( material.n1, N ) ) * sky + mix( vec3( dot( alb, vec3( 0.333 ) ) ), alb, 0.45 ) * ( 1.0 - sky ) * ( 0.55 * D0 + 0.4 * I0 );
   if ( snow > 0.5 ) { I1 *= mix( vec3( 1.0 ), vec3( 0.93, 0.985, 1.05 ), clamp( well * 9.0, 0.0, 1.0 ) ); D1 *= 1.0 + 0.03 * r1.a; }
   vec3 l0 = ( D0 + I0 ) * alb * RECIPROCAL_PI, l1 = ( D1 + I1 ) * alb * RECIPROCAL_PI;

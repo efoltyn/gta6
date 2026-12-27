@@ -6486,8 +6486,9 @@
   function wheelLine(c, i, kind, lx, lz, travel, w, amt, who) {
     const M = CBZ.marks, T = c._pens || (c._pens = [-1, -1, -1, -1]), s = Math.sin(c.heading), k = Math.cos(c.heading), slide = Math.sin(travel - c.heading);
     if (T[i] < 0 && (T[i] = M.slot()) < 0) return;
-    const wide = kind === "rubber" ? w * (1 + 0.6 * Math.abs(slide)) : kind === "tyre" ? w + 0.34 * Math.abs(slide) : w;
-    if (M.line(T[i], kind, c.pos.x + k * lx + s * lz, kind === "tyre" ? NaN : c.pos.y, c.pos.z - s * lx + k * lz, travel, wide, amt, kind === "tyre" ? Math.max(-1, Math.min(1, -1.3 * slide)) : 0, who) == null) T[i] = -1;
+    const soft = kind === "tyre", R = c._rutK || (c._rutK = [0, 0, 0, 0]), wide = kind === "rubber" ? w * (1 + 0.6 * Math.abs(slide)) : soft ? w + 0.34 * Math.abs(slide) : w;
+    if (soft) { R[i] = Math.abs(slide) > (R[i] ? 0.16 : 0.26) || amt > (R[i] ? 1.25 : 1.4) ? 1 : 0; if (R[i]) kind = "rut"; }      // (a tyre that slips wipes its own tread out)
+    if (M.line(T[i], kind, c.pos.x + k * lx + s * lz, soft ? NaN : c.pos.y, c.pos.z - s * lx + k * lz, travel, wide, amt, soft ? Math.max(-1, Math.min(1, -1.3 * slide)) : 0, who) == null) T[i] = -1;
   }
   function liftWheels(c) { const T = c._pens; if (T) for (let i = 0; i < 4; i++) if (T[i] >= 0) { CBZ.marks.free(T[i]); T[i] = -1; } }
   const HARD = { asphalt: 1, setts: 1, grass: 1 };

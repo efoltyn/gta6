@@ -90,7 +90,9 @@
     if (F.airportAt && F.airportAt(x, z) || F.baseAt && F.baseAt(x, z) >= 0) return "asphalt";
     if (onRun(B, x, z)) return "packed";                                                     // (the machine has been over it)
     const y = F.height(x, z), c = F.climate(x, z), e = c.e, north = ss(1615, 2205, -c.s);
-    if (north > .5 || y > 425 - 190 * north) return "snow";
+    // (on a mountain snow lies where it can, with rock and the floor of a wood between: the painter is asked)
+    if (north > .5 && y < 60) return "snow";
+    if ((north > .5 || y > 235) && y >= 60) { if (!F.colorAt) return north > .5 || y > 425 ? "snow" : "dirt"; const c = F.colorAt(x, z, y); if (c.g > .5 && c.b > c.r * .92) return "snow"; if (north > .5 || y > 425) return "dirt"; }
     const sand = ss(1650, 2030, e) * (1 - (F.greenIsle ? F.greenIsle(x, z) : 0));
     if (sand > .45) return "sand";                                                        // (a dune of sixty metres is still sand)
     if (y > 220) return "dirt";
