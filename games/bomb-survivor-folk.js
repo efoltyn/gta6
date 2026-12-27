@@ -116,6 +116,7 @@
       if (a.lying) { a.pos.set(CEL.x + 1.35, CEL.y + 0.49, CEL.z + 5.35); a.yaw = 0; a.group.rotation.set(-Math.PI / 2, 0, 0, "YXZ"); a.group.position.set(CEL.x + 1.35, CEL.y + 0.62, CEL.z + 5.2); ch.sitting = false; return; }
       a.pos.set(CEL.x + s * (CEL.w / 2 - 0.42), CEL.y, CEL.z + z); a.yaw = -s * Math.PI / 2; ch.sitting = true; ch.seatRef = { cushion: 0.45, floorBelow: 0, kind: "bench" }; a.sp = 0;
     }
+    F.jolt = function () { return cel ? cel.jolt : 0; };
     F.shakeCellar = function (k) { if (!cel || !F.under) return; cel.jolt = Math.max(cel.jolt, k); for (const l of cel.lamps) l.v += (rnd() < 0.5 ? -1 : 1) * k * 2.4; const n = Math.round(4 + k * 16); for (let i = 0; i < n; i++) fx.bit(CEL.x + (rnd() - 0.5) * 3.6, CEL.y + 2.35, CEL.z + (rnd() - 0.5) * 13, (rnd() - 0.5) * 0.3, -0.4, (rnd() - 0.5) * 0.3, { life: 2.2 + rnd(), s0: 0.05, s1: 0.34, color: 0x8d8070, a: 0.4, drag: 1.4, fall: 1.1 }); };
     function stepCellar(dt) {
       if (!cel || !F.under) return; cel.jolt = Math.max(0, cel.jolt - dt * 0.8); let dim = 1;
@@ -132,7 +133,7 @@
       for (let i = 0; i < n; i++) {
         const p = alive[i], L = p.home, d = L.door, side = (i % 2 ? 1 : -1); let x, z; if (i % 3 && !C.isDown(L)) { x = d.x + d.nx * 2.2 - d.nz * side * 3; z = d.z + d.nz * 2.2 + d.nx * side * 3; } else { const s = roads[(i * 7) % roads.length], t = (h01("st" + i) - 0.5) * s.len * 0.7, o = side * (s.w / 2 + 1.6); x = s.vertical ? s.x + o : s.x + t; z = s.vertical ? s.z + t : s.z + o; }
         const c = COATS[i % COATS.length], a = person("civilian", { variant: 40 + i, build: p.f ? "f" : "m", uniform: { torso: c, collar: c, arms: c, legs: p.f ? 0x3b3a3e : 0x2d2c30, cap: !p.f && i % 3 === 0 ? 0x3a352f : null, capKind: "flatcap" } }, x, z, { f: p.f, rec: p, temper: ["steady", "quick", "steady", "helper", "quick", "steady", "back", "frozen", "helper", "watcher"][i % 10], wake: 0.6 + h01("wk" + i) * 4.2 });
-        if (!a) continue; a.state = "evening"; a.wait = rnd() * 5; if (p.state === "hurt") { a.hp = 60; a.char.legHurt = { t: 999, sev: 0.55, side: i % 2 ? 1 : -1 }; } F.civs.push(a); G.town.crowd = F.civs;
+        if (!a) continue; a.state = "evening"; a.wait = rnd() * 5; if (p.state === "hurt") { a.hp = 60; a.char.legHurt = { t: 999, sev: 0.55, side: i % 2 ? 1 : -1 }; } F.civs.push(a);
       }
     }
     const EVENING = ["Is it tonight?", "They'll be back.", "Get the curtains.", "Mind the hole."];
