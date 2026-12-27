@@ -1490,7 +1490,7 @@
                   frontage: fr - 0.4, depth: dp - 0.4, deck: 0.05, walkRise: 0.15, apron: 0, realGoods: true });
               } catch (e) { st = null; if (window.console) console.warn("[town fuel]", e); }
               if (st) {
-                bb.door = st.door; bb.vendorSpot = st.vendor; bb.gas = true; bb.station = st.group;
+                bb.door = st.door; bb.vendorSpot = st.vendor; bb.gas = true; bb.station = st.group; bb.stationRec = st.stationRec; if (st.stationRec) st.stationRec.lot = lotRec;
                 // its shelves are real goods, its safe a real safe (city/buildings.js)
                 if (CBZ.cityStationShopFloor) CBZ.cityStationShopFloor(lotRec, st);
                 // (its shelves, whenever the station stands: see the shop's below)

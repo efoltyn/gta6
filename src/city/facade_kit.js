@@ -225,6 +225,9 @@
   // halfN + inset + proj/2 — get that wrong and your ornament floats.
   F.box = function (ctx, f, t, cy, len, h, proj, col, inset) {
     if (!(proj > 0)) return;                     // a zero/negative depth inverts the geometry
+    /* a shallow band laid a little past both ends of the wall (f.span + 0.1) turns the corner: its ends stop at its own depth, where
+       they close with the next wall's band. Stopped anywhere else they lie in that wall's skin, and one of the two has to give. */
+    if (t === 0 && !inset && proj <= 0.15 && len > f.span && len < f.span + 0.4) len = f.span + 2 * proj;
     const n = f.halfN + (inset || 0) + proj / 2;
     if (f.horiz) ctx.dbox(t, cy, f.out * n, len, h, proj, col);
     else ctx.dbox(f.out * n, cy, t, proj, h, len, col);

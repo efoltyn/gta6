@@ -53,7 +53,7 @@
       if (dh) holes.push(dh);
       for (const f of H.faces) {
         for (let k = 0; k < ST; k++) {
-          const row = H.row(f, k, { per: f.s === df.s ? 2.5 : 3.0, w: 1.0, sill: 0.6, head: 2.72, odd: f.s === df.s, margin: Math.min(1.2, f.span * 0.09) });
+          const row = H.row(f, k, { per: f.s === df.s ? 2.8 : 3.0, w: 1.0, sill: 0.6, head: 2.72, odd: f.s === df.s, margin: Math.min(1.2, f.span * 0.09) });
           for (const op of row) holes.push(op);
         }
       }
@@ -90,7 +90,7 @@
         H.fb(df, t0, t1, -0.3, H.DECK - 0.03, 0, dep, HP.mix(0x8a4a36, white, 0.2));
         H.fb(df, t0, t1, H.DECK - 0.03, H.DECK, 0, dep + 0.03, 0x8f8a7e);
         H.platF(df, t0, t1, 0, dep, H.DECK);
-        const n = Math.max(3, Math.round(S / 2.5) | 1);
+        const n = Math.max(3, Math.round(S / 2.8) | 1);
         const cr = HP.clamp(H.unit * 0.022, 0.2, 0.3);
         const ts = [];
         for (let i = 0; i <= n; i++) {
@@ -155,7 +155,8 @@
         const sw = H.doorW + 1.4;
         H.fb(df, -sw / 2, sw / 2, -0.3, H.DECK * 0.5, dep, dep + 0.35, 0x9a958a);
         H.platF(df, -sw / 2, sw / 2, dep, dep + 0.35, H.DECK * 0.5);
-        H.fix(df, "pendant", 0, base - 0.05, dep * 0.5);
+        // the lantern before the door, under the upper gallery's floor where there is one
+        H.fix(df, "pendant", 0, gST > 1 ? FH - 0.25 : base - 0.06, dep * 0.5, H.lantern(gST > 1 ? FH - 0.25 : base - 0.06));
       }
     },
   });
