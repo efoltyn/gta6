@@ -207,6 +207,60 @@
     f.tube([[mid, y1 - 0.03 - d, 0.036], [mid, y1 - 0.1 - d, 0.036]], 0.0025, 0xe6e2d8, { seg: 4 }); f.put({ lathe: "knob", seg: 6 }, mid, y1 - 0.11 - d, 0.036, 0.018, 0.024, 0.018, 0xe6e2d8);
   }
 
+  /* ======================================================================== A WHOLE ROOM AT ONCE */
+  const CASE = [0.06, 0.075, 0.1];
+  // windows close together share one casing: [{ a0, a1, y0, y1, items }]
+  function group(holes, lo, hi, W) {
+    const G = [];
+    for (const q of holes.slice().sort(function (u, v) { return u.a0 - v.a0; })) {
+      const a0 = Math.max(lo, q.a0), a1 = Math.min(hi, q.a1), g = G[G.length - 1]; if (a1 - a0 < 0.2) continue;
+      if (g && a0 - g.a1 < 2 * W + 0.1 && Math.abs(g.y0 - q.y0) < 0.02 && Math.abs(g.y1 - q.y1) < 0.02) { g.items.push([a0, a1]); g.a1 = a1; } else G.push({ a0: a0, a1: a1, y0: q.y0, y1: q.y1, items: [[a0, a1]] });
+    }
+    return G;
+  }
+  /* the glass in one side of a rectangle of the frame F ({ P, yaw }), as holes along it: side "front" (d0) | "back" (d1) | "lo" (t0) | "hi" (t1) */
+  function panes(B, F, R, side) {
+    const o = F.P(0, 0), u = F.P(1, 0), v = F.P(0, 1), con = side === "front" || side === "back", at = side === "front" ? R.d0 : side === "back" ? R.d1 : side === "lo" ? R.t0 : R.t1, lo = con ? R.t0 : R.d0, hi = con ? R.t1 : R.d1, out = [], runX = Math.abs((con ? v : u).x - o.x) > 0.5;
+    for (const w of B.windows()) {
+      if ((w.axis === "x") !== runX) continue; const x = w.x - o.x, z = w.z - o.z, d = x * (u.x - o.x) + z * (u.z - o.z), t = x * (v.x - o.x) + z * (v.z - o.z);
+      if (Math.abs((con ? d : t) - at) > 0.6) continue; const a = con ? t : d; if (a + w.hw < lo + 0.05 || a - w.hw > hi - 0.05) continue; out.push({ a0: a - w.hw - 0.015, a1: a + w.hw + 0.015, y0: w.y - w.hh - 0.015, y1: w.y + w.hh + 0.015 });
+    }
+    return out;
+  }
+  /* THE FINISH OF A RECTANGULAR ROOM R { d0, d1, t0, t1 } in a frame F: S = { cls 0..2, paint, trim, floor [mat, tint, turn] | null, ceil tint | null,
+     tile { mat, tint, h, cap }, up (the wall's own material), skirt, crown, walls: { front|back|lo|hi: { a0, a1, holes: [{ a0, a1, y0, y1, door | bare }] } } }.
+     A side that is not in `walls` is open. The room is told to the light. */
+  function shell(B, F, R, S) {
+    const fy = B.fy, ceil = B.ceil, CL = S.cls == null ? 1 : S.cls, W = CASE[CL], TR = S.trim == null ? 0xf3efe5 : S.trim, a = F.P(R.d0, R.t0), b = F.P(R.d1, R.t1), Q = { x0: Math.min(a.x, b.x), x1: Math.max(a.x, b.x), z0: Math.min(a.z, b.z), z1: Math.max(a.z, b.z) };
+    if (S.floor) slab(B, Q, fy, S.floor[0], S.floor[1], { turn: S.floor[2] });
+    if (S.ceil !== null) slab(B, Q, ceil - 0.01, "plaster", S.ceil == null ? (CL ? 0xf7f4ec : 0xeae4d4) : S.ceil, { down: true });
+    const gaps = { x0: [], x1: [], z0: [], z1: [] }, up = S.up || "plaster", h = S.tile ? fy + S.tile.h : 0;
+    for (const w of ["front", "back", "lo", "hi"]) {
+      const V = S.walls && S.walls[w], con = w === "front" || w === "back", c = w === "front" ? R.d0 : w === "back" ? R.d1 : w === "lo" ? R.t0 : R.t1, r0 = con ? R.t0 : R.d0, r1 = con ? R.t1 : R.d1, sg = w === "front" || w === "lo" ? 1 : -1;
+      const p0 = con ? F.P(c, 0) : F.P(0, c), p1 = con ? F.P(c, 1) : F.P(1, c), q = con ? F.P(c + sg, 0) : F.P(0, c + sg), runX = Math.abs(p1.x - p0.x) > 0.5, at = runX ? p0.z : p0.x, side = runX ? Math.sign(q.z - p0.z) : Math.sign(q.x - p0.x);
+      const to = function (v) { return runX ? p0.x + (p1.x - p0.x) * v : p0.z + (p1.z - p0.z) * v; }, span = function (u, v) { const m = to(u), n = to(v); return m < n ? [m, n] : [n, m]; }, key = (runX ? "z" : "x") + (side > 0 ? 0 : 1);
+      const a0 = V ? (V.a0 == null ? r0 : V.a0) : r1, a1 = V ? (V.a1 == null ? r1 : V.a1) : r1; if (a0 - r0 > 0.1) gaps[key].push(span(r0, a0)); if (r1 - a1 > 0.1) gaps[key].push(span(a1, r1)); if (!V || a1 - a0 < 0.05) continue;
+      const H0 = V.holes || [], hs = H0.map(function (g) { const m = span(g.a0, g.a1); return { a0: m[0], a1: m[1], y0: g.y0, y1: g.y1, bare: g.bare }; }), L = span(a0, a1), broken = function (y, yb) { return hs.filter(function (g) { return g.y0 < yb && g.y1 > y; }).map(function (g) { const k = g.bare ? 0 : W; return [g.a0 - k, g.a1 + k]; }); };
+      if (h) { wall(B, runX ? "x" : "z", at, L[0], L[1], side, fy, h, S.tile.mat, S.tile.tint, hs); run(B, S.tile.cap || "bead", runX ? "x" : "z", at, L[0], L[1], side, h - 0.02, S.tile.tint, S.tile.mat, broken(h - 0.02, h + 0.04)); }
+      wall(B, runX ? "x" : "z", at, L[0], L[1], side, h || fy, ceil - 0.01, up, S.paint, hs);
+      if (!h && S.skirt !== null) run(B, S.skirt || ["board", "torus", "ogee"][CL], runX ? "x" : "z", at, L[0], L[1], side, fy, TR, "paint", broken(fy, fy + 0.1));
+      if (S.crown !== null && CL && !(LOW && CL < 2)) run(B, S.crown || (CL === 2 ? "crown" : "cove"), runX ? "x" : "z", at, L[0], L[1], side, ceil - 0.01, 0xf6f2e8, "paint", hs.filter(function (g) { return g.y1 > ceil - 0.15; }).map(function (g) { return [g.a0, g.a1]; }));
+      const f = con ? penAt(B, F, c, 0, sg, 0, 0, 1) : penAt(B, F, 0, c, 0, sg, 1, 0);
+      for (const g of H0) if (g.door) casing(f, g.a0, g.a1, 0, Math.min(g.y1, ceil - W - 0.02) - fy, TR, CL ? 1 : 0);
+      for (const g of group(H0.filter(function (g) { return !g.door && !g.bare; }), a0, a1, W)) windowTrim(f, g, S.deep || 0.2, fy, ceil, TR, CL === 2 && g.y1 < ceil - 0.36 ? 2 : CL ? 1 : 0, { tile: !!S.tile });
+    }
+    if (S.lit !== false) B.rooms.push({ x0: Q.x0, x1: Q.x1, z0: Q.z0, z1: Q.z1, y0: fy, y1: ceil, gaps: gaps, amb: S.amb });
+  }
+  // a doorway's lining through a wall of thickness T: f a pen on the middle of the wall, lo..hi along it
+  function lining(f, lo, hi, top, T, col) {
+    f(lo + 0.004, top / 2, 0, 0.012, top, T + 0.024, col, { mat: "paint", faces: 49 }); f(hi - 0.004, top / 2, 0, 0.012, top, T + 0.024, col, { mat: "paint", faces: 50 }); f((lo + hi) / 2, top - 0.004, 0, hi - lo, 0.012, T + 0.024, col, { mat: "paint", faces: 56 });
+  }
+  /* A DOOR'S LEAF, standing open or shut: f a pen whose x runs along it, its middle at (lx, lz); w by h, panelled both sides, a knob each side at the end `k` (-1 | 1) */
+  function leaf(f, lx, lz, w, h, col, k, y) {
+    y = y || 0.01; const T = 0.036, P = { mat: "paint" };
+    for (const s of [0, 1]) { const g = f.at(lx, lz, s ? PI : 0); g.form(FK.panel(w, h, T / 2, { rail: 0.105, deep: 0.007, bev: 0.008, raise: true, rows: 2 }), 0, y + h / 2, 0, col, P); const e = s ? -k : k; g.put({ form: FK.pose(FK.shape({ lathe: "disc", seg: 10 }, 0.055, 0.012, 0.055), PI / 2, 0, 0) }, e * (w / 2 - 0.06), y + 0.98, T / 2 + 0.006, 1, 1, 1, BRASS); g.put({ form: FK.pose(FK.shape({ lathe: "knob", seg: 10 }, 0.052, 0.055, 0.052), PI / 2, 0, 0) }, e * (w / 2 - 0.06), y + 0.98, T / 2 + 0.035, 1, 1, 1, BRASS); }
+  }
+
   /* ======================================================================== PICTURES AND RUGS: one canvas for every home */
   let decorOK = null;
   const R0 = function (seed) { let s = seed * 7919 + 17; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; };
@@ -415,7 +469,7 @@
     photo: function (f, lx, y, lz, s) { const w = 0.12 + H(s, 5, 0x1c) * 0.05, h = w * 1.25, g = f.at(lx, lz, (H(s, 6, 0x1d) - 0.5) * 0.7, y); g.form(FK.panel(w, h, 0.014, { rail: 0.014, deep: 0.006, bev: 0.004, open: true }), 0, h / 2, 0, pick([BRASS, 0x7a5636, 0x23211f, 0xc9cdd1], H(s, 7, 0x1e))); print(g, pick([10, 10, 7, 1], H(s, 8, 0x1f)), 0, h / 2, 0.006, w - 0.02, h - 0.02); g.put({ round: 0 }, 0, h * 0.3, -0.03, 0.03, h * 0.6, 0.004, 0x23211f); },
     bottle: function (f, lx, y, lz, col, h, o) { h = h || 0.3; f.stand({ lathe: "bottle", seg: LOW ? 6 : 9 }, lx, y, lz, h * 0.25, h, h * 0.25, col); f.put({ cyl: 1, seg: LOW ? 6 : 9 }, lx, y + h * 0.32, lz, h * 0.253, h * 0.22, h * 0.253, (o && o.label) || 0xe9e0c6); },
     glass: function (f, lx, y, lz) { f.stand({ lathe: "disc", seg: 9 }, lx, y, lz, 0.07, 0.006, 0.07, 0xd9e4e8); f.post(lx, y + 0.05, lz, 0.007, 0.09, 0xd9e4e8); f.stand({ lathe: "bowl", seg: 9 }, lx, y + 0.09, lz, 0.075, 0.095, 0.075, GLASSC, { glass: true }); },
-    plate: function (f, lx, y, lz, d, col) { f.stand({ lathe: "bowl", seg: LOW ? 10 : 16 }, lx, y, lz, d || 0.26, 0.02, d || 0.26, col == null ? 0xf4f2ec : col); },
+    plate: function (f, lx, y, lz, d, col) { f.stand({ lathe: "plate", seg: LOW ? 10 : 16 }, lx, y, lz, d || 0.26, 0.02, d || 0.26, col == null ? 0xf4f2ec : col); },
     remote: function (f, lx, y, lz, t) { f.put({ round: 0.006 }, lx, y + 0.009, lz, 0.045, 0.018, 0.17, 0x1e1f22, { turn: t || 0.4 }); },
     // a place laid at a table: the diner sits at -z of it
     place: function (f, lx, y, lz, rich) { T.plate(f, lx, y, lz, 0.27); if (rich) T.plate(f, lx, y + 0.018, lz, 0.2, 0xe9e2cf); for (const e of [-1, 1]) f.put({ round: 0.001 }, lx + e * 0.17, y + 0.003, lz, 0.016, 0.004, 0.19, 0xc9cdd0); if (rich) f.put({ round: 0.001 }, lx + 0.195, y + 0.003, lz, 0.014, 0.004, 0.19, 0xc9cdd0); T.glass(f, lx + 0.14, y, lz + 0.17); f.put({ pillow: 1 }, lx - 0.2, y + 0.008, lz, 0.07, 0.016, 0.18, rich ? 0xf1ece0 : 0xb5623f, { mat: "uph" }); },
@@ -804,7 +858,7 @@
     f(0, 0.04, -0.01, len - 0.03, 0.08, D - 0.05, shade(wood, 0.7), M); f(0, 0.45, -0.012, len, 0.76, D - 0.024, shade(wood, 0.92), M); f.put({ round: 0.01 }, 0, y0 - 0.015, 0.008, len + 0.04, 0.03, D + 0.02, wood, M);
     for (let i = 0; i < n; i++) { const x = -len / 2 + w * (i + 0.5); front(f, x, 0.74, zf - 0.024, w, 0.15, wood, { style: "slab", pull: "knob", metal: BRASS, mat: "grain" }); front(f, x, 0.375, zf - 0.024, w, 0.57, wood, { style: "raised", pull: "knob", metal: BRASS, mat: "grain", side: i % 2 ? -1 : 1, hy: 0.16 }); }
     f(0, (y0 + y1) / 2, -D / 2 + 0.01, len - 0.04, y1 - y0, 0.02, shade(wood, 0.8), M); for (const e of [-1, 1]) f(e * (len / 2 - 0.03), (y0 + y1) / 2, -D / 2 + hD / 2, 0.022, y1 - y0, hD, wood, M);
-    for (let j = 0; j < 3; j++) { const y = y0 + 0.02 + j * 0.37; if (j) f(0, y, -D / 2 + hD / 2 - 0.01, len - 0.08, 0.02, hD - 0.04, wood, M); const m = Math.floor((len - 0.14) / (j ? 0.24 : 0.2)); for (let i = 0; i < m; i++) { const x = -len / 2 + 0.07 + (len - 0.14) * (i + 0.5) / m; if (j) f.put({ form: FK.pose(FK.shape({ lathe: "bowl", seg: LOW ? 10 : 16 }, 0.21, 0.02, 0.21), PI / 2 - 0.22, 0, 0) }, x, y + 0.115, -D / 2 + 0.06, 1, 1, 1, (i + j + s) % 3 ? 0xf4f2ec : 0x8fa9bd); else if (i % 2) T.jar(f, x, y - 0.01, -D / 2 + 0.14, 0.17, pick(GLAZE, H(s, i, 0x5E3))); else T.bowl(f, x, y - 0.01, -D / 2 + 0.14, s + i, { d: 0.17, empty: true }); } }
+    for (let j = 0; j < 3; j++) { const y = y0 + 0.02 + j * 0.37; if (j) f(0, y, -D / 2 + hD / 2 - 0.01, len - 0.08, 0.02, hD - 0.04, wood, M); const m = Math.floor((len - 0.14) / (j ? 0.24 : 0.2)); for (let i = 0; i < m; i++) { const x = -len / 2 + 0.07 + (len - 0.14) * (i + 0.5) / m; if (j) f.put({ form: FK.pose(FK.shape({ lathe: "plate", seg: LOW ? 10 : 16 }, 0.21, 0.02, 0.21), PI / 2 - 0.22, 0, 0) }, x, y + 0.115, -D / 2 + 0.06, 1, 1, 1, (i + j + s) % 3 ? 0xf4f2ec : 0x8fa9bd); else if (i % 2) T.jar(f, x, y - 0.01, -D / 2 + 0.14, 0.17, pick(GLAZE, H(s, i, 0x5E3))); else T.bowl(f, x, y - 0.01, -D / 2 + 0.14, s + i, { d: 0.17, empty: true }); } }
     for (let i = 0; i < n; i++) front(f, -len / 2 + 0.02 + (len - 0.04) / n * (i + 0.5), (y0 + 0.02 + y1) / 2, zb - 0.002, (len - 0.04) / n, y1 - y0 - 0.04, wood, { style: "glass", pull: "knob", metal: BRASS, mat: "grain", side: i % 2 ? -1 : 1, hy: -0.2 });
     f(0, y1 + 0.01, -D / 2 + hD / 2, len - 0.02, 0.03, hD + 0.02, wood, M); f.put({ round: 0.012 }, 0, y1 + 0.045, -D / 2 + hD / 2 + 0.02, len + 0.06, 0.045, hD + 0.07, wood, M); f.solid(-len / 2, len / 2, -D / 2, D / 2, y1);
   }
@@ -820,6 +874,6 @@
     fitting: fitting, chandelier: chandelier, rose: rose, sconce: sconce, kitchen: kitchen, wc: wc, paper: paper, basin: basin, mirrorCab: mirrorCab, barLight: barLight, tub: tub, riser: riser, shower: shower, towelRail: towelRail,
     radiator: radiator, vent: vent, fireplace: fireplace, toilet: toilet, vanity: vanity, nightstand: nightstand, tableLamp: tableLamp, drawTV: drawTV, drawLaptop: drawLaptop, frameArt: frameArt, coat: coat, garment: garment, shoes: shoes, hookRail: hookRail, peg: peg,
     islandUnit: islandUnit, ottoman: ottoman, washer: washer, rack: rack, bin: bin, wallClock: wallClock, dresser: dresser, bear: bear, toys: toys, toyBox: toyBox,
-    shadeHex: shade, mixHex: mix, POSY: POSY, GLAZE: GLAZE,
+    shell: shell, panes: panes, group: group, lining: lining, leaf: leaf, shadeHex: shade, mixHex: mix, POSY: POSY, GLAZE: GLAZE,
   });
 })();

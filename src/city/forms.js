@@ -170,7 +170,7 @@
      toward the side o.side (-1 | 1) */
   function pleat(w, h, d, o) {
     o = o || {};
-    const n = Math.max(3, Math.round(o.folds || w / 0.085)), k = "pl" + [mm(w), mm(h), mm(d), n, o.tie || 0, o.side || 0, o.v || 0].join("|"), per = LOW ? 4 : 6, rows = o.tie ? (LOW ? 6 : 10) : (LOW ? 2 : 4), T = o.tie || 0, side = o.side || 1, v0 = o.v || 0;
+    const n = Math.max(3, Math.round(o.folds || w / 0.085)), k = "pl" + [mm(w), mm(h), mm(d), n, o.tie || 0, o.side || 0, o.v || 0].join("|"), per = 4, rows = o.tie ? (LOW ? 5 : 7) : LOW ? 1 : 2, T = o.tie || 0, side = o.side || 1, v0 = o.v || 0;
     return sheet(k, n * per, rows, function (u, v) {
       const y = h * v, t = v, ph = u * n * 6.283185 + Math.sin(u * 17 + v0) * 0.5;
       const flare = 0.55 + 0.45 * (1 - t), wave = Math.sin(ph);
@@ -235,6 +235,7 @@
     jar: [[0, 0.5, 1], [0.05, 0.6], [0.35, 0.92], [0.6, 1], [0.82, 0.78], [0.92, 0.4], [1, 0.36]],
     bottle: [[0, 0.92, 1], [0.02, 1], [0.58, 1], [0.7, 0.78], [0.78, 0.4], [0.94, 0.34], [0.95, 0.42], [1, 0.42, 1], [1, 0]],
     bowl: [[0, 0.4, 1], [0.08, 0.42], [0.2, 0.6], [0.55, 0.86], [1, 1, 1], [0.92, 0.93], [0.5, 0.72], [0.25, 0.4], [0.2, 0]],
+    plate: [[0, 0.5, 1], [0.25, 0.6], [1, 1, 1], [0.85, 0.96], [0.4, 0.62], [0.35, 0]],
     stick: [[0, 1], [0.06, 0.96], [0.1, 0.5], [0.16, 0.28], [0.4, 0.34], [0.5, 0.5], [0.58, 0.28], [0.86, 0.26], [0.9, 0.6], [1, 0.62, 1], [1, 0]],
     finial: [[0, 0.4], [0.18, 0.55], [0.25, 0.4], [0.5, 1], [0.75, 0.8], [0.92, 0.3], [1, 0]],
     mug: [[0, 0.86, 1], [0.04, 0.95], [0.9, 1], [1, 1, 1], [0.98, 0.88], [0.2, 0.84], [0.18, 0]],
@@ -251,6 +252,9 @@
     dome: [[1, 1], [0.8, 0.98], [0.45, 0.85], [0.18, 0.55], [0, 0]],
     col: [[0, 1, 1], [0.03, 1, 1], [0.03, 0.9], [0.055, 0.94], [0.075, 0.82], [0.1, 0.78], [0.5, 0.77], [0.9, 0.68], [0.92, 0.76], [0.94, 0.72], [0.965, 0.9, 1], [0.965, 1, 1], [1, 1]],
   };
+  // no more sides on a round thing than its size can show
+  function sides(want, dia) { return Math.max(5, Math.min(want || (dia < 0.06 ? 7 : SEG), Math.round(6 + dia * 26))); }
+  const PUFF = [[[-1, 0], [-0.6, 0.76], [0.1, 1], [0.7, 0.72], [1, 0]], [[-1, 0], [-0.8, 0.62], [-0.3, 0.95], [0, 1], [0.3, 0.95], [0.8, 0.62], [1, 0]], [[-1, 0], [-0.93, 0.42], [-0.72, 0.7], [-0.4, 0.9], [-0.14, 0.985], [0, 1], [0.14, 0.985], [0.4, 0.9], [0.72, 0.7], [0.93, 0.42], [1, 0]]];
   function shape(s, w, h, d) {
     if (!s || !(w > 0 && h > 0 && d > 0)) return null;
     if (s.form) return s.form;
@@ -259,15 +263,15 @@
       // which way it is thin: a seat lies, a back stands
       const ax = h <= w && h <= d ? "y" : d <= w ? "z" : "x", T = ax === "y" ? h : ax === "z" ? d : w;
       // (loft's own x and z on that axis)
-      const A = ax === "y" ? w : ax === "z" ? h : d, Z = ax === "y" ? d : ax === "z" ? w : h;
+      const A = ax === "y" ? w : ax === "z" ? h : d, Z = ax === "y" ? d : ax === "z" ? w : h, big = Math.max(A, Z), puff = big < 0.1 ? 0 : LOW || big < 0.34 ? 1 : 2, sg = s.pillow ? [8, 12, 20][puff] : LOW || big < 0.45 ? 12 : 16;
       const key = (s.pillow ? "pw" : "so" + mm(s.soft) + "c" + mm(s.crown == null ? -1 : s.crown)) + ax + at;
       return CACHE.get(key) || loft(key, function () {
         if (s.pillow) {
-          const L = LOW ? [[-1, 0], [-0.8, 0.62], [-0.3, 0.95], [0, 1], [0.3, 0.95], [0.8, 0.62], [1, 0]] : [[-1, 0], [-0.93, 0.42], [-0.72, 0.7], [-0.4, 0.9], [-0.14, 0.985], [0, 1], [0.14, 0.985], [0.4, 0.9], [0.72, 0.7], [0.93, 0.42], [1, 0]];
+          const L = PUFF[puff];
           return L.map(function (q) { return [q[0] * T / 2, A * q[1], Z * q[1], { e: 3.2 + 2.6 * q[1], ao: ax === "y" && q[0] < 0 ? 0.72 : 1 }]; });
         }
         const c = s.crown == null ? T * 0.22 : Math.min(s.crown, T * 0.45), lo = ax === "y" ? c * 0.3 : c,        // (what lies has hardly any belly under it)
-          b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = LOW ? 2 : 3, R = [];
+          b = Math.min(s.soft, (T - lo - c) / 2, A * 0.45, Z * 0.45), k = LOW || big < 0.45 ? 2 : 3, R = [];
         const ring = function (y, inset, shade) { R.push([y, Math.max(0, A - 2 * inset), Math.max(0, Z - 2 * inset), { e: 7, ao: shade }]); };
         ring(-T / 2, Math.max(A, Z), 0.6);
         ring(-T / 2 + lo * 0.35, Math.min(A, Z) * 0.22, 0.6);
@@ -276,18 +280,18 @@
         ring(T / 2 - c * 0.35, Math.min(A, Z) * 0.22, 1);
         ring(T / 2, Math.max(A, Z), 1);
         return R;
-      }, { axis: ax, seg: LOW ? 12 : 20, turn: 0.157 });
+      }, { axis: ax, seg: sg, turn: 3.14159 / sg });
     }
     if (s.lathe) {
-      const key = "la" + s.lathe + (s.seg || "") + at, P = LATHE[s.lathe];
-      return CACHE.get(key) || (P ? loft(key, P.map(function (q) { return [q[0] * h - h / 2, w * q[1], d * q[1], q[2] ? SH : null]; }), { seg: s.seg || (Math.max(w, d) < 0.05 ? 7 : SEG) }) : null);
+      const n = sides(s.seg, Math.max(w, d)), key = "la" + s.lathe + n + at, P = LATHE[s.lathe];
+      return CACHE.get(key) || (P ? loft(key, P.map(function (q) { return [q[0] * h - h / 2, w * q[1], d * q[1], q[2] ? SH : null]; }), { seg: n }) : null);
     }
     if (s.cyl != null) {
-      const t = Math.max(0.05, Math.min(1.8, +s.cyl)), key = "cy" + mm(t) + (s.seg || "") + at, a = t >= 1 ? 1 : t, b = t >= 1 ? 1 / t : 1;
-      return CACHE.get(key) || loft(key, [[-h / 2, 0, 0], [-h / 2, w * b, d * b, SH], [h / 2, w * a, d * a, SH], [h / 2, 0, 0]], { seg: s.seg || (Math.max(w, d) < 0.08 ? 8 : SEG) });
+      const t = Math.max(0.05, Math.min(1.8, +s.cyl)), n = sides(s.seg, Math.max(w, d)), key = "cy" + mm(t) + "s" + n + at, a = t >= 1 ? 1 : t, b = t >= 1 ? 1 / t : 1;
+      return CACHE.get(key) || loft(key, [[-h / 2, 0, 0], [-h / 2, w * b, d * b, SH], [h / 2, w * a, d * a, SH], [h / 2, 0, 0]], { seg: n });
     }
-    const key = "rb" + mm(s.round || 0) + at, had = CACHE.get(key); if (had) return had;
-    const q = roundBox(w, h, d, +s.round || 0); return seal(key, q[0], q[1], q[2], null);
+    const e = +s.round > 0.0025 ? +s.round : 0, key = "rb" + mm(e) + at, had = CACHE.get(key); if (had) return had;      // (an edge finer than that is not seen)
+    const q = roundBox(w, h, d, e); return seal(key, q[0], q[1], q[2], null);
   }
 
   // a form a quarter, a half or three quarters turned (for a host that cannot turn a mesh)
