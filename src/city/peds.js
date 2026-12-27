@@ -5373,7 +5373,7 @@
       // LOS); a blocked shot never fires, so there's no phantom crossfire behind cover.
       if (!held) crossfire(att, tgt, !hit);
       if (att.ammo <= 0) { att.armed = false; att.weapon = null; if (CBZ.syncActorWeapon) CBZ.syncActorWeapon(att); }
-    } else if (dh < 3.0) {
+    } else if (dh < (att._vfS && att._vfS.inRing ? 5.2 : 3.0)) {      // (in a crowd round one man he may be standing off: systems/melee.js R_HANG)
       // If the player holds a hostage at gunpoint, unarmed brawlers hold back
       if (tgt.isPlayer && (g.cityHostage || (CBZ.cityHasGun && CBZ.cityHasGun())) && CBZ.cityHostageDeters && CBZ.cityHostageDeters(att, tgt)) {
         att.attackCD = 0.5;
@@ -8817,7 +8817,7 @@
       // a fistfighter engages at the melee beat's own reach (the FSM needs to be
       // ticking while it circles at the edge of it); npcAttack still gates the
       // blow itself on 2.4 exactly as before.
-      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? 2.85 : 2.1));
+      const want = gunner ? prf.hi + 0.4 : (ped.armed && !(CBZ.weaponById && (CBZ.weaponById(ped.weapon) || {}).melee) ? 9 : (ped._iqM ? (ped._vfS && ped._vfS.inRing ? 4.7 : 2.85) : 2.1));
       const mayFire = !gunner || slot === "fire" || slot === "peek";
       if (d <= want + 0.4 && mayFire) {
         npcAttack(ped, ped.rage, dt);
