@@ -4,7 +4,7 @@
 
        node tools/build-disaster-page.mjs
 
-     Natural Disaster Survival, standing alone: index.html minus the 456
+     Natural Disaster Survival, standing alone: index.html minus the 488
      script tags this game never runs, opening straight onto the island. This
      is the page the iOS build ships (tools/build-ios.mjs bundles it).
 ============================================================ -->
@@ -635,6 +635,9 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- Furniture kit: CBZ.furnish draws a piece AND registers its use-anchor in one
      call. After materials.js (resolves addBox at call time); before its consumers
      lounge.js / cafeteria.js / clutter.js. -->
+<!-- the pictures on every monitor, till, slot machine and framed print: before anything that draws one -->
+<script src="src/city/screens.js?v=1"></script>
+<script src="src/city/forms.js?v=forms1"></script>
 <script src="src/city/furniture.js?v=real1227"></script>
 <!-- NEWS ONE (city/newsroom.js): what happened, the one store of news every
      screen, phone and paper reads. aerial.js: a true place drawn from the air.
@@ -1241,6 +1244,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/flags.js?v=perf1224v+career1226"></script>
 <script src="src/city/country_setup.js?v=country1226+career1226"></script>
 <!-- office equipment built from its parts (server racks, the drinks machine, ...): interior_programs.js asks for them at build time -->
+<script src="src/city/rec_kit.js?v=1"></script>
+<script src="src/city/public_kit.js?v=1"></script>
 <!-- KEYS ARE THINGS PEOPLE CARRY (city/keys.js). A key is an ordinary
      inventory item; an NPC's keys live on the NPC and every existing way to
      take something off a person moves them. MUST load before city/buildings.js
@@ -1254,6 +1259,8 @@ document.body.appendChild(b);}}catch(e){}})();
      the-hole rects, the facade scan + cut, the no-shared-plane pass and the
      house numbers. Before buildings.js and world/disaster_arena.js (both build
      with it at build time). -->
+<script src="src/city/window_glass.js?v=glass1"></script>
+<script src="src/city/shop_signs.js?v=sign1"></script>
 <script src="src/city/facade_openings.js?v=real1227+house1122+shops1226"></script>
 <!-- THE FACADE KIT. facade_kit.js is the registry + the shared vocabulary and
      the seam buildings.js calls (CBZ.dressFacade); city/facades/*.js each
@@ -1271,6 +1278,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/gothic.js?v=real1227"></script>
 <script src="src/city/facades/adobe.js?v=real1227"></script>
 <script src="src/city/facades/victorian.js?v=real1227+roof1206"></script>
+<script src="src/city/facades/house_skin.js?v=1"></script>
 <script src="src/city/facades/house_parts.js?v=real1227"></script>
 <!-- TOWER GRAMMARS. Same contract, written for the 40-storey end of the range
      (buildings.js's own makeMegaTower is 52 storeys / ~166m). These declare
@@ -1303,10 +1311,14 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/facades/techhouse.js?v=real1227"></script>
 <script src="src/city/facades/ranch.js?v=real1227"></script>
 <script src="src/city/facades/brickhouse.js?v=real1227"></script>
+<script src="src/city/facades/walkup.js?v=1"></script>
 <script src="src/city/facades/commercial.js?v=real1227+bld1122e"></script>
+<script src="src/city/facades/bigbuildings.js?v=big1"></script>
 <!-- the small towns' one- and two-storey shops (towngen.js names it; the
      automatic pick gives it to every 1-2 storey shop with no spec) -->
+<script src="src/city/facades/townfronts.js?v=1"></script>
 <script src="src/city/facades/mainstreet.js?v=real1227"></script>
+<!-- the sheriff's building (its plan and its rooms: city/lawoffice.js) -->
 <!-- THE HOUSE LOT: a detached house standing on its land (front yard, side yards, the
      garage wing on the driveway, walk, hedge / fence, back fence, mailbox). towngen.js and
      buildings.js call it at build time. -->
@@ -1317,6 +1329,8 @@ document.body.appendChild(b);}}catch(e){}})();
      by interior_programs.js, elevators.js and fitout_block.js -->
 <script src="src/city/res_plan.js?v=sweep1222e"></script>
 <script src="src/city/ruin.js?v=war1225f"></script>
+<!-- what a lift landing looks like: the car, the surround, the panel (elevators.js draws with it) -->
+<script src="src/city/lift_cab.js?v=1"></script>
 <!-- the Spire's residents' lobby round its ground lift landing (elevators.js calls it) -->
 <!-- 4d-2. ARCHIPELAGO — worldmap registry + 3 islands + 4 biomes (worldmap.js
      MUST precede every island/biome; world.js runs them via CBZ.cityWorldGeo) -->
@@ -1410,6 +1424,7 @@ document.body.appendChild(b);}}catch(e){}})();
      airport_capeharbor.js are specs; both builders run at worldgen, after
      this file has parsed. -->
 <!-- THE OUTSKIRTS KIT (city/outskirts_kit.js): the desert motel and diner, the farm barn, the snow cabin, the beach carts, built as the real things. Needs airport_kit above; called at worldgen. -->
+<!-- THE MANSIONS (city/mansions.js): houses of several blocks with their grounds, a kit; the rooms such houses have besides a home's; and the ones that stand in Gang City -->
 <!-- WHAT STANDS AT THE EDGE OF A TOWN (city/townkit.js): the church, the school, the water tower, garden sheds, field gates, a village's gateway and compound fences. Needs outskirts_kit above; called by towngen.js at worldgen. -->
 <!-- WHAT STANDS INSIDE A TERMINAL (check-in piers and their belts, the baggage halls, reclaim, the security checkpoint, gate lounges, cafes, toilets), fitted to the plan airport_kit.js publishes. After the kit, before any field is built. -->
 <!-- WHAT IS INSIDE FORT BRANDT'S BUILDINGS (city/base_fitout.js): the headquarters' rooms and armoury, barracks bunks and washrooms, the mess and kitchen, ops, guardhouse, tower cab, hangar kit. Hangs on airport_fitout's pen; island_military calls it. -->
@@ -1508,6 +1523,12 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- street hardware kit: signal/lamp prototypes + the additive road light
      pools. Pure builders, no placement; props.js (next) places them. -->
 <script src="src/city/street_hardware.js?v=real1227+career1226"></script>
+<!-- WHAT STANDS OUTDOORS: one builder for every street, yard, farm and quay thing (propkit.js), and the things themselves by name. Pure builders, before whoever places them. -->
+<script src="src/world/propkit.js?v=prop1227"></script>
+<script src="src/world/propmodels.js?v=prop1227"></script>
+<script src="src/world/propmodels_country.js?v=prop1227"></script>
+<script src="src/world/propmodels_yard.js?v=prop1227"></script>
+<script src="src/world/propmodels_works.js?v=prop1227"></script>
 <!-- props-with-purpose: seat/bed anchor registry + sit/sleep poses + the
      wanted-poster interact hook. Revert: CBZ.CONFIG.PROPS_PURPOSE = false. -->
 <!-- CBZ.moves POSTURE: the one sit / lie / stand / kneel / crouch / top-bunk
@@ -1517,6 +1538,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=night1222e"></script>
 <script src="src/city/economy.js?v=real1227+career1226+range1226+shops1226+freedom1226+motion1226"></script>
+<script src="src/city/trades.js?v=trades1227"></script>
 <script src="src/city/clothes.js?v=real1227+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
 <script src="src/entities/dutykit.js?v=cloth1224"></script>
 <script src="src/entities/wornkit.js?v=horse1227+book1224+career1226+motion1226"></script>
@@ -1590,6 +1612,8 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carparts.js?v=real1227+crash4"></script>
 <script src="src/city/carbody.js?v=real1227+glass1213+engine1222"></script>
 <script src="src/city/carbench.js?v=real1227"></script>
+<!-- caratelier.js: what the cars below with a file of their own are drawn with; before them. All before carwheels.js and enginebay.js, which take their rims and engines -->
+<script src="src/city/caratelier.js?v=real1227"></script>
 <script src="src/city/carfuria.js?v=real1227"></script>
 <script src="src/city/carkanzler.js?v=real1227"></script>
 <script src="src/city/carvista.js?v=real1227"></script>
@@ -1597,12 +1621,22 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/carlido.js?v=real1227"></script>
 <script src="src/city/carobelisk.js?v=real1227"></script>
 <script src="src/city/carmassiv.js?v=real1227"></script>
+<script src="src/city/carspinnaker.js?v=1"></script>
+<script src="src/city/carschwinge.js?v=1"></script>
+<script src="src/city/carmenhir.js?v=1"></script>
+<script src="src/city/carcouronne.js?v=real1227"></script>
+<script src="src/city/carartiglio.js?v=real1227"></script>
+<script src="src/city/carhalcyon.js?v=real1227"></script>
+<script src="src/city/carmaratona.js?v=real1227"></script>
+<script src="src/city/carmeridian.js?v=real1227"></script>
 <script src="src/city/carwheels.js?v=real1227+motion1226"></script>
+<script src="src/city/machinekit.js?v=mach1"></script>
 <!-- city/carseats.js: the ONE seat model (layouts per body, doors, the
      per-car occupancy map). Before playercars.js (dressCabin upholsters its
      seats) and vehicles.js / boarding.js / passengerseat.js (all read it). -->
 <script src="src/city/carseats.js?v=real1227+slump1209+crash4"></script>
 <script src="src/city/playercars.js?v=real1227+slice1224+crash4+aviation1226+motion1226"></script>
+<script src="src/city/motorbikes.js?v=mach1"></script>
 <!-- systems/volfx.js: the volumetric fireball / smoke / fire (raymarched boxes
      fitted to the room) + spark streaks, and THE shared 3D noise atlas
      (CBZ.volNoise) that city/nukefx.js also marches. Before crashfx (its
@@ -1868,6 +1902,7 @@ document.body.appendChild(b);}}catch(e){}})();
      enterable, drivable and damageable like anything else — never scenery.
      After roadrules.js (the access law) and island_airport.js (the apron
      geometry it works). Revert with ?cfg_AIRSIDE_TRAFFIC=0. -->
+<script src="src/city/apronkit.js?v=mach1"></script>
 <!-- THE AIRLINE (systems/airline.js): airliners with a timetable, each always somewhere on it; near, the real hull of
      island_airport.js. ticketing.js sells the seats, airport_life.js has the travellers, the search and the gates.
      After the fields that register themselves. -->
@@ -1918,6 +1953,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/throwns.js?v=smoke1+career1226"></script>
 <script src="src/city/getout.js?v=smoke1"></script>
 <script src="src/systems/helditems.js?v=real1227"></script>
+<script src="src/city/buses.js?v=bus1"></script>
 <script src="src/city/kill_replay.js?v=career1226+dispatch1226"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e+career1226+motion1226"></script>
 <script src="src/city/carstrike.js?v=real1227+chop1222"></script>
@@ -1984,7 +2020,9 @@ document.body.appendChild(b);}}catch(e){}})();
      real fixtures) and freed when you leave. After storegoods (same lazy
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
+<script src="src/city/roomshade.js?v=shade1"></script>
 <script src="src/city/fitout.js?v=real1227+book1224+career1226+harbor1226"></script>
+<script src="src/city/fitout_parts.js?v=parts1"></script>
 <script src="src/city/fitout_plans.js?v=real1227+harbor1226"></script>
 <script src="src/city/fitout_block.js?v=real1227+harbor1226"></script>
 <!-- IS ANYBODY UP IN THAT HOUSE: one answer for its windows (interiorlight.js),
@@ -1992,6 +2030,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/city/fitout_house.js?v=real1227+career1226+harbor1226"></script>
 <script src="src/city/fitout_work.js?v=real1227+safe1203+civ3+shops1226+harbor1226"></script>
 <script src="src/city/civic_rooms.js?v=real1227+harbor1226"></script>
+<!-- a small town's law office: one plan, its rooms, its cells, its rear door -->
 <script src="src/city/civic_upper.js?v=real1227"></script>
 <script src="src/city/downtown_rooms.js?v=real1227+civ3+regbag1208+harbor1226"></script>
 <script src="src/city/firehouse.js?v=civic1206"></script>
@@ -2001,6 +2040,9 @@ document.body.appendChild(b);}}catch(e){}})();
      gov_federal.js plans the Bureau's and the Defence HQ's floors (corridors, offices, the core) round the one room
      each federal program builds. interior_programs.js asks for both at build time. -->
 <script src="src/city/fitout_trades.js?v=real1227+fc1222+harbor1226"></script>
+<!-- WHAT KIND OF PLACE A SHOP IS (city/fitout_rooms.js): "food" is a chowder house, a corner store and a gelato counter alike. The trade off the
+     lot, and that trade's floor, ceiling, walls, lamps, counter and set pieces, for fitout_work.js planShop. -->
+<script src="src/city/fitout_rooms.js?v=r1"></script>
 <script src="src/city/fitout_gang.js?v=real1227+hd3b+mem1220b"></script>
 <script src="src/city/swim.js?v=horse1227+gnd1209+city1213+sea1224f+deck1224+freedom1226"></script>
 <!-- TSUNAMI. The whole event is one number — the sea-level surge in
@@ -2826,6 +2868,10 @@ document.body.appendChild(b);}}catch(e){}})();
      reads but THREE — but it MUST parse before water_hulls.js, whose builders
      call it at build() time. -->
 <script src="src/world/hull_loft.js?v=real1227"></script>
+<!-- WHAT IS BOLTED TO A BOAT: motors, seats, consoles, screens, drawn with city/machinekit.js. Before water_hulls.js. -->
+<script src="src/world/boatparts.js?v=mach1"></script>
+<!-- WHAT FURNISHES A SHIP'S CABIN, for city/yachts.js and water_hulls.js. -->
+<script src="src/world/cabinkit.js?v=1"></script>
 <script src="src/world/water_hulls.js?v=real1227+slice1224+harbor1226+raids1226+freedom1226"></script>
 <script src="src/city/naval.js?v=landing1226"></script>
 <script src="src/city/marine_police.js?v=raids1226+dawn1226"></script>
@@ -2881,6 +2927,8 @@ document.body.appendChild(b);}}catch(e){}})();
        - detail_kit.js FIRST; the other four only register passes into it.
        - street_furniture.js before building_dress.js — it owns the shared sign
          atlas texture the house-number plates reuse. -->
+<!-- what is bolted to a wall (lanterns, wall packs, hoods, downpipes, meters, shutter boxes): one model of each, drawn as instances -->
+<script src="src/world/wallfix.js?v=wall1227"></script>
 <script src="src/core/farcull.js?v=big1225+bld1122f+nat3+airhz1220+mem1220c+mem1220e+mem1220f+shell1222+jail4"></script>
 <!-- whole-building frustum hide before every draw (exact: view frustum + sun shadow frustum); also owns CBZ.subtreeSphere, which city/cctv.js's feed scope reuses -->
 <script src="src/core/viewscope.js?v=perf1224x+regbag1208+mem1220l+career1226+dawn1226"></script>
@@ -2888,6 +2936,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/systems/settings.js?v=crowds5+debug1212+net1224"></script>
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
+<script src="src/core/wallskin.js?v=skin1"></script>
 <script src="src/core/batch.js?v=real1227+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
@@ -2938,6 +2987,7 @@ document.body.appendChild(b);}}catch(e){}})();
 <script src="src/frontier/town_bases.js?v=real1227+dawn1224+freedom1226"></script>
 <script src="src/frontier/airports.js?v=roads-99+dawn1+pieces1"></script>
 <script src="src/frontier/racing.js?v=race1226"></script>
+<!-- great houses for sale, each on its own land: the ground is kept from the first, so before the world is laid (src/city/mansions.js) -->
 <script src="src/frontier/lands.js?v=war1226a+dawn1224+sl1+career1226"></script>
 <script src="src/frontier/mesas.js?v=sand1227b+sand1227"></script>
 <script src="src/frontier/nation.js?v=juniper1224+dawn1224+jun1224"></script>
