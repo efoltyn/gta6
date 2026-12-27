@@ -1127,8 +1127,7 @@
     barBetween(g, o.paint, [X(-t * 0.5), wb - 0.02, Z(o.z1 - 0.045)], [X(-t * 0.5), wt + 0.02, Z(zu - 0.035)], 0.075, Math.max(0.04, t * 0.8));
     // the pane, cut to the pillar's rake, seen from both sides
     { const p = [[o.z0 + 0.07, wb - 0.01], [o.z1 - 0.05, wb - 0.01], [zu - 0.04, wt + 0.01], [o.z0 + 0.07, wt + 0.01]].map((q) => [X(-t * 0.45), q[1], Z(q[0])]), v = [], n = []; for (const T of [[0, 1, 2], [0, 2, 3], [2, 1, 0], [3, 2, 0]]) for (const i of T) v.push(p[i][0], p[i][1], p[i][2]); for (let i = 0; i < 12; i++) n.push(i < 6 ? (s > 0 ? -1 : 1) * -1 : (s > 0 ? -1 : 1), 0, 0); const G = new THREE.BufferGeometry(); G.setAttribute("position", new THREE.Float32BufferAttribute(v, 3)); G.setAttribute("normal", new THREE.Float32BufferAttribute(n, 3)); G._shared = true; const m = new THREE.Mesh(G, o.glass); m.castShadow = false; m.userData.carGlass = true; m.userData.carPaneId = "door_" + o.id; g.add(m); }
-    // inside: a card, a rest for the arm, a strap; outside: a pull, and what it hangs on
-    const ln = o.z1 - o.z0, zc = Z((o.z0 + o.z1) / 2), dk = o.dark; RBX(g, dk, X(-t - 0.022), X(-t + 0.002), o.y0 + 0.05, wb - 0.05, Z(o.z0 + 0.07), Z(o.z1 - 0.07), 0.008); RBX(g, dk, X(-t - 0.075), X(-t - 0.018), wb - 0.27, wb - 0.21, zc - ln * 0.24, zc + ln * 0.20, 0.018); rodBetween(g, o.chrome, [X(-t - 0.05), wb - 0.10, zc + ln * 0.16], [X(-t - 0.05), wb - 0.10, zc + ln * 0.34], 0.010);
+    const ln = o.z1 - o.z0; g.add(plateCard({ side: s, row: o.row, xi: o.x - t, z0: o.z0 + 0.05, z1: o.z1 - 0.05, y0: o.y0 + 0.03, y1: wb - 0.012, hx: s * o.x, hz: hz }));
     const hy = o.pull != null ? o.pull : wb - 0.14, hq = Z(o.z0 + 0.16); RBX(g, o.chrome, X(0.004), X(0.034), hy - 0.022, hy + 0.022, hq - 0.09, hq + 0.09, 0.010); for (const y of [lerpN(o.y0, wb, 0.18), lerpN(o.y0, wb, 0.82)]) CYLX(g, o.hinge || o.chrome, 0.020, 0.13, X(0.010), y, -0.010, "y", 10);
     if (o.extra) o.extra(g, X, Z);
     g.userData.carDoor = { id: o.id, side: s, row: o.row || 0, z0: o.z0, z1: o.z1, len: ln, hx: s * o.x, hz: hz, y0: o.y0, belt: wb, y1: y1, handle: { x: s * 0.030, y: hy, z: hq, tilt: 0 } };
@@ -1281,6 +1280,9 @@
 
   // ---- A CHAIR. The cushion one surface, the back another, sewn where they are sewn.
   const RECL = -0.2;
+  /* HOW FAR A BACK LEANS, and how thick it may be, with `room` metres between its hinge and the wall behind: in a truck's
+     cab the seat stands upright against the wall, and is thinner for it. */
+  function leanOf(room, bh) { const k = Math.max(0.35, Math.min(1, room / 0.105)); return { k: k, r: -Math.min(-RECL, Math.asin(Math.max(0, Math.min(0.5, (room - 0.095 * k) / bh)))) }; }
   /* where the columns of a seat lie, across half of it: [place 0..1, how much of the bolster, how far dropped, shade, stuff between
      it and the next]. i: the middle, s: a seam, h: hide, b: the side of it */
   function chairCols(A, R, flutes) {
@@ -1310,7 +1312,7 @@
       const n = sewn(c, i, S[4] || 0); return [s.x + c[0] * hw * S[3], Math.max(foot, cy + S[1] + bol * S[2] * c[1] - c[2] - n[0]), s.z + S[0], Math.min(c[3], n[1])];
     }, (i, j) => (i === 0 || i > nc - 1 ? stuffOf.b : j >= st.length - 2 ? R.hide : stuffOf[cols[i - 1][4]]), { mid: () => [s.x, foot - 0.02, s.z], diag: quilt ? (i, j) => ((i + (st[j][4] || 0)) & 1) === 1 : null });
     // THE BACK, in the frame it leans in: [height / bh, forward, bolster, width, how thick]
-    const bf = mtx(s.x, cy, s.z - 0.22, RECL, 0, 0), D = 0.05;
+    const lean = leanOf(o.room, bh), bf = mtx(s.x, cy, s.z - 0.22, lean.r, 0, 0), D = 0.05;
     let bk = shell ? A.pick([[-0.08, -0.01, 0.4, 0.92, 1], [0.35, 0.012, 1, 1, 1], [0.84, -0.002, 0.5, 0.95, 0.9], [1.0, -0.004, 0.2, 0.60, 0.8], [1.30, 0.0, 0.1, 0.50, 0.6], [1.36, -0.04, 0, 0.30, 0.3]],
         [[-0.08, -0.01, 0.4, 0.92, 1], [0.12, 0.010, 0.9, 0.98, 1], [0.38, 0.016, 1, 1.01, 1], [0.66, 0.004, 0.85, 1.02, 1], [0.84, -0.002, 0.5, 0.95, 0.9], [0.95, -0.006, 0.25, 0.70, 0.85], [1.05, -0.002, 0.16, 0.57, 0.8], [1.22, 0.006, 0.14, 0.56, 0.7], [1.33, -0.010, 0.05, 0.44, 0.5], [1.36, -0.04, 0, 0.30, 0.3]],
         [[-0.08, -0.01, 0.4, 0.92, 1], [0.06, 0.004, 0.75, 0.96, 1], [0.20, 0.014, 1, 0.99, 1], [0.38, 0.018, 1, 1.01, 1], [0.56, 0.010, 0.95, 1.02, 1], [0.74, 0.002, 0.74, 1.02, 0.96], [0.85, -0.002, 0.46, 0.94, 0.9], [0.93, -0.006, 0.28, 0.76, 0.86], [1.0, -0.005, 0.18, 0.61, 0.82], [1.08, 0.0, 0.15, 0.555, 0.78], [1.20, 0.007, 0.14, 0.56, 0.7], [1.29, 0.001, 0.09, 0.51, 0.6], [1.34, -0.014, 0.04, 0.42, 0.45], [1.365, -0.04, 0, 0.29, 0.25]])
@@ -1323,7 +1325,7 @@
     A.grid(loop, bk.length - 1, function (i, j) {
       const S = bk[j], y = S[0] * bh, f = D + S[1];
       if (i < nc) { const c = cols[i], n = sewn(c, i, S[5] || 0); return [c[0] * hw * S[3], y, f + bol * 1.25 * S[2] * c[1] - c[2] - n[0] - (1 - S[4]) * 0.02, Math.min(c[3], n[1])]; }
-      const r = i - nc < B.length, b = B[r ? i - nc : B.length * 2 - 1 - (i - nc)]; return [(r ? 1 : -1) * b[0] * hw * S[3], y, D + (b[1] - D) * S[4], 0.8];
+      const r = i - nc < B.length, b = B[r ? i - nc : B.length * 2 - 1 - (i - nc)]; return [(r ? 1 : -1) * b[0] * hw * S[3], y, D + (b[1] * lean.k - D) * S[4], 0.8];
     }, (i, j) => { const t = (bk[j][0] + bk[j + 1][0]) / 2; if (i >= nc - 1) return i === nc - 1 || i === loop - 1 ? stuffOf.b : back; const k = cols[i][4]; return t > topI && !(shell && t > 1.04 && t < 1.30) ? R.hide : k === "b" ? R.hide : stuffOf[k]; }, { wrap: true, M: bf, mid: (j) => [0, bk[j][0] * bh, 0], cap1: R.hide, diag: quilt ? (i, j) => ((i + (bk[j][5] || 0)) & 1) === 1 : null });
     const at = (x, y, z, rx, ry, rz) => bf.clone().multiply(mtx(x, y, z, rx, ry, rz));
     if (R.pipe && A.q) for (const e of [1, -1]) { const L = bk.filter((b) => b[0] >= 0.02).map((b) => { return [e * 0.955 * hw * b[3], b[0] * bh, D + b[1] + bol * 1.25 * b[2] * 0.74 + 0.002 - (1 - b[4]) * 0.02]; }); A.tube(L, 0.0035, R.pipe, { M: bf, n: 4 }); A.tube(st.slice(0, -1).map((b) => [s.x + e * 0.955 * hw * b[3], cy + b[1] + bol * b[2] * 0.74 + 0.002, s.z + b[0]]), 0.0035, R.pipe, { n: 4 }); }
@@ -1343,11 +1345,11 @@
     if (A.q) for (const e of [1, -1]) A.box(0.035, 0.022, 0.50, s.x + e * w * 0.34, floorY + 0.012, s.z + 0.01, stuff(0x6a6d72, METAL));
     if (A.q > 1 && s.side) {      // on its outer side: what moves it
       const X = s.x + s.side * hw * 0.99; A.pillow(0.022, 0.05, 0.34, 0.3, stuff(0x1d1e20), mtx(X, cy - 0.085, s.z)); A.pillow(0.014, 0.012, 0.075, 0.5, R.metal, mtx(X + s.side * 0.014, cy - 0.075, s.z + 0.06), 8, 4); A.pillow(0.014, 0.034, 0.014, 0.5, R.metal, mtx(X + s.side * 0.014, cy - 0.072, s.z - 0.01, 0.2), 8, 4);
-      if (s.row === 0 && !R.own) A.sweep([[-w * 0.30, bh * 0.12, -0.108], [0, bh * 0.10, -0.128], [w * 0.30, bh * 0.12, -0.108]], [[0, -0.01], [0.012, 0], [0.012, bh * 0.36], [0, bh * 0.36]], R.back, { M: bf, side: [0, 0, -1], cap: R.back });      // the pocket behind it
+      if (s.row === 0 && !R.own && lean.k === 1) A.sweep([[-w * 0.30, bh * 0.12, -0.108], [0, bh * 0.10, -0.128], [w * 0.30, bh * 0.12, -0.108]], [[0, -0.01], [0.012, 0], [0.012, bh * 0.36], [0, bh * 0.36]], R.back, { M: bf, side: [0, 0, -1], cap: R.back });      // the pocket behind it
     }
   }
   // A BENCH: one cushion and one back for all who sit on it, a place pressed into them for each
-  function bench(A, rs, R, bhOf) {
+  function bench(A, rs, R, bhOf, room) {
     const s0 = rs[0], cy = s0.cushionY, z = s0.z, bh = Math.min.apply(null, rs.map(bhOf)), floorY = A.f.floorY, foot = cy - 0.125, X0 = Math.min.apply(null, rs.map((s) => s.x - s.w / 2)), X1 = Math.max.apply(null, rs.map((s) => s.x + s.w / 2));
     const cols = [], order = rs.slice().sort((a, b) => a.x - b.x), fl = R.fill === "pleat" ? A.pick(0, 4, 6) : 0;
     order.forEach(function (s, n) {
@@ -1365,7 +1367,7 @@
     A.box(X1 - X0 - 0.03, Math.max(0.03, foot - floorY + 0.02), 0.42, xc, (foot + floorY) / 2 + 0.005, z - 0.01, stuff(0x18191b));
     for (const e of [X0, X1]) A.box(0.006, 0.10, 0.47, e + (e < xc ? 0.004 : -0.004), cy - 0.075, z - 0.01, R.hide, 0, 0, 0, 0.7);
     // the back: [height / bh, forward, is it leant on, sewn]
-    const M4 = mtx(0, cy, z - 0.22, RECL * 0.8, 0, 0), bk = cut(A.pick([[-0.06, 0.045, 1], [0.45, 0.064, 1], [0.92, 0.044, 1], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.18, 0.064, 1], [0.55, 0.062, 1], [0.86, 0.052, 1], [0.97, 0.034, 0], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.12, 0.062, 1], [0.35, 0.068, 1], [0.6, 0.060, 1], [0.82, 0.053, 1], [0.92, 0.046, 0], [0.98, 0.028, 0], [1.0, 0.0, 0]]), 0.12, 0.78, A.pick(3, 4, 6)).concat([[0.985, -0.045, 0], [0.9, -0.065, 0], [-0.06, -0.07, 0]]);
+    const lean = leanOf(room, bh), M4 = mtx(0, cy, z - 0.22, lean.r * 0.8, 0, 0), bk = cut(A.pick([[-0.06, 0.045, 1], [0.45, 0.064, 1], [0.92, 0.044, 1], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.18, 0.064, 1], [0.55, 0.062, 1], [0.86, 0.052, 1], [0.97, 0.034, 0], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.12, 0.062, 1], [0.35, 0.068, 1], [0.6, 0.060, 1], [0.82, 0.053, 1], [0.92, 0.046, 0], [0.98, 0.028, 0], [1.0, 0.0, 0]]), 0.12, 0.78, A.pick(3, 4, 6)).concat([[0.985, -0.045 * lean.k, 0], [0.9, -0.065 * lean.k, 0], [-0.06, -0.07 * lean.k, 0]]);
     A.grid(nc, bk.length - 1, (i, j) => { const c = cols[i], q = bk[j], fr = q[1] > 0; return [c[0], q[0] * bh, q[1] + (fr ? c[1] * (q[2] ? 1.1 : 0.4) - (q[3] && c[3] !== "h" ? 0.007 : 0) : 0), fr ? (q[3] && c[3] !== "h" ? 0.45 : c[2]) : 0.7]; }, (i, j) => (j >= bk.length - 3 ? R.back : bk[j + 1][2] ? M[cols[i][3]] : R.hide), { M: M4, mid: () => [xc, bh * 0.4, -0.02] });
     for (const e of [X0, X1]) A.put(boxGeo(0.006, bh, 0.10), R.hide, M4.clone().multiply(mtx(e + (e < xc ? 0.004 : -0.004), bh * 0.46, 0)), 0.8);
     for (const s of rs) { if (R.short) break; const mid = s.side === 0; A.pillow(Math.min(0.26, s.w * 0.5), mid ? 0.10 : 0.155, 0.09, 0.52, R.hide, M4.clone().multiply(mtx(s.x, bh + (mid ? 0.055 : 0.11), -0.006, 0.08))); if (A.q && !mid) for (const e of [-0.05, 0.05]) A.tube([[s.x + e, bh - 0.02, -0.02], [s.x + e, bh + 0.07, -0.014]], 0.0055, R.metal, { M: M4, n: 5, cap: null }); }
@@ -1513,6 +1515,13 @@
     for (const g of more || []) A.put(g, DARK);
     for (let i = 0; i < A.P.length; i += 3) { A.P[i] -= D.hx; A.P[i + 2] -= d.z1; }
     return bakeCabin(A);
+  }
+  // the same card on a flat leaf (plateDoor, city/emergencykit.js boxDoor), in the leaf's own frame: xi is its inner face
+  function plateCard(o) {
+    const A = cabinAcc({ floorY: o.y0 - 0.02, roofY: o.y1 + 0.5, dashTopY: 9, dashFaceZ: 9, cushionY: -9, glow: null }, CBZ.isMobileDevice ? 1 : 2), R = roomOf(_cabinStyle);
+    cardOf(A, R, o.side, o.z0, o.z1, o.y0, o.y1, () => o.xi - 0.004, { row: o.row || 0, a0: 0.12, a1: 0.64 });
+    for (let i = 0; i < A.P.length; i += 3) { A.P[i] -= o.hx; A.P[i + 2] -= o.hz; }
+    const m = new THREE.Mesh(bakeCabin(A), cabinMat()); m.castShadow = false; m.userData.noSeal = true; return m;
   }
   /* ---- THE PICTURES: one canvas for the whole fleet, 1024 x 512 (a phone: half as wide and high).
      Two clusters (a quiet one, and a sporting one with the rev counter in the middle), the faces of two loose dials, a map,
@@ -1689,7 +1698,7 @@
     }
     const fwH = Math.max(0.12, T - 0.05 - floorY); A.box(cabW - 0.12, fwH, 0.07, 0, floorY + fwH / 2, zF - 0.05, R.carpet);
     // a tailgate car's room runs on to the tail (carbody.js cutLid's box is its cargo floor): no wall across it, or the open gate looks at a bulkhead
-    if (!o.openRear) A.box(cabW - 0.12, wallH, 0.07, 0, floorY + wallH / 2, zR + 0.05, R.carpet);
+    if (!o.openRear) A.box(cabW - 0.12, wallH, 0.025, 0, floorY + wallH / 2, zR + 0.0275, R.carpet);
     yield;
     // ---- THE ROOF from inside: a cloth that falls away to its rails, and what hangs on it
     if (roofed) {
@@ -1709,10 +1718,10 @@
     yield;
     // ---- THE CHAIRS, and the belts across them (who sits behind sits on the plainer cut of the same shape)
     const B1 = q > 1 ? Object.assign(Object.create(A), { q: 1, pick: (a, b) => b }) : A;
-    const backOf = function (s) { const want = Math.max(0.30, Math.min(0.66, beltY + gh * 0.06 - s.cushionY)) * (s.row === 0 ? 1 : 0.92), crown = R.chair === "shell" ? s.cushionY + 0.02 : 0, room = (s.roofY - 0.05) - s.cushionY - 0.21; return Math.max(0.24, crown ? Math.min(want, room / 1.10) : Math.min(want, room / Math.cos(RECL), R.short || 9)); }, done = {}, lap = q ? R.belt : null;
+    const backOf = function (s) { const want = Math.max(0.30, Math.min(0.66, beltY + gh * 0.06 - s.cushionY)) * (s.row === 0 ? 1 : 0.92), crown = R.chair === "shell" ? s.cushionY + 0.02 : 0, room = (s.roofY - 0.05) - s.cushionY - 0.21; return Math.max(0.24, crown ? Math.min(want, room / 1.10) : Math.min(want, room / Math.cos(RECL), R.short || 9)); }, done = {}, lap = q ? R.belt : null, behind = (s) => (o.openRear ? 1 : s.z - 0.22 - zR - 0.045);
     for (const s of seats) {
       const RR = s.row && R.rearVinyl ? Object.assign({}, R, { hide: R.rearVinyl, insert: R.rearVinyl, fill: "plain" }) : s.row && R.chair === "shell" ? Object.assign({}, R, { chair: "sport" }) : R;
-      if (s.bench) { if (!done[s.row]) { done[s.row] = true; bench(s.row ? B1 : A, seats.filter((t) => t.row === s.row), RR, backOf); yield; } } else { chair(s.row ? B1 : A, s, RR, { bh: backOf(s) }); if (q) yield; }
+      if (s.bench) { if (!done[s.row]) { done[s.row] = true; bench(s.row ? B1 : A, seats.filter((t) => t.row === s.row), RR, backOf, behind(s)); yield; } } else { chair(s.row ? B1 : A, s, RR, { bh: backOf(s), room: behind(s) }); if (q) yield; }
       if (s.side && roofed) {
         const e = s.side, bx = s.x - e * s.w * 0.52, cy = s.cushionY;
         if (s.row === 0) {      // it hangs down the post, as it does when nobody sits there (no post: out of the wall at his shoulder)
@@ -4240,7 +4249,7 @@
     // curved solids for the non-loft bodies (semi, motorcycle, CIT truck)
     shape: SHAPE,
     // and their doors, with the cab they shut (the tractor, the armoured truck, the tanker)
-    plateDoor: plateDoor, cabTub: cabTub,
+    plateDoor: plateDoor, plateCard: plateCard, cabTub: cabTub,
   };
   /* ============================================================
      CBZ.carCabinAudit() — THE RATCHET for this wave.

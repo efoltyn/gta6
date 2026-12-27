@@ -716,7 +716,7 @@
     const g = new THREE.Group();
     g.name = "door_" + o.id;
     g.position.set(hx, 0, hz);
-    const xc = -side * t / 2, paint = o.paint, dark = o.dark || M.dark();
+    const xc = -side * t / 2, paint = o.paint;
     // window: [wz0, wz1] metres back from the hinge, [wy0, wy1] in height
     const wz0 = o.wz0 != null ? o.wz0 : 0.07, wz1 = o.wz1 != null ? o.wz1 : len - 0.07;
     const wy0 = o.wy0 != null ? o.wy0 : o.belt, wy1 = o.wy1 != null ? o.wy1 : o.y1 - 0.07;
@@ -727,7 +727,7 @@
     if (len - wz1 > 0.01) P(wy0, wy1, wz1, len - 0.004);               // rear post
     put(g, boxGeo(0.012, wy1 - wy0, wz1 - wz0), o.glass || M.glass(), xc, (wy0 + wy1) / 2, -(wz0 + wz1) / 2);
     // the door card inside, and the handle outside, aft
-    put(g, boxGeo(0.02, wy0 - o.y0 - 0.06, len - 0.12), dark, -side * (t + 0.01), (o.y0 + wy0) / 2, -len / 2);
+    g.add(kit().plateCard({ side: side, row: o.row, xi: o.x - t, z0: o.z0 + 0.03, z1: o.z1 - 0.03, y0: o.y0 + 0.02, y1: wy0 - 0.012, hx: hx, hz: hz }));
     const hy = o.handleY != null ? o.handleY : wy0 - 0.14;
     put(g, rbGeo(0.03, 0.045, 0.2, 0.012), o.handleMat || M.chrome(), side * 0.012, hy, -len + 0.16);
     if (o.decal) o.decal(g, len, xc, side);

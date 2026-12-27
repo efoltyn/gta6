@@ -142,7 +142,7 @@
   }
 
   /* ---- THE COCKPIT. The dash is a wing: carbon, one piece, nothing under it but air and
-     the knees. A hood over the dials, two rings of gold; the console a bridge of alloy
+     the knees. A hood over the dials, two rings of gold; the console a bridge of the same hide
      with the start under a flap; hide the colour of a saddle with a stripe down it. */
   function cockpit(B, I, C) {
     const fz = I.dashFaceZ, yd = I.dashTopY, hw = I.w / 2 - 0.10, me = [0, 0, -1], up = [0, 1, 0], D = I.cluster.dials;
@@ -152,10 +152,8 @@
     { const cx = (D[0].x + D[1].x) / 2, y = D[0].y, z = D[0].z, a = [], b = []; for (let i = 0; i <= 8; i++) { const t = Math.PI * i / 8, x = Math.cos(t), h = Math.pow(Math.sin(t), 0.7); a.push(V(cx + x * 0.180, y + 0.010 + h * 0.062, z - 0.006)); b.push(V(cx + x * 0.195, y + 0.014 + h * 0.070, z - 0.085)); } B.skin(C.hide, [a, b], (q) => sub(q, V(cx, y, q[2]))); B.skin(C.dark, [a, b].map((L) => L.map((q) => V(lerp(cx, q[0], 0.985), q[1] - 0.003, q[2]))), (q) => sub(V(cx, y, q[2]), q)); }
     for (const x of [hw - 0.075, -0.29, -hw + 0.075]) { const o = V(x, yd - 0.062 + 0.016 * Math.pow(x / hw, 2), fz - 0.052); B.lathe(C.steel, o, me, [[0.038, -0.02], [0.038, 0.008], [0.030, 0.010]], 14); B.disc(C.deep, add(o, me, 0.001), me, 0.031, 12); for (let i = 0; i < 3; i++) { const t = i * 1.0472; B.bar(C.steel, add(o, [Math.cos(t) * -0.029, Math.sin(t) * -0.029, -0.006]), add(o, [Math.cos(t) * 0.029, Math.sin(t) * 0.029, -0.006]), 0.003, 0.006, me); } }
     // the bridge between the seats
-    const R = [[fz - 0.02, yd - 0.17], [fz - 0.20, yd - 0.29], [fz - 0.48, yd - 0.40], [fz - 0.82, yd - 0.43]], x = 0.088; for (let i = 0; i < 3; i++) { const q = (o, s, d) => V(s * x, o[1] - d, o[0]); B.quad(C.steel, q(R[i], 1, 0), q(R[i], -1, 0), q(R[i + 1], -1, 0), q(R[i + 1], 1, 0), [0, 1, -0.4]); for (const s of [1, -1]) { B.quad(C.carbon, q(R[i], s, 0), q(R[i + 1], s, 0), q(R[i + 1], s, 0.045), q(R[i], s, 0.045), [s, 0, 0]); B.bar(C.accent, add(q(R[i], s, 0.022), [s * 0.002, 0, 0]), add(q(R[i + 1], s, 0.022), [s * 0.002, 0, 0]), 0.003, 0.003, [s, 0, 0]); } }
+    const R = [[fz - 0.02, yd - 0.17], [fz - 0.20, yd - 0.29], [fz - 0.48, yd - 0.40], [fz - 0.82, yd - 0.43]], x = 0.088; for (let i = 0; i < 3; i++) { const q = (o, s, d) => V(s * x, o[1] - d, o[0]); B.quad(C.hide, q(R[i], 1, 0), q(R[i], -1, 0), q(R[i + 1], -1, 0), q(R[i + 1], 1, 0), [0, 1, -0.4]); for (const s of [1, -1]) { B.quad(C.carbon, q(R[i], s, 0), q(R[i + 1], s, 0), q(R[i + 1], s, 0.045), q(R[i], s, 0.045), [s, 0, 0]); B.bar(C.accent, add(q(R[i], s, 0.022), [s * 0.002, 0, 0]), add(q(R[i + 1], s, 0.022), [s * 0.002, 0, 0]), 0.003, 0.003, [s, 0, 0]); } }
     const on = (t, X, h) => { const i = Math.min(2, Math.floor(t)), k = t - i; return V(X, lerp(R[i][1], R[i + 1][1], k) + h, lerp(R[i][0], R[i + 1][0], k)); }; for (let i = 0; i < 4; i++) { const a = on(0.55, -0.057 + i * 0.038, 0.002); B.bar(C.gold, a, add(a, [0, 0.028, -0.008]), 0.008, 0.008, [1, 0, 0]); } { const o = on(1.30, 0, 0.004), n = [0, 1, -0.36]; B.lathe(C.gold, o, n, [[0.034, -0.01], [0.034, 0.006], [0.028, 0.008]], 16); B.disc(C.accent, add(o, unit(n), 0.006), n, 0.027, 14, 0.004); } for (let i = 0; i < 3; i++) { const o = on(2.0, (i - 1) * 0.050, 0.003); B.bar(C.dark, add(o, [-0.018, 0, 0]), add(o, [0.018, 0, 0]), 0.032, 0.008, up); }
-    // straps of gold at the doors to pull them shut by
-    for (const q of I.seatLayout.seats) { const s = q.side || Math.sign(q.x); B.bar(C.accent, V(s * (hw - 0.010), I.beltY - 0.10, q.z + 0.16), V(s * (hw - 0.026), I.beltY - 0.17, q.z + 0.02), 0.030, 0.005, [-s, 0, 0]); }
   }
 
   /* ON A PHONE it is drawn in as few pieces as a Millenne: the dark things in the body's own
