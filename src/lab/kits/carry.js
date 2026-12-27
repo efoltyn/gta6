@@ -29,6 +29,8 @@
     // (asked for on every step: a telephone; a pose with a thing in it)
     phoneear: { o: "street", s: "f", ask: ["ear"] }, phonecall: { o: "exec_navy", ask: ["ear"] }, phoneread: { o: "street", ask: ["read"] }, phonefilm: { o: "denim_jacket", ask: ["film"] }, phonewide: { o: "blouse", s: "f", ask: ["film", { both: true }] }, phonelamp: { o: "street", ask: ["lamp"] },
     smoke: { o: "denim_jacket", pose: "smoke" },
+    // (what the player holds to use: act=use, he uses it at `up` and lets go at `down`)
+    frag: { o: "hoodie", use: "grenade" }, smokecan: { o: "hoodie", use: "smoke" }, c4: { o: "hoodie", use: "c4" }, mine: { o: "hoodie", use: "mine" }, detonator: { o: "hoodie", use: "detonator" }, gauze: { o: "hoodie", use: "bandage" },
   };
   // things other files make: car parts, a drum (box: its size, x y z; hold: as the caller gives it)
   const ink = (h) => (CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }));
@@ -50,7 +52,7 @@
     cam.position.set(a[0], a[1], a[2]); cam.lookAt(b[0], b[1], b[2]); cam.updateMatrixWorld(true); cam.fov = 75; ch.group.visible = false; L.g.visible = true; L.g.position.set(0.12, -0.30, -0.66); L.g.rotation.set(0, 0, 0); L.g.updateMatrix();
     const d = F.dressOf(ch, { skin: 0xd6a57e, sleeve: 0x3a4048 }), Z = HK * F.bodyHandK(ch), T = L.T; L.skin.color.setHex(d.hand); L.fore.color.setHex(d.fore); L.up.color.setHex(d.upper);
     Object.assign(T[0], { x: 0.26, y: -0.26, z: 0.04, roll: 0.95, bend: -0.2, vis: true, curl: "relaxed", hook: 0, handW: 0 }); Object.assign(T[1], { x: -0.30, y: -0.60, z: 0.10, roll: 0.95, bend: -0.2, vis: false, curl: "relaxed", hook: 0, handW: 0 }); L.hand.forEach((h) => h.scale.setScalar(Z));
-    const pk = CBZ.verbs.fpPickup(L.g, T, L.hand[0], L.hand[1], false); if (!pk) CBZ.carry.fp(L.g, T, L.hand[0], L.hand[1], null, null);
+    const pk = CBZ.verbs.fpPickup(L.g, T, L.hand[0], L.hand[1], false); if (!pk) { CBZ.carry.fp(L.g, T, L.hand[0], L.hand[1], null, null); CBZ.heldItem.fpHold(L.g, T, L.hand[0], L.hand[1]); }
     const inv = new THREE.Matrix4().copy(L.g.matrix).invert(), W = new THREE.Vector3(), E = new THREE.Vector3(), S = new THREE.Vector3(), A = new THREE.Vector3();
     for (let i = 0; i < 2; i++) {
       const t = T[i], sd = i ? -1 : 1, h = L.hand[i], sh = F.bodyShoulder(sd, ch), len = F.bodyArmLens(HK, ch, sd); h.visible = L.arm[i].visible = t.vis; if (!t.vis) continue;
@@ -60,12 +62,21 @@
     return "at:" + a.map((v) => v.toFixed(4)) + ":" + b.map((v) => v.toFixed(4));
   }
   function eyesOff(r) { if (LENS) LENS.g.visible = false; if (r.ch) r.ch.group.visible = true; CBZ.camera.fov = 50; }
+  // the player with one of these to use, before him a wall (wall: how far) or the ground
+  function use(W, ch, kind, P) {
+    CBZ.game = Object.assign(CBZ.game || {}, { mode: "city", state: "playing" }); CBZ.playerChar = ch; CBZ.player = { isPlayer: true, pos: ch.group.position, vel: { vx: 0, vz: 0 } }; CBZ.modeHas = () => true; CBZ.economyMode = () => true;
+    CBZ.cityC4Count = () => 2; CBZ.cityMineCount = () => 2; CBZ.cityMinePlanted = () => 0; CBZ.cityMineMaxPlanted = () => 4; CBZ.cityC4Planted = () => (kind === "detonator" ? 1 : 0); CBZ.cityGrenadeCount = () => 3; CBZ.citySmokeCount = () => 3; CBZ.citySmokeColour = () => "red"; let wrap = -1; CBZ.vitals = { bandages: () => 2, bandaging: () => wrap, bandage: () => { wrap = 0; }, cancelBandage: () => { wrap = -1; } };
+    CBZ.cityC4Throw = CBZ.cityMineThrow = CBZ.cityThrowFromInventory = () => true; CBZ.cityC4Detonate = () => 0; const put = (pl) => { const m = CBZ.heldItem.thing(kind); m.position.set(pl.pos.x, pl.pos.y, pl.pos.z); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(pl.normal.x, pl.normal.y, pl.normal.z)); W.scene.add(m); return true; }; CBZ.cityC4PlantAt = CBZ.cityMinePlantAt = put;
+    const d = +P.wall || 0; if (d) { const m = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.6, 0.2), new THREE.MeshLambertMaterial({ color: 0x9a948a })); m.position.set(ch.group.position.x, 1.3, d + 0.1); W.scene.add(m); const c = { minX: m.position.x - 1.2, maxX: m.position.x + 1.2, minZ: d, maxZ: d + 0.2, y0: 0, y1: 2.6 }; CBZ.queryCollidersNear = (x, z, r, out) => { out.length = 0; out.push(c); return out; }; }
+    const i = CBZ.always.findIndex((e) => e.order === 51.9), e = CBZ.always.splice(i, 1)[0];             // (his eyes are not the lab's: below)
+    W.use = { kind, ch, n: 0, tick: e.fn }; e.fn(0); CBZ.heldItem.select(kind);
+  }
   const SK = [0xd4a07a, 0xe8b996, 0x9a6648, 0xf3d2bd, 0x7a4c34];
   const _v = new THREE.Vector3(), _g = new THREE.Vector3();
   CBZ.lab.kit("carry", {
     about: "a person holding each thing anybody in the game can hold, and the things themselves",
     files: ["src/entities/character.js", "src/entities/gait.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/poses.js", "src/entities/carry.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/entities/eyewear.js",
-      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/systems/verbs_pickup.js"],
+      "src/entities/dutykit.js", "src/entities/wornkit.js", "src/city/clothes.js", "src/city/outfits.js", "src/city/itemicons.js", "src/city/itemassets.js", "src/city/carryitems.js", "src/systems/verbs_pickup.js", "src/weapons/munitions.js", "src/weapons/appearances/c4.js", "src/weapons/appearances/grenade.js", "src/systems/helditem_model.js", "src/systems/helditems.js"],
     symbols: ["human", "animChar", "carry", "cityOutfitCatalog", "cityApplyClothes", "charPoses", "charArmTo", "itemAssetBaked", "wornKit", "fpHands", "verbs"],
     params: { things: "m_briefcase", act: "stand", gap: 3 },
     duration: 1.2,
@@ -83,7 +94,8 @@
         ch.group.position.set(x, 0, 0); W.scene.add(ch.group); CBZ.human.dress(ch, P.outfit || t.o); CBZ.animChar(ch, 0, 1 / 60);
         let obj = null, err = null, H = null;
         try {
-          if (t.pose) { ch._pubPh = 0; CBZ.setCharPose(ch, t.pose); } else if (t.ask) { /* (below) */ }
+          if (t.use) { if (P.act === "use") use(W, ch, t.use, P); else { obj = CBZ.heldItem.thing(t.use === "smoke" ? "smoke:red" : t.use); H = CBZ.carry(ch, obj, { side: "r", keep: true, now: true }); if (!H) err = "not held"; } }
+          else if (t.pose) { ch._pubPh = 0; CBZ.setCharPose(ch, t.pose); } else if (t.ask) { /* (below) */ }
           else if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
           else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(), o = { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 };
             if (P.act === "take") { const b = new THREE.Box3().setFromObject(obj), y = (+P.on || 0) - b.min.y; obj.position.set(x + (+P.dx || 0), y, P.away != null ? +P.away : 0.85); obj.rotation.y = P.yaw != null ? +P.yaw : 0.35; W.scene.add(obj); W.takes.push({ r: W.rigs.length, ch, obj, o, y: +P.on || 0 }); if (+P.on > 0.1) { const m = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.05, 0.6), new THREE.MeshLambertMaterial({ color: 0x6b5a48 })); m.position.set(x, +P.on - 0.025, obj.position.z + 0.10); W.scene.add(m); } }
@@ -97,6 +109,8 @@
       W.every((dt) => {
         t += dt;
         for (const r of W.rigs) if (r.ch) { const s = v * CBZ.carry.slow(r.ch), q = r.ask; if (q && t >= (+P.from || 0) && !(t >= +P.till)) { r.obj = CBZ.carry.phone(r.ch, P.how || q[0], Object.assign({ side: P.side }, q[1])); r.H = r.ch._phone && r.ch._phone.H; if (!r.obj) r.err = "no phone"; } r.ch.group.position.z += s * dt; CBZ.animChar(r.ch, s, dt); }
+        if (W.use) { const u = W.use, a = +P.up || 0.5, b = +P.down || 1.1; if (u.n === 0 && t >= a) { u.n = 1; CBZ.heldItem.use(true); } if (u.n === 1 && t >= b) { u.n = 2; CBZ.heldItem.use(false); }
+          const p = u.ch.group.position, look = CBZ.camera, was = [look.position.clone(), look.quaternion.clone()]; look.position.set(p.x - 0.12, 1.62, p.z); look.lookAt(p.x - 0.12, +P.at || 1.35, +P.wall || 1); look.updateMatrixWorld(true); u.tick(dt); look.position.copy(was[0]); look.quaternion.copy(was[1]); look.updateMatrixWorld(true); }
         if (!W.takes.length) return;
         // taken up from where it lies, held, set down again there
         for (const q of W.takes) { const a = q.a || (q.a = P.eyes ? (CBZ.player = { isPlayer: true, pos: q.ch.group.position, speed: 0 }) : { ch: q.ch, pos: q.ch.group.position }); if (P.eyes) { CBZ.playerChar = q.ch; CBZ.fpsActive = () => true; }

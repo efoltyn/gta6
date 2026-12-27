@@ -7010,11 +7010,10 @@
     // hand's wrist target; a held gun dips out of frame and comes back after.
     fistT[0].handW = 0; fistT[1].handW = 0;          // a holder sets its hand frame every frame it holds
     const pick = CBZ.verbs && CBZ.verbs.fpPickup ? CBZ.verbs.fpPickup(vm, fistT, handR, handL, armed() || fpStowingGun) : null;
-    // the charge / detonator / frag in the right hand owns its wrist target
-    // (systems/helditems.js), unless a pickup has the hand this beat
-    const item = CBZ.heldItem ? CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL) : false;
-    // what he carries (entities/carry.js), in the hands nothing else has
-    if (CBZ.carry && !(pick && pick.carry)) CBZ.carry.fp(armed() || fpStowingGun ? null : vm, fistT, handR, handL, null, pick ? pick.side : item ? "r" : null);
+    // what he carries, and what he holds to use (entities/carry.js), in the hands nothing else has this beat
+    if (CBZ.carry && !(pick && pick.carry)) CBZ.carry.fp(armed() || fpStowingGun ? null : vm, fistT, handR, handL, null, pick ? pick.side : CBZ.heldItem && CBZ.heldItem.current() === "phone" ? "r" : null);
+    // the phone before his eyes; the other hand at a frag's ring (systems/helditems.js)
+    if (CBZ.heldItem) CBZ.heldItem.fpHold(pick ? null : vm, fistT, pick ? null : handR, handL);
     if (CBZ.smokeLungs) CBZ.smokeLungs.fpArm(fistT);              // a sleeve over the mouth
     // a vault / mantle puts the bare hands on the obstacle (after the fists' own pose)
     if (!pick && !armed()) fpPlants(); else { fistT[0].plantW = 0; fistT[1].plantW = 0; }

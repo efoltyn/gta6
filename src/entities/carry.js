@@ -20,6 +20,7 @@
               pull       on its wheels behind him
               cup tray clip card show present horn rod phone   in front of him
               hand       fixed in the fist, the arm his own
+              fist palm  what has a shape of its own (hold.gap): upright in one fist, or lying on one palm
      o.side   "l" | "r" (else the hand that is free, the left first)
      o.hold   numbers over the thing's own
      o.now    no easing into it; o.keep: never let go of by himself
@@ -259,6 +260,9 @@
       const E = eyes(B), wide = h.both, c = [E[0] + (wide ? 0 : s * 0.045), E[1] - 0.115, E[2] + 0.30]; if (!wide) return inPalm(B, h, s, "rim", c, facing(B, c, s * 0.04, 0.07), [s * 0.44, -0.72, -0.54], { look: 0.05 });
       const q = facing(B, c, -Math.PI / 2, 0.07), o = inPalm(B, h, s, "end", c, q, [s * 0.52, -0.74, -0.42], { look: 0.05 }); return inPalm(B, h, -s, "end", c, q, [-s * 0.52, -0.74, -0.42], o);
     },
+    // upright in the fist before him; on the flat of the hand, the fingers up its far side
+    fist(B, h, s) { const y = B.hip + 0.235, c = [s * 0.165, y, B.front(y, y + 0.05) + 0.20]; return inGrip(B, h, s, c, stood(h, s, 0.12, -0.10), [s * 0.28, -0.30, -0.91]); },
+    palm(B, h, s) { const y = B.hip + 0.205, c = [s * 0.150, y + h.thick, B.front(y, y + 0.06) + 0.10 + h.reach]; return inGrip(B, h, s, c, stood(h, s, 0, 0.16), [s * 0.34, -0.20, -0.92]); },
     lamp(B, h, s) { const y = B.sh - 0.10, c = [s * 0.12, y, B.front(y, y + 0.05) + 0.30], q = facing(B, c, 0, 0); return inPalm(B, h, s, "rim", c, q, [s * 0.40, -0.72, -0.57], {}); },
   };
   // where his eyes are, the head up and straight
@@ -283,6 +287,55 @@
     end: [[0.623, 0.412, -0.0271, -0.0131, -0.0981, 0.0105], [0.556, 0.282, -0.0314, -0.0156, -0.1109, 0.0189]],
   };
   const GRIPS = Object.create(null);
+  // the frame with a's direction along `up` and b's along `side`; and the turn that lays a thing's own `up` and `back` on two such
+  const axes = (up, side) => { const u = _a.copy(up).normalize(), v = _b.copy(side).addScaledVector(u, -u.dot(side)).normalize(); return new QT().setFromRotationMatrix(_m.makeBasis(u, v, _c.crossVectors(u, v))); };
+  const layTo = (h, up, side) => { const q = axes(_n.fromArray(h.up), _f.fromArray(h.back)).invert(); return axes(up, side).multiply(q); };
+  // up, its back to the palm of the hand beside it (fist), or its long side across him (palm): tipped ahead by tip, turned in to him by yaw
+  function stood(h, s, tip, yaw) { const q = _q3.setFromAxisAngle(Y, -s * yaw).multiply(_q2.setFromAxisAngle(X, tip)).clone(); return layTo(h, new V3(0, 1, 0).applyQuaternion(q), new V3(h.how === "palm" ? -s : s, 0, 0).applyQuaternion(q)); }
+  /* A THING OF ANY SHAPE IN ONE HAND. h.gap(x, y, z): how far that point of it is off its surface (metres, in its own
+     frame); h.up: to the thumb (fist), or away from the palm (palm); h.back: into the palm, or across it to the little
+     finger; h.thick: from h.grip to the side the palm is on; h.deep (fist): how much nearer the wrist than usual; h.reach
+     (palm): from h.grip to the edge at the heel of the hand. Each finger closes until it lies on it, the thumb comes round the other way. In the right hand's own metres. */
+  function shapeGrip(S, h, s) {
+    const key = "x" + h.id + ":" + Math.round(S * 1000) + s, was = GRIPS[key]; if (was) return was;
+    const F = CBZ.fpHands, TH = F.THUMB, k = s > 0 ? -1 : 1, flat = h.how === "palm", o = h.grip || h.mid;
+    const q = layTo(h, flat ? new V3(0, -1, 0) : new V3(-k, 0, 0), flat ? new V3(k, 0, 0) : new V3(0, 1, 0)), qi = q.clone().invert();
+    const c = flat ? [h.slide || 0, -(0.0145 + h.thick / S), -(0.036 + h.reach / S)] : [-0.005, -(0.0145 + h.thick / S), -0.083 + 0.10 * Math.max(0, h.thick / S - 0.030) + (h.deep || 0)];
+    const gap = (x, y, z) => { _w.set((x - c[0]) * k, y - c[1], z - c[2]).multiplyScalar(S).applyQuaternion(qi); return h.gap(_w.x + o[0], _w.y + o[1], _w.z + o[2]) / S; };
+    const clear = (a, b, ra, rb) => { let g = 1; for (let i = 0; i <= 5; i++) { const t = i / 5; g = Math.min(g, gap(lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)) - lerp(ra, rb, t)); } return g; };
+    const fingers = F.FINGERS.map((f) => {
+      const r = [f.r * 1.04, f.r * 0.95, f.r * 0.86, f.r * 0.78]; let best = null;
+      const look = (a0, a1, sp) => {
+        const P = F.math.fingerChain(f, [a0, a1, Math.min(1.2, a1 * 0.62)], sp), g = Math.min(clear(P[0], P[1], r[0], r[1]), clear(P[1], P[2], r[1], r[2]), clear(P[2], P[3], r[2], r[3]));
+        const cost = 5 * Math.max(0, -g - 0.0008) + Math.abs(gap(P[3][0], P[3][1], P[3][2]) - r[3]) + 0.5 * Math.abs(gap(P[2][0], P[2][1], P[2][2]) - r[2]) + 0.0015 * Math.abs(a0 - a1 * 0.8) + 0.004 * Math.abs(sp - f.splay * 0.5) + 0.004 * Math.max(0, -a0);
+        if (!best || cost < best.cost) best = { cost, a0, a1, sp, P };
+      };
+      for (let a0 = -0.2; a0 <= 1.5; a0 += 0.10) for (let a1 = 0.05; a1 <= 1.8; a1 += 0.11) look(a0, a1, f.splay * 0.5);
+      for (let z = 0.06; z > 0.008; z /= 1.8) { const { a0, a1, sp } = best; for (const x of [-1, 0, 1]) for (const y of [-1, 0, 1]) for (const w of [-1, 0, 1]) if (x || y || w) look(a0 + x * z, Math.max(0.03, a1 + y * z), cl(sp + w * z, -0.30, 0.30)); }
+      return best.P;
+    });
+    // round the near side: a ray out of m at a (from the palm by the wrist's side to the far one), its tip where that comes out
+    const B0 = TH.base, r = [TH.r[0] * 1.1, TH.r[1], TH.r[2], TH.r[2] * 0.85], m = flat ? [0, c[1], -0.036 - h.thick / S] : c; let T = null;
+    for (let a = 1.2; a <= 3.3; a += 0.21) for (const x of [-0.050, -0.040, -0.030, -0.020, -0.008]) {
+      if (gap(m[0] + x, m[1], m[2]) > -0.007) continue;                    // (past the end of it)
+      const ca = Math.cos(a), sa = Math.sin(a); let lo = 0, hi = 0.13; for (let i = 0; i < 12; i++) { const d = (lo + hi) / 2; if (gap(m[0] + x, m[1] + ca * d, m[2] + sa * d) < r[3]) lo = d; else hi = d; } if (lo < 0.004) continue;
+      const P3 = [m[0] + x, m[1] + ca * hi, m[2] + sa * hi];
+      for (const lean of [-0.7, -0.3, 0, 0.3]) for (const down of [0, 0.3]) {
+        // (it runs on round the thing, leaning along it, pressed on to it a little)
+        const cb = Math.cos(lean), v = [Math.sin(lean), -sa * cb - ca * down, ca * cb - sa * down], n = Math.hypot(v[0], v[1], v[2]), P2 = [0, 1, 2].map((i) => P3[i] - v[i] / n * TH.seg[2]), far = Math.hypot(P2[0] - B0[0], P2[1] - B0[1], P2[2] - B0[2]); if (far > TH.seg[0] + TH.seg[1] - 0.001 || far < 0.02) continue;
+        const P1 = F.math.solveElbow(B0, P2, [-1, 0.1, 0.4], TH.seg[0], TH.seg[1]), g = Math.min(clear(P1, P2, r[1], r[2]), clear(P2, P3, r[2], r[3]), clear([0, 1, 2].map((i) => (B0[i] + P1[i]) / 2), P1, r[0], r[1]));
+        const u1 = [0, 1, 2].map((i) => (P1[i] - B0[i]) / TH.seg[0]), u2 = [0, 1, 2].map((i) => (P2[i] - P1[i]) / TH.seg[1]), b1 = Math.acos(cl(u1[0] * u2[0] + u1[1] * u2[1] + u1[2] * u2[2], -1, 1)), b2 = Math.acos(cl((u2[0] * v[0] + u2[1] * v[1] + u2[2] * v[2]) / n, -1, 1));
+        const cost = 5 * Math.max(0, -g - 0.0006) + 0.006 * (Math.max(0, b1 - 0.75) + Math.max(0, b2 - 0.8)) + 0.3 * Math.max(0, gap(P2[0], P2[1], P2[2]) - r[2] - 0.004) + 0.002 * Math.abs(a - (flat ? (h.thick > 0.03 ? 2.1 : 2.9) : 2.35)) + 0.004 * Math.max(0, u1[1]); if (!T || cost < T.cost) T = { cost, P: [B0.slice(), P1, P2, P3] };
+      }
+    }
+    const at = new V3(c[0] * k, c[1], c[2]).multiplyScalar(S);
+    return (GRIPS[key] = { c, pose: F.registerPose({ joints: { fingers, thumb: T ? T.P : F.resolvePose("open")._joints.thumb }, cup: 0.004 }), at, q, seat: { p: at.clone().sub(_a.fromArray(o).applyQuaternion(q)), q } });
+  }
+  // the hand that goes with it when it is to stand at c, turned so
+  function inGrip(B, h, s, c, q, e, o) {
+    const G = shapeGrip(B.hand, h, s), hq = q.clone().multiply(_q3.copy(G.q).invert());
+    return one(s, { p: c, n: new V3(0, 1, 0).applyQuaternion(hq).toArray(), f: new V3(0, 0, -1).applyQuaternion(hq).toArray(), c: G.c, pose: G.pose, e, give: 0.75 }, Object.assign({ c, q, seat: G.seat }, o));
+  }
   function flatGrip(S, w, l, d, lies) {
     const key = lies + [S, w, l, d].map((v) => ":" + Math.round(v * 1000)).join(""), was = GRIPS[key]; if (was) return was;
     const F = CBZ.fpHands, TH = F.THUMB, L = LIES[lies], u = cl((S - 0.827) / 0.146, -0.2, 1.3), p = L[0].map((v, i) => lerp(v, L[1][i], u)); w /= S; l /= S; d /= S;
@@ -388,7 +441,7 @@
     const h = numbers(obj, o), way = wayOf(ch, h, o, H); if (!way) return null; const how = way.how, side = way.side;
     if (!H) {
       H = { ch, obj, h, how, side, kg: h.kg, keep: !!o.keep, onDrop: o.onDrop || null, on: { la: null, ra: null }, from: null, k: 1, T: 0.4, live: null, fit: null, par: null, size: o.scale || 1,
-        th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmLid: null };
+        th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
       const list = L || (ch._carry = []); list.push(H); WHO.set(obj, ch);
     } else { H.h = h; H.how = how; H.side = side; H.kg = h.kg; if (o.scale) H.size = o.scale; if (o.keep != null) H.keep = !!o.keep; if (o.onDrop) H.onDrop = o.onDrop; }
     H.state = "";
@@ -563,6 +616,7 @@
   carry.slow = function (ch) { return ch && ch._load ? ch._load.slow : 1; };
   carry.model = function (kind, o) { return CBZ.itemAssetBaked ? CBZ.itemAssetBaked(null, null, null, Object.assign({ kind }, o)) : null; };
   carry.state = function (ch, obj) { const H = pick(ch, obj); return H ? { how: H.kind, side: H.side, pitch: +H.th.toFixed(3), roll: +H.ph.toFixed(3), open: +H.lid.toFixed(2), k: +H.k.toFixed(2) } : null; };
+  carry._shape = shapeGrip; carry.grip = (ch, h, side) => shapeGrip(measure(ch).hand, h, side === "l" ? 1 : -1);
   carry.measure = measure; carry.solve = solveArm; carry.HOLDS = HOLDS; carry.numbers = numbers;
 
   // ---- taken up, set down (systems/verbs_pickup.js bends him to it) ------------------------------
@@ -593,8 +647,8 @@
   carry.aim = function (ch, obj, G) {
     const B = measure(ch), R = { la: null, ra: null, G, P: new V3(), Q: new QT(), S: new V3() }, b = ch.body; b.updateWorldMatrix(true, false);
     for (const k of ["la", "ra"]) if (G[k]) { const C = G[k]; b.getWorldQuaternion(_q).invert(); const v = (w) => w.clone().applyQuaternion(_q).toArray(), p = b.worldToLocal(C.p.clone()).multiplyScalar(B.k).toArray(); R[k] = solveArm(B, k === "la" ? 1 : -1, { p, n: v(C.n), f: v(C.f), e: C.e ? v(C.e) : null, pose: C.pose, c: C.c, give: C.give }); }
-    let par = b; const was = {};
-    if (LIVE[G.how] && G.how !== "pull") { const k = keyOf(G.side), A = R[k]; par = (G.side === "l" ? ch.sockets.leftHand : ch.sockets.rightHand) || ch.low[k]; if (A) { was.k = k; was.a = grabArm(ch, k); poseArm(ch, k, A); } }
+    let par = b; const was = {}, H = pick(ch, obj), k = keyOf(G.side), cap = ch.parts[k].userData.cap, inCap = !!(H && H.par === cap);
+    if (inCap || (LIVE[G.how] && G.how !== "pull")) { const A = R[k]; par = inCap ? cap : (G.side === "l" ? ch.sockets.leftHand : ch.sockets.rightHand) || ch.low[k]; if (A) { was.k = k; was.a = grabArm(ch, k); poseArm(ch, k, A); } }
     else if (G.how === "pull") par = ch.group;
     par.updateWorldMatrix(true, false); _m.copy(par.matrixWorld).invert().multiply(_m2.compose(G.x, G.q, worldS(obj))).decompose(R.P, R.Q, R.S); if (was.k) poseArm(ch, was.k, was.a);
     return R;
@@ -608,6 +662,16 @@
   carry.lower = function (ch, obj, R, T) {
     const H = pick(ch, obj); if (!H || !R) return false; H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.dir = -1; H.T = T; H.k = 1; H.eye = null;
     H.glue = H.C ? glueOf(H, R.G, R.G.x, R.G.q) : null; const by = VIA[H.kind]; H.via = by && H.P ? by(measure(ch), H.side === "l" ? 1 : -1).multiplyScalar(2 / H.ps).addScaledVector(R.P, -0.5).addScaledVector(H.P, -0.5) : null; return true;
+  };
+
+  /* HELD OUT to where it is to go (G: its place there, x and q in the world, and his hands on it, as grips has them),
+     k of the way: asked for on every step, after animChar. No G: it comes back to him. */
+  carry.toward = function (ch, obj, G, k, lens) {
+    const H = pick(ch, obj); if (!H) return false; if (!G) { H.near = null; if (H.own) { H.own = false; H.T = 0.3; } return true; }
+    const i = 1 - k; H.near = { H, G, k: i, W: new M4().compose(G.x, G.q, worldS(obj)) }; if (lens) return true;              // (nobody sees his body)
+    const R = carry.aim(ch, obj, G); H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.glue = H.via = null; H.own = true; H.dir = 1; H.bent = H.bent0 = 0; H.k = i;
+    for (const key of ["la", "ra"]) if (R[key]) { const side = key === "la" ? "l" : "r"; carry.poseArm(ch, side, R[key], sm(k)); if (k > 0.5) CBZ.charSetHandPose(ch, side, R[key].pose); }
+    place(H); return true;
   };
 
   // ---- every step ------------------------------------------------------------------------
@@ -646,8 +710,8 @@
   const REST = { la: turn(Y, -0.30).multiply(BASE.la), ra: turn(Y, 0.30).multiply(BASE.ra) };
   function arm(ch, H, key, A, dt, speed) {
     const part = ch.parts[key], low = ch.low[key], cap = part && part.userData.cap; if (!part || !low || part.visible === false) return;
-    const side = key === "la" ? "l" : "r";
-    if (cap && cap.userData.handPose !== A.pose && !cap.userData._planted && !(H.k < 1 && H.glue && H.glue[key])) CBZ.charSetHandPose(ch, side, A.pose);
+    const side = key === "la" ? "l" : "r", pose = H.pose || A.pose;
+    if (cap && cap.userData.handPose !== pose && !cap.userData._planted && !(H.k < 1 && H.glue && H.glue[key])) CBZ.charSetHandPose(ch, side, pose);
     if (A.free) return;
     const writes = H.pen && cap === H.pen.parent && speed < 0.3;
     let e = A.e, pz = A.pz;
@@ -803,6 +867,7 @@
     },
     shoulder: (B, h, s) => ({ by: [s * 0.05, -0.03, 0.08] }), sheet: () => ({ by: [0, 0, 0.05] }),
     cup: (B, h, s) => ({ to: [s * 0.185, -0.215, 0.42] }), card: (B, h, s) => ({ to: [s * 0.13, -0.195, 0.42] }), tray: (B, h, s) => ({ to: [s * 0.23, -0.16, 0.42] }), show: (B, h, s) => ({ to: [s * 0.12, -0.17, 0.42] }),
+    fist: (B, h, s) => inGrip(B, h, s, [s * 0.150, -0.170, 0.44], stood(h, s, 0.02, 0.10)), palm: (B, h, s) => inGrip(B, h, s, [s * 0.160, -0.205, 0.34 + h.reach], stood(h, s, -0.40, 0.16)),
     clip: () => ({ c: eyeAt(0, -0.245, 0.40) }), present: () => ({ c: eyeAt(0, -0.17, 0.46) }), out: () => ({ c: eyeAt(0, -0.36, 0.46) }), horn: (B, h, s) => ({ to: [s * 0.06, -0.185, 0.27] }), rod: (B, h, s) => ({ to: [s * 0.15, -0.255, 0.42] }),
   };
   /* -> { c, ref: this point of the thing is there, q its turn, la, ra the hands in the thing's own frame,
@@ -816,6 +881,7 @@
       const p = [s * 0.225, -0.205, 0.45], n = [s * 0.06, 0.94, 0.33], f = [-s * 0.52, -0.36, 0.77], a = new V3().fromArray(n).cross(new V3().fromArray(f).negate()); if (a.z < 0) a.negate();
       const q = turn(Y, Math.atan2(a.x, a.z)).multiply(H.live.q0), x = new V3().fromArray(p).sub(_a.fromArray(H.live.G).applyQuaternion(q)); return own({ c: eyeAt(p[0], p[1], p[2]), ref: H.live.G, q, hangs: 1, [key]: { p, n, f, pose: H.live.pose, give: 0.55 } }, x, q);
     }
+    if (how === "fist" || how === "palm") { const C = EYE[how](B, h, s)[key], v = (a) => new V3().fromArray(a); return { inHand: H.fit, [key]: { p: v(C.p), n: v(C.n), f: v(C.f), c: C.c, pose: C.pose, give: 0.7 } }; }
     if (how === "hand" || (H.on[key] && !H.C)) return { inHand: H.fit, [key]: { p: new V3(s * 0.155, -0.195, 0.43), n: new V3(s * 0.84, 0.42, -0.12), f: new V3(-s * 0.24, 0.10, 0.96), pose: H.on[key].pose, c: pointOf(H.on[key].pose), give: 0.6 } };
     const C = H.C, e = EYE[how] ? EYE[how](B, h, s, C) : { by: [0, 0.12, 0.18] }, q = e.q || C.q, ref = C.at || h.mid, c = e.c || new V3().fromArray(C.c).sub(_a.set(0, ey, ez)); let by = _b.set(0, 0, 0);
     if (e.by) c.add(_c.fromArray(e.by)); else if (e.to) c.add(_c.fromArray(e.to)).sub(_w.fromArray(C[key].p).sub(_a.set(0, ey, ez)));
@@ -829,10 +895,10 @@
   const twin = (m) => { let t = TWIN.get(m); if (!t) { t = m.clone(); t.transparent = true; t.depthTest = true; t.depthWrite = m.opacity >= 1; TWIN.set(m, t); } return t; };
   function lens(H) {
     const src = H.obj.userData.lens ? H.obj.userData.lens() : H.obj; if (!src) return null;
-    const copy = (o) => { let c = null; if (o.isMesh && !o.isInstancedMesh) { c = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(twin) : twin(o.material)); c.renderOrder = 1000; c.frustumCulled = false; } else if (o.isMesh || o.isLight || o.isCamera || o.isPoints || o.isLine || o.isSprite) return null; else c = new THREE.Group(); if (o !== src) { c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); c.visible = o.visible; } for (const k of o.children) { const n = copy(k); if (n) c.add(n); } if (o === (src.userData.lid || src.userData.hinge)) H.vmLid = c; return c; };
-    const g = copy(src); if (!g) return null; g.name = "carried"; SHOWN.add(H); return (H.vm = g);
+    const copy = (o) => { let c = null; if (o.isMesh && !o.isInstancedMesh) { c = new THREE.Mesh(o.geometry, Array.isArray(o.material) ? o.material.map(twin) : twin(o.material)); c.renderOrder = 1000; c.frustumCulled = false; } else if (o.isMesh || o.isLight || o.isCamera || o.isPoints || o.isLine || o.isSprite) return null; else c = new THREE.Group(); if (o !== src) { c.position.copy(o.position); c.quaternion.copy(o.quaternion); c.scale.copy(o.scale); c.visible = o.visible; parts.push([o, c]); } for (const k of o.children) { const n = copy(k); if (n) c.add(n); } return c; };
+    const parts = [], g = copy(src); H.vmParts = parts; if (!g) return null; g.name = "carried"; SHOWN.add(H); return (H.vm = g);
   }
-  function lensOff(H) { if (H.vm) { if (H.vm.parent) H.vm.parent.remove(H.vm); H.vm = H.vmLid = null; SHOWN.delete(H); } }
+  function lensOff(H) { if (H.vm) { if (H.vm.parent) H.vm.parent.remove(H.vm); H.vm = H.vmParts = null; SHOWN.delete(H); } }
   const _cm = new M4(), _vi = new M4(), _vq = new QT(), _cq = new QT(), _tq = new QT(), _hq2 = new QT(), _E = { p: new V3(), q: new QT(), s: 1 }, _F0 = { p: new V3(), q: new QT(), s: 1 }, _A0 = [0, 0, 0], _B0 = [0, 0, 0], _C0 = [0, 0, 0], HALF = turn(Y, Math.PI);
   // the camera and the viewmodel as they stand now
   function lensFrame(vm, hand) { const cam = CBZ.camera; cam.updateWorldMatrix(true, false); _cm.copy(cam.matrixWorld).invert(); cam.getWorldQuaternion(_cq); vm.updateMatrix(); _vi.copy(vm.matrix).invert(); _vq.copy(vm.quaternion).invert(); return hand.scale.x / (CBZ.fpHands.bodyHandK ? CBZ.fpHands.bodyHandK() : 1); }
@@ -849,7 +915,7 @@
       _q3.setFromUnitVectors(_w, f); _q.identity().slerp(_q3, most / a); f.copy(_w).applyQuaternion(_q);
     }
     _c.copy(_hp).applyMatrix4(_vi); T.x += (_c.x - T.x) * w; T.y += (_c.y - T.y) * w; T.z += (_c.z - T.z) * w; T.vis = true; T.hook = 0; if (w > 0.35) T.curl = C.pose;
-    T.handQ = (T.handQ || new QT()).copy(_vq).multiply(_hq2); T.handW = w;
+    _q.copy(_vq).multiply(_hq2); if (!T.handQ) T.handQ = new QT(); if (T.handW > 0 && w < 1) { T.handQ.slerp(_q, w); T.handW += (1 - T.handW) * w; } else { T.handQ.copy(_q); T.handW = w; }
   }
   // a thing in the world as the lens has it, brought in along his sight until his hands reach it (the same pixels)
   function lensAt(W, G, U, out) {
@@ -865,11 +931,11 @@
     _a.set(0, 0, -1).applyQuaternion(_cq); const pitch = Math.asin(cl(_a.y, -1, 1));
     for (const H of L) {
       if (H.state === "gone" || (skip && H.on[skip === "l" ? "la" : "ra"])) continue; const e = H.eye || (H.eye = eyeOf(ch, H) || { none: 1 }); if (e.none || !(H.vm || lens(H))) continue;
-      const g = H.vm, z = H.size, near = on && on.H === H ? on : null, k = near ? sm(cl(near.k, 0, 1)) : 1; if (g.parent !== vm) vm.add(g); g.visible = true; any = true;
-      if (H.vmLid) { const l = H.obj.userData.lid || H.obj.userData.hinge; if (l) H.vmLid.quaternion.copy(l.quaternion); }
+      const g = H.vm, z = H.size, near = on && on.H === H ? on : H.near, k = near ? sm(cl(near.k, 0, 1)) : 1; if (g.parent !== vm) vm.add(g); g.visible = H.obj.visible; any = true;
+      for (const [a, b] of H.vmParts) { b.quaternion.copy(a.quaternion); b.visible = a.visible; }          // (a lid, a lever, a ring)
       // level, and a little up to the eye as he looks down at it
       _tq.setFromAxisAngle(X, -pitch).multiply(HALF); _E.s = U * z;
-      if (e.inHand) { const key = e.la ? "la" : "ra", C = e[key], i = key === "la" ? 1 : 0; _E.q.setFromAxisAngle(X, -pitch * 0.25).multiply(HALF); _E.p.set(0, -0.006 * Math.abs(sn), 0).applyQuaternion(_E.q).multiplyScalar(U); _E.s = U;
+      if (e.inHand) { const key = e.la ? "la" : "ra", C = H.move || H.pose ? moved(e[key], H.move || NONE, H.pose) : e[key], i = key === "la" ? 1 : 0; _E.q.setFromAxisAngle(X, -pitch * 0.25).multiply(HALF); _E.p.set(0, -0.006 * Math.abs(sn), 0).applyQuaternion(_E.q).multiplyScalar(U); _E.s = U;
         lensHand(T[i], i ? handL : handR, key, _E, C, k); _E.p.copy(e.inHand.p).multiplyScalar(U).applyQuaternion(_hq2).add(_hp); _E.q.copy(_hq2).multiply(e.inHand.q); _E.s = U * z;
       } else {
         _E.q.copy(_tq); if (e.hangs) _E.q.multiply(_q.setFromAxisAngle(X, sn * 0.055)).multiply(_q2.setFromAxisAngle(AXES[2], Math.cos((ch.phase || 0) * 2) * go * 0.018)); _E.q.multiply(e.q);
@@ -885,8 +951,17 @@
     }
     return any;
   };
+  // held where it is, but for this (metres left, up, ahead of there; tipped ahead, turned to his left, over to his right)
+  const _MV = { p: new V3(), n: new V3(), f: new V3(), c: null, pose: "", give: 1 };
+  function moved(C, m, pose) { _q.setFromEuler(_e.set(m.pitch || 0, m.yaw || 0, m.roll || 0, "YXZ")); _MV.p.copy(C.p); _MV.p.x += m.x || 0; _MV.p.y += m.y || 0; _MV.p.z += m.z || 0; _MV.n.copy(C.n).applyQuaternion(_q); _MV.f.copy(C.f).applyQuaternion(_q); _MV.c = C.c; _MV.pose = pose || C.pose; return _MV; }
   const _MX = { p: new V3(), n: new V3(), f: new V3(), c: [0, 0, 0], pose: "", give: 0.8 };
   function lensMix(a, b, u) { _MX.p.lerpVectors(a.p, b.p, u); _MX.n.lerpVectors(a.n, b.n, u); _MX.f.lerpVectors(a.f, b.f, u); for (let i = 0; i < 3; i++) _MX.c[i] = lerp(a.c[i], b.c[i], u); _MX.pose = u < 0.5 ? a.pose : b.pose; _MX.give = 0.9; return _MX; }
+  // one hand of his to a point of what the lens shows (C: n, f, pose as he looks along; at: the point in that node)
+  carry.fpTo = function (vm, T, handR, handL, side, node, at, C, w) {
+    const U = lensFrame(vm, handR), i = side === "l" ? 1 : 0; node.updateWorldMatrix(true, false); _F0.p.copy(at).applyMatrix4(node.matrixWorld).applyMatrix4(_cm); _F0.q.copy(HALF); _F0.s = U; lensHand(T[i], i ? handL : handR, i ? "la" : "ra", _F0, C, w);
+  };
+  // the lens's own copy of a part of what he holds
+  carry.fpPart = function (ch, obj, part) { const H = pick(ch, obj), q = H && H.vm && H.vm.visible && H.vmParts.find((x) => x[0] === part); return q ? q[1] : null; };
   // the hands on their way to it where it lies, or back from it
   carry.fpReach = function (vm, T, handR, handL, on, w) {
     const G = on.G, U = lensFrame(vm, handR), M = lensAt(on.W, G, U, _F0); for (const key of ["la", "ra"]) if (G[key]) { const i = key === "la" ? 1 : 0, C = (on.on || (on.on = {}))[key] || (on.on[key] = onIt(G[key], G.x, G.q)); lensHand(T[i], i ? handL : handR, key, M, C, w); if (w < 0.8) T[i].curl = "open"; }

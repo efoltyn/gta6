@@ -594,6 +594,13 @@
       if (CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
     }
   }
+  // whoever reaches something low (low 0 .. 1: how far down), w of the way; w 0: up again
+  let ST = null;
+  V.stoop = function (ch, low, w) {
+    if (!ST || ST.ch !== ch) { if (w <= 0) return; ST = { ch, C: { two: false }, hand: "r", side: 1, drop: 0, lean: 0, wroteModel: false }; }
+    if (w > 0) { ST.drop = 0.30 * low; ST.lean = 0.15 + 0.62 * low; }
+    if (w > 0 || ST.wroteModel) bend(ST, w); if (w <= 0) ST = null;
+  };
   // write the body, then the arm onto its target
   function poseBody(P, reassert) {
     const ch = P.ch;
