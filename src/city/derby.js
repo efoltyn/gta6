@@ -228,7 +228,7 @@
     else {
       const mover = by.slice(1).filter((r) => r.v - by[0].v > .35 && L(by[0], r) < 9).sort((a, b) => b.v - a.v)[0];
       s = left < 380 && mover ? n(mover) + " is flying " + (mover.d > 4 ? "on the outside" : "up the rail") + "!" : left < 300 ? "Into the stretch. " + n(by[0]) + " by " + how + " from " + n(by[1]) + "."
-        : [n(by[0]) + " by " + how + ", then " + n(by[1]) + " and " + n(by[2] || by[1]) + ".", "The favourite, " + fav.name + ", is " + (fr.place < 4 ? "right there in " + th[fr.place] : th[fr.place] + " and has it to do") + ".", n(by[1]) + (gap < 1 ? " keeps " + n(by[0]) + " honest." : " chases, " + how + " back."), "Last of them is " + n(last) + ", " + Math.round(L(by[0], last)) + " lengths off it."][(D.nCall + D.no) % 4];
+        : [n(by[0]) + " by " + how + ", then " + n(by[1]) + " and " + n(by[2] || by[1]) + ".", "The favorite, " + fav.name + ", is " + (fr.place < 4 ? "right there in " + th[fr.place] : th[fr.place] + " and has it to do") + ".", n(by[1]) + (gap < 1 ? " keeps " + n(by[0]) + " honest." : " chases, " + how + " back."), "Last of them is " + n(last) + ", " + Math.round(L(by[0], last)) + " lengths off it."][(D.nCall + D.no) % 4];
     } D.call = s;
   }
   function bang(D) { const H = CBZ.horseSound; if (H) { D.C.gate.post(0, _a); H.gate(_a.x, _a.z); } }
