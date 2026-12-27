@@ -723,6 +723,7 @@
     const foot = leg && leg.userData.foot, st = foot && STYLES[foot.userData.style], lower = leg && leg.userData.lower, spec = lower && lower.userData.limb;
     if (!st || !spec || !CBZ.humanSetShinEnd) return;
     const d = foot.userData.dims, endY = spec.variant === "bare" ? ANKLE_Y : st.hem;          // unit y above the sole
+    if (CBZ.humanLegCut) CBZ.humanLegCut(leg, { tuck: !!st.tuck });
     CBZ.humanSetShinEnd(leg, -(d.sole + endY * d.H));
   }
 

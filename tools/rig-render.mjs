@@ -77,11 +77,11 @@ export function loadPeople(extra) {
 const MEN = [[0xd9a47a, 0x2a2018, "short"], [0xf0c39a, 0x7a4a2e, "crop"], [0x8a5a3a, 0x14100c, "buzz"], [0xc08a5a, 0x1a1410, "short"]];
 const WOMEN = [[0xe6b48c, 0x3a2416, "long"], [0xf2cbb0, 0xb98a4a, "pony"], [0x8a5a3a, 0x14100c, "curly"], [0xc08a5a, 0x241810, "bun"]];
 export function lookFor(spec, i, fit) {
-  const p = spec.split(":"), kid = /^\d/.test(p[0]), f = /f$/.test(p[0]);
+  const p = spec.split(":"), [sx, yrs] = p[0].split("@"), kid = /^\d/.test(sx), f = /f$/.test(sx);      // (m@68:heavy : a heavy man of 68)
   const t = (f ? WOMEN : MEN)[i % 4], hex = (s, d) => (s ? parseInt(s, 16) : d);
   const c = { build: f ? "f" : "m", skin: hex(p[3], t[0]), hair: hex(p[4], t[1]), hairStyle: p[2] || t[2], shoes: 0x2b2b2b, stature: 1, eyeShape: p[5] ? +p[5] : undefined, nose: p[6] ? +p[6] : undefined };
   if (c.hairStyle === "bald") { c.bald = true; delete c.hairStyle; }
-  if (kid) c.age = parseFloat(p[0]); else c.physique = p[1] || "average";
+  if (kid) c.age = parseFloat(sx); else { c.physique = p[1] || "average"; if (yrs) c.age = +yrs; }
   const S = c.skin;
   if (kid && /^(swim|gym)$/.test(fit)) fit = "tee";      // (children are drawn in everyday clothes)
   if (fit === "swim") {
@@ -98,6 +98,7 @@ export function dress(CBZ, ch, fit) {
   const [id, kit] = fit.split("+");
   if (kit) { dress(CBZ, ch, id); if (CBZ.ARMOR_KITS && CBZ.ARMOR_KITS[kit]) CBZ.cityArmorDressPed({ char: ch }, [kit]); else CBZ.wornKit.wear(ch, kit); return; }      // (or armour: swat+swatVest)
   if (/^(gym|swim|tee|long|flat)$/.test(fit)) return;
+  if (fit === "teejeans") { const c = { legs: 0x3a4a66, torso: 0x84888e, collar: 0x84888e, arms: 0x84888e, shoes: 0x2b2b2b, short: 1 }; CBZ.cityRecolorRig(ch, c, { id: "trade", colors: Object.assign({ cut: "tee", tr: 1, denim: 1 }, c) }); return; }
   if (fit === "street") { const c = { legs: 0x39414f, torso: 0xf2f2f2, collar: 0xf2f2f2, arms: 0xf2f2f2, shoes: 0x2b2b2b }; CBZ.cityRecolorRig(ch, c, { id: "civvies", colors: c, composite: { shirt: 0xf2f2f2, legs: 0x39414f, items: [] } }); return; }
   const rec = CBZ.cityOutfitCatalog()[fit];
   if (!rec) throw new Error("no outfit " + fit);
@@ -284,8 +285,11 @@ export function draw(THREE, scene, cam, o) {
 }
 
 const YAW = { front: 0, threeq: -0.70, threeql: 0.70, side: -Math.PI / 2, threeqback: Math.PI - 0.75, back: Math.PI };
+// --light side: one strong lamp from his left and a little above him, so that a shape shows (the default is a soft one from the front)
+const from = (...a) => { const l = Math.hypot(...a); return a.map((x) => x / l); };
+const LIGHT = { side: { amb: 0.27, lights: [[from(4.2, 3.0, 1.9), 0.66, [1, 0.98, 0.95]], [from(-3.5, 1.6, 2.2), 0.13, [0.80, 0.87, 1]], [from(-1.5, 2.5, -4), 0.16, [0.80, 0.87, 1]]] } };
 const FRAME = {        // [gap between people, camera y, look y, distance, fov, head-height alignment or null]
-  body: [0.86, 1.02, 0.92, 4.4, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
+  body: [0.86, 1.02, 0.92, 4.4, 30, null], tall: [0.80, 0.98, 0.915, 3.55, 30, null], figure: [0.82, 1.20, 1.15, 3.2, 30, null], chest: [0.86, 1.46, 1.36, 2.3, 30, 1.62], arm: [0.7, 1.30, 1.22, 1.5, 30, 1.62],
   face: [0.42, 1.60, 1.585, 1.25, 30, 1.60], head: [0.40, 1.60, 1.60, 0.85, 30, 1.60], hips: [0.78, 0.98, 0.86, 2.4, 30, null], legs: [0.62, 0.62, 0.42, 1.75, 30, null], play: [0.95, 1.95, 1.05, 3.6, 42, null],
 };
 /* page(P, {who, views, frame, fit, pose, w, h, ...}) -> rgb of the stacked views */
@@ -315,7 +319,7 @@ export function page(P, o) {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const A = {}; for (let i = 2; i < process.argv.length; i++) if (process.argv[i].startsWith("--")) { const k = process.argv[i].slice(2); A[k] = process.argv[i + 1] && !process.argv[i + 1].startsWith("--") ? process.argv[++i] : true; }
   const sz = String(A.size || "1280x800").split("x").map(Number);
-  const r = page(loadPeople(), { who: String(A.who || "m:average,f:average").split(","), views: String(A.view || "front").split(","), frame: A.frame || "body", fit: A.fit || "gym", pose: A.pose, lod: +A.lod || 1, clay: A.clay === "parts" ? "parts" : !!A.clay, w: sz[0], h: sz[1], ss: +A.ss || 2 });
+  const r = page(loadPeople(), { who: String(A.who || "m:average,f:average").split(","), views: String(A.view || "front").split(","), frame: A.frame || "body", fit: A.fit || "gym", pose: A.pose, lod: +A.lod || 1, ...LIGHT[A.light], clay: A.clay === "parts" ? "parts" : !!A.clay, w: sz[0], h: sz[1], ss: +A.ss || 2 });
   writePNG(String(A.out || "rig.png"), r.w, r.h, r.rgb);
   console.log((A.out || "rig.png") + " " + r.w + "x" + r.h);
 }

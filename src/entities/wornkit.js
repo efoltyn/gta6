@@ -1182,12 +1182,13 @@ workfront: { tint: true, build(M, B) {
      and the shin were drawn wider each by a number of its own, so they met at the knee in a step:
      a ring round every knee in the street. One width now, and the shin opens or closes going down. */
   const LEG = { baggy: [1.10, 1.28], loose: [1.04, 1.12], slim: [0.96, 0.94], skinny: [0.93, 0.86], legg: [0.90, 0.82] };
-  function legs(ch, cut, bare) {
-    const s = ch && ch.skinSlots, id = cut ? cut + (bare ? "~" : "") : undefined; if (!s || ch._legCut === id) return; ch._legCut = id; const C = LEG[cut], K = C ? C[0] : 1, hem = C && !bare ? "#" + Math.round(C[1] * 100) : "";
+  // as: "suit" pressed, with a crease | "close" tights, breeches | unsaid: jeans (character.js humanLegCut)
+  function legs(ch, cut, bare, as) {
+    const s = ch && ch.skinSlots, id = cut || as ? (cut || "") + (bare ? "~" : "") + "|" + (as || "") : undefined; if (!s || ch._legCut === id) return; ch._legCut = id; const C = LEG[cut], K = C ? C[0] : 1, hem = C && !bare ? "#" + Math.round(C[1] * 100) : "";
     [s.legs, s.legsLower].forEach((L, j) => { for (const m of L || []) if (m && m.isMesh) {
-      const b = m.userData._leg0 || (m.userData._leg0 = [m.scale.x, m.scale.z]), sp = m.userData.limb, k = j && bare ? 1 : K; m.scale.x = b[0] * k; m.scale.z = b[1] * (1 + (k - 1) * 0.8);
-      if (j && sp) { sp.hem = hem; const base = String(sp.shape || sp.variant).split("#")[0], want = /^bare/.test(base) ? base : base + hem; if (sp.shape !== want) { sp.shape = want; if (m.geometry && m.geometry.userData && m.geometry.userData.limb && CBZ.humanLimbGeometry) m.geometry = CBZ.humanLimbGeometry(m); } }
+      const b = m.userData._leg0 || (m.userData._leg0 = [m.scale.x, m.scale.z]), k = j && bare ? 1 : K; m.scale.x = b[0] * k; m.scale.z = b[1] * (1 + (k - 1) * 0.8);
     } });
+    if (CBZ.humanLegCut && ch.parts) for (const l of [ch.parts.ll, ch.parts.rl]) if (l && l.userData.main) CBZ.humanLegCut(l, { hem, as: as || null });
   }
 
   // STOOP: the one number for a bent back and the coat that hangs from it
