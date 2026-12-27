@@ -1359,6 +1359,8 @@
     return null;
   };
 
+  // the agency's board and the address post stand by the gate, one either side of the drive (city/plots.js)
+  M.posts = (D, E) => { const [x, z, w] = D.gate, at = (x, z) => { const p = E.w(x, z); return { x: p[0], z: p[1], yaw: E.yaw(0, -1) }; }; return { signAt: at(x - w / 2 - 3.6, z - 1.5), postAt: at(x + w / 2 + 1.2, z + 2.4) }; };
   M.place = function* (A, list) {
     M.list.length = 0; M.built.clear(); PANES.length = 0;
     for (const [n, D] of list.entries()) {
@@ -1366,13 +1368,11 @@
       const rec = { id: D.id, name: D.name, x: D.x, z: D.z, q: D.q || 0, A: A, D: D }, E0 = new Estate(rec, true), B = D.main, [lx0, lx1, lz0, lz1] = D.land, a = E0.w(lx0, lz0), b = E0.w(lx1, lz1), odd = E0.q % 2;
       const R = { minX: Math.min(a[0], b[0]), maxX: Math.max(a[0], b[0]), minZ: Math.min(a[1], b[1]), maxZ: Math.max(a[1], b[1]) }, f = B.door || "F", nf = NORM[f], out = E0.dir(nf[0], nf[1]);
       const on = M.taken(A, R); if (on) { console.warn("[mansion] " + D.name + " is not raised: its ground is taken by " + on); continue; }
-      const dp = E0.w((B.x || 0) + nf[0] * (B.w / 2 - 1.6), (B.z || 0) + nf[1] * (B.d / 2 - 1.6)), mid = E0.w(B.x || 0, B.z || 0), door = { x: dp[0], z: dp[1], nx: -out[0], nz: -out[1] }, [gx, gz, gw] = D.gate;
-      // the agency's board and the address post stand by the gate, one either side of the drive (city/plots.js)
-      const by = (x, z) => { const p = E0.w(x, z); return { x: p[0], z: p[1], yaw: E0.yaw(0, -1) }; };
+      const dp = E0.w((B.x || 0) + nf[0] * (B.w / 2 - 1.6), (B.z || 0) + nf[1] * (B.d / 2 - 1.6)), mid = E0.w(B.x || 0, B.z || 0), door = { x: dp[0], z: dp[1], nx: -out[0], nz: -out[1] };
       const home = { id: "mansion_" + D.id, name: D.name, price: D.price, tier: 5, listed: true, owned: false, door: door, floorY: 0, beds: D.beds, baths: D.baths, sqft: D.sqft, blurb: D.blurb };
       const bd = { name: D.name, ownFar: true, mansion: D.id, x: mid[0], z: mid[1], ox: mid[0], oz: mid[1], w: odd ? B.d : B.w, d: odd ? B.w : B.d, h: B.st * B.fh, storeys: B.st, side: E0.side(f).s, sign: B.wall ? (Array.isArray(B.wall[0]) ? B.wall[0][2] : B.wall[1]) : 0xe0d8c8, door: door, home: home, isHouse: true };
       const own = Object.keys(bd);
-      const lot = rec.lot = { cx: (R.minX + R.maxX) / 2, cz: (R.minZ + R.maxZ) / 2, w: R.maxX - R.minX, d: R.maxZ - R.minZ, i: 600 + n, j: 100, kind: "home", district: 0, outskirtsId: home.id, streetAddress: D.address, wealth: 1, signAt: by(gx - gw / 2 - 3.6, gz - 1.5), postAt: by(gx + gw / 2 + 1.2, gz + 2.4), building: bd };
+      const lot = rec.lot = { cx: (R.minX + R.maxX) / 2, cz: (R.minZ + R.maxZ) / 2, w: R.maxX - R.minX, d: R.maxZ - R.minZ, i: 600 + n, j: 100, kind: "home", district: 0, outskirtsId: home.id, streetAddress: D.address, wealth: 1, building: bd, ...M.posts(D, E0) };
       // what it looks like in the property app: the far form, whole
       bd.view = { x: lot.cx, z: lot.cz, w: Math.min(lot.w, 62), d: Math.min(lot.d, 62), h: B.st * B.fh + 5 };
       { const c = E0.w((B.x || 0) + (D.view ? D.view[0] : 0), (B.z || 0) + (D.view ? D.view[1] : 0)); bd.view.x = c[0]; bd.view.z = c[1]; if (D.view && D.view[2]) bd.view.w = bd.view.d = D.view[2]; }
@@ -1402,24 +1402,28 @@
     drain(go());
   }
   /* KNOCKED DOWN, AND PUT UP AGAIN. The main block is a lot's building like another: city/demolition.js takes it out and on its day
-     gives it back. The rest of the place (wings, facings, garden, garages) goes and comes by what its lot says, asked every frame above:
-     `gone` is what was in the world's lists and goes back in them. `raw`: a main block raised on a lot still in ruins, which is taken
-     out here and which demolition gives back.                                                                                   */
+     gives it back. The rest of the place (wings, facings, garden, garages, the doors indoors) goes and comes by what its lot says,
+     asked every frame above. What was in the world's lists is remembered and goes back in them, but for what demolition has already
+     put there. `raw`: a main block raised on a lot still in ruins, which nobody has taken out yet.                              */
   M.fall = function (E, down, raw) {
-    const G = E.gone || (E.gone = { cols: [], plats: [] }), wings = (E.lots || []).filter((q) => q[0] !== E.rec.lot), all = down && raw ? E.lots : wings; E.down = down;
-    const show = (g) => { const f = down ? C.batchHideGroup : C.batchShowGroup; if (f) f(g); g.visible = !down; };
-    const take = (cols, plats, keep) => { const P = new Set(plats); if (keep) G.plats.push(...C.platforms.filter((p) => P.has(p))); C.colliderRemoveMany(new Set(cols), keep && G.cols); C.platformRemoveMany(P); };
-    show(E.group); if (down) { take(E.K.cols, E.K.plats, true); C.losWallsDrop(E.group); }
-    for (const [lot, b] of all) {
-      show(b.group); (down ? C.hideBuildingWorldPools : C.showBuildingWorldPools)(b); if (lot !== E.rec.lot) (down ? C.markBuildingDown : C.clearBuildingDown)(lot, b);
-      const cols = b.colliders.slice();
-      for (const p of b.windows || []) { if (!!p.shattered === down) continue; p.shattered = down; p.cracked = false; if (p.mesh) p.mesh.visible = !down; else if (C._paneShow) C._paneShow(p, !down); if (p.col) cols.push(p.col); }
-      for (const q of b.doors || []) { q.demolished = down; if (down && q.colIn) { cols.push(q.col); q.colIn = false; } else if (!down && !q.colIn) { q.open = false; q.hold = q.t = 0; q.pivot.rotation.y = 0; q.colIn = true; } }
-      if (down) { take(cols, b.platforms || [], lot !== E.rec.lot); C.losRemoveMany(b.losMeshes || []); C.losWallsDrop(b.group); } else { for (const m of b.losMeshes || []) C.losAdd(m); C.losWalls(b.group, b.colliders); }
+    const cols = new Set(E.K.cols), plats = new Set(E.K.plats), los = new Set(E.group._losWalls), up = !down; E.down = down;
+    const show = (g) => { const f = down ? C.batchHideGroup : C.batchShowGroup; if (f) f(g); g.visible = up; };
+    show(E.group);
+    for (const [lot, b] of E.lots || []) {
+      const wing = lot !== E.rec.lot;
+      for (const q of b.doors || []) { for (const m of [q.leaf, q.leaf2]) if (m) los.add(m); q.demolished = down; if (down ? q.colIn : !q.colIn) { cols.add(q.col); q.colIn = up; if (up) { q.open = false; q.hold = q.t = q.pivot.rotation.y = 0; if (q.pivot2) q.pivot2.rotation.y = 0; } } }
+      for (const d of (b._house && b._house.doors) || []) if (d.col) { cols.add(d.col); d.col._out = down; d.open = d.pendingShut = false; if (C.doorLeaf) C.doorLeaf.set(d, null, false); }
+      if (!wing && !raw) continue;
+      show(b.group); (down ? C.hideBuildingWorldPools : C.showBuildingWorldPools)(b); if (C.stairs) C.stairs.setOwnerActive(b, up); if (wing) (down ? C.markBuildingDown : C.clearBuildingDown)(lot, b);
+      for (const p of b.windows || []) { if (!!p.shattered === down) continue; p.shattered = down; p.cracked = false; if (p.mesh) p.mesh.visible = up; else if (C._paneShow) C._paneShow(p, up); if (p.col) cols.add(p.col); }
+      for (const c of b.colliders) cols.add(c); for (const p of b.platforms || []) plats.add(p); for (const m of (b.losMeshes || []).concat(b.group._losWalls || [])) los.add(m);
     }
-    if (down) return;
-    // (a door demolition has already hung again is not hung twice)
-    const have = new Set(C.colliders); C.colliderAddMany(G.cols.filter((c) => !have.has(c))); C.platformAddMany(G.plats); C.losWalls(E.group, E.K.cols); E.gone = null;
+    if (down) {
+      const held = (list, S) => list.filter((q) => S.has(q)); E.gone = { cols: held(C.colliders, cols), plats: held(C.platforms, plats), los: held(C.losBlockers, los) };
+      C.colliderRemoveMany(cols); C.platformRemoveMany(plats); C.losRemoveMany(los); return;
+    }
+    const back = (list, was) => { const S = new Set(list); return was.filter((q) => !S.has(q)); }, G = E.gone; E.gone = null; if (!G) return;
+    C.colliderAddMany(back(C.colliders, G.cols)); C.platformAddMany(back(C.platforms, G.plats)); for (const m of back(C.losBlockers, G.los)) C.losAdd(m);
   };
   // one of them by itself, for looking at (tools/lab): near, or its far form
   M.show = function (D, far) {

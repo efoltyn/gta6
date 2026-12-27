@@ -11,11 +11,14 @@
      floor area are what is built; no roof runs on into a taller block, no two
      crowns grow together, nothing stands before a door or round a column.
 
-   Then it loads each game's scripts (lib/city-node.mjs, ~5 s for both) and
-   asks whose ground each one stands on: lib/taken-land.mjs.
+   Then it loads each game's scripts (lib/city-node.mjs) and asks whose ground
+   each one stands on (lib/taken-land.mjs), and raises every one near and
+   furnished, with the older estates of Frontier that wear the same rooms, and
+   walks a body through it: lib/house-walk.mjs. Some twenty-five seconds.
 
      node tools/test-mansions.mjs [id]
-     node tools/test-mansions.mjs --land city|frontier                       */
+     node tools/test-mansions.mjs --land city|frontier
+     node tools/test-mansions.mjs --walk city|frontier [id|renner|vane|seats] */
 import fs from "node:fs";
 import path from "node:path";
 import vm from "node:vm";
@@ -30,22 +33,27 @@ if (process.argv[2] === "--land") {
 if (process.argv[2] === "--walk") {
   const { loadGame } = await import("./lib/city-node.mjs"), { nans, walkHouse } = await import("./lib/house-walk.mjs"), front = process.argv[3] === "frontier", one = process.argv[4];
   const G = loadGame({ device: "desktop", frontier: front, search: "" }), C = G.CBZ, M = C.mansions, T = G.THREE, world = () => { const root = new T.Group(); root.userData = {}; return { root, lots: [], homeLots: [], roads: [] }; }; C.game.mode = "city"; C.sliceAt = null; let bad = 0, n = 0, ways = 0;
-  const report = (id, root, B, from, o) => {
-    const N = nans(root), V = walkHouse(C, B, { from, o }), L = N.map((q) => "no position: " + q).concat(V.bad); n++; ways += V.doors; if (L.length) bad++;
+  const report = (id, root, B, from, o, more = []) => {
+    const N = nans(root), V = walkHouse(C, B, { from, o }), L = N.map((q) => "no position: " + q).concat(V.bad, more); n++; ways += V.doors; if (L.length) bad++;
     G.print((L.length ? "  FAIL " : "  ") + id.padEnd(16) + V.rooms + " rooms, " + V.doors + " doorways, " + N.length + " NaN, " + V.bad.length + " unreachable"); for (const q of L) G.print("       " + q);
   };
   const fit = (b, name) => { for (let k = 0; k < b._house.floors.length; k++) C.fitoutBuildNow(b, k); return { name, b, plan: b._house }; };
   for (const [i, D] of M[front ? "frontier" : "city"].entries()) {
     if (one && one !== D.id) continue; const x = i * 400, A = world(), rec = { id: D.id, name: D.name, x, z: 0, q: 0, D, A, lot: { cx: x, cz: 0, w: 100, d: 100, i: 600 + i, j: 100, wealth: 1, outskirtsId: "mansion_" + D.id } }, E = new M.Estate(rec, false), B = [];
     M.drain(D.build(E)); M.drain(M.finish(E)); for (const id in E.blocks) { const q = E.blocks[id]; if (!q.b) continue; if (q.o.main) C.cityHouse.furnish(q.b, rec.lot); B.push(fit(q.b, id)); }
-    const f = E.blocks.main, d = f.o.door || "F"; report(D.id, A.root, B, E.w(f.x + (d === "L" ? -f.w / 2 - 1.6 : d === "R" ? f.w / 2 + 1.6 : 0), f.z + (d === "F" ? -f.d / 2 - 1.6 : d === "B" ? f.d / 2 + 1.6 : 0)), [x, 0]);
+    const more = []; for (const [name, q] of Object.entries(M.posts(D, E))) {
+      for (const c of C.colliders) if (c.minX < q.x + 0.55 && c.maxX > q.x - 0.55 && c.minZ < q.z + 0.55 && c.maxZ > q.z - 0.55 && !(c.y0 > 2.2)) more.push(name + " stands in a solid " + [c.minX - x, c.maxX - x, c.minZ, c.maxZ].map((v) => v.toFixed(2)).join(" "));
+      for (const t of E.trees) { const p = E.w(t[1], t[2]); if (Math.hypot(p[0] - q.x, p[1] - q.z) < 1.3) more.push(name + " stands in a tree at " + t[1] + ", " + t[2]); }
+    }
+    const f = E.blocks.main, d = f.o.door || "F"; report(D.id, A.root, B, E.w(f.x + (d === "L" ? -f.w / 2 - 1.6 : d === "R" ? f.w / 2 + 1.6 : 0), f.z + (d === "F" ? -f.d / 2 - 1.6 : d === "B" ? f.d / 2 + 1.6 : 0)), [x, 0], more);
   }
   // the houses that stood here before them and are furnished with the same rooms (src/frontier/estate_rooms.js)
   const F = C.frontier, old = (id, A, lot) => { const b = lot.building, d = b.door; report(id, A.root, [fit(b, "main")], [d.x + (d.nx ? 3.2 * Math.sign(d.x - b.ox) : 0), d.z + (d.nz ? 3.2 * Math.sign(d.z - b.oz) : 0)], [b.ox, b.oz]); };
   if (front) {
     if (!one || one === "renner") { const A = world(); F.southEstate(A); for (const k in F.renner.built.shells) if (F.renner.built.shells[k].building._house) old("renner " + k, A, F.renner.built.shells[k]); }
     if (!one || one === "vane") { const A = world(); F.westEstate(A); old("vane house", A, F.vane.built.shells.house); }
-    if (!one || one === "seats") for (const k of [1, 2, 3]) { const A = world(); C.colliders.length = C.platforms.length = 0; F.realm.size = () => k; F.seatsStand(A); for (const s of F.seats) if (s && (k === 3 || s.i === k)) old("seat " + s.i + " size " + k, A, s.lot); }
+    // (at its full size one of each way of building: src/frontier/seats.js TOWN)
+    if (!one || one === "seats") for (const k of [1, 2, 3]) { const A = world(); C.colliders.length = C.platforms.length = 0; F.realm.size = () => k; F.seatsStand(A); for (const s of F.seats) if (s && (k === 3 ? [1, 2, 3, 4, 5, 10, 16].includes(s.i) : s.i === k)) old("seat " + s.i + " size " + k, A, s.lot); }
   }
   G.print("  " + (n - bad) + " of " + n + " houses in " + (front ? "Frontier" : "Gang City") + " are walked through whole (" + ways + " doorways)"); process.exit(bad ? 1 : 0);
 }
@@ -131,5 +139,6 @@ for (const [mode, file] of [["city", "src/city/mansion_designs.js"], ["frontier"
     console.log("  " + D.id.padEnd(14) + B.length + " blocks, " + node.size + " rooms, " + beds + " beds, " + baths + " baths, " + Math.round(ft) + " sq ft, " + E.doors.length + " garage doors, far form " + E.g.tris + " tris, " + E.trees.length + " trees");
   }
 }
-if (!only) for (const code of await Promise.all(["city", "frontier"].map((w) => new Promise((ok) => spawn(process.execPath, [fileURLToPath(import.meta.url), "--land", w], { stdio: "inherit" }).on("close", ok))))) if (code) bad++;
+const kids = ["city", "frontier"].flatMap((w) => (only ? [] : [["--land", w]]).concat([["--walk", w].concat(only || [])]));
+for (const code of await Promise.all(kids.map((a) => new Promise((ok) => { const c = spawn(process.execPath, [fileURLToPath(import.meta.url), ...a]); let t = ""; c.stdout.on("data", (d) => { t += d; }); c.stderr.on("data", (d) => { t += d; }); c.on("close", (q) => { console.log(t.trimEnd()); ok(q); }); })))) if (code) bad++;
 console.log(bad ? bad + " failures in " + n + " mansions" : "PASS " + n + " mansions"); process.exit(bad ? 1 : 0);
