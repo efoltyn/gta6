@@ -577,7 +577,7 @@
   function spendPct(c) { return ADMIN + BUDGET.reduce(function (a, b) { return a + c.budget[b.id]; }, 0); }
   function official(c) { let t = 0; for (const l of c.loans) t += l.amt; return t; }
   // government-to-government loans are cheaper, so the market weighs them less
-  function debtRatio(c) { return (c.debt + official(c) * 0.5) / Math.max(1, c.gdp); }
+  function debtRatio(c) { return (c.debt + official(c) * 0.5) / Math.max(0.02, c.gdp); }
 
   function yieldTarget(S, c) {
     // a reserve currency or a nation of savers carries debt the market shrugs at
@@ -585,7 +585,7 @@
     let y = Math.max(0.25, c.rate) + 1.1;
     if (dr > 0.6) y += 2.4 * (dr - 0.6);
     if (dr > 1.2) y += 5 * (dr - 1.2) * (dr - 1.2) + 2 * (dr - 1.2);
-    const def = -c.deficit / Math.max(1, c.gdp) * 100;            // deficit as % GDP (positive = deficit)
+    const def = -c.deficit / Math.max(0.02, c.gdp) * 100;            // deficit as % GDP (positive = deficit)
     if (c.deficit < 0 && def > 3) y += 0.35 * (def - 3);
     // inflation the policy rate does not already pay for
     y += 0.4 * Math.max(0, c.infl - Math.max(2, c.rate - 1));
@@ -917,7 +917,7 @@
     // stress is what the market charges OVER the money's own price (the
     // policy rate, or inflation): 18% in Brazil is a normal Tuesday
     const stress = c.yld - Math.max(c.rate, c.infl, 0);
-    if (!c.crisis && c.defaulted <= 0 && (stress > 9 || (stress > 6 && debtRatio(c) * (1 - (c.haven || 0)) > 1.1) || (stress > 5 && -c.deficit / Math.max(1, c.gdp) > 0.1))) { c.crisis = 1; logEv(S, c.id, "crisis", { y: +c.yld.toFixed(1) }); }
+    if (!c.crisis && c.defaulted <= 0 && (stress > 9 || (stress > 6 && debtRatio(c) * (1 - (c.haven || 0)) > 1.1) || (stress > 5 && -c.deficit / Math.max(0.02, c.gdp) > 0.1))) { c.crisis = 1; logEv(S, c.id, "crisis", { y: +c.yld.toFixed(1) }); }
     if (c.crisis && stress < 4) { c.crisis = 0; logEv(S, c.id, "crisisOver", {}); }
     const crisisCut = c.crisis ? Math.min(0.25, c.crisis / 240) : 0;       // the spending nobody would lend for
     c.debt = Math.max(0, c.debt - c.deficit / 365 - (crisisCut * spend / 365));
@@ -941,10 +941,11 @@
     c.rating = c.defaulted > 0.5 ? "D" : spr < 1.4 ? "AAA" : spr < 2 ? "AA" : spr < 2.8 ? "A" : spr < 3.8 ? "BBB" : spr < 5 ? "BB" : spr < 7 ? "B" : "CCC";
     if (c.defaulted > 0) c.defaulted = Math.max(0, c.defaulted - 1 / (5 * 365));
     // ---- output: potential grows, the gap breathes
-    const def = -c.deficit / Math.max(1, c.gdp) * 100;
+    const def = -c.deficit / Math.max(0.02, c.gdp) * 100;
     const occ = occupiedShare(S, c);
     // money is tight by the REAL rate: 15% in Brazil is not 15% in Germany
-    let target = 0.004 * (def - 2) - 0.004 * (c.rate - Math.max(0, c.infl) - 1)
+    const real = clamp(c.rate - Math.max(0, c.infl) - 1, -9, 16);      // (past a point nobody borrows in that money at all: a runaway price is not a boom)
+    let target = 0.004 * (def - 2) - 0.004 * real - Math.min(0.05, Math.max(0, c.infl - 25) * 0.0006)
       - 0.22 * (1 - fillE) - 0.18 * (1 - fillF) - 0.06 * (1 - fillC)
       - (c.sanctionHit || 0) - (c.war.length ? 0.01 + occ * 0.3 : 0)
       - c.unrest / 900 - crisisCut * 0.3 - (c.defaulted > 0 ? 0.05 * c.defaulted : 0)
@@ -960,8 +961,8 @@
     for (const k of idx(S).own[c.id]) { const p = S.p[k]; totPop += p.pop; lostPop += p.pop * Math.max(p.dmg.city * 0.5, p.dmg.nuke); }
     const cityF = totPop > 0 ? 1 - lostPop / totPop : 1;
     const svc = c.svc0 * c.prod * (1 + c.gap) * cityF;
-    const gdpNew = Math.max(1, svc + goodsVA(S, c));
-    c.growth = (gdpNew / Math.max(1, c.gdp) - 1) * 365;
+    const gdpNew = Math.max(c.gdp0 * 0.05, svc + goodsVA(S, c));   // (the Vatican's economy is not a billion dollars)
+    c.growth = (gdpNew / Math.max(0.02, c.gdp) - 1) * 365;
     c.gdp = gdpNew;
     // factories capacity grows with industry spend
     // investment follows prices: a high price builds plants and sinks wells,
@@ -984,7 +985,7 @@
     const def3 = Math.max(0, def - 3);
     // inflation a country walked in with (Argentina, Turkey, Iran) fades over years, not days
     c.inflBias = (c.inflBias || 0) * 0.9985;
-    c.core *= 1 + (0.02 + (c.inflBias || 0) + 0.45 * c.gap + 0.004 * def3 - 0.0035 * (c.rate - Math.max(0, c.infl) - 1) +(c.defaulted > 0 ? 0.08 * c.defaulted : 0)
+    c.core *= 1 + (0.02 + (c.inflBias || 0) + 0.45 * c.gap + 0.004 * def3 - 0.0035 * real + (c.defaulted > 0 ? 0.08 * c.defaulted : 0)
       + c.print * 0.009 + (1 - c.cbIndep) * 0.012 + Math.max(0, 1 - c.fx) * 0.04) / 365;
     c.cpi = c.core * (0.62 + 0.38 * goodsIndex(c) / c.gi0);
     if (S.day % 30 === 0) { c.cpiHist.push(+c.cpi.toFixed(3)); if (c.cpiHist.length > 13) c.cpiHist.shift(); }
@@ -1005,7 +1006,7 @@
     else c.rate += (want - c.rate) * 0.01 * c.cab.bank.comp * (0.3 + c.cbIndep);
     c.cbIndep = clamp(c.cbIndep + 0.00008, 0, 1);
     // ---- the currency: real rates, the press, the trade balance, the panic
-    const tb = (c.tradeOut - c.tradeIn) / Math.max(1, c.gdp);
+    const tb = (c.tradeOut - c.tradeIn) / Math.max(0.02, c.gdp);
     const dfx = 0.00012 * clamp((c.rate - c.infl) - 1, -10, 10) - 0.00012 * c.print + 0.004 * tb / 30
       - (c.crisis ? 0.0015 : 0) - c.defaulted * 0.001 - (1 - c.cbIndep) * 0.0002 + (1 - c.fx) * 0.0004;
     c.fx = clamp(c.fx * Math.exp(clamp(dfx, -0.02, 0.02)), 0.02, 5);
@@ -2011,7 +2012,7 @@
   function view(S, cid) {
     const c = S.c[cid];
     return {
-      c: c, debtGdp: debtRatio(c) * 100, deficitGdp: c.deficit / Math.max(1, c.gdp) * 100, spendPct: spendPct(c), admin: ADMIN,
+      c: c, debtGdp: debtRatio(c) * 100, deficitGdp: c.deficit / Math.max(0.02, c.gdp) * 100, spendPct: spendPct(c), admin: ADMIN,
       vote: API.voteShare ? API.voteShare(S, c) : c.approval, strength: strength(c), occupied: occupiedShare(S, c),
     };
   }

@@ -186,7 +186,7 @@
         const th = threat(S, me), s = clamp(PW.warStrength(o) / Math.max(0.3, PW.warStrength(me)), 0, 2);
         let drag = 0; for (const e of o.war) if (!has(me.war, e)) drag += 4 + clamp(PW.warStrength(S.c[e]) / Math.max(0.3, PW.warStrength(me)), 0, 2) * 4;
         const common = o.war.some(function (e) { return has(me.war, e); }) || (th.t >= 0 && S.rel[o.id][th.t] < -30);
-        return th.v * 7 * (common ? 1.3 : 0.8) + s * 3 - drag - Math.max(0, 40 - r) * 0.28 - 2.5;
+        return Math.min(2, th.v) * 6 * (common ? 1.3 : 0.6) + s * 2.5 - drag - Math.max(0, 45 - r) * 0.28 - 4.5 - Math.min(5, me.allies.length * 0.5);
       }
       case "nonagg": { const s = clamp(PW.warStrength(o) / Math.max(0.3, PW.warStrength(me)), 0, 2); return 1 + s * 3 - L.aggr * (s < 0.8 ? 7 : 2) - (claims(S, me.id, o.id) ? 2 : 0); }
       case "freeze": return give ? -(13 + L.mad * 8 + Math.min(8, threat(S, me).v * 5)) : 6 + cold * 0.09;
@@ -220,7 +220,7 @@
       if (m.k === "energy" || m.k === "bread") { add({ k: "supply", g: m.g }); if (m.g === "oil" || m.g === "fuel") { add({ k: "supply", g: "oil" }); add({ k: "pump" }); } }
       else if (m.k === "money") { if (a.yld < 9 && !a.crisis) add({ k: "loan", amt: round(Math.min(b.gdp * 0.1, a.gdp * 0.025)) }); }
       else if (m.k === "safety") {
-        if (m.t !== a.id) { add({ k: "pact" }); add({ k: "arms", amt: round(Math.min(X.milBn(b) * 0.3 + 0.2, a.gdp * 0.0015)) }); if (has(a.allies, m.t)) add({ k: "quit", u: m.t }); }
+        if (m.t !== a.id) { if (S.rel[a.id][b.id] > 35) add({ k: "pact" }); add({ k: "arms", amt: round(Math.min(X.milBn(b) * 0.3 + 0.2, a.gdp * 0.0015)) }); if (has(a.allies, m.t)) add({ k: "quit", u: m.t }); }
       } else if (m.k === "land") { const p = lostTo(S, b.id, a.id); if (p) add({ k: "cede", p: p.id }); }
       else if (m.k === "people") add({ k: "gate" });
       else if (m.k === "bomb") add({ k: "freeze" });
@@ -228,7 +228,7 @@
     add({ k: "lift" }); add({ k: "tariff0" }); add({ k: "deal" }); add({ k: "border" });
     if (S.rel[a.id][b.id] < 0) add({ k: "nonagg" });
     for (const e of b.war) if (S.rel[a.id][e] > 30) { add({ k: "stopArms", u: e }); break; }
-    if (S.rel[a.id][b.id] > -10) add({ k: "base" });
+    if (S.rel[a.id][b.id] > 20 && b.gdp > a.gdp * 3 && X.milBn(b) > 25) add({ k: "base" });
     if (a.yld < 9) add({ k: "cash", amt: round(Math.min(b.gdp * 0.008, a.gdp * 0.004)) });
     return out;
   }
@@ -391,6 +391,9 @@
   }
   function mobilize(S, c, T) {
     if (c.mob || has(c.war, T.id) || !c.alive || !T.alive) return false;
+    // an army that has just been out to the border and back is not sent again next month, least of all to the same one
+    if (!human(c) && ((c.memo.mobbed != null && S.day - c.memo.mobbed < 240) || (c.memo["mb" + T.id] != null && S.day - c.memo["mb" + T.id] < 900))) return false;
+    c.memo.mobbed = S.day; c.memo["mb" + T.id] = S.day;
     const quick = PW.scen(S).tension ? 0.6 : 1, L = c.leader;
     // most of them mean it; a man in trouble at home, or one with less to gain than he says, may not
     const real = human(c) ? -1 : rnd(S) < clamp(0.3 + L.aggr * 0.5 + (together(S, c, T) > 2 ? 0.2 : 0), 0, 0.92) ? 1 : 0;
@@ -410,7 +413,7 @@
       M.asked = 1; M.dem = demandOf(S, c, T);
       if (human(T)) { ask(S, T, "ultimatum", "leader:" + c.id, { t: c.id, terms: M.dem, days: M.until - S.day }, [{ label: "Give it to him", act: { type: "sign", t: c.id, terms: M.dem, dem: 1 } }, { label: "Hang up", act: { type: "defyHim", t: c.id } }], Math.max(4, M.until - S.day), { critical: true, lapse: 1 }); return; }
       // he counts divisions, his and his friends', and how often this man has gone home before
-      const v = M.dem.reduce(function (a, t) { return a + worth(S, T, c, t); }, 0) + clamp(together(S, c, T), 0, 3) * 6 * clamp(1 - (c.memo.bluff || 0) * 0.2, 0.3, 1) - T.leader.aggr * 5;
+      const v = M.dem.reduce(function (a, t) { return a + worth(S, T, c, t); }, 0) + clamp(together(S, c, T), 0, 2.6) * 3.4 * clamp(1 - (c.memo.bluff || 0) * 0.2, 0.3, 1) - T.leader.aggr * 5 - 3 + rnd(S) * 6;
       if (v > 0 && sign(S, T, c, M.dem)) { feel(S, T, { flag: -9 }); trustAdd(S, T.id, c.id, -20); home(S, c, true); }
       return;
     }
@@ -521,6 +524,23 @@
     Object.keys(B).forEach(function (name, bi) { B[name].forEach(function (id) { k[id] = bi; }); });
     return (BLOCOF[S.scen] = S.c.map(function (c) { return k[c.key] != null ? k[c.key] : -1; }));
   }
+  /* ONE MONEY. The euro countries have one currency and one bank between them
+     (and cannot sink or print their own way out of trouble, which is why
+     trouble there looks different); the two francs of west and central
+     Africa; the ones that use the dollar or tie themselves to it. */
+  const MONEY = [["deu", "fra", "ita", "esp", "nld", "bel", "aut", "irl", "fin", "prt", "grc", "svk", "svn", "hrv", "ltu", "lva", "est", "lux", "cyp", "mlt", "mne", "and", "mco", "smr", "vat", "xkx"],
+    ["civ", "sen", "mli", "bfa", "ben", "ner", "tgo", "gnb"], ["cmr", "gab", "cog", "gnq", "tcd", "caf"], ["usa", "pan", "ecu", "slv", "sau", "are", "qat", "bhr", "omn", "jor", "mhl", "fsm", "plw", "tls", "bhs", "brb", "blz"]];
+  const MIX = {};
+  function moneyDay(S) {
+    if (!MIX[S.scen]) MIX[S.scen] = MONEY.map(function (m) { return m.map(function (k) { return S.c.findIndex(function (c) { return c.key === k; }); }).filter(function (i) { return i >= 0; }); });
+    MIX[S.scen].forEach(function (m, gi) {
+      let w = 0, f = 0, r = 0;
+      for (const i of m) { const c = S.c[i]; if (!c.alive || c.out === "annexed") continue; w += c.gdp; f += Math.log(c.fx) * c.gdp; r += c.rate * c.gdp; }
+      if (w <= 0) return;
+      f = Math.exp(f / w); r = r / w;
+      for (const i of m) { const c = S.c[i]; if (!c.alive) continue; c.fx += (f - c.fx) * (gi < 3 ? 1 : 0.2); c.rate += (r - c.rate) * (gi < 3 ? 0.25 : 0.03); if (gi < 3) c.cbIndep = Math.max(c.cbIndep, 0.8); }
+    });
+  }
   function diplomacyDay(S) {
     const C = S.c, n = C.length, states = PW.scen(S).kind === "states";
     if (S.day % 5 === 0) {
@@ -569,8 +589,10 @@
       const p = (near ? 0.0035 : r < -20 ? 0.0012 : 0.00006) * (r < 0 ? 1.8 : 1);
       if (rnd(S) >= p || has(C[a].war, b) || (has(C[a].allies, b) && rnd(S) < 0.7)) continue;
       rel(S, a, b, -(8 + rnd(S) * 18));
-      logEv(S, a, "incident", { t: b, near: near ? 1 : 0, kind: Math.floor(rnd(S) * 4) });
+      const kind = Math.floor(rnd(S) * 4);
+      if (C[a].gdp + C[b].gdp > 700 || human(C[a]) || human(C[b])) logEv(S, a, "incident", { t: b, near: near ? 1 : 0, kind: kind });
     }
+    if (!states) moneyDay(S);
     // a currency is worth what it is against the others
     let lw = 0, ww = 0;
     for (const c of C) if (c.alive) { lw += Math.log(c.fx) * c.gdp; ww += c.gdp; }
@@ -633,6 +655,9 @@
     create: function (S) {
       S.trust = {}; S.pacts = [];
       S.summit = PW.scen(S).kind === "states" ? null : { next: 70 + Math.floor(rnd(S) * 90), on: null };
+      // the free trade the world opened with: neighbours and camps that already trade as one
+      const BL = blocOf(S);
+      for (const a of S.c) for (const b of S.c) if (a.id < b.id && a.war.indexOf(b.id) < 0 && !a.tariffs[b.id] && !b.tariffs[a.id] && S.rel[a.id][b.id] > (BL[a.id] >= 0 && BL[a.id] === BL[b.id] ? 38 : PW.neighbours(S, a.id, b.id) ? 25 : 58)) { a.deals.push(b.id); b.deals.push(a.id); }
       // the sanctions the world opened with have been leaking for a while
       for (const c of S.c) { let n = 0; for (const o of S.c) if (has(o.sanctions, c.id)) n++; if (n) c.leak = 0.3; }
     },
