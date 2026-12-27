@@ -134,6 +134,7 @@
   }
 
   function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  function footY(a, x, z) { const y = groundY(x, z); return a && CBZ.wade ? CBZ.wade(a, x, z, y) : y; }
   function animals() { return CBZ.cityWildlife || []; }
   function note(msg, sec, o) { if (CBZ.city && CBZ.city.note) CBZ.city.note(msg, sec, o); }
   function faceAnimal(a, heading) {
@@ -439,7 +440,7 @@
       grp.position.x += Math.cos(a.faceH) * spd * dt;
       grp.position.z += Math.sin(a.faceH) * spd * dt;
     }
-    grp.position.y = groundY(grp.position.x, grp.position.z);
+    grp.position.y = footY(a, grp.position.x, grp.position.z);
     if (CBZ.faceAnimalHeading) CBZ.faceAnimalHeading(a, a.faceH);
     else grp.rotation.y = -a.faceH;
   }
@@ -1177,7 +1178,7 @@
     // legacy beeline (flag off): the exact old follow
     grp.position.x += (dx / d) * spd * dt;
     grp.position.z += (dz / d) * spd * dt;
-    grp.position.y = groundY(grp.position.x, grp.position.z);
+    grp.position.y = footY(a, grp.position.x, grp.position.z);
     faceAnimal(a, Math.atan2(dz, dx));
   };
 
@@ -4738,7 +4739,7 @@
     } else ride.hurtAmp = 0;
     ride.phase += dt * (moving ? 9 : 0.6);
     const bob = !W && !ride.seat && moving && !airborne ? Math.abs(Math.sin(ride.phase)) * 0.09 * liveScale(a) : 0;
-    const rootY = W ? W.y : P.pos.y;
+    const rootY = W ? W.y : CBZ.wade ? CBZ.wade(a, gx, gz, P.pos.y) : P.pos.y;
     a.group.position.set(gx, rootY + bob, gz);
     faceAnimal(a, ride.head);
     if (W) {

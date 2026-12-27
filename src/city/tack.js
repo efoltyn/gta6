@@ -231,12 +231,12 @@
   // ================================================================ HE WHO SITS ON IT
   /* hip: over the seat, m; pitch: his back off upright; heel: how far the leg may straighten */
   const STYLES = {
-    western: { seat: "w", lift: .10, back: -.015, pitch: [.03, .05, .10, .42], rise: [0, 0, 0, .07], fwd: [0, 0, 0, .05], hands: 1, slack: [.30, .28, .22, .10], reach: .93, toe: .30, heel: .12, knee: .12 },
-    bare: { seat: "b", lift: .10, back: 0, pitch: [.03, .06, .14, .34], rise: [0, 0, 0, 0], fwd: [0, 0, 0, 0], hands: 2, slack: [.2, .2, .15, .06], reach: .93, toe: .22, heel: -.35, knee: .16 },
+    western: { seat: "w", lift: .09, back: -.015, pitch: [.03, .05, .10, .40], rise: [0, 0, 0, .035], fwd: [0, 0, 0, .03], hands: 1, slack: [.30, .28, .22, .10], reach: .87, toe: .30, heel: .14, knee: .12 },
+    bare: { seat: "b", lift: .10, back: 0, pitch: [.03, .06, .14, .34], rise: [0, 0, 0, 0], fwd: [0, 0, 0, 0], hands: 2, slack: [.2, .2, .15, .06], reach: .83, toe: .22, heel: -.35, knee: .16 },
     english: { seat: "e", lift: .10, back: 0, pitch: [.05, .16, .16, .55], rise: [0, .05, .0, .10], fwd: [0, .02, .0, .05], hands: 2, slack: [.12, .08, .06, .03], reach: .86, toe: .22, heel: .2, knee: .2 },
     jockey: { seat: "r", lift: .10, back: 0, pitch: [.42, .55, 1.05, 1.42], rise: [.0, .05, .13, .150], fwd: [-.03, -.02, -.03, -.05], hands: 2, slack: [.12, .08, .03, .0], reach: .86, toe: .12, heel: .22, knee: .1 },
   };
-  const T1 = new V3(), T2 = new V3(), T3 = new V3(), T4 = new V3(), T5 = new V3(), T6 = new V3(), HIP = new V3(), FX = new V3(), RX = new V3(), UP = new V3(0, 1, 0), MX = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), QY = new THREE.Quaternion(), E1 = new THREE.Euler();
+  const T1 = new V3(), T2 = new V3(), T3 = new V3(), T4 = new V3(), T5 = new V3(), T6 = new V3(), FLAT = new V3(), ACROSS = new V3(), HIP = new V3(), FX = new V3(), RX = new V3(), UP = new V3(0, 1, 0), MX = new THREE.Matrix4(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), Q3 = new THREE.Quaternion(), QY = new THREE.Quaternion(), E1 = new THREE.Euler();
   const kf = function (K, t) { if (t <= K[0][0]) return K[0][1]; for (let i = 0; i < K.length - 1; i++) if (t < K[i + 1][0]) { const k = ss(0, 1, (t - K[i][0]) / (K[i + 1][0] - K[i][0])), a = K[i][1], b = K[i + 1][1]; return a.length ? a.map(function (v, j) { return lerp(v, b[j], k); }) : lerp(a, b, k); } return K[K.length - 1][1]; };
   /* thigh a and shin b from the hip to where the ankle must be (all in the model), knee to the pole side */
   function leg(part, ankle, pole, footQ, dt, kFoot) {
@@ -279,7 +279,7 @@
       if (jock && S.sp < 9) { const k = ss(9, 4.5, S.sp); S.calm = ease(S.calm || 0, k, 2, dt); } else S.calm = ease(S.calm || 0, 0, 2, dt); const calm = jock ? S.calm : 0;
       let pitch = mixw(ST.pitch), rise = mixw(ST.rise), fw = mixw(ST.fwd); if (calm) { pitch = lerp(pitch, .40, calm); rise = lerp(rise, .015, calm); fw = lerp(fw, -.05, calm); }
       pitch += stroke * (jock ? beat * (.035 + .06 * urge) : -dp * .75 + beat * .03) + S.pL * .35; rise += (jock ? Math.max(0, dip) * .5 : Math.max(0, dip) * (.8 * trot + .35 * stroke + .3)) + (jock ? -beat * .012 * urge * stroke : 0);
-      const flat = T2.set(FX.x, 0, FX.z).normalize(), across = T3.set(RX.x, 0, RX.z).normalize();
+      const flat = FLAT.set(FX.x, 0, FX.z).normalize(), across = ACROSS.set(RX.x, 0, RX.z).normalize();
       const seatY = HIP.y; HIP.addScaledVector(flat, ST.back + fw - (jock ? 0 : dp * .10)); HIP.y = seatY + ST.lift + rise; if (rise < .03) HIP.addScaledVector(across, -rol * .02);
       const lean = clamp(rol * .45 + (st.bank || 0) * 0, -.3, .3);
       // ---- getting up there: left foot in the stirrup, up along his side, the right leg over the croup
@@ -298,7 +298,7 @@
         const part = i ? ch.parts.rl : ch.parts.ll, sd = i ? -1 : 1, j = i ? 0 : 1;           // ll hangs on his right
         const hp = T4.copy(HIP).addScaledVector(across, sd * hipX), out = rig.D.half * gs, A0 = AN;
         if (treadP) {                                               // his length of stirrup: taken up or let down to his leg
-          at(rig, treadP, sd, A0); const drop = S.drop == null || !S.len || S.len !== ST.reach ? (function () { const dx = Math.hypot(A0.x - hp.x, A0.z - hp.z), want = (a + bb) * (jock ? .66 : ST.reach), vy = Math.sqrt(Math.max(.02, want * want - dx * dx * .8)), restHip = at(rig, seat, 1, T5).y + ST.lift + (jock ? .16 : 0); S.len = ST.reach; return clamp(restHip - vy - sole - A0.y, -.34, .34); })() : S.drop; S.drop = drop;
+          at(rig, treadP, sd, A0); const drop = S.drop == null || !S.len || S.len !== ST.reach ? (function () { at(rig, seat, 1, T5).addScaledVector(across, sd * hipX); const dx = Math.hypot(A0.x - T5.x, A0.z - T5.z), want = (a + bb) * (jock ? .66 : ST.reach), vy = Math.sqrt(Math.max(.02, want * want - dx * dx * .8)), restHip = T5.y + ST.lift + (jock ? .16 : 0); S.len = ST.reach; return clamp(restHip - vy - sole - A0.y, -.34, .34); })() : S.drop; S.drop = drop;
           A0.y += drop; A0.addScaledVector(across, sd * (jock ? -.012 : -.015)); const sway = jock ? 0 : (w[1] * .012 + (w[2] + w[3]) * .03) * mv * beat; A0.addScaledVector(flat, sway + (jock ? -.03 : 0));
           if (gu) { T5.copy(A0); at(rig, treadP, sd, T6); T5.sub(T6); const s1 = 1 / (rig.mesh.scale.x * gs); gu[j].set(T5.dot(flat) * s1, T5.y * s1, T5.dot(across) * s1); }
         } else { A0.copy(hp).addScaledVector(flat, .06 + .02 * beat * mv).addScaledVector(across, sd * (out * .82 - hipX + .09)); A0.y = hp.y - Math.sqrt(Math.max(.02, Math.pow((a + bb) * ST.reach, 2) - .05)) - sole; }
@@ -316,7 +316,7 @@
         POLE.normalize(); leg(part, an, POLE, QF, dt);
       }
       // ---- the hands
-      hands(S, dt, { flat: flat.clone(), across: across.clone(), t: t, urge: urge, beat: beat, stroke: stroke, calm: calm, mv: mv, gs: gs, jock: jock, slack: lerp(mixw(ST.slack), .10, calm) });
+      hands(S, dt, { flat: flat, across: across, t: t, urge: urge, beat: beat, stroke: stroke, calm: calm, mv: mv, gs: gs, jock: jock, slack: lerp(mixw(ST.slack), .10, calm) });
       if (S.pre) around(S, dt, c.floor != null ? c.floor : base.y, yaw);
       hold.moving = mv > .1; hold.speed = S.sp; hold.phase = ph * 6.2832; return S;
     };

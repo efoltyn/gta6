@@ -261,7 +261,7 @@
     if (a.ridden && CBZ.cityDismount) CBZ.cityDismount();
     a.tamed = false; if (CBZ.cityWildlifeFree) CBZ.cityWildlifeFree(a);
   }
-  function dressActor(h) { const a = actorOf(h.id); if (!a) return; if (a._horse) a._horse.tack = Object.assign({}, h.tack); if (CBZ.tack && CBZ.tack.horseOf(a.group)) CBZ.tack.put(a.group, { saddle: h.tack.saddle || null, pad: h.tack.pad || null, bridle: h.tack.bridle || null }); }
+  function dressActor(h) { const a = actorOf(h.id); if (!a) return; if (a._horse) a._horse.tack = Object.assign({}, h.tack); const rig = CBZ.tack && CBZ.tack.horseOf(a.group); a._tackRig = rig || null; if (rig) CBZ.tack.put(a.group, { saddle: h.tack.saddle || null, pad: h.tack.pad || null, bridle: h.tack.bridle || null }); }
   function syncActor(h) {
     const a = actorOf(h.id); if (!a) return;
     a.hunger = Math.min(.6, h.state.hunger); a._starving = 0; a.horse = real(h); a.wild = h.wild;
@@ -382,6 +382,7 @@
     for (const h of owned().slice()) {
       const a = LIVE.get(h.id);
       if (a && (a.dead || a.hp <= 0) && !a._despawned) { died(h); continue; }
+      if (a && CBZ.tack && (CBZ.tack.horseOf(a.group) || null) !== a._tackRig) dressActor(h);      // (an animal's body is made when you come near, and again each time: its saddle goes on then)
       if (a && !a._despawned) {
         const hp = cl(a.hp / Math.max(1, a.maxHp)); if (hp < h.state.hp - .02) { h.hurt = cl(Math.max(h.hurt || 0, (1 - hp) * .8)); h.state.hp = hp; } else a.hp = a.maxHp * Math.max(.05, h.state.hp);
         if (a._called) { a._called = Math.max(0, a._called - .5); if (Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 4.5) a._called = 0; if (!a._called) a.stay = true; }      // (he has come: he stands)

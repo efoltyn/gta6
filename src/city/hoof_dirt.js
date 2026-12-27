@@ -20,7 +20,7 @@
   //           how many   how big   colours                       dust
   const KIND = {
     track: { n: 12, s: .058, c: [0x4a3a2b, 0x5a4734, 0x3b2d21], dust: .5, dc: 0x8d7355 },
-    sand: { n: 8, s: .030, c: [0xa88a5e, 0xb99a6c, 0x917650], dust: 1, dc: 0xb9a27c },
+    sand: { n: 8, s: .030, c: [0xa88a5e, 0xb99a6c, 0x917650], dust: 1, dc: 0xe6d6b0 },
     dirt: { n: 6, s: .046, c: [0x4a3828, 0x5d4732, 0x3a2b1f], dust: .8, dc: 0x9a8264 },
     grass: { n: 5, s: .055, c: [0x3a2c1c, 0x46552a, 0x32411f], dust: 0 },
     snow: { n: 8, s: .055, c: [0xe9eef3, 0xdfe6ee, 0xf4f7fa], dust: .35, dc: 0xe6ecf2 }, packed: { n: 2, s: .03, c: [0xe2e8ee, 0xcfd6dd, 0x8f8678], dust: 0 },

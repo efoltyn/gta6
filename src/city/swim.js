@@ -1037,7 +1037,7 @@
     // The mounted creature owns the water-column root until dismount. Clearing
     // the swimmer's private state here prevents buoyancy from fighting it while
     // preserving the ordinary swim owner for the instant the rider lets go.
-    if (P._aquaticMount) { bail(P, dt); P._swim = false; return; }
+    if (P._aquaticMount || P._mountedAnimal) { bail(P, dt); P._swim = false; return; }      // (a horse carries you across: city/wade.js)
     if (P.dead || P.driving || P._aircraft) { bail(P, dt); return; }
     // HELD IN A SHARK'S JAWS. systems/predator.js places the body at the bite
     // and poses it; the water column follows it there, so the swim picks up

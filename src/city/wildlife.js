@@ -928,6 +928,7 @@
   }
 
   function groundY(x, z) { return (CBZ.floorAt ? CBZ.floorAt(x, z) : 0) || 0; }
+  function footY(a, x, z) { const y = groundY(x, z); return CBZ.wade ? CBZ.wade(a, x, z, y) : y; }      // (on the ground, on the bed, or afloat: city/wade.js)
 
   // BEHAVIOR CLASSES + classify() live in city/wildlife_rig.js (shared with
   // the battle page and the beast pit). Same table, same objects — cls
@@ -2239,7 +2240,7 @@
         grp.position.x = nx; grp.position.z = nz; moved = true;
       }
     }
-    grp.position.y = groundY(grp.position.x, grp.position.z);
+    grp.position.y = footY(a, grp.position.x, grp.position.z);
     faceAnimalHeading(grp, a.faceH);
     return moved;
   }
@@ -3053,7 +3054,7 @@
       // gaitAnimate's own zero-movement case is exactly the idle pose we want
       // (it reads distance moved, so with none it eases the legs to rest).
       if (a.snake) { snakeAnimate(a, dt); return true; }
-      grp.position.y = groundY(grp.position.x, grp.position.z);
+      grp.position.y = footY(a, grp.position.x, grp.position.z);
       faceAnimalHeading(grp, a.faceH == null ? a.heading : a.faceH);
       gaitAnimate(a, dt);
       return true;
@@ -4830,7 +4831,7 @@
         a.heading = Math.atan2(a.home.z - grp.position.z, a.home.x - grp.position.x) + (Math.random() - 0.5) * 0.6;
       } else {
         grp.position.x = nx; grp.position.z = nz;
-        grp.position.y = groundY(nx, nz);
+        grp.position.y = footY(a, nx, nz);
       }
       faceAnimalHeading(grp, a.heading);
     }
