@@ -182,9 +182,9 @@
       const l = da - 1.86, m = da + 1.86; px((x0 + x1) / 2, v, 2.38, x1 - x0, H - 2.38, 0.03, 0x6d2f38);
       for (const q of e ? [[x0, ex - 0.95], [ex + 0.95, x1]] : [[x0, l], [m, x1]]) px((q[0] + q[1]) / 2, v, 0, q[1] - q[0], 2.38, 0.03, 0x5a2630);
       for (const q of e ? [[x0, ex - 1.0], [ex + 1.0, x1]] : [[x0, l], [m, x1]]) px((q[0] + q[1]) / 2, v + dv * 0.03, 2.34, q[1] - q[0], 0.09, 0.05, GOLD);
-      { const L = K.backed(P.at(e ? ex : da, v + dv * 0.015, 0, dv)), w = e ? 1.8 : 3.72, h = e ? 2.34 : 2.38;
-        for (const s of [-1, 1]) L.box(s * (w / 2 + 0.05), 0.04, 0, 0.12, h + 0.1, 0.1, FR); L.box(0, 0.04, h, w + 0.22, 0.12, 0.1, FR); if (!e) L.box(0, 0.03, 0, 0.18, h, 0.08, FR);
-        L.box(0, 0.08, h + 0.2, 0.68, 0.34, 0.12, 0x24282c); const q = L.a(0, 0.145), z = L.v(0, 0.145); board(P, B, F, SH, [772, 128, 120, 60], q, z, h + 0.37, 0.6, 0.28, 0, dv); }
+      { const L = K.backed(P.at(e ? ex : da, v + dv * 0.015, 0, dv)), w = e ? 1.68 : 3.72, h = e ? 2.15 : 2.38, hs = 2.38 + (e ? 0.12 : 0.2);
+        for (const s of [-1, 1]) L.box(s * (w / 2 + (e ? 0.09 : 0.05)), 0.04, 0, e ? 0.2 : 0.12, h + (e ? 0 : 0.1), 0.1, FR); L.box(0, 0.04, h, w + (e ? 0.38 : 0.22), e ? 0.31 : 0.12, 0.1, FR); if (!e) L.box(0, 0.03, 0, 0.18, h, 0.08, FR);
+        L.box(0, 0.08, hs, 0.68, 0.34, 0.12, 0x24282c); const q = L.a(0, 0.145), z = L.v(0, 0.145); board(P, B, F, SH, [772, 128, 120, 60], q, z, hs + 0.17, 0.6, 0.28, 0, dv); }
       for (let i = 0; i < 6; i++) {
         const a = x0 + 1.4 + i * (x1 - x0 - 2.0) / 5; if (Math.abs(a - (e ? ex : da)) < (e ? 1.35 : 2.3)) continue;
         const y = max(0, (a - Q.r0) / PITCH) * RISE;
