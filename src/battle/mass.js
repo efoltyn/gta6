@@ -429,8 +429,8 @@ MASS.hullWay = function (u) {
   if (u._wayT != null && simT < u._wayT && u._wayT - simT < 0.6) return u._way;
   u._wayT = simT + 0.5; u._way = null;
   const dx = u.target.x - u.pos.x, dz = u.target.z - u.pos.z, d = Math.min(60, Math.hypot(dx, dz)), l = Math.hypot(dx, dz) || 1;
-  let shut = false;
-  for (let k = u.vlen; k <= d && !shut; k += 1.4) { const i = Math.floor((u.pos.x + dx / l * k - F.x0) / C), j = Math.floor((u.pos.z + dz / l * k - F.z0) / C); if (i >= 0 && j >= 0 && i < w && j < w && F.block[j * w + i]) shut = true; }
+  let shut = false; const MW = CBZ.npcwar.machines;      // (a tank does not go round a jeep: wrecks.js)
+  for (let k = u.vlen; k <= d && !shut; k += 1.4) { const i = Math.floor((u.pos.x + dx / l * k - F.x0) / C), j = Math.floor((u.pos.z + dz / l * k - F.z0) / C); if (i >= 0 && j >= 0 && i < w && j < w && F.block[j * w + i] && !(MW && MW.mayShove && MW.mayShove(u, u.pos.x + dx / l * k, u.pos.z + dz / l * k))) shut = true; }
   if (!shut) return null;
   if (!F.dist[s] || simT - F.at[s] > 3) {
     F.at[s] = simT; if (!F.dist[s]) F.dist[s] = new Uint16Array(w * w);
@@ -481,7 +481,8 @@ function footBuild() {
     let wire = 0; if (K.walk) for (let a = 0; a < m; a++) for (let e = 0; e < m; e++) { const q = i0 + a, k = j0 + e; if (q >= 0 && k >= 0 && q < K.w && k < K.h && K.walk[k * K.w + q]) wire = 1; }
     if (top > 1.3 || wire || (top > 0.55 && wet && wet(FOOT.x0 + (i + 0.5) * C, FOOT.z0 + (j + 0.5) * C))) { b[j * w + i] = 1; shut++; }
   }
-  if (shut < 12) return;                                   // (nothing in the way: the straight line is the way)
+  const few = shut < 12, MC_ = CBZ.npcwar.machines;         // (nothing in the way: the straight line is the way)
+  if (few && !(MC_ && MC_.wrecks && MC_.wrecks.length)) return;
   // for a hull: what stands over a metre and a quarter is shut (lower, it goes over: vehicles.js vehBreak), and two metres on every side of it (its own half width)
   const hb = new Uint8Array(w * w);
   for (let j = 0; j < w; j++) for (let i = 0; i < w; i++) {
@@ -491,6 +492,7 @@ function footBuild() {
     if (top > 1.25) for (let z = -1; z <= 1; z++) for (let x = -1; x <= 1; x++) { const q = i + x, k = j + z; if (q >= 0 && k >= 0 && q < w && k < w) hb[k * w + q] = 1; }
   }
   HULLF.w = HULLF.h = w; HULLF.C = C; HULLF.x0 = FOOT.x0; HULLF.z0 = FOOT.z0; HULLF.block = hb; HULLF.dist = [null, null]; HULLF.at = [-9, -9];
+  if (few) return;                                         // (one wreck in the open is in a hull's way, not a man's)
   FOOT.block = b; FOOT.dist = [new Uint16Array(w * w).fill(65535), new Uint16Array(w * w).fill(65535)]; FOOT.at = [-9, -9];
   MASS.I.way = footWay;
 }
