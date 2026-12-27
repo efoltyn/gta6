@@ -89,6 +89,14 @@
     };
     man.interlock = { get open() { return !port.isShut() || port.want > 0; }, get t() { return port.k; }, setOpen: function () { port.set(false); } };
     port.reset = function (k) { port.want = 0; port.k = k || 0; port.pend = false; place(); };
+    // somebody at the box in the pen runs it a stretch at a time (prisontruck.js, through CBZ.prisonVehicleGates): how far it is
+    port.drive = function (k) {
+      if (hosted || k === port.k) return port.k;
+      if (k > 0 && (man.open || man.t > 0.001)) { man.setOpen(false); return port.k; }
+      port.want = port.k = k; port.pend = false; place();
+      for (const c of port.cols) colOn(c, k === 0 || k === 1);
+      return k;
+    };
     function place() {
       for (let i = 0; i < port.leaves.length; i++) {
         const L = port.leaves[i], c = port.cols[i], x = L.x + L.s * port.k * 9.9;

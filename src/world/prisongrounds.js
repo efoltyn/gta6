@@ -35,7 +35,8 @@
    open ground BETWEEN the walkways is what the fences take away, and
    nothing has ever been placed there. The vehicle gate is two solid,
    noBreach, LOS-blocking leaves in a gap the north wall now leaves for
-   it: it is drawn as a gate and behaves as the wall.
+   it: it is drawn as a gate and behaves as the wall until the officer in the
+   pen lets a vehicle through (CBZ.prisonVehicleGates).
 ============================================================ */
 (function () {
   "use strict";
@@ -312,12 +313,50 @@
   fence({ x0: PEN.x0, z0: OUT.z0 + 0.5, x1: PEN.x0, z1: -107.9, h: 4.6 });
   fence({ x0: PEN.x0, z0: -106.5, x1: PEN.x0, z1: PEN.z1, h: 4.6 });
   fence({ x0: PEN.x1, z0: OUT.z0 + 0.5, x1: PEN.x1, z1: PEN.z1, h: 4.6 });
-  fence({ x0: PEN.x0, z0: PEN.z1, x1: PEN.x1, z1: PEN.z1, h: 4.6, gates: [{ at: 12, w: 9, open: gateOpen, sign: "STOP\nALL VEHICLES SUBJECT TO SEARCH" }] });
+  fence({ x0: PEN.x0, z0: PEN.z1, x1: PEN.x1, z1: PEN.z1, h: 4.6, gates: [{ at: 12, w: 9, open: gateOpen, bare: !gateOpen }] });
   ground((PEN.x0 + PEN.x1) / 2, (OUT.z0 + PEN.z1) / 2, PEN.x1 - PEN.x0, PEN.z1 - OUT.z0, "asphalt", { y: 0.025 });
   for (let i = 0; i < 4; i++) paint(PEN.x0 + 4 + i * 5.5, PEN.z1 + 1.2, 3.0, 0.14, 0xe1c744);
   (function wallGate() {
+    /* THE PORT'S TWO GATES. The outer one, in the wall, is world/prisonintake.js's
+       (two rolling leaves and their interlock with the man gate); the pen's
+       inner one is here: a chain-link slider that runs west along the outside
+       of its own fence, solid wherever it stands. systems/prisontruck.js's
+       trash truck is let through them one at a time, by hand, by the officer
+       in the pen. set(which, k): 0 shut .. 1 open, and how far it is. */
     const YHn = (CBZ.DIM && CBZ.DIM.YH) || 11;
-    // (the two leaves roll: world/prisonintake.js, THE PORT)
+    CBZ.prisonVehicleGates = null;
+    if (!gateOpen) {
+      const own = function (m) { m.userData.dynamic = true; m.traverse(function (o) { o.userData.dynamic = true; }); return m; };
+      // the pen's gate: a framed panel with a box beam at the foot, on the fence's outer side
+      const G = new THREE.Group(), gw = 9.3, gh = 4.3, gx = (PEN.x0 + PEN.x1) / 2, gz = PEN.z1 + 0.16;
+      const bar = function (w, h, x, y) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, 0.07), steelDark); m.position.set(x, y, 0); m.castShadow = true; G.add(m); };
+      bar(gw, 0.14, 0, 0.2); bar(gw, 0.07, 0, gh); bar(gw, 0.05, 0, 2.2);
+      for (const x of [-gw / 2, -gw / 6, gw / 6, gw / 2]) bar(0.08, gh - 0.16, x, (gh + 0.2) / 2);
+      const pg = new THREE.PlaneGeometry(gw - 0.1, gh - 0.2), uv = pg.attributes.uv, pp = pg.attributes.position;
+      for (let i = 0; i < pp.count; i++) uv.setXY(i, pp.getX(i) / 2, pp.getY(i) / 2);
+      const mesh = new THREE.Mesh(pg, K.skin("chainlink", 0xb9c0c7)); mesh.position.y = gh / 2 + 0.1; G.add(mesh);
+      G.position.set(gx, 0, gz); ROOT.add(own(G));
+      const pc = { minX: gx - gw / 2, maxX: gx + gw / 2, minZ: gz - 0.08, maxZ: gz + 0.08, y0: 0, y1: gh, fence: true, gate: true, noBreach: true };
+      CBZ.colliders.push(pc);
+      // the board stands on the fence beside it
+      K.sign("STOP\nALL VEHICLES SUBJECT TO SEARCH", 110.2, 1.75, PEN.z1 + 0.1, 3.0, 0.9, 0, "#f3f3ef", "#b3261e");
+      const port = function () { return CBZ.prisonIntake && CBZ.prisonIntake.port; };
+      const at = { get wall() { const o = port(); return o ? o.k : 0; }, pen: 0 };
+      CBZ.prisonVehicleGates = {
+        at: at,
+        set: function (which, k) {
+          k = k < 0 ? 0 : k > 1 ? 1 : k;
+          if (which === "wall") { const o = port(); return o ? o.drive(k) : 0; }
+          if (at.pen === k) return k;
+          at.pen = k;
+          const a = pc.minX, b = pc.maxX, hw = (b - a) / 2, x = gx - 9.2 * k;
+          G.position.x = x; pc.minX = x - hw; pc.maxX = x + hw;
+          if (CBZ.colliderMoved) CBZ.colliderMoved(pc, a, b, pc.minZ, pc.maxZ); else if (CBZ.markCollidersDirty) CBZ.markCollidersDirty();
+          return k;
+        },
+      };
+    }
+    // a hinge column either side, a lintel beam with the coil over it
     for (const x of [VG.x0 - 0.5, VG.x1 + 0.5]) {
       const col = addBox(x, YHn / 2, VG.z, 1.4, YHn, 1.6, 0x9aa3ad, { solid: true, blockLOS: true, y0: 0, y1: YHn });
       if (col.userData.collider) col.userData.collider.noBreach = true;
@@ -438,8 +477,9 @@
       if (done || !CBZ.prisonLights || !CBZ.prisonLights.rooms) return; done = true;
       CBZ.prisonLights.rooms.push({ id: "warehouse", x0: x0, x1: x1, z0: z0, z1: z1 });
     }; })());
-    // three front-load dumpsters on the dock apron
-    for (let i = 0; i < 3; i++) K.dumpster(62 + i * 3.6, z1 + 8, Math.PI / 2);
+    // two front-load dumpsters on the dock apron
+    for (let i = 0; i < (gateOpen ? 3 : 2); i++) K.dumpster(62 + i * 3.6, z1 + 8, Math.PI / 2);
+    // (the third is systems/prisontruck.js's: it is picked up and tipped)
   })();
   /* the fuel island: two dispensers under a canopy. A dispenser is a
      plinth, a white cabinet, a head with a display each face, a nozzle

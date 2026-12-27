@@ -804,6 +804,7 @@
       if (npcs[i]._borne) continue;                                           // on a litter, or carrying one (systems/prisonmedics.js)
       if (CBZ.verbs && CBZ.verbs.held && CBZ.verbs.held(npcs[i])) continue;   // a body a verb holds is the verb's
       if (CBZ.climb && CBZ.climb.owns(npcs[i])) continue;                     // a body on a ladder is the ladder's
+      if (npcs[i]._belly) continue;                                           // on his belly in a hole or under a fence (systems/prisonpartner.js)
       updateNpc(npcs[i], dt, cx, cz);
     }
   });

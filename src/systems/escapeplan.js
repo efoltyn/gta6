@@ -24,14 +24,14 @@
                              out door releases once that door is shut again,
                              and the run is won outside, past that door.
      CULVERT   1 A blade     Hacksaw Blade on the workshop bench, or bought
-               2 The grate   the yard ditch grate is welded: cut it (a few
-                             seconds, loud, nobody may see or hear)
+               2 The grate   welded: six bars sawn one at a time (loud; a bar
+                             that is through stays through)
                3 The crawl   only when nobody is watching the ditch
      FAVOURS   run jobs until somebody owes you (rep 100), then Talk.
 
    STAKES. A capture that does not ship you out (systems/capture.js) is a
-   shakedown: the screws take every key and tool you carry, re-weld the
-   grate, and put the desk card back. A transfer's reception search is
+   shakedown: the screws take every key and tool you carry and put the desk
+   card back. (What you have cut, and what you have hidden, they have to find.) A transfer's reception search is
    worse and the next run says what it took.
 
    ONE TRUTH FOR THE CARD. g.hasKey used to be written by three files and
@@ -51,15 +51,12 @@
   const DESK_ATTEND_R = 1.6;          // a screw this close to the card is AT the desk: he sees the hand
   const DESK_REACH2 = 1.9 * 1.9;
   const GRATE_REACH2 = 1.6;           // the vents' own reach (interactions.js)
-  const WORK_NEED = { grate: 3.6 };  // the cut is the only timed beat; the card is a grab
-  const SAW_HEARD = 7.0;              // a hacksaw on steel carries this far
   const PORT_SEEN_HOLD = 4.0;         // seconds a sighting at a port blocks the win
   // what a shakedown takes: keys, tools, blades. Personal effects stay.
-  const CONTRABAND = /key|card|lockpick|hacksaw|blade|shiv|shank|baton|knuckle|c4|charge|rope|saw|torch/i;
+  const CONTRABAND = /key|card|lockpick|hacksaw|blade|shiv|shank|baton|knuckle|c4|charge|rope|saw|torch|cutters/i;
 
   const S = {
     grateCut: false,
-    work: null,                 // {kind, t, need}
     portSeenT: 0, portSeenBy: "",
     lost: "", lostT: 0,
     had: {},                    // item -> bool, for the "you got it" beat
@@ -133,28 +130,10 @@
     if (kc.ring) kc.ring.visible = !!on;
   }
 
-  /* ============================================================
-     WORK BEATS - the grate cut is a few seconds with your hands busy (the
-     time IS the risk: loud, and anyone near hears it). A key press or a
-     pill tap starts it; it runs while you stay at the grate (a touch
-     screen cannot hold a pill, so staying put IS the hold) and stops the
-     moment you walk off or somebody sees or hears you. Its progress is a
-     hairline on the Cut pill over the grate, never a number.
-
-     The desk card used to be one of these: 1.4 s of "Take 0%..99%" to lift
-     a card off a desk. OWNER: "when I pick up a key card, if there's a
-     loading 0 to 100% bar, that's really stupid." Picking a thing up is a
-     grab. The risk that the timer stood for is kept where it belongs: take
-     it while a screw has you in sight and he saw you steal it.
-     ============================================================ */
-  function startWork(kind) {
-    if (S.work && S.work.kind === kind) return;
-    S.work = { kind: kind, t: 0, need: WORK_NEED[kind] };
-    sfx(kind === "grate" ? "rack" : "pickup", { volume: 0.5 });
-    dirty = true;
-  }
-  function stopWork() { if (S.work) { S.work = null; dirty = true; } }
-
+  /* A CARD IS A GRAB. It used to be 1.4 s of "Take 0%..99%". OWNER: "when I
+     pick up a key card, if there's a loading 0 to 100% bar, that's really
+     stupid." The risk the timer stood for is kept where it belongs: take it
+     while a screw has you in sight and he saw you steal it. */
   /* THE CARD ON THE DESK IS ALWAYS TAKEABLE WHILE IT IS THERE. Its Take
      used to vanish in two states where the card plainly still lay on the
      desk: (1) any upright screw within 6 m of it, through a wall or across
@@ -202,7 +181,7 @@
     if (!v || S.grateCut) return;
     if (d2(player.pos.x, player.pos.z, v.x, v.z) > GRATE_REACH2) return;
     if (!has("Hacksaw Blade")) return;   // the prompt's own chip says "needs a blade"
-    startWork("grate");
+    sawStart();
   }
   CBZ.escapePlanDesk = deskTake;
   CBZ.escapePlanCut = grateCut;
@@ -211,31 +190,26 @@
     { id: "plan-grate", act: "@escapePlanCut", was: "free culvert crawl", now: "Cut, over the grate" }
   );
 
-  function workTick(dt) {
-    const w = S.work;
-    if (!w) return;
-    const at = CBZ.culvertGrate;
-    if (!at || S.grateCut || !has("Hacksaw Blade")) { stopWork(); return; }
-    if (d2(player.pos.x, player.pos.z, at.x, at.z) > GRATE_REACH2) { stopWork(); return; }
-    // SEEN or HEARD = caught with your hands on it
-    const who = seenBy() || nearestUpright(player.pos.x, player.pos.z, SAW_HEARD);
-    if (who) {
-      stopWork();
-      if (CBZ.reportCrime) { try { CBZ.reportCrime(35, { type: "steal" }); } catch (e) {} }
-      if (CBZ.addHeat) CBZ.addHeat(22);
-      return;                            // he comes for you; that is the message
-    }
-    w.t += dt;
-    if (CBZ.shake && (w.t % 0.5) < dt) { try { CBZ.shake(0.03); } catch (e) {} }
-    if ((w.t % 0.9) < dt && CBZ.worldSfx) {
-      try { CBZ.worldSfx("shell", at.x, at.z, { y: 0.3, ref: 5, volume: 0.5, gap: 0.3 }); } catch (e) {}
-    }
-    dirty = true;
-    if (w.t < w.need) return;
-    S.work = null;
-    S.grateCut = true;
-    if (at.grate) at.grate.set(true);
-    beat("rack");
+  // The saw is work on the rig (systems/prisonwork.js): he kneels at the frame
+  // and takes the six bars one at a time. A bar that is through stays through.
+  function sawStart() {
+    const at = CBZ.culvertGrate, R = CBZ.prisonWork;
+    if (!at || !at.grate || S.grateCut || !R || R.busy()) return;
+    R.start(R.sawGrate(at, {
+      // SEEN = caught with your hands on it (who HEARS it is the rig's noise)
+      seen: function () {
+        if (!seenBy()) return false;
+        if (CBZ.reportCrime) { try { CBZ.reportCrime(35, { type: "steal" }); } catch (e) {} }
+        if (CBZ.addHeat) CBZ.addHeat(22);
+        return true;                       // he comes for you; that is the message
+      },
+      onEnd: function (done) {
+        if (!done || S.grateCut) return;
+        S.grateCut = true;
+        at.grate.set(true);
+        beat("rack");
+      },
+    }));
   }
 
   // the prompts on the desk and on the grate
@@ -251,11 +225,10 @@
     const v = CBZ.culvertGrate;
     if (v && !S.grateCut) {
       const dd = d2(player.pos.x, player.pos.z, v.x, v.z);
-      if (dd < GRATE_REACH2) {
+      if (dd < GRATE_REACH2 && !(CBZ.prisonWork && CBZ.prisonWork.busy())) {
         const reach = CBZ.prisonPrompt("plan-grate", "@escapePlanCut", "Cut",
           { at: { x: v.x, y: 0.7, z: v.z }, d2: dd,
-            sub: !has("Hacksaw Blade") ? "needs a blade" : "",
-            prog: S.work && S.work.kind === "grate" ? S.work.t / S.work.need : 0 });
+            sub: !has("Hacksaw Blade") ? "needs a blade" : "" });
         if (reach && CBZ.keys && CBZ.keys.e) grateCut();
       }
     }
@@ -395,15 +368,12 @@
       if (CBZ.prisonSyncShank) { try { CBZ.prisonSyncShank(); } catch (e) {} }
       if (CBZ.refreshInventory) { try { CBZ.refreshInventory(); } catch (e) {} }
     }
-    stopWork();
+    if (CBZ.prisonWork && CBZ.prisonWork.frisked) { try { CBZ.prisonWork.frisked(); } catch (e) {} }   // pockets full of mortar
     syncKey();
     const parts = [];
     if (items.length) parts.push("They took your " + items.join(", ") + ".");
-    if (S.grateCut) {
-      S.grateCut = false;
-      if (CBZ.culvertGrate && CBZ.culvertGrate.grate) CBZ.culvertGrate.grate.set(false);
-      parts.push("The grate is welded again.");
-    }
+    // (a pat-down turns out your pockets. It does not weld a grate three
+    // buildings away shut: what you have cut and what you have hidden stays)
     if (S.deskTaken) { S.deskTaken = false; deskCardShown(true); }
     for (const k in S.had) S.had[k] = has(k);
     if (parts.length) showLost(parts.join(" "));
@@ -418,7 +388,7 @@
      RESET (systems/state.js calls this on every new escape run)
      ============================================================ */
   function reset() {
-    S.grateCut = false; S.work = null; S.portSeenT = 0; S.portSeenBy = "";
+    S.grateCut = false; S.portSeenT = 0; S.portSeenBy = "";
     if (S.deskTaking && CBZ.verbs && CBZ.verbs.pickupOf) { const pk = CBZ.verbs.pickupOf(player); if (pk && pk.abort) pk.abort(); }
     S.lost = ""; S.lostT = 0; S.deskTaken = false; S.deskTaking = false; S.refuseT = 0; S.pitchT = -1e9;
     S.had = {};
@@ -568,7 +538,7 @@
      latch sweep (41.46).
      ============================================================ */
   CBZ.onUpdate(40.5, function (dt) {
-    if (!escape()) { stopWork(); return; }
+    if (!escape()) return;
     // a new run without state.js having told us (a --reset probe, a mode
     // that re-enters): the clock falling back is the shared signal
     const el = g.elapsed || 0;
@@ -577,7 +547,6 @@
     if (S.refuseT > 0) S.refuseT -= dt;
     syncKey();
     bagTick();
-    workTick(dt);
     promptTick();
     portTick(dt);
     if (S.lostT > 0) { S.lostT -= dt; if (S.lostT <= 0) dirty = true; }
@@ -614,7 +583,7 @@
       const d = deskState();
       return {
         hasKey: !!g.hasKey, gateKey: has("Gate Key"), blade: has("Hacksaw Blade"), grateCut: S.grateCut,
-        work: S.work ? { kind: S.work.kind, t: +S.work.t.toFixed(2) } : null,
+        work: CBZ.prisonWork && CBZ.prisonWork.job() === "saw" ? { kind: "grate", bars: +(CBZ.culvertGrate.grate.done || 0).toFixed(2) } : null,
         desk: d ? { officer: d.officer ? gname(d.officer) : null, d: +Math.sqrt(d.d2).toFixed(1) } : null,
         portSeenT: +S.portSeenT.toFixed(2), inPort: (inPort() || {}).label || null,
         seenBy: (function () { const w = seenBy(); return w ? gname(w) : null; })(),

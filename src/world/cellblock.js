@@ -31,10 +31,11 @@
        north row's depth, so the north row cannot be continuous. The middle
        of the north wall is the wing's OFFICER POST, open to the floor, and
        the patrol walks into it and turns around.
-     · escape_routes.js:96 floor-hatches the "Cell Utility Crawl" at
-       (-12.2,-39.6). That is inside the player's cell — deliberately kept
-       there: a physical route out of your own floor is worth more than any
-       marker (CLAUDE.md LAW 1).
+     · the player's cell backs on the north wall, and the foot of that wall
+       under his window (CBZ.cellBackHole, below) is seven old blocks over a
+       rubble core: systems/prisonwork.js lays them, and he can take them
+       out. That is the way out of this cell; it used to be a hatch in its
+       floor (the "Cell Utility Crawl").
      · escape_routes.js:119 hatches the "Ceiling Service Hatch" at
        (11.6,-36.4) — the side rows start at z = -34.84, so that hatch sits
        in the CROSS-AISLE, never behind a door.
@@ -100,7 +101,7 @@
    run rather than from this comment: CBZ.SPAWN (-11,-39) still on A-1's
    centre-line 1.0 m north of its own door with spawnBlocked 0, the
    ventilation crawl (-14.2,-31) and the officer-post waypoint (0,-39) still
-   outside every cell, the utility crawl (-12.2,-39.6) still inside A-1, the
+   outside every cell, the
    ceiling hatch (11.6,-36.4) still in the cross-aisle, doorGapBlocked and
    spineBlocked still 0.
 
@@ -263,7 +264,16 @@
       if (hx - half < a || hx + half > b) continue;
       piece(at, hx - half, 0, WH);                               // the pier
       let y = 0;
-      for (const bd of bands) { piece(hx - half, hx + half, y, bd[0]); y = bd[1]; }
+      for (const bd of bands) {
+        // YOUR cell's wall under its window is left open for the seven old
+        // blocks and the rubble behind them that systems/prisonwork.js lays
+        // in it, takes out one at a time and puts back
+        if (i === 0 && y === 0 && CFG.PRISON_WALL_DIG !== false) {
+          const D = CBZ.cellBackHole = { x0: hx - 0.2, x1: hx + 0.6, y0: 0, y1: 0.60, z0: -44.5, z1: -43.5, floor: 0 };
+          piece(hx - half, D.x0, 0, bd[0]); piece(D.x1, hx + half, 0, bd[0]); piece(D.x0, D.x1, D.y1, bd[0]);
+        } else piece(hx - half, hx + half, y, bd[0]);
+        y = bd[1];
+      }
       piece(hx - half, hx + half, y, WH);                        // over the upper window
       at = hx + half;
     }

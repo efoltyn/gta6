@@ -363,7 +363,7 @@
      ========================================================== */
   function* shipped(done) {
     const I = intake(), bus = I.bus, port = I.port, me = S.me;
-    S.fade(1, 0.5); yield S.black;
+    S.fade(1, 0.5); yield S.black; if (CBZ.prisonTruck) CBZ.prisonTruck.reset();          // (one thing in the port at a time)
     port.reset(); bus.show(true); bus.put(BUS_X, -107.6, 0); bus.door = bus.doorWant = 1; bus.solid(true);
     S.onEnd(function () { bus.show(false); bus.door = bus.doorWant = 0; port.set(false); });
     atWheel(S.cast("o:driver", { at: [0, 0, 0] }), bus);
@@ -399,7 +399,7 @@
   function* released(who) {
     const I = intake(), R = I.R, C = R.counter, port = I.port, me = S.me, bus = I.bus;
     const top = { x: C.x0 + 2.4, y: C.top, z: C.z };
-    S.fade(1, 0.6); yield S.black;
+    S.fade(1, 0.6); yield S.black; if (CBZ.prisonTruck) CBZ.prisonTruck.reset();
     port.reset(); bus.show(false); S.onEnd(function () { if (things) things.visible = false; });
     me.take(); S.put(64.6, R.outZ, PI / 2); lay(I.bag, I.bagHome.x, I.bagHome.y, I.bagHome.z, PI);
     const o1 = S.cast("o:escort", { name: NAMES.escort, at: [66.4, -105.0, -PI / 2] }), desk = S.cast("o:desk", { name: NAMES.desk, at: [73.4, -102.12, 0] });
