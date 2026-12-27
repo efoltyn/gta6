@@ -635,6 +635,22 @@
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
     shelve(b);
   }
+  // somebody who leaves the island alive (modes/surv_evac.js): off the list, not among the dead
+  CBZ.releaseSurvivorBot = function (b) {
+    const i = CBZ.bots.indexOf(b);
+    if (i < 0) return false;
+    CBZ.bots.splice(i, 1); dropBot(b);
+    return true;
+  };
+  // the same person in other clothes (systems/surv_crew.js: turnout gear, ambulance blues)
+  CBZ.redressSurvivorBot = function (b, spec, dress) {
+    const root = b.group && b.group.parent;
+    shelve(b);
+    b._key = null; b._spec = Object.assign({}, b._spec, spec);
+    const slot = wearRig(b, root);
+    if (dress && !slot.dressed) { slot.dressed = true; try { dress(slot.ch); } catch (e) {} }
+    return b;
+  };
   CBZ.clearSurvivorBots = function () {
     for (const b of CBZ.bots) dropBot(b);
     CBZ.bots.length = 0;
@@ -1478,7 +1494,7 @@
     // outside the closing zone or under a strike marker SPRINTS (~2.15×). A
     // body with a shark behind it is at the top of that scale by definition.
     const running = b.state === "flee" || b.state === "panic";
-    const spd = running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed);
+    const spd = (b._errand ? b._errand.speed : running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed)) * (b._gaitMul || 1);
     if (botTraverse(b, dt, spd)) { MV.reset(m, b.pos); return; }
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -1528,7 +1544,7 @@
     O.lod = MV.lodFor(simD2, true);
     // the stare: a body waiting to react, at its spot, turns to face the thing coming
     O.face = (dist <= 0.5 && b.state === "look" && b._lookX != null)
-      ? Math.atan2(b._lookX - b.pos.x, b._lookZ - b.pos.z) : null;
+      ? Math.atan2(b._lookX - b.pos.x, b._lookZ - b.pos.z) : (dist <= 0.5 && b._errand ? b._errand.face : null);
     MV.step(m, b.pos, b.group.rotation.y, b.target.x, b.target.z, O, dt);
     b.group.rotation.y = m.yaw;
     b.speed = m.gs;
@@ -1789,7 +1805,9 @@
       if (b._survBrain) BR.memory.tick(b, dt);         // the rattle wears off, the rally window runs
       const sdx = b.pos.x - px, sdz = b.pos.z - pz;
       const stride = (sdx * sdx + sdz * sdz) < ANIM_DIST2 ? 3 : 7;
-      if ((frame + b.slice) % stride === 0) think(b);
+      // a job in hand (systems/surv_crew.js go): the errand says where, his own legs take him
+      if (b._errand) { b.state = "errand"; b.pause = 0.5; b.target.set(b._errand.wx, 0, b._errand.wz); }
+      else if ((frame + b.slice) % stride === 0) think(b);
       move(b, dt, near, sdx * sdx + sdz * sdz);
       if (near) { b._poseN = 0; b._poseDt = 0; }
       b._poseHeld = !near;                              // pedinstance.js: only his place changed

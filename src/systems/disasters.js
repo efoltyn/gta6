@@ -5770,7 +5770,7 @@
        next warn, so the after-effects of a disaster bill to it. */
     spareBot(b, cause) {
       if (CBZ.game.mode !== "survival" || !dir.occ) return false;
-      if (cause && /beaten|punch|thrown|shoved|fists|run over/.test(cause)) return false;   // your hands (and your bumper) are not the weather
+      if (cause && /beaten|punch|thrown|shoved|fists|run over|nobody came/.test(cause)) return false;   // your hands (and your bumper) are not the weather
       if (dir.killed >= dir.cap) return true;
       dir.killed++;
       return false;

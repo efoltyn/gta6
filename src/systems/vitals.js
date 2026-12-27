@@ -1183,7 +1183,7 @@
       if (isPlayer(m) && mp && Math.hypot(mp.x - B.x0, mp.z - B.z0) > 0.9) stop = true;   // walked off
       if (stop) cancel(R);
       else { B.t += dt; if (B.t >= B.dur) finishBandage(R); }
-    } else if (!isPlayer(a) && r > 0.0006 && (state(a) === "ok" || R.critical) && safe(R)) {
+    } else if (!isPlayer(a) && !a._inj && r > 0.0006 && (state(a) === "ok" || R.critical) && safe(R)) {      // (_inj: modes/surv_aid.js has him, somebody has to come)
       // an NPC who is safe wraps himself
       if (VT.unbandaged(a) > 0) VT.bandage(a, a, { roll: !!a.medic || !!a._bandages });
     }

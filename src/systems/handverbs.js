@@ -27,6 +27,8 @@
                                   onHands(t, kind)  a transition happened
                                   thrown(t)    -> onOutcome for the throw
                                   can()        the hands are free right now
+                                  downSet(t, set) -> the verbs over a man on the
+                                               ground (null = the usual two)
 
    THE TRANSITIONS (once each, never per frame): the player's hold on somebody
    becoming "held" / "carried", ending as "dropped", or turning into "thrown",
@@ -127,13 +129,21 @@
     const up = v.pick(pa, "grab", { look: true, candidates: C });
     if (up) { tgt = up; _R.t = up; _R.set = FREE_VERBS; _R.kind = "free"; return _R; }
     const dn = v.pick(pa, "carry", { down: true, look: true, candidates: C });
-    if (dn) { tgt = dn; _R.t = dn; _R.set = DOWN_VERBS; _R.kind = "down"; return _R; }
+    if (dn) { tgt = dn; _R.t = dn; _R.set = downSet(dn); _R.kind = "down"; return _R; }
     const fu = v.pick(pa, "grab", { look: true, reach: LOOK_R, cone: LOOK_CONE, candidates: C });
     if (fu) { tgt = fu; _R.t = fu; _R.set = FREE_VERBS; _R.kind = "free"; _R.far = distTo(fu); _R.off = OFF_FAR; return _R; }
     const fd = v.pick(pa, "carry", { down: true, look: true, reach: LOOK_DOWN_R, cone: LOOK_CONE, candidates: C });
-    if (fd) { tgt = fd; _R.t = fd; _R.set = DOWN_VERBS; _R.kind = "down"; _R.far = distTo(fd); return _R; }
+    if (fd) { tgt = fd; _R.t = fd; _R.set = downSet(fd); _R.kind = "down"; _R.far = distTo(fd); return _R; }
     tgt = null;
     return null;
+  }
+  // what a game adds to the hands over somebody lying there (modes/surv_aid.js: his wound)
+  function downSet(t) {
+    const h = game();
+    if (h && typeof h.downSet === "function") {
+      try { const s = h.downSet(t, DOWN_VERBS); if (s && s.length) return s; } catch (e) {}
+    }
+    return DOWN_VERBS;
   }
   // the walk-in a menu verb needs to reach the man the card is about
   // (undefined = he is in reach, the verb starts where you stand). A man

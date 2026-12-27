@@ -347,6 +347,8 @@
       const why = cause != null ? cause : ((imp && imp.cause) || surv._cause);
       if (CBZ.disasters && CBZ.disasters.spareBot && CBZ.disasters.spareBot(b, why)) {
         b.hp = Math.max(b.hp || 0, 8 + deathRnd() * 14);
+        // what would have killed him has left him lying there with it (modes/surv_aid.js)
+        if (CBZ.survAid) CBZ.survAid.hurt(b, why, imp);
         if (CBZ.body && imp && (imp.fromX != null || imp.dir) && !(CBZ.body.busy && CBZ.body.busy(b))) {
           CBZ.body.hit(b, { fromX: imp.fromX, fromZ: imp.fromZ, dir: imp.dir, force: 3, fling: 0 });
         }
