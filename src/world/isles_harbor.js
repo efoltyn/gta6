@@ -288,7 +288,7 @@
         const short1 = shortLine(p); if (short1) return short1;
         if (m.like <= -3) return "You again. Hands where I see them."; if (gale()) return "Nothing comes in today. Buy what there is.";
         if (sh && !Q.shut) return "We are out of " + G.GOODS[sh].name.toLowerCase() + ". I pay double.";
-        if (first && b.k) return (b.k === "fruit" ? "Limes" : G.GOODS[b.k].name) + " fetches more on " + PLACE[b.w] + ".";
+        if (first && b.k) return "They pay more for " + G.GOODS[b.k].name.toLowerCase() + " on " + PLACE[b.w] + ".";
         if (m.like > 3) return "There you are. What have you got?";
         return Q.shut ? null : ["What have you got?", "Prices are on the board.", "Mind the crates."][Math.floor(L.days() * 7) % 3];
       } };
@@ -676,11 +676,12 @@
         if (owing && sum >= (L.knows(p.id, "fine") | 0)) break;
       }
       if (p.ped._npcAttached) yield* ashore(p, p.ped.pos.x + 1.3, b);
+      if (n) { L.save("customs"); if (owing) settleUp(p, sum); else fine(p, FINE * n); yield* L.wait(p, 1.4); }
       for (const it of up1) { if (it.gone || it.held) continue; yield* L.walk(p, it.x, Q.Z(-0.46), { stop: 0.14, face: 0 }); if (yield* L.lift(p, it, { stay: true })) yield* lockUp(p); }
     } finally { for (const it of up1) if (!it.gone && !it.locked) { it.taken = false; it.use = null; } }          // (put off it, he leaves them where they are)
-    if (!n) return; L.save("customs"); if (!owing) { fine(p, FINE * n); return; }
-    const left = Math.max(0, (L.knows(p.id, "fine") | 0) - sum); L.knows(p.id, "fine", left || null); L.knows(p.id, "fineAt", left ? +L.days().toFixed(3) : null); L.say(p, left ? "That leaves $" + left + "." : "That settles it.", { act: "tell" });
   }
+  // what the crates he took were worth, off what you owe him
+  function settleUp(p, sum) { const left = Math.max(0, (L.knows(p.id, "fine") | 0) - sum); L.knows(p.id, "fine", left || null); L.knows(p.id, "fineAt", left ? +L.days().toFixed(3) : null); L.say(p, left ? "That leaves $" + left + "." : "That settles it.", { act: "tell" }); }
   /* WORD GETS ROUND. Every case that changes hands on the jetty is heard of,
      and after four of them he comes down there himself one night. Whoever is
      standing there sees him leave his door, if he is quick; the cases are not. */
@@ -774,7 +775,7 @@
   }
   const rosa = { id: "rosa", isle: L.HOME, name: "Rosa", gender: "f", job: "net maker", outfit: null, at: function (h) { const l = L.state().lost; return Q && l && (l.st !== "home" || this.glad) && h > 6 && h < 21 ? { x: Q.X(66.6), z: Q.Z(-1.8), yaw: 0 } : null; }, get from() { return { x: Q.X(66), z: Q.q.z0 + 3 }; },
     day: function* (p) {
-      while (!p.glad) { const l = L.state().lost; if (!l || l.st === "home") { yield* L.home(p); return; } if (p.pt) { yield; continue; } yield* L.walk(p, Q.X(66.6) + Math.sin(Q.t * 0.05) * 2.2, Q.Z(-1.8), { stop: 0.4 }); yield* L.pose(p, "foldarms", 4, bearing(l), function () { return p.glad || p.pt; }); }
+      while (!p.glad) { const l = L.state().lost; if (!l || (l.st === "home" && !(T && T.it))) { yield* L.home(p); return; } if (p.pt) { yield; continue; } yield* L.walk(p, Q.X(66.6) + Math.sin(Q.t * 0.05) * 2.2, Q.Z(-1.8), { stop: 0.4 }); yield* L.pose(p, "foldarms", 4, bearing(l), function () { return p.glad || p.pt; }); }
       const t = L.person("teo"); if (t && t.ped) { yield* L.walk(p, t.ped.pos.x + 0.55, t.ped.pos.z - 0.35, { v: 3.0, stop: 0.45 }); L.say(p, "Teo!", { act: "greet", to: t.ped }); yield* L.wait(p, 3.2, Math.atan2(t.ped.pos.x - p.ped.pos.x, t.ped.pos.z - p.ped.pos.z)); }
       for (let k = 0; k < 40 && CBZ.player && (CBZ.player.driving || !near(p.ped.pos.x, p.ped.pos.z, 30)); k++) yield* L.wait(p, 1);
       const P = CBZ.player.pos; if (near(p.ped.pos.x, p.ped.pos.z, 34)) { yield* L.walk(p, P.x + 0.9, P.z - 0.6, { v: 1.9, stop: 0.9 }); yield* L.wait(p, 0.3, Math.atan2(P.x - p.ped.pos.x, P.z - p.ped.pos.z)); if (near(p.ped.pos.x, p.ped.pos.z, 3)) { yield* L.pose(p, "deal", 0.9); L.earn(220); L.say(p, "All we have in the house. Take it.", { act: "thanks" }); yield* L.wait(p, 3); } }
