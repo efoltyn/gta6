@@ -37,9 +37,9 @@
       F.lightAt?.(A,X+bx-r-3,5,Z+bz,0);const f=F.fireAt?F.fireAt(A,X+bx,h-.5,Z+bz,6.4):null;FIRES.push({f,A,x:X+bx,z:Z+bz,light:C.bigFlame?C.bigFlame({x:X+bx,y:h+1,z:Z+bz,r:34,c:0xff8a3c}):null});}
     // ---- planks in stacks with lath between, snow on top; a loader; two loaded trucks' trailers
     P.stacks.forEach(([x,z],i)=>{const n=5+Math.floor(H(x,z,5)*4);for(let j=0;j<n;j++){for(let k=0;k<6;k++)K.box((j+k)%2?"plank":"plankB",x+(k-2.5)*.42,.3+j*.36,z,.4,.26,6.4);for(const s of [-2.4,0,2.4])K.box("timber",x,.13+j*.36,z+s,2.6,.08,.1);}K.box("snow",x,.12+n*.36,z,2.6,.12,6.3);K.solid(x-1.35,x+1.35,z-3.2,z+3.2,0,n*.36);});
-    {const [x,z]=P.loader;for(const s of [-1,1]){K.box("dark",x+s*1.05,.45,z,.5,.9,3.6);}K.box("yellow",x,1.5,z+.3,2.2,1.3,3);K.box("dark",x,2.6,z+.9,1.4,1.2,1.4);K.bar("yellow",x,1.9,z-1,x,4.6,z-3.6,.4,.4);K.bar("yellow",x,4.6,z-3.6,x,2.4,z-5.6,.34,.34);for(const s of [-1,1])K.bar("steel",x+s*.5,2.4,z-5.6,x+s*.3,1.2,z-5.9,.14,.14);K.solid(x-1.4,x+1.4,z-1.8,z+2,0,3);}
+    const [lx,lz]=P.loader,loader=C.yardBodies&&C.yardBodies.logLoader();if(loader){loader.position.set(X+lx,0,Z+lz);loader.rotation.y=Math.PI;A.root.add(loader);}K.solid(lx-1.45,lx+1.45,lz-1.9,lz+2.1,0,3);
     for(const [x,z] of P.trucks){K.box("dark",x,1.05,z,.9,.22,11);for(const q of [-4.4,-3.2,3.4,4.6])for(const s of [-1,1])K.cyl("dark",x+s*.98,.52,z+q,.52,.52,.34,16,0,Math.PI/2);for(const q of [-4,3.6])for(const s of [-1,1])K.box("steel",x+s*1.15,2.1,z+q,.1,1.9,.1);for(let j=0;j<4;j++)for(let i=0;i<4-(j>2?1:0);i++)log(x+(i-(3-(j>2?1:0))/2)*.56,1.45+j*.5,z,.27,10.4,"z",i+j);K.solid(x-1.2,x+1.2,z-5.4,z+5.4,0,3.2);}
-    {const built=F.finishPaint(K,M,{ember:false,lamp:false});F.farOff?.(X,Z,1400,built);}      // (built first: an optional call does not even work out what it is handed)
+    {const built=F.finishPaint(K,M,{ember:false,lamp:false});F.farOff?.(X,Z,1400,[].concat(built,loader||[]));}      // (built first: an optional call does not even work out what it is handed)
   };
   // ---- Coldwater
   F.surplusYard=(A,town,at)=>{
