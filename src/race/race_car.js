@@ -1037,9 +1037,10 @@
   let _lie = null;
   function lieOn(THREE, core, q, lift, pos, quat) {
     const k = _lie || (_lie = { q: new THREE.Quaternion(), up: new THREE.Vector3(0, 1, 0), n: new THREE.Vector3(), e: new THREE.Euler(), f: {} });
-    const f = core.frame(q.s, k.f), b = q.u > core.DIMS.INNER ? f.bank : 0, sb = Math.sin(b);
+    const down = !q.held ? 1 : q.up == null ? 0 : 1 - q.up;                                                      // (0: in a man's hands, the ground has no say)
+    const f = core.frame(q.s, k.f), b = q.u > core.DIMS.INNER ? f.bank * down : 0, sb = Math.sin(b);
     k.q.setFromUnitVectors(k.up, k.n.set(-f.nx * sb, Math.cos(b), -f.nz * sb));
-    quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")).premultiply(k.q); pos.set(q.x, q.y, q.z).addScaledVector(k.n, lift);
+    quat.setFromEuler(k.e.set(q.tip, q.yaw, 0, "YXZ")).premultiply(k.q); pos.set(q.x, q.y, q.z).addScaledVector(k.n, lift * down);
   }
 
   // ---- BUILD ---------------------------------------------------------------------------------
@@ -1142,6 +1143,7 @@
     const liteMesh = new THREE.Mesh(liteGeo, S.mats.trim);
     near.add(liteMesh);
     const man = manned ? RACE.cabin.rig(THREE, wears) : null; if (man) near.add(man.group);
+    let seated = true;                                                                       // (he can get out: he takes the steering wheel off and the net is down)
 
     // far LOD: body (glass/openings painted dark), wheels, trim
     const farBody = new THREE.Mesh(farShell, bodyMat);
@@ -1184,7 +1186,7 @@
       on = !!on && player;
       if (on) buildCockpit();
       cockpitOn = on;
-      liteMesh.visible = !on; if (man) man.group.visible = !on;
+      liteMesh.visible = !on; if (man) man.group.visible = seated && !on;
       if (cockpit) cockpit.grp.visible = on;
     }
 
@@ -1366,21 +1368,22 @@
         if (s === 1) {
           const D = car.damage; if (!pt.hung) pt.hung = D.left > D.right + 0.05 ? 1 : D.right > D.left + 0.05 ? -1 : hash(L.number * 7 + k) > 0.5 ? 1 : -1;
           const w = Math.min(1, v / 45), fl = Math.sin(st.t * 43 + k) * 0.6 + Math.sin(st.t * 71) * 0.4, sd = pt.hung;
+          const lay = 1 - (car.shoulder || 0), tug = car.tug || 0;                                 // the man at it has it up, or by the end of it
           P3.position.copy(pt.center); P3.rotation.order = "YXZ";
-          if (pt.key === "splitter") { P3.rotation.set(0.02 * fl * w, 0, -sd * (0.066 + 0.012 * fl * w)); P3.position.y -= 0.012; }
+          if (pt.key === "splitter") { P3.rotation.set(0.02 * fl * w, 0, -sd * lay * (0.066 + 0.012 * fl * w)); P3.position.y -= 0.012 * lay; P3.position.z += 0.05 * tug; }
           else {                                                                                   // held at one side, the other swings out and down
-            const e = pt.key === "frontCover" ? 1 : -1, a = 0.20 + 0.10 * w + 0.05 * fl * w;
-            P3.rotation.set(e * 0.05 * fl * w, sd * e * a, -sd * 0.16); P3.position.x -= sd * 0.05; P3.position.y -= 0.09 - 0.02 * fl * w; P3.position.z += e * 0.10;
+            const e = pt.key === "frontCover" ? 1 : -1, a = (0.20 + 0.10 * w + 0.05 * fl * w) * lay + 0.16 * tug;
+            P3.rotation.set(e * 0.05 * fl * w, sd * e * a, -sd * 0.16 * lay); P3.position.x -= sd * 0.05 * lay; P3.position.y -= (0.09 - 0.02 * fl * w) * lay; P3.position.z += e * (0.10 * lay + 0.08 * tug);
           }
           continue;
         }
         if (!pt.off) {
           pt.off = true; pt.hung = 0; pt.rec = null;
-          const DB = car.world.debris; for (let i = DB.length - 1; i >= 0; i--) if (DB[i].from === car.id && DB[i].kind === pt.key && !DB[i].seen) { pt.rec = DB[i]; pt.rec.seen = true; break; }
+          const DB = car.world.debris; for (let i = DB.length - 1; i >= 0; i--) if (DB[i].from === car.id && DB[i].kind === pt.key) { pt.rec = DB[i]; break; }
           if (!pt.rec || !fx || !fx.scene) { P3.visible = false; continue; }
           near.remove(P3); fx.scene.add(P3); P3.visible = true;
           const b = pt.mesh.geometry.boundingBox; pt.lift = (b.max.y - b.min.y) * 0.42;
-          fx.burst(pt.rec.x, pt.rec.y, pt.rec.z, pt.rec.vx, pt.rec.vz, 16);
+          if (!pt.rec.held && pt.rec.t < 0.2) fx.burst(pt.rec.x, pt.rec.y, pt.rec.z, pt.rec.vx, pt.rec.vz, 16);
         }
         const q = pt.rec; if (!q || !P3.visible) continue;
         if (q.gone) { P3.visible = false; continue; }
@@ -1449,7 +1452,8 @@
       const v = Math.abs(car.speed || 0); st.t += dt; st.hitT += dt; st.flushT -= dt;
       if (car.hitSeq < st.hits || car.fixSeq < st.fix) handle.reset();
       for (let i = Math.max(st.hits, car.hitSeq - car.hits.length); i < car.hitSeq; i++) {
-        const h = car.hits[i % car.hits.length]; crush(h); st.lx = h.lx; st.lz = h.lz; st.hitT = 0;
+        const h = car.hits[i % car.hits.length]; if (h.seq !== i + 1) continue; crush(h);           // (that one has been written over since)
+        st.lx = h.lx; st.lz = h.lz; st.hitT = 0;
         if (h.mag > 1.5) {
           st.vr += clamp(-h.nx * h.mag * 0.035, -0.5, 0.5); st.vp += clamp(h.nz * h.mag * 0.022, -0.35, 0.35); st.vh += Math.min(0.5, h.mag * 0.03);
           if (fx) { const x = wx(h.lx, 0.45, h.lz), y = wy(h.lx, 0.45, h.lz), z = wz(h.lx, 0.45, h.lz); fx.burst(x, y, z, car.vel.x, car.vel.z, 6 + Math.min(34, h.mag * 2) | 0); if (h.mag > 7) for (let k = 0; k < 4; k++) fx.billow(x, y, z, car.vel.x * 0.4, car.vel.z * 0.4, 0.4, 0.62); }
@@ -1461,7 +1465,7 @@
       grime.value = Math.min(0.62, (car.t || 0) / 520);
       bits(car, v);
       if (!far) chassis(car, dt, v);
-      if (man && !far && !cockpitOn) man.update(car, dt);
+      if (man && seated && !far && !cockpitOn) man.update(car, dt);
       if (cockpitOn && cockpit && cockpit.body) {
         const b = cockpit.body, w = b.sway; b.update(car, dt);
         eye.position.set(EYE.x + w.x * 0.55, EYE.y + w.y * 0.6, EYE.z + w.z * 0.5); eye.rotation.set(-w.pitch * 0.22, Math.PI, -w.roll * 0.30, "YXZ");
@@ -1481,6 +1485,9 @@
         group.visible = true; if (hide) hide.visible = seen;
       },
       setVisible(v) { group.visible = !!v; },
+      wheels: wheelMeshes,                                                                 // FL FR RL RR: a pit crew takes them off
+      // is he in it, and how far his window net is down (0 latched, 1 hanging)
+      setDriver(on, net) { seated = !!on; if (man) { man.net(net || 0); man.group.visible = seated && !cockpitOn; } },
       update(car, dt, camera, cockpitMode) {
         dt = Math.min(dt || 0, 0.1);
         // pose

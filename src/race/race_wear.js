@@ -53,8 +53,7 @@
                       the dent beaten part of the way out, the toe set
      car.adjust(n)    wedge: + tightens (-1..1)
      car.needs()      { tires, fuelLaps, body, urgent, why }
-   Anything that simply zeroes a tyre's wear (race_session's four second
-   stop) has also bolted on a new one: seen here and treated as such.
+   Who calls them: the crews and nobody else (race_officials.js).
 ============================================================ */
 (function (root) {
   "use strict";
@@ -209,7 +208,6 @@
     core.frame(car.s, _f);
     for (let i = 0; i < 4; i++) {
       const w = W[i];
-      if (w.wear < w._wear - 0.02) { const wr = w.rub; newTire(w); w.rub = wr * 0.3; }                // somebody bolted a new one on
       const T = w.temp * 0.55 + w.core * 0.45, dT = T - HOT[i];
       let m = 1 - (dT < 0 ? 2.6e-5 : 6.2e-5) * dT * dT;
       const e = w.psi / (30 * (HOT[i] + 273) / (AIR + 273)) - 1;
@@ -339,7 +337,7 @@
           const I = which === "right" ? [1, 3] : which === "left" ? [0, 2] : Array.isArray(which) ? which : [0, 1, 2, 3];
           for (const i of I) { const t = car.wheels[i]; const rub = t.rub; newTire(t, AIR + 10); t.rub = rub * 0.35; }
         };
-        car.addFuel = (l) => { const n = clamp(l, 0, TANK - car.fuel); car.fuel += n; if (n > 1 && car.out === "fuel") car.out = ""; return n; };
+        car.addFuel = (l) => { const n = clamp(l, 0, TANK - car.fuel); car.fuel += n; if (car.fuel > 1 && car.out === "fuel") car.out = ""; return n; };
         car.repair = (zone, amount) => {
           const a = clamp(amount == null ? 0.5 : amount, 0, 1), Z = zone === "all" || !zone ? ["front", "rear", "left", "right"] : [zone], Dm = car.damage, P = car.parts;
           for (const z of Z) {
@@ -375,6 +373,14 @@
           yaw: car.yaw, tip: 0, wy: (W.rand() - 0.5) * 9, wt: (W.rand() - 0.5) * 11, s: car.s, u: car.u, still: 0, t: 0, half: big ? 0.8 : 0.45, gone: false, own: 0.6 });
         W.say("part", car, big ? 1 : 0.4, null);
       },
+      /* pulled off by hand: the same body, in somebody's grip. While d.held is
+         set it is where he says it is (x y z yaw tip); let go, it falls. */
+      take(kind, car) {
+        const f = kind === "rearCover" ? -2.3 : 2.2, x = car.pos.x + Math.sin(car.yaw) * f, z = car.pos.z + Math.cos(car.yaw) * f;
+        if (W.debris.length >= 16) W.debris.shift().gone = true;
+        const d = { kind, big: false, from: car.id, car: car.id, x, z, y: car.pos.y + 0.4, vx: 0, vy: 0, vz: 0, yaw: car.yaw, tip: 0, wy: 0, wt: 0, s: car.s, u: car.u, still: 0, t: 0, half: 0.8, gone: false, own: 0, held: true };
+        car.parts[kind] = 2; W.debris.push(d); return d;
+      },
       chunks(car, i, n) {
         const cy = Math.cos(car.yaw), sy = Math.sin(car.yaw), x = car.pos.x + WHEEL_X[i] * cy + WHEEL_Z[i] * sy, z = car.pos.z - WHEEL_X[i] * sy + WHEEL_Z[i] * cy;
         for (let k = 0; k < n; k++) {
@@ -382,7 +388,7 @@
           W.chunk.push({ x, y: car.pos.y + 0.3, z, vx: car.vel.x * (0.35 + W.rand() * 0.5) + (W.rand() - 0.5) * 7, vy: 1 + W.rand() * 5, vz: car.vel.z * (0.35 + W.rand() * 0.5) + (W.rand() - 0.5) * 7, r: 0.05 + W.rand() * 0.11, a: W.rand() * 6, w: (W.rand() - 0.5) * 18, t: 0, s: car.s });
         }
       },
-      /* a man with a broom has been to it (the officials call this), or it is too long gone to matter */
+      /* somebody has been and picked it up, or swept it up (the officials call this) */
       sweep(d) { const i = W.debris.indexOf(d); if (i >= 0) { W.debris.splice(i, 1); d.gone = true; } },
       before(cars, dt) {
         W.cars = cars;
@@ -422,7 +428,8 @@
     function fly(cars, dt) {
       const DB = W.debris;
       for (let k = DB.length - 1; k >= 0; k--) {
-        const d = DB[k]; d.t += dt; if (d.own > 0) d.own -= dt;
+        const d = DB[k]; if (d.held) continue;
+        d.t += dt; if (d.own > 0) d.own -= dt;
         core.nearest(d.x, d.z, d.s, _n); d.s = _n.s; d.u = _n.u;
         const gy = core.surfaceY(d.s, clamp(d.u, -40, D.WALL_U)) + 0.05;
         if (d.still < 1 || d.y > gy + 0.02) {

@@ -19,8 +19,16 @@
    WIND     goes quiet when you tuck in behind somebody.
    EVENTS   race_wear.js world.news: hits, blowouts, parts, motors, each
             where it happened and as late as sound is.
+   THE REST of the night: air guns, the jack, a car dropped off it, a chain,
+            a helmet, a firework (SOUNDS), and forty thousand people.
+   RADIO    the open mike and the voice behind it (race_radio.js has the words).
+
+   A car with car.off has nobody's foot in it: its motor is not running.
 
    start() mute(m) beep(go) update(car, entries, camera, dt)
+   play(name, x, y, z, gain)      a sound out of SOUNDS, there
+   crowd(level 0..1.4, dt, inside, gasp)
+   babble(text, pitch, secs, shout)
 ============================================================ */
 (function (root) {
   "use strict";
@@ -58,7 +66,7 @@
     idle: [LO, { n: 16, rough: 0.50, jit: 0.12, tau: 0.0085, ring: 92, crack: 0.35, drive: 0.6, seed: 53 }],
   };
 
-  let ctx = null, muted = false, B = null, G = null, own = null, others = [], phone = false, clock = 0, busy = 0, news = -1, world = null;
+  let ctx = null, muted = false, ear = null, B = null, G = null, own = null, others = [], phone = false, clock = 0, busy = 0, news = -1, world = null;
   const cam = { x: 0, y: 0, z: 0, vx: 0, vy: 0, vz: 0, set: false }, P = { d: 0, pan: 0, back: 0 };
 
   function buf(data) { const b = ctx.createBuffer(1, data.length, ctx.sampleRate); b.copyToChannel ? b.copyToChannel(data, 0) : b.getChannelData(0).set(data); return b; }
@@ -77,7 +85,7 @@
     this.lfo = null; this.car = null; this.back = 0;
   }
   Voice.prototype.play = function (car, vol, hz, dop, snap) {
-    const M = car.motor, pw = car.real ? car.real.power : 1, rpm = Math.max(700, car.rpm || 900), thr = clamp(car.throttle || 0, 0, 1), k = snap ? 0.001 : 0.035;
+    const M = car.motor, pw = car.off ? 0 : car.real ? car.real.power : 1, rpm = Math.max(700, car.rpm || 900), thr = clamp(car.throttle || 0, 0, 1), k = snap ? 0.001 : 0.035;
     const fire = pw <= 0 ? 0 : pw < 0.3 ? 0.55 : 1, low = clamp((4300 - rpm) / 2200, 0, 1), cut = car._shiftT > 0 ? 0.3 : 1;
     set(this.on.r, rpm / HI * dop, k); set(this.off.r, rpm / HI * dop, k); set(this.idle.r, rpm / LO * dop, k);
     const push = thr * cut * (0.72 + 0.28 * clamp(rpm / 9000, 0, 1));
@@ -135,6 +143,55 @@
     } else if (e.kind === "cylinder") { knock(lp, t, 0.08, 170, 60, g * 0.6); grit(lp, t, 0.07, "lowpass", 2400, 400, 1, g * 0.6); }
   }
 
+  // ---- everything that is not a car ---------------------------------------------------------------
+  // air, for as long as it blows: up in `up` seconds, held, and off
+  function blow(to, t, dur, type, f0, f1, q, g, up) {
+    if (busy > 70) return;
+    const s = ctx.createBufferSource(), f = biq(type, f0, q), a = ctx.createGain(); s.buffer = B.noise; s.loop = true;
+    f.frequency.setValueAtTime(f0, t); f.frequency.linearRampToValueAtTime(f1, t + dur);
+    a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + up); a.gain.setTargetAtTime(0.0001, t + Math.max(up, dur * 0.8), dur * 0.05);
+    s.connect(f); f.connect(a); a.connect(to); s.start(t, Math.random() * 1.9); hold(s, t, dur + 0.05);
+  }
+  function hum(to, t, dur, type, f0, f1, g, up) {                       // the same for something with a note in it
+    if (busy > 70) return;
+    const o = ctx.createOscillator(), a = ctx.createGain(); o.type = type; o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    a.gain.setValueAtTime(0.0001, t); a.gain.linearRampToValueAtTime(g, t + up); a.gain.setTargetAtTime(0.0001, t + Math.max(up, dur * 0.75), dur * 0.06);
+    o.connect(a); a.connect(to); o.start(t); hold(o, t, dur + 0.05);
+  }
+  // struck metal: partials that do not belong to one note
+  const ring = (to, t, list, g, d) => { for (let i = 0; i < list.length; i++) knock(to, t, d * (1 - i * 0.13), list[i], list[i], g / (1 + i * 0.6)); };
+  /* an air gun on a nut: the hammer's rattle, the motor's whine, the air let
+     out. Coming off, the nut lets go and the motor runs away; going on, it
+     bites and slows */
+  function gun(to, t, on) {
+    const d = 0.41, h = ctx.createOscillator(), beat = gain(0.5, to), k = gain(0.5, beat.gain); h.type = "square"; h.frequency.setValueAtTime(on ? 62 : 34, t); h.frequency.linearRampToValueAtTime(on ? 26 : 66, t + d); h.connect(k); h.start(t); hold(h, t, d);
+    blow(beat, t, d, "bandpass", on ? 2500 : 1900, on ? 1500 : 3000, 1.1, 0.9, 0.02); hum(to, t, d, "sawtooth", on ? 760 : 420, on ? 300 : 980, 0.13, 0.03); grit(to, t + d, 0.16, "highpass", 4200, 3000, 0.4, 0.16);
+  }
+  const SOUNDS = {
+    gunOff(o, t) { gun(o, t, false); }, gunOn(o, t) { gun(o, t, true); },
+    jack(o, t) { for (const k of [0, 0.24]) { ring(o, t + k, [430, 1180, 2270], 0.3, 0.2); grit(o, t + k, 0.15, "lowpass", 700, 400, 0.5, 0.6); } },
+    drop(o, t) { knock(o, t, 0.35, 92, 44, 0.9); grit(o, t, 0.2, "bandpass", 480, 380, 0.8, 0.7); ring(o, t + 0.03, [620, 1450], 0.09, 0.2); grit(o, t + 0.05, 0.13, "bandpass", 1700, 1500, 4, 0.22); },
+    tire(o, t) { knock(o, t, 0.19, 138, 80, 0.6); grit(o, t, 0.1, "lowpass", 900, 500, 0.5, 0.4); },
+    fuel(o, t) { blow(o, t, 3.6, "bandpass", 300, 620, 3, 0.32, 0.15); for (let k = 0; k < 9; k++) knock(o, t + 0.3 + k * 0.36 + Math.random() * 0.1, 0.12, 150 + k * 14, 95 + k * 14, 0.2); },     // it gulps, and the note climbs as it fills
+    land(o, t) { grit(o, t, 0.1, "lowpass", 360, 200, 0.6, 0.5); },
+    rip(o, t) { for (let k = 0; k < 6; k++) { grit(o, t + k * 0.055, 0.07, "bandpass", 1500 + Math.random() * 1600, 700, 2.5, 0.5); knock(o, t + k * 0.055, 0.05, 260 + Math.random() * 120, 170, 0.2); } ring(o, t + 0.34, [510, 1270], 0.16, 0.22); },     // sheet metal that did not want to come
+    tape(o, t) { for (let k = 0; k < 3; k++) blow(o, t + k * 0.42, 0.34, "bandpass", 2300, 3300, 2.2, 0.26, 0.02); },
+    chain(o, t) { for (let k = 0; k < 9; k++) ring(o, t + k * 0.075 + Math.random() * 0.03, [1900 + Math.random() * 900, 3300 + Math.random() * 900], 0.07, 0.07); ring(o, t + 0.8, [520, 1330], 0.22, 0.2); },
+    helmet(o, t) { ring(o, t, [390, 930, 1620], 0.4, 0.13); grit(o, t, 0.06, "bandpass", 1300, 900, 1, 0.5); },
+    throw(o, t) { blow(o, t, 0.3, "bandpass", 500, 1300, 1.6, 0.3, 0.12); },
+    spray(o, t) { blow(o, t, 3.3, "highpass", 1900, 2300, 0.4, 0.34, 0.08); },
+    wheelHit(o, t) { knock(o, t, 0.25, 118, 62, 0.7); ring(o, t, [710, 1240], 0.1, 0.16); grit(o, t, 0.12, "lowpass", 1100, 500, 0.5, 0.5); },
+    // a V8 on the starter: it turns, it catches, it settles (from there it is its own Voice)
+    starter(o, t) { const d = 0.75 + Math.random() * 0.35; for (let k = 0; k < d * 9; k++) grit(o, t + k / 9, 0.08, "bandpass", 640 + k * 26, 600, 2, 0.34); hum(o, t, d, "sawtooth", 205, 250, 0.06, 0.02); hum(o, t + d, 0.9, "sawtooth", 62, 96, 0.6, 0.06); grit(o, t + d, 0.45, "lowpass", 640, 260, 0.6, 0.8); },
+    lift(o, t) { hum(o, t, 0.95, "sine", 640, 1900, 0.05, 0.1); grit(o, t, 0.36, "lowpass", 500, 300, 0.5, 0.6); },
+    boom(o, t) { knock(o, t, 0.85, 78, 30, 1); grit(o, t, 0.14, "lowpass", 900, 500, 0.4, 1); blow(o, t + 0.05, 1.4, "lowpass", 560, 180, 0.4, 0.4, 0.02); for (let k = 0; k < 14; k++) grit(o, t + 0.35 + Math.random() * 0.9, 0.05, "highpass", 3200, 2600, 0.4, 0.16 * Math.random()); },
+    confetti(o, t) { grit(o, t, 0.36, "bandpass", 700, 500, 0.6, 0.9); knock(o, t, 0.2, 150, 60, 0.6); },
+    pop(o, t) { knock(o, t, 0.1, 420, 900, 0.6); blow(o, t + 0.05, 1.5, "highpass", 3400, 3000, 0.5, 0.2, 0.03); },
+    clap(o, t) { for (let k = 0; k < 8; k++) grit(o, t + k * 0.2 + Math.random() * 0.05, 0.05, "bandpass", 1500 + Math.random() * 600, 1200, 1.2, 0.4); },
+    camera(o, t) { grit(o, t, 0.03, "highpass", 3800, 3000, 0.6, 0.24); grit(o, t + 0.06, 0.03, "highpass", 3000, 2600, 0.6, 0.18); },
+  };
+  const REACH = { boom: 260, lift: 160, starter: 34, gunOff: 16, gunOn: 16, drop: 16, wheelHit: 30, confetti: 60, rip: 15 };          // metres at which it is half as loud
+
   // ---- the page's handle -----------------------------------------------------------------------
   function make() {
     const sr = ctx.sampleRate; phone = navigator.maxTouchPoints > 0 && Math.min(screen.width, screen.height) < 700;
@@ -162,6 +219,9 @@
     G.sqF = nv("bandpass", 960, 11); G.sqR = nv("bandpass", 720, 9); G.sqP = pan(G.bus); G.sqO = nv("bandpass", 820, 8, G.sqP);
     G.grP = pan(G.bus); G.grind = nv("bandpass", 2700, 1.6, G.grP); G.sing = nv("bandpass", 1900, 14);
     G.slapG = gain(0, G.bus); G.slap = nv("lowpass", 420, 1.5, G.slapG); const o = ctx.createOscillator(); o.type = "sawtooth"; o.frequency.value = 5; G.slapA = gain(0, G.slapG.gain); o.connect(G.slapA); o.start(); G.slapF = o.frequency;
+    /* the stands: three bands of noise that never move together. Low is the
+       crowd's body, the middle its voices, the top its whistles and shouts */
+    G.crowd = [[320, 0.6, 0.5], [820, 0.9, 0.5], [2100, 1.4, 0.16]].map(([f, q, g], i) => { const l = nv("bandpass", f, q, G.master); l.r.value = 0.55 + i * 0.17; l.f0 = f; l.g0 = g; return l; }); G.loud = 0;
     const wh = ctx.createOscillator(); wh.type = "triangle"; G.whF = wh.frequency; G.wh = gain(0, G.bus); wh.connect(G.wh); wh.start();
   }
 
@@ -174,11 +234,41 @@
       ctx = new AC(); make(); if (ctx.state === "suspended") ctx.resume();
     },
     mute(m) { muted = m; if (ctx) G.master.gain.setTargetAtTime(m ? 0 : 0.62, ctx.currentTime, 0.05); },
+    play(name, x, y, z, g) {
+      const f = SOUNDS[name]; if (!f || !ear || muted || ctx.state !== "running") return;
+      where(x, y || 0, z, ear); const d = P.d, r = REACH[name] || 11, v = (g == null ? 1 : g) * r / (r + d) * clamp(1.6 - d / (r * 14), 0, 1); if (v < 0.012) return;
+      const p = pan(gain(v, G.bus)); if (p._p) p._p.value = P.pan;
+      f(biq("lowpass", clamp(26000 / Math.sqrt(1 + d), 900, 16000), 0.4, p), ctx.currentTime + 0.01 + d / C);                    // far off, the top goes first
+    },
+    /* how loud they are, and whether it is a gasp (a wreck: low and sudden) or
+       a roar. inside: you are in a car and hear them through the window */
+    crowd(level, dt, inside, gasp) {
+      if (!ctx || muted || !(dt > 0)) return; G.loud += (level - G.loud) * Math.min(1, dt * (level > G.loud ? 5 : 0.55)); const L = G.loud, k = inside ? 0.05 : 0.13;
+      for (let i = 0; i < 3; i++) { const b = G.crowd[i], w = 0.82 + 0.18 * Math.sin(clock * (0.7 + i * 0.43) + i * 2.1); set(b.g, k * b.g0 * w * (0.22 + (i ? 1.1 + 0.4 * i : 0.9) * L * (i === 2 && gasp ? 0.3 : 1)), 0.12); set(b.f, b.f0 * (gasp ? 0.72 : 1 + 0.16 * L), 0.2); }
+    },
+    // the open mike, and a voice behind it: formants on a buzz, a beat to a syllable
+    babble(text, pitch, secs, shout) {
+      if (!ctx || muted || ctx.state !== "running") return;
+      const t = ctx.currentTime + 0.02, r = Math.random, out = gain(shout ? 0.26 : 0.18, G.master), lp = biq("lowpass", 2700, 0.7, out), hp = biq("highpass", 420, 0.5, lp), sh = ctx.createWaveShaper(), c = new Float32Array(256);
+      for (let i = 0; i < 256; i++) c[i] = Math.tanh((i / 127.5 - 1) * 3.4); sh.curve = c; sh.connect(hp);
+      const a = gain(0), F1 = biq("bandpass", 600, 5, sh), F2 = biq("bandpass", 1500, 6, sh), o = ctx.createOscillator(); o.type = "sawtooth"; o.connect(a); a.connect(F1); a.connect(F2);
+      grit(G.master, t, 0.09, "bandpass", 2300, 1900, 1.4, 0.2); let q = t + 0.07;
+      for (const w of text.split(/\s+/)) {
+        const n = Math.max(1, (w.toLowerCase().match(/[aeiouy]+/g) || []).length);
+        for (let i = 0; i < n && q < t + secs; i++) {
+          const len = 0.105 + r() * 0.05, h = w.charCodeAt(i * 2 % w.length) % 7; a.gain.setTargetAtTime(0.9, q, 0.012); a.gain.setTargetAtTime(0.02, q + len * 0.72, 0.018);
+          o.frequency.setTargetAtTime(pitch * (shout ? 1.22 : 1) * (1 + (h - 3) * 0.035), q, 0.02); F1.frequency.setTargetAtTime(360 + h * 78, q, 0.018); F2.frequency.setTargetAtTime(1050 + ((h * 5) % 7) * 210, q, 0.018);
+          if (!i) grit(sh, q - 0.02, 0.05, "bandpass", 2100, 1800, 1, 0.1); q += len;
+        }
+        q += /[.!?,]$/.test(w) ? 0.13 : 0.025;
+      }
+      a.gain.setTargetAtTime(0, q, 0.02); o.start(t); hold(o, t, q - t + 0.2); grit(G.master, q + 0.05, 0.09, "bandpass", 2300, 1900, 1.4, 0.15);
+    },
     beep(go) { if (!ctx) return; const t = ctx.currentTime, f = go ? 1320 : 880; knock(G.master, t, go ? 0.6 : 0.24, f, f, 0.24); grit(G.master, t, 0.02, "bandpass", 1800, 1200, 2, 0.12); },
     update(car, entries, camera, dt) {
       if (!ctx || muted || !(dt > 0)) return;
       clock += dt; own.back -= dt; for (const v of others) v.back -= dt;
-      const E = camera.matrixWorld.elements, x = camera.position.x, y = camera.position.y, z = camera.position.z;
+      const E = ear = camera.matrixWorld.elements, x = camera.position.x, y = camera.position.y, z = camera.position.z;
       if (!cam.set || Math.hypot(x - cam.x, y - cam.y, z - cam.z) > 12) { cam.vx = car.vel.x; cam.vy = 0; cam.vz = car.vel.z; cam.set = true; }                              // a cut, not a flight
       else { const k = Math.min(1, dt * 6); cam.vx += ((x - cam.x) / dt - cam.vx) * k; cam.vy += ((y - cam.y) / dt - cam.vy) * k; cam.vz += ((z - cam.z) / dt - cam.vz) * k; }
       cam.x = x; cam.y = y; cam.z = z;
@@ -223,7 +313,7 @@
       for (let i = 0; i < near.length; i++) {
         const c = near[i]; let q = null; for (const o of others) if (o.car === c) q = o;
         let fresh = false; if (!q && i < N) for (const o of others) if (!o.car) { q = o; o.car = c; fresh = true; break; }
-        if (!q) { const g = (c.real && c.real.power <= 0 ? 0 : 1) / (1 + c._ear * c._ear / 900); rest += g; rx += where(c.pos.x, c.pos.y, c.pos.z, E).pan * g; continue; }
+        if (!q) { const g = (c.off || c.real && c.real.power <= 0 ? 0 : 1) / (1 + c._ear * c._ear / 900); rest += g; rx += where(c.pos.x, c.pos.y, c.pos.z, E).pan * g; continue; }
         where(c.pos.x, c.pos.y + 0.4, c.pos.z, E); const d = P.d, ux = (c.pos.x - x) / d, uy = (c.pos.y + 0.4 - y) / d, uz = (c.pos.z - z) / d;
         const away = (c.vel.x - cam.vx) * ux - cam.vy * uy + (c.vel.z - cam.vz) * uz, dop = clamp(C / (C + away), 0.72, 1.38);
         const tail = 1 + 0.35 * clamp(ux * Math.sin(c.yaw) + uz * Math.cos(c.yaw), -0.6, 1);                                           // the pipes point back at whoever is behind him

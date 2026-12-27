@@ -19,7 +19,7 @@
                window, the hand up for thanks, the net dropped to say he
                is all right in a car that is finished
 
-   rig(THREE, {suit, helm, trim, fp}) → { group, sway, update(car, dt), reset(), dispose() }
+   rig(THREE, {suit, helm, trim, fp}) → { group, sway, update(car, dt), net(k), reset(), dispose() }
      fp: his own body as he sees it from inside: no helmet, no wheel or net
          (the cockpit has those), finer hands.
      sway {x,y,z,pitch,yaw,roll}: how far his head is from where it sits:
@@ -335,9 +335,11 @@
       arm(0, to[0]); arm(1, to[1]);
       bones[B.net].quaternion.setFromAxisAngle(az, -2.5 * net * net * (3 - 2 * net));
     }
-    let rigKind = "", wheelA = 0, hung = false;
-    function reset() { h.x = h.y = h.z = h.vx = h.vy = h.vz = 0; steer = 0; gear = 1; shift = brace = net = gest = 0; seen = -1; look = 0; }
-    return { group, mesh, sway, update, reset, turn: () => wheelA, dispose() { mat.dispose(); skel.dispose(); if (group.parent) group.parent.remove(group); } };
+    let rigKind = "", wheelA = 0, hung = false, held = 0;
+    // somebody else has hold of the net: k 0 latched, 1 hanging down the door
+    function netTo(k) { if (k !== held || k) net = k; held = k; }
+    function reset() { h.x = h.y = h.z = h.vx = h.vy = h.vz = 0; steer = 0; gear = 1; shift = brace = net = held = gest = 0; seen = -1; look = 0; }
+    return { group, mesh, sway, update, reset, net: netTo, turn: () => wheelA, dispose() { mat.dispose(); skel.dispose(); if (group.parent) group.parent.remove(group); } };
   }
 
   /* the camera behind the car is on something too: it takes the big hits with it */

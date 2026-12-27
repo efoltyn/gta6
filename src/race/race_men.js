@@ -32,8 +32,11 @@
        them or does not; gets out of the tow when the water climbs; brings
        a flat home on the apron; a car that is done he gets off the track.
 
-   Published for the cabin (race_cabin.js): car.eyes {yaw}, car.hand {kind,t,side}
-   and for pit road: driver.wants = car.needs(), refreshed once a second.
+   When to come in, pit road and the yellow are race_officials.js's: he is
+   only at the wheel here while he is racing, or getting a dead car out of
+   the way. car.pitting (theirs) is somebody slowing for pit road.
+
+   Published for the cabin (race_cabin.js): car.eyes {yaw}, car.hand {kind,t,side}.
 ============================================================ */
 (function (root) {
   "use strict";
@@ -75,23 +78,23 @@
       const r = P.regard[a] || (P.regard[a] = {});
       r[b] = clamp((r[b] || 0) + d, -1, 1);
     }
-    P.reset = function () {
+    P.reset = function (slept) {
       P.men.length = 0; P.byCar.clear(); P.pairs = {};
-      for (const a in P.regard) for (const b in P.regard[a]) P.regard[a][b] *= 0.5;       // slept on it, half
-      P.fresh = !Object.keys(P.regard).length;
+      if (slept) for (const a in P.regard) for (const b in P.regard[a]) P.regard[a][b] *= 0.5;       // slept on it, half
+      P.fresh = !P.met; P.met = true;
     };
     P.join = function (d) {
       const w = WHO[d.name] || [.5, .5, .5, .6, .5];
       d.temper = w[0]; d.clean = w[1]; d.nerve = clamp(w[2] * 0.7 + d.aggression * 0.3, 0, 1); d.calm = w[3]; d.care = w[4];
       d.m = { t: 0, sense: d.rand() * 0.1, press: 0, stuck: 0, known: {}, saw: {}, pass: null, noPass: 0, home: null, homeT: 1 + d.rand() * 2, hold: null, evade: null, evadeT: 0,
-        shove: null, shoveT: 0, shoves: 0, coolT: 6 + d.rand() * 6, bump: 0, wants: null, hitBy: -1, hitT: 99, lostT: 99, words: 0, savesT: 0, save: 0, panic: 0, fist: 0, lookT: 0, look: 0, tow: 0, sideT: 0 };
+        shove: null, shoveT: 0, shoves: 0, coolT: 6 + d.rand() * 6, bump: 0, hitBy: -1, hitT: 99, lostT: 99, words: 0, savesT: 0, save: 0, panic: 0, fist: 0, lookT: 0, look: 0, tow: 0, sideT: 0 };
       /* HOW GOOD HE IS TONIGHT: what he can do, and what the car came off the truck
          like. .945 of the limit is all there is (past it the tyres go away faster
          than the lap comes); a tenth down is half a second a lap. */
       const form = P.world.rand() * 0.6 + P.world.rand() * 0.4;
       d.base = 0.892 + 0.053 * clamp(0.42 * (d.skill - 0.45) / 0.55 + 0.64 * form, 0, 1);
       if (d.car.real) d.car.real.wedge = (d.rand() - 0.5) * 1.2;
-      d.wants = null; d.car.eyes = { yaw: 0 }; d.car.hand = { kind: "", t: 0, side: 1 };
+      d.car.eyes = { yaw: 0 }; d.car.hand = { kind: "", t: 0, side: 1 };
       P.men.push(d); P.byCar.set(d.car, d);
       if (P.fresh) for (const h of HISTORY) if (h[0] === d.name) d.m.past = (d.m.past || []).concat([h]);
       if (d.m.past) for (const o of P.men) for (const h of HISTORY) { if (h[0] === d.name && h[1] === o.name) feel(d.car.id, o.car.id, h[2]); if (h[0] === o.name && h[1] === d.name) feel(o.car.id, d.car.id, h[2]); }
@@ -129,59 +132,18 @@
       const m = d.m; if (m.hitT < 2.4 && m.hitBy >= 0) { feel(d.car.id, m.hitBy, -(0.42 + 0.5 * d.temper)); m.lostT = 0; }
     };
 
-    P.drive = drive; P.pits = true;
+    P.drive = drive;
     world.touch = P.touch;
     return P;
 
     // ======================================================================
-    /* HOW OFTEN HE COMES IN is the car's business (car.needs()); this is the
-       driving: down onto the apron into three, under the wall, to his own stall
-       (his number on the grid), and away when the car is ready. race_session's
-       service() does the work while he stands on the brake. P.pits=false hands
-       this to somebody else. */
-    function box(d, car, cars, dt, v, fr, headErr, A) {
-      const m = d.m, inp = d.input, p = m.pit, sd = core.ds(0, car.s), at = PIT.boxS(car.id % PIT.boxes), to = at - sd;
-      p.t += dt; d.tactic = "pit"; inp.hold = false;
-      A.uMin = PIT.u - PIT.w / 2 + 1.2; A.uMax = D.WALL_U - 2; A.flinch = 0; A.roomUp = false; A.vCap = 1e9;
-      let lane = PIT.fastU, vt = PIT.speed, rate = 9;
-      if (p.go) { if (sd > PIT.s1 + 8 || sd < PIT.s0 - 20) { lane = D.INNER - 4; vt = sd > 205 && sd < 380 ? 42 : 26; rate = 5; } if (sd > 210 || sd < -200 || p.t > 60) { m.pit = null; d.laneU = car.u; d.w = 1; } }
-      else if (sd < -172 || sd > 200) { const q = Math.max(0, sd > 200 ? 90 : -308 - sd); lane = q > 45 ? D.INNER + 1.4 : D.INNER - 3.3; vt = sd > -308 && sd < -215 ? 30 : q ? Math.sqrt(30 * 30 + 2 * 5.5 * q) : 24; rate = 4.5; }
-      else if (sd > PIT.s0 - 12 && to < 46) { if (to < 17) lane = PIT.boxU; vt = Math.min(PIT.speed, Math.sqrt(Math.max(0, 2 * 5 * (to - 0.3)))); rate = 5 + v * 0.35; }
-      if (!p.go && Math.abs(to) < 2.6 && Math.abs(car.u - PIT.boxU) < 2.4 && (v < 5 || to < 0.4)) {
-        inp.throttle = 0; inp.brake = 1; inp.hold = true; inp.steer = 0;
-        if (car.pit && car.pit.done || p.t > 90) p.go = 1;
-        return inp;
-      }
-      if (!p.go && sd > PIT.s0 + 4 && sd < PIT.s1 && car.u > PIT.wallU + 0.4) p.go = 1;                   // came in the wrong side of the wall: round again
-      p.idle = Math.abs(v) < 0.6 && !p.go ? (p.idle || 0) + dt : 0; if (p.idle > 5) p.go = 1;
-      if (!p.go && sd > PIT.s0 && to < -3 && sd < 200) p.go = 1;                                       // slid through it: round again
-      // down from the groove only when there is nobody there; too late for it, next time round
-      if (!p.go && car.u > D.INNER + 2.2) {
-        let shut = false; for (let i = 0; i < cars.length; i++) { const o = cars[i]; if (o === car || o.u > car.u - 1) continue; const g = core.ds(car.s, o.s); if (g < 6.5 && g > -7 - Math.max(0, o.speed - v) * 1.2) shut = true; }
-        if (shut) { lane = d.laneU; vt = Math.max(vt, Math.min(v, AI.mayDo(car.s, car.u, 1))); }
-        if (sd > -262 && sd < 0) { m.pit = null; return drive(d, car, cars, dt, v, fr, headErr); }
-      }
-      // whoever is in front of him on pit road
-      for (let i = 0; i < cars.length; i++) { const o = cars[i]; if (o === car) continue; const g = core.ds(car.s, o.s); if (g > 0 && g < 30 && Math.abs(o.u - car.u) < 2.6 && Math.abs(o.u - (Math.abs(lane - car.u) < 3 ? lane : car.u)) < 2.6) vt = Math.min(vt, Math.sqrt(Math.max(0, Math.max(0, o.speed) ** 2 + 14 * (g - 6.2)))); }
-      d.laneU += clamp(lane - d.laneU, -rate * dt, rate * dt); d.w = Math.min(1, d.w + dt * 3);
-      if (Math.abs(lane - d.laneU) < 1 && Math.abs(d.laneU - car.u) > 6) d.laneU = car.u + sgn(lane - car.u) * 6;
-      A.vt = vt; AI.follow(d, car, v, fr, headErr, A); if (car.u > PIT.wallU) { inp.brake = Math.min(inp.brake, car.u < D.INNER ? 0.42 : 0.6); if (Math.abs(car.latSpeed) > 2.5) inp.brake *= 0.4; } return inp;
-    }
-    function wantsBox(d, car) {
-      const m = d.m, n = d.wants, w = P.world, left = w.laps - car.lapS / L; if (!n || left < 1.3 || car.finished || d.cruise < 1) return false;
-      if (n.flat) return true;
-      if (n.fuelLaps < left + 0.15) { if (n.fuelLaps < 2.1 || (d.yellow > 0 && n.fuelLaps < left * 0.8 && left > 4)) return true; }
-      if (left > 3 && (n.tires > 0.86 + 0.06 * d.care || (d.yellow > 0 && n.tires > 0.42 && left > 6))) return true;
-      return n.body > 0.55 && left > 3 && !m.bodied && (m.bodied = 1);
-    }
-
     function drive(d, car, cars, dt, v, fr, headErr) {
       const m = d.m, inp = d.input, A = d.aim || (d.aim = { uMin: 0, uMax: 0, flinch: 0, roomUp: false, vCap: 0, vt: 0 });
       m.t += dt; m.hitT += dt; m.lostT += dt; m.coolT -= dt;
       if (car.hand.t > 0) { car.hand.t -= dt; if (car.hand.t <= 0) car.hand.kind = ""; }
 
       if (car.out) return park(d, car, dt, v, fr, headErr, A);
-      if (d.state === "parked") { d.state = "race"; car.stopped = false; m.outT = m.waved = 0; m.pit = { t: 0, go: 1 }; }      // they have put her right: out he goes
+      if (d.state === "parked") { d.state = "race"; m.waved = 0; }                          // they have put her right in the pits
       // ---- a spin: race_ai's way out of it, but he knows who to thank
       if (d.state === "race") {
         const gone = Math.abs(headErr) > 1.25 || v < -1 || (v > 12 && headErr > .52 && car.u < 0 && car.yawRate > .62);
@@ -196,8 +158,6 @@
       const think = m.sense <= 0; if (think) { m.sense = 0.1; sense(d, car, cars, v); }
       mistakes(d, car, dt);
       const green = !(d.yellow > 0) && d.cruise >= 1;
-      if (P.pits && !m.pit && think && car.lap >= 1) { const sd = core.ds(0, car.s); if ((sd > 370 || sd < -350) && wantsBox(d, car)) { m.pit = { t: 0, go: 0 }; m.pass = m.shove = null; } }
-      if (m.pit) { eyes(d, car, null, null, null, 0, headErr, v, dt); return box(d, car, cars, dt, v, fr, headErr, A); }
 
       // ---- the ground he has: neighbours, the car ahead, the man behind ------
       let uMin = D.INNER + 1.1, uMax = D.WALL_U - 2.0, vCap = Infinity, flinch = 0, roomUp = false;
@@ -214,7 +174,7 @@
         const du = Math.abs(du1) < Math.abs(du0) && sgn(du1) === sgn(du0) ? du1 : du0;
         const shoving = m.shove === o;
         // somebody slowing for pit road at the bottom of three: leave him the bottom
-        if (gap > -5 && gap < 75 && car.u > -5.5 && (o.u < -5.5 && o.speed < v - 5 && !o.out || boxing(o))) uMin = Math.max(uMin, -4.0);
+        if (gap > -5 && gap < 75 && car.u > -5.5 && (o.u < -5.5 && o.speed < v - 5 && !o.out || o.pitting)) uMin = Math.max(uMin, -4.0);
         if (!shoving && Math.abs(gap) < 6.0 + Math.max(0, v - o.speed) * 0.4 && Math.abs(du) < 3.9) {
           const rm = 2.42 + 0.35 * d.clean + room(d, o) * 0.3;
           if (du > 0) { uMax = Math.min(uMax, o.u - rm); roomUp = true; } else uMin = Math.max(uMin, o.u + rm);
@@ -321,9 +281,8 @@
       if (d.force) { laneT = d.force[0]; wT = d.force[1]; }
       AI.steerLane(d, car, laneT, rate, dt, wT);
       A.uMin = uMin; A.uMax = uMax; A.flinch = flinch; A.roomUp = roomUp; A.vCap = vCap;
-      A.vt = lim * pace * (d.cruise < 1 && !m.words ? 1 : 1);
-      if (d.yellow > 0) A.vt = Math.min(A.vt, 62 * d.yellow * (m.nose < 500 && m.nose > 11 ? 1.45 : 1));          // everybody closes up on the man in front of him; the first one sets the pace
-      else if (d.cruise < 1) A.vt = Math.min(A.vt, m.words ? 48 : 42);
+      A.vt = lim * pace;
+      if (d.cruise < 1) A.vt = Math.min(A.vt, m.words ? 48 : 42);
       if (m.shove && m.shoveT > 0) A.vt = Math.max(A.vt, Math.min(m.shove.speed + (m.bump ? 2.2 : 3.4), lim * 1.03));
       AI.follow(d, car, v, fr, headErr, A);
       // ---- what goes wrong
@@ -348,7 +307,6 @@
       if (side > 0) { _w = three ? 0.47 : 0.27; return 7.8; }
       _w = 0.62; return -1.6;
     }
-    function boxing(o) { const h = P.byCar.get(o); return !!(h && h.m.pit && !h.m.pit.go); }
     // coming back up from the apron: not under the nose of somebody
     function clearToJoin(car, cars, v) {
       if (core.ds(0, car.s) > 330 || car.speed < 14) return true;                                          // no more apron to wait on
@@ -393,8 +351,7 @@
       // the home lane: is there anywhere quicker than the line?
       m.homeT -= 0.1;
       if (m.homeT <= 0) { m.homeT = 3 + d.rand() * 3; m.home = home(d, car); }
-      m.wantT = (m.wantT || 0) - 0.1;
-      if (m.wantT <= 0) { m.wantT = 1; d.wants = car.needs(); const w = car.wheels; m.limp = w.some((t) => t.flat || (t.leak > 0 && t.cold < 22)); }
+      m.limp = false; for (const t of car.wheels) if (t.flat || t.leak > 0 && t.cold < 22) m.limp = true;
       if (m.lostT < 6 && m.lostT > 2.5 && !m.fist && d.temper > 0.4) { m.fist = 1; gesture(car, "fist", 2.6); }
       if (m.lostT > 20) m.fist = 0;
       // it cools
@@ -556,12 +513,11 @@
     // ---- she is done: down off the banking, and stop -----------------------------------------
     function park(d, car, dt, v, fr, headErr, A) {
       const inp = d.input, m = d.m; d.tactic = "out"; inp.hold = false;
-      m.outT = (m.outT || 0) + dt;
       const off = D.INNER - 4.4;
       if (Math.abs(headErr) > 0.9 && (Math.abs(v) > 3 || Math.abs(car.latSpeed) > 3)) { inp.hold = true; inp.brake = 1; inp.throttle = 0; inp.steer = clamp(-car.yawRate * .18, -.5, .5); return inp; }
       if (car.u < D.INNER - 2.2 && (v < 16 || car.u < D.APRON_IN - 1)) {                 // clear of it
         inp.hold = true; inp.brake = clamp(0.25 + (12 - v) * 0.02, 0.2, 1); inp.throttle = 0; inp.steer = clamp(headErr * -1, -.4, .4);
-        if (v < 0.3) { inp.brake = 1; d.state = "parked"; car.stopped = true; if (!m.waved) { m.waved = 1; gesture(car, d.temper > 0.6 ? "fist" : "net", 4); } }
+        if (v < 0.3) { inp.brake = 1; d.state = "parked"; if (!m.waved) { m.waved = 1; gesture(car, d.temper > 0.6 ? "fist" : "net", 4); } }
         return inp;
       }
       // coast or crawl down to the apron on what is left of her
