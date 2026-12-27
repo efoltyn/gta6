@@ -541,7 +541,7 @@
   makeNpc({
     pos: [-22, 30], region: [-27, -15, 24, 40], role: "merchant", speed: 1.4,
     tagText: "Old Timer", tagColor: "#ffd451",
-    skin: jump("white", "the Old Timer", { hair: 0xdedede, hairStyle: "short", bald: false, beard: "full", ink: "", tank: false }),
+    skin: jump("white", "the Old Timer", { hair: 0xdedede, hairStyle: "balding", bald: false, beard: "full", ink: "", tank: false }),
     data: {
       name: "the Old Timer", pool: "goods", offer: econ.pickOffer("goods"),
       tip: "Came in under Carter. Still here.",
@@ -647,7 +647,7 @@
     { name: "Mad Dog Mickey", tag: "Mad Dog", color: "#ff9a7a", pos: [4, 30], box: [-12, 14, 22, 44], role: "inmate", neutral: true, speed: 2.7,
       behavior: "predator", ratings: { fighting: 34, toughness: 36, speed: 64, cunning: 22 }, skin: jump("white", "Mad Dog Mickey", { hairStyle: "buzz", ink: "web", tank: true }) },
     { name: "the Professor", tag: "the Professor", color: "#b9e6ff", pos: [-9, 40], box: [-16, -2, 32, 48], role: "inmate", neutral: true, speed: 1.5,
-      behavior: "pacifist", ratings: { fighting: 16, toughness: 28, speed: 40, cunning: 97, stealth: 72 }, skin: jump("white", "the Professor", { hair: 0xb9b1a6, hairStyle: "short", beard: "full", bald: false, ink: "", tank: false }) },
+      behavior: "pacifist", ratings: { fighting: 16, toughness: 28, speed: 40, cunning: 97, stealth: 72 }, skin: jump("white", "the Professor", { hair: 0xb9b1a6, hairStyle: "receding", beard: "full", bald: false, ink: "", tank: false }) },
 
     // ===== extra north-yard background convicts (gang fodder) =====
     { name: "Vince", tag: "Inmate", color: "#cfe9ff", pos: [10, 36], box: [2, 16, 28, 46], role: "inmate", speed: 2.0,

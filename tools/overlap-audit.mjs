@@ -746,15 +746,13 @@ function run(ch, tag, labels, poses, opts) {
 // Every style on every body, through the poses that swing the hanging length
 // into the shoulders: head turned past 45 degrees (and tipped), walking, sat.
 if (!ONLY || ONLY === "hair") {
-  const STYLES = ["buzz", "short", "crop", "bob", "long", "pony", "bun", "pigtail", "afro", "curly", "locs"];
+  const STYLES = CBZ.human.hairStyles();
   const hairOnly = { filter: (a) => /^hair:/.test(a.label), skipRegion: (P) => P.region === "head" };
   /* Under 13 the audit wears the styles a child is actually CAST in
-     (city/outfits.js cityHairStyleFor: toddler girls pigtail/bob, girls
-     pigtail/bob/pony/bun, boys crop/short/buzz; character.js hairStyleFor the
-     same). Adult locs on a toddler is not a body the game builds, and a
+     (character.js WORN, mc and fc). Adult locs on a toddler is not a body the game builds, and a
      3-year-old's head sits down between shoulders that no adult length
      was hung for. Teens and adults wear every style. */
-  const KID_STYLES = new Set(["buzz", "short", "crop", "bob", "pony", "bun", "pigtail"]);
+  const KID_STYLES = new Set(["buzz", "short", "crop", "messy", "fade", "curly", "cornrows", "bob", "pony", "ponylow", "bun", "pigtail"]);
   for (const B of HAIR_BODIES) for (const st of STYLES) {
     if (B.age != null && B.age < 13 && !KID_STYLES.has(st)) continue;
     const ch = makeBody(B, { hairStyle: st });

@@ -983,12 +983,7 @@
      a voxel man with clean sky behind it is his head. A shoulder patch is
      gone by 80 m; a pale wrap on a dark man is still there at 300. */
   const HEAD_TYPES = ["none", "rag", "shemagh", "cap", "beret", "helmet"];
-  /* THE ONLY TWO HAIRCUTS IN THIS ARMY. entities/character.js's HAIR_STYLES
-     table is the source (buzz / short / crop / bob / long / pony / bun /
-     pigtail); these are its two shortest, and the long/bob/pony/pigtail rows
-     — the ones its own comments call the female cue — are simply never named
-     here. See the long note at cast() for why this is a casting option rather
-     than a deletion: those styles still belong to gang city and the prison. */
+  // the cuts of this army, all of them short (entities/character.js HAIR_STYLES has the rest; see cast())
   const MALE_HAIR = ["buzz", "fade", "crop", "short", "buzz", "receding"];
 
   /* ============================================================ THE FACE LINE
@@ -1665,8 +1660,7 @@
          wave). Gang city and the prison pass neither and are untouched — the
          engine's defaults are exactly what they were.
 
-         `buzz` and `crop` are character.js's own two shortest styles and both
-         are already used for males there (crop IS its boy's cut). Hashed off
+         Hashed off
          the man's id so he keeps the same head forever — through a save, a
          network hop and the aftermath list — the same rule every other roll
          in this file follows. Roles cast WITH a cap (soldier/officer/guard/…)
