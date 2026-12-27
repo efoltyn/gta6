@@ -816,7 +816,7 @@
 
     const lw = w * (lowK || 0.9), ld = d * (lowK || 0.9);     // (lowK: a slimmer shin, P.shinK)
     const fitK = sex ? 100 : Math.round(90 / (lowK || 0.9));  // (a child's tables are authored at 0.9)
-    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: N.lo + (fitK !== 100 ? "@" + fitK : ""), skin: bl, side: sex ? side : 0, w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
+    const lower = limbMesh({ kind: kind + "Lo", variant: vLo, shape: N.lo + (fitK !== 100 ? "@" + fitK : ""), lv, skin: bl, side: sex ? side : 0, w: lw, d: ld, len: lowerH, y0: (lowerH - LIMB_OVERLAP) / 2, boxH: lowerH + LIMB_OVERLAP },
       lowerColor != null ? lowerColor : color);
     lower.position.y = (LIMB_OVERLAP - lowerH) / 2;
     low.add(lower);
@@ -826,8 +826,8 @@
   }
   // the tables a grown limb's two segments are cut from, by which of them is bare; cut: a short sleeve, a pair of shorts
   const KID_SLEEVE_T = 0.45, SLEEVE_T = 0.50, SHORTS_T = 0.84;
-  // the cut of a trouser leg (spec.as: "suit" pressed, "close" tights; unsaid, jeans), in a boot ("!", spec.tuck) or over the shoe, and how its hem opens (spec.hem)
-  const legName = (sp, name) => { const q = name.split("#")[0], m = /^(?:cloth|suit|close)([MF])!?$/.exec(q); return m ? (sp.as || "cloth") + m[1] + (sp.kind === "legLo" ? (sp.tuck ? "!" : "") + (sp.over && !sp.tuck && sp.as !== "close" ? (sp.hem || "#100") + "," + (sp.hem ? sp.hem.slice(1) : 100) + "," + sp.over : sp.hem || "") : "") : sp.kind === "legLo" && !/^bare/.test(q) ? q + (sp.hem || "") : q; };
+  // the cut of a trouser leg (spec.as: "suit" pressed, "close" tights, "hose" stockings: the leg's own shape; unsaid, jeans), in a boot ("!", spec.tuck) or over the shoe, and how its hem opens (spec.hem)
+  const legName = (sp, name) => { const q = name.split("#")[0], m = /^(?:cloth|suit|close)([MF])!?$/.exec(q) || (sp.variant === "cloth" && /^leg/.test(sp.kind) ? /^bare([MF])\+/.exec(q) : null); return m && sp.as === "hose" ? "bare" + m[1] + sp.lv : m ? (sp.as || "cloth") + m[1] + (sp.kind === "legLo" ? (sp.tuck ? "!" : "") + (sp.over && !sp.tuck && sp.as !== "close" ? (sp.hem || "#100") + "," + (sp.hem ? sp.hem.slice(1) : 100) + "," + sp.over : sp.hem || "") : "") : sp.kind === "legLo" && !/^bare/.test(q) ? q + (sp.hem || "") : q; };
   // cuts both segments of a leg again, if that changes anything
   function legCut(leg, how) {
     for (const m of [leg.userData.main, leg.userData.lower]) {

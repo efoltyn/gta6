@@ -1270,9 +1270,9 @@ jabot: { tint: true, build(M, B) { const m = B.m, C = clothOf(B); if (!C.ok) ret
      and the shin were drawn wider each by a number of its own, so they met at the knee in a step:
      a ring round every knee in the street. One width now, and the shin opens or closes going down. */
   const LEG = { baggy: [1.10, 1.28], loose: [1.04, 1.12], slim: [0.96, 0.94], skinny: [0.93, 0.86], legg: [0.90, 0.82] };
-  // as: "suit" pressed, with a crease | "close" tights, breeches | unsaid: jeans (character.js humanLegCut)
+  // as: "suit" pressed, with a crease | "close" tights, breeches | "hose" the leg itself, in stockings or in nothing, under a skirt | unsaid: jeans (character.js humanLegCut)
   function legs(ch, cut, bare, as) {
-    const s = ch && ch.skinSlots, id = cut || as ? (cut || "") + (bare ? "~" : "") + "|" + (as || "") : undefined; if (!s || ch._legCut === id) return; ch._legCut = id; const C = LEG[cut], K = C ? C[0] : 1, hem = C && !bare ? "#" + Math.round(C[1] * 100) : "";
+    const s = ch && ch.skinSlots, id = cut || as ? (cut || "") + (bare ? "~" : "") + "|" + (as || "") : undefined; if (!s || ch._legCut === id) return; ch._legCut = id; const C = as === "hose" ? null : LEG[cut], K = C ? C[0] : 1, hem = C && !bare ? "#" + Math.round(C[1] * 100) : "";
     [s.legs, s.legsLower].forEach((L, j) => { for (const m of L || []) if (m && m.isMesh) {
       const b = m.userData._leg0 || (m.userData._leg0 = [m.scale.x, m.scale.z]), k = j && bare ? 1 : K; m.scale.x = b[0] * k; m.scale.z = b[1] * (1 + (k - 1) * 0.8);
     } });

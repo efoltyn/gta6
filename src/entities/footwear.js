@@ -722,8 +722,8 @@
   function shin(leg) {
     const foot = leg && leg.userData.foot, st = foot && STYLES[foot.userData.style], lower = leg && leg.userData.lower, spec = lower && lower.userData.limb;
     if (!st || !spec || !CBZ.humanSetShinEnd) return;
-    const hangs = st.fall && spec.as !== "close" && /^(cloth|suit)[MF]/.test(spec.shape || "");
-    const d = foot.userData.dims, endY = spec.variant === "bare" ? ANKLE_Y : hangs ? st.fall : st.hem;          // unit y above the sole
+    const hose = spec.as === "hose", hangs = st.fall && spec.as !== "close" && !hose && /^(cloth|suit)[MF]/.test(spec.shape || "");
+    const d = foot.userData.dims, endY = spec.variant === "bare" || hose ? ANKLE_Y : hangs ? st.fall : st.hem;          // unit y above the sole
     if (CBZ.humanLegCut) CBZ.humanLegCut(leg, { tuck: !!st.tuck, over: hangs ? st.over : 0 });
     CBZ.humanSetShinEnd(leg, -(d.sole + endY * d.H));
   }

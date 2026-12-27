@@ -361,8 +361,8 @@
     let xo;
     if (SH.pane) { const e = SH.pane[SH.pane.length - 1]; xo = e[0] + 0.6; fitd.h = [xo, W.ly + SH.hinge]; }
     else {
-      const O = outlineOf(SH, 60), N = outward(O); xo = -99; let y = 0;
-      for (let i = 0; i < O.length; i++) { const w = rimWidth(R, N[i]), px = O[i][0] + N[i][0] * w, py = O[i][1] + N[i][1] * w; if (O[i][0] > 0 && Math.abs(py - SH.hinge) < 3 && px > xo) { xo = px; y = py; } }
+      const O = outlineOf(SH, 60), N = outward(O); xo = -99;
+      for (let i = 0; i < O.length; i++) { const w = rimWidth(R, N[i]), px = O[i][0] + N[i][0] * w, py = O[i][1] + N[i][1] * w; if (O[i][0] > 0 && Math.abs(py - SH.hinge) < 3 && px > xo) xo = px; }
       fitd.h = [W.lx + xo, W.ly + SH.hinge];
     }
     const t = A.wire ? A.wire : A.t, in_ = A.wire ? -1.6 : R.half ? 0.4 : A.t + 0.25, hx = fitd.h[0] - in_, hy = fitd.h[1], hz = W.zf(fitd.h[0], hy) - (A.wire ? 4.5 : W.back + 0.1);

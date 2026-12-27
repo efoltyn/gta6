@@ -1220,7 +1220,7 @@
     const side = D.curl != null ? null : D.side || [0, 0], hOf = (c) => lerp(D.h[1], D.h[0], 0.5 + 0.5 * c);
     // a place on the crown: i its column, u how much of the foot's breadth is left, h how high (0..1 of the crown there)
     function crown(i, u, h, o) {
-      const a = A[i], [x0, w0] = ring[i], c = Math.cos(a), s = Math.sin(a), T = D.taper, tp = (c > 0 ? lerp(T[1], T[0], c * c) : lerp(T[1], T[2], c * c)) * h;
+      const a = A[i], [x0, w0] = ring[i], c = Math.cos(a), T = D.taper, tp = (c > 0 ? lerp(T[1], T[0], c * c) : lerp(T[1], T[2], c * c)) * h;
       const X = x0 / Rx * u, Z = w0 / Rw * u, up = sm01((h - 0.52) / 0.36), r = Math.hypot(X, Z), hh = hOf(Z);
       let x = x0 * u * (1 - tp) * (1 + (o || 0) / 80), w = w0 * u * (1 - tp) * (1 + (o || 0) / 95), y = h * hh;
       if (D.crease === "cattle") y -= up * (D.deep * bell(X / 0.29) * sm01((1.04 - Math.abs(Z + 0.02)) / 0.42) + D.deep * 0.55 * bell((Math.abs(X) - 0.66) / 0.21) * bell((Z - 0.12) / 0.62));
@@ -1289,7 +1289,7 @@
     const tS = Math.round(rows * 0.60) / rows, G = []; for (let j = 0; j <= rows; j++) G.push(A.map((a) => C.at(a, j / rows)));
     sheet(P("main"), S, G, OUTM, { fab: fab, wrap: true, pole: true, sm: far || sun ? null : (i, j, p, q) => { return [q.m - CLen(G, i, rows * tS), q.l, 3.2, -9]; }, sh: (i, j, p) => (j ? 1 : 0.86) * (0.96 + 0.07 * noise3(p[0] / 24, p[1] / 24, p[2] / 24)) });
     const W = sun ? 128 : 60, K = Q(lod, sun ? 9 : 7, 4), M = []; for (let j = 0; j <= K; j++) M.push([]);
-    A.forEach((a, i) => { const q = C.at(a, 0), l = Math.hypot(q[0], q[2]), nx = q[0] / 6100, nz = q[2] / 9600, h = Math.hypot(nx, nz); let d = -1, y = 0; const wave = sun ? 0.16 * Math.sin(3 * a + 0.8) + 0.10 * Math.sin(5 * a + 2) : 0.10 * Math.sin(2 * a + 0.6) + 0.07 * Math.sin(5 * a + 1); for (let j = 0; j <= K; j++) { const s = (j + 0.5) / K; M[j].push([q[0] + nx / h * d, q[1] + 0.6 + y, q[2] + nz / h * d]); const t = sun ? -0.10 - 0.26 * s + wave * s * 1.5 : lerp(-0.62, -0.86, s) + (Math.cos(a) > 0 ? 0.27 * Math.cos(a) : 0) + wave * s; d += Math.cos(t) * W / K; y += Math.sin(t) * W / K; } });
+    A.forEach((a, i) => { const q = C.at(a, 0), nx = q[0] / 6100, nz = q[2] / 9600, h = Math.hypot(nx, nz); let d = -1, y = 0; const wave = sun ? 0.16 * Math.sin(3 * a + 0.8) + 0.10 * Math.sin(5 * a + 2) : 0.10 * Math.sin(2 * a + 0.6) + 0.07 * Math.sin(5 * a + 1); for (let j = 0; j <= K; j++) { const s = (j + 0.5) / K; M[j].push([q[0] + nx / h * d, q[1] + 0.6 + y, q[2] + nz / h * d]); const t = sun ? -0.10 - 0.26 * s + wave * s * 1.5 : lerp(-0.62, -0.86, s) + (Math.cos(a) > 0 ? 0.27 * Math.cos(a) : 0) + wave * s; d += Math.cos(t) * W / K; y += Math.sin(t) * W / K; } });
     for (const r of M) r[n] = r[0].slice();
     leaf(P, S, M.map((r, j) => r.map((p) => (j ? S.over(p, 3) : p))), { th: sun ? 2.2 : 2.8, wrap: true, fab: fab, round: Q(lod, 3, 2), roles: { top: "main", under: "under", edge: "main" }, stitch: far || sun ? 0 : 7, first: 4, sh: (i, j) => [0.72, 0.92][j] || 1, underSh: (i, j) => [0.5, 0.7, 0.86][j] || 0.96 });
     hem(P("under"), S, G[0].map((p) => [p[0], p[1] - 1, p[2]]), 1.4, { fab: FAB.cotton }, 12);
