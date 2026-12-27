@@ -573,7 +573,7 @@
     // ---- the cage: twelve windows to a side, their clerks between
     const c = CAGE, cx = (c.x0 + c.x1) / 2, cl = c.x1 - c.x0; C.windows = [];
     for (const [z, s, sign] of [[c.z0, -1, T.show], [c.z1, 1, T.cash]]) {
-      P.box(cx, 0.6, z, cl, 0.98, 0.46, WALNUT); P.box(cx, 1.11, z + s * 0.04, cl + 0.1, 0.05, 0.66, 0x2b2f2c); P.box(cx, 0.17, z + s * 0.24, cl, 0.12, 0.04, BRASS); P.box(cx, 3.3, z, cl, 1.3, 0.4, WALNUT); P.box(cx, 2.62, z + s * 0.22, cl, 0.06, 0.06, BRASS); P.box(cx, 3.98, z, cl + 0.3, 0.1, 0.6, OAK); S.solid(c.x0, c.x1, z - 0.3, z + 0.3, 0, 4);
+      P.box(cx, 0.6, z, cl, 0.98, 0.46, WALNUT); P.box(cx, 1.11, z + s * 0.04, cl + 0.1, 0.05, 0.66, 0x2b2f2c); P.box(cx, 0.17, z + s * 0.24, cl, 0.12, 0.04, BRASS); P.box(cx, 3.3, z, cl, 1.3, 0.4, WALNUT); P.box(cx, 2.62, z + s * 0.22, cl, 0.06, 0.06, BRASS); P.box(cx, 3.98, z, cl + 0.3, 0.1, 0.6, OAK); S.solid(c.x0, c.x1, z - 0.3, z + 0.3, 0, 1.14); S.solid(c.x0, c.x1, z - 0.2, z + 0.2, 1.16, 4, { grille: true });      // the counter, and the grille on it with a slot for a hand
       for (let i = 0; i <= WN; i++) { const x = c.x0 + i * WP; P.box(x, 1.9, z + s * 0.06, 0.3, 1.6, 0.42, WALNUT); P.box(x, 1.9, z + s * 0.28, 0.1, 1.5, 0.03, BRASS); P.box(x, 0.62, z + s * 0.25, 0.3, 0.9, 0.05, 0x4a2c1a); }
       for (let i = 0; i < WN; i++) {
         const x = c.x0 + (i + 0.5) * WP, n = s < 0 ? i + 1 : WN - i, sec = s > 0 && i === 10, open = sec || (i * 5 + (s < 0 ? 0 : 3)) % 12 < 7;
