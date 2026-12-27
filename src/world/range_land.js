@@ -1,5 +1,7 @@
-/* THE FROSTBACK RANGE, DRAWN. Its shape is world/mountain_carve.js by the plan in world.js: a point every five metres, the ground
-   one stands on (F.rangeField). This is what it looks like.
+/* src/world/range_land.js
+   A MOUNTAIN RANGE, DRAWN. Its shape is a field somebody has made (world/mountain_carve.js carves them), a point every five
+   metres: the ground one stands on. This is what it looks like. Frontier's Frostback Range (frontier/land.js) and Gang City's
+   Mercy Range (city/snow_range.js) are drawn with it.
 
      THE PICTURES   what the range is made of, whatever mesh lies under it, so that a mountain keeps its form to the horizon
                       A  5 m    which way the ground faces (r, g), snow lying (b), hollow or crest (a)
@@ -10,19 +12,34 @@
      THE MESH       squares of forty by forty steps, of five metres near the eye, ten, then twenty. Each goes over into the next
                     coarser before that takes its place (`aDrop`: how far off that one lies), so nothing jumps and no gap opens
 
-     F.rangeLand(A, opts, tone)    lays it (world.js, with the rest of the ground); tone(col, x, z, y): the ground's display colour into col, and how much snow lies on it
-     F.woodAt(x, z)                how much wood a place carries, 0..1: planted there (trees.js), and painted from afar             */
+     range = CBZ.rangeLand(host)
+       range.lay(root, opts, tone)   a generator: lays it. opts for its material; tone(col, x, z, y): the ground's display colour
+                                     into col, and how much snow lies on it
+       range.woodAt(x, z)            how much wood a place carries, 0..1: planted there, and painted from afar (null: not its ground)
+       range.shade                   { uniforms, glsl }: the mountain's shadow, for whatever lies or stands round it
+       range.look                    what it draws just now
+     host    name
+             field    { x0, z0, w, d, nx, nz, fine, parcel, px, pz, hx     the ground it covers and its points
+                        h, snow, scree, flow                               heights; the rest 0..255, scree and flow every second point
+                        rugged(p, r) }                                     is parcel p, r a part of the range?
+             height(x, z), coldAt(x, z), snowGiven(x, z, h, gx, gz, flow, cold), grows(x, z, cold)    of the place
+             level(x, z, h)   how high that is for what grows there (h itself, if it says nothing)
+             wood             { from: [a, b, c, d], line }: the wood begins between a and b, here and there not before c..d, and
+                              ends about line
+             ask(sh)          what its shader asks the card for (landSkin.ask), air(mat, patch) its haze; both know the place
+             cold, tint, over GLSL: how cold it is at lp.xz, 0..1; the colour of its rock, a factor; what lies on top of it all
+             made(mat)        told of the material                                                                              */
 (function(C){
   "use strict";
-  const F=C&&C.frontier,G=F&&F.rangeField;if(!G||!window.THREE)return;
-  const {abs,max,min,floor,hypot,sqrt,atan2,cos,sin,PI}=Math,THREE=window.THREE,PHONE=C.deviceClass==="phone"||!!C.isMobileDevice;
-  const sm=(a,b,v)=>{v=(v-a)/(b-a);v=v<0?0:v>1?1:v;return v*v*(3-2*v);},mix=(a,b,t)=>a+(b-a)*t,S=(c,u,v)=>F.landSample(c,u,v);
+  if(!C||typeof THREE==="undefined"||!C.landSkin)return;
+  const {abs,max,min,floor,hypot,sqrt,atan2,cos,sin,PI}=Math,L=C.landSkin,S=L.sample;
+  const sm=(a,b,v)=>{v=(v-a)/(b-a);v=v<0?0:v>1?1:v;return v*v*(3-2*v);},mix=(a,b,t)=>a+(b-a)*t;
 
-  // ---- the pictures -----------------------------------------------------------
-  const W5=G.nx-1,D5=G.nz-1,W10=W5/2,D10=D5/2,W20=W5/4,D20=D5/4,PIC={};
   /* broken rock, looked at from in front, v its height: beds of uneven thickness, each in blocks that stand out or back a little
      and end in a step one could stand on; and all of it chipped, scoop against scoop with a sharp edge between, in three sizes */
+  let ROCK=null;
   function rockTile(){
+    if(ROCK)return ROCK;
     const N=256,H=new Float32Array(N*N),T=new Float32Array(N*N),B=new Uint8Array(N*N*4),mod=(a,n)=>(a%n+n)%n,byte=v=>v<0?0:v>255?255:v,fade=t=>(t=t<0?0:t>1?1:t,t*t*(3-2*t));
     const h=(i,j,s)=>{let v=Math.imul(i+s*131,1376312589)^Math.imul(j-s*57,1013904223);v=Math.imul(v^v>>>16,2246822519);return((v^v>>>13)>>>0)/4294967296;};
     const vn=(u,v,p,s)=>{u*=p;v*=p;const i=floor(u),j=floor(v),a=fade(u-i),b=fade(v-j),i0=mod(i,p),i1=mod(i+1,p),j0=mod(j,p),j1=mod(j+1,p);return mix(mix(h(i0,j0,s),h(i1,j0,s),a),mix(h(i0,j1,s),h(i1,j1,s),a),b)-.5;};
@@ -42,15 +59,21 @@
     }
     let lo=9,hi=-9;for(const z of H){lo=min(lo,z);hi=max(hi,z);}
     for(let y=0;y<N;y++)for(let x=0;x<N;x++){const k=y*N+x,l=y*N;B[k*4]=byte(127.5+(H[l+(x+1)%N]-H[l+(x+N-1)%N])*560);B[k*4+1]=byte(127.5+(H[(y+1)%N*N+x]-H[(y+N-1)%N*N+x])*560);B[k*4+2]=255*(H[k]-lo)/(hi-lo);B[k*4+3]=byte(127.5+T[k]*150);}
-    return B;
+    return ROCK=B;
   }
+
+  C.rangeLand=function(host){
+  const G=host.field,PHONE=C.deviceClass==="phone"||!!C.isMobileDevice;
+
+  // ---- the pictures -----------------------------------------------------------
+  const W5=G.nx-1,D5=G.nz-1,W10=W5/2,D10=D5/2,W20=W5/4,D20=D5/4,PIC={};
   const isRange=(p,r)=>p>=0&&r>=0&&p<G.px&&r<G.pz&&G.rugged(p,r);
   function* pictures(tone){
     const {h:H,nx:NX,nz:NZ}=G,FN=G.parcel/G.fine;
     // (what borders on the range, two points deep, so that it faces the right way at its hem)
     for(let r=0;r<G.pz;r++)for(let p=0;p<G.px;p++)if(!isRange(p,r)){
       let by=false;for(let j=-1;j<2;j++)for(let i=-1;i<2;i++)by=by||isRange(p+i,r+j);if(!by)continue;
-      for(let j=0;j<=FN;j++)for(let i=0;i<=FN;i++){const e=min(i,j,FN-i,FN-j);if(e<1||e>4)continue;const a=p*FN+i,b=r*FN+j;H[b*NX+a]=F.height(G.x0+a*G.fine,G.z0+b*G.fine);}
+      for(let j=0;j<=FN;j++)for(let i=0;i<=FN;i++){const e=min(i,j,FN-i,FN-j);if(e<1||e>4)continue;const a=p*FN+i,b=r*FN+j;H[b*NX+a]=host.height(G.x0+a*G.fine,G.z0+b*G.fine);}
     }
     yield;
     const A=PIC.A=new Uint8Array(W5*D5*4),B=PIC.B=new Uint8Array(W10*D10*4),K=PIC.C=new Uint8Array(W20*D20*4),D=PIC.D=new Uint8Array(W20*D20*4),E=PIC.E=new Uint8Array(W20*D20*4),wood=PIC.wood=new Uint8Array(W10*D10),at=(i,j)=>H[(j<0?0:j>=NZ?NZ-1:j)*NX+(i<0?0:i>=NX?NX-1:i)];
@@ -66,7 +89,7 @@
     const cold=new Float32Array((W20+1)*(D20+1)),lies=new Float32Array((W20+1)*(D20+1)),col=new THREE.Color();
     for(let j=0;j<=D20;j++){
       for(let i=0;i<=W20;i++){
-        const x=G.x0+i*20,z=G.z0+j*20;cold[j*(W20+1)+i]=F.coldAt(x,z);if(i===W20||j===D20)continue;
+        const x=G.x0+i*20,z=G.z0+j*20;cold[j*(W20+1)+i]=host.coldAt(x,z);if(i===W20||j===D20)continue;
         const o=(j*W20+i)*4;lies[j*(W20+1)+i]=tone(col,x,z,H[j*4*NX+i*4]);K[o]=255*min(1,col.r);K[o+1]=255*min(1,col.g);K[o+2]=255*min(1,col.b);
       }
       if(!(j&15))yield;
@@ -74,8 +97,8 @@
     for(let j=0;j<D10;j++){
       for(let i=0;i<W10;i++){
         const a=i*2,b=j*2,k=b*NX+a,o=(j*W10+i)*4,y=H[k],x=G.x0+i*10,z=G.z0+j*10,gx=(at(a+2,b)-at(a-2,b))/20,gz=(at(a,b+2)-at(a,b-2))/20,e=j*G.hx+i,fl=G.flow[e]/255,sc=G.scree[e]/255;
-        const c=mix(cold[(j>>1)*(W20+1)+(i>>1)],cold[(j+1>>1)*(W20+1)+(i+1>>1)],.5),w=y<12?0:woodOf(x,z,y,hypot(gx,gz),c,fl,sc);
-        B[o]=255*sc;B[o+1]=255*w;B[o+2]=255*fl;B[o+3]=255*max(F.snowGiven(x,z,y,gx,gz,fl,c),mix(lies[(j>>1)*(W20+1)+(i>>1)],lies[(j+1>>1)*(W20+1)+(i+1>>1)],.5));wood[j*W10+i]=255*w;
+        const c=mix(cold[(j>>1)*(W20+1)+(i>>1)],cold[(j+1>>1)*(W20+1)+(i+1>>1)],.5),lv=host.level?host.level(x,z,y):y,w=lv<WOOD.from[0]?0:woodOf(x,z,lv,hypot(gx,gz),c,fl,sc);
+        B[o]=255*sc;B[o+1]=255*w;B[o+2]=255*fl;B[o+3]=255*max(host.snowGiven(x,z,y,gx,gz,fl,c),mix(lies[(j>>1)*(W20+1)+(i>>1)],lies[(j+1>>1)*(W20+1)+(i+1>>1)],.5));wood[j*W10+i]=255*w;
       }
       if(!(j&31))yield;
     }
@@ -96,17 +119,17 @@
   }
   /* THE WOOD: to a line that the cold and the ground move, thinner and thinner below it, out of the chutes where the snow comes
      down, off loose stone and off what is too steep, in stands with clearings between. */
+  const WOOD=host.wood||{from:[12,26,30,60],line:236};
   function woodOf(x,z,y,sl,cold,flow,scree){
-    const line=236-52*cold+90*(S(0,x/470+.3,z/470)-.5)-30*sm(.4,.8,flow),stand=sm(.30,.46,S(0,x/57+.13,z/57+.13)*.42+S(0,(x+z*.4)/211,(z-x*.4)/211)*.58);
-    return sm(12,26,y)*sm(30,60,y+(S(0,x/57+.13,z/57+.13)-.5)*46)*(1-sm(line-60,line+50,y))*(1-sm(.72,1.15,sl))*(1-.9*sm(.42,.72,flow)*sm(.35,.6,sl))*(1-scree)*mix(stand,1,.35*sm(.2,.5,sl))*(1-sm(1250,1800,F.climate(x,z).e)*(1-cold));
+    const line=WOOD.line-52*cold+90*(S(0,x/470+.3,z/470)-.5)-30*sm(.4,.8,flow),stand=sm(.30,.46,S(0,x/57+.13,z/57+.13)*.42+S(0,(x+z*.4)/211,(z-x*.4)/211)*.58);
+    return sm(WOOD.from[0],WOOD.from[1],y)*sm(WOOD.from[2],WOOD.from[3],y+(S(0,x/57+.13,z/57+.13)-.5)*(WOOD.from[3]-14))*(1-sm(line-60,line+50,y))*(1-sm(.72,1.15,sl))*(1-.9*sm(.42,.72,flow)*sm(.35,.6,sl))*(1-scree)*mix(stand,1,.35*sm(.2,.5,sl))*(host.grows?host.grows(x,z,cold):1);
   }
-  const woodWas=F.woodAt;
-  F.woodAt=(x,z)=>{
-    const u=(x-G.x0)/10,v=(z-G.z0)/10,w=PIC.wood;if(!w||u<0||v<0||u>=W10-1||v>=D10-1)return woodWas?woodWas(x,z):0;
+  const woodAt=(x,z)=>{
+    const u=(x-G.x0)/10,v=(z-G.z0)/10,w=PIC.wood;if(!w||u<0||v<0||u>=W10-1||v>=D10-1)return null;
     const i=floor(u),j=floor(v),f=u-i,g=v-j,k=j*W10+i;return mix(mix(w[k],w[k+1],f),mix(w[k+W10],w[k+W10+1],f),g)/255;
   };
   function texture(k,w,h,srgb,wrap){
-    const t=new THREE.DataTexture(PIC[k],w,h,THREE.RGBAFormat,THREE.UnsignedByteType);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=PHONE?2:4;t.name="frontier range "+k;
+    const t=new THREE.DataTexture(PIC[k],w,h,THREE.RGBAFormat,THREE.UnsignedByteType);t.magFilter=THREE.LinearFilter;t.minFilter=THREE.LinearMipmapLinearFilter;t.generateMipmaps=true;t.anisotropy=PHONE?2:4;t.name=host.name+" "+k;
     if(wrap)t.wrapS=t.wrapT=THREE.RepeatWrapping;if(srgb&&THREE.SRGBColorSpace)t.colorSpace=THREE.SRGBColorSpace;t.needsUpdate=true;
     if(!C.keepTextures)t.onUpdate=()=>{t.image={data:null,width:w,height:h};t.onUpdate=null;PIC[k]=null;C.freedStaticArrays=true;};         // (the card has it)
     return t;
@@ -118,7 +141,7 @@
   /* THE MOUNTAIN'S SHADOW, for whatever lies or stands round it: 1 in the sun, 0 where the land stands in the way of it. (Low
      ground has it from afar only: a street, a car and a man in the same place are lit by the sun of the hour.) */
   const SHADE={uRgD:{value:null},uRgE:{value:null},uRgSun:SUN,uRgWA:WA,uRgWB:WB};
-  F.rangeShade={uniforms:SHADE,glsl:`uniform sampler2D uRgD,uRgE; uniform vec4 uRgSun,uRgWA,uRgWB;
+  const shade={uniforms:SHADE,glsl:`uniform sampler2D uRgD,uRgE; uniform vec4 uRgSun,uRgWA,uRgWB;
 float rangeShade(vec3 p,float eye){
   vec2 q=(p.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); float k=max(smoothstep(120.0,420.0,eye),smoothstep(8.0,30.0,p.y)); if(k<=0.0||min(q.x,q.y)<0.0||max(q.x,q.y)>1.0)return 1.0;
   q+=${`vec2(${(.5/W20).toFixed(7)},${(.5/D20).toFixed(7)})`}; float h=dot(textureLod(uRgD,q,0.0),uRgWA)+dot(textureLod(uRgE,q,0.0),uRgWB); return mix(1.0,smoothstep(h-0.03,h+0.045,uRgSun.w),k);
@@ -165,21 +188,23 @@ vec3 treesAt(vec2 p,float many,float px){
   // how deep the snow is: what the place is given, less what the slope lets go. A step in a cliff holds a little, a chute more, a crack a trace
   float deep=ra.b*1.45+give*(1.15*smoothstep(0.50,0.78,N.y)+0.90*rk*smoothstep(0.58,0.84,Nr.y)*(0.35+0.65*k2.r)+0.55*smoothstep(0.42,0.75,run)*smoothstep(0.42,0.60,N.y))-0.55*max(0.0,-hollow)*(1.0-0.5*give);
   float fray=rel.x*0.62+(k3.r-0.5)*0.34, sn=smoothstep(0.50,0.80,deep-fray); sn=max(sn,rk*0.55*smoothstep(0.24,0.60,deep)*smoothstep(-0.05,0.30,(k3.b-0.5)*0.7-rel.x));
-  float soil=(1.0-rk)*(1.0-sn)*(1.0-sc);
-  if(soil>0.02){ float landSnow=0.0;`+F.groundGLSL+`
+  float soil=(1.0-rk)*(1.0-sn)*(1.0-sc), duff=soil*smoothstep(0.10,0.55,rb.g);                                    // (under trees: needles and shade)
+  if(soil>0.02){ float landSnow=0.0;`+L.GROUND+`
   }
-  vec3 base=diffuseColor.rgb;
+  vec3 base=mix(diffuseColor.rgb,${V3(.034,.036,.021)}*(0.7+0.7*k3.r),duff*0.72);
   float band=texture2D(uLandN,vec2(0.37+(lp.x+lp.z)*0.0004,bed/118.0)).r, wet=landTwo(vec2(lp.x/29.0,ly/310.0),vec2(lp.z/29.0,ly/310.0),wx).r;
   vec3 rock=mix(${V3(.062,.062,.066)},${V3(.236,.220,.196)},smoothstep(0.24,0.64,band*0.42+k2.r*0.32+k1.r*0.14+rel.y*0.40));
   rock=mix(rock,${V3(.190,.148,.110)},smoothstep(0.55,0.80,k2.b*0.4+k1.b*0.2+band*0.4)*0.40);
-  rock*=(0.58+0.84*clamp(rel.x*0.8+0.5,0.0,1.0))*(1.0-0.34*smoothstep(0.52,0.80,wet)*smoothstep(0.9,1.7,st));
+  rock*=(0.58+0.84*clamp(rel.x*0.8+0.5,0.0,1.0))*(1.0-0.34*smoothstep(0.52,0.80,wet)*smoothstep(0.9,1.7,st))`+(host.tint?"*"+host.tint:"")+`;
   vec3 loose=mix(${V3(.150,.142,.130)},${V3(.262,.246,.222)},clamp(rel.x*0.9+0.5,0.0,1.0))*(0.84+0.32*k1.b);
-  float cold=smoothstep(0.0,1.0,(-climate(lp.xz).y-1615.0)/590.0);
+  float cold=`+host.cold+`;
   vec3 trees=mix(${V3(.017,.032,.019)},${V3(.050,.064,.062)},cold*0.6)*(0.45+1.10*side);
   base=mix(mix(base,loose,sc),rock,rk); base=mix(base,trees,fir); sn*=1.0-0.90*fir;
   vec3 Ns=N, snow=${V3(.60,.640,.695)};
   if(sn>0.02){
     vec4 sw=snowAt(lp.xz,eye); snow*=mix(vec3(0.78,0.85,0.94),vec3(1.06),smoothstep(0.26,0.70,sw.b)); landGlint=max(landGlint*soil,sn*sw.a);
+    // on a steep face it comes down in runnels, one beside the other
+    float fall=smoothstep(0.50,0.78,st)*(1.0-smoothstep(900.0,2600.0,eye))*(0.35+0.65*smoothstep(30.0,160.0,eye)); if(fall>0.01){vec4 rl=landTwo(vec2(lp.x/21.0,ly/190.0),vec2(lp.z/21.0,ly/190.0),wx), rm=eye<420.0?landTwo(vec2(lp.x/6.3,ly/71.0),vec2(lp.z/6.3,ly/71.0),wx):vec4(0.5); snow*=mix(vec3(1.0),mix(vec3(0.74,0.83,0.94),vec3(1.05),smoothstep(0.25,0.70,rl.r*0.62+mix(rm.r,0.5,smoothstep(160.0,420.0,eye))*0.38)),fall);}
     Ns=N-(1.0-rk*0.5)*vec3(sw.r,0.0,sw.g); Ns=normalize(Ns+g*(4.0*sn*(1.0-sn)*0.7*(1.0-smoothstep(25.0,110.0,eye))/(length(g)+0.15)));
   }
   base=mix(base,snow,sn)*(1.0-0.42*throw_*(1.0-fir));
@@ -188,18 +213,18 @@ vec3 treesAt(vec2 p,float many,float px){
   vec4 rc=texture2D(uRgC,${at(4)});
   rgLit=vec3(rangeShade(lp,eye),rc.a*(1.0-0.42*max(hollow,0.0))*(1.0-0.45*rk*clamp(0.3-rel.x,0.0,1.0)),sn); rgLit.y*=1.0+0.38*(1.0-rgLit.x);
   diffuseColor.rgb=base;
-}`+(F.farRoadsGLSL||"");
+}`+(host.over||"");
   function skin(opts){
     const m=new THREE.MeshLambertMaterial(Object.assign({polygonOffset:true,polygonOffsetFactor:1,polygonOffsetUnits:8},opts)),T={uRgA:texture("A",W5,D5),uRgB:texture("B",W10,D10),uRgC:texture("C",W20,D20,true),uRgR:texture("R",256,256,false,true)};
-    m.name="frontier-range";(F.landMats||(F.landMats=[])).push(m);m.userData._cbzFogScaled=true;SHADE.uRgD.value=texture("D",W20,D20);SHADE.uRgE.value=texture("E",W20,D20);m.userData.pictures=T;
-    return F.highAir(m,sh=>{
+    m.name="range-land";if(host.made)host.made(m);SHADE.uRgD.value=texture("D",W20,D20);SHADE.uRgE.value=texture("E",W20,D20);m.userData.pictures=T;
+    return host.air(m,sh=>{
       if(sh.vertexShader.indexOf("#include <begin_vertex>")<0||sh.fragmentShader.indexOf("#include <normal_fragment_maps>")<0)return;
-      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+DECL);F.landAsk(sh);for(const k in T)sh.uniforms[k]={value:T[k]};sh.uniforms.uRgLod=LOD;
+      sh.fragmentShader=sh.fragmentShader.replace("#include <common>","#include <common>\n"+DECL);host.ask(sh);for(const k in T)sh.uniforms[k]={value:T[k]};sh.uniforms.uRgLod=LOD;
       sh.vertexShader=sh.vertexShader.replace("#include <common>","#include <common>\nattribute vec2 aDrop;\nuniform vec2 uRgLod;")
         .replace("#include <beginnormal_vertex>","vec3 objectNormal=vec3(0.0,1.0,0.0);")
         .replace("#include <begin_vertex>",`#include <begin_vertex>
 { float rd=distance((modelMatrix*vec4(transformed,1.0)).xyz,cameraPosition); vec2 rg=smoothstep(uRgLod*0.60,uRgLod*0.94,vec2(rd)); transformed.y+=mix(aDrop.x*rg.x,aDrop.y,rg.y); }`);
-      sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",`{ vec2 q=(vLandW.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); diffuseColor.rgb*=texture2D(uRgC,${at(4)}).rgb*texture2D(map,vLandW.xz/12.0).rgb; }`)
+      sh.fragmentShader=sh.fragmentShader.replace("#include <map_fragment>",`{ vec2 q=(vLandW.xz-vec2(${G.x0}.0,${G.z0}.0))/vec2(${G.w}.0,${G.d}.0); diffuseColor.rgb*=texture2D(uRgC,${at(4)}).rgb${opts.map?"*texture2D(map,vLandW.xz/12.0).rgb":""}; }`)
         .replace("#include <color_fragment>","#include <color_fragment>"+SKIN)
         .replace("#include <normal_fragment_maps>","#include <normal_fragment_maps>\nnormal=normalize((viewMatrix*vec4(rgN,0.0)).xyz);")
         /* THE LIGHT ON IT. The sun it gets is the sun of the hour, but never from straight above: at noon a mountain has no form,
@@ -207,7 +232,7 @@ vec3 treesAt(vec2 p,float many,float px){
            lit by the sky alone, and is blue. */
         .replace("#include <lights_fragment_begin>","vec3 rgNow=(viewMatrix*vec4(uCbzHazeSun,0.0)).xyz, rgTo=(viewMatrix*vec4(uRgSun.xyz,0.0)).xyz;\n"+THREE.ShaderChunk.lights_fragment_begin.replace("getDirectionalLightInfo( directionalLight, directLight );","getDirectionalLightInfo( directionalLight, directLight );\n\t\tif(dot(directLight.direction,rgNow)>0.998){directLight.direction=rgTo;directLight.color*=rgLit.x;}"))
         .replace("#include <aomap_fragment>","#include <aomap_fragment>\nreflectedLight.indirectDiffuse*=rgLit.y*mix(vec3(1.0),vec3(0.84,0.97,1.16),rgLit.z);\n{ float d=reflectedLight.directDiffuse.g; reflectedLight.directDiffuse*=(1.0-rgLit.z*0.62*max(0.0,d-0.40)/max(d,0.01))*(1.0+landGlint); }");
-    },"frontier-range-1",false,true);
+    });
   }
   // the sun the range is shown by, and which of the eight horizons it stands over
   function sunNow(){
@@ -249,7 +274,7 @@ vec3 treesAt(vec2 p,float many,float px){
     else{g.setIndex(INDEX);if(!all)g.setDrawRange(q*2400,2400);}
     const u=all?have||[0,1,2,3]:[q],b=new THREE.Box3();for(const e of u){b.expandByPoint(TMP.set(x+(e&1?w:0),o.lo[e]-3,z+(e&2?w:0)));b.expandByPoint(TMP.set(x+(e&1?2*w:w),o.hi[e]+3,z+(e&2?2*w:w)));}
     g.boundingBox=b;g.boundingSphere=b.getBoundingSphere(new THREE.Sphere());
-    const m=new THREE.Mesh(g,MAT);m.name="Frontier range";m.receiveShadow=true;m.visible=false;m.matrixAutoUpdate=false;m.userData.terrain=m.userData.block=true;GROUP.add(m);return o.part[q]=m;
+    const m=new THREE.Mesh(g,MAT);m.name=host.name;m.receiveShadow=true;m.visible=false;m.matrixAutoUpdate=false;m.userData.terrain=m.userData.block=true;GROUP.add(m);return o.part[q]=m;
   }
   const TMP=new THREE.Vector3(),SHOWN=[],EYE={x:1e9,y:0,z:0};
   function show(m){if(m.userData.at!==stamp){m.userData.at=stamp;m.visible=true;SHOWN.push(m);}}
@@ -274,17 +299,19 @@ vec3 treesAt(vec2 p,float many,float px){
     const c=C.camera&&C.camera.position;if(!c||!NODES||!GROUP.parent)return;sunNow();
     const s=GROUP.parent.position,x=c.x-s.x,y=c.y-s.y,z=c.z-s.z;if(abs(x-EYE.x)+abs(y-EYE.y)+abs(z-EYE.z)<4)return;EYE.x=x;EYE.y=y;EYE.z=z;choose(EYE);
   }
-  F.rangeLook={get squares(){return SHOWN.length;},get near(){return NEAR.size;},lod:LOD.value,tick:()=>{EYE.x=1e9;tick();},sun:SUN.value,pictures:PIC};
+  const look={get squares(){return SHOWN.length;},get near(){return NEAR.size;},lod:LOD.value,tick:()=>{EYE.x=1e9;tick();},sun:SUN.value,pictures:PIC};
 
-  F.rangeLand=function*(A,opts,tone){
+  function* lay(root,opts,tone){
     for(let r=0;r<G.pz;r++){for(let p=0;p<G.px;p++)isRange(p,r);yield;}
     if(!G.h)return;yield* pictures(tone);yield;
-    index();MAT=skin(opts);GROUP=new THREE.Group();GROUP.name="Frostback Range";GROUP.userData.terrain=true;A.root.add(GROUP);NODES=[];
+    index();MAT=skin(opts);GROUP=new THREE.Group();GROUP.name=host.name+" land";GROUP.userData.terrain=true;root.add(GROUP);NODES=[];
     for(let r=0;r<G.pz;r+=2)for(let p=0;p<G.px;p+=2){
       const have=[0,1,2,3].filter(q=>isRange(p+(q&1),r+(q>>1)));if(!have.length)continue;
       const n={i0:p*80,j0:r*80,have,far:square(p*80,r*80,4),mid:[]};NODES.push(n);mesh(n.far,4,have);yield;
       for(const q of have){n.mid[q]=square(n.i0+(q&1?80:0),n.j0+(q&2?80:0),2);yield;}
     }
     C.cityDistantLandmarkFar=max(C.cityDistantLandmarkFar||0,8400);tick();C.onAlways?.(91.9,tick);
+  }
+  return {lay,woodAt,shade,look};
   };
 })(window.CBZ);

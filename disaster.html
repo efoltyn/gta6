@@ -480,6 +480,10 @@ document.body.appendChild(b);}}catch(e){}})();
      rockscliffs.js's fractured boulders on the mountains you can actually walk on.
      MUST load AFTER terrain_overhaul.js (reads CBZ.terrainFogScale) and BEFORE
      city/biome_snow.js, which reads CBZ.mtn* at PARSE time. -->
+<!-- mountains carved by water, ice and rockfall (Frontier's Frostback Range) -->
+<script src="src/world/mountain_carve.js?v=mtn1227"></script>
+<script src="src/world/land_skin.js?v=mtn1227"></script>
+<script src="src/world/range_land.js?v=mtn1227"></script>
 <!-- The massif SKIN: per-pixel snow/rock/forest shading on a lit Standard material.
      Reads CBZ.gfxRegisterPbr lazily; city/biome_snow.js calls CBZ.alpineSkin at build time. -->
 <script src="src/world/alpine_skin.js?v=wreal0929"></script>
