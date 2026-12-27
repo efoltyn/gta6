@@ -580,7 +580,8 @@
     }
     g.globalAlpha = 1;
   }
-  // footway: 4 slabs of 1.5 m along u (6 m period), one slab across v
+  // footway: 4 slabs of 1.5 m along u (6 m period), one 1.5 m slab across v
+  // (whoever lays it divides the walk's depth into whole slabs: slabsAcross)
   function footwayCanvas() {
     const c = canvas(512, 128), g = c.getContext("2d"), rnd = lcg(71);
     // CONCRETE GREY, NOT PAPER. At ~150 sRGB these slabs washed out to a flat
@@ -632,8 +633,15 @@
       g.fillStyle = "rgba(46,44,40,0.95)"; g.fillRect(x - 1.5, 0, 3, 128);       // the tooled joint (~1 cm)
       g.fillStyle = "rgba(168,163,154,0.45)"; g.fillRect(x + 2, 0, 1, 128);     // trowelled arris
     }
+    // ... and along the walk: half a joint at each edge of the one slab across
+    for (const y of [0, 128]) {
+      g.fillStyle = "rgba(70,66,60,0.30)"; g.fillRect(0, y - 4, 512, 8);
+      g.fillStyle = "rgba(46,44,40,0.90)"; g.fillRect(0, y - 1.2, 512, 2.4);
+    }
     return c;
   }
+  // how many slabs lie side by side across a walk `depth` metres deep
+  function slabsAcross(depth) { return Math.max(1, Math.round(depth / 1.5)); }
   // kerb: top half = granite top (v 0..0.5), bottom half = sawn face; 4 x 1 m stones
   function kerbCanvas() {
     const c = canvas(256, 128), g = c.getContext("2d"), rnd = lcg(29);
@@ -726,6 +734,28 @@
      made once and shared: a town costs geometry, never another texture set
      or another shader program.
      ================================================================== */
+  // lane arrows, 3 m long: polygons in (lateral, forward) metres
+  const ARROWS = {
+    through: [[[-0.13, 0], [0.13, 0], [0.13, 1.9], [-0.13, 1.9]], [[-0.45, 1.9], [0.45, 1.9], [0, 3.0]]],
+    // lateral + = toward the kerb (a right turn), - = toward the centre line
+    throughRight: [[[-0.13, 0], [0.13, 0], [0.13, 1.9], [-0.13, 1.9]], [[-0.45, 1.9], [0.45, 1.9], [0, 3.0]],
+      [[0.13, 0.9], [0.62, 0.9], [0.62, 1.14], [0.13, 1.14]], [[0.62, 0.6], [0.62, 1.44], [1.18, 1.02]]],
+  };
+  // (the inner lane's: the same arrow seen in a mirror)
+  ARROWS.throughLeft = ARROWS.throughRight.map(function (poly) { return poly.map(function (p) { return [-p[0], p[1]]; }); });
+
+  // the street's own share of the one asphalt (a highway fades to it at the edge of town)
+  function streetTone() {
+    const A = CBZ.roadLook && CBZ.roadLook.asphalt && CBZ.roadLook.asphalt("street");
+    return A && A.tint != null ? (A.tint & 255) / 255 : 1;
+  }
+  // THE yellow and THE white of every road (city/road_look.js). ColorManagement
+  // is off: its hexes ARE the linear albedo
+  function paintLinear() {
+    const RP = (CBZ.roadLook && CBZ.roadLook.paint) || {};
+    const rgb = function (h) { return [(h >> 16 & 255) / 255, (h >> 8 & 255) / 255, (h & 255) / 255]; };
+    return { white: rgb(RP.white != null ? RP.white : 0x999b98), yellow: rgb(RP.yellow != null ? RP.yellow : 0x9e660d) };
+  }
   let _look = null;
   const _townRoadMats = new Map();
   function look(THREE) {
@@ -745,7 +775,8 @@
       if (CBZ.roadPaintWear) CBZ.roadPaintWear(m);
       return m;
     }
-    const white = paintMat(0.60, 0.61, 0.60), yellow = paintMat(0.62, 0.40, 0.05);
+    const PL = paintLinear(), wl = PL.white, yl = PL.yellow;
+    const white = paintMat(wl[0], wl[1], wl[2]), yellow = paintMat(yl[0], yl[1], yl[2]);
     const ironTex = texOf(THREE, ironCanvas(), false);
     const ironMat = new THREE.MeshLambertMaterial({ map: ironTex, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -6 });
     const grimeTex = texOf(THREE, grimeCanvas(), false);
@@ -771,7 +802,7 @@
       CBZ.asphaltDetail(roadMat, {
         origin: shared ? { x: 0, z: 0 } : { x: (G.minX + G.maxX) / 2, z: (G.minZ + G.maxZ) / 2 },
         lanes: { laneW: G.laneW, lanesPerDir: G.nL, median: 0 },   // u is median-relative already
-        gutter: P.gutter,
+        gutter: P.gutter, tone: streetTone(),
       });
     } else roadMat.color.setRGB(0.08, 0.08, 0.085);
     // The library's roughness map scatters metre-scale glossy blotches that
@@ -862,16 +893,17 @@
     const road = new Acc({ lane: true });
     function roadVert(x, z, ji, jj, strip) {
       // lane attribute: (u median-relative, e to kerb, w lane weight)
-      let u, w = 1, ave;
+      let u, w = 1, ave, alongX = strip ? !strip.vertical : false;
       if (strip) { u = strip.vertical ? x - strip.line : z - strip.line; ave = strip.ave; }
       else {
         const dx = x - X[ji], dz = z - Z[jj];
         const sx = G.SX(ji, jj), sz = G.SZ(ji, jj);
         // which leg this point belongs to: past the diagonal of the box
         if (Math.abs(dz) * sx >= Math.abs(dx) * sz) { u = dx; w = clamp(1 - (sz - Math.abs(dz)) / 5, 0, 1); ave = G.isAve(ji); }
-        else { u = dz; w = clamp(1 - (sx - Math.abs(dx)) / 5, 0, 1); ave = false; }
+        else { u = dz; w = clamp(1 - (sx - Math.abs(dx)) / 5, 0, 1); ave = false; alongX = true; }
       }
       if (ave) u = (u < 0 ? -1 : 1) * Math.max(0, Math.abs(u) - G.medHalf);
+      if (alongX) w = -w;                  // the sign says which way the street runs (materials.js asphaltDetail)
       const e = G.kerbDist(x, z);
       return road.v(x, Y, z, x * 0.25, z * 0.25, null, [u, e, w]);
     }
@@ -1062,6 +1094,7 @@
     const foot = new Acc({ color: true });
     const kerb = new Acc({ color: true, normals: true });
     const tact = new Acc({});
+    const SLABS = slabsAcross(FW - KT);
     const lotLoops = [];                         // per block: [{x,y,z}] back-edge loop
     // depth samples across a full-width (FW) footway; corners squeeze them
     const DS = [0, KT, 0.6, 0.9, KT + P.driveRun, FW - P.backRun, KT + P.rampRun, FW].filter(function (d) { return d <= FW; });
@@ -1174,7 +1207,7 @@
             // darkens the back edge where the walk meets the building line
             const kerbGrime = (1 - 0.13 * (1 - sstep((d - KT) / 0.7)))
               * (1 - 0.10 * sstep((d - (s.dmax - 0.55)) / 0.55));
-            fc.push(foot.v(x, y, z, s.s / 6, (d - KT) / (FW - KT), tone * kerbGrime * footTone(x, z)));
+            fc.push(foot.v(x, y, z, s.s / 6, (d - KT) / (FW - KT) * SLABS, tone * kerbGrime * footTone(x, z)));
           }
           fcols.push(fc);
           // kerb top band (0..KT)
@@ -1274,7 +1307,9 @@
     }
     function wornTone(x, z, salt) { const t = hsh(Math.round(x * 2), Math.round(z * 2), salt); return 0.72 + t * 0.28 - (t < 0.06 ? 0.25 : 0); }
     const bayMarks = [];                   // parking T-marks held for finishRed (ctx.deferBays)
-    const LW = 0.12;                       // line width (4-6 in)
+    // widths and cadence from the shared contract (city/road_look.js)
+    const RL = CBZ.roadLook || {};
+    const LW = RL.line || 0.10, DASH = RL.dash || 3, CYCLE = RL.cycle || 12, HGAP = (RL.gapDouble || 0.10) / 2;
     const SOLID = 15;                      // solid lane line into the stop bar
     function dep0(hc) { return G.cwFar(hc) + 0.5; }   // lines resume 0.5 m past the crosswalk
     // one street, one block long: vertical = line li of X between Z[j0] and Z[j0+1]
@@ -1305,7 +1340,7 @@
       const y0 = !rl0 ? (on0 ? 0 : -I.hc0) : bend0 ? tan0 : G.stopNear(I.hc0);
       const y1 = !rl1 ? len + (on1 ? 0 : I.hc1) : len - (bend1 ? tan1 : G.stopNear(I.hc1));
       // centreline: double yellow (a solid yellow each side of the median on the avenues)
-      const yo = I.ave ? base + 0.04 : 0.06;
+      const yo = I.ave ? base + 0.04 : HGAP;
       frameRect(yellow, F, yo, yo + LW, y0, y1, wornTone(F.ox, F.oz, 3));
       frameRect(yellow, F, -yo - LW, -yo, y0, y1, wornTone(F.ox, F.oz, 4));
       const edgeU = base + I.lanes * I.lw;
@@ -1332,11 +1367,11 @@
           const solidA = !rlEnd ? (fw > 0 ? d1 : d0) : bar ? (fw > 0 ? barFar - SOLID : barFar) : (fw > 0 ? d1 + 1 : d0 - 1);
           const solidB = !rlEnd ? (fw > 0 ? d1 : d0) : bar ? (fw > 0 ? barFar : barFar + SOLID) : (fw > 0 ? d1 + 1 : d0 - 1);
           if (bar) frameRect(white, F, u - LW / 2, u + LW / 2, Math.max(d0, Math.min(solidA, solidB)), Math.min(d1, Math.max(solidA, solidB)), wornTone(F.ox + u, F.oz, 5));
-          // dashes from the departure end: 3 m on, 9 m off
+          // dashes from the departure end
           const dep = fw > 0 ? d0 : d1;
-          const nq = Math.ceil(len / 12) + 1;
+          const nq = Math.ceil(len / CYCLE) + 1;
           for (let q = 0; q < nq; q++) {
-            const a = fw > 0 ? dep + q * 12 : dep - q * 12 - 3, b = a + 3;
+            const a = fw > 0 ? dep + q * CYCLE : dep - q * CYCLE - DASH, b = a + DASH;
             if (fw > 0 ? b > solidA - 1 : a < solidB + 1) break;
             frameRect(white, F, u - LW / 2, u + LW / 2, a, b, wornTone(F.ox + u + a, F.oz + a, 6));
           }
@@ -1399,7 +1434,7 @@
       const Rb = G.Rat(i, j), ax = hx[i] + Rb, az = hz[j] + Rb;           // centre line radii
       const cx = X[i] + sxL * ax, cz = Z[j] + szL * az;                   // the kerb return's centre
       const I = stripInfo(true, i, szL > 0 ? j : j - 1);
-      const base = I.ave ? G.medHalf : 0, yo = I.ave ? base + 0.04 : 0.06;
+      const base = I.ave ? G.medHalf : 0, yo = I.ave ? base + 0.04 : HGAP;
       arcBand(yellow, cx, cz, sxL, szL, ax - yo - LW, az - yo - LW, ax - yo, az - yo, wornTone(cx, cz, 3));
       arcBand(yellow, cx, cz, sxL, szL, ax + yo, az + yo, ax + yo + LW, az + yo + LW, wornTone(cx, cz, 4));
       const edgeU = base + I.lanes * I.lw, room = I.hL - P.gutter - 0.1;
@@ -1416,14 +1451,9 @@
       for (let i = 0; i <= NX; i++) for (let j = 0; j <= NZ; j++) if (G.controlAt(i, j).kind === "bend" && (!G.MASK || G.realJ(i, j))) bendLines(i, j);
     }
     // crosswalks (continental) + arrows, per junction leg
-    const ARROWS = {
-      through: [[[-0.13, 0], [0.13, 0], [0.13, 1.9], [-0.13, 1.9]], [[-0.45, 1.9], [0.45, 1.9], [0, 3.0]]],
-      // lateral + = toward the kerb (a right turn), - = toward the centre line
-      right: [[[-0.13, 0], [0.13, 0], [0.13, 1.66], [-0.13, 1.66]], [[-0.13, 1.66], [0.72, 1.66], [0.72, 1.92], [-0.13, 1.92]], [[0.72, 1.34], [0.72, 2.24], [1.35, 1.79]]],
-      left: [[[-0.13, 0], [0.13, 0], [0.13, 1.66], [-0.13, 1.66]], [[-0.72, 1.66], [0.13, 1.66], [0.13, 1.92], [-0.72, 1.92]], [[-0.72, 1.34], [-0.72, 2.24], [-1.35, 1.79]]],
-      throughRight: [[[-0.13, 0], [0.13, 0], [0.13, 1.9], [-0.13, 1.9]], [[-0.45, 1.9], [0.45, 1.9], [0, 3.0]],
-        [[0.13, 0.9], [0.62, 0.9], [0.62, 1.14], [0.13, 1.14]], [[0.62, 0.6], [0.62, 1.44], [1.18, 1.02]]],
-    };
+    /* WHAT A LANE'S ARROW SAYS IS WHAT ITS TRAFFIC DOES: a car goes straight
+       on from either lane and keeps its lane round a corner (vehicles.js
+       beginTurn), so the inner one is through-and-left, not left only. */
     function drawArrow(F, shape) {
       for (const poly of ARROWS[shape]) {
         if (poly.length === 4) { frameTri(white, F, poly[0], poly[1], poly[2], 0.9); frameTri(white, F, poly[0], poly[2], poly[3], 0.9); }
@@ -1458,7 +1488,7 @@
             for (let idx = 0; idx < nLn; idx++) {
               const u = s * (base + (idx + 0.5) * lw);
               const F = { ox: X[i] + u, oz: Z[j] + sg * (aBase + 3.0), rx: s, rz: 0, fx: 0, fz: -sg };
-              drawArrow(F, idx === 0 ? "left" : (idx === nLn - 1 ? "throughRight" : "through"));
+              drawArrow(F, idx === 0 ? "throughLeft" : (idx === nLn - 1 ? "throughRight" : "through"));
             }
           }
           if (G.legB(i, sg, j)) {
@@ -1467,7 +1497,7 @@
             for (let idx = 0; idx < nLn; idx++) {
               const u = s * ((idx + 0.5) * lw);
               const F = { ox: X[i] + sg * (aBase + 3.0), oz: Z[j] + u, rx: 0, rz: s, fx: -sg, fz: 0 };
-              drawArrow(F, idx === 0 ? "left" : (idx === nLn - 1 ? "throughRight" : "through"));
+              drawArrow(F, idx === 0 ? "throughLeft" : (idx === nLn - 1 ? "throughRight" : "through"));
             }
           }
         }
@@ -1705,6 +1735,7 @@
     // metro_ground.js: a metro's kilometres of street are the same asphalt,
     // footway, kerb and paint, never a second texture set or program)
     look: function () { return look(window.THREE); },
+    slabsAcross: slabsAcross, arrows: ARROWS, paintLinear: paintLinear, streetTone: streetTone,
     sharedAsphalt: function (laneW, lanesPerDir) { return asphalt(window.THREE, { laneW: laneW || 3.6, nL: lanesPerDir || 2 }, true); },
   };
 })();

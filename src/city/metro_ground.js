@@ -111,7 +111,18 @@
     lens: sq([0.45, 0.43, 0.38]), soundwall: sq([0.28, 0.25, 0.20]), mound: sq([0.28, 0.15, 0.075]),
     crops: [sq([0.30, 0.235, 0.09]), sq([0.075, 0.12, 0.04]), sq([0.055, 0.095, 0.035]), sq([0.15, 0.095, 0.055])],
   };
-  const YELLOW = [1.0, 0.656, 0.083], WHITE = [1, 1, 1];
+  // all paint is one mesh in the kit's WHITE; the shared yellow is a vertex colour over it
+  const WHITE = [1, 1, 1], YELLOW = (function () {
+    const PL = CBZ && CBZ.streetKit && CBZ.streetKit.paintLinear ? CBZ.streetKit.paintLinear() : null;
+    return PL ? PL.yellow.map(function (v, i) { return Math.min(1, v / Math.max(0.05, PL.white[i])); }) : [1.0, 0.656, 0.083];
+  })();
+  const LOOK = (CBZ && CBZ.roadLook) || {};
+  const LW = LOOK.line || 0.10, DASH = LOOK.dash || 3, CYCLE = LOOK.cycle || 12, HGAP = (LOOK.gapDouble || 0.10) / 2;
+  const LANE = 3.6, ART_LANES = 2;        // what the traffic drives on an arterial (metro.js roadRecords), whatever the plan's tier says
+  // the junction's paint, metres past the crossing street's edge (the street kit's own setbacks)
+  const XW0 = 0.6, XW1 = 3.6, BAR0 = 4.8, BAR1 = 5.4, SOLID = 15;
+  // a dropped kerb at a crossing: a 13 mm lip, 8.3 % up over 1.4 m, flat flared sides
+  const RAMP = { lip: 0.013, run: 1.4, flare: 0.6, tactile: 0.61 };
 
   function clamp(v, a, b) { return v < a ? a : v > b ? b : v; }
   function lerp(a, b, t) { return a + (b - a) * t; }
@@ -350,6 +361,60 @@
         }
       }
     }
+
+    /* ---------------- dropped kerbs: where a crosswalk meets a kerb ----------------
+       rec.rd: the ramps of one block or pad, { e: face (0 z0, 1 x1, 2 z1, 3 x0),
+       lo, hi: along it, world metres }. The far side of a T has one too. At a
+       corner each street's ramp keeps to its own half of the arc, so there are
+       two of them with full kerb between, and they never meet. */
+    {
+      const byLine = new Map();
+      for (const l of [S.blocks, S.pads]) for (const r of l) for (const f of [[0, r.z0], [1, r.x1], [2, r.z1], [3, r.x0]]) {
+        const k = f[0] + "|" + Math.round(f[1] * 10); let a = byLine.get(k); if (!a) byLine.set(k, a = []); a.push(r);
+      }
+      for (const n of S.nodes) {
+        if (n.skip || !n.cross) continue;
+        for (const lg of [["legN", 0, 1, n.hN], ["legS", 0, -1, n.hS], ["legE", 1, 1, n.hE], ["legW", 1, -1, n.hW]]) {
+          if (!n[lg[0]]) continue;
+          const horiz = lg[1] === 1, sg = lg[2], C = horiz ? n.x : n.z, hc = horiz ? n.hA : n.hB;
+          for (let side = -1; side <= 1; side += 2) {
+            const e = horiz ? (side > 0 ? 0 : 2) : (side > 0 ? 3 : 1);
+            const at = C + sg * (hc + (XW0 + XW1) / 2);
+            for (const r of byLine.get(e + "|" + Math.round(((horiz ? n.z : n.x) + side * lg[3]) * 10)) || []) {
+              const r0 = horiz ? r.x0 : r.z0, r1 = horiz ? r.x1 : r.z1;
+              if (at < r0 || at > r1) continue;
+              const c0 = sg > 0 ? r0 : r1, qi = horiz ? (side > 0 ? (sg > 0 ? 0 : 1) : (sg > 0 ? 3 : 2)) : (side > 0 ? (sg > 0 ? 0 : 3) : (sg > 0 ? 1 : 2));
+              let t0 = hc + XW0 + 0.1, t1 = hc + XW1 - 0.1;
+              if (Math.abs(c0 - C) < hc + 1) t0 = Math.max(t0, Math.abs(c0 - C) + r.cr[qi] * 0.293 + RAMP.flare + 0.1);
+              t1 = Math.max(t1, t0 + 1.2);
+              (r.rd = r.rd || []).push({ e: e, lo: Math.min(C + sg * t0, C + sg * t1), hi: Math.max(C + sg * t0, C + sg * t1) });
+            }
+          }
+        }
+      }
+    }
+    // the footway's height `k` metres in from the kerb line of a block or pad
+    function walkY(r, x, z, k) {
+      const run = Math.min(RAMP.run, r.sw - KT - 0.15);
+      if (!r.rd || k >= KT + run) return Y.walk;
+      const dx0 = x - r.x0, dx1 = r.x1 - x, dz0 = z - r.z0, dz1 = r.z1 - z, lx = dx0 < dx1, lz = dz0 < dz1;
+      let kx = lx ? dx0 : dx1, kz = lz ? dz0 : dz1, alongX = kz <= kx;
+      const rr = r.cr[lx ? (lz ? 0 : 3) : (lz ? 1 : 2)];
+      if (rr > 0 && kx < rr && kz < rr) {               // on the arc: the kerb point straight out from here
+        const D = Math.hypot(rr - kx, rr - kz) || 1;
+        kx = rr - rr * (rr - kx) / D; kz = rr - rr * (rr - kz) / D; alongX = kz <= kx;
+      }
+      const e = alongX ? (lz ? 0 : 2) : (lx ? 3 : 1), c = alongX ? (lx ? r.x0 + kx : r.x1 - kx) : (lz ? r.z0 + kz : r.z1 - kz);
+      let b = 0;
+      for (let i = 0; i < r.rd.length; i++) {
+        const d = r.rd[i];
+        if (d.e !== e) continue;
+        const o = c < d.lo ? d.lo - c : c > d.hi ? c - d.hi : 0;
+        if (o < RAMP.flare) b = Math.max(b, 1 - o / RAMP.flare);
+      }
+      return b > 0 ? Y.walk - b * (Y.walk - Y.road - RAMP.lip) * (k <= KT ? 1 : 1 - (k - KT) / run) : Y.walk;
+    }
+    S.walkY = walkY;
 
     // ---------------- pads: ribbons, bulbs, mouths ----------------
     const ribsByCell = new Map();
@@ -1003,7 +1068,7 @@
         if (pad.rail && inRailBand(x, z, 0)) return undefined;
         const k = rectKerb(pad, x, z);
         if (k < 0) { if (k === -2) { K = FK.road; return Y.road; } return undefined; }
-        if (k < PAD_SW) { K = FK.walk; return Y.walk; }
+        if (k < PAD_SW) { K = FK.walk; return walkY(pad, x, z, k); }
         K = FK.lawn; return Y.lawn;
       });
     }
@@ -1012,7 +1077,7 @@
       item(3, b.x0, b.x1, b.z0, b.z1, function (x, z) {
         const k = rectKerb(b, x, z);
         if (k < 0) { if (k === -2) { K = FK.road; return Y.road; } return undefined; }
-        if (k < b.sw || b.plaza) { K = FK.walk; return Y.walk; }
+        if (k < b.sw || b.plaza) { K = FK.walk; return walkY(b, x, z, k); }
         K = FK.lot; return Y.lot;
       });
     }
@@ -1442,14 +1507,14 @@
           cuts.push([e0, e1, null]);
         }
         cuts.sort(function (a, b) { return a[0] - b[0]; });
-        let a = s.a0, fromNode = false;
+        let a = s.a0, fromNode = null;           // (w0, w1: the junction at each end, or null)
         for (const c of cuts) {
-          if (c[1] <= a) { if (c[2]) fromNode = true; continue; }
-          if (c[0] > a + 0.05) out.push({ s: s, a0: a, a1: Math.min(c[0], s.a1), w0: fromNode, w1: !!c[2] });
-          a = Math.max(a, c[1]); fromNode = !!c[2];
+          if (c[1] <= a) { if (c[2]) fromNode = c[2]; continue; }
+          if (c[0] > a + 0.05) out.push({ s: s, a0: a, a1: Math.min(c[0], s.a1), w0: fromNode, w1: c[2] });
+          a = Math.max(a, c[1]); fromNode = c[2];
           if (a >= s.a1) break;
         }
-        if (s.a1 > a + 0.05) out.push({ s: s, a0: a, a1: s.a1, w0: fromNode, w1: false });
+        if (s.a1 > a + 0.05) out.push({ s: s, a0: a, a1: s.a1, w0: fromNode, w1: null });
       }
       return out;
     }
@@ -1471,7 +1536,7 @@
       const s = pc.s;
       splitAlong(pc.a0, pc.a1, function (a, b) {
         const p = SP(s, (a + b) / 2, 0);
-        put(p[0], p[1], { t: "piece", pc: pc, a0: a, a1: b, w0: a === pc.a0 && pc.w0, w1: b === pc.a1 && pc.w1 });
+        put(p[0], p[1], { t: "piece", pc: pc, a0: a, a1: b });
       });
     }
     for (const n of S.nodes) if (!n.skip) put(n.x, n.z, { t: "node", n: n });
@@ -1681,13 +1746,22 @@
       }
     }
 
+    // does this street wear the junction's own asphalt (its lane model)?
+    function legLanes(n, s) { return !!n.art === (s.k !== "loc"); }
+    // is the street that crosses `s` at this junction an arterial too?
+    function crossArt(n, s) { return (s.axis === "x" ? n.hs : n.vs).some(function (o) { return o.k === "art"; }); }
+
     // ---------- STRAIGHT STREET PIECE ----------
     function piece(d) {
       const s = d.pc.s, h = s.h, a0 = d.a0, a1 = d.a1;
-      const buf = (s.k === "loc") ? RL : RA;
-      const st = [a0];
-      if (d.w0 && a1 - a0 > 5.5) st.push(a0 + 5);
-      if (d.w1 && a1 - a0 > 5.5) st.push(a1 - 5);
+      const buf = (s.k === "loc") ? RL : RA, pc = d.pc, up = s.axis === "x";
+      const st = [a0], rural = s.k === "rural";
+      // the lane effects run through a junction's mouth unbroken; only a local
+      // street entering an arterial's junction (another material) fades out
+      const f0 = pc.w0 && !legLanes(pc.w0, s), f1 = pc.w1 && !legLanes(pc.w1, s);
+      // where cars stand at the lights: the side that drives INTO each end
+      const q0 = pc.w0 && pc.w0.stops && !f0 ? (up ? 1 : -1) : 0, q1 = pc.w1 && pc.w1.stops && !f1 ? (up ? -1 : 1) : 0;
+      for (const v of [f0 ? pc.a0 + 5 : a0, f1 ? pc.a1 - 5 : a0, q0 ? pc.a0 + 6 : a0, q0 ? pc.a0 + 20 : a0, q1 ? pc.a1 - 6 : a0, q1 ? pc.a1 - 20 : a0]) if (v > a0 + 0.05 && v < a1 - 0.05) st.push(v);
       for (const o of s.ovs) {
         for (let a = Math.ceil(o.lo / 4) * 4; a < o.hi; a += 4) if (a > a0 && a < a1) st.push(a);
         const kink = Y.road / Y.deck * o.rl;             // where the linear ramp leaves the road level
@@ -1695,7 +1769,8 @@
       }
       st.push(a1);
       st.sort(function (p, q) { return p - q; });
-      const U = [-h, -h + GUT, -h + 0.9, 0, h - 0.9, h - GUT, h];
+      // (two points on the centre line: each half carries its own standing cars)
+      const U = [-h, -h + GUT, -h + 0.9, 0, 0, h - 0.9, h - GUT, h];
       let prev = null;
       for (let i = 0; i < st.length; i++) {
         const a = st[i];
@@ -1704,15 +1779,17 @@
         const dy = (S.streetY(s, a + 0.5) - S.streetY(s, a - 0.5));
         if (s.axis === "x") buf.N(0, 1, -dy); else buf.N(-dy, 1, 0);
         let w = 1;
-        if (d.w0) w = Math.min(w, clamp((a - a0) / 5, 0, 1));
-        if (d.w1) w = Math.min(w, clamp((a1 - a) / 5, 0, 1));
+        if (f0) w = Math.min(w, clamp((a - pc.a0) / 5, 0, 1));
+        if (f1) w = Math.min(w, clamp((pc.a1 - a) / 5, 0, 1));
+        const i0 = q0 ? clamp((pc.a0 + 20 - a) / 14, 0, 1) : 0, i1 = q1 ? clamp((a - pc.a1 + 20) / 14, 0, 1) : 0;
         const row = [];
         for (let k = 0; k < U.length; k++) {
-          const u = U[k], p = SP(s, a, u);
-          buf.L(u, h - Math.abs(u), w);
+          const u = U[k], p = SP(s, a, u), sd = k < 4 ? -1 : 1;
+          // (a country road has a gravel shoulder, no kerb: no gutter pan)
+          buf.L(u, h - Math.abs(u) + (rural ? 9 : 0), (up ? 1 : -1) * w * (1 + Math.max(sd === q0 ? i0 : 0, sd === q1 ? i1 : 0)));
           row.push(buf.v(p[0], y, p[1], p[0] * 0.25, p[1] * 0.25));
         }
-        if (prev) for (let k = 0; k < U.length - 1; k++) buf.q(prev.row[k], prev.row[k + 1], row[k + 1], row[k]);
+        if (prev) for (let k = 0; k < U.length - 1; k++) if (k !== 3) buf.q(prev.row[k], prev.row[k + 1], row[k + 1], row[k]);
         prev = { a: a, row: row };
       }
       // edges: gravel shoulder on a country road, an asphalt skirt elsewhere
@@ -1738,13 +1815,30 @@
       }
       // markings
       if (s.k === "art") {
-        paintAlong(s, a0, a1, 0.1, 0.2, YELLOW); paintAlong(s, a0, a1, -0.2, -0.1, YELLOW);
-        const lw = 3.6;
-        if (s.lanes >= 2) { dashes(s, a0, a1, lw, 12, 3, 0.1, WHITE); dashes(s, a0, a1, -lw, 12, 3, 0.1, WHITE); }
-        const eu = Math.min(h - 0.9, s.lanes * lw);
-        paintAlong(s, a0, a1, eu, eu + 0.1, WHITE); paintAlong(s, a0, a1, -eu - 0.1, -eu, WHITE);
+        for (let sd = -1; sd <= 1; sd += 2) {
+          const band = function (x0, x1, u, c) { x0 = Math.max(a0, x0); x1 = Math.min(a1, x1); if (x1 > x0) paintAlong(s, x0, x1, u - LW / 2, u + LW / 2, c); };
+          band(a0, a1, sd * (HGAP + LW / 2), YELLOW);
+          band(a0, a1, sd * (Math.min(h - 0.9, ART_LANES * LANE) + LW / 2), WHITE);
+          // the lane line: dashed, solid for the last stretch into the stop bar
+          const n = sd === q1 ? pc.w1 : sd === q0 ? pc.w0 : null, fwd = sd === q1;
+          const s0 = n ? (fwd ? Math.max(pc.a0, pc.a1 - SOLID) : pc.a0) : 0, s1 = n ? (fwd ? pc.a1 : Math.min(pc.a1, pc.a0 + SOLID)) : 0;
+          for (let k = 1; k < ART_LANES; k++) {
+            const u = sd * k * LANE;
+            if (n) band(s0, s1, u, WHITE);
+            dashes(s, n && !fwd ? Math.max(a0, s1 + 1) : a0, n && fwd ? Math.min(a1, s0 - 1) : a1, u, CYCLE, DASH, LW, WHITE);
+          }
+          // lane arrows where two arterials cross, three metres behind the bar
+          const AR = CBZ && CBZ.streetKit && CBZ.streetKit.arrows, ae = fwd ? pc.a1 : pc.a0;
+          if (!n || !AR || (fwd ? a1 !== pc.a1 : a0 !== pc.a0) || pc.a1 - pc.a0 < 16 || !crossArt(n, s)) continue;
+          const dir = fwd ? 1 : -1, tail = ae - dir * (BAR1 + 3 + 3 - RJ);
+          for (let k = 0; k < ART_LANES; k++) for (const poly of AR[k === 0 ? "throughLeft" : k === ART_LANES - 1 ? "throughRight" : "through"]) {
+            PA.N(0, 1, 0).C(WHITE, 0.9);
+            const id = poly.map(function (q) { const aa = tail + dir * q[1], p = SP(s, aa, sd * ((k + 0.5) * LANE + q[0])); return PA.v(p[0], S.streetY(s, aa) + 0.004, p[1]); });
+            PA.t(id[0], id[1], id[2]); if (id.length > 3) PA.t(id[0], id[2], id[3]);
+          }
+        }
       } else if (s.k === "rural") {
-        dashes(s, a0, a1, 0, 12, 3, 0.1, YELLOW);
+        dashes(s, a0, a1, 0, CYCLE, DASH, LW, YELLOW);
         paintAlong(s, a0, a1, h - 0.35, h - 0.25, WHITE); paintAlong(s, a0, a1, -h + 0.25, -h + 0.35, WHITE);
       }
     }
@@ -1755,10 +1849,26 @@
       const X = n.x, Z = n.z, HA = n.hA, HB = n.hB;
       const Q = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
       buf.N(0, 1, 0);
+      // the street on each leg (the widest, where two end here)
+      const legOf = function (horiz, sg) {
+        let best = null;
+        for (const o of horiz ? n.hs : n.vs) if ((sg > 0 ? o.a1 > (horiz ? X : Z) + 0.5 : o.a0 < (horiz ? X : Z) - 0.5) && (!best || o.h > best.h)) best = o;
+        return best;
+      };
       for (let qi = 0; qi < 4; qi++) {
         const sx = Q[qi][0], sz = Q[qi][1];
         const qh = S.qHalf(n, sx, sz), hA = qh[0], hB = qh[1];
         const legX = sx > 0 ? n.legE : n.legW, legZ = sz > 0 ? n.legN : n.legS;
+        // the lane attribute of this quadrant: full at the legs' mouths, where
+        // the pieces take over, nothing in the box. Cars stand on the side
+        // that drives in (CBZ.roadLaneSideAxis: sz * sx > 0 on a z leg)
+        const oZ = legZ && legOf(false, sz), oX = legX && legOf(true, sx);
+        const wZ = oZ && legLanes(n, oZ) ? (n.stops && sx === sz ? 2 : 1) : 0, wX = oX && legLanes(n, oX) ? (n.stops && sx !== sz ? 2 : 1) : 0;
+        const lane = function (x, z, e) {
+          const ax = Math.abs(x - X), az = Math.abs(z - Z);
+          if (legZ && (!legX || az * (HA + RJ) >= ax * (HB + RJ))) buf.L(x - X, e, wZ * clamp(1 - (HB + RJ - az) / 5, 0, 1));
+          else buf.L(z - Z, e, -wX * clamp(1 - (HA + RJ - ax) / 5, 0, 1));
+        };
         const K = [], C = [];
         if (legX && legZ) {
           const r = Math.max(0, n.q[qi]);
@@ -1808,7 +1918,7 @@
           for (const e of es) {
             const t = L > 1e-6 ? e / L : 0;
             const x = kx + (cx - kx) * t, z = kz + (cz - kz) * t;
-            buf.L(0, e, 0);
+            lane(x, z, e);
             col.push(buf.v(x, Y.road, z, x * 0.25, z * 0.25));
           }
           if (prev) for (let m = 0; m < col.length - 1; m++) buf.q(prev[m], prev[m + 1], col[m + 1], col[m]);
@@ -1824,7 +1934,7 @@
         const hl = lg[0] === "N" ? n.hN : lg[0] === "S" ? n.hS : lg[0] === "E" ? n.hE : n.hW;   // this leg's half width
         const hc = horiz ? HA : HB;                                                              // the crossing's
         const pt = function (along, lat) { return horiz ? [X + sg * along, Z + lat] : [X + lat, Z + sg * along]; };
-        const d0 = hc + 0.6, d1 = hc + 0.6 + 3.0;
+        const d0 = hc + XW0, d1 = hc + XW1, b0 = hc + BAR0, b1 = hc + BAR1;
         const nb = Math.floor((2 * hl - 1.2) / 1.1);
         const start = -((nb - 1) * 1.1) / 2;
         for (let k = 0; k < nb; k++) {
@@ -1834,7 +1944,17 @@
         // stop bar on the approach side (right-hand traffic: CBZ.roadLaneSideAxis)
         const side = horiz ? -sg : sg;
         const l0 = side * 0.25, l1 = side * (hl - 0.35);
-        paintQuad(pt(d1 + 1.2, Math.min(l0, l1)), pt(d1 + 1.7, Math.min(l0, l1)), pt(d1 + 1.7, Math.max(l0, l1)), pt(d1 + 1.2, Math.max(l0, l1)), Y.road + 0.004, WHITE, 0.92);
+        const strip = function (a0, a1, u0, u1, c, tone) { if (a1 - a0 > 0.02) paintQuad(pt(a0, Math.min(u0, u1)), pt(a1, Math.min(u0, u1)), pt(a1, Math.max(u0, u1)), pt(a0, Math.max(u0, u1)), Y.road + 0.004, c, tone); };
+        strip(b0, b1, l0, l1, WHITE, 0.92);
+        // the arterial's lines run on from the pieces to the bar and the crossing
+        const o = legOf(horiz, sg);
+        if (!o || o.k !== "art") continue;
+        const end = hc + RJ, eu = Math.min(o.h - 0.9, ART_LANES * LANE);
+        for (let sd = -1; sd <= 1; sd += 2) {
+          strip(b0, end, sd * HGAP, sd * (HGAP + LW), YELLOW, 0.95);
+          strip(d1 + 0.5, end, sd * eu, sd * (eu + LW), WHITE, 0.92);
+          if (sd === side) for (let k = 1; k < ART_LANES; k++) strip(b1, end, sd * k * LANE - LW / 2, sd * k * LANE + LW / 2, WHITE, 0.92);
+        }
       }
     }
 
@@ -1879,32 +1999,68 @@
       }
       return out;
     }
+    // extra stations where a dropped kerb begins, levels and ends (on the
+    // chords the junction's asphalt is cut to, so no sliver opens between them)
+    function withRamps(st, rec) {
+      if (!rec.rd) return st;
+      const out = [], n = st.length, F = RAMP.flare;
+      for (let i = 0; i < n; i++) {
+        const A = st[i], B = st[(i + 1) % n];
+        out.push(A);
+        const L = Math.hypot(B.x - A.x, B.z - A.z);
+        if (L < 0.05) continue;
+        const ox = A.ox + B.ox, oz = A.oz + B.oz, alongX = Math.abs(oz) >= Math.abs(ox), ts = [];
+        const e = alongX ? (oz > 0 ? 0 : 2) : (ox > 0 ? 3 : 1), c0 = alongX ? A.x : A.z, c1 = alongX ? B.x : B.z;
+        for (const d of rec.rd) if (d.e === e) for (const c of [d.lo - F, d.lo, d.hi, d.hi + F]) {
+          const t = (c - c0) / (c1 - c0);
+          if (t * L > 0.03 && (1 - t) * L > 0.03) ts.push(t);
+        }
+        ts.sort(function (a, b) { return a - b; });
+        let last = -1;
+        for (const t of ts) {
+          if ((t - last) * L < 0.02) continue;
+          last = t;
+          const m = function (k) { return A[k] + (B[k] - A[k]) * t; };
+          out.push({ x: m("x"), z: m("z"), ox: m("ox"), oz: m("oz"), fx: m("fx"), fz: m("fz"), s: A.s + L * t, e: A.e >= 0 ? A.e : B.e });
+        }
+      }
+      return out;
+    }
     // kerb face + granite top + footway band [KT, sw], back edge down to yIn
-    function kerbRing(st, sw, yIn, skip, tone) {
-      const n = st.length;
-      const kf = [], kt = [], fw = [];
+    function kerbRing(st, sw, yIn, skip, tone, rec) {
+      const n = st.length, run = KT + Math.min(RAMP.run, sw - KT - 0.15);
+      const NS = CBZ && CBZ.streetKit && CBZ.streetKit.slabsAcross ? CBZ.streetKit.slabsAcross(sw - KT) : 1;
+      const kf = [], kt = [], fw = [], ky = [];
       for (let i = 0; i < n; i++) {
         const p = st[i];
         KE.N(p.fx, 0, p.fz).T(0.86);
-        const f0 = KE.v(p.x, KB, p.z, p.s / 4, 0.0), f1 = KE.v(p.x, Y.walk, p.z, p.s / 4, 0.5);
+        const yk = rec.rd ? S.walkY(rec, p.x + p.ox * 0.01, p.z + p.oz * 0.01, 0) : Y.walk;
+        ky.push(yk);
+        const f0 = KE.v(p.x, KB, p.z, p.s / 4, 0.5 * (1 - (yk - KB) / (Y.walk - KB))), f1 = KE.v(p.x, yk, p.z, p.s / 4, 0.5);
         KE.N(0, 1, 0).T(1);
-        const t0 = KE.v(p.x, Y.walk, p.z, p.s / 4, 0.53), t1 = KE.v(p.x + p.ox * KT, Y.walk, p.z + p.oz * KT, p.s / 4, 0.98);
+        const t0 = KE.v(p.x, yk, p.z, p.s / 4, 0.53), t1 = KE.v(p.x + p.ox * KT, yk, p.z + p.oz * KT, p.s / 4, 0.98);
         kf.push([f0, f1]); kt.push([t0, t1]);
         FO.N(0, 1, 0).T(tone * (0.93 + 0.07 * hsh(p.x, p.z, 3)));
         const back = Math.max(KT + 0.2, sw - 0.35);
-        fw.push([
-          FO.v(p.x + p.ox * KT, Y.walk, p.z + p.oz * KT, p.s / 6, 0),
-          FO.v(p.x + p.ox * back, Y.walk, p.z + p.oz * back, p.s / 6, (back - KT) / (sw - KT)),
-          FO.v(p.x + p.ox * sw, yIn, p.z + p.oz * sw, p.s / 6, 1),
-        ]);
+        const row = [FO.v(p.x + p.ox * KT, yk, p.z + p.oz * KT, p.s / 6, 0)];
+        if (rec.rd && run < back - 0.05) row.push(FO.v(p.x + p.ox * run, Y.walk, p.z + p.oz * run, p.s / 6, (run - KT) / (sw - KT) * NS));
+        row.push(FO.v(p.x + p.ox * back, Y.walk, p.z + p.oz * back, p.s / 6, (back - KT) / (sw - KT) * NS), FO.v(p.x + p.ox * sw, yIn, p.z + p.oz * sw, p.s / 6, NS));
+        fw.push(row);
       }
       for (let i = 0; i < n; i++) {
         const j = (i + 1) % n;
         if (skip && skip(st[i], st[j])) continue;
         KE.q(kf[i][0], kf[j][0], kf[j][1], kf[i][1]);
         KE.q(kt[i][0], kt[j][0], kt[j][1], kt[i][1]);
-        FO.q(fw[i][0], fw[j][0], fw[j][1], fw[i][1]);
-        FO.q(fw[i][1], fw[j][1], fw[j][2], fw[i][2]);
+        for (let r = 0; r < fw[i].length - 1; r++) FO.q(fw[i][r], fw[j][r], fw[j][r + 1], fw[i][r + 1]);
+        // the yellow domed plate that a white cane finds, at the foot of the ramp
+        const yLow = Y.road + RAMP.lip + 0.002;
+        if (ky[i] < yLow && ky[j] < yLow && Math.hypot(st[j].x - st[i].x, st[j].z - st[i].z) > 0.05) {
+          PA.N(0, 1, 0).C(YELLOW, 0.72);
+          const k0 = KT + 0.03, k1 = Math.min(KT + RAMP.tactile, run), rise = (Y.walk - Y.road - RAMP.lip) / (run - KT);
+          const at = function (p, k) { return PA.v(p.x + p.ox * k, Y.road + RAMP.lip + rise * (k - KT) + 0.004, p.z + p.oz * k); };
+          PA.q(at(st[i], k0), at(st[j], k0), at(st[j], k1), at(st[i], k1));
+        }
       }
     }
     function fanInner(st, sw, buf, y, uvf, centre) {
@@ -1924,10 +2080,10 @@
     // ---------- BLOCK ----------
     function block(d) {
       const b = d.b;
-      const st = perimeter(b, null);
+      const st = withRamps(perimeter(b, null), b);
       const tone = b.use === "cbd" ? 1.0 : b.use === "industrial" ? 0.9 : 0.96;
       const yIn = b.plaza ? Y.walk : Y.lot;
-      kerbRing(st, b.sw, yIn, null, tone);
+      kerbRing(st, b.sw, yIn, null, tone, b);
       const cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2;
       if (b.plaza) { FO.N(0, 1, 0).T(0.97); fanInner(st, b.sw, FO, Y.walk, worldUV, [cx, cz]); return; }
       if ((b.use === "industrial" && !(b.src && b.src.yardBase)) || b.lotAll) {
@@ -2010,7 +2166,7 @@
         if (q === 2 || q === 3) list.reverse();       // edges 2 (z1, -x) and 3 (x0, -z) run backwards
         inserts[q] = list;
       }
-      const st = perimeter(p, inserts);
+      const st = withRamps(perimeter(p, inserts), p);
       const skip = function (a, b) {
         const mx = (a.x + b.x) / 2, mz = (a.z + b.z) / 2;
         const e = a.e >= 0 ? a.e : b.e;
@@ -2021,7 +2177,7 @@
         if (p.cut && (S.inExcl(mx, mz) || S.inRailBand(mx, mz, 0) || (P.river && P.riverDist(mx, mz) < P.river.half + BANK))) return true;
         return false;
       };
-      kerbRing(st, PAD_SW, Y.lawn, skip, 0.95);
+      kerbRing(st, PAD_SW, Y.lawn, skip, 0.95, p);
       // lawn
       const lawnCol = p.use === "park" ? COL.lawnPark : COL.lawn;
       GR.N(0, 1, 0).K(GK.lawn, p.use === "park" || p.use === "campus" || p.use === "stadium" ? 0 : 255).C(lawnCol);
@@ -2143,7 +2299,7 @@
         const row = [];
         for (const u of U) {
           const x = pts[i].x + nx[i] * u, z = pts[i].z + nz[i] * u;
-          RL.L(u, h - Math.abs(u), 1);
+          RL.L(u, h - Math.abs(u), 0.5);          // (it winds: nothing that lies across a straight street)
           row.push(RL.v(x, ys[i], z, x * 0.25, z * 0.25));
         }
         rows.push(row);
@@ -2198,13 +2354,13 @@
           const j = (i + 1) % n;
           const s0 = ss[i], s1 = (j === 0 && closed) ? ss[i] + Math.hypot(pts[0].x - pts[i].x, pts[0].z - pts[i].z) : ss[j];
           if (s1 - s0 < 0.05) continue;
-          for (let k = Math.floor(s0 / 12); k <= Math.floor(s1 / 12); k++) {
-            const d0 = Math.max(s0, k * 12), d1 = Math.min(s1, k * 12 + 3);
+          for (let k = Math.floor(s0 / CYCLE); k <= Math.floor(s1 / CYCLE); k++) {
+            const d0 = Math.max(s0, k * CYCLE), d1 = Math.min(s1, k * CYCLE + DASH);
             if (d1 - d0 < 0.2) continue;
             const t0 = (d0 - s0) / (s1 - s0), t1 = (d1 - s0) / (s1 - s0);
             const ax = lerp(pts[i].x, pts[j].x, t0), az = lerp(pts[i].z, pts[j].z, t0), bx = lerp(pts[i].x, pts[j].x, t1), bz = lerp(pts[i].z, pts[j].z, t1);
             const ya = lerp(ys[i], ys[j], t0) + 0.004, yb = lerp(ys[i], ys[j], t1) + 0.004;
-            const tx = bx - ax, tz = bz - az, L = Math.hypot(tx, tz) || 1, qx = -tz / L * 0.06, qz = tx / L * 0.06;
+            const tx = bx - ax, tz = bz - az, L = Math.hypot(tx, tz) || 1, qx = -tz / L * LW / 2, qz = tx / L * LW / 2;
             const A = PA.v(ax - qx, ya, az - qz), Bv = PA.v(ax + qx, ya, az + qz), C = PA.v(bx + qx, yb, bz + qz), D = PA.v(bx - qx, yb, bz - qz);
             PA.q(A, Bv, C, D);
           }
@@ -2333,7 +2489,7 @@
         RA.N(0, 1, 0);
         for (const u of U) {
           const F = Fc + u, p = pt(F, R), y = S.slipY(sl, F, R);
-          RA.L(u, hw - Math.abs(u), 1);
+          RA.L(u, hw - Math.abs(u), sl.fwAxis === "x" ? 1 : -1);
           row.push(RA.v(p[0], y, p[1], p[0] * 0.25, p[1] * 0.25));
         }
         if (prev) for (let k = 0; k < U.length - 1; k++) RA.q(prev[k], prev[k + 1], row[k + 1], row[k]);
@@ -3246,7 +3402,7 @@
      mean. */
   const MG_MEAN = { lawn: [1, 1, 1], paving: [0.94, 0.94, 0.94], crop: 0.97, soil: [0.085, 0.06, 0.04], rowK: 0.62, dirt: 0.96, gravel: 0.99, concrete: 0.9 };
   const FM = {
-    asphalt: [0.068, 0.067, 0.066], walk: [0.19, 0.186, 0.176],
+    asphalt: [0.068, 0.067, 0.066].map(function (v) { return v * (CBZ && CBZ.streetKit && CBZ.streetKit.streetTone ? CBZ.streetKit.streetTone() : 1); }), walk: [0.19, 0.186, 0.176],
     paving: mul(lin(COL.paving), MG_MEAN.paving), concrete: lin(COL.concrete).map(function (v) { return v * MG_MEAN.concrete; }),
     lawn: mul(lin(COL.lawn), MG_MEAN.lawn), park: mul(lin(COL.lawnPark), MG_MEAN.lawn), dry: mul(lin(COL.lawnDry), MG_MEAN.lawn),
     gravel: lin(COL.gravel).map(function (v) { return v * MG_MEAN.gravel; }), ballast: lin(COL.ballast).map(function (v) { return v * MG_MEAN.gravel; }),

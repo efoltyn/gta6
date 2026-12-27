@@ -106,6 +106,10 @@
     if (e && e.preventDefault) e.preventDefault();
     if (contextLost) return;
     contextLost = true; lostAt = nowS(); asked = false; A.lost++;
+    /* A WORLD THAT GAVE ITS COPIES AWAY CANNOT BE DRAWN AGAIN HERE (onRestored, below), so there is nothing to wait for:
+       it was nine seconds of black behind a pause menu whose Resume did nothing (owner, 2026-12-27, crashing at the
+       gate of the mansion). Straight back to where he was. Not from a tab in the background: when he comes to it. */
+    if (CBZ.freedStaticArrays && !document.hidden) { reloadHere(); return; }
     pauseForInterruption();
     say("Graphics interrupted — restoring…");
   }
@@ -170,7 +174,8 @@
   function nowS() { return (typeof performance !== "undefined" ? performance.now() : Date.now()) / 1000; }
   setInterval(function () {
     if (!bound) bind();
-    if (!contextLost) return;
+    if (!contextLost || document.hidden) return;
+    if (CBZ.freedStaticArrays) { reloadHere(); return; }
     const t = nowS() - lostAt;
     if (t >= RESTORE_WAIT && !asked) {
       asked = true;
@@ -183,7 +188,7 @@
   let reloading = false;
   function reloadHere() {
     if (reloading) return; reloading = true;
-    say("Reloading where you were…");
+    say("The graphics stopped. Taking you back to where you were…");
     try { if (CBZ.game && CBZ.game.mode === "city" && CBZ.cityWorldCommit) CBZ.cityWorldCommit(); } catch (e) {}
     /* NO RELOAD LOOP. Owner 2026-10-14, iPhone: "once it gets to 100 the page
        just reloads, every time". iOS dropped the context at the first frame
@@ -209,14 +214,18 @@
     let want = null;
     try { want = sessionStorage.getItem("cbz.resume"); if (want) sessionStorage.removeItem("cbz.resume"); } catch (e) { want = null; }
     if (!want) return;
+    const back = function () { if (document.body) say("Taking you back to where you were…"); };
+    if (document.body) back(); else document.addEventListener("DOMContentLoaded", back);
     const t0 = Date.now();
     const poll = setInterval(function () {
-      if (Date.now() - t0 > 60000) { clearInterval(poll); return; }
+      if (Date.now() - t0 > 60000) { clearInterval(poll); say(""); return; }
       const g = CBZ.game, play = document.getElementById("playBtn");
       if (!CBZ.bootComplete || !g || g.state !== "title" || !play) return;
       clearInterval(poll);
       if (g.mode !== want && CBZ.setMode) { try { CBZ.setMode(want); } catch (e) {} }
       play.click();
+      // (the city is built now: the word stays until the loading card or the game itself is there)
+      const up = setInterval(function () { if (CBZ.cardUp || g.state === "playing" || Date.now() - t0 > 90000) { clearInterval(up); if (!contextLost) say(""); } }, 200);
     }, 250);
   })();
 

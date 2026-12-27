@@ -268,9 +268,21 @@
     // headline, feed line and contract dossier in the game.
     if (isPlayer(sid)) return playerIdentity();
     const live = CBZ.cityLedgerLive && CBZ.cityLedgerLive(sid);
-    if (live && live.name) return { name: live.name, gender: live.gender === "f" ? "f" : "m" };
+    if (live && live.name && live.name !== "Someone") return { name: live.name, gender: live.gender === "f" ? "f" : "m" };
     const e = CBZ.cityLedgerEntry && CBZ.cityLedgerEntry(sid);
-    if (e && e.name) return { name: e.name, gender: e.sex === 1 ? "f" : "m" };
+    if (e && e.name && e.name !== "Someone") return { name: e.name, gender: e.sex === 1 ? "f" : "m" };
+    const saved = CBZ.polity?.savedOfficer?.(sid);
+    if (saved) return { name: saved.name, gender: saved.gender };
+    // Legacy solo saves kept seat IDs but no residents. Reuse a known
+    // diplomatic contact, or reconstruct one stable name without consuming
+    // the election or pedestrian random streams. Never fill a vacant seat.
+    const seat = officeOf(sid);
+    if (seat && CBZ.seedStream && CBZ.cityMintName) {
+      const prior = g.cityWorld?.heads?.[seat.rec.id];
+      const rand = CBZ.seedStream("official:" + sid), gender = rand() < .5 ? "f" : "m";
+      const known = prior && prior.sid === sid && prior.name && prior.name !== "Someone";
+      return { name: known ? prior.name : CBZ.cityMintName(rand, gender), gender };
+    }
     return { name: "Someone", gender: "f" };
   }
   function nameOf(sid) { return identityOf(sid).name; }

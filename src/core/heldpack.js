@@ -134,6 +134,7 @@
     else if (Z.ready) { a = new Z.T(Z.ready); Z.ready = null; S.readied++; }      // (another thread has opened it: want, below)
     else a = new Z.T(PACKER.whole(Z.p, Z.n * Z.T.BYTES_PER_ELEMENT, Z.T.BYTES_PER_ELEMENT, Z.st));
     h._cbzZ = null; h._cbzArr = a; h._cbzN = (h._cbzN | 0) + 1;
+    if (h._cbzCuts) { CBZ.landCuts(h, a); S.opened++; S.openMs += performance.now() - t0; return a; }      // (houses have been taken out of it since it was packed, core/batch.js: it is not what it was)
     h._cbzWas = Z; Z.v = h.version; Z.at = tick(); was.push(h);
     S.opened++; S.openMs += performance.now() - t0;
     return a;

@@ -50,10 +50,8 @@
    What ships is decided by what a record saves on the phone profile (4x
    CPU, cold boot, compute between its bakeGet and bakePut) against what it
    adds to the download (gzip), measured 2026-11-22:
-     continent-plate    2.5 s   2.3 MB      greater-range   2.1 s   1.3 MB
-     continent-trees   ~2.0 s   1.2 MB      terrain-backdrop 1.6 s  0.3 MB
-     mount-mercy        0.9 s   0.5 MB      greater/mercy-axes 0.6 s  ~0
-     snow-belt-*        0.1 s   0.2 MB
+     continent-plate    2.5 s   2.3 MB      terrain-backdrop 1.6 s  0.3 MB
+     continent-trees   ~2.0 s   1.2 MB      mercy-ground   (city/snow_range.js: the carved range)
    NOT shipped:
      city-ground-detail 0.3 s for 2.4 MB (noise textures: gzip cannot shrink
                         them); city-beach 0.14 s for 0.5 MB: a download that
@@ -76,8 +74,7 @@ const OUT = path.join(ROOT, "assets/bakes");
 const mb = (n) => (n / 1048576).toFixed(2) + " MB";
 
 // which records ship, and which of their arrays are left out
-const SHIP = [/^continent-plate$/, /^continent-trees$/, /^mercy-axes$/, /^mount-mercy$/,
-  /^greater-axes$/, /^greater-range$/, /^snow-belt-\d+$/, /^terrain-backdrop$/];
+const SHIP = [/^continent-plate$/, /^continent-trees$/, /^mercy-ground$/, /^terrain-backdrop$/];
 const DROP = { "continent-plate": ["fn"] };
 
 const UA = {
