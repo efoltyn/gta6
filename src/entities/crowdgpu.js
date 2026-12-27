@@ -247,6 +247,7 @@
     const civilian = !!o.civilian && !CBZ.stickLook;
     const seed = (Math.imul(rec.pants ^ rec.shirt, 2654435761) ^ Math.imul(rec.hair ^ rec.shoes, 2246822519)) >>> 0;
     rec.cut = civilian && !o.hatted && rec.sleeve !== skin ? [0, 3, 4, 0, 3, 4, 3, 0][seed & 7] : 0;
+    rec.civ = civilian; rec.hat = !!o.hatted;
     rec.style = civilian ? (body ? ["long", "pony", "bob", "long"] : ["short", "crop", "curly", "buzz"])[(seed >>> 8) & 3] : BODIES[body].hairStyle;
     const key = rec.cut + "|" + rec.style + "|" + body + "|" + rec.skin + "|" + rec.shirt + "|" + rec.pants + "|" + rec.hair + "|" + rec.shoes + "|" + rec.sleeve;
     let id = LOOK_IX.get(key);
@@ -1081,7 +1082,6 @@
       group = new THREE.Group(); group.name = "crowdgpu:" + L.name;
       group.userData.dynamic = true; group.userData.transient = true;
       meshes = [];
-      // (a layer may ask for fewer of the dear ones: the thousands behind a crowd, city/crowd_rest.js)
       const c1 = Math.max(1, opts.near != null ? Math.min(TIER.cap1, opts.near) : TIER.cap1), c2 = Math.max(1, opts.mid != null ? Math.min(TIER.cap2, opts.mid) : TIER.cap2), caps = [Math.min(cap, c1), Math.min(cap, c1), Math.min(cap, c2)];
       const one = function (P, body, name) {
         const m = new THREE.Mesh(P.geo, GPU.mat);
@@ -1363,7 +1363,7 @@
       return { id: c.id, index: c.index, n: c.n, period: c.period, radPerM: c.radPerM, phase0: c.phase0, speed: c.speed || 0, grip: c.gripAt || null, once: !!c.once };
     },
     look: look,
-    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve } : null; },
+    lookOf: function (id) { const l = LOOKS[id]; return l ? { build: BODIES[l.body].build, skin: l.skin, shirt: l.shirt, pants: l.pants, hair: l.hair, shoes: l.shoes, sleeve: l.sleeve, civilian: l.civ, hatted: l.hat } : null; },      // (look(lookOf(id)) is id)
     layer: layer,
     rigOpts: rigOpts,
     dressRig: dressRig,

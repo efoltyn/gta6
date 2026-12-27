@@ -496,6 +496,24 @@
     p._viaC = ok ? hit : null; p._viaQ = bq; return ok ? _via : null;
   }
   R.detour = via;
+  /* WHOEVER HE WANTS IS ON A STANDING CAR, OR IN IT. His way ends at its side, the side he is on: nobody walks into it, and
+     nobody jumps over it to get at somebody who is on top. (They did: over the bonnet, and there he was behind them, and
+     back again, a dozen of them, for as long as he stood up there.) -> the place beside it, or null */
+  const _by = { x: 0, z: 0, car: null };
+  R.beside = function (p, x, z) {
+    const G = CBZ.carGrid; if (!G) return null; const cell = G.bucket(G.cellIndex(x), G.cellIndex(z)); if (!cell) return null;
+    for (let i = 0; i < cell.length; i++) {
+      const c = cell[i]; if (!c || !c.pos || c === p.inCar || Math.abs(c.v || 0) > 1.2 || Math.abs((c.pos.y || 0) - (p.pos.y || 0)) > 2) continue;
+      const h = half(c), s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0), gx = x - c.pos.x, gz = z - c.pos.z;
+      if (Math.abs(gx * s + gz * k) > h.l + 0.1 || Math.abs(gx * k - gz * s) > h.w + 0.1) continue;
+      const px = p.pos.x - c.pos.x, pz = p.pos.z - c.pos.z, a = px * s + pz * k, l = px * k - pz * s, L = h.l + 0.55, W = h.w + 0.55;
+      if (a * a + l * l > 196) return null;
+      let qa = clamp(a, -L, L), ql = clamp(l, -W, W);
+      if (Math.abs(a) < L && Math.abs(l) < W) { if (L - Math.abs(a) < W - Math.abs(l)) qa = a < 0 ? -L : L; else ql = l < 0 ? -W : W; }
+      _by.x = c.pos.x + s * qa + k * ql; _by.z = c.pos.z + k * qa - s * ql; _by.car = c; return _by;
+    }
+    return null;
+  };
   // where a line enters a car (0..1), or 2
   function cut(c, x, z, dx, dz, m) {
     const h = half(c), s = Math.sin(c.heading || 0), k = Math.cos(c.heading || 0);

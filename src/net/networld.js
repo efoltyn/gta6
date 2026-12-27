@@ -51,7 +51,9 @@
     // the clothes: by their name in the wardrobe, or, cut for him alone, as they are
     const ch = p.char, W = ch && ch._wears, all = CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog() : {};
     if (ch) p._netDress = ch._dressN;
-    return { l: o, s: L.seed, f: W ? W.id && all[W.id] === W ? W.id : bare(W, 0) : 0, c: !W && ch && ch._wearsIn ? bare(ch._wearsIn, 0) : undefined };
+    // (a body made up as somebody, city/streetlife.js: as whom; and the clothes that go with that look are the same everywhere)
+    const k = ch && ch._paint || undefined, by = k && ch._lookOn && String(W && W.id).startsWith("look");
+    return { l: o, s: L.seed, k: k, f: by ? 1 : W ? W.id && all[W.id] === W ? W.id : bare(W, 0) : 0, c: !W && ch && ch._wearsIn ? bare(ch._wearsIn, 0) : undefined };
   }
   // the plain values of a record, three deep
   function bare(r, d) {
@@ -146,6 +148,31 @@
   // flicker. The host still SIMULATES everything — this only trims the wire,
   // so 8 spread-out guests don't each pay for all ~160 synced entities.
   const SCOPE_ENTER2 = 180 * 180, SCOPE_LEAVE2 = 210 * 210, SCOPE_GRACE = 1500;
+  /* WHAT HE CAN SEE. A guest says which way he looks and how far off a body is drawn on his screen (a phone held
+     sideways: a hundred metres; a desktop: two hundred). People go out to him from twenty-five metres further than that,
+     not to all alike from a hundred and eighty; and nobody is put on the street, or taken off it, before his eyes. */
+  const eyes = new Map();    // guest id -> { x, z: which way, v: how far }
+  net.onEv("eye", function (m) { if (net.isHost() && Number.isFinite(m.h)) eyes.set(m.id, { x: Math.sin(m.h), z: Math.cos(m.h), v: Math.max(95, Math.min(200, +m.v || 155)) }); });
+  net.on("leave", function (m) { eyes.delete(m.id); });
+  // (a crowd's people are whole as far as whoever sees furthest: city/mob.js)
+  net.guestsSee = function () { let v = 0; if (net.isHost()) eyes.forEach(function (E) { if (E.v > v) v = E.v; }); return v; };
+  const _seers = [], _eyeAt = { matrixWorld: new THREE.Matrix4() };
+  CBZ.netSees = function (x, z, near, y) {
+    if (!net.isHost() || !net.players.size || !CBZ.netRemoteList) return false;
+    _seers.length = 0; CBZ.netRemoteList(_seers);
+    for (const Q of _seers) {
+      const at = Q.pos; if (!at || Q.loading) continue;
+      const E = eyes.get(Q.id), dx = x - at.x, dz = z - at.z, d = Math.hypot(dx, dz);
+      if (d < Math.max(6, near || 0)) return true;
+      if (d > (E ? E.v : 155) + 25 || E && dx * E.x + dz * E.z < d * 0.3 && d > 9) continue;
+      if (CBZ.npcOccluded) {
+        const e = _eyeAt.matrixWorld.elements; e[12] = at.x - (E ? E.x * 3 : 0); e[13] = (at.y || 0) + 2.3; e[14] = at.z - (E ? E.z * 3 : 0);
+        if (CBZ.npcOccluded(x, y != null ? y : CBZ.floorAt ? CBZ.floorAt(x, z) || 0 : at.y || 0, z, _eyeAt)) continue;
+      }
+      return true;
+    }
+    return false;
+  };
   const scope = new Map();   // guest id -> Map(nid -> 0 (in) | grace-start ms)
   const _forced = new Set(); // nids pinned in scope for the guest being served
 
@@ -242,16 +269,17 @@
     // coasting window plus its interpolation delay at the usual 10 Hz.
     return (worldBeat + nid) % (car ? 3 : 4) !== 0;
   }
-  function scopePass(rows, ents, gx, gz, now, outRows, metaOut, metaFn, gone, forced, pilot) {
+  function scopePass(rows, ents, gx, gz, now, outRows, metaOut, metaFn, gone, forced, pilot, v) {
+    const IN2 = v ? (v + 25) * (v + 25) : SCOPE_ENTER2, OUT2 = v ? (v + 50) * (v + 50) : SCOPE_LEAVE2;
     for (const [nid, row] of rows) {
       const dx = row[1] - gx, dz = row[2] - gz;
       const d2 = dx * dx + dz * dz;
       const st = ents.get(nid), pinned = forced && forced.has(nid);
-      if (d2 <= SCOPE_ENTER2 || pinned) {
+      if (d2 <= IN2 || pinned) {
         if (st === undefined) metaOut.push(metaFn(_ents.get(nid)));
         if (st !== 0) ents.set(nid, 0);
       } else if (st === undefined) continue;
-      else if (d2 <= SCOPE_LEAVE2) {
+      else if (d2 <= OUT2) {
         if (st !== 0) ents.set(nid, 0);
       } else if (st === 0) ents.set(nid, now);
       else if (now - st > SCOPE_GRACE) { ents.delete(nid); gone.push(nid); continue; }
@@ -315,8 +343,9 @@
       const mp = [], mc = [], gone = [];
       const pd = [], cp = [], cr = [];
       for (const p of changed) if (ents.has(p.nid)) mp.push(pedMeta(p, p.kind === "cop"));
-      scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null, pilot);
-      scopePass(_rowsCop, ents, gx, gz, now, cp, mp, metaCop, gone, _forced);
+      const v = eyes.has(gid) ? eyes.get(gid).v : 0;
+      scopePass(_rowsPed, ents, gx, gz, now, pd, mp, metaCiv, gone, null, pilot, v);
+      scopePass(_rowsCop, ents, gx, gz, now, cp, mp, metaCop, gone, _forced, null, v);
       scopePass(_rowsCar, ents, gx, gz, now, cr, mc, carMeta, gone, _forced, pilot); // pinned cruisers ride with their cops
       // scoped entities the sim deleted outright (granted car, culled body)
       for (const nid of ents.keys())
@@ -642,13 +671,29 @@
 
   function* dressSteps(ch, look) {
     if (!look || !CBZ.cityRecolorRig) return;
-    const fit = !look.f ? null : typeof look.f === "object" ? look.f : CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[look.f] : null, c = fit && fit.colors || look.c;
+    if (look.k && CBZ.paintPerson && CBZ.crowdGPU && !same(ch._paint, look.k)) { try { CBZ.paintPerson({ char: ch }, CBZ.crowdGPU.look(look.k)); } catch (e) { console.error("[net] paint", e); } ch._paint = look.k; yield; }
+    const fit = !look.f ? null : look.f === 1 ? CBZ.cityLookFit(ch._lookOn || look.k, !!(ch.profile && ch.profile.fem)) : typeof look.f === "object" ? look.f : CBZ.cityOutfitCatalog ? CBZ.cityOutfitCatalog()[look.f] : null, c = fit && fit.colors || look.c;
     if (c) try { if (CBZ.cityDressSteps) yield* CBZ.cityDressSteps(ch, c, fit); else CBZ.cityRecolorRig(ch, c, fit); } catch (e) { console.error("[net] clothes", e); }
   }
   const whole = function (it) { let q; do q = it.next(); while (!q.done); return q.value; };
   function dress(ch, look) { whole(dressSteps(ch, look)); }
   const same = function (a, b) { return a === b || JSON.stringify(a) === JSON.stringify(b); };
   const NOBODY = { nm: "Someone", o: 0x555a66, s: 0xc68642, c: 0 };
+  /* THE STREET CHANGES HANDS ALL DAY: who walks out of my sight there is another when he comes back (city/streetlife.js), in the
+     same body. So here: whoever has gone leaves his to the next of his build, who is painted and dressed and no more. */
+  const SPARE = [];
+  const kindOf = function (l) { return (l.build === "f" ? "f" : "m") + (l.age != null && l.age < 18 ? "k" : ""); };
+  function spareFor(look) {
+    if (!look || !look.k || !look.l) return null;
+    const want = kindOf(look.l), tall = look.l.stature || 1; let best = -1, off = 0.045;
+    for (let i = 0; i < SPARE.length; i++) { const d = Math.abs(SPARE[i].tall - tall); if (SPARE[i].kind === want && d < off) { best = i; off = d; } }
+    return best < 0 ? null : SPARE.splice(best, 1)[0].ch;
+  }
+  function toSpare(P) {
+    const l = P.look && P.look.k && P.look.l; if (!l || !P.ch || P.dead || P.netRag || P.lies || P.rises || P.ko || P.armed || P._wounds || SPARE.length >= 60) return;
+    P.group.visible = false; P.ch.handsUp = false; if (CBZ.woundsForget) CBZ.woundsForget(P); if (CBZ.setCharPose) CBZ.setCharPose(P.ch, "stand");
+    SPARE.push({ ch: P.ch, kind: kindOf(l), tall: l.stature || 1 });
+  }
   /* HIS BODY, IN PIECES. The first of a face, of a cut of hair or of a coat is made from nothing. Each was made whole in the
      picture he came into, so every new street a guest came to stood still for 40 to 190 ms a person, one person a picture. */
   function* bodySteps(info) {
@@ -656,7 +701,7 @@
     const torso = cop ? (info.sw ? 0x18181f : 0x1d2e55) : info.o;
     const legs = cop ? 0x16213d : 0x2a2e38;
     const plain = { legs, torso, collar: torso, arms: torso, skin: info.s, hair: 0x222222, shoes: 0x2b2b2b };
-    const own = look && look.l && CBZ.cityRigSteps, ch = own ? yield* CBZ.cityRigSteps(look.l, look.s) : CBZ.makeCharacter(plain);
+    const own = look && look.l && CBZ.cityRigSteps, ch = spareFor(look) || (own ? yield* CBZ.cityRigSteps(look.l, look.s) : CBZ.makeCharacter(plain));
     yield; yield* dressSteps(ch, look);
     if (CBZ.gait && CBZ.gait.expect) CBZ.gait.expect(ch);
     return ch;
@@ -668,7 +713,7 @@
     const P = {
       nid, netKind: cop ? "cop" : "ped", kind: cop ? "cop" : "civilian", swat: !!(cop && info.sw),
       name: info.nm, char: ch, ch, group: ch.group, pos: ch.group.position,
-      hp: 100, dead: false, ko: 0, way: net.track("body"), _deadPosed: false, weapon: info.g || null, armed: false,
+      hp: 100, dead: false, ko: 0, way: net.track("body"), look: info.l, _deadPosed: false, weapon: info.g || null, armed: false,
     };
     const root = CBZ.city && CBZ.city.arena && CBZ.city.arena.root;
     if (root) root.add(ch.group);
@@ -717,6 +762,7 @@
     const P = pup.peds.get(nid);
     if (P && P.mb) CBZ.mobNet.unbody(P.mb, P);
     if (P && P.group && P.group.parent) P.group.parent.remove(P.group);
+    if (P) toSpare(P);
     pup.peds.delete(nid);
   }
   function dropCarPuppet(nid) {
@@ -734,7 +780,7 @@
   function clearAllPuppets() {
     for (const nid of [...pup.peds.keys()]) dropPedPuppet(nid);
     for (const nid of [...pup.cars.keys()]) dropCarPuppet(nid);
-    pedInfo.clear(); carInfo.clear(); waiting.clear(); if (making) { making.job.drop(); making = null; }
+    pedInfo.clear(); carInfo.clear(); waiting.clear(); SPARE.length = 0; if (making) { making.job.drop(); making = null; }
     lastReap = 0;
   }
   net.on("_clearPuppets", clearAllPuppets);
@@ -744,7 +790,7 @@
     if (!net.guest()) return;
     for (const p of m.peds || []) {
       const was = pedInfo.get(p.i), P = pup.peds.get(p.i); pedInfo.set(p.i, p);
-      if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.weapon = p.g || null; }        // (he has changed his clothes)
+      if (P) { if (!P.dead && !(was && same(was.l, p.l))) dress(P.ch, p.l); P.look = p.l; P.weapon = p.g || null; }        // (he has changed his clothes)
     }
     for (const c of m.cars || []) carInfo.set(c.i, c);
     for (const nid of m.gone || []) { waiting.delete(nid); dropPedPuppet(nid); dropCarPuppet(nid); }
@@ -837,8 +883,16 @@
      whole and dressed, not before, and where the host's last word has him. */
   let making = null;                          // { nid, info, job }
   const waiting = new Map();                  // nid -> his latest row
-  const SPAWN_MAX_D2 = 125 * 125;
-  const PUP_HIDE_D2 = 121 * 121, PUP_SHOW_D2 = 103 * 103;
+  // (a body is drawn as far off as when one plays alone: city/peds.js seeFar)
+  let SPAWN_MAX_D2 = 125 * 125, PUP_HIDE_D2 = 121 * 121, PUP_SHOW_D2 = 103 * 103, eyeH = 9, eyeV = 0, eyeT = 0;
+  function eyeOut() {
+    const v = Math.min(200, CBZ.pedVis ? CBZ.pedVis() : 100), cam = CBZ.camera, e = cam && cam.matrixWorld && cam.matrixWorld.elements;
+    PUP_SHOW_D2 = v * v; PUP_HIDE_D2 = (v + 16) * (v + 16); SPAWN_MAX_D2 = (v + 24) * (v + 24);
+    const now = performance.now(), h = e ? Math.atan2(-e[8], -e[10]) : 0, by = Math.abs(Math.atan2(Math.sin(h - eyeH), Math.cos(h - eyeH)));
+    if (now - eyeT < (by > 0.3 || v !== eyeV ? 200 : 5000) || by < 0.02 && v === eyeV && now - eyeT < 20000) return;
+    eyeT = now; eyeH = h; eyeV = v; net.sendEv({ e: "eye", to: net.hostId, h: Math.round(h * 100) / 100, v: v });
+  }
+  net.on("host", function () { eyeT = -1e9; });
   const PUP_BACK_D2 = 18 * 18, PUP_KO_SETTLED_D2 = 58 * 58, PUP_SHARE_D2 = 12 * 12;
   const CAR_HIDE_D2 = 220 * 220, CAR_SHOW_D2 = 200 * 200;
   const _camFwd = new THREE.Vector3();
@@ -925,7 +979,7 @@
   if (CBZ.onAlways) CBZ.onAlways(46.3, function (dt) {
     if (!net.guest() || g.mode !== "city" || !worldClock) return;
     const t = worldClock.time(), H = CBZ.netRemoteActor && CBZ.netRemoteActor(net.hostId), trip = H ? H.clock.trip() : 0;
-    bringPeople();
+    eyeOut(); bringPeople();
     const cam = CBZ.camera;
     const pp = CBZ.player && CBZ.player.pos;
     const cx = cam ? cam.position.x : (pp ? pp.x : 0);

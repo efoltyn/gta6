@@ -1403,6 +1403,8 @@
     const stats = CBZ.npcSpawnGuardStats;
     stats.checked++;
     if (d2 < minDistance * minDistance) { stats.blocked++; return false; }
+    // (a host casts the street for everybody in the room: what a guest is looking at is seen too, net/networld.js)
+    if (!opts.own && CBZ.netSees && CBZ.netSees(x, z, minDistance, opts.y == null ? null : opts.y - 1.05)) { stats.blocked++; return false; }
     if (d2 > maxDistance * maxDistance) { stats.allowed++; return true; }
 
     const camera = CBZ.camera;
@@ -1519,7 +1521,7 @@
     if (!a || !a.pos) return true;
     a._hidT = (a._hidT || 0) + (dt || 0);
     const y = (a.pos.y || 0) + 1.05;
-    if (CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 0, maxDistance: 1e9, y: y, occlusion: true })) {
+    if (CBZ.npcTransitionSafe(a.pos.x, a.pos.z, { minDistance: 0, maxDistance: 1e9, y: y, occlusion: true, own: true })) {
       CBZ.npcRevealStats.revealed++;
       return true;
     }

@@ -248,6 +248,7 @@
       seenT: CLOCK, hid: false,
       knock: !!o.knock,                // its people may be knocked off their feet (the owner leaves a row alone while S.kd says so)
       dodge: !!o.dodge,                // the owner steps its people out of a car's way itself (reads S.dodgeT)
+      whole: !!o.whole,                // nobody in it is ever drawn from here: whoever is near enough to be seen has a whole body, his owner's (S.hide: it stands for him)
       moving: !!o.moving, beat: !!o.beat, cutDt: o.cutDt || (o.own ? 0.1 : 0.25),
       rows: [], layer: null, dirty: true, lastCut: -1e9, cutX: 1e9, cutZ: 1e9, m: null,
       released: false, dead: 0, hurt: 0, k: 0, gone: false, shown: true,
@@ -869,7 +870,6 @@
   function lethalR(R, charge) { return 1.1 + 2.1 * Math.cbrt(charge > 0 ? charge : Math.pow(R / 9.5, 3)); }
   function blast(x, z, R, power, o) {
     o = o || {};
-    if (R > 0 && live > 0 && CBZ.crowdRest && CBZ.crowdRest.wake && !/nuclear/.test(o.cause || "")) CBZ.crowdRest.wake(x, z, Math.min(60, (1.1 + 0.221 * R) * 3.4));      // (those who only stand behind, city/crowd_rest.js: they are people now)
     if (!(R > 0) || live <= 0) return { dead: 0, hurt: 0 };
     const cause = o.cause || "explosion";
     if (/nuclear/.test(cause) && !o.force) return { dead: 0, hurt: 0 };   // nuke() owns the bomb
@@ -1398,8 +1398,6 @@
     const R2 = r * r, pk = o.pk == null ? 1 : o.pk, salt = SEQ++, cause = o.cause || "crushed";
     const ev = { byPlayer: !!o.byPlayer, by: o.by || null, fromX: x, fromZ: z, x: x, z: z };
     let dead = 0;
-    // (those who only stand behind a great crowd too: a street of them stood shoulder to shoulder in the fire)
-    if (CBZ.crowdRest && CBZ.crowdRest.wake) CBZ.crowdRest.wake(x, z, Math.min(45, Math.max(r + 8, r * 2.6)));
     liveRows(function (rr) {
       const dx = S.wx[rr] - x, dz = S.wz[rr] - z;
       if (dx * dx + dz * dz > R2) return;
@@ -1803,7 +1801,7 @@
     const n = GROUPS.length;
     for (let j = 0; j < n; j++) {
       const G = GROUPS[(rr0 + j) % n];
-      if (!G || G.frame || G.gone || !G.shown) continue;
+      if (!G || G.frame || G.gone || G.whole || !G.shown) continue;
       if (!G.rows.length) {
         if (G.dirty || G._hadDrawn) { G.dirty = false; G._hadDrawn = false; if (G.layer) G.layer.clear(); }
         continue;

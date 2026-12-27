@@ -280,19 +280,18 @@
   const LOD_IN2 = CBZ.isMobileDevice ? 13 * 13 : 26 * 26, LOD_OUT2 = CBZ.isMobileDevice ? 16 * 16 : 30 * 30;
   /* A BODY IS DRAWN FOR AS LONG AS HE CAN BE MADE OUT: until he is six pixels tall, two hundred metres at the most, and
      three hundred while he looks through a scope or a glass. A phone let go of him at fifty-two and showed the
-     crowd's light copy, or nobody. In ten-metre steps, so a running lens does not move the band about. (A room of real players
-     keeps the tier's own.) */
+     crowd's light copy, or nobody. In ten-metre steps, so a running lens does not move the band about. */
   let VIS_LOW = 95;
   function glassOn() { return CBZ.camera.fov < 45 || !!(CBZ.fpsScoped && CBZ.fpsScoped()) || !!(CBZ.hmBinoculars && CBZ.hmBinoculars.active && CBZ.hmBinoculars.active()); }
   function seeFar() {
     let v = VIS_LOW; const cam = CBZ.camera;
-    if (cam && cam.fov > 0 && CBZ.CONFIG.STREET_WHOLE !== false && !(CBZ.net && CBZ.net.active)) {
+    if (cam && cam.fov > 0) {
       const six = 1.75 * (window.innerHeight || 800) / (2 * Math.tan(cam.fov * Math.PI / 360)) / 6;
       v = Math.max(v, Math.round((glassOn() ? 300 : Math.min(six, 200)) / 10) * 10);
     }
     if (v * v !== VIS_D2) VIS_D2 = v * v;
   }
-  CBZ.pedVis = function () { return Math.sqrt(VIS_D2); };
+  CBZ.pedVis = function () { seeFar(); return Math.sqrt(VIS_D2); };
   // core/quality.js publishes a tier LOD here; re-derive the squared cutoffs.
   CBZ.refreshPedLOD = function () {
     const lod = CBZ.pedLOD;
@@ -5457,7 +5456,8 @@
         return;
       }
       // melee — needs a real reach: no clubbing a rooftop target from the street below.
-      if (Math.abs((tgt.pos.y || 0) - (att.pos.y || 0)) > 2.2) return;
+      // (somebody's feet as high as his chest: on a car's roof, not in its bed)
+      if (Math.abs((tgt.pos.y || 0) - (att.pos.y || 0)) > 1.3) return;
       const wRow = att.weapon && CBZ.weaponById ? CBZ.weaponById(att.weapon) : null;
       const wSpec = wRow && wRow.melee ? { kind: wRow.id, blade: wRow.woundKind === "blade", sever: !!wRow.sever } : null;
       const beat = IQ && IQ.melee ? IQ.melee(att, tgt, dt || 0.016, { reach: wSpec && wRow.range ? Math.min(2.6, wRow.range) : 1.85, weapon: wSpec, onLand: pedLandFor(att), quit: true }) : null;
@@ -9051,7 +9051,10 @@
       if (!order && ped.path && ped.path.length && !(ped._kerb > 0) && Math.abs(ped.target.x - ped.pos.x) + Math.abs(ped.target.z - ped.pos.z) < 0.3 && Math.abs(ped.path[0].x - ped.pos.x) + Math.abs(ped.path[0].z - ped.pos.z) > 1.4) ped.target.set(ped.path[0].x, 0, ped.path[0].z);
       if (!order && !(ped._kerb > 0) && CBZ.pedNav) CBZ.pedNav.step(ped, dt);
     }
-    const gx = order ? order.x : ped.target.x, gz = order ? order.z : ped.target.z;
+    let gx = order ? order.x : ped.target.x, gz = order ? order.z : ped.target.z;
+    // (the man he is after stands on a car: to its side and no further, city/roadsense.js)
+    const up = (st === "fight" || st === "confront" || ped._mob) && lod < 2 && CBZ.road && CBZ.road.beside ? CBZ.road.beside(ped, gx, gz) : null;
+    const upX = gx, upZ = gz; if (up) { gx = up.x; gz = up.z; }
     const dx = gx - ped.pos.x, dz = gz - ped.pos.z, dist = Math.hypot(dx, dz);
     if (ped.pause > 0) ped.pause -= dt;
     // SIT-DOWN (C3): an office worker routed to a CLAIMED desk (finalGoal.sitDesk,
@@ -9141,7 +9144,8 @@
         radius: ped.radius || PED_R,
         height: (ped.char.metric && ped.char.metric.height) || 1.7,
         allowTop: false,              // NPC navigation has no rooftop goal graph
-        cars: true,
+        cars: !up && !ped._mob,       // (one of a crowd goes round it: sixty of them ran from something, and every one went over the bonnet)
+        goal: dist,                   // (over something only if where he is going lies beyond it)
         npc: true,
         running: true,
         sprinting,
@@ -9233,7 +9237,7 @@
 
     const o = _mo;
     o.speed = cmdSpd;
-    o.stop = order ? (order.stop != null ? order.stop : 0.35) : 0.45;
+    o.stop = up ? 0.3 : order ? (order.stop != null ? order.stop : 0.35) : 0.45;
     o.leg = leg;
     o.accel = cmdSpd > 3 ? 5.5 : 3.6;
     o.vffX = order && order.vffX ? order.vffX : 0;
@@ -9242,7 +9246,8 @@
     o.lod = lod;
     o.nbrs = null; o.nbrN = 0;
     const _cf = ped._combatFace;
-    if (order && order.face != null) { o.face = order.face; o.strafe = !!order.strafe; }
+    if (up && dist < 1.5) { o.face = Math.atan2(upX - ped.pos.x, upZ - ped.pos.z); o.strafe = true; }      // (looking up at him)
+    else if (order && order.face != null) { o.face = order.face; o.strafe = !!order.strafe; }
     else if (_cf && _cf.pos && !_cf.dead && cmdSpd > 0) {
       // combat footwork: legs go sideways, the spine stays on the mark
       o.face = Math.atan2(_cf.pos.x - ped.pos.x, _cf.pos.z - ped.pos.z); o.strafe = true;
