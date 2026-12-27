@@ -25,7 +25,7 @@
   // The title editor, portrait and multiplayer all use the same compact record.
   // Indices are part of saved data and the wire format. Append choices at the end.
   const LOOK_KEY = CBZ.FRONTIER ? "cbz.frontier.look.v1" : "cbz.city.look.v1";
-  const FACES = CBZ.faces ? CBZ.faces.HER : [], FACE_OF = [0,5,10,15,20,25,30,35,40,45,50,55];
+  const FACES = CBZ.faces ? CBZ.faces.HER : [], FACE_OF = [9,5,10,15,20,25,30,35,40,45,50,55];      // (the first is the one everybody starts with)
   // an old save: a face that goes with his skin; hooded eyes were Asian, a broad nose on brown skin of the south
   const rootsOf = (skin,eyes,nose) => {
     const L = (.3*(skin>>16&255)+.59*(skin>>8&255)+.11*(skin&255))/255;
@@ -75,7 +75,7 @@
     legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a,
     // a fair skin, as authored: every body material shows its hex on screen
     // through the look curve (world/materials.js)
-    skin: 0xf0c39a, hair: 0x4a3526, shoes: 0x2b2b2b,
+    skin: 0xdfb7a3, hair: 0x4a3526, shoes: 0x2b2b2b, heritage: "white", face: FACE_OF[0],
     stripes: 0xc85c00, belt: 0x6b4a2a,
     build: playerBuild, longHair: playerBuild === "f",
     ...lookOptions(selected),
