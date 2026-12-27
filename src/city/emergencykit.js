@@ -1552,7 +1552,7 @@
       RB(root, paint, s * 0.50, s * 1.12, 0.42, 0.82, zR + 0.62, zR + 1.90, 0.02); hingedPanel(root, s, 1.12, zR + 1.84, zR + 0.68, 0.47, 0.77, paint);
       RB(root, trim, s * 0.62, s * 1.10, 0.50, 0.56, zR - 0.62, zR - 0.56, 0.01); BX(root, M.rubber(), s * 0.68, s * 1.04, 0.16, 0.52, zR - 0.60, zR - 0.585);
       put(root, torusGeo(Ra + 0.08, 0.035, Math.PI), trim, s * 0.98, A.R, zR, 0, Math.PI / 2, 0);
-      RB(root, trim, s * 0.49, s * 1.03, 0.665, 0.825, zT + 0.70, zT + 0.76, 0.01); [[0.91, M.tail()], [0.745, M.tail()], [0.59, M.amber()]].forEach(function (q) { const x = s * q[0]; CYL(root, M.chrome(), 0.070, 0.016, x, 0.745, zT + 0.696, "z", 16); CYL(root, q[1], 0.057, 0.016, x, 0.745, zT + 0.688, "z", 14); });
+      RB(root, trim, s * 0.51, s * 1.03, 0.630, 0.785, zT + 0.70, zT + 0.76, 0.01); [[0.91, M.tail()], [0.745, M.tail()], [0.59, M.amber()]].forEach(function (q) { const x = s * q[0]; CYL(root, M.chrome(), 0.070, 0.016, x, 0.708, zT + 0.696, "z", 16); CYL(root, q[1], 0.057, 0.016, x, 0.708, zT + 0.688, "z", 14); });
       // the levers the bed is worked with
       RB(root, trim, s * 1.0, s * 1.11, 0.82, 0.86, zR + 1.5, zR + 1.85, 0.01); for (let i = 0; i < 4; i++) { CYL(root, M.chrome(), 0.008, 0.05, s * 1.075, 0.885, zR + 1.55 + i * 0.075, "y", 6); }
     });
