@@ -866,7 +866,7 @@
   /* WHAT A ROOM MAY WEIGH, in triangles, everything standing in it counted (its chairs, its kit). Round things get the sides
      their size asks for (off the true circle by TOL metres at most), and a room still over the line loses its smallest parts,
      the least seen for what they cost first, never one bigger than SPARE square metres on its largest face. */
-  const LIGHT = CBZ.deviceClass === "phone", ROOM_MOST = LIGHT ? 23800 : CBZ.isMobileDevice ? 39000 : 58500, TOL = LIGHT ? 0.007 : 0.0018, SPARE = LIGHT ? 0.11 : 0.02;
+  const LIGHT = CBZ.deviceClass === "phone", ROOM_MOST = LIGHT ? 23800 : CBZ.isMobileDevice ? 39000 : 58500, TOL = LIGHT ? 0.007 : 0.0018, SPARE = LIGHT ? 0.14 : 0.022;
   const sidesOf = function (r, asked) { return r <= TOL * 1.5 ? 4 : Math.max(4, Math.min(asked, Math.ceil(Math.PI / Math.acos(1 - TOL / r)))); };
   const bits = function (m) { let n = 0; for (; m; m >>= 1) n += m & 1; return n; };
   const cells = function (L, up) { return cuts(L / 2, up).length - 1; };
