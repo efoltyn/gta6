@@ -1545,59 +1545,31 @@
     if (CBZ.citySay) { try { CBZ.citySay(p, t, "#dfe7ff", 3); } catch (e) {} }
   }
   /* THE CASE. The real one is a Zero Halliburton aluminium attache case in a
-     black leather jacket: ~46 x 34 x 13 cm, a carry handle on the top edge
-     with a latch either side of it, and a stub of antenna by the handle. It
-     opens like a book (a deep base, a shallow lid hinged on the bottom edge).
-     Authored for CBZ.handCarry (entities/character.js): origin AT THE HANDLE
-     GRIP, the case hanging down -y, long axis +z, thickness x, real metres.
-     userData.lid is the hinge (rotation.z opens it); inside: the black book
-     of options, the secure handset, the authenticator card. */
-  const CASE = { L: 0.46, H: 0.34, T: 0.13, top: 0.055, lidT: 0.04 };
+     black leather jacket: ~46 x 34 x 13 cm, and a stub of antenna by the handle.
+     The hard case everybody else has (city/carryitems.js), with a lid that swings
+     (userData.lid); inside: the black book of options, the secure handset in its
+     cradle, the authenticator card. It lies on its back; the handle is on +X. */
+  const CASE = { shell: 0x17181b, W: 0.34, L: 0.46, HB: 0.086, HL: 0.040, kg: 9 };
   function briefcase() {
-    if (!THREE) return null;
-    const grp = new THREE.Group();
-    grp.name = "nuclear-football";
-    const geo = (w, h, d) => CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d);
-    const box = (par, w, h, d, x, y, z, m) => { const b = new THREE.Mesh(geo(w, h, d), m); b.position.set(x, y, z); par.add(b); return b; };
-    const leather = mat(0x131417), seam = mat(0x24262b), steel = mat(0xa9adb3), felt = mat(0x3a3d44);
-    const book = mat(0x0b0b0d), card = mat(0xd9d4c3), phone = mat(0x1d1f22);
-    const L = CASE.L, H = CASE.H, T = CASE.T, top = CASE.top, lt = CASE.lidT;
-    const y0 = -top - H, yc = -top - H / 2;        // bottom edge, centre
-    const baseT = T - lt, bx = -T / 2 + baseT / 2;  // the base: the inner (leg) side
-    // THE BASE: walls round an open tray, so an open case has an inside
-    box(grp, 0.012, H, L, -T / 2 + 0.006, yc, 0, leather);                      // its back
-    box(grp, baseT, 0.012, L, bx, -top - 0.006, 0, leather);                    // top wall
-    box(grp, baseT, 0.012, L, bx, y0 + 0.006, 0, leather);                      // bottom wall
-    box(grp, baseT, H - 0.024, 0.012, bx, yc, L / 2 - 0.006, leather);          // end walls
-    box(grp, baseT, H - 0.024, 0.012, bx, yc, -L / 2 + 0.006, leather);
-    box(grp, 0.004, H - 0.03, L - 0.03, -T / 2 + 0.014, yc, 0, felt);           // the lining
-    // inside: the black book, the handset in its cradle, the card
-    box(grp, 0.03, 0.24, 0.17, -T / 2 + 0.031, yc + 0.01, -0.11, book);
-    box(grp, 0.026, 0.07, 0.16, -T / 2 + 0.029, yc + 0.01, 0.11, phone);
-    box(grp, 0.03, 0.05, 0.035, -T / 2 + 0.031, yc + 0.01, 0.17, phone);
-    box(grp, 0.004, 0.055, 0.085, -T / 2 + 0.018, yc - 0.12, 0.10, card);
-    // the leather welt round the join
-    box(grp, 0.012, H + 0.006, L + 0.006, T / 2 - lt - 0.006, yc, 0, seam);
-    // THE LID, hinged on the bottom edge at the join
-    const lid = new THREE.Group();
-    lid.name = "football-lid";
-    lid.position.set(T / 2 - lt, y0, 0);
-    grp.add(lid);
-    box(lid, lt, H, L, lt / 2, H / 2, 0, leather);
-    box(lid, 0.004, H - 0.04, L - 0.04, 0.001, H / 2, 0, felt);                // its inside face
-    // THE HANDLE on the top edge, in the fist: a leather grip on two posts
-    box(grp, 0.03, 0.026, 0.13, bx + 0.01, -0.004, 0, leather);
-    box(grp, 0.024, top, 0.022, bx + 0.01, -top / 2, 0.066, seam);
-    box(grp, 0.024, top, 0.022, bx + 0.01, -top / 2, -0.066, seam);
-    // two latches spanning the join, either side of the handle
-    box(grp, 0.05, 0.016, 0.045, T / 2 - lt, -top + 0.004, 0.15, steel);
-    box(grp, 0.05, 0.016, 0.045, T / 2 - lt, -top + 0.004, -0.15, steel);
-    // the antenna stub by the handle
-    box(grp, 0.01, 0.075, 0.01, bx, -top + 0.037, -0.2, leather);
-    grp.traverse(function (o) { if (o.isMesh) o.castShadow = true; });
-    grp.userData.lid = lid;
-    grp.userData.caseL = L; grp.userData.caseH = H; grp.userData.caseT = T; grp.userData.handleH = top;
-    return grp;
+    const I = CBZ.carryItems, bake = CBZ.itemAssetBaked;
+    if (!THREE || !I || !bake) return null;
+    const box = (g, w, h, d, x, y, z, hex) => { const b = new THREE.Mesh(CBZ.boxGeom ? CBZ.boxGeom(w, h, d) : new THREE.BoxGeometry(w, h, d), mat(hex)); b.position.set(x, y, z); g.add(b); };
+    const inside = function (g, q) {
+      const y = q.y0;
+      box(g, q.x1 - q.x0, 0.003, q.z1 - q.z0, 0, y + 0.0015, 0, 0x3a3d44);
+      box(g, 0.24, 0.026, 0.17, 0.02, y + 0.016, -0.115, 0x0b0b0d); box(g, 0.232, 0.020, 0.004, 0.02, y + 0.016, -0.0285, 0xd9d4c3); box(g, 0.10, 0.0012, 0.05, 0.05, y + 0.0296, -0.115, 0x7a1c1c);
+      box(g, 0.075, 0.020, 0.185, 0.05, y + 0.013, 0.105, 0x24262b); box(g, 0.046, 0.022, 0.172, 0.05, y + 0.030, 0.105, 0x101113);
+      for (const s of [-1, 1]) box(g, 0.056, 0.014, 0.040, 0.05, y + 0.040, 0.105 + s * 0.066, 0x1a1b1e);
+      box(g, 0.085, 0.002, 0.055, -0.085, y + 0.004, 0.115, 0xe6e1d2); box(g, 0.085, 0.0006, 0.012, -0.085, y + 0.0054, 0.125, 0x7a1c1c);
+      box(g, 0.012, 0.050, 0.012, 0.155, y + 0.055, -0.19, 0x101113);
+    };
+    const base = bake("football:base", null, null, Object.assign({ kind: "stashcase", part: "base", inside }, CASE));
+    const lid = bake("football:lid", null, null, Object.assign({ kind: "stashcase", part: "lid" }, CASE));
+    if (!base || !lid) return null;
+    lid.position.set(-CASE.W / 2, 0.007 + CASE.HB, 0); base.add(lid);
+    base.name = "nuclear-football"; lid.name = "football-lid";
+    base.userData.lid = lid; base.userData.lidOpen = -1.75;
+    return base;
   }
   /* THE MAN WITH THE FOOTBALL IS NOT A SHOOTER.
      OWNER: "they still hold a briefcase when they hold the gun. It's stupid."
@@ -1623,16 +1595,17 @@
        · the carrier is STICKY: once a man has it he keeps it until he is
          dead or out of the detail. It used to be re-picked every second from
          the roster order, and a rig swap (near/far) dropped and rebuilt it.
-     HOW HE CARRIES IT is the rig's: CBZ.handCarry (entities/character.js)
-     hangs it plumb from his left fist by the handle, his arm straight. */
+     HOW HE CARRIES IT is everybody's: CBZ.carry (entities/carry.js) hangs it
+     plumb from his left fist by the handle. */
   const FB_REACH = 1.6;          // m: close enough to pick a set-down case up
+  const HOW = { how: "hang", side: "l", keep: true };
   const FB_REISSUE = 30;         // s a case may lie unclaimed before the backup comes up
-  function carry(ch, obj) { if (ch && CBZ.handCarry) { try { return CBZ.handCarry(ch, obj, "l"); } catch (e) {} } return null; }
+  const inHand = (ch) => !!(ch && FB.mesh && CBZ.carry && CBZ.carry.has(ch, FB.mesh));
   function detachCarrier() {
     const p = FB.ped;
     if (p && p._carries && p._carries.what === "football") p._carries = null;
     if (FB.op) endOp();
-    if (FB.ch && FB.ch.handCarry && FB.ch.handCarry.obj === FB.mesh) carry(FB.ch, null);
+    if (inHand(FB.ch)) CBZ.carry.drop(FB.ch, FB.mesh, { leave: true });
     FB.ped = null; FB.ch = null;
   }
   function dropFootball() {
@@ -1657,32 +1630,17 @@
     try { y = CBZ.groundAt ? CBZ.groundAt(w.x, w.z, w.y + 0.5) : (CBZ.floorAt ? CBZ.floorAt(w.x, w.z) : 0); } catch (e) { y = 0; }
     if (!isFinite(y)) y = p && p.pos ? (p.pos.y || 0) : 0;
     if (!root) return;
-    // the case is authored hanging from its handle (thickness on local x,
-    // centred top + H/2 below the grip). Lie it on its broad side, lid up.
-    m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1);
     if (m.userData.lid) m.userData.lid.rotation.z = 0;
-    const holder = new THREE.Group();
-    holder.name = "nuclear-football-down";
-    holder.position.set(w.x, y, w.z);
-    holder.rotation.y = p && p.group ? p.group.rotation.y : 0;
-    m.rotation.z = Math.PI / 2;                    // local x (thickness) -> world up
-    m.position.set(-(CASE.top + CASE.H / 2), CASE.T / 2, 0);   // case centre over the spot, resting on the ground
-    holder.add(m);
-    root.add(holder);
-    FB.down = { mesh: holder, x: w.x, z: w.z, t: CLOCK, why: why || "" };
+    CBZ.carry.put(m, root, w.x, y, w.z, p && p.group ? p.group.rotation.y : 0);
+    FB.down = { mesh: m, x: w.x, z: w.z, t: CLOCK, why: why || "" };
   }
   function giveFootball(p) {
     FB.ped = p;
     p._carries = { what: "football", release: function (why) { if (FB.ped === p) setDownFootball(why); } };
     wireFootball(p);
-    if (FB.down) {                                  // he picks up the one on the ground
-      const held = FB.down.mesh.children[0] || null;
-      if (FB.down.mesh.parent) FB.down.mesh.parent.remove(FB.down.mesh);
-      if (held && held.parent) held.parent.remove(held);
-      FB.down = null;
-      FB.mesh = held;
-      if (FB.mesh) { FB.mesh.position.set(0, 0, 0); FB.mesh.rotation.set(0, 0, 0); }
-    }
+    const lay = FB.down;                            // he picks up the one on the ground
+    if (lay) { FB.down = null; FB.mesh = lay.mesh; }
+    if (lay && FB.mesh && p.char && CBZ.verbs && CBZ.verbs.pickup) { FB.ch = p.char; CBZ.verbs.pickup(p, FB.mesh, { carry: HOW }); return; }
     if (!FB.mesh) FB.mesh = briefcase();
     holdFootball();
   }
@@ -1690,10 +1648,10 @@
   function holdFootball() {
     const p = FB.ped, ch = p && p.char;
     if (!p || !FB.mesh) return;
-    if (FB.ch && FB.ch !== ch && FB.ch.handCarry && FB.ch.handCarry.obj === FB.mesh) carry(FB.ch, null);
+    if (FB.ch && FB.ch !== ch && inHand(FB.ch)) CBZ.carry.drop(FB.ch, FB.mesh, { leave: true });
     FB.ch = ch || null;
     if (!ch) { if (FB.mesh.parent) FB.mesh.parent.remove(FB.mesh); return; }
-    if (!ch.handCarry || ch.handCarry.obj !== FB.mesh || !FB.mesh.parent) carry(ch, FB.mesh);
+    if (!inHand(ch) && !(CBZ.verbs && CBZ.verbs.pickupOf && CBZ.verbs.pickupOf(p)) && CBZ.carry) CBZ.carry(ch, FB.mesh, HOW);
   }
 
   /* ---- THE ORDER THE CASE IS FOR -------------------------------------------
@@ -1705,7 +1663,7 @@
      airstrike, with no mark on the map and no war, flew at aimPoint(): 140 m
      down the camera's yaw, wherever that was. Now he has ONE verb, Nuke, and
      it is the nuclear order: the aide raises the case and opens it
-     (CBZ.handCarry present/open), the map comes up as the target board
+     (CBZ.carry.as "out", .open), the map comes up as the target board
      (CBZ.fullMap.pick: tap a spot, the blast rings are drawn on it, Launch
      or close), and the order goes through the same button the Situation
      Room's red phone presses (presidency.js press -> order("nuke") -> the
@@ -1789,7 +1747,7 @@
   function endOp() {
     const op = FB.op; FB.op = null;
     if (op?.phase === "pick" && CBZ.fullMap?.picking?.()) CBZ.fullMap.close(false);
-    if (op && op.ch && CBZ.handCarry) { try { CBZ.handCarry.present(op.ch, false); } catch (e) {} }
+    if (op && inHand(op.ch)) CBZ.carry.as(op.ch, FB.mesh, "hang", HOW);
   }
   function footballNuke(p) {
     if (FB.op || FB.ped !== p || p.dead) return;
@@ -1799,18 +1757,15 @@
     const ready = gate("nuke", { load:false, target: { x: 0, z: 0, label: "", nation: null } });
     if (!ready.ok) { aideSay(p, { ok: false, why: missingLine("nuke") || ready.why }); return; }
     FB.op = { phase: "open", t: 0, ped: p, ch: ch, us: us };
-    if (ch && CBZ.handCarry && ch.handCarry && ch.handCarry.obj === FB.mesh) {
-      CBZ.handCarry.present(ch, true);
-      CBZ.handCarry.open(ch, 1);
-    }
+    if (inHand(ch)) { CBZ.carry.as(ch, FB.mesh, "out"); CBZ.carry.open(ch, FB.mesh, 1); }
     aideSay(p, { ok: true, line: "Sir." });
   }
-  function closeCase(op) { op.phase = "close"; op.t = 0; if (op.ch && CBZ.handCarry) CBZ.handCarry.open(op.ch, 0); }
+  function closeCase(op) { op.phase = "close"; op.t = 0; if (inHand(op.ch)) CBZ.carry.open(op.ch, FB.mesh, 0); }
   function tickOp(dt) {
     const op = FB.op;
     if (!op) return;
     if (op.ped !== FB.ped || !op.ped || op.ped.dead || op.ped.ko > 0 || CBZ.player?.dead || op.us !== nation()) {
-      if (op.ch && CBZ.handCarry) CBZ.handCarry.open(op.ch, 0);
+      if (inHand(op.ch)) CBZ.carry.open(op.ch, FB.mesh, 0);
       endOp();
       return;
     }

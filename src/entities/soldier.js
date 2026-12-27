@@ -15,12 +15,22 @@
      ch.soldier = {
        carry:  "low" | "high" | "patrol" | null   how the rifle is held when
                he is not aiming it (low ready / high ready / slung patrol)
-       stance: "stand" | "crouch" | "prone" | "rush"   (rush = the low, fast
-               crouch-run of a bound)
-       cover:  null | { low: true (a waist wall: crouch behind it) | false (a
+       stance: "stand" | "crouch" | "kneel" | "prone" | "rush"   (rush = the
+               low, fast crouch-run of a bound; an armed man who crouches and
+               stands still goes down on one knee)
+       cover:  null | { low: true (a waist wall: down behind it) | false (a
                corner / full wall), side: -1 | 1 (which way he leans out),
                peek: 0..1 (how far he is out looking), blind: bool (gun up
-               over / around it, body still behind) }
+               over / around it, body still behind), h: a low wall's height
+               over his feet (m), so he comes up no further than he must }
+       arms:   true: there is a gun in his hands
+       ready:  true: he is in it: feet apart, knees soft, behind the gun
+       duck:   0..1 how far he makes himself small (rounds coming in)
+       wade:   0..1 how deep he is in water (1: to the hip); over: true: his
+               gun held over his head, not across his chest
+       late:   true: another pass has his arms after this one (the city's gun
+               discipline, systems/actorweapons.js): no carry here, and the
+               reload's hand waits for late()
      }
    VERBS (one-shot, upper body unless said; legs keep walking)
      CBZ.soldier.reload(ch)                 mag out, fresh mag from the pouch,
@@ -36,13 +46,20 @@
                                             both legs gone = he crawls
      CBZ.soldier.dive(ch)                   the end of a bound: lunge, hands
                                             out, down onto the chest (prone)
+     CBZ.soldier.kick(ch, k)                his gun went off (0..1 how hard)
      CBZ.soldier.vault(ch, o)               over a low wall: the shared
                                             traversal pose with this body's
                                             hands on the top (o: ledgeX/ledgeZ/
                                             top/dirX/dirZ/dur)
-   Hooks (character.js animChar is the only caller): pre(ch, dt) at the top
-   (stance flags, clocks), pose(ch, dt, moving, J, speed) late in the
-   locomotion branch (arms, torso), crawl(...) inside the prone branch.
+     CBZ.soldier.rooted(ch)                 he is on his knee or getting up off
+                                            it: a mover waits for him
+     CBZ.soldier.sunk(ch)                   metres his shoulders are below where
+                                            they are when he stands straight
+     CBZ.soldier.folded(ch)                 bent, kneeling, leaning out or flat
+   Hooks (character.js animChar calls them): pre(ch, dt) at the top (stance
+   flags, clocks), pose(ch, dt, moving, J, speed) late in the locomotion branch
+   (arms, torso), kneel(ch, dt, J, kb) in the kneeling branch, crawl(...) inside
+   the prone branch. late(ch, dt) is for whoever writes the arms afterwards.
 
    Rig conventions (entities/character.js): model faces +Z; la is the arm on
    +X (physical left), ra on -X (physical right); negative rotation.x swings
@@ -151,25 +168,82 @@
     // wounds heal on their clocks
     const ah = ch._sArmHurt; if (ah && (ah.t -= dt) <= 0) ch._sArmHurt = null;
     const th = ch._sTorsoHurt; if (th && (th.t -= dt) <= 0) ch._sTorsoHurt = null;
-    if (!S) { ch._proneFast = A && A.kind === "dive" ? 1 : 0; return; }
+    if (ch._sKick) { ch._sKick *= Math.exp(-13 * dt); if (ch._sKick < 0.01) ch._sKick = 0; }
+    if (ch._sRl && !(A && A.kind === "reload")) { if (CBZ.gunReload) CBZ.gunReload.pose(ch._sRl, -1); ch._sRl = null; }
+    const wet = S ? clamp01(S.wade || 0) : 0;
+    ch.wade = wet > 0 || ch.wade > 0.02 ? damp(ch.wade || 0, wet, 7, dt) : 0;
+    if (!S) {
+      ch._proneFast = A && A.kind === "dive" ? 1 : 0;
+      if (ch._sDuck) ch._sDuck = 0;
+      if (ch._sR) { ch._sR = ch._sOver = 0; if (ch.fightLow < 0) ch.fightLow = 0; }
+      if (ch._sKn) knee(ch, false, false, dt);
+      return;
+    }
     const cover = S.cover;
     const stance = S.stance || "stand";
     // a low wall is crouched behind unless he is up over it looking
     const coverLow = cover && cover.low !== false && !(cover.peek > 0.5) && !cover.blind;
-    ch.crouch = stance === "crouch" || stance === "rush" || !!coverLow || !!ch._sLegsGone;
+    const low = stance === "crouch" || stance === "rush" || !!coverLow;
+    const duck = clamp01(Math.max(S.duck || 0, coverLow && S.arms ? 1 : 0));
+    ch._sDuck = damp(ch._sDuck || 0, duck, duck > (ch._sDuck || 0) ? 13 : 4, dt);
+    if (ch._sDuck < 0.005) ch._sDuck = 0;
+    const spd = ch._abSpd || 0;
+    ch._sStill = spd < (ch._sKn ? 0.55 : 0.3) ? (ch._sStill || 0) + dt : 0;
+    if (S.arms || ch._sKn) knee(ch, !!S.arms && stance !== "rush" && (low || stance === "kneel") && ch._sStill > (ch._sKn ? 0 : 0.08) && !ch._sLegsGone && !ch.legGone && !(ch.fall && ch.fall.on) && !(A && (A.kind === "dive" || A.kind === "vault" || A.kind === "stumble")), low, dt);
+    ch.crouch = low && !(ch._sKn > 0) || !!ch._sLegsGone;
     ch.pronePose = stance === "prone" || !!ch._sLegsGone;
     ch._proneFast = A && A.kind === "dive" ? 1 : 0;
+  }
+
+  /* ---- ONE KNEE. A man with a gun who gets low and stays there is on his
+     knee, the other foot out in front of him: it is steady and he is up off it
+     in a second. Both feet under him and nothing on the floor is a chair that is
+     not there. The legs are the rig's own kneel (character.js, ch.kneelB); this
+     is only when, how fast, and how far down he sits on that heel. */
+  const DOWN_S = 0.40, UP_S = 0.24, FROM_CROUCH = 0.58;      // (a crouch is that much of the way down)
+  function knee(ch, want, low, dt) {
+    let k = ch._sKn || 0;
+    if (want) {
+      if (!k) k = FROM_CROUCH * clamp01(ch._cb || 0);
+      k = Math.min(1, k + dt / DOWN_S);
+    } else {
+      if (!k) return;
+      k -= dt / UP_S;
+      if (low && k <= FROM_CROUCH) { ch._cb = 1; k = 0; }
+      if (k < 0) k = 0;
+    }
+    // something else has him all at once (he is going down): out of the pose he is drawn in
+    if (ch.fall && ch.fall.on) {
+      if (CBZ.rigEase && ch.group) CBZ.rigEase(ch, ch.group);
+      k = 0;
+      if (ch._seatSunk && ch.model) { ch._mMy = ch.model.position.y; ch._mMz = ch.model.position.z; ch._seatSunk = 0; }
+    }
+    ch._sKn = k;
+    ch.kneelB = k;
+    const MV = CBZ.moves;
+    if (k > 0 && MV && MV.kneelLegs) {
+      const KL = MV.kneelLegs(ch, ch._kneelSol || (ch._kneelSol = {}));
+      ch.postureSink = KL.sink * sstep(0, 1, k) * (1 + 0.42 * (ch._sDuck || 0));
+    } else { ch._sKn = 0; ch.kneelB = 0; ch.postureSink = null; }
+  }
+  function rooted(ch) { return !!(ch && ch._sKn > 0.12); }
+  function scaleOf(ch) { return (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0.7; }
+  function sunk(ch) {
+    const b = ch && ch.body;
+    return b ? (ch._sLow || 0) + (0.70 * (1 - Math.cos(b.rotation.x)) - Math.min(0, b.position.y - (ch._hipCompY || 0))) * scaleOf(ch) : 0;
   }
 
   /* ---- POSE: late in the locomotion branch (after the gait's arms and the
      torso's bob/lean/sway, before the falls). Everything is a damp toward
      an absolute target or a delta the next frame's locomotion overwrites. */
-  const _p = THREE ? new THREE.Vector3() : null, _q = THREE ? new THREE.Vector3() : null;
+  const _p = THREE ? new THREE.Vector3() : null, _q = THREE ? new THREE.Quaternion() : null;
   function pose(ch, dt, moving, J, speed) {
     const S = st(ch), A = act(ch);
     const P = ch.parts || {};
     const aimed = ch.aimingPose || ch._aimHold > 0 || ch.surrender || ch.handsUp || ch.cuffed;
     let carryK = 0;
+    ch._sLow = 0;
+    if (S && S.arms) braced(ch, S, dt, moving, speed, aimed);
     // ---- THE CARRY ----
     const mode0 = S && S.carry;
     if (mode0 && !aimed && !(A && (A.kind === "throw"))) {
@@ -196,14 +270,19 @@
       if (moving && ch.body) add(ch, ch.body.rotation, "y", -0.65 * ch.body.rotation.y);
     }
 
-    // ---- STANCE: the rush (a bound's low run) ----
+    if (ch.wade > 0) wading(ch, ch.wade, speed);
+    // ---- STANCE: the rush (a bound's low run): folded over the rifle, his eyes up
     if (S && S.stance === "rush" && ch.body) {
-      add(ch, ch.body.rotation, "x", 0.18 * Math.min(1, speed / 3));
+      const q = Math.min(1, speed / 3);
+      if (CBZ.spine) CBZ.spine.ask(ch, 1);
+      add(ch, ch.body.rotation, "x", 0.34 * q);
+      if (ch.neck) add(ch, ch.neck.rotation, "x", -0.22 * q);
     }
 
     // ---- COVER ----
     const cover = S && S.cover;
-    if (cover && ch.body) {
+    if (cover && S.arms) { ch._sPeek = damp(ch._sPeek || 0, clamp01(cover.peek || 0), 7, dt); corner(ch, cover, dt); }
+    else if (cover && ch.body) {
       const k = ch._sCovK = damp(ch._sCovK || 0, 1, 8, dt);
       const peek = ch._sPeek = damp(ch._sPeek || 0, clamp01(cover.peek || 0), 7, dt);
       const side = cover.side < 0 ? -1 : 1;
@@ -252,6 +331,8 @@
       setArm(part, low, [-0.10, 0, ah.side < 0 ? 0.06 : -0.06, 0, -0.55], sv, dt, 10);
     }
 
+    if (ch._sKick && ch.body) kicked(ch, P);
+
     // the throw turned the head to the target: it comes back after
     if (ch._sNeckY && !(A && A.kind === "throw") && ch.neck) {
       ch.neck.rotation.y = damp(ch.neck.rotation.y, 0, 8, dt);
@@ -260,75 +341,215 @@
     // ---- ONE-SHOT VERBS ----
     if (A) {
       const u = clamp01(A.t / A.dur);
-      if (A.kind === "reload") reloadPose(ch, A, u, dt, J);
+      if (A.kind === "reload") { if (!(S && S.late)) reloadPose(ch, A, u, dt, J); }
       else if (A.kind === "throw") throwPose(ch, A, u, dt, J);
       else if (A.kind === "flinch" || A.kind === "stumble") hitPose(ch, A, u, dt, J);
       else if (A.kind === "dive") divePose(ch, A, u, dt, J);
     }
   }
 
-  /* ---- RELOAD: the off hand's path through the gun, the gun stays up ------
-     out (the empty mag is stripped at the well) -> down to the pouch on the
-     left front of the belt -> back up, the fresh mag seated in the well ->
-     the slap -> the charging handle at the top rear -> back on the handguard.
-     The right fist and the gun hold their carry, canted up a touch so he can
-     see the well. Every point is taken off the right hand, wherever the carry
-     has put it, so the path is ON the gun for any hold. */
-  const RL_KEYS = [
-    // [t, where]  where: 0 handguard (no IK), 1 magwell, 2 pouch, 3 handle
-    [0.00, 0], [0.13, 1], [0.24, 1], [0.42, 2], [0.52, 2], [0.66, 1], [0.74, 1], [0.86, 3], [0.92, 3], [1.00, 0],
-  ];
-  function reloadPose(ch, A, u, dt, J) {
+  /* ---- IN WATER ------------------------------------------------------------
+     To the thigh, a man hauls each leg up out of it and over (the gait lifts
+     them: ch.wade), throws his weight on the one that stands and works his
+     whole trunk round to drag the other through; elbows and gun out of the wet. */
+  function wading(ch, w, speed) {
+    const b = ch.body, m = Math.min(1, speed / 0.8), s = Math.sin(ch.phase || 0);
+    if (!b) return;
+    if (CBZ.spine) CBZ.spine.ask(ch, 1);
+    add(ch, b.rotation, "x", w * (0.05 + 0.17 * m));
+    add(ch, b.rotation, "z", 0.10 * w * m * s);
+    add(ch, b.rotation, "y", 0.16 * w * m * s);
+    if (ch.neck) { add(ch, ch.neck.rotation, "x", -0.12 * w * m); add(ch, ch.neck.rotation, "z", -0.07 * w * m * s); add(ch, ch.neck.rotation, "y", -0.14 * w * m * s); }
+  }
+  function heldUp(ch, dt) {
+    const S = st(ch), b = ch.body, GH = CBZ.gunHold, cam = CBZ.camera, g = ch.group;
+    const want = ch.wade > 0.3 && !(ch._aimHold > 0) && !ch.aimingPose && !(ch.fall && ch.fall.on) && !(ch._proneB > 0.05) ? 1 : 0;
+    const k = ch._wdK = damp(ch._wdK || 0, want, want ? 5 : 8, dt);
+    if (k < 0.02) { ch._wdK = 0; return; }
+    const prop = gunOf(ch);
+    if (!prop || !GH || !GH.free || !b || !prop.parent || !ch.sockets) return;
+    if (cam && g) { const dx = g.position.x - cam.position.x, dz = g.position.z - cam.position.z; if (dx * dx + dz * dz > 55 * 55) return; }
+    const pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.90 : 1, over = !!(S && S.over), sw = Math.sin(ch.phase || 0) * ch.wade;
+    b.updateWorldMatrix(true, false); b.getWorldQuaternion(_rw);
+    prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(_rq);
+    ch.sockets.rightHand.updateWorldMatrix(true, false); ch.sockets.rightHand.getWorldPosition(_rg);
+    if (over) { _rh.set(-0.30 * sc, (2.60 + 0.03 * sw) * sc, 0.26 * sc); _rz.set(-0.86, -0.06 - 0.10 * sw, -0.42).normalize(); _ry.set(0, 1, 0.10); }
+    else { _rh.set(-0.26 * sc, (1.80 + 0.03 * sw) * sc, 0.42 * sc); _rz.set(-0.80, -0.42 - 0.08 * sw, -0.26).normalize(); _ry.set(0.35, 1, -0.10); }
+    b.localToWorld(_rh);
+    _rx.crossVectors(_ry, _rz).normalize(); _ry.crossVectors(_rz, _rx);
+    _rm.makeBasis(_rx, _ry, _rz);
+    _rw.multiply(_q.setFromRotationMatrix(_rm));
+    const e = sstep(0, 1, k);
+    _rg.lerp(_rh, e); _rq.slerp(_rw, e);
+    GH.free(ch, prop, _rg, _rq);
+  }
+
+  /* ---- BEHIND THE GUN ------------------------------------------------------
+     A man in a gunfight does not stand to attention with a rifle. Left foot
+     ahead, right foot back and out (the gait plants them: ch._gSt), knees soft,
+     his weight forward into the gun, his cheek down on it; rounds coming in, he
+     shrinks: lower, the shoulders up round the neck. */
+  function braced(ch, S, dt, moving, speed, aimed) {
+    const b = ch.body;
+    if (!b) return;
+    const cover = S.cover, over = cover && cover.low !== false && cover.peek > 0.5;
+    const on = (S.ready || cover) && !ch.crouch && !(ch._cb > 0.4) && S.stance !== "prone" && !ch.surrender && !ch.handsUp && !ch.cuffed && !(ch._mK > 0.05) ? 1 : 0;
+    const k = ch._sR = damp(ch._sR || 0, on, on ? 7 : 5, dt);
+    if (k < 0.01) { ch._sR = ch._sOver = 0; if (ch.fightLow < 0) ch.fightLow = 0; return; }
+    const d = ch._sDuck || 0, m = moving ? Math.min(1, speed / 1.2) : 0, s = 1 - m;
+    // up over a wall no further than the gun must be: his shoulders a hand over the top of it
+    const sc = scaleOf(ch), sh = 1.975;
+    const wantOver = over ? clamp(sh - ((cover.h || 0.95) + 0.27) / sc, 0.05, 0.46) : 0;
+    ch._sOver = damp(ch._sOver || 0, wantOver, 8, dt);
+    ch.breath = ch.breath || 0;
+    const w = Math.sin(ch.breath * 1.9);
+    const drop = k * (Math.max(0.075 * s + 0.045 * m, ch._sOver * s) + 0.20 * d + 0.006 * w);
+    if (ch.model) add(ch, ch.model.position, "y", -drop * sc);
+    ch._sLow = drop * sc;
+    if (!ch.fightStance) ch.fightLow = moving ? 0 : over ? -0.2 : -0.75;
+    if (s > 0.5) { ch._gSt = 1; ch._gHeel0 = 0.10 * k; }
+    if (CBZ.spine) CBZ.spine.ask(ch, k);
+    ch.hipYaw = s > 0.5 ? -0.30 * k : null;
+    add(ch, b.rotation, "x", k * (0.085 * s + 0.07 * m + 0.10 * ch._sOver / 0.3 * s + 0.36 * d + 0.008 * w));
+    if (ch.neck) {
+      add(ch, ch.neck.rotation, "x", k * ((aimed ? 0.10 : 0.02) + 0.05 * d - 0.05 * m));
+      if (aimed) add(ch, ch.neck.rotation, "z", 0.09 * k);
+    }
+    // the shoulders come up round the ears
     const P = ch.parts;
+    if (d > 0.01 && P.la && P.ra) { add(ch, P.la.position, "y", 0.045 * d * k); add(ch, P.ra.position, "y", 0.045 * d * k); }
+  }
+  /* ROUND A CORNER: his feet stay behind it and the trunk goes out past the edge,
+     from the hips and along the back, the head brought level again; only an eye,
+     a shoulder and the gun are out there. */
+  function corner(ch, cover, dt) {
+    const b = ch.body, p = (ch._sPeek || 0) * (ch._sR || 0);
+    if (!b || cover.low !== false || p < 0.005) return;
+    const side = cover.side < 0 ? -1 : 1;
+    add(ch, b.rotation, "z", -side * 0.40 * p);
+    add(ch, b.position, "x", side * 0.13 * p);
+    if (ch.neck) add(ch, ch.neck.rotation, "z", side * 0.26 * p);
+  }
+  // the gun goes back into the shoulder, the shoulder goes with it, the head stays down on the stock
+  function kick(ch, k) { if (ch) ch._sKick = Math.max(ch._sKick || 0, clamp01(k == null ? 0.5 : k)); }
+  function kicked(ch, P) {
+    const k = ch._sKick;
+    add(ch, ch.body.rotation, "x", -0.055 * k); add(ch, ch.body.position, "z", -0.03 * k);
+    if (P.ra) add(ch, P.ra.position, "z", -0.05 * k);
+    if (ch.neck) add(ch, ch.neck.rotation, "x", -0.05 * k);
+  }
+  /* DOWN ON ONE KNEE (the rig's kneeling branch has the legs): over the front
+     thigh behind the gun; making himself small he folds down on it, chin in,
+     the gun held in against him. */
+  // R: what a blow or a round is doing to him just now (meleeposes.js MP.still), on that knee for whatever reason
+  function jolted(ch, R) {
+    const b = ch.body;
+    add(ch, b.rotation, "x", 0.8 * R.bx); add(ch, b.rotation, "y", R.by); add(ch, b.rotation, "z", R.bz);
+    if (ch.neck) { add(ch, ch.neck.rotation, "x", 0.8 * R.nx); add(ch, ch.neck.rotation, "y", R.ny); add(ch, ch.neck.rotation, "z", R.nz); }
+    const P = ch.parts;
+    if (P.la && P.ra) { add(ch, P.la.position, "y", R.upL); add(ch, P.ra.position, "y", R.upR); }
+  }
+  function kneel(ch, dt, J, kb, R) {
+    const S = st(ch), b = ch.body;
+    if (!(ch._sKn > 0) || !b) { if (R && b) jolted(ch, R); return false; }
+    const d = ch._sDuck || 0, e = sstep(0, 1, kb), aimed = ch._aimHold > 0 || ch.aimingPose, w = Math.sin((ch.breath || 0) * 1.9);
+    if (CBZ.spine) CBZ.spine.ask(ch, 1);
+    ch.hipYaw = -0.18 * e;
+    b.rotation.x = 0; b.rotation.z = 0;
+    add(ch, b.rotation, "x", e * (0.13 + 0.62 * d + 0.010 * w));
+    if (ch.neck) { ch.neck.rotation.x = 0; ch.neck.rotation.z = 0; add(ch, ch.neck.rotation, "x", e * ((aimed ? 0.06 : -0.04) - 0.10 * d)); add(ch, ch.neck.rotation, "z", aimed ? 0.09 * e : 0); }
+    const P = ch.parts;
+    if (d > 0.01 && P.la && P.ra) { add(ch, P.la.position, "y", 0.05 * d); add(ch, P.ra.position, "y", 0.05 * d); }
+    ch._sLow = -(ch.postureSink || 0);
+    if (S && S.carry && !aimed) {
+      const prop = gunOf(ch), mode = d > 0.5 ? "high" : S.carry === "patrol" ? "low" : S.carry;
+      let held = false;
+      if (prop && CBZ.gunHold && CBZ.gunHold.carry) { try { held = CBZ.gunHold.carry(ch, prop, mode); } catch (x) { held = false; } }
+      if (!held) { const C = CARRY[mode] || CARRY.low; setArm(P.ra, J.ra, C.ra, 1, dt, 14); setArm(P.la, J.la, C.la, 1, dt, 14); }
+    }
+    if (ch._sKick) kicked(ch, P);
+    if (R) jolted(ch, R);
+    const A = act(ch);
+    if (A) {
+      const u = clamp01(A.t / A.dur);
+      if (A.kind === "reload") { if (!(S && S.late)) reloadPose(ch, A, u, dt, J); }
+      else if (A.kind === "throw") throwPose(ch, A, u, dt, J);
+      else if (A.kind === "flinch") hitPose(ch, A, u, dt, J);
+    }
+    return true;
+  }
+  // he is not standing upright over his feet (what aims at him looks for his head where it is drawn)
+  function folded(ch) { return !!ch && (ch._sKn > 0.1 || ch._sLow > 0.14 || ch._sPeek > 0.15 || ch._proneB > 0.3 || ch._cb > 0.3); }
+  // after the pass that has his arms in this game: his chest was turned for the gun, so it is set on his hips again
+  function late(ch, dt) {
+    const A = act(ch);
+    if ((ch._sR > 0.01 || ch._sKn > 0) && CBZ.lockCharacterHips) CBZ.lockCharacterHips(ch);
+    if (A && A.kind === "reload" && ch.soldier && ch.soldier.late) reloadPose(ch, A, clamp01(A.t / A.dur), dt, ch.low || {});
+    else if (ch.wade > 0 || ch._wdK > 0) heldUp(ch, dt);
+  }
+
+  /* ---- THE RELOAD -----------------------------------------------------------
+     CBZ.gunReload's table (systems/gunhands.js), the one the player's hands
+     follow: the firing hand brings the gun in against the chest, muzzle off to
+     the side and the well turned to the other hand; the empty magazine drops
+     out, a fresh one comes up off the belt in his fist and goes home, the
+     handle is run, and the gun goes back where it was. His eyes are on it. */
+  const RELOAD_NEAR2 = 45 * 45;
+  const _rg = THREE ? new THREE.Vector3() : null, _rq = THREE ? new THREE.Quaternion() : null, _rw = THREE ? new THREE.Quaternion() : null, _rm = THREE ? new THREE.Matrix4() : null;
+  const _rx = THREE ? new THREE.Vector3() : null, _ry = THREE ? new THREE.Vector3() : null, _rz = THREE ? new THREE.Vector3() : null, _rh = THREE ? new THREE.Vector3() : null, _rb = THREE ? new THREE.Vector3() : null;
+  const RL_O = { hand: null, drop: "fall" };
+  function reloadPoint(ch, RL, prop, key, sc, home, out) {
+    if (key === "support" || key === "grip") return out.copy(home);
+    if (key === "pouch") return ch.body.localToWorld(out.set(0.30 * sc, 1.02 * sc, 0.13 * sc));
+    return RL.point(prop, key, out) ? prop.localToWorld(out) : out.copy(home);
+  }
+  function reloadPose(ch, A, u, dt, J) {
+    const P = ch.parts, GH = CBZ.gunHold, RL = CBZ.gunReload;
     if (!P || !P.la || !P.ra || !ch.body) return;
-    const env = sstep(0, 0.10, u) * (1 - sstep(0.90, 1.0, u));
-    // the gun cants up and in, the eyes go down to it
-    add(ch, P.ra.rotation, "x", -0.22 * env);
-    if (ch.neck) ch.neck.rotation.x = damp(ch.neck.rotation.x, 0.30 * env, 10, dt);
-    if (!CBZ.charArmTo || !THREE || !ch.sockets || !ch.sockets.rightHand) {
-      // no IK on this page: a keyed approximation of the same path
+    const env = sstep(0, 0.11, u) * (1 - sstep(0.90, 1.0, u));
+    if (ch.neck) { add(ch, ch.neck.rotation, "x", 0.26 * env); add(ch, ch.neck.rotation, "z", -0.06 * env); }
+    if (A.n > 1) u = u >= 1 ? 1 : (u * A.n) % 1;
+    const prop = gunOf(ch), rec = prop && RL && RL.recipe(prop), cam = CBZ.camera, g = ch.group;
+    let near = !!(rec && rec.l && rec.at && GH && GH.free && CBZ.charArmTo && ch.sockets && ch.sockets.leftHand && prop.parent);
+    if (near && cam && g) { const dx = g.position.x - cam.position.x, dz = g.position.z - cam.position.z; near = dx * dx + dz * dz < RELOAD_NEAR2; }
+    if (!near) {
+      // too far off to see a hand on a magazine: the arm goes down to the belt and comes back
       const dip = bump(0.24, 0.66, u);
       add(ch, P.la.rotation, "x", (0.70 * dip - 0.30 * bump(0.74, 0.92, u)) * env);
       add(ch, J.la && J.la.rotation, "x", (-0.35 * dip - 0.80 * bump(0.74, 0.92, u)) * env);
       return;
     }
-    // where the hand is going this instant
-    let k0 = 0;
-    while (k0 < RL_KEYS.length - 2 && RL_KEYS[k0 + 1][0] <= u) k0++;
-    const a = RL_KEYS[k0], b = RL_KEYS[k0 + 1];
-    const f = sstep(0, 1, (u - a[0]) / Math.max(1e-4, b[0] - a[0]));
-    const pa = keyPoint(ch, a[1], _p), wa = a[1] ? 1 : 0;
-    const ax = pa.x, ay = pa.y, az = pa.z;
-    const pb = keyPoint(ch, b[1], _q), wb = b[1] ? 1 : 0;
-    const w = lerp(wa, wb, f) * env;
-    if (w <= 0.01) return;
-    _p.set(lerp(ax, pb.x, f), lerp(ay, pb.y, f), lerp(az, pb.z, f));
-    try { CBZ.charArmTo(ch, _p, "l", w); } catch (e) { /* a rig without an arm */ }
-    // this writer owns the arm outright for the beat: it stores a shoulder a
-    // person has (the draw-time clamp is the net, not the plan)
-    if (CBZ.human && CBZ.human.clampArm) CBZ.human.clampArm(ch, "l");
-  }
-  const _rh = THREE ? new THREE.Vector3() : null, _bf = THREE ? new THREE.Vector3() : null;
-  // a reload key in the WORLD: magwell / pouch / handle from the right fist and the body
-  function keyPoint(ch, which, out) {
-    ch.body.updateWorldMatrix(true, false);
-    ch.sockets.rightHand.updateWorldMatrix(true, false);
-    _rh.setFromMatrixPosition(ch.sockets.rightHand.matrixWorld);
-    const e = ch.body.matrixWorld.elements;
-    // body axes in the world
-    const fx = e[8], fy = e[9], fz = e[10], ux = e[4], uy = e[5], uz = e[6];
-    const fl = Math.hypot(fx, fy, fz) || 1, ul = Math.hypot(ux, uy, uz) || 1;
-    const P = ch.profile || {};
-    if (which === 1) {           // the magazine well: just ahead of and under the fist
-      out.set(_rh.x + fx / fl * 0.11 - ux / ul * 0.06, _rh.y + fy / fl * 0.11 - uy / ul * 0.06, _rh.z + fz / fl * 0.11 - uz / ul * 0.06);
-    } else if (which === 3) {    // the charging handle: on top, at the rear
-      out.set(_rh.x + ux / ul * 0.12 - fx / fl * 0.06, _rh.y + uy / ul * 0.12 - fy / fl * 0.06, _rh.z + uz / ul * 0.12 - fz / fl * 0.06);
-    } else if (which === 2) {    // the pouch: left front of the belt
-      const hy = (ch.hipY || 0.95) + 0.10;
-      _bf.set((P.pelvisW || 0.84) * 0.30, hy, (P.pelvisD || 0.48) * 0.62);
-      out.copy(_bf).applyMatrix4(ch.body.matrixWorld);
-    } else out.copy(_rh);
-    return out;
+    const pf = ch.profile, sc = pf && pf.torsoH ? (pf.legUp + pf.legLo + pf.torsoH) / 1.90 : 1, b = ch.body;
+    ch._sRl = prop;
+    b.updateWorldMatrix(true, false); b.getWorldQuaternion(_rw);
+    prop.updateWorldMatrix(true, false); prop.getWorldQuaternion(_rq);
+    ch.sockets.rightHand.updateWorldMatrix(true, false); ch.sockets.rightHand.getWorldPosition(_rg);
+    // the gun as it is worked on: held in, pointing off to the side, rolled so the well faces the other hand
+    const c = rec.charge && rec.atCharge ? bump(rec.charge[0] - 0.05, rec.charge[1] + 0.05, u) : 0, A0 = rec.at, A1 = rec.atCharge || A0, W = rec.work;
+    _rh.set((A0[0] + (A1[0] - A0[0]) * c - 0.04) * sc, (A0[1] + (A1[1] - A0[1]) * c + 0.10) * sc, (A0[2] + (A1[2] - A0[2]) * c - 0.10) * sc);
+    b.localToWorld(_rh);
+    _rz.set(-W[0], -W[1] - 0.32, -W[2]).normalize();
+    _ry.set(-0.42, 1, 0); _rx.crossVectors(_ry, _rz).normalize(); _ry.crossVectors(_rz, _rx);
+    _rm.makeBasis(_rx, _ry, _rz);
+    _rw.multiply(_q.setFromRotationMatrix(_rm));
+    _rg.lerp(_rh, env); _rq.slerp(_rw, env);
+    GH.free(ch, prop, _rg, _rq);
+    prop.updateWorldMatrix(true, false);
+    ch.sockets.leftHand.updateWorldMatrix(true, false); ch.sockets.leftHand.getWorldPosition(_rh);
+    RL_O.hand = null; RL.pose(prop, u, RL_O);
+    const s = RL.seg(rec.l, u), at = s.u, arc = s.arc, dwell = s.dwell, kb = s.b;
+    reloadPoint(ch, RL, prop, s.a, sc, _rh, _p); reloadPoint(ch, RL, prop, kb, sc, _rh, _rb);
+    _p.lerp(_rb, at);
+    if (arc > 0) { b.getWorldQuaternion(_rw); _p.add(_rb.set(arc, -0.35 * arc, 0).applyQuaternion(_rw)); }
+    if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "l", 0);
+    CBZ.charArmTo(ch, _p, "l", 1);
+    const has = u >= rec.grab && u < rec.seat;
+    if (ch.setHandPose) ch.setHandPose("l", dwell || has ? "grip" : "relaxed");
+    if (has) {
+      ch.sockets.leftHand.updateWorldMatrix(true, false);
+      RL_O.hand = prop.worldToLocal(ch.sockets.leftHand.getWorldPosition(_rh));
+      RL.pose(prop, u, RL_O);
+    }
   }
 
   /* ---- THE THROW ------------------------------------------------------------
@@ -454,7 +675,8 @@
   }
 
   /* ---- VERBS --------------------------------------------------------------- */
-  function reload(ch, o) { if (!ch) return null; return start(ch, "reload", (o && o.dur) || 2.3); }
+  // o.n: a gun fed one at a time (a shotgun) goes through it n times
+  function reload(ch, o) { return ch ? start(ch, "reload", (o && o.dur) || 2.3, { n: (o && o.n) || 1 }) : null; }
   function throwGrenade(ch, o) {
     if (!ch) return null;
     o = o || {};
@@ -522,5 +744,5 @@
   function vaultArc(u, h) { return (h + 0.12) * Math.sin(PI * clamp01(u)) * (u < 0.5 ? 1 : 1 - 0.35 * sstep(0.5, 1, u)); }
   function busy(ch) { const A = act(ch); return A ? A.kind : null; }
 
-  CBZ.soldier = { pre, pose, crawl, reload, throwGrenade, hit, wound, dive, vault, vaultArc, busy, gunOf, CARRY };
+  CBZ.soldier = { pre, pose, kneel, late, crawl, kick, rooted, sunk, folded, reload, throwGrenade, hit, wound, dive, vault, vaultArc, busy, gunOf, CARRY };
 })();

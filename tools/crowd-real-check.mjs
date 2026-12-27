@@ -47,7 +47,7 @@ const arena = { root, center: { x: 0, z: 0 }, radius: 60, hills: [], fragile: []
 CBZ.buildDisasterArena = () => arena;
 CBZ.surv = { arena, floorAt: () => 0, stats: { total: 0 } };
 // (core/matrixskip.js: the page's render walk leaves alone the bodies pedinstance has already composed)
-for (const f of ["src/core/matrixskip.js", "src/systems/facial.js", "src/entities/pedinstance.js", "src/entities/survivorbot.js"]) {
+for (const f of ["src/core/matrixskip.js", "src/systems/facial.js", "src/entities/pedinstance.js", "src/entities/heritage.js", "src/entities/survivorbot.js"]) {
   const u = new URL(f, SRC); if (existsSync(u)) vm.runInContext(readFileSync(u, "utf8"), v.ctx, { filename: f });
 }
 v.updaters.sort((a, b) => a.order - b.order); always.sort((a, b) => a[0] - b[0]);

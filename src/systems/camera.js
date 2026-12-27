@@ -1975,7 +1975,10 @@
     // The angle the rig actually flies at. At fixedK=1 it is the tier's own
     // resting pitch — the owner's photographed frame — no matter where the aim
     // is pointed; at 0 it is cam.pitch and the pure orbit is untouched.
-    const rigPitch = TP ? cam.pitch + (((TP.PITCH != null) ? TP.PITCH : cam.pitch) - cam.pitch) * fixedK : cam.pitch;
+    // (cam.work 0..1: his hands are at something, and the boom comes in and looks down on it, systems/verbs_work.js)
+    const workK = driving || chuteState ? 0 : cam.work || 0;
+    const flown = TP ? cam.pitch + (((TP.PITCH != null) ? TP.PITCH : cam.pitch) - cam.pitch) * fixedK : cam.pitch;
+    const rigPitch = flown + ((cam.workPitch == null ? 0.52 : cam.workPitch) - flown) * workK;
     _rigPitch = rigPitch;        // camAudit reads it; nothing in the sim does
 
     // ease the zoom distance toward its target. Normal third person is
@@ -2015,7 +2018,7 @@
       ? senseRoom(player.pos.x, player.pos.y + roomProbeH(), player.pos.z, fdt)
       : (encK = 0);
     // (cam.close: what he is having done to himself is looked at from near by, city/barber.js. In, never out)
-    const wantDist = Math.min(cam.close > 0 ? cam.close : 1e9, roomK > 0
+    const wantDist = Math.min(cam.close > 0 ? cam.close : 1e9, workK > 0.5 ? cam.workBoom || 2.5 : 1e9, roomK > 0 && !(workK > 0.5)
       ? Math.min(desiredZoom, desiredZoom + (roomBoom() - desiredZoom) * roomK)
       : desiredZoom);
     camDist += (wantDist - camDist) * (1 - Math.pow(0.0015, fdt));
@@ -2042,7 +2045,7 @@
     const roomHeight = (roomK > 0 && !player.crouch && !flat && !chuteState)
       ? baseHeight - INT_HEIGHT_DROP * roomK : baseHeight;
     const bodyScale = !inBed && !driving && !chuteState && CBZ.game.mode === "city" && CBZ.playerChar?.stature || 1;
-    height = smoothDamp(height, roomHeight * bodyScale, heightV, 0.18, fdt);
+    height = smoothDamp(height, (roomHeight + ((cam.workUp || 1.02) - roomHeight) * workK) * bodyScale, heightV, 0.18, fdt);
     const _sunk = player._mountedAnimal && player._mountedAnimal._wade ? player.pos.y - player._mountedAnimal._wade.y : 0;      // (his horse is swimming: the lens goes down with them)
     const tx = player.pos.x, ty = player.pos.y - _sunk + height, tz = player.pos.z;
     // city: the rig yaw lazily chases the input yaw (frame-rate independent),
@@ -2174,7 +2177,7 @@
     // cleanly behind the character inside the cab instead of smashing into the
     // right wall. Normal rooms (>= 4m) and streets keep sideRoomK === 1.
     const tightSide = (roomK > 0 && roomSpan < 4.0) ? Math.max(0.15, Math.min(1, (roomSpan - 1.4) / 2.6)) : 1;
-    const sideRoomK = 1 - (1 - tightSide) * roomK;
+    const sideRoomK = (1 - (1 - tightSide) * roomK) * (1 - 0.8 * workK);
     const targetSide = (chuteState ? 0 : (TP ? (shoulder ? TP.SIDE_AIM * 0.22 : TP.SIDE * 0.25) : (shoulder ? (nonTpPresent() ? 0.30 : 0.26) : (meleeFocus ? 0.12 : 0)))) * sK * armK * sideRoomK;
     const camSide = (chuteState ? 0 : (TP ? (shoulder ? TP.SIDE_AIM : TP.SIDE) : (shoulder ? (nonTpPresent() ? 1.05 : 0.86) : (meleeFocus ? 0.32 : 0)))) * sK * armK * sideRoomK;
     // Stage-1 pivot validation: sweep from the player's true spine (tx, baseY,
@@ -2360,7 +2363,7 @@
       // vertical and roll the world over.
       const tilt = rigPitch < 0
         ? Math.min(tiltRaw, Math.max(0, VIEW_UP_MAX + rigPitch))
-        : tiltRaw;
+        : tiltRaw * (1 - workK);
       // view basis: V = the mouse direction; U = the view-plane up, = R × V.
       // (R is the horizontal right vector the side offsets already ride on, so
       // the over-shoulder offset stays pitch-independent for free.)

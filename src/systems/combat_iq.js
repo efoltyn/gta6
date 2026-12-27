@@ -179,14 +179,16 @@
   // WEAPON: what the tool is worth. burst/rate/recycle ARE the fire rhythm;
   // lo/hi is the distance band the carrier tries to hold (this is what stops
   // a rifleman walking into knife range and what pushes a shotgun IN).
+  const KICK = { pistol: 0.35, smg: 0.3, rifle: 0.5, lmg: 0.5, shotgun: 1, sniper: 1 };       // how hard it comes back into him
   const WEAP = {
+    // (mag: rounds before he has to change it; load: how long that takes him; shells: he feeds it one at a time)
     none:    { burst: 0, rate: 0.30, recycle: 1.00, accMul: 0.00, falloff: 0.000, lo: 0,  hi: 2.2, cls: "none" },
-    pistol:  { burst: 2, rate: 0.22, recycle: 1.05, accMul: 0.86, falloff: 0.030, lo: 5,  hi: 14,  cls: "pistol" },
-    smg:     { burst: 4, rate: 0.10, recycle: 0.95, accMul: 0.80, falloff: 0.034, lo: 5,  hi: 16,  cls: "smg" },
-    shotgun: { burst: 1, rate: 0.55, recycle: 0.75, accMul: 1.05, falloff: 0.075, lo: 3,  hi: 10,  cls: "shotgun" },
-    rifle:   { burst: 3, rate: 0.13, recycle: 0.90, accMul: 1.00, falloff: 0.018, lo: 9,  hi: 26,  cls: "rifle" },
-    lmg:     { burst: 6, rate: 0.09, recycle: 1.35, accMul: 0.72, falloff: 0.026, lo: 8,  hi: 24,  cls: "lmg" },
-    sniper:  { burst: 1, rate: 0.90, recycle: 1.80, accMul: 1.30, falloff: 0.006, lo: 16, hi: 46,  cls: "sniper" },
+    pistol:  { burst: 2, rate: 0.22, recycle: 1.05, accMul: 0.86, falloff: 0.030, lo: 5,  hi: 14,  cls: "pistol", mag: 14, load: 1.8 },
+    smg:     { burst: 4, rate: 0.10, recycle: 0.95, accMul: 0.80, falloff: 0.034, lo: 5,  hi: 16,  cls: "smg", mag: 30, load: 2.2 },
+    shotgun: { burst: 1, rate: 0.55, recycle: 0.75, accMul: 1.05, falloff: 0.075, lo: 3,  hi: 10,  cls: "shotgun", mag: 6, load: 3.0, shells: 4 },
+    rifle:   { burst: 3, rate: 0.13, recycle: 0.90, accMul: 1.00, falloff: 0.018, lo: 9,  hi: 26,  cls: "rifle", mag: 30, load: 2.4 },
+    lmg:     { burst: 6, rate: 0.09, recycle: 1.35, accMul: 0.72, falloff: 0.026, lo: 8,  hi: 24,  cls: "lmg", mag: 100, load: 4.6 },
+    sniper:  { burst: 1, rate: 0.90, recycle: 1.80, accMul: 1.30, falloff: 0.006, lo: 16, hi: 46,  cls: "sniper", mag: 5, load: 3.2 },
   };
 
   // THE DPS LADDER — health per second taken off a standing target at 10 m.
@@ -309,6 +311,7 @@
       acc: R.acc, accMul: W.accMul,
       secPerRound: spr,
       dps: Math.min(dps, DPS_CAP),
+      mag: W.mag || 0, load: W.load || 0, shells: W.shells || 1,
     };
     if (far > p.hi) { p.hi = far; p.far = true; }
     a._iqKey = key; a._iqP = p;
@@ -335,6 +338,13 @@
     // suppressed shooters shoot worse. This is what makes covering fire mean
     // something instead of being a decorative word in a comment.
     if ((a._iqSupp || 0) > 0) h *= 0.62;
+    // how much of him there is to hit: nothing but the top of a cap over the wall, or a head and a gun round the corner
+    const S = tgt && tgt._iqSol, ch = S && tgt.char;
+    if (ch && ch.soldier === S) {
+      if (S.cover) h *= S.cover.peek < 0.5 ? 0.12 : 0.6;
+      else if (ch._sKn > 0.5 && dist > 9) h *= 0.8;
+      else if (S.stance === "prone") h *= 0.5;
+    }
     return Math.max(0.04, Math.min(0.92, h));
   }
 
@@ -466,6 +476,13 @@
     if (!p || p.cls === "none") return null;                   // caller keeps its old path
     IQ.aimTick(a, tgt, dt || 0);
     if ((a._iqReact || 0) > 0) return { fire: false, hit: 0, dmg: 0, cd: a._iqReact };
+    if (cityMode() && p.mag) {
+      const t = nowMs();
+      if (a._iqLoad > t) return { fire: false, hit: 0, dmg: 0, cd: (a._iqLoad - t) / 1000 };
+      if (a._iqMag == null) a._iqMag = Math.ceil(p.mag * (0.45 + 0.55 * trait(a, 0x3A60)));
+      if (a._iqMag <= 0) { reload(a, p, t); return { fire: false, hit: 0, dmg: 0, cd: p.load }; }
+      a._iqMag--;
+    }
 
     // BURST RHYTHM. Inside a burst the rounds come at `rate`; between bursts
     // the shooter recycles. Discipline shortens the recycle and lengthens the
@@ -482,6 +499,16 @@
       // that is what "one covers while another moves" costs, and it is the only
       // reason the mover survives the open ground.
       if ((a._iqCovering || 0) > 0) cd *= 0.7;
+      // TWO BURSTS AND DOWN. Who fights from behind something does not stand up out of it till he is hit
+      if (a._iqPos && a._iqPos.cls === "cover" && a._iqPlant && cityMode()) {
+        a._iqUpN = (a._iqUpN | 0) + 1;
+        if (a._iqUpN >= ((a._iqSupp || 0) > 0 ? 1 : 2 + (trait(a, 0x2B52) * 2 | 0))) {
+          a._iqUpN = 0; a._iqSpell = (a._iqSpell | 0) + 1;
+          const rest = 0.9 + 1.3 * trait(a, 0x4D01 + (a._iqSpell & 7));
+          a._iqDown = nowMs() + rest * 1000;
+          cd = Math.max(cd, rest + 0.45);
+        }
+      }
     }
     _shots++;
     const hit = hitChance(a, p, dist, tgt);
@@ -505,10 +532,19 @@
     // moveGate() (3c) hands this to every consumer's speed gate, which is the
     // literal "in general, you would stop to shoot". Harmless off-city — the
     // field decays in aimTick and nothing outside the city reads it.
+    if (CBZ.soldier && CBZ.soldier.kick) CBZ.soldier.kick(bodyOf(a), KICK[p.cls]);
     if (C.NPC_IQ_POSITIONS !== false)
       a._iqFiredT = Math.min(0.9, 0.28 + (a._iqBurst | 0) * p.rate * (1.15 - p.disc * 0.25));
     return { fire: true, hit: hit, dmg: out, cd: cd, mul: mul, p: p };
   };
+
+  function reload(a, p, t) {
+    a._iqMag = p.mag; a._iqBurst = 0; a._iqUpN = 0;
+    a._iqLoad = t + p.load * 1000; a._muzzleDown = a._iqLoad;
+    const ch = bodyOf(a);
+    if (ch && CBZ.soldier && CBZ.soldier.reload) CBZ.soldier.reload(ch, { dur: p.load, n: p.shells });
+  }
+  IQ.loading = function (a) { return !!a && a._iqLoad > nowMs(); };
 
   // the distance band this carrier wants to hold. A rifleman stops walking
   // into your shotgun; a shotgunner closes. peds.js's flat 9 was the bug.
@@ -531,7 +567,7 @@
   // ============================================================
   const _cols = [];
   const COVER_R = 12;          // how far a fighter will break for cover
-  const COVER_MIN_H = 0.85;    // a kerb is not cover (and NPCs cannot crouch)
+  const COVER_MIN_H = 0.80;    // a man on one knee, bent down behind it (a kerb is not cover)
   const COVER_MIN_W = 0.7;     // a lamppost is not cover
   const BODY_R = 0.55;
   let _coverQ = 0, _coverHit = 0;
@@ -557,7 +593,31 @@
     if (c.y1 == null) return true;                              // undeclared span = a wall
     const base = c.gy != null ? c.gy : (fy || 0);
     const y0 = c.y0 != null ? c.y0 : base;
-    return (c.y1 - Math.max(y0, base)) >= COVER_MIN_H && (y0 - base) <= 1.2 && (c.y1 - base) >= COVER_MIN_H;
+    if (c.y1 - base < COVER_MIN_H) return false;
+    return y0 - base <= 0.35 || ((y0 - base) <= 1.2 && c.y1 - y0 >= COVER_MIN_H);
+  }
+  /* A STANDING CAR: he goes down behind the bonnet (the engine is what stops a
+     round) or the boot, never the doors, which have a roof over them he cannot
+     shoot across. physics.js keeps those boxes for the feet; they move with the
+     car, so a man behind one that drives off is in the open. */
+  const _carB = [];
+  const carAt = (v) => Math.abs(v.v || 0) < 0.6 && !(CBZ.player && CBZ.player.driving && CBZ.player._vehicle === v);
+  function addCars(cols, px, pz, R) {
+    const L = CBZ.cityCars;
+    if (!L || !L.length || !CBZ.carCollidersNear || !cityMode()) return;
+    for (let i = 0; i < L.length; i++) {
+      const v = L[i];
+      if (!v || !v.pos || Math.abs(v.pos.x - px) > R || Math.abs(v.pos.z - pz) > R || !carAt(v)) continue;
+      const B = CBZ.carCollidersNear(v.pos.x, v.pos.z, 3.2, null, _carB);
+      let roof = null;
+      for (let k = 0; k < B.length; k++) { const c = B[k]; if (c._car === v && c.y0 - c._base > 0.6 && !c._carBedWall && (!roof || c.y1 > roof.y1)) roof = c; }
+      for (let k = 0; k < B.length; k++) {
+        const c = B[k];
+        if (c._car !== v || c === roof || c.y1 - c._base > LOW_H) continue;
+        if (roof && Math.hypot(c.cx - roof.cx, c.cz - roof.cz) < Math.max(roof.hw, roof.hd)) continue;
+        cols.push(c);
+      }
+    }
   }
 
   // the far side of a solid thing, relative to the threat. Cached per actor.
@@ -566,6 +626,8 @@
     if (!a || !a.pos || !CBZ.queryCollidersNear) return null;
     opts = opts || {};
     const now = nowMs();
+    // on his way from one to the next, he goes there
+    if (a._iqBound > now && a._iqCov) return a._iqCov;
     if (!opts.force && (a._iqCovT || 0) > now) return a._iqCov || null;
     // stable per-person throttle phase so a crew does not all re-probe on the
     // same frame (the classic "everything spikes together" cost pattern).
@@ -574,11 +636,12 @@
     const R = opts.range || COVER_R;
     const px = a.pos.x, pz = a.pos.z, fy = a.pos.y || 0;
     const cols = CBZ.queryCollidersNear(px, pz, R, _cols);
+    addCars(cols, px, pz, R);
     let best = null, bestScore = 1e9;
     const dThreatNow = Math.hypot(px - tx, pz - tz);
     for (let i = 0; i < cols.length; i++) {
       const c = cols[i];
-      if (c.minX == null) continue;
+      if (c.minX == null || c === opts.not) continue;
       if (!tallEnough(c, fy)) continue;
       const w = c.maxX - c.minX, d = c.maxZ - c.minZ;
       if (w < COVER_MIN_W && d < COVER_MIN_W) continue;
@@ -596,6 +659,8 @@
       const hx = cx + ax * reach, hz = cz + az * reach;
       const walk = Math.hypot(hx - px, hz - pz);
       if (walk > R) continue;
+      // (no more men behind it than it has room for)
+      if (full(a, c, ex < ez ? d : w)) continue;
       // confirm the box really is in the way from there (a thin fin edge-on is
       // not cover just because the arithmetic put a point behind it)
       if (!segBox(hx, hz, tx, tz, c)) continue;
@@ -608,16 +673,37 @@
       // goal-churn source the staged deaths were hiding), and no person
       // changes walls because a different one came up 80 cm closer.
       if (a._iqCov && a._iqCov.ref === c) score -= 4;
+      if (opts.not) {
+        // the next one on the way to him, no nearer than his gun likes
+        const near = Math.hypot(hx - tx, hz - tz);
+        if (closing < 2 || near < opts.lo || walkBlocked(px, pz, hx, hz, a, fy)) continue;
+        score = walk * 0.5 + near * 0.6;
+      }
       if (score < bestScore) { bestScore = score; best = { x: hx, z: hz, d: walk, ref: c }; }
     }
+    if (opts.not && !best) return null;
     a._iqCov = best;
     if (best) _coverHit++;
     return best;
   };
+  /* ONE MOVES WHILE ONE COVERS. After a few turns at the same wall a man of a
+     trained side goes on to the next one nearer the mark, in the moment
+     another of them is up and firing; the men with the turn see somebody in
+     the open and keep it going for him (pk.movingT, IQ.slot). */
+  function bound(a, tgt, p, tx, tz) {
+    const now = nowMs();
+    if (a._iqBound > now) { if (a._iqPlant) a._iqBound = 0; else packOf(tgt).movingT = now + 500; return; }
+    if (p.disc < 0.5 || (a._iqSpell | 0) < 2 + (trait(a, 0x1B0D) * 3 | 0) || (a._iqSupp || 0) > 0 || a._holdAt || a.guard || a._iqLoad > now || !(a._iqDown > now)) return;
+    let up = false;
+    for (let i = 0; i < LIST.length && !up; i++) { const o = LIST[i]; up = o !== a && !o.dead && o._iqTgt === tgt && (o._iqDo === "peek" || o._iqDo === "fire") && (o._iqFiredT || 0) > 0; }
+    if (!up || !a._iqCov) return;
+    a._iqSpell = 0;
+    if (IQ.cover(a, tx, tz, { force: true, not: a._iqCov.ref, lo: Math.max(6, p.lo * 0.7) })) { a._iqBound = now + 4200; a._iqDown = 0; packOf(tgt).movingT = now + 900; }
+  }
   // is this fighter currently standing in the cover it chose?
   IQ.inCover = function (a) {
     const c = a && a._iqCov;
-    if (!c) return false;
+    if (!c || (c.ref && c.ref._car && !carAt(c.ref._car))) return false;
     return Math.hypot(a.pos.x - c.x, a.pos.z - c.z) < 1.6;
   };
 
@@ -661,8 +747,8 @@
   //      It repositions for a REASON — mark displaced, firing lane walled,
   //      fresh suppression, the flank timer — never per frame.
   //    • With the fire token and REAL cover, the position is the box's
-  //      corner (peekPoint) — step out, shoot, tuck back when the token
-  //      passes. A flanker's spots walk wide around the arc through
+  //      end or its top (postOf) — out, shoot, back down after a burst or
+  //      two, or when the token passes. A flanker's spots walk wide around the arc through
   //      whatever defilade is on the way: the sneak is the path.
   //    • A hurt man with no cover HIDES for real: hidePos() picks a
   //      reachable spot in the away hemisphere, paying a big bonus for
@@ -729,7 +815,7 @@
       if (c.minX == null || !solidWalk(c, fy, actor)) continue;
       if (x > c.minX - 0.5 && x < c.maxX + 0.5 && z > c.minZ - 0.5 && z < c.maxZ + 0.5) return true;
     }
-    return false;
+    return !!(CBZ.carCollidersNear && CBZ.cityCars && CBZ.cityCars.length && cityMode() && CBZ.carCollidersNear(x, z, 0.4, null, _carB).length);
   }
   // public: other systems (and tools/tactics-check.mjs) may ask the same
   // questions without re-deriving the height filters.
@@ -937,28 +1023,85 @@
     return best;
   }
 
-  // ---- PEEK: the corner of the box you are hiding behind -------------------
-  // cover() put the body on the far side of a real collider; with the fire
-  // token the firing spot is that box's EDGE — step out past it (whichever
-  // side this person favours, a stable trait), shoot, tuck back when the
-  // token passes. Only a spot with an actual lane counts.
-  function peekPoint(a, cv, tx, tz) {
-    const c = cv.ref;
-    if (!c || c.minX == null) return null;
-    const fy = (a.pos && a.pos.y) || 0;
-    let fx = tx - cv.x, fz = tz - cv.z;
-    const fl = Math.hypot(fx, fz) || 1; fx /= fl; fz /= fl;
-    const px = -fz, pz = fx;                                     // along the box face
-    const half = Math.abs(px) * (c.maxX - c.minX) * 0.5 + Math.abs(pz) * (c.maxZ - c.minZ) * 0.5 + 0.75;
-    const s0 = trait(a, 0x51DE) < 0.5 ? 1 : -1;
-    for (let k = 0; k < 2; k++) {
-      const s = k === 0 ? s0 : -s0;
-      const x = cv.x + px * s * half, z = cv.z + pz * s * half;
-      if (pointBlocked(x, z, a, fy)) continue;
-      if (fireBlocked(x, z, tx, tz, fy)) continue;
-      return { x: x, z: z };
+  /* ---- HIS PLACE BEHIND IT ------------------------------------------------
+     cover() found the far side of a real box. A LOW one (its top under his
+     chest) he is down behind on one knee, and up over the top of it where he is:
+     he never walks round it to fire. Behind a TALL one he stands a hand inside
+     the end of it and leans out past the edge with his feet still behind: the
+     end nearer to him, one with a line to the mark, and not the one a mate
+     already has (then he is second in the stack: behind him, waiting). */
+  const LOW_H = 1.28, OFF = 0.72;
+  const OUTS = [0.12, 0.34, 0.60, 0.90];
+  function postOf(a, cv, tx, tz) {
+    const c = cv.ref, fy = (a.pos && a.pos.y) || 0;
+    let K = cv.post;
+    if (K && Math.hypot(K.tx - tx, K.tz - tz) < 2.0) return K;
+    if (!K) K = cv.post = { low: false, h: 9, side: 1, x: 0, z: 0, px: 0, pz: 0, ok: false, second: false, tx: 0, tz: 0 };
+    K.tx = tx; K.tz = tz; K.second = false;
+    K.h = c.y1 == null ? 9 : c.y1 - fy; K.low = K.h < LOW_H;
+    K.x = K.px = cv.x; K.z = K.pz = cv.z;
+    K.ok = false;
+    const cx = (c.minX + c.maxX) * 0.5, cz = (c.minZ + c.maxZ) * 0.5, hw = (c.maxX - c.minX) * 0.5, hd = (c.maxZ - c.minZ) * 0.5;
+    // which face he is behind: the one the line from the mark comes out of
+    let ax = cv.x - tx, az = cv.z - tz; const al = Math.hypot(ax, az) || 1; ax /= al; az /= al;
+    const xf = hw / Math.max(1e-4, Math.abs(ax)) < hd / Math.max(1e-4, Math.abs(az));
+    const nx = xf ? Math.sign(ax) || 1 : 0, nz = xf ? 0 : Math.sign(az) || 1, L = xf ? hd : hw, bx = cx + nx * (hw + OFF), bz = cz + nz * (hd + OFF);
+    const ux = xf ? 0 : 1, uz = xf ? 1 : 0;                     // along that face
+    const along = (a.pos.x - bx) * ux + (a.pos.z - bz) * uz;
+    if (K.low) {
+      // his own metre of it, the one nearest to where he comes from
+      const q = placeAlong(a, c, Math.max(-Math.max(0, L - 0.35), Math.min(Math.max(0, L - 0.35), along)), L - 0.35);
+      K.at = q; K.x = K.px = bx + ux * q; K.z = K.pz = bz + uz * q;
+      K.side = trait(a, 0x51DE) < 0.5 ? 1 : -1;
+      K.ok = !pointBlocked(K.x, K.z, a, fy) && !fireBlocked(K.x, K.z, tx, tz, fy);
+      return K;
     }
-    return null;
+    const s0 = Math.abs(along) > 0.35 ? (along > 0 ? 1 : -1) : trait(a, 0x51DE) < 0.5 ? 1 : -1;
+    for (let k = 0; k < 2 && !K.ok; k++) {
+      const s = k ? -s0 : s0, taken = mateAt(a, c, s);
+      for (let i = 0; i < OUTS.length; i++) {
+        const q = s * (L + OUTS[i]), x = bx + ux * q, z = bz + uz * q;
+        if (fireBlocked(x, z, tx, tz, fy)) continue;
+        if (pointBlocked(x, z, a, fy)) break;
+        const r = s * Math.max(0, L - (taken ? 1.45 : 0.40)), hx = bx + ux * r, hz = bz + uz * r;
+        if (!fireBlocked(hx, hz, tx, tz, fy) || pointBlocked(hx, hz, a, fy)) break;      // (that end of it does not hide him)
+        K.px = x; K.pz = z; K.x = hx; K.z = hz; K.ok = !taken; K.second = taken;
+        // his left is (dz, -dx) of the way he faces
+        K.side = (ux * s) * (tz - z) - (uz * s) * (tx - x) > 0 ? 1 : -1;
+        K.s = s;
+        if (taken) return K;
+        break;
+      }
+    }
+    return K;
+  }
+  // men behind it already, for its length: one to a metre and a bit of a low one, two at either end of a tall one
+  function full(a, c, len) {
+    if (!LIST.length) return false;
+    let n = 0;
+    for (let i = 0; i < LIST.length; i++) { const o = LIST[i]; if (o !== a && !o.dead && !(o.ko > 0) && o._iqCov && o._iqCov.ref === c && o._iqPos && o._iqPos.cls === "cover") n++; }
+    return n > 0 && n >= Math.max(1, c.y1 != null && c.y1 - ((a.pos && a.pos.y) || 0) < LOW_H ? Math.floor(len / PLACE) : 4);
+  }
+  const PLACE = 1.15;
+  function placeAlong(a, c, q, room) {
+    for (let k = 0; k < 5; k++) {
+      const s = k === 0 ? q : q + (k & 1 ? 1 : -1) * Math.ceil(k / 2) * PLACE;
+      if (k && Math.abs(s) > room) continue;
+      let free = true;
+      for (let i = 0; i < LIST.length && free; i++) {
+        const o = LIST[i], cv = o._iqCov;
+        if (o !== a && !o.dead && !(o.ko > 0) && cv && cv.ref === c && cv.post && cv.post.low && o._iqPos && o._iqPos.cls === "cover" && Math.abs(cv.post.at - s) < PLACE - 0.05) free = false;
+      }
+      if (free) return s;
+    }
+    return q;
+  }
+  function mateAt(a, c, s) {
+    for (let i = 0; i < LIST.length; i++) {
+      const o = LIST[i], cv = o._iqCov;
+      if (o !== a && cv && cv.ref === c && cv.post && cv.post.ok && cv.post.s === s && !cv.post.low && !o.dead && !(o.ko > 0) && o._iqPos && o._iqPos.cls === "cover" && o._iqTgt === a._iqTgt) return true;
+    }
+    return false;
   }
 
   // ---- commit a position and steer at it ----------------------------------
@@ -974,9 +1117,10 @@
     // latch at 1.35: the mover parks on the SEPARATED goal, which can rest a
     // stride short of the raw position — measured as men standing still at
     // their spot, firing, while the stricter 1.05 latch never granted "planted".
-    const d = Math.hypot(a.pos.x - x, a.pos.z - z);
-    a._iqPlant = d < (a._iqPlant ? 1.7 : 1.35);
-    if (a._iqPlant) a.target.set(x, a.target.y || 0, z);
+    // (a place behind a wall is that place, to a hand: a stride short of it he is in front of the corner)
+    const d = Math.hypot(a.pos.x - x, a.pos.z - z), snug = cls === "cover" && cityMode();
+    a._iqPlant = d < (snug ? (a._iqPlant ? 0.45 : 0.26) : a._iqPlant ? 1.7 : 1.35);
+    if (a._iqPlant || (snug && d < 2.2)) a.target.set(x, a.target.y || 0, z);
     else { const s = separate(a, x, z, tgt); a.target.set(s.x, a.target.y || 0, s.z); }
     a._iqPosF = nowMs();
   }
@@ -1060,6 +1204,7 @@
   function _mg(h, w) { _mgOut.halt = h; _mgOut.why = w; return _mgOut; }
   IQ.moveGate = function (a, tgt, dist, slotStr) {
     if (!on() || C.NPC_IQ_POSITIONS === false || !a) return null;
+    if (CBZ.soldier && CBZ.soldier.rooted && CBZ.soldier.rooted(bodyOf(a))) return _mg(true, "on one knee");
     if ((a._iqFiredT || 0) > 0) return _mg(true, "firing");
     const p = profile(a);
     if (!p || p.cls === "none") return null;
@@ -1075,6 +1220,10 @@
     return _mg(false, "");
   };
   IQ.planted = function (a) { return !!(a && a._iqPlant); };
+  // how near he has to get to where he is going: a place behind a wall is that place, to a hand
+  IQ.arrive = function (a) { return a && a._iqPos && a._iqPos.cls === "cover" ? 0.2 : 0.9; };
+  // behind something by choice: he has not lost sight of the mark, he has put a wall in front of it
+  IQ.dug = function (a) { return !!(a && a._iqPos && a._iqPos.cls === "cover" && a._iqCov && a._iqPosF && nowMs() - a._iqPosF < 300 && (a.lostT || 0) < 6); };
   // does the position system own this body's steering right now? squadai's
   // strafe/standoff overlay defers while it does — a per-frame jitter on top
   // of a committed position is exactly the goal churn 3b removes.
@@ -1113,6 +1262,11 @@
       if (!h || h.dead || h.ko > 0 || pk.until[i] < now || h._iqTgt !== tgt) { pk.tok.splice(i, 1); pk.until.splice(i, 1); }
     }
     a._iqTgt = tgt;
+    if (a._iqLoad > now) {
+      const i = pk.tok.indexOf(a);
+      if (i >= 0) { pk.tok.splice(i, 1); pk.until.splice(i, 1); }
+      return "cover";
+    }
     // Against an unarmed, fleeing, or surrendering target, nobody waits turns
     // behind cover — everyone ordered onto the target can engage cleanly.
     if (!armedThreat(tgt)) return "fire";
@@ -1208,6 +1362,11 @@
   let _engaged = 0, _covered = 0, _tokens = 0, _holds = 0;
 
   IQ.posture = function (a, tgt, dt) {
+    const s = decide(a, tgt, dt);
+    if (s != null) { a._iqDo = s; if (cityMode()) enlist(a); }
+    return s;
+  };
+  function decide(a, tgt, dt) {
     if (!on() || !a || !a.pos || !a.target || !tgt || !tgt.pos) return null;
     const p = profile(a);
     if (!p || p.cls === "none") return null;                   // melee brain owns it
@@ -1246,6 +1405,7 @@
       return turn === "fire" ? "fire" : "cover";
     }
     let sees = true;
+    const dug = posOn && threatArmed && IQ.dug(a);
     const fireBlockedNow = posOn && fireBlocked(a.pos.x, a.pos.z, tx, tz, fy);
     if (AT) {
       const los = AT.updateLOS(a, tx, tz, dt, { range: Math.max(30, p.hi + 8), giveUpT: 3.5, rng: rng, target: tgt });
@@ -1256,7 +1416,7 @@
       if (sees && fireBlockedNow && dist < 8) { sees = false; a.sees = false; }
       // Never wander into random 12 m search sweeps when carrying an explicit
       // Kill order or pursuing a nearby unarmed/fleeing target.
-      if (los.justLost && !(a.searchT > 0) && !orderedKill && !directHunt && (threatArmed || dist > 26)) {
+      if (los.justLost && !dug && !(a.searchT > 0) && !orderedKill && !directHunt && (threatArmed || dist > 26)) {
         AT.searchStart(a, { x: a.lkx, z: a.lkz }, { dur: 4 + rng() * 3, rng: rng });
       }
       if ((sees || orderedKill || directHunt) && a.searchT > 0) { a.searchT = 0; a.searchGoal = null; a._sweepGoal = null; }
@@ -1266,7 +1426,7 @@
         a.searchT = 0;
       }
       const pursuitCap = directHunt ? 160 : 48;
-      if (!sees && dist < pursuitCap) {
+      if (!sees && !dug && dist < pursuitCap) {
         // A COMMITTED POSITION SURVIVES A BLINK (1.2 s) so a pole or parked car
         // doesn't churn positions — except when a closed door or partition sits
         // right in front of an ordered pursuit.
@@ -1317,7 +1477,7 @@
     // active incoming suppression), never ducking behind couches vs an unarmed
     // or fleeing civilian!
     const hurt = a.hp != null && a.maxHp && a.hp < a.maxHp * p.nerve;
-    const wantCover = (threatArmed && (slot === "cover" || hurt)) || (a._iqSupp || 0) > 0;
+    const wantCover = (threatArmed && (slot === "cover" || hurt)) || (a._iqSupp || 0) > 0 || (posOn && threatArmed && (dug || takesCover(a, p, tx, tz, dist, slot)));
 
     if (wantCover) {
       // HIDE HYSTERESIS. A hurt man who committed to breaking contact holds
@@ -1330,23 +1490,21 @@
         a._iqHold = true;
         return "hide";
       }
+      if (posOn && dug) bound(a, tgt, p, tx, tz);
       const cv = IQ.cover(a, tx, tz);
       if (cv) {
         _covered++;
         if (posOn) {
-          // hold the FAR SIDE of the box; with the fire token step out past
-          // its EDGE (peekPoint — a spot with an actual lane), and tuck back
-          // the moment the token passes. Both are commitments, so the body
-          // PLANTS at them instead of orbiting the hide point.
-          let hx = cv.x, hz = cv.z, peeked = false;
-          if (slot === "fire") {
-            const pk = peekPoint(a, cv, tx, tz);
-            if (pk) { hx = pk.x; hz = pk.z; peeked = true; }
-          }
-          driveToPos(a, hx, hz, tgt, "cover");
+          // hold his place behind it (postOf); with the fire token come up over
+          // it or out past the end of it, and down again after a burst or two,
+          // when the token passes, or to change his magazine.
+          const K = postOf(a, cv, tx, tz), now = nowMs();
+          const out = slot === "fire" && K.ok && !(a._iqLoad > now) && !(a._iqDown > now);
+          driveToPos(a, out ? K.px : K.x, out ? K.pz : K.z, tgt, "cover");
           a._iqHold = true;
-          // an edge with no lane keeps the man honest: tucked, not shooting.
-          return peeked ? "peek" : "cover";
+          // (up over it, or out round it, and THEN he fires)
+          a._iqOutT = out && a._iqPlant ? (a._iqOutT || 0) + posDt : 0;
+          return a._iqOutT > 0.22 ? "peek" : "cover";
         }
         // hold the far side; peek out toward the mark only while the token is
         // ours (a covered man who never leans out is a man who never shoots).
@@ -1454,6 +1612,15 @@
     a.target.set(sep.x, a.target.y || 0, sep.z);
     return slot;
   };
+
+  // a trained man in a gunfight looks for something to fight from behind, if there is any within a few steps and he can reach the mark from it
+  function takesCover(a, p, tx, tz, dist, slot) {
+    if (slot === "flank" || dist < 6 || trait(a, 0x7C0F) > 0.25 + p.cover * 0.85) return false;
+    const cv = IQ.cover(a, tx, tz);
+    if (!cv || cv.d > 8) return false;
+    const K = postOf(a, cv, tx, tz);
+    return K.ok && Math.hypot(K.x - tx, K.z - tz) < p.hi;
+  }
 
   // a shooter under incoming fire aims worse and wants the wall. Called by any
   // damage path that knows who shot: ONE line, and it is what makes covering
@@ -1588,6 +1755,105 @@
     if (!P) return;
     P._iqPos = null; P._iqPlant = false; P._iqTgt = null; P._iqAimOn = null;
     P.searchT = 0; P.searchGoal = null; P._sweepGoal = null; P._iqCov = null;
+  };
+
+  /* ============================================================
+     5c. WHAT HIS BODY DOES ABOUT IT.
+
+     Everything above decides; a man's body has to show it. For every fighter
+     the brain has run for this last moment, near enough to be seen, this keeps
+     the record entities/soldier.js draws (ch.soldier): bent low when he runs
+     under fire, down on a knee behind a low wall and up over it when it is his
+     turn, out round a corner from the hips, small when rounds come in, on one
+     knee in the open at range, muzzle down when he runs, hides, changes his
+     magazine or one of his own is in front of it.
+     ============================================================ */
+  const LIST = [], BODY_SEE2 = 80 * 80;
+  function bodyOf(a) { return a ? a.char || (a.owner && a.owner.char) || null : null; }
+  function enlist(a) { if (!a._iqIn) { a._iqIn = true; LIST.push(a); } }
+  function bodyFree(a, ch) {
+    const o = a.owner || a, ph = o._phys;
+    return !(o.dead || o.ko > 0 || o.inCar || o._npcAttached || o.surrender || o.surrenderT > 0 || o.restraint || o._parked || ch.sitting || ch.lying || ch.riding || ch.cuffed || ch.surrender || ch.handsUp ||
+      ch.traversePose || (ch.fall && ch.fall.on) || (ch.kneelB > 0 && !(ch._sKn > 0)) || (ph && (ph.down > 0 || ph.air || ph.heldBy)));
+  }
+  function letBody(a, ch) {
+    const S = a._iqSol;
+    if (S && ch && ch.soldier === S) ch.soldier = null;
+  }
+  // from his knee, over whatever stands between them (a car's bonnet is as high as his muzzle)
+  function lowLane(a, tx, tz) { return !fireBlocked(a.pos.x, a.pos.z, tx, tz, ((a.pos && a.pos.y) || 0) - 0.36); }
+  function stepBody(a, ch, now) {
+    const S = a._iqSol || (a._iqSol = { carry: null, stance: "stand", cover: null, duck: 0, arms: true, ready: true, late: true, spot: { low: true, side: 1, peek: 0, blind: false, h: 1 } });
+    if (ch.soldier && ch.soldier !== S) return;
+    ch.soldier = S;
+    const tgt = a._iqAimOn, tp = tgt && tgt.pos, P = a._iqPos, cv = a._iqCov, slot = a._iqDo, spd = ch._abSpd || 0;
+    const prop = CBZ.soldier.gunOf(ch), supp = (a._iqSupp || 0) > 0, load = a._iqLoad > now;
+    const armed = armedThreat(tgt), dist = tp ? Math.hypot(tp.x - a.pos.x, tp.z - a.pos.z) : 99;
+    S.arms = !!prop;
+    const D = a._drill;
+    if (D) {
+      S.stance = load && D.stance === "stand" && !(D.wade > 0) ? "kneel" : D.stance || "stand"; S.cover = D.cover || null;
+      S.duck = Math.max(D.duck || 0, supp ? 0.35 : 0); S.wade = D.wade || 0; S.over = !!D.over;
+      if (D.down || load) a._muzzleDown = Math.max(a._muzzleDown || 0, now + 60);
+      return;
+    }
+    S.wade = 0;
+    const go = P ? !a._iqPlant : spd > 0.9, behind = P && P.cls === "cover" && cv && cv.post && Math.hypot(a.pos.x - P.x, a.pos.z - P.z) < 0.9;
+    let st = "stand", cover = null, duck = 0, down = load;
+    if (behind) {
+      const K = cv.post, Q = S.spot, out = slot === "peek" || (P.x === K.px && P.z === K.pz && !K.low) || (K.low && slot === "cover" && a._iqOutT > 0);
+      Q.low = K.low; Q.side = K.side; Q.h = K.h; Q.peek = out && !load ? 1 : 0;
+      cover = Q;
+      if (!out) down = true;
+      if (supp && !out) duck = K.low ? 1 : 0.35;
+    } else if (go) {
+      if (armed && dist < 60 && (supp || slot !== "fire" || (a.hp != null && a.hp < a.maxHp * 0.6))) st = "rush";
+      if (supp) duck = 0.3;
+      if (spd > 2.6) down = true;
+    } else if (a._iqDuck) {
+      st = "kneel"; duck = 1; down = true;
+    } else if (armed) {
+      // planted in the open: some go down on a knee to shoot, more of them the further off it is; under fire nearly all
+      if (a._iqKnAt !== P) { a._iqKnAt = P; a._iqKn = dist > 9 && tp && trait(a, 0x6B1E) < (dist > 20 ? 0.62 : 0.34) && lowLane(a, tp.x, tp.z); a._iqKn2 = dist > 7 && tp && lowLane(a, tp.x, tp.z); }
+      if (a._iqKn || load || (supp && a._iqKn2)) st = "kneel";
+      if (supp) duck = 0.45;
+      if (supp && a._reach > 0 && dist > 26 && slot !== "fire") st = "prone";
+    }
+    if (load) duck = Math.max(duck, behind ? 0 : 0.2);
+    S.stance = st; S.cover = cover; S.duck = duck;
+    if (down) a._muzzleDown = Math.max(a._muzzleDown || 0, now + 60);
+  }
+  function bodies() {
+    if (!LIST.length || !CBZ.soldier) return;
+    const now = nowMs(), cam = CBZ.camera && CBZ.camera.position, city = cityMode();
+    for (let i = LIST.length - 1; i >= 0; i--) {
+      const a = LIST[i], ch = bodyOf(a), age = now - (a._iqBrainF || 0);
+      if (!city || !ch || !a.pos || a.dead || age > 600 || age < 0) { letBody(a, ch); a._iqIn = false; a._drill = null; LIST[i] = LIST[LIST.length - 1]; LIST.pop(); continue; }
+      const dx = cam ? a.pos.x - cam.x : 0, dz = cam ? a.pos.z - cam.z : 0;
+      if (dx * dx + dz * dz > BODY_SEE2 || !bodyFree(a, ch)) { letBody(a, ch); continue; }
+      stepBody(a, ch, now);
+    }
+  }
+  IQ.bodies = LIST;
+  /* HIS PLACE AND HIS STANCE ARE SOMEBODY ELSE'S TO SAY (men coming off a
+     landing craft, a president's detail): called each frame for him with
+     {stance, duck, cover, wade, over, down: muzzle down}; the shooting, the
+     magazine and the head going down when rounds pass are still his own. */
+  IQ.drill = function (a, d) { a._drill = d || null; if (d) { a._iqBrainF = nowMs(); enlist(a); } };
+  /* A ROUND GOING BY. Everybody near its line who is in this fight gets his
+     head down (whoever fired it: called for each round that is drawn). */
+  IQ.roundPast = function (from, to, by) {
+    if (!LIST.length) return;
+    const dx = to.x - from.x, dz = to.z - from.z, L2 = dx * dx + dz * dz;
+    if (L2 < 1) return;
+    for (let i = 0; i < LIST.length; i++) {
+      const a = LIST[i];
+      if (a === by || a.owner === by || !a.pos || (by && by._iqTgt && by._iqTgt === a._iqTgt)) continue;      // (his own side's: he knows whose they are)
+      const x = a.pos.x - from.x, z = a.pos.z - from.z, k = (x * dx + z * dz) / L2;
+      if (k < 0.05 || k > 1.25) continue;
+      const w = Math.abs(x * dz - z * dx) / Math.sqrt(L2);
+      if (w < 1.7) IQ.suppress(a, 1.3 - 0.4 * w);
+    }
   };
 
   // ============================================================
@@ -1779,6 +2045,12 @@
     });
   }
   if (CBZ.onUpdate) {
+    CBZ.onUpdate(21.9, bodies);
+    // after whoever writes the arms in this game (systems/actorweapons.js: 36 the city, 41.7 the prison)
+    CBZ.onUpdate(41.8, function (dt) {
+      if (!LIST.length || !CBZ.soldier || !cityMode()) return;
+      for (let i = 0; i < LIST.length; i++) { const ch = bodyOf(LIST[i]); if (ch && ch.soldier && ch.soldier === LIST[i]._iqSol) CBZ.soldier.late(ch, dt); }
+    });
     CBZ.onUpdate(13.5, function (dt) {
       if (!CBZ.game || CBZ.game.mode !== "city") return;
       sweep(dt);

@@ -302,6 +302,8 @@
      ch.loadKg    kilograms on him (0 or unset: nothing worth the name)
      ch.loadSide  +1 in the hand of the arm on +X (la), -1 the other (ra), 0 both or neither
      ch.loadFore  -1 on his back, +1 in his arms in front of him, 0 hanging
+     ch.loadLean  rad his trunk leans for it, + ahead;  ch.loadTip  rad to the side, away
+                  from it, + his head to -X (entities/carry.js gives all five)
      Shorter, lower, wider steps, the trunk leant against the weight, the other arm held
      out. loadMul: how much slower than his usual pace he goes under it. */
   function loadK(ch) { const kg = ch.loadKg; return kg > 2 ? Math.min(1, (kg - 2) / 38) : 0; }
@@ -583,7 +585,7 @@
     out.lean = hill * (!G.moving ? 0.15 : onStair && hill < 0 ? -0.05 : 0.42) * fwd;
     out.look = damp(G.look || 0, G.moving ? (hill < 0 ? -hill * (onStair ? 0.55 : 0.35) : hill * 0.2) : 0, 5, G.dtB || 0); G.look = out.look;
     out.jx = G.jx; out.jz = G.jz; out.jy = G.jy;
-    if (G.load > 0) { const f = ch.loadFore || 0; out.lean += G.load * (f < 0 ? 0.24 : f > 0 ? -0.13 : 0.04); out.tip = G.load * 0.15 * (ch.loadSide || 0); } else out.tip = 0;
+    out.lean += ch.loadLean || 0; out.tip = ch.loadTip || 0;
     out.aim = G.aimK;
     // sideways travel rolls the body into the side it is going (a strafe)
     if (G.moving && G.lat > 0.2) {
@@ -1383,7 +1385,7 @@
     } else G.restT = 0;
 
     // ---- where each ankle is this frame (world) ----
-    const lift = Math.max(M.lift, 0.035 * g.Lw / 0.665);
+    const lift = Math.max(M.lift, 0.035 * g.Lw / 0.665, (ch.wade || 0) * 0.34 * g.Lw);      // (each foot up out of the water and over)
     for (let i = 0; i < 2; i++) {
       const F = G.feet[i];
       if (F.sw) {
@@ -1922,7 +1924,7 @@
     if (!ch) return 1.36;
     if (ch._ws === undefined) know(ch);
     const g = ch.gait || WALK0, G = geo(ch);
-    return (g.pace || 1.36) * loadMul(ch) * (ch.child && G ? Math.max(0.45, Math.sqrt(G.Lw / 0.89)) * 0.95 : 1) * (0.95 + 0.1 * (ch._wsR || 0.5));
+    return (g.pace || 1.36) * (ch.child && G ? Math.max(0.45, Math.sqrt(G.Lw / 0.89)) * 0.95 : 1) * (0.95 + 0.1 * (ch._wsR || 0.5));
   }
   function stroll(ch, v) { return Math.min(v, pace(ch) * (ch.child ? 1 : 0.55 + 0.225 * v)); }
   CBZ.walkStyle = { know, pace, stroll, loadMul, list: WALKS_LIKE };
@@ -1944,8 +1946,8 @@
   const PH = 28, DV = 0.3, TAKE_T = 0.25, WALKS = new Map();
   const PLAIN = ["pose", "sitting", "leanAt", "_lnK", "_wt", "seatRef", "surrender", "handsUp", "cuffed", "aimingPose", "aimLong", "aimHands", "adsK", "carryPose", "reachKind", "reachT", "typing",
     "pronePose", "lying", "airPose", "landPose", "slidePose", "skydiving", "riding", "mount", "driveSteer", "traversePose", "punchT", "kickT", "blockT", "blockHitT", "dodgeT",
-    "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "crouch", "handCarry", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
-    "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop", "loadKg", "loadSide", "loadFore"];
+    "staggerT", "freezeT", "koT", "koPose", "taserT", "swimming", "legGone", "legHurt", "kneelB", "kneelBoth", "crouch", "_carry", "_carryHome", "verbHold", "postureSink", "stanceZ", "armWear", "gait",
+    "gaitDir", "_verbWalk", "_mountGo", "_mStep", "_mOwn", "_traverseRecover", "_proneFast", "limp", "stoop", "loadKg", "loadSide", "loadFore", "loadLean", "loadTip"];
   const BUSY = ["fall", "hitReact", "footStep", "gHit", "_hurt", "_jos"];                                       // (records that say `on`)
   function walkOf(ch) {
     if (ch._ws === undefined) know(ch);

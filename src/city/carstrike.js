@@ -694,7 +694,7 @@
     CS.audit.rad = RAD; CS.audit.k = s.k;
     const dt = Math.min(0.05, CBZ.feelDt || 1 / 60);
     const P0 = CORE.setPose({}, P1.x - P1.vx * dt, P1.y, P1.z - P1.vz * dt, P1.h, P1.vx, P1.vz);
-    if (!quiet) { s.kv.fill(0); s.kicked = false; s.dyt = 0; s.noBeat = true; }
+    if (!quiet) { s.kv.fill(0); s.kicked = false; s.dy.on = false; s.gf = 0; s.noBeat = true; }
     // put him back on the face: march the whole body along the car's travel
     // until no point is in the shape (the underside zone excepted)
     const p = s.p, q = s.q, sk = s.k;

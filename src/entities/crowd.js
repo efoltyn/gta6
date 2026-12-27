@@ -135,11 +135,10 @@
   const facePool = [];
   // Built lazily on demand in syncFaceRigs() instead of eagerly spawning 48 full
   // character rigs (1,680+ meshes) at prison init.
-  function makeFaceEntry(pi) {
-    const fem = false;   // a men's prison (ambientstate.js S.fem is 0 for every inmate)
-    // (his build, height, hair and beard are the pool's, his skin and hair colour the row's: setRigSkin)
-    const his = CBZ.heritageRoll ? CBZ.heritageRoll(null, "yard " + pi, { ink: "", tank: false }) : { skin: 0xd8a177, hair: 0x2a2018, bodySeed: pi * 7919 };
-    const rig = CBZ.makeCharacter(Object.assign({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, stripes: 0xc85c00, shoes: 0x2b2b2b, build: fem ? "f" : "m" }, his));
+  // of the people, the build and the cut of whoever needs him first (row id); skin, hair and face are each row's own: setRigSkin
+  function makeFaceEntry(pi, id) {
+    const kin = S.heritage[id], his = CBZ.somebody ? CBZ.somebody("yard|" + pi, { fem: false, age: [20, 64], heritage: kin }) : { skin: 0xd0a389, hair: 0x2a2018 };
+    const rig = CBZ.makeCharacter(Object.assign({ legs: 0xff7a1a, torso: 0xff7a1a, collar: 0xff9747, arms: 0xff7a1a, stripes: 0xc85c00, shoes: 0x2b2b2b }, his));
     rig.group.position.y = FAR_AWAY;
     rig.group.visible = false;
     root.add(rig.group);                                 // under the crowd root → hides with it off-escape
@@ -152,13 +151,13 @@
       hp: 70, maxHp: 70, ko: 0, dead: true, escaped: false, looted: false,
       aiState: "wander", target: new THREE.Vector3(), loadout: null, pause: 0, speed: 2,
     };
-    const entry = { rig: rig, actor: actor, id: -1, pi: pi, fem: fem };
+    const entry = { rig: rig, actor: actor, id: -1, pi: pi, kin: kin };
     facePool.push(entry);
     CBZ.npcs.push(actor);
     return entry;
   }
 
-  function setRigSkin(rig, skin, hair) {
+  function setRigSkin(rig, skin, hair, seed) {
     // CBZ.paintMesh: the shared material in that colour, never a write into a
     // shared one (hair is a cmat: an in-place setHex would recolour every
     // head of hair in the game that shared it)
@@ -166,6 +165,7 @@
     if (CBZ.charSetSkin) CBZ.charSetSkin(rig, skin);
     else { rig.skinTone = skin; CBZ.paintMesh(rig.head, skin); (rig.skinSlots.hands || []).forEach(function (m) { CBZ.paintMesh(m, skin); }); }
     (rig.skinSlots.hair || []).forEach(function (m) { CBZ.paintMesh(m, hair); });
+    if (CBZ.human && CBZ.human.faceAs) CBZ.human.faceAs(rig, { skin: skin, hair: hair, bodySeed: (seed | 0) * 40503 });
   }
   function assignRig(e, id) {
     const a = e.actor, rig = e.rig;
@@ -182,7 +182,7 @@
     a.aiState = "wander"; a.foe = null;
     a.loadout = { cigs: S.cigs[id], items: S.item[id] ? [S.itemName(id)] : [] };
     if (CBZ.econ && CBZ.econ.pickOffer && !a.data.offer) a.data.offer = CBZ.econ.pickOffer("goods");
-    setRigSkin(rig, S.skin[id], S.hair[id]);
+    setRigSkin(rig, S.skin[id], S.hair[id], id + 1);
     wearValuable(a, rig, S.item[id]);
     rig.group.rotation.set(0, S.heading[id], 0);
     rig.group.position.set(S.posX[id], 0, S.posZ[id]);
@@ -263,25 +263,14 @@
     //    all, in front of the player. It stays until the corpse law says
     //    nobody can see it (systems/bodyfall.js corpseLaw.hidden).
     for (let i = 0; i < facePool.length; i++) { const e = facePool[i]; if (e.id >= 0 && !faceWanted(e.id) && !corpseHeld(e)) freeRig(e); }
-    // 3) hand free rigs to newly-near agents. GENDER-MATCHED PICK (W3): a
-    //    pooled rig's build is baked into its geometry at load (makeFaceEntry
-    //    rolled a fixed ~48/52 split), so it can't be reshaped per-agent —
-    //    prefer the free rig whose build already matches S.fem[id] so the
-    //    silhouette doesn't flip when the instanced body becomes a real face.
-    //    Falls back to any free rig (never blocks a promotion over this).
+    // 3) hand free rigs to newly-near agents: one of his own people if there is one (the cut and the beard are the
+    //    rig's), a new one while the pool has room, else whoever is free
     for (let i = 0; i < faceN; i++) {
       const id = faceTmpId[i]; if (rigOf[id] >= 0) continue;
-      const wantFem = !!S.fem[id];
-      let pick = -1;
-      for (let j = 0; j < facePool.length; j++) {
-        const e = facePool[j]; if (e.id >= 0) continue;
-        if (pick < 0) pick = j;
-        if (!!e.fem === wantFem) { pick = j; break; }
-      }
-      if (pick < 0 && facePool.length < FACE_POOL) {
-        pick = facePool.length;
-        makeFaceEntry(pick);
-      }
+      let pick = -1, any = -1;
+      for (let j = 0; j < facePool.length && pick < 0; j++) { const e = facePool[j]; if (e.id >= 0) continue; any = j; if (e.kin === S.heritage[id]) pick = j; }
+      if (pick < 0 && facePool.length < FACE_POOL) { pick = facePool.length; makeFaceEntry(pick, id); }
+      if (pick < 0) pick = any;
       if (pick >= 0) assignRig(facePool[pick], id);
     }
     // 4) drive the assigned rigs; persist loot/death back to the analytical store

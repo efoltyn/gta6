@@ -17,21 +17,23 @@
 
    Every number is measured off the scene graph, NOT read back from the
    solver: the grip axis is rebuilt from the weapon kit's own K.hand spec
-   (userData.fireGrip), the fist from fphands.gripCentre on the live hand.
+   (userData.fireGrip), the fist from fphands.gripCentre on the live hand,
+   and each drawn hand's palm and fingertips against the gun's own solids.
 
    Asserts, per (body, weapon, stance):
      · firing fist: grip centre within 2 cm of the gun's grip point (on the
-       grip axis, a palm below the top of the grip), fist wrap axis within
-       20 deg of the grip axis;
+       grip axis, a palm below the top of the grip); its palm and its three
+       lower fingertips on the gun (TOUCH), none sunk in it (SUNK);
      · support hand (two-hand weapons): grip centre within 3 cm of the part
        it holds — the handguard's axis (anywhere from its front back to the
        receiver ahead of the firing hand, reported as along/behind), the
-       foregrip, or for a pistol the firing fist it cups;
+       foregrip, or for a pistol the firing fist it cups; where the hand is on
+       the part itself, its palm and fingers touch it too;
      · arms: no segment stretched (shoulder->elbow, elbow->wrist crease
        unchanged from the built rig), no arm part scaled;
      · the forearms do not pass through each other (centrelines >= 5 cm
        apart) nor through the chest box;
-     · both wrists bend at most CBZ.gunHold.BEND_MAX (+ a hair).
+     · both wrists inside what a wrist can do (character.js ARM_LIMITS).
 
      node tools/gun-hold-check.mjs [--verbose]     exit 0 = ok */
 import { readFileSync } from "node:fs";
@@ -59,7 +61,7 @@ ctx.localStorage = { getItem() { return null; }, setItem() {}, removeItem() {} }
 const hooks = { always: [], update: [] };
 ctx.CBZ = { CONFIG: {}, onAlways(o, f) { hooks.always.push([o, f]); }, onUpdate(o, f) { hooks.update.push([o, f]); }, on() {} };
 const APPEAR = ["sidearm", "shotgun", "carbine", "smg", "taser", "bazooka", "glauncher", "ak47", "revolver", "deagle", "uzi", "sniper", "lmg", "shank"];
-for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js",
+for (const f of ["src/vendor/three.r187.js", "src/world/materials.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js",
   "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", ...APPEAR.map((n) => `src/weapons/appearances/${n}.js`),
   "src/systems/actorweapons.js", "src/systems/holsterprops.js", "src/systems/gunhands.js"]) {
   vm.runInContext(read(f), ctx, { filename: f });
@@ -85,10 +87,8 @@ function check(ok, msg) {
 }
 if (!GH) { console.log("FAIL CBZ.gunHold missing (systems/actorweapons.js)"); process.exit(1); }
 const DEG = 180 / Math.PI;
-// the solver's cap is 40 degrees of wrist off the forearm line; a real wrist
-// gives 60+. The measured bend (hand frame vs the lofted forearm, twist and
-// all) reads a few degrees over the solver's own number on the steep Uzi grip.
-const BEND_OK = GH.BEND_MAX + 0.06;
+const LIM = CBZ.human.armLimits, OVER = 0.05;             // a wrist's own range, and 3 degrees
+const TOUCH = 0.007, SUNK = 0.005;                      // hand metres
 
 const BODIES = [
   { label: "man", c: {} },
@@ -103,6 +103,7 @@ const BODIES = [
   { label: "heavy+plate", c: { physique: "heavy" }, kit: ["plateCarrier"], stress: true },
   { label: "woman+plate", c: { build: "f" }, kit: ["plateCarrier"] },
 ];
+const LONG_GUNS = new Set(["carbine", "ak47", "smg", "shotgun", "sniper", "lmg", "bazooka", "glauncher"]);
 const GUNS = ["sidearm", "deagle", "revolver", "carbine", "ak47", "smg", "uzi", "shotgun", "sniper", "lmg", "bazooka", "glauncher", "taser"];
 const base = { skin: 0xb87955, torso: 0x315f94, collar: 0x315f94, arms: 0x315f94, legs: 0x202c3c, shoes: 0x201a18, hair: 0x2b1b12 };
 
@@ -128,13 +129,30 @@ function handCentre(hand) {
   hand.updateMatrixWorld(true);
   return hand.localToWorld(c);
 }
-function handAxis(hand) { hand.getWorldQuaternion(_q); return new T.Vector3(1, 0, 0).applyQuaternion(_q); }
-function wristBend(hand) {
-  hand.getWorldQuaternion(_q);
-  const z = new T.Vector3(0, 0, 1).applyQuaternion(_q);
-  hand.parent.getWorldQuaternion(_q);
-  const f = new T.Vector3(0, 1, 0).applyQuaternion(_q);
-  return Math.acos(Math.max(-1, Math.min(1, z.dot(f))));
+// rad a drawn wrist is beyond its range (flexion / extension, radial / ulnar)
+function wristPast(rig, arm) {
+  const A = CBZ.human.armAngles(rig, arm);
+  let past = 0;
+  for (const [v, L] of [[A.wrFlex, LIM.wrFlex], [A.wrDev, LIM.wrDev]]) past = Math.max(past, v - (Array.isArray(L) ? L[1] : L), (Array.isArray(L) ? L[0] : -L) - v);
+  return { past, flex: A.wrFlex, dev: A.wrDev };
+}
+/* how the drawn hand lies on the gun: its fingertips' and its palm's skin off
+   the gun's own solids, in hand metres (below 0 = in it) */
+const solids = new WeakMap();
+function touch(hand, prop, first) {
+  if (!solids.has(prop)) { const hide = []; prop.traverse((o) => { if (o.userData && o.userData.fpGripHand) hide.push(o); }); solids.set(prop, H.solidsOf(prop, prop)); }
+  const list = solids.get(prop), J = H.resolvePose(hand.userData.handPose)._joints, side = hand.userData.side;
+  hand.updateMatrixWorld(true); prop.updateMatrixWorld(true);
+  const m = new T.Matrix4().copy(prop.matrixWorld).invert().multiply(hand.matrixWorld), k = m.getMaxScaleOnAxis(), p = new T.Vector3();
+  const gap = (x, y, z, r) => { p.set(side * x, y, z).applyMatrix4(m); return H.solidsSdf(list, p.x, p.y, p.z) / k - r; };
+  let far = 0, deep = 0;
+  for (let i = first; i < 4; i++) {
+    const c = J.fingers[i], a = c[2], b = c[3], g = gap(a[0] + (b[0] - a[0]) * 0.7, a[1] + (b[1] - a[1]) * 0.7, a[2] + (b[2] - a[2]) * 0.7, 0.0085 * H.FINGERS[i].r / 0.0094);
+    far = Math.max(far, g); deep = Math.max(deep, -g);
+  }
+  let palm = Infinity;
+  for (const q of [[-0.012, -0.0135, -0.078], [0.004, -0.0135, -0.070], [0.020, -0.016, -0.050], [-0.020, -0.018, -0.045]]) palm = Math.min(palm, gap(q[0], q[1], q[2], 0));
+  return { far, deep, palm };
 }
 function segDist(p1, q1, p2, q2) {
   return H.math.segDist([p1.x, p1.y, p1.z], [q1.x, q1.y, q1.z], [p2.x, p2.y, p2.z], [q2.x, q2.y, q2.z]);
@@ -197,16 +215,16 @@ function measure(rig, prop, tag, stance, opts) {
   // the gun's grip point: on the grip axis, a palm (4 cm of hand) below its top
   const gp = fg.top.clone().addScaledVector(fg.axis, -0.040 * k);
   const gpW = prop.localToWorld(gp.clone());
-  const axW = prop.localToWorld(fg.top.clone().add(fg.axis)).sub(prop.localToWorld(fg.top.clone())).normalize();
   const fc = handCentre(hr);
   r.fireGap = fc.distanceTo(gpW);
-  r.fireAxis = Math.acos(Math.min(1, Math.abs(handAxis(hr).dot(axW)))) * DEG;
-  r.fireBend = wristBend(hr);
-  r.firePose = hr.userData.handPose;
-  check(/^trig\d+$/.test(r.firePose), `${tag}: firing hand wears a sized trigger hold (${r.firePose})`);
+  const wf = wristPast(rig, "r"), tf = touch(hr, prop, 1);
+  r.fireBend = Math.hypot(wf.flex, wf.dev);
+  r.fireTouch = Math.max(tf.far, tf.palm, tf.deep); r.firePose = hr.userData.handPose;
+  check(/^(g:|trig\d+$)/.test(r.firePose), `${tag}: firing hand wears its own hold of this gun (${r.firePose})`);
   check(r.fireGap < 0.02, `${tag}: firing fist on the grip (${(r.fireGap * 100).toFixed(1)} cm)`);
-  check(r.fireAxis < 20, `${tag}: fist axis along the grip (${r.fireAxis.toFixed(1)} deg)`);
-  check(r.fireBend <= BEND_OK, `${tag}: firing wrist bend ${(r.fireBend * DEG).toFixed(0)} deg`);
+  check(tf.far < TOUCH && tf.palm < TOUCH, `${tag}: firing fingers and palm on the grip (${(tf.far * 1000).toFixed(1)}, ${(tf.palm * 1000).toFixed(1)} mm off)`);
+  check(tf.deep < SUNK, `${tag}: no firing finger through the gun (${(tf.deep * 1000).toFixed(1)} mm in)`);
+  check(wf.past < OVER, `${tag}: firing wrist inside its range (${(wf.flex * DEG).toFixed(0)}, ${(wf.dev * DEG).toFixed(0)} deg)`);
 
   // the support hand
   const g = prop.userData.grips, hold = g && g.hold;
@@ -222,7 +240,7 @@ function measure(rig, prop, tag, stance, opts) {
     const sc = handCentre(hl);
     r.offGap = sc.distanceTo(gpW);
     check(r.offGap > 0.10, `${tag}: one-handed: the off hand is off the gun (${(r.offGap * 100).toFixed(1)} cm)`);
-    check(!/^hold\d+$/.test(hl.userData.handPose || ""), `${tag}: one-handed: the off hand is open (${hl.userData.handPose})`);
+    check(!/^(g:|hold\d+$)/.test(hl.userData.handPose || ""), `${tag}: one-handed: the off hand is open (${hl.userData.handPose})`);
     if (!/prone/.test(stance)) {
       const sh = rig.parts.la.getWorldPosition(new T.Vector3());
       r.offDrop = sh.y - sc.y;
@@ -302,14 +320,15 @@ function measure(rig, prop, tag, stance, opts) {
       r.poke = poke;
       check(poke < 0.012, `${tag}: support hand stays inside the wrist above the crease (${(poke * 100).toFixed(1)} cm rig)`);
     }
-    r.supBend = wristBend(hl);
-    r.supPose = hl.userData.handPose;
-    check(/^hold\d+$/.test(r.supPose), `${tag}: support hand wears a sized hold (${r.supPose})`);
+    const ws = wristPast(rig, "l"), ts = touch(hl, prop, 0);
+    r.supBend = Math.hypot(ws.flex, ws.dev);
+    r.supPose = hl.userData.handPose; r.supTouch = Math.max(ts.far, ts.palm, ts.deep);
+    check(/^(g:|hold\d+$)/.test(r.supPose), `${tag}: support hand wears its own hold of this gun (${r.supPose})`);
     // 3 cm; 3.5 at a steep aim (a broad-shouldered man pointing a stubby
     // Uzi 17 degrees down is the tightest reach in the game: 3.2)
     const tol = stance === "npc-pitch" ? 0.035 : 0.03;
     check(gap < tol, `${tag}: support hand on the gun (${(gap * 100).toFixed(1)} cm)`);
-    check(r.supBend <= BEND_OK, `${tag}: support wrist bend ${(r.supBend * DEG).toFixed(0)} deg`);
+    check(ws.past < OVER, `${tag}: support wrist inside its range (${(ws.flex * DEG).toFixed(0)}, ${(ws.dev * DEG).toFixed(0)} deg)`);
   }
 
   // arms: rigid, not through each other, not through the chest
@@ -474,37 +493,12 @@ function playerCase(B, id, aiming, st) {
   return r;
 }
 
-// ---------------------------------------------------------------- pure maths
-{
-  const M = GH.math;
-  const q = new T.Quaternion();
-  const x0 = new T.Vector3(0, 1, 0), n = new T.Vector3(1, 0, 0);
-  // no forearm: the frame is exactly x0 / n
-  let b = M.solveFrame(q, x0, n, null, 0.3, 0.3);
-  const X = new T.Vector3(1, 0, 0).applyQuaternion(q), Y = new T.Vector3(0, 1, 0).applyQuaternion(q);
-  check(X.distanceTo(x0) < 1e-6 && Y.distanceTo(n) < 1e-6 && b === 0, "solveFrame: no forearm -> the grip frame itself");
-  // a forearm already square to the axis on the preferred side: zero bend
-  const f = new T.Vector3(0, 0, 1).applyQuaternion(q);
-  b = M.solveFrame(q, x0, n, f, 0.3, 0.3);
-  check(b < 1e-6, "solveFrame: a forearm on the straight-wrist line bends nothing");
-  // tilt and roll are capped
-  const f2 = new T.Vector3(0.5, 0.5, 0.7).normalize();
-  b = M.solveFrame(q, x0, n, f2, 0.2, 0.25);
-  const X2 = new T.Vector3(1, 0, 0).applyQuaternion(q);
-  check(Math.acos(X2.dot(x0)) <= 0.2 + 1e-6, "solveFrame: fist axis tilts no more than its budget");
-  const q2 = q.clone(), dq = new T.Quaternion();
-  const bc = M.clampBend(q2, f2, 0.3, dq);
-  const Z2 = new T.Vector3(0, 0, 1).applyQuaternion(q2);
-  check(bc <= 0.3 + 1e-6 && Math.abs(Math.acos(Z2.dot(f2)) - Math.min(b, 0.3)) < 1e-4, "clampBend: the wrist ends at the cap");
-  // hold poses: every radius registered, nearest picked, shared geometry
-  for (const R of H.HOLD_RADII) {
-    const nm = Math.round(R * 1000);
-    check(!!H.POSES["trig" + nm] && !!H.POSES["hold" + nm], `hold poses at ${nm} mm`);
-  }
-  check(H.holdPose("hold", 0.031) === "hold28" && H.holdPose("trig", 0.100) === "trig58" && H.holdPose("hold", 0.001) === "hold22", "holdPose picks the nearest radius");
-  check(H.bodyHandGeometry(1, "trig34", 1) === H.bodyHandGeometry(1, "trig34", 1), "hold geometry cached and shared");
-  const gc = H.gripCentre("hold40", new T.Vector3());
-  check(Math.abs(gc.y + (H.PALM.th * 0.5 + 0.040)) < 1e-9, "a hold's grip centre sits its wrap radius under the palm");
+// ---------------------------------------------------------------- the grasp itself
+for (const id of GUNS) {
+  const prop = CBZ.buildActorWeapon(id), spec = GH.specOf(prop), k = 0.95 / (prop.scale.x || 1), z = GH.sized(spec, k);
+  check(z === GH.sized(spec, k) && H.bodyHandGeometry(1, z.fPose, 1) === H.bodyHandGeometry(1, z.fPose, 1), `${id}: a hold is solved once and its hand is shared`);
+  check(!!z.fShot && z.fShot !== z.fPose, `${id}: the trigger finger has a straight hold and a pulled one`);
+  check(!!spec.sup === LONG_GUNS.has(id) && !!z.sPose === !!spec.sup, `${id}: an off hand only on a gun held in two`);
 }
 // the hold engine: classes and hands
 {
@@ -597,26 +591,26 @@ for (const B of BODIES) {
 }
 const cm = (v) => (v == null ? "   -" : (v * 100).toFixed(1).padStart(5));
 const dg = (v) => (v == null ? "  -" : (v * DEG).toFixed(0).padStart(3));
-console.log("case                         fire cm  axis  bend | sup cm  behind  bend | fore cm  stretch | arm/gun in body mm");
+console.log("case                         fire cm  skin mm  bend | sup cm  behind  skin mm  bend | fore cm  stretch | arm/gun in body mm");
 const agg = {};
 for (const r of rows) {
   const key = r.stance;
-  const a = agg[key] = agg[key] || { n: 0, fireGap: 0, fireAxis: 0, fireBend: 0, supGap: 0, supBend: 0, supN: 0, behind: 0 };
+  const a = agg[key] = agg[key] || { n: 0, fireGap: 0, fireTouch: 0, supTouch: 0, fireBend: 0, supGap: 0, supBend: 0, supN: 0, behind: 0 };
   a.n++;
-  a.fireGap = Math.max(a.fireGap, r.fireGap || 0); a.fireAxis = Math.max(a.fireAxis, r.fireAxis || 0); a.fireBend = Math.max(a.fireBend, r.fireBend || 0);
+  a.fireGap = Math.max(a.fireGap, r.fireGap || 0); a.fireTouch = Math.max(a.fireTouch, r.fireTouch || 0); a.supTouch = Math.max(a.supTouch, r.supTouch || 0); a.fireBend = Math.max(a.fireBend, r.fireBend || 0);
   if (r.twoHand) { a.supN++; a.supGap = Math.max(a.supGap, r.supGap || 0); a.supBend = Math.max(a.supBend, r.supBend || 0); if (r.supAlong > 0.005) a.behind++; }
   a.armPen = Math.max(a.armPen || 0, r.armPen || 0); a.gunPen = Math.max(a.gunPen || 0, r.gunPen || 0);
   if (verbose || r.tag.startsWith("man/") || r.tag.startsWith("heavy+plate/")) {
-    console.log(r.tag.padEnd(28) + cm(r.fireGap) + "  " + (r.fireAxis == null ? "  -" : r.fireAxis.toFixed(0).padStart(3)) + "  " + dg(r.fireBend) + "  |" +
-      (r.twoHand ? cm(r.supGap) + "  " + (r.supAlong == null ? "    -" : cm(r.supAlong)) + "   " + dg(r.supBend) : r.released ? "  one-hand carry          " : r.offGap != null ? ("  one hand, off " + cm(r.offGap) + " cm  ").padEnd(26) : "  one-handed              ") +
+    console.log(r.tag.padEnd(28) + cm(r.fireGap) + "  " + (r.fireTouch == null ? "   -" : (r.fireTouch * 1000).toFixed(1).padStart(4)) + "  " + dg(r.fireBend) + "  |" +
+      (r.twoHand ? cm(r.supGap) + "  " + (r.supAlong == null ? "    -" : cm(r.supAlong)) + "  " + (r.supTouch * 1000).toFixed(1).padStart(5) + "   " + dg(r.supBend) : r.released ? "  one-hand carry          " : r.offGap != null ? ("  one hand, off " + cm(r.offGap) + " cm  ").padEnd(26) : "  one-handed              ") +
       " |" + (r.foreDist == null ? "     -" : cm(r.foreDist)) + "  " + (r.stretch == null ? "-" : (r.stretch * 1000).toFixed(2) + "mm") +
       " | " + (r.armPen == null ? "-" : (r.armPen * 1000).toFixed(1).padStart(5)) + " " + (r.gunPen == null ? "-" : (r.gunPen * 1000).toFixed(1).padStart(5)));
   }
 }
 console.log("\nworst per stance (all bodies):");
 for (const [k, a] of Object.entries(agg)) {
-  console.log(`  ${k.padEnd(6)} n=${a.n}  fire ${(a.fireGap * 100).toFixed(1)} cm / axis ${a.fireAxis.toFixed(1)} deg / bend ${(a.fireBend * DEG).toFixed(0)} deg   ` +
-    `support (${a.supN}) ${(a.supGap * 100).toFixed(1)} cm / bend ${(a.supBend * DEG).toFixed(0)} deg / ${a.behind} held behind the handguard   ` +
+  console.log(`  ${k.padEnd(6)} n=${a.n}  fire ${(a.fireGap * 100).toFixed(1)} cm / skin ${(a.fireTouch * 1000).toFixed(1)} mm / bend ${(a.fireBend * DEG).toFixed(0)} deg   ` +
+    `support (${a.supN}) ${(a.supGap * 100).toFixed(1)} cm / skin ${(a.supTouch * 1000).toFixed(1)} mm / bend ${(a.supBend * DEG).toFixed(0)} deg / ${a.behind} held behind the handguard   ` +
     `in the body: arms ${((a.armPen || 0) * 1000).toFixed(1)} mm, gun ${((a.gunPen || 0) * 1000).toFixed(1)} mm`);
 }
 if (stressList.length) console.log("\nstress body (heavy man in a plate carrier), reported not failed: " + stressList.length + " misses\n  . " + stressList.slice(0, 12).join("\n  . ") + (stressList.length > 12 ? "\n  . ..." : ""));
