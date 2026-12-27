@@ -2271,7 +2271,6 @@
   function loftSpec(b, style) {
     const zF = b.L / 2 - b.FO, zR = zF - b.WB;
     const Ra = b.R + b.gap;
-    const W2 = b.W / 2;
     const S = {
       L: b.L, W: b.W, axles: [zF, zR], wheelR: b.R, wheelW: b.WW, archGap: b.gap,
       yB: b.yB, noseLift: b.nL, tailLift: b.tL,

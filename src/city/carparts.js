@@ -3,13 +3,13 @@
 
    Every car in the game belongs to one of six fictional marques, and each
    marque owns a DESIGN LANGUAGE: a grille signature, a headlight/taillight
-   shape family, a badge, an exhaust layout and a bumper treatment. This file
-   is the single vocabulary both the unified player-car visuals
-   (city/playercars.js) and the legacy box rig (city/vehicles.js) consume, so
-   two cars of the same brand read as siblings from across the street.
+   shape family, a badge, an exhaust layout and a bumper treatment, so two
+   cars of the same brand read as siblings from across the street. The faces
+   are laid on the lofted bodies of city/playercars.js; the tractor, the bikes
+   and the hero cars with a file of their own carry their own.
 
-     BRANDS (each bent per CLASS: sedan / hatch / cross / suv / truck /
-     van / semi / cyber / sports / super / muscle / classic)
+     FACES (each bent per CLASS: sedan / hatch / cross / suv / truck /
+     van / cyber / sports / super / muscle / classic)
        falcone — Italian exotic. Slim slanted lamps with a FANG DRL and LED
                  cells, wedge side intakes (fins over mesh), meshed mouth +
                  splitter; round twin tails (a Y blade on the aventador),
@@ -102,8 +102,6 @@
   // amber marker: emissive r under 0.78 keeps it out of the tail lamps, g out of the headlamps.
   const amber = () => L("cp-amber", 0x7a2c02, { emissive: 0xb83000, ei: 0.9 });
   const chrome = () => M("cp-chrome", "chrome", 0xc4ccd4, { emissive: 0x262b31, ei: 0.3 });
-  const darkTrim = () => M("cp-dark", "plastic", 0x14171c);
-  const bumperM = () => L("cp-bumper", 0x23272d, { emissive: 0x0b0d10, ei: 0.3 });
   const badgeGold = () => L("cp-gold", 0xe8c14d, { emissive: 0x3a2f10, ei: 0.4 });
 
   const boxGeos = new Map();
@@ -121,27 +119,8 @@
     return m;
   }
 
-  // ============================================================
-  //  BRAND DEFINITIONS — palette bias feeds spawn colour steering,
-  //  rim style feeds playercars' wheel factory, face() builds the
-  //  grille/lamp/badge/exhaust identity on any body given anchors.
-  // ============================================================
-  const BRANDS = {
-    falcone: { name: "Falcone", country: "Italian exotic house", rim: "twin10",
-               palette: [0xd1262f, 0xf2c020, 0xe25822, 0x14161a, 0xeef1f4] },
-    adler:   { name: "Adler", country: "German precision marque", rim: "turbine",
-               palette: [0xb9c0c7, 0x191d24, 0x27436e, 0x5f6871, 0xe8eaee] },
-    bison:   { name: "Bison", country: "American muscle & trucks", rim: "sixlug",
-               palette: [0xe24b4b, 0x2f5f9e, 0x1c1f26, 0xd8dade, 0xe88a3c] },
-    voltra:  { name: "Voltra", country: "EV disruptor", rim: "aero",
-               palette: [0xeceff2, 0x67717b, 0x1470e3, 0xd1262f, 0x22262c] },
-    kotori:  { name: "Kotori", country: "Japanese economy giant", rim: "steel",
-               palette: [0x9fb4c4, 0x4caf6e, 0xd9d4c8, 0x6b6f78, 0xc9552e] },
-    vitesse: { name: "Vitesse", country: "French hyper-luxury", rim: "turbine",
-               palette: [0x202225, 0x27436e, 0x7d2bd6, 0xe8e4da] },
-    albion:  { name: "Albion", country: "British coachbuilder", rim: "plate",
-               palette: [0x0c0d10, 0x1d2a24, 0x2a1b22, 0xb9b4a8] },
-  };
+  // the wheel each marque fits (carwheels.js styles) unless the body says otherwise (rimStyleFor)
+  const RIM = { falcone: "twin10", adler: "turbine", bison: "sixlug", voltra: "aero", kotori: "steel", vitesse: "turbine", albion: "plate" };
 
   // which marque "makes" each playercars silhouette when no model is known
   // (style-cycler, studio pcar:<style> subjects, gang cars without a model).
@@ -157,27 +136,13 @@
     interceptor: "bison", pursuit: "bison", ambulance: "bison", towtruck: "bison",
   };
 
-  // ---- legacy bumper masses: ONLY for a body that does not carry its own
-  //      bumpers (the loft bodies do: ctx.noBumpers). ----
-  function addBumpers(root, ctx, chromeStrip) {
-    const w = ctx.w, bY = ctx.baseY;
-    [[ctx.frontZ + 0.07, 1], [ctx.rearZ - 0.07, -1]].forEach(function (end) {
-      const z = end[0];
-      add(root, w * 1.02, 0.2, 0.22, 0, bY, z, bumperM());
-      [1, -1].forEach(function (side) {
-        add(root, 0.16, 0.2, 0.3, side * w * 0.46, bY, z - end[1] * 0.12, bumperM());
-      });
-      if (chromeStrip) add(root, w * 0.92, 0.045, 0.05, 0, bY + 0.12, z + end[1] * 0.01, chrome());
-    });
-  }
-
   /* ============================================================
      ON THE SKIN. A loft body publishes its nose and tail as a grid of
      surface z over (x, y) (carbody.js faceGrid). Every face part is placed
      by `put`: it sits ON the curved fascia at that (x, y), turned to the
      local surface normal, so a lamp at the bumper corner follows the corner
-     instead of floating in front of it. A body without a grid (the legacy
-     slabs) falls back to its flat frontZ/rearZ plane — the old behaviour.
+     instead of floating in front of it. An end without a grid (the box of an
+     ambulance, the deck of a tow truck) is its flat frontZ/rearZ plane.
   ============================================================ */
   // (Z: an end that bows is asked for its bow at the very point, not between the grid's:
   // eight centimetres of chord put a lamp under the paint of a round corner)
@@ -288,7 +253,7 @@
   const holeM = () => L("cp-hole", 0x0b0c0e, { emissive: 0, ei: 0 });
   // satin black (carfx 'plastic' singleton = the body's own trim bucket):
   // lamp housings, bezels, grille frames and slats, splitters, diffusers
-  const blackM = () => darkTrim();
+  const blackM = () => M("cp-dark", "plastic", 0x14171c);
   const reflector = () => chrome();
   // the tail lamp's outer lens: a deep red that reads as red glass by day
   // (NOT a tail by the brake detector: emissive r = 0.2 < 0.78)
@@ -639,23 +604,21 @@
      an amber indicator and a white reverse cell, the clear lens on top. */
   function tailLamp(root, ctx, o) {
     clampOuter(ctx, -1, o);
-    const F = lampFrame(o, -1), D = o.depth || (ctx.rz ? 0.016 : 0.018), up = ctx.rz ? 0.004 : 0;
+    const F = lampFrame(o, -1), D = o.depth || (ctx.rz ? 0.019 : 0.018), up = ctx.rz ? 0.004 : 0;
     const nu = Math.max(8, Math.min(18, Math.ceil(F.len / 0.03)));
     addGeo(root, skinPatch(ctx, -1, F.map, nu, 4, 0.004 + up), tailLens());
     addGeo(root, wallGeo(ctx, -1, loopOf(F.map, nu, 2), 0, D, { out: true, lip: 0.007 }), blackM());
     const t = o.t || Math.max(0.014, Math.min(0.03, F.hMin * 0.2));
-    (o.lit || []).forEach(function (pl) { stroke(root, ctx, -1, pl.map((q) => F.P(q[0], q[1])), t, 0.009 + up, tail()); });
-    if (o.amber) cell(root, ctx, F, o.amber[0], o.amber[1], o.amber[2], o.amber[3], 0.007 + up, amber());
-    if (o.rev) cell(root, ctx, F, o.rev[0], o.rev[1], o.rev[2], o.rev[3], 0.007 + up, reverseM());
+    (o.lit || []).forEach(function (pl) { stroke(root, ctx, -1, pl.map((q) => F.P(q[0], q[1])), t, 0.012 + up, tail()); });
+    if (o.amber) cell(root, ctx, F, o.amber[0], o.amber[1], o.amber[2], o.amber[3], 0.010 + up, amber());
+    if (o.rev) cell(root, ctx, F, o.rev[0], o.rev[1], o.rev[2], o.rev[3], 0.010 + up, reverseM());
     addGeo(root, skinPatch(ctx, -1, F.map, nu, 2, dome(D, 0.004)), lensM());
   }
   // lit shapes in lamp space for the tails
   const TL = {
     C: [[[0.92, 0.27], [0.12, 0.27], [0.12, -0.27], [0.92, -0.27]]],
     L: [[[0.1, 0.27], [0.9, 0.27], [0.9, -0.28]]],
-    bars: [[[0.1, 0.27], [0.9, 0.27]], [[0.14, 0], [0.9, 0]], [[0.18, -0.27], [0.9, -0.27]]],
     blade: [[[0.04, 0.05], [0.96, 0.05]]],
-    ring: [[[0.12, 0.28], [0.9, 0.28], [0.9, -0.28], [0.12, -0.28], [0.12, 0.28]]],
   };
   /* A ROUND LAMP: bezel, concave reflector bowl, lit centre (or a lit ring:
      the classic round tail), a domed lens. `tail` makes it a taillamp. */
@@ -782,7 +745,7 @@
     const xin = Math.abs(o.x) < 0.02 ? -o.w / 2 : o.x - sg * o.w / 2, xout = Math.abs(o.x) < 0.02 ? o.w / 2 : xin + sg * o.w;
     const map = o.map ? o.map(xin, xout, yIn, hIn) : band(xin, xout, yIn, yOut, hIn, hOut, o.round == null ? 0.35 : o.round);
     // (in paint the mouth is moulded in; a chrome frame, a truck's plastic or a body without a skin stands on it)
-    const soft = !o.chrome && ctx.loft && ctx.paint && o.flange !== 0, D = soft ? Math.min(o.depth || 0.032, 0.026) : Math.min(o.depth || 0.032, ctx.fz ? 0.026 : 1), nu = Math.max((o.round || 0) > 0.7 ? 12 : 6, Math.min(18, Math.ceil(o.w / 0.065))), nv = o.map ? 6 : 2;
+    const soft = !o.chrome && ctx.paint && o.flange !== 0, D = soft ? Math.min(o.depth || 0.032, 0.026) : Math.min(o.depth || 0.032, ctx.fz ? 0.026 : 1), nu = Math.max((o.round || 0) > 0.7 ? 12 : 6, Math.min(18, Math.ceil(o.w / 0.065))), nv = o.map ? 6 : 2;
     addGeo(root, skinPatch(ctx, end, map, nu, nv, ctx.fz ? 0.006 : 0.003), holeM());
     if (soft) {
       addGeo(root, flangeGeo(ctx, end, loopOf(map, nu, nv), o.flange || clampN(Math.min(hIn, o.w) * 0.35, 0.014, 0.034), D), ctx.paint);
@@ -818,16 +781,11 @@
     addGeo(root, geoOf(pos, nor), blackM());
   }
   // a chrome strip laid along the fascia (the classic bumper blade)
-  function chromeStrip(root, ctx, end, x0, x1, y, h) {
-    const map = band(x0, x1, y, y, h, h, 0.2);
-    addGeo(root, skinPatch(ctx, end, map, 12, 1, 0.012), reflector());
-    addGeo(root, wallGeo(ctx, end, loopOf(map, 12, 1), 0, 0.012, { out: true }), reflector());
-  }
   // a plain plate on a black bracket (no marque, no text); `proud` lifts it
   // clear of a grille fill behind it
   function plate(root, ctx, end, y, proud) {
     const p = proud || 0;
-    if (!p && ctx.loft && ctx.paint && ctx.fz) {                   // a painted panel has a place for it: a shallow tray, the plate on its floor, a lamp over it
+    if (!p && ctx.paint && ctx.fz) {                   // a painted panel has a place for it: a shallow tray, the plate on its floor, a lamp over it
       const map = quadMap([-0.285, y - 0.082], [0.285, y - 0.082], [0.285, y + 0.082], [-0.285, y + 0.082]);
       addGeo(root, skinPatch(ctx, end, map, 6, 1, 0.0022), blackM());
       addGeo(root, flangeGeo(ctx, end, loopOf(map, 6, 1), 0.022, 0.013), ctx.paint);
@@ -892,13 +850,13 @@
     kestrel: "super", vortice: "super", aurore: "super",
     saetta: "super", lido: "sports", obelisk: "sedan", massiv: "suv",
     "tesla-3": "sedan", "tesla-s": "sedan", kanzler: "sedan", vista: "sedan", hatch: "hatch", "tesla-y": "cross", "tesla-x": "cross",
-    suv: "suv", pickup: "truck", van: "van", semi: "semi", cybertruck: "cyber",
+    suv: "suv", pickup: "truck", van: "van", cybertruck: "cyber",
     porsche: "sports", ferrari: "super", enzo: "super", aventador: "super", veyron: "super",
     muscle: "muscle", lowrider: "classic",
     interceptor: "suv", pursuit: "muscle", ambulance: "van", towtruck: "van",
   };
   function klass(ctx) { return CLASS[ctx.style] || (ctx.sport ? "super" : "sedan"); }
-  const TALL = { suv: 1, truck: 1, van: 1, semi: 1, cyber: 1 };
+  const TALL = { suv: 1, truck: 1, van: 1, cyber: 1 };
   const clampN = (v, a, b) => Math.max(a, Math.min(b, v));
   // shared rear furniture: plate, a diffuser, tips
   function rearPlate(root, ctx, y) { plate(root, ctx, -1, y != null ? y : (ctx.rearPlateY != null ? ctx.rearPlateY : (ctx.baseY + ctx.tailY) / 2)); }
@@ -952,7 +910,6 @@
        point LED signature, three intakes, a full-width tail blade. */
     adler: function (root, ctx) {
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY, ty = ctx.tailY;
-      if (!ctx.noBumpers) addBumpers(root, ctx, true);
       if (k === "sports" || k === "super") {
         [1, -1].forEach(function (s) {
           const lh = clampN((ctx.noseTopY - by) * 0.36, 0.10, 0.14), ly = Math.min(hy, ctx.noseTopY - lh / 2 - 0.01);
@@ -1007,7 +964,6 @@
        chrome-bezel quad rounds, chrome bumper blades, triple round tails. */
     bison: function (root, ctx) {
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY, ty = ctx.tailY;
-      if (!ctx.noBumpers) addBumpers(root, ctx, true);
       if (k === "muscle" || k === "classic") {
         const classic = k === "classic";
         const gH = clampN((ctx.noseTopY - by) * 0.42, 0.16, 0.24), gy = hy - 0.01;
@@ -1042,27 +998,6 @@
         reflectors(root, ctx, w * 0.40, by + 0.17, 0.11);
         plate(root, ctx, 1, by + 0.085, 0.03);
         rearPlate(root, ctx, (by + ty) / 2 + 0.015);
-        return;
-      }
-      if (k === "semi") {
-        /* THE TRACTOR has no loft grid: it is built from blocks (playercars
-           makeSemi), with a grille box whose face sits 7 cm behind noseZ,
-           box headlamps 3 cm behind it and box tails on the underride bar
-           23 cm behind tailZ. The face DRESSES those blocks — it lays its
-           units on those planes, sized to cover them — instead of hanging a
-           second grille and a second pair of lamps in the air in front. */
-        const fy = ctx.bodyY, G = Object.assign({}, ctx, { frontZ: ctx.frontZ - 0.068 });
-        const LF = Object.assign({}, ctx, { frontZ: ctx.frontZ - 0.028 }), LR = Object.assign({}, ctx, { rearZ: ctx.rearZ - 0.232 });
-        opening(root, G, 1, { x: 0, y: fy + 0.66, w: w * 0.68, h: 0.84, round: 0.1, chrome: true, depth: 0.05, bezel: 0.03,
-          fill: [{ k: "diamond", p: 0.036, t: 0.006, d: 0.35 }, { k: "h", p: 0.1, t: 0.034, d: 0.85 }], bars: [0.34, 0.66], barT: 0.06 });
-        [1, -1].forEach(function (s) {
-          headLamp(root, LF, { side: s, xi: w * 0.33 - 0.2, xo: w * 0.33 + 0.2, y: fy + 0.44, hi: 0.23, ho: 0.23, round: 0.15, chrome: true,
-            proj: [0.3, 0.64], projR: 0.28, vanes: [0.47],
-            drl: [[[0.95, 0.38], [0.06, 0.38], [0.06, -0.38], [0.95, -0.38]]], drlT: 0.016, amber: [0.84, 0.94, -0.26, 0.26] });
-          const lit = [];
-          for (let i = 0; i < 4; i++) lit.push([[0.14, 0.34 - i * 0.16], [0.86, 0.34 - i * 0.16]]);
-          tailLamp(root, LR, { side: s, xi: w * 0.34 - 0.095, xo: w * 0.34 + 0.095, y: 0.72, hi: 0.37, ho: 0.37, round: 0.12, lit: lit, t: 0.022, rev: [0.12, 0.88, -0.44, -0.3] });
-        });
         return;
       }
       /* the big-body faces: TRUCK = thick bars + two chrome crossbars,
@@ -1127,7 +1062,6 @@
        bars, one across each end. */
     voltra: function (root, ctx) {
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY, ty = ctx.tailY;
-      if (!ctx.noBumpers) addBumpers(root, ctx, false);
       if (k === "cyber") {
         const xf = cornerX(ctx, 1, ctx.noseTopY - 0.06, 0.012);
         lightBar(root, ctx, 1, -xf, xf, ctx.noseTopY - 0.055, 0.034, head());
@@ -1164,7 +1098,6 @@
        inboard, a single tip. The hatch sits taller and gets a lip. */
     kotori: function (root, ctx) {
       const k = klass(ctx), w = ctx.w, hy = ctx.headY, by = ctx.baseY, ty = ctx.tailY;
-      if (!ctx.noBumpers) addBumpers(root, ctx, false);
       const hatch = k === "hatch", tall = !!TALL[k] || k === "cross";
       opening(root, ctx, 1, { x: 0, y: hy - 0.005, w: w * 0.40, h: 0.045, round: 1, depth: 0.024, flange: 0.012, bars: [0.5], barT: 0.012, fill: [{ k: "h", p: 0.02, t: 0.006 }] });
       [1, -1].forEach(function (s) {
@@ -1398,7 +1331,7 @@
       [0.36, 0.66].forEach((u) => { const i = Math.round(u * n), p = line[i], y = p[1] - 0.05; add(root, 0.018, 0.05, 0.07, p[0], y + 0.022, p[2], mat).userData.noSeal = true; });
     });
   }
-  const shellOf = (ctx) => { const H = ctx && ctx.loft && CBZ.carBody && CBZ.carBody.hoods && CBZ.carBody.hoods.get(ctx.style); return H ? H.S : null; };
+  const shellOf = (ctx) => { const H = ctx && CBZ.carBody && CBZ.carBody.hoods && CBZ.carBody.hoods.get(ctx.style); return H ? H.S : null; };
 
   // ---- ROOF ACCESSORIES ----------------------------------------------------
   const extr = new Map();
@@ -1420,12 +1353,11 @@
   function addTaxiSign(root, ctx) {
     const signM = L("cp-taxisign", 0xf8e46b, { emissive: 0x8a7020, ei: 0.7 });
     const z = ctx.roofZ || 0;
-    add(root, 0.5, 0.03, 0.18, 0, ctx.roofY + 0.012, z, darkTrim()).userData.noSeal = true;   // mount
+    add(root, 0.5, 0.03, 0.18, 0, ctx.roofY + 0.012, z, blackM()).userData.noSeal = true;   // mount
     const s = new THREE.Mesh(trapGeo(0.62, 0.17, 0.28, 0.12), signM);
     s.position.set(0, ctx.roofY + 0.025, z);
     s.userData.noSeal = true;
     root.add(s);
-    if (!ctx.loft) add(root, ctx.w + 0.03, 0.1, ctx.len * 0.46, 0, ctx.bodyY + ctx.baseH * 0.5, -ctx.len * 0.03, darkTrim());
     cabLamps(root, ctx, z);
   }
   /* THE LAMP THAT SAYS WHETHER IT IS FREE: the word on the sign's two faces, lit or dark (CBZ.cabLamp.on / .off, two materials
@@ -1450,13 +1382,6 @@
     for (const s of [1, -1]) { const g = new THREE.Group(); g.name = s > 0 ? "cab_blink_l" : "cab_blink_r"; g.visible = false; g.userData.cabLamp = true; for (const e of [1, -1]) { const b = new THREE.Mesh(cabKit.eye, cabKit.amber), bz = e > 0 ? ctx.frontZ - 0.34 : ctx.rearZ + 0.34; b.position.set(s * ctx.w / 2 * (e > 0 ? 0.95 : 0.985), 0.70, bz); b.userData.noSeal = true; g.add(b); } root.add(g); }
   }
   const railM = () => L("cp-rail", 0x8f979f, { emissive: 0x1a1d22, ei: 0.3 });
-  function addRoofRails(root, ctx) {
-    const S = shellOf(ctx); if (S) return roofRails(root, S, railM());
-    [1, -1].forEach(function (side) {
-      add(root, 0.05, 0.05, (ctx.roofLen || ctx.len * 0.36) * 0.86, side * (ctx.roofW || ctx.w * 0.8) * 0.44, ctx.roofY + 0.01, ctx.roofZ || 0, railM()).userData.noSeal = true;
-    });
-  }
-
   /* FLEET LIVERIES THAT ARE MORE THAN A PART: the police black-and-white
      (and every emergency livery) is city/emergencykit.js — conformal canvas
      decals, the LED bar city/police.js flashes by name, push bumper,
@@ -1475,110 +1400,26 @@
     } else if (ds === "kaze") {
       // a lip over the rear glass: bent as the roof is and standing on it (it was a straight plank that touched it in the middle)
       const K = CBZ.carBench, H = CBZ.carBody && CBZ.carBody.hoods && CBZ.carBody.hoods.get(ctx.style), z = (ctx.roofZ || 0) - (ctx.roofLen || 1) * 0.5 + 0.03;
-      if (K && H) { const S = CBZ.carBody.makeShape(H.S).section(z), w = (ctx.roofW || ctx.w * 0.8) * 0.40, B = new K.Bench(), n = K.phone ? 4 : 8, y = (x) => CBZ.carBody.upperY(S, x), at = (i) => { const x = -w + 2 * w * i / n; return [x, y(x) + 0.030, z - 0.05]; }; for (let i = 0; i < n; i++) B.bar(darkTrim(), at(i), at(i + 1), 0.15, 0.016, [0, 1, 0.12]); for (const x of [-w * 0.72, 0, w * 0.72]) B.bar(darkTrim(), [x, y(x) - 0.01, z - 0.03], [x, y(x) + 0.030, z - 0.04], 0.030, 0.07, [0, 0, 1]); B.hang(root); }
+      if (K && H) { const S = CBZ.carBody.makeShape(H.S).section(z), w = (ctx.roofW || ctx.w * 0.8) * 0.40, B = new K.Bench(), n = K.phone ? 4 : 8, y = (x) => CBZ.carBody.upperY(S, x), at = (i) => { const x = -w + 2 * w * i / n; return [x, y(x) + 0.030, z - 0.05]; }; for (let i = 0; i < n; i++) B.bar(blackM(), at(i), at(i + 1), 0.15, 0.016, [0, 1, 0.12]); for (const x of [-w * 0.72, 0, w * 0.72]) B.bar(blackM(), [x, y(x) - 0.01, z - 0.03], [x, y(x) + 0.030, z - 0.04], 0.030, 0.07, [0, 0, 1]); B.hang(root); }
     } else if (ds === "apex" || ds === "stampede") {
       // twin centre stripes over the hood, roof and deck — never over the glass
-      [-0.12, 0.12].forEach(function (fx) { topStrip(root, ctx, fx, 0.07, darkTrim(), 0.004); });
+      [-0.12, 0.12].forEach(function (fx) { topStrip(root, ctx, fx, 0.07, blackM(), 0.004); });
     } else if (ds === "halo") {
-      addRoofRails(root, ctx);
+      const S = shellOf(ctx); if (S) roofRails(root, S, railM());
     } else if (ds === "eldorado") {
       add(root, ctx.w * 0.3, 0.03, 0.04, 0, topAt(ctx, ctx.frontZ - 0.12) + 0.01, ctx.frontZ - 0.12, badgeGold()).userData.noSeal = true;
     }
   }
 
-  // ============================================================
-  //  LEGACY BOX-RIG identity (absorbs vehicles.js addModelIdentity):
-  //  the fallback rig used when the unified visual system isn't loaded.
-  //  Accepts BOTH the new designStyle names and the old strings other
-  //  modules still pass (police "malibu", gigfleet "cab"/"van").
-  // ============================================================
-  const DS_ALIAS = {
-    sprout: "prius", pip: "civic", vista: "malibu", hauler: "caravan",
-    rampart: "f150", kaze: "370z", frontier: "cherokee", stampede: "charger",
-    apex: "corvette", kanzler: "sclass", surge: "models", nova: "modelx",
-    adler901: "porsche", furia: "aventador", rondine: "ferrari",
-    tempesta: "enzo", millenne: "veyron", ion: "model3", halo: "modely",
-    colossus: "cybertruck",
-  };
-  function applyBoxIdentity(grp, model, d) {
-    let style = model && model.designStyle;
-    if (!style) return;
-    style = DS_ALIAS[style] || style;
-    const { w, len, hullH, hullY, roofW, roofH, roofY, roofZ, paint, trim } = d;
-    const bodyY = 0.78 + (hullY - 0.72);
-    const front = len * 0.5 + 0.055, rear = -len * 0.5 - 0.055;
-    const chromeM = chrome(), headM = head(), tailM = tail();
-    const A = function (ww, hh, dd, x, y, z, material) {
-      const mesh = new THREE.Mesh(boxGeo(ww, hh, dd), material);
-      mesh.position.set(x, y, z); grp.add(mesh); return mesh;
-    };
-    if (style === "prius") {
-      [1, -1].forEach((side) => A(0.12, roofH * 0.62, 0.065, side * w * 0.39, roofY - roofH * 0.08, rear, tailM));
-    } else if (style === "civic") {
-      [1, -1].forEach((side) => A(0.18, 0.12, 0.16, side * w * 0.28, bodyY - hullH * 0.32, rear, chromeM));
-    } else if (style === "malibu") {
-      [-0.1, 0.1].forEach((yy) => A(w * 0.58, 0.035, 0.035, 0, bodyY + yy, front, chromeM));
-    } else if (style === "caravan") {
-      [1, -1].forEach((side) => {
-        A(0.05, 0.05, len * 0.64, side * roofW * 0.45, roofY + roofH * 0.55, roofZ - len * 0.04, trim);
-        A(0.035, 0.035, len * 0.44, side * w * 0.505, bodyY + hullH * 0.24, -len * 0.12, trim);
-      });
-    } else if (style === "f150") {
-      [1, -1].forEach((side) => A(0.07, 0.08, len * 0.38, side * w * 0.46, bodyY + hullH * 0.62, -len * 0.22, trim));
-      [-0.13, 0.13].forEach((yy) => A(w * 0.62, 0.045, 0.04, 0, bodyY + yy, front, chromeM));
-    } else if (style === "370z") {
-      A(roofW * 0.68, 0.035, len * 0.2, 0, roofY + roofH * 0.52, roofZ - len * 0.02, trim);
-      [1, -1].forEach((side) => A(0.18, 0.1, 0.14, side * w * 0.3, bodyY - hullH * 0.28, rear, chromeM));
-    } else if (style === "cherokee") {
-      [1, -1].forEach((side) => A(0.055, 0.06, len * 0.58, side * roofW * 0.43, roofY + roofH * 0.54, roofZ, trim));
-      for (let i = -3; i <= 3; i++) A(0.055, hullH * 0.42, 0.04, i * w * 0.075, bodyY, front, trim);
-    } else if (style === "charger") {
-      [1, -1].forEach((side) => A(w * 0.16, 0.035, len * 0.34, side * w * 0.19, bodyY + hullH * 0.53, len * 0.18, trim));
-    } else if (style === "corvette") {
-      [1, -1].forEach((side) => {
-        A(0.18, 0.1, 0.14, side * w * 0.28, bodyY - hullH * 0.3, rear, chromeM);
-        A(w * 0.1, 0.035, len * 0.44, side * w * 0.12, bodyY + hullH * 0.5, len * 0.1, trim);
-      });
-    } else if (style === "sclass") {
-      [-0.12, 0, 0.12].forEach((yy) => A(w * 0.56, 0.035, 0.035, 0, bodyY + yy, front, chromeM));
-      A(0.035, 0.18, 0.035, 0, bodyY + hullH * 0.62, len * 0.38, chromeM);
-    } else if (style === "models") {
-      A(w * 0.7, 0.055, 0.09, 0, bodyY + hullH * 0.47, rear, paint);
-    } else if (style === "modelx") {
-      [1, -1].forEach((side) => A(0.04, roofH * 0.48, 0.04, side * roofW * 0.5, roofY, roofZ, trim));
-    } else if (style === "porsche") {
-      [1, -1].forEach((side) => A(0.26, 0.24, 0.07, side * w * 0.29, bodyY + hullH * 0.45, front, headM));
-    } else if (style === "aventador") {
-      [1, -1].forEach((side) => {
-        const lamp = A(w * 0.24, 0.08, 0.075, side * w * 0.3, bodyY + hullH * 0.42, front, headM);
-        lamp.rotation.z = side * -0.18;
-      });
-      A(w * 0.74, 0.07, 0.18, 0, bodyY + hullH * 0.65, -len * 0.43, trim);
-    } else if (style === "ferrari") {
-      [1, -1].forEach((side) => A(w * 0.13, 0.05, len * 0.24, side * w * 0.18, bodyY + hullH * 0.52, len * 0.13, trim));
-    } else if (style === "enzo") {
-      [1, -1].forEach((side) => A(w * 0.14, 0.055, len * 0.32, side * w * 0.2, bodyY + hullH * 0.5, len * 0.12, trim));
-      A(w * 0.16, 0.06, len * 0.38, 0, bodyY + hullH * 0.53, len * 0.12, paint);
-    } else if (style === "veyron") {
-      A(w * 0.24, 0.045, len * 0.66, 0, bodyY + hullH * 0.53, -len * 0.02, chromeM);
-      [1, -1].forEach((side) => A(0.18, 0.16, 0.06, side * w * 0.2, bodyY, front, trim));
-    }
-  }
-
   CBZ.carParts = {
-    BRANDS: BRANDS,
     brandForStyle: brandForStyle,
-    brandOf: function (model) { return (model && model.brand) || null; },
     applyBrandFace: applyBrandFace,
     applyModelIdentity: applyModelIdentity,
-    applyBoxIdentity: applyBoxIdentity,
-    addTaxiSign: addTaxiSign,
-    addRoofRails: addRoofRails, roofRails: roofRails, railMat: railM, deckLip: deckLip, roofLip: roofLip, rearWing: rearWing,
-    addBumpers: addBumpers,
+    roofRails: roofRails, railMat: railM, deckLip: deckLip, roofLip: roofLip, rearWing: rearWing,
     // the on-skin placement verbs, for liveries built outside this file
     // (city/emergencykit.js) so nothing re-derives the fascia grid
     surfZ: surfZ, topAt: topAt, put: put,
-    darkTrim: darkTrim, chrome: chrome,
+    chrome: chrome,
     rimStyleFor: function (styleOrBrand) {
       // a body that wears something other than its marque's signature wheel
       // (carwheels.js styles): the lowrider on laced wire, a work van on
@@ -1586,8 +1427,7 @@
       const own = { lowrider: "wire", van: "steel", muscle: "sport5", porsche: "mesh", aventador: "wye", kestrel: "fine", vortice: "wye", aurore: "blade", saetta: "blade", obelisk: "plate", lido: "wire48", massiv: "mono", kanzler: "fine", vista: "cover",
         interceptor: "steel", pursuit: "steel", ambulance: "steel", towtruck: "steel", firetruck: "sixlug", bearcat: "steel" }[styleOrBrand];
       if (own) return own;
-      const b = BRANDS[styleOrBrand] || BRANDS[STYLE_BRAND[styleOrBrand]];
-      return (b && b.rim) || "sport5";
+      return RIM[styleOrBrand] || RIM[STYLE_BRAND[styleOrBrand]] || "sport5";
     },
     mat: M,
   };
