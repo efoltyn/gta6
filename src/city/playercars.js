@@ -298,19 +298,6 @@
   let ferrariLoading = false;
   let active = null;
 
-  /* A CABIN MATERIAL SHADES BY ITS VERTICES (opts.vcol). Lambert multiplies
-     the diffuse by the colour attribute on its own; the emissive lift — which
-     is most of what a roofed cabin renders at — does not, so the baked shade
-     would only ever darken the ambient half. One line in the fragment shader
-     applies the same shade to the lift, and the cabin gets real gradients
-     from a flat-lit material. Every mesh drawn with a vcol material MUST
-     carry a colour attribute (a missing one reads as black): dressCabin's
-     shade bake and buildDoor's card bake are the only writers. */
-  function shadeEmissive(shader) {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      "#include <emissivemap_fragment>",
-      "#include <emissivemap_fragment>\n#ifdef USE_COLOR\n\ttotalEmissiveRadiance *= vColor.rgb;\n#endif");
-  }
   function sharedMat(key, color, opts) {
     let m = mats.get(key);
     if (m) return m;
@@ -322,9 +309,7 @@
         emissive: opts.emissive || 0,
         emissiveIntensity: opts.ei == null ? 1 : opts.ei,
         side: opts.double ? THREE.DoubleSide : THREE.FrontSide,
-        vertexColors: !!opts.vcol,
       });
-    if (opts.vcol && !opts.basic) { m.onBeforeCompile = shadeEmissive; m.userData.glowByColor = true; }
     m._shared = true;
     mats.set(key, m);
     return m;
@@ -608,22 +593,6 @@
     return geo;
   }
 
-  // the door card's own shade (see shadeCabin): dark at the sill, brightest
-  // at the belt, an armrest's underside in its own shadow
-  function shadeDoorCard(geo, yLow, yHigh) {
-    const pos = geo.attributes.position, nor = geo.attributes.normal;
-    const n = pos.count, col = new Float32Array(n * 3);
-    const span = Math.max(0.2, yHigh - yLow);
-    for (let i = 0; i < n; i++) {
-      const y = pos.getY(i), ny = nor ? nor.getY(i) : 0;
-      let s = 0.50 + 0.65 * Math.max(0, Math.min(1, (y - yLow) / span));
-      s += ny > 0 ? 0.15 * ny : -0.25 * -ny;
-      s = Math.max(0.25, Math.min(1.3, s));
-      col[i * 3] = s; col[i * 3 + 1] = s; col[i * 3 + 2] = s;
-    }
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-  }
-
   // ---- WHEELS live in city/carwheels.js: one lathed tyre + dished rim +
   // spokes + rotor per wheel as ONE mesh (vertex colours + carfx's 'wheel'
   // ramp material), built once per (radius, width, style, rimFrac) and
@@ -798,66 +767,92 @@
     hatch:      { metalness: 0.48, roughness: 0.38, envMapIntensity: 1.0 },
   };
 
-  /* THE CABIN'S LIGHT, in one paragraph (the long history lives in git).
-     This is a Lambert world with no bounce: the sun cannot reach a roofed
-     room, so every cabin surface renders at the ambient floor and then passes
-     through a 0.35-opacity pane. The fix is an emissive LIFT standing in for
-     the bounce light a real cabin gets off its own glass, carried mostly by
-     the emissive and little by the diffuse (a pale diffuse clips to white
-     where the windscreen lets sun onto the dash). crashdeform.js frosts any
-     material whose hue reads as glass, so the cabin material stays warm-grey
-     and vertex-coloured (which crashdeform skips). */
-  const rings = new Map();
-  function ringGeo(r, tube) {
-    const key = r.toFixed(3) + "|" + tube.toFixed(3);
-    let geo = rings.get(key);
-    if (!geo) {
-      // a steering-wheel-sized ring at half a metre is the most looked-at
-      // object in a first-person cabin; small rings keep the cheap tessellation
-      geo = r >= 0.12 ? new THREE.TorusGeometry(r, tube, 9, 30) : new THREE.TorusGeometry(r, tube, 5, 14);
-      geo._shared = true;
-      rings.set(key, geo);
-    }
-    return geo;
-  }
   /* ============================================================
-     THE CABIN, BUILT AS ONE ROOM (car wave 2026-09-27).
+     THE CABIN.
 
-     OWNER: "especially the interior and what it looks like for the driver
-     and being a passenger or car ride ... with two seats and six seats".
+     One generator, drawn at one of three finenesses (A.q): 0 the LIGHT room, one mesh, about a thousand triangles, that
+     every car wears at every distance; 1 the whole room as a phone has it; 2 as a desk has it. All three are the same
+     shapes in the same places, colours and light, so nothing is seen to change when one takes over from the other
+     (__cbzFar below; city/carinstances.js for what stands in the pools). No car is an empty shell, however far off.
 
-     What the previous cabin was, measured by reading it: ~150 loose BOXES in
-     ELEVEN materials (structure, lite, seat, leather, belt, mirror, trim,
-     screen, cyan, red, amber) — i.e. up to eleven merged draw calls per car
-     for the interior alone — seats that were two slabs and a brick, a
-     steering wheel welded into the static merge so it could never turn, a
-     cluster made of 40 tick-mark boxes, and exactly two front seats and one
-     bench for every body from a Ferrari to a van.
+     THE SEATS COME FROM city/carseats.js (where a person sits, and round what the upholstery is built). WHAT A ROOM IS
+     LIKE comes from ROOMS: a row a style, or the `cabin` of a car with a file of its own (CBZ.carHero[style].cabin).
 
-     What it is now:
-       • THE SEATS COME FROM city/carseats.js — the ONE seat model the rig,
-         the NPC occupancy, boarding and the passenger code all read. A
-         coupe gets two buckets, a sedan 2+3, a 2+2 gets its jump seats, the
-         six-seat SUV three rows of captain's chairs, a pickup a 3-across
-         bench, a van a 3-across cab bench. dressCabin only upholsters what
-         that model says is there.
-       • ONE GEOMETRY, ONE MATERIAL. Every static piece is baked into a single
-         buffer with a per-vertex colour = the room's light (shadeCabin) x the
-         piece's own TONE (headliner pale, seats in the class's upholstery,
-         trim satin, carpet dark). The material's emissive lift is multiplied
-         by that colour (sharedMat vcol), so value AND hue live in the vertex
-         and the whole room is one draw call.
-       • THE LIT GLASS IS ONE MESH on one shared canvas atlas: a hooded
-         cluster (speedo + tach faces, drawn once for the whole fleet) and a
-         centre screen. No needle is painted — a gauge that lies is worse than
-         none (carcluster.js's rule); the needles are live meshes only in the
-         car the player sits in (vehicles.js seatDriver).
-       • THE WHEEL IS ITS OWN GROUP ("cabin_steer" > "cabin_steer_spin"), so
-         the driven car turns it with the steering input and the driver's
-         hands (vehicles.js) hold its rim.
-     Net draw cost for a dressed car: 3 (room, glass, wheel), down from ~11.
+     COLOURS are written the way one sees them (sRGB). They are kept in the corners as they are written, times the root
+     of the light that falls there, and squared in the shader: eight bits hold a black hide and a cream one alike.
+
+     THE LIGHT. A roofed room has none of its own here: Lambert has no bounce and the sun does not know there is a roof.
+     So a cabin carries a LIFT in its own colour, standing for the daylight its glass lets in, with the shade of the room
+     baked into the corners (cabinLight), and the lift goes down with the sun: nothing in a parked car glows at night
+     but its instruments and what stands close to them (uv.y).
+
+     WHAT A THING IS MADE OF rides in uv.x (code * 16 + how much light reaches it): the shader gives hide its grain and
+     soft shine, varnish the bright band of the windows, metal a reflection of the same, cloth none, and a thread its
+     stitches. One material and one program for every cabin and every door card there is.
   ============================================================ */
-  const cabinMat = () => sharedMat("interior-v5", 0x0f1114, { emissive: 0x141719, ei: 1.0, vcol: true });
+  const PLASTIC = 0, HIDE = 1, CLOTH = 2, GLOSS = 3, WOOD = 4, METAL = 5, CARBON = 6, THREAD = 7, LIT = 8, STRIP = 9;
+  const stuff = (hex, k) => ({ r: (hex >> 16 & 255) / 255, g: (hex >> 8 & 255) / 255, b: (hex & 255) / 255, k: k || 0 });
+  const CAB_DAY = { value: 1 }, CAB_NIGHT = { value: 0 };
+  CBZ.cabinDay = CAB_DAY;                          // (city/carbench.js: the hide of a hero car's own pieces goes dark with it)
+  if (CBZ.onAlways) CBZ.onAlways(95.3, function () { const n = Math.max(0, Math.min(1, CBZ.nightAmount || 0)); CAB_NIGHT.value = n; CAB_DAY.value = 1 - 0.955 * n; });
+  function cabinHook(sh) {
+    sh.uniforms.cabDay = CAB_DAY; sh.uniforms.cabNight = CAB_NIGHT;
+    sh.vertexShader = "varying vec2 vCab;\nvarying vec3 vCabP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvCab = uv; vCabP = position;");
+    sh.fragmentShader = "varying vec2 vCab;\nvarying vec3 vCabP;\nuniform float cabDay;\nuniform float cabNight;\n" + sh.fragmentShader
+      .replace("#include <color_fragment>", `
+	vec3 cabA = vec3( 0.05 );
+	#ifdef USE_COLOR
+		cabA = vColor.rgb * ( vColor.rgb * 0.88 + 0.12 );
+	#endif
+	float cabU = vCab.x * 255.0 + 0.25, cabK = floor( cabU / 16.0 ), cabO = ( cabU - cabK * 16.0 ) / 15.0;
+	float cabPx = length( fwidth( vCabP ) ), cabFine = 1.0 - smoothstep( 0.0007, 0.0024, cabPx );
+	vec3 cabS = vec3( 0.018, 0.13, 0.25 );
+	vec3 cabQ = vCabP;
+	if ( cabK == 1.0 ) {
+		cabS = vec3( 0.026, 0.26, 0.35 );
+		cabA *= 1.0 + 0.16 * cabFine * sin( cabQ.x * 1500.0 + 2.0 * sin( cabQ.y * 910.0 ) ) * sin( cabQ.y * 1430.0 + 2.0 * sin( cabQ.z * 1010.0 ) ) * sin( cabQ.z * 1370.0 + 2.0 * sin( cabQ.x * 870.0 ) );
+	} else if ( cabK == 2.0 ) {
+		cabS = vec3( 0.0, 0.05, 0.0 );
+		cabA *= 1.0 + 0.30 * cabFine * sin( ( cabQ.x + cabQ.z ) * 2300.0 ) * sin( ( cabQ.y + cabQ.z ) * 2100.0 );
+	} else if ( cabK == 3.0 ) cabS = vec3( 0.055, 0.60, 1.0 );
+	else if ( cabK == 4.0 ) {
+		cabS = vec3( 0.050, 0.55, 1.0 );
+		float cabW = cabQ.y * 330.0 + 5.0 * sin( cabQ.x * 5.3 + cabQ.z * 7.1 ) + 1.6 * sin( cabQ.x * 23.0 - cabQ.z * 17.0 );
+		cabA *= 0.86 + 0.20 * sin( cabW ) * ( 1.0 - smoothstep( 0.003, 0.009, cabPx ) ) + 0.14 * cabFine * sin( cabW * 5.0 + sin( cabQ.x * 61.0 ) );
+	} else if ( cabK == 5.0 ) cabS = vec3( 0.0, 0.0, 0.9 );
+	else if ( cabK == 6.0 ) {
+		cabS = vec3( 0.055, 0.60, 1.0 );
+		cabA *= 1.0 + 0.75 * ( 1.0 - smoothstep( 0.0012, 0.0036, cabPx ) ) * sign( sin( ( cabQ.x + cabQ.y ) * 900.0 ) * sin( ( cabQ.x - cabQ.y + cabQ.z ) * 900.0 ) );
+	} else if ( cabK == 7.0 ) {
+		cabS = vec3( 0.0, 0.05, 0.0 );
+		cabA *= mix( 0.72, 0.30 + 0.90 * smoothstep( 0.30, 0.42, abs( fract( ( cabQ.x + cabQ.y + cabQ.z ) * 95.0 ) - 0.5 ) * 2.0 ), cabFine );
+	}
+	diffuseColor.rgb *= cabA * ( cabK == 5.0 ? 0.35 : cabK == 8.0 ? 0.0 : 1.0 );`)
+      .replace("#include <emissivemap_fragment>", `
+	{
+		vec3 cabV = normalize( vViewPosition );
+		float cabN = dot( normal, cabV ), cabY = ( vec4( reflect( - cabV, normal ), 0.0 ) * viewMatrix ).y;
+		float cabF = pow( 1.0 - clamp( cabN, 0.0, 1.0 ), 5.0 );
+		float cabB = smoothstep( - 0.32, 0.06, cabY ) * ( 1.0 - 0.84 * smoothstep( 0.26, 0.60, cabY ) );
+		float cabR = mix( 0.34 + 0.40 * smoothstep( - 0.8, 0.5, cabY ), cabB * 1.25, cabS.z );
+		vec3 cabSky = ( vec3( 0.80, 0.90, 1.0 ) * ( 0.85 * cabDay + 0.012 ) + vec3( 1.0, 0.60, 0.28 ) * 0.045 * cabNight ) * cabR * ( 0.25 + 0.75 * cabO );
+		vec3 cabG = vec3( 1.0, 0.56, 0.24 ) * vCab.y * cabNight * 0.55;
+		if ( cabK == 8.0 ) totalEmissiveRadiance = cabA * 0.95;
+		else if ( cabK == 9.0 ) totalEmissiveRadiance = cabA * ( emissive * cabDay + 0.85 * cabNight );
+		else if ( cabK == 5.0 ) totalEmissiveRadiance = cabA * ( emissive * cabDay * 0.35 + cabG + cabSky * 1.15 );
+		else totalEmissiveRadiance = cabA * ( emissive * cabDay + cabG ) + cabSky * ( cabS.x + cabS.y * cabF );
+	}`);
+  }
+  const cabinMat = () => {
+    let m = mats.get("interior-v6");
+    if (!m) {
+      m = new THREE.MeshLambertMaterial({ color: 0x383838, emissive: 0x4d4f54, vertexColors: true });
+      m.onBeforeCompile = cabinHook; m.name = "cabin"; m._shared = true;
+      m.userData.glowByColor = m.userData.cabinCodes = true;       // (cabinCodes: city/carinstances.js sends the corners' uv along, though there is no picture)
+      mats.set("interior-v6", m);
+    }
+    return m;
+  };
   // the body builders still read these two (roof tumble, pillar trims)
   if (CFG.CAR_CABIN_V3 == null) CFG.CAR_CABIN_V3 = true;
   const cabinV3 = () => CFG.CAR_CABIN_V3 !== false;
@@ -865,39 +860,90 @@
   // a body that does not pass `seatLayout` still gets its class's seats
   let _cabinStyle = null;
 
-  /* TONES — multipliers on the one dark material (base 0x0f1114, lift
-     0x141719). sRGB + ACES: a vertex colour of ~2 is the old pale headliner,
-     ~1.3 the old seat, 1 the old structure. Nothing here may push a big
-     surface past ~2.2 or the sun through the windscreen bleaches it. */
-  const TONE = {
-    struct: [1, 1, 1], carpet: [0.74, 0.72, 0.7], head: [1.95, 1.9, 1.82],
-    trim: [2.15, 2.15, 2.22], chrome: [2.9, 2.9, 3.0], leather: [0.9, 0.88, 0.86],
-    belt: [0.84, 0.85, 0.9], mirror: [0.5, 0.58, 0.68], pedal: [1.6, 1.6, 1.62],
-    grille: [0.55, 0.55, 0.56], lamp: [2.4, 2.3, 2.1],
+  /* ---- THE ROOMS -------------------------------------------------------------
+       chair   shell (one piece, head and all) | sport | soft | lounge | flat | bench cars take the bench by themselves
+       fill    how its middle is sewn: plain | pleat (flutes up and down) | rib (across) | quilt
+       hide insert back thread pipe     the seat, its middle, its shell behind, the sewing, a cord along its edge
+       top low    the dash above and below its band; band the band itself; line a slot of air the whole width of it
+       gauge   pod (two dials under one hood) | sport (one large one in the middle) | twin (two round tubes) | none
+       vent    round | slot | box
+       mid     stack (a screen in the dash, the climate under it) | tablet (a large one standing free) | radio | bare
+       con     bridge (high, buttons) | tunnel | tray (open, a pad and two cups) | manual (a stick and its boot)
+       wheel   sport (flat below, paddles) | three | two | four | thin (two spokes and a ring to sound the horn) | wood (drilled alloy)
+       rim rimTop   what one holds, and another stuff over the top and the bottom of it
+       door doorTop doorMid   the cards: below, along the glass, the panel in the middle
+       carpet head belt metal badge
+     Whatever a row leaves out comes from DEFAULT. */
+  const BLACK = 0x1d1d1f, DEFAULT = {
+    chair: "soft", fill: "plain", hide: stuff(0x3a3b3e, CLOTH), insert: stuff(0x4b4d52, CLOTH), back: stuff(0x222326), thread: stuff(0x5a5c60, THREAD),
+    top: stuff(0x232427), low: stuff(0x35363a), band: stuff(0x9a9da3, METAL), gauge: "pod", vent: "slot", mid: "stack", con: "tunnel", wheel: "three",
+    rim: stuff(0x1b1b1d, HIDE), door: stuff(0x35363a), doorTop: stuff(0x232427), carpet: stuff(0x26272a, CLOTH), head: stuff(0xb9b6ae, CLOTH), belt: stuff(0x1c1d20, CLOTH),
+    metal: stuff(0xb8bcc2, METAL), badge: { sides: 14, tone: stuff(0xc4c8ce, METAL) }, glow: 0x1c3f4c,
   };
-  /* A CAR WITH A FILE OF ITS OWN BRINGS ITS OWN ROOM (CBZ.carHero[style].cabin):
-       tone   what differs from TONE (a black dash, a cream headliner); also
-              `door` (the cards), `frame` (what of a door stands beside its glass), `dash` (the slab under the glass)
-       seat insert   its hide
-       seam   a thread's colour: round the wheel, along the doors and the dash
-       wood   a strip of it across the dash and along the doors
-       badge  what sits in the middle of the wheel
-       radio  no screen in the middle of the dash
-       rim spokes   a thin wheel: what its rim is made of, and three drilled spokes of this
-       gate   it has a lever and a gate of its own, and nowhere to put a cup
-       low    seats without heads, so high in the back (m) */
-  const TONES = TONE, roomOf = (style) => { const H = CBZ.carHero && CBZ.carHero[style]; return (H && H.cabin) || null; };
-  // upholstery per seat model: the body, and the centre insert panels
-  const THEMES = {
-    coupe2: { seat: [1.02, 1.0, 0.99], insert: [1.75, 0.5, 0.42] },     // black hide, red inserts
-    coupe4: { seat: [1.62, 1.14, 0.78], insert: [1.42, 0.98, 0.66] },   // tan leather
-    sedan5: { seat: [1.24, 1.25, 1.28], insert: [1.04, 1.05, 1.09] },   // grey cloth
-    suv6:   { seat: [1.5, 1.1, 0.8], insert: [1.3, 0.94, 0.68] },       // saddle brown
-    suv7:   { seat: [1.3, 1.3, 1.32], insert: [1.12, 1.12, 1.16] },
-    pickup6: { seat: [1.06, 1.12, 1.22], insert: [0.94, 0.99, 1.08] },  // work vinyl
-    van3:   { seat: [1.06, 1.12, 1.22], insert: [0.94, 0.99, 1.08] },
-    van6:   { seat: [1.06, 1.12, 1.22], insert: [0.94, 0.99, 1.08] },
-    cab2:   { seat: [1.1, 1.1, 1.12], insert: [0.98, 0.98, 1.0] },
+  const hideOf = (h) => stuff(h, HIDE), clothOf = (h) => stuff(h, CLOTH);
+  const ROOMS = {
+    // tan hide under a black dash, plain aluminium between them, a great round rev counter
+    ferrari: { chair: "shell", fill: "rib", hide: hideOf(0xb06a34), insert: hideOf(0xa86230), back: stuff(0x1b1b1d, CARBON), thread: stuff(0xe0b98a, THREAD), top: hideOf(0x1f1e1f), low: hideOf(0xa05c2d), band: stuff(0xb6babf, METAL),
+      gauge: "sport", vent: "round", mid: "bare", con: "bridge", wheel: "sport", rim: hideOf(0x1c1b1c), door: hideOf(0xa05c2d), doorTop: hideOf(0x1f1e1f), doorMid: stuff(0xb6babf, METAL), carpet: clothOf(0x1c1b1c), head: clothOf(0x2a2829), belt: clothOf(0x1a1a1c), badge: { sides: 18, tone: stuff(0xe2b522, GLOSS) } },
+    // red shells in bare carbon
+    enzo: { chair: "shell", fill: "plain", hide: hideOf(0xa81a1c), insert: clothOf(0x8f1618), back: stuff(0x202124, CARBON), thread: stuff(0xe9e4dc, THREAD), top: stuff(0x1e1f22, CARBON), low: stuff(0x1a1b1d, CARBON), band: stuff(0x26272b, CARBON),
+      gauge: "sport", vent: "round", mid: "bare", con: "bridge", wheel: "sport", rim: clothOf(0x1a191b), rimTop: stuff(0x1e1f22, CARBON), door: stuff(0x1c1d20, CARBON), doorTop: stuff(0x1c1d20, CARBON), doorMid: hideOf(0xa81a1c), carpet: clothOf(0x161617), head: clothOf(0x1d1c1e), belt: clothOf(0xa81a1c), badge: { sides: 18, tone: stuff(0xe2b522, GLOSS) } },
+    // two tones of a cigar box, engine-turned metal down the middle
+    veyron: { chair: "lounge", fill: "quilt", hide: hideOf(0x8e4b22), insert: hideOf(0x9a562a), back: hideOf(0x7c3f1b), thread: stuff(0xe8cfa6, THREAD), pipe: hideOf(0xe3d3b6), top: hideOf(0x6d3817), low: hideOf(0xe0d0b2), band: stuff(0xcdd0d3, METAL),
+      gauge: "pod", vent: "round", mid: "radio", con: "bridge", wheel: "sport", rim: hideOf(0x6d3817), door: hideOf(0xe0d0b2), doorTop: hideOf(0x6d3817), doorMid: hideOf(0x8e4b22), carpet: clothOf(0x5b3018), head: clothOf(0xd8c8aa), belt: clothOf(0x5b3018) },
+    // bordeaux and black, silver thread
+    porsche: { chair: "sport", fill: "rib", hide: hideOf(0x6a1520), insert: hideOf(0x7a1a27), back: stuff(0x1c1c1e), thread: stuff(0xb9a7a2, THREAD), top: hideOf(0x1e1d1f), low: hideOf(0x64141e), band: stuff(0xa9adb3, METAL),
+      gauge: "pod", vent: "slot", mid: "stack", con: "bridge", wheel: "three", rim: hideOf(0x1b1a1c), door: hideOf(0x64141e), doorTop: hideOf(0x1e1d1f), doorMid: stuff(0x202124, CARBON), carpet: clothOf(0x1c1a1c), head: clothOf(0x242224), belt: clothOf(0x6a1520), badge: { sides: 5, tone: stuff(0xd8b24a, GLOSS) } },
+    // black vinyl, ivory in the middle, brushed metal and two deep tubes
+    muscle: { chair: "sport", fill: "pleat", hide: hideOf(0x1d1c1d), insert: hideOf(0xdfd5bd), back: hideOf(0x1a191a), thread: stuff(0xdfd5bd, THREAD), pipe: hideOf(0xdfd5bd), top: hideOf(0x1b1a1b), low: stuff(0x1f1e1f), band: stuff(0xb4b7ba, METAL),
+      gauge: "twin", vent: "round", mid: "radio", con: "manual", wheel: "wood", rim: stuff(0x7a3f1c, WOOD), spokes: stuff(0xc9cdd1, METAL), door: hideOf(0x1d1c1d), doorTop: hideOf(0x1b1a1b), doorMid: hideOf(0xdfd5bd), carpet: clothOf(0x1a1919), head: clothOf(0x232223), belt: clothOf(0x191919) },
+    // tuck and roll, white on blue, burr walnut, a ring to sound the horn
+    lowrider: { chair: "flat", fill: "pleat", hide: hideOf(0xe6e3dc), insert: hideOf(0x2d62b0), back: hideOf(0xe6e3dc), thread: stuff(0xf4f2ec, THREAD), pipe: hideOf(0x2d62b0), top: hideOf(0x254f92), low: hideOf(0xdcd8cf), band: stuff(0x8a4a20, WOOD),
+      gauge: "twin", vent: "round", mid: "radio", con: "tunnel", wheel: "thin", rim: stuff(0xf0ede4, GLOSS), door: hideOf(0xe6e3dc), doorTop: hideOf(0x254f92), doorMid: hideOf(0x2d62b0), carpet: clothOf(0x24467c), head: clothOf(0xe9e5da), belt: clothOf(0x24467c), glow: 0x4a3a18 },
+    // white, and one long board of open walnut
+    "tesla-s": { chair: "sport", fill: "plain", hide: hideOf(0xe4e2dd), insert: hideOf(0xdad7d1), back: stuff(0xcfccc6), thread: stuff(0xb9b5ad, THREAD), top: hideOf(0x202124), low: hideOf(0xd8d5cf), band: stuff(0x7c5333, WOOD),
+      line: true, gauge: "pod", vent: "none", mid: "tablet", con: "tray", wheel: "two", rim: hideOf(0x202022), door: hideOf(0xe0ddd7), doorTop: hideOf(0x202124), doorMid: stuff(0x7c5333, WOOD), carpet: clothOf(0x2a2a2d), head: clothOf(0xcfcbc3), belt: clothOf(0x26272a) },
+    "tesla-3": { chair: "sport", fill: "plain", hide: hideOf(0x1f2023), insert: hideOf(0x27282c), back: stuff(0x1c1d1f), thread: stuff(0x54565c, THREAD), top: hideOf(0x242528), low: stuff(0x303136), band: stuff(0xa98a66, WOOD),
+      line: true, gauge: "none", vent: "none", mid: "tablet", con: "tray", wheel: "two", rim: hideOf(0x1d1e20), door: hideOf(0x25262a), doorTop: hideOf(0x202124), doorMid: stuff(0xa98a66, WOOD), carpet: clothOf(0x232428), head: clothOf(0xb7b4ad), belt: clothOf(0x1e1f22) },
+    "tesla-x": { chair: "lounge", fill: "plain", hide: hideOf(0xd9c9ac), insert: hideOf(0xd0bfa1), back: stuff(0x2b2a2b, GLOSS), thread: stuff(0xb09c7a, THREAD), top: hideOf(0x2a2523), low: hideOf(0xcdbc9d), band: stuff(0x6b4a30, WOOD),
+      line: true, gauge: "pod", vent: "none", mid: "tablet", con: "tray", wheel: "two", rim: hideOf(0x2a2523), door: hideOf(0xd2c1a3), doorTop: hideOf(0x2a2523), doorMid: stuff(0x6b4a30, WOOD), carpet: clothOf(0x4a4138), head: clothOf(0xd6ccba), belt: clothOf(0x3a332c) },
+    "tesla-y": { chair: "sport", fill: "plain", hide: hideOf(0x74777c), insert: hideOf(0x808389), back: stuff(0x313337), thread: stuff(0x9da1a7, THREAD), top: hideOf(0x2a2c30), low: hideOf(0x64676c), band: stuff(0xb4b8be, METAL),
+      line: true, gauge: "none", vent: "none", mid: "tablet", con: "tray", wheel: "two", rim: hideOf(0x222326), door: hideOf(0x6a6d72), doorTop: hideOf(0x2a2c30), doorMid: stuff(0xb4b8be, METAL), carpet: clothOf(0x2a2c30), head: clothOf(0xbfbdb8), belt: clothOf(0x232427) },
+    // dark cloth, a blue one let into it, hard black plastic, a stick
+    hatch: { chair: "soft", fill: "pleat", hide: clothOf(0x2b2d32), insert: clothOf(0x2f5c96), back: clothOf(0x26282c), thread: stuff(0x4d86c8, THREAD), top: stuff(0x222326), low: stuff(0x2c2e33), band: stuff(0x15161a, GLOSS),
+      gauge: "pod", vent: "round", mid: "stack", con: "manual", wheel: "three", rim: hideOf(0x1b1c1f), door: stuff(0x2a2c30), doorTop: stuff(0x222326), doorMid: clothOf(0x2f5c96), carpet: clothOf(0x25272b), head: clothOf(0xaeada8), belt: clothOf(0x1c1d20) },
+    // saddle brown, ash wood, a grab handle and square vents
+    suv: { chair: "lounge", fill: "rib", hide: hideOf(0x8a5630), insert: hideOf(0x7c4c2a), back: stuff(0x2b2624), thread: stuff(0xd3ab7c, THREAD), top: hideOf(0x2c2522), low: hideOf(0x70452a), band: stuff(0x5c3c24, WOOD),
+      gauge: "pod", vent: "box", mid: "stack", con: "tunnel", wheel: "four", rim: hideOf(0x261f1c), door: hideOf(0x7a4b2a), doorTop: hideOf(0x2c2522), doorMid: stuff(0x5c3c24, WOOD), carpet: clothOf(0x352a24), head: clothOf(0xc9bca8), belt: clothOf(0x2c2522) },
+    // cloth over the benches, a square dash with work to do
+    pickup: { chair: "soft", fill: "rib", hide: clothOf(0x5f6063), insert: clothOf(0x4a4c50), back: stuff(0x2c2d30), thread: stuff(0x8d9096, THREAD), top: stuff(0x2a2b2e), low: stuff(0x57585c), band: stuff(0x8e9297, METAL),
+      gauge: "pod", vent: "box", mid: "stack", con: "tunnel", wheel: "four", rim: hideOf(0x202123), door: stuff(0x56575b), doorTop: stuff(0x2a2b2e), doorMid: clothOf(0x4a4c50), carpet: stuff(0x242527), head: clothOf(0xaaa8a2), belt: clothOf(0x1c1d20) },
+    van: { chair: "flat", fill: "plain", hide: hideOf(0x4c545c), insert: hideOf(0x3f474f), back: stuff(0x2b2d30), thread: stuff(0x79828a, THREAD), top: stuff(0x2f3134), low: stuff(0x5a5f63), band: stuff(0x3c3f42),
+      gauge: "pod", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: stuff(0x202224), door: stuff(0x5a5f63), doorTop: stuff(0x3a3d40), carpet: stuff(0x26282a), head: stuff(0xb4b4ae), belt: clothOf(0x1c1d20) },
+    // pale boards, white and grey, nothing on them
+    cybertruck: { chair: "sport", fill: "plain", hide: hideOf(0xcfd0d0), insert: hideOf(0x9da0a3), back: stuff(0x3a3c3f), thread: stuff(0x7e8286, THREAD), top: hideOf(0x3b3d41), low: hideOf(0xb9babb), band: stuff(0xd9dadb, STRIP),
+      line: true, gauge: "none", vent: "none", mid: "tablet", con: "tray", wheel: "two", rim: hideOf(0x2a2b2d), door: hideOf(0xb4b6b7), doorTop: hideOf(0x3b3d41), doorMid: hideOf(0x8d9093), carpet: clothOf(0x36383b), head: clothOf(0x6e7073), belt: clothOf(0x232427) },
+    // the watch: black, grey, wiped down once a shift
+    interceptor: { chair: "soft", fill: "plain", hide: clothOf(0x2a2b2e), insert: clothOf(0x3c3e42), back: stuff(0x1d1e20), thread: stuff(0x55585e, THREAD), top: stuff(0x1f2022), low: stuff(0x2e2f33), band: stuff(0x3a3c40),
+      gauge: "pod", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: hideOf(0x1b1c1e), door: stuff(0x2c2d31), doorTop: stuff(0x1f2022), carpet: stuff(0x1c1d1f), head: clothOf(0x9a9994), belt: clothOf(0x1a1b1d), duty: true, rearVinyl: hideOf(0x2b2d31) },
+    // a truck's cab: grey vinyl, a tall square dash
+    semi: { chair: "lounge", fill: "quilt", hide: hideOf(0x5a2b24), insert: hideOf(0x6a332a), back: stuff(0x2c2a2a), thread: stuff(0xc09a78, THREAD), top: hideOf(0x292626), low: hideOf(0x57504a), band: stuff(0x6f4425, WOOD),
+      gauge: "twin", vent: "round", mid: "radio", con: "tray", wheel: "four", rim: stuff(0x6f4425, WOOD), door: hideOf(0x57504a), doorTop: hideOf(0x292626), carpet: stuff(0x262424), head: hideOf(0xa79b8b), belt: clothOf(0x1c1c1d) },
+    ambulance: { chair: "soft", fill: "plain", hide: hideOf(0x37414f), insert: hideOf(0x455163), back: stuff(0x2b2d30), thread: stuff(0x7b8798, THREAD), top: stuff(0x2f3134), low: stuff(0x6a6f73), band: stuff(0x3c3f42),
+      gauge: "pod", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: stuff(0x202224), door: stuff(0x6a6f73), doorTop: stuff(0x3a3d40), carpet: stuff(0x292b2d), head: stuff(0xc2c4c2), belt: clothOf(0x9c3a1c), duty: true },
+    armored: { chair: "soft", fill: "plain", hide: hideOf(0x2c2e2c), insert: hideOf(0x363936), back: stuff(0x232524), thread: stuff(0x5f635e, THREAD), top: stuff(0x262827), low: stuff(0x474b48), band: stuff(0x7c8084, METAL),
+      gauge: "pod", vent: "box", mid: "radio", con: "tunnel", wheel: "four", rim: stuff(0x1f2120), door: stuff(0x474b48), doorTop: stuff(0x2d302e), carpet: stuff(0x232524), head: stuff(0x8b8e89), belt: clothOf(0x1c1d1c), duty: true },
+  };
+  ROOMS.pursuit = ROOMS.interceptor; ROOMS.towtruck = ROOMS.van; ROOMS.tanker = ROOMS.semi; ROOMS.bearcat = ROOMS.armored;
+  ROOMS.firetruck = Object.assign({}, ROOMS.ambulance, { hide: hideOf(0x28292c), insert: hideOf(0x32343a), low: stuff(0x4a4c4f), door: stuff(0x4a4c4f), head: stuff(0x8d8f8f), belt: clothOf(0xb23a18) });
+  const KINDS_OF_STUFF = { plastic: PLASTIC, hide: HIDE, cloth: CLOTH, gloss: GLOSS, wood: WOOD, metal: METAL, carbon: CARBON, thread: THREAD, lit: LIT, strip: STRIP };
+  const roomCache = new Map();
+  // (a car with a file of its own is read before this one: it writes its stuffs as [colour, name])
+  const roomOf = (style) => {
+    let R = roomCache.get(style); if (R) return R;
+    const H = CBZ.carHero && CBZ.carHero[style], own = (H && H.cabin) || ROOMS[style] || {}, real = (v) => Array.isArray(v) && KINDS_OF_STUFF[v[1]] !== undefined ? stuff(v[0], KINDS_OF_STUFF[v[1]]) : v;
+    R = Object.assign({}, DEFAULT, { own: !!(H && H.cabin) }); for (const k in own) R[k] = real(own[k]); if (R.badge) R.badge = { sides: R.badge.sides, tone: real(R.badge.tone) };
+    roomCache.set(style, R); return R;
   };
 
   /* A ROUNDED BOX. BoxGeometry with two segments a side, every vertex pulled
@@ -1140,187 +1186,379 @@
     _cp.set(x || 0, y || 0, z || 0);
     return new THREE.Matrix4().compose(_cp, _cq, _cs);
   }
-  // an accumulator of transformed, toned pieces → one indexed, packed buffer
-  function cabinAcc() {
-    const list = [];
+  // ---- the pen a room is drawn with: corners with their light already on them
+  /* the light of a place in a room: bright under the roof, dark on the floor, a cave under the dash and under a seat; what
+     looks up catches the sky, what looks down stands in its own shade. f: the room (dressCabin, cabinDoor) */
+  function cabinLight(f, x, y, z, nx, ny, nz) {
+    let s = 0.34 + 0.72 * Math.max(0, Math.min(1, (y - f.floorY) / Math.max(0.3, f.roofY - f.floorY)));
+    s += ny > 0 ? 0.26 * ny : 0.30 * ny; s += 0.10 * Math.abs(nx) - 0.05 * Math.max(0, nz);
+    if (y < f.dashTopY - 0.10 && z > f.dashFaceZ) s *= 0.60;
+    if (y < f.cushionY - 0.02) s *= 0.55 + 0.45 * Math.max(0, Math.min(1, (y - f.floorY + 0.10) / Math.max(0.05, f.cushionY - f.floorY + 0.08)));
+    return Math.max(0.10, Math.min(1.25, s));
+  }
+  function cabinAcc(f, q) {
+    const P = [], N = [], C = [], U = [], I = [], G = f.glow || [], _p = new THREE.Vector3(), _n = new THREE.Vector3(), _nm = new THREE.Matrix3();
+    const vert = function (x, y, z, nx, ny, nz, m, ao) {
+      const L = cabinLight(f, x, y, z, nx, ny, nz) * (ao == null ? 1 : ao), s = Math.sqrt(L); let w = 0;
+      for (const g of G) { const dx = g[0] - x, dy = g[1] - y, dz = g[2] - z, d = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1e-3, k = Math.max(0, 1 - d / g[3]); w += k * k * (0.35 + 0.65 * Math.max(0, (nx * dx + ny * dy + nz * dz) / d)); }
+      P.push(x, y, z); N.push(nx, ny, nz); C.push(m.r * s, m.g * s, m.b * s); U.push(m.k * 16 + Math.max(0, Math.min(15, Math.round(L * 13))), Math.min(1, w) * 255);
+      return P.length / 3 - 1;
+    };
+    // corners a shape has twice are written once (rboxGeo is a soup of triangles)
+    const weld = function (geo) {
+      if (geo._cabWeld) return geo._cabWeld; const p = geo.attributes.position, n = geo.attributes.normal, ix = geo.index, seen = new Map(), at = [], idx = [], c = ix ? ix.count : p.count;
+      for (let i = 0; i < c; i++) { const v = ix ? ix.getX(i) : i, k = [p.getX(v), p.getY(v), p.getZ(v), n.getX(v), n.getY(v), n.getZ(v)].map((e) => Math.round(e * 5e3)).join(); let j = seen.get(k); if (j === undefined) { j = at.length; at.push(v); seen.set(k, j); } idx.push(j); }
+      return (geo._cabWeld = { at: at, idx: idx });
+    };
     const A = {
-      list: list,
-      put: function (geo, tone, m) {
-        const g = geo.clone();
-        if (!g.attributes.normal) g.computeVertexNormals();
-        if (m) g.applyMatrix4(m);
-        list.push({ geo: g, tone: tone || TONE.struct });
-        return g;
+      q: q, base: null, P: P, N: N, C: C, U: U, I: I, f: f, vert: vert, pick: function (a, b, c) { return q === 0 ? a : q === 1 ? b : c; },
+      put: function (geo, m, M, ao) {
+        const W = weld(geo), p = geo.attributes.position, n = geo.attributes.normal, base = P.length / 3; if (A.base) M = M ? A.base.clone().multiply(M) : A.base; if (M) _nm.getNormalMatrix(M);
+        for (const v of W.at) { _p.fromBufferAttribute(p, v); _n.fromBufferAttribute(n, v); if (M) { _p.applyMatrix4(M); _n.applyMatrix3(_nm).normalize(); } vert(_p.x, _p.y, _p.z, _n.x, _n.y, _n.z, typeof m === "function" ? m(_p) : m, ao); }
+        for (const i of W.idx) I.push(base + i);
       },
-      box: function (w, h, d, x, y, z, tone, rx, ry, rz) {
-        return A.put(boxGeo(w, h, d), tone, mtx(x, y, z, rx, ry, rz));
+      box: function (w, h, d, x, y, z, m, rx, ry, rz, ao) { A.put(boxGeo(w, h, d), m, mtx(x, y, z, rx, ry, rz), ao); },
+      rbox: function (w, h, d, r, x, y, z, m, rx, ry, rz, crown) { A.put(q ? rboxGeo(w, h, d, r, crown) : boxGeo(w, h, d), m, mtx(x, y, z, rx, ry, rz)); },
+      /* ONE SURFACE over nu x nv cells. at(i, j) -> [x, y, z, shade]; m: a stuff, or (i, j) -> the stuff of a cell (null: a hole).
+         Its light runs on over the whole of it, whatever its cells are made of. o: wrap (the last column is the first),
+         mid(j) (what it bulges away from) or face (which way it looks), M (a matrix), cap0 cap1 (a stuff: the end closed), diag */
+      grid: function (nu, nv, at, m, o) {
+        o = o || {}; const OM = A.base ? (o.M ? A.base.clone().multiply(o.M) : A.base) : o.M, W = o.wrap ? nu : nu + 1, n = W * (nv + 1), p = new Float64Array(n * 3), nr = new Float64Array(n * 3), sh = new Float32Array(n);
+        for (let j = 0; j <= nv; j++) for (let i = 0; i < W; i++) { const v = at(i, j), k = (j * W + i) * 3; if (OM) { _p.set(v[0], v[1], v[2]).applyMatrix4(OM); p[k] = _p.x; p[k + 1] = _p.y; p[k + 2] = _p.z; } else { p[k] = v[0]; p[k + 1] = v[1]; p[k + 2] = v[2]; } sh[k / 3] = v[3] == null ? 1 : v[3]; }
+        const cell = (i, j) => { const i1 = o.wrap ? (i + 1) % W : i + 1; return [j * W + i, j * W + i1, (j + 1) * W + i1, (j + 1) * W + i]; };
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) {
+          const c = cell(i, j), a = c[0] * 3, b = c[1] * 3, d = c[2] * 3, e = c[3] * 3, ux = p[d] - p[a], uy = p[d + 1] - p[a + 1], uz = p[d + 2] - p[a + 2], vx = p[e] - p[b], vy = p[e + 1] - p[b + 1], vz = p[e + 2] - p[b + 2];
+          const x = uy * vz - uz * vy, y = uz * vx - ux * vz, z = ux * vy - uy * vx; for (const k of [a, b, d, e]) { nr[k] += x; nr[k + 1] += y; nr[k + 2] += z; }
+        }
+        let side = 0; const mids = []; if (!o.face) for (let j = 0; j <= nv; j++) { let c = o.mid ? o.mid(j) : null; if (c && OM) { _p.set(c[0], c[1], c[2]).applyMatrix4(OM); c = [_p.x, _p.y, _p.z]; } if (!c) { c = [0, 0, 0]; for (let i = 0; i < W; i++) for (let k = 0; k < 3; k++) c[k] += p[(j * W + i) * 3 + k] / W; } mids.push(c); }
+        for (let v = 0; v < n; v++) { const k = v * 3, c = o.face ? null : mids[Math.floor(v / W)]; side += o.face ? nr[k] * o.face[0] + nr[k + 1] * o.face[1] + nr[k + 2] * o.face[2] : nr[k] * (p[k] - c[0]) + nr[k + 1] * (p[k + 1] - c[1]) + nr[k + 2] * (p[k + 2] - c[2]); }
+        const flip = side < 0, sg = flip ? -1 : 1; for (let k = 0; k < n * 3; k += 3) { const l = Math.sqrt(nr[k] * nr[k] + nr[k + 1] * nr[k + 1] + nr[k + 2] * nr[k + 2]) || 1; nr[k] *= sg / l; nr[k + 1] *= sg / l; nr[k + 2] *= sg / l; }
+        const of = new Map(), id = (v, s) => { let L = of.get(s); if (!L) of.set(s, L = new Int32Array(n).fill(-1)); if (L[v] < 0) { const k = v * 3; L[v] = vert(p[k], p[k + 1], p[k + 2], nr[k], nr[k + 1], nr[k + 2], s, sh[v]); } return L[v]; };
+        const same = (a, b) => Math.abs(p[a * 3] - p[b * 3]) + Math.abs(p[a * 3 + 1] - p[b * 3 + 1]) + Math.abs(p[a * 3 + 2] - p[b * 3 + 2]) < 1e-6, tri = (a, b, c, s) => { if (same(a, b) || same(b, c) || same(a, c)) return; if (flip) I.push(id(a, s), id(c, s), id(b, s)); else I.push(id(a, s), id(b, s), id(c, s)); };
+        for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const s = typeof m === "function" ? m(i, j) : m; if (!s) continue; const c = cell(i, j); if (o.diag && o.diag(i, j)) { tri(c[0], c[1], c[3], s); tri(c[1], c[2], c[3], s); } else { tri(c[0], c[1], c[2], s); tri(c[0], c[2], c[3], s); } }
+        for (const [s, j, j1] of [[o.cap0, 0, 1], [o.cap1, nv, nv - 1]]) {
+          if (!s) continue; const c = [0, 0, 0], d = [0, 0, 0]; let ao = 0; for (let i = 0; i < W; i++) { for (let k = 0; k < 3; k++) { c[k] += p[(j * W + i) * 3 + k] / W; d[k] += p[(j1 * W + i) * 3 + k] / W; } ao += sh[j * W + i] / W; }
+          let x = c[0] - d[0], y = c[1] - d[1], z = c[2] - d[2]; const l = Math.hypot(x, y, z) || 1; x /= l; y /= l; z /= l; const hub = vert(c[0], c[1], c[2], x, y, z, s, ao), rim = []; for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; rim.push(vert(p[k], p[k + 1], p[k + 2], x, y, z, s, ao)); }
+          for (let i = 0; i < (o.wrap ? W : W - 1); i++) { const a = rim[i], b = rim[(i + 1) % W], e = a * 3, g = b * 3, h = hub * 3, t = ((P[e + 1] - P[h + 1]) * (P[g + 2] - P[h + 2]) - (P[e + 2] - P[h + 2]) * (P[g + 1] - P[h + 1])) * x + ((P[e + 2] - P[h + 2]) * (P[g] - P[h]) - (P[e] - P[h]) * (P[g + 2] - P[h + 2])) * y + ((P[e] - P[h]) * (P[g + 1] - P[h + 1]) - (P[e + 1] - P[h + 1]) * (P[g] - P[h])) * z; if (t > 0) I.push(hub, a, b); else I.push(hub, b, a); }
+        }
       },
-      rbox: function (w, h, d, r, x, y, z, tone, rx, ry, rz, crown) {
-        return A.put(rboxGeo(w, h, d, r, crown), tone, mtx(x, y, z, rx, ry, rz));
+      /* a section drawn along a line. path: points; sec: [[across, up], ...] or (j) -> such; o.side: which way "across" is
+         (else level, from o.up); o.close: the line runs into its own beginning; o.cap: a stuff for its ends; m: (i, j) or a stuff */
+      sweep: function (path, sec, m, o) {
+        o = o || {}; const n = path.length, nv = o.close ? n : n - 1, S = typeof sec === "function" ? sec : () => sec, nu = S(0).length, fr = [];
+        for (let j = 0; j < n; j++) {
+          const a = path[o.close ? (j + n - 1) % n : Math.max(0, j - 1)], b = path[o.close ? (j + 1) % n : Math.min(n - 1, j + 1)], t = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], l = Math.hypot(t[0], t[1], t[2]) || 1; for (let k = 0; k < 3; k++) t[k] /= l;
+          let s = typeof o.side === "function" ? o.side(j) : o.side; if (!s) { const u = o.up || [0, 1, 0]; s = [u[1] * t[2] - u[2] * t[1], u[2] * t[0] - u[0] * t[2], u[0] * t[1] - u[1] * t[0]]; const q1 = Math.hypot(s[0], s[1], s[2]); s = q1 > 1e-4 ? s.map((v) => v / q1) : [1, 0, 0]; }
+          fr.push([s, [t[1] * s[2] - t[2] * s[1], t[2] * s[0] - t[0] * s[2], t[0] * s[1] - t[1] * s[0]]]);
+        }
+        A.grid(nu, nv, function (i, j) { j %= n; const c = S(j)[i], F = fr[j], p = path[j]; return [p[0] + F[0][0] * c[0] + F[1][0] * c[1], p[1] + F[0][1] * c[0] + F[1][1] * c[1], p[2] + F[0][2] * c[0] + F[1][2] * c[1], c[2]]; }, m, { wrap: true, mid: (j) => { if (!o.off) return path[j % n]; const F = fr[j % n], p = path[j % n]; return [0, 1, 2].map((k) => p[k] + F[0][k] * o.off[0] + F[1][k] * o.off[1]); }, M: o.M, cap0: o.cap, cap1: o.cap });
       },
-      // a box from point a to point b (a strap, a pillar trim, a stalk)
-      bar: function (a, b, w, h, tone) {
-        const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2];
-        const len = Math.max(0.005, Math.hypot(dx, dy, dz));
-        _dir.set(dx, dy, dz).normalize();
-        _cq.setFromUnitVectors(_zAxis, _dir);
-        _cp.set((a[0] + b[0]) * 0.5, (a[1] + b[1]) * 0.5, (a[2] + b[2]) * 0.5);
-        return A.put(boxGeo(w, h, len), tone, new THREE.Matrix4().compose(_cp, _cq, _cs));
+      // a cushion: a ball squared off by e (1: a ball, 0.25: a slab with soft edges)
+      pillow: function (w, h, d, e, m, M, nu, nv) {
+        nu = nu || A.pick(6, 10, 14); nv = nv || A.pick(3, 5, 7); const s = (v) => Math.sign(v) * Math.pow(Math.abs(v), e);
+        A.grid(nu, nv, function (i, j) { const a = ((i + 0.5) / nu) * Math.PI * 2, b = (j / nv - 0.5) * Math.PI, c = s(Math.cos(b)); return [w / 2 * s(Math.cos(a)) * c, h / 2 * s(Math.sin(b)), d / 2 * s(Math.sin(a)) * c]; }, m, { wrap: true, M: M, mid: () => [0, 0, 0] });
       },
-      ring: function (r, tube, m, tone) { return A.put(ringGeo(r, tube), tone, m); },
+      // a tube, a bar: round or flat
+      tube: function (path, r, m, o) { const n = (o && o.n) || A.pick(4, 6, 8), sec = []; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * Math.PI * 2; sec.push([Math.cos(a) * r, Math.sin(a) * ((o && o.r2) || r)]); } A.sweep(path, sec, m, Object.assign({ cap: q ? (typeof m === "function" ? m(0, 0) : m) : null }, o)); },
+      strap: function (path, w, m, o) { A.sweep(path, [[-w / 2, -0.0015], [w / 2, -0.0015], [w / 2, 0.0015], [-w / 2, 0.0015]], m, o); },
+      // a ring (r, thick) and a disc in the frame M, axis z
+      ring: function (r, t, m, M, n) { n = n || A.pick(8, 14, 22); const path = []; for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2; path.push([Math.cos(a) * r, Math.sin(a) * r, 0]); } A.sweep(path, A.pick([[-t, 0], [0, t], [t, 0]], [[-t, 0], [0, t], [t, 0], [0, -t]], [[-t, 0], [-t * 0.6, t * 0.8], [t * 0.6, t * 0.8], [t, 0], [0, -t]]), m, { close: true, side: (j) => { const a = j / n * Math.PI * 2; return [Math.cos(a), Math.sin(a), 0]; }, M: M }); },
+      disc: function (rx, ry, m, M, n, p) { n = n || A.pick(8, 12, 20); const e = 2 / (p || 2), s = (v) => Math.sign(v) * Math.pow(Math.abs(v), e); A.grid(n, 1, (i, j) => { const a = i / n * Math.PI * 2; return j ? [rx * s(Math.cos(a)), ry * s(Math.sin(a)), 0] : [0, 0, 0]; }, m, { wrap: true, face: M ? dirOf(M) : [0, 0, 1], M: M }); },
     };
     return A;
   }
-  // indexed pieces (Float32 pos, Int8 normal, Uint8 color, Uint16 index) → one packed geometry
-  function* bakeSteps(A, f, shared) {
-    let since = 0;                                           // (corners since the last breath)
-    for (let i = 0; i < A.list.length; i++) { shadeCabin([A.list[i]], f); if ((since += A.list[i].geo.attributes.position.count) > 1200) { since = 0; yield; } }
-    let n = 0, ni = 0;
-    for (let i = 0; i < A.list.length; i++) {
-      const g = A.list[i].geo, pc = g.attributes.position.count;
-      n += pc;
-      ni += g.index ? g.index.count : pc;
-    }
-    const pos = new Float32Array(n * 3);
-    const nrm = new Int8Array(n * 3);
-    const col = new Uint8Array(n * 3);
-    const idx = n > 65535 ? new Uint32Array(ni) : new Uint16Array(ni);
-    let vo = 0, io = 0;
-    for (let i = 0; i < A.list.length; i++) {
-      const g = A.list[i].geo;
-      const pa = g.attributes.position, na = g.attributes.normal, ca = g.attributes.color;
-      const pc = pa.count, o3 = vo * 3;
-      pos.set(pa.array, o3);
-      const ns = na.array, cs = ca.array;
-      for (let k = 0; k < pc * 3; k++) {
-        const qn = Math.round(ns[k] * 127);
-        nrm[o3 + k] = qn < -127 ? -127 : qn > 127 ? 127 : qn;
-        const qc = Math.round(cs[k] * 255);
-        col[o3 + k] = qc < 0 ? 0 : qc > 255 ? 255 : qc;
-      }
-      if (g.index) {
-        const ia = g.index.array;
-        for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo;
-        io += ia.length;
-      } else {
-        for (let k = 0; k < pc; k++) idx[io + k] = vo + k;
-        io += pc;
-      }
-      vo += pc;
-      g.dispose();
-      if ((since += pc) > 2500) { since = 0; yield; }
-    }
-    A.list.length = 0;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
-    geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
-    geo.setIndex(new THREE.BufferAttribute(idx, 1));
-    geo.computeBoundingSphere();
-    if (shared !== false) geo._shared = true;
-    // A crash can need these arrays on the same frame. On desktop keep
-    // them resident rather than synchronously reading the GPU back.
-    if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color"]);
+  function dirOf(M) { const e = M.elements; return [e[8], e[9], e[10]]; }
+  // all of it -> one packed geometry
+  function bakeCabin(A) {
+    const n = A.P.length / 3, geo = new THREE.BufferGeometry(), q8 = (v) => v < 0 ? 0 : v > 1 ? 255 : Math.round(v * 255), col = new Uint8Array(n * 3), nrm = new Int8Array(n * 3);
+    for (let i = 0; i < n * 3; i++) { col[i] = q8(A.C[i]); nrm[i] = Math.max(-127, Math.min(127, Math.round(A.N[i] * 127))); }
+    geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(A.P), 3)); geo.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3, true));
+    geo.setAttribute("uv", new THREE.BufferAttribute(Uint8Array.from(A.U), 2, true)); geo.setIndex(new THREE.BufferAttribute(n > 65535 ? new Uint32Array(A.I) : new Uint16Array(A.I), 1)); geo.computeBoundingSphere(); geo._shared = true;
+    // A crash can need these arrays on the same frame. On desktop keep them resident rather than synchronously reading the GPU back.
+    if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(geo, ["normal", "color", "uv"]);
     return geo;
   }
 
-  /* ---- THE GLASS ATLAS: one canvas for the whole fleet ------------------
-     512 x 512. Rows 0..163: the instrument cluster (speedometer left, tach
-     right, faces only). Rows 176..486: the centre screen (a map with a
-     route). No brand, no clock, no number the game does not know. */
-  const ATLAS = { W: 512, H: 512, cl: [0, 0, 512, 163], sc: [0, 176, 512, 310],
-    dials: [{ cx: 128, cy: 84, r: 70, kind: "speed", max: 160 }, { cx: 384, cy: 84, r: 70, kind: "tach", max: 8 }],
-    a0: Math.PI * 1.25, a1: -Math.PI * 0.25 };
+  // ---- A CHAIR. The cushion one surface, the back another, sewn where they are sewn.
+  const RECL = -0.2;
+  /* where the columns of a seat lie, across half of it: [place 0..1, how much of the bolster, how far dropped, shade, stuff between
+     it and the next]. i: the middle, s: a seam, h: hide, b: the side of it */
+  function chairCols(A, R, flutes) {
+    const half = [], iw = R.chair === "flat" ? 0.70 : 0.57, fl = flutes || 0;
+    if (fl && A.q) { const w = iw / (fl + 0.5); half.push([0, 0, 0, 1, "i"]); for (let k = 0; k < fl; k++) { const a = (k + 0.5) * w; if (A.q > 1) half.push([a - w * 0.2, 0, 0.001, 0.95, "i"]); half.push([a, 0, 0.008, 0.45, "i"]); if (A.q > 1) half.push([a + w * 0.2, 0, 0.001, 0.95, "i"]); } } else { half.push([0, 0, 0, 1, "i"]); if (A.q > 1) half.push([iw * 0.55, 0.02, 0, 1, "i"]); }
+    half.push([iw, 0.05, 0.004, 0.62, "s"]); half.push([iw + 0.022, 0.10, 0.004, 0.62, "h"]);
+    for (const c of A.pick([[0.80, 1]], [[0.72, 0.8], [0.88, 1]], [[0.66, 0.48], [0.76, 0.9], [0.86, 1], [0.95, 0.74]])) half.push([c[0], c[1], 0, 1, "h"]);
+    half.push([1.0, 0.12, 0.004, 0.9, "b"]);
+    const all = []; for (let k = half.length - 1; k > 0; k--) all.push([-half[k][0], half[k][1], half[k][2], half[k][3], half[k - 1][4]]); for (const h of half) all.push(h);
+    return all;
+  }
+  function chair(A, s, R, o) {
+    const w = s.w, hw = w / 2, cy = s.cushionY, floorY = A.f.floorY, bh = o.bh, shell = R.chair === "shell", bol = R.chair === "flat" ? 0.012 : shell ? 0.062 : R.chair === "sport" ? 0.052 : R.chair === "lounge" ? 0.036 : 0.040;
+    const fill = R.fill, cols = chairCols(A, R, fill === "pleat" ? 3 : fill === "quilt" ? A.pick(0, 2, 3) : 0), nc = cols.length, nCu = nc + 1, quilt = fill === "quilt" && A.q, stuffOf = { i: R.insert, s: R.thread, h: R.hide, b: o.side || R.hide };
+    // THE CUSHION: [z, height, bolster, width, the ribs sewn across]
+    let st = A.pick([[-0.24, -0.01, 0.7, 0.96], [0.14, 0.004, 0.8, 1], [0.255, -0.02, 0.2, 0.95], [0.25, -0.11, 0, 0.92]], [[-0.25, -0.012, 0.6, 0.95], [-0.05, -0.005, 1, 1], [0.15, 0.006, 0.75, 0.99], [0.225, 0.002, 0.45, 0.97], [0.256, -0.035, 0.12, 0.94], [0.25, -0.11, 0, 0.92]],
+      [[-0.25, -0.012, 0.6, 0.94], [-0.16, -0.009, 0.9, 0.98], [-0.04, -0.005, 1, 1], [0.08, 0.001, 0.95, 1], [0.17, 0.007, 0.7, 0.99], [0.225, 0.003, 0.45, 0.97], [0.25, -0.016, 0.24, 0.95], [0.259, -0.048, 0.08, 0.935], [0.25, -0.11, 0, 0.92]]);
+    const mix = (L, z, k) => { let i = 1; while (i < L.length - 1 && L[i][0] < z) i++; const a = L[i - 1], b = L[i], t = Math.max(0, Math.min(1, (z - a[0]) / ((b[0] - a[0]) || 1))); return a[k] + (b[k] - a[k]) * t; };
+    const ribs = function (L, from, to, n) { if (!(A.q && (fill === "rib" || quilt))) return L; const out = []; for (let k = 0; k <= n; k++) { const z = from + (to - from) * k / n, g = (to - from) / n; if (A.q > 1 && !quilt) out.push([z - g * 0.16, 0]); out.push([z, quilt ? 2 + (k & 1) : 1]); if (A.q > 1 && !quilt) out.push([z + g * 0.16, 0]); } const all = L.map((q) => q.concat(0)).filter((q) => q[0] < from - 0.02 || q[0] > to + 0.02).concat(out.map(([z, r]) => L[0].map((q, k) => (k ? mix(L, z, k) : z)).concat(r))); return all.sort((a, b) => a[0] - b[0]); };
+    const tail = st.slice(-1); st = ribs(st.slice(0, -1), -0.17, 0.17, quilt ? 6 : A.pick(3, 4, 6)).concat(tail);
+    // (the stitch of a quilt runs aslant: every other corner is drawn down)
+    const sewn = (c, i, r) => { if (Math.abs(c[0]) > 0.58) return [0, 1]; if (r === 1) return [0.007, 0.45]; if (r > 1) { return ((i + r) & 1) ? [0.007, 0.42] : [0, 1.04]; } return [0, 1]; };
+    const foot = cy - 0.125;
+    A.grid(nCu, st.length - 1, function (i, j) {
+      const S = st[j], e = i === 0 || i === nc + 1; const c = cols[Math.max(0, Math.min(nc - 1, i - 1))];
+      if (e) return [s.x + Math.sign(i - 1) * hw * S[3] * 0.97, foot, s.z + S[0] * 0.985, 0.55];
+      const n = sewn(c, i, S[4] || 0); return [s.x + c[0] * hw * S[3], Math.max(foot, cy + S[1] + bol * S[2] * c[1] - c[2] - n[0]), s.z + S[0], Math.min(c[3], n[1])];
+    }, (i, j) => (i === 0 || i > nc - 1 ? stuffOf.b : j >= st.length - 2 ? R.hide : stuffOf[cols[i - 1][4]]), { mid: () => [s.x, foot - 0.02, s.z], diag: quilt ? (i, j) => ((i + (st[j][4] || 0)) & 1) === 1 : null });
+    // THE BACK, in the frame it leans in: [height / bh, forward, bolster, width, how thick]
+    const bf = mtx(s.x, cy, s.z - 0.22, RECL, 0, 0), D = 0.05;
+    let bk = shell ? A.pick([[-0.08, -0.01, 0.4, 0.92, 1], [0.35, 0.012, 1, 1, 1], [0.84, -0.002, 0.5, 0.95, 0.9], [1.0, -0.004, 0.2, 0.60, 0.8], [1.30, 0.0, 0.1, 0.50, 0.6], [1.36, -0.04, 0, 0.30, 0.3]],
+        [[-0.08, -0.01, 0.4, 0.92, 1], [0.12, 0.010, 0.9, 0.98, 1], [0.38, 0.016, 1, 1.01, 1], [0.66, 0.004, 0.85, 1.02, 1], [0.84, -0.002, 0.5, 0.95, 0.9], [0.95, -0.006, 0.25, 0.70, 0.85], [1.05, -0.002, 0.16, 0.57, 0.8], [1.22, 0.006, 0.14, 0.56, 0.7], [1.33, -0.010, 0.05, 0.44, 0.5], [1.36, -0.04, 0, 0.30, 0.3]],
+        [[-0.08, -0.01, 0.4, 0.92, 1], [0.06, 0.004, 0.75, 0.96, 1], [0.20, 0.014, 1, 0.99, 1], [0.38, 0.018, 1, 1.01, 1], [0.56, 0.010, 0.95, 1.02, 1], [0.74, 0.002, 0.74, 1.02, 0.96], [0.85, -0.002, 0.46, 0.94, 0.9], [0.93, -0.006, 0.28, 0.76, 0.86], [1.0, -0.005, 0.18, 0.61, 0.82], [1.08, 0.0, 0.15, 0.555, 0.78], [1.20, 0.007, 0.14, 0.56, 0.7], [1.29, 0.001, 0.09, 0.51, 0.6], [1.34, -0.014, 0.04, 0.42, 0.45], [1.365, -0.04, 0, 0.29, 0.25]])
+      : A.pick([[-0.08, -0.01, 0.4, 0.93, 1], [0.35, 0.014, 1, 1, 1], [0.86, -0.004, 0.4, 0.95, 0.95], [1.0, -0.03, 0.05, 0.72, 0.6]], [[-0.08, -0.01, 0.4, 0.93, 1], [0.12, 0.010, 0.85, 0.99, 1], [0.38, 0.018, 1, 1.01, 1], [0.66, 0.003, 0.7, 1.0, 1], [0.86, -0.004, 0.36, 0.94, 0.95], [0.97, -0.014, 0.12, 0.82, 0.8], [1.02, -0.045, 0, 0.62, 0.45]],
+        [[-0.08, -0.01, 0.4, 0.93, 1], [0.06, 0.003, 0.75, 0.97, 1], [0.20, 0.015, 1, 1, 1], [0.38, 0.018, 1, 1.01, 1], [0.56, 0.008, 0.85, 1.01, 1], [0.72, 0, 0.6, 0.985, 1], [0.84, -0.004, 0.4, 0.945, 0.96], [0.92, -0.007, 0.27, 0.885, 0.9], [0.975, -0.014, 0.14, 0.81, 0.78], [1.01, -0.029, 0.05, 0.71, 0.58], [1.028, -0.050, 0, 0.59, 0.36]]);
+    if (R.chair === "lounge") bk = bk.map((b) => [b[0], b[1], b[2], b[3] + (b[0] > 0.6 ? 0.05 : 0), b[4]]);
+    bk = ribs(bk, 0.10, 0.76, quilt ? 8 : A.pick(3, 5, 8));
+    const B = A.pick([[1, -0.075]], [[0.96, -0.075], [0.5, -0.10]], [[0.985, -0.05], [0.94, -0.085], [0.55, -0.105]]), loop = nc + B.length * 2, tw = 0.03 + 0.004;
+    const topI = 0.86, back = R.back;
+    A.grid(loop, bk.length - 1, function (i, j) {
+      const S = bk[j], y = S[0] * bh, f = D + S[1];
+      if (i < nc) { const c = cols[i], n = sewn(c, i, S[5] || 0); return [c[0] * hw * S[3], y, f + bol * 1.25 * S[2] * c[1] - c[2] - n[0] - (1 - S[4]) * 0.02, Math.min(c[3], n[1])]; }
+      const r = i - nc < B.length, b = B[r ? i - nc : B.length * 2 - 1 - (i - nc)]; return [(r ? 1 : -1) * b[0] * hw * S[3], y, D + (b[1] - D) * S[4], 0.8];
+    }, (i, j) => { const t = (bk[j][0] + bk[j + 1][0]) / 2; if (i >= nc - 1) return i === nc - 1 || i === loop - 1 ? stuffOf.b : back; const k = cols[i][4]; return t > topI && !(shell && t > 1.04 && t < 1.30) ? R.hide : k === "b" ? R.hide : stuffOf[k]; }, { wrap: true, M: bf, mid: (j) => [0, bk[j][0] * bh, 0], cap1: R.hide, diag: quilt ? (i, j) => ((i + (bk[j][5] || 0)) & 1) === 1 : null });
+    const at = (x, y, z, rx, ry, rz) => bf.clone().multiply(mtx(x, y, z, rx, ry, rz));
+    if (R.pipe && A.q) for (const e of [1, -1]) { const L = bk.filter((b) => b[0] >= 0.02).map((b) => { return [e * 0.955 * hw * b[3], b[0] * bh, D + b[1] + bol * 1.25 * b[2] * 0.74 + 0.002 - (1 - b[4]) * 0.02]; }); A.tube(L, 0.0035, R.pipe, { M: bf, n: 4 }); A.tube(st.slice(0, -1).map((b) => [s.x + e * 0.955 * hw * b[3], cy + b[1] + bol * b[2] * 0.74 + 0.002, s.z + b[0]]), 0.0035, R.pipe, { n: 4 }); }
+    // THE HEAD: a cushion on two rods (a shell has its own, and a pad on it)
+    if (!shell && !R.short) {
+      const hy = bh + 0.128, big = R.chair === "lounge" ? 1.12 : 1; A.pillow(Math.min(0.27, w * 0.56) * big, 0.17 * big, 0.10, 0.52, (i, j) => R.hide, at(0, hy, -0.006, 0.10));
+      if (A.q) for (const e of [-0.052, 0.052]) A.tube([[e, bh - 0.02, -0.022], [e, hy - 0.05, -0.014]], 0.0055, R.metal, { M: bf, n: 5, cap: null });
+    } else if (shell && A.q) A.pillow(w * 0.40, 0.085, 0.035, 0.6, R.insert, at(0, bh * 1.19, D + 0.012));
+    if (shell && A.q) for (const e of [1, -1]) A.pillow(0.075, 0.034, 0.02, 0.7, stuff(0x0b0b0c), at(e * w * 0.17, bh * 0.93, D + 0.004, 0, 0, e * 0.35), 10, 4);     // where a harness goes through
+    // what it stands on
+    A.box(w * 0.62, Math.max(0.03, foot - floorY + 0.02), 0.36, s.x, (foot + floorY) / 2 + 0.005, s.z, stuff(0x18191b));
+    if (A.q) for (const e of [1, -1]) A.box(0.035, 0.022, 0.50, s.x + e * w * 0.34, floorY + 0.012, s.z + 0.01, stuff(0x6a6d72, METAL));
+    if (A.q > 1 && s.side) {      // on its outer side: what moves it
+      const X = s.x + s.side * hw * 0.99; A.pillow(0.022, 0.05, 0.34, 0.3, stuff(0x1d1e20), mtx(X, cy - 0.085, s.z)); A.pillow(0.014, 0.012, 0.075, 0.5, R.metal, mtx(X + s.side * 0.014, cy - 0.075, s.z + 0.06), 8, 4); A.pillow(0.014, 0.034, 0.014, 0.5, R.metal, mtx(X + s.side * 0.014, cy - 0.072, s.z - 0.01, 0.2), 8, 4);
+      if (s.row === 0) A.sweep([[-w * 0.30, bh * 0.12, -0.108], [0, bh * 0.10, -0.128], [w * 0.30, bh * 0.12, -0.108]], [[0, -0.01], [0.012, 0], [0.012, bh * 0.36], [0, bh * 0.36]], R.back, { M: bf, side: [0, 0, -1], cap: R.back });      // the pocket behind it
+    }
+  }
+  // A BENCH: one cushion and one back for all who sit on it, a place pressed into them for each
+  function bench(A, rs, R, bhOf) {
+    const s0 = rs[0], cy = s0.cushionY, z = s0.z, bh = Math.min.apply(null, rs.map(bhOf)), floorY = A.f.floorY, foot = cy - 0.125, X0 = Math.min.apply(null, rs.map((s) => s.x - s.w / 2)), X1 = Math.max.apply(null, rs.map((s) => s.x + s.w / 2));
+    const cols = [], order = rs.slice().sort((a, b) => a.x - b.x), fl = R.fill === "pleat" ? A.pick(0, 4, 6) : 0;
+    order.forEach(function (s, n) {
+      const h = s.w / 2, iw = 0.72, mid = s.side === 0, e = R.chair === "flat" || mid ? 0.010 : 0.022;
+      cols.push([s.x - h, n ? (mid || order[n - 1].side === 0 ? 0.008 : 0.016) : e * 1.3, n ? 0.6 : 0.9, "h"]); if (A.q) cols.push([s.x - h * 0.88, e, 1, "h"]); cols.push([s.x - h * iw, 0, 0.62, "s"]); cols.push([s.x - h * iw + 0.006, 0, 0.62, "i"]);
+      if (fl) for (let k = 1; k < fl; k++) { const a = s.x - h * iw + 2 * h * iw * k / fl, g = 2 * h * iw / fl; if (A.q > 1) cols.push([a - g * 0.2, -0.001, 0.95, "i"]); cols.push([a, -0.008, 0.45, "i"]); if (A.q > 1) cols.push([a + g * 0.2, -0.001, 0.95, "i"]); } else if (A.q) cols.push([s.x, -0.006, 1, "i"]);
+      cols.push([s.x + h * iw - 0.006, 0, 0.62, "s"]); cols.push([s.x + h * iw, 0, 0.62, "h"]); if (A.q) cols.push([s.x + h * 0.88, e, 1, "h"]);
+    });
+    cols.push([X1, 0.028, 0.9, "h"]); cols.sort((a, b) => a[0] - b[0]);
+    const M = { i: R.insert, s: R.thread, h: R.hide }, nc = cols.length - 1, xc = (X0 + X1) / 2;
+    const cut = (L, a, b, n) => { if (!(A.q && (R.fill === "rib" || R.fill === "quilt"))) return L; const out = L.filter((q) => !(q[2] && q[0] > a && q[0] < b)), y = (t) => { let i = 1; while (i < L.length - 1 && L[i][0] < t) i++; const p = L[i - 1], q = L[i], k = (t - p[0]) / ((q[0] - p[0]) || 1); return p[1] + (q[1] - p[1]) * k; }; for (let k = 0; k <= n; k++) { const t = a + (b - a) * k / n, g = (b - a) / n; if (A.q > 1) out.push([t - g * 0.18, y(t - g * 0.18), 1, 0]); out.push([t, y(t), 1, 1]); if (A.q > 1) out.push([t + g * 0.18, y(t + g * 0.18), 1, 0]); } return out.sort((p, q) => p[0] - q[0]); };
+    // the cushion: [z, y, is it sat on, sewn]
+    const cu = cut(A.pick([[-0.25, -0.01, 1], [0.16, 0.002, 1], [0.245, -0.03, 0]], [[-0.25, -0.012, 1], [-0.05, -0.008, 1], [0.15, 0.002, 1], [0.215, -0.002, 1], [0.25, -0.035, 0]], [[-0.25, -0.012, 1], [-0.12, -0.012, 1], [0.02, -0.006, 1], [0.13, 0.002, 1], [0.195, 0.002, 1], [0.232, -0.012, 0], [0.252, -0.05, 0]]), -0.17, 0.15, A.pick(3, 3, 5)).concat([[0.24, foot - cy, 0]]);
+    A.grid(nc, cu.length - 1, (i, j) => { const c = cols[i], q = cu[j]; return [c[0], j === cu.length - 1 ? foot : cy + q[1] + c[1] * (q[2] ? 1 : 0.4) - (q[3] && c[3] !== "h" ? 0.007 : 0), z + q[0], q[3] && c[3] !== "h" ? 0.45 : c[2]]; }, (i, j) => (cu[j + 1][2] ? M[cols[i][3]] : R.hide), { mid: () => [xc, foot - 0.05, z] });
+    A.box(X1 - X0 - 0.03, Math.max(0.03, foot - floorY + 0.02), 0.42, xc, (foot + floorY) / 2 + 0.005, z - 0.01, stuff(0x18191b));
+    for (const e of [X0, X1]) A.box(0.006, 0.10, 0.47, e + (e < xc ? 0.004 : -0.004), cy - 0.075, z - 0.01, R.hide, 0, 0, 0, 0.7);
+    // the back: [height / bh, forward, is it leant on, sewn]
+    const M4 = mtx(0, cy, z - 0.22, RECL * 0.8, 0, 0), bk = cut(A.pick([[-0.06, 0.045, 1], [0.45, 0.064, 1], [0.92, 0.044, 1], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.18, 0.064, 1], [0.55, 0.062, 1], [0.86, 0.052, 1], [0.97, 0.034, 0], [1.0, 0.0, 0]], [[-0.06, 0.045, 1], [0.12, 0.062, 1], [0.35, 0.068, 1], [0.6, 0.060, 1], [0.82, 0.053, 1], [0.92, 0.046, 0], [0.98, 0.028, 0], [1.0, 0.0, 0]]), 0.12, 0.78, A.pick(3, 4, 6)).concat([[0.985, -0.045, 0], [0.9, -0.065, 0], [-0.06, -0.07, 0]]);
+    A.grid(nc, bk.length - 1, (i, j) => { const c = cols[i], q = bk[j], fr = q[1] > 0; return [c[0], q[0] * bh, q[1] + (fr ? c[1] * (q[2] ? 1.1 : 0.4) - (q[3] && c[3] !== "h" ? 0.007 : 0) : 0), fr ? (q[3] && c[3] !== "h" ? 0.45 : c[2]) : 0.7]; }, (i, j) => (j >= bk.length - 3 ? R.back : bk[j + 1][2] ? M[cols[i][3]] : R.hide), { M: M4, mid: () => [xc, bh * 0.4, -0.02] });
+    for (const e of [X0, X1]) A.put(boxGeo(0.006, bh, 0.10), R.hide, M4.clone().multiply(mtx(e + (e < xc ? 0.004 : -0.004), bh * 0.46, 0)), 0.8);
+    for (const s of rs) { if (R.short) break; const mid = s.side === 0; A.pillow(Math.min(0.26, s.w * 0.5), mid ? 0.10 : 0.155, 0.09, 0.52, R.hide, M4.clone().multiply(mtx(s.x, bh + (mid ? 0.055 : 0.11), -0.006, 0.08))); if (A.q && !mid) for (const e of [-0.05, 0.05]) A.tube([[s.x + e, bh - 0.02, -0.02], [s.x + e, bh + 0.07, -0.014]], 0.0055, R.metal, { M: M4, n: 5, cap: null }); }
+    if (rs.length === 3 && A.q > 1) { const c = rs.find((s) => s.side === 0); A.pillow(0.19, 0.30, 0.05, 0.3, R.hide, M4.clone().multiply(mtx(c.x, bh * 0.52, 0.055))); A.put(boxGeo(0.05, 0.006, 0.006), R.metal, M4.clone().multiply(mtx(c.x, bh * 0.52 + 0.142, 0.082))); }
+  }
+  // ---- THE DASH. One surface from the glass to the knees, its ends swept into the doors.
+  const DARK = stuff(0x0c0d0e), RUBBER = stuff(0x151617), RED = stuff(0xb5231c, GLOSS);
+  function dashBoard(A, R, F) {
+    const T = F.dashTopY, fz = F.fz, zF = F.zF, hw = F.dW / 2, line = !!R.line, bh = F.bandH, floorY = F.floorY, airy = line ? 0.05 : 0, y1 = T - 0.066 - bh, kn = Math.max(floorY + 0.24, y1 - 0.26);
+    // [how far behind the glass, z, y, the stuff between it and the next]
+    const full = [[1, zF - 0.012, T - 0.016, "t"], [1, zF - 0.09, T - 0.002, "t"], [0, fz + 0.10, T + 0.007, "t"], [0, fz + 0.045, T + 0.009, "t"], [0, fz + 0.016, T + 0.004, "t"], [0, fz + 0.002, T - 0.006, "t"], [0, fz - 0.006, T - 0.019, "t"], [0, fz - 0.0062, T - 0.030, "s"], [0, fz - 0.0060, T - 0.0345, "t"], [0, fz + 0.001, T - 0.046, "t"],
+      [0, fz + 0.014, T - 0.053, "d"], [0, fz + 0.015, T - (line ? 0.074 : 0.059), "d"], [0, fz + 0.002, T - (line ? 0.076 : 0.061), "b"], [0, fz - 0.003, y1 + bh * 0.5, "b"], [0, fz + 0.000, y1, "d"], [0, fz + 0.010, y1 - 0.004, "l"], [0, fz + 0.004, y1 - 0.014, "l"], [0, fz + 0.002 + airy * 0.4, y1 - 0.05, "l"], [0, fz + 0.022 + airy, (y1 + kn) / 2 - 0.02, "l"], [0, fz + 0.06 + airy, kn + 0.02, "l"], [0, fz + 0.10 + airy, kn - 0.005, "d"], [0, fz + 0.18, kn + 0.03, "d"]];
+    const L = A.pick(full.filter((q, i) => [0, 4, 6, 10, 12, 14, 18, 20].indexOf(i) >= 0), full.filter((q, i) => [1, 3, 9, 13, 16].indexOf(i) < 0), full), of = { t: R.top, s: R.thread, d: DARK, b: R.band, l: R.low }, nx = A.pick(4, 8, 14);
+    if (!A.q) L[2][3] = "t";
+    A.grid(nx, L.length - 1, function (i, j) { const u = i / nx * 2 - 1, q = L[j], e = Math.pow(Math.abs(u), 5) * 0.045; return [u * hw, q[2] - (q[0] ? 0.010 * u * u : 0), q[1] + (q[0] ? 0 : e), q[3] === "d" ? 0.55 : 1]; }, (i, j) => of[L[j][3]], { face: [0, 0.6, -1] });
+    // a drawer on the side away from the wheel
+    if (A.q) { const gx = -Math.sign(F.wheelX || 1) * hw * 0.52, gy = (y1 + kn) / 2 + 0.03, gw = Math.min(0.40, hw * 0.52); for (const [w, h, x, y] of [[gw, 0.0035, 0, 0.055], [gw, 0.0035, 0, -0.06], [0.0035, 0.115, gw / 2, -0.0025], [0.0035, 0.115, -gw / 2, -0.0025]]) A.box(w, h, 0.012, gx + x, gy + y, fz + 0.011 + airy * 0.7 + (y < 0 ? 0.008 : 0), DARK, 0.1); A.pillow(0.075, 0.016, 0.014, 0.4, R.metal, mtx(gx, gy + 0.038, fz + 0.002 + airy * 0.6)); }
+  }
+  // A HOOD over dials: a tube squared off, open toward the driver. Its back lies in the dash.
+  function pod(A, x, y, w, h, zb, zl, zf, m, p) {
+    const n = A.pick(8, 14, 24), e = 2 / (p || 3), s = (v) => Math.sign(v) * Math.pow(Math.abs(v), e), L = A.pick([[zb, 0.86, 1, 0], [zl, 1, 1, 0], [zl + 0.004, 0.94, 0.7, 0], [zf, 0.90, 0.35, 0]], [[zb, 0.84, 1, 0], [zl + 0.05, 0.985, 1, 0], [zl + 0.004, 1, 1, 0], [zl, 0.965, 0.9, 0], [zl + 0.004, 0.935, 0.6, 0], [zf, 0.90, 0.35, 0]], [[zb, 0.84, 1, 0], [zl + 0.09, 0.95, 1, 0], [zl + 0.04, 0.99, 1, 0], [zl + 0.006, 1, 1, 0], [zl + 0.0008, 0.985, 1, 0], [zl, 0.96, 0.9, 0], [zl + 0.004, 0.938, 0.6, 0], [zf, 0.90, 0.35, 0]]);
+    A.grid(n, L.length - 1, (i, j) => { const a = (i + 0.5) / n * Math.PI * 2, q = L[j]; return [x + w / 2 * q[1] * s(Math.cos(a)), y + h / 2 * q[1] * s(Math.sin(a)), q[0], q[2]]; }, (i, j) => (j >= L.length - 2 ? DARK : m), { wrap: true, mid: (j) => (j >= L.length - 2 ? [x, y, L[j][0]] : [x, y, L[j][0]]) });
+    A.disc(w / 2 * 0.91, h / 2 * 0.91, DARK, mtx(x, y, zf, 0, Math.PI, 0), n, p || 3);
+  }
+  // where the air comes out
+  function vent(A, R, kind, x, y, z, w) {
+    const M = (dx, dy, dz) => mtx(x + dx, y + dy, z + dz, 0, Math.PI, 0);
+    if (kind === "round") { const r = w || 0.036; A.ring(r, 0.0075, R.metal, M(0, 0, -0.004)); A.disc(r, r, DARK, M(0, 0, 0.001)); if (A.q) { for (const k of A.q > 1 ? [-0.5, 0, 0.5] : [0]) A.box(2 * r * Math.sqrt(1 - k * k) * 0.96, 0.0032, 0.010, x, y + k * r, z - 0.004, RUBBER, 0.35); A.pillow(0.012, 0.012, 0.010, 1, R.metal, mtx(x, y, z - 0.008), 6, 4); } return; }
+    const W = w || (kind === "box" ? 0.115 : 0.15), H = kind === "box" ? 0.062 : 0.030; if (A.q) { A.rbox(W, H, 0.018, 0.007, x, y, z, kind === "box" ? RUBBER : R.metal); A.box(W - 0.012, H - 0.011, 0.006, x, y, z - 0.0075, DARK); const n = kind === "box" ? 4 : 2; for (let k = 0; k < n; k++) A.box(W - 0.014, 0.0028, 0.010, x, y + (k - (n - 1) / 2) * (H - 0.014) / n, z - 0.008, RUBBER, 0.3); A.box(0.010, 0.010, 0.012, x + W * 0.16, y, z - 0.011, R.metal); } else A.box(W, H, 0.016, x, y, z - 0.002, DARK);
+  }
+  // what lies between two chairs, and climbs to the dash: one line, a section along it
+  function console_(A, R, F) {
+    const con = R.con, floorY = F.floorY, T = F.dashTopY, fz = F.fz, w = F.conW, top = F.conTop, z1 = F.driver.z - 0.30, sh = F.driver.z + 0.13, high = con === "bridge", yT = T - 0.075 - F.bandH - (R.mid === "stack" && !R.own ? 0.150 : 0);
+    const path = con === "tray" ? [[0, top - 0.005, fz + 0.06], [0, top, fz - 0.06], [0, top, sh], [0, top + 0.004, z1]] : A.pick([[0, yT, fz + 0.022], [0, top + (yT - top) * 0.3, fz - 0.03], [0, top, fz - 0.14], [0, top, z1]], [[0, yT, fz + 0.022], [0, lerpN(top, yT, 0.55), fz + 0.004], [0, lerpN(top, yT, 0.18), fz - 0.055], [0, top + 0.004, fz - 0.15], [0, top, sh - 0.06], [0, top, z1]], [[0, yT, fz + 0.022], [0, lerpN(top, yT, 0.72), fz + 0.014], [0, lerpN(top, yT, 0.42), fz - 0.008], [0, lerpN(top, yT, 0.16), fz - 0.052], [0, top + 0.010, fz - 0.115], [0, top, fz - 0.19], [0, top, sh - 0.06], [0, top, z1]]);
+    const n = path.length, deep = (j) => (con !== "tray" && j < n - A.pick(2, 3, 4) ? 0.10 : path[j][1] - floorY), wd = (j) => w * (high && j < n - 2 ? 1.18 : 1), side = R.low, panel = con === "tray" ? stuff(0x17181a, GLOSS) : R.band.k === METAL && !high ? stuff(0x18191b, GLOSS) : R.band;
+    A.sweep(path, function (j) { const h = deep(j), a = wd(j) / 2; return A.pick([[-a, -h], [-a, 0], [a, 0], [a, -h]], [[-a, -h], [-a, -0.016], [-a + 0.012, 0], [-a * 0.70, 0.002], [a * 0.70, 0.002], [a - 0.012, 0], [a, -0.016], [a, -h]], [[-a, -h], [-a, -0.018], [-a + 0.005, -0.005], [-a + 0.018, 0.001], [-a * 0.70, 0.002], [-a * 0.68, -0.002], [a * 0.68, -0.002], [a * 0.70, 0.002], [a - 0.018, 0.001], [a - 0.005, -0.005], [a, -0.018], [a, -h]]); },
+      A.pick((i) => (i === 1 ? panel : side), (i) => (i === 3 ? panel : side), (i) => (i === 5 ? panel : i === 4 || i === 6 ? R.metal : side)), { side: [-1, 0, 0], cap: side });
+    if (!A.q) return;
+    const cup = (x, z) => { A.ring(0.036, 0.0045, R.metal, mtx(x, top + 0.004, z, -Math.PI / 2, 0, 0)); A.disc(0.034, 0.034, DARK, mtx(x, top + 0.003, z, -Math.PI / 2, 0, 0), A.pick(8, 12, 18)); };
+    const lidZ0 = z1 + 0.004, lidZ1 = F.driver.z - 0.05;
+    // the lid one rests an arm on, its thread along both sides
+    A.pillow(w * 0.96, 0.052, lidZ1 - lidZ0, 0.28, R.hide, mtx(0, top + 0.026, (lidZ0 + lidZ1) / 2), A.pick(6, 12, 20), A.pick(3, 4, 6));
+    if (A.q > 1) for (const e of [1, -1]) A.strap([[e * w * 0.36, top + 0.0515, lidZ0 + 0.03], [e * w * 0.36, top + 0.0525, (lidZ0 + lidZ1) / 2], [e * w * 0.36, top + 0.0515, lidZ1 - 0.03]], 0.004, R.thread);
+    if (con === "tray") {
+      A.box(w * 0.56, 0.004, 0.17, 0, top + 0.003, sh + 0.12, stuff(0x26272a, CLOTH)); A.box(0.004, 0.012, 0.17, 0, top + 0.006, sh + 0.12, R.band); cup(-0.040, sh - 0.045); cup(0.040, sh - 0.045); return;
+    }
+    if (R.gate) { cup(0, F.driver.z + 0.01); return; }
+    const two = w > 0.19 && con !== "manual"; if (two) { cup(-0.040, F.driver.z + 0.005); cup(0.040, F.driver.z + 0.005); } else cup(con === "manual" ? -w * 0.16 : 0, F.driver.z + 0.005);
+    if (con === "manual") {      // a stick in its boot
+      A.sweep([[0, top, sh + 0.02], [0, top + 0.035, sh + 0.014], [0, top + 0.075, sh + 0.006]], (j) => { const n = A.pick(4, 8, 12), r = [0.052, 0.036, 0.011][j], o = []; for (let i = 0; i < n; i++) { const a = (i + 0.5) / n * 6.2832; o.push([Math.cos(a) * r * (1 + (i & 1 ? 0.10 : 0)), Math.sin(a) * r]); } return o; }, stuff(0x1a1a1c, HIDE), { side: [1, 0, 0] });
+      A.ring(0.052, 0.005, R.metal, mtx(0, top + 0.004, sh + 0.02, -Math.PI / 2, 0, 0)); A.tube([[0, top + 0.06, sh + 0.009], [0, top + 0.135, sh - 0.006]], 0.0055, R.metal); A.pillow(0.046, 0.050, 0.046, 0.95, R.wheel === "wood" ? R.rim : stuff(0x161617, GLOSS), mtx(0, top + 0.152, sh - 0.010));
+      A.tube([[w * 0.30, top + 0.012, F.driver.z + 0.03], [w * 0.30, top + 0.035, F.driver.z + 0.10], [w * 0.30, top + 0.052, F.driver.z + 0.16]], 0.011, R.rim);       // the brake for the hand
+    } else if (high) {           // a row of keys, and the gears under three of them; a tray for what one carries
+      { const a = fz - 0.10, b = sh + 0.125, d = a - b; if (d > 0.05) { A.rbox(w * 0.60, 0.012, d, 0.005, 0, top + 0.003, (a + b) / 2, R.metal); A.box(w * 0.55, 0.004, d - 0.012, 0, top + 0.0085, (a + b) / 2, RUBBER); } }
+      for (let k = 0; k < 3; k++) A.pillow(0.030, 0.010, 0.022, 0.45, R.metal, mtx((k - 1) * 0.040, top + 0.006, sh + 0.03), 8, 4); A.pillow(0.028, 0.014, 0.028, 0.5, RED, mtx(0, top + 0.008, sh + 0.085), 10, 4);
+      for (let k = 0; k < 4; k++) A.pillow(0.020, 0.008, 0.014, 0.45, stuff(0x1a1b1d, GLOSS), mtx((k - 1.5) * 0.028, top + 0.006, sh - 0.015), 8, 4);
+    } else {                     // a lever for an automatic
+      A.box(0.030, 0.004, 0.13, 0, top + 0.004, sh + 0.02, DARK); A.tube([[0, top, sh + 0.015], [0, top + 0.055, sh + 0.004]], 0.007, R.metal); A.pillow(0.046, 0.046, 0.062, 0.6, R.rim, mtx(0, top + 0.078, sh, -0.2)); A.pillow(0.012, 0.018, 0.012, 0.6, R.metal, mtx(0.024, top + 0.080, sh + 0.006), 6, 4);
+    }
+  }
+  // the middle of the dash: gives the picture that stands there back, or null
+  function dashMiddle(A, R, F, pic) {
+    const T = F.dashTopY, fz = F.fz, bh = F.bandH, y1 = T - 0.066 - bh;
+    if (R.mid === "tablet") {      // a sheet of glass on a foot, free of the dash
+      const w = Math.min(0.36, F.cabW * 0.225), h = w * 0.62, y = T + 0.052 - h / 2 + 0.028, z = fz - 0.052, M = mtx(0, y, z, -0.10, 0, 0);
+      A.pillow(w + 0.016, h + 0.016, 0.014, 0.14, stuff(0x0d0e10, GLOSS), M, A.pick(8, 16, 24), A.pick(3, 4, 6)); if (A.q) A.box(0.10, 0.05, 0.05, 0, y - 0.02, z + 0.03, DARK); else A.put(quadGeo(w, h), stuff(R.glow, LIT), M.clone().multiply(mtx(0, 0, -0.009)));
+      pic.push([w, h, ATLAS.wide, M.clone().multiply(mtx(0, 0, -0.0088))]); return { w: w, h: h, M: M };
+    }
+    const own = R.own, sw = own ? Math.min(0.28, F.cabW * 0.16) : Math.min(0.235, F.cabW * 0.14);      // (a hero car's own pieces stand round the place the screen always had)
+    if (R.mid === "stack") {
+      const h = sw * 0.6, y = own ? T - 0.075 - h * 0.1 : T - 0.064 - h / 2, z = fz - (own ? 0.044 : 0.020), M = mtx(0, y, z, -0.12, own ? -0.15 : 0, 0); A.pillow(sw + 0.026, h + 0.022, 0.05, 0.16, stuff(0x0f1012, GLOSS), M.clone().multiply(mtx(0, 0, 0.018)), A.pick(8, 16, 24), A.pick(3, 4, 6));
+      if (!A.q) A.put(quadGeo(sw, h), stuff(R.glow, LIT), M.clone().multiply(mtx(0, 0, -0.0095))); pic.push([sw, h, ATLAS.map, M.clone().multiply(mtx(0, 0, -0.0092))]);
+      if (A.q) { const ky = Math.min(y1 - 0.012, y - h / 2 - 0.036); A.pillow(sw * 0.98, 0.046, 0.018, 0.2, stuff(0x141517, GLOSS), mtx(0, ky, fz - 0.006, -0.1), 16, 4); for (const e of [-1, 1]) { A.tube([[e * sw * 0.36, ky, fz - 0.012], [e * sw * 0.36, ky - 0.001, fz - 0.028]], 0.015, R.metal, { n: A.pick(4, 10, 16) }); } if (A.q > 1) for (let k = -2; k <= 2; k++) A.pillow(0.018, 0.014, 0.008, 0.4, k ? stuff(0x2a2b2e) : RED, mtx(k * 0.022, ky, fz - 0.017), 8, 4); }
+      return null;
+    }
+    if (R.mid === "radio") {
+      const w = 0.190, h = 0.058, y = T - 0.066 - bh * 0.5 - (bh > 0.05 ? 0 : 0.052), z = fz - 0.009; A.rbox(w + 0.014, h + 0.012, 0.016, 0.005, 0, y, z + 0.004, R.metal); pic.push([w, h, ATLAS.radio, mtx(0, y, z - 0.0052)]);
+      if (A.q) { for (const e of [-1, 1]) A.tube([[e * (w / 2 + 0.028), y, fz - 0.002], [e * (w / 2 + 0.028), y, fz - 0.026]], 0.013, R.metal, { n: A.pick(4, 10, 16) }); if (A.q > 1) for (let k = 0; k < 3; k++) { A.box(0.13, 0.004, 0.004, 0, y - 0.052 - k * 0.015, fz + 0.001, DARK); A.box(0.012, 0.011, 0.010, -0.035 + k * 0.032, y - 0.052 - k * 0.015, fz - 0.004, R.metal); } }
+      else A.box(w, h, 0.004, 0, y, z - 0.004, stuff(R.glow, LIT));
+    }
+    return null;
+  }
+  const quadGeo = (w, h) => shapeCached("cabq|" + kf([w, h]), () => new THREE.PlaneGeometry(w, h).rotateY(Math.PI));
+
+  // ---- THE WHEEL, in its own frame: the driver looks along +z at it
+  function steeringWheel(A, R, r) {
+    const kind = R.wheel, thin = kind === "wood" || kind === "thin", t = thin ? 0.0135 : 0.0175, flat = kind === "sport" ? 0.80 : 9, n = A.pick(14, 28, 44), k = A.pick(4, 7, 12), sec = [], hub = stuff(0x1a1b1d);
+    for (let i = 0; i < k; i++) { const a = i / k * Math.PI * 2; sec.push([Math.cos(a) * t, Math.sin(a) * t * (thin ? 1 : 1.10)]); }
+    const pt = (a) => { const y = Math.sin(a) * r, m = -flat * r; return [Math.cos(a) * r, y < m ? m + (y - m) * 0.25 : y, 0]; }, path = []; for (let j = 0; j < n; j++) path.push(pt(j / n * Math.PI * 2));
+    const seamAt = Math.floor(k / 2);      // (the inside of the rim, where the hide is sewn)
+    A.sweep(path, sec, (i, j) => { const a = (j + 0.5) / n * Math.PI * 2; if (R.rimTop && Math.abs(Math.sin(a)) > 0.74) return R.rimTop; return A.q > 1 && !thin && i === seamAt && R.rim.k !== PLASTIC ? R.thread : R.rim; }, { close: true, side: (j) => { const a = j / n * Math.PI * 2; return [Math.cos(a), Math.sin(a), 0]; } });
+    // thumbs rest at ten and at two
+    if (A.q > 1 && !thin) for (const e of [0.52, Math.PI - 0.52]) A.pillow(0.036, 0.050, 0.036, 0.9, R.rim, mtx(Math.cos(e) * (r - 0.004), Math.sin(e) * (r - 0.004), -0.001, 0, 0, e), 10, 6);
+    const spoke = (a, w0, w1, m, th, dz) => { const c = Math.cos(a), s = Math.sin(a), e = pt(a), l = Math.hypot(e[0], e[1]) - t * 0.4; A.sweep([[c * 0.030, s * 0.030, 0.014 + (dz || 0)], [c * l * 0.55, s * l * 0.55, 0.008 + (dz || 0) * 0.5], [c * l, s * l, 0.001]], (j) => { const w = [w0, (w0 + w1) / 2, w1][j] / 2, h = (th || 0.012) / 2; return [[-w, -h], [w, -h], [w * 0.8, h], [-w * 0.8, h]]; }, m, { side: [-s, c, 0] }); };
+    const button = (x, y, z, w, h, m) => A.pillow(w, h, 0.008, 0.4, m, mtx(x, y, z), 8, 4), big = kind === "four" ? 1.25 : 1;
+    if (kind === "wood") {
+      for (let i = 0; i < 3; i++) { const a = -Math.PI / 2 + i * 2.0944; spoke(a, 0.030, 0.034, R.spokes || R.metal, 0.005); if (A.q) for (let q = 0; q < 3; q++) { const d = r * (0.38 + q * 0.17), z = 0.0105 - d / r * 0.006; A.disc(0.0088, 0.0088, DARK, mtx(Math.cos(a) * d, Math.sin(a) * d, z - 0.0032, 0, Math.PI, 0), A.pick(6, 8, 12)); } }
+      A.pillow(0.088, 0.088, 0.040, 0.85, hub, mtx(0, 0, 0.004)); if (A.q) A.ring(0.044, 0.003, R.metal, mtx(0, 0, -0.006));
+    } else if (kind === "thin") {
+      for (const a of [0, Math.PI]) spoke(a, 0.034, 0.020, R.metal, 0.010); A.pillow(0.100, 0.100, 0.045, 0.8, R.hide, mtx(0, 0, 0.004)); if (A.q) { const L = []; for (let i = 0; i <= 10; i++) { const a = Math.PI + 0.25 + i / 10 * (Math.PI - 0.5); L.push([Math.cos(a) * r * 0.70, Math.sin(a) * r * 0.70, -0.004]); } A.tube(L, 0.0042, R.metal, { n: 6 }); }
+    } else {
+      const m = kind === "sport" ? R.rimTop || stuff(0x1f2023, HIDE) : hub, two = kind === "two", ax = kind === "four" ? [0.14, Math.PI - 0.14, -0.72, Math.PI + 0.72] : [-0.04, Math.PI + 0.04]; for (const a of ax) spoke(a, 0.050 * big, 0.034, m, 0.016);
+      if (kind === "three") spoke(-Math.PI / 2, 0.044, 0.034, R.metal, 0.010); if (kind === "sport") for (const e of [-0.20, 0.20]) spoke(-Math.PI / 2 + e, 0.020, 0.018, R.metal, 0.008); if (two) spoke(-Math.PI / 2, 0.030, 0.050, m, 0.012);
+      A.pillow(0.125 * big, 0.100 * big, 0.048, 0.55, R.rim.k === HIDE ? stuff(0x202124, HIDE) : hub, mtx(0, -0.004, 0.004), A.pick(6, 12, 20), A.pick(3, 5, 8));
+      if (A.q) for (const e of [1, -1]) { if (two) { A.tube([[e * 0.090 - 0.006, -0.004, -0.004], [e * 0.090 + 0.006, -0.004, -0.004]], 0.0095, R.metal, { n: 8 }); } else { A.pillow(0.042, 0.030, 0.012, 0.35, stuff(0x111214, GLOSS), mtx(e * 0.094, -0.003, -0.001), 10, 4); if (A.q > 1) for (const q of [-0.012, 0, 0.012]) button(e * 0.094 + q, -0.003, -0.008, 0.0095, 0.016, q ? stuff(0x3a3c40) : R.metal); } }
+      if (A.q && kind === "sport") for (const e of [1, -1]) A.sweep([[e * 0.080, 0.020, 0.030], [e * 0.118, 0.040, 0.028], [e * 0.138, 0.085, 0.026]], [[-0.016, -0.002], [0.016, -0.002], [0.016, 0.002], [-0.016, 0.002]], R.metal, { up: [0, 0, 1], cap: R.metal });     // the paddles behind it
+    }
+    if (A.q) { const z = kind === "wood" || kind === "thin" ? -0.017 : -0.0215, b = R.badge; A.tube([[0, 0, z], [0, 0, z - 0.006]], 0.0165, b.tone, { n: b.sides || 14, cap: b.tone }); A.ring(0.0185, 0.0022, R.metal, mtx(0, 0, z - 0.002), A.pick(8, 12, 18)); }
+  }
+  /* ---- A CARD: the inside of a door, or of the wall where there is none. One surface pressed out of a sheet: a roll along the glass,
+     a band, a rest for the arm, a pocket, the mesh of a loudspeaker. skin(z, y): where the metal behind it stands. */
+  function cardOf(A, R, side, z0, z1, y0, y1, skin, o) {
+    o = o || {}; const L = z1 - z0, H = y1 - y0, arm = 0.62 - 0.02, a0 = o.a0 == null ? 0.14 : o.a0, a1 = o.a1 == null ? 0.70 : o.a1, p0 = 0.12, p1 = 0.60, mid = R.doorMid || R.door, sm = (a, b, t) => { t = Math.max(0, Math.min(1, (t - a) / (b - a))); return t * t * (3 - 2 * t); };
+    const V = A.pick([[0], [0.30], [0.60], [0.64], [0.80], [1]], [[0], [0.06], [0.27], [0.30], [0.42], [0.53], [arm], [0.625], [0.77], [0.80], [0.93], [1]], [[0], [0.05], [0.14], [0.26], [0.275], [0.29], [0.38], [0.46], [0.53], [0.585], [0.61], [0.625], [0.66], [0.765], [0.775], [0.79], [0.80], [0.87], [0.95], [1]]).map((v) => v[0]);
+    const Uq = A.pick([0, 0.2, 0.6, 1], [0, 0.03, a0, a0 + 0.10, (a0 + a1) / 2, a1 - 0.04, a1 + 0.05, 0.97, 1], [0, 0.02, 0.06, a0 - 0.02, a0 + 0.04, a0 + 0.11, 0.38, 0.50, p1 - 0.02, p1 + 0.015, a1 - 0.05, a1, a1 + 0.05, 0.86, 0.94, 0.98, 1]), U = Uq.filter((u, i) => !i || u > Uq[i - 1]);
+    const out = (u, v) => {
+      let r = 0.008 + 0.014 * sm(0.785, 0.82, v) * (1 - 0.7 * sm(0.94, 1, v)) + 0.004 * sm(0.30, 0.45, v) * (1 - sm(0.76, 0.78, v));
+      const inA = sm(a0 - 0.03, a0 + 0.09, u) * (1 - sm(a1 - 0.06, a1 + 0.06, u)); if (!o.bare) r += (o.rest || 0.046) * inA * sm(0.42, 0.55, v) * (1 - sm(0.605, 0.628, v));
+      const inP = sm(p0 - 0.03, p0 + 0.03, u) * (1 - sm(p1 - 0.02, p1 + 0.02, u)); if (!o.bare) r += inP * (0.030 * sm(0.03, 0.08, v) + 0.010 * sm(0.10, 0.26, v)) * (1 - sm(0.272, 0.292, v));
+      return r * (1 - 0.75 * Math.max(1 - sm(0, 0.03, u), sm(0.97, 1, u)));
+    };
+    A.grid(U.length - 1, V.length - 1, function (i, j) { const u = U[i], v = V[j], z = z0 + L * u, y = y0 + H * v, x = Math.min(o.max || 9, skin(z, y)) - out(u, v), slot = !o.bare && Math.abs(v - 0.292) < 0.01 && u > p0 && u < p1; return [side * x, y, z, slot ? 0.35 : v < 0.05 ? 0.8 : !o.bare && v > 0.36 && v < 0.5 && u > a0 && u < a1 ? 0.72 : 1]; },
+      (i, j) => { const u = (U[i] + U[i + 1]) / 2, v = (V[j] + V[j + 1]) / 2; if (v > 0.785) return R.doorTop; if (v > 0.765 && v < 0.777 && A.q > 1) return R.thread; if (v > 0.62) return mid; if (!o.bare && v > 0.50 && u > a0 && u < a1 + 0.04) return R.hide; return R.door; }, { face: [-side, 0, 0] });
+    if (!A.q || o.bare) return;
+    const at = (u, v) => { const z = z0 + L * u, y = y0 + H * v; return [side * (Math.min(o.max || 9, skin(z, y)) - out(u, v)), y, z]; }, turn = -side * Math.PI / 2;
+    // the voice of it: a ring, a mesh, its small brother at the glass
+    { const p = at(0.80, 0.235), r = Math.min(0.074, L * 0.13); A.ring(r, 0.0055, R.metal, mtx(p[0] - side * 0.002, p[1], p[2], 0, turn, 0)); A.disc(r, r, stuff(0x1a1b1d, CLOTH), mtx(p[0] - side * 0.003, p[1], p[2], 0, turn, 0)); }
+    // what opens it, in its cup; what one pulls it shut by
+    { const p = at(Math.min(0.88, a1 + 0.12), 0.70); A.pillow(0.012, 0.050, 0.120, 0.4, DARK, mtx(p[0], p[1], p[2]), 12, 5); A.sweep([[p[0] - side * 0.006, p[1] + 0.004, p[2] + 0.050], [p[0] - side * 0.020, p[1] + 0.004, p[2] + 0.020], [p[0] - side * 0.018, p[1] + 0.002, p[2] - 0.045]], [[-0.009, -0.0025], [0.009, -0.0025], [0.009, 0.0025], [-0.009, 0.0025]], R.metal, { side: [0, 1, 0], cap: R.metal }); }
+    if (A.q > 1) { const p = at(a1 - 0.10, 0.60), n = o.row ? 1 : 4; A.pillow(0.042, 0.010, 0.10, 0.3, stuff(0x121315, GLOSS), mtx(p[0] + side * 0.018, y0 + H * 0.612 + 0.003, p[2]), 14, 4); for (let i = 0; i < n; i++) A.pillow(0.014, 0.008, 0.018, 0.4, stuff(0x34363a), mtx(p[0] + side * (n > 1 ? (i & 1 ? 0.028 : 0.009) : 0.018), y0 + H * 0.612 + 0.009, p[2] + (n > 1 ? (i > 1 ? 0.022 : -0.014) : 0)), 8, 4); }
+  }
+  // the inside of a real door (loftDoor hangs it on the leaf): its card, and the metal round it in the colour of the room
+  function cabinDoor(D, style, more) {
+    const d = D.spec, side = d.side, R = roomOf(style), A = cabinAcc({ floorY: D.y0 - 0.02, roofY: Math.max(D.y1, D.belt + 0.3), dashTopY: 9, dashFaceZ: 9, cushionY: -9, glow: null }, CBZ.isMobileDevice ? 1 : 2), dk = D.geos.dark, lim = Math.abs(D.hx) - 0.135;
+    /* where the leaf's inner panel stands at (z, y): the triangle of it a line across the car meets, or the nearest it has */
+    const P = dk.attributes.position, N = dk.attributes.normal, X = dk.index, tris = [], n = X ? X.count : P.count; for (let i = 0; i < n; i += 3) { const t = [0, 1, 2].map((k) => { const v = X ? X.getX(i + k) : i + k; return [P.getZ(v), P.getY(v), Math.abs(P.getX(v)), N.getX(v) * side]; }); if (t[0][3] < -0.5) tris.push(t); }
+    const skin = function (z, y) {
+      let best = 9, bd = 1e9, bx = Math.abs(D.hx) - 0.075;
+      for (const t of tris) { const [a, b, c] = t, q = (b[1] - c[1]) * (a[0] - c[0]) + (c[0] - b[0]) * (a[1] - c[1]); if (Math.abs(q) > 1e-9) { const u = ((b[1] - c[1]) * (z - c[0]) + (c[0] - b[0]) * (y - c[1])) / q, v = ((c[1] - a[1]) * (z - c[0]) + (a[0] - c[0]) * (y - c[1])) / q, w = 1 - u - v; if (u > -0.01 && v > -0.01 && w > -0.01) best = Math.min(best, u * a[2] + v * b[2] + w * c[2]); } if (best === 9) for (const p of t) { const e = (p[0] - z) * (p[0] - z) + (p[1] - y) * (p[1] - y); if (e < bd) { bd = e; bx = p[2]; } } }
+      return best < 9 ? best : bx;
+    };
+    const z0 = d.z0 + 0.026, z1 = d.z1 - 0.030;
+    cardOf(A, R, side, z0, z1, D.y0 + 0.035, D.belt - 0.006, (z, y) => Math.max(lim + 0.062, skin(z, y) - 0.001), { row: d.row, rest: 0.046, a0: d.row ? 0.20 : 0.10, a1: d.row ? 0.72 : 0.62 });
+    A.put(dk, (p) => (p.y > D.belt - 0.01 ? R.doorTop : R.door));
+    for (const g of more || []) A.put(g, DARK);
+    for (let i = 0; i < A.P.length; i += 3) { A.P[i] -= D.hx; A.P[i + 2] -= d.z1; }
+    return bakeCabin(A);
+  }
+  /* ---- THE PICTURES: one canvas for the whole fleet, 1024 x 512 (a phone: half as wide and high).
+     Two clusters (a quiet one, and a sporting one with the rev counter in the middle), the faces of two loose dials, a map,
+     the wide sheet of a car that has no dials, a radio, a call box. No brand, no clock, no number the game does not know: the
+     needles are live meshes, in the car he sits in (vehicles.js seatDriver). */
+  const A0 = Math.PI * 1.25, A1 = -Math.PI * 0.25;
+  const ATLAS = { W: 1024, H: 512, quiet: [0, 0, 512, 163], sport: [512, 0, 512, 163], map: [0, 168, 400, 240], wide: [404, 168, 440, 275], speedo: [848, 168, 172, 172], tach: [848, 340, 172, 172], radio: [0, 412, 200, 100], box: [204, 412, 196, 100],
+    dials: { quiet: [{ cx: 128, cy: 84, r: 70, kind: "speed", max: 160 }, { cx: 384, cy: 84, r: 70, kind: "tach", max: 8 }], sport: [{ cx: 256, cy: 82, r: 76, kind: "tach", max: 8 }, { cx: 82, cy: 92, r: 58, kind: "speed", max: 160 }],
+      wide: [{ cx: 76, cy: 84, r: 58, kind: "speed", max: 160 }], speedo: [{ cx: 86, cy: 86, r: 78, kind: "speed", max: 160 }], tach: [{ cx: 86, cy: 86, r: 78, kind: "tach", max: 8 }] } };
   let _atlasMat = null;
   function drawAtlas(ctx) {
-    const W = ATLAS.W;
-    ctx.fillStyle = "#020304"; ctx.fillRect(0, 0, W, ATLAS.H);
-    // cluster backing: a soft pool of light behind each dial
-    ATLAS.dials.forEach(function (d) {
-      const gr = ctx.createRadialGradient(d.cx, d.cy, 4, d.cx, d.cy, d.r + 10);
-      gr.addColorStop(0, "#0b1a24"); gr.addColorStop(1, "#020304");
-      ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r + 10, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = "#5c6a74"; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, Math.PI * 2); ctx.stroke();
-      const steps = d.kind === "speed" ? 16 : 16, major = d.kind === "speed" ? 2 : 2;
-      for (let i = 0; i <= steps; i++) {
-        const t = i / steps, a = ATLAS.a0 + (ATLAS.a1 - ATLAS.a0) * t;
-        const big = i % major === 0;
-        const red = d.kind === "tach" && t * d.max >= 6.5;
-        ctx.strokeStyle = red ? "#ff4a3a" : big ? "#e8eef2" : "#9aa6ae";
-        ctx.lineWidth = big ? 3 : 1.5;
-        const r0 = d.r - (big ? 14 : 8), r1 = d.r - 3;
-        ctx.beginPath();
-        ctx.moveTo(d.cx + Math.cos(a) * r0, d.cy - Math.sin(a) * r0);
-        ctx.lineTo(d.cx + Math.cos(a) * r1, d.cy - Math.sin(a) * r1);
-        ctx.stroke();
-        if (big) {
-          const v = d.kind === "speed" ? Math.round(t * d.max) : Math.round(t * d.max);
-          ctx.fillStyle = red ? "#ff6a5a" : "#cfd8de";
-          ctx.font = "bold 12px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
-          const rt = d.r - 26;
-          ctx.fillText(String(v), d.cx + Math.cos(a) * rt, d.cy - Math.sin(a) * rt);
-        }
+    const at = (cell, fn) => { const r = ATLAS[cell]; ctx.save(); ctx.beginPath(); ctx.rect(r[0], r[1], r[2], r[3]); ctx.clip(); ctx.translate(r[0], r[1]); fn(r[2], r[3]); ctx.restore(); }, text = (s, x, y, px, col, w, al) => { ctx.fillStyle = col; ctx.font = (w || "bold") + " " + px + "px sans-serif"; ctx.textAlign = al || "center"; ctx.textBaseline = "middle"; ctx.fillText(s, x, y); };
+    const fill = (col, x, y, w, h) => { ctx.fillStyle = col; ctx.fillRect(x, y, w, h); }, line = (col, w, pts) => { ctx.strokeStyle = col; ctx.lineWidth = w; ctx.lineJoin = ctx.lineCap = "round"; ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.stroke(); };
+    // ink: face, ring, marks, numbers, red, word
+    const dial = function (d, ink, light) {
+      ctx.fillStyle = ink[0]; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r + 2, 0, 7); ctx.fill(); if (light) { const g = ctx.createRadialGradient(d.cx, d.cy, d.r * 0.2, d.cx, d.cy, d.r); g.addColorStop(0, "rgba(0,0,0,0)"); g.addColorStop(1, light); ctx.fillStyle = g; ctx.fill(); }
+      ctx.strokeStyle = ink[1]; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r, 0, 7); ctx.stroke();
+      const n = d.kind === "speed" ? 32 : 32, big = d.kind === "speed" ? 4 : 4;
+      for (let i = 0; i <= n; i++) {
+        const t = i / n, a = A0 + (A1 - A0) * t, c = Math.cos(a), s = Math.sin(a), b = i % big === 0, red = d.kind === "tach" && t * d.max >= 6.5, l = b ? 0.17 : 0.09; ctx.strokeStyle = red ? ink[4] : ink[2]; ctx.lineWidth = (b ? 3.2 : 1.4) * d.r / 70; ctx.beginPath(); ctx.moveTo(d.cx + c * d.r * (0.94 - l), d.cy - s * d.r * (0.94 - l)); ctx.lineTo(d.cx + c * d.r * 0.94, d.cy - s * d.r * 0.94); ctx.stroke();
+        if (b) text(String(Math.round(t * d.max)), d.cx + c * d.r * 0.61, d.cy - s * d.r * 0.61, Math.round(d.r * (d.kind === "tach" ? 0.21 : 0.165)), red ? ink[4] : ink[3]);
       }
-      if (d.kind === "tach") {
-        ctx.strokeStyle = "#ff3a2a"; ctx.lineWidth = 4;
-        ctx.beginPath();
-        ctx.arc(d.cx, d.cy, d.r - 2, -(ATLAS.a0 + (ATLAS.a1 - ATLAS.a0) * (6.5 / 8)), -ATLAS.a1);
-        ctx.stroke();
-      }
-      ctx.fillStyle = "#3cd8f8"; ctx.font = "bold 11px sans-serif"; ctx.textAlign = "center";
-      ctx.fillText(d.kind === "speed" ? "MPH" : "RPM x1000", d.cx, d.cy + d.r * 0.52);
-      ctx.fillStyle = "#11181d"; ctx.beginPath(); ctx.arc(d.cx, d.cy, 9, 0, Math.PI * 2); ctx.fill();
-    });
-    // the strip between the dials: gear letters, a fuel bar outline
-    ctx.fillStyle = "#cfd8de"; ctx.font = "bold 22px sans-serif"; ctx.textAlign = "center";
-    ctx.fillText("D", 256, 70);
-    ctx.fillStyle = "#6c7880"; ctx.font = "bold 11px sans-serif";
-    ctx.fillText("P R N", 256, 96);
-    ctx.strokeStyle = "#5c6a74"; ctx.lineWidth = 1.5; ctx.strokeRect(222, 124, 68, 9);
-    ctx.fillStyle = "#3cd8f8"; ctx.fillRect(224, 126, 44, 5);
-    // ---- the centre screen: a street map with a route ------------------
-    const S = ATLAS.sc, x0 = S[0], y0 = S[1], w = S[2], h = S[3];
-    ctx.fillStyle = "#0a1015"; ctx.fillRect(x0, y0, w, h);
-    ctx.strokeStyle = "#1f2a33"; ctx.lineWidth = 6;
-    for (let i = 0; i < 7; i++) {
-      ctx.beginPath(); ctx.moveTo(x0 + i * 82 + 20, y0); ctx.lineTo(x0 + i * 82 - 30, y0 + h); ctx.stroke();
-      ctx.beginPath(); ctx.moveTo(x0, y0 + i * 52 + 14); ctx.lineTo(x0 + w, y0 + i * 52 + 34); ctx.stroke();
-    }
-    ctx.fillStyle = "#12301f"; ctx.fillRect(x0 + 300, y0 + 40, 120, 70);        // a park block
-    ctx.fillStyle = "#0e2230"; ctx.fillRect(x0 + 40, y0 + 200, 150, 60);         // water
-    ctx.strokeStyle = "#3cd8f8"; ctx.lineWidth = 7; ctx.lineJoin = "round";
-    ctx.beginPath();
-    ctx.moveTo(x0 + 250, y0 + h - 40); ctx.lineTo(x0 + 262, y0 + 190); ctx.lineTo(x0 + 350, y0 + 176);
-    ctx.lineTo(x0 + 372, y0 + 70); ctx.stroke();
-    ctx.fillStyle = "#ffaa24";
-    ctx.beginPath(); ctx.moveTo(x0 + 250, y0 + h - 62); ctx.lineTo(x0 + 238, y0 + h - 30); ctx.lineTo(x0 + 262, y0 + h - 30); ctx.fill();
-    // bottom bar: fan + seat-heat marks (icons, no values)
-    ctx.fillStyle = "#050809"; ctx.fillRect(x0, y0 + h - 22, w, 22);
-    ctx.fillStyle = "#9aa6ae";
-    for (let i = 0; i < 4; i++) ctx.fillRect(x0 + 200 + i * 10, y0 + h - 8 - i * 3, 6, 4 + i * 3);
-    ctx.fillRect(x0 + 30, y0 + h - 14, 22, 5); ctx.fillRect(x0 + w - 52, y0 + h - 14, 22, 5);
+      if (d.kind === "tach") { ctx.strokeStyle = ink[4]; ctx.lineWidth = d.r * 0.05; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r * 0.955, -(A0 + (A1 - A0) * (6.5 / 8)), -A1); ctx.stroke(); }
+      text(d.kind === "speed" ? "MPH" : "RPM x1000", d.cx, d.cy + d.r * 0.52, Math.round(d.r * 0.14), ink[5]); ctx.fillStyle = "#101214"; ctx.beginPath(); ctx.arc(d.cx, d.cy, d.r * 0.12, 0, 7); ctx.fill();
+    };
+    const streets = function (x0, y0, w, h, ground, road, wide_, green, sea) {
+      ctx.save(); ctx.beginPath(); ctx.rect(x0, y0, w, h); ctx.clip(); fill(ground, x0, y0, w, h); fill(sea, x0 - 10, y0 + h * 0.74, w * 0.5, h * 0.4); fill(green, x0 + w * 0.60, y0 + h * 0.12, w * 0.24, h * 0.22);
+      for (let i = 0; i < 9; i++) { line(road, i % 3 ? 3 : wide_, [[x0 + (i / 7.5) * w, y0 - 5], [x0 + (i / 7.5) * w - w * 0.12, y0 + h + 5]]); line(road, i % 3 === 1 ? wide_ : 3, [[x0 - 5, y0 + (i / 6.5) * h], [x0 + w + 5, y0 + (i / 6.5) * h + h * 0.06]]); }
+      line("#2f8fff", 7, [[x0 + w * 0.46, y0 + h * 0.86], [x0 + w * 0.51, y0 + h * 0.58], [x0 + w * 0.76, y0 + h * 0.62], [x0 + w * 0.84, y0 + h * 0.20]]); ctx.fillStyle = "#ffffff"; ctx.beginPath(); ctx.moveTo(x0 + w * 0.46, y0 + h * 0.80); ctx.lineTo(x0 + w * 0.435, y0 + h * 0.90); ctx.lineTo(x0 + w * 0.485, y0 + h * 0.90); ctx.fill(); ctx.restore();
+    };
+    fill("#030405", 0, 0, ATLAS.W, ATLAS.H);
+    const cool = ["#070a0d", "#66727c", "#c9d2d9", "#e9eef2", "#ff4a3a", "#7d8a94"], warm = ["#0b0a09", "#a79b86", "#efe3c6", "#f6ecd4", "#ff4a2a", "#b7a888"];
+    at("quiet", function () { fill("#040608", 0, 0, 512, 163); for (const d of ATLAS.dials.quiet) dial(d, cool, "rgba(40,96,130,0.35)"); text("D", 256, 66, 30, "#f0f4f6"); text("P  R  N", 256, 96, 11, "#6c7880"); ctx.strokeStyle = "#5c6a74"; ctx.lineWidth = 1.5; ctx.strokeRect(222, 124, 68, 9); fill("#dfe7ec", 224, 126, 44, 5); });
+    at("sport", function () { fill("#050505", 0, 0, 512, 163); dial(ATLAS.dials.sport[1], cool); dial(ATLAS.dials.sport[0], ["#d9a713", "#f1e9d2", "#141210", "#141210", "#c01810", "#3a2c06"]); ctx.strokeStyle = "#6e767c"; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(430, 92, 58, 0, 7); ctx.stroke(); line("#3a4249", 1.5, [[380, 92], [480, 92]]); line("#3a4249", 1.5, [[430, 42], [430, 142]]); ctx.strokeStyle = "#3a4249"; ctx.beginPath(); ctx.arc(430, 92, 30, 0, 7); ctx.stroke(); ctx.fillStyle = "#e6463a"; ctx.beginPath(); ctx.arc(441, 84, 6, 0, 7); ctx.fill(); });
+    at("map", function (w, h) { streets(0, 0, w, h - 34, "#11161b", "#2b353e", 8, "#173223", "#10293c"); fill("#07090b", 0, h - 34, w, 34); for (let i = 0; i < 5; i++) { ctx.fillStyle = i === 1 ? "#2f8fff" : "#87929b"; ctx.beginPath(); ctx.arc(w * (0.14 + i * 0.18), h - 17, 7, 0, 7); ctx.fill(); } fill("rgba(8,11,14,0.86)", 12, 12, 130, 42); line("#e8edf1", 5, [[30, 44], [30, 26], [48, 26]]); line("#e8edf1", 5, [[42, 19], [50, 26], [42, 33]]); fill("#c6ced5", 64, 22, 62, 7); fill("#6d7882", 64, 36, 44, 6); });
+    at("wide", function (w, h) { fill("#0e1114", 0, 0, w, h); streets(156, 0, w - 156, h - 30, "#191e23", "#38424b", 9, "#1c3d2a", "#143247"); dial(ATLAS.dials.wide[0], ["#0e1114", "#39434c", "#aab4bc", "#dfe6eb", "#ff5a48", "#7c8790"]); text("P   R   N   D", 76, 160, 13, "#8b96a0"); fill("#dfe6eb", 97, 170, 14, 3); /* the car, seen from behind, and its lane */ line("#2f8fff", 3, [[48, 238], [62, 184]]); line("#2f8fff", 3, [[104, 238], [90, 184]]); ctx.fillStyle = "#c9d0d6"; ctx.beginPath(); ctx.moveTo(58, 226); ctx.lineTo(94, 226); ctx.lineTo(91, 206); ctx.lineTo(61, 206); ctx.fill(); fill("#b2261d", 60, 215, 7, 4); fill("#b2261d", 85, 215, 7, 4); fill("#050607", 0, h - 30, w, 30); for (let i = 0; i < 7; i++) { ctx.fillStyle = ["#59c063", "#2f8fff", "#d6dce1", "#87929b", "#d99a2b", "#87929b", "#87929b"][i]; ctx.beginPath(); ctx.arc(w * (0.2 + i * 0.1), h - 15, 7.5, 0, 7); ctx.fill(); } });
+    at("speedo", function () { fill("#050505", 0, 0, 172, 172); dial(ATLAS.dials.speedo[0], warm, "rgba(120,84,30,0.25)"); }); at("tach", function () { fill("#050505", 0, 0, 172, 172); dial(ATLAS.dials.tach[0], warm, "rgba(120,84,30,0.25)"); });
+    at("radio", function (w, h) { fill("#121314", 0, 0, w, h); fill("#2a1d08", 14, 12, w - 28, 40); fill("#d9a24a", 14, 33, w - 28, 1.5); for (let i = 0; i <= 22; i++) fill("#e6b765", 20 + i * 7.2, i % 5 ? 28 : 22, 1.6, i % 5 ? 6 : 12); text("55  60  70  80  100  120  140  160", w / 2, 44, 9, "#f0cf90"); fill("#ff5a2a", 118, 14, 2.5, 36); for (let i = 0; i < 5; i++) { fill("#3a3d40", 18 + i * 34, 64, 28, 22); fill("#8d9296", 18 + i * 34, 64, 28, 2); } });
+    at("box", function (w, h) { fill("#0a0f0c", 0, 0, w, h); for (let i = 0; i < 6; i++) { fill("#1f5a34", 10, 12 + i * 14, 28, 6); fill(i === 1 ? "#d9a24a" : "#2f8a52", 46, 12 + i * 14, 60 + ((i * 37) % 70), 6); } });
   }
   function screenMat() {
     if (_atlasMat) return _atlasMat;
     let tex = null;
     try {
       if (typeof document !== "undefined" && document.createElement) {
-        const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone");
-        const dw = phone ? 256 : ATLAS.W, dh = phone ? 256 : ATLAS.H;
-        const paint = function (ctx) {
-          ctx.save();
-          if (phone) ctx.scale(dw / ATLAS.W, dh / ATLAS.H);
-          drawAtlas(ctx);
-          ctx.restore();
-        };
-        if (CBZ.lazyCanvasTexture) {
-          tex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "cabin-screens" });
-        } else {
-          const cv = document.createElement("canvas");
-          cv.width = dw; cv.height = dh;
-          const ctx = cv.getContext && cv.getContext("2d");
-          if (ctx) { paint(ctx); tex = new THREE.CanvasTexture(cv); }
+        const phone = !!(CBZ.isMobileDevice || CBZ.deviceClass === "phone"), dw = phone ? ATLAS.W / 2 : ATLAS.W, dh = phone ? ATLAS.H / 2 : ATLAS.H;
+        const paint = function (ctx) { ctx.save(); if (phone) ctx.scale(0.5, 0.5); drawAtlas(ctx); ctx.restore(); };
+        if (CBZ.lazyCanvasTexture) tex = CBZ.lazyCanvasTexture(dw, dh, paint, { name: "cabin-screens" });
+        else {
+          const cv = document.createElement("canvas"); cv.width = dw; cv.height = dh;
+          const ctx = cv.getContext && cv.getContext("2d"); if (ctx) { paint(ctx); tex = new THREE.CanvasTexture(cv); }
           if (tex && CBZ.freeCanvasAfterUpload) CBZ.freeCanvasAfterUpload(tex);
         }
       }
@@ -1333,47 +1571,48 @@
     mats.set("interior-atlas", _atlasMat);
     return _atlasMat;
   }
-  // a quad facing -Z (the occupants), UVs cut from an atlas rect
-  function atlasQuad(w, h, rect, m) {
-    const g = new THREE.PlaneGeometry(w, h);
-    g.rotateY(Math.PI);                       // face the seats: u runs to the driver's right
-    const uv = g.attributes.uv;
-    const u0 = rect[0] / ATLAS.W, u1 = (rect[0] + rect[2]) / ATLAS.W;
-    const v1 = 1 - rect[1] / ATLAS.H, v0 = 1 - (rect[1] + rect[3]) / ATLAS.H;
-    for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) < 0.5 ? u0 : u1, uv.getY(i) < 0.5 ? v0 : v1);
-    g.applyMatrix4(m);
+  // [w, h, cell, matrix, round] ... -> one geometry of pictures facing the seats
+  function pictures(list) {
+    const P = [], N = [], T = [], I = [], v = new THREE.Vector3();
+    for (const [w, h, c, M, round] of list) {
+      const nx = -M.elements[8], ny = -M.elements[9], nz = -M.elements[10], b = P.length / 3, n = round ? 20 : 4, put = (x, y) => { v.set(x * w, y * h, 0).applyMatrix4(M); P.push(v.x, v.y, v.z); N.push(nx, ny, nz); T.push((c[0] + (0.5 - x) * c[2]) / ATLAS.W, 1 - (c[1] + (0.5 - y) * c[3]) / ATLAS.H); };
+      // (the picture's left is the driver's left: +x)
+      for (let i = 0; i < n; i++) { const a = (i + (round ? 0 : 0.5)) / n * Math.PI * 2; if (round) put(Math.cos(a) * 0.5, Math.sin(a) * 0.5); else put(Math.sign(Math.cos(a)) * 0.5, Math.sign(Math.sin(a)) * 0.5); }
+      for (let i = 1; i + 1 < n; i++) I.push(b, b + i + 1, b + i);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(P), 3)); g.setAttribute("normal", new THREE.BufferAttribute(Int8Array.from(N, (q) => Math.round(q * 127)), 3, true)); g.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(T), 2)); g.setIndex(I); g.computeBoundingSphere(); g._shared = true;
+    if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(g, ["normal"]);
     return g;
   }
 
-  // atlas quads → one indexed, packed geometry that KEEPS its uvs
-  function quadsGeo(list) {
-    let n = 0, ni = 0;
-    for (let i = 0; i < list.length; i++) {
-      const pc = list[i].attributes.position.count;
-      n += pc; ni += list[i].index ? list[i].index.count : pc;
-    }
-    const pos = new Float32Array(n * 3), nrm = new Int8Array(n * 3), uvs = new Float32Array(n * 2);
-    const idx = new Uint16Array(ni);
-    let vo = 0, io = 0;
-    for (let i = 0; i < list.length; i++) {
-      const g = list[i], pc = g.attributes.position.count, o3 = vo * 3;
-      pos.set(g.attributes.position.array, o3);
-      const ns = g.attributes.normal.array;
-      for (let k = 0; k < pc * 3; k++) { const q = Math.round(ns[k] * 127); nrm[o3 + k] = q < -127 ? -127 : q > 127 ? 127 : q; }
-      uvs.set(g.attributes.uv.array, vo * 2);
-      if (g.index) { const ia = g.index.array; for (let k = 0; k < ia.length; k++) idx[io + k] = ia[k] + vo; io += ia.length; }
-      else { for (let k = 0; k < pc; k++) idx[io + k] = vo + k; io += pc; }
-      vo += pc;
-      g.dispose();
-    }
-    const out = new THREE.BufferGeometry();
-    out.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-    out.setAttribute("normal", new THREE.BufferAttribute(nrm, 3, true));
-    out.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    out.setIndex(new THREE.BufferAttribute(idx, 1));
-    out.computeBoundingSphere();
-    if (CBZ.isMobileDevice && CBZ.gpuOnlyAttrs) CBZ.gpuOnlyAttrs(out, ["normal"]);
+  /* ---- WHOLE OR LIGHT ----------------------------------------------------------
+     The renderer asks __cbzFar for every mesh whose geometry carries _cbzFar (vendor/three.r187.js projectObject). A whole
+     piece ({ up: how many parents to the car's body }) is drawn inside CABIN_FAR, the light room ({ lite, up }) whenever
+     the whole one is not. Distances are those of a lens of sixty degrees: through a scope the car is as near as it looks.
+     What stands in an instanced pool is not judged here (its object sits at the origin): carinstances.js takes one or
+     the other when it takes the car, by the same rule (CBZ.cabinFar.whole). */
+  const CABIN_FAR = { out: 26, in: 22 };
+  CABIN_FAR.whole = function (d2, was, cam) { const e = cam && cam.projectionMatrix.elements, k = e && e[15] === 0 ? Math.max(1, e[5] / 1.7321) : 1, r = (was ? CABIN_FAR.out : CABIN_FAR.in) * k; return d2 < r * r; };
+  CBZ.cabinFar = CABIN_FAR;
+  self.__cbzFar = function (o, cam) {
+    if (o.isInstancedMesh) return false;
+    const f = o.geometry._cbzFar; let v = o; for (let i = 0; i < f.up && v.parent; i++) v = v.parent;
+    const e = v.matrixWorld.elements, c = cam.matrixWorld.elements, dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], u = v.userData;
+    const near = v._cabNear = !!u._cabinBuilt && (CABIN_FAR.force != null ? CABIN_FAR.force : CABIN_FAR.whole(dx * dx + dy * dy + dz * dz, v._cabNear === true, cam));
+    return f.lite ? near : !near;
+  };
+  function plainCabinOpts(o) {
+    const out = { cabW: o.cabW, zR: o.zR, zF: o.zF, zTR: o.zTR, zTF: o.zTF, roofW: o.roofW, beltY: o.beltY, roofY: o.roofY, floorY: o.floorY, rows: o.rows, seatLayout: o.seatLayout || null, openRear: !!o.openRear, open: !!o.open };
+    if (o.doorSpans && o.doorSpans.length) out.doorSpans = o.doorSpans.map((s) => [s[0], s[1]]);
     return out;
+  }
+  // where the dials are and which cell shows them, from the room's own numbers alone (the needles stand on them)
+  function gaugesOf(R, D) {
+    const T = D.dashTopY, fz = D.dashFaceZ, list = [], dials = [];
+    const add = function (cell, w, h, x, y, z, M, round) { const c = ATLAS[cell]; for (const d of ATLAS.dials[cell]) { const p = new THREE.Vector3((0.5 - d.cx / c[2]) * w, (0.5 - d.cy / c[3]) * h, -0.004); if (M) p.applyMatrix4(M); else p.add(new THREE.Vector3(x, y, z)); dials.push({ kind: d.kind, max: d.max, a0: A0, a1: A1, x: p.x, y: p.y, z: p.z, r: d.r / c[2] * w }); } list.push([w, h, c, M || mtx(x, y, z), round]); };
+    if (R.gauge === "twin") { const r = Math.min(0.062, D.cabW * 0.034); for (const [cell, e] of [["speedo", 1], ["tach", -1]]) add(cell, r * 2, r * 2, D.wheelX + e * (r + 0.016), T - 0.004, fz - 0.030, null, true); return { list, dials, r, w: r * 4 + 0.032, h: r * 2, y: T - 0.004, z: fz - 0.030 }; }
+    if (R.gauge === "none") { const w = Math.min(0.36, D.cabW * 0.225), h = w * 0.62, M = mtx(0, T + 0.080 - h / 2, fz - 0.052, -0.10, 0, 0), c = ATLAS.wide; for (const d of ATLAS.dials.wide) { const p = new THREE.Vector3((0.5 - d.cx / c[2]) * w, (0.5 - d.cy / c[3]) * h, -0.0125).applyMatrix4(M); dials.push({ kind: d.kind, max: d.max, a0: A0, a1: A1, x: p.x, y: p.y, z: p.z, r: d.r / c[2] * w }); } return { list, dials, w: 0, h: 0, y: T, z: fz }; }
+    const w = Math.min(0.32, D.cabW * 0.19), h = w * 0.32, y = T - h * 0.1, z = fz - 0.052; add(R.gauge === "sport" ? "sport" : "quiet", w, h, D.wheelX, y, z); return { list, dials, w, h, y, z };
   }
 
   /* dressCabin(root, o) -> cabinInfo (also written to root.userData.cabinInfo)
@@ -1385,488 +1624,184 @@
        o.roofY   headliner height
        o.floorY  cabin floor pan top
        o.rows    1 / 2 / 3 seat rows (optional; a HINT for an unnamed layout)
-       o.seatLayout  (optional) a city/carseats.js kind: coupe2 coupe4 sedan5
-                 suv6 suv7 pickup6 van3 van6 cab2. Absent: the style's kind
-                 (carseats KIND_BY_STYLE), else read off the cabin box.
-       o.doorSpans [[z0,z1],...] the real doors (buildCarDoors) — no card there */
-  /* THE CABIN HAS A FAR CUT. Past ~120 m nothing inside a car reads through
-     its glass at phone resolution, yet every car kept drawing its baked room
-     (up to ~17k verts), its lit screens and its wheel. A geometry tagged
-     _cbzFar is skipped by the renderer (vendor/three.r187.js projectObject
-     calls self.__cbzFar) past `out` from the camera and comes back inside
-     `in`: glass and body stay, the margin keeps it from flickering at the
-     line. Instanced pools are not judged here (their object sits at the
-     origin); carinstances.js drops the cabin from a car's far-tier proxy. */
-  const CABIN_FAR = { out: 34, in: 28 };
-  CBZ.cabinFar = CABIN_FAR;
-  self.__cbzFar = function (o, cam) {
-    if (o.isInstancedMesh) return false;
-    const f = o.geometry._cbzFar, e = o.matrixWorld.elements, c = cam.matrixWorld.elements;
-    const dx = e[12] - c[12], dy = e[13] - c[13], dz = e[14] - c[14], d2 = dx * dx + dy * dy + dz * dz;
-    const off = o._cbzFarOff === true ? d2 > f.in * f.in : d2 > f.out * f.out;
-    o._cbzFarOff = off;
-    return off;
-  };
-  function plainCabinOpts(o) {
-    const out = {
-      cabW: o.cabW, zR: o.zR, zF: o.zF, zTR: o.zTR, zTF: o.zTF, roofW: o.roofW,
-      beltY: o.beltY, roofY: o.roofY, floorY: o.floorY, rows: o.rows,
-      seatLayout: o.seatLayout || null, openRear: !!o.openRear, open: !!o.open,
-    };
-    if (o.doorSpans && o.doorSpans.length) out.doorSpans = o.doorSpans.map(function (s) { return [s[0], s[1]]; });
-    return out;
-  }
+       o.seatLayout  (optional) a city/carseats.js kind; absent: the style's kind, else read off the cabin box
+       o.doorSpans [[z0,z1],...] the real doors (they bring their own cards: cabinDoor)
+       o.openRear a tailgate car: no wall behind. o.open: no roof. */
   function dressCabin(root, o, opts) {
     const SEATS = CBZ.carSeats;
     if (!SEATS) return null;
-    const styleKey = (opts && opts.style) || _cabinStyle || null;
-    const kind = o.seatLayout || (SEATS.KIND_BY_STYLE[styleKey] || null);
-    const Lay = SEATS.layout({
-      cabW: o.cabW, zR: o.zR, zF: o.zF, zTR: o.zTR, zTF: o.zTF, roofW: o.roofW,
-      beltY: o.beltY, roofY: o.roofY, floorY: o.floorY, rows: o.rows,
-    }, kind);
-    const D = Lay.drive;
-    const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
-    const beltY = D.beltY, roofY = D.roofY, gh = D.gh, zTR = D.zTR, zTF = D.zTF;
-    const roofW = D.roofW, floorY = D.floorY, wallH = D.wallH;
-    const dashTopY = D.dashTopY, dashZ = D.dashZ, dashD = D.dashD, fz = D.dashFaceZ;
-    const wheelX = D.wheelX, wheelY = D.wheelY, wheelZ = D.wheelZ, wheelR = D.wheelR;
-    const cushionY = D.cushionY;
-    const seats = Lay.seats, driver = seats[0];
-    const RAKE = 0.42;
-    const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
-    const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
-    const dialsOut = ATLAS.dials.map(function (d) {
-      // atlas u runs to the driver's RIGHT (-X): the left dial sits at +X
-      return {
-        kind: d.kind, max: d.max, a0: ATLAS.a0, a1: ATLAS.a1,
-        x: wheelX + clW * 0.5 - (d.cx / ATLAS.W) * clW,
-        y: clY + clH * 0.5 - (d.cy / ATLAS.cl[3]) * clH,
-        z: clZ - 0.016, r: (d.r / ATLAS.W) * clW,
-      };
-    });
-    const rear = seats.find((s) => s.row === 1);
-    const info = {
+    const style = (opts && opts.style) || _cabinStyle || null, R = roomOf(style);
+    const Lay = SEATS.layout({ cabW: o.cabW, zR: o.zR, zF: o.zF, zTR: o.zTR, zTF: o.zTF, roofW: o.roofW, beltY: o.beltY, roofY: o.roofY, floorY: o.floorY, rows: o.rows }, o.seatLayout || (SEATS.KIND_BY_STYLE[style] || null));
+    const D = Lay.drive, seats = Lay.seats, driver = seats[0], rear = seats.find((s) => s.row === 1), u = root.userData;
+    const info = u.cabinInfo = {
       // legacy four (occupancy has read these for ages)
-      baseY: beltY, peakY: gh, cx: cz, w: cabW,
-      floorY: floorY, roofY: roofY, beltY: beltY,
-      zRear: zR, zFront: zF, rows: Lay.rows, kind: Lay.kind,
-      zRoofRear: zTR,
-      cushionY: cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
-      wheel: { x: wheelX, y: wheelY, z: wheelZ, r: wheelR, rake: RAKE },
-      steerName: "cabin_steer",
-      cluster: { dials: dialsOut },
-      dashFaceZ: fz, dashTopY: dashTopY,
+      baseY: D.beltY, peakY: D.gh, cx: D.cz, w: D.cabW,
+      floorY: D.floorY, roofY: D.roofY, beltY: D.beltY,
+      zRear: D.zR, zFront: D.zF, rows: Lay.rows, kind: Lay.kind, zRoofRear: D.zTR,
+      cushionY: D.cushionY, seatX: D.seatX, seatZ: D.seatZ, rearSeatZ: rear ? rear.z : null,
+      wheel: { x: D.wheelX, y: D.wheelY, z: D.wheelZ, r: D.wheelR, rake: RAKE },
+      steerName: "cabin_steer", cluster: { dials: gaugesOf(R, D).dials },
+      dashFaceZ: D.dashFaceZ, dashTopY: D.dashTopY,
       eye: { x: driver.eye.x, y: driver.eye.y, z: driver.eye.z },
-      doorX: halfW, windowTopY: roofY - 0.05,
+      doorX: D.halfW, windowTopY: D.roofY - 0.05,
       // THE SEAT MODEL (city/carseats.js), plain JSON so a template clone carries it
       seatLayout: { kind: Lay.kind, rows: Lay.rows, seats: seats, doors: Lay.doors },
       dressed: true,
     };
-    root.userData.cabinInfo = info;
-    root.userData._cabinSpec = { o: plainCabinOpts(o), style: styleKey };
-    // On mobile, defer cabin_room / cabin_screens / cabin_steer until the
-    // player actually boards/enters this vehicle (ensureCabin). Saves ~10 MB
-    // of hidden interior geometry across traffic templates at boot.
-    if (CBZ.isMobileDevice && !(opts && opts.force)) {
-      root.userData._cabinBuilt = false;
-      return info;
-    }
-    if (opts && opts.soon && CBZ.inPieces) {
-      const u = root.userData; u._cabinBuilt = false;
-      u._cabinJob = CBZ.inPieces((function* () { yield* cabinSteps(root, o, Lay, D, false); u._cabinBuilt = true; u._cabinJob = null; yield;
-        // (and what the card needs for it: the two programs, the picture of the dials, the corners)
-        if (CBZ.shaderQueue) { CBZ.shaderQueue(root, {}); yield; } if (CBZ.uploadSteps) yield* CBZ.uploadSteps(root, { bytes: 1e6 }); })(), { name: "a car's cabin" });
-      return info;
-    }
-    buildCabinMeshes(root, o, Lay, D, !(opts && opts.disposable));
-    root.userData._cabinBuilt = true;
+    u._cabinSpec = { o: plainCabinOpts(o), style: style, key: style + "|" + JSON.stringify(plainCabinOpts(o)) };
+    const lite = new THREE.Mesh(roomGeos(u._cabinSpec, 0).room, cabinMat()); lite.name = "cabin_lite"; lite.castShadow = false; lite.userData.noSeal = true; root.add(lite);
+    // (a phone builds the whole of it for the cars he comes near: ensureCabin)
+    u._cabinBuilt = false; if (!CBZ.isMobileDevice) hangCabin(root, roomGeos(u._cabinSpec, 2));
     return info;
   }
-  function buildCabinMeshes(root, o, Lay, D, sharedGeo) { const it = cabinSteps(root, o, Lay, D, sharedGeo); while (!it.next().done) {} }
-  // (the same a piece at a time: ahead, for the car he walks up to, cabinSoon below. It was 20 to 60 ms in the frame he got in, on a Mac)
-  function* cabinSteps(root, o, Lay, D, sharedGeo) {
-    const own = roomOf(root.userData._cabinSpec && root.userData._cabinSpec.style), theme = Object.assign({}, THEMES[Lay.kind] || THEMES.sedan5, own || {}), TONE = own && own.tone ? Object.assign({}, TONES, own.tone) : TONES;
-    const A = cabinAcc();
-    const cabW = D.cabW, halfW = D.halfW, zR = D.zR, zF = D.zF, cl = D.cl, cz = D.cz;
-    const beltY = D.beltY, roofY = D.roofY, gh = D.gh, zTR = D.zTR, zTF = D.zTF;
-    const roofW = D.roofW, floorY = D.floorY, wallH = D.wallH;
-    const dashTopY = D.dashTopY, dashZ = D.dashZ, dashD = D.dashD, fz = D.dashFaceZ;
-    const wheelX = D.wheelX, wheelY = D.wheelY, wheelZ = D.wheelZ, wheelR = D.wheelR;
-    const cushionY = D.cushionY;
-    const seats = Lay.seats, driver = seats[0];
-    const front = seats.filter((s) => s.row === 0);
-    const benchFront = front.length === 3;
-    const lastZ = seats[seats.length - 1].z;
-    const bpZ = (zTR + zTF) * 0.5;
-    const RAKE = 0.42;
-
-    // ---- THE BOX. Sealed on five sides; the sixth is the glass. -----------
-    // THE SKIN RULE: the loft glass leans inboard and the windscreen curves,
-    // so every piece stays inside |x| <= cabW/2 - 0.05 below the belt and
-    // roofW/2 - 0.04 at the roof, or it pokes out through the body.
-    A.box(cabW - 0.10, 0.06, cl, 0, floorY - 0.03, cz, TONE.carpet);                       // floor pan
-    seats.forEach(function (s) {                                                        // a mat in every footwell
-      const z1 = s.row === 0 ? zF - 0.10 : s.z + 0.62, z0 = s.z + 0.12;
-      if (z1 - z0 > 0.12) A.rbox(Math.min(0.46, s.w * 0.9), 0.014, z1 - z0, 0.006, s.x, floorY + 0.008, (z0 + z1) * 0.5, TONE.carpet.map((v) => v * 0.8));
-    });
-    const spans = o.doorSpans && o.doorSpans.length ? o.doorSpans.slice().sort((a, b) => a[0] - b[0]) : null;
-    [1, -1].forEach(function (s) {
-      const segs = [];
-      if (!spans) segs.push([zR + cl * 0.02, zF - cl * 0.02]);
-      else {
-        let z = zR + 0.02;
-        for (let i = 0; i < spans.length; i++) {
-          if (spans[i][0] - z > 0.04) segs.push([z, spans[i][0]]);
-          z = Math.max(z, spans[i][1]);
-        }
-        if (zF - 0.02 - z > 0.04) segs.push([z, zF - 0.02]);
+  const RAKE = 0.42, cabCache = new Map();          // key|fineness -> { room, screens, wheel, refs, job }
+  function cabEntry(spec, q) { const k = spec.key + "|" + q; let E = cabCache.get(k); if (!E) cabCache.set(k, E = { key: k, room: null, screens: null, wheel: null, refs: 0, job: null }); return E; }
+  function roomGeos(spec, q) { const E = cabEntry(spec, q); if (E.job) { E.job.finish(); E.job = null; } if (!E.room) { const it = cabinSteps(E, spec, q); while (!it.next().done) {} } return E; }
+  // the whole room on a body: three meshes, the shapes everybody's
+  function hangCabin(root, E) {
+    const D = root.userData.cabinInfo.wheel, mesh = (g, m, name) => { const o = new THREE.Mesh(g, m); o.castShadow = false; o.userData.noSeal = true; if (name) o.name = name; return o; };
+    root.add(mesh(E.room, cabinMat(), "cabin_room"));
+    if (E.screens) { const s = mesh(E.screens, screenMat(), "cabin_screens"); s.userData.carScreen = 0.03; root.add(s); }
+    const steer = new THREE.Group(), spin = new THREE.Group(); steer.name = "cabin_steer"; steer.position.set(D.x, D.y, D.z); steer.rotation.x = D.rake; spin.name = "cabin_steer_spin"; spin.add(mesh(E.wheel, cabinMat())); steer.add(spin); root.add(steer);
+    E.refs++; root.userData._cabinBuilt = true;
+  }
+  // (a piece at a time: ahead, for the car he walks up to. It was 20 to 60 ms in the frame he got in)
+  function* cabinSteps(E, spec, q) {
+    const o = spec.o, R = roomOf(spec.style), SEATS = CBZ.carSeats, Lay = SEATS.layout(o, o.seatLayout || (SEATS.KIND_BY_STYLE[spec.style] || null)), D = Lay.drive;
+    const { cabW, halfW, zR, zF, cl, cz, beltY, roofY, gh, zTR, zTF, roofW, floorY, wallH, wheelX, wheelY, wheelZ, wheelR, cushionY } = D, T = D.dashTopY, fz = D.dashFaceZ, seats = Lay.seats, driver = seats[0], front = seats.filter((s) => s.row === 0), roofed = !o.open;
+    const bPost = !o.open && (Lay.rows > 1 || (o.doorSpans || []).length > 1) ? (zTR + zTF) / 2 : null, G = gaugesOf(R, D), f = { floorY: floorY, roofY: roofY, dashTopY: T, dashFaceZ: fz, cushionY: cushionY, glow: [[G.w ? wheelX : 0, G.y + 0.02, G.z - 0.05, 0.62], [0, T - 0.06, fz - 0.06, 0.50]] }, A = cabinAcc(f, q), pic = G.list.slice();
+    // THE SKIN RULE: the loft glass leans inboard and the windscreen curves, so every piece stays inside
+    // |x| <= cabW/2 - 0.05 below the belt and roofW/2 - 0.04 at the roof, or it pokes out through the body.
+    A.box(cabW - 0.10, 0.06, cl, 0, floorY - 0.03, cz, R.carpet);
+    if (q) seats.forEach(function (s) { const z1 = s.row === 0 ? zF - 0.12 : s.z + 0.60, z0 = s.z + 0.14, w = Math.min(0.44, s.w * 0.88); if (z1 - z0 > 0.12) { A.rbox(w, 0.016, z1 - z0, 0.006, s.x, floorY + 0.009, (z0 + z1) / 2, R.carpet); if (q > 1) for (const e of [1, -1]) A.box(0.008, 0.019, z1 - z0 - 0.01, s.x + e * (w / 2 - 0.004), floorY + 0.010, (z0 + z1) / 2, R.thread); } });
+    const spans = (o.doorSpans || []).slice().sort((a, b) => a[0] - b[0]);
+    for (const s of [1, -1]) {
+      const segs = []; let z = zR + 0.02; for (const d of spans) { if (d[0] - z > 0.04) segs.push([z, d[0]]); z = Math.max(z, d[1]); } if (zF - 0.02 - z > 0.04) segs.push([z, zF - 0.02]);
+      for (const g of segs) cardOf(A, R, s, g[0], g[1], floorY, beltY - 0.012, () => halfW - 0.055, { bare: g[1] - g[0] < 0.5, a0: 0.12, a1: 0.7, row: 1 });
+      if (q) for (const d of spans) A.box(0.060, 0.010, d[1] - d[0] - 0.05, s * (halfW - 0.085), floorY + 0.008, (d[0] + d[1]) / 2, R.metal);       // the sill one steps over
+      // the post a door shuts on, and its rubber: without it daylight stood in the gap
+      for (const d of spans) for (const e of [-1, 1]) { const z = (e < 0 ? d[0] : d[1]) + e * 0.026; if (z > zR + 0.05 && z < zF - 0.05) A.box(0.012, beltY - floorY + 0.01, 0.068, s * (halfW - 0.080), (beltY + floorY) / 2, z, R.doorTop); }
+    }
+    const fwH = Math.max(0.12, T - 0.05 - floorY); A.box(cabW - 0.12, fwH, 0.07, 0, floorY + fwH / 2, zF - 0.05, R.carpet);
+    // a tailgate car's room runs on to the tail (carbody.js cutLid's box is its cargo floor): no wall across it, or the open gate looks at a bulkhead
+    if (!o.openRear) A.box(cabW - 0.12, wallH, 0.07, 0, floorY + wallH / 2, zR + 0.05, R.carpet);
+    yield;
+    // ---- THE ROOF from inside: a cloth that falls away to its rails, and what hangs on it
+    if (roofed) {
+      const hx = roofW / 2 - 0.045, z0 = zTR + 0.01, z1 = zTF - 0.01, nx = A.pick(4, 6, 10); A.grid(nx, A.pick(1, 3, 5), (i, j) => { const u = i / nx * 2 - 1, v = j / A.pick(1, 3, 5), e = Math.pow(Math.abs(u), 4); return [u * hx, roofY - 0.016 - 0.036 * e - 0.012 * Math.pow(Math.abs(v * 2 - 1), 4), lerpN(z0, z1, v)]; }, R.head, { face: [0, -1, 0] });
+      for (const s of [1, -1]) {
+        const xb = s * (halfW - 0.095), xt = s * (roofW / 2 - 0.066), bp = bPost, post = [[-0.045, -0.016], [0.045, -0.016], [0.036, 0.014], [-0.036, 0.014]];
+        A.sweep([[xb, beltY - 0.03, zR + 0.05], [(xb + xt) / 2 + s * 0.012, beltY + gh * 0.5, (zR + zTR) / 2 + 0.01], [xt, roofY - 0.06, zTR + 0.01]], post, R.head, { side: [0, 0, 1], cap: null });
+        if (bp != null) A.sweep([[xb, beltY - 0.04, bp], [(xb + xt) / 2 + s * 0.010, beltY + gh * 0.5, bp], [xt, roofY - 0.05, bp]], [[-0.05, -0.014], [0.05, -0.014], [0.04, 0.012], [-0.04, 0.012]], R.head, { side: [0, 0, 1] });
+        // a sun visor folded up, its mirror's edge, its hinge
+        A.pillow(roofW * 0.33, 0.020, 0.160, 0.28, R.head, mtx(s * roofW * 0.235, roofY - 0.056, zTF - 0.07, -0.12), A.pick(6, 12, 18), A.pick(2, 4, 4)); if (q > 1) { A.tube([[s * roofW * 0.07, roofY - 0.050, zTF - 0.004], [s * roofW * 0.40, roofY - 0.056, zTF - 0.004]], 0.0045, RUBBER, { n: 5 }); }
+        if (q) for (const st of seats) if (st.side === s && !st.isDriver && st.row < 2) { const x = s * (roofW / 2 - 0.085), y = roofY - 0.062; A.tube([[x + s * 0.012, y + 0.010, st.z - 0.04], [x, y - 0.014, st.z - 0.015], [x, y - 0.016, st.z + 0.075], [x + s * 0.012, y + 0.010, st.z + 0.10]], 0.0085, stuff(0x2a2b2e), { n: 6 }); }
       }
-      segs.forEach(function (sg) {
-        const len = sg[1] - sg[0], zc = (sg[0] + sg[1]) * 0.5, xw = s * (halfW - 0.08);
-        A.box(0.06, wallH, len, xw, floorY + wallH * 0.5, zc, TONE.door || TONE.struct);             // card
-        if (len < 0.35) return;
-        A.rbox(0.06, 0.06, len * 0.9, 0.02, xw - s * 0.05, beltY - 0.06, zc, TONE.trim);  // belt ledge
-        A.rbox(0.06, 0.07, Math.min(0.42, len * 0.5), 0.025, xw - s * 0.06, beltY - 0.22, zc, TONE.leather);  // armrest
-        A.rbox(0.04, 0.03, 0.12, 0.012, xw - s * 0.04, beltY - 0.13, zc + len * 0.22, TONE.chrome);        // handle
-        // the speaker: a grille disc low on the card
-        A.ring(0.07, 0.012, mtx(xw - s * 0.035, floorY + 0.16, zc - len * 0.18, 0, s * Math.PI / 2, 0), TONE.trim);
-        A.put(new THREE.CircleGeometry(0.066, 14), TONE.grille, mtx(xw - s * 0.034, floorY + 0.16, zc - len * 0.18, 0, -s * Math.PI / 2, 0));
-      });
-    });
-    const fwH = Math.max(0.12, dashTopY - 0.05 - floorY);
-    A.box(cabW - 0.12, fwH, 0.07, 0, floorY + fwH * 0.5, zF - 0.05, TONE.struct);          // firewall
-    // a tailgate car's room runs on to the tail (carbody.js cutLid's box is its
-    // cargo floor): no wall across it, or the open gate looks at a bulkhead
-    if (!o.openRear) A.box(cabW - 0.12, wallH, 0.07, 0, floorY + wallH * 0.5, zR + 0.05, TONE.struct);      // rear bulkhead
-    // headliner: PALE — the biggest surface a camera above the belt sees, and a
-    // dark one turns the cabin into a hole
-    const roofed = !o.open;                       // (an open car has no headliner, no pillars, no visors and no belts)
-    if (roofed) A.rbox(Math.max(0.4, roofW - 0.10), 0.035, Math.max(0.30, (zTF - zTR) * 0.98), 0.012, 0, roofY - 0.028, (zTR + zTF) * 0.5, TONE.head);
-
+      // the mirror, the lamps over it
+      A.pillow(0.235, 0.066, 0.032, 0.42, stuff(0x141517, GLOSS), mtx(0, roofY - 0.100, zTF - 0.028, 0.10), A.pick(8, 14, 20), A.pick(3, 4, 6)); if (q) { A.disc(0.108, 0.026, stuff(0x9aa6b2, METAL), mtx(0, roofY - 0.1005, zTF - 0.0455, -0.10, Math.PI, 0), 16, 4); A.tube([[0, roofY - 0.090, zTF - 0.015], [0, roofY - 0.040, zTF + 0.008]], 0.010, RUBBER, { n: 6 }); }
+      if (q) { A.pillow(0.150, 0.026, 0.115, 0.3, stuff(0x3a3b3e), mtx(0, roofY - 0.034, zTF - 0.17), 14, 4); for (const e of [-0.038, 0.038]) A.pillow(0.040, 0.008, 0.052, 0.4, stuff(0xf4e6c8, STRIP), mtx(e, roofY - 0.047, zTF - 0.17), 8, 3); if (Lay.rows > 1) A.pillow(0.10, 0.010, 0.060, 0.4, stuff(0xf4e6c8, STRIP), mtx(0, roofY - 0.028, seats[seats.length - 1].z + 0.12), 10, 3); }
+    }
     yield;
-    // ---- PILLARS, handles, the sill -------------------------------------
-    [1, -1].forEach(function (s) {
-      const xIn = s * (halfW - 0.11), xTop = s * (roofW * 0.5 - 0.075);
-      // no A-pillar trim: pulled inboard of the curved loft windscreen it read,
-      // from both front seats, as a second pale pillar floating in the glass a
-      // hand's width from the body's own (measured in the car-showcase FP plates)
-      if (roofed) A.bar([xIn, beltY - 0.02, zR + 0.05], [xTop, roofY - 0.065, zTR + 0.01], 0.07, 0.04, TONE.head);   // C-pillar
-      if (roofed) A.box(0.045, gh - 0.06, 0.10, s * ((halfW - 0.09) + (roofW * 0.5 - 0.07)) * 0.5, beltY + gh * 0.5 - 0.03, bpZ, TONE.head, 0, 0, s * Math.atan2((halfW - 0.09) - (roofW * 0.5 - 0.07), gh));   // B-pillar
-      // grab handles over every passenger door
-      seats.forEach(function (st) {
-        if (st.side !== s || st.isDriver || !roofed) return;
-        A.rbox(0.03, 0.028, 0.18, 0.01, s * (roofW * 0.5 - 0.08), roofY - 0.07, st.z + 0.05, TONE.struct);
-      });
-      A.box(0.065, 0.012, Math.min(1.3, cl * 0.7), s * (halfW - 0.09), floorY + 0.008, cz + 0.05, TONE.trim);   // sill scuff
-    });
-
-    yield;
-    // ---- SEATS: the model's seats, upholstered --------------------------
-    const RECL = -0.2;
-    function backHeight(s) {
-      const want = Math.max(0.30, Math.min(0.72, beltY + gh * 0.06 - s.cushionY)) * (s.row === 0 ? 1 : 0.9);
-      // headrest crown must clear the roof over this row
-      const room = (s.roofY - 0.05) - s.cushionY - 0.23;
-      return Math.max(0.24, Math.min(want, room / Math.cos(RECL), theme.low || 9));
-    }
-    function bucket(s) {
-      const w = s.w, x = s.x, z = s.z, cy = s.cushionY, bh = backHeight(s);
-      // rails + pedestal
-      const baseH = Math.max(0.04, cy - 0.10 - floorY);
-      A.box(w * 0.7, baseH, 0.40, x, floorY + baseH * 0.5, z, TONE.struct);
-      // cushion: a crowned insert between two raised bolsters, a front roll
-      A.rbox(w * 0.66, 0.1, 0.44, 0.03, x, cy - 0.05, z + 0.01, theme.insert, 0, 0, 0, 0.018);
-      [1, -1].forEach(function (b) {
-        A.rbox(w * 0.19, 0.14, 0.47, 0.045, x + b * w * 0.40, cy - 0.035, z, theme.seat);
-      });
-      A.rbox(w * 0.9, 0.09, 0.09, 0.04, x, cy - 0.07, z + 0.215, theme.seat);
-      // backrest in its own reclined frame
-      const bf = mtx(x, cy, z - 0.22, RECL, 0, 0);
-      const at = (lx, ly, lz, rx, ry, rz) => bf.clone().multiply(mtx(lx, ly, lz, rx, ry, rz));
-      A.put(rboxGeo(w * 0.64, bh * 0.94, 0.1, 0.03, 0.012), theme.insert, at(0, bh * 0.49, 0));
-      [1, -1].forEach(function (b) {
-        A.put(rboxGeo(w * 0.2, bh * 0.92, 0.17, 0.05), theme.seat, at(b * w * 0.40, bh * 0.47, 0.035, 0, -b * 0.28, 0));
-      });
-      A.put(rboxGeo(w * 0.78, 0.08, 0.13, 0.035), theme.seat, at(0, bh - 0.02, -0.005));      // shoulder roll
-      if (!theme.low) A.put(rboxGeo(w * 0.52, 0.17, 0.11, 0.045, 0.01), theme.seat, at(0, bh + 0.14, -0.01)); // headrest
-      if (!theme.low) [-0.07, 0.07].forEach(function (px) { A.put(boxGeo(0.014, 0.08, 0.014), TONE.chrome, at(px, bh + 0.03, 0)); });
-      A.put(rboxGeo(w * 0.7, bh * 0.9, 0.03, 0.012), TONE.struct, at(0, bh * 0.47, -0.065));  // the seat's back shell
-    }
-    function bench(row) {
-      const rs = seats.filter((s) => s.row === row);
-      const s0 = rs[0], cy = s0.cushionY, z = s0.z, bh = Math.min.apply(null, rs.map(backHeight));
-      const x0 = Math.max.apply(null, rs.map((s) => s.x + s.w * 0.5)), x1 = Math.min.apply(null, rs.map((s) => s.x - s.w * 0.5));
-      const W = x0 - x1, xc = (x0 + x1) * 0.5;
-      const baseH = Math.max(0.04, cy - 0.10 - floorY);
-      A.box(W * 0.9, baseH, 0.40, xc, floorY + baseH * 0.5, z, TONE.struct);
-      A.rbox(W, 0.12, 0.48, 0.04, xc, cy - 0.06, z, theme.seat, 0, 0, 0, 0.012);
-      A.rbox(W * 0.98, 0.09, 0.09, 0.04, xc, cy - 0.075, z + 0.225, theme.seat);
-      const bf = mtx(xc, cy, z - 0.22, RECL * 0.8, 0, 0);
-      const at = (lx, ly, lz) => bf.clone().multiply(mtx(lx, ly, lz));
-      A.put(rboxGeo(W, bh, 0.12, 0.04, 0.01), theme.seat, at(0, bh * 0.5, 0));
-      rs.forEach(function (s) {
-        // each place: an insert panel, a headrest, the seam between places
-        A.rbox(s.w * 0.62, 0.012, 0.36, 0.005, s.x, cy + 0.003, z + 0.01, theme.insert);
-        A.put(rboxGeo(s.w * 0.6, bh * 0.8, 0.02, 0.008), theme.insert, at(s.x - xc, bh * 0.5, 0.062));
-        A.put(rboxGeo(Math.min(0.28, s.w * 0.5), 0.15, 0.1, 0.04, 0.008), theme.seat, at(s.x - xc, bh + 0.12, -0.01));
-        [-0.06, 0.06].forEach(function (px) { A.put(boxGeo(0.013, 0.07, 0.013), TONE.chrome, at(s.x - xc + px, bh + 0.025, 0)); });
-      });
-      // a fold-down centre armrest in the middle place's back
-      if (rs.length === 3) A.put(rboxGeo(0.2, 0.07, 0.3, 0.03), theme.seat, at(0, 0.24, 0.12));
-    }
-    const rowsDone = {};
-    seats.forEach(function (s) {
-      if (s.bench) { if (!rowsDone[s.row]) { rowsDone[s.row] = true; bench(s.row); } }
-      else bucket(s);
-      // THE BELT: pillar loop over the outboard shoulder, across the chest to
-      // the inboard buckle, and the lap strap. The one object that crosses a
-      // first-person frame at the shoulder.
+    // ---- THE CHAIRS, and the belts across them (who sits behind sits on the plainer cut of the same shape)
+    const B1 = q > 1 ? Object.assign(Object.create(A), { q: 1, pick: (a, b) => b }) : A;
+    const backOf = function (s) { const want = Math.max(0.30, Math.min(0.66, beltY + gh * 0.06 - s.cushionY)) * (s.row === 0 ? 1 : 0.92), crown = R.chair === "shell" ? s.cushionY + 0.02 : 0, room = (s.roofY - 0.05) - s.cushionY - 0.21; return Math.max(0.24, crown ? Math.min(want, room / 1.10) : Math.min(want, room / Math.cos(RECL), R.short || 9)); }, done = {}, lap = q ? R.belt : null;
+    for (const s of seats) {
+      const RR = s.row && R.rearVinyl ? Object.assign({}, R, { hide: R.rearVinyl, insert: R.rearVinyl, fill: "plain" }) : s.row && R.chair === "shell" ? Object.assign({}, R, { chair: "sport" }) : R;
+      if (s.bench) { if (!done[s.row]) { done[s.row] = true; bench(s.row ? B1 : A, seats.filter((t) => t.row === s.row), RR, backOf); yield; } } else { chair(s.row ? B1 : A, s, RR, { bh: backOf(s) }); if (q) yield; }
       if (s.side && roofed) {
-        const sg = s.side;
-        const inX = s.x - sg * s.w * 0.5;
-        const loopX = Math.min(Math.abs(s.x) + s.w * 0.42, (halfW + roofW * 0.5) * 0.5 - 0.10);
-        const loop = [sg * loopX, Math.min(s.roofY - 0.10, beltY + 0.26), s.z - 0.30];
-        A.bar(loop, [inX + sg * 0.02, s.cushionY + 0.115, s.z - 0.06], 0.048, 0.006, TONE.belt);
-        A.bar([s.x + sg * s.w * 0.46, s.cushionY + 0.07, s.z - 0.02], [inX, s.cushionY + 0.10, s.z - 0.08], 0.048, 0.006, TONE.belt);
-        A.box(0.03, 0.06, 0.03, loop[0], loop[1], loop[2], TONE.trim);
-        A.box(0.034, 0.05, 0.034, inX, s.cushionY + 0.07, s.z - 0.10, TONE.struct, 0, 0, -sg * 0.14);   // buckle
+        const e = s.side, bx = s.x - e * s.w * 0.52, cy = s.cushionY;
+        if (s.row === 0) {      // it hangs down the post, as it does when nobody sits there (no post: out of the wall at his shoulder)
+          const on = bPost != null && Math.abs(bPost - (s.z - 0.31)) < 0.34, k = on ? 0.56 : 0.05, z = on ? bPost + 0.058 : s.z - 0.31, lx = lerpN(halfW - 0.095, roofW / 2 - 0.066, k) - (on ? 0.012 : 0.03), ly = beltY + gh * k;
+          A.strap([[e * lx, ly, z], [e * (halfW - 0.118), beltY - 0.02, z - 0.004], [e * (halfW - 0.135), cy + 0.02, z - 0.02]], 0.044, R.belt, { side: [0, 0, 1] });
+          if (lap) { A.pillow(0.022, 0.052, 0.050, 0.5, stuff(0x1b1c1e), mtx(e * lx, ly, z), 8, 4); A.pillow(0.012, 0.050, 0.048, 0.5, R.metal, mtx(e * (halfW - 0.124), beltY - 0.10, z - 0.006), 8, 4); }
+        }
+        if (lap) { A.pillow(0.030, 0.075, 0.022, 0.35, stuff(0x1b1c1e), mtx(bx, cy + 0.010, s.z - 0.13, 0.15, 0, e * 0.10), 8, 4); A.box(0.018, 0.010, 0.012, bx, cy + 0.050, s.z - 0.127, RED); }
       }
-    });
-    // behind the last row: a parcel shelf (a saloon) or a cargo floor + cover
-    const shelfD = (lastZ - 0.30) - (zR + 0.09);
-    if (shelfD > 0.12) {
-      A.box(cabW * 0.86, 0.05, shelfD, 0, beltY - 0.06, (lastZ - 0.30 + zR + 0.09) * 0.5, TONE.struct);
     }
-
+    // behind the last row: a shelf with two loudspeakers in it (a saloon); a tailgate car has its cargo floor
+    { const last = seats[seats.length - 1].z - 0.31, d = last - (zR + 0.09); if (d > 0.12) { A.grid(2, 2, (i, j) => [(i - 1) * cabW * 0.43, beltY - 0.045 + (j === 1 ? 0.006 : 0), lerpN(zR + 0.09, last, j / 2)], o.openRear ? R.carpet : R.doorTop, { face: [0, 1, 0] }); if (q && !o.openRear) for (const e of [1, -1]) { const M = mtx(e * cabW * 0.26, beltY - 0.036, (zR + 0.09 + last) / 2, -Math.PI / 2, 0, 0), r = Math.min(0.075, d * 0.34); A.ring(r, 0.005, R.metal, M); A.disc(r, r, stuff(0x1a1b1d, CLOTH), M); } } }
     yield;
-    // ---- DASH: a deep slab to the glass, a sloped padded top, a rolled
-    //      leading edge, a knee wall, and a HOOD over the cluster ----------
-    const dW = cabW - 0.12;
-    const DASH = TONE.dash || TONE.struct;
-    A.box(dW, 0.15, dashD, 0, dashTopY - 0.075, dashZ, DASH);
-    A.rbox(dW, 0.04, dashD * 0.96, 0.015, 0, dashTopY - 0.008, dashZ + 0.01, DASH, 0.1);     // top pad, falling to the glass
-    A.put(new THREE.CylinderGeometry(0.05, 0.05, dW - 0.02, 10), DASH, mtx(0, dashTopY - 0.035, fz + 0.03, 0, 0, Math.PI / 2));   // the roll
-    const kneeH = Math.max(0.10, dashTopY - 0.15 - (floorY + 0.28));
-    A.rbox(dW, kneeH, 0.12, 0.03, 0, (dashTopY - 0.15 + floorY + 0.28) * 0.5, fz + 0.12, TONE.struct);
-    A.box(dW, 0.022, 0.02, 0, dashTopY - 0.085, fz - 0.004, TONE.trim);                         // satin accent strip
-    if (theme.wood) { A.rbox(dW, 0.062, 0.022, 0.008, 0, dashTopY - 0.128, fz - 0.010, theme.wood); A.box(dW, 0.004, 0.006, 0, dashTopY - 0.163, fz - 0.018, TONE.chrome); }
-    if (theme.seam) A.box(dW - 0.04, 0.0035, 0.004, 0, dashTopY - 0.062, fz - 0.018, theme.seam);       // the hide is sewn along the roll
-    // the cluster: a bezel, the atlas face, and a hood that shades it
-    const clW = Math.min(0.32, cabW * 0.19), clH = clW * 0.32;
-    const clY = dashTopY - clH * 0.1, clZ = fz - 0.04;
-    A.rbox(clW + 0.04, clH + 0.04, 0.06, 0.018, wheelX, clY, clZ + 0.02, TONE.struct);
-    const hood = new THREE.CylinderGeometry(1, 1, 0.17, 14, 1, true, Math.PI / 2, Math.PI);
-    hood.rotateX(Math.PI / 2);
-    hood.scale((clW + 0.06) * 0.5, clH * 0.75, 1);
-    A.put(hood, TONE.struct, mtx(wheelX, clY + 0.005, clZ - 0.03));
-    // outer round vents at the dash corners, two slot vents over the screen
-    [1, -1].forEach(function (s) {
-      const vx = s * cabW * 0.40, m = mtx(vx, dashTopY - 0.055, fz - 0.004, 0, Math.PI, 0);
-      A.ring(0.042, 0.009, m, TONE.trim);
-      A.put(new THREE.CircleGeometry(0.036, 12), TONE.grille, mtx(vx, dashTopY - 0.055, fz - 0.002, 0, Math.PI, 0));
-      A.box(0.06, 0.004, 0.012, vx, dashTopY - 0.055, fz - 0.012, TONE.trim);
-      A.rbox(0.12, 0.034, 0.02, 0.008, s * 0.075, dashTopY - 0.035, fz - 0.006, TONE.trim);
-      A.box(0.1, 0.02, 0.022, s * 0.075, dashTopY - 0.035, fz - 0.008, TONE.grille);
-      // tweeter at the A-pillar foot
-      A.ring(0.022, 0.006, mtx(s * (halfW - 0.1), dashTopY + 0.004, zF - 0.10, -Math.PI / 2, 0, 0), TONE.trim);
-    });
-    // glovebox on the side away from the wheel
-    const gx = -Math.sign(wheelX || 1) * Math.min(0.42, cabW * 0.24);
-    A.box(0.38, 0.012, 0.015, gx, dashTopY - 0.12, fz - 0.004, TONE.grille);
-    A.box(0.06, 0.018, 0.022, gx - Math.sign(gx) * 0.12, dashTopY - 0.105, fz - 0.012, TONE.trim);
-    yield;
-    // ---- CENTRE STACK: screen housing, climate row, down to the console --
-    const scW = Math.min(0.28, cabW * 0.16), scH = scW * 0.6;
-    const scY = dashTopY - 0.075 - scH * 0.1, scZ = fz - (own ? 0.044 : 0.018);
-    // housing and glass share ONE frame, so the tilted glass can never dip into its bezel
-    const scF = mtx(0, scY, scZ, -0.12, -0.15 * Math.sign(wheelX || 1), 0);
-    if (!theme.radio) A.put(rboxGeo(scW + 0.03, scH + 0.03, 0.035, 0.01), TONE.struct, scF.clone().multiply(mtx(0, 0, 0.012)));
-    const stackTop = dashTopY - 0.15, stackBot = benchFront ? floorY + 0.18 : cushionY + 0.02;
-    if (stackTop - stackBot > 0.08) {
-      A.rbox(0.30, stackTop - stackBot, 0.14, 0.03, 0, (stackTop + stackBot) * 0.5, fz + 0.03, TONE.struct);
-      [-0.08, 0, 0.08].forEach(function (kx, i) {
-        const ky = stackTop - 0.05;
-        if (i === 1) A.box(0.032, 0.025, 0.012, 0, ky, fz - 0.045, [1.8, 0.5, 0.45]);   // hazard
-        else A.ring(0.018, 0.007, mtx(kx, ky, fz - 0.045, 0, Math.PI, 0), TONE.trim);
-      });
+    // ---- THE FRONT of the room
+    const F = { dashTopY: T, fz: fz, zF: zF, dW: cabW - 0.12, bandH: R.line ? 0.030 : R.bandH || 0.052, floorY: floorY, wheelX: wheelX, cabW: cabW, driver: driver }, benchFront = front.length === 3;
+    dashBoard(A, R, F);
+    if (R.gauge === "twin") for (const e of [1, -1]) { const x = wheelX + e * (G.r + 0.016), w = G.r * 2 + 0.030; pod(A, x, G.y, w, w, fz + 0.07, fz - 0.056, G.z + 0.002, R.top, 2); if (q) A.ring(G.r + 0.004, 0.004, R.metal, mtx(x, G.y, G.z - 0.003, 0, Math.PI, 0), A.pick(8, 16, 26)); }
+    else if (R.gauge !== "none") { pod(A, wheelX, G.y + 0.003, G.w + 0.062, G.h + 0.052, fz + 0.10, G.z - 0.030, G.z + 0.003, R.top, R.gauge === "sport" ? 2.6 : 3.2); }
+    if (!q) { for (const g of G.list) A.put(quadGeo(g[0] * 0.8, g[1] * 0.8), stuff(R.glow, LIT), mtx(0, 0, -0.004).premultiply(g[3])); }
+    const by = T - 0.066 - F.bandH / 2, vz = fz - 0.004;
+    if (R.vent !== "none") { const n = R.vent === "round" ? 0.036 : 0; for (const s of [1, -1]) vent(A, R, R.vent, s * (cabW / 2 - 0.145), by, vz + 0.006, n || 0.115); if (R.vent !== "round") for (const s of [1, -1]) vent(A, R, R.vent, s * (R.vent === "box" ? 0.070 : 0.085), R.mid === "stack" ? T - 0.036 : by, R.mid === "stack" ? fz - 0.001 : vz, R.vent === "box" ? 0.115 : 0.13); else for (const x of R.gauge === "sport" ? [-0.09, 0, 0.09] : [-0.055, 0.055]) vent(A, R, "round", x, R.mid === "radio" ? T - 0.022 : by, vz - (R.mid === "radio" ? 0.002 : 0), R.mid === "radio" ? 0.024 : 0.033); }
+    if (R.line && q) for (const s of [1, -1]) for (let k = 0; k < A.pick(0, 3, 6); k++) A.box(0.003, 0.018, 0.012, s * (0.24 + k * (cabW * 0.5 - 0.36) / 5), T - 0.064, fz + 0.012, RUBBER);
+    dashMiddle(A, R, F, pic);
+    if (!benchFront) { F.conW = Math.max(0.15, Math.min(0.25, Math.abs(front[0].x - front[front.length - 1].x) - front[0].w - 0.02)); F.conTop = cushionY + (R.own ? 0.07 : R.con === "bridge" ? 0.10 : 0.075); console_(A, R, F); }
+    else {
+      if (q) { const x = wheelX - 0.05, y = wheelY - 0.03, z = wheelZ + 0.10; A.tube([[x, y, z], [x - 0.09, y - 0.02, z - 0.04], [x - 0.155, y - 0.045, z - 0.075]], 0.006, R.metal, { n: 6 }); A.pillow(0.024, 0.024, 0.045, 0.7, R.rim, mtx(x - 0.165, y - 0.049, z - 0.080, 0.4), 8, 5); }        // a bench cab shifts on the column
+      A.box(0.34, 0.20, 0.12, 0, T - 0.24, fz + 0.05, R.low); if (q) for (const e of [-0.09, 0, 0.09]) A.tube([[e, T - 0.20, fz - 0.008], [e, T - 0.20, fz - 0.030]], 0.017, stuff(0x1c1d1f), { n: A.pick(4, 8, 14) });
     }
-    if (!benchFront) {
-      // ---- CONSOLE between two buckets: tunnel, shifter, cups, armrest --
-      const cz0 = fz + 0.02, cz1 = driver.z - 0.28;
-      const conW = Math.max(0.16, Math.min(0.24, Math.abs(front[0].x - front[front.length - 1].x) - front[0].w - 0.02));
-      const conTop = cushionY + 0.07;
-      A.rbox(conW, conTop - floorY, cz0 - cz1, 0.02, 0, (conTop + floorY) * 0.5, (cz0 + cz1) * 0.5, TONE.struct);
-      const shZ = driver.z + 0.14;
-      if (!theme.gate) {                                                                         // (a car with a gate of its own brings its own lever)
-      A.rbox(conW * 0.8, 0.012, 0.16, 0.004, 0, conTop + 0.006, shZ, TONE.trim);                 // gate plate
-      A.rbox(0.07, 0.05, 0.08, 0.025, 0, conTop + 0.03, shZ, TONE.leather);                      // boot
-      A.box(0.018, 0.07, 0.018, 0, conTop + 0.08, shZ, TONE.chrome, -0.15);                       // lever
-      A.rbox(0.05, 0.05, 0.06, 0.02, 0, conTop + 0.12, shZ - 0.01, TONE.leather, 0, 0, 0, 0.01);  // knob
-      [-0.035, 0.035].forEach(function (dz) {
-        A.ring(0.034, 0.006, mtx(0, conTop + 0.004, driver.z + dz - 0.02, -Math.PI / 2, 0, 0), TONE.trim);
-        A.put(new THREE.CircleGeometry(0.03, 12), TONE.grille, mtx(0, conTop + 0.002, driver.z + dz - 0.02, -Math.PI / 2, 0, 0));
-      });
-      }
-      A.rbox(conW * 0.95, 0.05, 0.30, 0.022, 0, conTop + 0.03, driver.z - 0.16, theme.seat, 0, 0, 0, 0.01);   // armrest lid
-    } else {
-      // a bench cab shifts on the column
-      A.bar([wheelX - 0.05, wheelY - 0.03, wheelZ + 0.10], [wheelX - 0.20, wheelY - 0.07, wheelZ + 0.02], 0.016, 0.016, TONE.chrome);
-      A.rbox(0.03, 0.03, 0.03, 0.012, wheelX - 0.205, wheelY - 0.072, wheelZ + 0.018, TONE.leather);
+    if (R.duty) {      // who drives for a living has a box to talk to, and a screen on a stalk
+      const w = 0.21, h = 0.107, M = mtx(-0.02, T - 0.055, fz - 0.115, -0.18, -0.35, 0); A.pillow(w + 0.02, h + 0.02, 0.022, 0.18, stuff(0x17181a), M, A.pick(8, 14, 18), A.pick(3, 4, 5)); pic.push([w, h, ATLAS.box, M.clone().multiply(mtx(0, 0, -0.0125))]); if (q) { A.pillow(w + 0.02, 0.014, 0.13, 0.2, stuff(0x1d1e20), mtx(-0.03, T - 0.125, fz - 0.185, 0.05, -0.35, 0), 14, 4); A.tube([[0, T - 0.13, fz - 0.10], [0, T - 0.22, fz - 0.05], [0, cushionY, fz - 0.10]], 0.012, stuff(0x232427), { n: 6 }); }
     }
-
     yield;
-    // ---- THE COLUMN and its stalks (static); the wheel itself is live ------
-    const colF = mtx(wheelX, wheelY, wheelZ, RAKE, 0, 0);
-    const col = (lx, ly, lz, rx, ry, rz) => colF.clone().multiply(mtx(lx, ly, lz, rx, ry, rz));
-    A.put(rboxGeo(0.08, 0.08, 0.30, 0.03), TONE.struct, col(0, 0, 0.19));
-    A.put(rboxGeo(0.13, 0.09, 0.08, 0.035), TONE.struct, col(0, -0.005, 0.07));          // shroud
-    [1, -1].forEach(function (s) {
-      A.put(boxGeo(0.11, 0.016, 0.016), TONE.struct, col(s * 0.10, -0.01, 0.07, 0, 0, s * 0.2));
-      A.put(rboxGeo(0.026, 0.022, 0.022, 0.008), TONE.trim, col(s * 0.155, 0.0, 0.07));
-    });
-
-    // ---- PEDALS in the driver's well -----------------------------------
-    A.box(0.07, 0.08, 0.02, wheelX - 0.05, floorY + 0.11, zF - 0.09, TONE.pedal, 0.22);          // brake
-    A.box(0.018, 0.10, 0.03, wheelX - 0.05, floorY + 0.17, zF - 0.07, TONE.struct, 0.22);
-    A.box(0.045, 0.12, 0.018, wheelX + 0.07, floorY + 0.095, zF - 0.09, TONE.pedal, 0.22);       // throttle
-    A.box(0.016, 0.10, 0.03, wheelX + 0.07, floorY + 0.16, zF - 0.07, TONE.struct, 0.22);
-    A.box(0.06, 0.14, 0.02, wheelX + 0.17, floorY + 0.09, zF - 0.11, TONE.struct, 0.25);         // dead pedal
-
+    // ---- COLUMN, stalks, pedals
+    const colF = mtx(wheelX, wheelY, wheelZ, RAKE, 0, 0), col = (x, y, z, rx, ry, rz) => colF.clone().multiply(mtx(x, y, z, rx, ry, rz));
+    A.pillow(0.088, 0.088, 0.24, 0.35, RUBBER, col(0, -0.004, 0.15), A.pick(6, 10, 16), A.pick(3, 4, 6));
+    if (q) for (const s of [1, -1]) { A.tube([[s * 0.035, -0.004, 0.062], [s * 0.095, 0.006, 0.058], [s * 0.145, 0.018, 0.050]], 0.0062, RUBBER, { M: colF, n: 6 }); A.pillow(0.030, 0.016, 0.014, 0.6, stuff(0x2b2c2f), col(s * 0.148, 0.019, 0.050, 0, 0, s * 0.2), 8, 4); }
+    if (q) { const pz = zF - 0.11, ped = (x, y, w, h) => { A.rbox(w, h, 0.014, 0.005, wheelX + x, floorY + y, pz, R.metal, 0.30); if (q > 1) for (let k = -1; k <= 1; k++) A.box(w - 0.010, 0.006, 0.004, wheelX + x, floorY + y + k * h * 0.27, pz - 0.008 - k * h * 0.08, RUBBER, 0.30); A.tube([[wheelX + x, floorY + y + h * 0.4, pz + 0.012], [wheelX + x, floorY + y + 0.15, pz + 0.035]], 0.007, RUBBER, { n: 5 }); }; ped(-0.055, 0.125, 0.074, 0.058); ped(0.055 * -1 - 0.10, 0.105, 0.046, 0.125); if (R.con === "manual") ped(0.055, 0.125, 0.056, 0.058); A.rbox(0.062, 0.15, 0.020, 0.008, wheelX + 0.15, floorY + 0.085, pz + 0.01, RUBBER, 0.45); }
+    if (!q) { A.base = colF; steeringWheel(A, R, wheelR); A.base = null; }      // (the light room's wheel is a part of it, and stands straight)
     yield;
-    // ---- HEADER: mirror, visors, dome ------------------------------------
-    if (roofed) { A.rbox(0.26, 0.075, 0.045, 0.02, 0, roofY - 0.10, zTF - 0.02, TONE.struct);                  // mirror housing
-    A.box(0.24, 0.062, 0.008, 0, roofY - 0.10, zTF - 0.045, TONE.mirror);                         // its glass
-    A.box(0.03, 0.06, 0.05, 0, roofY - 0.06, zTF + 0.01, TONE.struct);                            // mount stem
-    [1, -1].forEach(function (s) {
-      A.rbox(roofW * 0.34, 0.025, 0.17, 0.01, s * roofW * 0.24, roofY - 0.062, zTF - 0.05, TONE.head, -0.10);   // stowed visor
-      A.box(0.012, 0.02, 0.05, s * roofW * 0.07, roofY - 0.058, zTF - 0.05, TONE.trim);          // its clip
-    });
-    A.rbox(0.18, 0.022, 0.13, 0.008, 0, roofY - 0.038, zTF - 0.16, TONE.struct);                 // dome console
-    [-0.05, 0.05].forEach(function (lx) { A.box(0.038, 0.006, 0.045, lx, roofY - 0.05, zTF - 0.16, TONE.lamp); });
-    if (Lay.rows > 1) A.box(0.12, 0.006, 0.08, 0, roofY - 0.035, Lay.seats[Lay.seats.length - 1].z + 0.1, TONE.lamp); }   // rear dome lamp
-
-    yield;
-    // ---- BAKE: the room is one mesh ----------------------------------------
-    const roomGeo = yield* bakeSteps(A, { floorY: floorY, roofY: roofY, dashTopY: dashTopY, dashFaceZ: fz, cushionY: cushionY, zF: zF, halfW: halfW }, sharedGeo);
-    roomGeo._cbzFar = CABIN_FAR;
-    const room = new THREE.Mesh(roomGeo, cabinMat());
-    room.name = "cabin_room";
-    room.castShadow = false;
-    room.userData.noSeal = true;
-    root.add(room);
-
-    yield;
-    // ---- THE LIT GLASS: cluster face + centre screen, one mesh ---------------
-    const glassGeo = quadsGeo([
-      atlasQuad(clW, clH, ATLAS.cl, mtx(wheelX, clY, clZ - 0.012)),
-      theme.radio ? null : atlasQuad(scW, scH, ATLAS.sc, scF.clone().multiply(mtx(0, 0, -0.008))),    // (an old car has a radio there, not a picture)
-    ].filter(Boolean));
-    if (sharedGeo) glassGeo._shared = true;
-    glassGeo._cbzFar = CABIN_FAR;
-    const glassM = new THREE.Mesh(glassGeo, screenMat());
-    glassM.name = "cabin_screens";
-    glassM.castShadow = false;
-    glassM.userData.noSeal = true;
-    glassM.userData.carScreen = 0.03;
-    root.add(glassM);
-
-    yield;
-    // ---- THE WHEEL: a live group so it can turn ----------------------------
-    const W = cabinAcc();
-    W.ring(wheelR, theme.rim ? 0.017 : 0.024, null, theme.rim || TONE.leather);                                                // the rim
-    if (theme.seam) W.ring(wheelR - 0.0225, 0.0022, null, theme.seam);                         // and its thread, on the inside, where a hand feels it
-    if (theme.badge) { W.put(new THREE.CylinderGeometry(0.021, 0.021, 0.006, theme.badge.sides || 6), theme.badge.tone, mtx(0, 0.004, -0.037, Math.PI / 2, 0, 0)); W.ring(0.024, 0.0022, mtx(0, 0.004, -0.037, 0, 0, 0), TONE.chrome); }
-    W.rbox(0.12, 0.10, 0.06, 0.03, 0, 0, 0.012, TONE.struct);                                 // hub
-    W.rbox(0.09, 0.07, 0.02, 0.012, 0, 0, -0.025, TONE.leather);                              // horn pad
-    if (theme.spokes) for (let i = 0; i < 3; i++) { const a = i * 2.0944 - Math.PI / 2, m = (r, w, z, t) => mtx(Math.cos(a) * r, Math.sin(a) * r, z, 0, 0, a); W.put(boxGeo(wheelR * 0.86, 0.036, 0.004), theme.spokes, m(wheelR * 0.54, 0, 0.004)); for (let k = 0; k < 3; k++) W.put(new THREE.CylinderGeometry(0.0085, 0.0085, 0.0062, 8).rotateX(Math.PI / 2), TONE.grille, m(wheelR * (0.40 + k * 0.17), 0, 0.004)); }      // (drilled alloy, three of them)
-    else [1, -1].forEach(function (s) {
-      W.rbox(wheelR * 0.86, 0.034, 0.022, 0.01, s * wheelR * 0.5, -0.01, 0.004, TONE.struct); // 3 and 9 o'clock spokes
-      W.rbox(0.03, 0.03, 0.012, 0.008, s * wheelR * 0.42, -0.005, -0.012, TONE.trim);        // spoke buttons
-    });
-    if (!theme.spokes) W.rbox(0.035, wheelR * 0.8, 0.02, 0.01, 0, -wheelR * 0.52, 0.006, TONE.struct);          // 6 o'clock spoke
-    const wheelGeo2 = yield* bakeSteps(W, { floorY: -0.6, roofY: 0.6, dashTopY: 10, dashFaceZ: 10, cushionY: -10, zF: 10, halfW: 10 }, sharedGeo);
-    wheelGeo2._cbzFar = CABIN_FAR;
-    const steer = new THREE.Group();
-    steer.name = "cabin_steer";
-    steer.position.set(wheelX, wheelY, wheelZ);
-    steer.rotation.x = RAKE;
-    const spin = new THREE.Group();
-    spin.name = "cabin_steer_spin";
-    steer.add(spin);
-    const wheelMesh = new THREE.Mesh(wheelGeo2, cabinMat());
-    wheelMesh.castShadow = false;
-    wheelMesh.userData.noSeal = true;
-    spin.add(wheelMesh);
-    root.add(steer);
+    const room = bakeCabin(A); room._cbzFar = q ? { up: 1 } : { up: 1, lite: true }; yield;
+    if (q) {
+      if (pic.length) { E.screens = pictures(pic); E.screens._cbzFar = { up: 1 }; } yield;
+      const W = cabinAcc({ floorY: -0.7, roofY: 0.55, dashTopY: 9, dashFaceZ: 9, cushionY: -9, glow: [[0, 0.10, 0.12, 0.40]] }, q); steeringWheel(W, R, wheelR); E.wheel = bakeCabin(W); E.wheel._cbzFar = { up: 3 };
+    }
+    E.room = room;
   }
 
-  // Mobile on-demand cabin build (on board/enter/cockpit) & >30 m exit disposal
+  // ---- WHO HAS THE WHOLE OF IT. A desk: every body, once for its kind. A phone: the cars near him, and gives it back.
   const _mobCabins = [];
   function disposeCabinVis(vis) {
-    if (vis && vis.userData && vis.userData._cabinJob) { vis.userData._cabinJob.finish(); }
-    if (!vis || !vis.userData || !vis.userData._cabinBuilt) return;
-    const names = ["cabin_room", "cabin_screens", "cabin_steer"];
-    for (let i = 0; i < names.length; i++) {
-      const ch = vis.getObjectByName(names[i]);
-      if (!ch) continue;
-      if (ch.parent) ch.parent.remove(ch);
-      ch.traverse(function (o) {
-        if (o.isMesh && o.geometry && !o.geometry._shared) {
-          try { o.geometry.dispose(); } catch (e) {}
-        }
-      });
-    }
-    vis.userData._cabinBuilt = false;
+    const u = vis && vis.userData; if (!u || !u._cabinBuilt) return;
+    for (const n of ["cabin_room", "cabin_screens", "cabin_steer"]) { const ch = vis.getObjectByName(n); if (ch && ch.parent) ch.parent.remove(ch); }
+    u._cabinBuilt = false; const E = u._cabinSpec && cabCache.get(u._cabinSpec.key + "|1"); if (E && --E.refs <= 0) { E.refs = 0; E.idle = CBZ.now || 0; }
   }
+  // (the shapes of a kind go when no car near him has worn them for a while: the next one of the kind is likely round the corner)
+  function sweepRooms() { const now = CBZ.now || 0; cabCache.forEach(function (E, k) { if (!/\|1$/.test(k) || E.refs || E.job || !E.room || now - (E.idle || 0) < 12) return; for (const g of [E.room, E.screens, E.wheel]) if (g) { try { g.dispose(); } catch (e) {} } cabCache.delete(k); }); }
+  const visOf = (c) => (c.isObject3D ? c : c._playerCarVisual || (c.group && c.group.userData && c.group.userData.carVisual));
+  // soon: it may take some frames. true: it stands, or will
   function ensureCabin(carOrVis, soon) {
     if (!carOrVis) return false;
-    const isObj = !!carOrVis.isObject3D;
-    const car = isObj ? null : carOrVis;
-    const vis = isObj ? carOrVis : (car._playerCarVisual || (car.group && car.group.userData && car.group.userData.carVisual));
-    if (!vis || !vis.userData) return false;
-    if (vis.userData._cabinJob) { if (soon) return true; vis.userData._cabinJob.finish(); }        // (begun as he walked up: the rest of it now)
-    if (vis.userData._cabinBuilt) return true;
-    const spec = vis.userData._cabinSpec;
-    if (!spec || !spec.o) return false;
-    dressCabin(vis, spec.o, { force: true, style: spec.style, disposable: !!CBZ.isMobileDevice, soon: soon === true });
-    if (CBZ.isMobileDevice) {
-      let found = false;
-      for (let i = 0; i < _mobCabins.length; i++) if (_mobCabins[i].vis === vis) { _mobCabins[i].car = car || _mobCabins[i].car; found = true; break; }
-      if (!found) _mobCabins.push({ car: car, vis: vis });
+    const vis = visOf(carOrVis), u = vis && vis.userData; if (!u) return false; if (u._cabinBuilt) return true; const spec = u._cabinSpec; if (!spec || !spec.o) return false;
+    const q = CBZ.isMobileDevice ? 1 : 2, E = cabEntry(spec, q); if (E.job && E.job.done) E.job = null;
+    if (!E.room && soon && CBZ.inPieces) {
+      if (!E.job) E.job = CBZ.inPieces((function* () { yield* cabinSteps(E, spec, q); E.job = null; yield; if (CBZ.shaderQueue || CBZ.uploadSteps) { const g = new THREE.Group(); g.userData = { cabinInfo: u.cabinInfo, _cabinSpec: spec }; hangCabin(g, E); E.refs--; if (CBZ.shaderQueue) { CBZ.shaderQueue(g, {}); yield; } if (CBZ.uploadSteps) yield* CBZ.uploadSteps(g, { bytes: 1e6 }); } })(), { name: "a car's cabin" });
+      return true;
     }
+    if (E.job && soon) return true;
+    hangCabin(vis, roomGeos(spec, q));
+    if (CBZ.isMobileDevice && !_mobCabins.some((m) => m.vis === vis)) _mobCabins.push({ car: carOrVis.isObject3D ? null : carOrVis, vis: vis });
     return true;
   }
   CBZ.ensureCabin = ensureCabin;
   if (CBZ.onUpdate && CBZ.isMobileDevice) {
-    let _cabSweepT = 0, _soonT = 0;
+    const NEAR = 26, GONE = 40; let sweepT = 0, soonT = 0; const near = [];
     CBZ.onUpdate(42.5, function (dt) {
       const P = CBZ.player;
       if (P && P.driving && P._vehicle) ensureCabin(P._vehicle);
       if (active) ensureCabin(active);
-      /* THE CAR HE WALKS UP TO IS READY WHEN HE GETS IN: its cabin, and the sound of its engine, which is laid down pulse by
-         pulse. Both were made in the frame he took the wheel: 183 to 311 ms (looks/shopw). */
-      if ((_soonT -= dt || 0.016) <= 0) {
-        _soonT = 0.3; let c = null, bd = 49;
-        if (P && P.pos && !P.driving && !P.dead && !P._aircraft) for (const q of CBZ.cityCars || []) { if (!q || !q.pos || q.dead || q._deferred || !q.group || q.boat) continue; const dx = q.pos.x - P.pos.x, dz = q.pos.z - P.pos.z, d = dx * dx + dz * dz; if (d < bd) { bd = d; c = q; } }
-        if (c) { ensureCabin(c, true); if (CBZ.carAudio && CBZ.carAudio.soon && CBZ.carVoice) CBZ.carAudio.soon(CBZ.carVoice(c)); }
+      /* A CAR HAS ITS WHOLE CABIN BEFORE HE CAN TELL IT FROM THE LIGHT ONE: whatever comes within NEAR, the nearest first, a kind at
+         a time. And the sound of the engine of the one he walks up to, which is laid down pulse by pulse: made in the frame he took
+         the wheel it was 183 to 311 ms (looks/shopw). */
+      if ((soonT -= dt || 0.016) <= 0 && P && P.pos) {
+        soonT = 0.25; near.length = 0; const cp = CBZ.camera ? CBZ.camera.position : P.pos;
+        for (const c of CBZ.cityCars || []) { if (!c || !c.pos || c.dead || c._deferred || !c.group || c.boat) continue; const d = Math.min((c.pos.x - P.pos.x) ** 2 + (c.pos.z - P.pos.z) ** 2, (c.pos.x - cp.x) ** 2 + (c.pos.z - cp.z) ** 2); if (d < NEAR * NEAR) { c._cabD = d; near.push(c); } }
+        near.sort((a, b) => a._cabD - b._cabD); let made = 0; for (const c of near) { const v = visOf(c); if (!v || v.userData._cabinBuilt) continue; ensureCabin(c, true); if (!v.userData._cabinBuilt && ++made > 1) break; }
+        const c = near[0]; if (c && c._cabD < 49 && !P.driving && !P.dead && !P._aircraft && CBZ.carAudio && CBZ.carAudio.soon && CBZ.carVoice) CBZ.carAudio.soon(CBZ.carVoice(c));
       }
-      if (!_mobCabins.length) return;
-      _cabSweepT += dt || 0.016;
-      if (_cabSweepT < 0.75) return;
-      _cabSweepT = 0;
-      const px = P && P.pos ? P.pos.x : 0, pz = P && P.pos ? P.pos.z : 0;
-      const curCar = (P && P.driving && P._vehicle) ? P._vehicle : active;
+      if ((sweepT += dt || 0.016) < 0.75) return; sweepT = 0;
+      const px = P && P.pos ? P.pos.x : 0, pz = P && P.pos ? P.pos.z : 0, cam = CBZ.camera && CBZ.camera.position, cur = P && P.driving && P._vehicle ? P._vehicle : active;
       for (let i = _mobCabins.length - 1; i >= 0; i--) {
-        const it = _mobCabins[i], c = it.car, v = it.vis;
-        if (!v || !v.parent) { disposeCabinVis(v); _mobCabins.splice(i, 1); continue; }
-        if (c && c === curCar) continue;
-        const cp = (c && c.pos) ? c.pos : (v.parent && v.parent.position);
-        if (!cp || Math.hypot(px - cp.x, pz - cp.z) > 30) {
-          disposeCabinVis(v);
-          _mobCabins.splice(i, 1);
-        }
+        const it = _mobCabins[i], c = it.car, v = it.vis; if (v && v.parent && c && c === cur) continue; const p = v && v.parent && ((c && c.pos) || v.parent.position);
+        if (!p || Math.hypot(px - p.x, pz - p.z) > GONE && (!cam || Math.hypot(cam.x - p.x, cam.z - p.z) > GONE)) { disposeCabinVis(v); _mobCabins.splice(i, 1); }
       }
+      sweepRooms();
     });
   }
 
@@ -1991,41 +1926,6 @@
     };
     return g;
   };
-
-  /* shadeCabin — the light a cabin has, baked into its vertices.
-     This is a LAMBERT world with no bounce and no occlusion budget, and a
-     cabin is a roofed room: the sun cannot reach any surface in it, so every
-     one of them renders at the ambient floor plus the flat emissive lift the
-     cabin material carries. A real interior is read by GRADIENTS: the
-     headliner is bright, the footwell is black, an upward face catches the
-     sky through the glass, a downward face is in its own shadow, and the well
-     under the dash is a cave. Each vertex gets that shade from its height,
-     its normal and where it sits, times its piece's TONE (value and hue). */
-  const _sv = new THREE.Vector3(), _sn = new THREE.Vector3();
-  function shadeCabin(pieces, f) {
-    const span = Math.max(0.3, f.roofY - f.floorY);
-    for (let p = 0; p < pieces.length; p++) {
-      const geo = pieces[p].geo, tone = pieces[p].tone;
-      const pos = geo.attributes.position, nor = geo.attributes.normal;
-      const n = pos.count;
-      const col = new Float32Array(n * 3);
-      for (let i = 0; i < n; i++) {
-        _sv.fromBufferAttribute(pos, i);
-        _sn.fromBufferAttribute(nor, i);
-        const t = Math.max(0, Math.min(1, (_sv.y - f.floorY) / span));
-        let s = 0.42 + 0.80 * t;                                   // floor dark, headliner bright
-        if (_sn.y > 0) s += 0.22 * _sn.y;                          // catches the sky
-        else s -= 0.28 * -_sn.y;                                   // its own shadow underneath
-        s += 0.10 * Math.abs(_sn.x);                               // side glass light
-        if (_sv.z > f.dashFaceZ + 0.02 && _sv.y < f.dashTopY - 0.08) s *= 0.68;   // the cave under the dash
-        if (_sv.y < f.cushionY - 0.03) s *= 0.72;                                  // the well under a seat
-        if (Math.abs(_sv.x) > f.halfW - 0.12 && _sv.y < f.floorY + 0.10) s *= 0.75;
-        s = Math.max(0.22, Math.min(1.35, s));
-        col[i * 3] = s * tone[0]; col[i * 3 + 1] = s * tone[1]; col[i * 3 + 2] = s * tone[2];
-      }
-      geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    }
-  }
 
   /* ============================================================
      ROAD BODIES — one lofted-shell generator, one spec row per class.
@@ -2324,18 +2224,7 @@
     const g = new THREE.Group();
     g.name = "door_" + d.id;
     g.position.set(hx, 0, hz);
-    const own = roomOf(_loftStyle), base = own && own.tone ? own.tone.door || own.tone.struct || null : null, tones = new Map();
-    const tint = (g, t) => { if (own && t) tones.set(g, t); return g; };
-    const darkGeos = D.geos.dark ? [D.geos.dark] : [];
-    const len = d.z1 - d.z0, zc = (d.z0 + d.z1) * 0.5;
-    const inner = Math.abs(D.hx) - 0.075;          // the card's inner face
-    const box = (w, h, dd, x, y, z) => { const b = new THREE.BoxGeometry(w, h, dd).toNonIndexed(); b.translate(x, y, z); return b; };
-    darkGeos.push(tint(box(0.05, 0.07, len * 0.42, side * (inner - 0.025), D.belt - 0.13, zc - 0.04), own && own.seat));   // armrest
-    if (own && own.wood) darkGeos.push(tint(box(0.012, 0.045, len * 0.74, side * (inner - 0.004), D.belt - 0.062, zc - 0.02), own.wood));
-    if (own && own.seam) { darkGeos.push(tint(box(0.005, 0.0045, len * 0.76, side * (inner - 0.002), D.belt - 0.20, zc - 0.02), own.seam)); darkGeos.push(tint(box(0.005, 0.0045, len * 0.40, side * (inner - 0.051), D.belt - 0.112, zc - 0.04), own.seam)); }
-    darkGeos.push(box(0.04, 0.16, len * 0.30, side * (inner - 0.02), D.y0 + 0.17, zc + 0.02));      // door pocket
-    darkGeos.push(box(0.03, 0.03, 0.09, side * (inner - 0.035), D.belt - 0.10, zc - 0.10));         // window switch pod
-    darkGeos.push(box(0.04, 0.03, 0.14, side * (inner - 0.02), D.belt - 0.24, zc + 0.14));          // pull
+    const len = d.z1 - d.z0, more = [];
     /* OUTSIDE HANDLE, lying on the skin (tilted to the panel's lean): a dark
        recess plate flush with the door and a body-colour pull bar standing
        proud of it with rounded-off ends, so it reads as a handle with a
@@ -2343,18 +2232,14 @@
     const H = D.handle, tilt = (H.tilt || 0) * side;
     const onSkin = (g, out) => { g.rotateZ(tilt); g.translate(H.x + side * out, H.y, H.z); return g; };
     const hero = CBZ.carHero && CBZ.carHero[_loftStyle], ownPull = !!(hero && hero.handles);          // (it brings its own)
-    if (!ownPull) darkGeos.push(onSkin(new THREE.BoxGeometry(0.006, 0.046, 0.19).toNonIndexed(), 0.002));            // recess
+    if (!ownPull) more.push(onSkin(new THREE.BoxGeometry(0.006, 0.046, 0.19), 0.002));            // recess
     const bar = new THREE.CylinderGeometry(0.0125, 0.0125, 0.16, 8, 1).toNonIndexed();
     bar.rotateX(Math.PI / 2); bar.scale(0.9, 1, 1);
     const paintGeos = ownPull ? [D.geos.paint] : [D.geos.paint, onSkin(bar, 0.014)];
-    const mk = (geos, mat, shade) => {
-      const list = geos.filter(Boolean).map((x) => (x.index ? x.toNonIndexed() : x));
+    const mk = (geos, mat) => {
+      const list = geos.filter(Boolean);
       if (!list.length) return null;
       const geo = concatGeos(list);
-      if (shade) {
-        shadeDoorCard(geo, D.y0, D.belt);
-        if (own) { const c = geo.attributes.color; let o = 0; geos.filter(Boolean).forEach((x, i) => { const n = list[i].attributes.position.count, t0 = tones.get(x) || base, fr = own.tone && own.tone.frame && x === D.geos.dark ? own.tone.frame : null, py = list[i].attributes.position; if (t0 || fr) for (let k = o; k < o + n; k++) { const t = fr && py.getY(k - o) > D.belt + 0.012 ? fr : t0 || fr; c.setXYZ(k, Math.min(1, c.getX(k) * t[0]), Math.min(1, c.getY(k) * t[1]), Math.min(1, c.getZ(k) * t[2])); } o += n; }); }
-      }
       geo.translate(-hx, 0, -hz);
       geo._shared = true;
       const m = new THREE.Mesh(geo, mat);
@@ -2365,7 +2250,7 @@
     };
     const pm = mk(paintGeos, paint);
     if (pm) pm.userData.paintZone = "door";
-    mk(darkGeos, dark, true);
+    const card = new THREE.Mesh(cabinDoor(D, _loftStyle, more), dark); card.castShadow = false; card.userData.noSeal = true; g.add(card);
     const gm = mk([D.geos.glass], glass);
     if (gm) { gm.userData.carGlass = true; gm.userData.carPaneId = "door_" + d.id; }
     g.userData.carDoor = {
@@ -2582,7 +2467,7 @@
     const cabDark = cabinMat();
     for (const D of B.doors) { _loftStyle = style; try { loftDoor(root, D, paint, glass, cabDark); } finally { _loftStyle = null; } yield; }
     // the boot lid / tailgate, cut from the shell too (carbody.js cutLid)
-    if (B.lid && CBZ.isMobileDevice && B.lid.geos && B.lid.geos.dark && !B.lid.geos.dark.attributes.color) { const g = B.lid.geos.dark; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.55), 3)); }
+    if (B.lid && CBZ.isMobileDevice && B.lid.geos && B.lid.geos.dark && !B.lid.geos.dark.attributes.color) { const g = B.lid.geos.dark; g.setAttribute("color", new THREE.BufferAttribute(new Float32Array(g.attributes.position.count * 3).fill(0.17), 3)); }
     if (B.lid) loftLid(root, B.lid, paint, glass, CBZ.isMobileDevice ? cabDark : trim);      // (a phone: its inside in the black of the door cards, one draw less for every saloon there is)
     yield; _cabinStyle = style;            // (another body may have been begun meanwhile)
     // the cabin, read off the same shell

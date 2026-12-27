@@ -1059,7 +1059,7 @@
     const sourceParts = grp.children.reduce((n, o) => n + (isMesh(o) ? 1 : 0), 0);
     const buckets = new Map();
     for (const mesh of grp.children.slice()) {
-      if (!isMesh(mesh) || keep.has(mesh) || Array.isArray(mesh.material)) continue;
+      if (!isMesh(mesh) || keep.has(mesh) || Array.isArray(mesh.material) || mesh.geometry._cbzFar) continue;      // (a cabin and its light twin: one or the other is drawn)
       // renderOrder joins the bucket key: playercars.js's markGlassOrder puts
       // every transparent pane at 1 so the interior behind it is unambiguously
       // drawn first, and a merge that dropped that would silently undo it (the
