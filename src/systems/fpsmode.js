@@ -1671,6 +1671,17 @@
     FPH.setPose(hand, pose);
     return s;
   }
+  /* THE TRIGGER FINGER lies straight along the frame until he shoots, goes in as he
+     does, stays for the next round and comes out again. */
+  let trigK = 0;
+  function triggerFinger(fire, dt) {
+    const G = fire && fire.userData.grasp;
+    if (!G || !G.shot) return;
+    const on = !(fps.reloading > 0) && (sinceShot < 0.6 || (triggerHeld && fps.rounds[fps.weapon] > 0));
+    trigK = clampTo(trigK + (on ? dt / 0.06 : -dt / 0.2), on && sinceShot < 0.1 ? 0.67 : 0, 1);
+    const P = FPH.trigPoses(G);
+    fire.userData.pose0 = P[Math.round(trigK * (P.length - 1))];
+  }
   // every frame from the hold: the hands are placed, not accumulated
   function homeHands(fire, sup) {
     for (let i = 0; i < 2; i++) {
@@ -1785,6 +1796,7 @@
     // the hip carry where the body's arms hold this gun (fitHip), blended out down the sights
     const twoHip = !!(model && model.userData.fpSupport && CBZ.holds && w0 && CBZ.holds.hands(w0, { view: "fp", aimed: false }) >= 2);
     const adsK = CBZ.fpsAdsK ? CBZ.fpsAdsK() : 0;
+    triggerFinger(fire, armDt);
     homeHands(fire, sup);
     applyHip(model, fire, twoHip ? model.userData.fpSupport : null, adsK);
     applyWork(model, fire, dt);
@@ -5398,6 +5410,7 @@
       kickView(pitchKick, yawKick);
       shotsInBurst++;
     }
+    if (CBZ.gunHold && CBZ.gunHold.shot) CBZ.gunHold.shot(CBZ.playerChar, w.key);
     pumpT = w.pump ? 1 : pumpT;
     if (w.fireMode === "bolt") boltT = 0;       // up, back, forward, down before the next round
 

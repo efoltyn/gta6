@@ -9,6 +9,7 @@
            on     body (default) | fire | sup | both: what the camera frames
            focus  whose hands (index, default 0)
            pitch  the aim up or down, radians
+           shoot  a round every so many seconds, the first at 0.5 s
            lod    the hands' level of detail (0 near, 1, 2 far)
            gap    metres between bodies (default 1.4)
    cams:   from the hand's own box, e.g. --cam orbit:-90:5,orbit:90:5 (a person faces +Z,
@@ -17,7 +18,7 @@
 CBZ.lab.kit("hands", {
   about: "hands on every gun, bare and gloved, on men, women, old people and children",
   files: ["src/entities/character.js", "src/entities/heritage.js", "src/systems/fphands.js", "src/entities/footwear.js", "src/entities/dutykit.js",
-    "src/city/clothes.js", "src/city/outfits.js", "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/systems/actorweapons.js"],
+    "src/city/clothes.js", "src/city/outfits.js", "src/weapons/weapon-data.js", "src/weapons/weapon-scale.js", "src/weapons/appearances/*.js", "src/systems/actorweapons.js", "src/systems/gunfx.js"],
   symbols: ["human", "animChar", "actorReadyPose", "gunHold"],
   params: { guns: "carbine", who: "m", fit: "tee", on: "body", gap: 1.4 },
   duration: 0.7,
@@ -36,12 +37,16 @@ CBZ.lab.kit("hands", {
       if (P.glove && CBZ.charGloves) CBZ.charGloves(ch, parseInt(P.glove, 16));
       W.people.push({ ch: ch, gun: id, actor: { char: ch, group: ch.group, pos: ch.group.position, armed: id !== "none", weapon: id, hp: 100, maxHp: 100 } });
     }
+    let next = 0.5, from = new THREE.Vector3(), to = new THREE.Vector3(0, 1.4, 60);
     W.every(function (dt) {
+      const now = +P.shoot && W.t() >= next;
+      if (now) next += +P.shoot;
       for (const p of W.people) {
         CBZ.animChar(p.ch, 0, dt);
         if (p.gun !== "none") {
           CBZ.actorReadyPose(p.actor);
           if (+P.pitch && CBZ.gunHold && CBZ.gunHold.pitchNpc) CBZ.gunHold.pitchNpc(p.ch, p.actor._weaponProp, +P.pitch);
+          if (now) { CBZ.actorMuzzle(p.actor, from); to.x = from.x; CBZ.tracer(from, to, { shooter: p.actor, weapon: p.gun, muzzleScale: 0.9 }); }
         }
         if (P.lod != null && p.ch.setHandLod) p.ch.setHandLod(+P.lod);
       }
