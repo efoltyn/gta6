@@ -55,6 +55,15 @@
   UNIT._shared = true;
   const cmat = CBZ.cmat || CBZ.mat;
   let _col = null;                 // buildElevator's boxes, merged when it ends
+  // THE LIFT'S LOOK is city/lift_cab.js (one geometry a landing, instanced).
+  // The boxes it stands for stay as the colliders' and sight lines' refs.
+  const LC = CBZ.liftCab || null;
+  function refOnly(m) {
+    if (!LC) return m;
+    m.visible = false; m.castShadow = false; m.updateMatrix(); m.matrixAutoUpdate = false;
+    if (_col && _col[_col.length - 1] === m) _col.pop();
+    return m;
+  }
   function box(parent, x, y, z, w, h, d, hex, o) {
     o = o || {};
     const m = new THREE.Mesh(UNIT, cmat(hex, o.emissive ? { emissive: o.emissive, ei: o.ei || 0.5 } : null));
@@ -187,7 +196,7 @@
     }
     function pool(meshes, name) {
       if (meshes.length < 2) return null;
-      const im = new THREE.InstancedMesh(UNIT, meshes[0].material, meshes.length);
+      const im = new THREE.InstancedMesh(meshes[0].geometry, meshes[0].material, meshes.length);
       im.name = name; im.receiveShadow = true; im.castShadow = false;
       for (let i = 0; i < meshes.length; i++) {
         const m = meshes[i];
@@ -208,6 +217,48 @@
     if (el.btnIM) btns.forEach((s) => { s.btnIn = true; });
     el.lampIM = pool(lamps.map((s) => s.lamp), "lift-lanterns");
     if (el.lampIM) lamps.forEach((s) => { s.lampIn = true; });
+    if (LC) landingLook(grp, el);
+  }
+  // THE ROOMS AND THEIR LIGHTS: one instanced draw each for all the landings
+  // of a lift, the roof's (whose lobby side is the penthouse wall) on its own
+  function landingLook(grp, el) {
+    const own = el.stops.filter((s) => !s.own && s.look);
+    el.look = [];
+    for (const roof of [false, true]) {
+      const list = own.filter((s) => !!s.roof === roof);
+      if (!list.length) continue;
+      const V = list[0].look.V, hand = list[0].look.hand;
+      const L = LC.lit(V, hand, roof, el.stops);
+      for (const q of [[LC.room(V, hand, roof), LC.roomMat(), "lift-room"], [L.g, LC.litMat(), "lift-lights"]]) {
+        const im = new THREE.InstancedMesh(q[0], q[1], list.length);
+        im.name = q[2]; im.castShadow = false; im.receiveShadow = q[2] === "lift-room";
+        for (let i = 0; i < list.length; i++) {
+          const K = list[i].look;
+          im.setMatrixAt(i, _lm4.makeRotationY(K.yaw).setPosition(K.x, K.y, K.z));
+        }
+        im.instanceMatrix.needsUpdate = true;
+        im.matrixAutoUpdate = false; im.updateMatrix();
+        grp.add(im);
+        el.look.push(im);
+      }
+      (el.lights || (el.lights = [])).push(L);
+    }
+    readout(el);
+  }
+  // the displays follow the car: its floor, its direction, the button pressed
+  function readout(el) {
+    if (!el.lights) return;
+    const m = el.m, s = el.stops[m.at];
+    let no = s ? s.no : 0, roof = !!(s && s.roof), dir = 0, lamp = -1;
+    if ((m.st === "ride" || m.st === "come") && m.dest >= 0 && el.stops[m.dest]) {
+      const d = el.stops[m.dest];
+      dir = d.no > no || d.base > s.base ? 1 : -1;
+      if (m.st === "ride") { lamp = m.dest; if (el.tick) { no = el.tick.fl; roof = no === el.topFloor && el.hasRoofStop; } }
+    } else if (m.st === "close" && m.dest >= 0) lamp = m.dest;
+    const key = (roof ? 100000 : 0) + no * 400 + (dir + 1) * 100 + lamp + 1;
+    if (el._read === key) return;
+    el._read = key;
+    for (const L of el.lights) LC.show(L, no, roof, dir, lamp);
   }
   // a leaf moved: its instance follows
   function leafSync(L) {
@@ -250,9 +301,9 @@
 
   // shared swap-materials for the call button + hall lantern (never mutated —
   // we swap mesh.material between two cached mats, so sharing stays safe)
-  const BTN_IDLE = () => cmat(0x35d07a, { emissive: 0x16a04a, ei: 0.7 });
+  const BTN_IDLE = () => (LC ? cmat(0xd9dcde, { emissive: 0x4a4e52, ei: 0.4 }) : cmat(0x35d07a, { emissive: 0x16a04a, ei: 0.7 }));
   const BTN_LIT = () => cmat(0xffc14a, { emissive: 0xff9d1f, ei: 1.0 });
-  const LAMP_IDLE = () => cmat(0x3a3f46, { emissive: 0x10131a, ei: 0.3 });
+  const LAMP_IDLE = () => (LC ? cmat(0x2b2118) : cmat(0x3a3f46, { emissive: 0x10131a, ei: 0.3 }));
   const LAMP_LIT = () => cmat(0xffd9a0, { emissive: 0xffb347, ei: 0.9 });
   const STEEL = 0x39414c, LEAF = 0x8a93a0, SHAFT = 0x161b22, RAILC = 0x2c333d, LAND = 0x434b56;
   const CABWALL = 0x4a525c, CABFLOOR = 0x59616c;
@@ -706,7 +757,7 @@
            drawn with the penthouse. */
         const gate = [];
         for (const m of merged) if (m && !(m.userData && m.userData.liftRoof)) gate.push(m);
-        for (const im of [el.leafIM, el.btnIM, el.lampIM]) if (im) gate.push(im);
+        for (const im of [el.leafIM, el.btnIM, el.lampIM].concat(el.look || [])) if (im) gate.push(im);
         live.forEach(function (m) { if (m.visible !== false && !(m.userData && m.userData.liftRoof)) gate.push(m); });
         el._liftMeshes = gate;
         el._liftVis = true;
@@ -775,14 +826,16 @@
         // (drawn 1.2 cm off the wall: behind it, in the wall's plane, stands the shaft's
         // own dark liner, and through a glass wall every storey of the lift flickered)
         const q = P(0, 0.086), qs = tn(IW + 0.16, 0.148);
-        const m = box(grp, q.x, RBASE + CAB_H / 2, q.z, qs.w, CAB_H, qs.d, CABWALL);
+        const m = refOnly(box(grp, q.x, RBASE + CAB_H / 2, q.z, qs.w, CAB_H, qs.d, CABWALL));
         solidAt(p, sz, RBASE, RBASE + CAB_H, m);
         addLos(b, m);
       }
       for (const s of [-1, 1]) {  // side walls (solid: the cab is a sealed room)
         const p = P(s * SIDE, CD + 0.02), sz = tn(0.16, CABDEP);
-        const m = box(grp, p.x, RBASE + CAB_H / 2, p.z, sz.w, CAB_H, sz.d, STEEL, { cast: true });
-        solidAt(p, sz, RBASE, RBASE + CAB_H, m);
+        const m = refOnly(box(grp, p.x, RBASE + CAB_H / 2, p.z, sz.w, CAB_H, sz.d, STEEL, { cast: true }));
+        // (solid out to the face of the stone surround, which runs back to the wall)
+        const ex = LC && !roof ? FRAMELAT + 0.3 - SIDE - 0.08 : 0;
+        solidAt(ex ? P(s * (SIDE + ex / 2), CD + 0.02) : p, ex ? tn(0.16 + ex, CABDEP) : sz, RBASE, RBASE + CAB_H, m);
         addLos(b, m);
       }
       { // ceiling (the roof end wears a cap) + the small lit light panel.
@@ -795,6 +848,7 @@
         const cm = roof
           ? box(grp, p.x, RBASE + CAB_H + 0.13, p.z, sz.w + (f.tx ? 0.36 : 0.4), 0.14, sz.d + (f.tx ? 0.4 : 0.36), 0x474f59)      // (2 cm inside the penthouse's flanks, whose plane it lay in)
           : box(grp, p.x, RBASE + CAB_H + 0.11, p.z, sz.w, 0.12, sz.d, STEEL);
+        refOnly(cm);
         addLos(b, cm);
         const cw = roof ? sz.w + 0.4 : sz.w, cd = roof ? sz.d + 0.4 : sz.d;
         camSolid(RBASE + CAB_H - 0.06, RBASE + CAB_H + 0.24,
@@ -802,11 +856,11 @@
         if (roof) {
           plat(ox + p.x - cw / 2, ox + p.x + cw / 2, oz + p.z - cd / 2, oz + p.z + cd / 2, RBASE + CAB_H + 0.20, null, b);
         }
-        box(grp, p.x, RBASE + CAB_H - 0.04, p.z, ls.w, 0.07, ls.d, 0xe8ddc2, { emissive: 0xfff1cd, ei: 0.95 });
+        if (!LC) box(grp, p.x, RBASE + CAB_H - 0.04, p.z, ls.w, 0.07, ls.d, 0xe8ddc2, { emissive: 0xfff1cd, ei: 0.95 });
       }
       { // cab floor slab (its top is the EXACT arrival height = RBASE + 0.16)
         const p = P(0, CD + 0.07), sz = tn(IW, CABDEP + 0.2);
-        const fm = box(grp, p.x, RBASE + 0.08, p.z, sz.w, 0.16, sz.d, CABFLOOR);
+        const fm = refOnly(box(grp, p.x, RBASE + 0.08, p.z, sz.w, 0.16, sz.d, CABFLOOR));
         addLos(b, fm);
         plat(ox + p.x - sz.w / 2, ox + p.x + sz.w / 2, oz + p.z - sz.d / 2, oz + p.z + sz.d / 2, RBASE + 0.16, null, b);
       }
@@ -814,6 +868,7 @@
         const p = P(s * FRAMELAT, GDOOR + 0.04), sz = tn(0.6, 0.55);
         const m = box(grp, p.x, RBASE + 1.6, p.z, sz.w, 3.2, sz.d, roof ? PH_WALL : STEEL, { cast: true });
         if (roof) m.userData.liftRoof = true;             // (drawn from afar: see the proximity gate)
+        else refOnly(m);
         solidAt(p, sz, RBASE, RBASE + 3.2, m);
         addLos(b, m);
       }
@@ -823,13 +878,26 @@
         const p = P(0, GDOOR + 0.04), sz = tn(IW + 0.58, 0.55);
         const m = box(grp, p.x, RBASE + (2.4 + hTop) / 2, p.z, sz.w, hTop - 2.4, sz.d, roof ? PH_WALL : STEEL, { cast: true });
         if (roof) m.userData.liftRoof = true;
+        else refOnly(m);
         solidAt(p, sz, RBASE + 2.4, RBASE + hTop, m);
         addLos(b, m);
       }
       // NO dark reveal strip: the leafs ARE the closed door, and behind them
       // sits the real lit cab room, so the opened doors frame the cab itself.
       const rig = { leaves: [], open: 0, target: 0, autoClose: null, autoCloseAudible: false, trav: LEAFTRAV };
-      for (const s of [-1, 1]) {
+      if (LC) {
+        // two panels a side, the inner one running twice the outer one's way,
+        // so the whole doorway clears and nothing stands past the surround
+        const CLR = FRAMELAT - 0.3, W1 = CLR / 2 + 0.013;
+        for (const s of [-1, 1]) for (const q of [[W1 / 2 + 0.001, GDOOR - 0.021, CLR], [CLR + 0.02 - W1 / 2, GDOOR + 0.021, CLR / 2 + 0.005]]) {
+          const p = P(s * q[0], q[1]), sz = tn(W1, 0.034);
+          const m = new THREE.Mesh(LC.leaf(), LC.roomMat());
+          m.scale.set(sz.w, 2.27, sz.d); m.position.set(p.x, RBASE + 0.165 + 1.135, p.z); m.receiveShadow = true;
+          grp.add(m); if (_col) _col.push(m);
+          if (roof) m.userData.liftRoof = true;
+          rig.leaves.push({ m, baseX: p.x, baseZ: p.z, sx: f.tx * s, sz: f.tz * s, tv: q[2] });
+        }
+      } else for (const s of [-1, 1]) {
         const p = P(s * LEAFOFF, GDOOR), sz = tn(LEAFHW, 0.1);
         const m = box(grp, p.x, RBASE + 1.27, p.z, sz.w, 2.45, sz.d, LEAF);
         if (roof) m.userData.liftRoof = true;
@@ -842,29 +910,35 @@
           oz + Math.min(pA.z, pB.z), oz + Math.max(pA.z, pB.z), null, b);
         rig.cy0 = RBASE; rig.cy1 = RBASE + 2.4; rig.solid = true;
       }
+      const yaw = Math.atan2(-f.nx, -f.nz), hand = Math.sign(f.tx * Math.cos(yaw) - f.tz * Math.sin(yaw)) || 1;
+      const pad = P(0, V.dep + 0.5), at = (q, y) => ({ x: ox + q.x, y: RBASE + y, z: oz + q.z });
+      const out = { base: RBASE, floor: RBASE + 0.16, rig, pad: { x: ox + pad.x, z: oz + pad.z }, btnN: { x: -f.nx, y: 0, z: -f.nz }, panelN: { x: -f.tx, y: 0, z: -f.tz } };
+      if (LC) {
+        // the call buttons on their plate, the lantern in the indicator over the
+        // door (the roof has no indicator: over the call buttons)
+        const ZF = GDOOR + 0.315, cl = FRAMELAT + 0.03, wall0 = P(0, 0);
+        const live = (geo, q, y, mat, k) => { const m = new THREE.Mesh(geo, mat); m.position.set(q.x, RBASE + y, q.z); m.rotation.y = yaw; if (k) m.scale.setScalar(k); grp.add(m); if (_col) _col.push(m); return m; };
+        out.btn = live(LC.buttons(), P(cl, ZF + 0.017), 1.155, BTN_IDLE());
+        out.lamp = live(LC.lantern(), roof ? P(cl, ZF + 0.017) : P(0.19 * hand, ZF + 0.027), roof ? 1.25 : 2.68, LAMP_IDLE(), roof ? 0.6 : 1);
+        out.look = { V, hand, yaw, x: wall0.x, y: RBASE, z: wall0.z };
+        // where a finger meets them (CBZ.verbs.touch "press"): the up button's
+        // face, and the middle of the car's floor buttons
+        const ip = P(SIDE - 0.1, GDOOR - 0.425);
+        out.btnAt = at(P(cl, ZF + 0.02), 1.19); out.btnFace = at(P(cl, ZF + 0.024), 1.19);
+        out.panelAt = at(ip, 1.4); out.panelFace = at(ip, 1.3);
+        return out;
+      }
       // call panel + the button (lit while the lift answers) + hall lantern
       { const p = P(FRAMELAT, GDOOR + 0.36), sz = tn(0.3, 0.08); box(grp, p.x, RBASE + 1.32, p.z, sz.w, 0.55, sz.d, 0x232830); }
       const pb = P(FRAMELAT, GDOOR + 0.42), pbs = tn(0.12, 0.05);
-      const btn = box(grp, pb.x, RBASE + 1.42, pb.z, pbs.w, 0.12, pbs.d, 0x35d07a, { emissive: 0x16a04a, ei: 0.7 });
+      out.btn = box(grp, pb.x, RBASE + 1.42, pb.z, pbs.w, 0.12, pbs.d, 0x35d07a, { emissive: 0x16a04a, ei: 0.7 });
       const pl = P(0, GDOOR + 0.34), pls = tn(0.7, 0.07);
-      const lamp = box(grp, pl.x, RBASE + 3.05, pl.z, pls.w, 0.2, pls.d, 0x3a3f46, { emissive: 0x10131a, ei: 0.3 });
-      // the car's own floor panel, inside by the door: the floor buttons sit here
+      out.lamp = box(grp, pl.x, RBASE + 3.05, pl.z, pls.w, 0.2, pls.d, 0x3a3f46, { emissive: 0x10131a, ei: 0.3 });
       const ip = P(SIDE - 0.1, GDOOR - 0.42), ips = tn(0.04, 0.3);
       box(grp, ip.x, RBASE + 1.25, ip.z, ips.w, 0.5, ips.d, 0x232830);
-      const pad = P(0, V.dep + 0.5);
-      return {
-        base: RBASE, floor: RBASE + 0.16, rig, btn, lamp,
-        pad: { x: ox + pad.x, z: oz + pad.z },
-        btnAt: { x: ox + pb.x, y: RBASE + 1.42, z: oz + pb.z },
-        panelAt: { x: ox + ip.x, y: RBASE + 1.45, z: oz + ip.z },
-        // where a finger meets them (CBZ.verbs.touch "press"): the call
-        // button's lobby face (it stands 0.05 proud, facing out of the cab),
-        // and the floor panel's face toward the middle of the car (0.04 thick)
-        btnN: { x: -f.nx, y: 0, z: -f.nz },
-        btnFace: { x: ox + pb.x - f.nx * 0.025, y: RBASE + 1.42, z: oz + pb.z - f.nz * 0.025 },
-        panelN: { x: -Math.sign(SIDE - 0.1) * f.tx, y: 0, z: -Math.sign(SIDE - 0.1) * f.tz },
-        panelFace: { x: ox + ip.x - Math.sign(SIDE - 0.1) * f.tx * 0.02, y: RBASE + 1.45, z: oz + ip.z - Math.sign(SIDE - 0.1) * f.tz * 0.02 },
-      };
+      out.btnAt = at(pb, 1.42); out.btnFace = at(P(FRAMELAT, GDOOR + 0.445), 1.42);
+      out.panelAt = at(ip, 1.45); out.panelFace = at(P(SIDE - 0.12, GDOOR - 0.42), 1.45);
+      return out;
     }
     // the served levels, bottom to top: the lobby, the Spire's penthouse loft
     // (its owner rides home to the top interior floor), the roof
@@ -1049,7 +1123,8 @@
     }
     for (const s of [-1, 1]) { // side skins (full height, just outside the cab side walls)
       const p = P(s * (SIDE + 0.09), CD + 0.09), sz = tn(0.1, CABDEP + 0.32);
-      box(grp, p.x, SHAFT_TOP / 2 + 0.1, p.z, sz.w, SHAFT_TOP + 0.2, sz.d, SHAFT);
+      const q = LC ? P(s * (SIDE + 0.09), GDOOR / 2 + 0.1) : p, qz = LC ? tn(0.1, GDOOR + 0.2) : sz;      // (behind the stone's face, not through it)
+      box(grp, q.x, SHAFT_TOP / 2 + 0.1, q.z, qz.w, SHAFT_TOP + 0.2, qz.d, SHAFT);
       if (SHAFT_TOP > CAB_H + 0.5) solidAt(p, tn(0.2, CABDEP + 0.32), CAB_H, SHAFT_TOP);
     }
     { // FRONT spandrel runs (door side): solid between one landing's door head
@@ -1059,7 +1134,8 @@
       for (let i = 0; i + 1 < cabs.length; i++) {
         const segBot = cabs[i].base + 3.24, segTop = cabs[i + 1].base;
         if (segTop - segBot <= 0.1) continue;
-        box(grp, p.x, (segBot + segTop) / 2, p.z, sz.w, segTop - segBot, sz.d, SHAFT);
+        const sb = LC ? cabs[i].base + 3.18 : segBot;          // (drawn down onto the top of the stone)
+        box(grp, p.x, (sb + segTop) / 2, p.z, sz.w, segTop - sb, sz.d, SHAFT);
         solidAt(p, csz, segBot, segTop);
       }
     }
@@ -1103,7 +1179,7 @@
     };
     const stops = cabs.map(function (c) {
       return { name: c.name, base: c.base, floor: c.floor, rig: c.rig, btn: c.btn, lamp: c.lamp, pad: c.pad,
-        btnAt: c.btnAt, panelAt: c.panelAt, btnN: c.btnN, btnFace: c.btnFace, panelN: c.panelN, panelFace: c.panelFace, loc: gLoc, pt: gPt, door: GDOOR, half: 0.9, fwd: { x: -f.nx, z: -f.nz },
+        look: c.look, btnAt: c.btnAt, panelAt: c.panelAt, btnN: c.btnN, btnFace: c.btnFace, panelN: c.panelN, panelFace: c.panelFace, loc: gLoc, pt: gPt, door: GDOOR, half: 0.9, fwd: { x: -f.nx, z: -f.nz },
         roof: c.roof, no: floorOf(c.base) };
     });
     const xl = b.execOffice && b.execOffice.liftLanding;
@@ -1553,8 +1629,9 @@
     else r.open = Math.max(r.target, r.open - sp);
     const tv = r.trav || 0.62;
     for (const L of r.leaves) {
-      L.m.position.x = L.baseX + L.sx * tv * r.open;
-      L.m.position.z = L.baseZ + L.sz * tv * r.open;
+      const go = (L.tv != null ? L.tv : tv) * r.open;
+      L.m.position.x = L.baseX + L.sx * go;
+      L.m.position.z = L.baseZ + L.sz * go;
       leafSync(L);
     }
   }
@@ -2085,6 +2162,7 @@
     for (const el of elevators) {
       if (el._down) continue;
       const m = el.m;
+      if (el._liftVis !== false) readout(el);
       if (el.rider) riderTick(el, dt, P);
       if (m.st === "idle") {
         if (m.cool > 0) m.cool = Math.max(0, m.cool - dt);
