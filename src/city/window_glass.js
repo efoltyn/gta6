@@ -38,7 +38,7 @@
     "  vec3 n = normalize( vGlN ), T = vec3( n.z, 0.0, - n.x ), v = normalize( vGlP - cameraPosition );\n" +
     "  vec2 sag = vGlU * ( vGlH.xy - 0.5 ) * 0.010;\n" +
     "  vec3 m = normalize( n + T * ( ( vGlH.z - 0.5 ) * 0.012 + sag.x ) + vec3( 0.0, ( vGlH.w - 0.5 ) * 0.010 + sag.y, 0.0 ) );\n" +
-    "  float c = clamp( - dot( v, m ), 0.0, 1.0 ), F = 0.11 + 0.89 * pow( 1.0 - c, 4.0 );\n" +
+    "  float c = clamp( - dot( v, m ), 0.0, 1.0 ), F = 0.05 + 0.95 * pow( 1.0 - c, 4.0 );\n" +
     "  vec3 r = reflect( v, m ); float out1 = max( dot( r, n ), 0.02 );\n" +
     "  vec3 sky = vec3( 0.5 ), gnd = vec3( 0.25 ), sun = vec3( 0.0 ); float glint = 0.0;\n" +
     "#if NUM_HEMI_LIGHTS > 0\n  sky = hemisphereLights[ 0 ].skyColor; gnd = hemisphereLights[ 0 ].groundColor;\n#endif\n" +
@@ -61,6 +61,8 @@
     "  vec2 g = vec2( h.x / ( 2.3 + k ), h.y / 3.4 ), gf = fract( g );\n" +
     "  float win = smoothstep( 0.20, 0.26, gf.x ) * smoothstep( 0.80, 0.74, gf.x ) * smoothstep( 0.24, 0.29, gf.y ) * smoothstep( 0.86, 0.81, gf.y );\n" +
     "  vec3 pane = mix( lit * 0.10 + hor * 0.12, vec3( 1.0, 0.72, 0.42 ) * 0.55, glNight * step( 0.62, glHash( floor( g ) + lot ) ) );\n" +
+    // (looked into straight, a pane gives back a house's mass and none of its windows: they hung in the room like lanterns)
+    "  blur = max( blur, smoothstep( 0.45, 0.80, c ) );\n" +
     "  wall = mix( mix( wall, pane, win ), mix( wall, pane, 0.33 ), blur );\n" +
     "  col = mix( col, wall, house );\n" +
     "  float road = smoothstep( 0.4, - 0.4, h.y ); col = mix( col, gnd * 0.75 + sun * 0.10 + vec3( 0.05, 0.035, 0.018 ) * glNight, road );\n" +
@@ -83,7 +85,7 @@
     const prev = OWN.call(m, "onBeforeCompile") ? m.onBeforeCompile : null, key = OWN.call(m, "customProgramCacheKey") ? m.customProgramCacheKey() : "";
     m._cbzGlassWorn = true;
     m.onBeforeCompile = function (sh, r) { if (prev) prev.call(this, sh, r); patch(sh); };
-    m.customProgramCacheKey = function () { return key + "|glass1" + (LOW ? "l" : ""); };
+    m.customProgramCacheKey = function () { return key + "|glass2" + (LOW ? "l" : ""); };
     m.userData = Object.assign({}, m.userData, { cbzInstanceBounded: "in its box" });
     return m;
   }
