@@ -144,8 +144,10 @@
 
     // ============================================================ acts, wounds, deaths
     function act(m, id, x) { m.act = { id, t: 0, T: ACT[id].T / m.rate, at: ACT[id].at, done: false, x: x || null }; }
-    function dropShield(m) { if (!m.shield) return; B.litter.push({ k: m.shield, x: m.x + Math.sin(m.yaw + 0.8) * 0.5, z: m.z + Math.cos(m.yaw + 0.8) * 0.5, yaw: m.yaw + rr(-0.6, 0.6), y: 0.9, s: m.s, sj: m.sj, t: 0, i: B.litter.length }); m.shield = null; m.sj = null; ev("drop", m.x, m.z); }
+    function dropShield(m) { if (!m.shield) return; m.mine = { k: m.shield, x: m.x + Math.sin(m.yaw + 0.8) * 0.5, z: m.z + Math.cos(m.yaw + 0.8) * 0.5, yaw: m.yaw + rr(-0.6, 0.6), y: 0.9, s: m.s, sj: m.sj, t: 0, i: B.litter.length }; B.litter.push(m.mine); m.shield = null; m.sj = null; ev("drop", m.x, m.z); }
     function dropArm(m) { if (!m.w || m.w === "none") return; B.litter.push({ k: m.w, x: m.x - Math.cos(m.yaw) * 0.45, z: m.z + Math.sin(m.yaw) * 0.45, yaw: m.yaw + rr(-1.4, 1.4), y: 0.9, s: m.s, t: 0, i: B.litter.length }); m.w = null; }
+    // what lies there and is of use to him
+    B.pick = function (x, z, r, want) { let best = null, bd = r; for (const l of B.litter) if (!l.gone && !l.broke && want(l.k)) { const d = Math.hypot(l.x - x, l.z - z); if (d < bd) { bd = d; best = l; } } return best; };
     B.drop = (m) => { dropShield(m); dropArm(m); };
     function leaveRanks(m) {                            // the man behind steps up
       const u = m.u; if (!u) return;
@@ -154,18 +156,25 @@
       let last = null; for (const q of u.men) if (q.col === m.col && q.row > m.row) { q.row--; if (!last || q.row > last.row) last = q; }
       if (!last && m.row === 0) { let deep = null; for (const q of u.men) if (q.row > 0 && (!deep || q.row > deep.row)) deep = q; if (deep) { deep.col = m.col; deep.row = 0; } else { for (const q of u.men) if (q.col > m.col) q.col--; u.files = Math.max(1, u.files - 1); } }
     }
+    // THE STANDARD does not walk by itself: it lies where he fell until one of them takes it up. The horn finds other hands
+    function layDown(m) {
+      if (!m.bear) return; const u = m.u, SD = B.sides[m.s];
+      if (m.bear === "horn") { SD.horn = null; const q = u && u.men.find((q) => q !== m && fights(q) && !q.cap && !q.bear && q.row > 0); if (q) { q.bear = "horn"; SD.horn = q; } }
+      else if (u) { u.std = { x: m.x, z: m.z, yaw: m.yaw, t: 0 }; u.mor -= 0.04; ev("standard", m.x, m.z, u.i); }
+      m.bear = null;
+    }
     function fear(x, z, side, r, k) { for (const q of around(x, z, r)) if (q.s === side && q.u && fights(q)) q.u.mor -= k / Math.max(6, q.u.n0) * 0.9; }
     function fall(m, by, dx, dz, how) {
       if (!alive(m) || m.st === "down") return;
       const kill = how !== "leg" && (m.hp < -28 || R() < 0.42), v = Math.hypot(dx, dz), back = dx * Math.sin(m.yaw) + dz * Math.cos(m.yaw) < 0.1 * v;
       const was = m.st, side = B.sides[m.s];
       if (m.h) unseat(m, dx, dz, true);
-      dropArm(m); if (kill || R() < 0.7) dropShield(m);
+      dropArm(m); dropShield(m);
       leaveRanks(m); m.st = kill ? "dead" : "down"; m.t = 0; m.vx = dx; m.vz = dz; m.face = back ? "Back" : "Face"; m.foe = null; m.duty = null; m.pass = 0;
       act(m, (v > 2.6 ? "thrown" : "fall") + m.face); if (kill) side.dead++; else side.hurt++;
       ev(kill ? "dead" : "down", m.x, m.z, m.i, v > 2.6 ? 1 : 0);
-      if (m.u) { m.u.lost++; m.u.mor -= (was === "form" ? 0.34 : 0.2) / m.u.n0; if (m.u.cap === m) { m.u.cap = null; m.u.mor -= 0.13; m.u.capDown = B.t; B.why[m.s] = B.why[m.s] || "captain"; ev("captain", m.x, m.z, m.i); } if (m.bear) { const q = m.u.men.find((q) => q.row > 0 && !q.cap); if (q) q.bear = m.bear; m.bear = null; } }
-      if (m === B.you) { m.st = kill ? "dead" : "down"; ev("youdown", m.x, m.z); for (const u of units) if (u.s === m.s) u.mor -= 0.10; }
+      if (m.u) { m.u.lost++; m.u.mor -= (was === "form" ? 0.34 : 0.2) / m.u.n0; if (m.u.cap === m) { m.u.cap = null; m.u.mor -= 0.13; m.u.capDown = B.t; B.why[m.s] = B.why[m.s] || "captain"; ev("captain", m.x, m.z, m.i); } } layDown(m);
+      if (m === B.you) { m.st = kill ? "dead" : "down"; ev("youdown", m.x, m.z); side.ai = true; side.plan = "attack"; side.stage = 3; for (const u of units) if (u.s === m.s) u.mor -= 0.10; }
       fear(m.x, m.z, m.s, 5, 0.05);
       if (by && by.u) { by.kills++; by.u.mor = Math.min(1, by.u.mor + 0.18 / by.u.n0); by.hot = 1; }
     }
@@ -187,7 +196,7 @@
         m.vx += nx * 0.5; m.vz += nz * 0.5; ev("shield", m.x, m.z, y, kind); return "shield";
       }
       // no shield there: his own weapon may still be, if he sees it coming and is quick
-      if (kind !== "javelin" && kind !== "crush" && !m.h && !(m.act && m.act.at) && m !== B.you && Math.abs(wrap(Math.atan2(-dx, -dz) - m.yaw)) < 0.8 && R() < m.skill * 0.38 * (1 - m.fat)) { ev("parry", m.x, m.z, y); m.cool = Math.max(m.cool, 0.35); return "armor"; }
+      if (kind !== "javelin" && kind !== "crush" && !m.h && !(m.act && m.act.at) && m !== B.you && Math.abs(wrap(Math.atan2(-dx, -dz) - m.yaw)) < 0.8 && R() < m.skill * 0.38 * (1 - m.fat) * (1 - 0.7 * glare(m, fx, fz))) { ev("parry", m.x, m.z, y); m.cool = Math.max(m.cool, 0.35); return "armor"; }
       const at = m.h ? y - 0.9 : y; let k = 1, leg = false;
       if (at > 1.45) k = m.helm ? 0.62 : 1.5; else if (at > 0.8) k = m.mail ? 0.55 : 1; else { k = 0.62; leg = true; }
       const D = dmg * k * rr(0.55, 1.15); m.hp -= D; ev("wound", m.x, m.z, y, D);
@@ -196,6 +205,8 @@
       if (m !== B.you && !m.h) act(m, "aReel"); m.vx += nx * 0.9; m.vz += nz * 0.9; m.cool = Math.max(m.cool, 0.8); if (m.u) m.u.mor -= 0.12 / m.u.n0;
       return "wound";
     }
+    // how much sun is in his eyes when he looks there
+    function glare(m, x, z) { if (!field.sun) return 0; const d = Math.hypot(x - m.x, z - m.z) || 1; return Math.max(0, ((x - m.x) * field.sun.x + (z - m.z) * field.sun.z) / d) * (field.sunEl < 0.5 ? 1 : 0.4); }
     B.hurt = hurt;
     // he aims at what is open: over the rim of a tired man, round the edge of one who is striking, else he beats on the board
     function aimAt(m, f) {
@@ -217,9 +228,9 @@
     // ============================================================ what is thrown
     const G = 9.81;
     function loose(m, tx, tz, ty, sp, spread, y0) {
-      const d = Math.hypot(tx - m.x, tz - m.z) || 1, sx = field.sun ? field.sun.x : 0, sz = field.sun ? field.sun.z : 0;
+      const sun = glare(m, tx, tz);
       // who throws into the low sun throws half blind
-      const glare = Math.max(0, ((tx - m.x) * sx + (tz - m.z) * sz) / d) * (field.sunEl < 0.5 ? 1 : 0.4), err = spread * (0.6 + 0.6 * m.fat + 0.8 * glare) * (1.3 - m.skill);
+      const err = spread * (0.6 + 0.6 * m.fat + 0.8 * sun) * (1.3 - m.skill);
       const ax = tx + bell() * err, az = tz + bell() * err, dx = ax - m.x, dz = az - m.z, D = Math.hypot(dx, dz) || 1, y = (m.y || 0) + (y0 || 1.85), dy = H(ax, az) + ty - y;
       const v2 = sp * sp, q = v2 * v2 - G * (G * D * D + 2 * dy * v2), th = q > 0 ? Math.atan((v2 - Math.sqrt(q)) / (G * D)) : PI / 4, c = Math.cos(th);
       const P = { x: m.x + dx / D * 0.5, y, z: m.z + dz / D * 0.5, vx: dx / D * sp * c, vy: sp * Math.sin(th), vz: dz / D * sp * c, s: m.s, by: m, st: "air", t: 0, pilum: m.k === "legion", i: B.shots.length };
@@ -283,7 +294,7 @@
       for (const m of around(h.x + fx * L * 0.5, h.z + fz * L * 0.5, L * 0.5 + 1.3)) {
         if (m.s === side || !fights(m) || m.h) continue; const dx = m.x - h.x, dz = m.z - h.z, a = dx * fx + dz * fz, b = Math.abs(dx * fz - dz * fx); if (a < 0.4 || a > L || b > 1.5) continue;
         const look = -(Math.sin(m.yaw) * fx + Math.cos(m.yaw) * fz), ord = m.u ? m.u.ord : 0.3; if (look < 0.35 || m.st !== "form" && m !== B.you) continue;
-        k += (0.22 + (m.K.w === "pike" ? 0.55 : m.K.w === "spear" ? 0.30 : 0.08) + (m.shield ? 0.10 : 0)) * cl((ord - 0.35) * 2.2, 0, 1) * (m.u && m.u.order.k === "hold" ? 1.25 : 1);
+        k += (0.22 + (m.u && m.u.brace && m.row < 2 ? 0.25 : 0) + (m.K.w === "pike" ? 0.55 : m.K.w === "spear" ? 0.30 : 0.08) + (m.shield ? 0.10 : 0)) * cl((ord - 0.35) * 2.2, 0, 1) * (m.u && m.u.order.k === "hold" ? 1.25 : 1);
       }
       for (const e of B.eles) if (e.st !== "dead" && e.st !== "gone") { const dx = e.x - h.x, dz = e.z - h.z; if (dx * dx + dz * dz < 110 && dx * fx + dz * fz > 0) k += 0.9; }          // (the smell of them, and the noise)
       return k;
@@ -296,7 +307,7 @@
       else if (m !== B.you && !m.act) act(m, "aReel");
       h.v *= 0.80; if (m.u) m.u.ord = Math.max(0, m.u.ord - 0.035);
     }
-    function knock(m, vx, vz) { m.face = vx * Math.sin(m.yaw) + vz * Math.cos(m.yaw) > 0 ? "Face" : "Back"; if (m.h) return; m.vx = vx; m.vz = vz; act(m, "thrown" + m.face); m.was = m.st; m.st = "stun"; m.t = 0; }
+    function knock(m, vx, vz) { m.face = vx * Math.sin(m.yaw) + vz * Math.cos(m.yaw) > 0 ? "Face" : "Back"; if (m.h) return; m.vx = vx; m.vz = vz; dropShield(m); act(m, "thrown" + m.face); m.was = m.st; m.st = "stun"; m.t = 0; }
     function stepHorse(h, dt) {
       h.t += dt; const m = h.rider, u = m && m.u;
       if (h.st === "dead" || h.st === "held") { h.y = H(h.x, h.z); return; }
@@ -387,6 +398,7 @@
           c.got.add(u.i); const lag = 0.35 + R() * 0.5 + (u.cap ? 0 : 1.8 + R() * 1.6);          // without a captain it is men asking one another
           u.heard.push({ at: B.t + lag, c });
         }
+        if (c.who !== "foot") for (const e of B.eles) if (e.s === c.s && e.st === "wait" && !(c.ele && c.ele.has(e.i))) for (const f of c.from) if (B.t >= f.t && (f.horn || Math.hypot(e.x - f.x, e.z - f.z) < EAR)) { (c.ele || (c.ele = new Set())).add(e.i); e.go = c.k === "advance" || c.k === "charge" || c.k === "flank" ? 1 : c.k === "hold" ? 0 : e.go; break; }
         if (hm && !c.horn && HORN[c.k] && fights(hm) && B.t > c.t + 0.6 && Math.hypot(hm.x - c.from[0].x, hm.z - c.from[0].z) < 16) { c.horn = 1; hm.blow = 1.8; c.from.push({ x: hm.x, z: hm.z, t: B.t + 0.8, horn: 1 }); ev("horn", hm.x, hm.z, c.k); }
       }
       for (const u of units) for (let i = u.heard.length - 1; i >= 0; i--) {
@@ -398,6 +410,7 @@
     }
     function take(u, k, data) {
       u.order = { k, data, t: B.t }; u.stage = 0; if (k === "charge") { u.rush = 0; } if (k === "back") { const f = data && data.far || 26; u.order.x = u.x - Math.sin(u.yaw) * f; u.order.z = u.z - Math.cos(u.yaw) * f; u.order.yaw = u.yaw; }
+      if (k === "follow" && data) { const dx = u.x - data.x, dz = u.z - data.z, fx = Math.sin(data.yaw), fz = Math.cos(data.yaw); u.order.a = cl(dx * fz - dz * fx, -30, 30); u.order.b = u.K.loose ? 6 : u.reserve ? -11 : -3.5; }
       if (u.K.horse) { u.mode = "form"; u.balked = 0; }
       for (const m of u.men) if (m.st === "chase" && k !== "charge") m.st = "form";
     }
@@ -408,6 +421,16 @@
       let best = null, bd = 1e9;
       for (const q of units) { if (q.s === u.s || !q.men.length || q.rout && !horse || !horse && q.K.horse && q.men.length < 3) continue; const d = Math.hypot(q.x - u.x, q.z - u.z) + (q.K.horse && !horse ? 30 : 0) + (q.K.loose && !horse ? 16 : 0) + Math.abs(q.x - u.x) * 0.5; if (d < bd) { bd = d; best = q; } }
       return best;
+    }
+    /* THE SECOND LINE walks behind the first and watches it. It goes in where
+       the first one bends, or is gone; not before. -> where it waits, or null */
+    const WT = { x: 0, z: 0, yaw: 0 };
+    function second(u) {
+      const L = B.sides[u.s].line; let ref = null, rd = 1e9, need = false;
+      for (const q of L) { if (!q.men.length || q.rout) { need = true; continue; } if (q.mor < 0.44 || q.contact > 2 && q.push < -0.18) need = true; const d = Math.abs(q.x - u.x) + Math.abs(q.z - u.z) * 0.2; if (d < rd) { rd = d; ref = q; } }
+      if (need || !ref) { u.sent = 1; ev("reserve", u.x, u.z, u.i); return null; }
+      const fx = Math.sin(ref.yaw), fz = Math.cos(ref.yaw); if (u.lat == null) u.lat = cl((u.x - ref.x) * fz - (u.z - ref.z) * fx, -14, 14);
+      WT.x = ref.x + fz * u.lat - fx * 12; WT.z = ref.z - fx * u.lat - fz * 12; WT.yaw = ref.yaw; return WT;
     }
     function stepFoot(u, dt) {
       const K = u.K, O = u.order; let n = 0, lag = 0, con = 0, F = 0, Q = 0, cx = 0, cz = 0, run = 0;
@@ -420,8 +443,9 @@
       if (u.rush > 0) u.rush -= dt * (con ? 0.10 : 0.02);
       // where to
       const r = field.rough(u.x, u.z), fx = Math.sin(u.yaw), fz = Math.cos(u.yaw); let gx = u.x, gz = u.z, gy = u.yaw, sp = 0, T = null; u.run = false;
-      const k = O.k;
-      if (k === "advance" || k === "charge" || k === "flank") {
+      const k = O.k, wait = u.reserve && !u.sent && (k === "advance" || k === "charge") ? second(u) : null;
+      if (wait) { gx = wait.x; gz = wait.z; gy = wait.yaw; const d = Math.hypot(gx - u.x, gz - u.z); sp = d > 1.2 ? Math.min(K.pace * 1.25, d) : 0; }
+      else if (k === "advance" || k === "charge" || k === "flank") {
         T = u.tgt = (u.tgt && u.tgt.men.length && !u.tgt.rout && B.t - (u.tgtT || 0) < 4) ? u.tgt : ((u.tgtT = B.t), nearestFoe(u, false));
         if (T) {
           let tx = T.cx != null ? T.cx : T.x, tz = T.cz != null ? T.cz : T.z; const ddx = tx - u.x, ddz = tz - u.z, d = Math.hypot(ddx, ddz) || 1;
@@ -434,7 +458,7 @@
           }
         }
       } else if (k === "back") { gx = O.x; gz = O.z; gy = O.yaw; sp = 0.95; if (Math.hypot(gx - u.x, gz - u.z) < 1) take(u, "hold"); }
-      else if (k === "follow" && O.data) { const p = O.data; gx = p.x + (p.ox || 0); gz = p.z + (p.oz || 0); gy = p.yaw != null ? p.yaw : u.yaw; const d = Math.hypot(gx - u.x, gz - u.z); sp = d > 9 ? K.run * 0.8 : d > 1.2 ? K.pace * 1.15 : 0; u.run = d > 9; }
+      else if (k === "follow" && O.data) { const p = O.data, sx = Math.sin(p.yaw), sz = Math.cos(p.yaw); gx = p.x + sz * O.a + sx * O.b; gz = p.z - sx * O.a + sz * O.b; gy = p.yaw; const d = Math.hypot(gx - u.x, gz - u.z); sp = d > 9 ? K.run * 0.8 : d > 1.2 ? K.pace * 1.15 : 0; u.run = d > 9; }
       if (k === "hold" && !con) { let b = null, bd = 34; for (const q of units) if (q.s !== u.s && !q.rout && q.men.length) { const d = Math.hypot((q.cx || q.x) - u.x, (q.cz || q.z) - u.z); if (d < bd) { bd = d; b = q; } } if (b) gy = Math.atan2((b.cx || b.x) - u.x, (b.cz || b.z) - u.z); }
       const wide = Math.max(2, u.files * K.dx / 2), tr = (u.run ? 1.7 : 1.25) * (K.slow || 1) / wide;
       if (con > 1 && u.live) {                           // locked: the line goes where the weight goes
@@ -457,6 +481,7 @@
         }
       }
       // a breath for it, and the tired man goes back through the files
+      if (u.std) { u.std.t += dt; if (u.std.t > 1.1 && !u.rout) { let q = null, bd = 2.6; for (const m of u.men) if (m.st === "form" && !m.cap && !m.bear && !m.act) { const d = Math.hypot(m.x - u.std.x, m.z - u.std.z); if (d < bd) { bd = d; q = m; } } if (q) { q.bear = "standard"; u.std = null; u.mor += 0.05; ev("raised", q.x, q.z, u.i); } } }
       u.think -= dt; if (u.think <= 0) {
         u.think = 0.5;
         if (con) for (const m of u.men) { if (m.row !== 0 || m.fat < 0.60 || m.act || m.st !== "form") continue; let b = null; for (const q of u.men) if (q.col === m.col && q.row === 1 && !q.act && q.st === "form") b = q; if (b && b.fat < m.fat - 0.22 && !b.bear) { b.row = 0; m.row = 1; b.pass = m.pass = 1.15; b.ps = 1; m.ps = -1; if (m.cap) { /* he does not go back: he only stands behind for a breath */ } ev("relief", m.x, m.z); } }
@@ -468,7 +493,7 @@
       u.live = n; if (!n) return; u.cx = cx / n; u.cz = cz / n; u.modeT += dt; u.contact = 0; u.ord = 0.7;
       const O = u.order.k; let T = u.tgt;
       if (u.mode === "form") {                             // to their places, the horses fidgeting
-        let gx = u.x0, gz = u.z0, y = B.sides[u.s].sgn > 0 ? 0 : PI; if (O === "back") { gx = u.order.x; gz = u.order.z; } else if (O === "hold" || O === "follow") { gx = u.x; gz = u.z; if (O === "follow" && u.order.data) { gx = u.order.data.x - 10 * (u.wing || 1); gz = u.order.data.z; } }
+        let gx = u.x0, gz = u.z0, y = B.sides[u.s].sgn > 0 ? 0 : PI; if (O === "back") { gx = u.order.x; gz = u.order.z; } else if (O === "hold" || O === "follow") { gx = u.x; gz = u.z; if (O === "follow" && u.order.data) { const p = u.order.data; gx = p.x + Math.cos(p.yaw) * u.order.a; gz = p.z - Math.sin(p.yaw) * u.order.a; y = p.yaw; } }
         u.x = gx; u.z = gz; u.yaw = y; for (const m of u.men) if (m.h) { const p = slot(u, m), d = Math.hypot(p.x - m.h.x, p.z - m.h.z); m.h.wantYaw = d > 2.2 ? Math.atan2(p.x - m.h.x, p.z - m.h.z) : y; m.h.wantV = d > 14 ? 8 : d > 5 ? 4 : d > 2.2 ? 1.7 : 0; }
         if (O === "advance" || O === "charge" || O === "flank") { T = u.tgt = prey(u, O); if (T) { u.mode = "go"; u.modeT = 0; const s = u.wing || (u.x > T.x ? 1 : -1); u.wide = s; u.way = 0; } }
         return;
@@ -500,6 +525,7 @@
       const O = u.order.k; let b = null, bd = 1e9; for (const q of units) if (q.s !== u.s && q.men.length && !q.rout) { const d = Math.hypot((q.cx || q.x) - u.cx, (q.cz || q.z) - u.cz); if (d < bd) { bd = d; b = q; } }
       const SD = B.sides[u.s]; let gx = u.x, gz = u.z, sp = 0;
       if (O === "back") { gx = u.order.x; gz = u.order.z; sp = K.run * 0.7; }
+      else if (O === "follow" && u.order.data) { const p = u.order.data; gx = p.x + Math.cos(p.yaw) * u.order.a + Math.sin(p.yaw) * u.order.b; gz = p.z - Math.sin(p.yaw) * u.order.a + Math.cos(p.yaw) * u.order.b; sp = K.pace * 1.6; u.yaw = turn(u.yaw, p.yaw, 2 * dt); }
       else if (b && jav > 0 && O !== "hold") { const bx = b.cx || b.x, bz = b.cz || b.z, dx = u.cx - bx, dz = u.cz - bz, want = 17, near = b.K.horse || b.run ? 24 : 12; if (bd > want + 3) { gx = bx + dx / bd * want; gz = bz + dz / bd * want; sp = bd > 34 ? K.pace * 1.2 : K.pace; } else if (bd < near) { gx = u.x + dx / bd * 14; gz = u.z + dz / bd * 14; sp = K.run * 0.86; } u.yaw = turn(u.yaw, Math.atan2(-dx, -dz), 2 * dt); }
       else if (b && jav <= 0) { gx = u.x0; gz = SD.home * 58; sp = K.pace * 1.4; }                         // empty hands: back through the gaps
       const dx = gx - u.x, dz = gz - u.z, d = Math.hypot(dx, dz); if (d > 0.5 && sp) { const s = Math.min(d, sp * dt); u.x += dx / d * s; u.z += dz / d * s; } u.run = sp > 3; u.retire = b && bd < 12;
@@ -507,12 +533,26 @@
     }
 
     // ============================================================ heart
+    // men who ran stop, look at one another, and stand in some kind of line again
+    function turnRound(u, x, z, by) {
+      const SD = B.sides[u.s], back = u.men.filter((m) => m.st === "rout"); if (!back.length) return;
+      u.rally--; u.rout = 0; u.first = null; u.saw = 0; u.turned = 0; u.mor = 0.46; u.ord = 0.2; u.x = x; u.z = z; u.yaw = SD.sgn > 0 ? 0 : PI; u.files = Math.max(3, Math.ceil(back.length / 3)); u.push = 0; let i = 0;
+      for (const m of u.men) { if (m.st === "rout") { m.st = "form"; m.caught = 0; m.nerve = 0.12 + R() * 0.2; } m.row = (i / u.files) | 0; m.col = i % u.files; i++; }
+      if (u.K.horse) { u.mode = "form"; u.x0 = x; u.z0 = z; } take(u, "hold"); ev("rally", x, z, u.i, by.i);
+    }
+    /* YOU, IN THEIR WAY WITH YOUR ARMS OUT. Men who run past somebody they
+       know, with nobody at their backs, may stop. -> how many bodies of men did */
+    B.halt = function (m) {
+      if (B.phase !== "fight") return 0; let foe = 0, n = 0; const c = new Map(); for (const q of around(m.x, m.z, 13)) { if (q.s !== m.s) { if (fights(q) && Math.hypot(q.x - m.x, q.z - m.z) < 9) foe++; } else if (q.st === "rout" && q.u) c.set(q.u, (c.get(q.u) || 0) + 1); }
+      if (foe > 2) return 0; for (const [u, k] of c) if (k >= 3 && u.rally > 0) { if (u.rout) turnRound(u, m.x + Math.sin(m.yaw) * 2, m.z + Math.cos(m.yaw) * 2, m); else { for (const q of u.men) if (q.st === "rout" && Math.hypot(q.x - m.x, q.z - m.z) < 13) { q.st = "form"; q.nerve *= 0.6; } u.mor = Math.min(1, u.mor + 0.12); } n++; }
+      return n;
+    };
     function stepHeart(u, dt) {
       if (!u.men.length) return; const SD = B.sides[u.s];
       if (u.rout) {
         u.routT += dt;
         // his captain, and air: some of them turn round
-        if (u.rally > 0 && u.cap && u.routT > 7 && alive(u.cap) && B.phase === "fight") { let c = 0; for (const q of around(u.cap.x, u.cap.z, 22)) if (q.s !== u.s && fights(q)) c++; const left = u.men.filter((m) => m.st === "rout").length; if (!c && left >= 5) { u.rally--; u.rout = 0; u.mor = 0.46; u.ord = 0.2; u.x = u.cap.x; u.z = u.cap.z; u.yaw = SD.sgn > 0 ? 0 : PI; u.files = Math.max(3, Math.ceil(left / 3)); let i = 0; for (const m of u.men) if (m.st === "rout") { m.st = "form"; m.row = (i / u.files) | 0; m.col = i % u.files; m.nerve = 0.2 + R() * 0.2; i++; } take(u, "hold"); ev("rally", u.x, u.z, u.i, u.cap.i); } }
+        if (u.rally > 0 && u.cap && u.routT > 7 && alive(u.cap) && B.phase === "fight") { let c = 0; for (const q of around(u.cap.x, u.cap.z, 22)) if (q.s !== u.s && fights(q)) c++; const left = u.men.filter((m) => m.st === "rout").length; if (!c && left >= 5) turnRound(u, u.cap.x, u.cap.z, u.cap); }
         return;
       }
       let flank = 0, runs = 0; for (const m of u.men) { if (m.st === "rout") runs++; const f = m.foe; if (f && fights(f) && m.st === "form") { const a = Math.abs(wrap(Math.atan2(f.x - m.x, f.z - m.z) - u.yaw)); if (a > 1.5) flank++; } }
@@ -527,7 +567,7 @@
       for (const m of u.men) { if (m.st !== "form" && m.st !== "chase" || m.cap) continue; const e = m.row === 0 && m.foe ? -0.10 : m.row >= 2 ? 0.05 : 0, hurtK = (100 - m.hp) * 0.0012; if (u.mor + 0.02 < m.nerve + e + hurtK && R() < dt * 0.55) { flee(m); if (!u.first) { u.first = m; ev("first", m.x, m.z, m.i); } } }
       if (runs > u.men.length * 0.5 && u.men.length > 1 || u.mor < 0.06 || u.men.length <= Math.max(1, u.n0 * 0.16)) { u.rout = 1; u.routT = 0; ev("rout", u.cx || u.x, u.cz || u.z, u.i); for (const q of units) if (q.s !== u.s && Math.hypot((q.cx || q.x) - (u.cx || u.x), (q.cz || q.z) - (u.cz || u.z)) < 30) q.mor = Math.min(1, q.mor + 0.10); }
     }
-    function flee(m) { if (m === B.you || !fights(m)) return; if (m.h) { m.st = "rout"; m.t = 0; return; } m.st = "rout"; m.t = 0; m.foe = null; m.dropIn = rr(0.2, 2.2); m.act = null; if (m.u) for (const q of m.u.men) if (q !== m && Math.hypot(q.x - m.x, q.z - m.z) < 3.2) q.nerve = Math.min(0.6, q.nerve + 0.018); }
+    function flee(m) { if (m === B.you || !fights(m)) return; layDown(m); if (m.h) { m.st = "rout"; m.t = 0; return; } m.st = "rout"; m.t = 0; m.foe = null; m.dropIn = rr(0.2, 2.2); m.act = null; if (m.u) for (const q of m.u.men) if (q !== m && Math.hypot(q.x - m.x, q.z - m.z) < 3.2) q.nerve = Math.min(0.6, q.nerve + 0.018); }
 
     // ============================================================ a man
     function seek(m, r) {
@@ -536,13 +576,13 @@
       return best;
     }
     function stepMan(m, dt) {
-      m.t += dt; if (m.act) { const A = m.act; A.t += dt; if (A.at && !A.done && A.t >= A.T * A.at) { A.done = 1; if (A.id === "aCast" || A.id === "aRideCast") castNow(m); else if (A.id !== "aOrder") land(m); } if (A.t >= A.T && m.st !== "dead" && m.st !== "down") m.act = null; }
+      m.t += dt; if (m.act && (m !== B.you || m.st !== "you")) { const A = m.act; A.t += dt; if (A.at && !A.done && A.t >= A.T * A.at) { A.done = 1; if (A.id === "aCast" || A.id === "aRideCast") castNow(m); else if (A.id !== "aOrder") land(m); } if (A.t >= A.T && m.st !== "dead" && m.st !== "down") m.act = null; }
       if (m.warnAt && B.t > m.warnAt) { m.warnAt = 0; m.warn = 0.9; } if (m.warn > 0) m.warn -= dt;
       if (m.hot > 0) m.hot -= dt * 0.4;
       if (m.st === "gone") return;
       if (m.st === "dead" || m.st === "down" || m.st === "stun") {
         const g = Math.exp(-(m.act && m.act.t < 0.6 ? 0.7 : 5) * dt); m.vx *= g; m.vz *= g; m.x += m.vx * dt; m.z += m.vz * dt; m.y = H(m.x, m.z);
-        if (m.st === "stun" && m.t > ACT.thrownBack.T + 0.5 + (1 - m.hp / 100) * 1.4) { if (!m.act && !m.rising) { m.rising = 1; act(m, "rise" + (m.face || "Back")); } else if (m.rising && !m.act) { m.rising = 0; if (!m.w) { m.w = "sword"; } m.st = m.K.horse ? "lone" : m.u && !m.u.rout && m.was === "form" ? "form" : m.was === "chase" ? "chase" : m.was === "rout" || m.u && m.u.rout ? "rout" : "lone"; } }
+        if (m.st === "stun" && m.t > ACT.thrownBack.T + 0.5 + (1 - m.hp / 100) * 1.4) { if (!m.act && !m.rising) { m.rising = 1; act(m, "rise" + (m.face || "Back")); } else if (m.rising && !m.act) { m.rising = 0; if (!m.w) m.w = "sword"; const q = m.mine; if (q && !q.gone && !m.shield && Math.hypot(q.x - m.x, q.z - m.z) < 3.2) { q.gone = 1; m.shield = q.k; m.sj = q.sj; m.mine = null; } m.st = m.K.horse ? "lone" : m.u && !m.u.rout && m.was === "form" ? "form" : m.was === "chase" ? "chase" : m.was === "rout" || m.u && m.u.rout ? "rout" : "lone"; } }
         if (m.st === "down" && m.t > 2.2) {               // he drags himself off, toward his own
           if (m.drag) return; const foeNear = m.t % 1 < dt ? around(m.x, m.z, 4).some((q) => q.s !== m.s && fights(q)) : m.fn; m.fn = foeNear; m.crawl = !foeNear && m.hp > -26 && m.t < 60 && B.phase !== "after" ? 1 : 0; if (m.crawl) { const a = Math.atan2(-m.x * 0.004, B.sides[m.s].home); m.yaw = turn(m.yaw, a, 0.8 * dt); m.x += Math.sin(m.yaw) * 0.30 * dt; m.z += Math.cos(m.yaw) * 0.30 * dt; m.way += 0.30 * dt; }
         }
@@ -643,7 +683,7 @@
       SD.next = (SD.next || 1.2) - dt; if (SD.next > 0) return; SD.next = 1.6; const mine = units.filter((u) => u.s === SD.i && u.men.length && !u.rout), foe = units.filter((u) => u.s !== SD.i && u.men.length && !u.rout); if (!mine.length || !foe.length) return;
       const at = SD.gen && fights(SD.gen) ? SD.gen : (mine.find((u) => u.cap) || mine[0]).men[0], say = (k, who) => B.order(SD.i, k, who, { x: at.x, z: at.z, m: at });
       let gap = 1e9; for (const u of mine) if (u.K.foot && !u.K.loose) for (const q of foe) gap = Math.min(gap, Math.hypot(q.x - u.x, q.z - u.z));
-      SD.stage = SD.stage || 0;
+      SD.stage = SD.stage || 0; if (SD.plan !== "attack" && B.t > 55 && SD.stage < 3) { SD.plan = "attack"; SD.stage = 0; }          // (nobody comes: then he does)
       if (SD.stage === 0) { SD.stage = 1; for (const e of B.eles) if (e.s === SD.i) e.go = SD.plan === "attack" || gap < 48; for (const u of mine) if (u.K.loose) take(u, "advance"); if (SD.plan === "attack") say("advance", "foot"); return; }
       if (SD.stage === 1 && (SD.plan !== "attack" ? gap < 46 : B.t > 9)) { SD.stage = 2; for (const e of B.eles) if (e.s === SD.i) e.go = 1; say(SD.i && R() < 0.4 ? "charge" : "flank", "horse"); return; }
       if (SD.stage === 2 && gap < 27) { SD.stage = 3; const wild = mine.some((u) => u.k === "warband"), high = H(at.x, at.z) > H(foe[0].x, foe[0].z) + 1.4; say(wild || high || SD.plan === "attack" ? "charge" : "advance", "foot"); return; }
@@ -651,13 +691,20 @@
       if (SD.stage === 3 && B.t > (SD.again || 0)) { SD.again = B.t + 14; for (const u of mine) if (u.K.foot && u.order.k === "hold" && !u.contact && !u.reserve) take(u, "advance"); }
     }
     // your captains look after themselves when something runs at them
-    function sense(dt) { for (const u of units) { if (!u.K.foot || u.K.loose || u.rout) continue; if (u.reserve && B.sides[u.s].ai === false && !u.sent && u.order.k !== "hold") u.sent = 1; for (const e of B.eles) void e; void dt; } }
+    function sense() {
+      for (const u of units) {
+        if (!u.K.foot || u.K.loose || u.rout || !u.men.length || u.order.k !== "hold" || u.contact) continue;
+        // horse coming at men who stand: the front goes down behind its shields and holds the points out
+        let near = false; for (const q of units) if (q.s !== u.s && q.K.horse && q.live && !q.rout && Math.hypot((q.cx || q.x) - u.x, (q.cz || q.z) - u.z) < 30) near = true;
+        u.brace = near && u.ord > 0.6 && !!u.cap;
+      }
+    }
 
     B.guardOf = function (side) {             // the men round a commander, and his horn
       const SD = B.sides[side]; const u = SD.back[0] || SD.line[(SD.line.length / 2) | 0]; if (!u) return null; const m = u.men.find((q) => !q.cap && !q.bear && q.row > 0) || u.men.find((q) => !q.cap && !q.bear) || u.men[0]; if (m) { m.bear = "horn"; SD.horn = m; m.nerve = 0.05; } SD.guard = u; return u;
     };
     B.addYou = function (o2) {
-      const m = man(0, null, "legion"); m.hp = o2.hp || 170; m.hpMax = m.hp; m.st = "you"; m.x = o2.x; m.z = o2.z; m.w = "sword"; m.jav = 2; m.mail = true; m.helm = true; m.skill = 0.8; m.nerve = 0; m.u = null; m.fat = 0; m.shield = o2.shield || "oval"; B.you = m; B.sides[0].n--; if (men.length > next.length) throw new Error("grid"); return m;
+      const m = man(0, null, "legion"); m.hp = o2.hp || 170; m.hpMax = m.hp; m.st = "you"; m.x = o2.x; m.z = o2.z; m.w = "sword"; m.jav = 2; m.mail = true; m.helm = true; m.skill = 0.8; m.nerve = 0; m.u = null; m.fat = 0; m.shield = o2.shield || "oval"; B.you = m; return m;
     };
     // what you do with your sword: whoever is really there when it is
     B.youBlow = function (id, yaw, y, reach) {
@@ -671,7 +718,7 @@
     // ============================================================ the clock
     B.step = function (dt) {
       B.t += dt; B.tick++; sort();
-      if (B.phase !== "after") { stepCalls(dt); for (const SD of B.sides) if (SD.ai) think(SD, dt); sense(dt); }
+      if (B.phase !== "after") { stepCalls(dt); for (const SD of B.sides) if (SD.ai) think(SD, dt); sense(); }
       for (const u of units) { if (!u.men.length) continue; if (B.phase === "after") { if (u.K.horse) stepRiders(u, dt); continue; } if (u.rout) { for (const m of u.men) if (fights(m) && m.st !== "rout" && R() < dt * 1.6) flee(m); } else if (u.K.horse) stepRiders(u, dt); else if (u.K.loose) stepLoose(u, dt); else stepFoot(u, dt); stepHeart(u, dt); }
       for (const h of B.horses) if (h.st !== "gone") stepHorse(h, dt);
       for (const e of B.eles) if (e.st !== "gone") stepEle(e, dt);

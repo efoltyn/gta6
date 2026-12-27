@@ -448,8 +448,9 @@
   K.register = function () {
     const CG = CBZ.crowdGPU;
     if (!CG || !CG.addClip || !CG.gear || K.registered) return !!K.registered;
+    if (CG.rebake) CG.rebake();                         // (the island's crowd may have been baked already, without any of this)
     let ok = true;
-    CG.gear(function (ch) { K.hang(ch, null); });
+    CG.gear(function (ch) { K.hang(ch, null); if (!K.hip) K.hip = (ch.hipY > 0 ? ch.hipY : 0.95) * ((ch.group.userData && ch.group.userData.humanScale) || 1); });
     if (CG.farGear) CG.farGear(farKit);
     for (const id in C) {
       const o = C[id], n = o.n;
@@ -472,7 +473,7 @@
         },
       }) && ok;
     }
-    K.registered = true;
+    K.registered = true; K.ok = ok;
     return ok;
   };
   // what one sees of it from afar (crowdgpu's last two bodies): a board, a rod, a cap of bronze

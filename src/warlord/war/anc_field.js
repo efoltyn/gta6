@@ -12,6 +12,7 @@
        field.sun          {x, z}: where the low sun stands (unit, ground plan)
        field.dust         colour of what feet raise here
        field.R            half the fighting ground, metres
+       field.light()      its light, once a frame
        field.dispose()
    The same seed is the same field.
 ============================================================ */
@@ -120,7 +121,10 @@
     if (HL) { was.hemi = { c: HL.color.clone(), g: HL.groundColor && HL.groundColor.clone(), i: HL.intensity }; HL.color.setHex(0xcfe0ee); if (HL.groundColor) HL.groundColor.copy(cA).multiplyScalar(0.75); HL.intensity = 0.72; }
     if (mc.skyDome) mc.skyDome.visible = false;
     CBZ.scene.background = null; CBZ.scene.fog = new THREE.Fog(K.haze, 120, 620);
+    const gc = cA.clone().multiplyScalar(0.75), hazeC = new THREE.Color(K.haze);
     return {
+      // the page writes its own noon back into its lights every frame (core/microboot.js, order 9): this puts ours over it
+      light() { if (L) L.intensity = 1.02; if (HL) { HL.color.setHex(0xcfe0ee); if (HL.groundColor) HL.groundColor.copy(gc); HL.intensity = 0.72; } if (CBZ.scene.fog) CBZ.scene.fog.color.copy(hazeC); },
       h, rough, sun, sunEl: el, dust: K.dust, R, root, river: o.river ? rAt : null, broken: { x: bx, z: bz, r: br },
       dispose() {
         CBZ.scene.remove(root); for (const x of own) if (x && x.dispose) x.dispose();

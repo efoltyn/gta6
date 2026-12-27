@@ -751,7 +751,12 @@ const WARLORD = [
   "warlord/war/ai.js",                 // every other side, playing the same loop
   "warlord/war/view.js",               // the painted relief map
   "warlord/war/ui.js",                 // menu, clock, HUD, orders, diplomacy
-  "warlord/war/bridge.js",             // a map battle, fought for real in battle.js
+  "warlord/war/anc_kit.js",            // 218 BC: what a soldier carries and every pose he holds it in
+  "warlord/war/anc_beasts.js",         // the horses and the elephants, a herd in one draw
+  "warlord/war/anc_field.js",          // the ground they fight on
+  "warlord/war/anc_sim.js",            // the fight itself: lines, shields, horses, fear
+  "warlord/war/anc_battle.js",         // what you see and hear of it, and you in it
+  "warlord/war/bridge.js",             // a map battle, fought for real: battle.js, or the field of 218 BC
 ];
 /* THE ORDER HERE IS EXECUTION ORDER, NOT DEPENDENCY ORDER, and the difference
    matters. These files only DECLARE themselves — W.module() registers a name

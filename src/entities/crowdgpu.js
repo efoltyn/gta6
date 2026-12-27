@@ -1377,6 +1377,15 @@
       return Object.assign({}, TIER);
     },
     linger: linger, _pal: function () { return palHex.slice(); },
+    /* A PAGE THAT TURNS INTO ANOTHER GAME (Warlord's island, then its 218 BC): what was baked is forgotten, clips and gear may
+       be added again, and every layer is built anew at its next commit. Costs a whole bake: at a change of scene, never in play. */
+    rebake: function () {
+      if (!BAKE && !GPU.tried) return true;
+      LAYERS.slice().forEach(function (L) { if (L.retier) L.retier(); });
+      for (const t of [GPU.boneTex, palTex, GPU.mat, GPU.blob]) if (t && t.dispose) t.dispose();
+      BAKE = null; palTex = null; palData = null; GPU.boneTex = GPU.mat = GPU.blob = GPU.geos = GPU.kits = GPU.quad = GPU.U = null; GPU.tried = GPU.ok = false; GPU.why = "";
+      return true;
+    },
     gear: function (fn) { if (typeof fn === "function" && GEAR.indexOf(fn) < 0) GEAR.push(fn); return !BAKE; },
     farGear: function (fn) { if (typeof fn === "function" && FAR.indexOf(fn) < 0) FAR.push(fn); return !BAKE; },
     // Stick City: fn(lookRecord) -> {k, color} picks each look's baked hat class
