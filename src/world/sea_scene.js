@@ -336,6 +336,32 @@
     S.groups.push({ x: cx, z: cz, r: r, list: list });
     for (const o of list) S.obstacles.push(o);
   }
+  S.addGroup = obstacleGroup;
+  /* THE SHAPE OF EACH ROCK, for a body that comes right up to it. The circles
+     above are what boats and shoals steer by; a lump could stand two metres
+     out of one, and the shark you ride went into it. So each boulder also keeps
+     how far it reaches in 24 directions at every 1.5 m of its height, read off
+     its own triangles (world/shark_floor.js turns the shark on that). */
+  const SK_N = 24, SK_H = 1.5;
+  S.skins = [];
+  function skinOf(P, m, x, z, y0, y1) {
+    const nb = Math.max(1, Math.ceil((y1 - y0) / SK_H)), R = new Float32Array(nb * SK_N), a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(); let rm = 0;
+    for (let i = 0; i < P.length; i += 9) {
+      a.fromArray(P, i).applyMatrix4(m); b.fromArray(P, i + 3).applyMatrix4(m); c.fromArray(P, i + 6).applyMatrix4(m);
+      for (let u = 0; u <= 6; u++) for (let v = 0; v + u <= 6; v++) {
+        const w = 6 - u - v, px = (a.x * u + b.x * v + c.x * w) / 6 - x, py = (a.y * u + b.y * v + c.y * w) / 6, pz = (a.z * u + b.z * v + c.z * w) / 6 - z;
+        const j = Math.floor((py - y0) / SK_H); if (j < 0 || j >= nb) continue;
+        const k = j * SK_N + (Math.floor((Math.atan2(pz, px) / 6.2831853 + 1) * SK_N) % SK_N), d = Math.hypot(px, pz); if (d > R[k]) R[k] = d; if (d > rm) rm = d;
+      }
+    }
+    S.skins.push({ x: x, z: z, y0: y0, nb: nb, R: R, r: rm });
+  }
+  // how far the rock reaches at this height, in the direction of (dx, dz) from its middle
+  S.skinR = function (k, y, dx, dz) {
+    const j = Math.floor((y - k.y0) / SK_H); if (j < 0 || j >= k.nb) return 0;
+    const f = (Math.atan2(dz, dx) / 6.2831853 + 1) * SK_N - 0.5, i = Math.floor(f), t = f - i, o = j * SK_N, a = k.R[o + ((i % SK_N) + SK_N) % SK_N], b = k.R[o + (i + 1) % SK_N];
+    return a + (b - a) * t;
+  };
   function blockedAt(x, z, pad) {
     const G = S.groups;
     pad = pad || 0;
@@ -372,6 +398,7 @@
       return (lo + hi) / 2;
     }
 
+    S.waterlineAt = waterlineAt;          // (modes/shark_life.js and world/shark_floor.js lay their own ground out from the same line)
     AIR.on = true;
     const root = new THREE.Group();
     root.name = "shark-sea-scene";
@@ -604,6 +631,7 @@
         if (d > -0.5) return n > 0.7 ? 0x3a3831 : 0x0e0f0d;                                   // the wet black band
         return d > -6 ? (n > 0.5 ? 0x16150d : 0x10120b) : 0x0b0d09;                           // weed, then dark
       });
+      skinOf(g.attributes.position.array, _m4, x, z, bed, top);
       g.dispose();
       // its radius where it breaks the surface (the unit shape is ~a sphere
       // below the flattened crown), which is what a swimmer or a hull meets
@@ -907,6 +935,9 @@
     }
   }
   function followTarget(F) {
+    // a dead whale beats any boat there is (modes/shark_scent.js): from far off, the gulls over it are how you find it
+    const W = CBZ.marineCarrion && CBZ.marineCarrion[0];
+    if (W && W._carrion && W._carrion.food > 0) return W;
     // the flock goes to whatever boat is under way nearest its last spot
     const list = CBZ.seaCraft && CBZ.seaCraft.list ? CBZ.seaCraft.list() : null;
     let best = null, bd = 1e12;

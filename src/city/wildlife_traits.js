@@ -317,6 +317,7 @@
      bestiary carries for tonnage, and people are worth a mouthful flat. */
   function massOf(target, kind) {
     if (kind === "survivor" || kind === "ped" || kind === "cop") return 5;
+    if (kind === "carrion") return 2;                  // one mouthful of it, not the whale
     if (!target) return 1;
     /* A BOAT IS A MEAL TOO (world/sea_craft.js). Its tonnage is a fact the
        hull registry already carries, and the people aboard are worth what
@@ -329,6 +330,7 @@
       return Math.max(1, Math.round(t * 4 + crew * 5));
     }
     if (target === CBZ.player || target.isPlayer) return 5;
+    if (target.species && +target.species.meal > 0) return +target.species.meal;   // fat on it: worth more than its hide says
     const hp = (+target.maxHp) || (target.species && +target.species.hp) || 20;
     return Math.max(1, Math.round(hp / 25));
   }

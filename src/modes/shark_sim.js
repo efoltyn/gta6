@@ -1478,8 +1478,6 @@
   let restartBtn = null;
   function restartMatch() {
     if (g.mode !== "sharksim" || !CBZ.startRun) return;
-    // setup() only runs when sim.on is false: stand the old match down first
-    if (sim.needsTeardown) teardown();
     try { CBZ.startRun(); } catch (e) { console.error("[shark restart]", e); }
   }
   function buildChrome() {
@@ -1717,8 +1715,16 @@
          disaster ever fires in this mode. The shark side of the match stands
          up one frame later, in the onAlways(94) hook's setup(). */
       if (CBZ.beachDay) CBZ.beachDay.stop();       // before the crowd it holds is cleared
+      /* THE OLD MATCH STANDS DOWN FIRST, whoever asked for the new one. Only
+         the pause card's Restart used to do it; a second PLAY (the page starts
+         itself on a direct link, and a tap on PLAY lands after that) reset the
+         island under a live match, survival put the castaway back on the
+         inland lawn, and the shark, still mounted to him, hung in the air over
+         the grass for the rest of the run. */
+      if (sim.on || sim.needsTeardown) teardown();
       const m = CBZ.modes.survival;
       if (m && m.reset) m.reset(game);
+      if (CBZ.dayPhase) CBZ.dayPhase(0.10);        // every life starts on a morning with the whole day in front of it
     },
     /* The capability declaration systems/modecaps.js reads off this
        descriptor: same island verbs as survival, every funnel routed to
