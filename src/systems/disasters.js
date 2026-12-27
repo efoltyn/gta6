@@ -180,6 +180,10 @@
   function scale(base, ctx) { return base * (0.85 + ctx.intensity); }
   function sound(name) { if (CBZ.sfx) CBZ.sfx(name); }
   function soundAt(name, x, z, opts) { if (CBZ.sfxAt) CBZ.sfxAt(name, x, z, opts); }
+  // the island's sirens stand on poles down its streets (modes/surv_warn.js): one
+  // siren, and it comes from somewhere. The recorded horn is for a world without them.
+  const masts = () => !!(CBZ.survWarn && CBZ.survWarn.masts.length && CBZ.game.mode === "survival");
+  function horn(x, z) { if (!masts()) soundAt("siren", x, z); }
 
   /* ---- THE ONE REMAINING TEXT CHANNEL, AND IT IS OFF ----------------------
      Every former banner/flashHint/flashToast site now calls this. With
@@ -710,7 +714,7 @@
         ctx.env.sunInt = 0.9 - 0.66 * mood; ctx.env.hemiInt = 0.78 - 0.16 * mood; ctx.env.hemiColor = 0x9fb0c6;
         ctx.env.deckDark = 0.6 + 0.38 * mood; ctx.env.gS = -0.10 * mood; ctx.env.gB = 0.03 * mood; ctx.env.gR = -0.02 * mood;
         const air = ctx.st.air || (ctx.st.air = { windDir: { x: 0, z: 0 }, fogColor: 0x3a4150 });
-        air.deck = 0; air.rain = 0.08 + 0.84 * mood; air.fog = 0.5 * mood; air.lightning = 0.25 + 0.75 * mood;
+        air.deck = 0; air.rain = 0.08 + 0.84 * mood; air.fog = 0.5 * mood; air.lightning = 0.25 + 0.75 * mood; air.bolts = true;
         CBZ.stormcell.air(dt, ctx, mood, air);
         weather(air);
         /* IN-CLOUD FLICKER. Most of a real storm's flashes never reach the
@@ -1373,7 +1377,7 @@
       warn(ctx) {
         narrate("hint", "TORNADO touching down!", 2.6); sound("wind");
         const a = rnd() * 6.28; ctx.st.wx = Math.cos(a); ctx.st.wz = Math.sin(a);
-        if (CBZ.tornado && CBZ.tornado.siren) CBZ.tornado.siren(true);
+        if (!masts() && CBZ.tornado && CBZ.tornado.siren) CBZ.tornado.siren(true);
       },
       warnTick(dt, ctx) {
         const k = 1 - dir.t / (this.warnSecs || 1);
@@ -1754,14 +1758,14 @@
         narrate("toast", "INCOMING");
         narrate("banner", "NUCLEAR STRIKE INCOMING");
         ctx.st.gx = ctx.cx; ctx.st.gz = ctx.cz;
-        soundAt("siren", ctx.st.gx, ctx.st.gz);
+        horn(ctx.st.gx, ctx.st.gz);
       },
       warnTick(dt, ctx) {
         const k = 1 - dir.t / (this.warnSecs || 1);
         // the light goes out of the day and the wind drops to nothing
         ctx.env.sunInt = 0.85 - 0.5 * k; ctx.env.fog = lerpHex(ctx.env.fog, 0x2a2a30, 0.8 * k);
         weather({ rain: 0, wind: 1, fog: 0.25 * k, fogColor: 0x2a2a30 });
-        if (rnd() < dt) soundAt("siren", ctx.st.gx, ctx.st.gz);
+        if (rnd() < dt) horn(ctx.st.gx, ctx.st.gz);
         if (k > 0.75 && CBZ.shake) CBZ.shake(0.05);
       },
       warnThreat(x, z, ctx) {
@@ -2776,7 +2780,7 @@
       tsuRunupFor(ctx);            // its bed is laid a few rows a frame below
       tsuPublish(ctx, 0);
       narrate("hint", "TSUNAMI, the sea is PULLING BACK. GET HIGH!", 3.6);
-      soundAt("siren", ctx.cx, ctx.cz);
+      horn(ctx.cx, ctx.cz);
       if (CBZ.shake) CBZ.shake(0.3);
     },
     warnTick(dt, ctx) {
@@ -2831,7 +2835,7 @@
       tsuPublish(ctx, -0.5 * k);
       if (CBZ.shake) CBZ.shake(0.05);
       st.sirenCd = (st.sirenCd || 0) - dt;
-      if (st.sirenCd <= 0) { st.sirenCd = 2.6; soundAt("siren", ctx.cx, ctx.cz); }
+      if (st.sirenCd <= 0) { st.sirenCd = 2.6; horn(ctx.cx, ctx.cz); }
       if (rnd() < dt * 0.7) sound("water");
       if (!st.saidBed && k > 0.62) { st.saidBed = 1; narrate("hint", "The seabed is EXPOSED. IT'S COMING", 2.6); }
     },
@@ -5786,7 +5790,7 @@
        next warn, so the after-effects of a disaster bill to it. */
     spareBot(b, cause) {
       if (CBZ.game.mode !== "survival" || !dir.occ) return false;
-      if (cause && /beaten|punch|thrown|shoved|fists|run over/.test(cause)) return false;   // your hands (and your bumper) are not the weather
+      if (cause && /beaten|punch|thrown|shoved|fists|run over|nobody came/.test(cause)) return false;   // your hands (and your bumper) are not the weather
       if (dir.killed >= dir.cap) return true;
       dir.killed++;
       return false;
@@ -6360,8 +6364,8 @@
       if (!dir.nextId && dir.t <= BRIEF) {
         dir.nextId = peekNext();
         if (CBZ.shake) CBZ.shake(0.08);
-        // disaster_siren.m4a: the island's warning horn
-        if (CBZ.sfx) { try { CBZ.sfx("siren"); } catch (e) {} }
+        // disaster_siren.m4a: the island's warning horn, where there are no poles
+        if (CBZ.sfx && !masts()) { try { CBZ.sfx("siren"); } catch (e) {} }
       }
       if (dir.t <= 0) beginWarn();
     }

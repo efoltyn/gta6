@@ -878,10 +878,11 @@
     RB(root, M.cushion(), -hw + t, -hw + t + 0.10, 1.48, 2.02, -2.9, -0.7, 0.04);
     RB(root, M.cab(), -hw + t, -hw + t + 0.48, A.mFloor, 1.36, -2.9, -0.7, 0.02);
     // the cot: a yellow frame, a white mattress, a rail
-    const cotX = 0.12;
-    BX(root, coat("cotframe", 0xe2b21c, 0.3, 0.5), cotX - 0.28, cotX + 0.28, A.mFloor + 0.02, A.mFloor + 0.08, -3.05, -1.05);
-    [-2.95, -1.15].forEach(function (z) { sides(function (s) { BX(root, M.alu(), cotX + s * 0.24 - 0.02, cotX + s * 0.24 + 0.02, A.mFloor + 0.08, A.mFloor + 0.52, z - 0.02, z + 0.02); }); });
-    RB(root, coat("mattress", 0xe9ecef, 0.0, 0.7), cotX - 0.29, cotX + 0.29, A.mFloor + 0.52, A.mFloor + 0.62, -3.0, -1.1, 0.04);
+    // (a group of its own: modes/surv_medics.js takes it out and pushes it)
+    const cotX = 0.12, cot = new THREE.Group(); cot.name = "emg_cot"; root.add(cot);
+    BX(cot, coat("cotframe", 0xe2b21c, 0.3, 0.5), cotX - 0.28, cotX + 0.28, A.mFloor + 0.02, A.mFloor + 0.08, -3.05, -1.05);
+    [-2.95, -1.15].forEach(function (z) { sides(function (s) { BX(cot, M.alu(), cotX + s * 0.24 - 0.02, cotX + s * 0.24 + 0.02, A.mFloor + 0.08, A.mFloor + 0.52, z - 0.02, z + 0.02); }); });
+    RB(cot, coat("mattress", 0xe9ecef, 0.0, 0.7), cotX - 0.29, cotX + 0.29, A.mFloor + 0.52, A.mFloor + 0.62, -3.0, -1.1, 0.04);
     CYL(root, coat("o2", 0x2f8f4a, 0.2, 0.5), 0.09, 1.0, -hw + 0.18, 1.85, 0.45, "y", 12);
 
     // ---- exterior furniture ----

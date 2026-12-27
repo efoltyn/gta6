@@ -142,7 +142,7 @@
     if (b.life && CBZ.survLife) CBZ.survLife.clean(b);
     if (ch.group.parent) ch.group.parent.remove(ch.group);
     b._rigSlot = null;
-    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
+    if (b.dead || b.hp < 100 || b._phys || ch._treated || ch._aidOn || ch.fall || b._bf || closet.size > 160) { disposeRigChar(ch); return; }
     setRigShadow(slot, false);
     ch.swimming = false; ch.sitting = false; ch.seatRef = null; ch.airPose = null; ch.hitReact = null;
     ch.lean = 0; ch.sway = 0; ch.headYaw = 0; ch._faceActor = null;
@@ -648,13 +648,23 @@
     if (b._survBrain && BR) { BR.unregister(b); b._survBrain = false; }
     shelve(b);
   }
-  // one of them, gone from the world for good: he walked home off the beach
-  // (world/coast_people.js), or left with the boat he was in (world/isles_sea.js)
+  // one of them, gone from the world for good and not among the dead: he walked
+  // home off the beach (world/coast_people.js), or left with the boat he was in
+  // (world/isles_sea.js, modes/surv_evac.js)
   CBZ.dropSurvivorBot = function (b) {
     const i = CBZ.bots.indexOf(b); if (i < 0) return false;
     dropBot(b); CBZ.bots.splice(i, 1);
     if (b.group && b.group.parent) b.group.parent.remove(b.group);
     return true;
+  };
+  // the same person in other clothes (systems/surv_crew.js: turnout gear, ambulance blues)
+  CBZ.redressSurvivorBot = function (b, spec, dress) {
+    const root = b.group && b.group.parent, life = b.life;
+    shelve(b); b.life = life;                          // (his clothes go back in the closet, not him)
+    b._key = null; b._spec = Object.assign({}, b._spec, spec);
+    const slot = wearRig(b, root);
+    if (dress && !slot.dressed) { slot.dressed = true; try { dress(slot.ch); } catch (e) {} }
+    return b;
   };
   CBZ.survNearestThreat = nearestThreat;
   CBZ.clearSurvivorBots = function () {
@@ -1522,7 +1532,8 @@
     // outside the closing zone or under a strike marker SPRINTS (~2.15×). A
     // body with a shark behind it is at the top of that scale by definition.
     const running = b.state === "flee" || b.state === "panic";
-    const spd = (running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed)) * (life ? life.pace(b) : 1);
+    // (a job in hand has its own pace: systems/surv_crew.js. A bad leg slows that too)
+    const spd = (b._errand ? b._errand.speed : running ? b.baseSpeed * (1.55 + 0.6 * (b.urg || 0)) : (b.state === "move" ? b.baseSpeed * 1.25 : b.baseSpeed)) * (life ? life.pace(b) : 1);
     if (botTraverse(b, dt, spd)) { MV.reset(m, b.pos); return; }
     const dx = b.target.x - b.pos.x, dz = b.target.z - b.pos.z;
     const dist = Math.hypot(dx, dz);
@@ -1573,7 +1584,8 @@
     // the stare: a body waiting to react, at its spot, turns to face the thing coming
     O.face = (dist <= 0.5 && b.state === "look" && b._lookX != null)
       ? Math.atan2(b._lookX - b.pos.x, b._lookZ - b.pos.z) : null;
-    if (life && b.life.face != null && dist <= 0.6) O.face = b.life.face;            // turned to whoever he is with
+    if (b._errand) { if (dist <= 0.5) O.face = b._errand.face; }
+    else if (life && b.life.face != null && dist <= 0.6) O.face = b.life.face;       // turned to whoever he is with
     MV.step(m, b.pos, b.group.rotation.y, b.target.x, b.target.z, O, dt);
     b.group.rotation.y = m.yaw;
     b.speed = m.gs;
@@ -1839,7 +1851,9 @@
       if (b._survBrain) BR.memory.tick(b, dt);         // the rattle wears off, the rally window runs
       const sdx = b.pos.x - px, sdz = b.pos.z - pz;
       const stride = (sdx * sdx + sdz * sdz) < ANIM_DIST2 ? 3 : 7;
-      if ((frame + b.slice) % stride === 0) think(b);
+      // a job in hand (systems/surv_crew.js go): the errand says where, his own legs take him
+      if (b._errand) { b.state = "errand"; b.pause = 0.5; b.target.set(b._errand.wx, 0, b._errand.wz); }
+      else if ((frame + b.slice) % stride === 0) think(b);
       move(b, dt, near, sdx * sdx + sdz * sdz);
       if (near) { b._poseN = 0; b._poseDt = 0; }
       b._poseHeld = !near;                              // pedinstance.js: only his place changed

@@ -344,6 +344,8 @@
       const timeEl = document.getElementById("swTime"), disEl = document.getElementById("swDis");
       if (timeEl && timeEl.nextElementSibling) timeEl.nextElementSibling.textContent = "Survived";
       if (disEl && disEl.nextElementSibling) disEl.nextElementSibling.textContent = "Disasters";
+      // OFF THE ISLAND ON THE BOAT is the other way this ends (modes/surv_evac.js)
+      if (CBZ.survEvac) { CBZ.survEvac.wipe(box); if (g.mode === "survival") CBZ.survEvac.fill(box); }
     } else {
       setText("slPlace", "#" + (st.placement || 1)); setText("slTotal", "of " + st.total);
       setText("slTime", time); setText("slDis", st.disastersSurvived);

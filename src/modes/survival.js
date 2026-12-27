@@ -306,6 +306,7 @@
         // player first and comes back through here with what it decided
         if (CBZ.disasterHurt && CBZ.disasterHurt.active() && !CBZ.disasterHurt.passing()) { CBZ.disasterHurt(dmg, imp || cause || null); return; }
         if (g.invuln > 0) return;
+        if (CBZ.survKit && CBZ.survKit.soften) dmg = CBZ.survKit.soften(dmg, cause);      // a mask against the ash, a blanket against the cold
         CBZ.player.hp -= dmg;
         if (CBZ.player.hp <= 0) { surv._lastImp = imp || null; killPlayer(cause || "eliminated"); }
       } else {
@@ -348,6 +349,7 @@
       if (CBZ.disasters && CBZ.disasters.spareBot && CBZ.disasters.spareBot(b, why)) {
         b.hp = Math.max(b.hp || 0, 8 + deathRnd() * 14);
         if (CBZ.survLife && CBZ.survLife.spared(b, why)) return;       // under the edge of what came down, alive (entities/survivorlife.js)
+        if (CBZ.survAid) CBZ.survAid.hurt(b, why, imp);                // ..or left with what it did to him (modes/surv_aid.js)
         if (CBZ.body && imp && (imp.fromX != null || imp.dir) && !(CBZ.body.busy && CBZ.body.busy(b))) {
           CBZ.body.hit(b, { fromX: imp.fromX, fromZ: imp.fromZ, dir: imp.dir, force: 3, fling: 0 });
         }
