@@ -1117,6 +1117,7 @@
               box(B, x+a*.28, eY, zc+e*(RACK_SEG/2-.03), .05, 2.2, .05, C.charcoal);
             for (let lv=0; lv<5; lv++) box(B, x, eY+.085+lv*.52, zc, .6, .03, RACK_SEG, C.grey);
           }
+          if (B.info.stocked) continue;                                // the bay came with its files on it
           for (let lv = 0; lv < 4; lv++) {
             const yb = eY + 0.1 + lv * 0.52 + 0.015;
             let u = -RACK_SEG / 2 + 0.08, q = 0;

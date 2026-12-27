@@ -339,42 +339,21 @@
     const s = wall === "e" ? 1 : -1;
     return function (u, n, yb, len, hh, th, col, o) { return C.B(u, s * (half - n), yb, th, hh, len, col, o); };
   }
-  // a four-drawer filing cabinet against a wall (u = where along it)
+  // an office_kit piece with its back to a wall, u along it, n out from it
+  function stood(C, wall, name, u, n, o) {
+    const q = wall === "far" ? [C.dep - n, u, "out"] : wall === "near" ? [n, u, "in"] : wall === "e" ? [u, C.half - n, "-"] : [u, n - C.half, "+"];
+    return C.F.kit(name, q[0], q[1], q[2], Object.assign({ edge: -0.12 }, o || {}));
+  }
+  // filing cabinets against a wall (u = where along it)
   function cabinet(C, wall, u, n) {
-    const W = onWall(C, wall), P = C.K.P;
-    for (let i = 0; i < (n || 1); i++) {
-      const c = u + i * 0.5;
-      W(c, 0.33, 0, 0.47, 1.32, 0.62, P.shelf, { solid: true });
-      for (let k = 0; k < 4; k++) W(c, 0.65, 0.07 + k * 0.32, 0.41, 0.27, 0.012, P.desk);
-      W(c, 0.662, 1.05, 0.14, 0.02, 0.012, P.bezel);
-    }
+    for (let i = 0; i < (n || 1); i++) stood(C, wall, "filing", u + i * 0.48, 0.02);
   }
-  // a bank of steel lockers against a wall: the carcass, a door and a handle each, a vent line
-  function lockerBank(C, wall, u, n, hgt) {
-    const W = onWall(C, wall), P = C.K.P, H = hgt || 1.9, len = n * 0.42;
-    W(u, 0.26, 0, len, H, 0.5, P.shelf, { solid: true });
-    for (let i = 0; i < n; i++) {
-      const c = u - len / 2 + 0.42 * (i + 0.5);
-      W(c, 0.515, 0.08, 0.38, H - 0.16, 0.012, P.desk);
-      W(c + 0.13, 0.53, H * 0.52, 0.03, 0.14, 0.02, P.bezel);
-    }
-    W(u, 0.522, H - 0.2, len - 0.1, 0.02, 0.006, P.bezel);
-  }
-  // a plain office desk (top, panel legs, modesty panel, a drawer pedestal,
-  // the monitor and keyboard) and the kit's task chair behind it. The sitter
-  // faces the room's door (the desk stands across the room).
+  function lockerBank(C, wall, u, n) { stood(C, wall, "lockers", u, 0.02, { n: n }); }
+  // an office desk with the kit's task chair behind it. The sitter faces the
+  // room's door (the desk stands across the room).
   function desk(C, d, l, len) {
-    const P = C.K.P, L = len || 1.6;
     if (!C.h.clear(C.A.at(d, l).x, C.A.at(d, l).z, 0.5) || doorKept(C.h, C.y, C.A.at(d, l).x, C.A.at(d, l).z, 0.6)) return null;
-    C.B(d, l, 0.71, L, 0.03, 0.8, P.worktop, { solid: true });
-    for (const e of [-1, 1]) C.B(d, l + e * (L / 2 - 0.02), 0, 0.03, 0.71, 0.74, P.desk);
-    C.B(d - 0.37, l, 0.3, L - 0.08, 0.4, 0.02, P.desk);
-    C.B(d + 0.02, l + (L / 2 - 0.26), 0.08, 0.4, 0.62, 0.6, P.shelf);
-    C.B(d - 0.2, l - 0.1, 0.74, 0.22, 0.012, 0.16, P.bezel);
-    C.B(d - 0.22, l - 0.1, 0.75, 0.04, 0.14, 0.03, P.bezel);
-    C.B(d - 0.2, l - 0.1, 0.86, 0.58, 0.36, 0.025, P.bezel);
-    C.B(d - 0.184, l - 0.1, 0.88, 0.54, 0.32, 0.006, P.screen, { screen: CBZ.screens && CBZ.screens.pick(d + C.gl, l, "office") });
-    C.B(d + 0.12, l - 0.1, 0.74, 0.42, 0.015, 0.14, P.bezel);
+    C.F.kit("deskwork", d, l, "in", { len: len || 1.6, v: Math.abs(Math.round(d * 7 + l * 3 + C.PF.k)) });
     const ch = C.put("taskChair", d + 0.82, l - 0.1, C.yS, { keep: 0.3 });
     return ch;
   }
@@ -393,31 +372,14 @@
   }
   // open steel shelving: a run of bays along the room's depth at lateral l
   function racks(C, l, d0, d1, cap, load) {
-    const P = C.K.P;
     let n = 0;
-    for (let d = d0; d + 1.8 <= d1 + 0.01 && n < cap; d += 1.9, n++) {
-      const m = d + 0.9;
-      for (const a of [-1, 1]) for (const e of [-1, 1]) C.B(m + e * 0.87, l + a * 0.25, 0, 0.05, 2.0, 0.05, P.desk);
-      C.B(m, l, 0.02, 0.02, 1.9, 1.74, P.desk, { solid: true });                    // the back brace (and what you bump)
-      for (let k = 0; k < 4; k++) C.B(m, l, 0.16 + k * 0.5, 0.56, 0.03, 1.78, P.shelf);
-      if (load !== false) for (let k = 0; k < 3; k++) {
-        const q = h01(C.h.ox + m * 3 + k, C.h.oz + l * 5, 0xA5C + C.PF.k);
-        if (q < 0.25) continue;
-        C.B(m - 0.45 + q * 0.5, l + (k % 2 ? 0.12 : -0.12), 0.19 + k * 0.5, 0.24, 0.26 + q * 0.08, 0.5 + q * 0.5, q > 0.6 ? P.crate : P.worktop);
-      }
-    }
+    for (let d = d0; d + 1.8 <= d1 + 0.01 && n < cap; d += 1.86, n++)
+      C.F.kit("rackbay", d + 0.9, l, "+", { v: (h01(C.h.ox + d * 3, C.h.oz + l * 5, 0xA5C + C.PF.k) * 4) | 0, load: load !== false });
     return n;
   }
   // an upholstered bench on a steel frame, with real seats (never a park bench)
   function bench(F, A, h, y, d, l, alongDepth, face) {
-    const P = { pad: 0x3d4650, leg: 0x2a2f37 };
-    const len = 1.6, ac = alongDepth ? 0.46 : len, dp = alongDepth ? len : 0.46;
-    F.B(A.at(d, l), 0.35, ac, 0.1, dp, P.pad, { solid: true });
-    F.B(A.at(d, l), 0.29, ac - 0.08, 0.06, dp - 0.08, P.leg);
-    for (const e of [-1, 1]) {
-      const p = alongDepth ? A.at(d + e * (len / 2 - 0.12), l) : A.at(d, l + e * (len / 2 - 0.12));
-      F.B(p, 0, alongDepth ? 0.4 : 0.05, 0.29, alongDepth ? 0.05 : 0.4, P.leg);
-    }
+    F.kit("settle", d, l, alongDepth ? "+" : "in");
     if (CBZ.propRegisterSeat) for (const e of [-0.4, 0.4]) {
       const p = alongDepth ? A.at(d + e, l) : A.at(d, l + e);
       try { CBZ.propRegisterSeat(h.ox + p.x, y, h.oz + p.z, face, "bench", null, { cushion: 0.45, floorBelow: 0 }); } catch (err) {}
@@ -493,47 +455,33 @@
         const p = C.A.at(C.dep - 1.2, -(n - 1) * 0.375 + i * 0.75);
         try { OK.serverRack(C.h.b.lbox, p.x, C.y, p.z, -C.A.nx, -C.A.nz, { solid: true }); } catch (e) {}
       }
-      // the cooling unit on a side wall, a standing console by the door
-      const W = onWall(C, C.sd > 0 ? "e" : "w");
-      W(C.dep * 0.45, 0.42, 0, 1.4, 1.95, 0.8, K.P.shelf, { solid: true });
-      W(C.dep * 0.45, 0.83, 1.2, 1.1, 0.5, 0.012, K.P.bezel);
+      stood(C, C.sd > 0 ? "e" : "w", "chiller", C.dep * 0.45, 0.02);
       C.light(C.dep / 2, 0, Math.min(3, C.dep - 2), 0.16);
     },
     // toilets: stalls on the far wall, basins and a mirror on a side wall
     wc: function (C) {
-      const P = C.K.P, WHITE = P.marble;
+      const P = C.K.P;
       C.rug(P.marble, 0.05);
       const n = Math.max(2, Math.min(4, Math.floor((2 * C.half - 0.3) / 1.0))), sw = (2 * C.half - 0.1) / n;
       for (let i = 0; i <= n; i++) {
         const l = -C.half + 0.05 + i * sw;
-        if (i > 0 && i < n) C.B(C.dep - 0.78, l, 0.15, 0.03, 1.85, 1.5, P.worktop, { solid: true });
+        if (i > 0 && i < n) C.B(C.dep - 0.78, l, 0.15, 0.024, 1.88, 1.5, 0x7e96a3, { solid: true });
         if (i < n) {
           const lc = l + sw / 2;
-          C.B(C.dep - 1.54, lc, 0.15, sw - 0.1, 1.85, 0.03, P.worktop, { solid: true });   // the stall door, shut
-          C.B(C.dep - 1.56, lc + sw * 0.3, 1.0, 0.04, 0.1, 0.03, P.shelf);                    // its latch
-          C.B(C.dep - 0.5, lc, 0, 0.38, 0.4, 0.56, WHITE);                                    // the pan
-          C.B(C.dep - 0.13, lc, 0.4, 0.42, 0.36, 0.16, WHITE);                                // the cistern
+          C.F.kit("stall", C.dep - 1.54, lc, "out", { w: sw, edge: -0.1 });
+          C.F.kit("toilet", C.dep - 0.02, lc, "out", { edge: -0.1 });
         }
       }
-      const w = C.sd > 0 ? "e" : "w", W = onWall(C, w), bl = Math.min(2.6, C.dep - 3.4), bu = 1.0 + bl / 2;
-      W(bu, 0.28, 0.1, bl, 0.7, 0.5, P.desk, { solid: true });
-      W(bu, 0.29, 0.8, bl + 0.04, 0.05, 0.56, P.marble);
-      for (let i = 0; i < 2; i++) W(bu + (i - 0.5) * bl * 0.5, 0.3, 0.85, 0.42, 0.012, 0.34, P.bezel);
-      W(bu, 0.02, 1.1, bl, 0.9, 0.02, P.screen);
+      const bl = Math.min(2.6, C.dep - 3.4);
+      if (bl > 0.7) stood(C, C.sd > 0 ? "e" : "w", "vanity", 1.0 + bl / 2, 0.02, { len: bl });
       C.light(C.dep / 2 - 0.4, 0, 0.16, Math.min(2.6, 2 * C.half - 1));
     },
     // the staff room: a kitchen run, a table, the drinks machine
     "break": function (C) {
       const P = C.K.P, OK = CBZ.officeKit;
       C.rug(P.worktop);
-      const w = C.sd > 0 ? "e" : "w", W = onWall(C, w), kl = Math.min(3.4, C.dep - 2.6), ku = C.dep - 0.6 - kl / 2;
-      W(ku, 0.31, 0.1, kl, 0.76, 0.6, P.desk, { solid: true });
-      W(ku, 0.33, 0.86, kl + 0.04, 0.04, 0.66, P.marble);
-      W(ku, 0.18, 1.45, kl, 0.65, 0.34, P.desk);
-      W(ku - kl * 0.25, 0.32, 0.9, 0.5, 0.012, 0.4, P.bezel);                            // the sink
-      W(ku + kl * 0.25, 0.3, 0.9, 0.5, 0.3, 0.38, P.bezel);                              // the microwave
-      W(ku - kl / 2 - 0.45, 0.36, 0, 0.7, 1.85, 0.68, P.worktop, { solid: true });       // the fridge
-      W(ku - kl / 2 - 0.45, 0.705, 0.95, 0.03, 0.5, 0.012, P.shelf);
+      const kl = Math.min(4.2, C.dep - 1.8);
+      stood(C, C.sd > 0 ? "e" : "w", "pantry", C.dep - 0.4 - kl / 2, 0.02, { len: kl });
       if (OK && OK.vending) {
         const p = C.A.at(1.0, -C.sd * (C.half - 0.5));
         if (C.h.clear(p.x, p.z, 0.4) && !doorKept(C.h, C.y, p.x, p.z, 0.5)) {
@@ -546,13 +494,13 @@
     },
     // a store: shelving on both side walls, crates on the floor
     store: function (C) {
-      const P = C.K.P, len = Math.min(2.4, C.dep - 2.2);
+      const len = Math.min(2.4, C.dep - 2.2);
       C.put("shelf", C.dep - 0.7 - len / 2, C.half - 0.32, C.yW, { len: len, m: 0.2 });
       C.put("shelf", C.dep - 0.7 - len / 2, -C.half + 0.32, C.yE, { len: len, m: 0.2 });
       for (let i = 0; i < 3; i++) {
         const q = h01(C.h.ox + C.door.x + i, C.h.oz + C.door.z, 0xC7A + C.PF.k), sz = 0.55 + q * 0.3, d = C.dep - 0.9 - i * 0.95;
-        C.B(d, 0, 0, sz, sz, sz, P.crate, { solid: true });
-        if (i === 1) C.B(d, 0.04, sz, sz * 0.8, sz * 0.7, sz * 0.8, P.sack);       // one stacked on it
+        C.F.kit("crate", d, 0, "out", { size: sz });
+        if (i === 1) C.F.kit("crate", d, 0.04, "in", { size: 0.4, up: Math.round(sz * 10) / 10 });
       }
       C.light(C.dep / 2, 0, Math.min(2.4, C.dep - 2), 0.16);
     },
@@ -584,20 +532,17 @@
       cabinet(C, "far", co, 3);
       // the people waiting: chairs along the side wall, the badge camera on a post
       for (let i = 0; i < 3; i++) C.put("chair", 1.2 + i * 0.7, C.sd * (C.half - 0.5), C.sd > 0 ? C.yW : C.yE, { m: 0.25 });
-      C.B(cd - 0.9, co + cl / 2 - 0.3, 0, 0.08, 1.35, 0.08, FED.steel);
-      C.B(cd - 0.9, co + cl / 2 - 0.3, 1.35, 0.22, 0.16, 0.14, P.bezel);
+      C.F.kit("badgecam", cd + 0.75, co + cl / 2 - 0.25, "out");
       C.light(C.dep / 2, 0, 0.16, Math.min(3, 2 * C.half - 1.5));
     },
     // the guard room: the camera desk, lockers, a table to sit at
     guard: function (C) {
       const P = C.K.P;
       C.rug(P.desk);
-      const w = C.sd > 0 ? "e" : "w", W = onWall(C, w), u = C.dep * 0.55;
-      W(u, 0.4, 0, 2.6, 0.72, 0.8, P.desk, { solid: true });
-      W(u, 0.42, 0.72, 2.7, 0.04, 0.86, P.worktop);
-      for (let i = -1; i <= 1; i++) { W(u + i * 0.85, 0.16, 0.86, 0.7, 0.42, 0.05, P.bezel); W(u + i * 0.85, 0.19, 0.89, 0.62, 0.36, 0.012, P.screen, { screen: ["map", "cctv", "net"][i + 1] }); }
-      for (const e of [-0.6, 0.6]) {
-        const p = C.A.at(u + e, C.sd * (C.half - 1.35));
+      const u = C.dep * 0.55;
+      for (const e of [-0.8, 0.8]) C.F.kit("console", u + e, C.sd * (C.half - 0.5), C.sd > 0 ? "+" : "-", { v: e < 0 ? 1 : 5 });
+      for (const e of [-0.8, 0.8]) {
+        const p = C.A.at(u + e, C.sd * (C.half - 1.45));
         if (!C.h.clear(p.x, p.z, 0.4)) continue;
         C.K.taskChair(C.h, p.x, C.y, p.z, C.sd * C.A.tx, C.sd * C.A.tz);
         if (e < 0) C.anchors.push({ x: C.h.ox + p.x, y: C.y, z: C.h.oz + p.z, face: C.sd > 0 ? C.yE : C.yW, lx: p.x, lz: p.z, kind: "seat", cushionH: 0.45, floorBelow: 0 });
@@ -612,21 +557,12 @@
       const P = C.K.P, FED = C.K.FED;
       C.rug(P.desk);
       const tl = Math.min(2.6, 2 * C.half - 3), td = C.dep * 0.5;
-      C.B(td, 0, 0.7, tl, 0.05, 1.1, P.worktop, { solid: true });
-      for (const a of [-1, 1]) for (const e of [-1, 1]) C.B(td + e * 0.48, a * (tl / 2 - 0.08), 0, 0.06, 0.7, 0.06, P.chair);
-      for (let i = 0; i < 5; i++) {
-        const q = h01(C.h.ox + C.door.x + i * 2, C.h.oz + C.door.z, 0x3A11);
-        C.B(td - 0.3 + q * 0.6, -tl / 2 + 0.3 + i * (tl - 0.6) / 4, 0.75, 0.3 + q * 0.2, 0.14 + q * 0.2, 0.26 + q * 0.2, i % 2 ? P.crate : P.worktop);
-      }
-      // the package scanner by the door: body, tunnel, the roller bed through it
-      const sl = -C.sd * Math.min(C.half - 1.2, 2.6);
-      C.B(2.4, sl, 0, 1.1, 1.3, 1.5, P.desk, { solid: true });
-      C.B(2.4, sl, 0.75, 0.62, 0.42, 1.54, P.bezel);
-      C.B(2.4, sl, 0.66, 0.6, 0.06, 3.0, FED.steel, { solid: true });
-      for (const e of [-1.35, 1.35]) C.B(2.4 + e, sl, 0, 0.5, 0.66, 0.06, P.chair);
+      C.F.kit("packtable", td + 0.4, 0, "out", { len: tl });
+      // the package scanner by the door, its operator between it and the wall
+      C.F.kit("scanner", 2.4, -C.sd * Math.min(C.half - 1.2, 2.6), C.sd > 0 ? "+" : "-");
       C.put("shelf", C.dep - 0.32, C.sd * 0.6, C.yS, { len: Math.min(3.0, 2 * C.half - 2.4), m: 0.2 });
       cabinet(C, C.sd > 0 ? "e" : "w", C.dep * 0.45, 3);
-      C.post(td + 1.3, 0, C.yS, "clerk", "stand");
+      C.post(td + 1.6, 0, C.yS, "clerk", "stand");
       C.light(C.dep / 2, 0, Math.min(3, C.dep - 2), 0.16);
     },
     // an interview room: a table bolted down, three chairs, the dark window
@@ -660,64 +596,53 @@
     },
     // a training room: tables in rows facing the screen, a lectern
     training: function (C) {
-      const P = C.K.P, K = C.K;
+      const K = C.K;
       C.rug(K.FED.carpet);
       const rows = Math.max(1, Math.min(2, Math.floor((C.dep - 3.4) / 1.7))), cols = Math.max(1, Math.min(2, Math.floor((2 * C.half - 1.4) / 2.5)));
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const d = C.dep - 3.0 - r * 1.7, l = -(cols - 1) * 1.25 + c * 2.5;
-        C.B(d, l, 0.7, 1.9, 0.04, 0.6, P.worktop, { solid: true });
-        for (const e of [-1, 1]) C.B(d, l + e * 0.9, 0, 0.04, 0.7, 0.5, P.desk);
-        C.B(d + 0.27, l, 0.3, 1.8, 0.36, 0.02, P.desk);
+        C.F.kit("foldtable", d, l, "out", { len: 1.9 });
         for (const e of [-0.45, 0.45]) { const ch = C.put("chair", d - 0.62, l + e, C.yN, { m: 0.2, keep: 0.3 }); if (r === 0 && c === 0 && e > 0) C.seat(ch, 0); }
       }
       screen(C, "far", 0, Math.min(3.0, 2 * C.half - 2), 1.4);
-      C.B(C.dep - 1.2, C.sd * Math.min(C.half - 1.0, 2.2), 0, 0.6, 1.1, 0.45, P.table, { solid: true });
-      C.B(C.dep - 1.2, C.sd * Math.min(C.half - 1.0, 2.2), 1.1, 0.64, 0.04, 0.5, P.wood);
+      C.F.kit("lectern", C.dep - 1.2, C.sd * Math.min(C.half - 1.0, 2.2), "out");
       for (const q of [-0.5, 0.5]) C.light(C.dep / 2, q * C.half, Math.min(4, C.dep - 2.4), 0.16);
     },
     // a laboratory: benches on two walls, an island, a fume cupboard
     lab: function (C) {
-      const P = C.K.P, FED = C.K.FED;
+      const P = C.K.P;
       C.rug(P.worktop);
-      const fw = Math.min(2 * C.half - 1.2, 6), Wf = onWall(C, "far");
-      Wf(0, 0.33, 0, fw, 0.86, 0.62, P.desk, { solid: true });
-      Wf(0, 0.35, 0.86, fw + 0.04, 0.04, 0.68, P.marble);
-      Wf(-fw / 2 + 0.7, 0.36, 0.9, 1.2, 1.3, 0.7, P.shelf, { solid: true });            // the fume cupboard
-      Wf(-fw / 2 + 0.7, 0.72, 1.1, 1.0, 0.8, 0.012, P.screen);
-      for (let i = 0; i < 3; i++) {                                                       // instruments on the bench
-        const u = fw / 2 - 0.5 - i * 0.9;
-        Wf(u, 0.3, 0.9, 0.34, 0.06, 0.3, P.bezel); Wf(u, 0.36, 0.96, 0.08, 0.3, 0.08, P.bezel); Wf(u, 0.27, 1.2, 0.18, 0.1, 0.22, FED.steel);
-      }
+      const fw = Math.min(2 * C.half - 1.2, 6);
+      stood(C, "far", "labbench", 0, 0.02, { len: fw });
+      stood(C, "far", "fumehood", -fw / 2 + 0.7, 0.03, { up: 0.9 });
+      for (let i = 0; i < 2; i++) stood(C, "far", "microscope", fw / 2 - 1.2 - i * 0.8, 0.36, { up: 0.9 });
       const il = Math.min(3.0, C.dep - 4.6);
       if (il > 1.6) {
-        C.B(C.dep * 0.45, 0, 0, 1.1, 0.86, il, P.desk, { solid: true });
-        C.B(C.dep * 0.45, 0, 0.86, 1.2, 0.04, il + 0.06, P.marble);
+        C.F.kit("labbench", C.dep * 0.45, 0, "+", { len: il, island: true });
         for (const e of [-1, 1]) { const st = C.put("stool", C.dep * 0.45, e * 1.05, e > 0 ? C.yW : C.yE, { m: 0.2 }); if (e > 0) C.seat(st, 0); }
-        C.B(C.dep * 0.45, 0.2, 0.9, 0.5, 0.34, 0.4, P.bezel);
+        C.F.kit("glassware", C.dep * 0.45 + 0.2, 0.32, "+", { up: 0.9 });
+        C.F.kit("microscope", C.dep * 0.45 - 0.5, -0.32, "-", { up: 0.9 });
       }
       cabinet(C, C.sd > 0 ? "e" : "w", C.dep * 0.4, 3);
       for (const q of [-0.5, 0.5]) C.light(C.dep / 2, q * C.half, Math.min(4, C.dep - 2.4), 0.16);
     },
     // the plant room: the air handler, its duct, the switchgear
     plant: function (C) {
-      const P = C.K.P, FED = C.K.FED;
+      const FED = C.K.FED;
       const al = Math.min(2.6, C.dep - 3);
-      C.B(C.dep - 0.9 - al / 2, 0, 0.1, 1.3, 1.8, al, P.shelf, { solid: true });
-      C.B(C.dep - 0.9 - al / 2, 0, 0, 1.4, 0.1, al + 0.1, P.chair);
-      C.B(C.dep - 0.9 - al / 2, 0, 1.9, 0.8, C.ceil - 2.0, 0.8, FED.steel);
-      C.B(C.dep - 0.9 - al, 0.66, 0.5, 0.012, 0.9, 0.5, P.bezel);
-      const W = onWall(C, C.sd > 0 ? "e" : "w");
-      for (let i = 0; i < 3; i++) { W(1.6 + i * 0.85, 0.2, 0.1, 0.8, 1.9, 0.4, P.steel, { solid: true }); W(1.6 + i * 0.85, 0.41, 1.3, 0.3, 0.3, 0.012, P.shelf); }
+      C.F.kit("airhandler", C.dep - 0.9 - al / 2, 0, "out", { len: al });
+      C.B(C.dep - 0.9 - al / 2, 0, 2.05, 0.7, C.ceil - 2.1, 0.6, FED.steel);
+      for (let i = 0; i < 3; i++) stood(C, C.sd > 0 ? "e" : "w", "switchgear", 1.6 + i * 0.81, 0.02, { v: i });
       C.light(C.dep / 2, 0, Math.min(2.4, C.dep - 2), 0.16);
     },
     // the arrival hall of a staff building: the desk beside the way in, a place to wait
     lobby: function (C) {
-      const P = C.K.P, FED = C.K.FED;
+      const FED = C.K.FED;
       C.F.rug(1.9, C.gl, 4.4, 3.0, FED.mat);
       const dk = C.put("desk", Math.min(C.dep - 1.8, 5.6), C.gl + 3.6, C.yW, { len: 2.2, deep: 0.8, tone: "exec" });
       C.seat(dk, 0, "clerk");
       // card readers either side of the way through
-      for (const e of [-1, 1]) { C.B(Math.min(C.dep - 0.6, 6.4), C.gl + e * 1.5, 0, 0.14, 1.05, 0.14, FED.steel, { solid: true }); C.B(Math.min(C.dep - 0.6, 6.4) - 0.08, C.gl + e * 1.5, 0.95, 0.1, 0.12, 0.02, P.glow); }
+      for (const e of [-1, 1]) C.F.kit("cardpost", Math.min(C.dep - 0.6, 6.4), C.gl + e * 1.5, "out");
       C.put("sofa", 3.0, C.gl - 4.6, C.yE, { len: 2.2 });
       C.put("coffee", 3.0, C.gl - 3.3, 0, {});
       C.F.standard(1.0, C.gl - 2.6, -1);
@@ -731,13 +656,7 @@
     commons: function (C) {
       const P = C.K.P;
       C.rug(P.worktop, 0.4);
-      const W = onWall(C, "w"), kl = Math.min(4.0, C.dep - 3.6), ku = C.dep / 2;
-      W(ku, 0.31, 0.1, kl, 0.76, 0.6, P.desk, { solid: true });
-      W(ku, 0.33, 0.86, kl + 0.04, 0.04, 0.66, P.marble);
-      W(ku, 0.18, 1.45, kl, 0.65, 0.34, P.desk);
-      W(ku - kl * 0.3, 0.32, 0.9, 0.5, 0.012, 0.4, P.bezel);
-      W(ku + kl * 0.3, 0.3, 0.9, 0.34, 0.36, 0.3, P.bezel);                               // the coffee machine
-      W(ku + kl / 2 + 0.45, 0.36, 0, 0.7, 1.85, 0.68, P.worktop, { solid: true });
+      stood(C, "w", "pantry", C.dep / 2, 0.02, { len: Math.min(4.8, C.dep - 2.8) });
       const tb = C.put("table", C.dep * 0.32, 1.6, C.yE, { len: 1.5, deep: 0.85, seats: 4 });
       if (tb) C.seat(tb, 0);
       C.put("table", C.dep * 0.68, 1.6, C.yE, { len: 1.5, deep: 0.85, seats: 4 });
@@ -784,7 +703,7 @@
       const tm = t0 + 0.4, dm = (d0 + d1) / 2;
       bench(F, PF.A, PF.h, PF.y, dm, PF.s * tm, true, Math.atan2(PF.td.x, PF.td.z));
       F.B(PF.at(dm + 1.9, R.t0 + 0.1), 1.0, 0.03, 1.1, 0.9, P.bezel, { edge: -0.3 });
-      for (let i = 0; i < 5; i++) F.B(PF.at(dm + 1.9, R.t0 + 0.12), 1.1 + i * 0.19, 0.012, 0.1, 0.7, P.worktop, { edge: -0.3 });
+      F.B(PF.at(dm + 1.9, R.t0 + 0.12), 1.05, 0.012, 1.0, 0.8, P.worktop, { edge: -0.3, print: "plan" });
       const q = PF.at(d1 - 0.6, (t0 + t1) / 2);
       if (CBZ.furnish && CBZ.furnish.planter && PF.h.clear(q.x, q.z, 0.4)) {
         try { CBZ.furnish.planter(q.x, PF.y, q.z, 0, { box: PF.h.b.lbox, ox: PF.h.ox, oz: PF.h.oz, kind: "tree", s: 1.0 }); } catch (e) {}
@@ -833,10 +752,7 @@
       const far = dl > 0 ? -1 : 1;                       // the side of the strip away from the door
       if (R.sub === "opscenter") {
         // phones stay outside: a bank of small lockers on the wall, a bench, the lamp over the doors
-        if (D0 > 2.0) { const lu = dl + far * Math.min(half - 2.6, 6.0), W = onWall(C, "near"); void W;
-          // phone lockers on the room's front wall, facing the corridor
-          C.B(D0 - 0.33, lu, 0, 2.5, 1.25, 0.5, P.shelf, { solid: true });
-          for (let i = 0; i < 6; i++) for (let j = 0; j < 2; j++) C.B(D0 - 0.585, lu - 1.05 + i * 0.42, 0.08 + j * 0.58, 0.38, 0.52, 0.012, P.desk); }
+        if (D0 > 2.0) C.F.kit("cubbies", D0 - 0.08, dl + far * Math.min(half - 2.6, 6.0), "out");
         if (D0 > 3.0) bench(C.F, C.A, C.h, C.y, D0 - 0.5, dl - far * Math.min(half - 2.2, 5.0), false, C.yS);
         C.B(D0 - 0.14, dl, 2.45, 0.5, 0.14, 0.1, 0xb43a32);
         C.post(D0 - 1.0, dl + 1.7, C.yS); C.post(D0 - 1.0, dl - 1.7, C.yS);

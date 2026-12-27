@@ -1930,7 +1930,7 @@
   // are untouched (the rows still read as rows); only the EXTENT is bounded, so
   // a big floor gets a dense core of desks with open circulation around it,
   // which is what a big floor actually looks like.
-  const DESK_CAP = 96, RACK_CAP = 80;
+  const DESK_CAP = 96, RACK_CAP = 48;
   function gridCap(cols, rows, cap) {
     if (cols * rows <= cap) return [cols, rows];
     const s = Math.sqrt(cap / (cols * rows));
@@ -2219,20 +2219,14 @@
       for (let z = r.z0 + 1.2; z + RACK_SEG <= Math.min(r.z1 - 1.0, zEnd); z += RACK_SEG + RACK_GAP) {
         const zc2 = z + RACK_SEG / 2;
         if (!h.clear(x, zc2, 0.8)) continue;                       // aisles/stairs punch clean gaps
-        // OPEN STEEL SHELVING: four uprights and five decks you can see
-        // through (the fit-out stocks them with archive boxes). The old bay
-        // was a SOLID 2.2 m block with three strips on it: a wall of stacked
-        // blocks, the worst thing on the office shot.
-        for (const a of [-1, 1]) for (const e of [-1, 1])
-          h.b.lbox(x + a * 0.28, y + RACK_H / 2, zc2 + e * (RACK_SEG / 2 - 0.03), 0.05, RACK_H, 0.05, P.desk, { cast: false });
-        for (let lv = 0; lv < 5; lv++)
-          h.b.lbox(x, y + RACK_DECK0 + lv * RACK_DECK, zc2, 0.6, 0.03, RACK_SEG, P.shelf, { cast: false });
+        // open steel shelving stocked with files and cartons (city/office_kit.js)
+        if (CBZ.officeKit) CBZ.officeKit.rackbay(h.b.lbox, x, y, zc2, 1, 0, { w: RACK_SEG, d: 0.6, v: (Math.imul(i + 3, 7) + Math.round(z * 3)) & 3 });
         // INTERIOR_LOOT_V1: an archive bay you can actually go through. Thinned
         // hard — a rack floor is 80 bays and every one of them paying is a chore.
         lootReg(h.ox + x, y, h.oz + zc2, "rack");
       }
     }
-    return { anchors: [], fit: { racksBuilt: true } };
+    return { anchors: [], fit: { racksBuilt: true, stocked: true } };
   }
 
   // Collect all host-local reserved shaft/stair/keepout rects for a floor
@@ -2692,33 +2686,28 @@
     // AND would read as a wall, not a barricade. Cap the run either side of the
     // funnel — this is a checkpoint you flank, not a fortification.
     const barLo = Math.max(-half, gap - 5.0), barHi = Math.min(half, gap + 5.0);
-    for (let lat = barLo; lat <= barHi + 0.01; lat += 1.0) {
-      if (Math.abs(lat - gap) < 0.95) continue;                // the funnel
-      const p = A.at(bd, lat);
-      A.obox(p, 0.18, 0.98, 0.36, 0.6, P.sack, { pad: 0.4 });
-      A.obox({ x: p.x, z: p.z }, 0.53, 0.9, 0.32, 0.55, P.sack, { pad: 0.4 });
+    for (const run of [[barLo - 0.5, gap - 0.95], [gap + 0.95, barHi + 0.5]]) {
+      const len = Math.min(4, Math.floor((run[1] - run[0]) * 2) / 2);
+      if (len >= 1) kitAt(r, h, A, "sandbags", bd, run[0] < gap - 0.96 ? run[1] - len / 2 : run[0] + len / 2, "out", { len: len, rows: 6, free: 0.4 });
     }
     // a knocked-over chair and a mug at the gap: someone left in a hurry
     A.obox(A.at(bd - 0.9, gap + 0.7), 0.12, 0.5, 0.22, 0.5, P.chair, { pad: 0.35 });
     // ---- WORKLIGHT on a mast, pointed back down the approach --------------
-    { const p = A.at(bd + 1.9, gap);
-      A.obox(p, 1.1, 0.12, 2.2, 0.12, P.steel, { pad: 0.4 });
-      A.obox(p, 2.3, 0.5, 0.26, 0.34, P.flood, { emissive: P.flood, ei: 0.85, pad: 0.4 }); }
+    kitAt(r, h, A, "worklight", bd + 1.9, gap, "out", { free: 0.4 });
     // ---- WEAPONS LOCKERS against one side wall ----------------------------
     // INTERIOR_LOOT_V1: these were the most obviously interactable object in
     // the whole kit and were pure decoration. They are now the one container
     // that can pay in a REAL gun (LOOT_KIND.weapons.gun, a deliberately small
     // band) — which is what makes fighting up to a checkpoint floor worth it.
     for (let i = 0; i < 2; i++) {
-      if (A.obox(A.at(dep * 0.62 + i * 0.95, half - 0.35), 0.95, 0.9, 1.9, 0.55, P.steel, { pad: 0.45 }))
+      if (kitAt(r, h, A, "guncabinet", dep * 0.62 + i * 0.95, half + 0.5, "-", { free: 0.35, edge: 0 }))
         lootAtA(A, dep * 0.62 + i * 0.95, half - 0.35, "weapons");
     }
     // ---- DUTY TABLE + radio + two stools on the opposite side -------------
     { const p = A.at(dep * 0.68, -half + 0.9);
       if (A.obox(p, 0.36, 1.5, 0.08, 0.9, P.worktop, { pad: 0.5 })) {
         A.obox(p, 0.18, 1.4, 0.34, 0.8, P.desk, { pad: 0.5 });
-        A.obox(A.at(dep * 0.68 + 0.35, -half + 0.9), 0.52, 0.34, 0.24, 0.22, P.bezel, { pad: 0.45 });   // the radio set
-        A.obox(A.at(dep * 0.68 + 0.36, -half + 0.9), 0.6, 0.2, 0.06, 0.06, P.glow, { emissive: P.glow, ei: 0.6, pad: 0.45 });
+        kitAt(r, h, A, "radioset", dep * 0.68 + 0.2, -half + 1.25, "out", { up: 0.4 });
         A.obox(A.at(dep * 0.68 - 1.0, -half + 0.9), 0.22, 0.4, 0.44, 0.4, P.chair, { pad: 0.4 });
       } }
     // ---- THE FALL-BACK in the dead corner: a steel desk tipped over, its top
@@ -2726,17 +2715,9 @@
     // the long angle), the drawer pedestal and modesty panel behind it, and
     // the ammo cans they keep back there (the loot).
     { const dd = dep - 1.9, dl = A.lat(-half + 1.0, 0.9);
-      if (A.obox(A.at(dd, dl), 0.38, 1.5, 0.76, 0.05, P.desk, { pad: 0.45, solid: true })) {
-        A.obox(A.at(dd + 0.39, dl - 0.52), 0.36, 0.42, 0.7, 0.72, P.desk, { pad: 0.3 });     // pedestal, drawers up
-        A.obox(A.at(dd + 0.72, dl), 0.52, 1.36, 0.36, 0.03, P.desk, { pad: 0.3 });           // modesty panel
-        A.obox(A.at(dd + 0.39, dl + 0.72), 0.03, 0.05, 0.05, 0.7, P.steel, { pad: 0.3 });    // a leg, floor end
-        const ac = A.at(dd + 0.55, dl + 0.2);
-        if (A.obox(ac, 0.095, 0.3, 0.19, 0.16, 0x4d5a3a, { pad: 0.3 })) {                     // two ammo cans
-          A.obox(A.at(dd + 0.55, dl + 0.2), 0.285, 0.3, 0.19, 0.16, 0x4d5a3a, { pad: 0.3 });
-          A.obox(A.at(dd + 0.55, dl + 0.2), 0.39, 0.12, 0.02, 0.03, 0x2a2a2a, { pad: 0.3 }); // the lid latch
-          lootAtA(A, dd + 0.55, dl + 0.2, "crate");
-        }
-      } }
+      if (kitAt(r, h, A, "downdesk", dd, dl, "out", { free: 0.45 }) && kitAt(r, h, A, "ammocans", dd + 0.55, dl + 0.2, "in", { free: 0.3 }))
+        lootAtA(A, dd + 0.55, dl + 0.2, "crate");
+    }
     // ---- THE POSTS --------------------------------------------------------
     // every lateral goes through A.lat() so a wide plate can't push a post
     // through the far wall and silently lose it to the inRect check
@@ -2768,28 +2749,19 @@
     for (let s = -1; s <= 1; s += 2) {
       for (let i = 0; i < rows; i++) {
         const inD = 2.2 + i * BUNK_PITCH;
-        const p = A.at(inD, s * half);
-        // lower bunk, upper bunk, one footlocker at the foot
-        if (!A.obox(p, 0.42, 0.95, 0.16, 1.9, P.sofa, { pad: 0.45 })) continue;
-        A.obox(p, 0.30, 0.9, 0.30, 1.85, P.steel, { pad: 0.45 });      // frame under the mattress
-        A.obox(p, 1.42, 0.95, 0.16, 1.9, P.sofa, { pad: 0.45 });       // upper mattress
-        A.obox(p, 1.30, 0.9, 0.28, 1.85, P.steel, { pad: 0.45 });
-        A.obox(A.at(inD, s * (half - 1.05)), 0.79, 0.1, 1.58, 0.1, P.steel, { pad: 0.4 });  // ladder post (foot on the deck, head at the top bunk)
+        // its head to the wall, a trunk by its side
+        if (s > 0 && span < 5.2) continue;                        // two rows of beds need the width
+        if (!kitAt(r, h, A, "bunk", inD, s * (half - 0.1), s > 0 ? "-" : "+", { free: 0.45, blanket: i % 2 ? 0x4b5a3c : 0x3f4a5c })) continue;
         // INTERIOR_LOOT_V1: the footlocker at the foot of every bunk. Somebody
         // LIVES on this floor — the box beside his bed is the whole reason to
         // walk down the row instead of past it.
-        if (A.obox(A.at(inD + 1.0, s * (half - 0.2)), 0.2, 0.5, 0.4, 0.7, P.crate, { pad: 0.4 }))  // footlocker
-          lootAtA(A, inD + 1.0, s * (half - 0.2), "footlocker");
+        if (kitAt(r, h, A, "footlocker", inD + 1.1, s * (half + 0.5), s > 0 ? "-" : "+", { free: 0.35, edge: 0 }))
+          lootAtA(A, inD + 1.1, s * (half + 0.4), "footlocker");
       }
     }
-    // mess table down the centre + benches
-    if (span > 5.2) {
-      const mid = A.at(dep * 0.5, 0);
-      if (A.obox(mid, 0.74, 0.9, 0.08, Math.min(3.2, dep * 0.4), P.worktop, { pad: 0.6 })) {
-        A.obox(mid, 0.36, 0.7, 0.68, Math.min(3.0, dep * 0.38), P.desk, { pad: 0.6 });
-        for (let s = -1; s <= 1; s += 2)
-          A.obox(A.at(dep * 0.5, s * 0.85), 0.38, 0.4, 0.1, Math.min(2.8, dep * 0.36), P.chair, { pad: 0.5 });
-      }
+    // a mess table down the centre, its benches on the same frame
+    if (span > 6.4) {
+      kitAt(r, h, A, "messtable", dep * 0.5, 0, "+", { len: Math.min(3.2, dep * 0.4), free: 0.6 });
       anchorAt(A, anchors, dep * 0.5 - 1.6, 0, A.faceIn, "guard", "foldarms");
     }
     anchorAt(A, anchors, 1.6, half - 1.2, A.faceIn, "guard", "foldarms");
@@ -2950,7 +2922,7 @@
           for (let i = 0; i < nU; i++) kb(b0 + uw * (i + 0.5), wallL + 0.346, 1.52, uw - 0.012, 0.66, 0.012, front);
         }
       }
-      A.obox(A.at(td, half - 1.5), h.fh - 0.75, 0.7, 0.14, 0.7, P.lamp, { emissive: P.lamp, ei: 0.55, pad: 0.5 });
+      kitAt(r, h, A, "pendant", td, half - 1.5, "in", { up: h.fh - 0.2, drop: Math.max(0.5, h.fh - 0.2 - 1.75), free: 0.5 });
     }
 
     /* ---------------- THE OFFICE (far half) ------------------------------ */
@@ -3031,7 +3003,7 @@
       else A.obox(A.at(dep - 0.34, i * 1.5), 2.0, 0.62, 0.46, 0.05, P.gold, { pad: 0.35 });
     }
     // one warm lamp over the desk, one over the aquarium
-    A.obox(A.at(deskD, 0), h.fh - 0.7, 1.3, 0.1, 0.5, P.lamp, { emissive: P.lamp, ei: 0.5, pad: 0.6 });
+    kitAt(r, h, A, "pendant", deskD, 0, "in", { up: h.fh - 0.2, drop: Math.max(0.5, h.fh - 0.2 - 2.1), bar: 1.4, free: 0.6 });
 
     /* ---------------- the two men who never leave the room --------------- */
     anchorAt(A, anchors, deskD - 0.3, half - 1.9, A.faceIn, "guard", "foldarms");
@@ -3616,12 +3588,8 @@
     }
     if (!planned) {
       // degrade path — a counter run and a table, from this kit's own buckets
-      const c = A.at(Math.max(1.8, A.depth - 1.6), 0);
-      A.obox(c, 0.46, Math.min(A.span - 1.6, 3.0), 0.92, 0.7, P.desk, { pad: 0.6 });
-      A.obox(c, 0.95, Math.min(A.span - 1.5, 3.1), 0.06, 0.8, P.worktop, { pad: 0.6 });
-      const t = A.at(A.depth * 0.45, 0);
-      A.obox(t, 0.38, 1.2, 0.08, 1.2, P.worktop, { pad: 0.7 });
-      A.obox(t, 0.2, 0.9, 0.36, 0.9, P.desk, { pad: 0.7 });
+      kitAt(r, h, A, "pantry", A.depth + 0.3, -0.6, "out", { len: Math.min(A.span - 1.6, 3.4), edge: -0.4 });
+      kitAt(r, h, A, "messtable", A.depth * 0.45, 0, "in", { len: 1.8, free: 0.7 });
     }
     // a drinks machine in the corner, its back to the far wall and its front to
     // the room: the detail that says "this is the floor people come to". It
@@ -3658,6 +3626,22 @@
   // the monitor wall, the console, the CCTV channels and cctvSite are
   // untouched.
   const SEC_ROOM_D = 7.2, SEC_ROOM_W = 11.0;
+  // an office_kit piece at (d, l) of an approach frame, its front toward `to`:
+  // "in" (deeper into the room), "out" (the way you came), "+" or "-" (across it)
+  function kitAt(r, h, A, name, d, l, to, o) {
+    const K = CBZ.officeKit, p = A.at(d, l), s = to === "out" || to === "-" ? -1 : 1, lat = to === "+" || to === "-";
+    if (!K || !K[name] || !inRect(r, p.x, p.z, o && o.edge != null ? o.edge : 0.3) || (o && o.free && !h.clear(p.x, p.z, o.free))) return false;
+    try { return !!K[name](h.b.lbox, p.x, r.y + ((o && o.up) || 0), p.z, s * (lat ? A.tx : A.nx), s * (lat ? A.tz : A.nz), Object.assign({ solid: true }, o || {})); } catch (e) { return false; }
+  }
+  // the two screens of a watch console standing at (d, l), facing the wall ahead: live camera channels
+  function consoleFeeds(h, A, y, d, l, chans) {
+    if (!CBZ.cctvAddScreen) return;
+    const w = Math.atan2(A.nx, A.nz), p = A.at(d, l);
+    for (const e of [-1, 1]) {
+      const a = w - e * 0.2, sx = -Math.sin(a), sz = -Math.cos(a), u = e * 0.34, v = 0.175;
+      CBZ.cctvAddScreen(h.ox + p.x + Math.cos(w) * u + Math.sin(w) * v + sx * 0.02, y + 1.182, h.oz + p.z - Math.sin(w) * u + Math.cos(w) * v + sz * 0.02, sx, sz, { w: 0.59, h: 0.335, channel: chans[e > 0 ? 1 : 0], b: h.b });
+    }
+  }
   function progSecurityRoom(r, h, opts) {
     const A0 = approach(r, h, opts);
     const dep0 = A0.depth, span0 = A0.span;
@@ -3763,10 +3747,10 @@
     const bankH = rows * mh + 0.28;
 
     // Equipment credenza under the monitor wall (solid base + top)
-    A.fitbox(A.at(wallD - 0.22, 0), 0.36, bankW + 0.45, 0.72, 0.54, P.steel, { solid: true });
-    A.fitbox(A.at(wallD - 0.22, 0), 0.74, bankW + 0.52, 0.04, 0.58, P.worktop);
+    const unit = kitAt(r, h, A, "mediaunit", wallD + 0.02, 0, "out", { len: Math.min(span - 0.4, bankW + 0.4), wood: 0x4b535c, edge: -0.4 });
+    if (!unit) A.fitbox(A.at(wallD - 0.22, 0), 0.36, bankW + 0.45, 0.72, 0.54, P.steel, { solid: true });
     // NVR recorder boxes tucked on the credenza top with glowing status LEDs
-    for (const sx of [-1, 1]) {
+    if (!unit) for (const sx of [-1, 1]) {
       const nl = sx * Math.min(bankW * 0.32, 1.1);
       A.fitbox(A.at(wallD - 0.22, nl), 0.81, 0.56, 0.10, 0.38, P.bezel);
       A.fitbox(A.at(wallD - 0.42, nl - 0.16), 0.82, 0.06, 0.025, 0.02, 0x39d98a, { emissive: 0x39d98a, ei: 0.75 });
@@ -3807,34 +3791,14 @@
     const minDeskD = hasPart ? partD + 2.2 : 1.9;
     const deskD = Math.max(minDeskD, wallD - 2.55);
     if (wallD - deskD >= 1.55) {
-      const dLen = Math.min(span - 1.6, 3.8);
-      const dp = A.at(deskD, 0);
-      if (A.obox(dp, 0.36, dLen, 0.72, 0.82, P.desk, { solid: true, pad: 0.35 })) {
-        A.obox(dp, 0.74, dLen + 0.08, 0.04, 0.88, P.worktop, { pad: 0.35 });
-        A.obox(A.at(deskD + 0.38, 0), 0.81, dLen, 0.10, 0.06, P.bezel, { pad: 0.35 });
-        // 3 desktop surveillance monitors on the console (live channels 0, 2, 4)
-        const nDeskMon = dLen >= 2.6 ? 3 : 2;
-        const dmPitch = Math.min(0.95, (dLen - 0.5) / nDeskMon);
-        for (let i = 0; i < nDeskMon; i++) {
-          const ml = (i - (nDeskMon - 1) / 2) * dmPitch;
-          const mp = A.at(deskD + 0.20, ml);
-          A.obox(mp, 0.81, 0.06, 0.12, 0.05, P.bezel, { pad: 0.25 });
-          A.obox(mp, 1.04, 0.58, 0.36, 0.04, P.bezel, { pad: 0.25 });
-          const mg = A.at(deskD + 0.17, ml);
-          A.obox(mg, 1.04, 0.52, 0.30, 0.012, P.screen, { pad: 0.25, screen: "cctv" });
-          if (CBZ.cctvAddScreen) {
-            const sp = A.at(deskD + 0.16, ml);
-            CBZ.cctvAddScreen(h.ox + sp.x, y + 1.04, h.oz + sp.z, -A.nx, -A.nz, {
-              w: 0.50, h: 0.29, channel: (i * 2) % 6, b: h.b,
-            });
-          }
-          // Keyboard & control pad in front of screen
-          A.obox(A.at(deskD - 0.18, ml), 0.77, 0.44, 0.02, 0.15, P.bezel, { pad: 0.25 });
-        }
+      const nPl = Math.max(1, Math.min(2, Math.floor((span - 1.4) / 1.6))), dLen = nPl * 1.6;
+      let put = 0;
+      for (let i = 0; i < nPl; i++) if (kitAt(r, h, A, "console", deskD, (i - (nPl - 1) / 2) * 1.6, "in", { v: i * 2 + 1 })) { put++; consoleFeeds(h, A, y, deskD, (i - (nPl - 1) / 2) * 1.6, [i * 2, i * 2 + 1]); }
+      if (put) {
         // Two operator chairs behind the console facing the monitor wall
-        const nSeats = dLen >= 2.4 ? 2 : 1;
+        const nSeats = nPl;
         for (let i = 0; i < nSeats; i++) {
-          const sl = nSeats === 2 ? (i === 0 ? -0.82 : 0.82) : 0;
+          const sl = nSeats === 2 ? (i === 0 ? -0.8 : 0.8) : 0;
           const cp = A.at(deskD - 0.92, sl);
           if (inRect(r, cp.x, cp.z, 0.45) && h.clear(cp.x, cp.z, 0.45)) {
             taskChair(h, cp.x, y, cp.z, A.nx, A.nz);
@@ -7958,6 +7922,7 @@
       const oo = Object.assign({ tone: "exec", solid: true }, o || {}, { box: h.b.lbox, ox: h.ox, oz: h.oz, oy: 0, lot: null });
       try { return name === "lamp" ? fn(p.x, r.y, p.z, oo) : fn(p.x, r.y, p.z, yaw || 0, oo); } catch (e) { return null; }
     }
+    const kit = function (name, d, l, to, o) { return kitAt(r, h, A, name, d, l, to, o); };
     function planter(d, l, s) {
       const p = A.at(d, l);
       if (!CBZ.furnish || !CBZ.furnish.planter || !inRect(r, p.x, p.z, 0.6) || !h.clear(p.x, p.z, 0.6) || doorBlocked(h, r.y, p.x, p.z, 0.4)) return;
@@ -7973,7 +7938,7 @@
       return a;
     }
     return { A: A, h: h, r: r, ceil: ceil, B: B, lit: lit, rug: rug, wallLat: wallLat, wallDep: wallDep,
-      ceiling: ceiling, standard: standard, piece: piece, planter: planter, seatAnchor: seatAnchor, clearRuns: clearRuns };
+      ceiling: ceiling, standard: standard, piece: piece, kit: kit, planter: planter, seatAnchor: seatAnchor, clearRuns: clearRuns };
   }
 
   // ---- (1) THE SECURITY LOBBY -------------------------------------------------
@@ -7992,36 +7957,20 @@
     // ---- SCREENING at depth 6: x-ray belt (bags go through it), two arches
     const DS = 6.2;
     { const xl = L(-3.6);
-      B(A.at(DS, xl), 0, 1.05, 1.25, 2.1, P.desk, { solid: true });                 // the machine
-      B(A.at(DS, xl), 0.25, 0.70, 0.62, 2.14, P.bezel);                             // the tunnel mouth
-      B(A.at(DS - 1.85, xl), 0, 0.72, 0.74, 1.6, P.steel, { solid: true });          // in-feed rollers
-      B(A.at(DS + 1.85, xl), 0, 0.72, 0.74, 1.6, P.steel, { solid: true });          // out-feed rollers
-      B(A.at(DS - 1.85, xl), 0.74, 0.68, 0.04, 1.56, FED.steel);
-      B(A.at(DS + 1.85, xl), 0.74, 0.68, 0.04, 1.56, FED.steel);
-      // the operator's screen on a post beside the tunnel, and his stool
-      B(A.at(DS, xl - 0.95), 0, 0.08, 1.10, 0.08, P.steel);
-      B(A.at(DS, xl - 0.95), 1.10, 0.10, 0.34, 0.46, P.bezel);
-      B(A.at(DS, xl - 0.89), 1.14, 0.02, 0.26, 0.38, P.screen, { screen: "bag" });
+      F.kit("scanner", DS, xl, "+");
       const st = F.piece("stool", DS, xl - 1.55, Math.atan2(A.tx, A.tz));
       if (st && st.seats) F.seatAnchor(anchors, st.seats[0]);
     }
     for (const al of [L(-1.0), L(1.0)]) {                                           // walk-through arches
-      for (const s of [-1, 1]) B(A.at(DS, al + s * 0.52), 0, 0.12, 2.15, 0.62, FED.steel, { solid: true });
-      B(A.at(DS, al), 2.15, 1.16, 0.24, 0.66, FED.steel);
-      B(A.at(DS - 0.33, al + 0.52), 1.30, 0.04, 0.22, 0.02, P.glow);               // the status light
+      F.kit("arch", DS, al, "out");
     }
     { const tl = L(3.4);                                                            // the bag table
-      B(A.at(DS + 0.2, tl), 0, 0.9, 0.88, 1.8, P.desk, { solid: true });
-      B(A.at(DS + 0.2, tl), 0.88, 0.96, 0.04, 1.86, P.worktop);
-      B(A.at(DS - 0.4, tl), 0.92, 0.46, 0.08, 0.34, P.bezel);                      // a grey bin
+      F.kit("traytable", DS + 0.2, tl, "+");
     }
     // stanchion posts funnel the queue into the arches (a waist rail between)
     for (let i = 0; i < 3; i++) for (const s of [-1, 1]) {
-      const pd = DS - 2.6 - i * 1.0, pl = L(s * 2.1);
-      B(A.at(pd, pl), 0, 0.30, 0.03, 0.30, P.bezel);
-      B(A.at(pd, pl), 0.03, 0.06, 0.92, 0.06, FED.steel);
+      F.kit("stanchion", DS - 2.6 - i * 1.0, L(s * 2.1), "+", { belt: i ? 1.0 : 0 });
     }
-    for (const s of [-1, 1]) B(A.at(DS - 3.6, L(s * 2.1)), 0.86, 0.03, 0.04, 2.0, FED.navy);
     // ---- THE SECURITY DESK, square to the door, on the other flank --------------
     { const dl = L(7.2), dd = DS - 0.8;
       B(A.at(dd, dl), 0, 3.4, 1.10, 0.36, P.table, { solid: true });                // the front panel
@@ -8050,11 +7999,7 @@
     const l0 = L(-(LANES * PITCH) / 2);
     for (let i = 0; i <= LANES; i++) {
       const hl = l0 + i * PITCH;
-      B(A.at(DB, hl), 0, HOUSE, 1.02, 1.70, FED.steel, { solid: true });            // the cabinet
-      B(A.at(DB, hl), 1.02, HOUSE + 0.04, 0.03, 1.74, P.bezel);                    // the glass top
-      B(A.at(DB - 0.55, hl), 1.05, 0.10, 0.02, 0.12, P.glow);                      // the card reader
-      // the wings, retracted into the cabinet (open lane), frosted
-      if (i < LANES) B(A.at(DB, hl + HOUSE / 2 + 0.03), 0.30, 0.02, 0.62, 0.52, FED.frost);
+      F.kit("gate", DB, hl, "out", { end: i === LANES });
     }
     // the balustrade either side of the bank, to the walls
     const bank0 = l0 - HOUSE / 2, bank1 = l0 + LANES * PITCH + HOUSE / 2;
@@ -8147,10 +8092,7 @@
     }
     // the clock row over the wall: six faces, no words
     if (F.ceil - (vwY + vwH + 0.3) > 0.5) for (let i = 0; i < 6; i++) {
-      const cl = -vwW / 2 + vwW * (i + 0.5) / 6, cy = vwY + vwH + 0.42;
-      B(A.at(vwD - 0.02, cl), cy, 0.42, 0.42, 0.06, P.bezel);
-      B(A.at(vwD - 0.06, cl), cy + 0.04, 0.34, 0.34, 0.02, P.marble);
-      B(A.at(vwD - 0.08, cl), cy + 0.2, 0.02, 0.14, 0.01, P.bezel);
+      F.kit("wallclock", vwD - 0.02, -vwW / 2 + vwW * (i + 0.5) / 6, "out", { up: vwY + vwH + 0.38, hour: [4.2, 7.2, 10.2, 1.2, 5.7, 9.2][i], edge: -0.3 });
     }
     // ---- CONSOLE ROWS facing the wall ------------------------------------------
     const rowLen = Math.min(W - 3.4, 16), seat = 1.6;
@@ -8159,18 +8101,9 @@
     let rows = 0;
     for (let d = firstRow; d > D0 + 4.2 && rows < 4; d -= 3.1, rows++) {
       const len = nSeat * seat;
-      B(A.at(d, 0), 0, len, 0.70, 0.86, P.desk, { solid: true });                    // the console body
-      B(A.at(d, 0), 0.70, len + 0.1, 0.05, 0.96, P.worktop);                        // worktop → 0.75
-      B(A.at(d + 0.44, 0), 0.75, len, 0.12, 0.08, P.bezel);                         // the rear upstand
       for (let i = 0; i < nSeat; i++) {
         const sl = -len / 2 + seat * (i + 0.5);
-        for (const s of [-1, 1]) {                                                  // two monitors a seat
-          B(A.at(d + 0.26, sl + s * 0.33), 0.75, 0.10, 0.10, 0.10, P.bezel);        // the foot
-          B(A.at(d + 0.26, sl + s * 0.33), 0.85, 0.05, 0.14, 0.05, P.bezel);        // the neck
-          B(A.at(d + 0.24, sl + s * 0.33), 0.99, 0.60, 0.38, 0.05, P.bezel);        // the panel
-          B(A.at(d + 0.21, sl + s * 0.33), 1.02, 0.54, 0.32, 0.01, P.screen, { screen: pictureFor(d, sl + s, "ops") });       // the picture
-        }
-        B(A.at(d - 0.18, sl), 0.75, 0.46, 0.02, 0.16, P.bezel);                     // keyboard
+        F.kit("console", d, sl, "in", { v: rows * 5 + i * 2 });
         const c = A.at(d - 0.9, sl);
         if (!inRect(r, c.x, c.z, 0.4)) continue;
         taskChair(h, c.x, r.y, c.z, A.nx, A.nz);                                     // facing the wall
@@ -8181,8 +8114,8 @@
     { const wd = D0 + 2.2, wl = Math.max(-wh + 2.6, Math.min(wh - 2.6, -dl * 0.5 + (dl > 0 ? -3 : 3)));
       const dk = F.piece("desk", wd, wl, A.faceOut, { len: 2.2, deep: 0.9 });
       if (dk && dk.seats) F.seatAnchor(anchors, dk.seats[0]);
-      B(A.at(wd + 0.3, wl + 1.35), 0, 0.5, 1.1, 0.6, P.steel, { solid: true });    // the red-phone cabinet
-      B(A.at(wd + 0.3, wl + 1.35), 1.1, 0.24, 0.1, 0.2, 0xb43a32);
+      F.kit("filing", wd + 0.6, wl + 1.5, "out");                                       // the red phone on its cabinet
+      F.kit("redphone", wd + 0.3, wl + 1.5, "out", { up: 1.32 });
     }
     // ---- THE CEILING: dark, with rows of linear light --------------------------
     F.ceiling(D0 + 0.1, D1 - 0.1, -wh + 0.1, wh - 0.1, 4, true, 0.45);
@@ -8208,30 +8141,24 @@
     F.rug((D0 + D1) / 2, 0, W - 0.3, D1 - D0 - 0.3, FED.carpet);
     // ---- THE HEAD: a screen on the far wall, a lectern to one side, standards --
     const sd = D1 - 0.28, sw = Math.min(W - 4.5, 4.6), sy = 0.95, sh = Math.min(2.2, F.ceil - 1.3);
-    B(A.at(sd + 0.08, 0), 0, sw + 1.2, 0.80, 0.44, P.table, { solid: true });          // the credenza under it
-    B(A.at(sd + 0.08, 0), 0.80, sw + 1.3, 0.04, 0.48, P.marble);
+    F.kit("mediaunit", sd + 0.26, 0, "out", { len: sw + 0.6, edge: -0.4 });
     B(A.at(sd, 0), sy, sw + 0.16, sh + 0.16, 0.08, P.bezel);
     B(A.at(sd - 0.05, 0), sy + 0.08, sw, sh, 0.02, P.glow, { screen: "slide" });
     const ll = Math.min(wh - 1.2, sw / 2 + 1.1);
-    B(A.at(sd - 1.5, ll), 0, 0.62, 1.12, 0.48, P.table, { solid: true });            // the lectern
-    B(A.at(sd - 1.5, ll), 1.12, 0.66, 0.04, 0.56, P.wood);
-    B(A.at(sd - 1.72, ll), 1.16, 0.04, 0.34, 0.02, P.bezel);                         // its microphone
+    F.kit("lectern", sd - 1.5, ll, "out");
     F.standard(sd - 0.6, -Math.min(wh - 0.7, sw / 2 + 0.9), -1);
     F.standard(sd - 0.6, Math.min(wh - 0.7, ll + 0.8), 1);
     // ---- THE TABLE down the middle, chairs both sides ---------------------------
     const t0 = D0 + 2.6, t1 = sd - 2.6, tl = t1 - t0;
     if (tl > 2.5) {
       const tm = (t0 + t1) / 2, tw = 1.5;
-      B(A.at(tm, 0), 0, tw - 0.5, 0.70, tl - 0.8, P.table, { solid: true });          // the pedestal run
-      B(A.at(tm, 0), 0.70, tw, 0.05, tl, P.wood);                                    // top → 0.75
-      B(A.at(tm, 0), 0.75, 0.36, 0.01, tl - 0.4, P.table);                           // the cable spine
+      F.kit("boardtable", tm, 0, "+", { len: tl, w: tw });
       const n = Math.max(2, Math.floor(tl / 1.0));
       for (let i = 0; i < n; i++) {
         const cd = t0 + tl * (i + 0.5) / n;
         for (const s of [-1, 1]) {
           const ch = F.piece("chair", cd, s * (tw / 2 + 0.42), Math.atan2(-s * A.tx, -s * A.tz), { tone: "exec" });
           if (ch && ch.seats) F.seatAnchor(anchors, ch.seats[0]);
-          B(A.at(cd, s * (tw / 2 - 0.22)), 0.75, 0.22, 0.01, 0.30, P.worktop);        // a pad at each place
         }
       }
       // the chair at the foot, looking up the table at the screen
