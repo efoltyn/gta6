@@ -254,20 +254,22 @@
   // across the palm (the grip axis), +Y the back of the hand, +Z up the arm;
   // gripCentre(pose) is the middle of what the fingers close round.
   const GRIP = {
-    // the brick lies across the palm, its face (+Y, the receiver) outward
-    c4: { pose: "hold034", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0.02, 0.006, 0] },
-    // The disk is cupped by its rim, face outward.
-    mine: { pose: "hold034", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0.01, -0.008, -0.04] },
+    // too thick for a fist: the palm lies on the face with the receiver (clear of
+    // the hand, +X), the fingers over the far edge, the back free to go on a wall
+    c4: { pose: "hook", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: [0.02, -0.057, -0.034] },
+    // the disk the same way, by its rim
+    mine: { pose: "hook", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], at: [0, -0.041, 0.008] },
     // the detonator's body runs along the grip axis, its lever (-Z face) in the fingers
-    detonator: { pose: "hold022", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
-    grenade: { pose: "hold034", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
-    smoke: { pose: "hold034", basis: [[0, 0, 1], [1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
+    detonator: { pose: "hold22", basis: [[0, 0, -1], [-1, 0, 0], [0, 1, 0]], off: [0, 0, 0] },
+    // fuze up past the thumb, the lever in the web of the hand
+    grenade: { pose: "hold34", basis: [[0, 0, 1], [-1, 0, 0], [0, -1, 0]], off: [0, 0, 0] },
+    smoke: { pose: "hold34", basis: [[0, 0, 1], [-1, 0, 0], [0, -1, 0]], off: [0, 0, 0] },
     // the roll's axle along the grip axis, held in the fingers
-    bandage: { pose: "hold034", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0, 0, 0] },
+    bandage: { pose: "hold34", basis: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], off: [0, 0, 0] },
     // the handset's long edge up the fingers, its back in the palm, the glass out
     phone: { pose: "hold034", basis: [[1, 0, 0], [0, 0, 1], [0, -1, 0]], off: [0, -0.012, 0.02] },
     // the rod by its reel seat, tip out past the thumb, the reel hanging under the fist
-    rod: { pose: "hold022", basis: [[0, 0, 1], [-1, 0, 0], [0, -1, 0]], off: [0, 0, 0] },
+    rod: { pose: "hold22", basis: [[0, 0, 1], [-1, 0, 0], [0, -1, 0]], off: [0, 0, 0] },
   };
   /* THE ROD IS AIMED, NOT GRIPPED SQUARE: a handle crosses the palm slantwise,
      nearly in line with the forearm. ROD_HAND is the right hand's own frame in
@@ -289,7 +291,7 @@
   function seatInHand(prop, kind, FPH) {
     const G = GRIP[kind];
     if (FPH && FPH.gripCentre) FPH.gripCentre(G.pose, _gc); else _gc.set(0, -0.05, -0.04);
-    prop.position.set(_gc.x + G.off[0], _gc.y + G.off[1], _gc.z + G.off[2]);
+    if (G.at) prop.position.fromArray(G.at); else prop.position.set(_gc.x + G.off[0], _gc.y + G.off[1], _gc.z + G.off[2]);
     _bx.fromArray(G.basis[0]); _by.fromArray(G.basis[1]); _bz.fromArray(G.basis[2]);
     _mb.makeBasis(_bx, _by, _bz);
     prop.quaternion.setFromRotationMatrix(_mb);
@@ -347,14 +349,14 @@
       T.z += (0.04 * q.pin + 0.24 * q.wind * (1 - q.go) - 0.30 * q.go) * k; T.bend += (-0.75 * q.wind * (1 - q.go) + 0.45 * q.go) * k; T.roll += (0.35 * q.wind * (1 - q.go) - 0.35 * q.go) * k;
       if (flown && throwGone > 0) T.curl = "relaxed";
       const L = fistT[1];                                       // the other hand: to the ring, a tug, away with it
-      if (L && q.pin > 0.01) { L.vis = true; L.hook = 0; L.curl = q.pull < 0.9 ? "hold022" : "relaxed"; L.x = -0.02 - 0.17 * q.pull; L.y = -0.10 - 0.07 * q.pull - 0.16 * (1 - q.pin); L.z = 0.03; L.roll = 0.5; L.bend = 0.05; }
+      if (L && q.pin > 0.01) { L.vis = true; L.hook = 0; L.curl = q.pull < 0.9 ? "hold22" : "relaxed"; L.x = -0.02 - 0.17 * q.pull; L.y = -0.10 - 0.07 * q.pull - 0.16 * (1 - q.pin); L.z = 0.03; L.roll = 0.5; L.bend = 0.05; }
     } else if (held === "detonator") {
       T.y += 0.03; T.roll += 0.25;
       if (squeezeT >= 0 && squeezeT < 0.3) T.z += 0.015 * Math.sin(Math.min(1, squeezeT / 0.1) * Math.PI);
     } else if (held === "rod") {
       // lower and further out than a thing you look at; it swings back for the cast and nods to a bite
       const up = CBZ.fishRodLift ? CBZ.fishRodLift() : 0;
-      T.x = 0.17; T.y = -0.20 + 0.10 * up; T.z = -0.02 + 0.10 * Math.max(0, up);
+      T.x = 0.10; T.y = -0.07 + 0.10 * up; T.z = -0.02 + 0.10 * Math.max(0, up);
       if (!T.handQ) T.handQ = new THREE.Quaternion();
       T.handQ.copy(ROD_HAND).premultiply(_rq.setFromAxisAngle(_rx, up)); T.handW = 1;
     } else if (held === "bandage") {
@@ -418,12 +420,10 @@
       return;
     }
     if (held === "rod") { tpRod(ch, prop); tpKind = mine; return; }
-    if (prop.parent !== sock) {
-      sock.add(prop);
-      // the socket's frame is the hand's; the same seat numbers as the FP hand
-      // at the body hand's scale (a body hand is drawn at ~1.1x)
-      seatInHand(prop, held, CBZ.fpHands);
-    }
+    // seated in the drawn hand's own frame, as in first person: the wrist
+    // socket is a fixed point beside it, turned another way
+    const part = ch.parts && ch.parts.ra, palm = (part && part.userData.cap) || sock;
+    if (prop.parent !== palm) { palm.add(prop); seatInHand(prop, held, CBZ.fpHands); }
     prop.visible = !(throwGone > 0 && flown) && !(placeable() && !down && pressedT > 0 && lastPl); tpKind = mine;
     animProp(prop, held);
     const P = CBZ.player;
@@ -436,7 +436,7 @@
       if (at && k > 0.02) {
         const e = k * k * (3 - 2 * k), hx = P.pos.x + bx * 0.36 - bz * 0.16, hz = P.pos.z + bz * 0.36 + bx * 0.16, hy = P.pos.y + 1.18, tx = at.pos.x + at.normal.x * 0.09, ty = at.pos.y - 0.03, tz = at.pos.z + at.normal.z * 0.09;
         _hand.set(hx + (tx - hx) * e, hy + (ty - hy) * e, hz + (tz - hz) * e);
-        try { if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo(ch, _hand, "r", 1); if (ch.setHandPose) ch.setHandPose("r", down ? "grip" : "relaxed"); if (!down) { _hand.x += -bz * -0.2; _hand.z += bx * -0.2; CBZ.charArmTo(ch, _hand, "l", Math.min(1, pressedT / 0.25)); } } catch (e2) {}
+        try { if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "r", 0); CBZ.charArmTo(ch, _hand, "r", 1); if (ch.setHandPose) ch.setHandPose("r", down ? GRIP[held].pose : "relaxed"); if (!down) { _hand.x += -bz * -0.2; _hand.z += bx * -0.2; CBZ.charArmTo(ch, _hand, "l", Math.min(1, pressedT / 0.25)); } } catch (e2) {}
         return;
       }
     }
@@ -449,7 +449,7 @@
     try {
       if (CBZ.charArmTo.rest) CBZ.charArmTo.rest(ch, "r", 0);
       CBZ.charArmTo(ch, _hand, "r", 1);
-      if (ch.setHandPose) ch.setHandPose("r", throwGone > 0 && flown ? "relaxed" : "grip");
+      if (ch.setHandPose) ch.setHandPose("r", throwGone > 0 && flown ? "relaxed" : GRIP[held].pose);
     } catch (e) {}
   }
 

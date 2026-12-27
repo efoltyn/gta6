@@ -353,7 +353,7 @@
     const x = hx + (float.x - hx) * out, y = hy + (wy - hy) * out + arc, z = hz + (float.z - hz) * out;
     cord.f.position.set(x, y, z); cord.f.rotation.set(Math.sin(now * 1.7) * 0.10 * out, 0, Math.sin(now * 1.3) * 0.12 * out);
     const p = cord.a.array, slack = (line && line.phase === "wait" ? 0.10 : 0.02) * Math.hypot(x - _tip.x, y - _tip.y, z - _tip.z);
-    for (let i = 0; i <= SEG; i++) { const t = i / SEG; p[i * 3] = _tip.x + (x - _tip.x) * t; p[i * 3 + 1] = _tip.y + (y + 0.075 - _tip.y) * t - slack * 4 * t * (1 - t); p[i * 3 + 2] = _tip.z + (z - _tip.z) * t; }
+    for (let i = 0; i <= SEG; i++) { const t = i / SEG; p[i * 3] = _tip.x + (x - _tip.x) * t; p[i * 3 + 1] = Math.max(Math.min(y + 0.075, _tip.y), _tip.y + (y + 0.075 - _tip.y) * t - slack * 4 * t * (1 - t)); p[i * 3 + 2] = _tip.z + (z - _tip.z) * t; }
     cord.a.needsUpdate = true;
   }
   function playerOn() { return on() && CFG.CITY_FISHING_PLAYER !== false; }
