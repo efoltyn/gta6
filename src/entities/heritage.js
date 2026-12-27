@@ -487,6 +487,14 @@
     const P = heritagePeople(id, n), F = P[fem ? 1 : 0], i = Math.min(P[2].length - 1, (v * P[2].length) | 0), first = pick(F, u);
     return CBZ.cityNamePair ? CBZ.cityNamePair(first, P[2], i) : first + " " + P[2][i];
   };
+  /* ONE OF HIS HOUSE: a wife, a mother, a brother, a child of whoever is called `of`. His surname, and a
+     first name of the same people (a surname used to be put behind any first name at all: a mother
+     called Greta Okafor). r: a stream, two draws of it as for any name. */
+  CBZ.kinName = function (r, fem, of) {
+    const w = String(of || "").trim().split(/\s+/), last = w[w.length - 1], u = r(), v = r(); if (w.length < 2) return CBZ.townName(u, v, fem);
+    const id = CBZ.heritageOfName(of), L = id ? PEOPLES[id] || [] : [], P = L.find((q) => q[2].includes(last)) || (id ? heritagePeople(id, (v * 4096) | 0) : null);
+    return (P ? pick(P[fem ? 1 : 0], u) : CBZ.townName(u, v, fem).split(" ")[0]) + " " + w.slice(1).join(" ");
+  };
   /* AND THE OTHER WAY ROUND: somebody who comes with a name (a shopkeeper, a
      contact, a widow) is the child of the people whose name it is. The surname
      says it, a first name if that says nothing; null for a name of no people. */
