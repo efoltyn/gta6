@@ -112,7 +112,7 @@
         const n = e.pit = {
           fuel: O.TANK, snap: null, stop: null, last: null, stops: 0, plan: "", mode: "", armed: false, pen: null, penLap: 0, loose: -1, looseT: 0, lost: -1,
           crew: e.player ? (o.crew || 1) : 0.93 + ((e.i * 37) % 11) / 11 * 0.22, saver: pf ? pf.patience : 0.5, gamble: pf ? pf.attack || 0 : 0.5,
-          still: 0, dead: false, react: 0, asked: false, wave: 0, want: null, limp: false, noFuelT: 0,
+          still: 0, bog: 0, dead: false, react: 0, asked: false, wave: 0, want: null, limp: false, noFuelT: 0,
         };
         // a dressed set of tires as they stand on the grid: what a stop puts back
         n.snap = { fuel: c.fuel, tires: Array.isArray(c.tires) ? c.tires.map((t) => (t && typeof t === "object" ? Object.assign({}, t) : t)) : null };
@@ -241,6 +241,8 @@
         const d = sd > 0 ? PIT.inS - sd + L : PIT.inS - sd;
         const k = smooth((56 - d) / 48); uP = (D.INNER + 1.6) * (1 - k) + (D.APRON_IN + 2.4) * k; slope = d < 56 && d > 8 ? -0.09 : 0;
         vT = Math.min(brakeTo(d - 4, 8.2, PIT.speed - 0.6), O.state === "green" ? 90 : CATCH_V);
+      } else if (sd > PIT.s0 - 1 && sd < PIT.s1 && c.u > PIT.wallU - 0.6) {             // came in too high: the wrong side of the wall. Round again
+        n.mode = ""; n.asked = true; handBack(e); return null;
       } else if (n.mode === "in" && !through && sd > mark - 62) {                      // the swing in: round the tail of whoever has the stall before
         uP = swingIn(mark - sd); slope = (swingIn(mark - sd - 1) - swingIn(mark - sd + 1)) / 2;
         const d = mark - sd; vT = Math.min(PIT.speed - 0.7, brakeTo(d - 0.1, 3.4));
@@ -341,7 +343,7 @@
         if (d < (O.state === "green" ? 330 : 120) && d > 40) { if (!n.asked) { n.asked = true; const w = O.state !== "green" && n.askedC === O.cautions ? "" : wantsPit(e); if (O.open && O.state !== "green") n.askedC = O.cautions; if (w) { n.mode = "in"; n.want = w; say("pitting", { e, why: w }); } } }
         else n.asked = false;
       }
-      if (n.mode) { if (recovering && Math.abs(c.u) < 10) return null; return pitDrive(e, dt, n.want === "through"); }
+      if (n.mode) { if (recovering && Math.abs(c.u) < 10) return null; const I = pitDrive(e, dt, n.want === "through"); if (I) return I; }
       if (O.state !== "green" && !recovering) return cautionDrive(e, dt);
       // off a restart everybody keeps his row till they are into turn 1
       if (n.keep > 0 && !recovering) { n.keep = O.state === "green" && O.since < 7 && (sd < 128 || sd > 300) ? 1 : 0; if (n.keep) { const d = e.driver; if (d) { d.laneU = c.u; d.w = 1; d.passSide = 0; } const I = follow(c, n._u, 0, 60, inp(e)); I.throttle = demand.throttle; I.brake = demand.brake; return I; } n._u = null; }
@@ -461,11 +463,14 @@
         if (c.fx.impact && c.fx.impact.mag > 3 && c.carContact > 0.9) { let b = null, bd = 49; for (const x of S.entries) if (x !== e && !x.gone) { const q = (x.car.pos.x - c.pos.x) ** 2 + (x.car.pos.z - c.pos.z) ** 2; if (q < bd) { bd = q; b = x; } } if (b) e.foe = b; }
         p.still = stopped ? p.still + dt : Math.max(0, p.still - dt * 2);
         const rec = e.driver && e.driver.state === "recover" && on;
-        if (e.out || p.still > 0.75 || rec && p.still > 0.35) { n++; O.wrecks.push(O._wr[e.i] || (O._wr[e.i] = {})); const w = O._wr[e.i]; w.s = c.s; w.u = c.u; w.e = e; w.out = e.out; }
+        // in the grass, in nobody's way, and going nowhere
+        p.bog = !on && !p.mode && !p.lane && Math.abs(c.speed) < 3 && S.raceT > 6 && !onPitRoad(c) ? p.bog + dt : 0;
+        if (e.out && on || p.still > 0.75 || rec && p.still > 0.35) { n++; O.wrecks.push(O._wr[e.i] || (O._wr[e.i] = {})); const w = O._wr[e.i]; w.s = c.s; w.u = c.u; w.e = e; w.out = e.out; }
         // a car that will not go any more
-        if (!e.out && !e.player) {
-          const dmg = c.damage, dead = dmg.engine > 0.82 || dmg.front > 0.92 || dmg.rear > 0.95, stuck = p.still > 9;
-          if (dead && Math.abs(c.speed) < 9 || stuck) { e.out = true; e.outT = S.raceT; e.outLap = c.lap; say("out", { e, why: dead ? "wreck" : "stuck" }); }
+        if (!e.out) {
+          const ai = !e.player || !!e.driver;
+          const dmg = c.damage, dead = dmg.engine > 0.82 || dmg.front > 0.92 || dmg.rear > 0.95, stuck = ai && (p.still > 12 && !!rec || p.still > 40 || p.bog > 14);
+          if (dead && Math.abs(c.speed) < (ai ? 9 : 1.5) && (ai || p.still > 2.5 || p.bog > 2.5) || stuck) { e.out = true; e.outT = S.raceT; e.outLap = c.lap; say("out", { e, why: dead ? "wreck" : "stuck" }); }
           else if (dead) p.dead = true;                                             // it coasts to a stop
           else p.dead = false;
         }
