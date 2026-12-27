@@ -294,7 +294,9 @@
   R.claimed = function (c) { const t = clock(), a = axis(c).a; for (const q of claims) if (q.r === c.road && q.dir === c.dirSign && t < q.until && a > q.x0 - 60 && a < q.x1 + 20) return q; return null; };
   // -> how far to where he has to stop for somebody else's turn, or null
   // somebody of the other side is still in it, or not yet back in his lane
-  function busy(q, t) { if (t > q.until + 30) return false; const L = CBZ.cityCars; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o.road !== q.r || o.dirSign !== q.dir || !o.ai || o.dead || !o.pos || !o.lane) continue; const a = alongOf(q.r, o.pos), l = latOf(q.r, o.pos); if (a > q.x0 && a < q.x1 && (o._round || l * o.lane < 0 || Math.abs(l - o.lane) > 0.9)) return true; } return false; }
+  // (asked by every car that comes the other way, of every car there is: once a quarter of a second for all of them)
+  function busy(q, t) { if (t > q.until + 30) return false; if (t < q.askT && t > q.askT - 1) return q.yes; q.askT = t + 0.25; return (q.yes = inIt(q)); }
+  function inIt(q) { const L = CBZ.cityCars; for (let i = 0; i < L.length; i++) { const o = L[i]; if (o.road !== q.r || o.dirSign !== q.dir || !o.ai || o.dead || !o.pos || !o.lane) continue; const a = alongOf(q.r, o.pos), l = latOf(q.r, o.pos); if (a > q.x0 && a < q.x1 && (o._round || l * o.lane < 0 || Math.abs(l - o.lane) > 0.9)) return true; } return false; }
   R.hold = function (c) {
     if (!claims.length) return null; const t = clock(), A = axis(c), h = half(c); let best = null; for (let i = claims.length - 1; i >= 0; i--) { const q = claims[i]; if (t > q.until && !q.next) q.next = t + 9; if (t > q.until + 40) { claims.splice(i, 1); continue; } if (q.r !== c.road || q.dir === c.dirSign || (t >= q.until && !busy(q, t))) continue; const near = c.dirSign > 0 ? q.x0 : q.x1, d = (near - A.a) * c.dirSign - h.l; if (d < 0.5) continue; if (d < 45 && (best == null || d < best) && d > (c.v || 0) * (c.v || 0) / 12) best = d; } return best;
   };
@@ -304,7 +306,8 @@
      through before he is at it, and gets it if it crosses nobody's who has his already; else he stops at
      the bar. Whoever has stood there for two seconds is before those who come after him. */
   const boxes = new Map();
-  function boxAt(J) { let L = boxes.get(J); if (!L) boxes.set(J, (L = [])); return L; }
+  function boxAt(J) { let L = boxes.get(J); if (!L) { boxes.set(J, (L = [])); L.J = J; } return L; }
+  R.atBox = (J) => boxes.get(J) || [];                    // (who asks for his way through this one: for whoever looks into a jam)
   function wayThrough(c, J, plan) {
     const r = c.road, v = !!r.vertical, d = c.dirSign, hl = (v ? J.hb : J.ha) + 1, l = c._round && c._prevLane != null ? c._prevLane : c.lane, P = [];
     const x0 = v ? r.x + l : J.x - d * hl, z0 = v ? J.z - d * hl : r.z + l;
@@ -315,21 +318,34 @@
   function crossing(a, b) { for (let i = 0; i < a.length; i += 2) for (let k = 0; k < b.length; k += 2) { const dx = a[i] - b[k], dz = a[i + 1] - b[k + 1]; if (dx * dx + dz * dz < 7.8) return true; } return false; }
   // -> may he go through? `d`: how far his bumper still has to the bar
   // (`way`: he who drives a laid line brings his own way through, city/vehicles.js routeBar)
-  R.first = function (c, J, plan, d, way) {
+  /* A BUSY CROSSING WITHOUT LIGHTS. One by one, whoever has stood longest: with a full highway on either side that let a car
+     through every other second, and stood a kilometre of them still. So when both roads have people waiting they go as at a
+     light: one road rolls, everybody on it, five to fourteen seconds by how many they are (a highway half a minute, against a street),
+     then the other. -> may his road go? */
+  function turn(L, c, t) {
+    const v = !!c.road.vertical; let mine = 0, theirs = 0, stood = 0;
+    for (const q of L) { if (q.go || !q.c.road) continue; if (!!q.c.road.vertical === v) mine++; else { theirs++; if (q.stood) stood++; } }
+    if (mine + theirs < 4 && !(L.busy > t) || !theirs) { if (!theirs && L.ax !== v) { L.ax = v; L.since = t; } return theirs ? 0 : 1; }
+    L.busy = t + 6; const rolls = L.ax === v, n = rolls ? mine : theirs, J = L.J, big = (q) => q && q.district === "highway" && CBZ.roadLanesPerDir(q) > 1, on = L.ax ? J.a : J.b, off = L.ax ? J.b : J.a, k = big(on) === big(off) ? 1 : big(on) ? 2.2 : 0.6;
+    if ((!rolls || stood) && t - L.since > k * clamp(3 + 2 * n, 5, 14)) { L.ax = !L.ax; L.since = t; return L.ax === v ? 1 : -1; }
+    return rolls ? 1 : -1;
+  }
+  R.first = function (c, J, plan, d, way, lit) {
     const L = boxAt(J), t = clock(); let me = null;
     for (let i = L.length - 1; i >= 0; i--) {
       const q = L[i], o = q.c, dx = Math.abs(o.pos.x - J.x), dz = Math.abs(o.pos.z - J.z), h = half(o).l, inside = dx < J.ha + h && dz < J.hb + h; if (inside) q.in = true;
       if (o.dead || !o.ai || (q.own ? !o._routeDrive : !o.road || o._routeDrive) || o._drvOut || o._uturn || (q.in && !inside) || dx > 70 || dz > 70 || (!inside && t - q.seen > 1.5)) { L.splice(i, 1); continue; }
       if (o === c) me = q;
     }
-    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: way || null, own: !!way }); me.seen = t; if (way) c._asks = t; if (me.go) return true;
+    if (!me) L.push(me = { c: c, t: t, seen: t, stood: 0, go: d < -1.5, in: false, way: way || null, own: !!way }); me.seen = t; if (way) c._asks = t; if (d < -1.5) me.go = true; if (me.go) return true;      // (who has rolled over the bar is in it, let or not: he was told to stop there, and stood in the middle for good)
     me.way = me.way || wayThrough(c, J, plan); if (Math.abs(c.v || 0) < 0.6 && d < 4) { if (!me.stood) me.stood = t; } else me.stood = 0;
-    for (const q of L) { if (q === me || !q.way || (c.road && q.c.road === c.road && q.c.dirSign === c.dirSign && Math.abs(q.c.lane - c.lane) < 1)) continue; if (!q.go && !(q.stood && t - q.stood > 2 && (!me.stood || q.stood < me.stood))) continue; if (crossing(me.way, q.way)) return false; }
+    const goes = lit || way || !c.road ? 0 : turn(L, c, t); if (goes < 0) return false;
+    for (const q of L) { if (q === me || !q.way || (c.road && q.c.road === c.road && q.c.dirSign === c.dirSign && Math.abs(q.c.lane - c.lane) < 1)) continue; if (!q.go && !(q.stood && !(t < q.full) && t - q.stood > 2 && (!me.stood || q.stood < me.stood) && !(goes > 0 && q.c.road && c.road && !!q.c.road.vertical !== !!c.road.vertical))) continue; if (crossing(me.way, q.way)) return false; }
     // whoever does not ask (you, a patrol, a siren): in it, or about to be
     const C = CBZ.cityCars, bx = J.ha + 2, bz = J.hb + 2, up = way ? Math.abs(way[3] - way[1]) > Math.abs(way[2] - way[0]) : c.road.vertical; for (let i = 0; i < C.length; i++) { const o = C[i]; if (o === c || !o.pos || (o.dead && !o._husk) || (o.ai && o.road && !o._routeDrive) || (o._routeDrive && t - o._asks < 1.5)) continue; const dx = o.pos.x - J.x, dz = o.pos.z - J.z, v = Math.hypot(o.vx || 0, o.vz || 0); if (v < 1) continue; const s = Math.min(2.6, 45 / v), nx = dx + (o.vx || 0) * s, nz = dz + (o.vz || 0) * s; if (Math.max(Math.abs(dx), Math.abs(dz)) > 60 || Math.abs((up ? o.vx : o.vz) || 0) < 1) continue;
       if ((Math.min(dx, nx) < bx && Math.max(dx, nx) > -bx) && (Math.min(dz, nz) < bz && Math.max(dz, nz) > -bz)) return false; }
     // and there has to be room for him behind it
-    const W = me.way, n = W.length, ex = W[n - 2], ez = W[n - 1], fx = ex - W[n - 4], fz = ez - W[n - 3], fl = Math.hypot(fx, fz) || 1, h = half(c); for (let i = 0; i < C.length; i++) { const o = C[i]; if (o === c || !o.pos || (o.dead && !o._husk) || Math.abs(o.v || 0) > 1.4) continue; const dx = o.pos.x - ex, dz = o.pos.z - ez, a = (dx * fx + dz * fz) / fl; if (a > -3 && a < h.l * 2 + 2.5 + half(o).l && Math.abs(dx * fz - dz * fx) / fl < h.w + half(o).w) return false; }
+    const W = me.way, n = W.length, ex = W[n - 2], ez = W[n - 1], fx = ex - W[n - 4], fz = ez - W[n - 3], fl = Math.hypot(fx, fz) || 1, h = half(c); for (let i = 0; i < C.length; i++) { const o = C[i]; if (o === c || !o.pos || (o.dead && !o._husk) || Math.abs(o.v || 0) > 1.4) continue; const dx = o.pos.x - ex, dz = o.pos.z - ez, a = (dx * fx + dz * fz) / fl; if (a > -3 && a < h.l * 2 + 2.5 + half(o).l && Math.abs(dx * fz - dz * fx) / fl < h.w + half(o).w) { me.full = t + 1; return false; } }      // (and while there is none nobody waits for him: he who turned off into a full street held up all who came towards him)
     me.go = true; return true;
   };
 

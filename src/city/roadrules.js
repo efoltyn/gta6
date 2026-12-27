@@ -791,6 +791,7 @@
     let drawR = CBZ.carMoverD2 ? Math.sqrt(CBZ.carMoverD2()) : (CBZ.carSleepD2 ? Math.max(150, Math.sqrt(CBZ.carSleepD2())) : 150);
     const S = CBZ.sight ? CBZ.sight() : null;
     if (S && S.reach > 0) drawR = Math.min(drawR, S.reach);
+    if (S && S.airborne && CBZ.farForms && CBZ.farForms.airR) drawR = Math.max(drawR, CBZ.farForms.airR());      // (from the air its far form is seen farther than its body)
     RING.floor = floor; RING.drawR = drawR;
     RING.out = Math.max(floor + 220, drawR + 260);
     RING.bubble = RING.out + 80;
@@ -800,6 +801,7 @@
     const R = ring || CBZ.trafficRing();
     const cam = CBZ.camera && CBZ.camera.position;
     if (!cam) return true;                               // headless: nothing to see
+    if (CBZ.netFaces && CBZ.netFaces(x, z, R.floor, 400)) return false;                                         // (a guest looks at it: net/networld.js CAR_HIDE_D2)
     const d = Math.hypot(x - cam.x, z - cam.z);
     if (d < R.floor) return false;
     if (d > R.drawR + SPOT_PAD) return true;

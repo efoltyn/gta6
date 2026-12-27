@@ -453,18 +453,19 @@
     const P = CBZ.player.pos;
     let n = 0;
     for (const c of CBZ.cityCars) {
-      if (!c.ai || c.dead || c.owned || c.player || !c.road || c.abandoned || !here(c)) continue;
+      if (!c.ai || c._rush || c.dead || c.owned || c.player || !c.road || c.abandoned || !here(c)) continue;
       const dx = c.pos.x - P.x, dz = c.pos.z - P.z;
       if (dx * dx + dz * dz < R2) n++;
     }
     return n;
   }
+  // (a commuter is the highway's: rush, below)
   // the farthest takeable car OUTSIDE the bubble that nobody can see
   function farCar(R2, ring) {
     const P = CBZ.player.pos;
     let pick = null, pd = R2;
     for (const c of CBZ.cityCars) {
-      if (!takeable(c)) continue;
+      if (c._rush || !takeable(c)) continue;
       const dx = c.pos.x - P.x, dz = c.pos.z - P.z, d = dx * dx + dz * dz;
       if (d > pd && hiddenCar(c, ring)) { pd = d; pick = c; }
     }
@@ -531,7 +532,7 @@
   function sendOff(ring) {
     const P = CBZ.player.pos, cap = CBZ.phoneTrafficBodies || 14, R2 = (ring.drawR + 90) * (ring.drawR + 90); let bodies = 0, pick = null, pd = R2;
     for (const c of CBZ.cityCars) {
-      if (!c.ai || c.dead || c.player || !(c.road || c._routeDrive) || !here(c)) continue;
+      if (!c.ai || c._rush || c.dead || c.player || !(c.road || c._routeDrive) || !here(c)) continue;
       if (!c._deferred) { bodies++; continue; }
       const dx = c.pos.x - P.x, dz = c.pos.z - P.z, d = dx * dx + dz * dz; if (d < pd && takeable(c) && (!(CBZ.farForms && CBZ.farForms.has(c)) || hiddenCar(c, ring))) { pd = d; pick = c; }          // (with a far form it IS seen)
     }
@@ -669,6 +670,102 @@
     }
   }
 
+  /* ---- RUSH HOUR: THE HIGHWAY IS FULL ------------------------------------
+     From half past six to ten and from half past three to eight (fullest from half past seven to nine and from half past
+     four to seven) every lane of the highway one is on carries a car each twenty metres (of the others one sees, each fifty): whoever is on the way to work.
+     They are cars like any other: they follow, change lanes, brake, crash and can be stolen. What makes so many of them cheap:
+       - only those within a hundred metres have a body (vehicles.js byForm), the others are drawn by their far form, all of
+         them in one draw;
+       - they are put on, and taken off, where nobody can see it: past where a car is drawn, or behind everybody's back. So the
+         highway fills from its ends and empties towards them.
+     Nobody goes on the road as the clock strikes: the gaps get smaller for an hour, and larger again.
+     A lane is filled where it has a hole of `gap` both ways, whatever made it: he drives on, they turn off, the light is red.
+     (random places with a least gap end up a third further apart than that: hence 0.75.)
+     ?cfg_RUSH_HOUR=1 is always, 0 is never. CBZ.rushAudit() says what there is. */
+  const RUSH_MOST = { phone: 260, tablet: 320, desktop: 420 }[CBZ.deviceClass] || 420, RUSH_GAP = 20, RUSH_TICK = 0.25;
+  const rushLane = new Map(), rushSeg = [], rushEye = [], rushNear = [], rushFree = [], rushSpot = {};
+  let rushT = 0, rushN = 0, rushKm = 0, rushGap = 0, rushPut = 0, rushGone = 0;
+  // (on a highway full of people nobody goes over the middle to get past, nor turns round on it: two who did stood across both sides)
+  function fullRoad(c) { return rushN > 40 && c.road.district === "highway" && lanesPerDir(c.road) > 1; }
+  CBZ.trafficFull = fullRoad;
+  function rushLevel() {
+    const f = CBZ.CONFIG.RUSH_HOUR; if (f != null && f !== true) return Math.max(0, Math.min(1, +f || 0));
+    const h = CBZ.citySunHour ? CBZ.citySunHour() : 12;
+    return Math.max(0, Math.min(1, Math.max(Math.min(h - 6.5, 10 - h), Math.min(h - 15.5, 20 - h))));
+  }
+  function rush(A, ring) {
+    const level = rushLevel(), MOST = +CBZ.CONFIG.RUSH_MOST || RUSH_MOST; if (!level && !rushN) return;
+    // whose road it is: where he looks from, and where each guest stands
+    const cam = CBZ.camera.position, P = CBZ.player.pos, card = !!CBZ.cardUp; rushEye.length = rushSeg.length = rushFree.length = 0; rushLane.clear(); rushKm = 0;
+    rushEye.push([cam.x, cam.z, ring.drawR + ring.pad + 90]);
+    if (CBZ.net && CBZ.net.isHost && CBZ.net.isHost() && CBZ.netRemoteList) for (const Q of CBZ.netRemoteList([])) if (Q.pos) rushEye.push([Q.pos.x, Q.pos.z, 500]);
+    if (level) for (const e of rushEye) {
+      const x = e[0], z = e[1], R = e[2];
+      for (const r of CBZ.roadsNear(x, z, R, rushNear)) {
+        if (!r || r.district !== "highway" || r.len < 200 || lanesPerDir(r) < 2 || CBZ.roadOpen && !CBZ.roadOpen(r)) continue;
+        const off = r.vertical ? x - r.x : z - r.z; if (Math.abs(off) >= R) continue;
+        const c = r.vertical ? r.z : r.x, half = r.len / 2 - 12, ch = Math.sqrt(R * R - off * off), at = r.vertical ? z : x, lo = Math.max(c - half, at - ch), hi = Math.min(c + half, at + ch);
+        if (hi - lo < 20 || rushSeg.some(function (s) { return s.r === r && s.lo <= lo + 1 && s.hi >= hi - 1; })) continue;      // (the list may have it twice)
+        const n = lanesPerDir(r), w = Math.abs(off) < 90 ? 1 : 0.4; rushSeg.push({ r, lo, hi, n, w }); rushKm += (hi - lo) * n * 2 * w / 1000;
+        if (!rushLane.has(r)) rushLane.set(r, Array.from({ length: n * 2 }, function () { const q = []; q.slow = []; return q; }));
+      }
+    }
+    // who is on it, and who of them is to spare
+    rushN = 0;
+    for (const c of CBZ.cityCars) {
+      if (!c || c.dead) continue;
+      const L = c.ai && rushLane.get(c.road);
+      if (L) { const Q = L[(c.dirSign > 0 ? 0 : L.length >> 1) + Math.min(c.laneIdx | 0, (L.length >> 1) - 1)], a = c.road.vertical ? c.pos.z : c.pos.x; Q.push(a); if ((c.v || 0) < 4) Q.slow.push(a); }
+      if (!c._rush) continue; rushN++;
+      let near = false; for (const e of rushEye) { const dx = c.pos.x - e[0], dz = c.pos.z - e[1], R = L ? e[2] + 40 : ring.floor; if (dx * dx + dz * dz < R * R) { near = true; break; } }
+      // (and whoever has stood for half a minute with nobody looking, dented or not, is off the road again: he held up all behind him)
+      c._rushStood = (c.v || 0) < 0.5 ? (c._rushStood || 0) + RUSH_TICK : 0;
+      if (!near && takeable(c) && hiddenCar(c, ring)) rushFree.push(c);
+      else if (c._rushStood > 30 && !c.owned && !c.player && !c._occRigged && ((c.crumple || 0) > 0.03 || !c.road) && hiddenCar(c, ring)) c._rushOff = true;
+    }
+    // his gaps
+    rushGap = level && rushKm ? Math.max(RUSH_GAP / level, rushKm * 1000 / MOST) : 1e9;
+    let left = card ? MOST : 8;
+    if (rushGap < 1000) for (let s = 0, k = (Math.random() * rushSeg.length) | 0; s < rushSeg.length && left > 0; s++) {
+      const S = rushSeg[(s + k) % rushSeg.length], r = S.r, L = rushLane.get(r), least = rushGap / S.w * 0.75;      // (the one he is on is full; those further off carry two fifths of that)
+      for (let li = 0; li < L.length && left > 0; li++) {
+        const Q = L[li], d = li < S.n ? 1 : -1, idx = li % S.n, lane = CBZ.roadLaneCenter(r, d, idx); Q.sort(function (a, b) { return a - b; });
+        let q = 0, at = S.lo + Math.random() * least;
+        while (at < S.hi && left > 0) {
+          while (q < Q.length && Q[q] <= at - least) q++;
+          if (q < Q.length && Q[q] < at + least) { at = Q[q] + least * (1 + Math.random() * 0.6); continue; }
+          const x = r.vertical ? r.x + lane : at, z = r.vertical ? at : r.z + lane, here = at; at += least * (1 + Math.random() * 0.6);
+          // (nobody joins the end of a queue: whoever stands three hundred metres on would only have him behind them)
+          let queue = 0; for (const a of Q.slow) { const to = (a - here) * d; if (to > -10 && to < 300) queue++; } if (queue > 5) continue;
+          if (card ? Math.hypot(x - P.x, z - P.z) < 30 : !CBZ.roadSpotHidden(x, z, ring)) continue;
+          if (CBZ.roadPointOpen && !CBZ.roadPointOpen(x, z) || CBZ.roadJunctionAt && CBZ.roadJunctionAt(x, z, 14)) continue;
+          if (CBZ.cityCars.some(function (o) { return !o.dead && Math.abs(o.pos.x - x) < 11 && Math.abs(o.pos.z - z) < 11 && (r.vertical ? Math.abs(o.pos.x - x) : Math.abs(o.pos.z - z)) < 3; })) continue;
+          if (rushPutOne(r, x, z, lane, idx, d, ring)) { left--; Q.splice(q, 0, here); q++; }
+        }
+      }
+    }
+    // and whoever is not needed goes home
+    const want = rushGap < 1000 ? MOST : 0;
+    for (let k = 0; k < 4 && rushFree.length && (rushN > want || rushFree.length > 12); k++) { rushFree.pop()._rushOff = true; }
+    if (rushN) for (let i = CBZ.cityCars.length - 1; i >= 0; i--) { const c = CBZ.cityCars[i]; if (c && c._rushOff) { c._rushOff = false; rushN--; rushGone++; CBZ.cityScrapCar(c); } }
+  }
+  function rushPutOne(r, x, z, lane, idx, d, ring) {
+    let c = rushFree.pop(); const h = r.vertical ? (d > 0 ? 0 : Math.PI) : (d > 0 ? Math.PI / 2 : -Math.PI / 2);
+    if (!c) {
+      if (rushN >= (+CBZ.CONFIG.RUSH_MOST || RUSH_MOST) || !CBZ.cityMakeCarNote) return false;
+      const E = CBZ.cityEcon; try { c = CBZ.cityMakeCarNote(x, z, h, !!r.vertical, E && E.pickCar ? E.pickCar(Math.random() < 0.08) : null, 0.15 + Math.random() * 0.3); } catch (e) { return false; }
+      if (!c) return false;
+      c._rush = true; c.ai = true; c._cruiseTuned = true; rushN++;
+    }
+    const S = rushSpot; S.road = r; S.vertical = !!r.vertical; S.dirSign = d; S.lane = lane; S.laneIdx = idx; S.x = x; S.z = z; S.heading = h;
+    c.baseV = 13 + 2 * (lanesPerDir(r) - 1 - idx) + Math.random() * 1.6;      // (the lane by the median goes fastest)
+    CBZ.roadPlace(c, S); c.v = c.baseV * 0.9; c.reckless = false;
+    if (CBZ.carOccupancyReseat) CBZ.carOccupancyReseat(c);
+    logSpawn(S, "rush", ring); rushPut++;
+    return true;
+  }
+  CBZ.rushAudit = function () { return { level: +rushLevel().toFixed(2), cars: rushN, laneKm: +rushKm.toFixed(2), gap: Math.round(rushGap), put: rushPut, gone: rushGone, most: RUSH_MOST }; };
+
   /* ---- THE ISLAND'S OWN FLEET -------------------------------------------
      An island town (world/island_town.js) starts with no traffic at all: the
      city's pool is built with the city. So the island in force gets a pool of
@@ -763,6 +860,8 @@
 
     updateHonks(dt);
 
+    rushT -= dt; if (rushT <= 0 && ring && !A.noGrid && CBZ.roadsNear) { rushT = RUSH_TICK; rush(A, ring); }
+
     // density upkeep — twice a second, a recycle (two when far short) per
     // beat. Skip during a hot pursuit (player driving + wanted) so we never
     // yank a car the chase logic might be using or pop traffic into a tense
@@ -850,10 +949,10 @@
           // (over a crossing he goes by a man's width; on the open street he takes the whole other lane: astride the line he would only be in both)
           if (bar || RS.crosses(c, O)) for (const l of RS.beside(c, O)) if (to == null && RS.free(c, O, l)) to = { l: l, k: idx };
           for (const k of [idx + 1, idx - 1]) if (to == null && k >= 0 && k < per) { const l = laneOffset(c.road, dir, k); if (RS.free(c, O, l)) to = { l: l, k: k }; }
-          if (!to && !c.road.oneWay) { const l = laneOffset(c.road, -dir, 0); if (idx === 0 || per === 1) { if (RS.free(c, O, l)) to = { l: l, k: 0 }; else if (c._waitT > 5) RS.ask(c, O); } }
+          if (!to && !c.road.oneWay && !fullRoad(c)) { const l = laneOffset(c.road, -dir, 0); if (idx === 0 || per === 1) { if (RS.free(c, O, l)) to = { l: l, k: 0 }; else if (c._waitT > 5) RS.ask(c, O); } }
           if (to) { RS.begin(c, O, to.l, to.k); continue; }
         }
-        if (c.v < 0.4 && !c.road.oneWay && ((waits && O && (c._stuckT > 45 || (c._stuckT > 18 && RS.shut(c, O)))) || (c._stuckT > 1.5 && RS.walled(c))) && RS.canTurn(c)) { RS.turn(c, waits && O && RS.shut(c, O) ? O : null); continue; }
+        if (c.v < 0.4 && !c.road.oneWay && !fullRoad(c) && ((waits && O && (c._stuckT > 45 || (c._stuckT > 18 && RS.shut(c, O)))) || (c._stuckT > 1.5 && RS.walled(c))) && RS.canTurn(c)) { RS.turn(c, waits && O && RS.shut(c, O) ? O : null); continue; }
         if (waits) { c.blockedT = 0; continue; }
       }
       if (stuck) {
@@ -888,7 +987,7 @@
           // goes round it the same way once the oncoming lane is clear. Before,
           // a calm driver boxed in behind one on a one-lane-each-way street had
           // no move at all and sat honking behind it until the car was recycled.
-          if (!ot && (deadAhead || c.trafArch === "reckless" || (c.driver && c.driver.aggr >= 0.82))) {
+          if (!ot && !fullRoad(c) && (deadAhead || c.trafArch === "reckless" || (c.driver && c.driver.aggr >= 0.82))) {
             const dir = c.dirSign || 1;
             const onLat = laneOffset(c.road, -dir, 0);     // oncoming INNER lane (across the centreline)
             if (laneFree(c, onLat)) ot = { idx: 0, lat: onLat, oncoming: true };

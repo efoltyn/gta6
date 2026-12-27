@@ -801,12 +801,14 @@
   // a crossing of the grid, as the derived ones are written down
   function boxOf(A, it) { return it._bx || (it._bx = { x: it.x, z: it.z, ha: it.hx || A.ROAD / 2, hb: it.hz || A.ROAD / 2, a: findRoad(A, true, it.x, it.z), b: findRoad(A, false, it.z, it.x) }); }
   // where he will leave the junction J, settled once, before he is there: { J, turn, dir, road, lane }
+  // (off a full highway to the right, never across those who come: that let one through and stood them all)
+  function across(c, dir) { return dir != null && dir * c.lane < 0 && !!(CBZ.trafficFull && CBZ.trafficFull(c)); }
   function planAt(c, A, J, d, offGrid) {
     if (c._plan && c._plan.J === J) return c._plan;
     const r = c.road, w = !r.vertical, q = c._plan = { J: J, turn: false, dir: 0, road: null, lane: 0 }, road = w ? J.a : J.b;
     if (c.destX == null || (Math.abs(c.destX - J.x) < 30 && Math.abs(c.destZ - J.z) < 30)) pickCarDest(c, A, offGrid);
     const over = r.len / 2 - ((r.vertical ? J.z - r.z : J.x - r.x) * c.dirSign), want = !!routeAt(c, J), dir = _rt.dir, must = c._mustTurn || (over < 24 && !(CBZ.roadContinuation && CBZ.roadContinuation(r, c.dirSign)));
-    if (!road || !(must || (want && c.turnCD <= d / Math.max(4, c.v))) || (CBZ.roadOpen && !CBZ.roadOpen(road))) return q;
+    if (!road || !(must || (want && !c._rush && !across(c, dir) && c.turnCD <= d / Math.max(4, c.v))) || (CBZ.roadOpen && !CBZ.roadOpen(road))) return q;
     q.turn = true; q.dir = dir != null ? dir : rng() < 0.5 ? 1 : -1;
     q.road = legOf(road, J, q.dir); if (!q.road) { q.dir = -q.dir; q.road = legOf(road, J, q.dir) || road; }           // (beginTurn's own rule: not into a dead end)
     q.lane = laneOffset(q.road, q.dir, c.laneIdx != null ? c.laneIdx : 0); return q;
@@ -820,7 +822,7 @@
     // a maniac tailgates and accelerates hard; a cautious driver leaves room.
     // (and on snow or in the rain: a longer gap, a lighter foot on either pedal)
     const m = c && c._mul ? c._mul : 1;
-    const T = (c && c.reckless ? 0.5 : (1.9 - aggr * 1.1)) * (1 + 1.1 * (1 - m));
+    const T = (c && c.reckless ? 0.5 : c && c._rush ? 1.1 : (1.9 - aggr * 1.1))      /* (on the way to work: close up) */ * (1 + 1.1 * (1 - m));
     const a = IDM.a * (c && c.reckless ? 1.35 : (0.85 + aggr * 0.5)) * (0.45 + 0.55 * m);
     const b = IDM.b * (c && c.reckless ? 1.25 : 1) * (0.4 + 0.6 * m);
     const free = 1 - Math.pow(v / Math.max(0.5, v0), IDM.delta);
@@ -4288,7 +4290,7 @@
     this._drvOut = this._uturn = this._flatVis = this._perfGearTorque = this._papers = this._pirateBoat = this._gigCompany = this._beatT =
     this._mate = this._returned = this._beltGun = this._cornerT = this._chopHis = this._gunHidden = this._rbForce = this._pairT =
     this._swatDeployIdx = this._callBest = this._radioT = this._iqSlot = this._holdFireT = this._stagDt = this._seizing = this._exitPt = this._swO =
-    this._lead = this._rageBoost = this._sweepGoal =
+    this._lead = this._rageBoost = this._sweepGoal = this._rush =
     this._carBlastId = this._cargo = this._cargoFor = this._emBank = this._emgBar = this._legX = this._legZ = this._noCargo = this._pullSlowAt =
     this._revT = this._shooH = this._swatDeployed = this._tankCrushUntil = this._tankCrushed = this._tillBal = this._tillSpec =
     this.armoredCracked = this.armoredGuards = this.armoredGuardsOut = this.armoredHaul = this.armoredTruck = this.beaconT = this.cx = this.cz =
@@ -4299,6 +4301,9 @@
   function carRecord(o) { const c = new Car(); for (const k in o) c[k] = o[k]; return c; }
   // `paint`: a hex to build the body in, null for the model's own colour,
   // undefined for a street car's paint (streetPaint above)
+  // (asNote: on any device a note in the book first, for one of the many on a full highway: city/traffic.js rush)
+  let asNote = false;
+  CBZ.cityMakeCarNote = function (x, z, heading, vertical, model, aggr) { asNote = true; try { return makeCar(x, z, heading, vertical, model, aggr); } finally { asNote = false; } };
   function makeCar(x, z, heading, vertical, model, aggr, paint) {
     if (paint === undefined) paint = streetPaint(model, x, z);
     const S = CBZ.slice;
@@ -4322,7 +4327,7 @@
         if (built >= 22) phoneFar = true;
       }
     }
-    if (outOfSlice || phoneFar) {
+    if (outOfSlice || phoneFar || asNote) {
       const grp = new THREE.Group();
       grp.position.set(x, 0, z); grp.rotation.y = heading;
       grp.visible = false;
@@ -4342,7 +4347,7 @@
       });
       if (model && model.body !== "boat" && model.rarity >= 0.975 && rng() < 0.10) c.mods = { booster: true, factoryBooster: true };
       CBZ.cityCars.push(c);
-      if (outOfSlice) {
+      if (outOfSlice && !asNote) {
         CBZ.sliceAt({ minX: x - 4, maxX: x + 4, minZ: z - 4, maxZ: z + 4 }, function () { if (g.state !== "playing" || CBZ.cardUp || lookReady(c.model)) materializeCar(c); else lookWait.push(c); }, { name: "car" });
       } else {
         _phoneDeferred.push(c);
@@ -11192,7 +11197,7 @@
      scope. Whoever has no far form, or a light bar on his roof, keeps his body as before. */
   let _bodyD2 = 1e9, _bodyF = -1;
   function bodyD2(c) {
-    const FF = CBZ.farForms; if (CBZ.deviceClass !== "phone" || !FF || !FF.can || !FF.can(c)) return 1e12;
+    const FF = CBZ.farForms; if (CBZ.deviceClass !== "phone" && !c._rush || !FF || !FF.can || !FF.can(c)) return 1e12;
     if (_bodyF !== _vframe) {
       _bodyF = _vframe; const cam = CBZ.camera, ph = (window.innerHeight || 800) * ((cam && cam.zoom) || 1) / (2 * Math.tan(((cam && cam.fov) || 60) * Math.PI / 360));
       const d = Math.max(60, Math.min(150, 4.6 * ph / 24)); _bodyD2 = d * d;
@@ -11202,7 +11207,7 @@
     return _bodyD2;
   }
   CBZ.carBodyD2 = bodyD2;
-  CBZ.carBodyBase = function () { return _bodyF === -1 ? 1e12 : _bodyD2; };
+  CBZ.carBodyBase = function (rush) { return _bodyF === -1 || !rush && CBZ.deviceClass !== "phone" ? 1e12 : _bodyD2; };
   function moverVis(c, d2) {
     const CI = CBZ.carInstances;
     const cam = CBZ.camera && CBZ.camera.position;
@@ -11641,18 +11646,23 @@
       !(c.npcWanted > 0) && !c._heldBy && !c._disaster && !c._drvOut && !c._knock && !c._uturn && !c._round && !(c._crash && c._crash.on) && shedable(c);        // (nor one in the middle of something: its driver stands in the road beside it)
   }
   // one far traffic body back to its record (phone): true when one went
+  /* WHOM HIS FAR FORM DRAWS NEEDS NO BODY (a phone's traffic; on every device whoever is on the way to work, city/traffic.js
+     rush). It was built six hundred metres off, and drawn from sixty-five: the fourteen bodies stood far down the road while
+     the nearest car had none. Now it is built a second before it is drawn (dueD2) and goes once it is not. */
+  function byForm(c) { return (CBZ.deviceClass === "phone" || c._rush) && !!(CBZ.farForms && CBZ.farForms.can && CBZ.farForms.can(c)); }
+  function dueD2() { const r = _bodyF === -1 ? 150 : Math.sqrt(_bodyD2); return (r + 45) * (r + 45); }
   function shedFarTraffic(camx, camz, px, pz, out2) {
-    const cars = CBZ.cityCars || [], n = cars.length;
+    const cars = CBZ.cityCars || [], n = cars.length, phone = CBZ.deviceClass === "phone", form2 = dueD2() * 1.5;
     if (!n) return false;
     for (let k = 0; k < Math.min(n, 32); k++) {
       _trafShedCursor = (_trafShedCursor + 1) % n;
       const c = cars[_trafShedCursor];
       // (the people in it were hung there while it was near: they go home first, wherever it stopped being looked at. A body
       // of fifty-five pieces each, and with one in it a car could not go back to its record)
-      if (c && c._occRigged && !c.player && !c.dead && c.pos && Math.hypot(c.pos.x - camx, c.pos.z - camz) > 220 && Math.hypot(c.pos.x - px, c.pos.z - pz) > 220) { try { occDemote(c, true); } catch (e) {} }
-      if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
+      if (c && (phone || c._rush) && c._occRigged && !c.player && !c.dead && c.pos && Math.hypot(c.pos.x - camx, c.pos.z - camz) > 220 && Math.hypot(c.pos.x - px, c.pos.z - pz) > 220) { try { occDemote(c, true); } catch (e) {} }
+      if (!c || c._deferred || c._shed || !phone && !c._rush || !shedTraffic(c)) continue;
       const dcx = c.pos.x - camx, dcz = c.pos.z - camz, dpx = c.pos.x - px, dpz = c.pos.z - pz;
-      if (Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz) < out2) continue;
+      if (Math.min(dcx * dcx + dcz * dcz, dpx * dpx + dpz * dpz) < (byForm(c) && !carDrawn(c) ? form2 : out2)) continue;
       if (c._proxy && CBZ.carInstances) CBZ.carInstances.release(c);
       shedCar(c);
       _phoneDeferred.push(c);
@@ -11671,7 +11681,7 @@
     const phone = CBZ.deviceClass === "phone";
     const lead = CBZ.CONFIG.TRAFFIC_BODY_LEAD !== false;
     const leadR = Math.sqrt(moverD2()) + TRAFFIC_LEAD, lead2 = leadR * leadR, ahead2 = (leadR + 40) * (leadR + 40);
-    if (lead && phone) {
+    if (lead) {
       const out = leadR + TRAFFIC_SHED_PAD;
       shedFarTraffic(camx, camz, px, pz, out * out);
     }
@@ -11682,6 +11692,7 @@
       const cc = all[i];
       if (cc && !cc._deferred && !cc._shed && !cc.dead) { active++; if (movingCar(cc)) moving++; }
     }
+    const due2 = dueD2(), most = phone ? PHONE_TRAFFIC_BODIES : 120;
     const slow = phone && dt > 0.035, DY = CBZ.FRONTIER ? 140 : 20;            // (a road up a hill is above you, not a floor above you)
     const maxBuilds = slow ? 0 : (phone ? 1 : 2);
     const n = Math.min(24, _phoneDeferred.length);
@@ -11703,7 +11714,7 @@
       const ship = hullRing(c), ship2 = ship * ship, goes = lead && movingCar(c), ready = d2 < (goes ? ahead2 : Math.max(LOOK_AHEAD2, ship2 * 1.3)) && dy < DY ? lookReady(c.model) : false;
       if (goes) {
         // the nearest moving car in this slice that is due a body
-        if (d2 < lead2 && dy < DY && d2 < bestD2 && (ready || d2 < 28 * 28)) { best = c; bestD2 = d2; }
+        if (d2 < (byForm(c) ? due2 : lead2) && dy < DY && d2 < bestD2 && (ready || d2 < 28 * 28)) { best = c; bestD2 = d2; }
         _phoneDefCursor++;
         continue;
       }
@@ -11726,11 +11737,11 @@
        metres. The farthest one nobody sees gives his up. */
     // (and only in the frame the other one gets it: a slow phone builds one every TRAFFIC_SLOW_GAP)
     const room = builds < maxBuilds || (slow && performance.now() / 1000 - _trafSlowAt >= TRAFFIC_SLOW_GAP);
-    if (best && room && moving >= PHONE_TRAFFIC_BODIES && bestD2 > PHONE_DEF_NEAR2) {
+    if (best && room && moving >= most && bestD2 > PHONE_DEF_NEAR2) {
       let far = null, fd = bestD2 * 1.21 + 400;
       for (let i = 0; i < all.length; i++) {
         const c = all[i]; if (!c || c._deferred || c._shed || !shedTraffic(c)) continue;
-        const ax = c.pos.x - camx, az = c.pos.z - camz, d2 = ax * ax + az * az; if (d2 <= fd || (d2 < lead2 && CBZ.sightCanSee && CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3))) continue; fd = d2; far = c;
+        const ax = c.pos.x - camx, az = c.pos.z - camz, d2 = ax * ax + az * az; if (d2 <= fd || (d2 < lead2 && !(byForm(c) && !carDrawn(c)) && CBZ.sightCanSee && CBZ.sightCanSee(c.pos.x, null, c.pos.z, 3))) continue; fd = d2; far = c;
       }
       if (far) { if (far._proxy && CBZ.carInstances) CBZ.carInstances.release(far); shedCar(far); _phoneDeferred.push(far); } else best = null;
     }
@@ -12180,13 +12191,14 @@
         }
       }
       if (!_critical && _farCar) {
-        if (c._vsl == null) c._vsl = (_vslice++ & 3);
+        if (c._vsl == null) c._vsl = (_vslice++ & 7);
         c._acc = (c._acc || 0) + baseDt;
         // PERF: default far-car stride is 3 (unchanged at Balanced+); Fastest/Fast
         // skip far cars even more often — same reasoning as the ped move() throttle
         // above, invisible traffic doesn't need per-frame simulation.
         const _q = CBZ.qualityLevel == null ? 4 : CBZ.qualityLevel;
-        const farStride = _q === 0 ? 6 : _q === 1 ? 5 : 4;
+        // (one of the many on a full highway, drawn by his far form two hundred metres off: a quarter of a second between two thoughts)
+        const farStride = c._rush && c._deferred && baseDt < 0.034 && _cdx * _cdx + _cdz * _cdz > 40000 ? 8 : _q === 0 ? 6 : _q === 1 ? 5 : 4;
         if ((_vframe + c._vsl) % farStride !== 0) {
           // NOTHING about this car changes on a skipped frame — the stride
           // above is the guarantee — so its ~20-node subtree's world matrices
@@ -12454,7 +12466,7 @@
         }
         const dJ = J ? (r.vertical ? J.z - c.pos.z : J.x - c.pos.x) * c.dirSign : -1, bar = !J ? 0 : it ? distToInt - stopBack : dJ - (r.vertical ? J.hb : J.ha) - 1.4 - halfLen;
         if (J && dJ > 0 && bar < reach) {
-          if (!CBZ.road.first(c, J, planAt(c, A, J, dJ, offGrid), bar)) {
+          if (!CBZ.road.first(c, J, planAt(c, A, J, dJ, offGrid), bar, null, !!it)) {
             target = Math.min(target, Math.max(0, bar * 1.25));
             if (useIdm) idmA = Math.min(idmA, idmAccel(c.v, Math.max(0.5, c.baseV), Math.max(0.4, bar + IDM.s0), c.v, c));
           }

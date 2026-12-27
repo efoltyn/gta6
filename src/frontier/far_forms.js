@@ -29,7 +29,7 @@
 (function(C){
   "use strict";
   const F=C&&C.frontier,THREE=window.THREE;if(!C||!THREE||!C.onAlways||!C.farCarShapes)return;      // (F: only Frontier has its motels and its herds)
-  const PLACES={phone:200,tablet:280,desktop:420}[C.deviceClass]||420,PAINT={2:[.082,.128,.165],3:[.45,.47,.47],4:[.34,.04,.055],5:[.013,.014,.016],6:[.2,.205,.21],7:[.03,.033,.038]},g=C.game||{};
+  const PLACES={phone:320,tablet:400,desktop:600}[C.deviceClass]||600,PAINT={2:[.082,.128,.165],3:[.45,.47,.47],4:[.34,.04,.055],5:[.013,.014,.016],6:[.2,.205,.21],7:[.03,.033,.038]},g=C.game||{};
   // ---- a car's far form: [x,y,z ×3, nx,ny,nz, kind] a triangle, in metres, its nose at +z
   const FORMS=new Map();
   function form(name){
@@ -111,7 +111,7 @@
   function cars(root,V,dt){
     const L=C.cityCars,cam=C.camera;if(!L)return;mesh(root);
     if((_ffFrame&1)&&_carsAllFar&&M.parent===root)return;
-    pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,cy=cam.position.y;      // (by the air, not over the ground)
+    pass++;shown=held=0;IN.length=OUT.length=0;let allFar=true;const top=TWO(4.6),far=Math.min(V.far+14,V.airborne?top:900),far2=far*far-(V.airborne?V.y*V.y:0),up=V.airborne?V.y*V.y:0,R2=C.carBodyBase?C.carBodyBase():1e12,Q2=C.carBodyBase?C.carBodyBase(true):1e12,cy=cam.position.y;      // (by the air, not over the ground)
     pv.multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse);const e=pv.elements,px=cam.projectionMatrix.elements[0],py=cam.projectionMatrix.elements[5];
     for(let i=0;i<L.length;i++){
       const c=L[i],G=c&&c.group;if(!G)continue;if(c.dead||c.player||!G.parent){c._farK=0;continue;}
@@ -121,7 +121,7 @@
         // two opaque cars drawn indefinitely at the same kerb. A small eye movement
         // then traded patches of the bonnet between the two different surfaces.
         // vehicles.js keeps the body through the fade and owns the wake hysteresis.
-        const d3=d2+(p.y-cy)*(p.y-cy);to=d3>R2&&can(c)?1:0;if(!to&&!(c._farK>0))continue;
+        const d3=d2+(p.y-cy)*(p.y-cy);to=d3>(c._rush?Q2:R2)&&can(c)?1:0;if(!to&&!(c._farK>0))continue;
       }
       if(d2>far2||!c._deferred&&!body&&d2<2500){c._farK=0;continue;}      // (one that has its body and is hidden close by, is hidden)
       if(d2<=14400||body)allFar=false;
@@ -364,5 +364,5 @@
     if(W)W.m.visible=true;if(low)cars(A.root,V,Math.min(.1,dt||.016));else if(M)M.visible=false;
     if(!F&&C.farThings)things(A.root,Math.min(.1,dt||.016));if(F){motels(A.root,V);things(A.root,Math.min(.1,dt||.016));if(low&&(!V.airborne||V.y<240))herd(A.root,V,Math.min(.1,dt||.016));else for(const k of KIND.values())if(k)k.im.visible=false;}
   });
-  C.farForms={has,can,full,knows:c=>rowOf(c)>=0,own,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};
+  C.farForms={has,can,full,airR:()=>Math.min(C.sight().far+14,TWO(4.6)),knows:c=>rowOf(c)>=0,own,things:()=>W&&W.S.map(q=>[q.name,q.ready,q.gone]),stats:()=>({motels:L&&L.visible?L.count:0,cars:live?shown:0,held:live?held:0,places:PLACES,tris:live?shown*TRI:0,herds:[...KIND].map(([k,q])=>k+" "+(q?q.n+" of "+(q.im.geometry.index||q.im.geometry.attributes.position).count/3+" tris":"-"))}),form,cars,motels,still};
 })(window.CBZ);
