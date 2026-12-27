@@ -11,7 +11,7 @@
 
    A crate's own: goods = { id: one of F.GOODS, or w + q: a ware of the shops and how many; name; mine; sold: to whom; t0 }
 
-     C.inArms(char, thing)       into both arms of anybody
+     L.look(goods)               what one weighs and how big it is in the arms (entities/carry.js)
      F.crates                    { near, at, sell(lot), offer(lot), unload(car), fill(i, car), harm(b), stands }          */
 (function(C){
   "use strict";
@@ -19,9 +19,6 @@
   const G=F.GOODS,T=F.trade,g=C.game||{},hyp=Math.hypot,H=(a,b,s)=>C.hash01?C.hash01(a,b,s):.5,phone=C.deviceClass==="phone"||!!C.isMobileDevice,NEAR=phone?64:120;
   const hour=()=>C.citySunHour?C.citySunHour():C.cityHour?C.cityHour():12,late=()=>{const h=hour();return h>=21||h<6.5;},sky=()=>C.dayTime?C.dayTime():(C.dayCount?C.dayCount():0),note=(t,s)=>{if(C.city&&C.city.note)C.city.note(t,s||3);},$=n=>"$"+Math.round(n).toLocaleString("en-US"),sfx=n=>{if(C.sfx)try{C.sfx(n);}catch(e){}};
   const P=()=>C.player,me=()=>C.player&&C.player.pos,say=(p,t,s)=>!!(p&&!p.dead&&F.speak(p,t,s||3.4));
-
-  // ---------------------------------------------------------------- in both arms: how high and how far out is the body's own measure
-  C.inArms=(ch,m)=>{const b=ch&&ch.body;if(!b||!m)return false;const k=1/((ch.group&&ch.group.userData.humanScale)||.72);b.add(m);m.position.set(0,1.44,.56);m.rotation.set(0,0,0);m.scale.setScalar(k);return true;};
 
   /* ---------------------------------------------------------------- WHAT IT LOOKS LIKE. One sort, one draw, however many lie about.
      The foot of it is 0; 56 wide, 40 deep, 37 high.                                                                              */
@@ -65,6 +62,8 @@
   const put=(how,m,tone)=>{const q=im(how);if(q.n>=q.cap)return;q.m.setMatrixAt(q.n,m);q.m.setColorAt(q.n++,tone);};
   const toneOf=(gd,k)=>{const t=gd.tone||(gd.id&&G[gd.id].tone)||0xffffff,h=.93+.09*H(k,3,0xe1);return col.setHex(t).multiplyScalar(gd.burnt?.25:h);};
   const FAR={apples:0xa66a40,fish:0xa9bcc4,planks:0xb8925b,jars:0xb8843c,rounds:0xc49a50,scrap:0x6f5646,drum:0x2b527d,chest:0x454c32,bottles:0x9d8048,keg:0x5a4030,carton:0xa98358,case:0},FARD=phone?25:45,farTone=(gd,how)=>{const c=gd.id&&G[gd.id].tone||FAR[how]||0xb0a890;return col.setHex(c).multiplyScalar(gd.burnt?.25:1);};
+  const KG={apples:12,fish:14,planks:16,jars:12,rounds:12,case:14,scrap:22,drum:24,chest:20,bottles:14,keg:18,carton:9},BOX={drum:[.40,TALL,.40],keg:[.37,TALL,.37],carton:[.50,.34,.36]};
+  L.look=gd=>{const k=howOf(gd);return{kg:KG[k]||12,box:BOX[k]||[W,TALL,D],disc:k==="drum"||k==="keg"?1:0};};
   const howOf=gd=>gd.how||(gd.id&&G[gd.id].how)||"carton",shown=o=>{for(let q=o;q;q=q.parent)if(q.visible===false)return false;return true;};
   // where crate k stands on a stand's two pallets: two by two on each, then the next four
   const pile=(S,k,o)=>{const l=(k/8)|0,i=k%8,x=(i<4?-.7:.7)+((i%2)-.5)*.6,z=(((i%4)/2|0)-.5)*.44,j=(H(k,S.i,0xe2)-.5)*.09,c=Math.cos(S.ry),s=Math.sin(S.ry);o.x=S.x+x*c+z*s;o.z=S.z-x*s+z*c;o.y=S.y+.13+l*L.H;o.rot=S.ry+j;return o;};
@@ -103,10 +102,12 @@
   const pay=n=>C.city&&C.city.spend?!!C.city.spend(n):(g.cash||0)>=n&&((g.cash-=n),true);
   const word=c=>{const k=c&&L.place(c)==="trunk"&&C.carTrunk&&C.carTrunk.of?C.carTrunk.of(c):null;return !c?"":k?k.kind==="bed"?"bed":"trunk":"van";};
   F.crateFresh=b=>{const s=b.goods.id&&G[b.goods.id].spoil;return s?Math.max(.25,1-Math.max(0,(sky()-(b.goods.t0||sky()))*24-s*.4)/s):1;};
+  // the last of them the man of the stand takes over himself: out of his arms on to the car
+  const up=S=>{const l=S.lift;S.lift=null;if(!l||l.b.dead||!l.b.by)return;const p=l.b.by.pos,y=Math.max(0,F.height(p.x,p.z));L.down(l.b,p.x,y+.9,p.z,l.b.rot);if(!L.hand(l.b,l.c,l.w,0))L.down(l.b,p.x+.6,y,p.z,l.b.rot);};
   function buy(S,n,c){
     n=Math.min(n,left(S));const id=S.id,cost=n*G[id].cost,p=me();if(!(n>0)||!p||!pay(cost))return 0;const far=left(S);T.bought(S.i,n);sfx("coin");
-    const q={},w=c?L.place(c):null;let k=0;for(;k<n;k++){pile(S,far-1-k,q);const b=L.put(q.x,q.y,q.z,{id,mine:true,t0:sky()},{rot:q.rot});if(!b)break;if(c){if(!L.hand(b,c,w,.15+k*.34))break;}else L.pickup(b);}
-    const m=hand(S);if(m&&c){S.lift={t:.5+n*.34,c};say(m,n>5?"Back it up a little. That is good.":"Mind your fingers.");}else if(m)say(m,"There you are.");if(c&&w==="trunk"&&L.lidShut(c)&&C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(c,1);if(c&&F.roadTip)F.roadTip(cost);save();return k;
+    const q={},w=c?L.place(c):null,m=hand(S);let k=0;up(S);for(;k<n;k++){pile(S,far-1-k,q);const b=L.put(q.x,q.y,q.z,{id,mine:true,t0:sky()},{rot:q.rot});if(!b)break;if(!c)L.pickup(b);else if(m&&k===n-1&&L.arms(b,m))S.lift={t:.9+n*.34,c,b,w};else if(!L.hand(b,c,w,.15+k*.34))break;}
+    if(m&&c){say(m,n>5?"Back it up a little. That is good.":"Mind your fingers.");}else if(m)say(m,"There you are.");if(c&&w==="trunk"&&L.lidShut(c)&&C.carTrunk&&C.carTrunk.lid)C.carTrunk.lid(c,1);if(c&&F.roadTip)F.roadTip(cost);save();return k;
   }
   // who would give most for it today, and is not at the other end of the country
   F.tradeWhere=(id,from)=>{const a=F.places[from],L0=F.places.map((p,i)=>i!==from&&T.uses(i).includes(id)?{i,h:T.have(i,id),p:T.pay(i,id,0),d:hyp(p[1]-a[1],p[2]-a[2])}:null).filter(Boolean).sort((x,y)=>(y.p-y.d*.012*G[id].worth/40)-(x.p-x.d*.012*G[id].worth/40));return L0[0]||null;};
@@ -249,7 +250,7 @@
   C.onUpdate(41.86,dt=>{
     const A=C.city&&C.city.arena,p=me();if(g.mode!=="city"||!A||!p||g.state&&g.state!=="playing")return;if(world!==A){world=A;lastCar=null;tried=false;delete BOARDS[0];back();}if(C.player.driving&&C.player._vehicle)lastCar=C.player._vehicle;
     for(let i=SOON.length-1;i>=0;i--)if((SOON[i].t-=dt)<=0){const q=SOON[i];SOON.splice(i,1);harm(q.b,q.w,true);}
-    arcs(dt);solid(p);fuses(dt);for(const i in STANDS){const S=STANDS[i];if(!S.lift)continue;const m=hand(S);S.lift.t-=dt;if(m&&m.char&&C.setCharPose){const on=S.lift.t>0;if(on&&m.group)m.group.rotation.y=Math.atan2(S.lift.c.pos.x-m.pos.x,S.lift.c.pos.z-m.pos.z);if(on!==(m.char.pose==="carryBox"))C.setCharPose(m.char,on?"carryBox":"stand");}if(S.lift.t<=0)S.lift=null;}
+    arcs(dt);solid(p);fuses(dt);for(const i in STANDS){const S=STANDS[i],l=S.lift;if(!l)continue;const m=hand(S);if(m&&m.group)m.group.rotation.y=Math.atan2(l.c.pos.x-m.pos.x,l.c.pos.z-m.pos.z);if((l.t-=dt)<=0||!m)up(S);}
     if((acc+=dt)>=.5){const t=acc;acc=0;second(t);}
   });
   if(C.onAlways)C.onAlways(94.7,()=>{if(g.mode==="city"&&C.city&&C.city.arena)draw();});

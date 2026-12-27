@@ -194,12 +194,13 @@ function stageVault(input) {
       try { nullShape = shapeOf(CBZ.itemAsset(null, null, { kind: "__no_such_kind__" })); } catch (e) { nullShape = ""; }
     }
     const hasMoneybag = !!bagShape && bagShape !== nullShape;
-    const hasHaul = !!(CBZ.charPoses && typeof CBZ.charPoses.haul === "function");
+    const hasHaul = !!(CBZ.carry || CBZ.charPoses && typeof CBZ.charPoses.haul === "function");
     let haulDelta = 0;
     if (hasHaul && CBZ.makeCharacter && CBZ.animChar) {
       const plain = person(0x3d6ea8); tick(plain, 60);
       const hauling = person(0x3d6ea8);
-      if (CBZ.setCharPose) { try { CBZ.setCharPose(hauling, "haul"); } catch (e) {} }
+      if (CBZ.carry) { const o = CBZ.carry.model("moneybag"); if (o) CBZ.carry(hauling, o, { now: true, keep: true }); }
+      else if (CBZ.setCharPose) { try { CBZ.setCharPose(hauling, "haul"); } catch (e) {} }
       tick(hauling, 60);
       haulDelta = spread(sig(plain), sig(hauling));
     }
@@ -419,7 +420,7 @@ function stageVault(input) {
   } else if (S.id === "bag-carried") {
     const ch = person(0x2f3a4d);
     if (!ch) return { ok: false, missing: "no-character-rig" };
-    if (feat.haulPose && CBZ.setCharPose) { try { CBZ.setCharPose(ch, "haul"); } catch (e) {} }
+    if (feat.haulPose && !CBZ.carry && CBZ.setCharPose) { try { CBZ.setCharPose(ch, "haul"); } catch (e) {} }
     tick(ch, 110);
     stagegroup.add(ch.group);
     actors.push(ch);
@@ -450,7 +451,7 @@ function stageVault(input) {
     info.rigHeight = round(bb.max.y - bb.min.y);
     info.haulDelta = feat.haulDelta;
     stateText = feat.haulPose
-      ? "CARRYING · charPoses.haul · Δjoint " + feat.haulDelta + " rad"
+      ? "CARRYING · Δjoint " + feat.haulDelta + " rad"
       : "NOTHING TO CARRY AND NO POSE TO CARRY IT IN";
 
   } else if (S.id === "casino-count-room") {

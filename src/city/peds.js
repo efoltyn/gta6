@@ -9067,7 +9067,7 @@
     const Mv = CBZ.moves;
     const m = Mv.motor(ped);
     const _px0 = ped.pos.x, _pz0 = ped.pos.z;
-    const limpMul = ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1;
+    const limpMul = (ped.char && ped.char.limpSpeedMul != null ? ped.char.limpSpeedMul : 1) * (ped.char && ped.char._load ? ped.char._load.slow : 1);
     const cmdSpd = spd > 0 ? spd * limpMul : 0;
     const routed = !order && !along && !!(CBZ.pedNav && CBZ.pedNav.owns(ped));
     // a WAYPOINT is passed at speed; only a real destination is braked into

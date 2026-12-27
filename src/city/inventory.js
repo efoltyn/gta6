@@ -1031,42 +1031,13 @@
      A crate has its own slots, for it does not pack down; crates and duffels do not share a boot. */
   const GOODS_CAP_WORLD = 220;
   const BAGS = [];
-  let _bagId = 1, _carried = null, _bagPose = false;
+  let _bagId = 1, _carried = null;
   const BAG_TALLY = { spawned: 0, value: 0, picked: 0, thrown: 0, deposited: 0, lost: 0, dyed: 0, loaded: 0, skimmed: 0 };
 
   function bagsOn() { return CFGB.CASH_BAGS_V1 !== false; }
   // where a duffel lies: Gang City's arena, or the island you are on
   function bagRoot() { return (g.mode !== "city" && CBZ.surv && CBZ.surv.arena && CBZ.surv.arena.root) || arenaRoot(); }
   function fmtB(n) { return "$" + Math.round(n || 0).toLocaleString("en-US"); }
-
-  /* THE CARRY POSE, registered into the SHARED pose registry rather than
-     written as arm math here — entities/poses.js owns the vocabulary and
-     `CBZ.setCharPose` is the one entry point both peds.js and the packages
-     use. A duffel over the right shoulder: the right arm comes up and across
-     to grip the handle at the collarbone, the left hangs low and steadies the
-     bag's flank. Degrade-safe: no poses.js, no pose, and the bag still rides
-     the torso. */
-  function ensureHaulPose() {
-    const P = CBZ.charPoses;
-    if (!P || P.haul) return;
-    // (registered at LOAD, below — a pose that only appears once somebody has
-    // already picked a bag up is a pose the first pickup renders without.)
-    const damp = function (c, t, r, dt) { return c + (t - c) * (1 - Math.exp(-r * dt)); };
-    P.haul = function (ch, dt) {
-      const J = ch.low || {}, r = 14;
-      const la = ch.parts && ch.parts.la, ra = ch.parts && ch.parts.ra;
-      // right arm reaches UP and IN to the strap on the shoulder
-      if (ra) { ra.rotation.x = damp(ra.rotation.x, -1.55, r, dt); ra.rotation.z = damp(ra.rotation.z, 0.62, r, dt); }
-      if (J.ra) J.ra.rotation.x = Math.min(0, damp(J.ra.rotation.x, -1.55, r, dt));
-      // left arm low and slightly out, taking the swing of the load (+Z is outward on la)
-      if (la) { la.rotation.x = damp(la.rotation.x, -0.22, r, dt); la.rotation.z = damp(la.rotation.z, 0.24, r, dt); }
-      if (J.la) J.la.rotation.x = Math.min(0, damp(J.la.rotation.x, -0.34, r, dt));
-    };
-  }
-  // entities/poses.js loads far above this file (index.html 412 vs 1026), so the
-  // registry is there at parse and the vocabulary is complete before the first
-  // body ever asks for it.
-  ensureHaulPose();
 
   // A FAT BAG IS A BIGGER BAG. Log-scaled so a $5M sack reads heavier than a
   // $60k one without a $20M one becoming a shipping container.
@@ -1125,7 +1096,7 @@
   function reskin(bag) {
     const wasCarried = !!bag.carried;
     const parent = bag.mesh && bag.mesh.parent;
-    disposeBagMesh(bag.mesh);
+    offBody(bag); disposeBagMesh(bag.mesh);
     bag.mesh = bagMesh(bag);
     if (wasCarried) mountOnBody(bag);
     else if (parent) { parent.add(bag.mesh); seatMesh(bag); }
@@ -1142,71 +1113,17 @@
     bag.ay = bag.y + (bag.style === "sack" ? 0.26 : 0.22) * k;
     bag.ar = 0.28 * k;
   }
-  /* Ride the real rig's torso: the duffel sits on the RIGHT SHOULDER and leans
-     back across the spine, which is what a shouldered holdall does.
-
-     THE SHOULDER IS SOLVED, NOT TYPED. `ch.body`'s local origin is not the
-     chest and is not the same height on every rig (character.js builds from a
-     per-body `profile`, and a child rig is a different animal entirely), so a
-     hand-picked local offset put the bag on the FLOOR at the model's feet on
-     the first plate. The arm pivot `ch.parts.ra` IS the shoulder by
-     construction, so we ask where it is in world space and convert into the
-     host's frame — which is proportion-invariant and needs no rig table. */
-  const _mv = new THREE.Vector3(), _mp = new THREE.Vector3(), _mq = new THREE.Quaternion(), _ms = new THREE.Vector3();
-  function mountOnBody(bag) {
-    const ch = CBZ.playerChar;
-    const host = (ch && ch.body) || (ch && ch.group) || null;
-    if (!host || !bag.mesh) return false;
-    if (bag.goods) return CBZ.inArms ? CBZ.inArms(ch, bag.mesh) : false;
-    host.add(bag.mesh);
-    /* FORCE THE WHOLE RIG'S MATRICES FROM THE ROOT, not from the host. THREE's
-       `updateMatrixWorld` recomputes a node from `this.parent.matrixWorld` and
-       takes that as given — so calling it on `ch.body` while `ch.model`'s own
-       world matrix is still identity (a rig built this frame and never yet
-       rendered) silently reads the scale as 1. That is not hypothetical: it is
-       exactly what made the first two attempts at this mount look untouched. */
-    if (ch.group) ch.group.updateMatrixWorld(true); else host.updateMatrixWorld(true);
-    /* THE RIG'S INNER FRAME IS NOT METRES, AND THIS IS THE TRAP.
-       entities/character.js:720 does `model.scale.setScalar(humanScale)` — the
-       node's own comment calls it "the metre conversion" — so EVERYTHING under
-       `ch.model`, `ch.body` included, lives in a 0.70x space. A 0.76 m duffel
-       parented there rendered as a 0.3 m green blob beside the character's ear,
-       and no amount of nudging the offset would have fixed it, because the
-       UNITS were wrong rather than the position. `group.userData.humanScale` is
-       the repo's own published answer (character.js:618, read the same way at
-       :1394 and :1630); the matrix decomposition behind it covers a rig that
-       was scaled by something other than that node. */
-    host.matrixWorld.decompose(_mp, _mq, _ms);
-    const declared = (ch.group && ch.group.userData && ch.group.userData.humanScale) || 0;
-    const hostScale = declared > 0.01 ? declared : (Math.abs(_ms.x) > 1e-4 ? _ms.x : 1);
-    const k = (bag.mesh.userData._bagScale || 1) / hostScale;
-    bag.mesh.scale.setScalar(k);
-    const sh = ch && ch.parts && ch.parts.ra;
-    if (sh) {
-      sh.getWorldPosition(_mv);
-      host.worldToLocal(_mv);
-      // STRADDLE the joint, don't perch on top of it. The asset's origin is its
-      // BASE (the itemassets.js convention), so seating that base at shoulder
-      // height puts the whole bag ABOVE the shoulder. The offsets are in METRES
-      // and converted into the host's frame, for the same reason as the scale.
-      // OUTBOARD IS A SIGN, NOT A CONSTANT. Which way `+x` points from the
-      // torso's origin depends on the rig's own frame, so pushing a fixed
-      // +0.20 put the duffel through the middle of the character's chest.
-      // Reading the sign off the shoulder joint itself works on any rig and
-      // on either arm.
-      const side = _mv.x >= 0 ? 1 : -1;
-      const sack = bag.style === "sack";
-      bag.mesh.position.set(_mv.x + side * (sack ? 0.11 : 0.12) / hostScale,
-                            _mv.y - (sack ? 0.24 : 0.34) / hostScale,
-                            _mv.z - (sack ? 0.16 : 0.20) / hostScale);
-    } else {
-      bag.mesh.position.set(0.30 / hostScale, 0.95 / hostScale, -0.10 / hostScale);
-    }
-    // long axis (Z) runs fore-and-aft down the back, tipped so the mass hangs
-    if (bag.style === "sack") bag.mesh.rotation.set(-0.34, -0.14, -0.52);
-    else bag.mesh.rotation.set(0.08, -0.20, -0.46);
-    return true;
+  /* ON THE BODY, by the one carrier everybody has (entities/carry.js): a duffel across the back on its
+     strap, a tied sack against the belly, a crate in both arms. What is in it is what it weighs. */
+  const _mv = new THREE.Vector3();
+  function holdOf(bag) {
+    const g0 = bag.goods, scale = (bag.mesh.userData && bag.mesh.userData._bagScale) || 1;
+    if (g0) return { how: "arms", keep: true, scale, hold: Object.assign({ kg: 13, how: "arms", box: [CR_W - 0.04, CR_H - 0.01, CR_D - 0.04] }, CBZ.loads.look && CBZ.loads.look(g0), g0.hold || null) };
+    return { how: bag.style === "sack" ? "arms" : "sling", keep: true, scale, hold: { kg: Math.min(26, 2 + bag.amount / 1e5) } };
   }
+  function mountOn(bag, ch) { return !!(CBZ.carry && ch && bag.mesh && CBZ.carry(ch, bag.mesh, holdOf(bag))); }
+  function mountOnBody(bag) { return mountOn(bag, CBZ.playerChar); }
+  const offBody = (bag) => { const ch = CBZ.carry && bag.mesh && CBZ.carry.who(bag.mesh); if (ch) CBZ.carry.drop(ch, bag.mesh, { leave: true }); if (bag.mesh && bag.mesh.parent) bag.mesh.parent.remove(bag.mesh); };
 
   /* SPAWN — put `amount` dollars on the ground/shelf at (x,y,z). The CALLER
      has already moved the money out of a real balance; this file never mints.
@@ -1333,44 +1250,20 @@
     bag.carried = true; bag.held = true; bag.air = false;
     bag._pickAt = CBZ.now || 0;
     _carried = bag;
-    if (bag.goods) {                                    // a crate: both arms under it
-      if (!mountOnBody(bag)) bag._needMount = true;
-      if (CBZ.setCharPose && CBZ.playerChar) { try { CBZ.setCharPose(CBZ.playerChar, "carryBox"); _bagPose = true; } catch (e) {} }
-      sfx("pickup"); if (bag.onPickup) { try { bag.onPickup(bag); } catch (e) {} } if (CBZ.cityHudDirty) CBZ.cityHudDirty();
-      return true;
-    }
     const took = function () {
-      BAG_TALLY.picked++;
-      sfx("coin");
+      if (!bag.goods) BAG_TALLY.picked++;
+      sfx(bag.goods ? "pickup" : "coin");
       if (bag.onPickup && !bag._pickedCb) {
-        bag._pickedCb = true;
+        bag._pickedCb = !bag.goods;
         try { bag.onPickup(bag); } catch (e) {}
       }
-      if (!bag._vaultCash) note("Hauling " + fmtB(bag.amount) + ". No sprinting, no gun. Load it in a car, keep it somewhere you own.", 2.6);
+      if (!bag.goods && !bag._vaultCash) note("Hauling " + fmtB(bag.amount) + ". No sprinting, no gun. Load it in a car, keep it somewhere you own.", 2.6);
       if (CBZ.cityHudDirty) CBZ.cityHudDirty();
     };
-    const shoulder = function () {
-      if (_carried !== bag || !bag.mesh) return;        // set down or spent before the lift ended
-      if (bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
-      bag.mesh.visible = true;
-      if (!mountOnBody(bag)) {
-        // no rig up (first person before the char exists): keep the record and
-        // re-mount on the next tick rather than dropping the money on the floor.
-        bag._needMount = true;
-      }
-      ensureHaulPose();
-      if (CBZ.setCharPose && CBZ.playerChar) { try { CBZ.setCharPose(CBZ.playerChar, "haul"); _bagPose = true; } catch (e) {} }
-    };
-    if (CBZ.verbs && CBZ.verbs.pickup && bag.mesh) {
-      CBZ.verbs.pickup(P, bag.mesh, { pose: "grip", keep: true, onTaken: took, onDone: shoulder });
-    } else { shoulder(); took(); }
+    // bent to it, both hands on it, up with it (systems/verbs_pickup.js: it is on him from the frame they close)
+    if (CBZ.verbs && CBZ.verbs.pickup && bag.mesh && CBZ.carry) CBZ.verbs.pickup(P, bag.mesh, { carry: holdOf(bag), onTaken: took, onDone: function () { if (_carried === bag && bag.mesh && !CBZ.carry.who(bag.mesh) && !mountOnBody(bag)) bag._needMount = true; } });
+    else { if (!mountOnBody(bag)) bag._needMount = true; took(); }
     return true;
-  }
-
-  function releasePose() {
-    if (!_bagPose) return;
-    _bagPose = false;
-    if (CBZ.setCharPose && CBZ.playerChar) { try { CBZ.setCharPose(CBZ.playerChar, "stand"); } catch (e) {} }
   }
 
   /* THE BAG ON YOUR SHOULDER IS SOLID. It hangs outboard of the right
@@ -1418,11 +1311,10 @@
     abortReach(bag);
     _carried = null;
     bag.carried = false;
-    if (bag.mesh && bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
+    offBody(bag);
     if (bag.mesh) bag.mesh.visible = true;              // a take still reaching for it hid it
     const root = bagRoot() || CBZ.scene;
     if (root && bag.mesh) root.add(bag.mesh);
-    releasePose();
     if (vel) {
       bag.x = px + fx * 0.7; bag.z = pz + fz * 0.7; bag.y = py + 1.15;
       // leaving the hands: not through the counter glass or the wall you face
@@ -1472,9 +1364,9 @@
     if (!bag) return 0;
     const amt = bag.amount | 0;
     abortReach(bag);
-    if (bag === _carried) { _carried = null; releasePose(); }
+    if (bag === _carried) _carried = null;
     bag.car = null; bag.where = null;
-    disposeBagMesh(bag.mesh);
+    offBody(bag); disposeBagMesh(bag.mesh);
     bag.mesh = null; bag.amount = 0; bag.dead = true;
     const i = BAGS.indexOf(bag); if (i >= 0) BAGS.splice(i, 1);
     return amt;
@@ -1503,9 +1395,8 @@
   }
 
   function bagsClear() {
-    for (let i = BAGS.length - 1; i >= 0; i--) disposeBagMesh(BAGS[i].mesh);
-    BAGS.length = 0;
-    if (_carried) { _carried = null; releasePose(); }
+    for (let i = BAGS.length - 1; i >= 0; i--) { offBody(BAGS[i]); disposeBagMesh(BAGS[i].mesh); }
+    BAGS.length = 0; _carried = null;
   }
 
   // how much of a given source's money the player has physically had hold of.
@@ -1749,8 +1640,7 @@
     _carried = null;
     bag.carried = false; bag.air = false; bag._needMount = false;
     bag.vx = bag.vy = bag.vz = 0;
-    releasePose();
-    if (bag.mesh && bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
+    offBody(bag);
     const root = bagRoot() || CBZ.scene;
     if (root && bag.mesh) root.add(bag.mesh);
     bag.car = car; bag.where = where; bag.slot = i;
@@ -1844,7 +1734,7 @@
       const m = bag.mesh, k0 = (m && m.userData._bagScale) || 1, k1 = bagScaleOf(bag.amount, bag.style === "sack");
       if (m) {
         m.userData._bagScale = k1;
-        if (bag.carried) m.scale.multiplyScalar(k1 / k0);
+        if (bag.carried) { void k0; mountOn(bag, CBZ.carry && CBZ.carry.who(m)); }
         else if (!bag.car) m.scale.setScalar(k1);
       }
       note("Pocketed " + fmtB(n) + " · " + fmtB(bag.amount) + " left in the bag.", 2.0);
@@ -1971,6 +1861,7 @@
        load-into-the-van verb rides; without it that verb had to drop the bag
        on the tarmac first and then lie about it. */
     stow: function () { return bagRelease(false, true); },
+    hold: holdOf, offBody: offBody,                             // how it is carried by whoever has it (entities/carry.js)
     take: bagTake,
     // ---- in a vehicle (any car, truck, van: boot, bed or seat) ----
     load: bagLoad,                 // (car, "trunk"|"cab") → true | reason
@@ -2014,9 +1905,9 @@
       if (b.car) unseatFromCar(b); b.car = car; b.where = where; b.slot = i; b.fly = from; return true;
     },
     // off it, onto the ground at a place
-    down: function (b, x, y, z, rot) { if (b.car) unseatFromCar(b); const root = bagRoot() || CBZ.scene; if (root && b.mesh && b.mesh.parent !== root) root.add(b.mesh); b.by = null; b.carried = b === _carried; b.fly = null; b.x = x; b.y = y; b.z = z; b.rot = rot || 0; b.vx = b.vy = b.vz = 0; b.air = false; seatMesh(b); return b; },
+    down: function (b, x, y, z, rot) { if (b.car) unseatFromCar(b); offBody(b); const root = bagRoot() || CBZ.scene; if (root && b.mesh && b.mesh.parent !== root) root.add(b.mesh); b.by = null; b.carried = b === _carried; b.fly = null; b.x = x; b.y = y; b.z = z; b.rot = rot || 0; b.vx = b.vy = b.vz = 0; b.air = false; seatMesh(b); return b; },
     // into somebody else's arms (whoever robs you carries it himself); down() takes it out of them again
-    arms: function (b, ped) { if (b === _carried || !ped || !ped.char || !CBZ.inArms) return false; if (b.car) unseatFromCar(b); b.fly = null; b.air = false; b.carried = true; b.by = ped; return CBZ.inArms(ped.char, b.mesh); },
+    arms: function (b, ped) { if (b === _carried || !ped || !ped.char || !CBZ.carry) return false; if (b.car) unseatFromCar(b); b.fly = null; b.air = false; b.carried = true; b.by = ped; return mountOn(b, ped.char); },
     lidShut: lidShut, clear: function () { for (let i = BAGS.length - 1; i >= 0; i--) if (BAGS[i].goods) bagTake(BAGS[i]); },
   };
 
@@ -2044,7 +1935,7 @@
       picked: BAG_TALLY.picked, thrown: BAG_TALLY.thrown,
       deposited: BAG_TALLY.deposited, dyed: BAG_TALLY.dyed,
       cap: BAG_CAP_WORLD, bagMin: BAG_MIN, bagFill: BAG_FILL,
-      poseWired: !!(CBZ.charPoses && CBZ.charPoses.haul),
+      poseWired: !!CBZ.carry,
     };
   };
 })();

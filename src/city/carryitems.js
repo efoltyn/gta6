@@ -217,7 +217,7 @@
       if (hollow || lone) { bx(lid, foam, W - 0.024, 0.006, L - 0.024, W / 2, -0.002, 0); const nx = 5, nz = 7, e = G("egg", () => { const q = new THREE.CylinderGeometry(0.004, 0.030, 0.014, 4, 1, true); q.rotateY(Math.PI / 4); q.rotateX(Math.PI); return q; }); for (let i = 0; i < nx; i++) for (let j = 0; j < nz; j++) put(lid, e, foam, 0.034 + (W - 0.068) * i / (nx - 1), -0.011, -L / 2 + 0.040 + (L - 0.080) * j / (nz - 1)); }
     }
     g.userData.hinge = [-W / 2, top, 0];
-    hold(g, { kg: o.kg || 7, how: "hang", grip: [W / 2 + 0.046, F + HB * 0.5, 0], r: 0.0115, up: [1, 0, 0], long: [0, 0, 1], box: [F + HB + HL, W, L] });
+    hold(g, { kg: o.kg || 7, how: "hang", grip: [W / 2 + 0.046, F + HB * 0.5, 0], r: 0.0115, up: [1, 0, 0], long: [0, 0, 1], box: [W, F + HB + HL, L] });
   }
   build("stashcase", (g, C, name, row, o) => hardcase(g, o));
   // A ROLLING SUITCASE: a ribbed shell zipped round the middle, four pairs of wheels, a handle on the top and one on the side,

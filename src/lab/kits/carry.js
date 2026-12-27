@@ -24,6 +24,17 @@
     suitcase: C("street", "suitcase", null, null, { side: "r" }), suitpull: C("blouse", "suitcase", { h: 0.72, up: 1, hex: 0x8a2f2f }, "pull", { s: "f", side: "r" }), shopping: C("sundress", "paperbag", { brand: 1 }, null, { s: "f", side: "r" }), plastic: C("street", "plasticbag"), grocer: C("street", "paperbag", { grocer: 1 }, null, { s: "f" }), gascan: C("coveralls", "gascan"), toolbox: C("coveralls", "toolbox"),
     backpack: C("street", "backpack"), clipboard: C("exec_navy", "clipboard"), bullhorn: C("denim_jacket", "bullhorn", null, null, { side: "r" }), rod: C("fisherman", "fishrod", null, null, { side: "r" }), card: C("street", "keycard", null, null, { side: "r" }), torch: C("police", "flashlight", null, null, { side: "r" }), medkit: C("ems", "medkit"),
   };
+  // things other files make: car parts, a drum (box: its size, x y z; hold: as the caller gives it)
+  const ink = (h) => (CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }));
+  const block = (L) => { const G = new THREE.Group(); for (const [w, h, d, c, x, y, z] of L) { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ink(c)); m.position.set(x || 0, y || 0, z || 0); G.add(m); } return G; };
+  const disc = (L) => { const G = new THREE.Group(); for (const [r, h, c, y] of L) { const m = new THREE.Mesh(new THREE.CylinderGeometry(r, r, h, 24), ink(c)); m.position.y = y || 0; G.add(m); } return G; };
+  const MADE = {
+    part: ["coveralls", () => { const G = disc([[0.32, 0.21, 0x17181a], [0.205, 0.215, 0x9aa0a6]]), U = new THREE.Group(); G.rotation.z = Math.PI / 2; U.add(G); return U; }, "arms", { kg: 19, box: [0.21, 0.64, 0.64], mid: [0, 0, 0], disc: 1 }],
+    door: ["coveralls", () => block([[0.10, 0.62, 1.06, 0x7a2f2f, 0, -0.2], [0.05, 0.44, 0.05, 0x7a2f2f, 0, 0.33, -0.5], [0.05, 0.05, 0.86, 0x7a2f2f, 0, 0.54, -0.1], [0.012, 0.42, 0.84, 0x8fa3ad, 0, 0.32, -0.1]]), "sheet", { kg: 22, box: [0.10, 1.08, 1.06], mid: [0, 0.03, 0] }],
+    hood: ["coveralls", () => block([[1.38, 0.05, 1.02, 0x2f4a63, 0, 0, 0]]), "sheet", { kg: 16, box: [1.38, 0.05, 1.02], mid: [0, 0, 0] }],
+    bumper: ["coveralls", () => block([[1.66, 0.22, 0.12, 0x2f4a63, 0, 0, 0], [0.12, 0.22, 0.30, 0x2f4a63, -0.77, 0, -0.12], [0.12, 0.22, 0.30, 0x2f4a63, 0.77, 0, -0.12]]), "shoulder", { kg: 8, box: [1.66, 0.22, 0.36], mid: [0, 0, -0.10] }],
+    drum: ["farmer", () => disc([[0.195, 0.36, 0x2f5a8c, 0.18], [0.203, 0.022, 0x244669, 0.02], [0.203, 0.022, 0x244669, 0.24], [0.203, 0.022, 0x244669, 0.355]]), "arms", { kg: 24, box: [0.40, 0.37, 0.40], disc: 1 }],
+  };
   const SK = [0xd4a07a, 0xe8b996, 0x9a6648, 0xf3d2bd, 0x7a4c34];
   const _v = new THREE.Vector3(), _g = new THREE.Vector3();
   CBZ.lab.kit("carry", {
@@ -42,13 +53,13 @@
           if (!o) { W.rigs.push({ id, obj: new THREE.Group(), err: err || "no model" }); return; } o.position.set(x, 0, 0); if (o.geometry.boundingBox) o.position.y = -o.geometry.boundingBox.min.y; W.scene.add(o); W.rigs.push({ id, obj: o, err });
           return;
         }
-        const t = HELD[id] || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : null); if (!t) return; const sex = t.s || "m";
+        const K = MADE[id], t = HELD[id] || (K && { o: K[0], make: K[1], how: K[2], hold: K[3] }) || (id.slice(0, 5) === "worn_" ? { o: { medbag: "ems", satchel: "mailman", handbag: "blouse", airtank: "firefighter" }[id.slice(5)] || "street", s: id === "worn_handbag" ? "f" : "m", worn: id.slice(5) } : null); if (!t) return; const sex = t.s || "m";
         const ch = CBZ.human.build({ build: sex, physique: P.phys || "average", skin: SK[i % SK.length], hair: [0x1a1410, 0x3a2418, 0x0e0c0a, 0x6a4a2a][i % 4], longHair: sex === "f", hairStyle: sex === "f" ? "bob" : "short", age: 32 });
         ch.group.position.set(x, 0, 0); W.scene.add(ch.group); CBZ.human.dress(ch, P.outfit || t.o); CBZ.animChar(ch, 0, 1 / 60);
         let obj = null, err = null, H = null;
         try {
           if (t.worn) CBZ.wornKit.wear(ch, t.worn, t.worn === "handbag" ? 0x5a2f2a : 0x38424e);
-          else { obj = CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(); H = CBZ.carry(ch, obj, { how: P.how || t.how || undefined, side: P.side || t.side || undefined, now: P.now !== 0 }); W.ms = (W.ms || 0) + performance.now() - t0; if (!H) err = "not held"; }
+          else { obj = t.make ? t.make() : CBZ.itemAssetBaked(null, null, null, Object.assign({ kind: t.kind }, t.opts)); const t0 = performance.now(); H = CBZ.carry(ch, obj, { how: P.how || t.how || undefined, side: P.side || t.side || undefined, hold: t.hold, now: P.now !== 0 }); if (H && P.open) CBZ.carry.open(ch, obj, 1); W.ms = (W.ms || 0) + performance.now() - t0; if (!H) err = "not held"; }
         } catch (e) { err = String(e && e.stack || e); }
         W.rigs.push({ id, ch, obj, H, err });
       });

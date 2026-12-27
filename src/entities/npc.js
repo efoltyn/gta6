@@ -480,6 +480,7 @@
       const VT = CBZ.vitals;
       const busy = !!(VT && VT.busy(n));
       if (VT && speed > 0) speed *= VT.speedMul(n);
+      if (n.char && n.char._load) speed *= n.char._load.slow;
       const paused = n.pause > 0 || busy;
       if (n.pause > 0) n.pause -= dt;
       const pdx = gp.x - CBZ.player.pos.x, pdz = gp.z - CBZ.player.pos.z;

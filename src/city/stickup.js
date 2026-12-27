@@ -158,7 +158,7 @@
     bag.x = m.pos.x + Math.sin(yaw) * 0.7; bag.z = m.pos.z + Math.cos(yaw) * 0.7;
     bag.y = floorY(bag.x, bag.z, (m.pos.y || 0) + 0.6);
     if (bag.mesh) {
-      if (bag.mesh.parent) bag.mesh.parent.remove(bag.mesh);
+      CBZ.cashBags.offBody(bag);
       if (root) root.add(bag.mesh);
       bag.mesh.visible = true;
       bag.mesh.position.set(bag.x, bag.y, bag.z);
@@ -167,7 +167,6 @@
     }
     bag.carried = false; bag.air = false; bag._cbzBy = null; bag._cbzStowed = null;
     m._cbzHeldBag = null; m._cbzBag = null;
-    if (!m.dead && m.char && CBZ.setCharPose) { try { CBZ.setCharPose(m.char, "stand"); } catch (e) {} }
     return bag;
   }
   function bags() { const B = CBZ.cashBags; if (!B || !B.list) return []; try { return B.list(); } catch (e) { return []; } }
