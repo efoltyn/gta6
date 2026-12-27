@@ -1381,7 +1381,7 @@
       merged.receiveShadow = b.proto.receiveShadow;
       merged.renderOrder = b.proto.renderOrder;
       if (b.proto.userData && b.proto.userData.carGlass) merged.userData.carGlass = true;
-      merged.userData.doorsShut = true;
+      merged.userData.doorsShut = true; if (merged.material.userData.cabinCodes) merged.geometry._cbzFar = { up: 1 };      // (the cards inside: from afar the light cabin has walls of its own)
       merged.matrixAutoUpdate = false;
       visual.add(merged);
       shut.push(merged);

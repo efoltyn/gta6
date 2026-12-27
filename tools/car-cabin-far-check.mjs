@@ -16,7 +16,7 @@ for (const phone of [false, true]) {
     for (const d of path) { const s = at(Math.abs(d)); ok(s.light !== s.whole, `${phone ? "phone" : "desk"} ${q.style} at ${d} m: ${s.light ? "both" : "empty"}`); if (d > 0 && s.whole && turn == null) turn = d; }
     ok(Math.abs(turn - C.cabinFar.in) < 2.5, `${phone ? "phone" : "desk"} ${q.style}: the whole cabin from ${turn} m, not ${C.cabinFar.in}`);
     if (phone) ok(!rooms().some((o) => o.name === "cabin_room"), `phone ${q.style}: still holds the whole cabin at 90 m`);
-    const L = rooms().find((o) => o.name === "cabin_lite"), t = L ? (L.geometry.index ? L.geometry.index.count : L.geometry.attributes.position.count) / 3 : 0; ok(t > 300 && t < 2200, `${q.style}: a light cabin of ${t} triangles`); most = Math.max(most, t); least = Math.min(least, t);
+    const L = rooms().find((o) => o.name === "cabin_lite"), t = L ? (L.geometry.index ? L.geometry.index.count : L.geometry.attributes.position.count) / 3 : 0; ok(t > 250 && t < 900, `${q.style}: a light cabin of ${t} triangles`); most = Math.max(most, t); least = Math.min(least, t);
     W.scrap(c);
   }
   console.log(`${phone ? "phone" : "desk "} ${n} kinds, light cabin ${least} to ${most} triangles, whole one inside ${C.cabinFar.in} m`);

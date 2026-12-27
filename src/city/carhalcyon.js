@@ -222,7 +222,7 @@
   }
   // a rim of ivory as thin as a finger on four bundles of wire (playercars.js steeringWheel)
   function banjo(W, r, R, k) {
-    const steel = R.metal, ivory = R.rim; W.ring(r, 0.0105, ivory); if (W.q > 1) W.ring(r * 0.982, 0.0034, steel, k.mtx(0, 0, -0.0095));
+    const steel = R.metal, ivory = R.rim; W.hoop(r, 0.0105, ivory); if (W.q > 1) W.hoop(r * 0.982, 0.0034, steel, k.mtx(0, 0, -0.0095));
     for (const a of [0.42, Math.PI - 0.42, Math.PI + 0.62, -0.62]) for (let i = W.q ? -1 : 0; i <= (W.q ? 1 : 0); i++) { const u = i * 0.026, c = Math.cos(a), e = Math.sin(a); W.tube([[c * 0.030 - e * u * 0.5, e * 0.030 + c * u * 0.5, 0.006], [c * r - e * u, e * r + c * u, 0.001]], W.q ? 0.0021 : 0.005, steel, { n: 4, cap: null }); }
     W.tube([[0, 0, 0.016], [0, 0, -0.008]], 0.045, steel, { n: W.pick(6, 12, 20) }); W.pillow(0.070, 0.070, 0.020, 0.8, ivory, k.mtx(0, 0, -0.009), W.pick(6, 12, 20)); if (W.q) W.tube([[0, 0, -0.016], [0, 0, -0.0225]], 0.014, k.stuff(0x5a1420, "gloss"), { n: 12 });
   }
