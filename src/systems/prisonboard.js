@@ -118,12 +118,18 @@
   }
   /* he comes over to you, wherever you have got to, and says it once. He goes
      where he can walk: put a wall between you and he stops, and after a moment
-     he leaves it and asks again later. -1 = it did not come to an answer. */
+     he leaves it and asks again later. In your own cell he comes to the door of
+     it. -1 = it did not come to an answer. */
   function* fetch(o, line, yes, no) {
-    let t = 0, re = 0, lost = 0;
+    let t = 0, re = 0, lost = 0, door = null;
     yield function (dt) {
       t += dt; const p = player.pos, d = Math.hypot(p.x - o.pos.x, p.z - o.pos.z); o.look = player;
       if (o.gone || trouble()) return true;
+      if (S.inCell()) {
+        if (!door) { door = S.mouth(0.85, 0); const out = S.mouth(1.4, 0); o.go([[out.x, out.z], [door.x, door.z]], 1.7, door.yaw); }
+        return t > 16 || o.at();
+      }
+      door = null;
       if ((re -= dt) <= 0) {
         re = 0.4;
         if (Math.abs(p.y - o.pos.y) > 1.2 || CBZ.wallBetween && CBZ.wallBetween(o.pos.x, o.pos.z, p.x, p.z, o.pos.y + 0.9)) { o.path.length = 0; lost += 0.4; }
@@ -131,9 +137,9 @@
       }
       return t > 16 || lost > 3 || d < 1.9 && !lost;
     };
-    if (lost || trouble() || o.gone || Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z) > 3) return -1;
+    if (lost || trouble() || o.gone || Math.hypot(player.pos.x - o.pos.x, player.pos.z - o.pos.z) > (door ? 4.6 : 3)) return -1;
     o.path.length = 0; o.face(player); o.say(line, 3.4);
-    const at = function () { return { x: o.pos.x, y: (o.pos.y || 0) + 1.35, z: o.pos.z }; }, a = S.ask([{ verb: yes, at: at, near: 4 }, { verb: no, at: at, near: 4 }]);
+    const at = function () { return { x: o.pos.x, y: (o.pos.y || 0) + 1.35, z: o.pos.z }; }, a = S.ask([{ verb: yes, at: at, near: 5 }, { verb: no, at: at, near: 5 }]);
     yield [function () { o.face(player); return a() || o.gone || trouble(); }, 13]; S.unask();
     if (a.pick < 0 && (o.gone || trouble())) return -1;
     return a.pick === 0 ? 1 : 0;
@@ -263,10 +269,13 @@
       k -= (w.verdict === "warned" ? 0.4 : w.verdict === "restricted" ? 1.0 : w.verdict === "seg" ? 1.9 : 0) * fresh * (w.kind === "assault" || w.kind === "escape" ? 1.6 : 1);
       if (w.W && w.W.dead && upheld(w)) k -= 12;
     }
+    k -= Math.min(2, rec.absent || 0) * 0.6;
     if (rec.letter) k += 1.4; if (rec.denied) k += Math.min(2, rec.denied); if (says.own) k += Math.min(2, says.own * 1.2); if (says.blame) k -= says.blame * 0.6;
     if (says.lie) k -= says.lie * 1.6; if (says.home) k += 1; if (says.did) k += says.did;
     return k;
   }
+  // called, and not there: a day later, and it is in the file
+  function missed(rec) { rec.absent = (rec.absent || 0) + 1; rec.board += 24; rec.mail.push("absent"); }
   // three people. The captain only cares what you were like to hold
   function votes(rec, says, lv) {
     const k = weigh(rec, says), need = 3.2 + lv * 0.7, seg = rec.writeups.filter(function (w) { return w.verdict === "seg"; }).length;
@@ -282,7 +291,7 @@
     let o = S.adopt(gd); if (!o) return;
     const r = yield* fetch(o, "The Board's ready for you. Tuck your shirt in.", "Go with him", '"I\'m not going."');
     if (r < 0) return;
-    if (r === 0) { rec.board += 24; rec.mail.push("absent"); o.say("I'll tell them that."); yield 1.4; return; }
+    if (r === 0) { missed(rec); o.say("I'll tell them that."); yield 1.4; return; }
     S.setCustody(true); S.fade(1, 0.5); yield S.black;
     const P = PANEL.map(function (p, i) {
       const A = S.cast(p.id, p.o), c = R.chairs[i]; A.sit({ x: c.x, y: 0, z: c.z, face: 0, kind: "chair", cushion: c.cushion, floorBelow: 0 }, true);
@@ -302,7 +311,7 @@
     };
     // ---- what is in the file
     const days = Math.max(1, Math.round((S.hours() - S.at(rec.day0, 6)) / 24)), held = rec.writeups.filter(upheld);
-    ch.ch._custLook = false; ch.say(rec.denied ? "You've sat there before." : days < 2 ? "You haven't been with us long." : "You've been here " + S.num(Math.min(24, days)) + " days.", 3); yield 2.8;
+    ch.ch._custLook = false; ch.say(rec.absent ? "You were called once and didn't come." : rec.denied ? "You've sat there before." : days < 2 ? "You haven't been with us long." : "You've been here " + S.num(Math.min(24, days)) + " days.", 3); yield 2.8;
     if (!held.length) { ab.ch._custLook = false; ab.say(rec.writeups.length ? "One warning. Nothing that stuck." : "There's nothing written on this page.", 3); yield 2.8; }
     // the worst of it, and the latest of it: two at the most
     const ask = held.slice().sort(function (a, b) { return (b.hours || 0) - (a.hours || 0) || b.t - a.t; }).slice(0, 2);
@@ -357,10 +366,10 @@
       if (S.held()) { rec.turned = true; rec.visitAt += 24; rec.mail.push("turned"); return; }
       if (now > rec.visitAt + 3) { rec.visitAt = S.next(14, now); rec.missed = true; return; }
     }
-    if (now >= rec.board && (S.held() || now > rec.board + 3)) { rec.board += 24; rec.mail.push("moved"); return; }
+    if (now >= rec.board && (S.held() || now > rec.board + 3)) { if (S.held()) { rec.board += 24; rec.mail.push("moved"); } else missed(rec); return; }
     const due = now >= rec.board ? board : !rec.noVisit && now >= rec.visitAt ? visit : null;
     if (!due || cool > 0 || !able() || !intake()) return;
-    const gd = S.officer(player.pos.x, player.pos.z, 28, true); if (!gd) return;
+    const m = S.inCell() ? S.mouth(1.4, 0) : player.pos, gd = S.officer(m.x, m.z, 28, true); if (!gd) return;
     cool = 12; S.play(due === board ? "board" : "visit", due(gd), { custody: false });
   });
   // how it ended, for the next time she sees you

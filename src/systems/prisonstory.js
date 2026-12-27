@@ -424,13 +424,13 @@
   S.spare = function (gd) {
     return !!(gd && gd.group && gd.kind !== "warden" && !gd.dead && !(gd.ko > 0) && !gd.tied && !gd.asleep && !gd._escort && !(gd.hunt > 0) && !(gd.investigate && gd.investigate.t > 0));
   };
-  // the nearest of them; clear: with nothing between him and there, so he can walk it
+  // the nearest of them; clear: on this floor, with nothing between him and there, so he can walk it
   S.officer = function (x, z, r, clear) {
     let best = null, bd = (r || 60) * (r || 60);
     for (const gd of CBZ.guards || []) {
       if (!S.spare(gd) || gd.group.visible === false) continue;
       const dx = gd.group.position.x - x, dz = gd.group.position.z - z, d = dx * dx + dz * dz;
-      if (d < bd && !(clear && CBZ.wallBetween && CBZ.wallBetween(gd.group.position.x, gd.group.position.z, x, z, 0.9))) { bd = d; best = gd; }
+      if (d < bd && !(clear && (Math.abs(gd.group.position.y - player.pos.y) > 1.2 || CBZ.wallBetween && CBZ.wallBetween(gd.group.position.x, gd.group.position.z, x, z, player.pos.y + 0.9)))) { bd = d; best = gd; }
     }
     return best;
   };
@@ -511,6 +511,10 @@
     const cb = CBZ.cellblock, c = cb && cb.playerCell; if (!c) return null;
     const dx = c.dx || 0, dz = c.dz || 0;
     return { x: c.doorX + dx * out - dz * (side || 0), z: c.doorZ + dz * out + dx * (side || 0), y: c.fy || 0, yaw: Math.atan2(-dx, -dz), cell: c };
+  };
+  S.inCell = function () {
+    const cb = CBZ.cellblock, c = cb && cb.playerCell, p = player.pos;
+    return !!(c && Math.hypot(p.x - c.x, p.z - c.z) < 2.3 && Math.abs(p.y - (c.fy || 0)) < 1);
   };
   // where a man stands to reach something lying on his own bunk (q): on the
   // room's side of it, level with the thing. nx, nz = off the bed toward him
