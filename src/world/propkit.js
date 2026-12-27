@@ -19,7 +19,7 @@
      CBZ.PROP_MODELS       name => (b, o) laying that thing into b, foot on y 0, front to +z, metres
      CBZ.propModel(name, o)   its geometry, made once
      CBZ.propKind(name, o)    the same with its roles: { whole, parts: [{ geo, role, kind }], plain }
-     CBZ.propStand(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
+     CBZ.propPool(root, name, o, [[x, y, z, turn, scale] ...], { cast })   so many of it, one pool
 ============================================================ */
 (function () {
   "use strict";
@@ -235,7 +235,7 @@
     const p = MAKE[name].plain; if (p) q.plain = typeof p === "function" ? p(o || {}) : p; KINDS.set(k, q); return q;
   };
   // so many of one thing at [[x, y, z, turn, scale], ...]: one pool
-  CBZ.propStand = function (root, name, o, at, opt) {
+  CBZ.propPool = function (root, name, o, at, opt) {
     const g = CBZ.propModel(name, o); if (!g || !at.length) return null; const im = new THREE.InstancedMesh(g, CBZ.propMaterial(), at.length), m = new THREE.Matrix4(), q = new THREE.Quaternion(), v = new THREE.Vector3(), s = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
     at.forEach(function (p, i) { im.setMatrixAt(i, m.compose(v.set(p[0], p[1], p[2]), q.setFromAxisAngle(up, p[3] || 0), s.setScalar(p[4] || 1))); });
     im.name = name; im.castShadow = !!(opt && opt.cast); im.receiveShadow = true; im.instanceMatrix.needsUpdate = true; root.add(im); return im;
