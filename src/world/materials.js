@@ -181,8 +181,8 @@
     "float cbzNoise( vec3 p ) { vec3 q = p + 1.3 * sin( p.yzx * 1.31 + vec3( 1.7, 4.1, 2.3 ) ); return 0.5 + 0.1667 * ( sin( q.x * 2.3 ) + sin( q.y * 2.7 + 1.3 ) + sin( q.z * 2.1 + 2.9 ) ); }\n" +
     // fine: how many metres of it a dot of the screen covers. What is smaller than that is not there
     // cbzGrain: six waves that cross every way, -1..1, p in radians: no direction, no repeat an eye finds
-    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { p += 2.1 * sin( p.yzx * 0.31 + vec3( 0.0, 2.1, 4.2 ) ) + 1.3 * sin( p.zxy * 0.73 + vec3( 1.0, 3.7, 5.3 ) ); vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
-    "vec3 cbzSkin( vec3 c, float near, float fine ) {\n" +
+    "float cbzGrain( vec3 p ) { p += 2.1 * sin( p.yzx * 0.31 + vec3( 0.0, 2.1, 4.2 ) ) + 1.3 * sin( p.zxy * 0.73 + vec3( 1.0, 3.7, 5.3 ) ); vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
+    "#ifndef CBZ_HAIR\nvec3 cbzSkin( vec3 c, float near, float fine ) {\n" +
     "\tfloat fair = smoothstep( 0.24, 0.74, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), bl = max( 0.0, vBodyFx.y ), ha = 0.72 * smoothstep( 0.22, 0.62, - vBodyFx.y ) + 0.40 * max( 0.0, - vBodyFx.y ) * ( 1.0 - smoothstep( 0.22, 0.62, - vBodyFx.y ) ), dry = max( 0.0, 4.0 - vBodyFx.w ), hd = step( 1.5, vBodyFx.z ), pk = hd * ( vBodyFx.z - 2.0 ), nl = smoothstep( 0.80, 1.0, pk ), lz = mix( vBodyFx.z, 0.30, hd ), lip = smoothstep( 0.455, 0.545, lz );\n" +
     // (a fair skin in the sun is not white: what is picked for it is its colour in shade)
     "\tc *= mix( vec3( 1.0 ), vec3( 0.90, 0.84, 0.82 ), fair );\n" +
@@ -240,7 +240,9 @@
     // (grey hair is white hairs among dark ones)
     "\tfloat grey = fair * ( 1.0 - smoothstep( 0.10, 0.32, sat ) ) * ( 1.0 - 0.6 * cbzHFar );\n" +
     "\tc *= 1.0 - grey * ( kind > 0.5 ? 1.0 : 0.4 ) * ( 0.10 + 0.34 * smoothstep( 0.50, 0.85, mix( cbzH.a, 1.0 - cbzH.g, cbzCrop ) ) );\n" +
-    "\tvec2 lp = vHairUv * ( kind > 0.5 ? vec2( 17.0, 3.0 ) : vec2( 70.0 ) ); float lock = cbzNoise( vec3( lp, 2.0 ) ) + 0.6 * cbzNoise( vec3( lp * 2.4 + 5.0, 7.0 ) ) - 0.8;\n" +
+    // (locks lie side by side; coils draw together this way and that, and go white in patches)
+    "\tfloat lock; if ( kind > 0.5 ) { vec2 lp = vHairUv * vec2( 17.0, 3.0 ); lock = cbzNoise( vec3( lp, 2.0 ) ) + 0.6 * cbzNoise( vec3( lp * 2.4 + 5.0, 7.0 ) ) - 0.8; }\n" +
+    "\telse { lock = ( 0.38 - 0.12 * fair ) * cbzGrain( vec3( vHairUv * 150.0, 3.0 ) ) * ( 1.0 - 0.8 * cbzHFar ); c *= 1.0 - fair * ( 0.17 + 0.05 * grey * cbzGrain( vec3( vHairUv * 62.0, 9.0 ) ) ); }\n" +
     "\tc *= ( 1.0 + ( cbzH.g - 0.5 ) * mix( 1.4, 0.62 - 0.25 * nap, fair ) * ( 1.0 - 0.45 * cbzHFar ) ) * ( 1.0 + ( 0.34 - 0.26 * shorn ) * lock ) * ( 1.0 + mix( 0.30, 0.16, fair ) * ( 1.0 - cbzCrop ) * ( cbzH.a - 0.5 ) );\n" +
     // (deep in fair hair it is brown, never black: the light still comes through)
     "\tc = pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.45 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vBodyFx.x * mix( vec3( 0.62 ), vec3( 0.36, 0.42, 0.44 ), fair ) );\n\treturn c;\n" +
@@ -326,7 +328,8 @@
     };
 // (hair: one of a sheet of them is a number, which says whether it grows here and how light it is; curls, a blur of them)
     const num = (n) => { const q = Math.sin(n * 127.1 + 3.7) * 43758.5453; return q - Math.floor(q); };
-    const strand = (uv, grows) => (grows < 0.5 ? noise(uv[0] * 120, uv[1] * 120, uv[0] * 40) : num(Math.floor(uv[0] * 90 + 1.2 * Math.sin(uv[1] * 11 + Math.floor(uv[0] * 12) * 2.1))));
+    const grain = (x, y, z) => { const S = Math.sin, a = x + 2.1 * S(y * 0.31) + 1.3 * S(z * 0.73 + 1), b = y + 2.1 * S(z * 0.31 + 2.1) + 1.3 * S(x * 0.73 + 3.7), c = z + 2.1 * S(x * 0.31 + 4.2) + 1.3 * S(y * 0.73 + 5.3); return 0.36 * (S(0.82 * a + 0.41 * b - 0.40 * c + 0.3) + S(-0.35 * a + 0.77 * b + 0.53 * c + 1.9) + S(0.44 * a - 0.56 * b + 0.70 * c + 4.1) + S(0.14 * a + 1.07 * b - 0.33 * c + 2.2) + S(-0.65 * a - 0.07 * b + 0.64 * c + 5.1) + S(0.68 * a + 0.53 * b + 0.64 * c + 0.7)); };
+    const strand = (uv, grows) => (grows < 0.5 ? 0.5 + 0.5 * grain(uv[0] * 280, uv[1] * 280, 3) : num(Math.floor(uv[0] * 90 + 1.2 * Math.sin(uv[1] * 11 + Math.floor(uv[0] * 12) * 2.1))));
     const cut = (thin, uv, grows) => thin > 0.02 && strand(uv, grows) < thin;
     CBZ.bodyDetailJS = function (s) {
       const fx = s.fx, p = s.O; if (!s.hair && (fx[3] > 0.01 && fx[3] < 0.26 || fx[3] > 0.77 && fx[3] < 0.98)) return skinJS(s);
@@ -334,7 +337,7 @@
       if (s.hair) {
         const n = s.N, x = fx[0], q0 = fx[2] * 2 - 1, q1 = (fx[3] * 255 - 128) / 63, grows = Math.hypot(q0, q1), a = 1 / Math.max(1 + n[1], 0.02), b = -n[0] * n[2] * a, T = [q0 * (1 - n[0] * n[0] * a) + q1 * b, -q0 * n[0] - q1 * n[2], q0 * b + q1 * (1 - n[2] * n[2] * a)];
         const g = strand(s.uv || [0, 0], grows) - 0.5, fair = ss(0.06, 0.40, 0.30 * s.col[0] + 0.59 * s.col[1] + 0.11 * s.col[2]), e = 1 - Math.max(0, Math.min(1, dt(n, s.V))), d = dt(T, H) / (Math.hypot(T[0], T[1], T[2]) || 1) / hl + 0.2 * g;
-        return { col: s.col.map((c, i) => Math.pow(Math.max(0, c * (1 + g * mx(1.0, 0.5, fair))), 1 + 0.45 * x) * (1 - x * mx(0.62, [0.36, 0.42, 0.44][i], fair))), N: null, rim: 1 + 0.55 * e * e * e * e + (grows > 0.8 ? 0.85 : 0.2) * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(n, s.toCam || s.V) + 0.2)) };
+        return { col: s.col.map((c, i) => Math.pow(Math.max(0, c * (1 + g * mx(1.0, 0.5, fair)) * (grows < 0.5 ? 1 - 0.17 * fair : 1)), 1 + 0.45 * x) * (1 - x * mx(0.62, [0.36, 0.42, 0.44][i], fair))), N: null, rim: 1 + 0.55 * e * e * e * e + (grows > 0.8 ? 0.85 : 0.2) * Math.pow(Math.max(0, 1 - d * d), 14) * Math.max(0, Math.min(1, dt(n, s.toCam || s.V) + 0.2)) };
       }
       let k = 1 + 0.030 * (noise(p[0] * 62, p[1] * 62, p[2] * 62) - 0.5), N = null;
       if (fx[2] > 0.02) {
