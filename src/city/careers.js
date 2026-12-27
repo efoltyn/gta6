@@ -829,15 +829,14 @@
      has: it lies there until he takes it, it is in his left hand while he walks, and it stays where he leaves it. */
   let BAG = null, bagAt = null, bagIn = null;
   function bagMesh() {
-    if (BAG || !THREE || !CBZ.handCarry) return BAG; const ink = (h) => (CBZ.cmat ? CBZ.cmat(h) : new THREE.MeshLambertMaterial({ color: h }));
-    BAG = new THREE.Group(); BAG.name = "job-bag"; const add = (w, h, d, c, x, y, z) => { const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), ink(c)); m.position.set(x, y, z); m.castShadow = true; BAG.add(m); };
-    add(0.2, 0.22, 0.46, 0x2c3138, 0, -0.2, 0); add(0.206, 0.03, 0.466, 0x4a525c, 0, -0.1, 0); add(0.05, 0.226, 0.03, 0x1a1d21, 0.08, -0.2, 0.13); add(0.05, 0.226, 0.03, 0x1a1d21, 0.08, -0.2, -0.13); add(0.02, 0.07, 0.02, 0x1a1d21, 0, -0.055, 0.1); add(0.02, 0.07, 0.02, 0x1a1d21, 0, -0.055, -0.1); add(0.022, 0.02, 0.22, 0x1a1d21, 0, -0.02, 0); return BAG;
+    if (BAG || !CBZ.handCarry || !CBZ.itemCarried) return BAG;
+    BAG = CBZ.itemCarried("moneybag", { state: "closed", canvas: 0x2c3138, scale: 0.68 }); if (BAG) BAG.name = "job-bag"; return BAG;
   }
   function bagOut() { if (bagIn) CBZ.handCarry(bagIn, null); bagIn = null; if (BAG && BAG.parent) BAG.parent.remove(BAG); }
   // "hand" | a place | null: gone
   function bagTo(at) {
     if (!at && !bagAt) return; if (!bagMesh()) return; bagOut(); bagAt = at; if (!at || at === "hand") return;
-    const A = CBZ.city && CBZ.city.arena, y = at.y != null ? at.y : CBZ.groundAt ? CBZ.groundAt(at.x, at.z, 2.5) : 0; if (!A || !A.root) return; BAG.scale.setScalar(1); BAG.position.set(at.x, (isFinite(y) ? y : 0) + 0.31, at.z); BAG.rotation.set(0, 0.7, 0); A.root.add(BAG);
+    const A = CBZ.city && CBZ.city.arena, y = at.y != null ? at.y : CBZ.groundAt ? CBZ.groundAt(at.x, at.z, 2.5) : 0; if (!A || !A.root) return; BAG.scale.setScalar(1); BAG.position.set(at.x, (isFinite(y) ? y : 0) + BAG.userData.foot, at.z); BAG.rotation.set(0, 0.7, 0); A.root.add(BAG);
   }
   function bagHand() {                                    // (both hands are needed for a gun, a wheel or a fight)
     if (bagAt !== "hand" || !BAG) return; const p = CBZ.player, ch = CBZ.playerChar, busy = !ch || p.driving || p.dead || (p._fighting || 0) > 0 || !!(CBZ.cityHasGun && CBZ.cityHasGun());
