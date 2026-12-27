@@ -2766,6 +2766,8 @@
            fourteen identical specks in the faction colour. The banner already
            carries "which army is that" at any range. */
         const s = (b.men && b.men[k]) || null;
+        // road.js has him out of the ranks: his place stays empty, and this is where it is
+        if (s && C.away[s.id]) { const sl = C.slotOf[s.id] || (C.slotOf[s.id] = {}); sl.x = x; sl.z = z; sl.yaw = f.yaw; continue; }
         const bm = pushMan("b" + b.id + ":" + k, x, z, y, f.yaw, bob, manScale(Math.sqrt(d2)),
                 s ? markOf(s, b) : flatMark(b.colour, 0xc79a63), s, b, bspd);
         if (s) bm.mount = rides(s);

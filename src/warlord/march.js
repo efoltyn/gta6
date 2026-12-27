@@ -286,10 +286,10 @@
       after(3.4, function () { F().water = Math.max(0, F().water - 3); X.say(a, line(["God keep you.", "I thought you had gone.", "I can walk."])); X.act(a, "stand"); if (a.st === "down") comeBack(a); home(h); helper = null; W.emit("march:saved", { s: a.s }); });
     } });
   }
-  function home(h) {
+  function home(h, as) {
     if (h.out) return;
     C.away[h.s.id] = 2;
-    X.go(h, h.x, h.z, { pace: 5, near: 1.5, track: function () { h.pace = Math.max(4.6, C.speed() * 1.35 + 2); return C.slotOf[h.s.id] || S.you; }, done: function () { delete C.away[h.s.id]; X.gone(h); } });
+    X.go(h, h.x, h.z, { pace: 5, near: 1.5, as: as || null, track: function () { h.pace = Math.max(4.6, C.speed() * 1.35 + 2); return C.slotOf[h.s.id] || S.you; }, done: function () { delete C.away[h.s.id]; X.gone(h); } });
   }
   M.home = home;
 

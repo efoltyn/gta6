@@ -95,42 +95,11 @@
      ?endgame=off    the run can never end — no victory, no death
      ?event=<id>     DEBUG: fire that card on demand. `?event=list` prints the
                      library to the console. Never be blocked on a random roll.
-     ?shown=off      THE SHOW-DON'T-TELL REVERT, and it is the same word in
-                     warlord/territory.js. Everything below happens as it used
-                     to: nobody walks in or out, no fire is lit, an ambush
-                     lands wherever the sand allowed and a sentence is typed
-                     about it. The state changes are identical either way —
-                     this flag reverts the PICTURE and nothing else.
 
-   2026-09-01 — SHOW DON'T TELL, THE SECOND PASS (owner: "death isn't shown …
-   as does a ton of the app"). warlord/deaths.js fixed the death; this is the
-   same failure everywhere else in this file, and it had one shape: a dramatic
-   mechanic was an array mutation plus a string.
-     · THE MUTINY was the worst of it. N men vanished out of the drawn column,
-       and the band they became was built at {x: S.you.x, z: S.you.z} — inside
-       you, geometrically — AND WAS NEVER PUSHED ONTO S.bands AT ALL, so it was
-       not on the map, had no banner, and could not be seen from any camera on
-       any frame. A card then described a fire and two sides that did not
-       exist. They walk out now, across ground, to their own side of a fire
-       this file lights, and campaign.js's own party() raises their banner over
-       them the moment they are on S.bands — which is the whole "raise their
-       banner" for free.
-     · EVERY RECRUITMENT was W.toast("+" + men(n)) — the column riding behind
-       you is the premise of campaign.js, and joiners were told three times
-       (HUD, toast, log) and shown none. They arrive now: join() batches the
-       men of one decision into a real party standing one CONTACT radius out,
-       it walks in at the island's own band speed, and it folds into the
-       roster when its road meets yours.
-     · AN AMBUSH MATERIALISED 60 m FROM THE CAMERA and the game typed a
-       sentence about it. spawnBandNear({hidden:true}) now puts them where the
-       ground hides them from your eye and lays a dust road ahead of them, so
-       the first thing you get is dust and the second is men over a rise.
-   The eight toasts those three used to fire are gone from the game and kept
-   behind ?shown=off — a thing that is shown does not also need to be narrated,
-   and the A/B has to be able to measure the sentence it replaced rather than
-   measure a deletion. Same reason warlord/deaths.js keeps the old plank
-   behind ?deaths=old instead of leaving it behind in battle.js: one path in
-   the game, one switch between the two answers.
+   WHAT HAPPENS IS SHOWN, NOT TYPED. Mutineers walk out across the sand to
+   their own fire, joiners walk in and fold into the column, an ambush comes
+   over a rise with its dust in front of it, and road.js gives everybody you
+   meet between places something to be doing.
 ============================================================ */
 (function () {
   "use strict";
@@ -154,9 +123,6 @@
   const FLAG_NOLOYALTY = FLAG_NOEVENTS || QP.get("loyalty") === "off";
   const FLAG_NOWEATHER = FLAG_NOEVENTS || QP.get("weather") === "off";
   const FLAG_NOEND = FLAG_NOEVENTS || QP.get("endgame") === "off";
-  /* ONE FLAG FOR THE WHOLE SHOW-DON'T-TELL PASS, and warlord/territory.js
-     reads the same word. Two files fixing one failure want one switch. */
-  const FLAG_NOSHOW = FLAG_NOEVENTS || QP.get("shown") === "off";
 
   const E = W.events = W.events || {};
   const clamp = W.clamp;
@@ -326,7 +292,7 @@
     if (Math.abs(v.loy - was) < 0.5) return;
     if (why) { v.why = why; v.whyDay = S.day; }
     const nowMood = mood().label;
-    if (nowMood !== wasMood && !FLAG_NOSHOW) {
+    if (nowMood !== wasMood) {
       v.pulse = v.loy > was ? 1 : -1;
       if (W.feel && W.feel.ui) safe(function () { W.feel.ui(v.loy > was ? "good" : "bad"); });
     }
@@ -828,6 +794,7 @@
     if (map && getComputedStyle(map).display !== "none") return false;
     // and not over somebody else's rail — the encounter, an outpost's verbs
     if (ctx.verbsOpen && ctx.verbsOpen()) return false;
+    if (W.road && W.road.busy()) return false;               // an answer is still being carried out
     return true;
   }
 
@@ -863,10 +830,14 @@
             W.emit("events:choice", { id: card.id, choice: c.key || c.label });
             CARD = null;
             hush();
-            safe(function () { if (c.run) c.run(); });
-            safe(function () { settleCast(card); });
-            safe(paintChips);
-            if (ctx.paintHud) ctx.paintHud();
+            const run = function () {
+              safe(function () { if (c.run) c.run(); });
+              safe(function () { settleCast(card); });
+              safe(paintChips);
+              if (ctx.paintHud) ctx.paintHud();
+            };
+            // road.js: you see it done, and then it has been done
+            if (!(W.road && W.road.play(card, c.key, run))) run();
           },
         });
       })(choices[i]);
@@ -879,6 +850,7 @@
       sub: headline.length > 20 ? "" : esc(card.tag || card.sub || ""),
       options: opts,
     });
+    if (W.road) W.road.talk(card.band);
     talk(card.band, card.say);
     W.emit("events:card", { id: card.id });
     return CARD;
@@ -899,10 +871,12 @@
   function aLine(arr) { return arr[(Math.random() * arr.length) | 0]; }
   function mouthOf(b) {
     if (b._mouth) return b._mouth;
+    // the man who walked out to you, if one did, down on the ground if he is sitting on it
+    const who = function () { return (W.road && W.road.lead(b)) || b; };
     b._mouth = {
-      get x() { return b.x; },
-      get z() { return b.z; },
-      get y() { return groundAt(b.x, b.z); },
+      get x() { return who().x; },
+      get z() { return who().z; },
+      get y() { const m = who(); return groundAt(m.x, m.z) - 0.85 * (m.low || 0); },
       get dead() { return S.bands.indexOf(b) < 0; },
     };
     return b._mouth;
@@ -1072,7 +1046,7 @@
   function fastForward() { return !!(W.clock && W.clock.scale && W.clock.scale() > 2); }
   let staging = false;         // the ?event= debug stager is not a moment
   function canStage() {
-    if (FLAG_NOSHOW || staging || !ctx) return false;
+    if (staging || !ctx) return false;
     if (W.phase() !== "campaign") return false;
     if (fastForward()) return false;
     const D = W.desert;
@@ -1157,6 +1131,8 @@
       if (W.props && W.props.forget) safe(function () { W.props.forget(g); });
     }
   }
+  /* somebody kicks sand over it */
+  E.douse = function (x, z) { for (let i = 0; i < lit.length; i++) { const p = lit[i].g.position; if (Math.hypot(p.x - x, p.z - z) < 3) lit[i].t = Math.min(lit[i].t, 1.4); } };
   function darkenStage() {
     for (let i = 0; i < lit.length; i++) {
       const g = lit[i].g;
@@ -1601,13 +1577,14 @@
       if (sp.crates) cratesAt(b.x + Math.cos(b.yaw) * 2.4, b.z - Math.sin(b.yaw) * 2.4, 900);
       if (rider) {
         march(b, { chase: true, arrive: CONTACT_M * 0.85, budget: 120,
-                   done: function () { if (CAST && CAST.L === L && W.phase() === "campaign") fireCast(); } });
+                   done: function () { if (CAST && CAST.L === L) CAST.rider = false; } });
         trailBehind(b, (Math.hypot(b.x - S.you.x, b.z - S.you.z) / BAND_SPEED) * 1.4);
       }
       bands.push(b);
     }
     CAST = { L: L, bands: bands, t: 0, spec: list, rider: !!(list[0].mode === "approach" && !o.near),
              arg: Object.assign({}, o.arg || {}, { band: bands[0], bands: bands, cast: list[0] }) };
+    if (W.road) safe(function () { W.road.stage(L.id, bands); });
     return CAST;
   }
   function castOnMap(c) {
@@ -1639,7 +1616,9 @@
     if (!castOnMap(c)) { dropCast(); return; }
     const b = c.bands[0];
     const d = Math.hypot(b.x - S.you.x, b.z - S.you.z);
-    if (!c.rider && d < CARD_REACH) { fireCast(); return; }
+    // near enough to talk, once there is somebody to talk to (road.js)
+    if (!c.rider && d < CARD_REACH) { if (!W.road || W.road.met(b, dt)) fireCast(); return; }
+    if (W.road && d > CARD_REACH + 20) W.road.left(b);
     if (d > CAST_DROP_M || c.t > CAST_DROP_S) dropCast();
   }
   /* THE LENS TURNS TO THEM. campaign.js's camera orbits you and keeps the yaw
@@ -1874,6 +1853,7 @@
       if (b && (b.cast || b.castBorn || b.transient || b.await || b.joining)) removeBand(b);
     }
     leaving.length = 0;
+    if (W.road) W.road.clear();
     darkenStage();
     return true;
   };
@@ -1949,10 +1929,8 @@
        you would SEE them, which is precisely why you saw them appear. Nothing
        arrives on this island; things are instantiated on it, and then a
        sentence is typed about the thing that just happened silently in front
-       of the camera.
-
-       ?shown=off puts the old roll back, byte for byte. */
-    const wantHidden = opts.hidden && !FLAG_NOSHOW && D && D.landPoint;
+       of the camera. */
+    const wantHidden = opts.hidden && D && D.landPoint;
     if (wantHidden) {
       /* 260 m rather than the old 60: far enough that a ridge can stand
          between you, near enough that they are on you inside half a minute at
@@ -1994,527 +1972,292 @@
   const LIB = [];
   function add(o) { LIB.push(o); return o; }
 
-  /* ---- 1. deserters. Free men, and free men are the most expensive kind. */
+  /* Every meeting here is `cast` (who is standing on the road, built by core)
+     and `build` (what you can say to them). road.js decides what they are
+     doing there and plays the answer; `run` is only what it comes to. */
+  const RIDE = "RIDE ON";
+  const choice = function (key, label, cls, hint, run, o) { return Object.assign({ key: key, label: label, cls: cls, hint: hint, run: run }, o || {}); };
+  const levyMen = function (n) { return function () { const out = []; for (let i = 0; i < n; i++) out.push(W.makeSoldier("levy", gunFor(0.2))); return out; }; };
+
+  /* Free men, and free men are the most expensive kind. */
   add({
     id: "deserters", tag: "ON THE ROAD",
     weight: function () { return size() >= 3 && size() < 220 ? 1.15 : 0; },
-    /* THE MEN COME FIRST (see THE CAST). Real deserters — core's own
-       archetype, company colours, levies with the cheap guns the card always
-       priced — sitting by a wrecked truck on the road ahead. The card is what
-       happens when you reach them. */
     cast: function () {
       const n = W.irange(3, Math.max(4, Math.min(22, Math.round(size() * 0.35) + 3)));
-      return { name: "DESERTERS", faction: "company", kind: "deserters", hostile: 0.45, size: n,
-               mode: "camp", wreck: "truck", gold: 0,
-               men: function () { const out = []; for (let i = 0; i < n; i++) out.push(W.makeSoldier("levy", gunFor(0.2))); return out; } };
+      return { name: "DESERTERS", faction: "company", kind: "deserters", hostile: 0.45, size: n, mode: "camp", wreck: "truck", gold: 0, men: levyMen(n) };
     },
-    build: function (arg) {
-      const b = arg && arg.band;
-      const n = b ? b.men.length : W.irange(3, Math.max(4, Math.min(22, Math.round(size() * 0.35) + 3)));
-      const wage = n * W.tier("levy").wage;
-      const guns = [];
-      for (let i = 0; i < n; i++) guns.push(b ? b.men[i].wid : gunFor(0.2));
+    build: function (a) {
+      const b = a.band, n = b.men.length, wage = n * W.tier("levy").wage;
       return {
         title: 'MEN WITH NO <em>FLAG</em>',
-        sub: place().toUpperCase(),
         say: [aLine(["We left our last flag. Do not ask which one.", "Our captain ran off with the pay. We did not.", "We have not eaten since the wells at Farkh."]), "Feed us and give us a share. We march."],
-        band: b, bands: arg && arg.bands,
         choices: [
-          { key: "take", label: "TAKE THEM ALL", cls: "hot",
-            hint: "+" + men(n) + ", +$" + wage + "/DAY IN WAGES",
-            run: function () {
-              if (b) absorb(b, 0.22);
-              else for (let i = 0; i < n; i++) join("levy", guns[i], 0.22);
-              W.log("took in " + n + " deserters at " + place() + ".", "");
-              if (FLAG_NOSHOW) W.toast("+" + men(n), "good");
-              loyMove(-4, "the army does not trust deserters");
-              reconcile();
-            } },
-          { key: "pick", label: "TAKE THE BEST THREE", show: n >= 6,
-            hint: "+3 MEN",
-            run: function () {
-              if (b) { absorbSome(b, strongest(b.men, 3), 0.45); letGo(b, { camp: true }); }
-              else for (let i = 0; i < 3; i++) join("levy", guns[i], 0.45);
-              W.log("took three of the deserters and left the rest.", "");
-              loyMove(1, "you were choosy");
-              reconcile();
-            } },
-          { key: "no", label: "RIDE ON", cls: "ghost",
-            run: function () { if (b) letGo(b, { camp: true }); W.log("rode past the deserters.", ""); } },
+          choice("take", "TAKE THEM ALL", "hot", "+" + men(n) + ", +$" + wage + "/DAY IN WAGES", function () {
+            absorb(b, 0.22); W.log("took in " + n + " deserters at " + place() + ".", ""); loyMove(-4, "the army does not trust deserters"); reconcile();
+          }),
+          choice("pick", "TAKE THE BEST THREE", "", "+3 MEN", function () {
+            absorbSome(b, strongest(b.men, 3), 0.45); letGo(b, { camp: true });
+            W.log("took three of the deserters and left the rest.", ""); loyMove(1, "you were choosy"); reconcile();
+          }, { show: n >= 6 }),
+          choice("no", RIDE, "ghost", "", function () { letGo(b, { camp: true }); }),
         ],
       };
     },
   });
 
-  /* ---- 5. the wounded rival. The brief's own example, and the best card in
-       the library because BOTH answers are wrong in a different way. */
+  /* A beaten warlord. Both answers are wrong in a different way: he comes back
+     with a column, or his column comes at you now. */
   add({
     id: "rival", tag: "A MAN ON THE GROUND",
     weight: function () { return size() >= 25 && S.fame >= 12 ? 1.25 : 0; },
-    /* the wounded warlord is men[0] of a real column — a veteran at a third
-       of his health — and the men around him are the ones the card offers */
     cast: function () {
-      const n = Math.max(8, Math.round(size() * W.range(0.35, 0.75)));
-      const tiers = ["raider", "soldier", "soldier", "veteran"];
-      const wealth = clamp(0.4 + n / 160, 0.35, 0.95);
+      const n = Math.max(8, Math.round(size() * W.range(0.35, 0.75))), wealth = clamp(0.4 + n / 160, 0.35, 0.95);
       return { name: "A BEATEN COLUMN", faction: "warlord", hostile: 0.3, size: n + 1, mode: "camp", wreck: "truck",
                men: function () {
-                 const out = [W.makeSoldier("veteran", gunFor(wealth), { battles: 20 })];
+                 const out = [W.makeSoldier("veteran", gunFor(wealth), { battles: 20 })], tiers = ["raider", "soldier", "soldier", "veteran"];
                  out[0].wounded = true; out[0].hp = Math.max(1, Math.round(out[0].maxHp * 0.3));
                  for (let i = 0; i < n; i++) out.push(W.makeSoldier(tiers[Math.floor(W.rnd() * tiers.length)], gunFor(wealth)));
                  return out;
                } };
     },
-    build: function (arg) {
-      const b = arg && arg.band;
-      const n = b ? Math.max(1, b.men.length - 1) : Math.max(8, Math.round(size() * W.range(0.35, 0.75)));
-      const tiers = ["raider", "soldier", "soldier", "veteran"];
-      const wealth = clamp(0.4 + n / 160, 0.35, 0.95);
+    build: function (a) {
+      const b = a.band, n = Math.max(1, b.men.length - 1);
       return {
         title: 'A <em>WARLORD</em> WITH A HOLE IN HIM',
-        sub: "WHAT IS LEFT OF HIS COLUMN",
         say: [aLine(["I am finished. Let me ride out alive.", "I have a wife in the hills. Let me go to her."]), "Do that and my men are yours."],
-        band: b, bands: arg && arg.bands,
         choices: [
-          { key: "let", label: "LET HIM GO. TAKE HIS MEN.", cls: "hot",
-            hint: "+" + men(n) + ", HE COMES BACK",
-            run: function () {
-              if (b) { absorbSome(b, b.men.slice(1), 0.34); rideOff(b); }   // his men cross; he rides out alone
-              else for (let i = 0; i < n; i++) join(tiers[Math.floor(W.rnd() * tiers.length)], gunFor(wealth), 0.34);
-              S.fame += Math.round(n * 0.3);
-              W.log("let a rival warlord ride out. His " + n + " men came with us.", "good");
-              if (FLAG_NOSHOW) W.toast("+" + men(n), "good");
-              loyMove(-5, "his men are not your men yet");
-              reconcile();
-              // he rebuilds. That is the price, and it is a real band on the map.
-              ev().contracts.push({ kind: "revenge", day: S.day + W.irange(6, 14), size: Math.round(n * 1.4) });
-            } },
-          { key: "kill", label: "PUT HIM DOWN", cls: "bad",
-            hint: "+9 FAME, HIS MEN COME AT YOU",
-            run: function () {
-              S.fame += 9;
-              S.stats.executed += 2;
-              W.log("killed a wounded warlord in front of his own column.", "bad");
-              loyMove(-8, "they watched you do it");
-              /* "THEY FIGHT HARDER" used to be a hint with nothing behind it.
-                 They are standing right there; they fight NOW. */
-              if (b) { b.men.splice(0, 1); puff(b.x, b.z, 1); churn(b.x, b.z, b.men.length, b.yaw || 0); attack(b, { chased: true }); }
-            } },
-          { key: "ride", label: "RIDE ON AND LEAVE HIM TO IT", cls: "ghost",
-            hint: "HE LIVES ANYWAY",
-            run: function () { if (b) letGo(b, { camp: true }); W.log("left a wounded warlord where he sat.", ""); } },
+          choice("let", "LET HIM GO. TAKE HIS MEN.", "hot", "+" + men(n), function () {
+            absorbSome(b, b.men.slice(1), 0.34); rideOff(b);           // his men cross; he goes alone
+            S.fame += Math.round(n * 0.3);
+            W.log("let a rival warlord ride out. His " + n + " men came with us.", "good");
+            loyMove(-5, "his men are not your men yet"); reconcile();
+            // he rebuilds, and it is a real band on the map
+            ev().contracts.push({ kind: "revenge", day: S.day + W.irange(6, 14), size: Math.round(n * 1.4) });
+          }),
+          choice("kill", "PUT HIM DOWN", "bad", "HIS MEN COME AT YOU", function () {
+            S.fame += 9; S.stats.executed += 2;
+            W.log("killed a wounded warlord in front of his own column.", "bad"); loyMove(-8, "they watched you do it");
+            b.men.splice(0, 1); attack(b, { chased: true });
+          }),
+          choice("ride", "LEAVE HIM TO IT", "ghost", "", function () { letGo(b, { camp: true }); W.log("left a wounded warlord where he sat.", ""); }),
         ],
       };
     },
   });
 
-  /* ---- 9. the chained column. */
+  /* Two parties: the rifles, and nine meters behind them the rope. */
   add({
     id: "column", tag: "ON THE ROAD",
     weight: function () { return size() >= 8 ? 0.85 : 0; },
-    /* TWO PARTIES: the guards with rifles, and nine metres behind them the
-       chain — unarmed men, fists only, a party that cannot fight, which is
-       what a chain gang is. "cut them loose" is a battle with the FIRST party
-       standing there and the second one falling in. */
     cast: function () {
       const n = W.irange(6, Math.max(8, Math.min(30, Math.round(size() * 0.5))));
-      const guards = Math.max(3, Math.round(n * 0.3));
       return [
-        { name: "THE SLAVERS", faction: "bandit", kind: "raiders", hostile: 1, size: guards, mode: "camp" },
+        { name: "THE SLAVERS", faction: "bandit", kind: "raiders", hostile: 1, size: Math.max(3, Math.round(n * 0.3)), mode: "camp" },
         { name: "THE CHAIN", faction: "militia", hostile: 0, size: n, mode: "camp", along: 9, gold: 0,
           men: function () { const out = []; for (let i = 0; i < n; i++) out.push(W.makeSoldier(W.chance(0.75) ? "levy" : "raider", "fists")); return out; } },
       ];
     },
-    build: function (arg) {
-      const slavers = arg && arg.bands ? arg.bands[0] : null;
-      const chain = arg && arg.bands ? arg.bands[1] : null;
-      const n = chain ? chain.men.length : W.irange(6, Math.max(8, Math.min(30, Math.round(size() * 0.5))));
-      const guards = slavers ? slavers.men.length : Math.max(3, Math.round(n * 0.3));
-      const price = n * 26;
+    build: function (a) {
+      const slavers = a.bands[0], chain = a.bands[1], n = chain.men.length, price = n * 26;
+      const over = function (wealth, base) { for (let i = 0; i < chain.men.length; i++) chain.men[i].wid = gunFor(wealth); absorb(chain, base); };
       return {
-        title: 'A COLUMN ON A <em>CHAIN</em>',
-        sub: "SLAVERS, HEADING EAST",
+        title: 'MEN ON A <em>ROPE</em>',
         say: ["Good morning, friend. These " + n + " are for sale.", "$" + price + " and they walk wherever you like."],
-        band: slavers, bands: arg && arg.bands,
         choices: [
-          { key: "free", label: "CUT THEM LOOSE", cls: "hot",
-            hint: guards + " GUARDS, +" + men(n) + ", FAME UP",
-            run: function () {
-              if (chain) { for (let i = 0; i < chain.men.length; i++) chain.men[i].wid = gunFor(0.18); absorb(chain, 0.68); }
-              else for (let i = 0; i < n; i++) join(W.chance(0.75) ? "levy" : "raider", gunFor(0.18), 0.68);
-              S.fame += Math.round(n * 0.5);
-              W.log("cut a slave column loose. " + n + " men picked up rifles and stayed.", "good");
-              if (FLAG_NOSHOW) W.toast("+" + men(n), "good");
-              loyMove(+8, "the army liked that");
-              if (slavers) attack(slavers);
-              else spawnBandNear({ size: guards, faction: "bandit", name: "THE SLAVERS", hunt: true, r: 320, cooldown: 2 });
-              reconcile();
-            } },
-          { key: "buy", label: "BUY THEM", cls: "", enabled: S.gold >= price,
-            hint: "-$" + price + ", +" + men(n),
-            run: function () {
-              if (!W.pay(price)) return;
-              if (chain) { for (let i = 0; i < chain.men.length; i++) chain.men[i].wid = gunFor(0.15); absorb(chain, 0.4); }
-              else for (let i = 0; i < n; i++) join("levy", gunFor(0.15), 0.4);
-              if (slavers) { slavers.gold += price; rideOff(slavers); }
-              W.log("bought " + n + " men off a slaver for $" + price + ".", "");
-              loyMove(-2, "you paid a slaver");
-              reconcile();
-            } },
-          { key: "no", label: "RIDE ON", cls: "ghost",
-            run: function () {
-              // the column moves on east, the chain behind the rifles
-              if (slavers) rideOff(slavers);
-              if (chain) { rideOff(chain); if (slavers && slavers.goal) chain.goal = { x: slavers.goal.x, z: slavers.goal.z, why: "" }; }
-              loyMove(-3, "you rode past the chain");
-            } },
+          choice("free", "CUT THEM LOOSE", "hot", slavers.men.length + " GUARDS, +" + men(n), function () {
+            over(0.18, 0.68); S.fame += Math.round(n * 0.5);
+            W.log("cut a slave column loose. " + n + " men picked up rifles and stayed.", "good"); loyMove(+8, "the army liked that");
+            attack(slavers); reconcile();
+          }),
+          choice("buy", "BUY THEM", "", "-$" + price + ", +" + men(n), function () {
+            if (!W.pay(price)) return;
+            over(0.15, 0.4); slavers.gold += price; rideOff(slavers);
+            W.log("bought " + n + " men off a slaver for $" + price + ".", ""); loyMove(-2, "you paid a slaver"); reconcile();
+          }, { enabled: S.gold >= price }),
+          choice("no", RIDE, "ghost", "", function () {
+            rideOff(slavers); rideOff(chain); if (slavers.goal) chain.goal = { x: slavers.goal.x, z: slavers.goal.z, why: "" };
+            loyMove(-3, "you rode past the rope");
+          }),
         ],
       };
     },
   });
 
-  /* ---- 10. the gun runner. A real gun at a real price, out of the armoury. */
+  /* A real gun at a real price, something above what a pair of men would carry. */
   add({
     id: "runner", tag: "A TRADER",
     weight: function () { return 1.0; },
-    /* THE MAN WITH THE CRATE, WITH A CRATE, WITH A MAN. This is the card the
-       owner quoted ("a man with a crate popup with no man there") and it was
-       still true here: two men and a stack of crates now stand on the road. */
     cast: function () {
       return { name: "GUN RUNNER", faction: "militia", hostile: 0, size: 2, mode: "camp", crates: true,
                men: function () { return [W.makeSoldier("raider", gunFor(0.5)), W.makeSoldier("levy", "sidearm")]; } };
     },
-    build: function (arg) {
-      const b = arg && arg.band;
-      // he is carrying something above what a band this size would normally
-      // field — that is why the card exists at all
-      const wealth = clamp(0.55 + S.fame / 300, 0.5, 0.98);
-      const id = gunFor(wealth);
-      const n = W.irange(2, 6);
-      const list = W.gunPrice(id) * n;
-      const ask = Math.round(list * 0.72 / 5) * 5;
+    build: function (a) {
+      const b = a.band, id = gunFor(clamp(0.55 + S.fame / 300, 0.5, 0.98)), n = W.irange(2, 6);
+      const list = W.gunPrice(id) * n, ask = Math.round(list * 0.72 / 5) * 5;
       return {
         title: 'A MAN WITH A <em>CRATE</em>',
-        sub: "GUN RUNNER",
         say: [n + " guns, still in the grease. $" + ask + ".", "Quick, please. I want to be gone by dark."],
-        band: b, bands: arg && arg.bands,
         choices: [
-          { key: "buy", label: "BUY THE CRATE", cls: "hot", enabled: S.gold >= ask,
-            hint: "-$" + ask + ", +" + n + "× " + W.gunLabel(id) + ", LIST $" + list,
-            run: function () {
-              if (!W.pay(ask)) return;
-              W.stash(id, n);
-              W.log("bought " + n + "× " + W.gunLabel(id) + " off a runner for $" + ask + ".", "good");
-              if (b) { b.gold += ask; rideOff(b); }
-            } },
-          { key: "rob", label: "TAKE THE CRATE", cls: "bad", show: size() >= 5,
-            hint: "FREE, +$" + Math.round(list * 0.2) + ", FAME DOWN",
-            run: function () {
-              W.stash(id, n);
-              W.earn(Math.round(list * 0.2));
-              S.fame = Math.max(0, S.fame - 5);
-              W.log("robbed a gun runner on the " + biome() + ".", "bad");
-              loyMove(-4, "you robbed a trader");
-              if (b) rideOff(b, { flee: true });
-            } },
-          { key: "no", label: "RIDE ON", cls: "ghost", run: function () { if (b) rideOff(b); } },
+          choice("buy", "BUY THE CRATE", "hot", "-$" + ask + ", +" + n + "× " + W.gunLabel(id), function () {
+            if (!W.pay(ask)) return;
+            W.stash(id, n); b.gold += ask; rideOff(b); W.log("bought " + n + "× " + W.gunLabel(id) + " off a runner for $" + ask + ".", "good");
+          }, { enabled: S.gold >= ask }),
+          choice("rob", "TAKE THE CRATE", "bad", "+" + n + "× " + W.gunLabel(id) + ", +$" + Math.round(list * 0.2), function () {
+            W.stash(id, n); W.earn(Math.round(list * 0.2)); S.fame = Math.max(0, S.fame - 5);
+            W.log("robbed a gun runner on the " + biome() + ".", "bad"); loyMove(-4, "you robbed a trader"); rideOff(b, { flee: true });
+          }, { show: size() >= 5 }),
+          choice("no", RIDE, "ghost", "", function () { rideOff(b); }),
         ],
       };
     },
   });
 
-  /* ---- 11. the old soldier. */
   add({
     id: "oldman", tag: "A FIRE OFF THE ROAD",
     weight: function () { return size() >= 4 ? 0.8 : 0.4; },
-    /* one veteran, his good rifle, and the fire the card has always mentioned
-       — props.js's own fire, lit beside him */
     cast: function () {
-      const wid = gunFor(0.8);
       return { name: "AN OLD SOLDIER", faction: "legion", hostile: 0, size: 1, mode: "camp", fire: true, gold: 0,
-               men: function () { return [W.makeSoldier("veteran", wid, { battles: 8 })]; } };
+               men: function () { return [W.makeSoldier("veteran", gunFor(0.8), { battles: 8 })]; } };
     },
-    build: function (arg) {
-      const b = arg && arg.band;
-      const price = W.tier("veteran").hire * 2;
-      const wid = b ? b.men[0].wid : gunFor(0.8);
+    build: function (a) {
+      const b = a.band, s = b.men[0], price = W.tier("veteran").hire * 2;
       return {
         title: 'AN OLD <em>SOLDIER</em>',
-        sub: "ALONE, WITH A GOOD RIFLE",
-        /* "and he says the second one is the better deal for you and he is
-           right" was the card telling the player which button to press. */
         say: [aLine(["Thirty years of other men's wars.", "I buried two sons in this sand. I still fight.", "I fought for your father's enemies. Good pay."]), "Money up front or a share. Either way, I come."],
-        band: b, bands: arg && arg.bands,
         choices: [
-          { key: "pay", label: "PAY HIM", cls: "hot", enabled: S.gold >= price,
-            hint: "-$" + price + ", +1 VETERAN, " + W.gunLabel(wid),
-            run: function () {
-              if (!W.pay(price)) return;
-              const s = b ? b.men[0] : join("veteran", wid, BASE_HIRED, { battles: 8 });
-              if (b) absorb(b, BASE_HIRED);
-              W.log("hired " + s.name + ", veteran, for $" + price + ".", "good");
-              reconcile();
-            } },
-          { key: "share", label: "OFFER HIM A SHARE", cls: "",
-            hint: "FREE, +1 VETERAN, LOYAL",
-            run: function () {
-              const s = b ? b.men[0] : join("veteran", wid, 0.95, { battles: 8 });
-              if (b) absorb(b, 0.95);
-              W.log(s.name + " came for a share and nothing else.", "good");
-              loyMove(+4, "a veteran chose you in front of everyone");
-              reconcile();
-            } },
-          { key: "no", label: "LEAVE HIM HIS FIRE", cls: "ghost", run: function () { if (b) letGo(b, { camp: true, pause: 3000 }); } },
+          choice("pay", "PAY HIM", "hot", "-$" + price + ", +1 VETERAN, " + W.gunLabel(s.wid), function () {
+            if (!W.pay(price)) return;
+            absorb(b, BASE_HIRED); W.log("hired " + s.name + ", veteran, for $" + price + ".", "good"); reconcile();
+          }, { enabled: S.gold >= price }),
+          choice("share", "OFFER HIM A SHARE", "", "+1 VETERAN, " + W.gunLabel(s.wid), function () {
+            absorb(b, 0.95); W.log(s.name + " came for a share and nothing else.", "good"); loyMove(+4, "a veteran chose you in front of everyone"); reconcile();
+          }),
+          choice("no", "LEAVE HIM HIS FIRE", "ghost", "", function () { letGo(b, { camp: true, pause: 3000 }); }),
         ],
       };
     },
   });
 
-  /* ---- 12. somebody wants to buy your prisoners. */
+  /* Sold prisoners go in HIS column; freed ones are a real party of unarmed men. */
   add({
     id: "buyer", tag: "A BUYER",
     weight: function () { return S.prisoners.length >= 4 ? 1.5 : 0; },
-    /* the buyer and his drivers, on the road. Sold prisoners walk off in HIS
-       column; freed ones become a real party of unarmed men on the island. */
-    cast: function () {
-      return { name: "A BUYER", faction: "company", hostile: 0, size: 4, mode: "camp" };
-    },
-    build: function (arg) {
-      const b = arg && arg.band;
-      const n = S.prisoners.length;
-      // he pays roughly what a camp charges to hire a man of that tier, halved
-      let worth = 0;
-      for (let i = 0; i < S.prisoners.length; i++) worth += W.tier(S.prisoners[i].tier).hire * 0.45;
+    cast: function () { return { name: "A BUYER", faction: "company", hostile: 0, size: 4, mode: "camp" }; },
+    build: function (a) {
+      const b = a.band, n = S.prisoners.length;
+      // roughly what a camp charges to hire a man of that tier, halved
+      let worth = 0; for (let i = 0; i < n; i++) worth += W.tier(S.prisoners[i].tier).hire * 0.45;
       worth = Math.round(worth / 5) * 5;
+      const empty = function () { const L = S.prisoners.slice(); S.prisoners.length = 0; for (let i = 0; i < L.length; i++) L[i].wid = "fists"; return L; };
       return {
         title: 'HE WANTS YOUR <em>PRISONERS</em>',
-        sub: n + " MEN IN THE WIRE",
         say: ["I will take all " + n + " of them. $" + worth + ".", "Do not ask me what for."],
-        band: b, bands: arg && arg.bands,
         choices: [
-          { key: "sell", label: "SELL THEM ALL", cls: "bad",
-            hint: "+$" + worth + ", LOYALTY DOWN",
-            run: function () {
-              W.earn(worth);
-              S.stats.executed += Math.ceil(n / 3);   // core's dread counter: this is that kind of act
-              const taken = S.prisoners.slice();
-              S.prisoners.length = 0;
-              if (b) { for (let i = 0; i < taken.length; i++) { taken[i].wid = "fists"; b.men.push(taken[i]); } rideOff(b); }
-              W.log("sold " + n + " prisoners for $" + worth + ".", "bad");
-              loyMove(-9, "you sold men");
-              W.emit("army", S.army.length);
-            } },
-          { key: "free", label: "TURN THEM ALL LOOSE INSTEAD", cls: "hot",
-            hint: "+FAME, THEY SURRENDER MORE READILY",
-            run: function () {
-              S.fame += Math.round(2 + n * 0.6);
-              const freed = S.prisoners.slice();
-              S.prisoners.length = 0;
-              if (b && freed.length && canStage()) {
-                const p = offsetFrom({ x: b.x, z: b.z }, -4, 8);
-                const f = W.makeBand({ size: 1, faction: "militia", x: p.x, z: p.z });
-                for (let i = 0; i < freed.length; i++) freed[i].wid = "fists";
-                f.men = freed; f.name = "FREED MEN"; f.gold = 0; f.hostile = 0;
-                stampCampaignFields(f);
-                S.bands.push(f);
-                churn(p.x, p.z, freed.length, 0); puff(p.x, p.z, 0.8);
-                letGo(f, { cooldown: 60 });
-                rideOff(b);
-              }
-              W.log("turned " + n + " prisoners loose in front of a slaver.", "good");
-              loyMove(+7, "mercy in front of witnesses");
-              W.emit("army", S.army.length);
-            } },
-          { key: "no", label: "THEY STAY IN THE WIRE", cls: "ghost", run: function () { if (b) rideOff(b); } },
+          choice("sell", "SELL THEM ALL", "bad", "+$" + worth, function () {
+            W.earn(worth); S.stats.executed += Math.ceil(n / 3);         // core's dread counter: this is that kind of act
+            b.men = b.men.concat(empty()); rideOff(b);
+            W.log("sold " + n + " prisoners for $" + worth + ".", "bad"); loyMove(-9, "you sold men"); W.emit("army", S.army.length);
+          }),
+          choice("free", "TURN THEM ALL LOOSE", "hot", "", function () {
+            S.fame += Math.round(2 + n * 0.6);
+            const L = empty(), p = offsetFrom({ x: b.x, z: b.z }, -4, 8), f = W.makeBand({ size: 1, faction: "militia", x: p.x, z: p.z });
+            f.men = L; f.name = "FREED MEN"; f.gold = 0; f.hostile = 0;
+            stampCampaignFields(f); S.bands.push(f); letGo(f, { cooldown: 60 }); rideOff(b);
+            W.log("turned " + n + " prisoners loose in front of a slaver.", "good"); loyMove(+7, "mercy in front of witnesses"); W.emit("army", S.army.length);
+          }),
+          choice("no", "THEY STAY WITH ME", "ghost", "", function () { rideOff(b); }),
         ],
       };
     },
   });
 
-  /* ---- 13. the toll. Small, mean, three real answers. */
   add({
     id: "toll", tag: "THE CROSSING",
     weight: function () { const b = biome(); return (b === "wadi" || b === "rock") ? 1.3 : 0.5; },
-    /* the toll crew are on the road with their truck across it BEFORE you
-       decide anything — "go through them" is a battle with the men you can
-       see, not a warband conjured after the click */
-    cast: function () {
-      const n = Math.max(4, Math.round(size() * W.range(0.25, 0.6)));
-      return { name: "THE TOLLMEN", faction: "bandit", kind: "raiders", hostile: 1, size: n, mode: "camp", wreck: "truck" };
-    },
-    build: function (arg) {
-      const b = arg && arg.band;
-      const n = b ? b.men.length : Math.max(4, Math.round(size() * W.range(0.25, 0.6)));
-      const toll = Math.round(size() * 5 + 40);
+    cast: function () { return { name: "THE TOLLMEN", faction: "bandit", kind: "raiders", hostile: 1, size: Math.max(4, Math.round(size() * W.range(0.25, 0.6))), mode: "camp", wreck: "truck" }; },
+    build: function (a) {
+      const b = a.band, n = b.men.length, toll = Math.round(size() * 5 + 40);
       return {
-        title: 'A <em>TOLL</em> AT THE NARROWS',
-        sub: place().toUpperCase(),
-        say: ["Only road through the rock. $" + toll + " to pass.", aLine(["Pay the toll or turn around.", "My grandfather took this toll. So do I."])],
-        band: b, bands: arg && arg.bands,
+        title: 'A <em>TOLL</em>',
+        say: ["Only road through. $" + toll + " to pass.", aLine(["Pay the toll or turn around.", "My grandfather took this toll. So do I."])],
         choices: [
-          { key: "pay", label: "PAY THE TOLL", cls: "", enabled: S.gold >= toll,
-            hint: "-$" + toll + ", STRAIGHT THROUGH",
-            run: function () {
-              if (!W.pay(toll)) return;
-              // paid: they keep their narrows and leave you alone for the day
-              if (b) { b.gold += toll; letGo(b, { camp: true, cooldown: 900 }); }
-              W.log("paid $" + toll + " at the narrows.", "");
-              loyMove(-2, "your men do not like paying bandits");
-            } },
-          { key: "fight", label: "GO THROUGH THEM", cls: "hot",
-            hint: n + " MEN, NOW",
-            run: function () {
-              if (b) { attack(b); return; }
-              const b2 = spawnBandNear({ size: n, faction: "bandit", name: "THE TOLLMEN", r: 60, cooldown: 0, hidden: true });
-              b2.mood = "hunt"; b2.goal = { x: S.you.x, z: S.you.z };
-              /* the toast said "THEY ARE COMING DOWN OFF THE ROCK" over a
-                 warband that had just been placed 60 m away in plain sight.
-                 They come down off the rock now — and the sentence is kept
-                 behind the revert flag rather than deleted, so the A/B is
-                 measuring the change and not measuring a deletion. */
-              if (FLAG_NOSHOW) W.toast("THEY ARE COMING DOWN OFF THE ROCK", "bad");
-            } },
-          { key: "around", label: "GO AROUND", cls: "ghost",
-            hint: "HALF A DAY, -$" + Math.round(W.payroll() / 2),
-            run: function () {
-              if (b) letGo(b, { camp: true, cooldown: 120 });
-              S.hour += 8;
-              if (S.hour >= 24) { S.hour -= 24; W.dawn(); }
-              W.log("went around the narrows the long way.", "");
-            } },
+          choice("pay", "PAY THE TOLL", "", "-$" + toll, function () {
+            if (!W.pay(toll)) return;
+            b.gold += toll; letGo(b, { camp: true, cooldown: 900 });      // paid: they leave you alone for the day
+            W.log("paid $" + toll + " at the narrows.", ""); loyMove(-2, "your men do not like paying bandits");
+          }, { enabled: S.gold >= toll }),
+          choice("fight", "GO THROUGH THEM", "hot", n + " MEN", function () { attack(b); }),
+          choice("around", "GO AROUND", "ghost", "HALF A DAY", function () {
+            letGo(b, { camp: true, cooldown: 120 });
+            S.hour += 8; if (S.hour >= 24) { S.hour -= 24; W.dawn(); }
+            W.log("went around the narrows the long way.", "");
+          }),
         ],
       };
     },
   });
 
-  /* ---- 15. the duel. */
+  /* You against one man, on the sand, with your own trigger (battle.js `solo`).
+     The line waits (`await`) for the outcome: resolveDuel. */
   add({
     id: "duel", tag: "A CHALLENGE",
     weight: function () { return size() >= 10 && size() < 140 ? 0.8 : 0; },
-    /* THE DUEL IS A FIGHT NOW, NOT A COIN. The old WALK OUT rolled W.chance(p)
-       and typed the result — in a game whose entire trigger is
-       systems/fpsmode.js, the one fight that is explicitly YOU against ONE MAN
-       was the one fight you did not get to shoot. Two parties on the road:
-       the line, and their champion eighteen metres out in front of it. WALK
-       OUT starts battle.js's `solo` fight — your army stays with the baggage,
-       nobody routs, and the aftermath is his name on the ground or yours. The
-       line waits (`await`) for the outcome and comes over or rides off. */
     cast: function () {
-      const n = W.irange(8, Math.max(10, Math.round(size() * 0.8)));
-      const wealth = clamp(0.3 + n / 150, 0.25, 0.8);
+      const n = W.irange(8, Math.max(10, Math.round(size() * 0.8))), wealth = clamp(0.3 + n / 150, 0.25, 0.8);
       return [
         { name: "THE CHALLENGERS", faction: "company", hostile: 0.7, size: n, mode: "camp", ahead: 90 },
         { name: "THEIR CHAMPION", faction: "company", hostile: 0.7, size: 1, mode: "camp", along: -18, gold: 0,
           men: function () { return [W.makeSoldier("veteran", gunFor(wealth), { battles: 14 })]; } },
       ];
     },
-    build: function (arg) {
-      const line = arg && arg.bands ? arg.bands[0] : null;
-      const champ = arg && arg.bands ? arg.bands[1] : null;
-      const n = line ? line.men.length : W.irange(8, Math.max(10, Math.round(size() * 0.8)));
-      const wealth = clamp(0.3 + n / 150, 0.25, 0.8);
-      // the odds are core's odds — you against one man, with your kit
-      const mine = W.yourPower() - W.power(S.army);
-      const his = W.soldierPower(champ ? champ.men[0] : W.makeSoldier("veteran", gunFor(wealth)));
-      const p = W.odds(mine, his * 2.2);
-      const lose = function () {
-        S.you.hp = Math.max(1, Math.round(S.you.maxHp * 0.25));
-        const bag = Object.keys(S.baggage);
-        for (let i = 0; i < Math.ceil(bag.length / 3); i++) W.unstash(bag[i], S.baggage[bag[i]]);
-        S.fame = Math.max(0, S.fame - 8);
-        W.log("lost a duel. They took a third of the cart and let you crawl back.", "bad");
-        loyMove(-11, "they watched that too");
-      };
+    build: function (a) {
+      const line = a.bands[0], champ = a.bands[1], n = line.men.length;
+      const regroup = function () { line.men.unshift(champ.men[0]); removeBand(champ); };
       return {
-        title: 'HE WANTS <em>YOU</em>, NOT YOUR ARMY',
-        sub: n + " MEN WATCHING",
+        title: 'HE WANTS <em>YOU</em>', band: champ,
         say: ["You and me. Beat me and my " + n + " men are yours.", "Lose and we take what you carry."],
-        band: champ || line, bands: arg && arg.bands,
         choices: [
-          { key: "fight", label: "WALK OUT", cls: "hot",
-            hint: Math.round(p * 100) + "%, WIN +" + men(n) + ", LOSE A THIRD OF THE CART",
-            run: function () {
-              if (champ && line && W.battle && W.battle.start) {
-                line.await = 1;                                      // the line watches; strikeSet keeps its hold
-                ev().duel = { line: line.id, champ: champ.id, n: n, wealth: wealth };
-                attack(champ, { solo: true, duel: true });
-                return;
-              }
-              if (W.chance(p)) {
-                for (let i = 0; i < n; i++) join(W.chance(0.6) ? "raider" : "soldier", gunFor(wealth), 0.5);
-                S.fame += Math.round(6 + n * 0.4);
-                S.you.kills++;
-                W.log("killed their champion in front of both armies. " + n + " men came over.", "good");
-                if (FLAG_NOSHOW) W.toast("+" + men(n), "good");
-                loyMove(+14, "they watched you do it yourself");
-              } else lose();
-              reconcile();
-            } },
-          { key: "line", label: "SEND THE LINE INSTEAD", cls: "",
-            hint: n + " MEN, FAME DOWN",
-            run: function () {
-              if (line) {
-                if (champ) { line.men.unshift(champ.men[0]); removeBand(champ); }
-                attack(line);
-              } else {
-                const b = spawnBandNear({ size: n, faction: "company", name: "THE CHALLENGERS", r: 70, cooldown: 0, hidden: true });
-                b.mood = "hunt"; b.goal = { x: S.you.x, z: S.you.z };
-              }
-              S.fame = Math.max(0, S.fame - 3);
-              loyMove(-4, "you would not walk out");
-            } },
-          { key: "no", label: "RIDE AWAY", cls: "ghost", hint: "fame down, loyalty down",
-            run: function () {
-              if (line) { if (champ) { line.men.unshift(champ.men[0]); removeBand(champ); } letGo(line, { camp: true }); }
-              S.fame = Math.max(0, S.fame - 5); loyMove(-7, "you rode away from a challenge");
-            } },
+          choice("fight", "WALK OUT", "hot", "WIN +" + men(n) + ", LOSE A THIRD OF THE CART", function () {
+            line.await = 1; ev().duel = { line: line.id, champ: champ.id, n: n };
+            attack(champ, { solo: true, duel: true });
+          }),
+          choice("line", "SEND THE LINE INSTEAD", "", n + " MEN", function () {
+            regroup(); S.fame = Math.max(0, S.fame - 3); loyMove(-4, "you would not walk out"); attack(line);
+          }),
+          choice("no", "RIDE AWAY", "ghost", "", function () {
+            regroup(); letGo(line, { camp: true }); S.fame = Math.max(0, S.fame - 5); loyMove(-7, "you rode away from a challenge");
+          }),
         ],
       };
     },
   });
 
-  /* ---- 17. a defector out of a band you have already beaten. */
+  /* One man, starting well out, walking to you under a rag. */
   add({
     id: "defector", tag: "A RIDER COMES IN",
     weight: function () { return S.fame >= 20 && size() >= 12 ? 0.9 : 0; },
-    /* a rider COMES IN: one man, starting well out, walking to you with a dust
-       line behind him. The card is his arrival. */
     cast: function () {
       return { name: "A RIDER", faction: "warlord", hostile: 0, size: 1, mode: "approach", gold: 0,
                men: function () { return [W.makeSoldier("soldier", gunFor(0.5), { battles: 5 })]; } };
     },
-    build: function (arg) {
-      const b = arg && arg.band;
-      const n = W.irange(4, Math.max(6, Math.round(size() * 0.3)));
-      const price = Math.round(n * W.tier("raider").hire * 0.55);
+    build: function (a) {
+      const b = a.band, n = W.irange(4, Math.max(6, Math.round(size() * 0.3))), price = Math.round(n * W.tier("raider").hire * 0.55);
       return {
         title: 'HE HAS BEEN <em>WATCHING</em> YOU',
-        sub: "A SERGEANT FROM SOMEBODY ELSE'S COLUMN",
         say: [aLine(["My warlord has not paid us in nine days.", "He shot my cousin for sleeping on watch.", "He drinks. We starve. I am done."]), "Pay me and I bring " + n + " men over tonight."],
-        band: b, bands: arg && arg.bands,
         choices: [
-          { key: "pay", label: "PAY HIM", cls: "hot", enabled: S.gold >= price,
-            hint: "-$" + price + ", +" + men(n),
-            run: function () {
-              if (!W.pay(price)) return;
-              const list = [];
-              for (let i = 0; i < n; i++) list.push(W.makeSoldier(W.chance(0.5) ? "raider" : "soldier", gunFor(0.45)));
-              if (b) { b.gold += price; rideOff(b); arriveMen(list, 0.5); }   // he rides back for them; they come over the rise
-              else for (let i = 0; i < n; i++) join(list[i].tier, list[i].wid, 0.5);
-              W.log("bought " + n + " men out of another warlord's column for $" + price + ".", "good");
-              if (FLAG_NOSHOW) W.toast("+" + men(n), "good");
-              reconcile();
-            } },
-          { key: "trap", label: "IT IS A TRAP. TAKE HIM PRISONER.", cls: "bad",
-            hint: "+1 PRISONER",
-            run: function () {
-              if (b) { S.prisoners.push(b.men[0]); removeBand(b); }
-              else S.prisoners.push(W.makeSoldier("soldier", gunFor(0.5)));
-              W.log("put the defector in the wire instead.", "");
-              loyMove(-3, "a man came to you and you chained him");
-              W.emit("army", S.army.length);
-            } },
-          { key: "no", label: "SEND HIM BACK", cls: "ghost", run: function () { if (b) rideOff(b); } },
+          choice("pay", "PAY HIM", "hot", "-$" + price + ", +" + men(n), function () {
+            if (!W.pay(price)) return;
+            const list = []; for (let i = 0; i < n; i++) list.push(W.makeSoldier(W.chance(0.5) ? "raider" : "soldier", gunFor(0.45)));
+            b.gold += price; rideOff(b); arriveMen(list, 0.5);              // he goes back for them; they come over the rise
+            W.log("bought " + n + " men out of another warlord's column for $" + price + ".", "good"); reconcile();
+          }, { enabled: S.gold >= price }),
+          choice("trap", "TAKE HIM PRISONER", "bad", "+1 PRISONER", function () {
+            S.prisoners.push(b.men[0]); removeBand(b);
+            W.log("took the man who came to talk.", ""); loyMove(-3, "a man came to you and you tied him up"); W.emit("army", S.army.length);
+          }),
+          choice("no", "SEND HIM BACK", "ghost", "", function () { rideOff(b); }),
         ],
       };
     },
@@ -2556,9 +2299,11 @@
     const L = typeof id === "string" ? libById(id) : id;
     if (!L) return false;
     let card = null;
+    if (L.cast && !(arg && arg.band)) return false;          // nobody here to say it
     safe(function () { card = L.build(arg); });
     if (!card) return false;
     card.id = L.id;
+    if (arg) { card.band = card.band || arg.band; card.bands = card.bands || arg.bands; }
     card.tag = card.tag || L.tag;
     ev().fired[L.id] = S.day;
     ev().seen++;
@@ -3353,9 +3098,6 @@
         v.contracts.splice(i, 1);
         const b = spawnBandNear({ size: c.size, faction: "warlord", name: "THE MAN YOU LET GO", hunt: true, r: 2200, cooldown: 20, hidden: true });
         W.log("the warlord you let live has a column again. " + W.bandSize(b) + " men, and he knows your banner.", "bad");
-        /* the toast is the log line again, two seconds earlier. The column
-           itself is coming, with its road in front of it. */
-        if (FLAG_NOSHOW) W.toast("HE CAME BACK", "bad");
       }
     }
 
