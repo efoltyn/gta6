@@ -87,7 +87,7 @@
     for (const k in w) { const v = Math.max(-1, Math.min(1, w[k])), nm = k + (v > 0 ? "+" : "-"); if (D.shape[nm]) add(P, nm, Math.abs(v)); }
     if (p.weight) add(P, p.weight > 0 ? "fat" : "thin", p.weight > 0 ? p.weight * 0.55 : -p.weight * 0.5);
     const eye = [P[N * 3], P[N * 3 + 1], P[N * 3 + 2], P[N * 3 + 3]];
-    seatBall(P, eye, f); closeLips(P);
+    seatBall(P, eye, f); ease(P, (fem ? 1.9 : kid ? 1.7 : 1.5) + (p.years > 1 ? 1.9 : p.years ? 0.8 : 0) + (all ? 0 : 0.7 * n())); closeLips(P);
     // no face is the same on both sides: the nose and the chin off the middle, one eye, one brow, one corner of the mouth higher
     const q = all ? 0 : 1, off = [n() * 1.0 * q, n() * 1.3 * q, n() * 0.6 * q, n() * 0.9 * q, n() * 1.0 * q];
     K = { id, P, eye, off, form: f, fem, kid, U: D.unit[f], seed: p.seed, years: p.years, weight: p.weight, paint: p.paint, her: HID[p.her] };
@@ -100,6 +100,12 @@
     let mx = 0, my = 0, bx = 0, by = 0; for (const v of L) { mx += P[v * 3]; my += P[v * 3 + 1]; bx += B[v * 3]; by += B[v * 3 + 1]; } const k = L.length;
     eye[0] = b[0] + (mx - bx) / k; eye[1] = b[1] + (my - by) / k; eye[3] = b[3] * Math.sqrt(size(P) / size(B));
     const want = depth(B, b, b[3]); for (let i = 0; i < 5; i++) eye[2] -= (want - depth(P, eye, eye[3])) * 1.1;
+  }
+  /* A FACE AT REST IS NOT A SAD ONE. The measured mouths hang at their corners (people who were told to hold still), and more with the
+     years: a whole street looked as if somebody had died. Lifted here, for every grade and every one of them, and no two alike. */
+  function ease(P, mm) {
+    let c = D.seam[0][0]; for (const v of D.seam[0]) if (P[v * 3] > P[c * 3]) c = v; const X = P[c * 3], Y = P[c * 3 + 1];
+    for (let v = 0; v < N; v++) { const dx = P[v * 3] - X, dy = P[v * 3 + 1] - Y; if (P[v * 3 + 2] < 55 || dx * dx + dy * dy > 1200) continue; const g = gs(dx, dx < 0 ? 9 : 11) * gs(dy, dy > 0 ? 11 : 8) * mm; P[v * 3 + 1] += g; P[v * 3] += 0.22 * g; P[v * 3 + 2] -= 0.12 * g; }
   }
   // the lips touch along their seam whatever has been done to them
   function closeLips(P) {
@@ -272,6 +278,11 @@
   /* `shade` is what a life has painted on it, as character.js has it: 1 a day's growth, 2 hard living, 3 that in a hood's shadow, 4 years,
      5 an old scar, 6 that and hard living; and 8 more for a week's growth, 16 under a beard. */
   const hooks = { scalp: null, grown: null };                               // (character.js: where the hair begins and where a beard grows, (form, |x|, u, z) in head units)
+  // how far, in millimetres, a place on the lips is from where they touch
+  let _seam = null; function seamAway(v) {
+    if (!_seam) { _seam = new Float32Array(N).fill(99); const S = D.seam.flat(); for (let i = 0; i < N; i++) if (M0[i * 3 + 2] > 60 && Math.abs(M0[i * 3 + 1] - 45) < 20) for (const s of S) _seam[i] = Math.min(_seam[i], Math.hypot((M0[i * 3] - M0[s * 3]) * 0.5, M0[i * 3 + 1] - M0[s * 3 + 1])); }
+    return _seam[v];
+  }
   function record(K, L, shade, far) {
     const B = base(), U = K.U, f = K.form, st = shade & 7, grown = shade >> 3, hard = st === 2 || st === 3 || st === 6, hood = st === 3, scar = st === 5 || st === 6, lined = Math.max(st === 4 ? 0.8 : 0, K.years * 0.42), R = new Uint8Array(L.src.length * 4), done = new Map();
     const [ex, ey] = [M0[N * 3], M0[N * 3 + 1]], man = f === "m", stub = man ? (grown > 1 ? 0.95 : grown ? 0.72 : st === 1 ? 0.42 : st === 0 || st >= 4 ? 0.10 : 0.42) : 0, by = (t) => Math.max(0, Math.min(255, Math.round(255 * t))), spots = K.years < 2 && K.seed < 61 && { white: 5, easteuro: 6, mixed: 7 }[K.her] ? (K.seed % { white: 5, easteuro: 6, mixed: 7 }[K.her] === 0 ? 0.6 + 0.4 * (K.seed & 1) : 0) : 0;
@@ -288,6 +299,7 @@
       if (hood) shut += 0.62 * sm((y - 66) / 48) * front + 0.12;
       if (scar && side > 0) { const t = cl((ey + 40 - y) / (ey - 22)), on = sm((ey + 43 - y) / 5) * sm((y - 60) / 6) * front, w = gs(x - (ex - 4 + 24 * t), 4.2) * on; blood += 0.55 * w; shine += 0.6 * w; shut += 0.16 * gs(x - (ex + 2 + 24 * t), 3.4) * on; }
       if (lip > 0.42 && k !== 1) blood = K.fem && K.paint > 1 ? 0.55 + 0.35 * (K.paint - 2) : K.fem ? 0.34 : K.kid ? 0.20 : 0.05;
+      if (lip > 0.30 && k !== 1) { const q = 1 - sm(seamAway(v) / 3.0); shut = Math.max(shut, 0.92 * q); shine = lerp(shine, -0.8, q); }      // (where they meet the upper lip shades the lower: a wet line shone there)
       hair = cl(hair); const o = i * 4; R[o] = by(cl(shut)); R[o + 1] = by(0.5 + 0.5 * cl(blood) * (1 - hair) - 0.5 * hair); R[o + 2] = by(k === 1 ? 0.62 : Math.max(lip, 0.30 * (1 - spots * front * (g2(x, y, 0, 98, 46, 26) + 0.45 * g2(x, y, 0, 175, 52, 30))))); R[o + 3] = by(0.13 + 0.105 * Math.max(-1, Math.min(1, dry > 0.02 ? -cl(dry) : shine)));
     }
     return R;
@@ -453,10 +465,10 @@
   /* THE BALL, radius 1, looking down +z, with the swell of the cornea. uv: the angle from its axis, EYE_MAP radians to the picture's
      edge. ballAt puts it in the head: it stays a true ball in a head that is drawn narrower than it is high. */
   function eyeball() {
-    const A = [0, 0.05, 0.11, 0.18, 0.25, 0.32, 0.37, 0.44, 0.58, 0.78, 1.02, 1.30, 1.56], S = 26, P = [], Q = [], uv = [], idx = []; const R = (a) => 1 + 0.055 * Math.pow(Math.max(0, 1 - (a / 0.40) * (a / 0.40)), 1.4);
-    for (let i = 0; i < A.length; i++) for (let j = 0; j <= S; j++) { const a = A[i], b = 2 * Math.PI * j / S, q = R(a), e = 0.01, dr = (R(a + e) - R(Math.max(0, a - e))) / (a ? 2 * e : e), sa = Math.sin(a), ca = Math.cos(a), nr = sa * q - (a ? dr * ca : 0), nz = ca * q + dr * sa, l = Math.hypot(nr, nz) || 1; P.push(q * sa * Math.cos(b), q * sa * Math.sin(b), q * ca); Q.push(nr / l * Math.cos(b), nr / l * Math.sin(b), nz / l); uv.push(0.5 + 0.5 * a / EYE_MAP * Math.cos(b), 0.5 + 0.5 * a / EYE_MAP * Math.sin(b)); }
+    const A = [0, 0.05, 0.11, 0.18, 0.25, 0.32, 0.37, 0.44, 0.58, 0.78, 1.02, 1.30, 1.56], S = 26, P = [], Q = [], uv = [], idx = [], X = [], st = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); }; const R = (a) => 1 + 0.055 * Math.pow(Math.max(0, 1 - (a / 0.40) * (a / 0.40)), 1.4);
+    for (let i = 0; i < A.length; i++) for (let j = 0; j <= S; j++) { const a = A[i], b = 2 * Math.PI * j / S, q = R(a), e = 0.01, dr = (R(a + e) - R(Math.max(0, a - e))) / (a ? 2 * e : e), sa = Math.sin(a), ca = Math.cos(a), nr = sa * q - (a ? dr * ca : 0), nz = ca * q + dr * sa, l = Math.hypot(nr, nz) || 1; P.push(q * sa * Math.cos(b), q * sa * Math.sin(b), q * ca); Q.push(nr / l * Math.cos(b), nr / l * Math.sin(b), nz / l); uv.push(0.5 + 0.5 * a / EYE_MAP * Math.cos(b), 0.5 + 0.5 * a / EYE_MAP * Math.sin(b)); const y = q * sa * Math.sin(b), x = Math.abs(q * sa * Math.cos(b)); X.push(Math.round(255 * Math.min(0.97, 0.85 * st(0.06, 0.36, y) + 0.18 * st(0.20, 0.36, -y) + 0.55 * st(0.42, 0.86, x))), 0, 0, 128); }
     for (let i = 0; i + 1 < A.length; i++) for (let j = 0; j < S; j++) { const a = i * (S + 1) + j, b = a + S + 1; if (i) idx.push(a, b, a + 1); idx.push(a + 1, b, b + 1); }
-    return geometry(Float32Array.from(P), Float32Array.from(Q), Float32Array.from(uv), Uint16Array.from(idx), null);
+    const g = geometry(Float32Array.from(P), Float32Array.from(Q), Float32Array.from(uv), Uint16Array.from(idx), null); g.setAttribute("bodyFx", attr(Uint8Array.from(X), 4, true)); return g;      // (x: the shade of the lids and the lashes over it)
   }
   // yaw to his left, pitch up, in radians; into `m` (a mesh's own matrix, in the space the head's mesh is in)
   const _e1 = {}; function ballAt(m, K, s, yaw, pitch) {
@@ -467,16 +479,16 @@
   }
   function eyeCanvas(hex, state) {                                           // state: true or "raw" a drinker's, "blind" gone to milk
     const blind = state === "blind", raw = !!state && !blind;
-    const W = 256, c = document.createElement("canvas"); c.width = W; c.height = W; const g = c.getContext("2d"), r = dice(hex & 0xffffff), C = W / 2, k = W / 2 / EYE_MAP, R = IRIS * k, rgb = (a, m) => "rgb(" + a.map((v) => Math.round(Math.max(0, Math.min(255, v * m)))).join() + ")", I = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255];
+    const W = 256, c = document.createElement("canvas"); c.width = W; c.height = W; const g = c.getContext("2d"), r = dice(hex & 0xffffff), C = W / 2, k = W / 2 / EYE_MAP, R = IRIS * k, rgb = (a, m) => "rgb(" + a.map((v) => Math.round(Math.max(0, Math.min(255, v * m)))).join() + ")", I = [(hex >> 16) & 255, (hex >> 8) & 255, hex & 255].map((v) => v * 0.66);
     // the white is not white: grey and warm, darker and redder toward the corners, a few veins coming in from them
     { const G = g.createRadialGradient(C, C, R * 0.9, C, C, W * 0.52); [[0, "#aca49b", "#a89a78"], [0.45, "#a49a90", "#a08a6c"], [0.78, "#958277", "#90655a"], [1, "#7d5e53", "#6e3a31"]].forEach((q) => G.addColorStop(q[0], q[raw ? 2 : 1])); g.fillStyle = G; g.fillRect(0, 0, W, W); }
     g.lineCap = "round"; for (let i = 0; i < (raw ? 110 : 46); i++) { const a = r() * 6.283, side = Math.abs(Math.cos(a)); if (r() > 0.25 + 0.75 * side) continue; let d = W * 0.54, x = C + Math.cos(a) * d, y = C + Math.sin(a) * d, t = a + Math.PI; const n = 6 + (r() * 9 | 0); for (let j = 0; j < n; j++) { t += (r() - 0.5) * 0.9; const nx = x + Math.cos(t) * 6, ny = y + Math.sin(t) * 6; if (Math.hypot(nx - C, ny - C) < R * 1.25) break; g.strokeStyle = "rgba(168,58,46," + ((raw ? 0.46 : 0.30) * (1 - j / n)).toFixed(2) + ")"; g.lineWidth = 1.2 * (1 - j / n) + 0.3; g.beginPath(); g.moveTo(x, y); g.lineTo(nx, ny); g.stroke(); x = nx; y = ny; } }
     if (blind) { const G = g.createRadialGradient(C, C, 0, C, C, R * 1.08); G.addColorStop(0, "#c9ced1"); G.addColorStop(0.7, "#aeb6bb"); G.addColorStop(1, "#cfc8bf"); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 1.08, 0, 7); g.fill(); return c; }
     // the iris: a soft dark ring, threads from the pupil out, a paler frill round it
-    { const G = g.createRadialGradient(C, C, R * 0.80, C, C, R * 1.10); G.addColorStop(0, rgb(I, 0.62)); G.addColorStop(0.55, rgb(I, 0.30)); G.addColorStop(1, "rgba(120,104,92,0)"); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 1.10, 0, 7); g.fill(); }
-    { const G = g.createRadialGradient(C, C, R * 0.2, C, C, R * 0.97); G.addColorStop(0, rgb(I, 0.72)); G.addColorStop(0.42, rgb(I, 1.22)); G.addColorStop(0.78, rgb(I, 0.98)); G.addColorStop(1, rgb(I, 0.42)); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 0.97, 0, 7); g.fill(); }
+    { const G = g.createRadialGradient(C, C, R * 0.80, C, C, R * 1.10); G.addColorStop(0, rgb(I, 0.40)); G.addColorStop(0.55, rgb(I, 0.16)); G.addColorStop(1, "rgba(92,78,70,0)"); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 1.10, 0, 7); g.fill(); }
+    { const G = g.createRadialGradient(C, C, R * 0.2, C, C, R * 0.97); G.addColorStop(0, rgb(I, 0.72)); G.addColorStop(0.42, rgb(I, 1.22)); G.addColorStop(0.70, rgb(I, 0.94)); G.addColorStop(0.88, rgb(I, 0.50)); G.addColorStop(1, rgb(I, 0.20)); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 0.97, 0, 7); g.fill(); }
     for (let i = 0; i < 190; i++) { const a = r() * 6.283, a1 = a + (r() - 0.5) * 0.12, d0 = R * (0.36 + 0.12 * r()), d1 = R * (0.62 + 0.34 * r()), v = r() < 0.5 ? 1.45 + 0.5 * r() : 0.42 + 0.3 * r(); g.strokeStyle = rgb(I, v); g.globalAlpha = 0.20 + 0.34 * r(); g.lineWidth = 0.6 + 1.1 * r(); g.beginPath(); g.moveTo(C + Math.cos(a) * d0, C + Math.sin(a) * d0); g.lineTo(C + Math.cos(a1) * d1, C + Math.sin(a1) * d1); g.stroke(); }
-    g.globalAlpha = 1; { const G = g.createRadialGradient(C, C, R * 0.33, C, C, R * 0.42); G.addColorStop(0, "#060405"); G.addColorStop(1, "rgba(10,6,5,0)"); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 0.42, 0, 7); g.fill(); g.fillStyle = "#050304"; g.beginPath(); g.arc(C, C, R * 0.345, 0, 7); g.fill(); }
+    g.globalAlpha = 1; { const G = g.createRadialGradient(C, C, R * 0.39, C, C, R * 0.48); G.addColorStop(0, "#060405"); G.addColorStop(1, "rgba(10,6,5,0)"); g.fillStyle = G; g.beginPath(); g.arc(C, C, R * 0.48, 0, 7); g.fill(); g.fillStyle = "#050304"; g.beginPath(); g.arc(C, C, R * 0.405, 0, 7); g.fill(); }
     return c;
   }
   /* THE TEETH stand on an arch just behind the lips; the lower ones hang on the jaw (jawTurn) with the tongue between them. Colours are in the

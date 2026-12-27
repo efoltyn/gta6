@@ -151,7 +151,7 @@
     "float cbzNoise( vec3 p ) { vec3 q = p + 1.3 * sin( p.yzx * 1.31 + vec3( 1.7, 4.1, 2.3 ) ); return 0.5 + 0.1667 * ( sin( q.x * 2.3 ) + sin( q.y * 2.7 + 1.3 ) + sin( q.z * 2.1 + 2.9 ) ); }\n" +
     // fine: how many metres of it a dot of the screen covers. What is smaller than that is not there
     // cbzGrain: six waves that cross every way, -1..1, p in radians: no direction, no repeat an eye finds
-    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
+    "#ifndef CBZ_HAIR\nfloat cbzGrain( vec3 p ) { p += 2.1 * sin( p.yzx * 0.31 + vec3( 0.0, 2.1, 4.2 ) ) + 1.3 * sin( p.zxy * 0.73 + vec3( 1.0, 3.7, 5.3 ) ); vec3 s = sin( vec3( dot( p, vec3( 0.82, 0.41, -0.40 ) ), dot( p, vec3( -0.35, 0.77, 0.53 ) ), dot( p, vec3( 0.44, -0.56, 0.70 ) ) ) + vec3( 0.3, 1.9, 4.1 ) ) + sin( vec3( dot( p, vec3( 0.14, 1.07, -0.33 ) ), dot( p, vec3( -0.65, -0.07, 0.64 ) ), dot( p, vec3( 0.68, 0.53, 0.64 ) ) ) + vec3( 2.2, 5.1, 0.7 ) ); return ( s.x + s.y + s.z ) * 0.36; }\n" +
     "vec3 cbzSkin( vec3 c, float near, float fine ) {\n" +
     "\tfloat fair = smoothstep( 0.24, 0.74, dot( c, vec3( 0.30, 0.59, 0.11 ) ) ), bl = max( 0.0, vBodyFx.y ), ha = 0.72 * smoothstep( 0.22, 0.62, - vBodyFx.y ) + 0.40 * max( 0.0, - vBodyFx.y ) * ( 1.0 - smoothstep( 0.22, 0.62, - vBodyFx.y ) ), dry = max( 0.0, 4.0 - vBodyFx.w ), lip = smoothstep( 0.455, 0.545, vBodyFx.z );\n" +
     // (a fair skin in the sun is not white: what is picked for it is its colour in shade)
@@ -161,7 +161,9 @@
     "\t\tfloat a = cbzNoise( vBodyP * 24.0 + 5.0 ) - 0.5, b = cbzNoise( vBodyP * 92.0 ) - 0.5;\n" +
     "\t\tc *= 1.0 + near * ( vec3( 0.010, 0.075, 0.085 ) * a + vec3( 0.030, 0.055, 0.060 ) * b );\n" +
     "\t\tfloat spots = clamp( ( 0.30 - vBodyFx.z ) * 3.4, 0.0, 1.0 );\n" +
-    "\t\tif ( spots > 0.0 ) c *= mix( vec3( 1.0 ), vec3( 0.80, 0.64, 0.52 ), near * spots * mix( 0.30, smoothstep( 0.42, 0.78, cbzGrain( vBodyP * 1150.0 ) ), 1.0 - smoothstep( 0.3, 1.0, fine * 420.0 ) ) );\n" +
+    // (freckles are dots, big ones and small ones, thick in one place and thin in the next: three waves multiplied, bent so that no row is left)
+    "\t\tif ( spots > 0.0 ) { vec3 q = vBodyP * 900.0 + 1.5 * sin( vBodyP.yzx * 390.0 + vec3( 0.4, 2.7, 5.0 ) ) + 1.9 * sin( vBodyP.zxy * 171.0 + vec3( 3.1, 0.9, 4.4 ) ); float d = sin( q.x ) * sin( q.y ) * sin( q.z ), m = 0.50 - 0.75 * a - 0.45 * b;\n" +
+    "\t\t\tc *= mix( vec3( 1.0 ), vec3( 0.80, 0.63, 0.51 ), near * spots * mix( 0.12, smoothstep( m, m + 0.22, d ), 1.0 - smoothstep( 0.4, 1.3, fine * 420.0 ) ) ); }\n" +
     // its grain, and the lines of a life across the brow, beside the eyes, round the neck
     "\t\tfloat p1 = 1.0 - smoothstep( 0.30, 0.95, fine * 900.0 ), p2 = 1.0 - smoothstep( 0.35, 1.1, fine * 430.0 );\n" +
     "\t\tif ( p1 > 0.0 ) { float g = cbzGrain( vBodyP * 4300.0 ); cbzFold += p1 * g * 0.0085; c *= 1.0 + p1 * 0.020 * g; }\n" +
@@ -174,7 +176,7 @@
     // lips are thin skin, redder the more blood is in them: a fair one's red, a dark one's browner and only a little lighter underneath; over a half of blood they are painted
     "\tif ( lip > 0.0 ) c = mix( c, mix( c * mix( vec3( 1.0 ), mix( vec3( 1.00, 0.83, 0.88 ), vec3( 0.90, 0.62, 0.66 ), fair ), 0.58 + 0.42 * smoothstep( 0.05, 0.32, bl ) ), mix( c * vec3( 0.78, 0.40, 0.42 ), vec3( 0.26, 0.07, 0.10 ), smoothstep( 0.6, 0.85, bl ) ), 0.80 * smoothstep( 0.42, 0.56, bl ) ), lip );\n" +
     "\tc = mix( c, vec3( 0.22, 0.07, 0.07 ), step( 0.975, vBodyFx.x ) );\n" +
-    "\treturn pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.60 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vec3( 0.38, 0.42, 0.42 ) * vBodyFx.x );\n}\n#endif\n" +
+    "\treturn pow( max( c, vec3( 0.0 ) ), vec3( 1.0 + 0.36 * vBodyFx.x ) ) * ( vec3( 1.0 ) - vec3( 0.50, 0.50, 0.48 ) * vBodyFx.x );\n}\n#endif\n" +
     "vec3 cbzSurface( vec3 c, float dist ) {\n" +
     "\tfloat near = 1.0 - smoothstep( 7.0, 14.0, dist );\n" +
     "\t#if ! defined( CBZ_HAIR )\n\tfloat grain = length( fwidth( vBodyP ) );\n\tif ( vBodyFx.w > 2.0 ) return cbzSkin( c, near, grain );\n\t#endif\n" +
@@ -225,17 +227,17 @@
     "\t\t#else\n" +
     "\t\tk += ( vBodyFx.w > 2.0 ? 0.30 * max( 0.0, vBodyFx.w - 4.0 ) : clamp( vBodyFx.w, 0.0, 1.0 ) * 0.55 ) * pow( saturate( dot( normal, cH ) ), 14.0 );\n" +
     "\t\t#endif\n\t\toutgoingLight *= 1.0 + k;\n" +
-    // the sky in a wet eye: a soft bright place over the iris, as bright as what the eye stands in
+    // the sky in a wet eye: a window of it on the upper half of the iris, a little to one side, as bright as what the eye stands in
     "\t\t#if defined( CBZ_EYE ) && defined( LAMBERT )\n\t\tvec3 cR = reflect( - cV, normal ); float up = dot( cR, normalize( ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz ) );\n" +
-    "\t\toutgoingLight += ( reflectedLight.indirectDiffuse + 0.35 * reflectedLight.directDiffuse ) / max( material.diffuseColor, vec3( 0.04 ) ) * ( 0.020 + 0.16 * smoothstep( 0.30, 0.62, up ) * ( 1.0 - smoothstep( 0.72, 0.95, up ) ) + 0.25 * e * e );\n\t\t#endif\n" +
+    "\t\toutgoingLight += ( reflectedLight.indirectDiffuse + 0.35 * reflectedLight.directDiffuse ) / max( material.diffuseColor, vec3( 0.004 ) ) * ( 0.004 + 0.24 * smoothstep( 0.24, 0.32, up ) * ( 1.0 - smoothstep( 0.52, 0.62, up ) ) * ( 1.0 - smoothstep( 0.13, 0.21, abs( cR.x + 0.24 ) ) ) + 0.20 * e * e );\n\t\t#endif\n" +
     "\t}\n#endif\n";
   // the light on skin and on an eye (three's own Lambert else)
   const FX_DIRECT = "\tfloat dotNL = saturate( dot( geometryNormal, directLight.direction ) );\n" +
     "\t#if defined( CBZ_LOOK ) && ! defined( CBZ_HAIR )\n\tif ( vBodyFx.w > 2.0 ) {\n" +
     "\t\tfloat sh = vBodyFx.w - 4.0, ro = 0.50 - 0.13 * clamp( sh, 0.0, 1.0 ) + 0.14 * max( 0.0, - sh ) - 0.10 * smoothstep( 0.455, 0.60, vBodyFx.z ), a2 = ro * ro * ro * ro;\n" +
     "\t\tvec3 hv = normalize( directLight.direction + geometryViewDir ); float nh = saturate( dot( geometryNormal, hv ) ), lh = saturate( dot( directLight.direction, hv ) ), d = nh * nh * ( a2 - 1.0 ) + 1.0001, f5 = 1.0 - lh;\n" +
-    "\t\tf5 *= f5 * f5 * f5 * f5; float oil = ( 0.030 + 0.97 * f5 ) * a2 / ( 4.0 * d * d * max( 0.1, lh * lh ) * ( ro + 0.5 ) ) * ( 1.0 - 0.8 * vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
-    "\t\treflectedLight.directDiffuse += directLight.color * ( pow( vec3( dotNL ), vec3( 0.84, 0.97, 1.0 ) ) * BRDF_Lambert( material.diffuseColor ) + dotNL * oil * RECIPROCAL_PI );\n\t\treturn;\n\t}\n\t#endif\n" +
+    "\t\tf5 *= f5 * f5 * f5 * f5; float oil = ( 0.030 + 0.97 * f5 ) * a2 / ( 4.0 * d * d * max( 0.1, lh * lh ) * ( ro + 0.5 ) ) * ( 1.0 - vBodyFx.x ) * ( 1.0 - 0.3 * vBodyFx.x ) * ( 1.0 - 0.95 * smoothstep( 0.1, 0.6, - vBodyFx.y ) );\n" +
+    "\t\treflectedLight.directDiffuse += directLight.color * ( pow( vec3( dotNL ), vec3( 0.90, 0.99, 1.0 ) ) * BRDF_Lambert( material.diffuseColor ) + dotNL * oil * RECIPROCAL_PI );\n\t\treturn;\n\t}\n\t#endif\n" +
     "\t#ifdef CBZ_EYE\n\t{ float nh = saturate( dot( geometryNormal, normalize( directLight.direction + geometryViewDir ) ) ); reflectedLight.directDiffuse += directLight.color * RECIPROCAL_PI * step( 0.02, dotNL ) * ( 1.5 * smoothstep( 0.9975, 0.9992, nh ) + 0.10 * pow( nh, 80.0 ) ); }\n\t#endif\n";
   (function () {                                      // the same arithmetic, for a picture without a GPU
     const mx = (a, b, t) => a + (b - a) * t, ss = (a, b, v) => { v = Math.max(0, Math.min(1, (v - a) / (b - a))); return v * v * (3 - 2 * v); };
