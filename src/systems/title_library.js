@@ -121,12 +121,7 @@
   }
 
   // ================================================================ numbers
-  // never rounded up: 12,480 is 12.4K
-  function short(n) {
-    if (n < 1e4) return n.toLocaleString("en-US");
-    const m = n >= 1e6 ? 1e6 : 1e3, v = Math.floor(n / m * 10) / 10;
-    return (v >= 100 ? Math.floor(v) : v) + (m === 1e6 ? "M" : "K");
-  }
+  const short = function (n) { return CBZ.playCounts.short(n); };
   const ICON = {
     plays: '<svg viewBox="0 0 10 10" aria-hidden="true"><path d="M2 1v8l7-4z"/></svg>',
     views: '<svg viewBox="0 0 14 10" aria-hidden="true"><path fill-rule="evenodd" d="M7 1C4 1 1.5 3 .5 5 1.5 7 4 9 7 9s5.5-2 6.5-4C12.5 3 10 1 7 1zm0 6.5a2.5 2.5 0 1 1 0-5 2.5 2.5 0 0 1 0 5z"/></svg>',

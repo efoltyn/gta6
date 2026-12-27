@@ -25,7 +25,7 @@ import {fileURLToPath} from 'node:url';
 import {execFileSync} from 'node:child_process';
 import {createHash} from 'node:crypto';
 import {transform} from 'esbuild';
-import {GAMES,renderPortal} from './portal-view.mjs';
+import {GAMES,renderPortal,pictureOf} from './portal-view.mjs';
 import {pruneHtmlForMode} from './mode-slices.mjs';
 import {bundlePage,cutsOf} from './web-bundle.mjs';
 
@@ -184,7 +184,7 @@ if(!portal){
   }
   for(const game of GAMES){
     if(thumbFor[game.slug])continue;
-    const rel='assets/portal/'+game.slug+'.jpg';
+    const rel=pictureOf(game);
     if(!files.includes(rel))throw new Error('Missing portal photograph: '+rel);
     thumbFor[game.slug]=rel;
   }

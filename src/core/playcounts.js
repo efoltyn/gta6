@@ -1,6 +1,7 @@
 /* ============================================================
    core/playcounts.js: HOW MANY PEOPLE OPENED EACH GAME, STARTED IT, AND
-   ARE IN IT NOW. The main menu (systems/title_library.js) shows the three.
+   ARE IN IT NOW. The main menu (systems/title_library.js) shows the three,
+   and so does the site's front page (tools/portal-view.mjs).
 
    The site is static files, so nothing here is ours but this script: the
    numbers live in a public counter service (SERVICE below, Abacus). Every
@@ -63,6 +64,7 @@
       bombsurvivor: ["05173b04-48c2-4b4a-b50a-f8433521df69", "047c2413-0356-4be1-b118-c42891269a06", "f01f5283-972a-4947-9c6e-38e0f488e978", "d24d72f0-ae06-466f-a692-003c96ce0835"],
       race: ["784813c4-111d-41a5-b980-d7e44990fccd", "1e965956-8ef9-4e78-91bd-380c3f4b3047", "cede8c95-fda1-4bbf-9689-4a3262c85f3c", "f1f396be-4a61-41f7-8a03-318d68307767"],
       president: ["17254044-6c4c-4b0f-8042-1e0233041e44", "fbf59d22-be52-4a13-bcb7-8b6a52c965ed", "c31d2c8c-672d-4f5e-be92-c6c65b99d845", "ecf77ef1-6988-42e0-b301-85c500ea86b3"],
+      stickcity: ["47520fe1-6a8f-4b65-b7fd-75fb4dd824f8", "4d976328-cfba-47b3-b895-8a774146c371", "a32aac65-04a7-4b81-9816-a183388f21e8", "a400c770-c2fa-4fe2-964b-854253cbe483"],
       deadwater: ["d63fd4d6-43ca-43fd-bdcb-5c31d8c4cb62", "d2d02685-26b0-4fd3-9237-4fae808fa28b", "5af6b135-63ba-43f5-88da-1781e25d2465", "b15496c4-9051-44e8-bc7f-10ddb2cb9a21"],
     },
   };
@@ -245,6 +247,12 @@
         return out;
       },
       watch: function (f) { watchers.push(f); },
+      // never rounded up: 12,480 is 12.4K
+      short: function (n) {
+        if (n < 1e4) return n.toLocaleString("en-US");
+        const m = n >= 1e6 ? 1e6 : 1e3, v = Math.floor(n / m * 10) / 10;
+        return (v >= 100 ? Math.floor(v) : v) + (m === 1e6 ? "M" : "K");
+      },
       _bucket: bucket, _clock: takeClock,
     };
   }
@@ -314,10 +322,10 @@
   function here() {
     if (PAGE) { let on = false; try { on = !!PAGE[1](); } catch (e) {} return { game: PAGE[0], on: on, playing: on && !(CBZ.micro && CBZ.micro.paused) }; }
     const g = CBZ.game;
-    if (CBZ.stickLook) return { game: null };                                 // (Stick City is not one of the counted)
-    if (CBZ.menu && CBZ.menu.open()) return { game: CBZ.menu.game(), on: false, playing: false };
+    const dressed = function (m) { return m === "city" && (CBZ.STICK_LOOK || CBZ.stickLook) ? "stickcity" : m; };      // (Gang City's mode, a game of its own)
+    if (CBZ.menu && CBZ.menu.open()) return { game: dressed(CBZ.menu.game()), on: false, playing: false };
     if (!g) return { game: null };
-    const game = OFFICE ? "president" : g.mode === "city" && CBZ.FRONTIER ? "frontier" : g.mode;
+    const game = OFFICE ? "president" : g.mode === "city" && CBZ.FRONTIER ? "frontier" : dressed(g.mode);
     return { game: game, on: g.state === "playing" || g.state === "paused", playing: g.state === "playing" };
   }
 
