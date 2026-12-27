@@ -3022,7 +3022,9 @@
           const w = G.aidOn[r];
           if (w >= 0 && G.down[w] && alive(w)) {
             const hx = Math.sin(G.heading[r]), hz = Math.cos(G.heading[r]);
-            const ex = nx - hx * 1.35 - G.x[w], ez = nz - hz * 1.35 - G.z[w], k = Math.min(1, dt * 6);
+            // (by the collar in his left hand: at arm's length, a little to that side of him)
+            const bk = HU ? 0.62 : 1.35, sd = HU ? 0.33 : 0;
+            const ex = nx - hx * bk + hz * sd - G.x[w], ez = nz - hz * bk - hx * sd - G.z[w], k = Math.min(1, dt * 6);
             G.x[w] += ex * k; G.z[w] += ez * k; G.y[w] = hAt(G.x[w], G.z[w]);
             bodyTurn(w, G.heading[r], 3, dt);
           }

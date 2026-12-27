@@ -397,7 +397,8 @@ MASS.begin = function (asBench, how) {
   if (SET.gap && SET.gap <= 100) MASS.I.wave = { wait: 4, every: 12, men: { desktop: 90, tablet: 56, phone: 30 }[CBZ.battleLod.device()] || 90 };       // (a mass this close comes over the crest a hundred at a time: a hundred rifles stop fifty)
   if (!HOST.street) footBuild();
   if (HOST.street) MASS.I.lane = { z0: HOST.street.z0, z1: HOST.street.z1 };      // (a fight down one street: arenas/field.js)
-  if (CBZ.warActing) CBZ.warActing.open({ t: () => simT, C: () => STORE.cols, ref: (r) => STORE.ref[r] || null, ghost: massGhost, drop: (m) => dropRifle(m, null) });
+  if (CBZ.warActing) CBZ.warActing.open({ t: () => simT, C: () => STORE.cols, ref: (r) => STORE.ref[r] || null, ghost: massGhost, drop: (m) => dropRifle(m, null),
+    ground: (x, z) => HOST.groundAt(x, z), kit: (r) => (MASS.unitOf[STORE.cols.unit[r]] || {}).tr });
   MASS.I.armySelf = false;                      // (the page steps one army morale over every body: morale.js)
   MASS.unitOf = [];
   spawnQueue.length = 0;
@@ -909,6 +910,7 @@ function massEvents(E, n) {
       }
       const m = STORE.ref[a];
       if (m && m.puppet) puppetFalls(m, ty === EV.kill, killer || (b >= 0 ? massGhost(b) : null));
+      if (ty === EV.down && CBZ.warActing) CBZ.warActing.event("down", a, b);
     } else if (ty === EV.hit) {
       const m = STORE.ref[a];
       puppetBleeds(m, a, b, v);
@@ -1566,6 +1568,7 @@ function massUnpark(r) {
 function massSettlePose(m) {
   const ch = m.char;
   if (!ch || !CBZ.animChar) return;
+  if (CBZ.warActing) CBZ.warActing.settle(m);
   try {
     soldierRig(m);
     if (m.downed && CBZ.bodyFall && CBZ.bodyFall.floorOnly && m.speed < 0.12) CBZ.bodyFall.floorOnly(ch, { dirX: Math.sin(m.yaw), dirZ: Math.cos(m.yaw), dead: false, ko: false, hold: true });
