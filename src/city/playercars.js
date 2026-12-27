@@ -360,7 +360,7 @@
   }
   // car glass = carfx 'autoGlass' (reflective Physical transmission pane; the
   // tint stays inside crashdeform's frost window). Aircraft keep THE ONE GLASS.
-  const glassMat = () => roleMat("glass", "autoGlass", 0x1c3346);
+  const glassMat = () => roleMat("glass", "autoGlass", 0x02080f);
   const chromeMat = () => roleMat("chrome", "chrome", 0xc4ccd4, { emissive: 0x262b31, ei: 0.3 });
   const lightFrontMat = () => roleMat("lightFront", "lightFront", 0xeaf8ff, { emissive: 0xc8efff, ei: 0.9 });
   const lightTailMat = () => roleMat("lightTail", "lightTail", 0xff3344, { emissive: 0xff2233, ei: 0.95 });
@@ -2064,7 +2064,9 @@
                   a mid-engine car's sloping engine cover, the wedge truck's sail
        cwD        cowl grille depth (shallow on a low, raked sports hood)
        lid        rear shut line: "boot" | "gate" | "engine"
-       ant si fuel    shark-fin antenna / mid-engine side intake / fuel flap (default on)
+       ant duct fuel  shark-fin antenna / depth of a mid-engined car's side duct / fuel flap (default on)
+       ends           how nose and tail are bowed (carbody.js): { n: { bow, p, prof: [[y, back]..] }, t }
+       dish sillH sillOut dome   the hollow of the door / the sill's height and stand / the rise of the hood's middle
   ============================================================ */
   const BODY = {
     // -- sedans (the taxi is a livery on tesla-3; the police cruisers have their own rows below) --
@@ -2074,11 +2076,13 @@
                    cowl: -0.44, rf: -1.38, rr: -2.32, deck: -3.10, yN: 0.68, yC: 0.97, yD: 1.02, yT: 0.96, roof: 1.44,
                    tum: 0.80, rcN: 0.30, rcT: 0.26, bulge: 0.02, tuck: 0.012, doors: 2, bp: -1.55, sgR: -2.55, rows: 2,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.7, eTN: 0.06, eTT: 0.03, roll: 0.05, fp: 0.02,
+                   ends: { n: { bow: 0.17, p: 2.3, prof: [[0.18, 0.07], [0.30, 0.015], [0.44, 0], [0.56, 0.012], [0.65, 0.05], [0.73, 0.13]] }, t: { bow: 0.12, p: 2.6, prof: [[0.22, 0.09], [0.34, 0.02], [0.48, 0], [0.62, 0.02], [0.72, 0.05], [0.86, 0.055], [0.95, 0.035], [1.0, 0.055]] } },
                    lid: "boot", ant: true },
     "tesla-s":   { L: 4.97, W: 1.96, FO: 0.93, WB: 2.96, R: 0.35, WW: 0.245, gap: 0.04, yB: 0.15, nL: 0.08, tL: 0.10,
                    cowl: -0.52, rf: -1.46, rr: -2.35, deck: -3.40, yN: 0.66, yC: 0.97, yD: 1.02, yT: 0.96, roof: 1.44,
                    tum: 0.79, rcN: 0.32, rcT: 0.28, bulge: 0.022, tuck: 0.012, doors: 2, bp: -1.60, sgR: -2.62, rows: 2,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.9, eTN: 0.06, eTT: 0.03, roll: 0.05, fp: 0.025,
+                   ends: { n: { bow: 0.19, p: 2.2, prof: [[0.18, 0.08], [0.30, 0.015], [0.43, 0], [0.54, 0.012], [0.63, 0.055], [0.71, 0.14]] }, t: { bow: 0.13, p: 2.5, prof: [[0.22, 0.09], [0.34, 0.02], [0.48, 0], [0.62, 0.02], [0.72, 0.06], [0.86, 0.065], [0.95, 0.035], [1.0, 0.055]] } },
                    lid: "boot", ant: true },
     // the Vista (city/carvista.js), and the Metro Cab, which is one: 4.68 m, the engine
     // across the front, the roof as long as five people need it, a short high boot
@@ -2099,17 +2103,20 @@
                    cowl: -0.50, rf: -1.34, rr: -2.66, deck: -3.26, yN: 0.72, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.47,
                    tum: 0.84, rcN: 0.26, rcT: 0.18, bulge: 0.018, tuck: 0.01, doors: 2, bp: -1.32, sgR: -2.78, rows: 2,
                    hoodC: 0.045, roofC: 0.045, winF: 0.25, winR: 0.2, eTN: 0.05, eTT: 0.02, roll: 0.05, fp: 0.012,
+                   ends: { n: { bow: 0.15, p: 2.5, prof: [[0.20, 0.06], [0.32, 0.012], [0.46, 0], [0.58, 0.012], [0.70, 0.04], [0.77, 0.10]] }, t: { bow: 0.07, p: 2.8, prof: [[0.24, 0.06], [0.36, 0.012], [0.50, 0], [0.60, 0.015], [0.68, 0.04], [0.90, 0.07], [1.04, 0.12]] } },
                    lid: "gate", ant: true },
     // -- crossovers / SUVs --
     "tesla-y":   { L: 4.75, W: 1.92, FO: 0.90, WB: 2.89, R: 0.36, WW: 0.255, gap: 0.045, yB: 0.23, nL: 0.08, tL: 0.10,
                    cowl: -0.52, rf: -1.48, rr: -2.62, deck: -3.55, yN: 0.81, yC: 1.07, yD: 1.10, yT: 1.08, roof: 1.62,
                    tum: 0.81, rcN: 0.30, rcT: 0.24, bulge: 0.022, tuck: 0.01, doors: 2, bp: -1.58, sgR: -2.95, rows: 2,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.8, eTN: 0.05, eTT: 0.03, archTrim: true, roll: 0.05, fp: 0.018,
+                   ends: { n: { bow: 0.17, p: 2.3, prof: [[0.26, 0.07], [0.40, 0.015], [0.54, 0], [0.67, 0.012], [0.78, 0.05], [0.86, 0.13]] }, t: { bow: 0.10, p: 2.6, prof: [[0.30, 0.09], [0.42, 0.02], [0.56, 0], [0.70, 0.02], [0.80, 0.05], [0.96, 0.06], [1.05, 0.045], [1.12, 0.07]] } },
                    lid: "gate", ant: true },
     "tesla-x":   { L: 5.04, W: 2.00, FO: 0.98, WB: 2.97, R: 0.375, WW: 0.265, gap: 0.045, yB: 0.24, nL: 0.08, tL: 0.10,
                    cowl: -0.56, rf: -1.58, rr: -2.95, deck: -3.78, yN: 0.82, yC: 1.09, yD: 1.14, yT: 1.10, roof: 1.68,
                    tum: 0.82, rcN: 0.32, rcT: 0.24, bulge: 0.022, tuck: 0.01, doors: 2, bp: -1.62, sgR: -3.20, rows: 3,
                    hoodC: 0.04, roofC: 0.05, winF: 0.25, winR: 0.7, eTN: 0.05, eTT: 0.03, archTrim: true, roll: 0.05, fp: 0.018,
+                   ends: { n: { bow: 0.18, p: 2.3, prof: [[0.27, 0.07], [0.41, 0.015], [0.55, 0], [0.68, 0.012], [0.79, 0.05], [0.87, 0.13]] }, t: { bow: 0.10, p: 2.6, prof: [[0.32, 0.09], [0.44, 0.02], [0.58, 0], [0.72, 0.02], [0.82, 0.05], [0.98, 0.06], [1.07, 0.045], [1.16, 0.07]] } },
                    lid: "gate", ant: true },
     // -- full-size SUV (Tahoe 5.35 / Range Rover 5.05 L, WB 3.0-3.07, H 1.87):
     //    a LONG front overhang under a tall, square, nearly flat hood, an
@@ -2118,12 +2125,14 @@
                    cowl: -0.60, rf: -1.25, rr: -4.00, deck: -4.10, yN: 1.17, yC: 1.22, yD: 1.20, yT: 1.19, roof: 1.88,
                    tum: 0.89, rcN: 0.14, rcT: 0.12, bulge: 0.03, tuck: 0.008, doors: 2, bp: -1.66, sgR: -4.08, dp: [-2.84], rows: 3,
                    hoodC: 0.025, roofC: 0.03, winF: 0.12, winR: 0.05, eTN: 0.025, eTT: 0.01, archTrim: true, roll: 0.012, hoodBow: 0.004,
+                   ends: { n: { bow: 0.12, p: 3.0, prof: [[0.38, 0.09], [0.50, 0.015], [0.62, 0], [0.74, 0.010], [0.80, 0.045], [1.06, 0.060], [1.15, 0.075], [1.21, 0.13]] }, t: { bow: 0.05, p: 3.2, prof: [[0.38, 0.07], [0.50, 0.012], [0.62, 0], [0.74, 0.012], [0.80, 0.05], [1.05, 0.065], [1.24, 0.085]] } },
                    lid: "gate", ant: true, shIn: 0.045, shD: 0.03 },
     // -- pickup: crew cab + open bed (F-150 SuperCrew 5.5 ft: 5.89 L, 3.68 WB) --
     pickup:      { L: 5.85, W: 2.03, FO: 1.00, WB: 3.66, R: 0.42, WW: 0.28, gap: 0.07, yB: 0.36, nL: 0.08, tL: 0.04,
                    cowl: -0.62, rf: -1.22, rr: -2.56, deck: -2.64, yN: 1.24, yC: 1.29, yD: 1.28, yT: 1.28, roof: 1.93,
                    tum: 0.90, rcN: 0.14, rcT: 0.07, bulge: 0.03, tuck: 0.006, doors: 2, bp: -1.70, sgR: -2.60, rows: 2,
                    hoodC: 0.03, roofC: 0.03, winF: 0.15, winR: 0.0, eTN: 0.03, eTT: 0.0, archTrim: true, seats: "pickup6", roll: 0.015, hoodBow: 0.006,
+                   ends: { n: { bow: 0.11, p: 3.0, prof: [[0.42, 0.08], [0.52, 0.05], [0.80, 0.05], [1.12, 0.062], [1.22, 0.085], [1.29, 0.14]] }, t: { bow: 0.02, p: 3.4, prof: [[0.38, 0.06], [0.60, 0.03], [0.80, 0.02], [1.22, 0.012], [1.30, 0.012]] } },
                    lid: "gate", ant: true, shIn: 0.045, shD: 0.03,
                    bed: { z0: 0.07, z1: -2.70, floor: 0.92 } },
     // -- sports / super: low, wide, one door a side. The MID-ENGINE cars are
@@ -2136,28 +2145,32 @@
                    cowl: -0.62, rf: -1.40, rr: -2.02, deck: -3.10, yN: 0.60, yC: 0.83, yD: 0.92, yT: 0.90, roof: 1.30, cwD: 0.05,
                    tum: 0.78, rcN: 0.32, rcT: 0.30, bulge: 0.05, tuck: 0.02, doors: 1, sgR: -2.20, rows: 2,
                    hoodC: 0.03, roofC: 0.055, winF: 0.35, winR: 1.3, eTN: 0.08, eTT: 0.02, roll: 0.05, fp: 0.06, cl: 0.004,
+                   ends: { n: { bow: 0.20, p: 2.1, prof: [[0.16, 0.06], [0.27, 0.012], [0.40, 0], [0.50, 0.02], [0.58, 0.075], [0.65, 0.17]] }, t: { bow: 0.16, p: 2.2, prof: [[0.22, 0.08], [0.34, 0.015], [0.48, 0], [0.62, 0.02], [0.74, 0.07], [0.85, 0.10], [0.97, 0.17]] } },
                    lid: "engine" },
     // F8: 4.61 L, 2.65 WB, 1.21 H, 0.69 m wheels, overhangs ~1.03 / 0.93
     ferrari:     { L: 4.61, W: 1.98, FO: 1.03, WB: 2.65, R: 0.35, WW: 0.285, gap: 0.028, yB: 0.12, nL: 0.03, tL: 0.08,
                    cowl: -0.40, rf: -1.30, rr: -1.78, deck: -2.95, yN: 0.50, yC: 0.85, yD: 0.98, yT: 0.93, bgR: -2.15, roof: 1.21,
                    tum: 0.74, rcN: 0.26, rcT: 0.28, bulge: 0.06, tuck: 0.03, doors: 1, sgR: -1.92, rows: 1, deckC: 0.06,
                    hoodC: 0.03, roofC: 0.05, winF: 0.4, winR: 0.9, eTN: 0.12, eTT: 0.06, roll: 0.02, hoodBow: 0.015, cwD: 0.04,
-                   fp: 0.06, cl: 0.008, cy: 0.62, lid: "engine", si: true },
+                   fp: 0.06, cl: 0.008, cy: 0.62, ends: { n: { bow: 0.20, p: 2.0, prof: [[0.13, 0.03], [0.22, 0], [0.32, 0.005], [0.42, 0.035], [0.50, 0.10], [0.57, 0.20]] }, t: { bow: 0.10, p: 2.3, prof: [[0.20, 0.10], [0.36, 0.05], [0.52, 0.03], [0.70, 0.05], [0.84, 0.035], [0.93, 0.0], [1.0, 0.03]] } },
+                   lid: "engine", duct: 0.10 },
     enzo:        { L: 4.70, W: 2.03, FO: 1.05, WB: 2.65, R: 0.35, WW: 0.29, gap: 0.028, yB: 0.12, nL: 0.03, tL: 0.08,
                    cowl: -0.36, rf: -1.28, rr: -1.76, deck: -2.95, yN: 0.48, yC: 0.82, yD: 0.97, yT: 0.92, bgR: -2.12, roof: 1.15, deckC: 0.06, cwD: 0.04,
                    tum: 0.72, rcN: 0.34, rcT: 0.26, bulge: 0.07, tuck: 0.03, doors: 1, sgR: -1.90, rows: 1,
                    hoodC: 0.03, roofC: 0.05, winF: 0.45, winR: 0.9, eTN: 0.13, eTT: 0.02, roll: 0.02, hoodBow: 0.015,
-                   fp: 0.07, cl: 0.008, cy: 0.60, lid: "engine", si: true },
+                   fp: 0.07, cl: 0.008, cy: 0.60, ends: { n: { bow: 0.17, p: 2.0, prof: [[0.13, 0.02], [0.22, 0], [0.30, 0.005], [0.40, 0.035], [0.48, 0.10], [0.55, 0.20]] }, t: { bow: 0.09, p: 2.3, prof: [[0.20, 0.10], [0.36, 0.05], [0.52, 0.03], [0.68, 0.05], [0.82, 0.03], [0.92, 0.0], [1.0, 0.03]] } },
+                   lid: "engine", duct: 0.10 },
     aventador:   { L: 4.78, W: 2.03, FO: 1.10, WB: 2.70, R: 0.355, WW: 0.30, gap: 0.028, yB: 0.11, nL: 0.03, tL: 0.08,
                    cowl: -0.30, rf: -1.40, rr: -1.88, deck: -3.00, yN: 0.49, yC: 0.77, yD: 0.96, yT: 0.93, bgR: -2.25, roof: 1.14, deckC: 0.045, cwD: 0.035,
                    tum: 0.70, rcN: 0.24, rcT: 0.16, bulge: 0.06, tuck: 0.03, doors: 1, sgR: -2.00, rows: 1,
                    hoodC: 0.02, roofC: 0.04, winF: 0.1, winR: 0.2, eTN: 0.13, eTT: 0.03, roll: 0.01, hoodBow: 0.01,
-                   fp: 0.04, cl: 0.01, cy: 0.62, lid: "engine", si: true },
+                   fp: 0.04, cl: 0.01, cy: 0.62, lid: "engine", duct: 0.10 },
     veyron:      { L: 4.46, W: 1.99, FO: 0.98, WB: 2.71, R: 0.35, WW: 0.29, gap: 0.03, yB: 0.12, nL: 0.04, tL: 0.08,
                    cowl: -0.40, rf: -1.30, rr: -1.85, deck: -2.85, yN: 0.58, yC: 0.83, yD: 0.97, yT: 0.92, bgR: -2.15, roof: 1.20, deckC: 0.06, cwD: 0.045,
                    tum: 0.76, rcN: 0.40, rcT: 0.30, bulge: 0.05, tuck: 0.02, doors: 1, sgR: -2.00, rows: 1,
                    hoodC: 0.04, roofC: 0.055, winF: 0.45, winR: 0.8, eTN: 0.06, eTT: 0.03, roll: 0.05,
-                   fp: 0.04, cl: 0.006, lid: "engine" },
+                   fp: 0.04, cl: 0.006, ends: { n: { bow: 0.20, p: 2.2, prof: [[0.15, 0.05], [0.26, 0.01], [0.38, 0], [0.48, 0.015], [0.57, 0.07], [0.65, 0.17]] }, t: { bow: 0.17, p: 2.2, prof: [[0.20, 0.10], [0.34, 0.03], [0.50, 0.0], [0.66, 0.01], [0.80, 0.05], [0.92, 0.10], [1.0, 0.16]] } },
+                   lid: "engine" },
     // The front-engined GT sits far back on its wheelbase. The other two need space for engines behind their seats.
     kestrel:     { L: 4.94, W: 1.96, FO: 0.95, WB: 2.88, R: 0.365, WW: 0.29, gap: 0.036, yB: 0.128, nL: 0.05, tL: 0.115,
                    cowl: -1.07, rf: -1.84, rr: -2.40, deck: -3.24, yN: 0.625, yC: 0.865, yD: 0.925, yT: 0.84, roof: 1.285, cwD: 0.046,
@@ -2204,12 +2217,14 @@
                    cowl: -0.86, rf: -1.66, rr: -2.52, deck: -3.18, yN: 0.88, yC: 0.99, yD: 1.02, yT: 1.00, roof: 1.40,
                    tum: 0.80, rcN: 0.12, rcT: 0.12, bulge: 0.03, tuck: 0.012, doors: 1, sgR: -2.62, rows: 2,
                    hoodC: 0.03, roofC: 0.04, winF: 0.1, winR: 0.3, eTN: 0.02, eTT: 0.01, cl: 0.009,
+                   ends: { n: { bow: 0.09, p: 2.6, prof: [[0.18, 0.09], [0.30, 0.03], [0.44, 0.02], [0.56, 0.03], [0.62, 0.05], [0.82, 0.02], [0.88, 0.02], [0.94, 0.06]] }, t: { bow: 0.05, p: 2.8, prof: [[0.22, 0.08], [0.34, 0.02], [0.50, 0], [0.64, 0.02], [0.72, 0.05], [0.90, 0.045], [0.99, 0.0], [1.04, 0.02]] } },
                    lid: "boot", ant: true },
     // -- lowrider: a long, low sixties hardtop --
     lowrider:    { L: 5.40, W: 2.00, FO: 1.05, WB: 3.00, R: 0.33, WW: 0.23, gap: 0.05, yB: 0.13, nL: 0.04, tL: 0.06,
                    cowl: -0.80, rf: -1.62, rr: -2.78, deck: -3.26, yN: 0.84, yC: 0.93, yD: 0.95, yT: 0.92, roof: 1.36,
                    tum: 0.84, rcN: 0.12, rcT: 0.12, bulge: 0.01, tuck: 0.004, doors: 1, sgR: -2.86, rows: 2,
                    hoodC: 0.03, roofC: 0.035, winF: 0.1, winR: 0.3, eTN: 0.02, eTT: 0.01, cl: 0.01, cy: 0.78,
+                   ends: { n: { bow: 0.08, p: 2.8, prof: [[0.16, 0.10], [0.28, 0.06], [0.48, 0.05], [0.60, 0.05], [0.76, 0.03], [0.84, 0.0], [0.90, 0.05]] }, t: { bow: 0.05, p: 3.0, prof: [[0.18, 0.12], [0.32, 0.07], [0.50, 0.05], [0.66, 0.05], [0.82, 0.02], [0.91, 0.0], [0.96, 0.03]] } },
                    lid: "boot" },
     // -- the stainless wedge truck: faceted (flat), one straight rake from
     //    the nose over the apex, a long metal sail down to the tail --
@@ -2233,11 +2248,13 @@
                    cowl: -0.60, rf: -1.46, rr: -3.55, deck: -4.02, yN: 0.96, yC: 1.10, yD: 1.12, yT: 1.09, roof: 1.76,
                    tum: 0.86, rcN: 0.24, rcT: 0.18, bulge: 0.025, tuck: 0.008, doors: 2, bp: -1.66, sgR: -3.60, dp: [-2.95], rows: 2,
                    hoodC: 0.03, roofC: 0.035, winF: 0.15, winR: 0.35, eTN: 0.04, eTT: 0.02, archTrim: true, roll: 0.03, fp: 0.012, hoodBow: 0.01,
+                   ends: { n: { bow: 0.13, p: 2.8, prof: [[0.30, 0.08], [0.42, 0.015], [0.56, 0], [0.66, 0.012], [0.74, 0.045], [0.90, 0.055], [0.98, 0.085], [1.04, 0.14]] }, t: { bow: 0.06, p: 3.0, prof: [[0.32, 0.07], [0.44, 0.012], [0.58, 0], [0.70, 0.015], [0.78, 0.05], [1.0, 0.065], [1.14, 0.10]] } },
                    lid: "gate", ant: true, shIn: 0.04, shD: 0.03, seats: "sedan5" },
     pursuit:     { L: 5.04, W: 1.905, FO: 0.93, WB: 3.05, R: 0.365, WW: 0.235, gap: 0.04, yB: 0.15, nL: 0.07, tL: 0.09,
                    cowl: -0.82, rf: -1.60, rr: -2.68, deck: -3.30, yN: 0.82, yC: 0.98, yD: 1.03, yT: 1.01, roof: 1.48,
                    tum: 0.80, rcN: 0.18, rcT: 0.14, bulge: 0.03, tuck: 0.012, doors: 2, bp: -1.80, sgR: -2.80, rows: 2,
                    hoodC: 0.03, roofC: 0.045, winF: 0.2, winR: 0.55, eTN: 0.03, eTT: 0.02, cl: 0.009, roll: 0.04, fp: 0.015,
+                   ends: { n: { bow: 0.12, p: 2.6, prof: [[0.18, 0.09], [0.30, 0.02], [0.44, 0], [0.56, 0.012], [0.62, 0.035], [0.78, 0.035], [0.86, 0.07], [0.92, 0.13]] }, t: { bow: 0.06, p: 2.8, prof: [[0.22, 0.08], [0.34, 0.015], [0.50, 0], [0.64, 0.015], [0.74, 0.05], [0.92, 0.045], [1.0, 0.01], [1.05, 0.03]] } },
                    lid: "boot", ant: true, seats: "sedan5" },
   };
   const BODY_COLOR = {
@@ -2270,8 +2287,13 @@
       // feature lines + panel detail (carbody.js addDetails)
       fenderPeak: b.fp || 0, charLine: b.cl, charY: b.cy,
       shoulderIn: b.shIn, shoulderDrop: b.shD, cowlDepth: b.cwD,
-      rearLid: b.lid || null, antenna: !!b.ant, fuelFlap: b.fuel !== false, sideIntake: !!b.si,
+      rearLid: b.lid || null, antenna: !!b.ant, fuelFlap: b.fuel !== false,
     };
+    const H = CBZ.carHero && CBZ.carHero[style];
+    if (!(H && H.spec)) {
+      S.street = true; S.sillPaint = !b.archTrim && !b.flat; S.ends = b.ends || null;
+      S.dish = b.dish; S.sillH = b.sillH; S.sillOut = b.sillOut; S.dome = b.dome;
+    }
     // hood bows up between the leading edge and the cowl; the belt kicks
     // up a touch toward the tail (a real car's wedge)
     const zN = b.L / 2;
@@ -2309,7 +2331,11 @@
       });
     });
     if (b.bed) S.bed = { z0: -b.L / 2 + b.bed.z0, z1: zF + b.bed.z1, floorY: b.bed.floor, sails: !!b.bed.sails };
-    const H = CBZ.carHero && CBZ.carHero[style]; if (H && H.spec) H.spec(S, b);      // a car with a file of its own (city/carfuria.js)
+    if (b.duct && S.street) {
+      const d = S.doors[0]; S.duct = { z0: +(zR + Ra + 0.05).toFixed(4), z1: +(d.z0 - 0.025).toFixed(4), depth: b.duct };
+      S.holes = [{ side: 0, b0: 5, b1: 5, z0: S.duct.z0, z1: S.duct.z1 }];
+    }
+    if (H && H.spec) H.spec(S, b);      // a car with a file of its own (city/carfuria.js)
     return S;
   }
   function lerpN(a, b, t) { return a + (b - a) * t; }
