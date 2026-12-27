@@ -73,7 +73,7 @@
     F.pose = pose;
 
     // ============================================================ THE SHELTERS
-    /* A hood over a stair by the front of four of the bigger houses, wherever
+    /* A hood over a stair on the square and in each quarter of the town, wherever
        those houses still stand. Under each is the same kind of cellar; the one
        you are in is the one that is drawn. */
     const CEL = { y: -90, x: (G.townRect.minX + G.townRect.maxX) / 2, z: (G.townRect.minZ + G.townRect.maxZ) / 2, w: 5.4, l: 15 };
@@ -83,7 +83,7 @@
     const signT = (function () { const c = document.createElement("canvas"); c.width = 256; c.height = 64; const x = c.getContext("2d"); if (!x) return null; x.fillStyle = "#0f1418"; x.fillRect(0, 0, 256, 64); x.fillStyle = "#e8e4d6"; x.font = "bold 40px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle"; x.fillText("SHELTER", 128, 34); return new THREE.CanvasTexture(c); })();
     function shelters() {
       const R = G.townRect, cx = CEL.x, cz = CEL.z, q = 78;
-      for (const o of [[-q, -q], [q, -q], [-q, q], [q, q]]) {
+      for (const o of [[0, 0], [-q, -q], [q, -q], [-q, q], [q, q]]) {
         let best = null, bd = 1e9; for (const L of G.LOTS) { if (C.isDown(L) || !L.door || F.shelters.some(function (s) { return s.L === L; })) continue; const d = Math.hypot(L.door.x - cx - o[0], L.door.z - cz - o[1]); if (d < bd) { bd = d; best = L; } }
         if (!best || bd > 70) continue; const n = best.door, tx = -n.nz, tz = n.nx; let sd = 1; const px = function (s) { return n.x + n.nx * 0.2 + tx * s * 4.2; }, pz = function (s) { return n.z + n.nz * 0.2 + tz * s * 4.2; }; if (C.blocked(px(1), pz(1))) sd = -1;
         const x = px(sd), z = pz(sd), g = new THREE.Group(), yaw = Math.atan2(n.nx, n.nz); g.position.set(x, G.groundAt(x, z), z); g.rotation.y = yaw; CBZ.scene.add(g); mesh(hood, g);
@@ -98,7 +98,7 @@
     let cel = null;
     function cellar() {
       if (cel) return cel; const g = new THREE.Group(); g.position.set(CEL.x, CEL.y, CEL.z); g.visible = false; CBZ.scene.add(g); const L = [], w = CEL.w, l = CEL.l, N = 10;
-      const lit = function (geo) { const p = geo.attributes.position, c = geo.attributes.color; for (let i = 0; i < p.count; i++) { let k = 0.16; for (const lz of [-3.6, 3.2]) { const d = Math.hypot(p.getX(i), p.getY(i) - 1.95, p.getZ(i) - lz); k += 1.5 / (1 + d * d * 0.55); } k = Math.min(1.5, k); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.94, c.getZ(i) * k * 0.82); } return geo; };
+      const lit = function (geo) { const p = geo.attributes.position, c = geo.attributes.color; for (let i = 0; i < p.count; i++) { let k = 0.3; for (const lz of [-3.6, 3.2]) { const d = Math.hypot(p.getX(i), p.getY(i) - 1.95, p.getZ(i) - lz); k += 2.6 / (1 + d * d * 0.5); } k = Math.min(2.5, k); c.setXYZ(i, c.getX(i) * k, c.getY(i) * k * 0.94, c.getZ(i) * k * 0.82); } return geo; };
       const ringOf = function (z) { const r = [[-w / 2, 0, z], [-w / 2, 1.15, z]]; for (let k = 1; k < N; k++) { const a = Math.PI * (1 - k / N); r.push([Math.cos(a) * w / 2, 1.15 + Math.sin(a) * 1.42, z]); } r.push([w / 2, 1.15, z], [w / 2, 0, z]); return r; };
       const rings = []; for (let k = 0; k <= 30; k++) rings.push(ringOf(-l / 2 + l * k / 30)); const v = K.loft(rings, false); const P = K.paint(v, 0x7a4f3e); const pc = P.attributes.color, pp = P.attributes.position; for (let i = 0; i < pp.count; i += 3) { const k = 0.78 + 0.34 * h01("br" + Math.floor(pp.getZ(i) * 2.6) + "," + Math.floor(pp.getY(i) * 4) + (pp.getX(i) > 0)); for (let j = 0; j < 3; j++) pc.setXYZ(i + j, pc.getX(i + j) * k, pc.getY(i + j) * k, pc.getZ(i + j) * k); }
       L.push(P); const fl = new THREE.PlaneGeometry(w, l, 10, 26); fl.rotateX(-Math.PI / 2); L.push(K.paint(fl, 0x5c574f)); for (const z of [-l / 2, l / 2]) { const e = new THREE.PlaneGeometry(w, 2.7, 10, 6); if (z > 0) e.rotateY(Math.PI); e.translate(0, 1.35, z); L.push(K.paint(e, 0x6e4738)); }
@@ -115,7 +115,7 @@
     };
     F.leave = function () { if (!cel) return; cel.g.visible = false; const H = F.under; F.under = null; if (H) for (const a of H.inside) { a.group.visible = false; a.hidden = true; } };
     function seatDown(a, i) {
-      const n = i % 12, s = n % 2 ? 1 : -1, z = -5.3 + (n >> 1) * 1.72 + (n % 2) * 0.4; a.hidden = false; a.group.visible = true; const ch = a.char; ch.pose = null; ch.crouch = false; ch.pronePose = false; a.cel = i;
+      const n = i % 12, s = n % 2 ? 1 : -1, z = 2.5 - (n >> 1) * 1.5 - (n % 2) * 0.45; a.hidden = false; a.group.visible = true; const ch = a.char; ch.pose = null; ch.crouch = false; ch.pronePose = false; a.cel = i;
       if (a.lying) { a.pos.set(CEL.x + 1.35, CEL.y + 0.49, CEL.z + 5.35); a.yaw = 0; a.group.rotation.set(-Math.PI / 2, 0, 0, "YXZ"); a.group.position.set(CEL.x + 1.35, CEL.y + 0.62, CEL.z + 5.2); ch.sitting = false; return; }
       a.pos.set(CEL.x + s * (CEL.w / 2 - 0.42), CEL.y, CEL.z + z); a.yaw = -s * Math.PI / 2; ch.sitting = true; ch.seatRef = { cushion: 0.45, floorBelow: 0, kind: "bench" }; a.sp = 0;
     }
@@ -135,10 +135,14 @@
       F.away = alive.slice(n);          // (the rest are out of the way: at the back of the shelters)
       for (let i = 0; i < n; i++) {
         const p = alive[i], L = p.home, d = L.door, side = (i % 2 ? 1 : -1); let x, z; if (i % 3 && !C.isDown(L)) { x = d.x + d.nx * 2.2 - d.nz * side * 3; z = d.z + d.nz * 2.2 + d.nx * side * 3; } else { const t = side * (14 + 34 * h01("st" + i)); x = d.x + d.nx * 2.6 - d.nz * t; z = d.z + d.nz * 2.6 + d.nx * t; if (G.lotAt(x, z, 0.6)) { x = d.x + d.nx * 2.6; z = d.z + d.nz * 2.6; } }
+        // five of them are out on the square when you come round the corner of it: two talking, one going home, two by the green
+        if (i < 5) { const S0 = G.gr.start(), s = Math.sin(S0.yaw), c0 = Math.cos(S0.yaw), o = [[9.5, 4.6], [10.4, 5.4], [15, -7], [21, 9], [22, 10]][i], px = S0.x + s * o[0] - c0 * o[1], pz = S0.z + c0 * o[0] + s * o[1]; if (!G.lotAt(px, pz, 0.6) && !C.blocked(px, pz)) { x = px; z = pz; } }
         const c = COATS[i % COATS.length], a = person("civilian", { variant: 40 + i, build: p.f ? "f" : "m", uniform: { torso: c, collar: c, arms: c, legs: p.f ? 0x3b3a3e : 0x2d2c30, cap: !p.f && i % 3 === 0 ? 0x3a352f : null, capKind: "flatcap" } }, x, z, { f: p.f, rec: p, temper: ["steady", "stayer", "quick", "helper", "stayer", "steady", "back", "frozen", "stayer", "helper", "quick", "stayer", "watcher"][i % 13], wake: 0.6 + h01("wk" + i) * 4.2 });
-        if (!a) continue; a.state = "evening"; a.wait = rnd() * 5; if (p.state === "hurt") { a.hp = 60; a.char.legHurt = { t: 999, sev: 0.55, side: i % 2 ? 1 : -1 }; } F.civs.push(a);
+        if (!a) continue; a.state = "evening"; a.wait = i < 5 && i !== 2 ? 7 + rnd() * 5 : rnd() * 5; if (i < 5) { const m = [1, 0, 2, 4, 3][i]; a.face0 = m; } if (p.state === "hurt") { a.hp = 60; a.char.legHurt = { t: 999, sev: 0.55, side: i % 2 ? 1 : -1 }; } F.civs.push(a);
       }
     }
+    // two people with something to say to each other stand and say it
+    function facing(a, dt) { const b = a.face0 != null && F.civs[a.face0]; if (!b || b === a || b.dead || b.state !== "evening") return; const d = D2(a.pos, b.pos.x, b.pos.z); if (d > 2.6) return; const h = Math.atan2(b.pos.x - a.pos.x, b.pos.z - a.pos.z); a.yaw += clamp(wrap(h - a.yaw), -dt * 2.4, dt * 2.4); if (a.say <= 0 && b.say <= 0 && eye(a.pos) < 20 && rnd() < dt * 0.3) speak(a, EVENING[(rnd() * EVENING.length) | 0]); }
     const EVENING = ["Is it tonight?", "They'll be back.", "Get the curtains.", "Mind the hole."];
     function toShelter(a, sp) { const H = a.H = F.shelterNear(a.pos.x, a.pos.z); if (!H) { a.state = "cower"; return; } a.state = "run"; go(a, H.mouth.x, H.mouth.z, sp); }
     function stepCiv(a, dt) {
@@ -152,7 +156,7 @@
       switch (a.state) {
         case "evening":
           if (F.alarm && a.t > 0) { a.wake -= dt; a.sp = 0; a.path = null; if (a.wake < 1.6 && ch.neck) up = true; if (a.wake <= 0) { a.t = 0; if (a.temper === "frozen") a.state = "frozen"; else if (a.temper === "back" && !C.isDown(a.rec.home)) { a.state = "back"; const d = a.rec.home.door; go(a, d.x + d.nx * 0.8, d.z + d.nz * 0.8, 3.4); speak(a, "The tin! I left the tin!"); } else if (a.temper === "stayer" && !C.isDown(a.rec.home)) { a.state = "back"; const d = a.rec.home.door; go(a, d.x + d.nx * 0.8, d.z + d.nz * 0.8, 2.2); if (rnd() < 0.5) speak(a, "I'm not leaving my own house."); } else if (a.temper === "watcher") { a.state = "watch"; a.wait = 9 + rnd() * 8; } else toShelter(a, a.temper === "quick" ? 4.7 : a.temper === "helper" ? 3.2 : 2.5); if (a.temper === "quick" && rnd() < 0.4) speak(a, "Here they come!"); } }
-          else if ((a.wait -= dt) <= 0) { if (walk(a, dt)) { a.wait = 3 + rnd() * 6; const s = a.rec.home.door, r = 4 + rnd() * 9; const x = s.x + s.nx * 2.2 + s.nz * (rnd() - 0.5) * r * 2, z = s.z + s.nz * 2.2 + s.nx * (rnd() - 0.5) * r * 2; go(a, x, z, 1.15 + a.ph * 0.3); if (rnd() < 0.16 && eye(a.pos) < 14) speak(a, EVENING[(rnd() * EVENING.length) | 0]); } } else a.sp = 0;
+          else if ((a.wait -= dt) <= 0) { if (walk(a, dt)) { a.wait = 3 + rnd() * 6; const s = a.rec.home.door, r = 4 + rnd() * 9; const x = s.x + s.nx * 2.2 + s.nz * (rnd() - 0.5) * r * 2, z = s.z + s.nz * 2.2 + s.nx * (rnd() - 0.5) * r * 2; go(a, x, z, 1.15 + a.ph * 0.3); if (rnd() < 0.16 && eye(a.pos) < 14) speak(a, EVENING[(rnd() * EVENING.length) | 0]); } } else { a.sp = 0; facing(a, dt); }
           break;
         case "watch": a.sp = 0; up = true; { const q = F.sky(a.pos); if (q) { const h = Math.atan2(q.x - a.pos.x, q.z - a.pos.z); a.yaw += clamp(wrap(h - a.yaw), -dt * 1.6, dt * 1.6); } } if ((a.wait -= dt) <= 0 || F.shaken(a, 70)) toShelter(a, 4.4); break;
         case "back": if (walk(a, dt)) { a.state = "indoors"; a.wait = a.temper === "stayer" ? 1e9 : 4; a.group.visible = false; a.hidden = true; } break;
