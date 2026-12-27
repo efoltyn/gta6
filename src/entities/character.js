@@ -2086,7 +2086,7 @@
     W[AT.browUp] = E[AT.browUp] += (Math.max(-0.45, Math.min(1, (p.browY || 0) * 62)) - E[AT.browUp]) * k;
     for (let i = 0; i < 5; i++) { const a = AT[MOUTHS[i]]; W[a] = E[a] += ((p.mouth === MOUTHS[i] ? MOUTH_K[i] : 0) - E[a]) * k; }
     W[AT.jaw] = open / JAW_OPEN; W[AT.pucker] = E[AT.pucker] += (cl01(p.round || 0) - E[AT.pucker]) * k;
-    for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length === NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
+    for (const m of [rig.head, f.brow, f.lashes]) { const I = m && m.morphTargetInfluences; if (I && I.length >= NDO + 3) for (let i = 3; i < NDO + 3; i++) I[i] = W[i]; }
     const bd = rig.skinSlots && rig.skinSlots.beard && rig.skinSlots.beard[0], B = bd && bd.morphTargetInfluences; if (B && B.length === FC.CARRY.length) for (let i = 0; i < B.length; i++) B[i] = W[CARRY0 + i];
     if (rig.faceHang) for (const m of rig.faceHang) { const I = m.morphTargetInfluences; if (I) for (let i = 0; i < I.length; i++) I[i] = W[CARRY0 + i]; }      // (a mask, a chin strap: headwear.js)
     if (M) {
@@ -3538,6 +3538,9 @@
     weights[0] = -reach * m[1] * s.y / (s.x * s.x);
     weights[1] = 1 - reach * m[5] / s.y;
     weights[2] = -reach * m[9] * s.y / (s.z * s.z);
+    // and how far the head is turned about its own upright, which the last two take out of the neck again (faces.js twist)
+    const n = weights.length, a = m[0] / s.x + m[10] / s.z, b = m[8] / s.z - m[2] / s.x, h = Math.hypot(a, b); if (n < 5 || h < 1e-6) return;
+    weights[n - 2] = a / h - 1; weights[n - 1] = b / h;
   }
   // the drawn neck: Object3D.updateMatrix with the angles held to the range
   // (userData.tiltX / tiltZ: a DRAWN-only nod/tilt a holder lays over whatever
