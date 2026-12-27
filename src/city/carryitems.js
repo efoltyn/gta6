@@ -192,7 +192,7 @@
       bx(g, brass, 0.028, 0.005, 0.022, 0, top + 0.002, s * 0.064); cy(g, brassD, 0.0045, 0.0045, 0.026, 0, top + 0.008, s * 0.064, 0, 0, LZ, 6);
     }
     const h = top + 0.0435; tb(g, dark, "brief", [[0, top + 0.006, -0.064], [0, top + 0.026, -0.063], [0, h - 0.004, -0.046], [0, h, -0.022], [0, h, 0.022], [0, h - 0.004, 0.046], [0, top + 0.026, 0.063], [0, top + 0.006, 0.064]], 0.0105, 16);
-    hold(g, { kg: 4.5, how: "hang", grip: [0, h, 0], r: 0.0105, up: [0, 1, 0], long: [0, 0, 1], box: [T, H, L] });
+    hold(g, { kg: 4.5, how: "hang", grip: [0, h, 0], r: 0.0105, up: [0, 1, 0], long: [0, 0, 1], box: [T, H, L], plain: 1 });
   });
   /* A HARD CASE, lying on its back: the ribbed waterproof kind (or, `metal`, the aluminium attache with its bright bands). The
      latches and the handle are on +X, which is its top when it is carried. opts { shell, metal, open: true | radians,
@@ -246,7 +246,7 @@
     const px = -D / 2 + 0.030, up = o.up ? (big ? 0.36 : 0.44) : 0.004; soft(g, rub, 0.034, 0.010, 0.170, 0.004, px, top + 0.001, 0); if (o.up) for (const s of [-1, 1]) cy(g, alu, 0.0068, 0.0068, up, px, top + up / 2, s * 0.062, 0, 0, 0, 8); soft(g, rub, 0.030, 0.026, 0.152, 0.010, px, top + up + 0.010, 0); if (o.up) bx(g, alu, 0.012, 0.004, 0.018, px, top + up + 0.0235, 0);
     bx(g, alu, 0.004, 0.030, 0.022, D / 2 + 0.002, y + H * 0.30, W * 0.33); bx(g, S(0xd8c9a0), 0.002, 0.040, 0.070, hx, top - 0.030, W / 2 + 0.012, 0.25, 0, 0);
     if (o.up) hold(g, { kg: big ? 20 : 11, how: "pull", grip: [px, top + up + 0.010, 0], r: 0.013, up: [0, 1, 0], long: [0, 0, 1], box: [D, top, W], wheel: [-D / 2 + 0.040, 0, 0] });
-    else hold(g, { kg: big ? 20 : 11, how: "hang", grip: [hx, top + 0.040, 0], r: 0.0095, up: [0, 1, 0], long: [0, 0, 1], box: [D, top, W] });
+    else hold(g, { kg: big ? 20 : 11, how: "hang", grip: [hx, top + 0.040, 0], r: 0.0095, up: [0, 1, 0], long: [0, 0, 1], box: [D, top, W], plain: 1 });
   });
 
   // ================================================================ SOFT BAGS
@@ -287,7 +287,7 @@
       if (!bare && !up && !o.sling && s > 0) { const w = W / 2; strap(g, web, key + "s", smooth([[0, yy, -zz], [w * 0.7, H * 0.86, -L * 0.40], [w + 0.03, H * 0.50, -L * 0.28], [w + 0.055, 0.012, -L * 0.10], [w + 0.085, 0.004, L * 0.06], [w + 0.040, 0.030, L * 0.26], [w * 0.8, H * 0.80, L * 0.40], [0, yy, zz]], 22), 0.034, 0.0035, [0.35, 1, 0]); }
     }
     if (o.face) o.face(sew);
-    hold(g, { kg: o.kg != null ? o.kg : Math.round(3 + 11 * fill), how: "hang", grip: [0, gy, 0], r: 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [W * 1.04, H, L], soft: 1, rings: L, ring: [ringAt(R, 2, L / 2 - 0.006).c[1] + ringAt(R, 2, L / 2 - 0.006).b[1] * 0.86, L / 2 + 0.012] });
+    hold(g, { kg: o.kg != null ? o.kg : Math.round(3 + 11 * fill), how: "hang", grip: [0, gy, 0], r: 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [W * 1.04, H, L], soft: 1, rings: L, ring: [ringAt(R, 2, L / 2 - 0.006).c[1] + ringAt(R, 2, L / 2 - 0.006).b[1] * 0.86, L / 2 + 0.012], plain: 1 });
   }
   build("duffel", function (g, C, name, row, o) {
     const p = Object.assign({}, o), hex = p.hex != null ? p.hex : 0x2c3646; p.hex = hex;
@@ -319,7 +319,7 @@
     bx(g, steel, 0.010, 0.170, 0.024, -0.050, H - 0.012, -0.055, -0.16, 0, 0.12); K.to(g, steel, 0.017, 0.006, -0.061, H + 0.080, -0.069, 0, LZ, 0);
     for (const [x, z, c] of [[0.030, 0.050, 0xc8322b], [0.056, 0.085, 0xe0a826]]) { cy(g, S(c), 0.012, 0.0135, 0.075, x, H + 0.018, z, 0.10, 0, -0.10, 6); cy(g, steel, 0.0035, 0.0035, 0.09, x - 0.006, H - 0.055, z - 0.007, 0.10, 0, -0.10, 5); }
     soft(g, S(0xc8322b), 0.022, 0.075, 0.115, 0.009, -0.030, H + 0.004, 0.105, 0.20, 0, 0); K.to(g, S(0x9aa1a9), 0.034, 0.013, 0.040, H - 0.016, 0.150, 0, LZ, 0);
-    hold(g, { kg: 11, how: "hang", grip: [0, gy, 0], r: 0.0125, up: [0, 1, 0], long: [0, 0, 1], box: [W + 0.03, H, L] });
+    hold(g, { kg: 11, how: "hang", grip: [0, gy, 0], r: 0.0125, up: [0, 1, 0], long: [0, 0, 1], box: [W + 0.03, H, L], plain: 1 });
   });
   /* A BACKPACK standing on its foot, what it carries behind it at +X, the side that goes to the back at -X. Full it stands;
      half empty it slumps on itself. Its padded straps are its own here; on somebody they are drawn round his shoulders
@@ -464,7 +464,7 @@
     const cord = S(brand ? 0x17181b : lt(hex, 0.08)), gy = h + 0.110, r = brand ? 0.0030 : 0.0034;
     for (const s of [-1, 1]) { tb(g, cord, "pcord" + [s, h, d, brand], [[s * (d / 2 + 0.001), h - 0.030, -0.058], [s * (d / 2 + 0.002), h + 0.004, -0.056], [s * 0.020, gy - 0.030, -0.046], [s * 0.0035, gy, -0.024], [s * 0.0035, gy, 0.024], [s * 0.020, gy - 0.030, 0.046], [s * (d / 2 + 0.002), h + 0.004, 0.056], [s * (d / 2 + 0.001), h - 0.030, 0.058]], r, 20); if (!brand) bx(g, S(lt(hex, 0.05)), 0.0016, 0.034, 0.150, s * (d / 2 + 0.0024), h - 0.028, 0); }
     if (brand) for (const s of [-1, 1]) sheet(g, "brand", 0.150, 0.070, s * (d / 2 + 0.0085), h * 0.52, 0, 0, s * LZ, 0); 
-    hold(g, { kg: brand ? 2 : 3, how: "hang", grip: [0, gy, 0], r: 0.0070, up: [0, 1, 0], long: [0, 0, 1], box: [d * 1.05, h, w], light: 1 });
+    hold(g, { kg: brand ? 2 : 3, how: "hang", grip: [0, gy, 0], r: 0.0070, up: [0, 1, 0], long: [0, 0, 1], box: [d * 1.05, h, w], light: 1, plain: 1 });
   });
   /* A PLASTIC BAG, its handles stretched up into the fingers by what is in it: the round of the shopping at the foot, creases
      running up from it to the hand. opts { hex, fill } */
@@ -475,7 +475,7 @@
     put(g, gLoft("plast" + hex + f, R, 24, { move(p, i, a) { const k = crease(p, a) * (i < 2 ? 0.002 : 0.0045 + 0.0016 * i); p[0] += Math.cos(a) * k; p[2] += Math.sin(a) * k; if (i === 6) p[1] += Math.pow(Math.abs(Math.sin(a)), 3) * 0.018 - 0.022 * Math.pow(Math.abs(Math.cos(a)), 2); }, paint(p, i, a) { const k = crease(p, a); return i < 3 && Math.sin(a * 3 + p[1] * 40) > 0.55 ? dk(hex, 0.90) : k < -0.35 ? dk(hex, 0.82) : k > 0.5 ? lt(hex, 0.3) : dk(hex, 0.96); } }), vc(), 0, 0, 0);
     const pl = S(dk(hex, 0.95)); for (const s of [-1, 1]) for (const t of [-1, 1]) strap(g, pl, "plh" + s + t, smooth([[t * 0.020, H - 0.030, s * 0.098], [t * 0.018, H + 0.030, s * 0.084], [t * 0.010, gy - 0.034, s * 0.052], [t * 0.005, gy, s * 0.012], [t * 0.005, gy + 0.001, -s * 0.004]], 9), 0.030, 0.0032, (i) => [t, 0, s * (0.9 - i * 0.09)]);
     for (const s of [-1, 1]) sheet(g, "thanks", 0.105, 0.105, s * 0.094 * q, 0.150, 0, 0, s * LZ, 0);
-    hold(g, { kg: 1.5 + 3 * f, how: "hang", grip: [0, gy, 0], r: 0.0070, up: [0, 1, 0], long: [0, 0, 1], box: [0.18 * q, H, 0.25], light: 1, soft: 1 });
+    hold(g, { kg: 1.5 + 3 * f, how: "hang", grip: [0, gy, 0], r: 0.0070, up: [0, 1, 0], long: [0, 0, 1], box: [0.18 * q, H, 0.25], light: 1, soft: 1, plain: 1 });
   });
   // A CLIPBOARD lying face up: the brown board, the sprung clip, the sheet it holds, a pen under the clip (not `bare`)
   build("clipboard", function (g, C, name, row, o) {

@@ -391,7 +391,7 @@
     const wide = how === "neck" ? h.r : T / 2, clear = B.side(s, B.hip - 0.05, B.hip + 0.03) + wide + 0.012;
     const out = how === "pull" ? 0.10 : cl(Math.asin(cl((clear - c[1] * B.hand - B.ax) / reach, -0.2, 0.6)), 0.06, 0.40);
     const up = new V3().fromArray(h.up || [0, 1, 0]), fw = new V3().fromArray(h.long || [0, 0, 1]), sd = new V3().crossVectors(up, fw);
-    const q0 = new QT().setFromRotationMatrix(_m.makeBasis(sd, up, fw)).invert(); if (s < 0) q0.premultiply(turn(Y, Math.PI));
+    const q0 = new QT().setFromRotationMatrix(_m.makeBasis(sd, up, fw)).invert(); if (s < 0 !== !!h.about) q0.premultiply(turn(Y, Math.PI));
     const G = how === "neck" ? h.neck : h.grip, low = up.x ? G[0] : G[1];
     return { pose, c, out, q0, G, low, swing: how === "neck" ? 0.30 : h.light ? 0.24 : lerp(0.17, 0.07, cl(h.kg / 14, 0, 1)), bend: how === "neck" ? 0.20 : 0.05, sway: s * Math.min(0.115, h.kg * 0.0068), slack: h.soft ? 0.7 : 1, wheel: h.wheel || null };
   }
@@ -420,6 +420,8 @@
   }
   const worldScale = (o) => { o.updateWorldMatrix(true, false); o.getWorldScale(_s); return (Math.abs(_s.x) + Math.abs(_s.y) + Math.abs(_s.z)) / 3 || 1; };
 
+  // by its handle, a thing whose two ends are alike hangs the way round it stood (h.about: not as hangOf has it)
+  const foremost = (ch, h, q) => { ch.group.getWorldQuaternion(_q).invert().multiply(q); return _a.fromArray(h.long || [0, 0, 1]).applyQuaternion(_q).z >= 0; };
   // which way, and in which hand
   function wayOf(ch, h, o, H) {
     let how = o.how || h.how; if (how === "arms" && h.one) how = "one"; if (how === "shoulder" && brim(ch)) how = "arms"; if (!HOLDS[how] && !LIVE[how] && how !== "hand") how = h.grip ? "hang" : "hand";
@@ -432,9 +434,10 @@
     let h = numbers(obj, o); const way = wayOf(ch, h, o, H); if (!way) return null; const how = way.how, side = way.side;
     if (o.wear) { o.wear(how); h = numbers(obj, o); }
     if (how === "arms") h.turn = o.grab ? quarter(ch, h, o.grab.q) : H && H.kind === "arms" ? H.h.turn : h.turn;
+    if (LIVE[how] && h.plain) h.about = o.grab ? foremost(ch, h, o.grab.q) !== (side === "l") : !!(H && H.h.about);
     if (!H) {
       H = { ch, obj, h, how, side, kg: h.kg, keep: !!o.keep, onDrop: o.onDrop || null, on: { la: null, ra: null }, from: null, k: 1, T: 0.4, live: null, fit: null, par: null, size: sizeOf(o.scale || obj.userData.size || 1, new V3()),
-        th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, round: null, via: null, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, alt: null, lev: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
+        th: 0, thv: 0, ph: 0, phv: 0, px: null, pz: 0, vx: 0, vz: 0, rx: 0, rz: 0, rl: 0, e: 0, lift: 0, head: null, lid: 0, lidTo: 0, round: null, via: null, wx: null, wz: 0, state: "", sway: 0, lean: 0, look: 0, tilt: 0, strap: null, pen: null, alt: null, lev: null, stand: null, tame: null, t: 0, own: false, bent: 0, bent0: 0, eye: null, vm: null, vmParts: null, near: null, move: null, pose: "" };
       const list = L || (ch._carry = []); list.push(H); WHO.set(obj, ch);
     } else { H.h = h; H.how = how; H.side = side; H.kg = h.kg; sizeOf(o.scale || obj.userData.size || 1, H.size); if (o.keep != null) H.keep = !!o.keep; if (o.onDrop) H.onDrop = o.onDrop; }
     H.state = "";
@@ -448,7 +451,7 @@
   function settle(H, how, at, grab) {
     const ch = H.ch, B = measure(ch); if (!B) return false;
     const s = H.side === "l" ? 1 : -1, o = H.obj, h = H.h, off0 = o.parent === ch.body ? VIA[H.kind] : null, worn = off0 && WORN[H.kind], hung = H.live && H.kind !== "pull" && o.parent === H.par ? H.live : null;
-    strapOff(H); H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.round = H.eye = H.up = H.alt = H.lev = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
+    strapOff(H); H.on.la = H.on.ra = null; H.live = H.fit = H.C = H.glue = H.via = H.round = H.eye = H.up = H.alt = H.lev = H.stand = H.tame = null; H.dir = 1; H.kind = how; H.sway = H.lean = H.look = H.tilt = 0;
     let par = ch.body;
     if (LIVE[how]) {
       H.live = hangOf(B, h, s, how); par = how === "pull" ? ch.group : (H.side === "l" ? ch.sockets.leftHand : ch.sockets.rightHand) || ch.low[keyOf(H.side)];
@@ -567,13 +570,15 @@
   }
   /* THE HANDS STAY ON IT while it goes from the one place to the other: each hold in the thing's own
      frame, where it lay (a) and as he carries it (b). */
-  function onIt(C, x, q) { const i = new QT().copy(q).invert(), v = (a, n) => { const w = a.isVector3 ? a.clone() : new V3().fromArray(a); if (!n) w.sub(x); return w.applyQuaternion(i); }; return { p: v(C.p), n: v(C.n, 1), f: v(C.f, 1), e: C.e ? v(C.e, 1) : null, c: C.c || pointOf(C.pose), pose: C.pose, give: C.give }; }
+  function onIt(C, x, q) { const i = new QT().copy(q).invert(), v = (a, n) => { const w = a.isVector3 ? a.clone() : new V3().fromArray(a); if (!n) w.sub(x); return w.applyQuaternion(i); }; return { p: v(C.p), n: v(C.n, 1), f: v(C.f, 1), e: C.e ? v(C.e, 1) : null, c: C.c || pointOf(C.pose), pose: C.pose, give: C.give, h: handQ(v(C.n, 1), v(C.f, 1)) }; }
+  // a hand whose back looks n and whose fingers go f
+  function handQ(n, f) { f = f.clone().normalize(); n = n.clone().addScaledVector(f, -f.dot(n)).normalize(); const z = f.clone().negate(); return new QT().setFromRotationMatrix(new M4().makeBasis(new V3().crossVectors(n, z), n, z)); }
   function glueOf(H, G, x, q) { const g = {}; for (const k of ["la", "ra"]) { const a = G[k], b = H.C[k]; if (a && b) g[k] = { a: onIt(a, x, q), b: onIt(b, H.fit.p, H.fit.q) }; else if (a || b) g[k] = null; } return g; }
-  const _gp = new V3(), _gq = new QT(), _GC = { p: [0, 0, 0], n: [0, 0, 0], f: [0, 0, 0], e: [0, 0, 0], c: [0, 0, 0], pose: "", give: 0.8 };
+  const _gp = new V3(), _gq = new QT(), _gh = new QT(), _GC = { p: [0, 0, 0], n: [0, 0, 0], f: [0, 0, 0], e: [0, 0, 0], c: [0, 0, 0], pose: "", give: 0.8 };
   function along(ch, H, key, g) {
     const B = measure(ch), a = g.a, b = g.b, u = sm(cl((H.k - 0.12) / 0.62, 0, 1)); way(H, _gp, _gq); _gp.multiplyScalar(H.ps);
     const mix = (x, y, at, out) => { _a.copy(x).lerp(y, u).applyQuaternion(_gq); if (at) _a.add(_gp); _a.toArray(out); };
-    mix(a.p, b.p, 1, _GC.p); mix(a.n, b.n, 0, _GC.n); mix(a.f, b.f, 0, _GC.f); _b.copy(a.f).negate(); _w.copy(b.f).negate(); mix(a.e || _b, b.e || _w, 0, _GC.e);
+    mix(a.p, b.p, 1, _GC.p); _gh.copy(a.h).slerp(b.h, u).premultiply(_gq); _a.set(0, 1, 0).applyQuaternion(_gh).toArray(_GC.n); _a.set(0, 0, -1).applyQuaternion(_gh).toArray(_GC.f); _b.copy(a.f).negate(); _w.copy(b.f).negate(); mix(a.e || _b, b.e || _w, 0, _GC.e);
     for (let i = 0; i < 3; i++) _GC.c[i] = lerp(a.c[i], b.c[i], u); _GC.pose = u < 0.5 ? a.pose : b.pose; _GC.give = 0.95;
     return solveArm(B, key === "la" ? 1 : -1, _GC, _GO[key]);
   }
@@ -739,7 +744,7 @@
   };
   // from how he holds it back to where it is to lie (R: aim), T seconds; it is still his until he is told to drop it
   carry.lower = function (ch, obj, R, T) {
-    const H = pick(ch, obj); if (!H || !R) return false; H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.dir = -1; H.T = T; H.k = 1; H.eye = H.round = H.lev = null;
+    const H = pick(ch, obj); if (!H || !R) return false; H.from = { P: R.P, Q: R.Q, S: R.S, la: R.la || grabArm(ch, "la"), ra: R.ra || grabArm(ch, "ra") }; H.dir = -1; H.T = T; H.k = 1; H.eye = H.round = H.lev = H.tame = null; H.stand = H.live && H.kind !== "pull" ? R.G.q.clone() : null;
     H.glue = H.C ? glueOf(H, R.G, R.G.x, R.G.q) : null; const by = VIA[H.kind]; H.via = by && H.P ? by(measure(ch), H.side === "l" ? 1 : -1).multiplyScalar(2 / H.ps).addScaledVector(R.P, -0.5).addScaledVector(H.P, -0.5) : null; return true;
   };
 
@@ -906,6 +911,16 @@
   const _aq = new QT(), _hq = new QT(), _ae = new THREE.Euler(), BASE = { la: new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 0, 1), new V3(1, 0, 0), new V3(0, 1, 0))), ra: new QT().setFromRotationMatrix(new M4().makeBasis(new V3(0, 0, -1), new V3(-1, 0, 0), new V3(0, 1, 0))) };
   // (as a hanging hand is: character.js placeBodyHand)
   const REST = { la: turn(Y, -0.30).multiply(BASE.la), ra: turn(Y, 0.30).multiply(BASE.ra) };
+  /* On its way from one hold to another an arm turns no faster than an arm can: half a turn of the hand has two ways round,
+     and would go over from the one to the other between two pictures. */
+  const _aimQ = new QT(), _elbQ = new QT(), aimed = (part, low, cap) => _aimQ.copy(part.quaternion).multiply(_elbQ.setFromAxisAngle(X, low.rotation.x)).multiply(cap.quaternion);
+  function tame(H, key, part, low, cap, dt) {
+    if (H.k >= 1 || dt >= 1) { H.tame = null; return; } const M = H.tame || (H.tame = { la: null, ra: null }), L = M[key], q = aimed(part, low, cap);
+    if (!L) { M[key] = { q: part.quaternion.clone(), Q: q.clone(), h: cap.quaternion.clone(), e: low.rotation.x, pz: part.position.z }; return; }
+    const a = Math.max(L.q.angleTo(part.quaternion), L.Q.angleTo(q)) / (18 * Math.max(dt, 0.008));
+    if (a > 1) { const k = 1 / a; part.quaternion.copy(L.q.slerp(part.quaternion, k)); cap.quaternion.copy(L.h.slerp(cap.quaternion, k)); low.rotation.x = lerp(L.e, low.rotation.x, k); part.position.z = lerp(L.pz, part.position.z, k); aimed(part, low, cap); }
+    L.q.copy(part.quaternion); L.Q.copy(q); L.h.copy(cap.quaternion); L.e = low.rotation.x; L.pz = part.position.z;
+  }
   function arm(ch, H, key, A, dt, speed) {
     const part = ch.parts[key], low = ch.low[key], cap = part && part.userData.cap; if (!part || !low || part.visible === false) return;
     const W0 = H.round && H.k < 1 && key === keyOf(H.side) && H.from ? H.round : null, side = key === "la" ? "l" : "r";
@@ -931,7 +946,7 @@
       }
     }
     const g = H.k < 1 && H.glue ? H.glue[key] : null, go = g ? along(ch, H, key, g) : null;
-    if (go) { part.quaternion.copy(go.q); low.rotation.set(go.e, 0, 0); part.position.z = go.pz; if (cap) { if (cap.userData.handPose !== go.pose) CBZ.charSetHandPose(ch, side, go.pose); cap.quaternion.copy(go.h); CBZ.charWristTwist(ch, side); } return; }
+    if (go) { part.quaternion.copy(go.q); low.rotation.set(go.e, 0, 0); part.position.z = go.pz; if (cap) { if (cap.userData.handPose !== go.pose) CBZ.charSetHandPose(ch, side, go.pose); cap.quaternion.copy(go.h); tame(H, key, part, low, cap, dt); CBZ.charWristTwist(ch, side); } return; }
     if (W0 && H.from[key]) { const O = roundArm(H, key, A, e, pz); part.quaternion.copy(O.q); low.rotation.set(Math.min(0, O.e), 0, 0); part.position.z = O.pz; if (cap) { cap.quaternion.copy(O.h); CBZ.charWristTwist(ch, side); } return; }
     const F = H.from && H.from[key], u = H.k >= 1 || !F ? 1 : sm(cl(H.k * 1.15, 0, 1));
     if (u < 1) { _aq.copy(F.q).slerp(A.q, u); part.quaternion.copy(_aq); e = lerp(F.e, e, u); pz = lerp(F.pz, pz, u); } else part.quaternion.copy(A.q);
@@ -941,7 +956,7 @@
     if (writes) { const t = H.t = (H.t || 0) + dt, on = Math.sin(t * 0.7) > -0.55 ? 1 : 0; part.rotation.y += (0.012 * Math.sin(t * 8.3) + 0.045 * Math.sin(t * 0.9)) * (key === "la" ? 1 : -1) * on; low.rotation.x += 0.010 * Math.sin(t * 13.1) * on; }
     // (he strikes the strings down and up, some harder than others)
     if (H.alt && H.alt.key !== key && H.k >= 1) { const t = H.t += dt; low.rotation.x = Math.min(0, low.rotation.x + 0.085 * Math.sin(t * 13.4) * (0.62 + 0.38 * Math.sin(t * 3.35))); }
-    if (cap) { cap.position.set(0, cap.userData.fit ? cap.userData.fit.wristY : cap.position.y, 0); if (u < 1) cap.quaternion.copy(F.h).slerp(A.h, u); else cap.quaternion.copy(A.h); if (U) cap.quaternion.slerp(U.h, ui); CBZ.charWristTwist(ch, side); }
+    if (cap) { cap.position.set(0, cap.userData.fit ? cap.userData.fit.wristY : cap.position.y, 0); if (u < 1) cap.quaternion.copy(F.h).slerp(A.h, u); else cap.quaternion.copy(A.h); if (U) cap.quaternion.slerp(U.h, ui); tame(H, key, part, low, cap, dt); CBZ.charWristTwist(ch, side); }
   }
   // the hand on the neck: a while here, a while three frets on
   const fretAt = (t) => { const c = t / 1.8, i = Math.floor(c), f = sm(cl((c - i) * 10, 0, 1)); return i & 1 ? f : i ? 1 - f : 0; };
@@ -1048,6 +1063,7 @@
     // (its handle stays in the fist: the rest of it swings under that)
     _s.fromArray(H.live.G).multiplyScalar(1 / H.ps); _c.add(_b.copy(_s).applyQuaternion(_q3)); _a.copy(_s).applyQuaternion(F.Q).add(F.P);
     _a.lerp(_c, u);
+    if (H.stand) level(H, H.stand);
     if (H.lev) { H.ch.group.getWorldQuaternion(_lq); _lt.copy(_lq).invert().multiply(q); _lq.multiply(_lt.slerp(H.lev, 1 - u)); par.getWorldQuaternion(o.quaternion).invert().multiply(_lq); } else o.quaternion.copy(F.Q).slerp(_q3, u);
     o.position.copy(_a).sub(_b.copy(_s).applyQuaternion(o.quaternion)); o.scale.copy(F.S).lerp(_s.copy(H.size).multiplyScalar(1 / H.ps), u);
   }

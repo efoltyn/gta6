@@ -1586,7 +1586,7 @@
       const fill = o.fill != null ? Math.max(0, Math.min(1, +o.fill)) : o.state === "empty" ? 0 : 0.82;
       const S0 = CBZ.moneyBagShape(fill, open), key = fill.toFixed(2) + (open ? "o" : "z") + (dyed ? "d" : "");
       put(g, bagHull(S0, key, dyed), canvas, 0, 0, 0);
-      g.userData.hold = { kg: 2 + 9 * fill, how: "sling", grip: [0, S0.H + (hung ? 0.125 : 0.105), 0], r: hung ? 0.0185 : 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [S0.W * 2, S0.H, 0.73], mid: [0, S0.H / 2, 0], soft: 1, rings: 0.75 };
+      g.userData.hold = { kg: 2 + 9 * fill, how: "sling", grip: [0, S0.H + (hung ? 0.125 : 0.105), 0], r: hung ? 0.0185 : 0.0155, up: [0, 1, 0], long: [0, 0, 1], box: [S0.W * 2, S0.H, 0.73], mid: [0, S0.H / 2, 0], plain: 1, soft: 1, rings: 0.75 };
       if (open) put(g, bagInside(S0, key), M(0x1f211f), 0, 0, 0);
 
       // the base: two skid rails and four studs (nobody sees it lie on them when he has it on him)

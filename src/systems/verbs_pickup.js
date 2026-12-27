@@ -724,8 +724,8 @@
       if (has) { spec.how = has.how; spec.side = has.side; spec.hold = has.h; }
       const lay = () => { _m4.compose(_hx.set(+q.x || 0, +q.y || 0, +q.z || 0), _hr.setFromAxisAngle(_up, P.setYaw), _hs.set(1, 1, 1)); if (root) _m4.premultiply(root.matrixWorld); };
       P.setYaw = q.yaw || 0; if (root) root.updateWorldMatrix(true, false); lay();
-      if (has && has.h.plain && has.fit) {                    // a plain box is the same the other way round: whichever is less of a turn in his hands
-        _m4.decompose(_hx, _hr, _hs); _hd.set(0, 0, 1).applyQuaternion(has.fit.q); const at = Math.atan2(_hd.x, _hd.z) + Math.atan2(_hx.x - pos.x, _hx.z - pos.z); _hd.set(0, 0, 1).applyQuaternion(_hr);
+      if (has && has.h.plain) {                               // such a thing is the same the other way round: whichever is less of a turn in his hands
+        obj.getWorldQuaternion(_hr); _hd.set(0, 0, 1).applyQuaternion(_hr); let at = Math.atan2(_hd.x, _hd.z) - ch.group.rotation.y; _m4.decompose(_hx, _hr, _hs); at += Math.atan2(_hx.x - pos.x, _hx.z - pos.z); _hd.set(0, 0, 1).applyQuaternion(_hr);
         if (_hd.x * Math.sin(at) + _hd.z * Math.cos(at) < 0) { P.setYaw += Math.PI; lay(); }
       }
     } else { obj.updateWorldMatrix(true, false); _m4.copy(obj.matrixWorld); }
