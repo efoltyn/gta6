@@ -164,6 +164,8 @@
        laid over them. CBZ.verbs.touch puts the index PAD (contactOf "point")
        on the button with the finger pressing along the button's normal. */
     point:   { flex: [[0.06, 0.10, 0.06], [1.52, 1.84, 0.95], [1.52, 1.84, 0.95], [1.50, 1.80, 0.95]], thumb: T_FIST, cup: 0.005, stub: 0, lone: 0 },
+    // the palm on a block's face, the fingers hooked down over its far edge (systems/helditems.js, a charge or a mine)
+    hook:    { flex: [[1.30, 0.22, 0.14], [1.34, 0.20, 0.12], [1.32, 0.22, 0.14], [1.26, 0.26, 0.16]], thumb: T_OPEN, cup: 0.001, stub: 0 },
     // what some people hold up to a horn (city/roadsense.js)
     finger:  { flex: [[1.50, 1.82, 0.95], [0.06, 0.10, 0.06], [1.52, 1.84, 0.95], [1.50, 1.80, 0.95]], thumb: T_FIST, cup: 0.005, stub: 0, lone: 1 },
   };
