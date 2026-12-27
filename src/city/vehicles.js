@@ -11669,6 +11669,7 @@
     }
     return builds;
   }
+  let _wakeLast = 0;
   function wakeSlice(camx, camz, dt) {
     let builds = pumpPhoneDeferred(camx, camz, dt) || 0, late = false;
     for (let k = Math.min(6, lookWait.length); k > 0 && builds < 1; k--) {      // (one a step, whichever has its look, or is close)
@@ -11677,7 +11678,10 @@
       if (lookReady(c.model) || dx * dx + dz * dz < 28 * 28) { materializeCar(c); builds++; } else lookWait.push(c);
     }
     sleepRing();                        // the fog can change with the quality tier / weather
-    const maxBuilds = (dt > 0.035 || CBZ.frameWorkMs > 22) ? 0 : 1;
+    // (a heavy frame puts a parked car off, never for good: on a machine whose every frame is heavy none came back)
+    const heavy = dt > 0.035 || CBZ.frameWorkMs > 22, nowS = performance.now() / 1000;
+    if (!heavy) _wakeLast = nowS;
+    const maxBuilds = heavy && nowS - _wakeLast < 0.35 ? 0 : 1;
     const n = Math.min(WAKE_SLICE, sleepers.length);
     const P = CBZ.player;
     const highIndoorPhone = CBZ.deviceClass === "phone" && P && P.pos && P.pos.y > 25 && !P._aircraft &&
@@ -11697,7 +11701,7 @@
       if (c.dead || !sleepable(c) || (near3 < wakeAt2(c) && near3 < bodyD2(c) * 0.8 && !(highIndoorPhone && c._shed && Math.abs((c.pos.y || 0) - P.pos.y) > 25))) {
         if ((c._shed || c._deferred) && !c.dead && c !== (P && P._vehicle)) {
           if (builds >= maxBuilds || (!lookReady(c.model) && dx * dx + dz * dz > 28 * 28)) { _wakeCursor++; continue; }
-          builds++;
+          builds++; _wakeLast = nowS;
         }
         wakeCar(c);   // swap-remove: this index now holds another sleeper
       }

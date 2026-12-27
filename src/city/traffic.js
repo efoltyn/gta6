@@ -799,8 +799,7 @@
     // a slice of cars each frame so it scales to a big pool.
     const cars = CBZ.cityCars;
     if (!cars.length) return;
-    const SLICE = 7;
-    const _plp = CBZ.player && CBZ.player.pos;
+    const SLICE = 22;
     for (let k = 0; k < SLICE; k++) {
       beh = (beh + 1) % cars.length;
       const c = cars[beh];
@@ -821,7 +820,6 @@
       // a driver fleeing gunfire (vehicles.js _panicT) leans on the horn the whole way
       if ((c._panicT || 0) > 0 && c.honkCD <= 0 && Math.random() < 0.55) honkAt(c);
       if (c.wreckT > 0 || c.turning || c.pullover || c._routeDrive || (c.npcDriver && c.roadRageTarget)) { c.blockedT = 0; continue; }
-      if (_plp && c.pos) { const dx = c.pos.x - _plp.x, dz = c.pos.z - _plp.z; if (dx * dx + dz * dz > 160 * 160) continue; }
 
       const slice = cars.length > SLICE ? cars.length / SLICE : 1;
       const RS = CBZ.road;

@@ -4358,12 +4358,12 @@
           a._farHidden = true;
           a._wlBank = (a._wlBank || 0) + dt;
           if (((i + mmFrame) & (isGuestTick ? 15 : 7)) !== 0) continue;
-          dt = Math.min(0.5, a._wlBank);
+          dt = Math.min(0.5, a._wlBank); a._wlBank = 0;      // (spent here: added again below, whoever was out of sight lived twice as fast)
         } else if (fx * fx + fy * fy + fz * fz > farW2) {
           a._farHidden = true;
           a._wlBank = (a._wlBank || 0) + dt;
           if (((i + mmFrame) & (isGuestTick ? 7 : 3)) !== 0) continue;
-          dt = Math.min(0.5, a._wlBank);
+          dt = Math.min(0.5, a._wlBank); a._wlBank = 0;      // (spent here: added again below, whoever was out of sight lived twice as fast)
         } else {
           a._farHidden = false;
         }
