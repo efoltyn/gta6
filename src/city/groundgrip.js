@@ -130,7 +130,7 @@
     if (B.FRONTIER && B.frontier && B.frontier.height && B.frontier.climate) return country(B, B.frontier, x, z);
     const b = B.cityBiomeAt ? B.cityBiomeAt(x, z) : "city"; if (COUNTRY[b] === "snow" && onRun(B, x, z)) return "packed";
     // (in the snow country snow is where it is drawn: the ski hill and the heights, not the meadows between: city/biome_snow.js)
-    if (COUNTRY[b] === "snow") { const c = B.snowCoverAt ? B.snowCoverAt(x, z) : null; if (c != null && c < .42) return "grass"; }
+    if (COUNTRY[b] === "snow") { const c = B.snowCoverAt ? B.snowCoverAt(x, z) : null; if (c != null ? c < .42 : B.floorAt && B.floorAt(x, z) < 2) return "grass"; }      // (no mountain built yet: the valley is meadow all the same)
     if (COUNTRY[b]) return COUNTRY[b];
     if (/^city|annex/.test(b)) { const L = A.lots || []; for (let i = 0; i < L.length; i++) { const l = L[i]; if (l && Math.abs(x - l.cx) < (l.w || 20) / 2 && Math.abs(z - l.cz) < (l.d || 20) / 2) return PARK.test(l.kind || "") ? "grass" : "asphalt"; } }
     return "asphalt";                                                                     // squares, car parks, runways, a quay

@@ -1047,8 +1047,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      C4 — are covered structurally), plus its verb and its worth. Loads
      before every consumer: systems/inventory.js, city/hud.js, charpanel.js,
      city/inventory.js. Only needs CBZ + CBZ.CONFIG. -->
-<script src="src/systems/hotbar_model.js?v=goods1022"></script>
-<script src="src/systems/helditem_model.js?v=real1227"></script>
+<script src="src/systems/hotbar_model.js?v=board-101b"></script>
+<script src="src/systems/helditem_model.js?v=board-101b"></script>
 <!-- LOADING METER: the boot card's percentage, drawn on a worker thread so it
      keeps counting through the 20-30 s synchronous world build (the main
      thread cannot repaint during that). Must load BEFORE state.js, which
@@ -1586,8 +1586,8 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/entities/moves_posture.js?v=real1227d+ar1223"></script>
 <!-- BED COVER: a sleeper goes under a real cloth duvet (systems/bedcover.js). -->
 <script src="src/systems/bedcover.js?v=real1227b"></script>
-<script src="src/city/economy.js?v=arms1227c+career1226+range1226+shops1226+freedom1226+motion1226"></script>
-<script src="src/city/trades.js?v=trades1227"></script>
+<script src="src/city/economy.js?v=board-101b+career1226+range1226+shops1226+freedom1226+motion1226"></script>
+<script src="src/city/trades.js?v=board-101b"></script>
 <script src="src/city/clothes.js?v=real1227+neck1213+armourhats1213+career1226+shops1226+motion1226"></script>
 <script src="src/entities/dutykit.js?v=real1227e"></script>
 <script src="src/entities/wornkit.js?v=horse1227+book1224+career1226+motion1226"></script>
@@ -1707,7 +1707,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/city/fuel_hazards.js?v=air1227+warm1222+crash4"></script>
 <!-- what runs out of a crashed car: a cooking engine, a slick others slide on, a fire with a cause -->
 <script src="src/city/carfluids.js?v=cars2+crash1"></script>
-<script src="src/city/groundgrip.js?v=sand1227b+motion1226+marks1227"></script>
+<script src="src/city/groundgrip.js?v=board-101b+motion1226+marks1227"></script>
 <script src="src/city/cardyn.js?v=real1227+motion1226"></script>
 <!-- what a crash does: who goes where, how deep the metal folds, what falls over. Pure, read by vehicles.js. -->
 <script src="src/city/crashphys.js?v=real1227+chop1222+crash3"></script>
@@ -2001,7 +2001,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      CBZ.econ.itemStore in systems/economy.js.) -->
 <script src="src/city/throwns.js?v=smoke1+career1226"></script>
 <script src="src/city/getout.js?v=smoke1"></script>
-<script src="src/systems/helditems.js?v=real1227e"></script>
+<script src="src/systems/helditems.js?v=board-101b"></script>
 <script src="src/city/buses.js?v=bus1"></script>
 <script src="src/city/kill_replay.js?v=career1226+dispatch1226"></script>
 <script src="src/city/ragdoll.js?v=people1+corpse1213+mem1220e+career1226+motion1226"></script>
@@ -2075,7 +2075,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
      dresser shape), furniture.js (CBZ.furnish) and interior_programs.js
      (which declares every floor to it). -->
 <script src="src/city/roomshade.js?v=shade1"></script>
-<script src="src/city/fitout.js?v=real1227+book1224+career1226+harbor1226"></script>
+<script src="src/city/fitout.js?v=board-101b+book1224+career1226+harbor1226"></script>
 <script src="src/city/fitout_parts.js?v=parts1"></script>
 <script src="src/city/fitout_plans.js?v=real1227+harbor1226"></script>
 <script src="src/city/fitout_block.js?v=real1227+harbor1226"></script>
@@ -3010,7 +3010,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <!-- Settings -> Debug: red text over people saying which code branch and which updater is moving each body part -->
 <script src="src/systems/debugview.js?v=debug1212"></script>
 <script src="src/core/wallskin.js?v=skin1"></script>
-<script src="src/core/batch.js?v=real1227+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
+<script src="src/core/batch.js?v=board-101b+lazyint1220+runs1220b+mem1220d+mem1220e+mem1220g+mem1220k+shell1222+jail4+pieces1+latency1226c"></script>
 <!-- Render-realism layer: light-writer arbiter, world PBR promotion, env reach,
      exposure, contact AO. MUST load after core/quality.js (reads
      CBZ.onQualityChange) AND after core/batch.js — it wraps CBZ.batchStaticUnder
@@ -3075,7 +3075,7 @@ document.documentElement.classList.add("boot-sharksim");}}catch(e){}})();
 <script src="src/frontier/carlots.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/oil.js?v=real1227+win1226+career1226"></script>
 <script src="src/frontier/airstrip.js?v=sp1224e+win1226+career1226"></script>
-<script src="src/frontier/ski.js?v=snow1227"></script>
+<script src="src/frontier/ski.js?v=board-101b"></script>
 <script src="src/frontier/sawmill.js?v=real1227"></script>
 <script src="src/frontier/prison.js?v=real1227+jail4+wall6+visit2+win1226+career1226"></script>
 <!-- the jail of the jail game in Red Bluff: who is sentenced goes there and comes out into the same country -->

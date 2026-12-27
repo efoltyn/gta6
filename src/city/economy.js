@@ -537,7 +537,7 @@
                   "Batteries", "Painkillers", "Bandage", "First Aid Kit", "Flashlight"],
     drugs:       ["Weed", "Pills"],
     hardware:    ["Deadbolt", "Steel Door", "Crowbar", "Flashlight", "Lantern", "Batteries", "Duct Tape", "Zip Ties", "Rope", "Work Gloves", "Power Drill", "Toolbox", "Hatchet",
-                  "Pickaxe", "Shovel", "Ladder", "Gas Can", "Motor Oil", "First Aid Kit"],
+                  "Pickaxe", "Shovel", "Ladder", "Snowboard", "Gas Can", "Motor Oil", "First Aid Kit"],
     electronics: ["Phone", "Laptop", "Burner Phone", "Phone Charger", "Batteries", "Camera", "Scout Drone", "FPV Drone", "Game Console", "Speakers",
                   "Boombox", "Flat TV"],
     gym:         ["Water", "Energy Drink", "Banana", "Tee", "Tracksuit", "Sneakers", "Beach Towel"],
