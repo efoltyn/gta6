@@ -1,10 +1,10 @@
 {
   "product": "Play",
   "mode": "portal",
-  "sourceCommit": "faaa3ebed1efcdd6f761ea9c29fa89116f4ff31e",
-  "createdAt": "2026-12-27T14:32:14.810Z",
+  "sourceCommit": "2dd2fdc5c4609ed3d5846a3974abbaa881b3cc94",
+  "createdAt": "2026-12-27T14:39:19.079Z",
   "fileCount": 3443,
-  "totalBytes": 186652701,
+  "totalBytes": 186652702,
   "slices": {
     "the-isles": {
       "mode": "archipelago",
@@ -4201,8 +4201,8 @@
     },
     {
       "file": "src/deadwater/game.js",
-      "bytes": 8023,
-      "sha256": "bef6db39769247c2b6d5fce097ecbbfb6c03322af363bca1efad6ca4750046c0"
+      "bytes": 8025,
+      "sha256": "7789f150ee6e0cd94d02f087b771804ae3f8a61edcb593736434f8a1dacb5551"
     },
     {
       "file": "src/deadwater/jobs.js",
@@ -5067,7 +5067,7 @@
     {
       "file": "src/lab/deps.json",
       "bytes": 567688,
-      "sha256": "4729da7c5ed8ee41bea9cd125d23a0080c0d42c4a274f6f3122ae6c63f97b064"
+      "sha256": "4de6951de2554401fff40427c2d16c3e2d081dad7eea8398079a96396d4a1660"
     },
     {
       "file": "src/lab/ingredients/building.js",
@@ -17217,7 +17217,7 @@
     {
       "file": "games/battle.html",
       "bytes": 15007,
-      "sha256": "d25603548adbdf0bacb9a0f0657fe117087bff11c0539b64829a583589109439"
+      "sha256": "41a4c2f765de92b3a232543a50b2ebe7b57f2ac47a4435df8ac990295e4fbba2"
     },
     {
       "file": "games/bomb-survivor-air.js",
@@ -17262,7 +17262,7 @@
     {
       "file": "games/bomb-survivor.html",
       "bytes": 27748,
-      "sha256": "3fea4b71d6111656d48fe997f7d395704dd65b99cde963917d86d56f30d0929e"
+      "sha256": "8de632e58c32b84fd52a53d97b2c22fc853b60fa3a5dd569bb9f7d09474c8da2"
     },
     {
       "file": "games/dev.html",
@@ -17272,7 +17272,7 @@
     {
       "file": "games/ocean.html",
       "bytes": 7736,
-      "sha256": "7ac53645a7ff025e8df398ece3937391787dd125e9b7d82c32b2b1567a6c11b9"
+      "sha256": "4443e3e1872bb177fe034eac922d649abc5e947e2ab596f1467285f02c513b70"
     },
     {
       "file": "games/president.html",
@@ -17281,13 +17281,13 @@
     },
     {
       "file": "games/race.html",
-      "bytes": 14256,
-      "sha256": "2d299f9e0414197aa9d201a4680c40fcbb94d655145cda7d776e9929805065a0"
+      "bytes": 14255,
+      "sha256": "dae6f8a30537a7cc30ff3482a90ce73302a3fd41fa3e51b5e50c7eb44212d802"
     },
     {
       "file": "games/warlord.html",
       "bytes": 75289,
-      "sha256": "fb3b0b35292d9cd99f21357c1d3b2d1faae888f0dce8faecdb0c545f13f56884"
+      "sha256": "d6b9be8762e3bcb289dba826b174c22c48066241d0a290c8a11126c87a092fee"
     },
     {
       "file": "index.html",

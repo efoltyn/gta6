@@ -1429,7 +1429,7 @@
 {"f":"src/deadwater/boat.js","k":"f63946ed904e","d":["keys"],"s":[],"m":{},"h":{"scene":["add","remove"],"marineHulls":["build","get","spec"],"micro":["shake"],"marineHelm":[],"hullSeakeep":[],"camera":["position"]},"l":[],"o":101428,"x":1},
 {"f":"src/deadwater/diver.js","k":"caa0f7c75097","d":["playerChar"],"s":[],"m":{"camera":["fov"]},"h":{"scene":["add","remove"],"studio":["cast","drop"],"charArmTo":[],"camera":["fov","lookAt","position","up","updateMatrixWorld","updateProjectionMatrix"],"animChar":[]},"l":[],"o":101429,"x":1},
 {"f":"src/deadwater/dock.js","k":"6561a8059545","d":[],"s":[],"m":{},"h":{"scene":["add","remove"],"hash01":[],"studio":["cast"],"speech":["say"],"animChar":[],"charArmTo":[],"dayPhase":[]},"l":[],"o":101430,"x":1},
-{"f":"src/deadwater/game.js","k":"28c2504f59a7","d":[],"s":["player"],"m":{},"h":{"dayPhase":[],"onAlways":[]},"l":[],"o":101431,"x":1},
+{"f":"src/deadwater/game.js","k":"248118cf7bed","d":[],"s":["player"],"m":{},"h":{"dayPhase":[],"onAlways":[]},"l":[],"o":101431,"x":1},
 {"f":"src/deadwater/jobs.js","k":"f14cfcb8a2bd","d":[],"s":[],"m":{},"h":{"scene":["add","remove"],"seedStream":[],"hash01":[],"camera":["position"]},"l":[],"o":101432,"x":1},
 {"f":"src/deadwater/kit.js","k":"e2b82a7663ed","d":["waterBubbles"],"s":[],"m":{},"h":{"hash01":[],"seedStream":[],"noise2":[],"scene":["add"],"micro":["sfx"],"camera":["position"]},"l":[],"o":101433,"x":1},
 {"f":"src/deadwater/life.js","k":"97dfdc7c8e70","d":[],"s":[],"m":{},"h":{"scene":["add"],"studio":["touchDevice"],"WILDLIFE_SPECIES":[],"cmat":[],"buildSwimRig":[],"camera":["position"],"animateSwim":[],"aquaticBakedGeometry":[]},"l":[],"o":101434,"x":1},
