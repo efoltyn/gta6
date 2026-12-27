@@ -1896,10 +1896,11 @@
     if (moved) { const dx = out.x - x, dz = out.z - z, d = Math.hypot(dx, dz), lim = 0.45 * sc; if (d > lim) { out.x = x + dx / d * lim; out.z = z + dz / d * lim; } }
     return moved;
   }
-  // the top of whatever body lies over (x, z): world y, or -1e9 for bare floor
+  // the top of whatever body lies over (x, z): world y, or -1e9 for bare floor. (A limb that stands up is gone round, not over.)
   // pad: how far beyond a part's own radius still counts as over it (7 cm: a sole's width; a caller
   // asking for a standing SHIN's clearance passes more)
-  function topAt(ch, x, z, pad) {
+  // lid: a limb that is wholly above this height (world y) is beside his head or his knee, not under his foot
+  function topAt(ch, x, z, pad, lid) {
     let top = -1e9;
     if (!ch || !(ch._bpNf >= bpFrame - 1) || !ch._bpNn) return top;
     for (let n = 0; n < ch._bpNn; n++) {
@@ -1909,13 +1910,14 @@
       if (!P.ok || x < P.x0 || x > P.x1 || z < P.z0 || z > P.z1) continue;
       const f = P.f;
       for (let i = 0, q = 0; i < NP; i++, q += ST) {
-        const ax = f[q], az = f[q + 2], ex = f[q + 3] - ax, ez = f[q + 5] - az, l2 = ex * ex + ez * ez;
+        const ax = f[q], az = f[q + 2], ex = f[q + 3] - ax, ez = f[q + 5] - az, l2 = ex * ex + ez * ez, ey = f[q + 4] - f[q + 1];
+        if (ey * ey > l2 + 0.004) continue;
         let t = l2 > 1e-10 ? ((x - ax) * ex + (z - az) * ez) / l2 : 0;
         t = t < 0 ? 0 : t > 1 ? 1 : t;
         const dx = x - (ax + ex * t), dz = z - (az + ez * t), rr = f[q + 6] + (pad > 0 ? pad : 0.07);
         if (dx * dx + dz * dz > rr * rr) continue;
-        const y = f[q + 1] + (f[q + 4] - f[q + 1]) * t + f[q + 6];
-        if (y > top) top = y;
+        const y = f[q + 1] + ey * t + f[q + 6];
+        if (y > top && !(lid != null && y - 2 * f[q + 6] > lid)) top = y;
       }
     }
     return top;

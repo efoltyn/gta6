@@ -171,7 +171,8 @@
        foot rolls up onto its toe to make the reach (ankleFrom, post). */
     const sMax = L * (lerp(0.99 + 0.11 * sstep(1.4, 2.3, vr) + 0.20 * crouch, 1.00 - 0.08 * crouch, wRun)) * (1 - 0.60 * lat) * (1 - 0.30 * back);
     let fc = steps / 2;
-    if (o.tread > 0 && wRun < 0.5) fc = Math.max(fc, Math.min(1.7, Math.abs(v) / (2 * o.tread)));
+    // (one tread a step; still coming in at his street pace he brakes, he does not patter)
+    if (o.tread > 0 && wRun < 0.5) fc = Math.max(fc, Math.min(1.25 + 0.45 * sstep(1.2, 1.6, Math.abs(v)), Math.abs(v) / (2 * o.tread)));
     if (v > 1e-3) {
       let sweep = duty * Math.abs(v) / fc;
       if (sweep > sMax) {
@@ -280,7 +281,7 @@
   function footRec() {
     return { sw: false, u: 0, ur: 3, dur: 0.3, x: 0, y: 0, z: 0, yaw: 0,
       ax: 0, ay: 0, az: 0, sx: 0, sy: 0, sz: 0, syaw: 0, spsi: 0, tx: 0, ty: 0, tz: 0, tyaw: 0,
-      tyOk: false, ex: 0, ey: 0, ez: 0, tyL: null, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null, over: false,
+      tyOk: false, ex: 0, ey: 0, ez: 0, tyL: null, kx: 0, kz: 0, psi: 0, psiW: 0, idle: false, tw: 0, gy: null, cl0: null, pcl: null, over: false,
       cx: 0, cz: 0, cyaw: 0, psL: 0 };                       // this frame's contact (a planted foot turned on its ball)
   }
   function state(ch) {
@@ -864,9 +865,12 @@
     if (BP && BP.near(ch) && BP.footSpot(ch, tx, F.gy != null ? F.gy : grp.position.y, tz, yawP + toe, _bs)) { tx = _bs.x; tz = _bs.z; F.bp = true; }
     // (the landing's move onto one tread, decided once a step below; on a stair as he lifts
     // the foot, and looked at once more on its way down)
-    const wsx = F.tsx || 0, wsz = F.tsz || 0;
     if (F.tyOk === 1 && F.u > 0.5) F.tyOk = false;
-    if (F.tyOk && (F.tsx || F.tsz)) { tx += F.tsx; tz += F.tsz; }
+    // (the tread he chose stays where it is: braking, his landing ran back from it onto the floor he was leaving)
+    const held = G.stair && F.tyAsk && !F.idle && Math.hypot(F.kx - tx, F.kz - tz) < 0.62 * g.Lw;
+    if (held) { F.tsx = F.kx - tx; F.tsz = F.kz - tz; }
+    const wsx = F.tsx || 0, wsz = F.tsz || 0;
+    if (held || F.tyOk) { tx += wsx; tz += wsz; }
     F.tx = tx; F.tz = tz;
     F.tyaw = yawP + toe;
     // the ground there: asked once the foot is on its way down (one query a step)
@@ -880,7 +884,7 @@
          whole stance. Feel along the sole for a riser (the floor a step
          higher ahead of the heel's tread) and put the whole foot on one side
          of it: back on this tread or up on the next, whichever is nearer. */
-      F.tsx = 0; F.tsz = 0;
+      F.tsx = held ? wsx : 0; F.tsz = held ? wsz : 0;
       if (gy != null) {
         const fx = Math.sin(F.tyaw), fz = Math.cos(F.tyaw);
         const tfW = g.tf * g.s, hbW = g.hb * g.s;
@@ -901,8 +905,8 @@
           d0 = d;
         }
         if (d1 >= 0) {
-          const back = tfW - d0 + 0.02, fwd = d1 + hbW + 0.02;
-          const sh = back <= fwd ? -back : fwd;
+          const back = tfW - d0 + 0.02, fwd = d1 + hbW + 0.02, top = groundY(tx + fx * fwd, tz + fz * fwd, ry);
+          const sh = back <= fwd || (M.wRun < 0.5 && !F.idle && top != null && top - O.y > 0.24) ? -back : fwd;
           F.tsx += fx * sh; F.tsz += fz * sh;
           tx += fx * sh; tz += fz * sh; F.tx = tx; F.tz = tz;
           gy = groundY(tx, tz, ry);
@@ -914,6 +918,12 @@
             const sh = hbW - hbW * (k - 1) / 3 + 0.01, q2 = groundY(tx + fx * sh, tz + fz * sh, ry);
             if (q2 != null && Math.abs(q2 - gy) < 0.03) { F.tsx += fx * sh; F.tsz += fz * sh; tx += fx * sh; tz += fz * sh; }
             break;
+          }
+          // (nor is he stood on the nosing: the ball of the foot is on the tread, as far back as his heel has room)
+          if (gy < O.y - 0.06 && !F.idle) for (let k = 0; k < 7; k++) {
+            const b = groundY(tx + fx * tfW * 0.6, tz + fz * tfW * 0.6, ry), h = groundY(tx - fx * (hbW + 0.02), tz - fz * (hbW + 0.02), ry);
+            if (b == null || b > gy - 0.04 || h == null || h > gy + 0.04) break;
+            F.tsx -= fx * 0.02; F.tsz -= fz * 0.02; tx -= fx * 0.02; tz -= fz * 0.02;
           }
         }
         // ...and either side of it: a foot set across the stair's edge (a man
@@ -932,7 +942,7 @@
         }
       }
       F.gy = gy != null && Math.abs(gy - grp.position.y) < 0.7 ? gy : null;
-      F.tx = tx; F.tz = tz;
+      F.tx = F.kx = tx; F.tz = F.kz = tz;
       if (G.stair && gy != null && !F.idle) {
         const hx = Math.sin(yawP), hz = Math.cos(yawP), up = Math.abs(gy - O.y), run = Math.abs((tx - O.x) * hx + (tz - O.z) * hz);
         if (up > 0.06 && up < 0.26 && run > 0.18 && run < 0.42) G.tl = G.tl ? G.tl + (run - G.tl) * 0.4 : run;
@@ -1428,7 +1438,7 @@
           const BPs = G.tread ? null : CBZ.bodyParts;
           if (BPs && BPs.near(ch)) {
             for (let q = 1; q <= 3; q++) {
-              const tp = BPs.topAt(ch, lerp(F.sx, F.tx, q * 0.25), lerp(F.sz, F.tz, q * 0.25)) - grp.position.y;
+              const tp = BPs.topAt(ch, lerp(F.sx, F.tx, q * 0.25), lerp(F.sz, F.tz, q * 0.25), 0, grp.position.y + 0.45) - grp.position.y;
               if (tp > F.top) F.top = tp;
             }
           }

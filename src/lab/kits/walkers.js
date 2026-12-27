@@ -33,7 +33,7 @@ CBZ.lab.kit("walkers", {
     "src/systems/fphands.js", "src/entities/heritage.js", "src/entities/footwear.js", "src/entities/headwear.js", "src/city/clothes.js", "src/city/outfits.js",
     "src/systems/humancontact.js", "src/systems/verbs.js", "src/systems/verbs_strike.js", "src/entities/meleeposes.js", "src/systems/bodyfall.js",
     "src/systems/bodymove.js", "src/systems/reactions.js", "src/systems/facial.js", "src/systems/voice.js", "src/entities/crowdgpu.js", "src/entities/npclife.js"],
-  symbols: ["crowdGPU", "human", "animChar", "moves", "humanContact", "jostle", "npcLife", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
+  symbols: ["crowdGPU", "human", "carry", "itemAssetBaked", "carryItems", "animChar", "moves", "humanContact", "jostle", "npcLife", "faceMood", "verbs", "cityOutfitCatalog", "cityApplyClothes", "makeGrid"],
   params: { scene: "parade", n: 26, seed: 1 },
   duration: 6,
   setup: function (W, P) {
@@ -72,7 +72,7 @@ CBZ.lab.kit("walkers", {
       if (shoes && CBZ.footwear) CBZ.footwear.restyle(ch, { footwear: shoes }, { shoes: 0x17151a });
       if (CBZ.walkStyle) CBZ.walkStyle.know(ch, { age: age, tough: trait === "tough" ? 0.9 : 0, tired: trait === "tired" ? 1 : 0, drunk: trait === "drunk" ? 1 : 0, soldier: f[3] === "soldier" ? 1 : 0, style: P.style || (WALK[trait] ? trait : null), seed: +P.seed * 31 + i });
       if (trait === "phone" && CBZ.setCharPose) CBZ.setCharPose(ch, "phoneWalk");
-      if (trait === "case") CBZ.carry(ch, CBZ.carry.model("briefcase"), { side: "l", now: true });
+      if (trait === "case" && CBZ.carry) CBZ.carry(ch, CBZ.carry.model("briefcase"), { side: "l", now: true });
       return ch;
     }
     let seq = 0;
@@ -159,7 +159,7 @@ CBZ.lab.kit("walkers", {
       step(n * tread, n * tread + 1.6, n * rise);
       for (let i = 0; i < n; i++) step(n * tread + 1.6 + i * tread, n * tread + 1.6 + (i + 1) * tread, (n - i) * rise);
       if (CBZ.markPlatformsDirty) CBZ.markPlatformsDirty();
-      cast.slice(0, 4).forEach(function (c, i) { const a = person(c, -1.6 - i * 0.2, (i - 1.5) * 1.3, YAW, { leg: true }); go(a, 60, a.pos.z, pace(i)); });
+      (P.who != null ? [cast[+P.who % cast.length]] : cast.slice(0, 4)).forEach(function (c, i, L) { const a = person(c, -1.6 - i * 0.2, L.length > 1 ? (i - 1.5) * 1.3 : 0, YAW, { leg: true }); go(a, 60, a.pos.z, pace(P.who != null ? +P.who : i)); });
     } else if (S === "gesture") {
       // one of each: braced, thrown back / on / aside, sorry, what was that, a hand to the shoulder, giving way, an arm drawn in
       const J = CBZ.jostle, who = [0, 1, 6, 5, 2, 4, 3, 0, 1], from = { pos: new THREE.Vector3(0, 0, 60) };

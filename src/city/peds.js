@@ -10132,10 +10132,11 @@
           const LEG = legible();
           // THE PHONE is in his hand for as long as it is asked for
           // (entities/carry.js): he stops calling, and puts it away himself.
-          const onCall = p.reportState === "phone" || p._onCall === true;      // (_onCall: a call that is nobody's report, city/president_rings.js)
-          if (onCall) {
+          // (_onCall: a call that is nobody's report, city/president_rings.js; the goal: a call paced out on the pavement, city/aigoals.js)
+          const paces = p._goalKind === "phone" && (p.state === "walk" || p.state === "wander" || p.state === "idle");
+          if (p.reportState === "phone" || p._onCall === true || paces) {
             CBZ.carry.phone(ch, "ear");
-            if (LEG) {
+            if (LEG && !paces) {
               // …and the glance back over the turned shoulder. ch.breath is
               // animChar's own per-frame clock (already advanced this frame),
               // and the phase is the body's own hash, so a street of callers
@@ -10178,7 +10179,7 @@
       // Boolean false (non-null, falsy) enables quickWalk without triggering the position-only skip.
       if (_wasPoseHeld && !_movedThisFrame && vis &&
           !p.dead && !(p.ko > 0) && !(p.alarmed > 0) && !(p.npcHeat > 0) && !p.rage &&
-          !p.reportState && !p._onCall && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
+          !p.reportState && !p._onCall && !(p.char && p.char._phone) && !(p.posePoint > 0) && !p.inCar && !p._ragActive &&
           !p.weapon && !p.armed && p.state !== "fight" && p.state !== "flee" && p.state !== "film" && p.state !== "surrender") {
         p._poseHeld = false;
       } else if (vis && !p.dead && !(p.ko > 0) && !p.weapon && !p.armed &&

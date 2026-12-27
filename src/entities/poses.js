@@ -748,13 +748,14 @@
   function standStep(ch, dt, idle, free) {
     if (CBZ.now - ch._wtAt > 250) standClear(ch, 0);                    // (he was sitting, down, or carried since: he begins again)
     ch._wtAt = CBZ.now;
-    const W = STANDS[ch.standWay] || STANDS.easy, t = ch._stT = idle ? (ch._stT || 0) + dt : 0;
+    // (who spins on his heel is not at rest, and who has only just stopped keeps his arms for a second or two)
+    const W = STANDS[ch.standWay] || STANDS.easy, turns = ch._gv && Math.abs(ch._gv.yawRate) > 1.8, t = ch._stT = idle && !turns ? (ch._stT || 0) + dt : 0;
     if (!(t > (W.from || 0.45))) ch._wtS = 0;
     else if (!ch._wtS || (ch._wtN -= dt) < 0) { ch._wtS = ch._wtL = -(ch._wtL || ch.standSide || 1); ch._wtN = W.still * (0.6 + 0.8 * frac((ch.breath || 0) * 7.13)); }
     const to = ch._wtS * W.w, was = ch._wt || 0, most = (idle ? 0.95 : 5) * dt;
     ch._wt = dt >= 1 ? to : was + Math.max(-most, Math.min(most, to - was));
     ch._wtO = ch._wtS ? W.out || 0 : 0;
-    return free && W.pose && ch.standWay && t > 0.6 ? POSES[W.pose] : null;
+    return free && W.pose && ch.standWay && t > 0.8 + 1.8 * frac((ch._wsR || 0.4) * 7.3) ? POSES[W.pose] : null;
   }
   // his hands are his own again (animChar, once a frame while they are not)
   function handsBackAgain(ch, dt) { if (CBZ.now !== ch._stHf && ch._stA) handsTurn(ch, ch._stA, ch.aimingPose || ch.carryPose ? 0 : Math.max(0, ch._stHk - dt * 5)); }
@@ -762,7 +763,7 @@
   function standClear(ch, side) {
     if (ch._stHk > 0 && ch._stA) handsTurn(ch, ch._stA, 0);
     const W = side ? STANDS[ch.standWay] : null;
-    ch._stT = W ? 1 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
+    ch._stT = W ? 9 : 0; ch._wtS = W ? side : 0; ch._wtL = side || ch._wtL; ch._wtN = W ? W.still : 0; ch._wt = W ? side * W.w : 0; ch._wtO = W ? W.out || 0 : 0;
   }
   /* ---- ONE HAND GOES WITH THE WORDS ---------------------------------------------
      Whoever speaks near you uses a hand (systems/speech.js says what kind of thing it

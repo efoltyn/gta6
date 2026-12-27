@@ -1339,50 +1339,19 @@
         const ring = CBZ.sharkSimShoreRing;   // shark sim: the crowd lives on the sand
         const a = brnd() * 6.28;
         if (ring) {
-          /* ONE DRAW, SHAPED, THREE BANDS. Uniform across the whole band put as
-             many people out at the deep edge as on the dry sand, which reads as
-             a crowd that has waded into the sea for no reason. Still exactly ONE
-             brnd(): the draw COUNT is match state (see above), so the shape may
-             change and the count may not.
+          /* ONE DRAW, SHAPED, THREE BANDS: the dry sand, the shallows as far as the
+             ring's end (r1, mid-thigh at the deepest) and, for the top of the draw, a
+             swim past the shelf at a radius searched for against the depth oracle the
+             mover steers by. Exactly ONE brnd(): the draw COUNT is match state.
 
-             THE THIRD BAND IS NEW AND IT IS THE POINT. The published ring stops
-             at r1 = waterline + 9 m, and this foreshore is 0.83 m deep at
-             waterline + 8 — so the deepest anyone ever stood was mid-thigh and
-             NOT ONE PERSON IN THIS MODE COULD EVER HAVE BEEN SWIMMING, whatever
-             the mover underneath them did. A beach where nobody is out of their
-             depth is not a beach, and a shark game whose entire larder is
-             standing in a foot of water has no sea in it. So the top of the
-             draw goes swimming — 1% of it for a body that is already wet,
-             0.1% for one on the sand — at a radius searched for against the same
-             depth oracle the mover steers by rather than guessed.
-
-             WHO SWIMS DEPENDS ON WHETHER THEY ARE ALREADY WET, which is both
-             the obvious human fact and the only version of this that WORKS. A
-             flat 1% across the whole crowd was measured on a real match: three
-             outstanding swim legs and ONE person actually off their feet in
-             sixty seconds, because the pick is spread over ninety-nine bodies
-             of whom eighty are on dry sand thirty metres from water they would
-             have to walk to. Somebody standing waist-deep is six metres from
-             the shelf and has already made the decision, so the wet band draws
-             it at 5% and the towels at 0.5%.
-
-             THOSE TWO NUMBERS ARE A RATE, NOT A SHARE, and they were solved
-             against the measured crowd rather than picked. With legs that now
-             run to completion a body decides about once every eight seconds,
-             so forty survivors make ~5 decisions a second, a quarter of them
-             from bodies already in the water: 1.25*0.05 + 3.75*0.005 = 0.08
-             swim legs a second. A round trip out past the shelf and back is
-             about fifty seconds, so the sea holds ~4 swimmers at a time — a
-             handful off a busy beach. The first cut of this used a SEVENTH of
-             every draw and made the whole beach a regatta.
-
-             AND THE SHARE IS SELF-LIMITING, which matters because a swim leg is
-             not like any other: every other leg is abandoned and re-rolled
-             inside ~1.7 s, while a swim leg HOLDS until the body arrives (see
-             committed()) and the round trip is most of a minute. So a small
-             share of the DRAW is a large share of the SEA — the first cut of
-             this used a seventh and turned the whole beach into a regatta.
-             The dry/wet split below (0.66) is the number that was already here. */
+             WHO SWIMS DEPENDS ON WHETHER HE IS WET ALREADY: he stands six metres from
+             the shelf, the man on his towel thirty from the water. The two shares are a
+             RATE: at a stroll a leg lasts about twelve seconds, so forty survivors
+             decide some 3.4 times a second, a quarter of them wet: 0.85 * 0.075 + 2.55 *
+             0.0075 = 0.08 swim legs a second, and a round trip of fifty seconds keeps
+             about four people in the sea. A swim leg is held until he arrives
+             (committed()), every other one can be dropped, so a small share of the draw
+             is a large share of the sea. */
           const u = brnd();
           const wl = ring.wl != null ? ring.wl : ring.r1;
           const dry = Math.max(0.5, wl - 0.5 - ring.r0);

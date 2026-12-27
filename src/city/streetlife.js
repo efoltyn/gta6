@@ -2603,7 +2603,8 @@
     o.face = standing && d <= 0.35 ? mFace[r] : undefined;
     // the activity's gesture on the real body
     if (CBZ.setCharPose && ped.char) {
-      const want = standing && d <= 0.5 ? (mStand[r] === 1 ? "talk" : mStand[r] === 2 ? "phone" : mStand[r] === 3 ? "smoke" : "stand") : "stand";
+      const tel = gMode[g] === MODE.FLEE ? 0 : mPhone[r];
+      const want = standing && d <= 0.5 ? (mStand[r] === 1 ? "talk" : mStand[r] === 2 || (tel && gMode[g] === MODE.WAIT) ? "phone" : mStand[r] === 3 ? "smoke" : "stand") : tel ? (tel === 2 ? "readWalk" : "phoneWalk") : "stand";
       if (ped._streetPose !== want) { ped._streetPose = want; CBZ.setCharPose(ped.char, want); }
     }
   }
