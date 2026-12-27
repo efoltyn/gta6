@@ -18,17 +18,16 @@
 (function () {
   "use strict";
   // ======================================================================
-  //  HOW FAR. One segment of the line: from f0 to f1, expected to take d.
-  //     The first four fifths go by as fast as expected; after that it slows
-  //     and goes on slowing: 90% of the segment at twice the time, 97% at
-  //     six times. core/loadscreen.js reckons with the same curve.
+  //  HOW FAR. One stretch of the line: from f0 to f1, expected to take d ms.
+  //  The first four fifths go by as fast as expected; after that it slows
+  //  and goes on slowing: 87% of the stretch at twice the time, 94% at six
+  //  times, 97% at twenty. core/loadscreen.js reckons with the same curve.
   // ======================================================================
   function along(s, now) {
-    const u = (now - s.since) / (s.d || 1),
-      w = s.f1 - s.f0;
+    const w = s.f1 - s.f0, u = (now - s.since) / (s.d || 1);
     if (!(s.d > 0)) return s.f1;
     if (s.end) return s.f0 + w * (u >= 1 ? 1 : u * (2 - u));
-    return s.f0 + w * (u <= 0 ? 0 : u < 1 ? 0.8 * u : 1 - 0.2 / u);
+    return s.f0 + w * (u <= 0 ? 0 : u < 1 ? 0.8 * u : 1 - 0.2 * Math.pow(0.1 + 0.9 * u, -0.7));
   }
 
   // ======================================================================

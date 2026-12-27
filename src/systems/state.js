@@ -836,7 +836,7 @@
     if (CBZ.sunForLife) CBZ.sunForLife(!worldOnly);                      // (core/quality.js: does a phone's sun cast in this one)
     if (!worldOnly) syncTitleArt(false);
     CBZ.bootMeter.show(mode, worldOnly);
-    if (CBZ.net && CBZ.net.joining) CBZ.loopHold = true;                 // (the title behind the card is not drawn any more: run() lets go)
+    CBZ.loopHold = true;                                                 // (the title behind the card is not drawn any more: the card's picture gets those turns; run() lets go)
     const built = function () {
       waitForCheapFrames(function () {
         CBZ.bootMeter.finish(function () { bootBusy = false; });
@@ -855,7 +855,7 @@
       CBZ.loopHold = false; bootBusy = false; CBZ.bootMeter.fail({ back: function () { CBZ.bootMeter.hide(); setState("title"); } });
     };
     const run = function () {
-      if (!work.steps) { try { work(); } catch (e) { failed(); throw e; } built(); return; }
+      if (!work.steps) { MB.hold = false; CBZ.loopHold = false; try { work(); } catch (e) { failed(); throw e; } built(); return; }
       const it = work.steps(), door = typeof MessageChannel === "function" ? new MessageChannel() : null;
       const again = door ? function () { door.port2.postMessage(0); } : function () { setTimeout(turn, 0); };
       const over = function () { CBZ.loopHold = false; if (door) door.port1.close(); built(); };

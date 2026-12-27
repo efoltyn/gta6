@@ -31,7 +31,7 @@
 
    USE. On any page, first thing in <body>:
      <script src="../src/core/loadscreen.js" data-game="warlord"
-             data-steps="files 5000, world 3000, frames 1500"></script>
+             data-steps="files 5000, world 3000, frames 4000"></script>
    puts it up before the first paint, at its first step. Then
      CBZ.loadScreen.load(game, { steps: [["files", 900], ["world", 2500]] })
                                  up (or on with it, if it is up); the
@@ -304,7 +304,7 @@
     const w = s.f1 - s.f0, u = (t - s.since) / (s.d || 1);
     if (!(s.d > 0)) return s.f1;
     if (s.end) return s.f0 + w * (u >= 1 ? 1 : u * (2 - u));
-    return s.f0 + w * (u <= 0 ? 0 : u < 1 ? 0.8 * u : 1 - 0.2 / u);
+    return s.f0 + w * (u <= 0 ? 0 : u < 1 ? 0.8 * u : 1 - 0.2 * Math.pow(0.1 + 0.9 * u, -0.7));
   }
   const here = function () { return Math.max(low, along(seg, now())); };
   const guess = function (k, ms) { const T = learned(slot)[k]; return T > 0 ? T : ms > 0 ? ms : 400; };
@@ -476,8 +476,10 @@
      tenths of a second, while the card is still fading in. A load that is over in a second does not wait for it. */
   function shown(fn) {
     const t0 = now();
+    let turns = 0;
     requestAnimationFrame(function wait() {
-      if (hand && !drawn && total > 1500 && now() - t0 < 1000) { requestAnimationFrame(wait); return; }
+      const t = now() - t0;                         // (a machine whose one frame takes half a second gets its few turns too)
+      if (hand && !drawn && total > 1500 && t < 2500 && (++turns < 6 || t < 1000)) { requestAnimationFrame(wait); return; }
       requestAnimationFrame(function () { requestAnimationFrame(function () { fn(); }); });
     });
   }

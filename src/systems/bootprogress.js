@@ -36,7 +36,7 @@
     "lm:biome_desert.js": 1230, "lm:biome_farmland.js": 1230, "lm:countries.js": 1050, "lm:wildlife.js": 665,
     "lm:roadrules.js": 435, "lm:govcomplex.js": 410, "lm:island_speedway.js": 380, "lm:island_airport.js": 380, "lm:biome_forest.js": 350,
     "city:props": 1500, "city:beach": 420, "city:finish": 1600, "city:batch": 1800, "city:pop": 1400, "city:traffic": 700, "city:run": 900,
-    "prison:build": 1500, "boot:frame": 1500, "boot:frames": 2500, "boot:look": 1500,
+    "prison:build": 1500, "boot:frame": 2500, "boot:frames": 3500, "boot:look": 2000,
   };
   const CITY = { "boot:frame": 4000, "boot:frames": 5000, "boot:look": 3000 }, AGAIN = { "boot:reset": 400, "boot:frame": 300, "boot:frames": 350, "boot:look": 60 };
 

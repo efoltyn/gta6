@@ -514,7 +514,7 @@ CBZ.npcwar.onBoot(function () {
   el("start").addEventListener("click", function () {
     readMenu();
     const need = packsFor(), go = function () { withUnits(function () { LOADS.step("ground"); LOADS.painted(function () { begin(false); }); }); };
-    LOADS.load("npcwar", { slot: "npcwar.start", steps: [["files", 900], ["ground", 2500], ["frames", 2500]] }).step("files");
+    LOADS.load("npcwar", { slot: "npcwar.start", steps: [["files", 900], ["ground", 2500], ["frames", 4500]] }).step("files");
     if (need.length) {
       filesIn = 0;
       const groundPlan = CBZ.studio.plan(need);
