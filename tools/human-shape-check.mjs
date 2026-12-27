@@ -32,7 +32,7 @@ vm.runInContext(read("src/vendor/three.r187.js"), ctx, { filename: "three" });
 // the stub below was three calls behind it and every build threw
 ctx.CBZ.onAlways = ctx.CBZ.onUpdate = ctx.CBZ.on = () => {};
 vm.runInContext(read("src/world/materials.js"), ctx, { filename: "src/world/materials.js" });
-for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/character.js", "src/entities/heritage.js"]) {
+for (const f of ["src/systems/fphands.js", "src/entities/footwear.js", "src/entities/facedata.js", "src/entities/faces.js", "src/entities/character.js", "src/entities/heritage.js"]) {
   try { vm.runInContext(read(f), ctx, { filename: f }); }
   catch (e) { if (f.includes("fphands")) console.log("  (fphands.js not loadable here: " + e.message + ")"); else throw e; }
 }
