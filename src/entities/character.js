@@ -2313,7 +2313,7 @@
     let g = R.near && !R.mid ? nearFace(R.id).beard(R.beard) : crowdBeard(R.beard, R.id, R.form, R.near ? 2 : 1); if (rig._hairMid && g._cbzMid) g = g._cbzMid;
     if (rig._hw && CBZ.headwear) g = CBZ.headwear.beardUnder(rig, g);      // (a chin strap lies in it)
     if (m.geometry !== g) { m.geometry = g; m.updateMorphTargets(); if (!g.morphAttributes.position) m.morphTargetInfluences = undefined; }
-    if (beardNear(R.beard)) m.visible = !!R.near && !R.mid && !rig._hairMid;
+    if (beardNear(R.beard)) m.visible = !!R.near && !R.mid && !rig._hairMid && !m.userData._cbzDetailSuppressed;
   }
   /* A beard is not quite the colour of the hair over it: warmer where hair is
      brown or fair, and it goes grey first (old: 0 .. 1) */

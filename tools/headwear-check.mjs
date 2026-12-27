@@ -118,10 +118,12 @@ function dirBin(x, y, z) {
   const dx = x - HCx, dy = y - HCy, dz = z - HCz, r = Math.hypot(dx, dy, dz) || 1e-9;
   return [(Math.atan2(dx, dz) + Math.PI) / (2 * Math.PI) * BA, (Math.asin(Math.max(-1, Math.min(1, dy / r))) + Math.PI / 2) / Math.PI * BE];
 }
+const SLAB = 0.015;
 function TriIndex() {
-  const T = [], bins = new Map();
+  const T = [], bins = new Map(), slabs = new Map();
   function add(a, b, c) {
     const id = T.length; T.push([a, b, c]);
+    for (let j = Math.floor(Math.min(a[1], b[1], c[1]) / SLAB); j <= Math.floor(Math.max(a[1], b[1], c[1]) / SLAB); j++) { let L = slabs.get(j); if (!L) slabs.set(j, L = []); L.push(id); }
     const cs = [dirBin(a[0], a[1], a[2]), dirBin(b[0], b[1], b[2]), dirBin(c[0], c[1], c[2])];
     let a0 = Math.min(cs[0][0], cs[1][0], cs[2][0]), a1 = Math.max(cs[0][0], cs[1][0], cs[2][0]);
     if (a1 - a0 > BA / 2) { const u = cs.map((q) => (q[0] < BA / 2 ? q[0] + BA : q[0])); a0 = Math.min(...u); a1 = Math.max(...u); }
@@ -163,7 +165,24 @@ function TriIndex() {
     }
     return out;
   }
-  return { addMesh, hits, get size() { return T.length; } };
+  // every distance from the neck's axis, level, on v's side and at its height
+  function level(v) {
+    const h = Math.hypot(v[0], v[2]) || 1e-9, dx = v[0] / h, dz = v[2] / h, out = [];
+    for (const id of slabs.get(Math.floor(v[1] / SLAB)) || []) {
+      const q = T[id], X = [];
+      for (let k = 0; k < 3; k++) { const A = q[k], B = q[(k + 1) % 3], u = A[1] - v[1], w = B[1] - v[1]; if (u * w > 0 || u === w) continue; const f = u / (u - w); X.push([A[0] + (B[0] - A[0]) * f, A[2] + (B[2] - A[2]) * f]); }
+      for (let k = 1; k < X.length; k++) { const s0 = X[0][0] * dz - X[0][1] * dx, s1 = X[k][0] * dz - X[k][1] * dx; if (s0 * s1 > 0 || s0 === s1) continue; const f = s0 / (s0 - s1), r = (X[0][0] + (X[k][0] - X[0][0]) * f) * dx + (X[0][1] + (X[k][1] - X[0][1]) * f) * dz; if (r > 0) out.push(r); }
+    }
+    return out;
+  }
+  return { addMesh, hits, level, get size() { return T.length; } };
+}
+/* What is drawn on down a neck is measured there from the neck's own axis: a ray from the middle of the head runs along that skin.
+   along(kind, form, v): [how far out v is, f(X) every distance of X's triangles on its way] */
+const ON_NECK = { balaclava: 1 }, JAW = {};
+function along(kind, form, v) {
+  if (ON_NECK[kind] && v[1] < 0.12) { const S = JAW[form] || (JAW[form] = HW._fit.skull(form, true)); if (v[1] * 386.7 < S.jaw(Math.atan2(v[0] / S.ux, v[2] / S.uz)) - 3) return [Math.hypot(v[0], v[2]), (X) => X.level(v)]; }
+  const dv = [v[0] - HCx, v[1] - HCy, v[2] - HCz], d = norm(dv); return [Math.hypot(dv[0], dv[1], dv[2]), (X) => X.hits(d)];
 }
 const T3 = T;
 // the measured skin a hat is cut on (entities/faces.js): the widest head of a form, or its mean one
@@ -211,9 +230,9 @@ for (const kind of KINDS) {
         for (const role in entry.geos) {
           const RH2 = realHead(form, facedRole(entry, role));
           for (const v of verts(entry.geos[role])) {
-            const dv = [v[0] - HCx, v[1] - HCy, v[2] - HCz], r = Math.hypot(dv[0], dv[1], dv[2]);
+            const [r, on] = along(kind, form, v);
             let far = 0;
-            for (const t of RH2.hits(norm(dv))) if (t > far) far = t;
+            for (const t of on(RH2)) if (t > far) far = t;
             if (r - far < worst) { worst = r - far; worstRole = role; }
           }
         }
@@ -303,12 +322,11 @@ for (const kind of KINDS) for (const variant of VARIANTS[kind] || [""]) for (con
       const M = new T.Matrix4().multiplyMatrices(inv, o.matrixWorld), p = o.geometry.attributes.position, v = new T.Vector3();
       for (let i = 0; i < p.count; i++) {
         v.set(p.getX(i), p.getY(i), p.getZ(i)).applyMatrix4(M);
-        const dv = [v.x - HCx, v.y - HCy, v.z - HCz], r = Math.hypot(dv[0], dv[1], dv[2]);
+        const [r, on] = along(kind, rig.headForm || "m", [v.x, v.y, v.z]);
         if (r < 1e-5) continue;
-        const d = norm(dv);
         let t = Infinity;
-        for (const h of shell.hits(d)) if (h < t) t = h;
-        if (name === "beard") for (const h of straps.hits(d)) if (h < t) t = h;
+        for (const h of on(shell)) if (h < t) t = h;
+        if (name === "beard") for (const h of on(straps)) if (h < t) t = h;
         if (name === "beard" && v.y < 0 && kind === "shemagh") continue;      // (below the chin a beard hangs over what is wound round the neck)
         if (t < r - PEN_TOL && (!worst[name] || r - t > worst[name][0])) worst[name] = [r - t, v.x.toFixed(3) + "," + v.y.toFixed(3) + "," + v.z.toFixed(3)];
       }
@@ -486,7 +504,7 @@ for (const kind of ["moto", "race"].filter((k) => KINDS.includes(k))) for (const
       const grp = rig._hw.active.group, inv = new T.Matrix4().copy(grp.matrixWorld).invert(), X = TriIndex(), tag = kind + (variant ? ":" + variant : "") + " on " + who + " tier " + tier;
       for (const m of grp.children) if (m.isMesh && m.visible && m.userData.hatRole !== "clear" && m.userData.hatRole !== "smoke") X.addMesh(m.geometry, m.matrix);
       const M = new T.Matrix4().multiplyMatrices(inv, rig.head.matrixWorld), p = rig.head.geometry.attributes.position, v = new T.Vector3(), H = TriIndex(); H.addMesh(rig.head.geometry, M);
-      let worst = 0, at = ""; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); const dv = [v.x - HCx, v.y - HCy, v.z - HCz], r = Math.hypot(...dv); if (r < 0.12) continue; let t = Infinity; for (const h of X.hits(norm(dv))) if (h < t) t = h; if (r - t > worst) { worst = r - t; at = [v.x, v.y, v.z].map((q) => q.toFixed(3)).join(","); } }
+      let worst = 0, at = ""; for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(M); const [r, on] = along(kind, form, [v.x, v.y, v.z]); if (r < 0.12 && v.y > 0) continue; let t = Infinity; for (const h of on(X)) if (h < t) t = h; if (r - t > worst) { worst = r - t; at = [v.x, v.y, v.z].map((q) => q.toFixed(3)).join(","); } }
       check(worst * MM < SEEN[tier], tag + ": the face stays inside it (" + (worst * MM).toFixed(1) + " mm out at " + at + ")");
       if (tier || NO_CONTACT[kind] || kind === "plume") continue;
       const cov = rig._hw.active.cover, band = cov.rim || cov.band, bins = new Array(16).fill(Infinity); if (!band) continue;
