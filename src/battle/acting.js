@@ -24,6 +24,9 @@
    through CBZ.warActing (tick.js, mass.js, ai/squad.js ask if it is there).
 ============================================================ */
 (function () {
+  // (three and the rigs come after this file has been read: src/battle/state.js)
+  if (window.CBZ && CBZ.npcwar && CBZ.npcwar.onBoot) CBZ.npcwar.onBoot(acting); else acting();
+  function acting() {
   "use strict";
   const CBZ = window.CBZ, THREE = window.THREE;
   if (!CBZ || !THREE || !CBZ.battleHuman) return;
@@ -31,7 +34,7 @@
   // what the page adds to the core's acts, read off its aid columns
   const PATIENT = 40, AIDER = 41, DRAGGED = 42, DRAGGER = 43, SUPINE = 44, HURT = 45;
   const V3 = THREE.Vector3, A1 = new V3(), A2 = new V3(), A3 = new V3(), A4 = new V3(), P1 = new V3(), E1 = new THREE.Euler(), Q1 = new THREE.Quaternion(), Q2 = new THREE.Quaternion(), M1 = new THREE.Matrix4();
-  const RANGE = 75;                                        // m: past it the posture alone says it
+  const RANGE = 130;                                       // m: as far as the crowd's own drawing begins (core/lod.js FULL_R and what a zoomed lens adds)
   const clamp = function (v, a, b) { return v < a ? a : v > b ? b : v; };
   const ss = function (a, b, t) { const u = clamp((t - a) / (b - a || 1e-6), 0, 1); return u * u * (3 - 2 * u); };
   const lerp = function (a, b, k) { return a + (b - a) * k; };
@@ -779,6 +782,8 @@
       if (o && (A.k === AIDER || A.k === ACT.rouse || A.k === ACT.search || A.k === ACT.check || A.k === ACT.count || A.k === ACT.take || A.k === ACT.lift)) { on(o.char, "chest", out); return true; }
       return false;
     },
+    // the lens in his head has put his rifle back up in front of him: the hand that clears it goes on it again
+    over: function (m) { const A = m && m._act, C = MS.C && MS.C(); if (A && C && A.has && A.k === ACT.jam) POSE[ACT.jam](m, m.char, A.R, m.row, A.t, A.T, null, C); },
     // he is put away, killed, or given to somebody else: nothing of ours stays on him (but what is tied on)
     clear: function (m, dead) {
       const A = m._act; m._plumb = false; m._hands = false; if (!dead) m._back = false; m._cry = 0;
@@ -790,13 +795,32 @@
       const i = LIVE.indexOf(m); if (i >= 0) LIVE.splice(i, 1);
     },
     live: function () { return LIVE; },
-    /* FOR THE CROWD'S BAKE (massdraw.js): a rig held in one of these, nobody else there */
+    /* FOR THE CROWD'S BAKE (massdraw.js): frame t (0..1) of a rig held in one of these, nobody
+       else there. Its own animator's pose goes back on first, every time (undo's reason). */
     still: function (ch, what, t) {
       const R = R_(ch); if (!R) return false;
-      const m = { char: ch, group: ch.group, row: 1, _act: null, armed: false, _weaponProp: null, pos: ch.group.position }; fresh(m); m._act.near = true; SLOPE = 0;
-      const C = { hz: [0, 6], cap: [1, 0.6], down: [0, 1], post: [0, 0], act: [0, 0], actO: [-1, -1] };
-      const k = what === "sit" ? ACT.stare : what === "captive" ? ACT.seated : what === "kneel" ? ACT.kneel : what === "prop" ? ACT.prop : what === "hurt" ? HURT : ACT.marched;
-      POSE[k](m, ch, R, 1, k === ACT.stare ? 2 + t * 4 : t * 4, 0, null, C);
+      const n = R.J.length * 8, first = t <= 0, go = function (v, dt) { write(R.J, ch._warAnim); CBZ.animChar(ch, v, dt); read(R.J, ch._warAnim); };
+      if (!ch._warClean) { ch._warClean = new Float32Array(n); ch._warAnim = new Float32Array(n); read(R.J, ch._warClean); }
+      if (first) { ch._warAnim.set(ch._warClean); ch.surrender = what === "hands"; ch.group.position.set(0, 0, 0); ch.group.rotation.set(0, 0, 0); for (let i = 0; i < 60; i++) go(what === "march" ? 1.3 : 0, 1 / 60); }
+      if (what === "march") {
+        // (one step of the bake is a sixteenth of a stride, from where the phase is nought)
+        if (first) { const p0 = ch.phase; go(1.3, 1 / 60); ch._warDt = Math.PI * 2 / 16 / Math.max(1e-4, ch.phase - p0) / 60; ch.phase = 0; for (let i = 0; i < 16; i++) go(1.3, ch._warDt); }
+        else go(1.3, ch._warDt);
+      } else go(0, 1 / 60);
+      const m = { char: ch, group: ch.group, row: 1, _act: null, armed: false, _weaponProp: null, pos: ch.group.position }; fresh(m); m._act.near = true; m._act.k = -1; SLOPE = 0;
+      const C = { hz: [0, 7], cap: [1, 0.6], down: [0, 1], post: [0, 0], act: [0, 0], actO: [-1, -1] }, s = Math.sin(t * Math.PI * 2);
+      if (what === "hang") {
+        // over somebody's left shoulder: the bearer stands at the origin and faces +Z (POSE carried)
+        trunk(ch, R, R.hip, 1.95 + 0.03 * s, 0, 0);
+        for (let i = 0; i < 2; i++) { const q = i ? R.rt : R.lf, p = ch.parts[q], f = p.userData.foot; p.rotation.set(0.10 + 0.05 * i + 0.03 * s, 0, (i ? -1 : 1) * 0.05); root(R, p); if (ch.low[q]) ch.low[q].rotation.set(0.50 - 0.08 * i, 0, 0); if (f) f.rotation.set(0.5, 0, 0); }
+        ch.neck.rotation.set(0.6, 0.2, 0.1);
+        for (let i = 0; i < 2; i++) arm(ch, !i, -ch.body.rotation.x + 0.1 - 0.15 * i, 0.10, -0.18);
+        ch.group.rotation.set(0, Math.PI, 0); ch.group.position.set(0.17, 0.655, 0.30);
+      } else if (what !== "hands") {
+        const k = what === "sit" ? ACT.stare : what === "captive" ? ACT.seated : what === "kneel" ? ACT.kneel : ACT.marched;
+        POSE[k](m, ch, R, 1, (k === ACT.seated ? 12 : 2) + 1.2 * s, 0, null, C);
+      }
+      m._act = null;
       return true;
     },
     pose: POSE,
@@ -922,4 +946,5 @@
     read(J, A.d); A.drawn = !!A.k || A.f < 1 || !!A.yo;
   }
   function body(r) { const m = MS.ref(r); return m && m.char && m.group && (m.puppet || m.dead) && !m.ghost ? m : null; }
+  }
 })();
